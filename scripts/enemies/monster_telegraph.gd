@@ -25,9 +25,9 @@ var _mesh_owner: MeshInstance3D = null
 
 func warn(attack_callback: Callable) -> void:
 	cue()
-	_flash_tween = create_tween()
-	_flash_tween.tween_interval(WARN_DURATION)
-	_flash_tween.tween_callback(attack_callback)
+	var attack_tween := create_tween()
+	attack_tween.tween_interval(WARN_DURATION)
+	attack_tween.tween_callback(attack_callback)
 
 ## The sight and the sound of an attack that is about to land, without the attack: the windups of the Crawler, the Hunter and the Brute call it, and warn() is a cue and a callback.
 func cue(windup: float = WARN_DURATION) -> void:
@@ -65,10 +65,10 @@ func _flash() -> void:
 	var base_glow: Color = sm.emission
 	var base_lit: bool = sm.emission_enabled
 	var base_energy: float = sm.emission_energy_multiplier
-	sm.albedo_color = base_color.lerp(flash_color, 0.28)
+	sm.albedo_color = base_color.lerp(flash_color, 0.12)
 	sm.emission_enabled = true
 	sm.emission = flash_color
-	sm.emission_energy_multiplier = 0.24
+	sm.emission_energy_multiplier = 0.055
 	_flash_tween = create_tween()
 	_flash_tween.tween_interval(WARN_DURATION)
 	_flash_tween.tween_callback(func() -> void:

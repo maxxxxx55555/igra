@@ -194,23 +194,21 @@ func _ready() -> void:
 ## does for legacy saves, or this would silently wipe real trophies instead
 ## of just closing the hole going forward.
 func _load() -> void:
-	if not FileAccess.file_exists(_pref_path):
+	var data: Variant = SaveSystem.read_signed(_pref_path)
+	if data is Dictionary:
+		_unlocked = data.get("unlocked", {})
+		_progress = data.get("progress", {})
 		return
-	var f = FileAccess.open(_pref_path, FileAccess.READ)
-	if f == null:
+	if SecurityVault.has_checkpoint(_pref_path) or not FileAccess.file_exists(_pref_path):
 		return
-	var envelope = JSON.parse_string(f.get_as_text())
-	if envelope is Dictionary and envelope.has("hmac") and envelope.has("data_json"):
-		var data: Variant = SaveSystem.read_signed(_pref_path)
-		if data is Dictionary:
-			_unlocked = data.get("unlocked", {})
-			_progress = data.get("progress", {})
+	# Migrate pre-signing JSON only when no authenticated checkpoint exists.
+	var parser := JSON.new()
+	if parser.parse(FileAccess.get_file_as_string(_pref_path)) != OK:
 		return
-	# Legacy plain-JSON file (pre-signing) - trust it once, same compat
-	# stance as save_system.gd's _migrate(), then re-save signed below.
-	if envelope is Dictionary:
-		_unlocked = envelope.get("unlocked", {})
-		_progress = envelope.get("progress", {})
+	var legacy: Variant = parser.data
+	if legacy is Dictionary and not legacy.has("hmac") and not legacy.has("data_json"):
+		_unlocked = legacy.get("unlocked", {})
+		_progress = legacy.get("progress", {})
 		_save()
 
 func _save() -> void:
