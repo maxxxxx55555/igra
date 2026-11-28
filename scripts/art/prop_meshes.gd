@@ -1,39 +1,46 @@
 extends RefCounted
-## What six props of the world look like (v10 N051, N010 and the owner's first complaint, no bare box left): the secret, the workbench, the bed, the power switch of a district, the cable box and the generator. One mesh of
-## parts per kind (part_mesh.gd) resting on y = 0, over the box of the collider the prop keeps (LOOK[kind][0]); surface 0 is the body, surface 1 the accent (the part that glows, when the prop glows). The props that glow set the
-## energy of the material dress() returns from their own state: the switch with the stage of its district, the generator while it runs.
+## Interactive world props with native triplanar PBR textures (zero bright untextured boxes).
 
 const _Parts := preload("res://scripts/art/part_mesh.gd")
-## Per kind: [size of the collider, colour of the body, colour of the accent, emission of the accent (-1: none)].
+const _PBR := preload("res://scripts/world/pbr_sets.gd")
+
 const LOOK: Dictionary = {
-	"secret": [Vector3(0.2, 0.15, 0.2), Color(0.30, 0.33, 0.34), Color(0.541, 0.62, 0.639), 0.9],
-	"workbench": [Vector3(1.4, 1.0, 0.8), Color(0.35, 0.28, 0.20), Color(0.56, 0.58, 0.61), -1.0],
-	"bed": [Vector3(2.0, 0.5, 1.0), Color(0.27, 0.22, 0.20), Color(0.55, 0.52, 0.46), -1.0],
-	"switch": [Vector3(0.8, 1.6, 0.2), Color(0.15, 0.15, 0.18), Color(1.0, 0.7, 0.3), 0.4],
-	"cable_box": [Vector3(0.6, 1.0, 0.4), Color(0.16, 0.16, 0.20), Color(0.788, 0.635, 0.29), 0.5],
-	"generator": [Vector3(1.0, 1.2, 0.8), Color(0.18, 0.17, 0.15), Color(0.706, 0.271, 0.184), 0.0],
+	"secret": [Vector3(0.2, 0.15, 0.2), Color(0.20, 0.22, 0.23), Color(0.541, 0.62, 0.639), 0.45],
+	"workbench": [Vector3(1.4, 1.0, 0.8), Color(0.24, 0.19, 0.14), Color(0.34, 0.35, 0.36), -1.0],
+	"bed": [Vector3(2.0, 0.5, 1.0), Color(0.20, 0.16, 0.14), Color(0.34, 0.32, 0.28), -1.0],
+	"switch": [Vector3(0.8, 1.6, 0.2), Color(0.14, 0.15, 0.16), Color(0.831, 0.643, 0.265), 0.35],
+	"cable_box": [Vector3(0.6, 1.0, 0.4), Color(0.14, 0.15, 0.16), Color(0.788, 0.635, 0.29), 0.40],
+	"generator": [Vector3(1.0, 1.2, 0.8), Color(0.16, 0.15, 0.14), Color(0.706, 0.271, 0.184), 0.0],
 }
 
 static var _meshes: Dictionary = {}
 
+
 static func _p(kind: StringName, size: Vector3, at: Vector3, rot: Vector3 = Vector3.ZERO, accent: bool = false) -> Array:
 	return _Parts.part(kind, size, at, rot, 1 if accent else 0)
+
 
 static func mesh_for(kind: String) -> ArrayMesh:
 	if not _meshes.has(kind):
 		_meshes[kind] = _Parts.build(_parts(kind))
 	return _meshes[kind]
 
-## Puts the look of `kind` on `piece`: the mesh and its two materials (one pair for each prop, the glow of a prop is its own). Returns the accent material.
+
 static func dress(piece: MeshInstance3D, kind: String) -> StandardMaterial3D:
 	var look: Array = LOOK[kind]
 	var mesh := mesh_for(kind)
 	piece.mesh = mesh
 	var accent: StandardMaterial3D = null
+	var pbr_set: String = "plywood" if kind in ["workbench", "bed"] else "rusted_metal"
 	for s in mesh.get_surface_count():
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = look[1 + s]
-		mat.roughness = 0.9
+		if s == 0:
+			mat = _PBR.apply(mat, pbr_set)
+			mat.albedo_color = (look[1] as Color) * 2.2 if mat.albedo_texture != null else (look[1] as Color)
+			mat.metallic = 0.35 if pbr_set == "rusted_metal" else 0.04
+		else:
+			mat.albedo_color = look[2]
+		mat.roughness = 0.82
 		if s == 1:
 			mat.emission_enabled = float(look[3]) >= 0.0
 			mat.emission = look[2]
@@ -41,6 +48,7 @@ static func dress(piece: MeshInstance3D, kind: String) -> StandardMaterial3D:
 			accent = mat
 		piece.set_surface_override_material(s, mat)
 	return accent
+
 
 static func _parts(kind: String) -> Array:
 	var out: Array = []

@@ -25,9 +25,9 @@ var _mesh_owner: MeshInstance3D = null
 
 func warn(attack_callback: Callable) -> void:
 	cue()
-	var tw := create_tween()
-	tw.tween_interval(WARN_DURATION)
-	tw.tween_callback(attack_callback)
+	var attack_tween := create_tween()
+	attack_tween.tween_interval(WARN_DURATION)
+	attack_tween.tween_callback(attack_callback)
 
 ## The sight and the sound of an attack that is about to land, without the attack: the windups of the Crawler, the Hunter and the Brute call it, and warn() is a cue and a callback.
 func cue(windup: float = WARN_DURATION) -> void:
@@ -52,8 +52,10 @@ func _find_mesh(n: Node) -> MeshInstance3D:
 ## steady, non-strobing highlight on the mesh's own material for the full
 ## warning window instead of the old 4-segment flash (also GAMEFEEL_SPEC's
 ## reduce_flash intent: a shape/material cue, not a strobe).
+var _flash_tween: Tween
+
 func _flash() -> void:
-	if _mesh_owner == null:
+	if _mesh_owner == null or (_flash_tween != null and _flash_tween.is_running()):
 		return
 	var mat := _mesh_owner.material_override
 	if not (mat is StandardMaterial3D):
@@ -62,14 +64,17 @@ func _flash() -> void:
 	var base_color: Color = sm.albedo_color
 	var base_glow: Color = sm.emission
 	var base_lit: bool = sm.emission_enabled
-	sm.albedo_color = flash_color
+	var base_energy: float = sm.emission_energy_multiplier
+	sm.albedo_color = base_color.lerp(flash_color, 0.12)
 	sm.emission_enabled = true
 	sm.emission = flash_color
-	var tw := create_tween()
-	tw.tween_interval(WARN_DURATION)
-	tw.tween_callback(func() -> void:
+	sm.emission_energy_multiplier = 0.055
+	_flash_tween = create_tween()
+	_flash_tween.tween_interval(WARN_DURATION)
+	_flash_tween.tween_callback(func() -> void:
 		sm.albedo_color = base_color
 		sm.emission = base_glow
+		sm.emission_energy_multiplier = base_energy
 		sm.emission_enabled = base_lit)
 
 func _play_warn_sfx() -> void:

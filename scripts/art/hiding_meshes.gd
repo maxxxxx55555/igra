@@ -1,44 +1,62 @@
 extends RefCounted
-## What a hiding spot looks like (N004 of the v10 nitpick: the six kinds were bare boxes of one flat colour, three in every district). One mesh of parts per kind (part_mesh.gd), resting on y = 0 and inside the box
-## its collider keeps (HidingSpot.TYPE_SIZES): surface 0 is the body, in the colour of the kind, surface 1 the accent (doors, lids, glass, tyres, slats, trim). The front of a spot is +z, where the player stands.
+## Hiding spot meshes with native triplanar PBR materials (eliminates flat bright untextured lockers/boxes).
 
 const _Parts := preload("res://scripts/art/part_mesh.gd")
+const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const _DUMPSTER_TEXTURE := "res://assets/textures/surfaces/dumpster_metal_512.webp"
-## The accent colour of each kind.
+
 const ACCENT: Dictionary = {
-	"locker": Color(0.28, 0.33, 0.38), "dumpster": Color(0.11, 0.18, 0.14), "car": Color(0.06, 0.07, 0.09),
-	"crate": Color(0.20, 0.15, 0.10), "bush": Color(0.14, 0.24, 0.17), "dark_corner": Color(0.12, 0.14, 0.17),
+	"locker": Color(0.16, 0.18, 0.19), "dumpster": Color(0.10, 0.14, 0.12), "car": Color(0.06, 0.07, 0.08),
+	"crate": Color(0.18, 0.14, 0.10), "bush": Color(0.09, 0.14, 0.10), "dark_corner": Color(0.09, 0.11, 0.12),
+}
+
+const PBR_BY_KIND: Dictionary = {
+	"locker": "rusted_metal",
+	"dumpster": "rusted_metal",
+	"car": "rusted_metal",
+	"crate": "plywood",
+	"bush": "dead_grass",
+	"dark_corner": "cracked_concrete",
 }
 
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
 
+
 static func _p(kind: StringName, size: Vector3, at: Vector3, rot: Vector3 = Vector3.ZERO, accent: bool = false) -> Array:
 	return _Parts.part(kind, size, at, rot, 1 if accent else 0)
+
 
 static func mesh_for(kind: String) -> ArrayMesh:
 	if not _meshes.has(kind):
 		_meshes[kind] = _Parts.build(_parts(kind))
 	return _meshes[kind]
 
-## [body, accent] materials of a kind. The dumpster's body keeps its sheet-metal texture.
+
 static func materials_for(kind: String, body: Color) -> Array[Material]:
 	if not _materials.has(kind):
 		var pair: Array[Material] = []
-		for colour: Color in [body, ACCENT[kind]]:
+		var pbr_set: String = String(PBR_BY_KIND.get(kind, "rusted_metal"))
+		var dark_body: Color = Color(minf(body.r, 0.16), minf(body.g, 0.17), minf(body.b, 0.18))
+		var accent_col: Color = ACCENT.get(kind, Color(0.14, 0.15, 0.16))
+		for colour: Color in [dark_body, accent_col]:
 			var mat := StandardMaterial3D.new()
-			mat.albedo_color = colour
-			mat.roughness = 0.9
+			mat = _PBR.apply(mat, pbr_set)
+			mat.albedo_color = colour * 2.2 if mat.albedo_texture != null else colour
+			mat.roughness = 0.84 if kind != "car" else 0.62
+			mat.metallic = 0.35 if pbr_set == "rusted_metal" else 0.04
 			pair.append(mat)
 		if kind == "dumpster":
 			var tex := load(_DUMPSTER_TEXTURE) as Texture2D
 			if tex != null:
 				var metal := pair[0] as StandardMaterial3D
 				metal.albedo_texture = tex
-				metal.metallic = 0.5
-				metal.roughness = 0.55
+				metal.albedo_color = Color(0.42, 0.46, 0.44)
+				metal.metallic = 0.42
+				metal.roughness = 0.68
 		_materials[kind] = pair
 	return _materials[kind]
+
 
 static func _parts(kind: String) -> Array:
 	var out: Array = []
@@ -63,7 +81,6 @@ static func _parts(kind: String) -> Array:
 				for z in [-0.54, 0.54]:
 					out.append(_p(&"box", Vector3(0.12, 1.2, 0.12), Vector3(x, 0.6, z), Vector3.ZERO, true))
 		"bush":
-			# a sphere is 120 triangles and HIDE1 allows 400: two bulbs of the body and the leaves on top
 			out = [_p(&"sph", Vector3(0.88, 0.8, 0.9), Vector3(-0.35, 0.4, 0)), _p(&"sph", Vector3(0.88, 0.7, 0.86), Vector3(0.36, 0.35, -0.02)),
 				_p(&"sph", Vector3(0.7, 0.64, 0.7), Vector3(0, 0.78, 0), Vector3.ZERO, true)]
 		"dark_corner":

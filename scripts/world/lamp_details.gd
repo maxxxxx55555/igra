@@ -3,13 +3,13 @@ extends Node3D
 ## away, it fades out near the camera and far away, and it follows the power of the district, so a lamp that is dark throws none). It is built from the district's batched lamps (one draw call), follows the graphics
 ## tier (the Low tier has none) and nothing here runs per frame. Cracks in the pavement at the foot of a pole were tried and went: at a strength the style allows they cannot be seen (docs/TZ_DECISIONS.md, V1-28).
 
-const _CONE := preload("res://assets/shaders/lamp_cone.gdshader")
+const _CONE := preload("res://shaders/overhaul/volumetric_lantern_cone.gdshader")
 const _HALOS := preload("res://scripts/world/window_halos.gd")
 ## The strength of the cone by power stage (DARK, PARTIAL, STREETS, FULL).
-const STRENGTH_BY_STAGE: Array[float] = [0.0, 0.6, 1.1, 1.6]
+const STRENGTH_BY_STAGE: Array[float] = [0.0, 0.10, 0.18, 0.28]
 ## The cone is a cylinder this wide at the ground and this wide at the lamp head.
-const CONE_FOOT_RADIUS_M: float = 2.2
-const CONE_HEAD_RADIUS_M: float = 0.1
+const CONE_FOOT_RADIUS_M: float = 1.067
+const CONE_HEAD_RADIUS_M: float = 0.033
 
 var _district_id: StringName = &""
 var _cone_mat: ShaderMaterial = null
@@ -40,6 +40,7 @@ func build(district_id: StringName, props: Node) -> void:
 		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(1.0, length, 1.0)), Vector3(head.x, head.y - length * 0.5, head.z)))
 	_cone_mat = ShaderMaterial.new()
 	_cone_mat.shader = _CONE
+	_cone_mat.set_shader_parameter("cone_color", Color(DistrictArchitect11.blueprint(district_id).lamp_hex))
 	_cone_mat.render_priority = _HALOS.RENDER_PRIORITY  # sorted after the other transparent objects, as the halos are
 	_cones = MultiMeshInstance3D.new()
 	_cones.name = "LampCones"
@@ -58,5 +59,5 @@ func _apply_stage(stage: int) -> void:
 	if _cones == null:
 		return
 	var strength: float = STRENGTH_BY_STAGE[clampi(stage, 0, STRENGTH_BY_STAGE.size() - 1)]
-	_cone_mat.set_shader_parameter("strength", strength)
+	_cone_mat.set_shader_parameter("intensity", strength)
 	_cones.visible = strength > 0.0  # a blended cone of strength 0 still costs its fill

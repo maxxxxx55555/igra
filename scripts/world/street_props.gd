@@ -8,7 +8,7 @@ class_name CityStreetProps
 
 var _rng := RandomNumberGenerator.new()
 var _pole: Mesh
-var _lamp: Mesh
+var _lamp: SphereMesh
 var _bench: Mesh
 var _trunk: CylinderMesh
 var _leaf: Mesh
@@ -38,9 +38,20 @@ const _LampHead := preload("res://scripts/world/lamp_head.gd")
 const _HARDWARE := preload("res://scripts/world/lamp_hardware.gd")
 var _lamp_mat: ShaderMaterial
 var _halo_mat: StandardMaterial3D
+var _pool_mat: ShaderMaterial
 var _district_id: StringName = &""
 const _BRASS := Color("#c9a24a")
-const _HALO_ALPHA: Array[float] = [0.0, 0.12, 0.30, 0.52]
+const _HALO_ALPHA: Array[float] = [0.0, 0.10, 0.20, 0.32]
+## The pool of light on the ground under a lamp, by power stage: DARK, PARTIAL,
+## STREETS, FULL. A dead district throws none - the lamps must read dead in
+## the dark, that is the game's namesake beat.
+const _POOL_ALPHA: Array[float] = [0.0, 0.06, 0.18, 0.30]
+## The diameter of the pool on the tarmac, in metres.
+const POOL_SIZE_M: float = 6.5
+## The pool lies a hand's width above the tarmac: the road tiles are 0.1 m
+## thick and their top is at y = 0.06, so a pool drawn on the ground plane
+## itself is buried under the road and never seen.
+const POOL_LIFT_M: float = 0.11
 const _GLOW_TEX := preload("res://scripts/world/district_landmark.gd")
 
 const _TEX_BRICK       := "res://assets/textures/environment/brick.webp"
@@ -85,7 +96,11 @@ const POST_SEGMENTS := 8
 
 func _init_meshes() -> void:
 	_pole = _HARDWARE.pole_mesh()
-	_lamp = DETAIL.module(&"lens")
+	_lamp = SphereMesh.new()
+	_lamp.radius = 0.08
+	_lamp.height = 0.09
+	_lamp.radial_segments = 8
+	_lamp.rings = 4
 	_bench = DETAIL.module(&"bench_bin")
 	_trunk = CylinderMesh.new()
 	_trunk.top_radius = 0.12
@@ -115,6 +130,8 @@ static func pole_distances(length: float) -> PackedFloat32Array:
 		out.append(float(s) * POLE_SPACING_M)
 	return out
 
+var _room_keepouts: Array[Rect2] = []
+
 func build() -> void:
 	var started: int = Time.get_ticks_usec()
 	var sb: Node = get_node_or_null(street_builder_path)
@@ -123,6 +140,8 @@ func build() -> void:
 	_low_tier = int(SettingsManager.get_setting("graphics_tier", 2)) == 0
 	var district_id: StringName = sb.get("district_id") if "district_id" in sb else &""
 	_district_id = district_id
+	_build_skyline(sb, district_id)
+	_build_interiors(DistrictArchitect11.blueprint(district_id), sb)
 	for road in sb.roads:
 		var distances := pole_distances(float(road.get("length", 0.0)))
 		for s in distances.size():
@@ -138,7 +157,6 @@ func build() -> void:
 	_build_streetlight_multimesh()
 	_build_prop_multimesh()
 	add_child(preload("res://scripts/effects/dust_motes.gd").new())
-	_build_skyline(sb, district_id)
 	var dressing: Node3D = preload("res://scripts/world/district_dressing.gd").new()
 	dressing.name = "DistrictDressing"
 	add_child(dressing)
@@ -158,6 +176,53 @@ func _build_skyline(sb: Node, district_id: StringName) -> void:
 	var floating_windows := get_node_or_null("../EmissiveWindows")
 	if floating_windows != null and not _low_tier:
 		floating_windows.visible = false
+
+func _build_interiors(plan: Dictionary, streets: Node) -> void:
+	var half := DistrictArchitect11.half_size(plan)
+	var rooms: Array[Dictionary] = []
+	var occupied: Array[AABB] = []
+	_room_keepouts.clear()
+	var skyline: Node = get_node("Skyline")
+	var footprint := Vector2(7.2, 5.6)
+	for rect: Rect2 in skyline.get_footprints() + streets.road_footprints():
+		occupied.append(AABB(Vector3(rect.position.x, -1, rect.position.y), Vector3(rect.size.x, 9, rect.size.y)))
+	for i in int(plan.enterable_count):
+		var preferred_side := -1.0 if i % 2 == 0 else 1.0
+		var preferred_x := half.x * (-0.24 if i < 2 else 0.24)
+		var best_distance := INF
+		var origin := Vector3.ZERO
+		var yaw := 0.0
+		for road: Dictionary in streets.roads:
+			var lateral: bool = road.dir == "h"
+			var start: Vector3 = streets.road_pos_at(road, 0.0)
+			var along := Vector3.RIGHT if lateral else Vector3.BACK
+			var across := Vector3.BACK if lateral else Vector3.RIGHT
+			var lot_size := footprint if lateral else Vector2(footprint.y, footprint.x)
+			var offset: float = float(streets.road_width) * 0.5 + float(streets.sidewalk_width) + footprint.y * 0.5 + 0.58
+			for facing: float in [-1.0, 1.0]:
+				for metre: int in range(ceili(footprint.x * 0.5), floori(float(road.length) - footprint.x * 0.5)):
+					var candidate := start + along * metre - across * facing * offset
+					candidate.y = 0.0
+					if absf(candidate.x) + lot_size.x * 0.5 >= half.x or absf(candidate.z) + lot_size.y * 0.5 >= half.y:
+						continue
+					var distance: float = absf(candidate.x - preferred_x) + absf(candidate.z - preferred_side * half.y) * 1.35
+					if distance >= best_distance or not NativePbrEnterableBuilder.is_lot_clear(candidate, lot_size, occupied):
+						continue
+					best_distance = distance
+					origin = candidate
+					yaw = atan2(across.x * facing, across.z * facing)
+		if best_distance == INF:
+			continue
+		var info := NativePbrEnterableBuilder.build(self, str(i + 1), origin, yaw,
+			footprint.x, footprint.y, plan.enterable_themes[i], int(plan.index))
+		rooms.append(info)
+		var bounds: AABB = info.aabb
+		occupied.append(bounds)
+		_room_keepouts.append(Rect2(bounds.position.x, bounds.position.z, bounds.size.x, bounds.size.z).grow(0.65))
+	get_parent().set_meta("district_rooms", rooms)
+	EnterableBuildingBuilder.batch_visuals(self, rooms)
+	skyline.dress_courtyards(_room_keepouts)
+
 
 ## Shift along the road so a prop clears the streetlight pole that stands at each step.
 func _along(road: Dictionary) -> Vector3:
@@ -183,10 +248,18 @@ func _spawn_pole_pair(center: Vector3, road: Dictionary, district_id: StringName
 		return
 	var perp: Vector3 = _side_offset(road, 3.5)
 	for side in [-1, 1]:
+		var lamp_at := center + perp * float(side)
+		if is_room_reserved(lamp_at):
+			var shift := _along(road) * 2.0
+			lamp_at += shift
+			if is_room_reserved(lamp_at):
+				lamp_at -= shift * 2.0
+			if is_room_reserved(lamp_at):
+				continue
 		var l: Node3D = _STREETLIGHT_3D.instantiate()
 		l.set("district_id", district_id)
 		l.set("mesh_visible", false)
-		l.position = center + perp * float(side)
+		l.position = lamp_at
 		add_child(l)
 		_lamp_local_positions.append(l.position)
 
@@ -201,11 +274,12 @@ func _build_streetlight_multimesh() -> void:
 	pole_mm.transform_format = MultiMesh.TRANSFORM_3D
 	pole_mm.mesh = _HARDWARE.pole_mesh()
 	pole_mm.instance_count = _lamp_local_positions.size()
-	var lamp_mesh := DETAIL.module(&"lens")
+	var lamp_mesh := _lamp
 	# W4 (docs/VISUAL_PASS.md section 8): the head is mat_lamp_flicker.tres, one copy per district because `lit` is
 	# the power stage of that district; the flicker of the mesh follows the one of the lights (streetlight_3d.gd)
 	# and Reduce Flash stills it.
 	_lamp_mat = _LampHead.make()
+	_lamp_mat.set_shader_parameter("lit_color", Color(DistrictArchitect11.blueprint(_district_id).lamp_hex))
 	_apply_lamp_stage(PowerGrid.get_stage(_district_id))
 	EventBus.district_stage_changed.connect(_on_stage_changed)
 	var lamp_mm := MultiMesh.new()
@@ -220,6 +294,7 @@ func _build_streetlight_multimesh() -> void:
 	pole_mmi.name = "StreetlightPolesBatched"
 	pole_mmi.set_meta("spots", _lamp_local_positions)
 	pole_mmi.multimesh = pole_mm
+	pole_mmi.layers |= ShadowAndRestorationRig.WORLD_CASTER_LAYER | ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER | ShadowAndRestorationRig.MOON_RECEIVER_LAYER
 	pole_mmi.material_override = _HARDWARE.material()
 	add_child(pole_mmi)
 	var wires := MeshInstance3D.new()
@@ -236,7 +311,7 @@ func _build_streetlight_multimesh() -> void:
 	var halo_mm := MultiMesh.new()
 	halo_mm.transform_format = MultiMesh.TRANSFORM_3D
 	var halo_quad := QuadMesh.new()
-	halo_quad.size = Vector2(1.15, 1.15)
+	halo_quad.size = Vector2(0.32, 0.32)
 	halo_mm.mesh = halo_quad
 	halo_mm.instance_count = _lamp_local_positions.size()
 	for i in _lamp_local_positions.size():
@@ -255,20 +330,51 @@ func _build_streetlight_multimesh() -> void:
 	halo_mmi.material_override = _halo_mat
 	halo_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(halo_mmi)
+	_build_light_pools()
 	_apply_halo_stage(PowerGrid.get_stage(_district_id))
+
+## The pool of light a sodium lamp throws on the wet tarmac under it. The
+## light limiter keeps ONE lamp of the whole district lit (four slots, three
+## of them taken by the moon, the flashlight and the player's glow), so the
+## street had no light on the ground at all and every frame read as a black
+## void under a row of floating discs. The pool is an additive quad on the
+## ground, batched into one MultiMesh: it costs one draw call for the whole
+## district and it needs no light slot.
+func _build_light_pools() -> void:
+	var pool_mm := MultiMesh.new()
+	pool_mm.transform_format = MultiMesh.TRANSFORM_3D
+	var pool_quad := QuadMesh.new()
+	pool_quad.size = Vector2(POOL_SIZE_M, POOL_SIZE_M)
+	pool_mm.mesh = pool_quad
+	pool_mm.instance_count = _lamp_local_positions.size()
+	var flat := Basis(Vector3(1.0, 0.0, 0.0), -PI * 0.5)
+	for i in _lamp_local_positions.size():
+		var pos: Vector3 = _lamp_local_positions[i]
+		pool_mm.set_instance_transform(i, Transform3D(flat, Vector3(pos.x + 1.16, POOL_LIFT_M, pos.z)))
+	_pool_mat = ShaderMaterial.new()
+	_pool_mat.shader = preload("res://shaders/overhaul/landmark_halo.gdshader")
+	_pool_mat.set_shader_parameter("tint", _BRASS)
+	var pool_mmi := MultiMeshInstance3D.new()
+	pool_mmi.name = "StreetlightPoolsBatched"
+	pool_mmi.multimesh = pool_mm
+	pool_mmi.material_override = _pool_mat
+	pool_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(pool_mmi)
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id == _district_id:
 		_apply_lamp_stage(stage)
 
 func _apply_lamp_stage(stage: int) -> void:
-	_LampHead.apply_stage(_lamp_mat, stage, self)
+	if _lamp_mat != null:
+		_LampHead.apply_stage(_lamp_mat, stage, self)
 	_apply_halo_stage(stage)
 
 func _apply_halo_stage(stage: int) -> void:
-	if _halo_mat == null:
-		return
-	_halo_mat.albedo_color = Color(_BRASS, _HALO_ALPHA[clampi(stage, 0, _HALO_ALPHA.size() - 1)])
+	if _halo_mat != null:
+		_halo_mat.albedo_color = Color(_BRASS, _HALO_ALPHA[clampi(stage, 0, _HALO_ALPHA.size() - 1)])
+	if _pool_mat != null:
+		_pool_mat.set_shader_parameter("strength", _POOL_ALPHA[clampi(stage, 0, _POOL_ALPHA.size() - 1)])
 
 func _spawn_pole_pair_legacy(center: Vector3, road: Dictionary) -> void:
 	var perp: Vector3 = _side_offset(road, 3.5)
@@ -291,14 +397,26 @@ func _spawn_pole_pair_legacy(center: Vector3, road: Dictionary) -> void:
 
 ## Benches and trees stand on the sidewalk (3.0-4.5 m from the road axis), not in the
 ## roadway; trees are shifted along the road so they clear the streetlight poles.
+func is_room_reserved(at: Vector3) -> bool:
+	for bounds in _room_keepouts:
+		if bounds.has_point(Vector2(at.x, at.z)):
+			return true
+	return false
+
 func _spawn_bench(center: Vector3, road: Dictionary) -> void:
-	_bench_positions.append(center + _side_offset(road, 3.9) + _along(road))
+	var at := center + _side_offset(road, 3.9) + _along(road)
+	if not is_room_reserved(at):
+		_bench_positions.append(at)
 
 func _spawn_tree(center: Vector3, road: Dictionary) -> void:
-	_tree_positions.append(center + _side_offset(road, 3.9) + _along(road))
+	var at := center + _side_offset(road, 3.9) + _along(road)
+	if not is_room_reserved(at):
+		_tree_positions.append(at)
 
 func _spawn_cone(center: Vector3, road: Dictionary) -> void:
-	_cone_positions.append(center + _side_offset(road, 2.4))
+	var at := center + _side_offset(road, 2.4)
+	if not is_room_reserved(at):
+		_cone_positions.append(at)
 
 ## The canopies sway (assets/shaders/foliage_sway.gdshader); with Motion Comfort or Reduce UI Motion they stand still, also when it is switched while the district is up.
 const _LEAVES := preload("res://assets/env/mat_foliage_sway.tres")
@@ -326,13 +444,13 @@ func _on_setting_changed(key: String, _value: Variant) -> void:
 		_apply_sway()
 
 func _build_prop_multimesh() -> void:
-	_build_one_multimesh(_bench_positions, _bench, DETAIL.hardware(), "BenchesBatched")
+	_build_one_multimesh(_bench_positions, _bench, DETAIL.weathered(Color("#3b3328")), "BenchesBatched")
 	if not _tree_positions.is_empty():
 		_build_one_multimesh(_raised(_tree_positions, 1.25), _trunk,
 			_bark_material(), "TreeTrunksBatched")
 		_build_one_multimesh(_raised(_tree_positions, 3.4), _leaf, _leaf_material(), "TreeLeavesBatched")
 	if not _cone_positions.is_empty():
-		_build_one_multimesh(_cone_positions, _cone, DETAIL.hardware(), "ConesBatched")
+		_build_one_multimesh(_cone_positions, _cone, DETAIL.weathered(Color("#252b2e")), "ConesBatched")
 
 ## Corroded cast iron from the main-menu canon: its normal/roughness maps break
 ## the flat cone silhouette and the dark tint keeps it from glowing beige.

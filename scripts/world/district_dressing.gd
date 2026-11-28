@@ -51,7 +51,7 @@ const LEAF_COLORS: Array[Color] = [Color(0.17, 0.15, 0.08), Color(0.12, 0.14, 0.
 const CRATE_COLOR := Color(0.22, 0.17, 0.11)
 ## The mean sRGB albedo of the PBR sets the dressing uses (plywood, rusted_metal: ~0.38 measured), the divisor that keeps a tint over a texture at the look's colour.
 const ALBEDO_SET_MEAN: float = 0.38
-const BARREL_COLORS: Array[Color] = [Color(0.16, 0.17, 0.19), Color(0.27, 0.15, 0.10)]
+const BARREL_COLORS: Array[Color] = [Color("#2b2f32"), Color("#4a3326")]
 ## Per district and block: litter, leaves, puddles, crates, barrels, bins.
 const KIT := {
 	&"suburbs": {"litter": 6, "leaves": 6, "puddles": 2, "crates": 1, "barrels": 0, "bins": 2},
@@ -71,7 +71,7 @@ var _rng := RandomNumberGenerator.new()
 var _landmark: Node3D = null
 var _district_id: StringName = &""
 var _clear: Array[Vector2] = []
-var _pool_mat: StandardMaterial3D = null
+var _pool_mat: ShaderMaterial = null
 var _fog_mat: ShaderMaterial = null
 var _inner: float = 3.5
 var _grid: float = 16.0
@@ -136,10 +136,12 @@ func build(district_id: StringName, sb: Node) -> void:
 	_batch("Litter", _flat(), litter, litter_colors, _plain(Color.WHITE, 0.95, 0.0, true), false)
 	_batch("Puddles", _patch(), puddles, none, _soft(Color(0.015, 0.02, 0.03, 0.55), false), false)
 	_batch("Crates", _CRATE, crates, none, _plain(CRATE_COLOR, 0.9, 0.0, false, "plywood"), true)
-	_batch("Barrels", _BARREL, barrels, barrel_colors, _plain(Color.WHITE, 0.95, 0.0, true, "rusted_metal"), true)
+	_batch("Barrels", _BARREL, barrels, barrel_colors, _plain(Color.WHITE, 0.75, 0.35, true, "rusted_metal"), true)
 	_batch("Bins", _BIN, bins, none, _plain(Color(0.20, 0.22, 0.25), 0.6, 0.5, false, "rusted_metal"), true)
 	_batch("Hydrants", _HYDRANT, _hydrant_spots(sb), none, _plain(Color(0.34, 0.27, 0.13), 0.55, 0.4, false, "rusted_metal"), true)
-	_pool_mat = _soft(Color(BRASS, 0.0), true)
+	_pool_mat = ShaderMaterial.new()
+	_pool_mat.shader = preload("res://shaders/overhaul/landmark_halo.gdshader")
+	_pool_mat.set_shader_parameter("tint", BRASS)
 	_batch("LampPools", _patch(), _lamp_pools(), none, _pool_mat, false)
 	var details: Node3D = _LAMP_DETAILS.new()
 	details.name = "LampDetails"
@@ -238,6 +240,8 @@ func _edge_spot() -> Vector3:
 
 ## The point, or INF when it is too close to a pickup, a hiding place or a door.
 func _solid_spot(at: Vector3) -> Vector3:
+	if get_parent().is_room_reserved(at):
+		return Vector3.INF
 	for other in _clear:
 		if other.distance_to(Vector2(at.x, at.z)) < KEEP_CLEAR_M:
 			return Vector3.INF
@@ -349,7 +353,8 @@ func _add_fog() -> void:
 		add_child(fog)
 
 func _add_landmark() -> void:
-	_landmark = _LANDMARK.build(_district_id, Vector3(0.0, 0.0, -_LANDMARK.NORTH_M))
+	var half := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(_district_id))
+	_landmark = _LANDMARK.build(_district_id, Vector3(0.0, 0.0, -maxf(_LANDMARK.NORTH_M, half.y + 17.0)))
 	add_child(_landmark)
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
@@ -363,7 +368,7 @@ func _apply_stage(stage: int) -> void:
 	if _fog_mat != null:
 		_fog_mat.set_shader_parameter("alpha", FOG_BY_STAGE[clampi(stage, 0, FOG_BY_STAGE.size() - 1)])
 	var pool: float = POOL_BY_STAGE[clampi(stage, 0, POOL_BY_STAGE.size() - 1)]
-	_pool_mat.albedo_color = Color(BRASS, pool)
+	_pool_mat.set_shader_parameter("strength", pool * 0.36)
 	var pools := get_node_or_null("LampPools") as Node3D
 	if pools != null:
 		pools.visible = pool > 0.0  # a blended quad of opacity 0 still costs its fill

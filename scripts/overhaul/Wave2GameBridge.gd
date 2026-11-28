@@ -7,6 +7,7 @@ extends Node
 ## locale propagation lives in Wave2LocalizationSync. This node only builds the
 ## physical world objects and forwards events/state between them.
 
+const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const DETAIL := preload("res://scripts/overhaul/ProceduralDetailMeshes.gd")
 const POLISH := preload("res://scripts/overhaul/StreamReadyPolishDirector.gd")
 const INTERACT_SCRIPT := preload("res://scripts/overhaul/Wave2Interactable.gd")
@@ -86,6 +87,7 @@ func _wire() -> void:
 	_map = get_parent().get_node_or_null("Wave2ProgressionMap") as CanvasLayer
 	if _map != null and not _map.map_opened.is_connected(_on_map_opened):
 		_map.map_opened.connect(_on_map_opened)
+		_map.map_closed.connect(_on_map_closed)
 	_setup_objective_label()
 	_refresh_objective()
 	_on_district_entered(StringName(DistrictManager.current_district))
@@ -94,22 +96,25 @@ func _setup_objective_label() -> void:
 	var hud := get_parent().get_node_or_null("HUD") as CanvasLayer
 	if hud == null or hud.get_node_or_null("Wave2Objective") != null:
 		return
-	var holder := Control.new()
+	var holder := CenterContainer.new()
 	holder.name = "Wave2Objective"
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	holder.offset_left = -280.0
-	holder.offset_right = 280.0
 	holder.offset_top = 84.0
 	holder.offset_bottom = 116.0
 	var label := Label.new()
 	label.name = "ObjectiveText"
-	label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", 20)
 	label.add_theme_color_override("font_color", COL_BRASS)
-	holder.add_child(label)
+	var plate := PanelContainer.new()
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_theme_stylebox_override("panel", UnslopVisualTheme.make_glass_panel())
+	plate.add_child(label)
+	holder.add_child(plate)
 	hud.add_child(holder)
 	_objective_label = label
 
@@ -152,11 +157,25 @@ func _build_content() -> void:
 		_make_relay(i)
 	_make_fusebox()
 	_make_gate()
+	_disable_small_shadows()
 	var flow := get_node_or_null("/root/Wave2Flow")
 	if flow != null and bool(flow.call("is_gate_unlocked")):
 		_on_gate_unlocked(_index)
 	_needs_map = true
 	_configure_map()
+	# Restore a saved partial relay collection once the lamp nodes exist.
+	var progress := Wave2Flow.to_dict()
+	_on_parts_changed(int(progress.get("parts", 0)), 6)
+
+## Relays, the fusebox and the gate are small emissive props: their shadows
+## never read at night, so keep them out of the flashlight's shadow pass.
+func _disable_small_shadows() -> void:
+	if _content == null:
+		return
+	for node in _content.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi != null:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _signal_material(tint: Color, glow: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -182,16 +201,26 @@ func _make_relay(i: int) -> void:
 	var flow := get_node_or_null("/root/Wave2Flow")
 	if flow != null and bool(flow.call("has_relay_part", part_id)):
 		return
-	var holder := _holder(&"relay", "RelayPart_%02d" % (i+1), RELAY_OFFSETS[i], part_id)
+	var at := RELAY_OFFSETS[i]
+	var rooms: Array = _root.get_meta("district_rooms", [])
+	if i < rooms.size():
+		at = _root.to_local(rooms[i].loot_points[0])
+	var holder := _holder(&"relay", "RelayPart_%02d" % (i+1), at, part_id)
 	var coil := DETAIL.place(holder, &"relay", "RelayCoil", Vector3.ZERO)
 	coil.visibility_range_end = 20.0
 	var glint := DETAIL.place(holder, &"lens", "GlintMesh", Vector3(0,0.19,0),Vector3(0.27,0.34,0.27))
 	glint.material_override = _signal_material(COL_AMBER,0.4)
 	glint.visibility_range_end = 8.0
 
+func _dark_metal() -> StandardMaterial3D:
+	var metal := _PBR.apply(StandardMaterial3D.new(), "rusted_metal")
+	metal.albedo_color = Color(0.34, 0.36, 0.39)
+	metal.metallic = 0.32
+	return metal
+
 func _make_fusebox() -> void:
 	var holder := _holder(&"fusebox", "DistrictFusebox", FUSEBOX_POS)
-	DETAIL.place(holder, &"cabinet", "Cabinet", Vector3.ZERO)
+	DETAIL.place(holder, &"cabinet", "Cabinet", Vector3.ZERO).material_override = _dark_metal()
 	_indicator = DETAIL.place(holder,&"lens","Indicator",Vector3(0.23,0.34,0.28),Vector3(0.34,0.45,0.34))
 	_indicator.rotation.x = PI * 0.5
 	_indicator.material_override = _signal_material(COL_LOCKED,0.55)
@@ -212,7 +241,7 @@ func _make_gate() -> void:
 		box.size = Vector3(1.1, 4.4, 1.1)
 		shape.shape = box
 		body.add_child(shape)
-	DETAIL.place(holder, &"gate", "GateFrame", Vector3.ZERO)
+	DETAIL.place(holder, &"gate", "GateFrame", Vector3.ZERO).material_override = _dark_metal()
 	_beacon_mesh = DETAIL.place(holder, &"lens", "BeaconGlass", Vector3(0,5.1,0), Vector3(1.5,3,1.5))
 	_beacon_mesh.material_override = _signal_material(COL_LOCKED,0.8)
 	_gate_sign = Label3D.new()
@@ -255,8 +284,20 @@ func _on_flow_state(_state: StringName, _idx: int) -> void:
 	if is_instance_valid(_map):
 		_map.call("set_progression_state", _index, _completed_indices(), Wave2Flow.get_step_number(), Wave2Flow.is_gate_unlocked())
 
-func _on_parts_changed(_have: int, _need: int) -> void:
+func _on_parts_changed(have: int, _need: int) -> void:
 	_refresh_objective()
+	if not is_instance_valid(_root):
+		return
+	var stage := maxi(PowerGrid.get_stage(_district_id), mini(have / 2, 2))
+	var lamps: Array[Node] = []
+	for lamp in get_tree().get_nodes_in_group("streetlights"):
+		if _root.is_ancestor_of(lamp):
+			lamps.append(lamp)
+	ShadowAndRestorationRig.apply_restoration_stage(stage, lamps, null)
+	var props := _root.get_node_or_null("Props")
+	if props != null:
+		props.call("_apply_lamp_stage", stage)
+	_on_streetlights(_district_id)
 
 func _on_fusebox_repaired(_idx: int) -> void:
 	var tension := get_node_or_null("/root/HorrorTension")
@@ -305,7 +346,7 @@ func _on_streetlights(_id: StringName) -> void:
 	var ids := PackedInt64Array()
 	var lit: Array[SpotLight3D] = []
 	for lamp in get_tree().get_nodes_in_group("streetlights"):
-		if _root.is_ancestor_of(lamp):
+		if _root.is_ancestor_of(lamp) and lamp.is_powered():
 			var spot := lamp.get_node_or_null("SpotLight") as SpotLight3D
 			if is_instance_valid(spot) and spot.is_visible_in_tree() and spot.light_energy > 0.0:
 				ids.append(spot.get_instance_id())
@@ -333,7 +374,12 @@ func _configure_map() -> void:
 			for r in raw:
 				if r is Rect2:
 					rects.append(r)
-	_map.call("configure_district", _index, Vector2(-60.0, -60.0), Vector2(60.0, 60.0),
+	var half := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(_district_id))
+	for room: Dictionary in _root.get_meta("district_rooms", []):
+		var bounds: AABB = room.aabb
+		rects.append(Rect2(Vector2(bounds.position.x, bounds.position.z),
+			Vector2(bounds.size.x, bounds.size.z)))
+	_map.call("configure_district", _index, -half, half,
 		rects, Vector2(GATE_POS.x, GATE_POS.z), true)
 	var flow := get_node_or_null("/root/Wave2Flow")
 	if flow != null:
@@ -378,6 +424,15 @@ func _on_map_opened() -> void:
 	var ui := get_node_or_null("/root/UIManager")
 	if ui != null and ui.has_method("close"):
 		ui.call("close", &"city_map")
+	_set_map_toast_visibility(true)
+
+func _on_map_closed() -> void:
+	_set_map_toast_visibility(false)
+
+func _set_map_toast_visibility(map_open: bool) -> void:
+	var toasts := get_parent().get_node_or_null("ToastManager")
+	if toasts != null:
+		toasts.set_progression_map_open(map_open)
 
 func _process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
@@ -403,7 +458,10 @@ func _process(delta: float) -> void:
 	var flash: SpotLight3D = player.get_node_or_null("ModelPivot/FlashlightPivot/Flashlight") as SpotLight3D
 	var on: bool = bool(player.get("flashlight_enabled")) and flash != null and flash.visible
 	if on:
-		_map.call("update_player_illumination",flash.global_position,flash.global_rotation.y,true,flash.spot_range,flash.spot_angle)
+		_map.call("update_player_illumination", player.global_position, flash.global_rotation.y,
+			true, flash.spot_range, flash.spot_angle, flash.global_position)
+	else:
+		_map.call("update_player_illumination", player.global_position, player.global_rotation.y, false)
 
 ## Reads the DistrictData resource once per district so the 11 authored
 ## fog/cold/mob profiles are real gameplay values, not just simulator input.

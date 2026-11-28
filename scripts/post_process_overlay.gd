@@ -94,9 +94,14 @@ func _set_chroma_pulse(px: float) -> void:
 	_sync_chroma()
 
 func _apply_tier() -> void:
-	_grain.visible = _tier >= TIER_GRAIN
+	# V8: the grade shader carries the only grain and the only vignette; the
+	# extra overlays made static snow and swallowed the wet-road highlights.
+	_grain.visible = false
+	_vignette.visible = false
 	_grade.visible = _tier >= 1
-	_grade_copy.visible = _grade.visible
+	# V8: the canvas shader reads hint_screen_texture directly; the explicit
+	# backbuffer copy was a redundant full-screen pass (one draw call).
+	_grade_copy.visible = false
 	_sync_chroma()
 	if _tier < TIER_BLUR:
 		_blur_strength = 0.0
@@ -238,40 +243,34 @@ func _build_grain() -> void:
 	mat.shader = _grain_shader()
 	_grain.material = mat
 
+func set_shadow_toe(unpowered: bool) -> void:
+	if _grade != null:
+		(_grade.material as ShaderMaterial).set_shader_parameter("shadow_toe", 0.50 if unpowered else 0.65)
+
+func set_district_lut(palette: Texture2D) -> void:
+	if _grade == null:
+		return
+	var material := _grade.material as ShaderMaterial
+	material.set_shader_parameter("district_lut", palette)
+	material.set_shader_parameter("lut_strength", 0.24 if palette != null else 0.0)
+
 func _build_craft_grade() -> void:
-	# The grade samples the frame before grain/vignette and needs its own copy:
-	# without it, a screen-texture layer would read already-graded pixels and
-	# compound the tint/grain twice.
+	var canvas := CanvasLayer.new()
+	canvas.layer = 5
+	add_child(canvas)
 	_grade_copy = BackBufferCopy.new()
-	_grade_copy.name = "CraftGradeCopy"
 	_grade_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
-	add_child(_grade_copy)
+	canvas.add_child(_grade_copy)
 	_grade = ColorRect.new()
-	_grade.name = "CraftSodiumGradeOverlay"
 	_grade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_grade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(_grade)
-	var mat := ShaderMaterial.new()
-	# Visual overhaul v2: split-tone grade with selective sodium-only halation.
-	# The v1 grade stays on disk as the documented baseline; v2 caps highlights
-	# at #e8d9b0 and never reaches #ffffff. The supplied shader's defaults are
-	# authored for a brighter source; applied to this night build they crushed
-	# the mid-tones and compounded the separate vignette overlay (measured
-	# -40% mean luma on the lit-street frames). These integration values keep
-	# the split tone and sodium bloom but preserve exposure.
-	var shader := load("res://shaders/sodium_cinematic_grade_v2.gdshader") as Shader
-	if shader != null:
-		mat.shader = shader
-		var mobile: bool = OS.has_feature("mobile") or OS.has_feature("android")
-		mat.set_shader_parameter("grade_strength", 0.30 if mobile else 0.38)
-		mat.set_shader_parameter("vignette_strength", 0.06 if mobile else 0.10)
-		mat.set_shader_parameter("grain_strength", 0.008 if mobile else 0.012)
-		mat.set_shader_parameter("halation_strength", 0.07 if mobile else 0.12)
-		mat.set_shader_parameter("contrast_lift", 1.0)
-		# Wave 3: the grade follows the menu-canon photographic look - a
-		# stronger sodium halation, a real vignette and a little more grain.
-		MenuCanonAtmosphereDirector.tune_grade_for_menu_canon(mat, mobile)
-	_grade.material = mat
+	canvas.add_child(_grade)
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/overhaul/film_style3_grade.gdshader")
+	material.set_shader_parameter("vignette_strength", 0.06)
+	material.set_shader_parameter("grade_strength", 0.16)
+	material.set_shader_parameter("grain_amount", 0.0045)
+	_grade.material = material
 
 ## Плёночное зерно по GDD §11.4 (8–12% непрозрачности). Раньше здесь были
 ## статичные строки развёртки (mod по Y) — это скан-лайны из CRT-эффекта,
@@ -321,3 +320,7 @@ func set_grain_intensity(v: float) -> void:
 func set_vignette_strength(v: float) -> void:
 	if _vignette:
 		_vignette.color.a = clampf(v, 0.0, 0.7)
+		# A fully transparent ColorRect still costs a draw call every frame.
+		# The unslop pass zeroes the vignette (it was the flat gray frame), so
+		# the overlay must actually leave the pipeline when it is off.
+		_vignette.visible = _vignette.color.a > 0.001

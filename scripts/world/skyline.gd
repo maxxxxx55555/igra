@@ -139,7 +139,7 @@ var _cur_seed := 0.0
 var _frontage: Node3D
 
 ## half_extent: half the street grid's size in metres (24 for the 3x3 grid of 16 m blocks).
-func build(district_id: StringName, half_extent: float, with_windows: bool) -> void:
+func build(district_id: StringName, _half_extent: float, with_windows: bool) -> void:
 	_district_id = district_id
 	_footprints.clear()
 	add_to_group(&"city_skyline")
@@ -151,7 +151,8 @@ func build(district_id: StringName, half_extent: float, with_windows: bool) -> v
 	var extra := RandomNumberGenerator.new()
 	extra.seed = hash("skyline_extra_" + String(district_id))
 	var balconies: float = float(BALCONIES.get(district_id, 0.0))
-	var edge := half_extent + RING_GAP
+	var plan := DistrictArchitect11.blueprint(district_id)
+	var bounds := DistrictArchitect11.half_size(plan)
 	var blocks: Array[Transform3D] = []
 	var tints: Array[Color] = []
 	var customs: Array[Color] = []
@@ -169,12 +170,13 @@ func build(district_id: StringName, half_extent: float, with_windows: bool) -> v
 	for side in 4:
 		var turn := Basis(Vector3.UP, side * PI * 0.5)
 		# North and south rings run past the corners, east and west stop short of them.
-		var span := edge + 12.0 if side % 2 == 0 else edge
+		var edge := bounds.y if side % 2 == 0 else bounds.x
+		var span := bounds.x + 10.0 if side % 2 == 0 else bounds.y
 		var along := -span
 		while along < span:
 			var w: float = rng.randf_range(style[2], style[3])
 			var d: float = rng.randf_range(8.0, 12.0)
-			var h: float = rng.randf_range(style[0], style[1])
+			var h: float = float(rng.randi_range(plan.building_stories_min, plan.building_stories_max)) * 2.7
 			var skip: bool = false
 			rng.randf()
 			var cx := along + w * 0.5
@@ -213,7 +215,7 @@ func build(district_id: StringName, half_extent: float, with_windows: bool) -> v
 	_B10.add_facade_bays(self, district_id, _fronts, _widths)
 	_add_multimesh("Blocks", BoxMesh.new(), blocks, tints, false, palette[1], customs)
 	_add_building_colliders(blocks)
-	_add_detail_batch("FacadeTrim", DETAIL.module(&"slab"), trim, _concrete_material())
+	_add_detail_batch("FacadeTrim", DETAIL.module(&"slab"), trim, DETAIL.weathered(Color("#313739")))
 	_add_detail_batch("WindowSills", DETAIL.module(&"slab"), sills, _concrete_material())
 	var pipe_mesh := CylinderMesh.new()
 	pipe_mesh.top_radius = 0.055
@@ -239,11 +241,15 @@ func build(district_id: StringName, half_extent: float, with_windows: bool) -> v
 			_tones.append(rng.randf())
 		_light_windows(PowerGrid.get_stage(district_id))
 		_SIGNS.build(self, district_id, _fronts, _widths)
-	var grass := _GRASS.new()
-	grass.district_id = district_id
-	add_child(grass)
 	_add_ground()
-	_add_solid_ground(edge)
+	_add_solid_ground(bounds)
+
+
+func dress_courtyards(keepouts: Array[Rect2]) -> void:
+	var grass := _GRASS.new()
+	grass.district_id = _district_id
+	grass.keepouts = keepouts
+	add_child(grass)
 
 ## True when a skyline-local XZ point falls inside a recorded building footprint. The map queries this
 ## instead of guessing at the outer ring, so alleys and real front widths classify as street, not wall.
@@ -395,6 +401,9 @@ func _add_detail_batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D]
 ## corroded cast iron (industrial) from the owner's reference, and the old
 ## pbr/v2 maps on the Low tier.
 func _facade_tex_path() -> String:
+	var canon_first: String = String(FACADE_TEX_CANON.get(_district_id, FACADE_TEX_CANON[&"suburbs"]))
+	if ResourceLoader.exists(canon_first):
+		return canon_first
 	if int(SettingsManager.get_setting("graphics_tier", 2)) > 0 and ResourceLoader.exists(W2_FACADE_ALBEDO):
 		return W2_FACADE_ALBEDO
 	if int(SettingsManager.get_setting("graphics_tier", 2)) <= 0:
@@ -408,7 +417,7 @@ func _facade_tex_path() -> String:
 ## Sills and trim use the same poured concrete and retain their existing instance batches.
 func _concrete_material() -> StandardMaterial3D:
 	if _concrete_detail == null:
-		_concrete_detail = _detail_material("panel_facade", Color(0.60, 0.59, 0.56))
+		_concrete_detail = _detail_material("panel_facade", Color(0.24, 0.24, 0.22))
 		_concrete_detail.normal_enabled = true
 		# Low tier keeps the world_craft maps; the menu-canon plaster (city) or
 		# the corroded cast iron (industrial) otherwise.
@@ -440,7 +449,7 @@ func _detail_material(set_name: String, tint: Color) -> StandardMaterial3D:
 	mat = preload("res://scripts/world/pbr_sets.gd").apply(mat, set_name)
 	mat.albedo_color = tint
 	mat.emission_enabled = true
-	mat.emission = Color(0.045, 0.042, 0.038)
+	mat.emission = Color(0.014, 0.015, 0.016)
 	return mat
 
 func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], tints: Array[Color], unshaded: bool, glow: Color = FACADE_GLOW, customs: Array[Color] = []) -> void:
@@ -484,7 +493,9 @@ func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], t
 	mmi.name = node_name
 	mmi.multimesh = mm
 	mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if unshaded else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if not unshaded:
+		mmi.layers |= ShadowAndRestorationRig.WORLD_CASTER_LAYER | ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER | ShadowAndRestorationRig.MOON_RECEIVER_LAYER
 	add_child(mmi)
 
 func _add_ground() -> void:
@@ -500,6 +511,7 @@ func _add_ground() -> void:
 	_set_detail()
 	var ground := MeshInstance3D.new()
 	ground.name = "DarkGround"
+	ground.layers |= ShadowAndRestorationRig.MOON_RECEIVER_LAYER
 	ground.mesh = plane
 	ground.material_override = _ground_mat
 	ground.position.y = -0.05
@@ -532,17 +544,17 @@ func _add_building_colliders(transform_list: Array[Transform3D]) -> void:
 	building_collider_count = created_colliders
 	print("TLS_BUILDING_COLLIDERS=%d" % created_colliders)
 
-func _add_solid_ground(edge: float) -> void:
+func _add_solid_ground(bounds: Vector2) -> void:
 	var body := StaticBody3D.new()
 	body.name = "GroundBody"
 	body.collision_layer = 1
 	body.collision_mask = 0
 	add_child(body)
-	var reach := edge + 12.0
-	_add_box(body, Vector3(reach * 2.0, GROUND_THICKNESS, reach * 2.0), Vector3(0.0, GROUND_TOP - GROUND_THICKNESS * 0.5, 0.0))
+	var reach := bounds + Vector2(12, 12)
+	_add_box(body, Vector3(reach.x * 2.0, GROUND_THICKNESS, reach.y * 2.0), Vector3(0.0, GROUND_TOP - GROUND_THICKNESS * 0.5, 0.0))
 	for side in [-1.0, 1.0]:
-		_add_box(body, Vector3(WALL_THICKNESS, WALL_HEIGHT, reach * 2.0), Vector3(side * edge, WALL_HEIGHT * 0.5, 0.0))
-		_add_box(body, Vector3(reach * 2.0, WALL_HEIGHT, WALL_THICKNESS), Vector3(0.0, WALL_HEIGHT * 0.5, side * edge))
+		_add_box(body, Vector3(WALL_THICKNESS, WALL_HEIGHT, reach.y * 2.0), Vector3(side * bounds.x, WALL_HEIGHT * 0.5, 0.0))
+		_add_box(body, Vector3(reach.x * 2.0, WALL_HEIGHT, WALL_THICKNESS), Vector3(0.0, WALL_HEIGHT * 0.5, side * bounds.y))
 
 func _add_box(body: StaticBody3D, size: Vector3, at: Vector3) -> void:
 	var shape := CollisionShape3D.new()
