@@ -451,7 +451,10 @@ func _process(delta: float) -> void:
 	var flash: SpotLight3D = player.get_node_or_null("ModelPivot/FlashlightPivot/Flashlight") as SpotLight3D
 	var on: bool = bool(player.get("flashlight_enabled")) and flash != null and flash.visible
 	if on:
-		_map.call("update_player_illumination",flash.global_position,flash.global_rotation.y,true,flash.spot_range,flash.spot_angle)
+		_map.call("update_player_illumination", player.global_position, flash.global_rotation.y,
+			true, flash.spot_range, flash.spot_angle, flash.global_position)
+	else:
+		_map.call("update_player_illumination", player.global_position, player.global_rotation.y, false)
 
 ## Reads the DistrictData resource once per district so the 11 authored
 ## fog/cold/mob profiles are real gameplay values, not just simulator input.

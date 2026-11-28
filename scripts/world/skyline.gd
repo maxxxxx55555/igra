@@ -417,7 +417,7 @@ func _facade_tex_path() -> String:
 ## Sills and trim use the same poured concrete and retain their existing instance batches.
 func _concrete_material() -> StandardMaterial3D:
 	if _concrete_detail == null:
-		_concrete_detail = _detail_material("panel_facade", Color(0.60, 0.59, 0.56))
+		_concrete_detail = _detail_material("panel_facade", Color(0.24, 0.24, 0.22))
 		_concrete_detail.normal_enabled = true
 		# Low tier keeps the world_craft maps; the menu-canon plaster (city) or
 		# the corroded cast iron (industrial) otherwise.
@@ -449,7 +449,7 @@ func _detail_material(set_name: String, tint: Color) -> StandardMaterial3D:
 	mat = preload("res://scripts/world/pbr_sets.gd").apply(mat, set_name)
 	mat.albedo_color = tint
 	mat.emission_enabled = true
-	mat.emission = Color(0.045, 0.042, 0.038)
+	mat.emission = Color(0.014, 0.015, 0.016)
 	return mat
 
 func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], tints: Array[Color], unshaded: bool, glow: Color = FACADE_GLOW, customs: Array[Color] = []) -> void:

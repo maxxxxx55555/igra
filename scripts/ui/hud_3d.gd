@@ -1006,17 +1006,8 @@ func _exit_tree() -> void:
 
 func _place_map_button_in_arc() -> void:
 	var btn := get_node_or_null("MapButton") as Button
-	if btn == null:
-		return
-	var sz := Vector2(72.0, 56.0)
-	btn.custom_minimum_size = sz
-	btn.size = sz
-	btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	var p: Vector2 = Vector2(
-		_PUBG_TOUCH.SAFE_MARGIN_X + _safe_area_inset.x,
-		_PUBG_TOUCH.SAFE_MARGIN_Y + roundf(260.0 * clampf((get_viewport().get_visible_rect().size.y - _safe_area_inset.y - _safe_area_inset.w) / 720.0, 0.78, 1.25)) + _safe_area_inset.y)
-	btn.position = p
-	_style_aaa_touch_button(btn, "MapButton", "dock")
+	if btn != null:
+		btn.hide()
 
 
 func _place_ammo_above_arc(vp: Vector2) -> void:
@@ -1066,7 +1057,7 @@ func _one_handed() -> bool:
 ## отдельный джойстик из main_3d.gd больше не создаётся (было два кольца).
 func _install_joystick() -> void:
 	var ring := get_node_or_null("BottomLeft/JoystickRing") as Control
-	if ring == null or ring.get_script() != null:
+	if ring == null or ring.get_script() != null or ring.has_node("JoystickInput"):
 		return
 	var js: Script = load("res://scripts/ui/virtual_joystick.gd")
 	if js == null:
@@ -2407,7 +2398,7 @@ func _add_map_button() -> void:
 	btn.add_theme_color_override("font_color", Color(0.788, 0.635, 0.290))
 	btn.add_theme_font_size_override("font_size", 16)
 	btn.text = LocalizationManager.t("MAP_TITLE")
-	btn.visible = has_touch_ui()  # a keyboard has the city_map_toggle key
+	btn.visible = false  # top-right circular radar minimap opens map cleanly
 	btn.pressed.connect(_on_map_btn)
 	btn.pressed.connect(_on_btn_pressed.bind(btn))
 	add_child(btn)

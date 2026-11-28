@@ -20,6 +20,7 @@ static func deduplicate_joystick(hud_root: Node, viewport_size: Vector2, inset: 
 	var bottom_left := hud_root.get_node_or_null("BottomLeft") as Control
 	var ring := hud_root.get_node_or_null("BottomLeft/JoystickRing") as Control
 	var sf: float = clampf(viewport_size.y / 720.0, 0.78, 1.25)
+	var touch_active: bool = hud_root.has_method("has_touch_ui") and bool(hud_root.call("has_touch_ui"))
 	var joy_d: float = roundf(144.0 * sf)
 	var margin_x: float = 24.0 + inset.x
 	var margin_y: float = 22.0 + inset.w
@@ -39,6 +40,7 @@ static func deduplicate_joystick(hud_root: Node, viewport_size: Vector2, inset: 
 		bottom_left.offset_right = margin_x + joy_d
 		bottom_left.offset_bottom = viewport_size.y - margin_y
 		bottom_left.scale = Vector2.ONE
+		bottom_left.visible = touch_active
 	# One pad in the whole tree: a second pad left over from a scene swap is
 	# the duplicate the Reference #3 plate must not show.
 	for node in hud_root.get_tree().root.find_children("*", "CanvasItem", true, false):
@@ -46,6 +48,7 @@ static func deduplicate_joystick(hud_root: Node, viewport_size: Vector2, inset: 
 			(node as CanvasItem).visible = false
 
 	if ring != null:
+		ring.visible = touch_active
 		ring.set_anchors_preset(Control.PRESET_FULL_RECT)
 		ring.offset_left = 0.0
 		ring.offset_top = 0.0
@@ -74,7 +77,10 @@ static func arrange_ref3_stat_bars(hud_root: Node, viewport_size: Vector2, inset
 		return
 	var sf: float = clampf(viewport_size.y / 720.0, 0.78, 1.25)
 	var joy_d: float = roundf(144.0 * sf) if touch_active else 0.0
-	var x0: float = 24.0 + inset.x + (joy_d + 18.0 if touch_active else 0.0)
+	var ring := hud_root.get_node_or_null("BottomLeft/JoystickRing") as Control
+	var x0: float = 24.0 + inset.x + (joy_d + 52.0 if touch_active else 0.0)
+	if touch_active and ring != null:
+		x0 = maxf(x0, ring.get_global_rect().end.x + 26.0)
 	var h: float = 98.0
 	var y0: float = viewport_size.y - (22.0 + inset.w) - h
 
@@ -161,12 +167,19 @@ static func make_ref3_touch_button_style(pressed: bool, primary: bool = false) -
 	return sb
 
 
-static func dock_objective_under_radar(obj_ctrl: Control, radar_bottom_y: float, viewport_size: Vector2, inset: Vector4) -> void:
+static func dock_objective_under_radar(obj_ctrl: Control, radar_x: float, radar_bottom_y: float, card_width: float) -> void:
+	## Reference #3: the ЗАДАНИЕ card sits directly under the circular radar.
+	## The radar owns the anchor (left edges align), so the card can never drift
+	## over the street nor sit as a floating rectangle in the middle of the sky.
 	if obj_ctrl == null or not is_instance_valid(obj_ctrl):
 		return
-	var w: float = 236.0
+	var w: float = maxf(120.0, card_width)
 	obj_ctrl.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	obj_ctrl.position = Vector2(viewport_size.x - inset.z - 18.0 - w, radar_bottom_y)
+	obj_ctrl.offset_left = 0.0
+	obj_ctrl.offset_top = 0.0
+	obj_ctrl.offset_right = w
+	obj_ctrl.offset_bottom = 0.0
 	obj_ctrl.custom_minimum_size = Vector2(w, 0.0)
+	obj_ctrl.position = Vector2(radar_x, radar_bottom_y)
 	if obj_ctrl is PanelContainer or obj_ctrl is Panel:
 		obj_ctrl.add_theme_stylebox_override("panel", make_objective_card_style())

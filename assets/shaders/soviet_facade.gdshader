@@ -1,6 +1,5 @@
-// soviet_facade.gdshader — GL Compatibility / mobile-safe, single pass (Option B FPP Main-Menu Harmonized).
-// Weathered dark night facades: wet dampness near ground, restrained sodium lower bounce,
-// deep dark upper silhouettes against night sky — eliminates pale blue cardboard walls.
+// soviet_facade.gdshader — GL Compatibility / mobile-safe, single pass (V12 Balanced Night Readability).
+// Keeps rich weathered brick/plaster readable under moonlight in DARK stage (no pitch-black voids, no pale cardboard).
 shader_type spatial;
 
 uniform vec3 glow = vec3(0.5, 0.67, 1.0);
@@ -48,7 +47,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 base = v_tint * 0.68;
+	vec3 base = v_tint * 0.96;
 	float keep = 1.0;
 	float lift = 1.0;
 	float flake = 0.0;
@@ -82,30 +81,30 @@ void fragment() {
 			float big = vnoise(vec2(u * 0.28, y * 0.22) + v_seed * 37.0);
 			flake = smoothstep(0.64, 0.72, big + 0.2 * (streak - 0.5)) * (1.0 - roof);
 		}
-		keep = (1.0 - 0.46 * seam) * (1.0 - 0.52 * stain * mottle) * (1.0 - 0.28 * drip);
-		base += vec3(0.032, 0.034, 0.032) * flake;
-		base += rust * drip * 0.08 * (0.5 + 0.5 * mottle);
-		lift = 0.82 + 0.35 * flake;
+		keep = (1.0 - 0.44 * seam) * (1.0 - 0.50 * stain * mottle) * (1.0 - 0.26 * drip);
+		base += vec3(0.036, 0.038, 0.035) * flake;
+		base += rust * drip * 0.09 * (0.5 + 0.5 * mottle);
+		lift = 0.85 + 0.35 * flake;
 	}
 	vec2 tuv = vec2(u, y) * tex_scale;
 	vec3 grain = texture(facade_tex, tuv).rgb;
-	// Grounded damp skirt darkening near sidewalk (y < 1.6m) + subtle warm streetlamp bounce (y 1..5m)
-	float ground_damp = 1.0 - smoothstep(0.0, 1.5, max(0.0, y));
-	float lower_warm = (1.0 - smoothstep(1.2, 5.8, max(0.0, y))) * smoothstep(0.0, 0.8, max(0.0, y));
-	base *= mix(vec3(1.0), grain * 0.92, step(0.5, detail));
-	base *= mix(1.0, 0.58, ground_damp * 0.78);
+	float ground_damp = 1.0 - smoothstep(0.0, 1.4, max(0.0, y));
+	float lower_warm = (1.0 - smoothstep(1.0, 5.5, max(0.0, y))) * smoothstep(0.0, 0.6, max(0.0, y));
+	base *= mix(vec3(1.0), grain * 1.45, step(0.5, detail));
+	base *= mix(1.0, 0.64, ground_damp * 0.72);
 
-	// Restrained night self-glow: dark upper silhouettes, subtle warm-cool street gradient (no pale blue boxes)
-	float lamp = clamp(1.05 - y * 0.085, 0.22, 0.92);
-	vec3 street_tint = mix(glow * 0.34, vec3(0.62, 0.48, 0.24) * 0.38, lower_warm * 0.55);
+	// Balanced nocturnal visibility: subtle moonlit masonry read even in DARK stage, warm sodium lift lower down
+	float lamp = clamp(1.12 - y * 0.070, 0.30, 0.96);
+	vec3 moon_floor = grain * vec3(0.045, 0.062, 0.072);
+	vec3 street_tint = mix(glow * 0.46, vec3(0.66, 0.50, 0.24) * 0.42, lower_warm * 0.48);
 	ALBEDO = base * keep;
-	EMISSION = street_tint * gain * keep * lift * lamp;
+	EMISSION = (moon_floor + street_tint * max(gain, 0.065)) * keep * lift * lamp;
 	NORMAL_MAP = texture(facade_nrm, tuv).rgb;
-	NORMAL_MAP_DEPTH = 0.85 * step(0.5, detail);
-	ROUGHNESS = 0.92;
+	NORMAL_MAP_DEPTH = 0.90 * step(0.5, detail);
+	ROUGHNESS = 0.90;
 	if (detail > 0.5) {
 		float r_tex = clamp(texture(facade_roughness, tuv).r, 0.62, 0.98);
-		ROUGHNESS = mix(mix(r_tex, 0.32, ground_damp * 0.55), 0.98, flake);
+		ROUGHNESS = mix(mix(r_tex, 0.30, ground_damp * 0.55), 0.98, flake);
 	}
-	SPECULAR = mix(0.26, 0.52, ground_damp) * (1.0 - flake) * step(0.5, detail);
+	SPECULAR = mix(0.28, 0.54, ground_damp) * (1.0 - flake) * step(0.5, detail);
 }

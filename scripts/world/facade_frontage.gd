@@ -76,10 +76,10 @@ func _roofline(frame: Transform3D, size: Vector3) -> void:
 		_box(_roof, frame, Vector3(side * size.x * 0.5, size.y + 0.18, -size.z * 0.5), Vector3(0.20, 0.36, size.z))
 
 func finish(detail: float) -> void:
-	_batch("EntryFrames", _frames, "cracked_concrete", Color(0.42, 0.42, 0.38))
+	_batch("EntryFrames", _frames, "cracked_concrete", Color(0.20, 0.20, 0.18))
 	_batch("Recesses", _recesses, "rusted_metal", Color(0.075, 0.095, 0.10))
-	_batch("Metalwork", _metal, "rusted_metal", Color(0.29, 0.26, 0.21))
-	_batch("RoofHardware", _roof, "painted_brick", Color(0.30, 0.29, 0.26))
+	_batch("Metalwork", _metal, "rusted_metal", Color(0.16, 0.15, 0.13))
+	_batch("RoofHardware", _roof, "painted_brick", Color(0.18, 0.17, 0.15))
 	set_detail(detail)
 	_frames.clear()
 	_recesses.clear()
@@ -103,7 +103,7 @@ func _batch(node_name: String, transforms: Array[Transform3D], texture_set: Stri
 	mat.albedo_color = tint
 	mat.roughness = 0.9
 	mat.emission_enabled = true
-	mat.emission = Color(0.018, 0.021, 0.022) if node_name != "Recesses" else Color.BLACK
+	mat.emission = Color(0.008, 0.010, 0.011) if node_name != "Recesses" else Color.BLACK
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = BoxMesh.new()

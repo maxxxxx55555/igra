@@ -18,11 +18,11 @@ extends Node
 # FULL 0.16/0.40); PARTIAL в GDD чисел не имеет и берёт DARK.
 ## The samples of the 3D by tier (Low, Medium, High, Ultra): off, 2x, 2x, 4x. The 4x cost 5.5 to 9 ms of the 19 ms GPU frame of the High tier on the dev iGPU (docs/PERF_PASS.md, Session 23).
 const MSAA_BY_TIER: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
-const AMBIENT_DARK: float = 0.16
-const AMBIENT_COLOR_DARK: Color = Color(0.078, 0.125, 0.157)  # #142028
+const AMBIENT_DARK: float = 0.24
+const AMBIENT_COLOR_DARK: Color = Color(0.098, 0.141, 0.169)  # #142028
 const AMBIENT_COLOR_LIT: Color = Color(0.084, 0.137, 0.169)  # #142028 lift
 const AMBIENT_COLOR_FULL: Color = Color(0.36, 0.43, 0.48)
-const MOON_DARK: float = 0.12
+const MOON_DARK: float = 0.24
 const MOON_LIT: float = 0.25
 const MOON_FULL: float = 0.55
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [1.10, 1.22, 1.45, 2.45]
@@ -209,7 +209,10 @@ func _apply_menu_canon_fog(_stage: int) -> void:
 	var plan := DistrictArchitect11.blueprint(id)
 	_env.fog_density = float(plan.fog_density)
 	_env.fog_light_color = Color(plan.fog_hex)
-	_moon.light_color = Color(plan.ambient_hex).lightened(0.28)
+	# The moon can already be gone when a stage change lands after a scene
+	# swap; the fog tint still applies, the light colour simply has no target.
+	if _moon != null and is_instance_valid(_moon):
+		_moon.light_color = Color(plan.ambient_hex).lightened(0.28)
 
 
 ## The mist's colour and sky contribution are safe to reapply at any time;

@@ -53,6 +53,11 @@ func _layout_line() -> void:
 	if has_meta("ref3_docked"):
 		_panel.add_theme_stylebox_override("panel", Ref3HudDirector.make_objective_card_style())
 		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		# The radar owns the anchor, so the card hugs its own top-left corner
+		# instead of re-centring itself against the parent Control.
+		_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		_panel.offset_left = 0.0
+		_panel.offset_top = 0.0
 		_panel.reset_size()
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
