@@ -174,6 +174,8 @@ func clear_lit_streetlights() -> void:
 
 
 func register_lit_streetlight(lamp_world_pos: Vector3, light_radius_m: float = 9.0) -> void:
+	if light_radius_m < 5.0:
+		return
 	var pt: Vector2 = Vector2(lamp_world_pos.x, lamp_world_pos.z)
 	for existing in _lit_lamps:
 		if existing.distance_squared_to(pt) < 1.0:
@@ -562,7 +564,10 @@ func _draw_full_map() -> void:
 		return
 	var rect: Rect2 = Rect2(Vector2.ZERO, _full_canvas.size)
 	if _active_tab == 0:
-		_draw_district_fog_view(_full_canvas, rect, false)
+		_full_canvas.draw_rect(rect, COL_FOG_UNSEEN, true)
+		var side: float = minf(rect.size.x, rect.size.y)
+		var sq := Rect2(rect.position + Vector2((rect.size.x - side) * 0.5, (rect.size.y - side) * 0.5), Vector2(side, side))
+		_draw_district_fog_view(_full_canvas, sq, false)
 	else:
 		_draw_city_progression_view(_full_canvas, rect)
 

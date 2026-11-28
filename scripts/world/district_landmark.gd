@@ -6,12 +6,12 @@ extends RefCounted
 ## A part is [kind, size, position, tilt in degrees, glows]; kind "box": size is the extent; "cyl": size is (top radius, bottom radius, height);
 ## "ball": size.x is the radius; "ring": size is (inner radius, outer radius, 0) of a ring that stands in the XY plane.
 
-const BODY_COLOR := Color("#2a3340")
-const GLOW_COLOR := Color("#c9a24a")
-const BODY_SELF_GLOW := Color(0.025, 0.035, 0.045)
+const BODY_COLOR := Color("#14191e")
+const GLOW_COLOR := Color("#8a6c30")
+const BODY_SELF_GLOW := Color(0.015, 0.022, 0.028)
 ## Per power stage (DARK, PARTIAL, STREETS, FULL): the emission energy of the glowing parts, the share of the body's self-glow, the opacity of the halo.
-const GLOW_BY_STAGE: Array[float] = [0.0, 0.24, 0.48, 0.82]
-const BODY_BY_STAGE: Array[float] = [0.15, 0.5, 0.8, 1.1]
+const GLOW_BY_STAGE: Array[float] = [0.0, 0.08, 0.20, 0.38]
+const BODY_BY_STAGE: Array[float] = [0.08, 0.22, 0.40, 0.58]
 const HALO_BY_STAGE: Array[float] = [0.0, 0.018, 0.033, 0.052]
 ## A halo that hugs the silhouette: the 110 m quad of the first version filled a third of the sky with flat brass (decision HALO-27).
 const HALO_SIZE := Vector2(31.0, 26.0)

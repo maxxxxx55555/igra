@@ -138,6 +138,9 @@ func _apply_stage(stage: int) -> void:
 	_energy_scale = 0.55 if (partial_lit and stage < 2 and not force_on) else 1.0
 	_update_light(stage)
 
+func is_powered() -> bool:
+	return _on
+
 func set_restoration_preview(stage: int, powered: bool) -> void:
 	_on = powered or force_on
 	_energy_scale = 0.55 if stage == 1 else 1.0

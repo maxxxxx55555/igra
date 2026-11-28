@@ -7,6 +7,7 @@ extends Node
 ## locale propagation lives in Wave2LocalizationSync. This node only builds the
 ## physical world objects and forwards events/state between them.
 
+const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const DETAIL := preload("res://scripts/overhaul/ProceduralDetailMeshes.gd")
 const POLISH := preload("res://scripts/overhaul/StreamReadyPolishDirector.gd")
 const INTERACT_SCRIPT := preload("res://scripts/overhaul/Wave2Interactable.gd")
@@ -211,9 +212,15 @@ func _make_relay(i: int) -> void:
 	glint.material_override = _signal_material(COL_AMBER,0.4)
 	glint.visibility_range_end = 8.0
 
+func _dark_metal() -> StandardMaterial3D:
+	var metal := _PBR.apply(StandardMaterial3D.new(), "rusted_metal")
+	metal.albedo_color = Color(0.34, 0.36, 0.39)
+	metal.metallic = 0.32
+	return metal
+
 func _make_fusebox() -> void:
 	var holder := _holder(&"fusebox", "DistrictFusebox", FUSEBOX_POS)
-	DETAIL.place(holder, &"cabinet", "Cabinet", Vector3.ZERO).material_override = DETAIL.weathered(Color("#242c30"), 0.34)
+	DETAIL.place(holder, &"cabinet", "Cabinet", Vector3.ZERO).material_override = _dark_metal()
 	_indicator = DETAIL.place(holder,&"lens","Indicator",Vector3(0.23,0.34,0.28),Vector3(0.34,0.45,0.34))
 	_indicator.rotation.x = PI * 0.5
 	_indicator.material_override = _signal_material(COL_LOCKED,0.55)
@@ -234,7 +241,7 @@ func _make_gate() -> void:
 		box.size = Vector3(1.1, 4.4, 1.1)
 		shape.shape = box
 		body.add_child(shape)
-	DETAIL.place(holder, &"gate", "GateFrame", Vector3.ZERO)
+	DETAIL.place(holder, &"gate", "GateFrame", Vector3.ZERO).material_override = _dark_metal()
 	_beacon_mesh = DETAIL.place(holder, &"lens", "BeaconGlass", Vector3(0,5.1,0), Vector3(1.5,3,1.5))
 	_beacon_mesh.material_override = _signal_material(COL_LOCKED,0.8)
 	_gate_sign = Label3D.new()
@@ -339,7 +346,7 @@ func _on_streetlights(_id: StringName) -> void:
 	var ids := PackedInt64Array()
 	var lit: Array[SpotLight3D] = []
 	for lamp in get_tree().get_nodes_in_group("streetlights"):
-		if _root.is_ancestor_of(lamp):
+		if _root.is_ancestor_of(lamp) and lamp.is_powered():
 			var spot := lamp.get_node_or_null("SpotLight") as SpotLight3D
 			if is_instance_valid(spot) and spot.is_visible_in_tree() and spot.light_energy > 0.0:
 				ids.append(spot.get_instance_id())

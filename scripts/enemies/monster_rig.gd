@@ -103,7 +103,7 @@ func build(monster: Node3D, id: StringName) -> void:
 	_mat.uv1_triplanar = true
 	_mat.uv1_scale = Vector3.ONE * 1.6
 	_mat.rim_enabled = true  # a dark body in a dark street reads by its edge against the lamps
-	_mat.rim = 0.3
+	_mat.rim = 0.22
 	_mat.rim_tint = 0.4
 	_mat.emission_enabled = false
 	var legs: Array = _look["legs"]
@@ -278,7 +278,7 @@ func _lie_down(delta: float) -> void:
 	for arm in _arms:
 		arm.rotation.x = lerpf(arm.rotation.x, 0.4, k)
 	if _mat.emission_enabled:
-		_mat.emission_energy_multiplier = 0.6 * (1.0 - k)
+		_mat.emission_energy_multiplier = 0.18 * (1.0 - k)
 
 ## A crawler that spawns while the arachnophobia mode is on starts as the blob.
 func _sync_alt() -> void:
