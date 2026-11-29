@@ -88,8 +88,12 @@ func _build() -> void:
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var reading := PanelContainer.new()
 	var paper := StyleBoxFlat.new()
-	paper.bg_color = ThemeProvider.COLOR_BG_DARK
-	paper.set_content_margin_all(0.0)
+	paper.bg_color = ThemeProvider.COLOR_BG_PANEL
+	paper.border_color = ThemeProvider.COLOR_BORDER
+	paper.set_border_width_all(1)
+	paper.border_width_left = 2
+	paper.set_corner_radius_all(2)
+	paper.set_content_margin_all(20.0)
 	reading.add_theme_stylebox_override("panel", paper)
 	reading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reading.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -100,7 +104,7 @@ func _build() -> void:
 	_reader_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_reader_title.add_theme_font_size_override("font_size", 30)
 	_reader_title.add_theme_font_override("font", ThemeProvider.heading_font())
-	_reader_title.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
+	_reader_title.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
 	copy.add_child(_reader_title)
 	_reader_text = RichTextLabel.new()
 	_reader_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
