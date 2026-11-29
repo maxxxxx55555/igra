@@ -56,15 +56,19 @@ void fragment() {
 	float block_h = mix(v_size.y, v_block.y, step(0.001, v_block.y));
 	float u = mix(v_pos.x + v_block.z, v_pos.z, side_face) + 0.5 * face_w;
 	float y = v_y;
-	if (detail > 0.5) {
+	{
 		float roof = step(0.5, v_normal.y);
-		float front = step(0.5, v_normal.z);
 		float aa = fwidth(y) + fwidth(u) + 0.0001;
 		float calm = 1.0 / (1.0 + aa * 14.0);
 		float to_floor = abs(fract((y - 1.3) / 2.6 + 0.5) - 0.5) * 2.6;
 		float to_upright = abs(fract((u - 2.3) / 4.4 + 0.5) - 0.5) * 4.4;
 		float seam = max(1.0 - smoothstep(0.012 + aa, 0.05 + aa * 1.5, to_floor), 1.0 - smoothstep(0.012 + aa, 0.05 + aa * 1.5, to_upright));
 		seam *= (1.0 - roof) * calm;
+		keep = 1.0 - 0.44 * seam;
+	}
+	if (detail > 0.5) {
+		float roof = step(0.5, v_normal.y);
+		float front = step(0.5, v_normal.z);
 		float col = floor((u - 1.2) / 2.2 + 0.5);
 		float to_col = abs(u - (1.2 + col * 2.2));
 		float win = ceil((y - 1.95) / 2.6);
@@ -81,7 +85,7 @@ void fragment() {
 			float big = vnoise(vec2(u * 0.28, y * 0.22) + v_seed * 37.0);
 			flake = smoothstep(0.64, 0.72, big + 0.2 * (streak - 0.5)) * (1.0 - roof);
 		}
-		keep = (1.0 - 0.44 * seam) * (1.0 - 0.50 * stain * mottle) * (1.0 - 0.26 * drip);
+		keep *= (1.0 - 0.50 * stain * mottle) * (1.0 - 0.26 * drip);
 		base += vec3(0.036, 0.038, 0.035) * flake;
 		base += rust * drip * 0.09 * (0.5 + 0.5 * mottle);
 		lift = 0.85 + 0.35 * flake;
@@ -90,7 +94,7 @@ void fragment() {
 	vec3 grain = texture(facade_tex, tuv).rgb;
 	float ground_damp = 1.0 - smoothstep(0.0, 1.4, max(0.0, y));
 	float lower_warm = (1.0 - smoothstep(1.0, 5.5, max(0.0, y))) * smoothstep(0.0, 0.6, max(0.0, y));
-	base *= mix(vec3(1.0), grain * 1.45, step(0.5, detail));
+	base *= grain * 1.48;
 	base *= mix(1.0, 0.64, ground_damp * 0.72);
 
 	// Balanced nocturnal visibility: subtle moonlit masonry read even in DARK stage, warm sodium lift lower down
@@ -100,7 +104,7 @@ void fragment() {
 	ALBEDO = base * keep;
 	EMISSION = (moon_floor + street_tint * max(gain, 0.065)) * keep * lift * lamp;
 	NORMAL_MAP = texture(facade_nrm, tuv).rgb;
-	NORMAL_MAP_DEPTH = 0.90 * step(0.5, detail);
+	NORMAL_MAP_DEPTH = mix(0.45, 0.90, step(0.5, detail));
 	ROUGHNESS = 0.90;
 	if (detail > 0.5) {
 		float r_tex = clamp(texture(facade_roughness, tuv).r, 0.62, 0.98);

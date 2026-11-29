@@ -117,14 +117,16 @@ static func _absurd_save(sim: Node) -> void:
 	for suffix: String in SUFFIXES:
 		paths.append(MAIN_PATH + suffix)
 	var saved: Dictionary = _read_all(paths)
-	SaveSystem._write_atomic(MAIN_PATH, {
+	var fixture := {
 		"version": SaveSystem.SAVE_VERSION,
 		"xp": {"level": 9999, "current_xp": -5, "xp_to_next": 0, "total_skill_points": 9999},
 		"skill_tree": {"skill_points": 99999999, "unlocked_skills": {"move_speed": 50, "not_a_skill": 3}},
 		"vitals": {"hp": 1e30, "stamina": -4.0, "battery": 1e30},
 		"wallet": {"coins": 1e15, "paid": "x"},
-	})
-	SaveSystem.load_all()
+	}
+	sim._ok(not SaveSystem._write_atomic(MAIN_PATH, fixture), "SAV2 checkpoint rejects out-of-range health and battery")
+	fixture["vitals"] = {"hp": 100.0, "stamina": -4.0, "battery": 100.0}
+	var loaded: bool = SaveSystem._write_atomic(MAIN_PATH, fixture) and SaveSystem.load_all()
 	var vitals: Dictionary = SaveSystem._pending_vitals
 	var vitals_ok: bool = not vitals.is_empty()
 	for key: String in ["hp", "stamina", "battery"]:
@@ -132,9 +134,9 @@ static func _absurd_save(sim: Node) -> void:
 	var level: int = XpManager.get_level()
 	var paid: Variant = CoinWallet.to_dict().get("paid", null)
 	var skill_cap: int = SkillTreeManager._max_level_for(&"move_speed")
-	sim._ok(level <= XpManager.MAX_LEVEL and XpManager.get_total_skill_points() <= level - 1 and CoinWallet.get_coins() <= CoinWallet.MAX_COINS and paid is Array and (paid as Array).is_empty()
+	sim._ok(loaded and level <= XpManager.MAX_LEVEL and XpManager.get_total_skill_points() <= level - 1 and CoinWallet.get_coins() <= CoinWallet.MAX_COINS and paid is Array and (paid as Array).is_empty()
 			and SkillTreeManager.get_skill_level(&"move_speed") <= skill_cap and SkillTreeManager.get_skill_level(&"not_a_skill") == 0 and SkillTreeManager.get_skill_points() <= 9999 and vitals_ok,
-		"SAV2 a signed save with level 9999, 9999 skill points, 1e30 vitals and 1e15 coins loads clamped: level %d (cap %d), points %d, coins %d, move_speed %d of %d, vitals %s" % [
+		"SAV2 an accepted checkpoint clamps progression, stamina and wallet independently: level %d (cap %d), points %d, coins %d, move_speed %d of %d, vitals %s" % [
 			level, XpManager.MAX_LEVEL, XpManager.get_total_skill_points(), CoinWallet.get_coins(), SkillTreeManager.get_skill_level(&"move_speed"), skill_cap, vitals])
 	_put_back(paths, saved)
 	XpManager.reset()

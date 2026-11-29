@@ -14,12 +14,14 @@ extends RefCounted
 const WORLD_CASTER_LAYER := 1 << 15
 const LOCAL_RECEIVER_LAYER := 1 << 14
 const MOON_RECEIVER_LAYER := 1 << 13
+const STREET_CASTER_LAYER := 1 << 12
+const ALL_CASTER_LAYERS := WORLD_CASTER_LAYER | STREET_CASTER_LAYER
 
 
 static func configure_mobile_shadows(flashlight: SpotLight3D, key_moon: DirectionalLight3D, primary_lamp: Light3D = null) -> void:
 	if flashlight != null and is_instance_valid(flashlight):
 		flashlight.shadow_enabled = true
-		flashlight.shadow_caster_mask = WORLD_CASTER_LAYER
+		flashlight.shadow_caster_mask = ALL_CASTER_LAYERS
 		flashlight.light_cull_mask = LOCAL_RECEIVER_LAYER
 		flashlight.shadow_bias = 0.035
 		flashlight.shadow_normal_bias = 1.4
@@ -27,7 +29,7 @@ static func configure_mobile_shadows(flashlight: SpotLight3D, key_moon: Directio
 		flashlight.spot_attenuation = 1.15
 	if key_moon != null and is_instance_valid(key_moon):
 		key_moon.shadow_enabled = true
-		key_moon.shadow_caster_mask = WORLD_CASTER_LAYER
+		key_moon.shadow_caster_mask = ALL_CASTER_LAYERS
 		key_moon.light_cull_mask = MOON_RECEIVER_LAYER
 		key_moon.shadow_bias = 0.05
 		key_moon.shadow_normal_bias = 1.6
@@ -37,7 +39,7 @@ static func configure_mobile_shadows(flashlight: SpotLight3D, key_moon: Directio
 		key_moon.shadow_opacity = 0.74
 	if primary_lamp != null and is_instance_valid(primary_lamp):
 		primary_lamp.shadow_enabled = true
-		primary_lamp.shadow_caster_mask = WORLD_CASTER_LAYER
+		primary_lamp.shadow_caster_mask = ALL_CASTER_LAYERS
 		primary_lamp.light_cull_mask = LOCAL_RECEIVER_LAYER
 		primary_lamp.shadow_bias = 0.045
 		primary_lamp.shadow_normal_bias = 1.5

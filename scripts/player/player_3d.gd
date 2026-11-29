@@ -396,7 +396,9 @@ func _ready() -> void:
 
 func _update_flashlight_shadows(key: String, value: Variant) -> void:
 	if key == "shadows":
-		flashlight.shadow_enabled = enable_shadows and int(value) > 0
+		var quality := int(value)
+		flashlight.shadow_enabled = enable_shadows and quality > 0
+		flashlight.shadow_caster_mask = ShadowAndRestorationRig.ALL_CASTER_LAYERS if quality >= 2 else ShadowAndRestorationRig.WORLD_CASTER_LAYER
 
 
 func _buffer_jump() -> void:

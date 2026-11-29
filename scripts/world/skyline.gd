@@ -98,8 +98,8 @@ const FACADE_GAIN: Array[float] = [0.03, 0.12, 0.18, 0.22]
 ## desaturated.
 const GLOW_HUE: float = 0.5
 ## The ground between the streets, linear: dark earth, and patches of dead grass.
-const GROUND_EARTH := Vector3(0.050, 0.052, 0.046)
-const GROUND_GRASS := Vector3(0.050, 0.062, 0.040)
+const GROUND_EARTH := Vector3(0.082, 0.084, 0.078)
+const GROUND_GRASS := Vector3(0.078, 0.092, 0.068)
 ## Share of the windows that carry a balcony slab, by district: the flats of a panel block have them, a warehouse has none.
 const BALCONIES := {&"suburbs": 0.30, &"residential": 0.35, &"hospital": 0.12, &"school": 0.08, &"police": 0.10}
 const WIN_BONE := Color(0.85, 0.82, 0.77)
@@ -495,7 +495,7 @@ func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], t
 	mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if unshaded else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if not unshaded:
-		mmi.layers |= ShadowAndRestorationRig.WORLD_CASTER_LAYER | ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER | ShadowAndRestorationRig.MOON_RECEIVER_LAYER
+		mmi.layers |= ShadowAndRestorationRig.STREET_CASTER_LAYER | ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER | ShadowAndRestorationRig.MOON_RECEIVER_LAYER
 	add_child(mmi)
 
 func _add_ground() -> void:
@@ -573,7 +573,7 @@ func _set_detail(key: String = "graphics_tier", _value: Variant = null) -> void:
 	if _ground_mat != null:
 		_ground_mat.set_shader_parameter("detail", minf(detail, 1.0))  # the earth between the streets has no cracks or damp, and it fills a third of the screen
 	if _window_mat != null:
-		_window_mat.set_shader_parameter("interior", minf(detail, 1.0))
+		_window_mat.set_shader_parameter("interior", 1.0)
 	if _halos != null:
 		_halos.visible = detail > 0.5
 	if _frontage != null:
