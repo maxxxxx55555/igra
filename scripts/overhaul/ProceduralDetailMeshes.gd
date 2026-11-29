@@ -102,6 +102,12 @@ func _cabinet() -> void:
 		_piece(Vector3(x,-0.79,0),Vector3(0.064,0.5,0.064),IRON,false)
 	for i in 4:
 		_piece(Vector3(0,-0.29+i*0.05,0.274),Vector3(0.4,0.018,0.03),IRON)
+	# Sheet 2 cast-iron fusebox conduits, recessed lever frame & upper collar
+	_piece(Vector3(0.0,0.08,0.275),Vector3(0.32,0.34,0.045),Color("#1a2024"))
+	_piece(Vector3(0.0,0.04,0.320),Vector3(0.055,0.24,0.055),BRASS)
+	_piece(Vector3(0.0,0.16,0.345),Vector3(0.14,0.045,0.045),BRASS)
+	for cx: float in [-0.24, 0.24]:
+		_piece(Vector3(cx,0.92,-0.02),Vector3(0.055,0.52,0.055),IRON,false)
 
 func _gate_post() -> void:
 	_profile(Vector3.ZERO,Vector2(0.55,0.55),[Vector2(0,1),Vector2(0.23,1),

@@ -325,6 +325,10 @@ func _ready() -> void:
 	dust.emitting = enable_dust
 	pivot.rotation.y = 0.0
 	_setup_cone(cone_force_off)
+	if get_node_or_null("FlashlightViewmodel") == null:
+		var fl_vm := FlashlightViewmodel.new()
+		fl_vm.setup(self)
+		add_child(fl_vm)
 	body_mesh.visible = not enable_human_body
 	if human_body:
 		human_body.visible = enable_human_body

@@ -42,8 +42,8 @@ static func _skin(index: int) -> NoiseTexture2D:
 static func _get_eye_mesh() -> SphereMesh:
 	if _eye_mesh == null:
 		_eye_mesh = SphereMesh.new()
-		_eye_mesh.radius = 0.020
-		_eye_mesh.height = 0.040
+		_eye_mesh.radius = 0.028
+		_eye_mesh.height = 0.052
 		_eye_mesh.radial_segments = 8
 		_eye_mesh.rings = 4
 	return _eye_mesh
@@ -55,8 +55,8 @@ static func _get_eye_mat() -> StandardMaterial3D:
 		_eye_mat.albedo_color = Color(0.88, 0.72, 0.38)
 		_eye_mat.emission_enabled = true
 		_eye_mat.emission = Color(0.83, 0.64, 0.28)
-		_eye_mat.emission_energy_multiplier = 1.55
-		_eye_mat.roughness = 0.2
+		_eye_mat.emission_energy_multiplier = 2.6
+		_eye_mat.roughness = 0.78
 	return _eye_mat
 
 

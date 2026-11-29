@@ -6,9 +6,9 @@ extends Node3D
 const _CONE := preload("res://shaders/overhaul/volumetric_lantern_cone.gdshader")
 const _HALOS := preload("res://scripts/world/window_halos.gd")
 ## The strength of the cone by power stage (DARK, PARTIAL, STREETS, FULL).
-const STRENGTH_BY_STAGE: Array[float] = [0.0, 0.10, 0.18, 0.28]
+const STRENGTH_BY_STAGE: Array[float] = [0.0, 0.14, 0.24, 0.36]
 ## The cone is a cylinder this wide at the ground and this wide at the lamp head.
-const CONE_FOOT_RADIUS_M: float = 1.067
+const CONE_FOOT_RADIUS_M: float = 1.35
 const CONE_HEAD_RADIUS_M: float = 0.033
 
 var _district_id: StringName = &""

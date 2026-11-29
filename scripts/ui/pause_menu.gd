@@ -46,6 +46,11 @@ func _build() -> void:
 	t.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(t)
+	var divider := ColorRect.new()
+	divider.name = "PauseDivider"
+	divider.custom_minimum_size = Vector2(0, 2)
+	divider.color = ThemeProvider.COLOR_BORDER
+	vb.add_child(divider)
 	# Активные модификаторы NG+ должны быть видны, не держаться в голове:
 	# они меняют расход батареи, слух охотников и выдачу достижений.
 	var active: Array = NewGamePlus.get_active_modifiers()

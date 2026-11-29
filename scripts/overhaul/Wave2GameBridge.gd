@@ -221,9 +221,12 @@ func _dark_metal() -> StandardMaterial3D:
 func _make_fusebox() -> void:
 	var holder := _holder(&"fusebox", "DistrictFusebox", FUSEBOX_POS)
 	DETAIL.place(holder, &"cabinet", "Cabinet", Vector3.ZERO).material_override = _dark_metal()
-	_indicator = DETAIL.place(holder,&"lens","Indicator",Vector3(0.23,0.34,0.28),Vector3(0.34,0.45,0.34))
-	_indicator.rotation.x = PI * 0.5
-	_indicator.material_override = _signal_material(COL_LOCKED,0.55)
+	_indicator = MeshInstance3D.new()
+	_indicator.name = "Indicator"
+	_indicator.mesh = _make_diode_bank_mesh()
+	_indicator.position = Vector3(0.0, 0.36, 0.275)
+	_indicator.material_override = _signal_material(COL_LOCKED, 0.90)
+	holder.add_child(_indicator)
 
 func _make_gate() -> void:
 	var holder := _holder(&"gate", "Wave2ExitGate", GATE_POS)
@@ -529,3 +532,14 @@ func _tick_safe_zone(delta: float, player: Node3D) -> void:
 		return
 	gd.set("battery", clampf(float(res.get("battery_pct", battery)), 0.0, 100.0))
 	gd.set("warmth", clampf(float(res.get("warmth_pct", warmth)), 0.0, 100.0))
+
+func _make_diode_bank_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.062, 0.036, 0.024)
+	for row in 2:
+		for col in 3:
+			var pos := Vector3((float(col) - 1.0) * 0.145, (0.5 - float(row)) * 0.095, 0.0)
+			st.append_from(bm, 0, Transform3D(Basis.IDENTITY, pos))
+	return st.commit()

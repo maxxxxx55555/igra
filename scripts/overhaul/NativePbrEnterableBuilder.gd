@@ -1,12 +1,11 @@
 class_name NativePbrEnterableBuilder
 extends RefCounted
 
-## North-Star v1.0.5 Batched Architectural Enterable Building Builder.
-## Merges all static visual geometry by material bucket into <= 7 draw calls per building
-## (cutting ~65 draw calls/building down to 7 -> keeps mobile DC_MAX comfortably <= 120)
-## while preserving full architectural detail: 0.68 brick scale, recessed barred dark glass
-## windows, wooden shutters, sloped corrugated canopy + diagonal struts, rainwater downspout,
-## wall fusebox + conduit, stepped stone entry steps, interior beams & grounded furniture.
+## North-Star Final v1.0.6 Batched Architectural Enterable Building Builder (<= 7 DC/building).
+## Combines realistic 0.68 brick facades, barred dark glass windows, wooden shutters, sloped canopy
+## with diagonal struts, rainwater downspout, wall fusebox/conduit, stepped entry, AND Sheet 2
+## shelter interior storytelling props (workbench desk lamp + 3 relay coils + rack storage boxes)
+## inside the exact same 7 SurfaceTool material buckets (0 extra draw calls).
 
 const WALL_T: float = 0.30
 const DOOR_W: float = 1.72
@@ -59,15 +58,16 @@ class _MeshBatcher:
 		var basis := Basis.from_euler(Vector3(deg_to_rad(rot_deg.x), deg_to_rad(rot_deg.y), deg_to_rad(rot_deg.z)))
 		st.append_from(bm, 0, Transform3D(basis, pos))
 
-	func add_cyl(key: StringName, pos: Vector3, radius: float, height: float) -> void:
+	func add_cyl(key: StringName, pos: Vector3, r_top: float, r_bot: float, height: float, rot_deg: Vector3 = Vector3.ZERO) -> void:
 		var st := _get_st(key)
 		var cm := CylinderMesh.new()
-		cm.top_radius = radius
-		cm.bottom_radius = radius
+		cm.top_radius = r_top
+		cm.bottom_radius = r_bot
 		cm.height = height
 		cm.radial_segments = 10
 		cm.rings = 1
-		st.append_from(cm, 0, Transform3D(Basis.IDENTITY, pos))
+		var basis := Basis.from_euler(Vector3(deg_to_rad(rot_deg.x), deg_to_rad(rot_deg.y), deg_to_rad(rot_deg.z)))
+		st.append_from(cm, 0, Transform3D(basis, pos))
 
 	func _get_st(key: StringName) -> SurfaceTool:
 		if not buckets.has(key):
@@ -143,7 +143,7 @@ static func build(
 	else:
 		ext_mat = _triplanar(TEX_BRICK_ALB, TEX_BRICK_NRM, TEX_BRICK_RGH, ext_tint, 0.68, 1.45, 1.0, 0.04, origin.y, 0.0)
 
-	var int_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color(0.54, 0.52, 0.48), 0.58, 1.25, 1.05, 0.02, origin.y + 0.18, 1.0)
+	var int_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color(0.56, 0.54, 0.49), 0.58, 1.25, 1.05, 0.02, origin.y + 0.18, 1.0)
 	var floor_wood: Material = _triplanar(TEX_WOOD_ALB, TEX_WOOD_NRM, TEX_WOOD_RGH, Color(0.48, 0.40, 0.32), 0.64, 1.25, 0.94, 0.04, origin.y + 0.18, 0.0)
 	var conc_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color(0.38, 0.40, 0.41), 0.64, 1.30, 1.0, 0.05, origin.y, 0.0)
 	var metal_mat: Material = _triplanar(TEX_METAL_ALB, TEX_METAL_NRM, TEX_METAL_RGH, Color(0.36, 0.38, 0.40), 0.76, 1.35, 0.86, 0.46, origin.y, 0.0)
@@ -160,7 +160,7 @@ static func build(
 	bulb_mat.albedo_color = Color(0.95, 0.78, 0.40, 1.0)
 	bulb_mat.emission_enabled = true
 	bulb_mat.emission = Color(0.86, 0.64, 0.26, 1.0)
-	bulb_mat.emission_energy_multiplier = 1.40
+	bulb_mat.emission_energy_multiplier = 1.45
 
 	var batch := _MeshBatcher.new()
 	var col_body := StaticBody3D.new()
@@ -169,15 +169,12 @@ static func build(
 	col_body.collision_mask = 0
 	root.add_child(col_body)
 
-	# 1. Single soft feathered ground contact shadow skirt
 	_shadow_skirt(root, "GroundContactShadow", Vector3(0.0, 0.016, 0.0), Vector2(w + 2.4, d + 2.4), 0.42)
 
-	# 2. Foundation slab + stepped weathered stone entry steps
 	_add_solid(batch, col_body, &"wood", Vector3(0.0, 0.09, 0.0), Vector3(w - 0.06, 0.18, d - 0.06))
 	_add_solid(batch, col_body, &"conc", Vector3(0.0, 0.04, hd + 0.36), Vector3(DOOR_W + 0.88, 0.08, 0.68))
 	_add_solid(batch, col_body, &"conc", Vector3(0.0, 0.11, hd + 0.18), Vector3(DOOR_W + 0.56, 0.08, 0.36))
 
-	# 3. Structural masonry walls + interior lining
 	var wy: float = 0.18 + (ROOM_H - 0.18) * 0.5
 	var wh: float = ROOM_H - 0.18
 	var front_z: float = hd - WALL_T * 0.5
@@ -197,7 +194,6 @@ static func build(
 	batch.add_box(&"int", Vector3(-(hw - WALL_T - 0.02), wy, 0.0), Vector3(0.03, wh - 0.04, in_d - 0.04))
 	batch.add_box(&"int", Vector3(hw - WALL_T - 0.02, wy, 0.0), Vector3(0.03, wh - 0.04, in_d - 0.04))
 
-	# 4. Roof slab, cornice, parapet with metal cap, corner pilasters with bases & caps, plinths
 	_add_solid(batch, col_body, &"metal", Vector3(0.0, ROOM_H + 0.12, 0.0), Vector3(w + 0.34, 0.24, d + 0.34))
 	batch.add_box(&"conc", Vector3(0.0, ROOM_H - 0.02, hd + 0.10), Vector3(w + 0.38, 0.14, 0.22))
 	batch.add_box(&"conc", Vector3(0.0, ROOM_H + 0.24 + parapet_h * 0.5, hd + 0.04), Vector3(w + 0.32, parapet_h, 0.16))
@@ -216,7 +212,6 @@ static func build(
 	batch.add_box(&"conc", Vector3(hw + 0.05, 0.28, 0.0), Vector3(0.10, 0.56, d + 0.06))
 	batch.add_box(&"conc", Vector3(0.0, 0.28, -hd - 0.05), Vector3(w + 0.06, 0.56, 0.10))
 
-	# 5. Recessed windows: stone header & sill, metal casing, dark reflective glass, wrought-iron bars, timber shutters
 	if side_w >= 1.9:
 		for sx in [-1.0, 1.0]:
 			var wx: float = sx * (DOOR_W * 0.5 + side_w * 0.52)
@@ -231,7 +226,6 @@ static func build(
 			batch.add_box(&"wood", Vector3(wx - 0.72, 1.74, hd + 0.05), Vector3(0.24, 1.22, 0.05))
 			batch.add_box(&"wood", Vector3(wx + 0.72, 1.74, hd + 0.05), Vector3(0.24, 1.22, 0.05))
 
-	# 6. Doorway jambs, angled canopy + diagonal struts, rainwater downspout, wall junction box + conduit, porch lamp
 	batch.add_box(&"metal", Vector3(-DOOR_W * 0.5 + 0.06, 0.18 + (DOOR_H - 0.18) * 0.5, front_z), Vector3(0.14, DOOR_H - 0.18, WALL_T + 0.12))
 	batch.add_box(&"metal", Vector3(DOOR_W * 0.5 - 0.06, 0.18 + (DOOR_H - 0.18) * 0.5, front_z), Vector3(0.14, DOOR_H - 0.18, WALL_T + 0.12))
 	batch.add_box(&"metal", Vector3(0.0, DOOR_H - 0.05, front_z), Vector3(DOOR_W + 0.28, 0.14, WALL_T + 0.12))
@@ -240,15 +234,15 @@ static func build(
 	for sx in [-1.0, 1.0]:
 		batch.add_box(&"metal", Vector3(sx * (DOOR_W * 0.5 + 0.28), DOOR_H - 0.06, hd + 0.36), Vector3(0.06, 0.06, 0.82), Vector3(-34.0, 0.0, 0.0))
 
-	batch.add_cyl(&"metal", Vector3(hw - 0.28, wy, hd + 0.10), 0.055, wh)
+	batch.add_cyl(&"metal", Vector3(hw - 0.28, wy, hd + 0.10), 0.055, 0.055, wh)
 	batch.add_box(&"metal", Vector3(-(DOOR_W * 0.5 + 0.34), 1.48, hd + 0.09), Vector3(0.32, 0.44, 0.14))
-	batch.add_cyl(&"metal", Vector3(-(DOOR_W * 0.5 + 0.34), 2.38, hd + 0.06), 0.022, 1.45)
+	batch.add_cyl(&"metal", Vector3(-(DOOR_W * 0.5 + 0.34), 2.38, hd + 0.06), 0.022, 0.022, 1.45)
 
 	batch.add_box(&"metal", Vector3(0.0, DOOR_H + 0.18, hd + 0.28), Vector3(0.32, 0.05, 0.20))
 	batch.add_box(&"bulb", Vector3(0.0, DOOR_H + 0.14, hd + 0.28), Vector3(0.22, 0.05, 0.12))
 	batch.add_box(&"bulb", Vector3(0.0, ROOM_H - 0.06, -0.25), Vector3(0.46, 0.06, 0.16))
 
-	# 7. Interior rafters, baseboards, worktable, supply rack & banded wooden crate (all batched!)
+	# Interior rafters, baseboards, worktable + Sheet 2 desk lamp & 3 relay coils, supply rack + boxes (0 extra DC!)
 	for bz in [-in_d * 0.26, 0.0, in_d * 0.26]:
 		batch.add_box(&"wood", Vector3(0.0, ROOM_H - 0.09, bz), Vector3(in_w, 0.16, 0.18))
 	batch.add_box(&"wood", Vector3(0.0, 0.25, -(hd - WALL_T - 0.05)), Vector3(in_w, 0.14, 0.06))
@@ -258,17 +252,32 @@ static func build(
 	var loot_local: Array[Vector3] = []
 	var tbl_pos: Vector3 = Vector3(-w * 0.24, 0.18, -d * 0.20)
 	_build_table(batch, col_body, tbl_pos, 1.65, 0.78, 0.80)
+	# Sheet 2 Top-Left desk lamp on left edge of workbench + 3 relay coils on right side (batched = 0 extra DC!)
+	var lamp_base := tbl_pos + Vector3(-0.56, 0.80, -0.14)
+	batch.add_cyl(&"metal", lamp_base + Vector3(0.0, 0.02, 0.0), 0.09, 0.11, 0.04)
+	batch.add_cyl(&"metal", lamp_base + Vector3(0.0, 0.20, 0.0), 0.014, 0.016, 0.34)
+	batch.add_cyl(&"metal", lamp_base + Vector3(0.07, 0.36, 0.0), 0.04, 0.12, 0.10, Vector3(0.0, 0.0, -24.0))
+	batch.add_cyl(&"bulb", lamp_base + Vector3(0.09, 0.32, 0.0), 0.045, 0.045, 0.04)
+	for ci in 3:
+		var cp := tbl_pos + Vector3(0.06 + float(ci) * 0.24, 0.80, -0.04 + float(ci % 2) * 0.09)
+		batch.add_box(&"metal", cp + Vector3(0.0, 0.03, 0.0), Vector3(0.16, 0.06, 0.14))
+		batch.add_cyl(&"metal", cp + Vector3(0.0, 0.11, 0.0), 0.048, 0.052, 0.12)
+		batch.add_cyl(&"bulb", cp + Vector3(0.0, 0.175, 0.0), 0.022, 0.022, 0.025)
 	loot_local.append(tbl_pos + Vector3(0.0, 0.86, 0.0))
 
 	var rack_pos: Vector3 = Vector3(w * 0.30, 0.18, -d * 0.26)
 	_build_rack(batch, col_body, rack_pos, 1.45, 0.46, 1.85)
+	# Stacked shelter supply crates on rack shelves (0 extra DC!)
+	batch.add_box(&"wood", rack_pos + Vector3(-0.34, 0.36, 0.0), Vector3(0.46, 0.30, 0.34))
+	batch.add_box(&"wood", rack_pos + Vector3(0.28, 0.34, 0.0), Vector3(0.38, 0.26, 0.32))
+	batch.add_box(&"metal", rack_pos + Vector3(0.24, 1.04, 0.0), Vector3(0.40, 0.28, 0.30))
+	batch.add_box(&"wood", rack_pos + Vector3(-0.20, 1.72, 0.0), Vector3(0.50, 0.28, 0.34))
 	loot_local.append(rack_pos + Vector3(-0.35, 0.96, 0.0))
 
 	var crate_pos: Vector3 = Vector3(0.50, 0.18 + 0.38, 0.65)
 	_add_solid(batch, col_body, &"wood", crate_pos, Vector3(0.84, 0.76, 0.78))
 	batch.add_box(&"metal", crate_pos, Vector3(0.87, 0.12, 0.81))
 
-	# Commit ONLY <= 7 draw calls for the ENTIRE high-detail enterable building!
 	var mats: Dictionary = {
 		&"ext": ext_mat,
 		&"int": int_mat,
