@@ -201,7 +201,10 @@ func _mesh(kind: String) -> ArrayMesh:
 				for z in [-0.88, 0.88]:
 					p.append(_Parts.part(&"cyl", Vector3(0.34, 0.24, 0.34), Vector3(x, 0.34, z), Vector3(90, 0, 0), 1))
 			p.append(_Parts.part(&"box", Vector3(0.1, 0.22, 1.9), Vector3(-2.02, 0.43, 0)))
-			p.append(_Parts.part(&"box", Vector3(0.1, 0.22, 1.9), Vector3(2.02, 0.43, 0)))
+			p.append(_Parts.part(&"box", Vector3(0.14, 0.22, 1.94), Vector3(2.04, 0.42, 0)))
+			p.append(_Parts.part(&"box", Vector3(1.25, 0.10, 1.72), Vector3(1.22, 0.92, 0), Vector3(0, 0, -6)))
+			p.append(_Parts.part(&"box", Vector3(0.08, 0.48, 1.66), Vector3(0.76, 1.12, 0), Vector3(0, 0, 28)))
+			p.append(_Parts.part(&"box", Vector3(0.08, 0.44, 1.66), Vector3(-1.26, 1.10, 0), Vector3(0, 0, -24)))
 		"pallets":
 			for i in 3:
 				p.append(_Parts.part(&"box", Vector3(1.2, 0.07, 0.8), Vector3(0, 0.12 + i * 0.16, 0)))
@@ -224,11 +227,13 @@ func _mesh(kind: String) -> ArrayMesh:
 			for x in [-0.32, 0.32]:
 				p.append(_Parts.part(&"box", Vector3(0.12, 0.10, 0.12), Vector3(x, 0.05, 0)))
 		"barrier":
-			for x in [-0.85, 0.85]:
-				p.append(_Parts.part(&"box", Vector3(0.1, 1.1, 0.45), Vector3(x, 0.55, 0)))
-				p.append(_Parts.part(&"box", Vector3(0.16, 0.08, 0.7), Vector3(x, 0.04, 0)))
-			for y in [0.35, 0.65, 0.95]:
-				p.append(_Parts.part(&"box", Vector3(1.8, 0.15, 0.07), Vector3(0, y, 0)))
+			for x in [-0.95, 0.95]:
+				p.append(_Parts.part(&"box", Vector3(0.09, 1.48, 0.09), Vector3(x, 0.74, 0)))
+				p.append(_Parts.part(&"box", Vector3(0.18, 0.10, 0.42), Vector3(x, 0.05, 0)))
+			for y in [0.24, 0.78, 1.34]:
+				p.append(_Parts.part(&"box", Vector3(1.94, 0.06, 0.05), Vector3(0, y, 0)))
+			for k in range(-4, 5):
+				p.append(_Parts.part(&"box", Vector3(0.032, 1.32, 0.032), Vector3(float(k) * 0.21, 0.72, 0)))
 		"tyres":
 			for i in 3:
 				p.append(_Parts.part(&"tor", Vector3(0.24, 0.42, 0), Vector3(0, 0.16 + i * 0.18, 0), Vector3(90, 0, 0)))

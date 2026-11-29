@@ -89,12 +89,12 @@ static func arrange_ref3_stat_bars(hud_root: Node, viewport_size: Vector2, inset
 	top_left.size = Vector2(246.0, h)
 	if backing != null:
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(COL_BG, 0.66)
-		sb.border_color = Color(COL_BRONZE, 0.48)
+		sb.bg_color = Color(COL_BG, 0.84)
+		sb.border_color = Color(COL_BRONZE, 0.86)
 		sb.border_width_left = 2
 		sb.border_width_bottom = 1
-		sb.border_width_top = 0
-		sb.border_width_right = 0
+		sb.border_width_top = 1
+		sb.border_width_right = 1
 		sb.set_corner_radius_all(2)
 		backing.add_theme_stylebox_override("panel", sb)
 		backing.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -139,8 +139,8 @@ static func apply_circular_radar_style(mini_btn: Control, mini_canvas: Control, 
 static func make_objective_card_style() -> StyleBoxFlat:
 	"""Borderless dark charcoal objective card docked under circular minimap (Ref Photo #3)."""
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(COL_BG, 0.74)
-	sb.border_color = Color(COL_BRONZE, 0.65)
+	sb.bg_color = Color(COL_BG, 0.86)
+	sb.border_color = Color(COL_BRONZE, 0.90)
 	sb.border_width_left = 2
 	sb.border_width_top = 1
 	sb.border_width_right = 1
