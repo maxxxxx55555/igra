@@ -24,15 +24,15 @@ static func _skin(index: int) -> NoiseTexture2D:
 		noise.frequency = 0.032
 		noise.fractal_octaves = 4
 		var ramp := Gradient.new()
-		ramp.set_color(0, Color(0.08, 0.09, 0.10))
-		ramp.set_color(1, Color(0.32, 0.30, 0.28))
+		ramp.set_color(0, Color(0.04, 0.045, 0.055))
+		ramp.set_color(1, Color(0.15, 0.155, 0.165))
 		for as_normal: bool in [false, true]:
 			var tex := NoiseTexture2D.new()
 			tex.width = 256
 			tex.height = 256
 			tex.seamless = true
 			tex.as_normal_map = as_normal
-			tex.bump_strength = 9.5
+			tex.bump_strength = 5.5
 			tex.color_ramp = null if as_normal else ramp
 			tex.noise = noise
 			_skins.append(tex)
@@ -42,8 +42,8 @@ static func _skin(index: int) -> NoiseTexture2D:
 static func _get_eye_mesh() -> SphereMesh:
 	if _eye_mesh == null:
 		_eye_mesh = SphereMesh.new()
-		_eye_mesh.radius = 0.024
-		_eye_mesh.height = 0.048
+		_eye_mesh.radius = 0.020
+		_eye_mesh.height = 0.040
 		_eye_mesh.radial_segments = 8
 		_eye_mesh.rings = 4
 	return _eye_mesh
@@ -55,7 +55,7 @@ static func _get_eye_mat() -> StandardMaterial3D:
 		_eye_mat.albedo_color = Color(0.88, 0.72, 0.38)
 		_eye_mat.emission_enabled = true
 		_eye_mat.emission = Color(0.83, 0.64, 0.28)
-		_eye_mat.emission_energy_multiplier = 0.95
+		_eye_mat.emission_energy_multiplier = 1.55
 		_eye_mat.roughness = 0.2
 	return _eye_mat
 
@@ -125,16 +125,17 @@ func build(monster: Node3D, id: StringName) -> void:
 	# Deep wet nocturnal charcoal-flesh / tattered dark cloth (never turns chalky white!)
 	_mat.albedo_color = Color(clampf(base_tint.r * 2.2 + 0.06, 0.07, 0.24), clampf(base_tint.g * 2.2 + 0.06, 0.07, 0.22), clampf(base_tint.b * 2.2 + 0.07, 0.08, 0.24))
 	_mat.vertex_color_use_as_albedo = true
-	_mat.roughness = 0.44
-	_mat.metallic = 0.08
+	_mat.roughness = 0.78
+	_mat.metallic = 0.0
+	_mat.metallic_specular = 0.14
 	_mat.albedo_texture = _skin(0)
 	_mat.normal_enabled = true
 	_mat.normal_texture = _skin(1)
-	_mat.normal_scale = 1.15
+	_mat.normal_scale = 0.72
 	_mat.uv1_triplanar = true
 	_mat.uv1_scale = Vector3.ONE * 2.1
 	_mat.rim_enabled = true
-	_mat.rim = 0.26
+	_mat.rim = 0.20
 	_mat.rim_tint = 0.38
 	_mat.emission_enabled = false
 

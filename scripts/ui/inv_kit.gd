@@ -4,7 +4,7 @@ extends RefCounted
 const BG := ThemeProvider.COLOR_BG_DARK
 const PANEL := ThemeProvider.COLOR_BG_PANEL
 const RAISED := ThemeProvider.COLOR_BG_PANEL2
-const EDGE := Color(ThemeProvider.COLOR_TEXT_DIM, 0.18)
+const EDGE := ThemeProvider.COLOR_BORDER
 const EDGE_DIM := EDGE
 const AMBER := ThemeProvider.COLOR_AMBER
 const TEXT := ThemeProvider.COLOR_TEXT
@@ -36,7 +36,7 @@ static func style_button(button: Button, kind: StringName, active: bool = false)
 				style.border_width_left = 0
 				style.border_width_bottom = 2 if active else 0
 		return
-	var edge := AMBER if active else Color(TEXT_DIM, 0.22)
+	var edge := AMBER if active else EDGE
 	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
 		var fill: Color = RAISED if state == &"normal" else PANEL
 		button.add_theme_stylebox_override(state, box(fill, edge, 2 if active else 1, 0, 12.0))

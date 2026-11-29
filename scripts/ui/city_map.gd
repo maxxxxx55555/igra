@@ -16,6 +16,13 @@ const CANON: Array[StringName] = [
 	&"police", &"warehouses", &"industrial", &"substation", &"power_station",
 ]
 
+## Static literal keys so the i18n truth gates can audit every lookup at parse time.
+const DISTRICT_NAME_KEYS: Array[String] = [
+	"DISTRICT_NAME_01", "DISTRICT_NAME_02", "DISTRICT_NAME_03", "DISTRICT_NAME_04",
+	"DISTRICT_NAME_05", "DISTRICT_NAME_06", "DISTRICT_NAME_07", "DISTRICT_NAME_08",
+	"DISTRICT_NAME_09", "DISTRICT_NAME_10", "DISTRICT_NAME_11",
+]
+
 ## Цвет кружка по стадии восстановления.
 const STAGE_COLORS: Array[Color] = [
 	Color(0.30, 0.31, 0.35),  # DARK
@@ -72,34 +79,22 @@ class LightRevealArt:
 		queue_redraw()
 
 	func _draw() -> void:
-		var cell_w: float = size.x / 4.8
-		var cell_h: float = size.y / 3.8
-		var ox: float = (size.x - cell_w * 4.0) * 0.5
-		var oy: float = (size.y - cell_h * 3.0) * 0.5
-		var road := Color(0.12, 0.18, 0.20, 0.68)
-		for c: int in 5:
-			draw_line(Vector2(ox + c * cell_w, oy), Vector2(ox + c * cell_w, oy + cell_h * 3.0), road, 2.0)
-		for r: int in 4:
-			draw_line(Vector2(ox, oy + r * cell_h), Vector2(ox + cell_w * 4.0, oy + r * cell_h), road, 2.0)
+		var prog: Array[int] = []
+		var names: Array[String] = []
+		var cur_idx: int = 1
+		var cur_id: StringName = DistrictManager.current_district if DistrictManager != null else &"suburbs"
 		for i: int in CANON.size():
-			var row: int = i / 4
-			var col: int = i % 4
-			var x: float = ox + col * cell_w + cell_w * 0.12
-			var y: float = oy + row * cell_h + cell_h * 0.14
-			var stage: int = int(_stages.get(CANON[i], 0))
-			var lit: float = 1.0 if stage >= DistrictData.Stage.FULL else (0.55 if stage >= DistrictData.Stage.STREETS else (0.22 if stage == DistrictData.Stage.PARTIAL else 0.06))
-			for b: int in 5:
-				var bx: float = x + float((b * 37 + i * 17) % 48) / 48.0 * cell_w * 0.62
-				var by: float = y + float((b * 53 + i * 29) % 48) / 48.0 * cell_h * 0.58
-				var bw: float = 16.0 + float((b * 13 + i * 7) % 22)
-				var bh: float = 12.0 + float((b * 11 + i * 5) % 20)
-				draw_rect(Rect2(bx, by, bw, bh), Color(0.09, 0.14, 0.16, 0.38 + lit * 0.45))
-				draw_rect(Rect2(bx, by, bw, bh), Color(0.79, 0.64, 0.29, 0.16 + lit * 0.50), false, 1.0)
-			if lit > 0.2:
-				var pool := Vector2(x + cell_w * 0.38, y + cell_h * 0.34)
-				draw_circle(pool, 18.0 * lit, Color(0.83, 0.66, 0.31, 0.05 * lit))
-				draw_circle(pool, 7.0 * lit, Color(0.83, 0.66, 0.31, 0.22 * lit))
-				draw_circle(pool, 2.5, Color(0.91, 0.85, 0.69, 0.65 * lit))
+			var id: StringName = CANON[i]
+			if id == cur_id:
+				cur_idx = i + 1
+			var st: int = int(_stages.get(id, 0))
+			var pct: int = 100 if st >= DistrictData.Stage.FULL else (66 if st >= DistrictData.Stage.STREETS else (33 if st == DistrictData.Stage.PARTIAL else 0))
+			prog.append(pct)
+			names.append(LocalizationManager.t(DISTRICT_NAME_KEYS[i]))
+		var map_w: float = maxf(240.0, size.x * 0.58)
+		var map_rect := Rect2(20.0, 20.0, map_w, maxf(200.0, size.y - 40.0))
+		Style3OrganicCityMap.draw_city_map(self, map_rect, cur_idx, prog, names, ThemeDB.fallback_font)
+		draw_rect(map_rect, ThemeProvider.COLOR_BORDER, false, 1.0)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
