@@ -3,8 +3,8 @@ extends RefCounted
 ## the body, surface 1 the accent (the bit that may glow). Kinds: box (size), cyl (top radius, height, bottom radius), sph (the three diameters), tor (inner radius, outer radius), page (width, bend, depth: a
 ## sheet whose edges curl up) and coil (coil radius, height, tube radius: a helix of wire). The parts rest on y = 0 where the caller puts them there.
 
-const _SIDES: int = 10
-const _TORUS_RINGS: int = 8
+const _SIDES: int = 14
+const _TORUS_RINGS: int = 12
 const _COIL_STEPS: int = 24
 const _COIL_SIDES: int = 5
 const _COIL_TURNS: float = 2.5
@@ -59,14 +59,14 @@ static func _primitive(kind: StringName, size: Vector3) -> Mesh:
 			sph.radius = 0.5
 			sph.height = 1.0
 			sph.radial_segments = _SIDES
-			sph.rings = 5
+			sph.rings = 8
 			return sph
 		&"tor":
 			var tor := TorusMesh.new()
 			tor.inner_radius = size.x
 			tor.outer_radius = size.y
 			tor.rings = _TORUS_RINGS
-			tor.ring_segments = 5
+			tor.ring_segments = 8
 			return tor
 		&"page":
 			return _page(size)
