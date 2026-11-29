@@ -137,14 +137,12 @@ func _surface(texture_path: String, tint: Vector3, mean_lum: float, paint: float
 			mat.set_shader_parameter("roughness_tex", load(W2_ASPHALT_ORM))
 			mat.set_shader_parameter("normal_tex", load(W2_ASPHALT_NORMAL))
 			mat.set_shader_parameter("puddle_mask_tex", load(_V2_PUDDLE_MASK))
-			mat.set_shader_parameter("uv_scale", Vector2(4.0, 4.0))
-			mat.set_shader_parameter("puddle_uv_scale", Vector2(0.75, 0.75))
 			mat.set_shader_parameter("wetness", 0.58)
-			mat.set_shader_parameter("puddle_roughness", 0.18)
+			mat.set_shader_parameter("puddle_roughness", 0.11)
 			mat.set_shader_parameter("dry_roughness_floor", 0.84)
 			mat.set_shader_parameter("normal_strength", 0.78)
 			mat.set_shader_parameter("ripple_strength", 0.012)
-			mat.set_shader_parameter("tint_color", Color(1.28, 1.34, 1.42))
+			mat.set_shader_parameter("tint_color", Color(0.56, 0.58, 0.60))
 			mat.set_shader_parameter("night_sky_reflect", Color(0.105, 0.165, 0.195))
 			return mat
 		mat.shader = _PUDDLES_CANON
@@ -156,15 +154,15 @@ func _surface(texture_path: String, tint: Vector3, mean_lum: float, paint: float
 		# tile UVs, so the road reads as broad rain rather than leopard spots,
 		# and the ripple/two-extra-texture ALU of the old version is gone.
 		mat.set_shader_parameter("uv_scale", Vector2(4.0, 4.0))
-		mat.set_shader_parameter("world_puddle_scale", 0.045)
+		mat.set_shader_parameter("world_puddle_scale", 0.048)
 		mat.set_shader_parameter("wetness", 0.74)
-		mat.set_shader_parameter("puddle_roughness", 0.13)
+		mat.set_shader_parameter("puddle_roughness", 0.065)
 		mat.set_shader_parameter("dry_roughness_floor", 0.84)
 		mat.set_shader_parameter("normal_strength", 0.82)
-		mat.set_shader_parameter("tint_color", Color(1.02, 1.05, 1.08))
+		mat.set_shader_parameter("tint_color", Color(0.58, 0.60, 0.62))
 		mat.set_shader_parameter("mist_sky_tint", Color(0.105, 0.165, 0.195))
 		mat.set_shader_parameter("sodium_bounce", Color(0.831, 0.663, 0.306))
-		mat.set_shader_parameter("sodium_bounce_energy", 0.40)
+		mat.set_shader_parameter("sodium_bounce_energy", 0.025)
 		return mat
 	mat.shader = _ROAD
 	var w2_albedo: String = W2_SIDEWALK_ALBEDO if surface < 1.5 else W2_ASPHALT_ALBEDO

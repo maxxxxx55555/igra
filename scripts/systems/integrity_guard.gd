@@ -13,6 +13,9 @@ const CLOCK_OFF_WINDOWS: int = 2
 const EMULATOR_MARKS: Array[String] = ["sdk_gphone", "emulator", "android sdk built for", "genymotion", "ranchu", "vbox"]
 const ECONOMY_INTERVAL: float = 5.0
 const WATCHDOG_INTERVAL: float = 1.0
+const MAX_TICK_DISPLACEMENT_M: float = 28.0
+const MIN_PLAYER_Y: float = -50.0
+const MAX_PLAYER_Y: float = 120.0
 ## The game never runs faster than real time (the hit-stop and the slow motion of wow_director.gd only go below 1.0): a release build puts the speed back and says so.
 const MAX_TIME_SCALE: float = 1.05
 ## A vital over its own maximum by more than this share is a memory edit and not a rounding.
@@ -22,6 +25,9 @@ var _economy_timer: float = ECONOMY_INTERVAL
 var _watchdog_timer: float = WATCHDOG_INTERVAL
 var _last_coins: int = 0
 var _last_position: Vector3 = Vector3.ZERO
+var _position_anchor: Vector3 = Vector3.INF
+var _position_player_id: int = 0
+var _vault_flagged: bool = false
 var _last_hp: float = 100.0
 var _last_battery: float = 100.0
 var _last_stamina: float = 100.0
@@ -46,6 +52,8 @@ func _ready() -> void:
 	if is_instance_valid(EventBus):
 		if EventBus.has_signal("game_started"):
 			EventBus.game_started.connect(_capture_snapshot)
+		EventBus.district_entered.connect(func(_district: StringName) -> void: _reset_position_anchor())
+	SecurityVault.tamper_detected.connect(_on_vault_tamper)
 	_capture_snapshot()
 	_window_ticks = Time.get_ticks_usec()
 	_window_wall = Time.get_unix_time_from_system()
@@ -53,15 +61,57 @@ func _ready() -> void:
 	call_deferred("_android_checks")
 
 func _process(delta: float) -> void:
-	_economy_timer -= delta
-	_watchdog_timer -= delta
+	if not is_finite(delta):
+		return
+	var elapsed: float = clampf(delta, 0.0, 0.25)
+	_check_player_position()
+	_economy_timer -= elapsed
+	_watchdog_timer -= elapsed
 	if _economy_timer <= 0.0:
 		_economy_timer = ECONOMY_INTERVAL
 		_check_economy()
 	if _watchdog_timer <= 0.0:
 		_watchdog_timer = WATCHDOG_INTERVAL
 		_watchdog()
+		if SecurityVault.save_rejected or (not OS.is_debug_build() and not SecurityVault.integrity_ok):
+			_on_vault_tamper(&"state")
 	_watch_clocks()
+
+func _on_vault_tamper(key: StringName) -> void:
+	if not _vault_flagged:
+		_vault_flagged = true
+		flag("vault", String(key))
+
+func _reset_position_anchor() -> void:
+	_position_anchor = Vector3.INF
+	_position_player_id = 0
+
+func _check_player_position() -> void:
+	if not GameManager.is_playing():
+		_reset_position_anchor()
+		return
+	var player := get_tree().get_first_node_in_group(&"player") as Node3D
+	if player == null:
+		_reset_position_anchor()
+		return
+	var player_id := player.get_instance_id()
+	if _position_player_id != player_id:
+		_position_anchor = Vector3.INF
+		_position_player_id = player_id
+	var position := player.global_position
+	if not position.is_finite():
+		player.global_position = _position_anchor if _position_anchor.is_finite() else Vector3.ZERO
+		return
+	if _position_anchor.is_finite() and not OS.is_debug_build():
+		var offset := Vector2(position.x - _position_anchor.x, position.z - _position_anchor.z)
+		if offset.length_squared() > MAX_TICK_DISPLACEMENT_M * MAX_TICK_DISPLACEMENT_M:
+			flag("position", "horizontal tick displacement exceeded the limit")
+			player.global_position = _position_anchor
+			return
+	if position.y < MIN_PLAYER_Y or position.y > MAX_PLAYER_Y:
+		position.y = clampf(position.y, MIN_PLAYER_Y, MAX_PLAYER_Y)
+		player.global_position = position
+	_position_anchor = position
 
 ## One violation: a line in the encrypted log (scripts/security/security_log.gd) and, unless `taints` is false, the tampered flag.
 func flag(kind: String, detail: String, taints: bool = true) -> void:
@@ -156,7 +206,7 @@ func _watchdog() -> void:
 			GameManager._change_state(GameManager.GameState.MENU)
 		return
 	_missing_player_ticks = 0
-	if not player.global_position.is_finite() or player.global_position.y <= -50.0:
+	if not player.global_position.is_finite() or player.global_position.y <= MIN_PLAYER_Y:
 		player.global_position = _last_position
 		push_warning("IntegrityGuard: player position restored")
 	else:

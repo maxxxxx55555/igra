@@ -79,7 +79,7 @@ func _update_lights() -> void:
 				light.visible = true
 		else:
 			_hide(light)
-	if int(SettingsManager.get_setting("shadows", 2)) == 0:
+	if int(SettingsManager.get_setting("shadows", 2)) < 2:
 		nearest = null
 	if nearest != _shadow_lamp:
 		if is_instance_valid(_shadow_lamp):

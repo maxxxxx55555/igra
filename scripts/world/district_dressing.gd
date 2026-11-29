@@ -20,9 +20,9 @@ const GROUND_Y: float = 0.06
 const MARKING_TOP_Y: float = 0.08
 ## Solid props keep this far from anything the player can use or hide in.
 const KEEP_CLEAR_M: float = 1.8
-const HYDRANTS: int = 5
+const HYDRANTS: int = 8
 ## Iron covers in the roads round the middle block: the footsteps ring on them and a thread of steam rises from each.
-const MANHOLES: int = 2
+const MANHOLES: int = 4
 const LAMP_RANGE_M: float = 9.0
 const LAMP_ENERGY: float = 1.4
 ## The pool of light under a streetlamp: its diameter, how far toward the block it is moved from the pole, its opacity per power stage (DARK, PARTIAL, STREETS, FULL).
@@ -54,17 +54,17 @@ const ALBEDO_SET_MEAN: float = 0.38
 const BARREL_COLORS: Array[Color] = [Color("#2b2f32"), Color("#4a3326")]
 ## Per district and block: litter, leaves, puddles, crates, barrels, bins.
 const KIT := {
-	&"suburbs": {"litter": 6, "leaves": 6, "puddles": 2, "crates": 1, "barrels": 0, "bins": 2},
-	&"residential": {"litter": 8, "leaves": 4, "puddles": 2, "crates": 1, "barrels": 0, "bins": 2},
-	&"park": {"litter": 3, "leaves": 12, "puddles": 2, "crates": 0, "barrels": 0, "bins": 1},
-	&"school": {"litter": 8, "leaves": 3, "puddles": 2, "crates": 2, "barrels": 0, "bins": 2},
-	&"hospital": {"litter": 5, "leaves": 0, "puddles": 2, "crates": 1, "barrels": 0, "bins": 3},
-	&"gas_station": {"litter": 8, "leaves": 0, "puddles": 3, "crates": 2, "barrels": 2, "bins": 2},
-	&"police": {"litter": 6, "leaves": 0, "puddles": 2, "crates": 2, "barrels": 1, "bins": 2},
-	&"warehouses": {"litter": 7, "leaves": 0, "puddles": 3, "crates": 4, "barrels": 2, "bins": 1},
-	&"industrial": {"litter": 7, "leaves": 0, "puddles": 3, "crates": 2, "barrels": 4, "bins": 1},
-	&"substation": {"litter": 4, "leaves": 0, "puddles": 2, "crates": 1, "barrels": 2, "bins": 0},
-	&"power_station": {"litter": 5, "leaves": 0, "puddles": 3, "crates": 2, "barrels": 2, "bins": 1},
+	&"suburbs": {"litter": 14, "leaves": 15, "puddles": 4, "crates": 3, "barrels": 1, "bins": 4},
+	&"residential": {"litter": 14, "leaves": 10, "puddles": 4, "crates": 3, "barrels": 1, "bins": 4},
+	&"park": {"litter": 8, "leaves": 22, "puddles": 4, "crates": 2, "barrels": 1, "bins": 3},
+	&"school": {"litter": 14, "leaves": 8, "puddles": 4, "crates": 5, "barrels": 1, "bins": 4},
+	&"hospital": {"litter": 13, "leaves": 0, "puddles": 4, "crates": 3, "barrels": 1, "bins": 4},
+	&"gas_station": {"litter": 14, "leaves": 0, "puddles": 4, "crates": 5, "barrels": 5, "bins": 4},
+	&"police": {"litter": 14, "leaves": 0, "puddles": 4, "crates": 5, "barrels": 3, "bins": 4},
+	&"warehouses": {"litter": 14, "leaves": 0, "puddles": 4, "crates": 6, "barrels": 5, "bins": 3},
+	&"industrial": {"litter": 14, "leaves": 0, "puddles": 4, "crates": 5, "barrels": 6, "bins": 3},
+	&"substation": {"litter": 10, "leaves": 0, "puddles": 4, "crates": 3, "barrels": 5, "bins": 2},
+	&"power_station": {"litter": 13, "leaves": 0, "puddles": 4, "crates": 5, "barrels": 5, "bins": 3},
 }
 
 var _rng := RandomNumberGenerator.new()

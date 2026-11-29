@@ -30,8 +30,8 @@ func _ready() -> void:
 			print("[attack-sim] WATCHDOG stall past 45s - quitting")
 			get_tree().quit(2))
 	await get_tree().process_frame
-	_check_achievements_forgery_rejected()
 	_check_achievements_legacy_migrates()
+	_check_achievements_forgery_rejected()
 	_check_ng_plus_level_clamped()
 	_check_ng_plus_modifiers_revalidated()
 	_check_ng_plus_unsigned_file_rejected()
@@ -102,10 +102,8 @@ func _check_achievements_legacy_migrates() -> void:
 	AchievementManager._load()
 	_ok(AchievementManager.is_unlocked(&"ach_01"),
 		"legacy unsigned achievements.cfg is trusted once (compat, not a wipe)")
-	var f2 := FileAccess.open(path, FileAccess.READ)
-	var migrated = JSON.parse_string(f2.get_as_text())
-	f2.close()
-	_ok(migrated is Dictionary and migrated.has("hmac"),
+	var migrated: Variant = SaveSystem.read_signed(path)
+	_ok(SecurityVault.has_checkpoint(path) and migrated is Dictionary and migrated.get("unlocked", {}).get("ach_01", false),
 		"legacy file is re-signed on load, not left plain forever")
 	AchievementManager._unlocked.clear()
 	AchievementManager._progress.clear()
@@ -561,8 +559,8 @@ func _check_leaderboard_signed_and_validated() -> void:
 	f.close()
 	LocalLeaderboard._runs = []
 	LocalLeaderboard._load()
-	var migrated: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	_ok(LocalLeaderboard._runs.size() == 1 and migrated is Dictionary and migrated.has("hmac"),
+	var migrated: Variant = SaveSystem.read_signed(path)
+	_ok(LocalLeaderboard._runs.size() == 1 and migrated is Array and migrated.size() == 1 and SecurityVault.has_checkpoint(path),
 		"legacy leaderboard keeps only well-formed entries and is re-saved signed (%d kept)" % LocalLeaderboard._runs.size())
 	f = FileAccess.open(path, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"hmac": "0000deadbeef0000", "data_json": JSON.stringify([good, good])}))

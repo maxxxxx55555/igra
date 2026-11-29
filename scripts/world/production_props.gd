@@ -44,7 +44,7 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 	for cx in [-1, 0, 1]:
 		for cz in [-1, 0, 1]:
 			var centre := Vector3(cx * grid, 0.0, cz * grid)
-			if cx == 0 and cz <= 0:
+			if (cx + cz) % 2 == 0:
 				var side: int = _rng.randi_range(0, 3)
 				var at := centre + _road_spot(side, _walk + 0.55,
 						_rng.randf_range(-4.5, 4.5), 0.0)
@@ -70,7 +70,7 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 			if _free(hat, PROP_CLEAR_M):
 				carts.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU),
 						Vector3(hat.x, GROUND_Y, hat.z)))
-			for i in 2:
+			for i in 4:
 				var dat := centre + _spread(_inner - 0.8)
 				if _free(dat, PROP_CLEAR_M):
 					var s: float = _rng.randf_range(0.75, 1.30)

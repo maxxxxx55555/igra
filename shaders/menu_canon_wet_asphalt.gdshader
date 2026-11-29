@@ -61,5 +61,5 @@ void fragment() {
 	ROUGHNESS = clamp(final_rough, 0.045, 0.96);
 	NORMAL_MAP = final_n;
 	NORMAL_MAP_DEPTH = normal_strength;
-	EMISSION = mist_sky_tint * (0.03 + 0.14 * fresnel) * puddle;
+	EMISSION = (mist_sky_tint * (0.03 + 0.14 * fresnel) + sodium_bounce * sodium_bounce_energy * fresnel) * puddle;
 }

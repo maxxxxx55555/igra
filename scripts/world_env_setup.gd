@@ -442,4 +442,5 @@ func _apply_moon_bias(district_id: StringName) -> void:
 
 
 func _moon_shadows_enabled(energy: float) -> bool:
-	return energy >= MOON_SHADOW_MIN and int(SettingsManager.get_setting("shadows", 2)) > 0
+	# Medium spends its shadow pass on the player beam. Contact shadows still ground props.
+	return energy >= MOON_SHADOW_MIN and int(SettingsManager.get_setting("shadows", 2)) >= 2

@@ -1,13 +1,13 @@
 extends MultiMeshInstance3D
 ## W6 of docs/VISUAL_PASS.md section 8: contact shadows, what stops things looking as if they float. ONE MultiMesh of soft dark blobs (assets/shaders/contact_shadow.gdshader) LIFT_M above the ground: under the props of
 ## the district (`stamp`, from street_props.gd) and under what stands on it and is spawned by other scripts, found by group (the monsters, the pickups, the hiding spots, the barrels: none of those scripts knows about this
-## one). One draw call for all of them, and none on the Low tier (visual_quality.tres, key contact_shadows).
+## one). One draw call for all of them, when enabled by visual_quality.tres (key contact_shadows).
 ## C2: the same node holds the pool of light of the pickups, in place of a real light on each: ONE MultiMesh of GLOW_CAP quads (assets/shaders/pickup_glow.gdshader) under the nearest tracked pickups whose meta "glow"
 ## (scripts/art/pickup_meshes.gd) has a strength, full within GLOW_FADE_FROM_M and gone at GLOW_FADE_TO_M. A note, whether on a pole or on the ground, throws neither a shadow nor a glow.
 
 const SHADER: String = "res://assets/shaders/contact_shadow.gdshader"
 const GROUPS: Array[StringName] = [&"monsters", &"pickup", &"hiding_spot", &"barrels"]
-const CAPACITY: int = 256
+const CAPACITY: int = 512
 const LIFT_M: float = 0.02
 ## The top of the street tiles: a box of street_builder.gd TILE_THICKNESS 0.1 centred on y = 0.
 const GROUND_Y: float = 0.05

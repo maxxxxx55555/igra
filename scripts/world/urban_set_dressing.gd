@@ -7,17 +7,17 @@ const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const KEEP_CLEAR_M: float = 1.8
 
 const KIT := {
-	&"suburbs": {"wreck": 1, "pallets": 2, "pipes": 1, "cabinet": 1, "barrier": 2, "tyres": 1, "sacks": 1, "shrub": 4},
-	&"residential": {"wreck": 2, "pallets": 2, "pipes": 2, "cabinet": 1, "barrier": 2, "tyres": 2, "sacks": 1, "shrub": 3},
-	&"park": {"wreck": 0, "pallets": 1, "pipes": 0, "cabinet": 1, "barrier": 3, "tyres": 0, "sacks": 1, "shrub": 8},
-	&"school": {"wreck": 1, "pallets": 2, "pipes": 1, "cabinet": 2, "barrier": 2, "tyres": 1, "sacks": 1, "shrub": 3},
-	&"hospital": {"wreck": 1, "pallets": 1, "pipes": 1, "cabinet": 2, "barrier": 3, "tyres": 1, "sacks": 1, "shrub": 2},
-	&"gas_station": {"wreck": 2, "pallets": 2, "pipes": 2, "cabinet": 2, "barrier": 2, "tyres": 3, "sacks": 2, "shrub": 1},
-	&"police": {"wreck": 2, "pallets": 1, "pipes": 1, "cabinet": 2, "barrier": 3, "tyres": 1, "sacks": 1, "shrub": 2},
-	&"warehouses": {"wreck": 2, "pallets": 4, "pipes": 3, "cabinet": 2, "barrier": 2, "tyres": 3, "sacks": 2, "shrub": 0},
-	&"industrial": {"wreck": 3, "pallets": 3, "pipes": 5, "cabinet": 3, "barrier": 2, "tyres": 4, "sacks": 2, "shrub": 0},
-	&"substation": {"wreck": 1, "pallets": 1, "pipes": 4, "cabinet": 3, "barrier": 3, "tyres": 1, "sacks": 1, "shrub": 0},
-	&"power_station": {"wreck": 1, "pallets": 2, "pipes": 4, "cabinet": 3, "barrier": 3, "tyres": 2, "sacks": 1, "shrub": 0},
+	&"suburbs": {"wreck": 3, "pallets": 6, "pipes": 3, "cabinet": 3, "barrier": 6, "tyres": 3, "sacks": 3, "shrub": 12},
+	&"residential": {"wreck": 6, "pallets": 6, "pipes": 6, "cabinet": 3, "barrier": 6, "tyres": 6, "sacks": 3, "shrub": 9},
+	&"park": {"wreck": 0, "pallets": 3, "pipes": 0, "cabinet": 3, "barrier": 9, "tyres": 0, "sacks": 3, "shrub": 22},
+	&"school": {"wreck": 3, "pallets": 6, "pipes": 3, "cabinet": 6, "barrier": 6, "tyres": 3, "sacks": 3, "shrub": 9},
+	&"hospital": {"wreck": 3, "pallets": 3, "pipes": 3, "cabinet": 6, "barrier": 9, "tyres": 3, "sacks": 3, "shrub": 6},
+	&"gas_station": {"wreck": 6, "pallets": 6, "pipes": 6, "cabinet": 6, "barrier": 6, "tyres": 9, "sacks": 6, "shrub": 3},
+	&"police": {"wreck": 6, "pallets": 3, "pipes": 3, "cabinet": 6, "barrier": 9, "tyres": 3, "sacks": 3, "shrub": 6},
+	&"warehouses": {"wreck": 6, "pallets": 12, "pipes": 9, "cabinet": 6, "barrier": 6, "tyres": 9, "sacks": 6, "shrub": 0},
+	&"industrial": {"wreck": 9, "pallets": 9, "pipes": 12, "cabinet": 9, "barrier": 6, "tyres": 12, "sacks": 6, "shrub": 0},
+	&"substation": {"wreck": 3, "pallets": 3, "pipes": 12, "cabinet": 9, "barrier": 9, "tyres": 3, "sacks": 3, "shrub": 0},
+	&"power_station": {"wreck": 3, "pallets": 6, "pipes": 12, "cabinet": 9, "barrier": 9, "tyres": 6, "sacks": 3, "shrub": 0},
 }
 
 const LOOK := {
@@ -26,10 +26,10 @@ const LOOK := {
 	"pipes": [Color(0.27, 0.18, 0.14), "rusted_metal", 1.1],
 	"cabinet": [Color("#242c30"), "rusted_metal", 0.75],
 	"barrier": [Color("#4a3828"), "plywood", 0.75],
-	"tyres": [Color(0.055, 0.055, 0.06), "", 0.7],
+	"tyres": [Color(0.055, 0.055, 0.06), "wet_asphalt", 0.7],
 	# Was a cream-brown blob under the sodium lamps: dark, wet, dirty cloth.
 	"sacks": [Color(0.055, 0.050, 0.042), "cracked_concrete", 0.96],
-	"shrub": [Color(0.10, 0.085, 0.07), "", 0.8],
+	"shrub": [Color(0.10, 0.085, 0.07), "dead_grass", 0.8],
 }
 
 ## The mean sRGB albedo of the PBR sets these props use (cracked_concrete, plywood, rusted_metal: 0.37 to 0.39, measured).
@@ -46,8 +46,10 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 	var shadows := get_node_or_null("../../ContactShadows") as MultiMeshInstance3D  # the district's one board, made by StreetProps before this node
 	for kind: String in kit:
 		var count: int = int(kit[kind])
+		if count == 0:
+			continue
 		if low:
-			count = maxi(1, count / 2)
+			count = maxi(2, roundi(count * 0.78))
 		var xforms: Array[Transform3D] = []
 		var spots: Array[Vector3] = []
 		for i in count:
@@ -70,14 +72,14 @@ func _street_clutter(sb: Node, clear: Array[Vector2], low: bool, shadows: MultiM
 	var kinds: Array[String] = ["pallets", "pipes", "sacks", "tyres", "shrub"]  # low things only: a car, a cabinet or a barrier on the walk would be walked through, the layer has no collision
 	var batches: Dictionary = {}
 	var places: Dictionary = {}
-	var chance: float = 0.12 if low else 0.28
+	var chance: float = 0.42 if low else 0.58
 	for road: Variant in sb.roads:
 		var length: float = float((road as Dictionary).get("length", 0.0))
-		var steps: int = maxi(1, int(length / 6.0))
+		var steps: int = maxi(1, int(length / 4.5))
 		for step in steps:
 			if _rng.randf() >= chance:
 				continue
-			var pos: Vector3 = sb.road_pos_at(road, float(step) * 6.0 + _rng.randf_range(0.0, 4.0))
+			var pos: Vector3 = sb.road_pos_at(road, minf(length, float(step) * 4.5 + _rng.randf_range(0.0, 3.0)))
 			var side: float = -1.0 if _rng.randf() < 0.5 else 1.0
 			var off: float = (float(sb.road_width) * 0.5 + 0.85) * side
 			var at: Vector3
@@ -116,7 +118,12 @@ func _merge_into(node_name: String, kind: String, xforms: Array[Transform3D]) ->
 		return
 	var mm := mmi.multimesh
 	var start: int = mm.instance_count
+	var yard: Array[Transform3D] = []
+	for i in start:
+		yard.append(mm.get_instance_transform(i))
 	mm.instance_count = start + xforms.size()
+	for i in start:
+		mm.set_instance_transform(i, yard[i])
 	for i in xforms.size():
 		mm.set_instance_transform(start + i, xforms[i])
 
@@ -142,12 +149,9 @@ func _spot(clear: Array[Vector2], grid: float, inner: float) -> Vector3:
 				at = centre + Vector3(along, 0.0, reach)
 			_:
 				at = centre + Vector3(-reach, 0.0, along)
-		var blocked := false
-		for other in clear:
-			if Vector2(at.x, at.z).distance_to(other) < KEEP_CLEAR_M:
-				blocked = true
-				break
-		if not blocked:
+		if _rng.randf() < 0.45:
+			at = centre + Vector3(_rng.randf_range(-reach, reach), 0.0, _rng.randf_range(-reach, reach))
+		if not _blocked(Vector2(at.x, at.z), clear):
 			return Vector3(at.x, 0.06, at.z)
 	return Vector3.INF
 
@@ -161,7 +165,7 @@ func _add_batch(node_name: String, kind: String, xforms: Array) -> void:
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = node_name
 	mmi.multimesh = mm
-	mmi.material_override = preload("res://scripts/overhaul/ProceduralDetailMeshes.gd").weathered(LOOK[kind][0])
+	mmi.material_override = _material(kind)
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind in ["wreck", "cabinet"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
 

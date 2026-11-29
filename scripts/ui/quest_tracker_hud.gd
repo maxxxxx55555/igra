@@ -9,8 +9,11 @@ class_name QuestTrackerHUD
 
 const _LINE_H: float = 34.0
 const _TOP: float = 76.0
+const _FADE := preload("res://scripts/ui/hud_fade.gd")
+const _SHOW_SEC: float = 9999.0
 
 var _panel: PanelContainer
+var _container: PanelContainer
 var _label: Label
 
 func _ready() -> void:
@@ -20,7 +23,7 @@ func _ready() -> void:
 	_build_line()
 	get_viewport().size_changed.connect(_layout_line)
 	EventBus.game_state_changed.connect(_on_game_state)
-	EventBus.hud_visibility_changed.connect(_on_hud_visibility)
+	EventBus.hud_visibility_changed.connect(func(shown: bool) -> void: visible = shown and GameManager.is_playing())
 	LocalizationManager.language_changed.connect(func(_l: String) -> void: _refresh())
 	if I18nSync.has_signal(&"locale_changed"):
 		I18nSync.locale_changed.connect(func(_l: String) -> void: _refresh())
@@ -32,6 +35,7 @@ func _ready() -> void:
 
 func _build_line() -> void:
 	_panel = PanelContainer.new()
+	_container = _panel
 	_panel.name = "ObjectiveLine"
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# One glass backing from the installed theme: no 1 px bright amber box.
@@ -41,8 +45,8 @@ func _build_line() -> void:
 	_label.name = "ObjectiveText"
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label.add_theme_font_size_override("font_size", 17)
-	_label.add_theme_color_override("font_color", UnslopVisualTheme.COL_MOON)
+	_label.add_theme_font_size_override("font_size", 16)
+	_label.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(_label)
 	_layout_line()
@@ -77,19 +81,17 @@ func _refresh() -> void:
 	var key: String = String(info.get("key", "OBJ_STEP1_PARTS"))
 	var args: Dictionary = info.get("args", {})
 	var marker := "› " if SettingsManager.get_setting("objective_markers", false) else ""
-	var header: String = "ЗАДАНИЕ" if LocalizationManager.current_lang == "ru" else "OBJECTIVE"
+	var header: String = I18nSync.t("HUD_OBJECTIVES")
 	_label.text = header + "\n" + marker + I18nSync.t(key, args)
 	_panel.reset_size()
 	_layout_line()
+	_FADE.show_for([_container], _SHOW_SEC)
 
 func _on_setting_changed(key: String, _value: Variant) -> void:
-	if key == "objective_markers":
+	if key == "objective_markers" or key == "clear_objectives":
 		_refresh()
 
 func _on_game_state(_state: int) -> void:
-	_apply_visibility()
-
-func _on_hud_visibility(_shown: bool) -> void:
 	_apply_visibility()
 
 func _apply_visibility() -> void:

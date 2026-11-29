@@ -53,17 +53,15 @@ func _save() -> void:
 ## once and re-saved signed (same stance as achievements' legacy file, B7).
 ## Either way only well-formed entries survive, capped at MAX_ENTRIES.
 func _load() -> void:
-	if not FileAccess.file_exists(PATH):
-		return
 	var parsed: Variant = SaveSystem.read_signed(PATH)
-	var legacy := false
-	if parsed == null:
-		parsed = JSON.parse_string(FileAccess.get_file_as_string(PATH))
-		legacy = parsed is Array
-	if not (parsed is Array):
+	if parsed is Array:
+		_runs = valid_runs(parsed)
 		return
-	_runs = valid_runs(parsed)
-	if legacy:
+	if SecurityVault.has_checkpoint(PATH) or not FileAccess.file_exists(PATH):
+		return
+	var parser := JSON.new()
+	if parser.parse(FileAccess.get_file_as_string(PATH)) == OK and parser.data is Array:
+		_runs = valid_runs(parser.data)
 		_save()
 
 static func valid_runs(raw: Array) -> Array:

@@ -139,7 +139,7 @@ func _save_pref(lang: String) -> void:
 func _load_pref() -> String:
 	if not FileAccess.file_exists(_pref_path()):
 		var legacy := ConfigFile.new()
-		if FileAccess.file_exists("user://tls_locale.cfg") and legacy.load("user://tls_locale.cfg") == OK:
+		if legacy.parse(FileAccess.get_file_as_string("user://tls_locale.cfg")) == OK:
 			return str(legacy.get_value("i18n", "locale", ""))
 		return ""
 	var f = FileAccess.open(_pref_path(), FileAccess.READ)
