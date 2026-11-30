@@ -449,8 +449,12 @@ func _update_light_exposure(delta: float) -> void:
 		return
 	# the beam must reach the monster, point at it (its cone) and not be shaded by a wall; the bots aim by yaw since rc14
 	var to_monster: Vector3 = global_position + Vector3(0.0, 1.0, 0.0) - fl.global_position
-	_seen_in_beam = to_monster.length() < fl.spot_range and (-fl.global_transform.basis.z).angle_to(to_monster) <= deg_to_rad(fl.spot_angle) \
-			and _beam_reaches(fl.global_position, to_monster, p)
+	var dist_sq: float = to_monster.length_squared()
+	var in_cone: bool = dist_sq < fl.spot_range * fl.spot_range and (-fl.global_transform.basis.z).angle_to(to_monster) <= deg_to_rad(fl.spot_angle)
+	if not in_cone:
+		_seen_in_beam = false
+	elif dist_sq <= 9.0 or ((Engine.get_physics_frames() + int(get_instance_id() & 3)) & 3) == 0:
+		_seen_in_beam = _beam_reaches(fl.global_position, to_monster, p)
 	_is_in_flashlight = _seen_in_beam and near
 	_set_eye_glint(_seen_in_beam and ai_state != State.DEAD)
 	_handle_light_reaction(delta)

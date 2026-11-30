@@ -643,6 +643,8 @@ var _fog_samples: Dictionary[Vector2i, Vector3] = {}
 var _fog_paths: Dictionary[int, bool] = {}
 var _fog_marker_targets: Dictionary[int, int] = {}
 var _fog_lights: Array[Light3D] = []
+var _fog_lamp_cache: Array[Light3D] = []
+var _fog_lamp_cache_timer: float = 0.0
 var _fog_scene_id: int = -1
 var _fog_world_id: int = 0
 var _fog_ray_budget: int = 0
@@ -669,6 +671,8 @@ func _fog_sync_context() -> void:
 		_fog_flush()
 		_fog_samples.clear()
 		_fog_paths.clear()
+		_fog_lamp_cache.clear()
+		_fog_lamp_cache_timer = 0.0
 		_fog_reload()
 	_fog_scene_id = scene_id
 	if world_id != 0:
@@ -718,9 +722,16 @@ func _fog_tick(delta: float) -> void:
 		var torch: SpotLight3D = _flashlight()
 		if is_instance_valid(torch):
 			_fog_add_light(torch)
-		for lamp: Node in get_tree().get_nodes_in_group(&"streetlamp"):
-			if lamp is Light3D:
-				_fog_add_light(lamp as Light3D)
+		_fog_lamp_cache_timer -= delta
+		if _fog_lamp_cache_timer <= 0.0 or _fog_lamp_cache.is_empty():
+			_fog_lamp_cache_timer = 1.0
+			_fog_lamp_cache.clear()
+			for lamp: Node in get_tree().get_nodes_in_group(&"streetlamp"):
+				if lamp is Light3D:
+					_fog_lamp_cache.append(lamp as Light3D)
+		for lamp: Light3D in _fog_lamp_cache:
+			if is_instance_valid(lamp):
+				_fog_add_light(lamp)
 	for id: int in _fog_marker_targets.keys():
 		var icon := instance_from_id(id) as CanvasItem
 		var target := instance_from_id(_fog_marker_targets[id]) as Node3D
@@ -737,7 +748,7 @@ func _fog_tick(delta: float) -> void:
 				and _fog_direct_light(target.global_position, target))
 	_fog_refresh -= delta
 	if _fog_refresh <= 0.0:
-		_fog_refresh = 0.10
+		_fog_refresh = 0.16
 		update_fog_of_war()
 
 func _fog_add_light(light: Light3D) -> void:
@@ -800,7 +811,8 @@ func _fog_direct_light(point: Vector3, target: Node3D = null) -> bool:
 func update_fog_of_war() -> void:
 	_fog_sync_context()
 	_fog_init_map()
-	_fog_ray_budget = 64
+	var _tier: int = int(SettingsManager.get_setting("graphics_tier", 1)) if SettingsManager != null else 1
+	_fog_ray_budget = 36 if _tier >= 2 else 24
 	for path_node: Node in get_tree().get_nodes_in_group(&"map_outline"):
 		var path := path_node as Path3D
 		if path == null or path.curve == null or path.get_world_3d() != _fog_world or _fog_paths.has(path.get_instance_id()):

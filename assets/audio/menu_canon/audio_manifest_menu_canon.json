@@ -15,11 +15,13 @@
       "file": "mus_nocturnal_lantern_loop.ogg",
       "channels": 2,
       "duration_s": 24.0,
-      "peak_dbfs": -2.83,
-      "rms_dbfs": -15.27,
-      "dc_offset": 0.0,
-      "loop_seam": 0.0,
-      "sha256": "48f0eed1ebc615deba0ec7fc61c52b5e5910a83f921d48f2c2cee2eb2a0aff2f"
+      "peak_dbfs": -2.47,
+      "rms_dbfs": -15.59,
+      "dc_offset": 9e-06,
+      "loop_seam": 0.0013,
+      "sha256": "4c0339c803f94f99a9141673d79cf4cd3e6768964a5e1a299f87b45364fddb1f",
+      "lufs": -14.9,
+      "true_peak_dbtp": -5.0
     },
     {
       "file": "amb_wet_night_rain_loop.ogg",
