@@ -1,10 +1,20 @@
 <!-- LOCALE TRUTH (2026-11-10): the shipped build supports exactly 2 locales (en, ru); the owner cut the other 11 on 2026-11-10. Body mentions of other (pre-cut) locale counts are historical records, not the current build. -->
 
-# RELEASE NOTES — THE LAST STREETLIGHT
+# RELEASE NOTES — Last Streetlight
 
-## v2.0.0 — Anti-Slop overhaul (2026-11-30)
+## v2.0.0 — Last Streetlight (2026-11-30)
 
-Smoked-glass controls, responsive Settings and Pause layouts, corrected prop lighting, weathered enterables, and cached minimap rendering.
+**RU**
+
+- Элементы управления получили оформление под затемнённое стекло. Меню настроек и паузы подстраиваются под размер экрана.
+- Исправлено освещение предметов окружения. На зданиях, в которые можно войти, появились следы износа.
+- Мини-карта повторно использует уже нарисованные элементы.
+
+**EN**
+
+- Controls have a smoked-glass finish. The Settings and Pause menus adapt to the screen size.
+- Fixed lighting on props and added signs of wear to buildings you can enter.
+- The minimap now reuses elements it has already drawn.
 
 ## v1.0 — Финальная сборка (2026-08-09)
 
