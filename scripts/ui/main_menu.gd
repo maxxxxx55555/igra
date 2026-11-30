@@ -146,8 +146,8 @@ func _install_daily_card(vb: VBoxContainer) -> void:
 		card.name = "DailyCard"
 		card.add_theme_constant_override("separation", 2)
 		card.draw.connect(func() -> void:
-			card.draw_rect(Rect2(Vector2.ZERO, card.size), Color(ThemeProvider.COLOR_BG_DARK, 0.6))
-			card.draw_rect(Rect2(Vector2.ZERO, card.size), ThemeProvider.COLOR_BORDER, false, 1.0))
+			card.draw_rect(Rect2(Vector2.ZERO, card.size), Color(ThemeProvider.COLOR_BG_DARK, 0.56))
+			card.draw_rect(Rect2(Vector2.ZERO, Vector2(2.0, card.size.y)), ThemeProvider.COLOR_SODIUM))
 		vb.add_child(card)
 		vb.move_child(card, 1)
 		var title := Label.new()

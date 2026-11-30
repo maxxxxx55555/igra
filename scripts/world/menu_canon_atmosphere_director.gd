@@ -9,10 +9,10 @@ const SODIUM_KEY_COLOR := Color(0.831, 0.663, 0.306, 1.0)  # #d4a94e
 const WINDOW_DIM_COLOR := Color(0.68, 0.52, 0.25, 1.0)
 
 const STAGE_AMBIENT: Dictionary = {
-	"DARK": 0.03,
-	"PARTIAL": 0.06,
-	"STREETS": 0.11,
-	"FULL": 0.16,
+	"DARK": 0.22,
+	"PARTIAL": 0.30,
+	"STREETS": 0.40,
+	"FULL": 0.52,
 }
 
 const STAGE_FOG_DENSITY: Dictionary = {

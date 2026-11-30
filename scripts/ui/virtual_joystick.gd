@@ -117,10 +117,10 @@ func _draw() -> void:
 	var deflection: float = _knob_offset.length() / maxf(1.0, _radius())
 
 	# Outer recessed dark charcoal pad + dual weathered bronze bezel (Reference Style 3)
-	draw_circle(center, radius, Color(BASE_COLOR, 0.72))
+	draw_circle(center, radius, Color(BASE_COLOR, 0.56))
 	draw_circle(center, radius * 0.84, Color(BASE_INNER, 0.42))
-	draw_arc(center, radius - 1.0, 0.0, TAU, 48, Color(BASE_RIM, 0.88), 2.0, true)
-	draw_arc(center, radius * 0.84, 0.0, TAU, 40, Color(BASE_RIM, 0.35), 1.0, true)
+	draw_arc(center, radius - 1.0, 0.0, TAU, 48, Color(BASE_RIM, 0.42), 1.5, true)
+	draw_arc(center, radius * 0.84, 0.0, TAU, 40, Color(BASE_RIM, 0.16), 1.0, true)
 
 	# 4 subtle directional chevrons (Up / Down / Left / Right) like Reference Photo #3
 	var arrow_r: float = radius * 0.74
@@ -137,5 +137,5 @@ func _draw() -> void:
 	var kpos := center + _knob_offset
 	draw_circle(kpos + Vector2(0.0, 2.0), knob_r, Color(BASE_COLOR, 0.60))
 	draw_circle(kpos, knob_r, Color(KNOB_COLOR, 0.94))
-	draw_arc(kpos, knob_r - 1.0, 0.0, TAU, 32, Color(KNOB_RIM, 0.78 if deflection < 0.05 else 0.98), 2.0, true)
+	draw_arc(kpos, knob_r - 1.0, 0.0, TAU, 32, Color(KNOB_RIM, 0.46 if deflection < 0.05 else 0.92), 1.6, true)
 	draw_circle(kpos, knob_r * 0.32, Color(SODIUM_RING, 0.22 + 0.35 * _press_anim))

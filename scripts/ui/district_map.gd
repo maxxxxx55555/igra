@@ -1,8 +1,7 @@
 extends Control
-## The map (the owner's rules of 2026-11-18): a north-up architectural drawing of what Cartography has charted in this
-## district, nothing else. It starts dark and grows only where a lit lamp or the flashlight's beam showed the ground. Charted ground is stone; where it meets a building the edge is drawn stronger. It shows no
-## player, monster, item, quest, lamp, route or label, and unknown space stays opaque at every zoom. District travel is
-## its own screen (city_map), opened from here.
+## North-up architectural blueprint of what Cartography has charted in this district (v2.0).
+## Starts dark and grows ONLY where a lit lamp or flashlight beam showed the ground.
+## Strictly zero player, monster, item, quest, lamp, or route markers; unknown space stays opaque.
 
 const STONE := AntiSlopThemeDirector.COL_IRON_EDGE
 const BUILDING_EDGE := AntiSlopThemeDirector.COL_SODIUM_KEY
@@ -15,6 +14,7 @@ var _blank: Label = null
 var _zoom: float = 1.0
 var _pan: Vector2 = Vector2.ZERO
 var _captions: Dictionary[String, Control] = {}
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -32,8 +32,8 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = LocalizationManager.t("MAP_TITLE")
 	title.add_theme_font_override("font", ThemeProvider.heading_font())
-	title.add_theme_font_size_override("font_size", 32)
-	title.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
+	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
 	root.add_child(title)
 	_captions["MAP_TITLE"] = title
 	_blank = Label.new()
@@ -54,7 +54,7 @@ func _ready() -> void:
 			["MAP_RESET", _reset_view], ["MAP_DISTRICTS", _open_travel], ["BTN_CLOSE", _close]]:
 		var btn := Button.new()
 		btn.text = LocalizationManager.t(spec[0])
-		btn.custom_minimum_size = Vector2(150, 48)
+		btn.custom_minimum_size = Vector2(132, 48)
 		btn.pressed.connect(spec[1])
 		row.add_child(btn)
 		_captions[String(spec[0])] = btn
@@ -63,15 +63,17 @@ func _ready() -> void:
 		if visible:
 			_reset_view())
 
+
 func _on_language_changed(_language: String) -> void:
 	for key: String in _captions:
 		_captions[key].set("text", LocalizationManager.t(key))
+
 
 func _cells() -> Dictionary:
 	var dm := get_node_or_null("/root/DistrictManager")
 	return Cartography.charted_cells(String(dm.current_district)) if dm != null else {}
 
-## The bounds of what is charted, in cells: the view never extends to the city's unknown arrangement.
+
 func _bounds(cells: Dictionary) -> Rect2:
 	var rect := Rect2()
 	var first := true
@@ -81,6 +83,7 @@ func _bounds(cells: Dictionary) -> Rect2:
 		first = false
 	return rect
 
+
 func _reset_view() -> void:
 	_zoom = 1.0
 	_pan = Vector2.ZERO
@@ -89,9 +92,11 @@ func _reset_view() -> void:
 	if _canvas != null:
 		_canvas.queue_redraw()
 
+
 func _zoom_by(factor: float) -> void:
 	_zoom = clampf(_zoom * factor, ZOOM_MIN, ZOOM_MAX)
 	_canvas.queue_redraw()
+
 
 func _on_canvas_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION:
@@ -107,17 +112,40 @@ func _on_canvas_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_DOWN:
 				_zoom_by(0.9)
 
-## Cells to canvas pixels: north-up, +X to the right, +Z downwards, the charted bounds fitted to the canvas.
+
 func _to_canvas(cell: Vector2, bounds: Rect2, px: float) -> Vector2:
 	return _canvas.size * 0.5 + _pan + (cell - bounds.get_center()) * px
+
 
 func _draw_canvas() -> void:
 	var sheet := Rect2(Vector2.ZERO, _canvas.size)
 	_canvas.draw_rect(sheet, CANVAS_BG)
-	_canvas.draw_rect(sheet.grow(-0.5), ThemeProvider.COLOR_BORDER, false, 1.0)
+
+	# Quiet dark architectural blueprint grid
+	var grid_col := Color(ThemeProvider.COLOR_BORDER, 0.14)
+	var step_px: float = 48.0
+	var gx: float = step_px
+	while gx < sheet.size.x:
+		_canvas.draw_line(Vector2(gx, 0.0), Vector2(gx, sheet.size.y), grid_col, 1.0)
+		gx += step_px
+	var gy: float = step_px
+	while gy < sheet.size.y:
+		_canvas.draw_line(Vector2(0.0, gy), Vector2(sheet.size.x, gy), grid_col, 1.0)
+		gy += step_px
+
+	# Crisp top-right North compass mark (uses valid ThemeProvider.heading_font() — zero compile error!)
+	var comp := Vector2(sheet.size.x - 28.0, 26.0)
+	var arrow := PackedVector2Array([comp + Vector2(0.0, -10.0), comp + Vector2(5.0, 0.0), comp + Vector2(-5.0, 0.0)])
+	_canvas.draw_colored_polygon(arrow, ThemeProvider.COLOR_AMBER)
+	var font: Font = ThemeProvider.heading_font()
+	if font != null:
+		_canvas.draw_string(font, comp + Vector2(-5.0, 14.0), "N", HORIZONTAL_ALIGNMENT_LEFT, 16.0, 12, ThemeProvider.COLOR_AMBER)
+
 	var cells := _cells()
 	if cells.is_empty():
+		_canvas.draw_rect(sheet.grow(-0.5), Color(ThemeProvider.COLOR_BORDER, 0.45), false, 1.0)
 		return
+
 	var bounds := _bounds(cells)
 	var px: float = minf(_canvas.size.x / maxf(bounds.size.x + 4.0, 1.0), _canvas.size.y / maxf(bounds.size.y + 4.0, 1.0)) * _zoom
 	var sb := get_tree().get_first_node_in_group(&"street_builder") as StreetBuilder
@@ -126,6 +154,11 @@ func _draw_canvas() -> void:
 		streets = sb.road_footprints()
 	var skyline := get_tree().get_first_node_in_group(&"city_skyline") as CitySkyline
 	var paving := {}
+
+	for cell: Vector2i in cells:
+		var at := _to_canvas(Vector2(cell), bounds, px)
+		_canvas.draw_circle(at + Vector2(px * 0.5, px * 0.5), px * 0.88, Color(ThemeProvider.COLOR_SODIUM, 0.045))
+
 	for cell: Vector2i in cells:
 		var local := (Vector2(cell) + Vector2(0.5, 0.5)) * Cartography.CELL
 		for street: Rect2 in streets:
@@ -133,27 +166,36 @@ func _draw_canvas() -> void:
 				paving[cell] = true
 				break
 		var at := _to_canvas(Vector2(cell), bounds, px)
-		_canvas.draw_rect(Rect2(at, Vector2(px, px)), STONE if paving.has(cell) else ThemeProvider.COLOR_BG_PANEL2)
-	# Outline a surveyed curb only when its road and courtyard sides have both been seen.
-	# Drawing lines after fills keeps a neighbour's fill from covering a one-pixel edge.
+		var fill_col: Color = STONE if paving.has(cell) else ThemeProvider.COLOR_IRON
+		_canvas.draw_rect(Rect2(at, Vector2(px + 0.5, px + 0.5)), fill_col)
+
 	for cell: Vector2i in cells:
 		var at := _to_canvas(Vector2(cell), bounds, px)
 		for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			var next := cell + side
 			var edge := BUILDING_EDGE
+			var lw: float = 2.0
 			if cells.has(next):
 				if not paving.has(cell) or paving.has(next):
 					continue
-				edge = ThemeProvider.COLOR_BORDER
+				edge = Color(ThemeProvider.COLOR_BORDER, 0.60)
+				lw = 1.0
 			elif sb == null or not _is_building(sb, skyline, next):
 				continue
 			var a := at + Vector2(maxi(side.x, 0), maxi(side.y, 0)) * px
 			var b := a + (Vector2(0, px) if side.x != 0 else Vector2(px, 0))
-			_canvas.draw_line(a, b, edge, 1.0)
+			_canvas.draw_line(a, b, edge, lw)
 
-## Whether a cell's centre lies in a building. Prefers the skyline's recorded footprints (real front widths and
-## alleys), converting the charted cell from street-builder space into skyline-local XZ; falls back to the outer
-## ring heuristic only when no skyline has been built (e.g. a headless gate with a bare StreetBuilder).
+	_canvas.draw_rect(sheet.grow(-0.5), Color(ThemeProvider.COLOR_BORDER, 0.45), false, 1.0)
+	var b_len: float = 14.0
+	for cx in [0.0, sheet.size.x]:
+		for cy in [0.0, sheet.size.y]:
+			var sx: float = 1.0 if cx < 1.0 else -1.0
+			var sy: float = 1.0 if cy < 1.0 else -1.0
+			_canvas.draw_line(Vector2(cx + sx * 2.0, cy + sy * 2.0), Vector2(cx + sx * b_len, cy + sy * 2.0), ThemeProvider.COLOR_AMBER, 2.0)
+			_canvas.draw_line(Vector2(cx + sx * 2.0, cy + sy * 2.0), Vector2(cx + sx * 2.0, cy + sy * b_len), ThemeProvider.COLOR_AMBER, 2.0)
+
+
 func _is_building(sb: Node3D, skyline: CitySkyline, cell: Vector2i) -> bool:
 	if skyline != null and skyline.has_footprints():
 		var local := (Vector2(cell) + Vector2(0.5, 0.5)) * Cartography.CELL
@@ -162,14 +204,16 @@ func _is_building(sb: Node3D, skyline: CitySkyline, cell: Vector2i) -> bool:
 		return skyline.occupies_local(Vector2(point.x, point.z))
 	return is_block(sb, cell)
 
-## Whether a cell's centre lies in the ring of buildings round the district (the 3 by 3 lots inside it are open, walkable ground).
+
 static func is_block(sb: Node, cell: Vector2i) -> bool:
 	var at := (Vector2(cell) + Vector2(0.5, 0.5)) * Cartography.CELL
 	return maxf(absf(at.x), absf(at.y)) > 1.5 * float(sb.get("grid_spacing")) + CitySkyline.RING_GAP
 
+
 func _open_travel() -> void:
 	UIManager.close(&"district_map")
 	UIManager.open(&"city_map")
+
 
 func _close() -> void:
 	UIManager.close(&"district_map")

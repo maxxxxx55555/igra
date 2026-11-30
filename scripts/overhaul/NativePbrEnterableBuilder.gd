@@ -1,11 +1,11 @@
 class_name NativePbrEnterableBuilder
 extends RefCounted
 
-## North-Star Final v1.0.6 Batched Architectural Enterable Building Builder (<= 7 DC/building).
-## Combines realistic 0.68 brick facades, barred dark glass windows, wooden shutters, sloped canopy
-## with diagonal struts, rainwater downspout, wall fusebox/conduit, stepped entry, AND Sheet 2
-## shelter interior storytelling props (workbench desk lamp + 3 relay coils + rack storage boxes)
-## inside the exact same 7 SurfaceTool material buckets (0 extra draw calls).
+## Anti-Slop v2.0 Batched Architectural Enterable Building Builder.
+## - True world-rotated AABB eliminates overlapping buildings sealing doorways/windows.
+## - Shared per-district material cache lets EnterableBuildingBuilder.batch_visuals() merge
+##   ALL buildings in a district into 1 draw call per material bucket (mobile DC_MAX <= 125).
+## - Sets Layer 1 + LOCAL_RECEIVER_LAYER + MOON_RECEIVER_LAYER so exterior & interior always light properly.
 
 const WALL_T: float = 0.30
 const DOOR_W: float = 1.72
@@ -47,6 +47,8 @@ const DISTRICT_PROFILES: Array[Dictionary] = [
 	{"mat": "brick", "tint": Color(0.52, 0.50, 0.46), "parapet_h": 0.48},
 ]
 
+static var _district_mat_cache: Dictionary = {}
+
 
 class _MeshBatcher:
 	var buckets: Dictionary = {}
@@ -87,6 +89,7 @@ class _MeshBatcher:
 			mi.name = "Batch_" + String(key)
 			mi.mesh = mesh
 			mi.material_override = mats[key] as Material
+			mi.layers |= 1 | ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER | ShadowAndRestorationRig.MOON_RECEIVER_LAYER
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow_keys.has(key) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var cd: float = float(cull_map.get(key, 0.0))
 			if cd > 0.0:
@@ -95,8 +98,8 @@ class _MeshBatcher:
 
 
 static func is_lot_clear(origin: Vector3, footprint: Vector2, existing_aabbs: Array, road_half_width: float = 4.9) -> bool:
-	var hx: float = footprint.x * 0.5 + 1.25
-	var hz: float = footprint.y * 0.5 + 1.25
+	var hx: float = footprint.x * 0.5 + 1.35
+	var hz: float = footprint.y * 0.5 + 1.35
 	if absf(origin.x) < (road_half_width + hx * 0.62) and absf(origin.z) < (road_half_width + hz * 0.62):
 		return false
 	var cand: AABB = AABB(Vector3(origin.x - hx, -0.5, origin.z - hz), Vector3(hx * 2.0, ROOM_H + 3.0, hz * 2.0))
@@ -104,6 +107,52 @@ static func is_lot_clear(origin: Vector3, footprint: Vector2, existing_aabbs: Ar
 		if item is AABB and cand.intersects(item as AABB):
 			return false
 	return true
+
+
+static func _shared_mats(di: int, prof: Dictionary, gy: float) -> Dictionary:
+	var cache_key: String = "%d_%d" % [di, int(roundf(gy * 10.0))]
+	if _district_mat_cache.has(cache_key):
+		return _district_mat_cache[cache_key] as Dictionary
+	var ext_kind: String = String(prof["mat"])
+	var ext_tint: Color = prof["tint"] as Color
+	var ext_mat: Material
+	if ext_kind == "metal":
+		ext_mat = _triplanar(TEX_METAL_ALB, TEX_METAL_NRM, TEX_METAL_RGH, ext_tint, 0.72, 1.30, 0.92, 0.36, gy, 0.0)
+	elif ext_kind == "conc":
+		ext_mat = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, ext_tint, 0.62, 1.25, 1.0, 0.04, gy, 0.0)
+	else:
+		ext_mat = _triplanar(TEX_BRICK_ALB, TEX_BRICK_NRM, TEX_BRICK_RGH, ext_tint, 0.68, 1.35, 1.0, 0.04, gy, 0.0)
+
+	var int_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color(0.56, 0.54, 0.49), 0.58, 1.20, 1.05, 0.02, gy + 0.18, 1.0)
+	var floor_wood: Material = _triplanar(TEX_WOOD_ALB, TEX_WOOD_NRM, TEX_WOOD_RGH, Color(0.48, 0.40, 0.32), 0.64, 1.20, 0.94, 0.04, gy + 0.18, 0.0)
+	var conc_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color(0.38, 0.40, 0.41), 0.64, 1.25, 1.0, 0.05, gy, 0.0)
+	var metal_mat: Material = _triplanar(TEX_METAL_ALB, TEX_METAL_NRM, TEX_METAL_RGH, Color(0.36, 0.38, 0.40), 0.76, 1.25, 0.86, 0.42, gy, 0.0)
+
+	var win_glass_mat: StandardMaterial3D = StandardMaterial3D.new()
+	win_glass_mat.albedo_color = Color(0.028, 0.042, 0.052, 1.0)
+	win_glass_mat.roughness = 0.14
+	win_glass_mat.metallic = 0.22
+	win_glass_mat.emission_enabled = true
+	win_glass_mat.emission = Color(0.62, 0.44, 0.18, 1.0)
+	win_glass_mat.emission_energy_multiplier = 0.24 if (di % 2 == 0) else 0.12
+
+	var bulb_mat: StandardMaterial3D = StandardMaterial3D.new()
+	bulb_mat.albedo_color = Color(0.95, 0.78, 0.40, 1.0)
+	bulb_mat.emission_enabled = true
+	bulb_mat.emission = Color(0.86, 0.64, 0.26, 1.0)
+	bulb_mat.emission_energy_multiplier = 1.45
+
+	var pack: Dictionary = {
+		&"ext": ext_mat,
+		&"int": int_mat,
+		&"wood": floor_wood,
+		&"conc": conc_mat,
+		&"metal": metal_mat,
+		&"glass": win_glass_mat,
+		&"bulb": bulb_mat,
+	}
+	_district_mat_cache[cache_key] = pack
+	return pack
 
 
 static func build(
@@ -131,36 +180,8 @@ static func build(
 
 	var di: int = clampi(district_index_1_based - 1, 0, DISTRICT_PROFILES.size() - 1)
 	var prof: Dictionary = DISTRICT_PROFILES[di]
-	var ext_kind: String = String(prof["mat"])
-	var ext_tint: Color = prof["tint"] as Color
 	var parapet_h: float = float(prof["parapet_h"])
-
-	var ext_mat: Material
-	if ext_kind == "metal":
-		ext_mat = _triplanar(TEX_METAL_ALB, TEX_METAL_NRM, TEX_METAL_RGH, ext_tint, 0.72, 1.40, 0.92, 0.36, origin.y, 0.0)
-	elif ext_kind == "conc":
-		ext_mat = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, ext_tint, 0.62, 1.35, 1.0, 0.04, origin.y, 0.0)
-	else:
-		ext_mat = _triplanar(TEX_BRICK_ALB, TEX_BRICK_NRM, TEX_BRICK_RGH, ext_tint, 0.68, 1.45, 1.0, 0.04, origin.y, 0.0)
-
-	var int_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color(0.56, 0.54, 0.49), 0.58, 1.25, 1.05, 0.02, origin.y + 0.18, 1.0)
-	var floor_wood: Material = _triplanar(TEX_WOOD_ALB, TEX_WOOD_NRM, TEX_WOOD_RGH, Color(0.48, 0.40, 0.32), 0.64, 1.25, 0.94, 0.04, origin.y + 0.18, 0.0)
-	var conc_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color(0.38, 0.40, 0.41), 0.64, 1.30, 1.0, 0.05, origin.y, 0.0)
-	var metal_mat: Material = _triplanar(TEX_METAL_ALB, TEX_METAL_NRM, TEX_METAL_RGH, Color(0.36, 0.38, 0.40), 0.76, 1.35, 0.86, 0.46, origin.y, 0.0)
-
-	var win_glass_mat: StandardMaterial3D = StandardMaterial3D.new()
-	win_glass_mat.albedo_color = Color(0.028, 0.042, 0.052, 1.0)
-	win_glass_mat.roughness = 0.09
-	win_glass_mat.metallic = 0.25
-	win_glass_mat.emission_enabled = true
-	win_glass_mat.emission = Color(0.62, 0.44, 0.18, 1.0)
-	win_glass_mat.emission_energy_multiplier = 0.20 if (di % 2 == 0) else 0.08
-
-	var bulb_mat: StandardMaterial3D = StandardMaterial3D.new()
-	bulb_mat.albedo_color = Color(0.95, 0.78, 0.40, 1.0)
-	bulb_mat.emission_enabled = true
-	bulb_mat.emission = Color(0.86, 0.64, 0.26, 1.0)
-	bulb_mat.emission_energy_multiplier = 1.45
+	var mats: Dictionary = _shared_mats(di, prof, origin.y)
 
 	var batch := _MeshBatcher.new()
 	var col_body := StaticBody3D.new()
@@ -169,7 +190,7 @@ static func build(
 	col_body.collision_mask = 0
 	root.add_child(col_body)
 
-	_shadow_skirt(root, "GroundContactShadow", Vector3(0.0, 0.016, 0.0), Vector2(w + 2.4, d + 2.4), 0.42)
+	_shadow_skirt(root, "GroundContactShadow", Vector3(0.0, 0.016, 0.0), Vector2(w + 2.4, d + 2.4), 0.40)
 
 	_add_solid(batch, col_body, &"wood", Vector3(0.0, 0.09, 0.0), Vector3(w - 0.06, 0.18, d - 0.06))
 	_add_solid(batch, col_body, &"conc", Vector3(0.0, 0.04, hd + 0.36), Vector3(DOOR_W + 0.88, 0.08, 0.68))
@@ -215,20 +236,20 @@ static func build(
 	if side_w >= 1.9:
 		for sx in [-1.0, 1.0]:
 			var wx: float = sx * (DOOR_W * 0.5 + side_w * 0.52)
-			batch.add_box(&"conc", Vector3(wx, 2.42, hd + 0.08), Vector3(1.44, 0.14, 0.20))
-			batch.add_box(&"conc", Vector3(wx, 1.06, hd + 0.11), Vector3(1.42, 0.10, 0.24))
-			batch.add_box(&"metal", Vector3(wx, 1.74, hd + 0.03), Vector3(1.24, 1.28, 0.08))
-			batch.add_box(&"glass", Vector3(wx, 1.74, hd + 0.055), Vector3(1.06, 1.10, 0.04))
+			batch.add_box(&"conc", Vector3(wx, 2.42, hd + 0.09), Vector3(1.44, 0.14, 0.22))
+			batch.add_box(&"conc", Vector3(wx, 1.06, hd + 0.12), Vector3(1.42, 0.10, 0.26))
+			batch.add_box(&"metal", Vector3(wx, 1.74, hd + 0.04), Vector3(1.24, 1.28, 0.08))
+			batch.add_box(&"glass", Vector3(wx, 1.74, hd + 0.072), Vector3(1.06, 1.10, 0.04))
 			for bx in [-0.30, 0.0, 0.30]:
-				batch.add_box(&"metal", Vector3(wx + bx, 1.74, hd + 0.095), Vector3(0.035, 1.12, 0.035))
+				batch.add_box(&"metal", Vector3(wx + bx, 1.74, hd + 0.115), Vector3(0.035, 1.12, 0.035))
 			for by in [1.48, 1.96]:
-				batch.add_box(&"metal", Vector3(wx, by, hd + 0.095), Vector3(1.08, 0.035, 0.035))
-			batch.add_box(&"wood", Vector3(wx - 0.72, 1.74, hd + 0.05), Vector3(0.24, 1.22, 0.05))
-			batch.add_box(&"wood", Vector3(wx + 0.72, 1.74, hd + 0.05), Vector3(0.24, 1.22, 0.05))
+				batch.add_box(&"metal", Vector3(wx, by, hd + 0.115), Vector3(1.08, 0.035, 0.035))
+			batch.add_box(&"wood", Vector3(wx - 0.72, 1.74, hd + 0.06), Vector3(0.24, 1.22, 0.05))
+			batch.add_box(&"wood", Vector3(wx + 0.72, 1.74, hd + 0.06), Vector3(0.24, 1.22, 0.05))
 
-	batch.add_box(&"metal", Vector3(-DOOR_W * 0.5 + 0.06, 0.18 + (DOOR_H - 0.18) * 0.5, front_z), Vector3(0.14, DOOR_H - 0.18, WALL_T + 0.12))
-	batch.add_box(&"metal", Vector3(DOOR_W * 0.5 - 0.06, 0.18 + (DOOR_H - 0.18) * 0.5, front_z), Vector3(0.14, DOOR_H - 0.18, WALL_T + 0.12))
-	batch.add_box(&"metal", Vector3(0.0, DOOR_H - 0.05, front_z), Vector3(DOOR_W + 0.28, 0.14, WALL_T + 0.12))
+	batch.add_box(&"metal", Vector3(-DOOR_W * 0.5 + 0.06, 0.18 + (DOOR_H - 0.18) * 0.5, front_z), Vector3(0.14, DOOR_H - 0.18, WALL_T + 0.14))
+	batch.add_box(&"metal", Vector3(DOOR_W * 0.5 - 0.06, 0.18 + (DOOR_H - 0.18) * 0.5, front_z), Vector3(0.14, DOOR_H - 0.18, WALL_T + 0.14))
+	batch.add_box(&"metal", Vector3(0.0, DOOR_H - 0.05, front_z), Vector3(DOOR_W + 0.28, 0.14, WALL_T + 0.14))
 	batch.add_box(&"metal", Vector3(0.0, DOOR_H + 0.24, hd + 0.50), Vector3(DOOR_W + 0.92, 0.08, 1.02), Vector3(8.0, 0.0, 0.0))
 	batch.add_box(&"metal", Vector3(0.0, DOOR_H + 0.16, hd + 0.98), Vector3(DOOR_W + 0.92, 0.12, 0.06))
 	for sx in [-1.0, 1.0]:
@@ -242,7 +263,6 @@ static func build(
 	batch.add_box(&"bulb", Vector3(0.0, DOOR_H + 0.14, hd + 0.28), Vector3(0.22, 0.05, 0.12))
 	batch.add_box(&"bulb", Vector3(0.0, ROOM_H - 0.06, -0.25), Vector3(0.46, 0.06, 0.16))
 
-	# Interior rafters, baseboards, worktable + Sheet 2 desk lamp & 3 relay coils, supply rack + boxes (0 extra DC!)
 	for bz in [-in_d * 0.26, 0.0, in_d * 0.26]:
 		batch.add_box(&"wood", Vector3(0.0, ROOM_H - 0.09, bz), Vector3(in_w, 0.16, 0.18))
 	batch.add_box(&"wood", Vector3(0.0, 0.25, -(hd - WALL_T - 0.05)), Vector3(in_w, 0.14, 0.06))
@@ -252,7 +272,6 @@ static func build(
 	var loot_local: Array[Vector3] = []
 	var tbl_pos: Vector3 = Vector3(-w * 0.24, 0.18, -d * 0.20)
 	_build_table(batch, col_body, tbl_pos, 1.65, 0.78, 0.80)
-	# Sheet 2 Top-Left desk lamp on left edge of workbench + 3 relay coils on right side (batched = 0 extra DC!)
 	var lamp_base := tbl_pos + Vector3(-0.56, 0.80, -0.14)
 	batch.add_cyl(&"metal", lamp_base + Vector3(0.0, 0.02, 0.0), 0.09, 0.11, 0.04)
 	batch.add_cyl(&"metal", lamp_base + Vector3(0.0, 0.20, 0.0), 0.014, 0.016, 0.34)
@@ -267,7 +286,6 @@ static func build(
 
 	var rack_pos: Vector3 = Vector3(w * 0.30, 0.18, -d * 0.26)
 	_build_rack(batch, col_body, rack_pos, 1.45, 0.46, 1.85)
-	# Stacked shelter supply crates on rack shelves (0 extra DC!)
 	batch.add_box(&"wood", rack_pos + Vector3(-0.34, 0.36, 0.0), Vector3(0.46, 0.30, 0.34))
 	batch.add_box(&"wood", rack_pos + Vector3(0.28, 0.34, 0.0), Vector3(0.38, 0.26, 0.32))
 	batch.add_box(&"metal", rack_pos + Vector3(0.24, 1.04, 0.0), Vector3(0.40, 0.28, 0.30))
@@ -278,15 +296,6 @@ static func build(
 	_add_solid(batch, col_body, &"wood", crate_pos, Vector3(0.84, 0.76, 0.78))
 	batch.add_box(&"metal", crate_pos, Vector3(0.87, 0.12, 0.81))
 
-	var mats: Dictionary = {
-		&"ext": ext_mat,
-		&"int": int_mat,
-		&"wood": floor_wood,
-		&"conc": conc_mat,
-		&"metal": metal_mat,
-		&"glass": win_glass_mat,
-		&"bulb": bulb_mat,
-	}
 	var shadow_keys: Array[StringName] = [&"ext", &"conc", &"metal"]
 	var cull_map: Dictionary = {
 		&"int": CULL_DIST,
@@ -315,13 +324,18 @@ static func build(
 	for lp in loot_local:
 		loot_world.append(xf * lp)
 
+	var c_yaw: float = absf(cos(yaw_rad))
+	var s_yaw: float = absf(sin(yaw_rad))
+	var world_hx: float = c_yaw * hw + s_yaw * hd + 0.65
+	var world_hz: float = s_yaw * hw + c_yaw * hd + 0.65
+
 	return {
 		"root": root,
 		"theme_id": theme_id,
 		"doorway_world": xf * Vector3(0.0, 0.18, hd + 1.15),
 		"interior_center": xf * Vector3(0.0, 0.18, 0.15),
 		"loot_points": loot_world,
-		"aabb": AABB(origin - Vector3(hw + 0.25, 0.0, hd + 0.25), Vector3(w + 0.5, ROOM_H + 0.6, d + 0.5)),
+		"aabb": AABB(origin - Vector3(world_hx, 0.0, world_hz), Vector3(world_hx * 2.0, ROOM_H + 0.6, world_hz * 2.0)),
 	}
 
 

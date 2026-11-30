@@ -67,6 +67,9 @@ var _is_full_open: bool = false
 # UI nodes
 var _mini_btn: Button = null
 var _mini_canvas: Control = null
+var _mini_layer_key: int = 0
+var _mini_base: ImageTexture
+var _mini_bezel: ImageTexture
 var _mini_title: Label = null
 var _mini_hint: Label = null
 var _overlay_root: Control = null
@@ -521,53 +524,73 @@ func _draw_minimap() -> void:
 	if radius < 16.0:
 		return
 
-	# 1. Pure circular radar disk (NO black square rectangle!)
-	_mini_canvas.draw_circle(center, radius + 2.0, Color(0.0, 0.0, 0.0, 0.55))
-	_mini_canvas.draw_circle(center, radius, Color(COL_BG_DEEP, 0.90))
-
-	# Subtle radar range rings & crosshairs
-	_mini_canvas.draw_arc(center, radius * 0.55, 0.0, TAU, 36, Color(COL_BRONZE, 0.22), 1.0, true)
-	_mini_canvas.draw_line(center + Vector2(-radius + 6.0, 0.0), center + Vector2(radius - 6.0, 0.0), Color(COL_BRONZE, 0.16), 1.0, true)
-	_mini_canvas.draw_line(center + Vector2(0.0, -radius + 6.0), center + Vector2(0.0, radius - 6.0), Color(COL_BRONZE, 0.16), 1.0, true)
-
-	# 2. Local radar view centered on player (strictly clipped inside circle radius!)
-	var radar_world_r: float = 36.0
-	var scale_px: float = (radius - 6.0) / radar_world_r
-	var ref_xz: Vector2 = _player_xz if _has_player_pose else (_world_min + _world_max) * 0.5
-
-	# Draw revealed building footprints inside circular clip
-	for b: Rect2 in _buildings:
-		var bc: Vector2 = b.get_center()
-		if not _is_world_point_revealed(bc):
+	var scale_px := (radius - 6.0) / 36.0
+	var reference := _player_xz if _has_player_pose else (_world_min + _world_max) * 0.5
+	var revealed_rects: Array[Rect2] = []
+	for building: Rect2 in _buildings:
+		var building_center := building.get_center()
+		if not _is_world_point_revealed(building_center):
 			continue
-		var rel: Vector2 = (bc - ref_xz) * scale_px
-		var bsz: Vector2 = b.size * scale_px
-		if (rel.abs() + bsz * 0.5).length() > radius - 3.0:
+		var relative := (building_center - reference) * scale_px
+		var building_size := building.size * scale_px
+		if (relative.abs() + building_size * 0.5).length() > radius - 3.0:
 			continue
-		var brect := Rect2(center + rel - bsz * 0.5, bsz)
-		_mini_canvas.draw_rect(brect, COL_BLDG_REVEALED, true)
-		_mini_canvas.draw_rect(brect, COL_BLDG_EDGE, false, 1.0)
-
-	# Soft warm halos for lit streetlights within radar range
-	for lp: Vector2 in _lit_lamps:
-		var rel: Vector2 = (lp - ref_xz) * scale_px
-		if rel.length() <= radius - 8.0:
-			_mini_canvas.draw_circle(center + rel, 6.0, Color(COL_AMBER, 0.22))
-			_mini_canvas.draw_circle(center + rel, 2.0, Color(COL_AMBER, 0.72))
-
-	# Player directional cone & crisp amber arrow at center
+		revealed_rects.append(Rect2(center + relative - building_size * 0.5, building_size))
+	var lamp_points := PackedVector2Array()
+	for lamp: Vector2 in _lit_lamps:
+		var relative := (lamp - reference) * scale_px
+		if relative.length() <= radius - 8.0:
+			lamp_points.append(center + relative)
+	_cache_minimap_layers(sz, center, radius, revealed_rects, lamp_points)
+	if _mini_base != null:
+		_mini_canvas.draw_texture(_mini_base, Vector2.ZERO)
 	_draw_player_arrow(_mini_canvas, center, _player_yaw, 6.5)
-
-	# 3. Single weathered bronze bezel + strictly ONE 'N' tick at top center
-	_mini_canvas.draw_arc(center, radius, 0.0, TAU, 56, COL_BRONZE, 2.0, true)
-	_mini_canvas.draw_arc(center, radius - 3.0, 0.0, TAU, 48, Color(COL_AMBER, 0.24), 1.0, true)
-	for deg in [0, 90, 180, 270]:
-		var rad: float = deg_to_rad(float(deg))
-		var dir: Vector2 = Vector2(sin(rad), -cos(rad))
-		_mini_canvas.draw_line(center + dir * (radius - 5.0), center + dir * (radius + 1.0), COL_AMBER if deg == 0 else COL_BRONZE, 1.6, true)
+	if _mini_bezel != null:
+		_mini_canvas.draw_texture(_mini_bezel, Vector2.ZERO)
 	var font: Font = ThemeDB.fallback_font
 	if font != null:
 		_mini_canvas.draw_string(font, center + Vector2(-4.0, -(radius - 13.0)), "N", HORIZONTAL_ALIGNMENT_LEFT, 16.0, 10, COL_AMBER)
+
+
+func _cache_minimap_layers(sz: Vector2, center: Vector2, radius: float, rects: Array[Rect2], lamps: PackedVector2Array) -> void:
+	# The fixed compass and revealed architecture change less often than the arrow.
+	# Rasterize them only when their geometry changes, keeping their original order.
+	var key := hash([sz, rects, lamps])
+	if key == _mini_layer_key and _mini_base != null:
+		return
+	_mini_layer_key = key
+	var header := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d">' % [ceili(sz.x), ceili(sz.y)]
+	var base := header
+	base += '<circle cx="%f" cy="%f" r="%f" fill="#000000" fill-opacity="0.55"/>' % [center.x, center.y, radius + 2.0]
+	base += '<circle cx="%f" cy="%f" r="%f" fill="#060f13" fill-opacity="0.90"/>' % [center.x, center.y, radius]
+	base += '<circle cx="%f" cy="%f" r="%f" fill="none" stroke="#5a4a2a" stroke-opacity="0.22"/>' % [center.x, center.y, radius * 0.55]
+	base += '<path d="M %f %f H %f M %f %f V %f" fill="none" stroke="#5a4a2a" stroke-opacity="0.16"/>' % [center.x - radius + 6.0, center.y, center.x + radius - 6.0, center.x, center.y - radius + 6.0, center.y + radius - 6.0]
+	for rect: Rect2 in rects:
+		base += '<rect x="%f" y="%f" width="%f" height="%f" fill="#%s" fill-opacity="%f" stroke="#%s" stroke-opacity="%f"/>' % [rect.position.x, rect.position.y, rect.size.x, rect.size.y, COL_BLDG_REVEALED.to_html(false), COL_BLDG_REVEALED.a, COL_BLDG_EDGE.to_html(false), COL_BLDG_EDGE.a]
+	for lamp: Vector2 in lamps:
+		base += '<circle cx="%f" cy="%f" r="6" fill="#d4a94e" fill-opacity="0.22"/>' % [lamp.x, lamp.y]
+		base += '<circle cx="%f" cy="%f" r="2" fill="#d4a94e" fill-opacity="0.72"/>' % [lamp.x, lamp.y]
+	_mini_base = _minimap_layer_texture(base + '</svg>')
+	var bezel := header
+	bezel += '<circle cx="%f" cy="%f" r="%f" fill="none" stroke="#5a4a2a" stroke-width="2" stroke-opacity="0.92"/>' % [center.x, center.y, radius]
+	bezel += '<circle cx="%f" cy="%f" r="%f" fill="none" stroke="#d4a94e" stroke-opacity="0.24"/>' % [center.x, center.y, radius - 3.0]
+	for degrees in [0, 90, 180, 270]:
+		var angle := deg_to_rad(float(degrees))
+		var direction := Vector2(sin(angle), -cos(angle))
+		var begin := center + direction * (radius - 5.0)
+		var end := center + direction * (radius + 1.0)
+		var color := COL_AMBER if degrees == 0 else COL_BRONZE
+		bezel += '<path d="M %f %f L %f %f" fill="none" stroke="#%s" stroke-opacity="%f" stroke-width="1.6"/>' % [begin.x, begin.y, end.x, end.y, color.to_html(false), color.a]
+	_mini_bezel = _minimap_layer_texture(bezel + '</svg>')
+
+
+func _minimap_layer_texture(svg: String) -> ImageTexture:
+	var image := Image.new()
+	if image.load_svg_from_string(svg) != OK:
+		push_error("Could not rasterize minimap geometry")
+		return null
+	image.convert(Image.FORMAT_RGBA8)
+	return ImageTexture.create_from_image(image)
 
 
 func _draw_full_map() -> void:

@@ -18,7 +18,7 @@ extends Node
 # FULL 0.16/0.40); PARTIAL в GDD чисел не имеет и берёт DARK.
 ## The samples of the 3D by tier (Low, Medium, High, Ultra): off, 2x, 2x, 4x. The 4x cost 5.5 to 9 ms of the 19 ms GPU frame of the High tier on the dev iGPU (docs/PERF_PASS.md, Session 23).
 const MSAA_BY_TIER: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
-const AMBIENT_DARK: float = 0.24
+const AMBIENT_DARK: float = 0.36
 const AMBIENT_COLOR_DARK: Color = Color(0.098, 0.141, 0.169)  # #142028
 const AMBIENT_COLOR_LIT: Color = Color(0.084, 0.137, 0.169)  # #142028 lift
 const AMBIENT_COLOR_FULL: Color = Color(0.36, 0.43, 0.48)
@@ -27,7 +27,7 @@ const MOON_LIT: float = 0.25
 const MOON_FULL: float = 0.55
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [1.10, 1.22, 1.45, 2.45]
 ## Restored districts have a stronger ambient bounce through the fog.
-const FOG_LIGHT_BY_STAGE: Array[float] = [0.08, 0.24, 0.38, 0.58]
+const FOG_LIGHT_BY_STAGE: Array[float] = [0.28, 0.42, 0.56, 0.72]
 ## The moon casts a shadow only where it is bright enough to show one: at 0.12 (the dark stages) the shadow is invisible and
 ## cost a quarter of the first district's draw calls (66 of 235, windowed perf_check_scene).
 const MOON_SHADOW_MIN: float = 0.2

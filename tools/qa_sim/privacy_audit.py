@@ -30,6 +30,7 @@ PATTERNS = {
 ROWS = [
     ("url", "data/i18n/en.json", "INACTIVE", "plain-text English attribution links in the credits"),
     ("url", "data/i18n/ru.json", "INACTIVE", "plain-text Russian attribution links in the credits"),
+    ("url", "scripts/overhaul/Wave2ProgressionMap.gd", "INACTIVE", "W3C namespace identifier in locally rasterized minimap SVG strings, with no network request"),
     ("enet", "scripts/multiplayer/network_manager.gd", "INACTIVE", "create_server() and join_server() are called by scripts/ui/lobby_menu.gd only, and no screen opens the lobby (see LOBBY_FILES); no peer is ever made"),
     ("enet", "scripts/net/lan_network.gd", "INACTIVE", "the LAN prototype's peer; no file but the lobby reaches it (docs/A10_multiplayer_decision.md)"),
     ("upnp", "scripts/multiplayer/network_manager.gd", "INACTIVE", "enable_upnp is false by default and the code that would use it is the unreachable lobby's"),
