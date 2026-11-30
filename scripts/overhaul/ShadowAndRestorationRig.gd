@@ -1,16 +1,11 @@
 class_name ShadowAndRestorationRig
 extends RefCounted
 
-## Configures crisp, grounded real-time shadows within mobile limits (<= 4 dynamic lights)
-## and implements the 4-Stage District Restoration lighting curve from the concept board:
-##   Stage 0 (0%):   Full Darkness — only minimal cold moonlight + player flashlight.
-##   Stage 1 (33%):  Partial Light — 35% of district streetlamps ignite.
-##   Stage 2 (75%):  Lit Streets   — 75% of streetlamps active, fog recedes slightly.
-##   Stage 3 (100%): Restored      — 100% warm amber streetlamps + safe exit beacon.
+## Configures real-time shadows within mobile limits (<= 4 dynamic lights) while ensuring
+## BOTH default Layer 1 props (cars, fences, crates, trees, monster heads/limbs) AND
+## explicit world receiver layers receive moonlight & flashlight illumination cleanly.
+## Shadow casting stays restricted to ALL_CASTER_LAYERS so small clutter costs 0 shadow passes.
 
-
-# Keep shadowed light passes on the road, walls and playable silhouettes.
-# The decorative meshes still receive the ambient grade and emissive light.
 const WORLD_CASTER_LAYER := 1 << 15
 const LOCAL_RECEIVER_LAYER := 1 << 14
 const MOON_RECEIVER_LAYER := 1 << 13
@@ -22,7 +17,7 @@ static func configure_mobile_shadows(flashlight: SpotLight3D, key_moon: Directio
 	if flashlight != null and is_instance_valid(flashlight):
 		flashlight.shadow_enabled = true
 		flashlight.shadow_caster_mask = ALL_CASTER_LAYERS
-		flashlight.light_cull_mask = LOCAL_RECEIVER_LAYER
+		flashlight.light_cull_mask = 1 | LOCAL_RECEIVER_LAYER
 		flashlight.shadow_bias = 0.035
 		flashlight.shadow_normal_bias = 1.4
 		flashlight.shadow_blur = 1.5
@@ -30,17 +25,17 @@ static func configure_mobile_shadows(flashlight: SpotLight3D, key_moon: Directio
 	if key_moon != null and is_instance_valid(key_moon):
 		key_moon.shadow_enabled = true
 		key_moon.shadow_caster_mask = ALL_CASTER_LAYERS
-		key_moon.light_cull_mask = MOON_RECEIVER_LAYER
+		key_moon.light_cull_mask = 1 | MOON_RECEIVER_LAYER
 		key_moon.shadow_bias = 0.05
 		key_moon.shadow_normal_bias = 1.6
 		key_moon.shadow_blur = 2.0
 		key_moon.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		key_moon.directional_shadow_max_distance = 13.0
-		key_moon.shadow_opacity = 0.74
+		key_moon.shadow_opacity = 0.72
 	if primary_lamp != null and is_instance_valid(primary_lamp):
 		primary_lamp.shadow_enabled = true
 		primary_lamp.shadow_caster_mask = ALL_CASTER_LAYERS
-		primary_lamp.light_cull_mask = LOCAL_RECEIVER_LAYER
+		primary_lamp.light_cull_mask = 1 | LOCAL_RECEIVER_LAYER
 		primary_lamp.shadow_bias = 0.045
 		primary_lamp.shadow_normal_bias = 1.5
 		primary_lamp.shadow_blur = 1.8
@@ -62,6 +57,9 @@ static func apply_restoration_stage(stage_0_to_3: int, streetlamps: Array, world
 			(lamp as Light3D).visible = on
 	if world_env != null and world_env.environment != null:
 		var env: Environment = world_env.environment
-		env.ambient_light_energy = [0.36, 0.44, 0.52, 0.60][s]
-		env.fog_density = [0.022, 0.019, 0.015, 0.012][s]
+		env.ambient_light_color = Color(0.105, 0.168, 0.204, 1.0)
+		env.ambient_light_energy = [0.42, 0.50, 0.58, 0.68][s]
+		env.fog_light_color = Color(0.085, 0.140, 0.168, 1.0)
+		env.fog_light_energy = [0.28, 0.40, 0.54, 0.68][s]
+		env.fog_density = [0.020, 0.017, 0.014, 0.012][s]
 	return lit_fraction * 100.0

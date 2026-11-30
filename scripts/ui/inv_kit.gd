@@ -4,7 +4,7 @@ extends RefCounted
 const BG := ThemeProvider.COLOR_BG_DARK
 const PANEL := ThemeProvider.COLOR_BG_PANEL
 const RAISED := ThemeProvider.COLOR_BG_PANEL2
-const EDGE := ThemeProvider.COLOR_BORDER
+const EDGE := Color(ThemeProvider.COLOR_BORDER, 0.34)
 const EDGE_DIM := EDGE
 const AMBER := ThemeProvider.COLOR_AMBER
 const TEXT := ThemeProvider.COLOR_TEXT

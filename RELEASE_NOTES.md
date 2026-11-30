@@ -2,6 +2,10 @@
 
 # RELEASE NOTES — THE LAST STREETLIGHT
 
+## v2.0.0 — Anti-Slop overhaul (2026-11-30)
+
+Smoked-glass controls, responsive Settings and Pause layouts, corrected prop lighting, weathered enterables, and cached minimap rendering.
+
 ## v1.0 — Финальная сборка (2026-08-09)
 
 ### Готово

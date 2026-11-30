@@ -175,16 +175,16 @@ def rule_version(paths):
             v = m.group(1) if m else None
         else:
             # prose source: the project version is the X.Y.Z that appears as a release version
-            vs = re.findall(r"\b1\.0\.1\b|\b[0-9]+\.[0-9]+\.[0-9]+\b", txt)
-            v = "1.0.1" if "1.0.1" in vs else (vs[0] if vs else None)
+            vs = re.findall(r"\b[0-9]+\.[0-9]+\.[0-9]+\b", txt)
+            v = vs[0] if vs else None
         versions[name] = v
     vals = set(v for v in versions.values() if v)
     if len(vals) > 1:
         findings.append((ROOT / "project.godot", 0,
                          "version disagreement across canonical sources: %s" % versions))
-    elif len(vals) == 1 and "1.0.1" not in vals:
+    elif len(vals) == 1 and "2.0.0" not in vals:
         findings.append((ROOT / "project.godot", 0,
-                         "canonical version is %s, expected 1.0.1" % next(iter(vals))))
+                         "canonical version is %s, expected 2.0.0" % next(iter(vals))))
     return findings
 
 
@@ -310,8 +310,8 @@ def demo():
     fixtures = [
         (ROOT / "data" / "i18n" / "en.json", "{}"),
         (ROOT / "data" / "i18n" / "ru.json", "{}"),
-        (ROOT / "project.godot", 'config/version="1.0.1"\n'),
-        (ROOT / "export_presets.cfg", 'product_version="1.0.1"\n'),
+        (ROOT / "project.godot", 'config/version="2.0.0"\n'),
+        (ROOT / "export_presets.cfg", 'product_version="2.0.0"\n'),
     ]
     saved = [(p, p.read_bytes() if p.is_file() else None) for p, _ in fixtures]
     for p, content in fixtures:
@@ -334,7 +334,7 @@ def demo():
             "Status: BLOCKED; owner-only items remain.\n"
             "Release is BLOCKED pending owner keystore.\n"
             "See main for the work.\n"
-            "Version 1.0.1 here.\n" % ("0" * 40), encoding="utf-8")
+            "Version 2.0.0 here.\n" % ("0" * 40), encoding="utf-8")
 
         origin_main = "0" * 40
         rb = ["origin/main", "origin/gh-pages"]

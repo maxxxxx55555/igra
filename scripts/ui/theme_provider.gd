@@ -75,11 +75,9 @@ static func button_style(state: StringName = &"normal", kind: StringName = &"gho
 	box.content_margin_left = 18.0
 	box.content_margin_right = 18.0
 	if kind == &"primary":
-		# Wave 2: no flat yellow bar. A chamfered square iron plate with a
-		# hairline bronze frame; the sodium accent is added as a child strip in
-		# style_control() because StyleBoxFlat has one colour for all borders.
+		# Keep the primary action quiet, with sodium only on its left edge.
 		box.bg_color = COLOR_IRON
-		box.set_border_width_all(1)
+		box.border_width_left = 3
 		box.border_color = COLOR_AMBER
 		box.set_corner_radius_all(0)
 	elif kind == &"secondary":

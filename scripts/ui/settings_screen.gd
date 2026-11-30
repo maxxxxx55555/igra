@@ -26,7 +26,8 @@ func _build() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH  # centre anchor + grow both = centred
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(520, 580)
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if get_viewport() != null else Vector2(1280, 720)
+	panel.custom_minimum_size = Vector2(clampf(vp_sz.x - 48.0, 560.0, 740.0), clampf(vp_sz.y - 36.0, 420.0, 540.0))
 	panel.add_theme_stylebox_override("panel", MinimalNoSlopHud.make_modal_card())
 	add_child(panel)
 
@@ -47,25 +48,16 @@ func _build() -> void:
 	vb.add_child(tab_container)
 
 	# --- GAME TAB ---
-	var game_tab := VBoxContainer.new()
-	game_tab.name = LocalizationManager.t("SETTINGS_GAME")
-	tab_container.add_child(game_tab)
-	_build_game_tab(game_tab)
+	_build_game_tab(_scroll_tab(tab_container, LocalizationManager.t("SETTINGS_GAME")))
 
 	# --- CONTROLS TAB ---
 	_build_controls_tab(_scroll_tab(tab_container, LocalizationManager.t("SETTINGS_CONTROLS")))
 
 	# --- GRAPHICS TAB ---
-	var graphics_tab := VBoxContainer.new()
-	graphics_tab.name = LocalizationManager.t("SETTINGS_GRAPHICS")
-	tab_container.add_child(graphics_tab)
-	_build_graphics_tab(graphics_tab)
+	_build_graphics_tab(_scroll_tab(tab_container, LocalizationManager.t("SETTINGS_GRAPHICS")))
 
 	# --- AUDIO TAB ---
-	var audio_tab := VBoxContainer.new()
-	audio_tab.name = LocalizationManager.t("SETTINGS_AUDIO")
-	tab_container.add_child(audio_tab)
-	_build_audio_tab(audio_tab)
+	_build_audio_tab(_scroll_tab(tab_container, LocalizationManager.t("SETTINGS_AUDIO")))
 
 	# --- ACCESSIBILITY TAB ---
 	_build_accessibility_tab(_scroll_tab(tab_container, LocalizationManager.t("SETTINGS_ACCESSIBILITY")))

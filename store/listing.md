@@ -2,6 +2,8 @@
 
 # Play Store listing kit — LAST STREETLIGHT
 
+Current release version is **2.0.0**.
+
 Play-Store-ready listing text. English and Russian (the game's two store-listing languages;
 in-game RU title is **ПОСЛЕДНИЙ ФОНАРЬ** per `data/i18n/ru.json` `menu_title`). Source of truth
 for every claim: `docs/GDD.md` (citations inline where useful) — see `docs/store/play_store.md`
