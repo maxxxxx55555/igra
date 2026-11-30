@@ -1,15 +1,29 @@
-# The Last Streetlight (Последний Фонарь)
+# Last Streetlight (Последний Фонарь)
 
 Атмосферный 3D survival-horror на **Godot 4.7** (GL Compatibility, Android / Windows).
+
+В одиннадцати районах постсоветского города погасли фонари. Осмотрите подъезды и дома, пока хватает заряда. В луче фонаря видны мокрый бетон, щели между досками поддонов и ржавые решётки у электрощитов. Найдите детали реле, почините районный щиток и доберитесь до освещённых ворот.
+
+При перезарядке оружие в руках опускается. Берегите тепло и заряд на обратный путь. Мини-карта и подробный план района открывают улицы, куда попал свет. На плане нет отметок врагов и предметов. На общей схеме видны районы, где вам удалось вернуть электричество. В сильный дождь на настройке Ultra капли скользят по стеклу, если отключён режим снижения движения камеры.
+
+Играйте в одиночку без интернета на русском или английском. Прогресс сохраняется на устройстве в зашифрованном виде. В игре нет рекламы и встроенных покупок.
+
+### English
+
+The streetlights are out across eleven post-Soviet districts. Search the buildings while your flashlight holds a charge. Its beam picks out wet concrete, gaps in pallet boards and rusted drains beside electrical cabinets. Find the relay parts, repair the district fusebox and reach the lit exit gate.
+
+Your weapon dips out of view as you reload. Keep enough warmth and battery power for the walk back. Your minimap and full district plan uncover streets touched by light. Neither marks enemies or supplies. The city blueprint records where you have restored power. In heavy rain on Ultra, drops run down the lens when Motion Comfort is off.
+
+Play offline in English or Russian. Progress is encrypted on your device. There are no ads or in-app purchases.
 
 - Полное описание механик, визуального канона и статус реализации до релиза: [GAME_DESIGN_AND_ROADMAP.md](GAME_DESIGN_AND_ROADMAP.md)
 
 ---
 
-# The Last Streetlight (Последний Фонарь) — Game Design & Release Roadmap
+# Last Streetlight (Последний Фонарь) — Game Design & Release Roadmap
 
 ## 1. Концепция игры / Game Concept
-**The Last Streetlight** — атмосферный мобильный и десктопный 3D stealth-horror survival на **Godot 4.7** (GL Compatibility, целевое устройство: **Samsung Galaxy A32, Mali-G52 MC2, 4 ГБ ОЗУ, экран 20:9**).
+**Last Streetlight** — атмосферный мобильный и десктопный 3D stealth-horror survival на **Godot 4.7** (GL Compatibility, целевое устройство: **Samsung Galaxy A32, Mali-G52 MC2, 4 ГБ ОЗУ, экран 20:9**).
 
 Игрок исследует погружённый во тьму ночной город из **11 последовательных районов**, восстанавливая уличное освещение в условиях ограниченных ресурсов (заряд фонаря, тепло, скрытность) и активного преследования врагами в темноте.
 

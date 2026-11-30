@@ -55,7 +55,7 @@ static func _torso(tx: float, bx: float, tf: float, bf: float, h: float, form: D
 			wf = tf * 0.48
 			shade_val = 0.72
 		rings.append([Vector3(0.0, (t - 0.5) * h, -hunch * t * t), wx, wf, shade_val, 0.035 if (t > 0.35 and t < 0.85) else 0.0])
-	return _loft(rings, SIDES, Callable(), 0.06)
+	return _loft(rings, SIDES, Callable(), 0.06, &"shoulder")
 
 
 ## Sculpted draped tattered cloak for Shadow entity (organic vertical folds, dark hem, narrow cowl — never a flat cone!)
@@ -72,7 +72,7 @@ static func _funnel(top: float, bottom: float, h: float, form: Dictionary) -> Ar
 		var drape_fold: float = hem * (1.0 - t * 1.45) if t < 0.65 else 0.04
 		var shade_val: float = lerpf(0.42, 0.88, t)
 		rings.append([Vector3(0.0, (t - 0.5) * h, -0.05 * t * t), r, r * 0.88, shade_val, drape_fold])
-	return _loft(rings, SIDES + 4, Callable(), 0.12)
+	return _loft(rings, SIDES + 4, Callable(), 0.12, &"drape")
 
 
 static func _skull(rx: float, rf: float, h: float, form: Dictionary, boxy: float) -> ArrayMesh:
@@ -94,7 +94,7 @@ static func _skull(rx: float, rf: float, h: float, form: Dictionary, boxy: float
 		var low: float = h * (-0.12 if one else 0.0)
 		var hole: bool = (absf(p.x) < rx * 0.34 and p.y > low and p.y < h * 0.32) if one else (absf(p.x) > rx * 0.16 and absf(p.x) < rx * 0.72 and p.y > -h * 0.02 and p.y < h * 0.24)
 		return SOCKET if hole or (p.y < -h * 0.18 and absf(p.x) < rx * 0.32) else 1.0
-	return _loft(rings, SIDES, shade, 0.03)
+	return _loft(rings, SIDES, shade, 0.03, &"socket")
 
 
 static func _muzzle(w: float, h: float, d: float, form: Dictionary) -> ArrayMesh:
@@ -111,7 +111,7 @@ static func _muzzle(w: float, h: float, d: float, form: Dictionary) -> ArrayMesh
 		if p.z < -d * 0.15 and p.y < -h * 0.14 * jaw:
 			return SOCKET
 		return 1.0
-	return _loft(rings, LIMB_SIDES + 2, shade, 0.04)
+	return _loft(rings, LIMB_SIDES + 2, shade, 0.04, &"socket")
 
 
 static func _quad(w: float, h: float, d: float, form: Dictionary) -> ArrayMesh:
@@ -158,7 +158,7 @@ static func _limb(leg: bool, r: float, length: float, form: Dictionary) -> Array
 
 
 ## Smooth weighted-normal loft with cylindrical UVs and subtle organic muscle/cloth folds.
-static func _loft(rings: Array, sides: int, shade: Callable = Callable(), fold_amp: float = 0.05) -> ArrayMesh:
+static func _loft(rings: Array, sides: int, shade: Callable = Callable(), fold_amp: float = 0.05, detail: StringName = &"") -> ArrayMesh:
 	var n: int = rings.size()
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -215,6 +215,32 @@ static func _loft(rings: Array, sides: int, shade: Callable = Callable(), fold_a
 			else:
 				idx.append_array([mid, base + k1, base + k])
 
+	# Scale relief by distance to the original bounding planes. Each extremal
+	# coordinate stays fixed, including on bent rigs; colour and UV samples stay put.
+	if detail != &"":
+		var bounds := AABB(verts[0], Vector3.ZERO)
+		for point in verts:
+			bounds = bounds.expand(point)
+		for i in n:
+			var v := float(i) / float(n - 1)
+			for k in sides:
+				var j := i * sides + k
+				var p := verts[j]
+				var room := (p - bounds.position).min(bounds.end - p)
+				var angle := TAU * float(k) / float(sides)
+				match detail:
+					&"shoulder":
+						p.y += room.y * cos(angle) * _bump(v, 0.78, 0.2) * 0.38
+						p.x += room.x * _bump(v, 0.67, 0.24) * 0.14
+					&"drape":
+						p.y += room.y * sin(angle * 3.0 + v) * (1.0 - v) * 0.48
+						p.z += room.z * sin(angle * 5.0 - v * 2.0) * 0.20
+					&"socket":
+						if shade.call(p) == SOCKET:
+							var center: Vector3 = rings[i][0]
+							p += (center - p).sign() * room * 0.30
+				verts[j] = p
+
 	# Compute smooth area-weighted vertex normals across shared vertices (kills flat paper-cone look!)
 	var norms := PackedVector3Array()
 	norms.resize(verts.size())
@@ -223,9 +249,13 @@ static func _loft(rings: Array, sides: int, shade: Callable = Callable(), fold_a
 		var i1: int = idx[j + 1]
 		var i2: int = idx[j + 2]
 		var fn: Vector3 = (verts[i2] - verts[i0]).cross(verts[i1] - verts[i0])
-		norms[i0] += fn
-		norms[i1] += fn
-		norms[i2] += fn
+		# Corner angles reduce the diagonal seam between the two triangles of a quad.
+		var e01 := verts[i1] - verts[i0]
+		var e12 := verts[i2] - verts[i1]
+		var e20 := verts[i0] - verts[i2]
+		norms[i0] += fn * e01.angle_to(-e20)
+		norms[i1] += fn * e12.angle_to(-e01)
+		norms[i2] += fn * e20.angle_to(-e12)
 	for v_i in norms.size():
 		norms[v_i] = norms[v_i].normalized() if norms[v_i].length_squared() > 0.000001 else Vector3.UP
 

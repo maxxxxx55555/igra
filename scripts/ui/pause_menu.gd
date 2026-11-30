@@ -31,16 +31,27 @@ func _build() -> void:
 
 	var panel := PanelContainer.new()
 	panel.name = "Panel"
-	panel.custom_minimum_size = Vector2(520, 390)
+	panel.custom_minimum_size = Vector2.ZERO
 	panel.modulate = Color(1, 1, 1, 0.0)
 	add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
+	var fit := func() -> void:
+		var extent := Vector2(minf(672.0, size.x - 32.0), minf(600.0, size.y - 32.0))
+		panel.size = extent
+		panel.position = (size - extent) * 0.5
+	resized.connect(fit)
+	panel.tree_exiting.connect(func() -> void: resized.disconnect(fit), CONNECT_ONE_SHOT)
+	fit.call()
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	panel.add_child(scroll)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
-	panel.add_child(vb)
+	vb.add_theme_constant_override("separation", 16)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(vb)
 
 	var t := Label.new()
 	t.text = LocalizationManager.t("paused")
@@ -52,8 +63,8 @@ func _build() -> void:
 
 	var divider := ColorRect.new()
 	divider.name = "PauseDivider"
-	divider.custom_minimum_size = Vector2(0, 2)
-	divider.color = ThemeProvider.COLOR_SODIUM
+	divider.custom_minimum_size = Vector2(0, 1)
+	divider.color = AntiSlopThemeDirector.COL_IRON_EDGE
 	vb.add_child(divider)
 
 	var active: Array = NewGamePlus.get_active_modifiers()
@@ -71,12 +82,12 @@ func _build() -> void:
 
 	# Primary full-width Resume action with warm sodium left accent
 	var resume_btn := _btn(vb, LocalizationManager.t("resume"), func() -> void: UIManager.close(&"pause"); GameManager.resume_game())
-	ThemeProvider.style_control(resume_btn, &"primary")
+	CraftThemeBridge.prepare_action(resume_btn, true)
 
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 8)
 	vb.add_child(grid)
 
 	_btn(grid, LocalizationManager.t("inventory"), func() -> void: UIManager.open(&"inventory"))
@@ -97,7 +108,7 @@ func _build() -> void:
 	vb.add_child(footer_div)
 
 	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 12)
+	foot.add_theme_constant_override("separation", 16)
 	vb.add_child(foot)
 	_btn(foot, LocalizationManager.t("back_menu"), func() -> void: FadeTransition.fade_to(func() -> void: GameManager.return_to_menu()))
 	_btn(foot, LocalizationManager.t("PAUSE_SAVE_QUIT"), func() -> void:
@@ -131,7 +142,7 @@ func _btn(p: Node, text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.focus_mode = Control.FOCUS_NONE
+	CraftThemeBridge.prepare_action(b)
 	b.custom_minimum_size = Vector2(0, 48)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(cb)

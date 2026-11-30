@@ -56,40 +56,42 @@ static func draw_city_map(
 	if canvas == null or rect.size.x < 100.0 or rect.size.y < 100.0:
 		return
 
-	canvas.draw_rect(rect, COL_BG, true)
+	OrganicCityMapRenderer.survey_sheet(canvas, rect)
+	var north := rect.position + Vector2(22, 26)
+	canvas.draw_polyline(PackedVector2Array([north + Vector2(-4, 6), north - Vector2(0, 8),
+		north + Vector2(4, 6), north, north + Vector2(-4, 6)]), COL_IVORY, 1.0, true)
+	if font != null:
+		canvas.draw_string(font, north + Vector2(7, 3), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, COL_IVORY)
+	var span := clampf(minf(rect.size.x, rect.size.y) * 0.032, 4.0, 18.0)
+	for i in mini(COORDS.size(), progress.size()):
+		if progress[i] <= 0:
+			continue
+		var c := _pt(rect, COORDS[i].x, COORDS[i].y)
+		for b in 3:
+			var heading := float(i % 3) * 0.28
+			var lane := Vector2((b - 1) * 2.5, -1.8).rotated(heading) * span
+			OrganicCityMapRenderer.draw_block(canvas, c + lane, span, heading)
 
-	var river_pts: PackedVector2Array = PackedVector2Array([
-		_pt(rect, 0.50, 0.035), _pt(rect, 0.54, 0.25), _pt(rect, 0.47, 0.52),
-		_pt(rect, 0.54, 0.78), _pt(rect, 0.48, 0.965),
-	])
-	canvas.draw_polyline(_round_corners(river_pts), COL_RIVER, maxf(18.0, rect.size.x * 0.032), true)
-
-	canvas.draw_circle(_pt(rect, 0.28, 0.46), rect.size.y * 0.10, COL_PARK)
-	canvas.draw_circle(_pt(rect, 0.69, 0.24), rect.size.y * 0.085, COL_PARK)
-
-	for i in range(COORDS.size()):
-		var c: Vector2 = _pt(rect, COORDS[i].x, COORDS[i].y)
-		for b in range(4):
-			var ang: float = float(i * 3 + b) * 1.15
-			var off: Vector2 = Vector2(cos(ang) * 26.0, sin(ang) * 18.0)
-			canvas.draw_rect(Rect2(c + off - Vector2(10.0, 6.0), Vector2(20.0, 12.0)), COL_BLOCK, true)
-
-	for i in range(COORDS.size() - 1):
+	for i in range(mini(progress.size(), COORDS.size()) - 1):
+		if progress[i] <= 0 or progress[i + 1] <= 0:
+			continue
 		var p0: Vector2 = _pt(rect, COORDS[i].x, COORDS[i].y)
 		var p1: Vector2 = _pt(rect, COORDS[i + 1].x, COORDS[i + 1].y)
 		var mid: Vector2 = (p0 + p1) * 0.5 + Vector2(0.0, 12.0 if (i % 2 == 0) else -12.0)
 		var is_lit: bool = progress[i] == 100 and progress[i + 1] > 0
 		var road_col: Color = COL_ROAD_LIT if is_lit else Color(COL_ROAD_DIM, 0.55)
-		canvas.draw_polyline(_round_corners(PackedVector2Array([p0, mid, p1])), road_col, 2.0 if is_lit else 1.2, true)
+		var avenue := _round_corners(PackedVector2Array([p0, mid, p1]))
+		canvas.draw_polyline(avenue, road_col, 4.0, true)
+		canvas.draw_polyline(avenue, OrganicCityMapRenderer.PAPER, 2.0, true)
 
-	for i in range(COORDS.size()):
+	for i in range(mini(progress.size(), COORDS.size())):
 		var idx: int = i + 1
 		var c: Vector2 = _pt(rect, COORDS[i].x, COORDS[i].y)
 		var pct: int = progress[i]
 		var is_cleared: bool = pct == 100
 		var is_cur: bool = idx == current_district_1_based
 
-		if is_cleared or is_cur:
+		if pct >= 66:
 			var glow_r: float = 34.0 if is_cleared else 26.0
 			canvas.draw_circle(c, glow_r, Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.14 if is_cleared else 0.10))
 			canvas.draw_circle(c, glow_r * 0.58, Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.22))
@@ -103,7 +105,11 @@ static func draw_city_map(
 		if font != null:
 			var label: String = district_names[i] if i < district_names.size() else ("D%02d" % idx)
 			var sub: String = "%d%%" % pct
-			var label_width: float = clampf(rect.size.x * 0.21, 96.0, 150.0)
+			if rect.size.x < 520.0:
+				label = "%02d" % idx
+			var label_width: float = clampf(rect.size.x * 0.21, 32.0, 150.0)
+			if rect.size.x < 520.0:
+				label_width = 32.0
 			var font_size: int = 12
 			while font_size > 9 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > label_width - 8.0:
 				font_size -= 1

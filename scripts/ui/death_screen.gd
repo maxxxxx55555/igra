@@ -19,37 +19,41 @@ func _build() -> void:
 	_t = Label.new()
 	_t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_t.add_theme_font_size_override("font_size", 28)
-	_t.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+	_t.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_PARCHMENT)
 	_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_t)
 	_s = Label.new()
 	_s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_s.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	_s.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_MUTED)
 	vb.add_child(_s)
 	_d = Label.new()
 	_d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_d.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	_d.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_MUTED)
 	vb.add_child(_d)
 	# The screen is built once and shown on every death: the figures are read when it appears.
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_capture_summary()
 			_apply_localization())
+	CraftThemeBridge.add_rule(vb)
+	var actions := VBoxContainer.new()
+	actions.add_theme_constant_override("separation", 8)
+	vb.add_child(actions)
 	_b = Button.new()
-	_b.focus_mode = Control.FOCUS_ALL
+	CraftThemeBridge.prepare_action(_b, true)
 	# respawn_after_death() (G16) не трогает дерево сцен, поэтому одного его
 	# мало: без перезагрузки на экране оставался бы тот же мёртвый игрок с
 	# 0 HP. Перезагружаем игровую сцену, как делает меню.
 	_b.pressed.connect(func() -> void:
 		GameManager.respawn_after_death()
 		Routes.restart_game())
-	vb.add_child(_b)
+	actions.add_child(_b)
 	_b2 = Button.new()
-	_b2.focus_mode = Control.FOCUS_ALL
+	CraftThemeBridge.prepare_action(_b2)
 	_b2.pressed.connect(func() -> void: GameManager.return_to_menu())
-	vb.add_child(_b2)
+	actions.add_child(_b2)
 	_capture_summary()
 	_apply_localization()
 

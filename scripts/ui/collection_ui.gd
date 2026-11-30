@@ -28,32 +28,38 @@ func _build() -> void:
 	theme = CraftThemeBridge.build()
 	if not embedded:
 		var bg := ColorRect.new()
-		bg.color = Color(0.04, 0.05, 0.07, 0.94)
+		bg.color = AntiSlopThemeDirector.COL_SHADOW_DEEP
 		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 		add_child(bg)
 
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(scroll)
+	scroll.offset_left = 16
+	scroll.offset_right = -16
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 12)
+	col.add_theme_constant_override("separation", 16)
 	scroll.add_child(col)
 
 	if not embedded:
 		var t := Label.new()
 		t.text = LocalizationManager.t("COLLECTION_TITLE")
 		t.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE)
-		t.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+		t.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_PARCHMENT)
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(t)
 
 	var overall_found := 0
 	var overall_total := 0
 	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
+	var fit := func() -> void:
+		grid.columns = clampi(int((scroll.size.x - 16.0) / 248.0), 1, 4)
+	scroll.resized.connect(fit)
+	fit.call_deferred()
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
 	col.add_child(grid)
 
 	for district_id in DistrictSceneFactory.DISTRICTS:
@@ -79,7 +85,7 @@ func _build() -> void:
 		col.add_child(summary)
 		var close_btn := Button.new()
 		close_btn.text = LocalizationManager.t("ui_close")
-		close_btn.focus_mode = Control.FOCUS_NONE
+		CraftThemeBridge.prepare_action(close_btn)
 		close_btn.pressed.connect(func() -> void: UIManager.close(&"collection"))
 		col.add_child(close_btn)
 
@@ -89,17 +95,18 @@ func _district_card(district_id: StringName, found: int, total: int) -> Control:
 	var lit: bool = PowerGrid.get_stage(district_id) >= DistrictData.Stage.STREETS
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(230, 168)
+	panel.custom_minimum_size = Vector2(0, 168)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(accent.r, accent.g, accent.b, 0.10)
-	sb.border_color = accent
-	sb.set_border_width_all(2)
+	sb.bg_color = AntiSlopThemeDirector.COL_SHADOW_MID
+	sb.border_color = AntiSlopThemeDirector.COL_IRON_EDGE
+	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(10)
+	sb.set_content_margin_all(16)
 	panel.add_theme_stylebox_override("panel", sb)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 8)
 	panel.add_child(vb)
 
 	var art_path := "res://assets/textures/cards/card_%s%s_512.webp" % [String(district_id), "" if lit else "_locked"]
@@ -114,8 +121,10 @@ func _district_card(district_id: StringName, found: int, total: int) -> Control:
 
 	var name_lbl := Label.new()
 	name_lbl.text = LocalizationManager.name_for("DISTRICT_NAME_", district_id, String(district_id))
-	name_lbl.add_theme_color_override("font_color", accent)
+	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_lbl.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_PARCHMENT)
 	vb.add_child(name_lbl)
+	CraftThemeBridge.add_rule(vb)
 
 	var bar := ProgressBar.new()
 	bar.min_value = 0

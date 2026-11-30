@@ -70,11 +70,9 @@ static func build_theme(base_font: Font = null) -> Theme:
 		panel_box = _make_box("ui_panel_chamfer_9slice_v2.webp", Color(COL_SHADOW_MID, 0.92), COL_IRON_EDGE, Color(0, 0, 0, 0), 16, 16)
 	theme.set_stylebox("panel", "PanelContainer", panel_box)
 	theme.set_stylebox("panel", "Panel", panel_box)
-	theme.set_stylebox("normal", "Button", _make_box("btn_normal_9slice.webp", Color(COL_IRON_DARK, 0.88), COL_IRON_EDGE, COL_SODIUM_DIM, 20, 12))
-	theme.set_stylebox("hover", "Button", _make_box("btn_hover_9slice.webp", Color("#1e292e"), COL_SODIUM_KEY, COL_SODIUM_HOT, 20, 12))
-	theme.set_stylebox("focus", "Button", _make_box("btn_hover_9slice.webp", Color("#1e292e"), COL_SODIUM_HOT, COL_SODIUM_HOT, 20, 12))
-	theme.set_stylebox("pressed", "Button", _make_box("btn_pressed_9slice.webp", COL_SHADOW_DEEP, COL_SODIUM_DIM, COL_SODIUM_KEY, 20, 12))
-	theme.set_stylebox("disabled", "Button", _make_box("btn_disabled_9slice.webp", Color(COL_SHADOW_MID, 0.62), COL_IRON_EDGE, Color(0, 0, 0, 0), 20, 12))
+	var actions := CraftThemeBridge.build()
+	for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"focus", &"disabled"]:
+		theme.set_stylebox(state, &"Button", actions.get_stylebox(state, &"Button"))
 
 	theme.set_color("font_color", "Button", COL_PARCHMENT)
 	theme.set_color("font_hover_color", "Button", COL_SODIUM_HOT)
@@ -105,11 +103,11 @@ static func apply_main_menu_composition(menu_panel: Control, buttons_box: BoxCon
 	menu_panel.offset_bottom = 0.0
 
 	if is_instance_valid(buttons_box):
-		buttons_box.add_theme_constant_override("separation", 10)
+		buttons_box.add_theme_constant_override("separation", 8)
 		for child in buttons_box.get_children():
 			if child is Button:
 				var btn := child as Button
-				btn.custom_minimum_size = Vector2(248.0, 52.0)
+				btn.custom_minimum_size = Vector2(248.0, 56.0)
 				btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 				btn.clip_text = false
 				btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

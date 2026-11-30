@@ -16,6 +16,24 @@
 - Fixed lighting on props and added signs of wear to buildings you can enter.
 - The minimap now reuses elements it has already drawn.
 
+**RU · Оформление города и экранов**
+
+У карты города появились координатная сетка, контуры стен и дворы. На улицах видны сколотые бордюры и решётки водостоков. Боковой свет подчёркивает складки плащей и впалые глазницы. В меню паузы, коллекции и на экранах окончания забега обновлены кнопки и отступы.
+
+В одиннадцати районах можно заходить в здания, искать детали реле и возвращать свет. Оружие в руках опускается при перезарядке. Свет открывает мини-карту и план района, где нет отметок врагов и предметов. Играйте в одиночку без интернета на русском или английском. Прогресс сохраняется на устройстве в зашифрованном виде. В игре нет рекламы и встроенных покупок.
+
+**EN · City and screen artwork**
+
+Survey lines, double walls and courtyards give the city blueprint a clearer scale. Look for chipped kerbs and drain grates in the street. Sidelight catches folds in cloaks and the hollows of faces. Pause, collection and end-of-run screens have revised spacing and button states.
+
+Enter buildings in eleven districts, recover relay parts and restore the lights. Your weapon dips as you reload. Light uncovers both the minimap and the full district plan, with no enemy or item markers. Play offline in English or Russian. Progress is encrypted on your device. There are no ads or in-app purchases.
+
+**Статус интеграции / Integration status**
+
+Сейчас погода меняется, крышки люков закрыты, а за прохождение быстрее четырёх часов даётся одно достижение. Постоянный дождь, тряпки для протирки стекла, спуск в колодцы, засады со стуком и навсегда открытой крышкой, а также бронзовая, серебряная и золотая медали ожидают интеграции.
+
+Weather currently changes, manhole covers stay shut, and a sub-four-hour run earns one achievement. Perpetual rain, lens-cleaning rags, well descents, ambushes with knocking lids that stay open, and bronze, silver and gold speedrun medals await integration.
+
 ## v1.0 — Финальная сборка (2026-08-09)
 
 ### Готово
