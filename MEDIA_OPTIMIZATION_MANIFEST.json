@@ -20,12 +20,12 @@
   "mode": "VERIFY_ONLY",
   "gate_pass": true,
   "summary": {
-    "audio_total": 230,
+    "audio_total": 233,
     "audio_failed": 0,
     "audio_refs_updated_files": 0,
-    "textures_total": 638,
+    "textures_total": 644,
     "textures_failed": 0,
-    "total_media_mb": 35.84
+    "total_media_mb": 35.98
   },
   "audio": [
     {
@@ -2460,6 +2460,40 @@
       "errors": []
     },
     {
+      "file": "assets/audio/sfx/interact/sfx_well_climb_ladder.ogg",
+      "type": "sfx",
+      "before_kb": 16.2,
+      "after_kb": 16.2,
+      "metrics": {
+        "ok": true,
+        "lufs": -17.7,
+        "true_peak_dbtp": -4.0,
+        "sample_peak_dbfs": -1.63,
+        "dc_offset": 5e-06,
+        "seam_delta": 0.0
+      },
+      "sha256": "6b05682233cf1307abe6530d03a159f76c1f51800098207ca40d2f237cf11500",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/audio/sfx/interact/sfx_well_splash_fall.ogg",
+      "type": "sfx",
+      "before_kb": 26.7,
+      "after_kb": 26.7,
+      "metrics": {
+        "ok": true,
+        "lufs": -20.6,
+        "true_peak_dbtp": -5.7,
+        "sample_peak_dbfs": -3.68,
+        "dc_offset": 0.000103,
+        "seam_delta": 0.0269
+      },
+      "sha256": "d5ce5108cc0cdbff6a43a44e657c7c6e6d0a56f1eb7aa0972fc909fad4a67bdc",
+      "pass": true,
+      "errors": []
+    },
+    {
       "file": "assets/audio/sfx/interact/workbench_craft_fail.ogg",
       "type": "sfx",
       "before_kb": 4.9,
@@ -3803,6 +3837,23 @@
       "errors": []
     },
     {
+      "file": "assets/audio/ui/sfx_speedrun_medal_unlock.ogg",
+      "type": "sfx",
+      "before_kb": 23.0,
+      "after_kb": 23.0,
+      "metrics": {
+        "ok": true,
+        "lufs": -17.0,
+        "true_peak_dbtp": -6.3,
+        "sample_peak_dbfs": -3.54,
+        "dc_offset": 4e-06,
+        "seam_delta": 0.0013
+      },
+      "sha256": "a2adc26ee744e5bbe82fd55c18759a24c571c3a1d938018ac6e903b8390ee534",
+      "pass": true,
+      "errors": []
+    },
+    {
       "file": "assets/audio/ui/ui_achievement_sting.ogg",
       "type": "sfx",
       "before_kb": 7.2,
@@ -4024,9 +4075,9 @@
       "file": "assets/photos/empty_hospital.webp",
       "dimensions": "256x256",
       "max_edge": 512,
-      "before_kb": 10.1,
-      "after_kb": 10.1,
-      "sha256": "becb5d69ee158c3e885113e15b00cd1b02292796c0cb2f1e95f2678d13beacd5",
+      "before_kb": 8.3,
+      "after_kb": 8.3,
+      "sha256": "ba9b8747dc42998ccf37b11efe16c93291811e59e3ef03466a8f710e31c6f611",
       "pass": true,
       "errors": []
     },
@@ -4074,9 +4125,9 @@
       "file": "assets/photos/ruined_school.webp",
       "dimensions": "256x256",
       "max_edge": 512,
-      "before_kb": 10.1,
-      "after_kb": 10.1,
-      "sha256": "ca3f4c72574658e019a0a1fc5781ceea49192a458e180a67f26ceebb6c7d2d3b",
+      "before_kb": 6.8,
+      "after_kb": 6.8,
+      "sha256": "83f6673ded57be7749d267a97a67de84f81502f6ec5a26d4437d2a25691b90f0",
       "pass": true,
       "errors": []
     },
@@ -4084,9 +4135,9 @@
       "file": "assets/photos/warehouse_shadow.webp",
       "dimensions": "256x256",
       "max_edge": 512,
-      "before_kb": 9.8,
-      "after_kb": 9.8,
-      "sha256": "aaccd250ab73421d3ae85f5e70616b3dad8522f4cb8bc164d784e07043534212",
+      "before_kb": 10.0,
+      "after_kb": 10.0,
+      "sha256": "4500f3027b308f267721171ec7c727a3a5350a6a15e82b0bd3d0ddc736e6c5c1",
       "pass": true,
       "errors": []
     },
@@ -4411,12 +4462,42 @@
       "errors": []
     },
     {
+      "file": "assets/textures/badges/badge_speedrun_bronze_128.webp",
+      "dimensions": "128x128",
+      "max_edge": 512,
+      "before_kb": 3.7,
+      "after_kb": 3.7,
+      "sha256": "4363af55c22197535b057c929a2830768941c5c068fee7bbe5a44c8bcbd9f151",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/badges/badge_speedrun_gold_128.webp",
+      "dimensions": "128x128",
+      "max_edge": 512,
+      "before_kb": 4.7,
+      "after_kb": 4.7,
+      "sha256": "f4f4ffbde09e338e1d40afa3f7889135092a467fafe40d85153739edd82eb7f3",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/badges/badge_speedrun_silver_128.webp",
+      "dimensions": "128x128",
+      "max_edge": 512,
+      "before_kb": 3.7,
+      "after_kb": 3.7,
+      "sha256": "43f665db8897c2343f3dd613f999d62a0eac4fdcfab7b473a2fcca129bf1ae70",
+      "pass": true,
+      "errors": []
+    },
+    {
       "file": "assets/textures/cards/card_gas_station_512.webp",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 14.6,
-      "after_kb": 14.6,
-      "sha256": "e996b8eda85a23368ed17a7e8b53dd058abe303f564310f5afb3831100cc009c",
+      "before_kb": 30.6,
+      "after_kb": 30.6,
+      "sha256": "1d81f220d54fbc3aa5581e8eb919079cefd33f9be9fe9d0345879d559fe4e7c2",
       "pass": true,
       "errors": []
     },
@@ -4424,9 +4505,9 @@
       "file": "assets/textures/cards/card_gas_station_locked_512.webp",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 6.7,
-      "after_kb": 6.7,
-      "sha256": "969ef0b1d2e11833fb88f03fded9d19a04731424c0a04c050281f3b098e0c2cb",
+      "before_kb": 12.5,
+      "after_kb": 12.5,
+      "sha256": "43ee72d4a59ec0fd61b7898fe4cc9c78a9fb7c08ae4e8893901d7980fa9596bf",
       "pass": true,
       "errors": []
     },
@@ -4434,9 +4515,9 @@
       "file": "assets/textures/cards/card_hospital_512.webp",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 17.1,
-      "after_kb": 17.1,
-      "sha256": "db8e2800732fa02875763a431a8979a2d8867f0b13199c167b8001678a076afb",
+      "before_kb": 24.0,
+      "after_kb": 24.0,
+      "sha256": "fed527454c89e0d03bba866cf598159aa80af3e1aa2c0769040f1102ff68ce61",
       "pass": true,
       "errors": []
     },
@@ -4444,9 +4525,9 @@
       "file": "assets/textures/cards/card_hospital_locked_512.webp",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 7.7,
-      "after_kb": 7.7,
-      "sha256": "6f54719cc87bb550c561ec8455d73a14911bac801b22c6acb8bd02f1967b3f4d",
+      "before_kb": 8.6,
+      "after_kb": 8.6,
+      "sha256": "1f944b04452760ea34a4d608bea04e37096e1fdaca911d15aa43a6771293aaa0",
       "pass": true,
       "errors": []
     },
@@ -4454,9 +4535,9 @@
       "file": "assets/textures/cards/card_industrial_512.webp",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 16.6,
-      "after_kb": 16.6,
-      "sha256": "8c7a40c1446a34a64700d6dfb96ab73ae6b84ee2fff1ea66f7fc362cae0df9e9",
+      "before_kb": 32.8,
+      "after_kb": 32.8,
+      "sha256": "8a438dd1620137bd4c6a5ad1894ceb4479b9d59e7b79ba33801dac349fcec742",
       "pass": true,
       "errors": []
     },
@@ -4464,9 +4545,9 @@
       "file": "assets/textures/cards/card_industrial_locked_512.webp",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 7.5,
-      "after_kb": 7.5,
-      "sha256": "c4f5daac273c1080e979f9abb0b25f5341bc8597873facaf168e4147ba80b0c3",
+      "before_kb": 12.9,
+      "after_kb": 12.9,
+      "sha256": "a454867c646a2bf0654305a27e6f94dca30dabef7f0f08cc155ad703c83e2201",
       "pass": true,
       "errors": []
     },
@@ -4494,9 +4575,9 @@
       "file": "assets/textures/cards/card_police_512.webp",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 18.9,
-      "after_kb": 18.9,
-      "sha256": "eecdc04f5c4783b269fa35daa077798002662fd6d9d7899eb02aed88e964b416",
+      "before_kb": 20.0,
+      "after_kb": 20.0,
+      "sha256": "af17ca0219bbceeed8bd15f5fa7667814e682e414781c288a620a4d2007c7a36",
       "pass": true,
       "errors": []
     },
@@ -4504,9 +4585,9 @@
       "file": "assets/textures/cards/card_police_locked_512.webp",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 8.1,
-      "after_kb": 8.1,
-      "sha256": "f858e8f1613bf4fcc315c45858d10338b248640a601711c5f1f6b6050e4d9a19",
+      "before_kb": 7.1,
+      "after_kb": 7.1,
+      "sha256": "09ef63573a3062a339eac10b70cd9fc211ca2a4a5b78afd93cdc761833c1bf95",
       "pass": true,
       "errors": []
     },
@@ -4514,9 +4595,9 @@
       "file": "assets/textures/cards/card_power_station_512.webp",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 19.6,
-      "after_kb": 19.6,
-      "sha256": "3f5bde16048166bdb672d4ad7e7ed9135dcdd502bac9e7d21a15fee49c13d88e",
+      "before_kb": 15.5,
+      "after_kb": 15.5,
+      "sha256": "c7bf1dc0d07d230f9649a1b95511efc89e27ef7721a9ee5e002bed1bafa2ef15",
       "pass": true,
       "errors": []
     },
@@ -4524,9 +4605,9 @@
       "file": "assets/textures/cards/card_power_station_locked_512.webp",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 6.6,
-      "after_kb": 6.6,
-      "sha256": "d279857e47d7e0e96327ef2ad1556b43692a29bba864785ca3d5cd6b86fec7b7",
+      "before_kb": 5.4,
+      "after_kb": 5.4,
+      "sha256": "e590664b7e1a1745649485769d4bdfaa05b54397c1ab9701f076fb917aa2a106",
       "pass": true,
       "errors": []
     },
@@ -4554,9 +4635,9 @@
       "file": "assets/textures/cards/card_school_512.webp",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 18.6,
-      "after_kb": 18.6,
-      "sha256": "0c3ae297ffe7c34dbfe6a9163247fe165022c85174b8b1dbbb4e374d07117968",
+      "before_kb": 22.4,
+      "after_kb": 22.4,
+      "sha256": "eb1ca7dc1f2b8e33eb331860610371acc281b6857cb0cffdf0f918c7518915d1",
       "pass": true,
       "errors": []
     },
@@ -4564,9 +4645,9 @@
       "file": "assets/textures/cards/card_school_locked_512.webp",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 8.1,
-      "after_kb": 8.1,
-      "sha256": "086c7418328937b02a8d1604aa211c06bf4434215d6e953ac929f0092222a9f7",
+      "before_kb": 7.1,
+      "after_kb": 7.1,
+      "sha256": "cc2bc4cb82ed7bed1ed5b520d1edb8986914893cdde52e0a43f88affd848340e",
       "pass": true,
       "errors": []
     },
@@ -4614,9 +4695,9 @@
       "file": "assets/textures/cards/card_warehouses_512.webp",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 25.2,
-      "after_kb": 25.2,
-      "sha256": "8f35167a0e7cc081ba3a3854a6018fe393b8a4cbb696fb468d2c1be0c642122d",
+      "before_kb": 28.8,
+      "after_kb": 28.8,
+      "sha256": "7b8e9cb1956ba622e0f0ab8b4a81fe51be791c3af7a5805becc9537df181fa60",
       "pass": true,
       "errors": []
     },
@@ -4624,9 +4705,9 @@
       "file": "assets/textures/cards/card_warehouses_locked_512.webp",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 8.8,
-      "after_kb": 8.8,
-      "sha256": "37222bb92cd30c8a427b2b652172f1900762db5d40b8588d4bd70e1a16ab27e5",
+      "before_kb": 10.9,
+      "after_kb": 10.9,
+      "sha256": "2ebf0c505c4ea4a1b5b7978ee78159ecfa261012ff0f99202bf9ff63a1647dc0",
       "pass": true,
       "errors": []
     },
@@ -7467,6 +7548,36 @@
       "before_kb": 9.6,
       "after_kb": 9.6,
       "sha256": "d7dee9565eb9dcdf550ed8cb6725d04733710a3f8f2f8c143a65dab9b1dd53aa",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/well_brick_albedo.webp",
+      "dimensions": "256x256",
+      "max_edge": 512,
+      "before_kb": 1.5,
+      "after_kb": 1.5,
+      "sha256": "b57cc0a632a1ef2b466dd0be5dde9a2e4969d2a1cf36d7e0b1cdd58060088f78",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/well_brick_normal.webp",
+      "dimensions": "256x256",
+      "max_edge": 512,
+      "before_kb": 12.1,
+      "after_kb": 12.1,
+      "sha256": "df246e2cb637c4914c4723bd135b2d480f31d99694ec41dbe4f23e70f35ac70c",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/well_brick_rough.webp",
+      "dimensions": "256x256",
+      "max_edge": 512,
+      "before_kb": 5.8,
+      "after_kb": 5.8,
+      "sha256": "1184e7d01c6c0423138949402dc7ff9b428a2ae5b5f464df9b30c70a4b1309fe",
       "pass": true,
       "errors": []
     },
