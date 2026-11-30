@@ -98,8 +98,8 @@ const FACADE_GAIN: Array[float] = [0.03, 0.12, 0.18, 0.22]
 ## desaturated.
 const GLOW_HUE: float = 0.5
 ## The ground between the streets, linear: dark earth, and patches of dead grass.
-const GROUND_EARTH := Vector3(0.082, 0.084, 0.078)
-const GROUND_GRASS := Vector3(0.078, 0.092, 0.068)
+const GROUND_EARTH := Vector3(0.060, 0.062, 0.058)
+const GROUND_GRASS := Vector3(0.056, 0.060, 0.050)
 ## Share of the windows that carry a balcony slab, by district: the flats of a panel block have them, a warehouse has none.
 const BALCONIES := {&"suburbs": 0.30, &"residential": 0.35, &"hospital": 0.12, &"school": 0.08, &"police": 0.10}
 const WIN_BONE := Color(0.85, 0.82, 0.77)

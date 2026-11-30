@@ -32,11 +32,12 @@
       "path": "assets/audio/craft/sfx_district_restored_sting.ogg",
       "channels": 2,
       "duration_s": 6.0,
-      "dc_offset": 3.7e-05,
-      "rms_dbfs": -15.56,
-      "true_peak_dbtp": -2.0,
+      "dc_offset": 0.000273,
+      "rms_dbfs": -15.59,
+      "true_peak_dbtp": -6.3,
       "loop_seam": null,
-      "sha256": "1aeb5ecedf7979029b9148e15170f1c74571168f2171fa7edc1b7e86987fd7f5"
+      "sha256": "e5e20e8ce1ed364b79c5fee09ac1f3f73f2228bea909a5f9ae747e30316872cf",
+      "sample_peak_dbfs": -3.88
     },
     {
       "path": "assets/audio/craft/sfx_death_cue.ogg",
