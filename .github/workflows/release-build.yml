@@ -1,0 +1,190 @@
+name: Release build
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        type: string
+        required: true
+        default: v2.0.0
+      draft:
+        description: Keep the release as a draft
+        type: boolean
+        default: true
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-build-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      TAG: ${{ inputs.tag || github.ref_name }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check release tag and revision
+        run: |
+          [[ "$TAG" =~ ^v[0-9A-Za-z][0-9A-Za-z.+_-]*$ ]]
+          git check-ref-format "refs/tags/$TAG"
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$(git rev-parse HEAD)"
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install static toolchain
+        run: |
+          python -m pip install gdtoolkit==4.5.0 ruff==0.16.9 shellcheck-py==0.11.0.1 actionlint-py==1.7.12.25 pillow numpy soundfile
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - run: bash tools/check.sh --static --require-full-toolchain
+      - run: python tools/closure_guard.py
+      - name: Restore release inputs after the audit tools regenerate reports
+        run: |
+          git restore -- MEDIA_OPTIMIZATION_MANIFEST.json MOBILE_AUDIT_REPORT.json RELEASE_GATE_REPORT.json WAVE2_GATE_REPORT.json
+          rm -rf -- .lint-demo-fixtures
+          git diff --exit-code
+
+      - name: Install Godot 4.7 and matching export templates
+        working-directory: ${{ runner.temp }}
+        run: |
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7-stable
+          editor=Godot_v4.7-stable_linux.x86_64
+          templates=Godot_v4.7-stable_export_templates.tpz
+          curl -fLsS --retry 3 -O "$base/$editor.zip"
+          curl -fLsS --retry 3 -O "$base/$templates"
+          sha256sum --check <<SUMS
+          0b1a6c54c2c619c12e169fe9241edda4b81080b519451cec2984bf0d2c6cb73c  $editor.zip
+          9714459dc071907c0f3d5f17d608faf69e7cda21331fc5d39c4503ffa4e99eec  $templates
+          SUMS
+          unzip -q "$editor.zip"
+          mkdir -p bin
+          install -m 755 "$editor" bin/godot
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          dest="$HOME/.local/share/godot/export_templates/4.7.stable"
+          mkdir -p "$dest"
+          unzip -qj "$templates" -d "$dest" 'templates/version.txt' 'templates/windows_*x86_64*' 'templates/web_*.zip' 'templates/android_*'
+          rm -- "$editor" "$editor.zip" "$templates"
+      - run: bash tools/qa_sim/bootstrap_imports.sh
+      - name: Run native headless gates
+        run: |
+          timeout 90s godot --headless --path . res://scenes/tools/compile_gate_scene.tscn | tee "$RUNNER_TEMP/compile.log"
+          grep -Fx 'COMPILE_GATE bad=0' "$RUNNER_TEMP/compile.log"
+          timeout 90s godot --headless --path . res://scenes/tools/save_integrity_check_scene.tscn | tee "$RUNNER_TEMP/save.log"
+          grep -Fx '[save-integrity] DONE fails=0' "$RUNNER_TEMP/save.log"
+          mkdir -p "$RUNNER_TEMP/tls_attack"
+          XDG_DATA_HOME="$RUNNER_TEMP/tls_attack" timeout 90s godot --headless --path . \
+            --user-data-dir "$RUNNER_TEMP/tls_attack" res://scenes/tools/attack_sim_scene.tscn | tee "$RUNNER_TEMP/attack.log"
+          grep -Fx '[attack-sim] DONE fails=0' "$RUNNER_TEMP/attack.log"
+
+      - name: Export Windows and Web
+        run: |
+          mkdir -p "$RUNNER_TEMP"/{win64,web,packages}
+          godot --headless --path . --export-release "Windows Desktop" "$RUNNER_TEMP/win64/LastStreetlight.exe"
+          godot --headless --path . --export-release "Web" "$RUNNER_TEMP/web/index.html"
+          test -s "$RUNNER_TEMP/win64/LastStreetlight.exe"
+      - name: Verify Web files over HTTP and package both exports
+        run: |
+          python tools/release/serve_web_check.py "$RUNNER_TEMP/web" 8765 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for ext in html js wasm pck; do
+            file="index.$ext"
+            test -s "$RUNNER_TEMP/web/$file"
+            curl -fsS --retry 5 --retry-connrefused "http://127.0.0.1:8765/$file" | cmp - "$RUNNER_TEMP/web/$file"
+          done
+          for platform in win64 web; do
+            # Keep the third-party notices shipped by tools/release/export_current.py.
+            notices="$RUNNER_TEMP/$platform/THIRD_PARTY_NOTICES"
+            mkdir -p "$notices"
+            cp assets/licenses/*.txt assets/fonts/{THIRD_PARTY_FONTS,RobotoCondensed-Full-VF.LICENSE,RobotoCondensed-Full-VF.SOURCE}.md "$notices/"
+            (cd "$RUNNER_TEMP/$platform" && zip -qr "$RUNNER_TEMP/packages/TheLastStreetlight-${TAG}-$platform.zip" .)
+          done
+
+      - uses: actions/setup-java@v4
+        if: env.HAS_KEYSTORE == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK packages
+        if: env.HAS_KEYSTORE == 'true'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Sign and verify Android packages
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/release.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEYSTORE_USER }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          umask 077
+          : "${GODOT_ANDROID_KEYSTORE_RELEASE_USER:?Missing ANDROID_KEYSTORE_USER}"
+          : "${GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD:?Missing ANDROID_KEYSTORE_PASSWORD}"
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          unset ANDROID_KEYSTORE_B64
+          test -s "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          output="$RUNNER_TEMP/packages/TheLastStreetlight-${TAG}-vc21"
+          godot --headless --path . --export-release "Release APK" "$RUNNER_TEMP/export.apk"
+          "$sdk/zipalign" -p -f 4 "$RUNNER_TEMP/export.apk" "$RUNNER_TEMP/aligned.apk"
+          "$sdk/apksigner" sign --ks "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" \
+            --ks-key-alias "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" \
+            --ks-pass env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD --key-pass env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD \
+            --v4-signing-enabled false --out "$output.apk" "$RUNNER_TEMP/aligned.apk"
+          "$sdk/zipalign" -c -v 4 "$output.apk"
+          "$sdk/apksigner" verify --print-certs "$output.apk"
+          godot --headless --path . --install-android-build-template --export-release "Android" "$output.aab"
+          jarsigner -J-Duser.language=en -J-Duser.country=US -verify -verbose -certs -strict \
+            -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" -storepass:env GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD \
+            "$output.aab" "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" > "$RUNNER_TEMP/jarsigner.log"
+          grep -Fx 'jar verified.' "$RUNNER_TEMP/jarsigner.log"
+      - name: Wipe release keystore
+        if: always()
+        run: |
+          if [[ -f "$RUNNER_TEMP/release.keystore" ]]; then shred -u "$RUNNER_TEMP/release.keystore"; fi
+
+      - name: Generate and verify checksums
+        run: |
+          mv "$RUNNER_TEMP/packages" dist
+          cd dist
+          sha256sum -- * > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TheLastStreetlight-${{ env.TAG }}
+          path: dist/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ github.event_name == 'workflow_dispatch' && inputs.draft }}
+        run: |
+          files=(dist/*-win64.zip dist/*-web.zip dist/SHA256SUMS.txt)
+          if [[ "$HAS_KEYSTORE" == true ]]; then files+=(dist/*-vc21.apk); fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+            gh release edit "$TAG" --notes-file RELEASE_NOTES.md --draft="$DRAFT"
+          else
+            gh release create "$TAG" "${files[@]}" --target "$GITHUB_SHA" \
+              --title "$TAG" --notes-file RELEASE_NOTES.md --draft="$DRAFT"
+          fi
