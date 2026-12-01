@@ -13,24 +13,24 @@ const GROUND_THICKNESS := 0.2
 const WALL_HEIGHT := 12.0
 const WALL_THICKNESS := 0.4
 const WIN_SIZE := Vector2(0.9, 1.3)
-const FACADES: Array[Color] = [Color("#0f151d"), Color("#141b24"), Color("#182029")]
+const FACADES: Array[Color] = [Color("#192527"), Color("#1e2a2c"), Color("#212d2f")]
 const WIN_DARK := Color(0.02, 0.025, 0.04)
 const FACADE_GLOW := Color(0.06, 0.08, 0.12)
 ## Per district: the three facade colours and the faint self-glow of the blocks (docs/DISTRICT_SIGNATURES.md). One family of hue each, dark, never over 25 % chroma (tools/qa_sim/consistency_check.py);
 ## a district that is not listed keeps FACADES and FACADE_GLOW.
 const PALETTES := {
-	&"suburbs": [[Color("#141917"), Color("#181e1c"), Color("#1c2321")], Color(0.07, 0.09, 0.09)],
-	&"residential": [[Color("#17171e"), Color("#1c1c25"), Color("#21212c")], Color(0.085, 0.085, 0.115)],
-	&"park": [[Color("#101a15"), Color("#14201b"), Color("#182621")], Color(0.05, 0.11, 0.09)],
-	&"hospital": [[Color("#121a1f"), Color("#162027"), Color("#1a262d")], Color(0.05, 0.10, 0.14)],
-	&"gas_station": [[Color("#1b1613"), Color("#211b17"), Color("#27201b")], Color(0.115, 0.09, 0.085)],
-	&"police": [[Color("#10141d"), Color("#151a26"), Color("#1a202e")], Color(0.05, 0.07, 0.15)],
-	&"warehouses": [[Color("#1d1514"), Color("#241b19"), Color("#2b211f")], Color(0.12, 0.085, 0.085)],
-	&"industrial": [[Color("#1c1715"), Color("#241e1b"), Color("#2b2421")], Color(0.115, 0.09, 0.09)],
-	&"substation": [[Color("#14181c"), Color("#191e23"), Color("#1e242a")], Color(0.09, 0.10, 0.115)],
-	&"power_station": [[Color("#15191e"), Color("#1b2026"), Color("#21262d")], Color(0.10, 0.11, 0.13)],
+	&"suburbs": [[Color("#1a2628"), Color("#1e2a2c"), Color("#212d2f")], Color(0.07, 0.09, 0.09)],
+	&"residential": [[Color("#1c282a"), Color("#202c2e"), Color("#253133")], Color(0.085, 0.085, 0.115)],
+	&"park": [[Color("#192527"), Color("#1d292b"), Color("#212d2f")], Color(0.05, 0.11, 0.09)],
+	&"hospital": [[Color("#1c282a"), Color("#202c2e"), Color("#243032")], Color(0.05, 0.10, 0.14)],
+	&"gas_station": [[Color("#1c2628"), Color("#202a2c"), Color("#242e30")], Color(0.115, 0.09, 0.085)],
+	&"police": [[Color("#192527"), Color("#1e2a2c"), Color("#232f31")], Color(0.05, 0.07, 0.15)],
+	&"warehouses": [[Color("#1d2729"), Color("#212b2d"), Color("#263032")], Color(0.12, 0.085, 0.085)],
+	&"industrial": [[Color("#1d2729"), Color("#222c2e"), Color("#273133")], Color(0.115, 0.09, 0.09)],
+	&"substation": [[Color("#1b2729"), Color("#202c2e"), Color("#243032")], Color(0.09, 0.10, 0.115)],
+	&"power_station": [[Color("#1c282a"), Color("#212d2f"), Color("#263234")], Color(0.10, 0.11, 0.13)],
 }
-const WIN_BRASS := Color(0.79, 0.635, 0.29)
+const WIN_BRASS := Color("#d4a94e")
 ## The front plate of a panel block stands this far in front of its body, so every window sits in a real reveal: the glass is
 ## OPEN_X by OPEN_Y, the plate is SHELL_DEPTH deep and the wall of the block behind it is the back of the recess.
 const SHELL_DEPTH := 0.30
@@ -82,7 +82,6 @@ const _HALOS := preload("res://scripts/world/window_halos.gd")
 const _FACADE := preload("res://assets/shaders/soviet_facade.gdshader")
 ## Wave 2 seamless PBR set (Albedo / Normal / ORM) for panel facades.
 const W2_FACADE_ALBEDO := "res://assets/textures/wave2/panel_facade_albedo.png"
-const W2_FACADE_ORM := "res://assets/textures/wave2/panel_facade_orm.png"
 const _ROAD := preload("res://assets/shaders/soviet_road.gdshader")
 const _SIGNS := preload("res://scripts/world/soviet_signs.gd")
 const _GRASS := preload("res://scripts/world/dead_grass.gd")
@@ -102,7 +101,6 @@ const GROUND_EARTH := Vector3(0.060, 0.062, 0.058)
 const GROUND_GRASS := Vector3(0.056, 0.060, 0.050)
 ## Share of the windows that carry a balcony slab, by district: the flats of a panel block have them, a warehouse has none.
 const BALCONIES := {&"suburbs": 0.30, &"residential": 0.35, &"hospital": 0.12, &"school": 0.08, &"police": 0.10}
-const WIN_BONE := Color(0.85, 0.82, 0.77)
 ## Share of windows lit per power stage: DARK, PARTIAL, STREETS, FULL.
 ## A dark district has no grid power, so no window is lit (the owner's plan, Session 39e; it was 0.04).
 const STAGE_LIT: Array[float] = [0.0, 0.26, 0.44, 0.62]
@@ -417,7 +415,7 @@ func _facade_tex_path() -> String:
 ## Sills and trim use the same poured concrete and retain their existing instance batches.
 func _concrete_material() -> StandardMaterial3D:
 	if _concrete_detail == null:
-		_concrete_detail = _detail_material("panel_facade", Color(0.24, 0.24, 0.22))
+		_concrete_detail = _detail_material("panel_facade", Color("#283436"))
 		_concrete_detail.normal_enabled = true
 		# Low tier keeps the world_craft maps; the menu-canon plaster (city) or
 		# the corroded cast iron (industrial) otherwise.
@@ -432,7 +430,8 @@ func _concrete_material() -> StandardMaterial3D:
 		else:
 			_concrete_detail.normal_texture = MENU_FACADE_NORMAL if ResourceLoader.exists("res://assets/textures/menu_canon_pbr/menu_facade_normal.webp") else V2_FACADE_NORMAL
 			_concrete_detail.roughness_texture = MENU_FACADE_ROUGHNESS if ResourceLoader.exists("res://assets/textures/menu_canon_pbr/menu_facade_roughness.webp") else V2_FACADE_ROUGHNESS
-		_concrete_detail.normal_scale = 0.5
+		_concrete_detail.normal_scale = 0.46
+		_concrete_detail.metallic_specular = 0.20
 		# The maps are baked inside [0.72, 0.98]; multiply by 1.0 to keep them exact.
 		_concrete_detail.roughness = 1.0
 		_concrete_detail.metallic = 0.0
@@ -477,10 +476,15 @@ func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], t
 		# A faint cold self-glow so the blocks read as silhouettes against the sky; the shader weathers the panels (the tier of the graphics sets how much).
 		_facade_mat = ShaderMaterial.new()
 		_facade_mat.shader = _FACADE
-		_facade_mat.set_shader_parameter("facade_roughness", load(W2_FACADE_ORM))
 		var hue := Vector3.ONE.lerp(Vector3(glow.r, glow.g, glow.b) / maxf(glow.r, maxf(glow.g, glow.b)), _glow_hue(glow))
 		_facade_mat.set_shader_parameter("glow", hue / ((hue.x + hue.y + hue.z) / 3.0))
 		var facade_tex_path: String = _facade_tex_path()
+		# The packed fallback stores occlusion in red; use the authored roughness
+		# texture when the facade has one, since this shader samples red.
+		var roughness_path := facade_tex_path.replace("_albedo", "_roughness")
+		var roughness: Texture2D = load(roughness_path) if ResourceLoader.exists(roughness_path) else V2_FACADE_ROUGHNESS
+		_facade_mat.set_shader_parameter("facade_roughness", roughness)
+		_facade_mat.set_shader_parameter("rust", Vector3(0.19, 0.14, 0.11))
 		if ResourceLoader.exists(facade_tex_path):
 			_facade_mat.set_shader_parameter("facade_tex", load(facade_tex_path))
 		var facade_nrm_path: String = facade_tex_path.replace("_albedo", "_normal")
@@ -604,7 +608,7 @@ func _light_windows(stage: int) -> void:
 		var color := WIN_DARK
 		var glow := Color.BLACK
 		if _rolls[i] < lit_share:
-			color = (WIN_BRASS if _tones[i] < 0.8 else WIN_BONE) * (0.7 + 0.3 * _tones[i])
+			color = WIN_BRASS.darkened(0.30 * (1.0 - _tones[i]))
 			glow = color
 		mm.set_instance_color(i, color)
 		if _halos != null:
