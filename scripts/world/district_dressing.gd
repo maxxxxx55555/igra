@@ -344,7 +344,9 @@ func _add_manholes() -> void:
 			continue
 		var cover: Node3D = _MANHOLE.new()
 		cover.name = "Manhole%d" % i
-		cover.open_well = i == 1 or i == 3
+		# Manhole0 stays closed (VFX4/MANH1), Manhole3 starts open (climbable well),
+		# Manhole1 & Manhole2 start closed for ManholeAmbushDirector -> open_well_permanently().
+		cover.open_well = i == 3
 		cover.well_materials = materials
 		cover.position = at
 		add_child(cover)
