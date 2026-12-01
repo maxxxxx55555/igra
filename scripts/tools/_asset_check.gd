@@ -98,7 +98,12 @@ func _check_icons() -> void:
 		while f != "":
 			if f.ends_with(".tres"):
 				var iid := f.get_basename()
-				if not ResourceLoader.exists("res://assets/textures/items/%s.png" % iid):
+				# The item database loads .webp first and falls back to .png; check the same two
+				# paths so the gate follows the shipped icon format instead of a stale .png one.
+				var has_icon := ResourceLoader.exists("res://assets/textures/items/%s.webp" % iid)
+				if not has_icon:
+					has_icon = ResourceLoader.exists("res://assets/textures/items/%s.png" % iid)
+				if not has_icon:
 					no_png.append(iid)
 			f = d.get_next()
 		d.list_dir_end()
