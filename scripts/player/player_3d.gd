@@ -789,7 +789,11 @@ func _physics_process(delta: float) -> void:
 			_fps_cam.set_running(current_state == State.RUN)
 	# Один пивот для света, конуса, пыли и «фонаря в руке» — иначе они смотрят врозь.
 	flashlight_pivot.global_rotation = Vector3(_pitch, global_rotation.y, 0.0)
-	human_body.visible = enable_human_body and not _is_fps_view()
+	var in_fps: bool = _is_fps_view()
+	human_body.visible = enable_human_body and not in_fps
+	var backpack_node := pivot.get_node_or_null("Backpack") as Node3D
+	if backpack_node != null:
+		backpack_node.visible = false
 
 	flashlight.visible = flashlight_enabled
 	_update_flashlight_near_field(delta)
@@ -1530,7 +1534,7 @@ var _near_field_scale: float = 1.0
 var _held_flicker_scale: float = 1.0
 
 static func near_field_multiplier(distance_m: float) -> float:
-	return lerpf(0.38, 1.0, smoothstep(0.0, 2.2, distance_m))
+	return lerpf(0.48, 1.0, smoothstep(0.0, 2.0, distance_m))
 
 func _update_flashlight_near_field(delta: float) -> void:
 	if not flashlight_enabled:

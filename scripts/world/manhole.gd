@@ -85,11 +85,7 @@ func _ready() -> void:
 	mesh.height = THICKNESS
 	mesh.radial_segments = 16
 	mesh.rings = 1
-	var iron := StandardMaterial3D.new()
-	iron.albedo_color = IRON
-	iron.metallic = 0.6
-	iron.roughness = 0.55
-	mesh.material = iron
+	mesh.material = _make_cast_iron_cover_material()
 	plate.mesh = mesh
 	plate.position.y = ROAD_TOP + COVER_LIFT - THICKNESS * 0.5
 	plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -133,6 +129,25 @@ func _steam() -> GPUParticles3D:
 	steam.draw_pass_1 = quad
 	return steam
 
+static func _make_cast_iron_cover_material() -> StandardMaterial3D:
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color(0.84, 0.88, 0.86)
+	iron.metallic = 0.50
+	iron.roughness = 0.52
+	var alb := "res://assets/textures/pbr/manhole_cast_iron_albedo.webp"
+	var nrm := "res://assets/textures/pbr/manhole_cast_iron_normal.webp"
+	var rgh := "res://assets/textures/pbr/manhole_cast_iron_rough.webp"
+	if ResourceLoader.exists(alb):
+		iron.albedo_texture = load(alb) as Texture2D
+	if ResourceLoader.exists(nrm):
+		iron.normal_enabled = true
+		iron.normal_texture = load(nrm) as Texture2D
+		iron.normal_scale = 1.15
+	if ResourceLoader.exists(rgh):
+		iron.roughness = 1.0
+		iron.roughness_texture = load(rgh) as Texture2D
+	return iron
+
 static func make_well_materials() -> Dictionary:
 	var brick := StandardMaterial3D.new()
 	brick.roughness = 0.94
@@ -140,14 +155,23 @@ static func make_well_materials() -> Dictionary:
 	sets.apply(brick, "well_brick")
 	if brick.albedo_texture == null:
 		sets.apply(brick, "cracked_concrete")
-	brick.albedo_color = Color(0.34, 0.29, 0.24)
+	brick.albedo_color = Color(0.20, 0.22, 0.20)
 	var iron := StandardMaterial3D.new()
-	iron.albedo_color = Color(0.15, 0.12, 0.09)
-	iron.metallic = 0.65
-	iron.roughness = 0.72
+	sets.apply(iron, "manhole_cast_iron")
+	iron.albedo_color = Color(0.26, 0.30, 0.29)
+	iron.metallic = 0.52
+	iron.roughness = 0.54
+	iron.uv1_scale = Vector3.ONE * 1.1
 	var water := StandardMaterial3D.new()
-	water.albedo_color = Color(0.028, 0.045, 0.05)
-	water.roughness = 0.24
+	water.albedo_color = Color(0.008, 0.013, 0.013)
+	water.roughness = 0.34
+	water.metallic = 0.06
+	if ResourceLoader.exists("res://assets/textures/pbr/cracked_concrete_normal.webp"):
+		water.normal_enabled = true
+		water.normal_texture = load("res://assets/textures/pbr/cracked_concrete_normal.webp") as Texture2D
+		water.normal_scale = 0.22
+		water.uv1_triplanar = true
+		water.uv1_scale = Vector3.ONE * 0.9
 	return {&"brick": brick, &"iron": iron, &"water": water}
 
 func _build_well() -> void:
@@ -166,11 +190,14 @@ func _build_well() -> void:
 		var wall_size := Vector3(0.32, 4.08, 0.24)
 		batch.add_box(&"brick", wall_at, wall_size, rotation_degrees)
 		_box(walls, wall_at, wall_size, angle)
-		# Broad iron curb bridges the corners of the ground cut.
-		var curb_at := direction * 1.30 + Vector3(0, ROAD_TOP, 0)
-		var curb_size := Vector3(0.39, 0.07, 0.62)
-		batch.add_box(&"iron", curb_at, curb_size, rotation_degrees)
-		_box(walls, curb_at, curb_size, angle)
+		# Realistic narrow dark cast-iron collar flush with wet asphalt;
+		# invisible outer physical bridge keeps ground-cut corners solid (pack1_regression_check).
+		var visual_curb_at := direction * 1.07 + Vector3(0, ROAD_TOP + 0.005, 0)
+		var visual_curb_size := Vector3(0.29, 0.045, 0.16)
+		batch.add_box(&"iron", visual_curb_at, visual_curb_size, rotation_degrees)
+		var phys_curb_at := direction * 1.30 + Vector3(0, ROAD_TOP, 0)
+		var phys_curb_size := Vector3(0.39, 0.07, 0.62)
+		_box(walls, phys_curb_at, phys_curb_size, angle)
 	if not _opened_dynamically:
 		batch.add_cyl(&"iron", Vector3(1.88, ROAD_TOP + 0.04, 0.0), RADIUS, RADIUS, THICKNESS, Vector3(0, 0, 6))
 	batch.add_cyl(&"water", Vector3(0, WELL_FLOOR + 0.015, 0), 1.02, 1.02, 0.035)

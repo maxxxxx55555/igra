@@ -69,8 +69,8 @@ void fragment() {
     vec3 warm = vec3(1.0, 0.81, 0.48);
     vec3 hot = vec3(1.0, 0.95, 0.82);
     vec3 col = mix(warm, hot, 1.0 - along);
-    ALBEDO = col * 2.5;
-    ALPHA = (1.0 - along) * 0.85;
+    ALBEDO = col * 0.60;
+    ALPHA = (1.0 - along) * 0.13;
 }"
 
 [sub_resource type="ShaderMaterial" id="cone_mat"]
@@ -132,6 +132,7 @@ shape = SubResource("capsule_shape")
 mesh = SubResource("body_mesh")
 
 [node name="Backpack" type="MeshInstance3D" parent="ModelPivot"]
+visible = false
 mesh = SubResource("backpack_mesh")
 material = SubResource("backpack_mat")
 position = Vector3(0, 0.35, -0.35)
@@ -170,6 +171,7 @@ mesh = SubResource("leg_mesh")
 position = Vector3(0.12, 0.0, 0)
 
 [node name="Marker" type="MeshInstance3D" parent="."]
+visible = false
 mesh = SubResource("marker_mesh")
 material = SubResource("marker_mat")
 position = Vector3(0, 1.3, 0)
@@ -189,6 +191,7 @@ spot_range = 16.0
 shadow_enabled = false
 
 [node name="HandLight" type="MeshInstance3D" parent="ModelPivot/FlashlightPivot"]
+visible = false
 mesh = SubResource("hand_mesh")
 material = SubResource("hand_mat")
 position = Vector3(0, 0, 0)
