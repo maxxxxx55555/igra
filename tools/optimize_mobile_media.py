@@ -334,6 +334,10 @@ def main() -> int:
     for p in sorted(repo.rglob("*")):
         if not p.is_file() or any(part in EXCLUDE_DIRS for part in p.parts):
             continue
+        # Play Store adaptive icons are export-only at the Android-mandated 1080x1080;
+        # Godot never imports them, so the in-game texture budget does not apply.
+        if p.relative_to(repo).as_posix().startswith("store/icon-adaptive/"):
+            continue
         ext = p.suffix.lower()
         if ext in {".wav", ".mp3", ".flac", ".ogg"}:
             audio_files.append(p)

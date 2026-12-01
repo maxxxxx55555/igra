@@ -358,6 +358,11 @@ def audit_assets_bloat(repo: Path) -> Dict[str, Any]:
             issues.append({"severity": "HIGH", "rule": "UNOPTIMIZED_AUDIO_FORMAT", "file": rel, "size_kb": round(size / 1024.0, 1)})
         elif ext == ".png":
             dims = read_png_dimensions(path)
+            # Play Store adaptive-icon layers are export-only: Android requires 1080x1080 and
+            # Godot never imports them (_asset_check.gd reads their IHDR directly). The mobile
+            # texture budget is for in-game textures, so these two files are out of scope.
+            if rel.startswith("store/icon-adaptive/"):
+                continue
             if dims and (dims[0] > max_tex or dims[1] > max_tex):
                 issues.append({"severity": "HIGH", "rule": "OVERSIZED_TEXTURE", "file": rel, "dimensions": f"{dims[0]}x{dims[1]}"})
             elif size > max_img:
