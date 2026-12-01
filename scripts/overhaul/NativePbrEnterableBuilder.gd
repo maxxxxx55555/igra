@@ -114,33 +114,34 @@ static func _shared_mats(di: int, prof: Dictionary, gy: float) -> Dictionary:
 	if _district_mat_cache.has(cache_key):
 		return _district_mat_cache[cache_key] as Dictionary
 	var ext_kind: String = String(prof["mat"])
-	var ext_tint: Color = prof["tint"] as Color
+	var district_tint: Color = prof["tint"] as Color
+	var ext_tint := district_tint.lerp(Color("#596865"), 0.65)
 	var ext_mat: Material
 	if ext_kind == "metal":
-		ext_mat = _triplanar(TEX_METAL_ALB, TEX_METAL_NRM, TEX_METAL_RGH, ext_tint, 0.72, 1.30, 0.92, 0.36, gy, 0.0)
+		ext_mat = _triplanar(TEX_METAL_ALB, TEX_METAL_NRM, TEX_METAL_RGH, ext_tint, 0.72, 1.10, 1.14, 0.22, gy, 0.0)
 	elif ext_kind == "conc":
-		ext_mat = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, ext_tint, 0.62, 1.25, 1.0, 0.04, gy, 0.0)
+		ext_mat = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, ext_tint, 0.62, 1.10, 1.14, 0.0, gy, 0.0)
 	else:
-		ext_mat = _triplanar(TEX_BRICK_ALB, TEX_BRICK_NRM, TEX_BRICK_RGH, ext_tint, 0.68, 1.35, 1.0, 0.04, gy, 0.0)
+		ext_mat = _triplanar(TEX_BRICK_ALB, TEX_BRICK_NRM, TEX_BRICK_RGH, ext_tint, 0.68, 1.20, 1.08, 0.0, gy, 0.0)
 
-	var int_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color(0.56, 0.54, 0.49), 0.58, 1.20, 1.05, 0.02, gy + 0.18, 1.0)
+	var int_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color("#84908d"), 0.58, 1.06, 1.16, 0.0, gy + 0.18, 1.0)
 	var floor_wood: Material = _triplanar(TEX_WOOD_ALB, TEX_WOOD_NRM, TEX_WOOD_RGH, Color(0.48, 0.40, 0.32), 0.64, 1.20, 0.94, 0.04, gy + 0.18, 0.0)
-	var conc_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color(0.38, 0.40, 0.41), 0.64, 1.25, 1.0, 0.05, gy, 0.0)
-	var metal_mat: Material = _triplanar(TEX_METAL_ALB, TEX_METAL_NRM, TEX_METAL_RGH, Color(0.36, 0.38, 0.40), 0.76, 1.25, 0.86, 0.42, gy, 0.0)
+	var conc_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color("#566563"), 0.64, 1.12, 1.12, 0.0, gy, 0.0)
+	var metal_mat: Material = _triplanar(TEX_METAL_ALB, TEX_METAL_NRM, TEX_METAL_RGH, Color("#455354"), 0.76, 1.08, 1.12, 0.24, gy, 0.0)
 
 	var win_glass_mat: StandardMaterial3D = StandardMaterial3D.new()
 	win_glass_mat.albedo_color = Color(0.028, 0.042, 0.052, 1.0)
-	win_glass_mat.roughness = 0.14
+	win_glass_mat.roughness = 0.38
 	win_glass_mat.metallic = 0.22
 	win_glass_mat.emission_enabled = true
-	win_glass_mat.emission = Color(0.62, 0.44, 0.18, 1.0)
+	win_glass_mat.emission = Color("#d4a94e")
 	win_glass_mat.emission_energy_multiplier = 0.24 if (di % 2 == 0) else 0.12
 
 	var bulb_mat: StandardMaterial3D = StandardMaterial3D.new()
-	bulb_mat.albedo_color = Color(0.95, 0.78, 0.40, 1.0)
+	bulb_mat.albedo_color = Color("#d4a94e")
 	bulb_mat.emission_enabled = true
-	bulb_mat.emission = Color(0.86, 0.64, 0.26, 1.0)
-	bulb_mat.emission_energy_multiplier = 1.45
+	bulb_mat.emission = Color("#d4a94e")
+	bulb_mat.emission_energy_multiplier = 0.78
 
 	var pack: Dictionary = {
 		&"ext": ext_mat,
@@ -390,12 +391,14 @@ static func _triplanar(alb_p: String, nrm_p: String, rgh_p: String, tint: Color,
 			sm.set_shader_parameter("normal_depth", n_depth)
 			sm.set_shader_parameter("roughness_scale", r_scale)
 			sm.set_shader_parameter("metallic_amount", met)
+			sm.set_shader_parameter("night_fill_tint", Color("#283436"))
 			sm.set_shader_parameter("ground_y", gy)
 			sm.set_shader_parameter("ceiling_ao_enable", ceil_ao)
 			return sm
 	var std: StandardMaterial3D = StandardMaterial3D.new()
 	std.albedo_color = tint * 0.34
-	std.roughness = 0.80
+	std.roughness = clampf(0.80 * r_scale, 0.6, 0.96)
+	std.metallic_specular = 0.22
 	std.metallic = met
 	return std
 

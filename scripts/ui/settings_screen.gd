@@ -17,10 +17,21 @@ func _build() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = CraftThemeBridge.build()
 
+	var photo := TextureRect.new()
+	photo.texture = preload("res://assets/textures/screens_v2/character_dim.webp")
+	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	photo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	photo.modulate = Color(1, 1, 1, 0.32)
+	photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(photo)
+	photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 	var bg := ColorRect.new()
-	bg.color = Color(0.0588235, 0.0745098, 0.0784314, 0.92)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(ThemeProvider.COLOR_BG_DARK, 0.64)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
