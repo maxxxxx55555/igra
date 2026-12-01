@@ -3,7 +3,7 @@ extends RefCounted
 ## Anti-Slop Editorial Survival-Horror Theme Bridge (v2.0).
 ## Replaces 1px yellow-bordered box spam with restrained Nordic/post-Soviet UI craft:
 ##  - Borderless smoked-slate glass surfaces separated by spacing & subtle hairlines.
-##  - Quiet matte buttons at rest; warm sodium-amber 3px left bar ONLY on hover/focus/primary.
+##  - Quiet matte buttons at rest; warm sodium-amber 2px left bar ONLY on hover/focus/primary.
 ##  - Zero boxes around CheckBoxes (explicit StyleBoxEmpty overrides).
 ##  - Sleek bottom-underlined OptionButtons and borderless underline TabContainers.
 ##  - Strictly canonical ThemeProvider palette tokens and bundled fonts.
@@ -28,19 +28,19 @@ static func _flat(bg: Color, border: Color, bw_l: int, bw_t: int, bw_r: int, bw_
 static func build() -> Theme:
 	var theme := ThemeProvider.build_theme()
 
-	# 1. Smoked nocturnal panels: zero loud perimeter box, deep soft shadow, crisp top hairline only
-	var panel_sb := _flat(Color(ThemeProvider.COLOR_BG_PANEL, 0.92), Color(ThemeProvider.COLOR_BORDER, 0.36), 0, 1, 0, 1, 2, 18.0, 16.0)
-	panel_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.56)
-	panel_sb.shadow_size = 20
+	var plate := AntiSlopThemeDirector.COL_SHADOW_MID
+	var iron := AntiSlopThemeDirector.COL_IRON_EDGE
+	var panel_sb := _flat(Color(plate, 0.95), iron, 1, 1, 1, 1, 2, 24.0, 16.0)
 	theme.set_stylebox(&"panel", &"Panel", panel_sb)
 	theme.set_stylebox(&"panel", &"PanelContainer", panel_sb)
-
-	# 2. Restrained editorial buttons: NO 4-sided yellow frame at rest; warm sodium left edge on hover/focus!
-	var btn_norm := _flat(Color(ThemeProvider.COLOR_BG_PANEL, 0.42), Color(ThemeProvider.COLOR_BORDER, 0.22), 0, 0, 0, 1, 1, 16.0, 10.0)
-	var btn_hov := _flat(Color(ThemeProvider.COLOR_IRON, 0.86), ThemeProvider.COLOR_SODIUM, 3, 0, 0, 0, 1, 16.0, 10.0)
-	var btn_prs := _flat(Color(ThemeProvider.COLOR_BG_DARK, 0.94), ThemeProvider.COLOR_AMBER, 3, 0, 0, 0, 1, 16.0, 10.0)
-	var btn_dis := _flat(Color(ThemeProvider.COLOR_BG_DARK, 0.30), Color(ThemeProvider.COLOR_BORDER, 0.12), 0, 0, 0, 1, 1, 16.0, 10.0)
-	var btn_foc := _flat(Color(ThemeProvider.COLOR_IRON, 0.72), ThemeProvider.COLOR_SODIUM, 3, 0, 0, 0, 1, 16.0, 10.0)
+	var btn_norm := _flat(plate, iron, 1, 1, 1, 1, 2, 16.0, 8.0)
+	var btn_hov := _flat(AntiSlopThemeDirector.COL_IRON_DARK, iron.lightened(0.15), 1, 1, 1, 1, 2, 16.0, 8.0)
+	var btn_prs := _flat(AntiSlopThemeDirector.COL_SHADOW_DEEP, ThemeProvider.COLOR_SODIUM, 2, 0, 0, 0, 2, 16.0, 8.0)
+	var btn_dis := _flat(Color(plate, 0.60), iron, 0, 0, 0, 1, 2, 16.0, 8.0)
+	var btn_foc := _flat(Color.TRANSPARENT, ThemeProvider.COLOR_SODIUM, 2, 0, 0, 0, 0, 16.0, 8.0)
+	btn_foc.draw_center = false
+	theme.set_type_variation(&"PrimaryAction", &"Button")
+	theme.set_stylebox(&"normal", &"PrimaryAction", _flat(plate, ThemeProvider.COLOR_SODIUM, 2, 0, 0, 0, 2, 16.0, 8.0))
 
 	theme.set_stylebox(&"normal", &"Button", btn_norm)
 	theme.set_stylebox(&"hover", &"Button", btn_hov)
@@ -106,3 +106,19 @@ static func build() -> Theme:
 	theme.set_constant(&"shadow_offset_x", &"Label", 1)
 	theme.set_constant(&"shadow_offset_y", &"Label", 2)
 	return theme
+
+
+static func prepare_action(button: Button, primary: bool = false) -> void:
+	button.custom_minimum_size.y = 48.0
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	button.focus_mode = Control.FOCUS_ALL
+	if primary:
+		button.theme_type_variation = &"PrimaryAction"
+
+
+static func add_rule(parent: Container) -> void:
+	var line := ColorRect.new()
+	line.color = AntiSlopThemeDirector.COL_IRON_EDGE
+	line.custom_minimum_size.y = 1
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(line)

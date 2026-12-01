@@ -207,7 +207,10 @@ func _mesh(kind: String) -> ArrayMesh:
 			p.append(_Parts.part(&"box", Vector3(0.08, 0.44, 1.66), Vector3(-1.26, 1.10, 0), Vector3(0, 0, -24)))
 		"pallets":
 			for i in 3:
-				p.append(_Parts.part(&"box", Vector3(1.2, 0.07, 0.8), Vector3(0, 0.12 + i * 0.16, 0)))
+				for slat in 4:
+					var lip := 0.09 if i == 2 and slat == 0 else 0.0
+					p.append(_Parts.part(&"box", Vector3(1.2 - lip, 0.07, 0.16),
+						Vector3(lip, 0.12 + i * 0.16, -0.30 + slat * 0.20)))
 			for x in [-0.5, 0.5]:
 				for z in [-0.33, 0.33]:
 					p.append(_Parts.part(&"box", Vector3(0.1, 0.1, 0.1), Vector3(x, 0.05, z)))
@@ -222,6 +225,9 @@ func _mesh(kind: String) -> ArrayMesh:
 				_Parts.part(&"box", Vector3(0.08, 0.16, 0.05), Vector3(0.32, 0.82, 0.27)),
 				_Parts.part(&"cyl", Vector3(0.045, 1.1, 0.045), Vector3(-0.38, 1.28, -0.18)),
 			]
+			# A rusted drain abuts the cabinet plinth; its slots catch grazing light.
+			for slot in 6:
+				p.append(_Parts.part(&"box", Vector3(0.035, 0.03, 0.34), Vector3(-0.22 + slot * 0.09, 0.02, 0.49)))
 			for i in 5:
 				p.append(_Parts.part(&"box", Vector3(0.46, 0.035, 0.03), Vector3(0, 1.22 - i * 0.06, 0.26)))
 			for x in [-0.32, 0.32]:
@@ -243,6 +249,9 @@ func _mesh(kind: String) -> ArrayMesh:
 				_Parts.part(&"sph", Vector3(0.45, 0.28, 0.38), Vector3(0.22, 0.15, 0.06)),
 				_Parts.part(&"sph", Vector3(0.36, 0.24, 0.32), Vector3(0.0, 0.30, -0.03)),
 			]
+			# Chipped kerbstones and loose spalls share the concrete batch.
+			p.append(_Parts.part(&"box", Vector3(0.64, 0.14, 0.19), Vector3(-0.36, 0.07, 0.42), Vector3(0, 8, 3)))
+			p.append(_Parts.part(&"box", Vector3(0.18, 0.06, 0.12), Vector3(0.16, 0.03, 0.46), Vector3(0, -19, 0)))
 		"shrub":
 			for i in 5:
 				var angle: float = float(i) / 5.0 * TAU

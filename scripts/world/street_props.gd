@@ -472,7 +472,7 @@ func _spawn_bench(center: Vector3, road: Dictionary) -> void:
 		_bench_positions.append(at)
 
 func _spawn_tree(center: Vector3, road: Dictionary) -> void:
-	var at := center + _side_offset(road, 3.9) + _along(road)
+	var at := center - _side_offset(road, 3.9) - _along(road)
 	if not is_room_reserved(at):
 		_tree_positions.append(at)
 
@@ -480,6 +480,9 @@ func _spawn_cone(center: Vector3, road: Dictionary) -> void:
 	var at := center + _side_offset(road, 2.4)
 	if not is_room_reserved(at):
 		_cone_positions.append(at)
+		var mate := at + _along(road) * 1.6
+		if not _low_tier and not is_room_reserved(mate):
+			_cone_positions.append(mate)
 
 ## The canopies sway (assets/shaders/foliage_sway.gdshader); with Motion Comfort or Reduce UI Motion they stand still, also when it is switched while the district is up.
 const _LEAVES := preload("res://assets/env/mat_foliage_sway.tres")

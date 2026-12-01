@@ -12,15 +12,15 @@ Last Streetlight
 
 ### Полное описание
 
-В городе погас свет. В этом одиночном хорроре на выживание от первого лица вам предстоит пройти 11 районов. Ищите детали реле, чините электрощиток района и проходите через освещённые ворота.
+В одиннадцати районах постсоветского города погасли фонари. Осмотрите подъезды и дома, пока хватает заряда. В луче фонаря видны мокрый бетон, щели между досками поддонов и ржавые решётки у электрощитов. Найдите детали реле, почините районный щиток и доберитесь до освещённых ворот.
 
-Луч фонарика и свет уличных фонарей открывают участки карты. По ней можно проследить свой маршрут, но враги и предметы на ней не отмечены.
+При перезарядке оружие в руках опускается. Берегите тепло и заряд на обратный путь. Мини-карта и подробный план района открывают улицы, куда попал свет. На плане нет отметок врагов и предметов. На общей схеме видны районы, где вам удалось вернуть электричество. В сильный дождь на настройке Ultra капли скользят по стеклу, если отключён режим снижения движения камеры.
 
-Игра работает без интернета. Доступны русский и английский языки. Рекламы и встроенных покупок нет.
+Играйте в одиночку без интернета на русском или английском. Прогресс сохраняется на устройстве в зашифрованном виде. В игре нет рекламы и встроенных покупок.
 
 ### Что нового в v2.0.0
 
-Элементы управления теперь напоминают затемнённое стекло. Меню настроек и паузы подстраиваются под размер экрана. Исправлено освещение предметов окружения. На зданиях, в которые можно войти, появились следы износа. При отрисовке мини-карты игра повторно использует уже нарисованные элементы.
+У карты города появились координатная сетка, контуры стен и дворы. На улицах видны сколотые бордюры и решётки водостоков. Боковой свет подчёркивает складки плащей и впалые глазницы. В меню паузы, коллекции и на экранах окончания забега обновлены кнопки и отступы.
 
 ### Безопасность данных Google Play / Конфиденциальность RuStore
 
@@ -38,15 +38,15 @@ First-person survival horror. Find relay parts and open the gate in the dark.
 
 ### Full description
 
-The city has lost power. Make your way through 11 districts in this single-player, first-person survival horror game. Search for relay parts, repair the district fusebox and leave through the lit exit gate.
+The streetlights are out across eleven post-Soviet districts. Search the buildings while your flashlight holds a charge. Its beam picks out wet concrete, gaps in pallet boards and rusted drains beside electrical cabinets. Find the relay parts, repair the district fusebox and reach the lit exit gate.
 
-Your flashlight beam and the pools of light around streetlamps uncover the map as you go. Use it to retrace your steps. Enemies and items have no map markers.
+Your weapon dips out of view as you reload. Keep enough warmth and battery power for the walk back. Your minimap and full district plan uncover streets touched by light. Neither marks enemies or supplies. The city blueprint records where you have restored power. In heavy rain on Ultra, drops run down the lens when Motion Comfort is off.
 
-Play offline in English or Russian. There are no ads or in-app purchases.
+Play offline in English or Russian. Progress is encrypted on your device. There are no ads or in-app purchases.
 
 ### What's new in v2.0.0
 
-The controls now have a smoked-glass finish. The Settings and Pause menus adapt to the screen size. This update fixes lighting on props and adds signs of wear to buildings you can enter. The minimap reuses elements it has already drawn.
+Survey lines, double walls and courtyards give the city blueprint a clearer scale. Look for chipped kerbs and drain grates in the street. Sidelight catches folds in cloaks and the hollows of faces. Pause, collection and end-of-run screens have revised spacing and button states.
 
 ### Google Play Data Safety / RuStore Privacy
 

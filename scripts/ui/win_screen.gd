@@ -41,31 +41,35 @@ func _build() -> void:
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title.add_theme_font_size_override("font_size", 28)
 	_title.add_theme_font_override("font", ThemeProvider.heading_font())
-	_title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+	_title.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_PARCHMENT)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_title)
 
 	_subtitle = Label.new()
 	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	_subtitle.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_MUTED)
 	vb.add_child(_subtitle)
 
 	_stats = Label.new()
 	_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_stats.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	_stats.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_MUTED)
 	vb.add_child(_stats)
 
 	# GOLD MASTER v5 hooks pass: "One More Run" — the ending is the exact
 	# moment a player is most likely to want another go. Opens the existing
 	# NG+ confirm screen (multipliers shown there) rather than jumping
 	# straight into a harder run unannounced.
+	CraftThemeBridge.add_rule(vb)
+	var actions := VBoxContainer.new()
+	actions.add_theme_constant_override("separation", 8)
+	vb.add_child(actions)
 	_more_btn = Button.new()
-	_more_btn.focus_mode = Control.FOCUS_ALL
-	_more_btn.custom_minimum_size = Vector2(220, 44)
+	CraftThemeBridge.prepare_action(_more_btn, true)
+	_more_btn.custom_minimum_size = Vector2(0, 48)
 	_more_btn.pressed.connect(func() -> void: UIManager.open(&"new_game_plus"))
-	vb.add_child(_more_btn)
+	actions.add_child(_more_btn)
 
 	# GOLD MASTER v5 hooks pass: copies a shareable run summary to the
 	# clipboard (DisplayServer.clipboard_set) — works on every platform
@@ -74,16 +78,16 @@ func _build() -> void:
 	# pastes it wherever they like. Honest scope: not an Android
 	# Intent.ACTION_SEND (that needs a small plugin — see GAP_TO_IDEAL.md).
 	_share_btn = Button.new()
-	_share_btn.focus_mode = Control.FOCUS_ALL
-	_share_btn.custom_minimum_size = Vector2(220, 44)
+	CraftThemeBridge.prepare_action(_share_btn)
+	_share_btn.custom_minimum_size = Vector2(0, 48)
 	_share_btn.pressed.connect(_on_share_pressed)
-	vb.add_child(_share_btn)
+	actions.add_child(_share_btn)
 
 	_menu_btn = Button.new()
-	_menu_btn.focus_mode = Control.FOCUS_ALL
-	_menu_btn.custom_minimum_size = Vector2(220, 44)
+	CraftThemeBridge.prepare_action(_menu_btn)
+	_menu_btn.custom_minimum_size = Vector2(0, 48)
 	_menu_btn.pressed.connect(func() -> void: GameManager.return_to_menu())
-	vb.add_child(_menu_btn)
+	actions.add_child(_menu_btn)
 
 func _refresh() -> void:
 	if _title == null:
