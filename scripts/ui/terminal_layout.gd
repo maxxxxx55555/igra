@@ -44,7 +44,7 @@ static func build(screen: Control) -> VBoxContainer:
 ## Each ending stands on the Gemini art a screen already ships, so no picture ships twice (Session 39f; the files of
 ## assets/store/endings/ were flat procedural skylines and are no longer read).
 const ENDING_ART: Dictionary = {
-	"light": "res://assets/ui/menu_city.png",
+	"light": "res://assets/textures/screens_v2/menu_hero.webp",
 	"hope": "res://assets/textures/screens_v2/loading_street.webp",
 	"survivor": "res://assets/textures/screens_v2/character_dim.webp",
 	"dark": "res://assets/textures/screens_v2/death_loom.webp",
