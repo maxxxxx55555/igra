@@ -2,11 +2,12 @@ extends Node
 enum Weather { CLEAR, RAIN, FOG, STORM, WIND }
 const WEATHER_COUNT: int = 5
 ## Названия погоды уходят в сигнал weather_changed и показываются игроку —
-## поэтому это ключи локализации, а не русские строки (языков в игре 13).
+## поэтому используются ключи локализации для en и ru.
 const NAME_KEYS := ["WEATHER_CLEAR", "WEATHER_RAIN", "WEATHER_FOG", "WEATHER_STORM", "WEATHER_WIND"]
 const FOG_STRENGTH := { Weather.CLEAR: 0.0, Weather.RAIN: 0.25, Weather.FOG: 0.7, Weather.STORM: 0.55, Weather.WIND: 0.1 }
-const RAIN_STRENGTH := { Weather.CLEAR: 0.0, Weather.RAIN: 0.8, Weather.FOG: 0.0, Weather.STORM: 1.0, Weather.WIND: 0.2 }
-var current: int = Weather.RAIN
+const RAIN_STRENGTH := { Weather.CLEAR: 0.0, Weather.RAIN: 0.8, Weather.FOG: 0.0, Weather.STORM: 1.0, Weather.WIND: 0.0 }
+var current: int = Weather.FOG
+var _district: StringName = &""
 var _timer: float = 0.0
 var _lang_connected: bool = false
 @export var change_interval: float = 45.0
@@ -18,7 +19,9 @@ func _ready() -> void:
 	# used to run before any language was loaded - t() fell through to
 	# the raw key. Harmless today (no listener displays the name), but
 	# deferring costs nothing and removes the trap for future listeners.
-	call_deferred("_emit")
+	EventBus.district_entered.connect(_on_district_entered)
+	EventBus.game_started.connect(_on_game_started)
+	call_deferred("_on_game_started")
 	# Re-emit on locale switch so any future/mod listener that displays
 	# weather_name gets the translated string instead of holding the
 	# pre-switch language (edge case: switching language mid-run during
@@ -38,14 +41,32 @@ func _connect_lang() -> void:
 func _on_language_changed(_lang: String) -> void:
 	_emit()
 
+func _on_game_started() -> void:
+	_on_district_entered(StringName(DistrictManager.current_district))
+
+func _on_district_entered(district_id: StringName) -> void:
+	_district = district_id
+	_cycle_weather()
+
+func _cycle_weather() -> void:
+	_timer = change_interval
+	var roll := randf()
+	if DistrictManager.DISTRICTS.find(String(_district)) >= 5:
+		current = Weather.RAIN if roll < 0.7 else Weather.STORM
+	else:
+		current = Weather.FOG if roll < 0.7 else Weather.WIND
+	_emit()
+
 func _process(delta: float) -> void:
+	# SaveSystem can restore/reset the district pointer without emitting an event.
+	# Synchronize even while paused so New Game cannot retain the previous rain.
+	if _district != StringName(DistrictManager.current_district):
+		_on_game_started()
 	if not GameManager.is_playing() or get_tree().paused:
 		return
 	_timer -= delta
 	if _timer <= 0.0:
-		_timer = change_interval
-		current = Weather.RAIN if randf() < 0.7 else Weather.STORM
-		_emit()
+		_cycle_weather()
 func _emit() -> void:
 	EventBus.weather_changed.emit(current, LocalizationManager.t(NAME_KEYS[current]), FOG_STRENGTH[current], RAIN_STRENGTH[current])
 func fog_strength() -> float:

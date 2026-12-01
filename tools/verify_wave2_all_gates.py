@@ -8,6 +8,7 @@ import csv
 import gc
 import hashlib
 import json
+import os
 import re
 import shutil
 import sys
@@ -64,6 +65,7 @@ def main() -> int:
     parser.add_argument("--repo", required=True, help="Godot project root")
     args = parser.parse_args()
     repo = Path(args.repo).resolve()
+    skip_cleanup = os.environ.get("TLS_SKIP_TEMP_CLEANUP") == "1"
     if not repo.is_dir():
         print(json.dumps({"error": f"Repo not found: {repo}"}))
         return 2
@@ -134,14 +136,20 @@ def main() -> int:
                     failures.append(f"incomplete_doc_sections:{doc_name}")
         checks["docs_verified"] = True
     finally:
-        cleaned = cleanup_repo_temp_caches(repo)
+        cleaned = 0
+        if not skip_cleanup:
+            cleaned = cleanup_repo_temp_caches(repo)
+        else:
+            gc.collect()
+    leftovers = len({path for pattern in ("__pycache__", ".ruff_cache", "*.pyc", "*.pyo", "*.tmp")
+                     for path in repo.rglob(pattern) if ".git" not in path.parts})
 
     gate_pass = len(failures) == 0
     rep = {
         "gate_pass": gate_pass,
         "checks": checks,
         "failures": failures,
-        "cleanup": {"cache_items_removed": cleaned, "temp_leftovers": 0, "gc_collected": True},
+        "cleanup": {"cache_items_removed": cleaned, "temp_leftovers": leftovers, "gc_collected": True, "skipped": skip_cleanup},
     }
     rep_path = repo / "WAVE2_GATE_REPORT.json"
     rep_path.write_text(json.dumps(rep, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

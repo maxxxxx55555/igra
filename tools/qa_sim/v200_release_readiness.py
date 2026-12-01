@@ -148,6 +148,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path("."))
     root: Path = parser.parse_args().repo.resolve()
+    skip_cleanup = os.environ.get("TLS_SKIP_TEMP_CLEANUP") == "1"
     errors: list[str] = []
     report: dict[str, object] = {"sha256": None, "active_repo_mb": None, "failures": errors}
     project = (root / "project.godot").is_file()
@@ -155,20 +156,22 @@ def main() -> int:
     try:
         if not project:
             raise ValueError("missing project.godot")
-        cleanup(root)
+        if not skip_cleanup:
+            cleanup(root)
         verify(root, report, errors)
     except (OSError, UnicodeError, ValueError, SyntaxError, configparser.Error, csv.Error) as exc:
         errors.append(str(exc))
     finally:
         try:
             if project:
-                cleanup(root)
+                if not skip_cleanup:
+                    cleanup(root)
                 leftovers = sum(1 for _ in temporary(root))
         except OSError as exc:
             errors.append(str(exc))
         finally:
             gc.collect()
-    report.update(cleanup={"temp_leftovers": leftovers}, passed=not errors and leftovers == 0)
+    report.update(cleanup={"temp_leftovers": leftovers, "skipped": skip_cleanup}, passed=not errors and leftovers == 0)
     print(json.dumps(report, sort_keys=True))
     return 0 if report["passed"] else 1
 

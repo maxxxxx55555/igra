@@ -12,11 +12,7 @@ func _run() -> void:
 	SaveSystem.reset_all()
 	SaveSystem.mark_onboard_done()
 	GameManager._change_state(GameManager.GameState.PLAYING)
-	var wet := WeatherSystem.rain_strength() >= 0.75
-	for i in 100:
-		WeatherSystem.call("_process", 46.0)
-		wet = wet and WeatherSystem.rain_strength() >= 0.75
-	_ok(wet, "rain never dries during active gameplay")
+	await _weather_checks()
 	var player_script := load("res://scripts/player/player_3d.gd")
 	_ok(is_equal_approx(float(player_script.near_field_multiplier(0.0)), 0.38), "contact beam avoids blowout")
 	_ok(is_equal_approx(float(player_script.near_field_multiplier(2.2)), 1.0), "distant cone retains its reach and energy")
@@ -71,6 +67,53 @@ func _run() -> void:
 	_layout_checks()
 	await _well_checks()
 	_finish()
+
+func _weather_checks() -> void:
+	var particles := load("res://scripts/effects/weather_particles.gd").new() as Node3D
+	add_child(particles)
+	var lens := load("res://scripts/effects/rain_lens.gd").new() as ColorRect
+	add_child(lens)
+	for index in 11:
+		var district: String = DistrictManager.DISTRICTS[index]
+		DistrictManager.current_district = district
+		EventBus.district_entered.emit(StringName(district))
+		var correct := true
+		for cycle in 100:
+			var rain: float = WeatherSystem.rain_strength()
+			if index < 5:
+				correct = correct and WeatherSystem.current in [WeatherSystem.Weather.FOG, WeatherSystem.Weather.WIND] and rain == 0.0
+			else:
+				correct = correct and WeatherSystem.current in [WeatherSystem.Weather.RAIN, WeatherSystem.Weather.STORM] and rain >= 0.75
+			WeatherSystem.call("_process", 46.0)
+		_ok(correct, district + " immediately selects and retains its dry/wet weather phase")
+		var emitter := particles.get_node("Rain") as GPUParticles3D
+		_ok(emitter.emitting == (index >= 5), district + " rain particles follow the gameplay phase")
+		var comfort: bool = SettingsManager.get_setting("reduce_camera_motion", false)
+		_ok(lens.visible == (index >= 5 and not comfort), district + " unchanged lens follows the weather signal")
+		var wet_bed := DistrictAtmosphere.get_node_or_null("WetNightAmbience") as AudioStreamPlayer
+		_ok(wet_bed == null or wet_bed.playing == (index >= 5), district + " wet-night audio follows the gameplay phase")
+	DistrictManager.current_district = "gas_station"
+	EventBus.district_entered.emit(&"gas_station")
+	var held_weather: int = WeatherSystem.current
+	var held_timer: float = WeatherSystem.get("_timer")
+	GameManager.pause_game()
+	WeatherSystem.call("_process", 46.0)
+	_ok(WeatherSystem.current == held_weather and is_equal_approx(float(WeatherSystem.get("_timer")), held_timer), "pause freezes the weather cycle")
+	SaveSystem.reset_all()
+	# process_frame resumes before node processing; allow the reset watcher a complete frame.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_ok(WeatherSystem.rain_strength() == 0.0, "silent reset to district one dries the paused run")
+	GameManager.resume_game()
+	DistrictManager.current_district = "gas_station"
+	EventBus.game_started.emit()
+	_ok(WeatherSystem.rain_strength() >= 0.75, "Continue event immediately restores district-six rain")
+	GameManager.start_new_game()
+	_ok(DistrictManager.current_district == "suburbs" and WeatherSystem.rain_strength() == 0.0, "New Game immediately resets wet weather to dry district one")
+	SaveSystem.mark_onboard_done()
+	particles.queue_free()
+	lens.queue_free()
+	await get_tree().process_frame
 
 func _transition_checks() -> void:
 	FadeTransition.fade_out(0.01)

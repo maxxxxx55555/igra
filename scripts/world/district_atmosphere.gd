@@ -41,6 +41,7 @@ func _ready() -> void:
 	_detail_player.bus = "Ambient" if AudioServer.get_bus_index("Ambient") >= 0 else "Master"
 	add_child(_detail_player)
 	_build_wet_night()
+	EventBus.weather_changed.connect(_on_weather)
 	await get_tree().process_frame
 	var we = get_tree().root.get_node_or_null("Main3D/WorldEnvironment")
 	if we != null and we.environment != null:
@@ -108,11 +109,21 @@ func _exit_tree() -> void:
 			player.stop()
 			player.stream = null
 
+func _on_weather(_id: int, _name: String, _fog: float, _rain: float) -> void:
+	_sync_wet_night()
+
+func _sync_wet_night() -> void:
+	if not is_instance_valid(_wet_night):
+		return
+	if WeatherSystem.rain_strength() == 0.0:
+		_wet_night.stop()
+		return
+	_wet_night.stream_paused = not GameManager.is_playing() or get_tree().paused
+	if GameManager.is_playing() and not _wet_night.playing:
+		_wet_night.play()
+
 func _process(delta: float) -> void:
-	if is_instance_valid(_wet_night):
-		_wet_night.stream_paused = not GameManager.is_playing() or get_tree().paused
-		if GameManager.is_playing() and not _wet_night.playing:
-			_wet_night.play()
+	_sync_wet_night()
 	if _env == null:
 		return
 	var k: float = clamp(delta * _lerp_speed, 0.0, 1.0)
