@@ -1,14 +1,15 @@
 extends Control
 ## North-up architectural blueprint of what Cartography has charted in this district (v2.0).
 ## Starts dark and grows ONLY where a lit lamp or flashlight beam showed the ground.
-## Strictly zero player, monster, item, quest, lamp, or route markers; unknown space stays opaque.
+## Unknown space stays opaque. The only moving glyph is the player heading.
 
 const STONE := AntiSlopThemeDirector.COL_IRON_EDGE
 const BUILDING_EDGE := AntiSlopThemeDirector.COL_SODIUM_KEY
 const CANVAS_BG := ThemeProvider.COLOR_BG_DARK
-const ZOOM_MIN: float = 0.5
-const ZOOM_MAX: float = 4.0
+const ZOOM_MIN: float = 0.6
+const ZOOM_MAX: float = 3.5
 
+var _blueprint := ProgressiveBlueprint.new()
 var _canvas: Control = null
 var _blank: Label = null
 var _zoom: float = 1.0
@@ -54,7 +55,7 @@ func _ready() -> void:
 			["MAP_RESET", _reset_view], ["MAP_DISTRICTS", _open_travel], ["BTN_CLOSE", _close]]:
 		var btn := Button.new()
 		btn.text = LocalizationManager.t(spec[0])
-		btn.custom_minimum_size = Vector2(132, 48)
+		btn.custom_minimum_size = Vector2(132, 56)
 		btn.pressed.connect(spec[1])
 		row.add_child(btn)
 		_captions[String(spec[0])] = btn
@@ -113,87 +114,18 @@ func _on_canvas_input(event: InputEvent) -> void:
 				_zoom_by(0.9)
 
 
-func _to_canvas(cell: Vector2, bounds: Rect2, px: float) -> Vector2:
-	return _canvas.size * 0.5 + _pan + (cell - bounds.get_center()) * px
-
-
 func _draw_canvas() -> void:
-	var sheet := Rect2(Vector2.ZERO, _canvas.size)
-	_canvas.draw_rect(sheet, CANVAS_BG)
-
-	# Quiet dark architectural blueprint grid
-	var grid_col := Color(ThemeProvider.COLOR_BORDER, 0.14)
-	var step_px: float = 48.0
-	var gx: float = step_px
-	while gx < sheet.size.x:
-		_canvas.draw_line(Vector2(gx, 0.0), Vector2(gx, sheet.size.y), grid_col, 1.0)
-		gx += step_px
-	var gy: float = step_px
-	while gy < sheet.size.y:
-		_canvas.draw_line(Vector2(0.0, gy), Vector2(sheet.size.x, gy), grid_col, 1.0)
-		gy += step_px
-
-	# Crisp top-right North compass mark (uses valid ThemeProvider.heading_font() — zero compile error!)
-	var comp := Vector2(sheet.size.x - 28.0, 26.0)
-	var arrow := PackedVector2Array([comp + Vector2(0.0, -10.0), comp + Vector2(5.0, 0.0), comp + Vector2(-5.0, 0.0)])
-	_canvas.draw_colored_polygon(arrow, ThemeProvider.COLOR_AMBER)
-	var font: Font = ThemeProvider.heading_font()
-	if font != null:
-		_canvas.draw_string(font, comp + Vector2(-5.0, 14.0), "N", HORIZONTAL_ALIGNMENT_LEFT, 16.0, 12, ThemeProvider.COLOR_AMBER)
-
-	var cells := _cells()
-	if cells.is_empty():
-		_canvas.draw_rect(sheet.grow(-0.5), Color(ThemeProvider.COLOR_BORDER, 0.45), false, 1.0)
-		return
-
-	var bounds := _bounds(cells)
-	var px: float = minf(_canvas.size.x / maxf(bounds.size.x + 4.0, 1.0), _canvas.size.y / maxf(bounds.size.y + 4.0, 1.0)) * _zoom
 	var sb := get_tree().get_first_node_in_group(&"street_builder") as StreetBuilder
-	var streets: Array[Rect2] = []
+	var bounds := Rect2(-60, -60, 120, 120)
 	if sb != null:
-		streets = sb.road_footprints()
-	var skyline := get_tree().get_first_node_in_group(&"city_skyline") as CitySkyline
-	var paving := {}
-
-	for cell: Vector2i in cells:
-		var at := _to_canvas(Vector2(cell), bounds, px)
-		_canvas.draw_circle(at + Vector2(px * 0.5, px * 0.5), px * 0.88, Color(ThemeProvider.COLOR_SODIUM, 0.045))
-
-	for cell: Vector2i in cells:
-		var local := (Vector2(cell) + Vector2(0.5, 0.5)) * Cartography.CELL
-		for street: Rect2 in streets:
-			if street.has_point(local):
-				paving[cell] = true
-				break
-		var at := _to_canvas(Vector2(cell), bounds, px)
-		var fill_col: Color = STONE if paving.has(cell) else ThemeProvider.COLOR_IRON
-		_canvas.draw_rect(Rect2(at, Vector2(px + 0.5, px + 0.5)), fill_col)
-
-	for cell: Vector2i in cells:
-		var at := _to_canvas(Vector2(cell), bounds, px)
-		for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-			var next := cell + side
-			var edge := BUILDING_EDGE
-			var lw: float = 2.0
-			if cells.has(next):
-				if not paving.has(cell) or paving.has(next):
-					continue
-				edge = Color(ThemeProvider.COLOR_BORDER, 0.60)
-				lw = 1.0
-			elif sb == null or not _is_building(sb, skyline, next):
-				continue
-			var a := at + Vector2(maxi(side.x, 0), maxi(side.y, 0)) * px
-			var b := a + (Vector2(0, px) if side.x != 0 else Vector2(px, 0))
-			_canvas.draw_line(a, b, edge, lw)
-
-	_canvas.draw_rect(sheet.grow(-0.5), Color(ThemeProvider.COLOR_BORDER, 0.45), false, 1.0)
-	var b_len: float = 14.0
-	for cx in [0.0, sheet.size.x]:
-		for cy in [0.0, sheet.size.y]:
-			var sx: float = 1.0 if cx < 1.0 else -1.0
-			var sy: float = 1.0 if cy < 1.0 else -1.0
-			_canvas.draw_line(Vector2(cx + sx * 2.0, cy + sy * 2.0), Vector2(cx + sx * b_len, cy + sy * 2.0), ThemeProvider.COLOR_AMBER, 2.0)
-			_canvas.draw_line(Vector2(cx + sx * 2.0, cy + sy * 2.0), Vector2(cx + sx * 2.0, cy + sy * b_len), ThemeProvider.COLOR_AMBER, 2.0)
+		for road: Rect2 in sb.road_footprints():
+			bounds = bounds.merge(road)
+	var player := GameManager.player as Node3D
+	var pose := Vector3.INF
+	if is_instance_valid(player):
+		var local := player.global_position - Cartography.district_origin()
+		pose = Vector3(local.x, player.global_rotation.y, local.z)
+	_blueprint.draw(_canvas, Rect2(Vector2.ZERO, _canvas.size), bounds, _zoom, _pan, pose)
 
 
 func _is_building(sb: Node3D, skyline: CitySkyline, cell: Vector2i) -> bool:
@@ -212,7 +144,11 @@ static func is_block(sb: Node, cell: Vector2i) -> bool:
 
 func _open_travel() -> void:
 	UIManager.close(&"district_map")
-	UIManager.open(&"city_map")
+	var map := get_tree().get_first_node_in_group(&"progressive_map")
+	if map != null:
+		map.open_full_map(1)
+	else:
+		UIManager.open(&"city_map")
 
 
 func _close() -> void:

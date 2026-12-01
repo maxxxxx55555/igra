@@ -122,6 +122,10 @@ func back() -> void:
 	UISFX.back()
 	if is_instance_valid(_photo) and _photo.active:
 		_photo.toggle()  # the photo mode hides the HUD: Back leaves it first, a phone has no other way out
+	elif _open_blocking.has(&"progressive_map"):
+		var map := get_tree().get_first_node_in_group(&"progressive_map")
+		if map != null:
+			map.close_full_map()
 	elif _is_open(&"pause"):
 		close(&"pause")
 		GameManager.resume_game()
@@ -138,11 +142,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_pressed("photo_mode"):
 			_photo.toggle()
 		elif event.is_action_pressed("city_map_toggle"):
-			var m: Node = get_tree().root.get_node_or_null("Main3D/Wave2ProgressionMap")
+			var m: Node = get_tree().get_first_node_in_group(&"progressive_map")
 			if m != null and m.has_method("toggle_full_map"):
 				m.call("toggle_full_map")
 			else:
 				toggle(&"district_map")
+			get_viewport().set_input_as_handled()
 		elif event.is_action_pressed("encyclopedia_toggle"):
 			toggle(&"encyclopedia")
 		elif event.is_action_pressed("journal_toggle"):

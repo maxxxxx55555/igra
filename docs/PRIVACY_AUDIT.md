@@ -9,7 +9,6 @@ Patterns: http = `HTTPRequest|HTTPClient`; socket = `WebSocketPeer|PacketPeerUDP
 |---|---|---|---|---|
 | url | `data/i18n/en.json` | 3 | INACTIVE | plain-text English attribution links in the credits |
 | url | `data/i18n/ru.json` | 3 | INACTIVE | plain-text Russian attribution links in the credits |
-| url | `scripts/overhaul/Wave2ProgressionMap.gd` | 1 | INACTIVE | W3C namespace identifier in locally rasterized minimap SVG strings, with no network request |
 | enet | `scripts/multiplayer/network_manager.gd` | 3 | INACTIVE | create_server() and join_server() are called by scripts/ui/lobby_menu.gd only, and no screen opens the lobby (see LOBBY_FILES); no peer is ever made |
 | enet | `scripts/net/lan_network.gd` | 3 | INACTIVE | the LAN prototype's peer; no file but the lobby reaches it (docs/A10_multiplayer_decision.md) |
 | upnp | `scripts/multiplayer/network_manager.gd` | 7 | INACTIVE | enable_upnp is false by default and the code that would use it is the unreachable lobby's |

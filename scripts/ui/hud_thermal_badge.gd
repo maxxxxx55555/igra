@@ -10,7 +10,7 @@ func _ready() -> void:
 	theme = CraftThemeBridge.build()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	add_theme_font_size_override("font_size", 18)
+	add_theme_font_size_override("font_size", 11)
 	add_theme_color_override("font_outline_color", ThemeProvider.COLOR_BG_DARK)
 	add_theme_constant_override("outline_size", 2)
 	var icon := TextureRect.new()

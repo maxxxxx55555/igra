@@ -81,7 +81,7 @@ func _ready() -> void:
 	layer.queue_free()
 	await get_tree().process_frame
 	print("[touch-ownership] mode=%s DONE fails=%d" % ["viewport" if _dispatch else "direct", _fails])
-	get_tree().quit(0 if _fails == 0 else 1)
+	GameManager.quit_game(0 if _fails == 0 else 1)
 
 func _send(event: InputEvent) -> void:
 	if _dispatch:

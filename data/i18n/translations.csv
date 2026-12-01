@@ -1725,3 +1725,11 @@ MUT_D10,BLACKOUT GAUNTLET,ПОЛНЫЙ БЛЭКАУТ
 MUT_D11,LAST STREETLIGHT,ПОСЛЕДНИЙ ФОНАРЬ
 HUD_OVERDRIVE_READY,OVERDRIVE PULSE: FLASH!,ИМПУЛЬС ПЕРЕГРУЗКИ: ВСПЫШКА!
 HUD_GRID_SURGE,GRID SURGE - RUN TO THE GATE,СКАЧОК НАПРЯЖЕНИЯ — БЕГИ К ВОРОТАМ
+SPEEDRUN_GOLD,Gold,Золото
+SPEEDRUN_SILVER,Silver,Серебро
+SPEEDRUN_BRONZE,Bronze,Бронза
+SPEEDRUN_CITY,Whole city,Весь город
+SPEEDRUN_SPLIT,%s · %s,%s · %s
+SPEEDRUN_LIMIT,Active time ≤ %s s,Активное время ≤ %s с
+WELL_CLIMB,Climb to the street,Подняться на улицу
+WELL_STASH,Search the well stash,Обыскать тайник в колодце

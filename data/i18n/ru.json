@@ -1712,5 +1712,13 @@
   "MUT_D10": "ПОЛНЫЙ БЛЭКАУТ",
   "MUT_D11": "ПОСЛЕДНИЙ ФОНАРЬ",
   "HUD_OVERDRIVE_READY": "ИМПУЛЬС ПЕРЕГРУЗКИ: ВСПЫШКА!",
-  "HUD_GRID_SURGE": "СКАЧОК НАПРЯЖЕНИЯ — БЕГИ К ВОРОТАМ"
+  "HUD_GRID_SURGE": "СКАЧОК НАПРЯЖЕНИЯ — БЕГИ К ВОРОТАМ",
+  "SPEEDRUN_GOLD": "Золото",
+  "SPEEDRUN_SILVER": "Серебро",
+  "SPEEDRUN_BRONZE": "Бронза",
+  "SPEEDRUN_CITY": "Весь город",
+  "SPEEDRUN_SPLIT": "%s · %s",
+  "SPEEDRUN_LIMIT": "Активное время ≤ %s с",
+  "WELL_CLIMB": "Подняться на улицу",
+  "WELL_STASH": "Обыскать тайник в колодце"
 }

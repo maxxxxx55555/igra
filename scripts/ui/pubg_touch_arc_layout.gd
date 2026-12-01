@@ -3,7 +3,7 @@ extends RefCounted
 
 ## Single-Owner Clean Reference #3 FPP Mobile Touch Layout for Last Streetlight.
 ## Eliminates every overlap from the legacy 15-button PUBG layout:
-##  - Bottom-Left: 1 directional charcoal joystick + compact stat bars beside it (0 buttons colliding).
+##  - Bottom-Left: 1 directional charcoal joystick (0 buttons colliding).
 ##  - Bottom-Center: clean hotbar + single backpack (BtnInventory) docked right beside it (0 dock buttons over it).
 ##  - Bottom-Right: clean 4-button circular charcoal/bronze arc (Interact >= 72px, Flash, Sprint, Stealth >= 56px;
 ##    Attack only when weapon equipped). Unused legacy clutter buttons stay hidden.
@@ -189,7 +189,7 @@ static func _place_named(
 	report["placed"] = int(report["placed"]) + 1
 
 
-static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Vector2.ZERO) -> Dictionary:
+static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Vector2.ZERO, button_scale: float = 1.0) -> Dictionary:
 	var report: Dictionary = {
 		"origin": origin,
 		"placed": 0,
@@ -201,7 +201,8 @@ static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Ve
 	if viewport_size.x < 320.0 or viewport_size.y < 240.0:
 		return report
 
-	var sf: float = clampf(viewport_size.y / 720.0, 0.78, 1.25)
+	var sf: float = clampf(minf(viewport_size.y / 720.0, viewport_size.x / 1280.0), 0.78, 1.25)
+	sf = minf(sf * clampf(button_scale, 0.8, 2.0), maxf(0.8, (viewport_size.x - 448.0) / 520.0))
 	var placed_rects: Array[Rect2] = []
 
 	# 1. Hide redundant legacy PUBG clutter buttons so ZERO icons collide with stats/hotbar/left edge
@@ -211,7 +212,7 @@ static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Ve
 			cctrl.visible = false
 
 	# 2. Right Thumb Cluster (clean Reference #3 circular bronze buttons, strictly right bottom)
-	var interact_sz := Vector2(_scale_btn(76.0, sf), _scale_btn(76.0, sf))
+	var interact_sz := Vector2(maxf(72.0, _scale_btn(72.0, sf)), maxf(72.0, _scale_btn(72.0, sf)))
 	var anchor_center := Vector2(
 		viewport_size.x - SAFE_MARGIN_X - _scale_dim(74.0, sf),
 		viewport_size.y - SAFE_MARGIN_Y - _scale_dim(78.0, sf)
@@ -219,26 +220,26 @@ static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Ve
 	_place_named(hud_root, viewport_size, placed_rects, report, "BtnInteract", anchor_center - interact_sz * 0.5, interact_sz, "interact")
 
 	var flash_sz := Vector2(_scale_btn(60.0, sf), _scale_btn(60.0, sf))
-	var flash_pos := anchor_center + Vector2(-_scale_dim(94.0, sf), -_scale_dim(12.0, sf)) - flash_sz * 0.5
+	var flash_pos := anchor_center + Vector2(-maxf(90.0, _scale_dim(94.0, sf)), -_scale_dim(12.0, sf)) - flash_sz * 0.5
 	_place_named(hud_root, viewport_size, placed_rects, report, "BtnFlash", flash_pos, flash_sz, "arc")
 
 	var sprint_sz := Vector2(_scale_btn(58.0, sf), _scale_btn(58.0, sf))
-	var sprint_pos := anchor_center + Vector2(-_scale_dim(62.0, sf), -_scale_dim(88.0, sf)) - sprint_sz * 0.5
+	var sprint_pos := anchor_center + Vector2(-maxf(60.0, _scale_dim(62.0, sf)), -maxf(86.0, _scale_dim(88.0, sf))) - sprint_sz * 0.5
 	_place_named(hud_root, viewport_size, placed_rects, report, "BtnSprint", sprint_pos, sprint_sz, "arc")
 
 	var stealth_sz := Vector2(_scale_btn(58.0, sf), _scale_btn(58.0, sf))
-	var stealth_pos := anchor_center + Vector2(_scale_dim(14.0, sf), -_scale_dim(96.0, sf)) - stealth_sz * 0.5
+	var stealth_pos := anchor_center + Vector2(_scale_dim(14.0, sf), -maxf(96.0, _scale_dim(96.0, sf))) - stealth_sz * 0.5
 	_place_named(hud_root, viewport_size, placed_rects, report, "BtnStealth", stealth_pos, stealth_sz, "arc")
 
 	# Attack button placed cleanly left-of-flash only if visible
 	var attack_sz := Vector2(_scale_btn(64.0, sf), _scale_btn(64.0, sf))
-	var attack_pos := anchor_center + Vector2(-_scale_dim(170.0, sf), _scale_dim(4.0, sf)) - attack_sz * 0.5
+	var attack_pos := anchor_center + Vector2(-maxf(170.0, _scale_dim(170.0, sf)), _scale_dim(4.0, sf)) - attack_sz * 0.5
 	_place_named(hud_root, viewport_size, placed_rects, report, "BtnAttack", attack_pos, attack_sz, "primary")
 
 	# 3. Backpack/Inventory button cleanly right of bottom-center hotbar (like Ref #3 backpack slot)
 	var inv_sz := Vector2(_scale_btn(56.0, sf), _scale_btn(56.0, sf))
 	var inv_pos := Vector2(
-		viewport_size.x * 0.5 + _scale_dim(196.0, sf),
+		minf(viewport_size.x * 0.5 + 202.0, attack_pos.x - inv_sz.x - MIN_GAP_PX),
 		viewport_size.y - SAFE_MARGIN_Y - inv_sz.y - _scale_dim(4.0, sf)
 	)
 	_place_named(hud_root, viewport_size, placed_rects, report, "BtnInventory", inv_pos, inv_sz, "arc")

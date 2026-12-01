@@ -69,18 +69,16 @@ static func arrange_ref3_stat_bars(hud_root: Node, viewport_size: Vector2, inset
 	var backing := hud_root.get_node_or_null("StatusBacking") as Control
 	if top_left == null:
 		return
-	var sf: float = clampf(viewport_size.y / 720.0, 0.78, 1.25)
-	var joy_d: float = roundf(140.0 * sf) if touch_active else 0.0
-	var ring := hud_root.get_node_or_null("BottomLeft/JoystickRing") as Control
-	var x0: float = 24.0 + inset.x + (joy_d + 44.0 if touch_active else 0.0)
-	if touch_active and ring != null:
-		x0 = maxf(x0, ring.get_global_rect().end.x + 24.0)
-	var h: float = 92.0
-	var y0: float = viewport_size.y - (22.0 + inset.w) - h
+	var x0: float = inset.x + 24.0
+	var y0: float = inset.y + 14.0
+	var h: float = 132.0
 
 	top_left.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	top_left.position = Vector2(x0, y0)
-	top_left.size = Vector2(240.0, h)
+	top_left.size = Vector2(190.0, h)
+	var status := hud_root.get_node_or_null("StatusRow") as Control
+	if status != null:
+		status.position = Vector2(x0, y0 + h + 12.0)
 	# The shared dark backing supplies contrast for a single glyph pass.
 	for label: Label in top_left.find_children("*", "Label", true, false):
 		label.add_theme_constant_override("outline_size", 0)
@@ -100,7 +98,7 @@ static func arrange_ref3_stat_bars(hud_root: Node, viewport_size: Vector2, inset
 		backing.add_theme_stylebox_override("panel", sb)
 		backing.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		backing.position = Vector2(x0 - 10.0, y0 - 6.0)
-		backing.size = Vector2(256.0, h + 10.0)
+		backing.size = Vector2(210.0, h + 10.0)
 
 
 static func apply_circular_radar_style(mini_btn: Control, mini_canvas: Control, viewport_size: Vector2, inset: Vector4) -> float:

@@ -340,11 +340,11 @@ func _physics_process(delta: float) -> void:
 		_sync_broadcast(delta)
 	attack_timer = maxf(0.0, attack_timer - delta)
 	_update_light_exposure(delta)
-	_update_timers(delta)
 	if ai_state == State.DEAD:
-		velocity = Vector3.ZERO
+		_state_dead(delta)
 		move_and_slide()
 		return
+	_update_timers(delta)
 	_tick_ai(delta)
 	_apply_knockback(delta)
 	move_and_slide()
@@ -823,7 +823,7 @@ func _hit_feedback(reduced: float, src_pos: Vector3) -> void:
 	if seen:
 		_hit_flash()
 	if _rig:
-		_rig.flinch(src_pos, reduced / maxf(max_hp, 1.0))
+		_rig.flinch(src_pos)
 	if reduced >= max_hp * HEAVY_HIT:
 		attack_timer = maxf(attack_timer, STAGGER_SEC)
 	if is_in_group("boss"):
@@ -905,8 +905,6 @@ func _die() -> void:
 	if ai_state == State.DEAD:
 		return
 	_change_state(State.DEAD)
-	if _rig:
-		_rig.collapse()
 	_death_timer = _Rig.COLLAPSE_SEC + (0.0 if int(SettingsManager.get_setting("graphics_tier", 2)) == 0 else CORPSE_LINGER)
 	EventBus.enemy_killed.emit(monster_id)
 	EventBus.enemy_died.emit(global_position)

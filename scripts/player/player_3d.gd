@@ -144,7 +144,7 @@ const VISIBILITY_RUN: float = 1.2
 ## достаточно, чтобы дойти до финальной ночи и пережить бой с Архитектором
 ## с одной-двумя подзарядками (раньше 5 минут не дотягивали до босса:
 ## фонарь гас посреди фазы, где свет — условие урона).
-const BATTERY_DRAIN_PER_SEC: float = 100.0 / 450.0
+const BATTERY_DRAIN_PER_SEC: float = 118.0 / 450.0
 ## A32 offline safe-zone: a restored streetlight recharges the light and the
 ## traveller's warmth. No network call, no bonus service, no item required.
 const OFFLINE_RECHARGE_PER_SEC: float = 100.0 / 180.0
@@ -792,6 +792,7 @@ func _physics_process(delta: float) -> void:
 	human_body.visible = enable_human_body and not _is_fps_view()
 
 	flashlight.visible = flashlight_enabled
+	_update_flashlight_near_field(delta)
 	_update_low_battery_flicker()
 	# Конус — вид от третьего лица; из глаз он превращается в засвет во весь экран.
 	cone.visible = flashlight_enabled and cone_amber_ok and not _is_fps_view()
@@ -951,7 +952,7 @@ func _update_stamina(delta: float) -> void:
 		drain_mult = 1.0 + wr * 0.5
 		stamina = maxf(0.0, stamina - stats.stamina_drain_per_sec * drain_mult * delta)
 	else:
-		stamina = minf(stats.stamina_max, stamina + stats.stamina_regen_per_sec * delta)
+		stamina = minf(stats.stamina_max, stamina + stats.stamina_regen_per_sec * 0.88 * delta)
 	if stamina <= 0.0:
 		_winded = true
 	elif _winded and stamina >= stats.stamina_max * RUN_RESUME_FRACTION:
@@ -1249,17 +1250,23 @@ func _toggle_portable_workbench() -> void:
 	else:
 		UIManager.open(&"workbench")
 
+var _strobe_scale: float = 1.0
+var _strobe_tween: Tween
+
 func _strobe_flash() -> void:
-	var base_energy: float = flashlight.light_energy
-	var tw := create_tween()
+	if _strobe_tween != null and _strobe_tween.is_valid():
+		_strobe_tween.kill()
+	_strobe_scale = 1.0
+	_strobe_tween = create_tween()
+	var tw := _strobe_tween
 	if SettingsManager != null and bool(SettingsManager.get_setting("reduce_flash", false)):
-		tw.tween_property(flashlight, "light_energy", base_energy * 1.6, 0.12)
-		tw.tween_property(flashlight, "light_energy", base_energy, 0.2)
+		tw.tween_property(self, "_strobe_scale", 1.6, 0.12)
+		tw.tween_property(self, "_strobe_scale", 1.0, 0.2)
 		return
 	for i in 3:
-		tw.tween_property(flashlight, "light_energy", base_energy * 3.0, 0.05)
-		tw.tween_property(flashlight, "light_energy", base_energy * 0.2, 0.05)
-	tw.tween_property(flashlight, "light_energy", base_energy, 0.1)
+		tw.tween_property(self, "_strobe_scale", 3.0, 0.05)
+		tw.tween_property(self, "_strobe_scale", 0.2, 0.05)
+	tw.tween_property(self, "_strobe_scale", 1.0, 0.1)
 
 
 ## The attack button fires the drawn weapon; with none drawn it is the melee combo (the "melee" key always is).
@@ -1519,6 +1526,27 @@ var _upgrade_range_bonus: float = 0.0
 var _scene_flashlight_energy: float = 1.0
 var _scene_flashlight_range: float = FLASHLIGHT_RANGE
 
+var _near_field_scale: float = 1.0
+var _held_flicker_scale: float = 1.0
+
+static func near_field_multiplier(distance_m: float) -> float:
+	return lerpf(0.38, 1.0, smoothstep(0.0, 2.2, distance_m))
+
+func _update_flashlight_near_field(delta: float) -> void:
+	if not flashlight_enabled:
+		return
+	var camera := get_viewport().get_camera_3d()
+	var origin := camera.global_position if camera != null else flashlight.global_position
+	var forward := -camera.global_basis.z if camera != null else -flashlight.global_basis.z
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + forward * 2.2, 1, [get_rid()])
+	for cap: CollisionObject3D in get_tree().get_nodes_in_group(&"well_enemy_cap"):
+		query.exclude = query.exclude + [cap.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var distance_m: float = origin.distance_to(hit.position) if not hit.is_empty() else 2.2
+	var target := near_field_multiplier(distance_m)
+	# Fast attack protects a newly approached wall. Release stays smooth when turning away.
+	_near_field_scale = lerpf(_near_field_scale, target, 1.0 - exp(-delta * (32.0 if target < _near_field_scale else 8.0)))
+
 func _update_low_battery_flicker() -> void:
 	if flashlight_stats == null:
 		return
@@ -1539,12 +1567,11 @@ func _update_low_battery_flicker() -> void:
 		var now: int = Time.get_ticks_msec()
 		if now >= _flicker_next_msec:
 			_flicker_next_msec = now + FLICKER_HOLD_MSEC
-			flashlight.light_energy = _base_flashlight_energy * beam * (1.0 + (randf() * 2.0 - 1.0) * flashlight_stats.flicker_intensity)
-	elif _flickering:
+			_held_flicker_scale = 1.0 + (randf() * 2.0 - 1.0) * flashlight_stats.flicker_intensity
+	else:
 		_flickering = false
-		flashlight.light_energy = _base_flashlight_energy * beam
-	elif not is_equal_approx(beam, 1.0):
-		flashlight.light_energy = _base_flashlight_energy * beam
+		_held_flicker_scale = 1.0
+	flashlight.light_energy = _base_flashlight_energy * beam * _held_flicker_scale * _near_field_scale * _strobe_scale
 
 func apply_flashlight_upgrades(levels: Dictionary) -> void:
 	if not levels:

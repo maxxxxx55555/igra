@@ -272,7 +272,7 @@ func _run() -> void:
 func _finish() -> void:
 	_restore_visual_baseline()
 	print("[closeout] DONE checks=%d fails=%d" % [_checked, _fails])
-	get_tree().quit(1 if _fails > 0 else 0)
+	GameManager.quit_game(1 if _fails > 0 else 0)
 
 ## The checks of the rc16 pass, one file per zone (scripts/tools/rc16/). CLOSEOUT_ONLY=rc16 runs only these: tools/qa_sim/af2_both_ways.py
 ## executes them against the pre-fix runtime files and against HEAD.

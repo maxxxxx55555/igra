@@ -45,14 +45,16 @@ func _ready() -> void:
 	_check_integrity_guard_wired()
 	_check_lan_payload_validation()
 	_check_coin_wallet_absurd_values()
-	_check_district_id_injection_defended()
+	await _check_district_id_injection_defended()
 	_check_cross_save_swap_rejected()
 	_check_leaderboard_signed_and_validated()
 	_S28.run(self)
 	_cleanup()
+	# Drain queued fixture teardown and the audio mixer before exiting the tree.
+	await get_tree().create_timer(0.15).timeout
 	_done = true
 	print("[attack-sim] DONE fails=", _fails)
-	get_tree().quit(0 if _fails == 0 else 1)
+	GameManager.quit_game(0 if _fails == 0 else 1)
 
 func _ok(cond: bool, what: String) -> void:
 	if cond:
@@ -474,7 +476,10 @@ func _check_district_id_injection_defended() -> void:
 		var root := DistrictSceneFactory.build(probe, StringName(malicious))
 		_ok(root != null, "malicious district_id %s doesn't crash the scene factory" % malicious)
 		if root != null:
+			# Complete the real scene's deferred construction before releasing it.
+			await get_tree().process_frame
 			root.queue_free()
+	await get_tree().process_frame
 	probe.queue_free()
 
 ## SECURITY_PATCH_SPEC P-06/C-02: slots used to share one HMAC key with no

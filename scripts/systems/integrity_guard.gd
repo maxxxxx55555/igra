@@ -21,6 +21,11 @@ const MAX_TIME_SCALE: float = 1.05
 ## A vital over its own maximum by more than this share is a memory edit and not a rounding.
 const VITALS_SLACK: float = 1.05
 
+## Unscaled monotonic active time is independent of Engine.time_scale and frame delta.
+var gameplay_clock_usec: int = 0
+var _gameplay_last_usec: int = 0
+var _gameplay_running: bool = false
+
 var _economy_timer: float = ECONOMY_INTERVAL
 var _watchdog_timer: float = WATCHDOG_INTERVAL
 var _last_coins: int = 0
@@ -61,9 +66,16 @@ func _ready() -> void:
 	call_deferred("_android_checks")
 
 func _process(delta: float) -> void:
+	var now := Time.get_ticks_usec()
+	var player := GameManager.player
+	var running := GameManager.is_playing() and not get_tree().paused and not UIManager.is_hud_blocked() and is_instance_valid(player) and bool(player.get("gameplay_active"))
+	if running and _gameplay_running and _gameplay_last_usec > 0:
+		gameplay_clock_usec += maxi(0, now - _gameplay_last_usec)
+	_gameplay_last_usec = now
+	_gameplay_running = running
 	if not is_finite(delta):
 		return
-	var elapsed: float = clampf(delta, 0.0, 0.25)
+	var elapsed: float = clampf(delta, 0.0, 0.05)
 	_check_player_position()
 	_economy_timer -= elapsed
 	_watchdog_timer -= elapsed

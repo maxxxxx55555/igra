@@ -7,27 +7,27 @@ extends Node
 # силуэта монстра, играть было невозможно. Держим низкую, но ненулевую засветку,
 # а разницу между стадиями восстановления города показываем контрастом.
 
-@export var ambient_energy_default: float = 0.16  # = AMBIENT_DARK until the stage applies
+@export var ambient_energy_default: float = 0.06  # = AMBIENT_DARK until the stage applies
 @export var moon_energy_default: float = 0.12  # = MOON_DARK
 @export var moon_rotation_deg: Vector3 = Vector3(-55.0, -35.0, 0.0)
 @export var fog_density: float = 0.012
-@export var glow_intensity: float = 0.5
+@export var glow_intensity: float = 0.08
 
 # Стадия района: DARK — только фонарик и луна, FULL — восстановленный свет.
 # Энергии ambient/луны — канон GDD.md:108-111 (DARK 0.03/0.12, STREETS 0.11/0.25,
 # FULL 0.16/0.40); PARTIAL в GDD чисел не имеет и берёт DARK.
 ## The samples of the 3D by tier (Low, Medium, High, Ultra): off, 2x, 2x, 4x. The 4x cost 5.5 to 9 ms of the 19 ms GPU frame of the High tier on the dev iGPU (docs/PERF_PASS.md, Session 23).
 const MSAA_BY_TIER: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
-const AMBIENT_DARK: float = 0.36
-const AMBIENT_COLOR_DARK: Color = Color(0.098, 0.141, 0.169)  # #142028
-const AMBIENT_COLOR_LIT: Color = Color(0.084, 0.137, 0.169)  # #142028 lift
-const AMBIENT_COLOR_FULL: Color = Color(0.36, 0.43, 0.48)
+const AMBIENT_DARK: float = 0.06
+const AMBIENT_COLOR_DARK: Color = Color(0.032, 0.048, 0.060)  # #142028
+const AMBIENT_COLOR_LIT: Color = Color(0.032, 0.048, 0.060)  # #142028 lift
+const AMBIENT_COLOR_FULL: Color = Color(0.032, 0.048, 0.060)
 const MOON_DARK: float = 0.24
 const MOON_LIT: float = 0.25
 const MOON_FULL: float = 0.55
-const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [1.10, 1.22, 1.45, 2.45]
-## Restored districts have a stronger ambient bounce through the fog.
-const FOG_LIGHT_BY_STAGE: Array[float] = [0.28, 0.42, 0.56, 0.72]
+const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [0.06, 0.06, 0.09, 0.14]
+## Rain retains the same restrained fog illumination at every restoration stage.
+const FOG_LIGHT_BY_STAGE: Array[float] = [0.14, 0.14, 0.14, 0.14]
 ## The moon casts a shadow only where it is bright enough to show one: at 0.12 (the dark stages) the shadow is invisible and
 ## cost a quarter of the first district's draw calls (66 of 235, windowed perf_check_scene).
 const MOON_SHADOW_MIN: float = 0.2
@@ -115,9 +115,9 @@ func _apply_cinematic_night() -> void:
 	if restored:
 		_env.ambient_light_color = AMBIENT_COLOR_FULL
 		_env.ambient_light_sky_contribution = 0.0
-	_env.fog_light_energy = maxf(_env.fog_light_energy, 0.50)
+	_env.fog_light_energy = 0.14
 	_env.adjustment_enabled = true
-	_env.adjustment_brightness = 1.28
+	_env.adjustment_brightness = 1.0
 	_env.adjustment_contrast = 1.01 if restored else 1.15
 	_env.adjustment_saturation = 1.05
 	if is_inside_tree():
@@ -208,7 +208,7 @@ func _apply_menu_canon_fog(_stage: int) -> void:
 	var id := StringName(DistrictManager.current_district)
 	var plan := DistrictArchitect11.blueprint(id)
 	_env.fog_density = float(plan.fog_density)
-	_env.fog_light_color = Color(plan.fog_hex)
+	_env.fog_light_color = Color(0.025, 0.040, 0.052)
 	# The moon can already be gone when a stage change lands after a scene
 	# swap; the fog tint still applies, the light colour simply has no target.
 	if _moon != null and is_instance_valid(_moon):
@@ -224,7 +224,7 @@ func _apply_menu_canon_fog(_stage: int) -> void:
 func _apply_menu_canon_fog_color() -> void:
 	if _env == null:
 		return
-	_env.fog_light_color = MenuCanonAtmosphereDirector.FOG_MIST_DEFAULT
+	_env.fog_light_color = Color(0.025, 0.040, 0.052)
 	# The Low tier keeps its own thin sky (the preset's 0.1); above it the mist
 	# carries the whole sky, which is what makes the reference read as night air.
 	if int(SettingsManager.get_setting("graphics_tier", 2)) > 0:

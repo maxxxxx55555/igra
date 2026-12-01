@@ -13,7 +13,7 @@ const SODIUM_RING := Color("#d4a94e")
 const ARROW_MUTED := Color("#e6dfd1")
 const KNOB_RADIUS: float = 25.0
 const PRESS_SCALE: float = 1.15
-const REST_ALPHA: float = 1.0
+const REST_ALPHA: float = 0.65
 const RESPONSE_CURVE: float = 1.6
 const DOUBLE_TAP_WINDOW: float = 0.3
 const PRESS_ANIM_RATE: float = 10.0
@@ -25,6 +25,13 @@ var _last_tap_time: float = -1.0
 
 
 func _ready() -> void:
+	var pad_material := ShaderMaterial.new()
+	pad_material.shader = preload("res://assets/shaders/ui_joystick.gdshader")
+	var palette := {"base_color": BASE_COLOR, "base_inner": BASE_INNER, "base_rim": BASE_RIM,
+		"knob_color": KNOB_COLOR, "knob_rim": KNOB_RIM, "sodium": SODIUM_RING, "arrow_color": ARROW_MUTED}
+	for entry: String in palette:
+		pad_material.set_shader_parameter(entry, palette[entry])
+	material = pad_material
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_process(true)
 	InputService.set_joy_active(false)
@@ -105,37 +112,13 @@ func _radius() -> float:
 	return maxf(1.0, minf(size.x, size.y) * 0.5 - KNOB_RADIUS)
 
 
-func _draw_chevron(tip: Vector2, dir: Vector2, half_w: float, col: Color) -> void:
-	var perp := Vector2(-dir.y, dir.x)
-	var base := tip - dir * (half_w * 1.15)
-	draw_colored_polygon(PackedVector2Array([tip, base + perp * half_w, base - perp * half_w]), col)
-
-
+## One quad composites the same recessed pad, arrows and moving knob.
+## Keeping their alpha edges in one shader avoids eighteen mobile draw calls.
 func _draw() -> void:
-	var center := size * 0.5
-	var radius := _radius() + KNOB_RADIUS
-	var deflection: float = _knob_offset.length() / maxf(1.0, _radius())
-
-	# Outer recessed dark charcoal pad + dual weathered bronze bezel (Reference Style 3)
-	draw_circle(center, radius, Color(BASE_COLOR, 0.56))
-	draw_circle(center, radius * 0.84, Color(BASE_INNER, 0.42))
-	draw_arc(center, radius - 1.0, 0.0, TAU, 48, Color(BASE_RIM, 0.42), 1.5, true)
-	draw_arc(center, radius * 0.84, 0.0, TAU, 40, Color(BASE_RIM, 0.16), 1.0, true)
-
-	# 4 subtle directional chevrons (Up / Down / Left / Right) like Reference Photo #3
-	var arrow_r: float = radius * 0.74
-	for d_vec: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		var active_dot: float = _knob_offset.normalized().dot(d_vec) if deflection > 0.15 else 0.0
-		var col := Color(SODIUM_RING, 0.85) if active_dot > 0.65 else Color(ARROW_MUTED, 0.42)
-		_draw_chevron(center + d_vec * (arrow_r + 4.0), d_vec, 4.5, col)
-
-	if deflection > 0.02:
-		draw_arc(center, maxf(2.0, radius - 3.5), 0.0, TAU, 48, Color(SODIUM_RING, 0.25 + 0.55 * clampf(deflection, 0.0, 1.0)), 2.0, true)
-
-	# Dark brushed bronze thumb knob with warm inner rim
-	var knob_r: float = KNOB_RADIUS * lerpf(1.0, PRESS_SCALE, _press_anim)
-	var kpos := center + _knob_offset
-	draw_circle(kpos + Vector2(0.0, 2.0), knob_r, Color(BASE_COLOR, 0.60))
-	draw_circle(kpos, knob_r, Color(KNOB_COLOR, 0.94))
-	draw_arc(kpos, knob_r - 1.0, 0.0, TAU, 32, Color(KNOB_RIM, 0.46 if deflection < 0.05 else 0.92), 1.6, true)
-	draw_circle(kpos, knob_r * 0.32, Color(SODIUM_RING, 0.22 + 0.35 * _press_anim))
+	var pad_material := material as ShaderMaterial
+	pad_material.set_shader_parameter("pad_size", size)
+	pad_material.set_shader_parameter("knob_offset", _knob_offset)
+	pad_material.set_shader_parameter("knob_radius", KNOB_RADIUS * lerpf(1.0, PRESS_SCALE, _press_anim))
+	pad_material.set_shader_parameter("press_amount", _press_anim)
+	pad_material.set_shader_parameter("deflection", _knob_offset.length() / maxf(1.0, _radius()))
+	draw_rect(Rect2(-Vector2.ONE * 6.0, size + Vector2.ONE * 12.0), Color.WHITE)

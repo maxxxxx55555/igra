@@ -74,7 +74,7 @@ func _run() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	print("[hud-target] DONE fails=", _fails)
-	get_tree().quit(1 if _fails > 0 else 0)
+	GameManager.quit_game(1 if _fails > 0 else 0)
 
 func _target(at: Vector3, health: float) -> TargetFixture:
 	var target := TargetFixture.new()

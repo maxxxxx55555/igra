@@ -154,6 +154,7 @@ func build() -> void:
 				_spawn_tree(pos, road)
 			if slot_ok and _rng.randf() < 0.15 * density:
 				_spawn_cone(pos, road)
+	_fill_lamp_gaps(sb, district_id)
 	_build_streetlight_multimesh()
 	_build_prop_multimesh()
 	add_child(preload("res://scripts/effects/dust_motes.gd").new())
@@ -256,12 +257,74 @@ func _spawn_pole_pair(center: Vector3, road: Dictionary, district_id: StringName
 				lamp_at -= shift * 2.0
 			if is_room_reserved(lamp_at):
 				continue
-		var l: Node3D = _STREETLIGHT_3D.instantiate()
-		l.set("district_id", district_id)
-		l.set("mesh_visible", false)
-		l.position = lamp_at
-		add_child(l)
-		_lamp_local_positions.append(l.position)
+		_spawn_streetlight(lamp_at, district_id)
+
+func _spawn_streetlight(at: Vector3, district_id: StringName) -> void:
+	var lamp: Node3D = _STREETLIGHT_3D.instantiate()
+	lamp.set("district_id", district_id)
+	lamp.set("mesh_visible", false)
+	lamp.position = at
+	add_child(lamp)
+	_lamp_local_positions.append(lamp.position)
+
+## Irregular streets can leave an entire block without a fixture. Fill only those
+## gaps, first beside roads and then on clear plaza ground, using the same live
+## streetlights and visual batches as the regular road pairs.
+func _fill_lamp_gaps(streets: Node, district_id: StringName) -> void:
+	if ProjectSettings.get_setting("world/legacy_streetlights", false):
+		return
+	var grid: float = streets.grid_spacing
+	var counts: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+	for at: Vector3 in _lamp_local_positions:
+		counts[_lamp_block(at, grid)] += 1
+	if counts.min() >= 2:
+		return
+	var keepouts: Array[Rect2] = _room_keepouts.duplicate()
+	for bounds: Rect2 in get_node("Skyline").get_footprints():
+		keepouts.append(bounds.grow(0.5))
+	# Match the dressing's 1.8 m clearance, converted into this district's space.
+	for group: StringName in [&"interactable", &"hiding_spot"]:
+		for node: Node in get_tree().get_nodes_in_group(group):
+			var spot := node as Node3D
+			if spot != null:
+				var at := to_local(spot.global_position)
+				keepouts.append(Rect2(Vector2(at.x, at.z) - Vector2.ONE * 1.8, Vector2.ONE * 3.6))
+	# Manholes are placed later along the four sides of the central block.
+	for side: float in [-1.0, 1.0]:
+		keepouts.append(Rect2(Vector2(-6.0, side * grid * 0.5 - 2.2), Vector2(12.0, 4.4)))
+		keepouts.append(Rect2(Vector2(side * grid * 0.5 - 2.2, -6.0), Vector2(4.4, 12.0)))
+	for road: Dictionary in streets.roads:
+		for metre: int in range(2, floori(float(road.length)), 2):
+			var centre: Vector3 = streets.road_pos_at(road, float(metre))
+			for side: float in [-1.0, 1.0]:
+				_try_gap_lamp(centre + _side_offset(road, 3.5) * side, grid, counts, keepouts, district_id)
+	# Plaza fixtures stay off the carriageway. Perimeter candidates keep the
+	# middle of each block open and are deterministic on every graphics tier.
+	for bounds: Rect2 in streets.road_footprints():
+		keepouts.append(bounds.grow(0.5))
+	for x: int in 3:
+		for z: int in 3:
+			for dx: float in [-0.375, 0.375, -0.25, 0.25, -0.125, 0.125, 0.0]:
+				for dz: float in [-0.375, 0.375, -0.25, 0.25, -0.125, 0.125, 0.0]:
+					var at := Vector3((float(x - 1) + dx) * grid, 0.01, (float(z - 1) + dz) * grid)
+					_try_gap_lamp(at, grid, counts, keepouts, district_id)
+
+func _lamp_block(at: Vector3, grid: float) -> int:
+	return clampi(floori((at.x + 1.5 * grid) / grid), 0, 2) * 3 + clampi(floori((at.z + 1.5 * grid) / grid), 0, 2)
+
+func _try_gap_lamp(at: Vector3, grid: float, counts: Array[int], keepouts: Array[Rect2], district_id: StringName) -> void:
+	var block_id := _lamp_block(at, grid)
+	if counts[block_id] >= 2:
+		return
+	var point := Vector2(at.x, at.z)
+	for bounds: Rect2 in keepouts:
+		if bounds.has_point(point):
+			return
+	for other: Vector3 in _lamp_local_positions:
+		if point.distance_squared_to(Vector2(other.x, other.z)) <= 4.0:
+			return
+	_spawn_streetlight(at, district_id)
+	counts[block_id] += 1
 
 ## P3: matches streetlight_3d.tscn's Pole/Lamp mesh+material exactly so the
 ## batched version is visually identical to the per-instance one it replaces.

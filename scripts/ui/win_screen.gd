@@ -1,4 +1,5 @@
 extends Control
+var _medal := SpeedrunBadge.new()
 ## Экран победы. Показывает ту концовку, которую игрок действительно
 ## заслужил, а не один фиксированный текст.
 ##
@@ -119,6 +120,9 @@ func _refresh() -> void:
 		for d in pg.all_districts():
 			if d.stage >= DistrictData.Stage.FULL:
 				districts += 1
+	if _medal.get_parent() == null:
+		_stats.get_parent().add_child(_medal)
+	_medal.show_scope("city")
 	_stats.text = LocalizationManager.tf("WIN_SUMMARY",
 		[districts, Endings.TOTAL_DISTRICTS, docs, total_docs])
 
