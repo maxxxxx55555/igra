@@ -20,6 +20,7 @@ var _exit_at := Vector3.ZERO
 var _wet_effect: AudioEffectReverb
 var _wet_index: int = -1
 var _spent: bool = false
+var _opened_dynamically: bool = false
 const WELL_RADIUS := 1.0
 const BOTTOM := -3.2
 # The player root is the 1.6m capsule center, so its feet need another 0.8m.
@@ -41,6 +42,25 @@ class WellInteraction extends Node3D:
 				get_parent()._climb_out()
 	func interact_prompt() -> String:
 		return LocalizationManager.t("WELL_STASH" if stash else "WELL_CLIMB")
+
+func open_well_permanently() -> void:
+	if get_node_or_null("ShaftWalls") != null:
+		open_well = true
+		return
+	open_well = true
+	_opened_dynamically = true
+	var cover := get_node_or_null("Cover") as StaticBody3D
+	if cover != null:
+		cover.collision_layer = 0
+		cover.collision_mask = 0
+		cover.queue_free()
+	var steam := get_node_or_null("Steam") as GPUParticles3D
+	if steam != null:
+		steam.emitting = false
+		steam.visible = false
+	_build_well()
+	if is_inside_tree():
+		call_deferred("_carve_ground")
 
 func _ready() -> void:
 	if open_well:
@@ -151,7 +171,8 @@ func _build_well() -> void:
 		var curb_size := Vector3(0.39, 0.07, 0.62)
 		batch.add_box(&"iron", curb_at, curb_size, rotation_degrees)
 		_box(walls, curb_at, curb_size, angle)
-	batch.add_cyl(&"iron", Vector3(1.88, ROAD_TOP + 0.04, 0.0), RADIUS, RADIUS, THICKNESS, Vector3(0, 0, 6))
+	if not _opened_dynamically:
+		batch.add_cyl(&"iron", Vector3(1.88, ROAD_TOP + 0.04, 0.0), RADIUS, RADIUS, THICKNESS, Vector3(0, 0, 6))
 	batch.add_cyl(&"water", Vector3(0, WELL_FLOOR + 0.015, 0), 1.02, 1.02, 0.035)
 	for x in [-0.30, 0.30]:
 		batch.add_box(&"iron", Vector3(x, -1.95, 0.86), Vector3(0.05, 4.0, 0.06))
