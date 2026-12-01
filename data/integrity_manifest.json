@@ -42,7 +42,7 @@
  "runtime_files": {
   "res://assets/textures/ui_craft/icon_battery_64.png": "34b39597a58ab989369f4136d5e6560133cf25b150ea5ba8958cd3a72c59e2f6",
   "res://assets/textures/ui_craft/icon_fuse_64.png": "1baab407182030c43b6987c8ea2ab0e4e46e206782cc39be2e7ed2f2155b3b43",
-  "res://data/i18n/translations.csv": "dd70b8a9bc3494023cf3dd79a7b11c1608d4da66be0b0340b2a55a91b53bfa0b",
+  "res://data/i18n/translations.csv": "b60bc176f01cf8fe7449348284839370cb06d2ef176cd2d7afad631d3a001316",
   "res://scripts/_bootstrap.gd": "eaf2fe39768dbe0a381579c12c085d085a8e76452fa23c48762cf5e5fb91238b",
   "res://scripts/art/b10_assets.gd": "bfa5c35186deeb8829f40c3c6bd6379f7599de104f87eab9e1d78a9e7eafd683",
   "res://scripts/art/flashlight_viewmodel.gd": "f2badc97a0d4cf0594c7e01b814bfdfe4482411c8cf49a9e7ec12d3e8d983834",

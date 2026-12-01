@@ -1720,5 +1720,9 @@
   "SPEEDRUN_SPLIT": "%s · %s",
   "SPEEDRUN_LIMIT": "Active time ≤ %s s",
   "WELL_CLIMB": "Climb to the street",
-  "WELL_STASH": "Search the well stash"
+  "WELL_STASH": "Search the well stash",
+  "ITEM_RAG_CLOTH": "Cleaning Rag",
+  "ITEM_RAG_DESC": "Damp cotton cloth. Wipes rain droplets off your lens.",
+  "HINT_WIPE_LENS": "Press G or use a Cleaning Rag from inventory to wipe rain off your lens.",
+  "HINT_MANHOLE_AMBUSH": "Listen for iron knocks under street manholes — creatures can burst the lid open."
 }

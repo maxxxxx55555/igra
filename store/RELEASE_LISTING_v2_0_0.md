@@ -12,15 +12,19 @@ Last Streetlight
 
 ### Полное описание
 
-В одиннадцати районах постсоветского города погасли фонари. Осмотрите подъезды и дома, пока хватает заряда. В луче фонаря видны мокрый бетон, щели между досками поддонов и ржавые решётки у электрощитов. Найдите детали реле, почините районный щиток и доберитесь до освещённых ворот.
+В одиннадцати районах постсоветского города ночь непроглядная. Дорогу освещают только ваш фонарик и уличные фонари, которым вы вернули питание. Заходите в дома за деталями реле, чините щитки и ищите выход. Луч скользит по мокрому бетону, ржавым решёткам и доскам поддонов. Перед глазами — только то, что вы держите в руках.
 
-При перезарядке оружие в руках опускается. Берегите тепло и заряд на обратный путь. Мини-карта и подробный план района открывают улицы, куда попал свет. На плане нет отметок врагов и предметов. На общей схеме видны районы, где вам удалось вернуть электричество. В сильный дождь на настройке Ultra капли скользят по стеклу, если отключён режим снижения движения камеры.
+В первых пяти районах сухо: ветер гонит туман между домами. С шестого района дождь переходит в грозу и снова в дождь. На улице капли скапливаются на объективе при любом качестве графики. Найдите тряпку для стекла и протрите объектив клавишей G или через инвентарь.
 
-Играйте в одиночку без интернета на русском или английском. Прогресс сохраняется на устройстве в зашифрованном виде. В игре нет рекламы и встроенных покупок.
+В открытом колодце может быть тайник. Спуститесь за припасами и поднимитесь по лестнице. Прежде чем наступить на закрытый люк, прислушайтесь. Два-три удара снизу — и существо выбивает чугунную крышку на асфальт. Люк останется открытым.
+
+Мини-карта и полный план района используют один архитектурный чертёж. На нём проступают только освещённые участки. Враги и предметы на карту не нанесены. За скорость прохождения можно получить бронзовую, серебряную или золотую медаль.
+
+На экранах паузы и итогов — панели из дымчатого стекла. Стук металла и шум дождя слышны без резких скачков громкости. Одиночная игра работает без интернета на русском или английском языке. Сохранения зашифрованы на устройстве. Рекламы и встроенных покупок нет.
 
 ### Что нового в v2.0.0
 
-У карты города появились координатная сетка, контуры стен и дворы. На улицах видны сколотые бордюры и решётки водостоков. Боковой свет подчёркивает складки плащей и впалые глазницы. В меню паузы, коллекции и на экранах окончания забега обновлены кнопки и отступы.
+С шестого района начинаются дожди и грозы. Капли на объективе видны при любом качестве графики. Стекло можно протереть тряпкой. Ищите тайники в колодцах и слушайте, не стучит ли кто под крышкой. Мини-карта и полный план теперь читаются как один чертёж. За быстрые забеги выдаются бронзовые, серебряные и золотые медали.
 
 ### Безопасность данных Google Play / Конфиденциальность RuStore
 
@@ -38,15 +42,19 @@ First-person survival horror. Find relay parts and open the gate in the dark.
 
 ### Full description
 
-The streetlights are out across eleven post-Soviet districts. Search the buildings while your flashlight holds a charge. Its beam picks out wet concrete, gaps in pallet boards and rusted drains beside electrical cabinets. Find the relay parts, repair the district fusebox and reach the lit exit gate.
+Night has swallowed eleven post-Soviet districts. The only light comes from your flashlight and the streetlamps you bring back online. Enter buildings for relay parts, repair the fusebox and find the exit. Your beam picks out worn concrete, rusted grates and the grain of a pallet board. In first person, you see only what you hold.
 
-Your weapon dips out of view as you reload. Keep enough warmth and battery power for the walk back. Your minimap and full district plan uncover streets touched by light. Neither marks enemies or supplies. The city blueprint records where you have restored power. In heavy rain on Ultra, drops run down the lens when Motion Comfort is off.
+The first five districts are dry, with fog and wind. From District 6 onward, rain gives way to storms and back again. Outdoors, drops build up on the lens at every graphics quality setting. Find a Cleaning Rag and press G, or use it from your inventory, to clear the glass.
 
-Play offline in English or Russian. Progress is encrypted on your device. There are no ads or in-app purchases.
+Climb down an open well to search its hidden stash. Before stepping on a closed manhole, listen. Two or three knocks from below can be the only warning before a creature sends the iron lid skidding onto the asphalt. The opening stays exposed.
+
+The minimap and full district map share an architectural blueprint. Light reveals the streets you can trace on it. Enemies and items carry no map markers. Finish against the clock for bronze, silver or gold speedrun medals.
+
+Smoked-glass panels frame the pause and results screens. Rain and iron knocks sound distinct, with peaks kept in check. Play solo offline in English or Russian. Saves are encrypted on your device. There are no ads or in-app purchases.
 
 ### What's new in v2.0.0
 
-Survey lines, double walls and courtyards give the city blueprint a clearer scale. Look for chipped kerbs and drain grates in the street. Sidelight catches folds in cloaks and the hollows of faces. Pause, collection and end-of-run screens have revised spacing and button states.
+Rain and storms set in at District 6. Lens droplets appear at every graphics quality setting and can be wiped away with a Cleaning Rag. Search wells for hidden stashes and listen for knocks beneath closed lids. The minimap and full map now read as one blueprint. Fast runs earn bronze, silver and gold medals.
 
 ### Google Play Data Safety / RuStore Privacy
 
