@@ -202,19 +202,20 @@ static func apply_cinematic_night_env(world_env: WorldEnvironment) -> void:
 	if world_env == null or world_env.environment == null:
 		return
 	var env: Environment = world_env.environment
-	env.ambient_light_color = Color(0.094, 0.173, 0.231, 1.0)
-	env.ambient_light_energy = 1.30
-	env.ambient_light_sky_contribution = 0.68
+	env.background_color = Color(0.012, 0.018, 0.024, 1)
+	env.ambient_light_color = Color(0.032, 0.048, 0.060, 1)
+	env.ambient_light_energy = 0.06
+	env.ambient_light_sky_contribution = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 5.4
+	env.tonemap_exposure = 1.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.047, 0.094, 0.129, 1.0)
+	env.fog_light_color = Color(0.025, 0.040, 0.052, 1)
 	env.fog_density = 0.009
 	env.fog_depth_begin = 9.0
 	# The lamp halos are additive quads, not lights: without a bloom they stay
 	# one pixel wide at distance and the street reads as a black void with a
 	# row of dots. The glow is what turns them into sodium discs.
 	env.glow_enabled = true
-	env.glow_hdr_threshold = 0.95
-	env.glow_intensity = 0.45
-	env.glow_bloom = 0.14
+	env.glow_hdr_threshold = 2.2
+	env.glow_intensity = 0.08
+	env.glow_bloom = 0.015

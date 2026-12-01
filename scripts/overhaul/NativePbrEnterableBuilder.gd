@@ -271,18 +271,20 @@ static func build(
 
 	var loot_local: Array[Vector3] = []
 	var tbl_pos: Vector3 = Vector3(-w * 0.24, 0.18, -d * 0.20)
-	_build_table(batch, col_body, tbl_pos, 1.65, 0.78, 0.80)
-	var lamp_base := tbl_pos + Vector3(-0.56, 0.80, -0.14)
+	# The back-wall furnishing leaves the full central doorway aisle clear.
+	# The tabletop stays below the standing eye and crouch movement capsule.
+	_build_table(batch, col_body, tbl_pos, 1.65, 0.78, 0.74)
+	var lamp_base := tbl_pos + Vector3(-0.56, 0.74, -0.14)
 	batch.add_cyl(&"metal", lamp_base + Vector3(0.0, 0.02, 0.0), 0.09, 0.11, 0.04)
 	batch.add_cyl(&"metal", lamp_base + Vector3(0.0, 0.20, 0.0), 0.014, 0.016, 0.34)
 	batch.add_cyl(&"metal", lamp_base + Vector3(0.07, 0.36, 0.0), 0.04, 0.12, 0.10, Vector3(0.0, 0.0, -24.0))
 	batch.add_cyl(&"bulb", lamp_base + Vector3(0.09, 0.32, 0.0), 0.045, 0.045, 0.04)
 	for ci in 3:
-		var cp := tbl_pos + Vector3(0.06 + float(ci) * 0.24, 0.80, -0.04 + float(ci % 2) * 0.09)
+		var cp := tbl_pos + Vector3(0.06 + float(ci) * 0.24, 0.74, -0.04 + float(ci % 2) * 0.09)
 		batch.add_box(&"metal", cp + Vector3(0.0, 0.03, 0.0), Vector3(0.16, 0.06, 0.14))
 		batch.add_cyl(&"metal", cp + Vector3(0.0, 0.11, 0.0), 0.048, 0.052, 0.12)
 		batch.add_cyl(&"bulb", cp + Vector3(0.0, 0.175, 0.0), 0.022, 0.022, 0.025)
-	loot_local.append(tbl_pos + Vector3(0.0, 0.86, 0.0))
+	loot_local.append(tbl_pos + Vector3(0.0, 0.80, 0.0))
 
 	var rack_pos: Vector3 = Vector3(w * 0.30, 0.18, -d * 0.26)
 	_build_rack(batch, col_body, rack_pos, 1.45, 0.46, 1.85)

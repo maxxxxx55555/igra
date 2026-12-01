@@ -1712,5 +1712,13 @@
   "MUT_D10": "BLACKOUT GAUNTLET",
   "MUT_D11": "LAST STREETLIGHT",
   "HUD_OVERDRIVE_READY": "OVERDRIVE PULSE: FLASH!",
-  "HUD_GRID_SURGE": "GRID SURGE - RUN TO THE GATE"
+  "HUD_GRID_SURGE": "GRID SURGE - RUN TO THE GATE",
+  "SPEEDRUN_GOLD": "Gold",
+  "SPEEDRUN_SILVER": "Silver",
+  "SPEEDRUN_BRONZE": "Bronze",
+  "SPEEDRUN_CITY": "Whole city",
+  "SPEEDRUN_SPLIT": "%s · %s",
+  "SPEEDRUN_LIMIT": "Active time ≤ %s s",
+  "WELL_CLIMB": "Climb to the street",
+  "WELL_STASH": "Search the well stash"
 }

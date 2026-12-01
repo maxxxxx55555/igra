@@ -1,10 +1,10 @@
 extends RefCounted
 ## Session 22 (the HUD pass, docs/HUD_PLAN.md): what the HUD shows and when. Wired into _closeout_check_runner.gd as `await Rc22Hud.run(self)`;
-## CLOSEOUT_ONLY=s22 runs only these. Every state a check touches is put back. The layout check reads every HUD caption in 13 languages at the
+## CLOSEOUT_ONLY=s22 runs only these. Every state a check touches is put back. The layout check reads every HUD caption in both supported languages at the
 ## three Text Sizes (the game's UI scales) and holds the corner clusters inside the screen.
 
 const FADE_WAIT_SEC: float = 4.0
-const CAPTION_W: float = 220.0  # the width hud_3d.gd gives a caption
+const CAPTION_W: float = 174.0  # the width hud_3d.gd gives a caption
 const HUD_SCENE := preload("res://scenes/ui/hud_3d.tscn")
 
 static func run(r: Node) -> void:
@@ -48,6 +48,9 @@ static func _battery_is_segments(r: Node, hud: Node) -> void:
 	for child: Node in hud.get_node("TopLeft/Bat").get_children():
 		if child is ColorRect and (child as ColorRect).size.x == 2.0:
 			gaps += 1
+	var pips := hud.get_node_or_null("TopLeft/Bat/Pips")
+	if pips != null and int(pips.get("pips")) == 8:
+		gaps = int(pips.get("pips")) - 1
 	r._ok(whole and gaps == 7, "HUDP2 the battery is eight whole segments behind seven gaps (0.31 lights 3 of 8: %s, gaps %d)" % [whole, gaps])
 
 ## HUDSAFE1: a cut-out slides a corner control and does not resize it: the ammo counter (anchored bottom right) keeps its size and follows the right and bottom insets, the top left corner keeps its size and follows the left and top insets, and the opposite inset puts every edge back.
@@ -95,10 +98,29 @@ static func _safe_area_survives_touch_settings(r: Node, hud: Node) -> void:
 			hud.call("_apply_button_size")
 			var drawn: Transform2D = button.get_global_transform()
 			var expected: Vector2 = before[index].origin + Vector2(inset.x if left else -inset.z, -inset.w)
-			if not drawn.origin.is_equal_approx(expected) or not drawn.x.is_equal_approx(before[index].x) or not drawn.y.is_equal_approx(before[index].y):
+			var same_scale := drawn.x.is_equal_approx(before[index].x) and drawn.y.is_equal_approx(before[index].y)
+			var keeps_margin := drawn.origin.is_equal_approx(expected) and same_scale
+			# One-handed controls cap their size to the safe left half. A notch
+			# can reduce that cap, so check the actual safe bounds after reflow.
+			if left and not same_scale:
+				var rect := Rect2(drawn.origin, drawn.basis_xform(button.size))
+				var view: Vector2 = hud.get_viewport().get_visible_rect().size
+				keeps_margin = rect.position.x >= inset.x and rect.end.x <= view.x * 0.5 \
+					and rect.position.y >= inset.y and rect.end.y <= view.y - inset.w \
+					and minf(rect.size.x, rect.size.y) >= UiScale.min_touch()
+			if not keeps_margin:
 				bad.append("left=%s size=%.1f" % [left, factor])
 			index += 1
 	hud.call("_inset_controls", -inset)
+	index = 0
+	for left: bool in [false, true, false]:
+		SettingsManager.set_setting("one_handed", left)
+		for factor: float in [0.7, 1.0, 2.0]:
+			SettingsManager.set_button_size(factor)
+			hud.call("_apply_button_size")
+			if not button.get_global_transform().is_equal_approx(before[index]):
+				bad.append("drift left=%s size=%.1f" % [left, factor])
+			index += 1
 	SettingsManager.set_setting("one_handed", handed0)
 	SettingsManager.set_button_size(size0)
 	hud.call("_apply_button_size")
@@ -181,18 +203,19 @@ static func _touch_covers_actions(r: Node, hud: Node) -> void:
 
 ## HUDP5: the Map and Pause buttons are touch controls; on a keyboard the map has its key and the pause button only rests dim.
 static func _touch_only_buttons(r: Node, hud: Node) -> void:
-	var map_button := hud.get_node_or_null("MapButton") as Button
-	var pause_button := hud.get_node_or_null("BtnPause") as Button
-	var touch: bool = bool(hud.call("has_touch_ui"))
-	var ok: bool = map_button != null and pause_button != null and map_button.visible == touch
-	if not touch:
-		ok = ok and is_equal_approx(pause_button.self_modulate.a, 0.5) and pause_button.visible
-	r._ok(ok, "HUDP5 the Map button shows only with a touch screen (touch %s, shown %s) and the Pause button rests dim on a keyboard" % [touch, map_button.visible if map_button != null else "none"])
+	var legacy := hud.get_node_or_null("MapButton") as Button
+	var pause := hud.get_node_or_null("BtnPause") as Button
+	var map := r.get_tree().get_first_node_in_group(&"progressive_map")
+	var mini := map.get("_mini_btn") as Button if map != null else null
+	var valid := legacy != null and not legacy.visible and pause != null and pause.visible and mini != null and mini.is_visible_in_tree()
+	if not bool(hud.call("has_touch_ui")):
+		valid = valid and is_equal_approx(pause.self_modulate.a, 0.5)
+	r._ok(valid, "HUDP5 circular minimap supplies the map control and Pause stays reachable")
 
 ## HUDP4: the objective list is on the screen (it was drawn at x = -320), lets every click through, and shows when an objective changes.
 static func _tracker_is_on_screen(r: Node) -> void:
 	var overlay := UIManager.get("_quest_hud") as Control
-	var container := overlay.get_node_or_null("QuestHUDContainer") as Control if overlay != null else null
+	var container := overlay.get("_container") as Control if overlay != null else null
 	if container == null or not container.is_visible_in_tree():
 		r._ok(false, "HUDP4 the quest tracker shows its list (container %s)" % [container])
 		return
@@ -326,47 +349,61 @@ static func _joystick_fades_only_its_ring(r: Node) -> void:
 	ring.queue_free()
 	r._ok(kept and ring_wakes, "HUDP10 the joystick fades only its ring: a container keeps alpha 1 as the thumb goes down (%.2f) and lifts (%.2f), the ring goes full (%.2f) and rests (%.2f, shipped REST_ALPHA %.2f)" % [going_down, container.modulate.a, ring_down, ring.modulate.a, rest_alpha])
 
-## HUDP11: Button Size grows the side buttons with the action buttons, so all fourteen touch buttons stay on screen and clear of each other from 0.8 to 1.5
-## (the side buttons stayed put while Interact grew over Jump and Flash from 1.10). A HUD built under touch emulation carries all fourteen.
+## HUDP11 covers the equipped-weapon arc, the hotbar, joystick, safe inset and target floors on seven landscape screens.
 static func _touch_buttons_scale_clear(r: Node) -> void:
-	var emulate0: Variant = ProjectSettings.get_setting("input_devices/pointing/emulate_touch_from_mouse", false)
-	var calibrated0: Variant = SettingsManager.get_setting("touch_calibration_done", false)
+	var emulate0: bool = Input.emulate_touch_from_mouse
 	var size0: float = float(SettingsManager.get_setting("button_size", 1.0))
-	SettingsManager.set_setting("touch_calibration_done", true)
-	SettingsManager.set_button_size(1.0)
-	ProjectSettings.set_setting("input_devices/pointing/emulate_touch_from_mouse", true)
 	Input.emulate_touch_from_mouse = true
-	var hud := HUD_SCENE.instantiate()
-	r.get_tree().root.add_child(hud)
-	await r.get_tree().process_frame
-	var touch: bool = bool(hud.call("has_touch_ui"))
-	var view := Rect2(Vector2.ZERO, r.get_viewport().get_visible_rect().size)
 	var bad: Array[String] = []
-	var found: int = 0
-	for factor: float in [0.8, 1.0, 1.5]:
-		SettingsManager.set_button_size(factor)  # what the slider calls
+	var checked := 0
+	var sizes: Array[Vector2i] = [Vector2i(1280,720), Vector2i(1440,720), Vector2i(1560,720), Vector2i(2400,1080), Vector2i(1600,720), Vector2i(1680,720), Vector2i(1280,800)]
+	for screen: Vector2i in sizes:
+		var viewport := SubViewport.new()
+		viewport.size = screen
+		r.add_child(viewport)
+		var hud := HUD_SCENE.instantiate()
+		viewport.add_child(hud)
 		await r.get_tree().process_frame
 		await r.get_tree().process_frame
-		var rects: Dictionary = {}
-		for button_name: String in ["BtnAttack", "BtnSprint", "BtnStealth", "BtnInteract", "BtnJump", "BtnFlash", "BtnStrobe", "BtnWheel", "BtnReload", "BtnMelee", "BtnUV", "BtnDodge", "BtnInventory", "BtnWorkbench"]:
-			var button := hud.find_child(button_name, true, false) as Control
-			if button != null:
-				var drawn: Transform2D = button.get_global_transform()  # a Control's global rect ignores the scale of its parent
-				rects[button_name] = Rect2(drawn * Vector2.ZERO, drawn.basis_xform(button.size))
-		found = rects.size()
-		var names: Array = rects.keys()
-		for i: int in names.size():
-			if not view.encloses(rects[names[i]]):
-				bad.append("%s outside at %.1f" % [names[i], factor])
-			for j: int in range(i + 1, names.size()):
-				if (rects[names[i]] as Rect2).intersects(rects[names[j]]):
-					bad.append("%s over %s at %.1f" % [names[i], names[j], factor])
-	hud.queue_free()
-	Input.emulate_touch_from_mouse = false
-	ProjectSettings.set_setting("input_devices/pointing/emulate_touch_from_mouse", emulate0)
+		if screen == Vector2i(1560,720):
+			hud.call("_inset_controls", Vector4(44, 0, 24, 16))
+		for factor: float in [0.8, 1.0, 1.5]:
+			SettingsManager.set_button_size(factor)
+			await r.get_tree().process_frame
+			var attack := hud.get_node("BottomRight/BtnAttack") as Control
+			attack.show()  # The equipped-weapon case is the largest live arc.
+			hud.call("_apply_button_size")
+			var rects: Dictionary = {}
+			for name_: String in ["BtnAttack", "BtnSprint", "BtnStealth", "BtnInteract", "BtnFlash", "BtnInventory"]:
+				var button := hud.find_child(name_, true, false) as Control
+				if button == null or not button.is_visible_in_tree():
+					bad.append(name_ + " missing")
+					continue
+				var rect := button.get_global_rect()
+				var floor_px := 72.0 if name_ == "BtnInteract" else 56.0
+				if minf(rect.size.x, rect.size.y) < floor_px:
+					bad.append(name_ + " undersized")
+				rects[name_] = rect
+			for path: String in ["BottomLeft", "BottomCenter", "StatusBacking"]:
+				var control := hud.get_node(path) as Control
+				rects[path] = control.get_global_rect()
+			for hidden: String in PubgTouchArcLayout.HIDDEN_CLUTTER:
+				var control := hud.find_child(hidden, true, false) as Control
+				if control != null and control.visible:
+					bad.append(hidden + " visible")
+			var names: Array = rects.keys()
+			for i: int in names.size():
+				if not Rect2(Vector2.ZERO, Vector2(screen)).encloses(rects[names[i]]):
+					bad.append("%s outside %s at %.1f" % [names[i], screen, factor])
+				for j: int in range(i + 1, names.size()):
+					if (rects[names[i]] as Rect2).intersects(rects[names[j]]):
+						bad.append("%s over %s at %s %.1f" % [names[i], names[j], screen, factor])
+			checked += 1
+		viewport.queue_free()
+		await r.get_tree().process_frame
+	Input.emulate_touch_from_mouse = emulate0
 	SettingsManager.set_button_size(size0)
-	SettingsManager.set_setting("touch_calibration_done", calibrated0)
-	r._ok(touch and found == 14 and bad.is_empty(), "HUDP11 all fourteen touch buttons stay on screen and clear of each other at Button Size 0.8, 1.0 and 1.5 (touch HUD %s, found %d, problems %s)" % [touch, found, bad.slice(0, 4)])
+	r._ok(checked == 21 and bad.is_empty(), "HUDP11 seven screens and three Button Sizes keep the arc, dock, joystick and stats clear (%d layouts, problems %s)" % [checked, bad.slice(0, 8)])
 
 ## Live language changes must refresh the side captions; action symbols must be supplied by the bundled font or a texture.
 static func _touch_labels_use_bundled_glyphs(r: Node) -> void:

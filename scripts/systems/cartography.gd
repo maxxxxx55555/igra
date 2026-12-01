@@ -140,7 +140,10 @@ func _ground_reach(glow: OmniLight3D, spot: SpotLight3D, height: float) -> float
 	return reach
 
 func _clear(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, exclude: Array[RID] = []) -> bool:
-	return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF, exclude)).is_empty()
+	var optical_exclude := exclude.duplicate()
+	for cap: CollisionObject3D in get_tree().get_nodes_in_group(&"well_enemy_cap"):
+		optical_exclude.append(cap.get_rid())
+	return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF, optical_exclude)).is_empty()
 
 ## The district's own coordinates start at its street builder (each district scene has its own origin).
 func district_origin() -> Vector3:

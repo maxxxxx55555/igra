@@ -1,6 +1,19 @@
 extends Node
 
 signal achievement_unlocked(achievement_id: StringName)
+signal speedrun_medal_awarded(scope: String, tier: String, elapsed_usec: int)
+
+const SPEEDRUN_TIERS: Array[String] = ["gold", "silver", "bronze"]
+const MEDAL_KEYS := {"gold": "SPEEDRUN_GOLD", "silver": "SPEEDRUN_SILVER", "bronze": "SPEEDRUN_BRONZE"}
+const DISTRICT_LIMITS: Array[int] = [150, 240, 360]
+const CITY_LIMITS: Array[int] = [2100, 3000, 4200]
+var _speedrun_bests: Dictionary = {}
+var _speedrun_elapsed_usec: int = 0
+var _speedrun_district_usec: Dictionary = {}
+var _speedrun_completed: Array[String] = []
+var _speedrun_eligible: bool = false
+var _speedrun_clock_anchor: int = 0
+
 
 const ACHIEVEMENTS: Dictionary = {
 	"ach_01": {
@@ -198,6 +211,7 @@ func _load() -> void:
 	if data is Dictionary:
 		_unlocked = data.get("unlocked", {})
 		_progress = data.get("progress", {})
+		_speedrun_bests = _clean_speedrun_times(data.get("speedrun_bests", {}))
 		return
 	if SecurityVault.has_checkpoint(_pref_path) or not FileAccess.file_exists(_pref_path):
 		return
@@ -212,7 +226,7 @@ func _load() -> void:
 		_save()
 
 func _save() -> void:
-	SaveSystem.write_signed(_pref_path, {"unlocked": _unlocked, "progress": _progress})
+	SaveSystem.write_signed(_pref_path, {"unlocked": _unlocked, "progress": _progress, "speedrun_bests": _speedrun_bests})
 
 func is_unlocked(achievement_id: StringName) -> bool:
 	return _unlocked.get(String(achievement_id), false)
@@ -229,6 +243,7 @@ func get_all() -> Array:
 		data["name"] = LocalizationManager.t(String(data.get("name", aid)))
 		data["description"] = LocalizationManager.t(String(data.get("description", "")))
 		result.append(data)
+	result.append_array(_speedrun_entries())
 	return result
 
 func _unlock(achievement_id: StringName) -> void:
@@ -337,6 +352,7 @@ func _on_player_died() -> void:
 ## "Quiet as a Mouse" and "Without a Scratch" ask about one run, but their marks (seen_park, hurt_school) sit in the profile-wide achievements file:
 ## a New Game (SaveSystem.reset_all) starts them empty, or one noticed minute in a first run would forfeit both for good.
 func reset_run_marks() -> void:
+	reset_speedrun()
 	for key in _progress.keys():
 		if String(key).begins_with("seen_") or String(key).begins_with("hurt_"):
 			_progress.erase(key)
@@ -351,6 +367,7 @@ func _on_hallucination() -> void:
 	_check_unlock(&"ach_20", 5)
 
 func _process(delta: float) -> void:
+	_sync_speedrun_clock()
 	if not GameManager.is_playing():
 		return
 	_poll += delta
@@ -363,6 +380,7 @@ func _process(delta: float) -> void:
 
 func _on_district_restored(district_id: StringName, stage: int) -> void:
 	if stage >= 3:
+		_finish_speedrun_district(String(district_id))
 		if district_id == &"park":
 			_check_unlock(&"ach_06", not _progress.has("seen_park"))
 		if district_id == &"school":
@@ -392,6 +410,9 @@ func _on_quest_completed(quest_id: StringName) -> void:
 	_increment_progress(&"ach_13")
 
 func _on_game_won() -> void:
+	_sync_speedrun_clock()
+	if _speedrun_completed.size() == 11 and PowerGrid.all_restored():
+		_record_speedrun("city", _speedrun_elapsed_usec)
 	_check_unlock(&"ach_13", true)
 	for ending in Endings.evaluate():
 		if ending.get("id", "") == "truth":
@@ -429,3 +450,125 @@ func _all_docs_collected() -> bool:
 	if not pt:
 		return false
 	return pt.get_found_documents() >= pt.get_total_documents() and pt.get_total_documents() > 0
+
+## Only called from a new game reset. Legacy checkpoints cannot earn instant medals.
+func reset_speedrun() -> void:
+	_speedrun_elapsed_usec = 0
+	_speedrun_district_usec.clear()
+	_speedrun_completed.clear()
+	_speedrun_eligible = true
+	_speedrun_clock_anchor = IntegrityGuard.gameplay_clock_usec
+	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", 0)
+
+func _sync_speedrun_clock() -> void:
+	var clock: int = IntegrityGuard.gameplay_clock_usec
+	if clock < _speedrun_clock_anchor:
+		_speedrun_eligible = false
+	var elapsed := maxi(0, clock - _speedrun_clock_anchor)
+	_speedrun_clock_anchor = clock
+	if not _speedrun_eligible:
+		return
+	if int(SecurityVault.get_guarded_float(&"runtime_speedrun_usec", float(_speedrun_elapsed_usec))) != _speedrun_elapsed_usec or IntegrityGuard.tampered:
+		_speedrun_eligible = false
+		return
+	_speedrun_elapsed_usec += elapsed
+	var district := String(DistrictManager.current_district)
+	if DistrictManager.DISTRICTS.has(district) and not _speedrun_completed.has(district):
+		_speedrun_district_usec[district] = int(_speedrun_district_usec.get(district, 0)) + elapsed
+	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", _speedrun_elapsed_usec)
+
+func speedrun_to_dict() -> Dictionary:
+	_sync_speedrun_clock()
+	return {"rev": 1, "run_id": SaveSystem.get_run_id(), "eligible": _speedrun_eligible,
+		"elapsed_usec": _speedrun_elapsed_usec, "district_usec": _speedrun_district_usec.duplicate(),
+		"completed": _speedrun_completed.duplicate()}
+
+func speedrun_from_dict(raw: Variant) -> void:
+	_speedrun_eligible = false
+	_speedrun_elapsed_usec = 0
+	_speedrun_district_usec.clear()
+	_speedrun_completed.clear()
+	_speedrun_clock_anchor = IntegrityGuard.gameplay_clock_usec
+	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", 0.0)
+	if not raw is Dictionary or int(raw.get("rev", 0)) != 1 or raw.get("run_id", "") != SaveSystem.get_run_id():
+		SecurityVault.set_guarded_float(&"runtime_speedrun_usec", 0)
+		return
+	var value: Variant = raw.get("elapsed_usec", -1)
+	if not (value is int or value is float) or not is_finite(float(value)) or float(value) < 0.0 or float(value) > 604800000000.0:
+		return
+	_speedrun_elapsed_usec = int(value)
+	_speedrun_district_usec = _clean_speedrun_times(raw.get("district_usec", {}))
+	var completed: Variant = raw.get("completed", [])
+	if not completed is Array:
+		return
+	for district: Variant in completed:
+		if district is String and DistrictManager.DISTRICTS.has(district) and not _speedrun_completed.has(district):
+			_speedrun_completed.append(district)
+	_speedrun_eligible = bool(raw.get("eligible", false)) and not IntegrityGuard.tampered
+	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", _speedrun_elapsed_usec)
+
+func _clean_speedrun_times(raw: Variant) -> Dictionary:
+	var clean := {}
+	if raw is Dictionary:
+		for scope: Variant in raw:
+			if scope is String and (scope == "city" or DistrictManager.DISTRICTS.has(scope)):
+				var value: Variant = raw[scope]
+				if (value is int or value is float) and is_finite(float(value)) and float(value) >= 0.0 and float(value) <= 604800000000.0:
+					clean[scope] = int(value)
+	return clean
+
+static func speedrun_tier(elapsed_usec: int, city: bool = false) -> String:
+	if elapsed_usec <= 0:
+		return ""
+	var limits := CITY_LIMITS if city else DISTRICT_LIMITS
+	for index in limits.size():
+		if elapsed_usec <= limits[index] * 1000000:
+			return SPEEDRUN_TIERS[index]
+	return ""
+
+func _finish_speedrun_district(district: String) -> void:
+	_sync_speedrun_clock()
+	if not _speedrun_eligible or _speedrun_completed.has(district) or not _speedrun_district_usec.has(district):
+		return
+	_speedrun_completed.append(district)
+	_record_speedrun(district, int(_speedrun_district_usec[district]))
+
+func _record_speedrun(scope: String, elapsed_usec: int) -> void:
+	var tier := speedrun_tier(elapsed_usec, scope == "city")
+	if tier.is_empty() or not _speedrun_eligible or IntegrityGuard.tampered or not NewGamePlus.get_modifier_toggle("achievements", true):
+		return
+	if _speedrun_bests.has(scope) and int(_speedrun_bests[scope]) <= elapsed_usec:
+		return
+	_speedrun_bests[scope] = elapsed_usec
+	_save()
+	speedrun_medal_awarded.emit(scope, tier, elapsed_usec)
+	var path := "res://assets/audio/ui/" + "sfx_speedrun_medal_unlock.ogg"
+	if not ResourceLoader.exists(path):
+		path = "res://assets/audio/sfx/" + "ui_achievement.ogg"
+	if ResourceLoader.exists(path):
+		AudioManager.play_sfx(load(path) as AudioStream, -8.0)
+	EventBus.inventory_notice.emit(speedrun_summary(scope))
+
+func speedrun_summary(scope: String) -> String:
+	var elapsed_usec := int(_speedrun_bests.get(scope, 0))
+	var tier := speedrun_tier(elapsed_usec, scope == "city")
+	if tier.is_empty():
+		return ""
+	var seconds := ceili(float(elapsed_usec) / 1000000.0)
+	return LocalizationManager.tf("SPEEDRUN_SPLIT", [LocalizationManager.t(MEDAL_KEYS[tier]), "%02d:%02d" % [seconds / 60, seconds % 60]])
+
+func _speedrun_entries() -> Array:
+	var entries: Array = []
+	var scopes: Array = DistrictManager.DISTRICTS.duplicate()
+	scopes.append("city")
+	for scope: String in scopes:
+		var elapsed_usec := int(_speedrun_bests.get(scope, 0))
+		var best_tier := speedrun_tier(elapsed_usec, scope == "city")
+		var scope_name := LocalizationManager.t("SPEEDRUN_CITY" if scope == "city" else "DISTRICT_NAME_" + scope.to_upper())
+		for index in SPEEDRUN_TIERS.size():
+			var tier := SPEEDRUN_TIERS[index]
+			var unlocked := not best_tier.is_empty() and SPEEDRUN_TIERS.find(best_tier) <= index
+			entries.append({"id": "speedrun_" + tier + "_" + scope, "name": scope_name + " · " + LocalizationManager.t(MEDAL_KEYS[tier]),
+				"description": speedrun_summary(scope) if unlocked else LocalizationManager.tf("SPEEDRUN_LIMIT", [(CITY_LIMITS if scope == "city" else DISTRICT_LIMITS)[index]]),
+				"badge": "res://assets/textures/badges/badge_speedrun_%s_128.webp" % tier, "secret": false, "unlocked": unlocked})
+	return entries

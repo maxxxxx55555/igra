@@ -59,6 +59,8 @@ func _build_wet_night() -> void:
 	var stream := load(WET_NIGHT_PATH) as AudioStream
 	if stream == null:
 		return
+	if stream is AudioStreamOggVorbis:
+		(stream as AudioStreamOggVorbis).loop = true
 	if stream is AudioStreamWAV:
 		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
 	_wet_night = AudioStreamPlayer.new()
@@ -75,10 +77,9 @@ func _on_district(id: StringName) -> void:
 		return
 	if not DistrictThemes.has(id):
 		return
-	var t: Dictionary = DistrictThemes.get_theme(id)
-	_target_fog = t.get("fog", Color.BLACK)
-	_target_sky = t.get("sky", Color.BLACK)
-	_target_ambient = t.get("ambient", Color.BLACK)
+	_target_fog = Color(0.025, 0.040, 0.052)
+	_target_sky = Color(0.012, 0.018, 0.024)
+	_target_ambient = Color(0.032, 0.048, 0.060)
 
 func _update_detail_bed(id: StringName) -> void:
 	if id == _detail_district:
@@ -101,7 +102,17 @@ func _update_detail_bed(id: StringName) -> void:
 	_detail_player.volume_db = DETAIL_BASE_DB + float(beds[file])
 	_detail_player.play()
 
+func _exit_tree() -> void:
+	for player: AudioStreamPlayer in [_wet_night, _detail_player]:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null
+
 func _process(delta: float) -> void:
+	if is_instance_valid(_wet_night):
+		_wet_night.stream_paused = not GameManager.is_playing() or get_tree().paused
+		if GameManager.is_playing() and not _wet_night.playing:
+			_wet_night.play()
 	if _env == null:
 		return
 	var k: float = clamp(delta * _lerp_speed, 0.0, 1.0)

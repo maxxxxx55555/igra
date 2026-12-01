@@ -3,7 +3,7 @@ shader_type canvas_item;
 // Clean cinematic night grading matched to main menu streetlamp art:
 // Deep cool-charcoal shadows, rich sodium-amber pools, soft vignette, ultra-fine grain (no static noise).
 
-uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
 uniform float grain_amount : hint_range(0.0, 0.02) = 0.0045;
 uniform float vignette_strength : hint_range(0.0, 0.55) = 0.24;
 uniform float grade_strength : hint_range(0.0, 1.0) = 0.42;

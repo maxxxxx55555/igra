@@ -5,8 +5,8 @@ const WEATHER_COUNT: int = 5
 ## поэтому это ключи локализации, а не русские строки (языков в игре 13).
 const NAME_KEYS := ["WEATHER_CLEAR", "WEATHER_RAIN", "WEATHER_FOG", "WEATHER_STORM", "WEATHER_WIND"]
 const FOG_STRENGTH := { Weather.CLEAR: 0.0, Weather.RAIN: 0.25, Weather.FOG: 0.7, Weather.STORM: 0.55, Weather.WIND: 0.1 }
-const RAIN_STRENGTH := { Weather.CLEAR: 0.0, Weather.RAIN: 0.7, Weather.FOG: 0.0, Weather.STORM: 1.0, Weather.WIND: 0.2 }
-var current: int = Weather.CLEAR
+const RAIN_STRENGTH := { Weather.CLEAR: 0.0, Weather.RAIN: 0.8, Weather.FOG: 0.0, Weather.STORM: 1.0, Weather.WIND: 0.2 }
+var current: int = Weather.RAIN
 var _timer: float = 0.0
 var _lang_connected: bool = false
 @export var change_interval: float = 45.0
@@ -39,10 +39,12 @@ func _on_language_changed(_lang: String) -> void:
 	_emit()
 
 func _process(delta: float) -> void:
+	if not GameManager.is_playing() or get_tree().paused:
+		return
 	_timer -= delta
 	if _timer <= 0.0:
 		_timer = change_interval
-		current = randi() % WEATHER_COUNT
+		current = Weather.RAIN if randf() < 0.7 else Weather.STORM
 		_emit()
 func _emit() -> void:
 	EventBus.weather_changed.emit(current, LocalizationManager.t(NAME_KEYS[current]), FOG_STRENGTH[current], RAIN_STRENGTH[current])

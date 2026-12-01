@@ -327,14 +327,32 @@ func _batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: A
 
 ## Last of the placements, so none that the seeded stream made before it moves; a cover is left out where a pickup or a hiding place is near.
 func _add_manholes() -> void:
+	var materials: Dictionary = _MANHOLE.make_well_materials()
+	var wells: Array[Dictionary] = []
 	for i in MANHOLES:
-		var at: Vector3 = _solid_spot(_road_spot(_rng.randi_range(0, 3), _grid * 0.5, _rng.randf_range(-5.0, 5.0), _rng.randf_range(-1.6, 1.6)))
+		var at := Vector3.INF
+		for attempt in 8:
+			at = _solid_spot(_road_spot(_rng.randi_range(0, 3), _grid * 0.5, _rng.randf_range(-5.0, 5.0), _rng.randf_range(-1.2, 1.2)))
+			var clear_ring := at != Vector3.INF
+			if clear_ring and (i == 1 or i == 3):
+				for other: Vector2 in _clear:
+					clear_ring = clear_ring and other.distance_to(Vector2(at.x, at.z)) >= 4.5
+			if clear_ring and Vector2(at.x + 8.0, at.z + 8.0).length() > 6.0:
+				break
+			at = Vector3.INF
 		if at == Vector3.INF:
 			continue
 		var cover: Node3D = _MANHOLE.new()
 		cover.name = "Manhole%d" % i
+		cover.open_well = i == 1 or i == 3
+		cover.well_materials = materials
 		cover.position = at
 		add_child(cover)
+		_clear.append(Vector2(at.x, at.z))
+		if cover.open_well:
+			wells.append({"root": cover})
+	if not wells.is_empty():
+		EnterableBuildingBuilder.batch_visuals(self, wells)
 
 func _add_fog() -> void:
 	if not FOG_DISTRICTS.has(_district_id) or int(SettingsManager.get_setting("graphics_tier", 2)) < 1:

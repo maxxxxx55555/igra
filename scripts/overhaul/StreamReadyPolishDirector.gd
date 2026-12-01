@@ -4,6 +4,7 @@ const FADE := Color("#060f13")
 const BRASS := Color("#c9a24a")
 var _curtain := ColorRect.new()
 var _card := Label.new()
+var _medal := SpeedrunBadge.new()
 var _tween: Tween
 var _charge := 1.0
 var _lamp: Node3D
@@ -35,7 +36,10 @@ func _ready() -> void:
 	center.add_child(plaque)
 	_card.add_theme_color_override("font_color",BRASS)
 	_card.add_theme_font_size_override("font_size", 30)
-	plaque.add_child(_card)
+	var content := VBoxContainer.new()
+	plaque.add_child(content)
+	content.add_child(_card)
+	content.add_child(_medal)
 	EventBus.player_battery_changed.connect(_on_charge)
 
 func transition(index: int, enter: Callable) -> void:
@@ -48,6 +52,7 @@ func transition(index: int, enter: Callable) -> void:
 	if tension != null:
 		mutator_name = String(tension.call("get_mutator_display_name_for", index))
 	_card.text = district_name if mutator_name.is_empty() else "%s  ·  %s" % [district_name, mutator_name]
+	_medal.show_scope(String(DistrictManager.current_district))
 	_curtain.show()
 	_curtain.modulate.a = 0.0
 	var fade_time := 0.0 if SettingsManager.get_setting("reduce_ui_motion", false) else 0.18

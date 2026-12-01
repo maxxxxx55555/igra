@@ -449,4 +449,6 @@ func _create_collision(first: Vector3, road: Dictionary, steps: int, surface: St
 	shape.shape = box
 	shape.set_meta(&"surface", surface)  # what the footsteps sound like (footstep_system.gd)
 	shape.position = first + (Vector3.RIGHT if horizontal else Vector3.BACK) * (length - tile_size) * 0.5
+	# Keep the thick collider below the rendered road surface.
+	shape.position.y += (TILE_THICKNESS - box.size.y) * 0.5
 	_collision.add_child(shape)

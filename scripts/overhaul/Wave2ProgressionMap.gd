@@ -43,10 +43,10 @@ const CITY_NODE_UV: Array[Vector2] = [
 
 var _world_min: Vector2 = Vector2(-60.0, -60.0)
 var _world_max: Vector2 = Vector2(60.0, 60.0)
-var _fog_cells: PackedByteArray = PackedByteArray()
-var _fog_img: Image = null
-var _fog_tex: ImageTexture = null
-var _fog_dirty: bool = true
+var _blueprint := ProgressiveBlueprint.new()
+var _zoom: float = 1.0
+var _pan := Vector2.ZERO
+var _touches: Dictionary = {}
 
 var _buildings: Array[Rect2] = []
 var _lit_lamps: Array[Vector2] = []
@@ -84,10 +84,9 @@ var _district_buttons: Array[Button] = []
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 95
-	_fog_cells.resize(FOG_GRID_RES * FOG_GRID_RES)
-	_fog_cells.fill(0)
-	_init_fog_texture()
+	add_to_group(&"progressive_map")
 	_build_ui()
 	_layout_safe_area()
 	if get_viewport() != null and not get_viewport().size_changed.is_connected(_layout_safe_area):
@@ -105,28 +104,11 @@ func _ready() -> void:
 	refresh_localization()
 
 
-func _init_fog_texture() -> void:
-	_fog_img = Image.create(FOG_GRID_RES, FOG_GRID_RES, false, Image.FORMAT_RGBA8)
-	_fog_img.fill(Color(COL_FOG_UNSEEN.r, COL_FOG_UNSEEN.g, COL_FOG_UNSEEN.b, 1.0))
-	_fog_tex = ImageTexture.create_from_image(_fog_img)
-	_fog_dirty = false
-
-
-func _sync_fog_texture() -> void:
-	if not _fog_dirty or _fog_img == null:
-		return
-	for gz in range(FOG_GRID_RES):
-		var row_off: int = gz * FOG_GRID_RES
-		for gx in range(FOG_GRID_RES):
-			var v: float = float(_fog_cells[row_off + gx]) / 255.0
-			var c: Color = COL_FOG_UNSEEN.lerp(COL_LIT_GROUND, v)
-			c.a = 1.0
-			_fog_img.set_pixel(gx, gz, c)
-	if _fog_tex == null:
-		_fog_tex = ImageTexture.create_from_image(_fog_img)
-	else:
-		_fog_tex.update(_fog_img)
-	_fog_dirty = false
+func _exit_tree() -> void:
+	UIManager._open_blocking.erase(&"progressive_map")
+	if _is_full_open and GameManager.is_playing() and not UIManager.is_hud_blocked():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		EventBus.hud_visibility_changed.emit(true)
 
 
 func _notification(what: int) -> void:
@@ -153,8 +135,8 @@ func configure_district(district_index: int, world_min_xz: Vector2, world_max_xz
 	_exit_gate_pos = gate_xz
 	_exit_gate_exists = has_gate
 	_exit_gate_unlocked = false
-	_fog_cells.fill(0)
-	_fog_dirty = true
+	_zoom = 1.0
+	_pan = Vector2.ZERO
 	refresh_localization()
 	_redraw_all()
 
@@ -174,10 +156,6 @@ func update_player_illumination(player_world_pos: Vector3, player_yaw_rad: float
 	_player_xz = Vector2(player_world_pos.x, player_world_pos.z)
 	_player_yaw = player_yaw_rad
 	_has_player_pose = true
-	if flashlight_on and flashlight_range_m > 0.0:
-		var forward := Vector2(-sin(player_yaw_rad), -cos(player_yaw_rad))
-		var origin := _player_xz if not lamp_origin.is_finite() else Vector2(lamp_origin.x, lamp_origin.z)
-		reveal_circle(origin, flashlight_range_m, forward, cos(deg_to_rad(half_angle_degrees)))
 	_redraw_all()
 
 
@@ -194,56 +172,22 @@ func register_lit_streetlight(lamp_world_pos: Vector3, light_radius_m: float = 9
 		if existing.distance_squared_to(pt) < 1.0:
 			return
 	_lit_lamps.append(pt)
-	reveal_circle(pt, light_radius_m)
 	_redraw_all()
-
-
-func reveal_circle(center_xz: Vector2, radius_m: float, forward := Vector2.ZERO, min_dot := -1.0) -> void:
-	var span: Vector2 = _world_max - _world_min
-	if span.x <= 0.1 or span.y <= 0.1 or radius_m <= 0.2:
-		return
-	var gx_min: int = clampi(int(floorf(((center_xz.x - radius_m - _world_min.x) / span.x) * float(FOG_GRID_RES))), 0, FOG_GRID_RES - 1)
-	var gx_max: int = clampi(int(ceilf(((center_xz.x + radius_m - _world_min.x) / span.x) * float(FOG_GRID_RES))), 0, FOG_GRID_RES - 1)
-	var gz_min: int = clampi(int(floorf(((center_xz.y - radius_m - _world_min.y) / span.y) * float(FOG_GRID_RES))), 0, FOG_GRID_RES - 1)
-	var gz_max: int = clampi(int(ceilf(((center_xz.y + radius_m - _world_min.y) / span.y) * float(FOG_GRID_RES))), 0, FOG_GRID_RES - 1)
-
-	var changed: bool = false
-	for gz in range(gz_min, gz_max + 1):
-		var wz: float = _world_min.y + ((float(gz) + 0.5) / float(FOG_GRID_RES)) * span.y
-		var row_off: int = gz * FOG_GRID_RES
-		for gx in range(gx_min, gx_max + 1):
-			var wx: float = _world_min.x + ((float(gx) + 0.5) / float(FOG_GRID_RES)) * span.x
-			var dx: float = wx - center_xz.x
-			var dz: float = wz - center_xz.y
-			var dist: float = sqrt(dx * dx + dz * dz)
-			if dist >= radius_m:
-				continue
-			var ang_w: float = 1.0
-			if forward != Vector2.ZERO and dist > 0.25:
-				var dp: float = Vector2(dx / dist, dz / dist).dot(forward)
-				if dp < min_dot - 0.14:
-					continue
-				ang_w = clampf((dp - (min_dot - 0.14)) / 0.18, 0.0, 1.0)
-			# Smooth radial falloff (eliminates blocky staircase fog edges & dark oval holes!)
-			var t: float = clampf(dist / radius_m, 0.0, 1.0)
-			var falloff: float = (1.0 - t * t * (3.0 - 2.0 * t)) * ang_w
-			var val_byte: int = clampi(int(roundf(falloff * 255.0)), 0, 255)
-			if val_byte > _fog_cells[row_off + gx]:
-				_fog_cells[row_off + gx] = val_byte
-				changed = true
-	if changed:
-		_fog_dirty = true
 
 
 func toggle_full_map() -> void:
 	if _is_full_open:
 		close_full_map()
 	else:
-		open_full_map(1)
+		open_full_map(0)
 
 
-func open_full_map(default_tab: int = 1) -> void:
+func open_full_map(default_tab: int = 0) -> void:
+	if not GameManager.is_playing() or UIManager.is_hud_blocked():
+		return
 	_is_full_open = true
+	UIManager._open_blocking.append(&"progressive_map")
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_active_tab = clampi(default_tab, 0, 1)
 	if _overlay_root != null:
 		_overlay_root.visible = true
@@ -261,6 +205,10 @@ func open_full_map(default_tab: int = 1) -> void:
 
 func close_full_map() -> void:
 	_is_full_open = false
+	UIManager._open_blocking.erase(&"progressive_map")
+	if GameManager.is_playing() and UIManager._open_blocking.is_empty():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_touches.clear()
 	if _overlay_root != null:
 		_overlay_root.visible = false
 	if _mini_btn != null:
@@ -268,7 +216,7 @@ func close_full_map() -> void:
 	if _mini_title != null:
 		_mini_title.visible = true
 	if EventBus != null and EventBus.has_signal(&"hud_visibility_changed"):
-		EventBus.hud_visibility_changed.emit(true)
+		EventBus.hud_visibility_changed.emit(not UIManager.is_hud_blocked())
 	_sync_minimap_visibility()
 	map_closed.emit()
 
@@ -315,6 +263,10 @@ func _build_ui() -> void:
 	_mini_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_mini_canvas.draw.connect(_draw_minimap)
 	_mini_btn.add_child(_mini_canvas)
+	var mask := ShaderMaterial.new()
+	mask.shader = load(Ref3HudDirector.RADAR_MASK_SHADER) as Shader
+	_mini_canvas.material = mask
+	_mini_canvas.clip_contents = true
 
 	_mini_title = Label.new()
 	_mini_title.name = "MinimapDistrictLabel"
@@ -322,7 +274,11 @@ func _build_ui() -> void:
 	_mini_title.add_theme_font_size_override("font_size", 11)
 	_mini_title.add_theme_color_override("font_color", COL_AMBER)
 	_mini_title.add_theme_color_override("font_outline_color", COL_BG_DEEP)
-	_mini_title.add_theme_constant_override("outline_size", 3)
+	_mini_title.add_theme_constant_override("outline_size", 0)
+	_mini_title.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+	var title_backing := StyleBoxFlat.new()
+	title_backing.bg_color = Color(COL_BG_DEEP, 0.86)
+	_mini_title.add_theme_stylebox_override("normal", title_backing)
 	_mini_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_mini_title)
 
@@ -367,15 +323,15 @@ func _build_ui() -> void:
 	_title_lbl.add_theme_color_override("font_color", COL_AMBER)
 	header.add_child(_title_lbl)
 
-	_tab_city_btn = _make_action_btn(160.0, 40.0)
+	_tab_city_btn = _make_action_btn(160.0, 56.0)
 	_tab_city_btn.pressed.connect(func() -> void: _set_tab(1))
 	header.add_child(_tab_city_btn)
 
-	_tab_district_btn = _make_action_btn(160.0, 40.0)
+	_tab_district_btn = _make_action_btn(160.0, 56.0)
 	_tab_district_btn.pressed.connect(func() -> void: _set_tab(0))
 	header.add_child(_tab_district_btn)
 
-	_close_btn = _make_action_btn(110.0, 40.0)
+	_close_btn = _make_action_btn(110.0, 56.0)
 	_close_btn.pressed.connect(close_full_map)
 	header.add_child(_close_btn)
 
@@ -387,6 +343,7 @@ func _build_ui() -> void:
 	_full_canvas.clip_contents = true
 	_full_canvas.draw.connect(_draw_full_map)
 	_full_canvas.resized.connect(_position_city_buttons)
+	_full_canvas.gui_input.connect(_on_map_input)
 	vbox.add_child(_full_canvas)
 
 	_district_buttons.clear()
@@ -516,81 +473,39 @@ func _redraw_all() -> void:
 
 
 func _draw_minimap() -> void:
-	if _mini_canvas == null:
+	if _mini_canvas != null:
+		(_mini_canvas.material as ShaderMaterial).set_shader_parameter("mask_size", _mini_canvas.size)
+		_draw_district_fog_view(_mini_canvas, Rect2(Vector2.ZERO, _mini_canvas.size), true)
+
+func _on_map_input(event: InputEvent) -> void:
+	if _active_tab != 0:
 		return
-	var sz: Vector2 = _mini_canvas.size
-	var center: Vector2 = sz * 0.5
-	var radius: float = minf(sz.x, sz.y) * 0.5 - 3.0
-	if radius < 16.0:
-		return
-
-	var scale_px := (radius - 6.0) / 36.0
-	var reference := _player_xz if _has_player_pose else (_world_min + _world_max) * 0.5
-	var revealed_rects: Array[Rect2] = []
-	for building: Rect2 in _buildings:
-		var building_center := building.get_center()
-		if not _is_world_point_revealed(building_center):
-			continue
-		var relative := (building_center - reference) * scale_px
-		var building_size := building.size * scale_px
-		if (relative.abs() + building_size * 0.5).length() > radius - 3.0:
-			continue
-		revealed_rects.append(Rect2(center + relative - building_size * 0.5, building_size))
-	var lamp_points := PackedVector2Array()
-	for lamp: Vector2 in _lit_lamps:
-		var relative := (lamp - reference) * scale_px
-		if relative.length() <= radius - 8.0:
-			lamp_points.append(center + relative)
-	_cache_minimap_layers(sz, center, radius, revealed_rects, lamp_points)
-	if _mini_base != null:
-		_mini_canvas.draw_texture(_mini_base, Vector2.ZERO)
-	_draw_player_arrow(_mini_canvas, center, _player_yaw, 6.5)
-	if _mini_bezel != null:
-		_mini_canvas.draw_texture(_mini_bezel, Vector2.ZERO)
-	var font: Font = ThemeDB.fallback_font
-	if font != null:
-		_mini_canvas.draw_string(font, center + Vector2(-4.0, -(radius - 13.0)), "N", HORIZONTAL_ALIGNMENT_LEFT, 16.0, 10, COL_AMBER)
-
-
-func _cache_minimap_layers(sz: Vector2, center: Vector2, radius: float, rects: Array[Rect2], lamps: PackedVector2Array) -> void:
-	# The fixed compass and revealed architecture change less often than the arrow.
-	# Rasterize them only when their geometry changes, keeping their original order.
-	var key := hash([sz, rects, lamps])
-	if key == _mini_layer_key and _mini_base != null:
-		return
-	_mini_layer_key = key
-	var header := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d">' % [ceili(sz.x), ceili(sz.y)]
-	var base := header
-	base += '<circle cx="%f" cy="%f" r="%f" fill="#000000" fill-opacity="0.55"/>' % [center.x, center.y, radius + 2.0]
-	base += '<circle cx="%f" cy="%f" r="%f" fill="#060f13" fill-opacity="0.90"/>' % [center.x, center.y, radius]
-	base += '<circle cx="%f" cy="%f" r="%f" fill="none" stroke="#5a4a2a" stroke-opacity="0.22"/>' % [center.x, center.y, radius * 0.55]
-	base += '<path d="M %f %f H %f M %f %f V %f" fill="none" stroke="#5a4a2a" stroke-opacity="0.16"/>' % [center.x - radius + 6.0, center.y, center.x + radius - 6.0, center.x, center.y - radius + 6.0, center.y + radius - 6.0]
-	for rect: Rect2 in rects:
-		base += '<rect x="%f" y="%f" width="%f" height="%f" fill="#%s" fill-opacity="%f" stroke="#%s" stroke-opacity="%f"/>' % [rect.position.x, rect.position.y, rect.size.x, rect.size.y, COL_BLDG_REVEALED.to_html(false), COL_BLDG_REVEALED.a, COL_BLDG_EDGE.to_html(false), COL_BLDG_EDGE.a]
-	for lamp: Vector2 in lamps:
-		base += '<circle cx="%f" cy="%f" r="6" fill="#d4a94e" fill-opacity="0.22"/>' % [lamp.x, lamp.y]
-		base += '<circle cx="%f" cy="%f" r="2" fill="#d4a94e" fill-opacity="0.72"/>' % [lamp.x, lamp.y]
-	_mini_base = _minimap_layer_texture(base + '</svg>')
-	var bezel := header
-	bezel += '<circle cx="%f" cy="%f" r="%f" fill="none" stroke="#5a4a2a" stroke-width="2" stroke-opacity="0.92"/>' % [center.x, center.y, radius]
-	bezel += '<circle cx="%f" cy="%f" r="%f" fill="none" stroke="#d4a94e" stroke-opacity="0.24"/>' % [center.x, center.y, radius - 3.0]
-	for degrees in [0, 90, 180, 270]:
-		var angle := deg_to_rad(float(degrees))
-		var direction := Vector2(sin(angle), -cos(angle))
-		var begin := center + direction * (radius - 5.0)
-		var end := center + direction * (radius + 1.0)
-		var color := COL_AMBER if degrees == 0 else COL_BRONZE
-		bezel += '<path d="M %f %f L %f %f" fill="none" stroke="#%s" stroke-opacity="%f" stroke-width="1.6"/>' % [begin.x, begin.y, end.x, end.y, color.to_html(false), color.a]
-	_mini_bezel = _minimap_layer_texture(bezel + '</svg>')
-
-
-func _minimap_layer_texture(svg: String) -> ImageTexture:
-	var image := Image.new()
-	if image.load_svg_from_string(svg) != OK:
-		push_error("Could not rasterize minimap geometry")
-		return null
-	image.convert(Image.FORMAT_RGBA8)
-	return ImageTexture.create_from_image(image)
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom = clampf(_zoom * 1.12, 0.6, 3.5)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom = clampf(_zoom / 1.12, 0.6, 3.5)
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		_pan += event.relative
+	elif event is InputEventScreenTouch:
+		if event.pressed:
+			_touches[event.index] = event.position
+		else:
+			_touches.erase(event.index)
+	elif event is InputEventScreenDrag:
+		if _touches.size() == 2 and _touches.has(event.index):
+			var keys := _touches.keys()
+			var before: float = Vector2(_touches[keys[0]]).distance_to(_touches[keys[1]])
+			_touches[event.index] = event.position
+			var after: float = Vector2(_touches[keys[0]]).distance_to(_touches[keys[1]])
+			if before > 1.0:
+				_zoom = clampf(_zoom * after / before, 0.6, 3.5)
+		else:
+			_touches[event.index] = event.position
+			_pan += event.relative
+	elif event is InputEventMagnifyGesture:
+		_zoom = clampf(_zoom * event.factor, 0.6, 3.5)
+	_redraw_all()
 
 
 func _draw_full_map() -> void:
@@ -607,97 +522,13 @@ func _draw_full_map() -> void:
 
 
 func _draw_district_fog_view(canvas: Control, rect: Rect2, is_mini: bool) -> void:
-	_sync_fog_texture()
-	canvas.draw_rect(rect, COL_FOG_UNSEEN, true)
-	var span: Vector2 = _world_max - _world_min
-	if span.x <= 0.1 or span.y <= 0.1:
-		return
-
-	# Keep one world-to-pixel scale so light footprints stay proportional.
-	var pixels_per_metre := minf(rect.size.x / span.x, rect.size.y / span.y)
-	var fitted := span * pixels_per_metre
-	rect = Rect2(rect.get_center() - fitted * 0.5, fitted)
-
-	# 1. Smooth linearly-filtered fog-of-war texture (ZERO blocky staircase rectangles!)
-	if _fog_tex != null:
-		canvas.draw_texture_rect(_fog_tex, rect, false)
-
-	# Subtle blueprint coordinate grid
-	for gx in range(1, 12):
-		var x: float = rect.position.x + rect.size.x * (float(gx) / 12.0)
-		canvas.draw_line(Vector2(x, rect.position.y), Vector2(x, rect.end.y), Color(0.45, 0.60, 0.68, 0.06), 1.0)
-	for gy in range(1, 8):
-		var y: float = rect.position.y + rect.size.y * (float(gy) / 8.0)
-		canvas.draw_line(Vector2(rect.position.x, y), Vector2(rect.end.x, y), Color(0.45, 0.60, 0.68, 0.06), 1.0)
-
-	# 2. Architectural building footprints inside illuminated zones ONLY
-	for building: Rect2 in _buildings:
-		var bc: Vector2 = building.get_center()
-		var corners: Array[Vector2] = [
-			bc,
-			building.position,
-			Vector2(building.end.x, building.position.y),
-			Vector2(building.position.x, building.end.y),
-			building.end,
-		]
-		var visible_b: bool = false
-		for pt in corners:
-			if _is_world_point_revealed(pt):
-				visible_b = true
-				break
-		if not visible_b:
-			continue
-		var p0: Vector2 = _world_to_rect(building.position, rect)
-		var p1: Vector2 = _world_to_rect(building.end, rect)
-		var brect := Rect2(p0, p1 - p0)
-		canvas.draw_rect(brect, COL_BLDG_REVEALED, true)
-		canvas.draw_rect(brect, COL_BLDG_EDGE, false, 1.5)
-
-	# 3. Soft smooth streetlamp illumination halos (no blocky cogwheel rings!)
-	for lp: Vector2 in _lit_lamps:
-		if _is_world_point_revealed(lp):
-			var sp: Vector2 = _world_to_rect(lp, rect)
-			canvas.draw_circle(sp, 2.5, Color(COL_AMBER, 0.85))
-
-	# 4. Exit gate indicator (only if illuminated)
-	if _exit_gate_exists and _is_world_point_revealed(_exit_gate_pos):
-		var gp: Vector2 = _world_to_rect(_exit_gate_pos, rect)
-		var hw: float = 5.0 if is_mini else 9.0
-		canvas.draw_line(gp - Vector2(hw, 0.0), gp + Vector2(hw, 0.0), COL_AMBER, 2.2, true)
-
-	# 5. Player amber directional arrow + sight cone
-	if _has_player_pose:
-		var pp: Vector2 = _world_to_rect(_player_xz, rect)
-		_draw_player_arrow(canvas, pp, _player_yaw, 9.0)
-
-	# Clean perimeter frame + north indicator
-	canvas.draw_rect(rect, Color(COL_BRONZE, 0.72), false, 1.0)
-	var font: Font = ThemeDB.fallback_font
-	if font != null:
-		canvas.draw_string(font, Vector2(rect.end.x - 22.0, rect.position.y + 18.0), "N", HORIZONTAL_ALIGNMENT_LEFT, 16.0, 12, COL_AMBER)
-
-
-func _draw_player_arrow(canvas: Control, pos: Vector2, yaw_rad: float, size: float) -> void:
-	var fwd: Vector2 = Vector2(-sin(yaw_rad), -cos(yaw_rad)).normalized()
-	var right: Vector2 = Vector2(-fwd.y, fwd.x)
-	var cone := PackedVector2Array([
-		pos,
-		pos + (fwd * size * 3.0) + (right * size * 1.45),
-		pos + (fwd * size * 3.0) - (right * size * 1.45),
-	])
-	canvas.draw_colored_polygon(cone, Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.16))
-	var tri := PackedVector2Array([
-		pos + fwd * size,
-		pos - fwd * (size * 0.65) + right * (size * 0.62),
-		pos - fwd * (size * 0.28),
-		pos - fwd * (size * 0.65) - right * (size * 0.62),
-	])
-	canvas.draw_colored_polygon(tri, COL_AMBER)
-
-
-func _draw_revealed_edge(canvas: Control, rect: Rect2, start: Vector2, end: Vector2) -> void:
-	if _is_world_point_revealed((start + end) * 0.5):
-		canvas.draw_line(_world_to_rect(start, rect), _world_to_rect(end, rect), COL_BLDG_EDGE, 1.5, true)
+	var origin := Cartography.district_origin()
+	var position_xz := _player_xz - Vector2(origin.x, origin.z)
+	var bounds := Rect2(_world_min - Vector2(origin.x, origin.z), _world_max - _world_min)
+	if is_mini:
+		bounds = Rect2(position_xz - Vector2.ONE * 36.0, Vector2.ONE * 72.0)
+	var pose := Vector3(position_xz.x, _player_yaw, position_xz.y) if _has_player_pose else Vector3.INF
+	_blueprint.draw(canvas, rect, bounds, 1.0 if is_mini else _zoom, Vector2.ZERO if is_mini else _pan, pose)
 
 
 func _draw_city_progression_view(canvas: Control, rect: Rect2) -> void:
@@ -718,22 +549,6 @@ func _draw_city_progression_view(canvas: Control, rect: Rect2) -> void:
 		progress.append(pct)
 	Style3OrganicCityMap.draw_city_map(canvas, rect, _current_district_idx + 1, progress, names, ThemeDB.fallback_font)
 	canvas.draw_rect(rect, Color(COL_BRONZE, 0.72), false, 1.0)
-
-
-func _is_world_point_revealed(pt: Vector2) -> bool:
-	var span: Vector2 = _world_max - _world_min
-	if not Rect2(_world_min, span).has_point(pt):
-		return false
-	var gx: int = clampi(int(floorf(((pt.x - _world_min.x) / span.x) * float(FOG_GRID_RES))), 0, FOG_GRID_RES - 1)
-	var gz: int = clampi(int(floorf(((pt.y - _world_min.y) / span.y) * float(FOG_GRID_RES))), 0, FOG_GRID_RES - 1)
-	return _fog_cells[gz * FOG_GRID_RES + gx] >= 28
-
-
-func _world_to_rect(pt: Vector2, rect: Rect2) -> Vector2:
-	var span: Vector2 = _world_max - _world_min
-	var u: float = clampf((pt.x - _world_min.x) / maxf(0.1, span.x), 0.0, 1.0)
-	var v: float = clampf((pt.y - _world_min.y) / maxf(0.1, span.y), 0.0, 1.0)
-	return Vector2(rect.position.x + u * rect.size.x, rect.position.y + v * rect.size.y)
 
 
 func _make_action_btn(min_w: float, min_h: float) -> Button:

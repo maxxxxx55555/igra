@@ -1,9 +1,9 @@
 extends CanvasLayer
 
-const BAR_W: float = 220.0
-const BAR_H: float = 10.0
-const BAR_ROW_PITCH: float = 40.0
-const BAR_ROW_TOP: float = 28.0
+const BAR_W: float = 174.0
+const BAR_H: float = 3.0
+const BAR_ROW_PITCH: float = 25.0
+const BAR_ROW_TOP: float = 21.0
 ## The flashlight charge is eight segments (ART_UI_STYLE: "segmented scale"); the other rows are slim bars that show while they matter.
 const _PIPS: int = 8
 const _ROWS: int = 5
@@ -47,12 +47,23 @@ class _EyeGauge extends Control:
 ## Unslop: theme vector replacements for the old MS-Paint red-cross fallback.
 class _VectorSlotIcon extends Control:
 	var kind: StringName = &""
-	func _draw() -> void:
-		var half: float = minf(size.x, size.y) * 0.34
+	var _icon: ImageTexture
+	func _ready() -> void:
+		# Rasterize the same theme geometry once, keeping a slot to one draw.
+		var shape: String
+		var color := UnslopVisualTheme.COL_AMBER.to_html(false)
 		if kind == &"medkit":
-			UnslopVisualTheme.draw_medkit_icon(self, size * 0.5, half)
-		elif kind == &"flashlight":
-			UnslopVisualTheme.draw_lantern_icon(self, size * 0.5, half)
+			color = UnslopVisualTheme.COL_BRASS.to_html(false)
+			shape = '<rect x="7.68" y="11.27" width="32.64" height="25.46" stroke-width="1.6"/><rect x="17.15" y="6.86" width="13.70" height="4.41" stroke-width="1.4"/><path d="M16.82 24H31.18 M24 16.82V31.18" stroke-width="2"/>'
+		else:
+			shape = '<path d="M19.43 8.99 A4.57 4.57 0 0 1 28.57 8.99" stroke-width="1.5"/><rect x="16.17" y="14.53" width="15.67" height="19.26" stroke-width="1.6"/><circle cx="24" cy="24.65" r="3.59" fill="#%s" fill-opacity="0.85" stroke="none"/><path d="M13.88 34.77H34.12" stroke-width="1.8"/>' % color
+		var svg := '<svg width="48" height="48" viewBox="0 0 48 48"><g fill="none" stroke="#%s">%s</g></svg>' % [color, shape]
+		var image := Image.new()
+		if image.load_svg_from_string(svg, 2.0) == OK:
+			_icon = ImageTexture.create_from_image(image)
+	func _draw() -> void:
+		if _icon != null:
+			draw_texture_rect(_icon, Rect2(Vector2.ZERO, size), false)
 
 var _vis_gauge: _EyeGauge
 ## Modal isolation: a single dim layer behind UIManager's screens (layer 10).
@@ -291,6 +302,8 @@ func _setup_thermal_comfort() -> void:
 	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	badge.position = _bat_caption.position
 	badge.size = _bat_caption.size
+	badge.add_theme_font_size_override("font_size", 11)
+	_bat_caption.size.x = 80.0
 	$TopLeft/Bat.add_child(badge)
 
 func _setup_status_row() -> void:
@@ -831,6 +844,11 @@ func _apply_button_size() -> void:
 		_apply_touch_arc_layout()
 		return
 	_layout_touch_buttons(factor)
+	if _one_handed():
+		var half_width := get_viewport().get_visible_rect().size.x * 0.5 - _safe_area_inset.x
+		var span := _JOYSTICK_W + _action_extent.x - _TOUCH_LAYOUT.EDGE
+		factor = minf(factor, (half_width - _ONE_HAND_GAP) / span)
+		_layout_touch_buttons(factor)
 	for path in ["BottomLeft", "BottomRight"]:
 		var cluster := get_node_or_null(path) as Control
 		if cluster != null:
@@ -932,8 +950,12 @@ func _apply_touch_arc_layout() -> void:
 	var touch_cluster := get_node_or_null("BottomRight") as Control
 	if touch_cluster == null:
 		return
-	_pubg_layout_report = _PUBG_TOUCH.apply_layout(touch_cluster, vp - Vector2(_safe_area_inset.x + _safe_area_inset.z, _safe_area_inset.y + _safe_area_inset.w), Vector2(_safe_area_inset.x, _safe_area_inset.y))
-	_enforce_action_arc_minimums(vp)
+	_pubg_layout_report = _PUBG_TOUCH.apply_layout(touch_cluster, vp - Vector2(_safe_area_inset.x + _safe_area_inset.z, _safe_area_inset.y + _safe_area_inset.w), Vector2(_safe_area_inset.x, _safe_area_inset.y), float(SettingsManager.get_setting("button_size", 1.0)))
+	var dock := get_node_or_null("BottomCenter") as Control
+	var rects: Dictionary = _pubg_layout_report.get("rects", {})
+	if dock != null and rects.has("BtnInventory"):
+		var backpack: Rect2 = rects["BtnInventory"]
+		dock.global_position.x = minf((vp.x + _safe_area_inset.x - _safe_area_inset.z - dock.size.x) * 0.5, backpack.position.x - 10.0 - dock.size.x)
 	# The module styles every control it places. Mark them so the older Wave 2
 	# skin does not overwrite the new tactical boxes on the next rest pass.
 	for button_name: String in ["BtnAttack", "BtnSprint", "BtnStealth", "BtnInteract", "BtnJump", "BtnFlash",
@@ -948,45 +970,6 @@ func _apply_touch_arc_layout() -> void:
 	Ref3HudDirector.deduplicate_joystick(self, vp, _safe_area_inset)
 	Ref3HudDirector.arrange_ref3_stat_bars(self, vp, _safe_area_inset, true)
 	_style_ref3_touch_buttons()
-
-## Unslop touch spec: the right-hand action arc keeps >=72 px targets. The
-## generator floors several of them at 56, so grow them in place, nudge any
-## rect that touches the fire button radially outward, then clamp to the
-## viewport. Zero overlap with the centre hotbar and screen edges.
-const _ARC_ACTION_MIN: float = 72.0
-
-func _enforce_action_arc_minimums(vp: Vector2) -> void:
-	var attack := find_child("BtnAttack", true, false) as Button
-	if attack == null:
-		return
-	var fire_rect: Rect2 = attack.get_global_rect()
-	var fire_center: Vector2 = fire_rect.position + fire_rect.size * 0.5
-	for button_name: String in ["BtnAttack", "BtnInteract", "BtnMelee", "BtnDodge", "BtnJump", "BtnReload"]:
-		var b := find_child(button_name, true, false) as Button
-		if b == null or not b.is_visible_in_tree():
-			continue
-		var r: Rect2 = b.get_global_rect()
-		if r.size.x >= _ARC_ACTION_MIN and r.size.y >= _ARC_ACTION_MIN:
-			continue
-		var center: Vector2 = r.position + r.size * 0.5
-		var sz := Vector2(maxf(r.size.x, _ARC_ACTION_MIN), maxf(r.size.y, _ARC_ACTION_MIN))
-		b.custom_minimum_size = sz
-		b.size = sz
-		b.global_position = center - sz * 0.5
-		var rect: Rect2 = b.get_global_rect()
-		if rect.intersects(attack.get_global_rect()):
-			var rect_center: Vector2 = rect.position + rect.size * 0.5
-			var dir: Vector2 = (rect_center - fire_center).normalized()
-			for _i in range(8):
-				b.global_position += dir * 4.0
-				if not b.get_global_rect().intersects(attack.get_global_rect()):
-					break
-		rect = b.get_global_rect()
-		var wanted: Vector2 = Vector2(
-			clampf(rect.position.x, 20.0, maxf(20.0, vp.x - rect.size.x - 20.0)),
-			clampf(rect.position.y, 20.0, maxf(20.0, vp.y - rect.size.y - 20.0)))
-		b.global_position += wanted - rect.position
-
 
 ## Wave 3: the AAA plates and icons replace the flat style boxes, so the
 ## buttons have one border, one icon and no text stub (the localized .text
@@ -1173,11 +1156,11 @@ func _add_captions() -> void:
 		lbl.text = d[0]
 		lbl.mouse_filter = 2
 		lbl.add_theme_color_override("font_color", Color(0.541176, 0.541176, 0.521569))
-		lbl.add_theme_font_size_override("font_size", 18)
+		lbl.add_theme_font_size_override("font_size", 12)
 		lbl.add_theme_color_override("font_outline_color", outline_col)
 		lbl.add_theme_constant_override("outline_size", 2)
 		d[1].add_child(lbl)
-		var cap_h: float = maxf(lbl.get_combined_minimum_size().y, 22.0)
+		var cap_h: float = maxf(lbl.get_combined_minimum_size().y, 16.0)
 		lbl.size = Vector2(BAR_W, cap_h)
 		lbl.position = Vector2(0, -cap_h - 2.0)
 		var bar: Control = d[1]
@@ -1185,6 +1168,13 @@ func _add_captions() -> void:
 		bar.offset_top = float(row) * BAR_ROW_PITCH + BAR_ROW_TOP
 		bar.offset_bottom = bar.offset_top + BAR_H
 		bar.offset_right = bar.offset_left + BAR_W
+		for child: Node in bar.get_children():
+			if (child is TextureRect or child is ColorRect) and (String(child.name).ends_with("T") or String(child.name).ends_with("F")):
+				var control := child as Control
+				var width := BAR_W if child is ColorRect else control.size.x
+				control.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+				control.scale = Vector2.ONE
+				control.size = Vector2(width, BAR_H)
 		var icon := bar.get_node_or_null("Icon") as Control
 		if icon != null:
 			icon.offset_top = (BAR_H - 16.0) * 0.5
@@ -1194,11 +1184,12 @@ func _add_captions() -> void:
 			3: _hp_caption = lbl
 			4: _stam_caption = lbl
 	for val: Label in [hp_val, stam_val, bat_val]:
-		val.offset_left = BAR_W + 8.0
-		val.offset_right = BAR_W + 48.0
+		val.offset_left = BAR_W - 38.0
+		val.offset_right = BAR_W
 		val.offset_top = (BAR_H - 24.0) * 0.5
 		val.offset_bottom = val.offset_top + 24.0
-		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		val.add_theme_font_size_override("font_size", 11)
 	_layout_extra_rows(1)
 	var tl: Control = $TopLeft
 	tl.offset_bottom = tl.offset_top + BAR_ROW_TOP + float(_ROWS) * BAR_ROW_PITCH
@@ -1217,9 +1208,9 @@ func _layout_extra_rows(start_row: int) -> void:
 			continue
 		var top := float(row) * BAR_ROW_PITCH + BAR_ROW_TOP
 		# Keep captions and bars on the same readable row grid.
-		caption.add_theme_font_size_override("font_size", 18)
+		caption.add_theme_font_size_override("font_size", 12)
 		caption.add_theme_color_override("font_color", Color(0.541176, 0.541176, 0.521569))
-		var cap_h: float = maxf(caption.get_combined_minimum_size().y, 22.0)
+		var cap_h: float = maxf(caption.get_combined_minimum_size().y, 16.0)
 		caption.offset_left = 0.0
 		caption.offset_right = BAR_W
 		caption.offset_top = top - cap_h - 2.0
@@ -1291,7 +1282,7 @@ func _wake_combat() -> void:
 func _setup_number_fonts() -> void:
 	for lbl in [hp_val, stam_val, bat_val]:
 		lbl.add_theme_color_override("font_color", Color(0.847059, 0.835294, 0.8))
-		lbl.add_theme_font_size_override("font_size", 18)
+		lbl.add_theme_font_size_override("font_size", 12)
 
 func _apply_text_outlines() -> void:
 	var outline_col := Color(0.0235294, 0.0588235, 0.0745098, 1.0)
@@ -1944,6 +1935,13 @@ func _poll_weapon_state() -> void:
 		# leaving the crosshair greyed by an empty magazine that no longer exists.
 		_ammo_current = -1
 		_apply_crosshair_state()
+	var attack := get_node_or_null("BottomRight/BtnAttack") as Control
+	if attack != null and attack.visible != present:
+		attack.visible = present
+		if not present:
+			InputService.attack_held = false
+		if has_touch_ui():
+			_apply_button_size()
 	if present != _weapon_present:
 		_weapon_present = present
 		_apply_ammo_caption()
@@ -2453,6 +2451,8 @@ func _style_ref3_notice_card() -> void:
 		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		notice.add_theme_font_size_override("font_size", 15)
 		notice.add_theme_color_override("font_color", Ref3HudDirector.COL_AMBER)
+		notice.add_theme_constant_override("outline_size", 0)
+		notice.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 
 
 func _style_ref3_touch_buttons() -> void:
@@ -2498,6 +2498,9 @@ func _apply_borderless_style() -> void:
 			var style := MinimalNoSlopHud.make_borderless_hud_style()
 			for state in ["panel", "normal", "pressed", "hover"]:
 				control.add_theme_stylebox_override(state, style)
+	for label: Label in $BottomCenter.find_children("*", "Label", true, false):
+		label.add_theme_constant_override("outline_size", 0)
+		label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	for slot in $BottomCenter.get_children():
 		if slot is Panel:
 			slot.add_theme_stylebox_override("panel", MinimalNoSlopHud.make_hotbar_slot(false))

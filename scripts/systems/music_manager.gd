@@ -290,8 +290,17 @@ func _process(delta: float) -> void:
 	_evaluate()
 
 func _exit_tree() -> void:
+	if _fade != null and _fade.is_valid():
+		_fade.kill()
+	_bed_timer.stop()
+	for child: Node in get_children():
+		if child is AudioStreamPlayer:
+			child.stop()
+			child.stream = null
 	_collect_preloads(true)
 	_cache.clear()
+	_layers.clear()
+	_preload_keep.clear()
 #endregion
 
 #region Public Methods

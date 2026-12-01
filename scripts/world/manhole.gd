@@ -12,7 +12,41 @@ const STEAM_TEXTURE := preload("res://assets/textures/fx/smoke_puff.webp")
 const STEAM_AMOUNT: int = 14
 const STEAM_COLOR := Color(0.72, 0.76, 0.80, 0.30)
 
+@export var open_well: bool = false
+var well_materials: Dictionary = {}
+var _occupant: CharacterBody3D
+var _cap: StaticBody3D
+var _exit_at := Vector3.ZERO
+var _wet_effect: AudioEffectReverb
+var _wet_index: int = -1
+var _spent: bool = false
+const WELL_RADIUS := 1.0
+const BOTTOM := -3.2
+# The player root is the 1.6m capsule center, so its feet need another 0.8m.
+const WELL_FLOOR := BOTTOM - 0.8
+const CUTOUT := preload("res://scripts/world/well_ground_cutout.gd")
+
+class WellInteraction extends Node3D:
+	var stash: bool = false
+	func _ready() -> void:
+		add_to_group(&"interactable")
+	func can_interact() -> bool:
+		var well := get_parent()
+		return is_instance_valid(well._occupant) and (not stash or not well._spent)
+	func interact(_player: Node = null) -> void:
+		if can_interact():
+			if stash:
+				get_parent()._claim_stash()
+			else:
+				get_parent()._climb_out()
+	func interact_prompt() -> String:
+		return LocalizationManager.t("WELL_STASH" if stash else "WELL_CLIMB")
+
 func _ready() -> void:
+	if open_well:
+		_build_well()
+		call_deferred("_carve_ground")
+		return
 	var body := StaticBody3D.new()
 	body.name = "Cover"
 	add_child(body)
@@ -78,3 +112,208 @@ func _steam() -> GPUParticles3D:
 	quad.material = quad_mat
 	steam.draw_pass_1 = quad
 	return steam
+
+static func make_well_materials() -> Dictionary:
+	var brick := StandardMaterial3D.new()
+	brick.roughness = 0.94
+	var sets := preload("res://scripts/world/pbr_sets.gd")
+	sets.apply(brick, "well_brick")
+	if brick.albedo_texture == null:
+		sets.apply(brick, "cracked_concrete")
+	brick.albedo_color = Color(0.34, 0.29, 0.24)
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color(0.15, 0.12, 0.09)
+	iron.metallic = 0.65
+	iron.roughness = 0.72
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.028, 0.045, 0.05)
+	water.roughness = 0.24
+	return {&"brick": brick, &"iron": iron, &"water": water}
+
+func _build_well() -> void:
+	add_to_group(&"open_well")
+	if well_materials.is_empty():
+		well_materials = make_well_materials()
+	var batch := NativePbrEnterableBuilder._MeshBatcher.new()
+	var walls := StaticBody3D.new()
+	walls.name = "ShaftWalls"
+	add_child(walls)
+	for index in 24:
+		var angle := TAU * float(index) / 24.0
+		var direction := Vector3(sin(angle), 0.0, cos(angle))
+		var rotation_degrees := Vector3(0.0, rad_to_deg(angle), 0.0)
+		var wall_at := direction * 1.14 + Vector3(0, -1.96, 0)
+		var wall_size := Vector3(0.32, 4.08, 0.24)
+		batch.add_box(&"brick", wall_at, wall_size, rotation_degrees)
+		_box(walls, wall_at, wall_size, angle)
+		# Broad iron curb bridges the corners of the ground cut.
+		var curb_at := direction * 1.30 + Vector3(0, ROAD_TOP, 0)
+		var curb_size := Vector3(0.39, 0.07, 0.62)
+		batch.add_box(&"iron", curb_at, curb_size, rotation_degrees)
+		_box(walls, curb_at, curb_size, angle)
+	batch.add_cyl(&"iron", Vector3(1.88, ROAD_TOP + 0.04, 0.0), RADIUS, RADIUS, THICKNESS, Vector3(0, 0, 6))
+	batch.add_cyl(&"water", Vector3(0, WELL_FLOOR + 0.015, 0), 1.02, 1.02, 0.035)
+	for x in [-0.30, 0.30]:
+		batch.add_box(&"iron", Vector3(x, -1.95, 0.86), Vector3(0.05, 4.0, 0.06))
+	for index in 14:
+		batch.add_box(&"iron", Vector3(0, WELL_FLOOR + 0.18 + index * 0.3, 0.82), Vector3(0.65, 0.035, 0.05))
+	batch.add_box(&"iron", Vector3(-0.55, WELL_FLOOR + 0.14, -0.42), Vector3(0.50, 0.28, 0.34))
+	var shadows: Array[StringName] = []
+	batch.commit_all(self, well_materials, shadows, {})
+	_box(walls, Vector3(0, WELL_FLOOR - 0.1, 0), Vector3(2.14, 0.2, 2.14))
+	_cap = StaticBody3D.new()
+	_cap.name = "EnemyFloor"
+	_cap.add_to_group(&"well_enemy_cap")
+	add_child(_cap)
+	_box(_cap, Vector3(0, ROAD_TOP - 0.12, 0), Vector3(2.17, 0.16, 2.17))
+	var trigger := Area3D.new()
+	trigger.name = "FallTrigger"
+	trigger.collision_layer = 0
+	trigger.collision_mask = 1
+	var shape := CollisionShape3D.new()
+	var cylinder := CylinderShape3D.new()
+	cylinder.radius = 0.83
+	cylinder.height = 1.2
+	shape.shape = cylinder
+	shape.position.y = 0.55
+	trigger.add_child(shape)
+	add_child(trigger)
+	trigger.body_entered.connect(_on_well_body)
+	var ladder := WellInteraction.new()
+	ladder.name = "Ladder"
+	ladder.position = Vector3(0, BOTTOM + 0.8, 0.55)
+	add_child(ladder)
+	var stash := WellInteraction.new()
+	stash.stash = true
+	stash.name = "Stash"
+	stash.position = Vector3(-0.55, WELL_FLOOR + 0.4, -0.42)
+	add_child(stash)
+	_spent = ProgressTracker.is_loot_taken(_stash_key())
+
+func _carve_ground() -> void:
+	CUTOUT.carve(self)
+	for player: Node in get_tree().get_nodes_in_group(&"player"):
+		if player is PhysicsBody3D:
+			player.add_collision_exception_with(_cap)
+
+func _box(body: StaticBody3D, at: Vector3, size: Vector3, angle: float = 0.0) -> void:
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	shape.position = at
+	shape.rotation.y = angle
+	shape.set_meta(&"surface", &"metal" if body == _cap else &"concrete")
+	body.add_child(shape)
+
+func _on_well_body(body: Node3D) -> void:
+	if body is CharacterBody3D and body.is_in_group(&"player"):
+		body.add_collision_exception_with(_cap)
+		call_deferred("_fall_in", body)
+
+func _fall_in(player: CharacterBody3D) -> void:
+	if not is_instance_valid(player) or is_instance_valid(_occupant) or not GameManager.is_playing():
+		return
+	_occupant = player
+	_exit_at = player._last_grounded_pos
+	_exit_at = _safe_exit(player)
+	player.set_meta("well_exit_position", _exit_at)
+	player.global_position = global_position + Vector3(0, BOTTOM, 0)
+	player.velocity = Vector3.ZERO
+	player.set_meta("inside_well", true)
+	player.mark_spawn_as_grounded(_exit_at)
+	player.take_damage(12.0)
+	if not SettingsManager.get_setting("reduce_camera_motion", false):
+		player.apply_recoil(0.06)
+	_play_well_sound("sfx_well_splash_fall.ogg", "step_puddle.ogg")
+	var bus := AudioServer.get_bus_index("SFX")
+	if bus >= 0:
+		_wet_effect = AudioEffectReverb.new()
+		_wet_effect.room_size = 0.32
+		_wet_effect.wet = 0.32
+		_wet_index = AudioServer.get_bus_effect_count(bus)
+		AudioServer.add_bus_effect(bus, _wet_effect)
+
+func _climb_out() -> void:
+	if not is_instance_valid(_occupant):
+		return
+	var player := _occupant
+	_occupant = null
+	_exit_at = _safe_exit(player)
+	player.global_position = _exit_at
+	player.velocity = Vector3.ZERO
+	player.mark_spawn_as_grounded(_exit_at)
+	player.set_meta("inside_well", false)
+	player.remove_meta("well_exit_position")
+	player.grant_iframes(1.5)
+	_clear_acoustics()
+	_play_well_sound("sfx_well_climb_ladder.ogg", "step_puddle.ogg")
+
+func _safe_exit(player: CharacterBody3D) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var best := _exit_at
+	var best_clearance := -1.0
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.36
+	shape.height = 1.6
+	for index in 16:
+		var angle := TAU * (index % 8) / 8.0
+		var radius := 2.4 if index < 8 else 4.0
+		var candidate := global_position + Vector3(sin(angle) * radius, 2.0, cos(angle) * radius)
+		var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(candidate, candidate - Vector3.UP * 3.0, 1, [player.get_rid()]))
+		if ground.is_empty():
+			continue
+		candidate.y = Vector3(ground.position).y + 0.86
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = shape
+		query.transform = Transform3D(Basis.IDENTITY, candidate)
+		query.collision_mask = 1
+		query.exclude = [player.get_rid()]
+		if not space.intersect_shape(query, 1).is_empty():
+			continue
+		var clearance := 100.0
+		for enemy: Node3D in get_tree().get_nodes_in_group(&"enemies"):
+			clearance = minf(clearance, enemy.global_position.distance_to(candidate))
+		if clearance > best_clearance:
+			best_clearance = clearance
+			best = candidate
+	return best
+
+func _stash_key() -> String:
+	return String(DistrictManager.current_district) + ":well:" + String(name)
+
+func _claim_stash() -> void:
+	if _spent or not is_instance_valid(_occupant) or ProgressTracker.is_loot_taken(_stash_key()):
+		return
+	_spent = true
+	ProgressTracker.mark_loot_taken(_stash_key())
+	if not InventoryManager.try_add(&"battery", 1):
+		_occupant.add_battery(35.0)
+	if not InventoryManager.try_add(&"medkit", 1):
+		_occupant.heal(20.0)
+	CoinWallet.add(25)
+	ProgressTracker.unlock_doc("doc_engineer_warning")
+	SaveSystem.autosave()
+
+func _play_well_sound(filename: String, fallback: String) -> void:
+	var path := "res://assets/audio/sfx/interact/" + filename
+	if not ResourceLoader.exists(path):
+		path = "res://assets/audio/sfx/" + fallback
+	if ResourceLoader.exists(path):
+		AudioManager.play_sfx(load(path) as AudioStream, -8.0)
+
+func _clear_acoustics() -> void:
+	var bus := AudioServer.get_bus_index("SFX")
+	if bus >= 0 and _wet_index >= 0 and _wet_index < AudioServer.get_bus_effect_count(bus) and AudioServer.get_bus_effect(bus, _wet_index) == _wet_effect:
+		AudioServer.remove_bus_effect(bus, _wet_index)
+	_wet_effect = null
+	_wet_index = -1
+
+func _exit_tree() -> void:
+	if is_instance_valid(_occupant):
+		var offset := _occupant.global_position - global_position
+		if _occupant.get_meta("inside_well", false) and offset.y < -1.0 and Vector2(offset.x, offset.z).length() < 1.5:
+			_climb_out()
+		else:
+			_occupant.set_meta("inside_well", false)
+	_clear_acoustics()

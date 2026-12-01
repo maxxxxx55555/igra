@@ -19,11 +19,13 @@ func _ready() -> void:
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_overlay)
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_overlay.hide()
 
 func fade_to(callback: Callable, duration: float = DEFAULT_DURATION) -> void:
 	if _busy:
 		return
 	_busy = true
+	_overlay.show()
 	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	var tw := create_tween()
 	tw.tween_property(_overlay, "color", Color(0, 0, 0, 1.0), duration).set_ease(Tween.EASE_IN)
@@ -33,17 +35,22 @@ func fade_to(callback: Callable, duration: float = DEFAULT_DURATION) -> void:
 		tw2.tween_property(_overlay, "color", Color(0, 0, 0, 0.0), duration).set_ease(Tween.EASE_OUT)
 		tw2.tween_callback(func() -> void:
 			_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_overlay.hide()
 			_busy = false
 		)
 	)
 
 func fade_in(duration: float = DEFAULT_DURATION) -> void:
+	_overlay.show()
 	_overlay.color = Color(0, 0, 0, 1.0)
 	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	var tw := create_tween()
 	tw.tween_property(_overlay, "color", Color(0, 0, 0, 0.0), duration).set_ease(Tween.EASE_OUT)
-	tw.tween_callback(func() -> void: _overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE)
+	tw.tween_callback(func() -> void:
+		_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_overlay.hide())
 
 func fade_out(duration: float = DEFAULT_DURATION) -> void:
+	_overlay.show()
 	var tw := create_tween()
 	tw.tween_property(_overlay, "color", Color(0, 0, 0, 1.0), duration).set_ease(Tween.EASE_IN)

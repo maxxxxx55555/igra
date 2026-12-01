@@ -439,6 +439,7 @@ func _live_payload() -> Dictionary:
 		"onboard_done": _onboard_done,
 		"run_id": _run_id,
 		"run": GameManager.run_data(),
+		"speedrun": AchievementManager.speedrun_to_dict(),
 	}
 
 ## The vault receipt commits a prepared, signed Continue checkpoint. After a
@@ -554,6 +555,7 @@ func load_all() -> bool:
 	FlashlightUpgradeManager.from_dict(data.get("flashlight", FlashlightUpgradeManager.to_dict()))
 	_onboard_done = bool(data.get("onboard_done", false))
 	_adopt_run_id(data.get("run_id", ""))
+	AchievementManager.speedrun_from_dict(data.get("speedrun", {}))
 	return true
 
 func is_onboard_done() -> bool:
@@ -752,7 +754,10 @@ func _current_district() -> String:
 func _read_player_pos() -> Array:
 	var p := get_tree().get_first_node_in_group("player")
 	if is_instance_valid(p):
-		return [p.global_position.x, p.global_position.y, p.global_position.z]
+		var pos: Vector3 = p.global_position
+		if p.get_meta("inside_well", false):
+			pos = p.get_meta("well_exit_position", pos)
+		return [pos.x, pos.y, pos.z]
 	# No player in the tree (New Game and Continue set PLAYING before the world is built): no position, a load takes the spawn.
 	return []
 
@@ -807,6 +812,7 @@ func save_slot(slot: int) -> bool:
 		"onboard_done": _onboard_done,
 		"run_id": _run_id,
 		"run": GameManager.run_data(),
+		"speedrun": AchievementManager.speedrun_to_dict(),
 		"timestamp": Time.get_unix_time_from_system(),
 		"slot_id": slot,
 	}
@@ -858,6 +864,7 @@ func load_slot(slot: int) -> bool:
 	_last_daily_time = int(data.get("last_daily_time", 0))
 	_onboard_done = bool(data.get("onboard_done", false))
 	_adopt_run_id(data.get("run_id", ""))
+	AchievementManager.speedrun_from_dict(data.get("speedrun", {}))
 
 	# Load skill tree
 	if SkillTreeManager:
