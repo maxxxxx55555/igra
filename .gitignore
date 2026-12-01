@@ -42,6 +42,9 @@ _BACKUPS/
 builds/
 *.bak
 
+# Agent tooling caches (never shipped)
+.opencode/node_modules/
+
 # Build artifacts
 android/build/
 android/.build_version

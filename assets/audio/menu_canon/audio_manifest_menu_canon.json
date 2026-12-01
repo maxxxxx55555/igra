@@ -46,22 +46,22 @@
     {
       "file": "sfx_step_wet_asphalt_02.ogg",
       "channels": 1,
-      "duration_s": 0.34,
-      "peak_dbfs": -4.0,
-      "rms_dbfs": -17.91,
-      "dc_offset": 0.0,
-      "loop_seam": 0.0,
-      "sha256": "62bedff3892330c7444556f948a244c5a98e730afa1e167fdedde68a7ad00e47"
+      "duration_s": 0.335,
+      "peak_dbfs": -2.11,
+      "rms_dbfs": -18.59,
+      "dc_offset": 7.5e-05,
+      "loop_seam": 0.00085,
+      "sha256": "416d12e6af671f0add490466683ad190f4c9c313ca9b9e186ff8a544d8838767"
     },
     {
       "file": "sfx_step_wet_asphalt_03.ogg",
       "channels": 1,
-      "duration_s": 0.34,
-      "peak_dbfs": -4.01,
-      "rms_dbfs": -17.76,
-      "dc_offset": 0.0,
-      "loop_seam": 0.0,
-      "sha256": "052839af50e1b93e7cf0afb65867db768e5a50ddbcf165da9d57066c487b6945"
+      "duration_s": 0.335,
+      "peak_dbfs": -2.42,
+      "rms_dbfs": -17.98,
+      "dc_offset": 0.000159,
+      "loop_seam": 0.00049,
+      "sha256": "f3a61a9012e43031d16ecb8e4bfa73f51e5baba1a1e7fb1c7d97a19183668050"
     },
     {
       "file": "sfx_lamp_relay_ignite.ogg",
