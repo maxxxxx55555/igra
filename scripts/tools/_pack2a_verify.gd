@@ -92,7 +92,7 @@ func _run() -> void:
 			n.queue_free()
 
 	await process_frame
-	await process_frame
+	await create_timer(0.1).timeout
 	if _fails.is_empty():
 		print("PACK2A_VERIFY: PASS | checks=6/6 | errors=0")
 		quit(0)
