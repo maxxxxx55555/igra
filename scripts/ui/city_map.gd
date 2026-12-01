@@ -91,10 +91,10 @@ class LightRevealArt:
 			var pct: int = 100 if st >= DistrictData.Stage.FULL else (66 if st >= DistrictData.Stage.STREETS else (33 if st == DistrictData.Stage.PARTIAL else 0))
 			prog.append(pct)
 			names.append(LocalizationManager.t(DISTRICT_NAME_KEYS[i]))
-		var map_w: float = maxf(240.0, size.x * 0.58)
-		var map_rect := Rect2(20.0, 20.0, map_w, maxf(200.0, size.y - 40.0))
+		var map_w: float = maxf(0.0, size.x - clampf(size.x * 0.36, 430.0, 640.0) - 48.0)
+		var map_rect := Rect2(16.0, 16.0, map_w, maxf(0.0, size.y - 32.0))
 		Style3OrganicCityMap.draw_city_map(self, map_rect, cur_idx, prog, names, ThemeDB.fallback_font)
-		draw_rect(map_rect, ThemeProvider.COLOR_BORDER, false, 1.0)
+		draw_rect(map_rect, AntiSlopThemeDirector.COL_IRON_EDGE, false, 1.0)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -148,7 +148,7 @@ func _build() -> void:
 	var close := Button.new()
 	_close_button = close
 	close.text = LocalizationManager.t("BTN_CLOSE")
-	close.custom_minimum_size = Vector2(160, 40)
+	close.custom_minimum_size = Vector2(160, 48)
 	close.pressed.connect(_close)
 	root.add_child(close)
 	_apply_map_layout()
