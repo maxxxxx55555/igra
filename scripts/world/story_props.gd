@@ -13,6 +13,12 @@ const LINE_KEYS: Dictionary = {"camp": "STORY_CAMP", "barricade": "STORY_BARRICA
 const FROM_ANCHOR_M: float = 2.6
 const KEEP_FROM_OTHERS_M: float = 2.2
 const MAX_SCENES: int = 3
+const ACCESS_MARGIN_M: float = 1.0
+const PROP_MESHES: Dictionary = {
+	"crates": preload("res://assets/mesh/mesh_crate.res"),
+	"barrels": preload("res://assets/mesh/mesh_barrel.res"),
+	"bins": preload("res://assets/mesh/mesh_trash_can.res"),
+}
 ## A scene's line is read on coming within this many metres of it.
 const HOOK_M: float = 3.4
 const GROUND_Y: float = 0.06
@@ -48,9 +54,10 @@ static func place(district_id: StringName, anchors: Array[Vector3], clear: Array
 		if at == Vector3.INF:
 			continue
 		var kind: String = LINE_KEYS.keys()[(first + spots.size()) % LINE_KEYS.size()]
-		_scene(out, kind, at, rng)
+		_scene(out, kind, at, anchor, rng)
 		spots.append(at)
 		kinds.append(kind)
+	_clear_access(out, clear)
 	return out
 
 static func _free(at: Vector3, anchor: Vector3, clear: Array[Vector2]) -> bool:
@@ -61,8 +68,10 @@ static func _free(at: Vector3, anchor: Vector3, clear: Array[Vector2]) -> bool:
 			return false
 	return true
 
-static func _scene(out: Dictionary, kind: String, at: Vector3, rng: RandomNumberGenerator) -> void:
-	var turn := Basis(Vector3.UP, rng.randf() * TAU)
+static func _scene(out: Dictionary, kind: String, at: Vector3, anchor: Vector3, rng: RandomNumberGenerator) -> void:
+	# Keep the open side facing the hiding place, with clutter extending into the block.
+	var away := at - anchor
+	var turn := Basis(Vector3.UP, atan2(away.x, away.z) + rng.randf_range(-0.12, 0.12))
 	match kind:
 		"camp":
 			for offset: Vector3 in [Vector3(-0.9, 0.0, 0.4), Vector3(0.9, 0.0, 0.5), Vector3(0.0, 0.0, -1.0)]:
@@ -85,8 +94,27 @@ static func _scene(out: Dictionary, kind: String, at: Vector3, rng: RandomNumber
 		_:
 			for n in 6:  # the dressing's litter box is 0.38 m by 0.012 m by 0.26 m: this scales it to a suitcase of 0.7 to 1 m, 0.2 to 0.3 m thick, standing on the ground
 				var size := Vector3(rng.randf_range(1.8, 2.6), rng.randf_range(16.0, 24.0), rng.randf_range(1.6, 2.2))
-				_litter(out, at + turn * Vector3(rng.randf_range(-1.5, 1.5), GROUND_Y + size.y * 0.006, rng.randf_range(-1.5, 1.5)), Basis(Vector3.UP, rng.randf() * TAU), size, CASES[rng.randi() % CASES.size()])
+				_litter(out, at + turn * Vector3(float(n % 2) * 1.05 - 0.55 + rng.randf_range(-0.12, 0.12), GROUND_Y + size.y * 0.006, float(n / 2) * 0.7 - 0.7 + rng.randf_range(-0.1, 0.1)), Basis(Vector3.UP, rng.randf() * TAU), size, CASES[rng.randi() % CASES.size()])
 			_crate(out, at, turn, Vector3(1.6, 0.0, -0.8), 0.9, rng)
+
+## Test the complete transformed mesh footprint, including rotated corners, so the
+## edge of a story cluster cannot cover the usable space around a door or hiding spot.
+static func _clear_access(out: Dictionary, clear: Array[Vector2]) -> void:
+	for key: String in ["crates", "barrels", "bins", "litter"]:
+		var bounds := AABB(Vector3(-0.19, -0.006, -0.13), Vector3(0.38, 0.012, 0.26))
+		if PROP_MESHES.has(key):
+			bounds = (PROP_MESHES[key] as Mesh).get_aabb()
+		var transforms: Array[Transform3D] = out[key]
+		for index in range(transforms.size() - 1, -1, -1):
+			var world_bounds: AABB = transforms[index] * bounds
+			var footprint := Rect2(Vector2(world_bounds.position.x, world_bounds.position.z), Vector2(world_bounds.size.x, world_bounds.size.z)).grow(ACCESS_MARGIN_M)
+			var blocked := false
+			for point: Vector2 in clear:
+				blocked = blocked or footprint.has_point(point)
+			if blocked:
+				transforms.remove_at(index)
+				if out.has(key.trim_suffix("s") + "_colors"):
+					(out[key.trim_suffix("s") + "_colors"] as Array[Color]).remove_at(index)
 
 ## `tidy` squares a crate to the scene's own direction (a wall of crates turned every way is a heap, not a barricade).
 static func _crate(out: Dictionary, at: Vector3, turn: Basis, offset: Vector3, size: float, rng: RandomNumberGenerator, tidy: bool = false) -> void:

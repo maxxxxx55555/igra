@@ -4,6 +4,7 @@ func _ready() -> void:
 
 	_setup_nav_region()
 	_setup_world_runtime()
+	_setup_pack2a_directors()
 	_gp_proof()
 	_final_integration()
 	_auto_start_from_main()
@@ -55,6 +56,21 @@ func _setup_world_runtime() -> void:
 	wr.set_script(load("res://scripts/world/world_runtime.gd"))
 	wr.name = "WorldRuntime"
 	add_child(wr)
+
+func _setup_pack2a_directors() -> void:
+	for spec: Array in [
+		["ManholeAmbushDirector", "res://scripts/overhaul/ManholeAmbushDirector.gd"],
+		["RainLensWipeDirector", "res://scripts/overhaul/RainLensWipeDirector.gd"],
+		["MonsterOrganicMaterialPass", "res://scripts/overhaul/MonsterOrganicMaterialPass.gd"],
+	]:
+		var node_name: String = spec[0]
+		var script_path: String = spec[1]
+		if get_node_or_null(node_name) == null and ResourceLoader.exists(script_path):
+			var scr := load(script_path) as Script
+			if scr != null:
+				var n: Node = scr.new()
+				n.name = node_name
+				add_child(n)
 
 func _setup_multiplayer() -> void:
 	var nm := get_node_or_null("/root/NetworkManager")
