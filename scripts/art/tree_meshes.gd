@@ -1,7 +1,7 @@
 extends RefCounted
-## High-detail gnarled dead city tree (8-sided limbs, root flare, organic forks, 1 MultiMesh draw call).
+## Forked dead city tree with five-sided tapered limbs, 360 triangles and one MultiMesh draw call.
 
-const SIDES: int = 8
+const SIDES: int = 5
 const FORKS: int = 3
 const SEED: int = 3601
 const TRUNK_TOP_Y: float = -0.9
@@ -19,8 +19,7 @@ static func build() -> ArrayMesh:
 static func _limb(tool: SurfaceTool, rng: RandomNumberGenerator, from: Vector3, dir: Vector3, radius: float, length: float, depth: int, azimuth: float) -> void:
 	var mid: Vector3 = from + dir * (length * 0.52) + Vector3(rng.randf_range(-0.06, 0.06), 0.0, rng.randf_range(-0.06, 0.06)) * (1.0 - float(depth) * 0.2)
 	var to: Vector3 = from + dir * length
-	_prism(tool, from, mid, radius, radius * 0.80)
-	_prism(tool, mid, to, radius * 0.80, radius * 0.58)
+	_prism(tool, from, to, radius, radius * 0.58)
 	if depth >= FORKS:
 		return
 	var forks: int = 4 if depth == 0 else 2
