@@ -3,7 +3,7 @@ extends Node3D
 
 ## Restrained First-Person Held-Item Rig (Pack 2A Extra).
 ## Player sees ONLY what is currently held in their hands:
-## - Weathered Soviet steel & brushed brass flashlight tube in lower-right peripheral view
+## - Matte gunmetal flashlight tube in lower-right peripheral view
 ##   with natural walk bob, smooth sprint dip, and wall-proximity pull-back (never clips walls).
 ## - Textured damp rag sweeping cleanly across the camera lens when wiping raindrops.
 
@@ -30,41 +30,41 @@ func setup(player_node: Node3D) -> void:
 func _build_torch() -> void:
 	_torch_node = Node3D.new()
 	_torch_node.name = "HeldFlashlight"
-	var body := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.022
-	cyl.bottom_radius = 0.020
-	cyl.height = 0.21
-	cyl.radial_segments = 14
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color(0.14, 0.16, 0.17)
-	steel.metallic = 0.72
-	steel.roughness = 0.48
-	cyl.material = steel
-	body.mesh = cyl
-	body.rotation_degrees.x = 90.0
-	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_torch_node.add_child(body)
+	var barrel := CylinderMesh.new()
+	barrel.top_radius = 0.021
+	barrel.bottom_radius = 0.019
+	barrel.height = 0.20
+	barrel.radial_segments = 12
+	barrel.rings = 0
 
-	var bezel := MeshInstance3D.new()
-	var rim := CylinderMesh.new()
-	rim.top_radius = 0.028
-	rim.bottom_radius = 0.024
-	rim.height = 0.036
-	rim.radial_segments = 14
-	var brass := StandardMaterial3D.new()
-	brass.albedo_color = Color(0.48, 0.39, 0.23)
-	brass.metallic = 0.80
-	brass.roughness = 0.36
-	rim.material = brass
-	bezel.mesh = rim
-	bezel.position = Vector3(0.0, 0.0, -0.11)
-	bezel.rotation_degrees.x = 90.0
-	bezel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_torch_node.add_child(bezel)
+	var head := CylinderMesh.new()
+	head.top_radius = 0.025
+	head.bottom_radius = 0.021
+	head.height = 0.032
+	head.radial_segments = 12
+	head.rings = 0
 
-	_torch_node.position = Vector3(0.24, -0.21, -0.34)
-	_torch_node.rotation_degrees = Vector3(4.0, 5.0, -4.0)
+	var gunmetal := StandardMaterial3D.new()
+	gunmetal.albedo_color = Color(0.10, 0.115, 0.125)
+	gunmetal.metallic = 0.22
+	gunmetal.roughness = 0.84
+	gunmetal.metallic_specular = 0.14
+
+	var cylinder_basis := Basis(Vector3.RIGHT, PI / 2.0)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.append_from(barrel, 0, Transform3D(cylinder_basis, Vector3.ZERO))
+	surface.append_from(head, 0, Transform3D(cylinder_basis, Vector3(0.0, 0.0, -0.105)))
+	surface.set_material(gunmetal)
+
+	var torch_mesh := MeshInstance3D.new()
+	torch_mesh.name = "TorchMesh"
+	torch_mesh.mesh = surface.commit()
+	torch_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_torch_node.add_child(torch_mesh)
+
+	_torch_node.position = Vector3(0.27, -0.24, -0.36)
+	_torch_node.rotation_degrees = Vector3(4.0, 6.0, -4.0)
 	add_child(_torch_node)
 
 
@@ -142,7 +142,7 @@ func _physics_process(delta: float) -> void:
 		var fl_on: bool = bool(_player.get("flashlight_enabled")) if "flashlight_enabled" in _player else true
 		_torch_node.visible = fl_on and _wipe_t <= 0.0
 		var sprint_dip: float = -0.045 if sprinting else 0.0
-		_torch_node.position = Vector3(0.24 + bob_x, -0.21 - bob_y + sprint_dip, -0.34 + _pullback)
+		_torch_node.position = Vector3(0.27 + bob_x, -0.24 - bob_y + sprint_dip, -0.36 + _pullback)
 
 	if _wipe_t > 0.0 and _rag_node != null:
 		_wipe_t += delta
