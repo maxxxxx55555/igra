@@ -49,7 +49,7 @@ The brief's prompts end with the common line: *instrumental only, no vocals, no 
 
 | # | Target | State in the recipe | Length | On disk | Prompt section |
 |---|---|---|---|---|---|
-| 1 | `music/music_menu_dark.ogg` | REPLACE — retire `abandoned_hallways.mp3` from MENU once this lands | 120.000 s | yes | 1.1 |
+| 1 | `music/music_menu_dark.ogg` | REPLACE — retire `abandoned_hallways.mp3` from MENU once this lands | 120.000 s | **no** | 1.1 |
 | 2 | `music/suburbs.ogg` | NEW | 37.333 s (14 bars @ 90 BPM) | yes | 2.1 |
 | 3 | `music/school.ogg` | NEW | 33.600 s (14 bars @ 100 BPM) | yes | 2.4 |
 | 4 | `music/hospital.ogg` | NEW | 40.000 s (10 bars @ 60 BPM) | yes | 2.5 |
@@ -69,7 +69,7 @@ The brief's prompts end with the common line: *instrumental only, no vocals, no 
 | 18 | `sfx/ui_xp_tick.wav` | NEW | 0.060 s, one-shot | **no** | 8.1 |
 | 19 | `sfx/ui_heal_soft.wav` | NEW | 0.300 s, one-shot | **no** | 8.2 |
 
-**2 of 19 targets are not on disk.** They are the true gaps. An absent file is skipped by the guards of `scripts/systems/music_manager.gd` (`ResourceLoader.exists`), and `docs/MUSIC_SPEC.md` names the fallback of each row (the menu's is `abandoned_hallways.mp3`).
+**3 of 19 targets are not on disk.** They are the true gaps. An absent file is skipped by the guards of `scripts/systems/music_manager.gd` (`ResourceLoader.exists`), and `docs/MUSIC_SPEC.md` names the fallback of each row (the menu's is `abandoned_hallways.mp3`).
 The 11 beds of 2.2 are not in this list: they are upgrades.
 
 ### 2.4 After a take comes back
@@ -374,5 +374,5 @@ The shipped set measures a minimum cross Hamming of **13** and a MAD from **20.5
 | Unlockable cosmetics | none ship: the two survivor skins and the starter bundle left the shop on 2026-11-05 (they tinted only the 2D `scripts/player/player_visual.gd`, which the first-person game never shows; Opus review R10, expert swarm D5); their data stays in `data/shop/` | whether cosmetics come back with art the first-person view shows, and that there is still no purchase with money (the store answers say none) | art, `data/shop/`, the CATALOG of `scripts/economy/shop_service.gd`, the `SHOP_ITEM_SKIN_*` keys of the two locales |
 | Survivor and Dark endings | a death resolves to Dark or Survivor (`EndingsManager.evaluate_death_ending`, GDD 12.4), the death screen keeps one picture (`assets/textures/screens_v2/death_loom.png`) and the five ending plates of `assets/store/endings/` ship in the bundle with no script that loads them | whether the death screen shows the earned plate, and whether Survivor and Dark are two endings or one | `scripts/ui/death_screen.gd`, `scripts/ui/win_screen.gd`, a frame re-shoot, the plates' place in the export filter (`docs/CORRECTION_LOG.md` 182) |
 | Touch feel on a device | measured only on a desktop with the touch probe (34 checks, 0 fails: `docs/artifacts/rc16/proofs/s22c_af2_post.attach.gate_touch_probe_scene.log`): the dead zone, the curve, the haptics and the calibration are the phone test's questions (U1, U5, U6, U13 of `docs/UNVERIFIABLE_HERE.md`) | the constants, after the numbers of a phone | `scripts/ui/virtual_joystick.gd`, `docs/RELEASE_RUNBOOK.md` section 4 |
-| Remaining music | the 2 targets of 2.3 and the upgrade of the 11 beds of 2.2 | which of them are worth a take | section 2.4 and the licence ledger |
+| Remaining music | the 3 targets of 2.3 and the upgrade of the 11 beds of 2.2 | which of them are worth a take | section 2.4 and the licence ledger |
 | Seven district card photographs | graded generated cards are in the game (3.1), with licence rows; the open point is a replacement if better art exists | replace or keep | section 3 and 4 |
