@@ -43,7 +43,7 @@ MUTATIONS = [
     ("scripts/world/district_dressing.gd", 'var pieces: int = int(kit["litter"]) + int(kit["leaves"])', "var pieces: int = 0", "DENS1"),
     ("scripts/world/street_props.gd", "const SWAY_M: float = 0.08", "const SWAY_M: float = 0.0", "FOLIAGE1"),
     ("scripts/world/district_dressing.gd", 'const FOG_DISTRICTS: Array[StringName] = [&"warehouses", &"industrial"', 'const FOG_DISTRICTS: Array[StringName] = [&"industrial"', "FOG1"),
-    ("scripts/world/district_dressing.gd", "const MANHOLES: int = 2", "const MANHOLES: int = 0", "MANH1"),
+    ("scripts/world/district_dressing.gd", "const MANHOLES: int = 4", "const MANHOLES: int = 0", "MANH1"),
     ("scripts/systems/quality_manager.gd", "elif fps >= minf(STABLE_FPS, limit):", "elif fps >= STABLE_FPS:", "QM1"),
     ("scripts/systems/quality_manager.gd", "_raise_after *= 2.0", "_raise_after *= 1.0", "QM2"),
     ("scripts/systems/quality_manager.gd", 'SettingsManager.set_setting("graphics_ceiling", _ceiling)', "pass", "QM3"),
@@ -58,8 +58,8 @@ MUTATIONS = [
     ("scripts/enemies/base_monster.gd", "\tget_parent().add_child(pickup)\n", "\tget_tree().current_scene.add_child(pickup)\n", "LEAK1"),
     ("scripts/world/district_dressing.gd", "pools.visible = pool > 0.0", "pools.visible = true", "POOL1"),
     ("scripts/world_env_setup.gd", "Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]", "Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X]", "MSAA1"),
-    ("scripts/enemies/boss_3d.gd", "if space.intersect_ray(query).is_empty():", "if true:", "BOSS1"),
-    ("scripts/ui/quest_tracker_hud.gd", "hud_visibility_changed.connect(func(shown: bool) -> void: visible = shown)", "hud_visibility_changed.connect(func(shown: bool) -> void: visible = true)", "TRLR1"),
+    ("scripts/enemies/boss_3d.gd", "if not DistrictArchitect11.interior_at(self, spot) and space.intersect_ray(query).is_empty():", "if true:", "BOSS1"),
+    ("scripts/ui/quest_tracker_hud.gd", "hud_visibility_changed.connect(func(shown: bool) -> void: visible = shown and GameManager.is_playing())", "hud_visibility_changed.connect(func(shown: bool) -> void: visible = true)", "TRLR1"),
     ("scripts/world_env_setup.gd", "EventBus.district_entered.connect(_apply_stage_of)", "EventBus.district_entered.connect(func(_id: StringName) -> void: pass)", "ENV1"),
 ]
 LINE = re.compile(r"^\[closeout\] (ok  |FAIL) +(\S+)")

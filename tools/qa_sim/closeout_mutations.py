@@ -26,7 +26,7 @@ MUTATIONS = [
     ("scripts/ui/tutorial_system.gd", "\tEventBus.district_stage_changed.connect(_on_district_stage_changed)\n", ""),
     ("scripts/ui/help_ui.gd", "{\"action\": \"run\", \"label\": \"HUD_SPRINT\"", "{\"action\": \"sprint\", \"label\": \"HUD_SPRINT\""),
     ("scripts/ui/help_ui.gd", "\"label\": \"PROMPT_INTERACT\"", "\"label\": \"PROMPT_REPAIR\""),
-    ("scripts/world_env_setup.gd", "const MOON_SHADOW_MIN: float = 0.2\n", "const MOON_SHADOW_MIN: float = 0.0\n"),
+    ("scripts/world_env_setup.gd", "const MOON_SHADOW_MIN: float = 0.30\n", "const MOON_SHADOW_MIN: float = 0.0\n"),
     ("scripts/ui/settings_screen.gd", "[LocalizationManager.t(tier[0]), tier[1]])", "[String(tier[0]).trim_prefix(\"opt_\").capitalize(), tier[1]])"),
     ("scripts/player/player_3d.gd", "{ \"windup\": 0.25, \"active\": 0.15, \"recovery\": 0.15, \"dmg\": 8, ", "{ \"windup\": 0.25, \"active\": 0.15, \"recovery\": 0.15, \"dmg\": 14, "),
     ("scenes/ui/hud_3d.tscn",
