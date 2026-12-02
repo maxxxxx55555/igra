@@ -3,7 +3,7 @@
   "checks": {
     "wave2_scripts_checked": 4,
     "wave2_textures_ok": 12,
-    "i18n_keys": 1722,
+    "i18n_keys": 1714,
     "csv_header": [
       "keys",
       "en",
@@ -15,7 +15,6 @@
   "cleanup": {
     "cache_items_removed": 0,
     "temp_leftovers": 0,
-    "gc_collected": true,
-    "skipped": false
+    "gc_collected": true
   }
 }
