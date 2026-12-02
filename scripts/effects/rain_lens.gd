@@ -35,8 +35,8 @@ func _ready() -> void:
 	# Self modulation hides the ColorRect's own full-screen primitive only.
 	self_modulate.a = 0.0
 	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.65, 0.85, 1.0])
-	gradient.colors = PackedColorArray([Color(0.12, 0.18, 0.22, 0.08), Color(0.30, 0.40, 0.45, 0.14), Color(0.10, 0.15, 0.18, 0.30), Color.TRANSPARENT])
+	gradient.offsets = PackedFloat32Array([0.0, 0.45, 0.82, 1.0])
+	gradient.colors = PackedColorArray([Color(0.42, 0.50, 0.54, 0.09), Color(0.30, 0.38, 0.42, 0.06), Color(0.14, 0.19, 0.22, 0.03), Color.TRANSPARENT])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.width = 64
@@ -106,7 +106,7 @@ func _build_drops() -> void:
 		var x := (float(index % 8) + rng.randf_range(0.15, 0.85)) / 8.0 * size.x
 		var y := (float(index / 8) + rng.randf()) / 6.0
 		var phase := rng.randf()
-		var diameter := Vector2(20.0, 28.0) * sf * lerpf(0.7, 1.1, phase)
+		var diameter := Vector2(6.5, 18.0) * sf * (0.7 + 0.45 * phase)
 		var start := vertices.size()
 		for uv: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]:
 			vertices.append(Vector2(x, 0) + (uv - Vector2.ONE * 0.5) * diameter)
