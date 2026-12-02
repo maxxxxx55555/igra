@@ -108,7 +108,7 @@ func _discover_manholes() -> void:
 		var mh := node as Node3D
 		if mh == null:
 			continue
-		if mh.name == "Manhole1" or mh.name == "Manhole3":
+		if (mh.name == "Manhole1" or mh.name == "Manhole2") and mh.get_node_or_null("Cover") != null and not bool(mh.get("open_well")):
 			register_manhole(mh)
 
 
