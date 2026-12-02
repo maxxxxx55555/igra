@@ -19,15 +19,15 @@ extends Node
 ## The samples of the 3D by tier (Low, Medium, High, Ultra): off, 2x, 2x, 4x. The 4x cost 5.5 to 9 ms of the 19 ms GPU frame of the High tier on the dev iGPU (docs/PERF_PASS.md, Session 23).
 const MSAA_BY_TIER: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
 const AMBIENT_DARK: float = 0.06
-const AMBIENT_COLOR_DARK: Color = Color(0.032, 0.048, 0.060)  # #142028
-const AMBIENT_COLOR_LIT: Color = Color(0.032, 0.048, 0.060)  # #142028 lift
-const AMBIENT_COLOR_FULL: Color = Color(0.032, 0.048, 0.060)
+const AMBIENT_COLOR_DARK: Color = Color(0.24, 0.32, 0.36)  # readable menu-canon slate-teal lift
+const AMBIENT_COLOR_LIT: Color = Color(0.25, 0.33, 0.37)  # stage-2 slate-teal lift
+const AMBIENT_COLOR_FULL: Color = Color(0.26, 0.34, 0.38)
 const MOON_DARK: float = 0.24
 const MOON_LIT: float = 0.25
 const MOON_FULL: float = 0.55
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [0.06, 0.06, 0.09, 0.14]
 ## Rain retains the same restrained fog illumination at every restoration stage.
-const FOG_LIGHT_BY_STAGE: Array[float] = [0.14, 0.14, 0.14, 0.14]
+const FOG_LIGHT_BY_STAGE: Array[float] = [0.28, 0.28, 0.30, 0.32]
 ## The moon casts a shadow only where it is bright enough to show one: the dark and the
 ## lit stages sit at 0.24 and 0.25, where the shadow is invisible and cost a quarter of the
 ## first district's draw calls (66 of 235, windowed perf_check_scene). Only FULL (0.55) pays.
@@ -119,10 +119,10 @@ func _apply_cinematic_night() -> void:
 	if restored:
 		_env.ambient_light_color = AMBIENT_COLOR_FULL
 		_env.ambient_light_sky_contribution = 0.0
-	_env.fog_light_energy = 0.14
+	_env.fog_light_energy = FOG_LIGHT_BY_STAGE[_lighting_stage]
 	_env.adjustment_enabled = true
 	_env.adjustment_brightness = 1.0
-	_env.adjustment_contrast = 1.01 if restored else 1.15
+	_env.adjustment_contrast = 1.01 if restored else 1.04
 	_env.adjustment_saturation = 1.05
 	if is_inside_tree():
 		var overlay := _find_postfx_overlay()
@@ -218,11 +218,12 @@ func _apply_menu_canon_fog(_stage: int) -> void:
 	# The tier owns the density (settings-persist and the dropdown read it); the district
 	# keeps its signature through the fog colour and the lighting plan below.
 	_env.fog_density = _tier_fog
-	_env.fog_light_color = Color(0.025, 0.040, 0.052)
+	_env.fog_light_color = Color(0.18, 0.26, 0.29)
 	# The moon can already be gone when a stage change lands after a scene
 	# swap; the fog tint still applies, the light colour simply has no target.
 	if _moon != null and is_instance_valid(_moon):
-		_moon.light_color = Color(plan.ambient_hex).lightened(0.28)
+		var raw_moon: Color = Color(plan.ambient_hex).lightened(0.32)
+		_moon.light_color = Color(0.72 * 0.78 + raw_moon.r * 0.22, 0.77 * 0.78 + raw_moon.g * 0.22, 0.80 * 0.78 + raw_moon.b * 0.22, 1.0)
 
 
 ## The mist's colour and sky contribution are safe to reapply at any time;
@@ -234,7 +235,7 @@ func _apply_menu_canon_fog(_stage: int) -> void:
 func _apply_menu_canon_fog_color() -> void:
 	if _env == null:
 		return
-	_env.fog_light_color = Color(0.025, 0.040, 0.052)
+	_env.fog_light_color = Color(0.18, 0.26, 0.29)
 	# The Low tier keeps its own thin sky (the preset's 0.1); above it the mist
 	# carries the whole sky, which is what makes the reference read as night air.
 	if int(SettingsManager.get_setting("graphics_tier", 2)) > 0:

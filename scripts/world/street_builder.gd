@@ -143,7 +143,7 @@ func _surface(texture_path: String, tint: Vector3, mean_lum: float, paint: float
 			mat.set_shader_parameter("normal_strength", 0.78)
 			mat.set_shader_parameter("ripple_strength", 0.012)
 			mat.set_shader_parameter("tint_color", Color(0.56, 0.58, 0.60))
-			mat.set_shader_parameter("night_sky_reflect", Color(0.105, 0.165, 0.195))
+			mat.set_shader_parameter("night_sky_reflect", Color(0.072, 0.095, 0.104))
 			return mat
 		mat.shader = _PUDDLES_CANON
 		mat.set_shader_parameter("albedo_tex", load(W2_ASPHALT_ALBEDO))
@@ -160,7 +160,7 @@ func _surface(texture_path: String, tint: Vector3, mean_lum: float, paint: float
 		mat.set_shader_parameter("dry_roughness_floor", 0.84)
 		mat.set_shader_parameter("normal_strength", 0.82)
 		mat.set_shader_parameter("tint_color", Color(0.58, 0.60, 0.62))
-		mat.set_shader_parameter("mist_sky_tint", Color(0.105, 0.165, 0.195))
+		mat.set_shader_parameter("mist_sky_tint", Color(0.072, 0.095, 0.104))
 		mat.set_shader_parameter("sodium_bounce", Color(0.831, 0.663, 0.306))
 		mat.set_shader_parameter("sodium_bounce_energy", 0.025)
 		return mat

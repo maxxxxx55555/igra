@@ -15,7 +15,7 @@ uniform float puddle_roughness : hint_range(0.04, 0.30) = 0.16;
 uniform float dry_roughness_floor : hint_range(0.74, 0.96) = 0.88;
 uniform float normal_strength : hint_range(0.2, 1.6) = 0.78;
 uniform vec3 tint_color : source_color = vec3(0.56, 0.58, 0.60);
-uniform vec3 mist_sky_tint : source_color = vec3(0.024, 0.059, 0.075);
+uniform vec3 mist_sky_tint : source_color = vec3(0.068, 0.090, 0.098);
 uniform vec3 sodium_bounce : source_color = vec3(0.831, 0.663, 0.306);
 uniform float sodium_bounce_energy : hint_range(0.0, 0.25) = 0.015;
 
@@ -45,7 +45,7 @@ void fragment() {
 
 	vec3 dry_col = clamp(base_albedo, vec3(0.055), vec3(0.28));
 	vec3 damp_col = dry_col * mix(1.0, 0.64, damp);
-	vec3 puddle_col = damp_col * 0.40 + mist_sky_tint * (0.18 + 0.48 * fresnel);
+	vec3 puddle_col = damp_col * 0.46 + mist_sky_tint * (0.14 + 0.34 * fresnel);
 
 	vec3 final_albedo = mix(damp_col, puddle_col, puddle);
 	float safe_puddle_r = max(puddle_roughness, 0.15);
