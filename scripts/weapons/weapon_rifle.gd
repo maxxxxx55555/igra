@@ -1,8 +1,8 @@
 extends WeaponBase
 class_name WeaponRifle
 
-const SHOOT := preload("res://assets/audio/sfx/sfx_shoot.ogg")
-const RELOAD := preload("res://assets/audio/sfx/sfx_reload.ogg")
+const SHOOT := preload("res://assets/audio/sfx/weapons/rifle_fire.ogg")
+const RELOAD := preload("res://assets/audio/sfx/weapons/rifle_reload.ogg")
 
 func _ready() -> void:
 	weapon_name = "Rifle"
