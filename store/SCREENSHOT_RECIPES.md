@@ -1,4 +1,4 @@
-# Store screenshot recipes (Session 23, S1)
+# Store screenshot recipes
 
 Eight English frames and two Russian ones, each a recipe that a command carries out: which district, which power stage (the game has no day; "lit" is the restored stage FULL and "night"
 the stage DARK: `docs/GDD.md`, section 11.1 "permanent night"), where the camera stands and looks, whether the flashlight is on, whether Trailer Mode is on, the language, how a player
@@ -61,7 +61,7 @@ spot (the poses are ground-level points of the street grid that every district s
 
 ## 6. Status and the swap log
 
-The frames were shot again at `f8c0de0`, the runtime of the final pass of Session 27 (ledger row 144, `s27_s1_f8c0de0`; the state lines are in `docs/artifacts/rc16/proofs/s27_s1_f8c0de0.attach.density_frames_store_en.log` and `..._ru.log`: 32 English and 4 Russian frames). The first view of a district is at stage 0 and the others at stage 3, as since Session 23 (CORRECTION_LOG 249 and 252: the runner marks the parents FULL first, and a district entered no longer keeps the lighting of the one left); the state lines of the ten kept frames read weather 0, tier 2, stage 3 and an ambient of 0.160. All 36 frames were READ on contact sheets. The ten kept in `store/screenshots/recipes` pass `python tools/qa_sim/store_frames_check.py` with 0 faults; the 26 others and the frames of `0752c9b` and `ea03e02` are out of the tree (the commands of section 1 make them again).
+The review covered 32 English and 4 Russian frames. The first view of a district is at stage 0 and the others at stage 3. The runner restores power to prerequisite districts before capture. The ten selected frames recorded weather 0, tier 2, stage 3 and ambient light of 0.160. The review used contact sheets. The ten selected frames passed `python tools/qa_sim/store_frames_check.py` with 0 faults. The commands in section 1 reproduce the views.
 
 | Kept | Recipe | Reading |
 |---|---|---|
@@ -79,6 +79,6 @@ The frames were shot again at `f8c0de0`, the runtime of the final pass of Sessio
 The panel facades with their seams and stains and the slab joints of the pavement show in every kept frame (`docs/TZ_DECISIONS.md`, SLAB-27 to GLOW-27); the stencil signs are legible only in the close views of `docs/stills/density` (the view 08_sign). A page that needs brighter art is better served by the eight composed frames of `store/screenshots` (`shot01` to `shot08`, `shot_p1` to `shot_p3`), which stay;
 these are the in-engine captures of the build, and which of them go to the store is the owner's choice (`docs/store/HUMAN_CHECKLIST.md`). The upload itself (Play Console) is the owner's.
 
-## 7. Session 32 (v10.1.0-release) re-shoot
+## 7. Release capture review
 
-The ten kept frames were re-shot at `6e74fa73` (the release head; every frame name carries the hash and UTC) and READ again: post-art panels, lamp pools, no floating cubes, the RU pair with the HUD in Russian. `store_frames_check` 10 frames 0 faults. The eight composed `shot*.png` frames of the pre-art era are RETIRED from `store/screenshots/` (K2: uploading them would advertise a game that no longer exists); the in-engine captures of `store/screenshots/recipes/` are the store set. Size note: the pipeline's native output is 960x540 (16:9, RGB, no alpha - `CAPTURE_SIZE` of `_rc16_probe_runner.gd`); Play accepts 960x540 for the phone and the 7"/10" tablet slots alike, and upscaling to 1920x1080 would be a lie about resolution, so the set ships at the native size (a scripts/tools edit to widen `CAPTURE_SIZE` is outside this pass's R0).
+The ten selected frames were captured again and reviewed: post-art panels, lamp pools, no floating cubes, the RU pair with the HUD in Russian. `store_frames_check` 10 frames 0 faults. The eight composed `shot*.png` frames of the pre-art era are RETIRED from `store/screenshots/` (they show an earlier art pass); the in-engine captures of `store/screenshots/recipes/` are the store set. Size note: the pipeline's native output is 960x540 (16:9, RGB, no alpha - `CAPTURE_SIZE` of `_rc16_probe_runner.gd`); Play accepts 960x540 for the phone and the 7"/10" tablet slots alike, and upscaling to 1920x1080 would be a lie about resolution, so the set ships at the native size.
