@@ -2,7 +2,7 @@
 // Keeps rich weathered brick/plaster readable under moonlight in DARK stage (no pitch-black voids, no pale cardboard).
 shader_type spatial;
 
-uniform vec3 glow = vec3(0.5, 0.67, 1.0);
+uniform vec3 glow = vec3(1.0);
 uniform float gain : hint_range(0.0, 3.0) = 0.4;
 uniform float detail : hint_range(0.0, 2.0) = 2.0;
 uniform sampler2D facade_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -97,18 +97,19 @@ void fragment() {
 	base *= grain * 1.48;
 	base *= mix(1.0, 0.64, ground_damp * 0.72);
 
-	// Balanced nocturnal visibility: subtle moonlit masonry read even in DARK stage, warm sodium lift lower down
+	// The cold floor holds panel relief in DARK; sodium rises near street level with power.
 	float lamp = clamp(1.12 - y * 0.070, 0.30, 0.96);
-	vec3 moon_floor = grain * vec3(0.045, 0.062, 0.072);
-	vec3 street_tint = mix(glow * 0.46, vec3(0.66, 0.50, 0.24) * 0.42, lower_warm * 0.48);
-	ALBEDO = base * keep;
-	EMISSION = (moon_floor + street_tint * max(gain, 0.065)) * keep * lift * lamp;
+	vec3 slate = mix(vec3(0.024, 0.059, 0.075), vec3(0.059, 0.075, 0.078), grain);
+	vec3 moon_floor = slate * mix(vec3(1.0), clamp(glow, vec3(0.8), vec3(1.2)), 0.3);
+	vec3 sodium_lift = vec3(0.831, 0.663, 0.306) * lower_warm * clamp(gain - 0.03, 0.0, 0.24) * 0.32;
+	ALBEDO = min(base * keep, vec3(0.52));
+	EMISSION = (moon_floor + sodium_lift) * keep * lift * lamp;
 	NORMAL_MAP = texture(facade_nrm, tuv).rgb;
 	NORMAL_MAP_DEPTH = mix(0.45, 0.90, step(0.5, detail));
 	ROUGHNESS = 0.90;
 	if (detail > 0.5) {
 		float r_tex = clamp(texture(facade_roughness, tuv).r, 0.62, 0.98);
-		ROUGHNESS = mix(mix(r_tex, 0.30, ground_damp * 0.55), 0.98, flake);
+		ROUGHNESS = mix(mix(r_tex, 0.53, ground_damp * 0.55), 0.98, flake);
 	}
-	SPECULAR = mix(0.28, 0.54, ground_damp) * (1.0 - flake) * step(0.5, detail);
+	SPECULAR = mix(0.22, 0.32, ground_damp) * (1.0 - flake) * step(0.5, detail);
 }
