@@ -186,14 +186,11 @@ static func build(district_id: StringName, at: Vector3) -> Node3D:
 	root.set_meta(&"glow", glow_mat)
 	root.set_meta(&"body", body_mat)
 	root.set_meta(&"halo", halo_mat)
-	var body_mesh: ArrayMesh = body.commit()
-	_add(root, "Body", body_mesh, body_mat)
+	_add(root, "Body", body.commit(), body_mat)
 	_add(root, "Glow", glow.commit(), glow_mat)
 	var halo := QuadMesh.new()
 	halo.size = HALO_SIZE
-	var bounds: AABB = body_mesh.get_aabb()
-	var halo_y: float = maxf(HALO_SIZE.y * 0.56, bounds.end.y - HALO_SIZE.y * 0.25)
-	_add(root, "Halo", halo, halo_mat).position = Vector3(bounds.get_center().x * 0.5, halo_y, -HALO_BEHIND_M)
+	_add(root, "Halo", halo, halo_mat).position = Vector3(0.0, HALO_SIZE.y * 0.74, -HALO_BEHIND_M)
 	return root
 
 ## A soft round gradient, white at the middle and clear at the edge: the pool of light under a lamp and the halo behind a landmark are quads that carry it.
