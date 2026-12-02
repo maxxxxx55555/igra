@@ -49,6 +49,7 @@ func _ready() -> void:
 	multimesh.visible_instance_count = 0
 	var mat := ShaderMaterial.new()
 	mat.shader = load(SHADER)
+	mat.set_shader_parameter("shadow_color", Color("#060f13"))
 	material_override = mat
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3(-300.0, -1.0, -300.0), Vector3(600.0, 3.0, 600.0))
@@ -70,7 +71,9 @@ func _ready() -> void:
 
 ## One blob at the foot of a prop of the district (the street's own height: a prop's origin is lifted to rest on it).
 func stamp(position: Vector3, radius: float) -> void:
-	_write(_slot(), Vector3(position.x, GROUND_Y + LIFT_M, position.z), radius)
+	var index: int = _slot()
+	if index >= 0:
+		_write(index, Vector3(position.x, GROUND_Y + LIFT_M, position.z), radius)
 
 func stamp_all(positions: Array[Vector3], radius: float) -> void:
 	for position in positions:
@@ -95,8 +98,11 @@ func _process(delta: float) -> void:
 				node.remove_meta(&"contact_shadow")
 			_tracked.remove_at(i)
 		else:
-			var at: Vector3 = node.global_position
-			_write(int(entry["index"]), Vector3(at.x, at.y + float(entry["lift"]), at.z), float(entry["radius"]))
+			var at: Vector3 = to_local(node.global_position)
+			var height: float = maxf(GROUND_Y + LIFT_M, at.y + float(entry["lift"]))
+			if node.is_in_group(&"pickup"):
+				height = GROUND_Y + LIFT_M
+			_write(int(entry["index"]), Vector3(at.x, height, at.z), float(entry["radius"]))
 
 ## The things of the groups that stand on the ground and are not tracked yet, the ones that exist before this node and the ones that come later.
 func _collect() -> void:
@@ -105,9 +111,12 @@ func _collect() -> void:
 			var node := member as Node3D
 			if node == null or node.has_meta(&"contact_shadow") or not node.is_inside_tree() or node.is_in_group(&"document"):
 				continue
+			var index: int = _slot()
+			if index < 0:
+				return
 			node.set_meta(&"contact_shadow", true)
 			var foot: Vector2 = _measure(node)
-			_tracked.append({"node": node, "radius": foot.x, "lift": foot.y, "index": _slot()})
+			_tracked.append({"node": node, "radius": foot.x, "lift": foot.y, "index": index})
 
 ## The footprint radius of a thing and the height of its lowest point over its origin (plus the lift), from the boxes of its meshes.
 func _measure(node: Node3D) -> Vector2:
@@ -127,9 +136,12 @@ func _measure(node: Node3D) -> Vector2:
 func _slot() -> int:
 	if not _free.is_empty():
 		return _free.pop_back()
-	_top = mini(_top + 1, CAPACITY)
+	if _top >= CAPACITY:
+		return -1
+	var index: int = _top
+	_top = index + 1
 	multimesh.visible_instance_count = _top
-	return _top - 1
+	return index
 
 func _write(index: int, at: Vector3, radius: float) -> void:
 	multimesh.set_instance_transform(index, Transform3D(Basis.from_scale(Vector3.ONE * radius * SPREAD), at))
@@ -152,7 +164,8 @@ func _update_glow() -> void:
 	var count: int = mini(near.size(), GLOW_CAP)
 	glow_strengths.clear()
 	for i in count:
-		var at: Vector3 = near[i][1]
+		var world_position: Vector3 = near[i][1]
+		var at: Vector3 = to_local(world_position)
 		var glow: Color = near[i][2]
 		var fade: float = 1.0 - clampf((float(near[i][0]) - GLOW_FADE_FROM_M) / (GLOW_FADE_TO_M - GLOW_FADE_FROM_M), 0.0, 1.0)
 		_glow.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * GLOW_SIZE_M), Vector3(at.x, GROUND_Y + LIFT_M * 1.5, at.z)))
