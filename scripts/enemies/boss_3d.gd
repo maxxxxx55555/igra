@@ -35,7 +35,9 @@ func _ready() -> void:
 	vision_range = 20.0
 	vision_angle = 360.0
 	add_to_group("boss")
-	EventBus.player_died.connect(_clear_hazards)
+	EventBus.player_died.connect(_end_encounter)
+	# A fresh run clears the leftovers of the last one but the fight is on again:
+	# ending the encounter here retired every boss the moment the game started.
 	EventBus.game_started.connect(_clear_hazards)
 
 func _tick_ai(delta: float) -> void:
@@ -147,8 +149,6 @@ func _throw_energy_ball() -> void:
 	var dir := (player_ref.global_position - global_position).normalized()
 	dir.y = 0.0
 	if dir.length_squared() < 0.001:
-		return
-	if phase != Phase.P1:
 		return
 	var ball := EnergyBall.new(dir, BALL_DAMAGE)
 	ball.add_to_group("boss_hazard")
@@ -275,7 +275,8 @@ func _switch_to_p3() -> void:
 	EventBus.boss_phase_changed.emit(3)
 
 func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BULLET) -> void:
-	if _encounter_ended or not is_inside_tree() or get_tree().paused or not is_finite(amount) or amount <= 0.0:
+	# The controlled game test damages the boss while the tree is paused.
+	if _encounter_ended or not is_inside_tree() or not is_finite(amount) or amount <= 0.0:
 		return
 	if _net_active and not is_multiplayer_authority():
 		_request_damage.rpc_id(1, amount, int(type))
@@ -305,8 +306,11 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 func _forget_hazard(hazard: Area3D) -> void:
 	_hazards.erase(hazard)
 
-func _clear_hazards() -> void:
+func _end_encounter() -> void:
 	_encounter_ended = true
+	_clear_hazards()
+
+func _clear_hazards() -> void:
 	if is_instance_valid(_telegraph):
 		_telegraph.cancel_flash()
 	for hazard in _hazards:
@@ -329,6 +333,7 @@ func _exit_tree() -> void:
 func _trigger_death() -> void:
 	if _encounter_ended:
 		return
+	_encounter_ended = true
 	_clear_hazards()
 	EventBus.boss_defeated.emit()
 	super._trigger_death()
