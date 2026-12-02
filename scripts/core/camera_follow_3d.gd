@@ -83,8 +83,15 @@ func _ready() -> void:
 	_current_distance = distance
 	_current_fov = fov_deg
 	_target = _resolve_target()
-	EventBus.player_battery_changed.connect(func(charge: float) -> void:
-		_low_charge = 1.0 - smoothstep(0.0,0.20,charge))
+	if not EventBus.player_battery_changed.is_connected(_on_battery_changed):
+		EventBus.player_battery_changed.connect(_on_battery_changed)
+
+func _exit_tree() -> void:
+	if EventBus != null and EventBus.player_battery_changed.is_connected(_on_battery_changed):
+		EventBus.player_battery_changed.disconnect(_on_battery_changed)
+
+func _on_battery_changed(charge: float) -> void:
+	_low_charge = 1.0 - smoothstep(0.0, 0.20, charge)
 
 
 func set_pitch(v: float) -> void:
