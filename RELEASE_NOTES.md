@@ -6,33 +6,19 @@
 
 **RU**
 
-- Элементы управления получили оформление под затемнённое стекло. Меню настроек и паузы подстраиваются под размер экрана.
-- Исправлено освещение предметов окружения. На зданиях, в которые можно войти, появились следы износа.
-- Мини-карта повторно использует уже нарисованные элементы.
+- В 11 тёмных районах путь освещают только фонарик и восстановленные уличные фонари. В домах можно искать детали реле. В луче видны потёртые PBR-материалы и мелкие уличные детали, а от первого лица — только предмет в руках.
+- В районах 1–5 держатся сухой туман и ветер. С шестого района дождь не прекращается и временами переходит в грозу. На улице капли скапливаются на объективе при любом качестве графики. Подберите тряпку и используйте её из инвентаря или нажмите G.
+- В колодцы можно спуститься за тайником. Засаду выдают два-три удара под люком: существо выбивает крышку на асфальт, и люк остаётся открытым.
+- Мини-карта и полный план показывают один и тот же чертёж по мере того, как свет открывает улицы. Отметок врагов и предметов нет. Обновлены экраны из дымчатого стекла и звуки окружения с мягкими пиками громкости. Быстрые забеги отмечаются бронзой, серебром и золотом.
+- Одиночная игра без интернета, только русский и английский языки. Сохранения зашифрованы на устройстве. Рекламы и покупок в игре нет.
 
 **EN**
 
-- Controls have a smoked-glass finish. The Settings and Pause menus adapt to the screen size.
-- Fixed lighting on props and added signs of wear to buildings you can enter.
-- The minimap now reuses elements it has already drawn.
-
-**RU · Оформление города и экранов**
-
-У карты города появились координатная сетка, контуры стен и дворы. На улицах видны сколотые бордюры и решётки водостоков. Боковой свет подчёркивает складки плащей и впалые глазницы. В меню паузы, коллекции и на экранах окончания забега обновлены кнопки и отступы.
-
-В одиннадцати районах можно заходить в здания, искать детали реле и возвращать свет. Оружие в руках опускается при перезарядке. Свет открывает мини-карту и план района, где нет отметок врагов и предметов. Играйте в одиночку без интернета на русском или английском. Прогресс сохраняется на устройстве в зашифрованном виде. В игре нет рекламы и встроенных покупок.
-
-**EN · City and screen artwork**
-
-Survey lines, double walls and courtyards give the city blueprint a clearer scale. Look for chipped kerbs and drain grates in the street. Sidelight catches folds in cloaks and the hollows of faces. Pause, collection and end-of-run screens have revised spacing and button states.
-
-Enter buildings in eleven districts, recover relay parts and restore the lights. Your weapon dips as you reload. Light uncovers both the minimap and the full district plan, with no enemy or item markers. Play offline in English or Russian. Progress is encrypted on your device. There are no ads or in-app purchases.
-
-**Статус интеграции / Integration status**
-
-Сейчас погода меняется, крышки люков закрыты, а за прохождение быстрее четырёх часов даётся одно достижение. Постоянный дождь, тряпки для протирки стекла, спуск в колодцы, засады со стуком и навсегда открытой крышкой, а также бронзовая, серебряная и золотая медали ожидают интеграции.
-
-Weather currently changes, manhole covers stay shut, and a sub-four-hour run earns one achievement. Perpetual rain, lens-cleaning rags, well descents, ambushes with knocking lids that stay open, and bronze, silver and gold speedrun medals await integration.
+- Across 11 pitch-dark post-Soviet districts, only your flashlight and restored streetlamps light the way. Enter buildings for relay parts. Weathered PBR surfaces and street hardware catch the beam. Only the item in your hands occupies the first-person view.
+- Districts 1–5 have dry fog and wind. From District 6, the rain never lets up and storms roll through. Outdoor droplets collect on the lens at every quality setting. Pick up a Cleaning Rag, then press G or use it from inventory.
+- Climb into wells to search hidden stashes. Two or three knocks warn of a manhole ambush. The creature throws the iron lid onto the asphalt and the well stays open.
+- The minimap and full architectural blueprint share light-revealed streets and omit enemy and item markers. Pause and results screens use smoked glass. Environmental audio has controlled peaks. Fast runs earn bronze, silver and gold medals.
+- Offline single-player supports English and Russian only. Saves are encrypted locally. There are no ads or in-app purchases.
 
 ## v1.0 — Финальная сборка (2026-08-09)
 

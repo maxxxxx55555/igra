@@ -1733,3 +1733,7 @@ SPEEDRUN_SPLIT,%s · %s,%s · %s
 SPEEDRUN_LIMIT,Active time ≤ %s s,Активное время ≤ %s с
 WELL_CLIMB,Climb to the street,Подняться на улицу
 WELL_STASH,Search the well stash,Обыскать тайник в колодце
+ITEM_RAG_CLOTH,Cleaning Rag,Тряпка для стекла
+ITEM_RAG_DESC,Damp cotton cloth. Wipes rain droplets off your lens.,Влажная хлопковая тряпка. Стирает капли дождя с объектива.
+HINT_WIPE_LENS,Press G or use a Cleaning Rag from inventory to wipe rain off your lens.,"Нажмите G или используйте тряпку из инвентаря, чтобы протереть экран от дождя."
+HINT_MANHOLE_AMBUSH,Listen for iron knocks under street manholes — creatures can burst the lid open.,Прислушивайтесь к стуку под люками — оттуда может вырваться существо.
