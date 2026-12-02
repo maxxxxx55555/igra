@@ -25,16 +25,46 @@ func _ready() -> void:
 		var amp := AudioEffectAmplify.new()
 		AudioServer.add_bus_effect(index, amp)
 		_amps.append(amp)
+	EventBus.game_started.connect(reset_duck)
 	EventBus.boss_spawned.connect(duck)
-	EventBus.boss_phase_changed.connect(func(_phase: int) -> void: duck())
+	EventBus.boss_phase_changed.connect(_on_cue)
 	EventBus.final_night_started.connect(duck)
 	EventBus.game_won.connect(duck)
-	EventBus.voice_line.connect(func(_text: String) -> void: duck())
+	EventBus.voice_line.connect(_on_cue)
 	EventBus.achievement_unlocked.connect(_sting)
 	EventBus.quest_completed.connect(_sting)
 	EventBus.secret_found.connect(_sting)
 	EventBus.district_restored.connect(_sting)
 	EventBus.boss_defeated.connect(_sting)
+
+func _on_cue(_payload: Variant) -> void:
+	duck()
+
+func reset_duck() -> void:
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+	_tween = null
+	_set_db(0.0)
+
+func _exit_tree() -> void:
+	reset_duck()
+	EventBus.game_started.disconnect(reset_duck)
+	EventBus.boss_spawned.disconnect(duck)
+	EventBus.boss_phase_changed.disconnect(_on_cue)
+	EventBus.final_night_started.disconnect(duck)
+	EventBus.game_won.disconnect(duck)
+	EventBus.voice_line.disconnect(_on_cue)
+	EventBus.achievement_unlocked.disconnect(_sting)
+	EventBus.quest_completed.disconnect(_sting)
+	EventBus.secret_found.disconnect(_sting)
+	EventBus.district_restored.disconnect(_sting)
+	EventBus.boss_defeated.disconnect(_sting)
+	for bus_index in AudioServer.bus_count:
+		for slot in range(AudioServer.get_bus_effect_count(bus_index) - 1, -1, -1):
+			var effect := AudioServer.get_bus_effect(bus_index, slot)
+			if effect is AudioEffectAmplify and effect in _amps:
+				AudioServer.remove_bus_effect(bus_index, slot)
+	_amps.clear()
 
 func _sting(_a: Variant = null, _b: Variant = null) -> void:
 	duck(STING_DB, STING_HOLD_SEC)

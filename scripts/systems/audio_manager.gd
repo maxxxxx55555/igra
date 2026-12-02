@@ -9,8 +9,12 @@ const POOL: int = 4
 ## Distance low-pass of every positional sound: past the unit size the highs fall away (engine defaults: 5000 Hz, -24 dB).
 const ATTEN_CUTOFF_HZ: float = 2400.0
 const ATTEN_FILTER_DB: float = -14.0
-## Positional one-shots share POOL_3D players instead of building one per sound.
-const POOL_3D: int = 12
+## The 2D and spatial one-shots share a budget. Reserve the five dedicated
+## layers (wind, rain, action, heartbeat and breath) so they can start at any time.
+const POOL_3D: int = 48
+const MOBILE_VOICE_CAP: int = 24
+const LAYER_VOICES: int = 5
+const REPEAT_MS: int = 60
 ## Reverb by place (A2): the buses that sound in the world share a room that grows with the walls round the head. The tier gate keeps
 ## Low dry; the four sides and the sky are sensed from the head height every REVERB_SENSE_SEC; REVERB_MASK is the world layer.
 const REVERB_BUSES: Array[StringName] = [&"Footsteps", &"Combat", &"Environment"]
@@ -38,9 +42,11 @@ var _rain: AudioStreamPlayer
 var _action: AudioStreamPlayer
 var _heartbeat: AudioStreamPlayer
 var _breath: AudioStreamPlayer
-var _pool: Array = []
+var _pool: Array[AudioStreamPlayer] = []
 var _pool_3d: Array[AudioStreamPlayer3D] = []
-var _next_3d: int = 0
+var _active_voices: Array[Node] = []  # oldest first across both pools
+var _last_play_ms: Dictionary[int, int] = {}
+var _one_shot_cap: int
 var _reverbs: Array[AudioEffectReverb] = []
 var _reverb_tween: Tween
 var _enclosure: float = 0.0
@@ -55,12 +61,9 @@ func _ready() -> void:
 	_rain = _make_player(&"Environment")
 	_action = _make_player(&"Combat")
 	_action.name = "ActionLayer"
+	_one_shot_cap = (MOBILE_VOICE_CAP if OS.has_feature("mobile") else POOL_3D) - LAYER_VOICES
 	for i in POOL:
-		var voice := _make_player()
-		voice.finished.connect(func() -> void:
-			if not voice.playing:
-				voice.stream = null)
-		_pool.append(voice)
+		_new_flat_voice()
 	_setup_reverb()
 	var ducker := _DUCKER.new()
 	ducker.name = "Ducker"
@@ -171,37 +174,74 @@ func play_sfx(stream: AudioStream, volume_db: float = 0.0, bus: StringName = &"S
 ## Positional one-shot. Every current caller is a combat sound (weapons, monster
 ## cues, hits, player hurt), so Combat is the default; pass &"Environment" for props. Returns the pooled player that took it.
 func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.0, bus: StringName = &"Combat") -> AudioStreamPlayer3D:
-	if not stream:
+	if not position.is_finite() or not _admit(stream, volume_db, bus):
 		return null
 	var player := _take_player_3d()
 	player.stream = stream
 	player.volume_db = volume_db
 	player.bus = bus
+	player.pitch_scale = _sfx_pitch(bus)
 	player.global_position = position
 	player.play()
+	_active_voices.append(player)
 	return player
 
-## A free player of the pool (A3). It grows one player at a time up to POOL_3D; with every one busy the next in turn is cut off.
+func _sfx_pitch(bus: StringName) -> float:
+	if bus == &"SFX" or bus in REVERB_BUSES:
+		return randf_range(0.96, 1.04)
+	return 1.0
+
+func _admit(stream: AudioStream, volume_db: float, bus: StringName) -> bool:
+	if stream == null or not is_finite(volume_db) or AudioServer.get_bus_index(bus) < 0 or _one_shot_cap <= 0:
+		return false
+	var now := Time.get_ticks_msec()
+	var id := stream.get_instance_id()
+	if now - _last_play_ms.get(id, -REPEAT_MS) < REPEAT_MS:
+		return false
+	for prior: int in _last_play_ms.keys():
+		if now - _last_play_ms[prior] >= REPEAT_MS:
+			_last_play_ms.erase(prior)
+	_last_play_ms[id] = now
+	# Returned spatial players may have been stopped by their caller.
+	for i in range(_active_voices.size() - 1, -1, -1):
+		if not _active_voices[i].get("playing"):
+			_active_voices.remove_at(i)
+	if _active_voices.size() >= _one_shot_cap:
+		var oldest: Node = _active_voices.pop_front()
+		oldest.call("stop")
+		oldest.set("stream", null)
+	return true
+
+func _voice_finished(voice: Node) -> void:
+	if not voice.get("playing"):
+		_active_voices.erase(voice)
+		voice.set("stream", null)
+
+func _new_flat_voice() -> AudioStreamPlayer:
+	var voice := _make_player()
+	voice.finished.connect(_voice_finished.bind(voice))
+	_pool.append(voice)
+	return voice
+
 func _take_player_3d() -> AudioStreamPlayer3D:
 	for pooled in _pool_3d:
 		if not pooled.playing:
 			return pooled
-	if _pool_3d.size() < POOL_3D:
-		var fresh := AudioStreamPlayer3D.new()
-		fresh.attenuation_filter_cutoff_hz = ATTEN_CUTOFF_HZ
-		fresh.attenuation_filter_db = ATTEN_FILTER_DB
-		add_child(fresh)
-		fresh.finished.connect(func() -> void:
-			if not fresh.playing:
-				fresh.stream = null)
-		_pool_3d.append(fresh)
-		return fresh
-	_next_3d = (_next_3d + 1) % POOL_3D
-	return _pool_3d[_next_3d]
+	var fresh := AudioStreamPlayer3D.new()
+	fresh.attenuation_filter_cutoff_hz = ATTEN_CUTOFF_HZ
+	fresh.attenuation_filter_db = ATTEN_FILTER_DB
+	add_child(fresh)
+	fresh.finished.connect(_voice_finished.bind(fresh))
+	_pool_3d.append(fresh)
+	return fresh
 
 func _setup_reverb() -> void:
 	for bus in REVERB_BUSES:
-		_reverbs.append(AudioServer.get_bus_effect(AudioServer.get_bus_index(bus), 0) as AudioEffectReverb)
+		var index := AudioServer.get_bus_index(bus)
+		if index >= 0 and AudioServer.get_bus_effect_count(index) > 0:
+			var effect := AudioServer.get_bus_effect(index, 0) as AudioEffectReverb
+			if effect != null:
+				_reverbs.append(effect)
 	_apply_reverb_tier(int(SettingsManager.get_setting("graphics_tier", 2)))
 	EventBus.settings_changed.connect(func(key: String, value: Variant) -> void:
 		if key == "graphics_tier":
@@ -215,7 +255,11 @@ func _setup_reverb() -> void:
 
 func _apply_reverb_tier(tier: int) -> void:
 	for bus in REVERB_BUSES:
-		AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(bus), 0, tier >= REVERB_MIN_TIER)
+		var index := AudioServer.get_bus_index(bus)
+		if index >= 0 and AudioServer.get_bus_effect_count(index) > 0:
+			var effect := AudioServer.get_bus_effect(index, 0)
+			if effect is AudioEffectReverb and effect in _reverbs:
+				AudioServer.set_bus_effect_enabled(index, 0, tier >= REVERB_MIN_TIER)
 
 ## The share of the five rays (sky and four sides, REVERB_RAY_M long) that meet the world from the player's head. The query needs the
 ## physics step, hence the physics timer.
@@ -300,13 +344,21 @@ func _on_weather(_w: int, _name: String, _fog: float, rain: float) -> void:
 		_thunder_timer = 0.0
 
 func _one_shot(stream: AudioStream, vol: float, bus: StringName) -> void:
-	for p in _pool:
-		if not p.playing:
-			p.stream = stream
-			p.volume_db = vol
-			p.bus = bus
-			p.play()
-			return
+	if not _admit(stream, vol, bus):
+		return
+	var voice: AudioStreamPlayer
+	for pooled in _pool:
+		if not pooled.playing:
+			voice = pooled
+			break
+	if voice == null:
+		voice = _new_flat_voice()
+	voice.stream = stream
+	voice.volume_db = vol
+	voice.bus = bus
+	voice.pitch_scale = _sfx_pitch(bus)
+	voice.play()
+	_active_voices.append(voice)
 
 func _buf(seconds: float) -> PackedByteArray:
 	var b := PackedByteArray()
@@ -420,5 +472,7 @@ func _exit_tree() -> void:
 		if voice is AudioStreamPlayer or voice is AudioStreamPlayer3D:
 			voice.stop()
 			voice.stream = null
+	_active_voices.clear()
+	_last_play_ms.clear()
 	_pool.clear()
 	_pool_3d.clear()

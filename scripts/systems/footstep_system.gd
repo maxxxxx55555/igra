@@ -51,6 +51,7 @@ const SPEED_PITCH := {STATE_STEALTH: 0.9, STATE_WALK: 1.0, STATE_RUN: 1.12}
 var _player: Node3D
 var _raycast: RayCast3D
 var _step_counter: int = 0
+var _last_pitch: float = -1.0
 var _audio_player: AudioStreamPlayer3D
 var _step_stream: AudioStream = null
 var _streams: Dictionary = {}
@@ -94,7 +95,8 @@ func _resolve_step_stream() -> AudioStream:
 
 func set_player(player: Node3D) -> void:
 	_player = player
-	if _player == null:
+	if not is_instance_valid(_player):
+		_raycast = null
 		return
 	_raycast = _player.get_node_or_null("FootstepRaycast")
 	if _raycast == null:
@@ -106,7 +108,9 @@ func set_player(player: Node3D) -> void:
 		_player.add_child(_raycast)
 
 func play_step(state: int, _speed: float, weight_kg: float) -> void:
-	if _player == null or _raycast == null or _step_stream == null:
+	if not is_inside_tree() or get_tree().paused:
+		return
+	if not is_instance_valid(_player) or not is_instance_valid(_raycast) or not is_instance_valid(_audio_player):
 		return
 	# Crouch and idle produce no audible step (S2.2)
 	if state == STATE_CROUCH or state == STATE_IDLE:
@@ -139,7 +143,13 @@ func _play(stream: AudioStream, volume_db: float, pitch_range: Array) -> void:
 		return
 	_audio_player.stream = stream
 	_audio_player.volume_db = volume_db
-	_audio_player.pitch_scale = randf_range(float(pitch_range[0]), float(pitch_range[1]))
+	var low := float(pitch_range[0])
+	var high := float(pitch_range[1])
+	var pitch := randf_range(low, high)
+	if absf(pitch - _last_pitch) < 0.015:
+		pitch = low if _last_pitch - low > high - _last_pitch else high
+	_audio_player.pitch_scale = pitch
+	_last_pitch = pitch
 	_audio_player.global_position = _player.global_position
 	_audio_player.play()
 
