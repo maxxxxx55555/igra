@@ -1264,8 +1264,10 @@ func _check_movement() -> void:
 	var space := _player.get_world_3d().direct_space_state
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(0.0, 5.0, 0.0), Vector3(0.0, -2.0, 0.0)))
 	_ok(not hit.is_empty() and String(hit["collider"].name) == "GroundBody", "MV3 the block between four streets is floor (hit %s)" % [hit["collider"].name if not hit.is_empty() else "nothing"])
-	hit = space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(20.0, 8.0, 0.0), Vector3(45.0, 8.0, 0.0)))
-	_ok(not hit.is_empty() and absf(float(hit["position"].x) - 32.0) < 0.5, "MV3 a wall stops the player at the building fronts (x %.1f)" % [float(hit["position"].x) if not hit.is_empty() else -1.0])
+	var plan_mv3 := DistrictArchitect11.blueprint(DistrictManager.current_district)
+	var expected_front_x: float = DistrictArchitect11.half_size(plan_mv3).x - 0.2
+	hit = space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(20.0, 8.0, 0.0), Vector3(expected_front_x + 12.0, 8.0, 0.0)))
+	_ok(not hit.is_empty() and absf(float(hit["position"].x) - expected_front_x) < 0.5, "MV3 a wall stops the player at the building fronts (x %.1f, want %.1f)" % [float(hit["position"].x) if not hit.is_empty() else -1.0, expected_front_x])
 	# one press is not a dodge; a press, a release and a press within the window is
 	_player.set("stamina", 100.0)
 	_player.set("_dodge_cooldown", 0.0)

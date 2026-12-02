@@ -37,6 +37,29 @@ func _ready() -> void:
 	InputService.set_joy_active(false)
 	InputService.set_joy_move_dir(Vector2.ZERO)
 
+func _exit_tree() -> void:
+	_release_touch()
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_PAUSED:
+			_release_touch()
+		NOTIFICATION_VISIBILITY_CHANGED:
+			if not is_visible_in_tree():
+				_release_touch()
+
+
+func _release_touch() -> void:
+	_last_tap_time = -1.0
+	if _touch_index == -1:
+		return
+	_touch_index = -1
+	_knob_offset = Vector2.ZERO
+	if is_instance_valid(InputService):
+		InputService.set_joy_active(false)
+		InputService.set_joy_move_dir(Vector2.ZERO)
+	queue_redraw()
+
 
 func _process(delta: float) -> void:
 	var target: float = 1.0 if _touch_index != -1 else 0.0
@@ -50,6 +73,10 @@ func _process(delta: float) -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
+		if event.canceled:
+			if event.index == _touch_index:
+				_release_touch()
+			return
 		if event.pressed and _touch_index == -1:
 			_touch_index = event.index
 			_check_double_tap()

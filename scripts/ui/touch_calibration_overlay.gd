@@ -50,6 +50,7 @@ func _ready() -> void:
 	vb.add_child(_joy)
 
 	_btn = Button.new()
+	_btn.custom_minimum_size = Vector2.ONE * UiScale.min_touch()
 	_btn.pressed.connect(_on_step_button)
 	vb.add_child(_btn)
 
@@ -60,7 +61,8 @@ func _ready() -> void:
 	_show_step()
 
 func _process(_delta: float) -> void:
-	if _step == 0 and InputService.get_move_dir().length() > 0.3:
+	if _step == 0 and InputService.get_move_dir().length_squared() > 0.09:
+		set_process(false)
 		_advance()
 
 func _on_step_button() -> void:

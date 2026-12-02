@@ -46,7 +46,8 @@ var _stealth_released: bool = false
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# Курсор пересчитывается на смене состояния игры и открытии/закрытии экранов.
-	EventBus.game_state_changed.connect(func(_s: int) -> void: refresh_mouse_mode())
+	EventBus.game_state_changed.connect(_on_game_state_changed)
+	EventBus.hud_visibility_changed.connect(_on_hud_visibility_changed)
 	EventBus.ui_screen_opened.connect(func(_id: String) -> void: refresh_mouse_mode())
 	EventBus.ui_screen_closed.connect(func(_id: String) -> void: refresh_mouse_mode())
 	EventBus.game_started.connect(func() -> void: _player_acted = false)
@@ -55,6 +56,33 @@ func _ready() -> void:
 		var ev := InputEventMouseButton.new()
 		ev.button_index = MOUSE_BUTTON_LEFT
 		InputMap.action_add_event("attack", ev)
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			_release_touch_input()
+
+
+func _on_game_state_changed(_state: int) -> void:
+	if not GameManager.is_playing():
+		_release_touch_input()
+	refresh_mouse_mode()
+
+
+func _on_hud_visibility_changed(hud_visible: bool) -> void:
+	if not hud_visible:
+		_release_touch_input()
+
+
+func _release_touch_input() -> void:
+	_joy_active = false
+	_joy_dir = Vector2.ZERO
+	_joy_run_held = false
+	attack_held = false
+	var player: Node = GameManager.player
+	if is_instance_valid(player) and player.has_method(&"_clear_touch_state"):
+		player.call(&"_clear_touch_state")
+
 
 func request_interact() -> void:
 	interact_requested.emit()

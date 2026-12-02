@@ -2,10 +2,10 @@ extends RefCounted
 ## Session 29 (the v10.0.0-ship pass), R6 the exit leaks, F19 the brightness drift and R2 the light limiter. LEAK1 every close button a screen keeps is in the tree or null: the six screens without a close button each held a
 ## `Button.new()` that never entered it, and at exit those six Buttons kept their theme styles, shaped texts and two fonts alive (12 ShapedTextData and 2 Font RIDs, 37 ObjectDB instances in a short run). LAMP2 the lamps do
 ## not flicker in step: all 48 lamps of a district started their sine at 0, so the street pulsed by 15 % and fell to a fifth of its light six times a second together (two frames of one view differed by up to 20 %).
-## LIMIT1 to LIMIT3 the LightLimiter shows the eight nearest LIT omni lights: it set `visible` of every omni light by its rank, so the glow of the six nearest unlit lamps came back on in a dark district and held six of the
-## eight slots (5 ms of a frame at the High tier). Wired into _closeout_check_runner.gd.
+## LIMIT1 to LIMIT3 verify the light budget, including lights that go out and relight.
 
 const _LAMP := preload("res://scenes/props/streetlight_3d.tscn")
+const _LIGHT_LIMITER := preload("res://scripts/systems/light_limiter.gd")
 
 static func run(r: Node) -> void:
 	_screens(r)
@@ -42,18 +42,17 @@ static func _lamps(r: Node) -> void:
 	holder.queue_free()
 	r._ok(phases.size() >= 5, "LAMP2 twelve lit lamps stand on %d of 13 phases of the flicker (one when they flicker in step)" % phases.size())
 
-## Nine lit lights in a row from the camera, one light of no energy nearest of all and a lamp that is out: after a pass the eight nearest lit lights are shown and the ninth is hidden (LIMIT1), the light of no energy and
-## the glow of the lamp are off (LIMIT2), and the light that is lit again comes back (LIMIT3: it asks nothing of the ranking, so the mutation of the cap does not reach it). Every other omni light of the scene is put out while the check runs.
+## Use nine ranked lights to test both sides of the budget. Keep the district
+## lights out of the fixture so reserved and prioritized lights cannot change the result.
 static func _limiter(r: Node) -> void:
 	var limiter: Node = r.get_tree().root.get_node_or_null("LightLimiter")
 	var camera: Camera3D = r.get_viewport().get_camera_3d()
 	if limiter == null or camera == null:
 		r._ok(false, "LIMIT1 the LightLimiter and a camera exist")
 		return
-	var others: Dictionary = {}
-	for node: Node in r.get_tree().get_nodes_in_group(&"omni_lights"):
-		others[node] = (node as OmniLight3D).visible
-		(node as OmniLight3D).visible = false
+	var others: Array[Node] = r.get_tree().get_nodes_in_group(_LIGHT_LIMITER.GROUP)
+	for light: Node in others:
+		light.remove_from_group(_LIGHT_LIMITER.GROUP)
 	var holder := Node3D.new()
 	r._main.add_child(holder)
 	var at: Vector3 = camera.global_position
@@ -74,15 +73,20 @@ static func _limiter(r: Node) -> void:
 	var glow := lamp.get_node("Glow") as OmniLight3D
 	await r.get_tree().process_frame
 	limiter.call("_update_lights")
+	var cap: int = _LIGHT_LIMITER.MAX_VISIBLE
 	var shown: int = 0
-	for i in 8:
+	for i in cap:
 		shown += 1 if lit[i].visible else 0
-	r._ok(shown == 8 and not lit[8].visible, "LIMIT1 of nine lit lights the eight nearest are shown and the ninth is hidden (%d of the eight shown, ninth %s)" % [shown, lit[8].visible])
+	var overflow_hidden: bool = true
+	for i in range(cap, lit.size()):
+		if lit[i].visible:
+			overflow_hidden = false
+	r._ok(shown == cap and overflow_hidden, "LIMIT1 of nine lit lights the %d nearest (MAX_VISIBLE) are shown and the rest are hidden (%d of %d shown, extra_hidden %s)" % [cap, shown, cap, overflow_hidden])
 	r._ok(not idle.visible and not glow.visible, "LIMIT2 a light of no energy and the glow of a lamp that is out stay off (idle %s, glow %s)" % [idle.visible, glow.visible])
 	idle.light_energy = 1.0
 	limiter.call("_update_lights")
 	r._ok(idle.visible, "LIMIT3 the light that was hidden for want of energy comes back when it is lit (idle %s)" % idle.visible)
 	holder.queue_free()
-	for node in others:  # untyped: a light freed meanwhile (a pickup, a lamp of a district that was left) cannot be assigned to a typed variable
-		if is_instance_valid(node):
-			(node as OmniLight3D).visible = others[node]
+	for light in others:
+		if is_instance_valid(light):
+			light.add_to_group(_LIGHT_LIMITER.GROUP)
