@@ -21,6 +21,10 @@ func _ready() -> void:
 	EventBus.weather_changed.connect(_on_weather_changed)
 	_apply(WeatherSystem.current, WeatherSystem.rain_strength())
 
+func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.weather_changed.is_connected(_on_weather_changed):
+		EventBus.weather_changed.disconnect(_on_weather_changed)
+
 func _on_weather_changed(weather: int, _name: String, _fog: float, rain: float) -> void:
 	_apply(weather, rain)
 
