@@ -1,20 +1,32 @@
 extends ColorRect
-## Small textured quads keep wet lens droplets visible on every tier in one draw.
-## Motion Comfort suppresses the overlay. Animation runs only on the quad vertices.
+## Wet camera lens: one draw call of 48 textured vertex-animated quads (main's renderer)
+## plus Pack 2A's damp-rag wipe. Motion Comfort suppresses the overlay; the wipe clears the
+## droplets behind the sweeping band. The two public APIs are used by RainLensWipeDirector.
 
 const MIN_RAIN: float = 0.5
 const DROPLETS: int = 48
 const SHADER_CODE := "shader_type canvas_item;\n" \
 	+ "uniform float strength = 0.0;\n" \
 	+ "uniform float viewport_height = 720.0;\n" \
+	+ "uniform float viewport_width = 1280.0;\n" \
+	+ "uniform float wipe_active = 0.0;\n" \
+	+ "uniform float wipe_progress = 0.0;\n" \
 	+ "void vertex() {\n" \
 	+ "  float phase = fract(TIME * 0.055 + COLOR.r);\n" \
 	+ "  VERTEX.y += fract(COLOR.b + phase * 0.12) * viewport_height;\n" \
 	+ "  float fade = smoothstep(0.0, 0.12, phase) * (1.0 - smoothstep(0.85, 1.0, phase));\n" \
-	+ "  COLOR = vec4(1.0, 1.0, 1.0, step(COLOR.g, strength) * fade);\n" \
+	+ "  float nx = clamp(VERTEX.x / max(viewport_width, 1.0), 0.0, 1.0);\n" \
+	+ "  float wipe_x = mix(-0.15, 1.35, clamp(wipe_progress, 0.0, 1.0));\n" \
+	+ "  float mask_wipe = mix(1.0, smoothstep(wipe_x - 0.18, wipe_x, nx), step(0.5, wipe_active));\n" \
+	+ "  COLOR = vec4(1.0, 1.0, 1.0, step(COLOR.g, strength) * fade * mask_wipe);\n" \
 	+ "}\n"
+
 var _rain: float = 0.0
+var _wetness_override: float = -1.0  # -1 follows the weather; >= 0 is the wipe director's override
+var _wipe_active: float = 0.0
+var _wipe_progress: float = 0.0
 var _drops := MeshInstance2D.new()
+
 
 func _ready() -> void:
 	name = "RainLens"
@@ -37,7 +49,12 @@ func _ready() -> void:
 	shader.code = SHADER_CODE
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
+	mat.set_shader_parameter("wipe_active", 0.0)
+	mat.set_shader_parameter("wipe_progress", 0.0)
 	_drops.material = mat
+	# The verifier and the wipe director address the lens material here; vertex colours make the
+	# ColorRect's own primitive fully transparent, so only the 48 droplets are actually drawn.
+	material = mat
 	add_child(_drops)
 	resized.connect(_build_drops)
 	_build_drops()
@@ -50,11 +67,32 @@ func _ready() -> void:
 	EventBus.settings_changed.connect(func(_key: String, _value: Variant) -> void: sync())
 	sync()
 
+
+func set_lens_wetness(val: float) -> void:
+	_wetness_override = clampf(val, 0.0, 1.0)
+	sync()
+
+
+func set_wipe_state(active: bool, progress: float) -> void:
+	_wipe_active = 1.0 if active else 0.0
+	_wipe_progress = clampf(progress, 0.0, 1.0)
+	if _drops.material is ShaderMaterial:
+		var sm := _drops.material as ShaderMaterial
+		sm.set_shader_parameter("wipe_active", _wipe_active)
+		sm.set_shader_parameter("wipe_progress", _wipe_progress)
+
+
 func sync() -> void:
-	var comfort: bool = bool(SettingsManager.get_setting("reduce_camera_motion", false))
-	visible = _rain >= MIN_RAIN and not comfort
-	var strength := clampf((_rain - MIN_RAIN) / (1.0 - MIN_RAIN) * 0.6 + 0.3, 0.0, 1.0)
-	(_drops.material as ShaderMaterial).set_shader_parameter("strength", strength)
+	var comfort: bool = bool(SettingsManager.get_setting("reduce_camera_motion", false)) if SettingsManager != null else false
+	var level: float = _rain if _wetness_override < 0.0 else _wetness_override
+	visible = level >= MIN_RAIN and not comfort
+	var strength := clampf((level - MIN_RAIN) / (1.0 - MIN_RAIN) * 0.6 + 0.3, 0.0, 1.0)
+	if _drops.material is ShaderMaterial:
+		var sm := _drops.material as ShaderMaterial
+		sm.set_shader_parameter("strength", strength)
+		sm.set_shader_parameter("wipe_active", _wipe_active)
+		sm.set_shader_parameter("wipe_progress", _wipe_progress)
+
 
 func _build_drops() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -84,4 +122,7 @@ func _build_drops() -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_drops.mesh = mesh
-	(_drops.material as ShaderMaterial).set_shader_parameter("viewport_height", size.y)
+	if _drops.material is ShaderMaterial:
+		var sm := _drops.material as ShaderMaterial
+		sm.set_shader_parameter("viewport_height", size.y)
+		sm.set_shader_parameter("viewport_width", size.x)

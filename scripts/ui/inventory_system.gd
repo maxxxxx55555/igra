@@ -23,7 +23,8 @@ var items_db: Dictionary = {
 	"water": {"name": "Voda", "weight": 0.6, "icon": "res://assets/textures/items/water.webp", "type": "consumable", "effect": "thirst", "value": 30},
 	"wrench": {"name": "Gaechnyj kljuch", "weight": 1.2, "icon": "res://assets/textures/items/wrench.webp", "type": "tool"},
 	"backpack": {"name": "Rjuzak", "weight": 1.0, "icon": "res://assets/textures/items/backpack.webp", "type": "container"},
-	"pistol": {"name": "Pistolet", "weight": 1.5, "icon": "res://assets/textures/items/pistol.webp", "type": "weapon"}
+	"pistol": {"name": "Pistolet", "weight": 1.5, "icon": "res://assets/textures/items/pistol.webp", "type": "weapon"},
+	"rag_cloth": { "weight": 0.1, "icon": "res://assets/textures/items/rag_cloth.webp", "type": "consumable", "effect": "wipe_lens", "value": 1}
 }
 
 func _ready() -> void:
@@ -80,6 +81,10 @@ func _use_item(item_id: String, slot_index: int) -> void:
 	if item.type == "consumable":
 		if item.effect == "heal" and GameManager.player and GameManager.player.has_node("HealthComponent"):
 			GameManager.player.get_node("HealthComponent").heal(item.value)
+		elif item.effect == "wipe_lens":
+			var wiper := get_tree().root.find_child("RainLensWipeDirector", true, false)
+			if wiper == null or not bool(wiper.call("try_wipe_lens", true)):
+				return
 		inventory_slots[slot_index].quantity -= 1
 		if inventory_slots[slot_index].quantity <= 0:
 			inventory_slots[slot_index] = {"item_id": null, "quantity": 0}
