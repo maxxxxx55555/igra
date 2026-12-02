@@ -170,7 +170,7 @@ func _valid_save(data: Dictionary) -> bool:
 	if data.size() < 6 or data.size() > 9:
 		return false
 	for key: String in ["coins", "skill_points", "streak_days"]:
-		if typeof(data.get(key)) != TYPE_INT or data[key] < 0:
+		if typeof(data.get(key)) != TYPE_INT or data[key] < 0 or data[key] > 999999:
 			return false
 	for key: String in ["unlocked_skills", "completed_districts"]:
 		if typeof(data.get(key)) not in [TYPE_ARRAY, TYPE_DICTIONARY]:
@@ -530,6 +530,11 @@ func _anchor(path: String, master: PackedByteArray) -> Dictionary:
 	var state: Variant = bytes_to_var(data)
 	if not state is Dictionary or not state.get("count") is int or not state.get("heads") is Array:
 		return {}
+	if state.count < 0 or state.count >= 9223372036854775807 or state.heads.size() > CHECKPOINT_DEPTH + 1:
+		return {}
+	for digest: Variant in state.heads:
+		if not digest is String or digest.length() != 64 or not digest.is_valid_hex_number(false):
+			return {}
 	return state
 
 func _sha(data: PackedByteArray) -> String:

@@ -11,11 +11,18 @@ var embedded: bool = false
 
 func _ready() -> void:
 	_build()
-	LocalizationManager.language_changed.connect(func(_l: String) -> void: _rebuild())
+	LocalizationManager.language_changed.connect(_on_language_changed)
 	# The Codex keeps its pages and this one read the game when it was built: shown again, it reads the game again.
 	visibility_changed.connect(func() -> void:
 		if is_visible_in_tree():
 			_rebuild())
+
+func _on_language_changed(_language: String) -> void:
+	_rebuild()
+
+func _exit_tree() -> void:
+	if LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
 
 func _rebuild() -> void:
 	for c in get_children():

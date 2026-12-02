@@ -41,6 +41,18 @@ func _ready() -> void:
 	content.add_child(_card)
 	content.add_child(_medal)
 	EventBus.player_battery_changed.connect(_on_charge)
+	EventBus.game_started.connect(_reset_state)
+
+func _reset_state() -> void:
+	if _tween and _tween.is_valid():
+		_tween.kill()
+	_tween = null
+	_curtain.modulate.a = 0.0
+	_curtain.hide()
+	_charge = 1.0
+	if is_instance_valid(_lamp):
+		_lamp.position.y = _height
+	_lamp = null
 
 func transition(index: int, enter: Callable) -> void:
 	if _tween and _tween.is_valid():
@@ -79,8 +91,8 @@ func _process(delta: float) -> void:
 	_lamp.position.y = move_toward(_lamp.position.y,_height-sag,delta*0.12)
 
 func _exit_tree() -> void:
-	if _tween and _tween.is_valid():
-		_tween.kill()
-	_tween = null
-	if is_instance_valid(_lamp):
-		_lamp.position.y = _height
+	if EventBus.player_battery_changed.is_connected(_on_charge):
+		EventBus.player_battery_changed.disconnect(_on_charge)
+	if EventBus.game_started.is_connected(_reset_state):
+		EventBus.game_started.disconnect(_reset_state)
+	_reset_state()

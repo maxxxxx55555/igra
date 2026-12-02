@@ -11,6 +11,8 @@ const ATTEN_CUTOFF_HZ: float = 2400.0
 const ATTEN_FILTER_DB: float = -14.0
 ## Positional one-shots share POOL_3D players instead of building one per sound.
 const POOL_3D: int = 12
+const WORLD_SFX_BUSES: Array[StringName] = [&"SFX", &"Footsteps", &"Combat", &"Environment"]
+const WORLD_SFX_INTERVAL_MS: int = 60
 ## Reverb by place (A2): the buses that sound in the world share a room that grows with the walls round the head. The tier gate keeps
 ## Low dry; the four sides and the sky are sensed from the head height every REVERB_SENSE_SEC; REVERB_MASK is the world layer.
 const REVERB_BUSES: Array[StringName] = [&"Footsteps", &"Combat", &"Environment"]
@@ -41,6 +43,7 @@ var _breath: AudioStreamPlayer
 var _pool: Array = []
 var _pool_3d: Array[AudioStreamPlayer3D] = []
 var _next_3d: int = 0
+var _recent_world_sfx: Dictionary[String, int] = {}
 var _reverbs: Array[AudioEffectReverb] = []
 var _reverb_tween: Tween
 var _enclosure: float = 0.0
@@ -52,6 +55,10 @@ var _low_hp: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# The layout includes an unused legacy spelling alongside Ambient.
+	var legacy_bus := AudioServer.get_bus_index(&"Ambience")
+	if legacy_bus >= 0 and AudioServer.get_bus_index(&"Ambient") >= 0:
+		AudioServer.remove_bus(legacy_bus)
 	_rain = _make_player(&"Environment")
 	_action = _make_player(&"Combat")
 	_action.name = "ActionLayer"
@@ -171,7 +178,10 @@ func play_sfx(stream: AudioStream, volume_db: float = 0.0, bus: StringName = &"S
 ## Positional one-shot. Every current caller is a combat sound (weapons, monster
 ## cues, hits, player hurt), so Combat is the default; pass &"Environment" for props. Returns the pooled player that took it.
 func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.0, bus: StringName = &"Combat") -> AudioStreamPlayer3D:
-	if not stream:
+	if stream == null or not is_inside_tree():
+		return null
+	bus = _resolve_sfx_bus(bus)
+	if _world_sfx_is_recent(stream, bus):
 		return null
 	var player := _take_player_3d()
 	player.stream = stream
@@ -201,7 +211,11 @@ func _take_player_3d() -> AudioStreamPlayer3D:
 
 func _setup_reverb() -> void:
 	for bus in REVERB_BUSES:
-		_reverbs.append(AudioServer.get_bus_effect(AudioServer.get_bus_index(bus), 0) as AudioEffectReverb)
+		var index := AudioServer.get_bus_index(bus)
+		if index >= 0 and AudioServer.get_bus_effect_count(index) > 0:
+			var reverb := AudioServer.get_bus_effect(index, 0) as AudioEffectReverb
+			if reverb != null:
+				_reverbs.append(reverb)
 	_apply_reverb_tier(int(SettingsManager.get_setting("graphics_tier", 2)))
 	EventBus.settings_changed.connect(func(key: String, value: Variant) -> void:
 		if key == "graphics_tier":
@@ -215,7 +229,9 @@ func _setup_reverb() -> void:
 
 func _apply_reverb_tier(tier: int) -> void:
 	for bus in REVERB_BUSES:
-		AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(bus), 0, tier >= REVERB_MIN_TIER)
+		var index := AudioServer.get_bus_index(bus)
+		if index >= 0 and AudioServer.get_bus_effect_count(index) > 0:
+			AudioServer.set_bus_effect_enabled(index, 0, tier >= REVERB_MIN_TIER)
 
 ## The share of the five rays (sky and four sides, REVERB_RAY_M long) that meet the world from the player's head. The query needs the
 ## physics step, hence the physics timer.
@@ -270,7 +286,7 @@ func exit_reverb_zone(preset: StringName) -> void:
 
 func _make_player(bus: StringName = &"SFX") -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
-	p.bus = bus
+	p.bus = _resolve_sfx_bus(bus)
 	add_child(p)
 	return p
 
@@ -300,13 +316,36 @@ func _on_weather(_w: int, _name: String, _fog: float, rain: float) -> void:
 		_thunder_timer = 0.0
 
 func _one_shot(stream: AudioStream, vol: float, bus: StringName) -> void:
+	if stream == null:
+		return
+	bus = _resolve_sfx_bus(bus)
 	for p in _pool:
 		if not p.playing:
+			if _world_sfx_is_recent(stream, bus):
+				return
 			p.stream = stream
 			p.volume_db = vol
 			p.bus = bus
 			p.play()
 			return
+
+func _resolve_sfx_bus(bus: StringName) -> StringName:
+	if AudioServer.get_bus_index(bus) >= 0:
+		return bus
+	return &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
+
+func _world_sfx_is_recent(stream: AudioStream, bus: StringName) -> bool:
+	if bus not in WORLD_SFX_BUSES:
+		return false
+	var now := Time.get_ticks_msec()
+	var key := "%s:%d" % [bus, stream.get_instance_id()]
+	if _recent_world_sfx.get(key, 0) > now:
+		return true
+	for recent: String in _recent_world_sfx.keys():
+		if _recent_world_sfx[recent] <= now:
+			_recent_world_sfx.erase(recent)
+	_recent_world_sfx[key] = now + WORLD_SFX_INTERVAL_MS
+	return false
 
 func _buf(seconds: float) -> PackedByteArray:
 	var b := PackedByteArray()

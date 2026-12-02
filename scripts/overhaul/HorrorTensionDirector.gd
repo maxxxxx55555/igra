@@ -81,9 +81,13 @@ var _cd_shadow_ms: int = 0
 
 func _ready() -> void:
 	apply_district_mutator(0)
+	if EventBus != null and EventBus.has_signal("game_started") and not EventBus.game_started.is_connected(reset_district_state):
+		EventBus.game_started.connect(reset_district_state)
 
 
 func _exit_tree() -> void:
+	if EventBus != null and EventBus.has_signal("game_started") and EventBus.game_started.is_connected(reset_district_state):
+		EventBus.game_started.disconnect(reset_district_state)
 	reset_district_state()
 
 

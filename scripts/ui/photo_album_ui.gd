@@ -55,18 +55,27 @@ func _ready() -> void:
 	_grid.add_theme_constant_override("h_separation", 8)
 	_grid.add_theme_constant_override("v_separation", 8)
 	scroll.add_child(_grid)
-	LocalizationManager.language_changed.connect(func(_lang: String) -> void: _refresh())
+	LocalizationManager.language_changed.connect(_on_language_changed)
 	EventBus.photo_added.connect(func(_total: int) -> void: _refresh())
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_refresh())
 	_refresh()
 
+func _on_language_changed(_language: String) -> void:
+	_refresh()
+
+func _exit_tree() -> void:
+	if LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+
 func _show_category(category: String) -> void:
 	_category = category
 	_refresh()
 
 func _refresh() -> void:
+	if not is_instance_valid(_counter) or not is_instance_valid(_grid):
+		return
 	_counter.text = LocalizationManager.tf("PHOTO_COUNT", [SaveSystem.get_photo_count(), ProgressTracker.photo_total()])
 	for i in CATEGORIES.size():
 		_buttons[i].text = LocalizationManager.t(String(CATEGORY_KEYS[CATEGORIES[i]]))

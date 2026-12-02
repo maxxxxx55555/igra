@@ -37,6 +37,24 @@ func _ready() -> void:
 	if GameManager.is_playing():
 		call_deferred("_on_game_started")
 
+func _input(event: InputEvent) -> void:
+	if _showing and event.is_action_pressed(&"ui_pause"):
+		get_viewport().set_input_as_handled()
+		_finish()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _showing:
+		_finish_back.call_deferred()
+
+func _finish_back() -> void:
+	if not _showing:
+		return
+	# Android also sends Back to GameManager, which may have opened Pause.
+	if GameManager.is_paused():
+		UIManager.close(&"pause")
+		GameManager.resume_game()
+	_finish()
+
 func _on_game_started() -> void:
 	if SaveSystem.is_onboard_done() or _showing:
 		return
@@ -59,7 +77,7 @@ func _build() -> void:
 	add_child(_root)
 
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.025, 0.03, 0.85)
+	dim.color = Color(ThemeProvider.COLOR_BG_DARK, 0.85)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(dim)
 
