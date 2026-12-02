@@ -49,9 +49,16 @@ func _ready() -> void:
 	_sync_director()
 
 func _exit_tree() -> void:
+	var tree := get_tree()
+	if tree != null and tree.node_added.is_connected(_on_node_added):
+		tree.node_added.disconnect(_on_node_added)
+	if is_instance_valid(_director):
+		_connect_cues(_director, false)
+	_director = null
 	for player: AudioStreamPlayer3D in _effects:
-		player.stop()
-		player.stream = null
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null
 	_sounds.clear()
 	_steps.clear()
 

@@ -24,7 +24,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout_line)
 	EventBus.game_state_changed.connect(_on_game_state)
 	EventBus.hud_visibility_changed.connect(func(shown: bool) -> void: visible = shown and GameManager.is_playing())
-	LocalizationManager.language_changed.connect(func(_l: String) -> void: _refresh())
+	LocalizationManager.language_changed.connect(_on_language_changed)
 	if I18nSync.has_signal(&"locale_changed"):
 		I18nSync.locale_changed.connect(func(_l: String) -> void: _refresh())
 	EventBus.settings_changed.connect(_on_setting_changed)
@@ -32,6 +32,13 @@ func _ready() -> void:
 	Wave2Flow.relay_parts_changed.connect(func(_c: int, _r: int) -> void: _refresh())
 	_refresh()
 	_apply_visibility()
+
+func _on_language_changed(_language: String) -> void:
+	_refresh()
+
+func _exit_tree() -> void:
+	if LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
 
 func _build_line() -> void:
 	_panel = PanelContainer.new()

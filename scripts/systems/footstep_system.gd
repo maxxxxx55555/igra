@@ -54,6 +54,7 @@ var _step_counter: int = 0
 var _audio_player: AudioStreamPlayer3D
 var _step_stream: AudioStream = null
 var _streams: Dictionary = {}
+var _last_pitch: float = -1.0
 
 func _ready() -> void:
 	_audio_player = AudioStreamPlayer3D.new()
@@ -106,10 +107,10 @@ func set_player(player: Node3D) -> void:
 		_player.add_child(_raycast)
 
 func play_step(state: int, _speed: float, weight_kg: float) -> void:
-	if _player == null or _raycast == null or _step_stream == null:
+	if not is_instance_valid(_player) or not is_instance_valid(_raycast) or _step_stream == null:
 		return
-	# Crouch and idle produce no audible step (S2.2)
-	if state == STATE_CROUCH or state == STATE_IDLE:
+	# Crouch, idle, or paused states produce no surface step (S2.2)
+	if state == STATE_CROUCH or state == STATE_IDLE or (get_tree() != null and get_tree().paused):
 		return
 
 	_raycast.force_raycast_update()
@@ -139,7 +140,13 @@ func _play(stream: AudioStream, volume_db: float, pitch_range: Array) -> void:
 		return
 	_audio_player.stream = stream
 	_audio_player.volume_db = volume_db
-	_audio_player.pitch_scale = randf_range(float(pitch_range[0]), float(pitch_range[1]))
+	var lo: float = float(pitch_range[0])
+	var hi: float = float(pitch_range[1])
+	var next_pitch: float = randf_range(lo, hi)
+	if _last_pitch > 0.0 and absf(next_pitch - _last_pitch) < 0.015 and (hi - lo) > 0.04:
+		next_pitch = clampf(_last_pitch + (0.025 if next_pitch >= _last_pitch else -0.025), lo, hi)
+	_last_pitch = next_pitch
+	_audio_player.pitch_scale = next_pitch
 	_audio_player.global_position = _player.global_position
 	_audio_player.play()
 

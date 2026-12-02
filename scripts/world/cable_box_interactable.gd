@@ -15,6 +15,7 @@ const _Props := preload("res://scripts/art/prop_meshes.gd")
 const _SNAP_SFX := preload("res://assets/audio/sfx/interact/cable_connect.ogg")
 
 var _body: StaticBody3D
+var _interacting: bool = false
 
 func _ready() -> void:
 	add_to_group("interactable")
@@ -38,12 +39,25 @@ func _on_puzzle_solved(id: StringName, _district: StringName) -> void:
 
 func can_interact() -> bool:
 	var ps := get_node_or_null("/root/PuzzleSystem")
-	return ps == null or not ps.is_solved(PUZZLE_ID)
+	var player := GameManager.player
+	return is_inside_tree() and not _interacting and GameManager.is_playing() and not get_tree().paused and is_instance_valid(player) and not bool(player.get_meta("inside_well", false)) and ps != null and not ps.is_solved(PUZZLE_ID)
 
 func interact_prompt() -> String:
 	return LocalizationManager.t("CABLE_PUZZLE")
 
 func interact(_player: Node = null) -> void:
+	if not can_interact():
+		return
 	var ps := get_node_or_null("/root/PuzzleSystem")
 	if ps != null and ps.has_method("start_puzzle"):
+		_interacting = true
 		ps.start_puzzle(PUZZLE_ID)
+		call_deferred("_release_interaction")
+
+func _release_interaction() -> void:
+	_interacting = false
+
+func _exit_tree() -> void:
+	if EventBus.puzzle_solved.is_connected(_on_puzzle_solved):
+		EventBus.puzzle_solved.disconnect(_on_puzzle_solved)
+	_interacting = false

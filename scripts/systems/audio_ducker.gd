@@ -35,6 +35,25 @@ func _ready() -> void:
 	EventBus.secret_found.connect(_sting)
 	EventBus.district_restored.connect(_sting)
 	EventBus.boss_defeated.connect(_sting)
+	EventBus.game_started.connect(reset_duck)
+
+func reset_duck() -> void:
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+	_tween = null
+	_set_db(0.0)
+
+func _exit_tree() -> void:
+	reset_duck()
+	for bus: StringName in BUSES:
+		var idx: int = AudioServer.get_bus_index(bus)
+		if idx < 0:
+			continue
+		for i: int in range(AudioServer.get_bus_effect_count(idx) - 1, -1, -1):
+			var amp := AudioServer.get_bus_effect(idx, i) as AudioEffectAmplify
+			if amp != null and _amps.has(amp):
+				AudioServer.remove_bus_effect(idx, i)
+	_amps.clear()
 
 func _sting(_a: Variant = null, _b: Variant = null) -> void:
 	duck(STING_DB, STING_HOLD_SEC)

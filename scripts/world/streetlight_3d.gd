@@ -69,6 +69,12 @@ func _ready() -> void:
 		_build_cone()
 	_apply_stage(st)
 
+func _exit_tree() -> void:
+	if EventBus.settings_changed.is_connected(_on_setting_changed):
+		EventBus.settings_changed.disconnect(_on_setting_changed)
+	if EventBus.district_stage_changed.is_connected(_on_stage_changed):
+		EventBus.district_stage_changed.disconnect(_on_stage_changed)
+
 ## Wave 3: one soft sodium cone under the lamp head. It is additive and
 ## unshaded, so it reads as dusty air, never as a solid object.
 func _build_cone() -> void:

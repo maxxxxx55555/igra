@@ -38,10 +38,16 @@ const GLOSSARY: Array[Dictionary] = [
 
 func _ready() -> void:
 	_build()
-	LocalizationManager.language_changed.connect(func(_l: String) -> void:
-		for c in get_children():
-			c.queue_free()
-		_build())
+	LocalizationManager.language_changed.connect(_on_language_changed)
+
+func _on_language_changed(_language: String) -> void:
+	for child in get_children():
+		child.queue_free()
+	_build()
+
+func _exit_tree() -> void:
+	if LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
 
 func _build() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -49,7 +55,7 @@ func _build() -> void:
 	theme = CraftThemeBridge.build()
 	if not embedded:
 		var bg := ColorRect.new()
-		bg.color = Color(0.04, 0.05, 0.07, 0.94)
+		bg.color = Color(ThemeProvider.COLOR_BG_DARK, 0.94)
 		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 		add_child(bg)
 

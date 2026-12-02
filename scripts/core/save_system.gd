@@ -47,10 +47,17 @@ static func read_signed(path: String) -> Variant:
 			return null
 		for rank in BACKUP_DEPTH + 1:
 			var raw := SecurityVault._checkpoint_bytes(path, rank)
-			if not raw.is_empty():
-				if rank > 0:
-					push_warning("[SaveSystem] recovered side save from authenticated backup")
-				return JSON.parse_string(raw.get_string_from_utf8())
+			if raw.is_empty():
+				continue
+			var parsed: Variant = JSON.parse_string(raw.get_string_from_utf8())
+			if parsed == null:
+				continue
+			parsed = _safe_side_data(path, parsed)
+			if parsed == null:
+				continue
+			if rank > 0:
+				push_warning("[SaveSystem] recovered side save from authenticated backup")
+			return parsed
 		return null
 	if not FileAccess.file_exists(path):
 		return null
@@ -67,7 +74,37 @@ static func read_signed(path: String) -> Variant:
 		return null
 	if parser.parse(body) != OK:
 		return null
-	return parser.data
+	return _safe_side_data(path, parser.data)
+
+## Validate side-save containers before typed consumers or numeric conversions run.
+static func _safe_side_data(path: String, value: Variant) -> Variant:
+	if not SecurityVault._plain_value(value, 0):
+		return null
+	if path.ends_with("ng_plus_data.json"):
+		if not value is Dictionary or not value.get("modifiers", []) is Array or not value.get("active", false) is bool:
+			return null
+		var level: Variant = value.get("ng_plus", 0)
+		if not (level is int or level is float):
+			return null
+		value["ng_plus"] = int(clampf(float(level), 0.0, 3.0))
+		for modifier: Variant in value.get("modifiers", []):
+			if not modifier is String:
+				return null
+	if path.ends_with("achievements.cfg"):
+		if not value is Dictionary:
+			return null
+		for key: String in ["unlocked", "progress", "speedrun_bests"]:
+			if not value.get(key, {}) is Dictionary:
+				return null
+		for key: Variant in value.get("unlocked", {}):
+			if not value.unlocked[key] is bool:
+				return null
+		for key: Variant in value.get("progress", {}):
+			var number: Variant = value.progress[key]
+			if not (number is int or number is float):
+				return null
+			value.progress[key] = int(clampf(float(number), 0.0, 999999.0))
+	return value
 
 ## RELEASE CONVERGENCE STEP 6 (anti "lost phone"): the live save is the one
 ## Continue reads (SAVE_PATH, via has_save()/load_all()) - the 4-slot API
@@ -235,6 +272,24 @@ func _sign_progress(power: Dictionary, progress: Dictionary) -> String:
 	return _sign(JSON.stringify(canon))
 
 func _valid_checkpoint(data: Dictionary) -> bool:
+	if not SecurityVault._plain_value(data, 0):
+		return false
+	for key: String in ["wallet", "shop", "upgrades", "inventory", "power", "encyclopedia", "progress", "cartography", "settings", "run", "puzzles", "quests", "xp", "skill_tree", "flashlight", "speedrun"]:
+		if data.has(key) and not data[key] is Dictionary:
+			return false
+	var wallet: Dictionary = data.get("wallet", {})
+	if wallet.has("coins"):
+		var coins: Variant = wallet.coins
+		if not (coins is int or coins is float):
+			return false
+		wallet.coins = int(clampf(float(coins), 0.0, float(IntegrityGuard.MAX_COINS)))
+	for key: String in ["daily_streak", "last_daily_time"]:
+		if data.has(key):
+			if not (data[key] is int or data[key] is float):
+				return false
+			data[key] = int(clampf(float(data[key]), 0.0, 253402300799.0))
+	if data.has("district") and not data.district is String:
+		return false
 	var version: Variant = data.get("version", 0)
 	if data.is_empty() or not (version is int or version is float) or not is_finite(float(version)) or int(version) != version or version < 0 or version > SAVE_VERSION:
 		return false
@@ -339,8 +394,10 @@ func _read_envelope(path: String, out_reason: Array = []) -> Dictionary:
 	if int(data.get("version", 0)) > SAVE_VERSION:
 		if not out_reason.is_empty(): out_reason[0] = "версия сейва новее билда"
 		return {}
+	if not _valid_checkpoint(data):
+		return {}
 	data = _verify_progress(data)
-	return _migrate(data) if _valid_checkpoint(data) else {}
+	return _migrate(data)
 
 ## STEP 4 anti-tamper: recomputes _sign_progress() over the loaded power/
 ## progress fields and compares to the stored progress_hmac.

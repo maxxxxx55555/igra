@@ -23,6 +23,7 @@ const SPAWN_OFFSET: Vector3 = Vector3(0.0, 0.0, -14.0)
 var _boss: Node3D = null
 var _triggered: bool = false
 var _spawn_retries: int = 0
+var _spawn_pending: bool = false
 ## BREAK_REPORT B1: district_entered fires once from DistrictManager.transition_to
 ## (before WorldRuntime's own deferred load_district swaps in the new district)
 ## and again from DistrictSceneFactory.build, synchronously, after the new
@@ -56,6 +57,8 @@ func _ready() -> void:
 func _on_game_started() -> void:
 	_triggered = false
 	_spawn_retries = 0
+	_spawn_pending = false
+	_boss = null
 
 func _on_district_restored(_id: StringName, _stage: int) -> void:
 	_begin_final_night()
@@ -75,7 +78,7 @@ func _begin_final_night() -> void:
 	# Если игрок уже стоит на электростанции — босс выходит немедленно.
 	var dm := get_node_or_null("/root/DistrictManager")
 	if dm != null and String(dm.current_district) == "power_station":
-		call_deferred("_spawn_boss")
+		_spawn_pending = true
 
 ## Босс ждёт игрока на электростанции: приходить туда нужно самому.
 func _on_district_entered(district_id: StringName) -> void:
@@ -84,9 +87,18 @@ func _on_district_entered(district_id: StringName) -> void:
 		return
 	if is_instance_valid(_boss):
 		return
-	call_deferred("_spawn_boss")
+	_spawn_pending = true
+
+func _physics_process(_delta: float) -> void:
+	if _spawn_pending and GameManager.is_playing() and not get_tree().paused:
+		var player := GameManager.player
+		if is_instance_valid(player) and not bool(player.get_meta("inside_well", false)):
+			_spawn_pending = false
+			_spawn_boss()
 
 func _spawn_boss() -> void:
+	if not _triggered or DistrictManager.current_district != "power_station":
+		return
 	if is_instance_valid(_boss) and not _boss.is_queued_for_deletion():
 		return
 	var parent: Node = _district_root()
@@ -97,7 +109,7 @@ func _spawn_boss() -> void:
 		# freed).
 		_spawn_retries += 1
 		if _spawn_retries <= MAX_SPAWN_RETRIES:
-			call_deferred("_spawn_boss")
+			_spawn_pending = true
 		return
 	_spawn_retries = 0
 	var boss := BOSS_SCENE.instantiate() as Node3D
@@ -130,7 +142,19 @@ func _spawn_position(parent: Node) -> Vector3:
 	return Vector3(0.0, 0.0, -14.0)
 
 func _on_boss_defeated() -> void:
+	if not _triggered or not GameManager.is_playing():
+		return
+	_spawn_pending = false
 	_boss = null
 	var gm := get_node_or_null("/root/GameManager")
 	if gm != null and gm.has_method("trigger_win"):
 		gm.trigger_win()
+
+func _exit_tree() -> void:
+	for pair: Array in [[EventBus.district_restored, _on_district_restored], [EventBus.district_entered, _on_district_entered], [EventBus.boss_defeated, _on_boss_defeated], [EventBus.game_started, _on_game_started]]:
+		var event: Signal = pair[0]
+		var handler: Callable = pair[1]
+		if event.is_connected(handler):
+			event.disconnect(handler)
+	_spawn_pending = false
+	_boss = null

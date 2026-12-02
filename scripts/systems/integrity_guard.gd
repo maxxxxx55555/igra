@@ -25,6 +25,7 @@ const VITALS_SLACK: float = 1.05
 var gameplay_clock_usec: int = 0
 var _gameplay_last_usec: int = 0
 var _gameplay_running: bool = false
+var _suspended: bool = false
 
 var _economy_timer: float = ECONOMY_INTERVAL
 var _watchdog_timer: float = WATCHDOG_INTERVAL
@@ -68,9 +69,9 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var player := GameManager.player
-	var running := GameManager.is_playing() and not get_tree().paused and not UIManager.is_hud_blocked() and is_instance_valid(player) and bool(player.get("gameplay_active"))
+	var running := not _suspended and GameManager.is_playing() and not get_tree().paused and not UIManager.is_hud_blocked() and is_instance_valid(player) and bool(player.get("gameplay_active"))
 	if running and _gameplay_running and _gameplay_last_usec > 0:
-		gameplay_clock_usec += maxi(0, now - _gameplay_last_usec)
+		gameplay_clock_usec += clampi(now - _gameplay_last_usec, 0, 50000)
 	_gameplay_last_usec = now
 	_gameplay_running = running
 	if not is_finite(delta):
@@ -135,7 +136,25 @@ func flag(kind: String, detail: String, taints: bool = true) -> void:
 static func window_is_off(ticks_sec: float, wall_sec: float) -> bool:
 	return absf(ticks_sec - wall_sec) > CLOCK_TOLERANCE * ticks_sec
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_suspended = true
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_suspended = false
+	else:
+		return
+	_gameplay_running = false
+	_gameplay_last_usec = Time.get_ticks_usec()
+	_window_ticks = _gameplay_last_usec
+	_window_wall = Time.get_unix_time_from_system()
+	_off_windows = 0
+
 func _watch_clocks() -> void:
+	if _suspended or get_tree().paused or not GameManager.is_playing():
+		_window_ticks = Time.get_ticks_usec()
+		_window_wall = Time.get_unix_time_from_system()
+		_off_windows = 0
+		return
 	var ticks_sec: float = float(Time.get_ticks_usec() - _window_ticks) / 1000000.0
 	if ticks_sec < CLOCK_WINDOW_SEC:
 		return

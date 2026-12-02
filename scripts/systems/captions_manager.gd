@@ -30,7 +30,7 @@ func _ready() -> void:
 	EndingsManager.ending_reached.connect(func(id: StringName) -> void: _fire("ending", String(id)))
 
 func _load_data() -> void:
-	if not ResourceLoader.exists(DATA_PATH):
+	if not FileAccess.file_exists(DATA_PATH):
 		return
 	var f := FileAccess.open(DATA_PATH, FileAccess.READ)
 	if f == null:
@@ -81,6 +81,7 @@ func _load_state() -> void:
 	if f == null:
 		return
 	var parsed = JSON.parse_string(f.get_as_text())
-	if parsed is Dictionary:
-		for k in parsed.get("seen", []):
-			_seen[String(k)] = true
+	if parsed is Dictionary and parsed.get("seen") is Array:
+		for k in parsed["seen"]:
+			if k is String:
+				_seen[k] = true

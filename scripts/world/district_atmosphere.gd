@@ -4,6 +4,7 @@ var _env: Environment = null
 var _target_fog: Color = Color.BLACK
 var _target_sky: Color = Color.BLACK
 var _target_ambient: Color = Color.BLACK
+var _current_fog: Color = Color.BLACK
 var _lerp_speed: float = 0.8
 
 ## BUGS_FOR_CLAUDE #4: docs/REPORT_AUDIO_DETAIL.md T2 delivered 40 per-district
@@ -42,15 +43,23 @@ func _ready() -> void:
 	add_child(_detail_player)
 	_build_wet_night()
 	EventBus.weather_changed.connect(_on_weather)
-	await get_tree().process_frame
-	var we = get_tree().root.get_node_or_null("Main3D/WorldEnvironment")
-	if we != null and we.environment != null:
+	EventBus.district_entered.connect(_on_district)
+	call_deferred("_bind_environment")
+
+func _bind_environment() -> void:
+	if not is_inside_tree():
+		return
+	var we := get_tree().root.get_node_or_null("Main3D/WorldEnvironment") as WorldEnvironment
+	if we == null:
+		_env = null
+		return
+	if we.environment != _env:
 		_env = we.environment
-		_target_fog = _env.fog_light_color
-		_target_sky = _env.background_color
-		_target_ambient = _env.ambient_light_color
-	if EventBus.has_signal("district_entered"):
-		EventBus.district_entered.connect(_on_district)
+		if _env != null:
+			_current_fog = _env.fog_light_color
+			_target_sky = _env.background_color
+			_target_ambient = _env.ambient_light_color
+			_on_weather(0, "", 0.0, WeatherSystem.rain_strength())
 
 ## The wet-night bed: one loop, one player, on the Ambient bus under the
 ## district detail accents. It is silent until the first input, like the music.
@@ -78,7 +87,7 @@ func _on_district(id: StringName) -> void:
 		return
 	if not DistrictThemes.has(id):
 		return
-	_target_fog = Color(0.025, 0.040, 0.052)
+	_on_weather(0, "", 0.0, WeatherSystem.rain_strength())
 	_target_sky = Color(0.012, 0.018, 0.024)
 	_target_ambient = Color(0.032, 0.048, 0.060)
 
@@ -96,20 +105,30 @@ func _update_detail_bed(id: StringName) -> void:
 	if not ResourceLoader.exists(path):
 		_detail_player.stop()
 		return
-	var stream: AudioStream = load(path)
+	var stream := load(path) as AudioStream
+	if stream == null:
+		_detail_player.stop()
+		return
 	if stream is AudioStreamOggVorbis:
 		(stream as AudioStreamOggVorbis).loop = true
 	_detail_player.stream = stream
 	_detail_player.volume_db = DETAIL_BASE_DB + float(beds[file])
 	_detail_player.play()
+	_detail_player.stream_paused = not GameManager.is_playing() or get_tree().paused
 
 func _exit_tree() -> void:
+	if EventBus.weather_changed.is_connected(_on_weather):
+		EventBus.weather_changed.disconnect(_on_weather)
+	if EventBus.district_entered.is_connected(_on_district):
+		EventBus.district_entered.disconnect(_on_district)
+	_env = null
 	for player: AudioStreamPlayer in [_wet_night, _detail_player]:
 		if is_instance_valid(player):
 			player.stop()
 			player.stream = null
 
-func _on_weather(_id: int, _name: String, _fog: float, _rain: float) -> void:
+func _on_weather(_id: int, _name: String, _fog: float, rain: float) -> void:
+	_target_fog = Color(0.025, 0.040, 0.052).lerp(Color(0.032, 0.045, 0.055), clampf(rain, 0.0, 1.0))
 	_sync_wet_night()
 
 func _sync_wet_night() -> void:
@@ -118,15 +137,20 @@ func _sync_wet_night() -> void:
 	if WeatherSystem.rain_strength() == 0.0:
 		_wet_night.stop()
 		return
-	_wet_night.stream_paused = not GameManager.is_playing() or get_tree().paused
-	if GameManager.is_playing() and not _wet_night.playing:
+	var active := GameManager.is_playing() and not get_tree().paused
+	_wet_night.stream_paused = not active
+	if active and not _wet_night.playing:
 		_wet_night.play()
 
 func _process(delta: float) -> void:
+	_bind_environment()
 	_sync_wet_night()
-	if _env == null:
+	var active := GameManager.is_playing() and not get_tree().paused
+	_detail_player.stream_paused = not active
+	if _env == null or not active:
 		return
-	var k: float = clamp(delta * _lerp_speed, 0.0, 1.0)
-	_env.fog_light_color = _env.fog_light_color.lerp(_target_fog, k)
+	var k: float = 1.0 - exp(-maxf(delta, 0.0) * _lerp_speed)
+	_current_fog = _current_fog.lerp(_target_fog, k)
+	_env.fog_light_color = _current_fog
 	_env.background_color = _env.background_color.lerp(_target_sky, k)
 	_env.ambient_light_color = _env.ambient_light_color.lerp(_target_ambient, k)
