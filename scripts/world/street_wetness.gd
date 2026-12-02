@@ -17,6 +17,15 @@ func _ready() -> void:
 	EventBus.settings_changed.connect(_on_setting_changed)
 	_apply()
 
+func _exit_tree() -> void:
+	if is_instance_valid(EventBus):
+		if EventBus.weather_changed.is_connected(_on_weather_changed):
+			EventBus.weather_changed.disconnect(_on_weather_changed)
+		if EventBus.settings_changed.is_connected(_on_setting_changed):
+			EventBus.settings_changed.disconnect(_on_setting_changed)
+	if is_instance_valid(_road) and _road.material_overlay == _mat:
+		_road.material_overlay = null
+
 func _on_weather_changed(_weather: int, _name: String, _fog: float, _rain: float) -> void:
 	_apply()
 

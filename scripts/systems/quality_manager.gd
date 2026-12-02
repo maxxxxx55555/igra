@@ -29,6 +29,10 @@ func _ready() -> void:
 	_ceiling = int(SettingsManager.get_setting("graphics_ceiling", SettingsManager.get_setting("graphics_tier", 2)))
 	EventBus.settings_changed.connect(_on_settings_changed)
 
+func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.disconnect(_on_settings_changed)
+
 func _on_settings_changed(key: String, value: Variant) -> void:
 	if key != "graphics_tier" or _adjusting_self:
 		return
@@ -48,7 +52,8 @@ func step(fps: float, delta: float) -> void:
 		_stable_timer = 0.0
 		return
 	var tier := int(SettingsManager.get_setting("graphics_tier", 2))
-	var limit := float(Engine.max_fps) * CAP_SHARE
+	var effective_cap: float = float(Engine.max_fps) if Engine.max_fps > 0 else 60.0
+	var limit: float = effective_cap * CAP_SHARE
 	if fps < minf(LOW_FPS, limit):
 		_low_timer += delta
 		_stable_timer = 0.0

@@ -29,8 +29,18 @@ func _ready() -> void:
 	# next random weather change, up to 45s later).
 	call_deferred("_connect_lang")
 
+func _exit_tree() -> void:
+	if is_instance_valid(EventBus):
+		if EventBus.district_entered.is_connected(_on_district_entered):
+			EventBus.district_entered.disconnect(_on_district_entered)
+		if EventBus.game_started.is_connected(_on_game_started):
+			EventBus.game_started.disconnect(_on_game_started)
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+	_lang_connected = false
+
 func _connect_lang() -> void:
-	if _lang_connected:
+	if _lang_connected or not is_inside_tree():
 		return
 	var lm := get_node_or_null("/root/LocalizationManager")
 	if lm != null and lm.has_signal("language_changed"):

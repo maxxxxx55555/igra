@@ -14,6 +14,7 @@ const DROP_SCALE: float = 0.7
 const SAMPLE_SEC: float = 0.5
 const CAP_SHARE: float = 0.9
 const FLIP_SEC: float = 30.0
+const MAX_FRAME_DELTA: float = 0.25
 
 var _frame_times := PackedFloat32Array()
 
@@ -47,7 +48,8 @@ func _process(delta: float) -> void:
 ## One reading of the frame rate over `seconds`: the drop and the recovery.
 func step(fps: float, seconds: float) -> void:
 	_since_return += seconds
-	var limit: float = float(Engine.max_fps) * CAP_SHARE
+	var effective_cap: float = float(Engine.max_fps) if Engine.max_fps > 0 else 60.0
+	var limit: float = effective_cap * CAP_SHARE
 	if fps < minf(LOW_FPS, limit):
 		_low_for += seconds
 		_high_for = 0.0
@@ -82,10 +84,12 @@ func _apply(drop: bool) -> void:
 
 ## Sample the slow end of actual frame times in windows, adjusting only the 3D render target.
 func _step_android(frame_seconds: float) -> void:
-	if not bool(SettingsManager.get_setting("dynamic_resolution", true)) or not GameManager.is_playing():
+	if not is_inside_tree() or not bool(SettingsManager.get_setting("dynamic_resolution", true)) or not GameManager.is_playing():
 		_frame_times.clear()
 		return
-	_frame_times.append(frame_seconds)
+	if not is_finite(frame_seconds) or frame_seconds <= 0.0:
+		return
+	_frame_times.append(minf(frame_seconds, MAX_FRAME_DELTA))
 	if _frame_times.size() < 90:
 		return
 	_frame_times.sort()
