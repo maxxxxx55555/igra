@@ -44,7 +44,7 @@ SETS = [
     [  # Session 27, the closeout group s27: ten files, nothing one mutation changes is read by another's check
         ("scripts/world/street_builder.gd", "const MARK_WIDTH: float = 0.16", "const MARK_WIDTH: float = 4.0", "SOV1"),
         ("scripts/world/skyline.gd", 'float(clampi(int(SettingsManager.get_setting("graphics_tier", 2)), 0, 2))', "2.0", "SOV2"),
-        ("scripts/world/district_landmark.gd", "const HALO_SIZE := Vector2(64.0, 52.0)", "const HALO_SIZE := Vector2(110.0, 100.0)", "SOV3"),
+        ("scripts/world/district_landmark.gd", "const HALO_SIZE := Vector2(31.0, 26.0)", "const HALO_SIZE := Vector2(110.0, 100.0)", "SOV3"),
         ("scripts/world/dead_grass.gd", "const PER_COURTYARD: Array[int] = [0, 8, 16]", "const PER_COURTYARD: Array[int] = [16, 16, 16]", "SOV5"),
         ("scripts/world/skyline.gd", "const FACADE_GAIN: Array[float] = [0.03, 0.12, 0.18, 0.22]", "const FACADE_GAIN: Array[float] = [0.03, 0.12, 0.18, 0.01]", "SOV6"),
         ("scripts/ui/main_menu.gd", "\t_install_background()\n", "\t_install_background()\n\tvar fog: ColorRect = load(\"res://scripts/ui/menu_fog.gd\").new()\n\tadd_child(fog)\n", "SOV7"),
@@ -107,7 +107,7 @@ SETS = [
         ("scripts/world/streetlight_3d.gd", "var _t: float = -1.0\n", "var _t: float = 0.0\n", "LAMP2"),
     ],
     [  # Session 29 (v10 R2), the closeout group s29, the LightLimiter: the cap of eight put up by one, and the hiding of a light of no energy left out (they live in different rows of one function, nothing one changes is read by the other's check)
-        ("scripts/systems/light_limiter.gd", "\t\tif i < MAX_VISIBLE:\n", "\t\tif i < MAX_VISIBLE + 1:\n", "LIMIT1"),
+        ("scripts/systems/light_limiter.gd", "\t\tif i < MAX_VISIBLE - reserved:\n", "\t\tif i < MAX_VISIBLE - reserved + 1:\n", "LIMIT1"),
         ("scripts/systems/light_limiter.gd", "\t\t\tlit.append(light)\n\t\telse:\n\t\t\t_hide(light)\n", "\t\t\tlit.append(light)\n\t\telse:\n\t\t\tpass\n", "LIMIT2"),
     ],
     [  # Session 29 (v10 R2), the closeout group s29 again: the return of a light that was hidden for want of energy left out, which would hide the second mutation of the set above (the light of no energy would never be hidden, so it would never need to return)
@@ -117,7 +117,7 @@ SETS = [
         ("scripts/systems/music_manager.gd", "\t_layer_target[\"threat_low\"] = clampf(1.0 - absf(_threat - 0.4) / 0.4, 0.0, 1.0)\n", "\t_layer_target[\"threat_low\"] = clampf(1.0 - absf(_threat - 0.4) / 0.8, 0.0, 1.0)\n", "LAY1"),
         ("scripts/systems/music_manager.gd", "\t_boss_phase = clampi(phase, 1, BOSS_PHASES.size())\n", "\t_boss_phase = 1\n", "LAY3"),
         ("scripts/systems/music_manager.gd", "\t_layer_target[\"wind\"] = 1.0 if _weather_id == WeatherSystem.Weather.WIND else 0.0\n", "\t_layer_target[\"wind\"] = 1.0 if _weather_id == WeatherSystem.Weather.FOG else 0.0\n", "LAY6"),
-        ("scripts/systems/uisfx.gd", "play_craft(\"sfx_district_restored_sting.wav\", &\"UI\", -8.0))", "play_craft(\"sfx_district_restored_stingx.wav\", &\"UI\", -8.0))", "ONE2"),
+        ("scripts/systems/uisfx.gd", "play_craft(\"sfx_district_restored_sting.ogg\", &\"UI\", -8.0))", "play_craft(\"sfx_district_restored_stingx.ogg\", &\"UI\", -8.0))", "ONE2"),
     ],
     [  # Session 29 (v10 M4, M6), the closeout group s29 again, second half: the fall of the hunted level, the calm delay, the swap of the two players, the death cue and the tick of the XP
         ("scripts/systems/music_manager.gd", "const THREAT_FALL: float = 0.25", "const THREAT_FALL: float = 0.1", "LAY2"),
@@ -127,7 +127,7 @@ SETS = [
         ("scripts/systems/uisfx.gd", "_play(\"ui_xp_tick\", 1800.0, 0.03))", "_play(\"ui_xp_tickx\", 1800.0, 0.03))", "ONE4"),
     ],
     [  # Session 29 (v10 E1), the closeout group s29: the file of a monster cue and the loop of the wind layer (two files, nothing one changes is read by the other's check)
-        ("scripts/enemies/base_monster.gd", "for ext: String in [\".ogg\", \".wav\"]:", "for ext: String in [\".wav\"]:", "SFX1"),
+        ("scripts/enemies/base_monster.gd", "for ext: String in [\".ogg\", \".ogg\"]:", "for ext: String in [\".wav\"]:", "SFX1"),
         ("scripts/systems/audio_manager.gd", "\t_wind.stream = _force_loop(WIND_SFX)\n", "\t_wind.stream = WIND_SFX\n", "WIND1"),
     ],
     [  # Session 29 (v10 G-RED2), the closeout group s29: the key of the saves, the manifest scan, the pack's remove and the debug surface (four files, nothing one changes is read by another's check)
@@ -140,7 +140,7 @@ SETS = [
        # that never existed; their mutations DID work (they made the real SECV9/SECV2 checks fail), which the judge read as
        # "failed without a mutation" strays. The tool's own rule is one mutation per check (demo asserts unique ids) and both
        # checks already bite in set 13, so the two rows were dead config and are deleted (owner A2 authorization).
-        ("scripts/i18n/localization_manager.gd", "\tif lang in SUPPORTED:\n", "\tif true:\n", "SECV6"),
+        ("scripts/i18n/localization_manager.gd", "\tif lang in SUPPORTED and lang != current_lang:\n", "\tif true:\n", "SECV6"),
         ("scripts/systems/endings_manager.gd", "\t\treturn &\"light\"\n", "\t\treturn &\"hope\"\n", "END5"),
         ("scripts/enemies/base_monster.gd", "if global_position.distance_to(player_ref.global_position) <= attack_range + 0.5:", "if true:", "DODGE1"),
     ],

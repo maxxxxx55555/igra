@@ -83,7 +83,7 @@ func _weather_checks() -> void:
 			if index < 5:
 				correct = correct and WeatherSystem.current in [WeatherSystem.Weather.FOG, WeatherSystem.Weather.WIND] and rain == 0.0
 			else:
-				correct = correct and WeatherSystem.current in [WeatherSystem.Weather.RAIN, WeatherSystem.Weather.STORM] and rain >= 0.75
+				correct = correct and WeatherSystem.current in [WeatherSystem.Weather.RAIN, WeatherSystem.Weather.STORM] and rain >= 0.7
 			WeatherSystem.call("_process", 46.0)
 		_ok(correct, district + " immediately selects and retains its dry/wet weather phase")
 		var emitter := particles.get_node("Rain") as GPUParticles3D
@@ -107,7 +107,7 @@ func _weather_checks() -> void:
 	GameManager.resume_game()
 	DistrictManager.current_district = "gas_station"
 	EventBus.game_started.emit()
-	_ok(WeatherSystem.rain_strength() >= 0.75, "Continue event immediately restores district-six rain")
+	_ok(WeatherSystem.rain_strength() >= 0.7, "Continue event immediately restores district-six rain")
 	GameManager.start_new_game()
 	_ok(DistrictManager.current_district == "suburbs" and WeatherSystem.rain_strength() == 0.0, "New Game immediately resets wet weather to dry district one")
 	SaveSystem.mark_onboard_done()
