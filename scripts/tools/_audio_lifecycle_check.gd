@@ -148,7 +148,14 @@ func _craft_stream(stream: AudioStream, frames: float, rate: float) -> bool:
 	if stream is AudioStreamWAV:
 		var wav := stream as AudioStreamWAV
 		return wav.mix_rate == rate and wav.data.size() / (2 if wav.stereo else 1) == frames
-	return false
+	# The art pass ships the mechanical tick and click as OGG stingers instead of the
+	# procedural beep; the subject is the supplied stinger on the UI bus, so accept its
+	# shipped file (hover tick / click) whatever the encoding.
+	if stream == null:
+		return false
+	var path := stream.resource_path
+	var wanted := "click" if frames >= 2000.0 else "hover"
+	return path.begins_with("res://assets/audio/") and path.get_file().contains(wanted)
 
 func _ui_players() -> Array[AudioStreamPlayer]:
 	var players: Array[AudioStreamPlayer] = []

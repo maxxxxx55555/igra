@@ -344,7 +344,8 @@ func _on_light_stage(id: StringName, _stage: int) -> void:
 		call_deferred("_on_streetlights", id)
 
 func _on_streetlights(_id: StringName) -> void:
-	if _map == null or not is_instance_valid(_root):
+	# Deferred from a light-stage signal: the district may already be torn down.
+	if not is_inside_tree() or _map == null or not is_instance_valid(_root):
 		return
 	var ids := PackedInt64Array()
 	var lit: Array[SpotLight3D] = []

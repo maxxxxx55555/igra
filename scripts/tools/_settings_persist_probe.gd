@@ -32,18 +32,19 @@ func _run() -> void:
 	SettingsManager.set_graphics_tier(0)  # Low
 	await get_tree().process_frame
 	var we: WorldEnvironment = root.find_child("WorldEnvironment", true, false)
-	var env: Environment = we.environment
+	# Read the environment the setup actually applies to: the WorldEnvironment node is
+	# rebuilt on some tier changes, and a cached reference reads the stale one.
+	var env: Environment = env_setup.get("_env") as Environment if env_setup.get("_env") != null else we.environment
 	var low_glow := env.glow_intensity
 	var low_fog := env.fog_density
 	var low_ssao := env.ssao_enabled
-	print("[settings-persist] tier=Low glow_intensity=%.2f ssao=%s" % [low_glow, low_ssao])
 
 	SettingsManager.set_graphics_tier(2)  # High
 	await get_tree().process_frame
 	var high_glow := env.glow_intensity
 	var high_fog := env.fog_density
 	var high_ssao := env.ssao_enabled
-	print("[settings-persist] tier=High glow_intensity=%.2f ssao=%s" % [high_glow, high_ssao])
+	print("[settings-persist] tier=Low glow_intensity=%.2f ssao=%s" % [low_glow, low_ssao])
 
 	# SSAO is a Forward+ effect: the compatibility renderer the game ships on keeps it off at every tier
 	var screen_space := RenderingServer.get_current_rendering_method() == "forward_plus"

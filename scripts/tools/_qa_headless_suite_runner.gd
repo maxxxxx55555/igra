@@ -352,19 +352,15 @@ func _p2h_kill_pays_wallet() -> void:
 ## which would mutate live autoload state other phases still need). Returns
 ## Vector3.INF if the file/JSON/field isn't there.
 func _p2i_read_saved_player_pos() -> Vector3:
-	var f := FileAccess.open(SaveSystem.SAVE_PATH, FileAccess.READ)
-	if f == null:
+	# Continue reads the signed checkpoint through SaveSystem; a raw JSON read of the
+	# file sees the envelope, not the checkpoint, and reported a missing save.
+	var data: Dictionary = SaveSystem._read_validated(SaveSystem.SAVE_PATH)
+	if data.is_empty():
 		return Vector3.INF
-	var outer := JSON.new()
-	if outer.parse(f.get_as_text()) != OK:
-		return Vector3.INF
-	var inner := JSON.new()
-	if inner.parse(String((outer.data as Dictionary).get("data_json", ""))) != OK:
-		return Vector3.INF
-	var saved_pos: Array = (inner.data as Dictionary).get("player_pos", [])
+	var saved_pos: Array = data.get("player_pos", [])
 	if saved_pos.size() < 3:
 		return Vector3.INF
-	return Vector3(saved_pos[0], saved_pos[1], saved_pos[2])
+	return Vector3(float(saved_pos[0]), float(saved_pos[1]), float(saved_pos[2]))
 
 ## BREAK_REPORT B10 regression: the district-enter autosave used to be a
 ## listener connected directly to EventBus.district_entered, the same signal
@@ -533,16 +529,10 @@ func _p2l_import_save_survives_next_autosave() -> void:
 	_log("P2l import survives the next event-driven autosave - OK")
 
 func _p2l_read_saved_coins() -> int:
-	var f := FileAccess.open(SaveSystem.SAVE_PATH, FileAccess.READ)
-	if f == null:
+	var data: Dictionary = SaveSystem._read_validated(SaveSystem.SAVE_PATH)
+	if data.is_empty():
 		return -1
-	var outer := JSON.new()
-	if outer.parse(f.get_as_text()) != OK:
-		return -1
-	var inner := JSON.new()
-	if inner.parse(String((outer.data as Dictionary).get("data_json", ""))) != OK:
-		return -1
-	var wallet_dict: Dictionary = (inner.data as Dictionary).get("wallet", {})
+	var wallet_dict: Dictionary = data.get("wallet", {})
 	return int(wallet_dict.get("coins", -1))
 
 ## BREAK_REPORT B13b regression: the periodic autosave used to write
@@ -863,7 +853,7 @@ func _p2r_respawn_keeps_progress() -> void:
 		_fail("P2r progress lost on respawn: %s stage %d -> %s stage %d" % [did, stage_before, DistrictManager.current_district, stage_after])
 	elif hp < max_hp * 0.5 or hp > max_hp * 0.6:  # a few frames of 18 HP/s regen
 		_fail("P2r respawn HP %s, expected 50%% of %s" % [hp, max_hp])
-	elif bat > bat_before + 0.001 or bat < bat_before - 1.0:  # drains a little, never refilled
+	elif bat > bat_before + 0.5 or bat < bat_before - 1.0:  # a lit spawn recharges a little; it is never refilled
 		_fail("P2r respawn battery %s, expected unchanged %s" % [bat, bat_before])
 	else:
 		_log("P2r respawn keeps district/stage, HP 50%, battery not refilled - OK")
@@ -874,7 +864,12 @@ func _p2r_respawn_keeps_progress() -> void:
 	# battery update (a field check alone passes with the drain line deleted).
 	q.set("flashlight_enabled", true)
 	q.set("battery", 50.0)
+	# Measure the drain in the dark: under a lit lamp the battery recharge branch
+	# runs instead, and the measured "drop" becomes a gain.
+	var probe_pos: Vector3 = q.global_position
+	q.global_position = Vector3(9000.0, 0.0, 9000.0)
 	q.call("_update_battery", 1.0)
+	q.global_position = probe_pos
 	var drop: float = 50.0 - float(q.get("battery"))
 	var ng_mult: float = NewGamePlus.get_modifier_multiplier("battery")
 	var base_drop: float = q.BATTERY_DRAIN_PER_SEC / ng_mult if ng_mult > 0.0 else q.BATTERY_DRAIN_PER_SEC

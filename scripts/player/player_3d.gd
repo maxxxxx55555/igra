@@ -1534,7 +1534,8 @@ var _near_field_scale: float = 1.0
 var _held_flicker_scale: float = 1.0
 
 static func near_field_multiplier(distance_m: float) -> float:
-	return lerpf(0.48, 1.0, smoothstep(0.0, 2.0, distance_m))
+	# 0.38 at contact: the beam must not blow a wall 10 cm from the lens to white.
+	return lerpf(0.38, 1.0, smoothstep(0.0, 2.2, distance_m))
 
 func _update_flashlight_near_field(delta: float) -> void:
 	if not flashlight_enabled:

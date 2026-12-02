@@ -313,6 +313,10 @@ func _clear_hazards() -> void:
 		if is_instance_valid(hazard):
 			hazard.queue_free()
 	_hazards.clear()
+	# A hazard may be spawned by a path this boss does not track (minion throw, scripted
+	# volley); the group is the contract that nothing he threw outlives him.
+	if is_inside_tree():
+		get_tree().call_group("boss_hazard", "queue_free")
 	for minion in _minions:
 		if is_instance_valid(minion):
 			minion.queue_free()

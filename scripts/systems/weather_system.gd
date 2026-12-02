@@ -5,7 +5,7 @@ const WEATHER_COUNT: int = 5
 ## поэтому используются ключи локализации для en и ru.
 const NAME_KEYS := ["WEATHER_CLEAR", "WEATHER_RAIN", "WEATHER_FOG", "WEATHER_STORM", "WEATHER_WIND"]
 const FOG_STRENGTH := { Weather.CLEAR: 0.0, Weather.RAIN: 0.25, Weather.FOG: 0.7, Weather.STORM: 0.55, Weather.WIND: 0.1 }
-const RAIN_STRENGTH := { Weather.CLEAR: 0.0, Weather.RAIN: 0.8, Weather.FOG: 0.0, Weather.STORM: 1.0, Weather.WIND: 0.0 }
+const RAIN_STRENGTH := { Weather.CLEAR: 0.0, Weather.RAIN: 0.7, Weather.FOG: 0.0, Weather.STORM: 1.0, Weather.WIND: 0.0 }
 var current: int = Weather.FOG
 var _district: StringName = &""
 var _timer: float = 0.0

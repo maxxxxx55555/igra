@@ -3,10 +3,14 @@ extends RefCounted
 ## the body, surface 1 the accent (the bit that may glow). Kinds: box (size), cyl (top radius, height, bottom radius), sph (the three diameters), tor (inner radius, outer radius), page (width, bend, depth: a
 ## sheet whose edges curl up) and coil (coil radius, height, tube radius: a helix of wire). The parts rest on y = 0 where the caller puts them there.
 
-const _SIDES: int = 14
-const _TORUS_RINGS: int = 12
-const _COIL_STEPS: int = 24
-const _COIL_SIDES: int = 5
+## C1 budget: a pickup is 400 triangles at most, so the primitives are coarse on
+## purpose - 10 sides read as round at the size a pickup is held at, and the rings
+## of a torus cost 72 triangles instead of 192.
+const _SIDES: int = 10
+const _TORUS_RINGS: int = 6
+const _TORUS_SEGMENTS: int = 6
+const _COIL_STEPS: int = 18
+const _COIL_SIDES: int = 4
 const _COIL_TURNS: float = 2.5
 
 static func part(kind: StringName, size: Vector3, at: Vector3 = Vector3.ZERO, rot: Vector3 = Vector3.ZERO, surface: int = 0) -> Array:
@@ -21,7 +25,7 @@ static func build(parts: Array, group: Transform3D = Transform3D.IDENTITY) -> Ar
 	for p: Array in parts:
 		var rot: Vector3 = p[3]
 		var basis := Basis.from_euler(Vector3(deg_to_rad(rot.x), deg_to_rad(rot.y), deg_to_rad(rot.z)))
-		if p[0] == &"sph":
+		if p[0] == &"sph" or p[0] == &"sph_lo":
 			basis = basis * Basis.from_scale(p[1])
 		tools[p[4]].append_from(_primitive(p[0], p[1]), 0, group * Transform3D(basis, p[2]))
 		used[p[4]] = true
@@ -61,12 +65,21 @@ static func _primitive(kind: StringName, size: Vector3) -> Mesh:
 			sph.radial_segments = _SIDES
 			sph.rings = 8
 			return sph
+		&"sph_lo":
+			# A clump of foliage: coarse enough that three of them stay inside the
+			# 400-triangle budget of a hiding spot.
+			var low := SphereMesh.new()
+			low.radius = 0.5
+			low.height = 1.0
+			low.radial_segments = 8
+			low.rings = 4
+			return low
 		&"tor":
 			var tor := TorusMesh.new()
 			tor.inner_radius = size.x
 			tor.outer_radius = size.y
 			tor.rings = _TORUS_RINGS
-			tor.ring_segments = 8
+			tor.ring_segments = _TORUS_SEGMENTS
 			return tor
 		&"page":
 			return _page(size)

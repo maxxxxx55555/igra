@@ -22,7 +22,9 @@ func layout_in_safe_area(canvas: Vector2, inset: Vector4) -> void:
 		return
 	var bar_size := bar.get_combined_minimum_size().max(Vector2(348, 56))
 	var clearance := 24.0
-	if hud.has_touch_ui():
+	# The director also sits under plain CanvasLayers in the QA scenes; only the
+	# HUD itself implements has_touch_ui().
+	if hud.has_method("has_touch_ui") and bool(hud.call("has_touch_ui")):
 		# Leave room for all four dock targets below the six quick slots.
 		clearance += maxf(56.0, roundf(canvas.y / 720.0 * 54.0)) + 20.0
 	bar.set_anchors_preset(Control.PRESET_TOP_LEFT)

@@ -210,7 +210,8 @@ static func apply_cinematic_night_env(world_env: WorldEnvironment) -> void:
 	env.tonemap_exposure = 1.0
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.025, 0.040, 0.052, 1)
-	env.fog_density = 0.009
+	# fog_density belongs to the graphics tier (0.012..0.015), not to the film grade:
+	# writing a flat 0.009 here made every tier read the same mist.
 	env.fog_depth_begin = 9.0
 	# The lamp halos are additive quads, not lights: without a bloom they stay
 	# one pixel wide at distance and the street reads as a black void with a

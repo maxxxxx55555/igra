@@ -40,6 +40,12 @@ func offset(delta: float, cam_basis: Basis, reloading: bool) -> Transform3D:
 	if trail.get_angle() > LAG_MAX_RAD:
 		trail = Quaternion(trail.get_axis(), LAG_MAX_RAD)
 	_kick = move_toward(_kick, 0.0, delta / KICK_SEC)
-	_reload = lerpf(_reload, 1.0 if reloading else 0.0, 1.0 - exp(-delta * RELOAD_BLEND_PER_SEC))
+	var reload_target: float = 1.0 if reloading else 0.0
+	_reload = lerpf(_reload, reload_target, 1.0 - exp(-delta * RELOAD_BLEND_PER_SEC))
+	# The exponential never reaches its target; snap the last fiftieth so the model
+	# settles exactly instead of leaving a permanent tilt on the weapon (2% of the
+	# 0.12 m dip is 2 mm, below what the eye resolves).
+	if absf(_reload - reload_target) < 0.02:
+		_reload = reload_target
 	var tilt := Basis(Vector3.RIGHT, KICK_PITCH_RAD * _kick - RELOAD_PITCH_RAD * _reload) * Basis(Vector3.BACK, RELOAD_TILT_RAD * _reload)
 	return Transform3D(Basis(trail) * tilt, Vector3(0.0, -RELOAD_DIP_M * _reload, KICK_BACK_M * _kick))

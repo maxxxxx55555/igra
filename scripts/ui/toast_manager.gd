@@ -59,8 +59,8 @@ var _log_from_modal: bool = false
 ## 3.14: newest last, capped at HISTORY_MAX.
 var _history: Array[Dictionary] = []
 
-## The column starts under the HUD's stat panel (about 260 px tall). Unslop pass: the floating
-## left-edge LOG toggle is gone; read-back is opened from Pause via open_log(), never from gameplay HUD.
+## The column starts under the HUD's stat panel (about 260 px tall). Read-back opens from
+## Pause (open_log) and from the HUD's LOG toggle (toggle_log), which sits on the map row.
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -176,6 +176,13 @@ func close_log() -> void:
 	_log_from_modal = false
 	_log_panel.visible = false
 	_on_hud_visibility(_hud_visible)
+
+## The HUD's LOG button toggles the same panel the pause menu opens.
+func toggle_log() -> void:
+	if is_log_open():
+		close_log()
+	else:
+		open_log()
 
 func is_log_open() -> bool:
 	return _log_from_modal

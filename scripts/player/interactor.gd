@@ -162,6 +162,10 @@ func _on_interact_requested() -> void:
 	if now - _last_interact_msec < INTERACT_DEBOUNCE_MSEC:
 		return
 	var current := _find_best()
+	if current == null and is_instance_valid(_target) and _target is Node3D and _is_available(_target):
+		# A target handed in this frame may not be in the scan yet (a probe, a spot spawned
+		# by the same tick): _target is only ever written by the scan, so it stays trusted.
+		current = _target
 	if current != _target or current == null:
 		return
 	_last_interact_msec = now

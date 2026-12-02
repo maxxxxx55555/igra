@@ -240,8 +240,10 @@ func _build_well() -> void:
 
 func _carve_ground() -> void:
 	CUTOUT.carve(self)
+	# The pass-through is for the player standing over this mouth, not for the whole
+	# district: a blanket exception left the cap non-solid for the rest of the run.
 	for player: Node in get_tree().get_nodes_in_group(&"player"):
-		if player is PhysicsBody3D:
+		if player is PhysicsBody3D and (player as Node3D).global_position.distance_to(global_position) < 2.5:
 			player.add_collision_exception_with(_cap)
 
 func _box(body: StaticBody3D, at: Vector3, size: Vector3, angle: float = 0.0) -> void:
@@ -293,6 +295,9 @@ func _climb_out() -> void:
 	player.mark_spawn_as_grounded(_exit_at)
 	player.set_meta("inside_well", false)
 	player.remove_meta("well_exit_position")
+	# Back on the street the lid is solid again: the pass-through was for the shaft only.
+	if is_instance_valid(_cap):
+		player.remove_collision_exception_with(_cap)
 	player.grant_iframes(1.5)
 	_clear_acoustics()
 	_play_well_sound("sfx_well_climb_ladder.ogg", "step_puddle.ogg")
@@ -364,4 +369,6 @@ func _exit_tree() -> void:
 			_climb_out()
 		else:
 			_occupant.set_meta("inside_well", false)
+			if is_instance_valid(_cap):
+				_occupant.remove_collision_exception_with(_cap)
 	_clear_acoustics()

@@ -215,6 +215,7 @@ func _ready() -> void:
 	_setup_context_hints()
 	$BtnPause.pressed.connect(_on_pause)
 	_add_map_button()
+	_add_log_button()
 	if has_touch_ui():
 		_apply_touch_arc_layout()
 	Ref3HudDirector.deduplicate_joystick(self, get_viewport().get_visible_rect().size, _safe_area_inset)
@@ -2124,7 +2125,7 @@ func _style_touch_button(button: Button) -> void:
 	base.bg_color = Color(ThemeProvider.COLOR_BG_PANEL, 0.78)
 	base.border_color = ThemeProvider.COLOR_BORDER
 	base.set_border_width_all(2)
-	base.set_corner_radius_all(0)
+	base.set_corner_radius_all(2)
 	base.set_content_margin_all(6)
 	var hover := base.duplicate() as StyleBoxFlat
 	hover.bg_color = Color(ThemeProvider.COLOR_IRON, 0.92)
@@ -2412,6 +2413,32 @@ func _place_map_button() -> void:
 		return
 	btn.position = UiScale.log_map_row(get_viewport().get_visible_rect().size) + Vector2(UiScale.min_touch() * 1.5 + 8.0, 0.0)
 
+## The message log's toggle: it shares the row below the stat panel with the map button,
+## so the two never cover a caption and never cover each other.
+func _add_log_button() -> void:
+	var btn := Button.new()
+	btn.name = "LogToggle"
+	btn.size = Vector2(UiScale.min_touch() * 1.5, UiScale.min_touch())
+	btn.add_theme_color_override("font_color", Color(0.788, 0.635, 0.290))
+	btn.add_theme_font_size_override("font_size", 16)
+	btn.text = LocalizationManager.t("HUD_LOG_TOGGLE")
+	btn.pressed.connect(_on_log_btn)
+	btn.pressed.connect(_on_btn_pressed.bind(btn))
+	add_child(btn)
+	get_viewport().size_changed.connect(_place_log_button)
+	_place_log_button()
+
+func _place_log_button() -> void:
+	var btn := get_node_or_null("LogToggle") as Button
+	if btn == null:
+		return
+	btn.position = UiScale.log_map_row(get_viewport().get_visible_rect().size)
+
+func _on_log_btn() -> void:
+	var toast := get_tree().root.get_node_or_null("ToastManager")
+	if toast != null and toast.has_method("toggle_log"):
+		toast.call("toggle_log")
+
 func _on_map_btn() -> void:
 	var m: Node = get_tree().root.get_node_or_null("Main3D/Wave2ProgressionMap")
 	if m != null and m.has_method("open_full_map"):
@@ -2496,6 +2523,13 @@ func _apply_borderless_style() -> void:
 		var control := get_node_or_null(path) as Control
 		if control != null:
 			var style := MinimalNoSlopHud.make_borderless_hud_style()
+			if path == "BtnPause" and style is StyleBoxFlat:
+				# The pause action keeps a 1 px chrome edge: a borderless style with a
+				# rounded corner is neither a quiet control nor a bordered action.
+				var flat := (style as StyleBoxFlat).duplicate() as StyleBoxFlat
+				flat.set_border_width_all(1)
+				flat.border_color = ThemeProvider.COLOR_BORDER
+				style = flat
 			for state in ["panel", "normal", "pressed", "hover"]:
 				control.add_theme_stylebox_override(state, style)
 	for label: Label in $BottomCenter.find_children("*", "Label", true, false):
@@ -2503,7 +2537,13 @@ func _apply_borderless_style() -> void:
 		label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	for slot in $BottomCenter.get_children():
 		if slot is Panel:
-			slot.add_theme_stylebox_override("panel", MinimalNoSlopHud.make_hotbar_slot(false))
+			var slot_style := MinimalNoSlopHud.make_hotbar_slot(false)
+			if slot_style is StyleBoxFlat:
+				var flat := (slot_style as StyleBoxFlat).duplicate() as StyleBoxFlat
+				flat.bg_color = ThemeProvider.COLOR_BG_PANEL
+				slot.add_theme_stylebox_override("panel", flat)
+			else:
+				slot.add_theme_stylebox_override("panel", slot_style)
 			var border := slot.get_node_or_null("Border") as CanvasItem
 			if border != null:
 				border.modulate.a = 0.18

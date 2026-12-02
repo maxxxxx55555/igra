@@ -17,12 +17,16 @@ func _ready() -> void:
 	scroll.add_child(column)
 	for credit: String in MUSIC_CREDITS:
 		var label := Label.new()
-		label.text = credit
+		label.text = LocalizationManager.t(credit)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.add_theme_font_size_override("font_size", 20)
 		column.add_child(label)
 	for label: Label in $VBox.find_children("*", "Label", true, false):
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# The scene stores the localization keys as the label text; the credits screen
+		# showed "CREDITS_HYMN" instead of the licence until they were translated here.
+		if LocalizationManager.has_key(label.text):
+			label.text = LocalizationManager.t(label.text)
 	$VBox/Back.custom_minimum_size.y = 48.0
 	resized.connect(_fit_column)
 	_fit_column()

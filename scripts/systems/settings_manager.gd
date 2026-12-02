@@ -48,6 +48,8 @@ static func _difficulty_index(value: Variant) -> int:
 var _volumes: Dictionary = {}
 var _language: String = "en"
 var _settings: Dictionary = {}
+## The grade the district had before the high-contrast override, put back when it is off.
+var _hc_grade_saved: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -453,9 +455,18 @@ func _apply_high_contrast() -> void:
 		# this with hc=false, so frames 06-07 came out LUT-off (hue 35/45).
 		env.adjustment_enabled = hc or (env.adjustment_color_correction != null)
 		if hc:
+			# Remember the grade the district set before the override, so turning the
+			# option off restores that grade and not a fixed tier value.
+			if _hc_grade_saved.is_empty():
+				_hc_grade_saved = {"contrast": env.adjustment_contrast, "saturation": env.adjustment_saturation}
 			env.adjustment_contrast = 1.3
 			env.adjustment_saturation = 1.2
-		elif is_equal_approx(env.adjustment_contrast, 1.3) and is_equal_approx(env.adjustment_saturation, 1.2): _restore_tier_grade(env)
+		elif not _hc_grade_saved.is_empty():
+			env.adjustment_contrast = float(_hc_grade_saved.get("contrast", env.adjustment_contrast))
+			env.adjustment_saturation = float(_hc_grade_saved.get("saturation", env.adjustment_saturation))
+			_hc_grade_saved.clear()
+		elif is_equal_approx(env.adjustment_contrast, 1.3) and is_equal_approx(env.adjustment_saturation, 1.2):
+			_restore_tier_grade(env)
 
 func set_auto_aim(enabled: bool) -> void:
 	_settings["auto_aim"] = enabled
