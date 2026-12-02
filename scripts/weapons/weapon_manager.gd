@@ -14,6 +14,26 @@ const SCENES: Dictionary = {
 }
 ## C6: each gun has its own viewmodel (weapon_meshes.gd); the part that works on a shot, the slide, the bolt or the pump, goes back RACK_M and forward again in RACK_SEC.
 const _Weapons := preload("res://scripts/art/weapon_meshes.gd")
+const MECHANICAL_SOUNDS := {
+	&"pistol": {
+		&"draw": preload("res://assets/audio/sfx/weapons/pistol_draw.ogg"),
+		&"holster": preload("res://assets/audio/sfx/weapons/pistol_holster.ogg"),
+		&"empty": preload("res://assets/audio/sfx/weapons/pistol_empty.ogg"),
+	},
+	&"rifle": {
+		&"draw": preload("res://assets/audio/sfx/weapons/rifle_draw.ogg"),
+		&"holster": preload("res://assets/audio/sfx/weapons/rifle_holster.ogg"),
+		&"empty": preload("res://assets/audio/sfx/weapons/rifle_empty.ogg"),
+	},
+	&"shotgun": {
+		&"draw": preload("res://assets/audio/sfx/weapons/shotgun_draw.ogg"),
+		&"holster": preload("res://assets/audio/sfx/weapons/shotgun_holster.ogg"),
+		&"empty": preload("res://assets/audio/sfx/weapons/shotgun_empty.ogg"),
+	},
+}
+const DRY_FIRE_MS: int = 280
+var _next_dry_fire_ms: int = 0
+
 const RACK_M: float = 0.035
 const RACK_SEC: float = 0.12
 ## Where the drawn weapon sits in the camera's frame: right hand, a little below the view.
@@ -33,7 +53,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var weapon := get_current_weapon()
-	var cam := get_viewport().get_camera_3d()
+	var viewport := get_viewport() if is_inside_tree() else null
+	var cam := viewport.get_camera_3d() if viewport != null else null
 	if weapon != null and cam != null:
 		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, HOLD_YAW), HOLD_OFFSET) * _motion.offset(delta, cam.global_transform.basis, weapon.is_reloading())
 
@@ -101,16 +122,24 @@ func has_weapon_equipped() -> bool:
 func get_current_weapon() -> WeaponBase:
 	return _weapons.get(equipped) as WeaponBase
 
+func _play_mechanical(action: StringName, weapon: WeaponBase) -> void:
+	if weapon.is_inside_tree():
+		AudioManager.play_sound_3d(MECHANICAL_SOUNDS[equipped][action], weapon.global_position)
+
 func equip(id: StringName) -> bool:
 	if not _weapons.has(id):
 		return false
+	if equipped == id:
+		return true
 	var drawn := get_current_weapon()
 	if drawn != null:
+		_play_mechanical(&"holster", drawn)
 		drawn.visible = false
 	equipped = id
 	var weapon := get_current_weapon()
 	weapon.weapon_name = StringName(_display_name(id))
 	weapon.visible = true
+	_play_mechanical(&"draw", weapon)
 	weapon_switched.emit(weapon)
 	_emit_ammo()
 	EventBus.inventory_notice.emit(LocalizationManager.tf("WEAPON_READY", [_display_name(id)]))
@@ -119,6 +148,7 @@ func equip(id: StringName) -> bool:
 func holster() -> void:
 	var drawn := get_current_weapon()
 	if drawn != null:
+		_play_mechanical(&"holster", drawn)
 		drawn.visible = false
 	equipped = &""
 	weapon_switched.emit(null)
@@ -142,11 +172,16 @@ func cycle(ids: Array) -> void:
 ## One trigger pull from the camera; an empty magazine reloads from the reserve, or says there is none.
 func fire() -> bool:
 	var weapon := get_current_weapon()
-	var cam := get_viewport().get_camera_3d()
-	if weapon == null or cam == null:
+	var viewport := get_viewport() if is_inside_tree() else null
+	var cam := viewport.get_camera_3d() if viewport != null else null
+	if weapon == null or cam == null or get_tree().paused or GameManager.is_dead():
 		return false
 	if weapon.current_ammo <= 0 and not weapon.is_reloading() and not reload():
-		EventBus.inventory_notice.emit(LocalizationManager.t("WEAPON_NO_AMMO"))
+		var now := Time.get_ticks_msec()
+		if now >= _next_dry_fire_ms:
+			_next_dry_fire_ms = now + DRY_FIRE_MS
+			_play_mechanical(&"empty", weapon)
+			EventBus.inventory_notice.emit(LocalizationManager.t("WEAPON_NO_AMMO"))
 		return false
 	return weapon.fire(cam.global_position, -cam.global_transform.basis.z)
 
@@ -155,11 +190,11 @@ func reload() -> bool:
 	return weapon != null and weapon.try_reload()
 
 func reserve() -> int:
-	return ProgressTracker.ammo
+	return maxi(0, ProgressTracker.ammo)
 
 ## Hands over up to `count` rounds from the reserve (a reload).
 func take_ammo(count: int) -> int:
-	var got := mini(count, ProgressTracker.ammo)
+	var got := clampi(count, 0, reserve())
 	ProgressTracker.add_ammo(-got)
 	return got
 
@@ -175,3 +210,7 @@ func _emit_ammo() -> void:
 
 func _display_name(id: StringName) -> String:
 	return LocalizationManager.name_for("ITEM_", id, String(id).capitalize())
+
+func _exit_tree() -> void:
+	preload("res://scripts/effects/vfx_pool.gd").clear()
+	preload("res://scripts/effects/shell_eject.gd").clear()

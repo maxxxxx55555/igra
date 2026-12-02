@@ -19,6 +19,8 @@ var _teleport_timer: float = 0.0
 var _beam_timer: float = 0.0
 var _minions: Array[Node] = []
 var _minion_seq: int = 0
+var _hazards: Array[Area3D] = []
+var _encounter_ended: bool = false
 var _music_started: bool = false
 
 func _init() -> void:
@@ -33,9 +35,11 @@ func _ready() -> void:
 	vision_range = 20.0
 	vision_angle = 360.0
 	add_to_group("boss")
+	EventBus.player_died.connect(_clear_hazards)
+	EventBus.game_started.connect(_clear_hazards)
 
 func _tick_ai(delta: float) -> void:
-	if ai_state == State.DEAD:
+	if _encounter_ended or not _can_deal_damage():
 		return
 	# Музыка босса — при первом контакте с игроком, а не при спавне.
 	if not _music_started and player_ref != null and is_instance_valid(player_ref):
@@ -53,7 +57,7 @@ func _tick_ai(delta: float) -> void:
 			_switch_to_p2()
 		phase = Phase.P2
 	else:
-		if phase == Phase.P2:
+		if phase != Phase.P3:
 			_switch_to_p3()
 		phase = Phase.P3
 	match phase:
@@ -136,14 +140,21 @@ func _tick_p3(delta: float) -> void:
 			_telegraph.warn(_perform_melee)
 
 func _throw_energy_ball() -> void:
+	if _encounter_ended or not _can_deal_damage() or get_tree().current_scene == null:
+		return
 	if not player_ref or not is_instance_valid(player_ref):
 		return
 	var dir := (player_ref.global_position - global_position).normalized()
 	dir.y = 0.0
 	if dir.length_squared() < 0.001:
 		return
+	if phase != Phase.P1:
+		return
 	var ball := EnergyBall.new(dir, BALL_DAMAGE)
 	ball.add_to_group("boss_hazard")
+	_hazards.append(ball)
+	ball.tree_exiting.connect(_forget_hazard.bind(ball), CONNECT_ONE_SHOT)
+	ball.source = self
 	get_tree().current_scene.add_child(ball)
 	ball.global_position = global_position + Vector3(0, 1.8, 0)
 
@@ -154,6 +165,8 @@ func _teleport_near_player() -> void:
 	var exclude: Array[RID] = [get_rid()]
 	if player_ref is CollisionObject3D:
 		exclude.append((player_ref as CollisionObject3D).get_rid())
+	if not is_inside_tree() or get_world_3d() == null:
+		return
 	var space := get_world_3d().direct_space_state
 	var target := Vector3.INF
 	for attempt in 8:  # a wall between the player and the spot (the wall of the district) rules the spot out: a boss that landed outside it could not come back (CORRECTION_LOG 237)
@@ -183,7 +196,6 @@ func _summon_minion() -> void:
 	var shadow := _spawn_minion_node(mname, pos)
 	if shadow == null:
 		return
-	_minions.append(shadow)
 	EventBus.enemy_spawned.emit(shadow)
 	if _net_active:
 		_spawn_minion_remote.rpc(mname, pos)
@@ -196,20 +208,26 @@ func _spawn_minion_remote(mname: String, pos: Vector3) -> void:
 
 func _spawn_minion_node(mname: String, pos: Vector3) -> Node:
 	var shadow_scene := preload("res://scenes/enemies/shadow_3d.tscn")
-	if not shadow_scene:
+	if _encounter_ended or not is_inside_tree() or get_tree().current_scene == null:
 		return null
 	var shadow := shadow_scene.instantiate()
 	shadow.name = mname
 	shadow.position = pos
 	get_tree().current_scene.add_child(shadow)
+	_minions.append(shadow)
 	return shadow
 
 func _spawn_falling_beam() -> void:
+	if _encounter_ended or not _can_deal_damage() or get_tree().current_scene == null:
+		return
 	if not player_ref or not is_instance_valid(player_ref):
 		return
 	_telegraph.cue()
 	var beam := FallingBeam.new(BEAM_DAMAGE)
 	beam.add_to_group("boss_hazard")
+	_hazards.append(beam)
+	beam.tree_exiting.connect(_forget_hazard.bind(beam), CONNECT_ONE_SHOT)
+	beam.source = self
 	get_tree().current_scene.add_child(beam)
 	beam.global_position = player_ref.global_position + Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(-2.0, 2.0))
 	var ring := MeshInstance3D.new()
@@ -229,6 +247,8 @@ func _spawn_falling_beam() -> void:
 	beam.tree_exited.connect(ring.queue_free)
 
 func _perform_melee() -> void:
+	if _encounter_ended or not _can_deal_damage() or get_tree().current_scene == null:
+		return
 	if not player_ref or not is_instance_valid(player_ref) or global_position.distance_to(player_ref.global_position) > attack_range + 0.5:
 		return
 	player_ref.take_damage(attack_damage, global_position)
@@ -249,11 +269,14 @@ func _switch_to_p2() -> void:
 	EventBus.boss_phase_changed.emit(2)
 
 func _switch_to_p3() -> void:
+	visible = true
 	_summon_timer = 0.0
 	_beam_timer = 0.0
 	EventBus.boss_phase_changed.emit(3)
 
 func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BULLET) -> void:
+	if _encounter_ended or not is_inside_tree() or get_tree().paused or not is_finite(amount) or amount <= 0.0:
+		return
 	if _net_active and not is_multiplayer_authority():
 		_request_damage.rpc_id(1, amount, int(type))
 		return
@@ -279,19 +302,37 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 ## Теперь босс только сообщает о смерти, а финал ведёт FinaleDirector:
 ## boss_defeated -> trigger_win() -> состояние WIN -> экран победы UIManager.
 ## What the Architect threw and summoned does not outlive him.
+func _forget_hazard(hazard: Area3D) -> void:
+	_hazards.erase(hazard)
+
 func _clear_hazards() -> void:
-	get_tree().call_group("boss_hazard", "queue_free")
+	_encounter_ended = true
+	if is_instance_valid(_telegraph):
+		_telegraph.cancel_flash()
+	for hazard in _hazards:
+		if is_instance_valid(hazard):
+			hazard.queue_free()
+	_hazards.clear()
 	for minion in _minions:
 		if is_instance_valid(minion):
 			minion.queue_free()
 
+	_minions.clear()
+
+func _exit_tree() -> void:
+	_clear_hazards()
+
 func _trigger_death() -> void:
+	if _encounter_ended:
+		return
 	_clear_hazards()
 	EventBus.boss_defeated.emit()
 	super._trigger_death()
 
 class EnergyBall:
 	extends Area3D
+
+	var source: BaseMonster
 
 	var _dir: Vector3
 	var _speed: float = 14.0
@@ -338,16 +379,19 @@ class EnergyBall:
 			queue_free()
 			return
 		global_position += _dir * _speed * delta
-		look_at(global_position + _dir, Vector3.UP)
+		if not _dir.is_zero_approx():
+			look_at(global_position + _dir, Vector3.FORWARD if absf(_dir.normalized().y) > 0.99 else Vector3.UP)
 
 	func _on_body_entered(body: Node) -> void:
-		if body.is_in_group("player") and body.has_method("take_damage"):
+		if not is_queued_for_deletion() and is_instance_valid(source) and source._can_deal_damage() and body.is_in_group("player") and body.has_method("take_damage"):
 			body.take_damage(_damage)
 			EventBus.enemy_attack.emit(_damage)
 			queue_free()
 
 class FallingBeam:
 	extends Area3D
+
+	var source: BaseMonster
 
 	var _fall_y: float = 12.0
 	var _hit: bool = false
@@ -381,7 +425,7 @@ class FallingBeam:
 			if _fall_y <= 0.8:
 				_hit = true
 				for body in get_overlapping_bodies():
-					if body.is_in_group("player") and body.has_method("take_damage"):
+					if not is_queued_for_deletion() and is_instance_valid(source) and source._can_deal_damage() and body.is_in_group("player") and body.has_method("take_damage"):
 						body.take_damage(_damage)
 						EventBus.enemy_attack.emit(_damage)
 		else:

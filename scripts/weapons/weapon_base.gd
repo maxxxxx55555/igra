@@ -24,7 +24,9 @@ signal ammo_changed(current: int, max: int)
 ## How far a shot is heard (EventBus.noise_emitted): monsters inside it come to investigate.
 const NOISE_RADIUS: float = 22.0
 
-var current_ammo: int = 30
+var current_ammo: int = 30:
+	set(value):
+		current_ammo = clampi(value, 0, maxi(0, max_ammo))
 ## WeaponManager: keeps the reserve every weapon draws from (GDD §18: universal ammo).
 var manager: Node = null
 var _fire_timer: float = 0.0
@@ -41,10 +43,10 @@ func set_shooter(owner: Node3D) -> void:
 	_owner = owner
 
 func can_fire() -> bool:
-	return not _reloading and current_ammo > 0 and _fire_timer <= 0.0
+	return is_inside_tree() and not get_tree().paused and not GameManager.is_dead() and not _reloading and current_ammo > 0 and _fire_timer <= 0.0
 
 func fire(from_pos: Vector3, direction: Vector3) -> bool:
-	if not can_fire():
+	if not can_fire() or get_world_3d() == null or not from_pos.is_finite() or not direction.is_finite() or direction.is_zero_approx():
 		return false
 
 	_fire_timer = fire_rate * _fire_rate_multiplier()
@@ -86,6 +88,8 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 
 ## One ray from the camera: the first body it meets that can take damage is hurt (GDD §18 range 50 m).
 func _hitscan(from_pos: Vector3, dir: Vector3, dmg: float) -> void:
+	if not is_inside_tree() or get_world_3d() == null:
+		return
 	var query := PhysicsRayQueryParameters3D.create(from_pos, from_pos + dir * range)
 	if _owner is CollisionObject3D:
 		query.exclude = [(_owner as CollisionObject3D).get_rid()]
@@ -111,9 +115,9 @@ func _muzzle_flash(pos: Vector3) -> void:
 	flash.omni_range = 3.0
 	flash.shadow_enabled = false
 	flash.position = Vector3.ZERO
-	flash.global_position = pos
 	get_tree().root.add_child(flash)
-	var tw := create_tween()
+	flash.global_position = pos
+	var tw := flash.create_tween()
 	tw.tween_property(flash, "light_energy", 0.0, 0.05)
 	tw.tween_callback(flash.queue_free.bind())
 
@@ -121,13 +125,15 @@ func _muzzle_flash(pos: Vector3) -> void:
 const TACTICAL_RELOAD: float = 0.8
 
 func try_reload() -> bool:
-	if _reloading or current_ammo >= max_ammo:
+	if _reloading or current_ammo >= max_ammo or not is_inside_tree() or get_tree().paused or GameManager.is_dead():
 		return false
 	if manager != null and int(manager.call("reserve")) <= 0:
 		return false
 
-	_reloading = true
 	_reload_duration = reload_time * _reload_time_multiplier() * (TACTICAL_RELOAD if current_ammo > 0 else 1.0)
+	if not is_finite(_reload_duration) or _reload_duration < 0.0:
+		return false
+	_reloading = true
 	_reload_timer = _reload_duration
 
 	if reload_sound:
@@ -151,13 +157,13 @@ func _physics_process(delta: float) -> void:
 			ammo_changed.emit(current_ammo, max_ammo)
 
 func get_ammo_ratio() -> float:
-	return float(current_ammo) / max_ammo
+	return float(current_ammo) / maxi(1, max_ammo)
 
 func is_reloading() -> bool:
 	return _reloading
 
 func get_reload_progress() -> float:
-	if not _reloading:
+	if not _reloading or _reload_duration <= 0.0:
 		return 1.0
 	return 1.0 - (_reload_timer / _reload_duration)
 
