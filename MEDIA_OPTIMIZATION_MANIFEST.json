@@ -25,7 +25,7 @@
     "audio_refs_updated_files": 0,
     "textures_total": 647,
     "textures_failed": 0,
-    "total_media_mb": 33.15
+    "total_media_mb": 32.91
   },
   "audio": [
     {
@@ -4121,6 +4121,16 @@
       "before_kb": 10.0,
       "after_kb": 10.0,
       "sha256": "4500f3027b308f267721171ec7c727a3a5350a6a15e82b0bd3d0ddc736e6c5c1",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/store/play_icon_512.png",
+      "dimensions": "512x512",
+      "max_edge": 512,
+      "before_kb": 2.2,
+      "after_kb": 2.2,
+      "sha256": "a79d7210d3a88b516c8266e88b8d0bca884f501b7312fb4150a6d923ba023660",
       "pass": true,
       "errors": []
     },
@@ -10388,9 +10398,9 @@
       "file": "assets/ui/icon.png",
       "dimensions": "512x512",
       "max_edge": 1024,
-      "before_kb": 132.7,
-      "after_kb": 132.7,
-      "sha256": "f6ad5da37a143ec84f2657989ec487236a0205c1fc9d5d577f8719c86a286366",
+      "before_kb": 2.2,
+      "after_kb": 2.2,
+      "sha256": "a79d7210d3a88b516c8266e88b8d0bca884f501b7312fb4150a6d923ba023660",
       "pass": true,
       "errors": []
     },
@@ -10425,22 +10435,12 @@
       "errors": []
     },
     {
-      "file": "store/icon-adaptive/background_1080x1080.png",
+      "file": "store/icon-512.png",
       "dimensions": "512x512",
       "max_edge": 1024,
-      "before_kb": 123.2,
-      "after_kb": 123.2,
-      "sha256": "7d879b442fdd9b48acb24ac70fa853e11cb188e058b8c676bee080a16cdde9d6",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "store/icon-adaptive/foreground_1080x1080.png",
-      "dimensions": "512x512",
-      "max_edge": 1024,
-      "before_kb": 1.1,
-      "after_kb": 1.1,
-      "sha256": "9b04f10d403456a5dc17495d1e558b3c412862e34be805faae06e263a2668920",
+      "before_kb": 2.2,
+      "after_kb": 2.2,
+      "sha256": "a79d7210d3a88b516c8266e88b8d0bca884f501b7312fb4150a6d923ba023660",
       "pass": true,
       "errors": []
     }
