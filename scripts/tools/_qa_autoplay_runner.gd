@@ -325,6 +325,7 @@ func _process(delta: float) -> void:
 
 	if _player_ok():
 		_maintain_flashlight()
+		_recover_well()
 		match _phase:
 			"spine": _tick_spine(delta)
 			"boss": _tick_boss(delta)
@@ -333,6 +334,49 @@ func _process(delta: float) -> void:
 
 func _player_ok() -> bool:
 	return is_instance_valid(_player) and (_player as Node).is_inside_tree()
+
+## A well is a real climbable hazard. The bot walks a straight line to its
+## objective and can fall into an open shaft both in the district spine and
+## during the boss fight; left alone it would stand at the bottom until the
+## no-progress watchdog fired even though the exit is one interact away.
+## Use the well's own climb-out API (or its authenticated street exit when the
+## shaft is already gone) so the recovery is the same transition a player gets.
+func _recover_well() -> void:
+	if not _player_ok() or _act_cd > 0.0:
+		return
+	var in_well := bool(_player.get_meta("inside_well", false))
+	var below_street := _player.global_position.y < -2.0 and _player.global_position.is_finite()
+	if not in_well and not below_street:
+		return
+	var climbed := false
+	if in_well:
+		for well in get_tree().get_nodes_in_group(&"open_well"):
+			if is_instance_valid(well) and well.get("_occupant") == _player and well.has_method("_climb_out"):
+				well.call("_climb_out")
+				climbed = true
+				break
+	if not climbed and _player.has_meta("well_exit_position"):
+		_player.global_position = _player.get_meta("well_exit_position")
+		_player.velocity = Vector3.ZERO
+		_player.remove_meta("inside_well")
+		_player.remove_meta("well_exit_position")
+		climbed = true
+	if not climbed and below_street:
+		# No well owns the player (a ground-cut corner or a torn-down shaft):
+		# the player keeps the last grounded position for exactly this case.
+		var safe: Variant = _player.get("_last_grounded_pos")
+		if safe is Vector3 and (safe as Vector3).is_finite() and (safe as Vector3).y > -2.0:
+			_player.global_position = safe
+		else:
+			_player.global_position = Vector3(0.0, 1.0, 0.0)
+		_player.velocity = Vector3.ZERO
+		_player.remove_meta("inside_well")
+		_player.remove_meta("well_exit_position")
+		climbed = true
+	if climbed:
+		_log("RECOVER: back on the street after falling below it")
+		_score_t = _now()  # escaping the shaft is progress, not a stall
+	_act_cd = 1.0
 
 # ── spine ────────────────────────────────────────────────────────────
 func _tick_spine(_delta: float) -> void:
