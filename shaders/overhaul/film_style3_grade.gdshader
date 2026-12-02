@@ -17,8 +17,8 @@ float hash12(vec2 p) {
 void fragment() {
 	vec3 src = texture(screen_texture, SCREEN_UV).rgb;
 	float luma = dot(src, vec3(0.2126, 0.7152, 0.0722));
-	vec3 cool_shadow = vec3(0.86, 0.94, 1.04);
-	vec3 warm_amber = vec3(1.09, 0.98, 0.84);
+	vec3 cool_shadow = vec3(0.93, 0.98, 1.02);
+	vec3 warm_amber = vec3(1.07, 0.98, 0.86);
 	vec3 col = mix(src, src * mix(cool_shadow, warm_amber, smoothstep(0.12, 0.60, luma)), grade_strength);
 
 	vec2 d = SCREEN_UV - vec2(0.5);

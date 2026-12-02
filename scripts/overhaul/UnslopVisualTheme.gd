@@ -202,14 +202,14 @@ static func apply_cinematic_night_env(world_env: WorldEnvironment) -> void:
 	if world_env == null or world_env.environment == null:
 		return
 	var env: Environment = world_env.environment
-	env.background_color = Color(0.012, 0.018, 0.024, 1)
-	env.ambient_light_color = Color(0.032, 0.048, 0.060, 1)
+	env.background_color = Color(0.032, 0.048, 0.056, 1)
+	env.ambient_light_color = Color(0.24, 0.32, 0.36, 1)
 	env.ambient_light_energy = 0.06
 	env.ambient_light_sky_contribution = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.025, 0.040, 0.052, 1)
+	env.fog_light_color = Color(0.18, 0.26, 0.29, 1)
 	# fog_density belongs to the graphics tier (0.012..0.015), not to the film grade:
 	# writing a flat 0.009 here made every tier read the same mist.
 	env.fog_depth_begin = 9.0
