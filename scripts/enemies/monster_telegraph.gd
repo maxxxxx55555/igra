@@ -23,14 +23,23 @@ var last_cue_windup: float = WARN_DURATION
 ## lazily at warn() time instead, once visuals are guaranteed to exist.
 var _mesh_owner: MeshInstance3D = null
 
+var _attack_tween: Tween
+var _active_mat: StandardMaterial3D
+var _previous_mat: Material
+
 func warn(attack_callback: Callable) -> void:
+	if not is_inside_tree():
+		return
+	cancel_flash()
 	cue()
-	var attack_tween := create_tween()
-	attack_tween.tween_interval(WARN_DURATION)
-	attack_tween.tween_callback(attack_callback)
+	_attack_tween = create_tween()
+	_attack_tween.tween_interval(WARN_DURATION)
+	_attack_tween.tween_callback(attack_callback)
 
 ## The sight and the sound of an attack that is about to land, without the attack: the windups of the Crawler, the Hunter and the Brute call it, and warn() is a cue and a callback.
 func cue(windup: float = WARN_DURATION) -> void:
+	if not is_inside_tree() or get_parent() == null:
+		return
 	last_cue_msec = Time.get_ticks_msec()
 	last_cue_windup = windup
 	if _mesh_owner == null or not is_instance_valid(_mesh_owner):
@@ -60,24 +69,44 @@ func _flash() -> void:
 	var mat := _mesh_owner.material_override
 	if not (mat is StandardMaterial3D):
 		return
-	var sm := mat as StandardMaterial3D
-	var base_color: Color = sm.albedo_color
-	var base_glow: Color = sm.emission
-	var base_lit: bool = sm.emission_enabled
-	var base_energy: float = sm.emission_energy_multiplier
-	sm.albedo_color = base_color.lerp(flash_color, 0.12)
-	sm.emission_enabled = true
-	sm.emission = flash_color
-	sm.emission_energy_multiplier = 0.055
+	_previous_mat = mat
+	if _mesh_owner.has_meta(&"hit_flash_orig"):
+		_previous_mat = _mesh_owner.get_meta(&"hit_flash_orig") as Material
+		_mesh_owner.remove_meta(&"hit_flash_orig")
+	_active_mat = _previous_mat.duplicate() as StandardMaterial3D
+	_mesh_owner.material_override = _active_mat
+	_active_mat.albedo_color = _active_mat.albedo_color.lerp(flash_color, 0.12)
+	_active_mat.emission_enabled = true
+	_active_mat.emission = flash_color
+	_active_mat.emission_energy_multiplier = 0.055
 	_flash_tween = create_tween()
 	_flash_tween.tween_interval(WARN_DURATION)
-	_flash_tween.tween_callback(func() -> void:
-		sm.albedo_color = base_color
-		sm.emission = base_glow
-		sm.emission_energy_multiplier = base_energy
-		sm.emission_enabled = base_lit)
+	_flash_tween.tween_callback(_restore_flash)
+
+func is_flashing(mesh: MeshInstance3D) -> bool:
+	return _active_mat != null and mesh == _mesh_owner and mesh.material_override == _active_mat
+
+func _restore_flash() -> void:
+	if is_instance_valid(_mesh_owner) and is_flashing(_mesh_owner):
+		_mesh_owner.material_override = _previous_mat
+	_active_mat = null
+	_previous_mat = null
+
+func cancel_flash() -> void:
+	if _attack_tween != null:
+		_attack_tween.kill()
+	if _flash_tween != null:
+		_flash_tween.kill()
+	_restore_flash()
+	last_cue_msec = -1
+
+func _exit_tree() -> void:
+	cancel_flash()
 
 func _play_warn_sfx() -> void:
+	var host := get_parent()
+	if host == null or not host.is_inside_tree():
+		return
 	var sfx: AudioStream = load(warn_sfx_path)
 	if sfx == null:
 		return
@@ -86,8 +115,6 @@ func _play_warn_sfx() -> void:
 	player.bus = &"Combat"
 	player.max_distance = cue_range
 	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
-	get_parent().add_child(player)
+	host.add_child(player)
+	player.finished.connect(player.queue_free)
 	player.play()
-	var tw := create_tween()
-	tw.tween_interval(sfx.get_length() + 0.1)
-	tw.tween_callback(player.queue_free)

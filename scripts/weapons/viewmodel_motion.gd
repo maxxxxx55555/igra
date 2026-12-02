@@ -19,7 +19,7 @@ var _reload: float = 0.0
 
 ## A shot; strength is the weapon's recoil (0.5 for a pistol), and from 0.5 up the kick is the whole of it.
 func kick(strength: float) -> void:
-	_kick = clampf(strength * 2.0, 0.3, 1.0)
+	_kick = 0.0 if calm() or not is_finite(strength) else clampf(strength * 2.0, 0.3, 1.0)
 
 ## The extra transform of the weapon, in its own frame, for this frame.
 ## Motion Comfort and Reduce UI Motion, the two settings that stop the camera's own motion, hold the model still.
@@ -27,7 +27,7 @@ static func calm() -> bool:
 	return bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false))
 
 func offset(delta: float, cam_basis: Basis, reloading: bool) -> Transform3D:
-	if calm():
+	if calm() or not is_finite(delta) or delta < 0.0 or not cam_basis.is_finite():
 		_lag_ready = false
 		_kick = 0.0
 		_reload = 0.0
@@ -40,6 +40,6 @@ func offset(delta: float, cam_basis: Basis, reloading: bool) -> Transform3D:
 	if trail.get_angle() > LAG_MAX_RAD:
 		trail = Quaternion(trail.get_axis(), LAG_MAX_RAD)
 	_kick = move_toward(_kick, 0.0, delta / KICK_SEC)
-	_reload = move_toward(_reload, 1.0 if reloading else 0.0, delta * RELOAD_BLEND_PER_SEC)
+	_reload = lerpf(_reload, 1.0 if reloading else 0.0, 1.0 - exp(-delta * RELOAD_BLEND_PER_SEC))
 	var tilt := Basis(Vector3.RIGHT, KICK_PITCH_RAD * _kick - RELOAD_PITCH_RAD * _reload) * Basis(Vector3.BACK, RELOAD_TILT_RAD * _reload)
 	return Transform3D(Basis(trail) * tilt, Vector3(0.0, -RELOAD_DIP_M * _reload, KICK_BACK_M * _kick))

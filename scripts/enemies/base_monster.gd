@@ -338,6 +338,7 @@ func _physics_process(delta: float) -> void:
 			move_and_slide()
 			return
 		_sync_broadcast(delta)
+	_stagger_left = maxf(0.0, _stagger_left - delta)
 	attack_timer = maxf(0.0, attack_timer - delta)
 	_update_light_exposure(delta)
 	if ai_state == State.DEAD:
@@ -365,6 +366,7 @@ func _update_anim(delta: float) -> void:
 ## already computed both and called these via has_method(), but neither
 ## existed anywhere, so knockback/backstab silently never fired.
 var _knockback_vel: Vector3 = Vector3.ZERO
+var _stagger_left: float = 0.0
 var _knockback_timer: float = 0.0
 const _KNOCKBACK_DECAY: float = 6.0
 
@@ -377,6 +379,8 @@ func apply_knockback(impulse: Vector3) -> void:
 	# импульса — лёгкий джиттер, который ЧЕЙЗ босса мгновенно компенсирует.
 	if is_in_group("boss"):
 		impulse *= 0.15
+	if _telegraph:
+		_telegraph.cancel_flash()
 	_knockback_vel += impulse
 	_knockback_timer = 0.25
 
@@ -461,6 +465,8 @@ func _update_light_exposure(delta: float) -> void:
 
 ## Nothing but this monster between the lens and its body.
 func _beam_reaches(from: Vector3, to_monster: Vector3, holder: Node3D) -> bool:
+	if not is_inside_tree() or get_world_3d() == null:
+		return false
 	var query := PhysicsRayQueryParameters3D.create(from, from + to_monster)
 	if holder is CollisionObject3D:
 		query.exclude = [(holder as CollisionObject3D).get_rid()]
@@ -483,6 +489,8 @@ func _is_in_light() -> bool:
 ## reaches it unshaded), with a clear eye line. The reticle, the enemy bar, the auto-aim, the damage numbers and the hit
 ## marker all ask it, so none of them reveals what the dark or a wall hides (the owner's rules of 2026-11-05).
 func is_perceptible() -> bool:
+	if not is_inside_tree() or get_world_3d() == null:
+		return false
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return false
@@ -497,6 +505,8 @@ func is_perceptible() -> bool:
 ## A lit pool counts only when a light that actually renders reaches the monster unshaded: the grid's radial sum lights
 ## through walls, so each contributing light is ray-tested to this instance, not just its species or cell.
 func _lit_pool_reaches(chest: Vector3) -> bool:
+	if not is_inside_tree() or get_world_3d() == null:
+		return false
 	for light in LightGrid.visible_lights_at(global_position, LIT_POOL):
 		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(light.global_position, chest))
 		if hit.is_empty() or hit.collider == self:
@@ -627,8 +637,11 @@ func _perform_attack() -> void:
 	else:
 		_deal_damage()
 
+func _can_deal_damage() -> bool:
+	return is_inside_tree() and not get_tree().paused and not is_queued_for_deletion() and not GameManager.is_dead() and ai_state != State.DEAD and ai_state != State.STUN and _knockback_timer <= 0.0 and _stagger_left <= 0.0
+
 func _deal_damage() -> void:
-	if _player_hiding or ai_state == State.DEAD or ai_state == State.STUN:
+	if _player_hiding or not _can_deal_damage():
 		return
 	if player_ref and is_instance_valid(player_ref) and player_ref.has_method("take_damage"):
 		if global_position.distance_to(player_ref.global_position) <= attack_range + 0.5:
@@ -698,6 +711,8 @@ func _sight_ranges() -> Vector2:
 	return Vector2(vrange, prange)
 
 func _check_line_of_sight() -> bool:
+	if not is_inside_tree() or get_world_3d() == null:
+		return false
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.0, 0), player_ref.global_position + Vector3(0, 1.0, 0))
 	query.exclude = [self]
@@ -760,6 +775,8 @@ func _move_to(spd: float) -> void:
 ## atan2(x, -z) faced the X-mirrored direction, so a monster walking sideways
 ## looked away from where it went (rc14).
 func _look_at_smooth(dir: Vector3) -> void:
+	if not dir.is_finite() or Vector2(dir.x, dir.z).is_zero_approx():
+		return
 	var target_angle: float = atan2(-dir.x, -dir.z)
 	rotation.y = lerp_angle(rotation.y, target_angle, 10.0 * get_physics_process_delta_time())
 
@@ -792,6 +809,8 @@ func _on_detect_body_exited(body: Node) -> void:
 			_enter_investigate_at(body.global_position)
 
 func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BULLET) -> void:
+	if not is_inside_tree() or get_tree().paused or not is_finite(amount) or amount <= 0.0:
+		return
 	if _net_active and not is_multiplayer_authority():
 		_request_damage.rpc_id(1, amount, int(type))
 		return
@@ -825,6 +844,9 @@ func _hit_feedback(reduced: float, src_pos: Vector3) -> void:
 	if _rig:
 		_rig.flinch(src_pos)
 	if reduced >= max_hp * HEAVY_HIT:
+		_stagger_left = STAGGER_SEC
+		if _telegraph:
+			_telegraph.cancel_flash()
 		attack_timer = maxf(attack_timer, STAGGER_SEC)
 	if is_in_group("boss"):
 		WowDirector.hit_stop()
@@ -844,7 +866,7 @@ func _hit_flash() -> void:
 	# material itself, so a monster stayed lit after its first hit; the
 	# original is kept in meta so overlapping hits restore it too.
 	for mesh in root.find_children("*", "MeshInstance3D", true, false):
-		if not mesh.material_override:
+		if not mesh.material_override or (_telegraph and _telegraph.is_flashing(mesh)):
 			continue
 		if not mesh.has_meta(&"hit_flash_orig"):
 			mesh.set_meta(&"hit_flash_orig", mesh.material_override)
@@ -964,6 +986,8 @@ func _change_state(new_state: State) -> void:
 	var prev := ai_state
 	ai_state = new_state
 	if prev != new_state:
+		if new_state in [State.STUN, State.DEAD] and _telegraph:
+			_telegraph.cancel_flash()
 		if new_state == State.ATTACK:
 			# Winnability: гасим остаточную скорость при входе в атаку.
 			# Иначе монстр (и Архитектор в P2, когда он стоит под фонарём

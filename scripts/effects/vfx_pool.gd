@@ -9,6 +9,8 @@ const MAX_PER_SCENE: int = 5  # 5 x (28 + 12 + 10 + 8) = 290 particles at most; 
 static var _bursts: Dictionary = {}
 
 static func spawn(scene: PackedScene, pos: Vector3, tree: SceneTree, direction: Vector3 = Vector3.ZERO) -> Node3D:
+	if tree == null or tree.root == null or scene == null:
+		return null
 	var list: Array = []
 	var fx: VFXBurst = null
 	for b in _bursts.get(scene, []):
@@ -32,3 +34,10 @@ static func spawn(scene: PackedScene, pos: Vector3, tree: SceneTree, direction: 
 	list.append(fx)
 	_bursts[scene] = list
 	return fx
+
+static func clear() -> void:
+	for list: Array in _bursts.values():
+		for burst in list:
+			if is_instance_valid(burst):
+				burst.queue_free()
+	_bursts.clear()
