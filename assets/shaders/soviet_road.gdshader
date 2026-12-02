@@ -11,7 +11,7 @@
 //   surface  : 1 paving flags of 0.5 m in a running bond (each its own tone, joints, cracks), 2 asphalt (dark rectangles where it was repaired), 0 neither.
 //   paint    : 1 for the lane dashes (chips, never damp).
 //   damp     : how much of the road reads wet (darker, and smoother down to 0.48); from 0.25 up, the heart of a damp patch on the road or the
-//              sidewalk holds standing water: a near-mirror with a slow ripple that a lamp draws its streak on (the owner's reference, Session 39d).
+//              sidewalk holds standing water with a broad lamp reflection and a slow ripple.
 //   tint_b, mix_b : a second tint in large patches (the dead grass and bare earth of a courtyard, the ground plane of the skyline); 0 for the street.
 shader_type spatial;
 
@@ -76,7 +76,7 @@ void vertex() {
 }
 
 void fragment() {
-	float grain = dot(texture(tex, UV).rgb, vec3(0.3333)) / mean_lum;
+	float grain = dot(texture(tex, UV).rgb, vec3(0.3333)) / max(mean_lum, 0.001);
 	float g = clamp(grain, 0.3, 2.2);
 	vec3 c = tint * g;
 	float wet = 0.0;
@@ -110,21 +110,22 @@ void fragment() {
 		}
 		float sheet = vnoise(v_xz * 0.21 + vec2(11.0, 4.0));
 		wet = smoothstep(0.58, 0.76, sheet) * damp * (1.0 - paint);
-		puddle = smoothstep(0.76, 0.82, sheet) * step(0.25, damp) * (1.0 - paint) * step(0.5, surface);
+		puddle = smoothstep(0.76, 0.82, sheet) * smoothstep(0.25, 0.55, damp) * (1.0 - paint) * step(0.5, surface);
 		if (puddle > 0.001) {
 			vec2 rp = v_xz * 2.6 + vec2(0.13, 0.09) * TIME;
 			float r0 = vnoise(rp);
-			vec3 tilt = vec3(vnoise(rp + vec2(0.4, 0.0)) - r0, 0.0, vnoise(rp + vec2(0.0, 0.4)) - r0) * 0.2 * puddle;
+			vec3 tilt = vec3(vnoise(rp + vec2(0.4, 0.0)) - r0, 0.0, vnoise(rp + vec2(0.0, 0.4)) - r0) * 0.10 * puddle;
 			NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(tilt, 0.0)).xyz);
 		}
 	}
-	ALBEDO = c * (1.0 - 0.3 * wet) * (1.0 - 0.55 * puddle);
-	ROUGHNESS = mix(mix(0.8, 0.48, wet), 0.06, puddle);
-	SPECULAR = 0.35 + 0.2 * wet + 0.4 * puddle;
+	vec3 slate = mix(vec3(0.059, 0.075, 0.078), vec3(0.024, 0.059, 0.075), puddle);
+	ALBEDO = min(mix(c * (1.0 - 0.30 * wet), slate, puddle * 0.68), vec3(mix(0.42, 0.32, paint)));
+	ROUGHNESS = mix(mix(0.86, 0.56, wet), 0.24, puddle);
+	SPECULAR = mix(0.24 + 0.06 * wet, 0.43, puddle);
 	if (use_wave2_pbr > 0.5) {
 		vec2 pbr_uv = UV * 3.0;
 		vec3 n2 = texture(wave2_nrm, pbr_uv).rgb * 2.0 - 1.0;
-		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(n2.xy * 0.22, 0.0, 0.0)).xyz);
-		ROUGHNESS = mix(ROUGHNESS, texture(wave2_orm, pbr_uv).g, 0.55);
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(n2.xy * (0.22 * (1.0 - 0.80 * puddle)), 0.0, 0.0)).xyz);
+		ROUGHNESS = mix(ROUGHNESS, max(texture(wave2_orm, pbr_uv).g, 0.55), 0.55 * (1.0 - puddle));
 	}
 }

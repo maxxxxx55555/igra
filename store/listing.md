@@ -94,8 +94,7 @@ All 11 districts ship complete — story, lore and endings included. No
 paywalled content, no season pass. Fully offline: this blackout is a
 survival game, and the story is yours to drive.
 
-Play without ads. For an optional free bonus, connect to Wi-Fi on Android
-or to a network on desktop or web. You can skip any offer without penalty.
+Play without ads or in-app purchases. Progress and settings stay on your device.
 
 Made with AI help: part of the music (Google Lyria), the painted menu, screen backdrops, city map and district cards, some of the in-game textures and the key art of this store page are AI-generated.
 ```
@@ -154,9 +153,7 @@ Made with AI help: part of the music (Google Lyria), the painted menu, screen ba
 платного контента и сезонных пропусков. Полностью офлайн: этот
 блэкаут — игра на выживание, где историю ведёшь ты.
 
-Играй без рекламы. Чтобы получить необязательный бесплатный бонус,
-подключись к Wi-Fi на Android или к сети на компьютере и в веб-версии.
-Любое предложение можно пропустить без штрафа.
+Играй без рекламы и внутриигровых покупок. Прогресс и настройки остаются на устройстве.
 
 Сделано с помощью ИИ: часть музыки (Google Lyria), нарисованные меню, фоны экранов, карта города и карточки районов, часть игровых текстур и ключевая графика этой страницы созданы ИИ.
 ```
@@ -213,9 +210,9 @@ story-driven, survival game, offline horror game, flashlight game.
 ## Data safety
 
 - Data collected or shared: No. Contains ads: No.
-- The game checks connection status locally for optional bonuses. The check sends zero requests and transmits no IP address, SSID, device identifier or gameplay data.
+- The game sends no network requests. Progress and settings stay on the device.
 - Android requests `ACCESS_NETWORK_STATE` and `VIBRATE`. The release has no internet permission or ad SDK.
-- Publish the EN/RU text in `store/privacy-policy-template.md` at the existing store policy address, https://maxxxxx55555.github.io/igra/, before uploading this release.
+- Publish [the bilingual privacy policy](privacy-policy.html) at the existing store policy address, https://maxxxxx55555.github.io/igra/, before uploading this release.
 
 ---
 

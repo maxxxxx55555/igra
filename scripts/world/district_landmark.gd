@@ -6,13 +6,13 @@ extends RefCounted
 ## A part is [kind, size, position, tilt in degrees, glows]; kind "box": size is the extent; "cyl": size is (top radius, bottom radius, height);
 ## "ball": size.x is the radius; "ring": size is (inner radius, outer radius, 0) of a ring that stands in the XY plane.
 
-const BODY_COLOR := Color("#14191e")
-const GLOW_COLOR := Color("#8a6c30")
-const BODY_SELF_GLOW := Color(0.015, 0.022, 0.028)
+const BODY_COLOR := Color("#0f1314")
+const GLOW_COLOR := Color("#d4a94e")
+const BODY_SELF_GLOW := Color(0.024, 0.059, 0.075)
 ## Per power stage (DARK, PARTIAL, STREETS, FULL): the emission energy of the glowing parts, the share of the body's self-glow, the opacity of the halo.
-const GLOW_BY_STAGE: Array[float] = [0.0, 0.04, 0.10, 0.20]
-const BODY_BY_STAGE: Array[float] = [0.08, 0.22, 0.40, 0.58]
-const HALO_BY_STAGE: Array[float] = [0.0, 0.018, 0.033, 0.052]
+const GLOW_BY_STAGE: Array[float] = [0.0, 0.03, 0.07, 0.13]
+const BODY_BY_STAGE: Array[float] = [0.12, 0.22, 0.34, 0.48]
+const HALO_BY_STAGE: Array[float] = [0.0, 0.014, 0.024, 0.038]
 ## A halo that hugs the silhouette: the 110 m quad of the first version filled a third of the sky with flat brass (decision HALO-27).
 const HALO_SIZE := Vector2(31.0, 26.0)
 const HALO_BEHIND_M: float = 16.0
@@ -75,7 +75,8 @@ const PARTS := {
 		["box", Vector3(14.0, 28.0, 11.0), Vector3(0.0, 14.0, 0.0), Vector3.ZERO, false],
 		["box", Vector3(8.0, 18.0, 9.0), Vector3(-11.0, 9.0, 0.0), Vector3.ZERO, false],
 		["box", Vector3(1.6, 7.0, 0.3), Vector3(0.0, 21.0, 5.65), Vector3.ZERO, true],
-		["box", Vector3(7.0, 1.6, 0.3), Vector3(0.0, 21.0, 5.65), Vector3.ZERO, true],
+		["box", Vector3(2.7, 1.6, 0.28), Vector3(-2.15, 21.0, 5.65), Vector3.ZERO, true],
+		["box", Vector3(2.7, 1.6, 0.28), Vector3(2.15, 21.0, 5.65), Vector3.ZERO, true],
 		["cyl", Vector3(3.0, 3.0, 0.15), Vector3(0.0, 28.1, 0.0), Vector3.ZERO, false],
 		["cyl", Vector3(2.7, 2.7, 0.2), Vector3(0.0, 28.15, 0.0), Vector3.ZERO, true],
 		["cyl", Vector3(0.1, 0.16, 6.0), Vector3(4.0, 31.0, 0.0), Vector3.ZERO, false],
@@ -175,7 +176,8 @@ static func build(district_id: StringName, at: Vector3) -> Node3D:
 	body_mat.emission_enabled = true
 	body_mat.emission = BODY_SELF_GLOW
 	var glow_mat := StandardMaterial3D.new()
-	glow_mat.albedo_color = GLOW_COLOR
+	glow_mat.albedo_color = BODY_COLOR
+	glow_mat.roughness = 1.0
 	glow_mat.emission_enabled = true
 	glow_mat.emission = GLOW_COLOR
 	var halo_mat := ShaderMaterial.new()
