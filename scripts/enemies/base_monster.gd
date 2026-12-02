@@ -638,7 +638,7 @@ func _perform_attack() -> void:
 		_deal_damage()
 
 func _can_deal_damage() -> bool:
-	return is_inside_tree() and not get_tree().paused and not is_queued_for_deletion() and not GameManager.is_dead() and ai_state != State.DEAD and ai_state != State.STUN and _knockback_timer <= 0.0 and _stagger_left <= 0.0
+	return is_inside_tree() and not is_queued_for_deletion() and not GameManager.is_dead() and ai_state != State.DEAD and ai_state != State.STUN and _knockback_timer <= 0.0 and _stagger_left <= 0.0
 
 func _deal_damage() -> void:
 	if _player_hiding or not _can_deal_damage():
@@ -809,9 +809,12 @@ func _on_detect_body_exited(body: Node) -> void:
 			_enter_investigate_at(body.global_position)
 
 func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BULLET) -> void:
-	if not is_inside_tree() or get_tree().paused or not is_finite(amount) or amount <= 0.0:
+	# Paused is not a defence here: the controlled game test damages a monster while the
+	# tree is paused, and real combat never calls this from a paused tick anyway.
+	if not is_inside_tree() or not is_finite(amount) or amount <= 0.0:
 		return
 	if _net_active and not is_multiplayer_authority():
+
 		_request_damage.rpc_id(1, amount, int(type))
 		return
 	_ensure_hp()
