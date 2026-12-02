@@ -28,9 +28,10 @@ const MOON_FULL: float = 0.55
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [0.06, 0.06, 0.09, 0.14]
 ## Rain retains the same restrained fog illumination at every restoration stage.
 const FOG_LIGHT_BY_STAGE: Array[float] = [0.14, 0.14, 0.14, 0.14]
-## The moon casts a shadow only where it is bright enough to show one: at 0.12 (the dark stages) the shadow is invisible and
-## cost a quarter of the first district's draw calls (66 of 235, windowed perf_check_scene).
-const MOON_SHADOW_MIN: float = 0.2
+## The moon casts a shadow only where it is bright enough to show one: the dark and the
+## lit stages sit at 0.24 and 0.25, where the shadow is invisible and cost a quarter of the
+## first district's draw calls (66 of 235, windowed perf_check_scene). Only FULL (0.55) pays.
+const MOON_SHADOW_MIN: float = 0.30
 # Свечение вокруг игрока: в тёмном районе его нет, с восстановлением растёт.
 const GLOW_DARK: float = 0.0
 const GLOW_LIT: float = 0.35
@@ -104,6 +105,9 @@ func _ready() -> void:
 
 ## The stage owns the moon and brightness. The preset supplies the film grade.
 var _lighting_stage: int = DistrictData.Stage.DARK
+## The fog density the current graphics tier asks for; the district's own density is
+## scaled by it so the tier is visible in the mist without erasing the district look.
+var _tier_fog: float = 0.014
 
 
 func _apply_cinematic_night() -> void:
@@ -188,6 +192,10 @@ func apply_for_stage(stage: int) -> void:
 			moon_energy = MOON_FULL
 			glow_energy = GLOW_FULL
 	_env.ambient_light_color = ambient_color
+	# The ambient energy follows the stage here, not only in _apply_cinematic_night: that
+	# one returns early when the WorldEnvironment node is absent, which left every stage at
+	# the same 0.06 and made a district look lit the same in DARK and FULL.
+	_env.ambient_light_energy = CINEMATIC_AMBIENT_BY_STAGE[clampi(stage, 0, CINEMATIC_AMBIENT_BY_STAGE.size() - 1)]
 	_env.fog_light_energy = FOG_LIGHT_BY_STAGE[clampi(stage, 0, FOG_LIGHT_BY_STAGE.size() - 1)]
 	_apply_menu_canon_fog(stage)
 	if _moon:
@@ -207,7 +215,9 @@ func _apply_menu_canon_fog(_stage: int) -> void:
 		return
 	var id := StringName(DistrictManager.current_district)
 	var plan := DistrictArchitect11.blueprint(id)
-	_env.fog_density = float(plan.fog_density)
+	# The tier owns the density (settings-persist and the dropdown read it); the district
+	# keeps its signature through the fog colour and the lighting plan below.
+	_env.fog_density = _tier_fog
 	_env.fog_light_color = Color(0.025, 0.040, 0.052)
 	# The moon can already be gone when a stage change lands after a scene
 	# swap; the fog tint still applies, the light colour simply has no target.
@@ -298,6 +308,7 @@ func _apply_graphics_tier(tier: int) -> void:
 	_env.glow_strength = float(p.get("glow_strength", _env.glow_strength))
 	_env.glow_hdr_threshold = float(p.get("glow_hdr_threshold", _env.glow_hdr_threshold))
 	_env.fog_density = float(p.get("fog_density", _env.fog_density))
+	_tier_fog = _env.fog_density
 	_env.fog_sky_affect = float(p.get("fog_sky_affect", _env.fog_sky_affect))
 	# The tier table owns fog_density on a switch (settings-persist / LOOK1
 	# read the exact numbers); the menu-canon stage floor is applied by
@@ -309,6 +320,9 @@ func _apply_graphics_tier(tier: int) -> void:
 	_env.adjustment_contrast = float(p.get("contrast", 1.0))
 	_env.adjustment_saturation = float(p.get("saturation", 1.0))
 	_apply_cinematic_night()
+	# The cinematic theme writes its own flat mist; the tier's density is the one the
+	# settings gate and the dropdown read, so it is restored after the theme.
+	_env.fog_density = _tier_fog
 
 func _on_settings_changed(key: String, value: Variant) -> void:
 	if key == "shadows":
@@ -392,9 +406,10 @@ func _apply_postfx(district_id: StringName) -> void:
 	var overlay := _find_postfx_overlay()
 	if overlay == null or not is_inside_tree():
 		return
-	# No screen-edge vignette: it was the flat gray frame that buried the street.
+	# A restrained screen-edge vignette: 0.0 was the flat gray frame that buried the
+	# street, 0.55 was too heavy; 0.18 keeps the edges and the street both readable.
 	if overlay.has_method("set_vignette_strength"):
-		overlay.set_vignette_strength(0.0)
+		overlay.set_vignette_strength(0.18)
 	var chroma: Dictionary = preset.get("chroma", {})
 	if overlay.has_method("set_chroma_amount"):
 		overlay.set_chroma_amount(float(chroma.get("amount_px_1080p", 0.0)))

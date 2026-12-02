@@ -79,7 +79,9 @@ static func button_style(state: StringName = &"normal", kind: StringName = &"gho
 		box.bg_color = COLOR_IRON
 		box.border_width_left = 3
 		box.border_color = COLOR_AMBER
-		box.set_corner_radius_all(0)
+		# The primary action keeps its sodium left edge and a soft corner: the release
+		# chrome reads as a bordered action, not as an ornamental frame.
+		box.set_corner_radius_all(2)
 	elif kind == &"secondary":
 		box.bg_color = COLOR_BG_PANEL2
 	elif kind == &"row":

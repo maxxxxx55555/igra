@@ -81,8 +81,8 @@ static func _parts(kind: String) -> Array:
 				for z in [-0.54, 0.54]:
 					out.append(_p(&"box", Vector3(0.12, 1.2, 0.12), Vector3(x, 0.6, z), Vector3.ZERO, true))
 		"bush":
-			out = [_p(&"sph", Vector3(0.88, 0.8, 0.9), Vector3(-0.35, 0.4, 0)), _p(&"sph", Vector3(0.88, 0.7, 0.86), Vector3(0.36, 0.35, -0.02)),
-				_p(&"sph", Vector3(0.7, 0.64, 0.7), Vector3(0, 0.78, 0), Vector3.ZERO, true)]
+			out = [_p(&"sph_lo", Vector3(0.88, 0.8, 0.9), Vector3(-0.35, 0.4, 0)), _p(&"sph_lo", Vector3(0.88, 0.7, 0.86), Vector3(0.36, 0.35, -0.02)),
+				_p(&"sph_lo", Vector3(0.7, 0.64, 0.7), Vector3(0, 0.78, 0), Vector3.ZERO, true)]
 		"dark_corner":
 			out = [_p(&"box", Vector3(1.4, 2.1, 0.3), Vector3(0, 1.05, -0.1)), _p(&"box", Vector3(0.1, 2.2, 0.5), Vector3(-0.75, 1.1, 0), Vector3.ZERO, true), _p(&"box", Vector3(0.1, 2.2, 0.5), Vector3(0.75, 1.1, 0), Vector3.ZERO, true),
 				_p(&"box", Vector3(1.6, 0.1, 0.5), Vector3(0, 2.15, 0), Vector3.ZERO, true)]

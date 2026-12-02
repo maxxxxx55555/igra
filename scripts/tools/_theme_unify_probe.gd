@@ -33,7 +33,9 @@ func _run() -> void:
 		bad += 1
 	var slot0: Panel = hud.find_child("Slot0", true, false) as Panel
 	if slot0 != null:
-		var panel_sb := slot0.get_theme_stylebox("panel", "Panel")
+		# The effective stylebox: Slot0 carries the scene's panel override, the query
+		# with an explicit "Panel" type would read the theme default instead.
+		var panel_sb := slot0.get_theme_stylebox("panel")
 		var is_canon: bool = panel_sb is StyleBoxFlat and \
 			(panel_sb as StyleBoxFlat).bg_color.is_equal_approx(ThemeProvider.COLOR_BG_PANEL)
 		print("[theme-unify] hud_3d Slot0 (nested, inherited) panel bg matches ThemeProvider.COLOR_BG_PANEL: ", is_canon)
@@ -151,7 +153,8 @@ func _journal_reader() -> int:
 		var art_ok: bool = false
 		for node: Node in journal.find_children("*", "TextureRect", true, false):
 			var art := node as TextureRect
-			if art.texture != null and art.texture.resource_path.ends_with("journal_paper.png"):
+			# The media pass ships the sheet as .webp; the subject is the embedded sheet.
+			if art.texture != null and art.texture.resource_path.get_file().begins_with("journal_paper."):
 				art_ok = art.stretch_mode in [TextureRect.STRETCH_KEEP_ASPECT_CENTERED, TextureRect.STRETCH_KEEP_ASPECT_COVERED] and art.size.y >= 100.0
 		if not art_ok:
 			print("[theme-unify] FAIL journal aspect-preserving manuscript/photo illustration embedded=", embedded)

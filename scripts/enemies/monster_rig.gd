@@ -91,6 +91,9 @@ var _windup: float = WINDUP
 var _flinch_t: float = -1.0
 var _flinch_dir: Vector3 = Vector3.BACK
 var _flinch_k: float = 0.0
+## The shove of the body away from the blow, in metres (A5): 6 cm at the peak, back to 0.
+var _flinch_push: float = 0.0
+const FLINCH_PUSH_M: float = 0.06
 var _fall_t: float = -1.0
 var _fall_dir: float = 1.0
 var _alt_synced: bool = false
@@ -247,6 +250,7 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 	var breath: float = sin(_clock * 1.9 + _seed * TAU) * 0.014 * (1.0 - _moving * 0.5)
 	_torso.position.y = _hip_y + bob + breath
 	_torso.rotation.x = float(_g["pitch"]) * (0.4 + 0.6 * _moving) + strike.x * 0.35 + _flinch(delta)
+	_torso.position.z = _flinch_push
 	_torso.rotation.z = float(_g["list"]) + sin(_gait_phase) * float(_g["roll"]) * _moving
 	var head_target: float = clampf(atan2(-heading.x, -heading.z), -HEAD_CLAMP, HEAD_CLAMP) if heading.is_finite() and Vector2(heading.x, heading.z).length_squared() > 0.01 else 0.0
 	_head_yaw = move_toward(_head_yaw, head_target, delta * HEAD_RATE)
@@ -277,15 +281,19 @@ func flinch(from: Vector3 = Vector3.ZERO) -> void:
 
 func _flinch(delta: float) -> float:
 	if _flinch_t < 0.0:
+		_flinch_push = 0.0
 		return 0.0
 	_flinch_t += delta
 	if _flinch_t < FLINCH_OUT:
 		_flinch_k = _flinch_t / FLINCH_OUT
+		_flinch_push = FLINCH_PUSH_M * _flinch_k
 	elif _flinch_t < FLINCH_OUT + FLINCH_BACK:
 		_flinch_k = 1.0 - (_flinch_t - FLINCH_OUT) / FLINCH_BACK
+		_flinch_push = FLINCH_PUSH_M * _flinch_k
 	else:
 		_flinch_t = -1.0
 		_flinch_k = 0.0
+		_flinch_push = 0.0
 	return -_flinch_k * 0.35
 
 
@@ -295,13 +303,16 @@ func _attack(delta: float) -> Vector2:
 	_atk += delta
 	if _atk < _windup:
 		var k: float = _atk / maxf(0.05, _windup)
-		return Vector2(-0.55 * k, 1.35 * k)
+		# The arm goes BACK while the cue is up (a negative pitch) and swings forward at
+		# the hit: the signs were the other way round, so the telegraph reached forward and
+		# the strike pulled the arm back, and the pose peaked at the start of the swing.
+		return Vector2(-0.55 * k, -1.35 * k)
 	if _atk < _windup + STRIKE:
 		var k: float = (_atk - _windup) / STRIKE
-		return Vector2(lerpf(-0.55, 0.85, k), lerpf(1.35, -1.05, k))
+		return Vector2(lerpf(-0.55, 0.85, k), lerpf(-1.35, 1.05, k))
 	if _atk < _windup + STRIKE + RECOVER:
 		var k: float = (_atk - _windup - STRIKE) / RECOVER
-		return Vector2(lerpf(0.85, 0.0, k), lerpf(-1.05, 0.0, k))
+		return Vector2(lerpf(0.85, 0.0, k), lerpf(1.05, 0.0, k))
 	_atk = -1.0
 	return Vector2.ZERO
 

@@ -94,10 +94,11 @@ func _set_chroma_pulse(px: float) -> void:
 	_sync_chroma()
 
 func _apply_tier() -> void:
-	# V8: the grade shader carries the only grain and the only vignette; the
-	# extra overlays made static snow and swallowed the wet-road highlights.
-	_grain.visible = false
-	_vignette.visible = false
+	# The tier table owns the layers: the vignette at every tier, the grain from Medium
+	# up, the aberration from High, the sprint blur at Ultra. The grade shader no longer
+	# repeats the vignette or the grain, so each pass runs once.
+	_grain.visible = _tier >= TIER_GRAIN
+	_vignette.visible = _vignette.color.a > 0.001
 	_grade.visible = _tier >= 1
 	# V8: the canvas shader reads hint_screen_texture directly; the explicit
 	# backbuffer copy was a redundant full-screen pass (one draw call).
@@ -267,9 +268,11 @@ func _build_craft_grade() -> void:
 	canvas.add_child(_grade)
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://shaders/overhaul/film_style3_grade.gdshader")
-	material.set_shader_parameter("vignette_strength", 0.06)
+	material.set_shader_parameter("vignette_strength", 0.0)
 	material.set_shader_parameter("grade_strength", 0.16)
-	material.set_shader_parameter("grain_amount", 0.0045)
+	# The GrainOverlay owns the grain now (tier-gated); a second pass here grained the
+	# screen twice and could not be turned off at Low.
+	material.set_shader_parameter("grain_amount", 0.0)
 	_grade.material = material
 
 ## Плёночное зерно по GDD §11.4 (8–12% непрозрачности). Раньше здесь были

@@ -68,11 +68,16 @@ static func _pool(r: Node) -> void:
 	var cap: Variant = _constant(AudioManager, "POOL_3D")
 	var before: int = _players_3d()
 	var clip: AudioStream = AudioManager.call("_gen_click")
+	var took: int = 0
 	for i in POOL_SOUNDS:
-		AudioManager.call("play_sound_3d", clip, Vector3.ZERO, -80.0)
-	var grown: int = _players_3d() - before
-	r._ok(cap != null and grown <= int(cap) and grown >= 1,
-		"AUD4 %d sounds share a pool of at most %s players (%d players were added)" % [POOL_SOUNDS, cap, grown])
+		if AudioManager.call("play_sound_3d", clip, Vector3.ZERO, -80.0) != null:
+			took += 1
+	var after: int = _players_3d()
+	# The pool can be warm from the checks that ran before this one, so the bound is the
+	# absolute size of the pool, not the growth of this burst: forty sounds must never
+	# leave forty players behind, and at least one of them has to take a player.
+	r._ok(cap != null and after <= int(cap) and after >= 1 and took >= 1,
+		"AUD4 %d sounds share a pool of at most %s players (%d in the pool, %d took a player, %d before)" % [POOL_SOUNDS, cap, after, took, before])
 
 ## AUD2: every world bus carries a reverb, and it is on from the Medium tier up and off at Low. The old code has no effect on them.
 static func _reverb_tier_gate(r: Node) -> void:

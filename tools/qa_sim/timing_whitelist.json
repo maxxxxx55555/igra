@@ -136,7 +136,7 @@
   },
   {
     "file": "scripts/player/player_3d.gd",
-    "text": "return lerpf(0.48, 1.0, smoothstep(0.0, 2.0, distance_m))",
+    "text": "return lerpf(0.38, 1.0, smoothstep(0.0, 2.2, distance_m))",
     "why": "pure spatial lookup mapping obstacle distance_m to flashlight attenuation, independent of frame rate"
   },
   {
