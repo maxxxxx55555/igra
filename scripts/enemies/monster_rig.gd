@@ -221,7 +221,7 @@ func _alt(monster: Node3D) -> void:
 
 
 func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: int, windup: float = WINDUP) -> void:
-	if _root == null:
+	if not is_instance_valid(_root) or not _root.is_inside_tree():
 		return
 	if _seed < 0.0:
 		_seed = _hash(_root.global_position)
@@ -232,7 +232,10 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 		_lie_down(delta)
 		return
 	_clock += delta
-	if cue_msec >= 0 and cue_msec != _cue_seen:
+	if cue_msec < 0:
+		_atk = -1.0
+		_cue_seen = -1
+	elif cue_msec != _cue_seen:
 		_cue_seen = cue_msec
 		_atk = 0.0
 		_windup = maxf(WINDUP, windup - STRIKE)
@@ -245,7 +248,7 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 	_torso.position.y = _hip_y + bob + breath
 	_torso.rotation.x = float(_g["pitch"]) * (0.4 + 0.6 * _moving) + strike.x * 0.35 + _flinch(delta)
 	_torso.rotation.z = float(_g["list"]) + sin(_gait_phase) * float(_g["roll"]) * _moving
-	var head_target: float = clampf(atan2(-heading.x, -heading.z), -HEAD_CLAMP, HEAD_CLAMP) if heading.length_squared() > 0.01 else 0.0
+	var head_target: float = clampf(atan2(-heading.x, -heading.z), -HEAD_CLAMP, HEAD_CLAMP) if heading.is_finite() and Vector2(heading.x, heading.z).length_squared() > 0.01 else 0.0
 	_head_yaw = move_toward(_head_yaw, head_target, delta * HEAD_RATE)
 	if _head != null:
 		_head.rotation.y = _head_yaw
@@ -265,6 +268,8 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 
 
 func flinch(from: Vector3 = Vector3.ZERO) -> void:
+	if not is_instance_valid(_root) or not _root.is_inside_tree() or not from.is_finite():
+		return
 	_flinch_t = 0.0
 	var away: Vector3 = _root.global_position - from if _root != null else Vector3.BACK
 	_flinch_dir = (_root.global_transform.basis.inverse() * away).normalized() if (_root != null and from != Vector3.ZERO and away.length_squared() > 0.0001) else Vector3.BACK

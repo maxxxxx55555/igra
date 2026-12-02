@@ -19,10 +19,12 @@ var mob: CharacterBody3D = null
 ## или игроком (CharacterBody3D без этих членов) — обращаемся к ним через
 ## duck typing, чтобы один и тот же движок статусов работал на обоих.
 func _is_dead() -> bool:
-	return mob != null and "ai_state" in mob and mob.ai_state == BaseMonster.State.DEAD
+	return not is_instance_valid(mob) or mob.is_queued_for_deletion() or GameManager.is_dead() or ("ai_state" in mob and mob.ai_state == BaseMonster.State.DEAD)
 
 func apply(status: int, duration: float, dps: float = 0.0, power: float = 0.0) -> void:
-	if status in [Status.STUN, Status.FEAR] and _is_dead():
+	if _is_dead() or (is_inside_tree() and get_tree().paused):
+		return
+	if not is_finite(duration) or duration <= 0.0 or not is_finite(dps) or not is_finite(power):
 		return
 	if _immune.get(status, 0.0) > 0.0:
 		return
@@ -60,6 +62,8 @@ func _physics_process(delta: float) -> void:
 	if _tick_timer >= TICK:
 		_tick_timer -= TICK
 		for s in [Status.BLEED, Status.BURN, Status.POISON]:
+			if _is_dead():
+				return
 			if active.has(s):
 				var dmg: float = float(active[s]["dps"])
 				if dmg > 0.0:

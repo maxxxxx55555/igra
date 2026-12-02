@@ -20,10 +20,12 @@ static var _next: int = 0
 
 ## Throws a case from `from` (the weapon) with `aim` the direction of the shot. Returns it, or null at Effects Low.
 static func eject(tree: SceneTree, from: Vector3, aim: Vector3) -> RigidBody3D:
-	if int(SettingsManager.get_setting("effects", 2)) < 1:
+	if tree == null or tree.root == null or int(SettingsManager.get_setting("effects", 2)) < 1:
 		return null
 	var body := _take(tree)
 	var side: Vector3 = aim.cross(Vector3.UP).normalized()
+	if side.is_zero_approx():
+		side = Vector3.RIGHT
 	body.linear_velocity = Vector3.ZERO
 	body.angular_velocity = Vector3.ZERO
 	body.global_position = from
@@ -84,3 +86,10 @@ static func _take(tree: SceneTree) -> RigidBody3D:
 	tree.root.add_child(fresh)
 	_cases.append(fresh)
 	return fresh
+
+static func clear() -> void:
+	for body in _cases:
+		if is_instance_valid(body):
+			body.queue_free()
+	_cases.clear()
+	_next = 0
