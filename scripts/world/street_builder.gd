@@ -101,6 +101,10 @@ func _ready() -> void:
 	EventBus.settings_changed.connect(_set_detail)
 	call_deferred("build")
 
+func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_set_detail):
+		EventBus.settings_changed.disconnect(_set_detail)
+
 func _make_road_mesh() -> BoxMesh:
 	var m := BoxMesh.new()
 	m.size = Vector3(tile_size, TILE_THICKNESS, tile_size)

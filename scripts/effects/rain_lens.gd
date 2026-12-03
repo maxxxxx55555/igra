@@ -61,10 +61,26 @@ func _ready() -> void:
 	var weather := get_node_or_null("/root/WeatherSystem")
 	if weather != null:
 		_rain = float(weather.call("rain_strength"))
-	EventBus.weather_changed.connect(func(_id: int, _label: String, _fog: float, rain: float) -> void:
-		_rain = rain
-		sync())
-	EventBus.settings_changed.connect(func(_key: String, _value: Variant) -> void: sync())
+	EventBus.weather_changed.connect(_on_weather_changed)
+	EventBus.settings_changed.connect(_on_settings_changed)
+	sync()
+
+
+func _exit_tree() -> void:
+	if not is_instance_valid(EventBus):
+		return
+	if EventBus.weather_changed.is_connected(_on_weather_changed):
+		EventBus.weather_changed.disconnect(_on_weather_changed)
+	if EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.disconnect(_on_settings_changed)
+
+
+func _on_weather_changed(_id: int, _label: String, _fog: float, rain: float) -> void:
+	_rain = rain
+	sync()
+
+
+func _on_settings_changed(_key: String, _value: Variant) -> void:
 	sync()
 
 

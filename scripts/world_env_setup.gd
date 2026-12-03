@@ -103,6 +103,24 @@ func _ready() -> void:
 	_player_glow = _find_player_glow()
 	_boot_look()
 
+
+func _exit_tree() -> void:
+	if not is_instance_valid(EventBus):
+		return
+	if EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.disconnect(_on_settings_changed)
+	if EventBus.district_stage_changed.is_connected(_on_district_stage_changed):
+		EventBus.district_stage_changed.disconnect(_on_district_stage_changed)
+	if EventBus.weather_changed.is_connected(_on_weather_changed):
+		EventBus.weather_changed.disconnect(_on_weather_changed)
+	if EventBus.district_entered.is_connected(_apply_lut):
+		EventBus.district_entered.disconnect(_apply_lut)
+	if EventBus.district_entered.is_connected(_apply_postfx):
+		EventBus.district_entered.disconnect(_apply_postfx)
+	if EventBus.district_entered.is_connected(_apply_stage_of):
+		EventBus.district_entered.disconnect(_apply_stage_of)
+
+
 ## The stage owns the moon and brightness. The preset supplies the film grade.
 var _lighting_stage: int = DistrictData.Stage.DARK
 ## The fog density the current graphics tier asks for; the district's own density is
