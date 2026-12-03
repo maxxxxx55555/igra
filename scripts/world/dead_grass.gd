@@ -45,7 +45,12 @@ func _ready() -> void:
 	material_override = _mat
 	_apply_tier()
 	_apply_sway()
-	EventBus.settings_changed.connect(_on_setting_changed)
+	if not EventBus.settings_changed.is_connected(_on_setting_changed):
+		EventBus.settings_changed.connect(_on_setting_changed)
+
+func _exit_tree() -> void:
+	if EventBus != null and EventBus.settings_changed.is_connected(_on_setting_changed):
+		EventBus.settings_changed.disconnect(_on_setting_changed)
 
 ## Two quads, one metre wide and one tall, crossed; the normals point up so that a lamp lights the tuft from above.
 static func _tuft_mesh() -> ArrayMesh:

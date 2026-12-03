@@ -167,7 +167,12 @@ func build(district_id: StringName, sb: Node) -> void:
 	_add_production_props(sb)
 	_add_setpieces()
 	_apply_stage(PowerGrid.get_stage(_district_id))
-	EventBus.district_stage_changed.connect(_on_stage_changed)
+	if not EventBus.district_stage_changed.is_connected(_on_stage_changed):
+		EventBus.district_stage_changed.connect(_on_stage_changed)
+
+func _exit_tree() -> void:
+	if EventBus != null and EventBus.district_stage_changed.is_connected(_on_stage_changed):
+		EventBus.district_stage_changed.disconnect(_on_stage_changed)
 
 ## Last of the placements, and a seeded stream of its own: adding the B9 set
 ## pieces cannot move a single prop, pickup or hiding spot that came before.

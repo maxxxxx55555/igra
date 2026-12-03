@@ -55,11 +55,16 @@ func _ready() -> void:
 		var d: Variant = sb.get("district_id")
 		if d != null:
 			_district_id = d
-	EventBus.district_stage_changed.connect(_on_stage_changed)
+	if not EventBus.district_stage_changed.is_connected(_on_stage_changed):
+		EventBus.district_stage_changed.connect(_on_stage_changed)
 	var dm := get_node_or_null("/root/DistrictManager")
 	# No district context (procedural fallback) -> behave as before (FULL).
 	var st: int = dm.get_stage(_district_id) if (dm != null and _district_id != &"") else 3
 	_apply_stage(st)
+
+func _exit_tree() -> void:
+	if EventBus != null and EventBus.district_stage_changed.is_connected(_on_stage_changed):
+		EventBus.district_stage_changed.disconnect(_on_stage_changed)
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id == _district_id:

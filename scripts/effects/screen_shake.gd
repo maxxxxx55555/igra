@@ -9,8 +9,17 @@ var _trauma: float = 0.0
 var _camera: Camera3D = null
 
 func _ready() -> void:
-	EventBus.player_damaged.connect(_on_player_damaged)
-	EventBus.enemy_died.connect(_on_enemy_died)
+	if not EventBus.player_damaged.is_connected(_on_player_damaged):
+		EventBus.player_damaged.connect(_on_player_damaged)
+	if not EventBus.enemy_died.is_connected(_on_enemy_died):
+		EventBus.enemy_died.connect(_on_enemy_died)
+
+func _exit_tree() -> void:
+	if EventBus != null:
+		if EventBus.player_damaged.is_connected(_on_player_damaged):
+			EventBus.player_damaged.disconnect(_on_player_damaged)
+		if EventBus.enemy_died.is_connected(_on_enemy_died):
+			EventBus.enemy_died.disconnect(_on_enemy_died)
 
 func setup(camera: Camera3D) -> void:
 	_camera = camera
