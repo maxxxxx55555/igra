@@ -991,6 +991,7 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 		scroll.position = Vector2(0, top)
 		scroll.size = Vector2(content.size.x, maxf(0, content.size.y - top - SHOP_CLOSE_ZONE))
 	content.resized.connect(fit_rows)
+	scroll.tree_exiting.connect(func() -> void: content.resized.disconnect(fit_rows), CONNECT_ONE_SHOT)
 	fit_rows.call()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var grid_container := GridContainer.new()
