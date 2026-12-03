@@ -54,6 +54,20 @@ func _ready() -> void:
 	EventBus.player_damaged.connect(_on_player_damaged)
 	EventBus.game_state_changed.connect(_on_game_state)
 
+func _exit_tree() -> void:
+	if _pulse_tween != null and _pulse_tween.is_valid():
+		_pulse_tween.kill()
+	if not is_instance_valid(EventBus):
+		return
+	if EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.disconnect(_on_settings_changed)
+	if EventBus.player_detected.is_connected(_on_player_detected):
+		EventBus.player_detected.disconnect(_on_player_detected)
+	if EventBus.player_damaged.is_connected(_on_player_damaged):
+		EventBus.player_damaged.disconnect(_on_player_damaged)
+	if EventBus.game_state_changed.is_connected(_on_game_state):
+		EventBus.game_state_changed.disconnect(_on_game_state)
+
 ## The first draw of a screen shader compiles it, which shows as a hitch at the first sprint, hit or shower. Each is drawn for two frames at the start, at
 ## strength 0 (an identity: the frame is copied as it is), and put back as it was.
 func _warm_shaders() -> void:

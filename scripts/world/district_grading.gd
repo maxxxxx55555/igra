@@ -19,6 +19,16 @@ func _ready() -> void:
 	_ready_done = true
 	call_deferred("_apply", DistrictThemes.current_id)
 
+func _exit_tree() -> void:
+	if is_instance_valid(DistrictThemes) and DistrictThemes.theme_changed.is_connected(_apply):
+		DistrictThemes.theme_changed.disconnect(_apply)
+	if not is_instance_valid(EventBus):
+		return
+	if EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.disconnect(_on_settings_changed)
+	if EventBus.district_stage_changed.is_connected(_on_stage_changed):
+		EventBus.district_stage_changed.disconnect(_on_stage_changed)
+
 func _on_settings_changed(key: String, _value: Variant) -> void:
 	if key == "graphics_tier":
 		_apply(DistrictThemes.current_id)

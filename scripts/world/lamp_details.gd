@@ -48,8 +48,13 @@ func build(district_id: StringName, props: Node) -> void:
 	_cones.material_override = _cone_mat
 	_cones.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_cones)
-	EventBus.district_stage_changed.connect(_on_stage_changed)
+	if not EventBus.district_stage_changed.is_connected(_on_stage_changed):
+		EventBus.district_stage_changed.connect(_on_stage_changed)
 	_apply_stage(PowerGrid.get_stage(district_id))
+
+func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.district_stage_changed.is_connected(_on_stage_changed):
+		EventBus.district_stage_changed.disconnect(_on_stage_changed)
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id == _district_id:

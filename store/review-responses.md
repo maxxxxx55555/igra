@@ -105,15 +105,11 @@ genuinely has no parts, treat as P0 and re-run the suite.
 
 **EN**
 ```
-Last Streetlight has no ads or paid upgrades. Every district and ending can be played offline.
-You can claim an optional bonus when connected to Wi-Fi on Android or a network on desktop or web.
-The game checks the connection locally. Skipping a bonus costs nothing.
+Last Streetlight is fully playable offline, including every district and ending. The game has no ads or in-app purchases.
 ```
 **RU**
 ```
-В Last Streetlight нет рекламы и платных улучшений. Все районы и концовки доступны без интернета.
-При подключении к Wi-Fi на Android или к сети на компьютере и в браузере можно получить
-необязательный бонус. Игра проверяет подключение на устройстве. За отказ от бонуса нет штрафа.
+В Last Streetlight можно играть полностью без интернета, включая все районы и концовки. В игре нет рекламы и встроенных покупок.
 ```
 **Escalation (owner):** If a player reports advertising, confirm the build and distribution channel.
 
