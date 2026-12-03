@@ -52,6 +52,8 @@ var _last_state: int = 0
 var _step_timer: float = 0.0
 var _thunder_timer: float = 0.0
 var _low_hp: bool = false
+var _bg_muted: bool = false
+var _pre_bg_master_mute: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -125,6 +127,44 @@ func _ready() -> void:
 	EventBus.player_damaged.connect(_on_player_damaged)
 	EventBus.ui_screen_opened.connect(func(_id: StringName) -> void:
 		if not _has_ui_sting("menu_click"): _one_shot(_gen_click(), -16.0, &"UI"))
+
+func _notification(what: int) -> void:
+	var backgrounding: bool = what == NOTIFICATION_APPLICATION_PAUSED
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and OS.has_feature("mobile") and is_inside_tree():
+		var qa: Node = get_tree().root.get_node_or_null("QaLaunchGuard")
+		backgrounding = qa == null or not bool(qa.get("qa_launch"))
+	if backgrounding:
+		if not _bg_muted:
+			_pre_bg_master_mute = AudioServer.is_bus_mute(0)
+			AudioServer.set_bus_mute(0, true)
+			_bg_muted = true
+	elif what == NOTIFICATION_APPLICATION_RESUMED or (what == NOTIFICATION_APPLICATION_FOCUS_IN and _bg_muted):
+		if _bg_muted:
+			AudioServer.set_bus_mute(0, _pre_bg_master_mute)
+			_bg_muted = false
+
+func _exit_tree() -> void:
+	if _bg_muted:
+		AudioServer.set_bus_mute(0, _pre_bg_master_mute)
+		_bg_muted = false
+	if _reverb_tween != null and _reverb_tween.is_valid():
+		_reverb_tween.kill()
+	_reverb_tween = null
+	if EventBus != null:
+		if EventBus.weather_changed.is_connected(_on_weather):
+			EventBus.weather_changed.disconnect(_on_weather)
+		if EventBus.player_health_changed.is_connected(_on_player_health):
+			EventBus.player_health_changed.disconnect(_on_player_health)
+		if EventBus.flashlight_state_changed.is_connected(_on_flashlight_toggled):
+			EventBus.flashlight_state_changed.disconnect(_on_flashlight_toggled)
+		if EventBus.player_damaged.is_connected(_on_player_damaged):
+			EventBus.player_damaged.disconnect(_on_player_damaged)
+	for voice in get_children():
+		if voice is AudioStreamPlayer or voice is AudioStreamPlayer3D:
+			voice.stop()
+			voice.stream = null
+	_pool.clear()
+	_pool_3d.clear()
 
 static func _has_ui_sting(name: String) -> bool:
 	return ResourceLoader.exists("res://assets/audio/ui/ui_" + name + ".ogg")
@@ -453,11 +493,3 @@ func _gen_boom() -> AudioStreamWAV:
 		v += (float(prev) / 255.0 - 0.5) * 0.5 * env
 		b[i] = clampi(int(128.0 + v * 150.0), 0, 255)
 	return _wrap(b)
-
-func _exit_tree() -> void:
-	for voice in get_children():
-		if voice is AudioStreamPlayer or voice is AudioStreamPlayer3D:
-			voice.stop()
-			voice.stream = null
-	_pool.clear()
-	_pool_3d.clear()

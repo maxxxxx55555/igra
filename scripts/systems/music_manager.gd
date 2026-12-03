@@ -183,9 +183,26 @@ var _bed_timer: Timer = null
 ## (слышимый "гул" на загрузке). Теперь ни один плеер не .play() до первого
 ## реального ввода игрока; см. _input()/_unlock_audio().
 var _audio_unlocked: bool = false
+var _bg_paused_players: Array[AudioStreamPlayer] = []
 #endregion
 
 #region Virtual Methods
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		var candidates: Array = [_a, _b, _sting, _wow_cue, _nocturnal]
+		for p: Variant in _layers.values():
+			candidates.append(p)
+		for item: Variant in candidates:
+			var asp := item as AudioStreamPlayer
+			if asp != null and is_instance_valid(asp) and asp.playing and not asp.stream_paused:
+				asp.stream_paused = true
+				_bg_paused_players.append(asp)
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		for asp: AudioStreamPlayer in _bg_paused_players:
+			if is_instance_valid(asp):
+				asp.stream_paused = false
+		_bg_paused_players.clear()
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_a = _make_player("MusicA")
