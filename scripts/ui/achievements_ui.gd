@@ -15,16 +15,36 @@ var embedded: bool = false
 var _list: VBoxContainer
 var _counter: Label
 func _ready() -> void:
-	AchievementManager.speedrun_medal_awarded.connect(func(_scope: String, _tier: String, _elapsed: int) -> void: _refresh())
-	EventBus.achievement_unlocked.connect(func(_id: StringName) -> void: _refresh())
+	if not AchievementManager.speedrun_medal_awarded.is_connected(_on_speedrun_medal_awarded):
+		AchievementManager.speedrun_medal_awarded.connect(_on_speedrun_medal_awarded)
+	if not EventBus.achievement_unlocked.is_connected(_on_achievement_unlocked):
+		EventBus.achievement_unlocked.connect(_on_achievement_unlocked)
 	# Static audit 2026-09-08: title/close-button text was built once, never
 	# retranslated on a live language switch (the achievement rows
 	# themselves already refresh fine via _refresh()).
-	LocalizationManager.language_changed.connect(func(_l: String) -> void:
-		for c in get_children():
-			c.queue_free()
-		_build())
+	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.connect(_on_language_changed)
 	_build()
+
+func _exit_tree() -> void:
+	if AchievementManager != null and AchievementManager.speedrun_medal_awarded.is_connected(_on_speedrun_medal_awarded):
+		AchievementManager.speedrun_medal_awarded.disconnect(_on_speedrun_medal_awarded)
+	if EventBus != null and EventBus.achievement_unlocked.is_connected(_on_achievement_unlocked):
+		EventBus.achievement_unlocked.disconnect(_on_achievement_unlocked)
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+
+func _on_speedrun_medal_awarded(_scope: String, _tier: String, _elapsed: int) -> void:
+	_refresh()
+
+func _on_achievement_unlocked(_id: String) -> void:
+	_refresh()
+
+func _on_language_changed(_language: String) -> void:
+	for c: Node in get_children():
+		c.queue_free()
+	_build()
+
 func _build() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_preset(Control.PRESET_FULL_RECT)

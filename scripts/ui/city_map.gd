@@ -102,13 +102,35 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = CraftThemeBridge.build()
 	_build()
-	get_viewport().size_changed.connect(_apply_map_layout)
-	LocalizationManager.language_changed.connect(_on_language_changed)
-	EventBus.district_stage_changed.connect(func(_a: StringName, _b: int) -> void: _refresh())
-	EventBus.district_entered.connect(func(_a: StringName) -> void: _refresh())
+	var viewport: Viewport = get_viewport()
+	if not viewport.size_changed.is_connected(_apply_map_layout):
+		viewport.size_changed.connect(_apply_map_layout)
+	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.connect(_on_language_changed)
+	if not EventBus.district_stage_changed.is_connected(_on_district_stage_changed):
+		EventBus.district_stage_changed.connect(_on_district_stage_changed)
+	if not EventBus.district_entered.is_connected(_on_district_entered):
+		EventBus.district_entered.connect(_on_district_entered)
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_refresh())
+
+func _exit_tree() -> void:
+	var viewport: Viewport = get_viewport()
+	if viewport != null and viewport.size_changed.is_connected(_apply_map_layout):
+		viewport.size_changed.disconnect(_apply_map_layout)
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+	if EventBus != null and EventBus.district_stage_changed.is_connected(_on_district_stage_changed):
+		EventBus.district_stage_changed.disconnect(_on_district_stage_changed)
+	if EventBus != null and EventBus.district_entered.is_connected(_on_district_entered):
+		EventBus.district_entered.disconnect(_on_district_entered)
+
+func _on_district_stage_changed(_district_id: StringName, _stage: int) -> void:
+	_refresh()
+
+func _on_district_entered(_district_id: StringName) -> void:
+	_refresh()
 
 func _build() -> void:
 	var bg := ColorRect.new()

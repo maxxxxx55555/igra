@@ -10,11 +10,20 @@ func _ready() -> void:
 	# Static audit 2026-09-08: title/close-button text was built once, never
 	# retranslated on a live language switch. Same rebuild pattern as
 	# settings_screen.gd/quest_journal.gd.
-	LocalizationManager.language_changed.connect(func(_l: String) -> void: _rebuild())
+	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.connect(_on_language_changed)
 	# The Codex keeps its pages and this one read the game when it was built: shown again, it reads the game again.
 	visibility_changed.connect(func() -> void:
 		if is_visible_in_tree():
 			_rebuild())
+
+func _exit_tree() -> void:
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+
+func _on_language_changed(_language: String) -> void:
+	_rebuild()
+
 func _rebuild() -> void:
 	for c in get_children():
 		c.queue_free()

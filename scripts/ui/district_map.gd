@@ -59,10 +59,16 @@ func _ready() -> void:
 		btn.pressed.connect(spec[1])
 		row.add_child(btn)
 		_captions[String(spec[0])] = btn
-	LocalizationManager.language_changed.connect(_on_language_changed)
+	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.connect(_on_language_changed)
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_reset_view())
+
+
+func _exit_tree() -> void:
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
 
 
 func _on_language_changed(_language: String) -> void:

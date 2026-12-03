@@ -15,17 +15,33 @@ var _selected_quest: StringName = ""
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
-	QuestManager.quest_started.connect(_on_quest_changed)
-	QuestManager.quest_completed.connect(_on_quest_changed)
-	QuestManager.quest_progress.connect(_on_quest_progress)
+	if not QuestManager.quest_started.is_connected(_on_quest_changed):
+		QuestManager.quest_started.connect(_on_quest_changed)
+	if not QuestManager.quest_completed.is_connected(_on_quest_changed):
+		QuestManager.quest_completed.connect(_on_quest_changed)
+	if not QuestManager.quest_progress.is_connected(_on_quest_progress):
+		QuestManager.quest_progress.connect(_on_quest_progress)
 	# PHASE 4 (live language switch): tab labels/detail title/close button
 	# were only ever set in _build_ui() - same rebuild pattern as
 	# settings_screen.gd (free children, rebuild; _build_ui() already
 	# ends with _refresh_list()).
-	LocalizationManager.language_changed.connect(func(_l: String) -> void:
-		for c in get_children():
-			c.queue_free()
-		_build_ui())
+	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.connect(_on_language_changed)
+
+func _exit_tree() -> void:
+	if QuestManager != null and QuestManager.quest_started.is_connected(_on_quest_changed):
+		QuestManager.quest_started.disconnect(_on_quest_changed)
+	if QuestManager != null and QuestManager.quest_completed.is_connected(_on_quest_changed):
+		QuestManager.quest_completed.disconnect(_on_quest_changed)
+	if QuestManager != null and QuestManager.quest_progress.is_connected(_on_quest_progress):
+		QuestManager.quest_progress.disconnect(_on_quest_progress)
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+
+func _on_language_changed(_language: String) -> void:
+	for c: Node in get_children():
+		c.queue_free()
+	_build_ui()
 
 func _build_ui() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP

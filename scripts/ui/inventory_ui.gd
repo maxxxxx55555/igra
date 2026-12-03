@@ -79,15 +79,37 @@ func _ready() -> void:
 	_build_footer()
 	resized.connect(_fit)
 	_fit()
-	EventBus.inventory_changed.connect(_refresh)
-	EventBus.settings_changed.connect(func(key: String, _value: Variant) -> void:
-		if key == QUICK_SLOTS.KEY:
-			_refresh_quick_strip())
-	EventBus.ammo_changed.connect(func(_current: int, _reserve: int) -> void: _refresh())
-	LocalizationManager.language_changed.connect(func(_lang: String) -> void: _refresh())
+	if not EventBus.inventory_changed.is_connected(_refresh):
+		EventBus.inventory_changed.connect(_refresh)
+	if not EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.connect(_on_settings_changed)
+	if not EventBus.ammo_changed.is_connected(_on_ammo_changed):
+		EventBus.ammo_changed.connect(_on_ammo_changed)
+	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.connect(_on_language_changed)
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_refresh())
+	_refresh()
+
+func _exit_tree() -> void:
+	if EventBus != null and EventBus.inventory_changed.is_connected(_refresh):
+		EventBus.inventory_changed.disconnect(_refresh)
+	if EventBus != null and EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.disconnect(_on_settings_changed)
+	if EventBus != null and EventBus.ammo_changed.is_connected(_on_ammo_changed):
+		EventBus.ammo_changed.disconnect(_on_ammo_changed)
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+
+func _on_settings_changed(key: String, _value: Variant) -> void:
+	if key == QUICK_SLOTS.KEY:
+		_refresh_quick_strip()
+
+func _on_ammo_changed(_current: int, _reserve: int) -> void:
+	_refresh()
+
+func _on_language_changed(_language: String) -> void:
 	_refresh()
 
 func _unhandled_key_input(event: InputEvent) -> void:

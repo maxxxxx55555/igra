@@ -20,7 +20,12 @@ func _ready() -> void:
 		desc.size = Vector2(button.size.x, 24.0)
 		$Panel.add_child(desc)
 	_apply_localization()
-	LocalizationManager.language_changed.connect(_apply_localization)
+	if not LocalizationManager.language_changed.is_connected(_apply_localization):
+		LocalizationManager.language_changed.connect(_apply_localization)
+
+func _exit_tree() -> void:
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_apply_localization):
+		LocalizationManager.language_changed.disconnect(_apply_localization)
 
 ## language_changed передаёт код языка — см. confirm_quit.gd: без параметра
 ## обработчик не вызывается вообще.

@@ -25,12 +25,20 @@ func _ready() -> void:
 	# Static audit 2026-09-08: this screen is cached by UIManager (never
 	# freed, just hidden) - a language change while it's closed left it
 	# stale next time it reopened, since nothing called _refresh() again.
-	LocalizationManager.language_changed.connect(func(_l: String) -> void: _refresh())
+	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.connect(_on_language_changed)
 	# the screen is cached: every showing is a new visit (it stayed "activated" and the list stale until the app restarted)
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_activated_this_visit = false
 			_refresh())
+
+func _exit_tree() -> void:
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+
+func _on_language_changed(_language: String) -> void:
+	_refresh()
 
 func _refresh() -> void:
 	var ng = NewGamePlus.get_current_ng_plus()
