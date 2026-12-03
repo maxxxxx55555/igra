@@ -4,7 +4,15 @@ var _summary: Dictionary = {}
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
-	LocalizationManager.language_changed.connect(_apply_localization.unbind(1))
+	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.connect(_on_language_changed)
+
+func _exit_tree() -> void:
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+
+func _on_language_changed(_lang: String) -> void:
+	_apply_localization()
 
 var _t: Label
 var _s: Label

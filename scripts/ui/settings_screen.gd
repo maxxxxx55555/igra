@@ -7,6 +7,10 @@ func _ready() -> void:
 	if not LocalizationManager.language_changed.is_connected(_on_lang_changed):
 		LocalizationManager.language_changed.connect(_on_lang_changed)
 
+func _exit_tree() -> void:
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_lang_changed):
+		LocalizationManager.language_changed.disconnect(_on_lang_changed)
+
 func _on_lang_changed(_lang: String) -> void:
 	for c in get_children():
 		c.queue_free()
