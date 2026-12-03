@@ -115,17 +115,20 @@ func fly_pickup_icon(world_pos: Vector3, texture: Texture2D) -> void:
 	tw.chain().tween_callback(icon.queue_free)
 
 func is_hud_blocked() -> bool:
-	return (not _open_blocking.is_empty()) or (not GameManager.is_playing())
+	return not _open_blocking.is_empty() or not GameManager.is_playing() or get_tree().has_group(&"modal_screens")
 ## Escape on a keyboard and Back on Android: an open pause screen resumes, else the top closable screen (codex, map, workbench) closes, else a run pauses.
 ## A closable screen closes before the pause opens: the pause over an open Codex stacked two blocking screens and the codex kept hiding the HUD after Continue.
 func back() -> void:
 	UISFX.back()
+	var cards: Node = get_tree().get_first_node_in_group(&"modal_screens")
 	if is_instance_valid(_photo) and _photo.active:
 		_photo.toggle()  # the photo mode hides the HUD: Back leaves it first, a phone has no other way out
 	elif _open_blocking.has(&"progressive_map"):
 		var map := get_tree().get_first_node_in_group(&"progressive_map")
 		if map != null:
 			map.close_full_map()
+	elif cards != null:
+		cards.hide_all()
 	elif _is_open(&"pause"):
 		close(&"pause")
 		GameManager.resume_game()
@@ -139,6 +142,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.is_action_pressed("ui_pause"):
 			back()
+			get_viewport().set_input_as_handled()
 		elif event.is_action_pressed("photo_mode"):
 			_photo.toggle()
 		elif event.is_action_pressed("city_map_toggle"):
@@ -203,8 +207,7 @@ func close(id: StringName) -> void:
 			scr.queue_free()
 	if _open_blocking.has(id):
 		_open_blocking.erase(id)
-		if _open_blocking.is_empty():
-			_set_hud(true)
+		restore_hud()
 	EventBus.ui_screen_closed.emit(id)
 func toggle_photo() -> void:
 	_photo.toggle()
@@ -344,11 +347,16 @@ func _in_menu_scene() -> bool:
 
 func _set_hud(visible: bool) -> void:
 	EventBus.hud_visibility_changed.emit(visible)
+
+func restore_hud() -> void:
+	if not is_hud_blocked() and not _photo.active and not bool(SettingsManager.get_setting("trailer_mode", false)):
+		_set_hud(true)
+
 func _on_game_state(state: int) -> void:
 	# Игровые накладки (трекер квестов) видны только в игре:
 	# в меню и на экранах смерти/победы они висели поверх кнопок.
 	# The weather overlay owns its own visibility (game state AND graphics tier), so it is not driven here.
-	var in_game := state == GameManager.GameState.PLAYING
+	var in_game: bool = not is_hud_blocked()
 	for n in [_quest_hud]:
 		if is_instance_valid(n):
 			n.visible = in_game
@@ -365,6 +373,7 @@ func _on_game_state(state: int) -> void:
 			# висеть поверх игры.
 			for id in [&"main_menu", &"death", &"win"]:
 				close(id)
+			restore_hud()
 		GameManager.GameState.DEAD:
 			open(&"death")
 		GameManager.GameState.WIN:

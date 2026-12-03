@@ -69,7 +69,6 @@ var _vis_gauge: _EyeGauge
 ## Modal isolation: a single dim layer behind UIManager's screens (layer 10).
 var _modal_backdrop: CanvasLayer
 var _modal_backdrop_rect: ColorRect
-var _map_isolated: bool = false
 
 var _slot_items: Array = _SLOT_ITEMS.duplicate()
 var _hp: float = 1.0
@@ -711,8 +710,7 @@ func _on_game_state(state: int) -> void:
 ## toasts and touch clusters with the theme helper, and dim the world behind
 ## the modal with the theme's rgba(4,9,12,0.84) backdrop.
 func _on_hud_visibility(v: bool) -> void:
-	var in_game: bool = GameManager.is_playing() or GameManager.is_paused()
-	var show: bool = v and in_game
+	var show: bool = v and not UIManager.is_hud_blocked()
 	if not v:
 		InputService.attack_held = false  # an overlay can swallow the button's release
 	UnslopVisualTheme.set_modal_isolated(_modal_hud_nodes(), not show)
@@ -1318,21 +1316,7 @@ var _vignette_player: Node = null
 var _noise_reduce_flash_cache: bool = false
 var _noise_reduce_flash_t: float = 0.0
 
-## The progression map is its own CanvasLayer and opens without UIManager, so
-## the normal blocking-screen signal never fires. Isolate HUD on its real state.
-func _sync_map_isolation() -> void:
-	var m: Node = get_tree().root.get_node_or_null("Main3D/Wave2ProgressionMap")
-	if m == null or not m.has_method("is_full_map_open"):
-		return
-	var open_now: bool = bool(m.call("is_full_map_open")) or UIManager.is_hud_blocked()
-	if open_now == _map_isolated:
-		return
-	_map_isolated = open_now
-	_on_hud_visibility(not open_now)
-
-
 func _process(delta: float) -> void:
-	_sync_map_isolation()
 	if _bat < 0.25:
 		var pulse: float = sin(Time.get_ticks_msec() * 0.0095) * 0.5 + 0.5
 		bat_fill.self_modulate = Color.WHITE.lerp(Color(0.752941, 0.223529, 0.168627), pulse)

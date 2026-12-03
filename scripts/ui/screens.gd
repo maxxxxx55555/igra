@@ -226,10 +226,14 @@ func show_screen(name: String) -> void:
 		if id != &"" and UIManager != null:
 			UIManager.open(id)
 		return
-	hide_all()
-	_active_screen = name
 	if not _screen_data.has(name):
+		hide_all()
 		return
+	_hide_cards()
+	_active_screen = name
+	if not is_in_group(&"modal_screens"):
+		add_to_group(&"modal_screens")
+	EventBus.hud_visibility_changed.emit(false)
 	var bg_node := find_child("MenuBG", true, false) as ColorRect
 	if bg_node:
 		bg_node.visible = true
@@ -266,14 +270,21 @@ func _on_viewport_resized() -> void:
 			_populate_screen("Shop")
 
 func hide_all() -> void:
+	var was_open: bool = is_any_open()
+	_hide_cards()
+	_active_screen = ""
+	if was_open:
+		remove_from_group(&"modal_screens")
+		UIManager.restore_hud()
+	EventBus.ui_screen_closed.emit("all")
+
+func _hide_cards() -> void:
 	var bg_node := find_child("MenuBG", true, false) as ColorRect
 	if bg_node:
 		bg_node.visible = false
 	for d in _screen_data.values():
 		d.underlay.visible = false
 		d.card.visible = false
-	_active_screen = ""
-	EventBus.ui_screen_closed.emit("all")
 
 func _populate_screen(name: String) -> void:
 	# .get(name) with no default returns null -> `null as Dictionary` -> a

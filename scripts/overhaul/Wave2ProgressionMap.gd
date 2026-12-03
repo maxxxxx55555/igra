@@ -63,6 +63,7 @@ var _current_step: int = 1
 var _selected_district_idx: int = 0
 var _active_tab: int = 1
 var _is_full_open: bool = false
+var _hud_shown: bool = true
 
 # UI nodes
 var _mini_btn: Button = null
@@ -96,19 +97,19 @@ func _ready() -> void:
 			EventBus.hud_visibility_changed.connect(_on_hud_vis_changed)
 		if EventBus.has_signal(&"game_state_changed") and not EventBus.game_state_changed.is_connected(_on_game_state_changed):
 			EventBus.game_state_changed.connect(_on_game_state_changed)
-		if EventBus.has_signal(&"ui_screen_opened") and not EventBus.ui_screen_opened.is_connected(_on_ui_screen_toggled):
-			EventBus.ui_screen_opened.connect(_on_ui_screen_toggled)
-		if EventBus.has_signal(&"ui_screen_closed") and not EventBus.ui_screen_closed.is_connected(_on_ui_screen_toggled):
-			EventBus.ui_screen_closed.connect(_on_ui_screen_toggled)
 	_sync_minimap_visibility()
 	refresh_localization()
 
 
 func _exit_tree() -> void:
+	if EventBus.hud_visibility_changed.is_connected(_on_hud_vis_changed):
+		EventBus.hud_visibility_changed.disconnect(_on_hud_vis_changed)
+	if EventBus.game_state_changed.is_connected(_on_game_state_changed):
+		EventBus.game_state_changed.disconnect(_on_game_state_changed)
 	UIManager._open_blocking.erase(&"progressive_map")
 	if _is_full_open and GameManager.is_playing() and not UIManager.is_hud_blocked():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		EventBus.hud_visibility_changed.emit(true)
+		UIManager.restore_hud()
 
 
 func _notification(what: int) -> void:
@@ -206,17 +207,12 @@ func open_full_map(default_tab: int = 0) -> void:
 func close_full_map() -> void:
 	_is_full_open = false
 	UIManager._open_blocking.erase(&"progressive_map")
-	if GameManager.is_playing() and UIManager._open_blocking.is_empty():
+	if not UIManager.is_hud_blocked():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_touches.clear()
 	if _overlay_root != null:
 		_overlay_root.visible = false
-	if _mini_btn != null:
-		_mini_btn.visible = true
-	if _mini_title != null:
-		_mini_title.visible = true
-	if EventBus != null and EventBus.has_signal(&"hud_visibility_changed"):
-		EventBus.hud_visibility_changed.emit(not UIManager.is_hud_blocked())
+	UIManager.restore_hud()
 	_sync_minimap_visibility()
 	map_closed.emit()
 
@@ -581,17 +577,15 @@ func _make_panel_box(bg: Color, border: Color, border_w: int, radius: int) -> St
 	sb.content_margin_bottom = 8.0
 	return sb
 
-func _on_hud_vis_changed(_shown: bool) -> void:
+func _on_hud_vis_changed(shown: bool) -> void:
+	_hud_shown = shown
 	_sync_minimap_visibility()
 
 func _on_game_state_changed(_state: int) -> void:
 	_sync_minimap_visibility()
 
-func _on_ui_screen_toggled(_id: StringName) -> void:
-	_sync_minimap_visibility()
-
 func _sync_minimap_visibility() -> void:
-	var blocked: bool = _is_full_open or (GameManager != null and not GameManager.is_playing()) or (UIManager != null and UIManager.is_hud_blocked())
+	var blocked: bool = not _hud_shown or _is_full_open or UIManager.is_hud_blocked()
 	if _mini_btn != null:
 		_mini_btn.visible = not blocked
 	if _mini_title != null:
