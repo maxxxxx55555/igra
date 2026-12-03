@@ -126,7 +126,8 @@ static func _v1_nodes(r: Node) -> void:
 	var stage_ok: bool = false
 	if details != null and cones != null:
 		details.call("_apply_stage", 3)
-		var shown: bool = cones.visible and is_equal_approx(float((cones.material_override as ShaderMaterial).get_shader_parameter("strength")), _LampDetails.STRENGTH_BY_STAGE[3])
+		var intensity: Variant = (cones.material_override as ShaderMaterial).get_shader_parameter("intensity")
+		var shown: bool = cones.visible and intensity is float and is_equal_approx(intensity, _LampDetails.STRENGTH_BY_STAGE[3])
 		details.call("_apply_stage", 0)
 		stage_ok = shown and not cones.visible
 	var priority_ok: bool = _Halos.RENDER_PRIORITY > 0 and cones != null and halos != null and (cones.material_override as ShaderMaterial).render_priority == _Halos.RENDER_PRIORITY \

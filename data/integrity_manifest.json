@@ -268,7 +268,7 @@
   "res://scripts/ui/save_slots_ui.gd": "aa3c0f61071f2066464c806a3ea5a93ae67fdfb12d07fc66fc90f4531b8ca468",
   "res://scripts/ui/screen_chrome.gd": "bcc242d093e93a51e5c9cf11e616d059a5321a32aab7afb98bc064d27abf5d83",
   "res://scripts/ui/screen_flow_manager.gd": "cd10477ff71150f60b173bb2679833b50ce7ec5d34a03e0ebbf916dece18d395",
-  "res://scripts/ui/screens.gd": "81254f23027c1de7ef731e1c821e30bc5ef8c4052edd9050c032d651b91292ab",
+  "res://scripts/ui/screens.gd": "1a67b0f7cd9ff53edf310eaee60597a8fe62f566571ab09277a1368dcbfaf71f",
   "res://scripts/ui/settings_screen.gd": "727207c7dc47422dc6fe772073030346ab51394c3fc0561377583e6aa4583032",
   "res://scripts/ui/shop_layout.gd": "98b82d0d04d8a4087ceb7f26734395e1b639bdcf113cf5f51bad8726003e7a2b",
   "res://scripts/ui/skill_button.gd": "56136698d90fcc126c8e10d47b5152804bc04d747054612146b3cc8987bd9783",
