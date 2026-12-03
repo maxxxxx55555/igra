@@ -12,7 +12,7 @@
     "status": "CLEAN",
     "changes_count": 0,
     "changes": [],
-    "sha256": "c2cb7a0d822a10c2a5e20da95643c8a256d5c5d1283d54b05e7d3518139722ef"
+    "sha256": "337b4f953edda245ff88e0ee0ca7ab20fe22f294840ec8c084e61b84c5dc4143"
   },
   "wifi_bonus_audit": {
     "wifi_hits_count": 0,
@@ -25,7 +25,7 @@
     "ui_findings": []
   },
   "assets": {
-    "repo_asset_total_mb": 42.18,
+    "repo_asset_total_mb": 42.64,
     "issues_count": 0,
     "issues": []
   }
