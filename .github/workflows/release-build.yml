@@ -92,7 +92,7 @@ jobs:
           grep -Fx '[save-integrity] DONE fails=0' "$RUNNER_TEMP/save.log"
           mkdir -p "$RUNNER_TEMP/tls_attack"
           XDG_DATA_HOME="$RUNNER_TEMP/tls_attack" timeout 90s godot --headless --path . \
-            --user-data-dir "$RUNNER_TEMP/tls_attack" res://scenes/tools/attack_sim_scene.tscn | tee "$RUNNER_TEMP/attack.log"
+            res://scenes/tools/attack_sim_scene.tscn | tee "$RUNNER_TEMP/attack.log"
           grep -Fx '[attack-sim] DONE fails=0' "$RUNNER_TEMP/attack.log"
 
       - name: Export Windows and Web
@@ -166,7 +166,13 @@ jobs:
         run: |
           mv "$RUNNER_TEMP/packages" dist
           cd dist
-          sha256sum -- * > SHA256SUMS.txt
+          public_files=("TheLastStreetlight-${TAG}-win64.zip" "TheLastStreetlight-${TAG}-web.zip")
+          if [[ "$HAS_KEYSTORE" == true ]]; then
+            public_files+=("TheLastStreetlight-${TAG}-vc21.apk")
+            sha256sum -- "${public_files[@]}" "TheLastStreetlight-${TAG}-vc21.aab" > SHA256SUMS_LOCAL_ALL.txt
+            sha256sum --check SHA256SUMS_LOCAL_ALL.txt
+          fi
+          sha256sum -- "${public_files[@]}" > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -179,8 +185,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRAFT: ${{ github.event_name == 'workflow_dispatch' && inputs.draft }}
         run: |
-          files=(dist/*-win64.zip dist/*-web.zip dist/SHA256SUMS.txt)
-          if [[ "$HAS_KEYSTORE" == true ]]; then files+=(dist/*-vc21.apk); fi
+          files=("dist/TheLastStreetlight-${TAG}-win64.zip" "dist/TheLastStreetlight-${TAG}-web.zip" dist/SHA256SUMS.txt)
+          if [[ "$HAS_KEYSTORE" == true ]]; then files+=("dist/TheLastStreetlight-${TAG}-vc21.apk"); fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --clobber
             gh release edit "$TAG" --notes-file RELEASE_NOTES.md --draft="$DRAFT"
