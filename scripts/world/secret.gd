@@ -37,9 +37,16 @@ func _ready() -> void:
 	if piece != null:
 		_Props.dress(piece, "secret")
 	_refresh_gate()
-	EventBus.district_stage_changed.connect(func(id: StringName, _stage: int) -> void:
-		if id == home_district:
-			_refresh_gate())
+	if not EventBus.district_stage_changed.is_connected(_on_stage_changed):
+		EventBus.district_stage_changed.connect(_on_stage_changed)
+
+func _exit_tree() -> void:
+	if EventBus != null and EventBus.district_stage_changed.is_connected(_on_stage_changed):
+		EventBus.district_stage_changed.disconnect(_on_stage_changed)
+
+func _on_stage_changed(id: StringName, _stage: int) -> void:
+	if id == home_district:
+		_refresh_gate()
 
 ## Секрет со стадией выше текущей не виден и не берётся: район сначала надо
 ## починить. Гейт живёт в самом объекте, поэтому DistrictLoot раскладывает

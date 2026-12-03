@@ -344,7 +344,8 @@ func _build_streetlight_multimesh() -> void:
 	_lamp_mat = _LampHead.make()
 	_lamp_mat.set_shader_parameter("lit_color", Color(DistrictArchitect11.blueprint(_district_id).lamp_hex))
 	_apply_lamp_stage(PowerGrid.get_stage(_district_id))
-	EventBus.district_stage_changed.connect(_on_stage_changed)
+	if not EventBus.district_stage_changed.is_connected(_on_stage_changed):
+		EventBus.district_stage_changed.connect(_on_stage_changed)
 	var lamp_mm := MultiMesh.new()
 	lamp_mm.transform_format = MultiMesh.TRANSFORM_3D
 	lamp_mm.mesh = lamp_mesh
@@ -496,9 +497,17 @@ var _leaf_mat: ShaderMaterial = null
 func _leaf_material() -> ShaderMaterial:
 	_leaf_mat = _LEAVES.duplicate() as ShaderMaterial
 	_leaf_mat.set_shader_parameter("leaf_color", LEAF_COLOR)
-	EventBus.settings_changed.connect(_on_setting_changed)
+	if not EventBus.settings_changed.is_connected(_on_setting_changed):
+		EventBus.settings_changed.connect(_on_setting_changed)
 	_apply_sway()
 	return _leaf_mat
+
+func _exit_tree() -> void:
+	if EventBus != null:
+		if EventBus.district_stage_changed.is_connected(_on_stage_changed):
+			EventBus.district_stage_changed.disconnect(_on_stage_changed)
+		if EventBus.settings_changed.is_connected(_on_setting_changed):
+			EventBus.settings_changed.disconnect(_on_setting_changed)
 
 func _apply_sway() -> void:
 	var calm: bool = bool(SettingsManager.get_setting("reduce_camera_motion", false)) or bool(SettingsManager.get_setting("reduce_ui_motion", false))

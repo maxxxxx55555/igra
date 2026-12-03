@@ -22,10 +22,19 @@ func _ready() -> void:
 	_vignette_mat = ShaderMaterial.new()
 	_vignette_mat.shader = load("res://assets/shaders/damage_vignette.gdshader")
 	vignette.material = _vignette_mat
-	EventBus.player_damaged.connect(_on_damaged)
+	if not EventBus.player_damaged.is_connected(_on_damaged):
+		EventBus.player_damaged.connect(_on_damaged)
 	if EventBus.has_signal(&"player_damage_direction"):
-		EventBus.player_damage_direction.connect(_on_damage_direction)
+		if not EventBus.player_damage_direction.is_connected(_on_damage_direction):
+			EventBus.player_damage_direction.connect(_on_damage_direction)
 		_setup_pointer()
+
+func _exit_tree() -> void:
+	if EventBus != null:
+		if EventBus.player_damaged.is_connected(_on_damaged):
+			EventBus.player_damaged.disconnect(_on_damaged)
+			if EventBus.has_signal(&"player_damage_direction") and EventBus.player_damage_direction.is_connected(_on_damage_direction):
+				EventBus.player_damage_direction.disconnect(_on_damage_direction)
 
 ## Создаю узел указателя — капелюшная рамка в центре экрана.
 func _setup_pointer() -> void:
