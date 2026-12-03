@@ -186,21 +186,22 @@ func _refresh_daily_card(vb: VBoxContainer) -> void:
 	if card == null or DailyChallengeManager == null:
 		return
 	var t: Dictionary = DailyChallengeManager.get_today()
-	if t.is_empty():
+	if t.is_empty() or not LocalizationManager.has_key("DAILY_CHALLENGE_TITLE"):
 		card.visible = false
 		return
 	card.visible = true
 	var text_key: String = _DAILY_TEXT_KEYS.get(String(t.get("type", "")), "")
 	(card.get_node("Title") as Label).text = LocalizationManager.t("DAILY_CHALLENGE_TITLE")
 	var target := int(t.get("target", 0))
-	var desc := LocalizationManager.tf(text_key, [target]) if text_key != "" else ""
+	var desc := LocalizationManager.tf(text_key, [target]) if text_key != "" and LocalizationManager.has_key(text_key) else ""
 	var progress := DailyChallengeManager.get_progress()
 	var done := DailyChallengeManager.is_completed_today()
 	(card.get_node("Body") as Label).text = "%s  (%d/%d)%s" % [
 		desc, mini(progress, target), target,
 		("  " + LocalizationManager.t("DAILY_COMPLETED_LABEL")) if done else ""]
 	var streak: int = SaveSystem.get_daily_streak() if SaveSystem != null else 0
-	(card.get_node("Streak") as Label).text = LocalizationManager.tf("DAILY_STREAK_LABEL", [streak, DailyChallengeManager.streak_multiplier(streak)])
+	var streak_label := card.get_node("Streak") as Label
+	streak_label.text = LocalizationManager.tf("DAILY_STREAK_LABEL", [streak, DailyChallengeManager.streak_multiplier(streak)]) if LocalizationManager.has_key("DAILY_STREAK_LABEL") else ""
 
 func _connect(vb: Node, node_name: String, cb: Callable) -> void:
 	var b := vb.get_node_or_null(node_name) as Button

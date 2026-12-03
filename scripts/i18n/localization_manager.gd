@@ -24,6 +24,7 @@ var _strings: Dictionary = {}
 var _fallback: Dictionary = {}
 
 var _last_trans: Translation = null
+var _format_token: RegEx
 
 func _ready() -> void:
 	ThemeDB.fallback_font = get_tree().root.theme.default_font
@@ -97,8 +98,26 @@ func t(key: String) -> String:
 
 ## Перевод с подстановкой: tf("PICKED_UP", ["батарея", 2]) -> "Подобрано: батарея x2".
 func tf(key: String, args: Array) -> String:
-	var s := t(key)
-	return s % args if args.size() > 0 else s
+	var s: String = t(key)
+	if args.is_empty() or not has_key(key):
+		return s
+	var offset: int = s.find("%")
+	if offset == -1:
+		return s
+	if _format_token == null:
+		_format_token = RegEx.create_from_string("%(?:%|[-+0]*(?:[0-9]+|\\*)?(?:\\.(?:[0-9]+|\\*))?[sdifoxXcv])")
+	var count: int = 0
+	while offset != -1:
+		var token: RegExMatch = _format_token.search(s, offset)
+		if token == null or token.get_start() != offset:
+			return s
+		var specifier: String = token.get_string()
+		if specifier != "%%":
+			count += 1 + specifier.count("*")
+		offset = s.find("%", token.get_end())
+	if count == 0 or count > args.size():
+		return s
+	return s % args.slice(0, count)
 
 ## Есть ли ключ хоть в одном словаре (для отладочных проверок).
 func has_key(key: String) -> bool:

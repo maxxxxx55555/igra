@@ -126,6 +126,8 @@ func _merge_into(node_name: String, kind: String, xforms: Array[Transform3D]) ->
 		mm.set_instance_transform(i, yard[i])
 	for i in xforms.size():
 		mm.set_instance_transform(start + i, xforms[i])
+	if kind in ["sacks", "tyres"]:
+		mmi.visibility_range_end = 38.0 + mm.get_aabb().size.length() * 0.5
 
 func _blocked(at: Vector2, clear: Array[Vector2]) -> bool:
 	for other in clear:
@@ -167,6 +169,8 @@ func _add_batch(node_name: String, kind: String, xforms: Array) -> void:
 	mmi.multimesh = mm
 	mmi.material_override = _material(kind)
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind in ["wreck", "cabinet"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if kind in ["sacks", "tyres"]:
+		mmi.visibility_range_end = 38.0 + mm.get_aabb().size.length() * 0.5
 	add_child(mmi)
 
 func _material(kind: String) -> StandardMaterial3D:

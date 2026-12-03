@@ -13,6 +13,7 @@ const DOOR_H: float = 2.44
 const ROOM_H: float = 3.55
 const EPS: float = 0.018
 const CULL_DIST: float = 46.0
+const TRIM_CULL_DIST: float = 38.0
 
 const SHADER_TRIPLANAR: String = "res://shaders/overhaul/triplanar_native_pbr.gdshader"
 const SHADER_SHADOW: String = "res://shaders/overhaul/soft_contact_shadow_skirt.gdshader"
@@ -147,8 +148,10 @@ static func _shared_mats(di: int, prof: Dictionary, gy: float) -> Dictionary:
 		&"ext": ext_mat,
 		&"int": int_mat,
 		&"wood": floor_wood,
+		&"shutter": floor_wood,
 		&"conc": conc_mat,
 		&"metal": metal_mat,
+		&"interior_metal": metal_mat,
 		&"glass": win_glass_mat,
 		&"bulb": bulb_mat,
 	}
@@ -245,8 +248,8 @@ static func build(
 				batch.add_box(&"metal", Vector3(wx + bx, 1.74, hd + 0.115), Vector3(0.035, 1.12, 0.035))
 			for by in [1.48, 1.96]:
 				batch.add_box(&"metal", Vector3(wx, by, hd + 0.115), Vector3(1.08, 0.035, 0.035))
-			batch.add_box(&"wood", Vector3(wx - 0.72, 1.74, hd + 0.06), Vector3(0.24, 1.22, 0.05))
-			batch.add_box(&"wood", Vector3(wx + 0.72, 1.74, hd + 0.06), Vector3(0.24, 1.22, 0.05))
+			batch.add_box(&"shutter", Vector3(wx - 0.72, 1.74, hd + 0.06), Vector3(0.24, 1.22, 0.05))
+			batch.add_box(&"shutter", Vector3(wx + 0.72, 1.74, hd + 0.06), Vector3(0.24, 1.22, 0.05))
 
 	batch.add_box(&"metal", Vector3(-DOOR_W * 0.5 + 0.06, 0.18 + (DOOR_H - 0.18) * 0.5, front_z), Vector3(0.14, DOOR_H - 0.18, WALL_T + 0.14))
 	batch.add_box(&"metal", Vector3(DOOR_W * 0.5 - 0.06, 0.18 + (DOOR_H - 0.18) * 0.5, front_z), Vector3(0.14, DOOR_H - 0.18, WALL_T + 0.14))
@@ -276,14 +279,14 @@ static func build(
 	# The tabletop stays below the standing eye and crouch movement capsule.
 	_build_table(batch, col_body, tbl_pos, 1.65, 0.78, 0.74)
 	var lamp_base := tbl_pos + Vector3(-0.56, 0.74, -0.14)
-	batch.add_cyl(&"metal", lamp_base + Vector3(0.0, 0.02, 0.0), 0.09, 0.11, 0.04)
-	batch.add_cyl(&"metal", lamp_base + Vector3(0.0, 0.20, 0.0), 0.014, 0.016, 0.34)
-	batch.add_cyl(&"metal", lamp_base + Vector3(0.07, 0.36, 0.0), 0.04, 0.12, 0.10, Vector3(0.0, 0.0, -24.0))
+	batch.add_cyl(&"interior_metal", lamp_base + Vector3(0.0, 0.02, 0.0), 0.09, 0.11, 0.04)
+	batch.add_cyl(&"interior_metal", lamp_base + Vector3(0.0, 0.20, 0.0), 0.014, 0.016, 0.34)
+	batch.add_cyl(&"interior_metal", lamp_base + Vector3(0.07, 0.36, 0.0), 0.04, 0.12, 0.10, Vector3(0.0, 0.0, -24.0))
 	batch.add_cyl(&"bulb", lamp_base + Vector3(0.09, 0.32, 0.0), 0.045, 0.045, 0.04)
 	for ci in 3:
 		var cp := tbl_pos + Vector3(0.06 + float(ci) * 0.24, 0.74, -0.04 + float(ci % 2) * 0.09)
-		batch.add_box(&"metal", cp + Vector3(0.0, 0.03, 0.0), Vector3(0.16, 0.06, 0.14))
-		batch.add_cyl(&"metal", cp + Vector3(0.0, 0.11, 0.0), 0.048, 0.052, 0.12)
+		batch.add_box(&"interior_metal", cp + Vector3(0.0, 0.03, 0.0), Vector3(0.16, 0.06, 0.14))
+		batch.add_cyl(&"interior_metal", cp + Vector3(0.0, 0.11, 0.0), 0.048, 0.052, 0.12)
 		batch.add_cyl(&"bulb", cp + Vector3(0.0, 0.175, 0.0), 0.022, 0.022, 0.025)
 	loot_local.append(tbl_pos + Vector3(0.0, 0.80, 0.0))
 
@@ -291,7 +294,7 @@ static func build(
 	_build_rack(batch, col_body, rack_pos, 1.45, 0.46, 1.85)
 	batch.add_box(&"wood", rack_pos + Vector3(-0.34, 0.36, 0.0), Vector3(0.46, 0.30, 0.34))
 	batch.add_box(&"wood", rack_pos + Vector3(0.28, 0.34, 0.0), Vector3(0.38, 0.26, 0.32))
-	batch.add_box(&"metal", rack_pos + Vector3(0.24, 1.04, 0.0), Vector3(0.40, 0.28, 0.30))
+	batch.add_box(&"interior_metal", rack_pos + Vector3(0.24, 1.04, 0.0), Vector3(0.40, 0.28, 0.30))
 	batch.add_box(&"wood", rack_pos + Vector3(-0.20, 1.72, 0.0), Vector3(0.50, 0.28, 0.34))
 	loot_local.append(rack_pos + Vector3(-0.35, 0.96, 0.0))
 
@@ -302,9 +305,9 @@ static func build(
 	var shadow_keys: Array[StringName] = [&"ext", &"conc", &"metal"]
 	var cull_map: Dictionary = {
 		&"int": CULL_DIST,
-		&"wood": CULL_DIST,
-		&"glass": CULL_DIST,
-		&"bulb": CULL_DIST,
+		&"wood": TRIM_CULL_DIST,
+		&"interior_metal": TRIM_CULL_DIST,
+		&"bulb": TRIM_CULL_DIST,
 	}
 	batch.commit_all(root, mats, shadow_keys, cull_map)
 
@@ -360,7 +363,7 @@ static func _build_table(batch: _MeshBatcher, col_body: StaticBody3D, base_pos: 
 	for idx in range(4):
 		var sx: float = -lx if (idx % 2 == 0) else lx
 		var sz: float = -lz if (idx < 2) else lz
-		batch.add_box(&"metal", base_pos + Vector3(sx, (th - 0.08) * 0.5, sz), Vector3(0.07, th - 0.08, 0.07))
+		batch.add_box(&"interior_metal", base_pos + Vector3(sx, (th - 0.08) * 0.5, sz), Vector3(0.07, th - 0.08, 0.07))
 
 
 static func _build_rack(batch: _MeshBatcher, col_body: StaticBody3D, base_pos: Vector3, rw: float, rd: float, rh: float) -> void:
@@ -369,7 +372,7 @@ static func _build_rack(batch: _MeshBatcher, col_body: StaticBody3D, base_pos: V
 	for idx in range(4):
 		var sx: float = -lx if (idx % 2 == 0) else lx
 		var sz: float = -lz if (idx < 2) else lz
-		batch.add_box(&"metal", base_pos + Vector3(sx, rh * 0.5, sz), Vector3(0.05, rh, 0.05))
+		batch.add_box(&"interior_metal", base_pos + Vector3(sx, rh * 0.5, sz), Vector3(0.05, rh, 0.05))
 	for lvl in [0.18, 0.88, 1.56]:
 		_add_solid(batch, col_body, &"wood", base_pos + Vector3(0.0, lvl, 0.0), Vector3(rw - 0.06, 0.045, rd - 0.04))
 
