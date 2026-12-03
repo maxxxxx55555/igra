@@ -371,6 +371,7 @@ func _build_streetlight_multimesh() -> void:
 	lamp_mmi.name = "StreetlightLampsBatched"
 	lamp_mmi.multimesh = lamp_mm
 	lamp_mmi.material_override = _lamp_mat
+	lamp_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(lamp_mmi)
 	var halo_mm := MultiMesh.new()
 	halo_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -581,6 +582,8 @@ func _build_one_multimesh(positions: Array[Vector3], mesh: Mesh, material: Mater
 	mmi.multimesh = mm
 	mmi.material_override = material
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if node_name in ["BenchesBatched", "ConesBatched", "TreeLeavesBatched"] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if node_name == "ConesBatched":
+		mmi.visibility_range_end = 38.0 + mm.get_aabb().size.length() * 0.5
 	add_child(mmi)
 
 ## Convenience: build a wall MeshInstance3D with brick or rusty_metal texture.

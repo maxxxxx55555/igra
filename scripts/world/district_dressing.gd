@@ -328,6 +328,9 @@ func _batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: A
 	mmi.multimesh = mm
 	mmi.material_override = material
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if node_name in ["Litter", "Puddles"]:
+		# Visibility is measured from the batch center. Allow for its full radius.
+		mmi.visibility_range_end = 38.0 + mm.get_aabb().size.length() * 0.5
 	add_child(mmi)
 
 ## Last of the placements, so none that the seeded stream made before it moves; a cover is left out where a pickup or a hiding place is near.
