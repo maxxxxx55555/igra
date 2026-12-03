@@ -16,6 +16,8 @@ const ROOM_H: float = 3.40
 const MARGIN_EPS: float = 0.015
 const CULL_DIST: float = 38.0
 
+static var _bulb_mat: StandardMaterial3D
+
 
 static func is_lot_clear(origin: Vector3, footprint: Vector2, existing_aabbs: Array, road_half_width: float = 4.6) -> bool:
 	# Check the finished footprint plus clearance against all reserved lots.
@@ -99,18 +101,19 @@ static func build(
 	_visual_box(root, "PlinthFrontR", Vector3(DOOR_W * 0.5 + side_w * 0.5, 0.24, half_d + 0.03), Vector3(side_w + 0.04, 0.48, 0.06), plinth_mat, CULL_DIST, false)
 
 	# 5. Recessed metal door frame, rain canopy & warm threshold sconce (zero dynamic light bloat)
-	_visual_box(root, "FrameL", Vector3(-DOOR_W * 0.5 + 0.05, 0.16 + (DOOR_H - 0.16) * 0.5, front_z), Vector3(0.10, DOOR_H - 0.16, WALL_T + 0.07), metal_mat, CULL_DIST, true)
-	_visual_box(root, "FrameR", Vector3(DOOR_W * 0.5 - 0.05, 0.16 + (DOOR_H - 0.16) * 0.5, front_z), Vector3(0.10, DOOR_H - 0.16, WALL_T + 0.07), metal_mat, CULL_DIST, true)
-	_visual_box(root, "FrameTop", Vector3(0.0, DOOR_H - 0.05, front_z), Vector3(DOOR_W + 0.16, 0.10, WALL_T + 0.07), metal_mat, CULL_DIST, true)
+	_visual_box(root, "FrameL", Vector3(-DOOR_W * 0.5 + 0.05, 0.16 + (DOOR_H - 0.16) * 0.5, front_z), Vector3(0.10, DOOR_H - 0.16, WALL_T + 0.07), metal_mat, CULL_DIST, false)
+	_visual_box(root, "FrameR", Vector3(DOOR_W * 0.5 - 0.05, 0.16 + (DOOR_H - 0.16) * 0.5, front_z), Vector3(0.10, DOOR_H - 0.16, WALL_T + 0.07), metal_mat, CULL_DIST, false)
+	_visual_box(root, "FrameTop", Vector3(0.0, DOOR_H - 0.05, front_z), Vector3(DOOR_W + 0.16, 0.10, WALL_T + 0.07), metal_mat, CULL_DIST, false)
 	_visual_box(root, "RainCanopy", Vector3(0.0, DOOR_H + 0.22, half_d + 0.42), Vector3(DOOR_W + 0.68, 0.08, 0.84), metal_mat, CULL_DIST, true)
 
-	var bulb_mat: StandardMaterial3D = StandardMaterial3D.new()
-	bulb_mat.albedo_color = Color(0.92, 0.76, 0.42, 1.0)
-	bulb_mat.emission_enabled = true
-	bulb_mat.emission = Color(0.83, 0.64, 0.29, 1.0)
-	bulb_mat.emission_energy_multiplier = 0.24
-	_visual_box(root, "PorchLampBulb", Vector3(0.0, DOOR_H + 0.14, half_d + 0.24), Vector3(0.22, 0.06, 0.14), bulb_mat, CULL_DIST, false)
-	_visual_box(root, "CeilingBulb", Vector3(0.0, ROOM_H - 0.06, -0.35), Vector3(0.42, 0.06, 0.16), bulb_mat, CULL_DIST, false)
+	if _bulb_mat == null:
+		_bulb_mat = StandardMaterial3D.new()
+		_bulb_mat.albedo_color = Color(0.92, 0.76, 0.42, 1.0)
+		_bulb_mat.emission_enabled = true
+		_bulb_mat.emission = Color(0.83, 0.64, 0.29, 1.0)
+		_bulb_mat.emission_energy_multiplier = 0.24
+	_visual_box(root, "PorchLampBulb", Vector3(0.0, DOOR_H + 0.14, half_d + 0.24), Vector3(0.22, 0.06, 0.14), _bulb_mat, CULL_DIST, false)
+	_visual_box(root, "CeilingBulb", Vector3(0.0, ROOM_H - 0.06, -0.35), Vector3(0.42, 0.06, 0.16), _bulb_mat, CULL_DIST, false)
 
 	# 6. Interior trim baseboards (hides wall-floor seam cleanly inside room!)
 	var in_w: float = w - WALL_T * 2.0 - 0.04
@@ -198,7 +201,7 @@ static func _build_table(parent: Node3D, prefix: String, base_pos: Vector3, tw: 
 	for idx in range(4):
 		var sx: float = -lx if (idx % 2 == 0) else lx
 		var sz: float = -lz if (idx < 2) else lz
-		_visual_box(parent, "%s_Leg%d" % [prefix, idx], base_pos + Vector3(sx, (th - 0.08) * 0.5, sz), Vector3(0.07, th - 0.08, 0.07), leg_mat, CULL_DIST, true)
+		_visual_box(parent, "%s_Leg%d" % [prefix, idx], base_pos + Vector3(sx, (th - 0.08) * 0.5, sz), Vector3(0.07, th - 0.08, 0.07), leg_mat, CULL_DIST, false)
 
 
 static func _build_metal_rack(parent: Node3D, prefix: String, base_pos: Vector3, rw: float, rd: float, rh: float, frame_mat: Material, plank_mat: Material) -> void:
@@ -207,9 +210,9 @@ static func _build_metal_rack(parent: Node3D, prefix: String, base_pos: Vector3,
 	for idx in range(4):
 		var sx: float = -lx if (idx % 2 == 0) else lx
 		var sz: float = -lz if (idx < 2) else lz
-		_visual_box(parent, "%s_Post%d" % [prefix, idx], base_pos + Vector3(sx, rh * 0.5, sz), Vector3(0.05, rh, 0.05), frame_mat, CULL_DIST, true)
+		_visual_box(parent, "%s_Post%d" % [prefix, idx], base_pos + Vector3(sx, rh * 0.5, sz), Vector3(0.05, rh, 0.05), frame_mat, CULL_DIST, false)
 	for lvl in [0.18, 0.88, 1.56]:
-		_solid_box(parent, "%s_Shelf_%d" % [prefix, int(lvl * 10)], base_pos + Vector3(0.0, lvl, 0.0), Vector3(rw - 0.06, 0.045, rd - 0.04), plank_mat, CULL_DIST, true)
+		_solid_box(parent, "%s_Shelf_%d" % [prefix, int(lvl * 10)], base_pos + Vector3(0.0, lvl, 0.0), Vector3(rw - 0.06, 0.045, rd - 0.04), plank_mat, CULL_DIST, false)
 
 
 static func _make_pbr_mat(shader: Shader, base_c: Color, grime_c: Color, rough: float, met: float, gy: float, ceil_ao: float) -> Material:
