@@ -43,7 +43,8 @@ func _ready() -> void:
 	_connect(vb, "Credits", func() -> void: Routes.goto(Routes.CREDITS))
 	_connect(vb, "Quit", func() -> void: Routes.goto("res://scenes/ui/confirm_quit.tscn"))
 	_apply_localization()
-	LocalizationManager.language_changed.connect(_apply_localization)
+	if not LocalizationManager.language_changed.is_connected(_apply_localization):
+		LocalizationManager.language_changed.connect(_apply_localization)
 	# Возвращаем игру в состояние MENU (иначе после боя курсор остаётся
 	# захваченным и по меню нечем кликать), но только если это ещё не сделано:
 	# return_to_menu() дергает close_all_blocking() и шлёт game_state_changed.
@@ -51,6 +52,10 @@ func _ready() -> void:
 		GameManager.return_to_menu()
 	else:
 		InputService.refresh_mouse_mode()
+
+func _exit_tree() -> void:
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_apply_localization):
+		LocalizationManager.language_changed.disconnect(_apply_localization)
 
 ## T14: живой параллакс-фон (NIGHT/DAY/GENERATOR) между BG и Flicker.
 func _install_background() -> void:

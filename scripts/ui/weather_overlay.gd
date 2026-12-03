@@ -16,6 +16,16 @@ func _ready() -> void:
 	EventBus.game_state_changed.connect(_on_game_state)
 	_sync_visibility()
 
+func _exit_tree() -> void:
+	if not is_instance_valid(EventBus):
+		return
+	if EventBus.weather_changed.is_connected(_on_weather):
+		EventBus.weather_changed.disconnect(_on_weather)
+	if EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.disconnect(_on_settings_changed)
+	if EventBus.game_state_changed.is_connected(_on_game_state):
+		EventBus.game_state_changed.disconnect(_on_game_state)
+
 func _on_settings_changed(key: String, value: Variant) -> void:
 	if key == "graphics_tier":
 		_tier = int(value)

@@ -29,7 +29,15 @@ func _ready() -> void:
 	var endings := get_node_or_null("/root/EndingsManager")
 	if endings != null:
 		endings.ending_reached.connect(func(_id: StringName) -> void: _refresh())
-	LocalizationManager.language_changed.connect(_refresh.unbind(1))
+	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.connect(_on_language_changed)
+	_refresh()
+
+func _exit_tree() -> void:
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+
+func _on_language_changed(_lang: String) -> void:
 	_refresh()
 
 func _build() -> void:
