@@ -32,6 +32,10 @@ func _ready() -> void:
 		if is_visible_in_tree():
 			_on_lang_changed(LocalizationManager.current_lang))
 
+func _exit_tree() -> void:
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_lang_changed):
+		LocalizationManager.language_changed.disconnect(_on_lang_changed)
+
 func _on_lang_changed(_lang: String) -> void:
 	_detail = null
 	for c in get_children():

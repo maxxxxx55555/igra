@@ -16,10 +16,23 @@ func _ready() -> void:
 	_build()
 	_load_catalog()
 	_refresh()
-	EventBus.document_unlocked.connect(func(_id: StringName) -> void: _refresh())
-	LocalizationManager.language_changed.connect(func(_language: String) -> void:
-		_load_catalog()
-		_refresh())
+	if not EventBus.document_unlocked.is_connected(_on_document_unlocked):
+		EventBus.document_unlocked.connect(_on_document_unlocked)
+	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.connect(_on_language_changed)
+
+func _exit_tree() -> void:
+	if EventBus != null and EventBus.document_unlocked.is_connected(_on_document_unlocked):
+		EventBus.document_unlocked.disconnect(_on_document_unlocked)
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+
+func _on_document_unlocked(_id: String) -> void:
+	_refresh()
+
+func _on_language_changed(_language: String) -> void:
+	_load_catalog()
+	_refresh()
 
 func _load_catalog() -> void:
 	if not FileAccess.file_exists(CATALOG_PATH):

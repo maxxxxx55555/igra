@@ -67,11 +67,21 @@ func _ready() -> void:
 		nav.add_child(button)
 		_buttons.append(button)
 	_show_tab(0)
-	LocalizationManager.language_changed.connect(func(_language: String) -> void:
+	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.connect(_on_language_changed)
+
+func _exit_tree() -> void:
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+
+func _on_language_changed(_language: String) -> void:
+	if is_instance_valid(_title_label):
 		_title_label.text = LocalizationManager.t(String(TABS[_current]["label"]))
+	if is_instance_valid(_close_btn):
 		_close_btn.text = LocalizationManager.t("ui_close")
-		for i: int in TABS.size():
-			_buttons[i].text = LocalizationManager.t(String(TABS[i]["label"])))
+	for i: int in TABS.size():
+		if is_instance_valid(_buttons[i]):
+			_buttons[i].text = LocalizationManager.t(String(TABS[i]["label"]))
 
 func _show_tab(index: int) -> void:
 	if index < 0 or index >= TABS.size() or index == _current:

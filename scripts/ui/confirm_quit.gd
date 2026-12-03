@@ -6,7 +6,12 @@ func _ready() -> void:
 	# Кнопки в сцене не были ни к чему подключены — окно выхода не работало.
 	$Panel/VBox/HBox/Yes.pressed.connect(_on_yes)
 	$Panel/VBox/HBox/No.pressed.connect(_on_no)
-	LocalizationManager.language_changed.connect(_apply_localization)
+	if not LocalizationManager.language_changed.is_connected(_apply_localization):
+		LocalizationManager.language_changed.connect(_apply_localization)
+
+func _exit_tree() -> void:
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_apply_localization):
+		LocalizationManager.language_changed.disconnect(_apply_localization)
 
 ## language_changed эмитит код языка. Callable обязан принимать не меньше
 ## аргументов, чем сигнал, иначе Godot ругается на каждый emit и текст не

@@ -14,13 +14,24 @@ func _ready() -> void:
 	add_child(chrome)
 	scrim.color = Color(ThemeProvider.COLOR_BG_DARK, 0.6)
 	skill_points_label.add_theme_font_override("font", ThemeProvider.heading_font())
-	SkillTreeManager.skill_unlocked.connect(_refresh)
-	EventBus.settings_changed.connect(_on_settings_changed)
-	LocalizationManager.language_changed.connect(_on_language_changed)
+	if not SkillTreeManager.skill_unlocked.is_connected(_refresh):
+		SkillTreeManager.skill_unlocked.connect(_refresh)
+	if not EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.connect(_on_settings_changed)
+	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.connect(_on_language_changed)
 
 	close_button.pressed.connect(_close)
 	_build_trees()
 	_refresh()
+
+func _exit_tree() -> void:
+	if SkillTreeManager != null and SkillTreeManager.skill_unlocked.is_connected(_refresh):
+		SkillTreeManager.skill_unlocked.disconnect(_refresh)
+	if EventBus != null and EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.disconnect(_on_settings_changed)
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
 
 ## PHASE 4 (live language switch): tab titles and skill_points_label are
 ## plain LocalizationManager.t() calls made once in _build_trees()/_refresh()

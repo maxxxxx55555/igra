@@ -15,7 +15,12 @@ func _ready() -> void:
 	_close_btn.pressed.connect(_on_close)
 	_start_btn.pressed.connect(_on_start)
 	_update_display()
-	LocalizationManager.language_changed.connect(_apply_localization)
+	if not LocalizationManager.language_changed.is_connected(_apply_localization):
+		LocalizationManager.language_changed.connect(_apply_localization)
+
+func _exit_tree() -> void:
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_apply_localization):
+		LocalizationManager.language_changed.disconnect(_apply_localization)
 
 func _apply_localization(_lang: Variant = null) -> void:
 	_title.text = LocalizationManager.t("DAILY_EVENT_TITLE")
