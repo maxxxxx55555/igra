@@ -103,7 +103,7 @@ Use the Android bonus checks in `docs/store/HUMAN_CHECKLIST.md` on a release exp
 
 ## 3. Publish the privacy policy
 
-Publish both languages from `store/privacy-policy-template.md` at https://maxxxxx55555.github.io/igra/. Paste that URL into the privacy policy field.
+Publish both languages from `store/privacy-policy-template.md` at https://maxxxxx55555.github.io/igra/privacy-policy.html. Paste that URL into the privacy policy field.
 
 ## 4. Install export templates (one-time, in the Godot editor)
 
