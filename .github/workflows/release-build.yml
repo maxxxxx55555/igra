@@ -83,6 +83,12 @@ jobs:
           mkdir -p "$dest"
           unzip -qj "$templates" -d "$dest" 'templates/version.txt' 'templates/windows_*x86_64*' 'templates/web_*.zip' 'templates/android_*'
           rm -- "$editor" "$editor.zip" "$templates"
+      # Godot persists JAVA_HOME in its editor settings on the first import.
+      - uses: actions/setup-java@v4
+        if: env.HAS_KEYSTORE == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
       - run: bash tools/qa_sim/bootstrap_imports.sh
       - name: Run native headless gates
         run: |
@@ -119,11 +125,6 @@ jobs:
             (cd "$RUNNER_TEMP/$platform" && zip -qr "$RUNNER_TEMP/packages/TheLastStreetlight-${TAG}-$platform.zip" .)
           done
 
-      - uses: actions/setup-java@v4
-        if: env.HAS_KEYSTORE == 'true'
-        with:
-          distribution: temurin
-          java-version: '17'
       - name: Install Android SDK packages
         if: env.HAS_KEYSTORE == 'true'
         run: |
