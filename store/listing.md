@@ -212,7 +212,7 @@ story-driven, survival game, offline horror game, flashlight game.
 - Data collected or shared: No. Contains ads: No.
 - The game sends no network requests. Progress and settings stay on the device.
 - Android requests `ACCESS_NETWORK_STATE` and `VIBRATE`. The release has no internet permission or ad SDK.
-- Publish [the bilingual privacy policy](privacy-policy.html) at the existing store policy address, https://maxxxxx55555.github.io/igra/, before uploading this release.
+- Store privacy policy: [English and Russian](https://maxxxxx55555.github.io/igra/privacy-policy.html).
 
 ---
 
