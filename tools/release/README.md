@@ -61,7 +61,7 @@ the driver fetches it from the original repository when necessary.
    requested by GitHub because the release branch enables CI.
 3. Create a fresh job directory, clone the remote, obtain the public baseline,
    verify the bundle and its expected revision, and restore the included game.
-   Create a unique `release/1.0.1-...` branch. An empty expected remote lease
+   Create a unique `release/2.0.0-...` branch. An empty expected remote lease
    prevents even a concurrent branch creation from being overwritten. Verify
    the uploaded commit by reading the remote. Only then print `SOURCE_SAVED`.
 4. Install ffmpeg and a private Python environment and official Godot editor/templates.
@@ -121,8 +121,7 @@ Missing licenses must be accepted with Android's own `sdkmanager --licenses`.
 The optional signed AAB is uploaded only after export succeeds. No Play Console
 upload or store approval is claimed.
 
-Version name is 1.0.1 and Android version code 7, following the public branch's
-code 6. If a higher version code has already been uploaded to Play Console,
+Version name is 2.0.0 and Android version code 21. If a higher version code has already been uploaded to Play Console,
 increase the preset before the next signed build. Android and Windows
 authenticode signing are different: the Windows executable is not code-signed.
 
