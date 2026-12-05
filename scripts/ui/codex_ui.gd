@@ -1,5 +1,5 @@
 extends Control
-## Full-screen archive with quiet section navigation; pages remain lazy.
+## Full-screen field archive with top editorial underline navigation; pages remain lazy.
 const TABS: Array[Dictionary] = [
 	{"id": &"journal", "label": "JOURNAL_TITLE", "script": "res://scripts/ui/journal_ui.gd"},
 	{"id": &"quests", "label": "CODEX_TAB_QUESTS", "script": "res://scripts/ui/quest_journal.gd"},
@@ -11,7 +11,6 @@ const TABS: Array[Dictionary] = [
 	{"id": &"photos", "label": "PHOTO_ALBUM_TITLE", "script": "res://scripts/ui/photo_album_ui.gd"},
 ]
 
-
 var _content: Control
 var _buttons: Array[Button] = []
 var _pages: Dictionary = {}
@@ -19,45 +18,56 @@ var _current: int = -1
 var _title_label: Label
 var _close_btn: Button
 
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	theme = CraftThemeBridge.build()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var background := ColorRect.new()
 	background.color = ThemeProvider.COLOR_BG_DARK
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(background)
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 	var root := VBoxContainer.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.offset_left = 64
-	root.offset_right = -64
-	root.offset_top = 42
-	root.offset_bottom = -42
-	root.add_theme_constant_override("separation", 28)
 	add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.offset_left = 48
+	root.offset_right = -48
+	root.offset_top = 32
+	root.offset_bottom = -32
+	root.add_theme_constant_override("separation", 18)
+
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 12)
 	root.add_child(header)
+
+	var tick := ColorRect.new()
+	tick.color = ThemeProvider.COLOR_SODIUM
+	tick.custom_minimum_size = Vector2(4.0, 32.0)
+	tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(tick)
+
 	_title_label = Label.new()
+	_title_label.add_theme_font_override("font", ThemeProvider.wordmark_font())
 	_title_label.add_theme_font_size_override("font_size", 36)
+	_title_label.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title_label)
+
 	_close_btn = Button.new()
 	_close_btn.text = LocalizationManager.t("ui_close")
-	ThemeProvider.style_control(_close_btn, &"ghost")
+	_close_btn.custom_minimum_size = Vector2(120.0, 48.0)
+	CraftThemeBridge.prepare_action(_close_btn, false)
 	_close_btn.pressed.connect(_close)
 	header.add_child(_close_btn)
-	var body := HBoxContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 48)
-	root.add_child(body)
+
+	# Top editorial underline tab bar directly under the header.
 	var nav := HFlowContainer.new()
-	nav.add_theme_constant_override("separation", 4)
-	_content = Control.new()
-	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_content.resized.connect(_fit_pages)
-	body.add_child(_content)
+	nav.add_theme_constant_override("h_separation", 6)
+	nav.add_theme_constant_override("v_separation", 4)
 	root.add_child(nav)
+	CraftThemeBridge.add_rule(root)
+
 	for i: int in TABS.size():
 		var button := Button.new()
 		button.text = LocalizationManager.t(String(TABS[i]["label"]))
@@ -66,13 +76,26 @@ func _ready() -> void:
 		button.pressed.connect(_show_tab.bind(i))
 		nav.add_child(button)
 		_buttons.append(button)
+
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 36)
+	root.add_child(body)
+	_content = Control.new()
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_content.resized.connect(_fit_pages)
+	body.add_child(_content)
+
 	_show_tab(0)
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.connect(_on_language_changed)
 
+
 func _exit_tree() -> void:
 	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.disconnect(_on_language_changed)
+
 
 func _on_language_changed(_language: String) -> void:
 	if is_instance_valid(_title_label):
@@ -82,6 +105,28 @@ func _on_language_changed(_language: String) -> void:
 	for i: int in TABS.size():
 		if is_instance_valid(_buttons[i]):
 			_buttons[i].text = LocalizationManager.t(String(TABS[i]["label"]))
+
+
+func _style_tab_button(btn: Button, active: bool) -> void:
+	var norm := StyleBoxFlat.new()
+	norm.bg_color = Color(AntiSlopThemeDirector.COL_IRON_DARK, 0.52) if active else Color.TRANSPARENT
+	norm.border_color = ThemeProvider.COLOR_SODIUM if active else Color(AntiSlopThemeDirector.COL_IRON_EDGE, 0.0)
+	norm.border_width_bottom = 2 if active else 0
+	norm.content_margin_left = 14.0
+	norm.content_margin_right = 14.0
+	norm.content_margin_top = 8.0
+	norm.content_margin_bottom = 8.0
+	var hov := norm.duplicate() as StyleBoxFlat
+	hov.bg_color = Color(AntiSlopThemeDirector.COL_IRON_DARK, 0.72)
+	hov.border_color = ThemeProvider.COLOR_AMBER
+	hov.border_width_bottom = 2
+	btn.add_theme_stylebox_override(&"normal", norm)
+	btn.add_theme_stylebox_override(&"hover", hov)
+	btn.add_theme_stylebox_override(&"pressed", hov)
+	btn.add_theme_stylebox_override(&"focus", hov)
+	btn.add_theme_color_override(&"font_color", ThemeProvider.COLOR_SODIUM if active else ThemeProvider.COLOR_TEXT_DIM)
+	btn.add_theme_color_override(&"font_hover_color", ThemeProvider.COLOR_TEXT_LIGHT)
+
 
 func _show_tab(index: int) -> void:
 	if index < 0 or index >= TABS.size() or index == _current:
@@ -105,7 +150,8 @@ func _show_tab(index: int) -> void:
 				break
 	page.show()
 	for i: int in _buttons.size():
-		ThemeProvider.style_control(_buttons[i], &"ghost", i == index)
+		_style_tab_button(_buttons[i], i == index)
+
 
 func _fit_pages() -> void:
 	for id: StringName in _pages:
@@ -114,14 +160,17 @@ func _fit_pages() -> void:
 		page.offset_left = margin
 		page.offset_right = -margin
 
+
 func current_tab() -> StringName:
 	return TABS[_current]["id"] if _current >= 0 else &""
+
 
 func open_tab(id: StringName) -> void:
 	for i: int in TABS.size():
 		if TABS[i]["id"] == id:
 			_show_tab(i)
 			return
+
 
 func _close() -> void:
 	UIManager.close(&"codex")

@@ -1,17 +1,27 @@
 extends Control
-## North-up architectural blueprint of what Cartography has charted in this district (v2.0).
-## Starts dark and grows ONLY where a lit lamp or flashlight beam showed the ground.
+## North-up architectural survey blueprint of what Cartography has charted in this district (v2.1).
+## Auto-frames the explored street sector cleanly so charted streets & walls read at architectural scale.
 ## Unknown space stays opaque. The only moving glyph is the player heading.
 
 const STONE := AntiSlopThemeDirector.COL_IRON_EDGE
 const BUILDING_EDGE := AntiSlopThemeDirector.COL_SODIUM_KEY
 const CANVAS_BG := ThemeProvider.COLOR_BG_DARK
-const ZOOM_MIN: float = 0.6
+const ZOOM_MIN: float = 0.55
 const ZOOM_MAX: float = 3.5
+const DISTRICT_KEYS: Array[String] = [
+	"DISTRICT_NAME_01", "DISTRICT_NAME_02", "DISTRICT_NAME_03", "DISTRICT_NAME_04",
+	"DISTRICT_NAME_05", "DISTRICT_NAME_06", "DISTRICT_NAME_07", "DISTRICT_NAME_08",
+	"DISTRICT_NAME_09", "DISTRICT_NAME_10", "DISTRICT_NAME_11",
+]
+const DISTRICT_IDS: Array[String] = [
+	"suburbs", "residential", "park", "school", "hospital", "gas_station",
+	"police", "warehouses", "industrial", "substation", "power_station",
+]
 
 var _blueprint := ProgressiveBlueprint.new()
 var _canvas: Control = null
 var _blank: Label = null
+var _sector_lbl: Label = null
 var _zoom: float = 1.0
 var _pan: Vector2 = Vector2.ZERO
 var _captions: Dictionary[String, Control] = {}
@@ -23,47 +33,102 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = CraftThemeBridge.build()
 	var bg := ColorRect.new()
-	bg.color = ThemeProvider.COLOR_BG_PANEL
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = ThemeProvider.COLOR_BG_DARK
 	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 	var root := VBoxContainer.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 24)
-	root.add_theme_constant_override("separation", 12)
 	add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 28)
+	root.add_theme_constant_override("separation", 14)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 16)
+	root.add_child(header)
+
+	var title_box := HBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_box.add_theme_constant_override("separation", 12)
+	header.add_child(title_box)
+
+	var tick := ColorRect.new()
+	tick.color = ThemeProvider.COLOR_SODIUM
+	tick.custom_minimum_size = Vector2(4.0, 28.0)
+	tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	title_box.add_child(tick)
+
 	var title := Label.new()
 	title.text = LocalizationManager.t("MAP_TITLE")
-	title.add_theme_font_override("font", ThemeProvider.heading_font())
-	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_font_override("font", ThemeProvider.wordmark_font())
+	title.add_theme_font_size_override("font_size", 36)
 	title.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
-	root.add_child(title)
+	title_box.add_child(title)
 	_captions["MAP_TITLE"] = title
+
+	_sector_lbl = Label.new()
+	_sector_lbl.theme_type_variation = &"MonoLabel"
+	_sector_lbl.add_theme_font_size_override("font_size", 16)
+	_sector_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+	_sector_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(_sector_lbl)
+
 	_blank = Label.new()
 	_blank.text = LocalizationManager.t("MAP_BLANK")
 	_blank.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
 	root.add_child(_blank)
 	_captions["MAP_BLANK"] = _blank
+
 	_canvas = Control.new()
 	_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_canvas.clip_contents = true
 	_canvas.draw.connect(_draw_canvas)
 	_canvas.gui_input.connect(_on_canvas_input)
 	root.add_child(_canvas)
+
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	root.add_child(row)
-	for spec: Array in [["MAP_ZOOM_IN", func() -> void: _zoom_by(1.25)], ["MAP_ZOOM_OUT", func() -> void: _zoom_by(0.8)],
-			["MAP_RESET", _reset_view], ["MAP_DISTRICTS", _open_travel], ["BTN_CLOSE", _close]]:
+
+	for spec: Array in [
+		["MAP_ZOOM_IN", func() -> void: _zoom_by(1.25)],
+		["MAP_ZOOM_OUT", func() -> void: _zoom_by(0.8)],
+		["MAP_RESET", _reset_view],
+	]:
 		var btn := Button.new()
 		btn.text = LocalizationManager.t(spec[0])
-		btn.custom_minimum_size = Vector2(132, 56)
+		btn.custom_minimum_size = Vector2(124, 50)
+		CraftThemeBridge.prepare_action(btn, false)
 		btn.pressed.connect(spec[1])
 		row.add_child(btn)
 		_captions[String(spec[0])] = btn
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(spacer)
+
+	var dist_btn := Button.new()
+	dist_btn.text = LocalizationManager.t("MAP_DISTRICTS")
+	dist_btn.custom_minimum_size = Vector2(156, 50)
+	CraftThemeBridge.prepare_action(dist_btn, true)
+	dist_btn.pressed.connect(_open_travel)
+	row.add_child(dist_btn)
+	_captions["MAP_DISTRICTS"] = dist_btn
+
+	var close_btn := Button.new()
+	close_btn.text = LocalizationManager.t("BTN_CLOSE")
+	close_btn.custom_minimum_size = Vector2(124, 50)
+	CraftThemeBridge.prepare_action(close_btn, false)
+	close_btn.pressed.connect(_close)
+	row.add_child(close_btn)
+	_captions["BTN_CLOSE"] = close_btn
+
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.connect(_on_language_changed)
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_reset_view())
+	_reset_view()
 
 
 func _exit_tree() -> void:
@@ -74,6 +139,7 @@ func _exit_tree() -> void:
 func _on_language_changed(_language: String) -> void:
 	for key: String in _captions:
 		_captions[key].set("text", LocalizationManager.t(key))
+	_update_sector_label()
 
 
 func _cells() -> Dictionary:
@@ -81,19 +147,22 @@ func _cells() -> Dictionary:
 	return Cartography.charted_cells(String(dm.current_district)) if dm != null else {}
 
 
-func _bounds(cells: Dictionary) -> Rect2:
-	var rect := Rect2()
-	var first := true
-	for cell: Vector2i in cells:
-		var r := Rect2(Vector2(cell), Vector2.ONE)
-		rect = r if first else rect.merge(r)
-		first = false
-	return rect
+func _update_sector_label() -> void:
+	if _sector_lbl == null:
+		return
+	var dm := get_node_or_null("/root/DistrictManager")
+	var dist_id: String = String(dm.current_district) if dm != null else "suburbs"
+	var idx: int = DISTRICT_IDS.find(dist_id)
+	if idx < 0:
+		idx = 0
+	var dist_name: String = LocalizationManager.t(DISTRICT_KEYS[idx])
+	_sector_lbl.text = "%s  |  %02d/11" % [dist_name, idx + 1]
 
 
 func _reset_view() -> void:
 	_zoom = 1.0
 	_pan = Vector2.ZERO
+	_update_sector_label()
 	if _blank != null:
 		_blank.visible = _cells().is_empty()
 	if _canvas != null:
@@ -121,26 +190,22 @@ func _on_canvas_input(event: InputEvent) -> void:
 
 
 func _draw_canvas() -> void:
-	var sb := get_tree().get_first_node_in_group(&"street_builder") as StreetBuilder
-	var bounds := Rect2(-60, -60, 120, 120)
-	if sb != null:
-		for road: Rect2 in sb.road_footprints():
-			bounds = bounds.merge(road)
+	var cells := _cells()
 	var player := GameManager.player as Node3D
 	var pose := Vector3.INF
 	if is_instance_valid(player):
 		var local := player.global_position - Cartography.district_origin()
 		pose = Vector3(local.x, player.global_rotation.y, local.z)
+
+	var span := ProgressiveBlueprint.MIN_VIEW_SPAN
+	var bounds := Rect2(-span * 0.5, -span * 0.5, span, span)
+	if cells.is_empty():
+		var sb := get_tree().get_first_node_in_group(&"street_builder") as StreetBuilder
+		if sb != null:
+			for road: Rect2 in sb.road_footprints():
+				bounds = bounds.merge(road)
+	bounds = ProgressiveBlueprint.survey_bounds(cells, bounds, pose)
 	_blueprint.draw(_canvas, Rect2(Vector2.ZERO, _canvas.size), bounds, _zoom, _pan, pose)
-
-
-func _is_building(sb: Node3D, skyline: CitySkyline, cell: Vector2i) -> bool:
-	if skyline != null and skyline.has_footprints():
-		var local := (Vector2(cell) + Vector2(0.5, 0.5)) * Cartography.CELL
-		var world := sb.to_global(Vector3(local.x, 0.0, local.y))
-		var point := skyline.to_local(world)
-		return skyline.occupies_local(Vector2(point.x, point.z))
-	return is_block(sb, cell)
 
 
 static func is_block(sb: Node, cell: Vector2i) -> bool:

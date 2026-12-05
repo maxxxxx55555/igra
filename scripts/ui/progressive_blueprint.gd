@@ -1,21 +1,23 @@
 class_name ProgressiveBlueprint
 extends RefCounted
-## Shared cached architectural nocturnal blueprint (minimap + full district map).
+## Architectural nocturnal survey blueprint (minimap + full district map).
 ## Cartography is the sole illumination authority; unlit space stays opaque.
 ## Strictly zero dynamic entity symbols or supply blips — only surveyed streets, walls & player heading.
 
 const BG := Color("#060f13")
 const GRID_LINE := Color("#0e1c22")
-const ROAD_FILL := Color("#1f282d")
+const ROAD_FILL := Color("#1e292e")
 const ROAD_CENTER := Color("#2c383f")
 const COURTYARD := Color("#111b20")
 const WALL_OUTER := Color("#8c6d36")
 const WALL_INNER := Color("#46371e")
 const FRAME_EDGE := Color("#2a363c")
 const BRASS := Color("#d4a94e")
+const BRASS_DIM := Color("#9e7832")
 const ARROW_OUTLINE := Color("#060f13")
 const LIMIT := Cartography.CELL_LIMIT
 const PIXELS := 4
+const MIN_VIEW_SPAN := 44.0
 
 var _texture: ImageTexture
 var _stamp: int = -1
@@ -29,8 +31,11 @@ func draw(canvas: Control, rect: Rect2, world_bounds: Rect2, zoom: float, pan: V
 		_stamp = stamp
 	canvas.draw_rect(rect, BG)
 	_draw_survey_grid(canvas, rect)
-	var scale_px := minf(rect.size.x / maxf(8.0, world_bounds.size.x), rect.size.y / maxf(8.0, world_bounds.size.y)) * zoom
-	var center := world_bounds.get_center()
+	var bounds := world_bounds
+	if canvas.name == &"FullMapCanvas":
+		bounds = survey_bounds(cells, bounds, pose)
+	var scale_px := minf(rect.size.x / maxf(8.0, bounds.size.x), rect.size.y / maxf(8.0, bounds.size.y)) * zoom
+	var center := bounds.get_center()
 	if _texture != null:
 		var atlas_min := Vector2.ONE * -LIMIT * Cartography.CELL
 		var at := rect.get_center() + pan + (atlas_min - center) * scale_px
@@ -38,45 +43,82 @@ func draw(canvas: Control, rect: Rect2, world_bounds: Rect2, zoom: float, pan: V
 		canvas.draw_texture_rect(_texture, atlas_rect, false)
 	if pose.is_finite():
 		var at := rect.get_center() + pan + (Vector2(pose.x, pose.z) - center) * scale_px
-		if rect.grow(-8.0).has_point(at):
+		if rect.grow(-10.0).has_point(at):
 			var ahead := Vector2(-sin(pose.y), -cos(pose.y))
 			var right := Vector2(-ahead.y, ahead.x)
 			canvas.draw_colored_polygon(PackedVector2Array([
-				at + ahead * 8.5,
-				at - ahead * 6.0 + right * 5.2,
+				at,
+				at + ahead * 24.0 + right * 11.0,
+				at + ahead * 24.0 - right * 11.0,
+			]), Color(BRASS, 0.14))
+			canvas.draw_colored_polygon(PackedVector2Array([
+				at + ahead * 9.5,
+				at - ahead * 6.5 + right * 5.8,
 				at - ahead * 2.5,
-				at - ahead * 6.0 - right * 5.2,
+				at - ahead * 6.5 - right * 5.8,
 			]), ARROW_OUTLINE)
 			canvas.draw_colored_polygon(PackedVector2Array([
-				at + ahead * 7.0,
-				at - ahead * 4.8 + right * 4.0,
+				at + ahead * 8.0,
+				at - ahead * 5.2 + right * 4.4,
 				at - ahead * 1.8,
-				at - ahead * 4.8 - right * 4.0,
+				at - ahead * 5.2 - right * 4.4,
 			]), BRASS)
 	_draw_compass_and_frame(canvas, rect)
 
 
+static func survey_bounds(cells: Dictionary, fallback: Rect2, pose: Vector3) -> Rect2:
+	if cells.is_empty():
+		return fallback
+	var charted := Rect2()
+	var first := true
+	for cell: Vector2i in cells:
+		var tile := Rect2(Vector2(cell) * Cartography.CELL, Vector2.ONE * Cartography.CELL)
+		charted = tile if first else charted.merge(tile)
+		first = false
+	charted = charted.grow(12.0)
+	if pose.is_finite():
+		charted = charted.expand(Vector2(pose.x, pose.z))
+	var span: float = maxf(MIN_VIEW_SPAN, maxf(charted.size.x, charted.size.y))
+	return Rect2(charted.get_center() - Vector2.ONE * span * 0.5, Vector2.ONE * span)
+
+
 func _draw_survey_grid(canvas: Control, rect: Rect2) -> void:
-	var step: float = maxf(24.0, minf(rect.size.x, rect.size.y) / 8.0)
+	var step: float = maxf(32.0, minf(rect.size.x, rect.size.y) / 6.0)
 	var x: float = rect.position.x + step
-	while x < rect.end.x:
-		canvas.draw_line(Vector2(x, rect.position.y), Vector2(x, rect.end.y), GRID_LINE, 1.0)
+	while x < rect.end.x - 4.0:
+		canvas.draw_line(Vector2(x, rect.position.y + 4.0), Vector2(x, rect.end.y - 4.0), Color(GRID_LINE, 0.72), 1.0)
+		canvas.draw_line(Vector2(x, rect.position.y), Vector2(x, rect.position.y + 6.0), Color(FRAME_EDGE, 0.7), 1.0)
+		canvas.draw_line(Vector2(x, rect.end.y - 6.0), Vector2(x, rect.end.y), Color(FRAME_EDGE, 0.7), 1.0)
 		x += step
 	var y: float = rect.position.y + step
-	while y < rect.end.y:
-		canvas.draw_line(Vector2(rect.position.x, y), Vector2(rect.end.x, y), GRID_LINE, 1.0)
+	while y < rect.end.y - 4.0:
+		canvas.draw_line(Vector2(rect.position.x + 4.0, y), Vector2(rect.end.x - 4.0, y), Color(GRID_LINE, 0.72), 1.0)
+		canvas.draw_line(Vector2(rect.position.x, y), Vector2(rect.position.x + 6.0, y), Color(FRAME_EDGE, 0.7), 1.0)
+		canvas.draw_line(Vector2(rect.end.x - 6.0, y), Vector2(rect.end.x, y), Color(FRAME_EDGE, 0.7), 1.0)
 		y += step
 
 
 func _draw_compass_and_frame(canvas: Control, rect: Rect2) -> void:
-	canvas.draw_rect(rect.grow(-0.5), FRAME_EDGE, false, 1.0)
+	canvas.draw_rect(rect.grow(-0.5), Color(FRAME_EDGE, 0.90), false, 1.0)
+	if rect.size.x > 260.0 and rect.size.y > 200.0:
+		canvas.draw_rect(rect.grow(-5.5), Color(GRID_LINE, 0.95), false, 1.0)
+		var blen: float = 16.0
+		var c := Color(BRASS_DIM, 0.85)
+		canvas.draw_line(rect.position, rect.position + Vector2(blen, 0), c, 2.0)
+		canvas.draw_line(rect.position, rect.position + Vector2(0, blen), c, 2.0)
+		canvas.draw_line(Vector2(rect.end.x, rect.position.y), Vector2(rect.end.x - blen, rect.position.y), c, 2.0)
+		canvas.draw_line(Vector2(rect.end.x, rect.position.y), Vector2(rect.end.x, rect.position.y + blen), c, 2.0)
+		canvas.draw_line(Vector2(rect.position.x, rect.end.y), Vector2(rect.position.x + blen, rect.end.y), c, 2.0)
+		canvas.draw_line(Vector2(rect.position.x, rect.end.y), Vector2(rect.position.x, rect.end.y - blen), c, 2.0)
+		canvas.draw_line(rect.end, rect.end - Vector2(blen, 0), c, 2.0)
+		canvas.draw_line(rect.end, rect.end - Vector2(0, blen), c, 2.0)
 	var cx: float = rect.get_center().x
-	var top_y: float = rect.position.y + 6.0
-	canvas.draw_line(Vector2(cx - 14.0, top_y + 7.0), Vector2(cx - 7.0, top_y + 7.0), FRAME_EDGE, 1.0)
-	canvas.draw_line(Vector2(cx + 7.0, top_y + 7.0), Vector2(cx + 14.0, top_y + 7.0), FRAME_EDGE, 1.0)
+	var top_y: float = rect.position.y + 10.0
+	canvas.draw_line(Vector2(cx - 22.0, top_y + 7.0), Vector2(cx - 9.0, top_y + 7.0), Color(BRASS_DIM, 0.8), 1.0)
+	canvas.draw_line(Vector2(cx + 9.0, top_y + 7.0), Vector2(cx + 22.0, top_y + 7.0), Color(BRASS_DIM, 0.8), 1.0)
 	var font := ThemeProvider.heading_font()
 	if font != null:
-		canvas.draw_string(font, Vector2(cx - 4.5, rect.position.y + 18.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, BRASS)
+		canvas.draw_string(font, Vector2(cx - 4.5, rect.position.y + 22.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, BRASS)
 
 
 func _rebuild(canvas: Control, cells: Dictionary) -> void:
@@ -108,17 +150,23 @@ func _rebuild(canvas: Control, cells: Dictionary) -> void:
 			var next := (Vector2(cell + side) + Vector2.ONE * 0.5) * Cartography.CELL
 			var point := skyline.to_local(sb.to_global(Vector3(next.x, 0.0, next.y)))
 			if skyline.occupies_local(Vector2(point.x, point.z)):
-				if side.x != 0:
-					var ox: int = (PIXELS - 1) if side.x > 0 else 0
-					var ix: int = (PIXELS - 2) if side.x > 0 else 1
-					image.fill_rect(Rect2i(px + Vector2i(ox, 0), Vector2i(1, PIXELS)), WALL_OUTER)
-					image.fill_rect(Rect2i(px + Vector2i(ix, 0), Vector2i(1, PIXELS)), WALL_INNER)
-				else:
-					var oy: int = (PIXELS - 1) if side.y > 0 else 0
-					var iy: int = (PIXELS - 2) if side.y > 0 else 1
-					image.fill_rect(Rect2i(px + Vector2i(0, oy), Vector2i(PIXELS, 1)), WALL_OUTER)
-					image.fill_rect(Rect2i(px + Vector2i(0, iy), Vector2i(PIXELS, 1)), WALL_INNER)
-	if _texture == null:
+				_paint_edge(image, px, side)
+	if _texture == null or _texture.get_width() != dim:
 		_texture = ImageTexture.create_from_image(image)
 	else:
 		_texture.update(image)
+
+
+func _paint_edge(image: Image, px: Vector2i, side: Vector2i) -> void:
+	if side == Vector2i.LEFT:
+		image.fill_rect(Rect2i(px, Vector2i(1, PIXELS)), WALL_OUTER)
+		image.fill_rect(Rect2i(px + Vector2i(1, 0), Vector2i(1, PIXELS)), WALL_INNER)
+	elif side == Vector2i.RIGHT:
+		image.fill_rect(Rect2i(px + Vector2i(PIXELS - 1, 0), Vector2i(1, PIXELS)), WALL_OUTER)
+		image.fill_rect(Rect2i(px + Vector2i(PIXELS - 2, 0), Vector2i(1, PIXELS)), WALL_INNER)
+	elif side == Vector2i.UP:
+		image.fill_rect(Rect2i(px, Vector2i(PIXELS, 1)), WALL_OUTER)
+		image.fill_rect(Rect2i(px + Vector2i(0, 1), Vector2i(PIXELS, 1)), WALL_INNER)
+	else:
+		image.fill_rect(Rect2i(px + Vector2i(0, PIXELS - 1), Vector2i(PIXELS, 1)), WALL_OUTER)
+		image.fill_rect(Rect2i(px + Vector2i(0, PIXELS - 2), Vector2i(PIXELS, 1)), WALL_INNER)
