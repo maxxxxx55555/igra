@@ -306,6 +306,8 @@ func _ready() -> void:
 	var fl_up := get_node_or_null("/root/FlashlightUpgradeManager")
 	if fl_up:
 		apply_flashlight_upgrades(fl_up.to_dict())
+	else:
+		refresh_shop_flashlight_upgrades()
 	var mh = stats.max_hp if (stats and stats.max_hp > 0) else 100.0
 	hp = float(mh)
 	stamina = stats.stamina_max
@@ -985,6 +987,7 @@ func _update_battery(delta: float) -> void:
 	var batt_mult: float = NewGamePlus.get_modifier_multiplier("battery")
 	var drain: float = BATTERY_DRAIN_PER_SEC / batt_mult if batt_mult > 0.0 else BATTERY_DRAIN_PER_SEC
 	drain *= 1.0 - _flashlight_drain_cut
+	drain *= _shop_flashlight_drain_mult()
 	if _uv_on:
 		drain *= UV_BATTERY_DRAIN_MULT
 	battery = clampf(battery - drain * delta, 0.0, battery_max)
@@ -1578,23 +1581,38 @@ func _update_low_battery_flicker() -> void:
 		_held_flicker_scale = 1.0
 	flashlight.light_energy = _base_flashlight_energy * beam * _held_flicker_scale * _near_field_scale * _strobe_scale
 
+func _shop_flashlight_brightness_mult() -> float:
+	if UpgradeSystem != null and UpgradeSystem.is_applied(&"upgrade_flashlight_brightness"):
+		return 1.25
+	return 1.0
+
+func _shop_flashlight_drain_mult() -> float:
+	if UpgradeSystem != null and UpgradeSystem.is_applied(&"upgrade_flashlight_battery"):
+		return 0.78
+	return 1.0
+
+func refresh_shop_flashlight_upgrades() -> void:
+	if flashlight == null:
+		return
+	_base_flashlight_energy = _scene_flashlight_energy * (1.0 + _flashlight_brightness_bonus) * _shop_flashlight_brightness_mult()
+	flashlight.light_energy = _base_flashlight_energy
+
 func apply_flashlight_upgrades(levels: Dictionary) -> void:
 	if not levels:
 		return
 	var fl_up := get_node_or_null("/root/FlashlightUpgradeManager")
 	if not fl_up:
 		return
-	var b_bonus: float = fl_up.get_bonus("brightness")
+	_flashlight_brightness_bonus = fl_up.get_bonus("brightness")
 	var s_bonus: float = fl_up.get_bonus("stability")
 	var a_bonus: float = fl_up.get_bonus("angle")
 	var bat_bonus: float = fl_up.get_bonus("battery")
 	_upgrade_range_bonus = fl_up.get_bonus("range")
-	flashlight.light_energy = _scene_flashlight_energy * (1.0 + b_bonus)
 	flashlight.spot_angle = FLASHLIGHT_ANGLE + a_bonus
 	_flashlight_battery_bonus = bat_bonus
 	_flashlight_drain_cut = s_bonus
 	_flashlight_stability_maxed = fl_up.get_level("stability") >= fl_up.get_max_level()
-	_base_flashlight_energy = flashlight.light_energy
+	refresh_shop_flashlight_upgrades()
 	refresh_battery_max()
 	refresh_flashlight_range()
 
@@ -1609,6 +1627,7 @@ var _flashlight_battery_bonus: float = 0.0
 var _flashlight_stability_maxed: bool = false
 ## GDD.md:88-93: Stability L1-L5 = -10%..-50% battery drain.
 var _flashlight_drain_cut: float = 0.0
+var _flashlight_brightness_bonus: float = 0.0
 var _base_flashlight_energy: float = -1.0
 var _flickering: bool = false
 var _low_battery_warned: bool = false
