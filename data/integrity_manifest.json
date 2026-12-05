@@ -281,7 +281,7 @@
   "res://scripts/ui/stats_ui.gd": "a4e28947638634071f58dfc6cb737e8c85a6d42004735fc2fb27597414913c75",
   "res://scripts/ui/subtitle_manager.gd": "8293b897536350bcde79267a95fd23ceedd12d4dc38b783cf419f58b8a3a68dd",
   "res://scripts/ui/terminal_layout.gd": "025a8ce90e7625ecafd96c2c16c2bd472ec4755a8c941131cfe259c8fc24e914",
-  "res://scripts/ui/theme_provider.gd": "895c1042e2c7741ecabdc9b760f3140e2843a1f64a841b08f1cc6992ab8bf554",
+  "res://scripts/ui/theme_provider.gd": "9018185c3d61dc99dadb01cccd45065a481c47237507240919ccc95cb8d72db0",
   "res://scripts/ui/toast_manager.gd": "c7b2b52600dc71a4562b656b2507dd0e6277287b161ebfe7f34471abf62a4238",
   "res://scripts/ui/touch_calibration_overlay.gd": "dafaa3c59f2244cfe8c05ffb79a1f5288eb259250d62e033d774c945055b701e",
   "res://scripts/ui/transition_manager.gd": "2bb6d043a6e10b4ed1eb31a72ffab5a748f87113d8bfa03e5cd63d2ceb15bfe3",
