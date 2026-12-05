@@ -71,7 +71,7 @@ func _build() -> void:
 
 	_title = Label.new()
 	_title.visible = not embedded
-	_title.add_theme_font_size_override("font_size", 34)
+	_title.add_theme_font_size_override("font_size", 36)
 	_title.add_theme_font_override("font", ThemeProvider.wordmark_font())
 	root.add_child(_title)
 
@@ -178,7 +178,7 @@ func _build() -> void:
 	_reader_text = RichTextLabel.new()
 	_reader_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_reader_text.scroll_active = true
-	_reader_text.add_theme_font_size_override("normal_font_size", 19)
+	_reader_text.add_theme_font_size_override("normal_font_size", 20)
 	_reader_text.add_theme_color_override("default_color", ThemeProvider.COLOR_TEXT_LIGHT)
 	copy.add_child(_reader_text)
 
