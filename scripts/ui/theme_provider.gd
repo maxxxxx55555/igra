@@ -35,6 +35,7 @@ static func _bold(base: Font) -> Font:
 	return f
 
 static var _heading: Font
+static var _mono: Font
 static var _fonts: Dictionary = {}
 
 ## Reuse bundled font caches; private copies disable operating-system substitution.
@@ -142,6 +143,11 @@ static func heading_font() -> Font:
 	if _heading == null:
 		_heading = _font_set()["heading"]
 	return _heading
+
+static func mono_font() -> Font:
+	if _mono == null:
+		_mono = _font_set()["mono"]
+	return _mono
 
 static func build_theme() -> Theme:
 	var theme := Theme.new()
