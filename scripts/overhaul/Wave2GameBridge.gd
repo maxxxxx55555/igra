@@ -19,9 +19,10 @@ const DISTRICTS: Array[StringName] = [
 ## Street-grid coordinates: the player starts at (-8, -8); parts are spread
 ## across real blocks at walking distance. No marker is ever registered for them.
 const RELAY_OFFSETS: Array[Vector3] = [
-	Vector3(-18.0, 0.85, -16.0), Vector3(16.0, 0.85, -12.0),
+	Vector3(-14.0, 0.85, -12.0), Vector3(14.0, 0.85, -10.0),
 	Vector3(-2.0, 0.85, 18.0), Vector3(22.0, 0.85, 10.0),
 	Vector3(-24.0, 0.85, 6.0), Vector3(4.0, 0.85, -24.0),
+	Vector3(-18.0, 0.85, 22.0), Vector3(24.0, 0.85, -18.0),
 ]
 const FUSEBOX_POS: Vector3 = Vector3(12.0, 1.0, 12.0)
 const GATE_POS: Vector3 = Vector3(0.0, 0.0, 30.0)
@@ -203,8 +204,10 @@ func _make_relay(i: int) -> void:
 		return
 	var at := RELAY_OFFSETS[i]
 	var rooms: Array = _root.get_meta("district_rooms", [])
-	if i < rooms.size():
-		at = _root.to_local(rooms[i].loot_points[0])
+	# Keep the first two coils on the street near the player spawn.
+	var room_index := i - 2
+	if room_index >= 0 and room_index < rooms.size():
+		at = _root.to_local(rooms[room_index].loot_points[0])
 	var holder := _holder(&"relay", "RelayPart_%02d" % (i+1), at, part_id)
 	var coil := DETAIL.place(holder, &"relay", "RelayCoil", Vector3.ZERO)
 	coil.visibility_range_end = 20.0
