@@ -60,7 +60,7 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = LocalizationManager.t("MAP_TITLE")
 	title.add_theme_font_override("font", ThemeProvider.wordmark_font())
-	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_font_size_override("font_size", 36)
 	title.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
 	title_box.add_child(title)
 	_captions["MAP_TITLE"] = title

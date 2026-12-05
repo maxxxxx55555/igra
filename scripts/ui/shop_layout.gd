@@ -37,4 +37,4 @@ static func fit(data: Dictionary, viewport: Vector2) -> void:
 	var close_button: Button = data.close_btn
 	close_button.size = Vector2(200.0, UiScale.min_touch())
 	close_button.position = Vector2((size.x - close_button.size.x) * 0.5, size.y - 58.0)
-	close_button.add_theme_font_size_override("font_size", 19)
+	close_button.add_theme_font_size_override("font_size", 18)

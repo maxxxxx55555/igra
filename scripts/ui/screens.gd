@@ -986,7 +986,7 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 	header.position = Vector2(card.size.x * 0.56 - 24.0, 14.0)
 	header.theme_type_variation = &"MonoLabel"
 	header.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
-	header.add_theme_font_size_override("font_size", 21)
+	header.add_theme_font_size_override("font_size", 22)
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	header.text = LocalizationManager.t("SCR_MONETY_2") + str(CoinWallet.get_coins())
 	_shop_prices.clear()
@@ -1056,7 +1056,7 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 		name_lbl.text = it.get("desc", it.id)
 		name_lbl.add_theme_font_override("font", ThemeProvider.heading_font())
 		name_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
-		name_lbl.add_theme_font_size_override("font_size", 19)
+		name_lbl.add_theme_font_size_override("font_size", 20)
 		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info.add_child(name_lbl)

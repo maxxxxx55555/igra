@@ -87,7 +87,7 @@ func _build() -> void:
 	var t := Label.new()
 	t.text = LocalizationManager.t("paused")
 	t.add_theme_font_override("font", ThemeProvider.wordmark_font())
-	t.add_theme_font_size_override("font_size", 42)
+	t.add_theme_font_size_override("font_size", 44)
 	t.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	vb.add_child(t)
@@ -201,7 +201,7 @@ func _ed_btn(parent: Container, text: String, cb: Callable) -> Button:
 	b.text = text
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	CraftThemeBridge.prepare_editorial(b, false)
-	b.add_theme_font_size_override("font_size", 19)
+	b.add_theme_font_size_override("font_size", 18)
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
