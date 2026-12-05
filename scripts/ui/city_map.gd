@@ -277,7 +277,7 @@ func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 	stage_lbl.custom_minimum_size = Vector2(STAGE_WIDTH, 34)
 	stage_lbl.clip_text = true
 	stage_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	stage_lbl.add_theme_color_override("font_color", STAGE_COLORS[clampi(stage, 0, 3)])
+	stage_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 	hb.add_child(stage_lbl)
 
 	var action := Button.new()

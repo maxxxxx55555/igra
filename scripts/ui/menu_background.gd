@@ -133,9 +133,10 @@ func _scroll(pair: Array, dx: float) -> void:
 
 func _advance_theme() -> void:
 	_theme = BgTheme.GENERATOR if _theme == BgTheme.NIGHT else BgTheme.NIGHT
-	var next_idx := 1 - _active
+	var from_idx := _active
+	var next_idx := 1 - from_idx
 	_build_theme(next_idx, _theme)
-	var from_c := _containers[_active]
+	var from_c := _containers[from_idx]
 	var to_c := _containers[next_idx]
 	to_c.modulate.a = 0.0
 	var tw := create_tween()
@@ -143,7 +144,7 @@ func _advance_theme() -> void:
 	tw.tween_property(to_c, "modulate:a", 1.0, CROSSFADE_TIME)
 	tw.tween_property(from_c, "modulate:a", 0.0, CROSSFADE_TIME)
 	tw.chain().tween_callback(func():
-		for t in _layers[_active]["far"] + _layers[_active]["near"]:
+		for t in _layers[from_idx]["far"] + _layers[from_idx]["near"]:
 			t.queue_free()
-		_layers[_active] = {"far": [], "near": []})
+		_layers[from_idx] = {"far": [], "near": []})
 	_active = next_idx
