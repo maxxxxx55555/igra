@@ -963,10 +963,10 @@ func build_Events(content: ColorRect, card: ColorRect, cw: float, ch: float) -> 
 		frame.add_child(timer_lbl)
 		list_y += 46
 
-## The shop's rows start below the coin header and end above the Close button; a row is 80 px, or as tall as its Buy button needs.
-const SHOP_TOP := 36.0
-const SHOP_CLOSE_ZONE := 44.0
-const SHOP_ROW := 196.0
+## The shop's horizontal gear rows start immediately under the header bar with zero clipping.
+const SHOP_TOP := 8.0
+const SHOP_CLOSE_ZONE := 12.0
+const SHOP_ROW := 134.0
 ## Upgrades and the kit borrow the pack icons; the skins keep the generic square.
 const SHOP_ICON: Dictionary = {
 	&"upgrade_flashlight_brightness": &"flashlight", &"upgrade_flashlight_battery": &"battery",
@@ -974,18 +974,20 @@ const SHOP_ICON: Dictionary = {
 }
 
 func _populate_shop(content: ColorRect, card: ColorRect) -> void:
+	var old_coin := card.get_node_or_null("ShopCoinHeader")
+	if old_coin != null:
+		old_coin.queue_free()
 	var header := Label.new()
 	header.text = LocalizationManager.t("SCR_MONETY_0")
 	header.name = "ShopCoinHeader"
 	_shop_coin_header = header
-	# Parent first: a Control placed before it has a parent is mirrored against a zero-width parent under a right-to-left
-	# language and lands one panel width off (Arabic, CORRECTION_LOG 147).
-	content.add_child(header)
-	header.size = Vector2(content.size.x, 30)
-	header.position = Vector2(0, 0)
-	header.add_theme_color_override("font_color", Color(0.788, 0.635, 0.290))
-	header.add_theme_font_size_override("font_size", 22)
-	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(header)
+	header.size = Vector2(card.size.x * 0.44, 34)
+	header.position = Vector2(card.size.x * 0.56 - 24.0, 14.0)
+	header.theme_type_variation = &"MonoLabel"
+	header.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
+	header.add_theme_font_size_override("font_size", 21)
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	header.text = LocalizationManager.t("SCR_MONETY_2") + str(CoinWallet.get_coins())
 	_shop_prices.clear()
 	# Каталог: ShopService (CoinWallet-магазин). IAP-паки (Kind.COIN_PACK) исключены — донат/реклама отключены.
@@ -998,63 +1000,84 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 	scroll.name = "ShopScroll"
 	content.add_child(scroll)
 	var fit_rows := func() -> void:
-		var top: float = 96.0
-		scroll.position = Vector2(0, top)
-		scroll.size = Vector2(content.size.x, maxf(0, content.size.y - top - SHOP_CLOSE_ZONE))
+		scroll.position = Vector2(0, SHOP_TOP)
+		scroll.size = Vector2(content.size.x, maxf(0, content.size.y - SHOP_TOP - SHOP_CLOSE_ZONE))
 	content.resized.connect(fit_rows)
 	scroll.tree_exiting.connect(func() -> void: content.resized.disconnect(fit_rows), CONNECT_ONE_SHOT)
 	fit_rows.call()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var grid_container := GridContainer.new()
 	grid_container.name = "ShopGrid"
-	grid_container.columns = 2 if content.size.x >= 600.0 else 1
+	grid_container.columns = 2 if content.size.x >= 620.0 else 1
 	grid_container.add_theme_constant_override("h_separation", 14)
-	grid_container.add_theme_constant_override("v_separation", 14)
+	grid_container.add_theme_constant_override("v_separation", 12)
 	grid_container.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(grid_container)
 	var item_icons := preload("res://scripts/ui/item_icons.gd")
-	var card_w: float = (content.size.x - 24.0 - 12.0 * (grid_container.columns - 1)) / grid_container.columns
+	var card_w: float = (content.size.x - 18.0 - 14.0 * (grid_container.columns - 1)) / grid_container.columns
 	var card_style: StyleBoxFlat = _CHROME.item_style()
+	var icon_bay_style := StyleBoxFlat.new()
+	icon_bay_style.bg_color = Color(ThemeProvider.COLOR_BG_DARK, 0.92)
+	icon_bay_style.border_color = Color(AntiSlopThemeDirector.COL_IRON_EDGE, 0.80)
+	icon_bay_style.set_border_width_all(1)
+	icon_bay_style.set_corner_radius_all(2)
+	icon_bay_style.set_content_margin_all(10.0)
 	for it in items:
-		## A panel sizes the card from its content and a vertical box places it: absolute child positions land one card width off under the
-		## right-to-left layout of Arabic (launches 21 to 23, CORRECTION_LOG 113).
 		var card_item := PanelContainer.new()
 		card_item.add_theme_stylebox_override("panel", card_style)
 		card_item.custom_minimum_size = Vector2(card_w, SHOP_ROW)
 		card_item.mouse_filter = Control.MOUSE_FILTER_PASS
 		grid_container.add_child(card_item)
-		var column := VBoxContainer.new()
-		column.add_theme_constant_override("separation", 6)
-		card_item.add_child(column)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		card_item.add_child(row)
+
+		var bay := PanelContainer.new()
+		bay.add_theme_stylebox_override("panel", icon_bay_style)
+		bay.custom_minimum_size = Vector2(64, 64)
+		bay.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(bay)
 		var icon_parent := Control.new()
 		icon_parent.custom_minimum_size = Vector2(42, 42)
 		icon_parent.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		icon_parent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		icon_parent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		column.add_child(icon_parent)
+		bay.add_child(icon_parent)
 		item_icons.draw_icon(icon_parent, SHOP_ICON.get(it.id, it.id), 42.0)
+
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		info.add_theme_constant_override("separation", 4)
+		row.add_child(info)
 		var name_lbl := Label.new()
 		name_lbl.text = it.get("desc", it.id)
-		name_lbl.add_theme_color_override("font_color", Color(0.847059, 0.835294, 0.8))
-		name_lbl.add_theme_font_size_override("font_size", 20)
-		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_lbl.add_theme_font_override("font", ThemeProvider.heading_font())
+		name_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
+		name_lbl.add_theme_font_size_override("font_size", 19)
+		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		column.add_child(name_lbl)
+		info.add_child(name_lbl)
 		var price: float = it.get("price_coins", 0)
-		# IAP-путь удалён — только монеты.
 		var pl := Label.new()
 		pl.text = str(int(price)) + LocalizationManager.t("SCR_MONET")
-		pl.add_theme_color_override("font_color", Color(0.788, 0.635, 0.290))
-		pl.add_theme_font_size_override("font_size", 20)
-		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		column.add_child(pl)
+		pl.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+		pl.add_theme_font_size_override("font_size", 16)
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.add_child(pl)
 		if not ShopService.is_owned(it.id):
 			_shop_prices.append({"label": pl, "price": int(price)})
-		var btn := _make_btn(tr("BUY"), Vector2.ZERO, Vector2(220, 44))
-		btn.custom_minimum_size = Vector2(220.0, UiScale.min_touch())
-		btn.add_theme_font_size_override("font_size", 22)
-		btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+		var btn := _make_btn(tr("BUY"), Vector2.ZERO, Vector2(124, 48))
+		btn.custom_minimum_size = Vector2(124.0, UiScale.min_touch())
+		btn.add_theme_font_size_override("font_size", 18)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		CraftThemeBridge.prepare_action(btn, CoinWallet.get_coins() >= int(price) and not ShopService.is_owned(it.id))
 		btn.pressed.connect(_on_buy.bind(it.id, btn))
-		column.add_child(btn)
+		row.add_child(btn)
 		if ShopService.is_owned(it.id):
 			_mark_owned(btn)
 	_tint_prices()

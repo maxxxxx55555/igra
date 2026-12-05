@@ -1,15 +1,17 @@
 extends RefCounted
-## Editorial horror menu composition: compact left typographic rail over soft gradient scrim,
-## leaving the live interactive lantern & wet puddle street artwork unobstructed.
+## Editorial horror main-menu composition:
+## Borderless typographic left rail over a soft nocturnal gradient scrim, leaving the
+## interactive wet-night lantern artwork unobstructed across the right two-thirds.
 
 
 static func install(screen: Control, column: VBoxContainer) -> void:
 	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
+	gradient.offsets = PackedFloat32Array([0.0, 0.34, 0.68, 1.0])
 	gradient.colors = PackedColorArray([
-		Color(0.0235294, 0.0588235, 0.0745098, 0.90),
-		Color(0.0235294, 0.0588235, 0.0745098, 0.42),
-		Color(0.0235294, 0.0588235, 0.0745098, 0.04),
+		Color(ThemeProvider.COLOR_BG_DARK, 0.88),
+		Color(ThemeProvider.COLOR_BG_DARK, 0.56),
+		Color(ThemeProvider.COLOR_BG_DARK, 0.14),
+		Color(ThemeProvider.COLOR_BG_DARK, 0.02),
 	])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
@@ -23,6 +25,28 @@ static func install(screen: Control, column: VBoxContainer) -> void:
 	screen.add_child(scrim)
 	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen.move_child(scrim, column.get_index())
+
+	# Crisp 46px sodium-amber rule directly under the wordmark for editorial anchoring.
+	var title := column.get_node_or_null("Title")
+	if title != null and column.get_node_or_null("MenuTitleRule") == null:
+		var rule_wrap := HBoxContainer.new()
+		rule_wrap.name = "MenuTitleRule"
+		rule_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rule_wrap.add_theme_constant_override("separation", 8)
+		var accent := ColorRect.new()
+		accent.color = ThemeProvider.COLOR_SODIUM
+		accent.custom_minimum_size = Vector2(46.0, 3.0)
+		accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rule_wrap.add_child(accent)
+		var hairline := ColorRect.new()
+		hairline.color = Color(ThemeProvider.COLOR_BORDER, 0.65)
+		hairline.custom_minimum_size = Vector2(140.0, 1.0)
+		hairline.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hairline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rule_wrap.add_child(hairline)
+		column.add_child(rule_wrap)
+		column.move_child(rule_wrap, title.get_index() + 1)
+
 	fit(screen, column)
 
 
@@ -30,35 +54,42 @@ static func fit(screen: Control, column: VBoxContainer) -> void:
 	if not screen.is_inside_tree() or screen.is_queued_for_deletion():
 		return
 	var viewport: Vector2 = screen.get_viewport_rect().size
-	var scale: float = clampf(viewport.y / 900.0, 0.65, 1.15)
+	var scale: float = clampf(viewport.y / 900.0, 0.68, 1.15)
 	var text_scale: float = SettingsManager.TEXT_SCALE[clampi(int(SettingsManager.get_setting("text_size", 1)), 0, 2)]
 	var inset: Vector4 = UiScale.insets(viewport)
-	var edge: float = maxf(28.0, viewport.x * 0.055)
+	var edge: float = maxf(36.0, viewport.x * 0.062)
 	var margin: float = edge + inset.x
 	var usable_width: float = viewport.x - margin - edge - inset.z
-	var usable_height: float = viewport.y - inset.y - inset.w - 40.0
-	# Sleek left-third editorial column (~340px scaled, never wide blocky bars eating the lantern!)
-	var width: float = minf(360.0 * scale, usable_width)
+	var usable_height: float = viewport.y - inset.y - inset.w - 48.0
+	var width: float = minf(380.0 * scale, usable_width)
 	column.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	column.add_theme_constant_override("separation", ceili(8.0 * scale))
+	column.add_theme_constant_override("separation", ceili(10.0 * scale))
+
 	var first_action_styled: bool = false
 	for child: Node in column.get_children():
 		if child is Button:
 			var button := child as Button
 			if button.visible and not first_action_styled:
-				ThemeProvider.style_control(button, &"primary")
+				CraftThemeBridge.prepare_editorial(button, true)
+				button.custom_minimum_size.y = maxf(52.0, 56.0 * scale)
+				button.add_theme_font_size_override("font_size", ceili(25.0 * scale * text_scale))
+				button.add_theme_font_override("font", ThemeProvider.heading_font())
 				first_action_styled = true
-			button.custom_minimum_size.y = maxf(48.0, 50.0 * scale)
-			button.add_theme_font_size_override("font_size", ceili(22.0 * scale * text_scale))
-			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			else:
+				CraftThemeBridge.prepare_editorial(button, false)
+				button.custom_minimum_size.y = maxf(48.0, 48.0 * scale)
+				button.add_theme_font_size_override("font_size", ceili(21.0 * scale * text_scale))
 		elif child is Label:
 			var label := child as Label
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			label.custom_minimum_size.x = 0.0
-			label.add_theme_font_size_override("font_size", ceili((56.0 if child.name == "Title" else 16.0) * scale * text_scale))
 			if child.name == "Title":
-				label.custom_minimum_size.y = 88.0 * scale
+				label.add_theme_font_size_override("font_size", ceili(64.0 * scale * text_scale))
+				label.custom_minimum_size.y = 84.0 * scale
+			else:
+				label.add_theme_font_size_override("font_size", ceili(16.0 * scale * text_scale))
+
 	var daily := column.get_node_or_null("DailyCard") as VBoxContainer
 	if daily != null:
 		daily.add_theme_constant_override("separation", ceili(3.0 * scale))
@@ -67,8 +98,9 @@ static func fit(screen: Control, column: VBoxContainer) -> void:
 				var label := child as Label
 				label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 				label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				label.add_theme_font_size_override("font_size", ceili(15.0 * scale * text_scale))
+				label.add_theme_font_size_override("font_size", ceili(14.0 * scale * text_scale))
+
 	column.size = Vector2(width, column.get_combined_minimum_size().y)
 	var fit_scale: float = minf(1.0, maxf(usable_height, 1.0) / maxf(column.size.y, 1.0))
 	column.scale = Vector2.ONE * fit_scale
-	column.position = Vector2(margin, maxf(inset.y + 20.0, inset.y + (usable_height - column.size.y * fit_scale) * 0.5))
+	column.position = Vector2(margin, maxf(inset.y + 24.0, inset.y + (usable_height - column.size.y * fit_scale) * 0.5))
