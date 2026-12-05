@@ -151,23 +151,23 @@ func _install_daily_card(vb: VBoxContainer) -> void:
 		card.name = "DailyCard"
 		card.add_theme_constant_override("separation", 2)
 		card.draw.connect(func() -> void:
-			card.draw_rect(Rect2(Vector2.ZERO, card.size), Color(ThemeProvider.COLOR_BG_DARK, 0.56))
+			card.draw_rect(Rect2(Vector2.ZERO, card.size), Color(ThemeProvider.COLOR_BG_DARK, 0.24))
 			card.draw_rect(Rect2(Vector2.ZERO, Vector2(2.0, card.size.y)), ThemeProvider.COLOR_SODIUM))
 		vb.add_child(card)
 		vb.move_child(card, 1)
 		var title := Label.new()
 		title.name = "Title"
-		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 		card.add_child(title)
 		var body := Label.new()
 		body.name = "Body"
-		body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		body.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 		card.add_child(body)
 		var streak := Label.new()
 		streak.name = "Streak"
-		streak.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		streak.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		streak.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 		card.add_child(streak)
 		for line: Label in [title, body, streak]:

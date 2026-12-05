@@ -302,7 +302,8 @@ func _build_ui() -> void:
 	card.offset_right = -36.0
 	card.offset_top = 28.0
 	card.offset_bottom = -28.0
-	card.add_theme_stylebox_override("panel", _make_panel_box(COL_BG_DARK, COL_BRONZE, 1, 4))
+	card.theme = CraftThemeBridge.build()
+	card.add_theme_stylebox_override("panel", _make_panel_box(COL_BG_DEEP, AntiSlopThemeDirector.COL_IRON_EDGE, 1, 2))
 	_overlay_root.add_child(card)
 
 	var vbox := VBoxContainer.new()
@@ -315,8 +316,9 @@ func _build_ui() -> void:
 
 	_title_lbl = Label.new()
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_lbl.add_theme_font_size_override("font_size", 20)
-	_title_lbl.add_theme_color_override("font_color", COL_AMBER)
+	_title_lbl.add_theme_font_override("font", ThemeProvider.wordmark_font())
+	_title_lbl.add_theme_font_size_override("font_size", 30)
+	_title_lbl.add_theme_color_override("font_color", COL_TEXT_MAIN)
 	header.add_child(_title_lbl)
 
 	_tab_city_btn = _make_action_btn(160.0, 56.0)
@@ -415,14 +417,28 @@ func _set_tab(tab_idx: int) -> void:
 	_redraw_all()
 
 
+func _make_editorial_tab_box(active: bool) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(AntiSlopThemeDirector.COL_IRON_DARK, 0.56) if active else Color.TRANSPARENT
+	sb.border_color = COL_AMBER if active else Color(AntiSlopThemeDirector.COL_IRON_EDGE, 0.40)
+	sb.border_width_bottom = 2 if active else 1
+	sb.content_margin_left = 14.0
+	sb.content_margin_right = 14.0
+	sb.content_margin_top = 8.0
+	sb.content_margin_bottom = 8.0
+	return sb
+
+
 func _update_tab_visuals() -> void:
 	var show_city: bool = (_active_tab == 1)
 	for b in _district_buttons:
 		b.visible = show_city
 	if _tab_city_btn != null:
-		_tab_city_btn.add_theme_stylebox_override("normal", _make_panel_box(COL_BG_DARK, COL_AMBER if show_city else COL_BRONZE, 2 if show_city else 1, 3))
+		_tab_city_btn.add_theme_stylebox_override("normal", _make_editorial_tab_box(show_city))
+		_tab_city_btn.add_theme_color_override("font_color", COL_AMBER if show_city else COL_TEXT_MUTED)
 	if _tab_district_btn != null:
-		_tab_district_btn.add_theme_stylebox_override("normal", _make_panel_box(COL_BG_DARK, COL_AMBER if (not show_city) else COL_BRONZE, 2 if (not show_city) else 1, 3))
+		_tab_district_btn.add_theme_stylebox_override("normal", _make_editorial_tab_box(not show_city))
+		_tab_district_btn.add_theme_color_override("font_color", COL_AMBER if (not show_city) else COL_TEXT_MUTED)
 	_position_city_buttons()
 
 
@@ -509,10 +525,7 @@ func _draw_full_map() -> void:
 		return
 	var rect: Rect2 = Rect2(Vector2.ZERO, _full_canvas.size)
 	if _active_tab == 0:
-		_full_canvas.draw_rect(rect, COL_FOG_UNSEEN, true)
-		var side: float = minf(rect.size.x, rect.size.y)
-		var sq := Rect2(rect.position + Vector2((rect.size.x - side) * 0.5, (rect.size.y - side) * 0.5), Vector2(side, side))
-		_draw_district_fog_view(_full_canvas, sq, false)
+		_draw_district_fog_view(_full_canvas, rect, false)
 	else:
 		_draw_city_progression_view(_full_canvas, rect)
 
@@ -522,7 +535,22 @@ func _draw_district_fog_view(canvas: Control, rect: Rect2, is_mini: bool) -> voi
 	var position_xz := _player_xz - Vector2(origin.x, origin.z)
 	var bounds := Rect2(_world_min - Vector2(origin.x, origin.z), _world_max - _world_min)
 	if is_mini:
-		bounds = Rect2(position_xz - Vector2.ONE * 36.0, Vector2.ONE * 72.0)
+		bounds = Rect2(position_xz - Vector2.ONE * 34.0, Vector2.ONE * 68.0)
+	else:
+		var cells: Dictionary = Cartography.charted_cells(String(DistrictManager.current_district))
+		if not cells.is_empty():
+			var charted := Rect2()
+			var first := true
+			for cell: Vector2i in cells:
+				var r := Rect2(Vector2(cell) * Cartography.CELL, Vector2.ONE * Cartography.CELL)
+				charted = r if first else charted.merge(r)
+				first = false
+			charted = charted.grow(10.0)
+			if _has_player_pose:
+				charted = charted.expand(position_xz)
+			var span: float = maxf(42.0, maxf(charted.size.x, charted.size.y))
+			var ctr := charted.get_center()
+			bounds = Rect2(ctr - Vector2.ONE * (span * 0.5), Vector2.ONE * span)
 	var pose := Vector3(position_xz.x, _player_yaw, position_xz.y) if _has_player_pose else Vector3.INF
 	_blueprint.draw(canvas, rect, bounds, 1.0 if is_mini else _zoom, Vector2.ZERO if is_mini else _pan, pose)
 
@@ -543,19 +571,20 @@ func _draw_city_progression_view(canvas: Control, rect: Rect2) -> void:
 		if _completed_districts.has(i):
 			pct = 100
 		progress.append(pct)
-	Style3OrganicCityMap.draw_city_map(canvas, rect, _current_district_idx + 1, progress, names, ThemeDB.fallback_font)
+	Style3OrganicCityMap.draw_city_map(canvas, rect, _current_district_idx + 1, progress, names, ThemeProvider.heading_font())
 	canvas.draw_rect(rect, Color(COL_BRONZE, 0.72), false, 1.0)
 
 
 func _make_action_btn(min_w: float, min_h: float) -> Button:
 	var b: Button = Button.new()
-	b.custom_minimum_size = Vector2(min_w, min_h)
+	b.custom_minimum_size = Vector2(min_w, maxf(48.0, min_h))
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 14)
+	b.add_theme_font_override("font", ThemeProvider.heading_font())
+	b.add_theme_font_size_override("font_size", 16)
 	b.add_theme_color_override("font_color", COL_TEXT_MAIN)
-	b.add_theme_stylebox_override("normal", _make_panel_box(COL_BG_DARK, COL_BRONZE, 1, 3))
-	b.add_theme_stylebox_override("hover", _make_panel_box(COL_BG_DARK, COL_AMBER, 1, 3))
-	b.add_theme_stylebox_override("pressed", _make_panel_box(COL_BG_DEEP, COL_AMBER, 2, 3))
+	b.add_theme_stylebox_override("normal", _make_editorial_tab_box(false))
+	b.add_theme_stylebox_override("hover", _make_editorial_tab_box(true))
+	b.add_theme_stylebox_override("pressed", _make_editorial_tab_box(true))
 	return b
 
 
