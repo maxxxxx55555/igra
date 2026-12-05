@@ -6,10 +6,11 @@ extends Node
 ## - Armed manholes stay shut until the player enters TRIGGER_RADIUS_M (7.5 m).
 ## - Sequence: 3 hollow cast-iron knocks from below (lid rattles + steam burst) ->
 ##   heavy lid flips & bounces onto nearby asphalt and stays there -> manhole stays permanently OPEN
-##   (player can descend into the well shaft!) -> one ambush mob leaps out onto the street,
-##   then resumes standard grounded pursuit.
+##   (player can descend into the well shaft!). If the player stays within EVADE_RADIUS_M,
+##   an ambush mob leaps out and resumes standard grounded pursuit.
 
 const TRIGGER_RADIUS_M: float = 7.5
+const EVADE_RADIUS_M: float = TRIGGER_RADIUS_M + 2.2
 const KNOCK_DURATION_SEC: float = 1.35
 const SFX_KNOCK: String = "res://assets/audio/sfx/interact/sfx_manhole_knock_metal.ogg"
 const SFX_BURST: String = "res://assets/audio/sfx/interact/sfx_manhole_burst_open.ogg"
@@ -196,7 +197,8 @@ func _burst_open_manhole(mh: Node3D, player: Node3D) -> void:
 		mh.call("open_well_permanently")
 	elif "open_well" in mh:
 		mh.set("open_well", true)
-	_launch_ambush_mob(mh.global_position, player.global_position)
+	if player.global_position.distance_squared_to(mh.global_position) <= EVADE_RADIUS_M * EVADE_RADIUS_M:
+		_launch_ambush_mob(mh.global_position, player.global_position)
 
 
 func _launch_ambush_mob(origin: Vector3, player_pos: Vector3) -> void:
