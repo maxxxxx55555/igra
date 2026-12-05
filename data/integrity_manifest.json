@@ -71,7 +71,7 @@
   "res://scripts/death_screen.gd": "456cbf71fa522a3a7b6ad277714c59fc865bf1ff9fce4fe3c8ce93005316ec3b",
   "res://scripts/district_manager.gd": "0b80b39098f9035c982b234d4c4453079f5756ef4612cfa3edfe7c3a3c732741",
   "res://scripts/document_pickup.gd": "cbbe8010937d74bcda55dc1a7d68945d88dda7030fd921e4c0efed64dc198f75",
-  "res://scripts/economy/coin_wallet.gd": "70f8aa4ee11b88761348072cec3df3c963dc6c7f3a5da4bb1d508873b427dc05",
+  "res://scripts/economy/coin_wallet.gd": "9fb5c496f8e894f5cd2470cece56cdac6b7a2cdbcb5596ecac9cb5f33645985d",
   "res://scripts/economy/rewards_manager.gd": "b7b47d432dd60ec27be5a4dccf6f1e8b55674baff837ccb92c30c2bd2ec83bd5",
   "res://scripts/economy/shop_item.gd": "4627c97483accdd50f46412c3720b16af6677cb5397b0a366de3a7929ac6a293",
   "res://scripts/economy/shop_service.gd": "3da2f7f6e482eb1085ab3c8c1adc7c483561084ce6c93a90149435b6e0458a49",
