@@ -1,7 +1,8 @@
 # Android adaptive icon — export layers
 
 Two layers, both 1080x1080, derived deterministically from the menu art
-`assets/ui/menu_city.png` (Gemini, `docs/ASSET_LICENSES.md`) by
+`assets/art/menu_bg.webp`, with `assets/ui/menu_city.png` as the fallback
+(see `docs/ASSET_LICENSES.md`), using
 `tools/gen_adaptive_icon.py`, which also writes the three 512 icons
 (`store/icon-512.png`, `assets/store/play_icon_512.png`,
 `assets/ui/icon.png`) from the same picture:
