@@ -51,6 +51,9 @@ func apply_all() -> void:
 	for fl in get_tree().get_nodes_in_group("flashlight"):
 		if fl.has_method("mark_cone_dirty"):
 			fl.mark_cone_dirty()
+	for player: Node in get_tree().get_nodes_in_group("player"):
+		if player.has_method("refresh_shop_flashlight_upgrades"):
+			player.refresh_shop_flashlight_upgrades()
 func apply(upgrade_id: StringName) -> bool:
 	if _applied.get(upgrade_id, false) or not UPGRADE_TABLE.has(upgrade_id):
 		return false
