@@ -94,7 +94,7 @@ All 11 districts ship complete — story, lore and endings included. No
 paywalled content, no season pass. Fully offline: this blackout is a
 survival game, and the story is yours to drive.
 
-Play without ads or in-app purchases. Progress and settings stay on your device.
+Play without in-app purchases. Claim supplies on the map. Android players can choose to watch an ad for coins when online. Progress and settings stay on your device.
 
 Made with AI help: part of the music (Google Lyria), the painted menu, screen backdrops, city map and district cards, some of the in-game textures and the key art of this store page are AI-generated.
 ```
@@ -153,7 +153,7 @@ Made with AI help: part of the music (Google Lyria), the painted menu, screen ba
 платного контента и сезонных пропусков. Полностью офлайн: этот
 блэкаут — игра на выживание, где историю ведёшь ты.
 
-Играй без рекламы и внутриигровых покупок. Прогресс и настройки остаются на устройстве.
+Играй без внутриигровых покупок. Получай припасы на карте. На Android при наличии интернета можно по желанию посмотреть рекламу за монеты. Прогресс и настройки остаются на устройстве.
 
 Сделано с помощью ИИ: часть музыки (Google Lyria), нарисованные меню, фоны экранов, карта города и карточки районов, часть игровых текстур и ключевая графика этой страницы созданы ИИ.
 ```
@@ -209,9 +209,9 @@ story-driven, survival game, offline horror game, flashlight game.
 
 ## Data safety
 
-- Data collected or shared: No. Contains ads: No.
-- The game sends no network requests. Progress and settings stay on the device.
-- Android requests `ACCESS_NETWORK_STATE` and `VIBRATE`. The release has no internet permission or ad SDK.
+- Android contains optional rewarded ads. Google AdMob may collect and share IP-derived approximate location, app interactions, diagnostics and device identifiers.
+- Gameplay works offline. Progress and settings stay on the device.
+- Android requests `ACCESS_NETWORK_STATE`, `INTERNET` and `VIBRATE`. AdMob ad requests start after the player chooses to watch an ad.
 - Store privacy policy: [English and Russian](https://maxxxxx55555.github.io/igra/privacy-policy.html).
 
 ---

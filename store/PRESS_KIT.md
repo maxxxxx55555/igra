@@ -10,7 +10,7 @@ Spoiler ceiling: the first three districts and the lit power station; no ending 
 - **Short description:** Restore the light. Stealth horror FPS where every streetlight is life.
 - **Genre:** stealth-horror first-person shooter, single player, offline
 - **Platforms:** Android (touch controls, double-tap dodge) and PC (keyboard and mouse); one game, one save format, export and import between devices, no account, no server
-- **Price:** free; no ads and no purchases in this build (`store/IARC_ANSWERS.md`, `docs/PRIVACY_AUDIT.md`)
+- **Price:** free; no in-app purchases; Android offers optional rewarded ads on the map (`store/IARC_ANSWERS.md`, `docs/PRIVACY_AUDIT.md`)
 - **Engine:** Godot (MIT licence), the `gl_compatibility` renderer
 - **Age rating:** an estimate of PEGI 16 / ESRB Teen; the rating is issued by IARC after the owner answers the questionnaire (`store/IARC_ANSWERS.md`)
 - **Languages:** 2
