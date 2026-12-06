@@ -1724,5 +1724,13 @@
   "ITEM_RAG_CLOTH": "Cleaning Rag",
   "ITEM_RAG_DESC": "Damp cotton cloth. Wipes rain droplets off your lens.",
   "HINT_WIPE_LENS": "Press G or use a Cleaning Rag from inventory to wipe rain off your lens.",
-  "HINT_MANHOLE_AMBUSH": "Listen for iron knocks under street manholes — creatures can burst the lid open."
+  "HINT_MANHOLE_AMBUSH": "Listen for iron knocks under street manholes — creatures can burst the lid open.",
+  "MAP_SUPPLY_UNAVAILABLE": "Supply bonus unavailable",
+  "MAP_SUPPLY_COOLDOWN": "Next supply · %02d:%02d:%02d",
+  "MAP_SUPPLY_CLAIM": "Claim supplies · +%d coins",
+  "MAP_AD_WAIT": "Rewarded ad in progress",
+  "MAP_AD_LIMIT": "Ad bonus limit reached",
+  "MAP_AD_WATCH": "Watch ad · +%d coins (%d left)",
+  "MAP_AD_PRIVACY": "Ad privacy",
+  "MAP_BONUS_CREDITED": "Bonus credited · +%d coins"
 }

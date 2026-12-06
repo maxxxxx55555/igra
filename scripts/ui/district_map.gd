@@ -60,7 +60,7 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = LocalizationManager.t("MAP_TITLE")
 	title.add_theme_font_override("font", ThemeProvider.wordmark_font())
-	title.add_theme_font_size_override("font_size", 36)
+	title.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_HUGE)
 	title.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
 	title_box.add_child(title)
 	_captions["MAP_TITLE"] = title
@@ -85,9 +85,11 @@ func _ready() -> void:
 	_canvas.gui_input.connect(_on_canvas_input)
 	root.add_child(_canvas)
 
+	var controls := PanelContainer.new()
+	root.add_child(controls)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	root.add_child(row)
+	controls.add_child(row)
 
 	for spec: Array in [
 		["MAP_ZOOM_IN", func() -> void: _zoom_by(1.25)],

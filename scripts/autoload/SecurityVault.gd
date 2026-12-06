@@ -13,6 +13,7 @@ const APP_PEPPER := "TLS_2026_NA_SODIUM_ARC_9F3A7C1E"
 const LIMIT := 4 * 1024 * 1024
 const HEADER := 36 # LSV1, 16-byte salt, 16-byte IV
 const TAG := 32
+const WALLET_BALANCE_KEY: StringName = &"runtime_coin_wallet_balance"
 const CORE_INT_KEYS := [&"coins", &"skill_points"]
 const CORE_FLOAT_KEYS := [&"battery", &"warmth", &"health"]
 
@@ -193,6 +194,10 @@ func _valid_save(data: Dictionary) -> bool:
 
 
 func _valid_bonus_ledger(value: Variant) -> bool:
+	if not (value is Dictionary):
+		return false
+	if value.get("version") == 2:
+		return _valid_map_bonus_ledger(value)
 	if not (value is Dictionary) or value.size() != 9:
 		return false
 	for key in ["version", "last_claim_utc", "max_seen_utc", "utc_day", "daily_count"]:
@@ -213,6 +218,33 @@ func _valid_bonus_ledger(value: Variant) -> bool:
 	if value.last_claim_utc == 0:
 		return receipt.is_empty() and value.daily_count == 0 and not value.revive_used and not value.battery_used
 	return value.daily_count >= 1 and receipt.length() == 32 and receipt.is_valid_hex_number(false) and receipt == receipt.to_lower()
+
+
+func _valid_map_bonus_ledger(ledger: Dictionary) -> bool:
+	if ledger.size() != 8 or not (ledger.version is int):
+		return false
+	for key: String in ["max_seen_utc", "last_supply_utc", "boot_elapsed_ms"]:
+		if not (ledger.get(key) is int) or ledger[key] < 0:
+			return false
+	if not (ledger.get("boot_count") is int) or ledger.boot_count < -1:
+		return false
+	if ledger.last_supply_utc > ledger.max_seen_utc:
+		return false
+	var times: Variant = ledger.get("ad_claim_times")
+	if not (times is Array) or times.size() > 3:
+		return false
+	var prior := 0
+	for stamp: Variant in times:
+		if not (stamp is int) or stamp <= 0 or stamp < prior or stamp > ledger.max_seen_utc:
+			return false
+		prior = stamp
+	var run_id: Variant = ledger.get("run_id")
+	var receipt: Variant = ledger.get("last_claim_id")
+	return _is_hex_id(run_id, 16) and _is_hex_id(receipt, 32)
+
+
+func _is_hex_id(value: Variant, length: int) -> bool:
+	return value is String and value.length() == length and value.is_valid_hex_number(false) and value == value.to_lower()
 
 
 func bonus_ledger() -> Dictionary:
@@ -238,7 +270,7 @@ func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
 	if save_rejected or (_cached_save.has("bonus_ledger") and not _ledger_matches_disk()):
 		return ERR_FILE_CORRUPT
 	var payload := _cached_save.duplicate(true)
-	payload["coins"] = maxi(0, get_guarded_int(&"coins"))
+	payload["coins"] = get_guarded_int(WALLET_BALANCE_KEY, get_guarded_int(&"coins"))
 	payload["skill_points"] = maxi(0, get_guarded_int(&"skill_points"))
 	for k: Variant in data:
 		payload[String(k)] = data[k]
@@ -260,6 +292,8 @@ func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
 	var error := OK if write_checkpoint(SAVE, plain) else ERR_FILE_CANT_WRITE
 	if error == OK:
 		_cached_save = payload.duplicate(true)
+		if data.has("coins"):
+			set_guarded_int(WALLET_BALANCE_KEY, int(payload.coins))
 		for k: StringName in CORE_INT_KEYS:
 			if data.has(k):
 				set_guarded_int(k, int(payload[k]))
@@ -335,6 +369,7 @@ func load_game() -> Dictionary:
 		_cached_save = loaded.duplicate(true)
 		return loaded
 	set_guarded_int(&"coins", int(loaded.get("coins", 0)))
+	set_guarded_int(WALLET_BALANCE_KEY, int(loaded.get("coins", 0)))
 	set_guarded_int(&"skill_points", int(loaded.get("skill_points", 0)))
 	var v_ints: Variant = loaded.get("vault_ints", {})
 	if typeof(v_ints) == TYPE_DICTIONARY:

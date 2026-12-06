@@ -1,0 +1,9 @@
+{
+  "test_mode": true,
+  "android_app_id": "ca-app-pub-3940256099942544~3347511713",
+  "android_rewarded_unit_id": "ca-app-pub-3940256099942544/5224354917",
+  "supply_cooldown_sec": 43200,
+  "supply_reward_coins": 150,
+  "ad_reward_coins": 200,
+  "max_ad_bonuses_per_12h": 3
+}

@@ -5,17 +5,17 @@ signal purchase_failed(reason: String)
 var coins: int = 0
 # The legacy vault key caps coins at 999. Guard the full live wallet separately
 # so ordinary balances above 999 remain spendable without changing the vault format.
-const WALLET_BALANCE_KEY: StringName = &"runtime_coin_wallet_balance"
+const WALLET_BALANCE_KEY: StringName = SecurityVault.WALLET_BALANCE_KEY
 func _ready() -> void:
 	SecurityVault.load_game()
 	# The vault is the guarded mirror of the wallet. A vault written by an
 	# earlier session wins; a fresh profile keeps the scene's start_coins.
-	coins = clampi(SecurityVault.get_guarded_int(&"coins", start_coins), 0, MAX_COINS) if SecurityVault.last_load_error == OK else start_coins
+	coins = clampi(SecurityVault.get_guarded_int(WALLET_BALANCE_KEY, start_coins), 0, MAX_COINS) if SecurityVault.last_load_error == OK else start_coins
 	_guard()
 	coins_changed.emit(coins)
 
 func _reconcile_ram_with_vault() -> void:
-	var vault_coins: int = clampi(SecurityVault.get_guarded_int(&"coins", coins), 0, MAX_COINS)
+	var vault_coins: int = clampi(SecurityVault.get_guarded_int(&"coins", 0), 0, MAX_COINS)
 	vault_coins = clampi(SecurityVault.get_guarded_int(WALLET_BALANCE_KEY, vault_coins), 0, MAX_COINS)
 	if coins > vault_coins or coins < 0 or coins > MAX_COINS:
 		coins = vault_coins
@@ -49,6 +49,10 @@ func try_spend(amount: int) -> bool:
 	_guard()
 	coins_changed.emit(coins)
 	return true
+func guarded_balance() -> int:
+	_reconcile_ram_with_vault()
+	return coins
+
 ## The vault already committed this value with the matching bonus receipt.
 func apply_saved_balance(balance: int) -> void:
 	coins = clampi(balance, 0, MAX_COINS)

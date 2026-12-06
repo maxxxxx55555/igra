@@ -128,7 +128,7 @@ jobs:
       - name: Install Android SDK packages
         if: env.HAS_KEYSTORE == 'true'
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'platforms;android-36' 'build-tools;36.1.0'
       - name: Sign and verify Android packages
         if: env.HAS_KEYSTORE == 'true'
         env:
@@ -143,17 +143,20 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
           unset ANDROID_KEYSTORE_B64
           test -s "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
-          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          sdk="$ANDROID_HOME/build-tools/36.1.0"
           output="$RUNNER_TEMP/packages/TheLastStreetlight-${TAG}-vc21"
-          godot --headless --path . --export-release "Release APK" "$RUNNER_TEMP/export.apk"
-          "$sdk/zipalign" -p -f 4 "$RUNNER_TEMP/export.apk" "$RUNNER_TEMP/aligned.apk"
-          "$sdk/apksigner" sign --ks "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" \
-            --ks-key-alias "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" \
-            --ks-pass env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD --key-pass env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD \
-            --v4-signing-enabled false --out "$output.apk" "$RUNNER_TEMP/aligned.apk"
+          python tools/release/prepare_rewarded_android.py "$HOME/.local/share/godot/export_templates/4.7.stable/android_source.zip"
+          godot --headless --path . --install-android-build-template --export-release "Release APK" "$output.apk"
           "$sdk/zipalign" -c -v 4 "$output.apk"
           "$sdk/apksigner" verify --print-certs "$output.apk"
-          godot --headless --path . --install-android-build-template --export-release "Android" "$output.aab"
+          "$sdk/aapt" dump permissions "$output.apk" > "$RUNNER_TEMP/android-permissions.log"
+          grep -F 'android.permission.INTERNET' "$RUNNER_TEMP/android-permissions.log"
+          if grep -E 'com\.google\.android\.gms\.permission\.AD_ID|android\.permission\.ACCESS_ADSERVICES_' "$RUNNER_TEMP/android-permissions.log"; then
+            exit 1
+          fi
+          "$sdk/aapt" dump xmltree "$output.apk" AndroidManifest.xml > "$RUNNER_TEMP/android-manifest.log"
+          grep -F 'org.godotengine.plugin.v2.MapRewardAds' "$RUNNER_TEMP/android-manifest.log"
+          godot --headless --path . --export-release "Android" "$output.aab"
           jarsigner -J-Duser.language=en -J-Duser.country=US -verify -verbose -certs -strict \
             -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" -storepass:env GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD \
             "$output.aab" "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" > "$RUNNER_TEMP/jarsigner.log"

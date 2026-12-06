@@ -11,7 +11,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCAN = ["data/i18n/en.json", "data/i18n/ru.json", "scripts", "scenes", "addons", "android/plugins", "project.godot", "export_presets.cfg", "android/build/build.gradle", "android/build/AndroidManifest.xml"]
+SCAN = ["data/i18n/en.json", "data/i18n/ru.json", "scripts", "scenes", "addons", "android/plugins", "android/rewarded", "project.godot", "export_presets.cfg", "android/build/build.gradle", "android/build/AndroidManifest.xml"]
 SKIP = ("scripts/tools/", "scenes/tools/", "android/build/build/")
 SUFFIXES = {".gd", ".tscn", ".cfg", ".godot", ".xml", ".gradle", ".gdextension", ".java", ".kt", ".gdap"}
 PATTERNS = {
@@ -21,7 +21,7 @@ PATTERNS = {
     "upnp": r"UPNP",
     "url": r"https?://",
     "analytics": r"[Ff]irebase|[Cc]rashlytics|[Aa]nalytics|Sentry|AppsFlyer",
-    "ads": r"(?i:AppLovin|AdService|AdMob|CrazyGames|com\.google\.android\.gms\.ads|com\.google\.android\.gms\.permission\.AD_ID)",
+    "ads": r"(?i:AppLovin|AdService|AdMob|CrazyGames|com\.google\.android\.gms\.ads|com\.google\.android\.gms\.permission\.AD_ID|play-services-ads|user-messaging-platform)",
     "local connection": r"AndroidRuntime|IP\.get_local_interfaces|JavaScriptBridge",
     "integrity": r"play_integrity|PlayIntegrity",
     "platform": r"OS\.shell_open|OS\.execute|JavaClassWrapper",
@@ -36,6 +36,9 @@ ROWS = [
     ("socket", "scripts/multiplayer/lan_discovery.gd", "INACTIVE", "UDP on the local network to list games, started by the unreachable lobby only"),
     ("integrity", "project.godot", "STUB", "the PlayIntegrityService autoload; no Play Integrity API call exists without a provider"),
     ("platform", "scripts/systems/integrity_guard.gd", "ACTIVE", "JavaClassWrapper reads android.os.Debug.isDebuggerConnected() on the device: a local check, nothing leaves the device"),
+    ("ads", "android/rewarded/MapRewardAds.java", "PLAYER-INITIATED", "a validated Android connection and a Map tap start Google consent and a rewarded ad; the SDK may collect and share data"),
+    ("ads", "android/rewarded/manifest-entries.xml", "BUILD-TIME", "registers the app ID and bridge, delays measurement and removes AD_ID"),
+    ("ads", "android/rewarded/dependencies.gradle", "BUILD-TIME", "pins the Google Mobile Ads and consent libraries packaged into both Android exports"),
     ("url", "android/build/build.gradle", "BUILD-TIME", "the repositories the Gradle build downloads its libraries from; not part of the running game"),
 ]
 
@@ -94,8 +97,8 @@ def android_options():
     config = configparser.ConfigParser(interpolation=None)
     config.read(ROOT / "export_presets.cfg", encoding="utf-8")
     android = [s for s in config.sections() if config[s].get("platform") == '"Android"']
-    if not android:
-        raise ValueError("No Android export preset")
+    if {config[s].get("name") for s in android} != {'"Android"', '"Release APK"'} or len(android) != 2:
+        raise ValueError("Expected the Android AAB and Release APK presets")
     return [(s, config[s + ".options"]) for s in android]
 
 
@@ -106,18 +109,36 @@ def permissions():
 
 
 def export_findings():
-    expected = {"permissions/access_network_state": "true", "permissions/internet": "false",
-                "gradle_build/plugins_enabled": "PackedStringArray()"}
+    expected = {
+        "permissions/access_network_state": "true",
+        "permissions/internet": "true",
+        "gradle_build/use_gradle_build": "true",
+        "gradle_build/android_source_template": '"res://build/rewarded_android_source.zip"',
+        "gradle_build/plugins_enabled": "PackedStringArray()",
+    }
     problems = []
     for name, options in android_options():
         problems += ["%s: requires %s=%s" % (name, key, value)
                      for key, value in expected.items() if options.get(key) != value]
-    if permissions() != ["access_network_state", "vibrate"]:
+    if permissions() != ["access_network_state", "internet", "vibrate"]:
         problems.append("Unexpected Android permissions: %s" % permissions())
     for directory in ("android/plugins", "addons"):
         for path in (ROOT / directory).rglob("*"):
-            if path.is_file() and path.suffix != ".uid" and re.search(r"applovin|admob|crazygames", path.as_posix(), re.I):
+            if path.is_file() and path.suffix != ".uid" and re.search(r"applovin|admob|crazygames|play.services.ads", path.as_posix(), re.I):
                 problems.append("Ad SDK artifact: %s" % path.relative_to(ROOT))
+    native = ROOT / "android/rewarded"
+    manifest = (native / "manifest-entries.xml").read_text(encoding="utf-8")
+    private_ad_permissions = (
+        "com.google.android.gms.permission.AD_ID",
+        "android.permission.ACCESS_ADSERVICES_AD_ID",
+        "android.permission.ACCESS_ADSERVICES_ATTRIBUTION",
+        "android.permission.ACCESS_ADSERVICES_TOPICS",
+    )
+    for permission in private_ad_permissions:
+        if f'android:name="{permission}" tools:node="remove"' not in manifest:
+            problems.append(f"Android ad template must remove {permission}")
+    if not re.search(r'android:name="com\.google\.android\.gms\.ads\.DELAY_APP_MEASUREMENT_INIT"\s+android:value="true"', manifest):
+        problems.append("Android ad template must delay SDK measurement initialization")
     return problems
 
 
@@ -140,12 +161,17 @@ def write(path, found):
         "",
         table(found),
         "",
-        "Absent (zero hits in the searched paths): HTTPRequest, HTTPClient, WebSocketPeer, TCP clients, Firebase, Crashlytics and any analytics SDK. Credits contain inert attribution URLs; they initiate no network traffic.",
+        "The game has no first-party telemetry client. Google Mobile Ads and consent are optional Android services initiated from the Map. Google may process IP addresses, app interactions, diagnostics and device identifiers. Credits links are inert.",
         "",
-        "Android permissions the export asks for (`export_presets.cfg`): " + ", ".join("`%s`" % p for p in perms) + ". The release is offline: ACCESS_NETWORK_STATE permits a local Wi-Fi transport check. INTERNET and Android SDK plugins are disabled. Vibration supports touch-control haptics.",
+        "Android permissions the export asks for (`export_presets.cfg`): " + ", ".join("`%s`" % p for p in perms) + ". Gameplay runs offline. Android uses ACCESS_NETWORK_STATE to check for validated internet and INTERNET for optional AdMob rewarded ads and Google consent. Vibration supports touch-control haptics.",
         "",
-        "Status words: ACTIVE runs in every session and stays on the device; INACTIVE is code that no screen or build reaches; STUB is a path that has no provider and does nothing;",
+        "Status words: ACTIVE is a local check; PLAYER-INITIATED requires a player action and may contact the service; INACTIVE is code that no screen or build reaches; STUB is a path that has no provider and does nothing;",
         "BUILD-TIME is not in the running game. The lobby (`scenes/ui/lobby.tscn`, `scripts/ui/lobby_menu.gd`) is named by no other file of `scripts/`, `scenes/` or `project.godot`.",
+        "",
+        "For Android builds, run `python tools/release/prepare_rewarded_android.py /path/to/android_source.zip` against the matching Godot export template, then install the custom template when exporting. Both the APK and AAB use it.",
+        "",
+        "The checked-in configuration uses Google test IDs. Live serving requires the publisher’s own application and rewarded ad unit IDs, an AdMob consent message where applicable, Android device testing, and matching store disclosures.",
+        "The game uses local signed reward receipts and a guarded wallet. A same-boot Android clock cross-check also uses elapsed time. There is no server-side reward verification.",
     ]
     pathlib.Path(path).write_text("\n".join(body) + "\n", encoding="utf-8", newline="\n")
 

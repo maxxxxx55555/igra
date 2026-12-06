@@ -82,6 +82,11 @@ var _full_canvas: Control = null
 var _legend_lbl: Label = null
 var _info_lbl: Label = null
 var _district_buttons: Array[Button] = []
+var _map_card: PanelContainer
+var _supply_button: Button
+var _ad_button: Button
+var _ad_privacy_button: Button
+var _bonus_poll: Timer
 
 
 func _ready() -> void:
@@ -89,6 +94,8 @@ func _ready() -> void:
 	layer = 95
 	add_to_group(&"progressive_map")
 	_build_ui()
+	MapBonuses.changed.connect(_refresh_bonus_controls)
+	LocalizationManager.language_changed.connect(_on_language_changed)
 	_layout_safe_area()
 	if get_viewport() != null and not get_viewport().size_changed.is_connected(_layout_safe_area):
 		get_viewport().size_changed.connect(_layout_safe_area)
@@ -102,6 +109,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _is_full_open:
+		MapBonuses.cancel_unshown_ad()
 	if EventBus.hud_visibility_changed.is_connected(_on_hud_vis_changed):
 		EventBus.hud_visibility_changed.disconnect(_on_hud_vis_changed)
 	if EventBus.game_state_changed.is_connected(_on_game_state_changed):
@@ -199,6 +208,8 @@ func open_full_map(default_tab: int = 0) -> void:
 	if EventBus != null and EventBus.has_signal(&"hud_visibility_changed"):
 		EventBus.hud_visibility_changed.emit(false)
 	_update_tab_visuals()
+	_refresh_bonus_controls()
+	_bonus_poll.start()
 	refresh_localization()
 	_redraw_all()
 	map_opened.emit()
@@ -206,6 +217,8 @@ func open_full_map(default_tab: int = 0) -> void:
 
 func close_full_map() -> void:
 	_is_full_open = false
+	_bonus_poll.stop()
+	MapBonuses.cancel_unshown_ad()
 	UIManager._open_blocking.erase(&"progressive_map")
 	if not UIManager.is_hud_blocked():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -296,6 +309,7 @@ func _build_ui() -> void:
 	_overlay_root.add_child(dim)
 
 	var card := PanelContainer.new()
+	_map_card = card
 	card.name = "MapModalCard"
 	card.set_anchors_preset(Control.PRESET_FULL_RECT)
 	card.offset_left = 36.0
@@ -317,7 +331,7 @@ func _build_ui() -> void:
 	_title_lbl = Label.new()
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_lbl.add_theme_font_override("font", ThemeProvider.wordmark_font())
-	_title_lbl.add_theme_font_size_override("font_size", 30)
+	_title_lbl.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_HUGE)
 	_title_lbl.add_theme_color_override("font_color", COL_TEXT_MAIN)
 	header.add_child(_title_lbl)
 
@@ -359,14 +373,92 @@ func _build_ui() -> void:
 	vbox.add_child(footer)
 
 	_info_lbl = Label.new()
-	_info_lbl.add_theme_font_size_override("font_size", 15)
+	_info_lbl.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_BODY)
 	_info_lbl.add_theme_color_override("font_color", COL_TEXT_MAIN)
 	footer.add_child(_info_lbl)
 
 	_legend_lbl = Label.new()
-	_legend_lbl.add_theme_font_size_override("font_size", 12)
+	_legend_lbl.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_SMALL)
 	_legend_lbl.add_theme_color_override("font_color", COL_TEXT_MUTED)
 	footer.add_child(_legend_lbl)
+	_build_bonus_controls(vbox)
+
+
+func _build_bonus_controls(parent: VBoxContainer) -> void:
+	var tray := PanelContainer.new()
+	tray.add_theme_stylebox_override("panel", _make_panel_box(COL_BG_DARK, COL_BRONZE, 1, 2))
+	parent.add_child(tray)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 10)
+	tray.add_child(actions)
+
+	_supply_button = _make_action_btn(0.0, 56.0)
+	_supply_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_supply_button.pressed.connect(_claim_supply)
+	actions.add_child(_supply_button)
+
+	_ad_button = _make_action_btn(0.0, 56.0)
+	_ad_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ad_button.pressed.connect(_watch_ad)
+	_ad_button.hide()
+	actions.add_child(_ad_button)
+
+	_ad_privacy_button = _make_action_btn(0.0, 56.0)
+	_ad_privacy_button.pressed.connect(MapBonuses.show_privacy_options)
+	_ad_privacy_button.hide()
+	actions.add_child(_ad_privacy_button)
+
+	_bonus_poll = Timer.new()
+	_bonus_poll.wait_time = 1.0
+	_bonus_poll.timeout.connect(_refresh_bonus_controls)
+	add_child(_bonus_poll)
+
+
+func _on_language_changed(_language: String) -> void:
+	refresh_localization()
+	_refresh_bonus_controls()
+
+
+func _refresh_bonus_controls() -> void:
+	if not _is_full_open:
+		return
+	var wait := MapBonuses.supply_wait()
+	_supply_button.disabled = wait != 0
+	if wait < 0:
+		_supply_button.text = LocalizationManager.t("MAP_SUPPLY_UNAVAILABLE")
+	elif wait > 0:
+		_supply_button.text = LocalizationManager.tf("MAP_SUPPLY_COOLDOWN", [wait / 3600, (wait % 3600) / 60, wait % 60])
+	else:
+		_supply_button.text = LocalizationManager.tf("MAP_SUPPLY_CLAIM", [MapBonuses.supply_coins()])
+
+	var ad_online := MapBonuses.online_offer()
+	var slots := MapBonuses.ad_slots() if ad_online else 0
+	var pending := MapBonuses.ad_in_progress()
+	_ad_button.visible = ad_online
+	_ad_button.disabled = slots <= 0 or pending
+	if pending:
+		_ad_button.text = LocalizationManager.t("MAP_AD_WAIT")
+	elif slots <= 0:
+		_ad_button.text = LocalizationManager.t("MAP_AD_LIMIT")
+	else:
+		_ad_button.text = LocalizationManager.tf("MAP_AD_WATCH", [MapBonuses.ad_coins(), slots])
+	_ad_privacy_button.text = LocalizationManager.t("MAP_AD_PRIVACY")
+	_ad_privacy_button.visible = MapBonuses.privacy_options_available()
+	_ad_privacy_button.disabled = pending
+
+
+func _claim_supply() -> void:
+	if MapBonuses.claim_supply():
+		EventBus.toast_requested.emit(LocalizationManager.tf("MAP_BONUS_CREDITED", [MapBonuses.supply_coins()]), "success")
+	else:
+		EventBus.toast_requested.emit(LocalizationManager.t("MAP_SUPPLY_UNAVAILABLE"), "danger")
+	_refresh_bonus_controls()
+
+
+func _watch_ad() -> void:
+	if MapBonuses.online_offer():
+		MapBonuses.watch_ad()
+	_refresh_bonus_controls()
 
 
 func _layout_safe_area() -> void:
@@ -377,6 +469,11 @@ func _layout_safe_area() -> void:
 
 
 func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
+	if _map_card != null:
+		_map_card.offset_left = maxf(26.0, inset.x + 12.0)
+		_map_card.offset_top = maxf(24.0, inset.y + 12.0)
+		_map_card.offset_right = -maxf(26.0, inset.z + 12.0)
+		_map_card.offset_bottom = -maxf(24.0, inset.w + 12.0)
 	var sf: float = clampf(vp_size.y / 720.0, 0.78, 1.25)
 	var d: float = roundf(134.0 * sf)
 	var pause_reserve: float = 68.0
@@ -611,6 +708,8 @@ func _on_hud_vis_changed(shown: bool) -> void:
 	_sync_minimap_visibility()
 
 func _on_game_state_changed(_state: int) -> void:
+	if _is_full_open and not GameManager.is_playing():
+		close_full_map()
 	_sync_minimap_visibility()
 
 func _sync_minimap_visibility() -> void:

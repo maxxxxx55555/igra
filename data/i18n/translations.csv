@@ -1737,3 +1737,11 @@ ITEM_RAG_CLOTH,Cleaning Rag,Тряпка для стекла
 ITEM_RAG_DESC,Damp cotton cloth. Wipes rain droplets off your lens.,Влажная хлопковая тряпка. Стирает капли дождя с объектива.
 HINT_WIPE_LENS,Press G or use a Cleaning Rag from inventory to wipe rain off your lens.,"Нажмите G или используйте тряпку из инвентаря, чтобы протереть экран от дождя."
 HINT_MANHOLE_AMBUSH,Listen for iron knocks under street manholes — creatures can burst the lid open.,Прислушивайтесь к стуку под люками — оттуда может вырваться существо.
+MAP_SUPPLY_UNAVAILABLE,Supply bonus unavailable,Припасы недоступны
+MAP_SUPPLY_COOLDOWN,Next supply · %02d:%02d:%02d,Следующие припасы · %02d:%02d:%02d
+MAP_SUPPLY_CLAIM,Claim supplies · +%d coins,Получить припасы · +%d монет
+MAP_AD_WAIT,Rewarded ad in progress,Реклама с наградой
+MAP_AD_LIMIT,Ad bonus limit reached,Лимит наград за рекламу
+MAP_AD_WATCH,Watch ad · +%d coins (%d left),Смотреть рекламу · +%d монет (осталось %d)
+MAP_AD_PRIVACY,Ad privacy,Настройки рекламы
+MAP_BONUS_CREDITED,Bonus credited · +%d coins,Начислено · +%d монет

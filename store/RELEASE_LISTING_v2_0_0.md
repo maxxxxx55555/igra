@@ -22,7 +22,7 @@ Last Streetlight
 
 В темноте встречаются 11 типов врагов, включая Архитектора. Собирайте материалы, создавайте снаряжение и улучшайте фонарик на верстаке. Пять слоёв адаптивной музыки меняются вместе с уровнем опасности. Откройте 5 концовок, заработайте 31 достижение и попробуйте 58 ежедневных испытаний. После финала открывается New Game+.
 
-На экранах паузы и итогов — панели из дымчатого стекла. Стук металла и шум дождя слышны без резких скачков громкости. Одиночная игра работает без интернета на русском или английском языке. Сохранения зашифрованы на устройстве. Рекламы и встроенных покупок нет.
+На экранах паузы и итогов — панели из дымчатого стекла. Стук металла и шум дождя слышны без резких скачков громкости. Одиночная игра работает без интернета на русском или английском языке. Сохранения зашифрованы на устройстве. Встроенных покупок нет. На карте можно получить припасы раз в 12 часов. При наличии интернета на Android можно по желанию посмотреть рекламу за монеты.
 
 Сделано с помощью ИИ: часть музыки (Google Lyria), нарисованные меню, фоны экранов, карта города и карточки районов, часть игровых текстур и ключевая графика этой страницы созданы ИИ.
 
@@ -32,7 +32,7 @@ Last Streetlight
 
 ### Безопасность данных Google Play / Конфиденциальность RuStore
 
-Игра работает только офлайн, не собирает и не передаёт данные. Телеметрии нет. Игровой прогресс хранится на устройстве в зашифрованном виде.
+Игра доступна офлайн, а прогресс хранится на устройстве в зашифрованном виде. При использовании добровольной рекламы на Android Google AdMob может собирать и передавать примерное местоположение по IP-адресу, данные о взаимодействиях с приложением, диагностике и идентификаторах устройства.
 
 ## EN
 
@@ -56,7 +56,7 @@ The minimap and full district map share an architectural blueprint. Light reveal
 
 Face 11 enemy types, including the Architect. Scavenge materials, craft gear and upgrade your flashlight at the workbench. A 5-layer adaptive soundtrack shifts with the danger around you. Discover 5 endings, earn 31 achievements and take on 58 daily challenges. New Game+ unlocks after the credits.
 
-Smoked-glass panels frame the pause and results screens. Rain and iron knocks sound distinct, with peaks kept in check. Play solo offline in English or Russian. Saves are encrypted on your device. There are no ads or in-app purchases.
+Smoked-glass panels frame the pause and results screens. Rain and iron knocks sound distinct, with peaks kept in check. Play solo offline in English or Russian. Saves are encrypted on your device. There are no in-app purchases. The map offers a supply bonus every 12 hours. Android players can also choose to watch an ad for coins when online.
 
 Made with AI help: part of the music (Google Lyria), the painted menu, screen backdrops, city map and district cards, some of the in-game textures and the key art of this store page are AI-generated.
 
@@ -66,4 +66,4 @@ Rain and storms set in at District 6. Lens droplets appear at every graphics qua
 
 ### Google Play Data Safety / RuStore Privacy
 
-The game runs entirely offline. It collects no data, shares no data and uses no telemetry. Game progress is saved in encrypted form on your device.
+Gameplay works offline and progress is saved in encrypted form on your device. If you use the optional Android ads, Google AdMob may collect and share IP-derived approximate location, app interactions, diagnostics and device identifiers.

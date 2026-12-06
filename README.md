@@ -10,7 +10,7 @@
 
 Мини-карта и полный план района используют один архитектурный чертёж. На нём проступают только освещённые участки. Враги и предметы на карту не нанесены. За скорость прохождения можно получить бронзовую, серебряную или золотую медаль.
 
-На экранах паузы и итогов — панели из дымчатого стекла. Стук металла и шум дождя слышны без резких скачков громкости. Одиночная игра работает без интернета на русском или английском языке. Сохранения зашифрованы на устройстве. Рекламы и встроенных покупок нет.
+На экранах паузы и итогов — панели из дымчатого стекла. Стук металла и шум дождя слышны без резких скачков громкости. Одиночная игра работает без интернета на русском или английском языке. Сохранения зашифрованы на устройстве. Встроенных покупок нет. На карте можно получить припасы раз в 12 часов. При наличии интернета на Android можно по желанию посмотреть рекламу за монеты.
 
 ### English
 
@@ -22,7 +22,7 @@ Climb down an open well to search its hidden stash. Before stepping on a closed 
 
 The minimap and full district map share an architectural blueprint. Light reveals the streets you can trace on it. Enemies and items carry no map markers. Finish against the clock for bronze, silver or gold speedrun medals.
 
-Smoked-glass panels frame the pause and results screens. Rain and iron knocks sound distinct, with peaks kept in check. Play solo offline in English or Russian. Saves are encrypted on your device. There are no ads or in-app purchases.
+Smoked-glass panels frame the pause and results screens. Rain and iron knocks sound distinct, with peaks kept in check. Play solo offline in English or Russian. Saves are encrypted on your device. There are no in-app purchases. The map offers a supply bonus every 12 hours. Android players can also choose to watch an ad for coins when online.
 
 - Полное описание механик, визуального канона и статус реализации до релиза: [GAME_DESIGN_AND_ROADMAP.md](GAME_DESIGN_AND_ROADMAP.md)
 
