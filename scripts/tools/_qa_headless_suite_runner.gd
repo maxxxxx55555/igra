@@ -873,6 +873,8 @@ func _p2r_respawn_keeps_progress() -> void:
 	var drop: float = 50.0 - float(q.get("battery"))
 	var ng_mult: float = NewGamePlus.get_modifier_multiplier("battery")
 	var base_drop: float = q.BATTERY_DRAIN_PER_SEC / ng_mult if ng_mult > 0.0 else q.BATTERY_DRAIN_PER_SEC
+	# Normalize the separate shop perk before checking the Stability L5 effect.
+	base_drop *= q._shop_flashlight_drain_mult()
 	var drain_cut: float = 1.0 - drop / base_drop if base_drop > 0.0 else -1.0
 	# New Game must clear them again (reset_all), and the cfg mirror with it.
 	# TRUTH WAVE / X12: the same reset must also clear XP and skill points.
