@@ -10,6 +10,8 @@ const _BENCH := preload("res://assets/mesh/mesh_bench.res")
 ## B9 (2026-11-13): real plank/hoop meshes instead of the 0.7 m box and the bare cylinder.
 const _CRATE := preload("res://assets/mesh/mesh_crate.res")
 const _BARREL := preload("res://assets/mesh/mesh_barrel.res")
+const _DEBRIS := preload("res://assets/mesh/mesh_debris.res")
+const _PUDDLE_DECAL := preload("res://assets/shaders/road_puddle_decal.gdshader")
 const _PRODUCTION := preload("res://scripts/world/production_props.gd")
 const _SETPIECES := preload("res://scripts/world/b10_setpieces.gd")
 const _LANDMARK := preload("res://scripts/world/district_landmark.gd")
@@ -99,8 +101,11 @@ func build(district_id: StringName, sb: Node) -> void:
 			var pieces: int = int(kit["litter"]) + int(kit["leaves"])
 			for i in pieces:
 				var at: Vector3 = centre + _spread(_grid * 0.5 - 0.6)
-				var turn := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(_rng.randf_range(0.5, 1.4), 1.0, _rng.randf_range(0.5, 1.4)))
-				litter.append(Transform3D(turn, Vector3(at.x, GROUND_Y + 0.02, at.z)))
+				var turn := Basis(Vector3.UP, _rng.randf() * TAU)
+				var sx: float = _rng.randf_range(0.18, 0.38)
+				var sz: float = _rng.randf_range(0.18, 0.38)
+				var scale: Vector3 = Vector3(sx, remap((sx + sz) * 0.5, 0.18, 0.38, 0.12, 0.28), sz)
+				litter.append(Transform3D(turn * Basis.from_scale(scale), Vector3(at.x, GROUND_Y + 0.01, at.z)))
 				litter_colors.append(_pick(LEAF_COLORS if i >= int(kit["litter"]) else LITTER_COLORS))
 			for i in int(kit["puddles"]):
 				var on_road: Vector3 = centre + _road_spot(_rng.randi_range(0, 3), _grid * 0.5, _rng.randf_range(-6.0, 6.0), _rng.randf_range(-2.2, 2.2))
@@ -130,11 +135,19 @@ func build(district_id: StringName, sb: Node) -> void:
 	barrels.append_array(story["barrels"] as Array[Transform3D])
 	barrel_colors.append_array(story["barrel_colors"] as Array[Color])
 	bins.append_array(story["bins"] as Array[Transform3D])
-	litter.append_array(story["litter"] as Array[Transform3D])
+	# Story placements were sized for a thin box. Fit them to the rubble mesh.
+	for placement: Transform3D in story["litter"]:
+		var size: Vector3 = placement.basis.get_scale()
+		var scale: Vector3 = Vector3(clampf(size.x * 0.28, 0.18, 0.38), clampf(size.y * 0.16, 0.12, 0.28), clampf(size.z * 0.28, 0.18, 0.38))
+		placement.basis = placement.basis.orthonormalized() * Basis.from_scale(scale)
+		placement.origin.y = GROUND_Y + 0.01
+		litter.append(placement)
 	litter_colors.append_array(story["litter_colors"] as Array[Color])
 	var none: Array[Color] = []
-	_batch("Litter", _flat(), litter, litter_colors, _plain(Color.WHITE, 0.95, 0.0, true), false)
-	_batch("Puddles", _patch(), puddles, none, _soft(Color(0.015, 0.02, 0.03, 0.55), false), false)
+	_batch("Litter", _DEBRIS, litter, litter_colors, _plain(Color.WHITE, 0.90, 0.05, true, "cracked_concrete"), false)
+	var puddle_mat := ShaderMaterial.new()
+	puddle_mat.shader = _PUDDLE_DECAL
+	_batch("Puddles", _patch(), puddles, none, puddle_mat, false)
 	_batch("Crates", _CRATE, crates, none, _plain(CRATE_COLOR, 0.9, 0.0, false, "plywood"), true)
 	_batch("Barrels", _BARREL, barrels, barrel_colors, _plain(Color.WHITE, 0.75, 0.35, true, "rusted_metal"), true)
 	_batch("Bins", _BIN, bins, none, _plain(Color(0.20, 0.22, 0.25), 0.6, 0.5, false, "rusted_metal"), true)
@@ -261,11 +274,6 @@ func _keep_clear() -> Array[Vector2]:
 				out.append(Vector2(spot.global_position.x, spot.global_position.z))
 	return out
 
-func _flat() -> BoxMesh:
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.38, 0.012, 0.26)
-	return mesh
-
 func _box() -> BoxMesh:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.7, 0.7, 0.7)
@@ -303,9 +311,9 @@ func _soft(color: Color, add: bool) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.disable_fog = true  # Keep scene fog off the transparent quad.
 	if add:
 		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		mat.disable_fog = true  # fog on an additive quad lights its whole square, not just the glow
 	mat.albedo_texture = _LANDMARK.glow_texture()
 	mat.albedo_color = color
 	return mat

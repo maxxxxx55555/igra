@@ -11,12 +11,16 @@ const STRIKE: float = 0.1
 const RECOVER: float = 0.3
 const COLLAPSE_SEC: float = 0.75
 
+const _ORGANIC_ALBEDO := "res://assets/textures/pbr/organic_wet_albedo.webp"
+const _ORGANIC_NORMAL := "res://assets/textures/pbr/organic_wet_normal.webp"
+const _ORGANIC_ROUGH := "res://assets/textures/pbr/organic_wet_rough.webp"
+
 static var _skins: Array[NoiseTexture2D] = []
 static var _eye_mesh: SphereMesh = null
 static var _eye_mat: StandardMaterial3D = null
 
 
-## Deep dark mottled wet hide & bumped organic skin normal map (strictly dark 0.08..0.34, NEVER white!).
+## Procedural fallback for missing organic albedo and normal textures.
 static func _skin(index: int) -> NoiseTexture2D:
 	if _skins.is_empty():
 		var noise := FastNoiseLite.new()
@@ -126,20 +130,23 @@ func build(monster: Node3D, id: StringName) -> void:
 	_mat = StandardMaterial3D.new()
 	var base_tint: Color = _look.get("tint", Color(0.08, 0.09, 0.10)) as Color
 	# Deep wet nocturnal charcoal-flesh / tattered dark cloth (never turns chalky white!)
-	_mat.albedo_color = Color(clampf(base_tint.r * 2.2 + 0.06, 0.07, 0.24), clampf(base_tint.g * 2.2 + 0.06, 0.07, 0.22), clampf(base_tint.b * 2.2 + 0.07, 0.08, 0.24))
+	_mat.albedo_color = Color(clampf(base_tint.r * 2.2 + 0.06, 0.08, 0.28), clampf(base_tint.g * 2.2 + 0.06, 0.08, 0.28), clampf(base_tint.b * 2.2 + 0.07, 0.08, 0.28))
 	_mat.vertex_color_use_as_albedo = true
 	_mat.roughness = 0.78
 	_mat.metallic = 0.0
 	_mat.metallic_specular = 0.14
-	_mat.albedo_texture = _skin(0)
+	_mat.albedo_texture = load(_ORGANIC_ALBEDO) as Texture2D if ResourceLoader.exists(_ORGANIC_ALBEDO) else _skin(0)
 	_mat.normal_enabled = true
-	_mat.normal_texture = _skin(1)
-	_mat.normal_scale = 0.72
+	_mat.normal_texture = load(_ORGANIC_NORMAL) as Texture2D if ResourceLoader.exists(_ORGANIC_NORMAL) else _skin(1)
+	_mat.normal_scale = 0.85
+	if ResourceLoader.exists(_ORGANIC_ROUGH):
+		_mat.roughness_texture = load(_ORGANIC_ROUGH) as Texture2D
+		_mat.roughness = 1.0
 	_mat.uv1_triplanar = true
 	_mat.uv1_scale = Vector3.ONE * 2.1
 	_mat.rim_enabled = true
-	_mat.rim = 0.20
-	_mat.rim_tint = 0.38
+	_mat.rim = 0.24
+	_mat.rim_tint = 0.30
 	_mat.emission_enabled = false
 
 	var legs: Array = _look["legs"]
