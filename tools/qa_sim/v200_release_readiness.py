@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline v2.0.0 static release checks. SHA-256 covers active paths and contents."""
+"""v2.0.0 static release checks. SHA-256 covers active paths and contents."""
 from __future__ import annotations
 
 import argparse
@@ -22,7 +22,10 @@ OPTIONS = {
     "version/name": '"2.0.0"', "version/code": "21",
     "package/unique_name": '"com.maxsimkasky.laststreetlight"',
     "package/signed": "true", "graphics/opengl_debug": "false",
-    "permissions/internet": "false", "architectures/arm64-v8a": "true",
+    "permissions/internet": "true",
+    "gradle_build/use_gradle_build": "true",
+    "gradle_build/android_source_template": '"res://build/rewarded_android_source.zip"',
+    "architectures/arm64-v8a": "true",
 }
 CONTROLS = {
     "scripts/autoload/SecurityVault.gd": (
