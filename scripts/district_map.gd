@@ -1,0 +1,228 @@
+extends Control
+## North-up architectural survey blueprint of what Cartography has charted in this district (v2.1).
+## Auto-frames the explored street sector cleanly so charted streets & walls read at architectural scale.
+## Unknown space stays opaque. The only moving glyph is the player heading.
+
+const STONE := AntiSlopThemeDirector.COL_IRON_EDGE
+const BUILDING_EDGE := AntiSlopThemeDirector.COL_SODIUM_KEY
+const CANVAS_BG := ThemeProvider.COLOR_BG_DARK
+const ZOOM_MIN: float = 0.55
+const ZOOM_MAX: float = 3.5
+const DISTRICT_KEYS: Array[String] = [
+	"DISTRICT_NAME_01", "DISTRICT_NAME_02", "DISTRICT_NAME_03", "DISTRICT_NAME_04",
+	"DISTRICT_NAME_05", "DISTRICT_NAME_06", "DISTRICT_NAME_07", "DISTRICT_NAME_08",
+	"DISTRICT_NAME_09", "DISTRICT_NAME_10", "DISTRICT_NAME_11",
+]
+const DISTRICT_IDS: Array[String] = [
+	"suburbs", "residential", "park", "school", "hospital", "gas_station",
+	"police", "warehouses", "industrial", "substation", "power_station",
+]
+
+var _blueprint := ProgressiveBlueprint.new()
+var _canvas: Control = null
+var _blank: Label = null
+var _sector_lbl: Label = null
+var _zoom: float = 1.0
+var _pan: Vector2 = Vector2.ZERO
+var _captions: Dictionary[String, Control] = {}
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	theme = CraftThemeBridge.build()
+	var bg := ColorRect.new()
+	bg.color = ThemeProvider.COLOR_BG_DARK
+	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var root := VBoxContainer.new()
+	add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 28)
+	root.add_theme_constant_override("separation", 14)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 16)
+	root.add_child(header)
+
+	var title_box := HBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_box.add_theme_constant_override("separation", 12)
+	header.add_child(title_box)
+
+	var tick := ColorRect.new()
+	tick.color = ThemeProvider.COLOR_SODIUM
+	tick.custom_minimum_size = Vector2(4.0, 28.0)
+	tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	title_box.add_child(tick)
+
+	var title := Label.new()
+	title.text = LocalizationManager.t("MAP_TITLE")
+	title.add_theme_font_override("font", ThemeProvider.wordmark_font())
+	title.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_HUGE)
+	title.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
+	title_box.add_child(title)
+	_captions["MAP_TITLE"] = title
+
+	_sector_lbl = Label.new()
+	_sector_lbl.theme_type_variation = &"MonoLabel"
+	_sector_lbl.add_theme_font_size_override("font_size", 16)
+	_sector_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+	_sector_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(_sector_lbl)
+
+	_blank = Label.new()
+	_blank.text = LocalizationManager.t("MAP_BLANK")
+	_blank.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	root.add_child(_blank)
+	_captions["MAP_BLANK"] = _blank
+
+	_canvas = Control.new()
+	_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_canvas.clip_contents = true
+	_canvas.draw.connect(_draw_canvas)
+	_canvas.gui_input.connect(_on_canvas_input)
+	root.add_child(_canvas)
+
+	var controls := PanelContainer.new()
+	root.add_child(controls)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	controls.add_child(row)
+
+	for spec: Array in [
+		["MAP_ZOOM_IN", func() -> void: _zoom_by(1.25)],
+		["MAP_ZOOM_OUT", func() -> void: _zoom_by(0.8)],
+		["MAP_RESET", _reset_view],
+	]:
+		var btn := Button.new()
+		btn.text = LocalizationManager.t(spec[0])
+		btn.custom_minimum_size = Vector2(124, 50)
+		CraftThemeBridge.prepare_action(btn, false)
+		btn.pressed.connect(spec[1])
+		row.add_child(btn)
+		_captions[String(spec[0])] = btn
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(spacer)
+
+	var dist_btn := Button.new()
+	dist_btn.text = LocalizationManager.t("MAP_DISTRICTS")
+	dist_btn.custom_minimum_size = Vector2(156, 50)
+	CraftThemeBridge.prepare_action(dist_btn, true)
+	dist_btn.pressed.connect(_open_travel)
+	row.add_child(dist_btn)
+	_captions["MAP_DISTRICTS"] = dist_btn
+
+	var close_btn := Button.new()
+	close_btn.text = LocalizationManager.t("BTN_CLOSE")
+	close_btn.custom_minimum_size = Vector2(124, 50)
+	CraftThemeBridge.prepare_action(close_btn, false)
+	close_btn.pressed.connect(_close)
+	row.add_child(close_btn)
+	_captions["BTN_CLOSE"] = close_btn
+
+	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.connect(_on_language_changed)
+	visibility_changed.connect(func() -> void:
+		if visible:
+			_reset_view())
+	_reset_view()
+
+
+func _exit_tree() -> void:
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+
+
+func _on_language_changed(_language: String) -> void:
+	for key: String in _captions:
+		_captions[key].set("text", LocalizationManager.t(key))
+	_update_sector_label()
+
+
+func _cells() -> Dictionary:
+	var dm := get_node_or_null("/root/DistrictManager")
+	return Cartography.charted_cells(String(dm.current_district)) if dm != null else {}
+
+
+func _update_sector_label() -> void:
+	if _sector_lbl == null:
+		return
+	var dm := get_node_or_null("/root/DistrictManager")
+	var dist_id: String = String(dm.current_district) if dm != null else "suburbs"
+	var idx: int = DISTRICT_IDS.find(dist_id)
+	if idx < 0:
+		idx = 0
+	var dist_name: String = LocalizationManager.t(DISTRICT_KEYS[idx])
+	_sector_lbl.text = "%s  |  %02d/11" % [dist_name, idx + 1]
+
+
+func _reset_view() -> void:
+	_zoom = 1.0
+	_pan = Vector2.ZERO
+	_update_sector_label()
+	if _blank != null:
+		_blank.visible = _cells().is_empty()
+	if _canvas != null:
+		_canvas.queue_redraw()
+
+
+func _zoom_by(factor: float) -> void:
+	_zoom = clampf(_zoom * factor, ZOOM_MIN, ZOOM_MAX)
+	_canvas.queue_redraw()
+
+
+func _on_canvas_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION:
+		_pan += (event as InputEventMouseMotion).relative
+		_canvas.queue_redraw()
+	elif event is InputEventScreenDrag:
+		_pan += (event as InputEventScreenDrag).relative
+		_canvas.queue_redraw()
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		match (event as InputEventMouseButton).button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				_zoom_by(1.1)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				_zoom_by(0.9)
+
+
+func _draw_canvas() -> void:
+	var cells := _cells()
+	var player := GameManager.player as Node3D
+	var pose := Vector3.INF
+	if is_instance_valid(player):
+		var local := player.global_position - Cartography.district_origin()
+		pose = Vector3(local.x, player.global_rotation.y, local.z)
+
+	var span := ProgressiveBlueprint.MIN_VIEW_SPAN
+	var bounds := Rect2(-span * 0.5, -span * 0.5, span, span)
+	if cells.is_empty():
+		var sb := get_tree().get_first_node_in_group(&"street_builder") as StreetBuilder
+		if sb != null:
+			for road: Rect2 in sb.road_footprints():
+				bounds = bounds.merge(road)
+	bounds = ProgressiveBlueprint.survey_bounds(cells, bounds, pose)
+	_blueprint.draw(_canvas, Rect2(Vector2.ZERO, _canvas.size), bounds, _zoom, _pan, pose)
+
+
+static func is_block(sb: Node, cell: Vector2i) -> bool:
+	var at := (Vector2(cell) + Vector2(0.5, 0.5)) * Cartography.CELL
+	return maxf(absf(at.x), absf(at.y)) > 1.5 * float(sb.get("grid_spacing")) + CitySkyline.RING_GAP
+
+
+func _open_travel() -> void:
+	UIManager.close(&"district_map")
+	var map := get_tree().get_first_node_in_group(&"progressive_map")
+	if map != null:
+		map.open_full_map(1)
+	else:
+		UIManager.open(&"city_map")
+
+
+func _close() -> void:
+	UIManager.close(&"district_map")
