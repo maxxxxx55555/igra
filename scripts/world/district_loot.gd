@@ -443,7 +443,18 @@ static func _spawn_extras(root: Node3D, district_id: StringName) -> void:
 		if not ProgressTracker.knows_blueprint(String(blueprint).trim_prefix(ProgressTracker.BLUEPRINT_ITEM_PREFIX)):
 			_spawn_item(root, blueprint, _scatter(root, rng))
 	if WEAPON_FINDS.has(district_id) and not ProgressTracker.has_weapon(String(WEAPON_FINDS[district_id])):
-		_spawn_pickup(root, WEAPON_PICKUP_SCENE, _scatter(root, rng), String(WEAPON_FINDS[district_id]))
+		var weapon_pos: Vector3
+		if district_id == &"police":
+			# Use the sidewalk just east of the player start at (-8, -8), beyond the crossing.
+			var approach: Vector3 = _sidewalk_pose(rng)[0]
+			approach.x = clampf(approach.x, -3.0, -1.0)
+			approach.y = PICKUP_Y
+			approach.z = -8.0 + HIDING_SIDEWALK
+			weapon_pos = root.global_position + approach
+			_placed.append(weapon_pos)
+		else:
+			weapon_pos = _scatter(root, rng)
+		_spawn_pickup(root, WEAPON_PICKUP_SCENE, weapon_pos, String(WEAPON_FINDS[district_id]))
 	if WORKBENCH_DISTRICTS.has(district_id):
 		var pose := _sidewalk_pose(rng)
 		var station := STATION_SCENE.instantiate() as Node3D
