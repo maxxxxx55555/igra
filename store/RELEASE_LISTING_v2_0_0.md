@@ -20,7 +20,11 @@ Last Streetlight
 
 Мини-карта и полный план района используют один архитектурный чертёж. На нём проступают только освещённые участки. Враги и предметы на карту не нанесены. За скорость прохождения можно получить бронзовую, серебряную или золотую медаль.
 
+В темноте встречаются 11 типов врагов, включая Архитектора. Собирайте материалы, создавайте снаряжение и улучшайте фонарик на верстаке. Пять слоёв адаптивной музыки меняются вместе с уровнем опасности. Откройте 5 концовок, заработайте 31 достижение и попробуйте 58 ежедневных испытаний. После финала открывается New Game+.
+
 На экранах паузы и итогов — панели из дымчатого стекла. Стук металла и шум дождя слышны без резких скачков громкости. Одиночная игра работает без интернета на русском или английском языке. Сохранения зашифрованы на устройстве. Рекламы и встроенных покупок нет.
+
+Сделано с помощью ИИ: часть музыки (Google Lyria), нарисованные меню, фоны экранов, карта города и карточки районов, часть игровых текстур и ключевая графика этой страницы созданы ИИ.
 
 ### Что нового в v2.0.0
 
@@ -50,7 +54,11 @@ Climb down an open well to search its hidden stash. Before stepping on a closed 
 
 The minimap and full district map share an architectural blueprint. Light reveals the streets you can trace on it. Enemies and items carry no map markers. Finish against the clock for bronze, silver or gold speedrun medals.
 
+Face 11 enemy types, including the Architect. Scavenge materials, craft gear and upgrade your flashlight at the workbench. A 5-layer adaptive soundtrack shifts with the danger around you. Discover 5 endings, earn 31 achievements and take on 58 daily challenges. New Game+ unlocks after the credits.
+
 Smoked-glass panels frame the pause and results screens. Rain and iron knocks sound distinct, with peaks kept in check. Play solo offline in English or Russian. Saves are encrypted on your device. There are no ads or in-app purchases.
+
+Made with AI help: part of the music (Google Lyria), the painted menu, screen backdrops, city map and district cards, some of the in-game textures and the key art of this store page are AI-generated.
 
 ### What's new in v2.0.0
 

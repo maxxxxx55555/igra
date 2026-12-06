@@ -31,7 +31,7 @@ Spoiler ceiling: the first three districts and the lit power station; no ending 
 
 | Picture | File | Pixels | Bytes |
 |---|---|---|---|
-| Icon | `store/icon-512.png` | 512 x 512 | 2237 |
+| Icon | `store/icon-512.png` | 512 x 512 | 252749 |
 | Feature graphic | `store/feature-graphic.png` | missing | - |
 | Press header (art) | `store/trailer/presskit_1600x900.png` | missing | - |
 | Still: first light (art) | `store/trailer/still_first_light_1920x1080.png` | missing | - |
