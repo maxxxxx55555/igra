@@ -48,6 +48,10 @@ func _ready() -> void:
 	await _check_district_id_injection_defended()
 	_check_cross_save_swap_rejected()
 	_check_leaderboard_signed_and_validated()
+	_check_coin_wallet_spend_bounds()
+	_check_shop_flashlight_upgrades_roundtrip()
+	await _check_wave2_relay_token_cap_and_antidupe()
+	_check_overdrive_battery_and_cooldown_bounds()
 	_S28.run(self)
 	_cleanup()
 	# Drain queued fixture teardown and the audio mixer before exiting the tree.
@@ -467,6 +471,87 @@ func _check_coin_wallet_absurd_values() -> void:
 	var c: int = CoinWallet.get_coins()
 	_ok(c >= 0 and c <= CoinWallet.MAX_COINS, "non-numeric coins field doesn't crash or desync (%d)" % c)
 	CoinWallet.from_dict({})
+
+
+func _check_coin_wallet_spend_bounds() -> void:
+	var prior: Dictionary = CoinWallet.to_dict()
+	CoinWallet.from_dict({"coins": 50})
+	var overspent: bool = CoinWallet.try_spend(1000)
+	_ok(not overspent and CoinWallet.get_coins() == 50,
+		"wallet rejects an unaffordable purchase and preserves the balance")
+	var spent: bool = CoinWallet.try_spend(50)
+	_ok(spent and CoinWallet.get_coins() == 0, "wallet accepts a purchase at the exact balance")
+	CoinWallet.from_dict(prior)
+
+func _check_shop_flashlight_upgrades_roundtrip() -> void:
+	var prior: Dictionary = UpgradeSystem.to_dict()
+	var brightness: StringName = &"upgrade_flashlight_brightness"
+	var battery: StringName = &"upgrade_flashlight_battery"
+	var slot_count: int = InventoryManager.slots.size()
+	UpgradeSystem.reset()
+	_ok(UpgradeSystem.apply(brightness), "shop flashlight brightness upgrade applies")
+	_ok(UpgradeSystem.apply(battery), "shop flashlight battery upgrade applies")
+	var snapshot: Dictionary = UpgradeSystem.to_dict()
+	UpgradeSystem.reset()
+	_ok(not UpgradeSystem.is_applied(brightness) and not UpgradeSystem.is_applied(battery),
+		"shop flashlight upgrade flags clear before reload")
+	UpgradeSystem.from_dict(snapshot)
+	_ok(UpgradeSystem.is_applied(brightness), "shop flashlight brightness upgrade survives reload")
+	_ok(UpgradeSystem.is_applied(battery), "shop flashlight battery upgrade survives reload")
+	UpgradeSystem.from_dict(prior)
+	# Applying any upgrade can append empty slots through ensure_slots().
+	InventoryManager.slots.resize(slot_count)
+
+func _check_wave2_relay_token_cap_and_antidupe() -> void:
+	var flow := Wave2DistrictFlow.new()
+	add_child(flow)
+	flow.start_district(0, [])
+	var tokens: Array[String] = ["", "x".repeat(120), "d0_relay_00", "d0_relay_00"]
+	for index in range(1, 8):
+		tokens.append("d0_relay_%02d" % index)
+	var expected: Array[bool] = [false, false, true, false, true, true, true, true, true, false, false]
+	var expected_parts: int = 0
+	var interval: float = (Wave2DistrictFlow.INTERACT_DEBOUNCE_MSEC + 20) / 1000.0
+	for index in tokens.size():
+		if index > 0:
+			# Let the interaction debounce expire so validation decides every result.
+			await get_tree().create_timer(interval, true, false, true).timeout
+		var accepted: bool = flow.try_collect_relay_part(tokens[index])
+		_ok(accepted == expected[index], "relay attempt %d has expected result" % (index + 1))
+		expected_parts += int(expected[index])
+		_ok(int(flow.to_dict().get("parts", -1)) == expected_parts,
+			"relay attempt %d leaves the expected part count" % (index + 1))
+		var expected_state: StringName = Wave2DistrictFlow.STATE_SCAVENGE
+		if expected_parts == 6:
+			expected_state = Wave2DistrictFlow.STATE_FUSEBOX
+		_ok(flow.get_state() == expected_state, "relay attempt %d leaves the expected district step" % (index + 1))
+	var consumed: Array = flow.to_dict().get("tokens", [])
+	_ok(Wave2DistrictFlow.REQUIRED_PARTS_PER_DISTRICT == 6 and consumed.size() == 6,
+		"relay flow consumes exactly six unique route tokens")
+	flow.queue_free()
+
+func _check_overdrive_battery_and_cooldown_bounds() -> void:
+	var director := HorrorTensionDirector.new()
+	add_child(director)
+	var required: float = HorrorTensionDirector.OVERDRIVE_BATTERY_COST
+	for invalid_battery: float in [required - 1.0, NAN]:
+		var denied: Dictionary = director.trigger_flashlight_overdrive(Vector3.ZERO, invalid_battery)
+		_ok(not bool(denied.get("triggered", true)) and float(denied.get("battery_cost", NAN)) == 0.0,
+			"overdrive rejects battery %s without charging it" % str(invalid_battery))
+	var battery: float = 100.0
+	var pulse: Dictionary = director.trigger_flashlight_overdrive(Vector3.ZERO, battery)
+	var cost: float = float(pulse.get("battery_cost", NAN))
+	_ok(bool(pulse.get("triggered", false)) and is_equal_approx(cost, required),
+		"overdrive activates with sufficient battery and charges the configured cost")
+	battery -= cost
+	var repeat: Dictionary = director.trigger_flashlight_overdrive(Vector3.ZERO, battery)
+	var repeat_cost: float = float(repeat.get("battery_cost", NAN))
+	_ok(not bool(repeat.get("triggered", true)) and repeat_cost == 0.0
+		and float(repeat.get("cooldown_left", 0.0)) > 0.0,
+		"overdrive cooldown rejects a second pulse without charging battery")
+	battery -= repeat_cost
+	_ok(is_finite(battery) and battery >= 0.0, "overdrive leaves a finite nonnegative battery")
+	director.queue_free()
 
 # ── district-id injection into the scene loader ─────────────────────────
 func _check_district_id_injection_defended() -> void:
