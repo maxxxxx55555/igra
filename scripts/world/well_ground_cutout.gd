@@ -94,7 +94,14 @@ static func _surface(rectangles: Array, height: float) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for rect: Rect2 in rectangles:
-		var plane := PlaneMesh.new()
-		plane.size = rect.size
-		tool.append_from(plane, 0, Transform3D(Basis.IDENTITY, Vector3(rect.get_center().x, height, rect.get_center().y)))
+		var a: Vector2 = rect.position
+		var b := Vector2(rect.end.x, a.y)
+		var c: Vector2 = rect.end
+		var d := Vector2(a.x, c.y)
+		for point: Vector2 in [a, b, c, a, c, d]:
+			tool.set_normal(Vector3.UP)
+			tool.set_uv(point * 0.25)
+			tool.add_vertex(Vector3(point.x, height, point.y))
+	if not rectangles.is_empty():
+		tool.generate_tangents()
 	return tool.commit()

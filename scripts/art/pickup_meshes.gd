@@ -4,6 +4,7 @@ extends RefCounted
 ## materials_for() gives the body and the accent of the mesh: scrap, metal and paper are matte and give no light, the parts that unlock a district, the cells, the medkit, the keys and the blueprints hold a little emission on
 ## the accent only. glow_of() is the colour (alpha = strength) of the pool of light a nearby pickup throws on the ground (contact_shadows.gd); spins() is true for the keys, blueprints and guns, the only ones that turn.
 
+const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const _Parts := preload("res://scripts/art/part_mesh.gd")
 const _Weapons := preload("res://scripts/art/weapon_meshes.gd")
 
@@ -109,9 +110,8 @@ static func materials_for(item_id: StringName) -> Array[Material]:
 		var look: Array = LOOK[family]
 		var pair: Array[Material] = []
 		for i in 2:
-			var mat := StandardMaterial3D.new()
+			var mat := _pbr_material(family, i == 1)
 			mat.albedo_color = look[i]
-			mat.roughness = 0.9
 			if _TWO_SIDED.has(family):
 				mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 			var energy: float = look[3] if i == 0 else look[2]
@@ -121,6 +121,41 @@ static func materials_for(item_id: StringName) -> Array[Material]:
 			pair.append(mat)
 		_materials[family] = pair
 	return _materials[family]
+
+static func _pbr_material(family: StringName, accent: bool) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	var set_name: String
+	var roughness: float
+	var metallic: float
+	match family:
+		&"key", &"pick", &"cog", &"plate", &"shard", &"wrench", &"ammo", &"gun", &"motor", &"toolbox", &"radio", &"transformer", &"fuse", &"canister", &"coin", &"bomb", &"lantern":
+			set_name = "rusted_metal"
+			roughness = 0.52
+			metallic = 0.55
+		&"plank", &"crate", &"cloth", &"sack", &"pack", &"case":
+			set_name = "plywood"
+			roughness = 0.88
+			metallic = 0.0
+		&"page", &"photo", &"tape", &"blueprint":
+			set_name = "plywood"
+			roughness = 0.92
+			metallic = 0.0
+			mat.normal_scale = 0.15
+		&"vial", &"bottle", &"flask", &"molotov", &"lens":
+			set_name = "ceramic_tile"
+			roughness = 0.34
+			metallic = 0.45 if accent else 0.22
+			mat.normal_scale = 0.36
+		_:
+			set_name = "cracked_concrete"
+			roughness = 0.58
+			metallic = 0.45 if accent else 0.22
+	mat = _PBR.apply(mat, set_name)
+	mat.roughness = roughness
+	mat.metallic = metallic
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3.ONE * 2.2
+	return mat
 
 static func _p(kind: StringName, size: Vector3, at: Vector3 = Vector3.ZERO, rot: Vector3 = Vector3.ZERO, accent: bool = false) -> Array:
 	return _Parts.part(kind, size, at, rot, 1 if accent else 0)

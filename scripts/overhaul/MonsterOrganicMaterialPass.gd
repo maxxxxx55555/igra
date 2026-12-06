@@ -55,13 +55,15 @@ func upgrade_monster(mob: Node3D) -> void:
 		if arch != "default" and arch in low:
 			key = arch
 			break
-	var mat := _get_shared_material(key)
 	for child: Node in mob.find_children("*", "MeshInstance3D", true, false):
 		var mi := child as MeshInstance3D
 		if mi == null or "eye" in mi.name.to_lower() or "glint" in mi.name.to_lower():
 			continue
 		if mi.material_override == null:
-			mi.material_override = mat
+			mi.material_override = _get_shared_material(key)
+		var skin := mi.material_override as StandardMaterial3D
+		if skin != null and skin.albedo_texture != null and skin.albedo_texture.resource_path == ORG_ALB:
+			mi.set_meta(&"organic_pbr_applied", true)
 
 
 func _get_shared_material(key: String) -> StandardMaterial3D:
@@ -73,14 +75,14 @@ func _get_shared_material(key: String) -> StandardMaterial3D:
 	mat.roughness = 0.46
 	mat.metallic = 0.04
 	mat.rim_enabled = true
-	mat.rim = 0.16
-	mat.rim_tint = 0.22
+	mat.rim = 0.24
+	mat.rim_tint = 0.30
 	if ResourceLoader.exists(ORG_ALB):
 		mat.albedo_texture = load(ORG_ALB) as Texture2D
 	if ResourceLoader.exists(ORG_NRM):
 		mat.normal_enabled = true
 		mat.normal_texture = load(ORG_NRM) as Texture2D
-		mat.normal_scale = 0.72
+		mat.normal_scale = 0.85
 	if ResourceLoader.exists(ORG_RGH):
 		mat.roughness = 1.0
 		mat.roughness_texture = load(ORG_RGH) as Texture2D

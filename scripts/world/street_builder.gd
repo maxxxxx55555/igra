@@ -50,6 +50,9 @@ const W2_ASPHALT_ORM := "res://assets/textures/wave2/wet_asphalt_orm.png"
 const W2_SIDEWALK_ALBEDO := "res://assets/textures/wave2/concrete_sidewalk_albedo.png"
 const W2_SIDEWALK_NORMAL := "res://assets/textures/wave2/concrete_sidewalk_normal.png"
 const W2_SIDEWALK_ORM := "res://assets/textures/wave2/concrete_sidewalk_orm.png"
+const _DAMAGE_DECAL := preload("res://assets/shaders/road_damage_decal.gdshader")
+const _DAMAGE_ALBEDO := "res://assets/textures/pbr/wet_asphalt_albedo.webp"
+const _DAMAGE_NORMAL := "res://assets/textures/pbr/wet_asphalt_normal.webp"
 const _ROAD := preload("res://assets/shaders/soviet_road.gdshader")
 const _PUDDLES := preload("res://shaders/wet_asphalt_puddle.gdshader")
 ## Visual overhaul v2: the craft puddle shader uses a real puddle mask and a
@@ -121,11 +124,17 @@ func _make_marking_mesh() -> BoxMesh:
 	return m
 
 
-func _make_damage_mesh() -> BoxMesh:
-	var m := BoxMesh.new()
-	m.size = Vector3(2.2, 0.012, 0.9)
-	m.material = _surface(_TEX_ASPHALT, Vector3(0.052, 0.058, 0.064), 0.0316, 0.0, 2.0)
-	return m
+func _make_damage_mesh() -> PlaneMesh:
+	var mat := ShaderMaterial.new()
+	mat.shader = _DAMAGE_DECAL
+	var albedo: String = _DAMAGE_ALBEDO if ResourceLoader.exists(_DAMAGE_ALBEDO) else W2_ASPHALT_ALBEDO
+	var normal: String = _DAMAGE_NORMAL if ResourceLoader.exists(_DAMAGE_NORMAL) else W2_ASPHALT_NORMAL
+	mat.set_shader_parameter("albedo_tex", load(albedo) as Texture2D)
+	mat.set_shader_parameter("normal_tex", load(normal) as Texture2D)
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(2.2, 0.9)
+	mesh.material = mat
+	return mesh
 
 ## One surface of the street: its texture (none for the paint), its mean albedo in linear light, the texture's mean luminance and the kind of wear it carries (`surface` of the road shader: 1 slabs, 2 asphalt); `detail` follows the graphics tier.
 func _surface(texture_path: String, tint: Vector3, mean_lum: float, paint: float, surface: float) -> ShaderMaterial:
@@ -401,7 +410,7 @@ func _fill_damage() -> void:
 			var pos: Vector3 = road_step_pos(r, s)
 			var off: float = rng.randf_range(-road_width * 0.42, road_width * 0.42)
 			var t := Transform3D()
-			t.origin = pos + (Vector3(0.0, 0.061, off) if r.dir == "h" else Vector3(off, 0.061, 0.0))
+			t.origin = pos + (Vector3(0.0, 0.068, off) if r.dir == "h" else Vector3(off, 0.068, 0.0))
 			t.basis = Basis(Vector3.UP, rng.randf_range(-0.10, 0.10))
 			var scale: float = rng.randf_range(0.55, 1.35)
 			t.basis = t.basis.scaled(Vector3(scale, 1.0, rng.randf_range(0.45, 0.95)))
