@@ -1,6 +1,7 @@
 extends Node
 
 var _env: Environment = null
+var _visual_district: StringName = &"suburbs"
 var _target_fog: Color = Color.BLACK
 var _target_sky: Color = Color.BLACK
 var _target_ambient: Color = Color.BLACK
@@ -57,9 +58,7 @@ func _bind_environment() -> void:
 		_env = we.environment
 		if _env != null:
 			_current_fog = _env.fog_light_color
-			_target_sky = _env.background_color
-			_target_ambient = _env.ambient_light_color
-			_on_weather(0, "", 0.0, WeatherSystem.rain_strength())
+			_apply_night_palette(WeatherSystem.rain_strength())
 
 ## The wet-night bed: one loop, one player, on the Ambient bus under the
 ## district detail accents. It is silent until the first input, like the music.
@@ -83,13 +82,19 @@ func _build_wet_night() -> void:
 
 func _on_district(id: StringName) -> void:
 	_update_detail_bed(id)
-	if _env == null:
-		return
-	if not DistrictThemes.has(id):
-		return
-	_on_weather(0, "", 0.0, WeatherSystem.rain_strength())
-	_target_sky = Color(0.012, 0.018, 0.024)
-	_target_ambient = Color(0.032, 0.048, 0.060)
+	if DistrictThemes.has(id):
+		_visual_district = id
+		_apply_night_palette(WeatherSystem.rain_strength())
+
+
+func _apply_night_palette(rain: float) -> void:
+	var blueprint: Dictionary = DistrictArchitect11.blueprint(_visual_district)
+	var fog := Color(String(blueprint.fog_hex))
+	var ambient := Color(String(blueprint.ambient_hex))
+	_target_sky = Color("#030609").lerp(fog, 0.18)
+	_target_ambient = Color("#080c10").lerp(ambient, 0.30)
+	_target_fog = fog.lerp(Color("#081018"), 0.68).lerp(Color("#0a0e12"), clampf(rain, 0.0, 1.0) * 0.35)
+
 
 func _update_detail_bed(id: StringName) -> void:
 	if id == _detail_district:
@@ -128,7 +133,7 @@ func _exit_tree() -> void:
 			player.stream = null
 
 func _on_weather(_id: int, _name: String, _fog: float, rain: float) -> void:
-	_target_fog = Color(0.025, 0.040, 0.052).lerp(Color(0.032, 0.045, 0.055), clampf(rain, 0.0, 1.0))
+	_apply_night_palette(rain)
 	_sync_wet_night()
 
 func _sync_wet_night() -> void:

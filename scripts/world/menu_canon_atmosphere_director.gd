@@ -5,7 +5,7 @@ extends RefCounted
 ## window density to the moody wet-night main menu reference for Last Streetlight.
 
 const FOG_MIST_DEFAULT := Color(0.078, 0.129, 0.149, 1.0)  # #142126 cold slate-teal mist
-const SODIUM_KEY_COLOR := Color(0.831, 0.663, 0.306, 1.0)  # #d4a94e
+const SODIUM_KEY_COLOR := Color("#E6A14A")
 const WINDOW_DIM_COLOR := Color(0.68, 0.52, 0.25, 1.0)
 
 const STAGE_AMBIENT: Dictionary = {

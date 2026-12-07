@@ -41,40 +41,20 @@ var _surfaces: Array[ShaderMaterial] = []
 ## existed anywhere naming the real fuel item at all.
 const GENERATOR_FUEL: StringName = &"gas_canister"
 
-const _TEX_ASPHALT   := "res://assets/textures/environment/asphalt.webp"
-const _TEX_CONCRETE  := "res://assets/textures/environment/concrete.webp"
-## Wave 2 seamless PBR: asphalt and paving (Albedo / Normal / ORM).
-const W2_ASPHALT_ALBEDO := "res://assets/textures/wave2/wet_asphalt_albedo.png"
-const W2_ASPHALT_NORMAL := "res://assets/textures/wave2/wet_asphalt_normal.png"
-const W2_ASPHALT_ORM := "res://assets/textures/wave2/wet_asphalt_orm.png"
-const W2_SIDEWALK_ALBEDO := "res://assets/textures/wave2/concrete_sidewalk_albedo.png"
-const W2_SIDEWALK_NORMAL := "res://assets/textures/wave2/concrete_sidewalk_normal.png"
-const W2_SIDEWALK_ORM := "res://assets/textures/wave2/concrete_sidewalk_orm.png"
+const _ASPHALT_ALBEDO := preload("res://assets/textures/showcase/wet_asphalt_albedo.png")
+const _ASPHALT_NORMAL := preload("res://assets/textures/showcase/wet_asphalt_normal.png")
+const _ASPHALT_ORM := preload("res://assets/textures/showcase/wet_asphalt_orm.png")
+const _CONCRETE_ALBEDO := preload("res://assets/textures/showcase/weathered_concrete_albedo.png")
+const _CONCRETE_NORMAL := preload("res://assets/textures/showcase/weathered_concrete_normal.png")
+const _CONCRETE_ORM := preload("res://assets/textures/showcase/weathered_concrete_orm.png")
 const _DAMAGE_DECAL := preload("res://assets/shaders/road_damage_decal.gdshader")
-const _DAMAGE_ALBEDO := "res://assets/textures/pbr/wet_asphalt_albedo.webp"
-const _DAMAGE_NORMAL := "res://assets/textures/pbr/wet_asphalt_normal.webp"
 const _ROAD := preload("res://assets/shaders/soviet_road.gdshader")
-const _PUDDLES := preload("res://shaders/wet_asphalt_puddle.gdshader")
-## Visual overhaul v2: the craft puddle shader uses a real puddle mask and a
-## dry-roughness floor so standing water reads as a dark sodium mirror instead
-## of plastic. The v1 craft set stays as the Low-tier fallback below.
 const _PUDDLES_V2 := preload("res://shaders/wet_asphalt_puddle_craft.gdshader")
-## Wave 3: the menu-canon wet asphalt is the owner's photographic reference -
-## cracked night asphalt with a dark mirror puddle that carries the cold
-## #142126 mist bounce and the sodium sheen. The v2 craft shader stays as the
-## Low-tier fallback so no shipped asset is orphaned.
 const _PUDDLES_CANON := preload("res://shaders/menu_canon_wet_asphalt.gdshader")
-const _CANON_ASPHALT_ALBEDO := "res://assets/textures/menu_canon_pbr/menu_asphalt_albedo.webp"
-const _CANON_ASPHALT_ROUGH := "res://assets/textures/menu_canon_pbr/menu_asphalt_roughness.webp"
-const _CANON_ASPHALT_NORMAL := "res://assets/textures/menu_canon_pbr/menu_asphalt_normal.webp"
-const _CANON_PUDDLE_MASK := "res://assets/textures/menu_canon_pbr/menu_asphalt_puddle_mask.webp"
-const _V2_ASPHALT_ALBEDO := "res://assets/textures/visual_v2/asphalt_wet_albedo_v2.webp"
-const _V2_ASPHALT_ROUGH := "res://assets/textures/visual_v2/asphalt_wet_roughness_v2.webp"
-const _V2_ASPHALT_NORMAL := "res://assets/textures/visual_v2/asphalt_wet_normal_v2.webp"
-const _V2_PUDDLE_MASK := "res://assets/textures/visual_v2/asphalt_puddle_mask_v2.webp"
-const _CRAFT_ASPHALT_ALBEDO := "res://assets/textures/world_craft/asphalt_wet_albedo.webp"
-const _CRAFT_ASPHALT_ROUGH := "res://assets/textures/world_craft/asphalt_wet_roughness.webp"
-const _CRAFT_ASPHALT_NORMAL := "res://assets/textures/world_craft/asphalt_wet_normal.webp"
+const _CANON_PUDDLE_MASK := preload("res://assets/textures/menu_canon_pbr/menu_asphalt_puddle_mask.webp")
+const _V2_PUDDLE_MASK := preload("res://assets/textures/visual_v2/asphalt_puddle_mask_v2.webp")
+
+static var _concrete: ORMMaterial3D
 ## A lane dash: 1.2 m of paint every 2 m (lane_mark_spacing), 16 cm wide.
 const MARK_LENGTH: float = 1.2
 const MARK_WIDTH: float = 0.16
@@ -92,12 +72,11 @@ func _ready() -> void:
 		mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_road_mm,     _make_road_mesh())
 	_init_mm(_sidewalk_mm, DETAIL.module(&"pavement"))
-	_sidewalk_mm.material_override = DETAIL.weathered(Color("#292e30"))
+	_sidewalk_mm.material_override = _concrete_material()
 	_sidewalk_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_marking_mm,  _make_marking_mesh())
 	_init_mm(_curb_mm, DETAIL.module(&"slab"))
-	_curb_mm.material_override = _surface(_TEX_CONCRETE, Vector3(0.125, 0.130, 0.125), 0.1156, 0.0, 0.0)
-	_curb_mm.material_override = DETAIL.weathered(Color("#313638"))
+	_curb_mm.material_override = _concrete_material()
 	_curb_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_damage_mm,   _make_damage_mesh())
 	_set_detail()
@@ -111,7 +90,7 @@ func _exit_tree() -> void:
 func _make_road_mesh() -> BoxMesh:
 	var m := BoxMesh.new()
 	m.size = Vector3(tile_size, TILE_THICKNESS, tile_size)
-	m.material = _surface(_TEX_ASPHALT, Vector3(0.110, 0.115, 0.125), 0.0316, 0.0, 2.0)
+	m.material = _wet_asphalt_material()
 	return m
 
 
@@ -120,80 +99,57 @@ func _make_marking_mesh() -> BoxMesh:
 	m.size = Vector3(MARK_LENGTH, TILE_THICKNESS, MARK_WIDTH)
 	# A pale beige dash read as a plastic block in the wet street; weathered
 	# grey road paint keeps the marking legible without catching the lamp.
-	m.material = _surface("", Vector3(0.10, 0.105, 0.105), 1.0, 1.0, 0.0)
+	var marking := ShaderMaterial.new()
+	marking.shader = _ROAD
+	marking.set_shader_parameter("tint", Vector3(0.10, 0.105, 0.105))
+	marking.set_shader_parameter("mean_lum", 1.0)
+	marking.set_shader_parameter("paint", 1.0)
+	marking.set_shader_parameter("surface", 0.0)
+	_surfaces.append(marking)
+	m.material = marking
 	return m
 
 
 func _make_damage_mesh() -> PlaneMesh:
 	var mat := ShaderMaterial.new()
 	mat.shader = _DAMAGE_DECAL
-	var albedo: String = _DAMAGE_ALBEDO if ResourceLoader.exists(_DAMAGE_ALBEDO) else W2_ASPHALT_ALBEDO
-	var normal: String = _DAMAGE_NORMAL if ResourceLoader.exists(_DAMAGE_NORMAL) else W2_ASPHALT_NORMAL
-	mat.set_shader_parameter("albedo_tex", load(albedo) as Texture2D)
-	mat.set_shader_parameter("normal_tex", load(normal) as Texture2D)
+	mat.set_shader_parameter("albedo_tex", _ASPHALT_ALBEDO)
+	mat.set_shader_parameter("normal_tex", _ASPHALT_NORMAL)
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2(2.2, 0.9)
 	mesh.material = mat
 	return mesh
 
-## One surface of the street: its texture (none for the paint), its mean albedo in linear light, the texture's mean luminance and the kind of wear it carries (`surface` of the road shader: 1 slabs, 2 asphalt); `detail` follows the graphics tier.
-func _surface(texture_path: String, tint: Vector3, mean_lum: float, paint: float, surface: float) -> ShaderMaterial:
+static func _concrete_material() -> ORMMaterial3D:
+	if _concrete == null:
+		_concrete = ORMMaterial3D.new()
+		_concrete.albedo_color = Color("#636666")
+		_concrete.albedo_texture = _CONCRETE_ALBEDO
+		_concrete.normal_enabled = true
+		_concrete.normal_scale = 0.62
+		_concrete.normal_texture = _CONCRETE_NORMAL
+		_concrete.orm_texture = _CONCRETE_ORM
+	return _concrete
+
+
+func _wet_asphalt_material() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
-	if surface > 1.5:
-		# Wave 3: the menu-canon asphalt shader carries a real crack field, a
-		# dark mirror puddle and the cold #142126 mist bounce, so the street
-		# reads as wet photographic grit under the sodium lamps. The Low tier
-		# keeps the v2 craft shader (fewer textures, no puddle normals).
-		if int(SettingsManager.get_setting("graphics_tier", 2)) <= 0:
-			mat.shader = _PUDDLES_V2
-			mat.set_shader_parameter("albedo_tex", load(W2_ASPHALT_ALBEDO))
-			mat.set_shader_parameter("roughness_tex", load(W2_ASPHALT_ORM))
-			mat.set_shader_parameter("normal_tex", load(W2_ASPHALT_NORMAL))
-			mat.set_shader_parameter("puddle_mask_tex", load(_V2_PUDDLE_MASK))
-			mat.set_shader_parameter("wetness", 0.58)
-			mat.set_shader_parameter("puddle_roughness", 0.11)
-			mat.set_shader_parameter("dry_roughness_floor", 0.84)
-			mat.set_shader_parameter("normal_strength", 0.78)
-			mat.set_shader_parameter("ripple_strength", 0.012)
-			mat.set_shader_parameter("tint_color", Color(0.56, 0.58, 0.60))
-			mat.set_shader_parameter("night_sky_reflect", Color(0.072, 0.095, 0.104))
-			return mat
-		mat.shader = _PUDDLES_CANON
-		mat.set_shader_parameter("albedo_tex", load(W2_ASPHALT_ALBEDO))
-		mat.set_shader_parameter("roughness_tex", load(W2_ASPHALT_ORM))
-		mat.set_shader_parameter("normal_tex", load(W2_ASPHALT_NORMAL))
-		mat.set_shader_parameter("puddle_mask_tex", load(_CANON_PUDDLE_MASK))
-		# V4: puddles live in world space (~22 m sheets), not in repeated
-		# tile UVs, so the road reads as broad rain rather than leopard spots,
-		# and the ripple/two-extra-texture ALU of the old version is gone.
-		mat.set_shader_parameter("uv_scale", Vector2(4.0, 4.0))
-		mat.set_shader_parameter("world_puddle_scale", 0.048)
-		mat.set_shader_parameter("wetness", 0.74)
-		mat.set_shader_parameter("puddle_roughness", 0.065)
-		mat.set_shader_parameter("dry_roughness_floor", 0.84)
-		mat.set_shader_parameter("normal_strength", 0.82)
-		mat.set_shader_parameter("tint_color", Color(0.58, 0.60, 0.62))
-		mat.set_shader_parameter("mist_sky_tint", Color(0.072, 0.095, 0.104))
-		mat.set_shader_parameter("sodium_bounce", Color(0.831, 0.663, 0.306))
+	var low_tier: bool = int(SettingsManager.get_setting("graphics_tier", 2)) <= 0
+	mat.shader = _PUDDLES_V2 if low_tier else _PUDDLES_CANON
+	mat.set_shader_parameter("albedo_tex", _ASPHALT_ALBEDO)
+	mat.set_shader_parameter("roughness_tex", _ASPHALT_ORM)
+	mat.set_shader_parameter("normal_tex", _ASPHALT_NORMAL)
+	mat.set_shader_parameter("puddle_mask_tex", _V2_PUDDLE_MASK if low_tier else _CANON_PUDDLE_MASK)
+	mat.set_shader_parameter("wetness", 0.58 if low_tier else 0.74)
+	mat.set_shader_parameter("puddle_roughness", 0.16)
+	mat.set_shader_parameter("dry_roughness_floor", 0.72)
+	mat.set_shader_parameter("normal_strength", 0.78 if low_tier else 0.82)
+	mat.set_shader_parameter("tint_color", Color(0.58, 0.60, 0.62))
+	if not low_tier:
+		mat.set_shader_parameter("sodium_bounce", MenuCanonAtmosphereDirector.SODIUM_KEY_COLOR)
 		mat.set_shader_parameter("sodium_bounce_energy", 0.025)
-		return mat
-	mat.shader = _ROAD
-	var w2_albedo: String = W2_SIDEWALK_ALBEDO if surface < 1.5 else W2_ASPHALT_ALBEDO
-	var w2_normal: String = W2_SIDEWALK_NORMAL if surface < 1.5 else W2_ASPHALT_NORMAL
-	var w2_orm: String = W2_SIDEWALK_ORM if surface < 1.5 else W2_ASPHALT_ORM
-	if paint < 0.5 and ResourceLoader.exists(w2_albedo):
-		mat.set_shader_parameter("tex", load(w2_albedo))
-		mat.set_shader_parameter("wave2_nrm", load(w2_normal))
-		mat.set_shader_parameter("wave2_orm", load(w2_orm))
-		mat.set_shader_parameter("use_wave2_pbr", 1.0)
-	elif texture_path != "" and ResourceLoader.exists(texture_path):
-		mat.set_shader_parameter("tex", load(texture_path))
-	mat.set_shader_parameter("tint", tint)
-	mat.set_shader_parameter("mean_lum", mean_lum)
-	mat.set_shader_parameter("paint", paint)
-	mat.set_shader_parameter("surface", surface)
-	_surfaces.append(mat)
 	return mat
+
 
 func _set_detail(key: String = "graphics_tier", _value: Variant = null) -> void:
 	if key == "graphics_tier":

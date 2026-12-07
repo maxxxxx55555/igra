@@ -1,6 +1,6 @@
 extends RefCounted
 ## Asks the loader thread for what the districts next to the current one (index +-1 in DISTRICTS) will load when they are
-## built: their scene file and the street textures, so a first visit finds them cached instead of reading and parsing them on
+## built: their scene files and the bench texture, so a first visit finds them cached instead of reading and parsing them on
 ## the main thread. The enemy, pickup and effect scenes need no request: they are `preload` constants, resident since their
 ## scripts compiled. Completed requests must be consumed with load_threaded_get; synchronous load() does not release their
 ## loader handles. The local cache then keeps those resources warm until this world's owner exits.
@@ -17,8 +17,7 @@ func request_around(district_id: StringName) -> void:
 	for idx in [at - 1, at + 1]:
 		if idx >= 0 and idx < ids.size():
 			_request(DistrictSceneFactory.district_scene_path(ids[idx]))
-	for texture in [StreetBuilder._TEX_ASPHALT, StreetBuilder._TEX_CONCRETE, CityStreetProps._TEX_BENCH]:
-		_request(texture)
+	_request(CityStreetProps._TEX_BENCH)
 
 func _request(path: String) -> void:
 	if _requested.has(path) or not ResourceLoader.exists(path):

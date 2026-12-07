@@ -8,7 +8,7 @@ var current_id: StringName = &"suburbs"
 const _FOG_CANON := Color("#0f1314")
 const _SKY_CANON := Color("#060f13")
 const _AMBIENT_CANON := Color("#1c292e")
-const _SODIUM_CANON := Color("#d4a94e")
+const _SODIUM_CANON := MenuCanonAtmosphereDirector.SODIUM_KEY_COLOR
 ## Static audit 2026-09-08: each entry used to carry a "music" key that
 ## disagreed with music_manager.gd's own AMBIENT_BY_DISTRICT for school/
 ## hospital/gas_station (e.g. this dict said "residential.ogg" for

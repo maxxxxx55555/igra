@@ -36,11 +36,12 @@ var _lamp_local_positions: Array[Vector3] = []
 const DETAIL := preload("res://scripts/overhaul/ProceduralDetailMeshes.gd")
 const _LampHead := preload("res://scripts/world/lamp_head.gd")
 const _HARDWARE := preload("res://scripts/world/lamp_hardware.gd")
+var _lamp_visual_batches: Array[MultiMesh] = []
 var _lamp_mat: ShaderMaterial
 var _halo_mat: StandardMaterial3D
 var _pool_mat: ShaderMaterial
 var _district_id: StringName = &""
-const _BRASS := Color("#c9a24a")
+const _BRASS := MenuCanonAtmosphereDirector.SODIUM_KEY_COLOR
 const _HALO_ALPHA: Array[float] = [0.0, 0.10, 0.20, 0.32]
 ## The pool of light on the ground under a lamp, by power stage: DARK, PARTIAL,
 ## STREETS, FULL. A dead district throws none - the lamps must read dead in
@@ -264,8 +265,10 @@ func _spawn_streetlight(at: Vector3, district_id: StringName) -> void:
 	lamp.set("district_id", district_id)
 	lamp.set("mesh_visible", false)
 	lamp.position = at
+	var index: int = _lamp_local_positions.size()
+	_lamp_local_positions.append(at)
+	lamp.connect(&"shattered", _hide_lamp_visuals.bind(index))
 	add_child(lamp)
-	_lamp_local_positions.append(lamp.position)
 
 ## Irregular streets can leave an entire block without a fixture. Fill only those
 ## gaps, first beside roads and then on clear plaza ground, using the same live
@@ -342,7 +345,6 @@ func _build_streetlight_multimesh() -> void:
 	# the power stage of that district; the flicker of the mesh follows the one of the lights (streetlight_3d.gd)
 	# and Reduce Flash stills it.
 	_lamp_mat = _LampHead.make()
-	_lamp_mat.set_shader_parameter("lit_color", Color(DistrictArchitect11.blueprint(_district_id).lamp_hex))
 	_apply_lamp_stage(PowerGrid.get_stage(_district_id))
 	if not EventBus.district_stage_changed.is_connected(_on_stage_changed):
 		EventBus.district_stage_changed.connect(_on_stage_changed)
@@ -395,7 +397,7 @@ func _build_streetlight_multimesh() -> void:
 	halo_mmi.material_override = _halo_mat
 	halo_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(halo_mmi)
-	_build_light_pools()
+	_lamp_visual_batches.assign([lamp_mm, halo_mm, _build_light_pools()])
 	_apply_halo_stage(PowerGrid.get_stage(_district_id))
 
 ## The pool of light a sodium lamp throws on the wet tarmac under it. The
@@ -405,7 +407,13 @@ func _build_streetlight_multimesh() -> void:
 ## void under a row of floating discs. The pool is an additive quad on the
 ## ground, batched into one MultiMesh: it costs one draw call for the whole
 ## district and it needs no light slot.
-func _build_light_pools() -> void:
+func _hide_lamp_visuals(index: int) -> void:
+	var hidden := Transform3D(Basis.from_scale(Vector3.ZERO), _lamp_local_positions[index] + _LAMP_HEAD_OFFSET)
+	for batch: MultiMesh in _lamp_visual_batches:
+		batch.set_instance_transform(index, hidden)
+
+
+func _build_light_pools() -> MultiMesh:
 	var pool_mm := MultiMesh.new()
 	pool_mm.transform_format = MultiMesh.TRANSFORM_3D
 	var pool_quad := QuadMesh.new()
@@ -425,6 +433,7 @@ func _build_light_pools() -> void:
 	pool_mmi.material_override = _pool_mat
 	pool_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(pool_mmi)
+	return pool_mm
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id == _district_id:
@@ -454,7 +463,7 @@ func _spawn_pole_pair_legacy(center: Vector3, road: Dictionary) -> void:
 		var lm := StandardMaterial3D.new()
 		lm.albedo_color = Color(1.0, 0.92, 0.75)
 		lm.emission_enabled = true
-		lm.emission = Color("#d4a94e")
+		lm.emission = _BRASS
 		lm.emission_energy_multiplier = 2.0
 		l.material_override = lm
 		l.position = p.position + _LAMP_HEAD_OFFSET

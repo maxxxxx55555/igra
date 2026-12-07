@@ -17,6 +17,7 @@ static func make() -> ShaderMaterial:
 	_materials.append(weakref(mat))
 	if not EventBus.settings_changed.is_connected(_on_setting_changed):
 		EventBus.settings_changed.connect(_on_setting_changed)
+	mat.set_shader_parameter("lit_color", MenuCanonAtmosphereDirector.SODIUM_KEY_COLOR)
 	_apply_comfort(mat, bool(SettingsManager.get_setting("reduce_flash", false)))
 	return mat
 

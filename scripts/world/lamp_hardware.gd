@@ -6,10 +6,10 @@ extends RefCounted
 const HEAD := Vector3(1.16, 4.2, 0.0)
 ## Wave 4: the plinth and collars read as a pale beige stump under a sodium
 ## lamp; lower the concrete/steel albedo so the pole stays iron-dark.
-const CONCRETE := Color("#1c1d1c")
-const STEEL := Color("#101315")
-const STEEL_LIGHT := Color("#171b1f")
-const RUST := Color("#3a2418")
+const CONCRETE := Color("#51524e")
+const STEEL := Color("#555a5d")
+const STEEL_LIGHT := Color("#6a6f72")
+const RUST := Color("#805c43")
 const ARM: Array[Vector3] = [
 	Vector3(0.0, 3.95, 0.0), Vector3(0.0, 4.28, 0.0), Vector3(0.07, 4.43, 0.0), Vector3(0.22, 4.51, 0.0),
 	Vector3(0.45, 4.55, 0.0), Vector3(0.75, 4.54, 0.0), Vector3(1.0, 4.5, 0.0), Vector3(1.16, 4.44, 0.0),
@@ -18,7 +18,7 @@ const WIRE_TOP := Vector3(0.0, 4.3, 0.0)
 const WIRE_REACH := 26.0
 const WIRE_STEPS := 10
 static var _mesh: ArrayMesh = null
-const DETAIL := preload("res://scripts/overhaul/ProceduralDetailMeshes.gd")
+static var _material: ORMMaterial3D
 static var _wire_material: StandardMaterial3D = null
 
 ## The overhead wires of the owner's reference: every pole strung to its two nearest neighbours within reach, sagging at the middle,
@@ -86,7 +86,16 @@ static func pole_mesh() -> ArrayMesh:
 	return _mesh
 
 static func material() -> ORMMaterial3D:
-	return DETAIL.hardware()
+	if _material == null:
+		_material = ORMMaterial3D.new()
+		_material.vertex_color_use_as_albedo = true
+		_material.vertex_color_is_srgb = true
+		_material.albedo_texture = preload("res://assets/textures/showcase/rusted_cast_iron_albedo.png")
+		_material.normal_enabled = true
+		_material.normal_scale = 0.55
+		_material.normal_texture = preload("res://assets/textures/showcase/rusted_cast_iron_normal.png")
+		_material.orm_texture = preload("res://assets/textures/showcase/rusted_cast_iron_orm.png")
+	return _material
 
 ## A frustum from `a` (radius `ra`, colour `ca`) to `b` (`rb`, `cb`) with `sides` sides, smooth side normals and flat end caps when `caps`; the front face winds clockwise.
 static func _frustum(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float, sides: int, ca: Color, cb: Color, caps: bool) -> void:

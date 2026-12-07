@@ -49,7 +49,9 @@ func _ready() -> void:
 	multimesh.visible_instance_count = 0
 	var mat := ShaderMaterial.new()
 	mat.shader = load(SHADER)
-	mat.set_shader_parameter("shadow_color", Color("#060f13"))
+	mat.set_shader_parameter("shadow_color", Color("#05090b"))
+	mat.set_shader_parameter("strength", 0.48)
+	mat.set_shader_parameter("softness", 0.53)
 	material_override = mat
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3(-300.0, -1.0, -300.0), Vector3(600.0, 3.0, 600.0))
@@ -68,6 +70,13 @@ func _ready() -> void:
 	_glow.custom_aabb = custom_aabb
 	add_child(_glow)
 	_collect()
+
+func _exit_tree() -> void:
+	for entry: Dictionary in _tracked:
+		if is_instance_valid(entry["node"]):
+			(entry["node"] as Node3D).remove_meta(&"contact_shadow")
+	_tracked.clear()
+
 
 ## One blob at the foot of a prop of the district (the street's own height: a prop's origin is lifted to rest on it).
 func stamp(position: Vector3, radius: float) -> void:

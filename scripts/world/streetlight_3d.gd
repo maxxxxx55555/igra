@@ -1,5 +1,7 @@
 extends Node3D
 
+signal shattered
+
 const DETAIL := preload("res://scripts/overhaul/ProceduralDetailMeshes.gd")
 const _HARDWARE := preload("res://scripts/world/lamp_hardware.gd")
 ## Wave 3: the soft dusty sodium cone of the owner's main-menu reference.
@@ -23,13 +25,12 @@ const CONE_RANGE: float = 34.0
 @export var mesh_visible: bool = true
 
 var _on: bool = false
+var _shattered: bool = false
+var _spot_energy: float = 0.0
+var _glow_energy: float = 0.0
 ## The flicker clock, negative until the first lit frame: it then starts at a phase of the lamp's own place, so the lamps of a street do not dip together (they all started at 0: the whole street pulsed by
 ## 15 % and fell to a fifth of its light six times a second, and two frames of one view differed by up to 20 %, the "drift" of Session 28).
 var _t: float = -1.0
-## PARTIAL (stage 1) lamps run weaker; _process multiplies this into the
-## flicker so a stage-1 lamp reads dimmer than a STREETS lamp, not just
-## on/off. 1.0 at STREETS/FULL.
-var _energy_scale: float = 1.0
 ## VISUAL_PASS.md W10/§3: per-district light punch (fog districts read
 ## brighter through the murk, hospital/police stay dim per canon). 1.0 if
 ## the district has no entry or the config resource is missing.
@@ -55,7 +56,8 @@ func _ready() -> void:
 	if lamp is MeshInstance3D:
 		lamp.mesh = DETAIL.module(&"lens")
 		lamp.visible = mesh_visible
-	if lamp is MeshInstance3D and mesh_visible: lamp.material_override = preload("res://scripts/world/lamp_head.gd").shared()  # W4: a head that stands alone flickers like the batched ones
+	if lamp is MeshInstance3D and mesh_visible:
+		lamp.material_override = preload("res://scripts/world/lamp_head.gd").shared()
 	if ResourceLoader.exists("res://assets/config/visual_quality.tres"):
 		var vq := load("res://assets/config/visual_quality.tres")
 		var district_lights: Dictionary = vq.get_meta("district_lights", {}) if vq else {}
@@ -94,7 +96,7 @@ func _build_cone() -> void:
 	_cone = MeshInstance3D.new()
 	_cone.name = "LightCone"
 	_cone.mesh = mesh
-	_cone.position = Vector3(0.0, -CONE_HEIGHT * 0.5 + 0.35, 0.0)
+	_cone.position = _HARDWARE.HEAD - Vector3.UP * CONE_HEIGHT * 0.5
 	_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_cone.visible = false
 	add_child(_cone)
@@ -119,14 +121,12 @@ func _process(delta: float) -> void:
 	_t += delta
 	var spot: SpotLight3D = $SpotLight
 	var glow: OmniLight3D = $Glow
-	var base: float = (0.85 + sin(_t * 12.0) * 0.15) * _energy_scale
+	var base: float = 1.0 if _reduce_flash else 0.91 + sin(_t * 12.0) * 0.09
 	# v10 N065: a dip 2.4 times a second (it was 5.9: a strobe, and GAMEFEEL_SPEC bans more than three a second)
 	if not _reduce_flash and sin(_t * 15.0) > 0.95:
-		# 0.16, not 0.2: at 0.2 the dip landed on exactly 0.6 of the spot's energy, the
-		# value the LAMP3 gate counts a dip at, so a dip was invisible to it and to the eye.
-		base = 0.16 * _energy_scale
-	spot.light_energy = base * 3.0 * _light_energy_mult
-	glow.light_energy = base * 1.7 * _light_energy_mult
+		base = 0.16
+	spot.light_energy = _spot_energy * base
+	glow.light_energy = _glow_energy * base
 
 func _on_setting_changed(key: String, value: Variant) -> void:
 	if key == "reduce_flash":
@@ -142,16 +142,25 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 ## STREETS (all on).
 func _apply_stage(stage: int) -> void:
 	var partial_lit: bool = stage == 1 and _in_partial_set()
-	_on = stage >= 2 or partial_lit or force_on
-	_energy_scale = 0.55 if (partial_lit and stage < 2 and not force_on) else 1.0
+	_on = not _shattered and (stage >= 2 or partial_lit or force_on)
 	_update_light(stage)
 
 func is_powered() -> bool:
 	return _on
 
+## The district batch drops only the shattered lens, halo and pool.
+## The damaged fixture stays dark until the district instance is rebuilt.
+func shatter_lamp(_attacker_position: Vector3) -> void:
+	if _shattered or not _on:
+		return
+	_shattered = true
+	_on = false
+	_update_light()
+	shattered.emit()
+
+
 func set_restoration_preview(stage: int, powered: bool) -> void:
-	_on = powered or force_on
-	_energy_scale = 0.55 if stage == 1 else 1.0
+	_on = not _shattered and (powered or force_on)
 	_update_light(stage)
 
 
@@ -183,9 +192,11 @@ func _update_light(stage: int = -1) -> void:
 	else:
 		spot.light_energy = 0.0  # a lamp that is out gives no light: the LightLimiter leaves such a light off, whatever slot it would hold
 		glow.light_energy = 0.0
-	# Wave 3: every lamp burns the owner's sodium #d4a94e, never a white bulb.
 	MenuCanonAtmosphereDirector.apply_streetlight_canon(spot, spot.light_energy)
 	MenuCanonAtmosphereDirector.apply_streetlight_canon(glow, glow.light_energy)
+	_spot_energy = spot.light_energy
+	_glow_energy = glow.light_energy
+	$Lamp.visible = mesh_visible and not _shattered
 	if _cone != null and not _on:
 		_cone.visible = false
 	# the stealth math asks the light grid whether the player stands in a lit pool (base_monster.gd _sight_ranges)
