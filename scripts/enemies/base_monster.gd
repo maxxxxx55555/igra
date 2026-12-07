@@ -7,6 +7,8 @@ const _Rig := preload("res://scripts/enemies/monster_rig.gd")
 ## A hit of this share of the hit points staggers a monster: its next attack waits STAGGER_SEC (A5).
 const HEAVY_HIT: float = 0.3
 const STAGGER_SEC: float = 0.25
+const MELEE_RECOVERY: float = 0.18
+const MAX_MELEE_DAMAGE: float = 200.0
 ## What a dead body keeps lying there after it has fallen; the low tier frees it as soon as it is down.
 const CORPSE_LINGER: float = 1.5
 ## A warm two-point catchlight that only shows while the flashlight actually
@@ -16,7 +18,7 @@ const CORPSE_LINGER: float = 1.5
 const EYE_GLINT_COLOR: Color = Color("#c9b88a")
 const EYE_GLINT_ENERGY: float = 0.08
 
-enum State { IDLE, PATROL, INVESTIGATE, CHASE, ATTACK, FLEE, STUN, DEAD }
+enum State { IDLE, PATROL, INVESTIGATE, CHASE, ATTACK, FLEE, STUN, DEAD, SHATTER_LAMP }
 
 @export var monster_id: StringName = &"base_monster"
 @export var max_hp: float = 50.0
@@ -93,7 +95,26 @@ func _is_networked() -> bool:
 var _remote_pos: Vector3 = Vector3.ZERO
 var _remote_rot: float = 0.0
 var _net_sync_timer: float = 0.0
-var _telegraph: Node = null
+var _telegraph: MonsterTelegraph = null
+var _recovery_left: float = 0.0
+var _lunge_left: float = 0.0
+var _lunge_velocity: Vector3 = Vector3.ZERO
+var _lunge_scale: float = 1.0
+var _lunge_hit: bool = false
+const LUNGE_IMPACT: float = 0.05
+var _motion_guard: AntiTunnelCollisionGuard = null
+var _sight_ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
+var _strike_ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
+var _beam_ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
+var _beam_holder_rid: RID
+var _recycle: Callable
+var _spawn_layer: int
+var _spawn_mask: int
+var _spawn_rotation: Vector3
+var _spawn_detect_monitoring: bool
+var _visibility_enabler: Node
+var _visibility_process_mode: ProcessMode = Node.PROCESS_MODE_INHERIT
+var _parked: bool = false
 var _rig: Node = null
 var _eye_glints: Array[MeshInstance3D] = []
 var _glint_mat: StandardMaterial3D = null
@@ -120,10 +141,12 @@ func apply_status(status: int, duration: float, dps: float = 0.0, power: float =
 ## Накладывает на цель статусы из поля inflicts ростера (если цель их поддерживает).
 func _inflict_statuses(target: Node) -> void:
 	var inf: Array = roster_entry.get("inflicts", [])
-	if inf.is_empty() or not target.has_method("apply_status"):
+	if inf.is_empty() or not is_instance_valid(target) or target.is_queued_for_deletion() or not target.has_method("apply_status"):
 		return
 	for s in inf:
 		var p: Dictionary = _STATUS_PARAMS.get(int(s), {"duration": 2.0})
+		if not is_instance_valid(target) or target.is_queued_for_deletion():
+			return
 		target.apply_status(int(s), float(p.get("duration", 2.0)), float(p.get("dps", 0.0)), float(p.get("power", 0.0)))
 
 ## GDD 6.2 group behaviour: Hounds and Hunters shout when they first see the player; the allies inside the radius
@@ -136,7 +159,7 @@ var _react_timer: float = 0.0
 
 ## GDD 7: a noise (a shot, a shout, a run) inside its radius sends a monster that has not seen the player to the spot.
 func _on_noise_emitted(pos: Vector2, radius: float) -> void:
-	if ai_state != State.IDLE and ai_state != State.PATROL and ai_state != State.INVESTIGATE:
+	if _parked or (ai_state != State.IDLE and ai_state != State.PATROL and ai_state != State.INVESTIGATE):
 		return
 	var heard: float = radius * NewGamePlus.get_modifier_multiplier("hunter_hearing")
 	if Vector2(global_position.x, global_position.z).distance_to(pos) <= heard:
@@ -185,12 +208,27 @@ func _ready() -> void:
 	_net_active = _is_networked()
 	if _net_active:
 		set_multiplayer_authority(1)
-	_telegraph = get_node_or_null("MonsterTelegraph")
+	_telegraph = get_node_or_null("MonsterTelegraph") as MonsterTelegraph
 	if _telegraph == null:
-		_telegraph = load("res://scripts/enemies/monster_telegraph.gd").new()
+		_telegraph = MonsterTelegraph.new()
 		_telegraph.name = "MonsterTelegraph"
 		add_child(_telegraph)
 	_build_visual()
+	_sight_ray.exclude = [get_rid()]
+	_strike_ray.exclude = [get_rid()]
+	_strike_ray.collision_mask = 1
+	if monster_id == &"hound" or monster_id == &"hunter" or monster_id == &"shadow" \
+			or monster_id == &"crawler" or monster_id == &"brute":
+		_motion_guard = AntiTunnelCollisionGuard.new()
+		_motion_guard.auto_harden_world_on_ready = false
+		add_child(_motion_guard)
+	_spawn_layer = collision_layer
+	_spawn_mask = collision_mask
+	_spawn_rotation = rotation
+	_spawn_detect_monitoring = _detect_area.monitoring
+	_visibility_enabler = get_node_or_null("VisibilityEnabler")
+	if is_instance_valid(_visibility_enabler):
+		_visibility_process_mode = _visibility_enabler.process_mode
 
 func _build_visual() -> void:
 	if get_node_or_null("VisualRoot"):
@@ -329,26 +367,60 @@ func _boss_keep_near_player(delta: float) -> void:
 		_boss_far_timer = 0.0
 
 func _physics_process(delta: float) -> void:
+	delta = AntiTunnelCollisionGuard.safe_delta(delta)
+	if delta <= 0.0 or _parked:
+		return
+	if not is_instance_valid(player_ref) or player_ref.is_queued_for_deletion():
+		player_ref = null
 	_boss_keep_near_player(delta)
 	_update_anim(delta)
 	if _net_active:
 		if not is_multiplayer_authority():
 			_sync_remote(delta)
 			velocity = Vector3.ZERO
-			move_and_slide()
+			_move_body(delta)
 			return
 		_sync_broadcast(delta)
+	if _hit_flash_left > 0.0:
+		_hit_flash_left -= delta
+		if _hit_flash_left <= 0.0:
+			_clear_hit_flash()
 	_stagger_left = maxf(0.0, _stagger_left - delta)
+	_recovery_left = maxf(0.0, _recovery_left - delta)
 	attack_timer = maxf(0.0, attack_timer - delta)
-	_update_light_exposure(delta)
 	if ai_state == State.DEAD:
 		_state_dead(delta)
-		move_and_slide()
+		return
+	_update_light_exposure(delta)
+	if ai_state == State.DEAD or is_queued_for_deletion():
 		return
 	_update_timers(delta)
-	_tick_ai(delta)
+	if _lunge_left > 0.0 and _can_deal_damage():
+		velocity = _lunge_velocity
+		_move_body(minf(_lunge_left, delta))
+		if not _lunge_hit:
+			_lunge_hit = _strike_player(attack_damage * _lunge_scale, attack_range + 0.5)
+		_lunge_left = maxf(0.0, _lunge_left - delta)
+		if _lunge_left <= 0.0:
+			_begin_recovery()
+		return
+	if (_recovery_left > 0.0 or _stagger_left > 0.0) and ai_state != State.STUN:
+		velocity.x = 0.0
+		velocity.z = 0.0
+	else:
+		_tick_ai(delta)
 	_apply_knockback(delta)
-	move_and_slide()
+	_move_body(delta)
+
+
+func _move_body(delta: float) -> void:
+	if is_instance_valid(_motion_guard):
+		_motion_guard.move_guarded(self, velocity, delta)
+	else:
+		if not velocity.is_finite():
+			velocity = Vector3.ZERO
+		move_and_slide()
+
 
 ## The hook ANIMATION_GUIDE.md section 4 names. The body is procedural (monster_rig.gd): it needs the speed, the vector to the player while the monster is aware of
 ## it and not chasing, and the start of the last telegraph cue; no skeleton and no clip.
@@ -371,7 +443,7 @@ var _knockback_timer: float = 0.0
 const _KNOCKBACK_DECAY: float = 6.0
 
 func apply_knockback(impulse: Vector3) -> void:
-	if ai_state == State.DEAD:
+	if ai_state == State.DEAD or not impulse.is_finite():
 		return
 	# Босс почти неподъёмный: полное отключение отброса ломало повторные
 	# срабатывания AttackArea (босс стоял в боксе, а урон не проходил),
@@ -379,9 +451,8 @@ func apply_knockback(impulse: Vector3) -> void:
 	# импульса — лёгкий джиттер, который ЧЕЙЗ босса мгновенно компенсирует.
 	if is_in_group("boss"):
 		impulse *= 0.15
-	if _telegraph:
-		_telegraph.cancel_flash()
-	_knockback_vel += impulse
+	_interrupt_attack()
+	_knockback_vel = (_knockback_vel + impulse.limit_length(60.0)).limit_length(60.0)
 	_knockback_timer = 0.25
 
 func get_facing_dir() -> Vector3:
@@ -450,6 +521,7 @@ func _update_light_exposure(delta: float) -> void:
 		_is_in_flashlight = false
 		_seen_in_beam = false
 		_set_eye_glint(false)
+		_handle_light_reaction(delta)
 		return
 	# the beam must reach the monster, point at it (its cone) and not be shaded by a wall; the bots aim by yaw since rc14
 	var to_monster: Vector3 = global_position + Vector3(0.0, 1.0, 0.0) - fl.global_position
@@ -465,12 +537,15 @@ func _update_light_exposure(delta: float) -> void:
 
 ## Nothing but this monster between the lens and its body.
 func _beam_reaches(from: Vector3, to_monster: Vector3, holder: Node3D) -> bool:
-	if not is_inside_tree() or get_world_3d() == null:
+	if not is_inside_tree() or not is_instance_valid(get_world_3d()):
 		return false
-	var query := PhysicsRayQueryParameters3D.create(from, from + to_monster)
-	if holder is CollisionObject3D:
-		query.exclude = [(holder as CollisionObject3D).get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	_beam_ray.from = from
+	_beam_ray.to = from + to_monster
+	var holder_rid: RID = (holder as CollisionObject3D).get_rid() if holder is CollisionObject3D else RID()
+	if holder_rid != _beam_holder_rid:
+		_beam_holder_rid = holder_rid
+		_beam_ray.exclude = [holder_rid] if holder_rid.is_valid() else []
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(_beam_ray)
 	return hit.is_empty() or hit.collider == self
 
 func _handle_light_reaction(delta: float) -> void:
@@ -489,7 +564,7 @@ func _is_in_light() -> bool:
 ## reaches it unshaded), with a clear eye line. The reticle, the enemy bar, the auto-aim, the damage numbers and the hit
 ## marker all ask it, so none of them reveals what the dark or a wall hides (the owner's rules of 2026-11-05).
 func is_perceptible() -> bool:
-	if not is_inside_tree() or get_world_3d() == null:
+	if not is_inside_tree() or not is_instance_valid(get_world_3d()):
 		return false
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
@@ -505,7 +580,7 @@ func is_perceptible() -> bool:
 ## A lit pool counts only when a light that actually renders reaches the monster unshaded: the grid's radial sum lights
 ## through walls, so each contributing light is ray-tested to this instance, not just its species or cell.
 func _lit_pool_reaches(chest: Vector3) -> bool:
-	if not is_inside_tree() or get_world_3d() == null:
+	if not is_inside_tree() or not is_instance_valid(get_world_3d()):
 		return false
 	for light in LightGrid.visible_lights_at(global_position, LIT_POOL):
 		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(light.global_position, chest))
@@ -574,6 +649,8 @@ func _state_chase(delta: float) -> void:
 	_move_to(spd)
 
 func _state_attack(delta: float) -> void:
+	if _telegraph.is_pending():
+		return
 	if not player_ref or not is_instance_valid(player_ref):
 		_change_state(State.PATROL)
 		return
@@ -603,7 +680,81 @@ func _state_dead(delta: float) -> void:
 	velocity = Vector3.ZERO
 	_death_timer -= delta
 	if _death_timer <= 0.0:
-		queue_free()
+		if _recycle.is_valid():
+			_recycle.call(self)
+		else:
+			queue_free()
+
+func park_for_reuse() -> void:
+	if _parked:
+		return
+	_parked = true
+	_interrupt_attack()
+	_clear_hit_flash()
+	_status_node.clear()
+	player_ref = null
+	remove_from_group(&"enemies")
+	remove_from_group(&"monsters")
+	_detect_area.monitoring = false
+	collision_layer = 0
+	collision_mask = 0
+	visible = false
+	process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func reactivate_at(pos: Vector3) -> void:
+	if not _parked:
+		return
+	global_position = pos
+	rotation = _spawn_rotation
+	hp = max_hp
+	ai_state = State.IDLE
+	velocity = Vector3.ZERO
+	_idle_timer = 0.0
+	_death_timer = 0.0
+	_stun_timer = 0.0
+	_flee_timer = 0.0
+	_investigate_timer = 0.0
+	_search_center = Vector3.INF
+	_stagger_left = 0.0
+	_recovery_left = 0.0
+	_knockback_timer = 0.0
+	_knockback_vel = Vector3.ZERO
+	_react_timer = 0.0
+	_rage_active = false
+	_rage_timer = 0.0
+	_slow_active = false
+	_vision_lost_timer = 0.0
+	_light_exposure_timer = 0.0
+	_is_in_flashlight = false
+	_seen_in_beam = false
+	_set_eye_glint(false)
+	_tension_stuck_sec = 0.0
+	_tension_last_pos = Vector3.INF
+	_cue_cooldown.clear()
+	var player: Node = get_tree().get_first_node_in_group(&"player")
+	_player_hiding = is_instance_valid(player) and player.get(&"_in_hiding") == true
+	_status_node.clear()
+	_reset_enemy_runtime()
+	if is_instance_valid(_rig):
+		_rig.reset_posture()
+	collision_layer = _spawn_layer
+	collision_mask = _spawn_mask
+	add_to_group(&"enemies")
+	add_to_group(&"monsters")
+	_parked = false
+	_detect_area.monitoring = _spawn_detect_monitoring
+	process_mode = Node.PROCESS_MODE_INHERIT
+	set_physics_process(true)
+	visible = true
+	if is_instance_valid(_visibility_enabler):
+		_visibility_enabler.process_mode = _visibility_process_mode
+		_visibility_enabler.call(&"_refresh")
+
+
+func _reset_enemy_runtime() -> void:
+	_set_nav_target(global_position)
+
 
 func _detect_ambient() -> void:
 	if player_ref and is_instance_valid(player_ref):
@@ -633,7 +784,7 @@ func _perform_attack() -> void:
 	if not player_ref or not is_instance_valid(player_ref) or not player_ref.has_method("take_damage"):
 		return
 	if _telegraph:
-		_telegraph.warn(_deal_damage)
+		_telegraph.warn(_deal_damage, MonsterTelegraph.WARN_DURATION)
 	else:
 		_deal_damage()
 
@@ -641,13 +792,59 @@ func _can_deal_damage() -> bool:
 	return is_inside_tree() and not is_queued_for_deletion() and not GameManager.is_dead() and ai_state != State.DEAD and ai_state != State.STUN and _knockback_timer <= 0.0 and _stagger_left <= 0.0
 
 func _deal_damage() -> void:
-	if _player_hiding or not _can_deal_damage():
+	_begin_recovery()
+	_strike_player(attack_damage, attack_range + 0.5)
+
+
+func _begin_recovery(duration: float = MELEE_RECOVERY) -> void:
+	_recovery_left = duration
+	velocity.x = 0.0
+	velocity.z = 0.0
+
+
+func _warn_lunge(speed_mps: float, damage_scale: float = 1.0, windup: float = 0.12) -> void:
+	if not is_instance_valid(player_ref) or _player_hiding or not _can_deal_damage():
 		return
-	if player_ref and is_instance_valid(player_ref) and player_ref.has_method("take_damage"):
-		if global_position.distance_to(player_ref.global_position) <= attack_range + 0.5:
-			player_ref.take_damage(attack_damage, global_position)
-			_inflict_statuses(player_ref)
-			EventBus.enemy_attack.emit(attack_damage)
+	var direction: Vector3 = player_ref.global_position - global_position
+	direction.y = 0.0
+	_lunge_velocity = direction.normalized() * speed_mps
+	_lunge_scale = damage_scale
+	_change_state(State.ATTACK)
+	attack_timer = attack_cooldown
+	_telegraph.warn(_start_lunge, windup)
+
+
+func _start_lunge() -> void:
+	if ai_state != State.ATTACK or not _can_deal_damage():
+		return
+	_lunge_left = LUNGE_IMPACT
+	_lunge_hit = false
+
+
+func _interrupt_attack() -> void:
+	_lunge_left = 0.0
+	if is_instance_valid(_telegraph):
+		_telegraph.cancel_flash()
+	attack_timer = 0.0
+
+
+func _strike_player(amount: float, reach: float) -> bool:
+	var target: Node3D = player_ref
+	if not _can_deal_damage() or _player_hiding or not is_instance_valid(target) \
+			or target.is_queued_for_deletion() or not target.has_method(&"take_damage"):
+		return false
+	if not target.global_position.is_finite() or not is_finite(amount) or amount <= 0.0 or not is_finite(reach) \
+			or global_position.distance_squared_to(target.global_position) > reach * reach:
+		return false
+	_strike_ray.from = global_position + Vector3.UP * 0.6
+	_strike_ray.to = target.global_position + Vector3.UP * 0.6
+	if not get_world_3d().direct_space_state.intersect_ray(_strike_ray).is_empty():
+		return false
+	var damage: float = clampf(amount, 0.0, MAX_MELEE_DAMAGE)
+	target.call(&"take_damage", damage, global_position)
+	_inflict_statuses(target)
+	EventBus.enemy_attack.emit(int(damage))
+	return true
 
 
 func _can_see_player() -> bool:
@@ -711,18 +908,16 @@ func _sight_ranges() -> Vector2:
 	return Vector2(vrange, prange)
 
 func _check_line_of_sight() -> bool:
-	if not is_inside_tree() or get_world_3d() == null:
+	if not is_inside_tree() or not is_instance_valid(player_ref) or not player_ref.global_position.is_finite():
 		return false
-	var space := get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.0, 0), player_ref.global_position + Vector3(0, 1.0, 0))
-	query.exclude = [self]
-	var result := space.intersect_ray(query)
-	if result.is_empty():
-		return false
-	return result.collider.is_in_group("player")
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	_sight_ray.from = global_position + Vector3.UP
+	_sight_ray.to = player_ref.global_position + Vector3.UP
+	var result: Dictionary = space.intersect_ray(_sight_ray)
+	return not result.is_empty() and result.get("collider") == player_ref
 
 func _move_to(spd: float) -> void:
-	if not _nav_agent or not _nav_agent.is_inside_tree():
+	if not is_instance_valid(_nav_agent) or not _nav_agent.is_inside_tree() or not is_finite(spd):
 		return
 	spd *= clampf(tension_speed_mult, 0.5, 2.0)
 	var next_pos := _nav_agent.get_next_path_position()
@@ -731,7 +926,7 @@ func _move_to(spd: float) -> void:
 	## Corner unstick: a stalker pinned against a building wall used to keep
 	## pushing into it forever. After ~0.8 s of no displacement, slide along
 	## the wall for a moment, then resume the nav path.
-	if ai_state in [State.CHASE, State.FLEE] and dir.length_squared() > 0.001:
+	if (ai_state == State.CHASE or ai_state == State.FLEE) and dir.length_squared() > 0.001:
 		if _tension_last_pos.is_finite() and global_position.distance_to(_tension_last_pos) < 0.02:
 			_tension_stuck_sec += get_physics_process_delta_time()
 			if _tension_stuck_sec > 0.8:
@@ -784,14 +979,14 @@ func _pick_patrol_target() -> Vector3:
 	return global_position + Vector3(randf_range(-patrol_radius, patrol_radius), 0, randf_range(-patrol_radius, patrol_radius))
 
 func _set_nav_target(pos: Vector3) -> void:
-	if _nav_agent and _nav_agent.is_inside_tree():
+	if is_instance_valid(_nav_agent) and _nav_agent.is_inside_tree() and pos.is_finite():
 		_nav_agent.target_position = pos
 
 func set_nav_target(pos: Vector3) -> void:
 	_set_nav_target(pos)
 
-func _on_detect_body_entered(body: Node) -> void:
-	if body.is_in_group("player"):
+func _on_detect_body_entered(body: Node3D) -> void:
+	if not _parked and is_instance_valid(body) and body.is_in_group(&"player"):
 		player_ref = body as Node3D
 		if ai_state == State.IDLE or ai_state == State.PATROL:
 			if _can_see_player():
@@ -802,8 +997,8 @@ func _on_detect_body_entered(body: Node) -> void:
 				_search_center = _investigate_point
 				_change_state(State.INVESTIGATE)
 
-func _on_detect_body_exited(body: Node) -> void:
-	if body == player_ref:
+func _on_detect_body_exited(body: Node3D) -> void:
+	if is_instance_valid(body) and body == player_ref:
 		player_ref = null
 		if ai_state == State.CHASE or ai_state == State.ATTACK:
 			_enter_investigate_at(body.global_position)
@@ -811,21 +1006,23 @@ func _on_detect_body_exited(body: Node) -> void:
 func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BULLET) -> void:
 	# Paused is not a defence here: the controlled game test damages a monster while the
 	# tree is paused, and real combat never calls this from a paused tick anyway.
-	if not is_inside_tree() or not is_finite(amount) or amount <= 0.0:
+	if _parked or not is_inside_tree() or not is_finite(amount) or amount <= 0.0:
 		return
 	if _net_active and not is_multiplayer_authority():
 
 		_request_damage.rpc_id(1, amount, int(type))
 		return
 	_ensure_hp()
-	if ai_state == State.DEAD:
+	if ai_state == State.DEAD or hp <= 0.0:
 		return
 	var mult: float = 1.0
 	if roster_entry.has("resistances"):
 		var res: Dictionary = roster_entry["resistances"]
 		mult = float(res.get(int(type), 1.0))
-	var reduced: float = amount * mult * (1.0 - armor)
-	hp -= reduced
+	var reduced: float = clampf(amount, 0.0, 1000000.0) * mult * clampf(1.0 - armor, 0.0, 1.0)
+	if not is_finite(reduced) or reduced <= 0.0:
+		return
+	hp = maxf(0.0, hp - reduced)
 	_hit_feedback(reduced, src_pos)
 
 	if player_ref and is_instance_valid(player_ref):
@@ -848,11 +1045,10 @@ func _hit_feedback(reduced: float, src_pos: Vector3) -> void:
 		_rig.flinch(src_pos)
 	if reduced >= max_hp * HEAVY_HIT:
 		_stagger_left = STAGGER_SEC
-		if _telegraph:
-			_telegraph.cancel_flash()
+		_interrupt_attack()
 		attack_timer = maxf(attack_timer, STAGGER_SEC)
-	if is_in_group("boss"):
-		WowDirector.hit_stop()
+	if reduced >= max_hp * HEAVY_HIT and is_in_group("boss"):
+		WowDirector.hit_stop(55.0)
 	if seen:
 		_spawn_vfx(_VFX_HIT, global_position + Vector3(0, 1.0, 0))
 		_spawn_vfx(_VFX_BLOOD_HIT, global_position + Vector3(0, 1.0, 0), (global_position - src_pos).normalized() if src_pos != Vector3.ZERO else Vector3.ZERO)
@@ -861,30 +1057,38 @@ func _hit_feedback(reduced: float, src_pos: Vector3) -> void:
 const _HIT_FLASH_COLOR := Color("#c9a24a")
 const _HIT_FLASH_SEC: float = 0.1
 
+var _hit_flash_left: float = 0.0
+var _hit_flash_meshes: Array[MeshInstance3D] = []
+
 func _hit_flash() -> void:
-	var root = get_node_or_null("VisualRoot")
-	if not root:
+	if bool(SettingsManager.get_setting("reduce_flash", false)):
 		return
-	# V02: brass, not pure #fff. The restore used to duplicate the flash
-	# material itself, so a monster stayed lit after its first hit; the
-	# original is kept in meta so overlapping hits restore it too.
-	for mesh in root.find_children("*", "MeshInstance3D", true, false):
-		if not mesh.material_override or (_telegraph and _telegraph.is_flashing(mesh)):
+	var visual: Node = get_node_or_null("VisualRoot")
+	if not is_instance_valid(visual):
+		return
+	_clear_hit_flash()
+	_hit_flash_left = _HIT_FLASH_SEC
+	for node: Node in visual.find_children("*", "MeshInstance3D", true, false):
+		var mesh: MeshInstance3D = node as MeshInstance3D
+		if mesh.material_override == null or (is_instance_valid(_telegraph) and _telegraph.is_flashing(mesh)):
 			continue
-		if not mesh.has_meta(&"hit_flash_orig"):
-			mesh.set_meta(&"hit_flash_orig", mesh.material_override)
-		var orig: Material = mesh.get_meta(&"hit_flash_orig")
-		var mat := orig.duplicate() as StandardMaterial3D
+		var mat: StandardMaterial3D = mesh.material_override.duplicate() as StandardMaterial3D
 		if mat == null:
 			continue
+		mesh.set_meta(&"hit_flash_orig", mesh.material_override)
 		mat.albedo_color = mat.albedo_color.lerp(_HIT_FLASH_COLOR, 0.12)
 		mat.emission_enabled = false
 		mesh.material_override = mat
-		var restore := func() -> void:
-			if is_instance_valid(mesh) and mesh.material_override == mat:
-				mesh.material_override = orig
-				mesh.remove_meta(&"hit_flash_orig")
-		create_tween().tween_callback(restore).set_delay(_HIT_FLASH_SEC)
+		_hit_flash_meshes.append(mesh)
+
+func _clear_hit_flash() -> void:
+	_hit_flash_left = 0.0
+	for mesh: MeshInstance3D in _hit_flash_meshes:
+		if is_instance_valid(mesh) and mesh.has_meta(&"hit_flash_orig"):
+			mesh.material_override = mesh.get_meta(&"hit_flash_orig") as Material
+			mesh.remove_meta(&"hit_flash_orig")
+	_hit_flash_meshes.clear()
+
 
 @rpc("any_peer", "reliable")
 func _request_damage(amount: float, type: int = int(EnemyRosterData.DamageType.BULLET)) -> void:
@@ -893,16 +1097,18 @@ func _request_damage(amount: float, type: int = int(EnemyRosterData.DamageType.B
 	take_damage(clampf(amount, 0.0, 200.0), Vector3.ZERO, type as EnemyRosterData.DamageType)
 
 func stun(duration: float = 2.0) -> void:
-	if ai_state == State.DEAD:
+	if ai_state == State.DEAD or not is_finite(duration) or duration <= 0.0:
 		return
-	_stun_timer = duration
+	_stun_timer = maxf(_stun_timer, duration)
+	_flee_timer = 0.0
+	_investigate_timer = 0.0
 	_change_state(State.STUN)
 
 
 ## Overdrive Pulse: the amber burst both stuns and physically pushes back
 ## stalkers inside the 9.5 m radius (HorrorTensionDirector signal).
 func apply_light_stagger(duration: float, origin: Vector3) -> void:
-	if ai_state == State.DEAD:
+	if ai_state == State.DEAD or not is_finite(duration) or duration <= 0.0 or not origin.is_finite():
 		return
 	stun(maxf(0.05, duration))
 	var away: Vector3 = global_position - origin
@@ -913,7 +1119,7 @@ func apply_light_stagger(duration: float, origin: Vector3) -> void:
 
 
 func retreat_from_light(origin: Vector3, duration: float) -> void:
-	if ai_state == State.DEAD:
+	if ai_state == State.DEAD or not is_finite(duration) or duration <= 0.0 or not origin.is_finite():
 		return
 	apply_light_stagger(maxf(0.1, duration * 0.5), origin)
 	_flee_timer = maxf(_flee_timer, duration)
@@ -921,7 +1127,7 @@ func retreat_from_light(origin: Vector3, duration: float) -> void:
 
 
 func _trigger_flee() -> void:
-	if ai_state in [State.FLEE, State.DEAD, State.STUN]:
+	if flee_duration <= 0.0 or ai_state == State.FLEE or ai_state == State.DEAD or ai_state == State.STUN:
 		return
 	_change_state(State.FLEE)
 	_flee_timer = flee_duration
@@ -930,6 +1136,10 @@ func _die() -> void:
 	if ai_state == State.DEAD:
 		return
 	_change_state(State.DEAD)
+	if is_instance_valid(_visibility_enabler):
+		_visibility_enabler.process_mode = Node.PROCESS_MODE_DISABLED
+		process_mode = Node.PROCESS_MODE_INHERIT
+		set_physics_process(true)
 	_death_timer = _Rig.COLLAPSE_SEC + (0.0 if int(SettingsManager.get_setting("graphics_tier", 2)) == 0 else CORPSE_LINGER)
 	EventBus.enemy_killed.emit(monster_id)
 	EventBus.enemy_died.emit(global_position)
@@ -986,11 +1196,20 @@ func _trigger_death() -> void:
 
 
 func _change_state(new_state: State) -> void:
+	if ai_state == State.DEAD:
+		return
 	var prev := ai_state
 	ai_state = new_state
 	if prev != new_state:
-		if new_state in [State.STUN, State.DEAD] and _telegraph:
-			_telegraph.cancel_flash()
+		if new_state == State.STUN or new_state == State.DEAD or new_state == State.FLEE \
+				or prev == State.SHATTER_LAMP or (prev == State.ATTACK and is_instance_valid(_telegraph) and _telegraph.is_pending()):
+			_interrupt_attack()
+		if new_state != State.STUN:
+			_stun_timer = 0.0
+		if new_state != State.FLEE:
+			_flee_timer = 0.0
+		if new_state != State.INVESTIGATE:
+			_investigate_timer = 0.0
 		if new_state == State.ATTACK:
 			# Winnability: гасим остаточную скорость при входе в атаку.
 			# Иначе монстр (и Архитектор в P2, когда он стоит под фонарём
@@ -999,6 +1218,8 @@ func _change_state(new_state: State) -> void:
 			velocity = Vector3(0.0, velocity.y, 0.0)
 		if new_state == State.CHASE:
 			EventBus.player_detected.emit(monster_id)
+			if ai_state != new_state or is_queued_for_deletion():
+				return
 			play_cue(&"chase")
 			if not is_in_group("boss"):
 				EventBus.noise_emitted.emit(Vector2(global_position.x, global_position.z), PACK_CALL_RANGE if monster_id in PACK_CALLERS else ALERT_RANGE)
@@ -1074,14 +1295,15 @@ func _sync_remote(delta: float) -> void:
 	global_position = global_position.lerp(_remote_pos, minf(1.0, delta * 12.0))
 	rotation.y = lerp_angle(rotation.y, _remote_rot, delta * 12.0)
 
-@rpc("any_peer", "unreliable")
+@rpc("authority", "unreliable")
 func _sync_monster_state(pos: Vector3, rot: float, state: int, remote_hp: float) -> void:
-	if is_multiplayer_authority():
+	if is_multiplayer_authority() or not pos.is_finite() or not is_finite(rot) \
+			or state < State.IDLE or state > State.SHATTER_LAMP:
 		return
 	_remote_pos = pos
 	_remote_rot = rot
 	ai_state = state as State
-	if remote_hp >= 0.0:
-		hp = remote_hp
+	if is_finite(remote_hp) and remote_hp >= 0.0:
+		hp = clampf(remote_hp, 0.0, max_hp)
 
 

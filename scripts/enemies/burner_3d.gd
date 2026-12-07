@@ -25,7 +25,7 @@ func _ready() -> void:
 func _handle_light_reaction(_delta: float) -> void:
 	if not _is_in_flashlight:
 		return
-	if ai_state == State.FLEE or ai_state == State.DEAD:
-		return
-	_change_state(State.FLEE)
-	_flee_timer = flee_duration
+	_trigger_flee()
+
+func _perform_attack() -> void:
+	_telegraph.warn(_deal_damage, 0.28)

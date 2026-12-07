@@ -1,6 +1,7 @@
 class_name ShadowMonster
 extends "res://scripts/enemies/base_monster.gd"
 
+const MONSTER_SPEC := preload("res://data/monsters/monster_shadow.tres")
 const CHASE_SPEED: float = 4.0
 const PATROL_SPEED: float = 1.5
 const TELEPORT_RANGE: float = 6.0
@@ -20,7 +21,7 @@ func _ready() -> void:
 	attack_damage = 15.0
 	attack_range = 1.5
 	attack_cooldown = 1.5
-	light_damage_per_sec = 0.0
+	light_damage_per_sec = MONSTER_SPEC.light_damage_per_sec
 	vision_range = 0.0
 	vision_angle = 0.0
 	peripheral_range = 15.0
@@ -34,12 +35,12 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
-	_teleport_cooldown = maxf(0.0, _teleport_cooldown - delta)
+	_teleport_cooldown = maxf(0.0, _teleport_cooldown - AntiTunnelCollisionGuard.safe_delta(delta))
 
 func _handle_light_reaction(delta: float) -> void:
 	if not _is_in_flashlight:
 		return
-	hp -= 10.0 * delta
+	hp = maxf(0.0, hp - light_damage_per_sec * delta)
 
 	if hp <= 0.0:
 		_die()
@@ -98,14 +99,15 @@ func _teleport_behind_player() -> void:
 	behind.y = player_ref.global_position.y
 	if DistrictArchitect11.interior_at(self, behind):
 		return
-	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP, behind + Vector3.UP, 1, [get_rid(), player_ref.get_rid()])
-	if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP, behind + Vector3.UP, 1, [get_rid()])
+	var destination: Transform3D = global_transform
+	destination.origin = behind
+	if test_move(destination, Vector3.ZERO) or not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
 		return
 	global_position = behind
 	velocity = Vector3.ZERO
 	play_cue(&"teleport", 0.5)
 
-func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BULLET) -> void:
-	super.take_damage(amount, _src_pos, type)
-	if hp <= 0.0:
-		queue_free()
+func _reset_enemy_runtime() -> void:
+	super._reset_enemy_runtime()
+	_teleport_cooldown = 0.0

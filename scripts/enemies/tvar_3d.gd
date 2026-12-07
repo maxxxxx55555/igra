@@ -37,20 +37,19 @@ func _on_any_player_detected(id: StringName) -> void:
 		_play_intro_sting("res://assets/audio/sfx/tvar_sting.ogg")
 
 func _handle_light_reaction(_delta: float) -> void:
-	if not _is_in_flashlight:
-		return
-	_slow_active = true
+	_slow_active = _is_in_flashlight
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 	if _combo_timer > 0.0:
-		_combo_timer -= delta
+		_combo_timer -= AntiTunnelCollisionGuard.safe_delta(delta)
 	else:
 		_combo_step = 0
 
 func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BULLET) -> void:
+	var before: float = hp
 	super.take_damage(amount, _src_pos, type)
-	if ai_state == State.DEAD:
+	if ai_state == State.DEAD or hp >= before:
 		return
 	_combo_step += 1
 	_combo_timer = 2.0

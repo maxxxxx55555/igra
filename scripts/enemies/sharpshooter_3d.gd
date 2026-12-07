@@ -56,6 +56,8 @@ func _state_chase(delta: float) -> void:
 	_move_to(chase_speed)
 
 func _state_attack(delta: float) -> void:
+	if _telegraph.is_pending():
+		return
 	if not player_ref or not is_instance_valid(player_ref):
 		_change_state(State.PATROL)
 		return
@@ -72,9 +74,20 @@ func _state_attack(delta: float) -> void:
 		_trigger_flee()
 		return
 	if attack_timer <= 0.0:
-		_perform_attack()
+		_telegraph.warn(_fire_and_reposition, 0.4)
 		attack_timer = attack_cooldown
+
+func _fire_and_reposition() -> void:
+	_deal_damage()
+	_start_reposition()
+
+func _handle_light_reaction(_delta: float) -> void:
+	if _is_in_flashlight and _reposition_timer <= 0.0 and not _telegraph.is_pending():
 		_start_reposition()
+
+func _reset_enemy_runtime() -> void:
+	super._reset_enemy_runtime()
+	_reposition_timer = 0.0
 
 func _start_reposition() -> void:
 	if not player_ref or not is_instance_valid(player_ref):

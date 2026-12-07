@@ -13,6 +13,8 @@ const IMMUNITY: float = 2.0
 var active: Dictionary = {}
 var _immune: Dictionary = {}
 var _tick_timer: float = 0.0
+var _expired: Array[int] = []
+const DOT_EFFECTS: Array[int] = [Status.BLEED, Status.BURN, Status.POISON]
 var mob: CharacterBody3D = null
 
 ## Хост может быть монстром (BaseMonster, есть ai_state/stun()/_trigger_flee())
@@ -48,20 +50,27 @@ func speed_multiplier() -> float:
 		return maxf(0.1, 1.0 - float(active[Status.SLOW]["power"]))
 	return 1.0
 
+func clear() -> void:
+	active.clear()
+	_immune.clear()
+	_expired.clear()
+	_tick_timer = 0.0
+
 func _physics_process(delta: float) -> void:
-	if mob == null or _is_dead():
+	delta = AntiTunnelCollisionGuard.safe_delta(delta)
+	if delta <= 0.0 or _is_dead():
 		return
 	if active.is_empty():
 		return
 	_tick_timer += delta
-	var expired: Array = []
-	for s in active.keys():
+	_expired.clear()
+	for s: int in active:
 		active[s]["t"] = float(active[s]["t"]) - delta
 		if float(active[s]["t"]) <= 0.0:
-			expired.append(s)
+			_expired.append(s)
 	if _tick_timer >= TICK:
 		_tick_timer -= TICK
-		for s in [Status.BLEED, Status.BURN, Status.POISON]:
+		for s: int in DOT_EFFECTS:
 			if _is_dead():
 				return
 			if active.has(s):
@@ -73,14 +82,18 @@ func _physics_process(delta: float) -> void:
 						mob.apply_dot(dmg, _dot_damage_type(s))
 					else:
 						mob.take_damage(dmg, Vector3.ZERO, _dot_damage_type(s))
-	for s in expired:
+	for s: int in _expired:
 		_expire(s)
 
 func _process(delta: float) -> void:
-	for s in _immune.keys():
+	delta = AntiTunnelCollisionGuard.safe_delta(delta)
+	_expired.clear()
+	for s: int in _immune:
 		_immune[s] = float(_immune[s]) - delta
 		if float(_immune[s]) <= 0.0:
-			_immune.erase(s)
+			_expired.append(s)
+	for s: int in _expired:
+		_immune.erase(s)
 
 func _dot_damage_type(s: int) -> int:
 	match s:
@@ -91,17 +104,7 @@ func _dot_damage_type(s: int) -> int:
 func _expire(s: int) -> void:
 	active.erase(s)
 	_immune[s] = IMMUNITY
-	if mob == null:
-		return
-	if not ("ai_state" in mob):
-		return
-	match s:
-		Status.STUN:
-			if mob.ai_state == BaseMonster.State.STUN:
-				mob._change_state(BaseMonster.State.PATROL)
-		Status.FEAR:
-			if mob.ai_state == BaseMonster.State.FLEE:
-				mob._change_state(BaseMonster.State.PATROL)
+
 
 func _apply_now(s: int) -> void:
 	if mob == null or _is_dead():

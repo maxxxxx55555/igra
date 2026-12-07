@@ -4,6 +4,8 @@ extends "res://scripts/enemies/base_monster.gd"
 const SCREAM_RANGE: float = 15.0
 const RAGE_SPEED_MULT: float = 1.25
 
+var _light_latched: bool = false
+
 func _init() -> void:
 	monster_id = &"watcher"
 
@@ -24,9 +26,11 @@ func _ready() -> void:
 
 func _handle_light_reaction(_delta: float) -> void:
 	if not _is_in_flashlight:
+		_light_latched = false
 		return
-	if ai_state == State.STUN or ai_state == State.DEAD:
+	if _light_latched or ai_state == State.STUN or ai_state == State.DEAD:
 		return
+	_light_latched = true
 	stun(stun_duration)
 	_rage_active = true
 	_rage_timer = 5.0
@@ -61,3 +65,7 @@ func _state_attack(delta: float) -> void:
 func _scream() -> void:
 	EventBus.noise_emitted.emit(Vector2(global_position.x, global_position.z), SCREAM_RANGE)
 	play_cue(&"scream", 3.0)
+
+func _reset_enemy_runtime() -> void:
+	super._reset_enemy_runtime()
+	_light_latched = false

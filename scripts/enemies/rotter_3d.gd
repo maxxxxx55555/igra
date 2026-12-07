@@ -20,6 +20,3 @@ func _ready() -> void:
 		&"death": {"file": "mon_rotter_death", "db": -2.0},
 		&"step": {"file": "mon_rotter_step", "db": -12.0},
 	})
-
-func _handle_light_reaction(_delta: float) -> void:
-	pass

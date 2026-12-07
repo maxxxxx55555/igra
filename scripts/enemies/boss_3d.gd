@@ -43,6 +43,10 @@ func _ready() -> void:
 func _tick_ai(delta: float) -> void:
 	if _encounter_ended or not _can_deal_damage():
 		return
+	if _telegraph.is_pending():
+		velocity.x = 0.0
+		velocity.z = 0.0
+		return
 	# Музыка босса — при первом контакте с игроком, а не при спавне.
 	if not _music_started and player_ref != null and is_instance_valid(player_ref):
 		_music_started = true
@@ -50,7 +54,7 @@ func _tick_ai(delta: float) -> void:
 		if md != null and md.has_method("enter_boss"):
 			md.enter_boss()
 			_play_intro_sting("res://assets/audio/sfx/architect_sting.ogg")
-	var ratio: float = hp / max_hp
+	var ratio: float = hp / maxf(0.001, max_hp)
 	# GDD.md:190-192 (G20): P1 100-70%, P2 70-30%, P3 30-0%.
 	if ratio > 0.70:
 		phase = Phase.P1
@@ -96,7 +100,7 @@ func _tick_p1(delta: float) -> void:
 		# the same tick as a teleport-in - reuse the same MonsterTelegraph
 		# warn() every other attack in the base class already goes through.
 		if _telegraph:
-			_telegraph.warn(_throw_energy_ball)
+			_telegraph.warn(_throw_energy_ball, 0.4)
 		else:
 			_throw_energy_ball()
 		var cd: float = attack_cooldown
@@ -247,12 +251,10 @@ func _spawn_falling_beam() -> void:
 	beam.tree_exited.connect(ring.queue_free)
 
 func _perform_melee() -> void:
-	if _encounter_ended or not _can_deal_damage() or get_tree().current_scene == null:
+	if _encounter_ended:
 		return
-	if not player_ref or not is_instance_valid(player_ref) or global_position.distance_to(player_ref.global_position) > attack_range + 0.5:
-		return
-	player_ref.take_damage(attack_damage, global_position)
-	EventBus.enemy_attack.emit(attack_damage)
+	_begin_recovery(0.22)
+	_strike_player(attack_damage, attack_range + 0.5)
 
 ## v10 N060: in the second phase a blow outside the beam did nothing and said nothing (the damage path returned before the sound); it says so now, at most once in BEAM_HINT_SEC.
 const BEAM_HINT_SEC: float = 8.0
@@ -291,8 +293,10 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 	if roster_entry.has("resistances"):
 		var res: Dictionary = roster_entry["resistances"]
 		mult = float(res.get(int(type), 1.0))
-	var final_dmg: float = amount * mult * (1.0 - armor)
-	hp -= final_dmg
+	var final_dmg: float = clampf(amount, 0.0, 1000000.0) * mult * clampf(1.0 - armor, 0.0, 1.0)
+	if not is_finite(final_dmg) or final_dmg <= 0.0 or hp <= 0.0:
+		return
+	hp = maxf(0.0, hp - final_dmg)
 	_hit_feedback(final_dmg, src_pos)
 	if hp <= 0.0:
 		_trigger_death()
@@ -383,6 +387,7 @@ class EnergyBall:
 		body_entered.connect(_on_body_entered)
 
 	func _physics_process(delta: float) -> void:
+		delta = AntiTunnelCollisionGuard.safe_delta(delta)
 		_life -= delta
 		if _life <= 0.0:
 			queue_free()
@@ -428,6 +433,7 @@ class FallingBeam:
 		position.y = _fall_y
 
 	func _physics_process(delta: float) -> void:
+		delta = AntiTunnelCollisionGuard.safe_delta(delta)
 		if not _hit:
 			_fall_y -= BossMonster.BEAM_FALL_SPEED * delta
 			position.y = _fall_y

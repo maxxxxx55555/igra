@@ -6,9 +6,9 @@ extends Node
 const _Looks := preload("res://scripts/enemies/monster_looks.gd")
 const _Shapes := preload("res://scripts/art/monster_meshes.gd")
 const _B10 := preload("res://scripts/art/b10_assets.gd")
-const WINDUP: float = 0.4
-const STRIKE: float = 0.1
-const RECOVER: float = 0.3
+const WINDUP: float = 0.12
+const STRIKE: float = 0.045
+const RECOVER: float = 0.18
 const COLLAPSE_SEC: float = 0.75
 
 const _ORGANIC_ALBEDO := "res://assets/textures/pbr/organic_wet_albedo.webp"
@@ -64,8 +64,8 @@ static func _get_eye_mat() -> StandardMaterial3D:
 	return _eye_mat
 
 
-const FLINCH_OUT: float = 0.07
-const FLINCH_BACK: float = 0.12
+const FLINCH_OUT: float = 0.045
+const FLINCH_BACK: float = 0.18
 const FLINCH_M: float = 0.08
 const HEAD_RATE: float = 6.0
 const HEAD_CLAMP: float = 0.7
@@ -248,7 +248,7 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 	elif cue_msec != _cue_seen:
 		_cue_seen = cue_msec
 		_atk = 0.0
-		_windup = maxf(WINDUP, windup - STRIKE)
+		_windup = maxf(0.05, windup - STRIKE * 0.5)
 	var strike: Vector2 = _attack(delta)
 	_moving = move_toward(_moving, smoothstep(0.12, 0.6, speed), 6.0 * delta)
 	var gait_step: float = speed / maxf(0.25, float(_g["s"])) * TAU
@@ -276,6 +276,21 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 		var ph: float = _gait_phase + (0.0 if (i % 2 == 1) else PI)
 		var sw: float = rest + sin(ph) * ka * 0.45 * _moving + strike.y
 		_arms[i].rotation.x = sw
+
+
+func reset_posture() -> void:
+	_fall_t = -1.0
+	_flinch_t = -1.0
+	_flinch_push = 0.0
+	_atk = -1.0
+	_cue_seen = -1
+	_gait_phase = 0.0
+	_moving = 0.0
+	_head_yaw = 0.0
+	_root.rotation.x = 0.0
+	_root.position.y = _feet_y
+	if _mat.emission_enabled:
+		_mat.emission_energy_multiplier = 0.18
 
 
 func flinch(from: Vector3 = Vector3.ZERO) -> void:

@@ -56,6 +56,9 @@ const DEFAULT_SPAWN_OFFSETS: Array[Vector3] = [
 @export var enemy_scene: PackedScene = DEFAULT_ENEMY_SCENE
 
 var _active: int = 0
+var _live_ids: Dictionary[int, bool] = {}
+var _parked_by_scene: Dictionary[PackedScene, Array] = {}
+var _parked_count: int = 0
 
 func spawn_for_district(parent: Node3D) -> Array[Node3D]:
 	var district_id: StringName = _district_of(parent)
@@ -105,17 +108,64 @@ func _target_count(district_id: StringName) -> int:
 	return clampi(roundi(authored * stage_factor[clampi(stage, 0, 3)]), MIN_ENEMIES_PER_DISTRICT, max_active)
 
 func try_spawn(scene: PackedScene, pos: Vector3, parent: Node) -> Node3D:
-	if scene == null or parent == null or _active >= max_active:
+	if scene == null or not is_instance_valid(parent) or parent.is_queued_for_deletion() \
+			or not parent.is_inside_tree() or not pos.is_finite() or _active >= max_active:
 		return null
-	var enemy: Node3D = scene.instantiate() as Node3D
+	var enemy: Node3D = _take_parked(scene, parent, pos)
 	if enemy == null:
-		return null
-	parent.add_child(enemy)
-	enemy.global_position = pos
+		var instance: Node = scene.instantiate()
+		enemy = instance as Node3D
+		if enemy == null:
+			if is_instance_valid(instance):
+				instance.free()
+			return null
+		if parent is Node3D and not enemy.top_level:
+			enemy.position = (parent as Node3D).to_local(pos)
+		else:
+			enemy.position = pos
+		parent.add_child(enemy)
+		if enemy is BaseMonster and not (enemy as BaseMonster)._net_active \
+				and (enemy as BaseMonster).monster_id != &"boss" and (enemy as BaseMonster).monster_id != &"tvar":
+			(enemy as BaseMonster)._recycle = _recycle_enemy.bind(scene)
+		enemy.tree_exited.connect(_on_exited.bind(enemy.get_instance_id(), scene), CONNECT_ONE_SHOT)
+	_live_ids[enemy.get_instance_id()] = true
 	_active += 1
-	enemy.tree_exited.connect(_on_dead, CONNECT_ONE_SHOT)
 	EventBus.enemy_spawned.emit(enemy)
 	return enemy
+
+func _take_parked(scene: PackedScene, parent: Node, pos: Vector3) -> BaseMonster:
+	var parked: Array = _parked_by_scene.get(scene, [])
+	for index: int in range(parked.size() - 1, -1, -1):
+		var enemy: BaseMonster = parked[index]
+		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion() and enemy.get_parent() == parent:
+			parked.remove_at(index)
+			_parked_count -= 1
+			enemy.reactivate_at(pos)
+			return enemy
+	return null
+
+func _recycle_enemy(enemy: BaseMonster, scene: PackedScene) -> void:
+	if not is_instance_valid(enemy) or not _live_ids.has(enemy.get_instance_id()):
+		return
+	if _parked_count >= max_active or is_queued_for_deletion() or enemy.get_parent().is_queued_for_deletion():
+		enemy.queue_free()
+		return
+	enemy.park_for_reuse()
+	_live_ids.erase(enemy.get_instance_id())
+	_active -= 1
+	var parked: Array = _parked_by_scene.get_or_add(scene, [])
+	parked.append(enemy)
+	_parked_count += 1
+
+func _on_exited(id: int, scene: PackedScene) -> void:
+	if _live_ids.erase(id):
+		_active -= 1
+		return
+	var parked: Array = _parked_by_scene.get(scene, [])
+	for index: int in range(parked.size() - 1, -1, -1):
+		if not is_instance_valid(parked[index]) or parked[index].get_instance_id() == id:
+			parked.remove_at(index)
+			_parked_count -= 1
 
 func _district_spawn_points(parent: Node3D, wanted: int) -> Array[Vector3]:
 	var points: Array[Vector3] = []
@@ -130,9 +180,6 @@ func _district_spawn_points(parent: Node3D, wanted: int) -> Array[Vector3]:
 	for i in mini(wanted, DEFAULT_SPAWN_OFFSETS.size()):
 		points.append(parent.global_position + DEFAULT_SPAWN_OFFSETS[i])
 	return points
-
-func _on_dead() -> void:
-	_active = maxi(0, _active - 1)
 
 func active_count() -> int:
 	return _active

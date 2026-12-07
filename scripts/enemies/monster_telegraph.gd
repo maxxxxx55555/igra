@@ -1,9 +1,10 @@
+class_name MonsterTelegraph
 extends Node
 ## MonsterTelegraph - a child node of any enemy.
-## Call telegraph.warn(callback): a flash and a sound 0.4 s before the hit.
+## Plays the warning posture, tint and sound before the committed impact.
 ## base_monster.gd wires it as _telegraph.warn(_deal_damage); tools/qa_sim/telegraph_audit.py holds every hit to it.
 
-const WARN_DURATION: float = 0.4
+const WARN_DURATION: float = 0.12
 
 ## The ember of the style guide (danger only), not a neon red.
 @export var flash_color: Color = Color("#b4452f")
@@ -23,25 +24,62 @@ var last_cue_windup: float = WARN_DURATION
 ## lazily at warn() time instead, once visuals are guaranteed to exist.
 var _mesh_owner: MeshInstance3D = null
 
-var _attack_tween: Tween
+var _impact: Callable
+var _warning_left: float = 0.0
+var _tint_left: float = 0.0
+var _cue_frame: int = -1
 var _active_mat: StandardMaterial3D
 var _previous_mat: Material
+var _audio: AudioStreamPlayer3D
 
-func warn(attack_callback: Callable) -> void:
-	if not is_inside_tree():
+
+func _ready() -> void:
+	set_physics_process(false)
+	_audio = AudioStreamPlayer3D.new()
+	_audio.stream = load(warn_sfx_path) as AudioStream
+	_audio.bus = &"Combat"
+	_audio.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
+	add_child(_audio)
+
+func warn(attack_callback: Callable, windup: float = WARN_DURATION) -> void:
+	if not is_inside_tree() or not attack_callback.is_valid():
 		return
 	cancel_flash()
-	cue()
-	_attack_tween = create_tween()
-	_attack_tween.tween_interval(WARN_DURATION)
-	_attack_tween.tween_callback(attack_callback)
+	cue(windup)
+	_impact = attack_callback
+	_warning_left = last_cue_windup
+	set_physics_process(true)
+
+
+func is_pending() -> bool:
+	return _impact.is_valid()
+
+
+func _physics_process(delta: float) -> void:
+	if _cue_frame == Engine.get_physics_frames():
+		return
+	delta = AntiTunnelCollisionGuard.safe_delta(delta)
+	_tint_left = maxf(0.0, _tint_left - delta)
+	if _tint_left <= 0.0 and _active_mat != null:
+		_restore_flash()
+	if _warning_left > 0.0:
+		_warning_left = maxf(0.0, _warning_left - delta)
+		if _warning_left <= 0.00001:
+			var attack: Callable = _impact
+			_impact = Callable()
+			if attack.is_valid():
+				attack.call()
+	if _tint_left <= 0.0 and not _impact.is_valid():
+		set_physics_process(false)
+
 
 ## The sight and the sound of an attack that is about to land, without the attack: the windups of the Crawler, the Hunter and the Brute call it, and warn() is a cue and a callback.
 func cue(windup: float = WARN_DURATION) -> void:
 	if not is_inside_tree() or get_parent() == null:
 		return
 	last_cue_msec = Time.get_ticks_msec()
-	last_cue_windup = windup
+	_cue_frame = Engine.get_physics_frames()
+	last_cue_windup = clampf(windup, 0.08, 2.0) if is_finite(windup) else WARN_DURATION
 	if _mesh_owner == null or not is_instance_valid(_mesh_owner):
 		_mesh_owner = _find_mesh(get_parent())
 	_flash()
@@ -61,10 +99,8 @@ func _find_mesh(n: Node) -> MeshInstance3D:
 ## steady, non-strobing highlight on the mesh's own material for the full
 ## warning window instead of the old 4-segment flash (also GAMEFEEL_SPEC's
 ## reduce_flash intent: a shape/material cue, not a strobe).
-var _flash_tween: Tween
-
 func _flash() -> void:
-	if _mesh_owner == null or (_flash_tween != null and _flash_tween.is_running()):
+	if not is_instance_valid(_mesh_owner) or _active_mat != null:
 		return
 	var mat := _mesh_owner.material_override
 	if not (mat is StandardMaterial3D):
@@ -79,9 +115,8 @@ func _flash() -> void:
 	_active_mat.emission_enabled = true
 	_active_mat.emission = flash_color
 	_active_mat.emission_energy_multiplier = 0.055
-	_flash_tween = create_tween()
-	_flash_tween.tween_interval(WARN_DURATION)
-	_flash_tween.tween_callback(_restore_flash)
+	_tint_left = last_cue_windup
+	set_physics_process(true)
 
 func is_flashing(mesh: MeshInstance3D) -> bool:
 	return _active_mat != null and mesh == _mesh_owner and mesh.material_override == _active_mat
@@ -93,10 +128,12 @@ func _restore_flash() -> void:
 	_previous_mat = null
 
 func cancel_flash() -> void:
-	if _attack_tween != null:
-		_attack_tween.kill()
-	if _flash_tween != null:
-		_flash_tween.kill()
+	_warning_left = 0.0
+	_tint_left = 0.0
+	_impact = Callable()
+	set_physics_process(false)
+	if is_instance_valid(_audio):
+		_audio.stop()
 	_restore_flash()
 	last_cue_msec = -1
 
@@ -104,17 +141,6 @@ func _exit_tree() -> void:
 	cancel_flash()
 
 func _play_warn_sfx() -> void:
-	var host := get_parent()
-	if host == null or not host.is_inside_tree():
-		return
-	var sfx: AudioStream = load(warn_sfx_path)
-	if sfx == null:
-		return
-	var player := AudioStreamPlayer3D.new()
-	player.stream = sfx
-	player.bus = &"Combat"
-	player.max_distance = cue_range
-	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
-	host.add_child(player)
-	player.finished.connect(player.queue_free)
-	player.play()
+	if is_instance_valid(_audio) and _audio.stream != null:
+		_audio.max_distance = cue_range
+		_audio.play()
