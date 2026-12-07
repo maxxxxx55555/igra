@@ -8,6 +8,7 @@ const LAMP_RECOVERY: float = 0.22
 const LAMP_COOLDOWN: float = 14.0
 const LAMP_SCAN_INTERVAL: float = 0.25
 const LAMP_NOISE_RADIUS: float = 15.0
+const LAMP_IMPACT_SFX := preload("res://assets/audio/sfx/sfx_hit.ogg")
 
 var _lamp: Node3D
 var _lamp_cooldown: float = 0.0
@@ -119,7 +120,10 @@ func _impact_lamp() -> void:
 			target.set(&"force_on", false)
 		target.call(&"set_restoration_preview", -1, false)
 	EventBus.noise_emitted.emit(Vector2(at.x, at.z), LAMP_NOISE_RADIUS)
-	_spawn_vfx(_VFX_HIT, spark_at, (global_position - at).normalized())
+	AudioManager.play_sound_3d(LAMP_IMPACT_SFX, spark_at, -5.0)
+	if not bool(SettingsManager.get_setting("reduce_flash", false)) \
+			and not bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		_spawn_vfx(_VFX_HIT, spark_at, (global_position - at).normalized())
 
 func _interrupt_attack() -> void:
 	super._interrupt_attack()
