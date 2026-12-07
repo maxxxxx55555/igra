@@ -90,6 +90,28 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: bash tools/qa_sim/bootstrap_imports.sh
+      - name: Pin Godot and Gradle to the configured Android JDK
+        if: env.HAS_KEYSTORE == 'true'
+        run: |
+          test -x "$JAVA_HOME/bin/java"
+          echo "GRADLE_OPTS=-Dorg.gradle.java.home=$JAVA_HOME" >> "$GITHUB_ENV"
+          python - <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+          import re
+
+          config = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
+          settings = config / "godot/editor_settings-4.7.tres"
+          text = settings.read_text(encoding="utf-8")
+          for key, variable in (
+              ("export/android/java_sdk_path", "JAVA_HOME"),
+              ("export/android/android_sdk_path", "ANDROID_HOME"),
+          ):
+              text = re.sub(r"^" + re.escape(key) + r"\s*=.*\n", "", text, flags=re.MULTILINE)
+              text += f"{key} = {json.dumps(os.environ[variable])}\n"
+          settings.write_text(text, encoding="utf-8")
+          PYTHON
       - name: Run native headless gates
         run: |
           timeout 90s godot --headless --path . res://scenes/tools/compile_gate_scene.tscn | tee "$RUNNER_TEMP/compile.log"
@@ -146,16 +168,57 @@ jobs:
           sdk="$ANDROID_HOME/build-tools/36.1.0"
           output="$RUNNER_TEMP/packages/TheLastStreetlight-${TAG}-vc21"
           python tools/release/prepare_rewarded_android.py "$HOME/.local/share/godot/export_templates/4.7.stable/android_source.zip"
+          billing_zip="$RUNNER_TEMP/godot-google-play-billing.zip"
+          curl -fLsS --retry 3 -o "$billing_zip" https://github.com/godot-sdk-integrations/godot-google-play-billing/releases/download/3.3.0/godot-google-play-billing.zip
+          echo "20d75623d6f337f08d8283c83098b73678d5f575e39247af5a8eb80588b18568  $billing_zip" | sha256sum --check
+          python - "$billing_zip" <<'PYTHON'
+          from pathlib import Path
+          import shutil
+          import sys
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          template = Path("build/rewarded_android_source.zip")
+          staging = template.with_suffix(".billing.tmp")
+          gradle = """
+          dependencies {
+              implementation files("libs/tls-play-billing.aar")
+              implementation "com.android.billingclient:billing-ktx:9.1.0"
+          }
+          android.sourceSets.main.assets.srcDir("billing-notices")
+          """
+          try:
+              with ZipFile(sys.argv[1]) as plugin, ZipFile(template) as source, ZipFile(staging, "w", ZIP_DEFLATED) as dest:
+                  for entry in source.infolist():
+                      if entry.filename == "build.gradle":
+                          dest.writestr(entry, source.read(entry) + gradle.encode("utf-8"))
+                      else:
+                          with source.open(entry) as old, dest.open(entry, "w") as new:
+                              shutil.copyfileobj(old, new)
+                  dest.writestr(
+                      "libs/tls-play-billing.aar",
+                      plugin.read("GodotGooglePlayBilling/bin/release/GodotGooglePlayBilling-release.aar"),
+                  )
+                  dest.writestr(
+                      "billing-notices/licenses/GodotGooglePlayBilling.LICENSE",
+                      plugin.read("GodotGooglePlayBilling/LICENSE"),
+                  )
+              staging.replace(template)
+          finally:
+              staging.unlink(missing_ok=True)
+          PYTHON
+          rm -- "$billing_zip"
           godot --headless --path . --install-android-build-template --export-release "Release APK" "$output.apk"
           "$sdk/zipalign" -c -v 4 "$output.apk"
           "$sdk/apksigner" verify --print-certs "$output.apk"
           "$sdk/aapt" dump permissions "$output.apk" > "$RUNNER_TEMP/android-permissions.log"
           grep -F 'android.permission.INTERNET' "$RUNNER_TEMP/android-permissions.log"
+          grep -F 'com.android.vending.BILLING' "$RUNNER_TEMP/android-permissions.log"
           if grep -E 'com\.google\.android\.gms\.permission\.AD_ID|android\.permission\.ACCESS_ADSERVICES_' "$RUNNER_TEMP/android-permissions.log"; then
             exit 1
           fi
           "$sdk/aapt" dump xmltree "$output.apk" AndroidManifest.xml > "$RUNNER_TEMP/android-manifest.log"
           grep -F 'org.godotengine.plugin.v2.MapRewardAds' "$RUNNER_TEMP/android-manifest.log"
+          grep -F 'org.godotengine.plugin.v2.GodotGooglePlayBilling' "$RUNNER_TEMP/android-manifest.log"
           godot --headless --path . --export-release "Android" "$output.aab"
           jarsigner -J-Duser.language=en -J-Duser.country=US -verify -verbose -certs -strict \
             -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" -storepass:env GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD \

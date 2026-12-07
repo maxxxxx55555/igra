@@ -31,9 +31,9 @@ func _snapshot_base() -> void:
 		_base[key] = res.get(field)
 func apply_all() -> void:
 	var acc: Dictionary = {}
-	for id in _applied.keys():
-		var row: Dictionary = UPGRADE_TABLE.get(id, {})
-		if row.is_empty():
+	for id: StringName in UPGRADE_TABLE:
+		var row: Dictionary = UPGRADE_TABLE[id]
+		if not is_applied(id):
 			continue
 		var target: String = str(row["target"])
 		var field: String = str(row["field"])
@@ -66,7 +66,13 @@ func reset() -> void:
 	_applied.clear()
 	apply_all()
 func is_applied(upgrade_id: StringName) -> bool:
-	return _applied.get(upgrade_id, false)
+	if _applied.get(upgrade_id, false):
+		return true
+	var economy := get_node_or_null("/root/EconomyManager")
+	if economy == null:
+		return false
+	var track := StringName(String(upgrade_id).trim_prefix(UPGRADE_PREFIX))
+	return economy.get_upgrade_level(track) > 0
 func _on_pickup(item_id: StringName, _amount: int = 1) -> void:
 	var s := String(item_id)
 	if s.begins_with(BLUEPRINT_PREFIX):

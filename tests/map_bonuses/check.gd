@@ -29,6 +29,19 @@ class TestBridge:
 		pass
 
 
+class BatteryPlayer:
+	extends Node3D
+
+	var hp := 100.0
+	var stats: Resource
+	var stamina := 100.0
+	var battery := 20.0
+	var battery_max := 100.0
+
+	func add_battery(amount: float) -> void:
+		battery = minf(battery + amount, battery_max)
+
+
 var failures := 0
 
 func verify(condition: bool, description: String) -> void:
@@ -79,12 +92,33 @@ func _ready() -> void:
 		var receipt := bridge.receipt
 		bridge.earned = receipt
 		MapBonuses._on_ad_completed(receipt, true)
+		MapBonuses._process(0.0)
 		MapBonuses._on_ad_completed(receipt, true)
 		verify(CoinWallet.get_coins() == 1150 + (index + 1) * 200, "grants exactly 200 once")
 	verify(MapBonuses.ad_slots() == 0 and not MapBonuses.watch_ad(), "rolling ad cap reached")
 	var final_ledger := SecurityVault.bonus_ledger()
 	verify(final_ledger.last_supply_utc == supply_ledger.last_supply_utc, "ad leaves supply cooldown intact")
 	verify(final_ledger.ad_claim_times.size() == 3 and SecurityVault.bonus_integrity_ok(), "persisted three valid ad receipts")
+	var player := BatteryPlayer.new()
+	add_child(player)
+	player.add_to_group("player")
+	# Start a fresh rolling window while keeping the same authenticated profile.
+	final_ledger.ad_claim_times = []
+	verify(SecurityVault.save_game({"bonus_ledger": final_ledger}) == OK, "test opens a new ad window")
+	var before := CoinWallet.get_coins()
+	verify(MapBonuses.watch_ad(&"extra_battery"), "battery placement starts with a depleted battery")
+	var battery_receipt := bridge.receipt
+	MapBonuses._on_ad_completed(battery_receipt, true)
+	verify(player.battery == 20.0, "battery requires a native earned receipt")
+	verify(MapBonuses.watch_ad(&"extra_battery"), "battery placement may retry")
+	battery_receipt = bridge.receipt
+	bridge.earned = battery_receipt
+	MapBonuses._on_ad_completed(battery_receipt, true)
+	MapBonuses._process(0.0)
+	MapBonuses._on_ad_completed(battery_receipt, true)
+	verify(player.battery == 70.0 and CoinWallet.get_coins() == before, "battery reward applies exactly once without coins")
+	verify(SecurityVault.bonus_ledger().last_claim_id == battery_receipt, "battery receipt committed")
+	player.free()
 	MapBonuses._wall_at_start -= 3600
 	verify(MapBonuses.supply_wait() == -1, "live clock jump fails closed")
 	print("MAP_BONUS_RUNTIME failures=", failures)

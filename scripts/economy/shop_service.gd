@@ -37,7 +37,11 @@ func buy(id: StringName) -> void:
 			_spend_and_grant(item)
 func _spend_and_grant(item: ShopItem) -> void:
 	var price := item.final_price_coins()
-	if not CoinWallet.try_spend(price):
+	var track := StringName(String(item.id).trim_prefix("upgrade_"))
+	if EconomyManager.TRACKS.has(track):
+		if not EconomyManager.buy_upgrade(track):
+			return
+	elif not CoinWallet.try_spend(price):
 		return
 	_grant(item)
 	EventBus.purchase_success.emit(item.id)

@@ -65,3 +65,21 @@ jobs:
           python-version: "3.11"
       - run: python -m pip install pillow numpy
       - run: python tools/qa_sim/${{ matrix.sim }}
+  economy-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned Godot 4.7
+        run: |
+          archive="$RUNNER_TEMP/godot.zip"
+          curl -fLsS --retry 3 -o "$archive" https://github.com/godotengine/godot-builds/releases/download/4.7-stable/Godot_v4.7-stable_linux.x86_64.zip
+          echo "0b1a6c54c2c619c12e169fe9241edda4b81080b519451cec2984bf0d2c6cb73c  $archive" | sha256sum --check
+          unzip -q "$archive" -d "$RUNNER_TEMP/godot"
+          mv "$RUNNER_TEMP/godot/Godot_v4.7-stable_linux.x86_64" "$RUNNER_TEMP/godot/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+      - run: bash tools/qa_sim/bootstrap_imports.sh
+      - run: python scripts/qa/verify_release_hardening.py --economy-only
