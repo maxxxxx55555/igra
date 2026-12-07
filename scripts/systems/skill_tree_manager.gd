@@ -256,15 +256,9 @@ func _apply_skill_effect(skill_id: StringName, level: int, is_replay: bool = fal
 		return
 
 	match skill_id:
-		"damage_boost_1", "damage_boost_2", "crit_chance", "fire_rate", "reload_speed":
-			# Read live by weapon_base.gd at the point each stat is used.
-			pass
 		"max_health":
 			if player.stats:
 				player.stats.max_hp += 20
-		"health_regen":
-			# Read live each frame by player_3d.gd's _physics_process.
-			pass
 		"stamina_boost":
 			if player.stats:
 				player.stats.stamina_max += 30
@@ -285,24 +279,6 @@ func _apply_skill_effect(skill_id: StringName, level: int, is_replay: bool = fal
 			if player.stats:
 				player.stats.walk_speed *= 1.1
 				player.stats.run_speed *= 1.1
-		"xp_boost":
-			# Multiplier applied in XP gain
-			pass
-		"loot_luck":
-			# Read live by district_loot.gd at roll time.
-			pass
-		"silent_steps":
-			# Read directly each frame by player_3d.gd's noise_radius calc
-			pass
-		"cold_trail":
-			# Read directly by base_monster.gd when setting _investigate_timer
-			pass
-		"low_profile":
-			# Read directly by base_monster.gd._can_see_player() at acquire time
-			pass
-		"quiet_pace":
-			# Read directly by player_3d.gd._speed_for(State.STEALTH)
-			pass
 
 ## Static audit 2026-09-08: load_data() below used to call
 ## _apply_skill_effect() itself, at a moment (SaveSystem's data-parse phase)

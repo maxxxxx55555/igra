@@ -206,10 +206,7 @@ func _capture_snapshot() -> void:
 func _check_economy() -> void:
 	if not is_instance_valid(CoinWallet):
 		return
-	var current: int = clampi(CoinWallet.get_coins(), 0, MAX_COINS)
-	if current != CoinWallet.get_coins():
-		flag("economy", "wallet %d outside 0..%d" % [CoinWallet.get_coins(), MAX_COINS])
-		CoinWallet.from_dict({"coins": current})
+	var current: int = CoinWallet.guarded_balance()
 	if is_instance_valid(NewGamePlus) and NewGamePlus.enforce_bounds():
 		flag("ngplus", "the level or the modifiers were over what a run earns")
 	if current != _last_coins:

@@ -8,7 +8,6 @@ func _ready() -> void:
 	_gp_proof()
 	_final_integration()
 	_auto_start_from_main()
-	_setup_joystick()
 	_setup_multiplayer()
 
 	var GM = get_node_or_null("/root/GameManager")
@@ -44,8 +43,6 @@ func _auto_start_from_main() -> void:
 ## Виртуальный джойстик живёт в hud_3d.tscn (BottomLeft/JoystickRing) и
 ## включается там же по has_touch_ui(). Раньше здесь создавался второй,
 ## поверх первого — два кольца в одном углу.
-func _setup_joystick() -> void:
-	pass
 
 ## Districts никогда не появлялись в игре: фабрика была, вызова не было.
 ## WorldRuntime — единственная точка, которая строит и переключает районы.

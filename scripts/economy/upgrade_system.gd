@@ -18,6 +18,11 @@ func _ready() -> void:
 	_snapshot_base()
 	apply_all()
 	EventBus.item_picked_up.connect(_on_pickup)
+func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.item_picked_up.is_connected(_on_pickup):
+		EventBus.item_picked_up.disconnect(_on_pickup)
+
+
 func _snapshot_base() -> void:
 	for row in UPGRADE_TABLE.values():
 		var target: String = str(row["target"])
@@ -78,6 +83,9 @@ func to_dict() -> Dictionary:
 	return {"applied": _applied.keys().map(func(k): return String(k))}
 func from_dict(d: Dictionary) -> void:
 	_applied.clear()
-	for k in d.get("applied", []):
-		_applied[StringName(k)] = true
+	var applied: Variant = d.get("applied", [])
+	if applied is Array:
+		for id: Variant in applied:
+			if (id is String or id is StringName) and UPGRADE_TABLE.has(StringName(id)):
+				_applied[StringName(id)] = true
 	apply_all()

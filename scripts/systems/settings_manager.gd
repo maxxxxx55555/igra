@@ -232,7 +232,31 @@ func _tier(value: Variant) -> int:
 ## Every change is written to the config file half a second later (a burst of slider moves is one write). Nothing but the
 ## Difficulty screen wrote it before, so a relaunch lost whatever the Settings screen had changed.
 const SAVE_DELAY_SEC: float = 0.5
-var _save_timer: Timer = null
+var _save_timer: Timer
+var _high_contrast_timer: Timer
+
+
+func _exit_tree() -> void:
+	if is_inside_tree() and get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.disconnect(_on_node_added)
+	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_on_any_setting_changed):
+		EventBus.settings_changed.disconnect(_on_any_setting_changed)
+	if is_instance_valid(_save_timer) and not _save_timer.is_stopped():
+		_save_timer.stop()
+		save_to_cfg()
+	if is_instance_valid(_high_contrast_timer):
+		_high_contrast_timer.stop()
+
+
+func _schedule_high_contrast() -> void:
+	if not is_inside_tree():
+		return
+	if not is_instance_valid(_high_contrast_timer):
+		_high_contrast_timer = Timer.new()
+		_high_contrast_timer.one_shot = true
+		_high_contrast_timer.timeout.connect(_apply_high_contrast)
+		add_child(_high_contrast_timer)
+	_high_contrast_timer.start(HIGH_CONTRAST_DELAY)
 
 func _on_any_setting_changed(_key: String, _value: Variant) -> void:
 	if _save_timer == null:
@@ -524,7 +548,7 @@ func _on_node_added(n: Node) -> void:
 	if n is GPUParticles3D:
 		_scale_emitter(n, _particle_ratio())
 	elif n is WorldEnvironment:
-		get_tree().create_timer(HIGH_CONTRAST_DELAY).timeout.connect(_apply_high_contrast)
+		_schedule_high_contrast.call_deferred()
 
 func set_graphics_tier(idx: int) -> void:
 	idx = clampi(idx, 0, GRAPHICS_TIERS.size() - 1)
@@ -537,7 +561,7 @@ func set_graphics_tier(idx: int) -> void:
 	set_resolution(preset["resolution"])
 	_apply_particle_ratio()
 	EventBus.settings_changed.emit("graphics_tier", idx)
-	get_tree().create_timer(HIGH_CONTRAST_DELAY).timeout.connect(_apply_high_contrast)
+	_schedule_high_contrast()
 
 func set_resolution(idx: int) -> void:
 	idx = clampi(idx, 0, RESOLUTIONS.size() - 1)

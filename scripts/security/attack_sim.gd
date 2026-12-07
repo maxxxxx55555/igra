@@ -89,11 +89,11 @@ func _check_achievements_forgery_rejected() -> void:
 	# A validly re-signed body (the honest path: real grant, real _save())
 	# must still load correctly - the fix isn't a one-way brick.
 	AchievementManager._unlocked.clear()
-	AchievementManager._unlock(&"ach_01")
-	var was_unlocked: bool = AchievementManager.is_unlocked(&"ach_01")
+	AchievementManager._unlock(&"ach_02")
+	var was_unlocked: bool = AchievementManager.is_unlocked(&"ach_02")
 	AchievementManager._unlocked.clear()
 	AchievementManager._load()
-	_ok(was_unlocked and AchievementManager.is_unlocked(&"ach_01"),
+	_ok(was_unlocked and AchievementManager.is_unlocked(&"ach_02"),
 		"honestly-signed achievements.cfg still round-trips")
 
 func _check_achievements_legacy_migrates() -> void:

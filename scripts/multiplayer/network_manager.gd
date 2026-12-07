@@ -26,12 +26,21 @@ func _ready() -> void:
 	# «Хост → Назад → Хост» дублировал player_connected, плодя лишних игроков.
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
 func _exit_tree() -> void:
-	_join_upnp_thread()
+	var api := multiplayer
+	if is_instance_valid(api):
+		if api.peer_connected.is_connected(_on_peer_connected):
+			api.peer_connected.disconnect(_on_peer_connected)
+		if api.peer_disconnected.is_connected(_on_peer_disconnected):
+			api.peer_disconnected.disconnect(_on_peer_disconnected)
+		if api.connection_failed.is_connected(_on_connection_failed):
+			api.connection_failed.disconnect(_on_connection_failed)
+		if api.server_disconnected.is_connected(_on_server_disconnected):
+			api.server_disconnected.disconnect(_on_server_disconnected)
+	shutdown()
 
 func create_server() -> void:
 	shutdown()
@@ -86,9 +95,6 @@ func _on_peer_connected(id: int) -> void:
 func _on_peer_disconnected(id: int) -> void:
 	player_disconnected.emit(id)
 
-func _on_connected() -> void:
-	pass
-
 func _on_connection_failed() -> void:
 	connection_failed.emit()
 
@@ -105,7 +111,8 @@ func shutdown() -> void:
 		_upnp = null
 	public_ip = ""
 	if _peer:
+		if is_instance_valid(multiplayer) and multiplayer.multiplayer_peer == _peer:
+			multiplayer.multiplayer_peer = null
 		_peer.close()
 		_peer = null
-	multiplayer.multiplayer_peer = null
 	_is_host = false

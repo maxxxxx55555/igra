@@ -1,0 +1,302 @@
+{
+  "tool": "full_14block_qa_audit.py",
+  "style_lock": {
+    "project": "The Last Streetlight",
+    "version": "2.0.0",
+    "engine": "Godot 4.7",
+    "renderer": "gl_compatibility",
+    "audio_buses": [
+      "Master",
+      "Music",
+      "SFX",
+      "UI",
+      "Ambience"
+    ],
+    "palette_hex": {
+      "night_base": "#0A0D12",
+      "shadow_slate": "#161C26",
+      "lantern_amber": "#E6A245",
+      "warm_core": "#FFD89B",
+      "alert_crimson": "#B83B3B"
+    },
+    "protected_names": [
+      ".git",
+      "keys",
+      ".signing",
+      "app_userdata"
+    ]
+  },
+  "status": "UNVERIFIED",
+  "score_min_block": 70,
+  "metrics": {
+    "gd_files": 482,
+    "export_excluded_scripts": 169,
+    "security_files": 8,
+    "hmac_detected": true,
+    "wallet_shop_files": 0,
+    "teardown_warnings": 7,
+    "bus_layout_found": true,
+    "missing_buses": [],
+    "renderer_gl_compat": true
+  },
+  "blocks": {
+    "1": {
+      "name": "Brief Fidelity",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "2": {
+      "name": "Art Direction",
+      "score": 0,
+      "status": "UNVERIFIED_STATIC_ONLY",
+      "errors": 0,
+      "warnings": 0
+    },
+    "3": {
+      "name": "Composition & Readability",
+      "score": 0,
+      "status": "UNVERIFIED_STATIC_ONLY",
+      "errors": 0,
+      "warnings": 0
+    },
+    "4": {
+      "name": "2D Craft",
+      "score": 0,
+      "status": "UNVERIFIED_STATIC_ONLY",
+      "errors": 0,
+      "warnings": 0
+    },
+    "5": {
+      "name": "3D Craft",
+      "score": 0,
+      "status": "UNVERIFIED_STATIC_ONLY",
+      "errors": 0,
+      "warnings": 0
+    },
+    "6": {
+      "name": "Materials & Textures",
+      "score": 0,
+      "status": "UNVERIFIED_STATIC_ONLY",
+      "errors": 0,
+      "warnings": 0
+    },
+    "7": {
+      "name": "Lighting & Rendering",
+      "score": 0,
+      "status": "UNVERIFIED_STATIC_ONLY",
+      "errors": 0,
+      "warnings": 0
+    },
+    "8": {
+      "name": "Audio",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "9": {
+      "name": "Game Feel",
+      "score": 0,
+      "status": "UNVERIFIED_STATIC_ONLY",
+      "errors": 0,
+      "warnings": 0
+    },
+    "10": {
+      "name": "UI/UX",
+      "score": 0,
+      "status": "UNVERIFIED_STATIC_ONLY",
+      "errors": 0,
+      "warnings": 0
+    },
+    "11": {
+      "name": "Performance",
+      "score": 0,
+      "status": "UNVERIFIED_STATIC_ONLY",
+      "errors": 0,
+      "warnings": 0
+    },
+    "12": {
+      "name": "Anti-Cheat & Anti-Tamper Security",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "13": {
+      "name": "Anti-Bug & Defensive Engineering",
+      "score": 70,
+      "status": "WARN",
+      "errors": 0,
+      "warnings": 7
+    },
+    "14": {
+      "name": "Delivery Hygiene",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    }
+  },
+  "findings": [
+    {
+      "block": 13,
+      "severity": "WARN",
+      "location": "scenes/ui/pause_menu.gd:116",
+      "message": "Allocates Tween/Timer/Thread without explicit _exit_tree/kill/wait_to_finish/queue_free teardown in same script"
+    },
+    {
+      "block": 13,
+      "severity": "WARN",
+      "location": "scripts/pickups/item_pickup_3d.gd:74",
+      "message": "Allocates Tween/Timer/Thread without explicit _exit_tree/kill/wait_to_finish/queue_free teardown in same script"
+    },
+    {
+      "block": 13,
+      "severity": "WARN",
+      "location": "scripts/ui/anti_slop_theme_director.gd:125",
+      "message": "Allocates Tween/Timer/Thread without explicit _exit_tree/kill/wait_to_finish/queue_free teardown in same script"
+    },
+    {
+      "block": 13,
+      "severity": "WARN",
+      "location": "scripts/ui/subtitle_manager.gd:59",
+      "message": "Allocates Tween/Timer/Thread without explicit _exit_tree/kill/wait_to_finish/queue_free teardown in same script"
+    },
+    {
+      "block": 13,
+      "severity": "WARN",
+      "location": "scripts/ui/transition_manager.gd:12",
+      "message": "Allocates Tween/Timer/Thread without explicit _exit_tree/kill/wait_to_finish/queue_free teardown in same script"
+    },
+    {
+      "block": 13,
+      "severity": "WARN",
+      "location": "scripts/weapons/weapon_base.gd:120",
+      "message": "Allocates Tween/Timer/Thread without explicit _exit_tree/kill/wait_to_finish/queue_free teardown in same script"
+    },
+    {
+      "block": 13,
+      "severity": "WARN",
+      "location": "scripts/world/lamp_head.gd:52",
+      "message": "Allocates Tween/Timer/Thread without explicit _exit_tree/kill/wait_to_finish/queue_free teardown in same script"
+    }
+  ],
+  "verification": {
+    "base_sha": "a04b7214eef0b4cf8fba77c2d61f58dec3355ae3",
+    "engine": "4.7.2.stable.official.ed1daf0bf",
+    "release_status": "BLOCKED",
+    "gates": [
+      {
+        "name": "Bundled 14-block audit (baseline)",
+        "exit_code": 1,
+        "evidence": "33 errors and 14 warnings"
+      },
+      {
+        "name": "14-block audit (final)",
+        "exit_code": 0,
+        "evidence": "0 errors, 7 warnings, GPU/device checks unverified"
+      },
+      {
+        "name": "Changed-file lint",
+        "exit_code": 0,
+        "evidence": "33 GDScript files and 1 Python file, 0 findings"
+      },
+      {
+        "name": "Compile gate",
+        "exit_code": 0,
+        "evidence": "COMPILE_GATE bad=0"
+      },
+      {
+        "name": "Save integrity",
+        "exit_code": 0,
+        "evidence": "[save-integrity] DONE fails=0"
+      },
+      {
+        "name": "Attack simulator",
+        "exit_code": 0,
+        "evidence": "[attack-sim] DONE fails=0"
+      },
+      {
+        "name": "Map bonus fixture",
+        "exit_code": 0,
+        "evidence": "MAP_BONUS_RUNTIME failures=0"
+      },
+      {
+        "name": "New Web #2 security and teardown fixture",
+        "exit_code": 0,
+        "evidence": "WEB2_QA failures=0"
+      },
+      {
+        "name": "Autoload API",
+        "exit_code": 0,
+        "evidence": "[api] DONE fails=0"
+      },
+      {
+        "name": "Localization",
+        "exit_code": 0,
+        "evidence": "[i18n] fails=0"
+      },
+      {
+        "name": "Extended headless scene, 20-second soak",
+        "exit_code": 0,
+        "evidence": "[qa] DONE fails=0"
+      },
+      {
+        "name": "Repository headless suite wrapper",
+        "exit_code": 2,
+        "evidence": "Two failing gates, assets and theme"
+      },
+      {
+        "name": "Asset policy gate",
+        "exit_code": 1,
+        "evidence": "Also exit 1 on origin/main"
+      },
+      {
+        "name": "Journal theme gate",
+        "exit_code": 2,
+        "evidence": "Also exit 2 on origin/main"
+      },
+      {
+        "name": "Performance budget",
+        "exit_code": 3,
+        "evidence": "UNVERIFIED, windowed-only self-skip"
+      },
+      {
+        "name": "Integrity manifest SHA-256 check",
+        "exit_code": 1,
+        "evidence": "Runtime script hashes are stale"
+      }
+    ],
+    "failures": [
+      {
+        "locations": [
+          "export_presets.cfg:37",
+          "export_presets.cfg:138",
+          "scripts/tools/_asset_check.gd:246"
+        ],
+        "message": "The asset gate requires Android INTERNET disabled, while both Android presets enable it. The presets are outside this PR's scope."
+      },
+      {
+        "locations": [
+          "scripts/tools/_theme_unify_probe.gd:151"
+        ],
+        "message": "The journal probe reports contrast=0.0 for embedded and standalone surfaces on the branch and its base. Rendered journal contrast is unverified."
+      },
+      {
+        "locations": [
+          "tools/gen_integrity_manifest.py:76",
+          "data/integrity_manifest.json:1"
+        ],
+        "message": "Owned runtime scripts changed. The integrity manifest is outside this PR's write allowlist and must be regenerated by its owner."
+      }
+    ],
+    "unverified": [
+      "GPU-rendered readability, materials, lighting, draw calls and frame budgets",
+      "Physical-device input, thermal behavior, audio playback and native rewarded ad delivery",
+      "Signed Android release artifact and production-device smoke tests",
+      "Exhaustive Timer, Tween, Thread and signal lifetime verification beyond the inspected paths and executed scenes"
+    ]
+  }
+}

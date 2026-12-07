@@ -40,7 +40,7 @@ static func write_signed(path: String, data: Variant) -> bool:
 ## The data of a signed side file, or null when it is missing, not an
 ## envelope, tampered with, or its body does not parse.
 static func read_signed(path: String) -> Variant:
-	if path.contains("..") or path.contains("\\"):
+	if not SecurityVault._checkpoint_path_ok(path):
 		return null
 	if SecurityVault.has_checkpoint(path):
 		if not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".tmp"):
@@ -140,9 +140,14 @@ func export_save_to_file(src_path: String = SAVE_PATH, filename: String = EXPORT
 	var file := FileAccess.open(dst + ".tmp", FileAccess.WRITE)
 	if file == null:
 		return false
-	file.store_string(JSON.stringify({"hmac":_sign(body), "data_json":body}))
+	var stored := file.store_string(JSON.stringify({"hmac":_sign(body), "data_json":body}))
+	file.flush()
+	var error := file.get_error()
 	file.close()
-	return DirAccess.rename_absolute(dst + ".tmp", dst) == OK
+	if stored and error == OK and DirAccess.rename_absolute(dst + ".tmp", dst) == OK:
+		return true
+	DirAccess.remove_absolute(dst + ".tmp")
+	return false
 
 static func _path_allowed(path: String) -> bool:
 	return not path.is_empty() and not path.contains("..")
@@ -523,7 +528,12 @@ func _recover_bonus() -> bool:
 	return DirAccess.remove_absolute(BONUS_STAGE) == OK
 
 func commit_bonus(ledger: Dictionary, target: Dictionary, connection: Callable) -> StringName:
-	if target.is_empty() or not _recover_bonus():
+	if target.is_empty() or not connection.is_valid() or not SecurityVault._valid_bonus_ledger(ledger):
+		return &"BONUS_SAVE_FAILED"
+	var current := SecurityVault.bonus_ledger()
+	if ledger.last_claim_id.is_empty() or ledger.last_claim_id == current.get("last_claim_id", "") \
+		or int(ledger.max_seen_utc) < int(current.get("max_seen_utc", 0)) or not SecurityVault.bonus_integrity_ok() \
+		or not _recover_bonus():
 		return &"BONUS_SAVE_FAILED"
 	var payload := _live_payload()
 	var vault_data := {"bonus_ledger": ledger}

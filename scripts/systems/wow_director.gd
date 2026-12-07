@@ -30,7 +30,10 @@ const _PRESETS: Dictionary = {
 var _first_light_done: bool = false
 var _flash_layer: CanvasLayer = null
 var _flash: ColorRect = null
-var _hitstop_active: bool = false
+var _hitstop_active := false
+var _time_tween: Tween
+var _time_scale_before := 1.0
+var _time_scale_owned := 1.0
 var _bursts: Dictionary = {}
 
 func _ready() -> void:
@@ -107,18 +110,39 @@ func _setting(key: String, default: bool) -> bool:
 ## It gives back the scale it found only if the scale is still its own dip: the end of a cinematic's slow-motion writes 1.0 meanwhile, and the old
 ## scale put back over it left the game at half speed (CORRECTION_LOG 246).
 func hit_stop(ms: float = 80.0, scale: float = 0.25) -> void:
-	if _hitstop_active or _setting("reduce_time_fx", false):
+	if not is_inside_tree() or _time_tween != null or _setting("reduce_time_fx", false):
 		return
+	if not is_finite(ms) or not is_finite(scale) or ms <= 0.0 or scale <= 0.0 or scale >= 1.0:
+		return
+	_set_time_effect(Engine.time_scale * scale, minf(ms, 80.0) / 1000.0)
 	_hitstop_active = true
-	var before: float = Engine.time_scale
-	var dip: float = before * scale
-	Engine.time_scale = dip
-	var until: int = Time.get_ticks_msec() + int(minf(ms, 80.0))
-	while Time.get_ticks_msec() < until:
-		await get_tree().process_frame
-	if is_equal_approx(Engine.time_scale, dip):
-		Engine.time_scale = before
+
+
+func _set_time_effect(scale: float, seconds: float) -> void:
+	if not is_inside_tree():
+		return
+	_restore_time_effect()
+	_time_scale_before = Engine.time_scale
+	_time_scale_owned = scale
+	Engine.time_scale = scale
+	_time_tween = create_tween().set_ignore_time_scale(true)
+	_time_tween.tween_interval(seconds)
+	_time_tween.tween_callback(_restore_time_effect)
+
+
+func _restore_time_effect() -> void:
 	_hitstop_active = false
+	if _time_tween == null:
+		return
+	_time_tween.kill()
+	_time_tween = null
+	if is_equal_approx(Engine.time_scale, _time_scale_owned):
+		Engine.time_scale = _time_scale_before
+
+
+func _exit_tree() -> void:
+	_restore_time_effect()
+
 
 func _cinematic(p: Dictionary) -> void:
 	var slow: float = float(p.get("slowmo", 1.0))
@@ -130,9 +154,7 @@ func _cinematic(p: Dictionary) -> void:
 		tw.tween_property(cam, "fov", base - fov_add, 0.25)
 		tw.tween_property(cam, "fov", base, 0.9)
 	if slow < 1.0 and not _setting("reduce_time_fx", false):
-		Engine.time_scale = slow
-		await get_tree().create_timer(0.9 * slow).timeout
-		Engine.time_scale = 1.0
+		_set_time_effect(slow, 0.9)
 
 func _flash_screen(col: Color, alpha: float, dur: float) -> void:
 	if not is_instance_valid(_flash):

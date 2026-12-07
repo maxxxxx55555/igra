@@ -317,11 +317,6 @@ func _increment_progress(achievement_id: StringName, amount: int = 1) -> void:
 		return
 	var current = _progress.get(String(achievement_id), 0) + amount
 	_progress[String(achievement_id)] = current
-	var data = ACHIEVEMENTS.get(achievement_id, {})
-	var target = 1
-	if data:
-		# Extract target from condition if possible
-		pass
 	_save()
 
 func _on_enemy_killed(monster_id: StringName) -> void:

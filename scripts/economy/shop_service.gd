@@ -9,6 +9,7 @@ const CATALOG: Array = [
 ]
 var _by_id: Dictionary = {}
 var _owned: Dictionary = {}
+var _purchase_in_progress := false
 func _ready() -> void:
 	for it in CATALOG:
 		if it is ShopItem:
@@ -25,7 +26,9 @@ func is_owned(id: StringName) -> bool:
 	return _owned.get(id, false) or UpgradeSystem.is_applied(id)
 func buy(id: StringName) -> void:
 	var item := get_item(id)
-	if item == null:
+	if item == null or _purchase_in_progress:
+		return
+	if item.kind == ShopItem.Kind.UPGRADE and not UpgradeSystem.UPGRADE_TABLE.has(item.id):
 		return
 	if item.kind != ShopItem.Kind.COIN_PACK and (is_owned(id) or (item.kind == ShopItem.Kind.BUNDLE and item.bundle_contents.all(is_owned))):
 		EventBus.inventory_notice.emit(LocalizationManager.t("SHOP_ALREADY_OWNED"))
@@ -37,10 +40,11 @@ func buy(id: StringName) -> void:
 			_spend_and_grant(item)
 func _spend_and_grant(item: ShopItem) -> void:
 	var price := item.final_price_coins()
-	if not CoinWallet.try_spend(price):
-		return
-	_grant(item)
-	EventBus.purchase_success.emit(item.id)
+	_purchase_in_progress = true
+	if CoinWallet.try_spend(price):
+		_grant(item)
+		EventBus.purchase_success.emit(item.id)
+	_purchase_in_progress = false
 func _grant(item: ShopItem) -> void:
 	_owned[item.id] = true
 	match item.kind:
@@ -60,5 +64,9 @@ func to_dict() -> Dictionary:
 	return {"owned": _owned.keys().map(func(k): return String(k))}
 func from_dict(d: Dictionary) -> void:
 	_owned.clear()
-	for k in d.get("owned", []):
-		_owned[StringName(k)] = true
+	var owned: Variant = d.get("owned", [])
+	if not owned is Array:
+		return
+	for id: Variant in owned:
+		if (id is String or id is StringName) and _by_id.has(StringName(id)):
+			_owned[StringName(id)] = true

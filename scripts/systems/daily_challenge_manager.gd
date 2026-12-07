@@ -120,9 +120,7 @@ func _roll_for_day(day: int) -> void:
 	_day = day
 	if day <= _last_completed_day:
 		_completed_today = true
-	elif _progress_day == day and _today_id == _id_for_day(day):
-		pass  # already rolled today, progress carries within the same day
-	else:
+	elif _progress_day != day or _today_id != _id_for_day(day):
 		_completed_today = false
 		_progress = 0
 		_play_seconds = 0.0
