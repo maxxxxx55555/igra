@@ -20,9 +20,12 @@ extends GPUParticles3D
 ## Set by VFXPool: a pooled burst parks itself when it finishes (replay() plays it again) instead of freeing itself.
 var pooled: bool = false
 var parked: bool = false
+var _authored_amount: int = 1
+const MOBILE_AMOUNT_CAP: int = 24
 
 func _ready() -> void:
-	var mat := ParticleProcessMaterial.new()
+	_authored_amount = amount
+	var mat: ParticleProcessMaterial = ParticleProcessMaterial.new()
 	mat.direction = emit_direction
 	mat.spread = spread_deg
 	mat.initial_velocity_min = velocity_min
@@ -45,7 +48,9 @@ func _ready() -> void:
 	draw_pass_1 = mesh
 	if one_shot:
 		finished.connect(_on_finished)
-	emitting = true
+	_apply_budget()
+	EventBus.settings_changed.connect(_on_setting_changed)
+	emitting = not pooled
 
 func _on_finished() -> void:
 	if pooled:
@@ -57,9 +62,24 @@ func _on_finished() -> void:
 func aim(direction: Vector3 = Vector3.ZERO) -> void:
 	var mat := process_material as ParticleProcessMaterial
 	if mat != null:
-		mat.direction = (direction if direction != Vector3.ZERO else emit_direction).normalized()
+		mat.direction = (direction if direction.is_finite() and direction != Vector3.ZERO else emit_direction).normalized()
 
 ## Plays a pooled burst again from where the pool put it. The material and mesh built in _ready stay: nothing is rebuilt.
 func replay() -> void:
 	parked = false
+	_apply_budget()
 	restart()
+
+func _on_setting_changed(key: String, _value: Variant) -> void:
+	if key == "graphics_tier" or key == "reduce_flash":
+		_apply_budget()
+
+func _apply_budget() -> void:
+	var limited: bool = OS.has_feature("mobile") and int(SettingsManager.get_setting("graphics_tier", 2)) <= 1
+	var target: int = mini(_authored_amount, MOBILE_AMOUNT_CAP) if limited else _authored_amount
+	if amount != target:
+		amount = target
+	var quad: QuadMesh = draw_pass_1 as QuadMesh
+	var surface: StandardMaterial3D = quad.material as StandardMaterial3D
+	var color: Color = Color(1.0, 1.0, 1.0, 0.5) if bool(SettingsManager.get_setting("reduce_flash", false)) else Color.WHITE
+	surface.albedo_color = color

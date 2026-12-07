@@ -29,13 +29,15 @@ func _on_weather_changed(weather: int, _name: String, _fog: float, rain: float) 
 	_apply(weather, rain)
 
 func _apply(weather: int, rain: float) -> void:
+	if not is_finite(rain):
+		rain = 0.0
 	_rain.emitting = rain > MIN_RAIN
 	_rain.amount_ratio = clampf(rain, MIN_SHARE, 1.0)
 	_drops.emitting = weather == WeatherSystem.Weather.FOG
 
 func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
-	if camera == null:
+	if not is_instance_valid(camera):
 		return
 	var at: Vector3 = camera.global_position
 	_rain.global_position = Vector3(at.x, at.y + HEIGHT_M, at.z)

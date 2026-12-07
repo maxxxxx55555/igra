@@ -76,7 +76,7 @@ func _exit_tree() -> void:
 
 
 func _on_weather_changed(_id: int, _label: String, _fog: float, rain: float) -> void:
-	_rain = rain
+	_rain = clampf(rain, 0.0, 1.0) if is_finite(rain) else 0.0
 	sync()
 
 
@@ -85,13 +85,13 @@ func _on_settings_changed(_key: String, _value: Variant) -> void:
 
 
 func set_lens_wetness(val: float) -> void:
-	_wetness_override = clampf(val, 0.0, 1.0)
+	_wetness_override = clampf(val, 0.0, 1.0) if is_finite(val) else -1.0
 	sync()
 
 
 func set_wipe_state(active: bool, progress: float) -> void:
 	_wipe_active = 1.0 if active else 0.0
-	_wipe_progress = clampf(progress, 0.0, 1.0)
+	_wipe_progress = clampf(progress, 0.0, 1.0) if is_finite(progress) else 0.0
 	if _drops.material is ShaderMaterial:
 		var sm := _drops.material as ShaderMaterial
 		sm.set_shader_parameter("wipe_active", _wipe_active)
@@ -99,7 +99,8 @@ func set_wipe_state(active: bool, progress: float) -> void:
 
 
 func sync() -> void:
-	var comfort: bool = bool(SettingsManager.get_setting("reduce_camera_motion", false)) if SettingsManager != null else false
+	var comfort: bool = is_instance_valid(SettingsManager) and (bool(SettingsManager.get_setting("reduce_camera_motion", false)) \
+		or bool(SettingsManager.get_setting("reduce_ui_motion", false)))
 	var level: float = _rain if _wetness_override < 0.0 else _wetness_override
 	visible = level >= MIN_RAIN and not comfort
 	var strength := clampf((level - MIN_RAIN) / (1.0 - MIN_RAIN) * 0.6 + 0.3, 0.0, 1.0)

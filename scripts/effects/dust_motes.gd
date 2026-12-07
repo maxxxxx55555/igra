@@ -57,7 +57,7 @@ func _ready() -> void:
 		_emitters.append(emitter)
 
 func _process(delta: float) -> void:
-	_timer -= delta
+	_timer -= AntiTunnelCollisionGuard.safe_delta(delta)
 	if _timer <= 0.0:
 		_timer = SCAN_SEC
 		refresh()
@@ -66,12 +66,16 @@ func _process(delta: float) -> void:
 func beams() -> Array[Vector3]:
 	var found: Array[Vector3] = []
 	var player := get_tree().get_first_node_in_group("player") as Node3D
-	if player == null or int(SettingsManager.get_setting("effects", 2)) < 1:
+	if not is_instance_valid(player) or int(SettingsManager.get_setting("effects", 2)) < 1:
 		return found
 	var lit: Array[Node3D] = []
 	for lamp: Node in get_tree().get_nodes_in_group("streetlights"):
 		var node := lamp as Node3D
-		if node != null and bool(node.get("_on")) and node.global_position.distance_to(player.global_position) <= RANGE_M:
+		if not is_instance_valid(node) or node.is_queued_for_deletion() or node.global_position.distance_squared_to(player.global_position) > RANGE_M * RANGE_M:
+			continue
+		var powered: bool = bool(node.call(&"is_lit")) if node.has_method(&"is_lit") \
+			else node.has_method(&"is_powered") and bool(node.call(&"is_powered"))
+		if powered:
 			lit.append(node)
 	lit.sort_custom(func(a: Node3D, b: Node3D) -> bool:
 		return a.global_position.distance_squared_to(player.global_position) < b.global_position.distance_squared_to(player.global_position))

@@ -9,30 +9,40 @@ const MAX_PER_SCENE: int = 5  # 5 x (28 + 12 + 10 + 8) = 290 particles at most; 
 static var _bursts: Dictionary = {}
 
 static func spawn(scene: PackedScene, pos: Vector3, tree: SceneTree, direction: Vector3 = Vector3.ZERO) -> Node3D:
-	if tree == null or tree.root == null or scene == null:
+	if tree == null or not is_instance_valid(tree.root) or scene == null or not pos.is_finite():
 		return null
-	var list: Array = []
+	var host: Node = tree.current_scene if is_instance_valid(tree.current_scene) else tree.root
+	if host.is_queued_for_deletion():
+		return null
+	var list: Array = _bursts.get_or_add(scene, [])
 	var fx: VFXBurst = null
-	for b in _bursts.get(scene, []):
-		if is_instance_valid(b) and not b.is_queued_for_deletion():
-			list.append(b)
-			if fx == null and b.parked:
-				fx = b
+	for index: int in range(list.size() - 1, -1, -1):
+		var burst: Variant = list[index]
+		if not is_instance_valid(burst) or burst.is_queued_for_deletion():
+			list.remove_at(index)
+		elif burst.get_parent() == host and burst.parked:
+			fx = burst as VFXBurst
 	if fx == null and list.size() >= MAX_PER_SCENE:
-		fx = list[0]
+		var oldest: VFXBurst = list.pop_front() as VFXBurst
+		if oldest.get_parent() == host:
+			fx = oldest
+		else:
+			oldest.queue_free()
 	if fx == null:
-		fx = scene.instantiate() as VFXBurst
+		var instance: Node = scene.instantiate()
+		fx = instance as VFXBurst
+		if fx == null:
+			if is_instance_valid(instance):
+				instance.free()
+			return null
 		fx.pooled = true
-		tree.root.add_child(fx)
-		fx.global_position = pos
-		fx.aim(direction)
+		host.add_child(fx)
 	else:
-		fx.global_position = pos
-		fx.aim(direction)
-		fx.replay()
 		list.erase(fx)
+	fx.global_position = pos
+	fx.aim(direction)
+	fx.replay()
 	list.append(fx)
-	_bursts[scene] = list
 	return fx
 
 static func clear() -> void:
