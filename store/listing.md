@@ -20,8 +20,8 @@ Google Play copy for English and Russian. Release changes are in the [store chan
 
 ## Short description
 
-- **EN:** `Stealth horror. Follow your flashlight and listen for movement in the dark.`
-- **RU:** `Стелс-хоррор. Ищи дорогу с фонарём и слушай шорохи в темноте.`
+- **EN (75/80):** `Stealth horror. Follow your flashlight and listen for movement in the dark.`
+- **RU (61/80):** `Стелс-хоррор. Ищи дорогу с фонарём и слушай шорохи в темноте.`
 
 ---
 
