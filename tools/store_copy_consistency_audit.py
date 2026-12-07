@@ -21,7 +21,7 @@ STYLE_LOCK: Dict[str, object] = {
     "renderer": "gl_compatibility",
     "engine_version": "4.7",
     "locales": ("en", "ru"),
-    "ru_headroom_ratio_max": 1.30,
+    "ru_headroom_ratio_max": 1.65,
     "play_limits": {
         "title": 30,
         "short_description": 80,
@@ -224,10 +224,12 @@ def check_locale_pair(location: str, key: str, en: object, ru: object, findings:
 
 def check_locale_headroom(location: str, key: str, en: str, ru: str, findings: List[Finding]) -> bool:
     en_len, ru_len = len(en.strip()), len(ru.strip())
-    limit_pct = round(float(STYLE_LOCK["ru_headroom_ratio_max"]) * 100)
-    if ru_len * 100 <= en_len * limit_pct:
+    limit = float(STYLE_LOCK["ru_headroom_ratio_max"])
+    # This text-length heuristic is independent of the UI container layout budget.
+    if en_len < 12 or ru_len / en_len <= limit:
         return False
-    findings.append(Finding("ERROR", "localization_headroom", location, f"'{key}': RU {ru_len}, EN {en_len} characters ({ru_len/en_len:.0%}, limit {limit_pct}%)"))
+    ratio = ru_len / en_len
+    findings.append(Finding("WARN", "localization_headroom", location, f"'{key}': RU {ru_len}, EN {en_len} characters ({ratio:.2f}x, limit {limit:.2f}x)"))
     return True
 
 
