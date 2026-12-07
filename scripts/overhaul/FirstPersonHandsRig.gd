@@ -16,10 +16,19 @@ var _wipe_t: float = 0.0
 var _wipe_dur: float = 0.0
 var _pullback: float = 0.0
 var _wall_ray_cd: float = 0.0
+var _wall_ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
+var _sway: Vector3 = Vector3.ZERO
+var _sway_velocity: Vector3 = Vector3.ZERO
+const TORCH_REST: Vector3 = Vector3(0.27, -0.24, -0.36)
+const SWAY_FREQUENCY: float = 24.0
 
 
 func setup(player_node: Node3D) -> void:
 	_player = player_node
+	top_level = true
+	if _player is CollisionObject3D:
+		_wall_ray.exclude = [(_player as CollisionObject3D).get_rid()]
+	_wall_ray.collision_mask = 1
 	name = "FirstPersonHandsRig"
 	if _torch_node == null:
 		_build_torch()
@@ -87,7 +96,7 @@ func _build_rag() -> void:
 
 
 func trigger_rag_wipe(duration_sec: float = 0.75) -> void:
-	if bool(SettingsManager.get_setting("reduce_camera_motion", false)):
+	if _reduce_motion() or not is_finite(duration_sec):
 		return
 	_wipe_dur = maxf(0.2, duration_sec)
 	_wipe_t = 0.001
@@ -95,62 +104,68 @@ func trigger_rag_wipe(duration_sec: float = 0.75) -> void:
 		_rag_node.visible = true
 
 
-func _physics_process(delta: float) -> void:
-	if get_tree().paused:
-		return
-	if _player == null or not is_instance_valid(_player):
-		return
-	if _cam == null or not is_instance_valid(_cam):
-		_cam = get_viewport().get_camera_3d()
-		if _cam != null and get_parent() != _cam:
-			if get_parent() != null:
-				get_parent().remove_child(self)
-			_cam.add_child(self)
-			transform = Transform3D.IDENTITY
+func _reduce_motion() -> bool:
+	return bool(SettingsManager.get_setting("reduce_ui_motion", false)) \
+		or bool(SettingsManager.get_setting("reduce_camera_motion", false))
 
+
+func _physics_process(delta: float) -> void:
+	delta = AntiTunnelCollisionGuard.safe_delta(delta)
+	if delta <= 0.0 or get_tree().paused or not is_instance_valid(_player):
+		return
+	_cam = get_viewport().get_camera_3d()
+	if not is_instance_valid(_cam) or not is_instance_valid(_torch_node):
+		visible = false
+		return
+	visible = not _player.has_method(&"_is_fps_view") or bool(_player.call(&"_is_fps_view"))
+	if not visible:
+		return
+	global_transform = _cam.global_transform
 	var speed: float = 0.0
 	if _player is CharacterBody3D:
-		var vel := (_player as CharacterBody3D).velocity
-		speed = Vector2(vel.x, vel.z).length()
+		var velocity: Vector3 = (_player as CharacterBody3D).velocity
+		speed = Vector2(velocity.x, velocity.z).length()
 	var sprinting: bool = speed > 4.2
-	_bob_t += delta * (8.5 if sprinting else (6.0 if speed > 0.3 else 1.4))
-	var bob_x: float = sin(_bob_t) * (0.014 if sprinting else (0.008 if speed > 0.3 else 0.002))
-	var bob_y: float = absf(cos(_bob_t)) * (0.012 if sprinting else (0.007 if speed > 0.3 else 0.0015))
+	var calm: bool = _reduce_motion()
+	var bob: Vector3 = Vector3.ZERO
+	if not calm:
+		_bob_t = fposmod(_bob_t + delta * (8.5 if sprinting else (6.0 if speed > 0.3 else 1.4)), TAU)
+		var amplitude: float = 0.014 if sprinting else (0.008 if speed > 0.3 else 0.002)
+		bob = Vector3(sin(_bob_t) * amplitude, -absf(cos(_bob_t)) * amplitude * 0.8, 0.0)
+		if sprinting:
+			bob.y -= 0.045
+		if _player.has_method(&"get_melee_pose"):
+			var pose: float = float(_player.call(&"get_melee_pose"))
+			bob += Vector3(-0.08, 0.075, -0.05) * pose
 
-	if bool(SettingsManager.get_setting("reduce_camera_motion", false)):
-		bob_x = 0.0
-		bob_y = 0.0
-
-	# Wall proximity pullback (throttled to 10 Hz) so held torch never clips into doors/walls
 	_wall_ray_cd -= delta
-	if _wall_ray_cd <= 0.0 and _cam != null and _cam.is_inside_tree():
-		_wall_ray_cd = 0.10
-		var w3d := _cam.get_world_3d()
-		if w3d != null:
-			var f := -_cam.global_transform.basis.z
-			var q := PhysicsRayQueryParameters3D.create(_cam.global_position, _cam.global_position + f * 0.75)
-			if _player is CollisionObject3D:
-				q.exclude = [(_player as CollisionObject3D).get_rid()]
-			var hit := w3d.direct_space_state.intersect_ray(q)
-			if not hit.is_empty():
-				var d: float = _cam.global_position.distance_to(hit["position"] as Vector3)
-				_pullback = clampf((0.75 - d) * 0.28, 0.0, 0.14)
-			else:
-				_pullback = 0.0
+	if _wall_ray_cd <= 0.0:
+		_wall_ray_cd = 0.05
+		_wall_ray.from = _cam.global_position
+		_wall_ray.to = _wall_ray.from - _cam.global_basis.z * 0.75
+		var hit: Dictionary = _cam.get_world_3d().direct_space_state.intersect_ray(_wall_ray)
+		_pullback = clampf((0.75 - _wall_ray.from.distance_to(hit.position)) * 0.28, 0.0, 0.14) if not hit.is_empty() else 0.0
 
-	if _torch_node != null:
-		var fl_on: bool = bool(_player.get("flashlight_enabled")) if "flashlight_enabled" in _player else true
-		_torch_node.visible = fl_on and _wipe_t <= 0.0
-		var sprint_dip: float = -0.045 if sprinting else 0.0
-		_torch_node.position = Vector3(0.27 + bob_x, -0.24 - bob_y + sprint_dip, -0.36 + _pullback)
+	var target: Vector3 = bob + Vector3.BACK * _pullback
+	if calm:
+		_sway = target
+		_sway_velocity = Vector3.ZERO
+		_wipe_t = 0.0
+		_rag_node.visible = false
+	else:
+		var offset: Vector3 = _sway - target
+		var slope: Vector3 = _sway_velocity + offset * SWAY_FREQUENCY
+		var decay: float = exp(-SWAY_FREQUENCY * delta)
+		_sway = target + (offset + slope * delta) * decay
+		_sway_velocity = (_sway_velocity - slope * SWAY_FREQUENCY * delta) * decay
+	_torch_node.position = TORCH_REST + _sway
+	_torch_node.visible = bool(_player.get(&"flashlight_enabled")) and _wipe_t <= 0.0
 
-	if _wipe_t > 0.0 and _rag_node != null:
+	if _wipe_t > 0.0:
 		_wipe_t += delta
-		var p: float = clampf(_wipe_t / _wipe_dur, 0.0, 1.0)
-		var sx: float = lerpf(-0.28, 0.28, p)
-		var sy: float = -0.02 + sin(p * PI * 2.0) * 0.05
-		_rag_node.position = Vector3(sx, sy, -0.30)
-		_rag_node.rotation_degrees = Vector3(0.0, 0.0, lerpf(-18.0, 18.0, p))
-		if p >= 1.0:
+		var progress: float = clampf(_wipe_t / _wipe_dur, 0.0, 1.0)
+		_rag_node.position = Vector3(lerpf(-0.28, 0.28, progress), -0.02 + sin(progress * TAU) * 0.05, -0.30)
+		_rag_node.rotation_degrees.z = lerpf(-18.0, 18.0, progress)
+		if progress >= 1.0:
 			_wipe_t = 0.0
 			_rag_node.visible = false

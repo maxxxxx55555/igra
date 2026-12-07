@@ -13,6 +13,8 @@ extends Node
 
 var _last_safe_transform: Transform3D = Transform3D.IDENTITY
 var _has_safe_transform: bool = false
+var _sweep: PhysicsTestMotionParameters3D = PhysicsTestMotionParameters3D.new()
+var _contact: PhysicsTestMotionResult3D = PhysicsTestMotionResult3D.new()
 
 const DECORATIVE_NAME_TOKENS: Array[String] = [
 	"sky", "fog", "cloud", "dust", "rain", "puddle", "decal",
@@ -33,51 +35,59 @@ func _ready() -> void:
 		call_deferred("harden_world_colliders", get_tree().current_scene)
 
 
-func move_guarded(body: CharacterBody3D, desired_velocity: Vector3, delta: float) -> Vector3:
-	if not is_instance_valid(body):
-		return Vector3.ZERO
-	var safe_vel: Vector3 = _sanitize_vec3(desired_velocity)
-	var clamped_delta: float = clampf(delta, 0.0, max_delta_sec)
-	var phys_delta: float = get_physics_process_delta_time()
-	if clamped_delta <= 0.0 or phys_delta <= 0.0:
-		return Vector3.ZERO
+static func safe_delta(delta: float) -> float:
+	return clampf(delta, 0.0, 0.05) if is_finite(delta) else 0.0
 
-	if body.test_move(body.global_transform, Vector3.ZERO):
+
+func move_guarded(body: CharacterBody3D, desired_velocity: Vector3, delta: float) -> Vector3:
+	if not is_instance_valid(body) or not body.is_inside_tree():
+		return Vector3.ZERO
+	var dt: float = minf(safe_delta(delta), safe_delta(max_delta_sec))
+	var physics_dt: float = body.get_physics_process_delta_time()
+	if dt <= 0.0 or not is_finite(physics_dt) or physics_dt <= 0.0:
+		body.velocity = Vector3.ZERO
+		return body.velocity
+
+	var start: Transform3D = body.global_transform
+	if not start.is_finite():
 		if _has_safe_transform:
 			body.global_transform = _last_safe_transform
-	else:
-		_last_safe_transform = body.global_transform
-		_has_safe_transform = true
+		body.velocity = Vector3.ZERO
+		return body.velocity
 
-	var travel_dist: float = safe_vel.length() * clamped_delta
-	var horizontal := Vector3(safe_vel.x, 0.0, safe_vel.z)
-	if horizontal.length() > 0.001 and travel_dist > max_substep_distance_m:
-		var space := body.get_world_3d().direct_space_state
-		var from := body.global_transform.origin + Vector3.UP * 0.8
-		var to := from + horizontal.normalized() * max_substep_distance_m
-		var query := PhysicsRayQueryParameters3D.create(from, to, world_collision_layer, [body])
-		query.hit_from_inside = true
-		query.hit_back_faces = true
-		if not space.intersect_ray(query).is_empty():
-			safe_vel.x = 0.0
-			safe_vel.z = 0.0
-			travel_dist = absf(safe_vel.y) * clamped_delta
-	var steps: int = clampi(ceili(travel_dist / maxf(0.05, max_substep_distance_m)), 1, max_substeps)
-	var step_scale: float = clamped_delta / (phys_delta * float(steps))
+	var safe_velocity: Vector3 = _sanitize_vec3(desired_velocity)
+	var motion: Vector3 = safe_velocity * dt
+	var step_distance: float = maxf(0.05, max_substep_distance_m)
+	var contact_normal: Vector3 = Vector3.ZERO
+	var contact_position: Vector3 = start.origin
+	if motion.length_squared() > step_distance * step_distance:
+		var steps: int = clampi(ceili(motion.length() / step_distance), 1, maxi(1, max_substeps))
+		_sweep.motion = motion / float(steps)
+		_sweep.from = start
+		_sweep.margin = body.safe_margin
+		# Sweep the body's actual shapes in all axes, including its feet.
+		for _step: int in range(steps):
+			if PhysicsServer3D.body_test_motion(body.get_rid(), _sweep, _contact):
+				contact_normal = _contact.get_collision_normal()
+				contact_position = _sweep.from.origin + _contact.get_travel()
+				break
+			_sweep.from.origin += _sweep.motion
 
-	var working_vel: Vector3 = safe_vel * step_scale
-	for _i in range(steps):
-		body.velocity = working_vel
-		body.move_and_slide()
-		working_vel = _sanitize_vec3(body.velocity)
-
-	var final_vel: Vector3 = working_vel / maxf(0.0001, step_scale)
-	body.velocity = final_vel
-
-	if not body.test_move(body.global_transform, Vector3.ZERO):
-		_last_safe_transform = body.global_transform
-		_has_safe_transform = true
-	return final_vel
+	# Step the slide solver once so it preserves floor snap and platform motion.
+	var time_scale: float = dt / physics_dt
+	body.velocity = safe_velocity * time_scale
+	body.move_and_slide()
+	var end: Transform3D = body.global_transform
+	var crossed_contact: bool = contact_normal != Vector3.ZERO and not body.is_on_floor() \
+		and (end.origin - contact_position).dot(contact_normal) < -body.safe_margin * 2.0
+	if not end.is_finite() or (crossed_contact and body.get_slide_collision_count() == 0):
+		body.global_transform = start
+		body.velocity = Vector3.ZERO
+		return body.velocity
+	_last_safe_transform = end
+	_has_safe_transform = true
+	body.velocity = _sanitize_vec3(body.velocity / time_scale)
+	return body.velocity
 
 
 func harden_world_colliders(root: Node) -> Dictionary:

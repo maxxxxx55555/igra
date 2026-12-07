@@ -33,6 +33,9 @@ var _spawned_district: String = ""
 var _collected: Dictionary = {}
 var _shelter_timer: float = 0.0
 var _cached_sheltered: bool = false
+var _lens: Node
+var _roof_ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
+var _roof_player_rid: RID
 
 
 func _ready() -> void:
@@ -44,7 +47,8 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if get_tree().paused:
+	delta = AntiTunnelCollisionGuard.safe_delta(delta)
+	if delta <= 0.0 or get_tree().paused:
 		return
 	var district: String = DistrictManager.current_district
 	if district != _spawned_district:
@@ -90,7 +94,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_item_consumed(item_id: Variant, _effect: Variant = "", _value: Variant = 0.0) -> void:
 	if String(item_id) == "rag_cloth":
-		try_wipe_lens()
+		try_wipe_lens(true)
 
 
 func add_rag(amount: int = 1) -> bool:
@@ -105,7 +109,7 @@ func add_rag(amount: int = 1) -> bool:
 
 
 func try_wipe_lens(from_inventory: bool = false) -> bool:
-	if _wiping or wetness < 0.06 or rag_count <= 0:
+	if _wiping or wetness < 0.06 or (not from_inventory and rag_count <= 0):
 		return false
 	if not from_inventory:
 		var inv := get_tree().root.find_child("InventorySystem", true, false)
@@ -116,8 +120,8 @@ func try_wipe_lens(from_inventory: bool = false) -> bool:
 					inv.call("_use_item", "rag_cloth", index)
 					return _wiping
 			return false
-	if get_tree().root.find_child("InventorySystem", true, false) == null:
-		_standalone_rags -= 1
+	if not from_inventory and get_tree().root.find_child("InventorySystem", true, false) == null:
+		_standalone_rags = maxi(0, _standalone_rags - 1)
 	_wiping = true
 	_wipe_t = 0.0
 	if _sfx_wipe != null:
@@ -138,16 +142,20 @@ func _is_player_sheltered() -> bool:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null or not is_instance_valid(player) or not player.is_inside_tree():
 		return true
-	var from := player.global_position + Vector3(0.0, 1.4, 0.0)
-	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, 5.5, 0.0))
-	if player is CollisionObject3D:
-		query.exclude = [(player as CollisionObject3D).get_rid()]
-	var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
+	_roof_ray.from = player.global_position + Vector3.UP * 1.4
+	_roof_ray.to = _roof_ray.from + Vector3.UP * 5.5
+	var rid: RID = (player as CollisionObject3D).get_rid() if player is CollisionObject3D else RID()
+	if rid != _roof_player_rid:
+		_roof_player_rid = rid
+		_roof_ray.exclude = [rid] if rid.is_valid() else []
+	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(_roof_ray)
 	return not hit.is_empty()
 
 
 func _find_rain_lens() -> Node:
-	return get_tree().root.find_child("RainLens", true, false)
+	if not is_instance_valid(_lens) or not _lens.is_inside_tree() or _lens.is_queued_for_deletion():
+		_lens = get_tree().root.find_child("RainLens", true, false)
+	return _lens
 
 
 func _push_wetness() -> void:
@@ -212,6 +220,9 @@ func _spawn_district_rags() -> void:
 		area.global_position = _snap_to_ground(scene, anchors[i])
 
 func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.item_consumed.is_connected(_on_item_consumed):
+		EventBus.item_consumed.disconnect(_on_item_consumed)
+	_lens = null
 	for child: Node in get_children():
 		if child is AudioStreamPlayer:
 			(child as AudioStreamPlayer).stop()
