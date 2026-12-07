@@ -4,7 +4,7 @@
 script = ExtResource("1")
 id = &"destroyer"
 display_name = "Разрушитель"
-description = "Медленный громила. В упор гасит твой фонарик — и тогда ты в темноте беззащитен."
+description = "Медленный громила. Крушит зажжённые уличные фонари и оставляет улицу во тьме."
 move_speed = 45.0
 chase_speed = 80.0
 collision_radius = 16.0
