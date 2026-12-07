@@ -1,0 +1,1958 @@
+{
+  "tool": "store_copy_consistency_audit.py",
+  "style_lock": {
+    "project": "The Last Streetlight",
+    "target_version": "2.0.0",
+    "renderer": "gl_compatibility",
+    "engine_version": "4.7",
+    "locales": [
+      "en",
+      "ru"
+    ],
+    "ru_headroom_ratio_max": 1.3,
+    "play_limits": {
+      "title": 30,
+      "short_description": 80,
+      "full_description": 4000
+    },
+    "banned_slop_terms": [
+      "epic masterpiece",
+      "cinematic masterpiece",
+      "ultra-detailed 8k",
+      "unleash the power",
+      "embark on an unforgettable journey",
+      "thrilling adventure awaits",
+      "dive into a world of",
+      "lorem ipsum",
+      "todo:",
+      "tbd"
+    ],
+    "protected_names": [
+      ".git",
+      "keys",
+      ".signing",
+      "app_userdata"
+    ]
+  },
+  "target_version": "2.0.0",
+  "status": "FAIL",
+  "score_min_block": 0,
+  "metrics": {
+    "doc_files_scanned": 31,
+    "version_hits": 17,
+    "local_links_checked": 5,
+    "store_fields_checked": 12,
+    "localization_csv_files": 1,
+    "localization_keys_checked": 1734,
+    "localization_json_keys_checked": 1734,
+    "localization_keys_over_headroom": 313,
+    "metadata_versions": {
+      "project.godot": "2.0.0",
+      "export_presets.cfg:18": "2.0.0",
+      "export_presets.cfg:95": "2.0.0",
+      "export_presets.cfg:119": "2.0.0"
+    }
+  },
+  "play_markdown_field_lengths": {
+    "store/listing.md:en:title": 16,
+    "store/listing.md:en:short_description": 75,
+    "store/listing.md:en:full_description": 2809,
+    "store/listing.md:ru:title": 16,
+    "store/listing.md:ru:short_description": 61,
+    "store/listing.md:ru:full_description": 2809,
+    "store/RELEASE_LISTING_v2_0_0.md:en:title": 16,
+    "store/RELEASE_LISTING_v2_0_0.md:en:short_description": 77,
+    "store/RELEASE_LISTING_v2_0_0.md:en:full_description": 1922,
+    "store/RELEASE_LISTING_v2_0_0.md:ru:title": 16,
+    "store/RELEASE_LISTING_v2_0_0.md:ru:short_description": 72,
+    "store/RELEASE_LISTING_v2_0_0.md:ru:full_description": 1951
+  },
+  "error_count": 314,
+  "warn_count": 0,
+  "findings": [
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:10",
+      "message": "'ACH_04_NAME': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:22",
+      "message": "'ACH_10_NAME': RU 8, EN 6 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:36",
+      "message": "'ACH_17_NAME': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:38",
+      "message": "'ACH_18_NAME': RU 16, EN 8 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:47",
+      "message": "'ACTION_STOP_GENERATOR': RU 20, EN 14 characters (143%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:48",
+      "message": "'AMMO_FOUND': RU 11, EN 8 characters (138%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:50",
+      "message": "'Ambient Volume': RU 19, EN 14 characters (136%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:53",
+      "message": "'Auto-aim Assist': RU 21, EN 15 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:54",
+      "message": "'Auto-save': RU 14, EN 9 characters (156%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:64",
+      "message": "'BTN_CLOSE': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:65",
+      "message": "'BTN_LOAD': RU 9, EN 4 characters (225%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:66",
+      "message": "'BTN_MAIN_MENU': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:67",
+      "message": "'BTN_RESTART': RU 13, EN 7 characters (186%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:68",
+      "message": "'BTN_RESUME': RU 10, EN 6 characters (167%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:69",
+      "message": "'BTN_SAVE': RU 9, EN 4 characters (225%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:70",
+      "message": "'BTN_SHARE': RU 10, EN 5 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:71",
+      "message": "'BUY': RU 6, EN 3 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:76",
+      "message": "'CABLE_PUZZLE': RU 18, EN 12 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:78",
+      "message": "'CABLE_SHORT_CIRCUIT': RU 19, EN 14 characters (136%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:82",
+      "message": "'CAPTION_GALLERY_GAS_STATION': RU 77, EN 53 characters (145%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:111",
+      "message": "'CHAR_HEAD': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:112",
+      "message": "'CHAR_HEALTH': RU 8, EN 6 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:116",
+      "message": "'CHAR_STAMINA': RU 12, EN 7 characters (171%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:131",
+      "message": "'CREDITS_ART': RU 43, EN 32 characters (134%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:142",
+      "message": "'Colorblind Mode': RU 21, EN 15 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:158",
+      "message": "'DAILY_EVENT_STARTED': RU 28, EN 20 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:159",
+      "message": "'DAILY_EVENT_TITLE': RU 18, EN 11 characters (164%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:227",
+      "message": "'DANGER_CRITICAL': RU 11, EN 8 characters (138%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:228",
+      "message": "'DANGER_HIGH': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:229",
+      "message": "'DANGER_LOW': RU 6, EN 3 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:235",
+      "message": "'DEATH_MAIN_MENU': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:239",
+      "message": "'DIALOG_SKIP': RU 10, EN 4 characters (250%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:242",
+      "message": "'DIFF_HARD_DESC': RU 81, EN 60 characters (135%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:247",
+      "message": "'DISTRICT_NAME_02': RU 21, EN 14 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:249",
+      "message": "'DISTRICT_NAME_04': RU 23, EN 16 characters (144%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:251",
+      "message": "'DISTRICT_NAME_06': RU 26, EN 16 characters (162%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:255",
+      "message": "'DISTRICT_NAME_10': RU 20, EN 14 characters (143%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:261",
+      "message": "'DISTRICT_NAME_POLICE': RU 19, EN 14 characters (136%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:284",
+      "message": "'DOC_BLACKOUT_NEWS_TITLE': RU 44, EN 28 characters (157%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:294",
+      "message": "'DOC_ENGINEER_WARNING_TITLE': RU 32, EN 24 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:317",
+      "message": "'DOC_LAST_WILL_TITLE': RU 20, EN 9 characters (222%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:343",
+      "message": "'DOC_STRIKE_TITLE': RU 19, EN 14 characters (136%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:350",
+      "message": "'Deadzone': RU 12, EN 8 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:354",
+      "message": "'Draw Distance': RU 20, EN 13 characters (154%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:359",
+      "message": "'ENC_LOOT_COMMON': RU 38, EN 29 characters (131%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:361",
+      "message": "'ENC_STAT_DANGER': RU 9, EN 6 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:362",
+      "message": "'ENC_STAT_HABITAT': RU 15, EN 7 characters (214%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:363",
+      "message": "'ENC_STAT_HP': RU 5, EN 2 characters (250%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:370",
+      "message": "'ENDING_DISMISS': RU 26, EN 13 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:372",
+      "message": "'ENDING_HOPE_TITLE': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:382",
+      "message": "'END_HOPE_TITLE': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:383",
+      "message": "'END_LABEL': RU 8, EN 6 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:386",
+      "message": "'END_NONE': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:394",
+      "message": "'ENEMY_ARMORED': RU 10, EN 7 characters (143%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:395",
+      "message": "'ENEMY_ARSONIST': RU 11, EN 8 characters (138%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:404",
+      "message": "'ENEMY_WHELP': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:415",
+      "message": "'Export Save': RU 18, EN 11 characters (164%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:421",
+      "message": "'FIND THE FUSES': RU 20, EN 14 characters (143%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:425",
+      "message": "'FPS Cap': RU 15, EN 7 characters (214%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:432",
+      "message": "'GENERATOR_OUT_OF_FUEL': RU 32, EN 21 characters (152%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:436",
+      "message": "'HELP_MOVE': RU 8, EN 4 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:439",
+      "message": "'HOPE': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:440",
+      "message": "'HUD Opacity': RU 16, EN 11 characters (145%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:441",
+      "message": "'HUD_AMMO': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:445",
+      "message": "'HUD_ENEMY_RESIST_IMMUNE': RU 22, EN 15 characters (147%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:446",
+      "message": "'HUD_ENEMY_RESIST_WEAK': RU 27, EN 19 characters (142%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:449",
+      "message": "'HUD_HEALTH': RU 8, EN 6 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:455",
+      "message": "'HUD_HP': RU 8, EN 6 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:456",
+      "message": "'HUD_INTERACT': RU 8, EN 3 characters (267%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:462",
+      "message": "'HUD_LOG_TITLE': RU 16, EN 11 characters (145%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:464",
+      "message": "'HUD_MAP': RU 5, EN 3 characters (167%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:465",
+      "message": "'HUD_MELEE': RU 11, EN 5 characters (220%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:479",
+      "message": "'Help': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:481",
+      "message": "'Hints': RU 9, EN 5 characters (180%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:485",
+      "message": "'INV_DROP': RU 9, EN 4 characters (225%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:488",
+      "message": "'INV_EFFECT_HEAL': RU 20, EN 15 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:491",
+      "message": "'INV_EQUIP': RU 11, EN 5 characters (220%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:496",
+      "message": "'INV_HINTS_TOUCH': RU 61, EN 45 characters (136%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:497",
+      "message": "'INV_ITEM_USED': RU 19, EN 9 characters (211%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:500",
+      "message": "'INV_NOT_USABLE': RU 32, EN 24 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:504",
+      "message": "'INV_NO_SLOTS': RU 20, EN 13 characters (154%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:510",
+      "message": "'INV_SORT_LABEL': RU 10, EN 4 characters (250%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:511",
+      "message": "'INV_SORT_RARITY': RU 8, EN 6 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:513",
+      "message": "'INV_USE': RU 9, EN 3 characters (300%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:518",
+      "message": "'ITEM_ANCIENT_KEY': RU 11, EN 7 characters (157%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:537",
+      "message": "'ITEM_COIN': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:542",
+      "message": "'ITEM_FUSE': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:544",
+      "message": "'ITEM_GEAR': RU 8, EN 4 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:546",
+      "message": "'ITEM_KEY': RU 4, EN 3 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:557",
+      "message": "'ITEM_PISTOL': RU 8, EN 6 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:561",
+      "message": "'ITEM_REPAIR_KIT': RU 15, EN 10 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:562",
+      "message": "'ITEM_RIFLE': RU 8, EN 5 characters (160%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:564",
+      "message": "'ITEM_SCRAP': RU 10, EN 5 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:565",
+      "message": "'ITEM_SERUM': RU 19, EN 10 characters (190%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:567",
+      "message": "'ITEM_STROBE_FLASHLIGHT': RU 10, EN 6 characters (167%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:568",
+      "message": "'ITEM_TOOL': RU 10, EN 4 characters (250%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:572",
+      "message": "'ITEM_WIRING': RU 14, EN 6 characters (233%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:573",
+      "message": "'Import Save': RU 17, EN 11 characters (155%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:574",
+      "message": "'Invert Look': RU 19, EN 11 characters (173%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:578",
+      "message": "'JOURNAL_TAB_NOTES': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:582",
+      "message": "'KEYS_RESET': RU 21, EN 16 characters (131%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:586",
+      "message": "'KEY_JUMP': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:593",
+      "message": "'KEY_RELOAD': RU 11, EN 6 characters (183%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:595",
+      "message": "'KEY_STEALTH': RU 10, EN 7 characters (143%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:596",
+      "message": "'Key Bindings': RU 17, EN 12 characters (142%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:598",
+      "message": "'LAN_CLOSE': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:601",
+      "message": "'LAN_JOIN': RU 12, EN 4 characters (300%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:602",
+      "message": "'LAN_TITLE': RU 8, EN 3 characters (267%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:603",
+      "message": "'LEADERBOARD_TITLE': RU 13, EN 9 characters (144%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:604",
+      "message": "'LEVEL_UP_NOTICE': RU 32, EN 22 characters (145%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:607",
+      "message": "'LOAD_FAILED': RU 20, EN 14 characters (143%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:623",
+      "message": "'LORE_GAS_STATION_04_TITLE': RU 28, EN 21 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:645",
+      "message": "'LORE_HOSPITAL_07_TITLE': RU 30, EN 23 characters (130%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:647",
+      "message": "'LORE_HOSPITAL_08_TITLE': RU 32, EN 24 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:649",
+      "message": "'LORE_INDUSTRIAL_01_TITLE': RU 53, EN 36 characters (147%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:657",
+      "message": "'LORE_INDUSTRIAL_05_TITLE': RU 52, EN 35 characters (149%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:671",
+      "message": "'LORE_PARK_04_TITLE': RU 28, EN 19 characters (147%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:681",
+      "message": "'LORE_POLICE_01_TITLE': RU 37, EN 28 characters (132%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:687",
+      "message": "'LORE_POLICE_04_TITLE': RU 30, EN 20 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:737",
+      "message": "'LORE_SCHOOL_05_TITLE': RU 37, EN 27 characters (137%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:753",
+      "message": "'LORE_SUBSTATION_05_TITLE': RU 44, EN 33 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:755",
+      "message": "'LORE_SUBSTATION_06_TITLE': RU 33, EN 25 characters (132%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:775",
+      "message": "'LORE_SUBURBS_08_TITLE': RU 31, EN 20 characters (155%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:797",
+      "message": "'Load': RU 9, EN 4 characters (225%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:798",
+      "message": "'Locked': RU 13, EN 6 characters (217%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:806",
+      "message": "'MAP_MINI_TAP_HINT': RU 5, EN 3 characters (167%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:811",
+      "message": "'MAP_STAGE_1': RU 17, EN 13 characters (131%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:813",
+      "message": "'MAP_STAGE_3': RU 12, EN 8 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:820",
+      "message": "'MAP_TITLE': RU 5, EN 3 characters (167%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:822",
+      "message": "'MAP_TRAVEL': RU 11, EN 6 characters (183%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:824",
+      "message": "'MAP_ZOOM_IN': RU 10, EN 7 characters (143%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:831",
+      "message": "'MENU_PLAY': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:835",
+      "message": "'MONSTER_BRUTE': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:836",
+      "message": "'MONSTER_BURNER': RU 9, EN 6 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:859",
+      "message": "'MONSTER_WATCHER': RU 11, EN 7 characters (157%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:863",
+      "message": "'Music Volume': RU 16, EN 12 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:879",
+      "message": "'NGP_GHOST_NAME': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:881",
+      "message": "'NGP_KEEPERS_PACT_NAME': RU 17, EN 13 characters (131%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:893",
+      "message": "'NGP_SETUP_ACTION': RU 23, EN 16 characters (144%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:899",
+      "message": "'NG_PLUS_BASE_GAME': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:900",
+      "message": "'NG_PLUS_CURRENT_RUN': RU 23, EN 15 characters (153%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:928",
+      "message": "'PAUSE_SAVE_QUIT': RU 17, EN 13 characters (131%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:941",
+      "message": "'PLAY': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:945",
+      "message": "'PROMPT_GATE_FINAL': RU 31, EN 20 characters (155%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:948",
+      "message": "'PROMPT_HIDE': RU 10, EN 4 characters (250%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:949",
+      "message": "'PROMPT_INTERACT': RU 17, EN 8 characters (212%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:951",
+      "message": "'PROMPT_NEED_DISTRICT': RU 24, EN 17 characters (141%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:954",
+      "message": "'PROMPT_REPAIR_FUSEBOX': RU 21, EN 14 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:957",
+      "message": "'QUEST_DETAILS': RU 19, EN 13 characters (146%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:965",
+      "message": "'QUEST_TAB_ACTIVE': RU 8, EN 6 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:968",
+      "message": "'QUICK RELOAD': RU 19, EN 12 characters (158%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:981",
+      "message": "'Q_CONNECT_CABLES_TITLE': RU 34, EN 23 characters (148%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:989",
+      "message": "'Q_FIND_FUSES_TITLE': RU 20, EN 14 characters (143%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1023",
+      "message": "'RADIO_UNKNOWN': RU 11, EN 7 characters (157%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1026",
+      "message": "'RARITY_EPIC': RU 9, EN 4 characters (225%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1027",
+      "message": "'RARITY_RARE': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1033",
+      "message": "'Reduce Flash': RU 17, EN 12 characters (142%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1035",
+      "message": "'Reduce Time Effects': RU 27, EN 19 characters (142%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1036",
+      "message": "'Reduce UI Motion': RU 21, EN 16 characters (131%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1042",
+      "message": "'SAVE_EXPORTED': RU 36, EN 26 characters (138%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1047",
+      "message": "'SAVE_RESTORED_BACKUP': RU 77, EN 50 characters (154%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1048",
+      "message": "'SAVE_SLOT': RU 15, EN 9 characters (167%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1057",
+      "message": "'SCR_AVTOSOHRANENIE': RU 14, EN 8 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1067",
+      "message": "'SCR_CHUVSTVITELNOST': RU 16, EN 11 characters (145%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1068",
+      "message": "'SCR_DALNOST': RU 9, EN 5 characters (180%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1069",
+      "message": "'SCR_DALNOST_PRORISOVKI': RU 20, EN 13 characters (154%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1070",
+      "message": "'SCR_DEN': RU 4, EN 3 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1071",
+      "message": "'SCR_DEYSTVIE': RU 8, EN 6 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1085",
+      "message": "'SCR_GLAVNOE_MENYU': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1090",
+      "message": "'SCR_IGRAT': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1091",
+      "message": "'SCR_INSTRUMENT': RU 10, EN 4 characters (250%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1093",
+      "message": "'SCR_ISSLEDOVATEL': RU 13, EN 8 characters (162%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1097",
+      "message": "'SCR_KLYUCH': RU 4, EN 3 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1098",
+      "message": "'SCR_KRITICHESKIY': RU 11, EN 8 characters (138%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1099",
+      "message": "'SCR_KUPIT': RU 6, EN 3 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1102",
+      "message": "'SCR_MAGAZIN': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1122",
+      "message": "'SCR_NIZKIE': RU 6, EN 3 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1123",
+      "message": "'SCR_NIZKIY': RU 6, EN 3 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1124",
+      "message": "'SCR_NIZKOE': RU 6, EN 3 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1126",
+      "message": "'SCR_NORMALNO': RU 9, EN 6 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1130",
+      "message": "'SCR_PEREZAPISAT': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1133",
+      "message": "'SCR_PODSKAZKI': RU 9, EN 5 characters (180%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1137",
+      "message": "'SCR_POKAZAT_SKRYTYE': RU 16, EN 11 characters (145%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1138",
+      "message": "'SCR_POLICEYSKIY_UCHASTOK': RU 19, EN 14 characters (136%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1139",
+      "message": "'SCR_PO_UMOLCHANIYU': RU 12, EN 8 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1140",
+      "message": "'SCR_PREDMETY': RU 8, EN 5 characters (160%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1141",
+      "message": "'SCR_PREDOHRANITEL': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1143",
+      "message": "'SCR_PRIMENIT': RU 9, EN 5 characters (180%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1169",
+      "message": "'SCR_SKLADSKOY_KOMPLEKS': RU 18, EN 10 characters (180%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1172",
+      "message": "'SCR_SLOZHNO': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1174",
+      "message": "'SCR_SOHRANENO': RU 9, EN 5 characters (180%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1175",
+      "message": "'SCR_SOHRANIT': RU 9, EN 4 characters (225%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1180",
+      "message": "'SCR_STABILNOST': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1181",
+      "message": "'SCR_STOIMOST_2500': RU 14, EN 9 characters (156%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1187",
+      "message": "'SCR_TELEFON': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1188",
+      "message": "'SCR_TEMNYY': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1191",
+      "message": "'SCR_TUMAN': RU 5, EN 3 characters (167%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1209",
+      "message": "'SCR_VOSSTANOVLEN': RU 12, EN 8 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1212",
+      "message": "'SCR_VYSOKIE': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1213",
+      "message": "'SCR_VYSOKIY': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1215",
+      "message": "'SCR_VYSOKOE': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1220",
+      "message": "'SCR_ZABLOKIROVAN': RU 12, EN 6 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1221",
+      "message": "'SCR_ZAGRUZHENO': RU 9, EN 6 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1222",
+      "message": "'SCR_ZAGRUZIT': RU 9, EN 4 characters (225%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1223",
+      "message": "'SCR_ZAGRUZIT_SOHRANENIE': RU 20, EN 9 characters (222%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1226",
+      "message": "'SCR_ZAKRYT': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1230",
+      "message": "'SCR_ZHURNAL_ZADANIY': RU 14, EN 9 characters (156%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1248",
+      "message": "'SECRET_INDUSTRIAL_03_TITLE': RU 34, EN 22 characters (155%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1285",
+      "message": "'SENSITIVITY': RU 16, EN 11 characters (145%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1292",
+      "message": "'SETTINGS_HIGH': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1296",
+      "message": "'SETTINGS_LOW': RU 24, EN 17 characters (141%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1298",
+      "message": "'SETTINGS_MED': RU 16, EN 8 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1301",
+      "message": "'SETTINGS_SENSITIVITY': RU 23, EN 16 characters (144%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1304",
+      "message": "'SFX': RU 5, EN 3 characters (167%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1305",
+      "message": "'SFX Volume': RU 18, EN 10 characters (180%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1306",
+      "message": "'SHARE_COPIED': RU 27, EN 20 characters (135%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1310",
+      "message": "'SHOP_COINS': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1312",
+      "message": "'SHOP_ITEM_SKIN_SURVIVOR_ASHEN': RU 14, EN 10 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1325",
+      "message": "'SKILL_BATTERY_CAPACITY_DESC': RU 20, EN 15 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1330",
+      "message": "'SKILL_CRIT_CHANCE_DESC': RU 30, EN 23 characters (130%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1336",
+      "message": "'SKILL_FIRE_RATE_DESC': RU 21, EN 14 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1337",
+      "message": "'SKILL_FIRE_RATE_NAME': RU 16, EN 10 characters (160%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1341",
+      "message": "'SKILL_INVENTORY_SPACE_NAME': RU 11, EN 8 characters (138%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1345",
+      "message": "'SKILL_LOCKED': RU 13, EN 6 characters (217%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1350",
+      "message": "'SKILL_MAX_HEALTH_DESC': RU 21, EN 14 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1352",
+      "message": "'SKILL_MOVE_SPEED_DESC': RU 28, EN 19 characters (147%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1353",
+      "message": "'SKILL_MOVE_SPEED_NAME': RU 14, EN 9 characters (156%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1355",
+      "message": "'SKILL_QUIET_PACE_DESC': RU 21, EN 16 characters (131%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1357",
+      "message": "'SKILL_RELOAD_SPEED_DESC': RU 27, EN 17 characters (159%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1358",
+      "message": "'SKILL_RELOAD_SPEED_NAME': RU 19, EN 12 characters (158%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1363",
+      "message": "'SKILL_STAMINA_BOOST_NAME': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1366",
+      "message": "'SKILL_XP_BOOST_NAME': RU 16, EN 12 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1368",
+      "message": "'SLOTS_TITLE': RU 17, EN 10 characters (170%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1375",
+      "message": "'SND_WHISPER': RU 37, EN 24 characters (154%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1379",
+      "message": "'STATS_CRAFTED': RU 17, EN 13 characters (131%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1389",
+      "message": "'STATS_LEVEL': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1394",
+      "message": "'STATS_SECONDS': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1404",
+      "message": "'STATS_TITLE': RU 14, EN 5 characters (280%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1406",
+      "message": "'STEALTH': RU 10, EN 7 characters (143%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1414",
+      "message": "'STROBE_READY': RU 16, EN 12 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1416",
+      "message": "'Save': RU 9, EN 4 characters (225%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1419",
+      "message": "'Sensitivity': RU 16, EN 11 characters (145%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1423",
+      "message": "'Share Progress': RU 19, EN 14 characters (136%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1425",
+      "message": "'Skip Tutorial': RU 19, EN 13 characters (146%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1428",
+      "message": "'Sound Cues': RU 15, EN 10 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1429",
+      "message": "'Stealth': RU 10, EN 7 characters (143%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1439",
+      "message": "'THERMAL_WARMING': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1446",
+      "message": "'TOAST_ITEM_FOUND': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1452",
+      "message": "'TOUCH_CAL_STEP_INTERACT': RU 24, EN 17 characters (141%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1459",
+      "message": "'TOUCH_MELEE': RU 4, EN 3 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1466",
+      "message": "'TUT_ATTACK': RU 40, EN 30 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1482",
+      "message": "'Text Size': RU 13, EN 9 characters (144%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1484",
+      "message": "'Touch Sensitivity': RU 24, EN 17 characters (141%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1487",
+      "message": "'UI_APPLY': RU 9, EN 5 characters (180%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1489",
+      "message": "'UI_CLOSE': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1490",
+      "message": "'UI_MAIN_MENU': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1491",
+      "message": "'UI_NO': RU 3, EN 2 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1493",
+      "message": "'UI_RESUME': RU 10, EN 6 characters (167%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1494",
+      "message": "'UI_SKIP': RU 10, EN 4 characters (250%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1500",
+      "message": "'UPG_MAXED': RU 4, EN 3 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1505",
+      "message": "'UV_OFF': RU 16, EN 12 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1506",
+      "message": "'UV_ON': RU 15, EN 11 characters (136%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1511",
+      "message": "'VICTORY_MAIN_MENU': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1519",
+      "message": "'Voice Volume': RU 16, EN 12 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1525",
+      "message": "'WEAKSPOT_FIRE_ELECTRIC': RU 21, EN 15 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1527",
+      "message": "'WEAKSPOT_HEAD': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1531",
+      "message": "'WEAPON_COMPARE_RANGE': RU 9, EN 5 characters (180%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1532",
+      "message": "'WEAPON_COMPARE_RATE': RU 16, EN 9 characters (178%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1533",
+      "message": "'WEAPON_COMPARE_RELOAD': RU 11, EN 6 characters (183%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1537",
+      "message": "'WEAPON_NO_AMMO': RU 12, EN 7 characters (171%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1538",
+      "message": "'WEAPON_READY': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1540",
+      "message": "'WEATHER_FOG': RU 5, EN 3 characters (167%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1545",
+      "message": "'WORKBENCH_CRAFT': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1579",
+      "message": "'WORLD_DIARY_M1_TITLE': RU 35, EN 26 characters (135%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1581",
+      "message": "'WORLD_FACTION_CITYPOWER_TITLE': RU 24, EN 18 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1583",
+      "message": "'WORLD_FACTION_GRIDCREW_TITLE': RU 18, EN 13 characters (138%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1597",
+      "message": "'WORLD_NEWS_OUTAGES_TITLE': RU 43, EN 29 characters (148%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1608",
+      "message": "'back_menu': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1610",
+      "message": "'buy': RU 6, EN 3 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1617",
+      "message": "'ci_long': RU 15, EN 10 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1618",
+      "message": "'confirm': RU 11, EN 7 characters (157%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1622",
+      "message": "'craft': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1628",
+      "message": "'diff_hard': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1629",
+      "message": "'diff_normal': RU 9, EN 6 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1639",
+      "message": "'hud_power': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1640",
+      "message": "'interact_shop': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1645",
+      "message": "'menu_host': RU 11, EN 8 characters (138%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1647",
+      "message": "'menu_play': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1653",
+      "message": "'msg_saved': RU 14, EN 10 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1656",
+      "message": "'music_vol': RU 16, EN 12 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1658",
+      "message": "'next_level': RU 17, EN 10 characters (170%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1659",
+      "message": "'no': RU 3, EN 2 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1660",
+      "message": "'opt_high': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1661",
+      "message": "'opt_low': RU 6, EN 3 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1663",
+      "message": "'opt_off': RU 4, EN 3 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1664",
+      "message": "'opt_on': RU 4, EN 2 characters (200%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1669",
+      "message": "'restart': RU 13, EN 7 characters (186%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1670",
+      "message": "'resume': RU 10, EN 6 characters (167%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1671",
+      "message": "'retry': RU 9, EN 5 characters (180%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1672",
+      "message": "'sc_cyan': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1678",
+      "message": "'sfx_vol': RU 18, EN 10 characters (180%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1679",
+      "message": "'shop': RU 7, EN 4 characters (175%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1683",
+      "message": "'shop_stamina': RU 12, EN 7 characters (171%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1689",
+      "message": "'tip3': RU 39, EN 25 characters (156%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1690",
+      "message": "'tip4': RU 29, EN 20 characters (145%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1691",
+      "message": "'ts_large': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1698",
+      "message": "'ui_close': RU 7, EN 5 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1706",
+      "message": "'MUT_D04': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1707",
+      "message": "'MUT_D05': RU 12, EN 9 characters (133%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1716",
+      "message": "'SPEEDRUN_GOLD': RU 6, EN 4 characters (150%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1724",
+      "message": "'ITEM_RAG_CLOTH': RU 17, EN 12 characters (142%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1733",
+      "message": "'MAP_AD_WATCH': RU 42, EN 30 characters (140%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:1734",
+      "message": "'MAP_AD_PRIVACY': RU 17, EN 10 characters (170%, limit 130%)"
+    },
+    {
+      "severity": "ERROR",
+      "category": "release_copy",
+      "location": "RELEASE_NOTES.md",
+      "message": "Current notes say there are no ads; Android offers optional rewarded ads"
+    }
+  ]
+}
