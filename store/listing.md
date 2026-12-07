@@ -4,18 +4,7 @@
 
 Current release version is **2.0.0**.
 
-Play-Store-ready listing text. English and Russian (the game's two store-listing languages;
-in-game RU title is **ПОСЛЕДНИЙ ФОНАРЬ** per `data/i18n/ru.json` `menu_title`). Source of truth
-for every claim: `docs/GDD.md` (citations inline where useful) — see `docs/store/play_store.md`
-for the section-by-section GDD trace. Copy is short and atmospheric, zero filler.
-
-**FINAL STORE SYNC (2026-09-13, game at RELEASE CANDIDATE FINAL v2):** every claim below was
-re-verified line-by-line against `docs/PLAYER_VISIBLE_CHANGES.md`, `PLAN.md` and
-`docs/artifacts/final_gate_report.md`; the per-claim cross-table lives in
-`docs/CERT_STORESYNC.md`. Unbacked forward promises were deleted (day-one-complete replaced
-them), and the LAN-multiplayer/ad lines in Data-safety were rewritten to match the shipped
-build exactly. EN/RU in-game masters (`data/i18n/en.json`, `ru.json`) untouched; master *store
-copy* changed only where the claim audit required it.
+Google Play copy for English and Russian. Release changes are in the [store changelog](changelog.md).
 
 ---
 
@@ -31,8 +20,8 @@ copy* changed only where the claim audit required it.
 
 ## Short description
 
-- **EN (70/80 chars):** `Restore the light. Stealth horror FPS where every streetlight is life.`
-- **RU (66/80):** `Верни свет. Стелс-хоррор-шутер, где каждый уличный фонарь — жизнь.`
+- **EN:** `Stealth horror. Follow your flashlight and listen for movement in the dark.`
+- **RU:** `Стелс-хоррор. Ищи дорогу с фонарём и слушай шорохи в темноте.`
 
 ---
 
@@ -94,7 +83,7 @@ All 11 districts ship complete — story, lore and endings included. No
 paywalled content, no season pass. Fully offline: this blackout is a
 survival game, and the story is yours to drive.
 
-Play without in-app purchases. Claim supplies on the map. Android players can choose to watch an ad for coins when online. Progress and settings stay on your device.
+Play without in-app purchases. Claim supplies on the map every 12 hours. Android players can choose to watch an ad for coins when online. Progress and settings stay on your device.
 
 Made with AI help: part of the music (Google Lyria), the painted menu, screen backdrops, city map and district cards, some of the in-game textures and the key art of this store page are AI-generated.
 ```
@@ -153,7 +142,7 @@ Made with AI help: part of the music (Google Lyria), the painted menu, screen ba
 платного контента и сезонных пропусков. Полностью офлайн: этот
 блэкаут — игра на выживание, где историю ведёшь ты.
 
-Играй без внутриигровых покупок. Получай припасы на карте. На Android при наличии интернета можно по желанию посмотреть рекламу за монеты. Прогресс и настройки остаются на устройстве.
+Играй без внутриигровых покупок. Получай припасы на карте раз в 12 часов. На Android при наличии интернета можно по желанию посмотреть рекламу за монеты. Прогресс и настройки остаются на устройстве.
 
 Сделано с помощью ИИ: часть музыки (Google Lyria), нарисованные меню, фоны экранов, карта города и карточки районов, часть игровых текстур и ключевая графика этой страницы созданы ИИ.
 ```
@@ -165,7 +154,7 @@ Made with AI help: part of the music (Google Lyria), the painted menu, screen ba
 ### EN
 - One blackout city — 11 districts to relight one at a time, and every one you save stays lit.
 - Pitch-black streets walked by flashlight and sound; the map draws only the buildings your restored light revealed, never a monster or an item.
-- Your flashlight is your gun, your eyes, and your death sentence — every beam gives you away.
+- Use the flashlight to find relay parts, then kill the beam before it gives you away.
 - Ten kinds of hunter and the Architect, each with its own senses and weaknesses. Learn them or feed them.
 - 5 endings. How much of the city — and how much of the truth — will you bring back?
 - Scavenge, craft, upgrade: one workbench, one flashlight, endless night.
@@ -175,7 +164,7 @@ Made with AI help: part of the music (Google Lyria), the painted menu, screen ba
 ### RU
 - Город во тьме — 11 районов: выбираешь следующий на карте и зажигаешь его.
 - Кромешная тьма, по которой идёшь с фонарём и на слух; карта рисует только здания, открытые твоим светом, — ни чудовищ, ни предметов.
-- Твой фонарь — оружие, глаза и смертный приговор: каждый луч тебя выдаёт.
+- Ищи детали реле с фонарём и выключай его, чтобы не выдать себя.
 - Десять видов охотников и Архитектор, у каждого свои чувства и слабости. Изучи их — или стань добычей.
 - 5 концовок. Сколько города — и сколько правды — ты вернёшь?
 - Собирай, крафти, прокачивай: один верстак, один фонарь, бесконечная ночь.
@@ -213,31 +202,3 @@ story-driven, survival game, offline horror game, flashlight game.
 - Gameplay works offline. Progress and settings stay on the device.
 - Android requests `ACCESS_NETWORK_STATE`, `INTERNET` and `VIBRATE`. AdMob ad requests start after the player chooses to watch an ad.
 - Store privacy policy: [English and Russian](https://maxxxxx55555.github.io/igra/privacy-policy.html).
-
----
-
-<!-- BEGIN GENERATED LISTING BLOCK -->
-
-## Listing sections (English and Russian; the four other locales were cut on 2026-11-05)
-
-Title + tagline are the shipped in-game `menu_title` / `menu_subtitle`, byte-identical to `data/i18n/<loc>.json` (professionally translated, 2 locales, `i18n_audit.py` MISSING: 0). Short/full/bullets/tags for the 4 non-master locales are transcreated from the same vetted in-game vocabulary — every claim is GDD-true and the wording reuses shipped strings; a native spot-check before submission is still welcome. The 8 bullets per locale are benefit-led (player outcome first, spec second) as of the 2026-09-11 console-ready polish. FINAL SYNC 2026-09-13: every locale's full description now mirrors the RC FINAL v2 master exactly — the "free updates" forward-promise was deleted and replaced with the shipped day-one-complete/offline closer, and a "60 daily challenges, 31 achievements, New Game+" line was added; the per-claim cross-table is in `docs/CERT_STORESYNC.md`. EN + RU keep the master text in the block above (surgically edited only where the claim audit required it — see `docs/CERT_STORESYNC.md` §3).
-
-### en — English
-
-- **Title:** Last Streetlight
-- **Tagline:** A survivor in an eternal night. Bring the light back to the city.
-- **Short (70/80):** Restore the light. Stealth horror FPS where every streetlight is life.
-- **Full description:** see the EN/RU master block above (byte-untouched).
-- **Feature bullets:** see the EN/RU master block above.
-- **ASO tags:** Survival Horror, FPS, Atmospheric, Stealth, Dark, Single-player, Offline, Crafting, Story Rich, Indie
-
-### ru — Русский
-
-- **Title:** ПОСЛЕДНИЙ ФОНАРЬ
-- **Tagline:** Выживший в вечной ночи. Верни городу свет.
-- **Short (66/80):** Верни свет. Стелс-хоррор-шутер, где каждый уличный фонарь — жизнь.
-- **Full description:** see the EN/RU master block above (byte-untouched).
-- **Feature bullets:** see the EN/RU master block above.
-- **ASO tags:** Выживание, Хоррор, Шутер, Атмосферный, Стелс, Одиночная игра, Офлайн, Крафт, Сюжетный, Инди
-
-<!-- END GENERATED LISTING BLOCK -->
