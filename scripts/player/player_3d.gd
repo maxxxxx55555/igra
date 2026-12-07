@@ -27,23 +27,32 @@ const FLASHLIGHT_RANGE: float = 26.0
 
 var current_state: State = State.IDLE
 var hp: float:
-	get: return SecurityVault.get_guarded_float(&"runtime_player_hp_%d" % get_instance_id(), 100.0)
+	get: return SecurityVault.get_guarded_float(_hp_key(), 100.0)
 	set(value):
 		if is_finite(value):
-			SecurityVault.set_guarded_float(&"runtime_player_hp_%d" % get_instance_id(), clampf(value, 0.0, stats.max_hp if stats != null and stats.max_hp > 0.0 else 100.0))
+			SecurityVault.set_guarded_float(_hp_key(), clampf(value, 0.0, stats.max_hp if stats != null and stats.max_hp > 0.0 else 100.0))
 ## 3.12/6.5: BLEED/BURN/POISON/SLOW/STUN на игроке — тот же движок, что и на монстрах
 ## (см. base_monster.gd), _inflict_statuses() раньше был no-op без этого метода.
 var status_fx: Node = null
-var stamina: float = 100.0
+var stamina: float = 100.0:
+	set(value):
+		var limit: float = stats.stamina_max if stats != null and is_finite(stats.stamina_max) else 100.0
+		stamina = clampf(value, 0.0, maxf(0.0, limit)) if is_finite(value) else 0.0
 ## v10 N032: at 0 the sprint is over until a quarter of the bar is back (it refilled in the same frame and the player ran on at 96 % of full speed for as long as Shift was held).
 var _winded: bool = false
 const RUN_RESUME_FRACTION: float = 0.25
 var battery: float:
-	get: return SecurityVault.get_guarded_float(&"runtime_player_battery_%d" % get_instance_id(), 100.0)
+	get: return SecurityVault.get_guarded_float(_battery_key(), 100.0)
 	set(value):
 		if is_finite(value):
-			SecurityVault.set_guarded_float(&"runtime_player_battery_%d" % get_instance_id(), clampf(value, 0.0, maxf(0.001, battery_max)))
+			SecurityVault.set_guarded_float(_battery_key(), clampf(value, 0.0, maxf(0.001, battery_max)))
 var _collision_guard: AntiTunnelCollisionGuard = null
+var _near_field_ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
+var _near_field_check_left: float = 0.0
+var _near_field_target: float = 1.0
+var _melee_occlusion: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
+var _guarded_hp_key: StringName
+var _guarded_battery_key: StringName
 var look_dir: Vector3 = Vector3.FORWARD
 var flashlight_enabled: bool = true
 var gameplay_active: bool = false
@@ -58,6 +67,11 @@ var visibility: float = 1.0
 var _combo_timer: float = 0.0
 var _combo_count: int = 0
 var _dodge_cooldown: float = 0.0
+var _dodge_buffer_left: float = 0.0
+var _dodge_buffer_dir: Vector2 = Vector2.ZERO
+var _sprint_buffer_left: float = 0.0
+const DODGE_BUFFER: float = 0.10
+const SPRINT_BUFFER: float = 0.10
 var _iframes: float = 0.0
 var _melee_query: PhysicsShapeQueryParameters3D = null
 var _can_attack: bool = true
@@ -96,10 +110,10 @@ var _interactor: Node = null
 
 ## GDD 5.1: Jab 8 / Cross 12 / Slam 20. They were 14 / 21 / 35 (x1.75) as a reserve for the bot's Architect fight, back
 ## when only the Architect could be hit; with the swing landing on every monster the bot wins at these values too.
-const COMBO_DATA: Array = [
-	{ "windup": 0.25, "active": 0.15, "recovery": 0.15, "dmg": 8, "stam": 5, "knockback": 0.0 },
-	{ "windup": 0.30, "active": 0.15, "recovery": 0.15, "dmg": 12, "stam": 5, "knockback": 0.0 },
-	{ "windup": 0.45, "active": 0.20, "recovery": 0.20, "dmg": 20, "stam": 8, "knockback": 1.5 }
+const COMBO_DATA: Array[Dictionary] = [
+	{ "windup": 0.08, "active": 0.04, "recovery": 0.15, "dmg": 8, "stam": 5, "knockback": 0.0 },
+	{ "windup": 0.10, "active": 0.04, "recovery": 0.15, "dmg": 12, "stam": 5, "knockback": 0.0 },
+	{ "windup": 0.14, "active": 0.05, "recovery": 0.20, "dmg": 20, "stam": 8, "knockback": 1.5 }
 ]
 const COMBO_WINDOW: float = 1.2
 const DODGE_COST: float = 15.0
@@ -194,6 +208,16 @@ var _remote_rot: float = 0.0
 
 ## Камера внутри конуса? Тогда конус превращается в засвет во весь экран.
 ## Проверяем геометрией, а не флагом: не зависит от порядка инициализации камеры.
+func _hp_key() -> StringName:
+	if _guarded_hp_key == &"":
+		_guarded_hp_key = StringName("runtime_player_hp_%d" % get_instance_id())
+	return _guarded_hp_key
+
+func _battery_key() -> StringName:
+	if _guarded_battery_key == &"":
+		_guarded_battery_key = StringName("runtime_player_battery_%d" % get_instance_id())
+	return _guarded_battery_key
+
 func _is_fps_view() -> bool:
 	var vp := get_viewport()
 	var cam: Camera3D = vp.get_camera_3d() if vp else null
@@ -321,6 +345,10 @@ func _ready() -> void:
 		_collision_guard.min_safe_margin_m = 0.045
 		add_child(_collision_guard)
 
+	_near_field_ray.collision_mask = 1
+	_near_field_ray.exclude = [get_rid()]
+	_melee_occlusion.collision_mask = 1
+	_melee_occlusion.exclude = [get_rid()]
 	ShadowAndRestorationRig.configure_mobile_shadows(flashlight, null)
 	_update_flashlight_shadows("shadows", SettingsManager.get_setting("shadows", 2))
 	EventBus.settings_changed.connect(_update_flashlight_shadows)
@@ -618,8 +646,8 @@ func _apply_look(yaw_delta: float, pitch_delta: float) -> void:
 	_pitch = clampf(_pitch + pitch_delta, -1.5, 1.5)
 
 func _physics_process(delta: float) -> void:
-	delta = clampf(delta, 0.0, 0.05) if is_finite(delta) else 0.0
-	if get_tree().paused:
+	delta = AntiTunnelCollisionGuard.safe_delta(delta)
+	if delta <= 0.0 or get_tree().paused:
 		return
 	if _net_active:
 		if not is_multiplayer_authority():
@@ -648,7 +676,15 @@ func _physics_process(delta: float) -> void:
 	if gameplay_active and ((Input.is_action_pressed("attack") and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED) or InputService.attack_held):
 		_hold_fire()
 	_tick_uv(delta)
-	if not can_move:
+	_dodge_cooldown = maxf(0.0, _dodge_cooldown - delta)
+	_stun_timer = maxf(0.0, _stun_timer - delta)
+	_iframes = maxf(0.0, _iframes - delta)
+	_damage_grace_timer = maxf(0.0, _damage_grace_timer - delta)
+	if _dodge_buffer_left > 0.0:
+		_dodge_buffer_left -= delta
+		if _dodge_cooldown <= 0.0 and _stun_timer <= 0.0 and _dodge_buffer_left > 0.0 and can_move:
+			_handle_dodge(_dodge_buffer_dir)
+	if not can_move or _stun_timer > 0.0:
 		velocity = Vector3.ZERO
 		_safe_move(delta)
 		return
@@ -670,6 +706,11 @@ func _physics_process(delta: float) -> void:
 		_crouch_timer = 0.0
 	_update_crouch_body(delta)
 
+	var run_held: bool = gameplay_active and InputService.is_run_held()
+	if run_held:
+		_sprint_buffer_left = SPRINT_BUFFER if not moving else 0.0
+	else:
+		_sprint_buffer_left = maxf(0.0, _sprint_buffer_left - delta) if gameplay_active else 0.0
 	if moving:
 		if _in_hiding:
 			desired = State.CROUCH
@@ -677,7 +718,7 @@ func _physics_process(delta: float) -> void:
 			desired = State.CROUCH
 		elif InputService.is_stealth_toggled():
 			desired = State.STEALTH
-		elif InputService.is_run_held() and _can_run():
+		elif (run_held or _sprint_buffer_left > 0.0) and _can_run():
 			desired = State.RUN
 		else:
 			desired = State.WALK
@@ -793,6 +834,10 @@ func _physics_process(delta: float) -> void:
 	flashlight_pivot.global_rotation = Vector3(_pitch, global_rotation.y, 0.0)
 	var in_fps: bool = _is_fps_view()
 	human_body.visible = enable_human_body and not in_fps
+	if not in_fps and _attack_phase != "none":
+		right_arm.rotation.x = -get_melee_pose() * 0.45
+	elif not enable_walk_sway:
+		right_arm.rotation.x = 0.0
 	var backpack_node := pivot.get_node_or_null("Backpack") as Node3D
 	if backpack_node != null:
 		backpack_node.visible = false
@@ -821,19 +866,8 @@ func _physics_process(delta: float) -> void:
 	_update_stamina(delta)
 	_update_battery(delta)
 
-	if _dodge_cooldown > 0.0:
-		_dodge_cooldown -= delta
 	if _strobe_cooldown > 0.0:
 		_strobe_cooldown -= delta
-	if _iframes > 0.0:
-		_iframes -= delta
-	if _damage_grace_timer > 0.0:
-		_damage_grace_timer -= delta
-	if _stun_timer > 0.0:
-		_stun_timer -= delta
-		can_move = false
-	else:
-		can_move = true
 	_tick_attack(delta)
 	if _combo_timer > 0.0:
 		_combo_timer -= delta
@@ -964,7 +998,7 @@ func _update_stamina(delta: float) -> void:
 	elif _winded and stamina >= stats.stamina_max * RUN_RESUME_FRACTION:
 		_winded = false
 	if absf(stamina - prev) > 0.01:
-		EventBus.player_stamina_changed.emit(stamina / stats.stamina_max)
+		EventBus.player_stamina_changed.emit(stamina / maxf(0.001, stats.stamina_max))
 
 
 func _update_battery(delta: float) -> void:
@@ -978,7 +1012,7 @@ func _update_battery(delta: float) -> void:
 		if GameplayDirector != null:
 			GameplayDirector.warmth = clampf(GameplayDirector.warmth + OFFLINE_WARMTH_PER_SEC * delta, 0.0, 100.0)
 		if absf(battery - prev) > 0.01:
-			EventBus.player_battery_changed.emit(battery / battery_max)
+			EventBus.player_battery_changed.emit(battery / maxf(0.001, battery_max))
 		if _light_died and battery > 0.0:
 			toggle_flashlight()
 		return
@@ -992,7 +1026,7 @@ func _update_battery(delta: float) -> void:
 		drain *= UV_BATTERY_DRAIN_MULT
 	battery = clampf(battery - drain * delta, 0.0, battery_max)
 	if absf(battery - prev) > 0.01:
-		EventBus.player_battery_changed.emit(battery / battery_max)
+		EventBus.player_battery_changed.emit(battery / maxf(0.001, battery_max))
 	if battery <= 0.0 and flashlight_enabled:
 		flashlight_enabled = false
 		_light_died = true
@@ -1023,6 +1057,8 @@ func get_noise_level() -> float:
 	return noise_level + weather_mod
 
 func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, _type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BLUNT) -> void:
+	if not is_finite(amount) or amount <= 0.0:
+		return
 	if _net_active and not is_multiplayer_authority():
 		# Урон по puppet-копии: переслать владельцу, локально не применять
 		# (иначе HP затрётся синком, а HUD/game_over сработают на чужой машине).
@@ -1053,7 +1089,7 @@ func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, _type: EnemyRo
 	hp = clampf(hp - amount, 0.0, stats.max_hp)
 	AudioManager.play_sound_3d(preload("res://assets/audio/sfx/sfx_hurt.ogg"), global_position, -4.0)
 	EventBus.player_health_changed.emit(hp / stats.max_hp)
-	if _src_pos != Vector3.ZERO:
+	if _src_pos.is_finite() and _src_pos != Vector3.ZERO:
 		EventBus.player_damage_direction.emit(amount, _src_pos)  # 3.15 — индикатор направления урона
 	EventBus.player_damaged.emit(amount)
 	if OS.has_feature("mobile"):
@@ -1068,7 +1104,7 @@ func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, _type: EnemyRo
 const ATTACKER_REACH: float = 4.0
 
 func _note_attacker(src_pos: Vector3) -> void:
-	if src_pos == Vector3.ZERO:
+	if not src_pos.is_finite() or src_pos == Vector3.ZERO:
 		return
 	var nearest: Node3D = null
 	for m in get_tree().get_nodes_in_group("monsters"):
@@ -1086,15 +1122,14 @@ func _request_player_damage(amount: float) -> void:
 	take_damage(clampf(amount, 0.0, 200.0), Vector3.ZERO, EnemyRosterData.DamageType.BLUNT)
 
 func heal(amount: float) -> void:
+	if not is_finite(amount) or amount <= 0.0:
+		return
 	if _net_active and not is_multiplayer_authority():
 		return # puppet не лечим: владелец лечится на своей машине, hp придёт синком
 	hp = clampf(hp + amount, 0.0, stats.max_hp)
 	EventBus.player_health_changed.emit(hp / stats.max_hp)
 
 func _safe_move(delta: float) -> void:
-	safe_margin = maxf(safe_margin, 0.045)
-	if (collision_mask & 1) == 0:
-		collision_mask |= 1
 	if _collision_guard != null and is_instance_valid(_collision_guard):
 		_collision_guard.move_guarded(self, velocity, delta)
 	else:
@@ -1104,12 +1139,21 @@ func get_battery() -> float:
 	return battery
 
 func consume_battery(amount: float) -> void:
+	if not is_finite(amount) or amount <= 0.0:
+		return
 	battery = clampf(battery - amount, 0.0, battery_max)
-	EventBus.player_battery_changed.emit(battery / battery_max)
+	EventBus.player_battery_changed.emit(battery / maxf(0.001, battery_max))
+
+func grant_bonus_battery(amount: float) -> void:
+	if _net_active and not is_multiplayer_authority():
+		return
+	add_battery(amount)
 
 func add_battery(amount: float) -> void:
-	battery = clampf(battery + amount, 0.0, battery_max)
-	EventBus.player_battery_changed.emit(battery / battery_max)
+	if not is_finite(amount) or amount <= 0.0:
+		return
+	battery = minf(battery + minf(amount, battery_max), battery_max)
+	EventBus.player_battery_changed.emit(battery / maxf(0.001, battery_max))
 	if _light_died and battery > 0.0:
 		toggle_flashlight()
 
@@ -1292,7 +1336,7 @@ func _hold_fire() -> void:
 		weapons.fire()
 
 func _handle_attack() -> void:
-	if _stun_timer > 0.0 or not _can_attack or not gameplay_active:
+	if _stun_timer > 0.0 or not _can_attack or not gameplay_active or _in_hiding:
 		return
 	var next_idx: int = 0 if (_combo_break or _combo_timer <= 0.0 or _combo_count >= COMBO_DATA.size()) else _combo_count
 	if stamina < COMBO_DATA[next_idx]["stam"]:
@@ -1311,37 +1355,38 @@ func _handle_attack() -> void:
 	_attack_phase = "windup"
 	_attack_timer = cd["windup"]
 	_combo_timer = COMBO_WINDOW
-	if OS.has_feature("mobile"):
-		Input.vibrate_handheld(25)
+	AudioManager.play_sfx(preload("res://assets/audio/sfx/sfx_step.ogg"), -13.0)
+	if not bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		apply_recoil(0.012)
+
+func get_melee_pose() -> float:
+	var timing: Dictionary = COMBO_DATA[_attack_idx]
+	match _attack_phase:
+		"windup": return -1.0 + _attack_timer / float(timing["windup"])
+		"active": return 1.0
+		"recovery": return _attack_timer / float(timing["recovery"])
+	return 0.0
 
 
 func _tick_attack(delta: float) -> void:
-	if _attack_phase == "none":
+	if _attack_phase == "none" or not gameplay_active:
 		return
 	_attack_timer -= delta
-	var cd2: Dictionary = COMBO_DATA[_attack_idx]
-	match _attack_phase:
-		"windup":
-			if _attack_timer <= 0.0:
-				_attack_phase = "active"
-				_attack_timer = cd2["active"]
-				_combo_count += 1
-
-		"active":
-			_swing_hits()
-			if _attack_timer <= 0.0 or _hit_registered:
-				_attack_phase = "recovery"
-				_attack_timer = cd2["recovery"]
-
-		"recovery":
-			if _attack_timer <= 0.0:
-				_attack_phase = "none"
+	var timing: Dictionary = COMBO_DATA[_attack_idx]
+	if _attack_phase == "windup" and _attack_timer <= 0.0:
+		_attack_phase = "active"
+		_attack_timer += float(timing["active"])
+		_combo_count += 1
+	if _attack_phase == "active":
+		_swing_hits()
+		if _hit_registered or _attack_timer <= 0.0:
+			_attack_phase = "recovery"
+			_attack_timer = float(timing["recovery"]) + minf(0.0, _attack_timer)
+	elif _attack_phase == "recovery" and _attack_timer <= 0.0:
+		_attack_phase = "none"
 
 
-## Every physics tick of a swing's active phase: a 2.7 m sphere around the player is tested against the world and the monsters
-## (layers 1 and 2); the nearest body that can take damage is hit. It is a query, not an Area3D: an area reports only the layers of its mask, which was layer 1 alone, so
-## no swing ever landed on a monster, and it reports only after its pairs update. The street's own bodies come back in the
-## same list, so the cap is high: a low one cut the monsters off.
+## Check monster bodies during the impact window, with a separate world ray for occlusion.
 const MELEE_REACH: float = 2.7
 const MELEE_MASK: int = 1 | 2
 const MELEE_MAX_RESULTS: int = 64
@@ -1358,25 +1403,38 @@ func _swing_hits() -> void:
 	var nearest: Node3D = null
 	for hit in get_world_3d().direct_space_state.intersect_shape(_melee_query, MELEE_MAX_RESULTS):
 		var body := hit["collider"] as Node3D
-		if body != null and body.has_method("take_damage") and (nearest == null or body.global_position.distance_squared_to(global_position) < nearest.global_position.distance_squared_to(global_position)):
+		if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.has_method(&"take_damage"):
+			continue
+		var offset: Vector3 = body.global_position - global_position
+		var forward: Vector3 = -global_transform.basis.z if _is_fps_view() else look_dir
+		if Vector2(forward.x, forward.z).dot(Vector2(offset.x, offset.z)) < 0.0:
+			continue
+		if is_instance_valid(nearest) and offset.length_squared() >= nearest.global_position.distance_squared_to(global_position):
+			continue
+		_melee_occlusion.from = global_position + Vector3.UP * 0.6
+		_melee_occlusion.to = body.global_position + Vector3.UP * 0.6
+		var blocker: Dictionary = get_world_3d().direct_space_state.intersect_ray(_melee_occlusion)
+		if blocker.is_empty() or blocker.get("collider") == body:
 			nearest = body
 	if nearest != null:
 		_on_attack_hit(nearest)
 
-## The freeze of a landed melee hit, and of the last hit of a combo (WowDirector caps it at 80 ms).
+## A critical or finishing strike briefly freezes time through WowDirector.
 const MELEE_HIT_STOP_MS: float = 50.0
-const MELEE_FINISHER_STOP_MS: float = 80.0
+const MELEE_FINISHER_STOP_MS: float = 60.0
 
 func _on_attack_hit(body: Node) -> void:
 	if _attack_phase != "active":
 		return
 	# a swing must never be spent on the player's own body (the query excludes it; the check stays for direct callers)
-	if body == self or _hit_registered or not body.has_method("take_damage"):
+	if not is_instance_valid(body) or body.is_queued_for_deletion() or body == self or _hit_registered or not body.has_method("take_damage"):
 		return
 	_hit_registered = true
 	if _attack_idx == COMBO_DATA.size() - 1:
 		_chain_landed = true
 		EventBus.combo_chain_landed.emit()
+		if not is_instance_valid(body) or body.is_queued_for_deletion():
+			return
 	var cd3: Dictionary = COMBO_DATA[_attack_idx]
 	var bonus: float = 0.0
 	if flashlight_enabled:
@@ -1387,9 +1445,16 @@ func _on_attack_hit(body: Node) -> void:
 		var facing: Vector3 = body.get_facing_dir()
 		if to_attacker.dot(facing) < -0.7:
 			from_behind = 1.5
-	var final_dmg: float = cd3["dmg"] * (1.0 + bonus) * from_behind * NewGamePlus.get_player_damage_multiplier()
+	var final_dmg: float = float(cd3["dmg"]) * (1.0 + bonus) * from_behind * NewGamePlus.get_player_damage_multiplier()
+	if not is_finite(final_dmg) or final_dmg <= 0.0:
+		return
 	body.take_damage(final_dmg, global_position, EnemyRosterData.DamageType.BLUNT)
-	WowDirector.hit_stop(MELEE_FINISHER_STOP_MS if _chain_landed else MELEE_HIT_STOP_MS)
+	if _attack_idx == COMBO_DATA.size() - 1 or from_behind > 1.0:
+		WowDirector.hit_stop(MELEE_FINISHER_STOP_MS if _attack_idx == COMBO_DATA.size() - 1 else MELEE_HIT_STOP_MS)
+	if OS.has_feature("mobile"):
+		Input.vibrate_handheld(45 if _attack_idx == COMBO_DATA.size() - 1 else 22)
+	if not is_instance_valid(body) or body.is_queued_for_deletion():
+		return
 	if cd3["knockback"] > 0.0 and body is Node3D:
 		var kb_dir: Vector3 = (body.global_position - global_position).normalized()
 		kb_dir.y = 0.0
@@ -1406,11 +1471,13 @@ func grant_iframes(duration: float) -> void:
 	_iframes = maxf(_iframes, duration)
 
 func apply_stun(duration: float = 0.3) -> void:
-	if _attack_phase == "windup":
+	if not is_finite(duration) or duration <= 0.0:
+		return
+	if _attack_phase == "windup" or _attack_phase == "active":
 		_combo_break = true
 		_attack_phase = "none"
 		_attack_timer = 0.0
-	_stun_timer = duration
+	_stun_timer = maxf(_stun_timer, duration)
 
 
 ## Keys or stick (x right, y back) turned into a world direction relative to where the view looks.
@@ -1439,8 +1506,14 @@ func _track_dodge_tap(dir_2d: Vector2, delta: float) -> void:
 	_tap_held = held
 
 func _handle_dodge(dir: Vector2) -> void:
-	if _dodge_cooldown > 0.0 or _stun_timer > 0.0 or not gameplay_active:
+	if not dir.is_finite() or not gameplay_active or _in_hiding or UIManager.is_hud_blocked():
+		_dodge_buffer_left = 0.0
 		return
+	if _dodge_cooldown > 0.0 or _stun_timer > 0.0 or not can_move:
+		_dodge_buffer_dir = dir
+		_dodge_buffer_left = DODGE_BUFFER
+		return
+	_dodge_buffer_left = 0.0
 	if stamina < DODGE_COST:
 		return
 	stamina -= DODGE_COST
@@ -1452,7 +1525,7 @@ func _handle_dodge(dir: Vector2) -> void:
 	_dash_dir = d
 	_dash_timer = DODGE_DASH_SEC
 	EventBus.noise_emitted.emit(Vector2(global_position.x, global_position.z), 3.0)
-	EventBus.player_stamina_changed.emit(stamina / stats.stamina_max)
+	EventBus.player_stamina_changed.emit(stamina / maxf(0.001, stats.stamina_max))
 
 func _sync_remote(delta: float) -> void:
 	global_position = global_position.lerp(_remote_pos, minf(1.0, delta * 12.0))
@@ -1465,17 +1538,17 @@ func _sync_broadcast() -> void:
 	var mh: float = stats.max_hp if (stats and stats.max_hp > 0) else 100.0
 	_sync_transform.rpc(global_position, rotation.y, hp / mh, battery / maxf(0.001, battery_max), flashlight_enabled)
 
-@rpc("any_peer", "unreliable")
+@rpc("authority", "unreliable")
 func _sync_transform(pos: Vector3, rot: float, hp_ratio: float = -1.0, battery_ratio: float = -1.0, fl: bool = true) -> void:
-	if is_multiplayer_authority():
+	if is_multiplayer_authority() or not pos.is_finite() or not is_finite(rot):
 		return
 	_remote_pos = pos
 	_remote_rot = rot
-	if hp_ratio >= 0.0:
+	if is_finite(hp_ratio) and hp_ratio >= 0.0:
 		var mh: float = stats.max_hp if (stats and stats.max_hp > 0) else 100.0
-		hp = hp_ratio * mh
-	if battery_ratio >= 0.0:
-		battery = battery_ratio * battery_max
+		hp = clampf(hp_ratio, 0.0, 1.0) * mh
+	if is_finite(battery_ratio) and battery_ratio >= 0.0:
+		battery = clampf(battery_ratio, 0.0, 1.0) * battery_max
 	flashlight_enabled = fl
 	flashlight.visible = fl
 
@@ -1535,6 +1608,7 @@ var _scene_flashlight_range: float = FLASHLIGHT_RANGE
 
 var _near_field_scale: float = 1.0
 var _held_flicker_scale: float = 1.0
+var _low_battery_start: int = 0
 
 static func near_field_multiplier(distance_m: float) -> float:
 	# 0.38 at contact: the beam must not blow a wall 10 cm from the lens to white.
@@ -1543,17 +1617,21 @@ static func near_field_multiplier(distance_m: float) -> float:
 func _update_flashlight_near_field(delta: float) -> void:
 	if not flashlight_enabled:
 		return
-	var camera := get_viewport().get_camera_3d()
-	var origin := camera.global_position if camera != null else flashlight.global_position
-	var forward := -camera.global_basis.z if camera != null else -flashlight.global_basis.z
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + forward * 2.2, 1, [get_rid()])
-	for cap: CollisionObject3D in get_tree().get_nodes_in_group(&"well_enemy_cap"):
-		query.exclude = query.exclude + [cap.get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	var distance_m: float = origin.distance_to(hit.position) if not hit.is_empty() else 2.2
-	var target := near_field_multiplier(distance_m)
-	# Fast attack protects a newly approached wall. Release stays smooth when turning away.
-	_near_field_scale = lerpf(_near_field_scale, target, 1.0 - exp(-delta * (32.0 if target < _near_field_scale else 8.0)))
+	_near_field_check_left -= delta
+	if _near_field_check_left <= 0.0:
+		_near_field_check_left = 0.033
+		var camera: Camera3D = get_viewport().get_camera_3d()
+		var origin: Vector3 = camera.global_position if is_instance_valid(camera) else flashlight.global_position
+		var forward: Vector3 = -camera.global_basis.z if is_instance_valid(camera) else -flashlight.global_basis.z
+		_near_field_ray.from = origin
+		_near_field_ray.to = origin + forward * 2.2
+		var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(_near_field_ray)
+		var collider: Node = hit.get("collider") as Node
+		var solid: bool = is_instance_valid(collider) and not collider.is_in_group(&"well_enemy_cap")
+		var distance_m: float = origin.distance_to(hit.position) if solid else 2.2
+		_near_field_target = near_field_multiplier(distance_m)
+	# Brightness drops briskly as a wall approaches and recovers smoothly.
+	_near_field_scale = lerpf(_near_field_scale, _near_field_target, 1.0 - exp(-delta * (32.0 if _near_field_target < _near_field_scale else 8.0)))
 
 func _update_low_battery_flicker() -> void:
 	if flashlight_stats == null:
@@ -1563,6 +1641,7 @@ func _update_low_battery_flicker() -> void:
 	var ratio_pct: float = battery / maxf(battery_max, 0.001) * 100.0
 	var low: bool = flashlight_enabled and ratio_pct < flashlight_stats.flicker_battery_threshold
 	if low and not _low_battery_warned:
+		_low_battery_start = Time.get_ticks_msec()
 		AudioManager.play_sfx(preload("res://assets/audio/sfx/ui_error.ogg"), -8.0)
 	_low_battery_warned = low
 	var tension := get_node_or_null("/root/HorrorTension")
@@ -1570,15 +1649,13 @@ func _update_low_battery_flicker() -> void:
 	var flicker: bool = flashlight_enabled and ratio_pct < flashlight_stats.flicker_battery_threshold \
 		and not _flashlight_stability_maxed \
 		and not bool(SettingsManager.get_setting("reduce_flash", false))
+	_flickering = flicker
+	_held_flicker_scale = 1.0
 	if flicker:
-		_flickering = true
-		var now: int = Time.get_ticks_msec()
-		if now >= _flicker_next_msec:
-			_flicker_next_msec = now + FLICKER_HOLD_MSEC
-			_held_flicker_scale = 1.0 + (randf() * 2.0 - 1.0) * flashlight_stats.flicker_intensity
-	else:
-		_flickering = false
-		_held_flicker_scale = 1.0
+		# Two restrained dips when the warning starts, then one dip every 1.8 s.
+		var phase: int = (Time.get_ticks_msec() - _low_battery_start) % 1800
+		if phase < 85 or (phase >= 340 and phase < 425):
+			_held_flicker_scale -= clampf(flashlight_stats.flicker_intensity, 0.0, 0.22)
 	flashlight.light_energy = _base_flashlight_energy * beam * _held_flicker_scale * _near_field_scale * _strobe_scale
 
 func _shop_flashlight_brightness_mult() -> float:
@@ -1632,15 +1709,13 @@ var _base_flashlight_energy: float = -1.0
 var _flickering: bool = false
 var _low_battery_warned: bool = false
 ## v10 N034: the swing of the low-battery light was drawn on every physics frame (60 a second on the default settings); the light now changes at most three times a second (WCAG 2.3.1, docs/GAMEFEEL_SPEC.md).
-const FLICKER_HOLD_MSEC: int = 340
-var _flicker_next_msec: int = 0
 const BATTERY_PER_SKILL_LVL: float = 25.0
 
 func refresh_battery_max() -> void:
 	var skill_lvl: int = SkillTreeManager.get_skill_level(&"battery_capacity") if SkillTreeManager else 0
 	battery_max = 100.0 * (1.0 + _flashlight_battery_bonus + ProgressTracker.battery_bonus) + BATTERY_PER_SKILL_LVL * skill_lvl
 	battery = minf(battery, battery_max)
-	EventBus.player_battery_changed.emit(battery / battery_max)
+	EventBus.player_battery_changed.emit(battery / maxf(0.001, battery_max))
 
 ## Static audit 2026-09-08: "light_radius" skill was purchasable but nothing
 ## ever read it. Called from apply_flashlight_upgrades() above and from

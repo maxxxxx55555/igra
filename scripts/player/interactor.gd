@@ -28,6 +28,8 @@ const AIM_DOT: float = 0.35
 ## Опрос списка целей — 10 раз в секунду; каждый кадр это лишняя работа
 ## на мобильном GPU, а на глаз разницы нет.
 const SCAN_INTERVAL: float = 0.1
+const BUFFER_MSEC: int = 100
+const AIM_GRACE_MSEC: int = 80
 
 const EdgeHighlight := preload("res://scripts/effects/edge_highlight.gd")
 
@@ -38,6 +40,9 @@ const INTERACT_DEBOUNCE_MSEC := 180
 var _last_interact_msec := -INTERACT_DEBOUNCE_MSEC
 var _scan_timer: float = 0.0
 var _last_available: bool = false
+var _buffer_until: int = -1
+var _target_seen_at: int = -1
+var _ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
 
 func setup(player: Node3D, aim_source: Node3D = null) -> void:
 	_player = player
@@ -49,7 +54,10 @@ func _ready() -> void:
 		_player = get_parent() as Node3D
 	if _aim == null:
 		_aim = _player
-	var edge := EdgeHighlight.new()
+	_ray.collision_mask = 1
+	if _player is CollisionObject3D:
+		_ray.exclude = [(_player as CollisionObject3D).get_rid()]
+	var edge: Node = EdgeHighlight.new()
 	edge.player = _player
 	add_child(edge)
 	var isv := get_node_or_null("/root/InputService")
@@ -57,26 +65,32 @@ func _ready() -> void:
 		isv.interact_requested.connect(_on_interact_requested)
 
 func _process(delta: float) -> void:
-	_scan_timer -= delta
-	if _scan_timer > 0.0:
-		return
-	_scan_timer = SCAN_INTERVAL
-	_refresh_target()
+	if _buffer_until >= 0:
+		var now: int = Time.get_ticks_msec()
+		if now > _buffer_until or UIManager.is_hud_blocked():
+			_buffer_until = -1
+		else:
+			_try_interact(now)
+	_scan_timer -= AntiTunnelCollisionGuard.safe_delta(delta)
+	if _scan_timer <= 0.0:
+		_scan_timer = SCAN_INTERVAL
+		_refresh_target()
 
-## Текущая цель — то, что вызовется по нажатию. null, если ничего рядом.
 func current_target() -> Node:
-	return _target
+	return _target if is_instance_valid(_target) and not _target.is_queued_for_deletion() else null
 
 func _refresh_target() -> void:
-	var found := _find_best()
-	if found != _target:
-		_target = found
-	var available := _target != null
+	var found: Node = _find_best()
+	var available: bool = is_instance_valid(found)
+	var changed: bool = found != _target
+	_target = found
+	if available:
+		_target_seen_at = Time.get_ticks_msec()
 	if available != _last_available:
 		_last_available = available
 		EventBus.player_interact_available.emit(available)
-		if available:
-			EventBus.interact_prompt_changed.emit(_prompt_for(_target))
+	if changed and available:
+		EventBus.interact_prompt_changed.emit(_prompt_for(found))
 
 func _find_best() -> Node:
 	if _player == null or not is_instance_valid(_player):
@@ -91,13 +105,13 @@ func _find_best() -> Node:
 
 	var best: Node = null
 	var best_score: float = -1.0
-	for node in get_tree().get_nodes_in_group("interactable"):
+	for node: Node in get_tree().get_nodes_in_group(&"interactable"):
 		if not is_instance_valid(node) or not (node is Node3D):
 			continue
 		var n3: Node3D = node as Node3D
 		var to: Vector3 = n3.global_position - origin
 		var dist: float = to.length()
-		if dist > REACH:
+		if not is_finite(dist) or dist > REACH:
 			continue
 		if not node.has_method("interact") or node.is_queued_for_deletion() or not _is_available(node):
 			continue
@@ -145,49 +159,53 @@ func _has_clear_ray(target: Node3D) -> bool:
 	var end := target.global_position + Vector3.UP * 0.15
 	if origin.distance_squared_to(end) < 0.00001:
 		return true
-	var ray := PhysicsRayQueryParameters3D.create(origin, end, 1)
-	if _player is CollisionObject3D:
-		ray.exclude = [(_player as CollisionObject3D).get_rid()]
-	var hit := _player.get_world_3d().direct_space_state.intersect_ray(ray)
-	var collider: Node = hit.get("collider")
+	_ray.from = origin
+	_ray.to = end
+	var hit: Dictionary = _player.get_world_3d().direct_space_state.intersect_ray(_ray)
+	var collider: Node = hit.get("collider") as Node
 	return hit.is_empty() or (is_instance_valid(collider) and (collider == target or target.is_ancestor_of(collider)))
 
 func _on_interact_requested() -> void:
-	# behind an open screen (the workbench, the map, the codex) the key belongs to that screen: it toggled the generator and replayed the bench
-	if UIManager.is_hud_blocked():
+	if UIManager.is_hud_blocked() or not is_instance_valid(_player) or not bool(_player.get(&"gameplay_active")):
 		return
-	if _target == null or not is_instance_valid(_target):
-		return
-	var now := Time.get_ticks_msec()
+	var now: int = Time.get_ticks_msec()
 	if now - _last_interact_msec < INTERACT_DEBOUNCE_MSEC:
 		return
-	var current := _find_best()
-	if current == null and is_instance_valid(_target) and _target is Node3D and _is_available(_target):
-		# A target handed in this frame may not be in the scan yet (a probe, a spot spawned
-		# by the same tick): _target is only ever written by the scan, so it stays trusted.
-		current = _target
-	if current != _target or current == null:
+	_buffer_until = now + BUFFER_MSEC
+	_try_interact(now)
+
+func _try_interact(now: int) -> void:
+	if not is_instance_valid(_player) or not bool(_player.get(&"gameplay_active")):
+		_buffer_until = -1
 		return
+	var target: Node = _find_best()
+	if target == null and now - _target_seen_at <= AIM_GRACE_MSEC:
+		var previous: Node3D = current_target() as Node3D
+		if is_instance_valid(previous) and _is_available(previous) and _has_clear_ray(previous) \
+				and _player.global_position.distance_squared_to(previous.global_position) <= REACH * REACH:
+			target = previous
+	if not is_instance_valid(target):
+		return
+	_buffer_until = -1
 	_last_interact_msec = now
-	_invoke(current)
-	# Цель могла исчезнуть (queue_free) или перестать быть доступной.
 	_scan_timer = 0.0
-	call_deferred("_refresh_target")
+	_invoke(target)
 
 ## В проекте сосуществуют две сигнатуры: interact() и interact(player).
 ## Единый вызов избавляет от «Invalid call. Nonexistent function» в рантайме.
 func _invoke(node: Node) -> void:
-	if not node.has_method("interact"):
+	if not is_instance_valid(node) or not node.has_method(&"interact") or node.is_queued_for_deletion():
 		return
-	var arg_count := _interact_arg_count(node)
+	var label: String = String(node.name)
+	var arg_count: int = _interact_arg_count(node)
 	if arg_count >= 1:
 		node.call("interact", _player)
 	else:
 		node.call("interact")
-	EventBus.interaction_done.emit(String(node.name))
+	EventBus.interaction_done.emit(label)
 
 func _interact_arg_count(node: Node) -> int:
-	for m in node.get_method_list():
+	for m: Dictionary in node.get_method_list():
 		if String(m.get("name", "")) == "interact":
 			var args: Array = m.get("args", [])
 			return args.size()

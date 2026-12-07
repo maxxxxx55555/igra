@@ -15,7 +15,8 @@ func _ready() -> void:
 	_apply_enabled()
 	_emit_state()
 func _process(delta: float) -> void:
-	if stats == null:
+	delta = AntiTunnelCollisionGuard.safe_delta(delta)
+	if stats == null or delta <= 0.0:
 		return
 	if _cone_dirty:
 		_rebuild_cone_texture()
@@ -37,7 +38,8 @@ func set_is_enabled(value: bool) -> void:
 func _battery() -> float:
 	var p := get_parent()
 	if p and p.has_method("get_battery"):
-		return p.get_battery()
+		var level: float = float(p.call(&"get_battery"))
+		return level if is_finite(level) else 0.0
 	return 0.0
 func _drain_battery(delta: float) -> void:
 	var p := get_parent()
@@ -45,15 +47,16 @@ func _drain_battery(delta: float) -> void:
 		p.consume_battery(stats.drain_per_sec * delta)
 func _apply_enabled() -> void:
 	visible = flashlight_enabled
-	if not flashlight_enabled:
+	if not flashlight_enabled and stats != null:
 		energy = stats.energy_ambient
 func _update_energy(delta: float) -> void:
 	if not flashlight_enabled:
 		return
-	var bat: float = _battery()
+	var bat: float = clampf(_battery(), 0.0, 100.0)
+	var reduce_flash: bool = bool(SettingsManager.get_setting("reduce_flash", false))
 	var base: float = stats.energy_on
 	var flicker: float = 0.0
-	if bat < stats.flicker_battery_threshold:
+	if not reduce_flash and bat < stats.flicker_battery_threshold:
 		var low_factor: float = 1.0 - (bat / maxf(0.001, stats.flicker_battery_threshold))
 		var instability: float = (1.0 - clampf(stats.stability, 0.0, 1.0))
 		flicker = (randf() * 2.0 - 1.0) * stats.flicker_intensity * (0.4 + low_factor + instability)
@@ -61,6 +64,8 @@ func _update_energy(delta: float) -> void:
 	if _blackout_timer <= 0.0:
 		_blackout_timer = 1.0
 		_in_blackout = randf() < (stats.blackout_chance_per_sec * (1.0 - clampf(stats.stability, 0.0, 1.0)) * (1.0 - bat / 100.0))
+	if reduce_flash:
+		_in_blackout = false
 	if _in_blackout or bat <= 0.0:
 		energy = stats.energy_ambient
 	else:
