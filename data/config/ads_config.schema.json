@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Map rewarded ads configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "test_mode",
+    "android_app_id",
+    "android_rewarded_unit_id",
+    "supply_cooldown_sec",
+    "supply_reward_coins",
+    "ad_reward_coins",
+    "max_ad_bonuses_per_12h"
+  ],
+  "properties": {
+    "test_mode": { "type": "boolean" },
+    "android_app_id": {
+      "type": "string",
+      "minLength": 38,
+      "maxLength": 38,
+      "pattern": "^ca-app-pub-[0-9]{16}~[0-9]{10}$"
+    },
+    "android_rewarded_unit_id": {
+      "type": "string",
+      "minLength": 38,
+      "maxLength": 38,
+      "pattern": "^ca-app-pub-[0-9]{16}/[0-9]{10}$"
+    },
+    "supply_cooldown_sec": { "type": "integer", "const": 43200 },
+    "supply_reward_coins": { "$ref": "#/$defs/rewardCoins" },
+    "ad_reward_coins": { "$ref": "#/$defs/rewardCoins" },
+    "max_ad_bonuses_per_12h": { "type": "integer", "minimum": 1, "maximum": 3 }
+  },
+  "if": { "properties": { "test_mode": { "const": true } } },
+  "then": {
+    "properties": {
+      "android_app_id": { "const": "ca-app-pub-3940256099942544~3347511713" },
+      "android_rewarded_unit_id": { "const": "ca-app-pub-3940256099942544/5224354917" }
+    }
+  },
+  "else": {
+    "properties": {
+      "android_app_id": { "not": { "pattern": "^ca-app-pub-3940256099942544~" } },
+      "android_rewarded_unit_id": {
+        "description": "Must use the same publisher as android_app_id. The game checks publisher equality when it loads the configuration.",
+        "not": { "pattern": "^ca-app-pub-3940256099942544/" }
+      }
+    }
+  },
+  "$defs": {
+    "rewardCoins": { "type": "integer", "minimum": 1, "maximum": 86400 }
+  }
+}

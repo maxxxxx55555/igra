@@ -78,6 +78,9 @@ func to_dict() -> Dictionary:
 	return {"applied": _applied.keys().map(func(k): return String(k))}
 func from_dict(d: Dictionary) -> void:
 	_applied.clear()
-	for k in d.get("applied", []):
-		_applied[StringName(k)] = true
+	var applied: Variant = d.get("applied", [])
+	if applied is Array:
+		for id: Variant in applied:
+			if (id is String or id is StringName) and UPGRADE_TABLE.has(StringName(id)):
+				_applied[StringName(id)] = true
 	apply_all()

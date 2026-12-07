@@ -7,6 +7,7 @@ var coins: int = 0
 # so ordinary balances above 999 remain spendable without changing the vault format.
 const WALLET_BALANCE_KEY: StringName = SecurityVault.WALLET_BALANCE_KEY
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	SecurityVault.load_game()
 	# The vault is the guarded mirror of the wallet. A vault written by an
 	# earlier session wins; a fresh profile keeps the scene's start_coins.
@@ -14,12 +15,18 @@ func _ready() -> void:
 	_guard()
 	coins_changed.emit(coins)
 
+func _process(_delta: float) -> void:
+	_reconcile_ram_with_vault()
+
 func _reconcile_ram_with_vault() -> void:
-	var vault_coins: int = clampi(SecurityVault.get_guarded_int(&"coins", 0), 0, MAX_COINS)
-	vault_coins = clampi(SecurityVault.get_guarded_int(WALLET_BALANCE_KEY, vault_coins), 0, MAX_COINS)
-	if coins > vault_coins or coins < 0 or coins > MAX_COINS:
+	var vault_coins := SecurityVault.get_guarded_int(WALLET_BALANCE_KEY, -1)
+	if vault_coins < 0:
+		vault_coins = SecurityVault.get_guarded_int(&"coins", 0)
+	vault_coins = clampi(vault_coins, 0, MAX_COINS)
+	if coins != vault_coins:
 		coins = vault_coins
-		SecurityVault.tamper_detected.emit(&"coin_wallet_ram_desync")
+		SecurityVault.report_tamper(&"coin_wallet_ram_desync")
+		coins_changed.emit(coins)
 
 func _sync_vault_balance() -> void:
 	SecurityVault.set_guarded_int(&"coins", coins)
@@ -34,7 +41,7 @@ func add(amount: int) -> void:
 	if amount <= 0:
 		return
 	_reconcile_ram_with_vault()
-	coins = clampi(coins + mini(amount, MAX_COINS), 0, MAX_COINS)
+	coins += mini(amount, MAX_COINS - coins)
 	_guard()
 	coins_changed.emit(coins)
 func try_spend(amount: int) -> bool:
@@ -55,20 +62,23 @@ func guarded_balance() -> int:
 
 ## The vault already committed this value with the matching bonus receipt.
 func apply_saved_balance(balance: int) -> void:
-	coins = clampi(balance, 0, MAX_COINS)
-	_sync_vault_balance()
+	if balance < 0 or balance > MAX_COINS \
+		or balance != SecurityVault.get_guarded_int(WALLET_BALANCE_KEY, -1):
+		SecurityVault.report_tamper(&"uncommitted_wallet_balance")
+		return
+	coins = balance
 	coins_changed.emit(coins)
 
 func spend_clamped(amount: int) -> void:
 	if amount <= 0:
 		return
 	_reconcile_ram_with_vault()
-	coins = maxi(0, coins - amount)
+	coins -= mini(amount, coins)
 	_guard()
 	coins_changed.emit(coins)
 
 func get_coins() -> int:
-	return coins
+	return guarded_balance()
 ## One payment per key for the life of the profile: a replayed achievements file unlocks again, but the coins were paid. The keys are the achievement ids (25 at most); the cap bounds a file.
 const MAX_PAID: int = 64
 var _paid: Array[String] = []

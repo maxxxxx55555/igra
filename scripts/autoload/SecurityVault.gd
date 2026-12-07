@@ -13,6 +13,7 @@ const APP_PEPPER := "TLS_2026_NA_SODIUM_ARC_9F3A7C1E"
 const LIMIT := 4 * 1024 * 1024
 const HEADER := 36 # LSV1, 16-byte salt, 16-byte IV
 const TAG := 32
+const REPLACEMENT_BACKUP := ".previous"
 const WALLET_BALANCE_KEY: StringName = &"runtime_coin_wallet_balance"
 const CORE_INT_KEYS := [&"coins", &"skill_points"]
 const CORE_FLOAT_KEYS := [&"battery", &"warmth", &"health"]
@@ -27,6 +28,7 @@ var _shadow: Dictionary[StringName, PackedByteArray] = {}
 var _dynamic_int_keys: Dictionary[StringName, bool] = {}
 var _dynamic_float_keys: Dictionary[StringName, bool] = {}
 var _cached_save: Dictionary = {}
+var _checkpoint_write_lock := Mutex.new()
 
 
 func _init() -> void:
@@ -50,7 +52,7 @@ func _abs(virtual_path: String) -> String:
 	return ProjectSettings.globalize_path(virtual_path)
 
 
-func _warn(key: StringName) -> void:
+func report_tamper(key: StringName) -> void:
 	push_warning("SecurityVault detected invalid data: %s" % key)
 	tamper_detected.emit(key)
 
@@ -71,6 +73,9 @@ func _read(path: String, maximum: int) -> PackedByteArray:
 
 
 func _write(path: String, data: PackedByteArray) -> Error:
+	var path_error := _writable_file_path(path)
+	if path_error != OK:
+		return path_error
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()
@@ -80,7 +85,18 @@ func _write(path: String, data: PackedByteArray) -> Error:
 	file.close()
 	if not stored and error == OK:
 		return ERR_FILE_CANT_WRITE
+	if error == OK and _read(path, data.size()) != data:
+		return ERR_FILE_CANT_WRITE
 	return error
+
+
+func _writable_file_path(path: String) -> Error:
+	var directory := DirAccess.open(path.get_base_dir())
+	if directory == null:
+		return DirAccess.get_open_error()
+	if directory.is_link(path.get_file()) or directory.dir_exists(path.get_file()):
+		return ERR_FILE_BAD_PATH
+	return OK
 
 
 func _temporary(prefix: String) -> String:
@@ -88,9 +104,61 @@ func _temporary(prefix: String) -> String:
 	return prefix + "." + nonce.hex_encode() if nonce.size() == 16 else ""
 
 
+func committed_path(path: String) -> String:
+	# Windows may be between the two renames that replace an existing file.
+	if not FileAccess.file_exists(path) and FileAccess.file_exists(path + REPLACEMENT_BACKUP):
+		return path + REPLACEMENT_BACKUP
+	return path
+
+
+func _replace_staged(staging: String, path: String) -> Error:
+	for filename: String in [staging, path, path + REPLACEMENT_BACKUP]:
+		var path_error := _writable_file_path(filename)
+		if path_error != OK:
+			return path_error
+	if OS.get_name() != "Windows":
+		return DirAccess.rename_absolute(_abs(staging), _abs(path))
+	# Godot 4.7 removes the Windows destination before moving onto it. Move it
+	# aside first and keep it readable until the new file reaches its name.
+	var previous := path + REPLACEMENT_BACKUP
+	if FileAccess.file_exists(path):
+		if FileAccess.file_exists(previous):
+			var removal := DirAccess.remove_absolute(_abs(previous))
+			if removal != OK:
+				return removal
+		var retired := DirAccess.rename_absolute(_abs(path), _abs(previous))
+		if retired != OK:
+			return retired
+	var error := DirAccess.rename_absolute(_abs(staging), _abs(path))
+	if FileAccess.file_exists(previous):
+		if error == OK:
+			DirAccess.remove_absolute(_abs(previous))
+		else:
+			DirAccess.rename_absolute(_abs(previous), _abs(path))
+	return error
+
+
+func write_portable_file(path: String, data: PackedByteArray) -> Error:
+	if path.is_empty() or data.is_empty() or data.size() > LIMIT:
+		return ERR_INVALID_DATA
+	var path_error := _writable_file_path(path)
+	if path_error != OK:
+		return path_error
+	var prefix := _temporary(path)
+	if prefix.is_empty():
+		return ERR_CANT_CREATE
+	var staging := prefix + ".tmp"
+	var error := _write(staging, data)
+	if error == OK:
+		error = _replace_staged(staging, path)
+	if error != OK and FileAccess.file_exists(staging):
+		DirAccess.remove_absolute(_abs(staging))
+	return error
+
+
 func _master(create: bool) -> PackedByteArray:
 	var abs_key_dir := _abs(KEY_DIR)
-	if DirAccess.dir_exists_absolute(abs_key_dir) or not create or FileAccess.file_exists(SAVE):
+	if DirAccess.dir_exists_absolute(abs_key_dir) or not create or FileAccess.file_exists(committed_path(SAVE)):
 		return _read(KEY_FILE, 32)
 	var staging := _temporary(KEY_DIR)
 	var abs_staging := _abs(staging)
@@ -168,8 +236,11 @@ func _plain_value(value: Variant, depth: int) -> bool:
 
 
 func _valid_save(data: Dictionary) -> bool:
-	if data.size() < 6 or data.size() > 9:
+	if data.size() < 6 or data.size() > 9 or not _plain_value(data, 0):
 		return false
+	for key: Variant in data:
+		if not key in ["coins", "skill_points", "streak_days", "unlocked_skills", "completed_districts", "settings", "vault_ints", "vault_floats", "bonus_ledger"]:
+			return false
 	for key: String in ["coins", "skill_points", "streak_days"]:
 		if typeof(data.get(key)) != TYPE_INT or data[key] < 0 or data[key] > 999999:
 			return false
@@ -182,15 +253,19 @@ func _valid_save(data: Dictionary) -> bool:
 		return false
 	if data.has("vault_floats") and typeof(data["vault_floats"]) != TYPE_DICTIONARY:
 		return false
+	for key: Variant in data.get("vault_ints", {}):
+		var value: Variant = data.vault_ints[key]
+		if not _is_allowed_int_key(StringName(key)) or not (value is int) or value < 0 or value > 999999:
+			return false
 	for key: Variant in data.get("vault_floats", {}):
 		var value: Variant = data.vault_floats[key]
-		if not (value is float or value is int) or not is_finite(float(value)):
+		if not _is_allowed_float_key(StringName(key)) or not (value is float or value is int):
 			return false
 		if CORE_FLOAT_KEYS.has(StringName(key)) and (value < 0.0 or value > 100.0):
 			return false
 	if data.has("bonus_ledger") and not _valid_bonus_ledger(data.bonus_ledger):
 		return false
-	return _plain_value(data, 0)
+	return true
 
 
 func _valid_bonus_ledger(value: Variant) -> bool:
@@ -244,11 +319,16 @@ func _valid_map_bonus_ledger(ledger: Dictionary) -> bool:
 
 
 func _is_hex_id(value: Variant, length: int) -> bool:
-	return value is String and value.length() == length and value.is_valid_hex_number(false) and value == value.to_lower()
+	if not (value is String) or value.length() != length:
+		return false
+	for digit: String in value:
+		if not "0123456789abcdef".contains(digit):
+			return false
+	return true
 
 
 func bonus_ledger() -> Dictionary:
-	return (_cached_save.get("bonus_ledger", {}) as Dictionary).duplicate()
+	return (_cached_save.get("bonus_ledger", {}) as Dictionary).duplicate(true)
 
 
 ## Reauthenticate the stored ledger without restoring an older snapshot of live guards.
@@ -289,7 +369,7 @@ func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
 	var plain := var_to_bytes(payload)
 	if plain.is_empty() or plain.size() > LIMIT:
 		return ERR_INVALID_DATA
-	var error := OK if write_checkpoint(SAVE, plain) else ERR_FILE_CANT_WRITE
+	var error := write_checkpoint_error(SAVE, plain)
 	if error == OK:
 		_cached_save = payload.duplicate(true)
 		if data.has("coins"):
@@ -306,7 +386,7 @@ func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
 func _reject_save() -> Dictionary:
 	last_load_error = ERR_FILE_CORRUPT
 	save_rejected = true
-	_warn(&"save")
+	report_tamper(&"save")
 	return default_save()
 
 
@@ -320,13 +400,14 @@ func _read_save() -> Dictionary:
 			var value: Variant = bytes_to_var(recovered)
 			if value is Dictionary and _valid_save(value):
 				if rank > 0:
-					_warn(&"save_backup_recovered")
+					report_tamper(&"save_backup_recovered")
 				return value
 		return _reject_save()
-	if not FileAccess.file_exists(SAVE):
+	var legacy := committed_path(SAVE)
+	if not FileAccess.file_exists(legacy):
 		last_load_error = ERR_FILE_NOT_FOUND
 		return default_save()
-	var raw := _read(SAVE, HEADER + LIMIT + 16 + TAG)
+	var raw := _read(legacy, HEADER + LIMIT + 16 + TAG)
 	var count := raw.size() - HEADER - TAG
 	if count < 16 or count % 16 != 0 or raw.slice(0, 4) != "LSV1".to_ascii_buffer():
 		return _reject_save()
@@ -394,7 +475,7 @@ func set_guarded_int(key: StringName, val: int) -> void:
 	if not CORE_INT_KEYS.has(key) and not String(key).begins_with("runtime_"):
 		_dynamic_int_keys[key] = true
 	var safe_val: int = clampi(val, 0, 999999)
-	if key == &"coins" or key == &"skill_points":
+	if key == &"skill_points":
 		safe_val = clampi(val, 0, 999)
 	var bits := PackedByteArray()
 	bits.resize(8)
@@ -471,8 +552,8 @@ func _store_guard(key: StringName, bits: PackedByteArray) -> void:
 	_write_guard(key, bits)
 
 func _write_guard(key: StringName, bits: PackedByteArray) -> void:
-	var primary := _seal((String(key) + "/primary").to_ascii_buffer(), bits)
-	var shadow := _seal((String(key) + "/shadow").to_ascii_buffer(), bits)
+	var primary := _seal((String(key) + "/primary").to_utf8_buffer(), bits)
+	var shadow := _seal((String(key) + "/shadow").to_utf8_buffer(), bits)
 	if primary.size() != 56 or shadow.size() != 56:
 		push_error("SecurityVault could not update the guard.")
 		return
@@ -484,11 +565,11 @@ func _load_guard(key: StringName) -> PackedByteArray:
 	if _session.size() != 32:
 		return PackedByteArray()
 	var primary := _open_guard(
-		(String(key) + "/primary").to_ascii_buffer(),
+		(String(key) + "/primary").to_utf8_buffer(),
 		_primary.get(key, PackedByteArray())
 	)
 	var shadow := _open_guard(
-		(String(key) + "/shadow").to_ascii_buffer(),
+		(String(key) + "/shadow").to_utf8_buffer(),
 		_shadow.get(key, PackedByteArray())
 	)
 	if primary.size() == 8 and primary == shadow:
@@ -497,48 +578,48 @@ func _load_guard(key: StringName) -> PackedByteArray:
 	if recovered.is_empty():
 		recovered.resize(8)
 	_write_guard(key, recovered)
-	_warn(key)
+	report_tamper(key)
 	return recovered
 
 
 func verify_integrity() -> bool:
 	integrity_ok = false
-	if not FileAccess.file_exists(MANIFEST):
-		_warn(&"integrity_manifest")
-		return false
 	var bytes := _read(MANIFEST, LIMIT)
 	var parsed: Variant = JSON.parse_string(bytes.get_string_from_utf8())
-	if typeof(parsed) != TYPE_DICTIONARY:
-		_warn(&"integrity_manifest")
+	if not (parsed is Dictionary):
+		report_tamper(&"integrity_manifest")
 		return false
 	var manifest: Dictionary = parsed
 	var files: Variant = manifest.get("files", manifest)
-	if typeof(files) != TYPE_DICTIONARY or files.is_empty():
-		_warn(&"integrity_manifest")
+	var normalization: Variant = manifest.get("normalization", "")
+	if not (files is Dictionary) or files.is_empty() or manifest.get("version", 1) != 1 or normalization not in ["", "CRLF to LF"]:
+		report_tamper(&"integrity_manifest")
 		return false
+	var checked := 0
 	for raw_path: Variant in files:
 		var path_str := String(raw_path)
-		if path_str == "schema_version" or path_str == "generated_at":
+		if not manifest.has("files") and path_str in ["schema_version", "generated_at"]:
 			continue
 		var res_path := path_str if path_str.begins_with("res://") else "res://" + path_str
-		if res_path.ends_with(".gd") and not FileAccess.file_exists(res_path) and FileAccess.file_exists(res_path + "c"):
-			continue
-		if not FileAccess.file_exists(res_path):
-			_warn(StringName(res_path))
-			return false
-		var actual_sha := FileAccess.get_sha256(res_path).to_lower()
+		var relative := res_path.trim_prefix("res://")
 		var entry: Variant = files[raw_path]
-		var expected_sha := ""
-		if typeof(entry) == TYPE_DICTIONARY:
-			var entry_dict: Dictionary = entry
-			expected_sha = String(entry_dict.get("sha256", entry_dict.get("hash", ""))).to_lower()
-		else:
-			expected_sha = String(entry).to_lower()
-		if actual_sha.is_empty() or expected_sha.is_empty() or actual_sha != expected_sha:
-			_warn(StringName(res_path))
+		var digest: Variant = entry.get("sha256", entry.get("hash")) if entry is Dictionary else entry
+		if relative.is_empty() or relative.contains("\\") or relative.contains(":") or relative.split("/").has("..") or relative.split("/").has(".") or relative.split("/").has("") or not _is_hex_id(digest, 64):
+			report_tamper(&"integrity_manifest")
 			return false
-	integrity_ok = true
-	return true
+		if normalization == "CRLF to LF":
+			var contents := _read(res_path, LIMIT)
+			if contents.is_empty() or contents.get_string_from_utf8().replace("\r\n", "\n").sha256_text() != digest:
+				report_tamper(StringName(res_path))
+				return false
+		elif FileAccess.get_sha256(res_path) != digest:
+			report_tamper(StringName(res_path))
+			return false
+		checked += 1
+	integrity_ok = checked > 0
+	if not integrity_ok:
+		report_tamper(&"integrity_manifest")
+	return integrity_ok
 
 # The installation keeps an authenticated high-water mark outside each rotating save.
 # Only its current digest may occupy the live slot. Older digests belong to backups.
@@ -547,29 +628,31 @@ const CHECKPOINT_DEPTH := 3
 
 func _checkpoint_path_ok(path: String) -> bool:
 	var name := path.trim_prefix("user://")
-	return name != path and not name.is_empty() and not name.begins_with("/") and not name.contains(":") and not name.contains("..") and not name.contains("\\")
+	return name != path and not name.is_empty() and not name.ends_with(".") and not name.ends_with(" ") and not name.contains("/") and not name.contains(":") and not name.contains("..") and not name.contains("\\")
 
 func _anchor_path(path: String) -> String:
 	return KEY_DIR + "/" + path.sha256_text()
 
 func has_checkpoint(path: String) -> bool:
-	return _checkpoint_path_ok(path) and FileAccess.file_exists(_anchor_path(path))
+	return _checkpoint_path_ok(path) and FileAccess.file_exists(committed_path(_anchor_path(path)))
 
 func _anchor(path: String, master: PackedByteArray) -> Dictionary:
-	var raw := _read(_anchor_path(path), 4096)
+	var raw := _read(committed_path(_anchor_path(path)), 4096)
 	if raw.size() <= TAG:
 		return {}
 	var data := raw.slice(TAG)
 	if not _crypto.constant_time_compare(raw.slice(0, TAG), _mac(_subkey(master, path.to_utf8_buffer(), "counter"), data)):
 		return {}
 	var state: Variant = bytes_to_var(data)
-	if not state is Dictionary or not state.get("count") is int or not state.get("heads") is Array:
+	if not state is Dictionary or state.size() != 2 or not state.get("count") is int or not state.get("heads") is Array:
 		return {}
-	if state.count < 0 or state.count >= 9223372036854775807 or state.heads.size() > CHECKPOINT_DEPTH + 1:
+	if state.count < 1 or state.count >= 9223372036854775807 or state.heads.is_empty() or state.heads.size() > mini(state.count, CHECKPOINT_DEPTH + 1):
 		return {}
+	var seen := {}
 	for digest: Variant in state.heads:
-		if not digest is String or digest.length() != 64 or not digest.is_valid_hex_number(false):
+		if not _is_hex_id(digest, 64) or seen.has(digest):
 			return {}
+		seen[digest] = true
 	return state
 
 func _sha(data: PackedByteArray) -> String:
@@ -604,7 +687,7 @@ func _checkpoint_bytes(path: String, rank: int) -> PackedByteArray:
 		return PackedByteArray()
 	var heads: Array = state.heads
 	var suffix := "" if rank == 0 else (".bak" if rank == 1 else ".bak%d" % rank)
-	var raw := _read(path + suffix, LIMIT + 60)
+	var raw := _read(committed_path(path + suffix), LIMIT + 60)
 	if rank == 0 and FileAccess.file_exists(path + ".tmp"):
 		var staged := _read(path + ".tmp", LIMIT + 60)
 		if not staged.is_empty() and _sha(staged) == heads[0]:
@@ -625,22 +708,39 @@ func _checkpoint_bytes(path: String, rank: int) -> PackedByteArray:
 	return _crypt_checkpoint(body.slice(28), master, body.slice(12, 28))
 
 func write_checkpoint(path: String, data: PackedByteArray) -> bool:
+	return write_checkpoint_error(path, data) == OK
+
+
+func write_checkpoint_error(path: String, data: PackedByteArray) -> Error:
 	if not _checkpoint_path_ok(path) or data.is_empty() or data.size() > LIMIT:
-		return false
+		return ERR_INVALID_DATA
+	_checkpoint_write_lock.lock()
+	var error := _write_checkpoint_locked(path, data)
+	_checkpoint_write_lock.unlock()
+	if error == ERR_FILE_CORRUPT:
+		report_tamper(&"checkpoint_anchor")
+	return error
+
+
+func _write_checkpoint_locked(path: String, data: PackedByteArray) -> Error:
+	for filename: String in [path, path + ".tmp", path + REPLACEMENT_BACKUP]:
+		var path_error := _writable_file_path(filename)
+		if path_error != OK:
+			return path_error
 	var master := _master(true)
 	if master.size() != 32:
-		return false
+		return ERR_FILE_CANT_WRITE
 	var state := _anchor(path, master)
 	if state.is_empty():
 		if has_checkpoint(path):
-			return false
+			return ERR_FILE_CORRUPT
 		state = {"count": 0, "heads": []}
 	var nonce := _crypto.generate_random_bytes(16)
 	if nonce.size() != 16:
-		return false
+		return ERR_CANT_CREATE
 	var cipher := _crypt_checkpoint(data, master, nonce)
 	if cipher.size() != data.size():
-		return false
+		return ERR_CANT_CREATE
 	var count := int(state.count) + 1
 	var body := CHECKPOINT_MAGIC.to_ascii_buffer()
 	body.resize(12)
@@ -648,30 +748,43 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 	body.append_array(nonce)
 	body.append_array(cipher)
 	body.append_array(_mac(_subkey(master, path.to_utf8_buffer(), "checkpoint/sign"), body))
+	var staging := path + ".tmp"
 	# Finish any previously committed rename before reusing the staging file.
-	if FileAccess.file_exists(path + ".tmp") and not state.heads.is_empty():
-		if _sha(_read(path + ".tmp", LIMIT + 60)) == state.heads[0] and DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path)) != OK:
-			return false
-	if _write(path + ".tmp", body) != OK:
-		return false
+	if FileAccess.file_exists(staging) and not state.heads.is_empty():
+		if _sha(_read(staging, LIMIT + 60)) == state.heads[0]:
+			var promotion := _replace_staged(staging, path)
+			if promotion != OK:
+				return promotion
 	var heads: Array = state.heads.duplicate()
-	if not heads.is_empty() and FileAccess.file_exists(path) and _sha(_read(path, LIMIT + 60)) == heads[0]:
+	var live := committed_path(path)
+	if not heads.is_empty() and FileAccess.file_exists(live) and _sha(_read(live, LIMIT + 60)) == heads[0]:
 		for i in range(CHECKPOINT_DEPTH, 0, -1):
-			var source := path if i == 1 else (path + ".bak" if i == 2 else path + ".bak%d" % (i - 1))
+			var source := live if i == 1 else committed_path(path + (".bak" if i == 2 else ".bak%d" % (i - 1)))
 			var destination := path + (".bak" if i == 1 else ".bak%d" % i)
-			if FileAccess.file_exists(source) and DirAccess.copy_absolute(_abs(source), _abs(destination)) != OK:
-				return false
+			var backup := _read(source, LIMIT + 60)
+			if not backup.is_empty() and heads.has(_sha(backup)):
+				var rotation := _write(destination + ".tmp", backup)
+				if rotation == OK:
+					rotation = _replace_staged(destination + ".tmp", destination)
+				if rotation != OK:
+					DirAccess.remove_absolute(_abs(destination + ".tmp"))
+					return rotation
+	var written := _write(staging, body)
+	if written != OK:
+		DirAccess.remove_absolute(_abs(staging))
+		return written
 	heads.push_front(_sha(body))
 	heads.resize(mini(heads.size(), CHECKPOINT_DEPTH + 1))
 	var record := var_to_bytes({"count":count, "heads":heads})
 	var anchor_file := _anchor_path(path)
-	if _write(anchor_file + ".tmp", _mac(_subkey(master, path.to_utf8_buffer(), "counter"), record) + record) != OK:
-		return false
-	if DirAccess.rename_absolute(_abs(anchor_file + ".tmp"), _abs(anchor_file)) != OK:
-		return false
+	var committed := write_portable_file(anchor_file, _mac(_subkey(master, path.to_utf8_buffer(), "counter"), record) + record)
+	if committed != OK:
+		DirAccess.remove_absolute(_abs(staging))
+		return committed
 	# At this point the pending file is committed and also readable after a crash.
-	DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path))
-	return true
+	if _replace_staged(staging, path) != OK:
+		push_warning("SecurityVault checkpoint committed in staging; promotion will retry on the next write.")
+	return OK
 
 
 

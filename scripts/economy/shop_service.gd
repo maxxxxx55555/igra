@@ -9,6 +9,7 @@ const CATALOG: Array = [
 ]
 var _by_id: Dictionary = {}
 var _owned: Dictionary = {}
+var _purchase_in_progress := false
 func _ready() -> void:
 	for it in CATALOG:
 		if it is ShopItem:
@@ -24,6 +25,8 @@ func catalog_by_kind(kind: int) -> Array:
 func is_owned(id: StringName) -> bool:
 	return _owned.get(id, false) or UpgradeSystem.is_applied(id)
 func buy(id: StringName) -> void:
+	if _purchase_in_progress:
+		return
 	var item := get_item(id)
 	if item == null:
 		return
@@ -37,10 +40,14 @@ func buy(id: StringName) -> void:
 			_spend_and_grant(item)
 func _spend_and_grant(item: ShopItem) -> void:
 	var price := item.final_price_coins()
-	if not CoinWallet.try_spend(price):
+	if price <= 0:
 		return
-	_grant(item)
-	EventBus.purchase_success.emit(item.id)
+	# Wallet and purchase signals can synchronously call back into buy().
+	_purchase_in_progress = true
+	if CoinWallet.try_spend(price):
+		_grant(item)
+		EventBus.purchase_success.emit(item.id)
+	_purchase_in_progress = false
 func _grant(item: ShopItem) -> void:
 	_owned[item.id] = true
 	match item.kind:
@@ -60,5 +67,8 @@ func to_dict() -> Dictionary:
 	return {"owned": _owned.keys().map(func(k): return String(k))}
 func from_dict(d: Dictionary) -> void:
 	_owned.clear()
-	for k in d.get("owned", []):
-		_owned[StringName(k)] = true
+	var owned: Variant = d.get("owned", [])
+	if owned is Array:
+		for id: Variant in owned:
+			if (id is String or id is StringName) and not id.is_empty() and id.length() <= 80:
+				_owned[StringName(id)] = true

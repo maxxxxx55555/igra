@@ -1,7 +1,6 @@
 extends Node
 
 const _Log := preload("res://scripts/security/security_log.gd")
-const _Scan := preload("res://scripts/security/integrity_scan.gd")
 ## The wallet's own cap (coin_wallet.gd): about 80 times what a winning run earns (the bot's wins earn 11,000).
 const MAX_COINS: int = 999999
 ## Two clocks that run in real time, the engine's monotonic ticks and the system's wall clock, keep step; a hooked timer (a speed hack) moves one of
@@ -63,20 +62,23 @@ func _ready() -> void:
 	_capture_snapshot()
 	_window_ticks = Time.get_ticks_usec()
 	_window_wall = Time.get_unix_time_from_system()
-	call_deferred("_scan_resources")
+	if not SecurityVault.integrity_ok or SecurityVault.save_rejected:
+		_on_vault_tamper(&"startup")
 	call_deferred("_android_checks")
 
-func _process(delta: float) -> void:
+func allows_sensitive_actions() -> bool:
+	return not tampered and SecurityVault.integrity_ok and not SecurityVault.save_rejected
+
+func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
+	var elapsed := clampf(float(now - _gameplay_last_usec) / 1000000.0, 0.0, 1.0)
 	var player := GameManager.player
 	var running := not _suspended and GameManager.is_playing() and not get_tree().paused and not UIManager.is_hud_blocked() and is_instance_valid(player) and bool(player.get("gameplay_active"))
 	if running and _gameplay_running and _gameplay_last_usec > 0:
 		gameplay_clock_usec += clampi(now - _gameplay_last_usec, 0, 50000)
 	_gameplay_last_usec = now
 	_gameplay_running = running
-	if not is_finite(delta):
-		return
-	var elapsed: float = clampf(delta, 0.0, 0.05)
+	_watch_time_scale()
 	_check_player_position()
 	_economy_timer -= elapsed
 	_watchdog_timer -= elapsed
@@ -86,7 +88,7 @@ func _process(delta: float) -> void:
 	if _watchdog_timer <= 0.0:
 		_watchdog_timer = WATCHDOG_INTERVAL
 		_watchdog()
-		if SecurityVault.save_rejected or (not OS.is_debug_build() and not SecurityVault.integrity_ok):
+		if SecurityVault.save_rejected or not SecurityVault.integrity_ok:
 			_on_vault_tamper(&"state")
 	_watch_clocks()
 
@@ -128,10 +130,10 @@ func _check_player_position() -> void:
 
 ## One violation: a line in the encrypted log (scripts/security/security_log.gd) and, unless `taints` is false, the tampered flag.
 func flag(kind: String, detail: String, taints: bool = true) -> void:
-	_Log.record(kind, detail)
-	push_warning("IntegrityGuard: %s (%s)" % [kind, detail])
 	if taints:
 		tampered = true
+	_Log.record(kind, detail)
+	push_warning("IntegrityGuard: %s (%s)" % [kind, detail])
 
 static func window_is_off(ticks_sec: float, wall_sec: float) -> bool:
 	return absf(ticks_sec - wall_sec) > CLOCK_TOLERANCE * ticks_sec
@@ -166,11 +168,6 @@ func _watch_clocks() -> void:
 		_off_windows = 0
 		flag("speed", "monotonic %.1f s against wall %.1f s" % [ticks_sec, wall_sec])
 
-func _scan_resources() -> void:
-	var bad: Array[String] = _Scan.mismatches()
-	if not bad.is_empty():
-		flag("resources", ", ".join(PackedStringArray(bad.slice(0, 5))))
-
 static func looks_like_emulator(model: String) -> bool:
 	var lower := model.to_lower()
 	for mark: String in EMULATOR_MARKS:
@@ -178,19 +175,17 @@ static func looks_like_emulator(model: String) -> bool:
 			return true
 	return false
 
-## Android only (the Java wrapper is not in other builds): an emulator is logged; a debugger attached to a release build is a tamper and ends the run.
+## Emulators remain eligible. A debugger on a release build restricts competitive and rewarded actions.
 func _android_checks() -> void:
 	if OS.get_name() != "Android":
 		return
 	if looks_like_emulator(OS.get_model_name()):
 		flag("emulator", OS.get_model_name(), false)
-	if not Engine.has_singleton("JavaClassWrapper"):
+	if OS.is_debug_build() or not Engine.has_singleton("JavaClassWrapper"):
 		return
 	var debug: Object = (Engine.get_singleton("JavaClassWrapper") as Object).call("wrap", "android.os.Debug")
 	if debug != null and bool(debug.call("isDebuggerConnected")):
 		flag("debugger", "a debugger is attached")
-		if not OS.is_debug_build():
-			get_tree().quit()
 
 func _capture_snapshot() -> void:
 	if is_instance_valid(CoinWallet):
@@ -216,7 +211,6 @@ func _check_economy() -> void:
 		_last_coins = current
 
 func _watchdog() -> void:
-	_watch_time_scale()
 	if not is_instance_valid(GameManager):
 		return
 	if not GameManager.is_playing():
@@ -225,16 +219,8 @@ func _watchdog() -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if not is_instance_valid(player):
 		_missing_player_ticks += 1
-		if _missing_player_ticks < MISSING_PLAYER_GRACE_TICKS:
-			return
-		# GameManager уже мог легитимно уйти из PLAYING (смерть/пауза/т.д.)
-		# в течение периода ожидания — тогда это не поломка, а обычный переход.
-		if not GameManager.is_playing():
-			_missing_player_ticks = 0
-			return
-		push_warning("IntegrityGuard: player missing")
-		if GameManager.has_method("_change_state"):
-			GameManager._change_state(GameManager.GameState.MENU)
+		if _missing_player_ticks == MISSING_PLAYER_GRACE_TICKS:
+			push_warning("IntegrityGuard: player missing")
 		return
 	_missing_player_ticks = 0
 	if not player.global_position.is_finite() or player.global_position.y <= MIN_PLAYER_Y:
@@ -249,7 +235,7 @@ func _watchdog() -> void:
 	_capture_snapshot()
 
 func _watch_time_scale(enforce: bool = not OS.is_debug_build()) -> void:
-	if enforce and Engine.time_scale > MAX_TIME_SCALE:
+	if enforce and (not is_finite(Engine.time_scale) or Engine.time_scale <= 0.0 or Engine.time_scale > MAX_TIME_SCALE):
 		flag("speed", "time scale %.2f" % Engine.time_scale)
 		Engine.time_scale = 1.0
 
