@@ -1,6 +1,11 @@
 extends Control
 ## Physical evidence and its transcription, without a wall of locked placeholders or empty voids.
 const CATALOG_PATH: String = "res://data/documents/documents_catalog.json"
+const READER_SURFACE := Color("#161C26")
+const READER_ACCENT := Color("#E6A245")
+const READER_HEADING := Color("#FFD89B")
+const READER_TEXT := Color("#F3EBDD")
+
 var embedded: bool = false
 var _catalog: Dictionary = {}
 var _list: VBoxContainer
@@ -146,8 +151,8 @@ func _build() -> void:
 
 	var reading := PanelContainer.new()
 	var paper := StyleBoxFlat.new()
-	paper.bg_color = Color(AntiSlopThemeDirector.COL_IRON_DARK, 0.86)
-	paper.border_color = ThemeProvider.COLOR_SODIUM
+	paper.bg_color = READER_SURFACE
+	paper.border_color = READER_ACCENT
 	paper.border_width_left = 3
 	paper.border_width_top = 0
 	paper.border_width_right = 0
@@ -170,7 +175,7 @@ func _build() -> void:
 	_reader_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_reader_title.add_theme_font_size_override("font_size", 28)
 	_reader_title.add_theme_font_override("font", ThemeProvider.heading_font())
-	_reader_title.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
+	_reader_title.add_theme_color_override("font_color", READER_HEADING)
 	copy.add_child(_reader_title)
 
 	CraftThemeBridge.add_rule(copy)
@@ -179,7 +184,7 @@ func _build() -> void:
 	_reader_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_reader_text.scroll_active = true
 	_reader_text.add_theme_font_size_override("normal_font_size", 20)
-	_reader_text.add_theme_color_override("default_color", ThemeProvider.COLOR_TEXT_LIGHT)
+	_reader_text.add_theme_color_override("default_color", READER_TEXT)
 	copy.add_child(_reader_text)
 
 	if not embedded:

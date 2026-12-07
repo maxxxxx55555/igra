@@ -3,6 +3,9 @@ extends Node
 class TestBridge:
 	extends RefCounted
 
+	signal completed(token: String, earned_reward: bool)
+	signal privacy_changed
+
 	var online := true
 	var receipt := ""
 	var earned := ""
@@ -65,6 +68,8 @@ func _ready() -> void:
 
 	var bridge := TestBridge.new()
 	MapBonuses._bridge = bridge
+	bridge.completed.connect(MapBonuses._on_ad_completed)
+	bridge.privacy_changed.connect(MapBonuses.changed.emit)
 	bridge.online = false
 	map._refresh_bonus_controls()
 	verify(not map._ad_button.visible and not MapBonuses.watch_ad(), "loss of internet hides and blocks ads")
@@ -72,14 +77,14 @@ func _ready() -> void:
 	map._refresh_bonus_controls()
 	verify(map._ad_button.visible and not map._ad_button.disabled, "online rewarded action is available")
 	verify(MapBonuses.watch_ad(), "explicit tap requests one ad")
-	MapBonuses._on_ad_completed(bridge.receipt, true)
+	bridge.completed.emit(bridge.receipt, true)
 	verify(CoinWallet.get_coins() == 1150, "completion without native earned receipt grants nothing")
 	for index in range(3):
 		verify(MapBonuses.watch_ad(), "eligible ad %d" % index)
 		var receipt := bridge.receipt
 		bridge.earned = receipt
-		MapBonuses._on_ad_completed(receipt, true)
-		MapBonuses._on_ad_completed(receipt, true)
+		bridge.completed.emit(receipt, true)
+		bridge.completed.emit(receipt, true)
 		verify(CoinWallet.get_coins() == 1150 + (index + 1) * 200, "grants exactly 200 once")
 	verify(MapBonuses.ad_slots() == 0 and not MapBonuses.watch_ad(), "rolling ad cap reached")
 	var final_ledger := SecurityVault.bonus_ledger()
@@ -87,5 +92,7 @@ func _ready() -> void:
 	verify(final_ledger.ad_claim_times.size() == 3 and SecurityVault.bonus_integrity_ok(), "persisted three valid ad receipts")
 	MapBonuses._wall_at_start -= 3600
 	verify(MapBonuses.supply_wait() == -1, "live clock jump fails closed")
+	MapBonuses._exit_tree()
+	verify(bridge.completed.get_connections().is_empty() and bridge.privacy_changed.get_connections().is_empty(), "teardown disconnects the native bridge signals")
 	print("MAP_BONUS_RUNTIME failures=", failures)
 	get_tree().quit(failures)

@@ -37,6 +37,7 @@ const DETAIL := preload("res://scripts/overhaul/ProceduralDetailMeshes.gd")
 const _LampHead := preload("res://scripts/world/lamp_head.gd")
 const _HARDWARE := preload("res://scripts/world/lamp_hardware.gd")
 var _lamp_mat: ShaderMaterial
+var _lamp_ramp: Tween
 var _halo_mat: StandardMaterial3D
 var _pool_mat: ShaderMaterial
 var _district_id: StringName = &""
@@ -432,7 +433,7 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 
 func _apply_lamp_stage(stage: int) -> void:
 	if _lamp_mat != null:
-		_LampHead.apply_stage(_lamp_mat, stage, self)
+		_lamp_ramp = _LampHead.apply_stage(_lamp_mat, stage, self, _lamp_ramp)
 	_apply_halo_stage(stage)
 
 func _apply_halo_stage(stage: int) -> void:
@@ -504,6 +505,8 @@ func _leaf_material() -> ShaderMaterial:
 	return _leaf_mat
 
 func _exit_tree() -> void:
+	_LampHead.stop_ramp(_lamp_ramp)
+	_lamp_ramp = null
 	if EventBus != null:
 		if EventBus.district_stage_changed.is_connected(_on_stage_changed):
 			EventBus.district_stage_changed.disconnect(_on_stage_changed)

@@ -4,6 +4,8 @@ extends CanvasLayer
 @export var enable_pause_menu: bool = true
 
 var _is_open: bool = false
+var _feedback: Label
+var _feedback_tween: Tween
 
 func _ready() -> void:
     visible = false
@@ -104,18 +106,33 @@ func _on_main_menu() -> void:
     get_tree().change_scene_to_file("res://scenes/main_3d.tscn")
 
 func _show_feedback(text: String) -> void:
-    var lbl := Label.new()
-    lbl.text = text
-    lbl.add_theme_color_override("font_color", Color("#c9a24a"))
-    lbl.size = Vector2(400, 30)
-    lbl.position = Vector2(0, 460)
-    lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    var panel = get_node_or_null("Panel")
-    if panel:
-        panel.add_child(lbl)
-        var tween := create_tween()
-        tween.tween_property(lbl, "modulate", Color(1,1,1,0), 1.5)
-        tween.tween_callback(lbl.queue_free)
+    var panel := get_node_or_null("Panel")
+    if not is_instance_valid(panel):
+        return
+    _clear_feedback()
+    _feedback = Label.new()
+    _feedback.text = text
+    _feedback.add_theme_color_override("font_color", Color("#c9a24a"))
+    _feedback.size = Vector2(400, 30)
+    _feedback.position = Vector2(0, 460)
+    _feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    panel.add_child(_feedback)
+    _feedback_tween = create_tween()
+    _feedback_tween.tween_property(_feedback, "modulate:a", 0.0, 1.5)
+    _feedback_tween.finished.connect(_clear_feedback, CONNECT_ONE_SHOT)
+
+func _clear_feedback() -> void:
+    if is_instance_valid(_feedback_tween):
+        _feedback_tween.kill()
+    _feedback_tween = null
+    if is_instance_valid(_feedback):
+        _feedback.queue_free()
+    _feedback = null
+
+func _exit_tree() -> void:
+    _clear_feedback()
+    if _is_open and is_inside_tree():
+        close()
 
 func _input(event: InputEvent) -> void:
     if event.is_action_pressed("ui_cancel"):

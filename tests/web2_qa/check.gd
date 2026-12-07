@@ -3,6 +3,8 @@ extends Node
 const FADE := preload("res://scripts/ui/fade_transition.gd")
 const WOW := preload("res://scripts/systems/wow_director.gd")
 const BONUSES := preload("res://scripts/economy/map_bonuses.gd")
+const TRANSITION := preload("res://scenes/ui/transition_manager.tscn")
+const SUBTITLES := preload("res://scripts/ui/subtitle_manager.gd")
 const FIXTURE_PATH := "user://web2_qa_checkpoint.save"
 
 var _failures := 0
@@ -20,6 +22,9 @@ func _ready() -> void:
 	_wallet_and_shop()
 	_monotonic_rewards()
 	await _teardown()
+	await _ui_teardown()
+	# Let the shop coin cue finish before tearing down the audio mixer.
+	await get_tree().create_timer(0.2, true, false, true).timeout
 	print("WEB2_QA failures=", _failures)
 	get_tree().quit(0 if _failures == 0 else 1)
 
@@ -124,6 +129,50 @@ func _teardown() -> void:
 	_expect(is_equal_approx(Engine.time_scale, scale_before), "repeated hit-stop teardown restores global time")
 	wow.free()
 	SettingsManager.set_setting("reduce_time_fx", settings_before)
+
+
+func _ui_teardown() -> void:
+	var button := Button.new()
+	add_child(button)
+	AntiSlopThemeDirector.apply_button_micro_feel(button)
+	button.mouse_entered.emit()
+	var hover_tween: Tween = button.get_meta(AntiSlopThemeDirector.BUTTON_TWEEN)
+	button.mouse_exited.emit()
+	var exit_tween: Tween = button.get_meta(AntiSlopThemeDirector.BUTTON_TWEEN)
+	_expect(not hover_tween.is_valid(), "mouse exit cancels the superseded hover tween")
+	remove_child(button)
+	_expect(not exit_tween.is_valid() and button.modulate == Color.WHITE, "button detachment clears its tween and tint")
+	button.free()
+
+	var transition := TRANSITION.instantiate()
+	add_child(transition)
+	var finished := [false]
+	_wait_for_transition(transition, finished)
+	var fade_tween: Tween = transition._fade_tween
+	remove_child(transition)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_expect(not fade_tween.is_valid() and finished[0], "detached transition cancels its fade and releases the awaiting caller")
+	transition.free()
+
+	var subtitles := SUBTITLES.new()
+	add_child(subtitles)
+	await get_tree().process_frame
+	subtitles._show("QA caption")
+	var hold: Timer = subtitles._hold
+	var subscription_count: int = subtitles._subscriptions.size()
+	_expect(not hold.is_stopped() and subscription_count > 0, "caption holds a running timer and event connections")
+	remove_child(subtitles)
+	_expect(hold.is_stopped() and subtitles._subscriptions.is_empty(), "detached caption stops its timer and disconnects events")
+	add_child(subtitles)
+	await get_tree().process_frame
+	_expect(subtitles._subscriptions.size() == subscription_count, "reattached caption reconnects each event exactly once")
+	subtitles.free()
+
+
+func _wait_for_transition(transition: Node, finished: Array) -> void:
+	await transition.fade_out(60.0)
+	finished[0] = true
 
 
 func _count_fade() -> void:

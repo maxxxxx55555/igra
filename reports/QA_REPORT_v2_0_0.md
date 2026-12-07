@@ -1,8 +1,8 @@
 # QA_REPORT_v2_0_0 — The Last Streetlight (14-Block Audit)
 
 - **STATUS:** `UNVERIFIED`
-- **SCORE_MIN_BLOCK (Static Applicable):** `70/100`
-- **METRICS:** `{"gd_files": 482, "export_excluded_scripts": 169, "security_files": 8, "hmac_detected": true, "wallet_shop_files": 0, "teardown_warnings": 7, "bus_layout_found": true, "missing_buses": [], "renderer_gl_compat": true}`
+- **SCORE_MIN_BLOCK (Static Applicable):** `100/100`
+- **METRICS:** `{"gd_files": 482, "export_excluded_scripts": 169, "security_files": 8, "hmac_detected": true, "wallet_shop_files": 0, "teardown_warnings": 0, "bus_layout_found": true, "missing_buses": [], "renderer_gl_compat": true}`
 
 | Block | Name | Score | Status | Errors | Warnings |
 |---:|---|---:|---|---:|---:|
@@ -18,59 +18,48 @@
 | 10 | UI/UX | 0/100 | UNVERIFIED_STATIC_ONLY | 0 | 0 |
 | 11 | Performance | 0/100 | UNVERIFIED_STATIC_ONLY | 0 | 0 |
 | 12 | Anti-Cheat & Anti-Tamper Security | 100/100 | PASS | 0 | 0 |
-| 13 | Anti-Bug & Defensive Engineering | 70/100 | WARN | 0 | 7 |
+| 13 | Anti-Bug & Defensive Engineering | 100/100 | PASS | 0 | 0 |
 | 14 | Delivery Hygiene | 100/100 | PASS | 0 | 0 |
 
 ## Findings
-- `[Block 13][WARN]` `scenes/ui/pause_menu.gd:116` — Allocates Tween/Timer/Thread without explicit _exit_tree/kill/wait_to_finish/queue_free teardown in same script
-- `[Block 13][WARN]` `scripts/pickups/item_pickup_3d.gd:74` — Allocates Tween/Timer/Thread without explicit _exit_tree/kill/wait_to_finish/queue_free teardown in same script
-- `[Block 13][WARN]` `scripts/ui/anti_slop_theme_director.gd:125` — Allocates Tween/Timer/Thread without explicit _exit_tree/kill/wait_to_finish/queue_free teardown in same script
-- `[Block 13][WARN]` `scripts/ui/subtitle_manager.gd:59` — Allocates Tween/Timer/Thread without explicit _exit_tree/kill/wait_to_finish/queue_free teardown in same script
-- `[Block 13][WARN]` `scripts/ui/transition_manager.gd:12` — Allocates Tween/Timer/Thread without explicit _exit_tree/kill/wait_to_finish/queue_free teardown in same script
-- `[Block 13][WARN]` `scripts/weapons/weapon_base.gd:120` — Allocates Tween/Timer/Thread without explicit _exit_tree/kill/wait_to_finish/queue_free teardown in same script
-- `[Block 13][WARN]` `scripts/world/lamp_head.gd:52` — Allocates Tween/Timer/Thread without explicit _exit_tree/kill/wait_to_finish/queue_free teardown in same script
+- None (static gates clean; GPU/runtime blocks require WorkBuddy local capture).
 
-## Gate evidence
+## Headless and static verification
 
-Base revision `a04b7214eef0b4cf8fba77c2d61f58dec3355ae3`. Godot `4.7.2.stable.official.ed1daf0bf`.
-Each direct runtime probe used a disposable profile. The repository wrapper ran with a 20-second soak.
+Compared with `87ea5524` on Godot `4.7.2.stable.official.ed1daf0bf`. Runtime tests used isolated profiles and a 20-second extended soak.
 
-| Gate | Raw exit | Evidence |
-|---|---:|---|
-| Bundled 14-block audit (baseline) | 1 | 33 errors and 14 warnings |
-| 14-block audit (final) | 0 | 0 errors, 7 warnings, GPU/device checks unverified |
-| Changed-file lint | 0 | 33 GDScript files and 1 Python file, 0 findings |
-| Compile gate | 0 | COMPILE_GATE bad=0 |
-| Save integrity | 0 | [save-integrity] DONE fails=0 |
-| Attack simulator | 0 | [attack-sim] DONE fails=0 |
-| Map bonus fixture | 0 | MAP_BONUS_RUNTIME failures=0 |
-| New Web #2 security and teardown fixture | 0 | WEB2_QA failures=0 |
-| Autoload API | 0 | [api] DONE fails=0 |
-| Localization | 0 | [i18n] fails=0 |
-| Extended headless scene, 20-second soak | 0 | [qa] DONE fails=0 |
-| Repository headless suite wrapper | 2 | Two failing gates, assets and theme |
-| Asset policy gate | 1 | Also exit 1 on origin/main |
-| Journal theme gate | 2 | Also exit 2 on origin/main |
-| Performance budget | 3 | UNVERIFIED, windowed-only self-skip |
-| Integrity manifest SHA-256 check | 1 | Runtime script hashes are stale |
+| Gate | Before exit | After exit | Evidence |
+|---|---:|---:|---|
+| Changed-file GDScript lint | 0 | 0 | 13 scripts, 0 findings |
+| GDScript compile | 0 | 0 | COMPILE_GATE bad=0 |
+| Integrity manifest | 1 | 0 | 38 content and 331 runtime hashes match |
+| Android asset policy | 1 | 0 | Both Android presets match the Case B allowlist |
+| Journal theme contrast | 2 | 0 | Embedded and standalone passed the unchanged 4.5:1 probe |
+| Save integrity | 0 | 0 | 0 failures |
+| Attack simulator | 0 | 0 | 0 failures |
+| Map bonus | 0 | 0 | 0 failures, native bridge fixture disconnects cleanly |
+| Localization | 0 | 0 | 0 failures |
+| Autoload API | 0 | 0 | 0 failures |
+| Web #2 regression fixture | 0 | 0 | 0 failures, including detach and reattach cases |
+| Extended headless scene | 0 | 0 | 0 failures with 20-second soak |
+| Full headless QA wrapper | 2 | 0 | Headless suite green |
+| 14-block auditor | 0 | 0 | 0 errors, warnings 7 to 0 |
 
-## Release blockers
+Godot's headless dummy renderer emitted four null-material diagnostics on both 87ea5524 and this branch. Both runs finished with zero scenario failures. The extended QA shutdown no longer emits ObjectDB or resource-retention diagnostics.
 
-- The asset gate requires Android INTERNET disabled, while both Android presets enable it. The presets are outside this PR's scope. (`export_presets.cfg:37`, `export_presets.cfg:138`, `scripts/tools/_asset_check.gd:246`).
-- The journal probe reports contrast=0.0 for embedded and standalone surfaces on the branch and its base. Rendered journal contrast is unverified. (`scripts/tools/_theme_unify_probe.gd:151`).
-- Owned runtime scripts changed. The integrity manifest is outside this PR's write allowlist and must be regenerated by its owner. (`tools/gen_integrity_manifest.py:76`, `data/integrity_manifest.json:1`).
+## Teardown and journal
 
-## Security and teardown evidence
+- Pause feedback, consumed pickups, button hover, subtitles, fades, muzzle flashes and lamp ramps explicitly cancel their owned work. StreetProps owns the lamp ramp and cancels it on exit.
+- The journal reader uses opaque shadow slate `#161C26`, warm off-white body text `#F3EBDD`, a warm-core heading `#FFD89B` and a lantern-amber border `#E6A245`. The body color pair calculates to `14.44:1` using the same luminance method as the unchanged probe.
 
-- `scripts/autoload/SecurityVault.gd:74`, `:604` and `:635` cover flush, authenticated reads and staged checkpoint commit. The versioned envelope verifies before decoding. `:323` rejects a damaged current profile for receipt-sensitive data. Ordinary Continue and slot backup recovery still ran in the save gate.
-- `scripts/economy/coin_wallet.gd:27` commits balance and reward receipts together. `:79` rejects repeat receipts, and `scripts/systems/integrity_guard.gd:206` restores the authenticated balance on a RAM mismatch. `scripts/economy/shop_service.gd:27` and `scripts/systems/flashlight_upgrade_manager.gd:81` bound shop and upgrade purchases.
-- `scripts/economy/map_bonuses.gd:78` compares wall time with monotonic elapsed time. With no matching boot clock, it only credits elapsed time observed since process startup after the last trusted timestamp.
-- `tests/web2_qa/check.gd:33`, `:54` and `:104` cover save corruption rejection, wallet caps, display-time mutation, disk-write rollback, receipt retry, upgrade bounds, and idempotent fade and hit-stop teardown.
-- Production-only checks use the intersection of all export preset exclusions. The auditor reports remaining same-script teardown warnings at the allocation line. A node-bound tween is stopped on detachment and killed on node free by Godot. The audit does not establish exhaustively that every callback or deferred task is cleared. [Godot Tween API](https://docs.godotengine.org/en/stable/classes/class_tween.html)
+## Android INTERNET policy — Case B
 
-## Unverified device gates
+The Android AAB and Release APK presets select the same rewarded-ad Gradle template at `export_presets.cfg:40` and `:141`. The release pipeline prepares it with `tools/release/prepare_rewarded_android.py`, which adds the native `MapRewardAds` Godot plugin and applies the pinned Google Mobile Ads dependency. The GDScript bridge requests an ad only when the optional rewarded action is used. The checked-in app and unit IDs are Google's test IDs.
 
-- UNVERIFIED — GPU-rendered readability, materials, lighting, draw calls and frame budgets.
-- UNVERIFIED — Physical-device input, thermal behavior, audio playback and native rewarded ad delivery.
-- UNVERIFIED — Signed Android release artifact and production-device smoke tests.
-- UNVERIFIED — Exhaustive Timer, Tween, Thread and signal lifetime verification beyond the inspected paths and executed scenes.
+The source policy in `scripts/tools/_asset_check.gd:254` permits only vibration and, where the SDK wiring is present, INTERNET and ACCESS_NETWORK_STATE. It rejects other enabled preset permissions, custom permission entries and additional Gradle plugins. The rewarded manifest fragment must remove permissions rather than add them. A signed build still needs final merged-manifest verification.
+
+## Remaining unverified
+
+- Physical GPU rendering, visual QA, draw calls and frame budgets.
+- Signed APK/AAB build, final merged manifest and artifact verification.
+- Physical-device input, thermal and audio checks, and native rewarded-ad playback.
