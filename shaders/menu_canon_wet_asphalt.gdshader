@@ -5,7 +5,7 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D roughness_tex : hint_roughness_r, filter_linear_mipmap, repeat_enable;
+uniform sampler2D roughness_tex : hint_roughness_g, filter_linear_mipmap, repeat_enable;
 uniform sampler2D puddle_mask_tex : filter_linear_mipmap, repeat_enable;
 
 uniform vec2 uv_scale = vec2(4.0, 4.0);
@@ -38,7 +38,7 @@ void fragment() {
 	vec3 raw_alb = texture(albedo_tex, uv_d).rgb;
 	float lum = dot(raw_alb, vec3(0.2126, 0.7152, 0.0722));
 	vec3 base_albedo = mix(vec3(lum), raw_alb, 0.35) * tint_color;
-	float base_rough = texture(roughness_tex, uv_d).r;
+	vec2 surface_orm = texture(roughness_tex, uv_d).rg;
 
 	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
 	float fresnel = pow(1.0 - ndotv, 3.6);
@@ -49,7 +49,7 @@ void fragment() {
 
 	vec3 final_albedo = mix(damp_col, puddle_col, puddle);
 	float safe_puddle_r = max(puddle_roughness, 0.15);
-	float final_rough = mix(max(base_rough, dry_roughness_floor), safe_puddle_r, puddle);
+	float final_rough = mix(max(surface_orm.g, dry_roughness_floor), safe_puddle_r, puddle);
 	float final_spec = clamp(mix(0.22, 0.42, puddle) + fresnel * 0.08 * puddle, 0.0, 0.50);
 
 	vec3 tex_n = texture(normal_tex, uv_d).rgb;
@@ -57,6 +57,7 @@ void fragment() {
 
 	ALBEDO = clamp(final_albedo, vec3(0.045), vec3(0.32));
 	METALLIC = 0.0;
+	AO = surface_orm.r;
 	SPECULAR = final_spec;
 	ROUGHNESS = clamp(final_rough, 0.15, 0.96);
 	NORMAL_MAP = final_n;
