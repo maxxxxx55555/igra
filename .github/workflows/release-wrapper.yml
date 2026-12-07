@@ -28,8 +28,12 @@ jobs:
       - name: Test checkout, pinned resume, updates and artifacts (PowerShell 5.1)
         if: matrix.shell == 'powershell'
         shell: powershell
-        run: ./tools/release/test_finish_release.ps1
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./tools/release/test_finish_release.ps1
       - name: Test checkout, pinned resume, updates and artifacts (PowerShell 7)
         if: matrix.shell == 'pwsh'
         shell: pwsh
-        run: ./tools/release/test_finish_release.ps1
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./tools/release/test_finish_release.ps1

@@ -6,12 +6,16 @@ on:
 permissions:
   contents: read
   issues: write
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
 jobs:
   full:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      GH_TOKEN: ${{ github.token }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      RUFF_NO_CACHE: 'true'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,16 +26,10 @@ jobs:
       - run: python -m pip install gdtoolkit==4.5.0 ruff==0.16.9 shellcheck-py==0.11.0.1 actionlint-py==1.7.12.25 pillow numpy soundfile
       - name: "Install ffmpeg (required by the audio gates: tools/check.sh:445)"
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - name: Import clean-checkout resources with Godot 4.7
-        run: |
-          archive="$RUNNER_TEMP/godot.zip"
-          curl -fLsS --retry 3 -o "$archive" https://github.com/godotengine/godot-builds/releases/download/4.7-stable/Godot_v4.7-stable_linux.x86_64.zip
-          echo "0b1a6c54c2c619c12e169fe9241edda4b81080b519451cec2984bf0d2c6cb73c  $archive" | sha256sum --check
-          unzip -q "$archive" -d "$RUNNER_TEMP/godot"
-          engine="$RUNNER_TEMP/godot/Godot_v4.7-stable_linux.x86_64"
-          bash tools/qa_sim/bootstrap_imports.sh "$engine"
-          "$engine" --headless --path . --verbose --quit > "$RUNNER_TEMP/boot.log" 2>&1
-          if grep -E 'ERROR:|Leaked instance:|ObjectDB.*leaked' "$RUNNER_TEMP/boot.log"; then exit 1; fi
+      - name: Install pinned Godot
+        run: bash scripts/ci/install_godot.sh
+      - name: Headless GDScript and resource gate
+        run: bash scripts/ci/headless_gate.sh
       - name: Static battery
         id: static
         run: bash tools/check.sh --static --require-full-toolchain
@@ -39,18 +37,43 @@ jobs:
         id: sims
         if: always()
         run: |
+          set -euo pipefail
           failed=""
+          check() {
+            local sim=$1
+            shift
+            local log
+            log=$(mktemp "$RUNNER_TEMP/tls-sim.XXXXXX")
+            if ! python "$@" > "$log" 2>&1; then
+              failed="$failed $sim"
+              cat -- "$log"
+            fi
+            rm -f -- "$log"
+          }
           for sim in balance_sim achievements_sim daily_sim ngplus_table endings_sim puzzle_economy_sim lighting_stage_sim i18n_placeholder_fuzz privacy_audit store_answers listing_audit project_input_check settings_consumer_check title_check hardcoded_text_gate i18n_truth_gate drawcall_estimate; do
-            python "tools/qa_sim/$sim.py" > "/tmp/$sim.out" 2>&1 || failed="$failed $sim"
+            check "$sim" "tools/qa_sim/$sim.py"
           done
-          python tools/qa_sim/difficulty_curve.py --check > /tmp/difficulty_curve.out 2>&1 || failed="$failed difficulty_curve"
-          python tools/qa_sim/consistency_check.py --check > /tmp/consistency_check.out 2>&1 || failed="$failed consistency_check"
-          python tools/qa_sim/save_migration_sim.py --static > /tmp/save_migration_sim.out 2>&1 || failed="$failed save_migration_sim"
-          python tools/af5_check.py > /tmp/af5_check.out 2>&1 || failed="$failed af5_check"
+          check difficulty_curve tools/qa_sim/difficulty_curve.py --check
+          check consistency_check tools/qa_sim/consistency_check.py --check
+          check save_migration_sim tools/qa_sim/save_migration_sim.py --static
+          check af5_check tools/af5_check.py
           echo "failed=${failed# }" >> "$GITHUB_OUTPUT"
           test -z "$failed"
       - name: Issue on a regression
         if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATIC_OUTCOME: ${{ steps.static.outcome }}
+          SIMS_OUTCOME: ${{ steps.sims.outcome }}
+          FAILED_SIMS: ${{ steps.sims.outputs.failed }}
         run: |
+          set -euo pipefail
           gh issue create --title "weekly-full: a gate regressed on main (run $GITHUB_RUN_ID)" \
-            --body "The weekly run failed. Static battery: ${{ steps.static.outcome }}. Simulations: ${{ steps.sims.outcome }}, failed: ${{ steps.sims.outputs.failed }}. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            --body "The weekly run failed. Static battery: $STATIC_OUTCOME. Simulations: $SIMS_OUTCOME, failed: $FAILED_SIMS. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      - name: Remove generated gate files
+        if: always()
+        run: |
+          set -euo pipefail
+          if [[ -d .git ]]; then git clean -fdX -- .godot .lint-demo-fixtures; fi
+          rm -rf -- "$RUNNER_TEMP/tls-godot-bin"
+          rm -f -- "$RUNNER_TEMP"/tls-sim.* .qa_logs/import.log

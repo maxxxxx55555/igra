@@ -1,12 +1,16 @@
-# The rules of the game, checked on every pull request without the engine: the lint of the changed files, the whole static battery of tools/check.sh, and each
-# simulation of tools/qa_sim as a job of its own (so a red job names the sim). The gates that need Godot and a real window (tools/check.sh --all, the bot,
-# the perf and audio probes, the play-through) run on the dev machine; the exact commands are in docs/RELEASE_RUNBOOK.md. Tool versions are the pins of static.yml.
+# The lint of the changed files, static battery, and one job per simulation.
 name: pr-sims
 on:
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  RUFF_NO_CACHE: 'true'
 concurrency:
   group: pr-sims-${{ github.ref }}
   cancel-in-progress: true
@@ -29,6 +33,11 @@ jobs:
       - run: bash tools/check.sh --static --require-full-toolchain
       - name: "closure_guard (doc-truth drift guard — FINAL_CLOSURE_BRIEF B3)"
         run: python tools/closure_guard.py
+      - name: Remove generated lint fixtures
+        if: always()
+        run: |
+          set -euo pipefail
+          if [[ -d .git ]]; then git clean -fdX -- .lint-demo-fixtures; fi
   sims:
     runs-on: ubuntu-latest
     timeout-minutes: 10
