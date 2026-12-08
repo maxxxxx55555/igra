@@ -3,6 +3,8 @@ extends Node
 const FADE := preload("res://scripts/ui/fade_transition.gd")
 const WOW := preload("res://scripts/systems/wow_director.gd")
 const BONUSES := preload("res://scripts/economy/map_bonuses.gd")
+const CLOCK_GUARD := preload("res://scripts/systems/integrity_guard.gd")
+const MAX_INT: int = 9223372036854775807
 const TRANSITION := preload("res://scenes/ui/transition_manager.tscn")
 const SUBTITLES := preload("res://scripts/ui/subtitle_manager.gd")
 const FIXTURE_PATH := "user://web2_qa_checkpoint.save"
@@ -21,12 +23,12 @@ func _ready() -> void:
 	_save_integrity()
 	_wallet_and_shop()
 	_monotonic_rewards()
+	_numeric_boundaries()
+	_profile_recovery()
 	await _teardown()
 	await _ui_teardown()
-	# Let the shop coin cue finish before tearing down the audio mixer.
-	await get_tree().create_timer(0.2, true, false, true).timeout
 	print("WEB2_QA failures=", _failures)
-	get_tree().quit(0 if _failures == 0 else 1)
+	GameManager.quit_game(0 if _failures == 0 else 1)
 
 
 func _expect(result: bool, label: String) -> void:
@@ -49,6 +51,8 @@ func _save_integrity() -> void:
 	_expect(_store(FIXTURE_PATH, raw), "original authenticated fixture restores")
 	_expect(not SecurityVault._checkpoint_path_ok("user://nested/../outside.save"), "ambiguous checkpoint path is refused")
 	_expect(SecurityVault.save_game({"wallet_paid": ["dup", "dup"]}) == ERR_INVALID_DATA, "duplicate persisted receipt rejected")
+	if OS.get_name() == "Linux":
+		_expect(SecurityVault._write("/dev/full", body) != OK, "buffered save writes report ENOSPC")
 
 
 func _store(path: String, data: PackedByteArray) -> bool:
@@ -61,7 +65,7 @@ func _wallet_and_shop() -> void:
 	CoinWallet.coins = CoinWallet.MAX_COINS + 1
 	_expect(not CoinWallet.try_spend(26) and CoinWallet.get_coins() == 25, "RAM mutation does not grant spendable coins")
 	_expect(not CoinWallet.try_spend(0) and not CoinWallet.try_spend(-1), "nonpositive spend rejected")
-	CoinWallet.add(9223372036854775807)
+	CoinWallet.add(MAX_INT)
 	_expect(CoinWallet.get_coins() == CoinWallet.MAX_COINS, "largest integer credit saturates")
 	CoinWallet.from_dict({"coins": 9000})
 	var id := &"upgrade_flashlight_battery"
@@ -94,6 +98,50 @@ func _wallet_and_shop() -> void:
 	_expect(not CoinWallet.add_once("zone_test_receipt", 1), "run reset keeps profile receipt")
 	var profile := SecurityVault.load_game()
 	_expect(profile.get("wallet_paid", []).has("zone_test_receipt"), "receipt persists in authenticated profile")
+
+
+func _numeric_boundaries() -> void:
+	var level: int = NewGamePlus._current_ng_plus
+	var modifiers: Array = NewGamePlus.get_active_modifiers()
+	NewGamePlus._current_ng_plus = MAX_INT
+	_expect(NewGamePlus.enforce_bounds() and NewGamePlus.get_current_ng_plus() == 3, "NG+ clamps to three")
+	_expect(not NewGamePlus.activate_ng_plus(), "NG+ refuses another level at the cap")
+	NewGamePlus._current_ng_plus = -1
+	_expect(NewGamePlus.enforce_bounds() and NewGamePlus.get_current_ng_plus() == 0, "NG+ negative level clamps to zero")
+	NewGamePlus._current_ng_plus = level
+	NewGamePlus._active_modifiers = modifiers
+
+	CoinWallet.from_dict({"coins": -1})
+	_expect(CoinWallet.get_coins() == 0 and not CoinWallet.try_spend(MAX_INT), "negative balance and largest debit cannot underflow")
+	CoinWallet.add(MAX_INT)
+	CoinWallet.spend_clamped(MAX_INT)
+	_expect(CoinWallet.get_coins() == 0, "clamped debit saturates at zero")
+	for amount: float in [NAN, INF, -INF]:
+		CoinWallet.from_dict({"coins": amount})
+		_expect(CoinWallet.get_coins() == 0, "nonfinite wallet input cannot create coins")
+		_expect(SecurityVault.save_game({}, {"health": amount}) == ERR_INVALID_DATA, "nonfinite vital cannot persist")
+		_expect(CLOCK_GUARD.window_is_off(20.0, amount), "nonfinite wall clock is invalid")
+	_expect(CLOCK_GUARD.window_is_off(0.0, 0.0), "empty clock window is invalid")
+	_expect(not CLOCK_GUARD.window_is_off(20.0, 25.0), "clock tolerance includes its boundary")
+	_expect(CLOCK_GUARD.window_is_off(20.0, 25.01), "clock drift above tolerance is invalid")
+	_expect(not CLOCK_GUARD.time_scale_is_invalid(0.4), "finite gameplay hit-stop remains valid")
+	for scale: float in [0.0, -1.0, 4.0, NAN, INF]:
+		_expect(CLOCK_GUARD.time_scale_is_invalid(scale), "invalid engine scale is clamped by the watchdog")
+
+
+func _profile_recovery() -> void:
+	var primary := SecurityVault.SAVE
+	var raw := FileAccess.get_file_as_bytes(primary)
+	_expect(raw.size() > 1 and FileAccess.get_file_as_bytes(primary + ".mirror") == raw, "current authenticated profile has an identical mirror")
+	if raw.size() <= 1:
+		return
+	_expect(_store(primary, raw.slice(0, 1)), "truncated profile fixture writes")
+	var recovered := SecurityVault.load_game()
+	_expect(SecurityVault.last_load_error == OK and recovered.get("schema") == SecurityVault.PROFILE_SCHEMA \
+		and recovered.get("wallet_paid", []).has("zone_test_receipt"), "mirror restores the committed schema and receipts")
+	_expect(_store(primary, raw), "primary profile restored after test")
+	_expect(SecurityVault.save_game({"schema": MAX_INT}) == ERR_INVALID_DATA, "unsupported schema cannot persist")
+	_expect(SecurityVault.save_game({"unrecognized_field": true}) == ERR_INVALID_DATA, "unknown profile field cannot persist")
 
 
 func _monotonic_rewards() -> void:

@@ -13,6 +13,8 @@ const LOOK: Dictionary = {
 	"generator": [Vector3(1.0, 1.2, 0.8), Color(0.16, 0.15, 0.14), Color(0.706, 0.271, 0.184), 0.0],
 }
 
+const SHARED_SURFACE_KINDS := ["workbench", "bed", "secret", "cable_box"]
+
 static var _meshes: Dictionary = {}
 
 
@@ -29,25 +31,42 @@ static func mesh_for(kind: String) -> ArrayMesh:
 static func dress(piece: MeshInstance3D, kind: String) -> StandardMaterial3D:
 	var look: Array = LOOK[kind]
 	var mesh := mesh_for(kind)
-	piece.mesh = mesh
+	var shared := kind in SHARED_SURFACE_KINDS
 	var accent: StandardMaterial3D = null
-	var pbr_set: String = "plywood" if kind in ["workbench", "bed"] else "rusted_metal"
-	for s in mesh.get_surface_count():
-		var mat := StandardMaterial3D.new()
-		if s == 0:
-			mat = _PBR.apply(mat, pbr_set)
-			mat.albedo_color = (look[1] as Color) * 2.2 if mat.albedo_texture != null else (look[1] as Color)
-			mat.metallic = 0.35 if pbr_set == "rusted_metal" else 0.04
-		else:
-			mat.albedo_color = look[2]
-		mat.roughness = 0.82
-		if s == 1:
-			mat.emission_enabled = float(look[3]) >= 0.0
-			mat.emission = look[2]
-			mat.emission_energy_multiplier = maxf(float(look[3]), 0.0)
-			accent = mat
-		piece.set_surface_override_material(s, mat)
+	# Static props own their materials on the cached mesh. This keeps the
+	# material RIDs alive if a district disappears before the render update.
+	if shared:
+		var pbr_set := "plywood" if kind in ["workbench", "bed"] else "rusted_metal"
+		for surface in mesh.get_surface_count():
+			if mesh.surface_get_material(surface) == null:
+				mesh.surface_set_material(surface, _surface_material(look, surface, pbr_set))
+		piece.mesh = mesh
+		if mesh.get_surface_count() > 1:
+			accent = mesh.surface_get_material(1) as StandardMaterial3D
+	else:
+		piece.mesh = mesh
+		for surface in mesh.get_surface_count():
+			var mat := _surface_material(look, surface, "rusted_metal")
+			piece.set_surface_override_material(surface, mat)
+			if surface == 1:
+				accent = mat
 	return accent
+
+
+static func _surface_material(look: Array, surface: int, pbr_set: String) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	if surface == 0:
+		mat = _PBR.apply(mat, pbr_set)
+		mat.albedo_color = (look[1] as Color) * 2.2 if mat.albedo_texture != null else (look[1] as Color)
+		mat.metallic = 0.35 if pbr_set == "rusted_metal" else 0.04
+	else:
+		mat.albedo_color = look[2]
+	mat.roughness = 0.82
+	if surface == 1:
+		mat.emission_enabled = float(look[3]) >= 0.0
+		mat.emission = look[2]
+		mat.emission_energy_multiplier = maxf(float(look[3]), 0.0)
+	return mat
 
 
 static func _parts(kind: String) -> Array:

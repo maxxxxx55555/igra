@@ -1,10 +1,10 @@
 extends Control
 ## Physical evidence and its transcription, without a wall of locked placeholders or empty voids.
 const CATALOG_PATH: String = "res://data/documents/documents_catalog.json"
-const READER_SURFACE := Color("#161C26")
-const READER_ACCENT := Color("#E6A245")
-const READER_HEADING := Color("#FFD89B")
-const READER_TEXT := Color("#F3EBDD")
+const READER_SURFACE := ThemeProvider.COLOR_IRON
+const READER_ACCENT := ThemeProvider.COLOR_AMBER
+const READER_HEADING := ThemeProvider.COLOR_AMBER_HI
+const READER_TEXT := ThemeProvider.COLOR_TEXT_LIGHT
 
 var embedded: bool = false
 var _catalog: Dictionary = {}
