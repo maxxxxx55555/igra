@@ -11,69 +11,46 @@ defaults:
     shell: bash --noprofile --norc -euo pipefail {0}
 jobs:
   full:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       RUFF_NO_CACHE: 'true'
+      BASE: 'e4bb4dfb1f6a0db1936a5a35b031f2be2eafd8f9'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
-      - run: python -m pip install gdtoolkit==4.5.0 ruff==0.16.9 shellcheck-py==0.11.0.1 actionlint-py==1.7.12.25 pillow numpy soundfile
+          python-version: '3.11.18'
+      - run: python -m pip install -r tools/ci/requirements.txt
       - name: "Install ffmpeg (required by the audio gates: tools/check.sh:445)"
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Static battery
+        id: static
+        run: python tools/ci/gates.py static --base "$BASE"
+      - name: Simulations
+        id: sims
+        run: python tools/ci/gates.py sims
       - name: Install pinned Godot
         run: bash scripts/ci/install_godot.sh
       - name: Headless GDScript and resource gate
-        run: bash scripts/ci/headless_gate.sh
-      - name: Static battery
-        id: static
-        run: bash tools/check.sh --static --require-full-toolchain
-      - name: Simulations
-        id: sims
-        if: always()
-        run: |
-          set -euo pipefail
-          failed=""
-          check() {
-            local sim=$1
-            shift
-            local log
-            log=$(mktemp "$RUNNER_TEMP/tls-sim.XXXXXX")
-            if ! python "$@" > "$log" 2>&1; then
-              failed="$failed $sim"
-              cat -- "$log"
-            fi
-            rm -f -- "$log"
-          }
-          for sim in balance_sim achievements_sim daily_sim ngplus_table endings_sim puzzle_economy_sim lighting_stage_sim i18n_placeholder_fuzz privacy_audit store_answers listing_audit project_input_check settings_consumer_check title_check hardcoded_text_gate i18n_truth_gate drawcall_estimate; do
-            check "$sim" "tools/qa_sim/$sim.py"
-          done
-          check difficulty_curve tools/qa_sim/difficulty_curve.py --check
-          check consistency_check tools/qa_sim/consistency_check.py --check
-          check save_migration_sim tools/qa_sim/save_migration_sim.py --static
-          check af5_check tools/af5_check.py
-          echo "failed=${failed# }" >> "$GITHUB_OUTPUT"
-          test -z "$failed"
+        run: python tools/ci/gates.py run -- bash scripts/ci/headless_gate.sh
       - name: Issue on a regression
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
           STATIC_OUTCOME: ${{ steps.static.outcome }}
           SIMS_OUTCOME: ${{ steps.sims.outcome }}
-          FAILED_SIMS: ${{ steps.sims.outputs.failed }}
         run: |
           set -euo pipefail
           gh issue create --title "weekly-full: a gate regressed on main (run $GITHUB_RUN_ID)" \
-            --body "The weekly run failed. Static battery: $STATIC_OUTCOME. Simulations: $SIMS_OUTCOME, failed: $FAILED_SIMS. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            --body "The weekly run failed. Static battery: $STATIC_OUTCOME. Simulations: $SIMS_OUTCOME. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
       - name: Remove generated gate files
         if: always()
         run: |
           set -euo pipefail
           if [[ -d .git ]]; then git clean -fdX -- .godot .lint-demo-fixtures; fi
           rm -rf -- "$RUNNER_TEMP/tls-godot-bin"
-          rm -f -- "$RUNNER_TEMP"/tls-sim.* .qa_logs/import.log
+          rm -f -- .qa_logs/import.log
