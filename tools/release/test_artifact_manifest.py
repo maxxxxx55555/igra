@@ -9,7 +9,7 @@ import unittest
 from zipfile import ZipFile
 
 SCRIPT = Path(__file__).with_name("artifact_manifest.py")
-PREFIX = "TheLastStreetlight-v2.0.1"
+PREFIX = "TheLastStreetlight-v2.0.0"
 PACKAGES = {
     f"{PREFIX}-win64.zip": ("LastStreetlight.exe",),
     f"{PREFIX}-web.zip": ("index.html", "index.js", "index.pck", "index.wasm"),
@@ -30,7 +30,7 @@ class ManifestTests(unittest.TestCase):
 
     def gate(self, action):
         return subprocess.run(
-            [sys.executable, "-B", str(SCRIPT), action, str(self.stage), "v2.0.1"],
+            [sys.executable, "-B", str(SCRIPT), action, str(self.stage), "v2.0.0"],
             capture_output=True,
             text=True,
             check=False,

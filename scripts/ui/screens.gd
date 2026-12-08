@@ -386,14 +386,14 @@ func build_Loading(content: ColorRect, card: ColorRect, cw: float, ch: float, d:
 		load_title.text = LocalizationManager.t("SCR_ZAGRUZKA") + str(int(v * 100)) + "%"
 	, 0.0, 1.0, 1.4)
 	loading_tween.tween_callback(_on_loading_done)
-	var tip_idx := 0
+	var tip_idx := [0]
 	var tip_tween := create_tween()
 	tip_tween.set_loops()
 	tip_tween.tween_interval(4.0)
 	tip_tween.tween_callback(func():
-		tip_idx = (tip_idx + 1) % tip_data.size()
+		tip_idx[0] = (tip_idx[0] + 1) % tip_data.size()
 		tip_lbl.modulate = Color(1, 1, 1, 0)
-		tip_lbl.text = tip_data[tip_idx]
+		tip_lbl.text = tip_data[tip_idx[0]]
 		var cross := create_tween()
 		cross.tween_property(tip_lbl, "modulate:a", 1.0, 0.5)
 	)

@@ -214,20 +214,20 @@ func _check_bonus_flow() -> String:
 
 ## ─────────────────────────── инфраструктура ───────────────────────────
 
-func _run(name: String, fn: Callable) -> void:
+func _run(label: String, fn: Callable) -> void:
 	var err: String = fn.call()
 	if err == "":
 		_pass += 1
-		_lines.append("  PASS  " + name)
+		_lines.append("  PASS  " + label)
 	else:
 		_fail += 1
-		_lines.append("  FAIL  " + name + " — " + err)
+		_lines.append("  FAIL  " + label + " — " + err)
 
-func _run_async(name: String, fn: Callable) -> void:
+func _run_async(label: String, fn: Callable) -> void:
 	var err: String = await fn.call()
 	if err == "":
 		_pass += 1
-		_lines.append("  PASS  " + name)
+		_lines.append("  PASS  " + label)
 	else:
 		_fail += 1
 		_lines.append("  FAIL  " + name + " — " + err)

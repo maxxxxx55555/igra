@@ -48,9 +48,9 @@
     "localization_keys_over_headroom": 1,
     "metadata_versions": {
       "project.godot": "2.0.0",
-      "export_presets.cfg:18": "2.0.0",
-      "export_presets.cfg:95": "2.0.0",
-      "export_presets.cfg:119": "2.0.0"
+      "export_presets.cfg:19": "2.0.0",
+      "export_presets.cfg:97": "2.0.0",
+      "export_presets.cfg:122": "2.0.0"
     }
   },
   "play_markdown_field_lengths": {

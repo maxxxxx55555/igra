@@ -44,10 +44,26 @@ FORBIDDEN = re.compile(r"\b(?:Expression\s*\.\s*new|str_to_var|OS\s*\.\s*execute
 MARKERS = re.compile(r"(?:enem(?:y|ies)|monsters?|items?)_?(?:map_?)?markers?|markers?_?(?:enemy|monster|item)", re.I)
 REFERENCE = re.compile(r"""["']\*?res://([^"'\n]+?\.[\w]+)["']""")
 COMMENTS = re.compile(r"""("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\#[^\n]*""")
+# Build artifacts assembled at export time. A clean checkout never contains them,
+# so their reference is validated against the producer and its inputs instead.
+GENERATED_REFS = {
+    ("scripts/tools/_asset_check.gd", "build/rewarded_android_source.zip"): (
+        "tools/release/prepare_rewarded_android.py",
+        "data/config/ads_config.json",
+        "android/rewarded/MapRewardAds.java",
+        "android/rewarded/dependencies.gradle",
+        "android/rewarded/manifest-entries.xml",
+    ),
+}
 
 
 def raise_walk_error(error: OSError) -> None:
     raise error
+
+
+def generated_ref_resolved(root: Path, source: str, target: str) -> bool:
+    inputs = GENERATED_REFS.get((source, target))
+    return bool(inputs) and all((root / name).is_file() for name in inputs)
 
 
 def temporary(root: Path) -> Iterator[Path]:
@@ -122,7 +138,9 @@ def verify(root: Path, report: dict[str, object], errors: list[str]) -> None:
             continue
         code = COMMENTS.sub(lambda m: m[1] or "", content.decode("utf-8"))
         for target in REFERENCE.findall(code):
-            if "%" not in target and target not in generated and not (root / target).is_file():
+            if "%" in target or target in generated or (root / target).is_file():
+                continue
+            if not generated_ref_resolved(root, rel, target):
                 broken.add(f"{rel} -> {target}")
         required.discard(rel)
         for token in CONTROLS.get(rel, ()):

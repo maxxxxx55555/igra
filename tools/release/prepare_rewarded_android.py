@@ -13,6 +13,21 @@ NATIVE = ROOT / "android/rewarded"
 DEFAULT_OUTPUT = ROOT / "build/rewarded_android_source.zip"
 CONFIG = ROOT / "data/config/ads_config.json"
 GRADLE = "build.gradle"
+PACK_GRADLE = "assetPackInstallTime/build.gradle"
+# The base module already ships the engine class cache. Godot also copies it into
+# the install-time asset pack, and bundletool rejects the AAB when two modules
+# carry the same entry ("Both modules 'base' and 'assetPackInstallTime' contain
+# asset entry 'assets/.godot/global_script_class_cache.cfg'"). Keep the base copy.
+PACK_EXCLUDE = """
+
+android {
+    sourceSets {
+        main {
+            assets.exclude '**/.godot/global_script_class_cache.cfg'
+        }
+    }
+}
+"""
 MANIFEST = "src/main/AndroidManifest.xml"
 BRIDGE = "src/main/java/com/maxsimkasky/laststreetlight/ads/MapRewardAds.java"
 TEST_IDS = ("ca-app-pub-3940256099942544~3347511713", "ca-app-pub-3940256099942544/5224354917")
@@ -59,6 +74,8 @@ def prepare(source, output):
             manifest = insert(manifest, "    </application>", metadata)
             gradle = template.read(GRADLE).decode("utf-8").rstrip() + "\n\napply from: 'rewarded-dependencies.gradle'\n"
             replacements = {MANIFEST: manifest, GRADLE: gradle}
+            if PACK_GRADLE in names:
+                replacements[PACK_GRADLE] = template.read(PACK_GRADLE).decode("utf-8").rstrip() + PACK_EXCLUDE
             for item in template.infolist():
                 if item.filename in replacements:
                     patched.writestr(item, replacements[item.filename])

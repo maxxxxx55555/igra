@@ -119,8 +119,8 @@ def validate(contents, version, version_code):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=ROOT / "export_presets.cfg")
-    parser.add_argument("--version", default="2.0.1")
-    parser.add_argument("--version-code", type=int, default=22)
+    parser.add_argument("--version", default="2.0.0")
+    parser.add_argument("--version-code", type=int, default=21)
     args = parser.parse_args()
 
     try:

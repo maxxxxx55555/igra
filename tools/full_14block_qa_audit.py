@@ -79,7 +79,9 @@ def iter_repo_files(repo_root: Path, exts: Tuple[str, ...]) -> List[Path]:
     excluded = {".git", ".godot", ".import", "__pycache__", ".venv", "venv", "addons"}
     out: List[Path] = []
     for p in repo_root.rglob("*"):
-        if any(part in excluded for part in p.parts):
+        # Dot-directories are tool scratch space (.lint-demo-fixtures is generated
+        # by lint_changed.py and cleaned by CI); their files are not production code.
+        if any(part in excluded or part.startswith(".") for part in p.parts):
             continue
         if p.is_file() and p.suffix.lower() in exts:
             out.append(p)

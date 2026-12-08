@@ -37,7 +37,7 @@ jobs:
       - name: Audit workflows, exports, and resource references
         run: |
           report="$RUNNER_TEMP/tls-ci-audit.json"
-          python tools/ci_workflow_auditor.py --repo-root . --target-version 2.0.1 --out "$report"
+          python tools/ci_workflow_auditor.py --repo-root . --target-version 2.0.0 --out "$report"
           python -c 'import json, sys; sys.exit(json.load(sys.stdin)["warn_count"] != 0)' < "$report"
       - name: Test performance budget enforcement
         run: python -m unittest discover -s scripts/ci -p test_perf_gate.py

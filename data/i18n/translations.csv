@@ -445,7 +445,7 @@ HINT_FLASHLIGHT,Light drains the battery but scares the shadows,"Свет сад
 HOPE,Hope,Надежда
 HUD Opacity,HUD Opacity,Прозрачность HUD
 HUD_AMMO,AMMO,ПАТРОНЫ
-HUD_BATTERY,BATTERY,БАТАРЕЯ
+HUD_BATTERY,BATTERY,ЗАРЯД
 HUD_BATTERY_LOW,Battery critically low — find a lit streetlight,Заряд на исходе — найдите рабочий фонарь
 HUD_ENEMY_RESIST_HARD,RESISTS MELEE ×%.1f,СОПРОТИВЛЯЕТСЯ ×%.1f
 HUD_ENEMY_RESIST_IMMUNE,IMMUNE TO MELEE,ИММУНЕН К БЛИЖНЕМУ БОЮ
@@ -1446,7 +1446,7 @@ Subtitles,Subtitles,Субтитры
 Survival,Survival,Выживание
 THE ARCHITECT,The Architect,Архитектор
 THERMAL_COLD,Cold,нет
-THERMAL_LABEL,Warmth,Тепло
+THERMAL_LABEL,Heat,Тепло
 THERMAL_WARM,Warm,есть
 THERMAL_WARMING,Cool,слабое
 TIP_1,Your flashlight is your only ally.,Фонарик — твой единственный союзник.

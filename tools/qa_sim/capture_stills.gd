@@ -34,15 +34,15 @@ func _ready() -> void:
 func _log(msg: String) -> void:
 	print("[stills] t=%.1fs %s" % [float(Time.get_ticks_msec() - _t0) / 1000.0, msg])
 
-func _shot(name: String) -> void:
-	if _shots_taken.has(name):
+func _shot(shot_name: String) -> void:
+	if _shots_taken.has(shot_name):
 		return
 	var img := get_tree().root.get_texture().get_image()
 	var abs_dir := ProjectSettings.globalize_path(OUT_DIR)
 	DirAccess.make_dir_recursive_absolute(abs_dir)
-	var path := abs_dir.path_join(name + ".png")
+	var path := abs_dir.path_join(shot_name + ".png")
 	var err := img.save_png(path)
-	_shots_taken[name] = err == OK
+	_shots_taken[shot_name] = err == OK
 	if err == OK:
 		_log("shot %s -> %s (%dx%d)" % [name, path, img.get_width(), img.get_height()])
 	else:

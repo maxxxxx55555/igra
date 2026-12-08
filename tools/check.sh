@@ -246,7 +246,7 @@ mp = (root/'scripts/overhaul/Wave2ProgressionMap.gd').read_text(encoding='utf-8'
 markers = sum(mp.count(t) for t in ('register_enemy_marker','register_item_marker','enemy_marker','item_marker'))
 if markers: bad.append('map markers=%d' % markers)
 total = sum(p.stat().st_size for p in root.rglob('*') if p.is_file()
-            and not ({'.git','.godot','_backup_raw_media'} & set(p.parts)))
+            and not ({'.git','.godot','_backup_raw_media','build'} & set(p.parts)))
 mb = total / 1048576
 if mb > 45.0: bad.append('active_repo_mb=%.2f' % mb)
 print(('  OK   ' if not bad else '  FAIL ')+'active RC invariants (ru/en, parity, wifi=0, flags, markers, JSON/CSV, %.2f MiB)' % mb)

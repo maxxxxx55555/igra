@@ -7,7 +7,7 @@ on:
         description: Release tag
         type: string
         required: true
-        default: v2.0.1
+        default: v2.0.0
       draft:
         description: Keep the release as a draft
         type: boolean

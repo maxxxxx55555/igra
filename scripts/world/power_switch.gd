@@ -64,7 +64,7 @@ func _exit_tree() -> void:
 	_stop_pulse()
 
 
-func _on_stage_changed(id: StringName, _stage: int) -> void:
+func _on_stage_changed(id: StringName, _stage_value: int) -> void:
 	if id == district_id:
 		_refresh_visual()
 

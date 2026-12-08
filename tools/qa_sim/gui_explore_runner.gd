@@ -37,8 +37,8 @@ func _ready() -> void:
 	# Routes.goto() scene swaps it triggers below.
 	call_deferred("_run")
 
-func _log(status: String, name: String, detail: String = "") -> void:
-	var line := "[gui-explore] %s %s%s" % [status, name, ("  " + detail) if detail else ""]
+func _log(status: String, label: String, detail: String = "") -> void:
+	var line := "[gui-explore] %s %s%s" % [status, label, ("  " + detail) if detail else ""]
 	print(line)
 	_results.append(line)
 
@@ -65,11 +65,11 @@ func _log(status: String, name: String, detail: String = "") -> void:
 ## mostly-static 2D UI. Per the TIMEOUT RULE's "3 attempts then stop, no
 ## fudging" policy: stop here. Only the very first call in a process (no
 ## backlog yet to lag behind) is trustworthy - see _run()'s "00_menu" shot.
-func _shot(name: String) -> void:
+func _shot(shot_name: String) -> void:
 	var img := get_tree().root.get_texture().get_image()
 	var abs_dir := ProjectSettings.globalize_path(OUT_DIR)
 	DirAccess.make_dir_recursive_absolute(abs_dir)
-	img.save_png(abs_dir.path_join(name + ".png"))
+	img.save_png(abs_dir.path_join(shot_name + ".png"))
 	_shots += 1
 
 func _wait_scene(path: String, timeout_sec: float = 10.0) -> bool:
