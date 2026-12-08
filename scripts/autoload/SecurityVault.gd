@@ -11,6 +11,11 @@ const KEY_FILE := KEY_DIR + "/master"
 const MANIFEST := "res://data/integrity_manifest.json"
 const APP_PEPPER := "TLS_2026_NA_SODIUM_ARC_9F3A7C1E"
 const MAX_WALLET_RECEIPTS := 64
+const PROFILE_SCHEMA: int = 1
+const PROFILE_FIELDS := [
+	"schema", "coins", "skill_points", "streak_days", "unlocked_skills",
+	"completed_districts", "settings", "vault_ints", "vault_floats", "bonus_ledger", "wallet_paid",
+]
 const LIMIT := 4 * 1024 * 1024
 const HEADER := 36 # LSV1, 16-byte salt, 16-byte IV
 const TAG := 32
@@ -79,9 +84,12 @@ func _write(path: String, data: PackedByteArray) -> Error:
 	file.flush()
 	var error := file.get_error()
 	file.close()
-	if not stored and error == OK:
+	if error != OK:
+		return error
+	# A buffered write can appear successful until flush or close hits ENOSPC.
+	if not stored or _read(path, data.size()) != data:
 		return ERR_FILE_CANT_WRITE
-	return error
+	return OK
 
 
 func _temporary(prefix: String) -> String:
@@ -122,6 +130,7 @@ func _aes(data: PackedByteArray, key: PackedByteArray, iv: PackedByteArray, mode
 
 func default_save() -> Dictionary:
 	return {
+		"schema": PROFILE_SCHEMA,
 		"coins": 0,
 		"skill_points": 0,
 		"unlocked_skills": [],
@@ -169,8 +178,12 @@ func _plain_value(value: Variant, depth: int) -> bool:
 
 
 func _valid_save(data: Dictionary) -> bool:
-	if data.size() < 6 or data.size() > 10:
+	var schema: Variant = data.get("schema")
+	if not schema is int or schema != PROFILE_SCHEMA:
 		return false
+	for key: Variant in data:
+		if not key is String or key not in PROFILE_FIELDS:
+			return false
 	for key: String in ["coins", "skill_points", "streak_days"]:
 		if typeof(data.get(key)) != TYPE_INT or data[key] < 0 or data[key] > 999999:
 			return false
@@ -183,7 +196,12 @@ func _valid_save(data: Dictionary) -> bool:
 		return false
 	if data.has("vault_floats") and typeof(data["vault_floats"]) != TYPE_DICTIONARY:
 		return false
+	for key: Variant in data.get("vault_ints", {}):
+		if not key is String or not _is_allowed_int_key(StringName(key)) or not data.vault_ints[key] is int:
+			return false
 	for key: Variant in data.get("vault_floats", {}):
+		if not key is String or not _is_allowed_float_key(StringName(key)):
+			return false
 		var value: Variant = data.vault_floats[key]
 		if not (value is float or value is int) or not is_finite(float(value)):
 			return false
@@ -277,7 +295,7 @@ func _ledger_matches_disk() -> bool:
 
 
 func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
-	if save_rejected or (has_checkpoint(SAVE) and not _ledger_matches_disk()):
+	if save_rejected or ((has_checkpoint(SAVE) or FileAccess.file_exists(SAVE)) and not _ledger_matches_disk()):
 		return ERR_FILE_CORRUPT
 	var payload := _cached_save.duplicate(true)
 	payload["coins"] = get_guarded_int(WALLET_BALANCE_KEY, get_guarded_int(&"coins"))
@@ -320,16 +338,25 @@ func _reject_save() -> Dictionary:
 	return default_save()
 
 
+func _decode_profile(plain: PackedByteArray) -> Dictionary:
+	# The payload is decoded only after authenticating the enclosing record.
+	if plain.size() < 8 or plain.decode_u32(0) != TYPE_DICTIONARY:
+		return {}
+	var decoded: Variant = bytes_to_var(plain)
+	if not decoded is Dictionary:
+		return {}
+	# Profiles written before the schema field are migrated only after MAC verification.
+	if not decoded.has("schema"):
+		decoded["schema"] = PROFILE_SCHEMA
+	return decoded if _valid_save(decoded) else {}
+
+
 func _read_save() -> Dictionary:
 	last_load_error = OK
 	if has_checkpoint(SAVE):
 		# Only the current profile can establish which receipts were already paid.
-		var raw_current := _checkpoint_bytes(SAVE, 0)
-		if not raw_current.is_empty():
-			var current: Variant = bytes_to_var(raw_current)
-			if current is Dictionary and _valid_save(current):
-				return current
-		return _reject_save()
+		var current := _decode_profile(_checkpoint_bytes(SAVE, 0))
+		return _reject_save() if current.is_empty() else current
 	if not FileAccess.file_exists(SAVE):
 		last_load_error = ERR_FILE_NOT_FOUND
 		return default_save()
@@ -360,10 +387,8 @@ func _read_save() -> Dictionary:
 		if plain[index] != padding:
 			return _reject_save()
 	plain.resize(count - padding)
-	var decoded: Variant = bytes_to_var(plain)
-	if typeof(decoded) != TYPE_DICTIONARY or not _valid_save(decoded):
-		return _reject_save()
-	return decoded
+	var decoded := _decode_profile(plain)
+	return _reject_save() if decoded.is_empty() else decoded
 
 
 func load_game() -> Dictionary:
@@ -553,9 +578,9 @@ const CHECKPOINT_MAGIC := "TLS2"
 const CHECKPOINT_DEPTH := 3
 
 func _checkpoint_path_ok(path: String) -> bool:
-	var name := path.trim_prefix("user://")
-	return name != path and not name.is_empty() and name != "." and not name.contains("/") \
-		and not name.contains(":") and not name.contains("..") and not name.contains("\\")
+	var filename := path.trim_prefix("user://")
+	return filename != path and not filename.is_empty() and filename != "." and not filename.contains("/") \
+		and not filename.contains(":") and not filename.contains("..") and not filename.contains("\\")
 
 func _anchor_path(path: String) -> String:
 	return KEY_DIR + "/" + path.sha256_text()
@@ -613,10 +638,13 @@ func _checkpoint_bytes(path: String, rank: int) -> PackedByteArray:
 	var heads: Array = state.heads
 	var suffix := "" if rank == 0 else (".bak" if rank == 1 else ".bak%d" % rank)
 	var raw := _read(path + suffix, LIMIT + 60)
-	if rank == 0 and FileAccess.file_exists(path + ".tmp"):
+	if rank == 0 and (raw.is_empty() or _sha(raw) != heads[0]):
 		var staged := _read(path + ".tmp", LIMIT + 60)
 		if not staged.is_empty() and _sha(staged) == heads[0]:
 			raw = staged
+		elif path == SAVE:
+			# Wallet receipts may only recover the exact committed generation.
+			raw = _read(path + ".mirror", LIMIT + 60)
 	if raw.size() <= 28 + TAG or raw.slice(0, 4).get_string_from_ascii() != CHECKPOINT_MAGIC:
 		return PackedByteArray()
 	var digest := _sha(raw)
@@ -679,6 +707,13 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 		return false
 	# At this point the pending file is committed and also readable after a crash.
 	DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path))
+	if path == SAVE:
+		# The anchor already committed this body. A failed mirror write leaves
+		# the committed primary or staging file authoritative.
+		var mirror := path + ".mirror"
+		if _write(mirror + ".tmp", body) == OK:
+			DirAccess.rename_absolute(_abs(mirror + ".tmp"), _abs(mirror))
+		DirAccess.remove_absolute(_abs(mirror + ".tmp"))
 	return true
 
 

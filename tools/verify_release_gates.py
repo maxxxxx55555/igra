@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import re
@@ -28,6 +29,30 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def has_rewarded_template_producer(repo: Path, target: str) -> bool:
+    builder = repo / "tools/release/prepare_rewarded_android.py"
+    inputs = (
+        builder,
+        repo / "data/config/ads_config.json",
+        repo / "android/rewarded/MapRewardAds.java",
+        repo / "android/rewarded/dependencies.gradle",
+        repo / "android/rewarded/manifest-entries.xml",
+    )
+    if not all(path.is_file() for path in inputs):
+        return False
+    try:
+        script = ast.parse(builder.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return False
+    expected_output = ast.parse(f"ROOT / {target!r}", mode="eval").body
+    return any(
+        isinstance(statement, ast.Assign)
+        and any(isinstance(name, ast.Name) and name.id == "DEFAULT_OUTPUT" for name in statement.targets)
+        and ast.dump(statement.value) == ast.dump(expected_output)
+        for statement in script.body
+    )
+
+
 def check_broken_res_references(repo: Path) -> List[str]:
     broken: List[str] = []
     for p in sorted(repo.rglob("*")):
@@ -46,6 +71,12 @@ def check_broken_res_references(repo: Path) -> List[str]:
                 if (target.startswith("data/i18n/translations.")
                         and target.endswith(".translation")
                         and (repo / "data/i18n/translations.csv").is_file()):
+                    continue
+                # This QA assertion checks an export preset, not a loaded resource.
+                # On a clean checkout, validate its producer and inputs instead.
+                if (rel_src == "scripts/tools/_asset_check.gd"
+                        and target == "build/rewarded_android_source.zip"
+                        and has_rewarded_template_producer(repo, target)):
                     continue
                 broken.append(f"{rel_src} -> res://{target}")
     return sorted(set(broken))

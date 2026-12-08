@@ -11,7 +11,10 @@ func _ready() -> void:
 	_paid.assign(profile.get("wallet_paid", []))
 	# The vault is the guarded mirror of the wallet. A vault written by an
 	# earlier session wins; a fresh profile keeps the scene's start_coins.
-	coins = clampi(SecurityVault.get_guarded_int(WALLET_BALANCE_KEY, start_coins), 0, MAX_COINS) if SecurityVault.last_load_error == OK else start_coins
+	if SecurityVault.last_load_error == OK:
+		coins = clampi(SecurityVault.get_guarded_int(WALLET_BALANCE_KEY, start_coins), 0, MAX_COINS)
+	else:
+		coins = 0
 	if SecurityVault.last_load_error == ERR_FILE_NOT_FOUND:
 		_store_balance(clampi(start_coins, 0, MAX_COINS), _paid)
 	else:

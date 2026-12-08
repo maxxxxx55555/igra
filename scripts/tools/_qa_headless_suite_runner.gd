@@ -1224,7 +1224,4 @@ func _finish() -> void:
 	for f in _fails:
 		print("[qa] FAIL ", f)
 	print("[qa] DONE fails=", _fails.size())
-	# Stop the always-processing producers before quit_game drains stopped voices.
-	MusicManager.process_mode = Node.PROCESS_MODE_DISABLED
-	AudioManager.process_mode = Node.PROCESS_MODE_DISABLED
 	GameManager.quit_game(mini(_fails.size(), 250))

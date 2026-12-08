@@ -290,6 +290,8 @@ func quit_game(code: int = 0) -> void:
 		return
 	_quitting = true
 	var tree := get_tree()
+	MusicManager.prepare_audio_shutdown()
+	AudioManager.prepare_audio_shutdown()
 	for type_name in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
 		for voice in tree.root.find_children("*", type_name, true, false):
 			voice.stop()

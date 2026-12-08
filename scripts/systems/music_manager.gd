@@ -261,7 +261,8 @@ func _unlock_audio() -> void:
 	_active.stream = stream
 	_active.volume_db = MUTE_DB
 	_active.play()
-	create_tween().tween_property(_active, "volume_db", _track_db(mood), FADE_TIME)
+	_fade = create_tween()
+	_fade.tween_property(_active, "volume_db", _track_db(mood), FADE_TIME)
 
 func _on_game_started() -> void:
 	_combat_hold = 0.0
@@ -306,15 +307,22 @@ func _process(delta: float) -> void:
 	_eval_timer = EVAL_INTERVAL
 	_evaluate()
 
-func _exit_tree() -> void:
+func prepare_audio_shutdown() -> void:
+	process_mode = Node.PROCESS_MODE_DISABLED
 	if _fade != null and _fade.is_valid():
 		_fade.kill()
-	_bed_timer.stop()
+	_fade = null
+	if is_instance_valid(_bed_timer):
+		_bed_timer.stop()
 	for child: Node in get_children():
 		if child is AudioStreamPlayer:
 			child.stop()
 			child.stream = null
 	_collect_preloads(true)
+
+func _exit_tree() -> void:
+	prepare_audio_shutdown()
+	_bg_paused_players.clear()
 	_cache.clear()
 	_layers.clear()
 	_preload_keep.clear()

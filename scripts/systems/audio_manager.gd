@@ -143,13 +143,17 @@ func _notification(what: int) -> void:
 			AudioServer.set_bus_mute(0, _pre_bg_master_mute)
 			_bg_muted = false
 
-func _exit_tree() -> void:
-	if _bg_muted:
-		AudioServer.set_bus_mute(0, _pre_bg_master_mute)
-		_bg_muted = false
+func prepare_audio_shutdown() -> void:
+	process_mode = Node.PROCESS_MODE_DISABLED
 	if _reverb_tween != null and _reverb_tween.is_valid():
 		_reverb_tween.kill()
 	_reverb_tween = null
+
+func _exit_tree() -> void:
+	prepare_audio_shutdown()
+	if _bg_muted:
+		AudioServer.set_bus_mute(0, _pre_bg_master_mute)
+		_bg_muted = false
 	if EventBus != null:
 		if EventBus.weather_changed.is_connected(_on_weather):
 			EventBus.weather_changed.disconnect(_on_weather)

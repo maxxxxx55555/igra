@@ -4,7 +4,7 @@ extends Node
 ## (reset_all), autosave, forged cfgs. When one starts without
 ## tools/qa_sim/user_data_guard.sh around it (TLS_UDG_GUARDED unset), this
 ## autoload - registered first - copies the game's own files (top level +
-## saves/) to "<profile>.qa_snapshot" before any other autoload or the scene
+## saves/ and vault records) to "<profile>.qa_snapshot" before any other autoload or the scene
 ## runs, and writes them back byte-identical when the tree exits.
 ##
 ## The copy carries a manifest (sha256 per file, owner pid), written last and
@@ -20,7 +20,7 @@ extends Node
 ## revertible or reach OS.crash).
 
 const SNAPSHOT_SUFFIX := ".qa_snapshot"
-const SUBDIRS: Array[String] = ["", "saves/"]
+const SUBDIRS: Array[String] = ["", "saves/", "last_streetlight.keys/"]
 const MANIFEST := "manifest.json"
 
 ## A QA launch; GameManager keeps it playing when the desktop takes the window's focus.
@@ -103,7 +103,7 @@ static func _is_qa_launch() -> bool:
 			return true
 	return false
 
-## Relative paths of the game's own files under dir: top level + saves/.
+## Relative paths of the game's own files under dir, including the save authentication records.
 static func files(dir: String) -> Array[String]:
 	var out: Array[String] = []
 	for sub in SUBDIRS:
