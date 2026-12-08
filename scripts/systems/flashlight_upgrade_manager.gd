@@ -1,5 +1,7 @@
 extends Node
 
+const _SaveStore := preload("res://scripts/core/save_system.gd")
+
 signal upgrade_purchased(branch: String, level: int)
 signal stats_changed()
 
@@ -132,7 +134,7 @@ func _save() -> void:
 	var data: Dictionary = {}
 	for b in BRANCH_NAMES:
 		data[b] = _levels[b]
-	SaveSystem.write_signed(_pref_path, data)
+	_SaveStore.write_signed(_pref_path, data)
 
 ## SECURITY_PATCH_SPEC P-04: this file was entirely unsigned, unclamped
 ## gameplay authority - all five flashlight branches directly change light
@@ -142,7 +144,7 @@ func _save() -> void:
 ## to [0, MAX_LEVEL] regardless, so even a legitimately-signed-but-corrupt
 ## value can't grant more than the level-5 table provides.
 func _load() -> void:
-	var signed: Variant = SaveSystem.read_signed(_pref_path)
+	var signed: Variant = _SaveStore.read_signed(_pref_path)
 	if not (signed is Dictionary):
 		return
 	var data: Dictionary = signed

@@ -315,11 +315,11 @@ func _apply_graphics_tier(tier: int) -> void:
 	if vq == null:
 		return
 	var names := ["low", "medium", "high", "ultra"]  # C06: ultra is its own preset (fog 0.015, particles 150%)
-	var name: String = names[clampi(tier, 0, names.size() - 1)]
-	var p: Dictionary = vq.get_meta(name, {})
+	var quality_name: String = names[clampi(tier, 0, names.size() - 1)]
+	var p: Dictionary = vq.get_meta(quality_name, {})
 	if p.is_empty():
 		return
-	_env.tonemap_mode = int(p.get("tonemap_mode", Environment.TONE_MAPPER_ACES))
+	_env.tonemap_mode = int(p.get("tonemap_mode", Environment.TONE_MAPPER_ACES)) as Environment.ToneMapper
 	_env.tonemap_exposure = float(p.get("tonemap_exposure", 1.0))
 	_env.glow_enabled = bool(p.get("glow_enabled", true))
 	_env.glow_bloom = float(p.get("glow_bloom", _env.glow_bloom))

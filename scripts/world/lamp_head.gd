@@ -29,14 +29,19 @@ static func _on_setting_changed(key: String, value: Variant) -> void:
 	if key != "reduce_flash":
 		return
 	_prune_materials()
-	for reference: WeakRef in _materials:
-		_apply_comfort(reference.get_ref() as ShaderMaterial, bool(value))
+	for material_ref: WeakRef in _materials:
+		_apply_comfort(material_ref.get_ref() as ShaderMaterial, bool(value))
 
 static func _apply_comfort(mat: ShaderMaterial, calm: bool) -> void:
 	# Null restores the authored shader defaults when comfort is switched off.
-	mat.set_shader_parameter("flicker_depth", 0.0 if calm else null)
-	mat.set_shader_parameter("hum_shimmer", 0.0 if calm else null)
-	mat.set_shader_parameter("dropout_threshold", 1.0 if calm else null)
+	if calm:
+		mat.set_shader_parameter("flicker_depth", 0.0)
+		mat.set_shader_parameter("hum_shimmer", 0.0)
+		mat.set_shader_parameter("dropout_threshold", 1.0)
+	else:
+		mat.set_shader_parameter("flicker_depth", null)
+		mat.set_shader_parameter("hum_shimmer", null)
+		mat.set_shader_parameter("dropout_threshold", null)
 
 ## The one material of the lamp meshes that stand alone (an unbatched streetlight), lit.
 static func shared() -> ShaderMaterial:

@@ -1,4 +1,6 @@
 extends Node
+
+const _DailyChallenges := preload("res://scripts/systems/daily_challenge_manager.gd")
 ## Runner of the rc15 closeout gate (see _closeout_check.gd). Prints one line per check and
 ## "[closeout] DONE checks=N fails=M"; exits 1 when anything failed.
 
@@ -1207,7 +1209,7 @@ func _check_daily() -> void:
 	var table := {1: 1.0, 2: 1.0, 3: 1.5, 4: 1.5, 5: 2.0, 6: 2.0, 7: 3.0, 30: 3.0}
 	var ok := true
 	for days in table:
-		ok = ok and m.streak_multiplier(days) == table[days]
+		ok = ok and _DailyChallenges.streak_multiplier(days) == table[days]
 	_ok(ok, "DL2 the streak multiplier is x1.5 / x2 / x3 at 3 / 5 / 7 days")
 	var streak_before: int = SaveSystem._daily_streak
 	var last_before: int = SaveSystem._last_daily_time

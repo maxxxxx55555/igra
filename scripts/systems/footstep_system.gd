@@ -80,8 +80,8 @@ func _load_samples() -> void:
 		if not _streams.has(n) and ResourceLoader.exists(path):
 			_streams[n] = load(path)
 
-func _sample(name: String) -> AudioStream:
-	return _streams.get(name, _step_stream)
+func _sample(sample_name: String) -> AudioStream:
+	return _streams.get(sample_name, _step_stream)
 
 func _resolve_step_stream() -> AudioStream:
 	var am := get_node_or_null("/root/AudioManager")

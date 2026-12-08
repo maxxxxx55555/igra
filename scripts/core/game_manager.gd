@@ -194,14 +194,14 @@ func respawn_after_death() -> void:
 	_enter_play_and_reload()
 
 ## Called by WorldRuntime right after it places the player in the district.
-func apply_pending_respawn(player: Node) -> void:
+func apply_pending_respawn(respawning_player: Node) -> void:
 	# The scene being left still holds the dead player and rebuilds its district around it when game_started fires:
 	# that player took the respawn, then the reload put a fresh one in with full health and a full battery.
-	if _respawn_battery < 0.0 or player == null or float(player.get("hp")) <= 0.0:
+	if _respawn_battery < 0.0 or respawning_player == null or float(respawning_player.get("hp")) <= 0.0:
 		return
-	var max_hp: float = player.stats.max_hp if ("stats" in player and player.stats) else 100.0
-	player.set("hp", max_hp * RESPAWN_HP_RATIO)
-	player.set("battery", minf(maxf(_respawn_battery, RESPAWN_BATTERY_FLOOR), float(player.get("battery_max"))))
+	var max_hp: float = respawning_player.stats.max_hp if ("stats" in respawning_player and respawning_player.stats) else 100.0
+	respawning_player.set("hp", max_hp * RESPAWN_HP_RATIO)
+	respawning_player.set("battery", minf(maxf(_respawn_battery, RESPAWN_BATTERY_FLOOR), float(respawning_player.get("battery_max"))))
 	EventBus.player_health_changed.emit(RESPAWN_HP_RATIO)
 	_respawn_battery = -1.0
 

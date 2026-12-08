@@ -1,5 +1,7 @@
 extends Node
 
+const _SaveStore := preload("res://scripts/core/save_system.gd")
+
 signal achievement_unlocked(achievement_id: StringName)
 signal speedrun_medal_awarded(scope: String, tier: String, elapsed_usec: int)
 
@@ -207,7 +209,7 @@ func _ready() -> void:
 ## does for legacy saves, or this would silently wipe real trophies instead
 ## of just closing the hole going forward.
 func _load() -> void:
-	var data: Variant = SaveSystem.read_signed(_pref_path)
+	var data: Variant = _SaveStore.read_signed(_pref_path)
 	if data is Dictionary:
 		_unlocked = data.get("unlocked", {})
 		_progress = data.get("progress", {})
@@ -226,7 +228,7 @@ func _load() -> void:
 		_save()
 
 func _save() -> void:
-	SaveSystem.write_signed(_pref_path, {"unlocked": _unlocked, "progress": _progress, "speedrun_bests": _speedrun_bests})
+	_SaveStore.write_signed(_pref_path, {"unlocked": _unlocked, "progress": _progress, "speedrun_bests": _speedrun_bests})
 
 func is_unlocked(achievement_id: StringName) -> bool:
 	return _unlocked.get(String(achievement_id), false)

@@ -74,7 +74,7 @@ func survey() -> void:
 		var spot_on := spot != null and spot.is_visible_in_tree() and spot.light_energy > 0.01
 		if not glow_on and not spot_on:
 			continue
-		var head: Vector3 = (glow if glow_on else spot).global_position
+		var head := glow.global_position if glow_on else spot.global_position
 		var reach := _ground_reach(glow if glow_on else null, spot if spot_on else null, head.y - origin.y)
 		if reach <= 0.0:
 			continue

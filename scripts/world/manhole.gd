@@ -185,10 +185,10 @@ func _build_well() -> void:
 	for index in 24:
 		var angle := TAU * float(index) / 24.0
 		var direction := Vector3(sin(angle), 0.0, cos(angle))
-		var rotation_degrees := Vector3(0.0, rad_to_deg(angle), 0.0)
+		var brick_rotation_degrees := Vector3(0.0, rad_to_deg(angle), 0.0)
 		var wall_at := direction * 1.14 + Vector3(0, -1.96, 0)
 		var wall_size := Vector3(0.32, 4.08, 0.24)
-		batch.add_box(&"brick", wall_at, wall_size, rotation_degrees)
+		batch.add_box(&"brick", wall_at, wall_size, brick_rotation_degrees)
 		_box(walls, wall_at, wall_size, angle)
 		# Realistic narrow dark cast-iron collar flush with wet asphalt;
 		# invisible outer physical bridge keeps ground-cut corners solid (pack1_regression_check).

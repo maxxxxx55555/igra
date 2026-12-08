@@ -75,9 +75,9 @@ func _cycle_then_next() -> void:
 	_hitch_note()
 	await _v14_save_quit()
 
-func _shot(name: String) -> String:
+func _shot(frame_name: String) -> String:
 	_in_shot = true
-	var file: String = await super._shot("s%d_%s_%s" % [_seed, _mode, name])
+	var file: String = await super._shot("s%d_%s_%s" % [_seed, _mode, frame_name])
 	_in_shot = false
 	_quiet_until_us = Time.get_ticks_usec() + 300000
 	return file
@@ -92,7 +92,7 @@ func _process(_delta: float) -> void:
 			var scene := _scene()
 			_in_play += int(GameManager.is_playing() and not travel)
 			_hitches.append({"ms": ms, "text": "%.0f ms at %.0f s (state %d, %s, %s%s)" % [ms, float(Time.get_ticks_msec() - _t0) / 1000.0,
-				GameManager.current_state, scene.name if scene != null else "no scene", DistrictManager.current_district, ", district change" if travel else ""]})
+				GameManager.current_state, String(scene.name) if scene != null else "no scene", DistrictManager.current_district, ", district change" if travel else ""]})
 	_last_us = now
 
 func _hitch_note() -> void:

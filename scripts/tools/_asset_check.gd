@@ -242,26 +242,26 @@ func _check_app_icon() -> void:
 		if presets.get_value(section, "platform", "") != "Android":
 			continue
 		android_presets += 1
-		var name := String(presets.get_value(section, "name", section))
+		var preset_name := String(presets.get_value(section, "name", section))
 		var options := section + ".options"
 		_ok(presets.get_value(options, "launcher_icons/adaptive_foreground_432x432", "") == "res://store/icon-adaptive/foreground_1080x1080.png"
 			and presets.get_value(options, "launcher_icons/adaptive_background_432x432", "") == "res://store/icon-adaptive/background_1080x1080.png",
-			"%s adaptive launcher icons are configured" % name)
-		_check_android_permissions(presets, options, name, rewarded_wired)
+			"%s adaptive launcher icons are configured" % preset_name)
+		_check_android_permissions(presets, options, preset_name, rewarded_wired)
 	_ok(android_presets > 0, "Android export presets were checked")
 
 
-func _check_android_permissions(presets: ConfigFile, options: String, name: String, rewarded_wired: bool) -> void:
-	_ok(presets.has_section(options), "%s Android options are present" % name)
+func _check_android_permissions(presets: ConfigFile, options: String, preset_name: String, rewarded_wired: bool) -> void:
+	_ok(presets.has_section(options), "%s Android options are present" % preset_name)
 	if not presets.has_section(options):
 		return
 	var enabled_plugins: Variant = presets.get_value(options, "gradle_build/plugins_enabled", null)
 	_ok(enabled_plugins is PackedStringArray and enabled_plugins.is_empty(),
-		"%s has no additional Gradle plugins that can merge permissions" % name)
+		"%s has no additional Gradle plugins that can merge permissions" % preset_name)
 	var uses_rewarded_template: bool = presets.get_value(options, "gradle_build/use_gradle_build", false) == true \
 		and presets.get_value(options, "gradle_build/android_source_template", "") == "res://build/rewarded_android_source.zip"
 	var rewarded := uses_rewarded_template and rewarded_wired
-	_ok(not uses_rewarded_template or rewarded, "%s rewarded export template is backed by the native ad integration" % name)
+	_ok(not uses_rewarded_template or rewarded, "%s rewarded export template is backed by the native ad integration" % preset_name)
 	var allowed := PackedStringArray(["permissions/vibrate"])
 	if rewarded:
 		allowed.append_array(["permissions/internet", "permissions/access_network_state"])
@@ -270,12 +270,12 @@ func _check_android_permissions(presets: ConfigFile, options: String, name: Stri
 			continue
 		var value: Variant = presets.get_value(options, key)
 		if key == "permissions/custom_permissions":
-			_ok((value is PackedStringArray or value is String) and value.is_empty(), "%s has no custom permissions" % name)
+			_ok((value is PackedStringArray or value is String) and value.is_empty(), "%s has no custom permissions" % preset_name)
 		else:
-			_ok(value is bool and (not value or allowed.has(key)), "%s permission allowlist: %s=%s" % [name, key, value])
+			_ok(value is bool and (not value or allowed.has(key)), "%s permission allowlist: %s=%s" % [preset_name, key, value])
 	for network_key: String in ["permissions/internet", "permissions/access_network_state"]:
 		_ok(presets.get_value(options, network_key, false) == rewarded,
-			"%s %s matches its rewarded-ads integration" % [name, network_key])
+			"%s %s matches its rewarded-ads integration" % [preset_name, network_key])
 
 
 func _rewarded_export_wired() -> bool:

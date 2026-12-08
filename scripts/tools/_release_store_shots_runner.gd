@@ -149,11 +149,11 @@ func _run() -> void:
 	get_tree().quit(0)
 
 
-func _gallery_shot(name: String) -> void:
+func _gallery_shot(shot_name: String) -> void:
 	_flashlight_on()
 	_hide_gallery_ui()
 	await _await_frames(3)
-	await _capture(name, false)
+	await _capture(shot_name, false)
 
 
 func _hide_gallery_ui() -> void:

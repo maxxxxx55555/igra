@@ -1,4 +1,6 @@
 extends Node
+
+const _SaveStore := preload("res://scripts/core/save_system.gd")
 ## Гейт T16: сейв переживает обрыв записи и битые байты.
 ## Сцена: scenes/tools/save_integrity_check_scene.tscn
 
@@ -34,14 +36,14 @@ func _path() -> String:
 
 func _check_signed_fields() -> void:
 	var path: String = "user://_qa_signed_probe.save"
-	SaveSystem.write_signed(path, {"value": 7})
-	var restored: Variant = SaveSystem.read_signed(path)
+	_SaveStore.write_signed(path, {"value": 7})
+	var restored: Variant = _SaveStore.read_signed(path)
 	_ok(restored is Dictionary and int(restored.get("value", -1)) == 7, "signed side file round trip")
-	for content: String in ["{broken", JSON.stringify({"hmac": [], "data_json": {}}), JSON.stringify({"hmac": SaveSystem._sign("{broken"), "data_json": "{broken"})]:
+	for content: String in ["{broken", JSON.stringify({"hmac": [], "data_json": {}}), JSON.stringify({"hmac": _SaveStore._sign("{broken"), "data_json": "{broken"})]:
 		var file := FileAccess.open(path, FileAccess.WRITE)
 		file.store_string(content)
 		file.close()
-		_ok(SaveSystem.read_signed(path) == null, "malformed signed data rejected quietly")
+		_ok(_SaveStore.read_signed(path) == null, "malformed signed data rejected quietly")
 	DirAccess.remove_absolute(path)
 
 func _check_round_trip() -> void:

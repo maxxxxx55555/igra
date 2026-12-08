@@ -170,8 +170,8 @@ func _exit_tree() -> void:
 	_pool.clear()
 	_pool_3d.clear()
 
-static func _has_ui_sting(name: String) -> bool:
-	return ResourceLoader.exists("res://assets/audio/ui/ui_" + name + ".ogg")
+static func _has_ui_sting(sting_name: String) -> bool:
+	return ResourceLoader.exists("res://assets/audio/ui/ui_" + sting_name + ".ogg")
 
 const HURT_SFX := preload("res://assets/audio/sfx/sfx_hurt.ogg")
 const WIND_SFX := preload("res://assets/audio/sfx/amb_wind.ogg")

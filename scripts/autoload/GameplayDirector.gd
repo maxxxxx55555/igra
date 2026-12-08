@@ -757,9 +757,9 @@ func _fog_add_light(light: Light3D) -> void:
 	if (light.is_inside_tree() and light.is_visible_in_tree() and not light.light_negative
 			and light.get_world_3d() == _fog_world and light.light_energy > 0.001 and light.light_color.get_luminance() > 0.001
 			and not _fog_lights.has(light)):
-		var reach: float = (light as SpotLight3D).spot_range if light is SpotLight3D else (light as OmniLight3D).omni_range
+		var light_reach: float = (light as SpotLight3D).spot_range if light is SpotLight3D else (light as OmniLight3D).omni_range
 		var observer: Node3D = _player()
-		if light.global_position.distance_squared_to(observer.global_position) <= pow(reach + fog_observer_radius, 2.0):
+		if light.global_position.distance_squared_to(observer.global_position) <= pow(light_reach + fog_observer_radius, 2.0):
 			_fog_lights.append(light)
 
 # Invoke during a physics tick. Occluding walls must have physics geometry on

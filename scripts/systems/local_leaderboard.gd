@@ -1,4 +1,6 @@
 extends Node
+
+const _SaveStore := preload("res://scripts/core/save_system.gd")
 ## Local leaderboard (GOLD MASTER v5 hooks pass): records a run's time,
 ## kills, districts and ending on every win, kept as a small history
 ## independent of SaveSystem's save/reset cycle — a New Game must not
@@ -45,7 +47,7 @@ func has_runs() -> bool:
 	return not _runs.is_empty()
 
 func _save() -> void:
-	SaveSystem.write_signed(PATH, _runs)
+	_SaveStore.write_signed(PATH, _runs)
 
 ## SECURITY_SWEEP_V2 #5: the file was unsigned and any Array was adopted as is,
 ## so a hand edit showed fake records and a non-Dictionary entry raised script
@@ -53,7 +55,7 @@ func _save() -> void:
 ## once and re-saved signed (same stance as achievements' legacy file, B7).
 ## Either way only well-formed entries survive, capped at MAX_ENTRIES.
 func _load() -> void:
-	var parsed: Variant = SaveSystem.read_signed(PATH)
+	var parsed: Variant = _SaveStore.read_signed(PATH)
 	if parsed is Array:
 		_runs = valid_runs(parsed)
 		return

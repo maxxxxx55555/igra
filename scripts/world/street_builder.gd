@@ -412,8 +412,8 @@ func _fill_damage() -> void:
 			var t := Transform3D()
 			t.origin = pos + (Vector3(0.0, 0.068, off) if r.dir == "h" else Vector3(off, 0.068, 0.0))
 			t.basis = Basis(Vector3.UP, rng.randf_range(-0.10, 0.10))
-			var scale: float = rng.randf_range(0.55, 1.35)
-			t.basis = t.basis.scaled(Vector3(scale, 1.0, rng.randf_range(0.45, 0.95)))
+			var decal_width: float = rng.randf_range(0.55, 1.35)
+			t.basis = t.basis.scaled(Vector3(decal_width, 1.0, rng.randf_range(0.45, 0.95)))
 			if r.dir == "v":
 				t.basis = t.basis.rotated(Vector3.UP, PI * 0.5)
 			xforms.append(t)

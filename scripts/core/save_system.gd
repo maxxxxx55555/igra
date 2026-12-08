@@ -290,14 +290,20 @@ func _valid_checkpoint(data: Dictionary) -> bool:
 		# Keep the numeric type the payload came with: a parsed save holds floats, and
 		# rewriting them as ints made every read-back differ from the live wallet.
 		var clamped_coins: float = clampf(float(coins), 0.0, float(IntegrityGuard.MAX_COINS))
-		wallet.coins = int(clamped_coins) if coins is int else clamped_coins
+		if coins is int:
+			wallet.coins = int(clamped_coins)
+		else:
+			wallet.coins = clamped_coins
 	for key: String in ["daily_streak", "last_daily_time"]:
 		if data.has(key):
 			var stamp: Variant = data[key]
 			if not (stamp is int or stamp is float):
 				return false
 			var clamped_stamp: float = clampf(float(stamp), 0.0, 253402300799.0)
-			data[key] = int(clamped_stamp) if stamp is int else clamped_stamp
+			if stamp is int:
+				data[key] = int(clamped_stamp)
+			else:
+				data[key] = clamped_stamp
 	if data.has("district") and not data.district is String:
 		return false
 	var version: Variant = data.get("version", 0)
