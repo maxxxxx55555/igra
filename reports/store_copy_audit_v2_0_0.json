@@ -1,0 +1,80 @@
+{
+  "tool": "store_copy_consistency_audit.py",
+  "style_lock": {
+    "project": "The Last Streetlight",
+    "target_version": "2.0.0",
+    "renderer": "gl_compatibility",
+    "engine_version": "4.7",
+    "locales": [
+      "en",
+      "ru"
+    ],
+    "ru_headroom_ratio_max": 1.65,
+    "play_limits": {
+      "title": 30,
+      "short_description": 80,
+      "full_description": 4000
+    },
+    "banned_slop_terms": [
+      "epic masterpiece",
+      "cinematic masterpiece",
+      "ultra-detailed 8k",
+      "unleash the power",
+      "embark on an unforgettable journey",
+      "thrilling adventure awaits",
+      "dive into a world of",
+      "lorem ipsum",
+      "todo:",
+      "tbd"
+    ],
+    "protected_names": [
+      ".git",
+      "keys",
+      ".signing",
+      "app_userdata"
+    ]
+  },
+  "target_version": "2.0.0",
+  "status": "PASS",
+  "score_min_block": 95,
+  "metrics": {
+    "doc_files_scanned": 31,
+    "version_hits": 17,
+    "local_links_checked": 5,
+    "store_fields_checked": 12,
+    "localization_csv_files": 1,
+    "localization_keys_checked": 1734,
+    "localization_json_keys_checked": 1734,
+    "localization_keys_over_headroom": 1,
+    "metadata_versions": {
+      "project.godot": "2.0.0",
+      "export_presets.cfg:18": "2.0.0",
+      "export_presets.cfg:95": "2.0.0",
+      "export_presets.cfg:119": "2.0.0"
+    }
+  },
+  "play_markdown_field_lengths": {
+    "store/listing.md:en:title": 16,
+    "store/listing.md:en:short_description": 75,
+    "store/listing.md:en:full_description": 2809,
+    "store/listing.md:ru:title": 16,
+    "store/listing.md:ru:short_description": 61,
+    "store/listing.md:ru:full_description": 2809,
+    "store/RELEASE_LISTING_v2_0_0.md:en:title": 16,
+    "store/RELEASE_LISTING_v2_0_0.md:en:short_description": 77,
+    "store/RELEASE_LISTING_v2_0_0.md:en:full_description": 1922,
+    "store/RELEASE_LISTING_v2_0_0.md:ru:title": 16,
+    "store/RELEASE_LISTING_v2_0_0.md:ru:short_description": 72,
+    "store/RELEASE_LISTING_v2_0_0.md:ru:full_description": 1951
+  },
+  "error_count": 0,
+  "warn_count": 1,
+  "findings": [
+    {
+      "severity": "WARN",
+      "category": "localization_headroom",
+      "location": "data/i18n/translations.csv:370",
+      "message": "'ENDING_DISMISS': RU 26, EN 13 characters (2.00x, limit 1.65x)"
+    }
+  ]
+}

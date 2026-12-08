@@ -1,0 +1,8 @@
+{
+  "version": "2.0.0",
+  "android_version_code": 21,
+  "android_package": "com.maxsimkasky.laststreetlight",
+  "locales": ["en", "ru"],
+  "engine_version": "4.7",
+  "renderer": "gl_compatibility"
+}
