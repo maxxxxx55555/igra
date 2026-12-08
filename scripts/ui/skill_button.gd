@@ -28,15 +28,15 @@ func setup(skill_id: StringName, skill_data: Dictionary) -> void:
 	# the ids exactly per REPORT_CONTENT_WAVE.md's provenance note).
 	var icon_path := "res://assets/textures/icons/skills/%s_96.png" % String(skill_id)
 	if ResourceLoader.exists(icon_path):
-		var icon := TextureRect.new()
-		icon.name = "IconTex"
-		icon.custom_minimum_size = Vector2(32, 32)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.texture = load(icon_path)
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		name_label.get_parent().add_child(icon)
-		name_label.get_parent().move_child(icon, 0)
+		var icon_rect := TextureRect.new()
+		icon_rect.name = "IconTex"
+		icon_rect.custom_minimum_size = Vector2(32, 32)
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.texture = load(icon_path)
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_rect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		name_label.get_parent().add_child(icon_rect)
+		name_label.get_parent().move_child(icon_rect, 0)
 
 	# WAVE 6 P0.2: skill_data.name/description now store i18n KEYS
 	# (SKILL_TREES in skill_tree_manager.gd), not raw English text.
@@ -83,9 +83,9 @@ func refresh() -> void:
 	# A locked card dims its decoration (the disabled stylebox and the icon), never its text: modulating the whole
 	# button dropped the small Requires line under 3:1. The requirement reads in the lifted danger colour instead.
 	modulate.a = 1.0
-	var icon := name_label.get_parent().get_node_or_null("IconTex") as CanvasItem
-	if icon != null:
-		icon.modulate.a = 0.6 if disabled and level == 0 else 1.0
+	var icon_rect := name_label.get_parent().get_node_or_null("IconTex") as CanvasItem
+	if icon_rect != null:
+		icon_rect.modulate.a = 0.6 if disabled and level == 0 else 1.0
 	req_label.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT)
 	level_label.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_DIM if disabled and level == 0 else ThemeProvider.COLOR_TEXT)
 	for state in ["normal", "disabled"]:

@@ -82,7 +82,7 @@ class LightRevealArt:
 		var prog: Array[int] = []
 		var names: Array[String] = []
 		var cur_idx: int = 1
-		var cur_id: StringName = DistrictManager.current_district if DistrictManager != null else &"suburbs"
+		var cur_id: StringName = StringName(DistrictManager.current_district) if DistrictManager != null else &"suburbs"
 		for i: int in CANON.size():
 			var id: StringName = CANON[i]
 			if id == cur_id:

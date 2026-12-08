@@ -1,6 +1,8 @@
 extends Control
 ## Daily events UI — shows event countdown, bonus multiplier, rewards.
 
+const _DAILY_CHALLENGE_SCRIPT := preload("res://scripts/systems/daily_challenge_manager.gd")
+
 @onready var _title: Label = $Panel/VBox/Title
 @onready var _timer_label: Label = $Panel/VBox/TimerLabel
 @onready var _bonus_label: Label = $Panel/VBox/BonusLabel
@@ -55,7 +57,7 @@ func _update_display() -> void:
 func _get_bonus() -> float:
 	if not SaveSystem:
 		return 1.0
-	return DailyChallengeManager.streak_multiplier(SaveSystem.get_daily_streak())
+	return _DAILY_CHALLENGE_SCRIPT.streak_multiplier(SaveSystem.get_daily_streak())
 
 func _on_start() -> void:
 	_event_active = true

@@ -7,15 +7,15 @@ static func draw_icon(parent: Control, item_id: StringName, size: float) -> void
 	if ResourceLoader.exists(tex_path):
 		var tex: Texture2D = load(tex_path) as Texture2D
 		if tex != null:
-			var tr := TextureRect.new()
-			tr.name = "IconTex_" + str(item_id)
+			var icon_rect := TextureRect.new()
+			icon_rect.name = "IconTex_" + str(item_id)
 			# expand first: with the default keep-size mode the 128 px texture sets the minimum size and the size below is lost
-			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			tr.texture = tex
-			tr.size = Vector2(size, size)
-			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			parent.add_child(tr)
+			icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon_rect.texture = tex
+			icon_rect.size = Vector2(size, size)
+			icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			parent.add_child(icon_rect)
 			return
 	var draw := ColorRect.new()
 	draw.name = "IconDraw_" + str(item_id)

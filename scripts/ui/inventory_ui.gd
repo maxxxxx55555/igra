@@ -359,8 +359,8 @@ func _cell(index: int, data: ItemData, count: int) -> Button:
 		_refresh())
 	return button
 
-func _line(text: String, size: int, color: Color = KIT.TEXT) -> Label:
-	var label := KIT.label(text, size, color)
+func _line(text: String, font_size: int, color: Color = KIT.TEXT) -> Label:
+	var label := KIT.label(text, font_size, color)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return label
 
