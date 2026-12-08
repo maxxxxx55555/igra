@@ -66,12 +66,15 @@ class JudgeTests(unittest.TestCase):
             pipeline.qa = root / "qa"
             (pipeline.out / "logs").mkdir(parents=True)
             (pipeline.out / "artifacts").mkdir()
-            pipeline.report = {"checks": []}
+            pipeline.report = {"checks": [], "artifacts": []}
             pipeline.env = {}
             pipeline.profile = None
             pipeline.profile_name = "__TLS_QA_" + "d" * 32
             for name in ("engine", "gate", "command", "save_report", "import_project", "export", "android"):
                 setattr(pipeline, name, Mock(return_value="4.7.2.stable"))
+            report_path = pipeline.out / "artifacts/release-report.json"
+            pipeline.save_report.side_effect = lambda: report_path.write_text(
+                json.dumps(pipeline.report), encoding="utf-8")
             with patch("pipeline.subprocess.check_output", return_value=""), patch("pipeline.copy_project"), \
                     patch("pipeline.configure_profile"), patch("pipeline.verified_profile", return_value=root / pipeline.profile_name):
                 pipeline.run()
@@ -135,7 +138,7 @@ class JudgeTests(unittest.TestCase):
             for code, retry_fails in ((0, False), (0, True), (124, False)):
                 pipeline = object.__new__(Pipeline)
                 pipeline.source = root
-                pipeline.report = {"checks": []}
+                pipeline.report = {"checks": [], "artifacts": []}
                 pipeline.save_report = Mock()
                 def run(name, *_args, **_kwargs):
                     item = {"name": name, "exit_code": code, "result": "FAIL", "error": "preload error"}

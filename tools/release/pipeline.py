@@ -2,7 +2,6 @@
 import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,6 +13,8 @@ import sys
 import time
 import uuid
 import zipfile
+
+from artifact_manifest import PUBLIC_MANIFEST, generate_manifests, sha256, verify_archive, verify_manifests
 
 PREFIX = "__TLS_QA_"
 FATAL = re.compile(r"(?m)^(?:SCRIPT ERROR:|ERROR: (?!\d+ resources still in use at exit|\d+ RID allocations of type 'PN13RendererDummy14TextureStorage12DummyTextureE' were leaked at exit\.)|.*(?:Parse Error:|Shader compilation failed))")
@@ -51,14 +52,6 @@ GATES = [
     ("touch", "touch_probe", r"\[touch-probe\] DONE fails=0\b", 180),
     ("t7_two_finger", "two_finger_probe", r"\[2finger\] DONE fails=0\b", 180),
 ]
-
-
-def sha256(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def judge(output, code, marker=None, engine=False):
@@ -265,13 +258,10 @@ class Pipeline:
         if directory == "web" and not all((dest / ("index." + ext)).is_file() for ext in ("wasm", "pck", "js")):
             raise RuntimeError("Incomplete Web export")
         if directory == "android":
+            verify_archive(target, ("base/manifest/AndroidManifest.xml",))
             shutil.copy2(target, self.out / "artifacts" / target.name)
             self.add_artifact(self.out / "artifacts" / target.name)
         else:
-            # Godot may leave its unembedded Windows template beside the EXE.
-            # It is an export intermediate, not a runtime dependency.
-            for temp in dest.glob("*.tmp"):
-                temp.unlink()
             (dest / "BUILD_INFO.json").write_text(json.dumps({"source_commit": self.commit, "godot": "4.7.2.stable",
                    "built_utc": datetime.now(timezone.utc).isoformat(), "platform": directory,
                    "manual_device_review": "PENDING"}, indent=2), encoding="utf-8")
@@ -280,6 +270,8 @@ class Pipeline:
                 for path in sorted(dest.rglob("*")):
                     if path.is_file():
                         files.write(path, path.relative_to(dest))
+            required = ("index.html", "index.js", "index.pck", "index.wasm") if directory == "web" else (filename,)
+            verify_archive(archive, required)
             self.add_artifact(archive)
 
     def android(self, project):
@@ -370,7 +362,6 @@ class Pipeline:
             if self.args.verify_only:
                 self.report["state"] = "GAME_CHECKS_PASSED_MANUAL_REVIEW_PENDING"
                 self.save_report()
-                print(self.report["state"] + ": " + str(self.out / "artifacts"), flush=True)
                 return
             build = self.out / "export-project"
             copy_project(self.source, build)
@@ -396,8 +387,22 @@ class Pipeline:
                 for path in sorted((self.out / "logs").rglob("*")):
                     if path.is_file():
                         files.write(path, path.relative_to(self.out))
-            paths = sorted(p for p in (self.out / "artifacts").iterdir() if p.name != "SHA256SUMS.txt")
-            (self.out / "artifacts" / "SHA256SUMS.txt").write_text("".join(f"{sha256(p)}  {p.name}\n" for p in paths), encoding="utf-8")
+            if self.report["state"] != "FAILED":
+                directory = self.out / "artifacts"
+                names = sorted([
+                    "release-report.json", archive.name,
+                    *(artifact["file"] for artifact in self.report["artifacts"]),
+                ])
+                manifests = {PUBLIC_MANIFEST: names}
+                try:
+                    generate_manifests(directory, manifests)
+                    verify_manifests(directory, manifests)
+                except (OSError, ValueError) as error:
+                    self.report.update(state="FAILED", error=str(error))
+                    self.save_report()
+                    raise
+                if self.args.verify_only:
+                    print(self.report["state"] + ": " + str(directory), flush=True)
         print("BUILDS_CREATED_MANUAL_REVIEW_PENDING: " + str(self.out / "artifacts"), flush=True)
 
 
