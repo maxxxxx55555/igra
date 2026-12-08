@@ -24,7 +24,14 @@ var _bar: PanelContainer
 var _label: Label
 var _edge: Panel
 var _hold: Timer
+var _flash_tween: Tween
+var _subscriptions: Dictionary[Signal, Callable] = {}
 var _last_cue_msec: Dictionary = {}
+
+func _enter_tree() -> void:
+	if is_instance_valid(_hold):
+		_connect_sources()
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -61,24 +68,52 @@ func _ready() -> void:
 	_hold.process_mode = Node.PROCESS_MODE_ALWAYS
 	_hold.timeout.connect(func() -> void: _bar.visible = false)
 	add_child(_hold)
-	# EventBus is the autoload before the UI manager; the settings and the language arrive after it, so they are met when a line is shown.
-	EventBus.toast_requested.connect(func(text: String, type: String) -> void:
+	_connect_sources()
+
+
+func _connect_sources() -> void:
+	# LocalizationManager is registered after UIManager.
+	_subscribe(EventBus.toast_requested, func(text: String, type: String) -> void:
 		if type == "caption":
 			say(text))
-	EventBus.examine_text.connect(say)
-	EventBus.voice_line.connect(say)
-	EventBus.player_detected.connect(func(_id: StringName) -> void: cue(&"SND_NOTICED", true))
-	EventBus.enemy_attack.connect(func(_damage: int) -> void: cue(&"SND_STRIKE", true))
-	EventBus.boss_spawned.connect(func() -> void: cue(&"SND_ROAR", true))
-	EventBus.hallucination_heard.connect(func() -> void: cue(&"SND_WHISPER", true))
-	EventBus.light_disrupted.connect(func() -> void: cue(&"SND_FLICKER"))
-	EventBus.flashlight_depleted.connect(func() -> void: cue(&"SND_BATTERY_DEAD"))
-	EventBus.district_restored.connect(func(_id: StringName, _stage: int) -> void: cue(&"SND_GRID_ON"))
-	EventBus.settings_changed.connect(_on_setting_changed)
-	call_deferred("_connect_language")
+	_subscribe(EventBus.examine_text, say)
+	_subscribe(EventBus.voice_line, say)
+	_subscribe(EventBus.player_detected, func(_id: StringName) -> void: cue(&"SND_NOTICED", true))
+	_subscribe(EventBus.enemy_attack, func(_damage: int) -> void: cue(&"SND_STRIKE", true))
+	_subscribe(EventBus.boss_spawned, cue.bind(&"SND_ROAR", true))
+	_subscribe(EventBus.hallucination_heard, cue.bind(&"SND_WHISPER", true))
+	_subscribe(EventBus.light_disrupted, cue.bind(&"SND_FLICKER"))
+	_subscribe(EventBus.flashlight_depleted, cue.bind(&"SND_BATTERY_DEAD"))
+	_subscribe(EventBus.district_restored, func(_id: StringName, _stage: int) -> void: cue(&"SND_GRID_ON"))
+	_subscribe(EventBus.settings_changed, _on_setting_changed)
+	_connect_language.call_deferred()
+
+
+func _subscribe(source: Signal, callback: Callable) -> void:
+	if not _subscriptions.has(source):
+		source.connect(callback)
+		_subscriptions[source] = callback
+
 
 func _connect_language() -> void:
-	LocalizationManager.language_changed.connect(func(_lang: String) -> void: _clear())
+	if is_inside_tree() and is_instance_valid(LocalizationManager):
+		_subscribe(LocalizationManager.language_changed, _clear.unbind(1))
+
+
+func _exit_tree() -> void:
+	for source: Signal in _subscriptions:
+		if is_instance_valid(source.get_object()) and source.is_connected(_subscriptions[source]):
+			source.disconnect(_subscriptions[source])
+	_subscriptions.clear()
+	_clear()
+	_last_cue_msec.clear()
+
+
+func _stop_flash() -> void:
+	if is_instance_valid(_flash_tween):
+		_flash_tween.kill()
+	_flash_tween = null
+
 
 ## A line the Keeper says. Nothing shows with Subtitles off.
 func say(text: String) -> void:
@@ -95,8 +130,10 @@ func cue(key: StringName, loud: bool = false) -> void:
 	_last_cue_msec[key] = now
 	_show(LocalizationManager.t(String(key)))
 	if loud and not bool(SettingsManager.get_setting("reduce_flash", false)):
+		_stop_flash()
 		_edge.modulate.a = FLASH_ALPHA
-		create_tween().tween_property(_edge, "modulate:a", 0.0, FLASH_SEC)
+		_flash_tween = create_tween()
+		_flash_tween.tween_property(_edge, "modulate:a", 0.0, FLASH_SEC)
 
 func shown_text() -> String:
 	return _label.text if _bar.visible else ""
@@ -136,5 +173,10 @@ func _on_setting_changed(key: String, _value: Variant) -> void:
 		_clear()
 
 func _clear() -> void:
-	_hold.stop()
-	_bar.visible = false
+	if is_instance_valid(_hold):
+		_hold.stop()
+	if is_instance_valid(_bar):
+		_bar.hide()
+	_stop_flash()
+	if is_instance_valid(_edge):
+		_edge.modulate.a = 0.0

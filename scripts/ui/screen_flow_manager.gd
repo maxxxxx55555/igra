@@ -177,9 +177,6 @@ func transition_to(target: GameFlowState) -> void:
 	_prev_state = current_state
 	_transitioning = true
 
-	# Handle exit logic
-	_exit_state(current_state)
-
 	# Fade transition
 	var fade_done: Array = [false]
 	if _fade and _fade.has_method("fade_out"):
@@ -208,21 +205,6 @@ func _transition_to_overlay(target: GameFlowState) -> void:
 		state_changed.emit(STATE_NAMES.get(target, "UNKNOWN"), STATE_NAMES.get(_prev_state, "UNKNOWN"))
 		_enter_state(target)
 
-func _exit_state(state: GameFlowState) -> void:
-	match state:
-		GameFlowState.PLAYING:
-			pass
-		GameFlowState.MAIN_MENU:
-			pass
-		GameFlowState.PAUSE:
-			pass
-		GameFlowState.DEAD:
-			pass
-		GameFlowState.WIN:
-			pass
-		GameFlowState.CREDITS:
-			pass
-
 func _enter_state(state: GameFlowState) -> void:
 	match state:
 		GameFlowState.BOOT:
@@ -243,8 +225,6 @@ func _enter_state(state: GameFlowState) -> void:
 			_show_inventory()
 		GameFlowState.CITY_MAP:
 			_show_city_map()
-		GameFlowState.DIALOG:
-			pass
 		GameFlowState.DEAD:
 			_show_death()
 		GameFlowState.WIN:

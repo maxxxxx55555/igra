@@ -12,6 +12,9 @@ const REFRESH_SEC: float = 0.5
 
 var _notifier: VisibleOnScreenNotifier3D
 var _seen: bool = false
+var _timer: Timer
+var _parent_process_mode: ProcessMode
+var _parent_physics_enabled: bool
 
 func _ready() -> void:
 	# The parent is switched off with everything under it: this node and its timer keep running to switch it on again.
@@ -21,12 +24,27 @@ func _ready() -> void:
 	add_child(_notifier)
 	_notifier.screen_entered.connect(_set_seen.bind(true))
 	_notifier.screen_exited.connect(_set_seen.bind(false))
-	var timer := Timer.new()
-	timer.wait_time = REFRESH_SEC
-	timer.timeout.connect(_refresh)
-	add_child(timer)
-	timer.start()
+	var parent := get_parent()
+	if is_instance_valid(parent):
+		_parent_process_mode = parent.process_mode
+		_parent_physics_enabled = parent.is_physics_processing()
+	_timer = Timer.new()
+	_timer.wait_time = REFRESH_SEC
+	_timer.timeout.connect(_refresh)
+	add_child(_timer)
+	_timer.start()
 	_refresh()
+
+func _exit_tree() -> void:
+	if is_instance_valid(_timer):
+		_timer.stop()
+	var parent := get_parent()
+	if is_instance_valid(parent) and not parent.is_queued_for_deletion():
+		if disable_process:
+			parent.process_mode = _parent_process_mode
+		if disable_physics and parent is PhysicsBody3D:
+			parent.set_physics_process(_parent_physics_enabled)
+
 
 func _set_seen(seen: bool) -> void:
 	_seen = seen

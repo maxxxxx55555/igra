@@ -204,7 +204,7 @@ func sort_slots(mode: String = "type") -> void:
 			"rarity":
 				key = (float(int(d.rarity if d else 0)) * 1000.0) + (0.0 - (d.weight if d else 0.0))
 			"recent":
-				pass # ponytail: пока не храним timestamp входа; сортировка по «новизне» запоминаем как возможность.
+				key = float(i)  # Legacy slots carry no acquisition timestamp.
 			_: # "type"
 				key = float(_type_priority(d))
 		keyed.append({"key": key, "slot_idx": i, "item": s})

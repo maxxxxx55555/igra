@@ -10,6 +10,7 @@ const KEY_DIR := "user://last_streetlight.keys"
 const KEY_FILE := KEY_DIR + "/master"
 const MANIFEST := "res://data/integrity_manifest.json"
 const APP_PEPPER := "TLS_2026_NA_SODIUM_ARC_9F3A7C1E"
+const MAX_WALLET_RECEIPTS := 64
 const LIMIT := 4 * 1024 * 1024
 const HEADER := 36 # LSV1, 16-byte salt, 16-byte IV
 const TAG := 32
@@ -168,7 +169,7 @@ func _plain_value(value: Variant, depth: int) -> bool:
 
 
 func _valid_save(data: Dictionary) -> bool:
-	if data.size() < 6 or data.size() > 9:
+	if data.size() < 6 or data.size() > 10:
 		return false
 	for key: String in ["coins", "skill_points", "streak_days"]:
 		if typeof(data.get(key)) != TYPE_INT or data[key] < 0 or data[key] > 999999:
@@ -190,6 +191,14 @@ func _valid_save(data: Dictionary) -> bool:
 			return false
 	if data.has("bonus_ledger") and not _valid_bonus_ledger(data.bonus_ledger):
 		return false
+	var receipts: Variant = data.get("wallet_paid", [])
+	if not receipts is Array or receipts.size() > MAX_WALLET_RECEIPTS:
+		return false
+	var seen := {}
+	for key: Variant in receipts:
+		if not key is String or key.is_empty() or key.length() > 40 or seen.has(key):
+			return false
+		seen[key] = true
 	return _plain_value(data, 0)
 
 
@@ -248,7 +257,7 @@ func _is_hex_id(value: Variant, length: int) -> bool:
 
 
 func bonus_ledger() -> Dictionary:
-	return (_cached_save.get("bonus_ledger", {}) as Dictionary).duplicate()
+	return (_cached_save.get("bonus_ledger", {}) as Dictionary).duplicate(true)
 
 
 ## Reauthenticate the stored ledger without restoring an older snapshot of live guards.
@@ -260,14 +269,15 @@ func _ledger_matches_disk() -> bool:
 	var verified := _read_save()
 	if save_rejected:
 		return false
-	if verified.get("bonus_ledger", {}) != _cached_save.get("bonus_ledger", {}):
+	if verified.get("bonus_ledger", {}) != _cached_save.get("bonus_ledger", {}) \
+		or verified.get("wallet_paid", []) != _cached_save.get("wallet_paid", []):
 		_reject_save()
 		return false
 	return true
 
 
 func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
-	if save_rejected or (_cached_save.has("bonus_ledger") and not _ledger_matches_disk()):
+	if save_rejected or (has_checkpoint(SAVE) and not _ledger_matches_disk()):
 		return ERR_FILE_CORRUPT
 	var payload := _cached_save.duplicate(true)
 	payload["coins"] = get_guarded_int(WALLET_BALANCE_KEY, get_guarded_int(&"coins"))
@@ -313,15 +323,12 @@ func _reject_save() -> Dictionary:
 func _read_save() -> Dictionary:
 	last_load_error = OK
 	if has_checkpoint(SAVE):
-		for rank in CHECKPOINT_DEPTH + 1:
-			var recovered := _checkpoint_bytes(SAVE, rank)
-			if recovered.is_empty():
-				continue
-			var value: Variant = bytes_to_var(recovered)
-			if value is Dictionary and _valid_save(value):
-				if rank > 0:
-					_warn(&"save_backup_recovered")
-				return value
+		# Only the current profile can establish which receipts were already paid.
+		var raw_current := _checkpoint_bytes(SAVE, 0)
+		if not raw_current.is_empty():
+			var current: Variant = bytes_to_var(raw_current)
+			if current is Dictionary and _valid_save(current):
+				return current
 		return _reject_save()
 	if not FileAccess.file_exists(SAVE):
 		last_load_error = ERR_FILE_NOT_FOUND
@@ -547,7 +554,8 @@ const CHECKPOINT_DEPTH := 3
 
 func _checkpoint_path_ok(path: String) -> bool:
 	var name := path.trim_prefix("user://")
-	return name != path and not name.is_empty() and not name.begins_with("/") and not name.contains(":") and not name.contains("..") and not name.contains("\\")
+	return name != path and not name.is_empty() and name != "." and not name.contains("/") \
+		and not name.contains(":") and not name.contains("..") and not name.contains("\\")
 
 func _anchor_path(path: String) -> String:
 	return KEY_DIR + "/" + path.sha256_text()

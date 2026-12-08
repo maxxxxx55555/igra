@@ -44,11 +44,21 @@ static func shared() -> ShaderMaterial:
 		_shared = make()
 	return _shared
 
-static func apply_stage(mat: ShaderMaterial, stage: int, owner: Node) -> void:
+static func apply_stage(mat: ShaderMaterial, stage: int, owner: Node, previous: Tween) -> Tween:
+	stop_ramp(previous)
+	if not is_instance_valid(mat):
+		return null
 	var i: int = clampi(stage, 0, LIT_BY_STAGE.size() - 1)
 	var from: float = float(mat.get_shader_parameter("lit"))
 	mat.set_shader_parameter("energy_mult", ENERGY_BY_STAGE[i])
-	if LIT_BY_STAGE[i] > from and owner.is_inside_tree():
-		owner.create_tween().tween_method(func(v: float) -> void: mat.set_shader_parameter("lit", v), from, LIT_BY_STAGE[i], RAMP_SEC)
-	else:
-		mat.set_shader_parameter("lit", LIT_BY_STAGE[i])
+	if LIT_BY_STAGE[i] > from and is_instance_valid(owner) and owner.is_inside_tree():
+		var tween := owner.create_tween()
+		tween.tween_method(func(v: float) -> void: mat.set_shader_parameter("lit", v), from, LIT_BY_STAGE[i], RAMP_SEC)
+		return tween
+	mat.set_shader_parameter("lit", LIT_BY_STAGE[i])
+	return null
+
+
+static func stop_ramp(tween: Tween) -> void:
+	if is_instance_valid(tween):
+		tween.kill()

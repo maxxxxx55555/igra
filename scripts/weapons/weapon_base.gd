@@ -30,6 +30,7 @@ var current_ammo: int = 30:
 ## WeaponManager: keeps the reserve every weapon draws from (GDD §18: universal ammo).
 var manager: Node = null
 var _fire_timer: float = 0.0
+var _muzzle_flashes: Dictionary[OmniLight3D, Tween] = {}
 var _reloading: bool = false
 var _reload_timer: float = 0.0
 var _reload_duration: float = 0.0
@@ -109,17 +110,34 @@ func _spread_direction(dir: Vector3) -> Vector3:
 	return (aim * Vector3(tan(randf_range(-spread, spread)), tan(randf_range(-spread, spread)), -1.0)).normalized()
 
 func _muzzle_flash(pos: Vector3) -> void:
+	if not is_inside_tree():
+		return
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(1.0, 0.8, 0.4)
 	flash.light_energy = 8.0
 	flash.omni_range = 3.0
 	flash.shadow_enabled = false
-	flash.position = Vector3.ZERO
-	get_tree().root.add_child(flash)
+	flash.top_level = true
+	add_child(flash)
 	flash.global_position = pos
-	var tw := flash.create_tween()
-	tw.tween_property(flash, "light_energy", 0.0, 0.05)
-	tw.tween_callback(flash.queue_free.bind())
+	var tween := flash.create_tween()
+	_muzzle_flashes[flash] = tween
+	tween.tween_property(flash, "light_energy", 0.0, 0.05)
+	tween.finished.connect(_release_flash.bind(flash), CONNECT_ONE_SHOT)
+
+
+func _release_flash(flash: OmniLight3D) -> void:
+	_muzzle_flashes.erase(flash)
+	if is_instance_valid(flash):
+		flash.queue_free()
+
+
+func _exit_tree() -> void:
+	for flash: OmniLight3D in _muzzle_flashes.keys():
+		var tween := _muzzle_flashes[flash]
+		if is_instance_valid(tween):
+			tween.kill()
+		_release_flash(flash)
 
 ## A reload with rounds still in the magazine (the round in the chamber stays) takes this share of the time of a reload from empty.
 const TACTICAL_RELOAD: float = 0.8

@@ -115,21 +115,39 @@ static func apply_main_menu_composition(menu_panel: Control, buttons_box: BoxCon
 				apply_button_micro_feel(btn)
 
 
+const BUTTON_TWEEN := &"_craft_feel_tween"
+
+
 static func apply_button_micro_feel(btn: BaseButton) -> void:
 	if not is_instance_valid(btn) or btn.has_meta("_craft_feel_wired"):
 		return
 	btn.set_meta("_craft_feel_wired", true)
 	btn.mouse_entered.connect(func() -> void:
-		if not is_instance_valid(btn) or btn.disabled:
-			return
-		var tw := btn.create_tween()
-		tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(btn, "modulate", Color(1.06, 1.03, 0.98, 1.0), 0.085)
-	)
-	btn.mouse_exited.connect(func() -> void:
-		if not is_instance_valid(btn):
-			return
-		var tw := btn.create_tween()
-		tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(btn, "modulate", Color.WHITE, 0.11)
-	)
+		if is_instance_valid(btn) and not btn.disabled:
+			_tween_button(btn, Color(1.06, 1.03, 0.98, 1.0), 0.085))
+	btn.mouse_exited.connect(_tween_button.bind(btn, Color.WHITE, 0.11))
+	btn.tree_exiting.connect(_reset_button_feel.bind(btn))
+
+
+static func _tween_button(btn: BaseButton, color: Color, duration: float) -> void:
+	if not is_instance_valid(btn) or not btn.is_inside_tree():
+		return
+	_stop_button_tween(btn)
+	var tween := btn.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	btn.set_meta(BUTTON_TWEEN, tween)
+	tween.tween_property(btn, "modulate", color, duration)
+
+
+static func _reset_button_feel(btn: BaseButton) -> void:
+	if is_instance_valid(btn):
+		_stop_button_tween(btn)
+		btn.modulate = Color.WHITE
+
+
+static func _stop_button_tween(btn: BaseButton) -> void:
+	if not btn.has_meta(BUTTON_TWEEN):
+		return
+	var tween := btn.get_meta(BUTTON_TWEEN) as Tween
+	if is_instance_valid(tween):
+		tween.kill()
+	btn.remove_meta(BUTTON_TWEEN)

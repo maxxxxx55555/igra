@@ -700,7 +700,9 @@ func _p2p_fall_recovery_armed_on_spawn() -> void:
 ## API contract values). State touched here is snapshotted and restored.
 func _p2q_autoload_behaviour() -> void:
 	var ps := PackedScene.new()
-	ps.pack(Node3D.new())
+	var fixture := Node3D.new()
+	ps.pack(fixture)
+	fixture.free()
 	ObjectPool.register(&"qa_pool", ps, 2)
 	var inst = ObjectPool.get_instance(&"qa_pool")
 	if inst == null or ObjectPool.active_count(&"qa_pool") != 1:
@@ -1222,4 +1224,7 @@ func _finish() -> void:
 	for f in _fails:
 		print("[qa] FAIL ", f)
 	print("[qa] DONE fails=", _fails.size())
-	get_tree().quit(mini(_fails.size(), 250))
+	# Stop the always-processing producers before quit_game drains stopped voices.
+	MusicManager.process_mode = Node.PROCESS_MODE_DISABLED
+	AudioManager.process_mode = Node.PROCESS_MODE_DISABLED
+	GameManager.quit_game(mini(_fails.size(), 250))

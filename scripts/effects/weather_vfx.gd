@@ -27,9 +27,6 @@ func set_weather(w: Weather) -> void:
 	current = w
 	_apply(current, true)
 
-func _process(_delta: float) -> void:
-	pass
-
 func _apply(w: Weather, on: bool) -> void:
 	match w:
 		Weather.RAIN:

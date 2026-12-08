@@ -52,6 +52,7 @@ var _levels: Dictionary = {
 	"battery": 0
 }
 
+var _purchase_in_progress := false
 var _pref_path: String = "user://flashlight_upgrades.cfg"
 
 func _ready() -> void:
@@ -61,41 +62,39 @@ func get_level(branch: String) -> int:
 	return _levels.get(branch, 0)
 
 func get_max_level() -> int:
-	return 5
+	return MAX_LEVEL
 
 func get_cost(branch: String, level: int) -> int:
 	var costs: Array = BASE_COSTS.get(branch, [])
-	if level - 1 < costs.size():
+	if level >= 1 and level <= costs.size():
 		return costs[level - 1]
 	return -1
 
 func get_bonus(branch: String) -> float:
-	var lvl: int = _levels.get(branch, 0)
-	if lvl == 0:
-		return 0.0
 	var bonuses: Array = LEVEL_BONUSES.get(branch, [])
-	if lvl - 1 < bonuses.size():
-		return bonuses[lvl - 1]
-	return bonuses[-1]
+	var level := clampi(get_level(branch), 0, bonuses.size())
+	return float(bonuses[level - 1]) if level > 0 else 0.0
 
 func can_purchase(branch: String) -> bool:
-	var lvl: int = _levels.get(branch, 0)
-	return lvl < 5
+	return _levels.has(branch) and get_cost(branch, get_level(branch) + 1) > 0
 
 func try_purchase(branch: String) -> bool:
-	if not can_purchase(branch):
+	if _purchase_in_progress or not can_purchase(branch):
 		return false
 	var cost: int = get_cost(branch, _levels[branch] + 1)
 	var wallet: Node = get_node_or_null("/root/CoinWallet")
 	if not wallet or not wallet.has_method("try_spend"):
 		return false
+	_purchase_in_progress = true
 	if not wallet.try_spend(cost):
+		_purchase_in_progress = false
 		return false
 	_levels[branch] += 1
 	_save()
 	upgrade_purchased.emit(branch, _levels[branch])
 	stats_changed.emit()
 	_apply_to_flashlight()
+	_purchase_in_progress = false
 	return true
 
 func get_branch_display(branch: String) -> String:
@@ -148,7 +147,7 @@ func _load() -> void:
 		return
 	var data: Dictionary = signed
 	for b in BRANCH_NAMES:
-		_levels[b] = clampi(int(data.get(b, 0)), 0, MAX_LEVEL)
+		_levels[b] = _validated_level(data.get(b, 0))
 ## Upgrades are bought with the run's coins, so they are per-run state: saved
 ## in the save file next to skill_tree and cleared by SaveSystem.reset_all()
 ## (New Game, hardcore wipe). The cfg above only mirrors the active run.
@@ -157,7 +156,16 @@ func to_dict() -> Dictionary:
 
 func from_dict(data: Dictionary) -> void:
 	for b in BRANCH_NAMES:
-		_levels[b] = clampi(int(data.get(b, 0)), 0, MAX_LEVEL)
+		_levels[b] = _validated_level(data.get(b, 0))
 	_save()
 	stats_changed.emit()
 	_apply_to_flashlight()
+
+
+
+static func _validated_level(raw: Variant) -> int:
+	if raw is int:
+		return clampi(raw, 0, MAX_LEVEL)
+	if raw is float and is_finite(raw):
+		return int(clampf(raw, 0.0, float(MAX_LEVEL)))
+	return 0

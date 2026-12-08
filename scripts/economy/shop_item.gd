@@ -11,4 +11,6 @@ enum Kind { COIN_PACK, UPGRADE, SKIN, BUNDLE }
 @export var coins_granted: int = 0
 @export var bundle_contents: Array[StringName] = []
 func final_price_coins() -> int:
-	return int(round(price_coins * (1.0 - discount_percent / 100.0)))
+	var price := clampi(price_coins, 0, CoinWallet.MAX_COINS)
+	var discount := clampi(discount_percent, 0, 100)
+	return roundi(price * (1.0 - discount / 100.0))
