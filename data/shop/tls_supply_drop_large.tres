@@ -1,4 +1,6 @@
 [gd_resource type="Resource" script_class="ShopItem" load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/shop/icon_tls_supply_drop_large.webp" id="icon_tex"]
 [ext_resource type="Script" path="res://scripts/economy/shop_item.gd" id="1"]
 [resource]
 script = ExtResource("1")
@@ -8,3 +10,4 @@ display_name = "Substation Reserve"
 description = "Optional reserve coins. No district, upgrade or ending requires this."
 coins_granted = 1200
 sku = "tls_supply_drop_large"
+icon = ExtResource("icon_tex")
