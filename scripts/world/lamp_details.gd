@@ -6,10 +6,10 @@ extends Node3D
 const _CONE := preload("res://shaders/overhaul/volumetric_lantern_cone.gdshader")
 const _HALOS := preload("res://scripts/world/window_halos.gd")
 ## The strength of the cone by power stage (DARK, PARTIAL, STREETS, FULL).
-const STRENGTH_BY_STAGE: Array[float] = [0.0, 0.14, 0.24, 0.36]
+const STRENGTH_BY_STAGE: Array[float] = [0.0, 0.20, 0.32, 0.44]
 ## The cone is a cylinder this wide at the ground and this wide at the lamp head.
-const CONE_FOOT_RADIUS_M: float = 1.35
-const CONE_HEAD_RADIUS_M: float = 0.033
+const CONE_FOOT_RADIUS_M: float = 1.75
+const CONE_HEAD_RADIUS_M: float = 0.045
 
 var _district_id: StringName = &""
 var _cone_mat: ShaderMaterial = null
@@ -40,7 +40,9 @@ func build(district_id: StringName, props: Node) -> void:
 		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(1.0, length, 1.0)), Vector3(head.x, head.y - length * 0.5, head.z)))
 	_cone_mat = ShaderMaterial.new()
 	_cone_mat.shader = _CONE
-	_cone_mat.set_shader_parameter("cone_color", Color(DistrictArchitect11.blueprint(district_id).lamp_hex))
+	var sodium := Color("#e1a33f")
+	var dist_col := Color(DistrictArchitect11.blueprint(district_id).lamp_hex)
+	_cone_mat.set_shader_parameter("cone_color", sodium.lerp(dist_col, 0.25))
 	_cone_mat.render_priority = _HALOS.RENDER_PRIORITY  # sorted after the other transparent objects, as the halos are
 	_cones = MultiMeshInstance3D.new()
 	_cones.name = "LampCones"

@@ -26,13 +26,13 @@ const HYDRANTS: int = 8
 ## Iron covers in the roads round the middle block: the footsteps ring on them and a thread of steam rises from each.
 const MANHOLES: int = 4
 const LAMP_RANGE_M: float = 9.0
-const LAMP_ENERGY: float = 1.4
+const LAMP_ENERGY: float = 2.8
 ## The pool of light under a streetlamp: its diameter, how far toward the block it is moved from the pole, its opacity per power stage (DARK, PARTIAL, STREETS, FULL).
-const POOL_M: float = 6.5
+const POOL_M: float = 8.0
 const POOL_TOWARD_BLOCK_M: float = 1.6
 const POOL_Y: float = 0.095
-const POOL_BY_STAGE: Array[float] = [0.0, 0.05, 0.11, 0.16]
-const REST_POOL_ALPHA: float = 0.22
+const POOL_BY_STAGE: Array[float] = [0.0, 0.24, 0.42, 0.60]
+const REST_POOL_ALPHA: float = 0.34
 ## Ground fog in the four fog districts (the weather of DistrictThemes): three drifting cards over the blocks, off at the Low tier (the depth fog of the environment is enough there).
 const FOG_DISTRICTS: Array[StringName] = [&"warehouses", &"industrial", &"substation", &"power_station"]
 const FOG_SHADER := preload("res://assets/shaders/height_fog_card.gdshader")
@@ -45,9 +45,9 @@ const FOG_BY_STAGE: Array[float] = [0.12, 0.25, 0.35, 0.45]
 const FOG_AT: Array[Vector3] = [Vector3(-14.0, 0.0, -10.0), Vector3(12.0, 0.0, 2.0), Vector3(-4.0, 0.0, 16.0)]
 ## Where the bench stands from the power switch (the switch is at the corner of the middle block and the next).
 const REST_FROM_SWITCH := Vector3(6.0, 0.0, 5.0)
-const BRASS := Color("#c9a24a")
+const BRASS := Color("#e4a740")
 ## The sodium of the lamp light itself (the brass above stays the colour of the pools and the glow).
-const SODIUM := Color("#ffb36a")
+const SODIUM := Color("#f0b550")
 const LITTER_COLORS: Array[Color] = [Color(0.22, 0.23, 0.26), Color(0.30, 0.29, 0.26), Color(0.20, 0.16, 0.09), Color(0.09, 0.09, 0.10)]
 const LEAF_COLORS: Array[Color] = [Color(0.17, 0.15, 0.08), Color(0.12, 0.14, 0.08), Color(0.20, 0.13, 0.07)]
 const CRATE_COLOR := Color(0.22, 0.17, 0.11)
@@ -404,7 +404,7 @@ func _apply_stage(stage: int) -> void:
 	if _fog_mat != null:
 		_fog_mat.set_shader_parameter("alpha", FOG_BY_STAGE[clampi(stage, 0, FOG_BY_STAGE.size() - 1)])
 	var pool: float = POOL_BY_STAGE[clampi(stage, 0, POOL_BY_STAGE.size() - 1)]
-	_pool_mat.set_shader_parameter("strength", pool * 0.36)
+	_pool_mat.set_shader_parameter("strength", pool * 0.72)
 	var pools := get_node_or_null("LampPools") as Node3D
 	if pools != null:
 		pools.visible = pool > 0.0  # a blended quad of opacity 0 still costs its fill

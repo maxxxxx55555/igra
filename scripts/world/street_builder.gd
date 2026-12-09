@@ -150,13 +150,13 @@ func _surface(texture_path: String, tint: Vector3, mean_lum: float, paint: float
 			mat.set_shader_parameter("roughness_tex", load(W2_ASPHALT_ORM))
 			mat.set_shader_parameter("normal_tex", load(W2_ASPHALT_NORMAL))
 			mat.set_shader_parameter("puddle_mask_tex", load(_V2_PUDDLE_MASK))
-			mat.set_shader_parameter("wetness", 0.58)
-			mat.set_shader_parameter("puddle_roughness", 0.11)
-			mat.set_shader_parameter("dry_roughness_floor", 0.84)
+			mat.set_shader_parameter("wetness", 0.62)
+			mat.set_shader_parameter("puddle_roughness", 0.14)
+			mat.set_shader_parameter("dry_roughness_floor", 0.88)
 			mat.set_shader_parameter("normal_strength", 0.78)
 			mat.set_shader_parameter("ripple_strength", 0.012)
-			mat.set_shader_parameter("tint_color", Color(0.56, 0.58, 0.60))
-			mat.set_shader_parameter("night_sky_reflect", Color(0.072, 0.095, 0.104))
+			mat.set_shader_parameter("tint_color", Color(0.68, 0.71, 0.75))
+			mat.set_shader_parameter("night_sky_reflect", Color(0.11, 0.16, 0.23))
 			return mat
 		mat.shader = _PUDDLES_CANON
 		mat.set_shader_parameter("albedo_tex", load(W2_ASPHALT_ALBEDO))
@@ -168,14 +168,14 @@ func _surface(texture_path: String, tint: Vector3, mean_lum: float, paint: float
 		# and the ripple/two-extra-texture ALU of the old version is gone.
 		mat.set_shader_parameter("uv_scale", Vector2(4.0, 4.0))
 		mat.set_shader_parameter("world_puddle_scale", 0.048)
-		mat.set_shader_parameter("wetness", 0.74)
-		mat.set_shader_parameter("puddle_roughness", 0.065)
-		mat.set_shader_parameter("dry_roughness_floor", 0.84)
+		mat.set_shader_parameter("wetness", 0.78)
+		mat.set_shader_parameter("puddle_roughness", 0.12)
+		mat.set_shader_parameter("dry_roughness_floor", 0.88)
 		mat.set_shader_parameter("normal_strength", 0.82)
-		mat.set_shader_parameter("tint_color", Color(0.58, 0.60, 0.62))
-		mat.set_shader_parameter("mist_sky_tint", Color(0.072, 0.095, 0.104))
-		mat.set_shader_parameter("sodium_bounce", Color(0.831, 0.663, 0.306))
-		mat.set_shader_parameter("sodium_bounce_energy", 0.025)
+		mat.set_shader_parameter("tint_color", Color(0.70, 0.73, 0.77))
+		mat.set_shader_parameter("mist_sky_tint", Color(0.11, 0.16, 0.23))
+		mat.set_shader_parameter("sodium_bounce", Color("#d99b38"))
+		mat.set_shader_parameter("sodium_bounce_energy", 0.035)
 		return mat
 	mat.shader = _ROAD
 	var w2_albedo: String = W2_SIDEWALK_ALBEDO if surface < 1.5 else W2_ASPHALT_ALBEDO

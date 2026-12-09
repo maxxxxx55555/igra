@@ -97,19 +97,19 @@ void fragment() {
 	base *= grain * 1.48;
 	base *= mix(1.0, 0.64, ground_damp * 0.72);
 
-	// The cold floor holds panel relief in DARK; sodium rises near street level with power.
-	float lamp = clamp(1.12 - y * 0.070, 0.30, 0.96);
-	vec3 slate = mix(vec3(0.024, 0.059, 0.075), vec3(0.059, 0.075, 0.078), grain);
-	vec3 moon_floor = slate * mix(vec3(1.0), clamp(glow, vec3(0.8), vec3(1.2)), 0.3);
-	vec3 sodium_lift = vec3(0.831, 0.663, 0.306) * lower_warm * clamp(gain - 0.03, 0.0, 0.24) * 0.32;
-	ALBEDO = min(base * keep, vec3(0.52));
+	// Midnight-slate floor holds panel architecture legible in DARK; sodium rises near street level with power.
+	float lamp = clamp(1.16 - y * 0.055, 0.36, 0.98);
+	vec3 slate = mix(vec3(0.014, 0.026, 0.042), vec3(0.036, 0.056, 0.080), grain);
+	vec3 moon_floor = slate * mix(vec3(1.0), clamp(glow, vec3(0.85), vec3(1.18)), 0.28);
+	vec3 sodium_lift = vec3(0.851, 0.608, 0.220) * lower_warm * clamp(gain - 0.04, 0.0, 0.34) * 0.48;
+	ALBEDO = min(base * keep, vec3(0.54));
 	EMISSION = (moon_floor + sodium_lift) * keep * lift * lamp;
 	NORMAL_MAP = texture(facade_nrm, tuv).rgb;
 	NORMAL_MAP_DEPTH = mix(0.45, 0.90, step(0.5, detail));
-	ROUGHNESS = 0.90;
+	ROUGHNESS = 0.92;
 	if (detail > 0.5) {
-		float r_tex = clamp(texture(facade_roughness, tuv).r, 0.62, 0.98);
-		ROUGHNESS = mix(mix(r_tex, 0.53, ground_damp * 0.55), 0.98, flake);
+		float r_tex = clamp(texture(facade_roughness, tuv).r, 0.66, 0.98);
+		ROUGHNESS = mix(mix(r_tex, 0.58, ground_damp * 0.55), 0.98, flake);
 	}
-	SPECULAR = mix(0.22, 0.32, ground_damp) * (1.0 - flake) * step(0.5, detail);
+	SPECULAR = mix(0.18, 0.28, ground_damp) * (1.0 - flake) * step(0.5, detail);
 }

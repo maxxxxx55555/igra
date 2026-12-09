@@ -11,7 +11,14 @@ void vertex() {
 }
 
 void fragment() {
-	float pool = 1.0 - smoothstep(0.0, 1.0, length((UV - 0.5) * 2.0));
-	ALBEDO = v_color.rgb;
-	ALPHA = pool * pool * v_color.a;
+	float radial = length((UV - 0.5) * 2.0);
+	float outer_fade = 1.0 - smoothstep(0.32, 0.96, radial);
+	float inner_ring = smoothstep(0.18, 0.58, radial);
+	float ndotv = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
+	float fresnel = pow(1.0 - ndotv, 1.8);
+	// Warm brass Fresnel rim (#d99b38) without solid white center blobs.
+	vec3 warm_brass = vec3(0.851, 0.608, 0.220);
+	float halo = clamp(outer_fade * (0.18 + 0.82 * inner_ring) * 0.72 + fresnel * outer_fade * 0.35, 0.0, 1.0);
+	ALBEDO = mix(warm_brass, clamp(v_color.rgb, vec3(0.15), vec3(0.95, 0.78, 0.44)), 0.32);
+	ALPHA = clamp(halo * v_color.a * 0.42, 0.0, 0.38);
 }

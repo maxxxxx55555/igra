@@ -42,18 +42,26 @@ void vertex() {
 void fragment() {
 	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec2 p = wp.xz * puddle_scale;
-	float n = vnoise(p) * 0.65 + vnoise(p * 2.7 + 13.7) * 0.35;
-	float puddle = smoothstep(0.75 - wetness * 0.55, 0.85 - wetness * 0.55, n);
-	float ripple = vnoise(wp.xz * 3.0 + vec2(TIME * 0.03, TIME * 0.017));
+	// Dual-scale noise breaks tile repetition across macro puddles and micro ripples.
+	float n_macro = vnoise(p * 0.38 + vec2(17.3, 9.1));
+	float n_mid = vnoise(p);
+	float n_micro = vnoise(p * 2.7 + 13.7);
+	float n = n_macro * 0.34 + n_mid * 0.46 + n_micro * 0.20;
+	float puddle = smoothstep(0.72 - wetness * 0.52, 0.84 - wetness * 0.52, n);
+	float ripple = vnoise(wp.xz * 2.8 + vec2(TIME * 0.03, TIME * 0.017));
 	vec3 N = normalize(NORMAL);
 	vec3 V = normalize(VIEW);
-	float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.0);
-	ALBEDO = puddle_color.rgb;
-	ROUGHNESS = 0.06;
-	ALPHA = puddle * 0.9;
+	float ndotv = clamp(dot(N, V), 0.0, 1.0);
+	float fres = pow(1.0 - ndotv, 2.2);
+	vec3 slate_water = mix(puddle_color.rgb, vec3(0.018, 0.028, 0.044), 0.55);
+	ALBEDO = slate_water;
+	ROUGHNESS = mix(0.145, 0.09, clamp(fres, 0.0, 1.0));
+	SPECULAR = mix(0.45, 0.62, fres);
+	ALPHA = puddle * 0.88;
 	if (reflection_strength > 0.001 && puddle > 0.001) {
-		vec2 suv = SCREEN_UV + (vec2(ripple, vnoise(wp.xz * 3.0 - TIME * 0.021)) - 0.5) * distort * puddle;
+		vec2 suv = SCREEN_UV + (vec2(ripple, vnoise(wp.xz * 2.8 - TIME * 0.021)) - 0.5) * distort * puddle;
 		vec3 refl = texture(screen_tex, clamp(suv, vec2(0.001), vec2(0.999))).rgb;
-		EMISSION = refl * puddle * reflection_strength * (0.35 + 0.65 * fres);
+		vec3 sky_sheen = vec3(0.020, 0.032, 0.048) * (0.25 + 0.75 * fres);
+		EMISSION = (refl * reflection_strength * (0.42 + 0.58 * fres) + sky_sheen) * puddle;
 	}
 }

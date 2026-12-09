@@ -21,9 +21,9 @@ enum State { IDLE, WALK, RUN, STEALTH, CROUCH }
 ## Anti-slop night beam: warm tungsten key, a 54 deg cone and a 26 m reach.
 ## The scene's authored colour/angle/range are overridden here so the look is
 ## owned by code and survives every respawn/upgrade reapply.
-const FLASHLIGHT_COLOR: Color = Color(1.0, 0.902, 0.722, 1.0)  # #ffe6b8
-const FLASHLIGHT_ANGLE: float = 54.0
-const FLASHLIGHT_RANGE: float = 26.0
+const FLASHLIGHT_COLOR: Color = Color(0.98, 0.82, 0.49, 1.0)  # warm tungsten #f0c46c core
+const FLASHLIGHT_ANGLE: float = 42.0
+const FLASHLIGHT_RANGE: float = 32.0
 
 var current_state: State = State.IDLE
 var hp: float:
@@ -199,7 +199,10 @@ func _is_fps_view() -> bool:
 	var cam: Camera3D = vp.get_camera_3d() if vp else null
 	if cam == null:
 		return false
-	return cam.global_position.distance_to(global_position) < 2.5
+	var flag: Variant = cam.get("fps_mode")
+	if flag is bool and bool(flag):
+		return true
+	return cam.global_position.distance_to(global_position) < 2.8
 
 func _setup_cone(force_off: bool) -> void:
 	cone.visible = not force_off
@@ -294,11 +297,12 @@ func _ready() -> void:
 	# battery_capacity, move_speed, inventory_space, light_radius) - every
 	# Continue silently reset them to unboosted base. Reapply here, once,
 	# before stats/hp/stamina/battery below read their now-correct values.
-	_scene_flashlight_energy = flashlight.light_energy
+	_scene_flashlight_energy = maxf(flashlight.light_energy, 44.0)
 	_scene_flashlight_range = FLASHLIGHT_RANGE
 	flashlight.light_color = FLASHLIGHT_COLOR
 	flashlight.spot_angle = FLASHLIGHT_ANGLE
 	flashlight.spot_range = FLASHLIGHT_RANGE
+	flashlight.spot_attenuation = 0.56
 	if SkillTreeManager:
 		SkillTreeManager.reapply_all_effects()
 	# Flashlight upgrades were only applied at purchase, so every respawn or
@@ -1595,6 +1599,7 @@ func refresh_shop_flashlight_upgrades() -> void:
 	if flashlight == null:
 		return
 	_base_flashlight_energy = _scene_flashlight_energy * (1.0 + _flashlight_brightness_bonus) * _shop_flashlight_brightness_mult()
+	flashlight.spot_attenuation = 0.56
 	flashlight.light_energy = _base_flashlight_energy
 
 func apply_flashlight_upgrades(levels: Dictionary) -> void:

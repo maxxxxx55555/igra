@@ -1,11 +1,22 @@
 extends Node
 
+const _SKY_NIGHT := Color("#101924")
+const _AMBIENT_SLATE := Color(0.135, 0.195, 0.275, 1.0)
+const _FOG_CLEAR := Color(0.105, 0.158, 0.228, 1.0)
+const _FOG_RAIN := Color(0.122, 0.175, 0.246, 1.0)
+const _MOON_COLOR := Color(0.55, 0.68, 0.84, 1.0)
+const _AMBIENT_ENERGY_BY_STAGE: Array[float] = [0.68, 0.76, 0.86, 0.96]
+const _MOON_ENERGY_BY_STAGE: Array[float] = [0.85, 0.92, 1.02, 1.15]
+const _FOG_ENERGY_BY_STAGE: Array[float] = [0.85, 0.90, 0.96, 1.05]
+
 var _env: Environment = null
-var _target_fog: Color = Color.BLACK
-var _target_sky: Color = Color.BLACK
-var _target_ambient: Color = Color.BLACK
-var _current_fog: Color = Color.BLACK
-var _lerp_speed: float = 0.8
+var _moon: DirectionalLight3D = null
+var _target_fog: Color = _FOG_CLEAR
+var _target_sky: Color = _SKY_NIGHT
+var _target_ambient: Color = _AMBIENT_SLATE
+var _current_fog: Color = _FOG_CLEAR
+var _district_id: StringName = &""
+var _lerp_speed: float = 1.4
 
 ## BUGS_FOR_CLAUDE #4: docs/REPORT_AUDIO_DETAIL.md T2 delivered 40 per-district
 ## detail beds (30s seamless loops) documenting this script as the consumer,
@@ -49,6 +60,7 @@ func _ready() -> void:
 func _bind_environment() -> void:
 	if not is_inside_tree():
 		return
+	_moon = get_tree().root.get_node_or_null("Main3D/Moon") as DirectionalLight3D
 	var we := get_tree().root.get_node_or_null("Main3D/WorldEnvironment") as WorldEnvironment
 	if we == null:
 		_env = null
@@ -56,10 +68,11 @@ func _bind_environment() -> void:
 	if we.environment != _env:
 		_env = we.environment
 		if _env != null:
-			_current_fog = _env.fog_light_color
-			_target_sky = _env.background_color
-			_target_ambient = _env.ambient_light_color
+			_current_fog = _FOG_CLEAR
+			_target_sky = _SKY_NIGHT
+			_target_ambient = _AMBIENT_SLATE
 			_on_weather(0, "", 0.0, WeatherSystem.rain_strength())
+			_apply_lighting_balance(1.0)
 
 ## The wet-night bed: one loop, one player, on the Ambient bus under the
 ## district detail accents. It is silent until the first input, like the music.
@@ -82,14 +95,20 @@ func _build_wet_night() -> void:
 
 
 func _on_district(id: StringName) -> void:
+	_district_id = id
 	_update_detail_bed(id)
 	if _env == null:
 		return
-	if not DistrictThemes.has(id):
-		return
 	_on_weather(0, "", 0.0, WeatherSystem.rain_strength())
-	_target_sky = Color(0.012, 0.018, 0.024)
-	_target_ambient = Color(0.032, 0.048, 0.060)
+	var theme_amb := _AMBIENT_SLATE
+	var theme_sky := _SKY_NIGHT
+	if DistrictThemes.has(id):
+		var dt := DistrictThemes.get_theme(id)
+		theme_amb = _AMBIENT_SLATE.lerp(dt.get("ambient", _AMBIENT_SLATE) as Color, 0.14)
+		theme_sky = _SKY_NIGHT.lerp(dt.get("sky", _SKY_NIGHT) as Color, 0.18)
+	_target_sky = theme_sky
+	_target_ambient = theme_amb
+	_apply_lighting_balance(1.0)
 
 func _update_detail_bed(id: StringName) -> void:
 	if id == _detail_district:
@@ -122,13 +141,14 @@ func _exit_tree() -> void:
 	if EventBus.district_entered.is_connected(_on_district):
 		EventBus.district_entered.disconnect(_on_district)
 	_env = null
+	_moon = null
 	for player: AudioStreamPlayer in [_wet_night, _detail_player]:
 		if is_instance_valid(player):
 			player.stop()
 			player.stream = null
 
 func _on_weather(_id: int, _name: String, _fog: float, rain: float) -> void:
-	_target_fog = Color(0.025, 0.040, 0.052).lerp(Color(0.032, 0.045, 0.055), clampf(rain, 0.0, 1.0))
+	_target_fog = _FOG_CLEAR.lerp(_FOG_RAIN, clampf(rain, 0.0, 1.0))
 	_sync_wet_night()
 
 func _sync_wet_night() -> void:
@@ -142,6 +162,31 @@ func _sync_wet_night() -> void:
 	if active and not _wet_night.playing:
 		_wet_night.play()
 
+func _current_stage_index() -> int:
+	if _district_id != &"":
+		return clampi(int(PowerGrid.get_stage(_district_id)), 0, 3)
+	return 0
+
+func _apply_lighting_balance(k: float) -> void:
+	if _env == null:
+		return
+	var st: int = _current_stage_index()
+	_current_fog = _current_fog.lerp(_target_fog, k)
+	_env.fog_light_color = _current_fog
+	_env.background_color = _env.background_color.lerp(_target_sky, k)
+	_env.ambient_light_color = _env.ambient_light_color.lerp(_target_ambient, k)
+	_env.ambient_light_energy = lerpf(_env.ambient_light_energy, _AMBIENT_ENERGY_BY_STAGE[st], k)
+	_env.fog_light_energy = lerpf(_env.fog_light_energy, _FOG_ENERGY_BY_STAGE[st], k)
+	_env.fog_sky_affect = 0.88
+	_env.tonemap_exposure = 1.18
+	_env.glow_enabled = true
+	_env.glow_hdr_threshold = 1.40
+	_env.glow_intensity = 0.20
+	_env.glow_bloom = 0.04
+	if _moon != null and is_instance_valid(_moon):
+		_moon.light_color = _MOON_COLOR
+		_moon.light_energy = lerpf(_moon.light_energy, _MOON_ENERGY_BY_STAGE[st], k)
+
 func _process(delta: float) -> void:
 	_bind_environment()
 	_sync_wet_night()
@@ -150,7 +195,4 @@ func _process(delta: float) -> void:
 	if _env == null or not active:
 		return
 	var k: float = 1.0 - exp(-maxf(delta, 0.0) * _lerp_speed)
-	_current_fog = _current_fog.lerp(_target_fog, k)
-	_env.fog_light_color = _current_fog
-	_env.background_color = _env.background_color.lerp(_target_sky, k)
-	_env.ambient_light_color = _env.ambient_light_color.lerp(_target_ambient, k)
+	_apply_lighting_balance(k)

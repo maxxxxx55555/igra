@@ -36,6 +36,7 @@ func _ready() -> void:
 	var piece := get_node_or_null("MeshInstance3D") as MeshInstance3D
 	if piece != null:
 		_Props.dress(piece, "secret")
+		_calm_secret_finish(piece)
 	_refresh_gate()
 	if not EventBus.district_stage_changed.is_connected(_on_stage_changed):
 		EventBus.district_stage_changed.connect(_on_stage_changed)
@@ -51,6 +52,28 @@ func _on_stage_changed(id: StringName, _stage: int) -> void:
 ## Секрет со стадией выше текущей не виден и не берётся: район сначала надо
 ## починить. Гейт живёт в самом объекте, поэтому DistrictLoot раскладывает
 ## всё сразу и не обязан пересобирать район при каждой смене стадии.
+func _calm_secret_finish(piece: MeshInstance3D) -> void:
+	# Replace blown-out white accent with weathered brass + subtle warm rim under streetlights.
+	var surf_count: int = piece.mesh.get_surface_count() if piece.mesh != null else 0
+	for s in range(surf_count):
+		var src := piece.get_active_material(s)
+		if src is StandardMaterial3D:
+			var m := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+			var lum: float = m.albedo_color.get_luminance()
+			if lum > 0.45 or (m.emission_enabled and m.emission_energy_multiplier > 0.6):
+				m.albedo_color = Color(0.52, 0.39, 0.16, 1.0)
+				m.metallic = 0.55
+				m.roughness = 0.48
+				m.emission_enabled = true
+				m.emission = Color("#d99b38")
+				m.emission_energy_multiplier = 0.28
+			piece.set_surface_override_material(s, m)
+	if surf_count > 0:
+		var rim := ShaderMaterial.new()
+		rim.shader = preload("res://assets/shaders/pickup_glow.gdshader")
+		piece.material_overlay = rim
+
+
 func _refresh_gate() -> void:
 	visible = can_interact()
 

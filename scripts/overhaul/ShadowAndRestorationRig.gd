@@ -21,7 +21,7 @@ static func configure_mobile_shadows(flashlight: SpotLight3D, key_moon: Directio
 		flashlight.shadow_bias = 0.035
 		flashlight.shadow_normal_bias = 1.4
 		flashlight.shadow_blur = 1.5
-		flashlight.spot_attenuation = 1.15
+		flashlight.spot_attenuation = 0.72
 	if key_moon != null and is_instance_valid(key_moon):
 		key_moon.shadow_enabled = true
 		key_moon.shadow_caster_mask = ALL_CASTER_LAYERS
@@ -57,9 +57,10 @@ static func apply_restoration_stage(stage_0_to_3: int, streetlamps: Array, world
 			(lamp as Light3D).visible = on
 	if world_env != null and world_env.environment != null:
 		var env: Environment = world_env.environment
-		env.ambient_light_color = Color(0.032, 0.048, 0.060, 1.0)
-		env.ambient_light_energy = [0.06, 0.06, 0.09, 0.14][s]
-		env.fog_light_color = Color(0.025, 0.040, 0.052, 1.0)
-		env.fog_light_energy = [0.14, 0.14, 0.14, 0.14][s]
-		env.fog_density = [0.020, 0.017, 0.014, 0.012][s]
+		env.background_color = Color(0.063, 0.098, 0.141, 1.0)
+		env.ambient_light_color = Color(0.115, 0.168, 0.238, 1.0)
+		env.ambient_light_energy = [0.42, 0.48, 0.56, 0.65][s]
+		env.fog_light_color = Color(0.088, 0.134, 0.190, 1.0)
+		env.fog_light_energy = [0.56, 0.60, 0.66, 0.72][s]
+		env.fog_density = [0.016, 0.014, 0.012, 0.011][s]
 	return lit_fraction * 100.0

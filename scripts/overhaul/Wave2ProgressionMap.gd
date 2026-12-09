@@ -28,17 +28,17 @@ const TOTAL_DISTRICTS: int = 11
 const FOG_GRID_RES: int = 128
 
 const CITY_NODE_UV: Array[Vector2] = [
-	Vector2(0.14, 0.22),
-	Vector2(0.27, 0.35),
-	Vector2(0.18, 0.58),
-	Vector2(0.39, 0.20),
-	Vector2(0.43, 0.49),
-	Vector2(0.35, 0.75),
-	Vector2(0.57, 0.61),
-	Vector2(0.62, 0.26),
-	Vector2(0.76, 0.41),
-	Vector2(0.72, 0.75),
-	Vector2(0.86, 0.60),
+	Vector2(0.11, 0.22),
+	Vector2(0.24, 0.42),
+	Vector2(0.15, 0.72),
+	Vector2(0.41, 0.18),
+	Vector2(0.44, 0.50),
+	Vector2(0.35, 0.76),
+	Vector2(0.58, 0.67),
+	Vector2(0.64, 0.24),
+	Vector2(0.77, 0.39),
+	Vector2(0.73, 0.76),
+	Vector2(0.88, 0.56),
 ]
 
 var _world_min: Vector2 = Vector2(-60.0, -60.0)
@@ -385,25 +385,37 @@ func _build_ui() -> void:
 
 
 func _build_bonus_controls(parent: VBoxContainer) -> void:
-	var tray := PanelContainer.new()
-	tray.add_theme_stylebox_override("panel", _make_panel_box(COL_BG_DARK, COL_BRONZE, 1, 2))
-	parent.add_child(tray)
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 10)
-	tray.add_child(actions)
+	var strip := PanelContainer.new()
+	strip.name = "MapFooterStrip"
+	var strip_sb := StyleBoxFlat.new()
+	strip_sb.bg_color = Color("#0d1217")
+	strip_sb.border_color = Color("#2e353f")
+	strip_sb.border_width_top = 1
+	strip_sb.border_width_left = 0
+	strip_sb.border_width_right = 0
+	strip_sb.border_width_bottom = 0
+	strip_sb.content_margin_left = 14.0
+	strip_sb.content_margin_right = 14.0
+	strip_sb.content_margin_top = 10.0
+	strip_sb.content_margin_bottom = 10.0
+	strip.add_theme_stylebox_override("panel", strip_sb)
+	parent.add_child(strip)
 
-	_supply_button = _make_action_btn(0.0, 56.0)
-	_supply_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 12)
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	strip.add_child(actions)
+
+	_supply_button = _make_docked_supply_btn(240.0, 46.0)
 	_supply_button.pressed.connect(_claim_supply)
 	actions.add_child(_supply_button)
 
-	_ad_button = _make_action_btn(0.0, 56.0)
-	_ad_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ad_button = _make_docked_supply_btn(200.0, 46.0)
 	_ad_button.pressed.connect(_watch_ad)
 	_ad_button.hide()
 	actions.add_child(_ad_button)
 
-	_ad_privacy_button = _make_action_btn(0.0, 56.0)
+	_ad_privacy_button = _make_docked_supply_btn(130.0, 46.0)
 	_ad_privacy_button.pressed.connect(MapBonuses.show_privacy_options)
 	_ad_privacy_button.hide()
 	actions.add_child(_ad_privacy_button)
@@ -412,6 +424,55 @@ func _build_bonus_controls(parent: VBoxContainer) -> void:
 	_bonus_poll.wait_time = 1.0
 	_bonus_poll.timeout.connect(_refresh_bonus_controls)
 	add_child(_bonus_poll)
+
+
+func _make_docked_supply_btn(min_w: float, min_h: float) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(min_w, maxf(44.0, min_h))
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_override("font", ThemeProvider.heading_font())
+	b.add_theme_font_size_override("font_size", 15)
+	b.add_theme_color_override("font_color", Color("#f0c46c"))
+	b.add_theme_color_override("font_hover_color", Color("#ffe4a3"))
+	b.add_theme_color_override("font_pressed_color", Color("#fff2cc"))
+	b.add_theme_color_override("font_disabled_color", Color("#73818e"))
+
+	var norm := _make_clean_btn_box(Color("#191e24"), Color("#c99236"), 1, 2)
+	var hov := _make_clean_btn_box(Color("#25292e"), Color("#f0c46c"), 1, 2)
+	var prs := _make_clean_btn_box(Color("#302d24"), Color("#f0c46c"), 2, 2)
+	var dis := _make_clean_btn_box(Color("#12181f"), Color("#2e353f"), 1, 2)
+	b.add_theme_stylebox_override("normal", norm)
+	b.add_theme_stylebox_override("hover", hov)
+	b.add_theme_stylebox_override("pressed", prs)
+	b.add_theme_stylebox_override("disabled", dis)
+	b.add_theme_stylebox_override("focus", norm)
+	return b
+
+
+func _make_clean_btn_box(bg: Color, border: Color, border_w: int, radius: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.border_width_left = border_w
+	sb.border_width_top = border_w
+	sb.border_width_right = border_w
+	sb.border_width_bottom = border_w
+	sb.corner_radius_top_left = radius
+	sb.corner_radius_top_right = radius
+	sb.corner_radius_bottom_left = radius
+	sb.corner_radius_bottom_right = radius
+	sb.content_margin_left = 18.0
+	sb.content_margin_right = 18.0
+	sb.content_margin_top = 8.0
+	sb.content_margin_bottom = 8.0
+	return sb
+
+
+func _is_ad_free_owned() -> bool:
+	var bs := get_node_or_null("/root/BillingService")
+	if bs != null and bs.has_method("is_ad_free"):
+		return bool(bs.call("is_ad_free"))
+	return false
 
 
 func _on_language_changed(_language: String) -> void:
@@ -431,7 +492,8 @@ func _refresh_bonus_controls() -> void:
 	else:
 		_supply_button.text = LocalizationManager.tf("MAP_SUPPLY_CLAIM", [MapBonuses.supply_coins()])
 
-	var ad_online := MapBonuses.online_offer()
+	var ad_free := _is_ad_free_owned()
+	var ad_online := (not ad_free) and MapBonuses.online_offer()
 	var slots := MapBonuses.ad_slots() if ad_online else 0
 	var pending := MapBonuses.ad_in_progress()
 	_ad_button.visible = ad_online
@@ -443,7 +505,7 @@ func _refresh_bonus_controls() -> void:
 	else:
 		_ad_button.text = LocalizationManager.tf("MAP_AD_WATCH", [MapBonuses.ad_coins(), slots])
 	_ad_privacy_button.text = LocalizationManager.t("MAP_AD_PRIVACY")
-	_ad_privacy_button.visible = MapBonuses.privacy_options_available()
+	_ad_privacy_button.visible = (not ad_free) and MapBonuses.privacy_options_available()
 	_ad_privacy_button.disabled = pending
 
 
@@ -649,7 +711,150 @@ func _draw_district_fog_view(canvas: Control, rect: Rect2, is_mini: bool) -> voi
 			var ctr := charted.get_center()
 			bounds = Rect2(ctr - Vector2.ONE * (span * 0.5), Vector2.ONE * span)
 	var pose := Vector3(position_xz.x, _player_yaw, position_xz.y) if _has_player_pose else Vector3.INF
-	_blueprint.draw(canvas, rect, bounds, 1.0 if is_mini else _zoom, Vector2.ZERO if is_mini else _pan, pose)
+	if is_mini:
+		_blueprint.draw(canvas, rect, bounds, 1.0, Vector2.ZERO, pose)
+		return
+	_draw_architectural_district_blueprint(canvas, rect, bounds, position_xz, origin)
+
+
+func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds: Rect2, player_local_xz: Vector2, origin: Vector3) -> void:
+	var mono: Font = ThemeProvider.mono_font() if ThemeProvider != null else ThemeProvider.heading_font()
+	OrganicCityMapRenderer.survey_sheet(canvas, rect, mono)
+	if bounds.size.x <= 0.1 or bounds.size.y <= 0.1:
+		return
+
+	var base_scale: float = minf(rect.size.x / bounds.size.x, rect.size.y / bounds.size.y) * _zoom
+	var world_ctr: Vector2 = bounds.get_center()
+	var view_ctr: Vector2 = rect.get_center() + _pan
+	var to_px := func(wxz: Vector2) -> Vector2:
+		return view_ctr + (wxz - world_ctr) * base_scale
+
+	# 1. Architectural sub-grid in 6m world intervals inside the survey viewport
+	var grid_m: float = 6.0 if base_scale * 6.0 >= 14.0 else 12.0
+	var vis_half: Vector2 = rect.size / maxf(base_scale, 0.01) * 0.5 + Vector2.ONE * grid_m
+	var gx_start: float = floorf((world_ctr.x - vis_half.x - _pan.x / maxf(base_scale, 0.01)) / grid_m) * grid_m
+	var gx_end: float = ceilf((world_ctr.x + vis_half.x - _pan.x / maxf(base_scale, 0.01)) / grid_m) * grid_m
+	var gz_start: float = floorf((world_ctr.y - vis_half.y - _pan.y / maxf(base_scale, 0.01)) / grid_m) * grid_m
+	var gz_end: float = ceilf((world_ctr.y + vis_half.y - _pan.y / maxf(base_scale, 0.01)) / grid_m) * grid_m
+	var gx: float = gx_start
+	while gx <= gx_end:
+		var p0: Vector2 = to_px.call(Vector2(gx, gz_start))
+		var p1: Vector2 = to_px.call(Vector2(gx, gz_end))
+		canvas.draw_line(Vector2(p0.x, rect.position.y), Vector2(p1.x, rect.end.y), Color("#132330", 0.55), 1.0)
+		gx += grid_m
+	var gz: float = gz_start
+	while gz <= gz_end:
+		var q0: Vector2 = to_px.call(Vector2(gx_start, gz))
+		var q1: Vector2 = to_px.call(Vector2(gx_end, gz))
+		canvas.draw_line(Vector2(rect.position.x, q0.y), Vector2(rect.end.x, q1.y), Color("#132330", 0.55), 1.0)
+		gz += grid_m
+
+	# 2. Smooth contiguous charted recon zone (row-merged orthogonal architectural wash, zero inner grid seams)
+	var cells: Dictionary = Cartography.charted_cells(String(DistrictManager.current_district))
+	var charted_rects: Array[Rect2] = []
+	var rows_x: Dictionary = {}
+	for cell: Vector2i in cells:
+		var cell_world := Vector2(cell) * Cartography.CELL
+		charted_rects.append(Rect2(cell_world - Vector2.ONE * 4.0, Vector2.ONE * (Cartography.CELL + 8.0)))
+		if not rows_x.has(cell.y):
+			rows_x[cell.y] = []
+		(rows_x[cell.y] as Array).append(cell.x)
+	for row_y: int in rows_x:
+		var xs: Array = rows_x[row_y]
+		xs.sort()
+		var run_start: int = int(xs[0])
+		var run_end: int = run_start
+		for xi in range(1, xs.size() + 1):
+			var cur: int = int(xs[xi]) if xi < xs.size() else -999999
+			if xi < xs.size() and cur == run_end + 1:
+				run_end = cur
+			else:
+				var w_tl := Vector2(float(run_start), float(row_y)) * Cartography.CELL
+				var w_br := Vector2(float(run_end + 1), float(row_y + 1)) * Cartography.CELL
+				var p0: Vector2 = to_px.call(w_tl)
+				var p1: Vector2 = to_px.call(w_br)
+				var span_px := Rect2(p0, p1 - p0).abs()
+				span_px.size.y += 0.6
+				canvas.draw_rect(span_px, Color("#0f1f2d", 0.90), true)
+				if xi < xs.size():
+					run_start = cur
+					run_end = cur
+	if _has_player_pose:
+		charted_rects.append(Rect2(player_local_xz - Vector2.ONE * 16.0, Vector2.ONE * 32.0))
+		var pp: Vector2 = to_px.call(player_local_xz)
+		canvas.draw_circle(pp, maxf(13.0 * base_scale, 26.0), Color("#142838", 0.24))
+
+	# 3. Cross-hatched revealed walls & architectural footprints (ONLY inside revealed territory)
+	for b_world: Rect2 in _buildings:
+		var b_local := Rect2(b_world.position - Vector2(origin.x, origin.z), b_world.size)
+		var revealed := false
+		for cr: Rect2 in charted_rects:
+			if b_local.intersects(cr):
+				revealed = true
+				break
+		if not revealed:
+			continue
+		var tl: Vector2 = to_px.call(b_local.position)
+		var br: Vector2 = to_px.call(b_local.end)
+		var sr := Rect2(tl, br - tl).abs()
+		if sr.size.x < 2.0 or sr.size.y < 2.0:
+			continue
+		canvas.draw_rect(sr, Color("#0b151e", 0.92), true)
+		_draw_crosshatch_rect(canvas, sr, Color("#273e4f", 0.68), clampf(minf(sr.size.x, sr.size.y) * 0.22, 6.0, 12.0))
+		canvas.draw_rect(sr, Color("#4b6a7d", 0.92), false, 1.4)
+
+	# 4. Soft radial warm amber halos for lit streetlamps (strictly 0 enemy / 0 item markers)
+	for lamp_world: Vector2 in _lit_lamps:
+		var lp: Vector2 = to_px.call(lamp_world - Vector2(origin.x, origin.z))
+		var r_outer: float = clampf(9.0 * base_scale, 16.0, 68.0)
+		canvas.draw_circle(lp, r_outer, Color("#d99b38", 0.09))
+		canvas.draw_circle(lp, r_outer * 0.62, Color("#d99b38", 0.16))
+		canvas.draw_circle(lp, r_outer * 0.28, Color("#f0c46c", 0.28))
+		canvas.draw_circle(lp, 3.0, Color("#f0c46c", 0.95))
+
+	# 5. Player vision cone wedge + crisp directional chevron
+	if _has_player_pose:
+		var p_px: Vector2 = to_px.call(player_local_xz)
+		var fwd := Vector2(-sin(_player_yaw), -cos(_player_yaw)).normalized()
+		var base_ang: float = fwd.angle()
+		var beam_len: float = clampf(16.0 * base_scale, 28.0, 96.0)
+		var spread: float = deg_to_rad(23.0)
+		for layer_i in [1.0, 0.68, 0.40]:
+			var fan := PackedVector2Array([p_px])
+			for s_i in 11:
+				var t: float = float(s_i) / 10.0
+				var ang: float = base_ang - spread + t * (spread * 2.0)
+				fan.append(p_px + Vector2.from_angle(ang) * (beam_len * float(layer_i)))
+			canvas.draw_colored_polygon(fan, Color("#f0c46c", 0.08 + 0.06 * (1.0 - float(layer_i))))
+		var left_v := fwd.rotated(-2.35) * 7.5
+		var right_v := fwd.rotated(2.35) * 7.5
+		var chevron := PackedVector2Array([p_px + fwd * 10.0, p_px + right_v, p_px + fwd * 2.5, p_px + left_v])
+		canvas.draw_colored_polygon(chevron, Color("#f0c46c"))
+		canvas.draw_polyline(PackedVector2Array([chevron[0], chevron[1], chevron[2], chevron[3], chevron[0]]), Color("#091017"), 1.2, true)
+
+	# 6. Blueprint compass & scale bar (10m) in bottom-left
+	var bar_m: float = 10.0
+	var bar_px: float = clampf(bar_m * base_scale, 28.0, 110.0)
+	var bar_p := Vector2(rect.position.x + 18.0, rect.end.y - 16.0)
+	canvas.draw_line(bar_p, bar_p + Vector2(bar_px, 0.0), Color("#6a8394"), 1.5, true)
+	canvas.draw_line(bar_p + Vector2(0.0, -4.0), bar_p + Vector2(0.0, 4.0), Color("#6a8394"), 1.5, true)
+	canvas.draw_line(bar_p + Vector2(bar_px, -4.0), bar_p + Vector2(bar_px, 4.0), Color("#6a8394"), 1.5, true)
+	if mono != null:
+		canvas.draw_string(mono, bar_p + Vector2(bar_px + 6.0, 4.0), "10m", HORIZONTAL_ALIGNMENT_LEFT, 48.0, 10, Color("#748694"))
+	canvas.draw_rect(rect, Color("#2e353f", 0.85), false, 1.0)
+
+
+func _draw_crosshatch_rect(canvas: CanvasItem, r: Rect2, col: Color, step: float) -> void:
+	var span: float = r.size.x + r.size.y
+	var d: float = step * 0.5
+	while d < span:
+		var x0: float = clampf(r.position.x + d, r.position.x, r.end.x)
+		var y0: float = r.position.y + maxf(0.0, d - r.size.x)
+		var x1: float = r.position.x + maxf(0.0, d - r.size.y)
+		var y1: float = clampf(r.position.y + d, r.position.y, r.end.y)
+		if (x0 - x1) > 1.0 or (y1 - y0) > 1.0:
+			canvas.draw_line(Vector2(x0, y0), Vector2(x1, y1), col, 1.0, true)
+		d += step
 
 
 func _draw_city_progression_view(canvas: Control, rect: Rect2) -> void:
