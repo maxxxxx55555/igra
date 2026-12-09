@@ -39,7 +39,7 @@ EXCLUDE_DIRS = {
     ".git", ".godot", ".import", "_backup_raw_media",
     "_chat_upload_batches", "builds", "build", "export", "addons",
 }
-UI_OR_TRIM_RE = re.compile(r"(?i)(^|/)(ui|hud|icons?|menus?|screens?|fonts?|atlas|trim|sky|env|terrain|splash|title|banner)")
+UI_OR_TRIM_RE = re.compile(r"(?i)(^|/)(ui|hud|icons?|menus?|screens?|fonts?|atlas|trim|sky|env|terrain|splash|title|banner|onboard(?:ing)?|onboard_v2)")
 MUSIC_NAME_RE = re.compile(r"(?i)(music|bgm|ost|theme|ambient|ambience|nocturne|loop|tension)")
 REF_EXTS = {".tscn", ".tres", ".gd", ".cfg", ".json", ".godot"}
 

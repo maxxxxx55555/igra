@@ -373,7 +373,7 @@ ENC_STAT_STATUS,Status,Статус
 ENC_STAT_WEAKNESS,Weakness,Уязвимость
 ENDING_DARK_DESC,"The grid was never restored. The city sinks into endless night, and you become part of it.",Сеть не восстановлена. Город погружается в вечную ночь — и вы становитесь её частью.
 ENDING_DARK_TITLE,Darkness,Тьма
-ENDING_DISMISS,[ESC] / [TAP],[ESC] / [КОСНИТЕСЬ ЭКРАНА]
+ENDING_DISMISS,[ESC] / [TAP],[ESC] / [КОСНИТЕСЬ]
 ENDING_HOPE_DESC,"The city shines again, but the truth about the disaster stayed in the dark.","Город снова горит, но правда о катастрофе так и осталась в темноте."
 ENDING_HOPE_TITLE,Hope,Надежда
 ENDING_LIGHT_DESC,"All 11 districts restored, every document found. The generators are running and the city lights up. The radio says: “Thank you.”","Все 11 районов восстановлены, все документы собраны. Генераторы запущены, город озаряется. По радио доносится: «Спасибо»."
@@ -1746,6 +1746,6 @@ MAP_AD_WATCH,Watch ad · +%d coins (%d left),Смотреть рекламу · 
 MAP_AD_PRIVACY,Ad privacy,Настройки рекламы
 MAP_BONUS_CREDITED,Bonus credited · +%d coins,Начислено · +%d монет
 SHOP_ITEM_TLS_SUPPORTER_LANTERN,Patron of the Grid,Хранитель Фонаря
-SHOP_ITEM_TLS_REMOVE_AD_PROMPTS,Quiet City Pass,Тихий город (Без рекламы)
+SHOP_ITEM_TLS_REMOVE_AD_PROMPTS,Quiet City Pass,Тихий город без рекламы
 SHOP_ITEM_TLS_SUPPLY_DROP_SMALL,Emergency Cell Cache,Аварийный запас (+400)
 SHOP_ITEM_TLS_SUPPLY_DROP_LARGE,Substation Reserve,Резерв подстанции (+1200)

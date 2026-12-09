@@ -15,7 +15,7 @@ const TOUCH_REF_DP_WIDTH: float = 411.0  # 1080 px at 420 dpi: the density the 4
 ## The LOG toggle (toast_manager.gd) and the Map button (hud_3d.gd) share one row under the stat panel; both
 ## position from this single helper so the safe-area inset is computed once and never added twice on a resize.
 const LOG_MAP_ROW_X: float = 16.0
-const LOG_MAP_ROW_TOP: float = 290.0
+const LOG_MAP_ROW_TOP: float = 76.0
 
 static func min_touch() -> float:
 	if not OS.has_feature("mobile"):

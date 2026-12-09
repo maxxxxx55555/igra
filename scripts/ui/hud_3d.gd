@@ -1077,7 +1077,7 @@ func _add_status_backing() -> void:
 	# Unslop: one theme glass panel, no 1 px frame around the status stack.
 	backing.add_theme_stylebox_override("panel", UnslopVisualTheme.make_glass_panel())
 	backing.position = Vector2(8.0, 8.0)
-	backing.size = Vector2(300.0, 92.0)  # ends between the visibility bar and the noise caption: at 104 its edge crossed that caption
+	backing.size = Vector2(232.0, 62.0)  # tight to Battery + Visibility only: no empty lower panel, no clipped icon
 	add_child(backing)
 	move_child(backing, top_left.get_index())
 

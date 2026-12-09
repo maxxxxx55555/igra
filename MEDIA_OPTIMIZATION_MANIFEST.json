@@ -23,9 +23,9 @@
     "audio_total": 235,
     "audio_failed": 0,
     "audio_refs_updated_files": 0,
-    "textures_total": 661,
+    "textures_total": 665,
     "textures_failed": 0,
-    "total_media_mb": 34.64
+    "total_media_mb": 34.84
   },
   "audio": [
     {
@@ -7287,48 +7287,48 @@
     },
     {
       "file": "assets/textures/onboard_v2/onboard_01_spawn_256x144.webp",
-      "dimensions": "256x144",
-      "max_edge": 512,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "01e6681b530caab40dbb6dcdaaf1ae6f249f5a2dea88cc5103142da95225a305",
+      "dimensions": "1024x576",
+      "max_edge": 1024,
+      "before_kb": 64.7,
+      "after_kb": 64.7,
+      "sha256": "06991ebcab16a4849b48398855ab43484515708b54e54da76bfa7b085c1801f9",
       "pass": true,
       "errors": []
     },
     {
       "file": "assets/textures/onboard_v2/onboard_02_light_256x144.webp",
-      "dimensions": "256x144",
-      "max_edge": 512,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "c412e90291d6f6d4cb47cf0c7e7f793c52ead52b005dd19f28d883a45274df00",
+      "dimensions": "1024x576",
+      "max_edge": 1024,
+      "before_kb": 37.3,
+      "after_kb": 37.3,
+      "sha256": "dbf00924a0cdf2e344390c8babf69adaf157a047d7d44be9ecd7783ccebe9feb",
       "pass": true,
       "errors": []
     },
     {
       "file": "assets/textures/onboard_v2/onboard_03_streetlight_256x144.webp",
-      "dimensions": "256x144",
-      "max_edge": 512,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "42ea2cdf3b863de596763b4e56eb1fb68590ca50521428846f1d2557b139c4da",
+      "dimensions": "1024x576",
+      "max_edge": 1024,
+      "before_kb": 38.0,
+      "after_kb": 38.0,
+      "sha256": "a058e8d00771229401acdee8e440063263d88df2184fe3db98045870a2b3a2ea",
       "pass": true,
       "errors": []
     },
     {
       "file": "assets/textures/onboard_v2/onboard_04_district_256x144.webp",
-      "dimensions": "256x144",
-      "max_edge": 512,
-      "before_kb": 1.4,
-      "after_kb": 1.4,
-      "sha256": "213c757d9572997be0c1b12f7e4dbd534394be11752fc93ad1020a2de41fbcfd",
+      "dimensions": "1024x576",
+      "max_edge": 1024,
+      "before_kb": 39.0,
+      "after_kb": 39.0,
+      "sha256": "2b47bd252476af6fabfc61bdc319daaf2c8dc1a0a046436221206b19b4da3be4",
       "pass": true,
       "errors": []
     },
     {
       "file": "assets/textures/onboard_v2/onboard_05_light_cone_1024x576.webp",
       "dimensions": "512x288",
-      "max_edge": 512,
+      "max_edge": 1024,
       "before_kb": 1.8,
       "after_kb": 1.8,
       "sha256": "ae49b8b276abaaaad01558cc91aef4bec949fefd0abc694c32d97f964b789861",
@@ -7338,7 +7338,7 @@
     {
       "file": "assets/textures/onboard_v2/onboard_06_cable_box_1024x576.webp",
       "dimensions": "512x288",
-      "max_edge": 512,
+      "max_edge": 1024,
       "before_kb": 2.6,
       "after_kb": 2.6,
       "sha256": "56952d9abcbfd8b3a4fcf28b4c8276d6c277377c35dbd68d7b49dc9a29450055",
@@ -7348,7 +7348,7 @@
     {
       "file": "assets/textures/onboard_v2/onboard_07_crouch_hunter_1024x576.webp",
       "dimensions": "512x288",
-      "max_edge": 512,
+      "max_edge": 1024,
       "before_kb": 1.4,
       "after_kb": 1.4,
       "sha256": "02cc166ca2bbe7553b3c5077e1e5dd6c1263afdc88d82ee55f5c1a548ebfaf64",
@@ -8122,6 +8122,46 @@
       "before_kb": 78.3,
       "after_kb": 78.3,
       "sha256": "6078dbdd197774b80770b7c14703c01c9fc6eb540454ac81e096208d49774640",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/shop/icon_tls_remove_ad_prompts.webp",
+      "dimensions": "256x256",
+      "max_edge": 1024,
+      "before_kb": 6.9,
+      "after_kb": 6.9,
+      "sha256": "cdca3d44efbc94c357c1772897ac5fafb8feaed6c2b573655baae71ed73e530a",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/shop/icon_tls_supply_drop_large.webp",
+      "dimensions": "256x256",
+      "max_edge": 1024,
+      "before_kb": 9.2,
+      "after_kb": 9.2,
+      "sha256": "96c28ddbb407e5a3911a41873dc9b987651d1eb7eb18393ac14d791a8cb7c418",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/shop/icon_tls_supply_drop_small.webp",
+      "dimensions": "256x256",
+      "max_edge": 1024,
+      "before_kb": 6.0,
+      "after_kb": 6.0,
+      "sha256": "b193a3fb5bcc24cb0184892f83fb1a3899276c14b6e76fe5cda624f4e422800c",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/shop/icon_tls_supporter_lantern.webp",
+      "dimensions": "256x256",
+      "max_edge": 1024,
+      "before_kb": 5.5,
+      "after_kb": 5.5,
+      "sha256": "2fa33e81c34ad651a81e7944921798c46172db31de15abe90705f254e5d11147",
       "pass": true,
       "errors": []
     },

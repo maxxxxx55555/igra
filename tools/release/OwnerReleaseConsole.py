@@ -441,6 +441,142 @@ def build_gui() -> None:
     root.mainloop()
 
 
+def _web_page(lang: str, state: dict) -> str:
+    """Zero-dependency Nocturnal Sodium-Amber fallback served on 127.0.0.1."""
+    t = TEXT[lang]
+    checks = "".join(
+        '<label class="check"><input type="checkbox" data-i="{i}" {done}> <span>{n}. {txt}</span></label>'.format(
+            i=i, done="checked" if i in state.get("checks", []) else "", n=i + 1, txt=txt)
+        for i, txt in enumerate(CHECKS))
+    return """<!doctype html><html lang="{lang}"><head><meta charset="utf-8">
+<title>{title}</title><style>
+:root{{--coal:{coal};--slate:{slate};--elev:{elev};--border:{border};--brass:{brass};--tungsten:{tungsten};--ink:{ink};--muted:{muted};}}
+*{{box-sizing:border-box}}body{{margin:0;background:var(--coal);color:var(--ink);font:14px 'Segoe UI',system-ui,sans-serif}}
+header{{background:var(--slate);border-bottom:1px solid var(--brass);padding:18px 26px}}
+h1{{margin:0;font-size:19px;color:var(--tungsten);letter-spacing:.06em}}
+main{{max-width:1080px;margin:22px auto;padding:0 18px 60px}}
+.grid{{display:grid;grid-template-columns:1fr 1fr;gap:16px}}
+section{{background:var(--elev);border:1px solid var(--border);border-radius:8px;padding:16px 18px}}
+h2{{margin:0 0 12px;font-size:14px;color:var(--brass);text-transform:uppercase;letter-spacing:.1em}}
+a{{color:var(--tungsten)}}button{{background:var(--slate);color:var(--ink);border:1px solid var(--brass);border-radius:5px;padding:8px 13px;cursor:pointer;margin:3px 4px 3px 0}}
+button:hover{{background:var(--brass);color:var(--coal)}}input[type=text]{{width:100%;background:var(--coal);color:var(--ink);border:1px solid var(--border);border-radius:4px;padding:8px;margin:3px 0 9px;font:12px Consolas,monospace}}
+label.check{{display:block;padding:4px 0;color:var(--muted)}}label.check span{{color:var(--ink)}}
+pre{{background:var(--coal);border:1px solid var(--border);border-radius:5px;padding:10px;overflow:auto;max-height:190px;color:var(--ink);font:12px Consolas,monospace;white-space:pre-wrap}}
+code{{color:var(--tungsten)}}.ok{{color:var(--safe)}}.err{{color:var(--alert)}}
+footer{{text-align:center;color:var(--muted);padding:18px;font-size:12px}}
+@media(max-width:760px){{.grid{{grid-template-columns:1fr}}}}
+</style></head><body>
+<header><h1>{title}</h1></header><main><div class="grid">
+<section><h2>{reg}</h2><div id="checks">{checks}</div>
+<p><a href="{play}" target="_blank">{play_l}</a> &nbsp; <a href="{admob}" target="_blank">{admob_l}</a> &nbsp; <a href="{privacy}" target="_blank">{privacy_l}</a></p>
+<button onclick="copyText(skuText)">{copy_skus}</button><button onclick="copyText(safetyText)">{copy_safety}</button><button onclick="copyText(adsText)">{copy_ads}</button>
+</section>
+<section><h2>{ids}</h2><label>AdMob App ID<input type="text" id="app" value="{app}"></label>
+<label>Rewarded Unit ID<input type="text" id="unit" value="{unit}"></label>
+<label><input type="radio" name="mode" value="demo" {demo_checked}> TEST DEMO &nbsp; <input type="radio" name="mode" value="live" {live_checked}> LIVE PRODUCTION</label>
+<button onclick="post('verify')">{verify}</button><button onclick="post('apply')">{apply}</button>
+</section>
+<section><h2>{sign}</h2><p>{sku_table}</p><pre>{sign_cmd}\n{adb_cmd}</pre>
+<p style="color:var(--muted)">Secrets stay in child-process environment variables only. No passwords are stored by this console.</p></section>
+<section><h2>{log}</h2><pre id="log">Ready. Local-only console on 127.0.0.1.</pre></section>
+</div></main><footer>The Last Streetlight v2.0.0 &middot; com.maxsimkasky.laststreetlight &middot; local-only</footer>
+<script>
+const skuText={sku_js},safetyText={safety_js},adsText={ads_js};
+const log=document.getElementById('log');
+function show(s){{log.textContent=s}}
+function esc(s){{return String(s).replace(/[&<>]/g,c=>({{'&':'&amp;','<':'&lt;','>':'&gt;'}})[c])}}
+function copyText(s){{navigator.clipboard.writeText(s).then(()=>show('Copied to clipboard.'),()=>show(s))}}
+async function post(action){{
+ const mode=document.querySelector('input[name=mode]:checked').value;
+ const body={{action:action,app:document.getElementById('app').value.trim(),unit:document.getElementById('unit').value.trim(),mode:mode}};
+ const r=await fetch('/api',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(body)}});
+ const j=await r.json();show((j.ok?'OK: ':'ERROR: ')+j.message);
+}}
+document.querySelectorAll('input[data-i]').forEach(c=>c.addEventListener('change',()=>fetch('/api',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{action:'check',i:Number(c.dataset.i),done:c.checked}})}})));
+</script></body></html>""".format(
+        lang=lang, title=t["title"], coal=COLOR["coal"], slate=COLOR["slate"], elev=COLOR["slate_elevated"],
+        border=COLOR["border"], brass=COLOR["brass"], tungsten=COLOR["tungsten"], ink=COLOR["ink"], muted=COLOR["muted"],
+        reg=t["reg"], ids=t["ids"], sign=t["sign"], log=t["log"], play=t["play"], admob=t["admob"], privacy=t["privacy"],
+        play_l=TEXT[lang]["play"], admob_l=TEXT[lang]["admob"], privacy_l=TEXT[lang]["privacy"],
+        copy_skus=t["copy_skus"], copy_safety=t["copy_safety"], copy_ads=t["copy_ads"], verify=t["verify"], apply=t["apply"],
+        checks=checks, app=load_json(ADS_CONFIG).get("android_app_id", DEMO_APP),
+        unit=load_json(ADS_CONFIG).get("android_rewarded_unit_id", DEMO_UNIT),
+        demo_checked="" if not load_json(ADS_CONFIG).get("test_mode", True) else "checked",
+        live_checked="checked" if not load_json(ADS_CONFIG).get("test_mode", True) else "",
+        sku_table="<br>".join(" | ".join(row) for row in SKU_TABLE),
+        sign_cmd="Sign: PowerShell -File tools/Sign-And-VerifyRelease.ps1 (env TLS_KEY_ALIAS / TLS_STORE_PASS / TLS_KEY_PASS)",
+        adb_cmd="Install: adb install -r build/*.apk",
+        sku_js=json.dumps(sku_table_text()), safety_js=json.dumps(safety_answers()), ads_js=json.dumps(app_ads_txt()))
+
+
+def build_web_gui() -> None:
+    """http.server + webbrowser fallback; binds loopback only, never exposes secrets."""
+    import http.server
+    import socketserver
+
+    state = load_state()
+    lang = state.get("lang", "en")
+    if lang not in TEXT:
+        lang = "en"
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def _send(self, code: int, body: bytes, ctype: str) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:  # noqa: N802
+            self._send(200, _web_page(lang, load_state()).encode("utf-8"), "text/html; charset=utf-8")
+
+        def do_POST(self) -> None:  # noqa: N802
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+                req = json.loads(self.rfile.read(n).decode("utf-8"))
+                action = req.get("action", "")
+                if action in {"verify", "apply"}:
+                    appid, unitid = str(req.get("app", "")), str(req.get("unit", ""))
+                    live = req.get("mode") == "live"
+                    if action == "verify":
+                        errs = validate_ids(appid, unitid, live)
+                        errs += validate_skus(load_json(IAP_CONFIG))
+                    else:
+                        errs, _ = apply_ids(appid, unitid, live)
+                    out = {"ok": not errs, "message": "IDs and SKUs valid" if not errs else "; ".join(errs)}
+                elif action == "check":
+                    checks = set(state.setdefault("checks", []))
+                    i = int(req.get("i", -1))
+                    if req.get("done") and 0 <= i < len(CHECKS):
+                        checks.add(i)
+                    else:
+                        checks.discard(i)
+                    save_state(state)
+                    out = {"ok": True, "message": "Checklist saved locally"}
+                else:
+                    out = {"ok": False, "message": "Unknown action"}
+            except Exception as exc:  # noqa: BLE001 - web UI must never crash the server
+                out = {"ok": False, "message": str(exc)}
+            self._send(200, json.dumps(out).encode("utf-8"), "application/json; charset=utf-8")
+
+        def log_message(self, fmt: str, *args: object) -> None:
+            pass
+
+    class Server(socketserver.ThreadingTCPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+
+    with Server(("127.0.0.1", 0), Handler) as httpd:
+        url = "http://127.0.0.1:%d/" % httpd.server_address[1]
+        print("Owner console (web fallback): " + url)
+        webbrowser.open(url)
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            pass
+    return None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--headless-self-test", action="store_true")
@@ -448,8 +584,8 @@ def main() -> int:
     if args.headless_self_test:
         return headless_self_test()
     if not _tkinter_available():
-        print("tkinter is unavailable in this Python interpreter", file=sys.stderr)
-        return 1
+        build_web_gui()
+        return 0
     build_gui()
     return 0
 

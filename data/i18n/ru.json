@@ -367,7 +367,7 @@
   "ENC_STAT_WEAKNESS": "Уязвимость",
   "ENDING_DARK_DESC": "Сеть не восстановлена. Город погружается в вечную ночь — и вы становитесь её частью.",
   "ENDING_DARK_TITLE": "Тьма",
-  "ENDING_DISMISS": "[ESC] / [КОСНИТЕСЬ ЭКРАНА]",
+  "ENDING_DISMISS": "[ESC] / [КОСНИТЕСЬ]",
   "ENDING_HOPE_DESC": "Город снова горит, но правда о катастрофе так и осталась в темноте.",
   "ENDING_HOPE_TITLE": "Надежда",
   "ENDING_LIGHT_DESC": "Все 11 районов восстановлены, все документы собраны. Генераторы запущены, город озаряется. По радио доносится: «Спасибо».",
@@ -1734,7 +1734,7 @@
   "MAP_AD_PRIVACY": "Настройки рекламы",
   "MAP_BONUS_CREDITED": "Начислено · +%d монет",
   "SHOP_ITEM_TLS_SUPPORTER_LANTERN": "Хранитель Фонаря",
-  "SHOP_ITEM_TLS_REMOVE_AD_PROMPTS": "Тихий город (Без рекламы)",
+  "SHOP_ITEM_TLS_REMOVE_AD_PROMPTS": "Тихий город без рекламы",
   "SHOP_ITEM_TLS_SUPPLY_DROP_SMALL": "Аварийный запас (+400)",
   "SHOP_ITEM_TLS_SUPPLY_DROP_LARGE": "Резерв подстанции (+1200)"
 }

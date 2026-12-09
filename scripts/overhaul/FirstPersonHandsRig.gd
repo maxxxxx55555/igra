@@ -45,17 +45,58 @@ func _build_torch() -> void:
 	head.rings = 0
 
 	var gunmetal := StandardMaterial3D.new()
-	gunmetal.albedo_color = Color(0.10, 0.115, 0.125)
-	gunmetal.metallic = 0.22
-	gunmetal.roughness = 0.84
-	gunmetal.metallic_specular = 0.14
+	gunmetal.albedo_color = Color(0.086, 0.102, 0.118)  # #161a1e matte anodized
+	gunmetal.metallic = 0.10
+	gunmetal.roughness = 0.95
+	gunmetal.metallic_specular = 0.05
+
+	# Tarnished brushed-brass bezel (#c99236) — warm, never a white blob.
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color(0.788, 0.573, 0.212)
+	brass.metallic = 0.72
+	brass.roughness = 0.46
+
+	# Recessed reflector + tinted lens with a restrained tungsten glow (#f0c46c).
+	var lens := StandardMaterial3D.new()
+	lens.albedo_color = Color(0.32, 0.24, 0.12)
+	lens.emission = Color(0.941, 0.769, 0.424)
+	lens.emission_energy_multiplier = 0.35
+	lens.metallic = 0.30
+	lens.roughness = 0.25
 
 	var cylinder_basis := Basis(Vector3.RIGHT, PI / 2.0)
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	surface.append_from(barrel, 0, Transform3D(cylinder_basis, Vector3.ZERO))
-	surface.append_from(head, 0, Transform3D(cylinder_basis, Vector3(0.0, 0.0, -0.105)))
 	surface.set_material(gunmetal)
+	# Front half only: barrel, then three subtle cooling fins. Rear half is off-screen.
+	surface.append_from(barrel, 0, Transform3D(cylinder_basis, Vector3.ZERO))
+	for fin_i in range(3):
+		var fin := CylinderMesh.new()
+		fin.top_radius = 0.0208
+		fin.bottom_radius = 0.0208
+		fin.height = 0.003
+		fin.radial_segments = 12
+		fin.rings = 0
+		surface.append_from(fin, 0, Transform3D(cylinder_basis, Vector3(0.0, 0.0, -0.040 + float(fin_i) * 0.018)))
+	surface.append_from(head, 0, Transform3D(cylinder_basis, Vector3(0.0, 0.0, -0.105)))
+	# Brass bezel ring at the front lip.
+	var bezel := CylinderMesh.new()
+	bezel.top_radius = 0.0255
+	bezel.bottom_radius = 0.0255
+	bezel.height = 0.009
+	bezel.radial_segments = 12
+	bezel.rings = 0
+	surface.set_material(brass)
+	surface.append_from(bezel, 0, Transform3D(cylinder_basis, Vector3(0.0, 0.0, -0.124)))
+	# Recessed reflector / tinted lens (third and final draw).
+	var glass := CylinderMesh.new()
+	glass.top_radius = 0.020
+	glass.bottom_radius = 0.020
+	glass.height = 0.002
+	glass.radial_segments = 12
+	glass.rings = 0
+	surface.set_material(lens)
+	surface.append_from(glass, 0, Transform3D(cylinder_basis, Vector3(0.0, 0.0, -0.130)))
 
 	var torch_mesh := MeshInstance3D.new()
 	torch_mesh.name = "TorchMesh"
