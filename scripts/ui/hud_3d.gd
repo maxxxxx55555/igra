@@ -710,11 +710,11 @@ func _on_game_state(state: int) -> void:
 ## toasts and touch clusters with the theme helper, and dim the world behind
 ## the modal with the theme's rgba(4,9,12,0.84) backdrop.
 func _on_hud_visibility(v: bool) -> void:
-	var show: bool = v and not UIManager.is_hud_blocked()
+	var show_hud: bool = v and not UIManager.is_hud_blocked()
 	if not v:
 		InputService.attack_held = false  # an overlay can swallow the button's release
-	UnslopVisualTheme.set_modal_isolated(_modal_hud_nodes(), not show)
-	visible = show
+	UnslopVisualTheme.set_modal_isolated(_modal_hud_nodes(), not show_hud)
+	visible = show_hud
 	# The isolation pass restores every hidden modal node when the modal closes,
 	# and that included the phone control clusters. On a desktop rig the HUD
 	# must keep them hidden: only has_touch_ui() may ever turn them on.
@@ -726,7 +726,7 @@ func _on_hud_visibility(v: bool) -> void:
 	if _modal_backdrop_rect != null:
 		# Only a real blocking screen dims the world; trailer mode / photo mode
 		# also hide the HUD but must not put a plate over the scene.
-		_modal_backdrop_rect.visible = not show and UIManager.is_hud_blocked()
+		_modal_backdrop_rect.visible = not show_hud and UIManager.is_hud_blocked()
 
 func _modal_hud_nodes() -> Array:
 	var nodes: Array = [self]
@@ -1153,7 +1153,7 @@ func _add_captions() -> void:
 		var row: int = d[2]
 		var lbl := Label.new()
 		lbl.text = d[0]
-		lbl.mouse_filter = 2
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lbl.add_theme_color_override("font_color", Color(0.541176, 0.541176, 0.521569))
 		lbl.add_theme_font_size_override("font_size", 12)
 		lbl.add_theme_color_override("font_outline_color", outline_col)

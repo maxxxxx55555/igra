@@ -70,19 +70,19 @@ func is_any_open() -> bool:
 	return _active_screen != ""
 
 func _build_all_screens() -> void:
-	for name in SCREEN_LIST:
-		_build_screen(name)
+	for screen_name: String in SCREEN_LIST:
+		_build_screen(screen_name)
 
-func _build_screen(name: String) -> void:
+func _build_screen(screen_name: String) -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var underlay := ColorRect.new()
 	underlay.color = Color(0.0235294, 0.0588235, 0.0745098, 0.0)
 	underlay.size = vp
 	underlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	underlay.name = name
+	underlay.name = screen_name
 	underlay.visible = false
 	add_child(underlay)
-	var art: String = _SCREEN_ART.get(name, "")
+	var art: String = _SCREEN_ART.get(screen_name, "")
 	if art != "" and ResourceLoader.exists(art):
 		var backdrop := TextureRect.new()
 		backdrop.texture = load(art)
@@ -90,14 +90,14 @@ func _build_screen(name: String) -> void:
 		backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		var shade := ColorRect.new()
 		shade.color = _SCREEN_ART_SHADE
-		for layer: Control in [backdrop, shade]:
-			layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			underlay.add_child(layer)
+		for overlay: Control in [backdrop, shade]:
+			overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			underlay.add_child(overlay)
 	var card_w: float = 560.0
 	var card_h: float = vp.y * 0.7
 	card_h = clampf(card_h, 300, 520)
-	if name == "Shop":
+	if screen_name == "Shop":
 		var shop_size: Vector2 = _SHOP_LAYOUT.extent(vp)
 		card_w = shop_size.x
 		card_h = shop_size.y
@@ -106,7 +106,7 @@ func _build_screen(name: String) -> void:
 	card.size = Vector2(card_w, card_h)
 	card.position = Vector2(vp.x / 2.0 - card_w / 2.0, vp.y / 2.0 - card_h / 2.0)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
-	card.name = name + "_Card"
+	card.name = screen_name + "_Card"
 	card.visible = false
 	add_child(card)
 	var border := ColorRect.new()
@@ -122,9 +122,9 @@ func _build_screen(name: String) -> void:
 	inner.position = Vector2(2, 2)
 	inner.mouse_filter = Control.MOUSE_FILTER_PASS
 	border.add_child(inner)
-	_apply_card_bg_v2(inner, name, card_w, card_h)
+	_apply_card_bg_v2(inner, screen_name, card_w, card_h)
 	var header_line := ColorRect.new()
-	header_line.color = ThemeProvider.COLOR_SODIUM if name == "Shop" else BRASS
+	header_line.color = ThemeProvider.COLOR_SODIUM if screen_name == "Shop" else BRASS
 	header_line.size = Vector2(card_w - 4, 2)
 	header_line.position = Vector2(2, 46)
 	card.add_child(header_line)
@@ -147,11 +147,11 @@ func _build_screen(name: String) -> void:
 	card.add_child(content)
 	var exempt_close := ["MainMenu", "Loading", "Death", "Victory", "Saves", "ControlsTouch", "Weather", "StoryScene", "FinalNight"]
 	var close_btn: Button = null
-	if not name in exempt_close:
+	if not screen_name in exempt_close:
 		close_btn = _make_btn(LocalizationManager.t("SCR_ZAKRYT"), Vector2(card_w / 2.0 - 80, card_h - 46), Vector2(160, 36))
 		close_btn.pressed.connect(_on_close)
 		card.add_child(close_btn)
-	_screen_data[name] = {
+	_screen_data[screen_name] = {
 		"underlay": underlay, "card": card, "content": content,
 		"close_btn": close_btn, "title_lbl": title_lbl,
 		"border": border, "inner": inner, "header_line": header_line,
@@ -174,8 +174,8 @@ const _CARD_BG_V2: Dictionary = {
 	"PowerGrid": "res://assets/textures/maps_v2/grid_panel_512.webp",
 }
 
-func _apply_card_bg_v2(inner: ColorRect, name: String, w: float, h: float) -> void:
-	var path: String = _CARD_BG_V2.get(name, "")
+func _apply_card_bg_v2(inner: ColorRect, screen_name: String, w: float, h: float) -> void:
+	var path: String = _CARD_BG_V2.get(screen_name, "")
 	if path == "" or not ResourceLoader.exists(path):
 		return
 	var bg := TextureRect.new()
@@ -219,18 +219,18 @@ func _setup_btn_hover(btn: Button) -> void:
 		t.tween_property(btn, "scale", Vector2(1.0, 1.0), 0.04)
 	)
 
-func show_screen(name: String) -> void:
+func show_screen(screen_name: String) -> void:
 	# Экраны, отданные UIManager, открываем у него, а не строим второй раз.
-	if OWNED_BY_UI_MANAGER.has(name):
-		var id: StringName = UI_MANAGER_IDS.get(name, &"")
+	if OWNED_BY_UI_MANAGER.has(screen_name):
+		var id: StringName = UI_MANAGER_IDS.get(screen_name, &"")
 		if id != &"" and UIManager != null:
 			UIManager.open(id)
 		return
-	if not _screen_data.has(name):
+	if not _screen_data.has(screen_name):
 		hide_all()
 		return
 	_hide_cards()
-	_active_screen = name
+	_active_screen = screen_name
 	if not is_in_group(&"modal_screens"):
 		add_to_group(&"modal_screens")
 	EventBus.hud_visibility_changed.emit(false)
@@ -240,8 +240,8 @@ func show_screen(name: String) -> void:
 		var vr := get_viewport().get_visible_rect()
 		var mr := bg_node.get_global_rect()
 		var covers := (mr.position.x <= vr.position.x + 1 and mr.position.y <= vr.position.y + 1 and mr.size.x >= vr.size.x - 2 and mr.size.y >= vr.size.y - 2)
-	var d: Dictionary = _screen_data[name]
-	if name == "Shop":
+	var d: Dictionary = _screen_data[screen_name]
+	if screen_name == "Shop":
 		_SHOP_LAYOUT.fit(d, get_viewport().get_visible_rect().size)
 	d.underlay.visible = true
 	d.card.visible = true
@@ -254,14 +254,14 @@ func show_screen(name: String) -> void:
 	tween.tween_property(d.card, "modulate:a", 1.0, 0.18)
 	tween.tween_property(d.card, "scale", Vector2(1.0, 1.0), 0.18)
 	tween.play()
-	_populate_screen(name)
-	if name == "Shop" and not d.card.has_meta(&"_sodium_styled"):
+	_populate_screen(screen_name)
+	if screen_name == "Shop" and not d.card.has_meta(&"_sodium_styled"):
 		d.card.set_meta(&"_sodium_styled", true)
 		# The release skin supplies the border/hover states; the typeface stays
 		# the bundled heading face so every locale keeps its glyphs.
 		for node: Node in d.card.find_children("*", "Button", true, false):
 			(node as Button).add_theme_font_override(&"font", ThemeProvider.heading_font())
-	EventBus.ui_screen_opened.emit(name)
+	EventBus.ui_screen_opened.emit(screen_name)
 
 func _on_viewport_resized() -> void:
 	if _screen_data.has("Shop"):
@@ -286,23 +286,23 @@ func _hide_cards() -> void:
 		d.underlay.visible = false
 		d.card.visible = false
 
-func _populate_screen(name: String) -> void:
-	# .get(name) with no default returns null -> `null as Dictionary` -> a
+func _populate_screen(screen_name: String) -> void:
+	# .get(screen_name) with no default returns null -> `null as Dictionary` -> a
 	# typed-assign error. Default to {} and test emptiness instead.
-	var d: Dictionary = _screen_data.get(name, {})
+	var d: Dictionary = _screen_data.get(screen_name, {})
 	if d.is_empty(): return
 	var content: ColorRect = d.content
 	var card: ColorRect = d.card
 	var cw := card.size.x
 	var ch := card.size.y
-	d.title_lbl.text = _title_for(name)
+	d.title_lbl.text = _title_for(screen_name)
 	for child in card.get_children():
 		if child is Button and child != d.close_btn:
 			child.queue_free()
 	if content:
 		for c in content.get_children():
 			c.queue_free()
-	match name:
+	match screen_name:
 		"Loading":
 			build_Loading(content, card, cw, ch, d)
 		"Shop":
@@ -331,7 +331,7 @@ func _populate_screen(name: String) -> void:
 			build_PowerGrid(content, card, cw, ch)
 		"Events":
 			build_Events(content, card, cw, ch)
-func _title_for(name: String) -> String:
+func _title_for(screen_name: String) -> String:
 	var t := {
 		"Pause": tr("SETTINGS_GAME"), "Settings": tr("SETTINGS_GAME"), "Inventory": tr("INV_WEIGHT"),
 		"CityMap": tr("MAP_TITLE"), "Journal": tr("JOURNAL_TAB_QUESTS"), "Achievements": tr("ACHIEVEMENTS_TITLE"),
@@ -343,7 +343,7 @@ func _title_for(name: String) -> String:
 		"PuzzleCables": tr("CABLE_PUZZLE"), "Radio": tr("RADIO_CHANNELS"), "StoryScene": tr("DIALOG_SKIP"),
 		"FinalNight": tr("FINAL_NIGHT_TITLE"), "PowerGrid": tr("POWER_GRID_TITLE"), "Events": tr("EVENTS_TITLE"),
 	}
-	return t.get(name, name)
+	return t.get(screen_name, screen_name)
 
 func build_Loading(content: ColorRect, card: ColorRect, cw: float, ch: float, d: Dictionary) -> void:
 	var load_title := Label.new()

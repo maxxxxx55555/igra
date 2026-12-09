@@ -3,8 +3,8 @@
 class_name VisualStyle
 extends RefCounted
 
-static func _h(x: int, y: int, seed: int) -> float:
-	var n := (x * 374761393 + y * 668265263 + seed * 1442695041)
+static func _h(x: int, y: int, hash_seed: int) -> float:
+	var n := (x * 374761393 + y * 668265263 + hash_seed * 1442695041)
 	n = (n ^ (n >> 13)) * 1274126177
 	n = n ^ (n >> 16)
 	return float(n & 255) / 255.0

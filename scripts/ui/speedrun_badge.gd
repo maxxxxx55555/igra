@@ -1,5 +1,8 @@
 class_name SpeedrunBadge
 extends HBoxContainer
+
+const _ACHIEVEMENT_SCRIPT := preload("res://scripts/systems/achievements_manager.gd")
+
 var _scope: String = ""
 var _icon := TextureRect.new()
 var _label := Label.new()
@@ -23,7 +26,7 @@ func show_scope(scope: String) -> void:
 	visible = not summary.is_empty()
 	_label.text = summary
 	var elapsed := int(AchievementManager._speedrun_bests.get(scope, 0))
-	var tier := AchievementManager.speedrun_tier(elapsed, scope == "city")
+	var tier := _ACHIEVEMENT_SCRIPT.speedrun_tier(elapsed, scope == "city")
 	var path := "res://assets/textures/badges/badge_speedrun_%s_128.webp" % tier
 	_icon.texture = load(path) as Texture2D if ResourceLoader.exists(path) else null
 	_icon.visible = _icon.texture != null

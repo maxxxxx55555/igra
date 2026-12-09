@@ -1,5 +1,9 @@
 # Last Streetlight v2.0.0 · Google Play, RuStore, itch.io
 
+Android `versionCode 21`. Store locales are English (`en`) and Russian (`ru`).
+
+The Google Play feature graphic slot is `store/feature_graphic_1024x500.png` (1024 × 500, RGB PNG with no alpha). Asset delivery is pending.
+
 ## RU
 
 ### Название

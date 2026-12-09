@@ -151,12 +151,12 @@ func _icon(parent: Node, icon_id: String, px: int) -> void:
 	var path := "res://assets/textures/touch/help_%s_96.png" % icon_id
 	if not ResourceLoader.exists(path):
 		return
-	var tr := TextureRect.new()
-	tr.custom_minimum_size = Vector2(px, px)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.texture = load(path)
-	parent.add_child(tr)
+	var icon_rect := TextureRect.new()
+	icon_rect.custom_minimum_size = Vector2(px, px)
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.texture = load(path)
+	parent.add_child(icon_rect)
 
 ## First bound key/button for an action, as display text ("E", "Space" ...).
 ## Falls back to the action name if nothing is bound (still readable, never

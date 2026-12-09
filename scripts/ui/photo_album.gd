@@ -6,8 +6,6 @@ extends Control
 @onready var _close_btn: Button = $Panel/VBox/CloseBtn
 @onready var _counter: Label = $Panel/VBox/Counter
 
-var _current_tab: String = "photos"
-
 func _ready() -> void:
 	_apply_localization()
 	_close_btn.pressed.connect(_on_close)
@@ -35,11 +33,11 @@ func _load_photos() -> void:
 
 func _show_fallback_photos() -> void:
 	var fallback := ["abandoned_street", "dark_alley", "old_park", "broken_lamp", "foggy_avenue", "ruined_school", "empty_hospital", "night_substation", "warehouse_shadow", "last_streetlight"]
-	for name in fallback:
+	for photo_name: String in fallback:
 		var tex_rect := TextureRect.new()
 		tex_rect.custom_minimum_size = Vector2(64, 64)
 		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var path := "res://assets/photos/%s.webp" % name
+		var path := "res://assets/photos/%s.webp" % photo_name
 		if ResourceLoader.exists(path):
 			tex_rect.texture = load(path)
 		_grid.add_child(tex_rect)
