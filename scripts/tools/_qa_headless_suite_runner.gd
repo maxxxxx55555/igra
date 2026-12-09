@@ -838,8 +838,8 @@ func _p2r_respawn_keeps_progress() -> void:
 	GameManager.respawn_after_death()
 	Routes.restart_game()
 	var back := func() -> bool:
-		var q := get_tree().get_first_node_in_group("player")
-		return GameManager.is_playing() and q != null and q.get_instance_id() != old_id and q.is_inside_tree()
+		var restarted_player := get_tree().get_first_node_in_group("player")
+		return GameManager.is_playing() and restarted_player != null and restarted_player.get_instance_id() != old_id and restarted_player.is_inside_tree()
 	if not await _wait_until(back, 15.0):
 		_fail("P2r never came back to PLAYING with a fresh player")
 		return

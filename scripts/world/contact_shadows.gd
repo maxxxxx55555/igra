@@ -70,14 +70,14 @@ func _ready() -> void:
 	_collect()
 
 ## One blob at the foot of a prop of the district (the street's own height: a prop's origin is lifted to rest on it).
-func stamp(position: Vector3, radius: float) -> void:
+func stamp(world_position: Vector3, radius: float) -> void:
 	var index: int = _slot()
 	if index >= 0:
-		_write(index, Vector3(position.x, GROUND_Y + LIFT_M, position.z), radius)
+		_write(index, Vector3(world_position.x, GROUND_Y + LIFT_M, world_position.z), radius)
 
 func stamp_all(positions: Array[Vector3], radius: float) -> void:
-	for position in positions:
-		stamp(position, radius)
+	for world_position in positions:
+		stamp(world_position, radius)
 
 func _process(delta: float) -> void:
 	_scan -= delta

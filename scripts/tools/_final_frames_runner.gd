@@ -175,7 +175,7 @@ func _swept(frame: String, hit: Node3D = null) -> void:
 func _where(frame: String) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var p := get_tree().get_first_node_in_group("player") as Node3D
-	print("[final] %s camera %s at %s, player at %s hp=%s, paused=%s" % [frame, cam.get_path() if cam else "none",
+	print("[final] %s camera %s at %s, player at %s hp=%s, paused=%s" % [frame, String(cam.get_path()) if cam else "none",
 		cam.global_position if cam else Vector3.INF, p.global_position if p else Vector3.INF, p.get("hp") if p else -1, get_tree().paused])
 
 ## The FPS camera takes the player's yaw (camera_follow_3d.gd _tick_fps).

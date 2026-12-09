@@ -55,9 +55,9 @@ func _spot(base: Vector3, clear: Array[Vector2], footprint: Rect2, limit: float)
 			return at
 	return Vector3.INF
 
-func _mat(set_name: String, tint: Color, rough: float) -> StandardMaterial3D:
+func _mat(material_set: String, tint: Color, rough: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat = _PBR.apply(mat, set_name)
+	mat = _PBR.apply(mat, material_set)
 	if mat.albedo_texture != null:
 		mat.albedo_color = Color(
 			minf(tint.r / ALBEDO_SET_MEAN, 1.0),

@@ -63,8 +63,8 @@ func _scenario() -> String:
 
 ## Ставит мир в состояние, которое иначе нельзя собрать без рук на клавиатуре:
 ## реально стартует игру и (для combat/inventory/lit) донастраивает её.
-func _apply_scenario(name: String) -> void:
-	if name.is_empty():
+func _apply_scenario(scenario: String) -> void:
+	if scenario.is_empty():
 		return
 	# ShotTool._ready() выполняется настолько рано (среди автозагрузок), что
 	# Bootstrap ещё не видит current_scene и уходит в scenes/ui/splash.tscn
@@ -79,7 +79,7 @@ func _apply_scenario(name: String) -> void:
 	if routes and routes.has_method("start_game"):
 		routes.start_game()
 	await get_tree().create_timer(6.0).timeout
-	match name:
+	match scenario:
 		"lit":
 			var dm := get_node_or_null("/root/DistrictManager")
 			if dm and dm.has_method("set_stage"):

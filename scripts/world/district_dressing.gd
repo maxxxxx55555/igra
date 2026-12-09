@@ -104,8 +104,8 @@ func build(district_id: StringName, sb: Node) -> void:
 				var turn := Basis(Vector3.UP, _rng.randf() * TAU)
 				var sx: float = _rng.randf_range(0.18, 0.38)
 				var sz: float = _rng.randf_range(0.18, 0.38)
-				var scale: Vector3 = Vector3(sx, remap((sx + sz) * 0.5, 0.18, 0.38, 0.12, 0.28), sz)
-				litter.append(Transform3D(turn * Basis.from_scale(scale), Vector3(at.x, GROUND_Y + 0.01, at.z)))
+				var litter_scale: Vector3 = Vector3(sx, remap((sx + sz) * 0.5, 0.18, 0.38, 0.12, 0.28), sz)
+				litter.append(Transform3D(turn * Basis.from_scale(litter_scale), Vector3(at.x, GROUND_Y + 0.01, at.z)))
 				litter_colors.append(_pick(LEAF_COLORS if i >= int(kit["litter"]) else LITTER_COLORS))
 			for i in int(kit["puddles"]):
 				var on_road: Vector3 = centre + _road_spot(_rng.randi_range(0, 3), _grid * 0.5, _rng.randf_range(-6.0, 6.0), _rng.randf_range(-2.2, 2.2))
@@ -138,8 +138,8 @@ func build(district_id: StringName, sb: Node) -> void:
 	# Story placements were sized for a thin box. Fit them to the rubble mesh.
 	for placement: Transform3D in story["litter"]:
 		var size: Vector3 = placement.basis.get_scale()
-		var scale: Vector3 = Vector3(clampf(size.x * 0.28, 0.18, 0.38), clampf(size.y * 0.16, 0.12, 0.28), clampf(size.z * 0.28, 0.18, 0.38))
-		placement.basis = placement.basis.orthonormalized() * Basis.from_scale(scale)
+		var litter_scale: Vector3 = Vector3(clampf(size.x * 0.28, 0.18, 0.38), clampf(size.y * 0.16, 0.12, 0.28), clampf(size.z * 0.28, 0.18, 0.38))
+		placement.basis = placement.basis.orthonormalized() * Basis.from_scale(litter_scale)
 		placement.origin.y = GROUND_Y + 0.01
 		litter.append(placement)
 	litter_colors.append_array(story["litter_colors"] as Array[Color])

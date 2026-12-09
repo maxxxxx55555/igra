@@ -83,19 +83,19 @@ func _street_clutter(sb: Node, clear: Array[Vector2], low: bool, shadows: MultiM
 			var side: float = -1.0 if _rng.randf() < 0.5 else 1.0
 			var off: float = (float(sb.road_width) * 0.5 + 0.85) * side
 			var at: Vector3
-			var basis := Basis(Vector3.UP, _rng.randf_range(-0.16, 0.16))
+			var placement_basis := Basis(Vector3.UP, _rng.randf_range(-0.16, 0.16))
 			if String((road as Dictionary).get("dir", "h")) == "h":
 				at = pos + Vector3(0.0, 0.06, off)
 			else:
 				at = pos + Vector3(off, 0.06, 0.0)
-				basis = basis.rotated(Vector3.UP, PI * 0.5)
+				placement_basis = placement_basis.rotated(Vector3.UP, PI * 0.5)
 			if _blocked(Vector2(at.x, at.z), clear) or get_parent().get_parent().is_room_reserved(at):
 				continue
 			var kind: String = kinds[_rng.randi() % kinds.size()]
 			if not batches.has(kind):
 				batches[kind] = []
 				places[kind] = []
-			(batches[kind] as Array).append(Transform3D(basis, at))
+			(batches[kind] as Array).append(Transform3D(placement_basis, at))
 			(places[kind] as Array).append(at)
 	for kind: String in batches:
 		var transforms: Array[Transform3D] = []

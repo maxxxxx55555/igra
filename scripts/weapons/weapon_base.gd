@@ -8,7 +8,7 @@ signal ammo_changed(current: int, max: int)
 @export var weapon_name: StringName = &""
 @export var damage: float = 25.0
 @export var fire_rate: float = 0.15
-@export var range: float = 50.0
+@export var shot_range: float = 50.0
 @export var max_ammo: int = 30
 @export var reload_time: float = 2.0
 @export var spread: float = 0.02
@@ -40,8 +40,20 @@ func _ready() -> void:
 	current_ammo = max_ammo
 	ammo_changed.emit(current_ammo, max_ammo)
 
-func set_shooter(owner: Node3D) -> void:
-	_owner = owner
+## Keep the range property readable by the weapon comparison UI and older scenes.
+func _get(property: StringName) -> Variant:
+	if property == &"range":
+		return shot_range
+	return null
+
+func _set(property: StringName, value: Variant) -> bool:
+	if property != &"range":
+		return false
+	shot_range = float(value)
+	return true
+
+func set_shooter(shooter: Node3D) -> void:
+	_owner = shooter
 
 func can_fire() -> bool:
 	return is_inside_tree() and not get_tree().paused and not GameManager.is_dead() and not _reloading and current_ammo > 0 and _fire_timer <= 0.0
@@ -91,7 +103,7 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 func _hitscan(from_pos: Vector3, dir: Vector3, dmg: float) -> void:
 	if not is_inside_tree() or get_world_3d() == null:
 		return
-	var query := PhysicsRayQueryParameters3D.create(from_pos, from_pos + dir * range)
+	var query := PhysicsRayQueryParameters3D.create(from_pos, from_pos + dir * shot_range)
 	if _owner is CollisionObject3D:
 		query.exclude = [(_owner as CollisionObject3D).get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -213,7 +225,7 @@ func _apply_auto_aim(from_pos: Vector3, direction: Vector3) -> Vector3:
 		if e.has_method("is_perceptible") and not e.is_perceptible():
 			continue  # the aim does not bend toward a monster the dark hides
 		var to_e: Vector3 = _aim_point(e as Node3D) - from_pos
-		if to_e.length() > range or to_e.length() < 0.01:
+		if to_e.length() > shot_range or to_e.length() < 0.01:
 			continue
 		var dot := direction.normalized().dot(to_e.normalized())
 		if dot > best_dot:

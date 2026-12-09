@@ -442,10 +442,10 @@ func _exit_tree() -> void:
 	_facade_mat = null
 	_window_mat = null
 
-func _detail_material(set_name: String, tint: Color) -> StandardMaterial3D:
+func _detail_material(material_set: String, tint: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.roughness = 0.88
-	mat = preload("res://scripts/world/pbr_sets.gd").apply(mat, set_name)
+	mat = preload("res://scripts/world/pbr_sets.gd").apply(mat, material_set)
 	mat.albedo_color = tint
 	mat.emission_enabled = true
 	mat.emission = Color(0.014, 0.015, 0.016)

@@ -83,15 +83,15 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 	_batch("B9Debris", DEBRIS, debris, [], _pbr_mat("cracked_concrete", Color(0.34, 0.34, 0.32), 0.92, 0.0, false), false)
 
 
-func _pbr_mat(set_name: String, color: Color, roughness: float, metallic: float, tinted: bool = false) -> StandardMaterial3D:
+func _pbr_mat(material_set: String, color: Color, roughness: float, metallic: float, tinted: bool = false) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.roughness = roughness
 	mat.metallic = metallic
 	mat.vertex_color_use_as_albedo = tinted
-	var alb := PBR_DIR + set_name + "_albedo.webp"
-	var nrm := PBR_DIR + set_name + "_normal.webp"
-	var rgh := PBR_DIR + set_name + "_rough.webp"
+	var alb := PBR_DIR + material_set + "_albedo.webp"
+	var nrm := PBR_DIR + material_set + "_normal.webp"
+	var rgh := PBR_DIR + material_set + "_rough.webp"
 	if ResourceLoader.exists(alb):
 		mat.albedo_texture = load(alb) as Texture2D
 	if ResourceLoader.exists(nrm):

@@ -66,7 +66,6 @@ var _death_timer: float = 0.0
 var _rage_active: bool = false
 var _rage_timer: float = 0.0
 var _slow_active: bool = false
-var _vision_lost_timer: float = 0.0
 var _light_exposure_timer: float = 0.0
 var _is_in_flashlight: bool = false
 ## HorrorTensionDirector district mutators / grid-surge climax. Default 1.0
@@ -660,18 +659,13 @@ func _can_see_player() -> bool:
 	var vrange := ranges.x
 	var prange := ranges.y
 	var dist := global_position.distance_to(player_ref.global_position)
-	if dist > vrange:
-		# Check peripheral vision
-		if prange > 0.0 and dist <= prange:
-			var dir_to := (player_ref.global_position - global_position).normalized()
-			var forward := -global_transform.basis.z.normalized()
-			var angle := acos(clampf(dir_to.dot(forward), -1.0, 1.0))
-			if angle <= deg_to_rad(peripheral_angle):
-				return _check_line_of_sight()
+	if dist > vrange and (prange <= 0.0 or dist > prange):
 		return false
 	var dir_to := (player_ref.global_position - global_position).normalized()
 	var forward := -global_transform.basis.z.normalized()
 	var angle := acos(clampf(dir_to.dot(forward), -1.0, 1.0))
+	if dist > vrange:
+		return angle <= deg_to_rad(peripheral_angle) and _check_line_of_sight()
 	if angle > deg_to_rad(vision_angle * 0.5):
 		# Check peripheral vision
 		if prange > 0.0 and dist <= prange and angle <= deg_to_rad(peripheral_angle * 0.5):

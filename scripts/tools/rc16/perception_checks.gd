@@ -1,4 +1,6 @@
 extends RefCounted
+
+const _CartographyScript := preload("res://scripts/systems/cartography.gd")
 ## Light-truth wave gates: perception (frustum + rendered light + clear eye line), the damage-number gate, cartography's
 ## rendered-light survey with its per-lamp cursor, the rain overlay's Low-tier guard and the export/boot config.
 ## Wired into _closeout_check_runner.gd as `await RcPerception.run(self)`; CLOSEOUT_ONLY=perception runs it alone.
@@ -192,7 +194,7 @@ static func _cartography(r: Node) -> void:
 		bounded = bounded and d <= reach + 0.01
 		in_frustum = in_frustum and cam.is_position_in_frustum(ground)
 		beyond_spot = beyond_spot or d > 4.0
-	var far_cell: Vector2i = Cartography.cell_of(foot - origin + Vector3(20.0, 0.0, 0.0))
+	var far_cell: Vector2i = _CartographyScript.cell_of(foot - origin + Vector3(20.0, 0.0, 0.0))
 	r._ok(not cells.is_empty() and bounded and in_frustum and beyond_spot and not cells.has(far_cell),
 		"CART1 a restored lamp charts cells only within its rendered reach and the frustum (%d cells, bounded %s, on camera %s, past the spot pool %s, no far cell %s)" % [cells.size(), bounded, in_frustum, beyond_spot, not cells.has(far_cell)])
 	_free_lamp(lamp)

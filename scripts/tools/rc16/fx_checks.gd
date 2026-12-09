@@ -160,15 +160,15 @@ static func _shells(r: Node) -> void:
 		shell = _Shells.eject(r.get_tree(), FAR + Vector3(0.0, 1.2, 40.0), Vector3.FORWARD)
 		thrown = thrown or (shell != null and shell.visible)
 		var last: float = 99.0
-		var low: float = 99.0
+		var attempt_low: float = 99.0
 		for i in 120:
 			await r.get_tree().physics_frame
 			var y: float = shell.global_position.y - (FAR.y)
-			if y > last + 0.004 and low < 0.1:
+			if y > last + 0.004 and attempt_low < 0.1:
 				rose_again = true
-			low = minf(low, y)
+			attempt_low = minf(attempt_low, y)
 			last = y
-		lowest = minf(lowest, low)
+		lowest = minf(lowest, attempt_low)
 		if rose_again:
 			break
 	var on_street: bool = lowest > -0.05 and lowest < 0.08

@@ -1,4 +1,6 @@
 extends RefCounted
+
+const _IntegrityGuardScript := preload("res://scripts/systems/integrity_guard.gd")
 ## Session 23 (docs/SECURITY_HARDENING.md): what an offline game can hold on the client: the clocks, the encrypted log of violations, the data scan, the
 ## Android flags. Wired into _closeout_check_runner.gd as `await Rc23Sec.run(self)`; CLOSEOUT_ONLY=s23 runs it with the others. The log file and the guard's
 ## flags are put back.
@@ -16,8 +18,8 @@ static func run(r: Node) -> void:
 ## SEC1: the monotonic clock and the wall clock keep step; a window where they part is off, one off window is a clock set or a sleep, two in a row are a speed hack.
 static func _clocks(r: Node) -> void:
 	var guard: Node = IntegrityGuard
-	var steady: bool = not IntegrityGuard.window_is_off(10.0, 10.0) and not IntegrityGuard.window_is_off(10.0, 10.2)
-	var hacked: bool = IntegrityGuard.window_is_off(10.0, 20.0) and IntegrityGuard.window_is_off(10.0, 5.0)
+	var steady: bool = not _IntegrityGuardScript.window_is_off(10.0, 10.0) and not _IntegrityGuardScript.window_is_off(10.0, 10.2)
+	var hacked: bool = _IntegrityGuardScript.window_is_off(10.0, 20.0) and _IntegrityGuardScript.window_is_off(10.0, 5.0)
 	var tampered0: bool = guard.tampered
 	guard.set("_off_windows", 0)
 	var now_ticks: int = Time.get_ticks_usec()
@@ -78,8 +80,8 @@ static func _scan(r: Node) -> void:
 
 ## SEC4: an emulator model is told from a phone (the Android check logs it and does not taint), and the checks do nothing off Android.
 static func _android_flags(r: Node) -> void:
-	var emulators: bool = IntegrityGuard.looks_like_emulator("sdk_gphone64_x86_64") and IntegrityGuard.looks_like_emulator("Genymotion Pixel 6") and IntegrityGuard.looks_like_emulator("Android SDK built for x86")
-	var phones: bool = not IntegrityGuard.looks_like_emulator("Pixel 8") and not IntegrityGuard.looks_like_emulator("SM-S918B") and not IntegrityGuard.looks_like_emulator("")
+	var emulators: bool = _IntegrityGuardScript.looks_like_emulator("sdk_gphone64_x86_64") and _IntegrityGuardScript.looks_like_emulator("Genymotion Pixel 6") and _IntegrityGuardScript.looks_like_emulator("Android SDK built for x86")
+	var phones: bool = not _IntegrityGuardScript.looks_like_emulator("Pixel 8") and not _IntegrityGuardScript.looks_like_emulator("SM-S918B") and not _IntegrityGuardScript.looks_like_emulator("")
 	var guard: Node = IntegrityGuard
 	var tampered0: bool = guard.tampered
 	guard.call("_android_checks")

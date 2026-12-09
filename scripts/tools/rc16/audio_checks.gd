@@ -60,7 +60,7 @@ static func _distance_filter(r: Node) -> void:
 	r.add_child(steps)
 	var feet: AudioStreamPlayer3D = steps.get_node("FootstepAudio") as AudioStreamPlayer3D
 	r._ok(feet != null and is_equal_approx(feet.attenuation_filter_cutoff_hz, float(cutoff)) and is_equal_approx(feet.attenuation_filter_db, float(drop)),
-		"AUD1 and so are the footsteps (%s)" % [feet.attenuation_filter_cutoff_hz if feet != null else "no player"])
+		"AUD1 and so are the footsteps (%s)" % [str(feet.attenuation_filter_cutoff_hz) if feet != null else "no player"])
 	steps.queue_free()
 
 ## AUD4: forty positional sounds in a row leave at most POOL_3D players in the manager, not forty. The old code builds one per sound.

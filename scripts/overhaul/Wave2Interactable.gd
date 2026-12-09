@@ -67,7 +67,6 @@ func interact_prompt() -> String:
 			if flow != null and bool(flow.call("is_gate_unlocked")):
 				return i18n.call("t", "PROMPT_GATE_OPEN", {"name": str(district_index + 2)})
 			return i18n.call("t", "PROMPT_GATE_LOCKED")
-	return ""
 
 func _parts_count(flow: Node) -> int:
 	if flow == null:

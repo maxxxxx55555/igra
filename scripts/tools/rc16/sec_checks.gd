@@ -1,4 +1,6 @@
 extends RefCounted
+
+const _SaveStore := preload("res://scripts/core/save_system.gd")
 ## rc16 closeout checks of sec: wired by the orchestrator into _closeout_check_runner.gd as `await <Preload>.run(self)`
 
 const NGP_FILE: String = "user://ng_plus_data.json"
@@ -101,7 +103,7 @@ static func _forged_ledger(r: Node) -> void:
 	forged.append("a".repeat(LONG_ENTRY))
 	while forged.size() < FORGED_TOTAL:
 		forged.append("z".repeat(LONG_ENTRY))
-	SaveSystem.write_signed(NGP_FILE, {"ng_plus": 0, "active": false, "modifiers": [], "banked_runs": forged})
+	_SaveStore.write_signed(NGP_FILE, {"ng_plus": 0, "active": false, "modifiers": [], "banked_runs": forged})
 	NewGamePlus.call("_load_save")
 	var ledger: Variant = _ledger()
 	var sane: bool = ledger is Array and ledger.size() > 0 and ledger.size() <= LEDGER_CAP

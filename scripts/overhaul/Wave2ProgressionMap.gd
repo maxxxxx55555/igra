@@ -68,9 +68,6 @@ var _hud_shown: bool = true
 # UI nodes
 var _mini_btn: Button = null
 var _mini_canvas: Control = null
-var _mini_layer_key: int = 0
-var _mini_base: ImageTexture
-var _mini_bezel: ImageTexture
 var _mini_title: Label = null
 var _mini_hint: Label = null
 var _overlay_root: Control = null

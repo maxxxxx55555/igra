@@ -102,7 +102,7 @@ const FRAME_QUALITY := 0.86
 
 ## Saves the frame the player sees. A frame identical to the previous saved one is retried (a windowed run can return a
 ## stale image when nothing animates) and, if it stays identical, flagged in the returned name.
-func _shot(name: String) -> String:
+func _shot(frame_name: String) -> String:
 	var abs_dir := ProjectSettings.globalize_path(_out)
 	DirAccess.make_dir_recursive_absolute(abs_dir)
 	var same := false
@@ -116,11 +116,11 @@ func _shot(name: String) -> String:
 		if not same or attempt == 2:
 			var width := mini(img.get_width(), FRAME_WIDTH)
 			img.resize(width, int(float(img.get_height()) * width / img.get_width()), Image.INTERPOLATE_LANCZOS)
-			img.save_jpg(abs_dir.path_join(name + ".jpg"), FRAME_QUALITY)
+			img.save_jpg(abs_dir.path_join(frame_name + ".jpg"), FRAME_QUALITY)
 			_prev_hash = h
 			break
 		await get_tree().create_timer(0.4).timeout
-	return name + ".jpg" + (" (identical to the previous frame)" if same else "")
+	return frame_name + ".jpg" + (" (identical to the previous frame)" if same else "")
 
 # ── waiting ──────────────────────────────────────────────────────────────────
 func _scene() -> Node:
@@ -666,7 +666,7 @@ func _a06_shop(grant: int = 3000) -> void:
 	for b in _buttons(screens):
 		stock += int(b.text == LocalizationManager.t("SCR_KUPIT") and b.is_visible_in_tree())
 	var grid := screens.find_child("ShopGrid", true, false) as Control
-	_step("A06e0", stock > 0, "the shop lists something to buy (%d items; grid %s, %d cards, visible %s)" % [stock, grid.get_global_rect() if grid != null else "none", grid.get_child_count() if grid != null else 0, grid.is_visible_in_tree() if grid != null else false])
+	_step("A06e0", stock > 0, "the shop lists something to buy (%d items; grid %s, %d cards, visible %s)" % [stock, str(grid.get_global_rect()) if grid != null else "none", grid.get_child_count() if grid != null else 0, grid.is_visible_in_tree() if grid != null else false])
 	var shot_shop := await _shot("A06_shop")
 	var res_buy := await _click(buy)
 	await get_tree().create_timer(0.5).timeout
@@ -722,7 +722,7 @@ func _a07_map() -> void:
 	var bar := list.get_v_scroll_bar() if list != null else null
 	var hbar := list.get_h_scroll_bar() if list != null else null
 	_step("A07c", bar != null and bar.visible and bar.size.x >= 8.0 and bar.max_value > bar.page and not hbar.visible,
-		"the map's list is longer than its window and shows a scroll bar (%s px wide, %.0f of %.0f), with no horizontal bar (rows fit: %s)" % [bar.size.x if bar != null else 0, bar.page if bar != null else 0, bar.max_value if bar != null else 0, str(hbar != null and not hbar.visible)])
+		"the map's list is longer than its window and shows a scroll bar (%s px wide, %.0f of %.0f), with no horizontal bar (rows fit: %s)" % [bar.size.x if bar != null else 0.0, bar.page if bar != null else 0.0, bar.max_value if bar != null else 0.0, str(hbar != null and not hbar.visible)])
 	if list != null:
 		list.scroll_vertical = int(bar.max_value)
 		await get_tree().process_frame
@@ -836,12 +836,12 @@ func _a13_languages() -> void:
 	(settings.find_children("*", "TabContainer", true, false)[0] as TabContainer).current_tab = 0
 	await get_tree().create_timer(0.3).timeout
 	for i in codes.size():
-		var drop := _option_with_items(_ui(&"settings"), codes.size())
-		if drop == null:
+		var language_picker := _option_with_items(_ui(&"settings"), codes.size())
+		if language_picker == null:
 			_step("A13.%s" % codes[i], false, "the language dropdown is gone after the previous switch")
 			continue
-		drop.select(i)
-		drop.item_selected.emit(i)
+		language_picker.select(i)
+		language_picker.item_selected.emit(i)
 		await get_tree().create_timer(0.7).timeout
 		var clipped := _clipped_controls(_ui(&"settings"))
 		_step("A13.%s" % codes[i], LocalizationManager.current_lang == codes[i] and clipped == 0,
