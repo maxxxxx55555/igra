@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "android/rewarded"
@@ -30,6 +30,7 @@ android {
 """
 MANIFEST = "src/main/AndroidManifest.xml"
 BRIDGE = "src/main/java/com/maxsimkasky/laststreetlight/ads/MapRewardAds.java"
+BILLING_BRIDGE = "src/main/java/com/maxsimkasky/laststreetlight/billing/PlayStoreBilling.java"
 TEST_IDS = ("ca-app-pub-3940256099942544~3347511713", "ca-app-pub-3940256099942544/5224354917")
 
 
@@ -67,7 +68,8 @@ def prepare(source, output):
     try:
         with ZipFile(source) as template, ZipFile(staging, "w") as patched:
             names = template.namelist()
-            if any(names.count(name) != 1 for name in (GRADLE, MANIFEST)) or BRIDGE in names:
+            if any(names.count(name) != 1 for name in (GRADLE, MANIFEST)) \
+                    or BRIDGE in names or BILLING_BRIDGE in names:
                 raise ValueError("Expected an unmodified Godot Android source template")
             manifest = template.read(MANIFEST).decode("utf-8")
             manifest = insert(manifest, "    <application", permissions + "\n")
@@ -82,8 +84,15 @@ def prepare(source, output):
                 else:
                     with template.open(item) as old, patched.open(item, "w") as new:
                         shutil.copyfileobj(old, new)
-            patched.write(NATIVE / "MapRewardAds.java", BRIDGE)
-            patched.write(NATIVE / "dependencies.gradle", "rewarded-dependencies.gradle")
+            for source, destination in (
+                (NATIVE / "MapRewardAds.java", BRIDGE),
+                (NATIVE.parent / "billing/PlayStoreBilling.java", BILLING_BRIDGE),
+                (NATIVE / "dependencies.gradle", "rewarded-dependencies.gradle"),
+            ):
+                info = ZipInfo(destination, date_time=(1980, 1, 1, 0, 0, 0))
+                info.compress_type = 8
+                info.external_attr = 0o644 << 16
+                patched.writestr(info, source.read_bytes())
         staging.replace(output)
     finally:
         staging.unlink(missing_ok=True)

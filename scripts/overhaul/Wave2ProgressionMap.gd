@@ -401,7 +401,7 @@ func _build_bonus_controls(parent: VBoxContainer) -> void:
 	actions.add_child(_ad_button)
 
 	_ad_privacy_button = _make_action_btn(0.0, 56.0)
-	_ad_privacy_button.pressed.connect(MapBonuses.show_privacy_options)
+	_ad_privacy_button.pressed.connect(MapBonuses.open_privacy_options)
 	_ad_privacy_button.hide()
 	actions.add_child(_ad_privacy_button)
 
@@ -428,7 +428,7 @@ func _refresh_bonus_controls() -> void:
 	else:
 		_supply_button.text = LocalizationManager.tf("MAP_SUPPLY_CLAIM", [MapBonuses.supply_coins()])
 
-	var ad_online := MapBonuses.online_offer()
+	var ad_online := MapBonuses.supply_requires_ad()
 	var slots := MapBonuses.ad_slots() if ad_online else 0
 	var pending := MapBonuses.ad_in_progress()
 	_ad_button.visible = ad_online
@@ -440,7 +440,7 @@ func _refresh_bonus_controls() -> void:
 	else:
 		_ad_button.text = LocalizationManager.tf("MAP_AD_WATCH", [MapBonuses.ad_coins(), slots])
 	_ad_privacy_button.text = LocalizationManager.t("MAP_AD_PRIVACY")
-	_ad_privacy_button.visible = MapBonuses.privacy_options_available()
+	_ad_privacy_button.visible = MapBonuses.is_privacy_options_required()
 	_ad_privacy_button.disabled = pending
 
 
@@ -453,7 +453,7 @@ func _claim_supply() -> void:
 
 
 func _watch_ad() -> void:
-	if MapBonuses.online_offer():
+	if MapBonuses.supply_requires_ad():
 		MapBonuses.watch_ad()
 	_refresh_bonus_controls()
 

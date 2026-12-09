@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="ShopItem" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/economy/shop_item.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"tls_supply_drop_small"
+kind = 0
+display_name = "Emergency Cell Cache"
+description = "Optional reserve coins. No district, upgrade or ending requires this."
+coins_granted = 400
+sku = "tls_supply_drop_small"

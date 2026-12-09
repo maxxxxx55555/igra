@@ -1732,5 +1732,9 @@
   "MAP_AD_LIMIT": "Ad bonus limit reached",
   "MAP_AD_WATCH": "Watch ad · +%d coins (%d left)",
   "MAP_AD_PRIVACY": "Ad privacy",
-  "MAP_BONUS_CREDITED": "Bonus credited · +%d coins"
+  "MAP_BONUS_CREDITED": "Bonus credited · +%d coins",
+  "SHOP_ITEM_TLS_SUPPORTER_LANTERN": "Patron of the Grid",
+  "SHOP_ITEM_TLS_REMOVE_AD_PROMPTS": "Quiet City Pass",
+  "SHOP_ITEM_TLS_SUPPLY_DROP_SMALL": "Emergency Cell Cache",
+  "SHOP_ITEM_TLS_SUPPLY_DROP_LARGE": "Substation Reserve"
 }

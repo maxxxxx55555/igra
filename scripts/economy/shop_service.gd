@@ -1,11 +1,15 @@
 extends Node
 ## The two survivor skins and the starter bundle left the catalog on 2026-11-05: they tinted only the 2D player_visual.gd, which the first-person game never shows.
 const CATALOG: Array = [
-	# IAP-паки монет (донат) исключены — донат и реклама отключены.
 	preload("res://data/shop/upgrade_flashlight_brightness.tres"),
 	preload("res://data/shop/upgrade_flashlight_battery.tres"),
 	preload("res://data/shop/upgrade_backpack_capacity.tres"),
 	preload("res://data/shop/upgrade_backpack_slots.tres"),
+	# Optional, diegetic support terminal entries. They never change survival balance.
+	preload("res://data/shop/tls_supporter_lantern.tres"),
+	preload("res://data/shop/tls_remove_ad_prompts.tres"),
+	preload("res://data/shop/tls_supply_drop_small.tres"),
+	preload("res://data/shop/tls_supply_drop_large.tres"),
 ]
 var _by_id: Dictionary = {}
 var _owned: Dictionary = {}
@@ -23,10 +27,24 @@ func catalog_by_kind(kind: int) -> Array:
 			out.append(it)
 	return out
 func is_owned(id: StringName) -> bool:
+	var item := get_item(id)
+	if item != null and item.is_iap():
+		return bool(BillingService.get_sku_meta(item.sku).get("owned", false))
 	return _owned.get(id, false) or UpgradeSystem.is_applied(id)
+func donation_items() -> Array:
+	var out: Array = []
+	for item: ShopItem in CATALOG:
+		if item != null and item.is_iap():
+			out.append(item)
+	return out
+func restore_purchases() -> void:
+	BillingService.restore_purchases()
 func buy(id: StringName) -> void:
 	var item := get_item(id)
 	if item == null or _purchase_in_progress:
+		return
+	if item.is_iap():
+		BillingService.buy_sku(item.sku)
 		return
 	if item.kind == ShopItem.Kind.UPGRADE and not UpgradeSystem.UPGRADE_TABLE.has(item.id):
 		return

@@ -164,6 +164,29 @@ func show_privacy_options() -> void:
 		_bridge.call("showPrivacyOptions")
 
 
+## Contract aliases for the UMP API exposed by the native Android bridge.
+func is_privacy_options_required() -> bool:
+	if not is_instance_valid(_bridge):
+		return false
+	if _bridge.has_method("isPrivacyOptionsRequired"):
+		return bool(_bridge.call("isPrivacyOptionsRequired"))
+	return bool(_bridge.call("privacyOptionsRequired"))
+
+
+func open_privacy_options() -> void:
+	if not is_instance_valid(_bridge) or ad_in_progress() or not is_privacy_options_required():
+		return
+	if _bridge.has_method("showPrivacyOptionsForm"):
+		_bridge.call("showPrivacyOptionsForm")
+	else:
+		_bridge.call("showPrivacyOptions")
+
+
+## Ad-free owners claim the same 12h supply drop directly, never through an ad prompt.
+func supply_requires_ad() -> bool:
+	return online_offer() and not BillingService.is_ad_free()
+
+
 func claim_supply() -> bool:
 	if supply_wait() != 0:
 		return false

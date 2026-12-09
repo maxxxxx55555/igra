@@ -1732,5 +1732,9 @@
   "MAP_AD_LIMIT": "Лимит наград за рекламу",
   "MAP_AD_WATCH": "Смотреть рекламу · +%d монет (осталось %d)",
   "MAP_AD_PRIVACY": "Настройки рекламы",
-  "MAP_BONUS_CREDITED": "Начислено · +%d монет"
+  "MAP_BONUS_CREDITED": "Начислено · +%d монет",
+  "SHOP_ITEM_TLS_SUPPORTER_LANTERN": "Хранитель Фонаря",
+  "SHOP_ITEM_TLS_REMOVE_AD_PROMPTS": "Тихий город (Без рекламы)",
+  "SHOP_ITEM_TLS_SUPPLY_DROP_SMALL": "Аварийный запас (+400)",
+  "SHOP_ITEM_TLS_SUPPLY_DROP_LARGE": "Резерв подстанции (+1200)"
 }

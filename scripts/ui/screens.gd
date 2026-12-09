@@ -990,12 +990,21 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	header.text = LocalizationManager.t("SCR_MONETY_2") + str(CoinWallet.get_coins())
 	_shop_prices.clear()
-	# Каталог: ShopService (CoinWallet-магазин). IAP-паки (Kind.COIN_PACK) исключены — донат/реклама отключены.
+	# Каталог: coin upgrades plus the four clearly-labelled optional support SKUs.
 	var items: Array[Dictionary] = []
 	for it in ShopService.catalog_by_kind(ShopItem.Kind.UPGRADE) + ShopService.catalog_by_kind(ShopItem.Kind.SKIN) + ShopService.catalog_by_kind(ShopItem.Kind.BUNDLE):
 		var si: ShopItem = it as ShopItem
 		if si != null:
 			items.append({"id": si.id, "desc": LocalizationManager.name_for("SHOP_ITEM_", si.id, si.display_name), "price_coins": si.final_price_coins()})
+	for support_item: ShopItem in ShopService.donation_items():
+		var meta := BillingService.get_sku_meta(support_item.sku)
+		items.append({
+			"id": support_item.id,
+			"desc": LocalizationManager.name_for("SHOP_ITEM_", support_item.id, String(meta.get("title", support_item.display_name))),
+			"price_coins": 0,
+			"price_text": String(meta.get("price", "")),
+			"is_iap": true,
+		})
 	var scroll := ScrollContainer.new()
 	scroll.name = "ShopScroll"
 	content.add_child(scroll)
@@ -1061,21 +1070,23 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info.add_child(name_lbl)
 		var price: float = it.get("price_coins", 0)
+		var price_text := String(it.get("price_text", ""))
+		var is_iap := bool(it.get("is_iap", false))
 		var pl := Label.new()
-		pl.text = str(int(price)) + LocalizationManager.t("SCR_MONET")
+		pl.text = price_text if not price_text.is_empty() else str(int(price)) + LocalizationManager.t("SCR_MONET")
 		pl.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 		pl.add_theme_font_size_override("font_size", 16)
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info.add_child(pl)
-		if not ShopService.is_owned(it.id):
+		if not is_iap and not ShopService.is_owned(it.id):
 			_shop_prices.append({"label": pl, "price": int(price)})
 
 		var btn := _make_btn(tr("BUY"), Vector2.ZERO, Vector2(124, 48))
 		btn.custom_minimum_size = Vector2(124.0, UiScale.min_touch())
 		btn.add_theme_font_size_override("font_size", 18)
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		CraftThemeBridge.prepare_action(btn, CoinWallet.get_coins() >= int(price) and not ShopService.is_owned(it.id))
+		CraftThemeBridge.prepare_action(btn, (is_iap or CoinWallet.get_coins() >= int(price)) and not ShopService.is_owned(it.id))
 		btn.pressed.connect(_on_buy.bind(it.id, btn))
 		row.add_child(btn)
 		if ShopService.is_owned(it.id):

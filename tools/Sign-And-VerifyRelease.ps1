@@ -11,7 +11,11 @@
 param(
     [Parameter(Mandatory = $true)][string]$AabPath,
     [string]$ApkPath,
-    [string]$KeystorePath = 'C:\Users\Maxsim\keys\laststreetlight-release.keystore'
+    [string]$KeystorePath = 'C:\Users\Maxsim\keys\laststreetlight-release.keystore',
+    [string]$MergedManifestPath,
+    [int]$ExportTimeoutMinutes = 15,
+    [int]$LogStallMinutes = 8,
+    [string]$WatchLogPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,6 +40,67 @@ function Find-ApkSigner {
         }
     }
     throw 'apksigner is unavailable'
+}
+
+function Find-Aapt {
+    $sdkRoots = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT)
+    foreach ($root in ($sdkRoots | Where-Object { $_ } | Select-Object -Unique)) {
+        $buildTools = Join-Path $root 'build-tools'
+        if (!(Test-Path -LiteralPath $buildTools -PathType Container)) { continue }
+        $versions = Get-ChildItem -LiteralPath $buildTools -Directory |
+            Sort-Object { [version]$_.Name } -Descending
+        foreach ($version in $versions) {
+            $candidate = Join-Path $version.FullName 'aapt.exe'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+        }
+    }
+    return $null
+}
+
+function Test-MergedPermissions {
+    param([string]$Text)
+
+    $required = @('android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE',
+        'android.permission.VIBRATE', 'com.android.vending.BILLING')
+    $missing = @($required | Where-Object { $Text -notmatch [regex]::Escape($_) })
+    if ($missing.Count -gt 0) {
+        throw ('Merged manifest is missing: ' + ($missing -join ', '))
+    }
+    $forbidden = @('com.google.android.gms.permission.AD_ID',
+        'android.permission.ACCESS_ADSERVICES_AD_ID',
+        'android.permission.ACCESS_FINE_LOCATION', 'android.permission.READ_SMS')
+    $leaked = @($forbidden | Where-Object { $Text -match [regex]::Escape($_) })
+    if ($leaked.Count -gt 0) {
+        throw ('Merged manifest contains disallowed permissions: ' + ($leaked -join ', '))
+    }
+}
+
+function Invoke-WatchedProcess {
+    param([string]$Executable, [string[]]$Arguments, [string]$LogPath)
+
+    # Bounded Gradle/export runner: a hard timeout plus a no-log-progress watchdog.
+    $process = Start-Process -FilePath $Executable -ArgumentList $Arguments -PassThru -NoNewWindow
+    $deadline = [DateTime]::UtcNow.AddMinutes($ExportTimeoutMinutes)
+    $lastProgress = [DateTime]::UtcNow
+    $lastLength = -1L
+    while (!$process.HasExited) {
+        if ([DateTime]::UtcNow -gt $deadline) {
+            $process.Kill()
+            throw "Export exceeded the $ExportTimeoutMinutes minute timeout"
+        }
+        if ($LogPath -and (Test-Path -LiteralPath $LogPath -PathType Leaf)) {
+            $length = (Get-Item -LiteralPath $LogPath).Length
+            if ($length -ne $lastLength) {
+                $lastLength = $length
+                $lastProgress = [DateTime]::UtcNow
+            } elseif (([DateTime]::UtcNow - $lastProgress).TotalMinutes -ge $LogStallMinutes) {
+                $process.Kill()
+                throw "Export log stalled for $LogStallMinutes minutes"
+            }
+        }
+        Start-Sleep -Seconds 2
+    }
+    if ($process.ExitCode -ne 0) { throw "Export exited with code $($process.ExitCode)" }
 }
 
 function Invoke-QuietNative {
@@ -98,6 +163,18 @@ try {
         $stage = 'APK verification'
         $exitCode = Invoke-QuietNative $apksigner @('verify', '--verbose', $apk.FullName)
         if ($exitCode -ne 0) { throw 'APK verification failed' }
+    }
+
+    $stage = 'Merged manifest verification'
+    if ($MergedManifestPath) {
+        $manifestText = Get-Content -LiteralPath $MergedManifestPath -Raw -Encoding UTF8
+        Test-MergedPermissions $manifestText
+    } elseif ($ApkPath) {
+        $aapt = Find-Aapt
+        if ($aapt) {
+            $badging = (& $aapt dump badging $apk.FullName 2>$null | Out-String)
+            Test-MergedPermissions $badging
+        }
     }
 
     $stage = 'Hashing and replacing the verified AAB'

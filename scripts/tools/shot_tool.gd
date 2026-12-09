@@ -13,7 +13,7 @@ const DEFAULT_DELAY := 10.0
 
 ## Сценарии для визуального аудита: заставляют мир дойти до состояния,
 ## которое иначе руками не собрать в headless-запуске.
-const SCENARIOS: PackedStringArray = ["street", "lit", "inventory", "combat"]
+const SCENARIOS: PackedStringArray = ["street", "lit", "inventory", "combat", "shop", "map", "settings"]
 
 func _ready() -> void:
 	for a in OS.get_cmdline_args():
@@ -75,6 +75,8 @@ func _apply_scenario(scenario: String) -> void:
 	# Routes.start_game() он гонится с ещё идущим переходом и получается
 	# каша из старого и нового экрана на одном кадре.
 	await get_tree().create_timer(8.0).timeout
+	SaveSystem.mark_onboard_done()
+	TutorialSystem.call("_skip_tutorial")
 	var routes := get_node_or_null("/root/Routes")
 	if routes and routes.has_method("start_game"):
 		routes.start_game()
@@ -96,9 +98,29 @@ func _apply_scenario(scenario: String) -> void:
 			if player is Node3D and monster is Node3D:
 				(player as Node3D).global_position = (monster as Node3D).global_position + Vector3(0, 0, 2.5)
 			await get_tree().create_timer(1.0).timeout
+		"shop":
+			var screens := _find_by_script(get_tree().root, "screens.gd")
+			if screens and screens.has_method("show_screen"):
+				screens.call("show_screen", "Shop")
+				await get_tree().create_timer(0.4).timeout
+				var scroll := screens.find_child("ShopScroll", true, false) as ScrollContainer
+				if scroll != null:
+					scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+			await get_tree().create_timer(0.8).timeout
+		"map":
+			var map := _find_by_script(get_tree().root, "Wave2ProgressionMap.gd")
+			if map and map.has_method("open_full_map"):
+				map.call("open_full_map", 0)
+			await get_tree().create_timer(0.8).timeout
+		"settings":
+			var ui := get_node_or_null("/root/UIManager")
+			if ui and ui.has_method("open"):
+				ui.call("open", &"settings")
+			await get_tree().create_timer(0.8).timeout
 		_: # "street" — оставить как есть, только дождаться стрима мира.
 			pass
-	_clear_stray_popups()
+	if not ["shop", "map", "settings"].has(scenario):
+		_clear_stray_popups()
 
 func _clear_stray_popups() -> void:
 	get_tree().paused = false

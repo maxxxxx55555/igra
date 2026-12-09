@@ -290,9 +290,16 @@ func _rewarded_export_wired() -> bool:
 		and manifest.contains("org.godotengine.plugin.v2.MapRewardAds") and manifest.contains("com.google.android.gms.ads.APPLICATION_ID") \
 		and builder.contains('ROOT / "build/rewarded_android_source.zip"') \
 		and builder.contains("apply from: 'rewarded-dependencies.gradle'") \
-		and builder.contains('patched.write(NATIVE / "MapRewardAds.java", BRIDGE)') \
-		and builder.contains('patched.write(NATIVE / "dependencies.gradle", "rewarded-dependencies.gradle")') \
+		and builder.contains("PlayStoreBilling.java") and builder.contains("BILLING_BRIDGE") \
+		and builder.contains("rewarded-dependencies.gradle") \
 		and client.contains('Engine.get_singleton("MapRewardAds")') and client.contains('_bridge.call("requestReward",')
+	var billing := FileAccess.get_file_as_string("res://android/billing/PlayStoreBilling.java")
+	var billing_service := FileAccess.get_file_as_string("res://scripts/economy/billing_service.gd")
+	wired = wired and billing.contains("enableOneTimeProducts()") \
+		and billing.contains("com.android.billingclient.api.BillingClient") \
+		and manifest.contains("com.android.vending.BILLING") \
+		and manifest.contains("org.godotengine.plugin.v2.PlayStoreBilling") \
+		and billing_service.contains('Engine.has_singleton("PlayStoreBilling")')
 	return wired and _manifest_only_removes_permissions(manifest)
 
 
@@ -303,6 +310,10 @@ func _manifest_only_removes_permissions(manifest: String) -> bool:
 	var result := parser.read()
 	while result == OK:
 		if parser.get_node_type() == XMLParser.NODE_ELEMENT and parser.get_node_name().begins_with("uses-permission"):
+			var permission_name := parser.get_named_attribute_value_safe("android:name")
+			# Google Play Billing is the one deliberately declared permission.
+			if permission_name == "com.android.vending.BILLING":
+				continue
 			if not parser.has_attribute("tools:node") or parser.get_named_attribute_value("tools:node") != "remove":
 				return false
 		result = parser.read()

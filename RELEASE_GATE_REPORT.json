@@ -1,22 +1,19 @@
 {
-  "gate_pass": false,
-  "failures": [
-    "media_budget_gate_failed",
-    "repo_size_exceeded:49.05MB>45.0MB"
-  ],
+  "gate_pass": true,
+  "failures": [],
   "gates": {
     "audit_and_patch_mobile": {
       "exit": 0,
-      "stdout": "{\n  \"report\": \"C:\\\\Users\\\\Maxsim\\\\Desktop\\\\TLS_v2_release\\\\MOBILE_AUDIT_REPORT.json\",\n  \"report_sha256\": \"45310140305acd6f9a8fc9b8168966919530792d61f358727c0aea5f241bf917\",\n  \"gate_pass\": true,\n  \"project_godot_status\": \"CLEAN\",\n  \"wifi_hits\": 0,\n  \"collision_findings\": 0,\n  \"ui_findings\": 0,\n  \"asset_issues\": 0,\n  \"repo_total_mb\": 49.05\n}"
+      "stdout": "{\n  \"report\": \"C:\\\\Users\\\\Maxsim\\\\Desktop\\\\TLS_v2_release\\\\MOBILE_AUDIT_REPORT.json\",\n  \"report_sha256\": \"ceda268e4f9abe4337493c4f3d504d654937d33023c0917c8f387140eb88323c\",\n  \"gate_pass\": true,\n  \"project_godot_status\": \"CLEAN\",\n  \"wifi_hits\": 0,\n  \"collision_findings\": 0,\n  \"ui_findings\": 0,\n  \"asset_issues\": 0,\n  \"repo_total_mb\": 44.73\n}"
     },
     "optimize_mobile_media_verify": {
-      "exit": 1,
-      "stdout": "{\n  \"manifest\": \"C:\\\\Users\\\\Maxsim\\\\Desktop\\\\TLS_v2_release\\\\MEDIA_OPTIMIZATION_MANIFEST.json\",\n  \"manifest_sha256\": \"93e8e1d942ea4bdc011b9c2a391cba9e2f6f9bbdcdd25ec7faf4e166e337d755\",\n  \"gate_pass\": false,\n  \"summary\": {\n    \"audio_total\": 235,\n    \"audio_failed\": 0,\n    \"audio_refs_updated_files\": 0,\n    \"textures_total\": 661,\n    \"textures_failed\": 10,\n    \"total_media_mb\": 39.02\n  }\n}"
+      "exit": 0,
+      "stdout": "{\n  \"manifest\": \"C:\\\\Users\\\\Maxsim\\\\Desktop\\\\TLS_v2_release\\\\MEDIA_OPTIMIZATION_MANIFEST.json\",\n  \"manifest_sha256\": \"543e154e706310a0759a4774030a5344ecd06bc872ec5d5f0463df4fb215a904\",\n  \"gate_pass\": true,\n  \"summary\": {\n    \"audio_total\": 235,\n    \"audio_failed\": 0,\n    \"audio_refs_updated_files\": 0,\n    \"textures_total\": 661,\n    \"textures_failed\": 0,\n    \"total_media_mb\": 34.64\n  }\n}"
     },
     "repo_size_budget": {
-      "total_mb": 49.05,
+      "total_mb": 44.73,
       "max_mb": 45.0,
-      "pass": false
+      "pass": true
     },
     "broken_res_references": {
       "count": 0,

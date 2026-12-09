@@ -18,14 +18,14 @@
     "music_duration_threshold_sec": 15.0
   },
   "mode": "VERIFY_ONLY",
-  "gate_pass": false,
+  "gate_pass": true,
   "summary": {
     "audio_total": 235,
     "audio_failed": 0,
     "audio_refs_updated_files": 0,
     "textures_total": 661,
-    "textures_failed": 10,
-    "total_media_mb": 39.02
+    "textures_failed": 0,
+    "total_media_mb": 34.64
   },
   "audio": [
     {
@@ -4179,9 +4179,9 @@
       "file": "assets/store/play_icon_512.png",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 246.8,
-      "after_kb": 246.8,
-      "sha256": "93aafcbf63fe9e6e49fafae4d177c737ed398afd7ef1844cfd079f2d8bdb09c1",
+      "before_kb": 244.7,
+      "after_kb": 244.7,
+      "sha256": "22668938f492c3e575001ccb95db25e3949797225e22df970693ca897f4e0804",
       "pass": true,
       "errors": []
     },
@@ -10309,9 +10309,9 @@
       "file": "assets/textures/wave2/concrete_sidewalk_albedo.png",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 31.4,
-      "after_kb": 31.4,
-      "sha256": "910b3f50ae3a8aeffbbf159681bd037681858890b3e167e60a826e3080786652",
+      "before_kb": 31.3,
+      "after_kb": 31.3,
+      "sha256": "82d74aee7ea0e85cb77d18fdbfdc5afe826111657b86717ab7a220a19e15268a",
       "pass": true,
       "errors": []
     },
@@ -10319,9 +10319,9 @@
       "file": "assets/textures/wave2/concrete_sidewalk_normal.png",
       "dimensions": "384x384",
       "max_edge": 512,
-      "before_kb": 73.5,
-      "after_kb": 73.5,
-      "sha256": "7784d5fb1fdee6dc298a706d951cb1c4425248c5d0049e7ac8f8e4681850f709",
+      "before_kb": 73.1,
+      "after_kb": 73.1,
+      "sha256": "a77e64668905e9d4e7c4ec060651e587da16c2e674ea721e1faf8e7582351754",
       "pass": true,
       "errors": []
     },
@@ -10339,9 +10339,9 @@
       "file": "assets/textures/wave2/iron_brass_hardware_albedo.png",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 29.1,
-      "after_kb": 29.1,
-      "sha256": "5d372a197f4d1b914f1e3187c36cb96cc75212fc6b0992388040cc383332442c",
+      "before_kb": 28.9,
+      "after_kb": 28.9,
+      "sha256": "f317c4e7ece1a6b6c6b8aa36fbe86f6f22165516431d56786bc51c4f1091c798",
       "pass": true,
       "errors": []
     },
@@ -10369,9 +10369,9 @@
       "file": "assets/textures/wave2/panel_facade_albedo.png",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 29.2,
-      "after_kb": 29.2,
-      "sha256": "fd99f525ab6af7ab6cfe6c3720d55a1f106c254536d486a6cfba0ac29c65bbed",
+      "before_kb": 29.1,
+      "after_kb": 29.1,
+      "sha256": "14f92bac2374516f65943915c769349b4858b59eeed244653cd2544232a26db2",
       "pass": true,
       "errors": []
     },
@@ -10379,9 +10379,9 @@
       "file": "assets/textures/wave2/panel_facade_normal.png",
       "dimensions": "256x256",
       "max_edge": 512,
-      "before_kb": 30.2,
-      "after_kb": 30.2,
-      "sha256": "871094026b0c454e74306e5d50b9162ba192df577e734f62d7a615dd9fdb0229",
+      "before_kb": 30.1,
+      "after_kb": 30.1,
+      "sha256": "9e7f302035fbbdd01f424b4276c228d2ba335e8bf7bc3119e5bf849d44828808",
       "pass": true,
       "errors": []
     },
@@ -10399,9 +10399,9 @@
       "file": "assets/textures/wave2/wet_asphalt_albedo.png",
       "dimensions": "512x512",
       "max_edge": 512,
-      "before_kb": 34.1,
-      "after_kb": 34.1,
-      "sha256": "43ed5e76912d5b4dd8aa8603b606fe9e438892415c52f64ae728a6a164fb516a",
+      "before_kb": 33.9,
+      "after_kb": 33.9,
+      "sha256": "d7bd658d09d6542de00811b2df97c65468a6240919a944824d95d165eb2fb0ce",
       "pass": true,
       "errors": []
     },
@@ -10409,9 +10409,9 @@
       "file": "assets/textures/wave2/wet_asphalt_normal.png",
       "dimensions": "384x384",
       "max_edge": 512,
-      "before_kb": 78.6,
-      "after_kb": 78.6,
-      "sha256": "2acaab709fa9db8a256536c7a1d695086abbf053c1266402f9df4da023d4d59e",
+      "before_kb": 78.4,
+      "after_kb": 78.4,
+      "sha256": "2683f04610c64f1e277cf7e4c5145fb7e714e5e0af8b68874b1786dab28b6dd0",
       "pass": true,
       "errors": []
     },
@@ -10489,9 +10489,9 @@
       "file": "assets/ui/icon.png",
       "dimensions": "512x512",
       "max_edge": 1024,
-      "before_kb": 246.8,
-      "after_kb": 246.8,
-      "sha256": "93aafcbf63fe9e6e49fafae4d177c737ed398afd7ef1844cfd079f2d8bdb09c1",
+      "before_kb": 244.7,
+      "after_kb": 244.7,
+      "sha256": "22668938f492c3e575001ccb95db25e3949797225e22df970693ca897f4e0804",
       "pass": true,
       "errors": []
     },
@@ -10519,139 +10519,119 @@
       "file": "assets/ui/menu_city.png",
       "dimensions": "512x288",
       "max_edge": 1024,
-      "before_kb": 99.2,
-      "after_kb": 99.2,
-      "sha256": "d8c373d272a1b43a822869f5fd917d3262b4e9b2e54ffb0e059ea3fa685297e7",
+      "before_kb": 97.2,
+      "after_kb": 97.2,
+      "sha256": "750aadbf8be68db0c564cfc2577b720b079195a0b1a5051f2173a4cef1ad67c0",
       "pass": true,
       "errors": []
     },
     {
       "file": "docs/store_screens/gas_station_04_block_en_4c1f876_20261208T212220Z.png",
-      "dimensions": "960x540",
+      "dimensions": "448x252",
       "max_edge": 512,
-      "before_kb": 547.5,
-      "after_kb": 547.5,
-      "sha256": "581ef4d3d5dea6225c9c60b15e767046d66fe78552fa45fcc0ca814b54b763e9",
-      "pass": false,
-      "errors": [
-        "exceeds_max_edge:960x540>512"
-      ]
+      "before_kb": 101.6,
+      "after_kb": 101.6,
+      "sha256": "3615239892196c68f8188adf92197bffc6f3053c0f92d3f97cdb68a30b6fc33b",
+      "pass": true,
+      "errors": []
     },
     {
       "file": "docs/store_screens/hospital_05_skyline_en_4c1f876_20261208T212212Z.png",
-      "dimensions": "960x540",
+      "dimensions": "448x252",
       "max_edge": 512,
-      "before_kb": 551.9,
-      "after_kb": 551.9,
-      "sha256": "b58043b30ea7aae436612e7dc960116a446a6339a659af730c4b7401dd88b583",
-      "pass": false,
-      "errors": [
-        "exceeds_max_edge:960x540>512"
-      ]
+      "before_kb": 103.1,
+      "after_kb": 103.1,
+      "sha256": "965cbdfc26f682dd29dfd9af8cbb07aaca6f06f92a7512cd3120265f7b4a71e6",
+      "pass": true,
+      "errors": []
     },
     {
       "file": "docs/store_screens/industrial_04_block_en_4c1f876_20261208T212151Z.png",
-      "dimensions": "960x540",
+      "dimensions": "448x252",
       "max_edge": 512,
-      "before_kb": 555.1,
-      "after_kb": 555.1,
-      "sha256": "75cd03d504b8d3d72a42c2d70f9ae8c3fcfee7349ac468219ebbc9e35ac11abd",
-      "pass": false,
-      "errors": [
-        "exceeds_max_edge:960x540>512"
-      ]
+      "before_kb": 104.0,
+      "after_kb": 104.0,
+      "sha256": "2cb4d6182cace13a599de04c101acd4d8b991bed737cbefab03129d4ebdd2efc",
+      "pass": true,
+      "errors": []
     },
     {
       "file": "docs/store_screens/park_04_block_en_4c1f876_20261208T212238Z.png",
-      "dimensions": "960x540",
+      "dimensions": "448x252",
       "max_edge": 512,
-      "before_kb": 543.1,
-      "after_kb": 543.1,
-      "sha256": "6ce2e7c2b8a89d6834d96a5ca8292a353f29b9a93667e6c48c30b79069c589f6",
-      "pass": false,
-      "errors": [
-        "exceeds_max_edge:960x540>512"
-      ]
+      "before_kb": 100.0,
+      "after_kb": 100.0,
+      "sha256": "f6da672e8a6f30671319f4975250e21f95fb8b8d2d541846125b6c49def9d6e3",
+      "pass": true,
+      "errors": []
     },
     {
       "file": "docs/store_screens/police_04_block_en_4c1f876_20261208T212229Z.png",
-      "dimensions": "960x540",
+      "dimensions": "448x252",
       "max_edge": 512,
-      "before_kb": 538.7,
-      "after_kb": 538.7,
-      "sha256": "0473292a2add2033f90070eb49da874f30bfdc1a4c9b60897a53369d787e6bbf",
-      "pass": false,
-      "errors": [
-        "exceeds_max_edge:960x540>512"
-      ]
+      "before_kb": 97.8,
+      "after_kb": 97.8,
+      "sha256": "f608a8dfaa83092a79f5c665e83930d79a48c53faa3452c639536e07b10f80c3",
+      "pass": true,
+      "errors": []
     },
     {
       "file": "docs/store_screens/power_station_05_skyline_en_4c1f876_20261208T212249Z.png",
-      "dimensions": "960x540",
+      "dimensions": "448x252",
       "max_edge": 512,
-      "before_kb": 560.4,
-      "after_kb": 560.4,
-      "sha256": "03eae6539f601f509195b67563bf5cbc56f15915a222b548bdae163b8ca7d8f3",
-      "pass": false,
-      "errors": [
-        "exceeds_max_edge:960x540>512"
-      ]
+      "before_kb": 105.2,
+      "after_kb": 105.2,
+      "sha256": "330e80853b0949d5a9b84b6d17d2924e1997b93b89cdf588e4df298d60580e70",
+      "pass": true,
+      "errors": []
     },
     {
       "file": "docs/store_screens/residential_04_block_en_4c1f876_20261208T212141Z.png",
-      "dimensions": "960x540",
+      "dimensions": "448x252",
       "max_edge": 512,
-      "before_kb": 537.0,
-      "after_kb": 537.0,
-      "sha256": "acc4050e70248fb769841e2fbecc092b3d22957d197d0f0fbb9c7784e10686a0",
-      "pass": false,
-      "errors": [
-        "exceeds_max_edge:960x540>512"
-      ]
+      "before_kb": 97.5,
+      "after_kb": 97.5,
+      "sha256": "85578b3ffd4ad27daf1fe9401016b290efb9c776d881da9e82810a527853da8c",
+      "pass": true,
+      "errors": []
     },
     {
       "file": "docs/store_screens/residential_04_block_ru_4c1f876_20261208T213541Z.png",
-      "dimensions": "960x540",
+      "dimensions": "448x252",
       "max_edge": 512,
-      "before_kb": 554.2,
-      "after_kb": 554.2,
-      "sha256": "24d36ba97a9a48fae5900004a5d43935352e69253ef1c8816f2013e0664cf259",
-      "pass": false,
-      "errors": [
-        "exceeds_max_edge:960x540>512"
-      ]
+      "before_kb": 107.9,
+      "after_kb": 107.9,
+      "sha256": "1c8129a49418b9f29fec14d193861741834b9efd2aac493f03905ca0404402d2",
+      "pass": true,
+      "errors": []
     },
     {
       "file": "docs/store_screens/suburbs_04_block_ru_4c1f876_20261208T212646Z.png",
-      "dimensions": "960x540",
+      "dimensions": "448x252",
       "max_edge": 512,
-      "before_kb": 562.9,
-      "after_kb": 562.9,
-      "sha256": "28523997071dda9d360baacc5ebf6aadaa1c48dafacd3120718a525debdea058",
-      "pass": false,
-      "errors": [
-        "exceeds_max_edge:960x540>512"
-      ]
+      "before_kb": 110.7,
+      "after_kb": 110.7,
+      "sha256": "88d2ac7cfa32037eaced85778eae66bdb65a2156ef2497fd53325a15f28b3823",
+      "pass": true,
+      "errors": []
     },
     {
       "file": "docs/store_screens/warehouses_04_block_en_4c1f876_20261208T213437Z.png",
-      "dimensions": "960x540",
+      "dimensions": "448x252",
       "max_edge": 512,
-      "before_kb": 554.5,
-      "after_kb": 554.5,
-      "sha256": "c36c6b15f184af046be121757cba000d7c635c9a2cbe165846a3472cc9c5716f",
-      "pass": false,
-      "errors": [
-        "exceeds_max_edge:960x540>512"
-      ]
+      "before_kb": 103.7,
+      "after_kb": 103.7,
+      "sha256": "327f0f3851aef4ceebf721002ecacbaa6fdd3b7e6dc6e80eb34089b3bfc5e6f5",
+      "pass": true,
+      "errors": []
     },
     {
       "file": "store/icon-512.png",
       "dimensions": "512x512",
       "max_edge": 1024,
-      "before_kb": 246.8,
-      "after_kb": 246.8,
-      "sha256": "93aafcbf63fe9e6e49fafae4d177c737ed398afd7ef1844cfd079f2d8bdb09c1",
+      "before_kb": 244.7,
+      "after_kb": 244.7,
+      "sha256": "22668938f492c3e575001ccb95db25e3949797225e22df970693ca897f4e0804",
       "pass": true,
       "errors": []
     }

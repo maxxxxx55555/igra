@@ -1745,3 +1745,7 @@ MAP_AD_LIMIT,Ad bonus limit reached,Лимит наград за рекламу
 MAP_AD_WATCH,Watch ad · +%d coins (%d left),Смотреть рекламу · +%d монет (осталось %d)
 MAP_AD_PRIVACY,Ad privacy,Настройки рекламы
 MAP_BONUS_CREDITED,Bonus credited · +%d coins,Начислено · +%d монет
+SHOP_ITEM_TLS_SUPPORTER_LANTERN,Patron of the Grid,Хранитель Фонаря
+SHOP_ITEM_TLS_REMOVE_AD_PROMPTS,Quiet City Pass,Тихий город (Без рекламы)
+SHOP_ITEM_TLS_SUPPLY_DROP_SMALL,Emergency Cell Cache,Аварийный запас (+400)
+SHOP_ITEM_TLS_SUPPLY_DROP_LARGE,Substation Reserve,Резерв подстанции (+1200)

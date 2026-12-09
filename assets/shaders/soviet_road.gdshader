@@ -77,6 +77,8 @@ void vertex() {
 
 void fragment() {
 	float grain = dot(texture(tex, UV).rgb, vec3(0.3333)) / max(mean_lum, 0.001);
+	// World-space low-frequency wear hides the per-tile repeat of the source texture.
+	grain *= 0.90 + 0.20 * vnoise(v_xz * 0.42 + vec2(17.0, 9.0));
 	float g = clamp(grain, 0.3, 2.2);
 	vec3 c = tint * g;
 	float wet = 0.0;
@@ -120,8 +122,10 @@ void fragment() {
 	}
 	vec3 slate = mix(vec3(0.059, 0.075, 0.078), vec3(0.024, 0.059, 0.075), puddle);
 	ALBEDO = min(mix(c * (1.0 - 0.30 * wet), slate, puddle * 0.68), vec3(mix(0.42, 0.32, paint)));
-	ROUGHNESS = mix(mix(0.86, 0.56, wet), 0.24, puddle);
-	SPECULAR = mix(0.24 + 0.06 * wet, 0.43, puddle);
+	// Damp matte pavement: puddles carry the sheen, the dry asphalt never does.
+	ROUGHNESS = mix(mix(0.92, 0.68, wet), 0.34, puddle);
+	SPECULAR = mix(0.12 + 0.04 * wet, 0.26, puddle);
+	EMISSION = vec3(0.851, 0.608, 0.220) * puddle * 0.018 * (0.3 + 0.7 * wet);
 	if (use_wave2_pbr > 0.5) {
 		vec2 pbr_uv = UV * 3.0;
 		vec3 n2 = texture(wave2_nrm, pbr_uv).rgb * 2.0 - 1.0;
