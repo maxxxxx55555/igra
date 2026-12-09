@@ -14,10 +14,8 @@ with reasoning). What's left needs a GUI, an account, a signing key, a build
 toolchain, or a human playing the game — and cannot be done from an agent
 session:
 
-1. **Keystore + build.** `keytool -genkey … -alias tlsrelease` (§1), put
-   the path/passwords in `export_presets.cfg`, install `4.7-stable`
-   export templates + the Android build template in the Godot editor
-   (§4), then **Project → Export → Android** → signed `.aab`.
+1. **Keystore + build.** Use the existing upload key and leave all tracked
+   release keystore fields empty. See §1 for signing and export verification.
 2. **Privacy policy URL.** Put a real support email in
    `store/privacy-policy-template.md` (or `docs/PRIVACY_POLICY.md`),
    publish the text at any stable URL (§3).
@@ -33,8 +31,7 @@ session:
    `store/review-responses.md` has paste-ready replies for the first
    reviews.
 
-Optional / not blocking: extra platforms (§6), version bump at upload
-time (§7), one `perf_check_scene.tscn --windowed` run for the real
+Optional / not blocking: extra platforms (§6), one `perf_check_scene.tscn --windowed` run for the real
 draw-call number, the texture-compression pilot in `docs/artifacts/
 apk_size_report.md` (738 files, 41.2 MiB, measured 2026-09-12; scoped
 `tiles`+`surfaces` pilot ready, needs a windowed banding check). Full gap
@@ -93,9 +90,27 @@ upload a build off a red gate.
 ## 1. Android keystore (release signing)
 
 Use the existing private upload key documented in docs/RELEASE_ARTIFACTS.md.
-Do not generate a replacement signing identity. Leave tracked keystore fields
-empty and supply credentials through the GODOT_ANDROID_KEYSTORE_RELEASE_*
-environment variables. Keep two private backups. See docs/RELEASE_HANDOFF_20261027.md.
+Keep the tracked release keystore path, user, and password empty. Godot CI
+uses the GODOT_ANDROID_KEYSTORE_RELEASE_* environment variables.
+
+For local signing, set TLS_STORE_PASS, TLS_KEY_PASS, and TLS_KEY_ALIAS in the
+process environment from your secret store. Sign the exported AAB and verify
+the optional APK:
+
+```powershell
+./tools/Sign-And-VerifyRelease.ps1 -AabPath build/tls.aab -ApkPath build/tls.apk
+```
+
+Check the reported SHA-256 before handing off artifacts. For an authorized
+artwork ingest, run:
+
+```powershell
+python tools/nano_banana_asset_ingest.py --repo . --feature-graphic feature.png --suburbs-card suburbs-source.png
+```
+
+Suburbs ingest compares residential.png when present and includes the
+active residential WebP and other district cards. Review the JSON metrics
+and hashes before publishing the generated art.
 
 ## 2. Verify the optional Wi-Fi bonus
 
@@ -196,9 +211,10 @@ Windows export presets "don't exist yet" — they now do, in
 `export_presets.cfg` (added this session), so you can skip straight to
 the export/upload steps in those sections once step 4 above is done.
 
-## 7. Version bump
+## 7. Version contract
 
-`export_presets.cfg` reads `version/code=4` / `version/name="1.0"` since Session 27 (code 4 for the bundle of `v9.1.0-store`; the bundles of codes 1 to 3 are superseded: `docs/RELEASE_RUNBOOK.md` §2). Raise `version/code` for every upload after the first; the name stays "1.0" for the first release.
+Both Android release presets and the release workflow use 2.0.0 and
+versionCode 21 for this release.
 
 ## 8. Player save transfer ("lost phone") — already live, no owner action
 

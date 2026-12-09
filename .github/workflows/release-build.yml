@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag
+        description: Locked release tag (v2.0.0)
         type: string
         required: true
         default: v2.0.0
@@ -38,8 +38,8 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       RUFF_NO_CACHE: 'true'
-      BASE: 'e4bb4dfb1f6a0db1936a5a35b031f2be2eafd8f9'
-      ANDROID_VERSION_CODE: '22'
+      BASE: '4c1f8761e9d91d62171c10401c383f31b6860ccd'
+      ANDROID_VERSION_CODE: '21'
       ANDROID_PACKAGE_ID: com.maxsimkasky.laststreetlight
       TAG: ${{ inputs.tag }}
     steps:
@@ -51,8 +51,7 @@ jobs:
       - name: Check release tag and revision
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9A-Za-z][0-9A-Za-z.+_-]*$ ]]
-          git check-ref-format "refs/tags/$TAG"
+          test "$TAG" = v2.0.0
           if git show-ref --verify --quiet "refs/tags/$TAG"; then
             test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$(git rev-parse HEAD)"
           fi
@@ -91,7 +90,7 @@ jobs:
           sudo apt-get install -y ffmpeg
       - name: Validate Android release presets and tag version
         run: |
-          python tools/release/check_android_presets.py
+          python tools/release/check_android_presets.py --version "${TAG#v}" --version-code "$ANDROID_VERSION_CODE"
           report="$RELEASE_STAGE/ci-audit.json"
           python tools/ci_workflow_auditor.py --repo-root . --target-version "${TAG#v}" --out "$report"
           python -c 'import json, sys; sys.exit(json.load(sys.stdin)["warn_count"] != 0)' < "$report"
@@ -189,10 +188,16 @@ jobs:
           "$sdk/aapt" dump xmltree "$output.apk" AndroidManifest.xml > "$RELEASE_STAGE/android-manifest.log"
           grep -F 'org.godotengine.plugin.v2.MapRewardAds' "$RELEASE_STAGE/android-manifest.log"
           python tools/ci/gates.py run -- godot --headless --path . --export-release "Android" "$output.aab"
-          python tools/ci/gates.py run -- jarsigner -J-Duser.language=en -J-Duser.country=US -verify -verbose -certs -strict \
-            -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" -storepass:env GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD \
-            "$output.aab" "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" | tee "$RELEASE_STAGE/jarsigner.log"
-          grep -Fx 'jar verified.' "$RELEASE_STAGE/jarsigner.log"
+          # jarsigner diagnostics can include the signing alias.
+          if jarsigner -verify -strict -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" \
+            -storepass:env GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD \
+            "$output.aab" "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" >/dev/null 2>&1; then
+            echo 'AAB signature verified.'
+          else
+            verify_status=$?
+            echo "AAB signature verification failed (exit $verify_status)." >&2
+            exit "$verify_status"
+          fi
           python scripts/ci/check_android_archives.py "$output.apk" "$output.aab"
       - name: Wipe release keystore
         if: always()
