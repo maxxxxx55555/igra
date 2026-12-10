@@ -1,13 +1,13 @@
 extends Node
 
-const _SKY_NIGHT := Color("#101924")
-const _AMBIENT_SLATE := Color(0.135, 0.195, 0.275, 1.0)
-const _FOG_CLEAR := Color(0.105, 0.158, 0.228, 1.0)
-const _FOG_RAIN := Color(0.122, 0.175, 0.246, 1.0)
-const _MOON_COLOR := Color(0.55, 0.68, 0.84, 1.0)
-const _AMBIENT_ENERGY_BY_STAGE: Array[float] = [0.68, 0.76, 0.86, 0.96]
-const _MOON_ENERGY_BY_STAGE: Array[float] = [0.85, 0.92, 1.02, 1.15]
-const _FOG_ENERGY_BY_STAGE: Array[float] = [0.85, 0.90, 0.96, 1.05]
+const _SKY_NIGHT := Color("#05070c")
+const _AMBIENT_SLATE := Color("#0b111a")
+const _FOG_CLEAR := Color("#0a1018")
+const _FOG_RAIN := Color("#0d1520")
+const _MOON_COLOR := Color(0.56, 0.68, 0.88, 1.0)
+const _AMBIENT_ENERGY_BY_STAGE: Array[float] = [0.050, 0.058, 0.082, 0.118]
+const _MOON_ENERGY_BY_STAGE: Array[float] = [0.440, 0.500, 0.580, 0.720]
+const _FOG_ENERGY_BY_STAGE: Array[float] = [3.10, 3.25, 3.50, 3.85]
 
 var _env: Environment = null
 var _moon: DirectionalLight3D = null
@@ -17,6 +17,7 @@ var _target_ambient: Color = _AMBIENT_SLATE
 var _current_fog: Color = _FOG_CLEAR
 var _district_id: StringName = &""
 var _lerp_speed: float = 1.4
+var _lock_tier_fog: bool = false
 
 ## BUGS_FOR_CLAUDE #4: docs/REPORT_AUDIO_DETAIL.md T2 delivered 40 per-district
 ## detail beds (30s seamless loops) documenting this script as the consumer,
@@ -55,7 +56,13 @@ func _ready() -> void:
 	_build_wet_night()
 	EventBus.weather_changed.connect(_on_weather)
 	EventBus.district_entered.connect(_on_district)
+	if not EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.connect(_on_settings_changed)
 	call_deferred("_bind_environment")
+
+func _on_settings_changed(key: String, _value: Variant) -> void:
+	if key == "graphics_tier":
+		_lock_tier_fog = true
 
 func _bind_environment() -> void:
 	if not is_inside_tree():
@@ -68,9 +75,11 @@ func _bind_environment() -> void:
 	if we.environment != _env:
 		_env = we.environment
 		if _env != null:
+			_lock_tier_fog = false
 			_current_fog = _FOG_CLEAR
 			_target_sky = _SKY_NIGHT
 			_target_ambient = _AMBIENT_SLATE
+			_env.fog_density = 0.017
 			_on_weather(0, "", 0.0, WeatherSystem.rain_strength())
 			_apply_lighting_balance(1.0)
 
@@ -108,6 +117,8 @@ func _on_district(id: StringName) -> void:
 		theme_sky = _SKY_NIGHT.lerp(dt.get("sky", _SKY_NIGHT) as Color, 0.18)
 	_target_sky = theme_sky
 	_target_ambient = theme_amb
+	_lock_tier_fog = false
+	_env.fog_density = 0.017
 	_apply_lighting_balance(1.0)
 
 func _update_detail_bed(id: StringName) -> void:
@@ -140,6 +151,8 @@ func _exit_tree() -> void:
 		EventBus.weather_changed.disconnect(_on_weather)
 	if EventBus.district_entered.is_connected(_on_district):
 		EventBus.district_entered.disconnect(_on_district)
+	if EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.disconnect(_on_settings_changed)
 	_env = null
 	_moon = null
 	for player: AudioStreamPlayer in [_wet_night, _detail_player]:
@@ -174,15 +187,27 @@ func _apply_lighting_balance(k: float) -> void:
 	_current_fog = _current_fog.lerp(_target_fog, k)
 	_env.fog_light_color = _current_fog
 	_env.background_color = _env.background_color.lerp(_target_sky, k)
+	_env.background_energy_multiplier = 2.6
 	_env.ambient_light_color = _env.ambient_light_color.lerp(_target_ambient, k)
 	_env.ambient_light_energy = lerpf(_env.ambient_light_energy, _AMBIENT_ENERGY_BY_STAGE[st], k)
 	_env.fog_light_energy = lerpf(_env.fog_light_energy, _FOG_ENERGY_BY_STAGE[st], k)
-	_env.fog_sky_affect = 0.88
-	_env.tonemap_exposure = 1.18
+	if not _lock_tier_fog:
+		_env.fog_density = lerpf(_env.fog_density, 0.017, maxf(k, 0.35))
+	_env.fog_sky_affect = 0.85
+	_env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	_env.tonemap_exposure = 0.96
+	_env.tonemap_white = 4.2
+	_env.adjustment_enabled = true
+	_env.adjustment_contrast = 1.02
+	_env.adjustment_saturation = 0.90
 	_env.glow_enabled = true
-	_env.glow_hdr_threshold = 1.40
-	_env.glow_intensity = 0.20
-	_env.glow_bloom = 0.04
+	_env.glow_hdr_threshold = 1.95
+	_env.glow_intensity = 0.10
+	_env.glow_bloom = 0.02
+	if OS.has_feature("mobile") or int(SettingsManager.get_setting("graphics_tier", 2)) <= 1:
+		_env.ssao_enabled = false
+		_env.ssr_enabled = false
+		_env.volumetric_fog_enabled = false
 	if _moon != null and is_instance_valid(_moon):
 		_moon.light_color = _MOON_COLOR
 		_moon.light_energy = lerpf(_moon.light_energy, _MOON_ENERGY_BY_STAGE[st], k)

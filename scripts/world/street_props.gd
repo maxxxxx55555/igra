@@ -549,7 +549,7 @@ static func _iron_material() -> StandardMaterial3D:
 ## Dead bark, not a smooth brown pipe: a mottled grain over a dark trunk colour, triplanar so the cylinder carries it round, rough enough to catch no sheen.
 func _bark_material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.10, 0.085, 0.07)
+	mat.albedo_color = Color(0.055, 0.048, 0.042)
 	var grain := NoiseTexture2D.new()
 	var noise := FastNoiseLite.new()
 	noise.frequency = 0.35
@@ -558,6 +558,7 @@ func _bark_material() -> StandardMaterial3D:
 	grain.height = 128
 	mat.albedo_texture = grain
 	mat.roughness = 1.0
+	mat.metallic_specular = 0.08
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3.ONE * 2.0
 	return mat

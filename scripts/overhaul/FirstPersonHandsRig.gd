@@ -8,9 +8,11 @@ extends Node3D
 
 const _TACTICAL_SHADER := preload("res://assets/shaders/viewmodel_tactical_pbr.gdshader")
 const _CONE_SHADER := preload("res://assets/shaders/flashlight_cone.gdshader")
-const _TUNGSTEN_COLOR := Color(0.941, 0.769, 0.424, 1.0)  # #f0c46c
+const _TUNGSTEN_COLOR := Color(1.0, 0.886, 0.690, 1.0)  # #ffe2b0
 const _UV_COLOR := Color(0.62, 0.56, 0.82, 1.0)
 const _MAX_SAFE_DT: float = 0.05
+const _TWILIGHT_SPOT_RANGE_M: float = 22.0
+const _TWILIGHT_SPOT_ANGLE_DEG: float = 38.0
 
 var _player: Node3D = null
 var _cam: Camera3D = null
@@ -31,6 +33,7 @@ var _beam_ramp: float = 1.0
 var _flicker_seed: float = 0.0
 var _lag_basis: Basis = Basis.IDENTITY
 var _lag_ready: bool = false
+var _optics_synced: bool = false
 
 
 func setup(player_node: Node3D) -> void:
@@ -43,6 +46,7 @@ func setup(player_node: Node3D) -> void:
 	if _rag_node == null:
 		_build_rag()
 	call_deferred("_attach_to_camera")
+	call_deferred("_sync_flashlight_optics")
 
 
 func _ready() -> void:
@@ -227,10 +231,10 @@ func _build_torch() -> void:
 	# 3) Draw Call 3: Soft volumetric beam cone emerging from bezel
 	var cone_st := SurfaceTool.new()
 	cone_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var c_segs: int = 20
-	var c_len: float = 1.65
-	var r_near: float = 0.028
-	var r_far: float = 0.38
+	var c_segs: int = 24
+	var c_len: float = 3.25
+	var r_near: float = 0.030
+	var r_far: float = 0.88
 	for s in range(c_segs):
 		var u0: float = float(s) / float(c_segs)
 		var u1: float = float(s + 1) / float(c_segs)
@@ -244,8 +248,8 @@ func _build_torch() -> void:
 		var p10 := Vector3(x1 * r_near, y1 * r_near, -0.141)
 		var p11 := Vector3(x1 * r_far, y1 * r_far, -0.141 - c_len)
 		var p01 := Vector3(x0 * r_far, y0 * r_far, -0.141 - c_len)
-		var n0 := Vector3(x0, y0, 0.2).normalized()
-		var n1 := Vector3(x1, y1, 0.2).normalized()
+		var n0 := Vector3(x0, y0, 0.25).normalized()
+		var n1 := Vector3(x1, y1, 0.25).normalized()
 		cone_st.set_normal(n0); cone_st.set_uv(Vector2(u0, 0.0)); cone_st.add_vertex(p00)
 		cone_st.set_normal(n1); cone_st.set_uv(Vector2(u1, 0.0)); cone_st.add_vertex(p10)
 		cone_st.set_normal(n1); cone_st.set_uv(Vector2(u1, 1.0)); cone_st.add_vertex(p11)
@@ -256,10 +260,10 @@ func _build_torch() -> void:
 	_cone_mat = ShaderMaterial.new()
 	_cone_mat.shader = _CONE_SHADER
 	_cone_mat.set_shader_parameter("beam_color", _TUNGSTEN_COLOR)
-	_cone_mat.set_shader_parameter("intensity", 0.34)
-	_cone_mat.set_shader_parameter("axial_pow", 2.15)
-	_cone_mat.set_shader_parameter("edge_soft", 0.85)
-	_cone_mat.set_shader_parameter("flicker", 0.04)
+	_cone_mat.set_shader_parameter("intensity", 0.44)
+	_cone_mat.set_shader_parameter("axial_pow", 1.55)
+	_cone_mat.set_shader_parameter("edge_soft", 0.88)
+	_cone_mat.set_shader_parameter("flicker", 0.025)
 
 	_cone_mesh = MeshInstance3D.new()
 	_cone_mesh.name = "BeamCone"
@@ -306,6 +310,8 @@ func _process(delta: float) -> void:
 	delta = clampf(delta, 0.0, _MAX_SAFE_DT) if is_finite(delta) else 0.0
 	if _player == null or not is_instance_valid(_player):
 		return
+	if not _optics_synced:
+		_sync_flashlight_optics()
 	if _cam == null or not is_instance_valid(_cam) or get_parent() != _cam:
 		_attach_to_camera()
 	if get_tree().paused:
@@ -385,9 +391,9 @@ func _process(delta: float) -> void:
 		var anchor_z: float = base_z + _pullback
 		_torch_node.position = Vector3(anchor_x, anchor_y, anchor_z)
 		_torch_node.rotation = Vector3(
-			deg_to_rad(5.0) + lag_euler.x * 0.55 - _pullback * 0.6,
-			deg_to_rad(15.0) + lag_euler.y * 0.55 - _pullback * 0.4,
-			deg_to_rad(-5.0) + lag_euler.z * 0.35
+			deg_to_rad(4.5) + lag_euler.x * 0.55 - _pullback * 0.6,
+			deg_to_rad(12.0) + lag_euler.y * 0.55 - _pullback * 0.4,
+			deg_to_rad(-4.5) + lag_euler.z * 0.35
 		)
 
 		# Warm toggle ramp + <18% battery flicker
@@ -422,7 +428,7 @@ func _process(delta: float) -> void:
 		if _cone_mat != null and _cone_mesh != null:
 			_cone_mesh.visible = eff_beam > 0.015
 			_cone_mat.set_shader_parameter("beam_color", core_col)
-			_cone_mat.set_shader_parameter("intensity", 0.66 * eff_beam)
+			_cone_mat.set_shader_parameter("intensity", 0.34 * eff_beam)
 
 	if _wipe_t > 0.0 and _rag_node != null:
 		_wipe_t += delta
@@ -434,3 +440,32 @@ func _process(delta: float) -> void:
 		if p >= 1.0:
 			_wipe_t = 0.0
 			_rag_node.visible = false
+
+
+func _sync_flashlight_optics() -> void:
+	if _player == null or not is_instance_valid(_player) or not _player.is_inside_tree():
+		return
+	_optics_synced = true
+	var fl := _player.get_node_or_null("ModelPivot/FlashlightPivot/Flashlight") as SpotLight3D
+	if fl == null:
+		return
+	_player.set("_scene_flashlight_range", _TWILIGHT_SPOT_RANGE_M)
+	if _player.has_method("refresh_flashlight_range"):
+		_player.call("refresh_flashlight_range")
+	else:
+		fl.spot_range = _TWILIGHT_SPOT_RANGE_M
+	_player.set("_scene_flashlight_energy", 56.0)
+	if _player.has_method("refresh_shop_flashlight_upgrades"):
+		_player.call("refresh_shop_flashlight_upgrades")
+	else:
+		fl.light_energy = 56.0
+	var a_bonus: float = 0.0
+	var fl_up := get_tree().root.get_node_or_null("FlashlightUpgradeManager")
+	if fl_up != null and fl_up.has_method("get_bonus"):
+		a_bonus = float(fl_up.call("get_bonus", "angle"))
+	fl.spot_angle = _TWILIGHT_SPOT_ANGLE_DEG + a_bonus
+	fl.spot_attenuation = 0.44
+	fl.spot_angle_attenuation = 0.82
+	if not bool(_player.get("_uv_on")):
+		fl.light_color = _TUNGSTEN_COLOR
+		_player.set("_flashlight_color", _TUNGSTEN_COLOR)

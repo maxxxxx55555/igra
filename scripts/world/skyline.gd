@@ -92,13 +92,13 @@ const _B10 := preload("res://scripts/art/b10_assets.gd")
 ## 0.34 at +40, 0.48 at +74, mint boxes in a night; 0.30 left the suburbs at +30 and its far ring a pale teal in launch 7): DARK is an outline, FULL a dark panel.
 ## Lowered again so the walls sit below the lit ground, the canon's cold dark (the store frames read them as pale slabs); the sweep above stays as history.
 ## The facades' own glow by stage; an unpowered district keeps only a trace of it (it was 0.12: pale walls in the dark).
-const FACADE_GAIN: Array[float] = [0.10, 0.18, 0.28, 0.38]
+const FACADE_GAIN: Array[float] = [0.06, 0.14, 0.24, 0.36]
 ## How much of the hue of a district's glow the concrete keeps: 1 is the palette's own, 0 a grey wall. The police and the park stood a saturated blue and green in the store frames of launch 8; the style guide says
 ## desaturated.
 const GLOW_HUE: float = 0.5
 ## The ground between the streets, linear: dark earth, and patches of dead grass.
-const GROUND_EARTH := Vector3(0.060, 0.062, 0.058)
-const GROUND_GRASS := Vector3(0.056, 0.060, 0.050)
+const GROUND_EARTH := Vector3(0.038, 0.040, 0.038)
+const GROUND_GRASS := Vector3(0.034, 0.038, 0.032)
 ## Share of the windows that carry a balcony slab, by district: the flats of a panel block have them, a warehouse has none.
 const BALCONIES := {&"suburbs": 0.30, &"residential": 0.35, &"hospital": 0.12, &"school": 0.08, &"police": 0.10}
 ## Share of windows lit per power stage: DARK, PARTIAL, STREETS, FULL.
@@ -497,9 +497,13 @@ func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], t
 	mmi.name = node_name
 	mmi.multimesh = mm
 	mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if unshaded else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var cast_block := (not unshaded) and node_name == "Blocks"
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_block else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not unshaded:
-		mmi.layers |= ShadowAndRestorationRig.STREET_CASTER_LAYER | ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER | ShadowAndRestorationRig.MOON_RECEIVER_LAYER
+		var layer_mask: int = ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER | ShadowAndRestorationRig.MOON_RECEIVER_LAYER
+		if cast_block:
+			layer_mask |= ShadowAndRestorationRig.STREET_CASTER_LAYER
+		mmi.layers |= layer_mask
 	add_child(mmi)
 
 func _add_ground() -> void:
@@ -582,10 +586,10 @@ func _set_detail(key: String = "graphics_tier", _value: Variant = null) -> void:
 		_halos.visible = detail > 0.5
 	if _frontage != null:
 		_frontage.set_detail(detail)
-	for node_name in ["FacadeTrim", "WindowSills", "FacadePipes", "WindowBoards", "WindowUnits"]:
+	for node_name in ["FacadeTrim", "WindowSills", "FacadePipes", "WindowBoards", "WindowUnits", "Signs", "DeadGrass"]:
 		var node := get_node_or_null(node_name) as Node3D
 		if node != null:
-			node.visible = detail >= 1.0
+			node.visible = detail >= 2.0
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id == _district_id:

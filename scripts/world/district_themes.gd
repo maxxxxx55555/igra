@@ -5,9 +5,9 @@ signal theme_changed(district_id: StringName)
 var current_id: StringName = &"suburbs"
 
 ## Keep the same slate-teal air across districts while retaining a readable ambient lift.
-const _FOG_CANON := Color("#0f1314")
-const _SKY_CANON := Color("#060f13")
-const _AMBIENT_CANON := Color("#1c292e")
+const _FOG_CANON := Color("#0a1018")
+const _SKY_CANON := Color("#05070c")
+const _AMBIENT_CANON := Color("#0b111a")
 const _SODIUM_CANON := Color("#d4a94e")
 ## Static audit 2026-09-08: each entry used to carry a "music" key that
 ## disagreed with music_manager.gd's own AMBIENT_BY_DISTRICT for school/

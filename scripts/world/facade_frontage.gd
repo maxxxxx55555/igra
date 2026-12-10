@@ -87,10 +87,10 @@ func finish(detail: float) -> void:
 	_roof.clear()
 
 func set_detail(detail: float) -> void:
-	for node_name: String in ["Metalwork", "RoofHardware"]:
+	for node_name: String in ["Metalwork", "RoofHardware", "Recesses"]:
 		var node := get_node_or_null(node_name) as Node3D
 		if node != null:
-			node.visible = detail >= 1.0
+			node.visible = detail >= 2.0
 
 func _box(batch: Array[Transform3D], frame: Transform3D, at: Vector3, size: Vector3, degrees: Vector3 = Vector3.ZERO) -> void:
 	var angles := Vector3(deg_to_rad(degrees.x), deg_to_rad(degrees.y), deg_to_rad(degrees.z))
@@ -103,7 +103,7 @@ func _batch(node_name: String, transforms: Array[Transform3D], texture_set: Stri
 	mat.albedo_color = tint
 	mat.roughness = 0.9
 	mat.emission_enabled = true
-	mat.emission = Color(0.008, 0.010, 0.011) if node_name != "Recesses" else Color.BLACK
+	mat.emission = Color(0.004, 0.005, 0.007) if node_name != "Recesses" else Color.BLACK
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = BoxMesh.new()
