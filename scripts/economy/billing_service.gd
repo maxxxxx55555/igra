@@ -44,7 +44,24 @@ func _ready() -> void:
 				_products[String(product.get("sku", ""))] = product
 	else:
 		SecurityVault.tamper_detected.emit(&"billing_config_invalid")
+	reload_from_vault()
+	if OS.get_name() == "Android" and Engine.has_singleton(BRIDGE_NAME):
+		_bridge = Engine.get_singleton(BRIDGE_NAME)
+		_bridge.connect("products_loaded", Callable(self, "_on_products_loaded"))
+		_bridge.connect("purchase_completed", Callable(self, "_on_purchase_completed"))
+		_bridge.connect("purchase_failed", Callable(self, "_on_bridge_purchase_failed"))
+		_bridge.connect("purchases_restored", Callable(self, "_on_purchases_restored"))
+		call_deferred("_query_store")
+
+
+func reload_from_vault() -> void:
+	_entitlements.clear()
+	_claimed_tokens.clear()
+	_granted_once.clear()
 	var profile := SecurityVault.load_game()
+	for t: String in SecurityVault.claimed_iap_tokens():
+		if t.length() == 64 and not _claimed_tokens.has(t) and _claimed_tokens.size() < MAX_TOKEN_HISTORY:
+			_claimed_tokens.append(t)
 	var settings: Variant = profile.get("settings", {})
 	if settings is Dictionary:
 		var stored_billing: Variant = (settings as Dictionary).get(BILLING_SETTINGS_KEY, {})
@@ -65,13 +82,7 @@ func _ready() -> void:
 				for item: Variant in (stored_grants as Array):
 					if item is String and EXPECTED_SKUS.has(String(item)) and not _granted_once.has(String(item)):
 						_granted_once.append(String(item))
-	if OS.get_name() == "Android" and Engine.has_singleton(BRIDGE_NAME):
-		_bridge = Engine.get_singleton(BRIDGE_NAME)
-		_bridge.connect("products_loaded", Callable(self, "_on_products_loaded"))
-		_bridge.connect("purchase_completed", Callable(self, "_on_purchase_completed"))
-		_bridge.connect("purchase_failed", Callable(self, "_on_bridge_purchase_failed"))
-		_bridge.connect("purchases_restored", Callable(self, "_on_purchases_restored"))
-		call_deferred("_query_store")
+	entitlements_changed.emit()
 
 
 func _exit_tree() -> void:
@@ -263,7 +274,9 @@ func _on_purchase_completed(sku: String, purchase_token: String, _order_id: Stri
 		purchase_failed.emit(sku, "VAULT_UNAVAILABLE")
 		return
 	var token_hash := _sha256_hex(purchase_token)
-	if _claimed_tokens.has(token_hash):
+	if SecurityVault.has_claimed_iap_token(token_hash) or _claimed_tokens.has(token_hash):
+		SecurityVault.tamper_detected.emit(&"iap_replay")
+		purchase_failed.emit(sku, "DUPLICATE_TOKEN")
 		_bridge.call("acknowledgeOrConsume", purchase_token, EXPECTED_SKUS[sku] == CONSUMABLE)
 		return
 	var raw_product: Variant = _products.get(sku, {})
@@ -282,15 +295,17 @@ func _on_purchase_completed(sku: String, purchase_token: String, _order_id: Stri
 	var grants: Array[String] = _string_array(billing.get("granted_once_skus", []))
 	var entitlements: Array[String] = _string_array(billing.get("entitlements", []))
 	var tokens: Array[String] = _claimed_tokens.duplicate()
-	tokens.append(token_hash)
+	if not tokens.has(token_hash):
+		tokens.append(token_hash)
 	if tokens.size() > MAX_TOKEN_HISTORY:
 		tokens = tokens.slice(tokens.size() - MAX_TOKEN_HISTORY)
 	var grant_coins := 0
 	if product.get("type") == CONSUMABLE:
 		grant_coins = clampi(int(product.get("grants_coins", 0)), 0, CoinWallet.MAX_COINS)
-	elif not grants.has(sku):
-		grants.append(sku)
-		grant_coins = clampi(int(product.get("grants_coins_once", 0)), 0, CoinWallet.MAX_COINS)
+	else:
+		if not grants.has(sku):
+			grants.append(sku)
+			grant_coins = clampi(int(product.get("grants_coins_once", 0)), 0, CoinWallet.MAX_COINS)
 		for entitlement: Variant in product.get("entitlements", []):
 			var id := String(entitlement)
 			if ALLOWED_ENTITLEMENTS.has(id) and not entitlements.has(id):
@@ -299,18 +314,21 @@ func _on_purchase_completed(sku: String, purchase_token: String, _order_id: Stri
 	billing["claimed_iap_tokens"] = tokens
 	billing["granted_once_skus"] = grants
 	settings[BILLING_SETTINGS_KEY] = billing
-	var expected := clampi(CoinWallet.guarded_balance() + grant_coins, 0, CoinWallet.MAX_COINS)
-	if SecurityVault.save_game({"settings": settings}) != OK:
+	var start_balance := CoinWallet.guarded_balance()
+	var added := mini(grant_coins, CoinWallet.MAX_COINS - start_balance)
+	var expected := clampi(start_balance + added, 0, CoinWallet.MAX_COINS)
+	var err := SecurityVault.claim_iap_token(token_hash, {"coins": expected, "settings": settings})
+	if err != OK:
 		_settling = false
-		purchase_failed.emit(sku, "VAULT_SAVE_FAILED")
+		purchase_failed.emit(sku, "DUPLICATE_TOKEN" if err == ERR_ALREADY_EXISTS else "VAULT_SAVE_FAILED")
 		return
-	CoinWallet.add(grant_coins)
+	CoinWallet.apply_saved_balance(expected)
 	if CoinWallet.get_coins() != expected:
 		_settling = false
 		purchase_failed.emit(sku, "WALLET_SAVE_FAILED")
 		return
 	_entitlements = entitlements
-	_claimed_tokens = tokens
+	_claimed_tokens = SecurityVault.claimed_iap_tokens()
 	_granted_once = grants
 	_settling = false
 	entitlements_changed.emit()

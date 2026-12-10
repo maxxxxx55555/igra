@@ -71,8 +71,16 @@ func _ticks() -> int:
 
 
 func _now(ledger: Dictionary) -> int:
-	return _effective_time(ledger, int(Time.get_unix_time_from_system()), _ticks(),
+	var wall := int(Time.get_unix_time_from_system())
+	var ticks := _ticks()
+	var eff := _effective_time(ledger, wall, ticks,
 		_boot_count, _wall_at_start, _ticks_at_start, _trusted_at_start)
+	if eff <= 0:
+		SecurityVault.tamper_detected.emit(&"clock_tamper")
+		return 0
+	if not SecurityVault.check_clock(eff, ticks):
+		return 0
+	return eff
 
 
 static func _effective_time(ledger: Dictionary, wall: int, ticks: int, boot_count: int,
@@ -207,7 +215,8 @@ func watch_ad() -> bool:
 	if _ad_token.is_empty():
 		return false
 	_ad_run = SaveSystem.get_run_id()
-	_bridge.call("requestReward", _ad_token, String(_config.android_rewarded_unit_id), bool(_config.test_mode))
+	var use_test_unit := OS.is_debug_build() and bool(_config.test_mode)
+	_bridge.call("requestReward", _ad_token, String(_config.android_rewarded_unit_id), use_test_unit)
 	changed.emit()
 	return true
 
@@ -261,6 +270,7 @@ func _clear_ad() -> void:
 func _commit(ledger: Dictionary, now: int, amount: int, receipt: String) -> bool:
 	if _committing or amount <= 0 or receipt.is_empty() or receipt == ledger.last_claim_id or not SecurityVault.bonus_integrity_ok():
 		return false
+	SecurityVault.advance_clock_watermark(now)
 	ledger.max_seen_utc = now
 	ledger.last_claim_id = receipt
 	ledger.run_id = SaveSystem.get_run_id()
