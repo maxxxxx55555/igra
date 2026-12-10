@@ -5,15 +5,34 @@ var _cone_dirty: bool = true
 var _pulse_phase: float = 0.0
 const CONE_TEX_SIZE: int = 256
 const CONE_COLOR := Color(1.0, 0.86, 0.55)
+const PATRON_CONE_COLOR := Color("#ffd98e")
 func _ready() -> void:
 	if stats == null:
 		return
 	add_to_group("flashlight")
 	shadow_enabled = true
+	if BillingService != null and not BillingService.entitlements_changed.is_connected(_on_entitlements_changed):
+		BillingService.entitlements_changed.connect(_on_entitlements_changed)
+	color = _cone_color()
 	_rebuild_cone_texture()
 	_cone_dirty = false
 	_apply_enabled()
 	_emit_state()
+func _exit_tree() -> void:
+	if BillingService != null and BillingService.entitlements_changed.is_connected(_on_entitlements_changed):
+		BillingService.entitlements_changed.disconnect(_on_entitlements_changed)
+func _cone_color() -> Color:
+	if BillingService != null and BillingService.is_patron():
+		return PATRON_CONE_COLOR
+	return CONE_COLOR
+func _on_entitlements_changed() -> void:
+	refresh_upgrades()
+func refresh_upgrades() -> void:
+	_cone_dirty = true
+	color = _cone_color()
+	_apply_enabled()
+	if flashlight_enabled and stats != null:
+		energy = stats.energy_on
 func _process(delta: float) -> void:
 	delta = clampf(delta, 0.0, 0.05)
 	if stats == null:
@@ -43,9 +62,10 @@ func _battery() -> float:
 func _drain_battery(delta: float) -> void:
 	var p := get_parent()
 	if p and p.has_method("consume_battery"):
-		p.consume_battery(stats.drain_per_sec * delta)
+		p.consume_battery(maxf(0.0, stats.drain_per_sec) * delta)
 func _apply_enabled() -> void:
 	visible = flashlight_enabled
+	color = _cone_color()
 	if not flashlight_enabled:
 		energy = stats.energy_ambient
 func _update_energy(delta: float) -> void:
@@ -69,6 +89,8 @@ func _emit_state() -> void:
 func _rebuild_cone_texture() -> void:
 	if stats == null:
 		return
+	var tint := _cone_color()
+	color = tint
 	var size: int = CONE_TEX_SIZE
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var center := Vector2(size * 0.5, size * 0.5)
@@ -88,7 +110,7 @@ func _rebuild_cone_texture() -> void:
 			var radial: float = lerpf(1.0, stats.radial_falloff, len_norm)
 			var edge: float = 1.0 - smoothstep(half_ang * (1.0 - feather), half_ang, ang)
 			var a: float = clampf(radial * edge, 0.0, 1.0)
-			img.set_pixel(x, y, Color(CONE_COLOR.r, CONE_COLOR.g, CONE_COLOR.b, a))
+			img.set_pixel(x, y, Color(tint.r, tint.g, tint.b, a))
 	texture = ImageTexture.create_from_image(img)
 	texture_scale = stats.cone_length_px / max_len
 func mark_cone_dirty() -> void:

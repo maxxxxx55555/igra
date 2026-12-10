@@ -29,6 +29,9 @@ const _Props := preload("res://scripts/art/prop_meshes.gd")
 @export var min_stage: int = 0
 @export var title_key: String = ""
 
+static var _calmed_mats: Array[Material] = []
+static var _rim_mat: ShaderMaterial = null
+
 var _taken: bool = false
 
 func _ready() -> void:
@@ -42,6 +45,8 @@ func _ready() -> void:
 		EventBus.district_stage_changed.connect(_on_stage_changed)
 
 func _exit_tree() -> void:
+	# Retain active secret materials statically during teardown so MeshInstance3D
+	# never releases RIDs before deferred render updates complete.
 	if EventBus != null and EventBus.district_stage_changed.is_connected(_on_stage_changed):
 		EventBus.district_stage_changed.disconnect(_on_stage_changed)
 
@@ -55,23 +60,32 @@ func _on_stage_changed(id: StringName, _stage: int) -> void:
 func _calm_secret_finish(piece: MeshInstance3D) -> void:
 	# Replace blown-out white accent with weathered brass + subtle warm rim under streetlights.
 	var surf_count: int = piece.mesh.get_surface_count() if piece.mesh != null else 0
+	if _calmed_mats.size() != surf_count:
+		_calmed_mats.clear()
+		for s in range(surf_count):
+			var src := piece.get_active_material(s)
+			var kept: Material = null
+			if src is StandardMaterial3D:
+				var m := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+				var lum: float = m.albedo_color.get_luminance()
+				if lum > 0.45 or (m.emission_enabled and m.emission_energy_multiplier > 0.6):
+					m.albedo_color = Color(0.52, 0.39, 0.16, 1.0)
+					m.metallic = 0.55
+					m.roughness = 0.48
+					m.emission_enabled = true
+					m.emission = Color("#d99b38")
+					m.emission_energy_multiplier = 0.28
+				kept = m
+			_calmed_mats.append(kept)
 	for s in range(surf_count):
-		var src := piece.get_active_material(s)
-		if src is StandardMaterial3D:
-			var m := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
-			var lum: float = m.albedo_color.get_luminance()
-			if lum > 0.45 or (m.emission_enabled and m.emission_energy_multiplier > 0.6):
-				m.albedo_color = Color(0.52, 0.39, 0.16, 1.0)
-				m.metallic = 0.55
-				m.roughness = 0.48
-				m.emission_enabled = true
-				m.emission = Color("#d99b38")
-				m.emission_energy_multiplier = 0.28
-			piece.set_surface_override_material(s, m)
+		if _calmed_mats[s] != null:
+			piece.set_surface_override_material(s, _calmed_mats[s])
 	if surf_count > 0:
-		var rim := ShaderMaterial.new()
-		rim.shader = preload("res://assets/shaders/pickup_glow.gdshader")
-		piece.material_overlay = rim
+		if _rim_mat == null:
+			var rim := ShaderMaterial.new()
+			rim.shader = preload("res://assets/shaders/pickup_glow.gdshader")
+			_rim_mat = rim
+		piece.material_overlay = _rim_mat
 
 
 func _refresh_gate() -> void:

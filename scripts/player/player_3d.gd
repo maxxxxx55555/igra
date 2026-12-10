@@ -22,6 +22,7 @@ enum State { IDLE, WALK, RUN, STEALTH, CROUCH }
 ## The scene's authored colour/angle/range are overridden here so the look is
 ## owned by code and survives every respawn/upgrade reapply.
 const FLASHLIGHT_COLOR: Color = Color(1.0, 0.886, 0.69, 1.0)  # warm tungsten #ffe2b0 core
+const PATRON_FLASHLIGHT_COLOR: Color = Color("#ffd98e")
 const FLASHLIGHT_ANGLE: float = 38.0
 const FLASHLIGHT_RANGE: float = 28.0
 
@@ -302,10 +303,13 @@ func _ready() -> void:
 	# before stats/hp/stamina/battery below read their now-correct values.
 	_scene_flashlight_energy = clampf(flashlight.light_energy, 3.6, 4.2)
 	_scene_flashlight_range = FLASHLIGHT_RANGE
-	flashlight.light_color = FLASHLIGHT_COLOR
+	flashlight.light_color = PATRON_FLASHLIGHT_COLOR if (BillingService != null and BillingService.is_patron()) else FLASHLIGHT_COLOR
+	_flashlight_color = flashlight.light_color
 	flashlight.spot_angle = FLASHLIGHT_ANGLE
 	flashlight.spot_range = FLASHLIGHT_RANGE
 	flashlight.spot_attenuation = 0.5
+	if BillingService != null and not BillingService.entitlements_changed.is_connected(refresh_shop_flashlight_upgrades):
+		BillingService.entitlements_changed.connect(refresh_shop_flashlight_upgrades)
 	if SkillTreeManager:
 		SkillTreeManager.reapply_all_effects()
 	# Flashlight upgrades were only applied at purchase, so every respawn or
@@ -1606,6 +1610,10 @@ func _update_low_battery_flicker() -> void:
 		_flickering = false
 		_held_flicker_scale = 1.0
 	flashlight.light_energy = _base_flashlight_energy * beam * _beam_ramp * _held_flicker_scale * _near_field_scale * _strobe_scale
+	if BillingService != null and BillingService.is_patron():
+		_flashlight_color = PATRON_FLASHLIGHT_COLOR
+		if not _uv_on and flashlight.light_color != PATRON_FLASHLIGHT_COLOR:
+			flashlight.light_color = PATRON_FLASHLIGHT_COLOR
 
 func _shop_flashlight_brightness_mult() -> float:
 	if UpgradeSystem != null and UpgradeSystem.is_applied(&"upgrade_flashlight_brightness"):
@@ -1623,6 +1631,13 @@ func refresh_shop_flashlight_upgrades() -> void:
 	_base_flashlight_energy = _scene_flashlight_energy * (1.0 + _flashlight_brightness_bonus) * _shop_flashlight_brightness_mult()
 	flashlight.spot_attenuation = 0.5
 	flashlight.light_energy = _base_flashlight_energy
+	if BillingService != null and BillingService.is_patron():
+		_flashlight_color = PATRON_FLASHLIGHT_COLOR
+		if not _uv_on:
+			flashlight.light_color = PATRON_FLASHLIGHT_COLOR
+	elif not _uv_on and flashlight.light_color == PATRON_FLASHLIGHT_COLOR:
+		_flashlight_color = FLASHLIGHT_COLOR
+		flashlight.light_color = FLASHLIGHT_COLOR
 
 func apply_flashlight_upgrades(levels: Dictionary) -> void:
 	if not levels:
@@ -1701,5 +1716,7 @@ func apply_dot(amount: float, _type: EnemyRosterData.DamageType = EnemyRosterDat
 
 
 func _exit_tree() -> void:
+	if BillingService != null and BillingService.entitlements_changed.is_connected(refresh_shop_flashlight_upgrades):
+		BillingService.entitlements_changed.disconnect(refresh_shop_flashlight_upgrades)
 	for key in ["hp", "battery"]:
 		SecurityVault.forget_runtime_guard(StringName("runtime_player_%s_%d" % [key, get_instance_id()]))

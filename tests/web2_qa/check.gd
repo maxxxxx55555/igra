@@ -15,7 +15,9 @@ var _fade_callback_count := 0
 
 func _ready() -> void:
 	var isolated_profile := OS.get_environment("TLS_WEB2_QA_PROFILE")
-	if isolated_profile.is_empty() or not OS.get_user_data_dir().begins_with(isolated_profile.path_join("godot/")):
+	var user_dir_norm := OS.get_user_data_dir().replace("\\", "/").to_lower()
+	var expected_prefix := isolated_profile.replace("\\", "/").path_join("godot/").to_lower()
+	if isolated_profile.is_empty() or not user_dir_norm.begins_with(expected_prefix):
 		printerr("WEB2_QA requires an isolated XDG_DATA_HOME matching TLS_WEB2_QA_PROFILE")
 		get_tree().quit(2)
 		return
