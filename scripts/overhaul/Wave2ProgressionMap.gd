@@ -465,13 +465,6 @@ func _make_clean_btn_box(bg: Color, border: Color, border_w: int, radius: int) -
 	return sb
 
 
-func _is_ad_free_owned() -> bool:
-	var bs := get_node_or_null("/root/BillingService")
-	if bs != null and bs.has_method("is_ad_free"):
-		return bool(bs.call("is_ad_free"))
-	return false
-
-
 func _on_language_changed(_language: String) -> void:
 	refresh_localization()
 	_refresh_bonus_controls()
