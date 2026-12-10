@@ -29,7 +29,7 @@ const AIM_DOT: float = 0.35
 ## на мобильном GPU, а на глаз разницы нет.
 const SCAN_INTERVAL: float = 0.1
 
-const EdgeHighlight := preload("res://scripts/effects/edge_highlight.gd")
+const EdgeHighlight := preload("res://scripts/gameplay/flashlight_reveal.gd")
 
 var _player: Node3D = null
 var _aim: Node3D = null
@@ -69,14 +69,14 @@ func current_target() -> Node:
 
 func _refresh_target() -> void:
 	var found := _find_best()
-	if found != _target:
-		_target = found
+	var changed := found != _target
+	_target = found
 	var available := _target != null
 	if available != _last_available:
 		_last_available = available
 		EventBus.player_interact_available.emit(available)
-		if available:
-			EventBus.interact_prompt_changed.emit(_prompt_for(_target))
+	if available and changed:
+		EventBus.interact_prompt_changed.emit(_prompt_for(_target))
 
 func _find_best() -> Node:
 	if _player == null or not is_instance_valid(_player):

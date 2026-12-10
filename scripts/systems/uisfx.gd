@@ -260,7 +260,7 @@ func _beep(freq: float, dur: float) -> void:
 
 func _can_play() -> bool:
 	var music := get_node_or_null("/root/MusicManager")
-	return music != null and bool(music.get("_audio_unlocked"))
+	return music != null and bool(music.get("_audio_unlocked")) and AudioManager.has_voice_room()
 
 func _exit_tree() -> void:
 	for voice in get_children():

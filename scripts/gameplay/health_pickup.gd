@@ -5,6 +5,7 @@ extends Area3D
 var heal_amount: int = 25
 
 func _ready() -> void:
+	add_to_group(&"pickups")
 	body_entered.connect(_on_body_entered)
 
 func _on_body_entered(body: Node3D) -> void:

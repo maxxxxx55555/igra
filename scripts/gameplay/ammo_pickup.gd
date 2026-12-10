@@ -9,6 +9,7 @@ const _Meshes := preload("res://scripts/art/pickup_meshes.gd")
 var loot_key: String = ""
 
 func _ready() -> void:
+	add_to_group(&"pickups")
 	body_entered.connect(_on_body_entered)
 	var piece := get_node_or_null("MeshInstance3D") as MeshInstance3D
 	if piece != null:

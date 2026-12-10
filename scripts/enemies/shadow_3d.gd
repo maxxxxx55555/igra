@@ -39,6 +39,9 @@ func _physics_process(delta: float) -> void:
 func _handle_light_reaction(delta: float) -> void:
 	if not _is_in_flashlight:
 		return
+	if is_instance_valid(player_ref) and player_ref.has_method(&"is_beam_focused") and player_ref.is_beam_focused():
+		_teleport_cooldown = TELEPORT_COOLDOWN
+		_flee_timer = flee_duration
 	hp -= 10.0 * delta
 
 	if hp <= 0.0:
