@@ -41,14 +41,14 @@ var _lamp_ramp: Tween
 var _halo_mat: StandardMaterial3D
 var _pool_mat: ShaderMaterial
 var _district_id: StringName = &""
-const _BRASS := Color("#c9a24a")
-const _HALO_ALPHA: Array[float] = [0.0, 0.10, 0.20, 0.32]
+const _BRASS := Color("#e4a740")
+const _HALO_ALPHA: Array[float] = [0.0, 0.22, 0.36, 0.54]
 ## The pool of light on the ground under a lamp, by power stage: DARK, PARTIAL,
 ## STREETS, FULL. A dead district throws none - the lamps must read dead in
 ## the dark, that is the game's namesake beat.
-const _POOL_ALPHA: Array[float] = [0.0, 0.06, 0.18, 0.30]
+const _POOL_ALPHA: Array[float] = [0.0, 0.26, 0.44, 0.66]
 ## The diameter of the pool on the tarmac, in metres.
-const POOL_SIZE_M: float = 6.5
+const POOL_SIZE_M: float = 8.5
 ## The pool lies a hand's width above the tarmac: the road tiles are 0.1 m
 ## thick and their top is at y = 0.06, so a pool drawn on the ground plane
 ## itself is buried under the road and never seen.

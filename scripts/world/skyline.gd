@@ -92,7 +92,7 @@ const _B10 := preload("res://scripts/art/b10_assets.gd")
 ## 0.34 at +40, 0.48 at +74, mint boxes in a night; 0.30 left the suburbs at +30 and its far ring a pale teal in launch 7): DARK is an outline, FULL a dark panel.
 ## Lowered again so the walls sit below the lit ground, the canon's cold dark (the store frames read them as pale slabs); the sweep above stays as history.
 ## The facades' own glow by stage; an unpowered district keeps only a trace of it (it was 0.12: pale walls in the dark).
-const FACADE_GAIN: Array[float] = [0.03, 0.12, 0.18, 0.22]
+const FACADE_GAIN: Array[float] = [0.10, 0.18, 0.28, 0.38]
 ## How much of the hue of a district's glow the concrete keeps: 1 is the palette's own, 0 a grey wall. The police and the park stood a saturated blue and green in the store frames of launch 8; the style guide says
 ## desaturated.
 const GLOW_HUE: float = 0.5
@@ -103,7 +103,7 @@ const GROUND_GRASS := Vector3(0.056, 0.060, 0.050)
 const BALCONIES := {&"suburbs": 0.30, &"residential": 0.35, &"hospital": 0.12, &"school": 0.08, &"police": 0.10}
 ## Share of windows lit per power stage: DARK, PARTIAL, STREETS, FULL.
 ## A dark district has no grid power, so no window is lit (the owner's plan, Session 39e; it was 0.04).
-const STAGE_LIT: Array[float] = [0.0, 0.26, 0.44, 0.62]
+const STAGE_LIT: Array[float] = [0.0, 0.30, 0.48, 0.68]
 ## Per district: [min height, max height, min width, max width, share of empty lots].
 const STYLE := {
 	&"suburbs": [6.0, 9.0, 8.0, 11.0, 0.25],

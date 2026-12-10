@@ -4,15 +4,15 @@ extends RefCounted
 ## Aligns WorldEnvironment fog, ACES exposure, streetlight color/cones, and facade
 ## window density to the moody wet-night main menu reference for Last Streetlight.
 
-const FOG_MIST_DEFAULT := Color(0.078, 0.129, 0.149, 1.0)  # #142126 cold slate-teal mist
-const SODIUM_KEY_COLOR := Color(0.831, 0.663, 0.306, 1.0)  # #d4a94e
-const WINDOW_DIM_COLOR := Color(0.68, 0.52, 0.25, 1.0)
+const FOG_MIST_DEFAULT := Color(0.088, 0.134, 0.190, 1.0)  # midnight slate mist
+const SODIUM_KEY_COLOR := Color(0.882, 0.663, 0.286, 1.0)  # warm 2200K sodium (#d99b38 -> #f0c46c)
+const WINDOW_DIM_COLOR := Color(0.851, 0.608, 0.220, 1.0)
 
 const STAGE_AMBIENT: Dictionary = {
-	"DARK": 0.22,
-	"PARTIAL": 0.30,
-	"STREETS": 0.40,
-	"FULL": 0.52,
+	"DARK": 0.42,
+	"PARTIAL": 0.48,
+	"STREETS": 0.56,
+	"FULL": 0.65,
 }
 
 const STAGE_FOG_DENSITY: Dictionary = {
@@ -65,7 +65,7 @@ static func apply_streetlight_canon(light: Light3D, energy: float = 2.6) -> bool
 	if not is_instance_valid(light):
 		return false
 	light.light_color = SODIUM_KEY_COLOR
-	light.light_energy = clampf(energy, 0.0, 4.5)
+	light.light_energy = clampf(energy, 0.0, 14.0)
 	return true
 
 
