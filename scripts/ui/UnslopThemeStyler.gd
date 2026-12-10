@@ -6,12 +6,12 @@ extends Node
 
 const COAL := Color("#0b0d10")
 const SLATE := Color("#14181e")
-const INK := Color("#e8ecef")
+const INK := Color("#e2e6ea")
 const AMBER := Color("#d99b38")
 const WARMTH := Color("#d96b38")
 const EDGE := Color("#464443")
 ## Steel rim for unchecked controls on the dark slate panel.
-const CHECK_EDGE := Color("#4d5a63")
+const CHECK_EDGE := Color("#52606b")
 const MUTED := Color("#8e969e")
 const PANEL := Color(0.066667, 0.082353, 0.105882, 0.86)
 const PANEL_EDGE := Color(0.85098, 0.60784, 0.21961, 0.45)
@@ -45,7 +45,7 @@ static func _box(fill: Color, edge: Color, radius: int, x: float, y: float) -> S
 
 ## The default CheckBox glyph is a near-black wire on the dark slate cards, so
 ## Hardcore/Objective Markers/Trailer Mode looked empty on a phone. Draw the
-## 18x18 indicator ourselves: slate fill, 2 px steel rim, brass tick when on.
+## 18x18 indicator ourselves: slate fill, 2 px #52606b steel rim, brass tick when on.
 static func checkbox_icon(checked: bool, disabled: bool = false) -> Texture2D:
 	var state: String = ("checked" if checked else "unchecked") + ("_disabled" if disabled else "")
 	if _checkbox_icons.has(state):

@@ -2,7 +2,7 @@ extends RefCounted
 ## Quartermaster supply manifest layout: a three-tab terminal with compact
 ## horizontal rows, a docked restore footer and the close button below the card.
 
-const ROW := 134.0
+const ROW := 240.0
 const GAP := 12.0
 ## Header bar + tab strip + restore footer: rows never scroll under either.
 const TAB_H := 52.0

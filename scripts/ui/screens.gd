@@ -967,7 +967,7 @@ func build_Events(content: ColorRect, card: ColorRect, cw: float, ch: float) -> 
 ## restore footer, and the close button below the card.
 const SHOP_TOP := 8.0
 const SHOP_CLOSE_ZONE := 12.0
-const SHOP_ROW := 134.0
+const SHOP_ROW := 240.0
 ## Owner canon 2026-12-10: gunmetal terminal chrome, brass edges, emerald owned.
 const SHOP_VOID := Color("#0b0d10")
 const SHOP_PANEL := Color("#14181e")
@@ -975,7 +975,7 @@ const SHOP_PANEL_HI := Color("#1c222b")
 const SHOP_EDGE := Color("#2e353f")
 const SHOP_BRASS := Color("#d99b38")
 const SHOP_BRASS_HI := Color("#f0c46c")
-const SHOP_BONE := Color("#e8ecef")
+const SHOP_BONE := Color("#e2e6ea")
 const SHOP_STEEL := Color("#8e969e")
 const SHOP_EMERALD := Color("#4e8c6f")
 ## Upgrades borrow the pack icons; the four support SKUs carry their own WebP art.
@@ -1148,7 +1148,7 @@ func _fill_shop_grid() -> void:
 		var owned := ShopService.is_owned(it.id)
 		var card_item := PanelContainer.new()
 		card_item.add_theme_stylebox_override("panel", card_style)
-		card_item.custom_minimum_size = Vector2(card_w, SHOP_ROW)
+		card_item.custom_minimum_size = Vector2(maxf(card_w, 420.0), SHOP_ROW)
 		card_item.mouse_filter = Control.MOUSE_FILTER_PASS
 		_shop_grid.add_child(card_item)
 		var row := HBoxContainer.new()
@@ -1157,7 +1157,7 @@ func _fill_shop_grid() -> void:
 		card_item.add_child(row)
 		var bay := PanelContainer.new()
 		bay.add_theme_stylebox_override("panel", icon_bay_style)
-		bay.custom_minimum_size = Vector2(60, 60)
+		bay.custom_minimum_size = Vector2(156, 156)
 		bay.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(bay)
@@ -1167,17 +1167,17 @@ func _fill_shop_grid() -> void:
 			art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			art.custom_minimum_size = Vector2(48, 48)
+			art.custom_minimum_size = Vector2(148, 148)
 			art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bay.add_child(art)
 		else:
 			var icon_parent := Control.new()
-			icon_parent.custom_minimum_size = Vector2(42, 42)
+			icon_parent.custom_minimum_size = Vector2(148, 148)
 			icon_parent.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			icon_parent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			icon_parent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bay.add_child(icon_parent)
-			item_icons.draw_icon(icon_parent, SHOP_ICON.get(it.id, it.id), 42.0)
+			item_icons.draw_icon(icon_parent, SHOP_ICON.get(it.id, it.id), 148.0)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
