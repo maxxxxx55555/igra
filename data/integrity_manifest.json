@@ -166,7 +166,7 @@
   "res://scripts/overhaul/Wave2GameBridge.gd": "2b2dc386ff914afb2d982244eec2b915305b4f40804e8e08404851a4b7ecf1b5",
   "res://scripts/overhaul/Wave2Interactable.gd": "2442606eaa1e2e848f808a661974846c582ccd0d101ff30e08ed4ed7889f8c44",
   "res://scripts/overhaul/Wave2LocalizationSync.gd": "66b92deda2381ed8d027d0034ffd2e28f9b2bb5db7d6969f08eb711b550eeafc",
-  "res://scripts/overhaul/Wave2ProgressionMap.gd": "eaa025d8b8c5a93b1a43f1892fb8e2c51646d31534d7b983b8c9855ddf3e565a",
+  "res://scripts/overhaul/Wave2ProgressionMap.gd": "7372de3141e32e9c3ba4c7b45f063d0a8fc1d4f4e974c21e3892a07687f4d844",
   "res://scripts/pickups/item_pickup_3d.gd": "e84589f78a21d35bb59d70a412b4e6bb8fb10c5d74fcd7a31bb4bdca56d9622f",
   "res://scripts/player/flashlight.gd": "dae74c091b05f31764a07d1b6987d8d56f00a38cb7c1c15e3077b696aa548f7b",
   "res://scripts/player/flashlight_stats.gd": "bd8b7e94c26442636ef52dd4dc7a1656064aefd3eb3873cb01f4c95faf69ba1d",
