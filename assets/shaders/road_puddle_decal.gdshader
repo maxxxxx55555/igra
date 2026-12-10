@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back, fog_disabled;
 
-uniform vec4 sky_tint : source_color = vec4(0.068, 0.092, 0.106, 1.0);
-uniform vec4 water_tint : source_color = vec4(0.061, 0.078, 0.082, 1.0);
+uniform vec4 sky_tint : source_color = vec4(0.028, 0.040, 0.058, 1.0);
+uniform vec4 water_tint : source_color = vec4(0.018, 0.026, 0.038, 1.0);
 
 varying vec3 v_world_pos;
 
@@ -34,11 +34,12 @@ void fragment() {
 	if (alpha < 0.01) {
 		discard;
 	}
-	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
+	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.2);
 	ALBEDO = water_tint.rgb;
-	EMISSION = sky_tint.rgb * (0.06 + 0.48 * fresnel);
-	ROUGHNESS = 0.07;
-	METALLIC = 0.08;
-	SPECULAR = 0.85;
+	vec3 warm_sheen = vec3(0.851, 0.608, 0.220) * 0.022 * fresnel;
+	EMISSION = sky_tint.rgb * (0.04 + 0.30 * fresnel) + warm_sheen;
+	ROUGHNESS = 0.20;
+	METALLIC = 0.02;
+	SPECULAR = 0.44;
 	ALPHA = alpha;
 }

@@ -64,6 +64,13 @@ func _ready() -> void:
 	EventBus.district_stage_changed.connect(_on_stage_changed)
 	var dm := get_node_or_null("/root/DistrictManager")
 	var st: int = dm.get_stage(district_id) if dm else -1
+	var spot_node := get_node_or_null("SpotLight") as SpotLight3D
+	if spot_node != null:
+		spot_node.shadow_caster_mask = ShadowAndRestorationRig.ALL_CASTER_LAYERS
+	var glow_node := get_node_or_null("Glow") as OmniLight3D
+	if glow_node != null:
+		glow_node.shadow_enabled = false
+		glow_node.shadow_caster_mask = 0
 	# DistrictDressing already renders all the street cones as one MultiMesh.
 	if mesh_visible:
 		_build_cone()
@@ -111,7 +118,7 @@ func _process(delta: float) -> void:
 		_cone_timer -= delta
 		if _cone_timer <= 0.0:
 			_cone_timer = 0.5
-			_cone.visible = _on and _player_near()
+			_cone.visible = _on and _player_near() and int(SettingsManager.get_setting("graphics_tier", 2)) >= 2
 	if not _on or not lamp_flicker:
 		return
 	if _t < 0.0:

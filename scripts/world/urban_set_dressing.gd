@@ -65,6 +65,13 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 		if shadows != null:
 			shadows.stamp_all(spots, 0.8 if kind in ["wreck", "pipes", "cabinet"] else 0.5)
 	_street_clutter(sb, clear, low, shadows)
+	set_detail(float(clampi(int(SettingsManager.get_setting("graphics_tier", 2)), 0, 2)))
+
+func set_detail(detail: float) -> void:
+	for micro_name: String in ["Urban_Sacks", "Urban_Tyres", "Urban_Pallets", "Urban_Bollards", "Urban_Shrub"]:
+		var m := get_node_or_null(micro_name) as Node3D
+		if m != null:
+			m.visible = detail >= 2.0
 
 ## A second, sparser layer on the walk itself: a service cabinet, a stack of pipes, sandbags or a barrier
 ## every few metres. These keep the camera's foreground readable without touching a route or an interaction.
@@ -168,7 +175,7 @@ func _add_batch(node_name: String, kind: String, xforms: Array) -> void:
 	mmi.name = node_name
 	mmi.multimesh = mm
 	mmi.material_override = _material(kind)
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind in ["wreck", "cabinet"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind == "wreck" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if kind in ["sacks", "tyres"]:
 		mmi.visibility_range_end = 38.0 + mm.get_aabb().size.length() * 0.5
 	add_child(mmi)

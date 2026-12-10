@@ -148,10 +148,10 @@ func build(district_id: StringName, sb: Node) -> void:
 	var puddle_mat := ShaderMaterial.new()
 	puddle_mat.shader = _PUDDLE_DECAL
 	_batch("Puddles", _patch(), puddles, none, puddle_mat, false)
-	_batch("Crates", _CRATE, crates, none, _plain(CRATE_COLOR, 0.9, 0.0, false, "plywood"), true)
-	_batch("Barrels", _BARREL, barrels, barrel_colors, _plain(Color.WHITE, 0.75, 0.35, true, "rusted_metal"), true)
-	_batch("Bins", _BIN, bins, none, _plain(Color(0.20, 0.22, 0.25), 0.6, 0.5, false, "rusted_metal"), true)
-	_batch("Hydrants", _HYDRANT, _hydrant_spots(sb), none, _plain(Color(0.34, 0.27, 0.13), 0.55, 0.4, false, "rusted_metal"), true)
+	_batch("Crates", _CRATE, crates, none, _plain(CRATE_COLOR, 0.9, 0.0, false, "plywood"), false)
+	_batch("Barrels", _BARREL, barrels, barrel_colors, _plain(Color.WHITE, 0.75, 0.35, true, "rusted_metal"), false)
+	_batch("Bins", _BIN, bins, none, _plain(Color(0.20, 0.22, 0.25), 0.6, 0.5, false, "rusted_metal"), false)
+	_batch("Hydrants", _HYDRANT, _hydrant_spots(sb), none, _plain(Color(0.34, 0.27, 0.13), 0.55, 0.4, false, "rusted_metal"), false)
 	_pool_mat = ShaderMaterial.new()
 	_pool_mat.shader = preload("res://shaders/overhaul/landmark_halo.gdshader")
 	_pool_mat.set_shader_parameter("tint", BRASS)
@@ -180,12 +180,43 @@ func build(district_id: StringName, sb: Node) -> void:
 	_add_production_props(sb)
 	_add_setpieces()
 	_apply_stage(PowerGrid.get_stage(_district_id))
+	_apply_graphics_tier(int(SettingsManager.get_setting("graphics_tier", 2)))
 	if not EventBus.district_stage_changed.is_connected(_on_stage_changed):
 		EventBus.district_stage_changed.connect(_on_stage_changed)
+	if not EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.connect(_on_settings_changed)
 
 func _exit_tree() -> void:
 	if EventBus != null and EventBus.district_stage_changed.is_connected(_on_stage_changed):
 		EventBus.district_stage_changed.disconnect(_on_stage_changed)
+	if EventBus != null and EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.disconnect(_on_settings_changed)
+
+func _on_settings_changed(key: String, value: Variant) -> void:
+	if key == "graphics_tier":
+		_apply_graphics_tier(int(value))
+
+func _apply_graphics_tier(tier: int) -> void:
+	var high: bool = tier >= 2
+	for node_name: String in ["Litter"]:
+		var n := get_node_or_null(node_name) as Node3D
+		if n != null:
+			n.visible = high
+	for c in get_children():
+		if c is Node3D and String(c.name).begins_with("FogCard"):
+			(c as Node3D).visible = high
+	var lantern := get_node_or_null("RestLantern")
+	if lantern != null:
+		for sub: String in ["RestBloom", "RestPool"]:
+			var sn := lantern.get_node_or_null(sub) as Node3D
+			if sn != null:
+				sn.visible = high
+	var urban := get_node_or_null("UrbanSetDressing")
+	if urban != null and urban.has_method("set_detail"):
+		urban.call("set_detail", float(clampi(tier, 0, 2)))
+	var prod := get_node_or_null("ProductionProps")
+	if prod != null and prod.has_method("set_detail"):
+		prod.call("set_detail", float(clampi(tier, 0, 2)))
 
 ## Last of the placements, and a seeded stream of its own: adding the B9 set
 ## pieces cannot move a single prop, pickup or hiding spot that came before.

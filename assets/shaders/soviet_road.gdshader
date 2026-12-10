@@ -16,7 +16,7 @@
 shader_type spatial;
 
 uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform vec3 tint = vec3(0.055, 0.057, 0.063);
+uniform vec3 tint = vec3(0.040, 0.043, 0.049);
 uniform float mean_lum = 0.04;
 uniform float detail : hint_range(0.0, 2.0) = 2.0;
 uniform float paint : hint_range(0.0, 1.0) = 0.0;
@@ -115,18 +115,18 @@ void fragment() {
 		wet = smoothstep(0.52, 0.72, sheet) * damp * (1.0 - paint);
 		puddle = smoothstep(0.72, 0.80, sheet) * smoothstep(0.22, 0.52, damp) * (1.0 - paint) * step(0.5, surface);
 		if (puddle > 0.001) {
-			vec2 rp = v_xz * 2.6 + vec2(0.13, 0.09) * TIME;
+			vec2 rp = v_xz * 1.4 + vec2(0.09, 0.06) * TIME;
 			float r0 = vnoise(rp);
-			vec3 tilt = vec3(vnoise(rp + vec2(0.4, 0.0)) - r0, 0.0, vnoise(rp + vec2(0.0, 0.4)) - r0) * 0.08 * puddle;
+			vec3 tilt = vec3(vnoise(rp + vec2(0.45, 0.0)) - r0, 0.0, vnoise(rp + vec2(0.0, 0.45)) - r0) * 0.032 * puddle;
 			NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(tilt, 0.0)).xyz);
 		}
 	}
 	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
 	float fres = pow(1.0 - ndotv, 3.0);
-	vec3 slate = mix(vec3(0.045, 0.062, 0.082), vec3(0.022, 0.036, 0.056), puddle);
-	ALBEDO = min(mix(c * (1.0 - 0.28 * wet), slate, puddle * 0.66), vec3(mix(0.44, 0.38, paint)));
-	ROUGHNESS = mix(mix(0.88, 0.58, wet), 0.13, puddle);
-	SPECULAR = mix(0.18 + 0.08 * wet, 0.46 + 0.10 * fres, puddle);
+	vec3 slate = mix(vec3(0.022, 0.030, 0.042), vec3(0.013, 0.019, 0.029), puddle);
+	ALBEDO = min(mix(c * (1.0 - 0.34 * wet), slate, puddle * 0.70), vec3(mix(0.32, 0.28, paint)));
+	ROUGHNESS = mix(mix(0.90, 0.62, wet), 0.20, puddle);
+	SPECULAR = mix(0.15 + 0.06 * wet, 0.38 + 0.08 * fres, puddle);
 	if (use_wave2_pbr > 0.5) {
 		vec2 pbr_uv = UV * 3.0;
 		vec3 n2 = texture(wave2_nrm, pbr_uv).rgb * 2.0 - 1.0;

@@ -92,12 +92,12 @@ func _ready() -> void:
 		mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_road_mm,     _make_road_mesh())
 	_init_mm(_sidewalk_mm, DETAIL.module(&"pavement"))
-	_sidewalk_mm.material_override = DETAIL.weathered(Color("#292e30"))
+	_sidewalk_mm.material_override = DETAIL.weathered(Color("#1b2024"))
 	_sidewalk_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_marking_mm,  _make_marking_mesh())
 	_init_mm(_curb_mm, DETAIL.module(&"slab"))
-	_curb_mm.material_override = _surface(_TEX_CONCRETE, Vector3(0.125, 0.130, 0.125), 0.1156, 0.0, 0.0)
-	_curb_mm.material_override = DETAIL.weathered(Color("#313638"))
+	_curb_mm.material_override = _surface(_TEX_CONCRETE, Vector3(0.095, 0.100, 0.098), 0.1156, 0.0, 0.0)
+	_curb_mm.material_override = DETAIL.weathered(Color("#202529"))
 	_curb_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_damage_mm,   _make_damage_mesh())
 	_set_detail()
@@ -120,7 +120,7 @@ func _make_marking_mesh() -> BoxMesh:
 	m.size = Vector3(MARK_LENGTH, TILE_THICKNESS, MARK_WIDTH)
 	# A pale beige dash read as a plastic block in the wet street; weathered
 	# grey road paint keeps the marking legible without catching the lamp.
-	m.material = _surface("", Vector3(0.10, 0.105, 0.105), 1.0, 1.0, 0.0)
+	m.material = _surface("", Vector3(0.075, 0.080, 0.082), 1.0, 1.0, 0.0)
 	return m
 
 
@@ -151,12 +151,12 @@ func _surface(texture_path: String, tint: Vector3, mean_lum: float, paint: float
 			mat.set_shader_parameter("normal_tex", load(W2_ASPHALT_NORMAL))
 			mat.set_shader_parameter("puddle_mask_tex", load(_V2_PUDDLE_MASK))
 			mat.set_shader_parameter("wetness", 0.62)
-			mat.set_shader_parameter("puddle_roughness", 0.14)
+			mat.set_shader_parameter("puddle_roughness", 0.20)
 			mat.set_shader_parameter("dry_roughness_floor", 0.88)
-			mat.set_shader_parameter("normal_strength", 0.78)
-			mat.set_shader_parameter("ripple_strength", 0.012)
-			mat.set_shader_parameter("tint_color", Color(0.68, 0.71, 0.75))
-			mat.set_shader_parameter("night_sky_reflect", Color(0.11, 0.16, 0.23))
+			mat.set_shader_parameter("normal_strength", 0.56)
+			mat.set_shader_parameter("ripple_strength", 0.008)
+			mat.set_shader_parameter("tint_color", Color(0.44, 0.47, 0.52))
+			mat.set_shader_parameter("night_sky_reflect", Color(0.028, 0.040, 0.058))
 			return mat
 		mat.shader = _PUDDLES_CANON
 		mat.set_shader_parameter("albedo_tex", load(W2_ASPHALT_ALBEDO))
@@ -169,13 +169,13 @@ func _surface(texture_path: String, tint: Vector3, mean_lum: float, paint: float
 		mat.set_shader_parameter("uv_scale", Vector2(4.0, 4.0))
 		mat.set_shader_parameter("world_puddle_scale", 0.048)
 		mat.set_shader_parameter("wetness", 0.78)
-		mat.set_shader_parameter("puddle_roughness", 0.12)
+		mat.set_shader_parameter("puddle_roughness", 0.20)
 		mat.set_shader_parameter("dry_roughness_floor", 0.88)
-		mat.set_shader_parameter("normal_strength", 0.82)
-		mat.set_shader_parameter("tint_color", Color(0.70, 0.73, 0.77))
-		mat.set_shader_parameter("mist_sky_tint", Color(0.11, 0.16, 0.23))
+		mat.set_shader_parameter("normal_strength", 0.58)
+		mat.set_shader_parameter("tint_color", Color(0.42, 0.45, 0.50))
+		mat.set_shader_parameter("mist_sky_tint", Color(0.028, 0.040, 0.058))
 		mat.set_shader_parameter("sodium_bounce", Color("#d99b38"))
-		mat.set_shader_parameter("sodium_bounce_energy", 0.035)
+		mat.set_shader_parameter("sodium_bounce_energy", 0.024)
 		return mat
 	mat.shader = _ROAD
 	var w2_albedo: String = W2_SIDEWALK_ALBEDO if surface < 1.5 else W2_ASPHALT_ALBEDO
@@ -200,6 +200,8 @@ func _set_detail(key: String = "graphics_tier", _value: Variant = null) -> void:
 		var detail := float(clampi(int(SettingsManager.get_setting("graphics_tier", 2)), 0, 2))
 		for mat: ShaderMaterial in _surfaces:
 			mat.set_shader_parameter("detail", detail)
+		if _damage_mm != null:
+			_damage_mm.visible = detail >= 2.0
 
 func _init_mm(mm: MultiMeshInstance3D, mesh: Mesh) -> void:
 	mm.multimesh = MultiMesh.new()
@@ -214,6 +216,7 @@ func build() -> void:
 	_fill_markings()
 	_fill_curbs()
 	_fill_damage()
+	_set_detail()
 	build_ms = float(Time.get_ticks_usec() - started) / 1000.0
 	streets_ready.emit()
 

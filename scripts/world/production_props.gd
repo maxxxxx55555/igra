@@ -77,10 +77,17 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 					debris.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)),
 							Vector3(dat.x, GROUND_Y, dat.z)))
 	_batch("B9Cars", CAR, cars, car_colors, _pbr_mat("rusted_metal", Color(0.50, 0.51, 0.52), 0.42, 0.46, true), true)
-	_batch("B9Cabinets", CABINET, cabinets, [], _pbr_mat("rusted_metal", Color(0.36, 0.38, 0.39), 0.68, 0.48, false), true)
-	_batch("B9Fences", FENCE, fences, [], _pbr_mat("rusted_metal", Color(0.30, 0.32, 0.33), 0.72, 0.56, false), true)
-	_batch("B9Carts", CART, carts, [], _pbr_mat("plywood", Color(0.42, 0.34, 0.26), 0.86, 0.06, false), true)
+	_batch("B9Cabinets", CABINET, cabinets, [], _pbr_mat("rusted_metal", Color(0.36, 0.38, 0.39), 0.68, 0.48, false), false)
+	_batch("B9Fences", FENCE, fences, [], _pbr_mat("rusted_metal", Color(0.30, 0.32, 0.33), 0.72, 0.56, false), false)
+	_batch("B9Carts", CART, carts, [], _pbr_mat("plywood", Color(0.42, 0.34, 0.26), 0.86, 0.06, false), false)
 	_batch("B9Debris", DEBRIS, debris, [], _pbr_mat("cracked_concrete", Color(0.34, 0.34, 0.32), 0.92, 0.0, false), false)
+	set_detail(float(clampi(int(SettingsManager.get_setting("graphics_tier", 2)), 0, 2)))
+
+func set_detail(detail: float) -> void:
+	for micro_name: String in ["B9Carts", "B9Debris"]:
+		var m := get_node_or_null(micro_name) as Node3D
+		if m != null:
+			m.visible = detail >= 2.0
 
 
 func _pbr_mat(material_set: String, color: Color, roughness: float, metallic: float, tinted: bool = false) -> StandardMaterial3D:

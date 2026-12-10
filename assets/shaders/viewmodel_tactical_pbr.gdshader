@@ -13,8 +13,8 @@ uniform vec3 barrel_color : source_color = vec3(0.086, 0.102, 0.118); // #161a1e
 uniform vec3 fin_color : source_color = vec3(0.114, 0.133, 0.157);    // #1d2228
 uniform vec3 brass_color : source_color = vec3(0.788, 0.573, 0.212);  // #c99236
 uniform vec3 brass_tarnish : source_color = vec3(0.24, 0.165, 0.055);
-uniform vec3 tungsten_color : source_color = vec3(0.941, 0.769, 0.424); // #f0c46c
-uniform vec3 moon_rim_color : source_color = vec3(0.32, 0.44, 0.58);
+uniform vec3 tungsten_color : source_color = vec3(1.0, 0.886, 0.690); // #ffe2b0
+uniform vec3 moon_rim_color : source_color = vec3(0.16, 0.24, 0.35);
 uniform float beam_intensity : hint_range(0.0, 2.0) = 1.0;
 
 varying vec3 v_local_pos;
@@ -92,7 +92,7 @@ void fragment() {
 		spec = 0.78;
 		spec_exp = 26.0;
 		float inner_lip = smoothstep(0.28, 0.0, detail_g) * step(v_local_pos.z, -0.115);
-		emission += tungsten_color * inner_lip * 0.45 * beam_intensity;
+		emission += tungsten_color * inner_lip * 0.28 * beam_intensity;
 	} else {
 		// Zone 3: Deeply recessed parabolic reflector & warm tungsten glow core
 		float is_core = 1.0 - smoothstep(0.14, 0.32, detail_g);
@@ -102,19 +102,19 @@ void fragment() {
 		roughness = mix(0.12, 0.24, is_core);
 		spec = 0.92;
 		spec_exp = 48.0;
-		float dish_bounce = (1.0 - detail_g * 0.72) * 0.95;
-		emission += tungsten_color * mix(dish_bounce, 3.2, is_core) * beam_intensity;
+		float dish_bounce = (1.0 - detail_g * 0.72) * 0.82;
+		emission += tungsten_color * mix(dish_bounce, 1.85, is_core) * beam_intensity;
 	}
 
 	float spec_moon = pow(max(dot(N, H_moon), 0.0), spec_exp);
 	float spec_warm = pow(max(dot(N, H_bounce), 0.0), spec_exp * 0.85);
 	float top_crescent = clamp(v_local_nrm.y * 0.65 - v_local_nrm.x * 0.35 + 0.25, 0.0, 1.0);
 
-	// Metallic response: deep dark underside/crevices + crisp cylindrical moonlight/brass highlight crest
-	vec3 base_ambient = albedo * (0.09 + 0.14 * ndotl_moon) * (0.45 + 0.55 * detail_g);
-	vec3 metallic_spec = mix(moon_rim_color, brass_color * 1.15, step(0.52, zone) * step(zone, 0.85)) * spec_moon * mix(0.42, 0.72, metallic);
-	vec3 warm_bounce_spec = tungsten_color * spec_warm * 0.18 * beam_intensity * mix(0.35, 1.0, step(0.50, zone));
-	vec3 rim_edge = moon_rim_color * fresnel * top_crescent * 0.28;
+	// Metallic response: deep twilight silhouette when off + crisp moonlight crest + warm tungsten bounce when on
+	vec3 base_ambient = albedo * (0.085 + 0.13 * ndotl_moon) * (0.55 + 0.45 * detail_g);
+	vec3 metallic_spec = mix(moon_rim_color, brass_color * 0.85, step(0.52, zone) * step(zone, 0.85)) * spec_moon * mix(0.36, 0.58, metallic);
+	vec3 warm_bounce_spec = tungsten_color * spec_warm * 0.26 * beam_intensity * mix(0.38, 1.0, step(0.50, zone));
+	vec3 rim_edge = moon_rim_color * fresnel * top_crescent * 0.34;
 
 	ALBEDO = albedo;
 	METALLIC = metallic;

@@ -487,9 +487,9 @@ func _apply_district_profile(district_id: StringName) -> void:
 	var we := get_tree().root.get_node_or_null("Main3D/WorldEnvironment") as WorldEnvironment
 	if we != null and we.environment != null:
 		if _env_base_fog < 0.0:
-			_env_base_fog = we.environment.fog_density
+			_env_base_fog = 0.017
 		var fog_mult: float = float(active.get("fog_mult", 1.0))
-		we.environment.fog_density = clampf(_env_base_fog * (district_fog / 0.02) * fog_mult, 0.004, 0.08)
+		we.environment.fog_density = clampf(_env_base_fog * lerpf(1.0, (district_fog / 0.02) * fog_mult, 0.22), 0.016, 0.020)
 	var gd := get_node_or_null("/root/GameplayDirector")
 	if gd != null:
 		var cold_mult: float = float(active.get("cold_mult", 1.0))
