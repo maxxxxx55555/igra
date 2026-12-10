@@ -406,6 +406,14 @@ func _toggle(parent: Node, label: String, key: String) -> void:
 	)
 	# Hardcore is chosen before a run: in a running game the box is shown but cannot be changed
 	cb.disabled = key == "hardcore" and not GameManager.is_menu()
+	# The modal theme owns the checkbox labels, but these three toggles sit on
+	# dark slate (#14181e): give every state an explicit steel (#4d5a63) rim.
+	cb.add_theme_icon_override(&"unchecked", UnslopThemeStyler.checkbox_icon(false))
+	cb.add_theme_icon_override(&"checked", UnslopThemeStyler.checkbox_icon(true))
+	cb.add_theme_icon_override(&"unchecked_disabled", UnslopThemeStyler.checkbox_icon(false, true))
+	cb.add_theme_icon_override(&"checked_disabled", UnslopThemeStyler.checkbox_icon(true, true))
+	cb.add_theme_color_override(&"checkbox_unchecked_color", UnslopThemeStyler.CHECK_EDGE)
+	cb.add_theme_color_override(&"checkbox_checked_color", Color("#d99b38"))
 	row.add_child(cb)
 
 ## Процедурное окно подтверждения (как confirm_quit.gd) —

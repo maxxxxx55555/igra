@@ -58,7 +58,7 @@ EXTRA = {
     # Owner canon 2026-12-10 (Quartermaster terminal + Store & Privacy): the
     # raised panel, the steel edge and the emerald owned badge the owner named
     # for the three-tab shop.
-    "1c222b", "2e353f", "4e8c6f",
+    "1c222b", "2e353f", "4e8c6f", "4d5a63",
     # Pack 3 architectural atlas palette (PACK3_MANIFEST style_lock, progressive_blueprint.gd):
     # surveyed map ink, not chrome — the blueprint renders streets, courtyards and walls.
     "0e1c22", "2c383f", "111b20", "8c6d36", "46371e",

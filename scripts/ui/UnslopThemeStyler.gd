@@ -10,6 +10,8 @@ const INK := Color("#e8ecef")
 const AMBER := Color("#d99b38")
 const WARMTH := Color("#d96b38")
 const EDGE := Color("#464443")
+## Steel rim for unchecked controls on the dark slate panel.
+const CHECK_EDGE := Color("#4d5a63")
 const MUTED := Color("#8e969e")
 const PANEL := Color(0.066667, 0.082353, 0.105882, 0.86)
 const PANEL_EDGE := Color(0.85098, 0.60784, 0.21961, 0.45)
@@ -24,6 +26,7 @@ class TextFit:
 
 
 static var _shared_theme: Theme
+static var _checkbox_icons: Dictionary = {}
 
 
 static func _box(fill: Color, edge: Color, radius: int, x: float, y: float) -> StyleBoxFlat:
@@ -38,6 +41,37 @@ static func _box(fill: Color, edge: Color, radius: int, x: float, y: float) -> S
 	box.content_margin_top = y
 	box.content_margin_bottom = y
 	return box
+
+
+## The default CheckBox glyph is a near-black wire on the dark slate cards, so
+## Hardcore/Objective Markers/Trailer Mode looked empty on a phone. Draw the
+## 18x18 indicator ourselves: slate fill, 2 px steel rim, brass tick when on.
+static func checkbox_icon(checked: bool, disabled: bool = false) -> Texture2D:
+	var state: String = ("checked" if checked else "unchecked") + ("_disabled" if disabled else "")
+	if _checkbox_icons.has(state):
+		return _checkbox_icons[state] as Texture2D
+	var img := Image.create(18, 18, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var rim: Color = CHECK_EDGE * Color(1, 1, 1, 0.72) if disabled else CHECK_EDGE
+	for x in range(2, 16):
+		for y in range(2, 16):
+			img.set_pixel(x, y, SLATE if not disabled else Color("#111419"))
+	for x in range(2, 16):
+		img.set_pixel(x, 2, rim)
+		img.set_pixel(x, 15, rim)
+	for y in range(2, 16):
+		img.set_pixel(2, y, rim)
+		img.set_pixel(15, y, rim)
+	if checked:
+		var tick: Color = MUTED if disabled else AMBER
+		for x in range(5, 8):
+			img.set_pixel(x, 10, tick)
+			img.set_pixel(x, 11, tick)
+		for y in range(7, 12):
+			img.set_pixel(7 + (y - 7) / 3, y, tick)
+	var tex := ImageTexture.create_from_image(img)
+	_checkbox_icons[state] = tex
+	return tex
 
 
 static func build_release_theme() -> Theme:
@@ -63,6 +97,13 @@ static func build_release_theme() -> Theme:
 	skin.set_stylebox(&"hover_pressed", &"Button", down)
 	skin.set_stylebox(&"disabled", &"Button", locked)
 	skin.set_stylebox(&"focus", &"Button", focus)
+	# Explicit check indicators keep a visible rim over #14181e cards.
+	skin.set_icon(&"unchecked", &"CheckBox", checkbox_icon(false))
+	skin.set_icon(&"checked", &"CheckBox", checkbox_icon(true))
+	skin.set_icon(&"unchecked_disabled", &"CheckBox", checkbox_icon(false, true))
+	skin.set_icon(&"checked_disabled", &"CheckBox", checkbox_icon(true, true))
+	skin.set_color(&"checkbox_unchecked_color", &"CheckBox", CHECK_EDGE)
+	skin.set_color(&"checkbox_checked_color", &"CheckBox", AMBER)
 	skin.set_color(&"font_color", &"Label", INK)
 	skin.set_color(&"font_color", &"Button", INK)
 	skin.set_color(&"font_hover_color", &"Button", AMBER)

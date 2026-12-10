@@ -1215,6 +1215,21 @@ func _fill_shop_grid() -> void:
 			badge.add_theme_color_override("font_color", Color("#0b0d10"))
 			badge.add_theme_font_size_override("font_size", 14)
 			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			# The inherited modal skin outlines and shadows every Label. On the
+			# small emerald chip those two offsets read as smudged, doubled text:
+			# the owned badge carries its own LabelSettings and cancels both.
+			var badge_font := LabelSettings.new()
+			badge_font.font = ThemeProvider.heading_font()
+			badge_font.font_size = 14
+			badge_font.font_color = Color("#0b0d10")
+			badge_font.outline_size = 0
+			badge_font.shadow_offset = Vector2.ZERO
+			badge.label_settings = badge_font
+			badge.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
+			badge.add_theme_constant_override("outline_size", 0)
+			badge.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+			badge.add_theme_constant_override("shadow_offset_x", 0)
+			badge.add_theme_constant_override("shadow_offset_y", 0)
 			var badge_style := StyleBoxFlat.new()
 			badge_style.bg_color = SHOP_EMERALD
 			badge_style.border_color = SHOP_BRASS
@@ -1315,7 +1330,15 @@ func _show_toast(msg: String) -> void:
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast.size = Vector2(400, 30)
 	var vp := get_viewport().get_visible_rect().size
-	toast.position = Vector2(vp.x / 2.0 - 200, vp.y - 100)
+	var toast_y: float = vp.y - 100.0
+	# A shop purchase toast used the generic viewport row: on a 720p card it
+	# sat on the CLOSE key and brushed the brass frame. Keep it in the modal,
+	# clear of both the close row and the bottom border.
+	if _active_screen == "Shop" and _screen_data.has("Shop"):
+		var shop_card := _screen_data["Shop"].get("card") as Control
+		if is_instance_valid(shop_card):
+			toast_y = shop_card.get_global_rect().end.y - 92.0
+	toast.position = Vector2(vp.x / 2.0 - 200.0, maxf(8.0, toast_y))
 	toast.add_theme_color_override("font_color", BRASS)
 	toast.add_theme_font_size_override("font_size", 18)
 	_apply_outline(toast)
