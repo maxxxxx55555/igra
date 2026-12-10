@@ -113,6 +113,7 @@ func get_zoom_factor() -> float:
 
 
 func _process(delta: float) -> void:
+	delta = clampf(delta, 0.0, 0.05)
 	if _cam == null:
 		return
 	if not is_instance_valid(_target):
@@ -140,9 +141,9 @@ func _tick_fps(delta: float) -> void:
 	var desired: Vector3 = tp + Vector3(0.0, eye_y, 0.0) + Basis(Vector3.UP, yaw) * Vector3(0.0, 0.0, -SPRINT_LEAN_FWD_M * _lean)
 	_cam.global_position = _cam.global_position.lerp(desired, clampf(delta * fps_follow_speed, 0.0, 1.0))
 	_cam.rotation = Vector3(_pitch + _recoil.x, yaw + _recoil.y, 0.0)
-	_recoil = _recoil.lerp(Vector2.ZERO, clampf(delta * RECOIL_SETTLE_PER_SEC, 0.0, 1.0))
+	_recoil = _recoil.lerp(Vector2.ZERO, 1.0 - exp(-delta * RECOIL_SETTLE_PER_SEC))
 	_cam.fov = lerpf(_cam.fov, fov_target(), clampf(delta * interior_lerp_speed, 0.0, 1.0))
-	_tick_interior_target(delta)
+	_tick_interior(delta)
 
 ## The view the first-person camera eases toward: the zoom, the sprint punch and the landing punch (none with Reduce UI Motion or Motion Comfort).
 func fov_target() -> float:
@@ -172,32 +173,17 @@ func _tick_third(delta: float) -> void:
 	_cam.look_at(tp + Vector3(0.0, look_height_offset, 0.0), Vector3.UP)
 	_cam.fov = lerpf(_cam.fov, _current_fov, clampf(delta * interior_lerp_speed, 0.0, 1.0))
 
+var _zone_scan_left: float = 0.0
+
 func _tick_interior(delta: float) -> void:
-	var in_interior: bool = false
-	if _target and is_instance_valid(_target):
-		var zones := get_tree().get_nodes_in_group("interior_zone")
-		for z in zones:
-			if z is Area3D and _target in z.get_overlapping_bodies():
-				in_interior = true
-				break
-	_apply_interior(in_interior, delta)
-
-func _tick_interior_target(delta: float) -> void:
-	var in_interior: bool = false
-	if _target and is_instance_valid(_target):
-		var zones := get_tree().get_nodes_in_group("interior_zone")
-		for z in zones:
-			if z is Area3D and _target in z.get_overlapping_bodies():
-				in_interior = true
-				break
-	_apply_interior(in_interior, delta)
-
-func _apply_interior(in_interior: bool, delta: float) -> void:
-	if in_interior and not _is_interior:
-		_is_interior = true
-
-	elif not in_interior and _is_interior:
+	_zone_scan_left -= delta
+	if _zone_scan_left <= 0.0:
+		_zone_scan_left = 0.12
 		_is_interior = false
+		for zone in get_tree().get_nodes_in_group(&"interior_zone"):
+			if zone is Area3D and zone.overlaps_body(_target):
+				_is_interior = true
+				break
 
 	var target_h := interior_height if _is_interior else height
 	var target_d := interior_distance if _is_interior else distance

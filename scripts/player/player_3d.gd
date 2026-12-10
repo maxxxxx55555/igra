@@ -45,6 +45,8 @@ var battery: float:
 			SecurityVault.set_guarded_float(&"runtime_player_battery_%d" % get_instance_id(), clampf(value, 0.0, maxf(0.001, battery_max)))
 var _collision_guard: AntiTunnelCollisionGuard = null
 var look_dir: Vector3 = Vector3.FORWARD
+var _beam_ramp: float = 1.0
+var _normal_beam_angle: float = FLASHLIGHT_ANGLE
 var flashlight_enabled: bool = true
 var gameplay_active: bool = false
 var noise_level: float = 0.0
@@ -180,6 +182,7 @@ var _remote_pos: Vector3 = Vector3.ZERO
 var _remote_rot: float = 0.0
 
 @onready var pivot: Node3D = $ModelPivot
+@onready var backpack_node := $ModelPivot.get_node_or_null("Backpack") as Node3D
 @onready var flashlight_pivot: Node3D = $ModelPivot/FlashlightPivot
 @onready var flashlight: SpotLight3D = $ModelPivot/FlashlightPivot/Flashlight
 @onready var cone: MeshInstance3D = $ModelPivot/FlashlightPivot/ConeMesh
@@ -797,11 +800,12 @@ func _physics_process(delta: float) -> void:
 	flashlight_pivot.global_rotation = Vector3(_pitch, global_rotation.y, 0.0)
 	var in_fps: bool = _is_fps_view()
 	human_body.visible = enable_human_body and not in_fps
-	var backpack_node := pivot.get_node_or_null("Backpack") as Node3D
 	if backpack_node != null:
 		backpack_node.visible = false
 
-	flashlight.visible = flashlight_enabled
+	_beam_ramp = move_toward(_beam_ramp, 1.0 if flashlight_enabled else 0.0, delta * 14.0)
+	flashlight.visible = _beam_ramp > 0.0
+	flashlight.spot_angle = lerpf(flashlight.spot_angle, _normal_beam_angle * (0.58 if is_beam_focused() else 1.0), 1.0 - exp(-22.0 * delta))
 	_update_flashlight_near_field(delta)
 	_update_low_battery_flicker()
 	# Конус — вид от третьего лица; из глаз он превращается в засвет во весь экран.
@@ -912,13 +916,18 @@ func _has_headroom() -> bool:
 	query.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
-## How visible the player is to monsters, 0 (hidden) to VISIBILITY_RUN; the HUD bar and base_monster.gd read it.
+func is_beam_focused() -> bool:
+	return flashlight_enabled and HorrorTension.get_flashlight_beam_multiplier() > 1.0
+
+## The HUD and enemy sight sensors use the same signature.
 func get_visibility_scale() -> float:
 	if _in_hiding:
 		return 0.0
 	var v: float = 1.0
 	if not flashlight_enabled:
 		v *= VISIBILITY_FLASHLIGHT_OFF
+	elif is_beam_focused():
+		v *= 1.4
 	if current_state == State.RUN:
 		v *= VISIBILITY_RUN
 	elif current_state == State.CROUCH:
@@ -971,18 +980,24 @@ func _update_stamina(delta: float) -> void:
 		EventBus.player_stamina_changed.emit(stamina / stats.stamina_max)
 
 
+var _last_battery_ratio: float = -1.0
+
+func _report_battery_drain() -> void:
+	var ratio := battery / maxf(battery_max, 0.001)
+	if absf(ratio - _last_battery_ratio) >= 0.001 or (ratio != _last_battery_ratio and (ratio == 0.0 or ratio == 1.0)):
+		_last_battery_ratio = ratio
+		EventBus.player_battery_changed.emit(ratio)
+
 func _update_battery(delta: float) -> void:
 	# E13: a screen over the world (inventory, map, journal, workbench) does not stop it, so the light keeps burning
 	# behind it; only a state that stops the world (menu, pause, death, victory) holds the battery.
 	if not flashlight_enabled or not gameplay_active or get_tree().paused or not GameManager.is_playing():
 		return
-	var prev := battery
 	if LightGrid.is_lit(global_position, 0.3):
 		battery = clampf(battery + OFFLINE_RECHARGE_PER_SEC * delta, 0.0, battery_max)
 		if GameplayDirector != null:
 			GameplayDirector.warmth = clampf(GameplayDirector.warmth + OFFLINE_WARMTH_PER_SEC * delta, 0.0, 100.0)
-		if absf(battery - prev) > 0.01:
-			EventBus.player_battery_changed.emit(battery / battery_max)
+		_report_battery_drain()
 		if _light_died and battery > 0.0:
 			toggle_flashlight()
 		return
@@ -992,11 +1007,12 @@ func _update_battery(delta: float) -> void:
 	var drain: float = BATTERY_DRAIN_PER_SEC / batt_mult if batt_mult > 0.0 else BATTERY_DRAIN_PER_SEC
 	drain *= 1.0 - _flashlight_drain_cut
 	drain *= _shop_flashlight_drain_mult()
+	if is_beam_focused():
+		drain *= 2.0
 	if _uv_on:
 		drain *= UV_BATTERY_DRAIN_MULT
 	battery = clampf(battery - drain * delta, 0.0, battery_max)
-	if absf(battery - prev) > 0.01:
-		EventBus.player_battery_changed.emit(battery / battery_max)
+	_report_battery_drain()
 	if battery <= 0.0 and flashlight_enabled:
 		flashlight_enabled = false
 		_light_died = true
@@ -1009,22 +1025,20 @@ func toggle_flashlight() -> void:
 		return
 	_light_died = false
 	flashlight_enabled = not flashlight_enabled
-	EventBus.flashlight_state_changed.emit(flashlight_enabled)
 	## Same physical button, double tap: Overdrive Pulse. No new HUD control,
 	## real 18% battery cost + 4 s dim, so the risk/reward dilemma is live.
 	var tension := get_node_or_null("/root/HorrorTension")
 	if tension != null:
 		var result: Dictionary = tension.call("register_flashlight_tap", global_position, battery)
 		if bool(result.get("triggered", false)):
+			flashlight_enabled = true
 			consume_battery(float(result.get("battery_cost", 0.0)))
 			EventBus.inventory_notice.emit(LocalizationManager.t("HUD_OVERDRIVE_READY"))
 
+	EventBus.flashlight_state_changed.emit(flashlight_enabled)
+
 func get_noise_level() -> float:
-	var weather_mod := 0.0
-	var ws = get_tree().root.get_node_or_null("/root/WeatherSystem")
-	if ws and ws.has_method("get_noise_modifier"):
-		weather_mod = ws.get_noise_modifier()
-	return noise_level + weather_mod
+	return noise_level
 
 func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, _type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BLUNT) -> void:
 	if _net_active and not is_multiplayer_authority():
@@ -1537,6 +1551,8 @@ var _upgrade_range_bonus: float = 0.0
 var _scene_flashlight_energy: float = 1.0
 var _scene_flashlight_range: float = FLASHLIGHT_RANGE
 
+var _near_ray := PhysicsRayQueryParameters3D.new()
+var _near_exclusions_left: float = 0.0
 var _near_field_scale: float = 1.0
 var _held_flicker_scale: float = 1.0
 
@@ -1550,10 +1566,17 @@ func _update_flashlight_near_field(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var origin := camera.global_position if camera != null else flashlight.global_position
 	var forward := -camera.global_basis.z if camera != null else -flashlight.global_basis.z
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + forward * 2.2, 1, [get_rid()])
-	for cap: CollisionObject3D in get_tree().get_nodes_in_group(&"well_enemy_cap"):
-		query.exclude = query.exclude + [cap.get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	_near_ray.from = origin
+	_near_ray.to = origin + forward * 2.2
+	_near_exclusions_left -= delta
+	if _near_exclusions_left <= 0.0:
+		_near_exclusions_left = 0.25
+		var excluded: Array[RID] = [get_rid()]
+		for cap: CollisionObject3D in get_tree().get_nodes_in_group(&"well_enemy_cap"):
+			excluded.append(cap.get_rid())
+		_near_ray.collision_mask = 1
+		_near_ray.exclude = excluded
+	var hit := get_world_3d().direct_space_state.intersect_ray(_near_ray)
 	var distance_m: float = origin.distance_to(hit.position) if not hit.is_empty() else 2.2
 	var target := near_field_multiplier(distance_m)
 	# Fast attack protects a newly approached wall. Release stays smooth when turning away.
@@ -1565,13 +1588,12 @@ func _update_low_battery_flicker() -> void:
 	if _base_flashlight_energy < 0.0:
 		_base_flashlight_energy = flashlight.light_energy
 	var ratio_pct: float = battery / maxf(battery_max, 0.001) * 100.0
-	var low: bool = flashlight_enabled and ratio_pct < flashlight_stats.flicker_battery_threshold
+	var low: bool = flashlight_enabled and ratio_pct < 18.0
 	if low and not _low_battery_warned:
 		AudioManager.play_sfx(preload("res://assets/audio/sfx/ui_error.ogg"), -8.0)
 	_low_battery_warned = low
-	var tension := get_node_or_null("/root/HorrorTension")
-	var beam: float = 1.0 if tension == null else clampf(float(tension.call("get_flashlight_beam_multiplier")), 0.3, 2.5)
-	var flicker: bool = flashlight_enabled and ratio_pct < flashlight_stats.flicker_battery_threshold \
+	var beam := HorrorTension.get_flashlight_beam_multiplier()
+	var flicker: bool = low \
 		and not _flashlight_stability_maxed \
 		and not bool(SettingsManager.get_setting("reduce_flash", false))
 	if flicker:
@@ -1579,11 +1601,11 @@ func _update_low_battery_flicker() -> void:
 		var now: int = Time.get_ticks_msec()
 		if now >= _flicker_next_msec:
 			_flicker_next_msec = now + FLICKER_HOLD_MSEC
-			_held_flicker_scale = 1.0 + (randf() * 2.0 - 1.0) * flashlight_stats.flicker_intensity
+			_held_flicker_scale = 0.955 + 0.035 * cos(float(now) * 0.0026)
 	else:
 		_flickering = false
 		_held_flicker_scale = 1.0
-	flashlight.light_energy = _base_flashlight_energy * beam * _held_flicker_scale * _near_field_scale * _strobe_scale
+	flashlight.light_energy = _base_flashlight_energy * beam * _beam_ramp * _held_flicker_scale * _near_field_scale * _strobe_scale
 
 func _shop_flashlight_brightness_mult() -> float:
 	if UpgradeSystem != null and UpgradeSystem.is_applied(&"upgrade_flashlight_brightness"):
@@ -1613,7 +1635,8 @@ func apply_flashlight_upgrades(levels: Dictionary) -> void:
 	var a_bonus: float = fl_up.get_bonus("angle")
 	var bat_bonus: float = fl_up.get_bonus("battery")
 	_upgrade_range_bonus = fl_up.get_bonus("range")
-	flashlight.spot_angle = FLASHLIGHT_ANGLE + a_bonus
+	_normal_beam_angle = FLASHLIGHT_ANGLE + a_bonus
+	flashlight.spot_angle = _normal_beam_angle
 	_flashlight_battery_bonus = bat_bonus
 	_flashlight_drain_cut = s_bonus
 	_flashlight_stability_maxed = fl_up.get_level("stability") >= fl_up.get_max_level()

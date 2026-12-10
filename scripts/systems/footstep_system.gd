@@ -61,6 +61,8 @@ func _ready() -> void:
 	_audio_player.name = "FootstepAudio"
 	_audio_player.bus = &"Footsteps"
 	_audio_player.max_distance = 20.0
+	_audio_player.unit_size = 3.0
+	_audio_player.max_db = -4.0
 	_audio_player.attenuation_filter_cutoff_hz = AudioManager.ATTEN_CUTOFF_HZ
 	_audio_player.attenuation_filter_db = AudioManager.ATTEN_FILTER_DB
 	add_child(_audio_player)
@@ -136,7 +138,7 @@ func _step_pitch(surface: String, state: int) -> Array:
 	return [float(r[0]) * k, float(r[1]) * k]
 
 func _play(stream: AudioStream, volume_db: float, pitch_range: Array) -> void:
-	if stream == null:
+	if stream == null or (not _audio_player.playing and not AudioManager.has_voice_room()):
 		return
 	_audio_player.stream = stream
 	_audio_player.volume_db = volume_db
@@ -205,3 +207,10 @@ func _wetted(surface: String) -> String:
 	if surface == "asphalt_dry" and rain >= WET_RAIN:
 		return "asphalt_wet"
 	return surface
+
+func _exit_tree() -> void:
+	if is_instance_valid(_audio_player):
+		_audio_player.stop()
+		_audio_player.stream = null
+	_streams.clear()
+	_step_stream = null

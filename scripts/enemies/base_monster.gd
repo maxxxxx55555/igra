@@ -328,6 +328,7 @@ func _boss_keep_near_player(delta: float) -> void:
 		_boss_far_timer = 0.0
 
 func _physics_process(delta: float) -> void:
+	delta = clampf(delta, 0.0, 0.05)
 	_boss_keep_near_player(delta)
 	_update_anim(delta)
 	if _net_active:
@@ -441,11 +442,24 @@ func _update_timers(delta: float) -> void:
 	if _slow_active and not _is_in_flashlight:
 		_slow_active = false
 
+var _beam_holder: Node3D
+var _beam_light: SpotLight3D
+
 func _update_light_exposure(delta: float) -> void:
 	var near: bool = player_ref != null and is_instance_valid(player_ref)
-	var p := player_ref if near else get_tree().get_first_node_in_group("player") as Node3D
-	var fl: SpotLight3D = p.get_node_or_null("ModelPivot/FlashlightPivot/Flashlight") if p != null else null
-	if not fl or not fl.visible or fl.light_energy <= 0.1:
+	var p := player_ref if near else _beam_holder
+	if not is_instance_valid(p):
+		if ((Engine.get_physics_frames() + get_instance_id()) & 7) != 0:
+			_is_in_flashlight = false
+			_seen_in_beam = false
+			_set_eye_glint(false)
+			return
+		p = get_tree().get_first_node_in_group("player") as Node3D
+	if is_instance_valid(p) and (p != _beam_holder or not is_instance_valid(_beam_light)):
+		_beam_holder = p
+		_beam_light = p.get_node_or_null("ModelPivot/FlashlightPivot/Flashlight")
+	var fl := _beam_light
+	if not is_instance_valid(fl) or not fl.visible or fl.light_energy <= 0.1:
 		_is_in_flashlight = false
 		_seen_in_beam = false
 		_set_eye_glint(false)
@@ -604,8 +618,10 @@ func _state_dead(delta: float) -> void:
 	if _death_timer <= 0.0:
 		queue_free()
 
-func _detect_ambient() -> void:
+func _detect_ambient(immediate: bool = false) -> void:
 	if player_ref and is_instance_valid(player_ref):
+		if not immediate and global_position.distance_squared_to(player_ref.global_position) > 100.0 and ((Engine.get_physics_frames() + get_instance_id()) & 3) != 0:
+			return
 		var noise_val: float = 0.0
 		if player_ref.has_method("get_noise_level"):
 			noise_val = player_ref.get_noise_level()
@@ -788,13 +804,7 @@ func _on_detect_body_entered(body: Node) -> void:
 	if body.is_in_group("player"):
 		player_ref = body as Node3D
 		if ai_state == State.IDLE or ai_state == State.PATROL:
-			if _can_see_player():
-				_change_state(State.CHASE)
-			else:
-				_investigate_point = body.global_position
-				_investigate_timer = _search_time()
-				_search_center = _investigate_point
-				_change_state(State.INVESTIGATE)
+			_detect_ambient(true)
 
 func _on_detect_body_exited(body: Node) -> void:
 	if body == player_ref:

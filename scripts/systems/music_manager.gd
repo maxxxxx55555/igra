@@ -298,6 +298,7 @@ func _track_db(m: Mood) -> float:
 	return FULL_DB + float(MOOD_DB_TRIM.get(m, 0.0))
 
 func _process(delta: float) -> void:
+	delta = clampf(delta, 0.0, 0.05)
 	_collect_preloads()
 	_combat_hold = maxf(0.0, _combat_hold - delta)
 	_tick_layers(delta)
@@ -357,8 +358,8 @@ func set_mood(new_mood: Mood, instant: bool = false, force: bool = false) -> voi
 	else:
 		var prev := _active
 		_fade = create_tween().set_parallel(true)
-		_fade.tween_property(next, "volume_db", _track_db(new_mood), FADE_TIME)
-		_fade.tween_property(prev, "volume_db", MUTE_DB, FADE_TIME)
+		_fade.tween_method(func(gain: float) -> void: next.volume_db = linear_to_db(maxf(gain, 0.0001)), db_to_linear(MUTE_DB), db_to_linear(_track_db(new_mood)), FADE_TIME)
+		_fade.tween_method(func(gain: float) -> void: prev.volume_db = linear_to_db(maxf(gain, 0.0001)), db_to_linear(prev.volume_db), db_to_linear(MUTE_DB), FADE_TIME)
 		_fade.chain().tween_callback(prev.stop)
 		_active = next
 	if new_mood == Mood.AMBIENT:

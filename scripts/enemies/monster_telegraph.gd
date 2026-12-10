@@ -105,7 +105,7 @@ func _exit_tree() -> void:
 
 func _play_warn_sfx() -> void:
 	var host := get_parent()
-	if host == null or not host.is_inside_tree():
+	if host == null or not host.is_inside_tree() or not AudioManager.has_voice_room():
 		return
 	var sfx: AudioStream = load(warn_sfx_path)
 	if sfx == null:

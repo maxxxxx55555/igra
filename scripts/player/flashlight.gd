@@ -2,8 +2,7 @@ extends PointLight2D
 @export var stats: FlashlightStats
 var flashlight_enabled: bool = true
 var _cone_dirty: bool = true
-var _blackout_timer: float = 0.0
-var _in_blackout: bool = false
+var _pulse_phase: float = 0.0
 const CONE_TEX_SIZE: int = 256
 const CONE_COLOR := Color(1.0, 0.86, 0.55)
 func _ready() -> void:
@@ -12,9 +11,11 @@ func _ready() -> void:
 	add_to_group("flashlight")
 	shadow_enabled = true
 	_rebuild_cone_texture()
+	_cone_dirty = false
 	_apply_enabled()
 	_emit_state()
 func _process(delta: float) -> void:
+	delta = clampf(delta, 0.0, 0.05)
 	if stats == null:
 		return
 	if _cone_dirty:
@@ -51,21 +52,16 @@ func _update_energy(delta: float) -> void:
 	if not flashlight_enabled:
 		return
 	var bat: float = _battery()
-	var base: float = stats.energy_on
-	var flicker: float = 0.0
-	if bat < stats.flicker_battery_threshold:
-		var low_factor: float = 1.0 - (bat / maxf(0.001, stats.flicker_battery_threshold))
-		var instability: float = (1.0 - clampf(stats.stability, 0.0, 1.0))
-		flicker = (randf() * 2.0 - 1.0) * stats.flicker_intensity * (0.4 + low_factor + instability)
-	_blackout_timer -= delta
-	if _blackout_timer <= 0.0:
-		_blackout_timer = 1.0
-		_in_blackout = randf() < (stats.blackout_chance_per_sec * (1.0 - clampf(stats.stability, 0.0, 1.0)) * (1.0 - bat / 100.0))
-	if _in_blackout or bat <= 0.0:
-		energy = stats.energy_ambient
-	else:
-		energy = maxf(stats.energy_ambient, base + flicker)
-	var lvl: float = 0.0 if _in_blackout else clampf(energy / maxf(0.001, stats.energy_on), 0.0, 1.0)
+	if bat <= 0.0:
+		set_is_enabled(false)
+		EventBus.light_level_changed.emit(0.0)
+		return
+	_pulse_phase = fmod(_pulse_phase + delta * 2.6, TAU)
+	var target := stats.energy_on
+	if bat < 18.0 and not SettingsManager.get_setting("reduce_flash", false):
+		target *= 0.96 + 0.04 * cos(_pulse_phase)
+	energy = lerpf(energy, target, 1.0 - exp(-24.0 * delta))
+	var lvl := clampf(energy / maxf(0.001, stats.energy_on), 0.0, 1.0)
 	EventBus.light_level_changed.emit(lvl)
 func _emit_state() -> void:
 	EventBus.flashlight_state_changed.emit(flashlight_enabled)
