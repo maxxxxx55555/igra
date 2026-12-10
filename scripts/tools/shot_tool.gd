@@ -13,7 +13,7 @@ const DEFAULT_DELAY := 10.0
 
 ## Сценарии для визуального аудита: заставляют мир дойти до состояния,
 ## которое иначе руками не собрать в headless-запуске.
-const SCENARIOS: PackedStringArray = ["street", "lit", "inventory", "combat", "shop", "map", "settings"]
+const SCENARIOS: PackedStringArray = ["street", "lit", "inventory", "combat", "shop", "shop_patron", "map", "settings", "settings_graphics", "flash_on", "flash_off", "onboarding"]
 
 func _ready() -> void:
 	for a in OS.get_cmdline_args():
@@ -75,8 +75,9 @@ func _apply_scenario(scenario: String) -> void:
 	# Routes.start_game() он гонится с ещё идущим переходом и получается
 	# каша из старого и нового экрана на одном кадре.
 	await get_tree().create_timer(8.0).timeout
-	SaveSystem.mark_onboard_done()
-	TutorialSystem.call("_skip_tutorial")
+	if scenario != "onboarding":
+		SaveSystem.mark_onboard_done()
+		TutorialSystem.call("_skip_tutorial")
 	var routes := get_node_or_null("/root/Routes")
 	if routes and routes.has_method("start_game"):
 		routes.start_game()
@@ -98,6 +99,21 @@ func _apply_scenario(scenario: String) -> void:
 			if player is Node3D and monster is Node3D:
 				(player as Node3D).global_position = (monster as Node3D).global_position + Vector3(0, 0, 2.5)
 			await get_tree().create_timer(1.0).timeout
+		"flash_on", "flash_off":
+			var player := get_tree().get_first_node_in_group("player")
+			if player != null:
+				player.set("flashlight_enabled", scenario == "flash_on")
+				player.set("battery", 100.0)
+			await get_tree().create_timer(1.2).timeout
+		"onboarding":
+			await get_tree().create_timer(1.0).timeout
+		"shop_patron":
+			var screens := _find_by_script(get_tree().root, "screens.gd")
+			if screens and screens.has_method("show_screen"):
+				screens.call("show_screen", "Shop")
+				screens.set("_shop_tab", 1)
+				screens.call("_fill_shop_grid")
+				await get_tree().create_timer(0.8).timeout
 		"shop":
 			var screens := _find_by_script(get_tree().root, "screens.gd")
 			if screens and screens.has_method("show_screen"):
@@ -112,14 +128,19 @@ func _apply_scenario(scenario: String) -> void:
 			if map and map.has_method("open_full_map"):
 				map.call("open_full_map", 0)
 			await get_tree().create_timer(0.8).timeout
-		"settings":
+		"settings", "settings_graphics":
 			var ui := get_node_or_null("/root/UIManager")
 			if ui and ui.has_method("open"):
 				ui.call("open", &"settings")
 			await get_tree().create_timer(0.8).timeout
+			if scenario == "settings_graphics":
+				var tabs := _find_tab_container(get_tree().root)
+				if tabs != null and tabs.get_tab_count() > 2:
+					tabs.current_tab = 2  # Game, Controls, Graphics
+				await get_tree().create_timer(0.8).timeout
 		_: # "street" — оставить как есть, только дождаться стрима мира.
 			pass
-	if not ["shop", "map", "settings"].has(scenario):
+	if not ["shop", "shop_patron", "map", "settings", "settings_graphics"].has(scenario):
 		_clear_stray_popups()
 
 func _clear_stray_popups() -> void:
@@ -128,6 +149,15 @@ func _clear_stray_popups() -> void:
 	if ui and ui.has_method("close_all_blocking"):
 		ui.close_all_blocking()
 	await get_tree().process_frame
+
+static func _find_tab_container(root: Node) -> TabContainer:
+	if root is TabContainer:
+		return root
+	for c in root.get_children():
+		var found := _find_tab_container(c)
+		if found != null:
+			return found
+	return null
 
 static func _find_by_script(root: Node, file_name: String) -> Node:
 	var s: Script = root.get_script()

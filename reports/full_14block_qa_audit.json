@@ -29,8 +29,8 @@
   "status": "PASS",
   "score_min_block": 100,
   "metrics": {
-    "gd_files": 490,
-    "export_excluded_scripts": 171,
+    "gd_files": 492,
+    "export_excluded_scripts": 172,
     "security_files": 8,
     "hmac_detected": true,
     "wallet_shop_files": 0,
