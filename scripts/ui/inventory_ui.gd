@@ -60,19 +60,18 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = CraftThemeBridge.build()
 	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.0, 0.6)
+	dim.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 	add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_stage = Control.new()
 	_stage.size = CANVAS
 	add_child(_stage)
-	_put(_panel(KIT.box(Color(KIT.BG, 0.96), KIT.EDGE, 1, 2)), Rect2(24, 24, 1232, 672))
+	var frame := _put(_panel(KIT.box(Color(KIT.BG, 0.96), KIT.EDGE, 1, 2)), Rect2(24, 24, 1232, 672))
 	_title = _put(KIT.label("", 28, KIT.TEXT, true), Rect2(60, 52, 360, 40)) as Label
-	_put(_bar(KIT.AMBER), Rect2(60, 96, 132, 2))
+	UnslopThemeStyler.UIWindowFrame.apply(frame, _title)
 	_load = _put(KIT.label("", 18, KIT.TEXT_DIM), Rect2(560, 58, 548, 30)) as Label
 	_load.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_close = _put(_action("", true, "", func() -> void: UIManager.close(&"inventory")), Rect2(1124, 52, 100, 40)) as Button
-	_put(_bar(Color(KIT.EDGE, 0.55)), Rect2(44, 118, 1192, 1))
 	_build_equipment()
 	_build_items()
 	_build_inspector()

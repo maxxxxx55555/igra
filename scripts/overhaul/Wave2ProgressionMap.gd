@@ -62,6 +62,9 @@ var _completed_districts: Dictionary = {}
 var _current_step: int = 1
 var _selected_district_idx: int = 0
 var _active_tab: int = 1
+var _beam_on := false
+var _beam_range := 12.0
+var _beam_angle := 26.0
 var _is_full_open: bool = false
 var _hud_shown: bool = true
 
@@ -103,6 +106,11 @@ func _ready() -> void:
 			EventBus.game_state_changed.connect(_on_game_state_changed)
 	_sync_minimap_visibility()
 	refresh_localization()
+
+
+func _process(_delta: float) -> void:
+	if _is_full_open and _active_tab == 1 and not bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		_full_canvas.queue_redraw()
 
 
 func _exit_tree() -> void:
@@ -161,6 +169,9 @@ func set_progression_state(district_index: int, completed_indices: Array, step_i
 
 func update_player_illumination(player_world_pos: Vector3, player_yaw_rad: float, flashlight_on: bool, flashlight_range_m: float = 12.0, half_angle_degrees: float = 26.0, lamp_origin: Vector3 = Vector3.INF) -> void:
 	_player_xz = Vector2(player_world_pos.x, player_world_pos.z)
+	_beam_on = flashlight_on
+	_beam_range = flashlight_range_m
+	_beam_angle = half_angle_degrees
 	_player_yaw = player_yaw_rad
 	_has_player_pose = true
 	_redraw_all()
@@ -302,7 +313,7 @@ func _build_ui() -> void:
 
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.016, 0.028, 0.036, 1.0)
+	dim.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 	_overlay_root.add_child(dim)
 
 	var card := PanelContainer.new()
@@ -314,7 +325,6 @@ func _build_ui() -> void:
 	card.offset_top = 28.0
 	card.offset_bottom = -28.0
 	card.theme = CraftThemeBridge.build()
-	card.add_theme_stylebox_override("panel", _make_panel_box(COL_BG_DEEP, AntiSlopThemeDirector.COL_IRON_EDGE, 1, 2))
 	_overlay_root.add_child(card)
 
 	var vbox := VBoxContainer.new()
@@ -327,10 +337,8 @@ func _build_ui() -> void:
 
 	_title_lbl = Label.new()
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_lbl.add_theme_font_override("font", ThemeProvider.wordmark_font())
-	_title_lbl.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_HUGE)
-	_title_lbl.add_theme_color_override("font_color", COL_TEXT_MAIN)
 	header.add_child(_title_lbl)
+	UnslopThemeStyler.UIWindowFrame.apply(card, _title_lbl)
 
 	_tab_city_btn = _make_action_btn(160.0, 56.0)
 	_tab_city_btn.pressed.connect(func() -> void: _set_tab(1))
@@ -738,40 +746,18 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 		canvas.draw_line(Vector2(rect.position.x, q0.y), Vector2(rect.end.x, q1.y), Color("#132330", 0.55), 1.0)
 		gz += grid_m
 
-	# 2. Smooth contiguous charted recon zone (row-merged orthogonal architectural wash, zero inner grid seams)
+	# Blend radially around each explored cell in world space.
 	var cells: Dictionary = Cartography.charted_cells(String(DistrictManager.current_district))
 	var charted_rects: Array[Rect2] = []
-	var rows_x: Dictionary = {}
 	for cell: Vector2i in cells:
 		var cell_world := Vector2(cell) * Cartography.CELL
 		charted_rects.append(Rect2(cell_world - Vector2.ONE * 4.0, Vector2.ONE * (Cartography.CELL + 8.0)))
-		if not rows_x.has(cell.y):
-			rows_x[cell.y] = []
-		(rows_x[cell.y] as Array).append(cell.x)
-	for row_y: int in rows_x:
-		var xs: Array = rows_x[row_y]
-		xs.sort()
-		var run_start: int = int(xs[0])
-		var run_end: int = run_start
-		for xi in range(1, xs.size() + 1):
-			var cur: int = int(xs[xi]) if xi < xs.size() else -999999
-			if xi < xs.size() and cur == run_end + 1:
-				run_end = cur
-			else:
-				var w_tl := Vector2(float(run_start), float(row_y)) * Cartography.CELL
-				var w_br := Vector2(float(run_end + 1), float(row_y + 1)) * Cartography.CELL
-				var p0: Vector2 = to_px.call(w_tl)
-				var p1: Vector2 = to_px.call(w_br)
-				var span_px := Rect2(p0, p1 - p0).abs()
-				span_px.size.y += 0.6
-				canvas.draw_rect(span_px, Color("#0f1f2d", 0.90), true)
-				if xi < xs.size():
-					run_start = cur
-					run_end = cur
+		var center: Vector2 = to_px.call(cell_world + Vector2.ONE * Cartography.CELL * 0.5)
+		OrganicCityMapRenderer.radial_wash(canvas, center, Cartography.CELL * base_scale * 1.45, Color("#29475d", 0.72))
 	if _has_player_pose:
 		charted_rects.append(Rect2(player_local_xz - Vector2.ONE * 16.0, Vector2.ONE * 32.0))
 		var pp: Vector2 = to_px.call(player_local_xz)
-		canvas.draw_circle(pp, maxf(13.0 * base_scale, 26.0), Color("#142838", 0.24))
+		OrganicCityMapRenderer.radial_wash(canvas, pp, maxf(13.0 * base_scale, 26.0), Color("#29475d", 0.65))
 
 	# 3. Cross-hatched revealed walls & architectural footprints (ONLY inside revealed territory)
 	for b_world: Rect2 in _buildings:
@@ -796,25 +782,24 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 	for lamp_world: Vector2 in _lit_lamps:
 		var lp: Vector2 = to_px.call(lamp_world - Vector2(origin.x, origin.z))
 		var r_outer: float = clampf(9.0 * base_scale, 16.0, 68.0)
-		canvas.draw_circle(lp, r_outer, Color("#d99b38", 0.09))
-		canvas.draw_circle(lp, r_outer * 0.62, Color("#d99b38", 0.16))
-		canvas.draw_circle(lp, r_outer * 0.28, Color("#f0c46c", 0.28))
+		OrganicCityMapRenderer.radial_wash(canvas, lp, r_outer, Color("#f0c46c", 0.62))
 		canvas.draw_circle(lp, 3.0, Color("#f0c46c", 0.95))
 
 	# 5. Player vision cone wedge + crisp directional chevron
 	if _has_player_pose:
 		var p_px: Vector2 = to_px.call(player_local_xz)
 		var fwd := Vector2(-sin(_player_yaw), -cos(_player_yaw)).normalized()
-		var base_ang: float = fwd.angle()
-		var beam_len: float = clampf(16.0 * base_scale, 28.0, 96.0)
-		var spread: float = deg_to_rad(23.0)
-		for layer_i in [1.0, 0.68, 0.40]:
-			var fan := PackedVector2Array([p_px])
-			for s_i in 11:
-				var t: float = float(s_i) / 10.0
-				var ang: float = base_ang - spread + t * (spread * 2.0)
-				fan.append(p_px + Vector2.from_angle(ang) * (beam_len * float(layer_i)))
-			canvas.draw_colored_polygon(fan, Color("#f0c46c", 0.08 + 0.06 * (1.0 - float(layer_i))))
+		if _beam_on:
+			var base_ang: float = fwd.angle()
+			var beam_len: float = clampf(_beam_range * base_scale, 28.0, 96.0)
+			var spread: float = deg_to_rad(_beam_angle)
+			for layer_i in [1.0, 0.68, 0.40]:
+				var fan := PackedVector2Array([p_px])
+				for s_i in 11:
+					var t: float = float(s_i) / 10.0
+					var ang: float = base_ang - spread + t * (spread * 2.0)
+					fan.append(p_px + Vector2.from_angle(ang) * (beam_len * float(layer_i)))
+				canvas.draw_colored_polygon(fan, Color("#f0c46c", 0.08 + 0.06 * (1.0 - float(layer_i))))
 		var left_v := fwd.rotated(-2.35) * 7.5
 		var right_v := fwd.rotated(2.35) * 7.5
 		var chevron := PackedVector2Array([p_px + fwd * 10.0, p_px + right_v, p_px + fwd * 2.5, p_px + left_v])
@@ -829,7 +814,7 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 	canvas.draw_line(bar_p + Vector2(0.0, -4.0), bar_p + Vector2(0.0, 4.0), Color("#6a8394"), 1.5, true)
 	canvas.draw_line(bar_p + Vector2(bar_px, -4.0), bar_p + Vector2(bar_px, 4.0), Color("#6a8394"), 1.5, true)
 	if mono != null:
-		canvas.draw_string(mono, bar_p + Vector2(bar_px + 6.0, 4.0), "10m", HORIZONTAL_ALIGNMENT_LEFT, 48.0, 10, Color("#748694"))
+		canvas.draw_string(mono, bar_p + Vector2(bar_px + 6.0, 4.0), I18nSync.t("MAP_SCALE_10M"), HORIZONTAL_ALIGNMENT_LEFT, 48.0, 10, Color("#748694"))
 	canvas.draw_rect(rect, Color("#2e353f", 0.85), false, 1.0)
 
 

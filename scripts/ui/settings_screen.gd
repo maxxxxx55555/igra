@@ -32,7 +32,7 @@ func _build() -> void:
 	photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var bg := ColorRect.new()
-	bg.color = Color(ThemeProvider.COLOR_BG_DARK, 0.64)
+	bg.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -43,7 +43,6 @@ func _build() -> void:
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if get_viewport() != null else Vector2(1280, 720)
 	panel.custom_minimum_size = Vector2(clampf(vp_sz.x - 48.0, 560.0, 740.0), clampf(vp_sz.y - 36.0, 420.0, 540.0))
-	panel.add_theme_stylebox_override("panel", MinimalNoSlopHud.make_modal_card())
 	add_child(panel)
 
 	var vb := VBoxContainer.new()
@@ -52,10 +51,8 @@ func _build() -> void:
 
 	var t := Label.new()
 	t.text = LocalizationManager.t("SETTINGS")
-	t.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE)
-	t.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(t)
+	UnslopThemeStyler.UIWindowFrame.apply(panel, t)
 
 	# ===== TAB CONTAINER =====
 	var tab_container := TabContainer.new()
@@ -417,8 +414,8 @@ func _toggle(parent: Node, label: String, key: String) -> void:
 	cb.add_theme_icon_override(&"checked", UnslopThemeStyler.checkbox_icon(true))
 	cb.add_theme_icon_override(&"unchecked_disabled", UnslopThemeStyler.checkbox_icon(false, true))
 	cb.add_theme_icon_override(&"checked_disabled", UnslopThemeStyler.checkbox_icon(true, true))
-	cb.add_theme_color_override(&"checkbox_unchecked_color", UnslopThemeStyler.CHECK_EDGE)
-	cb.add_theme_color_override(&"checkbox_checked_color", Color("#d99b38"))
+	cb.add_theme_color_override(&"checkbox_unchecked_color", Color.WHITE)
+	cb.add_theme_color_override(&"checkbox_checked_color", Color.WHITE)
 	row.add_child(cb)
 
 ## Процедурное окно подтверждения (как confirm_quit.gd) —
@@ -447,9 +444,8 @@ func _confirm_reset_progress() -> void:
 
 	var title := Label.new()
 	title.text = LocalizationManager.t("Reset Progress")
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER)
 	box.add_child(title)
+	UnslopThemeStyler.UIWindowFrame.apply(panel, title)
 
 	var body := Label.new()
 	body.text = LocalizationManager.t("Reset Progress Warning")

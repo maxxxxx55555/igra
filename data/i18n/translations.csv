@@ -827,10 +827,10 @@ MAP_STATUS_CURRENT,Current district (step {step}/3),Текущий район (�
 MAP_STATUS_LOCKED,In darkness (locked),Во тьме (закрыт)
 MAP_STATUS_RESTORED,Restored & cleared,Освещён и пройден
 MAP_STATUS_UNLOCKED,Gate open — ready to enter,Ворота открыты — можно перейти
-MAP_TAB_CITY,Full City Map (11),Общая карта (11)
+MAP_TAB_CITY,Full City (11),Весь город (11)
 MAP_TAB_DISTRICT,Current District,Текущий район
 MAP_TITLE,Map,Карта
-MAP_TITLE_FULL,CITY & PROGRESSION MAP,КАРТА ГОРОДА И ПРОДВИЖЕНИЯ
+MAP_TITLE_FULL,CITY & PROGRESSION MAP,КАРТА ГОРОДА И ПРОГРЕССА
 MAP_TRAVEL,Travel,Отправиться
 MAP_YOU_ARE_HERE,You are here,Вы здесь
 MAP_ZOOM_IN,Zoom in,Приблизить
@@ -1324,10 +1324,10 @@ SHOP_COINS,Shop,Магазин
 SHOP_ITEM_BUNDLE_STARTER,Survivor's kit,Набор выжившего
 SHOP_ITEM_SKIN_SURVIVOR_ASHEN,Ashen skin,Скин Пепельный
 SHOP_ITEM_SKIN_SURVIVOR_RUST,Rust skin,Скин Ржавый
-SHOP_ITEM_UPGRADE_BACKPACK_CAPACITY,Backpack +10 kg,Рюкзак +10 кг
-SHOP_ITEM_UPGRADE_BACKPACK_SLOTS,Backpack +4 slots,Рюкзак +4 слота
+SHOP_ITEM_UPGRADE_BACKPACK_CAPACITY,Reinforced straps,Усиленные лямки
+SHOP_ITEM_UPGRADE_BACKPACK_SLOTS,Pack organizer,Органайзер рюкзака
 SHOP_ITEM_UPGRADE_FLASHLIGHT_BATTERY,Battery saver,Экономия батареи
-SHOP_ITEM_UPGRADE_FLASHLIGHT_BRIGHTNESS,Flashlight brightness +1,Яркость фонаря +1
+SHOP_ITEM_UPGRADE_FLASHLIGHT_BRIGHTNESS,Beam amplifier,Усилитель луча
 SHOP_NEED_MORE,need %d more,не хватает %d
 SHOP_NO_IAP,No real-money purchases — coins are earned in game,Покупок за реальные деньги нет — монеты зарабатываются в игре
 SHOP_SKIN_GRANTED,Skin unlocked: %s,Скин получен: %s
@@ -1753,7 +1753,7 @@ SHOP_ITEM_TLS_SUPPLY_DROP_LARGE,Substation Reserve,Резерв подстанц
 SHOP_TAB_UPGRADES,UPGRADES,УЛУЧШЕНИЯ
 SHOP_TAB_PATRON,PATRON & PASSES,ПАТРОН И ПРОПУСКА
 SHOP_TAB_SUPPLY,SUPPLY RESERVES,РЕЗЕРВЫ СНАБЖЕНИЯ
-SHOP_HONEST_NOTE,Optional support only. No district, ending or upgrade is locked behind it.,Только добровольная поддержка. Ни район, ни финал, ни улучшение за ней не закрыты.
+SHOP_HONEST_NOTE,The story and every district are also available without purchases.,Сюжет и все районы также доступны без покупок
 SHOP_RESTORE,Restore Purchases,Восстановить покупки
 SHOP_RESTORE_STARTED,Restoring purchases…,Восстанавливаем покупки…
 SHOP_PURCHASE_OK,Purchase complete. Thank you.,Покупка завершена. Спасибо.
@@ -1764,3 +1764,14 @@ SETTINGS_STORE_HINT,Purchases are optional. Restore them here after a reinstall.
 SETTINGS_RESTORE,Restore Purchases,Восстановить покупки
 SETTINGS_AD_PRIVACY,Ad Privacy Settings,Настройки приватности рекламы
 SETTINGS_AD_PRIVACY_HINT,Opens Google's consent form, where consent is required.,Открывает форму согласия Google там, где согласие требуется.
+SHOP_BENEFIT_UPGRADE_FLASHLIGHT_BRIGHTNESS,+25% beam brightness,+25% яркость луча
+SHOP_BENEFIT_UPGRADE_FLASHLIGHT_BATTERY,−40% battery drain,−40% расход батареи
+SHOP_BENEFIT_UPGRADE_BACKPACK_CAPACITY,+10 kg carrying capacity,+10 кг грузоподъёмности
+SHOP_BENEFIT_UPGRADE_BACKPACK_SLOTS,+4 inventory slots,+4 слота инвентаря
+SHOP_BENEFIT_TLS_SUPPORTER_LANTERN,"Golden lantern tint, Patron badge, ad-free claims and 500 coins once","Золотой оттенок фонаря, значок покровителя, припасы без рекламы и 500 монет однократно"
+SHOP_BENEFIT_TLS_REMOVE_AD_PROMPTS,Claim map supplies instantly without an ad,Мгновенное получение припасов на карте без рекламы
+SHOP_RESERVE_BENEFIT,%d reserve coins instantly,%d резервных монет сразу
+SHOP_PATRON_BADGE,Patron,Покровитель
+SHOP_SHORT_FUNDS,insufficient funds,не хватает
+MAP_NORTH_MARK,N,С
+MAP_SCALE_10M,10 m,10 м

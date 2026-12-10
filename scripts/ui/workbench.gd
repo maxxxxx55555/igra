@@ -57,9 +57,19 @@ func _ready() -> void:
 	if not enable_workbench: return
 	# the screen had no backdrop: the recipe names were 11 px text straight over the street
 	var bg := ColorRect.new()
-	bg.color = Color(0.04, 0.05, 0.07, 0.94)
+	bg.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	var frame := Control.new()
+	bg.add_child(frame)
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var title := Label.new()
+	title.text = "WORKBENCH_TITLE"
+	frame.add_child(title)
+	title.position = Vector2(18, 6)
+	title.size = Vector2(size.x - 36, 32)
+	UnslopThemeStyler.UIWindowFrame.apply(frame, title)
 	_build_tabs()
 	_build_craft_panel()
 	_build_salvage_panel()
@@ -78,7 +88,7 @@ func _build_tabs() -> void:
 		var btn := Button.new()
 		btn.text = names[i]
 		btn.size = Vector2(tw - 4, 26)
-		btn.position = Vector2(i * tw + 2, 2)
+		btn.position = Vector2(i * tw + 2, 48)
 		btn.add_theme_font_size_override("font_size", 11)
 		btn.toggle_mode = true
 		btn.button_pressed = i == 0
@@ -96,8 +106,8 @@ func _switch_tab(idx: int) -> void:
 
 func _build_craft_panel() -> void:
 	_craft_panel = Control.new()
-	_craft_panel.size = Vector2(size.x, size.y - 32)
-	_craft_panel.position = Vector2(0, 32)
+	_craft_panel.size = Vector2(size.x, size.y - 78)
+	_craft_panel.position = Vector2(0, 78)
 	add_child(_craft_panel)
 
 	var list_w := size.x * 0.42
@@ -295,8 +305,8 @@ func _refresh_list() -> void:
 
 func _build_salvage_panel() -> void:
 	_salvage_panel = Control.new()
-	_salvage_panel.size = Vector2(size.x, size.y - 32)
-	_salvage_panel.position = Vector2(0, 32)
+	_salvage_panel.size = Vector2(size.x, size.y - 78)
+	_salvage_panel.position = Vector2(0, 78)
 	_salvage_panel.visible = false
 	add_child(_salvage_panel)
 	var title := Label.new()

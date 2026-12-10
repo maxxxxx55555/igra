@@ -109,8 +109,26 @@ var vignette: ColorRect:
 @onready var enemy_name_label: Label = $EnemyName
 @onready var enemy_hp_bar: ColorRect = $EnemyHPBar
 
+func _apply_patron_lantern() -> void:
+	if not BillingService.is_patron():
+		return
+	var player := get_tree().get_first_node_in_group("player")
+	if player == null or not "flashlight" in player:
+		return
+	var lamp := player.get("flashlight") as SpotLight3D
+	if lamp != null:
+		var gold := Color("#f0c46c")
+		if player.get("_uv_on"):
+			# UV restores its saved normal beam color when switched off.
+			player.set("_flashlight_color", gold)
+		else:
+			lamp.light_color = gold
+
+
 func _ready() -> void:
 	call_deferred("_apply_borderless_style")
+	_apply_patron_lantern.call_deferred()
+	BillingService.entitlements_changed.connect(_apply_patron_lantern)
 
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	child_entered_tree.connect(_on_child_entered)

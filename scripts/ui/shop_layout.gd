@@ -3,6 +3,7 @@ extends RefCounted
 ## horizontal rows, a docked restore footer and the close button below the card.
 
 const ROW := 240.0
+const SCROLL_PADDING := 16
 const GAP := 12.0
 ## Header bar + tab strip + restore footer: rows never scroll under either.
 const TAB_H := 52.0
@@ -17,8 +18,8 @@ static func extent(viewport: Vector2) -> Vector2:
 		count += ShopService.catalog_by_kind(kind).size()
 	# The four support SKUs share one tab; the widest tab decides the row count.
 	var widest: int = maxi(count, 2)
-	var rows: int = maxi(1, ceili(widest / (2.0 if width - 48.0 >= 620.0 else 1.0)))
-	var height: float = rows * ROW + (rows - 1) * GAP + CHROME
+	var rows: int = maxi(1, ceili(widest / (2.0 if width - 48.0 >= 880.0 else 1.0)))
+	var height: float = rows * ROW + (rows - 1) * GAP + CHROME + SCROLL_PADDING
 	return Vector2(width, minf(height, minf(820.0, viewport.y - 44.0)))
 
 
@@ -28,15 +29,8 @@ static func fit(data: Dictionary, viewport: Vector2) -> void:
 	data.underlay.size = viewport
 	card.size = size
 	card.position = (viewport - size) * 0.5
-	data.border.size = size + Vector2(2.0, 2.0)
-	data.border.position = Vector2(-1.0, -1.0)
-	data.inner.size = size
-	data.inner.position = Vector2(1.0, 1.0)
-	data.header_line.size = Vector2(size.x - 48.0, 1.0)
-	data.header_line.position = Vector2(24.0, 56.0)
 	data.title_lbl.position = Vector2(24.0, 12.0)
 	data.title_lbl.size = Vector2(size.x * 0.52, 36.0)
-	data.title_lbl.add_theme_font_size_override("font_size", 28)
 	data.content.position = Vector2(24.0, 64.0)
 	data.content.size = Vector2(size.x - 48.0, size.y - 132.0)
 	var close_button: Button = data.close_btn

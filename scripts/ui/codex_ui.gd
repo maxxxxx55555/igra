@@ -24,7 +24,7 @@ func _ready() -> void:
 	theme = CraftThemeBridge.build()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var background := ColorRect.new()
-	background.color = ThemeProvider.COLOR_BG_DARK
+	background.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 	add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -41,18 +41,18 @@ func _ready() -> void:
 	header.add_theme_constant_override("separation", 12)
 	root.add_child(header)
 
-	var tick := ColorRect.new()
-	tick.color = ThemeProvider.COLOR_SODIUM
-	tick.custom_minimum_size = Vector2(4.0, 32.0)
-	tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(tick)
-
 	_title_label = Label.new()
-	_title_label.add_theme_font_override("font", ThemeProvider.wordmark_font())
-	_title_label.add_theme_font_size_override("font_size", 36)
-	_title_label.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title_label)
+	var frame := Control.new()
+	background.add_child(frame)
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frame.offset_left = 24
+	frame.offset_right = -24
+	frame.offset_top = 16
+	frame.offset_bottom = -16
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UnslopThemeStyler.UIWindowFrame.apply(frame, _title_label)
 
 	_close_btn = Button.new()
 	_close_btn.text = LocalizationManager.t("ui_close")

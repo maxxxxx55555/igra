@@ -74,7 +74,7 @@ static func draw_compass_minimap_chrome(canvas: CanvasItem, center: Vector2, rad
 			true
 		)
 	if font != null:
-		canvas.draw_string(font, center + Vector2(-4.0, -(radius + 5.0)), "N", HORIZONTAL_ALIGNMENT_LEFT, 16.0, 11, COL_GOLD_CORE)
+		canvas.draw_string(font, center + Vector2(-4.0, -(radius + 5.0)), I18nSync.t("MAP_NORTH_MARK"), HORIZONTAL_ALIGNMENT_LEFT, 16.0, 11, COL_GOLD_CORE)
 
 
 static func draw_city_map(
@@ -92,6 +92,7 @@ static func draw_city_map(
 
 	# 1. Cartographic sector survey sheet + alphanumeric margin coordinates
 	OrganicCityMapRenderer.survey_sheet(canvas, rect, mono)
+	OrganicCityMapRenderer.city_underlay(canvas, rect)
 
 	# 2. Municipal River & Bridges
 	var river_raw := PackedVector2Array([
@@ -172,6 +173,9 @@ static func draw_city_map(
 	# 7. Classical Cartographic Compass Rose (top-right inside sheet)
 	_draw_compass_rose(canvas, Vector2(rect.end.x - 42.0, rect.position.y + 42.0), 17.0, mono)
 
+	var occupied: Array[Rect2] = []
+	for uv: Vector2 in COORDS:
+		occupied.append(Rect2(_pt(rect, uv.x, uv.y) - Vector2(10, 10), Vector2(20, 20)))
 	# 8. 3-State Nodes & Non-Overlapping Dark-Slate Nameplates (ShareTechMono %)
 	for i in range(mini(progress.size(), COORDS.size())):
 		var idx: int = i + 1
@@ -190,6 +194,8 @@ static func draw_city_map(
 			canvas.draw_arc(c, 16.5, 0.0, TAU, 32, COL_GOLD_CORE, 1.6, true)
 			for deg_step in 4:
 				var ang: float = float(deg_step) * PI * 0.5
+				if not bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+					ang += fmod(Time.get_ticks_msec() * 0.00045, TAU)
 				var u: Vector2 = Vector2.from_angle(ang)
 				canvas.draw_line(c + u * 13.0, c + u * 19.5, COL_GOLD_CORE, 1.5, true)
 
@@ -229,11 +235,34 @@ static func draw_city_map(
 			var plate_x: float = clampf(c.x - plate_w * 0.5, rect.position.x + 8.0, rect.end.x - plate_w - 8.0)
 			var plate_y: float = clampf(c.y + 14.0, rect.position.y + 8.0, rect.end.y - plate_h - 8.0)
 			var plate := Rect2(plate_x, plate_y, plate_w, plate_h)
+			plate = _place_plate(plate, rect, occupied)
+			if not plate.has_area():
+				continue
+			occupied.append(plate.grow(2))
 			canvas.draw_rect(plate, Color(COL_PLATE_BG, 0.94), true)
 			var border_col: Color = COL_GOLD_CORE if is_cur else (Color(COL_AMBER, 0.72) if (is_cleared or is_partial) else COL_PLATE_BORDER)
 			canvas.draw_rect(plate, border_col, false, 1.0)
 			canvas.draw_string(font, Vector2(plate.position.x, plate.position.y + 13.0), label, HORIZONTAL_ALIGNMENT_CENTER, plate_w, font_size, COL_IVORY if (is_cur or pct > 0) else Color(COL_IVORY, 0.80))
 			canvas.draw_string(mono if mono != null else font, Vector2(plate.position.x, plate.position.y + 26.0), sub, HORIZONTAL_ALIGNMENT_CENTER, plate_w, 10, COL_GOLD_CORE if pct > 0 else COL_PERCENT)
+
+
+static func _place_plate(preferred: Rect2, bounds: Rect2, occupied: Array[Rect2]) -> Rect2:
+	for distance in range(0, ceili(bounds.size.y), 6):
+		for side: int in [1, -1]:
+			var candidate := preferred
+			candidate.position.y += distance * side
+			if not bounds.encloses(candidate):
+				continue
+			for offset: float in [0.0, -preferred.size.x * 0.5, preferred.size.x * 0.5]:
+				candidate.position.x = clampf(preferred.position.x + offset, bounds.position.x, bounds.end.x - preferred.size.x)
+				var clear := true
+				for other in occupied:
+					if candidate.intersects(other):
+						clear = false
+						break
+				if clear:
+					return candidate
+	return Rect2()
 
 
 static func COL_CABLE_GOLD_SAFE() -> Color:
@@ -281,7 +310,7 @@ static func _draw_compass_rose(canvas: CanvasItem, center: Vector2, radius: floa
 		var dim_tri := PackedVector2Array([center, tip, center - perp])
 		canvas.draw_colored_polygon(dim_tri, Color(COL_AMBER, 0.45) if i == 0 else Color(COL_CABLE_LOCKED, 0.45))
 	if mono != null:
-		canvas.draw_string(mono, center + Vector2(-4.0, -(radius + 6.0)), "N", HORIZONTAL_ALIGNMENT_LEFT, 14.0, 10, COL_GOLD_CORE)
+		canvas.draw_string(mono, center + Vector2(-4.0, -(radius + 6.0)), I18nSync.t("MAP_NORTH_MARK"), HORIZONTAL_ALIGNMENT_LEFT, 14.0, 10, COL_GOLD_CORE)
 
 
 static func _pt(r: Rect2, nx: float, ny: float) -> Vector2:

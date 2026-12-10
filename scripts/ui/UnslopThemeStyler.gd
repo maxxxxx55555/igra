@@ -4,17 +4,54 @@ extends Node
 ## action Label, set its "ui_action" metadata to a Callable before styling.
 ## Set "translation_key" to opt into a catalog key separate from authored text.
 
-const COAL := Color("#0b0d10")
-const SLATE := Color("#14181e")
-const INK := Color("#e2e6ea")
+const COAL := Color("#080b10")
+const SLATE := Color("#10151c")
+const ELEVATED := Color("#18202a")
+const EDGE := Color("#27303c")
+const CHECK_EDGE := Color("#586775")
 const AMBER := Color("#d99b38")
+const GOLD_HOT := Color("#f0c46c")
+const INK := Color("#e8ecef")
+const MUTED := Color("#8c96a3")
+const EMERALD := Color("#4e8c6f")
+const CRIMSON := Color("#c24848")
 const WARMTH := Color("#d96b38")
-const EDGE := Color("#464443")
-## Steel rim for unchecked controls on the dark slate panel.
-const CHECK_EDGE := Color("#52606b")
-const MUTED := Color("#8e969e")
-const PANEL := Color(0.066667, 0.082353, 0.105882, 0.86)
-const PANEL_EDGE := Color(0.85098, 0.60784, 0.21961, 0.45)
+const PANEL := SLATE
+const PANEL_EDGE := EDGE
+
+class UIWindowFrame:
+	extends RefCounted
+
+	const BACKDROP := Color(UnslopThemeStyler.COAL, 0.94)
+	const SURFACE := UnslopThemeStyler.SLATE
+	const BORDER := UnslopThemeStyler.EDGE
+	const BRASS := UnslopThemeStyler.AMBER
+
+	static func apply(panel: Control, title: Label) -> void:
+		if panel is PanelContainer:
+			panel.add_theme_stylebox_override("panel", UnslopThemeStyler._box(SURFACE, BORDER, 0, 22, 14))
+		panel.draw.connect(func() -> void:
+			var bounds := Rect2(Vector2.ZERO, panel.size)
+			panel.draw_rect(bounds, SURFACE)
+			panel.draw_rect(bounds.grow(-1), BORDER, false, 1.0)
+			for direction: Vector2 in [Vector2.ONE, Vector2(-1, 1), -Vector2.ONE, Vector2(1, -1)]:
+				var corner := bounds.get_center() - direction * (panel.size * 0.5 - Vector2.ONE)
+				panel.draw_line(corner, corner + Vector2.RIGHT * direction.x * 14, BRASS, 2)
+				panel.draw_line(corner, corner + Vector2.DOWN * direction.y * 14, BRASS, 2)
+		)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		title.label_settings = null
+		title.add_theme_font_override("font", ThemeProvider.heading_font())
+		title.add_theme_font_size_override("font_size", 24)
+		title.add_theme_color_override("font_color", UnslopThemeStyler.INK)
+		title.add_theme_constant_override("outline_size", 0)
+		title.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+		title.draw.connect(func() -> void:
+			var y := title.size.y
+			title.draw_rect(Rect2(0, y, title.size.x, 1), Color("#232b36"))
+			title.draw_rect(Rect2(0, y, minf(48, title.size.x), 2), BRASS)
+		)
+
 
 class TextFit:
 	extends RefCounted
@@ -43,9 +80,7 @@ static func _box(fill: Color, edge: Color, radius: int, x: float, y: float) -> S
 	return box
 
 
-## The default CheckBox glyph is a near-black wire on the dark slate cards, so
-## Hardcore/Objective Markers/Trailer Mode looked empty on a phone. Draw the
-## 18x18 indicator ourselves: slate fill, 2 px #52606b steel rim, brass tick when on.
+## Draw an explicit steel rim and brass check at native resolution.
 static func checkbox_icon(checked: bool, disabled: bool = false) -> Texture2D:
 	var state: String = ("checked" if checked else "unchecked") + ("_disabled" if disabled else "")
 	if _checkbox_icons.has(state):
@@ -64,11 +99,9 @@ static func checkbox_icon(checked: bool, disabled: bool = false) -> Texture2D:
 		img.set_pixel(15, y, rim)
 	if checked:
 		var tick: Color = MUTED if disabled else AMBER
-		for x in range(5, 8):
-			img.set_pixel(x, 10, tick)
-			img.set_pixel(x, 11, tick)
-		for y in range(7, 12):
-			img.set_pixel(7 + (y - 7) / 3, y, tick)
+		for point: Vector2i in [Vector2i(5, 9), Vector2i(6, 10), Vector2i(7, 11), Vector2i(8, 10), Vector2i(9, 9), Vector2i(10, 8), Vector2i(11, 7), Vector2i(12, 6)]:
+			img.set_pixelv(point, tick)
+			img.set_pixelv(point + Vector2i.DOWN, tick)
 	var tex := ImageTexture.create_from_image(img)
 	_checkbox_icons[state] = tex
 	return tex
@@ -97,13 +130,13 @@ static func build_release_theme() -> Theme:
 	skin.set_stylebox(&"hover_pressed", &"Button", down)
 	skin.set_stylebox(&"disabled", &"Button", locked)
 	skin.set_stylebox(&"focus", &"Button", focus)
-	# Explicit check indicators keep a visible rim over #14181e cards.
+	# Explicit check indicators keep a visible rim over #10151c cards.
 	skin.set_icon(&"unchecked", &"CheckBox", checkbox_icon(false))
 	skin.set_icon(&"checked", &"CheckBox", checkbox_icon(true))
 	skin.set_icon(&"unchecked_disabled", &"CheckBox", checkbox_icon(false, true))
 	skin.set_icon(&"checked_disabled", &"CheckBox", checkbox_icon(true, true))
-	skin.set_color(&"checkbox_unchecked_color", &"CheckBox", CHECK_EDGE)
-	skin.set_color(&"checkbox_checked_color", &"CheckBox", AMBER)
+	skin.set_color(&"checkbox_unchecked_color", &"CheckBox", Color.WHITE)
+	skin.set_color(&"checkbox_checked_color", &"CheckBox", Color.WHITE)
 	skin.set_color(&"font_color", &"Label", INK)
 	skin.set_color(&"font_color", &"Button", INK)
 	skin.set_color(&"font_hover_color", &"Button", AMBER)

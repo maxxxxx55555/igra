@@ -13,6 +13,38 @@ const MARGIN_TEXT := Color("#506574")
 const COL_LABELS := ["A", "B", "C", "D", "E", "F", "G", "H"]
 
 
+static var _radial: GradientTexture2D
+static var _underlay: Texture2D
+
+static func radial_wash(canvas: CanvasItem, center: Vector2, radius: float, tint: Color) -> void:
+	if _radial == null:
+		var gradient := Gradient.new()
+		gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+		gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+		_radial = GradientTexture2D.new()
+		_radial.width = 128
+		_radial.height = 128
+		_radial.gradient = gradient
+		_radial.fill = GradientTexture2D.FILL_RADIAL
+		_radial.fill_from = Vector2(0.5, 0.5)
+		_radial.fill_to = Vector2(1.0, 0.5)
+	var extent := Vector2.ONE * radius
+	canvas.draw_texture_rect(_radial, Rect2(center - extent, 2 * extent), false, tint)
+
+
+static func city_underlay(canvas: CanvasItem, rect: Rect2) -> void:
+	if _underlay == null:
+		var path := "res://assets/textures/maps_v2/city_luxury_underlay_2048.webp"
+		if not ResourceLoader.exists(path):
+			path = "res://assets/textures/maps_v2/city_iso_2048.webp"
+		if ResourceLoader.exists(path):
+			_underlay = load(path) as Texture2D
+	if _underlay != null:
+		var tex_size := _underlay.get_size()
+		var crop := rect.size / maxf(rect.size.x / tex_size.x, rect.size.y / tex_size.y)
+		canvas.draw_texture_rect_region(_underlay, rect, Rect2((tex_size - crop) / 2, crop), Color(0.64, 0.69, 0.73, 0.35))
+
+
 static func survey_sheet(canvas: CanvasItem, rect: Rect2, mono_font: Font = null) -> void:
 	canvas.draw_rect(rect, PAPER, true)
 	var cols: int = 8
