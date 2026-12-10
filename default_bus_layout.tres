@@ -16,6 +16,16 @@ wet = 0.15
 [sub_resource type="AudioEffectHardLimiter" id="AudioEffectHardLimiter_music"]
 ceiling_db = -1.5
 
+[sub_resource type="AudioEffectEQ6" id="SfxWarmth"]
+band_db/3200_hz = -2.5
+band_db/10000_hz = -3.0
+
+[sub_resource type="AudioEffectCompressor" id="SfxCompression"]
+threshold = -12.0
+ratio = 2.0
+attack_us = 3000.0
+release_ms = 140.0
+
 [sub_resource type="AudioEffectReverb" id="AudioEffectReverb_footsteps"]
 predelay_msec = 30.0
 room_size = 0.35
@@ -34,19 +44,8 @@ room_size = 0.35
 damping = 0.6
 wet = 0.04
 
-[sub_resource type="AudioEffectEQ6" id="SfxWarmth"]
-band_db/3200_hz = -2.5
-band_db/10000_hz = -3.0
-
-[sub_resource type="AudioEffectCompressor" id="SfxCompression"]
-threshold = -12.0
-ratio = 2.0
-attack_us = 3000.0
-release_ms = 140.0
-
 [sub_resource type="AudioEffectLowPassFilter" id="EnvironmentWarmth"]
 cutoff_hz = 7800.0
-resonance = 0.5
 
 [resource]
 bus/0/effect/0/effect = SubResource("AudioEffectHardLimiter_master")

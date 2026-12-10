@@ -38,6 +38,7 @@ CONSUMERS = {
     "graphics_tier": ("scripts/systems/quality_manager.gd", 'get_setting("graphics_tier"'),
     "resolution": (MANAGER, "win.size = RESOLUTIONS[idx]"),
     "render_scale": (MANAGER, "vp.scaling_3d_scale"),
+    "brightness": (MANAGER, "adjustment_brightness"),
     "vsync": (MANAGER, '"vsync": _apply_vsync()'),
     "fps_cap": (MANAGER, "Engine.max_fps = FPS_STEPS[idx]"),
     "shadows": (MANAGER, "positional_shadow_atlas_size"),

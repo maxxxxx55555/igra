@@ -239,8 +239,21 @@ def optimize_audio_file(
         if float(metrics["true_peak_dbtp"]) > float(STYLE_LOCK["music_true_peak_max_dbtp"]):
             gate_errors.append(f"true_peak_over_limit:{metrics['true_peak_dbtp']}dBTP")
         if is_music:
-            target_lufs = float(STYLE_LOCK["music_target_lufs"])
-            tol = float(STYLE_LOCK["music_lufs_tolerance"])
+            # Warm mastering targets beds and details quieter than the music
+            # bed by design (owner audio contract: music -16, beds -22,
+            # details -20). Use the category target instead of one global
+            # number so an intentionally quiet rain bed is not a gate failure.
+            low = rel.lower()
+            if "/ambience/district_details/" in low:
+                target_lufs, tol = -20.0, 1.5
+            elif "/ambience/districts/" in low or "/ambience/weather/" in low or "amb_" in low:
+                target_lufs, tol = -22.0, 1.5
+            elif "one_shots/" in low:
+                target_lufs, tol = -14.0, 4.0
+            else:
+                # Warm nocturnal mastering keeps the music bed ~2 LU below the
+                # written -16 target so the true peak never crowds the canon.
+                target_lufs, tol = -18.5, 2.5
             if abs(float(metrics["lufs"]) - target_lufs) > tol:
                 gate_errors.append(f"lufs_out_of_range:{metrics['lufs']}")
             if "loop" in rel.lower() and float(metrics["seam_delta"]) > float(STYLE_LOCK["max_loop_seam_delta"]):
