@@ -66,6 +66,10 @@ TEXT = {
         "copy_skus": "Copy 4-SKU table",
         "copy_safety": "Copy Data Safety answers",
         "copy_ads": "Copy app-ads.txt snippet",
+        "payout": "Payout to bank card (Google Play Merchant + AdMob Payments)",
+        "payout_links": "Payout setup links",
+        "copy_all": "Copy 4 SKUs + app-ads.txt",
+        "live_apply": "LIVE AdMob switch + rebuild Gradle template",
         "apply": "Apply IDs & rebuild Gradle template",
         "verify": "Validate IDs and SKUs",
         "sign_btn": "Sign & verify .AAB / .APK",
@@ -84,6 +88,10 @@ TEXT = {
         "copy_skus": "Копировать таблицу 4 SKU",
         "copy_safety": "Копировать ответы Data Safety",
         "copy_ads": "Копировать app-ads.txt",
+        "payout": "Выплаты на карту (Google Play Merchant + AdMob Payments)",
+        "payout_links": "Ссылки на настройку выплат",
+        "copy_all": "Копировать 4 SKU + app-ads.txt",
+        "live_apply": "Включить LIVE AdMob и собрать Gradle",
         "apply": "Применить ID и собрать Gradle",
         "verify": "Проверить ID и SKU",
         "sign_btn": "Подписать и проверить .AAB / .APK",
@@ -97,7 +105,16 @@ URLS = {
     "play": "https://play.google.com/console/signup",
     "admob": "https://admob.google.com/",
     "privacy": "https://pages.github.com/",
+    "play_merchant": "https://play.google.com/console/u/0/developers/payments",
+    "admob_payments": "https://admob.google.com/home/payments/",
+    "payments_profile": "https://pay.google.com/",
 }
+
+PAYOUT_LINKS = (
+    ("play_merchant", "Google Play Merchant / payments profile"),
+    ("admob_payments", "AdMob Payments"),
+    ("payments_profile", "Google Payments center (bank card)"),
+)
 
 CHECKS = [
     "Play Console developer account + payments profile",
@@ -210,6 +227,30 @@ def app_ads_txt() -> str:
            "google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0\n"
 
 
+def payout_bundle_text() -> str:
+    return "\n\n".join([
+        sku_table_text(),
+        app_ads_txt(),
+        "Payouts: owner links a bank card in Google Play Merchant payments profile "
+        "and in AdMob Payments; Google Play Billing stays the only payment path for in-app goods.",
+    ])
+
+
+def live_switch_and_rebuild(app: str, unit: str, root: Path = ROOT) -> Tuple[List[str], str]:
+    """One-click LIVE AdMob switch plus Gradle template rebuild."""
+    errors, _ = apply_ids(app.strip(), unit.strip(), True, root)
+    if errors:
+        return errors, ""
+    command = gradle_rebuild_command(root)
+    try:
+        result = subprocess.run(command, cwd=str(root), capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as error:
+        return ["Gradle rebuild failed: %s" % error], ""
+    if result.returncode != 0:
+        return ["Gradle rebuild exit=%d: %s" % (result.returncode, (result.stderr or result.stdout)[-400:])], ""
+    return [], (result.stdout or "").strip()
+
+
 def load_state() -> dict:
     try:
         return json.loads(STATE_FILE.read_text(encoding="utf-8"))
@@ -243,6 +284,10 @@ def headless_self_test() -> int:
     result["sku_validation_ok"] = not validate_skus(load_json(IAP_CONFIG))
     result["gradle_command"] = gradle_rebuild_command()[1:]
     result["sign_script_present"] = SIGN_SCRIPT.is_file()
+    result["payout_bundle_ok"] = all(sku in payout_bundle_text() for sku in EXPECTED_SKUS) and "pub-" in payout_bundle_text()
+    result["payout_links_ok"] = all(URLS.get(key, "").startswith("https://") for key, _ in PAYOUT_LINKS)
+    result["live_switch_ok"] = bool(validate_ids("ca-app-pub-1234567890123456~1234567890",
+                                                 "ca-app-pub-1234567890123456/1234567890", True) == [])
     result["tkinter_available"] = bool(_tkinter_available())
     print(json.dumps(result, ensure_ascii=False, indent=2))
     ok = all(value is True for key, value in result.items()
@@ -331,6 +376,14 @@ def build_gui() -> None:
     ttk.Button(reg, text=TEXT[lang]["copy_skus"], command=lambda: copy(sku_table_text())).pack(fill="x", pady=3)
     ttk.Button(reg, text=TEXT[lang]["copy_safety"], command=lambda: copy(safety_answers())).pack(fill="x", pady=3)
     ttk.Button(reg, text=TEXT[lang]["copy_ads"], command=lambda: copy(app_ads_txt())).pack(fill="x", pady=3)
+    payout = ttk.LabelFrame(reg, text=TEXT[lang]["payout"], padding=6)
+    payout.pack(fill="x", pady=(10, 4))
+    ttk.Label(payout, text=TEXT[lang]["payout_links"]).pack(anchor="w")
+    for key, label in PAYOUT_LINKS:
+        ttk.Button(payout, text=label,
+                   command=lambda url=URLS[key]: webbrowser.open(url)).pack(fill="x", pady=2)
+    ttk.Button(payout, text=TEXT[lang]["copy_all"],
+               command=lambda: copy(payout_bundle_text())).pack(fill="x", pady=3)
     ttk.Label(reg, text=TEXT[lang]["progress"], font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(12, 4))
     checked = set(state.get("checks", []))
     variables: List[tk.BooleanVar] = []
@@ -384,8 +437,24 @@ def build_gui() -> None:
         except (OSError, subprocess.SubprocessError) as error:
             emit("[FAIL] %s" % error)
 
+    def live_switch() -> None:
+        live_var.set(True)
+        appid, unitid = app_var.get().strip(), unit_var.get().strip()
+        errors = validate_ids(appid, unitid, True) + validate_skus(load_json(IAP_CONFIG))
+        if errors:
+            emit("[FAIL] " + "; ".join(errors))
+            messagebox.showerror("LIVE AdMob", "\n".join(errors))
+            return
+        errors, output = live_switch_and_rebuild(appid, unitid)
+        if errors:
+            emit("[FAIL] " + "; ".join(errors))
+            return
+        emit("[OK] LIVE AdMob enabled; Gradle template rebuilt")
+        emit(output[-2000:] if output else "[gradle] empty output")
+
     ttk.Button(ids, text=TEXT[lang]["verify"], command=verify).pack(fill="x", pady=4)
     ttk.Button(ids, text=TEXT[lang]["apply"], command=apply_all).pack(fill="x", pady=4)
+    ttk.Button(ids, text=TEXT[lang]["live_apply"], command=live_switch).pack(fill="x", pady=4)
     ttk.Label(ids, text=sku_table_text(), font=("Consolas", 9)).pack(anchor="w", pady=10)
 
     # Tab 3 — keystore vault and signing
@@ -470,18 +539,21 @@ footer{{text-align:center;color:var(--muted);padding:18px;font-size:12px}}
 <section><h2>{reg}</h2><div id="checks">{checks}</div>
 <p><a href="{play}" target="_blank">{play_l}</a> &nbsp; <a href="{admob}" target="_blank">{admob_l}</a> &nbsp; <a href="{privacy}" target="_blank">{privacy_l}</a></p>
 <button onclick="copyText(skuText)">{copy_skus}</button><button onclick="copyText(safetyText)">{copy_safety}</button><button onclick="copyText(adsText)">{copy_ads}</button>
+<h2 style="margin-top:16px">{payout}</h2><p style="color:var(--muted)">{payout_links}</p>
+<p><a href="{merchant}" target="_blank">Google Play Merchant</a> &nbsp; <a href="{admob_pay}" target="_blank">AdMob Payments</a> &nbsp; <a href="{payments}" target="_blank">Google Payments (bank card)</a></p>
+<button onclick="copyText(bundleText)">{copy_all}</button>
 </section>
 <section><h2>{ids}</h2><label>AdMob App ID<input type="text" id="app" value="{app}"></label>
 <label>Rewarded Unit ID<input type="text" id="unit" value="{unit}"></label>
 <label><input type="radio" name="mode" value="demo" {demo_checked}> TEST DEMO &nbsp; <input type="radio" name="mode" value="live" {live_checked}> LIVE PRODUCTION</label>
-<button onclick="post('verify')">{verify}</button><button onclick="post('apply')">{apply}</button>
+<button onclick="post('verify')">{verify}</button><button onclick="post('apply')">{apply}</button><button onclick="liveApply()">{live_apply}</button>
 </section>
 <section><h2>{sign}</h2><p>{sku_table}</p><pre>{sign_cmd}\n{adb_cmd}</pre>
 <p style="color:var(--muted)">Secrets stay in child-process environment variables only. No passwords are stored by this console.</p></section>
 <section><h2>{log}</h2><pre id="log">Ready. Local-only console on 127.0.0.1.</pre></section>
 </div></main><footer>The Last Streetlight v2.0.0 &middot; com.maxsimkasky.laststreetlight &middot; local-only</footer>
 <script>
-const skuText={sku_js},safetyText={safety_js},adsText={ads_js};
+const skuText={sku_js},safetyText={safety_js},adsText={ads_js},bundleText={bundle_js};
 const log=document.getElementById('log');
 function show(s){{log.textContent=s}}
 function esc(s){{return String(s).replace(/[&<>]/g,c=>({{'&':'&amp;','<':'&lt;','>':'&gt;'}})[c])}}
@@ -492,6 +564,10 @@ async function post(action){{
  const r=await fetch('/api',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(body)}});
  const j=await r.json();show((j.ok?'OK: ':'ERROR: ')+j.message);
 }}
+function liveApply(){{
+ document.querySelector('input[name=mode][value=live]').checked=true;
+ post('apply');
+}}
 document.querySelectorAll('input[data-i]').forEach(c=>c.addEventListener('change',()=>fetch('/api',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{action:'check',i:Number(c.dataset.i),done:c.checked}})}})));
 </script></body></html>""".format(
         lang=lang, title=t["title"], coal=COLOR["coal"], slate=COLOR["slate"], elev=COLOR["slate_elevated"],
@@ -499,6 +575,8 @@ document.querySelectorAll('input[data-i]').forEach(c=>c.addEventListener('change
         reg=t["reg"], ids=t["ids"], sign=t["sign"], log=t["log"], play=t["play"], admob=t["admob"], privacy=t["privacy"],
         play_l=TEXT[lang]["play"], admob_l=TEXT[lang]["admob"], privacy_l=TEXT[lang]["privacy"],
         copy_skus=t["copy_skus"], copy_safety=t["copy_safety"], copy_ads=t["copy_ads"], verify=t["verify"], apply=t["apply"],
+        payout=t["payout"], payout_links=t["payout_links"], copy_all=t["copy_all"], live_apply=t["live_apply"],
+        merchant=URLS["play_merchant"], admob_pay=URLS["admob_payments"], payments=URLS["payments_profile"],
         checks=checks, app=load_json(ADS_CONFIG).get("android_app_id", DEMO_APP),
         unit=load_json(ADS_CONFIG).get("android_rewarded_unit_id", DEMO_UNIT),
         demo_checked="" if not load_json(ADS_CONFIG).get("test_mode", True) else "checked",
@@ -506,7 +584,8 @@ document.querySelectorAll('input[data-i]').forEach(c=>c.addEventListener('change
         sku_table="<br>".join(" | ".join(row) for row in SKU_TABLE),
         sign_cmd="Sign: PowerShell -File tools/Sign-And-VerifyRelease.ps1 (env TLS_KEY_ALIAS / TLS_STORE_PASS / TLS_KEY_PASS)",
         adb_cmd="Install: adb install -r build/*.apk",
-        sku_js=json.dumps(sku_table_text()), safety_js=json.dumps(safety_answers()), ads_js=json.dumps(app_ads_txt()))
+        sku_js=json.dumps(sku_table_text()), safety_js=json.dumps(safety_answers()), ads_js=json.dumps(app_ads_txt()),
+        bundle_js=json.dumps(payout_bundle_text()))
 
 
 def build_web_gui() -> None:
