@@ -51,6 +51,9 @@ ROWS = [
     ("billing", "scripts/economy/map_bonuses.gd", "BUILD-TIME", "reads the signed ad-free entitlement locally to skip optional ad prompts; no network call"),
     ("billing", "scripts/ui/screens.gd", "PLAYER-INITIATED", "renders the four optional support SKUs with real store prices; purchase starts only on a player tap"),
     ("billing", "scripts/ui/settings_screen.gd", "PLAYER-INITIATED", "the Store & Privacy tab restores entitlements only when the player taps Restore Purchases"),
+    ("billing", "scripts/player/flashlight.gd", "PLAYER-INITIATED", "reads the signed Patron entitlement locally to tint the 2D lantern; no store call from this file"),
+    ("billing", "scripts/player/player_3d.gd", "PLAYER-INITIATED", "reads the signed Patron entitlement locally to tint the 3D flashlight and refresh upgrades; no store call from this file"),
+    ("billing", "scripts/ui/hud_3d.gd", "PLAYER-INITIATED", "subscribes to the signed Patron entitlement to show the patron lantern; no store call from this file"),
 ]
 
 

@@ -13,7 +13,7 @@ const DEFAULT_DELAY := 10.0
 
 ## Сценарии для визуального аудита: заставляют мир дойти до состояния,
 ## которое иначе руками не собрать в headless-запуске.
-const SCENARIOS: PackedStringArray = ["street", "lit", "inventory", "combat", "shop", "shop_patron", "map", "settings", "settings_graphics", "flash_on", "flash_off", "onboarding"]
+const SCENARIOS: PackedStringArray = ["street", "lit", "inventory", "combat", "shop", "shop_patron", "map", "map_district", "settings", "settings_graphics", "flash_on", "flash_off", "onboarding"]
 
 func _ready() -> void:
 	for a in OS.get_cmdline_args():
@@ -123,10 +123,10 @@ func _apply_scenario(scenario: String) -> void:
 				if scroll != null:
 					scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 			await get_tree().create_timer(0.8).timeout
-		"map":
+		"map", "map_district":
 			var map := _find_by_script(get_tree().root, "Wave2ProgressionMap.gd")
 			if map and map.has_method("open_full_map"):
-				map.call("open_full_map", 0)
+				map.call("open_full_map", 0 if scenario == "map" else 1)
 			await get_tree().create_timer(0.8).timeout
 		"settings", "settings_graphics":
 			var ui := get_node_or_null("/root/UIManager")
@@ -140,7 +140,7 @@ func _apply_scenario(scenario: String) -> void:
 				await get_tree().create_timer(0.8).timeout
 		_: # "street" — оставить как есть, только дождаться стрима мира.
 			pass
-	if not ["shop", "shop_patron", "map", "settings", "settings_graphics"].has(scenario):
+	if not ["shop", "shop_patron", "map", "map_district", "settings", "settings_graphics"].has(scenario):
 		_clear_stray_popups()
 
 func _clear_stray_popups() -> void:

@@ -17,8 +17,8 @@ config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "GL Compatibility")
 run/max_fps=60
 boot_splash/bg_color=Color(0.0235, 0.0588, 0.0745, 1)
-boot_splash/stretch_mode=0
-boot_splash/image="res://assets/ui/menu_city.png"
+boot_splash/stretch_mode=4
+boot_splash/image="res://assets/ui/boot_splash_1920x1080.png"
 config/icon="res://assets/ui/icon.png"
 
 [autoload]

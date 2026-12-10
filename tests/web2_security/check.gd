@@ -1,5 +1,10 @@
 extends Node
 
+const PLAYER_SCENE := preload("res://scenes/player/player_3d.tscn")
+const FLASHLIGHT_SCRIPT := preload("res://scripts/player/flashlight.gd")
+const FLASHLIGHT_STATS := preload("res://data/balance/flashlight_stats.tres")
+const INVENTORY_STATS := preload("res://data/balance/inventory_stats.tres")
+
 class MockPlayBridge:
 	extends Node
 	signal products_loaded(products_json: String)
@@ -81,13 +86,13 @@ func _test_fresh_profile() -> void:
 	_expect(SaveSystem.has_save() and SaveSystem.load_all(), "fresh profile saves and reloads cleanly")
 
 func _test_upgrades_live_and_persist() -> void:
-	var flash_stats: FlashlightStats = preload("res://data/balance/flashlight_stats.tres")
-	var inv_stats: InventoryStats = preload("res://data/balance/inventory_stats.tres")
+	var flash_stats: FlashlightStats = FLASHLIGHT_STATS
+	var inv_stats: InventoryStats = INVENTORY_STATS
 
-	var player := preload("res://scenes/player/player_3d.tscn").instantiate()
+	var player := PLAYER_SCENE.instantiate()
 	add_child(player)
 	var fl_light := PointLight2D.new()
-	fl_light.set_script(preload("res://scripts/player/flashlight.gd"))
+	fl_light.set_script(FLASHLIGHT_SCRIPT)
 	fl_light.stats = flash_stats
 	add_child(fl_light)
 	await get_tree().process_frame
@@ -158,11 +163,11 @@ func _test_iap_effects_and_replay() -> void:
 	var old_bridge = BillingService._bridge
 	BillingService._bridge = mock_bill
 
-	var player := preload("res://scenes/player/player_3d.tscn").instantiate()
+	var player := PLAYER_SCENE.instantiate()
 	add_child(player)
 	var fl_light := PointLight2D.new()
-	fl_light.set_script(preload("res://scripts/player/flashlight.gd"))
-	fl_light.stats = preload("res://data/balance/flashlight_stats.tres")
+	fl_light.set_script(FLASHLIGHT_SCRIPT)
+	fl_light.stats = FLASHLIGHT_STATS
 	add_child(fl_light)
 	await get_tree().process_frame
 
@@ -218,12 +223,12 @@ func _test_iap_effects_and_replay() -> void:
 func _test_ram_tampering() -> void:
 	UpgradeSystem.reset()
 	_tamper_events.clear()
-	var base_cap := float(preload("res://data/balance/inventory_stats.tres").capacity_kg)
+	var base_cap := float(INVENTORY_STATS.capacity_kg)
 	UpgradeSystem._applied[&"upgrade_backpack_capacity"] = true
 	var applied_flag := UpgradeSystem.is_applied(&"upgrade_backpack_capacity")
 	_expect(not applied_flag, "RAM-edited free upgrade is rejected")
 	_expect(_tamper_events.has(&"upgrade_ram_tamper"), "RAM upgrade edit emits tamper_detected(&upgrade_ram_tamper)")
-	_expect(is_equal_approx(preload("res://data/balance/inventory_stats.tres").capacity_kg, base_cap), "RAM tamper reverts inventory capacity")
+	_expect(is_equal_approx(INVENTORY_STATS.capacity_kg, base_cap), "RAM tamper reverts inventory capacity")
 
 	_tamper_events.clear()
 	var c := CoinWallet.get_coins()

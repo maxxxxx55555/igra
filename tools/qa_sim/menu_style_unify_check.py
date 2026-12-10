@@ -64,6 +64,9 @@ EXTRA = {
     # Pack 3 architectural atlas palette (PACK3_MANIFEST style_lock, progressive_blueprint.gd):
     # surveyed map ink, not chrome — the blueprint renders streets, courtyards and walls.
     "0e1c22", "2c383f", "111b20", "8c6d36", "46371e",
+    # Astra web1 billion-dollar UI/map palette (PR #160): the deeper ink, steel
+    # edges, muted captions and crimson warning used by the merged shop/map chrome.
+    "080b10", "10151c", "18202a", "27303c", "586775", "8c96a3", "c24848", "232b36",
 }
 TOL = 0.006
 

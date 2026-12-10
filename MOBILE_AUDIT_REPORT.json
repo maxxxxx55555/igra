@@ -6,7 +6,7 @@
     "orientation": "landscape",
     "changes_count": 0,
     "changes": [],
-    "sha256": "80a79321d7c05447abc7ba38d739ff8228392b8ea0e776be63a6783bba235dbc"
+    "sha256": "9f38c11ca1846cb70c3c26b33afc3dac4539bfe06dcb946b7aee48570f0c81d0"
   },
   "export_presets": {
     "status": "CLEAN",
@@ -25,7 +25,7 @@
     "ui_findings": []
   },
   "assets": {
-    "repo_asset_total_mb": 36.55,
+    "repo_asset_total_mb": 37.35,
     "issues_count": 0,
     "issues": []
   }
