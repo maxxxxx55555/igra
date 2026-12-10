@@ -7,8 +7,8 @@ extends Node
 # силуэта монстра, играть было невозможно. Держим низкую, но ненулевую засветку,
 # а разницу между стадиями восстановления города показываем контрастом.
 
-@export var ambient_energy_default: float = 0.06  # = AMBIENT_DARK until the stage applies
-@export var moon_energy_default: float = 0.12  # = MOON_DARK
+@export var ambient_energy_default: float = 0.012  # = AMBIENT_DARK until the stage applies
+@export var moon_energy_default: float = 0.022  # = MOON_DARK
 @export var moon_rotation_deg: Vector3 = Vector3(-55.0, -35.0, 0.0)
 @export var fog_density: float = 0.012
 @export var glow_intensity: float = 0.08
@@ -18,16 +18,16 @@ extends Node
 # FULL 0.16/0.40); PARTIAL в GDD чисел не имеет и берёт DARK.
 ## The samples of the 3D by tier (Low, Medium, High, Ultra): off, 2x, 2x, 4x. The 4x cost 5.5 to 9 ms of the 19 ms GPU frame of the High tier on the dev iGPU (docs/PERF_PASS.md, Session 23).
 const MSAA_BY_TIER: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
-const AMBIENT_DARK: float = 0.06
+const AMBIENT_DARK: float = 0.012
 const AMBIENT_COLOR_DARK: Color = Color(0.24, 0.32, 0.36)  # readable menu-canon slate-teal lift
 const AMBIENT_COLOR_LIT: Color = Color(0.25, 0.33, 0.37)  # stage-2 slate-teal lift
 const AMBIENT_COLOR_FULL: Color = Color(0.26, 0.34, 0.38)
-const MOON_DARK: float = 0.24
+const MOON_DARK: float = 0.022
 const MOON_LIT: float = 0.25
 const MOON_FULL: float = 0.55
-const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [0.06, 0.06, 0.09, 0.14]
+const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [0.012, 0.012, 0.09, 0.14]
 ## Rain retains the same restrained fog illumination at every restoration stage.
-const FOG_LIGHT_BY_STAGE: Array[float] = [0.28, 0.28, 0.30, 0.32]
+const FOG_LIGHT_BY_STAGE: Array[float] = [0.05, 0.05, 0.30, 0.32]
 ## The moon casts a shadow only where it is bright enough to show one: the dark and the
 ## lit stages sit at 0.24 and 0.25, where the shadow is invisible and cost a quarter of the
 ## first district's draw calls (66 of 235, windowed perf_check_scene). Only FULL (0.55) pays.
@@ -139,7 +139,10 @@ func _apply_cinematic_night() -> void:
 		_env.ambient_light_sky_contribution = 0.0
 	_env.fog_light_energy = FOG_LIGHT_BY_STAGE[_lighting_stage]
 	_env.adjustment_enabled = true
-	_env.adjustment_brightness = 1.0
+	# The owner's daylight brightness slider is persisted; never reset it here.
+	var _sm := get_node_or_null("/root/SettingsManager")
+	var _bright: float = float(_sm.get_setting("brightness", 1.0)) if _sm != null else 1.0
+	_env.adjustment_brightness = clampf(_bright, 0.75, 1.65)
 	_env.adjustment_contrast = 1.01 if restored else 1.04
 	_env.adjustment_saturation = 1.05
 	if is_inside_tree():

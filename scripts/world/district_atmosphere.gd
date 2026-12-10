@@ -5,9 +5,9 @@ const _AMBIENT_SLATE := Color("#0b111a")
 const _FOG_CLEAR := Color("#0a1018")
 const _FOG_RAIN := Color("#0d1520")
 const _MOON_COLOR := Color(0.56, 0.68, 0.88, 1.0)
-const _AMBIENT_ENERGY_BY_STAGE: Array[float] = [0.050, 0.058, 0.082, 0.118]
-const _MOON_ENERGY_BY_STAGE: Array[float] = [0.440, 0.500, 0.580, 0.720]
-const _FOG_ENERGY_BY_STAGE: Array[float] = [3.10, 3.25, 3.50, 3.85]
+const _AMBIENT_ENERGY_BY_STAGE: Array[float] = [0.012, 0.012, 0.082, 0.118]
+const _MOON_ENERGY_BY_STAGE: Array[float] = [0.022, 0.022, 0.580, 0.720]
+const _FOG_ENERGY_BY_STAGE: Array[float] = [0.05, 0.05, 3.50, 3.85]
 
 var _env: Environment = null
 var _moon: DirectionalLight3D = null
@@ -187,7 +187,7 @@ func _apply_lighting_balance(k: float) -> void:
 	_current_fog = _current_fog.lerp(_target_fog, k)
 	_env.fog_light_color = _current_fog
 	_env.background_color = _env.background_color.lerp(_target_sky, k)
-	_env.background_energy_multiplier = 2.6
+	_env.background_energy_multiplier = 0.14
 	_env.ambient_light_color = _env.ambient_light_color.lerp(_target_ambient, k)
 	_env.ambient_light_energy = lerpf(_env.ambient_light_energy, _AMBIENT_ENERGY_BY_STAGE[st], k)
 	_env.fog_light_energy = lerpf(_env.fog_light_energy, _FOG_ENERGY_BY_STAGE[st], k)

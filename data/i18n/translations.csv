@@ -1301,6 +1301,7 @@ SETTINGS_AUDIO,Audio,Звук
 SETTINGS_CONTROLS,Controls,Управление
 SETTINGS_GAME,Game,Игра
 SETTINGS_GRAPHICS,Graphics Quality,Качество графики
+SETTINGS_BRIGHTNESS,Brightness (Daylight),Яркость (Для улицы)
 SETTINGS_HIGH,High,Высокое
 SETTINGS_LANGUAGE,Language,Язык
 SETTINGS_LANG_EN,English,English

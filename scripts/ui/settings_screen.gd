@@ -233,6 +233,10 @@ func _build_graphics_tab(parent: VBoxContainer) -> void:
 	_slider(parent, LocalizationManager.t("Render Scale"), "render_scale", 0.5, 1.0, 0.05,
 		func(v: float) -> void: SettingsManager.set_render_scale(v))
 
+	# Daylight phone readability: persists through tier changes and reloads.
+	_slider(parent, LocalizationManager.t("SETTINGS_BRIGHTNESS"), "brightness", 0.75, 1.65, 0.05,
+		func(v: float) -> void: SettingsManager.set_brightness(v))
+
 	_toggle(parent, LocalizationManager.t("VSync"), "vsync")
 
 	# Under 30 FPS for 2 s the 3D scale drops to 70 %; over 45 FPS for 4 s it comes back (scripts/systems/dynamic_resolution.gd)
@@ -372,6 +376,7 @@ func _build_store_tab(parent: VBoxContainer) -> void:
 # Helper functions
 func _slider(parent: Node, label: String, key: String, min_v: float, max_v: float, step: float, callback) -> void:
 	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = 48.0
 	parent.add_child(row)
 	var l := Label.new()
 	l.text = label

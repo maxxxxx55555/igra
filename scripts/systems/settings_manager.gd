@@ -111,6 +111,7 @@ func _load_defaults() -> void:
 	_settings["haptics"] = true
 	_settings["invert_look"] = false
 	_settings["render_scale"] = 1.0
+	_settings["brightness"] = 1.0  # daylight/gamma correction, 0.75..1.65
 	_settings["share_enabled"] = true
 	# Session 23 accessibility (docs/A11Y_PLAN.md): each has a row on the Accessibility or Controls tab and readers named there.
 	_settings["subtitles"] = false
@@ -180,6 +181,7 @@ func set_setting(key: String, value: Variant) -> void:
 	# never called the real appliers — so High Contrast / Arachnophobia /
 	# Colorblind / Text Size were stored but never took effect. Dispatch.
 	match key:
+		"brightness": _apply_brightness()
 		"high_contrast": _apply_high_contrast()
 		"arachnophobia": _apply_arachnophobia()
 		"dyslexia_font": _apply_dyslexia_font()
@@ -192,6 +194,7 @@ func set_setting(key: String, value: Variant) -> void:
 ## Re-apply every accessibility effect from _settings — called after a config
 ## load and once on boot (deferred so the scene tree / root theme exist).
 func apply_all_accessibility() -> void:
+	_apply_brightness()
 	_apply_high_contrast()
 	_apply_arachnophobia()
 	_apply_colorblind()
@@ -463,6 +466,21 @@ func _apply_vsync() -> void:
 	DisplayServer.window_set_vsync_mode(
 		DisplayServer.VSYNC_ENABLED if bool(_settings.get("vsync", true)) else DisplayServer.VSYNC_DISABLED)
 
+## Daylight readability for phones: an eye-friendly exposure trim that never
+## changes the twilight lighting law. Persisted by the normal settings save.
+func set_brightness(val: float) -> void:
+	var v: float = clampf(val, 0.75, 1.65)
+	_settings["brightness"] = v
+	_apply_brightness()
+	EventBus.settings_changed.emit("brightness", v)
+
+func _apply_brightness() -> void:
+	var env: Environment = _find_environment()
+	if env == null:
+		return
+	env.adjustment_enabled = true
+	env.adjustment_brightness = clampf(float(_settings.get("brightness", 1.0)), 0.75, 1.65)
+
 func set_high_contrast(enabled: bool) -> void:
 	_settings["high_contrast"] = enabled
 	_apply_high_contrast()
@@ -477,7 +495,8 @@ func _apply_high_contrast() -> void:
 		# the district LUT OFF 0.5 s after every graphics-tier change -- the
 		# HIGH_CONTRAST_DELAY timer in set_graphics_tier() / _on_node_added() re-runs
 		# this with hc=false, so frames 06-07 came out LUT-off (hue 35/45).
-		env.adjustment_enabled = hc or (env.adjustment_color_correction != null)
+		var brightness_active: bool = not is_equal_approx(float(_settings.get("brightness", 1.0)), 1.0)
+		env.adjustment_enabled = hc or brightness_active or (env.adjustment_color_correction != null)
 		if hc:
 			# Remember the grade the district set before the override, so turning the
 			# option off restores that grade and not a fixed tier value.
