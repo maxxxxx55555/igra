@@ -92,26 +92,34 @@ func _write(path: String, data: PackedByteArray) -> Error:
 	return OK
 
 
-func _temporary(prefix: String) -> String:
-	var nonce := _crypto.generate_random_bytes(16)
-	return prefix + "." + nonce.hex_encode() if nonce.size() == 16 else ""
-
-
 func _master(create: bool) -> PackedByteArray:
-	var abs_key_dir := _abs(KEY_DIR)
-	if DirAccess.dir_exists_absolute(abs_key_dir) or not create or FileAccess.file_exists(SAVE):
-		return _read(KEY_FILE, 32)
-	var staging := _temporary(KEY_DIR)
-	var abs_staging := _abs(staging)
-	var secret := _crypto.generate_random_bytes(32)
-	if staging.is_empty() or secret.size() != 32 or DirAccess.make_dir_recursive_absolute(abs_staging) != OK:
+	# A first run can legitimately find the key directory already present but
+	# empty: the launcher guard pre-creates the profile skeleton, and a crash
+	# between mkdir and the key write leaves the same shape. Minting must key
+	# off the key FILE, never off the directory, or every later save is refused.
+	var existing := _read(KEY_FILE, 32)
+	if existing.size() == 32:
+		return existing
+	# A missing key over an existing checkpoint is data loss or tampering: never
+	# mint a replacement, the caller turns this into a rejected save.
+	if not create or FileAccess.file_exists(SAVE) or has_checkpoint(SAVE):
 		return PackedByteArray()
-	if _write(staging + "/master", secret) == OK:
-		if DirAccess.rename_absolute(abs_staging, abs_key_dir) == OK:
-			return secret
-	DirAccess.remove_absolute(_abs(staging + "/master"))
-	DirAccess.remove_absolute(abs_staging)
-	return _read(KEY_FILE, 32)
+	var abs_key_dir := _abs(KEY_DIR)
+	if DirAccess.make_dir_recursive_absolute(abs_key_dir) != OK and not DirAccess.dir_exists_absolute(abs_key_dir):
+		return PackedByteArray()
+	var secret := _crypto.generate_random_bytes(32)
+	if secret.size() != 32:
+		return PackedByteArray()
+	# Write-then-rename inside the directory so a torn write can never leave a
+	# half key behind, and a concurrent process simply reads the winner.
+	var staged := KEY_FILE + ".tmp"
+	if _write(staged, secret) != OK:
+		DirAccess.remove_absolute(_abs(staged))
+		return PackedByteArray()
+	if DirAccess.rename_absolute(_abs(staged), _abs(KEY_FILE)) != OK:
+		DirAccess.remove_absolute(_abs(staged))
+		return _read(KEY_FILE, 32)
+	return secret
 
 
 func _subkey(master: PackedByteArray, salt: PackedByteArray, purpose: String) -> PackedByteArray:

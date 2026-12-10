@@ -1,10 +1,13 @@
 extends RefCounted
-## Quartermaster supply manifest layout: compact horizontal rows so both rows fit cleanly
-## with zero button clipping, coins anchored on the header bar, and close cleanly below.
+## Quartermaster supply manifest layout: a three-tab terminal with compact
+## horizontal rows, a docked restore footer and the close button below the card.
 
 const ROW := 134.0
 const GAP := 12.0
-const CHROME := 156.0
+## Header bar + tab strip + restore footer: rows never scroll under either.
+const TAB_H := 52.0
+const FOOTER_H := 56.0
+const CHROME := 156.0 + TAB_H + FOOTER_H
 
 
 static func extent(viewport: Vector2) -> Vector2:
@@ -12,9 +15,11 @@ static func extent(viewport: Vector2) -> Vector2:
 	var count: int = 0
 	for kind in [ShopItem.Kind.UPGRADE, ShopItem.Kind.SKIN, ShopItem.Kind.BUNDLE]:
 		count += ShopService.catalog_by_kind(kind).size()
-	var rows: int = maxi(1, ceili(count / (2.0 if width - 48.0 >= 620.0 else 1.0)))
+	# The four support SKUs share one tab; the widest tab decides the row count.
+	var widest: int = maxi(count, 2)
+	var rows: int = maxi(1, ceili(widest / (2.0 if width - 48.0 >= 620.0 else 1.0)))
 	var height: float = rows * ROW + (rows - 1) * GAP + CHROME
-	return Vector2(width, minf(height, minf(760.0, viewport.y - 44.0)))
+	return Vector2(width, minf(height, minf(820.0, viewport.y - 44.0)))
 
 
 static func fit(data: Dictionary, viewport: Vector2) -> void:

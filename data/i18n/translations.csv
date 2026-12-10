@@ -1749,3 +1749,17 @@ SHOP_ITEM_TLS_SUPPORTER_LANTERN,Patron of the Grid,Хранитель Фонар
 SHOP_ITEM_TLS_REMOVE_AD_PROMPTS,Quiet City Pass,Тихий город без рекламы
 SHOP_ITEM_TLS_SUPPLY_DROP_SMALL,Emergency Cell Cache,Аварийный запас (+400)
 SHOP_ITEM_TLS_SUPPLY_DROP_LARGE,Substation Reserve,Резерв подстанции (+1200)
+SHOP_TAB_UPGRADES,UPGRADES,УЛУЧШЕНИЯ
+SHOP_TAB_PATRON,PATRON & PASSES,ПАТРОН И ПРОПУСКА
+SHOP_TAB_SUPPLY,SUPPLY RESERVES,РЕЗЕРВЫ СНАБЖЕНИЯ
+SHOP_HONEST_NOTE,Optional support only. No district, ending or upgrade is locked behind it.,Только добровольная поддержка. Ни район, ни финал, ни улучшение за ней не закрыты.
+SHOP_RESTORE,Restore Purchases,Восстановить покупки
+SHOP_RESTORE_STARTED,Restoring purchases…,Восстанавливаем покупки…
+SHOP_PURCHASE_OK,Purchase complete. Thank you.,Покупка завершена. Спасибо.
+SHOP_PURCHASE_FAILED,Purchase did not complete.,Покупка не завершена.
+SHOP_OWNED_BADGE,OWNED,КУПЛЕНО
+SETTINGS_STORE_PRIVACY,Store & Privacy,Магазин и приватность
+SETTINGS_STORE_HINT,Purchases are optional. Restore them here after a reinstall.,Покупки необязательны. Восстановите их здесь после переустановки.
+SETTINGS_RESTORE,Restore Purchases,Восстановить покупки
+SETTINGS_AD_PRIVACY,Ad Privacy Settings,Настройки приватности рекламы
+SETTINGS_AD_PRIVACY_HINT,Opens Google's consent form, where consent is required.,Открывает форму согласия Google там, где согласие требуется.

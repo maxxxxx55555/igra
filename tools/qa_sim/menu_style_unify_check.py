@@ -55,6 +55,10 @@ EXTRA = {
     # Owner-supplied sodium craft palette (AntiSlopThemeDirector + generated UI pack).
     "060f13", "161e22", "2a363c", "4e666e", "9e7832", "d4a94e", "f0c46c",
     "e6dfd1", "a83b2e", "2c5b66", "6ba7b5", "8fa1a8", "1e292e",
+    # Owner canon 2026-12-10 (Quartermaster terminal + Store & Privacy): the
+    # raised panel, the steel edge and the emerald owned badge the owner named
+    # for the three-tab shop.
+    "1c222b", "2e353f", "4e8c6f",
     # Pack 3 architectural atlas palette (PACK3_MANIFEST style_lock, progressive_blueprint.gd):
     # surveyed map ink, not chrome — the blueprint renders streets, courtyards and walls.
     "0e1c22", "2c383f", "111b20", "8c6d36", "46371e",

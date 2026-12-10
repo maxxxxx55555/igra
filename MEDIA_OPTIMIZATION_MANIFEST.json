@@ -25,7 +25,7 @@
     "audio_refs_updated_files": 0,
     "textures_total": 665,
     "textures_failed": 0,
-    "total_media_mb": 34.84
+    "total_media_mb": 34.78
   },
   "audio": [
     {
@@ -7289,9 +7289,9 @@
       "file": "assets/textures/onboard_v2/onboard_01_spawn_256x144.webp",
       "dimensions": "1024x576",
       "max_edge": 1024,
-      "before_kb": 64.7,
-      "after_kb": 64.7,
-      "sha256": "06991ebcab16a4849b48398855ab43484515708b54e54da76bfa7b085c1801f9",
+      "before_kb": 42.0,
+      "after_kb": 42.0,
+      "sha256": "4ed56577cb055e43b3cfa68138dd287fb4db23edb778dba80f3fb8fc45505bac",
       "pass": true,
       "errors": []
     },
@@ -7299,9 +7299,9 @@
       "file": "assets/textures/onboard_v2/onboard_02_light_256x144.webp",
       "dimensions": "1024x576",
       "max_edge": 1024,
-      "before_kb": 37.3,
-      "after_kb": 37.3,
-      "sha256": "dbf00924a0cdf2e344390c8babf69adaf157a047d7d44be9ecd7783ccebe9feb",
+      "before_kb": 24.2,
+      "after_kb": 24.2,
+      "sha256": "32b73b11855b89890512a39f6cb104a24199cb6311225b8e43e47d2da8b630da",
       "pass": true,
       "errors": []
     },
@@ -7309,9 +7309,9 @@
       "file": "assets/textures/onboard_v2/onboard_03_streetlight_256x144.webp",
       "dimensions": "1024x576",
       "max_edge": 1024,
-      "before_kb": 38.0,
-      "after_kb": 38.0,
-      "sha256": "a058e8d00771229401acdee8e440063263d88df2184fe3db98045870a2b3a2ea",
+      "before_kb": 24.2,
+      "after_kb": 24.2,
+      "sha256": "d73bedf81b3f7c022f74848cf5ee2bc030945ee876bb7dbc8e800f87a4c75706",
       "pass": true,
       "errors": []
     },
@@ -7319,9 +7319,9 @@
       "file": "assets/textures/onboard_v2/onboard_04_district_256x144.webp",
       "dimensions": "1024x576",
       "max_edge": 1024,
-      "before_kb": 39.0,
-      "after_kb": 39.0,
-      "sha256": "2b47bd252476af6fabfc61bdc319daaf2c8dc1a0a046436221206b19b4da3be4",
+      "before_kb": 25.6,
+      "after_kb": 25.6,
+      "sha256": "a63db17f8b3ece5d6f864167a3a1e30b0aa5dfd56692488203fb7e7ca044e556",
       "pass": true,
       "errors": []
     },

@@ -1736,5 +1736,19 @@
   "SHOP_ITEM_TLS_SUPPORTER_LANTERN": "Patron of the Grid",
   "SHOP_ITEM_TLS_REMOVE_AD_PROMPTS": "Quiet City Pass",
   "SHOP_ITEM_TLS_SUPPLY_DROP_SMALL": "Emergency Cell Cache",
-  "SHOP_ITEM_TLS_SUPPLY_DROP_LARGE": "Substation Reserve"
+  "SHOP_ITEM_TLS_SUPPLY_DROP_LARGE": "Substation Reserve",
+  "SHOP_TAB_UPGRADES": "UPGRADES",
+  "SHOP_TAB_PATRON": "PATRON & PASSES",
+  "SHOP_TAB_SUPPLY": "SUPPLY RESERVES",
+  "SHOP_HONEST_NOTE": "Optional support only. No district, ending or upgrade is locked behind it.",
+  "SHOP_RESTORE": "Restore Purchases",
+  "SHOP_RESTORE_STARTED": "Restoring purchases…",
+  "SHOP_PURCHASE_OK": "Purchase complete. Thank you.",
+  "SHOP_PURCHASE_FAILED": "Purchase did not complete.",
+  "SHOP_OWNED_BADGE": "OWNED",
+  "SETTINGS_STORE_PRIVACY": "Store & Privacy",
+  "SETTINGS_STORE_HINT": "Purchases are optional. Restore them here after a reinstall.",
+  "SETTINGS_RESTORE": "Restore Purchases",
+  "SETTINGS_AD_PRIVACY": "Ad Privacy Settings",
+  "SETTINGS_AD_PRIVACY_HINT": "Opens Google's consent form, where consent is required."
 }

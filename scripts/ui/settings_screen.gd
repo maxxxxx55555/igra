@@ -77,6 +77,9 @@ func _build() -> void:
 	# --- ACCESSIBILITY TAB ---
 	_build_accessibility_tab(_scroll_tab(tab_container, LocalizationManager.t("SETTINGS_ACCESSIBILITY")))
 
+	# --- STORE & PRIVACY TAB ---
+	_build_store_tab(_scroll_tab(tab_container, LocalizationManager.t("SETTINGS_STORE_PRIVACY")))
+
 	# Back button
 	var b := Button.new()
 	b.text = LocalizationManager.t("Back")
@@ -324,6 +327,47 @@ func _build_accessibility_tab(parent: VBoxContainer) -> void:
 	# Hands and attention: the touch buttons within one thumb's reach and no hold gestures; HUD information that does not fade
 	_toggle(parent, LocalizationManager.t("One-Handed Mode"), "one_handed")
 	_toggle(parent, LocalizationManager.t("Clear Objectives"), "clear_objectives")
+
+## Store & Privacy: the two Play-mandated doors (restore + consent) live next to
+## the purchase history they belong to, not buried in the gameplay tab.
+func _build_store_tab(parent: VBoxContainer) -> void:
+	parent.add_theme_constant_override("separation", 14)
+
+	var hint := Label.new()
+	hint.text = LocalizationManager.t("SETTINGS_STORE_HINT")
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	hint.add_theme_font_size_override("font_size", 15)
+	parent.add_child(hint)
+
+	var restore := Button.new()
+	restore.name = "RestorePurchases"
+	restore.text = LocalizationManager.t("SETTINGS_RESTORE")
+	restore.custom_minimum_size = Vector2(0, 48)
+	restore.focus_mode = Control.FOCUS_NONE
+	restore.pressed.connect(func() -> void:
+		UISFX.click()
+		BillingService.restore_purchases()
+		EventBus.toast_requested.emit(LocalizationManager.t("SHOP_RESTORE_STARTED"), "info"))
+	parent.add_child(restore)
+
+	var privacy := Button.new()
+	privacy.name = "AdPrivacy"
+	privacy.text = LocalizationManager.t("SETTINGS_AD_PRIVACY")
+	privacy.custom_minimum_size = Vector2(0, 48)
+	privacy.focus_mode = Control.FOCUS_NONE
+	privacy.pressed.connect(func() -> void:
+		UISFX.click()
+		MapBonuses.open_privacy_options()
+		EventBus.toast_requested.emit(LocalizationManager.t("SETTINGS_AD_PRIVACY_HINT"), "info"))
+	parent.add_child(privacy)
+
+	var note := Label.new()
+	note.text = LocalizationManager.t("SETTINGS_AD_PRIVACY_HINT")
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	note.add_theme_font_size_override("font_size", 14)
+	parent.add_child(note)
 
 # Helper functions
 func _slider(parent: Node, label: String, key: String, min_v: float, max_v: float, step: float, callback) -> void:

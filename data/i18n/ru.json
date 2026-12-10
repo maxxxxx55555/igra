@@ -1736,5 +1736,19 @@
   "SHOP_ITEM_TLS_SUPPORTER_LANTERN": "Хранитель Фонаря",
   "SHOP_ITEM_TLS_REMOVE_AD_PROMPTS": "Тихий город без рекламы",
   "SHOP_ITEM_TLS_SUPPLY_DROP_SMALL": "Аварийный запас (+400)",
-  "SHOP_ITEM_TLS_SUPPLY_DROP_LARGE": "Резерв подстанции (+1200)"
+  "SHOP_ITEM_TLS_SUPPLY_DROP_LARGE": "Резерв подстанции (+1200)",
+  "SHOP_TAB_UPGRADES": "УЛУЧШЕНИЯ",
+  "SHOP_TAB_PATRON": "ПАТРОН И ПРОПУСКА",
+  "SHOP_TAB_SUPPLY": "РЕЗЕРВЫ СНАБЖЕНИЯ",
+  "SHOP_HONEST_NOTE": "Только добровольная поддержка. Ни район, ни финал, ни улучшение за ней не закрыты.",
+  "SHOP_RESTORE": "Восстановить покупки",
+  "SHOP_RESTORE_STARTED": "Восстанавливаем покупки…",
+  "SHOP_PURCHASE_OK": "Покупка завершена. Спасибо.",
+  "SHOP_PURCHASE_FAILED": "Покупка не завершена.",
+  "SHOP_OWNED_BADGE": "КУПЛЕНО",
+  "SETTINGS_STORE_PRIVACY": "Магазин и приватность",
+  "SETTINGS_STORE_HINT": "Покупки необязательны. Восстановите их здесь после переустановки.",
+  "SETTINGS_RESTORE": "Восстановить покупки",
+  "SETTINGS_AD_PRIVACY": "Настройки приватности рекламы",
+  "SETTINGS_AD_PRIVACY_HINT": "Открывает форму согласия Google там, где согласие требуется."
 }

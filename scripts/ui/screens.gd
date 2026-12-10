@@ -963,14 +963,33 @@ func build_Events(content: ColorRect, card: ColorRect, cw: float, ch: float) -> 
 		frame.add_child(timer_lbl)
 		list_y += 46
 
-## The shop's horizontal gear rows start immediately under the header bar with zero clipping.
+## The Quartermaster terminal: three tabs over the supply manifest, a docked
+## restore footer, and the close button below the card.
 const SHOP_TOP := 8.0
 const SHOP_CLOSE_ZONE := 12.0
 const SHOP_ROW := 134.0
-## Upgrades and the kit borrow the pack icons; the skins keep the generic square.
+## Owner canon 2026-12-10: gunmetal terminal chrome, brass edges, emerald owned.
+const SHOP_VOID := Color("#0b0d10")
+const SHOP_PANEL := Color("#14181e")
+const SHOP_PANEL_HI := Color("#1c222b")
+const SHOP_EDGE := Color("#2e353f")
+const SHOP_BRASS := Color("#d99b38")
+const SHOP_BRASS_HI := Color("#f0c46c")
+const SHOP_BONE := Color("#e8ecef")
+const SHOP_STEEL := Color("#8e969e")
+const SHOP_EMERALD := Color("#4e8c6f")
+## Upgrades borrow the pack icons; the four support SKUs carry their own WebP art.
 const SHOP_ICON: Dictionary = {
 	&"upgrade_flashlight_brightness": &"flashlight", &"upgrade_flashlight_battery": &"battery",
 	&"upgrade_backpack_capacity": &"backpack", &"upgrade_backpack_slots": &"backpack", &"bundle_starter": &"medkit",
+}
+const SHOP_PATRON_IDS: Array[StringName] = [&"tls_supporter_lantern", &"tls_remove_ad_prompts"]
+const SHOP_SUPPLY_IDS: Array[StringName] = [&"tls_supply_drop_small", &"tls_supply_drop_large"]
+## Play's own localized price wins; this is only the printed fallback before the
+## store answers, so a card never reads "0 coins" while the catalog loads.
+const SHOP_FALLBACK_PRICE: Dictionary = {
+	"tls_supporter_lantern": "$2.99", "tls_remove_ad_prompts": "$1.99",
+	"tls_supply_drop_small": "$0.99", "tls_supply_drop_large": "$2.49",
 }
 
 func _populate_shop(content: ColorRect, card: ColorRect) -> void:
@@ -990,27 +1009,52 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	header.text = LocalizationManager.t("SCR_MONETY_2") + str(CoinWallet.get_coins())
 	_shop_prices.clear()
-	# Каталог: coin upgrades plus the four clearly-labelled optional support SKUs.
-	var items: Array[Dictionary] = []
-	for it in ShopService.catalog_by_kind(ShopItem.Kind.UPGRADE) + ShopService.catalog_by_kind(ShopItem.Kind.SKIN) + ShopService.catalog_by_kind(ShopItem.Kind.BUNDLE):
-		var si: ShopItem = it as ShopItem
-		if si != null:
-			items.append({"id": si.id, "desc": LocalizationManager.name_for("SHOP_ITEM_", si.id, si.display_name), "price_coins": si.final_price_coins()})
-	for support_item: ShopItem in ShopService.donation_items():
-		var meta := BillingService.get_sku_meta(support_item.sku)
-		items.append({
-			"id": support_item.id,
-			"desc": LocalizationManager.name_for("SHOP_ITEM_", support_item.id, String(meta.get("title", support_item.display_name))),
-			"price_coins": 0,
-			"price_text": String(meta.get("price", "")),
-			"is_iap": true,
-		})
+	_shop_tab_buttons.clear()
+	_shop_tab_underlines.clear()
+	var strip := HBoxContainer.new()
+	strip.name = "ShopTabs"
+	strip.add_theme_constant_override("separation", 6)
+	content.add_child(strip)
+	strip.position = Vector2(0, 0)
+	strip.size = Vector2(content.size.x, _SHOP_LAYOUT.TAB_H)
+	var tab_keys: Array[String] = ["SHOP_TAB_UPGRADES", "SHOP_TAB_PATRON", "SHOP_TAB_SUPPLY"]
+	for i in range(tab_keys.size()):
+		var tab := VBoxContainer.new()
+		tab.add_theme_constant_override("separation", 0)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		strip.add_child(tab)
+		var btn := Button.new()
+		btn.text = LocalizationManager.t(tab_keys[i])
+		btn.flat = true
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.custom_minimum_size = Vector2(0, _SHOP_LAYOUT.TAB_H - 3.0)
+		btn.add_theme_font_override("font", ThemeProvider.heading_font())
+		btn.add_theme_font_size_override("font_size", 19)
+		btn.add_theme_color_override("font_color", SHOP_STEEL)
+		btn.add_theme_color_override("font_hover_color", SHOP_BRASS_HI)
+		btn.add_theme_color_override("font_pressed_color", SHOP_BRASS_HI)
+		btn.pressed.connect(_on_shop_tab.bind(i))
+		tab.add_child(btn)
+		var underline := ColorRect.new()
+		underline.color = SHOP_BRASS
+		underline.custom_minimum_size = Vector2(0, 1)
+		underline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tab.add_child(underline)
+		_shop_tab_buttons.append(btn)
+		_shop_tab_underlines.append(underline)
+	var rule := ColorRect.new()
+	rule.color = SHOP_EDGE
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(rule)
+	rule.position = Vector2(0, _SHOP_LAYOUT.TAB_H - 1.0)
+	rule.size = Vector2(content.size.x, 1)
 	var scroll := ScrollContainer.new()
 	scroll.name = "ShopScroll"
 	content.add_child(scroll)
+	_shop_scroll = scroll
 	var fit_rows := func() -> void:
-		scroll.position = Vector2(0, SHOP_TOP)
-		scroll.size = Vector2(content.size.x, maxf(0, content.size.y - SHOP_TOP - SHOP_CLOSE_ZONE))
+		scroll.position = Vector2(0, _SHOP_LAYOUT.TAB_H)
+		scroll.size = Vector2(content.size.x, maxf(0.0, content.size.y - _SHOP_LAYOUT.TAB_H - _SHOP_LAYOUT.FOOTER_H))
 	content.resized.connect(fit_rows)
 	scroll.tree_exiting.connect(func() -> void: content.resized.disconnect(fit_rows), CONNECT_ONE_SHOT)
 	fit_rows.call()
@@ -1022,79 +1066,213 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 	grid_container.add_theme_constant_override("v_separation", 12)
 	grid_container.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(grid_container)
+	_shop_grid = grid_container
+	var note := Label.new()
+	note.text = LocalizationManager.t("SHOP_HONEST_NOTE")
+	note.add_theme_color_override("font_color", SHOP_STEEL)
+	note.add_theme_font_size_override("font_size", 14)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(note)
+	note.position = Vector2(0, content.size.y - _SHOP_LAYOUT.FOOTER_H + 2.0)
+	note.size = Vector2(content.size.x - 220.0, 20)
+	var restore := _make_btn(LocalizationManager.t("SHOP_RESTORE"), Vector2.ZERO, Vector2(200, 44))
+	restore.name = "ShopRestore"
+	restore.custom_minimum_size = Vector2(200.0, 44.0)
+	restore.add_theme_font_size_override("font_size", 16)
+	restore.pressed.connect(_on_restore_purchases)
+	content.add_child(restore)
+	restore.position = Vector2(content.size.x - 200.0, content.size.y - _SHOP_LAYOUT.FOOTER_H + 2.0)
+	restore.size = Vector2(200.0, 44.0)
+	_fill_shop_grid()
+	_wire_billing()
+
+func _shop_tab_items(tab: int) -> Array[ShopItem]:
+	var out: Array[ShopItem] = []
+	for it: ShopItem in ShopService.CATALOG:
+		if it == null:
+			continue
+		var wanted: bool = false
+		if tab == 0:
+			wanted = String(it.id).begins_with("upgrade_")
+		elif tab == 1:
+			wanted = SHOP_PATRON_IDS.has(it.id)
+		else:
+			wanted = SHOP_SUPPLY_IDS.has(it.id)
+		if wanted:
+			out.append(it)
+	return out
+
+func _on_shop_tab(tab: int) -> void:
+	if tab == _shop_tab:
+		return
+	_shop_tab = tab
+	UISFX.click()
+	_fill_shop_grid()
+
+func _fill_shop_grid() -> void:
+	if not is_instance_valid(_shop_grid):
+		return
+	for i in range(_shop_tab_buttons.size()):
+		var active: bool = i == _shop_tab
+		_shop_tab_buttons[i].add_theme_color_override("font_color", SHOP_BRASS_HI if active else SHOP_STEEL)
+		_shop_tab_underlines[i].visible = active
+	for child in _shop_grid.get_children():
+		child.queue_free()
+	_shop_prices.clear()
 	var item_icons := preload("res://scripts/ui/item_icons.gd")
-	var card_w: float = (content.size.x - 18.0 - 14.0 * (grid_container.columns - 1)) / grid_container.columns
-	var card_style: StyleBoxFlat = _CHROME.item_style()
+	var columns: int = _shop_grid.columns
+	# The grid is measured a frame after the scroll lays out, so the row width is
+	# taken from the scroll it lives in, never from the still-empty grid.
+	var available: float = _shop_grid.size.x
+	if available <= 1.0 and is_instance_valid(_shop_scroll):
+		available = _shop_scroll.size.x
+	if available <= 1.0:
+		available = 720.0
+	var card_w: float = (available - 18.0 - 14.0 * (columns - 1)) / float(maxi(1, columns))
+	if card_w <= 0.0:
+		card_w = 320.0
+	var card_style := StyleBoxFlat.new()
+	card_style.bg_color = SHOP_PANEL
+	card_style.border_color = SHOP_EDGE
+	card_style.set_border_width_all(1)
+	card_style.set_corner_radius_all(2)
+	card_style.set_content_margin_all(10.0)
 	var icon_bay_style := StyleBoxFlat.new()
-	icon_bay_style.bg_color = Color(ThemeProvider.COLOR_BG_DARK, 0.92)
-	icon_bay_style.border_color = Color(AntiSlopThemeDirector.COL_IRON_EDGE, 0.80)
+	icon_bay_style.bg_color = SHOP_VOID
+	icon_bay_style.border_color = SHOP_EDGE
 	icon_bay_style.set_border_width_all(1)
 	icon_bay_style.set_corner_radius_all(2)
-	icon_bay_style.set_content_margin_all(10.0)
-	for it in items:
+	icon_bay_style.set_content_margin_all(6.0)
+	for it: ShopItem in _shop_tab_items(_shop_tab):
+		var owned := ShopService.is_owned(it.id)
 		var card_item := PanelContainer.new()
 		card_item.add_theme_stylebox_override("panel", card_style)
 		card_item.custom_minimum_size = Vector2(card_w, SHOP_ROW)
 		card_item.mouse_filter = Control.MOUSE_FILTER_PASS
-		grid_container.add_child(card_item)
+		_shop_grid.add_child(card_item)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 14)
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		card_item.add_child(row)
-
 		var bay := PanelContainer.new()
 		bay.add_theme_stylebox_override("panel", icon_bay_style)
-		bay.custom_minimum_size = Vector2(64, 64)
+		bay.custom_minimum_size = Vector2(60, 60)
 		bay.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(bay)
-		var icon_parent := Control.new()
-		icon_parent.custom_minimum_size = Vector2(42, 42)
-		icon_parent.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		icon_parent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		icon_parent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bay.add_child(icon_parent)
-		item_icons.draw_icon(icon_parent, SHOP_ICON.get(it.id, it.id), 42.0)
-
+		if it.icon != null:
+			var art := TextureRect.new()
+			art.texture = it.icon
+			art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			art.custom_minimum_size = Vector2(48, 48)
+			art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bay.add_child(art)
+		else:
+			var icon_parent := Control.new()
+			icon_parent.custom_minimum_size = Vector2(42, 42)
+			icon_parent.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			icon_parent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			icon_parent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bay.add_child(icon_parent)
+			item_icons.draw_icon(icon_parent, SHOP_ICON.get(it.id, it.id), 42.0)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		info.add_theme_constant_override("separation", 4)
 		row.add_child(info)
 		var name_lbl := Label.new()
-		name_lbl.text = it.get("desc", it.id)
+		name_lbl.text = LocalizationManager.name_for("SHOP_ITEM_", it.id, it.display_name)
 		name_lbl.add_theme_font_override("font", ThemeProvider.heading_font())
-		name_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
-		name_lbl.add_theme_font_size_override("font_size", 20)
+		name_lbl.add_theme_color_override("font_color", SHOP_BONE)
+		name_lbl.add_theme_font_size_override("font_size", 18)
 		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_lbl.max_lines_visible = 2
+		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		info.add_child(name_lbl)
-		var price: float = it.get("price_coins", 0)
-		var price_text := String(it.get("price_text", ""))
-		var is_iap := bool(it.get("is_iap", false))
 		var pl := Label.new()
-		pl.text = price_text if not price_text.is_empty() else str(int(price)) + LocalizationManager.t("SCR_MONET")
-		pl.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 		pl.add_theme_font_size_override("font_size", 16)
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if it.is_iap():
+			var fallback: String = String(SHOP_FALLBACK_PRICE.get(String(it.sku), ""))
+			pl.text = BillingService.get_localized_price(it.sku, fallback)
+			pl.add_theme_color_override("font_color", SHOP_BRASS_HI)
+		else:
+			pl.add_theme_color_override("font_color", SHOP_BRASS)
+			if not owned:
+				_shop_prices.append({"label": pl, "price": it.final_price_coins()})
+			else:
+				pl.text = str(it.final_price_coins()) + LocalizationManager.t("SCR_MONET")
 		info.add_child(pl)
-		if not is_iap and not ShopService.is_owned(it.id):
-			_shop_prices.append({"label": pl, "price": int(price)})
-
-		var btn := _make_btn(tr("BUY"), Vector2.ZERO, Vector2(124, 48))
-		btn.custom_minimum_size = Vector2(124.0, UiScale.min_touch())
-		btn.add_theme_font_size_override("font_size", 18)
-		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		CraftThemeBridge.prepare_action(btn, (is_iap or CoinWallet.get_coins() >= int(price)) and not ShopService.is_owned(it.id))
-		btn.pressed.connect(_on_buy.bind(it.id, btn))
-		row.add_child(btn)
-		if ShopService.is_owned(it.id):
-			_mark_owned(btn)
+		if owned:
+			var badge := Label.new()
+			badge.name = "OwnedBadge"
+			badge.text = LocalizationManager.t("SHOP_OWNED_BADGE")
+			badge.add_theme_color_override("font_color", Color("#0b0d10"))
+			badge.add_theme_font_size_override("font_size", 14)
+			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var badge_style := StyleBoxFlat.new()
+			badge_style.bg_color = SHOP_EMERALD
+			badge_style.border_color = SHOP_BRASS
+			badge_style.set_border_width_all(1)
+			badge_style.set_corner_radius_all(2)
+			badge_style.content_margin_left = 10.0
+			badge_style.content_margin_right = 10.0
+			badge_style.content_margin_top = 3.0
+			badge_style.content_margin_bottom = 3.0
+			badge.add_theme_stylebox_override("normal", badge_style)
+			badge.custom_minimum_size = Vector2(96.0, 34.0)
+			badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(badge)
+		else:
+			var btn := _make_btn(LocalizationManager.t("BUY"), Vector2.ZERO, Vector2(104, 44))
+			btn.custom_minimum_size = Vector2(104.0, maxf(44.0, UiScale.min_touch()))
+			btn.add_theme_font_size_override("font_size", 18)
+			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			CraftThemeBridge.prepare_action(btn, it.is_iap() or CoinWallet.get_coins() >= it.final_price_coins())
+			btn.pressed.connect(_on_buy.bind(it.id, btn))
+			row.add_child(btn)
 	_tint_prices()
+
+func _wire_billing() -> void:
+	if not BillingService.purchase_succeeded.is_connected(_on_billing_purchase_ok):
+		BillingService.purchase_succeeded.connect(_on_billing_purchase_ok)
+	if not BillingService.purchase_failed.is_connected(_on_billing_purchase_failed):
+		BillingService.purchase_failed.connect(_on_billing_purchase_failed)
+	if not BillingService.entitlements_changed.is_connected(_on_billing_entitlements):
+		BillingService.entitlements_changed.connect(_on_billing_entitlements)
+	if not BillingService.catalog_updated.is_connected(_on_billing_entitlements):
+		BillingService.catalog_updated.connect(_on_billing_entitlements)
+
+func _on_restore_purchases() -> void:
+	UISFX.click()
+	BillingService.restore_purchases()
+	_show_toast(LocalizationManager.t("SHOP_RESTORE_STARTED"))
+
+func _on_billing_purchase_ok(_sku: String) -> void:
+	UISFX.achievement()
+	_show_toast(LocalizationManager.t("SHOP_PURCHASE_OK"))
+	_fill_shop_grid()
+
+func _on_billing_purchase_failed(_sku: String, _reason: String) -> void:
+	UISFX.error()
+	_show_toast(LocalizationManager.t("SHOP_PURCHASE_FAILED"))
+
+func _on_billing_entitlements() -> void:
+	if is_instance_valid(_shop_grid):
+		_fill_shop_grid()
 
 var _shop_prices: Array[Dictionary] = []
 var _shop_coin_header: Label
+var _shop_tab := 0
+var _shop_grid: GridContainer
+var _shop_scroll: ScrollContainer
+var _shop_tab_buttons: Array[Button] = []
+var _shop_tab_underlines: Array[ColorRect] = []
 
 ## A price the wallet cannot pay reads in ember with what is missing; the others stay brass.
 func _tint_prices() -> void:

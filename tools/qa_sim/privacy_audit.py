@@ -50,6 +50,7 @@ ROWS = [
     ("billing", "scripts/economy/shop_service.gd", "PLAYER-INITIATED", "the support terminal delegates optional SKU purchases to BillingService"),
     ("billing", "scripts/economy/map_bonuses.gd", "BUILD-TIME", "reads the signed ad-free entitlement locally to skip optional ad prompts; no network call"),
     ("billing", "scripts/ui/screens.gd", "PLAYER-INITIATED", "renders the four optional support SKUs with real store prices; purchase starts only on a player tap"),
+    ("billing", "scripts/ui/settings_screen.gd", "PLAYER-INITIATED", "the Store & Privacy tab restores entitlements only when the player taps Restore Purchases"),
 ]
 
 

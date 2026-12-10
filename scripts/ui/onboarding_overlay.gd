@@ -25,6 +25,7 @@ const AUTO_HIDE_STAGE: int = 2  ## DistrictData.Stage.STREETS
 var _root: Control
 var _art: TextureRect
 var _caption: Label
+var _step: Label
 var _index: int = 0
 var _showing: bool = false
 
@@ -60,6 +61,12 @@ func _on_game_started() -> void:
 		return
 	if not ResourceLoader.exists(PANELS[0]["img"]):
 		return
+	# A card never stacks over the Shop, Pause, Settings or Map: it waits for the
+	# HUD to be the topmost thing, then takes the screen for itself.
+	while is_inside_tree() and UIManager.is_hud_blocked():
+		await get_tree().create_timer(0.4).timeout
+	if not is_inside_tree() or SaveSystem.is_onboard_done() or _showing:
+		return
 	_build()
 	_index = 0
 	_show_panel()
@@ -91,12 +98,34 @@ func _build() -> void:
 	vb.add_theme_constant_override("separation", 10)
 	card.add_child(vb)
 
+	# The ingested art is 1024x576: a 16:9 plate inside a 1 px brass card, never
+	# stretched by the panel, so the four onboarding beats read as one gallery.
+	var frame := PanelContainer.new()
+	frame.name = "ArtFrame"
+	var frame_style := StyleBoxFlat.new()
+	frame_style.bg_color = Color("#0b0d10")
+	frame_style.border_color = Color("#d99b38")
+	frame_style.set_border_width_all(1)
+	frame_style.set_content_margin_all(0)
+	frame.add_theme_stylebox_override("panel", frame_style)
+	frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vb.add_child(frame)
+
 	_art = TextureRect.new()
-	_art.custom_minimum_size = Vector2(256, 144)
+	_art.custom_minimum_size = Vector2(512, 288)
 	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_art.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	vb.add_child(_art)
+	frame.add_child(_art)
+
+	_step = Label.new()
+	_step.name = "StepCounter"
+	_step.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_step.add_theme_color_override("font_color", Color("#8e969e"))
+	_step.add_theme_font_size_override("font_size", 14)
+	if ResourceLoader.exists("res://assets/fonts/ShareTechMono-Regular.ttf"):
+		_step.add_theme_font_override("font", load("res://assets/fonts/ShareTechMono-Regular.ttf") as Font)
+	vb.add_child(_step)
 
 	_caption = Label.new()
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -112,6 +141,7 @@ func _build() -> void:
 	var skip := Button.new()
 	skip.text = LocalizationManager.t("UI_SKIP")
 	skip.focus_mode = Control.FOCUS_NONE
+	skip.custom_minimum_size = Vector2(132, maxf(48.0, UiScale.min_touch()))
 	skip.pressed.connect(_finish)
 	btn_row.add_child(skip)
 
@@ -119,6 +149,7 @@ func _build() -> void:
 	next.name = "NextBtn"
 	next.text = LocalizationManager.t("ONBOARD_NEXT")
 	next.focus_mode = Control.FOCUS_NONE
+	next.custom_minimum_size = Vector2(132, maxf(48.0, UiScale.min_touch()))
 	next.pressed.connect(_on_next)
 	btn_row.add_child(next)
 
@@ -127,6 +158,8 @@ func _show_panel() -> void:
 	if ResourceLoader.exists(p["img"]):
 		_art.texture = load(p["img"])
 	_caption.text = LocalizationManager.t(p["caption"])
+	if is_instance_valid(_step):
+		_step.text = "%02d / %02d" % [_index + 1, PANELS.size()]
 	var next: Button = _root.find_child("NextBtn", true, false)
 	if next != null:
 		next.text = LocalizationManager.t("ui_close") if _index == PANELS.size() - 1 else LocalizationManager.t("ONBOARD_NEXT")

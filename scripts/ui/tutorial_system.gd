@@ -168,6 +168,30 @@ func _build_ui() -> void:
 	box.add_child(_skip_btn)
 
 	add_child(_hint_panel)
+	_place_hint()
+	if not get_viewport().size_changed.is_connected(_place_hint):
+		get_viewport().size_changed.connect(_place_hint)
+
+## The hint sits centred and at most 540 px wide, and always clears the backpack
+## by 36 px: the box used to hang at a fixed 80 px and land on the touch cluster.
+func _place_hint() -> void:
+	if not is_instance_valid(_hint_panel):
+		return
+	var box := _hint_panel.get_node_or_null("HintBox") as Control
+	if box == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var width: float = minf(540.0, maxf(320.0, vp.x - 48.0))
+	box.custom_minimum_size = Vector2(width, 120.0)
+	box.offset_left = -width * 0.5
+	box.offset_right = width * 0.5
+	var clearance := 96.0
+	var bag := get_tree().root.find_child("BtnInventory", true, false) as Control
+	if bag != null and bag.is_visible_in_tree():
+		var bag_top: float = bag.get_global_rect().position.y
+		clearance = maxf(96.0, vp.y - bag_top + 36.0)
+	box.offset_bottom = -clearance
+	box.offset_top = -clearance - 120.0
 
 func _make_stylebox() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -230,6 +254,7 @@ func _show_step() -> void:
 		return
 	_set_hint_text()
 
+	_place_hint()
 	_hint_panel.visible = true
 	_waiting_for_action = step["trigger"] != "auto"
 
