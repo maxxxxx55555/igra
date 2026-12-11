@@ -22,6 +22,9 @@ var _wet_index: int = -1
 var _spent: bool = false
 var _opened_dynamically: bool = false
 const WELL_RADIUS := 1.0
+const RESCUE_SECONDS := 8.0
+var _rescue_remaining: float = 0.0
+static var _warning_posts: MultiMesh
 const BOTTOM := -3.2
 # The player root is the 1.6m capsule center, so its feet need another 0.8m.
 const WELL_FLOOR := BOTTOM - 0.8
@@ -63,6 +66,9 @@ func open_well_permanently() -> void:
 		call_deferred("_carve_ground")
 
 func _ready() -> void:
+	set_physics_process(false)
+	if name in [&"Manhole1", &"Manhole2"] and ManholeAmbushDirector.place_roadside_well(self):
+		_mark_hazard()
 	if open_well:
 		_build_well()
 		call_deferred("_carve_ground")
@@ -91,6 +97,42 @@ func _ready() -> void:
 	plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(plate)
 	add_child(_steam())
+
+## Two amber cones with reflective bands, shared geometry and one draw call.
+func _mark_hazard() -> void:
+	if _warning_posts == null:
+		var bands := Gradient.new()
+		bands.offsets = PackedFloat32Array([0.0, 0.24, 0.43, 1.0])
+		var amber := Color("#dd892e")
+		bands.colors = PackedColorArray([amber, Color("#f6e6be"), amber, amber])
+		bands.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+		var texture := GradientTexture2D.new()
+		texture.width = 2
+		texture.height = 16
+		texture.gradient = bands
+		texture.fill_to = Vector2.DOWN
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_texture = texture
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.045
+		cone.bottom_radius = 0.23
+		cone.height = 0.68
+		cone.radial_segments = 8
+		cone.rings = 0
+		cone.material = material
+		_warning_posts = MultiMesh.new()
+		_warning_posts.transform_format = MultiMesh.TRANSFORM_3D
+		_warning_posts.mesh = cone
+		_warning_posts.instance_count = 2
+		for i in 2:
+			var z := -1.45 if i == 0 else 1.45
+			_warning_posts.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(0.0, ROAD_TOP + 0.34, z)))
+	var markers := MultiMeshInstance3D.new()
+	markers.name = "HazardMarkers"
+	markers.multimesh = _warning_posts
+	markers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(markers)
 
 func _steam() -> GPUParticles3D:
 	var steam := GPUParticles3D.new()
@@ -221,9 +263,10 @@ func _build_well() -> void:
 	var shape := CollisionShape3D.new()
 	var cylinder := CylinderShape3D.new()
 	cylinder.radius = 0.83
-	cylinder.height = 1.2
+	# Cover the shaft as well as its mouth, including a restored below-grade player.
+	cylinder.height = 1.15 - WELL_FLOOR
 	shape.shape = cylinder
-	shape.position.y = 0.55
+	shape.position.y = (1.15 + WELL_FLOOR) * 0.5
 	trigger.add_child(shape)
 	add_child(trigger)
 	trigger.body_entered.connect(_on_well_body)
@@ -239,12 +282,8 @@ func _build_well() -> void:
 	_spent = ProgressTracker.is_loot_taken(_stash_key())
 
 func _carve_ground() -> void:
-	CUTOUT.carve(self)
-	# The pass-through is for the player standing over this mouth, not for the whole
-	# district: a blanket exception left the cap non-solid for the rest of the run.
-	for player: Node in get_tree().get_nodes_in_group(&"player"):
-		if player is PhysicsBody3D and (player as Node3D).global_position.distance_to(global_position) < 2.5:
-			player.add_collision_exception_with(_cap)
+	if is_inside_tree():
+		CUTOUT.carve(self)
 
 func _box(body: StaticBody3D, at: Vector3, size: Vector3, angle: float = 0.0) -> void:
 	var shape := CollisionShape3D.new()
@@ -258,19 +297,31 @@ func _box(body: StaticBody3D, at: Vector3, size: Vector3, angle: float = 0.0) ->
 
 func _on_well_body(body: Node3D) -> void:
 	if body is CharacterBody3D and body.is_in_group(&"player"):
-		body.add_collision_exception_with(_cap)
 		call_deferred("_fall_in", body)
 
 func _fall_in(player: CharacterBody3D) -> void:
-	if not is_instance_valid(player) or is_instance_valid(_occupant) or not GameManager.is_playing():
+	if not is_inside_tree() or not is_instance_valid(player) or not player.is_inside_tree():
+		return
+	if is_instance_valid(_occupant) or not GameManager.is_playing() or bool(player.get_meta(&"inside_well", false)):
+		return
+	var local := to_local(player.global_position)
+	if Vector2(local.x, local.z).length_squared() > 1.8 or local.y > 2.1 or local.y < WELL_FLOOR - 0.8:
 		return
 	_occupant = player
+	player.add_collision_exception_with(_cap)
 	_exit_at = player._last_grounded_pos
+	if not _exit_at.is_finite() or _exit_at.y < global_position.y or _exit_at.distance_squared_to(global_position) < 4.0:
+		_exit_at = preload("res://scripts/world/world_runtime.gd").PLAYER_SPAWN_POS
 	_exit_at = _safe_exit(player)
 	player.set_meta("well_exit_position", _exit_at)
 	player.global_position = global_position + Vector3(0, BOTTOM, 0)
 	player.velocity = Vector3.ZERO
 	player.set_meta("inside_well", true)
+	player.reset_physics_interpolation()
+	_rescue_remaining = RESCUE_SECONDS
+	set_physics_process(true)
+	if not InputService.jump_requested.is_connected(_request_climb):
+		InputService.jump_requested.connect(_request_climb)
 	player.mark_spawn_as_grounded(_exit_at)
 	player.take_damage(12.0)
 	if not SettingsManager.get_setting("reduce_camera_motion", false):
@@ -284,13 +335,37 @@ func _fall_in(player: CharacterBody3D) -> void:
 		_wet_index = AudioServer.get_bus_effect_count(bus)
 		AudioServer.add_bus_effect(bus, _wet_effect)
 
+func _request_climb() -> void:
+	if GameManager.is_playing() and not get_tree().paused:
+		_climb_out()
+
+func _physics_process(delta: float) -> void:
+	if not is_instance_valid(_occupant) or not _occupant.is_inside_tree():
+		_disarm_rescue()
+		_clear_acoustics()
+		return
+	if not GameManager.is_playing() or get_tree().paused:
+		return
+	_rescue_remaining -= delta
+	# No aiming, interaction ray or jump height is required to escape. A player
+	# who misses the ladder is returned to the surface after eight playing seconds.
+	if _rescue_remaining <= 0.0 or Input.is_action_just_pressed(&"jump"):
+		_climb_out()
+
+func _disarm_rescue() -> void:
+	set_physics_process(false)
+	if is_instance_valid(InputService) and InputService.jump_requested.is_connected(_request_climb):
+		InputService.jump_requested.disconnect(_request_climb)
+
 func _climb_out() -> void:
-	if not is_instance_valid(_occupant):
+	if not is_inside_tree() or not is_instance_valid(_occupant) or not _occupant.is_inside_tree():
 		return
 	var player := _occupant
 	_occupant = null
+	_disarm_rescue()
 	_exit_at = _safe_exit(player)
 	player.global_position = _exit_at
+	player.reset_physics_interpolation()
 	player.velocity = Vector3.ZERO
 	player.mark_spawn_as_grounded(_exit_at)
 	player.set_meta("inside_well", false)
@@ -363,12 +438,21 @@ func _clear_acoustics() -> void:
 	_wet_index = -1
 
 func _exit_tree() -> void:
-	if is_instance_valid(_occupant):
-		var offset := _occupant.global_position - global_position
-		if _occupant.get_meta("inside_well", false) and offset.y < -1.0 and Vector2(offset.x, offset.z).length() < 1.5:
-			_climb_out()
-		else:
-			_occupant.set_meta("inside_well", false)
-			if is_instance_valid(_cap):
-				_occupant.remove_collision_exception_with(_cap)
 	_clear_acoustics()
+	_disarm_rescue()
+	if not is_inside_tree() or not is_instance_valid(_occupant) or not _occupant.is_inside_tree():
+		return
+	# The physics world and the cap are being dismantled. Use the previously
+	# checked exit only if the player is still in this shaft; never raycast here.
+	var player := _occupant
+	_occupant = null
+	var offset := player.global_position - global_position
+	if bool(player.get_meta(&"inside_well", false)) and offset.y < -1.0 and Vector2(offset.x, offset.z).length_squared() < 2.25:
+		player.global_position = _exit_at
+		player.reset_physics_interpolation()
+		player.velocity = Vector3.ZERO
+		player.mark_spawn_as_grounded(_exit_at)
+	player.set_meta(&"inside_well", false)
+	player.remove_meta(&"well_exit_position")
+	if is_instance_valid(_cap):
+		player.remove_collision_exception_with(_cap)

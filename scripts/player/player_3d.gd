@@ -22,7 +22,7 @@ enum State { IDLE, WALK, RUN, STEALTH, CROUCH }
 ## The scene's authored colour/angle/range are overridden here so the look is
 ## owned by code and survives every respawn/upgrade reapply.
 const FLASHLIGHT_COLOR: Color = Color(1.0, 0.886, 0.69, 1.0)  # warm tungsten #ffe2b0 core
-const PATRON_FLASHLIGHT_COLOR: Color = Color("#ffd98e")
+const PATRON_FLASHLIGHT_COLOR: Color = Color("#f0c46c")
 const FLASHLIGHT_ANGLE: float = 38.0
 const FLASHLIGHT_RANGE: float = 28.0
 
@@ -426,6 +426,18 @@ func _buffer_jump() -> void:
 ## fling) - no legitimate district floor sits anywhere near this deep.
 ## Zero cost when nothing is wrong (one float compare per physics frame).
 func _check_fall_recovery() -> void:
+	# A legacy checkpoint may be at the bottom of a now-relocated shaft.
+	# Legitimate exploration is explicitly owned by the well; an orphaned
+	# underground floor must never become its own recovery target.
+	if global_position.y < -2.0 and not bool(get_meta(&"inside_well", false)):
+		var target := _last_grounded_pos
+		if not target.is_finite() or target == Vector3.ZERO or target.y < 0.0:
+			target = preload("res://scripts/world/world_runtime.gd").PLAYER_SPAWN_POS
+		global_position = target
+		velocity = Vector3.ZERO
+		reset_physics_interpolation()
+		mark_spawn_as_grounded(target)
+		return
 	if _airborne_sec < MAX_AIRBORNE_SEC:
 		return
 	if _last_grounded_pos == Vector3.ZERO:
@@ -747,7 +759,8 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		_coyote_timer = coyote_time
 		_was_on_floor = true
-		_last_grounded_pos = global_position
+		if global_position.y >= 0.0 and not bool(get_meta(&"inside_well", false)):
+			_last_grounded_pos = global_position
 		_airborne_sec = 0.0
 	else:
 		_coyote_timer -= delta
@@ -1622,7 +1635,7 @@ func _shop_flashlight_brightness_mult() -> float:
 
 func _shop_flashlight_drain_mult() -> float:
 	if UpgradeSystem != null and UpgradeSystem.is_applied(&"upgrade_flashlight_battery"):
-		return 0.78
+		return 0.60
 	return 1.0
 
 func refresh_shop_flashlight_upgrades() -> void:

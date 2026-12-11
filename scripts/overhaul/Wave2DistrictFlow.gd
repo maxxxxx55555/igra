@@ -51,6 +51,9 @@ func start_district(district_index: int, completed_list: Array = []) -> void:
 	for idx in completed_list:
 		if typeof(idx) in [TYPE_INT, TYPE_FLOAT] and float(idx) == int(idx) and int(idx) >= 0 and int(idx) < TOTAL_DISTRICTS:
 			_completed_districts[int(idx)] = true
+	# Old/partial saves can have a restored physical grid without a Wave 2 token.
+	if _grid_is_restored():
+		_completed_districts[_district_index] = true
 	if _completed_districts.has(_district_index):
 		_state = STATE_GATE
 	state_changed.emit(_state, _district_index)
@@ -152,10 +155,25 @@ func try_repair_fusebox() -> bool:
 	return true
 
 
+func _grid_is_restored() -> bool:
+	return PowerGrid.get_stage(DistrictSceneFactory.DISTRICTS[_district_index]) == DistrictData.Stage.FULL
+
+
+## The street power switch is a second legitimate path to restoring a district.
+## Mirror completion without replaying the fusebox rewards or surge.
+func sync_restored_grid() -> void:
+	if _state not in [STATE_SCAVENGE, STATE_FUSEBOX] or not _grid_is_restored():
+		return
+	_completed_districts[_district_index] = true
+	_state = STATE_GATE
+	exit_gate_unlocked.emit(_district_index)
+	state_changed.emit(_state, _district_index)
+
+
 func try_enter_exit_gate() -> bool:
+	# A physical crossing is one-shot via the state and lock, not a repeated
+	# button press. Never drop it in the fusebox interaction's debounce window.
 	if _state != STATE_GATE or _transition_lock:
-		return false
-	if not _allow_interact():
 		return false
 	_transition_lock = true
 	if _district_index + 1 >= TOTAL_DISTRICTS:

@@ -40,13 +40,13 @@ var _gate_sign: Label3D = null
 var _polish: CanvasLayer
 var _indicator: MeshInstance3D
 var _beacon_mesh: MeshInstance3D = null
-var _objective_label: Label = null
+var _gate_player: CharacterBody3D
+var _gate_zone: Area3D
 var _map: CanvasLayer = null
 var _poll: float = 0.0
 var _lamp_poll := 0.0
 var _mapped_lamps := PackedInt64Array()
 var _needs_map := false
-var _built_for: String = ""
 ## HorrorTension integration caches: one baseline per streetlight / environment,
 ## so per-frame multipliers never accumulate across districts or transitions.
 var _lamp_base_energy: Dictionary = {}
@@ -55,6 +55,7 @@ var _tension_poll: float = 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_physics_process(false)
 	_polish = POLISH.new()
 	add_child(_polish)
 	call_deferred("_wire")
@@ -89,62 +90,34 @@ func _wire() -> void:
 	if _map != null and not _map.map_opened.is_connected(_on_map_opened):
 		_map.map_opened.connect(_on_map_opened)
 		_map.map_closed.connect(_on_map_closed)
-	_setup_objective_label()
-	_refresh_objective()
 	_on_district_entered(StringName(DistrictManager.current_district))
 
-func _setup_objective_label() -> void:
-	var hud := get_parent().get_node_or_null("HUD") as CanvasLayer
-	if hud == null or hud.get_node_or_null("Wave2Objective") != null:
-		return
-	var holder := CenterContainer.new()
-	holder.name = "Wave2Objective"
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	holder.offset_top = 84.0
-	holder.offset_bottom = 116.0
-	var label := Label.new()
-	label.name = "ObjectiveText"
-	label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 20)
-	label.add_theme_color_override("font_color", COL_BRASS)
-	var plate := PanelContainer.new()
-	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	plate.add_theme_stylebox_override("panel", UnslopVisualTheme.make_glass_panel())
-	plate.add_child(label)
-	holder.add_child(plate)
-	hud.add_child(holder)
-	_objective_label = label
-
 func _on_district_entered(district_id: StringName) -> void:
+	# A transition request precedes WorldRuntime's deferred rebuild. Only bind
+	# the new district once its actual root exists (the factory emits again).
+	var district := get_parent().get_node_or_null("WorldRuntime/district_" + String(district_id)) as Node3D
+	if district == null or district == _root:
+		return
+	_root = district
 	_district_id = district_id
 	_index = maxi(0, DISTRICTS.find(district_id))
+	_gate_player = null
+	_gate_zone = null
+	set_physics_process(false)
+	if district_id == &"suburbs":
+		var props := district.get_node_or_null("Props")
+		if props != null:
+			props.child_entered_tree.connect(SeamlessEnterableBuilding.face_relay_room_inward)
 	_apply_district_profile(district_id)
 	var tension := get_node_or_null("/root/HorrorTension")
 	if tension != null:
 		tension.call("apply_district_mutator", _index)
 	_lamp_base_energy.clear()
-	_root = null
-	var wr := get_parent().get_node_or_null("WorldRuntime")
-	if wr != null:
-		for child in wr.get_children():
-			if child is Node3D and String(child.name).to_lower() == "district_" + String(district_id):
-				_root = child as Node3D
-				break
-	if not is_instance_valid(_root):
-		return
-	if _built_for == str(_root.get_instance_id()):
-		return
-	_built_for = str(_root.get_instance_id())
 	var flow := get_node_or_null("/root/Wave2Flow")
 	if flow != null:
 		var completed: Array = flow.call("get_completed_districts")
 		flow.call("start_district", _index, completed)
 	call_deferred("_build_content")
-	_refresh_objective()
 
 func _build_content() -> void:
 	if not is_instance_valid(_root):
@@ -262,6 +235,7 @@ func _make_gate() -> void:
 	_refresh_gate_sign()
 	var area := Area3D.new()
 	area.name = "GateZone"
+	area.collision_layer = 0
 	area.collision_mask = 1
 	area.position = Vector3(0.0, 1.3, 0.0)
 	holder.add_child(area)
@@ -270,14 +244,30 @@ func _make_gate() -> void:
 	area_box.size = Vector3(GATE_CLEAR_WIDTH_M, 2.6, 1.4)
 	area_shape.shape = area_box
 	area.add_child(area_shape)
+	_gate_zone = area
 	area.body_entered.connect(_on_gate_body)
+	area.body_exited.connect(_on_gate_exit)
 
-func _on_gate_body(body: Node) -> void:
-	if body == null or not body.is_in_group("player"):
+func _on_gate_body(body: Node3D) -> void:
+	if body is CharacterBody3D and body.is_in_group(&"player") and body == GameManager.player:
+		_gate_player = body as CharacterBody3D
+		set_physics_process(true)
+
+func _on_gate_exit(body: Node3D) -> void:
+	if body == _gate_player:
+		_gate_player = null
+		set_physics_process(false)
+
+func _physics_process(_delta: float) -> void:
+	if not is_instance_valid(_gate_zone) or not is_instance_valid(_gate_player):
+		set_physics_process(false)
 		return
-	var flow := get_node_or_null("/root/Wave2Flow")
-	if flow != null and bool(flow.call("is_gate_unlocked")):
-		flow.call("try_enter_exit_gate")
+	# A modal can be dismissed or the grid restored while the same player is
+	# already standing in the trigger: body_entered will not be emitted again.
+	if get_tree().paused or not GameManager.is_playing() or UIManager.is_hud_blocked():
+		return
+	if _gate_zone.overlaps_body(_gate_player) and Wave2Flow.try_enter_exit_gate():
+		set_physics_process(false)
 
 func _refresh_gate_sign() -> void:
 	if not is_instance_valid(_gate_sign):
@@ -286,12 +276,10 @@ func _refresh_gate_sign() -> void:
 	_gate_sign.text = LocalizationManager.t(name_key)
 
 func _on_flow_state(_state: StringName, _idx: int) -> void:
-	_refresh_objective()
 	if is_instance_valid(_map):
 		_map.call("set_progression_state", _index, _completed_indices(), Wave2Flow.get_step_number(), Wave2Flow.is_gate_unlocked())
 
 func _on_parts_changed(have: int, _need: int) -> void:
-	_refresh_objective()
 	if not is_instance_valid(_root):
 		return
 	var stage := maxi(PowerGrid.get_stage(_district_id), mini(have / 2, 2))
@@ -313,7 +301,6 @@ func _on_fusebox_repaired(_idx: int) -> void:
 	var pg := get_node_or_null("/root/PowerGrid")
 	if pg != null and pg.has_method("advance_district") and int(pg.call("get_stage", _district_id)) < 3:
 		pg.call("advance_district", _district_id, 3)
-	_refresh_objective()
 	if _map != null:
 		_map.call("set_progression_state", _index, _completed_indices(), 3, true)
 
@@ -328,9 +315,15 @@ func _on_gate_unlocked(_idx: int) -> void:
 func _on_transition(next_index: int) -> void:
 	if next_index < 0 or next_index >= DISTRICTS.size():
 		return
-	_polish.call("transition", next_index, _enter_next_district.bind(next_index))
+	# Progression belongs to the world, not to a presentation tween that can
+	# be killed/reset. The fade can still update its sign in the new world.
+	_enter_next_district.call_deferred(next_index)
+	if is_instance_valid(_polish):
+		_polish.call("transition", next_index, _refresh_gate_sign)
 
 func _enter_next_district(next_index: int) -> void:
+	if not is_inside_tree() or Wave2Flow.get_state() != Wave2Flow.STATE_TRANSITION or next_index != _index + 1:
+		return
 	var next_id: StringName = DISTRICTS[next_index]
 	var dm := get_node_or_null("/root/DistrictManager")
 	if dm != null:
@@ -342,8 +335,10 @@ func _on_victory() -> void:
 	SaveSystem.autosave()
 	GameManager.trigger_win()
 
-func _on_light_stage(id: StringName, _stage: int) -> void:
+func _on_light_stage(id: StringName, stage: int) -> void:
 	if id == _district_id:
+		if stage == DistrictData.Stage.FULL:
+			Wave2Flow.sync_restored_grid()
 		call_deferred("_on_streetlights", id)
 
 func _on_streetlights(_id: StringName) -> void:
@@ -400,22 +395,7 @@ func _completed_indices() -> Array:
 		return []
 	return flow.call("get_completed_districts")
 
-func _refresh_objective() -> void:
-	if _objective_label == null or not is_instance_valid(_objective_label):
-		_objective_label = null
-		_setup_objective_label()
-	if _objective_label == null:
-		return
-	var flow := get_node_or_null("/root/Wave2Flow")
-	var i18n := get_node_or_null("/root/I18nSync")
-	if flow == null or i18n == null:
-		return
-	var info: Dictionary = flow.call("get_objective_key_and_args")
-	var args: Dictionary = info.get("args", {})
-	_objective_label.text = String(i18n.call("t", String(info.get("key", "OBJ_STEP1_PARTS")), args))
-
 func _on_locale(_lang: String) -> void:
-	_refresh_objective()
 	_refresh_gate_sign()
 
 func _on_safe_zone(is_inside: bool) -> void:

@@ -162,6 +162,13 @@ var run_hardcore: bool = false
 
 func start_new_game() -> void:
 	_start_run(true)
+	if get_tree().current_scene == null:
+		# Routes.start_game owns normal menu/loading transitions. Give a pending
+		# scene swap the end of this frame before handling a bare programmatic start.
+		var tree := get_tree()
+		await tree.process_frame
+		if tree.current_scene == null and is_playing():
+			Routes.goto(Routes.GAME)
 
 func _start_run(new_run: bool) -> void:
 	SaveSystem.reset_all(new_run)

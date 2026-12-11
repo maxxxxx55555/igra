@@ -36,6 +36,42 @@ func reset_run_state() -> void:
 	_armed.clear()
 
 
+## Choose a service pocket beyond the outer road and sidewalk, but inside
+## the district boundary. Set this at spawn, before any ground is carved.
+static func place_roadside_well(well: Node3D) -> bool:
+	var dressing := well.get_parent()
+	var streets := dressing.get_node_or_null("../../StreetBuilder") as StreetBuilder
+	if streets == null:
+		return false
+	var half := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(streets.district_id))
+	var side := -1.0 if well.name == &"Manhole1" else 1.0
+	var keepouts: Array[Rect2] = []
+	for road: Rect2 in streets.road_footprints():
+		keepouts.append(road.grow(streets.sidewalk_width + 1.35))
+	for room: Dictionary in streets.get_parent().get_meta("district_rooms", []):
+		var box: AABB = room.aabb
+		keepouts.append(Rect2(Vector2(box.position.x, box.position.z), Vector2(box.size.x, box.size.z)).grow(1.6))
+	var clear: Array = dressing.get("_clear")
+	for spot: Vector2 in clear:
+		keepouts.append(Rect2(spot - Vector2.ONE * 2.5, Vector2.ONE * 5.0))
+	for relay: Vector3 in Wave2GameBridge.RELAY_OFFSETS:
+		keepouts.append(Rect2(Vector2(relay.x, relay.z) - Vector2.ONE * 2.5, Vector2.ONE * 5.0))
+	for fraction: float in [0.32, -0.32, 0.55, -0.55, 0.72, -0.72, 0.18, -0.18]:
+		var at := Vector2(side * (half.x - 2.45), side * half.y * fraction)
+		var reserved := false
+		for rect: Rect2 in keepouts:
+			if rect.has_point(at):
+				reserved = true
+				break
+		if not reserved:
+			well.position = Vector3(at.x, 0.0, at.y)
+			clear.append(at) # Later dressing and Manhole3 must also reserve this pocket.
+			well.add_to_group(&"roadside_ambush_wells")
+			return true
+	# If a future district has no clear pocket, leave a solid decorative lid.
+	return false
+
+
 func register_manhole(mh: Node3D) -> void:
 	if mh == null or not is_instance_valid(mh):
 		return
@@ -79,6 +115,12 @@ func _physics_process(delta: float) -> void:
 		var state: int = int(entry.get("state", 0))
 		if state == 2:
 			continue
+		# Another restoration path may already have opened this registered lid.
+		# Do not recreate a cover over its ladder or disable its fall sensor.
+		if bool(mh.get("open_well")):
+			entry["state"] = 2
+			_opened_keys[String(entry["key"])] = true
+			continue
 		if state == 0:
 			if player.global_position.distance_squared_to(mh.global_position) <= TRIGGER_RADIUS_M * TRIGGER_RADIUS_M:
 				entry["state"] = 1
@@ -101,15 +143,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _discover_manholes() -> void:
-	var root := get_tree().current_scene
-	if root == null:
-		return
-	var found: Array[Node] = root.find_children("Manhole*", "Node3D", true, false)
-	for node: Node in found:
+	for node: Node in get_tree().get_nodes_in_group(&"roadside_ambush_wells"):
 		var mh := node as Node3D
-		if mh == null:
-			continue
-		if (mh.name == "Manhole1" or mh.name == "Manhole2") and mh.get_node_or_null("Cover") != null and not bool(mh.get("open_well")):
+		if is_instance_valid(mh) and not bool(mh.get("open_well")):
 			register_manhole(mh)
 
 
