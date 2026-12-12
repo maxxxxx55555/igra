@@ -4,15 +4,15 @@ extends RefCounted
 
 const TEX_ROOT := "res://assets/textures/ui_craft/"
 
-const COL_SHADOW_DEEP := Color("#060f13")
-const COL_SHADOW_MID := Color("#0f1314")
-const COL_IRON_DARK := Color("#161e22")
-const COL_IRON_EDGE := Color("#2a363c")
+const COL_SHADOW_DEEP := Color("#070a0f")
+const COL_SHADOW_MID := Color("#10161e")
+const COL_IRON_DARK := Color("#18202a")
+const COL_IRON_EDGE := Color("#26313e")
 const COL_SODIUM_DIM := Color("#9e7832")
-const COL_SODIUM_KEY := Color("#d4a94e")
-const COL_SODIUM_HOT := Color("#f0c46c")
-const COL_PARCHMENT := Color("#e6dfd1")
-const COL_MUTED := Color("#8fa1a8")
+const COL_SODIUM_KEY := Color("#d99b38")
+const COL_SODIUM_HOT := Color("#f2c977")
+const COL_PARCHMENT := Color("#e8ecef")
+const COL_MUTED := Color("#8b97a6")
 
 
 static func _make_box(tex_file: String, fallback_bg: Color, fallback_border: Color, left_accent: Color, pad_x: int, pad_y: int) -> StyleBox:
@@ -115,21 +115,39 @@ static func apply_main_menu_composition(menu_panel: Control, buttons_box: BoxCon
 				apply_button_micro_feel(btn)
 
 
+const BUTTON_TWEEN := &"_craft_feel_tween"
+
+
 static func apply_button_micro_feel(btn: BaseButton) -> void:
 	if not is_instance_valid(btn) or btn.has_meta("_craft_feel_wired"):
 		return
 	btn.set_meta("_craft_feel_wired", true)
 	btn.mouse_entered.connect(func() -> void:
-		if not is_instance_valid(btn) or btn.disabled:
-			return
-		var tw := btn.create_tween()
-		tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(btn, "modulate", Color(1.06, 1.03, 0.98, 1.0), 0.085)
-	)
-	btn.mouse_exited.connect(func() -> void:
-		if not is_instance_valid(btn):
-			return
-		var tw := btn.create_tween()
-		tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(btn, "modulate", Color.WHITE, 0.11)
-	)
+		if is_instance_valid(btn) and not btn.disabled:
+			_tween_button(btn, Color(1.06, 1.03, 0.98, 1.0), 0.085))
+	btn.mouse_exited.connect(_tween_button.bind(btn, Color.WHITE, 0.11))
+	btn.tree_exiting.connect(_reset_button_feel.bind(btn))
+
+
+static func _tween_button(btn: BaseButton, color: Color, duration: float) -> void:
+	if not is_instance_valid(btn) or not btn.is_inside_tree():
+		return
+	_stop_button_tween(btn)
+	var tween := btn.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	btn.set_meta(BUTTON_TWEEN, tween)
+	tween.tween_property(btn, "modulate", color, duration)
+
+
+static func _reset_button_feel(btn: BaseButton) -> void:
+	if is_instance_valid(btn):
+		_stop_button_tween(btn)
+		btn.modulate = Color.WHITE
+
+
+static func _stop_button_tween(btn: BaseButton) -> void:
+	if not btn.has_meta(BUTTON_TWEEN):
+		return
+	var tween := btn.get_meta(BUTTON_TWEEN) as Tween
+	if is_instance_valid(tween):
+		tween.kill()
+	btn.remove_meta(BUTTON_TWEEN)

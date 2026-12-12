@@ -6,7 +6,7 @@ const BUSES := ["Master", "SFX", "Music", "Voice", "Ambient"]
 ## порядке сохранённый индекс указывал на чужой язык.
 const LANGUAGES := ["ru", "en"]
 const CFG_PATH := "user://settings.cfg"
-const _FLOAT_RANGES: Dictionary = {"sensitivity": Vector2(0.05, 4.0), "deadzone": Vector2(0.0, 0.9), "hud_opacity": Vector2(0.0, 1.0), "button_size": Vector2(0.5, 2.0), "render_scale": Vector2(0.5, 1.0), "draw_distance": Vector2(10.0, 500.0), "touch_sensitivity": Vector2(0.5, 2.0)}
+const _FLOAT_RANGES: Dictionary = {"brightness": Vector2(0.75, 1.65), "sensitivity": Vector2(0.05, 4.0), "deadzone": Vector2(0.0, 0.9), "hud_opacity": Vector2(0.0, 1.0), "button_size": Vector2(0.5, 2.0), "render_scale": Vector2(0.5, 1.0), "draw_distance": Vector2(10.0, 500.0), "touch_sensitivity": Vector2(0.5, 2.0)}
 const _INT_RANGES: Dictionary = {"crouch_input": Vector2i(0, 2), "colorblind": Vector2i(0, 3), "text_size": Vector2i(0, 2), "shadows": Vector2i(0, 2), "textures": Vector2i(0, 2), "effects": Vector2i(0, 2)}
 const _InputRemap := preload("res://scripts/systems/input_remap.gd")
 const _DynamicResolution := preload("res://scripts/systems/dynamic_resolution.gd")
@@ -111,6 +111,7 @@ func _load_defaults() -> void:
 	_settings["haptics"] = true
 	_settings["invert_look"] = false
 	_settings["render_scale"] = 1.0
+	_settings["brightness"] = 1.0  # daylight/gamma correction, 0.75..1.65
 	_settings["share_enabled"] = true
 	# Session 23 accessibility (docs/A11Y_PLAN.md): each has a row on the Accessibility or Controls tab and readers named there.
 	_settings["subtitles"] = false
@@ -175,6 +176,9 @@ func get_setting(key: String, default: Variant = null) -> Variant:
 	return default
 
 func set_setting(key: String, value: Variant) -> void:
+	if key == "brightness":
+		set_brightness(float(value))
+		return
 	_settings[key] = value
 	# The Settings screen's generic toggles/dropdowns route through here and
 	# never called the real appliers — so High Contrast / Arachnophobia /
@@ -192,6 +196,7 @@ func set_setting(key: String, value: Variant) -> void:
 ## Re-apply every accessibility effect from _settings — called after a config
 ## load and once on boot (deferred so the scene tree / root theme exist).
 func apply_all_accessibility() -> void:
+	_apply_brightness()
 	_apply_high_contrast()
 	_apply_arachnophobia()
 	_apply_colorblind()
@@ -232,7 +237,29 @@ func _tier(value: Variant) -> int:
 ## Every change is written to the config file half a second later (a burst of slider moves is one write). Nothing but the
 ## Difficulty screen wrote it before, so a relaunch lost whatever the Settings screen had changed.
 const SAVE_DELAY_SEC: float = 0.5
-var _save_timer: Timer = null
+var _save_timer: Timer
+var _high_contrast_timer: Timer
+
+
+func _exit_tree() -> void:
+	if is_inside_tree() and get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.disconnect(_on_node_added)
+	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_on_any_setting_changed):
+		EventBus.settings_changed.disconnect(_on_any_setting_changed)
+	flush_pending_settings()
+	if is_instance_valid(_high_contrast_timer):
+		_high_contrast_timer.stop()
+
+
+func _schedule_high_contrast() -> void:
+	if not is_inside_tree():
+		return
+	if not is_instance_valid(_high_contrast_timer):
+		_high_contrast_timer = Timer.new()
+		_high_contrast_timer.one_shot = true
+		_high_contrast_timer.timeout.connect(_apply_high_contrast)
+		add_child(_high_contrast_timer)
+	_high_contrast_timer.start(HIGH_CONTRAST_DELAY)
 
 func _on_any_setting_changed(_key: String, _value: Variant) -> void:
 	if _save_timer == null:
@@ -252,6 +279,11 @@ func apply_run_settings(d: Dictionary) -> void:
 		set_difficulty(_difficulty_index(s["difficulty"]))
 	if s.has("hardcore"):
 		_settings["hardcore"] = bool(s["hardcore"])
+
+func flush_pending_settings() -> void:
+	if is_instance_valid(_save_timer) and not _save_timer.is_stopped():
+		_save_timer.stop()
+		save_to_cfg()
 
 func save_to_cfg() -> void:
 	var cfg := ConfigFile.new()
@@ -439,6 +471,21 @@ func _apply_vsync() -> void:
 	DisplayServer.window_set_vsync_mode(
 		DisplayServer.VSYNC_ENABLED if bool(_settings.get("vsync", true)) else DisplayServer.VSYNC_DISABLED)
 
+## Daylight readability for phones: an eye-friendly exposure trim that never
+## changes the twilight lighting law. Persisted by the normal settings save.
+func set_brightness(val: float) -> void:
+	var v: float = clampf(val, 0.75, 1.65) if is_finite(val) else 1.0
+	_settings["brightness"] = v
+	_apply_brightness()
+	EventBus.settings_changed.emit("brightness", v)
+
+func _apply_brightness() -> void:
+	var env: Environment = _find_environment()
+	if env == null:
+		return
+	env.adjustment_enabled = true
+	env.adjustment_brightness = clampf(float(_settings.get("brightness", 1.0)), 0.75, 1.65)
+
 func set_high_contrast(enabled: bool) -> void:
 	_settings["high_contrast"] = enabled
 	_apply_high_contrast()
@@ -453,7 +500,10 @@ func _apply_high_contrast() -> void:
 		# the district LUT OFF 0.5 s after every graphics-tier change -- the
 		# HIGH_CONTRAST_DELAY timer in set_graphics_tier() / _on_node_added() re-runs
 		# this with hc=false, so frames 06-07 came out LUT-off (hue 35/45).
-		env.adjustment_enabled = hc or (env.adjustment_color_correction != null)
+		# The district installs its Environment after the config is loaded.
+		env.adjustment_brightness = float(_settings.get("brightness", 1.0))
+		var brightness_active: bool = not is_equal_approx(float(_settings.get("brightness", 1.0)), 1.0)
+		env.adjustment_enabled = hc or brightness_active or (env.adjustment_color_correction != null)
 		if hc:
 			# Remember the grade the district set before the override, so turning the
 			# option off restores that grade and not a fixed tier value.
@@ -524,7 +574,7 @@ func _on_node_added(n: Node) -> void:
 	if n is GPUParticles3D:
 		_scale_emitter(n, _particle_ratio())
 	elif n is WorldEnvironment:
-		get_tree().create_timer(HIGH_CONTRAST_DELAY).timeout.connect(_apply_high_contrast)
+		_schedule_high_contrast.call_deferred()
 
 func set_graphics_tier(idx: int) -> void:
 	idx = clampi(idx, 0, GRAPHICS_TIERS.size() - 1)
@@ -534,17 +584,25 @@ func set_graphics_tier(idx: int) -> void:
 	set_texture_quality(preset["textures"])
 	set_effects_quality(preset["effects"])
 	set_fps_cap(preset["fps"])
-	set_resolution(preset["resolution"])
+	# Presets tune the renderer, not the OS window. Godot can consume
+	# --resolution before get_cmdline_args() on desktop and headless builds.
+	# Only an explicit Resolution selection is allowed to resize the window.
 	_apply_particle_ratio()
 	EventBus.settings_changed.emit("graphics_tier", idx)
-	get_tree().create_timer(HIGH_CONTRAST_DELAY).timeout.connect(_apply_high_contrast)
+	_schedule_high_contrast()
+
+func _resolution_locked() -> bool:
+	for arg in OS.get_cmdline_args():
+		if arg == "--resolution" or arg.begins_with("--resolution="):
+			return true
+	return false
 
 func set_resolution(idx: int) -> void:
 	idx = clampi(idx, 0, RESOLUTIONS.size() - 1)
 	_settings["resolution"] = idx
 	# В полноэкранном режиме менять размер окна нельзя — там разрешение задаёт ОС.
 	var win := get_window()
-	if win != null and win.mode == Window.MODE_WINDOWED:
+	if win != null and win.mode == Window.MODE_WINDOWED and not _resolution_locked():
 		win.size = RESOLUTIONS[idx]
 	EventBus.settings_changed.emit("resolution", idx)
 

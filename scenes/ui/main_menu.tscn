@@ -21,7 +21,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0.7882, 0.6353, 0.2902, 0.1500)
+color = Color(0.8509804, 0.6078431, 0.2196078, 0.1500)
 
 [node name="VBox" type="VBoxContainer" parent="."]
 layout_mode = 1
@@ -40,7 +40,7 @@ theme_override_constants/separation = 14
 layout_mode = 2
 custom_minimum_size = Vector2(0, 120)
 theme_override_font_sizes/font_size = 44
-theme_override_colors/font_color = Color(0.7882353, 0.6352941, 0.2901961, 1)
+theme_override_colors/font_color = Color(0.8509804, 0.6078431, 0.2196078, 1)
 text = "boot_title"
 horizontal_alignment = 1
 vertical_alignment = 1

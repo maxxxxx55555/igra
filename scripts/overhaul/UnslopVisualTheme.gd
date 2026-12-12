@@ -202,21 +202,25 @@ static func apply_cinematic_night_env(world_env: WorldEnvironment) -> void:
 	if world_env == null or world_env.environment == null:
 		return
 	var env: Environment = world_env.environment
-	env.background_color = Color(0.032, 0.048, 0.056, 1)
-	env.ambient_light_color = Color(0.24, 0.32, 0.36, 1)
-	env.ambient_light_energy = 0.06
+	env.background_color = Color(0.018, 0.025, 0.038, 1.0)
+	env.ambient_light_color = Color(0.035, 0.050, 0.075, 1.0)
+	env.ambient_light_energy = 0.046
 	env.ambient_light_sky_contribution = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = 0.96
+	env.tonemap_white = 4.2
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.02
+	env.adjustment_saturation = 0.90
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.18, 0.26, 0.29, 1)
+	env.fog_light_color = Color(0.028, 0.040, 0.058, 1.0)
 	# fog_density belongs to the graphics tier (0.012..0.015), not to the film grade:
 	# writing a flat 0.009 here made every tier read the same mist.
-	env.fog_depth_begin = 9.0
+	env.fog_depth_begin = 8.0
 	# The lamp halos are additive quads, not lights: without a bloom they stay
 	# one pixel wide at distance and the street reads as a black void with a
 	# row of dots. The glow is what turns them into sodium discs.
 	env.glow_enabled = true
-	env.glow_hdr_threshold = 2.2
-	env.glow_intensity = 0.08
-	env.glow_bloom = 0.015
+	env.glow_hdr_threshold = 1.95
+	env.glow_intensity = 0.10
+	env.glow_bloom = 0.02

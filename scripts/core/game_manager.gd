@@ -162,6 +162,13 @@ var run_hardcore: bool = false
 
 func start_new_game() -> void:
 	_start_run(true)
+	if get_tree().current_scene == null:
+		# Routes.start_game owns normal menu/loading transitions. Give a pending
+		# scene swap the end of this frame before handling a bare programmatic start.
+		var tree := get_tree()
+		await tree.process_frame
+		if tree.current_scene == null and is_playing():
+			Routes.goto(Routes.GAME)
 
 func _start_run(new_run: bool) -> void:
 	SaveSystem.reset_all(new_run)
@@ -194,14 +201,14 @@ func respawn_after_death() -> void:
 	_enter_play_and_reload()
 
 ## Called by WorldRuntime right after it places the player in the district.
-func apply_pending_respawn(player: Node) -> void:
+func apply_pending_respawn(respawning_player: Node) -> void:
 	# The scene being left still holds the dead player and rebuilds its district around it when game_started fires:
 	# that player took the respawn, then the reload put a fresh one in with full health and a full battery.
-	if _respawn_battery < 0.0 or player == null or float(player.get("hp")) <= 0.0:
+	if _respawn_battery < 0.0 or respawning_player == null or float(respawning_player.get("hp")) <= 0.0:
 		return
-	var max_hp: float = player.stats.max_hp if ("stats" in player and player.stats) else 100.0
-	player.set("hp", max_hp * RESPAWN_HP_RATIO)
-	player.set("battery", minf(maxf(_respawn_battery, RESPAWN_BATTERY_FLOOR), float(player.get("battery_max"))))
+	var max_hp: float = respawning_player.stats.max_hp if ("stats" in respawning_player and respawning_player.stats) else 100.0
+	respawning_player.set("hp", max_hp * RESPAWN_HP_RATIO)
+	respawning_player.set("battery", minf(maxf(_respawn_battery, RESPAWN_BATTERY_FLOOR), float(respawning_player.get("battery_max"))))
 	EventBus.player_health_changed.emit(RESPAWN_HP_RATIO)
 	_respawn_battery = -1.0
 
@@ -290,12 +297,24 @@ func quit_game(code: int = 0) -> void:
 		return
 	_quitting = true
 	var tree := get_tree()
-	for type_name in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
-		for voice in tree.root.find_children("*", type_name, true, false):
-			voice.stop()
-			voice.stream = null
+	_stop_playbacks(tree)
 	tree.paused = true
 	var deadline := Time.get_ticks_msec() + 350
 	while Time.get_ticks_msec() < deadline:
 		await tree.process_frame
 	tree.quit(code)
+
+func _stop_playbacks(tree: SceneTree) -> void:
+	MusicManager.prepare_audio_shutdown()
+	AudioManager.prepare_audio_shutdown()
+	for type_name in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
+		for voice in tree.root.find_children("*", type_name, true, false):
+			voice.stop()
+			voice.stream = null
+
+# A direct SceneTree.quit can tear down the tree in the same frame as
+# the first sound. Give the mixer time to release its last buffers too.
+func _exit_tree() -> void:
+	if not _quitting and is_instance_valid(MusicManager) and MusicManager._audio_unlocked:
+		_stop_playbacks(get_tree())
+		OS.delay_msec(90)

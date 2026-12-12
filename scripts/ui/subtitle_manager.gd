@@ -5,9 +5,9 @@ extends Control
 
 const SIZES: Array[int] = [18, 24, 32]
 const BG_ALPHA: Array[float] = [0.0, 0.5, 1.0]
-const COLORS: Array[Color] = [Color("#d8d5cc"), Color("#e6cf6e"), Color("#7fc4d9")]  # white (bone), yellow, cyan: lifted from the palette
+const COLORS: Array[Color] = [ThemeProvider.COLOR_CAPTION_WHITE, Color("#e6cf6e"), Color("#7fc4d9")]  # white (bone), yellow, cyan: lifted from the palette
 const INK := Color("#060f13")
-const FLASH_COLOR := Color("#c9a24a")
+const FLASH_COLOR := ThemeProvider.COLOR_AMBER
 const FLASH_EDGE_PX: int = 10
 const FLASH_ALPHA: float = 0.55
 const FLASH_SEC: float = 0.45
@@ -24,15 +24,22 @@ var _bar: PanelContainer
 var _label: Label
 var _edge: Panel
 var _hold: Timer
+var _flash_tween: Tween
+var _subscriptions: Dictionary[Signal, Callable] = {}
 var _last_cue_msec: Dictionary = {}
+
+func _enter_tree() -> void:
+	if is_instance_valid(_hold):
+		_connect_sources()
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_edge = Panel.new()
 	_edge.name = "CueEdge"
-	_edge.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_edge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var rim := StyleBoxFlat.new()
 	rim.draw_center = false
@@ -44,13 +51,14 @@ func _ready() -> void:
 	_bar = PanelContainer.new()
 	_bar.name = "Bar"
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_bar.offset_top = BAR_BOTTOM_PX
 	_bar.offset_bottom = BAR_BOTTOM_PX
 	_bar.visible = false
 	add_child(_bar)
+	_bar.resized.connect(_position_bar)
 	_label = Label.new()
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -61,24 +69,52 @@ func _ready() -> void:
 	_hold.process_mode = Node.PROCESS_MODE_ALWAYS
 	_hold.timeout.connect(func() -> void: _bar.visible = false)
 	add_child(_hold)
-	# EventBus is the autoload before the UI manager; the settings and the language arrive after it, so they are met when a line is shown.
-	EventBus.toast_requested.connect(func(text: String, type: String) -> void:
+	_connect_sources()
+
+
+func _connect_sources() -> void:
+	# LocalizationManager is registered after UIManager.
+	_subscribe(EventBus.toast_requested, func(text: String, type: String) -> void:
 		if type == "caption":
 			say(text))
-	EventBus.examine_text.connect(say)
-	EventBus.voice_line.connect(say)
-	EventBus.player_detected.connect(func(_id: StringName) -> void: cue(&"SND_NOTICED", true))
-	EventBus.enemy_attack.connect(func(_damage: int) -> void: cue(&"SND_STRIKE", true))
-	EventBus.boss_spawned.connect(func() -> void: cue(&"SND_ROAR", true))
-	EventBus.hallucination_heard.connect(func() -> void: cue(&"SND_WHISPER", true))
-	EventBus.light_disrupted.connect(func() -> void: cue(&"SND_FLICKER"))
-	EventBus.flashlight_depleted.connect(func() -> void: cue(&"SND_BATTERY_DEAD"))
-	EventBus.district_restored.connect(func(_id: StringName, _stage: int) -> void: cue(&"SND_GRID_ON"))
-	EventBus.settings_changed.connect(_on_setting_changed)
-	call_deferred("_connect_language")
+	_subscribe(EventBus.examine_text, say)
+	_subscribe(EventBus.voice_line, say)
+	_subscribe(EventBus.player_detected, func(_id: StringName) -> void: cue(&"SND_NOTICED", true))
+	_subscribe(EventBus.enemy_attack, func(_damage: int) -> void: cue(&"SND_STRIKE", true))
+	_subscribe(EventBus.boss_spawned, cue.bind(&"SND_ROAR", true))
+	_subscribe(EventBus.hallucination_heard, cue.bind(&"SND_WHISPER", true))
+	_subscribe(EventBus.light_disrupted, cue.bind(&"SND_FLICKER"))
+	_subscribe(EventBus.flashlight_depleted, cue.bind(&"SND_BATTERY_DEAD"))
+	_subscribe(EventBus.district_restored, func(_id: StringName, _stage: int) -> void: cue(&"SND_GRID_ON"))
+	_subscribe(EventBus.settings_changed, _on_setting_changed)
+	_connect_language.call_deferred()
+
+
+func _subscribe(source: Signal, callback: Callable) -> void:
+	if not _subscriptions.has(source):
+		source.connect(callback)
+		_subscriptions[source] = callback
+
 
 func _connect_language() -> void:
-	LocalizationManager.language_changed.connect(func(_lang: String) -> void: _clear())
+	if is_inside_tree() and is_instance_valid(LocalizationManager):
+		_subscribe(LocalizationManager.language_changed, _clear.unbind(1))
+
+
+func _exit_tree() -> void:
+	for source: Signal in _subscriptions:
+		if is_instance_valid(source.get_object()) and source.is_connected(_subscriptions[source]):
+			source.disconnect(_subscriptions[source])
+	_subscriptions.clear()
+	_clear()
+	_last_cue_msec.clear()
+
+
+func _stop_flash() -> void:
+	if is_instance_valid(_flash_tween):
+		_flash_tween.kill()
+	_flash_tween = null
+
 
 ## A line the Keeper says. Nothing shows with Subtitles off.
 func say(text: String) -> void:
@@ -95,8 +131,10 @@ func cue(key: StringName, loud: bool = false) -> void:
 	_last_cue_msec[key] = now
 	_show(LocalizationManager.t(String(key)))
 	if loud and not bool(SettingsManager.get_setting("reduce_flash", false)):
+		_stop_flash()
 		_edge.modulate.a = FLASH_ALPHA
-		create_tween().tween_property(_edge, "modulate:a", 0.0, FLASH_SEC)
+		_flash_tween = create_tween()
+		_flash_tween.tween_property(_edge, "modulate:a", 0.0, FLASH_SEC)
 
 func shown_text() -> String:
 	return _label.text if _bar.visible else ""
@@ -109,10 +147,17 @@ func _show(line: String) -> void:
 	_label.text = line
 	var font: Font = _label.get_theme_font("font")
 	var px: float = font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1.0, _label.get_theme_font_size("font_size")).x
-	_label.custom_minimum_size.x = minf(px + 4.0, BAR_MAX_W)
-	_bar.size = Vector2.ZERO
+	var safe_width := clampf(size.x - 4.0 * PAD.x, 1.0, BAR_MAX_W)
+	_label.custom_minimum_size.x = minf(px + 4.0, safe_width)
+	_bar.reset_size()
 	_bar.visible = true
+	_position_bar.call_deferred()
 	_hold.start(clampf(HOLD_BASE_SEC + HOLD_PER_CHAR_SEC * line.length(), HOLD_MIN_SEC, HOLD_MAX_SEC))
+
+## Text wrapping can change the bar's minimum height one layout pass later.
+func _position_bar() -> void:
+	_bar.position = Vector2((size.x - _bar.size.x) * 0.5, maxf(0, size.y + BAR_BOTTOM_PX - _bar.size.y))
+
 
 ## Size, background and color are read as the line is shown, so a change in Settings reaches the next line.
 func _style() -> void:
@@ -136,5 +181,10 @@ func _on_setting_changed(key: String, _value: Variant) -> void:
 		_clear()
 
 func _clear() -> void:
-	_hold.stop()
-	_bar.visible = false
+	if is_instance_valid(_hold):
+		_hold.stop()
+	if is_instance_valid(_bar):
+		_bar.hide()
+	_stop_flash()
+	if is_instance_valid(_edge):
+		_edge.modulate.a = 0.0

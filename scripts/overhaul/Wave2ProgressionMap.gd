@@ -28,17 +28,17 @@ const TOTAL_DISTRICTS: int = 11
 const FOG_GRID_RES: int = 128
 
 const CITY_NODE_UV: Array[Vector2] = [
-	Vector2(0.14, 0.22),
-	Vector2(0.27, 0.35),
-	Vector2(0.18, 0.58),
-	Vector2(0.39, 0.20),
-	Vector2(0.43, 0.49),
-	Vector2(0.35, 0.75),
-	Vector2(0.57, 0.61),
-	Vector2(0.62, 0.26),
-	Vector2(0.76, 0.41),
-	Vector2(0.72, 0.75),
-	Vector2(0.86, 0.60),
+	Vector2(0.11, 0.22),
+	Vector2(0.24, 0.42),
+	Vector2(0.15, 0.72),
+	Vector2(0.41, 0.18),
+	Vector2(0.44, 0.50),
+	Vector2(0.35, 0.76),
+	Vector2(0.58, 0.67),
+	Vector2(0.64, 0.24),
+	Vector2(0.77, 0.39),
+	Vector2(0.73, 0.76),
+	Vector2(0.88, 0.56),
 ]
 
 var _world_min: Vector2 = Vector2(-60.0, -60.0)
@@ -62,15 +62,15 @@ var _completed_districts: Dictionary = {}
 var _current_step: int = 1
 var _selected_district_idx: int = 0
 var _active_tab: int = 1
+var _beam_on := false
+var _beam_range := 12.0
+var _beam_angle := 26.0
 var _is_full_open: bool = false
 var _hud_shown: bool = true
 
 # UI nodes
 var _mini_btn: Button = null
 var _mini_canvas: Control = null
-var _mini_layer_key: int = 0
-var _mini_base: ImageTexture
-var _mini_bezel: ImageTexture
 var _mini_title: Label = null
 var _mini_hint: Label = null
 var _overlay_root: Control = null
@@ -87,6 +87,7 @@ var _supply_button: Button
 var _ad_button: Button
 var _ad_privacy_button: Button
 var _bonus_poll: Timer
+var _atlas_elapsed := 0.0
 
 
 func _ready() -> void:
@@ -108,6 +109,17 @@ func _ready() -> void:
 	refresh_localization()
 
 
+func _process(delta: float) -> void:
+	if not _is_full_open or _active_tab != 1 or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		return
+	# The filament moves at survey-table speed; avoid rebuilding every label
+	# and survey feature at the gameplay frame rate for a subpixel phase change.
+	_atlas_elapsed += delta
+	if _atlas_elapsed >= 1.0 / 16.0:
+		_atlas_elapsed = fmod(_atlas_elapsed, 1.0 / 16.0)
+		_full_canvas.queue_redraw()
+
+
 func _exit_tree() -> void:
 	if _is_full_open:
 		MapBonuses.cancel_unshown_ad()
@@ -116,6 +128,7 @@ func _exit_tree() -> void:
 	if EventBus.game_state_changed.is_connected(_on_game_state_changed):
 		EventBus.game_state_changed.disconnect(_on_game_state_changed)
 	UIManager._open_blocking.erase(&"progressive_map")
+	UIManager.sync_modal_cover()
 	if _is_full_open and GameManager.is_playing() and not UIManager.is_hud_blocked():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		UIManager.restore_hud()
@@ -164,6 +177,9 @@ func set_progression_state(district_index: int, completed_indices: Array, step_i
 
 func update_player_illumination(player_world_pos: Vector3, player_yaw_rad: float, flashlight_on: bool, flashlight_range_m: float = 12.0, half_angle_degrees: float = 26.0, lamp_origin: Vector3 = Vector3.INF) -> void:
 	_player_xz = Vector2(player_world_pos.x, player_world_pos.z)
+	_beam_on = flashlight_on
+	_beam_range = flashlight_range_m
+	_beam_angle = half_angle_degrees
 	_player_yaw = player_yaw_rad
 	_has_player_pose = true
 	_redraw_all()
@@ -201,6 +217,7 @@ func open_full_map(default_tab: int = 0) -> void:
 	_active_tab = clampi(default_tab, 0, 1)
 	if _overlay_root != null:
 		_overlay_root.visible = true
+		UIManager.sync_modal_cover()
 	if _mini_btn != null:
 		_mini_btn.visible = false
 	if _mini_title != null:
@@ -220,6 +237,7 @@ func close_full_map() -> void:
 	_bonus_poll.stop()
 	MapBonuses.cancel_unshown_ad()
 	UIManager._open_blocking.erase(&"progressive_map")
+	UIManager.sync_modal_cover()
 	if not UIManager.is_hud_blocked():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_touches.clear()
@@ -269,11 +287,14 @@ func _build_ui() -> void:
 	_mini_canvas.name = "MinimapCanvas"
 	_mini_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_mini_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mini_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_mini_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_mini_canvas.draw.connect(_draw_minimap)
 	_mini_btn.add_child(_mini_canvas)
 	var mask := ShaderMaterial.new()
-	mask.shader = load(Ref3HudDirector.RADAR_MASK_SHADER) as Shader
+	mask.shader = UnslopThemeStyler.GLASS_SHADER
+	mask.set_shader_parameter(&"radar_glass", true)
+	_mini_canvas.resized.connect(func() -> void: mask.set_shader_parameter(&"rect_px", _mini_canvas.size))
+	mask.set_shader_parameter(&"rect_px", _mini_canvas.size)
 	_mini_canvas.material = mask
 	_mini_canvas.clip_contents = true
 
@@ -305,7 +326,7 @@ func _build_ui() -> void:
 
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.016, 0.028, 0.036, 1.0)
+	dim.color = UnslopThemeStyler.COAL
 	_overlay_root.add_child(dim)
 
 	var card := PanelContainer.new()
@@ -317,7 +338,6 @@ func _build_ui() -> void:
 	card.offset_top = 28.0
 	card.offset_bottom = -28.0
 	card.theme = CraftThemeBridge.build()
-	card.add_theme_stylebox_override("panel", _make_panel_box(COL_BG_DEEP, AntiSlopThemeDirector.COL_IRON_EDGE, 1, 2))
 	_overlay_root.add_child(card)
 
 	var vbox := VBoxContainer.new()
@@ -330,10 +350,8 @@ func _build_ui() -> void:
 
 	_title_lbl = Label.new()
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_lbl.add_theme_font_override("font", ThemeProvider.wordmark_font())
-	_title_lbl.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_HUGE)
-	_title_lbl.add_theme_color_override("font_color", COL_TEXT_MAIN)
 	header.add_child(_title_lbl)
+	UnslopThemeStyler.UIWindowFrame.apply(card, _title_lbl)
 
 	_tab_city_btn = _make_action_btn(160.0, 56.0)
 	_tab_city_btn.pressed.connect(func() -> void: _set_tab(1))
@@ -385,26 +403,38 @@ func _build_ui() -> void:
 
 
 func _build_bonus_controls(parent: VBoxContainer) -> void:
-	var tray := PanelContainer.new()
-	tray.add_theme_stylebox_override("panel", _make_panel_box(COL_BG_DARK, COL_BRONZE, 1, 2))
-	parent.add_child(tray)
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 10)
-	tray.add_child(actions)
+	var strip := PanelContainer.new()
+	strip.name = "MapFooterStrip"
+	var strip_sb := StyleBoxFlat.new()
+	strip_sb.bg_color = Color("#0d1217")
+	strip_sb.border_color = Color("#2e353f")
+	strip_sb.border_width_top = 1
+	strip_sb.border_width_left = 0
+	strip_sb.border_width_right = 0
+	strip_sb.border_width_bottom = 0
+	strip_sb.content_margin_left = 14.0
+	strip_sb.content_margin_right = 14.0
+	strip_sb.content_margin_top = 10.0
+	strip_sb.content_margin_bottom = 10.0
+	strip.add_theme_stylebox_override("panel", strip_sb)
+	parent.add_child(strip)
 
-	_supply_button = _make_action_btn(0.0, 56.0)
-	_supply_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 12)
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	strip.add_child(actions)
+
+	_supply_button = _make_docked_supply_btn(240.0, 48.0)
 	_supply_button.pressed.connect(_claim_supply)
 	actions.add_child(_supply_button)
 
-	_ad_button = _make_action_btn(0.0, 56.0)
-	_ad_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ad_button = _make_docked_supply_btn(200.0, 48.0)
 	_ad_button.pressed.connect(_watch_ad)
 	_ad_button.hide()
 	actions.add_child(_ad_button)
 
-	_ad_privacy_button = _make_action_btn(0.0, 56.0)
-	_ad_privacy_button.pressed.connect(MapBonuses.show_privacy_options)
+	_ad_privacy_button = _make_docked_supply_btn(130.0, 48.0)
+	_ad_privacy_button.pressed.connect(MapBonuses.open_privacy_options)
 	_ad_privacy_button.hide()
 	actions.add_child(_ad_privacy_button)
 
@@ -412,6 +442,48 @@ func _build_bonus_controls(parent: VBoxContainer) -> void:
 	_bonus_poll.wait_time = 1.0
 	_bonus_poll.timeout.connect(_refresh_bonus_controls)
 	add_child(_bonus_poll)
+
+
+func _make_docked_supply_btn(min_w: float, min_h: float) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(min_w, maxf(44.0, min_h))
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_override("font", ThemeProvider.heading_font())
+	b.add_theme_font_size_override("font_size", 15)
+	b.add_theme_color_override("font_color", Color("#f0c46c"))
+	b.add_theme_color_override("font_hover_color", Color("#ffe4a3"))
+	b.add_theme_color_override("font_pressed_color", Color("#fff2cc"))
+	b.add_theme_color_override("font_disabled_color", Color("#73818e"))
+
+	var norm := _make_clean_btn_box(Color("#191e24"), Color("#c99236"), 1, 2)
+	var hov := _make_clean_btn_box(Color("#25292e"), Color("#f0c46c"), 1, 2)
+	var prs := _make_clean_btn_box(Color("#302d24"), Color("#f0c46c"), 2, 2)
+	var dis := _make_clean_btn_box(Color("#12181f"), Color("#2e353f"), 1, 2)
+	b.add_theme_stylebox_override("normal", norm)
+	b.add_theme_stylebox_override("hover", hov)
+	b.add_theme_stylebox_override("pressed", prs)
+	b.add_theme_stylebox_override("disabled", dis)
+	b.add_theme_stylebox_override("focus", norm)
+	return b
+
+
+func _make_clean_btn_box(bg: Color, border: Color, border_w: int, radius: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.border_width_left = border_w
+	sb.border_width_top = border_w
+	sb.border_width_right = border_w
+	sb.border_width_bottom = border_w
+	sb.corner_radius_top_left = radius
+	sb.corner_radius_top_right = radius
+	sb.corner_radius_bottom_left = radius
+	sb.corner_radius_bottom_right = radius
+	sb.content_margin_left = 18.0
+	sb.content_margin_right = 18.0
+	sb.content_margin_top = 8.0
+	sb.content_margin_bottom = 8.0
+	return sb
 
 
 func _on_language_changed(_language: String) -> void:
@@ -431,7 +503,7 @@ func _refresh_bonus_controls() -> void:
 	else:
 		_supply_button.text = LocalizationManager.tf("MAP_SUPPLY_CLAIM", [MapBonuses.supply_coins()])
 
-	var ad_online := MapBonuses.online_offer()
+	var ad_online := MapBonuses.supply_requires_ad()
 	var slots := MapBonuses.ad_slots() if ad_online else 0
 	var pending := MapBonuses.ad_in_progress()
 	_ad_button.visible = ad_online
@@ -443,7 +515,7 @@ func _refresh_bonus_controls() -> void:
 	else:
 		_ad_button.text = LocalizationManager.tf("MAP_AD_WATCH", [MapBonuses.ad_coins(), slots])
 	_ad_privacy_button.text = LocalizationManager.t("MAP_AD_PRIVACY")
-	_ad_privacy_button.visible = MapBonuses.privacy_options_available()
+	_ad_privacy_button.visible = MapBonuses.is_privacy_options_required()
 	_ad_privacy_button.disabled = pending
 
 
@@ -456,7 +528,7 @@ func _claim_supply() -> void:
 
 
 func _watch_ad() -> void:
-	if MapBonuses.online_offer():
+	if MapBonuses.supply_requires_ad():
 		MapBonuses.watch_ad()
 	_refresh_bonus_controls()
 
@@ -476,7 +548,7 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 		_map_card.offset_bottom = -maxf(24.0, inset.w + 12.0)
 	var sf: float = clampf(vp_size.y / 720.0, 0.78, 1.25)
 	var d: float = roundf(134.0 * sf)
-	var pause_reserve: float = 68.0
+	var pause_reserve: float = maxf(56.0, UiScale.min_touch()) + 12.0
 	var x0: float = vp_size.x - inset.z - 16.0 - pause_reserve - d
 	var y0: float = inset.y + 18.0
 	if _mini_btn != null:
@@ -497,14 +569,13 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 ## The radar owns the anchor: the objective tracker's left edge lines up with
 ## the radar's left edge and its top sits just under the district caption.
 func _dock_objective_card(radar_x: float, radar_bottom_y: float) -> void:
-	var quest: Control = get_tree().root.find_child("QuestHUD", true, false) as Control
+	var quest := get_tree().root.find_child("QuestHUD", true, false) as QuestTrackerHUD
 	if quest == null:
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var inset: Vector4 = UiScale.insets(vp)
 	var w: float = clampf(vp.x - inset.z - 18.0 - radar_x, 150.0, 236.0)
-	quest.set_meta("ref3_docked", true)
-	Ref3HudDirector.dock_objective_under_radar(quest, radar_x, radar_bottom_y, w)
+	quest.dock_under_radar(Vector2(radar_x, radar_bottom_y), w)
 
 
 func _set_tab(tab_idx: int) -> void:
@@ -514,7 +585,7 @@ func _set_tab(tab_idx: int) -> void:
 	_redraw_all()
 
 
-func _make_editorial_tab_box(active: bool) -> StyleBoxFlat:
+func _make_editorial_tab_box(active: bool) -> StyleBox:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(AntiSlopThemeDirector.COL_IRON_DARK, 0.56) if active else Color.TRANSPARENT
 	sb.border_color = COL_AMBER if active else Color(AntiSlopThemeDirector.COL_IRON_EDGE, 0.40)
@@ -523,6 +594,8 @@ func _make_editorial_tab_box(active: bool) -> StyleBoxFlat:
 	sb.content_margin_right = 14.0
 	sb.content_margin_top = 8.0
 	sb.content_margin_bottom = 8.0
+	if active:
+		return UnslopThemeStyler.finish_box(sb, UnslopThemeStyler.Finish.SELECTED)
 	return sb
 
 
@@ -583,7 +656,6 @@ func _redraw_all() -> void:
 
 func _draw_minimap() -> void:
 	if _mini_canvas != null:
-		(_mini_canvas.material as ShaderMaterial).set_shader_parameter("mask_size", _mini_canvas.size)
 		_draw_district_fog_view(_mini_canvas, Rect2(Vector2.ZERO, _mini_canvas.size), true)
 
 func _on_map_input(event: InputEvent) -> void:
@@ -649,7 +721,158 @@ func _draw_district_fog_view(canvas: Control, rect: Rect2, is_mini: bool) -> voi
 			var ctr := charted.get_center()
 			bounds = Rect2(ctr - Vector2.ONE * (span * 0.5), Vector2.ONE * span)
 	var pose := Vector3(position_xz.x, _player_yaw, position_xz.y) if _has_player_pose else Vector3.INF
-	_blueprint.draw(canvas, rect, bounds, 1.0 if is_mini else _zoom, Vector2.ZERO if is_mini else _pan, pose)
+	if is_mini:
+		_blueprint.draw(canvas, rect, bounds, 1.0, Vector2.ZERO, pose)
+		return
+	_draw_architectural_district_blueprint(canvas, rect, bounds, position_xz, origin)
+
+
+func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds: Rect2, player_local_xz: Vector2, origin: Vector3) -> void:
+	var mono: Font = ThemeProvider.mono_font() if ThemeProvider != null else ThemeProvider.heading_font()
+	OrganicCityMapRenderer.survey_sheet(canvas, rect, mono)
+	if bounds.size.x <= 0.1 or bounds.size.y <= 0.1:
+		return
+
+	var base_scale: float = minf(rect.size.x / bounds.size.x, rect.size.y / bounds.size.y) * _zoom
+	var world_ctr: Vector2 = bounds.get_center()
+	var view_ctr: Vector2 = rect.get_center() + _pan
+	var to_px := func(wxz: Vector2) -> Vector2:
+		return view_ctr + (wxz - world_ctr) * base_scale
+
+	# 1. Architectural sub-grid in 6m world intervals inside the survey viewport
+	var grid_m: float = 6.0 if base_scale * 6.0 >= 14.0 else 12.0
+	var vis_half: Vector2 = rect.size / maxf(base_scale, 0.01) * 0.5 + Vector2.ONE * grid_m
+	var gx_start: float = floorf((world_ctr.x - vis_half.x - _pan.x / maxf(base_scale, 0.01)) / grid_m) * grid_m
+	var gx_end: float = ceilf((world_ctr.x + vis_half.x - _pan.x / maxf(base_scale, 0.01)) / grid_m) * grid_m
+	var gz_start: float = floorf((world_ctr.y - vis_half.y - _pan.y / maxf(base_scale, 0.01)) / grid_m) * grid_m
+	var gz_end: float = ceilf((world_ctr.y + vis_half.y - _pan.y / maxf(base_scale, 0.01)) / grid_m) * grid_m
+	var survey_lines := PackedVector2Array()
+	var gx: float = gx_start
+	while gx <= gx_end:
+		var p0: Vector2 = to_px.call(Vector2(gx, gz_start))
+		var p1: Vector2 = to_px.call(Vector2(gx, gz_end))
+		survey_lines.append(Vector2(p0.x, rect.position.y))
+		survey_lines.append(Vector2(p1.x, rect.end.y))
+		gx += grid_m
+	var gz: float = gz_start
+	while gz <= gz_end:
+		var q0: Vector2 = to_px.call(Vector2(gx_start, gz))
+		var q1: Vector2 = to_px.call(Vector2(gx_end, gz))
+		survey_lines.append(Vector2(rect.position.x, q0.y))
+		survey_lines.append(Vector2(rect.end.x, q1.y))
+		gz += grid_m
+	if not survey_lines.is_empty():
+		canvas.draw_multiline(survey_lines, Color("#132330", 0.55), 1.0, true)
+
+	# Blend radially around each explored cell in world space.
+	var cells: Dictionary = Cartography.charted_cells(String(DistrictManager.current_district))
+	var charted_rects: Array[Rect2] = []
+	for cell: Vector2i in cells:
+		var cell_world := Vector2(cell) * Cartography.CELL
+		charted_rects.append(Rect2(cell_world - Vector2.ONE * 4.0, Vector2.ONE * (Cartography.CELL + 8.0)))
+		var center: Vector2 = to_px.call(cell_world + Vector2.ONE * Cartography.CELL * 0.5)
+		var radius := Cartography.CELL * base_scale * 1.68
+		if rect.grow(radius).has_point(center):
+			OrganicCityMapRenderer.radial_wash(canvas, center, radius, Color("#29475d", 0.54))
+	if _has_player_pose:
+		charted_rects.append(Rect2(player_local_xz - Vector2.ONE * 16.0, Vector2.ONE * 32.0))
+		var pp: Vector2 = to_px.call(player_local_xz)
+		OrganicCityMapRenderer.radial_wash(canvas, pp, maxf(13.0 * base_scale, 26.0), Color("#29475d", 0.65))
+
+	# 3. Cross-hatched revealed walls & architectural footprints (ONLY inside revealed territory)
+	var wall_bounds := rect.grow_individual(-1.0, -14.0, -1.0, -1.0)
+	for b_world: Rect2 in _buildings:
+		var b_local := Rect2(b_world.position - Vector2(origin.x, origin.z), b_world.size)
+		var revealed := false
+		for cr: Rect2 in charted_rects:
+			if b_local.intersects(cr):
+				revealed = true
+				break
+		if not revealed:
+			continue
+		var tl: Vector2 = to_px.call(b_local.position)
+		var br: Vector2 = to_px.call(b_local.end)
+		var sr := Rect2(tl, br - tl).abs().intersection(wall_bounds)
+		if sr.size.x < 2.0 or sr.size.y < 2.0:
+			continue
+		canvas.draw_rect(sr, Color("#14202a", 0.96), true)
+		_draw_crosshatch_rect(canvas, sr, Color("#273e4f", 0.68), clampf(minf(sr.size.x, sr.size.y) * 0.22, 6.0, 12.0))
+		canvas.draw_rect(sr, Color("#344652", 0.92), false, 1.3, true)
+		if sr.size.x >= 6.0 and sr.size.y >= 6.0:
+			var roof := sr.grow(-1.7)
+			canvas.draw_polyline(PackedVector2Array([Vector2(roof.position.x, roof.end.y),
+				roof.position, Vector2(roof.end.x, roof.position.y)]), Color("#779097", 0.76), 1.1, true)
+
+	# 4. Soft radial warm amber halos for lit streetlamps (strictly 0 enemy / 0 item markers)
+	for lamp_world: Vector2 in _lit_lamps:
+		var lp: Vector2 = to_px.call(lamp_world - Vector2(origin.x, origin.z))
+		var r_outer: float = clampf(9.0 * base_scale, 16.0, 68.0)
+		if not rect.grow(r_outer).has_point(lp):
+			continue
+		OrganicCityMapRenderer.radial_wash(canvas, lp, r_outer, Color("#c88737", 0.47))
+		OrganicCityMapRenderer.radial_wash(canvas, lp, r_outer * 0.43, Color("#ebba63", 0.62))
+		canvas.draw_circle(lp, 2.6, Color("#ffe2aa", 0.95))
+
+	# 5. Player vision cone wedge + crisp directional chevron
+	if _has_player_pose:
+		var p_px: Vector2 = to_px.call(player_local_xz)
+		var fwd := Vector2(-sin(_player_yaw), -cos(_player_yaw)).normalized()
+		if _beam_on:
+			var beam_len := clampf(_beam_range * base_scale, 28.0, 96.0)
+			_draw_beam_wash(canvas, p_px, fwd.angle(), deg_to_rad(_beam_angle), beam_len)
+		var left_v := fwd.rotated(-2.35) * 7.5
+		var right_v := fwd.rotated(2.35) * 7.5
+		var chevron := PackedVector2Array([p_px + fwd * 10.0, p_px + right_v, p_px + fwd * 2.5, p_px + left_v])
+		canvas.draw_colored_polygon(chevron, Color("#f0c46c"))
+		canvas.draw_polyline(PackedVector2Array([chevron[0], chevron[1], chevron[2], chevron[3], chevron[0]]), Color("#091017"), 1.2, true)
+
+	# Compass and distance are printed above the fog, never through a wall.
+	Style3OrganicCityMap.draw_compass_rose(canvas, Vector2(rect.end.x - 42.0, rect.position.y + 46.0), 17.0, mono)
+	var bar_m: float = 10.0
+	var bar_px: float = clampf(bar_m * base_scale, 28.0, 110.0)
+	var bar_p := Vector2(rect.position.x + 18.0, rect.end.y - 16.0)
+	canvas.draw_rect(Rect2(bar_p - Vector2(6, 10), Vector2(bar_px + 60, 20)), Color("#10161e"))
+	canvas.draw_line(bar_p, bar_p + Vector2(bar_px, 0.0), Color("#6a8394"), 1.5, true)
+	canvas.draw_line(bar_p + Vector2(0.0, -4.0), bar_p + Vector2(0.0, 4.0), Color("#6a8394"), 1.5, true)
+	canvas.draw_line(bar_p + Vector2(bar_px, -4.0), bar_p + Vector2(bar_px, 4.0), Color("#6a8394"), 1.5, true)
+	if mono != null:
+		canvas.draw_string(mono, bar_p + Vector2(bar_px + 6.0, 4.0), I18nSync.t("MAP_SCALE_10M"), HORIZONTAL_ALIGNMENT_LEFT, 48.0, 10, Color("#748694"))
+	canvas.draw_rect(rect, Color("#2e353f", 0.85), false, 1.0)
+
+
+# One vertex-coloured fan: soft falloff both across the beam and towards
+# its tip. This is map ink driven by the existing pose, not world lighting.
+func _draw_beam_wash(canvas: CanvasItem, source: Vector2, yaw: float, spread: float, reach: float) -> void:
+	const STEPS := 10
+	var points := PackedVector2Array([source])
+	var colors := PackedColorArray([Color("#f5ca81", 0.31)])
+	var triangles := PackedInt32Array()
+	for ring in 2:
+		var radius := reach * (0.46 if ring == 0 else 1.0)
+		for step in STEPS + 1:
+			var u := float(step) / STEPS
+			var side_falloff := 1.0 - absf(2.0 * u - 1.0)
+			points.append(source + Vector2.from_angle(yaw + (2.0 * u - 1.0) * spread) * radius)
+			colors.append(Color("#e5ad5e", 0.17 * side_falloff if ring == 0 else 0.0))
+	for step in STEPS:
+		var near := 1 + step
+		var far := near + STEPS + 1
+		triangles.append_array(PackedInt32Array([0, near, near + 1,
+			near, far, far + 1, near, far + 1, near + 1]))
+	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), triangles, points, colors)
+
+
+func _draw_crosshatch_rect(canvas: CanvasItem, r: Rect2, col: Color, step: float) -> void:
+	var span: float = r.size.x + r.size.y
+	var d: float = step * 0.5
+	while d < span:
+		var x0: float = clampf(r.position.x + d, r.position.x, r.end.x)
+		var y0: float = r.position.y + maxf(0.0, d - r.size.x)
+		var x1: float = r.position.x + maxf(0.0, d - r.size.y)
+		var y1: float = clampf(r.position.y + d, r.position.y, r.end.y)
+		if (x0 - x1) > 1.0 or (y1 - y0) > 1.0:
+			canvas.draw_line(Vector2(x0, y0), Vector2(x1, y1), col, 1.0, true)
+		d += step
 
 
 func _draw_city_progression_view(canvas: Control, rect: Rect2) -> void:
@@ -668,7 +891,7 @@ func _draw_city_progression_view(canvas: Control, rect: Rect2) -> void:
 		if _completed_districts.has(i):
 			pct = 100
 		progress.append(pct)
-	Style3OrganicCityMap.draw_city_map(canvas, rect, _current_district_idx + 1, progress, names, ThemeProvider.heading_font())
+	Style3OrganicCityMap.draw_city_map(canvas, rect, _current_district_idx + 1, progress, names, ThemeProvider.heading_font(), true)
 	canvas.draw_rect(rect, Color(COL_BRONZE, 0.72), false, 1.0)
 
 

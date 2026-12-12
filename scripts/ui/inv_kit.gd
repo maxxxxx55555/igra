@@ -33,6 +33,10 @@ static func style_button(button: Button, kind: StringName, active: bool = false)
 		if kind == &"tab":
 			for state: StringName in [&"normal", &"hover", &"pressed"]:
 				var style := button.get_theme_stylebox(state) as StyleBoxFlat
+				if style == null:
+					continue
+				style.content_margin_left = 8.0
+				style.content_margin_right = 8.0
 				style.border_width_left = 0
 				style.border_width_bottom = 2 if active else 0
 		return

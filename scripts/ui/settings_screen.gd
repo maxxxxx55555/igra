@@ -3,11 +3,17 @@ extends Control
 const _RemapPanel := preload("res://scripts/ui/remap_panel.gd")
 
 func _ready() -> void:
+	visibility_changed.connect(func() -> void:
+		if not visible:
+			SettingsManager.flush_pending_settings()
+	)
 	_build()
 	if not LocalizationManager.language_changed.is_connected(_on_lang_changed):
 		LocalizationManager.language_changed.connect(_on_lang_changed)
 
 func _exit_tree() -> void:
+	if is_instance_valid(SettingsManager):
+		SettingsManager.flush_pending_settings()
 	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_lang_changed):
 		LocalizationManager.language_changed.disconnect(_on_lang_changed)
 
@@ -32,7 +38,7 @@ func _build() -> void:
 	photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var bg := ColorRect.new()
-	bg.color = Color(ThemeProvider.COLOR_BG_DARK, 0.64)
+	bg.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -42,8 +48,7 @@ func _build() -> void:
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH  # centre anchor + grow both = centred
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if get_viewport() != null else Vector2(1280, 720)
-	panel.custom_minimum_size = Vector2(clampf(vp_sz.x - 48.0, 560.0, 740.0), clampf(vp_sz.y - 36.0, 420.0, 540.0))
-	panel.add_theme_stylebox_override("panel", MinimalNoSlopHud.make_modal_card())
+	panel.custom_minimum_size = Vector2(clampf(vp_sz.x - 48.0, 560.0, 996.0), clampf(vp_sz.y - 36.0, 420.0, 632.0))
 	add_child(panel)
 
 	var vb := VBoxContainer.new()
@@ -52,10 +57,8 @@ func _build() -> void:
 
 	var t := Label.new()
 	t.text = LocalizationManager.t("SETTINGS")
-	t.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE)
-	t.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(t)
+	UnslopThemeStyler.UIWindowFrame.apply(panel, t)
 
 	# ===== TAB CONTAINER =====
 	var tab_container := TabContainer.new()
@@ -77,8 +80,12 @@ func _build() -> void:
 	# --- ACCESSIBILITY TAB ---
 	_build_accessibility_tab(_scroll_tab(tab_container, LocalizationManager.t("SETTINGS_ACCESSIBILITY")))
 
+	# --- STORE & PRIVACY TAB ---
+	_build_store_tab(_scroll_tab(tab_container, LocalizationManager.t("SETTINGS_STORE_PRIVACY")))
+
 	# Back button
 	var b := Button.new()
+	b.custom_minimum_size.y = 48.0
 	b.text = LocalizationManager.t("Back")
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func() -> void:
@@ -135,6 +142,7 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 	# first, so an accidental import is recoverable the same way a
 	# corrupt autosave already is (see save_system.gd, _save_integrity_check.gd).
 	var export_btn := Button.new()
+	export_btn.custom_minimum_size.y = 48.0
 	export_btn.text = LocalizationManager.t("Export Save")
 	export_btn.pressed.connect(func() -> void:
 		var key := "SAVE_EXPORTED" if SaveSystem.export_save_to_file() else "SAVE_EXPORT_FAILED"
@@ -142,6 +150,7 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 	parent.add_child(export_btn)
 
 	var import_btn := Button.new()
+	import_btn.custom_minimum_size.y = 48.0
 	import_btn.text = LocalizationManager.t("Import Save")
 	import_btn.pressed.connect(func() -> void:
 		var key := "SAVE_IMPORTED" if SaveSystem.import_save_from_file() else "SAVE_IMPORT_FAILED"
@@ -153,6 +162,7 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 	# TRUTH WAVE P0.3: раньше единственный способ стереть прогресс —
 	# руками удалить файлы user:// на диске. Кнопка с подтверждением.
 	var reset_btn := Button.new()
+	reset_btn.custom_minimum_size.y = 48.0
 	reset_btn.text = LocalizationManager.t("Reset Progress")
 	reset_btn.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER)
 	reset_btn.pressed.connect(_confirm_reset_progress)
@@ -207,6 +217,7 @@ func _build_controls_tab(parent: VBoxContainer) -> void:
 
 	# Session 23: the keyboard keys of the actions (scripts/systems/input_remap.gd), in a dialog of their own.
 	var keys_button := Button.new()
+	keys_button.custom_minimum_size.y = 48.0
 	keys_button.text = LocalizationManager.t("Key Bindings")
 	keys_button.pressed.connect(func() -> void: add_child(_RemapPanel.new()))
 	parent.add_child(keys_button)
@@ -229,6 +240,10 @@ func _build_graphics_tab(parent: VBoxContainer) -> void:
 	# Android; this renders at a fraction of the viewport and upscales.
 	_slider(parent, LocalizationManager.t("Render Scale"), "render_scale", 0.5, 1.0, 0.05,
 		func(v: float) -> void: SettingsManager.set_render_scale(v))
+
+	# Daylight phone readability: persists through tier changes and reloads.
+	_slider(parent, LocalizationManager.t("SETTINGS_BRIGHTNESS"), "brightness", 0.75, 1.65, 0.05,
+		func(v: float) -> void: SettingsManager.set_brightness(v))
 
 	_toggle(parent, LocalizationManager.t("VSync"), "vsync")
 
@@ -325,36 +340,98 @@ func _build_accessibility_tab(parent: VBoxContainer) -> void:
 	_toggle(parent, LocalizationManager.t("One-Handed Mode"), "one_handed")
 	_toggle(parent, LocalizationManager.t("Clear Objectives"), "clear_objectives")
 
+## Store & Privacy: the two Play-mandated doors (restore + consent) live next to
+## the purchase history they belong to, not buried in the gameplay tab.
+func _build_store_tab(parent: VBoxContainer) -> void:
+	parent.add_theme_constant_override("separation", 14)
+
+	var hint := Label.new()
+	hint.text = LocalizationManager.t("SETTINGS_STORE_HINT")
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	hint.add_theme_font_size_override("font_size", 15)
+	parent.add_child(hint)
+
+	var restore := Button.new()
+	restore.name = "RestorePurchases"
+	restore.text = LocalizationManager.t("SETTINGS_RESTORE")
+	restore.custom_minimum_size = Vector2(0, 48)
+	restore.focus_mode = Control.FOCUS_NONE
+	restore.pressed.connect(func() -> void:
+		UISFX.click()
+		BillingService.restore_purchases()
+		EventBus.toast_requested.emit(LocalizationManager.t("SHOP_RESTORE_STARTED"), "info"))
+	parent.add_child(restore)
+
+	var privacy := Button.new()
+	privacy.name = "AdPrivacy"
+	privacy.text = LocalizationManager.t("SETTINGS_AD_PRIVACY")
+	privacy.custom_minimum_size = Vector2(0, 48)
+	privacy.focus_mode = Control.FOCUS_NONE
+	privacy.pressed.connect(func() -> void:
+		UISFX.click()
+		MapBonuses.open_privacy_options()
+		EventBus.toast_requested.emit(LocalizationManager.t("SETTINGS_AD_PRIVACY_HINT"), "info"))
+	parent.add_child(privacy)
+
+	var note := Label.new()
+	note.text = LocalizationManager.t("SETTINGS_AD_PRIVACY_HINT")
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	note.add_theme_font_size_override("font_size", 14)
+	parent.add_child(note)
+
 # Helper functions
 func _slider(parent: Node, label: String, key: String, min_v: float, max_v: float, step: float, callback) -> void:
 	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = 48.0
 	parent.add_child(row)
 	var l := Label.new()
 	l.text = label
-	l.custom_minimum_size.x = 200
+	l.custom_minimum_size = Vector2(260, 48)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(l)
 	var s := HSlider.new()
+	s.name = key.to_pascal_case() + "Slider"
+	s.custom_minimum_size = Vector2(128, 48)
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.min_value = min_v
 	s.max_value = max_v
 	s.step = step
 	s.value = SettingsManager.get_setting(key, (min_v + max_v) / 2)
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var readout := Label.new()
+	readout.name = "Value"
+	readout.custom_minimum_size = Vector2(80, 48)
+	readout.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	readout.add_theme_font_override("font", ThemeProvider.mono_font())
+	readout.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
+	var fmt := "%.0f" if step >= 1 else "%.2f"
+	readout.text = fmt % s.value
 	s.value_changed.connect(func(v: float) -> void:
-		SettingsManager.set_setting(key, v)
+		readout.text = fmt % v
+		if key != "brightness":
+			SettingsManager.set_setting(key, v)
 		callback.call(v)
 	)
 	row.add_child(s)
+	row.add_child(readout)
 
 func _toggle(parent: Node, label: String, key: String) -> void:
 	var row := HBoxContainer.new()
 	parent.add_child(row)
 	var l := Label.new()
 	l.text = label
-	l.custom_minimum_size.x = 200
+	l.custom_minimum_size = Vector2(260, 48)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(l)
 	var cb := CheckBox.new()
+	cb.custom_minimum_size.y = 48.0
 	cb.button_pressed = SettingsManager.get_setting(key, false)
 	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cb.toggled.connect(func(pressed: bool) -> void:
@@ -362,6 +439,14 @@ func _toggle(parent: Node, label: String, key: String) -> void:
 	)
 	# Hardcore is chosen before a run: in a running game the box is shown but cannot be changed
 	cb.disabled = key == "hardcore" and not GameManager.is_menu()
+	# The modal theme owns the checkbox labels, but these three toggles sit on
+	# dark slate (#14181e): give every state an explicit steel (#52606b) rim.
+	cb.add_theme_icon_override(&"unchecked", UnslopThemeStyler.checkbox_icon(false))
+	cb.add_theme_icon_override(&"checked", UnslopThemeStyler.checkbox_icon(true))
+	cb.add_theme_icon_override(&"unchecked_disabled", UnslopThemeStyler.checkbox_icon(false, true))
+	cb.add_theme_icon_override(&"checked_disabled", UnslopThemeStyler.checkbox_icon(true, true))
+	cb.add_theme_color_override(&"checkbox_unchecked_color", Color.WHITE)
+	cb.add_theme_color_override(&"checkbox_checked_color", Color.WHITE)
 	row.add_child(cb)
 
 ## Процедурное окно подтверждения (как confirm_quit.gd) —
@@ -390,9 +475,8 @@ func _confirm_reset_progress() -> void:
 
 	var title := Label.new()
 	title.text = LocalizationManager.t("Reset Progress")
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER)
 	box.add_child(title)
+	UnslopThemeStyler.UIWindowFrame.apply(panel, title)
 
 	var body := Label.new()
 	body.text = LocalizationManager.t("Reset Progress Warning")
@@ -401,6 +485,7 @@ func _confirm_reset_progress() -> void:
 	box.add_child(body)
 
 	var yes := Button.new()
+	yes.custom_minimum_size.y = 48.0
 	yes.text = LocalizationManager.t("yes")
 	yes.pressed.connect(func() -> void:
 		SaveSystem.wipe_all_saves()
@@ -410,6 +495,7 @@ func _confirm_reset_progress() -> void:
 	box.add_child(yes)
 
 	var no := Button.new()
+	no.custom_minimum_size.y = 48.0
 	no.text = LocalizationManager.t("no")
 	no.pressed.connect(func() -> void: layer.queue_free())
 	box.add_child(no)
@@ -419,10 +505,13 @@ func _dropdown(parent: Node, label: String, key: String, options: Array, callbac
 	parent.add_child(row)
 	var l := Label.new()
 	l.text = label
-	l.custom_minimum_size.x = 200
+	l.custom_minimum_size = Vector2(260, 48)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(l)
 	var ob := OptionButton.new()
+	ob.custom_minimum_size.y = 48.0
 	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for opt in options:
 		ob.add_item(opt)

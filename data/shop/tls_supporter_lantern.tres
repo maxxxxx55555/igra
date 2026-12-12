@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ShopItem" load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/shop/icon_tls_supporter_lantern.webp" id="icon_tex"]
+[ext_resource type="Script" path="res://scripts/economy/shop_item.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"tls_supporter_lantern"
+kind = 0
+display_name = "Patron of the Grid"
+description = "Optional support dossier. Patron brass seal, hides ad prompts, 500 reserve coins."
+coins_granted = 500
+sku = "tls_supporter_lantern"
+icon = ExtResource("icon_tex")

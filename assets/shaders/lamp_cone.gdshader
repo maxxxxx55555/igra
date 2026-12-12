@@ -11,11 +11,11 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 
-uniform vec4 tint : source_color = vec4(0.541, 0.451, 0.22, 1.0);
+uniform vec4 tint : source_color = vec4(0.851, 0.608, 0.220, 1.0); // #d99b38
 uniform float strength : hint_range(0.0, 8.0) = 0.0;
-uniform float max_alpha : hint_range(0.0, 1.0) = 0.4;
-uniform float fade_near : hint_range(0.5, 10.0) = 6.0;
-uniform float fade_far : hint_range(5.0, 80.0) = 36.0;
+uniform float max_alpha : hint_range(0.0, 1.0) = 0.24;
+uniform float fade_near : hint_range(0.5, 10.0) = 5.5;
+uniform float fade_far : hint_range(5.0, 80.0) = 42.0;
 
 varying float v_along;
 varying float v_centre;
@@ -26,9 +26,13 @@ void vertex() {
 }
 
 void fragment() {
-	float edge = pow(clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 1.6);
-	float dist = length(VERTEX);
-	float distance_fade = smoothstep(fade_near * 0.55, fade_near, v_centre) * (1.0 - smoothstep(fade_far * 0.5, fade_far, dist));
-	ALBEDO = tint.rgb;
-	ALPHA = min(strength * (1.0 - clamp(v_along, 0.0, 1.0)) * edge * distance_fade, max_alpha);
+	float edge = pow(clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 2.2);
+	float along = clamp(v_along, 0.0, 1.0);
+	float head_soft = smoothstep(0.0, 0.10, along);
+	float axial = pow(1.0 - along, 1.45) * head_soft;
+	// Both fades use the camera-to-lamp distance; local VERTEX length is ~0.5
+	// and made distant cones pop in and out at the wrong range.
+	float distance_fade = smoothstep(fade_near * 0.55, fade_near, v_centre) * (1.0 - smoothstep(fade_far * 0.5, fade_far, v_centre));
+	ALBEDO = mix(tint.rgb, vec3(0.941, 0.769, 0.424), (1.0 - along) * 0.40);
+	ALPHA = min(strength * axial * edge * distance_fade, max_alpha);
 }

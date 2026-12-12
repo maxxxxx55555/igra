@@ -11,7 +11,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCAN = ["data/i18n/en.json", "data/i18n/ru.json", "scripts", "scenes", "addons", "android/plugins", "android/rewarded", "project.godot", "export_presets.cfg", "android/build/build.gradle", "android/build/AndroidManifest.xml"]
+SCAN = ["data/i18n/en.json", "data/i18n/ru.json", "scripts", "scenes", "addons", "android/plugins", "android/rewarded", "android/billing", "project.godot", "export_presets.cfg", "android/build/build.gradle", "android/build/AndroidManifest.xml"]
 SKIP = ("scripts/tools/", "scenes/tools/", "android/build/build/")
 SUFFIXES = {".gd", ".tscn", ".cfg", ".godot", ".xml", ".gradle", ".gdextension", ".java", ".kt", ".gdap"}
 PATTERNS = {
@@ -24,6 +24,7 @@ PATTERNS = {
     "ads": r"(?i:AppLovin|AdService|AdMob|CrazyGames|com\.google\.android\.gms\.ads|com\.google\.android\.gms\.permission\.AD_ID|play-services-ads|user-messaging-platform)",
     "local connection": r"AndroidRuntime|IP\.get_local_interfaces|JavaScriptBridge",
     "integrity": r"play_integrity|PlayIntegrity",
+    "billing": r"PlayStoreBilling|BillingService|com\.android\.billingclient|com\.android\.vending\.BILLING|billing:8\.\d+\.\d+|android/billing/",
     "platform": r"OS\.shell_open|OS\.execute|JavaClassWrapper",
 }
 # (kind, file, status, reason)
@@ -40,6 +41,20 @@ ROWS = [
     ("ads", "android/rewarded/manifest-entries.xml", "BUILD-TIME", "registers the app ID and bridge, delays measurement and removes AD_ID"),
     ("ads", "android/rewarded/dependencies.gradle", "BUILD-TIME", "pins the Google Mobile Ads and consent libraries packaged into both Android exports"),
     ("url", "android/build/build.gradle", "BUILD-TIME", "the repositories the Gradle build downloads its libraries from; not part of the running game"),
+    ("billing", "android/billing/PlayStoreBilling.java", "PLAYER-INITIATED", "Google Play Billing v8 bridge: launched only from a player tap in the optional support terminal; purchases are acknowledged after the HMAC vault commit"),
+    ("billing", "android/billing/dependencies.gradle", "BUILD-TIME", "pins the Play Billing 8.3.0 library into both Android exports"),
+    ("billing", "android/rewarded/dependencies.gradle", "BUILD-TIME", "declares the rewarded ad SDK dependencies; Billing 8.3.0 pin is stripped in favor of android/billing/dependencies.gradle"),
+    ("billing", "android/rewarded/manifest-entries.xml", "BUILD-TIME", "declares com.android.vending.BILLING and registers the PlayStoreBilling plugin metadata"),
+    ("billing", "export_presets.cfg", "BUILD-TIME", "ships the monetization config in the PCK and excludes raw Android Java sources"),
+    ("billing", "project.godot", "BUILD-TIME", "registers the BillingService autoload; it opens no connection by itself"),
+    ("billing", "scripts/economy/billing_service.gd", "PLAYER-INITIATED", "loads SKU metadata and owns the signed entitlement ledger; all store calls follow a player action or app start restore"),
+    ("billing", "scripts/economy/shop_service.gd", "PLAYER-INITIATED", "the support terminal delegates optional SKU purchases to BillingService"),
+    ("billing", "scripts/economy/map_bonuses.gd", "BUILD-TIME", "reads the signed ad-free entitlement locally to skip optional ad prompts; no network call"),
+    ("billing", "scripts/ui/screens.gd", "PLAYER-INITIATED", "renders the four optional support SKUs with real store prices; purchase starts only on a player tap"),
+    ("billing", "scripts/ui/settings_screen.gd", "PLAYER-INITIATED", "the Store & Privacy tab restores entitlements only when the player taps Restore Purchases"),
+    ("billing", "scripts/player/flashlight.gd", "PLAYER-INITIATED", "reads the signed Patron entitlement locally to tint the 2D lantern; no store call from this file"),
+    ("billing", "scripts/player/player_3d.gd", "PLAYER-INITIATED", "reads the signed Patron entitlement locally to tint the 3D flashlight and refresh upgrades; no store call from this file"),
+    ("billing", "scripts/ui/hud_3d.gd", "PLAYER-INITIATED", "subscribes to the signed Patron entitlement to show the patron lantern; no store call from this file"),
 ]
 
 

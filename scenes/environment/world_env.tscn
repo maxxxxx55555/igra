@@ -4,7 +4,7 @@
 
 [sub_resource type="PanoramaSkyMaterial" id="skymat_night"]
 panorama = ExtResource("1_pano")
-energy_multiplier = 0.8
+energy_multiplier = 0.24
 
 [sub_resource type="Sky" id="sky_night"]
 sky_material = SubResource("skymat_night")
@@ -12,16 +12,20 @@ sky_material = SubResource("skymat_night")
 [sub_resource type="Environment" id="env_night"]
 background_mode = 2
 sky = SubResource("sky_night")
-background_color = Color(0.02, 0.03, 0.06, 1)
+background_color = Color(0.0431, 0.0706, 0.1255, 1)
+background_energy_multiplier = 10.5
 ambient_light_source = 2
-ambient_light_color = Color(0.08, 0.09, 0.14, 1)
-ambient_light_energy = 0.35
-tonemap_mode = 2
+ambient_light_color = Color(0.0431, 0.0706, 0.1255, 1)
+ambient_light_energy = 0.042
+tonemap_mode = 3
 tonemap_exposure = 0.9
 fog_enabled = true
-fog_light_color = Color(0.08, 0.09, 0.12, 1)
-fog_light_energy = 0.6
+fog_light_color = Color(0.0431, 0.0706, 0.1255, 1)
+fog_light_energy = 0.05
 fog_density = 0.012
+fog_sky_affect = 0.22
+glow_enabled = true
+glow_hdr_threshold = 2.0
 
 [node name="WorldEnvironment" type="WorldEnvironment"]
 environment = SubResource("env_night")

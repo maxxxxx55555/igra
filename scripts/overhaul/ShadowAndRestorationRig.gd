@@ -21,7 +21,11 @@ static func configure_mobile_shadows(flashlight: SpotLight3D, key_moon: Directio
 		flashlight.shadow_bias = 0.035
 		flashlight.shadow_normal_bias = 1.4
 		flashlight.shadow_blur = 1.5
-		flashlight.spot_attenuation = 1.15
+		flashlight.light_color = Color("#ffe2b0")
+		flashlight.spot_range = 22.0
+		flashlight.spot_angle = 38.0
+		flashlight.spot_attenuation = 0.42
+		flashlight.spot_angle_attenuation = 0.78
 	if key_moon != null and is_instance_valid(key_moon):
 		key_moon.shadow_enabled = true
 		key_moon.shadow_caster_mask = ALL_CASTER_LAYERS
@@ -33,12 +37,9 @@ static func configure_mobile_shadows(flashlight: SpotLight3D, key_moon: Directio
 		key_moon.directional_shadow_max_distance = 13.0
 		key_moon.shadow_opacity = 0.72
 	if primary_lamp != null and is_instance_valid(primary_lamp):
-		primary_lamp.shadow_enabled = true
-		primary_lamp.shadow_caster_mask = ALL_CASTER_LAYERS
+		primary_lamp.shadow_enabled = false
+		primary_lamp.shadow_caster_mask = 0
 		primary_lamp.light_cull_mask = 1 | LOCAL_RECEIVER_LAYER
-		primary_lamp.shadow_bias = 0.045
-		primary_lamp.shadow_normal_bias = 1.5
-		primary_lamp.shadow_blur = 1.8
 
 
 static func apply_restoration_stage(stage_0_to_3: int, streetlamps: Array, world_env: WorldEnvironment) -> float:
@@ -57,9 +58,10 @@ static func apply_restoration_stage(stage_0_to_3: int, streetlamps: Array, world
 			(lamp as Light3D).visible = on
 	if world_env != null and world_env.environment != null:
 		var env: Environment = world_env.environment
-		env.ambient_light_color = Color(0.032, 0.048, 0.060, 1.0)
-		env.ambient_light_energy = [0.06, 0.06, 0.09, 0.14][s]
-		env.fog_light_color = Color(0.025, 0.040, 0.052, 1.0)
-		env.fog_light_energy = [0.14, 0.14, 0.14, 0.14][s]
-		env.fog_density = [0.020, 0.017, 0.014, 0.012][s]
+		env.background_color = Color("#05070c")
+		env.ambient_light_color = Color("#0b111a")
+		env.ambient_light_energy = [0.045, 0.052, 0.078, 0.115][s]
+		env.fog_light_color = Color("#0a1018")
+		env.fog_light_energy = [0.95, 1.05, 1.20, 1.38][s]
+		env.fog_density = [0.017, 0.017, 0.016, 0.015][s]
 	return lit_fraction * 100.0

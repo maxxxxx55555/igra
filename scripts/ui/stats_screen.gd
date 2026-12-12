@@ -35,7 +35,7 @@ func _build_stats() -> void:
 
 		var val := Label.new()
 		val.text = str(stats[key])
-		val.add_theme_color_override("font_color", Color("c9a24a"))
+		val.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(val)
 

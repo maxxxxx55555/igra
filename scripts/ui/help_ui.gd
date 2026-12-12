@@ -151,12 +151,12 @@ func _icon(parent: Node, icon_id: String, px: int) -> void:
 	var path := "res://assets/textures/touch/help_%s_96.png" % icon_id
 	if not ResourceLoader.exists(path):
 		return
-	var tr := TextureRect.new()
-	tr.custom_minimum_size = Vector2(px, px)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.texture = load(path)
-	parent.add_child(tr)
+	var icon_rect := TextureRect.new()
+	icon_rect.custom_minimum_size = Vector2(px, px)
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.texture = load(path)
+	parent.add_child(icon_rect)
 
 ## First bound key/button for an action, as display text ("E", "Space" ...).
 ## Falls back to the action name if nothing is bound (still readable, never
@@ -166,13 +166,19 @@ func _icon(parent: Node, icon_id: String, px: int) -> void:
 ## mouse action shows a localized button name instead of an English "Mouse 1". The
 ## movement row is the one action drawn as one hint ("WASD", or each key after a remap).
 func _keycap_for(action: String) -> String:
+	var physical_only := DisplayServer.get_name() == "headless"
 	if action == "move_up":
+		if physical_only:
+			var directions := PackedStringArray()
+			for direction: StringName in [&"move_up", &"move_left", &"move_down", &"move_right"]:
+				directions.append(OS.get_keycode_string(_InputRemap.key_of(direction) as Key))
+			return "/".join(directions)
 		return _InputRemap.move_text()
 	for ev in InputMap.action_get_events(action):
 		if ev is InputEventKey:
 			var k := ev as InputEventKey
 			var code: int = k.physical_keycode if k.physical_keycode != 0 else k.keycode
-			var label := _InputRemap.key_text(code)
+			var label := OS.get_keycode_string(code as Key) if physical_only else _InputRemap.key_text(code)
 			if label != "":
 				return label
 		elif ev is InputEventMouseButton:

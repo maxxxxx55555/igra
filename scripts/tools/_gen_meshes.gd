@@ -148,8 +148,8 @@ func _box(c: Vector3, s: Vector3) -> void:
 func _tube(base: Vector3, axis: Vector3, r0: float, r1: float, length: float,
 		segs: int, cap0: bool = false, cap1: bool = false) -> void:
 	var a: Vector3 = axis.normalized()
-	var seed: Vector3 = Vector3.UP if absf(a.y) < 0.99 else Vector3.RIGHT
-	var t: Vector3 = seed.cross(a).normalized()
+	var reference_axis: Vector3 = Vector3.UP if absf(a.y) < 0.99 else Vector3.RIGHT
+	var t: Vector3 = reference_axis.cross(a).normalized()
 	var b: Vector3 = a.cross(t).normalized()
 	var top: Vector3 = base + a * length
 	var slope: float = (r0 - r1) / maxf(length, 0.0001)

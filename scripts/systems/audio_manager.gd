@@ -35,6 +35,7 @@ const ZONE_PRESETS: Dictionary = {
 }
 const _DUCKER := preload("res://scripts/systems/audio_ducker.gd")
 
+var _foley_rng := RandomNumberGenerator.new()
 var _wind: AudioStreamPlayer
 var _rain: AudioStreamPlayer
 var _action: AudioStreamPlayer
@@ -42,20 +43,49 @@ var _heartbeat: AudioStreamPlayer
 var _breath: AudioStreamPlayer
 var _pool: Array = []
 var _pool_3d: Array[AudioStreamPlayer3D] = []
-var _next_3d: int = 0
+var _emitters: Array[Node] = []
+var _voice_limit: int = 24 if OS.has_feature("mobile") else 48
+var _spatial_limit: int = spatial_voice_limit(OS.has_feature("mobile"))
 var _recent_world_sfx: Dictionary[String, int] = {}
 var _reverbs: Array[AudioEffectReverb] = []
 var _reverb_tween: Tween
 var _enclosure: float = 0.0
 var _zone: StringName = &""
-var _last_state: int = 0
-var _step_timer: float = 0.0
+var _rain_fade: Tween
 var _thunder_timer: float = 0.0
 var _low_hp: bool = false
 var _bg_muted: bool = false
 var _pre_bg_master_mute: bool = false
 
+static func spatial_voice_limit(mobile: bool) -> int:
+	return 6 if mobile else POOL_3D
+
+func _track_emitter(node: Node) -> void:
+	if node is AudioStreamPlayer or node is AudioStreamPlayer3D or node is AudioStreamPlayer2D:
+		_emitters.append(node)
+
+func _forget_emitter(node: Node) -> void:
+	if node is AudioStreamPlayer or node is AudioStreamPlayer3D or node is AudioStreamPlayer2D:
+		_emitters.erase(node)
+
+## Count existing music, ambience and UI when admitting a new transient.
+func has_voice_room() -> bool:
+	if _emitters.size() < _voice_limit:
+		return true
+	var active := 0
+	for emitter in _emitters:
+		if emitter.playing:
+			active += 1
+			if active >= _voice_limit:
+				return false
+	return true
+
 func _ready() -> void:
+	for kind in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
+		for emitter in get_tree().root.find_children("*", kind, true, false):
+			_track_emitter(emitter)
+	get_tree().node_added.connect(_track_emitter)
+	get_tree().node_removed.connect(_forget_emitter)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# The layout includes an unused legacy spelling alongside Ambient.
 	var legacy_bus := AudioServer.get_bus_index(&"Ambience")
@@ -100,7 +130,6 @@ func _ready() -> void:
 	_breath.volume_db = -6.0
 	EventBus.weather_changed.connect(_on_weather)
 	EventBus.player_health_changed.connect(_on_player_health)
-	EventBus.player_state_changed.connect(func(s: int) -> void: _last_state = s)
 	EventBus.flashlight_state_changed.connect(_on_flashlight_toggled)
 	EventBus.light_disrupted.connect(func() -> void: _one_shot(_gen_glitch(), -8.0, &"Environment"))
 	EventBus.player_detected.connect(func(_id: StringName) -> void: _one_shot(_gen_growl(), -12.0, &"Combat"))
@@ -143,13 +172,23 @@ func _notification(what: int) -> void:
 			AudioServer.set_bus_mute(0, _pre_bg_master_mute)
 			_bg_muted = false
 
-func _exit_tree() -> void:
-	if _bg_muted:
-		AudioServer.set_bus_mute(0, _pre_bg_master_mute)
-		_bg_muted = false
+func prepare_audio_shutdown() -> void:
+	process_mode = Node.PROCESS_MODE_DISABLED
 	if _reverb_tween != null and _reverb_tween.is_valid():
 		_reverb_tween.kill()
 	_reverb_tween = null
+	if _rain_fade != null:
+		_rain_fade.kill()
+	_rain_fade = null
+
+func _exit_tree() -> void:
+	get_tree().node_added.disconnect(_track_emitter)
+	get_tree().node_removed.disconnect(_forget_emitter)
+	_emitters.clear()
+	prepare_audio_shutdown()
+	if _bg_muted:
+		AudioServer.set_bus_mute(0, _pre_bg_master_mute)
+		_bg_muted = false
 	if EventBus != null:
 		if EventBus.weather_changed.is_connected(_on_weather):
 			EventBus.weather_changed.disconnect(_on_weather)
@@ -166,8 +205,8 @@ func _exit_tree() -> void:
 	_pool.clear()
 	_pool_3d.clear()
 
-static func _has_ui_sting(name: String) -> bool:
-	return ResourceLoader.exists("res://assets/audio/ui/ui_" + name + ".ogg")
+static func _has_ui_sting(sting_name: String) -> bool:
+	return ResourceLoader.exists("res://assets/audio/ui/ui_" + sting_name + ".ogg")
 
 const HURT_SFX := preload("res://assets/audio/sfx/sfx_hurt.ogg")
 const WIND_SFX := preload("res://assets/audio/sfx/amb_wind.ogg")
@@ -218,26 +257,32 @@ func play_sfx(stream: AudioStream, volume_db: float = 0.0, bus: StringName = &"S
 ## Positional one-shot. Every current caller is a combat sound (weapons, monster
 ## cues, hits, player hurt), so Combat is the default; pass &"Environment" for props. Returns the pooled player that took it.
 func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.0, bus: StringName = &"Combat") -> AudioStreamPlayer3D:
-	if stream == null or not is_inside_tree():
+	if stream == null or not is_inside_tree() or not has_voice_room():
 		return null
 	bus = _resolve_sfx_bus(bus)
 	if _world_sfx_is_recent(stream, bus):
 		return null
 	var player := _take_player_3d()
+	if player == null:
+		return null
 	player.stream = stream
-	player.volume_db = volume_db
+	var foley := bus == &"Environment" or bus == &"Footsteps"
+	player.volume_db = volume_db + (_foley_rng.randf_range(-1.5, 1.5) if foley else 0.0)
+	player.pitch_scale = _foley_rng.randf_range(0.95, 1.05) if foley else 1.0
 	player.bus = bus
 	player.global_position = position
 	player.play()
 	return player
 
-## A free player of the pool (A3). It grows one player at a time up to POOL_3D; with every one busy the next in turn is cut off.
+## A free player of the pool (A3). It grows one player at a time to the platform limit. Busy voices finish their tails.
 func _take_player_3d() -> AudioStreamPlayer3D:
 	for pooled in _pool_3d:
 		if not pooled.playing:
 			return pooled
-	if _pool_3d.size() < POOL_3D:
+	if _pool_3d.size() < _spatial_limit:
 		var fresh := AudioStreamPlayer3D.new()
+		fresh.max_distance = 52.0
+		fresh.unit_size = 5.0
 		fresh.attenuation_filter_cutoff_hz = ATTEN_CUTOFF_HZ
 		fresh.attenuation_filter_db = ATTEN_FILTER_DB
 		add_child(fresh)
@@ -246,8 +291,7 @@ func _take_player_3d() -> AudioStreamPlayer3D:
 				fresh.stream = null)
 		_pool_3d.append(fresh)
 		return fresh
-	_next_3d = (_next_3d + 1) % POOL_3D
-	return _pool_3d[_next_3d]
+	return null
 
 func _setup_reverb() -> void:
 	for bus in REVERB_BUSES:
@@ -331,14 +375,9 @@ func _make_player(bus: StringName = &"SFX") -> AudioStreamPlayer:
 	return p
 
 func _process(delta: float) -> void:
+	delta = clampf(delta, 0.0, 0.05)
 	if not GameManager.is_playing():
 		return
-	var moving := (_last_state == 1 or _last_state == 2)
-	if moving:
-		_step_timer -= delta
-		if _step_timer <= 0.0:
-			_step_timer = 0.32 if _last_state == 1 else 0.22
-			_one_shot(_gen_step(), -14.0, &"Footsteps")
 	if _thunder_timer > 0.0:
 		_thunder_timer -= delta
 		if _thunder_timer <= 0.0:
@@ -349,14 +388,18 @@ func _process(delta: float) -> void:
 			_thunder_timer = randf_range(6.0, 14.0)
 
 func _on_weather(_w: int, _name: String, _fog: float, rain: float) -> void:
-	_rain.volume_db = linear_to_db(clampf(rain, 0.0, 1.0)) - 12.0
+	if _rain_fade != null:
+		_rain_fade.kill()
+	_rain_fade = create_tween()
+	var target_db := maxf(-80.0, linear_to_db(clampf(rain, 0.0001, 1.0)) - 12.0)
+	_rain_fade.tween_property(_rain, "volume_db", target_db, 0.6)
 	if _w == 3:
 		_thunder_timer = randf_range(2.0, 6.0)
 	else:
 		_thunder_timer = 0.0
 
 func _one_shot(stream: AudioStream, vol: float, bus: StringName) -> void:
-	if stream == null:
+	if stream == null or not has_voice_room():
 		return
 	bus = _resolve_sfx_bus(bus)
 	for p in _pool:
@@ -364,7 +407,9 @@ func _one_shot(stream: AudioStream, vol: float, bus: StringName) -> void:
 			if _world_sfx_is_recent(stream, bus):
 				return
 			p.stream = stream
-			p.volume_db = vol
+			var foley := bus == &"Environment" or bus == &"Footsteps"
+			p.volume_db = vol + (_foley_rng.randf_range(-1.5, 1.5) if foley else 0.0)
+			p.pitch_scale = _foley_rng.randf_range(0.95, 1.05) if foley else 1.0
 			p.bus = bus
 			p.play()
 			return

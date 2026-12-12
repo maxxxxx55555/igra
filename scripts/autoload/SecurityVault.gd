@@ -9,7 +9,20 @@ const SAVE := "user://last_streetlight.vault"
 const KEY_DIR := "user://last_streetlight.keys"
 const KEY_FILE := KEY_DIR + "/master"
 const MANIFEST := "res://data/integrity_manifest.json"
-const APP_PEPPER := "TLS_2026_NA_SODIUM_ARC_9F3A7C1E"
+const _PEPPER_MASKED: Array[int] = [14, 1, 39, 64, 52, 25, 226, 205, 189, 219, 253, 248, 29, 62, 92, 74, 127, 144, 155, 174, 196, 250, 255, 114, 52, 86, 77, 0, 157, 240, 173]
+const MAX_WALLET_RECEIPTS := 64
+const MAX_IAP_TOKEN_HISTORY := 64
+const MAX_WALL_CLOCK_UTC: int = 253402300799
+const CLOCK_JUMP_SLACK_SEC: int = 120
+const UPGRADE_MASK_KEY: StringName = &"upgrade_owned_mask"
+const CLOCK_WATERMARK_KEY := "clock_watermark_utc"
+const IAP_TOKENS_KEY := "claimed_iap_tokens"
+const PROFILE_SCHEMA: int = 1
+const PROFILE_FIELDS := [
+	"schema", "coins", "skill_points", "streak_days", "unlocked_skills",
+	"completed_districts", "settings", "vault_ints", "vault_floats", "bonus_ledger",
+	"wallet_paid", "claimed_iap_tokens", "clock_watermark_utc",
+]
 const LIMIT := 4 * 1024 * 1024
 const HEADER := 36 # LSV1, 16-byte salt, 16-byte IV
 const TAG := 32
@@ -27,10 +40,18 @@ var _shadow: Dictionary[StringName, PackedByteArray] = {}
 var _dynamic_int_keys: Dictionary[StringName, bool] = {}
 var _dynamic_float_keys: Dictionary[StringName, bool] = {}
 var _cached_save: Dictionary = {}
+var _iap_tokens: Array[String] = []
+var _clock_watermark_utc: int = 0
+var _clock_session_start_utc: int = 0
+var _clock_session_start_ticks_ms: int = 0
+var _clock_last_ticks_ms: int = 0
 
 
 func _init() -> void:
 	_cached_save = default_save()
+	_clock_session_start_utc = maxi(0, int(Time.get_unix_time_from_system()))
+	_clock_session_start_ticks_ms = Time.get_ticks_msec()
+	_clock_last_ticks_ms = _clock_session_start_ticks_ms
 	_session = _crypto.generate_random_bytes(32)
 	if _session.size() != 32:
 		push_error("SecurityVault could not initialize the memory guard.")
@@ -78,35 +99,56 @@ func _write(path: String, data: PackedByteArray) -> Error:
 	file.flush()
 	var error := file.get_error()
 	file.close()
-	if not stored and error == OK:
+	if error != OK:
+		return error
+	# A buffered write can appear successful until flush or close hits ENOSPC.
+	if not stored or _read(path, data.size()) != data:
 		return ERR_FILE_CANT_WRITE
-	return error
-
-
-func _temporary(prefix: String) -> String:
-	var nonce := _crypto.generate_random_bytes(16)
-	return prefix + "." + nonce.hex_encode() if nonce.size() == 16 else ""
+	return OK
 
 
 func _master(create: bool) -> PackedByteArray:
-	var abs_key_dir := _abs(KEY_DIR)
-	if DirAccess.dir_exists_absolute(abs_key_dir) or not create or FileAccess.file_exists(SAVE):
-		return _read(KEY_FILE, 32)
-	var staging := _temporary(KEY_DIR)
-	var abs_staging := _abs(staging)
-	var secret := _crypto.generate_random_bytes(32)
-	if staging.is_empty() or secret.size() != 32 or DirAccess.make_dir_recursive_absolute(abs_staging) != OK:
+	# A first run can legitimately find the key directory already present but
+	# empty: the launcher guard pre-creates the profile skeleton, and a crash
+	# between mkdir and the key write leaves the same shape. Minting must key
+	# off the key FILE, never off the directory, or every later save is refused.
+	var existing := _read(KEY_FILE, 32)
+	if existing.size() == 32:
+		return existing
+	# A missing key over an existing checkpoint is data loss or tampering: never
+	# mint a replacement, the caller turns this into a rejected save.
+	if not create or FileAccess.file_exists(SAVE) or has_checkpoint(SAVE):
 		return PackedByteArray()
-	if _write(staging + "/master", secret) == OK:
-		if DirAccess.rename_absolute(abs_staging, abs_key_dir) == OK:
-			return secret
-	DirAccess.remove_absolute(_abs(staging + "/master"))
-	DirAccess.remove_absolute(abs_staging)
-	return _read(KEY_FILE, 32)
+	var abs_key_dir := _abs(KEY_DIR)
+	if DirAccess.make_dir_recursive_absolute(abs_key_dir) != OK and not DirAccess.dir_exists_absolute(abs_key_dir):
+		return PackedByteArray()
+	var secret := _crypto.generate_random_bytes(32)
+	if secret.size() != 32:
+		return PackedByteArray()
+	# Write-then-rename inside the directory so a torn write can never leave a
+	# half key behind, and a concurrent process simply reads the winner.
+	var staged := KEY_FILE + ".tmp"
+	if _write(staged, secret) != OK:
+		DirAccess.remove_absolute(_abs(staged))
+		return PackedByteArray()
+	if DirAccess.rename_absolute(_abs(staged), _abs(KEY_FILE)) != OK:
+		DirAccess.remove_absolute(_abs(staged))
+		return _read(KEY_FILE, 32)
+	return secret
+
+
+static func _pepper_bytes() -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(_PEPPER_MASKED.size())
+	for i: int in _PEPPER_MASKED.size():
+		out[i] = _PEPPER_MASKED[i] ^ (0x5A ^ ((i * 23) & 0xFF))
+	return out
 
 
 func _subkey(master: PackedByteArray, salt: PackedByteArray, purpose: String) -> PackedByteArray:
-	var context := (APP_PEPPER + ":" + purpose).to_utf8_buffer() + salt
+	var context := _pepper_bytes()
+	context.append_array((":" + purpose).to_utf8_buffer())
+	context.append_array(salt)
 	return _mac(master, context)
 
 
@@ -121,6 +163,7 @@ func _aes(data: PackedByteArray, key: PackedByteArray, iv: PackedByteArray, mode
 
 func default_save() -> Dictionary:
 	return {
+		"schema": PROFILE_SCHEMA,
 		"coins": 0,
 		"skill_points": 0,
 		"unlocked_skills": [],
@@ -133,7 +176,7 @@ func default_save() -> Dictionary:
 
 
 func _is_allowed_int_key(key: StringName) -> bool:
-	if CORE_INT_KEYS.has(key):
+	if CORE_INT_KEYS.has(key) or key == UPGRADE_MASK_KEY:
 		return true
 	var s := String(key)
 	return s.begins_with("runtime_") or s.begins_with("district_") or s.begins_with("fog_")
@@ -168,8 +211,12 @@ func _plain_value(value: Variant, depth: int) -> bool:
 
 
 func _valid_save(data: Dictionary) -> bool:
-	if data.size() < 6 or data.size() > 9:
+	var schema: Variant = data.get("schema")
+	if not schema is int or schema != PROFILE_SCHEMA:
 		return false
+	for key: Variant in data:
+		if not key is String or key not in PROFILE_FIELDS:
+			return false
 	for key: String in ["coins", "skill_points", "streak_days"]:
 		if typeof(data.get(key)) != TYPE_INT or data[key] < 0 or data[key] > 999999:
 			return false
@@ -182,15 +229,53 @@ func _valid_save(data: Dictionary) -> bool:
 		return false
 	if data.has("vault_floats") and typeof(data["vault_floats"]) != TYPE_DICTIONARY:
 		return false
+	for key: Variant in data.get("vault_ints", {}):
+		if not key is String or not _is_allowed_int_key(StringName(key)) or not data.vault_ints[key] is int:
+			return false
+		var ival: int = int(data.vault_ints[key])
+		if key == String(UPGRADE_MASK_KEY) and (ival < 0 or ival > 255):
+			return false
+		if ival < 0 or ival > 999999:
+			return false
 	for key: Variant in data.get("vault_floats", {}):
+		if not key is String or not _is_allowed_float_key(StringName(key)):
+			return false
 		var value: Variant = data.vault_floats[key]
 		if not (value is float or value is int) or not is_finite(float(value)):
 			return false
-		if CORE_FLOAT_KEYS.has(StringName(key)) and (value < 0.0 or value > 100.0):
+		var fval: float = float(value)
+		if absf(fval) > 1.0e9:
+			return false
+		if CORE_FLOAT_KEYS.has(StringName(key)) and (fval < 0.0 or fval > 100.0):
 			return false
 	if data.has("bonus_ledger") and not _valid_bonus_ledger(data.bonus_ledger):
 		return false
+	if data.has(CLOCK_WATERMARK_KEY):
+		var wm: Variant = data.get(CLOCK_WATERMARK_KEY)
+		if typeof(wm) != TYPE_INT or int(wm) < 0 or int(wm) > MAX_WALL_CLOCK_UTC:
+			return false
+	if data.has(IAP_TOKENS_KEY) and not _valid_iap_tokens(data.get(IAP_TOKENS_KEY)):
+		return false
+	var receipts: Variant = data.get("wallet_paid", [])
+	if not receipts is Array or receipts.size() > MAX_WALLET_RECEIPTS:
+		return false
+	var seen := {}
+	for key: Variant in receipts:
+		if not key is String or key.is_empty() or key.length() > 40 or seen.has(key):
+			return false
+		seen[key] = true
 	return _plain_value(data, 0)
+
+
+func _valid_iap_tokens(raw: Variant) -> bool:
+	if not raw is Array or (raw as Array).size() > MAX_IAP_TOKEN_HISTORY:
+		return false
+	var seen := {}
+	for entry: Variant in (raw as Array):
+		if not _is_hex_id(entry, 64) or seen.has(entry):
+			return false
+		seen[entry] = true
+	return true
 
 
 func _valid_bonus_ledger(value: Variant) -> bool:
@@ -248,7 +333,7 @@ func _is_hex_id(value: Variant, length: int) -> bool:
 
 
 func bonus_ledger() -> Dictionary:
-	return (_cached_save.get("bonus_ledger", {}) as Dictionary).duplicate()
+	return (_cached_save.get("bonus_ledger", {}) as Dictionary).duplicate(true)
 
 
 ## Reauthenticate the stored ledger without restoring an older snapshot of live guards.
@@ -260,14 +345,17 @@ func _ledger_matches_disk() -> bool:
 	var verified := _read_save()
 	if save_rejected:
 		return false
-	if verified.get("bonus_ledger", {}) != _cached_save.get("bonus_ledger", {}):
+	if verified.get("bonus_ledger", {}) != _cached_save.get("bonus_ledger", {}) \
+		or verified.get("wallet_paid", []) != _cached_save.get("wallet_paid", []) \
+		or verified.get(IAP_TOKENS_KEY, []) != _cached_save.get(IAP_TOKENS_KEY, []) \
+		or int(verified.get(CLOCK_WATERMARK_KEY, 0)) != int(_cached_save.get(CLOCK_WATERMARK_KEY, 0)):
 		_reject_save()
 		return false
 	return true
 
 
 func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
-	if save_rejected or (_cached_save.has("bonus_ledger") and not _ledger_matches_disk()):
+	if save_rejected or ((has_checkpoint(SAVE) or FileAccess.file_exists(SAVE)) and not _ledger_matches_disk()):
 		return ERR_FILE_CORRUPT
 	var payload := _cached_save.duplicate(true)
 	payload["coins"] = get_guarded_int(WALLET_BALANCE_KEY, get_guarded_int(&"coins"))
@@ -278,12 +366,27 @@ func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
 	for k: StringName in _dynamic_int_keys:
 		v_ints[String(k)] = get_guarded_int(k)
 	var v_floats: Dictionary = {}
+	for k: Variant in vitals:
+		var fk := StringName(String(k))
+		if not _is_allowed_float_key(fk):
+			return ERR_INVALID_DATA
+		var rv: Variant = vitals[k]
+		if not (rv is float or rv is int) or not is_finite(float(rv)):
+			return ERR_INVALID_DATA
+		var fv := float(rv)
+		if CORE_FLOAT_KEYS.has(fk) and (fv < 0.0 or fv > 100.0):
+			return ERR_INVALID_DATA
 	for k: StringName in CORE_FLOAT_KEYS:
 		v_floats[String(k)] = vitals.get(String(k), get_guarded_float(k))
 	for k: StringName in _dynamic_float_keys:
 		v_floats[String(k)] = get_guarded_float(k)
 	payload["vault_ints"] = v_ints
 	payload["vault_floats"] = v_floats
+	var wm := maxi(_clock_watermark_utc, int(payload.get(CLOCK_WATERMARK_KEY, 0)))
+	var bl: Variant = payload.get("bonus_ledger", {})
+	if bl is Dictionary:
+		wm = maxi(wm, int((bl as Dictionary).get("max_seen_utc", 0)))
+	payload[CLOCK_WATERMARK_KEY] = wm
 	if not _valid_save(payload):
 		return ERR_INVALID_DATA
 	var plain := var_to_bytes(payload)
@@ -292,6 +395,9 @@ func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
 	var error := OK if write_checkpoint(SAVE, plain) else ERR_FILE_CANT_WRITE
 	if error == OK:
 		_cached_save = payload.duplicate(true)
+		_clock_watermark_utc = wm
+		if payload.has(IAP_TOKENS_KEY) and _valid_iap_tokens(payload[IAP_TOKENS_KEY]):
+			_sync_iap_token_cache(payload[IAP_TOKENS_KEY])
 		if data.has("coins"):
 			set_guarded_int(WALLET_BALANCE_KEY, int(payload.coins))
 		for k: StringName in CORE_INT_KEYS:
@@ -303,6 +409,79 @@ func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
 	return error
 
 
+func _sync_iap_token_cache(raw: Variant) -> void:
+	_iap_tokens.clear()
+	if not raw is Array:
+		return
+	for item: Variant in (raw as Array):
+		if _is_hex_id(item, 64) and not _iap_tokens.has(String(item)):
+			_iap_tokens.append(String(item))
+	if _iap_tokens.size() > MAX_IAP_TOKEN_HISTORY:
+		_iap_tokens = _iap_tokens.slice(_iap_tokens.size() - MAX_IAP_TOKEN_HISTORY)
+
+
+func has_claimed_iap_token(token_hash: String) -> bool:
+	if not _is_hex_id(token_hash, 64):
+		return false
+	if _iap_tokens.has(token_hash):
+		return true
+	var cached: Variant = _cached_save.get(IAP_TOKENS_KEY, [])
+	return cached is Array and (cached as Array).has(token_hash)
+
+
+func claimed_iap_tokens() -> Array[String]:
+	return _iap_tokens.duplicate()
+
+
+func claim_iap_token(token_hash: String, data: Dictionary = {}) -> Error:
+	if not _is_hex_id(token_hash, 64):
+		return ERR_INVALID_DATA
+	if has_claimed_iap_token(token_hash):
+		_warn(&"iap_replay")
+		return ERR_ALREADY_EXISTS
+	var next_tokens: Array[String] = _iap_tokens.duplicate()
+	next_tokens.append(token_hash)
+	if next_tokens.size() > MAX_IAP_TOKEN_HISTORY:
+		next_tokens = next_tokens.slice(next_tokens.size() - MAX_IAP_TOKEN_HISTORY)
+	var merged := data.duplicate(true)
+	merged[IAP_TOKENS_KEY] = next_tokens
+	var err := save_game(merged)
+	if err == OK:
+		_iap_tokens = next_tokens
+	return err
+
+
+func clock_watermark_utc() -> int:
+	var bl: Variant = _cached_save.get("bonus_ledger", {})
+	var bl_max: int = int((bl as Dictionary).get("max_seen_utc", 0)) if bl is Dictionary else 0
+	return maxi(_clock_watermark_utc, bl_max)
+
+
+func check_clock(wall_utc: int, ticks_ms: int = -1) -> bool:
+	var now_ticks: int = Time.get_ticks_msec() if ticks_ms < 0 else ticks_ms
+	var wm := clock_watermark_utc()
+	if wall_utc <= 0 or wall_utc > MAX_WALL_CLOCK_UTC or now_ticks < _clock_last_ticks_ms:
+		_warn(&"clock_tamper")
+		return false
+	if wm > 0 and wall_utc < wm:
+		_warn(&"clock_tamper")
+		return false
+	if _clock_session_start_utc > 0 and _clock_session_start_ticks_ms >= 0:
+		var elapsed_sec: int = maxi(0, (now_ticks - _clock_session_start_ticks_ms) / 1000)
+		var expected_utc: int = _clock_session_start_utc + elapsed_sec
+		if absi(wall_utc - expected_utc) > CLOCK_JUMP_SLACK_SEC:
+			_warn(&"clock_tamper")
+			return false
+	_clock_last_ticks_ms = now_ticks
+	_clock_watermark_utc = maxi(_clock_watermark_utc, wall_utc)
+	return true
+
+
+func advance_clock_watermark(wall_utc: int) -> void:
+	if wall_utc > _clock_watermark_utc and wall_utc <= MAX_WALL_CLOCK_UTC:
+		_clock_watermark_utc = wall_utc
+
+
 func _reject_save() -> Dictionary:
 	last_load_error = ERR_FILE_CORRUPT
 	save_rejected = true
@@ -310,19 +489,25 @@ func _reject_save() -> Dictionary:
 	return default_save()
 
 
+func _decode_profile(plain: PackedByteArray) -> Dictionary:
+	# The payload is decoded only after authenticating the enclosing record.
+	if plain.size() < 8 or plain.decode_u32(0) != TYPE_DICTIONARY:
+		return {}
+	var decoded: Variant = bytes_to_var(plain)
+	if not decoded is Dictionary:
+		return {}
+	# Profiles written before the schema field are migrated only after MAC verification.
+	if not decoded.has("schema"):
+		decoded["schema"] = PROFILE_SCHEMA
+	return decoded if _valid_save(decoded) else {}
+
+
 func _read_save() -> Dictionary:
 	last_load_error = OK
 	if has_checkpoint(SAVE):
-		for rank in CHECKPOINT_DEPTH + 1:
-			var recovered := _checkpoint_bytes(SAVE, rank)
-			if recovered.is_empty():
-				continue
-			var value: Variant = bytes_to_var(recovered)
-			if value is Dictionary and _valid_save(value):
-				if rank > 0:
-					_warn(&"save_backup_recovered")
-				return value
-		return _reject_save()
+		# Only the current profile can establish which receipts were already paid.
+		var current := _decode_profile(_checkpoint_bytes(SAVE, 0))
+		return _reject_save() if current.is_empty() else current
 	if not FileAccess.file_exists(SAVE):
 		last_load_error = ERR_FILE_NOT_FOUND
 		return default_save()
@@ -353,10 +538,8 @@ func _read_save() -> Dictionary:
 		if plain[index] != padding:
 			return _reject_save()
 	plain.resize(count - padding)
-	var decoded: Variant = bytes_to_var(plain)
-	if typeof(decoded) != TYPE_DICTIONARY or not _valid_save(decoded):
-		return _reject_save()
-	return decoded
+	var decoded := _decode_profile(plain)
+	return _reject_save() if decoded.is_empty() else decoded
 
 
 func load_game() -> Dictionary:
@@ -384,6 +567,17 @@ func load_game() -> Dictionary:
 			if _is_allowed_float_key(key_sn) and (typeof(v_floats[k]) == TYPE_FLOAT or typeof(v_floats[k]) == TYPE_INT):
 				set_guarded_float(key_sn, float(v_floats[k]))
 	_cached_save = loaded.duplicate(true)
+	if loaded.has(IAP_TOKENS_KEY):
+		_sync_iap_token_cache(loaded[IAP_TOKENS_KEY])
+	else:
+		var legacy_billing: Variant = (loaded.get("settings", {}) as Dictionary).get("billing", {})
+		if legacy_billing is Dictionary:
+			_sync_iap_token_cache((legacy_billing as Dictionary).get("claimed_iap_tokens", []))
+		else:
+			_iap_tokens.clear()
+	var bl_loaded: Variant = loaded.get("bonus_ledger", {})
+	var bl_utc: int = int((bl_loaded as Dictionary).get("max_seen_utc", 0)) if bl_loaded is Dictionary else 0
+	_clock_watermark_utc = maxi(int(loaded.get(CLOCK_WATERMARK_KEY, 0)), bl_utc)
 	return loaded
 
 
@@ -396,6 +590,8 @@ func set_guarded_int(key: StringName, val: int) -> void:
 	var safe_val: int = clampi(val, 0, 999999)
 	if key == &"coins" or key == &"skill_points":
 		safe_val = clampi(val, 0, 999)
+	elif key == UPGRADE_MASK_KEY:
+		safe_val = clampi(val, 0, 255)
 	var bits := PackedByteArray()
 	bits.resize(8)
 	bits.encode_s64(0, safe_val)
@@ -546,8 +742,9 @@ const CHECKPOINT_MAGIC := "TLS2"
 const CHECKPOINT_DEPTH := 3
 
 func _checkpoint_path_ok(path: String) -> bool:
-	var name := path.trim_prefix("user://")
-	return name != path and not name.is_empty() and not name.begins_with("/") and not name.contains(":") and not name.contains("..") and not name.contains("\\")
+	var filename := path.trim_prefix("user://")
+	return filename != path and not filename.is_empty() and filename != "." and not filename.contains("/") \
+		and not filename.contains(":") and not filename.contains("..") and not filename.contains("\\")
 
 func _anchor_path(path: String) -> String:
 	return KEY_DIR + "/" + path.sha256_text()
@@ -573,6 +770,8 @@ func _anchor(path: String, master: PackedByteArray) -> Dictionary:
 	return state
 
 func _sha(data: PackedByteArray) -> String:
+	if data.is_empty():
+		return ""
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_SHA256)
 	ctx.update(data)
@@ -593,6 +792,28 @@ func _crypt_checkpoint(data: PackedByteArray, master: PackedByteArray, nonce: Pa
 		result[i] ^= stream[i]
 	return result
 
+func _is_truncated_primary(path: String, raw: PackedByteArray) -> bool:
+	if not FileAccess.file_exists(path) or raw.is_empty() or raw.size() <= 28 + TAG:
+		return true
+	if path == SAVE:
+		var mirror := _read(path + ".mirror", LIMIT + 60)
+		if mirror.size() > raw.size() and mirror.slice(0, raw.size()) == raw:
+			return true
+	return false
+
+
+func _verify_checkpoint_blob(path: String, master: PackedByteArray, raw: PackedByteArray, expected_counter: int, expected_digest: String = "") -> bool:
+	if raw.size() <= 28 + TAG or raw.slice(0, 4).get_string_from_ascii() != CHECKPOINT_MAGIC:
+		return false
+	if not expected_digest.is_empty() and _sha(raw) != expected_digest:
+		return false
+	if raw.decode_s64(4) != expected_counter:
+		return false
+	var body := raw.slice(0, raw.size() - TAG)
+	var expected := _mac(_subkey(master, path.to_utf8_buffer(), "checkpoint/sign"), body)
+	return _crypto.constant_time_compare(expected, raw.slice(body.size()))
+
+
 func _checkpoint_bytes(path: String, rank: int) -> PackedByteArray:
 	if not _checkpoint_path_ok(path) or rank < 0 or rank > CHECKPOINT_DEPTH:
 		return PackedByteArray()
@@ -605,10 +826,23 @@ func _checkpoint_bytes(path: String, rank: int) -> PackedByteArray:
 	var heads: Array = state.heads
 	var suffix := "" if rank == 0 else (".bak" if rank == 1 else ".bak%d" % rank)
 	var raw := _read(path + suffix, LIMIT + 60)
-	if rank == 0 and FileAccess.file_exists(path + ".tmp"):
+	if rank == 0 and (raw.is_empty() or _sha(raw) != heads[0]):
+		# Auto-recover ONLY when primary was missing or truncated mid-write.
+		# A full-sized edited/corrupted payload must never bypass HMAC rejection.
+		if not _is_truncated_primary(path, raw):
+			return PackedByteArray()
 		var staged := _read(path + ".tmp", LIMIT + 60)
 		if not staged.is_empty() and _sha(staged) == heads[0]:
 			raw = staged
+		else:
+			var recovered := false
+			if path == SAVE:
+				var mirror := _read(path + ".mirror", LIMIT + 60)
+				if not mirror.is_empty() and _sha(mirror) == heads[0]:
+					raw = mirror
+					recovered = true
+			if not recovered and heads.size() > 1:
+				return _checkpoint_bytes(path, 1)
 	if raw.size() <= 28 + TAG or raw.slice(0, 4).get_string_from_ascii() != CHECKPOINT_MAGIC:
 		return PackedByteArray()
 	var digest := _sha(raw)
@@ -653,6 +887,12 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 		if _sha(_read(path + ".tmp", LIMIT + 60)) == state.heads[0] and DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path)) != OK:
 			return false
 	if _write(path + ".tmp", body) != OK:
+		if FileAccess.file_exists(path + ".tmp"):
+			DirAccess.remove_absolute(_abs(path + ".tmp"))
+		return false
+	var staged_digest := _sha(body)
+	if not _verify_checkpoint_blob(path, master, _read(path + ".tmp", LIMIT + 60), count, staged_digest):
+		DirAccess.remove_absolute(_abs(path + ".tmp"))
 		return false
 	var heads: Array = state.heads.duplicate()
 	if not heads.is_empty() and FileAccess.file_exists(path) and _sha(_read(path, LIMIT + 60)) == heads[0]:
@@ -661,7 +901,7 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 			var destination := path + (".bak" if i == 1 else ".bak%d" % i)
 			if FileAccess.file_exists(source) and DirAccess.copy_absolute(_abs(source), _abs(destination)) != OK:
 				return false
-	heads.push_front(_sha(body))
+	heads.push_front(staged_digest)
 	heads.resize(mini(heads.size(), CHECKPOINT_DEPTH + 1))
 	var record := var_to_bytes({"count":count, "heads":heads})
 	var anchor_file := _anchor_path(path)
@@ -669,8 +909,16 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 		return false
 	if DirAccess.rename_absolute(_abs(anchor_file + ".tmp"), _abs(anchor_file)) != OK:
 		return false
-	# At this point the pending file is committed and also readable after a crash.
-	DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path))
+	# At this point the pending file is verified & committed; promote .tmp to live.
+	if DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path)) != OK:
+		return false
+	if path == SAVE:
+		# The anchor already committed this body. A failed mirror write leaves
+		# the committed primary or staging file authoritative.
+		var mirror := path + ".mirror"
+		if _write(mirror + ".tmp", body) == OK:
+			DirAccess.rename_absolute(_abs(mirror + ".tmp"), _abs(mirror))
+		DirAccess.remove_absolute(_abs(mirror + ".tmp"))
 	return true
 
 

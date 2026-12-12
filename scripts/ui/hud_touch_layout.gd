@@ -13,10 +13,19 @@ static func is_mobile() -> bool:
 
 static func pixel_ratio(viewport: Viewport) -> float:
 	var window := viewport.get_window()
+	# A headless DisplayServer starts at 64x64 regardless of the requested
+	# logical canvas. Never inflate all targets by ten on the dummy window.
+	if window.size.x < 320:
+		return 1.0
 	return maxf(float(window.size.x) / maxf(1.0, viewport.get_visible_rect().size.x), 0.1)
 
 static func arrange(cluster: Control, row_limit: float, factor: float = 1.0) -> Vector2:
-	var target := Vector2.ONE * ceilf(56.0 / (pixel_ratio(cluster.get_viewport()) * factor)) if is_mobile() else Vector2.ZERO
+	var target := Vector2.ZERO
+	if is_mobile():
+		var scale_factor := maxf(0.1, factor)
+		var touch_floor := maxf(UiScale.min_touch(), 56.0 / pixel_ratio(cluster.get_viewport()))
+		target = Vector2.ONE * ceilf(touch_floor / scale_factor)
+	var gap := maxf(GAP, ceilf(8.0 / maxf(0.1, factor)))
 	var extent := Vector2.ZERO
 	var right: float = EDGE
 	var bottom_height: float = 0.0
@@ -30,7 +39,7 @@ static func arrange(cluster: Control, row_limit: float, factor: float = 1.0) -> 
 		_place(button, right, EDGE, size_)
 		extent.x = maxf(extent.x, right + size_.x)
 		bottom_height = maxf(bottom_height, size_.y)
-		right += size_.x + GAP
+		right += size_.x + gap
 	var above: float = EDGE + bottom_height + 16.0
 	var interact := cluster.get_node_or_null("BtnInteract") as Button
 	if interact != null:
@@ -47,14 +56,14 @@ static func arrange(cluster: Control, row_limit: float, factor: float = 1.0) -> 
 			continue
 		var size_: Vector2 = button.get_combined_minimum_size().max(target)
 		if right > EDGE and right + size_.x > row_limit:
-			above += row_height + GAP
+			above += row_height + gap
 			right = EDGE
 			row_height = 0.0
 		_place(button, right, above, size_)
 		extent.x = maxf(extent.x, right + size_.x)
 		extent.y = maxf(extent.y, above + size_.y)
 		row_height = maxf(row_height, size_.y)
-		right += size_.x + GAP
+		right += size_.x + gap
 	return extent
 
 static func _place(button: Button, right: float, bottom: float, size_: Vector2) -> void:

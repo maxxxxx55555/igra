@@ -1,4 +1,6 @@
 extends Node
+
+const _DailyChallenges := preload("res://scripts/systems/daily_challenge_manager.gd")
 ## Runner of the rc15 closeout gate (see _closeout_check.gd). Prints one line per check and
 ## "[closeout] DONE checks=N fails=M"; exits 1 when anything failed.
 
@@ -1207,7 +1209,7 @@ func _check_daily() -> void:
 	var table := {1: 1.0, 2: 1.0, 3: 1.5, 4: 1.5, 5: 2.0, 6: 2.0, 7: 3.0, 30: 3.0}
 	var ok := true
 	for days in table:
-		ok = ok and m.streak_multiplier(days) == table[days]
+		ok = ok and _DailyChallenges.streak_multiplier(days) == table[days]
 	_ok(ok, "DL2 the streak multiplier is x1.5 / x2 / x3 at 3 / 5 / 7 days")
 	var streak_before: int = SaveSystem._daily_streak
 	var last_before: int = SaveSystem._last_daily_time
@@ -1351,13 +1353,22 @@ func _check_shop() -> void:
 	CoinWallet.spend_clamped(CoinWallet.get_coins())
 	screens.show_screen("Shop")
 	await get_tree().process_frame
-	var grid := screens.find_child("ShopGrid", true, false) as GridContainer
+	var tabs := screens.find_child("ShopTabs", true, false) as Control
+	_ok(tabs != null and tabs.get_child_count() == 3, "SH1 the Shop carries three tabs (%s)" % ("none" if tabs == null else str(tabs.get_child_count())))
 	var want := 0
 	for kind in [ShopItem.Kind.UPGRADE, ShopItem.Kind.SKIN, ShopItem.Kind.BUNDLE]:
 		want += ShopService.catalog_by_kind(kind).size()
-	var cards := grid.get_child_count() if grid != null else -1
-	_ok(want > 0 and cards == want, "SH1 the Shop card shows every catalog item (%d cards of %d)" % [cards, want])
-	if cards <= 0:
+	var cards := 0
+	for tab_index in range(3):
+		screens.call("_on_shop_tab", tab_index)
+		await get_tree().process_frame
+		var tab_grid := screens.find_child("ShopGrid", true, false) as GridContainer
+		cards += tab_grid.get_child_count() if tab_grid != null else 0
+	_ok(want > 0 and cards == want, "SH1 the three tabs show every catalog item (%d cards of %d)" % [cards, want])
+	screens.call("_on_shop_tab", 0)
+	await get_tree().process_frame
+	var grid := screens.find_child("ShopGrid", true, false) as GridContainer
+	if grid == null or grid.get_child_count() == 0:
 		return
 	await get_tree().process_frame
 	var close_button := ((screens.get("_screen_data") as Dictionary)["Shop"] as Dictionary)["close_btn"] as Button

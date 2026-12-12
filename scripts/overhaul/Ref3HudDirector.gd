@@ -71,7 +71,7 @@ static func arrange_ref3_stat_bars(hud_root: Node, viewport_size: Vector2, inset
 		return
 	var x0: float = inset.x + 24.0
 	var y0: float = inset.y + 14.0
-	var h: float = 132.0
+	var h: float = 58.0
 
 	top_left.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	top_left.position = Vector2(x0, y0)
@@ -98,7 +98,7 @@ static func arrange_ref3_stat_bars(hud_root: Node, viewport_size: Vector2, inset
 		backing.add_theme_stylebox_override("panel", sb)
 		backing.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		backing.position = Vector2(x0 - 10.0, y0 - 6.0)
-		backing.size = Vector2(210.0, h + 10.0)
+		backing.size = Vector2(210.0, h + 6.0)
 
 
 static func apply_circular_radar_style(mini_btn: Control, mini_canvas: Control, viewport_size: Vector2, inset: Vector4) -> float:

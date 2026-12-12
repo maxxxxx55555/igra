@@ -64,6 +64,13 @@ func _ready() -> void:
 	EventBus.district_stage_changed.connect(_on_stage_changed)
 	var dm := get_node_or_null("/root/DistrictManager")
 	var st: int = dm.get_stage(district_id) if dm else -1
+	var spot_node := get_node_or_null("SpotLight") as SpotLight3D
+	if spot_node != null:
+		spot_node.shadow_caster_mask = ShadowAndRestorationRig.ALL_CASTER_LAYERS
+	var glow_node := get_node_or_null("Glow") as OmniLight3D
+	if glow_node != null:
+		glow_node.shadow_enabled = false
+		glow_node.shadow_caster_mask = 0
 	# DistrictDressing already renders all the street cones as one MultiMesh.
 	if mesh_visible:
 		_build_cone()
@@ -111,7 +118,7 @@ func _process(delta: float) -> void:
 		_cone_timer -= delta
 		if _cone_timer <= 0.0:
 			_cone_timer = 0.5
-			_cone.visible = _on and _player_near()
+			_cone.visible = _on and _player_near() and int(SettingsManager.get_setting("graphics_tier", 2)) >= 2
 	if not _on or not lamp_flicker:
 		return
 	if _t < 0.0:
@@ -165,21 +172,24 @@ func _update_light(stage: int = -1) -> void:
 	spot.visible = _on
 	glow.visible = _on
 	if _on and stage >= 3:
-		spot.light_energy = 4.4 * _light_energy_mult
-		spot.spot_attenuation = 1.0
+		spot.light_energy = 9.5 * _light_energy_mult
+		spot.spot_attenuation = 0.90
+		spot.spot_angle = 56.0
+		glow.light_energy = 2.8 * _light_energy_mult
+		glow.omni_range = 12.0
+	elif _on and stage >= 2:
+		spot.light_energy = 7.2 * _light_energy_mult
+		spot.spot_attenuation = 1.15
+		spot.spot_angle = 52.0
 		glow.light_energy = 2.0 * _light_energy_mult
 		glow.omni_range = 10.0
-	elif _on and stage >= 2:
-		spot.light_energy = 3.2 * _light_energy_mult
-		spot.spot_attenuation = 1.5
-		glow.light_energy = 1.4 * _light_energy_mult
-		glow.omni_range = 8.0
 	elif _on:
-		# PARTIAL — tighter, weaker pool
-		spot.light_energy = 2.2 * _light_energy_mult
-		spot.spot_attenuation = 2.0
-		glow.light_energy = 0.8 * _light_energy_mult
-		glow.omni_range = 6.0
+		# PARTIAL — tighter, warmer pool
+		spot.light_energy = 4.6 * _light_energy_mult
+		spot.spot_attenuation = 1.45
+		spot.spot_angle = 46.0
+		glow.light_energy = 1.2 * _light_energy_mult
+		glow.omni_range = 7.5
 	else:
 		spot.light_energy = 0.0  # a lamp that is out gives no light: the LightLimiter leaves such a light off, whatever slot it would hold
 		glow.light_energy = 0.0

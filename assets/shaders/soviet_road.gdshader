@@ -16,7 +16,7 @@
 shader_type spatial;
 
 uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform vec3 tint = vec3(0.055, 0.057, 0.063);
+uniform vec3 tint = vec3(0.040, 0.043, 0.049);
 uniform float mean_lum = 0.04;
 uniform float detail : hint_range(0.0, 2.0) = 2.0;
 uniform float paint : hint_range(0.0, 1.0) = 0.0;
@@ -77,13 +77,16 @@ void vertex() {
 
 void fragment() {
 	float grain = dot(texture(tex, UV).rgb, vec3(0.3333)) / max(mean_lum, 0.001);
-	float g = clamp(grain, 0.3, 2.2);
+	// Dual-scale noise breaks repeating tile frequency across road and sidewalk strips.
+	float macro_var = vnoise(v_xz * 0.085 + vec2(31.4, 14.2));
+	float micro_var = vnoise(v_xz * 0.44 + vec2(7.1, 22.8));
+	float g = clamp(grain, 0.35, 2.15) * (0.86 + 0.28 * (macro_var * 0.6 + micro_var * 0.4));
 	vec3 c = tint * g;
 	float wet = 0.0;
 	float puddle = 0.0;
 	if (detail > 0.5) {
 		float blotch = vnoise(v_xz * 0.35);
-		c *= 0.78 + 0.5 * blotch;
+		c *= 0.80 + 0.46 * (blotch * 0.6 + macro_var * 0.4);
 		c = mix(c, tint_b * g, smoothstep(0.45, 0.62, vnoise(v_xz * 0.09 + vec2(21.0, 8.0))) * mix_b);
 		if (detail > 1.5) {
 			if (surface > 1.5) {
@@ -103,29 +106,31 @@ void fragment() {
 				c *= 0.92 + 0.16 * hash12(cell + 17.0);
 				vec2 seam = min(inside, 1.0 - inside) * 0.5;
 				float aa = fwidth(v_xz.x) + fwidth(v_xz.y);
-				c *= 1.0 - 0.32 * (1.0 - smoothstep(0.003 + aa, 0.009 + aa * 1.5, min(seam.x, seam.y))) / (1.0 + aa * 10.0);
+				c *= 1.0 - 0.34 * (1.0 - smoothstep(0.003 + aa, 0.009 + aa * 1.5, min(seam.x, seam.y))) / (1.0 + aa * 10.0);
 				c *= 1.0 - 0.22 * crack_net(v_xz, aa);
 			}
 			c *= 1.0 - 0.5 * paint * smoothstep(0.52, 0.62, vnoise(v_xz * 6.0 + vec2(2.0, 5.0)));
 		}
-		float sheet = vnoise(v_xz * 0.21 + vec2(11.0, 4.0));
-		wet = smoothstep(0.58, 0.76, sheet) * damp * (1.0 - paint);
-		puddle = smoothstep(0.76, 0.82, sheet) * smoothstep(0.25, 0.55, damp) * (1.0 - paint) * step(0.5, surface);
+		float sheet = vnoise(v_xz * 0.19 + vec2(11.0, 4.0)) * 0.65 + macro_var * 0.35;
+		wet = smoothstep(0.52, 0.72, sheet) * damp * (1.0 - paint);
+		puddle = smoothstep(0.72, 0.80, sheet) * smoothstep(0.22, 0.52, damp) * (1.0 - paint) * step(0.5, surface);
 		if (puddle > 0.001) {
-			vec2 rp = v_xz * 2.6 + vec2(0.13, 0.09) * TIME;
+			vec2 rp = v_xz * 1.4 + vec2(0.09, 0.06) * TIME;
 			float r0 = vnoise(rp);
-			vec3 tilt = vec3(vnoise(rp + vec2(0.4, 0.0)) - r0, 0.0, vnoise(rp + vec2(0.0, 0.4)) - r0) * 0.10 * puddle;
+			vec3 tilt = vec3(vnoise(rp + vec2(0.45, 0.0)) - r0, 0.0, vnoise(rp + vec2(0.0, 0.45)) - r0) * 0.032 * puddle;
 			NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(tilt, 0.0)).xyz);
 		}
 	}
-	vec3 slate = mix(vec3(0.059, 0.075, 0.078), vec3(0.024, 0.059, 0.075), puddle);
-	ALBEDO = min(mix(c * (1.0 - 0.30 * wet), slate, puddle * 0.68), vec3(mix(0.42, 0.32, paint)));
-	ROUGHNESS = mix(mix(0.86, 0.56, wet), 0.24, puddle);
-	SPECULAR = mix(0.24 + 0.06 * wet, 0.43, puddle);
+	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	float fres = pow(1.0 - ndotv, 3.0);
+	vec3 slate = mix(vec3(0.022, 0.030, 0.042), vec3(0.013, 0.019, 0.029), puddle);
+	ALBEDO = min(mix(c * (1.0 - 0.34 * wet), slate, puddle * 0.70), vec3(mix(0.32, 0.28, paint)));
+	ROUGHNESS = mix(mix(0.90, 0.62, wet), 0.20, puddle);
+	SPECULAR = mix(0.15 + 0.06 * wet, 0.38 + 0.08 * fres, puddle);
 	if (use_wave2_pbr > 0.5) {
 		vec2 pbr_uv = UV * 3.0;
 		vec3 n2 = texture(wave2_nrm, pbr_uv).rgb * 2.0 - 1.0;
-		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(n2.xy * (0.22 * (1.0 - 0.80 * puddle)), 0.0, 0.0)).xyz);
-		ROUGHNESS = mix(ROUGHNESS, max(texture(wave2_orm, pbr_uv).g, 0.55), 0.55 * (1.0 - puddle));
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(n2.xy * (0.24 * (1.0 - 0.85 * puddle)), 0.0, 0.0)).xyz);
+		ROUGHNESS = mix(ROUGHNESS, clamp(texture(wave2_orm, pbr_uv).g, 0.58, 0.92), 0.55 * (1.0 - puddle));
 	}
 }

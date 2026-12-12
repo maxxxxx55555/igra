@@ -231,25 +231,90 @@ func _check_app_icon() -> void:
 			_ok(w == 1080 and h == 1080, "%s размер %dx%d (нужно 1080)" % [p.get_file(), w, h])
 	_ok(ProjectSettings.get_setting("application/config/icon", "") == "res://assets/ui/icon.png",
 		"project.godot использует icon.png")
-	var cfg := FileAccess.open("res://export_presets.cfg", FileAccess.READ)
-	if cfg != null:
-		var txt := cfg.get_as_text()
-		cfg.close()
-		_ok(txt.contains("launcher_icons/adaptive_foreground_432x432=\"res://store/icon-adaptive/foreground_1080x1080.png\"")
-			and txt.contains("launcher_icons/adaptive_background_432x432=\"res://store/icon-adaptive/background_1080x1080.png\""),
-			"Android launcher icons привязаны")
-		# The LAN lobby is archived (docs/KNOWN_ISSUES.md "Confirmed dead code"):
-		# it is not registered in UIManager and no button opens it. The release
-		# brief requires an offline build, so this gate now asserts the stricter
-		# condition instead of the obsolete "INTERNET is allowed" one. No enabled
-		# Android plugin may merge the permission back into the generated manifest.
-		_ok(txt.contains("permissions/internet=false") and not txt.contains("permissions/internet=true"),
-			"INTERNET запрещён во всех пресетах (офлайн-релиз, LAN-лобби в архиве)")
-		var plugins_line := ""
-		for line in txt.split("\n"):
-			if String(line).begins_with("gradle_build/plugins_enabled="):
-				plugins_line = String(line).strip_edges()
-		_ok(plugins_line == "gradle_build/plugins_enabled=PackedStringArray()",
-			"INTERNET не вернётся через включённый Android-плагин в итоговый манифест")
-	else:
-		_ok(false, "export_presets.cfg читается")
+	var presets := ConfigFile.new()
+	var loaded := presets.load("res://export_presets.cfg") == OK
+	_ok(loaded, "export_presets.cfg is readable")
+	if not loaded:
+		return
+	var rewarded_wired := _rewarded_export_wired()
+	var android_presets := 0
+	for section: String in presets.get_sections():
+		if presets.get_value(section, "platform", "") != "Android":
+			continue
+		android_presets += 1
+		var preset_name := String(presets.get_value(section, "name", section))
+		var options := section + ".options"
+		_ok(presets.get_value(options, "launcher_icons/adaptive_foreground_432x432", "") == "res://store/icon-adaptive/foreground_1080x1080.png"
+			and presets.get_value(options, "launcher_icons/adaptive_background_432x432", "") == "res://store/icon-adaptive/background_1080x1080.png",
+			"%s adaptive launcher icons are configured" % preset_name)
+		_check_android_permissions(presets, options, preset_name, rewarded_wired)
+	_ok(android_presets > 0, "Android export presets were checked")
+
+
+func _check_android_permissions(presets: ConfigFile, options: String, preset_name: String, rewarded_wired: bool) -> void:
+	_ok(presets.has_section(options), "%s Android options are present" % preset_name)
+	if not presets.has_section(options):
+		return
+	var enabled_plugins: Variant = presets.get_value(options, "gradle_build/plugins_enabled", null)
+	_ok(enabled_plugins is PackedStringArray and enabled_plugins.is_empty(),
+		"%s has no additional Gradle plugins that can merge permissions" % preset_name)
+	var uses_rewarded_template: bool = presets.get_value(options, "gradle_build/use_gradle_build", false) == true \
+		and presets.get_value(options, "gradle_build/android_source_template", "") == "res://build/rewarded_android_source.zip"
+	var rewarded := uses_rewarded_template and rewarded_wired
+	_ok(not uses_rewarded_template or rewarded, "%s rewarded export template is backed by the native ad integration" % preset_name)
+	var allowed := PackedStringArray(["permissions/vibrate"])
+	if rewarded:
+		allowed.append_array(["permissions/internet", "permissions/access_network_state"])
+	for key: String in presets.get_section_keys(options):
+		if not key.begins_with("permissions/"):
+			continue
+		var value: Variant = presets.get_value(options, key)
+		if key == "permissions/custom_permissions":
+			_ok((value is PackedStringArray or value is String) and value.is_empty(), "%s has no custom permissions" % preset_name)
+		else:
+			_ok(value is bool and (not value or allowed.has(key)), "%s permission allowlist: %s=%s" % [preset_name, key, value])
+	for network_key: String in ["permissions/internet", "permissions/access_network_state"]:
+		_ok(presets.get_value(options, network_key, false) == rewarded,
+			"%s %s matches its rewarded-ads integration" % [preset_name, network_key])
+
+
+func _rewarded_export_wired() -> bool:
+	var native_root := "res://android/rewarded/"
+	var gradle := FileAccess.get_file_as_string(native_root + "dependencies.gradle")
+	var native := FileAccess.get_file_as_string(native_root + "MapRewardAds.java")
+	var manifest := FileAccess.get_file_as_string(native_root + "manifest-entries.xml")
+	var builder := FileAccess.get_file_as_string("res://tools/release/prepare_rewarded_android.py")
+	var client := FileAccess.get_file_as_string("res://scripts/economy/map_bonuses.gd")
+	var wired := gradle.contains("implementation 'com.google.android.gms:play-services-ads:") \
+		and native.contains("class MapRewardAds extends GodotPlugin") and native.contains("RewardedAd.load(") and native.contains("ad.show(") \
+		and manifest.contains("org.godotengine.plugin.v2.MapRewardAds") and manifest.contains("com.google.android.gms.ads.APPLICATION_ID") \
+		and builder.contains('ROOT / "build/rewarded_android_source.zip"') \
+		and builder.contains("apply from: 'rewarded-dependencies.gradle'") \
+		and builder.contains("PlayStoreBilling.java") and builder.contains("BILLING_BRIDGE") \
+		and builder.contains("rewarded-dependencies.gradle") \
+		and client.contains('Engine.get_singleton("MapRewardAds")') and client.contains('_bridge.call("requestReward",')
+	var billing := FileAccess.get_file_as_string("res://android/billing/PlayStoreBilling.java")
+	var billing_service := FileAccess.get_file_as_string("res://scripts/economy/billing_service.gd")
+	wired = wired and billing.contains("enableOneTimeProducts()") \
+		and billing.contains("com.android.billingclient.api.BillingClient") \
+		and manifest.contains("com.android.vending.BILLING") \
+		and manifest.contains("org.godotengine.plugin.v2.PlayStoreBilling") \
+		and billing_service.contains('Engine.has_singleton("PlayStoreBilling")')
+	return wired and _manifest_only_removes_permissions(manifest)
+
+
+func _manifest_only_removes_permissions(manifest: String) -> bool:
+	var parser := XMLParser.new()
+	if parser.open_buffer(manifest.to_utf8_buffer()) != OK:
+		return false
+	var result := parser.read()
+	while result == OK:
+		if parser.get_node_type() == XMLParser.NODE_ELEMENT and parser.get_node_name().begins_with("uses-permission"):
+			var permission_name := parser.get_named_attribute_value_safe("android:name")
+			# Google Play Billing is the one deliberately declared permission.
+			if permission_name == "com.android.vending.BILLING":
+				continue
+			if not parser.has_attribute("tools:node") or parser.get_named_attribute_value("tools:node") != "remove":
+				return false
+		result = parser.read()
+	return result == ERR_FILE_EOF

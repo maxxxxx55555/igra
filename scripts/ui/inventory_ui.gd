@@ -10,9 +10,7 @@ const KIT := preload("res://scripts/ui/inv_kit.gd")
 const QUICK_SLOTS := preload("res://scripts/ui/quick_slots.gd")
 const QUICK_CELL := preload("res://scripts/ui/quick_slot_cell.gd")
 const ITEM_ICONS := preload("res://scripts/ui/item_icons.gd")
-const SURVIVOR := preload("res://assets/textures/screens_v2/character_dim.webp")
-## The survivor of that art, cut out of its 1920 x 1080 frame for the equipment column.
-const SURVIVOR_CROP := Rect2(640.0, 300.0, 640.0, 693.0)
+const SURVIVOR := "res://assets/textures/screens_v2/survivor_equipment_silhouette.webp"
 const CANVAS := Vector2(1280.0, 720.0)
 const SLOT := Vector2(96.0, 96.0)
 const GAP: int = 8
@@ -60,19 +58,18 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = CraftThemeBridge.build()
 	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.0, 0.6)
+	dim.color = UnslopThemeStyler.COAL
 	add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_stage = Control.new()
 	_stage.size = CANVAS
 	add_child(_stage)
-	_put(_panel(KIT.box(Color(KIT.BG, 0.96), KIT.EDGE, 1, 2)), Rect2(24, 24, 1232, 672))
+	var frame := _put(_panel(KIT.box(Color(KIT.BG, 0.96), KIT.EDGE, 1, 2)), Rect2(24, 24, 1232, 672))
 	_title = _put(KIT.label("", 28, KIT.TEXT, true), Rect2(60, 52, 360, 40)) as Label
-	_put(_bar(KIT.AMBER), Rect2(60, 96, 132, 2))
+	UnslopThemeStyler.UIWindowFrame.apply(frame, _title)
 	_load = _put(KIT.label("", 18, KIT.TEXT_DIM), Rect2(560, 58, 548, 30)) as Label
 	_load.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_close = _put(_action("", true, "", func() -> void: UIManager.close(&"inventory")), Rect2(1124, 52, 100, 40)) as Button
-	_put(_bar(Color(KIT.EDGE, 0.55)), Rect2(44, 118, 1192, 1))
+	_close = _put(_action("", true, "", func() -> void: UIManager.close(&"inventory")), Rect2(1112, 44, 112, 48)) as Button
 	_build_equipment()
 	_build_items()
 	_build_inspector()
@@ -141,32 +138,45 @@ func _bar(color: Color) -> ColorRect:
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return bar
 
+func _draw_schematic(plate: Control) -> void:
+	var center := plate.size.x * 0.5
+	var ink := UnslopThemeStyler.AMBER.darkened(0.22)
+	plate.draw_arc(Vector2(center, 16), 10, 0, TAU, 24, ink, 1.5, true)
+	for side: float in [-1.0, 1.0]:
+		var edge := PackedVector2Array()
+		for point: Vector2 in [Vector2(6, 25), Vector2(19, 31), Vector2(25, 63),
+				Vector2(18, 63), Vector2(13, 44), Vector2(11, 103), Vector2(4, 103), Vector2(0, 66)]:
+			edge.append(Vector2(center + side * point.x, point.y))
+		plate.draw_polyline(edge, ink, 1.5, true)
+		for y: float in [32.0, 60.0, 88.0]:
+			plate.draw_line(Vector2(center + side * 30, y), Vector2(center + side * 72, y), Color(ink, 0.45))
+
 func _build_equipment() -> void:
 	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(44, 138, 216, 424))
 	_equip_title = _put(KIT.label("", 18, KIT.TEXT_DIM, true), Rect2(56, 146, 192, 24)) as Label
-	_put(_panel(KIT.box(KIT.BG, KIT.EDGE_DIM)), Rect2(56, 176, 192, 120))
+	_put(_panel(KIT.box(KIT.BG, KIT.EDGE_DIM)), Rect2(56, 176, 192, 104))
 	var portrait := TextureRect.new()
-	var crop := AtlasTexture.new()
-	crop.atlas = SURVIVOR
-	crop.region = SURVIVOR_CROP
-	portrait.texture = crop
+	if ResourceLoader.exists(SURVIVOR):
+		portrait.texture = load(SURVIVOR) as Texture2D
+	if portrait.texture == null:
+		portrait.draw.connect(_draw_schematic.bind(portrait))
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_put(portrait, Rect2(60, 180, 184, 112))
-	_equip_rows = _put(VBoxContainer.new(), Rect2(56, 304, 192, 256)) as VBoxContainer
-	_equip_rows.add_theme_constant_override("separation", 4)
+	_put(portrait, Rect2(60, 176, 184, 104))
+	_equip_rows = _put(VBoxContainer.new(), Rect2(56, 288, 192, 272)) as VBoxContainer
+	_equip_rows.add_theme_constant_override("separation", GAP)
 
 func _build_items() -> void:
 	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(280, 138, 568, 424))
-	var filters := _put(HBoxContainer.new(), Rect2(288, 144, 544, 48)) as HBoxContainer
-	filters.add_theme_constant_override("separation", 0)
+	var filters := _put(HBoxContainer.new(), Rect2(288, 140, 552, 48)) as HBoxContainer
+	filters.add_theme_constant_override("separation", GAP)
 	for i in RARITY_KEYS.size() + 1:
 		var tab := _tab(_on_filter.bind(i))
 		filters.add_child(tab)
 		_filter_buttons.append(tab)
-	var sorts := _put(HBoxContainer.new(), Rect2(288, 196, 544, 48)) as HBoxContainer
-	sorts.add_theme_constant_override("separation", 0)
+	var sorts := _put(HBoxContainer.new(), Rect2(288, 196, 552, 48)) as HBoxContainer
+	sorts.add_theme_constant_override("separation", GAP)
 	_sort_label = KIT.label("", 13, KIT.TEXT_DIM)
 	_sort_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_sort_label.custom_minimum_size.x = 64.0
@@ -188,16 +198,16 @@ func _build_items() -> void:
 
 func _build_inspector() -> void:
 	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(868, 138, 368, 424))
-	_put(_panel(KIT.box(KIT.BG, KIT.EDGE_DIM)), Rect2(932, 150, 240, 176))
+	_put(_panel(KIT.box(KIT.BG, KIT.EDGE_DIM)), Rect2(932, 150, 240, 144))
 	_preview = TextureRect.new()
 	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_put(_preview, Rect2(940, 156, 224, 164))
-	_detail = _put(VBoxContainer.new(), Rect2(884, 334, 336, 124)) as VBoxContainer
+	_put(_preview, Rect2(940, 156, 224, 132))
+	_detail = _put(VBoxContainer.new(), Rect2(884, 302, 336, 140)) as VBoxContainer
 	_detail.add_theme_constant_override("separation", 4)
-	_actions = _put(VBoxContainer.new(), Rect2(884, 464, 336, 84)) as VBoxContainer
-	_actions.add_theme_constant_override("separation", 6)
+	_actions = _put(VBoxContainer.new(), Rect2(884, 450, 336, 104)) as VBoxContainer
+	_actions.add_theme_constant_override("separation", GAP)
 
 func _build_footer() -> void:
 	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(44, 584, 1192, 88))
@@ -243,6 +253,7 @@ func _tab(handler: Callable) -> Button:
 func _action(text: String, enabled: bool, reason: String, handler: Callable, kind: StringName = &"action") -> Button:
 	var button := Button.new()
 	button.text = text
+	button.custom_minimum_size.y = 48.0
 	button.disabled = not enabled
 	button.tooltip_text = "" if enabled else reason
 	button.focus_mode = Control.FOCUS_NONE
@@ -282,12 +293,14 @@ func _refresh() -> void:
 	# inventory key is read live (a rebind shows the new key) and the reset is the right
 	# mouse button, named in the player's language; on a phone there is no Tab, Esc, Del
 	# or right-click at all, so the lines say the gestures the touch build really has.
-	if InputService.is_touch_device():
+	if InputService.is_touch_device() or preload("res://scripts/ui/hud_touch_layout.gd").is_mobile():
 		_hints.text = LocalizationManager.t("INV_HINTS_TOUCH")
 		_quick_hint.text = LocalizationManager.tf("INV_QUICKSLOT_HINT", [LocalizationManager.t("KEY_DOUBLE_TAP")])
 	else:
 		_quick_hint.text = LocalizationManager.tf("INV_QUICKSLOT_HINT", [_InputRemap.mouse_text(MOUSE_BUTTON_RIGHT)])
-		_hints.text = LocalizationManager.tf("INV_HINTS", [_InputRemap.action_text(&"inventory_toggle")])
+		var inventory_key := OS.get_keycode_string(_InputRemap.key_of(&"inventory_toggle") as Key) \
+			if DisplayServer.get_name() == "headless" else _InputRemap.action_text(&"inventory_toggle")
+		_hints.text = LocalizationManager.tf("INV_HINTS", [inventory_key])
 	_sort_label.text = LocalizationManager.t("INV_SORT_LABEL") + " "
 	for i in SORT_MODES.size():
 		_sort_buttons[i].text = LocalizationManager.t(String(SORT_KEYS[SORT_MODES[i]]))
@@ -296,7 +309,7 @@ func _refresh() -> void:
 		_filter_buttons[i + 1].text = LocalizationManager.t(RARITY_KEYS[i])
 	for i in _filter_buttons.size():
 		KIT.style_button(_filter_buttons[i], &"tab", i == _filter + 1)
-		KIT.fit(_filter_buttons[i], 108.0, 16, 12)
+		KIT.fit(_filter_buttons[i], 104.0, 16, 12)
 	for tab in _sort_buttons:
 		KIT.fit(tab, 150.0, 14, 12)
 	for cell in _grid.get_children():
@@ -330,7 +343,7 @@ func _used_slots() -> int:
 
 ## A free slot of the pack, drawn as an empty cell, so a pack with little in it does not read as a blank panel.
 func _empty_cell() -> Panel:
-	var cell := _panel(KIT.box(Color("#0f1314"), Color(KIT.EDGE_DIM, 0.12)))
+	var cell := _panel(KIT.box(ThemeProvider.COLOR_BG_PANEL, Color(KIT.EDGE_DIM, 0.12)))
 	cell.custom_minimum_size = SLOT
 	return cell
 
@@ -359,8 +372,8 @@ func _cell(index: int, data: ItemData, count: int) -> Button:
 		_refresh())
 	return button
 
-func _line(text: String, size: int, color: Color = KIT.TEXT) -> Label:
-	var label := KIT.label(text, size, color)
+func _line(text: String, font_size: int, color: Color = KIT.TEXT) -> Label:
+	var label := KIT.label(text, font_size, color)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return label
 

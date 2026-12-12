@@ -15,11 +15,11 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back;
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
-uniform vec4 puddle_color : source_color = vec4(0.03, 0.038, 0.055, 1.0);
+uniform vec4 puddle_color : source_color = vec4(0.015, 0.022, 0.032, 1.0);
 uniform float wetness : hint_range(0.0, 1.0) = 0.7;
 uniform float puddle_scale : hint_range(0.05, 2.0) = 0.35;
 uniform float reflection_strength : hint_range(0.0, 1.0) = 0.85;
-uniform float distort : hint_range(0.0, 0.2) = 0.06;
+uniform float distort : hint_range(0.0, 0.2) = 0.035;
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -42,18 +42,29 @@ void vertex() {
 void fragment() {
 	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec2 p = wp.xz * puddle_scale;
-	float n = vnoise(p) * 0.65 + vnoise(p * 2.7 + 13.7) * 0.35;
-	float puddle = smoothstep(0.75 - wetness * 0.55, 0.85 - wetness * 0.55, n);
-	float ripple = vnoise(wp.xz * 3.0 + vec2(TIME * 0.03, TIME * 0.017));
+	// Dual-scale noise breaks tile repetition across macro puddles and micro ripples.
+	float n_macro = vnoise(p * 0.38 + vec2(17.3, 9.1));
+	float n_mid = vnoise(p);
+	float n_micro = vnoise(p * 2.7 + 13.7);
+	float n = n_macro * 0.34 + n_mid * 0.46 + n_micro * 0.20;
+	float puddle = smoothstep(0.72 - wetness * 0.52, 0.84 - wetness * 0.52, n);
+	float ripple = vnoise(wp.xz * 1.45 + vec2(TIME * 0.022, TIME * 0.013));
 	vec3 N = normalize(NORMAL);
 	vec3 V = normalize(VIEW);
-	float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.0);
-	ALBEDO = puddle_color.rgb;
-	ROUGHNESS = 0.06;
-	ALPHA = puddle * 0.9;
+	float ndotv = clamp(dot(N, V), 0.0, 1.0);
+	float fres = pow(1.0 - ndotv, 2.4);
+	vec3 slate_water = mix(puddle_color.rgb, vec3(0.012, 0.018, 0.028), 0.65);
+	ALBEDO = slate_water;
+	ROUGHNESS = mix(0.22, 0.16, clamp(fres, 0.0, 1.0));
+	SPECULAR = mix(0.36, 0.50, fres);
+	ALPHA = puddle * 0.88;
 	if (reflection_strength > 0.001 && puddle > 0.001) {
-		vec2 suv = SCREEN_UV + (vec2(ripple, vnoise(wp.xz * 3.0 - TIME * 0.021)) - 0.5) * distort * puddle;
-		vec3 refl = texture(screen_tex, clamp(suv, vec2(0.001), vec2(0.999))).rgb;
-		EMISSION = refl * puddle * reflection_strength * (0.35 + 0.65 * fres);
+		vec2 suv = SCREEN_UV + (vec2(ripple, vnoise(wp.xz * 1.45 - TIME * 0.016)) - 0.5) * distort * puddle;
+		vec3 refl = texture(screen_tex, clamp(suv, vec2(0.002), vec2(0.998))).rgb;
+		float warm_mask = smoothstep(0.08, 0.45, refl.r * 0.65 + refl.g * 0.35);
+		vec3 warm_puddle = mix(refl, refl * vec3(1.06, 0.86, 0.52), 0.35 * warm_mask);
+		vec3 sky_sheen = vec3(0.012, 0.019, 0.030) * (0.20 + 0.80 * fres);
+		vec3 warm_sheen = vec3(0.851, 0.608, 0.220) * 0.026 * warm_mask * (0.3 + 0.7 * fres);
+		EMISSION = (min(warm_puddle, vec3(0.75)) * reflection_strength * (0.38 + 0.52 * fres) + sky_sheen + warm_sheen) * puddle;
 	}
 }

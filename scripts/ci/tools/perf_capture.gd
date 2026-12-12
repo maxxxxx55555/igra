@@ -1,0 +1,183 @@
+extends Node
+## Runs actual gameplay in the first and last districts. This scene belongs
+## under tools/ so the game's QA launch guard protects the existing profile.
+
+const FRAME_COUNT := 300
+const WARMUP_FRAMES := 60
+const START := &"suburbs"
+const END := &"power_station"
+const LIGHT_GROUP := &"budgeted_world_lights"
+const MIB := 1048576.0
+
+var _audio_players: Array[Node] = []
+
+func _ready() -> void:
+	if not scene_file_path.is_empty():
+		# Routes changes the current scene, so host the coroutine under root.
+		get_tree().root.add_child.call_deferred(get_script().new())
+		return
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_run.call_deferred()
+
+func _run() -> void:
+	var version := Engine.get_version_info()
+	if version["hex"] != 0x040700 or version["status"] != "stable":
+		_fail("requires Godot 4.7 stable")
+		return
+	var renderer := RenderingServer.get_current_rendering_method()
+	if DisplayServer.get_name() == "headless" or renderer != &"gl_compatibility":
+		_fail("requires windowed GL Compatibility rendering")
+		return
+	if not QaLaunchGuard.qa_launch:
+		_fail("launch the QA scene directly so the profile is protected")
+		return
+	var mobile := OS.get_name() == "Android"
+	var tier := 0 if mobile else 2
+	Routes.to_menu()
+	if not await _wait_until(_menu_ready):
+		_fail("main menu did not load")
+		return
+	# Hold the ordinary game scene through the loading transition. A cold asset
+	# load can otherwise consume the watchdog's startup grace period.
+	var game_scene := load(Routes.GAME) as PackedScene
+	if game_scene == null:
+		_fail("could not load gameplay scene")
+		return
+	QualityManager.enabled = false
+	SettingsManager.set_graphics_tier(tier)
+	SaveSystem.mark_onboard_done()
+	for player_type in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
+		_audio_players.append_array(get_tree().root.find_children("*", player_type, true, false))
+	get_tree().node_added.connect(_track_audio)
+	get_tree().node_removed.connect(_untrack_audio)
+	MusicManager._unlock_audio()
+	Routes.start_game()
+	if not await _wait_until(_in_game.bind(START)):
+		_fail("suburbs gameplay did not start")
+		return
+	# Measure available frame throughput without display or preset FPS caps.
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	var first := await _sample(START)
+	if first.is_empty():
+		return
+	DistrictManager.current_district = String(END)
+	EventBus.district_entered.emit(END)
+	if not await _wait_until(_in_game.bind(END)):
+		_fail("power station gameplay did not start")
+		return
+	var last := await _sample(END)
+	if last.is_empty():
+		return
+	var resolution := get_window().size
+	var capture := {
+		"schema": 1,
+		"profile": "mobile" if mobile else "desktop_igpu",
+		"os": OS.get_name(),
+		"gpu": RenderingServer.get_video_adapter_name(),
+		"renderer": String(renderer),
+		"godot": "4.7-stable",
+		"graphics_tier": tier,
+		"resolution": [resolution.x, resolution.y],
+		"districts": {String(START): first, String(END): last},
+	}
+	print("[block11] " + JSON.stringify(capture))
+	get_tree().quit()
+
+func _wait_until(condition: Callable) -> bool:
+	var deadline := Time.get_ticks_msec() + 30000
+	while Time.get_ticks_msec() < deadline:
+		if condition.call():
+			return true
+		await get_tree().process_frame
+	return false
+
+func _menu_ready() -> bool:
+	var current := get_tree().current_scene
+	return current != null and current.scene_file_path == Routes.MENU
+
+func _in_game(district: StringName) -> bool:
+	var current := get_tree().current_scene
+	if not GameManager.is_playing() or get_tree().paused or current == null:
+		return false
+	var world := current.get_node_or_null("WorldRuntime")
+	return (world != null and StringName(world.call("current_district")) == district
+		and not bool(world.get("_loading"))
+		and get_tree().get_first_node_in_group("player") != null)
+
+func _sample(district: StringName) -> Dictionary:
+	for frame in WARMUP_FRAMES:
+		await get_tree().process_frame
+	var durations := PackedFloat64Array()
+	var peak_draws := 0
+	var peak_lights := 0
+	var peak_vram := 0
+	var peak_voices := 0
+	var started := Time.get_ticks_usec()
+	var prior := started
+	for frame in FRAME_COUNT:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		durations.append(float(now - prior) / 1000.0)
+		prior = now
+		if not _in_game(district):
+			_fail("left %s gameplay during capture" % district)
+			return {}
+		var draws := RenderingServer.get_rendering_info(
+			RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+		var bytes := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)
+		if draws <= 0 or bytes <= 0:
+			_fail("draw call or texture memory measurements unavailable in %s" % district)
+			return {}
+		peak_draws = maxi(peak_draws, draws)
+		peak_lights = maxi(peak_lights, _active_lights())
+		peak_vram = maxi(peak_vram, bytes)
+		peak_voices = maxi(peak_voices, _active_voices())
+	durations.sort()
+	return {
+		"samples": FRAME_COUNT,
+		"fps": float(FRAME_COUNT) * 1000000.0 / float(prior - started),
+		"p95_ms": durations[ceili(0.95 * FRAME_COUNT) - 1],
+		"draw_calls": peak_draws,
+		"lights": peak_lights,
+		"vram_mb": float(peak_vram) / MIB,
+		"voices": peak_voices,
+	}
+
+func _active_lights() -> int:
+	var total := 0
+	for node in get_tree().get_nodes_in_group(LIGHT_GROUP):
+		var light := node as Light3D
+		if light != null and light.is_visible_in_tree() and light.light_energy > 0.001:
+			total += 1
+	return total
+
+func _track_audio(node: Node) -> void:
+	if node is AudioStreamPlayer or node is AudioStreamPlayer2D or node is AudioStreamPlayer3D:
+		_audio_players.append(node)
+
+func _untrack_audio(node: Node) -> void:
+	_audio_players.erase(node)
+
+func _active_voices() -> int:
+	var total := 0
+	# The engine exposes whether a player is playing, not its private list of
+	# playbacks. Use the upper bound for any active polyphonic player.
+	for player: Variant in _audio_players:
+		if player.playing and not player.stream_paused:
+			total += int(player.max_polyphony) * _voice_capacity(player.stream)
+	return total
+
+func _voice_capacity(stream: AudioStream) -> int:
+	if stream is AudioStreamPolyphonic:
+		return maxi(1, stream.polyphony)
+	if stream is AudioStreamSynchronized:
+		var total := 0
+		for index in stream.stream_count:
+			total += _voice_capacity(stream.get_sync_stream(index))
+		return maxi(1, total)
+	return 1
+
+func _fail(message: String) -> void:
+	printerr("[block11] " + message)
+	get_tree().quit(1)

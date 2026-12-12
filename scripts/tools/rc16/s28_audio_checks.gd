@@ -19,7 +19,7 @@ static func _bed_turns(r: Node) -> void:
 		var seen: Dictionary = {}
 		var previous: float = -1.0
 		for turn in 8:
-			var offset: float = float(MusicManager.bed_slot(turn, 3, seed_value)["offset"])
+			var offset: float = float(MusicDirector.bed_slot(turn, 3, seed_value)["offset"])
 			if previous >= 0.0:
 				var gap: float = absf(offset - previous)
 				worst_gap = minf(worst_gap, minf(gap, 1.0 - gap))
@@ -28,7 +28,7 @@ static func _bed_turns(r: Node) -> void:
 		distinct = maxi(distinct, seen.size())
 		var variants: Dictionary = {}
 		for turn in 3:
-			variants[int(MusicManager.bed_slot(turn, 3, seed_value)["variant"])] = true
+			variants[int(MusicDirector.bed_slot(turn, 3, seed_value)["variant"])] = true
 		cycles = cycles and variants.size() == 3
 	r._ok(worst_gap >= 0.33 and distinct == 8 and cycles, "MUS5 a bed turns over: the start moves by at least %.2f of its length between two turns, 8 turns start in %d places, three variants take turns (%s)" % [worst_gap, distinct, cycles])
 

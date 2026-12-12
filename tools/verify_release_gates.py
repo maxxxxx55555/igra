@@ -4,6 +4,10 @@
 from __future__ import annotations
 
 import argparse
+import configparser
+import xml.etree.ElementTree as ET
+import zipfile
+import ast
 import hashlib
 import json
 import re
@@ -28,6 +32,30 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def has_rewarded_template_producer(repo: Path, target: str) -> bool:
+    builder = repo / "tools/release/prepare_rewarded_android.py"
+    inputs = (
+        builder,
+        repo / "data/config/ads_config.json",
+        repo / "android/rewarded/MapRewardAds.java",
+        repo / "android/rewarded/dependencies.gradle",
+        repo / "android/rewarded/manifest-entries.xml",
+    )
+    if not all(path.is_file() for path in inputs):
+        return False
+    try:
+        script = ast.parse(builder.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return False
+    expected_output = ast.parse(f"ROOT / {target!r}", mode="eval").body
+    return any(
+        isinstance(statement, ast.Assign)
+        and any(isinstance(name, ast.Name) and name.id == "DEFAULT_OUTPUT" for name in statement.targets)
+        and ast.dump(statement.value) == ast.dump(expected_output)
+        for statement in script.body
+    )
+
+
 def check_broken_res_references(repo: Path) -> List[str]:
     broken: List[str] = []
     for p in sorted(repo.rglob("*")):
@@ -46,6 +74,12 @@ def check_broken_res_references(repo: Path) -> List[str]:
                 if (target.startswith("data/i18n/translations.")
                         and target.endswith(".translation")
                         and (repo / "data/i18n/translations.csv").is_file()):
+                    continue
+                # This QA assertion checks an export preset, not a loaded resource.
+                # On a clean checkout, validate its producer and inputs instead.
+                if (rel_src == "scripts/tools/_asset_check.gd"
+                        and target == "build/rewarded_android_source.zip"
+                        and has_rewarded_template_producer(repo, target)):
                     continue
                 broken.append(f"{rel_src} -> res://{target}")
     return sorted(set(broken))
@@ -70,6 +104,93 @@ def check_backup_gdignore(repo: Path) -> bool:
     return (bdir / ".gdignore").is_file()
 
 
+ALLOWED = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE",
+           "android.permission.VIBRATE", "com.android.vending.BILLING"}
+BILLING = re.compile(r"com\.android\.billingclient:billing:([\w.+-]+)")
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+TOOLS = "{http://schemas.android.com/tools}"
+
+
+def check_play(repo: Path) -> List[str]:
+    errors = []
+    permissions = set()
+
+    def inspect(name: str, source: str) -> None:
+        versions = BILLING.findall(source)
+        if any(not re.fullmatch(r"8\.\d+\.\d+", v) for v in versions):
+            errors.append(f"{name}: require Billing 8.x, found {versions}")
+        if ".gradle" in name or "template" in name.lower():
+            for sdk, minimum in (("targetSdk", 35), ("minSdk", 29)):
+                for value in re.findall(rf"""\b{sdk}(?:Version)?\s*[=( :]*["']?(\d+)""", source):
+                    if int(value) < minimum:
+                        errors.append(f"{name}: {sdk} below {minimum}")
+        if "queryPurchaseHistoryAsync" in source:
+            errors.append(f"{name}: deprecated queryPurchaseHistoryAsync")
+        if name.endswith(("AndroidManifest.xml", "manifest-entries.xml")):
+            if name.endswith("manifest-entries.xml"):
+                source = (f'<root xmlns:android="{ANDROID[1:-1]}" xmlns:tools="{TOOLS[1:-1]}">'
+                          + source + '</root>')
+            for node in ET.fromstring(source).iter():
+                if node.tag == "uses-sdk":
+                    for sdk, minimum in (("targetSdkVersion", 35), ("minSdkVersion", 29)):
+                        value = node.get(ANDROID+sdk, "")
+                        if value.isdigit() and int(value) < minimum:
+                            errors.append(f"{name}: {sdk} below {minimum}")
+                if node.tag.startswith("uses-permission") and node.get(TOOLS+"node") != "remove":
+                    permissions.add(node.get(ANDROID+"name", "unknown"))
+                if node.get(ANDROID+"protectionLevel") == "dangerous":
+                    errors.append(f"{name}: dangerous permission")
+
+    def relevant(name: str) -> bool:
+        return (".gradle" in name or "template" in name or "gradle.properties" in name or
+                name.endswith((".java", ".kt", ".kts", ".toml", ".xml", ".tmpl", ".tpl", ".in")))
+
+    for path in repo.rglob("*"):
+        name = path.relative_to(repo).as_posix()
+        if name.startswith((".git/", "android/build/build/")) or not path.is_file():
+            continue
+        if path.suffix == ".zip" and re.search("android|template|gradle", name, re.I):
+            with zipfile.ZipFile(path) as archive:
+                for member in archive.infolist():
+                    if relevant(member.filename.lower()):
+                        inspect(name + "/" + member.filename, archive.read(member).decode(errors="replace"))
+        elif relevant(name.lower()):
+            inspect(name, path.read_text(encoding="utf-8", errors="replace"))
+
+    if not (repo / "android/rewarded/manifest-entries.xml").is_file():
+        errors.append("Missing Android permissions manifest")
+    pin = (repo / "android/billing/dependencies.gradle").read_text(encoding="utf-8")
+    if not re.search(r"""(?m)^\s*implementation\s*\(?\s*["']com\.android\.billingclient:billing:8\.\d+\.\d+["']""", pin):
+        errors.append("missing Billing 8 implementation")
+    cfg = configparser.ConfigParser(interpolation=None, delimiters=("=",))
+    cfg.read(repo / "export_presets.cfg", encoding="utf-8-sig")
+    presets = [key for key in cfg if cfg[key].get("platform") == '"Android"']
+    if not presets:
+        errors.append("missing Android preset")
+    for key in presets:
+        options = cfg[key+".options"]
+        for sdk, minimum in (("target_sdk", 35), ("min_sdk", 29)):
+            if int(options.get("gradle_build/"+sdk, "0").strip('"')) < minimum:
+                errors.append(f"{key}: {sdk} below {minimum}")
+        if options.get("architectures/arm64-v8a") != "true":
+            errors.append(f"{key}: missing arm64-v8a")
+        enabled = {"android.permission."+k.split("/", 1)[1].upper()
+                   for k, v in options.items() if k.startswith("permissions/") and v == "true"}
+        custom = options.get("permissions/custom_permissions", "PackedStringArray()")
+        actual = permissions | enabled
+        if actual != ALLOWED or custom != "PackedStringArray()" or "com.android.vending.BILLING" not in permissions:
+            errors.append(f"{key}: permission mismatch {sorted(actual ^ ALLOWED)}, custom={custom}")
+    for filename in ("privacy-policy.html", "privacy-policy-template.md"):
+        policy = (repo / "store" / filename).read_text(encoding="utf-8").lower()
+        for term in ("google play billing", "purchase tokens", "payments", "google admob",
+                     "approximate location", "app interactions", "diagnostics", "identifiers",
+                     "consent", "non-personalized", "токены", "покупок", "идентификаторы",
+                     "неперсонализированную", "примерное местоположение"):
+            if term not in policy:
+                errors.append(f"{filename}: missing disclosure {term}")
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify all Samsung A32 release quality gates")
     parser.add_argument("--repo", required=True, help="Godot project root")
@@ -81,6 +202,13 @@ def main() -> int:
     tools_dir = repo / "tools"
     failures: List[str] = []
     gates: Dict[str, Any] = {}
+
+    try:
+        issues = check_play(repo)
+    except (OSError, ValueError, KeyError, configparser.Error, ET.ParseError, zipfile.BadZipFile) as exc:
+        issues = [f"Invalid Play release inputs: {exc}"]
+    gates["google_play"] = {"pass": not issues, "issues": issues}
+    failures.extend(issues)
 
     # 1. Mobile audit gate
     audit_script = tools_dir / "audit_and_patch_mobile.py"

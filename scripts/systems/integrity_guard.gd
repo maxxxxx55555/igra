@@ -134,6 +134,8 @@ func flag(kind: String, detail: String, taints: bool = true) -> void:
 		tampered = true
 
 static func window_is_off(ticks_sec: float, wall_sec: float) -> bool:
+	if not is_finite(ticks_sec) or not is_finite(wall_sec) or ticks_sec <= 0.0:
+		return true
 	return absf(ticks_sec - wall_sec) > CLOCK_TOLERANCE * ticks_sec
 
 func _notification(what: int) -> void:
@@ -206,10 +208,7 @@ func _capture_snapshot() -> void:
 func _check_economy() -> void:
 	if not is_instance_valid(CoinWallet):
 		return
-	var current: int = clampi(CoinWallet.get_coins(), 0, MAX_COINS)
-	if current != CoinWallet.get_coins():
-		flag("economy", "wallet %d outside 0..%d" % [CoinWallet.get_coins(), MAX_COINS])
-		CoinWallet.from_dict({"coins": current})
+	var current: int = CoinWallet.guarded_balance()
 	if is_instance_valid(NewGamePlus) and NewGamePlus.enforce_bounds():
 		flag("ngplus", "the level or the modifiers were over what a run earns")
 	if current != _last_coins:
@@ -248,8 +247,12 @@ func _watchdog() -> void:
 	_validate_float(player, "stamina", 0.0, _read_float(stats, "stamina_max", 1000.0) if stats != null else 1000.0, _last_stamina)
 	_capture_snapshot()
 
+static func time_scale_is_invalid(scale: float) -> bool:
+	return not is_finite(scale) or scale <= 0.0 or scale > MAX_TIME_SCALE
+
+
 func _watch_time_scale(enforce: bool = not OS.is_debug_build()) -> void:
-	if enforce and Engine.time_scale > MAX_TIME_SCALE:
+	if enforce and time_scale_is_invalid(Engine.time_scale):
 		flag("speed", "time scale %.2f" % Engine.time_scale)
 		Engine.time_scale = 1.0
 

@@ -42,22 +42,42 @@ var _panel: MeshInstance3D
 var _glow: StandardMaterial3D
 var _light: OmniLight3D
 var _bus: Node
+var _pulse: Tween
 
 func _ready() -> void:
 	_bus = get_node_or_null("/root/EventBus")
 	add_to_group("interactable")
 	_build_visual()
 	call_deferred("_refresh_visual")
-	if _bus != null:
-		_bus.district_stage_changed.connect(func(id: StringName, _s: int) -> void:
-			if id == district_id:
-				_refresh_visual())
-		# district_powered carries the district id; _refresh_visual takes
-		# none — unbind it. Connected once here, not re-connected on every
-		# refresh (the old in-_refresh_visual connect both leaked and, with
-		# no unbind, logged "expected 0 argument(s), but called with 1" on
-		# every power-up — surfaced by the autoplay bot).
-		_bus.district_powered.connect(_refresh_visual.unbind(1))
+	if is_instance_valid(_bus):
+		_bus.district_stage_changed.connect(_on_stage_changed)
+		_bus.district_powered.connect(_on_powered)
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_bus):
+		if _bus.district_stage_changed.is_connected(_on_stage_changed):
+			_bus.district_stage_changed.disconnect(_on_stage_changed)
+		if _bus.district_powered.is_connected(_on_powered):
+			_bus.district_powered.disconnect(_on_powered)
+	_bus = null
+	_stop_pulse()
+
+
+func _on_stage_changed(id: StringName, _stage_value: int) -> void:
+	if id == district_id:
+		_refresh_visual()
+
+
+func _on_powered(_id: StringName) -> void:
+	_refresh_visual()
+
+
+func _stop_pulse() -> void:
+	if _pulse != null:
+		_pulse.kill()
+		_pulse = null
+
 
 func _build_visual() -> void:
 	_panel = MeshInstance3D.new()
@@ -106,6 +126,8 @@ func _next_stage() -> int:
 	return mini(_stage() + 1, DistrictData.Stage.FULL)
 
 func _refresh_visual() -> void:
+	if not is_inside_tree():
+		return
 	var pg := get_node_or_null("/root/PowerGrid")
 	if pg == null:
 		return
@@ -171,9 +193,12 @@ func _on_repaired(stage: int) -> void:
 	if stage >= DistrictData.Stage.FULL:
 		EventBus.toast_requested.emit(
 			LocalizationManager.tf("DISTRICT_RESTORED_TOAST", [_district_name()]), "objective")
-	var tw := create_tween()
-	tw.tween_property(_light, "light_energy", 4.0, 0.08)
-	tw.tween_property(_light, "light_energy", _light.light_energy, 0.45)
+	if not is_instance_valid(_light) or not is_inside_tree():
+		return
+	_stop_pulse()
+	_pulse = create_tween()
+	_pulse.tween_property(_light, "light_energy", 4.0, 0.08)
+	_pulse.tween_property(_light, "light_energy", _light.light_energy, 0.45)
 
 func _item_name(item_id: StringName) -> String:
 	if item_id == &"":

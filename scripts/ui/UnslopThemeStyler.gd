@@ -4,15 +4,69 @@ extends Node
 ## action Label, set its "ui_action" metadata to a Callable before styling.
 ## Set "translation_key" to opt into a catalog key separate from authored text.
 
-const COAL := Color("#0b0d10")
-const SLATE := Color("#14181e")
-const INK := Color("#e8ecef")
+const COAL := Color("#070a0f")
+const SLATE := Color("#10161e")
+const ELEVATED := Color("#18202a")
+const EDGE := Color("#26313e")
+const CHECK_EDGE := Color("#586775")
 const AMBER := Color("#d99b38")
+const GOLD_HOT := Color("#f2c977")
+const INK := Color("#e8ecef")
+const MUTED := Color("#8b97a6")
+const EMERALD := Color("#4e8c6f")
+const CRIMSON := Color("#c24848")
 const WARMTH := Color("#d96b38")
-const EDGE := Color("#464443")
-const MUTED := Color("#8e969e")
-const PANEL := Color(0.066667, 0.082353, 0.105882, 0.86)
-const PANEL_EDGE := Color(0.85098, 0.60784, 0.21961, 0.45)
+const PANEL := SLATE
+const PANEL_EDGE := EDGE
+
+class UIWindowFrame:
+	extends RefCounted
+
+	const BACKDROP := Color(UnslopThemeStyler.COAL, 0.94)
+	const SURFACE := UnslopThemeStyler.SLATE
+	const BORDER := UnslopThemeStyler.EDGE
+	const BRASS := UnslopThemeStyler.AMBER
+
+	static func apply(panel: Control, title: Label) -> void:
+		if panel.has_meta(&"_brass_frame"):
+			return
+		panel.set_meta(&"_brass_frame", true)
+		# Keep the original 22/14 panel-container insets; the shader replaces
+		# the fill, border and eight old corner lines in one draw.
+		if panel is PanelContainer:
+			var face := UnslopThemeStyler._box(Color.WHITE, Color.WHITE, 0, 22, 14)
+			face.set_border_width_all(0)
+			panel.add_theme_stylebox_override(&"panel", face)
+		elif panel is ColorRect:
+			(panel as ColorRect).color = Color.WHITE
+		elif not panel is Panel:
+			panel.draw.connect(func() -> void: panel.draw_rect(Rect2(Vector2.ZERO, panel.size), Color.WHITE))
+		UnslopThemeStyler.glass_surface(panel, SURFACE, 1.0)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		title.label_settings = null
+		title.add_theme_font_override("font", ThemeProvider.heading_font())
+		title.add_theme_font_size_override("font_size", 24)
+		title.add_theme_color_override("font_color", UnslopThemeStyler.INK)
+		title.add_theme_constant_override("outline_size", 0)
+		title.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+		title.draw.connect(func() -> void:
+			var y := title.size.y - 1.0
+			var w := title.size.x
+			if w > 1.0:
+				title.draw_polygon(PackedVector2Array([Vector2(0, y - 1), Vector2(w, y),
+					Vector2(w, y + 1), Vector2(0, y + 1)]),
+					PackedColorArray([BRASS, BORDER, BORDER, BRASS]))
+		)
+		var scope: Node = panel
+		if not panel.is_ancestor_of(title):
+			while scope != null and not scope.is_ancestor_of(title):
+				scope = scope.get_parent()
+		elif panel.get_parent() is ColorRect and panel.get_parent().get_parent() is Control:
+			# Workbench places its tab strip beside its background frame.
+			scope = panel.get_parent().get_parent()
+		if scope != null:
+			UnslopThemeStyler._watch_actions(scope)
+
 
 class TextFit:
 	extends RefCounted
@@ -24,6 +78,7 @@ class TextFit:
 
 
 static var _shared_theme: Theme
+static var _checkbox_icons: Dictionary = {}
 
 
 static func _box(fill: Color, edge: Color, radius: int, x: float, y: float) -> StyleBoxFlat:
@@ -38,6 +93,271 @@ static func _box(fill: Color, edge: Color, radius: int, x: float, y: float) -> S
 	box.content_margin_top = y
 	box.content_margin_bottom = y
 	return box
+
+
+const GLASS_SHADER := preload("res://assets/shaders/ui_panel.gdshader")
+enum Finish { LIFT, DOWN, FOCUS, SELECTED, CARD, CARD_LIT, BAY, PRICE, SEAL, BRASS, SMOKE }
+const TILE := 40
+static var _finish_atlas: ImageTexture
+static var _finishes: Dictionary = {}
+
+
+## Local vertex coordinates keep the shader independent of the native stylebox's UVs.
+static func glass_surface(control: Control, tint: Color, trim: float) -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = GLASS_SHADER
+	mat.set_shader_parameter(&"panel_color", tint)
+	mat.set_shader_parameter(&"bracket_strength", trim * 0.76)
+	mat.set_shader_parameter(&"header_warmth", trim)
+	mat.set_shader_parameter(&"frame_inset", 2.75 * trim)
+	mat.set_shader_parameter(&"rect_px", control.size)
+	control.material = mat
+	control.resized.connect(func() -> void: mat.set_shader_parameter(&"rect_px", control.size))
+
+
+## All native state skins and shop inserts share one tiny atlas. Nine-slice
+## corners stay cut from brass at any aspect; the original four layout margins win.
+static func finish_box(original: StyleBox, finish: Finish) -> StyleBoxTexture:
+	if _finish_atlas == null:
+		_build_finishes()
+	var pads := Vector4(original.get_margin(SIDE_LEFT), original.get_margin(SIDE_TOP),
+		original.get_margin(SIDE_RIGHT), original.get_margin(SIDE_BOTTOM))
+	var cache: Dictionary = _finishes[finish]
+	if cache.has(pads):
+		return cache[pads] as StyleBoxTexture
+	var box := StyleBoxTexture.new()
+	box.texture = _finish_atlas
+	box.region_rect = Rect2(finish * TILE, 0, TILE, TILE)
+	for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		box.set_texture_margin(side, 8.0 if finish == Finish.SEAL else 3.0)
+	box.content_margin_left = pads.x
+	box.content_margin_top = pads.y
+	box.content_margin_right = pads.z
+	box.content_margin_bottom = pads.w
+	cache[pads] = box
+	return box
+
+
+static func _build_finishes() -> void:
+	var img := Image.create(TILE * Finish.size(), TILE, false, Image.FORMAT_RGBA8)
+	# A restrained mix of the same lamp, glass and steel for every finish.
+	var tops := PackedColorArray([
+		SLATE.lerp(AMBER, 0.25), SLATE, Color.TRANSPARENT,
+		SLATE.lerp(AMBER, 0.17), ELEVATED.lerp(EDGE, 0.70), ELEVATED.lerp(AMBER, 0.14),
+		SLATE, SLATE.lerp(AMBER, 0.27), EMERALD.lerp(INK, 0.31), GOLD_HOT, Color(ELEVATED, 0.92)])
+	var bases := PackedColorArray([
+		SLATE.lerp(AMBER, 0.11), SLATE.lerp(AMBER, 0.14), Color.TRANSPARENT,
+		COAL.lerp(AMBER, 0.12), SLATE, SLATE.lerp(AMBER, 0.04),
+		COAL.lerp(SLATE, 0.5), SLATE.lerp(AMBER, 0.15), EMERALD.lerp(INK, 0.10),
+		AMBER.darkened(0.22), Color(SLATE, 0.86)])
+	for finish in Finish.size():
+		_finishes[finish] = {}
+		for y in TILE:
+			for x in TILE:
+				var uv := Vector2(x, y) / (TILE - 1.0)
+				var edge := mini(mini(x, y), mini(TILE - 1 - x, TILE - 1 - y))
+				var color := tops[finish].lerp(bases[finish], uv.y)
+				if finish == Finish.BAY:
+					var pool := maxf(0.0, 1.0 - ((uv - Vector2(0.48, 0.54)) * 1.8).length_squared())
+					color = color.lerp(AMBER.lerp(SLATE, 0.53), 0.33 * pool * pool)
+				elif finish == Finish.PRICE:
+					color.a = 0.60 * (1.0 - smoothstep(0.35, 1.0, uv.x))
+				elif finish == Finish.FOCUS:
+					color = Color(GOLD_HOT, 0.92 if edge == 1 else 0.0)
+				if finish not in [Finish.PRICE, Finish.FOCUS]:
+					var lit := finish in [Finish.LIFT, Finish.CARD_LIT, Finish.SELECTED]
+					if edge == 0:
+						color = AMBER.lerp(EDGE, 0.35) if lit else EDGE.lerp(MUTED, 0.10)
+					elif y == 1:
+						color = SLATE if finish in [Finish.DOWN, Finish.BAY] else color.lightened(0.09)
+					elif y == TILE - 2:
+						color = AMBER if finish == Finish.SELECTED else color.darkened(0.22)
+					elif y == TILE - 3 and finish == Finish.SELECTED:
+						color = color.lerp(AMBER, 0.38)
+					if finish == Finish.BRASS:
+						color = GOLD_HOT.lerp(AMBER.darkened(0.22), uv.y)
+					# A fixed, deterministic horizontal brush. It lives on the
+					# same atlas as the rim: a list never needs a grain overlay.
+					var tooth := float((x * 11 + y * 29 + x * y * 5) % 17) / 16.0
+					if edge > 1:
+						var strength := 0.034 if finish == Finish.BRASS else 0.009
+						color += Color(1.0, 0.92, 0.78, 0.0) * ((tooth - 0.5) * strength)
+					elif y == 1 and finish not in [Finish.BAY, Finish.DOWN]:
+						var filament := 1.0 - smoothstep(0.0, 0.58, absf(uv.x - 0.24))
+						color = color.lerp(GOLD_HOT, filament * (0.15 + 0.12 * tooth))
+					if finish == Finish.SEAL:
+						var corner := Vector2(maxf(0, 6 - mini(x, TILE - 1 - x)), maxf(0, 6 - mini(y, TILE - 1 - y)))
+						color.a = clampf(6.5 - corner.length(), 0.0, 1.0)
+				img.set_pixel(finish * TILE + x, y, color)
+	_finish_atlas = ImageTexture.create_from_image(img)
+
+
+# Listen inside the modal only. Lazy tabs get exactly the same treatment as
+# their initial siblings. No polling, overlay nodes, transforms or input hooks.
+static func _watch_actions(node: Node, cohort: StringName = &"") -> void:
+	if not node is Control or node.has_meta(&"_brass_watch"):
+		return
+	node.set_meta(&"_brass_watch", true)
+	if cohort.is_empty():
+		cohort = StringName("brass_modal_%d" % node.get_instance_id())
+	node.child_entered_tree.connect(_on_action_child.bind(cohort))
+	if node is BaseButton or node is Slider or node is LineEdit:
+		node.add_to_group(cohort)
+		node.set_meta(&"_brass_cohort", cohort)
+	if node is Button or node is TabBar or node is TabContainer:
+		_style_action.call_deferred(node.get_instance_id())
+	for child in node.get_children():
+		_watch_actions(child, cohort)
+
+
+static func _on_action_child(node: Node, cohort: StringName) -> void:
+	_watch_actions(node, cohort)
+
+
+# Extend native picking into free space, not the painted rectangle or the
+# container's minimum size. No proxy controls, synthetic presses or input handlers.
+class TouchEnvelope extends Control:
+	func _has_point(point: Vector2) -> bool:
+		if Rect2(Vector2.ZERO, size).has_point(point):
+			return true
+		var at := get_global_transform() * point
+		var visual := get_global_rect().abs()
+		var extra := (Vector2.ONE * UiScale.min_touch() - visual.size).max(Vector2.ZERO) * 0.5
+		if not visual.grow_individual(extra.x, extra.y, extra.x, extra.y).has_point(at):
+			return false
+		var own_distance := at.distance_squared_to(at.clamp(visual.position, visual.end))
+		var group: StringName = get_meta(&"_brass_cohort", &"")
+		if group.is_empty() or not is_inside_tree():
+			return false
+		for other: Control in get_tree().get_nodes_in_group(group):
+			if other == self or not other.is_visible_in_tree() or other.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+				continue
+			var bounds := other.get_global_rect().abs()
+			var distance := at.distance_squared_to(at.clamp(bounds.position, bounds.end))
+			if distance > own_distance:
+				continue
+			if distance > 0.0:
+				if not other is TouchEnvelope:
+					continue
+				var pad := (Vector2.ONE * UiScale.min_touch() - bounds.size).max(Vector2.ZERO) * 0.5
+				if not bounds.grow_individual(pad.x, pad.y, pad.x, pad.y).has_point(at):
+					continue
+				if is_equal_approx(distance, own_distance) and other.get_instance_id() > get_instance_id():
+					continue
+			var parent := other.get_parent_control()
+			while parent != null and (not parent.clip_contents or parent.get_global_rect().has_point(at)):
+				parent = parent.get_parent_control()
+			if parent == null:
+				return false
+		return true
+
+
+static func _style_action(id: int) -> void:
+	if not is_instance_id_valid(id):
+		return
+	var control := instance_from_id(id) as Control
+	if control == null or not control.is_inside_tree():
+		return
+	if control is TabBar or control is TabContainer:
+		for state: StringName in [&"tab_hovered", &"tab_selected", &"tab_focus"]:
+			var finish := Finish.SELECTED if state == &"tab_selected" else (Finish.FOCUS if state == &"tab_focus" else Finish.LIFT)
+			control.add_theme_stylebox_override(state, finish_box(control.get_theme_stylebox(state), finish))
+		return
+	var button := control as Button
+	if button != null and button.get_script() == null and button.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		# Never replace an authored script or enlarge a blank cartographic hit region.
+		if not button.text.is_empty() or button is CheckBox or button is CheckButton:
+			button.set_script(TouchEnvelope)
+	# Empty map hit regions, check indicators and dedicated texture buttons keep their exact appearance.
+	if button == null or button is CheckBox or button is CheckButton or button.text.is_empty():
+		return
+	for state: StringName in [&"hover", &"pressed", &"hover_pressed", &"focus"]:
+		var finish := Finish.LIFT if state == &"hover" else (Finish.FOCUS if state == &"focus" else Finish.DOWN)
+		if button.toggle_mode and state in [&"pressed", &"hover_pressed"]:
+			finish = Finish.SELECTED
+		button.add_theme_stylebox_override(state, finish_box(button.get_theme_stylebox(state), finish))
+	button.mouse_entered.connect(_lift.bind(button, &"hover"))
+	button.focus_entered.connect(_lift.bind(button, &"focus"))
+
+
+static func _lift(button: Button, state: StringName) -> void:
+	if button.disabled or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		return
+	var surface := button.get_theme_stylebox(state) as StyleBoxTexture
+	if surface == null or surface.texture != _finish_atlas:
+		return
+	var tag := StringName("_brass_" + String(state))
+	if not button.has_meta(tag):
+		surface = surface.duplicate() as StyleBoxTexture
+		button.add_theme_stylebox_override(state, surface)
+	else:
+		var previous := button.get_meta(tag) as Tween
+		if previous != null:
+			previous.kill()
+	surface.modulate_color = Color(0.85, 0.83, 0.80)
+	var tween := button.create_tween()
+	button.set_meta(tag, tween)
+	tween.tween_property(surface, "modulate_color", Color.WHITE, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+
+
+## Draw an explicit steel rim and brass check at native resolution.
+static func checkbox_icon(checked: bool, disabled: bool = false) -> Texture2D:
+	var state: String = ("checked" if checked else "unchecked") + ("_disabled" if disabled else "")
+	if _checkbox_icons.has(state):
+		return _checkbox_icons[state] as Texture2D
+	var img := Image.create(18, 18, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var rim: Color = CHECK_EDGE * Color(1, 1, 1, 0.72) if disabled else CHECK_EDGE
+	for x in range(2, 16):
+		for y in range(2, 16):
+			img.set_pixel(x, y, SLATE if not disabled else Color("#111419"))
+	for x in range(2, 16):
+		img.set_pixel(x, 2, rim)
+		img.set_pixel(x, 15, rim)
+	for y in range(2, 16):
+		img.set_pixel(2, y, rim)
+		img.set_pixel(15, y, rim)
+	if checked:
+		var tick: Color = MUTED if disabled else AMBER
+		for point: Vector2i in [Vector2i(5, 9), Vector2i(6, 10), Vector2i(7, 11), Vector2i(8, 10), Vector2i(9, 9), Vector2i(10, 8), Vector2i(11, 7), Vector2i(12, 6)]:
+			img.set_pixelv(point, tick)
+			img.set_pixelv(point + Vector2i.DOWN, tick)
+	var tex := ImageTexture.create_from_image(img)
+	_checkbox_icons[state] = tex
+	return tex
+
+
+## Native popups and tooltips live in separate windows, outside the
+## UIWindowFrame subtree. Supply their types on the inherited theme.
+static func apply_instrument_skin(skin: Theme) -> void:
+	var shell := finish_box(_box(SLATE, EDGE, 0, 14, 10), Finish.CARD)
+	var seat := finish_box(_box(COAL, EDGE, 0, 1, 1), Finish.BAY)
+	var brass := finish_box(_box(AMBER, GOLD_HOT, 0, 0, 0), Finish.BRASS)
+	skin.set_stylebox(&"panel", &"TooltipPanel", shell)
+	skin.set_color(&"font_color", &"TooltipLabel", INK)
+	skin.set_color(&"font_shadow_color", &"TooltipLabel", Color.TRANSPARENT)
+	skin.set_stylebox(&"panel", &"PopupMenu", shell)
+	skin.set_stylebox(&"hover", &"PopupMenu", finish_box(shell, Finish.LIFT))
+	skin.set_color(&"font_color", &"PopupMenu", INK)
+	skin.set_color(&"font_hover_color", &"PopupMenu", GOLD_HOT)
+	skin.set_color(&"font_disabled_color", &"PopupMenu", MUTED)
+	skin.set_constant(&"v_separation", &"PopupMenu", 32)
+	skin.set_constant(&"h_separation", &"PopupMenu", 12)
+	skin.set_stylebox(&"background", &"ProgressBar", seat)
+	skin.set_stylebox(&"fill", &"ProgressBar", brass)
+	skin.set_color(&"font_color", &"ProgressBar", INK)
+	skin.set_color(&"font_outline_color", &"ProgressBar", COAL)
+	skin.set_constant(&"outline_size", &"ProgressBar", 2)
+	for axis: StringName in [&"VScrollBar", &"HScrollBar"]:
+		var rail := _box(COAL, EDGE, 0, 4, 4)
+		var handle := finish_box(rail, Finish.BRASS)
+		skin.set_stylebox(&"scroll", axis, finish_box(rail, Finish.BAY))
+		skin.set_stylebox(&"scroll_focus", axis, finish_box(rail, Finish.SMOKE))
+		skin.set_stylebox(&"grabber", axis, finish_box(rail, Finish.LIFT))
+		skin.set_stylebox(&"grabber_highlight", axis, handle)
+		skin.set_stylebox(&"grabber_pressed", axis, handle)
 
 
 static func build_release_theme() -> Theme:
@@ -63,6 +383,13 @@ static func build_release_theme() -> Theme:
 	skin.set_stylebox(&"hover_pressed", &"Button", down)
 	skin.set_stylebox(&"disabled", &"Button", locked)
 	skin.set_stylebox(&"focus", &"Button", focus)
+	# Explicit check indicators keep a visible rim over #10161e cards.
+	skin.set_icon(&"unchecked", &"CheckBox", checkbox_icon(false))
+	skin.set_icon(&"checked", &"CheckBox", checkbox_icon(true))
+	skin.set_icon(&"unchecked_disabled", &"CheckBox", checkbox_icon(false, true))
+	skin.set_icon(&"checked_disabled", &"CheckBox", checkbox_icon(true, true))
+	skin.set_color(&"checkbox_unchecked_color", &"CheckBox", Color.WHITE)
+	skin.set_color(&"checkbox_checked_color", &"CheckBox", Color.WHITE)
 	skin.set_color(&"font_color", &"Label", INK)
 	skin.set_color(&"font_color", &"Button", INK)
 	skin.set_color(&"font_hover_color", &"Button", AMBER)
@@ -88,6 +415,7 @@ static func build_release_theme() -> Theme:
 		skin.set_color(&"font_unselected_color", tab_type, INK)
 		skin.set_color(&"font_disabled_color", tab_type, MUTED)
 	skin.set_stylebox(&"panel", &"TabContainer", panel)
+	apply_instrument_skin(skin)
 	return skin
 
 

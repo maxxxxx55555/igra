@@ -38,27 +38,15 @@ func _build() -> void:
 	add_child(photo)
 	photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var grad := Gradient.new()
-	grad.offsets = PackedFloat32Array([0.0, 0.48, 1.0])
-	grad.colors = PackedColorArray([
-		Color(ThemeProvider.COLOR_BG_DARK, 0.94),
-		Color(ThemeProvider.COLOR_BG_DARK, 0.78),
-		Color(ThemeProvider.COLOR_BG_DARK, 0.44),
-	])
-	var grad_tex := GradientTexture2D.new()
-	grad_tex.gradient = grad
-	grad_tex.fill_from = Vector2.ZERO
-	grad_tex.fill_to = Vector2.RIGHT
-	var bg := TextureRect.new()
+	var bg := ColorRect.new()
+	bg.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 	bg.name = "BG"
-	bg.texture = grad_tex
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.modulate = Color(1, 1, 1, 0.0)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var dock := Control.new()
+	var dock := PanelContainer.new()
 	dock.name = "Panel"
 	dock.modulate = Color(1, 1, 1, 0.0)
 	add_child(dock)
@@ -77,7 +65,6 @@ func _build() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	dock.add_child(scroll)
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 14)
@@ -86,26 +73,9 @@ func _build() -> void:
 
 	var t := Label.new()
 	t.text = LocalizationManager.t("paused")
-	t.add_theme_font_override("font", ThemeProvider.wordmark_font())
-	t.add_theme_font_size_override("font_size", 44)
-	t.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	vb.add_child(t)
 
-	var accent_row := HBoxContainer.new()
-	accent_row.name = "PauseDivider"
-	accent_row.add_theme_constant_override("separation", 8)
-	var accent := ColorRect.new()
-	accent.custom_minimum_size = Vector2(52.0, 3.0)
-	accent.color = ThemeProvider.COLOR_SODIUM
-	accent_row.add_child(accent)
-	var divider := ColorRect.new()
-	divider.custom_minimum_size = Vector2(0, 1)
-	divider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	divider.color = Color(AntiSlopThemeDirector.COL_IRON_EDGE, 0.85)
-	accent_row.add_child(divider)
-	vb.add_child(accent_row)
+	UnslopThemeStyler.UIWindowFrame.apply(dock, t)
 
 	var active: Array = NewGamePlus.get_active_modifiers()
 	if not active.is_empty():
@@ -133,7 +103,7 @@ func _build() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 28)
-	grid.add_theme_constant_override("v_separation", 4)
+	grid.add_theme_constant_override("v_separation", 8)
 	vb.add_child(grid)
 
 	_ed_btn(grid, LocalizationManager.t("inventory"), func() -> void: UIManager.open(&"inventory"))
@@ -159,24 +129,35 @@ func _build() -> void:
 	_ed_btn(foot, LocalizationManager.t("back_menu"), func() -> void: FadeTransition.fade_to(func() -> void: GameManager.return_to_menu()))
 	_ed_btn(foot, LocalizationManager.t("PAUSE_SAVE_QUIT"), func() -> void:
 		SaveSystem.save_all()
-		get_tree().quit())
+		GameManager.quit_game())
 
 
 func _restart() -> void:
-	if GameManager.restart_from_save():
+	TutorialSystem.resuming = SaveSystem.has_save()
+	var restarted := GameManager.restart_from_save()
+	TutorialSystem.resuming = false
+	if restarted:
 		Routes.restart_game()
 
 
 func _open_card(card: String) -> void:
-	UIManager.close(&"pause")
-	var screens := get_tree().get_first_node_in_group("screens")
+	var screens := get_tree().get_first_node_in_group(&"screens")
+	if not is_instance_valid(screens):
+		screens = get_tree().root.find_child("Screens", true, false)
 	if screens != null and screens.has_method("show_screen"):
-		screens.show_screen(card)
+		UIManager.close(&"pause", true)
+		screens.show_screen(card, true)
 
 
 func _animate_in() -> void:
 	var bg := get_node_or_null("BG") as CanvasItem
 	var panel := get_node_or_null("Panel") as Control
+	if bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		if bg != null:
+			bg.modulate.a = 1.0
+		if panel != null:
+			panel.modulate.a = 1.0
+		return
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	if bg != null:

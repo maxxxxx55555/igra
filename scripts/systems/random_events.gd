@@ -42,8 +42,6 @@ func _fire() -> void:
 					EventBus.district_blackout.emit(d)
 		Ev.SURGE:
 			EventBus.light_disrupted.emit()
-		Ev.DISTRESS:
-			pass
 		Ev.ACCIDENT:
 			var p := get_tree().get_first_node_in_group("player")
 			if is_instance_valid(p):

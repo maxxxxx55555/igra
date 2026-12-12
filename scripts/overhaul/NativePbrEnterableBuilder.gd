@@ -12,8 +12,8 @@ const DOOR_W: float = 1.72
 const DOOR_H: float = 2.44
 const ROOM_H: float = 3.55
 const EPS: float = 0.018
-const CULL_DIST: float = 46.0
-const TRIM_CULL_DIST: float = 38.0
+const CULL_DIST: float = 34.0
+const TRIM_CULL_DIST: float = 20.0
 
 const SHADER_TRIPLANAR: String = "res://shaders/overhaul/triplanar_native_pbr.gdshader"
 const SHADER_SHADOW: String = "res://shaders/overhaul/soft_contact_shadow_skirt.gdshader"
@@ -302,12 +302,15 @@ static func build(
 	_add_solid(batch, col_body, &"wood", crate_pos, Vector3(0.84, 0.76, 0.78))
 	batch.add_box(&"metal", crate_pos, Vector3(0.87, 0.12, 0.81))
 
-	var shadow_keys: Array[StringName] = [&"ext", &"conc", &"metal"]
+	var shadow_keys: Array[StringName] = [&"ext"]
 	var cull_map: Dictionary = {
 		&"int": CULL_DIST,
 		&"wood": TRIM_CULL_DIST,
 		&"interior_metal": TRIM_CULL_DIST,
 		&"bulb": TRIM_CULL_DIST,
+		&"conc": TRIM_CULL_DIST,
+		&"glass": TRIM_CULL_DIST,
+		&"metal": 28.0,
 	}
 	batch.commit_all(root, mats, shadow_keys, cull_map)
 

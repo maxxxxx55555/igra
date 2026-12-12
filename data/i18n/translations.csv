@@ -373,7 +373,7 @@ ENC_STAT_STATUS,Status,Статус
 ENC_STAT_WEAKNESS,Weakness,Уязвимость
 ENDING_DARK_DESC,"The grid was never restored. The city sinks into endless night, and you become part of it.",Сеть не восстановлена. Город погружается в вечную ночь — и вы становитесь её частью.
 ENDING_DARK_TITLE,Darkness,Тьма
-ENDING_DISMISS,[ESC] / [TAP],[ESC] / [КОСНИТЕСЬ ЭКРАНА]
+ENDING_DISMISS,[ESC] / [TAP],[ESC] / [КОСНИТЕСЬ]
 ENDING_HOPE_DESC,"The city shines again, but the truth about the disaster stayed in the dark.","Город снова горит, но правда о катастрофе так и осталась в темноте."
 ENDING_HOPE_TITLE,Hope,Надежда
 ENDING_LIGHT_DESC,"All 11 districts restored, every document found. The generators are running and the city lights up. The radio says: “Thank you.”","Все 11 районов восстановлены, все документы собраны. Генераторы запущены, город озаряется. По радио доносится: «Спасибо»."
@@ -445,7 +445,7 @@ HINT_FLASHLIGHT,Light drains the battery but scares the shadows,"Свет сад
 HOPE,Hope,Надежда
 HUD Opacity,HUD Opacity,Прозрачность HUD
 HUD_AMMO,AMMO,ПАТРОНЫ
-HUD_BATTERY,BATTERY,БАТАРЕЯ
+HUD_BATTERY,BATTERY,ЗАРЯД
 HUD_BATTERY_LOW,Battery critically low — find a lit streetlight,Заряд на исходе — найдите рабочий фонарь
 HUD_ENEMY_RESIST_HARD,RESISTS MELEE ×%.1f,СОПРОТИВЛЯЕТСЯ ×%.1f
 HUD_ENEMY_RESIST_IMMUNE,IMMUNE TO MELEE,ИММУНЕН К БЛИЖНЕМУ БОЮ
@@ -827,10 +827,10 @@ MAP_STATUS_CURRENT,Current district (step {step}/3),Текущий район (�
 MAP_STATUS_LOCKED,In darkness (locked),Во тьме (закрыт)
 MAP_STATUS_RESTORED,Restored & cleared,Освещён и пройден
 MAP_STATUS_UNLOCKED,Gate open — ready to enter,Ворота открыты — можно перейти
-MAP_TAB_CITY,Full City Map (11),Общая карта (11)
+MAP_TAB_CITY,Full City (11),Весь город (11)
 MAP_TAB_DISTRICT,Current District,Текущий район
 MAP_TITLE,Map,Карта
-MAP_TITLE_FULL,CITY & PROGRESSION MAP,КАРТА ГОРОДА И ПРОДВИЖЕНИЯ
+MAP_TITLE_FULL,CITY & PROGRESSION MAP,КАРТА ГОРОДА И ПРОГРЕССА
 MAP_TRAVEL,Travel,Отправиться
 MAP_YOU_ARE_HERE,You are here,Вы здесь
 MAP_ZOOM_IN,Zoom in,Приблизить
@@ -1301,6 +1301,7 @@ SETTINGS_AUDIO,Audio,Звук
 SETTINGS_CONTROLS,Controls,Управление
 SETTINGS_GAME,Game,Игра
 SETTINGS_GRAPHICS,Graphics Quality,Качество графики
+SETTINGS_BRIGHTNESS,Brightness (Daylight),Яркость (Для улицы)
 SETTINGS_HIGH,High,Высокое
 SETTINGS_LANGUAGE,Language,Язык
 SETTINGS_LANG_EN,English,English
@@ -1323,10 +1324,10 @@ SHOP_COINS,Shop,Магазин
 SHOP_ITEM_BUNDLE_STARTER,Survivor's kit,Набор выжившего
 SHOP_ITEM_SKIN_SURVIVOR_ASHEN,Ashen skin,Скин Пепельный
 SHOP_ITEM_SKIN_SURVIVOR_RUST,Rust skin,Скин Ржавый
-SHOP_ITEM_UPGRADE_BACKPACK_CAPACITY,Backpack +10 kg,Рюкзак +10 кг
-SHOP_ITEM_UPGRADE_BACKPACK_SLOTS,Backpack +4 slots,Рюкзак +4 слота
+SHOP_ITEM_UPGRADE_BACKPACK_CAPACITY,Reinforced straps,Усиленные лямки
+SHOP_ITEM_UPGRADE_BACKPACK_SLOTS,Pack organizer,Органайзер рюкзака
 SHOP_ITEM_UPGRADE_FLASHLIGHT_BATTERY,Battery saver,Экономия батареи
-SHOP_ITEM_UPGRADE_FLASHLIGHT_BRIGHTNESS,Flashlight brightness +1,Яркость фонаря +1
+SHOP_ITEM_UPGRADE_FLASHLIGHT_BRIGHTNESS,Beam amplifier,Усилитель луча
 SHOP_NEED_MORE,need %d more,не хватает %d
 SHOP_NO_IAP,No real-money purchases — coins are earned in game,Покупок за реальные деньги нет — монеты зарабатываются в игре
 SHOP_SKIN_GRANTED,Skin unlocked: %s,Скин получен: %s
@@ -1446,7 +1447,7 @@ Subtitles,Subtitles,Субтитры
 Survival,Survival,Выживание
 THE ARCHITECT,The Architect,Архитектор
 THERMAL_COLD,Cold,нет
-THERMAL_LABEL,Warmth,Тепло
+THERMAL_LABEL,Heat,Тепло
 THERMAL_WARM,Warm,есть
 THERMAL_WARMING,Cool,слабое
 TIP_1,Your flashlight is your only ally.,Фонарик — твой единственный союзник.
@@ -1745,3 +1746,32 @@ MAP_AD_LIMIT,Ad bonus limit reached,Лимит наград за рекламу
 MAP_AD_WATCH,Watch ad · +%d coins (%d left),Смотреть рекламу · +%d монет (осталось %d)
 MAP_AD_PRIVACY,Ad privacy,Настройки рекламы
 MAP_BONUS_CREDITED,Bonus credited · +%d coins,Начислено · +%d монет
+SHOP_ITEM_TLS_SUPPORTER_LANTERN,Patron of the Grid,Хранитель Фонаря
+SHOP_ITEM_TLS_REMOVE_AD_PROMPTS,Quiet City Pass,Тихий город без рекламы
+SHOP_ITEM_TLS_SUPPLY_DROP_SMALL,Emergency Cell Cache,Аварийный запас (+400)
+SHOP_ITEM_TLS_SUPPLY_DROP_LARGE,Substation Reserve,Резерв подстанции (+1200)
+SHOP_TAB_UPGRADES,UPGRADES,УЛУЧШЕНИЯ
+SHOP_TAB_PATRON,PATRON & PASSES,ПОКРОВИТЕЛЬ И ПРОПУСКА
+SHOP_TAB_SUPPLY,SUPPLY RESERVES,РЕЗЕРВЫ СНАБЖЕНИЯ
+SHOP_HONEST_NOTE,The story and every district are also available without purchases.,Сюжет и все районы также доступны без покупок
+SHOP_RESTORE,Restore Purchases,Восстановить покупки
+SHOP_RESTORE_STARTED,Restoring purchases…,Восстанавливаем покупки…
+SHOP_PURCHASE_OK,Purchase complete. Thank you.,Покупка завершена. Спасибо.
+SHOP_PURCHASE_FAILED,Purchase did not complete.,Покупка не завершена.
+SHOP_OWNED_BADGE,OWNED,КУПЛЕНО
+SETTINGS_STORE_PRIVACY,Store & Privacy,Магазин и приватность
+SETTINGS_STORE_HINT,Purchases are optional. Restore them here after a reinstall.,Покупки необязательны. Восстановите их здесь после переустановки.
+SETTINGS_RESTORE,Restore Purchases,Восстановить покупки
+SETTINGS_AD_PRIVACY,Ad Privacy Settings,Настройки приватности рекламы
+SETTINGS_AD_PRIVACY_HINT,"Opens Google's consent form, where consent is required.","Открывает форму согласия Google там, где согласие требуется."
+SHOP_BENEFIT_UPGRADE_FLASHLIGHT_BRIGHTNESS,+25% beam brightness,+25% яркость луча
+SHOP_BENEFIT_UPGRADE_FLASHLIGHT_BATTERY,−40% battery drain,−40% расход батареи
+SHOP_BENEFIT_UPGRADE_BACKPACK_CAPACITY,+10 kg carrying capacity,+10 кг грузоподъёмности
+SHOP_BENEFIT_UPGRADE_BACKPACK_SLOTS,+4 inventory slots,+4 слота инвентаря
+SHOP_BENEFIT_TLS_SUPPORTER_LANTERN,"Patron perks: a golden beam, a Patron badge, ad-free supply claims and 500 reserve coins once. This version may not grant rewards for Google Play purchases.","Награды покровителя: золотой луч фонаря, знак покровителя, припасы без рекламы и разовый бонус в 500 резервных монет. В этой версии награды за покупку через Google Play могут не начислиться."
+SHOP_BENEFIT_TLS_REMOVE_AD_PROMPTS,Claim map supplies instantly without an ad,Мгновенное получение припасов на карте без рекламы
+SHOP_RESERVE_BENEFIT,%d reserve coins. This version may not credit coins bought through Google Play.,Резервные монеты: %d. В этой версии они могут не начислиться при покупке через Google Play.
+SHOP_PATRON_BADGE,Patron,Покровитель
+SHOP_SHORT_FUNDS,insufficient funds,не хватает
+MAP_NORTH_MARK,N,С
+MAP_SCALE_10M,10 m,10 м

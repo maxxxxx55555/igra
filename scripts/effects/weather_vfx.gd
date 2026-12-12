@@ -27,9 +27,6 @@ func set_weather(w: Weather) -> void:
 	current = w
 	_apply(current, true)
 
-func _process(_delta: float) -> void:
-	pass
-
 func _apply(w: Weather, on: bool) -> void:
 	match w:
 		Weather.RAIN:
@@ -64,9 +61,9 @@ func _apply_env(w: Weather) -> void:
 			e.fog_density = 0.04
 			e.fog_light_color = fog_color
 
-static func random_for(district_id: StringName) -> Weather:
+static func random_for(target_district: StringName) -> Weather:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(str(district_id)) + Time.get_ticks_msec()
+	rng.seed = hash(str(target_district)) + Time.get_ticks_msec()
 	var roll := rng.randf()
 	if roll < 0.5: return Weather.CLEAR
 	if roll < 0.7: return Weather.OVERCAST

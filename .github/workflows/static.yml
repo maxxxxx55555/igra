@@ -1,28 +1,61 @@
-# Static gates of the repository on every push to main and every pull request: the lint of the changed files and the gates that need
-# neither the engine nor the owner's machine (tools/check.sh --all and the engine gates run on the dev machine: Godot, a real window,
-# the user:// profile). Tool versions are pinned; the pins are listed in docs/UTILITIES_REPORT.md.
+# Static checks and the pinned headless engine gate run on every pull request.
 name: static
 on:
   push:
-    branches: [main, 'release/**']
+    branches: [main, 'release/**', 'codex/desktop-ci-nano-banana-pipeline-v2-0-0']
   pull_request:
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  RUFF_NO_CACHE: 'true'
 jobs:
   static:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     env:
-      BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      BASE: ${{ github.event.pull_request.base.sha || (!github.event.created && github.event.before) || (github.ref_name == 'codex/desktop-ci-nano-banana-pipeline-v2-0-0' && '4c1f8761e9d91d62171c10401c383f31b6860ccd') || 'e4bb4dfb1f6a0db1936a5a35b031f2be2eafd8f9' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
-      - run: python -m pip install gdtoolkit==4.5.0 ruff==0.16.9 shellcheck-py==0.11.0.1 actionlint-py==1.7.12.25 pillow numpy soundfile
+          python-version: '3.11.18'
+      - run: python -m pip install -r tools/ci/requirements.txt
       - name: "Install ffmpeg (required by the audio gates: tools/check.sh:445)"
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: bash tools/check.sh --static --require-full-toolchain
+      - name: Validate Android release presets
+        run: python tools/release/check_android_presets.py
+      - name: Lint Nano Banana asset ingest
+        run: python -m ruff check tools/nano_banana_asset_ingest.py
+      - name: Test artifact manifest enforcement
+        run: python -B -m unittest discover -s tools/release -p test_artifact_manifest.py
+      - name: Test warning and error enforcement
+        run: python -B -m unittest discover -s tools/ci -p test_gates.py
+      - name: Audit workflows, exports, and resource references
+        run: |
+          report="$RUNNER_TEMP/tls-ci-audit.json"
+          python tools/ci_workflow_auditor.py --repo-root . --target-version 2.0.0 --out "$report"
+          python -c 'import json, sys; sys.exit(json.load(sys.stdin)["warn_count"] != 0)' < "$report"
+      - name: Test performance budget enforcement
+        run: python -m unittest discover -s scripts/ci -p test_perf_gate.py
+      - run: python tools/ci/gates.py static --base "$BASE"
+      - run: python tools/ci/gates.py sims
       - name: "closure_guard (doc-truth drift guard — FINAL_CLOSURE_BRIEF B3)"
-        run: python tools/closure_guard.py
+        run: python tools/ci/gates.py run -- python tools/closure_guard.py
+      - name: Install pinned Godot
+        run: bash scripts/ci/install_godot.sh
+      - name: Headless GDScript and resource gate
+        run: python tools/ci/gates.py run -- bash scripts/ci/headless_gate.sh
+      - name: Remove generated gate files
+        if: always()
+        run: |
+          set -euo pipefail
+          if [[ -d .git ]]; then git clean -fdX -- .godot .lint-demo-fixtures; fi
+          rm -rf -- "$RUNNER_TEMP/tls-godot-bin"
+          rm -f -- "$RUNNER_TEMP/tls-ci-audit.json" .qa_logs/import.log

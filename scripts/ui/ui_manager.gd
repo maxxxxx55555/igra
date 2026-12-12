@@ -51,6 +51,8 @@ const _FADE_OUT_SEC: float = 0.15
 var _layer: CanvasLayer
 var _cache: Dictionary = {}
 var _open_blocking: Array = []
+var _suspended_world := false
+var _pause_covered := false
 var _weather_overlay: Control
 var _photo: Control
 var _quest_hud: Control
@@ -70,6 +72,41 @@ func _ready() -> void:
 	EventBus.game_started.connect(func() -> void: close(&"main_menu"))
 	Routes.route_changed.connect(func(_path: String) -> void: close(&"main_menu"))
 	_on_game_state(GameManager.current_state)
+
+## Only stop rendering the world while a fully opaque modal covers it.
+## Nested sheets share this lease; never re-enable an already disabled viewport.
+func sync_modal_cover() -> void:
+	var viewport := get_viewport()
+	if viewport == null:
+		return
+	var covered := _open_blocking.has(&"progressive_map")
+	for id: StringName in [&"inventory", &"workbench", &"codex"]:
+		var sheet := _cache.get(id) as Control
+		if _open_blocking.has(id) and is_instance_valid(sheet) and sheet.is_visible_in_tree() and sheet.modulate.a >= 1.0:
+			covered = true
+			break
+	# Keep Pause on the logical stack, but don't composite its photo, dock
+	# or controls behind an opaque child. Restore it before the child fades.
+	var pause_screen := _cache.get(&"pause") as Control
+	var pause_index := _open_blocking.find(&"pause")
+	var hide_pause := covered and pause_index >= 0 and pause_index < _open_blocking.size() - 1
+	if is_instance_valid(pause_screen) and hide_pause != _pause_covered:
+		if pause_index >= 0:
+			pause_screen.visible = not hide_pause
+		_pause_covered = hide_pause
+	if covered and not viewport.disable_3d:
+		viewport.disable_3d = true
+		_suspended_world = true
+	elif not covered and _suspended_world:
+		viewport.disable_3d = false
+		_suspended_world = false
+
+
+func _exit_tree() -> void:
+	if _suspended_world and get_viewport() != null:
+		get_viewport().disable_3d = false
+		_suspended_world = false
+
 
 func _mk_overlay(path: String, node_name: String) -> Control:
 	var c := Control.new()
@@ -116,7 +153,7 @@ func fly_pickup_icon(world_pos: Vector3, texture: Texture2D) -> void:
 
 func is_hud_blocked() -> bool:
 	return not _open_blocking.is_empty() or not GameManager.is_playing() or get_tree().has_group(&"modal_screens")
-## Escape on a keyboard and Back on Android: an open pause screen resumes, else the top closable screen (codex, map, workbench) closes, else a run pauses.
+## Exit the foreground layer before unpausing or pausing the run.
 ## A closable screen closes before the pause opens: the pause over an open Codex stacked two blocking screens and the codex kept hiding the HUD after Continue.
 func back() -> void:
 	UISFX.back()
@@ -129,14 +166,21 @@ func back() -> void:
 			map.close_full_map()
 	elif cards != null:
 		cards.hide_all()
+	elif _topmost_closable() != &"":
+		close(_topmost_closable())
 	elif _is_open(&"pause"):
 		close(&"pause")
 		GameManager.resume_game()
-	elif _topmost_closable() != &"":
-		close(_topmost_closable())
 	elif GameManager.is_playing():
 		open(&"pause")
 		GameManager.pause_game()
+
+func _input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel") and not event.is_action_pressed("ui_pause"):
+		return
+	if get_tree().has_group(&"modal_screens") or _topmost_closable() in [&"journal", &"codex", &"workbench", &"inventory"]:
+		get_viewport().set_input_as_handled()
+		back()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -172,6 +216,8 @@ func _topmost_closable() -> StringName:
 	return &""
 
 func open(id: StringName) -> void:
+	if id == &"main_menu" and (get_tree().current_scene == null or _in_menu_scene()):
+		return
 	# Справочные разделы больше не открываются сами по себе — только как
 	# вкладка «Кодекса», иначе игрок получал бы окно без ряда вкладок.
 	if CODEX_TABS.has(id):
@@ -189,15 +235,16 @@ func open(id: StringName) -> void:
 	if not was_open:
 		_slide_in(id, scr)
 	if BLOCKING.has(id):
-		if not _open_blocking.has(id):
-			_open_blocking.append(id)
+		_open_blocking.erase(id)
+		_open_blocking.append(id)
+		sync_modal_cover()
 		_set_hud(false)
 	EventBus.ui_screen_opened.emit(id)
-func close(id: StringName) -> void:
+func close(id: StringName, immediate: bool = false) -> void:
 	var scr: Control = _cache.get(id, null)
 	if scr != null:
 		_settle(scr)
-		if scr.visible and id != &"main_menu" and _animates(id):
+		if not immediate and scr.visible and id != &"main_menu" and _animates(id):
 			_fade_out(scr)
 		else:
 			scr.visible = false
@@ -207,6 +254,7 @@ func close(id: StringName) -> void:
 			scr.queue_free()
 	if _open_blocking.has(id):
 		_open_blocking.erase(id)
+		sync_modal_cover()
 		restore_hud()
 	EventBus.ui_screen_closed.emit(id)
 func toggle_photo() -> void:
@@ -239,8 +287,11 @@ func open_codex(tab: StringName) -> void:
 	codex.visible = true
 	if not was_open:
 		_slide_in(&"codex", codex)
-	if not _open_blocking.has(&"codex"):
-		_open_blocking.append(&"codex")
+	if codex.get_parent() == _layer:
+		_layer.move_child(codex, -1)
+	_open_blocking.erase(&"codex")
+	_open_blocking.append(&"codex")
+	sync_modal_cover()
 	_set_hud(false)
 	if codex.has_method("open_tab"):
 		codex.call("open_tab", tab)
@@ -266,6 +317,7 @@ func _slide_in(id: StringName, scr: Control) -> void:
 	tween.set_parallel(true)
 	tween.tween_property(scr, "position", rest, _SLIDE_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(scr, "modulate:a", alpha, _SLIDE_SEC)
+	tween.chain().tween_callback(sync_modal_cover)
 	scr.set_meta(&"slide", [tween, rest, alpha])
 
 ## The screen stays visible while it fades (is_open already says it is closed) and is hidden with its alpha put back when the fade ends.
@@ -307,6 +359,8 @@ func close_all_blocking() -> void:
 	for id in _open_blocking.duplicate():
 		close(id)
 func _is_open(id: StringName) -> bool:
+	if id == &"pause" and _pause_covered:
+		return true
 	var scr: Control = _cache.get(id, null)
 	return scr != null and scr.visible and not scr.has_meta(&"fade_out")
 func _get_screen(id: StringName) -> Control:
@@ -343,7 +397,7 @@ func _get_screen(id: StringName) -> Control:
 ## true, если текущая сцена — само главное меню.
 func _in_menu_scene() -> bool:
 	var cs := get_tree().current_scene
-	return cs != null and cs.scene_file_path == "res://scenes/ui/main_menu.tscn"
+	return cs != null and cs.scene_file_path in [Routes.BOOT, Routes.LOADING, Routes.MENU]
 
 func _set_hud(visible: bool) -> void:
 	EventBus.hud_visibility_changed.emit(visible)

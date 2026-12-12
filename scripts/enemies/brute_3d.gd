@@ -31,8 +31,6 @@ func _ready() -> void:
 		&"step": {"file": "mon_brute_step", "db": -12.0},
 	})
 
-func _handle_light_reaction(_delta: float) -> void:
-	pass
 
 func _physics_process(delta: float) -> void:
 	if _winding_up and ai_state != State.DEAD:

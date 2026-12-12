@@ -1,6 +1,8 @@
 extends Control
 ## Main menu with localized actions and a clear street-art backdrop.
 
+const _DAILY_CHALLENGE_SCRIPT := preload("res://scripts/systems/daily_challenge_manager.gd")
+
 const _LAYOUT := preload("res://scripts/ui/main_menu_layout.gd")
 const _STENCIL := preload("res://assets/shaders/stencil_title.gdshader")
 
@@ -34,7 +36,10 @@ func _ready() -> void:
 	resized.connect(_layout_menu)
 	_connect(vb, "Continue", func() -> void:
 		# continue_game() поднимает состояние автолоадов; сцену открываем сами.
+		# game_started is synchronous and also fires for a zero-second save.
+		TutorialSystem.resuming = true
 		GameManager.continue_game()
+		TutorialSystem.resuming = false
 		if GameManager.is_playing():
 			Routes.goto(Routes.GAME))
 	_connect(vb, "Play", _on_play_pressed)
@@ -201,7 +206,7 @@ func _refresh_daily_card(vb: VBoxContainer) -> void:
 		("  " + LocalizationManager.t("DAILY_COMPLETED_LABEL")) if done else ""]
 	var streak: int = SaveSystem.get_daily_streak() if SaveSystem != null else 0
 	var streak_label := card.get_node("Streak") as Label
-	streak_label.text = LocalizationManager.tf("DAILY_STREAK_LABEL", [streak, DailyChallengeManager.streak_multiplier(streak)]) if LocalizationManager.has_key("DAILY_STREAK_LABEL") else ""
+	streak_label.text = LocalizationManager.tf("DAILY_STREAK_LABEL", [streak, _DAILY_CHALLENGE_SCRIPT.streak_multiplier(streak)]) if LocalizationManager.has_key("DAILY_STREAK_LABEL") else ""
 
 func _connect(vb: Node, node_name: String, cb: Callable) -> void:
 	var b := vb.get_node_or_null(node_name) as Button

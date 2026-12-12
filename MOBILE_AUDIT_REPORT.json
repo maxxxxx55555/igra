@@ -6,13 +6,13 @@
     "orientation": "landscape",
     "changes_count": 0,
     "changes": [],
-    "sha256": "0f3f88da48e274590798d742ed79344f8d6ac814434b3a379aad267b6d5446b8"
+    "sha256": "9f38c11ca1846cb70c3c26b33afc3dac4539bfe06dcb946b7aee48570f0c81d0"
   },
   "export_presets": {
     "status": "CLEAN",
     "changes_count": 0,
     "changes": [],
-    "sha256": "337b4f953edda245ff88e0ee0ca7ab20fe22f294840ec8c084e61b84c5dc4143"
+    "sha256": "c407afb8eb134853d4a1827d62703d8fcf063f056bd8b26ad491aed7b5266156"
   },
   "wifi_bonus_audit": {
     "wifi_hits_count": 0,
@@ -25,7 +25,7 @@
     "ui_findings": []
   },
   "assets": {
-    "repo_asset_total_mb": 42.66,
+    "repo_asset_total_mb": 40.94,
     "issues_count": 0,
     "issues": []
   }

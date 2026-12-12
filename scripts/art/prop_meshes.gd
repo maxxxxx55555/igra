@@ -13,6 +13,8 @@ const LOOK: Dictionary = {
 	"generator": [Vector3(1.0, 1.2, 0.8), Color(0.16, 0.15, 0.14), Color(0.706, 0.271, 0.184), 0.0],
 }
 
+const SHARED_SURFACE_KINDS := ["workbench", "bed", "secret", "cable_box"]
+
 static var _meshes: Dictionary = {}
 
 
@@ -29,25 +31,51 @@ static func mesh_for(kind: String) -> ArrayMesh:
 static func dress(piece: MeshInstance3D, kind: String) -> StandardMaterial3D:
 	var look: Array = LOOK[kind]
 	var mesh := mesh_for(kind)
-	piece.mesh = mesh
+	var shared := kind in SHARED_SURFACE_KINDS
 	var accent: StandardMaterial3D = null
-	var pbr_set: String = "plywood" if kind in ["workbench", "bed"] else "rusted_metal"
-	for s in mesh.get_surface_count():
-		var mat := StandardMaterial3D.new()
-		if s == 0:
-			mat = _PBR.apply(mat, pbr_set)
-			mat.albedo_color = (look[1] as Color) * 2.2 if mat.albedo_texture != null else (look[1] as Color)
-			mat.metallic = 0.35 if pbr_set == "rusted_metal" else 0.04
-		else:
-			mat.albedo_color = look[2]
-		mat.roughness = 0.82
-		if s == 1:
-			mat.emission_enabled = float(look[3]) >= 0.0
-			mat.emission = look[2]
-			mat.emission_energy_multiplier = maxf(float(look[3]), 0.0)
-			accent = mat
-		piece.set_surface_override_material(s, mat)
+	# Static props own their materials on the cached mesh. This keeps the
+	# material RIDs alive if a district disappears before the render update.
+	if shared:
+		var pbr_set := "plywood" if kind in ["workbench", "bed"] else "rusted_metal"
+		for surface in mesh.get_surface_count():
+			if mesh.surface_get_material(surface) == null:
+				mesh.surface_set_material(surface, _surface_material(look, surface, pbr_set))
+		piece.mesh = mesh
+		if mesh.get_surface_count() > 1:
+			accent = mesh.surface_get_material(1) as StandardMaterial3D
+	else:
+		piece.mesh = mesh
+		for surface in mesh.get_surface_count():
+			var mat := _surface_material(look, surface, "rusted_metal")
+			piece.set_surface_override_material(surface, mat)
+			if surface == 1:
+				accent = mat
+	if kind == "secret":
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piece.visibility_range_end = 34.0
+	elif kind in ["workbench", "bed"]:
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piece.visibility_range_end = 22.0
+	elif kind == "cable_box":
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piece.visibility_range_end = 48.0
 	return accent
+
+
+static func _surface_material(look: Array, surface: int, pbr_set: String) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	if surface == 0:
+		mat = _PBR.apply(mat, pbr_set)
+		mat.albedo_color = (look[1] as Color) * 2.2 if mat.albedo_texture != null else (look[1] as Color)
+		mat.metallic = 0.35 if pbr_set == "rusted_metal" else 0.04
+	else:
+		mat.albedo_color = look[2]
+	mat.roughness = 0.82
+	if surface == 1:
+		mat.emission_enabled = float(look[3]) >= 0.0
+		mat.emission = look[2]
+		mat.emission_energy_multiplier = maxf(float(look[3]), 0.0)
+	return mat
 
 
 static func _parts(kind: String) -> Array:
@@ -89,3 +117,76 @@ static func _parts(kind: String) -> Array:
 			for i in 5:
 				out.append(_p(&"box", Vector3(0.03, 0.4, 0.62), Vector3(-0.4 + 0.1 * i, 0.4, 0)))
 	return out
+
+
+## Stable cache key for textures (distinguishes procedural RID-only textures from null).
+static func tex_key(tex: Texture2D) -> String:
+	if tex == null:
+		return ""
+	return tex.resource_path if not tex.resource_path.is_empty() else ("RID:%d" % tex.get_rid().get_id())
+
+
+## Build a material grouping signature; set `include_albedo` false when caller bakes vertex tint.
+static func std_material_signature(mat: Material, cast_shadow: int, layers: int, include_albedo: bool) -> Dictionary:
+	if mat is StandardMaterial3D:
+		var sm := mat as StandardMaterial3D
+		if not sm.emission_enabled and sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not sm.uv1_world_triplanar:
+			var m_q: float = sm.metallic if include_albedo else (roundf(sm.metallic * 2.0) * 0.5)
+			var r_q: float = sm.roughness if include_albedo else (roundf(sm.roughness * 4.0) * 0.25)
+			var u_q: float = sm.uv1_scale.x if include_albedo else roundf(sm.uv1_scale.x)
+			var sig: String = "STD|%s|%s|%s|%.2f|%.2f|%s|%d|%d|%.2f|%d|%d" % [
+				tex_key(sm.albedo_texture), tex_key(sm.normal_texture), tex_key(sm.roughness_texture),
+				m_q, r_q, str(sm.uv1_triplanar), sm.cull_mode, sm.shading_mode,
+				u_q, cast_shadow, layers
+			]
+			if include_albedo:
+				sig += "|%.2f|%.2f|%.2f" % [sm.albedo_color.r, sm.albedo_color.g, sm.albedo_color.b]
+			return {"key": sig, "bake_vcol": not include_albedo}
+	var mat_id: String = str(mat.get_rid().get_id()) if mat != null else "null"
+	return {"key": "%s|%d|%d" % [mat_id, cast_shadow, layers], "bake_vcol": false}
+
+
+## Append one triangle surface from `mesh` into `st` with `xform` and optional vertex tint baked cleanly.
+static func append_surface_to_tool(st: SurfaceTool, mesh: Mesh, surface_idx: int, xform: Transform3D, tint: Color, force_color: bool) -> void:
+	if absf(xform.basis.determinant()) < 1e-6:
+		return
+	var arrays: Array = mesh.surface_get_arrays(surface_idx)
+	if arrays.is_empty():
+		return
+	var v_raw: Variant = arrays[Mesh.ARRAY_VERTEX]
+	if v_raw == null:
+		return
+	var verts: PackedVector3Array = v_raw
+	if verts.is_empty():
+		return
+	var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+	var cols: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	var tans: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT] if arrays[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	var has_norm: bool = norms.size() == verts.size()
+	var has_uv: bool = uvs.size() == verts.size()
+	var has_col: bool = cols.size() == verts.size()
+	var has_tan: bool = tans.size() == verts.size() * 4
+	var norm_basis := xform.basis.inverse().transposed()
+	var flip_winding: bool = xform.basis.determinant() < 0.0
+	var o1: int = 2 if flip_winding else 1
+	var o2: int = 1 if flip_winding else 2
+	var count: int = indices.size() if not indices.is_empty() else verts.size()
+	var tri_count: int = count / 3
+	for t in tri_count:
+		for pass_i in 3:
+			var o: int = 0 if pass_i == 0 else (o1 if pass_i == 1 else o2)
+			var k: int = t * 3 + o
+			var vi: int = indices[k] if not indices.is_empty() else k
+			if has_norm:
+				st.set_normal((norm_basis * norms[vi]).normalized())
+			if has_tan:
+				var tbase: int = vi * 4
+				var tv := (xform.basis * Vector3(tans[tbase], tans[tbase + 1], tans[tbase + 2])).normalized()
+				st.set_tangent(Plane(tv.x, tv.y, tv.z, tans[tbase + 3]))
+			if has_uv:
+				st.set_uv(uvs[vi])
+			if has_col or force_color:
+				st.set_color((cols[vi] if has_col else Color.WHITE) * tint)
+			st.add_vertex(xform * verts[vi])

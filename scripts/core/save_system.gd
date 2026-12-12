@@ -40,7 +40,7 @@ static func write_signed(path: String, data: Variant) -> bool:
 ## The data of a signed side file, or null when it is missing, not an
 ## envelope, tampered with, or its body does not parse.
 static func read_signed(path: String) -> Variant:
-	if path.contains("..") or path.contains("\\"):
+	if not SecurityVault._checkpoint_path_ok(path):
 		return null
 	if SecurityVault.has_checkpoint(path):
 		if not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".tmp"):
@@ -140,9 +140,14 @@ func export_save_to_file(src_path: String = SAVE_PATH, filename: String = EXPORT
 	var file := FileAccess.open(dst + ".tmp", FileAccess.WRITE)
 	if file == null:
 		return false
-	file.store_string(JSON.stringify({"hmac":_sign(body), "data_json":body}))
+	var stored := file.store_string(JSON.stringify({"hmac":_sign(body), "data_json":body}))
+	file.flush()
+	var error := file.get_error()
 	file.close()
-	return DirAccess.rename_absolute(dst + ".tmp", dst) == OK
+	if stored and error == OK and DirAccess.rename_absolute(dst + ".tmp", dst) == OK:
+		return true
+	DirAccess.remove_absolute(dst + ".tmp")
+	return false
 
 static func _path_allowed(path: String) -> bool:
 	return not path.is_empty() and not path.contains("..")
@@ -280,19 +285,33 @@ func _valid_checkpoint(data: Dictionary) -> bool:
 	var wallet: Dictionary = data.get("wallet", {})
 	if wallet.has("coins"):
 		var coins: Variant = wallet.coins
-		if not (coins is int or coins is float):
+		if not (coins is int or coins is float) or not is_finite(float(coins)):
 			return false
 		# Keep the numeric type the payload came with: a parsed save holds floats, and
 		# rewriting them as ints made every read-back differ from the live wallet.
 		var clamped_coins: float = clampf(float(coins), 0.0, float(IntegrityGuard.MAX_COINS))
-		wallet.coins = int(clamped_coins) if coins is int else clamped_coins
+		if coins is int:
+			wallet.coins = int(clamped_coins)
+		else:
+			wallet.coins = clamped_coins
 	for key: String in ["daily_streak", "last_daily_time"]:
 		if data.has(key):
 			var stamp: Variant = data[key]
-			if not (stamp is int or stamp is float):
+			if not (stamp is int or stamp is float) or not is_finite(float(stamp)):
 				return false
 			var clamped_stamp: float = clampf(float(stamp), 0.0, 253402300799.0)
-			data[key] = int(clamped_stamp) if stamp is int else clamped_stamp
+			if stamp is int:
+				data[key] = int(clamped_stamp)
+			else:
+				data[key] = clamped_stamp
+	if data.has("timestamp"):
+		var ts: Variant = data["timestamp"]
+		if not (ts is int or ts is float) or not is_finite(float(ts)) or float(ts) < 0.0 or float(ts) > 253402300799.0:
+			return false
+	if data.has("slot_id"):
+		var sid: Variant = data["slot_id"]
+		if not (sid is int or sid is float) or not is_finite(float(sid)) or float(sid) < 0.0 or float(sid) > 99.0:
+			return false
 	if data.has("district") and not data.district is String:
 		return false
 	var version: Variant = data.get("version", 0)
@@ -496,8 +515,8 @@ func _live_payload() -> Dictionary:
 		"skill_tree": SkillTreeManager.save_data(),
 		"flashlight": FlashlightUpgradeManager.to_dict(),
 		"photos": _photos,
-		"daily_streak": _daily_streak,
-		"last_daily_time": _last_daily_time,
+		"daily_streak": clampi(_daily_streak, 0, 999999),
+		"last_daily_time": clampi(_last_daily_time, 0, 253402300799),
 		"onboard_done": _onboard_done,
 		"run_id": _run_id,
 		"run": GameManager.run_data(),
@@ -523,7 +542,12 @@ func _recover_bonus() -> bool:
 	return DirAccess.remove_absolute(BONUS_STAGE) == OK
 
 func commit_bonus(ledger: Dictionary, target: Dictionary, connection: Callable) -> StringName:
-	if target.is_empty() or not _recover_bonus():
+	if target.is_empty() or not connection.is_valid() or not SecurityVault._valid_bonus_ledger(ledger):
+		return &"BONUS_SAVE_FAILED"
+	var current := SecurityVault.bonus_ledger()
+	if ledger.last_claim_id.is_empty() or ledger.last_claim_id == current.get("last_claim_id", "") \
+		or int(ledger.max_seen_utc) < int(current.get("max_seen_utc", 0)) or not SecurityVault.bonus_integrity_ok() \
+		or not _recover_bonus():
 		return &"BONUS_SAVE_FAILED"
 	var payload := _live_payload()
 	var vault_data := {"bonus_ledger": ledger}
@@ -686,14 +710,18 @@ func reset_all(new_run: bool = true) -> void:
 ## use the district's own spawn" sentinel, so routing a bad value through
 ## that same sentinel is the natural, minimal fix rather than inventing a
 ## new failure mode.
+const MAX_PLAYER_COORD: float = 100000.0
+
 func _parse_player_pos(pp) -> Vector3:
 	if not (pp is Array) or pp.size() < 3:
 		return Vector3.INF
 	for coordinate in pp.slice(0, 3):
-		if not (coordinate is float or coordinate is int):
+		if not (coordinate is float or coordinate is int) or not is_finite(float(coordinate)):
 			return Vector3.INF
 	var v := Vector3(pp[0], pp[1], pp[2])
-	return v if v.is_finite() else Vector3.INF
+	if not v.is_finite() or absf(v.x) > MAX_PLAYER_COORD or absf(v.y) > MAX_PLAYER_COORD or absf(v.z) > MAX_PLAYER_COORD:
+		return Vector3.INF
+	return v
 
 func consume_pending_player_pos() -> Vector3:
 	var p := _pending_player_pos
@@ -707,13 +735,27 @@ var _pending_vitals: Dictionary = {}
 
 func _read_player_vitals() -> Dictionary:
 	var p := get_tree().get_first_node_in_group("player")
-	if not is_instance_valid(p) or float(p.get("hp")) <= 0.0:
+	if not is_instance_valid(p):
+		return {}
+	var raw_hp := float(p.get("hp"))
+	if not is_finite(raw_hp) or raw_hp <= 0.0:
 		return {}
 	var stats: Variant = p.get("stats")
 	var max_hp: float = float(stats.max_hp) if stats != null else 100.0
-	return {"unit": "percent", "hp": clampf(100.0 * float(p.get("hp")) / maxf(0.001, max_hp), 0.0, 100.0),
-		"stamina": float(p.get("stamina")), "battery": clampf(100.0 * float(p.get("battery")) / maxf(0.001, float(p.get("battery_max"))), 0.0, 100.0),
-		"warmth": GameplayDirector.warmth}
+	var max_stamina: float = float(stats.stamina_max) if stats != null else 100.0
+	var max_bat: float = float(p.get("battery_max"))
+	var raw_stamina := float(p.get("stamina"))
+	var raw_bat := float(p.get("battery"))
+	var raw_warmth := float(GameplayDirector.warmth)
+	if not is_finite(raw_stamina) or not is_finite(raw_bat) or not is_finite(raw_warmth) or not is_finite(max_hp) or not is_finite(max_bat):
+		return {}
+	return {
+		"unit": "percent",
+		"hp": clampf(100.0 * raw_hp / maxf(0.001, max_hp), 0.0, 100.0),
+		"stamina": clampf(raw_stamina, 0.0, clampf(max_stamina, 1.0, MAX_VITAL)),
+		"battery": clampf(100.0 * raw_bat / maxf(0.001, max_bat), 0.0, 100.0),
+		"warmth": clampf(raw_warmth, 0.0, 100.0),
+	}
 
 func _parse_vitals(v: Variant) -> Dictionary:
 	if not (v is Dictionary):
@@ -819,7 +861,8 @@ func _read_player_pos() -> Array:
 		var pos: Vector3 = p.global_position
 		if p.get_meta("inside_well", false):
 			pos = p.get_meta("well_exit_position", pos)
-		return [pos.x, pos.y, pos.z]
+		if pos.is_finite() and absf(pos.x) <= MAX_PLAYER_COORD and absf(pos.y) <= MAX_PLAYER_COORD and absf(pos.z) <= MAX_PLAYER_COORD:
+			return [pos.x, pos.y, pos.z]
 	# No player in the tree (New Game and Continue set PLAYING before the world is built): no position, a load takes the spawn.
 	return []
 

@@ -26,13 +26,13 @@ const HYDRANTS: int = 8
 ## Iron covers in the roads round the middle block: the footsteps ring on them and a thread of steam rises from each.
 const MANHOLES: int = 4
 const LAMP_RANGE_M: float = 9.0
-const LAMP_ENERGY: float = 1.4
+const LAMP_ENERGY: float = 2.8
 ## The pool of light under a streetlamp: its diameter, how far toward the block it is moved from the pole, its opacity per power stage (DARK, PARTIAL, STREETS, FULL).
-const POOL_M: float = 6.5
+const POOL_M: float = 8.0
 const POOL_TOWARD_BLOCK_M: float = 1.6
 const POOL_Y: float = 0.095
-const POOL_BY_STAGE: Array[float] = [0.0, 0.05, 0.11, 0.16]
-const REST_POOL_ALPHA: float = 0.22
+const POOL_BY_STAGE: Array[float] = [0.0, 0.24, 0.42, 0.60]
+const REST_POOL_ALPHA: float = 0.34
 ## Ground fog in the four fog districts (the weather of DistrictThemes): three drifting cards over the blocks, off at the Low tier (the depth fog of the environment is enough there).
 const FOG_DISTRICTS: Array[StringName] = [&"warehouses", &"industrial", &"substation", &"power_station"]
 const FOG_SHADER := preload("res://assets/shaders/height_fog_card.gdshader")
@@ -45,9 +45,9 @@ const FOG_BY_STAGE: Array[float] = [0.12, 0.25, 0.35, 0.45]
 const FOG_AT: Array[Vector3] = [Vector3(-14.0, 0.0, -10.0), Vector3(12.0, 0.0, 2.0), Vector3(-4.0, 0.0, 16.0)]
 ## Where the bench stands from the power switch (the switch is at the corner of the middle block and the next).
 const REST_FROM_SWITCH := Vector3(6.0, 0.0, 5.0)
-const BRASS := Color("#c9a24a")
+const BRASS := Color("#e4a740")
 ## The sodium of the lamp light itself (the brass above stays the colour of the pools and the glow).
-const SODIUM := Color("#ffb36a")
+const SODIUM := Color("#f0b550")
 const LITTER_COLORS: Array[Color] = [Color(0.22, 0.23, 0.26), Color(0.30, 0.29, 0.26), Color(0.20, 0.16, 0.09), Color(0.09, 0.09, 0.10)]
 const LEAF_COLORS: Array[Color] = [Color(0.17, 0.15, 0.08), Color(0.12, 0.14, 0.08), Color(0.20, 0.13, 0.07)]
 const CRATE_COLOR := Color(0.22, 0.17, 0.11)
@@ -104,8 +104,8 @@ func build(district_id: StringName, sb: Node) -> void:
 				var turn := Basis(Vector3.UP, _rng.randf() * TAU)
 				var sx: float = _rng.randf_range(0.18, 0.38)
 				var sz: float = _rng.randf_range(0.18, 0.38)
-				var scale: Vector3 = Vector3(sx, remap((sx + sz) * 0.5, 0.18, 0.38, 0.12, 0.28), sz)
-				litter.append(Transform3D(turn * Basis.from_scale(scale), Vector3(at.x, GROUND_Y + 0.01, at.z)))
+				var litter_scale: Vector3 = Vector3(sx, remap((sx + sz) * 0.5, 0.18, 0.38, 0.12, 0.28), sz)
+				litter.append(Transform3D(turn * Basis.from_scale(litter_scale), Vector3(at.x, GROUND_Y + 0.01, at.z)))
 				litter_colors.append(_pick(LEAF_COLORS if i >= int(kit["litter"]) else LITTER_COLORS))
 			for i in int(kit["puddles"]):
 				var on_road: Vector3 = centre + _road_spot(_rng.randi_range(0, 3), _grid * 0.5, _rng.randf_range(-6.0, 6.0), _rng.randf_range(-2.2, 2.2))
@@ -138,8 +138,8 @@ func build(district_id: StringName, sb: Node) -> void:
 	# Story placements were sized for a thin box. Fit them to the rubble mesh.
 	for placement: Transform3D in story["litter"]:
 		var size: Vector3 = placement.basis.get_scale()
-		var scale: Vector3 = Vector3(clampf(size.x * 0.28, 0.18, 0.38), clampf(size.y * 0.16, 0.12, 0.28), clampf(size.z * 0.28, 0.18, 0.38))
-		placement.basis = placement.basis.orthonormalized() * Basis.from_scale(scale)
+		var litter_scale: Vector3 = Vector3(clampf(size.x * 0.28, 0.18, 0.38), clampf(size.y * 0.16, 0.12, 0.28), clampf(size.z * 0.28, 0.18, 0.38))
+		placement.basis = placement.basis.orthonormalized() * Basis.from_scale(litter_scale)
 		placement.origin.y = GROUND_Y + 0.01
 		litter.append(placement)
 	litter_colors.append_array(story["litter_colors"] as Array[Color])
@@ -148,10 +148,10 @@ func build(district_id: StringName, sb: Node) -> void:
 	var puddle_mat := ShaderMaterial.new()
 	puddle_mat.shader = _PUDDLE_DECAL
 	_batch("Puddles", _patch(), puddles, none, puddle_mat, false)
-	_batch("Crates", _CRATE, crates, none, _plain(CRATE_COLOR, 0.9, 0.0, false, "plywood"), true)
-	_batch("Barrels", _BARREL, barrels, barrel_colors, _plain(Color.WHITE, 0.75, 0.35, true, "rusted_metal"), true)
-	_batch("Bins", _BIN, bins, none, _plain(Color(0.20, 0.22, 0.25), 0.6, 0.5, false, "rusted_metal"), true)
-	_batch("Hydrants", _HYDRANT, _hydrant_spots(sb), none, _plain(Color(0.34, 0.27, 0.13), 0.55, 0.4, false, "rusted_metal"), true)
+	_batch("Crates", _CRATE, crates, none, _plain(CRATE_COLOR, 0.9, 0.0, false, "plywood"), false)
+	_batch("Barrels", _BARREL, barrels, barrel_colors, _plain(Color.WHITE, 0.75, 0.35, true, "rusted_metal"), false)
+	_batch("Bins", _BIN, bins, none, _plain(Color(0.20, 0.22, 0.25), 0.6, 0.5, false, "rusted_metal"), false)
+	_batch("Hydrants", _HYDRANT, _hydrant_spots(sb), none, _plain(Color(0.34, 0.27, 0.13), 0.55, 0.4, false, "rusted_metal"), false)
 	_pool_mat = ShaderMaterial.new()
 	_pool_mat.shader = preload("res://shaders/overhaul/landmark_halo.gdshader")
 	_pool_mat.set_shader_parameter("tint", BRASS)
@@ -179,13 +179,48 @@ func build(district_id: StringName, sb: Node) -> void:
 	_add_manholes()
 	_add_production_props(sb)
 	_add_setpieces()
+	_compact_static_dressing()
 	_apply_stage(PowerGrid.get_stage(_district_id))
+	_apply_graphics_tier(int(SettingsManager.get_setting("graphics_tier", 2)))
 	if not EventBus.district_stage_changed.is_connected(_on_stage_changed):
 		EventBus.district_stage_changed.connect(_on_stage_changed)
+	if not EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.connect(_on_settings_changed)
 
 func _exit_tree() -> void:
 	if EventBus != null and EventBus.district_stage_changed.is_connected(_on_stage_changed):
 		EventBus.district_stage_changed.disconnect(_on_stage_changed)
+	if EventBus != null and EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.disconnect(_on_settings_changed)
+
+func _on_settings_changed(key: String, value: Variant) -> void:
+	if key == "graphics_tier":
+		_apply_graphics_tier(int(value))
+
+func _apply_graphics_tier(tier: int) -> void:
+	var high: bool = tier >= 2
+	for node_name: String in ["Litter"]:
+		var n := get_node_or_null(node_name) as Node3D
+		if n != null:
+			n.visible = high
+	for c in get_children():
+		if c is Node3D and String(c.name).begins_with("FogCard"):
+			(c as Node3D).visible = high
+	var lantern := get_node_or_null("RestLantern")
+	if lantern != null:
+		for sub: String in ["RestBloom", "RestPool"]:
+			var sn := lantern.get_node_or_null(sub) as Node3D
+			if sn != null:
+				sn.visible = high
+	var urban := get_node_or_null("UrbanSetDressing")
+	if urban != null and urban.has_method("set_detail"):
+		urban.call("set_detail", float(clampi(tier, 0, 2)))
+	var prod := get_node_or_null("ProductionProps")
+	if prod != null and prod.has_method("set_detail"):
+		prod.call("set_detail", float(clampi(tier, 0, 2)))
+	for child in get_children():
+		if child is Node3D and String(child.name).begins_with("DressingMerged_High"):
+			(child as Node3D).visible = high
 
 ## Last of the placements, and a seeded stream of its own: adding the B9 set
 ## pieces cannot move a single prop, pickup or hiding spot that came before.
@@ -366,6 +401,14 @@ func _add_manholes() -> void:
 		cover.well_materials = materials
 		cover.position = at
 		add_child(cover)
+		var steam := cover.get_node_or_null("Steam") as GPUParticles3D
+		if steam != null:
+			steam.visibility_range_end = 18.0
+			steam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not cover.open_well:
+			for sub in cover.get_children():
+				if sub is MeshInstance3D:
+					(sub as MeshInstance3D).visibility_range_end = 26.0
 		_clear.append(Vector2(at.x, at.z))
 		if cover.open_well:
 			wells.append({"root": cover})
@@ -404,7 +447,7 @@ func _apply_stage(stage: int) -> void:
 	if _fog_mat != null:
 		_fog_mat.set_shader_parameter("alpha", FOG_BY_STAGE[clampi(stage, 0, FOG_BY_STAGE.size() - 1)])
 	var pool: float = POOL_BY_STAGE[clampi(stage, 0, POOL_BY_STAGE.size() - 1)]
-	_pool_mat.set_shader_parameter("strength", pool * 0.36)
+	_pool_mat.set_shader_parameter("strength", pool * 0.72)
 	var pools := get_node_or_null("LampPools") as Node3D
 	if pools != null:
 		pools.visible = pool > 0.0  # a blended quad of opacity 0 still costs its fill
@@ -417,6 +460,7 @@ func _add_rest_spot() -> void:
 	bench.name = "RestBench"
 	bench.mesh = _BENCH
 	bench.material_override = _plain(Color(0.30, 0.26, 0.22), 0.85, 0.0, false, "plywood")
+	bench.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(bench)
 	bench.position = Vector3(at.x, GROUND_Y, at.z)
 	bench.rotation.y = atan2(8.0 - at.x, 8.0 - at.z)  # the seat of the bench faces +Z: toward the power switch
@@ -434,6 +478,7 @@ func _add_rest_spot() -> void:
 	pole.mesh = shaft
 	pole.material_override = _plain(Color(0.165, 0.200, 0.251), 0.55, 0.6, false, "rusted_metal")
 	pole.position = Vector3(0.0, 1.1, 0.0)
+	pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lantern.add_child(pole)
 	var bulb := MeshInstance3D.new()
 	var globe := SphereMesh.new()
@@ -449,6 +494,7 @@ func _add_rest_spot() -> void:
 	glow.emission_energy_multiplier = 2.5
 	bulb.material_override = glow
 	bulb.position = Vector3(0.0, 2.35, 0.0)
+	bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lantern.add_child(bulb)
 	var bloom := MeshInstance3D.new()
 	bloom.name = "RestBloom"
@@ -459,6 +505,8 @@ func _add_rest_spot() -> void:
 	flare_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	bloom.material_override = flare_mat
 	bloom.position = bulb.position
+	bloom.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bloom.visibility_range_end = 42.0
 	lantern.add_child(bloom)
 	var rest_pool := MeshInstance3D.new()
 	rest_pool.name = "RestPool"
@@ -466,6 +514,8 @@ func _add_rest_spot() -> void:
 	rest_pool.material_override = _soft(Color(BRASS, REST_POOL_ALPHA), true)
 	rest_pool.scale = Vector3(POOL_M, 1.0, POOL_M)
 	rest_pool.position = Vector3(0.0, POOL_Y - GROUND_Y, 0.0)
+	rest_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rest_pool.visibility_range_end = 42.0
 	lantern.add_child(rest_pool)
 	var lamp := OmniLight3D.new()
 	lamp.name = "RestLight"
@@ -475,3 +525,152 @@ func _add_rest_spot() -> void:
 	lamp.shadow_enabled = false
 	lamp.position = bulb.position
 	lantern.add_child(lamp)
+
+
+func _compact_static_dressing() -> void:
+	var high_names := ["Urban_Tyres", "Urban_Sacks", "B9Debris"]
+	var base_nodes: Array[Node] = []
+	var high_nodes: Array[Node] = []
+	var urban := get_node_or_null("UrbanSetDressing")
+	if urban != null:
+		for ch in urban.get_children():
+			if ch is MultiMeshInstance3D:
+				if String(ch.name) in high_names:
+					high_nodes.append(ch)
+				else:
+					base_nodes.append(ch)
+	var prod := get_node_or_null("ProductionProps")
+	if prod != null:
+		for ch in prod.get_children():
+			if ch is MultiMeshInstance3D:
+				if String(ch.name) in high_names:
+					high_nodes.append(ch)
+				else:
+					base_nodes.append(ch)
+	var b10 := get_node_or_null("B10Setpieces")
+	if b10 != null:
+		for ch in b10.find_children("*", "MeshInstance3D", true, false):
+			base_nodes.append(ch)
+	for ch in get_children():
+		if ch is MeshInstance3D:
+			var cname: String = String(ch.name)
+			if cname == "RestBench":
+				base_nodes.append(ch)
+			elif cname.begins_with("@MeshInstance3D@"):
+				# Batched manhole3 shaft well meshes only matter when close to the opening.
+				(ch as MeshInstance3D).visibility_range_end = 26.0
+	var lantern := get_node_or_null("RestLantern")
+	if lantern != null:
+		for ch in lantern.get_children():
+			if ch is MeshInstance3D and String(ch.name).begins_with("@MeshInstance3D@"):
+				var lmi := ch as MeshInstance3D
+				if lmi.mesh is CylinderMesh:
+					base_nodes.append(lmi)
+	var base_parent: Node = urban if urban != null else self
+	_merge_dressing_bucket(base_nodes, base_parent, "DressingMerged_Base")
+	_merge_dressing_bucket(high_nodes, self, "DressingMerged_High")
+
+
+func _merge_dressing_bucket(nodes: Array[Node], target_parent: Node, name_prefix: String) -> void:
+	if nodes.is_empty():
+		return
+	var groups: Dictionary = {}
+	for node in nodes:
+		if node is MultiMeshInstance3D:
+			var mmi := node as MultiMeshInstance3D
+			var mm: MultiMesh = mmi.multimesh
+			if mm == null or mm.mesh == null:
+				continue
+			var count: int = mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count
+			if count <= 0:
+				continue
+			var p_xform: Transform3D = _rel_xform_to(mmi, self)
+			for s in mm.mesh.get_surface_count():
+				if mm.mesh is ArrayMesh and (mm.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+					continue
+				var mat: Material = mmi.material_override if mmi.material_override != null else mm.mesh.surface_get_material(s)
+				_accumulate_into_group(groups, node, mat, mmi.cast_shadow, mmi.layers, mm.mesh, s, p_xform, mm, count)
+		elif node is MeshInstance3D:
+			var mi := node as MeshInstance3D
+			if mi.mesh == null:
+				continue
+			var p_xform: Transform3D = _rel_xform_to(mi, self)
+			for s in mi.mesh.get_surface_count():
+				if mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+					continue
+				var mat: Material = mi.get_active_material(s)
+				_accumulate_into_group(groups, node, mat, mi.cast_shadow, mi.layers, mi.mesh, s, p_xform, null, 1)
+
+	var idx: int = 0
+	var consumed: Dictionary = {}
+	for key: String in groups.keys():
+		var g: Dictionary = groups[key]
+		var st: SurfaceTool = g["st"]
+		var mesh: ArrayMesh = st.commit()
+		if mesh == null or mesh.get_surface_count() == 0:
+			continue
+		var out_mi := MeshInstance3D.new()
+		out_mi.name = "%s_%d" % [name_prefix, idx]
+		out_mi.mesh = mesh
+		var rep_mat: Material = g["mat"] as Material
+		if bool(g["bake_vcol"]) and rep_mat is StandardMaterial3D:
+			var cloned := (rep_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			cloned.albedo_color = Color.WHITE
+			cloned.vertex_color_use_as_albedo = true
+			rep_mat = cloned
+		out_mi.material_override = rep_mat
+		out_mi.cast_shadow = int(g["cast"]) as GeometryInstance3D.ShadowCastingSetting
+		out_mi.layers = int(g["layers"])
+		if target_parent != self and target_parent is Node3D:
+			out_mi.transform = (target_parent as Node3D).transform.affine_inverse()
+		target_parent.add_child(out_mi)
+		idx += 1
+		for src: Node in g["sources"]:
+			consumed[src] = true
+	for src: Variant in consumed.keys():
+		var n := src as Node
+		if is_instance_valid(n):
+			if n.get_parent() != null:
+				n.get_parent().remove_child(n)
+			n.queue_free()
+
+
+func _accumulate_into_group(groups: Dictionary, node: Node, mat: Material, cast_shadow: int, layers: int, mesh: Mesh, s: int, p_xform: Transform3D, mm: MultiMesh, count: int) -> void:
+	var info: Dictionary = _dressing_mat_sig(mat, cast_shadow, layers)
+	var key: String = String(info["key"])
+	var bake_vcol: bool = bool(info["bake_vcol"])
+	if not groups.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		groups[key] = {
+			"mat": mat,
+			"bake_vcol": bake_vcol,
+			"cast": cast_shadow,
+			"layers": layers,
+			"sources": [],
+			"st": st,
+		}
+	var st_target: SurfaceTool = groups[key]["st"]
+	var base_tint: Color = (mat as StandardMaterial3D).albedo_color if (bake_vcol and mat is StandardMaterial3D) else Color.WHITE
+	if mm != null:
+		for i in count:
+			var inst_col: Color = mm.get_instance_color(i) if mm.use_colors else Color.WHITE
+			_PropMeshes.append_surface_to_tool(st_target, mesh, s, p_xform * mm.get_instance_transform(i), base_tint * inst_col, bake_vcol or mm.use_colors)
+	else:
+		_PropMeshes.append_surface_to_tool(st_target, mesh, s, p_xform, base_tint, bake_vcol)
+	(groups[key]["sources"] as Array).append(node)
+
+
+static func _rel_xform_to(n: Node3D, root_n: Node3D) -> Transform3D:
+	var xf: Transform3D = Transform3D.IDENTITY
+	var cur: Node = n
+	while cur != null and cur != root_n and cur is Node3D:
+		xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf
+
+
+const _PropMeshes := preload("res://scripts/art/prop_meshes.gd")
+
+static func _dressing_mat_sig(mat: Material, cast_shadow: int, layers: int) -> Dictionary:
+	return _PropMeshes.std_material_signature(mat, cast_shadow, layers, false)

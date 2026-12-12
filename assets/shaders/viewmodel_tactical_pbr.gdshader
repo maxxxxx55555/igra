@@ -1,0 +1,124 @@
+// viewmodel_tactical_pbr.gdshader — GL Compatibility / mobile-safe single pass.
+// Tactical machined gunmetal + tarnished brushed-brass flashlight viewmodel shader.
+// Vertex COLOR.r selects zone:
+//   0.00 = Anodized gunmetal barrel (#161a1e) with subtle diamond micro-knurl
+//   0.35 = Machined cooling fins (#1d2228)
+//   0.70 = Milled tarnished brushed-brass bezel (#c99236, metallic 0.80, rough 0.36)
+//   1.00 = Recessed parabolic reflector & warm tungsten core (#f0c46c)
+// Vertex COLOR.g = radial/crevice factor (0 = core/recess, 1 = outer lip/flat).
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+
+uniform vec3 barrel_color : source_color = vec3(0.086, 0.102, 0.118); // #161a1e
+uniform vec3 fin_color : source_color = vec3(0.114, 0.133, 0.157);    // #1d2228
+uniform vec3 brass_color : source_color = vec3(0.788, 0.573, 0.212);  // #c99236
+uniform vec3 brass_tarnish : source_color = vec3(0.24, 0.165, 0.055);
+uniform vec3 tungsten_color : source_color = vec3(1.0, 0.886, 0.690); // #ffe2b0
+uniform vec3 moon_rim_color : source_color = vec3(0.16, 0.24, 0.35);
+uniform float beam_intensity : hint_range(0.0, 2.0) = 1.0;
+
+varying vec3 v_local_pos;
+varying vec3 v_local_nrm;
+
+float hash12(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+void vertex() {
+	v_local_pos = VERTEX;
+	v_local_nrm = NORMAL;
+}
+
+void fragment() {
+	float zone = COLOR.r;
+	float detail_g = COLOR.g;
+
+	vec3 N = normalize(NORMAL);
+	vec3 V = normalize(VIEW);
+	float ndotv = clamp(dot(N, V), 0.0, 1.0);
+	float fresnel = pow(1.0 - ndotv, 2.8);
+
+	// Fine bead-blasted texture + lathe radial brush rings along UV.y (never lengthwise stripes)
+	float bead = hash12(floor(UV * vec2(260.0, 220.0))) - 0.5;
+	float lathe_ring = sin(UV.y * 420.0 + bead * 0.9) * 0.5 + 0.5;
+
+	// Subtle diamond micro-knurl (NO thick ribs)
+	float ku = UV.x * 36.0;
+	float kv = UV.y * 28.0;
+	float d1 = abs(fract(ku + kv) - 0.5);
+	float d2 = abs(fract(ku - kv) - 0.5);
+	float diamond = smoothstep(0.08, 0.42, min(d1, d2));
+
+	// Directional moonlight key + warm sodium bounce lobes in view space for crisp metal specularity
+	vec3 L_moon = normalize(vec3(-0.42, 0.84, 0.34));
+	vec3 H_moon = normalize(L_moon + V);
+	float ndotl_moon = clamp(dot(N, L_moon), 0.0, 1.0);
+	vec3 L_bounce = normalize(vec3(-0.20, -0.55, 0.80));
+	vec3 H_bounce = normalize(L_bounce + V);
+
+	vec3 albedo = barrel_color;
+	float metallic = 0.68;
+	float roughness = 0.48;
+	float spec = 0.55;
+	float spec_exp = 24.0;
+	vec3 emission = vec3(0.0);
+
+	if (zone < 0.20) {
+		// Zone 0: Bead-blasted anodized gunmetal barrel (#161a1e) with subtle diamond micro-knurl
+		float knurl_band = smoothstep(0.08, 0.16, UV.y) * (1.0 - smoothstep(0.84, 0.94, UV.y));
+		float k = mix(1.0, 0.72 + 0.36 * diamond, knurl_band);
+		albedo = barrel_color * k * (0.94 + 0.10 * bead);
+		metallic = mix(0.60, 0.74, diamond * knurl_band);
+		roughness = clamp(mix(0.40, 0.54, (1.0 - diamond) * knurl_band) + bead * 0.04, 0.26, 0.68);
+		spec = 0.58;
+		spec_exp = 32.0;
+	} else if (zone < 0.52) {
+		// Zone 1: Machined cooling fins with recessed dark anodized troughs
+		float groove_ao = mix(0.32, 1.15, detail_g);
+		albedo = fin_color * groove_ao * (0.95 + 0.06 * lathe_ring);
+		metallic = 0.78;
+		roughness = clamp(mix(0.50, 0.32, detail_g) + bead * 0.03, 0.24, 0.64);
+		spec = 0.68;
+		spec_exp = 38.0;
+	} else if (zone < 0.85) {
+		// Zone 2: Milled tarnished brushed-brass bezel (#c99236, metallic 0.80, rough 0.36)
+		float ring_patina = 0.45 + 0.55 * detail_g;
+		vec3 brushed = mix(brass_tarnish, brass_color, ring_patina);
+		albedo = brushed * (0.94 + 0.08 * lathe_ring + 0.03 * bead);
+		metallic = 0.80;
+		roughness = clamp(0.36 + (1.0 - detail_g) * 0.14 + (lathe_ring - 0.5) * 0.04, 0.24, 0.58);
+		spec = 0.78;
+		spec_exp = 26.0;
+		float inner_lip = smoothstep(0.28, 0.0, detail_g) * step(v_local_pos.z, -0.115);
+		emission += tungsten_color * inner_lip * 0.28 * beam_intensity;
+	} else {
+		// Zone 3: Deeply recessed parabolic reflector & warm tungsten glow core
+		float is_core = 1.0 - smoothstep(0.14, 0.32, detail_g);
+		vec3 refl_col = mix(vec3(0.45, 0.42, 0.38), vec3(0.76, 0.72, 0.64), detail_g);
+		albedo = mix(refl_col, tungsten_color, is_core);
+		metallic = mix(0.95, 0.15, is_core);
+		roughness = mix(0.12, 0.24, is_core);
+		spec = 0.92;
+		spec_exp = 48.0;
+		float dish_bounce = (1.0 - detail_g * 0.72) * 0.82;
+		emission += tungsten_color * mix(dish_bounce, 1.85, is_core) * beam_intensity;
+	}
+
+	float spec_moon = pow(max(dot(N, H_moon), 0.0), spec_exp);
+	float spec_warm = pow(max(dot(N, H_bounce), 0.0), spec_exp * 0.85);
+	float top_crescent = clamp(v_local_nrm.y * 0.65 - v_local_nrm.x * 0.35 + 0.25, 0.0, 1.0);
+
+	// Metallic response: deep twilight silhouette when off + crisp moonlight crest + warm tungsten bounce when on
+	vec3 base_ambient = albedo * (0.085 + 0.13 * ndotl_moon) * (0.55 + 0.45 * detail_g);
+	vec3 metallic_spec = mix(moon_rim_color, brass_color * 0.85, step(0.52, zone) * step(zone, 0.85)) * spec_moon * mix(0.36, 0.58, metallic);
+	vec3 warm_bounce_spec = tungsten_color * spec_warm * 0.26 * beam_intensity * mix(0.38, 1.0, step(0.50, zone));
+	vec3 rim_edge = moon_rim_color * fresnel * top_crescent * 0.34;
+
+	ALBEDO = albedo;
+	METALLIC = metallic;
+	ROUGHNESS = roughness;
+	SPECULAR = spec;
+	EMISSION = emission + base_ambient + metallic_spec + warm_bounce_spec + rim_edge;
+}

@@ -3,20 +3,24 @@ class_name ThemeProvider
 extends RefCounted
 
 # One palette (owner canon 2026-10-29): inventory, shop, menus and HUD read these tokens; InvKit takes them too.
-const COLOR_BG_DARK   := Color("#060f13")   # bg-deep (owner canon 2026-10-29, docs/STYLE_GUIDE.md section 8)
-const COLOR_BG_PANEL  := Color("#0f1314")   # panel
-const COLOR_BG_PANEL2 := Color("#1c1e1d")   # panel-hover (чуть светлее)
-const COLOR_BORDER    := Color("#5a4a2a")   # panel-edge: the 1 px bronze of the canon
-const COLOR_AMBER     := Color("#c9a24a")   # brass — акцент, активное
+const COLOR_BG_DARK   := Color("#070a0f")   # bg-deep (owner canon 2026-10-29, docs/STYLE_GUIDE.md section 8)
+const COLOR_BG_PANEL  := Color("#10161e")   # panel
+const COLOR_BG_PANEL2 := Color("#18202a")   # panel-hover (чуть светлее)
+const COLOR_BORDER    := Color("#26313e")   # cold steel frame; brass is reserved for active edges
+const COLOR_AMBER     := Color("#d99b38")   # brass — акцент, активное
 const COLOR_AMBER_DIM := Color("#9e8645")   # brass-dim — неактивное; doubles as the essential focus-edge token
-const COLOR_AMBER_HI  := Color("#d8d5cc")   # bone — заголовки
-const COLOR_TEXT      := Color("#d8d5cc")   # bone-text
-const COLOR_TEXT_DIM  := Color("#8a8a85")   # steel-text
-const COLOR_DANGER    := Color("#c0392b")   # ember (fills only)
-const COLOR_DANGER_TEXT := Color("#e8695a") # ember lifted for small danger/requirement text on dark fills: #c0392b fails 3:1 there
-const COLOR_IRON      := Color("#161e22")   # Wave 2: dark-iron action fill, never a flat amber slab
-const COLOR_SODIUM    := Color("#d4a94e")   # Wave 2: sodium key for the 3-4 px left accent and press glow
-const COLOR_TEXT_LIGHT := Color("#e6dfd1")  # Wave 2: legible parchment on iron
+# Accessibility settings preserve the existing bone subtitle preset and
+# the two-pixel keyboard focus tone independently of the active button fill.
+const COLOR_CAPTION_WHITE := Color("#d8d5cc")
+const COLOR_FOCUS := Color("#c9a24a")
+const COLOR_AMBER_HI  := Color("#f2c977")   # bone — заголовки
+const COLOR_TEXT      := Color("#e8ecef")   # bone-text
+const COLOR_TEXT_DIM  := Color("#8b97a6")   # steel-text
+const COLOR_DANGER    := Color("#c24848")   # ember (fills only)
+const COLOR_DANGER_TEXT := Color("#e8695a") # ember lifted for small danger/requirement text on dark fills: #c24848 fails 3:1 there
+const COLOR_IRON      := Color("#18202a")   # Wave 2: dark-iron action fill, never a flat amber slab
+const COLOR_SODIUM    := Color("#d99b38")   # Wave 2: sodium key for the 3-4 px left accent and press glow
+const COLOR_TEXT_LIGHT := Color("#e8ecef")  # Wave 2: legible parchment on iron
 
 const FONT_SIZE_BODY: int = 16
 const SCROLLBAR_MARGIN: float = 5.0
@@ -98,7 +102,7 @@ static func button_style(state: StringName = &"normal", kind: StringName = &"gho
 	elif state == &"focus":
 		box.draw_center = false
 		box.set_border_width_all(2)
-		box.border_color = COLOR_AMBER
+		box.border_color = COLOR_FOCUS
 		box.expand_margin_left = 4.0
 		box.expand_margin_right = 4.0
 		box.expand_margin_top = 4.0
@@ -226,6 +230,7 @@ static func build_theme() -> Theme:
 	sb_bg.set_content_margin_all(SCROLLBAR_MARGIN)
 	theme.set_stylebox("scroll", "VScrollBar", sb_bg)
 	theme.set_stylebox("scroll", "HScrollBar", sb_bg)
+	UnslopThemeStyler.apply_instrument_skin(theme)
 	return _scale(theme, font_heading, font_mono)
 
 ## W9 of docs/VISUAL_PASS.md section 8: the type scale (Display 44, Huge 30, Title 22, Body 16, Small 13, Mono 15) as label variations that a screen picks by name (theme_type_variation), the titles on the heading face, and the

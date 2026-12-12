@@ -6,15 +6,32 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "android/rewarded"
+BILLING = ROOT / "android/billing"
 DEFAULT_OUTPUT = ROOT / "build/rewarded_android_source.zip"
 CONFIG = ROOT / "data/config/ads_config.json"
 GRADLE = "build.gradle"
+PACK_GRADLE = "assetPackInstallTime/build.gradle"
+# The base module already ships the engine class cache. Godot also copies it into
+# the install-time asset pack, and bundletool rejects the AAB when two modules
+# carry the same entry ("Both modules 'base' and 'assetPackInstallTime' contain
+# asset entry 'assets/.godot/global_script_class_cache.cfg'"). Keep the base copy.
+PACK_EXCLUDE = """
+
+android {
+    sourceSets {
+        main {
+            assets.exclude '**/.godot/global_script_class_cache.cfg'
+        }
+    }
+}
+"""
 MANIFEST = "src/main/AndroidManifest.xml"
 BRIDGE = "src/main/java/com/maxsimkasky/laststreetlight/ads/MapRewardAds.java"
+BILLING_BRIDGE = "src/main/java/com/maxsimkasky/laststreetlight/billing/PlayStoreBilling.java"
 TEST_IDS = ("ca-app-pub-3940256099942544~3347511713", "ca-app-pub-3940256099942544/5224354917")
 
 
@@ -38,6 +55,16 @@ def insert(text, marker, content):
     return text.replace(marker, content + "\n" + marker, 1)
 
 
+def rewarded_dependencies():
+    # The shared ads input still declares Billing. Strip just that coordinate;
+    # billing-dependencies.gradle owns the pin used by both APK and AAB exports.
+    text = (NATIVE / "dependencies.gradle").read_text(encoding="utf-8")
+    ads = re.sub(r"""(?m)^[ \t]*implementation[ \t]+(['"])com\.android\.billingclient:billing:[^'"\s]+\1[ \t]*\r?\n""", "", text)
+    if "com.android.billingclient:" in ads:
+        raise ValueError("Unexpected Billing declaration in the rewarded dependencies")
+    return ads
+
+
 def prepare(source, output):
     settings = config()
     entries = (NATIVE / "manifest-entries.xml").read_text(encoding="utf-8")
@@ -52,21 +79,41 @@ def prepare(source, output):
     try:
         with ZipFile(source) as template, ZipFile(staging, "w") as patched:
             names = template.namelist()
-            if any(names.count(name) != 1 for name in (GRADLE, MANIFEST)) or BRIDGE in names:
+            if any(names.count(name) != 1 for name in (GRADLE, MANIFEST)) \
+                    or any(name in names for name in (BRIDGE, BILLING_BRIDGE, "rewarded-dependencies.gradle", "billing-dependencies.gradle")):
                 raise ValueError("Expected an unmodified Godot Android source template")
             manifest = template.read(MANIFEST).decode("utf-8")
             manifest = insert(manifest, "    <application", permissions + "\n")
             manifest = insert(manifest, "    </application>", metadata)
             gradle = template.read(GRADLE).decode("utf-8").rstrip() + "\n\napply from: 'rewarded-dependencies.gradle'\n"
+            gradle += "apply from: 'billing-dependencies.gradle'\n"
             replacements = {MANIFEST: manifest, GRADLE: gradle}
+            if PACK_GRADLE in names:
+                replacements[PACK_GRADLE] = template.read(PACK_GRADLE).decode("utf-8").rstrip() + PACK_EXCLUDE
+            if "config.gradle" in names:
+                cfg_text = template.read("config.gradle").decode("utf-8")
+                cfg_text = re.sub(r"(?m)^(\s*minSdk\s*:\s*)\d+", r"\g<1>29", cfg_text)
+                replacements["config.gradle"] = cfg_text
+            if "gradle.properties" in names:
+                gp_text = template.read("gradle.properties").decode("utf-8")
+                gp_text = re.sub(r"-Xmx\d+[mMgG]", "-Xmx2048m", gp_text)
+                replacements["gradle.properties"] = gp_text
             for item in template.infolist():
                 if item.filename in replacements:
                     patched.writestr(item, replacements[item.filename])
                 else:
                     with template.open(item) as old, patched.open(item, "w") as new:
                         shutil.copyfileobj(old, new)
-            patched.write(NATIVE / "MapRewardAds.java", BRIDGE)
-            patched.write(NATIVE / "dependencies.gradle", "rewarded-dependencies.gradle")
+            for destination, contents in (
+                (BRIDGE, (NATIVE / "MapRewardAds.java").read_bytes()),
+                (BILLING_BRIDGE, (BILLING / "PlayStoreBilling.java").read_bytes()),
+                ("rewarded-dependencies.gradle", rewarded_dependencies().encode("utf-8")),
+                ("billing-dependencies.gradle", (BILLING / "dependencies.gradle").read_bytes()),
+            ):
+                info = ZipInfo(destination, date_time=(1980, 1, 1, 0, 0, 0))
+                info.compress_type = 8
+                info.external_attr = 0o644 << 16
+                patched.writestr(info, contents)
         staging.replace(output)
     finally:
         staging.unlink(missing_ok=True)

@@ -1,10 +1,12 @@
 # Privacy policy for Last Streetlight
 
-Last updated 2026-12-06.
+Last updated 2026-12-12.
 
 Last Streetlight is a single-player game you can play offline without an account. On Android, you can choose to watch a rewarded ad on the map while online. The game has no first-party analytics or crash-reporting service.
 
 ### Android permissions
+
+Google Play Billing processes payments for optional Android purchases using the com.android.vending.BILLING permission. Google handles payment details. The game receives product IDs, purchase tokens and purchase status to grant or restore items and stores entitlement records locally. It does not receive your card number.
 
 Android uses ACCESS_NETWORK_STATE and INTERNET for optional Google AdMob ads and consent, and VIBRATE for touch feedback. When you use the ad feature, Google may collect and share IP addresses (which can indicate approximate location), app interactions, diagnostics, and device or account identifiers for advertising, measurement, and fraud prevention. Ads are requested as non-personalized, and the app removes Android’s advertising ID permission. Where Google requires consent, the map offers a consent form and ad privacy options. Game progress and saves are not sent to Google.
 
@@ -22,11 +24,13 @@ Questions about this policy can be sent to **maxzimkasky@gmail.com**.
 
 # Политика конфиденциальности Last Streetlight
 
-Дата обновления — 6 декабря 2026 года.
+Дата обновления — 12 декабря 2026 года.
 
 Last Streetlight — одиночная игра, доступная офлайн без аккаунта. На Android при наличии интернета можно по желанию посмотреть рекламу с наградой на карте. У игры нет собственных сервисов аналитики и отправки отчётов о сбоях.
 
 ### Разрешения Android
+
+Для необязательных покупок на Android игра использует разрешение com.android.vending.BILLING. Платежи обрабатывает Google Play Billing. Игра получает идентификаторы товаров, токены и статус покупок, чтобы выдать или восстановить их, и хранит сведения о правах на устройстве. Номер карты игре не передаётся.
 
 Версия для Android использует ACCESS_NETWORK_STATE и INTERNET для рекламы Google AdMob и управления согласием, а VIBRATE — для тактильного отклика. При использовании рекламы Google может собирать и передавать IP-адрес (по нему можно определить примерное местоположение), сведения о взаимодействиях с приложением и диагностике, а также идентификаторы устройства или аккаунта для рекламы, измерений и защиты от мошенничества. Игра запрашивает неперсонализированную рекламу и удаляет разрешение Android на доступ к рекламному идентификатору. Где Google требует согласия, на карте доступны форма согласия и настройки конфиденциальности рекламы. Игровой прогресс и сохранения не отправляются в Google.
 

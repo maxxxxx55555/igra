@@ -6,6 +6,7 @@ const LEAP_WINDUP: float = 0.5
 
 var _leap_windup: float = 0.0
 var _leaping: bool = false
+var _vision_lost_timer: float = 0.0
 
 func _init() -> void:
 	monster_id = &"crawler"

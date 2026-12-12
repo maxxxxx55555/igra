@@ -27,7 +27,7 @@ func _ready() -> void:
 	print("[photos] DONE generated=", themes.size())
 	get_tree().quit()
 
-func _generate(name: String, hue: float, sat: float, bright: float) -> void:
+func _generate(photo_name: String, hue: float, sat: float, bright: float) -> void:
 	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.05, 0.05, 0.07))
 	for y in range(SIZE):
@@ -41,7 +41,7 @@ func _generate(name: String, hue: float, sat: float, bright: float) -> void:
 			col = col.lightened(0.05)
 			img.set_pixel(x, y, col)
 	_grain(img)
-	_save(name, img)
+	_save(photo_name, img)
 
 func _vignette(uv: Vector2) -> float:
 	var d := (uv - Vector2(0.5, 0.5)).length()
@@ -80,7 +80,7 @@ func _grain(img: Image) -> void:
 			c.b = clampf(c.b + g, 0.0, 1.0)
 			img.set_pixel(x, y, c)
 
-func _save(name: String, img: Image) -> void:
-	var path := OUT + name + ".png"
+func _save(photo_name: String, img: Image) -> void:
+	var path := OUT + photo_name + ".png"
 	img.save_png(path)
 	print("[photos] ", path)

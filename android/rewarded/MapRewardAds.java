@@ -99,6 +99,16 @@ public final class MapRewardAds extends GodotPlugin {
         return privacyRequired;
     }
 
+    /** Contract UMP alias used by the map bonus panel. */
+    @UsedByGodot public boolean isPrivacyOptionsRequired() {
+        return privacyRequired;
+    }
+
+    /** Contract name; test mode is derived from the Google demo unit ID. */
+    @UsedByGodot public void showRewarded(String receipt, String unitId) {
+        requestReward(receipt, unitId, TEST_UNIT.equals(unitId));
+    }
+
     @UsedByGodot public void requestReward(String receipt, String unit, boolean testMode) {
         Activity activity = getActivity();
         if (activity == null) {
@@ -207,6 +217,11 @@ public final class MapRewardAds extends GodotPlugin {
     @UsedByGodot public boolean takeEarnedReward(String receipt) {
         String current = earnedReceipt.get();
         return current != null && current.equals(receipt) && earnedReceipt.compareAndSet(current, null);
+    }
+
+    /** Contract name used by MapBonuses.open_privacy_options(). */
+    @UsedByGodot public void showPrivacyOptionsForm() {
+        showPrivacyOptions();
     }
 
     @UsedByGodot public void showPrivacyOptions() {

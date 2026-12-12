@@ -7,8 +7,8 @@ extends Node
 # силуэта монстра, играть было невозможно. Держим низкую, но ненулевую засветку,
 # а разницу между стадиями восстановления города показываем контрастом.
 
-@export var ambient_energy_default: float = 0.06  # = AMBIENT_DARK until the stage applies
-@export var moon_energy_default: float = 0.12  # = MOON_DARK
+@export var ambient_energy_default: float = 0.040  # = AMBIENT_DARK until the stage applies
+@export var moon_energy_default: float = 0.022  # = MOON_DARK
 @export var moon_rotation_deg: Vector3 = Vector3(-55.0, -35.0, 0.0)
 @export var fog_density: float = 0.012
 @export var glow_intensity: float = 0.08
@@ -18,16 +18,18 @@ extends Node
 # FULL 0.16/0.40); PARTIAL в GDD чисел не имеет и берёт DARK.
 ## The samples of the 3D by tier (Low, Medium, High, Ultra): off, 2x, 2x, 4x. The 4x cost 5.5 to 9 ms of the 19 ms GPU frame of the High tier on the dev iGPU (docs/PERF_PASS.md, Session 23).
 const MSAA_BY_TIER: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
-const AMBIENT_DARK: float = 0.06
-const AMBIENT_COLOR_DARK: Color = Color(0.24, 0.32, 0.36)  # readable menu-canon slate-teal lift
+const AMBIENT_DARK: float = 0.040
+const AMBIENT_COLOR_DARK: Color = Color(0.0431, 0.0706, 0.1255)  # #0b1220 cold indigo dusk silhouette floor
 const AMBIENT_COLOR_LIT: Color = Color(0.25, 0.33, 0.37)  # stage-2 slate-teal lift
 const AMBIENT_COLOR_FULL: Color = Color(0.26, 0.34, 0.38)
-const MOON_DARK: float = 0.24
+const MOON_DARK: float = 0.022
 const MOON_LIT: float = 0.25
 const MOON_FULL: float = 0.55
-const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [0.06, 0.06, 0.09, 0.14]
+const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [0.040, 0.044, 0.09, 0.14]
+const TWILIGHT_SKY_ENERGY: float = 0.24
+const TWILIGHT_FOG_SKY_AFFECT: float = 0.22
 ## Rain retains the same restrained fog illumination at every restoration stage.
-const FOG_LIGHT_BY_STAGE: Array[float] = [0.28, 0.28, 0.30, 0.32]
+const FOG_LIGHT_BY_STAGE: Array[float] = [0.05, 0.05, 0.30, 0.32]
 ## The moon casts a shadow only where it is bright enough to show one: the dark and the
 ## lit stages sit at 0.24 and 0.25, where the shadow is invisible and cost a quarter of the
 ## first district's draw calls (66 of 235, windowed perf_check_scene). Only FULL (0.55) pays.
@@ -55,6 +57,9 @@ var _postfx: Dictionary = {}
 var _postfx_overlay: Node = null
 
 func _ready() -> void:
+	# Run after autoloads like DistrictAtmosphere so unlit silhouette floors persist each frame.
+	process_priority = 50
+	set_process(true)
 	var root = get_tree().current_scene
 	if root == null: root = get_tree().root
 
@@ -138,8 +143,13 @@ func _apply_cinematic_night() -> void:
 		_env.ambient_light_color = AMBIENT_COLOR_FULL
 		_env.ambient_light_sky_contribution = 0.0
 	_env.fog_light_energy = FOG_LIGHT_BY_STAGE[_lighting_stage]
+	if _lighting_stage < DistrictData.Stage.STREETS:
+		_apply_twilight_silhouette_floor()
 	_env.adjustment_enabled = true
-	_env.adjustment_brightness = 1.0
+	# The owner's daylight brightness slider is persisted; never reset it here.
+	var _sm := get_node_or_null("/root/SettingsManager")
+	var _bright: float = float(_sm.get_setting("brightness", 1.0)) if _sm != null else 1.0
+	_env.adjustment_brightness = clampf(_bright, 0.75, 1.65)
 	_env.adjustment_contrast = 1.01 if restored else 1.04
 	_env.adjustment_saturation = 1.05
 	if is_inside_tree():
@@ -182,12 +192,32 @@ func _boot_look() -> void:
 	if get_node_or_null("WeatherParticles") == null:
 		add_child(_Weather.new())
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	if _override_frames > 0:
 		_override_frames -= 1
 		var dm := get_node_or_null("/root/DistrictManager")
 		if dm:
 			apply_for_stage(dm.get_stage(dm.current_district))
+	if _lighting_stage < DistrictData.Stage.STREETS:
+		_apply_twilight_silhouette_floor()
+
+
+func _apply_twilight_silhouette_floor() -> void:
+	if _env == null:
+		return
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_color = AMBIENT_COLOR_DARK
+	_env.ambient_light_energy = CINEMATIC_AMBIENT_BY_STAGE[clampi(_lighting_stage, 0, 1)]
+	_env.ambient_light_sky_contribution = 0.0
+	_env.background_energy_multiplier = 10.5
+	_env.fog_light_color = AMBIENT_COLOR_DARK
+	_env.fog_light_energy = 0.08 if _lighting_stage == 0 else FOG_LIGHT_BY_STAGE[1]
+	var tier: int = int(SettingsManager.get_setting("graphics_tier", 2)) if get_node_or_null("/root/SettingsManager") != null else 2
+	_env.fog_sky_affect = TWILIGHT_FOG_SKY_AFFECT if tier > 0 else 0.12
+	if _env.sky != null and _env.sky.sky_material is PanoramaSkyMaterial:
+		var pmat := _env.sky.sky_material as PanoramaSkyMaterial
+		if not is_equal_approx(pmat.energy_multiplier, TWILIGHT_SKY_ENERGY):
+			pmat.energy_multiplier = TWILIGHT_SKY_ENERGY
 
 func apply_for_stage(stage: int) -> void:
 	if _env == null:
@@ -253,6 +283,9 @@ func _apply_menu_canon_fog(_stage: int) -> void:
 func _apply_menu_canon_fog_color() -> void:
 	if _env == null:
 		return
+	if _lighting_stage < DistrictData.Stage.STREETS:
+		_apply_twilight_silhouette_floor()
+		return
 	_env.fog_light_color = Color(0.18, 0.26, 0.29)
 	# The Low tier keeps its own thin sky (the preset's 0.1); above it the mist
 	# carries the whole sky, which is what makes the reference read as night air.
@@ -315,11 +348,11 @@ func _apply_graphics_tier(tier: int) -> void:
 	if vq == null:
 		return
 	var names := ["low", "medium", "high", "ultra"]  # C06: ultra is its own preset (fog 0.015, particles 150%)
-	var name: String = names[clampi(tier, 0, names.size() - 1)]
-	var p: Dictionary = vq.get_meta(name, {})
+	var quality_name: String = names[clampi(tier, 0, names.size() - 1)]
+	var p: Dictionary = vq.get_meta(quality_name, {})
 	if p.is_empty():
 		return
-	_env.tonemap_mode = int(p.get("tonemap_mode", Environment.TONE_MAPPER_ACES))
+	_env.tonemap_mode = int(p.get("tonemap_mode", Environment.TONE_MAPPER_ACES)) as Environment.ToneMapper
 	_env.tonemap_exposure = float(p.get("tonemap_exposure", 1.0))
 	_env.glow_enabled = bool(p.get("glow_enabled", true))
 	_env.glow_bloom = float(p.get("glow_bloom", _env.glow_bloom))

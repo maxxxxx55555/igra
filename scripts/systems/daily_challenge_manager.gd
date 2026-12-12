@@ -1,4 +1,6 @@
 extends Node
+
+const _SaveStore := preload("res://scripts/core/save_system.gd")
 ## Daily challenge (GOLD MASTER v5 hooks pass): one challenge per calendar
 ## day, deterministically picked from data/daily_challenges.json (30
 ## templates) by day-of-year so every player worldwide gets the same
@@ -120,9 +122,7 @@ func _roll_for_day(day: int) -> void:
 	_day = day
 	if day <= _last_completed_day:
 		_completed_today = true
-	elif _progress_day == day and _today_id == _id_for_day(day):
-		pass  # already rolled today, progress carries within the same day
-	else:
+	elif _progress_day != day or _today_id != _id_for_day(day):
 		_completed_today = false
 		_progress = 0
 		_play_seconds = 0.0
@@ -208,13 +208,13 @@ func is_completed_today() -> bool:
 ## mode as a first launch - unlike the main save (B4), there's no case
 ## here where rejecting outright is a real cost worth a compat exception.
 func _save_state() -> void:
-	SaveSystem.write_signed(SAVE_PATH, {
+	_SaveStore.write_signed(SAVE_PATH, {
 		"today_id": _today_id, "progress": _progress,
 		"last_completed_day": _last_completed_day, "progress_day": _progress_day,
 	})
 
 func _load_state() -> void:
-	var parsed: Variant = SaveSystem.read_signed(SAVE_PATH)
+	var parsed: Variant = _SaveStore.read_signed(SAVE_PATH)
 	if parsed is Dictionary:
 		_today_id = String(parsed.get("today_id", ""))
 		_progress = int(parsed.get("progress", 0))

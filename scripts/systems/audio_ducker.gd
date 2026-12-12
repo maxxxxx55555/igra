@@ -15,6 +15,7 @@ const UP_SEC: float = 0.6
 var _amps: Array[AudioEffectAmplify] = []
 var _tween: Tween = null
 var _db: float = 0.0
+var _held_depth: float = 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -33,11 +34,20 @@ func _ready() -> void:
 	EventBus.achievement_unlocked.connect(_sting)
 	EventBus.quest_completed.connect(_sting)
 	EventBus.secret_found.connect(_sting)
+	EventBus.streetlight_activated.connect(func(_id: String) -> void: duck(-4.0, 0.75))
+	EventBus.document_unlocked.connect(func(_id: String) -> void: duck(-5.0, 1.2))
+	EventBus.item_picked_up.connect(_on_pickup)
 	EventBus.district_restored.connect(_sting)
 	EventBus.boss_defeated.connect(_sting)
 	EventBus.game_started.connect(reset_duck)
 
+func _on_pickup(id: StringName, _amount: int) -> void:
+	var item := ItemDatabase.get_item(id)
+	if item != null and item.rarity >= ItemData.Rarity.RARE:
+		duck(-5.0, 0.9)
+
 func reset_duck() -> void:
+	_held_depth = 0.0
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_tween = null
@@ -60,12 +70,16 @@ func _sting(_a: Variant = null, _b: Variant = null) -> void:
 
 func duck(depth_db: float = DUCK_DB, hold_sec: float = HOLD_SEC) -> void:
 	if _tween != null and _tween.is_valid():
-		if _db < depth_db:
+		# A weaker cue in the same frame must not cancel the attack of a
+		# stronger one. During release, start a fresh hold from the actual gain.
+		if _held_depth < depth_db:
 			return
 		_tween.kill()
+	_held_depth = depth_db
 	_tween = create_tween()
 	_tween.tween_method(_set_db, _db, depth_db, DOWN_SEC)
 	_tween.tween_interval(hold_sec)
+	_tween.tween_callback(func() -> void: _held_depth = 0.0)
 	_tween.tween_method(_set_db, depth_db, 0.0, UP_SEC)
 
 func _set_db(value: float) -> void:

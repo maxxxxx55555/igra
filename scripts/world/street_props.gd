@@ -37,17 +37,18 @@ const DETAIL := preload("res://scripts/overhaul/ProceduralDetailMeshes.gd")
 const _LampHead := preload("res://scripts/world/lamp_head.gd")
 const _HARDWARE := preload("res://scripts/world/lamp_hardware.gd")
 var _lamp_mat: ShaderMaterial
+var _lamp_ramp: Tween
 var _halo_mat: StandardMaterial3D
 var _pool_mat: ShaderMaterial
 var _district_id: StringName = &""
-const _BRASS := Color("#c9a24a")
-const _HALO_ALPHA: Array[float] = [0.0, 0.10, 0.20, 0.32]
+const _BRASS := Color("#e4a740")
+const _HALO_ALPHA: Array[float] = [0.0, 0.22, 0.36, 0.54]
 ## The pool of light on the ground under a lamp, by power stage: DARK, PARTIAL,
 ## STREETS, FULL. A dead district throws none - the lamps must read dead in
 ## the dark, that is the game's namesake beat.
-const _POOL_ALPHA: Array[float] = [0.0, 0.06, 0.18, 0.30]
+const _POOL_ALPHA: Array[float] = [0.0, 0.26, 0.44, 0.66]
 ## The diameter of the pool on the tarmac, in metres.
-const POOL_SIZE_M: float = 6.5
+const POOL_SIZE_M: float = 8.5
 ## The pool lies a hand's width above the tarmac: the road tiles are 0.1 m
 ## thick and their top is at y = 0.06, so a pool drawn on the ground plane
 ## itself is buried under the road and never seen.
@@ -157,7 +158,9 @@ func build() -> void:
 	_fill_lamp_gaps(sb, district_id)
 	_build_streetlight_multimesh()
 	_build_prop_multimesh()
-	add_child(preload("res://scripts/effects/dust_motes.gd").new())
+	var motes: Node = preload("res://scripts/effects/dust_motes.gd").new()
+	add_child(motes)
+	_tune_motes(motes)
 	var dressing: Node3D = preload("res://scripts/world/district_dressing.gd").new()
 	dressing.name = "DistrictDressing"
 	add_child(dressing)
@@ -174,6 +177,7 @@ func _build_skyline(sb: Node, district_id: StringName) -> void:
 	skyline.name = "Skyline"
 	add_child(skyline)
 	skyline.build(district_id, half, not _low_tier)
+	_compact_facade_bays(skyline)
 	var floating_windows := get_node_or_null("../EmissiveWindows")
 	if floating_windows != null and not _low_tier:
 		floating_windows.visible = false
@@ -187,6 +191,13 @@ func _build_interiors(plan: Dictionary, streets: Node) -> void:
 	var footprint := Vector2(7.2, 5.6)
 	for rect: Rect2 in skyline.get_footprints() + streets.road_footprints():
 		occupied.append(AABB(Vector3(rect.position.x, -1, rect.position.y), Vector3(rect.size.x, 9, rect.size.y)))
+	# Loot is populated before deferred construction. Reserve the oriented
+	# shells too, or a sidewalk locker can end up inside a relay room.
+	for spot in get_tree().get_nodes_in_group(&"hiding_spot"):
+		if spot is HidingSpot and get_parent().is_ancestor_of(spot):
+			var size: Vector3 = HidingSpot.TYPE_SIZES[spot.spot_type]
+			var local: Transform3D = global_transform.affine_inverse() * spot.global_transform
+			occupied.append(local * AABB(Vector3(-size.x * 0.5, 0.0, -size.z * 0.5), size))
 	for i in int(plan.enterable_count):
 		var preferred_side := -1.0 if i % 2 == 0 else 1.0
 		var preferred_x := half.x * (-0.24 if i < 2 else 0.24)
@@ -221,7 +232,9 @@ func _build_interiors(plan: Dictionary, streets: Node) -> void:
 		occupied.append(bounds)
 		_room_keepouts.append(Rect2(bounds.position.x, bounds.position.z, bounds.size.x, bounds.size.z).grow(0.65))
 	get_parent().set_meta("district_rooms", rooms)
+	var pre_children: int = get_child_count()
 	EnterableBuildingBuilder.batch_visuals(self, rooms)
+	_compact_enterables(pre_children)
 	skyline.dress_courtyards(_room_keepouts)
 
 
@@ -432,14 +445,22 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 
 func _apply_lamp_stage(stage: int) -> void:
 	if _lamp_mat != null:
-		_LampHead.apply_stage(_lamp_mat, stage, self)
+		_lamp_ramp = _LampHead.apply_stage(_lamp_mat, stage, self, _lamp_ramp)
 	_apply_halo_stage(stage)
 
 func _apply_halo_stage(stage: int) -> void:
+	var halo_alpha: float = _HALO_ALPHA[clampi(stage, 0, _HALO_ALPHA.size() - 1)]
+	var pool_alpha: float = _POOL_ALPHA[clampi(stage, 0, _POOL_ALPHA.size() - 1)]
 	if _halo_mat != null:
-		_halo_mat.albedo_color = Color(_BRASS, _HALO_ALPHA[clampi(stage, 0, _HALO_ALPHA.size() - 1)])
+		_halo_mat.albedo_color = Color(_BRASS, halo_alpha)
+	var halo_node := get_node_or_null("StreetlightHalosBatched") as Node3D
+	if halo_node != null:
+		halo_node.visible = halo_alpha > 0.0
 	if _pool_mat != null:
-		_pool_mat.set_shader_parameter("strength", _POOL_ALPHA[clampi(stage, 0, _POOL_ALPHA.size() - 1)])
+		_pool_mat.set_shader_parameter("strength", pool_alpha)
+	var pool_node := get_node_or_null("StreetlightPoolsBatched") as Node3D
+	if pool_node != null:
+		pool_node.visible = pool_alpha > 0.0
 
 func _spawn_pole_pair_legacy(center: Vector3, road: Dictionary) -> void:
 	var perp: Vector3 = _side_offset(road, 3.5)
@@ -504,6 +525,8 @@ func _leaf_material() -> ShaderMaterial:
 	return _leaf_mat
 
 func _exit_tree() -> void:
+	_LampHead.stop_ramp(_lamp_ramp)
+	_lamp_ramp = null
 	if EventBus != null:
 		if EventBus.district_stage_changed.is_connected(_on_stage_changed):
 			EventBus.district_stage_changed.disconnect(_on_stage_changed)
@@ -546,7 +569,7 @@ static func _iron_material() -> StandardMaterial3D:
 ## Dead bark, not a smooth brown pipe: a mottled grain over a dark trunk colour, triplanar so the cylinder carries it round, rough enough to catch no sheen.
 func _bark_material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.10, 0.085, 0.07)
+	mat.albedo_color = Color(0.055, 0.048, 0.042)
 	var grain := NoiseTexture2D.new()
 	var noise := FastNoiseLite.new()
 	noise.frequency = 0.35
@@ -555,6 +578,7 @@ func _bark_material() -> StandardMaterial3D:
 	grain.height = 128
 	mat.albedo_texture = grain
 	mat.roughness = 1.0
+	mat.metallic_specular = 0.08
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3.ONE * 2.0
 	return mat
@@ -612,3 +636,153 @@ func _stamp_shadows(positions: Array[Vector3], node_name: String) -> void:
 		shadows.stamp_all(_lamp_local_positions, 0.45)
 	if _SHADOW_RADIUS.has(node_name):
 		shadows.stamp_all(positions, float(_SHADOW_RADIUS[node_name]))
+
+
+func _tune_motes(motes: Node) -> void:
+	if motes == null:
+		return
+	var tier: int = int(SettingsManager.get_setting("graphics_tier", 2))
+	var vr_end: float = 16.0 if tier <= 1 else 20.0
+	for child in motes.get_children():
+		if child is GPUParticles3D:
+			var gp := child as GPUParticles3D
+			gp.visibility_range_end = vr_end
+			gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _compact_facade_bays(skyline: Node) -> void:
+	if skyline == null:
+		return
+	var bay_nodes: Array[Node] = []
+	var lod_nodes: Array[Node] = []
+	for child in skyline.get_children():
+		if not (child is MultiMeshInstance3D):
+			continue
+		var cname: String = String(child.name)
+		if cname.begins_with("FacadeBaysLOD_"):
+			lod_nodes.append(child)
+		elif cname.begins_with("FacadeBays_"):
+			bay_nodes.append(child)
+	_merge_exact_nodes(bay_nodes, skyline, "FacadeBays")
+	_merge_exact_nodes(lod_nodes, skyline, "FacadeBaysLOD")
+
+
+func _compact_enterables(pre_child_count: int) -> void:
+	var skirt_nodes: Array[Node] = []
+	for idx in range(pre_child_count, get_child_count()):
+		var ch := get_child(idx)
+		if ch is MeshInstance3D and String(ch.name) != "InteriorShadowCasters":
+			skirt_nodes.append(ch)
+	_merge_exact_nodes(skirt_nodes, self, "EnterableGroundShadows")
+
+	for child in get_children():
+		if not (child is Node3D) or not String(child.name).begins_with("Enterable_"):
+			continue
+		for sub in child.get_children():
+			if not (sub is MeshInstance3D):
+				continue
+			var mi := sub as MeshInstance3D
+			if mi.visibility_range_end > 0.0 and mi.visibility_range_end <= 22.0:
+				mi.visibility_range_end = 14.0
+
+
+func _merge_exact_nodes(nodes: Array[Node], target_parent: Node, name_prefix: String) -> void:
+	if nodes.size() <= 1:
+		return
+	var input_draws: int = 0
+	var groups: Dictionary = {}
+	for node in nodes:
+		if node is MultiMeshInstance3D:
+			var mmi := node as MultiMeshInstance3D
+			var mm: MultiMesh = mmi.multimesh
+			if mm == null or mm.mesh == null:
+				continue
+			var count: int = mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count
+			if count <= 0:
+				continue
+			var base_xform: Transform3D = mmi.transform if mmi.get_parent() == target_parent else Transform3D.IDENTITY
+			for s in mm.mesh.get_surface_count():
+				if mm.mesh is ArrayMesh and (mm.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+					continue
+				input_draws += 1
+				var mat: Material = mmi.material_override if mmi.material_override != null else mm.mesh.surface_get_material(s)
+				var key := _exact_group_key(mat, mmi.cast_shadow, mmi.layers, mmi.visibility_range_begin, mmi.visibility_range_end)
+				if not groups.has(key):
+					groups[key] = {
+						"mat": mat,
+						"cast": mmi.cast_shadow,
+						"layers": mmi.layers,
+						"vb": mmi.visibility_range_begin,
+						"ve": mmi.visibility_range_end,
+						"sources": [],
+						"st": SurfaceTool.new(),
+					}
+					(groups[key]["st"] as SurfaceTool).begin(Mesh.PRIMITIVE_TRIANGLES)
+				var st: SurfaceTool = groups[key]["st"]
+				for i in count:
+					var col: Color = mm.get_instance_color(i) if mm.use_colors else Color.WHITE
+					_PropMeshes.append_surface_to_tool(st, mm.mesh, s, base_xform * mm.get_instance_transform(i), col, mm.use_colors)
+				(groups[key]["sources"] as Array).append(node)
+		elif node is MeshInstance3D:
+			var mi := node as MeshInstance3D
+			if mi.mesh == null:
+				continue
+			var rel_xform: Transform3D = mi.transform
+			if mi.get_parent() != target_parent:
+				rel_xform = (mi.get_parent() as Node3D).transform * mi.transform
+			for s in mi.mesh.get_surface_count():
+				if mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+					continue
+				input_draws += 1
+				var mat: Material = mi.get_active_material(s)
+				var key := _exact_group_key(mat, mi.cast_shadow, mi.layers, mi.visibility_range_begin, mi.visibility_range_end)
+				if not groups.has(key):
+					groups[key] = {
+						"mat": mat,
+						"cast": mi.cast_shadow,
+						"layers": mi.layers,
+						"vb": mi.visibility_range_begin,
+						"ve": mi.visibility_range_end,
+						"sources": [],
+						"st": SurfaceTool.new(),
+					}
+					(groups[key]["st"] as SurfaceTool).begin(Mesh.PRIMITIVE_TRIANGLES)
+				var st: SurfaceTool = groups[key]["st"]
+				_PropMeshes.append_surface_to_tool(st, mi.mesh, s, rel_xform, Color.WHITE, false)
+				(groups[key]["sources"] as Array).append(node)
+
+	if groups.size() >= input_draws:
+		return
+
+	var idx: int = 0
+	var consumed: Dictionary = {}
+	for key: String in groups.keys():
+		var g: Dictionary = groups[key]
+		var mesh: ArrayMesh = (g["st"] as SurfaceTool).commit()
+		if mesh == null or mesh.get_surface_count() == 0:
+			continue
+		var out_mi := MeshInstance3D.new()
+		out_mi.name = "%s_%d" % [name_prefix, idx] if idx > 0 else name_prefix
+		out_mi.mesh = mesh
+		out_mi.material_override = g["mat"] as Material
+		out_mi.cast_shadow = int(g["cast"]) as GeometryInstance3D.ShadowCastingSetting
+		out_mi.layers = int(g["layers"])
+		out_mi.visibility_range_begin = float(g["vb"])
+		out_mi.visibility_range_end = float(g["ve"])
+		target_parent.add_child(out_mi)
+		idx += 1
+		for src: Node in g["sources"]:
+			consumed[src] = true
+	for src: Variant in consumed.keys():
+		var n := src as Node
+		if is_instance_valid(n):
+			if n.get_parent() != null:
+				n.get_parent().remove_child(n)
+			n.queue_free()
+
+
+const _PropMeshes := preload("res://scripts/art/prop_meshes.gd")
+
+static func _exact_group_key(mat: Material, cast_shadow: int, layers: int, vb: float, ve: float) -> String:
+	var info: Dictionary = _PropMeshes.std_material_signature(mat, cast_shadow, layers, true)
+	return "%s|%.1f|%.1f" % [String(info["key"]), vb, ve]

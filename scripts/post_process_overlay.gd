@@ -73,9 +73,9 @@ func _exit_tree() -> void:
 func _warm_shaders() -> void:
 	var layers: Array[CanvasItem] = [_blur, _chroma, _grade, get_node("RainLens") as CanvasItem]
 	var was: Array[bool] = []
-	for layer: CanvasItem in layers:
-		was.append(layer.visible)
-		layer.visible = true
+	for effect: CanvasItem in layers:
+		was.append(effect.visible)
+		effect.visible = true
 	await get_tree().process_frame
 	await get_tree().process_frame
 	for i in layers.size():

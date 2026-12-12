@@ -3,7 +3,7 @@
 # autoplay bot all run the real game against the owner's user:// profile
 # (New Game -> reset_all, save_all/autosave, forged upgrade cfgs), so each
 # run could overwrite real progress. Snapshot the game's own files (top-level
-# files + saves/) before, restore them byte-identical after. Engine caches
+# files, saves/, and vault records) before, restore them byte-identical after. Engine caches
 # (logs/, shader_cache/, vulkan/, objectdb_snapshots/) are left alone.
 #
 #   source tools/qa_sim/user_data_guard.sh
@@ -38,7 +38,12 @@ _udg_rm_rf() {
 }
 
 _udg_list() { # dir -> sorted relative paths of the game's own files
-	( cd "$1" 2>/dev/null || exit 0; find . -maxdepth 1 -type f; find ./saves -type f 2>/dev/null ) | sed 's#^\./##' | sort
+	(
+		cd "$1" 2>/dev/null || exit 0
+		find . -maxdepth 1 -type f
+		find ./saves -type f 2>/dev/null
+		find ./last_streetlight.keys -maxdepth 1 -type f 2>/dev/null
+	) | sed 's#^\./##' | sort
 }
 
 udg_snapshot() { # [dir]
@@ -111,17 +116,24 @@ _udg_demo() {
 _udg_demo_steps() { # synthetic profile dir; every demo snapshot lives under it
 	local d="$1"
 	local TMPDIR="$d/tmp"
-	mkdir -p "$d/saves" "$d/logs" "$TMPDIR"
+	mkdir -p "$d/saves" "$d/logs" "$d/last_streetlight.keys" "$TMPDIR"
 	printf 'owner-progress' > "$d/tls_savegame.save"
 	printf 'slot' > "$d/saves/slot1.save"
 	printf 'untouched' > "$d/settings.cfg"
+	printf 'owner-anchor' > "$d/last_streetlight.keys/anchor"
 	udg_snapshot "$d" > /dev/null
 	printf 'qa-overwrote' > "$d/tls_savegame.save"
+	printf 'qa-anchor' > "$d/last_streetlight.keys/anchor"
+	printf 'qa-created-anchor' > "$d/last_streetlight.keys/qa-anchor"
 	rm "$d/saves/slot1.save"
 	printf 'qa-new' > "$d/tls_savegame.save.bak2"
 	printf 'engine log' > "$d/logs/godot.log"
 	udg_restore > /dev/null || { echo "demo FAIL: restore reported a mismatch"; return 1; }
 	[[ "$(cat "$d/tls_savegame.save")" == owner-progress ]] || { echo "demo FAIL: save not restored"; return 1; }
+	[[ "$(cat "$d/last_streetlight.keys/anchor")" == owner-anchor && ! -e "$d/last_streetlight.keys/qa-anchor" ]] || {
+		echo "demo FAIL: vault authentication records not restored"
+		return 1
+	}
 	[[ "$(cat "$d/saves/slot1.save")" == slot ]] || { echo "demo FAIL: deleted slot not restored"; return 1; }
 	[[ ! -e "$d/tls_savegame.save.bak2" ]] || { echo "demo FAIL: QA-created file left behind"; return 1; }
 	[[ -e "$d/logs/godot.log" ]] || { echo "demo FAIL: engine log dir touched"; return 1; }

@@ -11,6 +11,8 @@ var look_dir: Vector2 = Vector2.DOWN
 var _weight_ratio: float = 0.0
 var _weight_speed_mult: float = 1.0
 var _weight_noise_mult: float = 1.0
+const STEP_SOUND := preload("res://assets/audio/sfx/footstep_concrete.ogg")
+var _step_left: float = 0.0
 var _noise_timer: float = 0.0
 var _interact_target: Node = null
 func _ready() -> void:
@@ -30,6 +32,7 @@ func _ready() -> void:
 	EventBus.player_stealth_changed.emit(false)
 	_emit_state()
 func _physics_process(delta: float) -> void:
+	delta = clampf(delta, 0.0, 0.05)
 	if stats == null:
 		return
 	var dir: Vector2 = InputService.get_move_dir()
@@ -57,6 +60,11 @@ func _physics_process(delta: float) -> void:
 		visual.queue_redraw()
 	_update_stamina(delta)
 	_update_noise(delta, moving)
+	if current_state == State.WALK or current_state == State.RUN:
+		_step_left -= delta
+		if _step_left <= 0.0:
+			_step_left = 0.22 if current_state == State.RUN else 0.32
+			AudioManager.play_sfx(STEP_SOUND, -14.0, &"Footsteps")
 func _speed_for(state: State) -> float:
 	match state:
 		State.RUN: return stats.run_speed

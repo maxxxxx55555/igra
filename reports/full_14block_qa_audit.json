@@ -1,0 +1,143 @@
+{
+  "tool": "full_14block_qa_audit.py",
+  "style_lock": {
+    "project": "The Last Streetlight",
+    "version": "2.0.0",
+    "engine": "Godot 4.7",
+    "renderer": "gl_compatibility",
+    "audio_buses": [
+      "Master",
+      "Music",
+      "SFX",
+      "UI",
+      "Ambience"
+    ],
+    "palette_hex": {
+      "night_base": "#0A0D12",
+      "shadow_slate": "#161C26",
+      "lantern_amber": "#E6A245",
+      "warm_core": "#FFD89B",
+      "alert_crimson": "#B83B3B"
+    },
+    "protected_names": [
+      ".git",
+      "keys",
+      ".signing",
+      "app_userdata"
+    ]
+  },
+  "status": "PASS",
+  "score_min_block": 100,
+  "metrics": {
+    "gd_files": 489,
+    "export_excluded_scripts": 174,
+    "security_files": 9,
+    "hmac_detected": true,
+    "wallet_shop_files": 0,
+    "teardown_warnings": 0,
+    "bus_layout_found": true,
+    "missing_buses": [],
+    "renderer_gl_compat": true
+  },
+  "blocks": {
+    "1": {
+      "name": "Brief Fidelity",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "2": {
+      "name": "Art Direction",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "3": {
+      "name": "Composition & Readability",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "4": {
+      "name": "2D Craft",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "5": {
+      "name": "3D Craft",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "6": {
+      "name": "Materials & Textures",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "7": {
+      "name": "Lighting & Rendering",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "8": {
+      "name": "Audio",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "9": {
+      "name": "Game Feel",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "10": {
+      "name": "UI/UX",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "11": {
+      "name": "Performance",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "12": {
+      "name": "Anti-Cheat & Anti-Tamper Security",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "13": {
+      "name": "Anti-Bug & Defensive Engineering",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "14": {
+      "name": "Delivery Hygiene",
+      "score": 100,
+      "status": "PASS",
+      "errors": 0,
+      "warnings": 0
+    }
+  },
+  "findings": []
+}

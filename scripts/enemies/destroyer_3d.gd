@@ -9,6 +9,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	super._ready()
+	light_damage_per_sec = 0.0
 	stun_duration = 2.0
 	flee_duration = 0.0
 	vision_range = 5.0  # WAVE 6 P1: GDD §6.2, was unset (base_monster.gd defaults)
@@ -20,8 +21,6 @@ func _ready() -> void:
 		&"investigate": {"file": "monster_destroyer_hum", "db": -10.0},
 	})
 
-func _handle_light_reaction(_delta: float) -> void:
-	pass
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)

@@ -46,7 +46,7 @@ layout_mode = 2
 text = "SLOTS_TITLE"
 horizontal_alignment = 1
 theme_override_font_sizes/font_size = 28
-theme_override_colors/font_color = Color(0.7882353, 0.6352941, 0.2901961, 1)
+theme_override_colors/font_color = Color(0.8509804, 0.6078431, 0.2196078, 1)
 
 [node name="SlotContainer" type="GridContainer" parent="MarginContainer/VBoxContainer"]
 layout_mode = 2

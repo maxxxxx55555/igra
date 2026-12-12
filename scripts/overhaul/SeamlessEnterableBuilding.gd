@@ -19,6 +19,19 @@ const CULL_DIST: float = 38.0
 static var _bulb_mat: StandardMaterial3D
 
 
+## Runs as the two relay room roots enter Props, before the native builder
+## bakes world-space loot anchors, porch geometry and shared shadow meshes.
+static func face_relay_room_inward(child: Node) -> void:
+	if not child is Node3D or not child.is_in_group(&"enterable_buildings"):
+		return
+	if child.name != &"Enterable_1" and child.name != &"Enterable_2":
+		return
+	var room := child as Node3D
+	# The front (door, apron and lantern) is local +Z; flip only outward lots.
+	if room.position.x * room.transform.basis.z.x > 0.0:
+		room.rotation.y += PI
+
+
 static func is_lot_clear(origin: Vector3, footprint: Vector2, existing_aabbs: Array, road_half_width: float = 4.6) -> bool:
 	# Check the finished footprint plus clearance against all reserved lots.
 	var half_x: float = footprint.x * 0.5 + 0.32

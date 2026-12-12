@@ -12,7 +12,6 @@ const _CRAFT_LANTERN := "res://assets/textures/ui_craft/icon_lantern_64.webp"
 @onready var _hp_bar:    ProgressBar = $Bars/HPRow/Bar
 @onready var _ammo_bar:  ProgressBar = $Bars/AmmoRow/Bar
 @onready var _bat_bar:   ProgressBar = $Bars/BatRow/Bar
-@onready var _fl_bar:    ProgressBar = $Bars/FlRow/Bar
 
 @onready var _hp_icon:   TextureRect = $Bars/HPRow/Icon
 @onready var _ammo_icon: TextureRect = $Bars/AmmoRow/Icon
@@ -36,10 +35,10 @@ func _load_icons() -> void:
 	_set_icon(_bat_icon, _CRAFT_BATTERY if ResourceLoader.exists(_CRAFT_BATTERY) else _TEX_BATTERY)
 	_set_icon(_fl_icon, _CRAFT_LANTERN if ResourceLoader.exists(_CRAFT_LANTERN) else _TEX_FLASHLIGHT)
 
-func _set_icon(tr: TextureRect, path: String) -> void:
+func _set_icon(icon_rect: TextureRect, path: String) -> void:
 	var tex: Texture2D = load(path)
 	if tex:
-		tr.texture = tex
+		icon_rect.texture = tex
 
 func _tween_bar(bar: ProgressBar, target: float) -> void:
 	if _tween:

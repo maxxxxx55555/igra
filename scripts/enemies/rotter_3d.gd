@@ -9,6 +9,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	super._ready()
+	light_damage_per_sec = 0.0
 	stun_duration = 2.0
 	flee_duration = 0.0
 	vision_range = 5.0
@@ -20,6 +21,3 @@ func _ready() -> void:
 		&"death": {"file": "mon_rotter_death", "db": -2.0},
 		&"step": {"file": "mon_rotter_step", "db": -12.0},
 	})
-
-func _handle_light_reaction(_delta: float) -> void:
-	pass

@@ -1,70 +1,309 @@
 class_name FirstPersonHandsRig
 extends Node3D
 
-## Restrained First-Person Held-Item Rig (Pack 2A Extra).
-## Player sees ONLY what is currently held in their hands:
-## - Matte gunmetal flashlight tube in lower-right peripheral view
-##   with natural walk bob, smooth sprint dip, and wall-proximity pull-back (never clips walls).
-## - Textured damp rag sweeping cleanly across the camera lens when wiping raindrops.
+## Sleek Tactical Flashlight Viewmodel (ZERO hands/arms/fingers/sleeves).
+## Renders ONLY the front half of a machined gunmetal + tarnished brass flashlight
+## tucked cleanly at the lower-right screen edge (<= 3 draw calls, GL Compatibility safe),
+## never overlapping or touching the center-bottom tutorial/subtitle box.
+
+const _TACTICAL_SHADER := preload("res://assets/shaders/viewmodel_tactical_pbr.gdshader")
+const _CONE_SHADER := preload("res://assets/shaders/flashlight_cone.gdshader")
+const _TUNGSTEN_COLOR := Color(1.0, 0.886, 0.690, 1.0)  # #ffe2b0
+const _UV_COLOR := Color(0.62, 0.56, 0.82, 1.0)
+const _MAX_SAFE_DT: float = 0.05
+const _TWILIGHT_SPOT_RANGE_M: float = 22.0
+const _TWILIGHT_SPOT_ANGLE_DEG: float = 38.0
 
 var _player: Node3D = null
 var _cam: Camera3D = null
 var _torch_node: Node3D = null
 var _rag_node: MeshInstance3D = null
+var _cone_mesh: MeshInstance3D = null
+var _body_mat: ShaderMaterial = null
+var _lens_mat: ShaderMaterial = null
+var _cone_mat: ShaderMaterial = null
+var _reparenting: bool = false
+
 var _bob_t: float = 0.0
+var _stride_blend := 0.0
+var _sprint_blend := 0.0
+var _lag_rotation := Vector3.ZERO
+var _pullback_target := 0.0
 var _wipe_t: float = 0.0
 var _wipe_dur: float = 0.0
 var _pullback: float = 0.0
 var _wall_ray_cd: float = 0.0
+var _beam_ramp: float = 1.0
+var _flicker_seed: float = 0.0
+var _lag_basis: Basis = Basis.IDENTITY
+var _lag_ready: bool = false
+var _optics_synced: bool = false
+var _signal_fl_on: bool = true
+
+const _BODY_BARREL_ON: Vector3 = Vector3(0.086, 0.102, 0.118)
+const _BODY_BARREL_OFF: Vector3 = Vector3(0.012, 0.015, 0.020)
+const _BODY_FIN_ON: Vector3 = Vector3(0.114, 0.133, 0.157)
+const _BODY_FIN_OFF: Vector3 = Vector3(0.016, 0.020, 0.026)
+const _BODY_BRASS_ON: Vector3 = Vector3(0.788, 0.573, 0.212)
+const _BODY_BRASS_OFF: Vector3 = Vector3(0.048, 0.036, 0.016)
+const _BODY_TARNISH_ON: Vector3 = Vector3(0.24, 0.165, 0.055)
+const _BODY_TARNISH_OFF: Vector3 = Vector3(0.018, 0.013, 0.006)
+const _MOON_RIM_ON: Vector3 = Vector3(0.16, 0.24, 0.35)
+const _MOON_RIM_OFF: Vector3 = Vector3(0.032, 0.048, 0.072)
 
 
 func setup(player_node: Node3D) -> void:
 	_player = player_node
 	name = "FirstPersonHandsRig"
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_process(true)
+	_signal_fl_on = bool(_player.get("flashlight_enabled")) if (_player != null and "flashlight_enabled" in _player) else true
+	_beam_ramp = 1.0 if _signal_fl_on else 0.0
+	var eb := get_node_or_null("/root/EventBus")
+	if eb != null and eb.has_signal("flashlight_state_changed") and not eb.is_connected("flashlight_state_changed", _on_flashlight_state_changed):
+		eb.connect("flashlight_state_changed", _on_flashlight_state_changed)
 	if _torch_node == null:
 		_build_torch()
 	if _rag_node == null:
 		_build_rag()
+	_apply_viewmodel_brightness(_beam_ramp)
+	call_deferred("_attach_to_camera")
+	call_deferred("_sync_flashlight_optics")
+
+
+func _on_flashlight_state_changed(enabled: bool) -> void:
+	_signal_fl_on = enabled
+
+
+func _ready() -> void:
+	set_process(true)
+	_attach_to_camera()
+
+
+func _attach_to_camera() -> void:
+	if not is_inside_tree():
+		return
+	var vp := get_viewport()
+	var cam := vp.get_camera_3d() if vp != null else null
+	if cam == null or not is_instance_valid(cam) or not cam.is_inside_tree():
+		return
+	_cam = cam
+	if get_parent() != cam:
+		_reparenting = true
+		if get_parent() != null:
+			reparent(cam, false)
+		else:
+			cam.add_child(self)
+		_reparenting = false
+		transform = Transform3D.IDENTITY
+		_lag_ready = false
+
+
+func _exit_tree() -> void:
+	if _reparenting:
+		return
+	var eb := get_node_or_null("/root/EventBus")
+	if eb != null and eb.has_signal("flashlight_state_changed") and eb.is_connected("flashlight_state_changed", _on_flashlight_state_changed):
+		eb.disconnect("flashlight_state_changed", _on_flashlight_state_changed)
+	_body_mat = null
+	_lens_mat = null
+	_cone_mat = null
+	_cone_mesh = null
+	_torch_node = null
+	_rag_node = null
+	_player = null
+	_cam = null
+	_lag_ready = false
 
 
 func _build_torch() -> void:
 	_torch_node = Node3D.new()
 	_torch_node.name = "HeldFlashlight"
-	var barrel := CylinderMesh.new()
-	barrel.top_radius = 0.021
-	barrel.bottom_radius = 0.019
-	barrel.height = 0.20
-	barrel.radial_segments = 12
-	barrel.rings = 0
 
-	var head := CylinderMesh.new()
-	head.top_radius = 0.025
-	head.bottom_radius = 0.021
-	head.height = 0.032
-	head.radial_segments = 12
-	head.rings = 0
+	# 1) Draw Call 1: Single lathe-machined tactical body (anodized barrel + cooling fins + brass bezel + recessed parabolic reflector/core)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs: int = 24
+	# Profile points along -Z: [z, radius, zone_r (0=barrel, 0.35=fins, 0.70=brass, 1.0=reflector), detail_g, uv_y]
+	var profile: Array[Array] = [
+		# Rear anodized barrel (clipped cleanly off right edge of screen)
+		[0.165, 0.0235, 0.00, 0.50, 0.02],
+		[0.015, 0.0235, 0.00, 0.50, 0.45],
+		[-0.022, 0.0238, 0.00, 0.55, 0.58],
+		[-0.026, 0.0268, 0.35, 0.85, 0.60],
+		# Machined cooling fins (3 crisp narrow milled heatsink rings)
+		[-0.032, 0.0292, 0.35, 1.00, 0.62],
+		[-0.035, 0.0292, 0.35, 1.00, 0.63],
+		[-0.037, 0.0260, 0.35, 0.25, 0.64],
+		[-0.041, 0.0260, 0.35, 0.25, 0.65],
+		[-0.043, 0.0295, 0.35, 1.00, 0.66],
+		[-0.047, 0.0295, 0.35, 1.00, 0.67],
+		[-0.049, 0.0260, 0.35, 0.25, 0.68],
+		[-0.053, 0.0260, 0.35, 0.25, 0.69],
+		[-0.055, 0.0300, 0.35, 1.00, 0.70],
+		[-0.060, 0.0300, 0.35, 1.00, 0.72],
+		[-0.065, 0.0332, 0.35, 0.90, 0.74],
+		# Milled tarnished brushed-brass bezel collar & tactical crown
+		[-0.067, 0.0342, 0.70, 0.72, 0.76],
+		[-0.104, 0.0344, 0.70, 0.92, 0.84],
+		[-0.107, 0.0324, 0.70, 0.38, 0.85],
+		[-0.111, 0.0356, 0.70, 0.96, 0.87],
+		[-0.132, 0.0356, 0.70, 1.00, 0.93],
+		[-0.140, 0.0334, 0.70, 0.98, 0.96],
+		[-0.141, 0.0288, 0.70, 0.65, 0.97],
+		# Inner bezel recess wall down to parabolic reflector rim
+		[-0.132, 0.0282, 0.70, 0.18, 0.98],
+		[-0.130, 0.0272, 1.00, 0.98, 0.99],
+		# Deeply recessed parabolic reflector dish + center tungsten emitter core
+		[-0.118, 0.0205, 1.00, 0.74, 0.99],
+		[-0.105, 0.0130, 1.00, 0.48, 0.99],
+		[-0.096, 0.0062, 1.00, 0.22, 1.00],
+		[-0.094, 0.0026, 1.00, 0.05, 1.00],
+		[-0.093, 0.0001, 1.00, 0.00, 1.00],
+	]
+	for p_idx in range(profile.size() - 1):
+		var a: Array = profile[p_idx]
+		var b: Array = profile[p_idx + 1]
+		var za: float = float(a[0])
+		var ra: float = float(a[1])
+		var zra: float = float(a[2])
+		var dga: float = float(a[3])
+		var uva: float = float(a[4])
+		var zb: float = float(b[0])
+		var rb: float = float(b[1])
+		var zrb: float = float(b[2])
+		var dgb: float = float(b[3])
+		var uvb: float = float(b[4])
 
-	var gunmetal := StandardMaterial3D.new()
-	gunmetal.albedo_color = Color(0.10, 0.115, 0.125)
-	gunmetal.metallic = 0.22
-	gunmetal.roughness = 0.84
-	gunmetal.metallic_specular = 0.14
+		var dz: float = zb - za
+		var dr: float = rb - ra
+		var n_len: float = maxf(0.0001, sqrt(dz * dz + dr * dr))
+		var nr: float = -dz / n_len
+		var nz: float = dr / n_len
 
-	var cylinder_basis := Basis(Vector3.RIGHT, PI / 2.0)
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	surface.append_from(barrel, 0, Transform3D(cylinder_basis, Vector3.ZERO))
-	surface.append_from(head, 0, Transform3D(cylinder_basis, Vector3(0.0, 0.0, -0.105)))
-	surface.set_material(gunmetal)
+		for s in range(segs):
+			var u0: float = float(s) / float(segs)
+			var u1: float = float(s + 1) / float(segs)
+			var ang0: float = u0 * TAU
+			var ang1: float = u1 * TAU
+			var c0: float = cos(ang0)
+			var s0: float = sin(ang0)
+			var c1: float = cos(ang1)
+			var s1: float = sin(ang1)
+
+			var p00 := Vector3(c0 * ra, s0 * ra, za)
+			var p10 := Vector3(c1 * ra, s1 * ra, za)
+			var p11 := Vector3(c1 * rb, s1 * rb, zb)
+			var p01 := Vector3(c0 * rb, s0 * rb, zb)
+
+			var n0 := Vector3(c0 * nr, s0 * nr, nz).normalized()
+			var n1 := Vector3(c1 * nr, s1 * nr, nz).normalized()
+			var col_a := Color(zra, dga, 0.0, 1.0)
+			var col_b := Color(zrb, dgb, 0.0, 1.0)
+
+			st.set_normal(n0); st.set_color(col_a); st.set_uv(Vector2(u0, uva)); st.add_vertex(p00)
+			st.set_normal(n1); st.set_color(col_a); st.set_uv(Vector2(u1, uva)); st.add_vertex(p10)
+			st.set_normal(n1); st.set_color(col_b); st.set_uv(Vector2(u1, uvb)); st.add_vertex(p11)
+
+			st.set_normal(n0); st.set_color(col_a); st.set_uv(Vector2(u0, uva)); st.add_vertex(p00)
+			st.set_normal(n1); st.set_color(col_b); st.set_uv(Vector2(u1, uvb)); st.add_vertex(p11)
+			st.set_normal(n0); st.set_color(col_b); st.set_uv(Vector2(u0, uvb)); st.add_vertex(p01)
+
+	_body_mat = ShaderMaterial.new()
+	_body_mat.shader = _TACTICAL_SHADER
+	_body_mat.set_shader_parameter("beam_intensity", 1.0)
 
 	var torch_mesh := MeshInstance3D.new()
 	torch_mesh.name = "TorchMesh"
-	torch_mesh.mesh = surface.commit()
+	torch_mesh.mesh = st.commit()
+	torch_mesh.material_override = _body_mat
 	torch_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	torch_mesh.layers = 2
 	_torch_node.add_child(torch_mesh)
 
-	_torch_node.position = Vector3(0.27, -0.24, -0.36)
-	_torch_node.rotation_degrees = Vector3(4.0, 6.0, -4.0)
+	# 2) Draw Call 2: Tinted recessed front glass lens
+	var lens_mesh := SphereMesh.new()
+	lens_mesh.radius = 0.0278
+	lens_mesh.height = 0.009
+	lens_mesh.radial_segments = 20
+	lens_mesh.rings = 4
+	_lens_mat = ShaderMaterial.new()
+	var lens_shader := Shader.new()
+	lens_shader.code = "shader_type spatial;\n" \
+		+ "render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley, specular_schlick_ggx;\n" \
+		+ "uniform vec3 tint_color : source_color = vec3(0.56, 0.68, 0.76);\n" \
+		+ "uniform vec3 core_color : source_color = vec3(0.941, 0.769, 0.424);\n" \
+		+ "uniform float beam_intensity : hint_range(0.0, 2.0) = 1.0;\n" \
+		+ "void fragment() {\n" \
+		+ "  float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);\n" \
+		+ "  float fres = pow(1.0 - ndotv, 3.0);\n" \
+		+ "  float center = pow(clamp(1.0 - length(UV - 0.5) * 2.0, 0.0, 1.0), 1.8);\n" \
+		+ "  ALBEDO = tint_color;\n" \
+		+ "  ROUGHNESS = 0.06;\n" \
+		+ "  SPECULAR = 0.92;\n" \
+		+ "  EMISSION = core_color * center * 0.45 * beam_intensity + tint_color * fres * mix(0.015, 0.14, clamp(beam_intensity, 0.0, 1.0));\n" \
+		+ "  ALPHA = clamp(0.16 + fres * 0.42, 0.0, 0.65);\n" \
+		+ "}"
+	_lens_mat.shader = lens_shader
+	_lens_mat.set_shader_parameter("beam_intensity", 1.0)
+
+	var front_lens := MeshInstance3D.new()
+	front_lens.name = "FrontLens"
+	front_lens.mesh = lens_mesh
+	front_lens.material_override = _lens_mat
+	front_lens.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	front_lens.position = Vector3(0.0, 0.0, -0.132)
+	front_lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	front_lens.layers = 2
+	_torch_node.add_child(front_lens)
+
+	# 3) Draw Call 3: Soft volumetric beam cone emerging from bezel
+	var cone_st := SurfaceTool.new()
+	cone_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c_segs: int = 24
+	var c_len: float = 3.25
+	var r_near: float = 0.030
+	var r_far: float = 0.88
+	for s in range(c_segs):
+		var u0: float = float(s) / float(c_segs)
+		var u1: float = float(s + 1) / float(c_segs)
+		var a0: float = u0 * TAU
+		var a1: float = u1 * TAU
+		var x0: float = cos(a0)
+		var y0: float = sin(a0)
+		var x1: float = cos(a1)
+		var y1: float = sin(a1)
+		var p00 := Vector3(x0 * r_near, y0 * r_near, -0.141)
+		var p10 := Vector3(x1 * r_near, y1 * r_near, -0.141)
+		var p11 := Vector3(x1 * r_far, y1 * r_far, -0.141 - c_len)
+		var p01 := Vector3(x0 * r_far, y0 * r_far, -0.141 - c_len)
+		var n0 := Vector3(x0, y0, 0.25).normalized()
+		var n1 := Vector3(x1, y1, 0.25).normalized()
+		cone_st.set_normal(n0); cone_st.set_uv(Vector2(u0, 0.0)); cone_st.add_vertex(p00)
+		cone_st.set_normal(n1); cone_st.set_uv(Vector2(u1, 0.0)); cone_st.add_vertex(p10)
+		cone_st.set_normal(n1); cone_st.set_uv(Vector2(u1, 1.0)); cone_st.add_vertex(p11)
+		cone_st.set_normal(n0); cone_st.set_uv(Vector2(u0, 0.0)); cone_st.add_vertex(p00)
+		cone_st.set_normal(n1); cone_st.set_uv(Vector2(u1, 1.0)); cone_st.add_vertex(p11)
+		cone_st.set_normal(n0); cone_st.set_uv(Vector2(u0, 1.0)); cone_st.add_vertex(p01)
+
+	_cone_mat = ShaderMaterial.new()
+	_cone_mat.shader = _CONE_SHADER
+	_cone_mat.set_shader_parameter("beam_color", _TUNGSTEN_COLOR)
+	_cone_mat.set_shader_parameter("intensity", 0.44)
+	_cone_mat.set_shader_parameter("axial_pow", 1.55)
+	_cone_mat.set_shader_parameter("edge_soft", 0.88)
+	_cone_mat.set_shader_parameter("flicker", 0.025)
+
+	_cone_mesh = MeshInstance3D.new()
+	_cone_mesh.name = "BeamCone"
+	_cone_mesh.mesh = cone_st.commit()
+	_cone_mesh.material_override = _cone_mat
+	_cone_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cone_mesh.layers = 2
+	_torch_node.add_child(_cone_mesh)
+
+	_torch_node.position = Vector3(0.49, -0.11, -0.34)
+	_torch_node.rotation_degrees = Vector3(6.0, 32.0, -6.0)
 	add_child(_torch_node)
 
 
@@ -83,6 +322,7 @@ func _build_rag() -> void:
 	_rag_node.mesh = q
 	_rag_node.visible = false
 	_rag_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rag_node.layers = 2
 	add_child(_rag_node)
 
 
@@ -95,33 +335,54 @@ func trigger_rag_wipe(duration_sec: float = 0.75) -> void:
 		_rag_node.visible = true
 
 
-func _physics_process(delta: float) -> void:
-	if get_tree().paused:
-		return
+func _process(delta: float) -> void:
+	delta = clampf(delta, 0.0, _MAX_SAFE_DT) if is_finite(delta) else 0.0
 	if _player == null or not is_instance_valid(_player):
 		return
-	if _cam == null or not is_instance_valid(_cam):
-		_cam = get_viewport().get_camera_3d()
-		if _cam != null and get_parent() != _cam:
-			if get_parent() != null:
-				get_parent().remove_child(self)
-			_cam.add_child(self)
-			transform = Transform3D.IDENTITY
+	if not _optics_synced:
+		_sync_flashlight_optics()
+	if _cam == null or not is_instance_valid(_cam) or get_parent() != _cam:
+		_attach_to_camera()
+	if get_tree().paused:
+		return
+
+	var reduce_cam: bool = bool(SettingsManager.get_setting("reduce_camera_motion", false))
+	var reduce_ui: bool = bool(SettingsManager.get_setting("reduce_ui_motion", false))
+	var reduce_flash: bool = bool(SettingsManager.get_setting("reduce_flash", false))
+	var calm: bool = reduce_cam or reduce_ui
 
 	var speed: float = 0.0
-	if _player is CharacterBody3D:
+	if _player is CharacterBody3D and (_player as CharacterBody3D).is_on_floor():
 		var vel := (_player as CharacterBody3D).velocity
 		speed = Vector2(vel.x, vel.z).length()
-	var sprinting: bool = speed > 4.2
-	_bob_t += delta * (8.5 if sprinting else (6.0 if speed > 0.3 else 1.4))
-	var bob_x: float = sin(_bob_t) * (0.014 if sprinting else (0.008 if speed > 0.3 else 0.002))
-	var bob_y: float = absf(cos(_bob_t)) * (0.012 if sprinting else (0.007 if speed > 0.3 else 0.0015))
+	# Blend gait weights continuously: landing, walking and sprinting share one phase.
+	var follow := 1.0 - exp(-delta * 12.0)
+	_stride_blend = lerpf(_stride_blend, smoothstep(0.08, 2.9, speed), follow)
+	_sprint_blend = lerpf(_sprint_blend, smoothstep(3.3, 4.8, speed), follow)
+	_bob_t = fmod(_bob_t + delta * lerpf(1.4, minf(speed, 4.8) * 2.0, _stride_blend), TAU)
+	var bob_x := 0.0 if calm else sin(_bob_t) * (0.0012 + 0.0036 * _stride_blend + 0.0030 * _sprint_blend)
+	var bob_y := 0.0 if calm else (0.5 + 0.5 * cos(2.0 * _bob_t)) * (0.001 + 0.003 * _stride_blend + 0.0035 * _sprint_blend)
 
-	if bool(SettingsManager.get_setting("reduce_camera_motion", false)):
-		bob_x = 0.0
-		bob_y = 0.0
+	# Look-lag sway (trailing camera rotation smoothly, clamped tight so bezel never enters center text)
+	var lag_euler := Vector3.ZERO
+	if _cam != null and not calm:
+		var cam_b := _cam.global_transform.basis.orthonormalized()
+		if not _lag_ready:
+			_lag_basis = cam_b
+			_lag_ready = true
+		_lag_basis = _lag_basis.slerp(cam_b, 1.0 - exp(-delta * 14.0))
+		var trail := Quaternion(cam_b.inverse() * _lag_basis)
+		var ang := trail.get_angle()
+		if ang > 0.055:
+			trail = Quaternion(trail.get_axis(), 0.055)
+		# The housing catches up a beat after the wrist, not after the light ray.
+		_lag_rotation = _lag_rotation.lerp(trail.get_euler(), 1.0 - exp(-delta * 22.0))
+		lag_euler = _lag_rotation
+	else:
+		_lag_rotation = Vector3.ZERO
+		_lag_ready = false
 
-	# Wall proximity pullback (throttled to 10 Hz) so held torch never clips into doors/walls
+	# Wall proximity pullback (throttled 10 Hz, smoothed per frame with delta <= 0.05)
 	_wall_ray_cd -= delta
 	if _wall_ray_cd <= 0.0 and _cam != null and _cam.is_inside_tree():
 		_wall_ray_cd = 0.10
@@ -134,15 +395,76 @@ func _physics_process(delta: float) -> void:
 			var hit := w3d.direct_space_state.intersect_ray(q)
 			if not hit.is_empty():
 				var d: float = _cam.global_position.distance_to(hit["position"] as Vector3)
-				_pullback = clampf((0.75 - d) * 0.28, 0.0, 0.14)
+				_pullback_target = clampf((0.75 - d) * 0.14, 0.0, 0.08)
 			else:
-				_pullback = 0.0
+				_pullback_target = 0.0
+	_pullback = lerpf(_pullback, _pullback_target, 1.0 - exp(-delta * 14.0))
 
+	# Aspect-aware right-edge framing: rear half stays cleanly clipped off the right border
+	# and front bezel stays well clear of the center-bottom tutorial/subtitle box at 1280x720 and mobile ratios.
 	if _torch_node != null:
-		var fl_on: bool = bool(_player.get("flashlight_enabled")) if "flashlight_enabled" in _player else true
-		_torch_node.visible = fl_on and _wipe_t <= 0.0
-		var sprint_dip: float = -0.045 if sprinting else 0.0
-		_torch_node.position = Vector3(0.27 + bob_x, -0.24 - bob_y + sprint_dip, -0.36 + _pullback)
+		var aspect: float = 16.0 / 9.0
+		var half_tan_y: float = tan(deg_to_rad(40.0))
+		var vp := get_viewport()
+		if vp != null:
+			var vsz := vp.get_visible_rect().size
+			if vsz.y > 1.0:
+				aspect = vsz.x / vsz.y
+		if _cam != null:
+			half_tan_y = tan(deg_to_rad(_cam.fov * 0.5))
+		var base_z: float = -0.34
+		var edge_x: float = (-base_z) * half_tan_y * aspect
+		var edge_y: float = (-base_z) * half_tan_y
+
+		var fl_on: bool = bool(_player.get("flashlight_enabled")) if "flashlight_enabled" in _player else _signal_fl_on
+		_signal_fl_on = fl_on
+		_torch_node.visible = _wipe_t <= 0.0
+		var sprint_dip := 0.0 if calm else -0.022 * _sprint_blend
+
+		var anchor_x: float = edge_x * 1.01 + bob_x + _pullback * 0.30
+		var anchor_y: float = -edge_y * 0.43 - bob_y + sprint_dip
+		var anchor_z: float = base_z + _pullback
+		_torch_node.position = Vector3(anchor_x, anchor_y, anchor_z)
+		_torch_node.rotation = Vector3(
+			deg_to_rad(4.5) + lag_euler.x * 0.55 - _pullback * 0.6,
+			deg_to_rad(12.0) + lag_euler.y * 0.55 - _pullback * 0.4,
+			deg_to_rad(-4.5) + lag_euler.z * 0.35
+		)
+
+		# Warm toggle ramp + <18% battery flicker
+		var ramp_rate: float = 10.0 if fl_on else 18.0
+		_beam_ramp = lerpf(_beam_ramp, 1.0 if fl_on else 0.0, 1.0 - exp(-delta * ramp_rate))
+		if absf(_beam_ramp - (1.0 if fl_on else 0.0)) < 0.005:
+			_beam_ramp = 1.0 if fl_on else 0.0
+
+		var bat_pct: float = 100.0
+		if _player.has_method("get_battery"):
+			var bmax: float = maxf(0.001, float(_player.get("battery_max")) if "battery_max" in _player else 100.0)
+			bat_pct = float(_player.call("get_battery")) / bmax * 100.0
+
+		var flicker_mult: float = 1.0
+		if fl_on and bat_pct < 18.0 and not reduce_flash:
+			_flicker_seed += delta * 21.0
+			var w: float = sin(_flicker_seed * 1.7) * 0.5 + sin(_flicker_seed * 4.3) * 0.35 + sin(_flicker_seed * 9.1) * 0.15
+			var severity: float = clampf((18.0 - bat_pct) / 18.0, 0.15, 1.0)
+			var dip: float = 0.32 if w < -0.58 else (0.70 + 0.34 * w)
+			flicker_mult = clampf(lerpf(1.0, dip, severity), 0.25, 1.08)
+
+		var eff_beam: float = _beam_ramp * flicker_mult
+		var uv_on: bool = bool(_player.get("_uv_on")) if "_uv_on" in _player else false
+		var core_col: Color = _UV_COLOR if uv_on else _TUNGSTEN_COLOR
+
+		if _body_mat != null:
+			_body_mat.set_shader_parameter("beam_intensity", eff_beam)
+			_body_mat.set_shader_parameter("tungsten_color", Vector3(core_col.r, core_col.g, core_col.b))
+			_apply_viewmodel_brightness(clampf(_beam_ramp, 0.0, 1.0))
+		if _lens_mat != null:
+			_lens_mat.set_shader_parameter("beam_intensity", eff_beam)
+			_lens_mat.set_shader_parameter("core_color", Vector3(core_col.r, core_col.g, core_col.b))
+		if _cone_mat != null and _cone_mesh != null:
+			_cone_mesh.visible = eff_beam > 0.015
+			_cone_mat.set_shader_parameter("beam_color", core_col)
+			_cone_mat.set_shader_parameter("intensity", 0.34 * eff_beam)
 
 	if _wipe_t > 0.0 and _rag_node != null:
 		_wipe_t += delta
@@ -154,3 +476,43 @@ func _physics_process(delta: float) -> void:
 		if p >= 1.0:
 			_wipe_t = 0.0
 			_rag_node.visible = false
+
+
+func _sync_flashlight_optics() -> void:
+	if _player == null or not is_instance_valid(_player) or not _player.is_inside_tree():
+		return
+	_optics_synced = true
+	var fl := _player.get_node_or_null("ModelPivot/FlashlightPivot/Flashlight") as SpotLight3D
+	if fl == null:
+		return
+	_player.set("_scene_flashlight_range", _TWILIGHT_SPOT_RANGE_M)
+	if _player.has_method("refresh_flashlight_range"):
+		_player.call("refresh_flashlight_range")
+	else:
+		fl.spot_range = _TWILIGHT_SPOT_RANGE_M
+	_player.set("_scene_flashlight_energy", 56.0)
+	if _player.has_method("refresh_shop_flashlight_upgrades"):
+		_player.call("refresh_shop_flashlight_upgrades")
+	else:
+		fl.light_energy = 56.0
+	var a_bonus: float = 0.0
+	var fl_up := get_tree().root.get_node_or_null("FlashlightUpgradeManager")
+	if fl_up != null and fl_up.has_method("get_bonus"):
+		a_bonus = float(fl_up.call("get_bonus", "angle"))
+	fl.spot_angle = _TWILIGHT_SPOT_ANGLE_DEG + a_bonus
+	fl.spot_attenuation = 0.44
+	fl.spot_angle_attenuation = 0.82
+	if not bool(_player.get("_uv_on")):
+		fl.light_color = _TUNGSTEN_COLOR
+		_player.set("_flashlight_color", _TUNGSTEN_COLOR)
+
+
+func _apply_viewmodel_brightness(light_mix: float) -> void:
+	if _body_mat == null:
+		return
+	var m: float = clampf(light_mix, 0.0, 1.0)
+	_body_mat.set_shader_parameter("barrel_color", _BODY_BARREL_OFF.lerp(_BODY_BARREL_ON, m))
+	_body_mat.set_shader_parameter("fin_color", _BODY_FIN_OFF.lerp(_BODY_FIN_ON, m))
+	_body_mat.set_shader_parameter("brass_color", _BODY_BRASS_OFF.lerp(_BODY_BRASS_ON, m))
+	_body_mat.set_shader_parameter("brass_tarnish", _BODY_TARNISH_OFF.lerp(_BODY_TARNISH_ON, m))
+	_body_mat.set_shader_parameter("moon_rim_color", _MOON_RIM_OFF.lerp(_MOON_RIM_ON, m))
