@@ -28,17 +28,20 @@ class UIWindowFrame:
 	const BRASS := UnslopThemeStyler.AMBER
 
 	static func apply(panel: Control, title: Label) -> void:
+		if panel.has_meta(&"_brass_frame"):
+			return
+		panel.set_meta(&"_brass_frame", true)
+		# Keep the original 22/14 panel-container insets; the shader replaces
+		# the fill, border and eight old corner lines in one draw.
 		if panel is PanelContainer:
-			panel.add_theme_stylebox_override("panel", UnslopThemeStyler._box(SURFACE, BORDER, 0, 22, 14))
-		panel.draw.connect(func() -> void:
-			var bounds := Rect2(Vector2.ZERO, panel.size)
-			panel.draw_rect(bounds, SURFACE)
-			panel.draw_rect(bounds.grow(-1), BORDER, false, 1.0)
-			for direction: Vector2 in [Vector2.ONE, Vector2(-1, 1), -Vector2.ONE, Vector2(1, -1)]:
-				var corner := bounds.get_center() - direction * (panel.size * 0.5 - Vector2.ONE)
-				panel.draw_line(corner, corner + Vector2.RIGHT * direction.x * 14, BRASS, 2)
-				panel.draw_line(corner, corner + Vector2.DOWN * direction.y * 14, BRASS, 2)
-		)
+			var face := UnslopThemeStyler._box(Color.WHITE, Color.WHITE, 0, 22, 14)
+			face.set_border_width_all(0)
+			panel.add_theme_stylebox_override(&"panel", face)
+		elif panel is ColorRect:
+			(panel as ColorRect).color = Color.WHITE
+		elif not panel is Panel:
+			panel.draw.connect(func() -> void: panel.draw_rect(Rect2(Vector2.ZERO, panel.size), Color.WHITE))
+		UnslopThemeStyler.glass_surface(panel, SURFACE, 1.0)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		title.label_settings = null
 		title.add_theme_font_override("font", ThemeProvider.heading_font())
@@ -47,10 +50,23 @@ class UIWindowFrame:
 		title.add_theme_constant_override("outline_size", 0)
 		title.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 		title.draw.connect(func() -> void:
-			var y := title.size.y
-			title.draw_rect(Rect2(0, y, title.size.x, 1), Color("#232b36"))
-			title.draw_rect(Rect2(0, y, minf(48, title.size.x), 2), BRASS)
+			var y := title.size.y - 1.0
+			var w := title.size.x
+			if w > 1.0:
+				title.draw_polygon(PackedVector2Array([Vector2(0, y - 1), Vector2(w, y),
+					Vector2(w, y + 1), Vector2(0, y + 1)]),
+					PackedColorArray([BRASS, BORDER, BORDER, BRASS]))
 		)
+		var scope: Node = panel
+		if not panel.is_ancestor_of(title):
+			while scope != null and not scope.is_ancestor_of(title):
+				scope = scope.get_parent()
+		elif panel.get_parent() is ColorRect and panel.get_parent().get_parent() is Control:
+			# Workbench places its tab strip beside its background frame.
+			scope = panel.get_parent().get_parent()
+		if scope != null:
+			UnslopThemeStyler._watch_actions(scope)
+		UnslopThemeStyler._watch_routed_frame(panel.get_tree())
 
 
 class TextFit:
@@ -78,6 +94,216 @@ static func _box(fill: Color, edge: Color, radius: int, x: float, y: float) -> S
 	box.content_margin_top = y
 	box.content_margin_bottom = y
 	return box
+
+
+const GLASS_SHADER := preload("res://assets/shaders/ui_panel.gdshader")
+enum Finish { LIFT, DOWN, FOCUS, SELECTED, CARD, CARD_LIT, BAY, PRICE, SEAL }
+const TILE := 40
+static var _finish_atlas: ImageTexture
+static var _finishes: Dictionary = {}
+
+
+## Local vertex coordinates keep the shader independent of the native stylebox's UVs.
+static func glass_surface(control: Control, tint: Color, trim: float) -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = GLASS_SHADER
+	mat.set_shader_parameter(&"panel_color", tint)
+	mat.set_shader_parameter(&"bracket_strength", trim * 0.76)
+	mat.set_shader_parameter(&"header_warmth", trim)
+	mat.set_shader_parameter(&"frame_inset", 2.75 * trim)
+	mat.set_shader_parameter(&"rect_px", control.size)
+	control.material = mat
+	control.resized.connect(func() -> void: mat.set_shader_parameter(&"rect_px", control.size))
+
+
+# Unlike the other modals Difficulty is a separate routed, authored scene.
+# There is no per-frame observer: inspect only the newly installed scene.
+static func _watch_routed_frame(tree: SceneTree) -> void:
+	if tree == null:
+		return
+	var changed := _style_routed_frame.bind(tree)
+	if not tree.scene_changed.is_connected(changed):
+		tree.scene_changed.connect(changed)
+
+
+static func _style_routed_frame(tree: SceneTree) -> void:
+	var scene := tree.current_scene
+	if scene == null or scene.scene_file_path != "res://scenes/ui/difficulty_screen.tscn":
+		return
+	var panel := scene.get_node_or_null(^"Panel") as Panel
+	var title := scene.get_node_or_null(^"Panel/Title") as Label
+	if panel != null and title != null:
+		UIWindowFrame.apply(panel, title)
+
+
+## All native state skins and shop inserts share one tiny atlas. Nine-slice
+## corners stay cut from brass at any aspect; the original four layout margins win.
+static func finish_box(original: StyleBox, finish: Finish) -> StyleBoxTexture:
+	if _finish_atlas == null:
+		_build_finishes()
+	var pads := Vector4(original.get_margin(SIDE_LEFT), original.get_margin(SIDE_TOP),
+		original.get_margin(SIDE_RIGHT), original.get_margin(SIDE_BOTTOM))
+	var cache: Dictionary = _finishes[finish]
+	if cache.has(pads):
+		return cache[pads] as StyleBoxTexture
+	var box := StyleBoxTexture.new()
+	box.texture = _finish_atlas
+	box.region_rect = Rect2(finish * TILE, 0, TILE, TILE)
+	for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		box.set_texture_margin(side, 8.0 if finish == Finish.SEAL else 3.0)
+	box.content_margin_left = pads.x
+	box.content_margin_top = pads.y
+	box.content_margin_right = pads.z
+	box.content_margin_bottom = pads.w
+	cache[pads] = box
+	return box
+
+
+static func _build_finishes() -> void:
+	var img := Image.create(TILE * Finish.size(), TILE, false, Image.FORMAT_RGBA8)
+	var tops := PackedColorArray([Color("#43382a"), Color("#15171c"), Color.TRANSPARENT,
+		Color("#322c23"), Color("#252c33"), Color("#332f29"), Color("#11171e"), Color("#463a28"), Color("#80ab8c")])
+	var bases := PackedColorArray([Color("#262522"), Color("#2d2924"), Color.TRANSPARENT,
+		Color("#201e1b"), Color("#11171e"), Color("#171a20"), Color("#0b0f15"), Color("#302820"), Color("#609375")])
+	for finish in Finish.size():
+		_finishes[finish] = {}
+		for y in TILE:
+			for x in TILE:
+				var uv := Vector2(x, y) / (TILE - 1.0)
+				var edge := mini(mini(x, y), mini(TILE - 1 - x, TILE - 1 - y))
+				var color := tops[finish].lerp(bases[finish], uv.y)
+				if finish == Finish.BAY:
+					var pool := maxf(0.0, 1.0 - ((uv - Vector2(0.48, 0.54)) * 1.8).length_squared())
+					color = color.lerp(Color("#705233"), 0.33 * pool * pool)
+				elif finish == Finish.PRICE:
+					color.a = 0.60 * (1.0 - smoothstep(0.35, 1.0, uv.x))
+				elif finish == Finish.FOCUS:
+					color = Color(GOLD_HOT, 0.92 if edge == 1 else 0.0)
+				if finish not in [Finish.PRICE, Finish.FOCUS]:
+					var lit := finish in [Finish.LIFT, Finish.CARD_LIT, Finish.SELECTED]
+					if edge == 0:
+						color = Color("#977345") if lit else Color("#323a41")
+					elif y == 1:
+						color = Color("#12151a") if finish in [Finish.DOWN, Finish.BAY] else color.lightened(0.09)
+					elif y == TILE - 2:
+						color = AMBER if finish == Finish.SELECTED else color.darkened(0.22)
+					elif y == TILE - 3 and finish == Finish.SELECTED:
+						color = color.lerp(AMBER, 0.38)
+					if finish == Finish.SEAL:
+						var corner := Vector2(maxf(0, 6 - mini(x, TILE - 1 - x)), maxf(0, 6 - mini(y, TILE - 1 - y)))
+						color.a = clampf(6.5 - corner.length(), 0.0, 1.0)
+				img.set_pixel(finish * TILE + x, y, color)
+	_finish_atlas = ImageTexture.create_from_image(img)
+
+
+# Listen inside the modal only. Lazy tabs get exactly the same treatment as
+# their initial siblings. No polling, overlay nodes, transforms or input hooks.
+static func _watch_actions(node: Node, cohort: StringName = &"") -> void:
+	if not node is Control or node.has_meta(&"_brass_watch"):
+		return
+	node.set_meta(&"_brass_watch", true)
+	if cohort.is_empty():
+		cohort = StringName("brass_modal_%d" % node.get_instance_id())
+	node.child_entered_tree.connect(_on_action_child.bind(cohort))
+	if node is BaseButton or node is Slider or node is LineEdit:
+		node.add_to_group(cohort)
+		node.set_meta(&"_brass_cohort", cohort)
+	if node is Button or node is TabBar or node is TabContainer:
+		_style_action.call_deferred(node.get_instance_id())
+	for child in node.get_children():
+		_watch_actions(child, cohort)
+
+
+static func _on_action_child(node: Node, cohort: StringName) -> void:
+	_watch_actions(node, cohort)
+
+
+# Extend native picking into free space, not the painted rectangle or the
+# container's minimum size. No proxy controls, synthetic presses or input handlers.
+class TouchEnvelope extends Control:
+	func _has_point(point: Vector2) -> bool:
+		if Rect2(Vector2.ZERO, size).has_point(point):
+			return true
+		var at := get_global_transform() * point
+		var visual := get_global_rect().abs()
+		var extra := (Vector2.ONE * UiScale.min_touch() - visual.size).max(Vector2.ZERO) * 0.5
+		if not visual.grow_individual(extra.x, extra.y, extra.x, extra.y).has_point(at):
+			return false
+		var own_distance := at.distance_squared_to(at.clamp(visual.position, visual.end))
+		var group: StringName = get_meta(&"_brass_cohort", &"")
+		if group.is_empty() or not is_inside_tree():
+			return false
+		for other: Control in get_tree().get_nodes_in_group(group):
+			if other == self or not other.is_visible_in_tree() or other.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+				continue
+			var bounds := other.get_global_rect().abs()
+			var distance := at.distance_squared_to(at.clamp(bounds.position, bounds.end))
+			if distance > own_distance:
+				continue
+			if distance > 0.0:
+				if not other is TouchEnvelope:
+					continue
+				var pad := (Vector2.ONE * UiScale.min_touch() - bounds.size).max(Vector2.ZERO) * 0.5
+				if not bounds.grow_individual(pad.x, pad.y, pad.x, pad.y).has_point(at):
+					continue
+				if is_equal_approx(distance, own_distance) and other.get_instance_id() > get_instance_id():
+					continue
+			var parent := other.get_parent_control()
+			while parent != null and (not parent.clip_contents or parent.get_global_rect().has_point(at)):
+				parent = parent.get_parent_control()
+			if parent == null:
+				return false
+		return true
+
+
+static func _style_action(id: int) -> void:
+	if not is_instance_id_valid(id):
+		return
+	var control := instance_from_id(id) as Control
+	if control == null or not control.is_inside_tree():
+		return
+	if control is TabBar or control is TabContainer:
+		for state: StringName in [&"tab_hovered", &"tab_selected", &"tab_focus"]:
+			var finish := Finish.SELECTED if state == &"tab_selected" else (Finish.FOCUS if state == &"tab_focus" else Finish.LIFT)
+			control.add_theme_stylebox_override(state, finish_box(control.get_theme_stylebox(state), finish))
+		return
+	var button := control as Button
+	if button != null and button.get_script() == null and button.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		# Never replace an authored script or enlarge a blank cartographic hit region.
+		if not button.text.is_empty() or button is CheckBox or button is CheckButton:
+			button.set_script(TouchEnvelope)
+	# Empty map hit regions, check indicators and dedicated texture buttons keep their exact appearance.
+	if button == null or button is CheckBox or button is CheckButton or button.text.is_empty():
+		return
+	for state: StringName in [&"hover", &"pressed", &"hover_pressed", &"focus"]:
+		var finish := Finish.LIFT if state == &"hover" else (Finish.FOCUS if state == &"focus" else Finish.DOWN)
+		if button.toggle_mode and state in [&"pressed", &"hover_pressed"]:
+			finish = Finish.SELECTED
+		button.add_theme_stylebox_override(state, finish_box(button.get_theme_stylebox(state), finish))
+	button.mouse_entered.connect(_lift.bind(button, &"hover"))
+	button.focus_entered.connect(_lift.bind(button, &"focus"))
+
+
+static func _lift(button: Button, state: StringName) -> void:
+	if button.disabled or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		return
+	var surface := button.get_theme_stylebox(state) as StyleBoxTexture
+	if surface == null or surface.texture != _finish_atlas:
+		return
+	var tag := StringName("_brass_" + String(state))
+	if not button.has_meta(tag):
+		surface = surface.duplicate() as StyleBoxTexture
+		button.add_theme_stylebox_override(state, surface)
+	else:
+		var previous := button.get_meta(tag) as Tween
+		if previous != null:
+			previous.kill()
+	surface.modulate_color = Color(0.85, 0.83, 0.80)
+	var tween := button.create_tween()
+	button.set_meta(tag, tween)
+	tween.tween_property(surface, "modulate_color", Color.WHITE, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
 
 
 ## Draw an explicit steel rim and brass check at native resolution.

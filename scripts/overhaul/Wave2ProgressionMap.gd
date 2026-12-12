@@ -87,6 +87,7 @@ var _supply_button: Button
 var _ad_button: Button
 var _ad_privacy_button: Button
 var _bonus_poll: Timer
+var _atlas_elapsed := 0.0
 
 
 func _ready() -> void:
@@ -108,8 +109,14 @@ func _ready() -> void:
 	refresh_localization()
 
 
-func _process(_delta: float) -> void:
-	if _is_full_open and _active_tab == 1 and not bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+func _process(delta: float) -> void:
+	if not _is_full_open or _active_tab != 1 or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		return
+	# The filament moves at survey-table speed; avoid rebuilding every label
+	# and survey feature at the gameplay frame rate for a subpixel phase change.
+	_atlas_elapsed += delta
+	if _atlas_elapsed >= 1.0 / 16.0:
+		_atlas_elapsed = fmod(_atlas_elapsed, 1.0 / 16.0)
 		_full_canvas.queue_redraw()
 
 
@@ -281,7 +288,10 @@ func _build_ui() -> void:
 	_mini_canvas.draw.connect(_draw_minimap)
 	_mini_btn.add_child(_mini_canvas)
 	var mask := ShaderMaterial.new()
-	mask.shader = load(Ref3HudDirector.RADAR_MASK_SHADER) as Shader
+	mask.shader = UnslopThemeStyler.GLASS_SHADER
+	mask.set_shader_parameter(&"radar_glass", true)
+	_mini_canvas.resized.connect(func() -> void: mask.set_shader_parameter(&"rect_px", _mini_canvas.size))
+	mask.set_shader_parameter(&"rect_px", _mini_canvas.size)
 	_mini_canvas.material = mask
 	_mini_canvas.clip_contents = true
 
@@ -573,7 +583,7 @@ func _set_tab(tab_idx: int) -> void:
 	_redraw_all()
 
 
-func _make_editorial_tab_box(active: bool) -> StyleBoxFlat:
+func _make_editorial_tab_box(active: bool) -> StyleBox:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(AntiSlopThemeDirector.COL_IRON_DARK, 0.56) if active else Color.TRANSPARENT
 	sb.border_color = COL_AMBER if active else Color(AntiSlopThemeDirector.COL_IRON_EDGE, 0.40)
@@ -582,6 +592,8 @@ func _make_editorial_tab_box(active: bool) -> StyleBoxFlat:
 	sb.content_margin_right = 14.0
 	sb.content_margin_top = 8.0
 	sb.content_margin_bottom = 8.0
+	if active:
+		return UnslopThemeStyler.finish_box(sb, UnslopThemeStyler.Finish.SELECTED)
 	return sb
 
 
@@ -642,7 +654,6 @@ func _redraw_all() -> void:
 
 func _draw_minimap() -> void:
 	if _mini_canvas != null:
-		(_mini_canvas.material as ShaderMaterial).set_shader_parameter("mask_size", _mini_canvas.size)
 		_draw_district_fog_view(_mini_canvas, Rect2(Vector2.ZERO, _mini_canvas.size), true)
 
 func _on_map_input(event: InputEvent) -> void:
@@ -774,32 +785,33 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 		var sr := Rect2(tl, br - tl).abs()
 		if sr.size.x < 2.0 or sr.size.y < 2.0:
 			continue
-		canvas.draw_rect(sr, Color("#0b151e", 0.92), true)
+		if not rect.intersects(sr):
+			continue
+		canvas.draw_rect(sr, Color("#14202a", 0.96), true)
 		_draw_crosshatch_rect(canvas, sr, Color("#273e4f", 0.68), clampf(minf(sr.size.x, sr.size.y) * 0.22, 6.0, 12.0))
-		canvas.draw_rect(sr, Color("#4b6a7d", 0.92), false, 1.4)
+		canvas.draw_rect(sr, Color("#344652", 0.92), false, 1.3)
+		if sr.size.x >= 6.0 and sr.size.y >= 6.0:
+			var roof := sr.grow(-1.7)
+			canvas.draw_polyline(PackedVector2Array([Vector2(roof.position.x, roof.end.y),
+				roof.position, Vector2(roof.end.x, roof.position.y)]), Color("#779097", 0.76), 1.1, true)
 
 	# 4. Soft radial warm amber halos for lit streetlamps (strictly 0 enemy / 0 item markers)
 	for lamp_world: Vector2 in _lit_lamps:
 		var lp: Vector2 = to_px.call(lamp_world - Vector2(origin.x, origin.z))
 		var r_outer: float = clampf(9.0 * base_scale, 16.0, 68.0)
-		OrganicCityMapRenderer.radial_wash(canvas, lp, r_outer, Color("#f0c46c", 0.62))
-		canvas.draw_circle(lp, 3.0, Color("#f0c46c", 0.95))
+		if not rect.grow(r_outer).has_point(lp):
+			continue
+		OrganicCityMapRenderer.radial_wash(canvas, lp, r_outer, Color("#c88737", 0.47))
+		OrganicCityMapRenderer.radial_wash(canvas, lp, r_outer * 0.43, Color("#ebba63", 0.62))
+		canvas.draw_circle(lp, 2.6, Color("#ffe2aa", 0.95))
 
 	# 5. Player vision cone wedge + crisp directional chevron
 	if _has_player_pose:
 		var p_px: Vector2 = to_px.call(player_local_xz)
 		var fwd := Vector2(-sin(_player_yaw), -cos(_player_yaw)).normalized()
 		if _beam_on:
-			var base_ang: float = fwd.angle()
-			var beam_len: float = clampf(_beam_range * base_scale, 28.0, 96.0)
-			var spread: float = deg_to_rad(_beam_angle)
-			for layer_i in [1.0, 0.68, 0.40]:
-				var fan := PackedVector2Array([p_px])
-				for s_i in 11:
-					var t: float = float(s_i) / 10.0
-					var ang: float = base_ang - spread + t * (spread * 2.0)
-					fan.append(p_px + Vector2.from_angle(ang) * (beam_len * float(layer_i)))
-				canvas.draw_colored_polygon(fan, Color("#f0c46c", 0.08 + 0.06 * (1.0 - float(layer_i))))
+			var beam_len := clampf(_beam_range * base_scale, 28.0, 96.0)
+			_draw_beam_wash(canvas, p_px, fwd.angle(), deg_to_rad(_beam_angle), beam_len)
 		var left_v := fwd.rotated(-2.35) * 7.5
 		var right_v := fwd.rotated(2.35) * 7.5
 		var chevron := PackedVector2Array([p_px + fwd * 10.0, p_px + right_v, p_px + fwd * 2.5, p_px + left_v])
@@ -816,6 +828,28 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 	if mono != null:
 		canvas.draw_string(mono, bar_p + Vector2(bar_px + 6.0, 4.0), I18nSync.t("MAP_SCALE_10M"), HORIZONTAL_ALIGNMENT_LEFT, 48.0, 10, Color("#748694"))
 	canvas.draw_rect(rect, Color("#2e353f", 0.85), false, 1.0)
+
+
+# One vertex-coloured fan: soft falloff both across the beam and towards
+# its tip. This is map ink driven by the existing pose, not world lighting.
+func _draw_beam_wash(canvas: CanvasItem, source: Vector2, yaw: float, spread: float, reach: float) -> void:
+	const STEPS := 10
+	var points := PackedVector2Array([source])
+	var colors := PackedColorArray([Color("#f5ca81", 0.31)])
+	var triangles := PackedInt32Array()
+	for ring in 2:
+		var radius := reach * (0.46 if ring == 0 else 1.0)
+		for step in STEPS + 1:
+			var u := float(step) / STEPS
+			var side_falloff := 1.0 - absf(2.0 * u - 1.0)
+			points.append(source + Vector2.from_angle(yaw + (2.0 * u - 1.0) * spread) * radius)
+			colors.append(Color("#e5ad5e", 0.17 * side_falloff if ring == 0 else 0.0))
+	for step in STEPS:
+		var near := 1 + step
+		var far := near + STEPS + 1
+		triangles.append_array(PackedInt32Array([0, near, near + 1,
+			near, far, far + 1, near, far + 1, near + 1]))
+	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), triangles, points, colors)
 
 
 func _draw_crosshatch_rect(canvas: CanvasItem, r: Rect2, col: Color, step: float) -> void:
@@ -847,7 +881,7 @@ func _draw_city_progression_view(canvas: Control, rect: Rect2) -> void:
 		if _completed_districts.has(i):
 			pct = 100
 		progress.append(pct)
-	Style3OrganicCityMap.draw_city_map(canvas, rect, _current_district_idx + 1, progress, names, ThemeProvider.heading_font())
+	Style3OrganicCityMap.draw_city_map(canvas, rect, _current_district_idx + 1, progress, names, ThemeProvider.heading_font(), true)
 	canvas.draw_rect(rect, Color(COL_BRONZE, 0.72), false, 1.0)
 
 

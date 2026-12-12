@@ -1092,8 +1092,10 @@ func _add_status_backing() -> void:
 	var backing := Panel.new()
 	backing.name = "StatusBacking"
 	backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Unslop: one theme glass panel, no 1 px frame around the status stack.
+	# One native backing; the glass uses the same geometry even when the HUD director
+	# reapplies its responsive stylebox. No decorative child, light or second pass.
 	backing.add_theme_stylebox_override("panel", UnslopVisualTheme.make_glass_panel())
+	UnslopThemeStyler.glass_surface(backing, Color("#161e25", 0.90), 0.22)
 	backing.position = Vector2(8.0, 8.0)
 	backing.size = Vector2(232.0, 62.0)  # tight to Battery + Visibility only: no empty lower panel, no clipped icon
 	add_child(backing)

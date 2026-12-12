@@ -77,22 +77,120 @@ static func draw_compass_minimap_chrome(canvas: CanvasItem, center: Vector2, rad
 		canvas.draw_string(font, center + Vector2(-4.0, -(radius + 5.0)), I18nSync.t("MAP_NORTH_MARK"), HORIZONTAL_ALIGNMENT_LEFT, 16.0, 11, COL_GOLD_CORE)
 
 
+static var _lamp_glass: GradientTexture2D
+
+## A single radial glaze keeps the municipal underlay visible in the centre
+## and drops its outer indexes into a dark steel rebate.
+static func _table_glass(canvas: CanvasItem, rect: Rect2) -> void:
+	if _lamp_glass == null:
+		var stops := Gradient.new()
+		stops.offsets = PackedFloat32Array([0.0, 0.39, 0.72, 1.0])
+		stops.colors = PackedColorArray([Color("#bc8b4b", 0.14), Color("#947445", 0.06),
+			Color("#171f25", 0.04), Color("#090e16", 0.48)])
+		_lamp_glass = GradientTexture2D.new()
+		_lamp_glass.width = 128
+		_lamp_glass.height = 96
+		_lamp_glass.fill = GradientTexture2D.FILL_RADIAL
+		_lamp_glass.fill_from = Vector2(0.38, 0.34)
+		_lamp_glass.fill_to = Vector2(0.97, 0.50)
+		_lamp_glass.gradient = stops
+	canvas.draw_texture_rect(_lamp_glass, rect, false)
+	var ticks := PackedVector2Array()
+	for col in range(1, 8):
+		var x := rect.position.x + rect.size.x * col / 8.0
+		ticks.append_array(PackedVector2Array([Vector2(x, rect.position.y + 1), Vector2(x, rect.position.y + 5),
+			Vector2(x, rect.end.y - 5), Vector2(x, rect.end.y - 1)]))
+	for row in range(1, 5):
+		var y := rect.position.y + rect.size.y * row / 5.0
+		ticks.append_array(PackedVector2Array([Vector2(rect.position.x + 1, y), Vector2(rect.position.x + 5, y),
+			Vector2(rect.end.x - 5, y), Vector2(rect.end.x - 1, y)]))
+	canvas.draw_multiline(ticks, Color(COL_CABLE_AMBER, 0.54), 1.0)
+
+
+# Draw a short moving filament on the curve itself. Sampling cumulative
+# distance avoids an apparent speed jump at the rounded cable joints.
+static func _feeder_pulse(canvas: CanvasItem, cable: PackedVector2Array, phase: float) -> void:
+	var length_px := 0.0
+	for i in range(1, cable.size()):
+		length_px += cable[i - 1].distance_to(cable[i])
+	var reach := minf(18.0, length_px * 0.18)
+	var head := fposmod(phase, 1.0) * (length_px + reach)
+	var at := 0.0
+	var points := PackedVector2Array()
+	for i in range(1, cable.size()):
+		var span := cable[i - 1].distance_to(cable[i])
+		if span > 0.01 and head > at and head - reach < at + span:
+			var lo := clampf((head - reach - at) / span, 0.0, 1.0)
+			var hi := clampf((head - at) / span, 0.0, 1.0)
+			if points.is_empty():
+				points.append(cable[i - 1].lerp(cable[i], lo))
+			points.append(cable[i - 1].lerp(cable[i], hi))
+		at += span
+	if points.size() >= 2:
+		canvas.draw_polyline(points, Color("#ffe0a1", 0.88), 1.5, true)
+
+
+# The separate travel atlas otherwise only refreshes when progression changes.
+# No background redraws when it is hidden or reduced motion is enabled.
+class AtlasClock extends Timer:
+	func _ready() -> void:
+		var sheet := get_parent() as CanvasItem
+		wait_time = 1.0 / 16.0
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		timeout.connect(sheet.queue_redraw)
+		sheet.visibility_changed.connect(_sync_clock)
+		EventBus.settings_changed.connect(_on_setting)
+		_sync_clock()
+
+	func _exit_tree() -> void:
+		if EventBus != null and EventBus.settings_changed.is_connected(_on_setting):
+			EventBus.settings_changed.disconnect(_on_setting)
+
+	func _on_setting(key: String, _value: Variant) -> void:
+		if key == "reduce_ui_motion":
+			_sync_clock()
+
+	func _sync_clock() -> void:
+		var sheet := get_parent() as CanvasItem
+		if sheet.is_visible_in_tree() and not bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+			start()
+		else:
+			stop()
+		sheet.queue_redraw()
+
+
+static func _install_clock(id: int) -> void:
+	if not is_instance_id_valid(id):
+		return
+	var sheet := instance_from_id(id) as CanvasItem
+	if sheet != null and sheet.is_inside_tree() and not sheet.is_queued_for_deletion():
+		sheet.add_child(AtlasClock.new(), false, Node.INTERNAL_MODE_BACK)
+
+
 static func draw_city_map(
 	canvas: CanvasItem,
 	rect: Rect2,
 	current_district_1_based: int,
 	progress: Array[int],
 	district_names: Array[String],
-	font: Font
+	font: Font,
+	external_clock: bool = false
 ) -> void:
 	if canvas == null or rect.size.x < 100.0 or rect.size.y < 100.0:
 		return
+
+	if not external_clock and not canvas.has_meta(&"_brass_atlas_clock"):
+		canvas.set_meta(&"_brass_atlas_clock", true)
+		_install_clock.call_deferred(canvas.get_instance_id())
 
 	var mono: Font = ThemeProvider.mono_font() if ThemeProvider != null else font
 
 	# 1. Cartographic sector survey sheet + alphanumeric margin coordinates
 	OrganicCityMapRenderer.survey_sheet(canvas, rect, mono)
 	OrganicCityMapRenderer.city_underlay(canvas, rect)
+	_table_glass(canvas, rect)
+	var moving := not bool(SettingsManager.get_setting("reduce_ui_motion", false))
+	var seconds := float(Time.get_ticks_msec() % 300000) * 0.001 if moving else 0.0
 
 	# 2. Municipal River & Bridges
 	var river_raw := PackedVector2Array([
@@ -143,6 +241,16 @@ static func draw_city_map(
 		var c: Vector2 = _pt(rect, COORDS[i].x, COORDS[i].y)
 		OrganicCityMapRenderer.draw_district_silhouette(canvas, i, c, sil_r)
 
+	# Print all pools together, below the wirework and nameplates. Shared radial
+	# texture, no per-district sprites, lights, materials or render targets.
+	for i in mini(COORDS.size(), progress.size()):
+		if progress[i] < 66:
+			continue
+		var center := _pt(rect, COORDS[i].x, COORDS[i].y)
+		var radius := 36.0 if progress[i] == 100 else 26.0
+		OrganicCityMapRenderer.radial_wash(canvas, center, radius, Color(COL_AMBER, 0.29))
+		OrganicCityMapRenderer.radial_wash(canvas, center, radius * 0.55, Color(COL_CABLE_CORE, 0.23))
+
 	# 6. Power-Grid Transmission Cables (Restored dual-pass amber glow vs Locked #4d5a63 dashed)
 	for edge: Array in GRID_EDGES:
 		var a_idx: int = int(edge[0])
@@ -157,15 +265,19 @@ static func draw_city_map(
 		var perp: Vector2 = (p1 - p0).normalized().rotated(PI * 0.5)
 		var mid: Vector2 = (p0 + p1) * 0.5 + perp * (minf(p0.distance_to(p1) * 0.10, 18.0) * curve_sign)
 		var cable: PackedVector2Array = _round_corners(PackedVector2Array([p0, mid, p1]))
-		if pa >= 66 and pb > 0:
+		if maxi(pa, pb) >= 66 and mini(pa, pb) > 0:
 			# Active / restored dual-pass glowing feeder line
-			canvas.draw_polyline(cable, Color(COL_CABLE_AMBER, 0.24), 7.0, true)
+			canvas.draw_polyline(cable, Color(COL_CABLE_AMBER, 0.20), 8.0, true)
 			canvas.draw_polyline(cable, COL_CABLE_AMBER, 3.0, true)
 			canvas.draw_polyline(cable, COL_CABLE_CORE, 1.3, true)
+			if moving:
+				_feeder_pulse(canvas, cable, seconds * 0.20 + a_idx * 0.23)
 		elif pa > 0 or pb > 0:
 			# Partially energized feeder line (amber + dashed core)
 			canvas.draw_polyline(cable, Color(COL_CABLE_AMBER, 0.36), 2.2, true)
 			OrganicCityMapRenderer.draw_dashed_polyline(canvas, cable, Color(COL_CABLE_GOLD_SAFE(), 0.72), 1.4, 9.0, 5.0)
+			if moving and (a_idx + 1 == current_district_1_based or b_idx + 1 == current_district_1_based):
+				_feeder_pulse(canvas, cable, seconds * 0.16 + b_idx * 0.23)
 		else:
 			# Unpowered locked feeder (#4d5a63 dashed)
 			OrganicCityMapRenderer.draw_dashed_polyline(canvas, cable, Color(COL_CABLE_LOCKED, 0.88), 1.8, 7.0, 5.0)
@@ -185,19 +297,17 @@ static func draw_city_map(
 		var is_cur: bool = idx == current_district_1_based
 		var is_partial: bool = pct > 0 and not is_cleared
 
-		if is_cleared or pct >= 66:
-			canvas.draw_circle(c, 28.0 if is_cleared else 22.0, Color(COL_AMBER, 0.14))
-			canvas.draw_circle(c, 16.0, Color(COL_AMBER, 0.24))
-
 		if is_cur:
-			# Active node tactical reticle with cardinal ticks
-			canvas.draw_arc(c, 16.5, 0.0, TAU, 32, COL_GOLD_CORE, 1.6, true)
-			for deg_step in 4:
-				var ang: float = float(deg_step) * PI * 0.5
-				if not bool(SettingsManager.get_setting("reduce_ui_motion", false)):
-					ang += fmod(Time.get_ticks_msec() * 0.00045, TAU)
-				var u: Vector2 = Vector2.from_angle(ang)
-				canvas.draw_line(c + u * 13.0, c + u * 19.5, COL_GOLD_CORE, 1.5, true)
+			canvas.draw_arc(c, 16.5, 0.0, TAU, 48, Color(COL_GOLD_CORE, 0.87), 1.1, true)
+			var ticks := PackedVector2Array()
+			for quarter in 4:
+				var angle := quarter * PI * 0.5 + seconds * TAU / 24.0
+				var u := Vector2.from_angle(angle)
+				ticks.append_array(PackedVector2Array([c + u * 13.8, c + u * 19.5]))
+				canvas.draw_arc(c, 19.0, angle + 0.12, angle + 0.36, 5, COL_AMBER, 1.0, true)
+			canvas.draw_multiline(ticks, COL_GOLD_CORE, 1.45, true)
+		elif not is_partial and not is_cleared:
+			canvas.draw_arc(c, 11.2, 0.10, PI - 0.12, 16, Color("#63717a", 0.72), 1.25, true)
 
 		var node_r: float = 9.0
 		var fill_c: Color
