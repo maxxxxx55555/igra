@@ -24,7 +24,8 @@ const ALLOWED_ENTITLEMENTS := ["patron_badge", "remove_ad_prompts"]
 
 var _config: Dictionary = {}
 var _products: Dictionary = {}
-var _prices: Dictionary = {}
+# Only display data comes from Play; purchases and restores always use local _products.
+var _store_display: Dictionary = {}
 var _entitlements: Array[String] = []
 var _claimed_tokens: Array[String] = []
 var _granted_once: Array[String] = []
@@ -169,7 +170,8 @@ func is_billing_ready() -> bool:
 
 
 func get_localized_price(sku: String, fallback: String) -> String:
-	var price: Variant = _prices.get(sku, "")
+	var display: Dictionary = _store_display.get(sku, {})
+	var price: Variant = display.get("price", "")
 	if price is String and not (price as String).is_empty():
 		return String(price)
 	var product: Dictionary = _products.get(sku, {})
@@ -188,6 +190,7 @@ func get_sku_meta(sku: String) -> Dictionary:
 	product["title"] = String(product.get("ru_title" if String(LocalizationManager.current_lang) == "ru" else "en_title", sku))
 	product["consumable"] = product.get("type") == CONSUMABLE
 	product["owned"] = _sku_owned(sku)
+	product.merge(_store_display.get(sku, {}), true)
 	return product
 
 
@@ -246,19 +249,27 @@ func _on_products_loaded(products_json: String) -> void:
 	var raw: Variant = JSON.parse_string(products_json)
 	if not raw is Array:
 		return
-	_prices.clear()
+	var refreshed: Dictionary = {}
 	for entry: Variant in (raw as Array):
 		if not entry is Dictionary:
 			continue
 		var item := entry as Dictionary
-		var sku := String(item.get("sku", ""))
-		if not EXPECTED_SKUS.has(sku):
+		var sku: Variant = item.get("sku")
+		if not sku is String or not _products.has(sku):
 			continue
-		_products[sku] = item
-		var price := String(item.get("formatted_price", ""))
-		if not price.is_empty():
-			_prices[sku] = price
-	_catalog_ready = true
+		var display: Dictionary = {}
+		for field: String in ["title", "description", "currency"]:
+			var value: Variant = item.get(field)
+			if value is String and not (value as String).strip_edges().is_empty():
+				display[field] = value
+		var price: Variant = item.get("formatted_price", item.get("price"))
+		if price is String and not (price as String).strip_edges().is_empty():
+			display["price"] = price
+			display["formatted_price"] = price
+		if not display.is_empty():
+			refreshed[sku] = display
+	_store_display = refreshed
+	_catalog_ready = not refreshed.is_empty()
 	catalog_updated.emit()
 
 

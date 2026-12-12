@@ -3,6 +3,7 @@ package com.maxsimkasky.laststreetlight.billing;
 import android.app.Activity;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 
 import com.android.billingclient.api.AcknowledgePurchaseParams;
 import com.android.billingclient.api.BillingClient;
@@ -16,6 +17,8 @@ import com.android.billingclient.api.Purchase;
 import com.android.billingclient.api.PurchasesUpdatedListener;
 import com.android.billingclient.api.QueryPurchasesParams;
 import com.android.billingclient.api.QueryProductDetailsParams;
+import com.android.billingclient.api.QueryProductDetailsResult;
+import com.android.billingclient.api.UnfetchedProduct;
 
 import org.godotengine.godot.Godot;
 import org.godotengine.godot.plugin.GodotPlugin;
@@ -33,7 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Minimal, UI-thread-only Google Play Billing v7 bridge for Godot v2 Android plugins. */
+/** Minimal, UI-thread-only Google Play Billing 8 bridge for Godot v2 Android plugins. */
 public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpdatedListener {
     private static final SignalInfo PRODUCTS_LOADED =
             new SignalInfo("products_loaded", String.class);
@@ -44,13 +47,14 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
     private static final SignalInfo PURCHASES_RESTORED =
             new SignalInfo("purchases_restored", String.class);
 
-    private static final int MAX_RECONNECT_ATTEMPTS = 3;
+    private static final String TAG = "PlayStoreBilling";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Map<String, ProductDetails> productDetails = new HashMap<>();
     private final Map<String, Purchase> purchasesByToken = new HashMap<>();
-    private BillingClient client;
-    private int reconnectAttempts;
+    private volatile BillingClient client;
+    private boolean initialized;
+    private String pendingCatalog;
     private boolean connecting;
 
     public PlayStoreBilling(Godot godot) {
@@ -66,37 +70,41 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
         return Set.of(PRODUCTS_LOADED, PURCHASE_COMPLETED, PURCHASE_FAILED, PURCHASES_RESTORED);
     }
 
-    private void connect() {
+    private boolean connect() {
+        if (initialized || connecting) return true;
         Activity activity = getActivity();
-        if (activity == null || connecting) return;
-        if (client != null && client.isReady()) return;
+        if (activity == null) return false;
+        if (client == null) {
+            client = BillingClient.newBuilder(activity)
+                    .setListener(this)
+                    .enablePendingPurchases(
+                            PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+                    .enableAutoServiceReconnection()
+                    .build();
+        }
         connecting = true;
-        client = BillingClient.newBuilder(activity)
-                .setListener(this)
-                .enablePendingPurchases(
-                        PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
-                .build();
         client.startConnection(new BillingClientStateListener() {
             @Override public void onBillingSetupFinished(BillingResult result) {
                 ui.post(() -> {
                     connecting = false;
-                    if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
-                        reconnectAttempts = 0;
-                        queryOwnedPurchases();
+                    String catalog = pendingCatalog;
+                    pendingCatalog = null;
+                    if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                        emitSignal(PURCHASE_FAILED, "", code(result), "Billing setup failed");
+                        return;
                     }
+                    initialized = true;
+                    if (catalog != null) queryProducts(catalog);
+                    queryOwnedPurchases();
                 });
             }
 
             @Override public void onBillingServiceDisconnected() {
-                ui.post(() -> {
-                    connecting = false;
-                    if (reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
-                        reconnectAttempts++;
-                        ui.postDelayed(PlayStoreBilling.this::connect, 400L * reconnectAttempts);
-                    }
-                });
+                // After the initial setup the next API call reconnects automatically.
+                Log.i(TAG, "Billing service disconnected");
             }
         });
+        return true;
     }
 
     private boolean ready() {
@@ -109,8 +117,13 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
 
     @UsedByGodot public void queryProducts(String skusJson) {
         ui.post(() -> {
-            if (!ready()) {
-                emitSignal(PURCHASE_FAILED, "", "STORE_UNAVAILABLE", "Billing client is not ready");
+            if (!initialized) {
+                if (connect()) {
+                    // Godot can request the catalog before the initial setup callback.
+                    pendingCatalog = skusJson;
+                } else {
+                    emitSignal(PURCHASE_FAILED, "", "STORE_UNAVAILABLE", "Billing client is not ready");
+                }
                 return;
             }
             final List<String> skus = new ArrayList<>();
@@ -135,36 +148,66 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
             QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
                     .setProductList(products)
                     .build();
-            client.queryProductDetailsAsync(params, (result, details) -> ui.post(() -> {
-                if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
-                    emitSignal(PURCHASE_FAILED, "", code(result), "Product query failed");
-                    return;
-                }
-                productDetails.clear();
-                JSONArray payload = new JSONArray();
-                for (ProductDetails detail : details) {
-                    productDetails.put(detail.getProductId(), detail);
-                    ProductDetails.OneTimePurchaseOfferDetails offer = detail.getOneTimePurchaseOfferDetails();
-                    JSONObject item = new JSONObject();
-                    try {
-                        item.put("sku", detail.getProductId());
-                        item.put("formatted_price", offer == null ? "" : offer.getFormattedPrice());
-                        item.put("title", detail.getTitle());
-                        item.put("description", detail.getDescription());
-                        payload.put(item);
-                    } catch (Exception ignored) {
-                        // A single malformed product must not break the whole catalog.
-                    }
-                }
-                emitSignal(PRODUCTS_LOADED, payload.toString());
-            }));
+            client.queryProductDetailsAsync(params, (BillingResult status, QueryProductDetailsResult result) ->
+                    ui.post(() -> publishCatalog(status, result)));
         });
+    }
+
+    private void publishCatalog(BillingResult status, QueryProductDetailsResult result) {
+        if (status.getResponseCode() != BillingClient.BillingResponseCode.OK || result == null) {
+            emitSignal(PURCHASE_FAILED, "", code(status), "Product query failed");
+            return;
+        }
+        List<UnfetchedProduct> unfetched = result.getUnfetchedProductList();
+        if (unfetched != null) {
+            for (UnfetchedProduct missing : unfetched) {
+                if (missing != null) Log.w(TAG, "Unavailable product " + missing.getProductId()
+                        + ": " + missing.getStatusCode());
+            }
+        }
+        productDetails.clear();
+        JSONArray payload = new JSONArray();
+        List<ProductDetails> fetched = result.getProductDetailsList();
+        if (fetched == null) fetched = Collections.emptyList();
+        for (ProductDetails detail : fetched) {
+            if (detail == null) continue;
+            ProductDetails.OneTimePurchaseOfferDetails offer = purchaseOffer(detail);
+            if (offer == null) continue;
+            JSONObject item = new JSONObject();
+            try {
+                item.put("sku", detail.getProductId());
+                item.put("formatted_price", offer.getFormattedPrice());
+                item.put("currency", offer.getPriceCurrencyCode());
+                item.put("title", detail.getTitle());
+                item.put("description", detail.getDescription());
+                payload.put(item);
+                productDetails.put(detail.getProductId(), detail);
+            } catch (org.json.JSONException error) {
+                Log.w(TAG, "Invalid catalog entry for " + detail.getProductId(), error);
+            }
+        }
+        emitSignal(PRODUCTS_LOADED, payload.toString());
+    }
+
+    // Publish and charge the same immediate, permanent buy option (never a rental or preorder).
+    private static ProductDetails.OneTimePurchaseOfferDetails purchaseOffer(ProductDetails details) {
+        ProductDetails.OneTimePurchaseOfferDetails primary = details.getOneTimePurchaseOfferDetails();
+        if (primary != null && primary.getRentalDetails() == null && primary.getPreorderDetails() == null) {
+            return primary;
+        }
+        List<ProductDetails.OneTimePurchaseOfferDetails> offers = details.getOneTimePurchaseOfferDetailsList();
+        if (offers != null) {
+            for (ProductDetails.OneTimePurchaseOfferDetails offer : offers) {
+                if (offer != null && offer.getRentalDetails() == null && offer.getPreorderDetails() == null) return offer;
+            }
+        }
+        return null;
     }
 
     @UsedByGodot public void launchPurchase(String sku, boolean consumable) {
         ui.post(() -> {
             Activity activity = getActivity();
-            if (!ready() || activity == null) {
+            if (!initialized || activity == null) {
                 emitSignal(PURCHASE_FAILED, sku, "STORE_UNAVAILABLE", "Billing client is not ready");
                 return;
             }
@@ -173,11 +216,14 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
                 emitSignal(PURCHASE_FAILED, sku, "UNKNOWN_SKU", "Product details are not loaded");
                 return;
             }
+            BillingFlowParams.ProductDetailsParams.Builder item =
+                    BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(detail);
+            ProductDetails.OneTimePurchaseOfferDetails offer = purchaseOffer(detail);
+            if (offer != null && offer.getOfferToken() != null && !offer.getOfferToken().isEmpty()) {
+                item.setOfferToken(offer.getOfferToken());
+            }
             BillingFlowParams flowParams = BillingFlowParams.newBuilder()
-                    .setProductDetailsParamsList(Collections.singletonList(
-                            BillingFlowParams.ProductDetailsParams.newBuilder()
-                                    .setProductDetails(detail)
-                                    .build()))
+                    .setProductDetailsParamsList(Collections.singletonList(item.build()))
                     .build();
             BillingResult result = client.launchBillingFlow(activity, flowParams);
             if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
@@ -207,8 +253,9 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
 
     @UsedByGodot public void queryOwnedPurchases() {
         ui.post(() -> {
-            if (!ready()) {
-                emitSignal(PURCHASE_FAILED, "", "STORE_UNAVAILABLE", "Billing client is not ready");
+            if (!initialized) {
+                // A successful first setup always queries owned purchases.
+                if (!connect()) emitSignal(PURCHASE_FAILED, "", "STORE_UNAVAILABLE", "Billing client is not ready");
                 return;
             }
             QueryPurchasesParams params = QueryPurchasesParams.newBuilder()
@@ -244,7 +291,7 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
 
     @UsedByGodot public void acknowledgeOrConsume(String purchaseToken, boolean consumable) {
         ui.post(() -> {
-            if (!ready() || purchaseToken == null || purchaseToken.isEmpty()) return;
+            if (!initialized || purchaseToken == null || purchaseToken.isEmpty()) return;
             Purchase purchase = purchasesByToken.get(purchaseToken);
             if (consumable) {
                 ConsumeParams params = ConsumeParams.newBuilder()

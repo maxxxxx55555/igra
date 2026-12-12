@@ -58,6 +58,11 @@ func _on_purchase_fail(sku: String, reason: String) -> void:
 
 func _ready() -> void:
 	await get_tree().process_frame
+	_test_catalog_refresh()
+	if "--billing-catalog-only" in OS.get_cmdline_user_args():
+		print("BILLING_CATALOG skus=4 failures=", _failures)
+		get_tree().quit(0 if _failures == 0 else 1)
+		return
 	SecurityVault.tamper_detected.connect(_on_tamper)
 	BillingService.purchase_failed.connect(_on_purchase_fail)
 	GameManager.current_state = GameManager.GameState.PLAYING
@@ -77,6 +82,47 @@ func _ready() -> void:
 
 	print("WEB2_SECURITY failures=", _failures)
 	get_tree().quit(0 if _failures == 0 else 1)
+
+func _test_catalog_refresh() -> void:
+	var expected := {
+		"tls_supporter_lantern": [false, 500, ["patron_badge", "remove_ad_prompts"]],
+		"tls_remove_ad_prompts": [false, 0, ["remove_ad_prompts"]],
+		"tls_supply_drop_small": [true, 400, []],
+		"tls_supply_drop_large": [true, 1200, []],
+	}
+	var initial: Dictionary = {}
+	var live: Array[Dictionary] = []
+	for sku: String in expected:
+		initial[sku] = BillingService.get_sku_meta(sku)
+		live.append({"sku": sku, "formatted_price": "€2.01", "currency": "EUR",
+			"title": "Store " + sku, "description": "Store description",
+			"entitlements": [], "grants_coins": 0, "grants_coins_once": 0})
+	live.append({"sku": "unknown", "formatted_price": "€0.01"})
+	BillingService._on_products_loaded(JSON.stringify(live))
+	_expect(BillingService.catalog().size() == expected.size() and BillingService.get_sku_meta("unknown").is_empty(),
+		"catalog ignores unknown products")
+	for sku: String in expected:
+		var meta := BillingService.get_sku_meta(sku)
+		var reward: Array = expected[sku]
+		var amount_field := "grants_coins" if reward[0] else "grants_coins_once"
+		_expect(meta.get("consumable") == reward[0] and meta.get(amount_field, -1) == reward[1]
+			and meta.get("entitlements") == reward[2], sku + " keeps its configured rewards")
+		var original: Dictionary = initial[sku]
+		for field: String in original:
+			if field not in ["price", "title", "description"]:
+				_expect(meta.get(field) == original[field], sku + " keeps " + field)
+		_expect(meta.get("price") == "€2.01" and meta.get("currency") == "EUR"
+			and meta.get("title") == "Store " + sku and meta.get("description") == "Store description",
+			sku + " merges localized store display fields")
+	BillingService._on_products_loaded('[{"sku":"tls_supply_drop_small","price":"€2.02"}]')
+	var partial := BillingService.get_sku_meta("tls_supply_drop_small")
+	var original_small: Dictionary = initial["tls_supply_drop_small"]
+	_expect(partial.get("price") == "€2.02" and partial.get("title") == original_small.get("title")
+		and partial.get("description") == original_small.get("description"), "partial display falls back per field")
+	_expect(BillingService.get_sku_meta("tls_supporter_lantern") == initial["tls_supporter_lantern"],
+		"unfetched product retains its complete local definition")
+	# Exercise existing purchase/restore tests against the refreshed, not just offline, catalog.
+	BillingService._on_products_loaded(JSON.stringify(live))
 
 func _test_fresh_profile() -> void:
 	_expect(SecurityVault.integrity_ok and not SecurityVault.save_rejected, "fresh profile boots with valid manifest")
