@@ -219,7 +219,7 @@ func _burst_open_manhole(mh: Node3D, player: Node3D) -> void:
 		cover.collision_mask = 0
 	var plate := _find_cover_mesh(mh)
 	if plate != null:
-		var tw := create_tween()
+		var tw := plate.create_tween()
 		tw.set_parallel(true)
 		tw.tween_property(plate, "position", Vector3(0.75, 0.62, 0.28), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(plate, "rotation_degrees", Vector3(24.0, 26.0, -52.0), 0.18)
@@ -246,24 +246,41 @@ func _launch_ambush_mob(origin: Vector3, player_pos: Vector3) -> void:
 	var mob: Node3D = null
 	var best_d2: float = 99999.0
 	for m: Node in get_tree().get_nodes_in_group("monsters"):
-		if m is Node3D and is_instance_valid(m) and (m as Node3D).visible:
+		if not is_instance_valid(m) or m.is_queued_for_deletion() or _jumping.has(m.get_instance_id()):
+			continue
+		if m is Node3D and (m as Node3D).visible:
 			var d2: float = (m as Node3D).global_position.distance_squared_to(origin)
 			if d2 > 49.0 and d2 < best_d2:
 				best_d2 = d2
 				mob = m as Node3D
 	if mob == null:
 		return
-	_jumping[mob.get_instance_id()] = mob.is_physics_processing()
+	var instance := mob.get_instance_id()
+	var tw := mob.create_tween()
+	_jumping[instance] = { "was_active": mob.is_physics_processing(), "tween": tw }
+	mob.tree_exiting.connect(_end_jump.bind(instance), CONNECT_ONE_SHOT)
 	mob.set_physics_process(false)
 	mob.global_position = origin + Vector3(0.0, -1.65, 0.0)
 	var mid := origin.lerp(landing, 0.5) + Vector3(0.0, 1.48, 0.0)
-	var tw := create_tween()
 	tw.tween_property(mob, "global_position", mid, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_property(mob, "global_position", landing, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_callback(func() -> void:
-		if is_instance_valid(mob):
-			mob.set_physics_process(bool(_jumping.get(mob.get_instance_id(), true)))
-			_jumping.erase(mob.get_instance_id()))
+	tw.tween_callback(_end_jump.bind(instance))
+
+
+func _end_jump(instance: int) -> void:
+	if not _jumping.has(instance):
+		return
+	var jump: Dictionary = _jumping[instance]
+	_jumping.erase(instance)
+	var tween: Tween = jump.tween
+	if tween.is_valid():
+		tween.kill()
+	var mob := instance_from_id(instance) as Node3D
+	if is_instance_valid(mob):
+		mob.set_physics_process(bool(jump.was_active))
+		var cleanup := _end_jump.bind(instance)
+		if mob.tree_exiting.is_connected(cleanup):
+			mob.tree_exiting.disconnect(cleanup)
 
 
 func _play_3d(pos: Vector3, stream: AudioStream, db: float) -> void:
@@ -280,11 +297,8 @@ func _play_3d(pos: Vector3, stream: AudioStream, db: float) -> void:
 	p.play()
 
 func _exit_tree() -> void:
-	for id: int in _jumping:
-		var mob := instance_from_id(id) as Node
-		if is_instance_valid(mob):
-			mob.set_physics_process(bool(_jumping[id]))
-	_jumping.clear()
+	for id: int in _jumping.keys():
+		_end_jump(id)
 	for child: Node in get_children():
 		if child is AudioStreamPlayer3D:
 			(child as AudioStreamPlayer3D).stop()

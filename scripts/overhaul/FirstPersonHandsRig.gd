@@ -25,6 +25,10 @@ var _cone_mat: ShaderMaterial = null
 var _reparenting: bool = false
 
 var _bob_t: float = 0.0
+var _stride_blend := 0.0
+var _sprint_blend := 0.0
+var _lag_rotation := Vector3.ZERO
+var _pullback_target := 0.0
 var _wipe_t: float = 0.0
 var _wipe_dur: float = 0.0
 var _pullback: float = 0.0
@@ -348,13 +352,16 @@ func _process(delta: float) -> void:
 	var calm: bool = reduce_cam or reduce_ui
 
 	var speed: float = 0.0
-	if _player is CharacterBody3D:
+	if _player is CharacterBody3D and (_player as CharacterBody3D).is_on_floor():
 		var vel := (_player as CharacterBody3D).velocity
 		speed = Vector2(vel.x, vel.z).length()
-	var sprinting: bool = speed > 4.2
-	_bob_t += delta * (8.5 if sprinting else (5.6 if speed > 0.3 else 1.4))
-	var bob_x: float = 0.0 if calm else sin(_bob_t) * (0.010 if sprinting else (0.0055 if speed > 0.3 else 0.0012))
-	var bob_y: float = 0.0 if calm else absf(cos(_bob_t)) * (0.009 if sprinting else (0.0050 if speed > 0.3 else 0.0010))
+	# Blend gait weights continuously: landing, walking and sprinting share one phase.
+	var follow := 1.0 - exp(-delta * 12.0)
+	_stride_blend = lerpf(_stride_blend, smoothstep(0.08, 2.9, speed), follow)
+	_sprint_blend = lerpf(_sprint_blend, smoothstep(3.3, 4.8, speed), follow)
+	_bob_t = fmod(_bob_t + delta * lerpf(1.4, minf(speed, 4.8) * 2.0, _stride_blend), TAU)
+	var bob_x := 0.0 if calm else sin(_bob_t) * (0.0012 + 0.0036 * _stride_blend + 0.0030 * _sprint_blend)
+	var bob_y := 0.0 if calm else (0.5 + 0.5 * cos(2.0 * _bob_t)) * (0.001 + 0.003 * _stride_blend + 0.0035 * _sprint_blend)
 
 	# Look-lag sway (trailing camera rotation smoothly, clamped tight so bezel never enters center text)
 	var lag_euler := Vector3.ZERO
@@ -368,13 +375,15 @@ func _process(delta: float) -> void:
 		var ang := trail.get_angle()
 		if ang > 0.055:
 			trail = Quaternion(trail.get_axis(), 0.055)
-		lag_euler = trail.get_euler()
+		# The housing catches up a beat after the wrist, not after the light ray.
+		_lag_rotation = _lag_rotation.lerp(trail.get_euler(), 1.0 - exp(-delta * 22.0))
+		lag_euler = _lag_rotation
 	else:
+		_lag_rotation = Vector3.ZERO
 		_lag_ready = false
 
 	# Wall proximity pullback (throttled 10 Hz, smoothed per frame with delta <= 0.05)
 	_wall_ray_cd -= delta
-	var target_pullback: float = _pullback
 	if _wall_ray_cd <= 0.0 and _cam != null and _cam.is_inside_tree():
 		_wall_ray_cd = 0.10
 		var w3d := _cam.get_world_3d()
@@ -386,10 +395,10 @@ func _process(delta: float) -> void:
 			var hit := w3d.direct_space_state.intersect_ray(q)
 			if not hit.is_empty():
 				var d: float = _cam.global_position.distance_to(hit["position"] as Vector3)
-				target_pullback = clampf((0.75 - d) * 0.14, 0.0, 0.08)
+				_pullback_target = clampf((0.75 - d) * 0.14, 0.0, 0.08)
 			else:
-				target_pullback = 0.0
-	_pullback = lerpf(_pullback, target_pullback, 1.0 - exp(-delta * 14.0))
+				_pullback_target = 0.0
+	_pullback = lerpf(_pullback, _pullback_target, 1.0 - exp(-delta * 14.0))
 
 	# Aspect-aware right-edge framing: rear half stays cleanly clipped off the right border
 	# and front bezel stays well clear of the center-bottom tutorial/subtitle box at 1280x720 and mobile ratios.
@@ -410,7 +419,7 @@ func _process(delta: float) -> void:
 		var fl_on: bool = bool(_player.get("flashlight_enabled")) if "flashlight_enabled" in _player else _signal_fl_on
 		_signal_fl_on = fl_on
 		_torch_node.visible = _wipe_t <= 0.0
-		var sprint_dip: float = (-0.022 if sprinting else 0.0) if not calm else 0.0
+		var sprint_dip := 0.0 if calm else -0.022 * _sprint_blend
 
 		var anchor_x: float = edge_x * 1.01 + bob_x + _pullback * 0.30
 		var anchor_y: float = -edge_y * 0.43 - bob_y + sprint_dip

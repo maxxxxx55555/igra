@@ -65,6 +65,8 @@ func _wire() -> void:
 	if flow != null:
 		if not flow.state_changed.is_connected(_on_flow_state):
 			flow.state_changed.connect(_on_flow_state)
+		if not flow.relay_collected.is_connected(_on_relay_collected):
+			flow.relay_collected.connect(_on_relay_collected)
 		if not flow.relay_parts_changed.is_connected(_on_parts_changed):
 			flow.relay_parts_changed.connect(_on_parts_changed)
 		if not flow.fusebox_repaired.is_connected(_on_fusebox_repaired):
@@ -278,6 +280,15 @@ func _refresh_gate_sign() -> void:
 func _on_flow_state(_state: StringName, _idx: int) -> void:
 	if is_instance_valid(_map):
 		_map.call("set_progression_state", _index, _completed_indices(), Wave2Flow.get_step_number(), Wave2Flow.is_gate_unlocked())
+
+func _on_relay_collected() -> void:
+	# The physical lamps, saved grid and district soundtrack must agree.
+	# Loading a snapshot also refreshes the lamps but never earns a stage.
+	if not is_instance_valid(_root) or Wave2Flow.get_district_index() != _index:
+		return
+	var stage := mini(Wave2Flow.parts_collected() / 2, DistrictData.Stage.STREETS)
+	if stage > PowerGrid.get_stage(_district_id) and PowerGrid.is_unlocked(_district_id):
+		PowerGrid.advance_district(_district_id, stage)
 
 func _on_parts_changed(have: int, _need: int) -> void:
 	if not is_instance_valid(_root):

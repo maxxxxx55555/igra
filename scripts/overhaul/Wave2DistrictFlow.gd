@@ -8,6 +8,7 @@ extends Node
 
 signal state_changed(new_state: StringName, district_index: int)
 signal relay_parts_changed(collected: int, required: int)
+signal relay_collected  # Acquisition only: restoring a checkpoint must stay silent.
 signal fusebox_repaired(district_index: int)
 signal exit_gate_unlocked(district_index: int)
 signal district_transition_requested(next_district_index: int)
@@ -44,6 +45,7 @@ var _last_interact_msec: int = -INTERACT_DEBOUNCE_MSEC
 
 func start_district(district_index: int, completed_list: Array = []) -> void:
 	_transition_lock = false
+	_last_interact_msec = -INTERACT_DEBOUNCE_MSEC
 	_district_index = clampi(district_index, 0, TOTAL_DISTRICTS - 1)
 	_collected_parts = _part_count(_district_index)
 	_state = STATE_FUSEBOX if _collected_parts == REQUIRED_PARTS_PER_DISTRICT else STATE_SCAVENGE
@@ -91,8 +93,11 @@ func restore(data: Dictionary) -> void:
 			if prefix == "d%d" % idx and idx >= 0 and idx < TOTAL_DISTRICTS and _part_count(idx) < REQUIRED_PARTS_PER_DISTRICT:
 				_consumed_tokens[token] = true
 	var completed: Variant = data.get("completed", [])
-	_last_interact_msec = -INTERACT_DEBOUNCE_MSEC
 	start_district(int(data.get("district", 0)), completed if completed is Array else [])
+
+func parts_collected() -> int:
+	return _collected_parts
+
 
 func get_state() -> StringName:
 	return _state
@@ -125,16 +130,15 @@ func is_gate_unlocked() -> bool:
 func try_collect_relay_part(unique_part_id: String) -> bool:
 	if _state != STATE_SCAVENGE:
 		return false
-	if not _allow_interact():
-		return false
 	var clean_id: String = unique_part_id.strip_edges()
 	if clean_id.is_empty() or clean_id.length() > 80:
 		return false
 	var token_key: String = "d%d_%s" % [_district_index, clean_id]
-	if _consumed_tokens.has(token_key):
+	if _consumed_tokens.has(token_key) or not _allow_interact():
 		return false
 	_consumed_tokens[token_key] = Time.get_ticks_msec()
 	_collected_parts = clampi(_collected_parts + 1, 0, REQUIRED_PARTS_PER_DISTRICT)
+	relay_collected.emit()
 	relay_parts_changed.emit(_collected_parts, REQUIRED_PARTS_PER_DISTRICT)
 	if _collected_parts >= REQUIRED_PARTS_PER_DISTRICT:
 		_state = STATE_FUSEBOX

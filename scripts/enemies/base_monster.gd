@@ -61,6 +61,8 @@ const SEARCH_RADIUS: float = 5.0
 func _search_time() -> float:
 	return SEARCH_TIME * SettingsManager.difficulty_scale("search")
 var _search_center: Vector3 = Vector3.INF
+const NOTICE_SEC := 0.42
+var _notice_left := 0.0
 var _player_hiding: bool = false
 var _death_timer: float = 0.0
 var _rage_active: bool = false
@@ -346,7 +348,8 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 	_update_timers(delta)
-	_tick_ai(delta)
+	if not _tick_notice(delta):
+		_tick_ai(delta)
 	_apply_knockback(delta)
 	move_and_slide()
 
@@ -618,7 +621,26 @@ func _state_dead(delta: float) -> void:
 	if _death_timer <= 0.0:
 		queue_free()
 
+# Sight alone is not a detection. A player who breaks sight during the
+# tell escapes without triggering combat music or alerting the pack.
+func _tick_notice(delta: float) -> bool:
+	if _notice_left <= 0.0:
+		return false
+	if _player_hiding or not _can_see_player():
+		_notice_left = 0.0
+		if _telegraph:
+			_telegraph.cancel_flash()
+		return false
+	velocity.x = 0.0
+	velocity.z = 0.0
+	_notice_left = maxf(0.0, _notice_left - delta)
+	if _notice_left <= 0.0:
+		_change_state(State.CHASE)
+	return true
+
 func _detect_ambient(immediate: bool = false) -> void:
+	if _player_hiding or _notice_left > 0.0:
+		return
 	if player_ref and is_instance_valid(player_ref):
 		if not immediate and global_position.distance_squared_to(player_ref.global_position) > 100.0 and ((Engine.get_physics_frames() + get_instance_id()) & 3) != 0:
 			return
@@ -628,7 +650,12 @@ func _detect_ambient(immediate: bool = false) -> void:
 		if noise_val * maxf(0.1, tension_hearing_mult) > noise_threshold and noise_val > 0.0:
 			_enter_investigate_at(player_ref.global_position)
 		if _can_see_player():
-			_change_state(State.CHASE)
+			if is_in_group("boss"):
+				_change_state(State.CHASE)
+			else:
+				_notice_left = NOTICE_SEC
+				if _telegraph:
+					_telegraph.cue(NOTICE_SEC)
 
 ## Shared by "heard a noise" (_detect_ambient) and "lost the hidden player"
 ## (_state_chase): go search the last known point instead of tracking blind.
@@ -724,8 +751,11 @@ func _check_line_of_sight() -> bool:
 	if not is_inside_tree() or get_world_3d() == null:
 		return false
 	var space := get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.0, 0), player_ref.global_position + Vector3(0, 1.0, 0))
-	query.exclude = [self]
+	# The player origin is the capsule centre, not its feet. A metre
+	# above it can pass over the head without ever hitting the body.
+	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP,
+		player_ref.global_position + Vector3.UP * 0.3)
+	query.exclude = [get_rid()]
 	var result := space.intersect_ray(query)
 	if result.is_empty():
 		return false
@@ -992,6 +1022,8 @@ func _trigger_death() -> void:
 func _change_state(new_state: State) -> void:
 	var prev := ai_state
 	ai_state = new_state
+	if new_state not in [State.IDLE, State.PATROL, State.INVESTIGATE]:
+		_notice_left = 0.0
 	if prev != new_state:
 		if new_state in [State.STUN, State.DEAD] and _telegraph:
 			_telegraph.cancel_flash()

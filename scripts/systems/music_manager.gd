@@ -248,21 +248,8 @@ func _unlock_audio() -> void:
 	audio_unlocked.emit()
 	if _nocturnal != null and not _nocturnal.playing:
 		_nocturnal.play(randf_range(0.0, 4.0))
-	for key in _layers:
-		var pl: AudioStreamPlayer = _layers[key]
-		if not pl.playing:
-			# P1.3: разный сдвиг старта на каждый слой — иначе их точки
-			# зацикливания периодически совпадают (НОК длин петель) и
-			# дают механический ритмический стык.
-			pl.play(randf_range(0.0, 0.5))
-	var stream := _load(mood)
-	if stream == null:
-		return
-	_active.stream = stream
-	_active.volume_db = MUTE_DB
-	_active.play()
-	_fade = create_tween()
-	_fade.tween_property(_active, "volume_db", _track_db(mood), FADE_TIME)
+	_tick_layers(0.0)
+	set_mood(mood, false, true)
 
 func _on_game_started() -> void:
 	_combat_hold = 0.0
@@ -343,30 +330,63 @@ func set_mood(new_mood: Mood, instant: bool = false, force: bool = false) -> voi
 	var stream := _load(new_mood)
 	if stream == null:
 		return
-	var next: AudioStreamPlayer = _b if _active == _a else _a
-	next.stream = stream
-	next.volume_db = MUTE_DB if not instant else _track_db(new_mood)
-	# FINAL PERFECTION P1.3: старые Mood-треки не beat-matched друг к другу,
-	# так что кроссфейд на чужой downbeat звучит как ритмический стык —
-	# случайный сдвиг старта размывает совпадение.
-	next.play(_bed_start(stream) if new_mood == Mood.AMBIENT else randf_range(0.0, 0.5))
 	if _fade != null and _fade.is_valid():
 		_fade.kill()
+	_fade = null
+	var next: AudioStreamPlayer = _b if _active == _a else _a
+	if _active.playing and _active.stream == stream:
+		next = _active
+	elif not (next.playing and next.stream == stream) and _active.playing and next.playing:
+		# On a third request keep the louder voice alive; release only the
+		# quieter one before assigning the new stream to the same deck.
+		if _active.volume_db < next.volume_db:
+			next = _active
+	var prev: AudioStreamPlayer = _b if next == _a else _a
+	_active = next
 	if instant:
-		_active.stop()
-		_active = next
+		_retire(prev)
+		_start_bed(next, stream, new_mood)
+		next.volume_db = _track_db(new_mood)
+	elif next.playing and next.stream != stream and next.volume_db > MUTE_DB:
+		_fade = create_tween()
+		_fade.tween_property(next, "volume_linear", 0.0, 0.09)
+		_fade.tween_callback(_crossfade.bind(prev, next, stream, new_mood))
 	else:
-		var prev := _active
-		_fade = create_tween().set_parallel(true)
-		_fade.tween_method(func(gain: float) -> void: next.volume_db = linear_to_db(maxf(gain, 0.0001)), db_to_linear(MUTE_DB), db_to_linear(_track_db(new_mood)), FADE_TIME)
-		_fade.tween_method(func(gain: float) -> void: prev.volume_db = linear_to_db(maxf(gain, 0.0001)), db_to_linear(prev.volume_db), db_to_linear(MUTE_DB), FADE_TIME)
-		_fade.chain().tween_callback(prev.stop)
-		_active = next
+		_crossfade(prev, next, stream, new_mood)
 	if new_mood == Mood.AMBIENT:
 		_bed_timer.start(maxf(stream.get_length(), 1.0) * BED_LOOPS)
 	else:
 		_bed_timer.stop()
 	track_changed.emit(int(new_mood))
+
+func _retire(deck: AudioStreamPlayer) -> void:
+	deck.stop()
+	deck.stream = null
+	deck.volume_db = MUTE_DB
+
+func _start_bed(deck: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> void:
+	if deck.playing and deck.stream == stream:
+		return
+	deck.stop()
+	deck.stream = stream
+	deck.volume_db = MUTE_DB
+	deck.play(_bed_start(stream) if kind == Mood.AMBIENT else randf_range(0.0, 0.5))
+
+func _crossfade(prev: AudioStreamPlayer, next: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> void:
+	_start_bed(next, stream, kind)
+	_fade = create_tween()
+	_fade.tween_method(_mix_beds.bind(prev, next, prev.volume_linear, next.volume_linear,
+		db_to_linear(_track_db(kind))), 0.0, 1.0, FADE_TIME)
+	_fade.tween_callback(_retire.bind(prev))
+
+# Orthogonal gain curves preserve power, also when reversing midway:
+# start from the decks' actual gains rather than restarting from silence.
+func _mix_beds(t: float, prev: AudioStreamPlayer, next: AudioStreamPlayer,
+		out_gain: float, in_gain: float, target_gain: float) -> void:
+	var theta := t * PI * 0.5
+	var c := cos(theta)
+	prev.volume_linear = maxf(0.0001, out_gain * c)
+	next.volume_linear = Vector2(in_gain * c, target_gain * sin(theta)).length()
 
 ## Включить босс-тему и удерживать её.
 func enter_boss() -> void:
@@ -651,6 +671,12 @@ func _tick_layers(delta: float) -> void:
 		var want: float = _layer_target.get(key, 0.0)
 		var want_db: float = clampf(LAYER_DB + linear_to_db(want), MUTE_DB, LAYER_DB) if want > 0.01 else MUTE_DB
 		pl.volume_db = lerpf(pl.volume_db, want_db, w)
+		if not _audio_unlocked:
+			continue
+		if want > 0.01 and not pl.playing:
+			pl.play(randf_range(0.0, 0.5))
+		elif want <= 0.01 and pl.playing and pl.volume_db <= MUTE_DB + 0.1:
+			pl.stop()
 
 ## Тёмный слой — когда район обесточен, светлый — когда свет вернулся;
 ## слои угрозы поднимаются по мере приближения монстров.

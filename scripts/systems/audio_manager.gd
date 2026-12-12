@@ -35,6 +35,7 @@ const ZONE_PRESETS: Dictionary = {
 }
 const _DUCKER := preload("res://scripts/systems/audio_ducker.gd")
 
+var _foley_rng := RandomNumberGenerator.new()
 var _wind: AudioStreamPlayer
 var _rain: AudioStreamPlayer
 var _action: AudioStreamPlayer
@@ -265,7 +266,9 @@ func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.
 	if player == null:
 		return null
 	player.stream = stream
-	player.volume_db = volume_db
+	var foley := bus == &"Environment" or bus == &"Footsteps"
+	player.volume_db = volume_db + (_foley_rng.randf_range(-1.5, 1.5) if foley else 0.0)
+	player.pitch_scale = _foley_rng.randf_range(0.95, 1.05) if foley else 1.0
 	player.bus = bus
 	player.global_position = position
 	player.play()
@@ -404,7 +407,9 @@ func _one_shot(stream: AudioStream, vol: float, bus: StringName) -> void:
 			if _world_sfx_is_recent(stream, bus):
 				return
 			p.stream = stream
-			p.volume_db = vol
+			var foley := bus == &"Environment" or bus == &"Footsteps"
+			p.volume_db = vol + (_foley_rng.randf_range(-1.5, 1.5) if foley else 0.0)
+			p.pitch_scale = _foley_rng.randf_range(0.95, 1.05) if foley else 1.0
 			p.bus = bus
 			p.play()
 			return

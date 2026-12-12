@@ -17,8 +17,7 @@ var well_materials: Dictionary = {}
 var _occupant: CharacterBody3D
 var _cap: StaticBody3D
 var _exit_at := Vector3.ZERO
-var _wet_effect: AudioEffectReverb
-var _wet_index: int = -1
+var _in_tunnel := false
 var _spent: bool = false
 var _opened_dynamically: bool = false
 const WELL_RADIUS := 1.0
@@ -327,13 +326,10 @@ func _fall_in(player: CharacterBody3D) -> void:
 	if not SettingsManager.get_setting("reduce_camera_motion", false):
 		player.apply_recoil(0.06)
 	_play_well_sound("sfx_well_splash_fall.ogg", "step_puddle.ogg")
-	var bus := AudioServer.get_bus_index("SFX")
-	if bus >= 0:
-		_wet_effect = AudioEffectReverb.new()
-		_wet_effect.room_size = 0.32
-		_wet_effect.wet = 0.32
-		_wet_index = AudioServer.get_bus_effect_count(bus)
-		AudioServer.add_bus_effect(bus, _wet_effect)
+	# Reuse the spatial buses. Adding a second reverb to SFX would also
+	# wash the menus and leave an effect behind on an interrupted climb.
+	AudioManager.enter_reverb_zone(&"tunnel")
+	_in_tunnel = true
 
 func _request_climb() -> void:
 	if GameManager.is_playing() and not get_tree().paused:
@@ -431,11 +427,9 @@ func _play_well_sound(filename: String, fallback: String) -> void:
 		AudioManager.play_sfx(load(path) as AudioStream, -8.0)
 
 func _clear_acoustics() -> void:
-	var bus := AudioServer.get_bus_index("SFX")
-	if bus >= 0 and _wet_index >= 0 and _wet_index < AudioServer.get_bus_effect_count(bus) and AudioServer.get_bus_effect(bus, _wet_index) == _wet_effect:
-		AudioServer.remove_bus_effect(bus, _wet_index)
-	_wet_effect = null
-	_wet_index = -1
+	if _in_tunnel and is_instance_valid(AudioManager) and AudioManager.is_inside_tree():
+		AudioManager.exit_reverb_zone(&"tunnel")
+	_in_tunnel = false
 
 func _exit_tree() -> void:
 	_clear_acoustics()
@@ -453,6 +447,7 @@ func _exit_tree() -> void:
 		player.velocity = Vector3.ZERO
 		player.mark_spawn_as_grounded(_exit_at)
 	player.set_meta(&"inside_well", false)
-	player.remove_meta(&"well_exit_position")
-	if is_instance_valid(_cap):
+	if player.has_meta(&"well_exit_position"):
+		player.remove_meta(&"well_exit_position")
+	if is_instance_valid(_cap) and _cap.is_inside_tree():
 		player.remove_collision_exception_with(_cap)
