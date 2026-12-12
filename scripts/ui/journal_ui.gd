@@ -94,7 +94,7 @@ func _build() -> void:
 	_locked.add_theme_font_override("font", ThemeProvider.mono_font())
 	_locked.add_theme_font_size_override("font_size", 15)
 	_locked.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
-	_locked.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_locked.autowrap_mode = TextServer.AUTOWRAP_OFF
 	status_row.add_child(_locked)
 
 	var spread := HBoxContainer.new()

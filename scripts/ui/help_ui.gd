@@ -166,13 +166,19 @@ func _icon(parent: Node, icon_id: String, px: int) -> void:
 ## mouse action shows a localized button name instead of an English "Mouse 1". The
 ## movement row is the one action drawn as one hint ("WASD", or each key after a remap).
 func _keycap_for(action: String) -> String:
+	var physical_only := DisplayServer.get_name() == "headless"
 	if action == "move_up":
+		if physical_only:
+			var directions := PackedStringArray()
+			for direction: StringName in [&"move_up", &"move_left", &"move_down", &"move_right"]:
+				directions.append(OS.get_keycode_string(_InputRemap.key_of(direction) as Key))
+			return "/".join(directions)
 		return _InputRemap.move_text()
 	for ev in InputMap.action_get_events(action):
 		if ev is InputEventKey:
 			var k := ev as InputEventKey
 			var code: int = k.physical_keycode if k.physical_keycode != 0 else k.keycode
-			var label := _InputRemap.key_text(code)
+			var label := OS.get_keycode_string(code as Key) if physical_only else _InputRemap.key_text(code)
 			if label != "":
 				return label
 		elif ev is InputEventMouseButton:

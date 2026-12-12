@@ -3,11 +3,17 @@ extends Control
 const _RemapPanel := preload("res://scripts/ui/remap_panel.gd")
 
 func _ready() -> void:
+	visibility_changed.connect(func() -> void:
+		if not visible:
+			SettingsManager.flush_pending_settings()
+	)
 	_build()
 	if not LocalizationManager.language_changed.is_connected(_on_lang_changed):
 		LocalizationManager.language_changed.connect(_on_lang_changed)
 
 func _exit_tree() -> void:
+	if is_instance_valid(SettingsManager):
+		SettingsManager.flush_pending_settings()
 	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_lang_changed):
 		LocalizationManager.language_changed.disconnect(_on_lang_changed)
 
@@ -42,7 +48,7 @@ func _build() -> void:
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH  # centre anchor + grow both = centred
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if get_viewport() != null else Vector2(1280, 720)
-	panel.custom_minimum_size = Vector2(clampf(vp_sz.x - 48.0, 560.0, 740.0), clampf(vp_sz.y - 36.0, 420.0, 540.0))
+	panel.custom_minimum_size = Vector2(clampf(vp_sz.x - 48.0, 560.0, 996.0), clampf(vp_sz.y - 36.0, 420.0, 632.0))
 	add_child(panel)
 
 	var vb := VBoxContainer.new()
@@ -79,6 +85,7 @@ func _build() -> void:
 
 	# Back button
 	var b := Button.new()
+	b.custom_minimum_size.y = 48.0
 	b.text = LocalizationManager.t("Back")
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func() -> void:
@@ -135,6 +142,7 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 	# first, so an accidental import is recoverable the same way a
 	# corrupt autosave already is (see save_system.gd, _save_integrity_check.gd).
 	var export_btn := Button.new()
+	export_btn.custom_minimum_size.y = 48.0
 	export_btn.text = LocalizationManager.t("Export Save")
 	export_btn.pressed.connect(func() -> void:
 		var key := "SAVE_EXPORTED" if SaveSystem.export_save_to_file() else "SAVE_EXPORT_FAILED"
@@ -142,6 +150,7 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 	parent.add_child(export_btn)
 
 	var import_btn := Button.new()
+	import_btn.custom_minimum_size.y = 48.0
 	import_btn.text = LocalizationManager.t("Import Save")
 	import_btn.pressed.connect(func() -> void:
 		var key := "SAVE_IMPORTED" if SaveSystem.import_save_from_file() else "SAVE_IMPORT_FAILED"
@@ -153,6 +162,7 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 	# TRUTH WAVE P0.3: раньше единственный способ стереть прогресс —
 	# руками удалить файлы user:// на диске. Кнопка с подтверждением.
 	var reset_btn := Button.new()
+	reset_btn.custom_minimum_size.y = 48.0
 	reset_btn.text = LocalizationManager.t("Reset Progress")
 	reset_btn.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER)
 	reset_btn.pressed.connect(_confirm_reset_progress)
@@ -207,6 +217,7 @@ func _build_controls_tab(parent: VBoxContainer) -> void:
 
 	# Session 23: the keyboard keys of the actions (scripts/systems/input_remap.gd), in a dialog of their own.
 	var keys_button := Button.new()
+	keys_button.custom_minimum_size.y = 48.0
 	keys_button.text = LocalizationManager.t("Key Bindings")
 	keys_button.pressed.connect(func() -> void: add_child(_RemapPanel.new()))
 	parent.add_child(keys_button)
@@ -377,30 +388,50 @@ func _slider(parent: Node, label: String, key: String, min_v: float, max_v: floa
 	parent.add_child(row)
 	var l := Label.new()
 	l.text = label
-	l.custom_minimum_size.x = 200
+	l.custom_minimum_size = Vector2(260, 48)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(l)
 	var s := HSlider.new()
+	s.name = key.to_pascal_case() + "Slider"
+	s.custom_minimum_size = Vector2(128, 48)
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.min_value = min_v
 	s.max_value = max_v
 	s.step = step
 	s.value = SettingsManager.get_setting(key, (min_v + max_v) / 2)
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var readout := Label.new()
+	readout.name = "Value"
+	readout.custom_minimum_size = Vector2(80, 48)
+	readout.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	readout.add_theme_font_override("font", ThemeProvider.mono_font())
+	readout.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
+	var fmt := "%.0f" if step >= 1 else "%.2f"
+	readout.text = fmt % s.value
 	s.value_changed.connect(func(v: float) -> void:
-		SettingsManager.set_setting(key, v)
+		readout.text = fmt % v
+		if key != "brightness":
+			SettingsManager.set_setting(key, v)
 		callback.call(v)
 	)
 	row.add_child(s)
+	row.add_child(readout)
 
 func _toggle(parent: Node, label: String, key: String) -> void:
 	var row := HBoxContainer.new()
 	parent.add_child(row)
 	var l := Label.new()
 	l.text = label
-	l.custom_minimum_size.x = 200
+	l.custom_minimum_size = Vector2(260, 48)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(l)
 	var cb := CheckBox.new()
+	cb.custom_minimum_size.y = 48.0
 	cb.button_pressed = SettingsManager.get_setting(key, false)
 	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cb.toggled.connect(func(pressed: bool) -> void:
@@ -454,6 +485,7 @@ func _confirm_reset_progress() -> void:
 	box.add_child(body)
 
 	var yes := Button.new()
+	yes.custom_minimum_size.y = 48.0
 	yes.text = LocalizationManager.t("yes")
 	yes.pressed.connect(func() -> void:
 		SaveSystem.wipe_all_saves()
@@ -463,6 +495,7 @@ func _confirm_reset_progress() -> void:
 	box.add_child(yes)
 
 	var no := Button.new()
+	no.custom_minimum_size.y = 48.0
 	no.text = LocalizationManager.t("no")
 	no.pressed.connect(func() -> void: layer.queue_free())
 	box.add_child(no)
@@ -472,10 +505,13 @@ func _dropdown(parent: Node, label: String, key: String, options: Array, callbac
 	parent.add_child(row)
 	var l := Label.new()
 	l.text = label
-	l.custom_minimum_size.x = 200
+	l.custom_minimum_size = Vector2(260, 48)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(l)
 	var ob := OptionButton.new()
+	ob.custom_minimum_size.y = 48.0
 	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for opt in options:
 		ob.add_item(opt)

@@ -13,17 +13,99 @@ const MARGIN_TEXT := Color("#506574")
 const COL_LABELS := ["A", "B", "C", "D", "E", "F", "G", "H"]
 
 
+## GLES draws each antialiased primitive separately. Keep the tapered edges
+## but submit a continuous layer of coloured triangles in painter's order.
+class Ink extends RefCounted:
+	var vertices := PackedVector2Array()
+	var tints := PackedColorArray()
+	var indices := PackedInt32Array()
+
+	func paint(canvas: CanvasItem) -> void:
+		if not indices.is_empty():
+			RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, vertices, tints)
+
+	func _point(point: Vector2, tint: Color) -> void:
+		vertices.append(point)
+		tints.append(tint)
+
+	func _quad(a: int, b: int, c: int, d: int) -> void:
+		indices.append(a)
+		indices.append(b)
+		indices.append(c)
+		indices.append(a)
+		indices.append(c)
+		indices.append(d)
+
+	func _section(at: Vector2, normal: Vector2, tint: Color, width: float, connect_prev: bool) -> void:
+		var k := vertices.size()
+		var core := normal * maxf(0.05, width * 0.5 - 0.45)
+		var outer := normal * (width * 0.5 + 0.55)
+		var fade := Color(tint, 0)
+		_point(at - outer, fade)
+		_point(at - core, tint)
+		_point(at + core, tint)
+		_point(at + outer, fade)
+		if connect_prev:
+			for j in range(k, k + 3):
+				_quad(j - 4, j - 3, j + 1, j)
+
+	func line(a: Vector2, b: Vector2, tint: Color, width: float) -> void:
+		var normal := (a - b).orthogonal().normalized()
+		_section(a, normal, tint, width, false)
+		_section(b, normal, tint, width, true)
+
+	func path(points: PackedVector2Array, tint: Color, width: float) -> void:
+		if points.size() < 2:
+			return
+		var prev := (points[0] - points[1]).orthogonal().normalized()
+		for i in points.size():
+			var next := (points[i] - points[i + 1]).orthogonal().normalized() if i + 1 < points.size() else prev
+			var bisector := (next + prev).normalized()
+			_section(points[i], bisector / maxf(bisector.dot(next), 0.6), tint, width, i > 0)
+			prev = next
+
+	func arc(c: Vector2, r: float, start: float, end: float, steps: int, tint: Color, width: float) -> void:
+		for j in steps + 1:
+			var unit := Vector2.from_angle(lerpf(start, end, float(j) / float(steps)))
+			_section(c + unit * r, unit, tint, width, j > 0)
+
+	func disc(c: Vector2, r: float, tint: Color, bloom: bool = false) -> void:
+		var steps := clampi(ceili(r * 2.5), 12, 40)
+		var k := vertices.size()
+		_point(c, tint)
+		var fade := Color(tint, 0)
+		for i in steps + 1:
+			var unit := Vector2.from_angle(TAU * float(i) / float(steps))
+			var j := vertices.size()
+			_point(c + unit * (r - 0.5), fade if bloom else tint)
+			_point(c + unit * (r + 0.5), fade)
+			if i > 0:
+				indices.append(k)
+				indices.append(j - 2)
+				indices.append(j)
+				if not bloom:
+					_quad(j - 2, j - 1, j + 1, j)
+
+	func quad(points: PackedVector2Array, tint: Color) -> void:
+		var k := vertices.size()
+		for point in points:
+			_point(point, tint)
+		_quad(k, k + 1, k + 2, k + 3)
+
+
 static var _radial: GradientTexture2D
 static var _underlay: Texture2D
 
 static func radial_wash(canvas: CanvasItem, center: Vector2, radius: float, tint: Color) -> void:
 	if _radial == null:
 		var gradient := Gradient.new()
-		gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+		gradient.offsets = PackedFloat32Array([0.0, 0.32, 0.76, 1.0])
+		gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.78),
+			Color(1, 1, 1, 0.12), Color(1, 1, 1, 0.0)])
 		gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
 		_radial = GradientTexture2D.new()
-		_radial.width = 128
-		_radial.height = 128
+		_radial.width = 256
+		_radial.height = 256
 		_radial.gradient = gradient
 		_radial.fill = GradientTexture2D.FILL_RADIAL
 		_radial.fill_from = Vector2(0.5, 0.5)
@@ -42,7 +124,7 @@ static func city_underlay(canvas: CanvasItem, rect: Rect2) -> void:
 	if _underlay != null:
 		var tex_size := _underlay.get_size()
 		var crop := rect.size / maxf(rect.size.x / tex_size.x, rect.size.y / tex_size.y)
-		canvas.draw_texture_rect_region(_underlay, rect, Rect2((tex_size - crop) / 2, crop), Color(0.64, 0.69, 0.73, 0.35))
+		canvas.draw_texture_rect_region(_underlay, rect, Rect2((tex_size - crop) / 2, crop), Color(0.89, 0.81, 0.67, 0.44))
 
 
 static func survey_sheet(canvas: CanvasItem, rect: Rect2, mono_font: Font = null) -> void:
@@ -91,7 +173,7 @@ static func survey_sheet(canvas: CanvasItem, rect: Rect2, mono_font: Font = null
 			canvas.draw_string(mono_font, Vector2(rect.position.x + 8.0, ly), "%02d" % (r + 1), HORIZONTAL_ALIGNMENT_LEFT, 22.0, 10, MARGIN_TEXT)
 
 
-static func draw_dashed_polyline(canvas: CanvasItem, points: PackedVector2Array, color: Color, width: float, dash_len: float = 8.0, gap_len: float = 5.0) -> void:
+static func draw_dashed_polyline(canvas: Ink, points: PackedVector2Array, color: Color, width: float, dash_len: float = 8.0, gap_len: float = 5.0) -> void:
 	if canvas == null or points.size() < 2:
 		return
 	var cycle: float = maxf(dash_len + gap_len, 1.0)
@@ -105,18 +187,18 @@ static func draw_dashed_polyline(canvas: CanvasItem, points: PackedVector2Array,
 			continue
 		var dir: Vector2 = seg / seg_len
 		var pos: float = 0.0
-		while pos < seg_len:
+		while pos < seg_len - 0.0001:
 			var phase: float = fmod(accum + pos, cycle)
-			if phase < dash_len:
+			if phase < dash_len - 0.0001:
 				var end_pos: float = minf(seg_len, pos + (dash_len - phase))
-				canvas.draw_line(a + dir * pos, a + dir * end_pos, color, width, true)
+				canvas.line(a + dir * pos, a + dir * end_pos, color, width)
 				pos = end_pos
 			else:
-				pos = minf(seg_len, pos + (cycle - phase))
+				pos += maxf(0.0001, cycle - phase)
 		accum += seg_len
 
 
-static func draw_district_silhouette(canvas: CanvasItem, idx: int, center: Vector2, scale_r: float) -> void:
+static func draw_district_silhouette(canvas: Ink, idx: int, center: Vector2, scale_r: float) -> void:
 	if canvas == null or scale_r < 4.0:
 		return
 	var fill := Color(ROOF, 0.72)
@@ -144,34 +226,34 @@ static func draw_district_silhouette(canvas: CanvasItem, idx: int, center: Vecto
 		5: # Railway Overpass: twin switchhouse arches flanking the freight rail bridge
 			_draw_rot_box(canvas, center + Vector2(-r * 0.48, 0.0), Vector2(r * 0.42, r * 1.02), 0.14, fill, edge)
 			_draw_rot_box(canvas, center + Vector2(r * 0.48, 0.0), Vector2(r * 0.42, r * 1.02), 0.14, fill, edge)
-			canvas.draw_line(center + Vector2(-r * 0.85, -r * 0.18), center + Vector2(r * 0.85, -r * 0.18), edge, 1.2)
+			canvas.line(center + Vector2(-r * 0.85, -r * 0.18), center + Vector2(r * 0.85, -r * 0.18), edge, 1.2)
 		6: # Closed Market Square: covered octagonal hall + perimeter trading stalls
 			_draw_rot_box(canvas, center, Vector2(r * 1.15, r * 0.78), 0.08, fill, edge)
 			_draw_rot_box(canvas, center, Vector2(r * 0.55, r * 0.36), 0.08, Color(PAPER, 0.8), Color(WALL, 0.5))
 		7: # Factory Quarters: twin saw-tooth mill halls + brick smokestack
 			_draw_rot_box(canvas, center + Vector2(-r * 0.24, -r * 0.26), Vector2(r * 1.24, r * 0.46), 0.18, fill, edge)
 			_draw_rot_box(canvas, center + Vector2(r * 0.10, r * 0.36), Vector2(r * 1.05, r * 0.42), 0.18, fill, edge)
-			canvas.draw_circle(center + Vector2(r * 0.72, -r * 0.46), r * 0.25, fill)
-			canvas.draw_arc(center + Vector2(r * 0.72, -r * 0.46), r * 0.25, 0.0, TAU, 16, edge, 1.0, true)
+			canvas.disc(center + Vector2(r * 0.72, -r * 0.46), r * 0.25, fill)
+			canvas.arc(center + Vector2(r * 0.72, -r * 0.46), r * 0.25, 0.0, TAU, 16, edge, 1.0)
 		8: # Substation Approach: HV transformer yard & insulator busbars
 			_draw_rot_box(canvas, center, Vector2(r * 1.32, r * 0.88), 0.0, fill, edge)
 			for gx: float in [-0.4, 0.0, 0.4]:
-				canvas.draw_line(center + Vector2(gx * r, -r * 0.44), center + Vector2(gx * r, r * 0.44), Color(WALL, 0.48), 1.0)
-				canvas.draw_circle(center + Vector2(gx * r, 0.0), r * 0.12, edge)
+				canvas.line(center + Vector2(gx * r, -r * 0.44), center + Vector2(gx * r, r * 0.44), Color(WALL, 0.48), 1.0)
+				canvas.disc(center + Vector2(gx * r, 0.0), r * 0.12, edge)
 		9: # Central Avenue: twin grand boulevards + central fountain rotary
 			_draw_rot_box(canvas, center + Vector2(-r * 0.55, -r * 0.35), Vector2(r * 0.68, r * 0.40), 0.0, fill, edge)
 			_draw_rot_box(canvas, center + Vector2(r * 0.55, r * 0.35), Vector2(r * 0.68, r * 0.40), 0.0, fill, edge)
-			canvas.draw_arc(center, r * 0.40, 0.0, TAU, 16, edge, 1.1, true)
+			canvas.arc(center, r * 0.40, 0.0, TAU, 16, edge, 1.1)
 		10: # Last Streetlight Square: central turbine hall + twin cooling towers
 			_draw_rot_box(canvas, center + Vector2(-r * 0.25, 0.28 * r), Vector2(r * 1.35, r * 0.60), -0.10, fill, edge)
 			for tx: float in [-0.36, 0.36]:
 				var tc := center + Vector2(tx * r * 1.2, -r * 0.48)
-				canvas.draw_circle(tc, r * 0.34, fill)
-				canvas.draw_arc(tc, r * 0.34, 0.0, TAU, 18, edge, 1.1, true)
-				canvas.draw_arc(tc, r * 0.16, 0.0, TAU, 14, Color(WALL, 0.4), 1.0, true)
+				canvas.disc(tc, r * 0.34, fill)
+				canvas.arc(tc, r * 0.34, 0.0, TAU, 18, edge, 1.1)
+				canvas.arc(tc, r * 0.16, 0.0, TAU, 14, Color(WALL, 0.4), 1.0)
 
 
-static func _draw_rot_box(canvas: CanvasItem, center: Vector2, size: Vector2, angle: float, fill: Color, edge: Color) -> void:
+static func _draw_rot_box(canvas: Ink, center: Vector2, size: Vector2, angle: float, fill: Color, edge: Color) -> void:
 	var h := size * 0.5
 	var corners := PackedVector2Array([
 		center + Vector2(-h.x, -h.y).rotated(angle),
@@ -179,14 +261,16 @@ static func _draw_rot_box(canvas: CanvasItem, center: Vector2, size: Vector2, an
 		center + Vector2(h.x, h.y).rotated(angle),
 		center + Vector2(-h.x, h.y).rotated(angle),
 	])
-	canvas.draw_colored_polygon(corners, fill)
+	canvas.quad(corners, fill)
 	var closed := PackedVector2Array([corners[0], corners[1], corners[2], corners[3], corners[0]])
-	canvas.draw_polyline(closed, edge, 1.0, true)
+	canvas.path(closed, edge, 1.0)
 
 
 static func draw_block(canvas: CanvasItem, center: Vector2, span: float, angle: float) -> void:
 	# Kept only for API compatibility if external tools call draw_block directly.
-	_draw_rot_box(canvas, center, Vector2(span * 1.5, span * 0.8), angle, ROOF, WALL)
+	var layer := Ink.new()
+	_draw_rot_box(layer, center, Vector2(span * 1.5, span * 0.8), angle, ROOF, WALL)
+	layer.paint(canvas)
 
 
 static func draw_organic_city_map(

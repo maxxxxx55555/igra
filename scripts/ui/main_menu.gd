@@ -36,7 +36,10 @@ func _ready() -> void:
 	resized.connect(_layout_menu)
 	_connect(vb, "Continue", func() -> void:
 		# continue_game() поднимает состояние автолоадов; сцену открываем сами.
+		# game_started is synchronous and also fires for a zero-second save.
+		TutorialSystem.resuming = true
 		GameManager.continue_game()
+		TutorialSystem.resuming = false
 		if GameManager.is_playing():
 			Routes.goto(Routes.GAME))
 	_connect(vb, "Play", _on_play_pressed)

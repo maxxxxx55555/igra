@@ -3,8 +3,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-uniform vec4 panel_color : source_color = vec4(0.078, 0.106, 0.141, 0.96);
-uniform vec4 border_color : source_color = vec4(0.165, 0.200, 0.251, 1.0);
+uniform vec4 panel_color : source_color = vec4(0.063, 0.086, 0.118, 0.96);
+uniform vec4 border_color : source_color = vec4(0.149, 0.192, 0.243, 1.0);
 uniform vec4 brass : source_color = vec4(0.851, 0.608, 0.220, 1.0);
 uniform vec2 rect_px = vec2(256.0, 128.0);
 uniform float chamfer_px : hint_range(0.0, 32.0) = 5.0;
@@ -39,14 +39,15 @@ void fragment() {
         vec2 disc = uv - vec2(0.5);
         float radius = length(disc);
         float edge_px = (0.5 - radius) * min(size_px.x, size_px.y);
-        if (edge_px < -0.5) { discard; }
-        float rim = 1.0 - smoothstep(0.55, 1.8, edge_px);
+        float aa = max(0.40, 0.65 * fwidth(edge_px));
+        float rim = 1.0 - smoothstep(1.2 - aa, 1.2 + aa, edge_px);
         float light = clamp(0.70 - disc.x * 0.43 - disc.y * 0.70, 0.28, 1.0);
         float glass_gain = mix(1.08, 0.88, uv.y) * (1.0 - 0.26 * smoothstep(0.25, 0.48, radius));
         vec3 ink = COLOR.rgb * glass_gain;
-        float range_ring = 1.0 - smoothstep(0.0, 0.006, abs(radius - 0.25));
+        float distance_px = abs(radius - 0.25) * min(size_px.x, size_px.y);
+        float range_ring = 1.0 - smoothstep(0.0, 0.5 + aa, distance_px);
         ink = mix(ink, brass.rgb, range_ring * 0.14);
-        COLOR = vec4(mix(ink, brass.rgb * light, rim * 0.90), COLOR.a * smoothstep(-0.5, 0.6, edge_px));
+        COLOR = vec4(mix(ink, brass.rgb * light, rim * 0.90), COLOR.a * smoothstep(-aa, aa, edge_px));
     } else {
         vec2 edge = min(local_px, size_px - local_px) - frame_inset;
         float depth = min(min(edge.x, edge.y), (edge.x + edge.y - chamfer_px) * 0.7071);
@@ -66,7 +67,12 @@ void fragment() {
         // One restrained brushed top lip, with a darker recessed line beneath it.
         float top = local_px.y - frame_inset - border_px;
         float glint = 1.0 - smoothstep(0.25, 1.1, abs(top - 1.0));
-        face = mix(face, brass.rgb, glint * (0.12 + 0.09 * tooth));
+        // Light breaks to the left of centre, as on the menu window.
+        float lamp_x = 1.0 - smoothstep(0.01, 0.42, abs(uv.x - 0.26));
+        float brushed = grain(floor(local_px * vec2(0.075, 1.0)));
+        vec3 wire = mix(brass.rgb, vec3(0.949, 0.788, 0.467), lamp_x);
+        float filament = glint * (0.10 + 0.09 * tooth + 0.13 * brushed + 0.27 * lamp_x);
+        face = mix(face, wire, filament * (0.32 + 0.68 * header_warmth));
         face *= 1.0 - 0.18 * (1.0 - smoothstep(0.3, 1.45, abs(depth - border_px - 2.0)));
         vec2 slot = edge - 4.0;
         float arms = min(max(abs(slot.y), slot.x - 14.0), max(abs(slot.x), slot.y - 14.0));

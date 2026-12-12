@@ -1,8 +1,8 @@
 extends CanvasLayer
 
-const BAR_W: float = 174.0
+const BAR_W: float = 190.0
 const BAR_H: float = 3.0
-const BAR_ROW_PITCH: float = 25.0
+const BAR_ROW_PITCH: float = 30.0
 const BAR_ROW_TOP: float = 21.0
 ## The flashlight charge is eight segments (ART_UI_STYLE: "segmented scale"); the other rows are slim bars that show while they matter.
 const _PIPS: int = 8
@@ -10,7 +10,7 @@ const _ROWS: int = 5
 ## The crosshair and the ammo counter fade this long after the last shot, hit or aim; the touch controls rest at this alpha (the joystick
 ## ring in virtual_joystick.gd rests at the same one) and wake to full on a press.
 const _COMBAT_HOLD_SEC: float = 5.0
-const _TOUCH_REST: float = 0.92
+const _TOUCH_REST: float = 0.78
 const _FADE := preload("res://scripts/ui/hud_fade.gd")
 const _NOISE_SHOWN: float = 0.34
 const _VIS_SHOWN: float = 0.15
@@ -236,7 +236,7 @@ func _ready() -> void:
 	if has_touch_ui():
 		_apply_touch_arc_layout()
 	Ref3HudDirector.deduplicate_joystick(self, get_viewport().get_visible_rect().size, _safe_area_inset)
-	Ref3HudDirector.arrange_ref3_stat_bars(self, get_viewport().get_visible_rect().size, _safe_area_inset, has_touch_ui())
+	_layout_status()
 	_style_ref3_notice_card()
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	EventBus.game_state_changed.connect(_on_game_state)
@@ -313,16 +313,30 @@ const _STATUS_ICON_SIZE: float = 32.0
 var _status_row: HBoxContainer = null
 var _status_icons: Dictionary = {}  # {int: Control}
 
-## The warmth line rides on the battery caption's line, right-aligned to the bar: under the panel it floated alone and the touch Map button covered it.
+## Keep all six rows in one coordinate system, including after rotating or
+## changing the touch scale. Debuff icons have a separate lane on the right.
+func _layout_status() -> void:
+	var stack: Control = $TopLeft
+	stack.position = Vector2(40.0 + _safe_area_inset.x, 16.0 + _safe_area_inset.y)
+	stack.size = Vector2(BAR_W, BAR_ROW_PITCH * _ROWS)
+	var backing := get_node_or_null("StatusBacking") as Control
+	if backing != null:
+		backing.position = stack.position - Vector2(30, 8)
+		backing.size = stack.size + Vector2(42, 16)
+	if is_instance_valid(_status_row):
+		_status_row.position = stack.position + Vector2(BAR_W + 24.0, 0.0)
+	for label: Label in stack.find_children("*", "Label", true, false):
+		label.add_theme_constant_override("outline_size", 0)
+		label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+
+
 func _setup_thermal_comfort() -> void:
 	var badge: Label = preload("res://scripts/ui/hud_thermal_badge.gd").new()
 	badge.name = "ThermalComfort"
-	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	badge.position = _bat_caption.position
-	badge.size = _bat_caption.size
-	badge.add_theme_font_size_override("font_size", 11)
-	_bat_caption.size.x = 80.0
+	badge.position = Vector2(0, 71 - BAR_ROW_TOP)
+	badge.size = Vector2(BAR_W - 20, 18)
 	$TopLeft/Bat.add_child(badge)
+
 
 func _setup_status_row() -> void:
 	_status_row = HBoxContainer.new()
@@ -514,7 +528,7 @@ func _poll_noise_visibility() -> void:
 	_vis_shown = move_toward(_vis_shown, clampf(vis, 0.0, 1.0), GLIDE_PER_TICK)
 	vis = _vis_shown
 	if noise_fill:
-		noise_fill.offset_right = noise * BAR_W
+		noise_fill.size.x = noise * BAR_W
 		noise_fill.color = _pick_noise_color(noise)
 	if _vis_gauge != null and is_instance_valid(_vis_gauge):
 		_vis_gauge.ratio = vis  # slate calm -> amber alert -> muted rust in a chase
@@ -797,11 +811,7 @@ func _setup_visibility_gauge() -> void:
 	_vis_gauge.name = "VisibilityGauge"
 	_vis_gauge.custom_minimum_size = Vector2(_VIS_GAUGE_W, 18.0)
 	_vis_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_vis_gauge.offset_left = 0.0
-	_vis_gauge.offset_right = _VIS_GAUGE_W
-	var top: float = BAR_ROW_PITCH + BAR_ROW_TOP  # row 1, same grid as the caption
-	_vis_gauge.offset_top = top
-	_vis_gauge.offset_bottom = top + 18.0
+	_vis_gauge.position = Vector2(BAR_W - _VIS_GAUGE_W, 27.0)
 	parent.add_child(_vis_gauge)
 
 func has_touch_ui() -> bool:
@@ -899,7 +909,7 @@ func _on_viewport_resized() -> void:
 	if has_touch_ui():
 		_apply_touch_arc_layout()
 	Ref3HudDirector.deduplicate_joystick(self, vp, _safe_area_inset)
-	Ref3HudDirector.arrange_ref3_stat_bars(self, vp, _safe_area_inset, has_touch_ui())
+	_layout_status()
 	if _TOUCH_LAYOUT.is_mobile():
 		_apply_mobile_metrics()
 
@@ -914,7 +924,7 @@ func _apply_mobile_metrics() -> void:
 		var baseline: int = control.get_meta(&"hud_font_base", control.get_theme_font_size("font_size"))
 		control.set_meta(&"hud_font_base", baseline)
 		control.add_theme_font_size_override("font_size", maxi(baseline, ceili(12.0 / (ratio * factor))))
-	var target := Vector2.ONE * maxf(56.0, ceilf(56.0 / ratio))
+	var target := Vector2.ONE * maxf(UiScale.min_touch(), maxf(56.0, ceilf(56.0 / ratio)))
 	var pause_button := $BtnPause as Button
 	pause_button.custom_minimum_size = target
 	pause_button.offset_right = -16.0 - _safe_area_inset.z
@@ -985,8 +995,7 @@ func _apply_touch_arc_layout() -> void:
 	_place_ammo_above_arc(vp)
 	_tidy_touch_captions()
 	Ref3HudDirector.deduplicate_joystick(self, vp, _safe_area_inset)
-	Ref3HudDirector.arrange_ref3_stat_bars(self, vp, _safe_area_inset, true)
-	_style_ref3_touch_buttons()
+	_layout_status()
 
 ## Wave 3: the AAA plates and icons replace the flat style boxes, so the
 ## buttons have one border, one icon and no text stub (the localized .text
@@ -1007,6 +1016,7 @@ func _exit_tree() -> void:
 func _place_map_button_in_arc() -> void:
 	var btn := get_node_or_null("MapButton") as Button
 	if btn != null:
+		btn.position = UiScale.log_map_row(get_viewport().get_visible_rect().size) + Vector2(UiScale.min_touch() * 1.5 + 8.0, 0.0)
 		btn.hide()
 
 
@@ -1016,7 +1026,7 @@ func _place_ammo_above_arc(vp: Vector2) -> void:
 		return
 	var rects: Dictionary = _pubg_layout_report.get("rects", {})
 	var top: float = vp.y
-	for button_name: String in ["BtnInteract", "BtnJump", "BtnMelee", "BtnDodge"]:
+	for button_name: String in ["BtnSprint", "BtnStealth", "BtnInteract", "BtnJump", "BtnMelee", "BtnDodge"]:
 		if rects.has(button_name):
 			top = minf(top, (rects[button_name] as Rect2).position.y)
 	var h: float = ammo.offset_bottom - ammo.offset_top
@@ -1035,18 +1045,18 @@ func _tidy_touch_captions() -> void:
 		if button != null and not button.text.is_empty():
 			button.add_theme_font_size_override("font_size", 13)
 			button.clip_text = true
-			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			button.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	for button_name: String in ["BtnStrobe", "BtnWheel", "BtnInventory", "BtnWorkbench"]:
 		var button := find_child(button_name, true, false) as Button
 		if button != null and not button.text.is_empty():
 			button.add_theme_font_size_override("font_size", 12)
 			button.clip_text = true
-			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			button.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	var map_button := get_node_or_null("MapButton") as Button
 	if map_button != null and not map_button.text.is_empty():
 		map_button.add_theme_font_size_override("font_size", 14)
 		map_button.clip_text = true
-		map_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		map_button.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 
 
 func _one_handed() -> bool:
@@ -1059,6 +1069,7 @@ func _install_joystick() -> void:
 	var ring := get_node_or_null("BottomLeft/JoystickRing") as Control
 	if ring == null or ring.get_script() != null or ring.has_node("JoystickInput"):
 		return
+	ring.custom_minimum_size = Vector2.ZERO
 	var js: Script = load("res://scripts/ui/virtual_joystick.gd")
 	if js == null:
 		return
@@ -1097,7 +1108,6 @@ func _add_status_backing() -> void:
 	backing.add_theme_stylebox_override("panel", UnslopVisualTheme.make_glass_panel())
 	UnslopThemeStyler.glass_surface(backing, Color("#161e25", 0.90), 0.22)
 	backing.position = Vector2(8.0, 8.0)
-	backing.size = Vector2(232.0, 62.0)  # tight to Battery + Visibility only: no empty lower panel, no clipped icon
 	add_child(backing)
 	move_child(backing, top_left.get_index())
 
@@ -1174,13 +1184,13 @@ func _add_captions() -> void:
 		var lbl := Label.new()
 		lbl.text = d[0]
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lbl.add_theme_color_override("font_color", Color(0.541176, 0.541176, 0.521569))
+		lbl.add_theme_color_override("font_color", UnslopThemeStyler.MUTED)
 		lbl.add_theme_font_size_override("font_size", 12)
 		lbl.add_theme_color_override("font_outline_color", outline_col)
 		lbl.add_theme_constant_override("outline_size", 2)
 		d[1].add_child(lbl)
 		var cap_h: float = maxf(lbl.get_combined_minimum_size().y, 16.0)
-		lbl.size = Vector2(BAR_W, cap_h)
+		lbl.size = Vector2(BAR_W - 48.0, cap_h)
 		lbl.position = Vector2(0, -cap_h - 2.0)
 		var bar: Control = d[1]
 		bar.position.y = float(row) * (BAR_ROW_PITCH)
@@ -1203,48 +1213,28 @@ func _add_captions() -> void:
 			3: _hp_caption = lbl
 			4: _stam_caption = lbl
 	for val: Label in [hp_val, stam_val, bat_val]:
-		val.offset_left = BAR_W - 38.0
-		val.offset_right = BAR_W
-		val.offset_top = (BAR_H - 24.0) * 0.5
-		val.offset_bottom = val.offset_top + 24.0
+		val.position = Vector2(BAR_W - 44.0, -BAR_ROW_TOP)
+		val.size = Vector2(44, 18)
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		val.add_theme_font_size_override("font_size", 11)
-	_layout_extra_rows(1)
-	var tl: Control = $TopLeft
-	tl.offset_bottom = tl.offset_top + BAR_ROW_TOP + float(_ROWS) * BAR_ROW_PITCH
+		val.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		val.add_theme_font_size_override("font_size", 12)
+	_layout_extra_rows()
 
-## Visibility and noise take the rows after the battery, on the grid of the rows around them: the two that show most often sit together, and
-## the health and stamina rows, which show only when hurt or spent, come last (docs/HUD_PLAN.md rows 1 to 5).
-func _layout_extra_rows(start_row: int) -> void:
-	var rows := [
-		[vis_caption, vis_fill, get_node_or_null("TopLeft/VisibilityT")],
-		[noise_caption, noise_fill, get_node_or_null("TopLeft/NoiseT")],
-	]
-	var row := start_row
-	for r in rows:
-		var caption: Control = r[0]
+
+func _layout_extra_rows() -> void:
+	for caption: Label in [vis_caption, noise_caption]:
 		if caption == null:
 			continue
-		var top := float(row) * BAR_ROW_PITCH + BAR_ROW_TOP
-		# Keep captions and bars on the same readable row grid.
 		caption.add_theme_font_size_override("font_size", 12)
-		caption.add_theme_color_override("font_color", Color(0.541176, 0.541176, 0.521569))
-		var cap_h: float = maxf(caption.get_combined_minimum_size().y, 16.0)
-		caption.offset_left = 0.0
-		caption.offset_right = BAR_W
-		caption.offset_top = top - cap_h - 2.0
-		caption.offset_bottom = top - 2.0
-		for bar in [r[2], r[1]]:
-			var c: Control = bar
-			if c == null:
-				continue
-			c.offset_left = 0.0
-			c.offset_top = top
-			c.offset_bottom = top + BAR_H
-		var track: Control = r[2]
-		if track != null:
-			track.offset_right = BAR_W
-		row += 1
+		caption.add_theme_color_override("font_color", UnslopThemeStyler.MUTED)
+		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		caption.position = Vector2(0.0, 27.0 if caption == vis_caption else 46.0)
+		caption.size = Vector2(BAR_W - _VIS_GAUGE_W - 8.0, 18.0)
+	for bar: ColorRect in [get_node_or_null("TopLeft/NoiseT"), noise_fill]:
+		if bar != null:
+			bar.position = Vector2(0, 65)
+			bar.size = Vector2(0.0 if bar == noise_fill else BAR_W, BAR_H)
+
 
 ## Whole segments: a charge of 0.31 lights three of eight.
 func _pip_fill(ratio: float) -> float:
@@ -2484,19 +2474,6 @@ func _style_ref3_notice_card() -> void:
 		notice.add_theme_color_override("font_color", Ref3HudDirector.COL_AMBER)
 		notice.add_theme_constant_override("outline_size", 0)
 		notice.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-
-
-func _style_ref3_touch_buttons() -> void:
-	for nm: String in ["BtnAttack", "BtnSprint", "BtnStealth", "BtnInteract", "BtnJump", "BtnFlash",
-			"BtnStrobe", "BtnWheel", "BtnReload", "BtnMelee", "BtnUV", "BtnDodge", "BtnInventory", "BtnWorkbench", "MapButton"]:
-		var b := find_child(nm, true, false) as Button
-		if b == null:
-			continue
-		var primary: bool = nm == "BtnAttack" or nm == "BtnInteract"
-		var size: float = 72.0 if nm == "BtnInteract" else (56.0 if nm in ["BtnFlash", "BtnSprint", "BtnStealth"] else UiScale.min_touch())
-		b.custom_minimum_size = Vector2(size, size)
-		for st: StringName in [&"normal", &"hover", &"pressed", &"focus", &"disabled"]:
-			b.add_theme_stylebox_override(st, Ref3HudDirector.make_ref3_touch_button_style(st == &"pressed", primary))
 
 
 func _show_notice(msg: String) -> void:

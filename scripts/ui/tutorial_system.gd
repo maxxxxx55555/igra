@@ -97,6 +97,7 @@ const STEPS: Array = [
 
 var _current_step: int = 0
 var _hint_panel: Control = null
+var resuming := false
 var _step_timer: float = 0.0
 var _completed_steps: Array = []
 var _tutorial_active: bool = false
@@ -131,7 +132,7 @@ func _build_ui() -> void:
 	# anchors/offsets, so this zero-size panel sat at (0,0) and the hint box
 	# collapsed onto the HUD's HP/stamina/battery bars (seen in every
 	# docs/stills/tzverify frame). set_anchors_preset() actually lays it out.
-	_hint_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hint_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var bg := PanelContainer.new()
@@ -142,7 +143,8 @@ func _build_ui() -> void:
 	bg.offset_right = 250.0
 	bg.offset_top = -200.0
 	bg.offset_bottom = -80.0
-	bg.add_theme_stylebox_override("panel", _make_stylebox())
+	bg.theme = CraftThemeBridge.build()
+	bg.add_theme_stylebox_override("panel", UnslopThemeStyler.finish_box(_make_stylebox(), UnslopThemeStyler.Finish.CARD))
 	_hint_panel.add_child(bg)
 
 	# PanelContainer stacks every direct child on top of each other - the
@@ -152,6 +154,8 @@ func _build_ui() -> void:
 
 	var lbl := Label.new()
 	lbl.name = "HintText"
+	lbl.add_theme_color_override("font_color", UnslopThemeStyler.INK)
+	lbl.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -185,13 +189,14 @@ func _place_hint() -> void:
 	box.custom_minimum_size = Vector2(width, 120.0)
 	box.offset_left = -width * 0.5
 	box.offset_right = width * 0.5
-	var clearance := 96.0
+	var inset := UiScale.insets(vp)
+	var clearance := inset.w + (172.0 if preload("res://scripts/ui/hud_touch_layout.gd").is_mobile() else 96.0)
 	var bag := get_tree().root.find_child("BtnInventory", true, false) as Control
 	if bag != null and bag.is_visible_in_tree():
 		var bag_top: float = bag.get_global_rect().position.y
-		clearance = maxf(96.0, vp.y - bag_top + 36.0)
+		clearance = maxf(clearance, vp.y - bag_top + 36.0)
 	box.offset_bottom = -clearance
-	box.offset_top = -clearance - 120.0
+	box.offset_top = -clearance - maxf(120.0, box.get_combined_minimum_size().y)
 
 func _make_stylebox() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -221,8 +226,16 @@ func _save_progress() -> void:
 	if f:
 		f.store_string(JSON.stringify({"completed": _completed_steps}))
 
+func _can_present() -> bool:
+	# Onboarding owns the pause while its cards are visible. The menu also
+	# starts a run before the new scene (and its touch controls) exists.
+	return not get_tree().paused and not UIManager.is_hud_blocked() \
+		and get_tree().get_first_node_in_group(&"player") != null
+
 func _on_game_started() -> void:
-	if _is_tutorial_complete():
+	_tutorial_active = false
+	_hint_panel.hide()
+	if resuming or _is_tutorial_complete():
 		return
 	_tutorial_active = true
 	_current_step = 0
@@ -235,6 +248,8 @@ func _set_hint_text() -> void:
 		lbl.text = tr(STEPS[_current_step]["text_key"])
 
 func _show_step() -> void:
+	if not _tutorial_active:
+		return
 	if _current_step >= STEPS.size():
 		_complete_tutorial()
 		return
@@ -255,7 +270,7 @@ func _show_step() -> void:
 	_set_hint_text()
 
 	_place_hint()
-	_hint_panel.visible = true
+	_hint_panel.visible = _can_present()
 	_waiting_for_action = step["trigger"] != "auto"
 
 	if step["trigger"] == "auto":
@@ -319,8 +334,15 @@ func _complete_step() -> void:
 func _process(delta: float) -> void:
 	if not _tutorial_active or _current_step >= STEPS.size():
 		return
+	var can_present := _can_present()
+	if can_present != _hint_panel.visible:
+		_hint_panel.visible = can_present
+		if can_present:
+			_place_hint.call_deferred()
+	if get_tree().paused or not GameManager.is_playing():
+		return
 	var step = STEPS[_current_step]
-	if step["trigger"] == "auto" and _step_timer > 0.0:
+	if can_present and step["trigger"] == "auto" and _step_timer > 0.0:
 		_step_timer -= delta
 		if _step_timer <= 0.0:
 			_complete_step()

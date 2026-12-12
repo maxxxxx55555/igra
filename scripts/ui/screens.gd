@@ -1,7 +1,6 @@
 extends CanvasLayer
 
 const _SHOP_LAYOUT := preload("res://scripts/ui/shop_layout.gd")
-const _CHROME := preload("res://scripts/ui/screen_chrome.gd")
 
 const UI_MANAGER_IDS: Dictionary = {}
 
@@ -24,21 +23,25 @@ const SCREEN_LIST: Array[String] = [
 	"Weather", "PuzzleCables", "Radio",
 	"StoryScene", "FinalNight", "PowerGrid", "Events",
 ]
-const BRASS: Color = Color(0.788, 0.635, 0.290)
-const BRASS_DIM: Color = Color(0.541, 0.451, 0.220)
-const STEEL_TEXT: Color = Color(0.541176, 0.541176, 0.521569)
-const BONE_TEXT: Color = Color(0.847059, 0.835294, 0.8)
-const EMPER: Color = Color(0.752941, 0.223529, 0.168627)
-const STAMINA_GREEN: Color = Color(0.373, 0.541, 0.306)
-const PANEL_COLOR: Color = Color(0.0588235, 0.0745098, 0.0784314, 0.74)
-const PANEL_EDGE: Color = Color(0.352941, 0.290196, 0.164706)
+const BRASS: Color = ThemeProvider.COLOR_AMBER
+const BRASS_DIM: Color = ThemeProvider.COLOR_AMBER_DIM
+const STEEL_TEXT: Color = ThemeProvider.COLOR_TEXT_DIM
+const BONE_TEXT: Color = ThemeProvider.COLOR_TEXT
+const EMPER: Color = ThemeProvider.COLOR_DANGER
+const STAMINA_GREEN: Color = UnslopThemeStyler.EMERALD
+const PANEL_COLOR: Color = Color(ThemeProvider.COLOR_BG_PANEL, 0.74)
+const PANEL_EDGE: Color = ThemeProvider.COLOR_BORDER
 const INSET_FILL: Color = ThemeProvider.COLOR_BG_PANEL2
-const OUTLINE_COLOR: Color = Color(0.0235294, 0.0588235, 0.0745098, 1.0)
+const OUTLINE_COLOR: Color = ThemeProvider.COLOR_BG_DARK
 const SHADOW_COLOR: Color = Color(0.0, 0.0, 0.0, 0.5)
 var _active_screen: String = ""
 var _screen_data: Dictionary = {}
 
+var _return_to_pause := false
+var _opening: Tween
+
 func _ready() -> void:
+	add_to_group(&"screens")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 25
 	_build_menu_bg()
@@ -112,13 +115,13 @@ func _build_screen(screen_name: String) -> void:
 	card.visible = false
 	add_child(card)
 	var border := ColorRect.new()
-	border.color = BRASS
+	border.color = Color.TRANSPARENT
 	border.size = Vector2(card_w + 4, card_h + 4)
 	border.position = Vector2(-2, -2)
 	border.mouse_filter = Control.MOUSE_FILTER_PASS
 	card.add_child(border)
 	var inner := ColorRect.new()
-	inner.color = PANEL_COLOR
+	inner.color = Color.TRANSPARENT
 	# the panel fills the card inside an even 2 px brass frame (at 1 px in, 2 px short, the frame was 1 px on two sides and 5 on the others)
 	inner.size = Vector2(card_w, card_h)
 	inner.position = Vector2(2, 2)
@@ -130,8 +133,7 @@ func _build_screen(screen_name: String) -> void:
 	header_line.size = Vector2(card_w - 4, 2)
 	header_line.position = Vector2(2, 46)
 	card.add_child(header_line)
-	if screen_name != "Shop":
-		_CHROME.apply(card, border, header_line)
+	header_line.hide()
 	var title_lbl := Label.new()
 	title_lbl.name = "Title"
 	title_lbl.size = Vector2(card_w - 40, 36)
@@ -141,11 +143,10 @@ func _build_screen(screen_name: String) -> void:
 	title_lbl.add_theme_font_override("font", ThemeProvider.heading_font())
 	_apply_outline(title_lbl)
 	card.add_child(title_lbl)
-	if screen_name == "Shop":
-		border.hide()
-		header_line.hide()
-		underlay.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
-		UnslopThemeStyler.UIWindowFrame.apply(card, title_lbl)
+	underlay.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
+	card.theme = CraftThemeBridge.build()
+	card.pivot_offset = card.size * 0.5
+	UnslopThemeStyler.UIWindowFrame.apply(card, title_lbl)
 	var content := ColorRect.new()
 	content.color = Color(0, 0, 0, 0)
 	content.size = Vector2(card_w - 40, card_h - 100)
@@ -156,7 +157,7 @@ func _build_screen(screen_name: String) -> void:
 	var exempt_close := ["MainMenu", "Loading", "Death", "Victory", "Saves", "ControlsTouch", "Weather", "StoryScene", "FinalNight"]
 	var close_btn: Button = null
 	if not screen_name in exempt_close:
-		close_btn = _make_btn(LocalizationManager.t("SCR_ZAKRYT"), Vector2(card_w / 2.0 - 80, card_h - 46), Vector2(160, 36))
+		close_btn = _make_btn(LocalizationManager.t("SCR_ZAKRYT"), Vector2(card_w / 2.0 - 80, card_h - 58), Vector2(160, 48))
 		close_btn.pressed.connect(_on_close)
 		card.add_child(close_btn)
 	_screen_data[screen_name] = {
@@ -226,7 +227,7 @@ func _setup_btn_hover(btn: Button) -> void:
 		t.tween_property(btn, "scale", Vector2(1.0, 1.0), 0.04)
 	)
 
-func show_screen(screen_name: String) -> void:
+func show_screen(screen_name: String, from_pause: bool = false) -> void:
 	# Экраны, отданные UIManager, открываем у него, а не строим второй раз.
 	if OWNED_BY_UI_MANAGER.has(screen_name):
 		var id: StringName = UI_MANAGER_IDS.get(screen_name, &"")
@@ -237,6 +238,7 @@ func show_screen(screen_name: String) -> void:
 		hide_all()
 		return
 	_hide_cards()
+	_return_to_pause = from_pause or _return_to_pause
 	_active_screen = screen_name
 	if not is_in_group(&"modal_screens"):
 		add_to_group(&"modal_screens")
@@ -252,15 +254,14 @@ func show_screen(screen_name: String) -> void:
 		_SHOP_LAYOUT.fit(d, get_viewport().get_visible_rect().size)
 	d.underlay.visible = true
 	d.card.visible = true
-	d.underlay.modulate = Color(1, 1, 1, 0)
-	d.card.scale = Vector2(0.96, 0.96)
-	d.card.modulate = Color(1, 1, 1, 0)
-	var tween := create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(d.underlay, "modulate:a", 1.0 if screen_name == "Shop" else 0.5, 0.18)
-	tween.tween_property(d.card, "modulate:a", 1.0, 0.18)
-	tween.tween_property(d.card, "scale", Vector2(1.0, 1.0), 0.18)
-	tween.play()
+	d.underlay.modulate = Color.WHITE
+	d.card.modulate = Color.WHITE
+	d.card.scale = Vector2.ONE
+	if not SettingsManager.get_setting("reduce_ui_motion", false):
+		_opening = create_tween().set_parallel().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		_opening.tween_property(d.underlay, "modulate:a", 1.0, 0.16).from(0.0)
+		_opening.tween_property(d.card, "modulate:a", 1.0, 0.16).from(0.0)
+		_opening.tween_property(d.card, "scale", Vector2.ONE, 0.16).from(Vector2(0.98, 0.98))
 	_populate_screen(screen_name)
 	if screen_name == "Shop" and not d.card.has_meta(&"_sodium_styled"):
 		d.card.set_meta(&"_sodium_styled", true)
@@ -282,10 +283,16 @@ func hide_all() -> void:
 	_active_screen = ""
 	if was_open:
 		remove_from_group(&"modal_screens")
-		UIManager.restore_hud()
+		if _return_to_pause and GameManager.is_paused():
+			UIManager.open(&"pause")
+		else:
+			UIManager.restore_hud()
+	_return_to_pause = false
 	EventBus.ui_screen_closed.emit("all")
 
 func _hide_cards() -> void:
+	if _opening != null and _opening.is_valid():
+		_opening.kill()
 	var bg_node := find_child("MenuBG", true, false) as ColorRect
 	if bg_node:
 		bg_node.visible = false
@@ -308,6 +315,7 @@ func _populate_screen(screen_name: String) -> void:
 			child.queue_free()
 	if content:
 		for c in content.get_children():
+			content.remove_child(c)
 			c.queue_free()
 	match screen_name:
 		"Loading":
@@ -974,7 +982,7 @@ func build_Events(content: ColorRect, card: ColorRect, cw: float, ch: float) -> 
 ## restore footer, and the close button below the card.
 const SHOP_TOP := 8.0
 const SHOP_CLOSE_ZONE := 12.0
-const SHOP_ROW := 240.0
+const SHOP_ROW := _SHOP_LAYOUT.ROW
 ## Owner canon 2026-12-10: gunmetal terminal chrome, brass edges, emerald owned.
 const SHOP_VOID := UnslopThemeStyler.COAL
 const SHOP_PANEL := UnslopThemeStyler.SLATE
@@ -1000,16 +1008,13 @@ const SHOP_FALLBACK_PRICE: Dictionary = {
 }
 
 func _populate_shop(content: ColorRect, card: ColorRect) -> void:
-	if is_instance_valid(_shop_coin_header):
-		card.remove_child(_shop_coin_header)
-		_shop_coin_header.queue_free()
 	var header := Label.new()
 	header.text = LocalizationManager.t("SCR_MONETY_0")
 	header.name = "ShopCoinHeader"
 	_shop_coin_header = header
-	card.add_child(header)
+	content.add_child(header)
 	header.size = Vector2(card.size.x * 0.44, 34)
-	header.position = Vector2(card.size.x * 0.56 - 24.0, 14.0)
+	header.position = Vector2(card.size.x * 0.56 - 24.0, 14.0) - content.position
 	header.theme_type_variation = &"MonoLabel"
 	header.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
 	header.add_theme_font_size_override("font_size", 22)
@@ -1020,7 +1025,7 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 	_shop_tab_underlines.clear()
 	var strip := HBoxContainer.new()
 	strip.name = "ShopTabs"
-	strip.add_theme_constant_override("separation", 6)
+	strip.add_theme_constant_override("separation", 8)
 	content.add_child(strip)
 	strip.position = Vector2(0, 0)
 	strip.size = Vector2(content.size.x, _SHOP_LAYOUT.TAB_H)
@@ -1036,7 +1041,7 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.custom_minimum_size = Vector2(0, _SHOP_LAYOUT.TAB_H - 3.0)
 		btn.add_theme_font_override("font", ThemeProvider.heading_font())
-		btn.add_theme_font_size_override("font_size", 19)
+		btn.add_theme_font_size_override("font_size", 18)
 		btn.add_theme_color_override("font_color", SHOP_STEEL)
 		btn.add_theme_color_override("font_hover_color", SHOP_BRASS_HI)
 		btn.add_theme_color_override("font_pressed_color", SHOP_BRASS_HI)
@@ -1060,8 +1065,8 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 	content.add_child(scroll)
 	_shop_scroll = scroll
 	var fit_rows := func() -> void:
-		scroll.position = Vector2(0, _SHOP_LAYOUT.TAB_H)
-		scroll.size = Vector2(content.size.x, maxf(0.0, content.size.y - _SHOP_LAYOUT.TAB_H - _SHOP_LAYOUT.FOOTER_H))
+		scroll.position = Vector2(0, _SHOP_LAYOUT.TAB_H + _SHOP_LAYOUT.SCROLL_PADDING)
+		scroll.size = Vector2(content.size.x, maxf(0.0, content.size.y - _SHOP_LAYOUT.TAB_H - _SHOP_LAYOUT.SCROLL_PADDING - _SHOP_LAYOUT.FOOTER_H))
 	content.resized.connect(fit_rows)
 	scroll.tree_exiting.connect(func() -> void: content.resized.disconnect(fit_rows), CONNECT_ONE_SHOT)
 	fit_rows.call()
@@ -1072,11 +1077,8 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 	grid_container.add_theme_constant_override("h_separation", 14)
 	grid_container.add_theme_constant_override("v_separation", 12)
 	grid_container.mouse_filter = Control.MOUSE_FILTER_PASS
-	var padding := MarginContainer.new()
-	padding.add_theme_constant_override("margin_top", _SHOP_LAYOUT.SCROLL_PADDING)
-	padding.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(padding)
-	padding.add_child(grid_container)
+	grid_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(grid_container)
 	_shop_grid = grid_container
 	var note := Label.new()
 	_shop_note = note
@@ -1086,16 +1088,18 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(note)
-	note.position = Vector2(0, content.size.y - _SHOP_LAYOUT.FOOTER_H + 2.0)
-	note.size = Vector2(content.size.x - 220.0, 20)
-	var restore := _make_btn(LocalizationManager.t("SHOP_RESTORE"), Vector2.ZERO, Vector2(200, 44))
+	var footer_y: float = content.size.y - _SHOP_LAYOUT.FOOTER_H + 8.0
+	note.position = Vector2(0, footer_y)
+	note.size = Vector2(content.size.x * 0.35, 48.0)
+	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var restore := _make_btn(LocalizationManager.t("SHOP_RESTORE"), Vector2.ZERO, Vector2(216, 48))
+	_shop_restore = restore
 	restore.name = "ShopRestore"
-	restore.custom_minimum_size = Vector2(200.0, 44.0)
+	restore.custom_minimum_size = Vector2(216.0, 48.0)
 	restore.add_theme_font_size_override("font_size", 16)
 	restore.pressed.connect(_on_restore_purchases)
 	content.add_child(restore)
-	restore.position = Vector2(content.size.x - 200.0, content.size.y - _SHOP_LAYOUT.FOOTER_H + 2.0)
-	restore.size = Vector2(200.0, 44.0)
+	restore.position = Vector2(content.size.x - restore.size.x, footer_y)
 	_fill_shop_grid()
 	_wire_billing()
 
@@ -1120,13 +1124,13 @@ func _on_shop_tab(tab: int) -> void:
 		return
 	_shop_tab = tab
 	_shop_scroll.scroll_vertical = 0
-	UISFX.click()
 	_fill_shop_grid()
 
 func _fill_shop_grid() -> void:
 	if not is_instance_valid(_shop_grid):
 		return
 	_shop_note.visible = _shop_tab != 0
+	_shop_restore.visible = _shop_tab != 0
 	for i in range(_shop_tab_buttons.size()):
 		var active: bool = i == _shop_tab
 		_shop_tab_buttons[i].add_theme_color_override("font_color", SHOP_BRASS_HI if active else SHOP_STEEL)
@@ -1170,7 +1174,7 @@ func _fill_shop_grid() -> void:
 		card_item.add_child(row)
 		var bay := PanelContainer.new()
 		bay.add_theme_stylebox_override("panel", icon_bay_style)
-		bay.custom_minimum_size = Vector2(156, 156)
+		bay.custom_minimum_size = Vector2(112, 112)
 		bay.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(bay)
@@ -1180,17 +1184,17 @@ func _fill_shop_grid() -> void:
 			art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			art.custom_minimum_size = Vector2(148, 148)
+			art.custom_minimum_size = Vector2(100, 100)
 			art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bay.add_child(art)
 		else:
 			var icon_parent := Control.new()
-			icon_parent.custom_minimum_size = Vector2(148, 148)
+			icon_parent.custom_minimum_size = Vector2(100, 100)
 			icon_parent.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			icon_parent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			icon_parent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bay.add_child(icon_parent)
-			item_icons.draw_icon(icon_parent, SHOP_ICON.get(it.id, it.id), 148.0)
+			item_icons.draw_icon(icon_parent, SHOP_ICON.get(it.id, it.id), 100.0)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1203,8 +1207,6 @@ func _fill_shop_grid() -> void:
 		name_lbl.add_theme_font_size_override("font_size", 18)
 		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		name_lbl.max_lines_visible = 2
-		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		info.add_child(name_lbl)
 		var benefit := Label.new()
 		benefit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1238,6 +1240,7 @@ func _fill_shop_grid() -> void:
 			badge.add_theme_color_override("font_color", Color("#080b10"))
 			badge.add_theme_font_size_override("font_size", 14)
 			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			# The inherited modal skin outlines and shadows every Label. On the
 			# small emerald chip those two offsets read as smudged, doubled text:
 			# the owned badge carries its own LabelSettings and cancels both.
@@ -1267,12 +1270,12 @@ func _fill_shop_grid() -> void:
 			badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(badge)
 		else:
-			var btn := _make_btn(LocalizationManager.t("BUY"), Vector2.ZERO, Vector2(104, 44))
-			btn.custom_minimum_size = Vector2(104.0, maxf(44.0, UiScale.min_touch()))
+			var btn := _make_btn(LocalizationManager.t("BUY"), Vector2.ZERO, Vector2(104, 48))
+			btn.custom_minimum_size = Vector2(104.0, 48.0)
 			btn.add_theme_font_size_override("font_size", 18)
 			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			CraftThemeBridge.prepare_action(btn, it.is_iap() or CoinWallet.get_coins() >= it.final_price_coins())
-			btn.pressed.connect(_on_buy.bind(it.id))
+			btn.pressed.connect(_on_buy.bind(it.id, btn))
 			row.add_child(btn)
 	_tint_prices()
 
@@ -1287,7 +1290,6 @@ func _wire_billing() -> void:
 		BillingService.catalog_updated.connect(_on_billing_entitlements)
 
 func _on_restore_purchases() -> void:
-	UISFX.click()
 	BillingService.restore_purchases()
 	_show_toast(LocalizationManager.t("SHOP_RESTORE_STARTED"))
 
@@ -1310,6 +1312,7 @@ var _shop_coin_header: Label
 var _shop_tab := 0
 var _shop_grid: GridContainer
 var _shop_note: Label
+var _shop_restore: Button
 var _shop_scroll: ScrollContainer
 var _shop_tab_buttons: Array[Button] = []
 var _shop_tab_underlines: Array[ColorRect] = []
@@ -1334,20 +1337,24 @@ func _on_wallet_changed(amount: int) -> void:
 		_tint_prices()
 
 ## The purchase is ShopService's: it spends, grants the upgrade or the skin, saves, and the card only reports it.
-func _on_buy(item_id: StringName) -> void:
+func _on_buy(item_id: StringName, source: Button = null) -> void:
 	ShopService.buy(item_id)
 	if ShopService.get_item(item_id).is_iap():
 		return
 	if ShopService.is_owned(item_id):
+		if is_instance_valid(source):
+			source.disabled = true
 		_fill_shop_grid()
 		_show_toast(LocalizationManager.t("SCR_KUPLENO"))
 	else:
 		_show_toast(LocalizationManager.t("SCR_NE_HVATAET_MONET"))
 
 func _show_toast(msg: String) -> void:
-	var existing := get_node_or_null("Toast")
+	var shop := _active_screen == "Shop"
+	var host: Node = _screen_data["Shop"].content if shop else self
+	var existing := host.get_node_or_null("Toast")
 	if existing:
-		remove_child(existing)
+		host.remove_child(existing)
 		existing.queue_free()
 	var toast := Label.new()
 	toast.name = "Toast"
@@ -1355,16 +1362,16 @@ func _show_toast(msg: String) -> void:
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast.size = Vector2(400, 30)
 	var vp := get_viewport().get_visible_rect().size
-	var toast_y: float = vp.y - 100.0
-	# A shop purchase toast used the generic viewport row: on a 720p card it
-	# sat on the CLOSE key and brushed the brass frame. Keep it in the modal,
-	# clear of both the close row and the bottom border.
-	if _active_screen == "Shop" and _screen_data.has("Shop"):
-		var shop_card := _screen_data["Shop"].get("card") as Control
-		if is_instance_valid(shop_card):
-			toast.size.x = minf(400, shop_card.size.x - 48)
-			toast_y = shop_card.get_global_rect().end.y - 160.0
-	toast.position = Vector2((vp.x - toast.size.x) * 0.5, maxf(8.0, toast_y))
+	toast.position = Vector2((vp.x - toast.size.x) * 0.5, vp.y - 100.0)
+	if shop:
+		# Reserve a lane between the entitlement note and Restore on either tab.
+		var footer := host as Control
+		var left: float = _shop_note.size.x + 8.0
+		var right: float = _shop_restore.position.x - 8.0
+		toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		toast.position = Vector2(left, footer.size.y - _SHOP_LAYOUT.FOOTER_H + 8.0)
+		toast.size = Vector2(right - left, 48.0)
 	toast.add_theme_color_override("font_color", BRASS)
 	toast.add_theme_font_size_override("font_size", 18)
 	if _active_screen == "Shop":
@@ -1381,8 +1388,8 @@ func _show_toast(msg: String) -> void:
 	else:
 		_apply_outline(toast)
 	toast.modulate = Color(1, 1, 1, 0)
-	add_child(toast)
-	var tween := create_tween()
+	host.add_child(toast)
+	var tween := toast.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tween.tween_property(toast, "modulate:a", 1.0, 0.2)
 	tween.tween_interval(1.5)
 	tween.tween_property(toast, "modulate:a", 0.0, 0.3)

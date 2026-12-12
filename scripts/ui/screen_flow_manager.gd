@@ -161,9 +161,16 @@ func _on_ui_screen_opened(screen_id: StringName) -> void:
 		_transition_to_overlay(mapping[screen_id])
 
 func _on_ui_screen_closed(screen_id: StringName) -> void:
-	# If we were in an overlay, return to playing
-	if current_state in OVERLAY_SCREENS and not _any_overlay_open():
-		transition_to(GameFlowState.PLAYING)
+	if current_state not in OVERLAY_SCREENS or _any_overlay_open():
+		return
+	# Inventory and Settings are also reachable from Pause. Closing a child
+	# must not schedule a resume underneath the still-interactive parent.
+	if GameManager.is_paused() or UIManager._is_open(&"pause"):
+		_prev_state = current_state
+		current_state = GameFlowState.PAUSE
+		state_changed.emit(STATE_NAMES[current_state], STATE_NAMES[_prev_state])
+		return
+	transition_to(GameFlowState.PLAYING)
 
 func _any_overlay_open() -> bool:
 	if not _screens or not _screens.has_method("is_any_open"):
@@ -185,6 +192,10 @@ func transition_to(target: GameFlowState) -> void:
 		fade_done[0] = true
 
 	await _wait_for_fade()
+	# A new modal may have opened during the asynchronous transition.
+	if target == GameFlowState.PLAYING and (GameManager.is_paused() or UIManager.is_hud_blocked()):
+		_transitioning = false
+		return
 
 	current_state = target
 	state_changed.emit(STATE_NAMES.get(target, "UNKNOWN"), STATE_NAMES.get(_prev_state, "UNKNOWN"))

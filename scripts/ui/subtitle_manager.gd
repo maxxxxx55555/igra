@@ -5,9 +5,9 @@ extends Control
 
 const SIZES: Array[int] = [18, 24, 32]
 const BG_ALPHA: Array[float] = [0.0, 0.5, 1.0]
-const COLORS: Array[Color] = [Color("#d8d5cc"), Color("#e6cf6e"), Color("#7fc4d9")]  # white (bone), yellow, cyan: lifted from the palette
+const COLORS: Array[Color] = [ThemeProvider.COLOR_CAPTION_WHITE, Color("#e6cf6e"), Color("#7fc4d9")]  # white (bone), yellow, cyan: lifted from the palette
 const INK := Color("#060f13")
-const FLASH_COLOR := Color("#c9a24a")
+const FLASH_COLOR := ThemeProvider.COLOR_AMBER
 const FLASH_EDGE_PX: int = 10
 const FLASH_ALPHA: float = 0.55
 const FLASH_SEC: float = 0.45
@@ -36,10 +36,10 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_edge = Panel.new()
 	_edge.name = "CueEdge"
-	_edge.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_edge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var rim := StyleBoxFlat.new()
 	rim.draw_center = false
@@ -51,13 +51,14 @@ func _ready() -> void:
 	_bar = PanelContainer.new()
 	_bar.name = "Bar"
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_bar.offset_top = BAR_BOTTOM_PX
 	_bar.offset_bottom = BAR_BOTTOM_PX
 	_bar.visible = false
 	add_child(_bar)
+	_bar.resized.connect(_position_bar)
 	_label = Label.new()
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -146,10 +147,17 @@ func _show(line: String) -> void:
 	_label.text = line
 	var font: Font = _label.get_theme_font("font")
 	var px: float = font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1.0, _label.get_theme_font_size("font_size")).x
-	_label.custom_minimum_size.x = minf(px + 4.0, BAR_MAX_W)
-	_bar.size = Vector2.ZERO
+	var safe_width := clampf(size.x - 4.0 * PAD.x, 1.0, BAR_MAX_W)
+	_label.custom_minimum_size.x = minf(px + 4.0, safe_width)
+	_bar.reset_size()
 	_bar.visible = true
+	_position_bar.call_deferred()
 	_hold.start(clampf(HOLD_BASE_SEC + HOLD_PER_CHAR_SEC * line.length(), HOLD_MIN_SEC, HOLD_MAX_SEC))
+
+## Text wrapping can change the bar's minimum height one layout pass later.
+func _position_bar() -> void:
+	_bar.position = Vector2((size.x - _bar.size.x) * 0.5, maxf(0, size.y + BAR_BOTTOM_PX - _bar.size.y))
+
 
 ## Size, background and color are read as the line is shown, so a change in Settings reaches the next line.
 func _style() -> void:

@@ -24,7 +24,7 @@ func _ready() -> void:
 	theme = CraftThemeBridge.build()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var background := ColorRect.new()
-	background.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
+	background.color = UnslopThemeStyler.COAL
 	add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -63,8 +63,8 @@ func _ready() -> void:
 
 	# Top editorial underline tab bar directly under the header.
 	var nav := HFlowContainer.new()
-	nav.add_theme_constant_override("h_separation", 6)
-	nav.add_theme_constant_override("v_separation", 4)
+	nav.add_theme_constant_override("h_separation", 8)
+	nav.add_theme_constant_override("v_separation", 8)
 	root.add_child(nav)
 	CraftThemeBridge.add_rule(root)
 

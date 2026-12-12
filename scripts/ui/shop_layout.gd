@@ -2,13 +2,13 @@ extends RefCounted
 ## Quartermaster supply manifest layout: a three-tab terminal with compact
 ## horizontal rows, a docked restore footer and the close button below the card.
 
-const ROW := 240.0
-const SCROLL_PADDING := 16
+const ROW := 196.0
+const SCROLL_PADDING := 10
 const GAP := 12.0
 ## Header bar + tab strip + restore footer: rows never scroll under either.
 const TAB_H := 52.0
-const FOOTER_H := 56.0
-const CHROME := 156.0 + TAB_H + FOOTER_H
+const FOOTER_H := 66.0
+const CHROME := 144.0 + TAB_H + FOOTER_H
 
 
 static func extent(viewport: Vector2) -> Vector2:
@@ -28,13 +28,14 @@ static func fit(data: Dictionary, viewport: Vector2) -> void:
 	var card: ColorRect = data.card
 	data.underlay.size = viewport
 	card.size = size
+	card.pivot_offset = size * 0.5
 	card.position = (viewport - size) * 0.5
 	data.title_lbl.position = Vector2(24.0, 12.0)
 	data.title_lbl.size = Vector2(size.x * 0.52, 36.0)
 	data.content.position = Vector2(24.0, 64.0)
 	data.content.size = Vector2(size.x - 48.0, size.y - 132.0)
 	var close_button: Button = data.close_btn
-	close_button.size = Vector2(200.0, UiScale.min_touch())
+	close_button.size = Vector2(200.0, 48.0)
 	close_button.position = Vector2((size.x - close_button.size.x) * 0.5, size.y - 58.0)
 	close_button.add_theme_font_size_override("font_size", 18)
 
@@ -129,10 +130,10 @@ static func _finish_card(card_id: int) -> void:
 		var benefit := info.get_child(1) as Label
 		var price := info.get_child(2) as Label
 		if title != null:
-			title.add_theme_color_override(&"font_color", Color("#eee6d7"))
+			title.add_theme_color_override(&"font_color", UnslopThemeStyler.INK)
 			title.add_theme_color_override(&"font_shadow_color", Color.TRANSPARENT)
 		if benefit != null:
-			benefit.add_theme_color_override(&"font_color", Color("#c1c5c5"))
+			benefit.add_theme_color_override(&"font_color", UnslopThemeStyler.INK.lerp(UnslopThemeStyler.MUTED, 0.4))
 		if price != null:
 			# Keep the live insufficient-funds colour; the inset is paint only.
 			price.add_theme_stylebox_override(&"normal", UnslopThemeStyler.finish_box(
