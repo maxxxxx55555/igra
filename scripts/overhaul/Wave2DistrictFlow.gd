@@ -63,6 +63,8 @@ func start_district(district_index: int, completed_list: Array = []) -> void:
 
 
 func _exit_tree() -> void:
+	if not is_instance_valid(SecurityVault):
+		return
 	for key in ["district_index", "collected_parts"]:
 		SecurityVault.forget_runtime_guard(StringName("runtime_flow_%d_%s" % [get_instance_id(), key]))
 
@@ -192,6 +194,12 @@ func try_enter_exit_gate() -> bool:
 
 
 func tick_offline_safe_zone(delta: float, is_inside_lit_lamp: bool, battery_pct: float, warmth_pct: float) -> Dictionary:
+	var meters := tick_safe_zone_meters(delta, is_inside_lit_lamp, battery_pct, warmth_pct)
+	return {"battery_pct": meters.x, "warmth_pct": meters.y, "in_safe_zone": _in_safe_zone}
+
+
+## Value type on the live frame path; retain the dictionary API for independent callers.
+func tick_safe_zone_meters(delta: float, is_inside_lit_lamp: bool, battery_pct: float, warmth_pct: float) -> Vector2:
 	var dt: float = 0.0 if (is_nan(delta) or is_inf(delta)) else clampf(delta, 0.0, MAX_SAFE_DELTA_SEC)
 	var b: float = 0.0 if (is_nan(battery_pct) or is_inf(battery_pct)) else clampf(battery_pct, 0.0, 100.0)
 	var w: float = 0.0 if (is_nan(warmth_pct) or is_inf(warmth_pct)) else clampf(warmth_pct, 0.0, 100.0)
@@ -203,7 +211,7 @@ func tick_offline_safe_zone(delta: float, is_inside_lit_lamp: bool, battery_pct:
 	if _in_safe_zone and dt > 0.0:
 		b = clampf(b + SAFE_ZONE_BATTERY_RATE_PER_SEC * dt, 0.0, 100.0)
 		w = clampf(w + SAFE_ZONE_WARMTH_RATE_PER_SEC * dt, 0.0, 100.0)
-	return {"battery_pct": b, "warmth_pct": w, "in_safe_zone": _in_safe_zone}
+	return Vector2(b, w)
 
 
 func get_objective_key_and_args() -> Dictionary:

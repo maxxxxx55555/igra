@@ -172,6 +172,8 @@ func start_new_game() -> void:
 		# scene swap the end of this frame before handling a bare programmatic start.
 		var tree := get_tree()
 		await tree.process_frame
+		if not is_instance_valid(self) or not is_inside_tree() or _quitting or not is_instance_valid(tree):
+			return
 		if tree.current_scene == null and is_playing():
 			Routes.goto(Routes.GAME)
 
@@ -312,6 +314,8 @@ func quit_game(code: int = 0) -> void:
 	var deadline := Time.get_ticks_msec() + 350
 	while Time.get_ticks_msec() < deadline:
 		await tree.process_frame
+		if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(tree):
+			return
 	tree.quit(code)
 
 func _stop_playbacks(tree: SceneTree) -> void:
@@ -325,6 +329,9 @@ func _stop_playbacks(tree: SceneTree) -> void:
 # A direct SceneTree.quit can tear down the tree in the same frame as
 # the first sound. Give the mixer time to release its last buffers too.
 func _exit_tree() -> void:
-	if not _quitting and is_instance_valid(MusicManager) and MusicManager._audio_unlocked:
-		_stop_playbacks(get_tree())
+	if not is_inside_tree() or _quitting or not is_instance_valid(MusicManager) or not MusicManager._audio_unlocked:
+		return
+	var tree := get_tree()
+	if tree != null and tree.root != null:
+		_stop_playbacks(tree)
 		OS.delay_msec(90)

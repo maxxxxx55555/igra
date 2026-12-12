@@ -102,7 +102,7 @@ func _spawn_boss() -> void:
 	if is_instance_valid(_boss) and not _boss.is_queued_for_deletion():
 		return
 	var parent: Node = _district_root()
-	if parent == null or (parent as Node).scene_file_path != POWER_STATION_SCENE_PATH:
+	if not is_instance_valid(parent) or parent.is_queued_for_deletion() or parent.scene_file_path != POWER_STATION_SCENE_PATH:
 		# The rebuild that swaps in the power_station scene hasn't finished
 		# yet - wait one more idle frame instead of spawning into whatever
 		# district is still WorldRuntime's last child (the one about to be
@@ -123,8 +123,10 @@ func _spawn_boss() -> void:
 	EventBus.toast_requested.emit(LocalizationManager.t("BOSS_APPEARS"), "danger")
 
 func _district_root() -> Node:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return null
 	var tree := get_tree()
-	if tree == null:
+	if tree == null or tree.root == null:
 		return null
 	var wr = tree.root.find_child("WorldRuntime", true, false)
 	if wr != null and wr.get_child_count() > 0:

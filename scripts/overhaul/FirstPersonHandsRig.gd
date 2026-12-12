@@ -33,6 +33,7 @@ var _wipe_t: float = 0.0
 var _wipe_dur: float = 0.0
 var _pullback: float = 0.0
 var _wall_ray_cd: float = 0.0
+var _wall_ray := PhysicsRayQueryParameters3D.new()
 var _beam_ramp: float = 1.0
 var _flicker_seed: float = 0.0
 var _lag_basis: Basis = Basis.IDENTITY
@@ -54,6 +55,10 @@ const _MOON_RIM_OFF: Vector3 = Vector3(0.032, 0.048, 0.072)
 
 func setup(player_node: Node3D) -> void:
 	_player = player_node
+	var excluded: Array[RID] = []
+	if _player is CollisionObject3D:
+		excluded.append((_player as CollisionObject3D).get_rid())
+	_wall_ray.exclude = excluded
 	name = "FirstPersonHandsRig"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process(true)
@@ -102,7 +107,7 @@ func _attach_to_camera() -> void:
 func _exit_tree() -> void:
 	if _reparenting:
 		return
-	var eb := get_node_or_null("/root/EventBus")
+	var eb := get_node_or_null("/root/EventBus") if is_inside_tree() else null
 	if eb != null and eb.has_signal("flashlight_state_changed") and eb.is_connected("flashlight_state_changed", _on_flashlight_state_changed):
 		eb.disconnect("flashlight_state_changed", _on_flashlight_state_changed)
 	_body_mat = null
@@ -344,6 +349,7 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(_cam) or not _cam.is_inside_tree() or get_parent() != _cam:
 		_attach_to_camera()
 	if not is_instance_valid(_cam) or not _cam.is_inside_tree() or get_tree().paused:
+		_lag_ready = false
 		return
 
 	var reduce_cam: bool = bool(SettingsManager.get_setting("reduce_camera_motion", false))
@@ -380,7 +386,11 @@ func _process(delta: float) -> void:
 		if ang > 0.055:
 			trail = Quaternion(trail.get_axis(), 0.055)
 		# The housing catches up a beat after the wrist, not after the light ray.
-		_lag_rotation = _lag_rotation.lerp(trail.get_euler(), 1.0 - exp(-delta * 22.0))
+		var target := trail.get_euler()
+		# Accelerate the catch-up at a reversal so a fast swipe never drags
+		# the bezel across the next input. No inertial delay on the actual ray.
+		var settle := 32.0 if _lag_rotation.dot(target) < 0.0 else 22.0
+		_lag_rotation = _lag_rotation.lerp(target, 1.0 - exp(-delta * settle))
 		lag_euler = _lag_rotation
 	else:
 		_lag_rotation = Vector3.ZERO
@@ -393,10 +403,9 @@ func _process(delta: float) -> void:
 		var w3d := _cam.get_world_3d()
 		if w3d != null:
 			var f := -_cam.global_transform.basis.z
-			var q := PhysicsRayQueryParameters3D.create(_cam.global_position, _cam.global_position + f * 0.75)
-			if _player is CollisionObject3D:
-				q.exclude = [(_player as CollisionObject3D).get_rid()]
-			var hit := w3d.direct_space_state.intersect_ray(q)
+			_wall_ray.from = _cam.global_position
+			_wall_ray.to = _cam.global_position + f * 0.75
+			var hit := w3d.direct_space_state.intersect_ray(_wall_ray)
 			if not hit.is_empty():
 				var d: float = _cam.global_position.distance_to(hit["position"] as Vector3)
 				_pullback_target = clampf((0.75 - d) * 0.14, 0.0, 0.08)

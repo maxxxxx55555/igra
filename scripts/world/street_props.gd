@@ -684,6 +684,12 @@ func _compact_enterables(pre_child_count: int) -> void:
 			var mi := sub as MeshInstance3D
 			if mi.visibility_range_end > 0.0 and mi.visibility_range_end <= 22.0:
 				mi.visibility_range_end = 14.0
+			elif _low_tier and mi.material_override is ShaderMaterial:
+				var material := mi.material_override as ShaderMaterial
+				if material.shader != null and material.shader.resource_path == NativePbrEnterableBuilder.SHADER_SHADOW:
+					# Only the faint contact skirt. Retain the building and all casters.
+					mi.visibility_range_end = 42.0
+					mi.visibility_range_end_margin = 2.0
 
 
 func _merge_exact_nodes(nodes: Array[Node], target_parent: Node, name_prefix: String) -> void:

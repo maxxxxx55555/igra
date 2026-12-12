@@ -201,11 +201,18 @@ func _resolve_target() -> Node3D:
 	if target_path != NodePath(""):
 		var n = get_node_or_null(target_path)
 		if n is Node3D: return n
-	var g = get_tree().get_nodes_in_group("player")
-	if g.size() > 0 and g[0] is Node3D: return g[0] as Node3D
-	var by_name = _find_by_name(get_tree().current_scene, ["Player", "player"])
+	if not is_inside_tree():
+		return null
+	var tree := get_tree()
+	var actor := tree.get_first_node_in_group(&"player") as Node3D
+	if is_instance_valid(actor) and not actor.is_queued_for_deletion():
+		return actor
+	var scene := tree.current_scene
+	if scene == null or scene.is_queued_for_deletion():
+		return null
+	var by_name := _find_by_name(scene, ["Player", "player"])
 	if by_name != null: return by_name
-	return _find_first(get_tree().current_scene, "CharacterBody3D") as Node3D
+	return _find_first(scene, "CharacterBody3D") as Node3D
 
 func _find_cam(n: Node) -> Camera3D:
 	if n == null: return null

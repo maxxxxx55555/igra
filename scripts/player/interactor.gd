@@ -30,6 +30,9 @@ const AIM_DOT: float = 0.35
 ## Опрос списка целей — 10 раз в секунду; каждый кадр это лишняя работа
 ## на мобильном GPU, а на глаз разницы нет.
 const SCAN_INTERVAL: float = 0.1
+const TOUCH_SCAN_INTERVAL := 0.05
+var _ray := PhysicsRayQueryParameters3D.new()
+var _ray_owner := RID()
 
 const POWER_SWITCH := preload("res://scripts/world/power_switch.gd")
 const EdgeHighlight := preload("res://scripts/gameplay/flashlight_reveal.gd")
@@ -63,7 +66,7 @@ func _process(delta: float) -> void:
 	_scan_timer -= delta
 	if _scan_timer > 0.0:
 		return
-	_scan_timer = SCAN_INTERVAL
+	_scan_timer = TOUCH_SCAN_INTERVAL if InputService.is_touch_device() else SCAN_INTERVAL
 	_refresh_target()
 
 ## Текущая цель — то, что вызовется по нажатию. null, если ничего рядом.
@@ -74,7 +77,7 @@ func _refresh_target() -> void:
 	var found := _find_best()
 	var changed := found != _target
 	_target = found
-	var available := _target != null
+	var available := is_instance_valid(_target)
 	if available != _last_available:
 		_last_available = available
 		EventBus.player_interact_available.emit(available)
@@ -104,10 +107,13 @@ func _find_best(touch: bool = InputService.is_touch_device()) -> Node:
 			continue
 		var n3: Node3D = node as Node3D
 		var to: Vector3 = n3.global_position - origin
-		var dist: float = to.length()
+		var dist_sq := to.length_squared()
+		if dist_sq > TOUCH_REACH * TOUCH_REACH or node.is_queued_for_deletion():
+			continue
 		var loose := node is ItemPickup3D
-		var assist: bool = touch and (loose or node is POWER_SWITCH or (node is Wave2Interactable and node.kind in [&"relay", &"fusebox"]))
-		if dist > (TOUCH_REACH if assist else REACH) or node.is_queued_for_deletion():
+		var assist: bool = touch and (loose or node is POWER_SWITCH or (node is Wave2Interactable and (node.kind == &"relay" or node.kind == &"fusebox")))
+		var reach := TOUCH_REACH if assist else REACH
+		if dist_sq > reach * reach:
 			continue
 		if not loose and (not node.has_method("interact") or not _is_available(node)):
 			continue
@@ -118,7 +124,10 @@ func _find_best(touch: bool = InputService.is_touch_device()) -> Node:
 			if dot < (TOUCH_AIM_DOT if assist else AIM_DOT):
 				continue
 		# Ближе и прямее по курсу — выше приоритет.
-		var score: float = dot * 2.0 - dist / (TOUCH_REACH if assist else REACH) - (0.25 if loose else 0.0)
+		var score := dot * 2.0 - sqrt(dist_sq) / reach - (0.25 if loose else 0.0)
+		# Avoid flickering between two adjacent pickups during small finger drift.
+		if assist and node == _target:
+			score += 0.07
 		if score > best_score and _has_clear_ray(n3):
 			best_score = score
 			best = node
@@ -155,10 +164,17 @@ func _has_clear_ray(target: Node3D) -> bool:
 	var end := target.global_position + Vector3.UP * 0.15
 	if origin.distance_squared_to(end) < 0.00001:
 		return true
-	var ray := PhysicsRayQueryParameters3D.create(origin, end, 1)
-	if _player is CollisionObject3D:
-		ray.exclude = [(_player as CollisionObject3D).get_rid()]
-	var hit := _player.get_world_3d().direct_space_state.intersect_ray(ray)
+	var owner_rid := (_player as CollisionObject3D).get_rid() if _player is CollisionObject3D else RID()
+	if owner_rid != _ray_owner:
+		_ray_owner = owner_rid
+		var excluded: Array[RID] = []
+		if owner_rid.is_valid():
+			excluded.append(owner_rid)
+		_ray.exclude = excluded
+	_ray.from = origin
+	_ray.to = end
+	_ray.collision_mask = 1
+	var hit := _player.get_world_3d().direct_space_state.intersect_ray(_ray)
 	var collider: Node = hit.get("collider")
 	return hit.is_empty() or (is_instance_valid(collider) and (collider == target or target.is_ancestor_of(collider)))
 
@@ -175,7 +191,12 @@ func _on_interact_requested() -> void:
 	if current == null and is_instance_valid(_target) and _target is Node3D:
 		if not _target.is_in_group("interactable") and not _target.is_in_group("pickups") and _is_available(_target):
 			current = _target
-	if current == null or (is_instance_valid(_target) and current != _target):
+	if current == null:
+		return
+	if is_instance_valid(_target) and current != _target and not _target.is_queued_for_deletion():
+		# Never activate a different door/switch than the displayed prompt.
+		# Realign the prompt immediately instead of ignoring a full poll interval.
+		_refresh_target()
 		return
 	_last_interact_msec = now
 	_invoke(current)

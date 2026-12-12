@@ -27,6 +27,9 @@ var _tracked: Array[Dictionary] = []
 var _scan: float = 0.0
 var _glow: MultiMeshInstance3D = null
 var _glow_clock: float = 0.0
+var _near_dist: PackedFloat32Array
+var _near_positions: PackedVector3Array
+var _near_colors: PackedColorArray
 ## The strengths written to the pools last, nearest first (a headless run keeps no instance colours: this is what a check reads).
 var glow_strengths: Array[float] = []
 
@@ -40,6 +43,9 @@ static func enabled() -> bool:
 
 func _ready() -> void:
 	name = "ContactShadows"
+	_near_dist.resize(GLOW_CAP)
+	_near_positions.resize(GLOW_CAP)
+	_near_colors.resize(GLOW_CAP)
 	var quad := PlaneMesh.new()
 	quad.size = Vector2.ONE
 	multimesh = MultiMesh.new()
@@ -102,7 +108,10 @@ func _process(delta: float) -> void:
 			var height: float = maxf(GROUND_Y + LIFT_M, at.y + float(entry["lift"]))
 			if node.is_in_group(&"pickup"):
 				height = GROUND_Y + LIFT_M
-			_write(int(entry["index"]), Vector3(at.x, height, at.z), float(entry["radius"]))
+			at.y = height
+			if at != entry["last"]:
+				_write(int(entry["index"]), at, float(entry["radius"]))
+				entry["last"] = at
 
 ## The things of the groups that stand on the ground and are not tracked yet, the ones that exist before this node and the ones that come later.
 func _collect() -> void:
@@ -116,7 +125,7 @@ func _collect() -> void:
 				return
 			node.set_meta(&"contact_shadow", true)
 			var foot: Vector2 = _measure(node)
-			_tracked.append({"node": node, "radius": foot.x, "lift": foot.y, "index": index})
+			_tracked.append({"node": node, "radius": foot.x, "lift": foot.y, "index": index, "last": Vector3.INF})
 
 ## The footprint radius of a thing and the height of its lowest point over its origin (plus the lift), from the boxes of its meshes.
 func _measure(node: Node3D) -> Vector2:
@@ -159,22 +168,38 @@ func _hide(index: int) -> void:
 ## The pools of light under the GLOW_CAP nearest pickups with a glow: the colour is the pickup's, the strength faded with the distance from the camera.
 func _update_glow() -> void:
 	var camera := get_viewport().get_camera_3d()
-	var near: Array[Array] = []
+	# Insertion into six persistent slots avoids allocating and sorting a
+	# nested array of every pickup each refresh. Stable ties keep spawn order.
+	var count := 0
 	if camera != null:
+		var eye := camera.global_position
 		for entry in _tracked:
-			var node: Node3D = entry["node"] as Node3D if is_instance_valid(entry["node"]) else null
-			var glow: Color = node.get_meta(&"glow", Color(0.0, 0.0, 0.0, 0.0)) if node != null else Color(0.0, 0.0, 0.0, 0.0)
-			var reach: float = node.global_position.distance_to(camera.global_position) if glow.a > 0.0 else GLOW_FADE_TO_M
-			if reach < GLOW_FADE_TO_M:
-				near.append([reach, node.global_position, glow])
-	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	var count: int = mini(near.size(), GLOW_CAP)
+			if not is_instance_valid(entry["node"]):
+				continue
+			var node := entry["node"] as Node3D
+			if not node.is_inside_tree() or node.is_queued_for_deletion():
+				continue
+			var tint: Color = node.get_meta(&"glow", Color.TRANSPARENT)
+			if tint.a <= 0.0:
+				continue
+			var d2 := node.global_position.distance_squared_to(eye)
+			if d2 >= GLOW_FADE_TO_M * GLOW_FADE_TO_M or (count == GLOW_CAP and d2 >= _near_dist[count - 1]):
+				continue
+			var j := mini(count, GLOW_CAP - 1)
+			while j > 0 and d2 < _near_dist[j - 1]:
+				_near_dist[j] = _near_dist[j - 1]
+				_near_positions[j] = _near_positions[j - 1]
+				_near_colors[j] = _near_colors[j - 1]
+				j -= 1
+			_near_dist[j] = d2
+			_near_positions[j] = node.global_position
+			_near_colors[j] = tint
+			count = mini(count + 1, GLOW_CAP)
 	glow_strengths.clear()
 	for i in count:
-		var world_position: Vector3 = near[i][1]
-		var at: Vector3 = to_local(world_position)
-		var glow: Color = near[i][2]
-		var fade: float = 1.0 - clampf((float(near[i][0]) - GLOW_FADE_FROM_M) / (GLOW_FADE_TO_M - GLOW_FADE_FROM_M), 0.0, 1.0)
+		var at := to_local(_near_positions[i])
+		var glow := _near_colors[i]
+		var fade := 1.0 - clampf((sqrt(_near_dist[i]) - GLOW_FADE_FROM_M) / (GLOW_FADE_TO_M - GLOW_FADE_FROM_M), 0.0, 1.0)
 		_glow.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * GLOW_SIZE_M), Vector3(at.x, GROUND_Y + LIFT_M * 1.5, at.z)))
 		_glow.multimesh.set_instance_color(i, Color(glow.r, glow.g, glow.b, glow.a * fade))
 		glow_strengths.append(glow.a * fade)

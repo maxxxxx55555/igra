@@ -277,6 +277,7 @@ func _ready() -> void:
 	# The scene's capsule is a shared sub-resource: crouching edits this player's own copy.
 	var body_shape := $CollisionShape3D as CollisionShape3D
 	body_shape.shape = body_shape.shape.duplicate()
+	_headroom_ray.exclude = [get_rid()]
 	# FINAL HARDENING PASS (2026-09-12): using a medkit/battery from any
 	# inventory UI (character_screen.gd, hud_3d.gd quickbar, inventory_ui.gd,
 	# quick_wheel_ui.gd) has always routed through InventoryManager.use_item()
@@ -499,13 +500,16 @@ func restore_checkpoint_pose(pose: Dictionary) -> void:
 ## Камера ищется отдельно от старта игры: направление движения считается от её
 ## базиса, поэтому до первого game_started ссылка тоже обязана быть валидной.
 func _resolve_camera() -> void:
-	if is_instance_valid(_fps_cam):
+	if not is_inside_tree() or is_queued_for_deletion():
 		return
-	var cam: Camera3D = get_viewport().get_camera_3d() if get_viewport() != null else null
-	if cam == null and get_tree() != null:
-		cam = get_tree().root.get_node_or_null("Main3D/Camera3D") as Camera3D
-	if cam == null and get_tree() != null and get_tree().current_scene != null:
-		cam = get_tree().current_scene.find_child("Camera3D", true, false) as Camera3D
+	if is_instance_valid(_fps_cam) and _fps_cam.is_inside_tree() and not _fps_cam.is_queued_for_deletion():
+		return
+	var tree := get_tree()
+	var cam := get_viewport().get_camera_3d()
+	if cam == null and tree.root != null:
+		cam = tree.root.get_node_or_null("Main3D/Camera3D") as Camera3D
+	if cam == null and tree.current_scene != null and not tree.current_scene.is_queued_for_deletion():
+		cam = tree.current_scene.find_child("Camera3D", true, false) as Camera3D
 	_fps_cam = cam
 	if _fps_cam != null and _fps_cam.has_method("set_fps"):
 		_fps_cam.set_fps(true)
@@ -546,6 +550,10 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMagnifyGesture:
 		_zoom_camera((event as InputEventMagnifyGesture).factor)
 	elif event is InputEventScreenTouch:
+		# One hit test per press for all three trackers. Always deliver releases,
+		# including a finger that ends on a button or outside the viewport.
+		if event.pressed and not event.canceled and not _world_gesture_finger(event):
+			return
 		_track_look_ownership(event)
 		_track_swipe(event)
 		_track_pinch(event)
@@ -564,13 +572,8 @@ func _track_look_ownership(event: InputEventScreenTouch) -> void:
 		if event.index == _look_touch_index:
 			_look_touch_index = -1
 		return
-	if _look_touch_index != -1 or UIManager.is_hud_blocked():
-		return
-	if event.position.x < get_viewport().get_visible_rect().size.x * JOY_ZONE_RATIO:
-		return
-	if _touch_on_control(event.position):
-		return
-	_look_touch_index = event.index
+	if _look_touch_index == -1:
+		_look_touch_index = event.index
 
 ## Whether a visible, touch-handling Control sits under the point: buttons, scrollers, and anything with a gui_input
 ## handler (the joystick, the quick slots). Plain backdrops that merely stop the mouse are not touch controls.
@@ -579,9 +582,9 @@ func _touch_on_control(pos: Vector2) -> bool:
 		var c := node as Control
 		if not c.is_visible_in_tree() or c.mouse_filter != Control.MOUSE_FILTER_STOP:
 			continue
-		if not (c is BaseButton or c is ScrollContainer or c.has_method("_gui_input") or not c.gui_input.get_connections().is_empty()):
+		if not c.get_global_rect().has_point(pos):
 			continue
-		if c.get_global_rect().has_point(pos):
+		if c is BaseButton or c is ScrollContainer or c.has_method("_gui_input") or c.gui_input.has_connections():
 			return true
 	return false
 
@@ -591,8 +594,6 @@ func _touch_on_control(pos: Vector2) -> bool:
 ## presses out of swipe/pinch, so they can no longer form a look-zone pinch or a
 ## crouch toggle. (GAMEPLAY_AUDIT P1: HUD touches still entered pinch/swipe.)
 func _world_gesture_finger(event: InputEventScreenTouch) -> bool:
-	if UIManager.is_hud_blocked():
-		return false
 	if event.position.x < get_viewport().get_visible_rect().size.x * JOY_ZONE_RATIO:
 		return false
 	return not _touch_on_control(event.position)
@@ -617,14 +618,12 @@ func _track_swipe(event: InputEventScreenTouch) -> void:
 		_swipe_start.erase(event.index)
 		return
 	if event.pressed:
-		if not _world_gesture_finger(event):
-			return
 		_swipe_start[event.index] = {"pos": event.position, "ms": Time.get_ticks_msec()}
 		return
-	var start: Dictionary = _swipe_start.get(event.index, {})
-	_swipe_start.erase(event.index)
-	if start.is_empty():
+	if not _swipe_start.has(event.index):
 		return
+	var start: Dictionary = _swipe_start[event.index]
+	_swipe_start.erase(event.index)
 	var swipe: Vector2 = event.position - start["pos"]
 	if swipe.y >= SWIPE_CROUCH_MIN_PX and absf(swipe.x) <= swipe.y * SWIPE_CROUCH_SLANT \
 			and Time.get_ticks_msec() - int(start["ms"]) <= SWIPE_CROUCH_MAX_MS:
@@ -633,44 +632,40 @@ func _track_swipe(event: InputEventScreenTouch) -> void:
 ## Follows every finger down in the look zone; the moment the second one lands together with the first, the pair
 ## is a pinch and neither of them is a crouch swipe any more.
 func _track_pinch(event: InputEventScreenTouch) -> void:
-	if not event.pressed:
+	if not event.pressed or event.canceled:
 		if _touch_pos.erase(event.index):
 			_pinch_dist = 0.0
 		return
-	if not _world_gesture_finger(event):
-		return
-	if _touch_pos.has(event.index):
-		_touch_pos.clear()
 	_pinch_dist = 0.0
-	_touch_pos[event.index] = {"pos": event.position, "ms": Time.get_ticks_msec()}
+	_touch_pos[event.index] = event.position
 	if _touch_pos.size() != 2:
 		return
-	var first: Dictionary = _touch_pos.values()[0]
-	var second: Dictionary = _touch_pos.values()[1]
-	if absi(int(first["ms"]) - int(second["ms"])) > PINCH_PAIR_MS:
-		return
-	var pos_a: Vector2 = first["pos"]
-	var pos_b: Vector2 = second["pos"]
-	_pinch_dist = pos_a.distance_to(pos_b)
-	for finger in _touch_pos:
+	for finger: int in _touch_pos:
+		if finger == event.index or not _swipe_start.has(finger):
+			continue
+		if Time.get_ticks_msec() - int(_swipe_start[finger]["ms"]) > PINCH_PAIR_MS:
+			return
+		_pinch_dist = event.position.distance_to(_touch_pos[finger])
 		_swipe_start.erase(finger)
+		_swipe_start.erase(event.index)
+		return
 
 ## Moves a finger of the look zone and, in a pinch, zooms by how much the pair spread or closed since the last
 ## drag; true while the drag belongs to a pinch, so the look does not turn with it.
 func _pinch_drag(event: InputEventScreenDrag) -> bool:
 	if not _touch_pos.has(event.index):
 		return false
-	_touch_pos[event.index]["pos"] = event.position
+	_touch_pos[event.index] = event.position
 	if _pinch_dist <= 0.0:
 		return false
-	var fingers: Array = _touch_pos.values()
-	var pos_a: Vector2 = fingers[0]["pos"]
-	var pos_b: Vector2 = fingers[1]["pos"]
-	var dist: float = pos_a.distance_to(pos_b)
-	if dist > 0.0:
-		_zoom_camera(dist / _pinch_dist)
-		_pinch_dist = dist
-	return true
+	for finger: int in _touch_pos:
+		if finger != event.index:
+			var dist := event.position.distance_to(_touch_pos[finger])
+			if dist > 0.0:
+				_zoom_camera(dist / _pinch_dist)
+				_pinch_dist = dist
+			return true
+	return false
 
 func _zoom_camera(mult: float) -> void:
 	if GameManager.is_playing() and is_instance_valid(_fps_cam) and _fps_cam.has_method("zoom_by"):
@@ -683,6 +678,12 @@ func _apply_look(yaw_delta: float, pitch_delta: float) -> void:
 	if SettingsManager != null and SettingsManager.is_look_inverted():
 		pitch_delta = -pitch_delta
 	_pitch = clampf(_pitch + pitch_delta, -1.5, 1.5)
+	# Render may run before the next physics tick. Pitch, yaw and the beam
+	# follow this input together; only the cosmetic housing trails the turn.
+	if is_instance_valid(_fps_cam) and _fps_cam.has_method("set_pitch"):
+		_fps_cam.set_pitch(_pitch)
+	if is_instance_valid(flashlight_pivot) and flashlight_pivot.is_inside_tree():
+		flashlight_pivot.global_rotation = Vector3(_pitch, global_rotation.y, 0.0)
 
 # Use the speed at release for braking. A run used to coast longer than a walk;
 # a direct stick reversal now spends the first part of its turn braking, too.
@@ -998,10 +999,9 @@ func _update_crouch_body(delta: float) -> void:
 ## Room to stand: nothing between the crouched head and the standing head.
 func _has_headroom() -> bool:
 	var crouched_top := CROUCH_CAPSULE_HEIGHT * 0.5 - (STAND_CAPSULE_HEIGHT - CROUCH_CAPSULE_HEIGHT) * 0.5
-	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3(0.0, crouched_top, 0.0),
-		global_position + Vector3(0.0, STAND_CAPSULE_HEIGHT * 0.5 + STAND_CLEARANCE, 0.0))
-	query.exclude = [get_rid()]
-	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	_headroom_ray.from = global_position + Vector3.UP * crouched_top
+	_headroom_ray.to = global_position + Vector3.UP * (STAND_CAPSULE_HEIGHT * 0.5 + STAND_CLEARANCE)
+	return get_world_3d().direct_space_state.intersect_ray(_headroom_ray).is_empty()
 
 func is_beam_focused() -> bool:
 	return flashlight_enabled and HorrorTension.get_flashlight_beam_multiplier() > 1.0
@@ -1063,8 +1063,8 @@ func _update_stamina(delta: float) -> void:
 		_winded = true
 	elif _winded and stamina >= stats.stamina_max * RUN_RESUME_FRACTION:
 		_winded = false
-	if absf(stamina - prev) > 0.01:
-		EventBus.player_stamina_changed.emit(stamina / stats.stamina_max)
+	if stamina != prev and (absf(stamina - prev) > 0.01 or stamina == 0.0 or stamina == stats.stamina_max):
+		EventBus.player_stamina_changed.emit(stamina / maxf(stats.stamina_max, 0.001))
 
 
 var _last_battery_ratio: float = -1.0
@@ -1282,11 +1282,24 @@ func _on_item_consumed(id: StringName, effect: StringName, value: float) -> void
 const NOISE_BOMB := preload("res://scripts/gameplay/noise_bomb.gd")
 
 func _throw_noise_bomb() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	# No orphan during a scene swap: allocate only after validating the owner.
+	var tree := get_tree()
+	if tree == null or tree.current_scene == null or tree.current_scene.is_queued_for_deletion():
+		return
+	var scene := tree.current_scene
 	var camera := get_viewport().get_camera_3d()
 	var aim: Vector3 = -camera.global_transform.basis.z if camera != null else -global_transform.basis.z
 	var bomb: RigidBody3D = NOISE_BOMB.new()
-	get_tree().current_scene.add_child(bomb)
-	bomb.call("launch", global_position + Vector3.UP * 1.5 + aim * 0.6, aim)
+	var start := global_position + Vector3.UP * 1.5 + aim * 0.6
+	scene.add_child(bomb)
+	if not is_instance_valid(bomb):
+		return
+	if not bomb.is_inside_tree() or tree.current_scene != scene or scene.is_queued_for_deletion():
+		bomb.queue_free()
+		return
+	bomb.call("launch", start, aim)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _net_active and not is_multiplayer_authority():
@@ -1681,7 +1694,9 @@ var _upgrade_range_bonus: float = 0.0
 var _scene_flashlight_energy: float = 1.0
 var _scene_flashlight_range: float = FLASHLIGHT_RANGE
 
+var _headroom_ray := PhysicsRayQueryParameters3D.new()
 var _near_ray := PhysicsRayQueryParameters3D.new()
+var _near_excluded: Array[RID] = []
 var _near_exclusions_left: float = 0.0
 var _near_field_scale: float = 1.0
 var _held_flicker_scale: float = 1.0
@@ -1701,11 +1716,13 @@ func _update_flashlight_near_field(delta: float) -> void:
 	_near_exclusions_left -= delta
 	if _near_exclusions_left <= 0.0:
 		_near_exclusions_left = 0.25
-		var excluded: Array[RID] = [get_rid()]
-		for cap: CollisionObject3D in get_tree().get_nodes_in_group(&"well_enemy_cap"):
-			excluded.append(cap.get_rid())
+		_near_excluded.clear()
+		_near_excluded.append(get_rid())
+		if get_tree().has_group(&"well_enemy_cap"):
+			for cap: CollisionObject3D in get_tree().get_nodes_in_group(&"well_enemy_cap"):
+				_near_excluded.append(cap.get_rid())
 		_near_ray.collision_mask = 1
-		_near_ray.exclude = excluded
+		_near_ray.exclude = _near_excluded
 	var hit := get_world_3d().direct_space_state.intersect_ray(_near_ray)
 	var distance_m: float = origin.distance_to(hit.position) if not hit.is_empty() else 2.2
 	var target := near_field_multiplier(distance_m)
@@ -1851,7 +1868,9 @@ func apply_dot(amount: float, _type: EnemyRosterData.DamageType = EnemyRosterDat
 
 
 func _exit_tree() -> void:
-	if BillingService != null and BillingService.entitlements_changed.is_connected(refresh_shop_flashlight_upgrades):
+	if is_instance_valid(BillingService) and BillingService.entitlements_changed.is_connected(refresh_shop_flashlight_upgrades):
 		BillingService.entitlements_changed.disconnect(refresh_shop_flashlight_upgrades)
+	if not is_instance_valid(SecurityVault):
+		return
 	for key in ["hp", "battery"]:
 		SecurityVault.forget_runtime_guard(StringName("runtime_player_%s_%d" % [key, get_instance_id()]))

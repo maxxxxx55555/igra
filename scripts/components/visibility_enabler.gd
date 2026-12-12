@@ -36,6 +36,8 @@ func _ready() -> void:
 	_refresh()
 
 func _exit_tree() -> void:
+	if not is_inside_tree():
+		return
 	if is_instance_valid(_timer):
 		_timer.stop()
 	var parent := get_parent()
@@ -52,11 +54,13 @@ func _set_seen(seen: bool) -> void:
 
 ## Awake while the camera sees the parent or the player is within wake_m of it.
 func _refresh() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	var parent := get_parent() as Node3D
-	if parent == null:
+	if not is_instance_valid(parent) or not parent.is_inside_tree() or parent.is_queued_for_deletion():
 		return
 	var player := get_tree().get_first_node_in_group("player") as Node3D
-	var near: bool = player != null and parent.global_position.distance_to(player.global_position) <= wake_m
+	var near := is_instance_valid(player) and parent.global_position.distance_squared_to(player.global_position) <= wake_m * wake_m
 	_set_active(_seen or near)
 
 func _set_active(active: bool) -> void:

@@ -40,6 +40,8 @@ var _gate_sign: Label3D = null
 var _polish: CanvasLayer
 var _indicator: MeshInstance3D
 var _beacon_mesh: MeshInstance3D = null
+var _relay_glint: StandardMaterial3D
+var _cabinet_metal: StandardMaterial3D
 var _gate_player: CharacterBody3D
 var _gate_zone: Area3D
 var _map: CanvasLayer = null
@@ -168,6 +170,11 @@ func _holder(kind: StringName, title: String, at: Vector3, part_id := "") -> Nod
 	holder.set("part_id", part_id)
 	holder.set("district_index", _index)
 	holder.position = at
+	# Bind the live physical anchors before tree_entered, not a duplicate marker.
+	if kind == &"fusebox":
+		holder.add_to_group(&"substation")
+	elif kind == &"gate":
+		holder.add_to_group(&"darkness_exit")
 	_content.add_child(holder)
 	holder.add_to_group(&"interactable")
 	return holder
@@ -187,14 +194,19 @@ func _make_relay(i: int) -> void:
 	var coil := DETAIL.place(holder, &"relay", "RelayCoil", Vector3.ZERO)
 	coil.visibility_range_end = 20.0
 	var glint := DETAIL.place(holder, &"lens", "GlintMesh", Vector3(0,0.19,0),Vector3(0.27,0.34,0.27))
-	glint.material_override = _signal_material(COL_AMBER,0.4)
+	if _relay_glint == null:
+		_relay_glint = _signal_material(COL_AMBER, 0.4)
+	glint.material_override = _relay_glint
 	glint.visibility_range_end = 8.0
 
 func _dark_metal() -> StandardMaterial3D:
-	var metal := _PBR.apply(StandardMaterial3D.new(), "rusted_metal")
-	metal.albedo_color = Color(0.34, 0.36, 0.39)
-	metal.metallic = 0.32
-	return metal
+	# The gate and cabinet use identical local triplanar UVs. Share the
+	# material but retain separate meshes for outlines and local projection.
+	if _cabinet_metal == null:
+		_cabinet_metal = _PBR.apply(StandardMaterial3D.new(), "rusted_metal")
+		_cabinet_metal.albedo_color = Color(0.34, 0.36, 0.39)
+		_cabinet_metal.metallic = 0.32
+	return _cabinet_metal
 
 func _make_fusebox() -> void:
 	var holder := _holder(&"fusebox", "DistrictFusebox", FUSEBOX_POS)
@@ -522,11 +534,11 @@ func _tick_safe_zone(delta: float, player: Node3D) -> void:
 	var gd := get_node_or_null("/root/GameplayDirector")
 	var battery: float = float(gd.get("battery")) if gd != null else 100.0
 	var warmth: float = float(gd.get("warmth")) if gd != null else 100.0
-	var res: Dictionary = flow.call("tick_offline_safe_zone", delta, lit, battery, warmth)
-	if gd == null:
+	var meters := Wave2Flow.tick_safe_zone_meters(delta, lit, battery, warmth)
+	if gd == null or not lit:
 		return
-	gd.set("battery", clampf(float(res.get("battery_pct", battery)), 0.0, 100.0))
-	gd.set("warmth", clampf(float(res.get("warmth_pct", warmth)), 0.0, 100.0))
+	gd.set("battery", meters.x)
+	gd.set("warmth", meters.y)
 
 func _make_diode_bank_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()

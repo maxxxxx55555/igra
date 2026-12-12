@@ -78,6 +78,7 @@ var _fog_mat: ShaderMaterial = null
 var _inner: float = 3.5
 var _grid: float = 16.0
 var _walk: float = 4.25
+var _shaft_water: Material
 
 ## `sb` is the district's StreetBuilder: its grid spacing and the widths of its road and sidewalk place everything.
 func build(district_id: StringName, sb: Node) -> void:
@@ -379,6 +380,7 @@ func _batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: A
 ## Last of the placements, so none that the seeded stream made before it moves; a cover is left out where a pickup or a hiding place is near.
 func _add_manholes() -> void:
 	var materials: Dictionary = _MANHOLE.make_well_materials()
+	_shaft_water = materials[&"water"]
 	var wells: Array[Dictionary] = []
 	for i in MANHOLES:
 		var at := Vector3.INF
@@ -557,8 +559,11 @@ func _compact_static_dressing() -> void:
 			if cname == "RestBench":
 				base_nodes.append(ch)
 			elif cname.begins_with("@MeshInstance3D@"):
-				# Batched manhole3 shaft well meshes only matter when close to the opening.
-				(ch as MeshInstance3D).visibility_range_end = 26.0
+				# The water four metres down cannot be seen across the street.
+				# Preserve the original range of the rim, masonry and ladder.
+				var shaft := ch as MeshInstance3D
+				var low := int(SettingsManager.get_setting("graphics_tier", 2)) == 0
+				shaft.visibility_range_end = 10.0 if low and shaft.material_override == _shaft_water else 26.0
 	var lantern := get_node_or_null("RestLantern")
 	if lantern != null:
 		for ch in lantern.get_children():

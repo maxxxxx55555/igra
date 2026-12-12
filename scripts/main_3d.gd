@@ -115,7 +115,11 @@ func _gp_proof() -> void:
 
 
 func _final_integration() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	await get_tree().create_timer(4.0).timeout
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
 	var checks := {
 		"PuzzleSystem": "/root/PuzzleSystem",
 	}

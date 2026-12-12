@@ -24,6 +24,7 @@ const WELL_RADIUS := 1.0
 const RESCUE_SECONDS := 8.0
 var _rescue_remaining: float = 0.0
 static var _warning_posts: MultiMesh
+static var _cover_mesh: CylinderMesh
 const BOTTOM := -3.2
 # The player root is the 1.6m capsule center, so its feet need another 0.8m.
 const WELL_FLOOR := BOTTOM - 0.8
@@ -84,14 +85,16 @@ func _ready() -> void:
 	shape.set_meta(&"surface", &"metal")
 	body.add_child(shape)
 	var plate := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = RADIUS
-	mesh.bottom_radius = RADIUS
-	mesh.height = THICKNESS
-	mesh.radial_segments = 16
-	mesh.rings = 1
-	mesh.material = _make_cast_iron_cover_material()
-	plate.mesh = mesh
+	# Individual transforms still rattle/open; all districts reuse the same iron.
+	if _cover_mesh == null:
+		_cover_mesh = CylinderMesh.new()
+		_cover_mesh.top_radius = RADIUS
+		_cover_mesh.bottom_radius = RADIUS
+		_cover_mesh.height = THICKNESS
+		_cover_mesh.radial_segments = 16
+		_cover_mesh.rings = 1
+		_cover_mesh.material = _make_cast_iron_cover_material()
+	plate.mesh = _cover_mesh
 	plate.position.y = ROAD_TOP + COVER_LIFT - THICKNESS * 0.5
 	plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(plate)
@@ -130,6 +133,10 @@ func _mark_hazard() -> void:
 	var markers := MultiMeshInstance3D.new()
 	markers.name = "HazardMarkers"
 	markers.multimesh = _warning_posts
+	# Reflectors remain visible well beyond the approach and trigger radius.
+	if int(SettingsManager.get_setting("graphics_tier", 2)) == 0:
+		markers.visibility_range_end = 46.0
+		markers.visibility_range_end_margin = 2.0
 	markers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(markers)
 
