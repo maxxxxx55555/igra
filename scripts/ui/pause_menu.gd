@@ -5,7 +5,6 @@ extends Control
 
 func _ready() -> void:
 	_build()
-	_animate_in()
 	if not LocalizationManager.language_changed.is_connected(_on_lang_changed):
 		LocalizationManager.language_changed.connect(_on_lang_changed)
 
@@ -20,7 +19,6 @@ func _on_lang_changed(_lang: String) -> void:
 		remove_child(c)
 		c.queue_free()
 	_build()
-	_animate_in()
 
 
 func _build() -> void:
@@ -41,14 +39,12 @@ func _build() -> void:
 	var bg := ColorRect.new()
 	bg.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 	bg.name = "BG"
-	bg.modulate = Color(1, 1, 1, 0.0)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var dock := PanelContainer.new()
 	dock.name = "Panel"
-	dock.modulate = Color(1, 1, 1, 0.0)
 	add_child(dock)
 
 	var fit := func() -> void:
@@ -147,23 +143,6 @@ func _open_card(card: String) -> void:
 	if screens != null and screens.has_method("show_screen"):
 		UIManager.close(&"pause", true)
 		screens.show_screen(card, true)
-
-
-func _animate_in() -> void:
-	var bg := get_node_or_null("BG") as CanvasItem
-	var panel := get_node_or_null("Panel") as Control
-	if bool(SettingsManager.get_setting("reduce_ui_motion", false)):
-		if bg != null:
-			bg.modulate.a = 1.0
-		if panel != null:
-			panel.modulate.a = 1.0
-		return
-	var tw := create_tween()
-	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	if bg != null:
-		tw.tween_property(bg, "modulate:a", 1.0, 0.22).set_ease(Tween.EASE_OUT)
-	if panel != null:
-		tw.parallel().tween_property(panel, "modulate", Color(1, 1, 1, 1.0), 0.22).set_ease(Tween.EASE_OUT)
 
 
 func _btn(parent: Container, text: String, cb: Callable) -> Button:

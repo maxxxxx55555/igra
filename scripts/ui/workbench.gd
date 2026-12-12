@@ -146,6 +146,7 @@ func _details(parent: Control) -> VBoxContainer:
 func _switch_tab(idx: int) -> void:
 	_active_tab = idx
 	_tabs[idx].set_pressed_no_signal(true)
+	CraftThemeBridge.follow_tab(_tabs[idx])
 	_craft_panel.visible = idx == 0
 	_salvage_panel.visible = idx == 1
 	_refresh_view()

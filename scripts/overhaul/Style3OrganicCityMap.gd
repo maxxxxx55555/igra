@@ -107,29 +107,18 @@ static func _table_glass(canvas: CanvasItem, rect: Rect2) -> void:
 	canvas.draw_multiline(ticks, Color(COL_CABLE_AMBER, 0.54), 1.0)
 
 
-# Draw a short moving filament on the curve itself. Sampling cumulative
-# distance avoids an apparent speed jump at the rounded cable joints.
-static func _feeder_pulse(canvas: OrganicCityMapRenderer.Ink, cable: PackedVector2Array, phase: float) -> void:
-	var length_px := 0.0
-	for i in range(1, cable.size()):
-		length_px += cable[i - 1].distance_to(cable[i])
-	var reach := minf(18.0, length_px * 0.18)
-	var head := fposmod(phase, 1.0) * (length_px + reach)
-	var at := 0.0
-	var points := PackedVector2Array()
-	for i in range(1, cable.size()):
-		var span := cable[i - 1].distance_to(cable[i])
-		if span > 0.01 and head > at and head - reach < at + span:
-			var lo := clampf((head - reach - at) / span, 0.0, 1.0)
-			var hi := clampf((head - at) / span, 0.0, 1.0)
-			if points.is_empty():
-				points.append(cable[i - 1].lerp(cable[i], lo))
-			points.append(cable[i - 1].lerp(cable[i], hi))
-		at += span
-	if points.size() >= 2:
-		var tip := points[points.size() - 1]
-		canvas.disc(tip, 10.0, Color(COL_CABLE_AMBER, 0.38), true)
-		canvas.path(points, Color("#ffe0a1", 0.88), 1.5)
+static func _draft_feeders(rect: Rect2) -> Array[OrganicCityMapRenderer.Feeder]:
+	var network: Array[OrganicCityMapRenderer.Feeder] = []
+	for edge: Array in GRID_EDGES:
+		var a := int(edge[0])
+		var b := int(edge[1])
+		var p0 := _pt(rect, COORDS[a].x, COORDS[a].y)
+		var p1 := _pt(rect, COORDS[b].x, COORDS[b].y)
+		var sign_y := 1.0 if (a + b) % 2 == 0 else -1.0
+		var perp := (p1 - p0).normalized().rotated(PI * 0.5)
+		var mid := (p0 + p1) * 0.5 + perp * minf(p0.distance_to(p1) * 0.10, 18.0) * sign_y
+		network.append(OrganicCityMapRenderer.Feeder.new(_round_corners(PackedVector2Array([p0, mid, p1]))))
+	return network
 
 
 # The separate travel atlas otherwise only refreshes when progression changes.
@@ -137,7 +126,7 @@ static func _feeder_pulse(canvas: OrganicCityMapRenderer.Ink, cable: PackedVecto
 class AtlasClock extends Timer:
 	func _ready() -> void:
 		var sheet := get_parent() as CanvasItem
-		wait_time = 1.0 / 16.0
+		wait_time = 1.0 / 24.0
 		process_mode = Node.PROCESS_MODE_ALWAYS
 		timeout.connect(sheet.queue_redraw)
 		sheet.visibility_changed.connect(_sync_clock)
@@ -145,7 +134,7 @@ class AtlasClock extends Timer:
 		_sync_clock()
 
 	func _exit_tree() -> void:
-		if EventBus != null and EventBus.settings_changed.is_connected(_on_setting):
+		if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_on_setting):
 			EventBus.settings_changed.disconnect(_on_setting)
 
 	func _on_setting(key: String, _value: Variant) -> void:
@@ -176,7 +165,9 @@ static func draw_city_map(
 	progress: Array[int],
 	district_names: Array[String],
 	font: Font,
-	external_clock: bool = false
+	external_clock: bool = false,
+	selected: int = -1,
+	hovered: int = -1
 ) -> void:
 	if canvas == null or rect.size.x < 100.0 or rect.size.y < 100.0:
 		return
@@ -192,7 +183,7 @@ static func draw_city_map(
 	OrganicCityMapRenderer.city_underlay(canvas, rect)
 	_table_glass(canvas, rect)
 	var moving := not bool(SettingsManager.get_setting("reduce_ui_motion", false))
-	var seconds := float(Time.get_ticks_msec() % 300000) * 0.001 if moving else 0.0
+	var seconds := float(Time.get_ticks_msec()) * 0.001 if moving else 0.0
 
 	# Only the feeder current and the selected node animate. Reuse the
 	# municipal linework until the atlas is resized or its district set changes.
@@ -206,6 +197,8 @@ static func draw_city_map(
 		canvas.set_meta(&"_atlas_rect", rect)
 		canvas.set_meta(&"_atlas_count", district_count)
 		canvas.set_meta(&"_atlas_streets", street)
+		canvas.set_meta(&"_atlas_feeders", _draft_feeders(rect))
+	var feeders: Array[OrganicCityMapRenderer.Feeder] = canvas.get_meta(&"_atlas_feeders")
 	street.paint(canvas)
 
 	# Print all pools together, below the wirework and nameplates. Shared radial
@@ -220,32 +213,23 @@ static func draw_city_map(
 
 	var wires := OrganicCityMapRenderer.Ink.new()
 	# 6. Power-Grid Transmission Cables (Restored dual-pass amber glow vs Locked #4d5a63 dashed)
-	for edge: Array in GRID_EDGES:
-		var a_idx: int = int(edge[0])
-		var b_idx: int = int(edge[1])
-		if a_idx >= COORDS.size() or b_idx >= COORDS.size():
-			continue
-		var p0: Vector2 = _pt(rect, COORDS[a_idx].x, COORDS[a_idx].y)
-		var p1: Vector2 = _pt(rect, COORDS[b_idx].x, COORDS[b_idx].y)
+	for edge_index in GRID_EDGES.size():
+		var a_idx := int(GRID_EDGES[edge_index][0])
+		var b_idx := int(GRID_EDGES[edge_index][1])
 		var pa: int = progress[a_idx] if a_idx < progress.size() else 0
 		var pb: int = progress[b_idx] if b_idx < progress.size() else 0
-		var curve_sign: float = 1.0 if ((a_idx + b_idx) % 2 == 0) else -1.0
-		var perp: Vector2 = (p1 - p0).normalized().rotated(PI * 0.5)
-		var mid: Vector2 = (p0 + p1) * 0.5 + perp * (minf(p0.distance_to(p1) * 0.10, 18.0) * curve_sign)
-		var cable: PackedVector2Array = _round_corners(PackedVector2Array([p0, mid, p1]))
+		var cable := feeders[edge_index].points
 		if maxi(pa, pb) >= 66 and mini(pa, pb) > 0:
 			# Active / restored dual-pass glowing feeder line
 			wires.path(cable, Color(COL_CABLE_AMBER, 0.20), 8.0)
 			wires.path(cable, COL_CABLE_AMBER, 3.0)
 			wires.path(cable, COL_CABLE_CORE, 1.3)
 			if moving:
-				_feeder_pulse(wires, cable, seconds * 0.20 + a_idx * 0.23)
+				wires.current(feeders[edge_index], seconds, edge_index * 0.381966, pb > pa)
 		elif pa > 0 or pb > 0:
 			# Partially energized feeder line (amber + dashed core)
 			wires.path(cable, Color(COL_CABLE_AMBER, 0.36), 2.2)
 			OrganicCityMapRenderer.draw_dashed_polyline(wires, cable, Color(COL_CABLE_GOLD_SAFE(), 0.72), 1.4, 9.0, 5.0)
-			if moving and (a_idx + 1 == current_district_1_based or b_idx + 1 == current_district_1_based):
-				_feeder_pulse(wires, cable, seconds * 0.16 + b_idx * 0.23)
 		else:
 			# Unpowered locked feeder (#4d5a63 dashed)
 			OrganicCityMapRenderer.draw_dashed_polyline(wires, cable, Color(COL_CABLE_LOCKED, 0.88), 1.8, 7.0, 5.0)
@@ -257,7 +241,7 @@ static func draw_city_map(
 	draw_compass_rose(canvas, compass, 17.0, mono)
 	var occupied: Array[Rect2] = [Rect2(compass - Vector2(26, 36), Vector2(52, 62))]
 	for uv: Vector2 in COORDS:
-		occupied.append(Rect2(_pt(rect, uv.x, uv.y) - Vector2(10, 10), Vector2(20, 20)))
+		occupied.append(Rect2(_pt(rect, uv.x, uv.y) - Vector2(21, 21), Vector2(42, 42)))
 	var pins := OrganicCityMapRenderer.Ink.new()
 	# 8. 3-State Nodes & Non-Overlapping Dark-Slate Nameplates (ShareTechMono %)
 	for i in range(mini(progress.size(), COORDS.size())):
@@ -268,6 +252,12 @@ static func draw_city_map(
 		var is_cur: bool = idx == current_district_1_based
 		var is_partial: bool = pct > 0 and not is_cleared
 
+		if i == hovered or (i == selected and not is_cur):
+			var accent := Color("#fff0c4") if i == hovered else COL_GOLD_CORE
+			pins.disc(c, 23.0, Color(accent, 0.28), true)
+			for quadrant in 4:
+				var start := PI * 0.5 * quadrant + 0.26
+				pins.arc(c, 20.0 if is_cur else 15.5, start, start + 1.05, 10, accent, 2.0)
 		if is_cur:
 			pins.arc(c, 16.5, 0.0, TAU, 48, Color(COL_GOLD_CORE, 0.87), 1.1)
 			for quarter in 4:
@@ -311,25 +301,31 @@ static func draw_city_map(
 		var sub: String = "%d%%" % pct
 		if rect.size.x < 520.0:
 			label = "%02d" % idx
-		var max_w: float = clampf(rect.size.x * 0.145, 72.0, 148.0) if rect.size.x >= 520.0 else 36.0
-		var font_size: int = 12
-		while font_size > 9 and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > max_w - 14.0:
+		var wide := rect.size.x >= 1050.0 and rect.size.y >= 320.0
+		var max_w := clampf(rect.size.x * 0.18, 110.0, 195.0) if rect.size.x >= 520.0 else 42.0
+		var font_size := 14 if wide else 12
+		var text_w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		while font_size > 10 and text_w > max_w - 16.0:
 			font_size -= 1
-		var text_w: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		var plate_w: float = clampf(maxf(text_w + 18.0, 56.0), 52.0, max_w)
-		var plate_h: float = 31.0
-		var plate_x: float = clampf(c.x - plate_w * 0.5, rect.position.x + 8.0, rect.end.x - plate_w - 8.0)
-		var plate_y: float = clampf(c.y + 14.0, rect.position.y + 8.0, rect.end.y - plate_h - 8.0)
-		var plate := Rect2(plate_x, plate_y, plate_w, plate_h)
-		plate = _place_plate(plate, rect, occupied)
+			text_w = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var plate_w := minf(ceilf(maxf(text_w + 20.0, 64.0)), max_w)
+		var plate_h := 38.0 if wide else 34.0
+		var plate_x := clampf(c.x - plate_w * 0.5, rect.position.x + 8.0, rect.end.x - plate_w - 8.0)
+		var plate_y := clampf(c.y + 24.0, rect.position.y + 8.0, rect.end.y - plate_h - 8.0)
+		var plate := Rect2(Vector2(plate_x, plate_y).round(), Vector2(plate_w, plate_h))
+		plate = _place_plate(plate, rect.grow(-6.0), occupied)
 		if not plate.has_area():
 			continue
-		occupied.append(plate.grow(2))
-		canvas.draw_rect(plate, COL_PLATE_BG, true)
-		var border_col: Color = COL_GOLD_CORE if is_cur else (Color(COL_AMBER, 0.72) if pct > 0 else COL_PLATE_BORDER)
+		occupied.append(plate.grow(3.0))
+		var inspected := i == hovered or i == selected
+		canvas.draw_rect(plate, Color("#192632") if inspected else COL_PLATE_BG)
+		var border_col := COL_GOLD_CORE if is_cur or inspected else (Color(COL_AMBER, 0.72) if pct > 0 else COL_PLATE_BORDER)
 		canvas.draw_rect(plate, border_col, false, 1.0)
-		canvas.draw_string(font, Vector2(plate.position.x, plate.position.y + 13.0), label, HORIZONTAL_ALIGNMENT_CENTER, plate_w, font_size, COL_IVORY if (is_cur or pct > 0) else Color(COL_IVORY, 0.80))
-		canvas.draw_string(mono if mono != null else font, Vector2(plate.position.x, plate.position.y + 26.0), sub, HORIZONTAL_ALIGNMENT_CENTER, plate_w, 10, COL_GOLD_CORE if pct > 0 else COL_PERCENT)
+		if inspected:
+			canvas.draw_rect(Rect2(plate.position, Vector2(3.0, plate_h)), COL_GOLD_CORE)
+		var name_color := COL_IVORY if inspected or is_cur or pct > 0 else Color(COL_IVORY, 0.82)
+		canvas.draw_string(font, plate.position + Vector2(0, font_size + 2), label, HORIZONTAL_ALIGNMENT_CENTER, plate_w, font_size, name_color)
+		canvas.draw_string(mono if mono != null else font, plate.position + Vector2(0, plate_h - 6), sub, HORIZONTAL_ALIGNMENT_CENTER, plate_w, 11, COL_GOLD_CORE if pct > 0 else COL_PERCENT)
 
 
 static func _place_plate(preferred: Rect2, bounds: Rect2, occupied: Array[Rect2]) -> Rect2:

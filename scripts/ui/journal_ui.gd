@@ -131,7 +131,7 @@ func _build() -> void:
 	_index_box.add_child(scroll)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 6)
+	_list.add_theme_constant_override("separation", 8)
 	scroll.add_child(_list)
 
 	var reading := PanelContainer.new()

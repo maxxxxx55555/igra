@@ -16,6 +16,8 @@ const LABELS: Dictionary = {
 	"Quit": "menu_quit",
 }
 
+var _lamp: Tween
+
 func _ready() -> void:
 	# THEME UNIFICATION P0: was the only screen with no local theme override
 	# at all - ThemeSetup's window-wide default doesn't reliably propagate
@@ -59,6 +61,8 @@ func _ready() -> void:
 		InputService.refresh_mouse_mode()
 
 func _exit_tree() -> void:
+	if is_instance_valid(_lamp):
+		_lamp.kill()
 	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_apply_localization):
 		LocalizationManager.language_changed.disconnect(_apply_localization)
 
@@ -110,20 +114,19 @@ func _style_title(vb: VBoxContainer) -> void:
 	title.material = stencil
 	title.resized.connect(func() -> void: stencil.set_shader_parameter("label_h", title.size.y))
 
-## Restrained irregular lamp flicker preserves the scene's warm lighting cue.
+## Keep the exposure stable during the handoff; the title filament is the
+## brightest moving element, not a full-screen flash.
 func _start_flicker() -> void:
-	var f: ColorRect = get_node_or_null("Flicker")
+	var f := get_node_or_null("Flicker") as ColorRect
 	if f == null:
 		return
 	f.color.a = 0.04
-	_flicker_step(f)
-
-func _flicker_step(f: ColorRect) -> void:
-	if not is_instance_valid(f):
+	if SettingsManager.get_setting("reduce_flash", false) or SettingsManager.get_setting("reduce_ui_motion", false):
 		return
-	var tw := create_tween()
-	tw.tween_property(f, "color:a", randf_range(0.02, 0.07), randf_range(0.15, 0.6))
-	tw.tween_callback(_flicker_step.bind(f))
+	_lamp = f.create_tween().set_loops().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_lamp.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_lamp.tween_property(f, "color:a", 0.048, 2.4)
+	_lamp.tween_property(f, "color:a", 0.035, 3.1)
 
 ## «Продолжить» показываем только при наличии сохранения.
 func _ensure_continue(vb: VBoxContainer) -> void:

@@ -178,20 +178,17 @@ func _any_overlay_open() -> bool:
 	return _screens.is_any_open()
 
 func transition_to(target: GameFlowState) -> void:
-	if _transitioning or target == current_state:
+	if not is_inside_tree() or _transitioning or target == current_state:
 		return
 
 	_prev_state = current_state
 	_transitioning = true
 
-	# Fade transition
-	var fade_done: Array = [false]
-	if _fade and _fade.has_method("fade_out"):
-		_fade.fade_out(0.3).finished.connect(func(): fade_done[0] = true)
-	else:
-		fade_done[0] = true
-
-	await _wait_for_fade()
+	if is_instance_valid(_fade) and _fade.has_method("fade_out"):
+		_fade.fade_out(0.3)
+	await get_tree().create_timer(0.1).timeout
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
 	# A new modal may have opened during the asynchronous transition.
 	if target == GameFlowState.PLAYING and (GameManager.is_paused() or UIManager.is_hud_blocked()):
 		_transitioning = false
@@ -205,9 +202,8 @@ func transition_to(target: GameFlowState) -> void:
 
 	_transitioning = false
 
-func _wait_for_fade() -> void:
-	# Simple wait - in practice, wait for fade signal
-	await get_tree().create_timer(0.1).timeout
+func _exit_tree() -> void:
+	_transitioning = false
 
 func _transition_to_overlay(target: GameFlowState) -> void:
 	if target in OVERLAY_SCREENS:
@@ -246,6 +242,8 @@ func _enter_state(state: GameFlowState) -> void:
 func _start_boot() -> void:
 	# Boot sequence: load resources, then splash
 	await get_tree().create_timer(0.5).timeout
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
 	transition_to(GameFlowState.SPLASH)
 
 func _show_splash() -> void:

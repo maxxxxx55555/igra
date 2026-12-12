@@ -111,7 +111,7 @@ func _style_tab_button(btn: Button, active: bool) -> void:
 	var norm := StyleBoxFlat.new()
 	norm.bg_color = Color(AntiSlopThemeDirector.COL_IRON_DARK, 0.52) if active else Color.TRANSPARENT
 	norm.border_color = ThemeProvider.COLOR_SODIUM if active else Color(AntiSlopThemeDirector.COL_IRON_EDGE, 0.0)
-	norm.border_width_bottom = 2 if active else 0
+	norm.border_width_bottom = 0
 	norm.content_margin_left = 14.0
 	norm.content_margin_right = 14.0
 	norm.content_margin_top = 8.0
@@ -151,6 +151,7 @@ func _show_tab(index: int) -> void:
 	page.show()
 	for i: int in _buttons.size():
 		_style_tab_button(_buttons[i], i == index)
+	CraftThemeBridge.follow_tab(_buttons[index])
 
 
 func _fit_pages() -> void:

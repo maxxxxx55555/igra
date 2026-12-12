@@ -48,41 +48,14 @@ static func fit(data: Dictionary, viewport: Vector2) -> void:
 	var scroll := content.get_node_or_null(^"ShopScroll")
 	if scroll != null:
 		_on_shop_child(scroll)
+	var strip := content.get_node_or_null(^"ShopTabs") as HBoxContainer
+	if strip != null:
+		strip.size = Vector2(content.size.x, TAB_H)
 
 
 static func _on_shop_child(child: Node) -> void:
 	if child.name == &"ShopScroll":
 		_finish_grid.call_deferred(child.get_instance_id())
-	elif child.name == &"ShopTabs":
-		_finish_tabs.call_deferred(child.get_instance_id())
-
-
-
-static func _finish_tabs(strip_id: int) -> void:
-	if not is_instance_id_valid(strip_id):
-		return
-	var strip := instance_from_id(strip_id) as HBoxContainer
-	if strip == null or not strip.is_inside_tree():
-		return
-	for tab in strip.get_children():
-		if tab.get_child_count() < 2:
-			continue
-		var rule := tab.get_child(1) as ColorRect
-		if rule == null or rule.has_meta(&"_brass_rule"):
-			continue
-		rule.set_meta(&"_brass_rule", true)
-		rule.color = Color.TRANSPARENT
-		rule.draw.connect(_draw_live_rule.bind(rule))
-
-
-static func _draw_live_rule(rule: ColorRect) -> void:
-	var w := rule.size.x
-	if w < 2.0:
-		return
-	rule.draw_polygon(PackedVector2Array([Vector2(0, -1.4), Vector2(w, -1.4),
-		Vector2(w, 1), Vector2(0, 1)]), PackedColorArray([
-		Color(UnslopThemeStyler.AMBER, 0.10), Color(UnslopThemeStyler.EDGE, 0.0),
-		UnslopThemeStyler.EDGE, UnslopThemeStyler.GOLD_HOT]))
 
 
 static func _finish_grid(scroll_id: int) -> void:

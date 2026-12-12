@@ -38,9 +38,12 @@ void fragment() {
         // outside the bezel or introduce a square quad on the HUD.
         vec2 disc = uv - vec2(0.5);
         float radius = length(disc);
+        // Keep the entire coverage ramp inside the clipped HUD quad, even
+        // at the four tangencies. Derivatives follow Android stretch scale.
         float edge_px = (0.5 - radius) * min(size_px.x, size_px.y);
-        float aa = max(0.40, 0.65 * fwidth(edge_px));
-        float rim = 1.0 - smoothstep(1.2 - aa, 1.2 + aa, edge_px);
+        float aa = max(0.55, 0.72 * fwidth(edge_px));
+        edge_px -= aa;
+        float rim = 1.0 - smoothstep(1.35 - aa, 1.35 + aa, edge_px);
         float light = clamp(0.70 - disc.x * 0.43 - disc.y * 0.70, 0.28, 1.0);
         float glass_gain = mix(1.08, 0.88, uv.y) * (1.0 - 0.26 * smoothstep(0.25, 0.48, radius));
         vec3 ink = COLOR.rgb * glass_gain;

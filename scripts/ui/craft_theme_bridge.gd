@@ -7,6 +7,111 @@ extends RefCounted
 ## - Zero box wrappers around CheckBoxes; sleek bottom-underlined OptionButtons & TabBars.
 
 
+## A single rule follows the active button or native tab. An internal
+## Node2D neither changes container spacing nor captures a swipe or click.
+class BrassRule extends Node2D:
+	var target: Control
+	var _bar: TabBar
+	var _edge := Rect2()
+	var _destination := Rect2()
+	var _slide: Tween
+
+	func watch(bar: TabBar) -> void:
+		_bar = bar
+		bar.tab_changed.connect(_selected)
+		bar.draw.connect(_layout)
+		_layout()
+
+	func follow(button: Control) -> void:
+		if target == button:
+			return
+		if is_instance_valid(target):
+			target.item_rect_changed.disconnect(_layout)
+		target = button
+		target.item_rect_changed.connect(_layout)
+		_align(true)
+
+	func _selected(_index: int) -> void:
+		_align(true)
+
+	func _layout() -> void:
+		_align(false)
+
+	func _align(animate: bool) -> void:
+		if not is_inside_tree():
+			return
+		var cell: Rect2
+		if is_instance_valid(_bar):
+			if _bar.current_tab < 0:
+				return
+			cell = _bar.get_tab_rect(_bar.current_tab)
+		elif is_instance_valid(target) and target.is_inside_tree():
+			var host := get_parent() as Control
+			cell = (host.get_global_transform().affine_inverse() * target.get_global_transform()) * Rect2(Vector2.ZERO, target.size)
+		if cell.size.x < 10.0:
+			return
+		var next := Rect2(roundf(cell.position.x) + 4.0, roundf(cell.end.y) - 3.0, roundf(cell.size.x) - 8.0, 2.0)
+		if next == _destination:
+			return
+		_destination = next
+		_stop()
+		if not animate or not _edge.has_area() or not is_visible_in_tree() or SettingsManager.get_setting("reduce_ui_motion", false):
+			_place(next)
+			return
+		# A wrapped navigation row must never draw across intervening text.
+		if not is_equal_approx(_edge.position.y, next.position.y):
+			_place(Rect2(next.get_center().x, next.position.y, 0.0, next.size.y))
+		_slide = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		_slide.set_ignore_time_scale(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_slide.tween_method(_place, _edge, next, 0.16)
+
+	func _place(rect: Rect2) -> void:
+		_edge = rect
+		queue_redraw()
+
+	func _draw() -> void:
+		if _edge.has_area():
+			draw_rect(_edge, ThemeProvider.COLOR_SODIUM)
+			draw_rect(Rect2(_edge.position, Vector2(_edge.size.x * 0.35, 1.0)), UnslopThemeStyler.GOLD_HOT)
+
+	func _stop() -> void:
+		if is_instance_valid(_slide):
+			_slide.kill()
+			_slide = null
+
+	func _exit_tree() -> void:
+		_stop()
+
+
+static func follow_tab(button: Button, row: Control = null) -> void:
+	if row == null:
+		row = button.get_parent_control()
+	var rule := row.get_node_or_null(^"ActiveBrassRule") as BrassRule
+	if rule == null:
+		rule = BrassRule.new()
+		rule.name = &"ActiveBrassRule"
+		row.add_child(rule, false, Node.INTERNAL_MODE_BACK)
+	rule.follow(button)
+
+
+static func follow_native_tabs(tabs: TabContainer) -> void:
+	var bar := tabs.get_tab_bar()
+	var rule := BrassRule.new()
+	rule.name = &"ActiveBrassRule"
+	bar.add_child(rule, false, Node.INTERNAL_MODE_BACK)
+	rule.watch(bar)
+
+
+## Direct Routes screens do not pass through UIManager._slide_in().
+static func reveal_sheet(panel: Control) -> void:
+	if SettingsManager.get_setting("reduce_ui_motion", false):
+		return
+	var reveal := panel.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	reveal.set_ignore_time_scale(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	reveal.tween_property(panel, "modulate:a", 1.0, 0.16).from(0.0)
+	panel.tree_exiting.connect(reveal.kill, Object.CONNECT_ONE_SHOT)
+
+
 static func _flat(bg: Color, border: Color, bw_l: int, bw_t: int, bw_r: int, bw_b: int, radius: int, pad_x: float, pad_y: float) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
@@ -137,12 +242,22 @@ static func build(quiet_actions: bool = false) -> Theme:
 	for ttype: StringName in [&"TabContainer", &"TabBar"]:
 		theme.set_stylebox(&"tab_selected", ttype, UnslopThemeStyler.finish_box(tab_sel, UnslopThemeStyler.Finish.SELECTED))
 		theme.set_stylebox(&"tab_unselected", ttype, UnslopThemeStyler.finish_box(tab_unsel, UnslopThemeStyler.Finish.SMOKE))
+		theme.set_stylebox(&"tab_focus", ttype, btn_foc)
 		theme.set_stylebox(&"tab_disabled", ttype, tab_unsel)
 		theme.set_stylebox(&"tab_hovered", ttype, tab_hov)
 		theme.set_color(&"font_selected_color", ttype, sodium)
 		theme.set_color(&"font_unselected_color", ttype, ThemeProvider.COLOR_TEXT_DIM)
 		theme.set_color(&"font_hovered_color", ttype, ThemeProvider.COLOR_TEXT_LIGHT)
 	theme.set_stylebox(&"panel", &"TabContainer", tab_panel)
+
+	# Keep the rails in the same glass/brass family on hover, focus and drag.
+	var rail_focus := _flat(Color(deep, 0.94), Color(sodium, 0.50), 1, 1, 1, 1, 0, 3.0, 3.0)
+	var grip_hover := _flat(sodium, UnslopThemeStyler.GOLD_HOT, 0, 1, 0, 0, 1, 3.0, 3.0)
+	var grip_down := _flat(UnslopThemeStyler.GOLD_HOT, sodium, 0, 0, 0, 1, 1, 3.0, 3.0)
+	for kind: StringName in [&"HScrollBar", &"VScrollBar"]:
+		theme.set_stylebox(&"scroll_focus", kind, rail_focus)
+		theme.set_stylebox(&"grabber_highlight", kind, grip_hover)
+		theme.set_stylebox(&"grabber_pressed", kind, grip_down)
 
 	# Slim HSlider track + warm amber progress fill.
 	var sl_track := _flat(Color(deep, 0.90), Color(ThemeProvider.COLOR_BORDER, 0.35), 0, 0, 0, 1, 2, 0.0, 3.0)

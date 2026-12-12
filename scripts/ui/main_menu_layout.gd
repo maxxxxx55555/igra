@@ -4,6 +4,29 @@ extends RefCounted
 ## interactive wet-night lantern artwork unobstructed across the right two-thirds.
 
 
+class Filament extends ColorRect:
+	var _breath: Tween
+
+	func _ready() -> void:
+		color = ThemeProvider.COLOR_SODIUM
+		if SettingsManager.get_setting("reduce_ui_motion", false) or SettingsManager.get_setting("reduce_flash", false):
+			return
+		_breath = create_tween().set_loops().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		_breath.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_breath.tween_property(self, "color", Color("#efbb61"), 1.65)
+		_breath.tween_property(self, "color", ThemeProvider.COLOR_SODIUM, 2.05)
+
+	func _draw() -> void:
+		var line := Rect2(Vector2.ZERO, size)
+		draw_rect(line.grow(3.0), Color(ThemeProvider.COLOR_SODIUM, 0.045))
+		draw_rect(line.grow(1.0), Color(ThemeProvider.COLOR_SODIUM, 0.12))
+		draw_rect(Rect2(0.0, 0.0, size.x, 1.0), Color(UnslopThemeStyler.GOLD_HOT, 0.68))
+
+	func _exit_tree() -> void:
+		if is_instance_valid(_breath):
+			_breath.kill()
+
+
 static func install(screen: Control, column: VBoxContainer) -> void:
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, 0.34, 0.68, 1.0])
@@ -33,8 +56,8 @@ static func install(screen: Control, column: VBoxContainer) -> void:
 		rule_wrap.name = "MenuTitleRule"
 		rule_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rule_wrap.add_theme_constant_override("separation", 8)
-		var accent := ColorRect.new()
-		accent.color = ThemeProvider.COLOR_SODIUM
+		var accent := Filament.new()
+		accent.name = &"Filament"
 		accent.custom_minimum_size = Vector2(46.0, 3.0)
 		accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rule_wrap.add_child(accent)
@@ -61,7 +84,9 @@ static func fit(screen: Control, column: VBoxContainer) -> void:
 	var margin: float = edge + inset.x
 	var usable_width: float = viewport.x - margin - edge - inset.z
 	var usable_height: float = viewport.y - inset.y - inset.w - 48.0
-	var width: float = minf(380.0 * scale, usable_width)
+	# Give the two-line title and the longest RU daily task room to settle
+	# before considering any scaling of the 48 px action rail.
+	var width := minf(maxf(392.0 * scale, clampf(viewport.x * 0.265, 340.0, 390.0)), usable_width)
 	column.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	column.add_theme_constant_override("separation", 12)
 
@@ -103,4 +128,4 @@ static func fit(screen: Control, column: VBoxContainer) -> void:
 	column.size = Vector2(width, column.get_combined_minimum_size().y)
 	var fit_scale: float = minf(1.0, maxf(usable_height, 1.0) / maxf(column.size.y, 1.0))
 	column.scale = Vector2.ONE * fit_scale
-	column.position = Vector2(margin, maxf(inset.y + 24.0, inset.y + (usable_height - column.size.y * fit_scale) * 0.5))
+	column.position = Vector2(margin, inset.y + 24.0 + maxf(0.0, (usable_height - column.size.y * fit_scale) * 0.5)).round()

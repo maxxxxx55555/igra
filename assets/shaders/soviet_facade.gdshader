@@ -90,13 +90,16 @@ void fragment() {
 	float contact = smoothstep(0.025, 0.29, y);
 	float ground_damp = 1.0 - smoothstep(0.13, 1.53 - 0.64 * pore, y);
 	keep *= mix(0.43, 1.0, contact);
-	float lower_warm = (1.0 - smoothstep(1.0, 5.5, max(0.0, y))) * smoothstep(0.0, 0.6, max(0.0, y));
+	float lower_warm = (1.0 - smoothstep(1.0, 5.5, y)) * smoothstep(0.0, 0.6, y);
 	base *= grain * grain_gain;
-	base *= mix(1.0, 0.58, ground_damp * 0.78);
+	base *= 1.0 - 0.3276 * ground_damp;
 
 	// Deep twilight street floor so alleys stay tense without flashlight, while upper rooflines stay subtly silhouetted against dusk mist.
 	float roof_silhouette = smoothstep(3.5, 13.5, y);
-	float street_trace = clamp(0.24 + 0.68 * roof_silhouette, 0.24, 0.92);
+	// Reuse the rain skirt and contact mask. The toe stays grounded and
+	// the upper floors retain exactly the existing silhouette function.
+	float glancing = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float street_trace = 0.24 + 0.68 * roof_silhouette + 0.19 * ground_damp * contact * glancing * glancing;
 	vec3 slate = mix(vec3(0.013, 0.019, 0.031), vec3(0.032, 0.045, 0.068), grain);
 	vec3 moon_floor = slate * mix(vec3(1.0), clamp(glow, vec3(0.84), vec3(1.14)), 0.28);
 	vec3 sodium_lift = vec3(0.851, 0.608, 0.220) * lower_warm * clamp(gain - 0.08, 0.0, 0.30) * 0.36;

@@ -45,13 +45,15 @@ const CODEX_TABS: Dictionary = {
 }
 ## An opened screen fades in and rises into place; a close settles it back at once. A screen built from a scene keeps its
 ## instant show: its own layout centres it and the layout checks measure it as soon as it opens.
-const _SLIDE_PX: float = 24.0
-const _SLIDE_SEC: float = 0.3
+const _SLIDE_PX: float = 10.0
+const _SLIDE_SEC: float = 0.16
 const _FADE_OUT_SEC: float = 0.15
+var _boot_curtain: Control
+var _boot_fade: Tween
 var _layer: CanvasLayer
 var _cache: Dictionary = {}
 var _open_blocking: Array = []
-var _suspended_world := false
+var _suspended_world: Viewport
 var _pause_covered := false
 var _weather_overlay: Control
 var _photo: Control
@@ -73,9 +75,49 @@ func _ready() -> void:
 	Routes.route_changed.connect(func(_path: String) -> void: close(&"main_menu"))
 	_on_game_state(GameManager.current_state)
 
+## The boot scene leaves the tree before the next scene has a viewport.
+## Carry its composed controls across that gap, including the input shield.
+func hold_boot_curtain(curtain: Control) -> void:
+	_clear_boot_curtain()
+	_boot_curtain = curtain
+	curtain.reparent(_layer, false)
+	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	get_tree().scene_changed.connect(_reveal_menu, CONNECT_ONE_SHOT)
+
+
+func _reveal_menu() -> void:
+	if not is_inside_tree() or not is_instance_valid(_boot_curtain):
+		return
+	if SettingsManager.get_setting("reduce_ui_motion", false):
+		_clear_boot_curtain()
+		return
+	_boot_fade = _boot_curtain.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_boot_fade.set_ignore_time_scale(true)
+	# Keep the first layout pass underneath the opaque artwork.
+	_boot_fade.tween_interval(0.04)
+	_boot_fade.tween_property(_boot_curtain, "modulate:a", 0.0, 0.38).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_boot_fade.tween_callback(_boot_curtain.queue_free)
+	_boot_fade.finished.connect(_forget_boot_curtain)
+
+
+func _forget_boot_curtain() -> void:
+	_boot_curtain = null
+	_boot_fade = null
+
+
+func _clear_boot_curtain() -> void:
+	if is_instance_valid(_boot_fade):
+		_boot_fade.kill()
+	if is_instance_valid(_boot_curtain):
+		_boot_curtain.queue_free()
+	_forget_boot_curtain()
+
+
 ## Only stop rendering the world while a fully opaque modal covers it.
 ## Nested sheets share this lease; never re-enable an already disabled viewport.
 func sync_modal_cover() -> void:
+	if not is_inside_tree():
+		return
 	var viewport := get_viewport()
 	if viewport == null:
 		return
@@ -96,16 +138,24 @@ func sync_modal_cover() -> void:
 		_pause_covered = hide_pause
 	if covered and not viewport.disable_3d:
 		viewport.disable_3d = true
-		_suspended_world = true
-	elif not covered and _suspended_world:
-		viewport.disable_3d = false
-		_suspended_world = false
+		_suspended_world = viewport
+	elif not covered:
+		_release_world()
+
+
+func _release_world() -> void:
+	if is_instance_valid(_suspended_world):
+		_suspended_world.disable_3d = false
+	_suspended_world = null
 
 
 func _exit_tree() -> void:
-	if _suspended_world and get_viewport() != null:
-		get_viewport().disable_3d = false
-		_suspended_world = false
+	_clear_boot_curtain()
+	for screen: Control in _cache.values():
+		if is_instance_valid(screen):
+			_settle(screen)
+			_cancel_fade_out(screen)
+	_release_world()
 
 
 func _mk_overlay(path: String, node_name: String) -> Control:
@@ -144,7 +194,7 @@ func fly_pickup_icon(world_pos: Vector3, texture: Texture2D) -> void:
 	icon.pivot_offset = Vector2(16.0, 16.0)
 	_layer.add_child(icon)
 	var target := Vector2(44.0, 54.0)
-	var tw := create_tween()
+	var tw := icon.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tw.set_parallel(true)
 	tw.tween_property(icon, "position", target, 0.45)\
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
@@ -216,7 +266,7 @@ func _topmost_closable() -> StringName:
 	return &""
 
 func open(id: StringName) -> void:
-	if id == &"main_menu" and (get_tree().current_scene == null or _in_menu_scene()):
+	if not is_inside_tree() or (id == &"main_menu" and _in_menu_scene()):
 		return
 	# Справочные разделы больше не открываются сами по себе — только как
 	# вкладка «Кодекса», иначе игрок получал бы окно без ряда вкладок.
@@ -319,9 +369,10 @@ func _slide_in(id: StringName, scr: Control) -> void:
 	scr.position = rest + Vector2(0.0, _SLIDE_PX)
 	scr.modulate.a = 0.0
 	var tween := scr.create_tween()
-	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.set_parallel(true)
-	tween.tween_property(scr, "position", rest, _SLIDE_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(scr, "position", rest, _SLIDE_SEC)
 	tween.tween_property(scr, "modulate:a", alpha, _SLIDE_SEC)
 	tween.chain().tween_callback(sync_modal_cover)
 	scr.set_meta(&"slide", [tween, rest, alpha])
@@ -332,7 +383,8 @@ func _fade_out(scr: Control) -> void:
 		_cancel_fade_out(scr)  # a stale/stalled fade must not strand the screen open
 	var alpha: float = scr.modulate.a
 	var tween := scr.create_tween()
-	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(scr, "modulate:a", 0.0, _FADE_OUT_SEC)
 	tween.tween_callback(func() -> void:
 		scr.visible = false
@@ -370,7 +422,7 @@ func _is_open(id: StringName) -> bool:
 	var scr: Control = _cache.get(id, null)
 	return scr != null and scr.visible and not scr.has_meta(&"fade_out")
 func _get_screen(id: StringName) -> Control:
-	if _cache.has(id):
+	if is_instance_valid(_cache.get(id)):
 		return _cache[id]
 	var path: String = SCREENS.get(id, "")
 	if path == "":
@@ -403,7 +455,7 @@ func _get_screen(id: StringName) -> Control:
 ## true, если текущая сцена — само главное меню.
 func _in_menu_scene() -> bool:
 	var cs := get_tree().current_scene
-	return cs != null and cs.scene_file_path in [Routes.BOOT, Routes.LOADING, Routes.MENU]
+	return not is_instance_valid(cs) or cs.is_queued_for_deletion() or cs.scene_file_path in [Routes.BOOT, Routes.LOADING, Routes.MENU]
 
 func _set_hud(visible: bool) -> void:
 	EventBus.hud_visibility_changed.emit(visible)
@@ -413,6 +465,8 @@ func restore_hud() -> void:
 		_set_hud(true)
 
 func _on_game_state(state: int) -> void:
+	if not is_inside_tree():
+		return
 	# Игровые накладки (трекер квестов) видны только в игре:
 	# в меню и на экранах смерти/победы они висели поверх кнопок.
 	# The weather overlay owns its own visibility (game state AND graphics tier), so it is not driven here.
@@ -425,7 +479,7 @@ func _on_game_state(state: int) -> void:
 			# Если игрок уже НА сцене меню, второй экран поверх неё не нужен —
 			# иначе main_menu.gd -> return_to_menu() -> MENU -> open(main_menu)
 			# уходило в самоповтор и рисовало меню поверх меню.
-			if get_tree().current_scene != null and not _in_menu_scene():
+			if not _in_menu_scene():
 				open(&"main_menu")
 		GameManager.GameState.PLAYING:
 			# Меню закрывалось только по EventBus.game_started. Любой другой путь
@@ -450,7 +504,7 @@ func _arm_fade_out(scr: Control, tween: Tween, alpha: float) -> void:
 	var stamp: int = Time.get_ticks_msec()
 	scr.set_meta(&"fade_out_at", stamp)
 	get_tree().create_timer(_FADE_OUT_SEC + 0.03, true, false, true).timeout.connect(func() -> void:
-		if not is_instance_valid(scr) or not scr.has_meta(&"fade_out"):
+		if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(scr) or not scr.has_meta(&"fade_out"):
 			return
 		if int(scr.get_meta(&"fade_out_at", 0)) != stamp:
 			return  # a newer fade owns this screen now

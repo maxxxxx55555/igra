@@ -35,6 +35,15 @@ func _ready() -> void:
 	if GameManager.is_playing():
 		call_deferred("_on_game_started")
 
+func _exit_tree() -> void:
+	if is_instance_valid(_transition):
+		_transition.kill()
+	if _showing:
+		_showing = false
+		var tree := get_tree()
+		if is_instance_valid(tree) and is_instance_valid(GameManager) and not GameManager.is_paused():
+			tree.paused = false
+
 func _input(event: InputEvent) -> void:
 	if _showing and event.is_action_pressed(&"ui_pause"):
 		get_viewport().set_input_as_handled()
@@ -62,6 +71,8 @@ func _on_game_started() -> void:
 	# HUD to be the topmost thing, then takes the screen for itself.
 	while is_inside_tree() and UIManager.is_hud_blocked():
 		await get_tree().create_timer(0.4).timeout
+		if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+			return
 	if not is_inside_tree() or SaveSystem.is_onboard_done() or _showing:
 		return
 	_build()
@@ -183,7 +194,7 @@ func _show_panel() -> void:
 		_caption.modulate.a = 1.0
 		return
 	_transition = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	_transition.set_ignore_time_scale(true).set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_transition.set_ignore_time_scale(true).set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	for item: Control in [_art, _caption]:
 		item.modulate.a = 0.0
 		_transition.tween_property(item, "modulate:a", 1.0, TRANSITION_SECONDS)

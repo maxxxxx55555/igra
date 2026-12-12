@@ -59,8 +59,12 @@ func _ready() -> void:
 	# Run after autoloads like DistrictAtmosphere so unlit silhouette floors persist each frame.
 	process_priority = 50
 	set_process(true)
-	var root = get_tree().current_scene
-	if root == null: root = get_tree().root
+	var root := get_tree().current_scene
+	if not is_instance_valid(root) or root.is_queued_for_deletion():
+		# A scene swap can briefly clear current_scene. Keep the rig with its world.
+		root = get_parent()
+	if not is_instance_valid(root) or root.is_queued_for_deletion():
+		return
 
 	var we: WorldEnvironment = _find_we(root)
 	if we == null:
@@ -313,6 +317,10 @@ func _on_district_stage_changed(_id: StringName, stage: int) -> void:
 	if dm != null and _id != dm.current_district:
 		return
 	apply_for_stage(stage)
+	# The curb and asphalt share a single light cue with the restored lamps.
+	for street: Node in get_tree().get_nodes_in_group(&"street_builder"):
+		if not street.is_queued_for_deletion() and street.get("district_id") == _id:
+			preload("res://scripts/art/pbr_sets.gd").dress_street(street, stage)
 
 ## A district entered is lit by its own stage at once. Only a stage change of the current district, the shadows setting and the weather's tick (every 45 s) applied the stage's ambient, moon and glow, so a
 ## travel or a step over a boundary kept the lighting of the district left for up to 45 s (CORRECTION_LOG 252). The id comes with the signal: the manager's current district may not be set yet.

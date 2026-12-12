@@ -10,6 +10,7 @@ const DESC_KEYS: Array[String] = ["DIFF_EASY_DESC", "DIFF_NORMAL_DESC", "DIFF_HA
 func _ready() -> void:
 	theme = CraftThemeBridge.build()
 	UnslopThemeStyler.UIWindowFrame.apply($Panel, $Panel/Title)
+	CraftThemeBridge.reveal_sheet($Panel)
 	for pick in PICKS:
 		var button := get_node("Panel/" + pick) as Button
 		var desc := Label.new()

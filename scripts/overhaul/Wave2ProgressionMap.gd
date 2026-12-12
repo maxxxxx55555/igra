@@ -88,6 +88,8 @@ var _ad_button: Button
 var _ad_privacy_button: Button
 var _bonus_poll: Timer
 var _atlas_elapsed := 0.0
+var _hovered_district := -1
+var _map_viewport: Viewport
 
 
 func _ready() -> void:
@@ -98,8 +100,9 @@ func _ready() -> void:
 	MapBonuses.changed.connect(_refresh_bonus_controls)
 	LocalizationManager.language_changed.connect(_on_language_changed)
 	_layout_safe_area()
-	if get_viewport() != null and not get_viewport().size_changed.is_connected(_layout_safe_area):
-		get_viewport().size_changed.connect(_layout_safe_area)
+	_map_viewport = get_viewport()
+	if not _map_viewport.size_changed.is_connected(_layout_safe_area):
+		_map_viewport.size_changed.connect(_layout_safe_area)
 	if EventBus != null:
 		if EventBus.has_signal(&"hud_visibility_changed") and not EventBus.hud_visibility_changed.is_connected(_on_hud_vis_changed):
 			EventBus.hud_visibility_changed.connect(_on_hud_vis_changed)
@@ -115,21 +118,32 @@ func _process(delta: float) -> void:
 	# The filament moves at survey-table speed; avoid rebuilding every label
 	# and survey feature at the gameplay frame rate for a subpixel phase change.
 	_atlas_elapsed += delta
-	if _atlas_elapsed >= 1.0 / 16.0:
-		_atlas_elapsed = fmod(_atlas_elapsed, 1.0 / 16.0)
+	if _atlas_elapsed >= 1.0 / 24.0:
+		_atlas_elapsed = fmod(_atlas_elapsed, 1.0 / 24.0)
 		_full_canvas.queue_redraw()
 
 
 func _exit_tree() -> void:
-	if _is_full_open:
-		MapBonuses.cancel_unshown_ad()
-	if EventBus.hud_visibility_changed.is_connected(_on_hud_vis_changed):
-		EventBus.hud_visibility_changed.disconnect(_on_hud_vis_changed)
-	if EventBus.game_state_changed.is_connected(_on_game_state_changed):
-		EventBus.game_state_changed.disconnect(_on_game_state_changed)
+	if is_instance_valid(_map_viewport) and _map_viewport.size_changed.is_connected(_layout_safe_area):
+		_map_viewport.size_changed.disconnect(_layout_safe_area)
+	_map_viewport = null
+	if is_instance_valid(MapBonuses):
+		if MapBonuses.changed.is_connected(_refresh_bonus_controls):
+			MapBonuses.changed.disconnect(_refresh_bonus_controls)
+		if _is_full_open:
+			MapBonuses.cancel_unshown_ad()
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+	if is_instance_valid(EventBus):
+		if EventBus.hud_visibility_changed.is_connected(_on_hud_vis_changed):
+			EventBus.hud_visibility_changed.disconnect(_on_hud_vis_changed)
+		if EventBus.game_state_changed.is_connected(_on_game_state_changed):
+			EventBus.game_state_changed.disconnect(_on_game_state_changed)
+	if not is_instance_valid(UIManager) or not UIManager.is_inside_tree():
+		return
 	UIManager._open_blocking.erase(&"progressive_map")
 	UIManager.sync_modal_cover()
-	if _is_full_open and GameManager.is_playing() and not UIManager.is_hud_blocked():
+	if _is_full_open and is_instance_valid(GameManager) and GameManager.is_playing() and not UIManager.is_hud_blocked():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		UIManager.restore_hud()
 
@@ -182,7 +196,9 @@ func update_player_illumination(player_world_pos: Vector3, player_yaw_rad: float
 	_beam_angle = half_angle_degrees
 	_player_yaw = player_yaw_rad
 	_has_player_pose = true
-	_redraw_all()
+	# The atlas has its own clock. Walking must not resubmit all its text.
+	if not _is_full_open or _active_tab == 0:
+		_redraw_all()
 
 
 func clear_lit_streetlights() -> void:
@@ -234,6 +250,7 @@ func open_full_map(default_tab: int = 0) -> void:
 
 func close_full_map() -> void:
 	_is_full_open = false
+	_hovered_district = -1
 	_bonus_poll.stop()
 	MapBonuses.cancel_unshown_ad()
 	UIManager._open_blocking.erase(&"progressive_map")
@@ -369,7 +386,7 @@ func _build_ui() -> void:
 	_full_canvas.name = "FullMapCanvas"
 	_full_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_full_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_full_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_full_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_full_canvas.clip_contents = true
 	_full_canvas.draw.connect(_draw_full_map)
 	_full_canvas.resized.connect(_position_city_buttons)
@@ -377,11 +394,20 @@ func _build_ui() -> void:
 	vbox.add_child(_full_canvas)
 
 	_district_buttons.clear()
+	var hit_only := StyleBoxEmpty.new()
 	for i in range(TOTAL_DISTRICTS):
 		var db := Button.new()
 		db.flat = true
 		db.focus_mode = Control.FOCUS_NONE
 		db.custom_minimum_size = Vector2(56.0, 56.0)
+		# The hit target is thumb-sized, but its feedback follows the pin,
+		# never a square Button hover style over the map lettering.
+		for state: StringName in [&"normal", &"hover", &"focus", &"pressed", &"hover_pressed"]:
+			db.add_theme_stylebox_override(state, hit_only)
+		db.mouse_entered.connect(_hover_district.bind(i))
+		db.mouse_exited.connect(_leave_district.bind(i))
+		db.button_down.connect(_hover_district.bind(i))
+		db.button_up.connect(_leave_district.bind(i))
 		db.pressed.connect(_select_district.bind(i))
 		_full_canvas.add_child(db)
 		_district_buttons.append(db)
@@ -579,6 +605,8 @@ func _dock_objective_card(radar_x: float, radar_bottom_y: float) -> void:
 
 
 func _set_tab(tab_idx: int) -> void:
+	_hovered_district = -1
+	_touches.clear()
 	_active_tab = clampi(tab_idx, 0, 1)
 	_update_tab_visuals()
 	refresh_localization()
@@ -609,6 +637,8 @@ func _update_tab_visuals() -> void:
 	if _tab_district_btn != null:
 		_tab_district_btn.add_theme_stylebox_override("normal", _make_editorial_tab_box(not show_city))
 		_tab_district_btn.add_theme_color_override("font_color", COL_AMBER if (not show_city) else COL_TEXT_MUTED)
+	if _tab_city_btn != null and _tab_district_btn != null:
+		CraftThemeBridge.follow_tab(_tab_city_btn if show_city else _tab_district_btn)
 	_position_city_buttons()
 
 
@@ -620,6 +650,17 @@ func _position_city_buttons() -> void:
 		var pt: Vector2 = Vector2(CITY_NODE_UV[i].x * sz.x, CITY_NODE_UV[i].y * sz.y)
 		_district_buttons[i].position = pt - Vector2(28.0, 28.0)
 		_district_buttons[i].size = Vector2(56.0, 56.0)
+
+
+func _hover_district(idx: int) -> void:
+	if _is_full_open and _active_tab == 1 and idx != _hovered_district:
+		_hovered_district = idx
+		_full_canvas.queue_redraw()
+
+
+func _leave_district(idx: int) -> void:
+	if _hovered_district == idx:
+		_hover_district(-1)
 
 
 func _select_district(idx: int) -> void:
@@ -764,16 +805,13 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 	if not survey_lines.is_empty():
 		canvas.draw_multiline(survey_lines, Color("#132330", 0.55), 1.0, true)
 
-	# Blend radially around each explored cell in world space.
+	# A single filtered mask covers charted ground at every zoom level.
 	var cells: Dictionary = Cartography.charted_cells(String(DistrictManager.current_district))
+	_blueprint.draw_fog(canvas, cells, to_px.call(Vector2.ZERO), base_scale)
 	var charted_rects: Array[Rect2] = []
 	for cell: Vector2i in cells:
 		var cell_world := Vector2(cell) * Cartography.CELL
 		charted_rects.append(Rect2(cell_world - Vector2.ONE * 4.0, Vector2.ONE * (Cartography.CELL + 8.0)))
-		var center: Vector2 = to_px.call(cell_world + Vector2.ONE * Cartography.CELL * 0.5)
-		var radius := Cartography.CELL * base_scale * 1.68
-		if rect.grow(radius).has_point(center):
-			OrganicCityMapRenderer.radial_wash(canvas, center, radius, Color("#29475d", 0.54))
 	if _has_player_pose:
 		charted_rects.append(Rect2(player_local_xz - Vector2.ONE * 16.0, Vector2.ONE * 32.0))
 		var pp: Vector2 = to_px.call(player_local_xz)
@@ -891,7 +929,8 @@ func _draw_city_progression_view(canvas: Control, rect: Rect2) -> void:
 		if _completed_districts.has(i):
 			pct = 100
 		progress.append(pct)
-	Style3OrganicCityMap.draw_city_map(canvas, rect, _current_district_idx + 1, progress, names, ThemeProvider.heading_font(), true)
+	Style3OrganicCityMap.draw_city_map(canvas, rect, _current_district_idx + 1, progress, names,
+		ThemeProvider.heading_font(), true, _selected_district_idx, _hovered_district)
 	canvas.draw_rect(rect, Color(COL_BRONZE, 0.72), false, 1.0)
 
 

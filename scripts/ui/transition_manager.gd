@@ -23,12 +23,14 @@ func _fade_to(alpha: float, duration: float) -> void:
 	if not is_inside_tree() or not is_instance_valid(rect):
 		return
 	_stop_fade()
-	var tween := create_tween()
+	var tween := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	_fade_tween = tween
 	tween.tween_property(rect, "color:a", alpha, duration)
 	# A killed tween does not emit finished. A superseded fade must still release its caller.
 	while is_inside_tree() and tween.is_running():
 		await get_tree().process_frame
+		if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+			return
 	if _fade_tween == tween:
 		_fade_tween = null
 

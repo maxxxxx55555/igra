@@ -59,6 +59,8 @@ func _build() -> void:
 	t.text = LocalizationManager.t("SETTINGS")
 	vb.add_child(t)
 	UnslopThemeStyler.UIWindowFrame.apply(panel, t)
+	if get_tree().current_scene == self:
+		CraftThemeBridge.reveal_sheet(panel)
 
 	# ===== TAB CONTAINER =====
 	var tab_container := TabContainer.new()
@@ -83,6 +85,8 @@ func _build() -> void:
 	# --- STORE & PRIVACY TAB ---
 	_build_store_tab(_scroll_tab(tab_container, LocalizationManager.t("SETTINGS_STORE_PRIVACY")))
 
+	CraftThemeBridge.follow_native_tabs(tab_container)
+
 	# Back button
 	var b := Button.new()
 	b.custom_minimum_size.y = 48.0
@@ -90,6 +94,8 @@ func _build() -> void:
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func() -> void:
 		# From the main menu this screen is the scene itself: Back returns to the menu. As a pause overlay it just closes.
+		if not is_inside_tree():
+			return
 		if get_tree().current_scene == self:
 			Routes.to_menu()
 		else:

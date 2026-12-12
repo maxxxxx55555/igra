@@ -61,7 +61,7 @@ func _build_ui() -> void:
 		panel.set_anchors_preset(Control.PRESET_CENTER)
 		panel.grow_horizontal = Control.GROW_DIRECTION_BOTH  # centre anchor + grow both = centred
 		panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(760, 520)
+		panel.custom_minimum_size = Vector2(760, 520)
 	add_child(panel)
 
 	var main_hb := HBoxContainer.new()
@@ -73,7 +73,7 @@ func _build_ui() -> void:
 	main_hb.add_child(left_vb)
 
 	_tab_bar = HBoxContainer.new()
-	_tab_bar.add_theme_constant_override("separation", 4)
+	_tab_bar.add_theme_constant_override("separation", 8)
 	left_vb.add_child(_tab_bar)
 
 	var tabs := [LocalizationManager.t("QUEST_TAB_ACTIVE"), LocalizationManager.t("QUEST_TAB_DONE"), LocalizationManager.t("QUEST_TAB_ALL")]
@@ -84,13 +84,13 @@ func _build_ui() -> void:
 		btn.custom_minimum_size = Vector2(100, 48)
 		btn.pressed.connect(_on_tab_pressed.bind(i))
 		_tab_bar.add_child(btn)
-		if i == 0:
-			btn.theme_type_variation = &"TabSelected"
+	_sync_tab()
 
 	_quest_list = VBoxContainer.new()
-	_quest_list.add_theme_constant_override("separation", 6)
+	_quest_list.add_theme_constant_override("separation", 8)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 400)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(0, 320)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_quest_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_quest_list)
@@ -112,7 +112,8 @@ func _build_ui() -> void:
 	_detail_panel = VBoxContainer.new()
 	_detail_panel.add_theme_constant_override("separation", 8)
 	var detail_scroll := ScrollContainer.new()
-	detail_scroll.custom_minimum_size = Vector2(0, 400)
+	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	detail_scroll.custom_minimum_size = Vector2(0, 320)
 	detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_scroll.add_child(_detail_panel)
@@ -128,8 +129,15 @@ func _build_ui() -> void:
 
 	_refresh_list()
 
+func _sync_tab() -> void:
+	for i in _tab_bar.get_child_count():
+		var button := _tab_bar.get_child(i) as Button
+		button.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM if i == _current_tab else ThemeProvider.COLOR_TEXT_DIM)
+	CraftThemeBridge.follow_tab(_tab_bar.get_child(_current_tab) as Button)
+
 func _on_tab_pressed(index: int) -> void:
 	_current_tab = index
+	_sync_tab()
 	_refresh_list()
 
 func _on_quest_changed(quest_id: StringName) -> void:
@@ -158,6 +166,7 @@ func _refresh_list() -> void:
 		btn.text = QuestManager.get_title(quest)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.custom_minimum_size = Vector2(0, 48)
 		if status == QuestManager.STATUS_ACTIVE:
 			btn.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)

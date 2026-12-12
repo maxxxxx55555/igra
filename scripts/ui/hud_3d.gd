@@ -96,6 +96,7 @@ var _bat_caption: Label
 @onready var bat_val: Label = $TopLeft/Bat/BatVal
 @onready var ammo_val: Label = $AmmoCounter/AmmoVal
 @onready var prompt: Label = $PromptLabel
+var _notice_serial := 0
 @onready var notice: Label = $NoticeLabel
 ## VignetteOverlay создаётся PostProcessOverlay уже после готовности HUD,
 ## поэтому @onready ловил null и виньетка урона не работала — ищем лениво.
@@ -2497,6 +2498,8 @@ func _show_notice(msg: String) -> void:
 	# can still arrive in that interval, when there is no tree for a timer.
 	if not is_inside_tree() or is_queued_for_deletion() or not is_instance_valid(notice):
 		return
+	_notice_serial += 1
+	var serial := _notice_serial
 	notice.text = msg
 	var card: PanelContainer = get_node_or_null("Ref3NoticeCard") as PanelContainer
 	if card != null:
@@ -2504,15 +2507,15 @@ func _show_notice(msg: String) -> void:
 	notice.self_modulate.a = 1.0
 	_FADE.show_for([notice], 2.2, 0.0, false, "self_modulate:a")  # gone before the 3 s timer clears the text
 	await get_tree().create_timer(3.0).timeout
-	# The HUD can be torn down (death -> scene reload) during the 3s wait —
-	# don't touch `notice` on a freed instance.
-	if not is_instance_valid(notice):
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
+	# A repeated message owns a fresh three seconds, even when the text is identical.
+	if serial != _notice_serial or not is_instance_valid(notice) or not notice.is_inside_tree():
 		return
 	if notice.text == msg:
 		notice.text = ""
-		var empty_card: PanelContainer = get_node_or_null("Ref3NoticeCard") as PanelContainer
-		if empty_card != null:
-			empty_card.visible = false
+		if is_instance_valid(card) and card.is_inside_tree():
+			card.visible = false
 
 func _apply_borderless_style() -> void:
 	MinimalNoSlopHud.strip_yellow_boxes_recursive(self)

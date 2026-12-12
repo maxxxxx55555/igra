@@ -38,7 +38,7 @@ func _ready() -> void:
 	_counter.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 	root.add_child(_counter)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 8)
 	root.add_child(row)
 	for category in CATEGORIES:
 		var button := Button.new()
@@ -67,7 +67,7 @@ func _on_language_changed(_language: String) -> void:
 	_refresh()
 
 func _exit_tree() -> void:
-	if LocalizationManager.language_changed.is_connected(_on_language_changed):
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.disconnect(_on_language_changed)
 
 func _show_category(category: String) -> void:
@@ -82,6 +82,7 @@ func _refresh() -> void:
 		_buttons[i].text = LocalizationManager.t(String(CATEGORY_KEYS[CATEGORIES[i]]))
 		var col: Color = ThemeProvider.COLOR_AMBER if CATEGORIES[i] == _category else ThemeProvider.COLOR_TEXT_DIM
 		_buttons[i].add_theme_color_override("font_color", col)
+	CraftThemeBridge.follow_tab(_buttons[CATEGORIES.find(_category)])
 	for cell in _grid.get_children():
 		cell.queue_free()
 	for id in SaveSystem.get_photos():

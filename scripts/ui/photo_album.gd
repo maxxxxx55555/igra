@@ -7,6 +7,9 @@ extends Control
 @onready var _counter: Label = $Panel/VBox/Counter
 
 func _ready() -> void:
+	theme = CraftThemeBridge.build()
+	UnslopThemeStyler.UIWindowFrame.apply($Panel, _title)
+	CraftThemeBridge.reveal_sheet($Panel)
 	_apply_localization()
 	_close_btn.pressed.connect(_on_close)
 	_load_photos()
@@ -17,9 +20,15 @@ func _apply_localization(_lang: Variant = null) -> void:
 	_close_btn.text = LocalizationManager.t("ui_close")
 
 func _load_photos() -> void:
+	if not is_inside_tree() or not is_instance_valid(_grid):
+		return
 	for c in _grid.get_children():
 		c.queue_free()
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
+	if not is_instance_valid(_grid) or not _grid.is_inside_tree() or not is_instance_valid(_counter) or not _counter.is_inside_tree():
+		return
 	var collected: Array = SaveSystem.get_photos() if SaveSystem else []
 	if collected.is_empty():
 		_show_fallback_photos()

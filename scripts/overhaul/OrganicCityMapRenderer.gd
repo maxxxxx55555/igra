@@ -13,6 +13,17 @@ const MARGIN_TEXT := Color("#506574")
 const COL_LABELS := ["A", "B", "C", "D", "E", "F", "G", "H"]
 
 
+## Arc length is measured once per layout, not once per animation tick.
+class Feeder extends RefCounted:
+	var points: PackedVector2Array
+	var distance := PackedFloat32Array([0.0])
+
+	func _init(path: PackedVector2Array) -> void:
+		points = path
+		for i in range(1, points.size()):
+			distance.append(distance[-1] + points[i - 1].distance_to(points[i]))
+
+
 ## GLES draws each antialiased primitive separately. Keep the tapered edges
 ## but submit a continuous layer of coloured triangles in painter's order.
 class Ink extends RefCounted:
@@ -63,6 +74,33 @@ class Ink extends RefCounted:
 			var bisector := (next + prev).normalized()
 			_section(points[i], bisector / maxf(bisector.dot(next), 0.6), tint, width, i > 0)
 			prev = next
+
+	## Sample a tapered tail in screen pixels. Short links and long viaducts
+	## carry current at the same speed, following the bends, within this batch.
+	func current(feed: Feeder, seconds: float, offset: float, reverse: bool) -> void:
+		var length_px := feed.distance[-1]
+		if length_px < 4.0:
+			return
+		var reach := minf(29.0, length_px * 0.24)
+		var period := length_px + reach
+		var head := fposmod(seconds * 68.0 + offset * period, period)
+		var lo := maxf(0.0, head - reach)
+		var hi := minf(head, length_px)
+		if hi - lo < 0.5:
+			return
+		var tip: Vector2
+		for i in 7:
+			var at := lerpf(lo, hi, float(i) / 6.0)
+			var along := length_px - at if reverse else at
+			var j := clampi(feed.distance.bsearch(along), 1, feed.points.size() - 1)
+			var delta := feed.points[j] - feed.points[j - 1]
+			var t := (along - feed.distance[j - 1]) / maxf(0.001, feed.distance[j] - feed.distance[j - 1])
+			tip = feed.points[j - 1] + t * delta
+			var gain := 1.0 - (head - at) / reach
+			_section(tip, delta.orthogonal().normalized(), Color("#fff0c4", gain * gain), 1.0 + gain * 1.7, i > 0)
+		if head < length_px:
+			disc(tip, 8.5, Color("#ecab40", 0.56), true)
+			disc(tip, 1.8, Color("#fff2c9"))
 
 	func arc(c: Vector2, r: float, start: float, end: float, steps: int, tint: Color, width: float) -> void:
 		for j in steps + 1:

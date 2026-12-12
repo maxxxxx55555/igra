@@ -136,8 +136,10 @@ func _build() -> void:
 				[mins, secs, run["districts"], run["kills"]], "")
 			i += 1
 
+	CraftThemeBridge.follow_native_tabs(tabs)
 	if not embedded:
 		var b := Button.new()
+		b.custom_minimum_size.y = 48.0
 		b.text = LocalizationManager.t("ui_close")
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func() -> void: UIManager.close(&"stats"))

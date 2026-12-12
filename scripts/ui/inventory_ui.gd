@@ -248,6 +248,7 @@ func _tab(handler: Callable) -> Button:
 	var tab := Button.new()
 	tab.focus_mode = Control.FOCUS_NONE
 	tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab.custom_minimum_size.y = 48.0
 	tab.clip_text = true
 	tab.add_theme_font_size_override("font_size", 16)
 	tab.pressed.connect(handler)
@@ -268,6 +269,7 @@ func _action(text: String, enabled: bool, reason: String, handler: Callable, kin
 	return button
 
 func _on_sort(index: int) -> void:
+	CraftThemeBridge.follow_tab(_sort_buttons[index])
 	InventoryManager.sort_slots(SORT_MODES[index])
 	_selected = -1
 	_refresh()
@@ -314,6 +316,7 @@ func _refresh() -> void:
 	for i in _filter_buttons.size():
 		KIT.style_button(_filter_buttons[i], &"tab", i == _filter + 1)
 		KIT.fit(_filter_buttons[i], 83.0, 16, 12)
+	CraftThemeBridge.follow_tab(_filter_buttons[_filter + 1])
 	for tab in _sort_buttons:
 		KIT.fit(tab, 118.0, 14, 12)
 	for cell in _grid.get_children():

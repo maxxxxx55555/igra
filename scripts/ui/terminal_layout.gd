@@ -3,16 +3,16 @@ extends RefCounted
 const PANEL_COLOR := Color(UnslopThemeStyler.SLATE, 0.96)
 const FLASHLIGHT := "res://assets/textures/screens_v2/gameover_flashlight.webp"
 const GRADE := preload("res://assets/shaders/terminal_art.gdshader")
-const REVEAL_SECONDS := 0.35
+const REVEAL_SECONDS := 0.18
 
 
 static func _kill_reveal(screen: Control) -> void:
-	if not is_instance_valid(screen):
+	if not is_instance_valid(screen) or not screen.has_meta(&"_tls_reveal_tween"):
 		return
-	var active: Variant = screen.get_meta(&"_tls_reveal_tween", null)
+	var active: Variant = screen.get_meta(&"_tls_reveal_tween")
 	if active is Tween and (active as Tween).is_valid():
 		(active as Tween).kill()
-	screen.set_meta(&"_tls_reveal_tween", null)
+	screen.remove_meta(&"_tls_reveal_tween")
 
 
 static func _on_screen_exiting(screen: Control) -> void:
@@ -31,7 +31,7 @@ static func reveal(screen: Control) -> Tween:
 	screen.set_meta(&"_tls_reveal_tween", tween)
 	var seconds := 0.0 if SettingsManager.get_setting("reduce_ui_motion", false) else REVEAL_SECONDS
 	screen.modulate.a = 0.0 if seconds > 0.0 else 1.0
-	tween.tween_property(screen, "modulate:a", 1.0, seconds).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(screen, "modulate:a", 1.0, seconds).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	return tween
 
 

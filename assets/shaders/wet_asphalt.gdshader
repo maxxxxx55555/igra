@@ -18,13 +18,16 @@ void fragment() {
 	float field = texture(puddle_mask, rain_uv).r;
 	float pool = smoothstep(0.67 - wetness * 0.38, 0.84 - wetness * 0.38, field);
 	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	// A broad, cool sky lobe with a narrower warm reflection at grazing
+	// angles. Reuse the pool mask rather than thresholding the rain twice.
 	float fresnel = rim * rim;
+	float glancing = fresnel * rim;
 	// Keep the aggregate and flashlight diffuse response under the film.
 	ALBEDO = vec3(0.025, 0.033, 0.043);
-	ROUGHNESS = mix(0.26, 0.17, fresnel);
+	ROUGHNESS = mix(0.26, 0.18, glancing);
 	SPECULAR = mix(0.32, 0.47, fresnel);
 	ALPHA = pool * wetness * 0.64;
 	vec3 sky = vec3(0.012, 0.019, 0.030);
-	vec3 sodium = vec3(0.033, 0.019, 0.006) * smoothstep(0.63, 0.94, field);
-	EMISSION = (sky + sodium) * fresnel * reflection_strength;
+	vec3 sodium = vec3(0.031, 0.018, 0.006) * (pool * glancing);
+	EMISSION = (sky * fresnel + sodium) * reflection_strength;
 }

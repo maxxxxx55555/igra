@@ -72,5 +72,5 @@ theme_override_constants/separation = 6
 
 [node name="CloseBtn" type="Button" parent="Panel/VBox"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 36)
+custom_minimum_size = Vector2(0, 48)
 text = "ui_close"

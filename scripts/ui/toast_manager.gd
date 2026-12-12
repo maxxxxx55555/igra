@@ -253,7 +253,9 @@ func _apply_log_scroll() -> void:
 	if not is_inside_tree():
 		return
 	await get_tree().process_frame
-	if is_instance_valid(_log_scroll):
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
+	if is_instance_valid(_log_scroll) and _log_scroll.is_inside_tree():
 		_log_scroll.scroll_vertical = int(_log_scroll.get_v_scroll_bar().max_value)
 
 ## A blocking screen (pause, codex, city map) hides the HUD; the log follows it

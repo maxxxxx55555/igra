@@ -51,6 +51,7 @@ const STAGE_KEYS: Array[String] = [
 ## with the travel button or forces a horizontal scrollbar.
 const ACTION_SIZE := Vector2(140, 48)
 
+var _map_viewport: Viewport
 var _list: VBoxContainer = null
 var _title: Label = null
 var _close_button: Button = null
@@ -97,9 +98,9 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = CraftThemeBridge.build()
 	_build()
-	var viewport: Viewport = get_viewport()
-	if not viewport.size_changed.is_connected(_apply_map_layout):
-		viewport.size_changed.connect(_apply_map_layout)
+	_map_viewport = get_viewport()
+	if not _map_viewport.size_changed.is_connected(_apply_map_layout):
+		_map_viewport.size_changed.connect(_apply_map_layout)
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.connect(_on_language_changed)
 	if not EventBus.district_stage_changed.is_connected(_on_district_stage_changed):
@@ -111,14 +112,14 @@ func _ready() -> void:
 			_refresh())
 
 func _exit_tree() -> void:
-	var viewport: Viewport = get_viewport()
-	if viewport != null and viewport.size_changed.is_connected(_apply_map_layout):
-		viewport.size_changed.disconnect(_apply_map_layout)
-	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
+	if is_instance_valid(_map_viewport) and _map_viewport.size_changed.is_connected(_apply_map_layout):
+		_map_viewport.size_changed.disconnect(_apply_map_layout)
+	_map_viewport = null
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.disconnect(_on_language_changed)
-	if EventBus != null and EventBus.district_stage_changed.is_connected(_on_district_stage_changed):
+	if is_instance_valid(EventBus) and EventBus.district_stage_changed.is_connected(_on_district_stage_changed):
 		EventBus.district_stage_changed.disconnect(_on_district_stage_changed)
-	if EventBus != null and EventBus.district_entered.is_connected(_on_district_entered):
+	if is_instance_valid(EventBus) and EventBus.district_entered.is_connected(_on_district_entered):
 		EventBus.district_entered.disconnect(_on_district_entered)
 
 func _on_district_stage_changed(_district_id: StringName, _stage: int) -> void:

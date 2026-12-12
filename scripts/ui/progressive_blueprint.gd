@@ -21,6 +21,33 @@ const MIN_VIEW_SPAN := 44.0
 
 var _texture: ImageTexture
 var _stamp: int = -1
+var _fog: ImageTexture
+var _fog_stamp := -1
+
+
+## The full blueprint used one additive disc per surveyed cell. An alpha
+## field keeps overlaps uniform and lets linear filtering soften the exact
+## surveyed boundary during pinch/drag. Only rebuild for new survey data.
+func draw_fog(canvas: Control, cells: Dictionary, origin_px: Vector2, pixels_per_metre: float) -> void:
+	if cells.is_empty():
+		return
+	var stamp := hash(cells)
+	if _fog == null or stamp != _fog_stamp:
+		var mask := Image.create(2 * LIMIT + 1, 2 * LIMIT + 1, false, Image.FORMAT_RGBA8)
+		# White behind transparent texels avoids a black interpolation fringe.
+		mask.fill(Color(1.0, 1.0, 1.0, 0.0))
+		for cell: Vector2i in cells:
+			if absi(cell.x) <= LIMIT and absi(cell.y) <= LIMIT:
+				mask.set_pixelv(cell + Vector2i.ONE * LIMIT, Color.WHITE)
+		mask.generate_mipmaps()
+		if _fog == null:
+			_fog = ImageTexture.create_from_image(mask)
+		else:
+			_fog.update(mask)
+		_fog_stamp = stamp
+	var cell_px := Cartography.CELL * pixels_per_metre
+	var area := Rect2(origin_px - Vector2.ONE * LIMIT * cell_px, Vector2.ONE * _fog.get_width() * cell_px)
+	canvas.draw_texture_rect(_fog, area, false, Color("#29475d", 0.88))
 
 
 func draw(canvas: Control, rect: Rect2, world_bounds: Rect2, zoom: float, pan: Vector2, pose: Vector3 = Vector3.INF) -> void:
@@ -147,6 +174,14 @@ func _rebuild(canvas: Control, cells: Dictionary) -> void:
 			image.set_pixel(px.x + 1, px.y + 1, GRID_LINE)
 		for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			if cells.has(cell + side):
+				# Round the inside corner of an L-shaped discovery as well as
+				# its outer tips, without painting the uncharted diagonal.
+				var turn := Vector2i(-side.y, side.x)
+				if cells.has(cell + turn) and not cells.has(cell + side + turn):
+					var corner := px + (side + turn + Vector2i.ONE) * (PIXELS - 1) / 2
+					var tint := image.get_pixelv(corner)
+					tint.a *= 0.68
+					image.set_pixelv(corner, tint)
 				continue
 			# Feather inwards only. At a corner the two ramps multiply;
 			# no pixels of an unexplored cell are ever populated.
@@ -171,7 +206,7 @@ func _feather_edge(image: Image, px: Vector2i, side: Vector2i) -> void:
 		var at := start + step * i
 		for depth in 2:
 			var color := image.get_pixelv(at)
-			color.a *= 0.34 if depth == 0 else 0.83
+			color.a *= 0.18 if depth == 0 else 0.85
 			image.set_pixelv(at, color)
 			at -= side
 

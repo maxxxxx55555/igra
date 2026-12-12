@@ -71,15 +71,22 @@ func _exit_tree() -> void:
 ## The first draw of a screen shader compiles it, which shows as a hitch at the first sprint, hit or shower. Each is drawn for two frames at the start, at
 ## strength 0 (an identity: the frame is copied as it is), and put back as it was.
 func _warm_shaders() -> void:
-	var layers: Array[CanvasItem] = [_blur, _chroma, _grade, get_node("RainLens") as CanvasItem]
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	var layers: Array[CanvasItem] = [_blur, _chroma, _grade, get_node_or_null("RainLens") as CanvasItem]
 	var was: Array[bool] = []
 	for effect: CanvasItem in layers:
-		was.append(effect.visible)
-		effect.visible = true
-	await get_tree().process_frame
-	await get_tree().process_frame
+		var live := is_instance_valid(effect) and effect.is_inside_tree() and not effect.is_queued_for_deletion()
+		was.append(live and effect.visible)
+		if live:
+			effect.visible = true
+	for frame in 2:
+		await get_tree().process_frame
+		if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+			return
 	for i in layers.size():
-		layers[i].visible = was[i]
+		if is_instance_valid(layers[i]) and layers[i].is_inside_tree() and not layers[i].is_queued_for_deletion():
+			layers[i].visible = was[i]
 
 ## A paused tree stops _process, which would leave a half-faded blur over the menu: any state but PLAYING clears it now.
 func _on_game_state(state: int) -> void:

@@ -39,6 +39,7 @@ var _screen_data: Dictionary = {}
 
 var _return_to_pause := false
 var _opening: Tween
+var _loading: Tween
 
 func _ready() -> void:
 	add_to_group(&"screens")
@@ -193,6 +194,7 @@ func _add_btn(parent: Node, text: String, pos: Vector2, sz: Vector2, callback: C
 func _make_btn(text: String, pos: Vector2, sz: Vector2) -> Button:
 	var btn := Button.new()
 	btn.text = text
+	btn.custom_minimum_size.y = 48.0
 	btn.size = sz
 	btn.position = pos
 	return btn
@@ -229,6 +231,7 @@ func show_screen(screen_name: String, from_pause: bool = false) -> void:
 	d.card.scale = Vector2.ONE
 	if not SettingsManager.get_setting("reduce_ui_motion", false):
 		_opening = create_tween().set_parallel().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		_opening.set_ignore_time_scale(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_opening.tween_property(d.underlay, "modulate:a", 1.0, 0.16).from(0.0)
 		_opening.tween_property(d.card, "modulate:a", 1.0, 0.16).from(0.0)
 		_opening.tween_property(d.card, "scale", Vector2.ONE, 0.16).from(Vector2(0.98, 0.98))
@@ -260,9 +263,19 @@ func hide_all() -> void:
 	_return_to_pause = false
 	EventBus.ui_screen_closed.emit("all")
 
-func _hide_cards() -> void:
-	if _opening != null and _opening.is_valid():
+func _stop_motion() -> void:
+	if is_instance_valid(_opening):
 		_opening.kill()
+		_opening = null
+	if is_instance_valid(_loading):
+		_loading.kill()
+		_loading = null
+
+func _exit_tree() -> void:
+	_stop_motion()
+
+func _hide_cards() -> void:
+	_stop_motion()
 	var bg_node := find_child("MenuBG", true, false) as ColorRect
 	if bg_node:
 		bg_node.visible = false
@@ -280,6 +293,8 @@ func _populate_screen(screen_name: String) -> void:
 	var cw := card.size.x
 	var ch := card.size.y
 	d.title_lbl.text = _title_for(screen_name)
+	if screen_name == "Loading" and is_instance_valid(_loading):
+		_loading.kill()
 	for child in card.get_children():
 		if child is Button and child != d.close_btn:
 			child.queue_free()
@@ -356,7 +371,6 @@ func build_Loading(content: ColorRect, card: ColorRect, cw: float, ch: float, d:
 		LocalizationManager.t("SCR_TISHINA_TVOY_SOYUZNIK_V_TEMNOTE"),
 	]
 	var tip_lbl := Label.new()
-	tip_lbl.text = tip_data[0]
 	tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tip_lbl.size = Vector2(content.size.x - 40, 60)
 	tip_lbl.position = Vector2(20, 70)
@@ -365,23 +379,15 @@ func build_Loading(content: ColorRect, card: ColorRect, cw: float, ch: float, d:
 	tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_apply_outline(tip_lbl)
 	content.add_child(tip_lbl)
-	var loading_tween := create_tween()
-	loading_tween.tween_method(func(v):
+	_loading = bar_fill.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_loading.tween_method(func(v):
 		bar_fill.size.x = v * 200
 		load_title.text = LocalizationManager.t("SCR_ZAGRUZKA") + str(int(v * 100)) + "%"
 	, 0.0, 1.0, 1.4)
-	loading_tween.tween_callback(_on_loading_done)
-	var tip_idx := [0]
-	var tip_tween := create_tween()
-	tip_tween.set_loops()
-	tip_tween.tween_interval(4.0)
-	tip_tween.tween_callback(func():
-		tip_idx[0] = (tip_idx[0] + 1) % tip_data.size()
-		tip_lbl.modulate = Color(1, 1, 1, 0)
-		tip_lbl.text = tip_data[tip_idx[0]]
-		var cross := create_tween()
-		cross.tween_property(tip_lbl, "modulate:a", 1.0, 0.5)
-	)
+	# Loading lasts 1.4 s. A looping 4 s tip timer outlived the card and
+	# targeted freed labels on the next open. Rotate once per visit instead.
+	tip_lbl.text = tip_data.pick_random()
+	_loading.tween_callback(_on_loading_done)
 
 func build_Shop(content: ColorRect, card: ColorRect, cw: float, ch: float) -> void:
 	_populate_shop(content, card)
@@ -993,7 +999,6 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 	_on_wallet_changed(CoinWallet.get_coins())
 	_shop_prices.clear()
 	_shop_tab_buttons.clear()
-	_shop_tab_underlines.clear()
 	var strip := HBoxContainer.new()
 	strip.name = "ShopTabs"
 	strip.add_theme_constant_override("separation", 8)
@@ -1002,10 +1007,6 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 	strip.size = Vector2(content.size.x, _SHOP_LAYOUT.TAB_H)
 	var tab_keys: Array[String] = ["SHOP_TAB_UPGRADES", "SHOP_TAB_PATRON", "SHOP_TAB_SUPPLY"]
 	for i in range(tab_keys.size()):
-		var tab := VBoxContainer.new()
-		tab.add_theme_constant_override("separation", 0)
-		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		strip.add_child(tab)
 		var btn := Button.new()
 		btn.text = LocalizationManager.t(tab_keys[i])
 		btn.flat = true
@@ -1017,14 +1018,9 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 		btn.add_theme_color_override("font_hover_color", SHOP_BRASS_HI)
 		btn.add_theme_color_override("font_pressed_color", SHOP_BRASS_HI)
 		btn.pressed.connect(_on_shop_tab.bind(i))
-		tab.add_child(btn)
-		var underline := ColorRect.new()
-		underline.color = SHOP_BRASS
-		underline.custom_minimum_size = Vector2(0, 1)
-		underline.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tab.add_child(underline)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		strip.add_child(btn)
 		_shop_tab_buttons.append(btn)
-		_shop_tab_underlines.append(underline)
 	var rule := ColorRect.new()
 	rule.color = SHOP_EDGE
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1105,7 +1101,7 @@ func _fill_shop_grid() -> void:
 	for i in range(_shop_tab_buttons.size()):
 		var active: bool = i == _shop_tab
 		_shop_tab_buttons[i].add_theme_color_override("font_color", SHOP_BRASS_HI if active else SHOP_STEEL)
-		_shop_tab_underlines[i].visible = active
+	CraftThemeBridge.follow_tab(_shop_tab_buttons[_shop_tab])
 	for child in _shop_grid.get_children():
 		_shop_grid.remove_child(child)
 		child.queue_free()
@@ -1286,7 +1282,6 @@ var _shop_note: Label
 var _shop_restore: Button
 var _shop_scroll: ScrollContainer
 var _shop_tab_buttons: Array[Button] = []
-var _shop_tab_underlines: Array[ColorRect] = []
 
 ## A price the wallet cannot pay reads in ember with what is missing; the others stay brass.
 func _tint_prices() -> void:
