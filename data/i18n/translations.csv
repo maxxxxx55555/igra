@@ -43,8 +43,8 @@ ACH_20_NAME,Who's There?,Кто там?
 ACH_DISTRICT_FULL_DESC,Fully restore this district.,Полностью восстанови этот район.
 ACH_PROGRESS,Unlocked: %d of %d,Открыто: %d из %d
 ACTION_READY,Ready: %s,Готово: %s
-ACTION_START_GENERATOR,Start the generator,Запустить генератор
-ACTION_STOP_GENERATOR,Stop generator,Остановить генератор
+ACTION_START_GENERATOR,Start generator,Завести генератор
+ACTION_STOP_GENERATOR,Stop generator,Заглушить генератор
 AMMO_FOUND,Ammo +%d,Патроны +%d
 Already unlocked,Already unlocked,Уже открыто
 Ambient Volume,Ambient Volume,Громкость окружения
@@ -454,10 +454,10 @@ HUD_EXPOSURE,VISIBILITY,ЗАМЕТНОСТЬ
 HUD_FLASHLIGHT,Light,Фонарь
 HUD_HEALTH,HEALTH,ЗДОРОВЬЕ
 HUD_HIDDEN,Hidden,Скрыт
-HUD_HINT_BATTERY,The light is fading: press 3 to use a battery.,"Свет гаснет: нажмите 3, чтобы взять батарейку."
+HUD_HINT_BATTERY,Light fading? Press 3 to use a battery.,"Свет гаснет? Нажмите 3, чтобы сменить батарейку."
 HUD_HINT_DARK,Find a light source — a power switch or your flashlight.,Найдите источник света — рубильник или фонарик.
-HUD_HINT_HP,You are badly hurt: press 4 to use a medkit.,"Вы тяжело ранены: нажмите 4, чтобы использовать аптечку."
-HUD_HINT_NOISE,You are loud: slow down or crouch.,Вы шумите: идите медленнее или пригнитесь.
+HUD_HINT_HP,Badly hurt? Press 4 to use a medkit.,"Вы ранены. Нажмите 4, чтобы применить аптечку."
+HUD_HINT_NOISE,Too loud. Slow down or crouch.,Тише! Замедлите шаг или присядьте.
 HUD_HP,HEALTH,ЗДОРОВЬЕ
 HUD_INTERACT,Use,Действие
 HUD_LEGEND_CURRENT,Current district,Текущий район
@@ -472,7 +472,7 @@ HUD_MELEE,MELEE,БЛИЖНИЙ БОЙ
 HUD_NOISE,NOISE,ШУМ
 HUD_OBJECTIVES,OBJECTIVE,ЦЕЛЬ
 HUD_PAUSE,Pause,Пауза
-HUD_SAFE_ZONE,Streetlight Safe Zone: recharging battery & warmth,Зона фонаря: зарядка батареи и обогрев
+HUD_SAFE_ZONE,Under the light · warming up and recharging,Под фонарём · обогрев и зарядка
 HUD_SPRINT,Run,Бег
 HUD_STAMINA,STAMINA,СТАМИНА
 HUD_STEALTH,Crouch,Стелс
@@ -809,14 +809,14 @@ Level: %d\nPlaytime: %s\n%s,Level: %d\nPlaytime: %s\n%s,Уровень: %d\nВ �
 Load,Load,Загрузить
 Locked,Locked,Заблокировано
 MAIN_SETTINGS,Settings,Настройки
-MAP_BLANK,Use your flashlight or restore streetlights to chart the area.,"Осветите улицу фонариком или включите уличные фонари, чтобы нанести её на карту."
+MAP_BLANK,Shine your flashlight or turn on a streetlight to reveal the map.,"Посветите фонариком или включите уличный фонарь, чтобы открыть часть карты."
 MAP_DISTRICTS,Districts,Районы
 MAP_LEGEND_CITY,Amber — restored  |  Ring — current district  |  Dark — locked,Янтарный — пройден  |  Кольцо — вы здесь  |  Тёмный — закрыт
-MAP_LEGEND_DISTRICT,Only illuminated zones and buildings are charted. Enemies and items stay hidden.,Открываются только освещённые зоны и здания. Враги и предметы скрыты.
+MAP_LEGEND_DISTRICT,The map shows streets and buildings you’ve lit up. Enemies and supplies stay hidden.,На карте видны только освещённые улицы и здания. Врагов и припасы придётся искать самим.
 MAP_LOCKED_BY,Locked by: %s,Закрыт: %s
 MAP_MINI_HEADER,DISTRICT {cur}/{total},РАЙОН {cur}/{total}
 MAP_MINI_TAP_HINT,MAP,КАРТА
-MAP_OPEN_HINT,Open the city map,Открыть карту города
+MAP_OPEN_HINT,Open city map,Карта города
 MAP_PROGRESS,City power grid: %d of %d districts,Энергосеть города: %d из %d районов
 MAP_RESET,Reset view,Сбросить вид
 MAP_STAGE_0,Dark,Темно
@@ -826,11 +826,11 @@ MAP_STAGE_3,Restored,Восстановлен
 MAP_STATUS_CURRENT,Current district (step {step}/3),Текущий район (этап {step}/3)
 MAP_STATUS_LOCKED,In darkness (locked),Во тьме (закрыт)
 MAP_STATUS_RESTORED,Restored & cleared,Освещён и пройден
-MAP_STATUS_UNLOCKED,Gate open — ready to enter,Ворота открыты — можно перейти
+MAP_STATUS_UNLOCKED,Gate open — enter,Ворота открыты
 MAP_TAB_CITY,Full City (11),Весь город (11)
 MAP_TAB_DISTRICT,Current District,Текущий район
 MAP_TITLE,Map,Карта
-MAP_TITLE_FULL,CITY & PROGRESSION MAP,КАРТА ГОРОДА И ПРОГРЕССА
+MAP_TITLE_FULL,CITY MAP,КАРТА ГОРОДА
 MAP_TRAVEL,Travel,Отправиться
 MAP_YOU_ARE_HERE,You are here,Вы здесь
 MAP_ZOOM_IN,Zoom in,Приблизить
@@ -877,35 +877,35 @@ NEED_DISTRICT_FIRST,You must restore this district first: %s,Сначала ну
 NEED_ITEM,Item required: %s,Нужен предмет: %s
 NEW GAME+,New Game+,Новая игра+
 NEW_GAME_PLUS,New Game+,Новая игра+
-NGP_ACTIVATE_ACTION,Activate NG+%d,Активировать NG+%d
-NGP_ACTIVATE_FEEDBACK,"NG+%d is active. Choose a modifier, or continue to the main menu to start again.","NG+%d активирован. Выбери модификатор или вернись в меню, чтобы начать заново."
-NGP_ACTIVATE_HELP,The grid can be walked again. Activate NG+ to raise the difficulty. Then choose New Game from the main menu — Continue only reloads this save.,"Сеть можно обойти снова. Активируй NG+, чтобы повысить сложность. Затем выбери «Новая игра» в главном меню — «Продолжить» просто загрузит это сохранение."
+NGP_ACTIVATE_ACTION,Enable NG+%d,Включить NG+%d
+NGP_ACTIVATE_FEEDBACK,NG+%d is on. Pick a modifier or start a new game from the main menu.,Режим NG+%d включён. Выберите модификатор или начните новую игру из главного меню.
+NGP_ACTIVATE_HELP,Turn on NG+ for a harder run. Choose New Game in the main menu to begin. Continue loads this save.,"Включите NG+, чтобы повысить сложность. Для нового прохождения выберите в меню «Новая игра». Кнопка «Продолжить» загрузит это сохранение."
 NGP_ACTIVE_LABEL,Active modifiers: %s,Активные модификаторы: %s
 NGP_AT_LIMIT,Highest NG+ reached,Достигнут максимум NG+
-NGP_BACK_CONTINUE,Continue to main menu,В главное меню
-NGP_BACK_RETURN,Return to ending,Вернуться к концовке
-NGP_BLACKOUT_PLUS_DESC,"One extra district starts DARK. No head start, no mercy.","Один лишний район стартует в ТЬМЕ. Без форы, без пощады."
+NGP_BACK_CONTINUE,Main menu,В главное меню
+NGP_BACK_RETURN,Back to ending,К концовке
+NGP_BLACKOUT_PLUS_DESC,One more district starts in darkness. No head start this time.,Ещё в одном районе с самого начала темно. На этот раз без форы.
 NGP_BLACKOUT_PLUS_NAME,Blackout+,Блэкаут+
-NGP_CONTINUE_SAVED,Continue saved progress,Продолжить сохранение
-NGP_GHOST_DESC,"Crawlers ignore you. Achievements disabled. Unseen, unrecorded.","Ползуны тебя не видят. Достижения отключены. Невидим, не записан."
+NGP_CONTINUE_SAVED,Resume game,Продолжить
+NGP_GHOST_DESC,"Crawlers ignore you. Achievements are disabled. No witnesses, no record.","Ползуны вас не замечают. Достижения отключены. Ни свидетелей, ни следов."
 NGP_GHOST_NAME,Ghost,Призрак
 NGP_KEEPERS_PACT_DESC,No hints. Lore insight doubled. He never explained either.,Без подсказок. Понимание журнала вдвое. Он ведь тоже не объяснял.
 NGP_KEEPERS_PACT_NAME,Keeper's Pact,Договор Хранителя
 NGP_KNOBS_SUMMARY,Hints: %s · Night cycle: x%.2f · Time pressure: %s · Extra dark: %d,Подсказки: %s · Цикл ночи: x%.2f · Давление времени: %s · Доп. тьма: %d
-NGP_LONG_NIGHT_DESC,Battery yields 20% less light. The dark is patient; your cells are not.,Батарея даёт на 20% меньше света. Тьма терпелива; твои элементы — нет.
+NGP_LONG_NIGHT_DESC,Your beam is 20% dimmer. Darkness can wait. Your battery can’t.,Фонарик светит на 20% слабее. Тьма подождёт. Батарейка — нет.
 NGP_LONG_NIGHT_NAME,Long Night,Долгая ночь
 NGP_MENU_STATUS,NG+%d active. New Game starts fresh at this difficulty; Continue loads your saved progress.,NG+%d активен. «Новая игра» начнёт забег на этой сложности; «Продолжить» загрузит сохранение.
 NGP_NEW_GAME_ACTION,New Game (NG+%d),Новая игра (NG+%d)
 NGP_NEW_GAME_CONFIRM_BODY,"Start again at NG+%d? District progress, inventory, coins, shop purchases and skills reset. NG+ settings stay active.","Начать заново на NG+%d? Прогресс районов, инвентарь, монеты, покупки и навыки сбросятся. Настройки NG+ останутся."
 NGP_NEW_GAME_CONFIRM_BODY_BASE,"Start a new game? District progress, inventory, coins, shop purchases and skills reset.","Начать новую игру? Прогресс районов, инвентарь, монеты, покупки и навыки сбросятся."
-NGP_NEW_GAME_CONFIRM_KEEP,Keep saved progress,Оставить сохранение
+NGP_NEW_GAME_CONFIRM_KEEP,Keep save,Оставить сохранение
 NGP_NEW_GAME_CONFIRM_START,Start new run,Начать заново
 NGP_PICK_TITLE,Modifiers chosen: %d / %d,Выбрано модификаторов: %d / %d
 NGP_RUN_ALREADY_COUNTED,This night is already counted.,Эта ночь уже засчитана.
-NGP_SETUP_ACTION,Set up New Game+,Настроить «Новую игру+»
-NGP_SPRINT_DESC,"Night cycle 15% shorter, rewards +50%. Run the light home.","Ночь короче на 15%, награда +50%. Домой — бегом, при свете."
+NGP_SETUP_ACTION,NG+ settings,Настройки NG+
+NGP_SPRINT_DESC,Nights are 15% shorter. Rewards are 50% higher. Better run.,"Ночь короче на 15%, награды выше на 50%. Придётся бежать."
 NGP_SPRINT_NAME,Sprint,Спринт
-NGP_WHISPER_DESC,"Hunters hear 30% less, but loot yields 10% less. Tread soft, carry little.","Охотники слышат на 30% хуже, но добычи на 10% меньше. Ступай тихо, неси мало."
+NGP_WHISPER_DESC,Hunters hear 30% less. You find 10% less loot. Travel light.,Охотники слышат на 30% хуже. Добычи на 10% меньше. Идите налегке.
 NGP_WHISPER_NAME,Whisper,Шёпот
 NG_PLUS_ACTIVATED,New Game+ activated! Difficulty increased.,Новая игра+ активирована! Сложность повышена.
 NG_PLUS_BASE_GAME,Base Game,Базовая игра
@@ -927,13 +927,13 @@ OBJ_STEP1_PARTS,Find relay parts ({have}/{need}),Найти детали рел�
 OBJ_STEP2_FUSEBOX,Repair the district fusebox,Починить электрощиток района
 OBJ_STEP3_GATE,Proceed through the lit gate to District {next},Пройти через освещённые ворота в район {next}
 OBJ_VICTORY,All 11 districts restored — the city lives,Все 11 районов освещены — город спасён
-ONBOARD_01_CAPTION,Light is your only tool. Keep it close - it's dark here.,"Свет — твой единственный инструмент. Держи фонарик ближе, здесь темно."
-ONBOARD_02_CAPTION,Turn on your flashlight to see - but the light gives you away too.,"Включи фонарик, чтобы видеть, — но помни: свет заметен и монстрам."
-ONBOARD_03_CAPTION,Reach a streetlight and power it on - that's how light returns to the city.,Подойди к фонарю и запусти его — так свет возвращается в город.
-ONBOARD_04_CAPTION,Every lit streetlight lights the street and pushes the danger back.,Каждый включённый фонарь освещает улицу и отодвигает опасность.
-ONBOARD_05_CAPTION,Batteries keep the flashlight burning - find them before you're left in the dark.,"Батарейки не дают фонарику погаснуть — ищи их, пока не наступила тьма."
-ONBOARD_06_CAPTION,Some panels need more than power - match the cables to unlock them.,"Некоторым щитам мало питания — соедини кабели, чтобы разблокировать их."
-ONBOARD_07_CAPTION,Crouch to move quietly and stay out of a hunter's line of sight.,"Присядь, чтобы двигаться тихо и остаться вне поля зрения охотника."
+ONBOARD_01_CAPTION,Keep your flashlight close. The streets are dark.,Держите фонарик под рукой. На улицах темно.
+ONBOARD_02_CAPTION,Your beam shows the way. It also gives you away.,"Луч фонарика покажет дорогу, но и выдаст вас."
+ONBOARD_03_CAPTION,Walk up to a streetlight and switch it on.,Подойдите к уличному фонарю и включите его.
+ONBOARD_04_CAPTION,Each streetlight pushes danger a little farther back.,С каждым зажжённым фонарём опасность отступает.
+ONBOARD_05_CAPTION,Find spare batteries before your light goes out.,"Найдите запасные батарейки, пока фонарик не погас."
+ONBOARD_06_CAPTION,Match the cables to unlock the panel.,"Соедините нужные провода, чтобы открыть щиток."
+ONBOARD_07_CAPTION,Crouch to move quietly. Stay out of the hunter’s sight.,"Присядьте, чтобы идти тише. Не попадайтесь охотнику на глаза."
 ONBOARD_NEXT,Next,Далее
 Objective Markers,Objective Markers,Маркеры целей
 One-Handed Mode,One-Handed Mode,Игра одной рукой
@@ -1051,12 +1051,12 @@ Requires: %s,Requires: %s,Требуется: %s
 Reset Progress,Reset Progress,Сбросить прогресс
 Reset Progress Warning,This permanently deletes all save slots and progress on this device. This cannot be undone.,Это навсегда удалит все слоты сохранений и прогресс на этом устройстве. Отменить нельзя.
 Resolution,Resolution,Разрешение
-SAVE_EXPORTED,Save exported to Downloads,Сохранение экспортировано в Загрузки
+SAVE_EXPORTED,Save copied to Downloads,Сохранение в папке «Загрузки»
 SAVE_EXPORT_FAILED,No save to export yet,Пока нечего экспортировать
 SAVE_FAILED_STORAGE,Not enough storage: progress was not saved,Недостаточно памяти: прогресс не сохранён
 SAVE_IMPORTED,Save imported — restart to continue,Сохранение импортировано — перезапустите игру
-SAVE_IMPORT_FAILED,No valid save found in Downloads,В Загрузках нет подходящего сохранения
-SAVE_RESTORED_BACKUP,Corrupted save rejected; verified backup restored.,Повреждённое сохранение отклонено; восстановлена проверенная резервная копия.
+SAVE_IMPORT_FAILED,No valid save in Downloads,В «Загрузках» нет сохранения
+SAVE_RESTORED_BACKUP,Save damaged. Restored from a verified backup.,Сохранение повреждено. Загружена проверенная резервная копия.
 SAVE_SLOT,Save Slot,Слот сохранения
 SAVE_SUCCESS,Progress saved,Прогресс сохранён
 SCR_12CH47M,12h47m,12ч47м
@@ -1300,19 +1300,19 @@ SETTINGS_ACCESSIBILITY,Accessibility,Доступность
 SETTINGS_AUDIO,Audio,Звук
 SETTINGS_CONTROLS,Controls,Управление
 SETTINGS_GAME,Game,Игра
-SETTINGS_GRAPHICS,Graphics Quality,Качество графики
-SETTINGS_BRIGHTNESS,Brightness (Daylight),Яркость (Для улицы)
+SETTINGS_GRAPHICS,Graphics quality,Качество графики
+SETTINGS_BRIGHTNESS,Daylight brightness,Яркость днём
 SETTINGS_HIGH,High,Высокое
 SETTINGS_LANGUAGE,Language,Язык
 SETTINGS_LANG_EN,English,English
 SETTINGS_LANG_RU,Русский,Русский
-SETTINGS_LOW,Performance (A32),Производительность (A32)
-SETTINGS_MASTER_VOL,Master Volume,Общая громкость
+SETTINGS_LOW,Performance (A32),Быстрый режим (A32)
+SETTINGS_MASTER_VOL,Master volume,Общая громкость
 SETTINGS_MED,Balanced,Сбалансированное
 SETTINGS_MUSIC_VOL,Music,Музыка
 SETTINGS_PAUSE,Paused,Пауза
-SETTINGS_SENSITIVITY,Look Sensitivity,Чувствительность камеры
-SETTINGS_SFX_VOL,Sound Effects,Звуковые эффекты
+SETTINGS_SENSITIVITY,Look sensitivity,Чувствительность
+SETTINGS_SFX_VOL,Sound effects,Звуковые эффекты
 SETTINGS_TITLE,Settings,Настройки
 SFX,SFX,Звуки
 SFX Volume,SFX Volume,Громкость эффектов
@@ -1322,14 +1322,14 @@ SHOP_ALREADY_OWNED,Already owned,Уже куплено
 SHOP_BUNDLE_GRANTED,Bundle received: %s,Набор получен: %s
 SHOP_COINS,Shop,Магазин
 SHOP_ITEM_BUNDLE_STARTER,Survivor's kit,Набор выжившего
-SHOP_ITEM_SKIN_SURVIVOR_ASHEN,Ashen skin,Скин Пепельный
+SHOP_ITEM_SKIN_SURVIVOR_ASHEN,Ashen skin,Облик «Пепельный»
 SHOP_ITEM_SKIN_SURVIVOR_RUST,Rust skin,Скин Ржавый
 SHOP_ITEM_UPGRADE_BACKPACK_CAPACITY,Reinforced straps,Усиленные лямки
 SHOP_ITEM_UPGRADE_BACKPACK_SLOTS,Pack organizer,Органайзер рюкзака
 SHOP_ITEM_UPGRADE_FLASHLIGHT_BATTERY,Battery saver,Экономия батареи
 SHOP_ITEM_UPGRADE_FLASHLIGHT_BRIGHTNESS,Beam amplifier,Усилитель луча
 SHOP_NEED_MORE,need %d more,не хватает %d
-SHOP_NO_IAP,No real-money purchases — coins are earned in game,Покупок за реальные деньги нет — монеты зарабатываются в игре
+SHOP_NO_IAP,Earn coins as you play.,Зарабатывайте монеты в игре.
 SHOP_SKIN_GRANTED,Skin unlocked: %s,Скин получен: %s
 SHOP_UPGRADE_APPLIED,Upgrade applied: %s,Улучшение применено: %s
 SKILL POINTS,Skill Points,Очки навыков
@@ -1460,20 +1460,20 @@ TOAST_ITEM_FOUND,%s found!,Найдено: %s!
 TOAST_REACTOR_ONLINE,Reactor online!,Реактор запущен!
 TOUCH_CAL_BTN_CONTINUE,Continue,Продолжить
 TOUCH_CAL_BTN_INTERACT,Interact,Действие
-TOUCH_CAL_STEP_DRAG,Drag the joystick to move.,"Потяни джойстик, чтобы двигаться."
-TOUCH_CAL_STEP_HAPTIC,Feel that buzz? That's your haptic feedback — tap to continue.,"Чувствуешь вибрацию? Это тактильная отдача — нажми, чтобы продолжить."
-TOUCH_CAL_STEP_INTERACT,Now tap Interact.,Теперь нажми «Действие».
-TOUCH_CAL_TITLE,Get a Feel for the Controls,Освой управление
+TOUCH_CAL_STEP_DRAG,Drag the stick to move.,"Потяните джойстик, чтобы идти."
+TOUCH_CAL_STEP_HAPTIC,Feel the vibration? Tap to continue.,Чувствуете вибрацию? Коснитесь экрана.
+TOUCH_CAL_STEP_INTERACT,Tap Interact.,Нажмите «Действие».
+TOUCH_CAL_TITLE,Try the controls,Попробуйте управление
 TOUCH_CRAFT,Craft,Крафт
 TOUCH_FLASH_BTN,Flashlight button,Кнопка фонарика
-TOUCH_INTERACT_BTN,Glowing button when in reach,Светящаяся кнопка рядом с объектом
+TOUCH_INTERACT_BTN,Glows within reach,Светится рядом с целью
 TOUCH_JOYSTICK,Left thumb-stick,Левый джойстик
 TOUCH_MAP_BTN,Map button,Кнопка карты
 TOUCH_MELEE,Hit,Удар
 TOUCH_MENU_BTN,Menu button,Кнопка меню
 TOUCH_PAUSE_BTN,Pause button,Кнопка паузы
 TOUCH_SPRINT_BTN,Sprint button,Кнопка бега
-TOUCH_STEALTH_BTN,Stealth button,Кнопка стелса
+TOUCH_STEALTH_BTN,Stealth button,Кнопка скрытности
 TOUCH_STROBE,Strobe,Строб
 TOUCH_UV,UV,УФ
 TUT_ATTACK,Strike back if it reaches you.,"Бей в ответ, если оно добралось до тебя."
@@ -1590,15 +1590,15 @@ WORLD_DIARY_K3_TEXT,"Decided. The drinker finds the grid through the lamps that 
 WORLD_DIARY_K3_TITLE,Keeper's Diary — Backwards,Дневник Хранителя — Наоборот
 WORLD_DIARY_M1_TEXT,"Three of them came to the pond again. The tall one that was the postman stands apart; he is ashamed. I put the bowl on the ice and I said their names out loud, all of them. They stood still when I said them. They remember. The light remembers too — that is why I keep my lamp.","Трое из них снова пришли к пруду. Высокий, что был почтальоном, стоит поодаль; ему стыдно. Я поставила миску на лёд и назвала их имена вслух, все. Они замерли, когда я их назвала. Они помнят. Свет тоже помнит — вот почему я держу свой фонарь."
 WORLD_DIARY_M1_TITLE,Manya's Notebook — The Fed,Записная книжка Мани — Накормленные
-WORLD_FACTION_CITYPOWER_TEXT,"Planned rolling outage, Tuesday 22:00-23:00. It never came back on.","Плановое веерное отключение, вторник 22:00–23:00. Он так и не включился обратно."
+WORLD_FACTION_CITYPOWER_TEXT,"Scheduled outage, Tuesday, 22:00–23:00. The lights never came back on.",Плановое отключение во вторник с 22:00 до 23:00. Свет так и не дали.
 WORLD_FACTION_CITYPOWER_TITLE,City Power Company,Городская энергокомпания
-WORLD_FACTION_GRIDCREW_TEXT,"Grids don't drink, he said. The transformer was warm anyway.","Сети не пьют, сказал он. Но трансформатор всё равно был тёплым."
+WORLD_FACTION_GRIDCREW_TEXT,"“The grid doesn’t drink,” he said. The transformer was still warm.","«Электросеть не пьёт», — сказал он. Трансформатор был ещё тёплым."
 WORLD_FACTION_GRIDCREW_TITLE,The Grid Crew,Бригада энергосети
 WORLD_FACTION_KEEPERS_TEXT,"While one lantern burns, the city is alive.",Пока горит хоть один фонарь — город жив.
 WORLD_FACTION_KEEPERS_TITLE,The Keepers,Хранители
 WORLD_FACTION_PROJECT_TEXT,The lamps were never meant to remember. The project was never meant to drink.,Фонари никогда не должны были помнить. Проект никогда не должен был пить.
 WORLD_FACTION_PROJECT_TITLE,Project Architect,Проект «Архитектор»
-WORLD_FACTION_WATCH_TEXT,Do not knock. We don't open doors after dark anymore. Take the canned food from the step.,Не стучите. Мы больше не открываем двери после наступления темноты. Возьмите консервы со ступеньки.
+WORLD_FACTION_WATCH_TEXT,Don’t knock. We keep the door shut after dark. Take the cans on the step.,Не стучите. После заката мы никому не открываем. Заберите консервы со ступеньки.
 WORLD_FACTION_WATCH_TITLE,Neighborhood Street Watch,Соседский дозор
 WORLD_NEWS_ARCHITECT_TEXT,"The council denies funding any 'Project Architect' to 'store what the lamps have seen'. The denial names the project by title, which no reporter had used. The program's test feeders, records show, were wired through the hospital sub-feed and the park line.","Совет отрицает финансирование какого-либо «Проекта Архитектор» для «хранения того, что видели фонари». Опровержение называет проект по имени, которое не использовал ни один журналист. Тестовые фидеры программы, согласно записям, были подключены через больничный подпитчик и линию парка."
 WORLD_NEWS_ARCHITECT_TITLE,Council Denies 'Grid Memory' Program,Совет отрицает программу «Память сети»
@@ -1725,53 +1725,53 @@ MUT_D09,SURGE CASCADE,КАСКАДНЫЙ СБОЙ
 MUT_D10,BLACKOUT GAUNTLET,ПОЛНЫЙ БЛЭКАУТ
 MUT_D11,LAST STREETLIGHT,ПОСЛЕДНИЙ ФОНАРЬ
 HUD_OVERDRIVE_READY,OVERDRIVE PULSE: FLASH!,ИМПУЛЬС ПЕРЕГРУЗКИ: ВСПЫШКА!
-HUD_GRID_SURGE,GRID SURGE - RUN TO THE GATE,СКАЧОК НАПРЯЖЕНИЯ — БЕГИ К ВОРОТАМ
+HUD_GRID_SURGE,POWER SURGE — RUN TO THE GATE,СКАЧОК НАПРЯЖЕНИЯ — БЕГОМ К ВОРОТАМ
 SPEEDRUN_GOLD,Gold,Золото
 SPEEDRUN_SILVER,Silver,Серебро
 SPEEDRUN_BRONZE,Bronze,Бронза
 SPEEDRUN_CITY,Whole city,Весь город
 SPEEDRUN_SPLIT,%s · %s,%s · %s
 SPEEDRUN_LIMIT,Active time ≤ %s s,Активное время ≤ %s с
-WELL_CLIMB,Climb to the street,Подняться на улицу
-WELL_STASH,Search the well stash,Обыскать тайник в колодце
+WELL_CLIMB,Climb out,Выбраться
+WELL_STASH,Search stash,Обыскать тайник
 ITEM_RAG_CLOTH,Cleaning Rag,Тряпка для стекла
 ITEM_RAG_DESC,Damp cotton cloth. Wipes rain droplets off your lens.,Влажная хлопковая тряпка. Стирает капли дождя с объектива.
-HINT_WIPE_LENS,Press G or use a Cleaning Rag from inventory to wipe rain off your lens.,"Нажмите G или используйте тряпку из инвентаря, чтобы протереть экран от дождя."
+HINT_WIPE_LENS,Press G or use a Cleaning Rag from your inventory to wipe the lens.,"Чтобы протереть объектив, нажмите G или выберите тряпку в инвентаре."
 HINT_MANHOLE_AMBUSH,Listen for iron knocks under street manholes — creatures can burst the lid open.,Прислушивайтесь к стуку под люками — оттуда может вырваться существо.
 MAP_SUPPLY_UNAVAILABLE,Supply bonus unavailable,Припасы недоступны
-MAP_SUPPLY_COOLDOWN,Next supply · %02d:%02d:%02d,Следующие припасы · %02d:%02d:%02d
-MAP_SUPPLY_CLAIM,Claim supplies · +%d coins,Получить припасы · +%d монет
-MAP_AD_WAIT,Rewarded ad in progress,Реклама с наградой
-MAP_AD_LIMIT,Ad bonus limit reached,Лимит наград за рекламу
-MAP_AD_WATCH,Watch ad · +%d coins (%d left),Смотреть рекламу · +%d монет (осталось %d)
+MAP_SUPPLY_COOLDOWN,Supplies in %02d:%02d:%02d,Припасы через %02d:%02d:%02d
+MAP_SUPPLY_CLAIM,Claim · +%d coins,Забрать · +%d монет
+MAP_AD_WAIT,Ad playing…,Идёт реклама…
+MAP_AD_LIMIT,Ad rewards used up,Лимит наград исчерпан
+MAP_AD_WATCH,Watch ad · +%d (%d left),Реклама · +%d (ещё %d)
 MAP_AD_PRIVACY,Ad privacy,Настройки рекламы
 MAP_BONUS_CREDITED,Bonus credited · +%d coins,Начислено · +%d монет
 SHOP_ITEM_TLS_SUPPORTER_LANTERN,Patron of the Grid,Хранитель Фонаря
-SHOP_ITEM_TLS_REMOVE_AD_PROMPTS,Quiet City Pass,Тихий город без рекламы
+SHOP_ITEM_TLS_REMOVE_AD_PROMPTS,Quiet City Pass,Тихий город
 SHOP_ITEM_TLS_SUPPLY_DROP_SMALL,Emergency Cell Cache,Аварийный запас (+400)
 SHOP_ITEM_TLS_SUPPLY_DROP_LARGE,Substation Reserve,Резерв подстанции (+1200)
 SHOP_TAB_UPGRADES,UPGRADES,УЛУЧШЕНИЯ
-SHOP_TAB_PATRON,PATRON & PASSES,ПОКРОВИТЕЛЬ И ПРОПУСКА
-SHOP_TAB_SUPPLY,SUPPLY RESERVES,РЕЗЕРВЫ СНАБЖЕНИЯ
-SHOP_HONEST_NOTE,The story and every district are also available without purchases.,Сюжет и все районы также доступны без покупок
-SHOP_RESTORE,Restore Purchases,Восстановить покупки
+SHOP_TAB_PATRON,SUPPORT,ПОДДЕРЖКА
+SHOP_TAB_SUPPLY,RESERVES,ЗАПАСЫ
+SHOP_HONEST_NOTE,Play the full story and every district for free.,Весь сюжет и все районы доступны бесплатно.
+SHOP_RESTORE,Restore purchases,Восстановить покупки
 SHOP_RESTORE_STARTED,Restoring purchases…,Восстанавливаем покупки…
 SHOP_PURCHASE_OK,Purchase complete. Thank you.,Покупка завершена. Спасибо.
 SHOP_PURCHASE_FAILED,Purchase did not complete.,Покупка не завершена.
 SHOP_OWNED_BADGE,OWNED,КУПЛЕНО
 SETTINGS_STORE_PRIVACY,Store & Privacy,Магазин и приватность
-SETTINGS_STORE_HINT,Purchases are optional. Restore them here after a reinstall.,Покупки необязательны. Восстановите их здесь после переустановки.
-SETTINGS_RESTORE,Restore Purchases,Восстановить покупки
-SETTINGS_AD_PRIVACY,Ad Privacy Settings,Настройки приватности рекламы
-SETTINGS_AD_PRIVACY_HINT,"Opens Google's consent form, where consent is required.","Открывает форму согласия Google там, где согласие требуется."
+SETTINGS_STORE_HINT,"Purchases are optional. After reinstalling, you can restore permanent perks here.",Покупки необязательны. После переустановки здесь можно восстановить постоянные бонусы.
+SETTINGS_RESTORE,Restore purchases,Восстановить покупки
+SETTINGS_AD_PRIVACY,Ad privacy,Настройки рекламы
+SETTINGS_AD_PRIVACY_HINT,Review your choices in Google’s consent form where available.,"Если в вашем регионе доступна форма Google, здесь можно изменить согласие на рекламу."
 SHOP_BENEFIT_UPGRADE_FLASHLIGHT_BRIGHTNESS,+25% beam brightness,+25% яркость луча
 SHOP_BENEFIT_UPGRADE_FLASHLIGHT_BATTERY,−40% battery drain,−40% расход батареи
 SHOP_BENEFIT_UPGRADE_BACKPACK_CAPACITY,+10 kg carrying capacity,+10 кг грузоподъёмности
 SHOP_BENEFIT_UPGRADE_BACKPACK_SLOTS,+4 inventory slots,+4 слота инвентаря
 SHOP_BENEFIT_TLS_SUPPORTER_LANTERN,"Patron perks: a golden beam, a Patron badge, ad-free supply claims and 500 reserve coins once. This version may not grant rewards for Google Play purchases.","Награды покровителя: золотой луч фонаря, знак покровителя, припасы без рекламы и разовый бонус в 500 резервных монет. В этой версии награды за покупку через Google Play могут не начислиться."
-SHOP_BENEFIT_TLS_REMOVE_AD_PROMPTS,Claim map supplies instantly without an ad,Мгновенное получение припасов на карте без рекламы
+SHOP_BENEFIT_TLS_REMOVE_AD_PROMPTS,Hide ad prompts when claiming map supplies.,Забирайте припасы на карте без предложений посмотреть рекламу.
 SHOP_RESERVE_BENEFIT,%d reserve coins. This version may not credit coins bought through Google Play.,Резервные монеты: %d. В этой версии они могут не начислиться при покупке через Google Play.
 SHOP_PATRON_BADGE,Patron,Покровитель
-SHOP_SHORT_FUNDS,insufficient funds,не хватает
+SHOP_SHORT_FUNDS,not enough coins,мало монет
 MAP_NORTH_MARK,N,С
 MAP_SCALE_10M,10 m,10 м

@@ -65,6 +65,32 @@ def rewarded_dependencies():
     return ads
 
 
+def release_properties(text):
+    lines = []
+    heap = False
+    for line in text.splitlines():
+        if re.match(r"\s*org\.gradle\.daemon(?:[=:\s]|$)", line):
+            continue
+        if re.match(r"\s*org\.gradle\.jvmargs[=:\s]", line):
+            line, count = re.subn(r"-Xmx\d+[mMgG]", "-Xmx2048m", line)
+            if not count:
+                line += " -Xmx2048m"
+            heap = True
+        lines.append(line)
+    if not heap:
+        lines.append("org.gradle.jvmargs=-Xmx2048m")
+    return "\n".join(lines + ["org.gradle.daemon=false", ""])
+
+
+def release_wrapper(text):
+    # Gradle ships both classpath and executable-JAR launchers.
+    pattern = r'(org\.gradle\.wrapper\.GradleWrapperMain|gradle-wrapper\.jar")(?=\s+(?:\\\r?\n\s*)?(?:"\$@"|%\*))'
+    patched, count = re.subn(pattern, r"\1 --no-daemon", text)
+    if count != 1:
+        raise ValueError("Unexpected Gradle launcher format")
+    return patched
+
+
 def prepare(source, output):
     settings = config()
     entries = (NATIVE / "manifest-entries.xml").read_text(encoding="utf-8")
@@ -94,10 +120,14 @@ def prepare(source, output):
                 cfg_text = template.read("config.gradle").decode("utf-8")
                 cfg_text = re.sub(r"(?m)^(\s*minSdk\s*:\s*)\d+", r"\g<1>29", cfg_text)
                 replacements["config.gradle"] = cfg_text
-            if "gradle.properties" in names:
-                gp_text = template.read("gradle.properties").decode("utf-8")
-                gp_text = re.sub(r"-Xmx\d+[mMgG]", "-Xmx2048m", gp_text)
-                replacements["gradle.properties"] = gp_text
+            props = "gradle.properties"
+            if props in names:
+                replacements[props] = release_properties(template.read(props).decode("utf-8"))
+            else:
+                patched.writestr(ZipInfo(props), release_properties(""))
+            for wrapper in ("gradlew", "gradlew.bat"):
+                if wrapper in names:
+                    replacements[wrapper] = release_wrapper(template.read(wrapper).decode("utf-8"))
             for item in template.infolist():
                 if item.filename in replacements:
                     patched.writestr(item, replacements[item.filename])

@@ -132,6 +132,14 @@ def export_findings():
         "gradle_build/plugins_enabled": "PackedStringArray()",
     }
     problems = []
+    for module in ("billing", "rewarded"):
+        path = ROOT / "android" / module / "dependencies.gradle"
+        source = path.read_text(encoding="utf-8") if path.is_file() else ""
+        versions = re.findall(r"com\.android\.billingclient:billing:([\w.+-]+)", source)
+        if module == "billing" and not re.search(r"""\bstrictly\s+["']8\.3\.0["']""", source):
+            problems.append("Billing 8.3.0 must be strictly pinned")
+        if versions != ["8.3.0"]:
+            problems.append(f"{module}: expected exactly one Billing 8.3.0 dependency, found {versions}")
     for name, options in android_options():
         problems += ["%s: requires %s=%s" % (name, key, value)
                      for key, value in expected.items() if options.get(key) != value]

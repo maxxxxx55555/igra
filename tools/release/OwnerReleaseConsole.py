@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import configparser
+from concurrent.futures import ThreadPoolExecutor
 import html
 import shutil
 import zipfile
@@ -61,10 +62,11 @@ EXPECTED_SKUS = {row[0]: row[1] for row in SKU_TABLE}
 
 TEXT = {
     "en": {
-        "launch": "Final monetization launch (3 steps)",
-        "build": "Build signed release AAB",
+        "hint": "Enter the App ID below, then copy the line to /app-ads.txt on your developer website.",
+        "launch": "Launch monetization — 3 steps in 5 minutes",
+        "build": "Build and verify signed AAB",
         "title": "THE LAST STREETLIGHT — Owner Release Console",
-        "reg": "Registration Portal",
+        "reg": "Launch",
         "ids": "Live ID Plug-in",
         "sign": "Keystore & Release",
         "play": "Open Google Play Console",
@@ -73,10 +75,10 @@ TEXT = {
         "copy_skus": "Copy 4-SKU table",
         "copy_safety": "Copy Data Safety answers",
         "copy_ads": "Copy app-ads.txt snippet",
-        "payout": "Payout to bank card (Google Play Merchant + AdMob Payments)",
+        "payout": "Add a bank account or eligible card for payouts",
         "payout_links": "Payout setup links",
         "copy_all": "Copy 4 SKUs + app-ads.txt",
-        "live_apply": "LIVE AdMob switch + rebuild Gradle template",
+        "live_apply": "Save live IDs and rebuild Gradle template",
         "apply": "Apply IDs & rebuild Gradle template",
         "verify": "Validate IDs and SKUs",
         "sign_btn": "Sign & verify .AAB / .APK",
@@ -85,10 +87,11 @@ TEXT = {
         "log": "Console output",
     },
     "ru": {
-        "launch": "Финальный запуск монетизации (3 шага)",
-        "build": "Собрать подписанный релизный AAB",
+        "hint": "Введите App ID ниже и скопируйте строку в /app-ads.txt в корне сайта разработчика.",
+        "launch": "Финальный запуск монетизации — 3 шага за 5 минут",
+        "build": "Собрать и проверить подписанный AAB",
         "title": "THE LAST STREETLIGHT — Консоль владельца",
-        "reg": "Портал регистрации",
+        "reg": "Запуск",
         "ids": "Подключение ID",
         "sign": "Ключ и выпуск",
         "play": "Открыть Google Play Console",
@@ -97,10 +100,10 @@ TEXT = {
         "copy_skus": "Копировать таблицу 4 SKU",
         "copy_safety": "Копировать ответы Data Safety",
         "copy_ads": "Копировать app-ads.txt",
-        "payout": "Выплаты на карту (Google Play Merchant + AdMob Payments)",
+        "payout": "Укажите счёт или доступную для выплат карту",
         "payout_links": "Ссылки на настройку выплат",
         "copy_all": "Копировать 4 SKU + app-ads.txt",
-        "live_apply": "Включить LIVE AdMob и собрать Gradle",
+        "live_apply": "Сохранить рабочие ID и пересобрать шаблон Gradle",
         "apply": "Применить ID и собрать Gradle",
         "verify": "Проверить ID и SKU",
         "sign_btn": "Подписать и проверить .AAB / .APK",
@@ -122,7 +125,7 @@ URLS = {
 PAYOUT_LINKS = (
     ("play_merchant", "Google Play Merchant / payments profile"),
     ("admob_payments", "AdMob Payments"),
-    ("payments_profile", "Google Payments center (bank card)"),
+    ("payments_profile", "Google Payments profile"),
 )
 
 CHECKS = [
@@ -204,8 +207,7 @@ def apply_ids(app: str, unit: str, live: bool, root: Path = ROOT) -> Tuple[List[
     ads["android_rewarded_unit_id"] = unit
     ads["test_mode"] = not live
     write_json_atomic(root / "data/config/ads_config.json", ads)
-    write_json_atomic(root / "data/config/monetization_config.json", iap)
-    return [], [root / "data/config/ads_config.json", root / "data/config/monetization_config.json"]
+    return [], [root / "data/config/ads_config.json"]
 
 
 def gradle_rebuild_command(root: Path = ROOT, source_zip: str = "") -> List[str]:
@@ -231,6 +233,7 @@ def safety_answers() -> str:
     return "\n".join([
         "Data safety (honest answers for this single-player game):",
         "Data collected: Purchase history (Google Play Billing), IP-derived approximate location, app interactions, diagnostics and device identifiers (optional Google AdMob).",
+        "We do not sell personal data.",
         "Data shared: with Google Play / Google AdMob for payments, ad delivery, measurement and fraud prevention.",
         "Advertising ID: No — the Android template removes AD_ID and all ACCESS_ADSERVICES_* permissions.",
         "Precise location, contacts, camera, microphone, storage: No.",
@@ -258,8 +261,8 @@ def rebuild(app: str, unit: str, live: bool, root: Path = ROOT) -> Tuple[List[st
     if not Path(command[-1]).is_file():
         return ["Set GODOT_ANDROID_SOURCE to the original Godot android_source.zip"], ""
     config = root / "data/config"
-    original = {path: path.read_bytes() for path in
-                (config / "ads_config.json", config / "monetization_config.json")}
+    path = config / "ads_config.json"
+    original = path.read_bytes()
     try:
         errors, _ = apply_ids(app, unit, live, root)
         if errors:
@@ -269,8 +272,7 @@ def rebuild(app: str, unit: str, live: bool, root: Path = ROOT) -> Tuple[List[st
             raise ValueError((result.stderr or result.stdout)[-400:] or "Template rebuild failed")
         return [], result.stdout.strip()
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        for path, data in original.items():
-            path.write_bytes(data)
+        path.write_bytes(original)
         return [f"Gradle rebuild failed: {exc}"], ""
 
 
@@ -286,7 +288,7 @@ def release_code(root: Path) -> int:
         raise ValueError("Expected one Android preset")
     options = cfg[presets[0]+".options"]
     code = options.getint("version/code", 0)
-    if not 1 <= code <= 2100000000 or code != load_json(root / "store/release-manifest.json")["android_version_code"]:
+    if code != 21 or code != load_json(root / "store/release-manifest.json")["android_version_code"]:
         raise ValueError("Invalid versionCode or release manifest mismatch")
     if options.get("gradle_build/export_format") != "1" or options.get("package/signed") != "true":
         raise ValueError("Android preset must export signed AAB")
@@ -299,8 +301,8 @@ def verify_manifest(xml: str, code: int, app: str) -> None:
     if doc.get(ns+"versionCode") != str(code) or doc.get("package") != "com.maxsimkasky.laststreetlight":
         raise ValueError("AAB versionCode or package mismatch")
     sdk = doc.find("uses-sdk")
-    if sdk is None or int(sdk.get(ns+"minSdkVersion", "0")) < 29 or int(sdk.get(ns+"targetSdkVersion", "0")) < 35:
-        raise ValueError("AAB requires minSdk 29+ and targetSdk 35+")
+    if sdk is None or sdk.get(ns+"minSdkVersion") != "29" or sdk.get(ns+"targetSdkVersion") != "36":
+        raise ValueError("AAB requires minSdk 29 and targetSdk 36")
     if doc.find("application") is None or doc.find("application").get(ns+"debuggable", "false") != "false":
         raise ValueError("Expected non-debuggable release")
     meta = {e.get(ns+"name"): e.get(ns+"value") for e in doc.findall("application/meta-data")}
@@ -321,6 +323,7 @@ def build_signed_aab(keystore="", alias="", password="", root=ROOT) -> str:
     if ads.get("test_mode") is not False or validate_ids(app, ads["android_rewarded_unit_id"], True):
         raise ValueError("Apply live AdMob IDs first")
     env = os.environ.copy()
+    env["GRADLE_OPTS"] = env.get("GRADLE_OPTS", "") + " -Dorg.gradle.daemon=false"
     prefix = "GODOT_ANDROID_KEYSTORE_RELEASE_"
     key = Path(keystore or env.get(prefix+"PATH", "")).expanduser().resolve()
     alias = alias or env.get(prefix+"USER") or env.get("TLS_KEY_ALIAS")
@@ -333,7 +336,11 @@ def build_signed_aab(keystore="", alias="", password="", root=ROOT) -> str:
     env.update({prefix+"PATH": str(key), prefix+"USER": alias, prefix+"PASSWORD": password})
 
     def run(*args):
-        result = subprocess.run(args, env=env, cwd=root, timeout=1200, capture_output=True,
+        # Godot can exit while a Gradle worker still owns inherited pipe handles.
+        # Only bundletool's XML is consumed. Never wait for export pipe EOF.
+        stdout = subprocess.PIPE if args[0] == "java" else subprocess.DEVNULL
+        result = subprocess.run(args, env=env, cwd=root, timeout=1200,
+                                stdin=subprocess.DEVNULL, stdout=stdout, stderr=subprocess.DEVNULL,
                                 text=True, encoding="utf-8", errors="replace")
         if result.returncode:
             raise ValueError(f"{args[0]} failed (exit {result.returncode})")
@@ -344,8 +351,12 @@ def build_signed_aab(keystore="", alias="", password="", root=ROOT) -> str:
     output = root / "build/tls.aab"
     with zipfile.ZipFile(root / "build/rewarded_android_source.zip") as template:
         pin = template.read("billing-dependencies.gradle")
-        if pin != (root / "android/billing/dependencies.gradle").read_bytes() or b"com.android.billingclient:billing:8.3.0" not in pin:
+        if (pin != (root / "android/billing/dependencies.gradle").read_bytes()
+                or re.findall(rb"com\.android\.billingclient:billing:([\w.+-]+)", pin) != [b"8.3.0"]
+                or b"com.android.billingclient:" in template.read("rewarded-dependencies.gradle")):
             raise ValueError("Rebuild the Billing 8.3.0 template")
+        if b"org.gradle.daemon=false" not in template.read("gradle.properties").splitlines():
+            raise ValueError("Rebuild the Gradle template for daemon-free exports")
         if app.encode() not in template.read("src/main/AndroidManifest.xml"):
             raise ValueError("Rebuild the AdMob template")
     # Stage a fresh Gradle install so Godot cannot reuse a previous app ID or bridge.
@@ -355,6 +366,8 @@ def build_signed_aab(keystore="", alias="", password="", root=ROOT) -> str:
         shutil.copytree(root, project, ignore=shutil.ignore_patterns(
             ".git", ".godot", "build", "builds", ".signing", "keys", "*.jks", "*.keystore",
             ".env*", "*.env", "*.pem", "*.pfx", ".venv", "__pycache__", ".local_owner_console_state.json"))
+        # Live IDs change the runtime digest. Generate only in this isolated export.
+        run(sys.executable, str(project / "tools/gen_integrity_manifest.py"))
         archive = project / "build/rewarded_android_source.zip"
         archive.parent.mkdir(exist_ok=True)
         shutil.copyfile(root / "build/rewarded_android_source.zip", archive)
@@ -386,7 +399,7 @@ def build_signed_aab(keystore="", alias="", password="", root=ROOT) -> str:
         xml = run("java", "-jar", str(jar), "dump", "manifest", "--module=base", "--bundle="+str(bundle))
         verify_manifest(xml, code, app)
         bundle.replace(output)
-    return f"{output} | Billing 8.3.0 | versionCode {code} | signature verified"
+    return f"Google Play upload: {output.resolve()} | Billing 8.3.0 | versionCode {code} | targetSdk 36 | 4 permissions | signature verified"
 
 
 def load_state() -> dict:
@@ -415,7 +428,7 @@ def headless_self_test() -> int:
         (root / "data/config/monetization_config.json").write_text(
             json.dumps(load_json(IAP_CONFIG), ensure_ascii=False), encoding="utf-8")
         errors, written = apply_ids(DEMO_APP, DEMO_UNIT, False, root)
-        result["config_write_ok"] = not errors and len(written) == 2
+        result["config_write_ok"] = not errors and written == [root / "data/config/ads_config.json"]
         result["written_json_valid"] = all(
             isinstance(load_json(path), dict) for path in written)
         result["config_test_mode"] = load_json(root / "data/config/ads_config.json")["test_mode"] is True
@@ -504,6 +517,7 @@ def build_gui() -> None:
         notebook.tab(1, text=TEXT[lang]["ids"])
         notebook.tab(2, text=TEXT[lang]["sign"])
         launch.configure(text=TEXT[lang]["launch"])
+        hint.configure(text=TEXT[lang]["hint"])
         payout.configure(text="1 · "+TEXT[lang]["payout"])
         live_button.configure(text=TEXT[lang]["live_apply"])
         build_button.configure(text=TEXT[lang]["build"])
@@ -539,6 +553,8 @@ def build_gui() -> None:
     for key, label in PAYOUT_LINKS:
         ttk.Button(launch, text=label,
                    command=lambda url=URLS[key]: webbrowser.open(url)).pack(fill="x")
+    hint = ttk.Label(launch, text=TEXT[lang]["hint"], wraplength=425)
+    hint.pack(anchor="w")
     ttk.Button(launch, text=TEXT[lang]["copy_ads"], command=copy_ads).pack(fill="x", pady=3)
     ttk.Label(extra, text=TEXT[lang]["progress"], font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(12, 4))
     checked = set(state.get("checks", []))
@@ -652,14 +668,32 @@ def build_gui() -> None:
     ttk.Label(sign, text="Secrets stay in child-process environment variables only.",
               foreground=COLOR["muted"]).pack(anchor="w", pady=8)
 
+    builds = ThreadPoolExecutor(max_workers=1)
+
+    def finish_build(job):
+        if not job.done():
+            root.after(250, finish_build, job)
+            return
+        build_button.configure(state="normal")
+        live_button.configure(state="normal")
+        notebook.tab(1, state="normal")
+        try:
+            emit(job.result())
+            aab_var.set(str(ROOT / "build/tls.aab"))
+        except Exception as exc:
+            emit(f"[FAIL] {exc}")
+
     def build_now():
         try:
             if (app_var.get().strip(), unit_var.get().strip()) != (
                     load_json(ADS_CONFIG)["android_app_id"], load_json(ADS_CONFIG)["android_rewarded_unit_id"]):
                 raise ValueError("Apply IDs first")
             emit("Building signed AAB…")
-            root.update_idletasks()
-            emit(build_signed_aab(ks_var.get(), alias_var.get(), store_var.get()))
+            job = builds.submit(build_signed_aab, ks_var.get(), alias_var.get(), store_var.get())
+            build_button.configure(state="disabled")
+            live_button.configure(state="disabled")
+            notebook.tab(1, state="disabled")
+            root.after(250, finish_build, job)
         except Exception as exc:
             emit(f"[FAIL] {exc}")
 
@@ -668,7 +702,7 @@ def build_gui() -> None:
         ttk.Entry(launch, textvariable=variable).pack(fill="x")
     live_button = ttk.Button(launch, text=TEXT[lang]["live_apply"], command=live_switch)
     live_button.pack(fill="x", pady=5)
-    ttk.Label(launch, text="3 · Billing 8.3.0 / versionCode / keystore (Tab 3)").pack(anchor="w")
+    ttk.Label(launch, text="3 · Billing 8.3.0 · SDK 36 · v21 · Keystore → 3").pack(anchor="w")
     build_button = ttk.Button(launch, text=TEXT[lang]["build"], command=build_now)
     build_button.pack(fill="x", pady=4)
     ttk.Label(launch, text="GODOT_ANDROID_SOURCE · GODOT_BIN · BUNDLETOOL_JAR").pack(anchor="w")
@@ -704,12 +738,12 @@ footer{{text-align:center;color:var(--muted);padding:18px;font-size:12px}}
 <h1>{launch}</h1><p>GODOT_ANDROID_SOURCE = android_source.zip · GODOT_BIN = Godot 4.7.2 · BUNDLETOOL_JAR = bundletool.jar</p>
 <div class="grid"><section><h2>1 · {payout}</h2>
 <p><a href="{merchant}" target="_blank">Google Play Merchant</a> · <a href="{admob_pay}" target="_blank">AdMob Payments</a> · <a href="{payments}" target="_blank">Google Payments</a></p>
-<button onclick="post('ads')">{copy_ads}</button><button onclick="post('bundle')">{copy_all}</button>
+<p>{hint}</p><button onclick="post('ads')">{copy_ads}</button><button onclick="post('bundle')">{copy_all}</button>
 <hr><h2>2 · {ids}</h2><label>Live AdMob App ID<input type="text" id="app" value="{app}"></label>
 <label>Rewarded Ad Unit ID<input type="text" id="unit" value="{unit}"></label>
 <label><input type="radio" name="mode" value="demo" {demo_checked}> TEST DEMO &nbsp; <input type="radio" name="mode" value="live" {live_checked}> LIVE PRODUCTION</label>
 <button onclick="post('verify')">{verify}</button><button onclick="post('apply')">{apply}</button><button onclick="liveApply()">{live_apply}</button>
-<hr><h2>3 · {sign}</h2><p>Billing 8.3.0 · versionCode · keystore</p>
+<hr><h2>3 · {sign}</h2><p>Billing 8.3.0 · targetSdk 36 · versionCode 21 · 4 permissions</p>
 <p>Set GODOT_ANDROID_KEYSTORE_RELEASE_PATH, GODOT_ANDROID_KEYSTORE_RELEASE_USER and GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD before launch.</p>
 <button onclick="post('build')">{build}</button></section>
 <div>
@@ -749,7 +783,7 @@ document.querySelectorAll('input[data-i]').forEach(c=>c.addEventListener('change
         demo_checked="" if not load_json(ADS_CONFIG).get("test_mode", True) else "checked",
         live_checked="checked" if not load_json(ADS_CONFIG).get("test_mode", True) else "",
         sku_js=json.dumps(sku_table_text()), safety_js=json.dumps(safety_answers()),
-        launch=t["launch"], build=t["build"])
+        launch=t["launch"], build=t["build"], hint=t["hint"])
 
 
 def build_web_gui() -> None:
@@ -796,7 +830,7 @@ def build_web_gui() -> None:
                         errs = []
                     elif action == "build":
                         ads = load_json(ADS_CONFIG)
-                        if (appid, unitid) != (ads["android_app_id"], ads["android_rewarded_unit_id"]):
+                        if not live or (appid, unitid) != (ads["android_app_id"], ads["android_rewarded_unit_id"]):
                             raise ValueError("Apply IDs first")
                         message = build_signed_aab()
                         errs = []

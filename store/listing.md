@@ -40,7 +40,7 @@ Your minimap and district map share a single blueprint. Light reveals the street
 
 Face 11 enemy types, including the Architect. Race for bronze, silver or gold, uncover 5 endings and return in New Game+. There are 31 achievements and 58 daily challenges.
 
-Play solo offline in 2 fully localized languages, English and Russian. Saves stay encrypted on your device. Collect supplies on the map every 12 hours. On Android, you can watch a rewarded ad online for coins or make optional in-app purchases through Google Play Billing for coins, ad prompt removal or supporter perks. Every district and ending is available for free.
+Play offline in English or Russian. Saves stay encrypted on your device. Collect supplies on the map every 12 hours. On Android, you can watch a Google AdMob rewarded ad online to earn coins. Optional purchases through Google Play Billing include coin packs, ad prompt removal and supporter perks. Every district and ending is available for free.
 ```
 
 ### RU
@@ -56,7 +56,7 @@ Last Streetlight — хоррор от первого лица. В одинна�
 
 В городе вас ждут 11 типов врагов, включая Архитектора. Пройдите район на время за бронзовую, серебряную или золотую медаль. Откройте 5 концовок и вернитесь в режиме «Новая игра+». В игре 31 достижение и 58 ежедневных испытаний.
 
-Играйте в одиночку без интернета. Доступны 2 языка — русский и английский. Сохранения хранятся на устройстве в зашифрованном виде. Раз в 12 часов на карте можно забрать припасы. На Android при подключении к сети можно посмотреть рекламу за монеты. Через Google Play Billing доступны необязательные покупки монет, отключение предложений рекламы и набор сторонника. Все районы и концовки доступны бесплатно.
+Играйте без интернета на русском или английском. Игра шифрует сохранения и хранит их на устройстве. Раз в 12 часов на карте можно забрать припасы. На Android можно получить монеты за просмотр рекламы Google AdMob. Для этого нужен интернет. Через Google Play Billing по желанию можно купить монеты, отключить предложения рекламы или приобрести набор покровителя. Все районы и концовки доступны бесплатно.
 ```
 
 ---
@@ -110,8 +110,8 @@ story-driven, survival game, offline horror game, flashlight game.
 
 ## Data safety
 
-- Google Play Billing processes optional purchases. Purchase tokens support delivery and restoration.
+- Google Play Billing 8.3.0 handles optional purchases. Purchase tokens support delivery and restoration of permanent perks. We do not sell personal data.
 - Android contains optional rewarded ads. Google AdMob may collect and share IP-derived approximate location, app interactions, diagnostics and device identifiers.
 - Gameplay works offline. Progress and settings stay on the device.
-- Android requests `ACCESS_NETWORK_STATE`, `INTERNET` `VIBRATE` and `com.android.vending.BILLING`. AdMob ad requests start after the player chooses to watch an ad.
+- Android requests `ACCESS_NETWORK_STATE`, `INTERNET`, `VIBRATE` and `com.android.vending.BILLING`. AdMob ad requests start after the player chooses to watch an ad.
 - Store privacy policy: [English and Russian](https://maxxxxx55555.github.io/igra/privacy-policy.html).

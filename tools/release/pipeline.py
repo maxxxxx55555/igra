@@ -299,7 +299,10 @@ class Pipeline:
             line = key + "=" + json.dumps(str(value).replace("\\", "/"))
             text = re.sub(r"^" + re.escape(key) + r"=.*$", "", text, flags=re.M) + "\n" + line + "\n"
         settings.write_text(text, encoding="utf-8")
-        source = Path(self.args.templates) / "android_source.zip"
+        self.command("android_integrity", [sys.executable, str(project / "tools/gen_integrity_manifest.py")], cwd=project)
+        source = project / "build/rewarded_android_source.zip"
+        self.command("prepare_android", [sys.executable, str(self.source / "tools/release/prepare_rewarded_android.py"),
+                     str(Path(self.args.templates).resolve() / "android_source.zip"), "--output", str(source)])
         # Godot's own Gradle source archive; reject any unexpected traversal.
         android_build = project / "android/build"
         android_build.mkdir(parents=True, exist_ok=True)
@@ -316,8 +319,8 @@ class Pipeline:
                     if mode:
                         (android_build / member.filename).chmod(mode)
         (project / "android/.build_version").write_text("4.7.2.stable", encoding="utf-8")
-        self.export(project, "Android", "android", "LastStreetlight-1.0.1.aab")
-        self.audit_android(self.out / "builds/android/LastStreetlight-1.0.1.aab")
+        self.export(project, "Android", "android", "LastStreetlight-2.0.0.aab")
+        self.audit_android(self.out / "builds/android/LastStreetlight-2.0.0.aab")
 
     def audit_android(self, bundle):
         self.command("android_signature_integrity", [sys.executable, "tools/qa_sim/aab_check.py", str(bundle),

@@ -26,15 +26,15 @@ Last Streetlight — хоррор от первого лица. В одинна�
 
 В городе вас ждут 11 типов врагов, включая Архитектора. Пройдите район на время за бронзовую, серебряную или золотую медаль. Откройте 5 концовок и вернитесь в режиме «Новая игра+». В игре 31 достижение и 58 ежедневных испытаний.
 
-Играйте в одиночку без интернета. Доступны 2 языка — русский и английский. Сохранения хранятся на устройстве в зашифрованном виде. Раз в 12 часов на карте можно забрать припасы. На Android при подключении к сети можно посмотреть рекламу за монеты. Через Google Play Billing доступны необязательные покупки монет, отключение предложений рекламы и набор сторонника. Все районы и концовки доступны бесплатно.
+Играйте без интернета на русском или английском. Игра шифрует сохранения и хранит их на устройстве. Раз в 12 часов на карте можно забрать припасы. На Android можно получить монеты за просмотр рекламы Google AdMob. Для этого нужен интернет. Через Google Play Billing по желанию можно купить монеты, отключить предложения рекламы или приобрести набор покровителя. Все районы и концовки доступны бесплатно.
 
 ### Что нового в v2.0.0
 
-Прежде чем наступить на люк, прислушайтесь. В одних колодцах спрятаны припасы. Из других стучат в ответ. С шестого района начинаются дожди и грозы. Протрите объектив тряпкой и найдите освещённые улицы на карте-чертеже. За скорость можно получить бронзу, серебро или золото. Забирайте припасы раз в 12 часов. На Android доступны добровольная реклама за награду и покупки через Google Play.
+Прежде чем наступить на люк, прислушайтесь. В одних колодцах спрятаны припасы. Из других стучат в ответ. С шестого района начинаются дожди и грозы. Протрите объектив тряпкой и найдите освещённые улицы на карте-чертеже. За скорость можно получить бронзу, серебро или золото. Забирайте припасы раз в 12 часов. На Android по желанию можно смотреть рекламу за монеты и совершать покупки через Google Play.
 
 ### Безопасность данных Google Play / Конфиденциальность RuStore
 
-Игра доступна офлайн, а прогресс хранится на устройстве в зашифрованном виде. При использовании добровольной рекламы на Android Google AdMob может собирать и передавать примерное местоположение по IP-адресу, данные о взаимодействиях с приложением, диагностике и идентификаторах устройства. Google Play Billing обрабатывает необязательные покупки. Игра использует токены покупок для их выдачи и восстановления.
+Игра доступна офлайн, а прогресс хранится на устройстве в зашифрованном виде. При просмотре рекламы на Android Google AdMob может собирать и передавать примерное местоположение по IP-адресу, данные о взаимодействиях с приложением, диагностике и идентификаторах устройства. Платежи обрабатывает Google Play Billing 8.3.0. По токенам покупок игра выдаёт товары и восстанавливает постоянные бонусы. Мы не продаём персональные данные.
 
 ## EN
 
@@ -58,12 +58,12 @@ Your minimap and district map share a single blueprint. Light reveals the street
 
 Face 11 enemy types, including the Architect. Race for bronze, silver or gold, uncover 5 endings and return in New Game+. There are 31 achievements and 58 daily challenges.
 
-Play solo offline in 2 fully localized languages, English and Russian. Saves stay encrypted on your device. Collect supplies on the map every 12 hours. On Android, you can watch a rewarded ad online for coins or make optional in-app purchases through Google Play Billing for coins, ad prompt removal or supporter perks. Every district and ending is available for free.
+Play offline in English or Russian. Saves stay encrypted on your device. Collect supplies on the map every 12 hours. On Android, you can watch a Google AdMob rewarded ad online to earn coins. Optional purchases through Google Play Billing include coin packs, ad prompt removal and supporter perks. Every district and ending is available for free.
 
 ### What's new in v2.0.0
 
-Listen before you cross a manhole. Some wells hide supplies. Others knock back. Rain and storms roll in from District 6. Wipe the lens with a Cleaning Rag and trace lit streets on the new blueprint map. Fast runs earn bronze, silver or gold. Collect supplies every 12 hours. Android offers optional rewarded ads and Google Play purchases.
+Hear a knock under the manhole cover? Stop and listen. Some wells hide supplies. Others knock back. Rain and storms roll in from District 6. Wipe the lens with a Cleaning Rag and trace lit streets on the new blueprint map. Fast runs earn bronze, silver or gold. Collect supplies every 12 hours. Android offers optional rewarded ads and Google Play purchases.
 
 ### Google Play Data Safety / RuStore Privacy
 
-Gameplay works offline and progress is saved in encrypted form on your device. If you use the optional Android ads, Google AdMob may collect and share IP-derived approximate location, app interactions, diagnostics and device identifiers. Google Play Billing processes optional purchases. The game uses purchase tokens to grant and restore items.
+Gameplay works offline and progress is saved in encrypted form on your device. If you use the optional Android ads, Google AdMob may collect and share IP-derived approximate location, app interactions, diagnostics and device identifiers. Google Play Billing 8.3.0 handles payments. The game uses purchase tokens to deliver items and restore permanent perks. We do not sell personal data.

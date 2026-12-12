@@ -257,6 +257,12 @@ def read_locale_json(path: Path) -> Dict[str, str]:
 
 
 def check_localization(repo_root: Path, findings: List[Finding]) -> Dict[str, int]:
+    for filename in ("translations.csv", "en.json", "ru.json"):
+        path = repo_root / "data/i18n" / filename
+        if path.is_file():
+            raw = path.read_bytes()
+            if raw.startswith(b"\xef\xbb\xbf") or b"\r" in raw or not raw.endswith(b"\n"):
+                findings.append(Finding("ERROR", "localization", filename, "Use UTF-8 without BOM and LF line endings"))
     csv_files = [
         p for p in iter_files(repo_root, (".csv",))
         if any(seg in {"localization", "locales", "i18n", "translations", "lang"} for seg in (s.lower() for s in p.parts))
@@ -319,6 +325,8 @@ def check_localization(repo_root: Path, findings: List[Finding]) -> Dict[str, in
             json_keys += 1
             if not check_locale_pair(rel, key, en[key], ru[key], findings):
                 continue
+            if directory == "data/i18n" and key in csv_pairs and csv_pairs[key] != (en[key], ru[key]):
+                findings.append(Finding("ERROR", "localization", rel, f"CSV and JSON translations differ for '{key}'"))
             if directory != "data/i18n" or csv_pairs.get(key) != (en[key], ru[key]):
                 if check_locale_headroom(rel, key, en[key], ru[key], findings):
                     over_budget.add(key)
