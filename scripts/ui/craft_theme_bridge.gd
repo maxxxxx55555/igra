@@ -48,7 +48,7 @@ static func _panel_box() -> StyleBox:
 	return sb
 
 
-static func build() -> Theme:
+static func build(quiet_actions: bool = false) -> Theme:
 	var theme := ThemeProvider.build_theme()
 
 	var plate := AntiSlopThemeDirector.COL_SHADOW_MID
@@ -62,7 +62,7 @@ static func build() -> Theme:
 	theme.set_stylebox(&"panel", &"PanelContainer", panel_sb)
 
 	# Quiet editorial action buttons: NO 4-sided gray boxes at rest.
-	var btn_norm := _flat(Color(plate, 0.56), Color(iron, 0.72), 2, 0, 0, 1, 1, 18.0, 10.0)
+	var btn_norm := _flat(Color(UnslopThemeStyler.ELEVATED, 0.78), UnslopThemeStyler.EDGE, 0, 0, 0, 1, 0, 18.0, 10.0)
 	var btn_hov := _flat(Color(iron_dark, 0.92), sodium, 3, 0, 0, 1, 1, 18.0, 10.0)
 	var btn_prs := _flat(Color(deep, 0.96), ThemeProvider.COLOR_AMBER, 3, 0, 0, 1, 1, 18.0, 10.0)
 	var btn_dis := _flat(Color(plate, 0.34), Color(iron, 0.38), 1, 0, 0, 1, 1, 18.0, 10.0)
@@ -89,7 +89,12 @@ static func build() -> Theme:
 	theme.set_stylebox(&"focus", &"EditorialLink", ed_hov)
 	theme.set_stylebox(&"disabled", &"EditorialLink", ed_norm)
 
-	theme.set_stylebox(&"normal", &"Button", UnslopThemeStyler.finish_box(btn_norm, UnslopThemeStyler.Finish.SMOKE))
+	# Resting Shop tabs, purchase actions, Restore and Close inherit this
+	# quiet rule. Keep the inset atlas on raised/pressed states only.
+	var resting: StyleBox = btn_norm
+	if not quiet_actions:
+		resting = UnslopThemeStyler.finish_box(btn_norm, UnslopThemeStyler.Finish.SMOKE)
+	theme.set_stylebox(&"normal", &"Button", resting)
 	theme.set_stylebox(&"hover", &"Button", btn_hov)
 	theme.set_stylebox(&"pressed", &"Button", btn_prs)
 	theme.set_stylebox(&"hover_pressed", &"Button", btn_prs)
@@ -125,9 +130,9 @@ static func build() -> Theme:
 	theme.set_stylebox(&"focus", &"OptionButton", opt_hov)
 
 	# Borderless typographic underline TabContainer / TabBar.
-	var tab_sel := _flat(Color(ThemeProvider.COLOR_BG_PANEL2, 0.42), sodium, 0, 0, 0, 2, 0, 12.0, 14.0)
-	var tab_unsel := _flat(Color.TRANSPARENT, Color(iron, 0.28), 0, 0, 0, 1, 0, 12.0, 14.0)
-	var tab_hov := _flat(Color(iron_dark, 0.48), ThemeProvider.COLOR_AMBER, 0, 0, 0, 1, 0, 12.0, 14.0)
+	var tab_sel := _flat(Color(ThemeProvider.COLOR_BG_PANEL2, 0.42), sodium, 0, 0, 0, 2, 0, 14.0, 16.0)
+	var tab_unsel := _flat(Color.TRANSPARENT, Color(iron, 0.28), 0, 0, 0, 1, 0, 14.0, 16.0)
+	var tab_hov := _flat(Color(iron_dark, 0.48), ThemeProvider.COLOR_AMBER, 0, 0, 0, 1, 0, 14.0, 16.0)
 	var tab_panel := _flat(Color(deep, 0.48), Color(ThemeProvider.COLOR_BORDER, 0.22), 0, 1, 0, 0, 0, 16.0, 14.0)
 	for ttype: StringName in [&"TabContainer", &"TabBar"]:
 		theme.set_stylebox(&"tab_selected", ttype, UnslopThemeStyler.finish_box(tab_sel, UnslopThemeStyler.Finish.SELECTED))

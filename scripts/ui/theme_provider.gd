@@ -13,6 +13,7 @@ const COLOR_AMBER_DIM := Color("#9e8645")   # brass-dim — неактивное
 # the two-pixel keyboard focus tone independently of the active button fill.
 const COLOR_CAPTION_WHITE := Color("#d8d5cc")
 const COLOR_FOCUS := Color("#c9a24a")
+const COLOR_PATRON := Color("#f0c46c")
 const COLOR_AMBER_HI  := Color("#f2c977")   # bone — заголовки
 const COLOR_TEXT      := Color("#e8ecef")   # bone-text
 const COLOR_TEXT_DIM  := Color("#8b97a6")   # steel-text

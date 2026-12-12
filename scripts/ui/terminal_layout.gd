@@ -1,8 +1,21 @@
 extends RefCounted
 ## Terminal screens retain physical readability after viewport/text scaling.
-const PANEL_COLOR := Color(0.0588235, 0.0745098, 0.0784314, 0.95)
+const PANEL_COLOR := Color(UnslopThemeStyler.SLATE, 0.96)
+const FLASHLIGHT := "res://assets/textures/screens_v2/gameover_flashlight.webp"
+const GRADE := preload("res://assets/shaders/terminal_art.gdshader")
+const REVEAL_SECONDS := 0.35
 
-static func build(screen: Control) -> VBoxContainer:
+
+static func reveal(screen: Control) -> Tween:
+	var tween := screen.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.set_ignore_time_scale(true)
+	var seconds := 0.0 if SettingsManager.get_setting("reduce_ui_motion", false) else REVEAL_SECONDS
+	screen.modulate.a = 0.0 if seconds > 0.0 else 1.0
+	tween.tween_property(screen, "modulate:a", 1.0, seconds).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	return tween
+
+
+static func build(screen: Control, loss: bool = false) -> VBoxContainer:
 	screen.theme = CraftThemeBridge.build()
 	var art := TextureRect.new()
 	art.name = "EndingArt"
@@ -10,12 +23,15 @@ static func build(screen: Control) -> VBoxContainer:
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var grade := ShaderMaterial.new()
+	grade.shader = GRADE
+	grade.set_shader_parameter(&"dawn", 0.0 if loss else 1.0)
+	art.material = grade
 	screen.add_child(art)
-	var shade := ColorRect.new()
-	shade.color = Color(0.0235294, 0.0588235, 0.0745098, 0.45)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	screen.add_child(shade)
+	if loss:
+		art.texture = load(FLASHLIGHT if ResourceLoader.exists(FLASHLIGHT) else ENDING_ART["dark"]) as Texture2D
+	else:
+		set_ending(screen, &"light")
 	var scroll := ScrollContainer.new()
 	scroll.name = "EndingScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -29,13 +45,17 @@ static func build(screen: Control) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = PANEL_COLOR
-	style.border_color = ThemeProvider.COLOR_BORDER
-	style.set_border_width_all(1)
+	style.border_color = UnslopThemeStyler.AMBER.darkened(0.20)
+	style.border_width_top = 2
+	style.border_width_bottom = 1
+	style.shadow_color = Color(UnslopThemeStyler.COAL, 0.65)
+	style.shadow_size = 9
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
 	var content := VBoxContainer.new()
 	panel.add_child(content)
-	var fit: Callable = _fit.bind(screen, scroll, center, panel, content, style)
+	UnslopThemeStyler.glass_surface(panel, PANEL_COLOR, 1.0)
+	var fit: Callable = _fit.bind(screen, scroll, center, panel, content, style, loss)
 	screen.resized.connect(fit)
 	screen.visibility_changed.connect(fit)
 	fit.call_deferred()
@@ -56,30 +76,35 @@ static func set_ending(screen: Control, id: StringName) -> void:
 	if art != null and ENDING_ART.has(String(id)):
 		art.texture = load(ENDING_ART[String(id)]) as Texture2D
 
-static func _fit(screen: Control, scroll: ScrollContainer, center: CenterContainer, panel: PanelContainer, content: VBoxContainer, style: StyleBoxFlat) -> void:
-	var physical: Vector2 = Vector2(screen.get_window().size)
-	var ratio: float = maxf(physical.x / maxf(screen.get_viewport_rect().size.x, 1.0), 0.1)
+static func _fit(screen: Control, scroll: ScrollContainer, center: CenterContainer, panel: PanelContainer, content: VBoxContainer, style: StyleBoxFlat, loss: bool) -> void:
+	if not is_instance_valid(screen) or not screen.is_inside_tree():
+		return
+	var ratio := preload("res://scripts/ui/hud_touch_layout.gd").pixel_ratio(screen.get_viewport())
 	var text_scale: float = SettingsManager.TEXT_SCALE[clampi(int(SettingsManager.get_setting("text_size", 1)), 0, 2)]
 	var margin: float = 16.0 / ratio
-	scroll.offset_left = margin
+	# Reserve the fallen flashlight on the left, keeping the text centred
+	# within its own column. On narrow screens the card reclaims that space.
+	var reveal_art := screen.size.x * 0.43 if loss and screen.size.x >= 980.0 else 0.0
+	scroll.offset_left = margin + reveal_art
 	scroll.offset_right = -margin
 	scroll.offset_top = margin
 	scroll.offset_bottom = -margin
 	center.custom_minimum_size.y = maxf(0.0, screen.size.y - 2.0 * margin)
-	panel.custom_minimum_size.x = maxf(160.0, minf(760.0 / ratio, screen.size.x - 2.0 * margin - 16.0 / ratio))
+	var column := minf(516.0 if loss else 640.0, screen.size.x - reveal_art - 2.0 * margin - 16.0)
+	panel.custom_minimum_size.x = maxf(160.0, column)
 	for side: String in ["left", "right", "top", "bottom"]:
 		style.set("content_margin_" + side, 24.0 / ratio)
 	content.add_theme_constant_override("separation", int(14.0 / ratio))
 	for child: Node in content.get_children():
 		var control := child as Control
 		if control is Label or control is Button:
-			var font_px: float = 32.0 if child == content.get_child(0) else 18.0
-			control.add_theme_font_size_override("font_size", ceili(font_px * text_scale / ratio))
+			var font_px: float = 36.0 if child == content.get_child(0) else 18.0
+			control.add_theme_font_size_override("font_size", ceili(font_px * text_scale / minf(1.0, ratio)))
 			control.custom_minimum_size.x = 0.0
 		if control is Label:
 			(control as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if control is Button:
-			control.custom_minimum_size.y = 44.0 / ratio
+			control.custom_minimum_size.y = maxf(48.0, UiScale.min_touch())
 	_wrap_nested(content)
 
 static func _wrap_nested(node: Node) -> void:
@@ -90,6 +115,18 @@ static func _wrap_nested(node: Node) -> void:
 			label.custom_minimum_size.x = 0.0
 		elif child is Button:
 			var button := child as Button
-			button.clip_text = true
-			button.custom_minimum_size.x = 0.0
+			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			button.custom_minimum_size = Vector2(0, maxf(48.0, UiScale.min_touch()))
 		_wrap_nested(child)
+
+static func style_stats(label: Label) -> void:
+	var well := StyleBoxFlat.new()
+	well.bg_color = UnslopThemeStyler.COAL
+	well.border_color = UnslopThemeStyler.EDGE
+	well.set_border_width_all(1)
+	well.set_content_margin_all(12.0)
+	label.add_theme_stylebox_override(&"normal", UnslopThemeStyler.finish_box(well, UnslopThemeStyler.Finish.BAY))
+	label.add_theme_color_override(&"font_color", UnslopThemeStyler.INK)
+	label.add_theme_constant_override(&"line_spacing", 5)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

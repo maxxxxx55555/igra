@@ -34,12 +34,15 @@ float vnoise(vec2 p) {
 }
 
 void fragment() {
-	float edge = smoothstep(0.0, edge_soft, UV.x) * smoothstep(0.0, edge_soft, UV.y)
-			* smoothstep(0.0, edge_soft, 1.0 - UV.x) * smoothstep(0.0, edge_soft, 1.0 - UV.y);
-	float n = vnoise(UV * noise_scale + TIME * drift);
+	vec2 ramp = smoothstep(vec2(0.0), vec2(edge_soft), min(UV, 1.0 - UV));
 	float depth = -VERTEX.z;
 	float dfade = smoothstep(fade_near * 0.3, fade_near, depth)
 			* (1.0 - smoothstep(fade_far * 0.6, fade_far, depth));
+	float coverage = alpha * ramp.x * ramp.y * dfade;
 	ALBEDO = fog_color.rgb;
-	ALPHA = alpha * (0.35 + 0.65 * n) * edge * dfade;
+	ALPHA = 0.0;
+	if (coverage > 0.001) {
+		float n = vnoise(UV * noise_scale + TIME * drift);
+		ALPHA = coverage * (0.35 + 0.65 * n);
+	}
 }

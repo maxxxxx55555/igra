@@ -47,14 +47,9 @@ const STAGE_KEYS: Array[String] = [
 	"MAP_STAGE_0", "MAP_STAGE_1", "MAP_STAGE_2", "MAP_STAGE_3",
 ]
 
-## A row is the crest, the stage pip, the name, the stage and this button: 32 + 16 + 190 + 150 + 230 + 4 gaps of 12 = 666 px,
-## inside the 680 px list less its scroll bar. At 190 px for the button the longest lock text ("Закрыт: Жилые кварталы") ran
-## past the row and the list got a horizontal bar of its own.
-## Wave 2.5: the travel list shares the screen with the light-revealed city,
-## so its rows were compacted to fit a 34-38% right column without a horizontal bar.
-const NAME_WIDTH: float = 108.0
-const STAGE_WIDTH: float = 78.0
-const ACTION_SIZE := Vector2(140, 34)
+## Stack the name and stage so a long translated district never competes
+## with the travel button or forces a horizontal scrollbar.
+const ACTION_SIZE := Vector2(140, 48)
 
 var _list: VBoxContainer = null
 var _title: Label = null
@@ -93,7 +88,7 @@ class LightRevealArt:
 			names.append(LocalizationManager.t(DISTRICT_NAME_KEYS[i]))
 		var map_w: float = maxf(0.0, size.x - clampf(size.x * 0.36, 430.0, 640.0) - 48.0)
 		var map_rect := Rect2(16.0, 16.0, map_w, maxf(0.0, size.y - 32.0))
-		Style3OrganicCityMap.draw_city_map(self, map_rect, cur_idx, prog, names, ThemeDB.fallback_font)
+		Style3OrganicCityMap.draw_city_map(self, map_rect, cur_idx, prog, names, ThemeProvider.heading_font())
 		draw_rect(map_rect, AntiSlopThemeDirector.COL_IRON_EDGE, false, 1.0)
 
 func _ready() -> void:
@@ -134,7 +129,7 @@ func _on_district_entered(_district_id: StringName) -> void:
 
 func _build() -> void:
 	var bg := ColorRect.new()
-	bg.color = Color(0.0235294, 0.0588235, 0.0745098, 1.0)  # keep the live player/enemies out of the charted city
+	bg.color = UnslopThemeStyler.COAL  # keep the live player/enemies out of the charted city
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
@@ -154,16 +149,19 @@ func _build() -> void:
 	_panel.add_child(root)
 
 	_title = Label.new()
-	_title.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE)
-	_title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_title)
+	UnslopThemeStyler.UIWindowFrame.apply(_panel, _title)
+	_title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI)
 
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.follow_focus = true
 	root.add_child(_scroll)
 
 	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 6)
+	_list.add_theme_constant_override("separation", 8)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_list)
 
@@ -194,7 +192,7 @@ func _apply_map_layout() -> void:
 	_panel.offset_top = -panel_h * 0.5
 	_panel.offset_bottom = panel_h * 0.5
 	_panel.custom_minimum_size = Vector2(column_w, panel_h)
-	_scroll.custom_minimum_size = Vector2(maxf(420.0, column_w - 20.0), maxf(360.0, panel_h - 180.0))
+	(_map_art as Control).queue_redraw()
 
 func _on_language_changed(_language: String) -> void:
 	_close_button.text = LocalizationManager.t("BTN_CLOSE")
@@ -228,6 +226,10 @@ func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 	var is_here: bool = id == current
 
 	var row := PanelContainer.new()
+	var inset := StyleBoxFlat.new()
+	inset.set_content_margin_all(10.0)
+	var finish := UnslopThemeStyler.Finish.CARD_LIT if is_here else UnslopThemeStyler.Finish.CARD
+	row.add_theme_stylebox_override(&"panel", UnslopThemeStyler.finish_box(inset, finish))
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	row.add_child(hb)
@@ -263,27 +265,30 @@ func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hb.add_child(dot)
 
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	details.add_theme_constant_override(&"separation", 4)
+	hb.add_child(details)
 	var name_lbl := Label.new()
 	name_lbl.text = _display_name(id, pg)
-	name_lbl.custom_minimum_size = Vector2(NAME_WIDTH, 34)
-	name_lbl.clip_text = true
-	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_lbl.add_theme_font_override(&"font", ThemeProvider.heading_font())
+	name_lbl.add_theme_font_size_override(&"font_size", 18)
 	name_lbl.add_theme_color_override("font_color",
 		ThemeProvider.COLOR_TEXT if unlocked else ThemeProvider.COLOR_TEXT_DIM)
-	hb.add_child(name_lbl)
+	details.add_child(name_lbl)
 
 	var stage_lbl := Label.new()
 	stage_lbl.text = LocalizationManager.t(STAGE_KEYS[clampi(stage, 0, 3)])
-	stage_lbl.custom_minimum_size = Vector2(STAGE_WIDTH, 34)
-	stage_lbl.clip_text = true
-	stage_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	stage_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
-	hb.add_child(stage_lbl)
+	stage_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stage_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	details.add_child(stage_lbl)
 
 	var action := Button.new()
-	action.custom_minimum_size = ACTION_SIZE
-	action.clip_text = true
-	action.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	action.custom_minimum_size = ACTION_SIZE.max(Vector2.ONE * UiScale.min_touch())
+	action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if is_here:
 		action.text = LocalizationManager.t("MAP_YOU_ARE_HERE")
 		action.disabled = true

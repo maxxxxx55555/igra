@@ -2,7 +2,7 @@ extends CanvasLayer
 
 const _SHOP_LAYOUT := preload("res://scripts/ui/shop_layout.gd")
 
-const UI_MANAGER_IDS: Dictionary = {}
+const UI_MANAGER_IDS: Dictionary = {"Death": &"death", "Victory": &"win"}
 
 signal panel_ready(name: String)
 ## Экраны, которыми владеет UIManager (главное меню, пауза, настройки, смерть,
@@ -87,21 +87,12 @@ func _build_screen(screen_name: String) -> void:
 	underlay.name = screen_name
 	underlay.visible = false
 	add_child(underlay)
-	var art: String = _SCREEN_ART.get(screen_name, "")
-	if art != "" and ResourceLoader.exists(art):
-		var backdrop := TextureRect.new()
-		backdrop.texture = load(art)
-		backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		var shade := ColorRect.new()
-		shade.color = _SCREEN_ART_SHADE
-		for overlay: Control in [backdrop, shade]:
-			overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			underlay.add_child(overlay)
 	var card_w: float = 560.0
 	var card_h: float = vp.y * 0.7
 	card_h = clampf(card_h, 300, 520)
+	if screen_name in ["FlashlightUpgrade", "Saves"]:
+		card_w = minf(712.0, vp.x - 48.0)
+		card_h = minf(552.0, vp.y - 48.0)
 	if screen_name == "Shop":
 		var shop_size: Vector2 = _SHOP_LAYOUT.extent(vp)
 		card_w = shop_size.x
@@ -144,7 +135,7 @@ func _build_screen(screen_name: String) -> void:
 	_apply_outline(title_lbl)
 	card.add_child(title_lbl)
 	underlay.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
-	card.theme = CraftThemeBridge.build()
+	card.theme = CraftThemeBridge.build(screen_name == "Shop")
 	card.pivot_offset = card.size * 0.5
 	UnslopThemeStyler.UIWindowFrame.apply(card, title_lbl)
 	var content := ColorRect.new()
@@ -170,13 +161,6 @@ func _build_screen(screen_name: String) -> void:
 ## screens that got one (visual only - inserted as `inner`'s first child
 ## so it sits behind the existing header/title/content, same show/hide/
 ## fade already driven by card.modulate - no new logic).
-## The Gemini art of the main menu's world behind the whole screen of the cards that close a run or sell to it, darkened so the card reads.
-const _SCREEN_ART: Dictionary = {
-	"Death": "res://assets/textures/screens_v2/death_loom.webp",
-	"Victory": "res://assets/textures/screens_v2/loading_street.webp",
-}
-const _SCREEN_ART_SHADE := Color(0.0235294, 0.0588235, 0.0745098, 0.30)
-
 const _CARD_BG_V2: Dictionary = {
 	"Loading": "res://assets/textures/screens_v2/loading_street.webp",
 	"PowerGrid": "res://assets/textures/maps_v2/grid_panel_512.webp",
@@ -211,21 +195,7 @@ func _make_btn(text: String, pos: Vector2, sz: Vector2) -> Button:
 	btn.text = text
 	btn.size = sz
 	btn.position = pos
-	_setup_btn_hover(btn)
 	return btn
-
-func _setup_btn_hover(btn: Button) -> void:
-	btn.mouse_entered.connect(func():
-		btn.scale = Vector2(1.03, 1.03)
-	)
-	btn.mouse_exited.connect(func():
-		btn.scale = Vector2(1.0, 1.0)
-	)
-	btn.pressed.connect(func():
-		var t := btn.create_tween()
-		t.tween_property(btn, "scale", Vector2(0.94, 0.94), 0.04)
-		t.tween_property(btn, "scale", Vector2(1.0, 1.0), 0.04)
-	)
 
 func show_screen(screen_name: String, from_pause: bool = false) -> void:
 	# Экраны, отданные UIManager, открываем у него, а не строим второй раз.
@@ -419,19 +389,14 @@ func build_Shop(content: ColorRect, card: ColorRect, cw: float, ch: float) -> vo
 func build_Saves(content: ColorRect, card: ColorRect, cw: float, ch: float) -> void:
 	var sm: Node = SaveSystem
 	var slots_info: Array = [sm.get_slot_info(1), sm.get_slot_info(2), sm.get_slot_info(3)]
-	var slot_y := 10
+	var slot_y := 8
 	for slot in range(1, 4):
 		var si: Dictionary = slots_info[slot - 1]
 		var slot_card := ColorRect.new()
-		slot_card.color = PANEL_COLOR
-		slot_card.size = Vector2(content.size.x - 20, 80)
+		slot_card.color = INSET_FILL
+		slot_card.size = Vector2(content.size.x - 20, 120)
 		slot_card.position = Vector2(10, slot_y)
 		content.add_child(slot_card)
-		var slot_border := ColorRect.new()
-		slot_border.color = PANEL_EDGE
-		slot_border.size = Vector2(slot_card.size.x + 2, slot_card.size.y + 2)
-		slot_border.position = Vector2(-1, -1)
-		slot_card.add_child(slot_border)
 		var slot_title := Label.new()
 		slot_title.text = LocalizationManager.t("SCR_SLOT") + str(slot)
 		slot_title.size = Vector2(200, 20)
@@ -443,23 +408,23 @@ func build_Saves(content: ColorRect, card: ColorRect, cw: float, ch: float) -> v
 			var time_str := Time.get_datetime_string_from_unix_time(si.modified, false) if si.modified > 0 else ""
 			var exists_lbl := Label.new()
 			exists_lbl.text = LocalizationManager.t("SCR_EST_SOHRANENIE") + time_str
-			exists_lbl.size = Vector2(300, 18)
+			exists_lbl.size = Vector2(slot_card.size.x - 24, 22)
 			exists_lbl.position = Vector2(10, 32)
 			exists_lbl.add_theme_color_override("font_color", STEEL_TEXT)
-			exists_lbl.add_theme_font_size_override("font_size", 10)
+			exists_lbl.add_theme_font_size_override("font_size", 16)
 			slot_card.add_child(exists_lbl)
-			_add_btn(slot_card, LocalizationManager.t("SCR_ZAGRUZIT"), Vector2(content.size.x - 290, 40), Vector2(80, 22), func(s = slot):
+			_add_btn(slot_card, LocalizationManager.t("SCR_ZAGRUZIT"), Vector2(12, 60), Vector2(190, 48), func(s = slot):
 				sm.load_slot(s)
 				_show_toast(LocalizationManager.t("SCR_ZAGRUZHENO"))
 			)
 
-			_add_btn(slot_card, LocalizationManager.t("SCR_PEREZAPISAT"), Vector2(content.size.x - 200, 40), Vector2(90, 22), func(s = slot):
+			_add_btn(slot_card, LocalizationManager.t("SCR_PEREZAPISAT"), Vector2(214, 60), Vector2(220, 48), func(s = slot):
 				sm.save_slot(s)
 				_show_toast(LocalizationManager.t("SCR_SOHRANENO"))
 				EventBus.game_saved.emit()
 			)
 
-			_add_btn(slot_card, LocalizationManager.t("SCR_UDALIT"), Vector2(content.size.x - 100, 40), Vector2(70, 22), func(s = slot):
+			_add_btn(slot_card, LocalizationManager.t("SCR_UDALIT"), Vector2(446, 60), Vector2(190, 48), func(s = slot):
 				sm.delete_slot(s)
 				_show_toast(LocalizationManager.t("SCR_UDALENO"))
 				for c in content.get_children():
@@ -473,15 +438,15 @@ func build_Saves(content: ColorRect, card: ColorRect, cw: float, ch: float) -> v
 			empty_lbl.size = Vector2(200, 18)
 			empty_lbl.position = Vector2(10, 32)
 			empty_lbl.add_theme_color_override("font_color", BRASS_DIM)
-			empty_lbl.add_theme_font_size_override("font_size", 10)
+			empty_lbl.add_theme_font_size_override("font_size", 16)
 			slot_card.add_child(empty_lbl)
-			_add_btn(slot_card, LocalizationManager.t("SCR_SOHRANIT"), Vector2(content.size.x - 100, 40), Vector2(80, 22), func(s = slot):
+			_add_btn(slot_card, LocalizationManager.t("SCR_SOHRANIT"), Vector2(446, 60), Vector2(190, 48), func(s = slot):
 				sm.save_slot(s)
 				_show_toast(LocalizationManager.t("SCR_SOHRANENO"))
 				EventBus.game_saved.emit()
 			)
 
-		slot_y += 90
+		slot_y += 132
 
 func build_Bestiary(content: ColorRect, card: ColorRect, cw: float, ch: float) -> void:
 	var creatures := [
@@ -564,18 +529,20 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 	coins_lbl.position = Vector2(content.size.x - 165, 4)
 	coins_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	coins_lbl.add_theme_color_override("font_color", BRASS)
-	coins_lbl.add_theme_font_size_override("font_size", 12)
+	coins_lbl.add_theme_font_size_override("font_size", 18)
 	_apply_outline(coins_lbl)
 	content.add_child(coins_lbl)
 	for i in branches.size():
 		var b: Dictionary = branches[i]
-		var py := 30 + i * 34
+		var py := 44 + i * 62
 		var lbl := Label.new()
 		lbl.text = String(b["name"])
-		lbl.size = Vector2(110, 22)
+		lbl.size = Vector2(192, 48)
 		lbl.position = Vector2(5, py)
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.add_theme_color_override("font_color", STEEL_TEXT)
-		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.add_theme_font_size_override("font_size", 18)
 		_apply_outline(lbl)
 		content.add_child(lbl)
 		var lvl: int = int(b["level"])
@@ -583,27 +550,28 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 		var bar_bg := ColorRect.new()
 		bar_bg.color = INSET_FILL
 		bar_bg.size = Vector2(110, 10)
-		bar_bg.position = Vector2(120, py + 6)
+		bar_bg.position = Vector2(208, py + 19)
 		content.add_child(bar_bg)
 		var bar_fill := ColorRect.new()
 		bar_fill.color = BRASS
 		bar_fill.size = Vector2(110.0 * float(lvl) / float(mx), 10)
-		bar_fill.position = Vector2(120, py + 6)
+		bar_fill.position = Vector2(208, py + 19)
 		content.add_child(bar_fill)
 		var level_lbl := Label.new()
 		level_lbl.text = "%d/%d" % [lvl, mx]
-		level_lbl.size = Vector2(36, 22)
-		level_lbl.position = Vector2(236, py)
+		level_lbl.size = Vector2(64, 48)
+		level_lbl.position = Vector2(338, py)
+		level_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		level_lbl.add_theme_color_override("font_color", BRASS_DIM)
-		level_lbl.add_theme_font_size_override("font_size", 10)
+		level_lbl.add_theme_font_size_override("font_size", 16)
 		content.add_child(level_lbl)
 		var can_buy: bool = bool(b["can_buy"])
 		var cost: int = int(b["cost"])
 		var caption: String = ("%d" % cost) if can_buy else LocalizationManager.t("UPG_MAXED")
 		var branch_id: String = String(b["id"])
-		var btn_pos := Vector2(276, py)
+		var btn_pos := Vector2(422, py)
 		if can_buy:
-			_add_btn(content, caption, btn_pos, Vector2(74, 24), func() -> void:
+			_add_btn(content, caption, btn_pos, Vector2(110, 48), func() -> void:
 				if FlashlightUpgradeManager.try_purchase(branch_id):
 					_show_toast(LocalizationManager.t("SCR_ULUCHSHENIE_PRIMENENO"))
 					# Перестраиваем после кадра: кнопка, из которой пришёл вызов,
@@ -615,17 +583,19 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 		else:
 			var maxed := Label.new()
 			maxed.text = caption
-			maxed.size = Vector2(74, 24)
+			maxed.size = Vector2(110, 48)
 			maxed.position = btn_pos
+			maxed.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			maxed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			maxed.add_theme_color_override("font_color", BRASS_DIM)
-			maxed.add_theme_font_size_override("font_size", 10)
+			maxed.add_theme_font_size_override("font_size", 16)
 			content.add_child(maxed)
 	var hint := Label.new()
 	hint.text = LocalizationManager.t("UPG_HINT")
 	hint.size = Vector2(content.size.x - 10, 20)
-	hint.position = Vector2(5, content.size.y - 26)
+	hint.position = Vector2(5, content.size.y - 64)
 	hint.add_theme_color_override("font_color", BONE_TEXT)
-	hint.add_theme_font_size_override("font_size", 10)
+	hint.add_theme_font_size_override("font_size", 16)
 	_apply_outline(hint)
 	content.add_child(hint)
 
@@ -754,7 +724,7 @@ func build_PuzzleCables(content: ColorRect, card: ColorRect, cw: float, ch: floa
 		return
 	var puzzle := Control.new()
 	puzzle.set_script(puzzle_script)
-	puzzle.size = Vector2(content.size.x, content.size.y - 28)
+	puzzle.size = Vector2(content.size.x, content.size.y - 76)
 	content.add_child(puzzle)
 	puzzle.puzzle_solved.connect(func():
 		_show_toast(tr("CABLE_SUCCESS"))
@@ -781,16 +751,17 @@ func build_PuzzleCables(content: ColorRect, card: ColorRect, cw: float, ch: floa
 
 	var goal := Label.new()
 	goal.text = tr("CABLE_PUZZLE")
-	goal.size = Vector2(content.size.x, 20)
-	goal.position = Vector2(10, content.size.y - 28)
+	goal.size = Vector2(content.size.x - 84, 48)
+	goal.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	goal.position = Vector2(10, content.size.y - 68)
 	goal.add_theme_color_override("font_color", STEEL_TEXT)
 	goal.add_theme_font_size_override("font_size", 11)
 	_apply_outline(goal)
 	content.add_child(goal)
 	var hint_btn := Button.new()
 	hint_btn.text = "?"
-	hint_btn.size = Vector2(28, 28)
-	hint_btn.position = Vector2(content.size.x - 32, content.size.y - 30)
+	hint_btn.size = Vector2(56, 48)
+	hint_btn.position = Vector2(content.size.x - 64, content.size.y - 68)
 	content.add_child(hint_btn)
 	hint_btn.pressed.connect(func():
 		var p = content.get_child(0)
@@ -1332,7 +1303,9 @@ func _tint_prices() -> void:
 
 func _on_wallet_changed(amount: int) -> void:
 	if _active_screen == "Shop" and is_instance_valid(_shop_coin_header):
-		var badge := LocalizationManager.t("SHOP_PATRON_BADGE") + "  ·  " if BillingService.is_patron() else ""
+		var patron := BillingService.is_patron()
+		var badge := LocalizationManager.t("SHOP_PATRON_BADGE") + "  ·  " if patron else ""
+		_shop_coin_header.add_theme_color_override(&"font_color", ThemeProvider.COLOR_PATRON if patron else ThemeProvider.COLOR_SODIUM)
 		_shop_coin_header.text = badge + LocalizationManager.t("SCR_MONETY_2") + str(amount)
 		_tint_prices()
 

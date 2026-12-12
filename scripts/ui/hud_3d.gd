@@ -109,26 +109,42 @@ var vignette: ColorRect:
 @onready var enemy_name_label: Label = $EnemyName
 @onready var enemy_hp_bar: ColorRect = $EnemyHPBar
 
+## Both HUDs follow the same cached entitlement, including restore and profile reset.
+static func watch_lantern(refresh: Callable) -> void:
+	if not BillingService.entitlements_changed.is_connected(refresh):
+		BillingService.entitlements_changed.connect(refresh)
+	refresh.call_deferred()
+
+
+static func lantern_tint() -> Color:
+	return ThemeProvider.COLOR_PATRON if BillingService.is_patron() else Color.WHITE
+
+
 func _apply_patron_lantern() -> void:
-	if not BillingService.is_patron():
+	if not is_inside_tree():
+		return
+	var tint := lantern_tint()
+	var flash := get_node_or_null("BottomRight/BtnFlash") as Button
+	if flash != null:
+		for state: StringName in [&"icon_normal_color", &"icon_hover_color", &"icon_pressed_color"]:
+			flash.add_theme_color_override(state, tint)
+	if tint == Color.WHITE:
 		return
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null or not "flashlight" in player:
 		return
 	var lamp := player.get("flashlight") as SpotLight3D
 	if lamp != null:
-		var gold := Color("#f0c46c")
 		if player.get("_uv_on"):
 			# UV restores its saved normal beam color when switched off.
-			player.set("_flashlight_color", gold)
+			player.set("_flashlight_color", tint)
 		else:
-			lamp.light_color = gold
+			lamp.light_color = tint
 
 
 func _ready() -> void:
 	call_deferred("_apply_borderless_style")
-	_apply_patron_lantern.call_deferred()
-	BillingService.entitlements_changed.connect(_apply_patron_lantern)
+	watch_lantern(_apply_patron_lantern)
 
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	child_entered_tree.connect(_on_child_entered)

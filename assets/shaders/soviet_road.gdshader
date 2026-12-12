@@ -76,7 +76,12 @@ void vertex() {
 }
 
 void fragment() {
-	float grain = dot(texture(tex, UV).rgb, vec3(0.3333)) / max(mean_lum, 0.001);
+	// Paint has no texture; earth has no puddles. Only evaluate the
+	// expensive surface branches for batches that can display them.
+	float grain = 1.0;
+	if (paint < 0.5) {
+		grain = dot(texture(tex, UV).rgb, vec3(0.3333)) / max(mean_lum, 0.001);
+	}
 	// Dual-scale noise breaks repeating tile frequency across road and sidewalk strips.
 	float macro_var = vnoise(v_xz * 0.085 + vec2(31.4, 14.2));
 	float micro_var = vnoise(v_xz * 0.44 + vec2(7.1, 22.8));
@@ -87,7 +92,9 @@ void fragment() {
 	if (detail > 0.5) {
 		float blotch = vnoise(v_xz * 0.35);
 		c *= 0.80 + 0.46 * (blotch * 0.6 + macro_var * 0.4);
-		c = mix(c, tint_b * g, smoothstep(0.45, 0.62, vnoise(v_xz * 0.09 + vec2(21.0, 8.0))) * mix_b);
+		if (mix_b > 0.0) {
+			c = mix(c, tint_b * g, smoothstep(0.45, 0.62, vnoise(v_xz * 0.09 + vec2(21.0, 8.0))) * mix_b);
+		}
 		if (detail > 1.5) {
 			if (surface > 1.5) {
 				vec2 cell = floor(v_xz / vec2(3.2, 5.0));
@@ -109,8 +116,12 @@ void fragment() {
 				c *= 1.0 - 0.34 * (1.0 - smoothstep(0.003 + aa, 0.009 + aa * 1.5, min(seam.x, seam.y))) / (1.0 + aa * 10.0);
 				c *= 1.0 - 0.22 * crack_net(v_xz, aa);
 			}
-			c *= 1.0 - 0.5 * paint * smoothstep(0.52, 0.62, vnoise(v_xz * 6.0 + vec2(2.0, 5.0)));
+			if (paint > 0.0) {
+				c *= 1.0 - 0.5 * paint * smoothstep(0.52, 0.62, vnoise(v_xz * 6.0 + vec2(2.0, 5.0)));
+			}
 		}
+	}
+	if (detail > 0.5 && damp > 0.0 && paint < 0.5) {
 		float sheet = vnoise(v_xz * 0.19 + vec2(11.0, 4.0)) * 0.65 + macro_var * 0.35;
 		wet = smoothstep(0.52, 0.72, sheet) * damp * (1.0 - paint);
 		puddle = smoothstep(0.72, 0.80, sheet) * smoothstep(0.22, 0.52, damp) * (1.0 - paint) * step(0.5, surface);
@@ -122,10 +133,12 @@ void fragment() {
 		}
 	}
 	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	float fres = pow(1.0 - ndotv, 3.0);
+	float rim = 1.0 - ndotv;
+	float fres = rim * rim * rim;
 	vec3 slate = mix(vec3(0.022, 0.030, 0.042), vec3(0.013, 0.019, 0.029), puddle);
 	ALBEDO = min(mix(c * (1.0 - 0.34 * wet), slate, puddle * 0.70), vec3(mix(0.32, 0.28, paint)));
-	ROUGHNESS = mix(mix(0.90, 0.62, wet), 0.20, puddle);
+	ROUGHNESS = mix(mix(0.92, 0.66, wet), 0.18, puddle);
+	EMISSION = vec3(0.029, 0.017, 0.006) * (puddle * fres);
 	SPECULAR = mix(0.15 + 0.06 * wet, 0.38 + 0.08 * fres, puddle);
 	if (use_wave2_pbr > 0.5) {
 		vec2 pbr_uv = UV * 3.0;

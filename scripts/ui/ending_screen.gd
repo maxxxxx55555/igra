@@ -2,13 +2,10 @@ extends CanvasLayer
 ## EndingScreen: shown when game ends.  kind = "win" | "lose".
 ## Self-dismisses on input; advances the ending-shown save flag.
 
-const COLOR_WIN_BG := Color(0.02, 0.05, 0.10, 0.92)
-const COLOR_LOSE_BG := Color(0.10, 0.02, 0.04, 0.92)
-const COLOR_AMBER := Color(1.0, 0.75, 0.30)
-const COLOR_TEXT := Color(0.96, 0.95, 0.90)
+const _LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
 
 @export var kind: String = "win"
-var _bg: ColorRect
+var _bg: Control
 var _title: Label
 var _sub: Label
 var _hint: Label
@@ -23,63 +20,44 @@ func _ready() -> void:
 	# show_ending() already builds lazily on first real call.
 
 func show_ending(k: String) -> void:
+	if _bg != null and kind != k:
+		if _tween != null:
+			_tween.kill()
+		_bg.queue_free()
+		_bg = null
 	kind = k
 	if _bg == null:
 		_build()
 	_apply_kind()
 
+
 func _build() -> void:
-	_bg = ColorRect.new()
-	_bg.color = COLOR_WIN_BG
-	_bg.anchor_right = 1.0
-	_bg.anchor_bottom = 1.0
-	_bg.modulate.a = 0.0
+	_bg = Control.new()
 	add_child(_bg)
-
-	var center := CenterContainer.new()
-	center.anchor_right = 1.0
-	center.anchor_bottom = 1.0
-	add_child(center)
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 20)
-	center.add_child(box)
-
+	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var box := _LAYOUT.build(_bg, kind != "win")
 	_title = Label.new()
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.add_theme_font_size_override("font_size", 64)
-	_title.add_theme_color_override("font_color", COLOR_AMBER)
+	_title.add_theme_font_override("font", ThemeProvider.heading_font())
+	_title.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
 	box.add_child(_title)
-
 	_sub = Label.new()
-	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_sub.add_theme_font_size_override("font_size", 22)
-	_sub.add_theme_color_override("font_color", COLOR_TEXT)
+	_LAYOUT.style_stats(_sub)
 	box.add_child(_sub)
-
 	_hint = Label.new()
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.add_theme_font_size_override("font_size", 16)
-	_hint.add_theme_color_override("font_color", Color(0.7, 0.7, 0.75))
-	_hint.text = LocalizationManager.t("ENDING_DISMISS")
+	_hint.add_theme_color_override("font_color", UnslopThemeStyler.MUTED)
 	box.add_child(_hint)
+	_tween = _LAYOUT.reveal(_bg)
 
-	_apply_kind()
-	_tween = create_tween()
-	_tween.tween_property(_bg, "modulate:a", 1.0, 1.2)
 
 func _apply_kind() -> void:
-	if _title == null:
+	if _bg == null:
 		return
-	var key_title: StringName = &"msg_win" if kind == "win" else &"msg_lose"
-	var key_msg: StringName = &"msg_win" if kind == "win" else &"msg_lose"
-	# Единый источник переводов — LocalizationManager (data/i18n/*.json).
-	_title.text = LocalizationManager.t(String(key_title))
-	_sub.text = LocalizationManager.t(String(key_msg))
-	if _hint != null:
-		_hint.text = LocalizationManager.t("ENDING_DISMISS")
-	if _bg != null:
-		_bg.color = COLOR_WIN_BG if kind == "win" else COLOR_LOSE_BG
+	_title.text = LocalizationManager.t("VICTORY_TITLE" if kind == "win" else "DEATH_TITLE")
+	_sub.text = LocalizationManager.t("msg_win" if kind == "win" else "msg_lose")
+	_hint.text = LocalizationManager.t("ENDING_DISMISS")
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Static audit 2026-09-08: show_ending() is never called by anything,

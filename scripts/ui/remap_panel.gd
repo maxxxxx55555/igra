@@ -14,7 +14,8 @@ func _ready() -> void:
 	layer = 130
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var dim := ColorRect.new()
-	dim.color = Color(0.0235294, 0.0588235, 0.0745098, 0.82)
+	dim.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
+	dim.theme = CraftThemeBridge.build()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
@@ -30,10 +31,8 @@ func _ready() -> void:
 	panel.add_child(box)
 	var title := Label.new()
 	title.text = LocalizationManager.t("Key Bindings")
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE)
-	title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 	box.add_child(title)
+	UnslopThemeStyler.UIWindowFrame.apply(panel, title)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size.y = LIST_MIN_H
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -50,7 +49,7 @@ func _ready() -> void:
 		rows.add_child(label)
 		var key_button := Button.new()
 		key_button.name = String(action)
-		key_button.custom_minimum_size.x = KEY_BUTTON_W
+		key_button.custom_minimum_size = Vector2(KEY_BUTTON_W, UiScale.min_touch())
 		key_button.focus_mode = Control.FOCUS_NONE
 		key_button.pressed.connect(_wait_for.bind(action))
 		rows.add_child(key_button)
@@ -60,6 +59,7 @@ func _ready() -> void:
 	box.add_child(foot)
 	var reset := Button.new()
 	reset.name = "Reset"
+	reset.custom_minimum_size.y = UiScale.min_touch()
 	reset.text = LocalizationManager.t("KEYS_RESET")
 	reset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reset.focus_mode = Control.FOCUS_NONE
@@ -67,6 +67,7 @@ func _ready() -> void:
 	foot.add_child(reset)
 	var back := Button.new()
 	back.name = "Back"
+	back.custom_minimum_size.y = UiScale.min_touch()
 	back.text = LocalizationManager.t("Back")
 	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	back.focus_mode = Control.FOCUS_NONE
@@ -86,7 +87,13 @@ func _reset() -> void:
 
 func _refresh() -> void:
 	for action: StringName in _buttons:
-		(_buttons[action] as Button).text = LocalizationManager.t("KEYS_PRESS") if action == _waiting else _InputRemap.key_text(_InputRemap.key_of(action))
+		var button := _buttons[action] as Button
+		if action == _waiting:
+			button.text = LocalizationManager.t("KEYS_PRESS")
+		else:
+			var code := _InputRemap.key_of(action)
+			# A display without a keyboard layout can still name its physical keys.
+			button.text = _InputRemap.key_text(code) if DisplayServer.get_name() != "headless" else OS.get_keycode_string(code as Key)
 
 ## Escape answers the dialog before the screen under it: it cancels a wait, and closes the dialog when nothing waits.
 func _input(event: InputEvent) -> void:

@@ -23,22 +23,21 @@ var _b2: Button
 func _build() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var vb: VBoxContainer = _LAYOUT.build(self)
+	var vb: VBoxContainer = _LAYOUT.build(self, true)
 	_t = Label.new()
 	_t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_t.add_theme_font_size_override("font_size", 28)
-	_t.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_PARCHMENT)
+	_t.add_theme_font_override("font", ThemeProvider.heading_font())
+	_t.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
 	_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_t)
 	_s = Label.new()
 	_s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_s.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_MUTED)
+	_s.add_theme_color_override("font_color", UnslopThemeStyler.INK)
 	vb.add_child(_s)
 	_d = Label.new()
-	_d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_d.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_MUTED)
+	_LAYOUT.style_stats(_d)
 	vb.add_child(_d)
 	# The screen is built once and shown on every death: the figures are read when it appears.
 	visibility_changed.connect(func() -> void:
@@ -69,7 +68,6 @@ func _capture_summary() -> void:
 	_summary = {"killer": ProgressTracker.last_hit_by, "seconds": int(GameManager.play_time),
 		"districts": int(ProgressTracker.get_stats()["districts"]), "total": PowerGrid.all_districts().size(),
 		"docs": ProgressTracker.count_docs()}
-	_LAYOUT.set_ending(self, EndingsManager.get_ending())
 
 func _apply_localization() -> void:
 	_t.text = LocalizationManager.t("DEATH_TITLE")

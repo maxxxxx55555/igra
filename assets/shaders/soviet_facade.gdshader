@@ -9,6 +9,7 @@ uniform sampler2D facade_tex : source_color, filter_linear_mipmap, repeat_enable
 uniform sampler2D facade_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D facade_roughness : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform float tex_scale = 0.34;
+uniform float grain_gain = 1.15;
 uniform vec3 rust = vec3(0.28, 0.16, 0.09);
 
 varying vec3 v_pos;
@@ -23,14 +24,6 @@ float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
 	p3 += dot(p3, p3.yzx + 33.33);
 	return fract((p3.x + p3.y) * p3.z);
-}
-
-float vnoise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
-			mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
 void vertex() {
@@ -56,6 +49,11 @@ void fragment() {
 	float block_h = mix(v_size.y, v_block.y, step(0.001, v_block.y));
 	float u = mix(v_pos.x + v_block.z, v_pos.z, side_face) + 0.5 * face_w;
 	float y = v_y;
+	// A continuous course across all pieces of a block, including the
+	// roof plane. Reuse the albedo for breakup rather than a second noise field.
+	vec2 tuv = vec2(u, mix(y, v_pos.z, step(0.5, abs(v_normal.y)))) * tex_scale;
+	vec3 grain = texture(facade_tex, tuv).rgb;
+	float pore = dot(grain, vec3(0.25, 0.60, 0.15));
 	{
 		float roof = step(0.5, v_normal.y);
 		float aa = fwidth(y) + fwidth(u) + 0.0001;
@@ -80,21 +78,20 @@ void fragment() {
 		float drip = (1.0 - roof) * step(0.58, hash12(vec2(drip_col, v_seed * 53.0))) * (1.0 - smoothstep(0.0, 1.2 + 1.6 * hash12(vec2(drip_col, 7.0)), block_h - y));
 		float mottle = 1.0;
 		if (detail > 1.5) {
-			float streak = vnoise(vec2(u * 9.0, y * 1.4) + v_seed * 17.0);
-			mottle = 0.65 + 0.35 * streak;
-			float big = vnoise(vec2(u * 0.28, y * 0.22) + v_seed * 37.0);
-			flake = smoothstep(0.64, 0.72, big + 0.2 * (streak - 0.5)) * (1.0 - roof);
+			mottle = 0.65 + 0.35 * smoothstep(0.10, 0.56, pore);
+			flake = smoothstep(0.58, 0.77, pore) * (1.0 - roof);
 		}
 		keep *= (1.0 - 0.50 * stain * mottle) * (1.0 - 0.26 * drip);
 		base += vec3(0.036, 0.038, 0.035) * flake;
 		base += rust * drip * 0.09 * (0.5 + 0.5 * mottle);
 		lift = 0.85 + 0.35 * flake;
 	}
-	vec2 tuv = vec2(u, y) * tex_scale;
-	vec3 grain = texture(facade_tex, tuv).rgb;
-	float ground_damp = 1.0 - smoothstep(0.0, 1.4, max(0.0, y));
+	// A narrow contact toe, then an irregular rising band of absorbed rain.
+	float contact = smoothstep(0.025, 0.29, y);
+	float ground_damp = 1.0 - smoothstep(0.13, 1.53 - 0.64 * pore, y);
+	keep *= mix(0.43, 1.0, contact);
 	float lower_warm = (1.0 - smoothstep(1.0, 5.5, max(0.0, y))) * smoothstep(0.0, 0.6, max(0.0, y));
-	base *= grain * 1.15;
+	base *= grain * grain_gain;
 	base *= mix(1.0, 0.58, ground_damp * 0.78);
 
 	// Deep twilight street floor so alleys stay tense without flashlight, while upper rooflines stay subtly silhouetted against dusk mist.
@@ -105,12 +102,14 @@ void fragment() {
 	vec3 sodium_lift = vec3(0.851, 0.608, 0.220) * lower_warm * clamp(gain - 0.08, 0.0, 0.30) * 0.36;
 	ALBEDO = min(base * keep, vec3(0.36));
 	EMISSION = (moon_floor * street_trace + sodium_lift) * keep * lift;
-	NORMAL_MAP = texture(facade_nrm, tuv).rgb;
-	NORMAL_MAP_DEPTH = mix(0.40, 0.85, step(0.5, detail));
+	NORMAL_MAP = vec3(0.5, 0.5, 1.0);
+	NORMAL_MAP_DEPTH = 0.85;
 	ROUGHNESS = 0.94;
 	if (detail > 0.5) {
-		float r_tex = clamp(texture(facade_roughness, tuv).r, 0.72, 0.98);
-		ROUGHNESS = mix(mix(r_tex, 0.68, ground_damp * 0.50), 0.98, flake);
+		NORMAL_MAP = texture(facade_nrm, tuv).rgb;
+		float r_tex = texture(facade_roughness, tuv).r;
+		float dry = min(0.98, 0.69 + 0.31 * r_tex);
+		ROUGHNESS = mix(mix(dry, 0.63, ground_damp), 0.98, flake);
 	}
 	SPECULAR = mix(0.10, 0.16, ground_damp) * (1.0 - flake) * step(0.5, detail);
 }

@@ -1,10 +1,11 @@
 extends Control
 ## Physical evidence and its transcription, without a wall of locked placeholders or empty voids.
 const CATALOG_PATH: String = "res://data/documents/documents_catalog.json"
-const READER_SURFACE := ThemeProvider.COLOR_IRON
+const DESK := "res://assets/textures/screens_v2/journal_paper.webp"
+const READER_SURFACE := UnslopThemeStyler.COAL
 const READER_ACCENT := ThemeProvider.COLOR_AMBER
 const READER_HEADING := ThemeProvider.COLOR_AMBER_HI
-const READER_TEXT := ThemeProvider.COLOR_TEXT_LIGHT
+const READER_TEXT := UnslopThemeStyler.INK
 
 var embedded: bool = false
 var _catalog: Dictionary = {}
@@ -97,65 +98,52 @@ func _build() -> void:
 	_locked.autowrap_mode = TextServer.AUTOWRAP_OFF
 	status_row.add_child(_locked)
 
+	# The desk is the full work surface, not a blank picture beside a
+	# cramped column. The index and scrolling page share its available height.
+	var desk := TextureRect.new()
+	desk.name = &"ArchiveDesk"
+	if ResourceLoader.exists(DESK):
+		desk.texture = load(DESK) as Texture2D
+	desk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	desk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	desk.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	desk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(desk)
+
 	var spread := HBoxContainer.new()
+	desk.add_child(spread)
+	spread.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	spread.offset_left = 48
+	spread.offset_right = -48
+	spread.offset_top = 32
+	spread.offset_bottom = -32
 	spread.add_theme_constant_override("separation", 28)
-	spread.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(spread)
-
-	# Left hero desk frame with subtle iron/bronze mat (no floating letterboxed cutout).
-	var art_frame := PanelContainer.new()
-	var mat := StyleBoxFlat.new()
-	mat.bg_color = Color(ThemeProvider.COLOR_BG_DARK, 0.96)
-	mat.border_color = Color(ThemeProvider.COLOR_BORDER, 0.65)
-	mat.set_border_width_all(1)
-	mat.border_width_left = 2
-	mat.set_corner_radius_all(2)
-	mat.set_content_margin_all(8.0)
-	art_frame.add_theme_stylebox_override("panel", mat)
-	art_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	art_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	art_frame.size_flags_stretch_ratio = 1.35
-	spread.add_child(art_frame)
-
-	var art := TextureRect.new()
-	art.texture = load("res://assets/textures/screens_v2/journal_paper.webp")
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	art.clip_contents = true
-	art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	art_frame.add_child(art)
-
-	var editorial := VBoxContainer.new()
-	editorial.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	editorial.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	editorial.size_flags_stretch_ratio = 1.0
-	editorial.custom_minimum_size.x = 420
-	editorial.add_theme_constant_override("separation", 16)
-	spread.add_child(editorial)
 
 	_index_box = VBoxContainer.new()
-	_index_box.custom_minimum_size.y = 180
-	_index_box.add_theme_constant_override("separation", 8)
+	_index_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_index_box.size_flags_stretch_ratio = 0.56
+	spread.add_child(_index_box)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
 	_index_box.add_child(scroll)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 6)
 	scroll.add_child(_list)
-	editorial.add_child(_index_box)
 
 	var reading := PanelContainer.new()
 	var paper := StyleBoxFlat.new()
 	paper.bg_color = READER_SURFACE
 	paper.border_color = READER_ACCENT
 	paper.border_width_left = 3
-	paper.border_width_top = 0
-	paper.border_width_right = 0
+	paper.border_width_top = 1
+	paper.border_width_right = 1
+	paper.shadow_color = Color(UnslopThemeStyler.COAL, 0.76)
+	paper.shadow_size = 8
+	paper.shadow_offset = Vector2(0, 4)
 	paper.border_width_bottom = 1
 	paper.set_corner_radius_all(2)
 	paper.content_margin_left = 24.0
@@ -165,7 +153,7 @@ func _build() -> void:
 	reading.add_theme_stylebox_override("panel", paper)
 	reading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reading.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	editorial.add_child(reading)
+	spread.add_child(reading)
 
 	var copy := VBoxContainer.new()
 	copy.add_theme_constant_override("separation", 16)
@@ -183,6 +171,9 @@ func _build() -> void:
 	_reader_text = RichTextLabel.new()
 	_reader_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_reader_text.scroll_active = true
+	_reader_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_reader_text.add_theme_constant_override("line_separation", 5)
+	_reader_text.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	_reader_text.add_theme_font_size_override("normal_font_size", 20)
 	_reader_text.add_theme_color_override("default_color", READER_TEXT)
 	copy.add_child(_reader_text)
@@ -211,12 +202,13 @@ func _refresh() -> void:
 			first_unlocked = String(id)
 		var row := Button.new()
 		row.text = String(_catalog[id]["title"])
+		row.custom_minimum_size.y = maxf(48.0, UiScale.min_touch())
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ThemeProvider.style_control(row, &"row", String(id) == _selected)
 		row.pressed.connect(_open.bind(String(id)))
 		_list.add_child(row)
-	# Collapse empty index list when 0 documents are unlocked (eliminates 180px empty black void).
+	# Keep the full page available before the first document is found.
 	if _index_box != null:
 		_index_box.visible = found > 0
 	_status.text = LocalizationManager.tf("JOURNAL_FOUND", [found, Endings.get_total_documents()])
@@ -235,6 +227,7 @@ func _open(doc_id: String) -> void:
 	var entry: Dictionary = _catalog.get(doc_id, {})
 	_reader_title.text = String(entry.get("title", ""))
 	_reader_text.text = String(entry.get("text", "")) + _related_line(entry.get("world_refs", []))
+	_reader_text.scroll_to_line(0)
 	for child: Node in _list.get_children():
 		if child is Button:
 			ThemeProvider.style_control(child as Button, &"row", (child as Button).text == _reader_title.text)

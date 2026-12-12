@@ -79,6 +79,7 @@ class TextFit:
 
 static var _shared_theme: Theme
 static var _checkbox_icons: Dictionary = {}
+static var _slider_caps: Dictionary[Color, Texture2D] = {}
 
 
 static func _box(fill: Color, edge: Color, radius: int, x: float, y: float) -> StyleBoxFlat:
@@ -329,12 +330,34 @@ static func checkbox_icon(checked: bool, disabled: bool = false) -> Texture2D:
 	return tex
 
 
+## One engraved thumb per state, shared across all sliders and modal themes.
+static func _slider_cap(brass: Color) -> Texture2D:
+	if _slider_caps.has(brass):
+		return _slider_caps[brass]
+	var face := Gradient.new()
+	face.offsets = PackedFloat32Array([0.0, 0.20, 0.28, 0.54, 0.63, 0.78, 0.85, 0.92, 1.0])
+	face.colors = PackedColorArray([brass, brass, ELEVATED, SLATE, brass, brass.darkened(0.18), COAL, COAL, Color(COAL, 0.0)])
+	var cap := GradientTexture2D.new()
+	cap.width = 24
+	cap.height = 24
+	cap.fill = GradientTexture2D.FILL_RADIAL
+	cap.fill_from = Vector2(0.5, 0.5)
+	cap.fill_to = Vector2(1.0, 0.5)
+	cap.gradient = face
+	_slider_caps[brass] = cap
+	return cap
+
+
 ## Native popups and tooltips live in separate windows, outside the
 ## UIWindowFrame subtree. Supply their types on the inherited theme.
 static func apply_instrument_skin(skin: Theme) -> void:
 	var shell := finish_box(_box(SLATE, EDGE, 0, 14, 10), Finish.CARD)
 	var seat := finish_box(_box(COAL, EDGE, 0, 1, 1), Finish.BAY)
 	var brass := finish_box(_box(AMBER, GOLD_HOT, 0, 0, 0), Finish.BRASS)
+	for slider: StringName in [&"HSlider", &"VSlider"]:
+		skin.set_icon(&"grabber", slider, _slider_cap(AMBER))
+		skin.set_icon(&"grabber_highlight", slider, _slider_cap(GOLD_HOT))
+		skin.set_icon(&"grabber_disabled", slider, _slider_cap(MUTED))
 	skin.set_stylebox(&"panel", &"TooltipPanel", shell)
 	skin.set_color(&"font_color", &"TooltipLabel", INK)
 	skin.set_color(&"font_shadow_color", &"TooltipLabel", Color.TRANSPARENT)
@@ -454,7 +477,7 @@ static func _style_text(control: Control) -> void:
 		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		if button.get_class() == "Button":
 			button.flat = false
-		button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, 36.0)
+		button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, UiScale.min_touch())
 	else:
 		if not key.is_empty():
 			label.text = key
@@ -470,7 +493,7 @@ static func _style_text(control: Control) -> void:
 			if not label.get_parent() is BaseButton:
 				label.theme_type_variation = &"ShopActionLabel"
 				label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				label.custom_minimum_size.y = maxf(label.custom_minimum_size.y, 36.0)
+				label.custom_minimum_size.y = maxf(label.custom_minimum_size.y, UiScale.min_touch())
 	# Source keys stay on controls so a locale switch can retranslate them.
 	if not control.has_meta(&"_sodium_fit"):
 		var base_size := control.get_theme_font_size(&"font_size")
@@ -503,7 +526,7 @@ static func _bind_label_action(label: Label, action: Callable) -> void:
 	button.set_meta(&"_sodium_binding", action)
 	button.text = label.text
 	button.disabled = bool(label.get_meta(&"locked", false))
-	label.custom_minimum_size = label.custom_minimum_size.max(Vector2(48.0, 36.0))
+	label.custom_minimum_size = label.custom_minimum_size.max(Vector2.ONE * UiScale.min_touch())
 	button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 

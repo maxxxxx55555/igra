@@ -2,6 +2,7 @@ extends Control
 ## HUD: HP / Ammo / Battery / Flashlight — TextureRect icons + ProgressBar values.
 ## Values animate via Tween. Listens to EventBus signals.
 
+const _LANTERN := preload("res://scripts/ui/hud_3d.gd")
 const _TEX_HEALTH     := "res://assets/ui/ui_health.svg"
 const _TEX_AMMO       := "res://assets/ui/ui_ammo.svg"
 const _TEX_BATTERY    := "res://assets/ui/ui_battery.svg"
@@ -22,6 +23,7 @@ var _tween: Tween
 
 func _ready() -> void:
 	_load_icons()
+	_LANTERN.watch_lantern(_refresh_lantern)
 	EventBus.player_health_changed.connect(_on_health)
 	EventBus.ammo_changed.connect(_on_ammo)
 	EventBus.player_battery_changed.connect(_on_battery)
@@ -55,6 +57,10 @@ func _on_ammo(current: int, max_ammo: int) -> void:
 
 func _on_battery(ratio: float) -> void:
 	_tween_bar(_bat_bar, ratio)
+
+func _refresh_lantern() -> void:
+	# The on/off signal only sets opacity; never clear the supporter's tint.
+	_fl_icon.self_modulate = _LANTERN.lantern_tint()
 
 func _on_flashlight(enabled: bool) -> void:
 	_fl_icon.modulate = Color(1, 1, 1, 1.0) if enabled else Color(1, 1, 1, 0.35)

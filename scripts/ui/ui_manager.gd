@@ -310,6 +310,12 @@ func _slide_in(id: StringName, scr: Control) -> void:
 	_settle(scr)
 	var rest: Vector2 = scr.position
 	var alpha: float = scr.modulate.a
+	if id == &"death" or id == &"win":
+		# A terminal screen fades from the world without the modal slide.
+		var reveal := preload("res://scripts/ui/terminal_layout.gd").reveal(scr)
+		reveal.tween_callback(sync_modal_cover)
+		scr.set_meta(&"slide", [reveal, rest, alpha])
+		return
 	scr.position = rest + Vector2(0.0, _SLIDE_PX)
 	scr.modulate.a = 0.0
 	var tween := scr.create_tween()

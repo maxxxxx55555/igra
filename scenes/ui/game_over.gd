@@ -1,68 +1,59 @@
 extends CanvasLayer
 
+const _LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
+var _screen: Control
 var _reason: String = ""
+var _subtitle: Label
+var _reveal: Tween
+
 
 func _ready() -> void:
-    visible = false
-    process_mode = Node.PROCESS_MODE_ALWAYS
-    _build_ui()
+	hide()
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_screen = Control.new()
+	add_child(_screen)
+	_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var body := _LAYOUT.build(_screen, true)
+	var title := Label.new()
+	title.text = "DEATH_TITLE"
+	title.add_theme_font_override("font", ThemeProvider.heading_font())
+	title.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(title)
+	_subtitle = Label.new()
+	_LAYOUT.style_stats(_subtitle)
+	body.add_child(_subtitle)
+	for key: String in ["BTN_RESTART", "BTN_LOAD", "DEATH_MAIN_MENU"]:
+		var action := Button.new()
+		action.text = key
+		CraftThemeBridge.prepare_action(action, key == "BTN_RESTART")
+		match key:
+			"BTN_RESTART": action.pressed.connect(_on_restart)
+			"BTN_LOAD": action.pressed.connect(_on_load)
+			"DEATH_MAIN_MENU": action.pressed.connect(_on_main_menu)
+		body.add_child(action)
 
-func _build_ui() -> void:
-    var bg := ColorRect.new()
-    bg.color = Color("#060f13")
-    bg.mouse_filter = Control.MOUSE_FILTER_STOP
-    add_child(bg)
-
-    var title := Label.new()
-    title.text = tr("DEATH_TITLE")
-    title.add_theme_color_override("font_color", Color("#c0392b"))
-    title.add_theme_font_size_override("font_size", 36)
-    title.size = Vector2(600, 60)
-    title.position = Vector2(get_viewport().size.x / 2.0 - 300, 150)
-    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    bg.add_child(title)
-
-    var subtitle := Label.new()
-    subtitle.text = tr("DEATH_BY")
-    subtitle.add_theme_color_override("font_color", Color("#8a8a85"))
-    subtitle.add_theme_font_size_override("font_size", 18)
-    subtitle.size = Vector2(600, 30)
-    subtitle.position = Vector2(get_viewport().size.x / 2.0 - 300, 220)
-    subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    bg.add_child(subtitle)
-
-    var buttons := [
-        {"key": "RESTART", "text": tr("BTN_RESTART"), "y": 350},
-        {"key": "LOAD", "text": tr("BTN_LOAD"), "y": 420},
-        {"key": "MAIN_MENU", "text": tr("DEATH_MAIN_MENU"), "y": 490},
-    ]
-    for b in buttons:
-        var btn := Button.new()
-        btn.text = b.text
-        btn.size = Vector2(300, 55)
-        btn.position = Vector2(get_viewport().size.x / 2.0 - 150, b.y)
-        btn.add_theme_color_override("font_color", Color("#c9a24a"))
-        match b.key:
-            "RESTART": btn.pressed.connect(_on_restart)
-            "LOAD": btn.pressed.connect(_on_load)
-            "MAIN_MENU": btn.pressed.connect(_on_main_menu)
-        bg.add_child(btn)
 
 func _show_ui(reason: String = "") -> void:
-    _reason = reason
-    visible = true
-    get_tree().paused = true
+	_reason = reason
+	_subtitle.text = _reason if not _reason.is_empty() else "DEATH_BY"
+	show()
+	get_tree().paused = true
+	if _reveal != null and _reveal.is_valid():
+		_reveal.kill()
+	_reveal = _LAYOUT.reveal(_screen)
+
 
 func _on_restart() -> void:
-    get_tree().paused = false
-    get_tree().reload_current_scene()
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 func _on_load() -> void:
-    if SaveSystem and SaveSystem.has_method("load_slot"):
-        SaveSystem.load_slot(1)
-    get_tree().paused = false
-    get_tree().reload_current_scene()
+	if SaveSystem and SaveSystem.has_method("load_slot"):
+		SaveSystem.load_slot(1)
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 func _on_main_menu() -> void:
-    get_tree().paused = false
-    get_tree().change_scene_to_file("res://scenes/main_3d.tscn")
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/main_3d.tscn")

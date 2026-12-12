@@ -98,8 +98,9 @@ func _ready() -> void:
 	]:
 		var btn := Button.new()
 		btn.text = LocalizationManager.t(spec[0])
-		btn.custom_minimum_size = Vector2(124, 50)
 		CraftThemeBridge.prepare_action(btn, false)
+		btn.custom_minimum_size = Vector2(144.0, UiScale.min_touch())
+		btn.autowrap_mode = TextServer.AUTOWRAP_OFF
 		btn.pressed.connect(spec[1])
 		row.add_child(btn)
 		_captions[String(spec[0])] = btn

@@ -1,16 +1,26 @@
-
 extends CanvasLayer
 
-@onready 
-var lbl_stats: Label = $Control/VBoxContainer/LblStats
+const _LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
+@onready var _screen: Control = $Control
+@onready var _title: Label = $Control/VBoxContainer/Label
+@onready var lbl_stats: Label = $Control/VBoxContainer/LblStats
+@onready var btn_restart: Button = $Control/VBoxContainer/BtnRestart
+@onready var btn_menu: Button = $Control/VBoxContainer/BtnMenu
+var _reveal: Tween
 
-@onready 
-var btn_restart: Button = $Control/VBoxContainer/BtnRestart
-
-@onready 
-var btn_menu: Button = $Control/VBoxContainer/BtnMenu
 
 func _ready() -> void:
+	var body := _LAYOUT.build(_screen, true)
+	var original: VBoxContainer = $Control/VBoxContainer
+	for child: Node in original.get_children():
+		child.reparent(body, false)
+	original.queue_free()
+	_title.add_theme_font_override("font", ThemeProvider.heading_font())
+	_title.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
+	_LAYOUT.style_stats(lbl_stats)
+	CraftThemeBridge.prepare_action(btn_restart, true)
+	CraftThemeBridge.prepare_action(btn_menu)
+	LocalizationManager.language_changed.connect(_localize)
 	btn_restart.pressed.connect(_on_restart)
 	btn_menu.pressed.connect(_on_menu)
 	EventBus.player_died.connect(show_game_over)
@@ -19,7 +29,16 @@ func _ready() -> void:
 func show_game_over() -> void:
 	show()
 	get_tree().paused = true
-	
+	_localize()
+	if _reveal != null and _reveal.is_valid():
+		_reveal.kill()
+	_reveal = _LAYOUT.reveal(_screen)
+
+
+func _localize(_locale: String = "") -> void:
+	_title.text = LocalizationManager.t("DEATH_TITLE")
+	btn_restart.text = LocalizationManager.t("retry")
+	btn_menu.text = LocalizationManager.t("back_menu")
 	var time := int(GameManager.play_time)
 	var kills := GameManager.enemies_killed
 	lbl_stats.text = LocalizationManager.tf("GAME_OVER_STATS", [time, kills])

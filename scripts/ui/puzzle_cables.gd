@@ -33,7 +33,8 @@ const LEVELS := [
 
 const GRID_COLS := 4
 const GRID_ROWS := 3
-const GRID_SP := 48.0
+const GRID_SP := 56.0
+const TERMINAL_RADIUS := UiScale.MIN_TOUCH * 0.5
 
 var _current_level: int = 0
 var _attempts: int = 5
@@ -58,8 +59,8 @@ func _ready() -> void:
 
 
 func _build_grid() -> void:
-	var rx := size.x - 16.0
-	var ty := (size.y - (GRID_ROWS - 1) * GRID_SP) * 0.5
+	var rx := (size.x + (GRID_COLS - 1) * GRID_SP) * 0.5
+	var ty := (size.y - 56.0 - (GRID_ROWS - 1) * GRID_SP) * 0.5
 	for col in GRID_COLS:
 		for row in GRID_ROWS:
 			_grid_pos[Vector2(col, row)] = Vector2(rx - col * GRID_SP, ty + row * GRID_SP)
@@ -70,14 +71,14 @@ func _build_ui() -> void:
 	_attempt_label.size = Vector2(100, 20)
 	_attempt_label.position = Vector2(6, size.y - 44)
 	_attempt_label.add_theme_color_override("font_color", STEEL_TEXT)
-	_attempt_label.add_theme_font_size_override("font_size", 11)
+	_attempt_label.add_theme_font_size_override("font_size", 16)
 	add_child(_attempt_label)
 
 	var reset_btn := Button.new()
 	reset_btn.text = tr("CABLE_RESET")
-	reset_btn.size = Vector2(60, 22)
-	reset_btn.position = Vector2(size.x - 68, size.y - 44)
-	reset_btn.add_theme_font_size_override("font_size", 10)
+	reset_btn.size = Vector2(144, 48)
+	reset_btn.position = Vector2(size.x - 152, size.y - 48)
+	reset_btn.add_theme_font_size_override("font_size", 16)
 	add_child(reset_btn)
 	reset_btn.pressed.connect(_reset)
 
@@ -128,13 +129,13 @@ func _gui_input(event: InputEvent) -> void:
 		if _selected_source == "":
 			for gpos in _sources:
 				var cn: String = _src_colors[gpos]
-				if _grid_pos[gpos].distance_to(mp) < 12:
+				if _grid_pos[gpos].distance_to(mp) <= TERMINAL_RADIUS:
 					_selected_source = cn
 					queue_redraw()
 					return
 		else:
 			for gpos in _targets:
-				if _grid_pos[gpos].distance_to(mp) < 12:
+				if _grid_pos[gpos].distance_to(mp) <= TERMINAL_RADIUS:
 					if _connections.values().has(gpos): return
 					var lv: Dictionary = LEVELS[_current_level]
 					if lv["target_edges"].get(_selected_source) == gpos:

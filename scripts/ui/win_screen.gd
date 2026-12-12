@@ -56,14 +56,13 @@ func _build() -> void:
 	_subtitle = Label.new()
 	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_MUTED)
+	_subtitle.add_theme_color_override("font_color", UnslopThemeStyler.INK)
 	vb.add_child(_subtitle)
 
 	_stats = Label.new()
-	_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_stats.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_MUTED)
+	_LAYOUT.style_stats(_stats)
 	vb.add_child(_stats)
+	vb.add_child(_medal)
 
 	# GOLD MASTER v5 hooks pass: "One More Run" — the ending is the exact
 	# moment a player is most likely to want another go. Opens the existing
@@ -128,8 +127,6 @@ func _refresh() -> void:
 		for d in pg.all_districts():
 			if d.stage >= DistrictData.Stage.FULL:
 				districts += 1
-	if _medal.get_parent() == null:
-		_stats.get_parent().add_child(_medal)
 	_medal.show_scope("city")
 	_stats.text = LocalizationManager.tf("WIN_SUMMARY",
 		[districts, Endings.TOTAL_DISTRICTS, docs, total_docs])

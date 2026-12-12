@@ -152,10 +152,13 @@ func _draw_schematic(plate: Control) -> void:
 			plate.draw_line(Vector2(center + side * 30, y), Vector2(center + side * 72, y), Color(ink, 0.45))
 
 func _build_equipment() -> void:
-	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(44, 138, 216, 424))
-	_equip_title = _put(KIT.label("", 18, KIT.TEXT_DIM, true), Rect2(56, 146, 192, 24)) as Label
-	_put(_panel(KIT.box(KIT.BG, KIT.EDGE_DIM)), Rect2(56, 176, 192, 104))
+	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(44, 138, 330, 424))
+	_equip_title = _put(KIT.label("", 18, KIT.TEXT_DIM, true), Rect2(56, 152, 306, 30)) as Label
+	var plate := _put(_panel(KIT.box(KIT.BG, KIT.EDGE_DIM)), Rect2(54, 202, 128, 272))
+	plate.add_theme_stylebox_override("panel", UnslopThemeStyler.finish_box(
+		plate.get_theme_stylebox("panel"), UnslopThemeStyler.Finish.BAY))
 	var portrait := TextureRect.new()
+	portrait.name = &"SurvivorPlate"
 	if ResourceLoader.exists(SURVIVOR):
 		portrait.texture = load(SURVIVOR) as Texture2D
 	if portrait.texture == null:
@@ -163,19 +166,20 @@ func _build_equipment() -> void:
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_put(portrait, Rect2(60, 176, 184, 104))
-	_equip_rows = _put(VBoxContainer.new(), Rect2(56, 288, 192, 272)) as VBoxContainer
+	_put(portrait, Rect2(56, 261, 124, 155))
+	_equip_rows = _put(VBoxContainer.new(), Rect2(190, 202, 174, 272)) as VBoxContainer
 	_equip_rows.add_theme_constant_override("separation", GAP)
 
+
 func _build_items() -> void:
-	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(280, 138, 568, 424))
-	var filters := _put(HBoxContainer.new(), Rect2(288, 140, 552, 48)) as HBoxContainer
+	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(388, 138, 466, 424))
+	var filters := _put(HBoxContainer.new(), Rect2(396, 140, 450, 48)) as HBoxContainer
 	filters.add_theme_constant_override("separation", GAP)
 	for i in RARITY_KEYS.size() + 1:
 		var tab := _tab(_on_filter.bind(i))
 		filters.add_child(tab)
 		_filter_buttons.append(tab)
-	var sorts := _put(HBoxContainer.new(), Rect2(288, 196, 552, 48)) as HBoxContainer
+	var sorts := _put(HBoxContainer.new(), Rect2(396, 196, 450, 48)) as HBoxContainer
 	sorts.add_theme_constant_override("separation", GAP)
 	_sort_label = KIT.label("", 13, KIT.TEXT_DIM)
 	_sort_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -186,14 +190,14 @@ func _build_items() -> void:
 		tab.add_theme_font_size_override("font_size", 14)
 		sorts.add_child(tab)
 		_sort_buttons.append(tab)
-	var scroll := _put(ScrollContainer.new(), Rect2(360, 252, 416, 304)) as ScrollContainer
+	var scroll := _put(ScrollContainer.new(), Rect2(417, 252, 424, 304)) as ScrollContainer
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_grid = GridContainer.new()
 	_grid.columns = COLUMNS
 	_grid.add_theme_constant_override("h_separation", GAP)
 	_grid.add_theme_constant_override("v_separation", GAP)
 	scroll.add_child(_grid)
-	_note = _put(KIT.label("", 16, KIT.TEXT_DIM), Rect2(328, 360, 472, 40)) as Label
+	_note = _put(KIT.label("", 16, KIT.TEXT_DIM), Rect2(405, 360, 432, 40)) as Label
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _build_inspector() -> void:
@@ -309,9 +313,9 @@ func _refresh() -> void:
 		_filter_buttons[i + 1].text = LocalizationManager.t(RARITY_KEYS[i])
 	for i in _filter_buttons.size():
 		KIT.style_button(_filter_buttons[i], &"tab", i == _filter + 1)
-		KIT.fit(_filter_buttons[i], 104.0, 16, 12)
+		KIT.fit(_filter_buttons[i], 83.0, 16, 12)
 	for tab in _sort_buttons:
-		KIT.fit(tab, 150.0, 14, 12)
+		KIT.fit(tab, 118.0, 14, 12)
 	for cell in _grid.get_children():
 		cell.queue_free()
 	var first := -1
@@ -448,10 +452,10 @@ func _refresh_equipment() -> void:
 		var row := _action("%s   %s" % [LocalizationManager.t(String(EQUIP_KEYS[equip_slot])), shown], not worn.is_empty(), "",
 			func() -> void: InventoryManager.unequip_item(equip_slot), &"row")
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.clip_text = true
+		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.tooltip_text = row.text
-		row.custom_minimum_size = Vector2(192.0, 48.0)
-		row.add_theme_font_size_override("font_size", 15)
+		row.custom_minimum_size = Vector2(174.0, 48.0)
+		row.add_theme_font_size_override("font_size", 14)
 		_equip_rows.add_child(row)
 
 ## One target per quick-bar key: drop an item on it to bind it, right-click puts the slot back to its default.

@@ -26,8 +26,7 @@ const MOON_DARK: float = 0.022
 const MOON_LIT: float = 0.25
 const MOON_FULL: float = 0.55
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [0.040, 0.044, 0.09, 0.14]
-const TWILIGHT_SKY_ENERGY: float = 0.24
-const TWILIGHT_FOG_SKY_AFFECT: float = 0.22
+const TWILIGHT_FOG_SKY_AFFECT: float = 0.14
 ## Rain retains the same restrained fog illumination at every restoration stage.
 const FOG_LIGHT_BY_STAGE: Array[float] = [0.05, 0.05, 0.30, 0.32]
 ## The moon casts a shadow only where it is bright enough to show one: the dark and the
@@ -138,6 +137,7 @@ func _apply_cinematic_night() -> void:
 		return
 	_VISUAL_THEME.apply_cinematic_night_env(_we)
 	_env.ambient_light_energy = CINEMATIC_AMBIENT_BY_STAGE[_lighting_stage]
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	var restored := _lighting_stage == DistrictData.Stage.FULL
 	if restored:
 		_env.ambient_light_color = AMBIENT_COLOR_FULL
@@ -209,15 +209,15 @@ func _apply_twilight_silhouette_floor() -> void:
 	_env.ambient_light_color = AMBIENT_COLOR_DARK
 	_env.ambient_light_energy = CINEMATIC_AMBIENT_BY_STAGE[clampi(_lighting_stage, 0, 1)]
 	_env.ambient_light_sky_contribution = 0.0
+	# Only the sky shader receives the horizon lift. Exclude its radiance
+	# from ambient diffuse and specular to retain black alleys and dry tar.
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	_env.background_energy_multiplier = 10.5
 	_env.fog_light_color = AMBIENT_COLOR_DARK
 	_env.fog_light_energy = 0.08 if _lighting_stage == 0 else FOG_LIGHT_BY_STAGE[1]
 	var tier: int = int(SettingsManager.get_setting("graphics_tier", 2)) if get_node_or_null("/root/SettingsManager") != null else 2
 	_env.fog_sky_affect = TWILIGHT_FOG_SKY_AFFECT if tier > 0 else 0.12
-	if _env.sky != null and _env.sky.sky_material is PanoramaSkyMaterial:
-		var pmat := _env.sky.sky_material as PanoramaSkyMaterial
-		if not is_equal_approx(pmat.energy_multiplier, TWILIGHT_SKY_ENERGY):
-			pmat.energy_multiplier = TWILIGHT_SKY_ENERGY
+
 
 func apply_for_stage(stage: int) -> void:
 	if _env == null:

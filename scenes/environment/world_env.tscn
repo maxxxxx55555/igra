@@ -1,10 +1,12 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/textures/sky/night_sky_panorama_4096x2048.webp" id="1_pano"]
 
-[sub_resource type="PanoramaSkyMaterial" id="skymat_night"]
-panorama = ExtResource("1_pano")
-energy_multiplier = 0.24
+[ext_resource type="Shader" path="res://assets/shaders/twilight_horizon.gdshader" id="2_sky"]
+
+[sub_resource type="ShaderMaterial" id="skymat_night"]
+shader = ExtResource("2_sky")
+shader_parameter/panorama = ExtResource("1_pano")
 
 [sub_resource type="Sky" id="sky_night"]
 sky_material = SubResource("skymat_night")
@@ -23,7 +25,7 @@ fog_enabled = true
 fog_light_color = Color(0.0431, 0.0706, 0.1255, 1)
 fog_light_energy = 0.05
 fog_density = 0.012
-fog_sky_affect = 0.22
+fog_sky_affect = 0.14
 glow_enabled = true
 glow_hdr_threshold = 2.0
 
