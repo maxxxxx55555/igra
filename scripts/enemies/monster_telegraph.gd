@@ -80,7 +80,7 @@ func _flash() -> void:
 	_active_mat.emission = flash_color
 	_active_mat.emission_energy_multiplier = 0.055
 	_flash_tween = create_tween()
-	_flash_tween.tween_interval(WARN_DURATION)
+	_flash_tween.tween_interval(maxf(WARN_DURATION, last_cue_windup))
 	_flash_tween.tween_callback(_restore_flash)
 
 func is_flashing(mesh: MeshInstance3D) -> bool:

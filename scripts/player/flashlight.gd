@@ -5,7 +5,7 @@ var _cone_dirty: bool = true
 var _pulse_phase: float = 0.0
 const CONE_TEX_SIZE: int = 256
 const CONE_COLOR := Color(1.0, 0.86, 0.55)
-const PATRON_CONE_COLOR := Color("#ffd98e")
+const PATRON_CONE_COLOR := Color("#f0c46c")
 func _ready() -> void:
 	if stats == null:
 		return
@@ -91,6 +91,9 @@ func _rebuild_cone_texture() -> void:
 		return
 	var tint := _cone_color()
 	color = tint
+	# PointLight2D multiplies the texture by color. Tint Patron just once.
+	if tint == PATRON_CONE_COLOR:
+		tint = Color.WHITE
 	var size: int = CONE_TEX_SIZE
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var center := Vector2(size * 0.5, size * 0.5)

@@ -56,6 +56,7 @@ func _ready() -> void:
 	_build_wet_night()
 	EventBus.weather_changed.connect(_on_weather)
 	EventBus.district_entered.connect(_on_district)
+	EventBus.game_state_changed.connect(_on_state_changed)
 	if not EventBus.settings_changed.is_connected(_on_settings_changed):
 		EventBus.settings_changed.connect(_on_settings_changed)
 	call_deferred("_bind_environment")
@@ -143,8 +144,26 @@ func _update_detail_bed(id: StringName) -> void:
 		(stream as AudioStreamOggVorbis).loop = true
 	_detail_player.stream = stream
 	_detail_player.volume_db = DETAIL_BASE_DB + float(beds[file])
-	_detail_player.play()
-	_detail_player.stream_paused = not GameManager.is_playing() or get_tree().paused
+	_sync_detail_bed()
+
+func _sync_detail_bed() -> void:
+	# Loading a checkpoint can emit district_entered from the menu, before
+	# the first input. Do not create a paused mixer voice with no owner.
+	if _detail_player.stream == null or not MusicManager._audio_unlocked:
+		return
+	var active := GameManager.is_playing() and not get_tree().paused
+	if active and not _detail_player.playing:
+		_detail_player.play()
+	if _detail_player.stream_paused == active:
+		_detail_player.stream_paused = not active
+
+func _on_state_changed(state: int) -> void:
+	if state == GameManager.GameState.MENU:
+		_detail_player.stop()
+		_detail_player.stream = null
+		_detail_district = &""
+		if is_instance_valid(_wet_night):
+			_wet_night.stop()
 
 func _exit_tree() -> void:
 	if EventBus.weather_changed.is_connected(_on_weather):
@@ -153,6 +172,8 @@ func _exit_tree() -> void:
 		EventBus.district_entered.disconnect(_on_district)
 	if EventBus.settings_changed.is_connected(_on_settings_changed):
 		EventBus.settings_changed.disconnect(_on_settings_changed)
+	if EventBus.game_state_changed.is_connected(_on_state_changed):
+		EventBus.game_state_changed.disconnect(_on_state_changed)
 	_env = null
 	_moon = null
 	for player: AudioStreamPlayer in [_wet_night, _detail_player]:
@@ -167,7 +188,7 @@ func _on_weather(_id: int, _name: String, _fog: float, rain: float) -> void:
 func _sync_wet_night() -> void:
 	if not is_instance_valid(_wet_night):
 		return
-	if WeatherSystem.rain_strength() == 0.0:
+	if not MusicManager._audio_unlocked or WeatherSystem.rain_strength() == 0.0:
 		_wet_night.stop()
 		return
 	var active := GameManager.is_playing() and not get_tree().paused
@@ -216,7 +237,7 @@ func _process(delta: float) -> void:
 	_bind_environment()
 	_sync_wet_night()
 	var active := GameManager.is_playing() and not get_tree().paused
-	_detail_player.stream_paused = not active
+	_sync_detail_bed()
 	if _env == null or not active:
 		return
 	var k: float = 1.0 - exp(-maxf(delta, 0.0) * _lerp_speed)

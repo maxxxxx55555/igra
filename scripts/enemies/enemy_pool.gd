@@ -62,10 +62,19 @@ func spawn_for_district(parent: Node3D) -> Array[Node3D]:
 	var roster: Array = _roster_for(district_id)
 	var wanted: int = _target_count(district_id)
 	var raw_points: Array[Vector3] = _district_spawn_points(parent, max_active)
-	var player_start: Vector3 = parent.global_position + Vector3(-8.0, 0.0, -8.0)
-	var points: Array[Vector3] = Wave2DistrictFlow.filter_safe_mob_spawns(raw_points, player_start, wanted)
-	if points.is_empty():
-		points = raw_points
+	# The factory spawns enemies before WorldRuntime places the player.
+	# Reserve the actual Continue point, not the empty start intersection.
+	var player_start := SaveSystem.pending_player_pos()
+	if not player_start.is_finite():
+		var marker := parent.get_node_or_null("PlayerSpawn") as Node3D
+		player_start = marker.global_position if marker else parent.global_position + Vector3(-8.0, 0.0, -8.0)
+	var points := Wave2DistrictFlow.filter_safe_mob_spawns(raw_points, player_start, wanted)
+	if points.size() < wanted:
+		# Outer street intersections, never a fallback to rejected markers.
+		for x: float in [-24.0, 24.0]:
+			for z: float in [-24.0, 24.0]:
+				raw_points.append(parent.global_position + Vector3(x, 1.0, z))
+		points = Wave2DistrictFlow.filter_safe_mob_spawns(raw_points, player_start, wanted)
 	var spawned: Array[Node3D] = []
 	for i in points.size():
 		var scene: PackedScene = roster[i % roster.size()] if not roster.is_empty() else enemy_scene

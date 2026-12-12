@@ -12,6 +12,7 @@ extends Node3D
 var _district_root: Node3D = null
 var _current_id: StringName = &""
 var _loading: bool = false
+var _requested_id: StringName = &""
 ## What the last load_district cost, in milliseconds: "district", "total_ms" and the scene/enemies/loot phases of
 ## DistrictSceneFactory.build. get_last_load_stats() adds the street and prop phases, which finish a frame later.
 var last_load_stats: Dictionary = {}
@@ -35,9 +36,13 @@ func _process(_delta: float) -> void:
 	district_preloader.collect_ready()
 
 func _exit_tree() -> void:
+	if EventBus.district_entered.is_connected(_on_district_entered):
+		EventBus.district_entered.disconnect(_on_district_entered)
 	district_preloader.clear()
 
 func _load_initial() -> void:
+	if not is_inside_tree() or _requested_id != &"" or _current_id != &"":
+		return
 	var dm := get_node_or_null("/root/DistrictManager")
 	var start_id: StringName = &"suburbs"
 	if dm != null and not String(dm.current_district).is_empty():
@@ -45,7 +50,11 @@ func _load_initial() -> void:
 	load_district(start_id)
 
 func _on_district_entered(district_id: StringName) -> void:
-	if district_id == _current_id:
+	if not DistrictManager.DISTRICTS.has(String(district_id)):
+		return
+	# Last request wins, including A -> B -> A in the same frame. Ignore
+	# the factory's own notification while constructing the current root.
+	if district_id == _current_id and (_loading or _requested_id == &""):
 		return
 	# district_entered arrives from DistrictTrigger's body_entered — a
 	# physics in/out signal. Building the new district synchronously here
@@ -54,7 +63,15 @@ func _on_district_entered(district_id: StringName) -> void:
 	# ("Function blocked during in/out signal"). Defer the rebuild to the
 	# next idle frame; the _loading / _current_id guards already make
 	# load_district re-entrant-safe.
-	call_deferred("load_district", district_id)
+	if _requested_id == &"":
+		_flush_district.call_deferred()
+	_requested_id = district_id
+
+func _flush_district() -> void:
+	var requested := _requested_id
+	_requested_id = &""
+	if requested != &"" and is_inside_tree() and not is_queued_for_deletion():
+		load_district(requested)
 
 ## Выгружает прошлый район и строит новый. Идемпотентна и защищена от
 ## повторного входа: DistrictTrigger умеет стрелять несколько раз за кадр.
@@ -140,7 +157,10 @@ func _place_player(root: Node3D) -> void:
 	# closes that specific gap without needing to wait for a real floor.
 	if player.has_method("mark_spawn_as_grounded"):
 		player.mark_spawn_as_grounded(target)
-	SaveSystem.apply_pending_vitals(player)
+	# A normal street transition has no checkpoint to consume. Reloading the
+	# vault here used to rewind the current battery, health and wallet.
+	if saved.is_finite() or SaveSystem.has_pending_vitals():
+		SaveSystem.apply_pending_vitals(player)
 	GameManager.apply_pending_respawn(player)
 
 func current_district() -> StringName:

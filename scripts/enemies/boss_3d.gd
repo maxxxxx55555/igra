@@ -174,8 +174,9 @@ func _teleport_near_player() -> void:
 		var spot := from + Vector3(cos(ang), 0.0, sin(ang)) * randf_range(6.0, 12.0)
 		var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP, spot + Vector3.UP, collision_mask, exclude)
 		if not DistrictArchitect11.interior_at(self, spot) and space.intersect_ray(query).is_empty():
-			target = spot
-			break
+			target = _teleport_landing(spot)
+			if target.is_finite():
+				break
 	if target == Vector3.INF:
 		return
 	global_position = target
@@ -249,7 +250,7 @@ func _spawn_falling_beam() -> void:
 func _perform_melee() -> void:
 	if _encounter_ended or not _can_deal_damage() or get_tree().current_scene == null:
 		return
-	if not player_ref or not is_instance_valid(player_ref) or global_position.distance_to(player_ref.global_position) > attack_range + 0.5:
+	if not _target_clear() or global_position.distance_to(player_ref.global_position) > attack_range + 0.5:
 		return
 	player_ref.take_damage(attack_damage, global_position)
 	EventBus.enemy_attack.emit(attack_damage)
@@ -387,11 +388,25 @@ class EnergyBall:
 		if _life <= 0.0:
 			queue_free()
 			return
-		global_position += _dir * _speed * delta
+		var next := global_position + _dir * _speed * delta
+		if not is_instance_valid(source) or not source.is_inside_tree():
+			queue_free()
+			return
+		var ray := PhysicsRayQueryParameters3D.create(global_position, next, 1, [source.get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if not hit.is_empty() and not hit.collider.is_in_group("player"):
+			queue_free()
+			return
+		global_position = next
 		if not _dir.is_zero_approx():
 			look_at(global_position + _dir, Vector3.FORWARD if absf(_dir.normalized().y) > 0.99 else Vector3.UP)
 
 	func _on_body_entered(body: Node) -> void:
+		if body == source:
+			return
+		if not body.is_in_group("player"):
+			queue_free()
+			return
 		if not is_queued_for_deletion() and is_instance_valid(source) and source._can_deal_damage() and body.is_in_group("player") and body.has_method("take_damage"):
 			body.take_damage(_damage)
 			EventBus.enemy_attack.emit(_damage)

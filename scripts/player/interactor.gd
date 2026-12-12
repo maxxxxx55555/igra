@@ -31,6 +31,7 @@ const AIM_DOT: float = 0.35
 ## на мобильном GPU, а на глаз разницы нет.
 const SCAN_INTERVAL: float = 0.1
 
+const POWER_SWITCH := preload("res://scripts/world/power_switch.gd")
 const EdgeHighlight := preload("res://scripts/gameplay/flashlight_reveal.gd")
 
 var _player: Node3D = null
@@ -81,7 +82,7 @@ func _refresh_target() -> void:
 		EventBus.interact_prompt_changed.emit(_prompt_for(_target))
 
 func _find_best(touch: bool = InputService.is_touch_device()) -> Node:
-	if _player == null or not is_instance_valid(_player):
+	if not is_inside_tree() or not is_instance_valid(_player) or not _player.is_inside_tree():
 		return null
 	if not _player.get("gameplay_active"):
 		return null
@@ -96,7 +97,7 @@ func _find_best(touch: bool = InputService.is_touch_device()) -> Node:
 	var candidates := get_tree().get_nodes_in_group("interactable")
 	if touch:
 		for pickup in get_tree().get_nodes_in_group("pickups"):
-			if pickup is ItemPickup3D and pickup.item_id == &"battery" and not pickup._picked_up:
+			if pickup is ItemPickup3D and pickup.item_id != &"" and not pickup._picked_up and pickup.is_visible_in_tree():
 				candidates.append(pickup)
 	for node in candidates:
 		if not is_instance_valid(node) or not (node is Node3D):
@@ -105,7 +106,7 @@ func _find_best(touch: bool = InputService.is_touch_device()) -> Node:
 		var to: Vector3 = n3.global_position - origin
 		var dist: float = to.length()
 		var loose := node is ItemPickup3D
-		var assist: bool = touch and (loose or (node is Wave2Interactable and node.kind == &"relay"))
+		var assist: bool = touch and (loose or node is POWER_SWITCH or (node is Wave2Interactable and node.kind in [&"relay", &"fusebox"]))
 		if dist > (TOUCH_REACH if assist else REACH) or node.is_queued_for_deletion():
 			continue
 		if not loose and (not node.has_method("interact") or not _is_available(node)):

@@ -723,6 +723,12 @@ func _parse_player_pos(pp) -> Vector3:
 		return Vector3.INF
 	return v
 
+func pending_player_pos() -> Vector3:
+	return _pending_player_pos
+
+func has_pending_vitals() -> bool:
+	return not _pending_vitals.is_empty()
+
 func consume_pending_player_pos() -> Vector3:
 	var p := _pending_player_pos
 	_pending_player_pos = Vector3.INF
@@ -749,13 +755,16 @@ func _read_player_vitals() -> Dictionary:
 	var raw_warmth := float(GameplayDirector.warmth)
 	if not is_finite(raw_stamina) or not is_finite(raw_bat) or not is_finite(raw_warmth) or not is_finite(max_hp) or not is_finite(max_bat):
 		return {}
-	return {
+	var vitals := {
 		"unit": "percent",
 		"hp": clampf(100.0 * raw_hp / maxf(0.001, max_hp), 0.0, 100.0),
 		"stamina": clampf(raw_stamina, 0.0, clampf(max_stamina, 1.0, MAX_VITAL)),
 		"battery": clampf(100.0 * raw_bat / maxf(0.001, max_bat), 0.0, 100.0),
 		"warmth": clampf(raw_warmth, 0.0, 100.0),
 	}
+	if p.has_method("checkpoint_pose"):
+		vitals.merge(p.checkpoint_pose())
+	return vitals
 
 func _parse_vitals(v: Variant) -> Dictionary:
 	if not (v is Dictionary):
@@ -775,6 +784,19 @@ func _parse_vitals(v: Variant) -> Dictionary:
 		if typeof(warmth) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(warmth)) or warmth < 0 or warmth > 100:
 			return {}
 		out["warmth"] = warmth
+	# Optional fields keep pre-pose checkpoints valid. Never cast arbitrary
+	# JSON values to booleans or apply a non-finite transform.
+	for key: String in ["yaw", "pitch"]:
+		if v.has(key):
+			var angle: Variant = v[key]
+			if typeof(angle) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(angle)):
+				return {}
+			out[key] = wrapf(float(angle), -PI, PI) if key == "yaw" else clampf(float(angle), -1.5, 1.5)
+	for key: String in ["beam_on", "depleted", "crouched", "winded"]:
+		if v.has(key):
+			if not v[key] is bool:
+				return {}
+			out[key] = v[key]
 	return out
 
 ## Called when the loaded game places its player (WorldRuntime), before a respawn's half health is applied over it.
@@ -803,6 +825,8 @@ func apply_pending_vitals(player: Node) -> void:
 	player.set("hp", clampf(float(_pending_vitals["hp"]), 1.0, max_hp))
 	player.set("stamina", clampf(float(_pending_vitals.get("stamina", float(player.get("stamina")))), 0.0, max_stamina))
 	player.set("battery", clampf(float(_pending_vitals["battery"]), 0.0, max_battery))
+	if player.has_method("restore_checkpoint_pose"):
+		player.restore_checkpoint_pose(_pending_vitals)
 	_pending_vitals = {}
 	EventBus.player_health_changed.emit(float(player.get("hp")) / max_hp)
 	EventBus.player_stamina_changed.emit(float(player.get("stamina")) / max_stamina)
@@ -852,6 +876,15 @@ func increment_daily_streak(save_now: bool = true) -> void:
 		_save()
 
 func _current_district() -> String:
+	# A transition signal changes the manager before the deferred teleport.
+	# Pair the snapshot with the district that owns the live transform.
+	var p := GameManager.player
+	if is_instance_valid(p) and p.get_parent() != null:
+		var runtime := p.get_parent().get_node_or_null("WorldRuntime")
+		if runtime != null and runtime.has_method("current_district"):
+			var live := String(runtime.current_district())
+			if not live.is_empty():
+				return live
 	var dm := get_node_or_null("/root/DistrictManager")
 	return String(dm.current_district) if dm != null else ""
 

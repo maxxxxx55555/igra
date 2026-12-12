@@ -24,6 +24,9 @@ func _ready() -> void:
 	_set_cues({&"roar": {"file": "mon_hunter_roar", "db": -3.0}})
 
 func _physics_process(delta: float) -> void:
+	if _charging and (ai_state != State.CHASE or not _can_strike()):
+		_charging = false
+		_telegraph.cancel_flash()
 	if _charging:
 		_update_anim(delta)
 		_tick_charge(delta)
@@ -76,7 +79,7 @@ func _tick_charge(delta: float) -> void:
 			velocity = dir * CHARGE_SPEED
 			move_and_slide()
 			var charge_dist := global_position.distance_to(player_ref.global_position)
-			if charge_dist < attack_range + 0.5:
+			if charge_dist < attack_range + 0.5 and _can_strike():
 				player_ref.take_damage(attack_damage, global_position)
 				_inflict_statuses(player_ref)
 				EventBus.enemy_attack.emit(attack_damage)

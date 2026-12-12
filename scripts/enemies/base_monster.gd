@@ -64,6 +64,9 @@ var _search_center: Vector3 = Vector3.INF
 const NOTICE_SEC := 0.42
 var _notice_left := 0.0
 var _player_hiding: bool = false
+var _last_seen := Vector3.INF
+var _contact_left := 0.0
+var _patrol_left := 0.0
 var _death_timer: float = 0.0
 var _rage_active: bool = false
 var _rage_timer: float = 0.0
@@ -96,6 +99,7 @@ var _remote_rot: float = 0.0
 var _net_sync_timer: float = 0.0
 var _telegraph: Node = null
 var _rig: Node = null
+var _pose_elapsed := 0.0
 var _eye_glints: Array[MeshInstance3D] = []
 var _glint_mat: StandardMaterial3D = null
 var _glint_was_seen: bool = false
@@ -348,20 +352,35 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 	_update_timers(delta)
+	# Subclasses implement their own pursuit. Check cover before dispatch,
+	# not just in the default monster's chase handler.
+	if ai_state in [State.CHASE, State.ATTACK] and not is_in_group("boss"):
+		_track_contact(delta)
 	if not _tick_notice(delta):
 		_tick_ai(delta)
 	_apply_knockback(delta)
 	move_and_slide()
 
 ## The hook ANIMATION_GUIDE.md section 4 names. The body is procedural (monster_rig.gd): it needs the speed, the vector to the player while the monster is aware of
-## it and not chasing, and the start of the last telegraph cue; no skeleton and no clip.
+## it and not chasing, and the start of the last telegraph cue.
 func _update_anim(delta: float) -> void:
 	if _rig == null:
 		return
 	var heading := Vector3.ZERO
 	var unaware: bool = ai_state == State.IDLE or ai_state == State.PATROL or ai_state == State.INVESTIGATE
-	if unaware and player_ref and is_instance_valid(player_ref):
+	if unaware and is_instance_valid(player_ref):
 		heading = player_ref.global_position - global_position
+	# Pose LOD never throttles movement, combat, perception or the beam.
+	var observer := get_viewport().get_camera_3d()
+	var dist_sq := global_position.distance_squared_to(observer.global_position) if observer != null else 0.0
+	var background := unaware and _notice_left <= 0.0 and not _seen_in_beam and not is_in_group("boss")
+	var switched: bool = _rig.set_patrol_lod(background, dist_sq)
+	if not switched and background and dist_sq > 36.0 * 36.0:
+		_pose_elapsed += delta
+		if _pose_elapsed < 0.05:
+			return
+		delta = _pose_elapsed
+	_pose_elapsed = 0.0
 	_rig.update(delta, ai_state == State.DEAD, Vector2(velocity.x, velocity.z).length(), heading, _telegraph.last_cue_msec if _telegraph else -1, _telegraph.last_cue_windup if _telegraph else _Rig.WINDUP)
 
 ## GDD §5.1: Slam (3rd melee combo hit) carries 1.5m knockback, and a
@@ -425,15 +444,17 @@ func _update_timers(delta: float) -> void:
 		_flee_timer -= delta
 		if _flee_timer <= 0.0:
 			_flee_timer = 0.0
-			if player_ref and is_instance_valid(player_ref):
-				_investigate_point = player_ref.global_position
-				_investigate_timer = _search_time()
-				_search_center = _investigate_point
-				_change_state(State.INVESTIGATE)
+			if _last_seen.is_finite():
+				_enter_investigate_at(_last_seen)
 			else:
 				_change_state(State.PATROL)
 		return
-	if _investigate_timer > 0.0:
+	if ai_state == State.PATROL:
+		_patrol_left -= delta
+		if _patrol_left <= 0.0:
+			_idle_timer = randf_range(0.5, 1.5)
+			_change_state(State.IDLE)
+	if ai_state == State.INVESTIGATE and _investigate_timer > 0.0:
 		_investigate_timer -= delta
 		if _investigate_timer <= 0.0:
 			_change_state(State.PATROL)
@@ -531,6 +552,9 @@ func _lit_pool_reaches(chest: Vector3) -> bool:
 
 func _state_idle(delta: float) -> void:
 	velocity = Vector3.ZERO
+	_detect_ambient()
+	if ai_state != State.IDLE or _notice_left > 0.0:
+		return
 	_idle_timer -= delta
 	if _idle_timer <= 0.0:
 		_idle_timer = randf_range(1.0, 4.0)
@@ -647,9 +671,13 @@ func _detect_ambient(immediate: bool = false) -> void:
 		var noise_val: float = 0.0
 		if player_ref.has_method("get_noise_level"):
 			noise_val = player_ref.get_noise_level()
-		if noise_val * maxf(0.1, tension_hearing_mult) > noise_threshold and noise_val > 0.0:
-			_enter_investigate_at(player_ref.global_position)
+		var hearing := maxf(0.1, tension_hearing_mult)
+		if noise_val * hearing > noise_threshold and noise_val > 0.0:
+			var sound_reach := minf(detect_range, 10.0 * noise_val * hearing)
+			if global_position.distance_squared_to(player_ref.global_position) <= sound_reach * sound_reach:
+				_enter_investigate_at(player_ref.global_position)
 		if _can_see_player():
+			_last_seen = player_ref.global_position
 			if is_in_group("boss"):
 				_change_state(State.CHASE)
 			else:
@@ -671,6 +699,69 @@ func _enter_investigate_at(pos: Vector3) -> void:
 func _on_player_hiding_changed(hiding: bool) -> void:
 	_player_hiding = hiding
 
+## A clear ray does not guarantee that a whole capsule fits at its end.
+## Snap to the walkable surface when grounded, then reject side overlaps.
+func _teleport_landing(candidate: Vector3) -> Vector3:
+	var col := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if col == null or not col.shape is CapsuleShape3D or not is_inside_tree():
+		return Vector3.INF
+	var space := get_world_3d().direct_space_state
+	var excluded: Array[RID] = [get_rid()]
+	if player_ref is CollisionObject3D:
+		excluded.append((player_ref as CollisionObject3D).get_rid())
+	var floor_ray := PhysicsRayQueryParameters3D.create(candidate, candidate + Vector3.DOWN * 2.0, 1, excluded)
+	var hit := space.intersect_ray(floor_ray)
+	if not hit.is_empty():
+		if hit.normal.y < 0.7:
+			return Vector3.INF
+		candidate.y = hit.position.y + 0.5 * (col.shape as CapsuleShape3D).height - col.position.y + safe_margin
+	elif player_ref is CharacterBody3D and (player_ref as CharacterBody3D).is_on_floor():
+		return Vector3.INF
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = col.shape
+	query.transform = Transform3D(global_basis, candidate) * col.transform
+	query.collision_mask = 1
+	query.exclude = excluded
+	return candidate if space.intersect_shape(query, 1).is_empty() else Vector3.INF
+
+
+func _target_clear() -> bool:
+	if _player_hiding or not is_inside_tree() or not is_instance_valid(player_ref):
+		return false
+	if not player_ref.is_inside_tree() or player_ref.is_queued_for_deletion():
+		return false
+	var exclude: Array[RID] = [get_rid()]
+	if player_ref is CollisionObject3D:
+		exclude.append((player_ref as CollisionObject3D).get_rid())
+	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.3,
+		player_ref.global_position + Vector3.UP * 0.15, 1, exclude)
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+func _track_contact(delta: float) -> void:
+	_contact_left -= delta
+	if _contact_left > 0.0 and not _player_hiding and is_instance_valid(player_ref):
+		return
+	_contact_left = 0.12
+	if _target_clear():
+		_last_seen = player_ref.global_position
+		return
+	if _telegraph:
+		_telegraph.cancel_flash()
+	velocity.x = 0.0
+	velocity.z = 0.0
+	if _last_seen.is_finite():
+		_enter_investigate_at(_last_seen)
+	else:
+		_change_state(State.IDLE)
+
+
+func _can_strike() -> bool:
+	# Re-test on impact: a wall or a hiding place reached during the cue
+	# buys safety, even if the next perception tick has not run yet.
+	return _can_deal_damage() and _target_clear()
+
+
 func _perform_attack() -> void:
 	if not player_ref or not is_instance_valid(player_ref) or not player_ref.has_method("take_damage"):
 		return
@@ -680,10 +771,10 @@ func _perform_attack() -> void:
 		_deal_damage()
 
 func _can_deal_damage() -> bool:
-	return is_inside_tree() and not is_queued_for_deletion() and not GameManager.is_dead() and ai_state != State.DEAD and ai_state != State.STUN and _knockback_timer <= 0.0 and _stagger_left <= 0.0
+	return is_inside_tree() and not is_queued_for_deletion() and not GameManager.is_dead() and not GameManager.is_win() and ai_state != State.DEAD and ai_state != State.STUN and _knockback_timer <= 0.0 and _stagger_left <= 0.0
 
 func _deal_damage() -> void:
-	if _player_hiding or not _can_deal_damage():
+	if not _can_strike():
 		return
 	if player_ref and is_instance_valid(player_ref) and player_ref.has_method("take_damage"):
 		if global_position.distance_to(player_ref.global_position) <= attack_range + 0.5:
@@ -772,7 +863,7 @@ func _move_to(spd: float) -> void:
 	## pushing into it forever. After ~0.8 s of no displacement, slide along
 	## the wall for a moment, then resume the nav path.
 	if ai_state in [State.CHASE, State.FLEE] and dir.length_squared() > 0.001:
-		if _tension_last_pos.is_finite() and global_position.distance_to(_tension_last_pos) < 0.02:
+		if _tension_last_pos.is_finite() and global_position.distance_squared_to(_tension_last_pos) < 0.05 * 0.05:
 			_tension_stuck_sec += get_physics_process_delta_time()
 			if _tension_stuck_sec > 0.8:
 				var side := Vector3(-dir.z, 0.0, dir.x) * (1.0 if fmod(_tension_stuck_sec, 1.6) < 0.8 else -1.0)
@@ -780,7 +871,7 @@ func _move_to(spd: float) -> void:
 				_tension_stuck_sec = 0.4
 		else:
 			_tension_stuck_sec = 0.0
-		_tension_last_pos = global_position
+			_tension_last_pos = global_position
 	if dir.length_squared() < 0.001:
 		# Winnability: нав-путь не находится (цель вне навмеша — например,
 		# игрок прижат к стене арены в бою с Архитектором). Раньше монстр
@@ -796,6 +887,9 @@ func _move_to(spd: float) -> void:
 			else:
 				velocity.y += get_gravity().y * get_physics_process_delta_time()
 			_look_at_smooth(straight)
+		else:
+			velocity.x = 0.0
+			velocity.z = 0.0
 		return
 	velocity.x = dir.x * spd
 	velocity.z = dir.z * spd
@@ -824,8 +918,10 @@ func _pick_patrol_target() -> Vector3:
 	return global_position + Vector3(randf_range(-patrol_radius, patrol_radius), 0, randf_range(-patrol_radius, patrol_radius))
 
 func _set_nav_target(pos: Vector3) -> void:
-	if _nav_agent and _nav_agent.is_inside_tree():
-		_nav_agent.target_position = pos
+	if _nav_agent and _nav_agent.is_inside_tree() and pos.is_finite():
+		# Reassigning an unchanged target asks NavigationServer for a new path.
+		if _nav_agent.target_position.distance_squared_to(pos) > 0.05 * 0.05:
+			_nav_agent.target_position = pos
 
 func set_nav_target(pos: Vector3) -> void:
 	_set_nav_target(pos)
@@ -840,7 +936,8 @@ func _on_detect_body_exited(body: Node) -> void:
 	if body == player_ref:
 		player_ref = null
 		if ai_state == State.CHASE or ai_state == State.ATTACK:
-			_enter_investigate_at(body.global_position)
+			_track_contact(0.0)
+		_last_seen = Vector3.INF
 
 func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BULLET) -> void:
 	# Paused is not a defence here: the controlled game test damages a monster while the
@@ -1025,7 +1122,13 @@ func _change_state(new_state: State) -> void:
 	if new_state not in [State.IDLE, State.PATROL, State.INVESTIGATE]:
 		_notice_left = 0.0
 	if prev != new_state:
-		if new_state in [State.STUN, State.DEAD] and _telegraph:
+		if prev == State.INVESTIGATE:
+			_investigate_timer = 0.0
+		if new_state == State.PATROL:
+			_patrol_left = 10.0
+		if new_state in [State.CHASE, State.ATTACK]:
+			_contact_left = 0.0
+		if new_state in [State.STUN, State.DEAD, State.FLEE] and _telegraph:
 			_telegraph.cancel_flash()
 		if new_state == State.ATTACK:
 			# Winnability: гасим остаточную скорость при входе в атаку.
@@ -1034,6 +1137,11 @@ func _change_state(new_state: State) -> void:
 			# убегая за край арены — бой становился непроходимым.
 			velocity = Vector3(0.0, velocity.y, 0.0)
 		if new_state == State.CHASE:
+			# A target can leave the area before the next perception tick.
+			# Remember acquisition, not the hidden body's later exit position.
+			if prev in [State.IDLE, State.PATROL, State.INVESTIGATE] and not _player_hiding:
+				if is_instance_valid(player_ref) and player_ref.is_inside_tree():
+					_last_seen = player_ref.global_position
 			EventBus.player_detected.emit(monster_id)
 			play_cue(&"chase")
 			if not is_in_group("boss"):
