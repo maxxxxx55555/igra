@@ -332,10 +332,13 @@ def optimize_texture_file(repo: Path, src: Path, apply_changes: bool) -> Dict[st
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Deterministic mobile texture & audio optimizer")
-    parser.add_argument("--repo", required=True, help="Path to Godot project root")
+    parser.add_argument("--repo", default=str(Path(__file__).resolve().parents[1]), help="Path to Godot project root")
     parser.add_argument("--apply", action="store_true", help="Apply optimization in-place (backs up raw media)")
     parser.add_argument("--verify-only", action="store_true", help="Verify budgets without modifying files")
+    parser.add_argument("--check", action="store_true", help="Verify without writing media or a manifest")
     args = parser.parse_args()
+    if args.check and args.apply:
+        parser.error("--check cannot be combined with --apply")
 
     repo = Path(args.repo).resolve()
     if not repo.is_dir():
@@ -396,6 +399,12 @@ def main() -> int:
         "audio": audio_results,
         "textures": tex_results,
     }
+
+    if args.check:
+        for result in failed_audio + failed_tex:
+            print(json.dumps(result))
+        print(json.dumps(manifest["summary"], indent=2))
+        return 0 if gate_pass else 1
 
     out_path = repo / "MEDIA_OPTIMIZATION_MANIFEST.json"
     out_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

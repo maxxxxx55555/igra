@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Loudness measurement of the shipped audio (Session 23, CON1): integrated loudness (LUFS, EBU R128) and true peak (dBFS) of every file of each category, with ffmpeg.
 
-usage: python tools/qa_sim/audio_loudness.py [--write docs/AUDIO_LOUDNESS_TABLE.md] [--check] [--seams] [--demo] [--slop-report]
+usage: python tools/qa_sim/audio_loudness.py [--write docs/AUDIO_LOUDNESS_TABLE.md] [--check] [--seams] [--slop-report] [--tonal-report] [--demo] [--slop-report]
 Named categories are directories of assets/audio; any other audio file is measured under "other audio" so new folders cannot bypass the gate. A file shorter than 0.4 s has no integrated loudness (R128 gates it); it is reported by its mean volume (volumedetect) in a column of its own.
 --slop-report audits OGG spectra, levels, boundaries and hashes (numpy, scipy, soundfile).
 --check fails when a file's true peak is above PEAK_LIMIT_DB (the canon of -1.5 dBFS since v10 N030, the directive said -1), when a loop of music_manager.gd jumps where its end meets its start (F13: a click on every turn), or when ffmpeg cannot decode or measure a file.
@@ -162,6 +162,35 @@ def spectral_checks(path, loop):
     return [f"{name}={value:.4f}" for name, value, failed in tests if failed]
 
 
+def tonal_report():
+    """Listen-list for bass lines missed by the shorter broadband hum check.
+
+    A single 0.5 Hz bin carrying 5% of full-band power is worth auditioning.
+    A sustained instrumental note can also qualify, so this is advisory.
+    """
+    import numpy as np
+    import soundfile as sf
+
+    count = 0
+    for path in sorted((ROOT / "assets/audio").rglob("*.ogg")):
+        with sf.SoundFile(path) as stream:
+            frame = 2 * stream.samplerate
+            if len(stream) < frame:
+                continue
+            window = np.hanning(frame)
+            power = np.zeros(frame // 2 + 1)
+            for block in stream.blocks(blocksize=frame, dtype="float32", always_2d=True):
+                if len(block) == frame:
+                    power += abs(np.fft.rfft(block.mean(axis=1) * window)) ** 2
+        # Include the 50 Hz mains fundamental as well as its overtones.
+        peak = 100 + int(np.argmax(power[100:531]))
+        share = power[peak] / max(float(power.sum()), 1e-20)
+        if share >= 0.05:
+            print(f"{path.relative_to(ROOT)} {peak / 2:.1f} Hz {share:.2%}")
+            count += 1
+    print(f"{count} sustained bass peaks for review")
+
+
 def slop_report():
     import hashlib
     paths = sorted((ROOT / "assets/audio").rglob("*.ogg"))
@@ -189,6 +218,9 @@ def slop_report():
 
 
 def main(argv):
+    if "--tonal-report" in argv:
+        tonal_report()
+        return 0
     if "--slop-report" in argv:
         return slop_report()
     if "--demo" in argv:

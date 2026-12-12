@@ -186,8 +186,11 @@ func prepare_audio_shutdown() -> void:
 	_rain_fade = null
 
 func _exit_tree() -> void:
-	get_tree().node_added.disconnect(_track_emitter)
-	get_tree().node_removed.disconnect(_forget_emitter)
+	var tree := get_tree()
+	if tree != null and tree.node_added.is_connected(_track_emitter):
+		tree.node_added.disconnect(_track_emitter)
+	if tree != null and tree.node_removed.is_connected(_forget_emitter):
+		tree.node_removed.disconnect(_forget_emitter)
 	_emitters.clear()
 	prepare_audio_shutdown()
 	if _bg_muted:
@@ -406,11 +409,13 @@ func _morph_weather() -> void:
 	if _rain_fade != null and _rain_fade.is_valid():
 		_rain_fade.kill()
 	var trim := -14.0 if _sheltered else 0.0
-	_rain_fade = create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	_rain_fade = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_rain_fade.tween_property(self, "weather_trim_db", trim, REVERB_FADE_SEC)
 	_rain_fade.tween_property(_rain, "volume_db", _rain_base_db + trim, REVERB_FADE_SEC)
 	_rain_fade.tween_property(_wind, "volume_db", -26.0 + trim, REVERB_FADE_SEC)
 	if _environment_reverb != null:
+		# Pull the direct sound back as the darker room reflections take over.
+		_rain_fade.tween_property(_environment_reverb, "dry", 0.87 if _sheltered else 1.0, REVERB_FADE_SEC)
 		_rain_fade.tween_property(_environment_reverb, "damping", 0.94 if _sheltered else 0.6, REVERB_FADE_SEC)
 
 func _on_weather(_w: int, _name: String, _fog: float, rain: float) -> void:

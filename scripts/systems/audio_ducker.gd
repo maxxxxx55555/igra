@@ -15,6 +15,9 @@ var _amps: Array[AudioEffectAmplify] = []
 var _tween: Tween = null
 var _db: float = 0.0
 var _held_depth: float = 0.0
+var _screen_fade: Tween
+var _screen_db := 0.0
+var _shop_open := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -40,6 +43,36 @@ func _ready() -> void:
 	EventBus.district_restored.connect(_sting)
 	EventBus.boss_defeated.connect(_sting)
 	EventBus.game_started.connect(reset_duck)
+	EventBus.game_state_changed.connect(_on_state)
+	EventBus.ui_screen_opened.connect(_on_screen_opened)
+	EventBus.ui_screen_closed.connect(_on_screen_closed)
+
+func _on_state(state: int) -> void:
+	if state != GameManager.GameState.PAUSED:
+		_shop_open = false
+	_refresh_screen_mix()
+
+func _on_screen_opened(id: String) -> void:
+	if id == "Shop":
+		_shop_open = true
+		_refresh_screen_mix()
+
+func _on_screen_closed(id: String) -> void:
+	if _shop_open and id in ["Shop", "all"]:
+		_shop_open = false
+		_refresh_screen_mix()
+
+# Keep UI transitions independent of the attack and release of story cues.
+func _refresh_screen_mix() -> void:
+	var target := -4.0 if _shop_open or GameManager.is_paused() else 0.0
+	if _screen_fade != null and _screen_fade.is_valid():
+		_screen_fade.kill()
+	_screen_fade = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_screen_fade.tween_method(_set_screen_db, _screen_db, target, 0.45)
+
+func _set_screen_db(value: float) -> void:
+	_screen_db = value
+	_set_db(_db)
 
 func _on_pickup(id: StringName, _amount: int) -> void:
 	var item := ItemDatabase.get_item(id)
@@ -85,4 +118,4 @@ func duck(depth_db: float = DUCK_DB, hold_sec: float = HOLD_SEC) -> void:
 func _set_db(value: float) -> void:
 	_db = value
 	for amp: AudioEffectAmplify in _amps:
-		amp.volume_db = value
+		amp.volume_db = value + _screen_db

@@ -18,6 +18,7 @@ var _sounds: Dictionary[StringName, AudioStream] = {}
 var _steps: Array[AudioStream] = []
 var _step_bag: Array[int] = []
 var _last_step: int = -1
+var _last_step_pitch := -1.0
 var _effects: Array[AudioStreamPlayer3D] = []
 var _priorities: PackedInt32Array = PackedInt32Array()
 var _ages: PackedInt64Array = PackedInt64Array()
@@ -111,6 +112,10 @@ func _new_emitter() -> AudioStreamPlayer3D:
 	return emitter
 
 func play_footstep(at: Vector3, surface: StringName = &"asphalt") -> void:
+	var pitch := _rng.randf_range(0.95, 1.05)
+	if absf(pitch - _last_step_pitch) < 0.015:
+		pitch = _last_step_pitch + (0.02 if _last_step_pitch < 1.0 else -0.02)
+	_last_step_pitch = pitch
 	# Wave 3: on asphalt the boot steps are the three wet-night files of the
 	# owner's reference. The next step is never the same file twice in a row
 	# and the pitch wanders inside 0.95..1.05, so a walk never machine-guns.
@@ -122,10 +127,10 @@ func play_footstep(at: Vector3, surface: StringName = &"asphalt") -> void:
 				_step_bag.push_front(_step_bag.pop_back())
 		var pick: int = _step_bag.pop_back()
 		_last_step = pick
-		_play_at(&"asphalt", at, _rng.randf_range(-9.5, -6.5), _rng.randf_range(0.95, 1.05), 1, _steps[pick])
+		_play_at(&"asphalt", at, -8.0, pitch, 1, _steps[pick])
 		return
 	var cue: StringName = surface if surface in [&"gravel", &"metal"] else &"asphalt"
-	_play_at(cue, at, _rng.randf_range(-9.5, -6.5), _rng.randf_range(0.95, 1.05), 1)
+	_play_at(cue, at, -8.0, pitch, 1)
 
 func play_repair_spark(at: Vector3) -> void:
 	_play_at(&"spark", at, -7.0, _rng.randf_range(0.95, 1.05), 2)
@@ -159,6 +164,8 @@ func _play_at(cue: StringName, at: Vector3, gain_db: float, pitch: float, priori
 
 func _load_sound(cue: StringName) -> AudioStream:
 	var path: String = ogg_paths.get(cue, "")
+	if path.is_empty() and cue in [&"metal", &"gravel"]:
+		path = "res://assets/audio/sfx/footsteps/%s_walk.ogg" % cue
 	if not path.is_empty() and ResourceLoader.exists(path):
 		var imported: AudioStreamOggVorbis = load(path) as AudioStreamOggVorbis
 		if imported != null:

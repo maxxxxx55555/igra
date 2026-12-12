@@ -1,7 +1,21 @@
 # assets/audio — README (AUDIO agent owns this tree; CODE wiring advisory)
 
-Scope: every playable audio byte + this file. Build script in `_build/`
-(excluded from Godot import via `.gdignore`; never shipped).
+## Release v2.0 audio masters
+
+[Hymn](https://www.scottbuckley.com.au/library/hymn/) and
+[Moonlight](https://www.scottbuckley.com.au/library/moonlight/) by Scott Buckley
+are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Both credited master files retain their release audio. Arrangements in the
+music, ending music, jingles, action sting, lantern bed, relay, death and UI
+cues also use excerpts filtered to isolate instrumental harmonics, retuned,
+enveloped and mixed with the existing recordings. The light motif uses D, A
+and E. The dark reply descends through A and E.
+
+The craft and menu manifests report the decoded delivery rates per file.
+Run `python3 tools/qa_sim/audio_loudness.py --tonal-report` to locate sustained
+bass notes for listening review. This complements the peak, DC and seam tests
+in `--slop-report`. Both spectral reports use NumPy and SoundFile. The latter
+also needs SciPy and FFmpeg.
 
 ## What shipped 2026-09-11 (audio 100/100 pass)
 

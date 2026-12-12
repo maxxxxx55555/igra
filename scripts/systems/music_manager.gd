@@ -164,6 +164,8 @@ var _layers: Dictionary = {}          ## имя слоя -> AudioStreamPlayer
 var _layer_target: Dictionary = {}    ## имя слоя -> целевая громкость 0..1
 var _sting: AudioStreamPlayer = null
 var _wow_cue: AudioStreamPlayer = null
+var _cue_tail: AudioStreamPlayer
+var _cue_release: Tween
 var _nocturnal: AudioStreamPlayer = null
 var _first_light_cue_done: bool = false
 ## BUGS_FOR_CLAUDE #5: the mastered weather beds under LAYERS["rain"/"wind"]
@@ -193,9 +195,11 @@ func _notification(what: int) -> void:
 		_backgrounded = true
 		if _fade != null and _fade.is_valid():
 			_fade.pause()
+		if _cue_release != null and _cue_release.is_valid():
+			_cue_release.pause()
 		if is_instance_valid(_bed_timer):
 			_bed_timer.paused = true
-		var candidates: Array = [_a, _b, _sting, _wow_cue, _nocturnal]
+		var candidates: Array = [_a, _b, _sting, _wow_cue, _cue_tail, _nocturnal]
 		for p: Variant in _layers.values():
 			candidates.append(p)
 		for item: Variant in candidates:
@@ -207,6 +211,8 @@ func _notification(what: int) -> void:
 		_backgrounded = false
 		if _fade != null and _fade.is_valid():
 			_fade.play()
+		if _cue_release != null and _cue_release.is_valid():
+			_cue_release.play()
 		if is_instance_valid(_bed_timer):
 			_bed_timer.paused = false
 		for asp: AudioStreamPlayer in _bg_paused_players:
@@ -264,8 +270,7 @@ func _unlock_audio() -> void:
 
 func _on_game_started() -> void:
 	_combat_hold = 0.0
-	if _wow_cue != null:
-		_wow_cue.stop()
+	_clear_cues()
 	_leave_boss()
 	_run_seed = randi()
 	_bed_turn = 0
@@ -284,7 +289,7 @@ func _on_game_over() -> void:
 		_fade.kill()
 	_fade = create_tween().set_parallel(true)
 	for p: AudioStreamPlayer in [_a, _b]:
-		_fade.tween_property(p, "volume_db", MUTE_DB, FADE_TIME)
+		_fade.tween_property(p, "volume_linear", 0.0, FADE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	_fade.chain().tween_callback(func() -> void:
 		_a.stop()
 		_b.stop())
@@ -311,6 +316,7 @@ func _process(delta: float) -> void:
 
 func prepare_audio_shutdown() -> void:
 	process_mode = Node.PROCESS_MODE_DISABLED
+	_clear_cues()
 	if _fade != null and _fade.is_valid():
 		_fade.kill()
 	_fade = null
@@ -552,8 +558,7 @@ func _evaluate() -> void:
 	if not GameManager.is_playing():
 		if GameManager.is_menu() and mood != Mood.MENU:
 			# The ending cue is longer than the victory theme and belongs to the old run.
-			if _wow_cue != null:
-				_wow_cue.stop()
+			_clear_cues()
 			set_mood(Mood.MENU)
 		return
 	if mood == Mood.VICTORY:
@@ -650,6 +655,10 @@ func _build_layers() -> void:
 	_wow_cue.bus = "Music" if AudioServer.get_bus_index("Music") >= 0 else "Master"
 	_wow_cue.volume_db = FULL_DB
 	add_child(_wow_cue)
+	_cue_tail = AudioStreamPlayer.new()
+	_cue_tail.name = "CueRelease"
+	_cue_tail.bus = _wow_cue.bus
+	add_child(_cue_tail)
 
 ## Разовый акцент при обнаружении игрока.
 func play_sting() -> void:
@@ -669,10 +678,29 @@ func _on_district_restored_wow(_district_id: StringName, _stage: int) -> void:
 	if pg != null and pg.has_method("all_restored") and pg.all_restored():
 		_play_wow_cue("cascade")
 
+func _clear_cues() -> void:
+	if _cue_release != null and _cue_release.is_valid():
+		_cue_release.kill()
+	_cue_release = null
+	for voice: AudioStreamPlayer in [_wow_cue, _cue_tail]:
+		if is_instance_valid(voice):
+			_retire(voice)
+
 func _play_wow_cue(kind: String) -> void:
 	var path: String = WOW_CUE_BY_KIND.get(kind, "")
 	if path == "" or _wow_cue == null or not ResourceLoader.exists(path):
 		return
+	# Let the current performance ring out on its own playback cursor.
+	if _wow_cue.playing:
+		if _cue_release != null and _cue_release.is_valid():
+			_cue_release.kill()
+		var outgoing := _wow_cue
+		_wow_cue = _cue_tail
+		_cue_tail = outgoing
+		_cue_release = create_tween()
+		_cue_release.tween_property(outgoing, "volume_linear", 0.0, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		_cue_release.tween_callback(_retire.bind(outgoing))
+	_wow_cue.volume_db = FULL_DB
 	_wow_cue.stream = load(path) as AudioStream
 	_wow_cue.play()
 
