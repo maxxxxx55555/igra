@@ -2,7 +2,7 @@
 
 Android `versionCode 21`. Store locales are English (`en`) and Russian (`ru`).
 
-The Google Play feature graphic slot is `store/feature_graphic_1024x500.png` (1024 × 500, RGB PNG with no alpha). Asset delivery is pending.
+Use the matching 1024 × 500 RGB PNG from the V2 marketing kit for each Google Play listing (`feature_graphic_en_1024x500.png` or `feature_graphic_ru_1024x500.png`).
 
 ## RU
 
