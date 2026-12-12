@@ -131,6 +131,7 @@ def check_markdown_play_copy(repo_root: Path, findings: List[Finding]) -> Dict[s
     fields = ("title", "short_description", "full_description")
     lengths = {}
     paths = ("store/listing.md", "store/RELEASE_LISTING_v2_0_0.md")
+    reference = {}
     for rel in paths:
         path = repo_root / rel
         if not path.is_file():
@@ -160,6 +161,12 @@ def check_markdown_play_copy(repo_root: Path, findings: List[Finding]) -> Dict[s
             for field, value in values.items():
                 location = f"{rel}:{locale}:{field}"
                 limit = STYLE_LOCK["play_limits"][field]
+                canonical = reference.setdefault((locale, field), value)
+                if canonical != value:
+                    findings.append(Finding("ERROR", "play_copy", location, "Submission copy differs from store/listing.md"))
+                if field == "full_description" and ("Google Play Billing" not in value or
+                        re.search(r"no in-app purchases|встроенных покупок нет", value, re.I)):
+                    findings.append(Finding("ERROR", "play_copy", location, "Disclose optional Google Play Billing purchases"))
                 lengths[location] = len(value)
                 if not value or len(value) > limit:
                     findings.append(Finding("ERROR", "play_copy", location, f"Expected 1–{limit} characters, found {len(value)}"))
