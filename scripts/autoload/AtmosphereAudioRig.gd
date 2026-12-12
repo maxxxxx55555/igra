@@ -121,10 +121,10 @@ func play_footstep(at: Vector3, surface: StringName = &"asphalt") -> void:
 		_play_at(&"asphalt", at, -8.0, _rng.randf_range(0.95, 1.05), 1, _steps[pick])
 		return
 	var cue: StringName = surface if surface in [&"gravel", &"metal"] else &"asphalt"
-	_play_at(cue, at, -8.0, _rng.randf_range(0.88, 1.12), 1)
+	_play_at(cue, at, -8.0, _rng.randf_range(0.95, 1.05), 1)
 
 func play_repair_spark(at: Vector3) -> void:
-	_play_at(&"spark", at, -7.0, _rng.randf_range(0.96, 1.08), 2)
+	_play_at(&"spark", at, -7.0, _rng.randf_range(0.95, 1.05), 2)
 
 func play_boss_telegraph(at: Vector3) -> void:
 	_play_at(&"surge", at, -3.0, 1.0, 3)
@@ -146,7 +146,7 @@ func _play_at(cue: StringName, at: Vector3, gain_db: float, pitch: float, priori
 		emitter.stop()
 		emitter.stream = stream_override if stream_override != null else _sounds[cue]
 		emitter.global_position = at
-		emitter.volume_db = gain_db
+		emitter.volume_db = gain_db + (_rng.randf_range(-1.5, 1.5) if priority < 3 else 0.0)
 		emitter.pitch_scale = pitch
 		_priorities[slot] = priority
 		_serial += 1

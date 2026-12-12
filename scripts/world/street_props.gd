@@ -191,6 +191,13 @@ func _build_interiors(plan: Dictionary, streets: Node) -> void:
 	var footprint := Vector2(7.2, 5.6)
 	for rect: Rect2 in skyline.get_footprints() + streets.road_footprints():
 		occupied.append(AABB(Vector3(rect.position.x, -1, rect.position.y), Vector3(rect.size.x, 9, rect.size.y)))
+	# Loot is populated before deferred construction. Reserve the oriented
+	# shells too, or a sidewalk locker can end up inside a relay room.
+	for spot in get_tree().get_nodes_in_group(&"hiding_spot"):
+		if spot is HidingSpot and get_parent().is_ancestor_of(spot):
+			var size: Vector3 = HidingSpot.TYPE_SIZES[spot.spot_type]
+			var local: Transform3D = global_transform.affine_inverse() * spot.global_transform
+			occupied.append(local * AABB(Vector3(-size.x * 0.5, 0.0, -size.z * 0.5), size))
 	for i in int(plan.enterable_count):
 		var preferred_side := -1.0 if i % 2 == 0 else 1.0
 		var preferred_x := half.x * (-0.24 if i < 2 else 0.24)

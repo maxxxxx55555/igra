@@ -297,14 +297,24 @@ func quit_game(code: int = 0) -> void:
 		return
 	_quitting = true
 	var tree := get_tree()
+	_stop_playbacks(tree)
+	tree.paused = true
+	var deadline := Time.get_ticks_msec() + 350
+	while Time.get_ticks_msec() < deadline:
+		await tree.process_frame
+	tree.quit(code)
+
+func _stop_playbacks(tree: SceneTree) -> void:
 	MusicManager.prepare_audio_shutdown()
 	AudioManager.prepare_audio_shutdown()
 	for type_name in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
 		for voice in tree.root.find_children("*", type_name, true, false):
 			voice.stop()
 			voice.stream = null
-	tree.paused = true
-	var deadline := Time.get_ticks_msec() + 350
-	while Time.get_ticks_msec() < deadline:
-		await tree.process_frame
-	tree.quit(code)
+
+# A direct SceneTree.quit can tear down the tree in the same frame as
+# the first sound. Give the mixer time to release its last buffers too.
+func _exit_tree() -> void:
+	if not _quitting and is_instance_valid(MusicManager) and MusicManager._audio_unlocked:
+		_stop_playbacks(get_tree())
+		OS.delay_msec(90)

@@ -54,7 +54,11 @@ var noise_level: float = 0.0
 var can_move: bool = false
 var _walk_t: float = 0.0
 var _footstep_dust_node: GPUParticles3D = null
-var _step_timer: float = 0.0
+# One audible contact per camera bob cycle (4 radians per metre).
+const STRIDE_M := TAU / 4.0
+var _step_distance := 0.0
+var _braking_speed := 0.0
+var _last_pulse_ms := -45
 var cone_add_ok: bool = false
 var cone_amber_ok: bool = false
 var visibility: float = 1.0
@@ -390,6 +394,11 @@ func _ready() -> void:
 	# listeners (the daily "dark segment") assumed the light started off; it starts on
 	EventBus.flashlight_state_changed.emit(flashlight_enabled)
 	EventBus.game_started.connect(_on_game_started)
+	EventBus.item_picked_up.connect(_pickup_pulse)
+	EventBus.streetlight_activated.connect(_lamp_pulse)
+	EventBus.puzzle_solved.connect(_switch_pulse)
+	Wave2Flow.relay_collected.connect(_relay_pulse)
+	Wave2Flow.fusebox_repaired.connect(_fusebox_pulse)
 	var weapons := WeaponManager.new()
 	weapons.name = "WeaponManager"
 	add_child(weapons)
@@ -640,6 +649,18 @@ func _apply_look(yaw_delta: float, pitch_delta: float) -> void:
 		pitch_delta = -pitch_delta
 	_pitch = clampf(_pitch + pitch_delta, -1.5, 1.5)
 
+# Use the speed at release for braking. A run used to coast longer than a walk;
+# a direct stick reversal now spends the first part of its turn braking, too.
+func _ease_stride(current: Vector2, target: Vector2, delta: float) -> Vector2:
+	var speed := current.length()
+	var desired := target.length()
+	if desired < speed or current.dot(target) < 0.0:
+		_braking_speed = maxf(_braking_speed, speed)
+		return current.move_toward(target, _braking_speed * delta / DECEL_SEC)
+	_braking_speed = 0.0
+	return current.move_toward(target, desired * delta / ACCEL_SEC)
+
+
 func _physics_process(delta: float) -> void:
 	delta = clampf(delta, 0.0, 0.05) if is_finite(delta) else 0.0
 	if get_tree().paused:
@@ -746,13 +767,13 @@ func _physics_process(delta: float) -> void:
 	var weight_speed_mult := 1.0 - weight_ratio * 0.5
 	var crouch_speed_mult := CROUCH_SPEED_MULT if current_state == State.CROUCH else 1.0
 	var final_speed: float = speed * weight_speed_mult * crouch_speed_mult
-	var planar := dir.normalized() * final_speed if moving else Vector3.ZERO
+	# Preserve the virtual stick's throw: feathering it should not snap to a full walk.
+	var planar := dir.normalized() * final_speed * minf(1.0, dir_2d.length()) if moving else Vector3.ZERO
 	if _dash_timer > 0.0:
 		_dash_timer -= delta
 		planar = _dash_dir * DODGE_DASH_SPEED
 	if _dash_timer <= 0.0 and is_on_floor():
-		var rate: float = maxf(final_speed, stats.walk_speed) / (ACCEL_SEC if moving else DECEL_SEC)
-		var eased := Vector2(velocity.x, velocity.z).move_toward(Vector2(planar.x, planar.z), rate * delta)
+		var eased := _ease_stride(Vector2(velocity.x, velocity.z), Vector2(planar.x, planar.z), delta)
 		velocity = Vector3(eased.x, velocity.y, eased.y)
 	else:
 		velocity = Vector3(planar.x, velocity.y, planar.z)
@@ -776,9 +797,16 @@ func _physics_process(delta: float) -> void:
 		_coyote_timer = 0.0
 		_jump_buffer_timer = 0.0
 	velocity += get_gravity() * delta
+	var stride_start := global_position
+	var intended_travel := Vector2(velocity.x, velocity.z).length() * delta
 	_safe_move(delta)
+	var travel := 0.0
 	if is_on_floor():
-		ProgressTracker.distance += Vector2(velocity.x, velocity.z).length() * delta
+		# The guard can call move_and_slide several times. Count the full
+		# stride, but never a recovery teleport or a push from a wall.
+		var displacement := global_position - stride_start
+		travel = minf(intended_travel, Vector2(displacement.x, displacement.z).length())
+		ProgressTracker.distance += travel
 	_check_fall_recovery()
 
 	if moving:
@@ -792,7 +820,7 @@ func _physics_process(delta: float) -> void:
 			rotation.y = lerp_angle(rotation.y, target_angle, 2.0 * delta)
 		pivot.rotation.y = 0.0
 		look_dir = Vector3(dir.x, 0, dir.z).normalized()
-		_walk_t += delta * speed * 0.5
+		_walk_t += travel * 0.5
 		if enable_walk_sway:
 			var sway := sin(_walk_t * 8.0) * 0.04
 			torso.rotation.z = sway
@@ -835,13 +863,13 @@ func _physics_process(delta: float) -> void:
 	elif _footstep_dust_node:
 		_footstep_dust_node.emitting = false
 
-	if moving and enable_step_sound:
-		_step_timer += delta * speed * 0.5
-		if _step_timer >= 1.5:
-			_step_timer = 0.0
+	if moving and enable_step_sound and is_on_floor():
+		_step_distance += travel
+		if _step_distance >= STRIDE_M:
+			_step_distance = fmod(_step_distance, STRIDE_M)
 			_emit_footstep(weight_ratio)
 	else:
-		_step_timer = 0.0
+		_step_distance = STRIDE_M * 0.5
 
 	_update_stamina(delta)
 	_update_battery(delta)
@@ -1037,6 +1065,41 @@ func _update_battery(delta: float) -> void:
 		flashlight.visible = false
 		dust.emitting = false
 
+# One pulse for a compound repair, never one per lamp or item in a stack.
+func _pulse(milliseconds: int) -> void:
+	if not OS.has_feature("mobile") or not SettingsManager.haptics_enabled():
+		return
+	if self != GameManager.player or not gameplay_active or not GameManager.is_playing() or get_tree().paused:
+		return
+	var now := Time.get_ticks_msec()
+	if now - _last_pulse_ms >= 45:
+		_last_pulse_ms = now
+		Input.vibrate_handheld(milliseconds)
+
+
+func _pickup_pulse(_id: StringName, _amount: int) -> void:
+	if not UIManager.is_hud_blocked():
+		_pulse(14)
+
+
+func _relay_pulse() -> void:
+	# The fourth coil also ignites the street. Reserve that beat for the lamp.
+	if Wave2Flow.parts_collected() != 4:
+		_pulse(18)
+
+
+func _lamp_pulse(_id: String) -> void:
+	_pulse(38)
+
+
+func _switch_pulse(_id: StringName, _district: StringName) -> void:
+	_pulse(28)
+
+
+func _fusebox_pulse(_district_index: int) -> void:
+	_pulse(38)
+
+
 func toggle_flashlight() -> void:
 	if battery <= 0.0:
 		return
@@ -1053,6 +1116,7 @@ func toggle_flashlight() -> void:
 			EventBus.inventory_notice.emit(LocalizationManager.t("HUD_OVERDRIVE_READY"))
 
 	EventBus.flashlight_state_changed.emit(flashlight_enabled)
+	_pulse(12)
 
 func get_noise_level() -> float:
 	return noise_level
@@ -1091,8 +1155,7 @@ func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, _type: EnemyRo
 	if _src_pos != Vector3.ZERO:
 		EventBus.player_damage_direction.emit(amount, _src_pos)  # 3.15 — индикатор направления урона
 	EventBus.player_damaged.emit(amount)
-	if OS.has_feature("mobile"):
-		Input.vibrate_handheld(60)
+	_pulse(55)
 
 	if hp <= 0.0:
 		gameplay_active = false
@@ -1346,8 +1409,7 @@ func _handle_attack() -> void:
 	_attack_phase = "windup"
 	_attack_timer = cd["windup"]
 	_combo_timer = COMBO_WINDOW
-	if OS.has_feature("mobile"):
-		Input.vibrate_handheld(25)
+	_pulse(25)
 
 
 func _tick_attack(delta: float) -> void:

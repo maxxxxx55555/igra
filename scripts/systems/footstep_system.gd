@@ -32,7 +32,7 @@ const MATERIALS := {
 const SPEED_SURFACES: Array[String] = ["concrete", "metal", "wood", "grass", "gravel", "tile"]
 
 const CLANK_VOLUME: float = 0.0
-const CLANK_PITCH_RANGE := [0.92, 1.05]
+const CLANK_PITCH_RANGE := [0.95, 1.05]
 const CLANK_SAMPLE: String = "step_clank"
 const WEIGHT_CLANK_THRESHOLD: float = 35.0
 const SFX_DIR: String = "res://assets/audio/sfx/"
@@ -46,7 +46,7 @@ const STATE_CROUCH: int = 4
 const AUDIBLE_STATES: Array[int] = [STATE_STEALTH, STATE_WALK, STATE_RUN]
 const SPEED_FILE := {STATE_STEALTH: "walk", STATE_WALK: "jog", STATE_RUN: "sprint"}
 const SPEED_VOLUME := {STATE_STEALTH: 0.3, STATE_WALK: 1.0, STATE_RUN: 1.5}
-const SPEED_PITCH := {STATE_STEALTH: 0.9, STATE_WALK: 1.0, STATE_RUN: 1.12}
+const SPEED_PITCH := {STATE_STEALTH: [0.95, 0.99], STATE_WALK: [0.96, 1.04], STATE_RUN: [1.0, 1.05]}
 
 var _player: Node3D
 var _raycast: RayCast3D
@@ -55,6 +55,7 @@ var _audio_player: AudioStreamPlayer3D
 var _step_stream: AudioStream = null
 var _streams: Dictionary = {}
 var _last_pitch: float = -1.0
+var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_audio_player = AudioStreamPlayer3D.new()
@@ -134,19 +135,21 @@ func _step_sample(surface: String, state: int) -> String:
 
 func _step_pitch(surface: String, state: int) -> Array:
 	var r: Array = MATERIALS.get(surface, MATERIALS["default"])["pitch_range"]
-	var k: float = 1.0 if surface in SPEED_SURFACES else float(SPEED_PITCH.get(state, 1.0))
-	return [float(r[0]) * k, float(r[1]) * k]
+	if surface not in SPEED_SURFACES:
+		return SPEED_PITCH.get(state, SPEED_PITCH[STATE_WALK])
+	return [maxf(0.95, r[0]), minf(1.05, r[1])]
 
 func _play(stream: AudioStream, volume_db: float, pitch_range: Array) -> void:
 	if stream == null or (not _audio_player.playing and not AudioManager.has_voice_room()):
 		return
 	_audio_player.stream = stream
-	_audio_player.volume_db = volume_db
+	_audio_player.volume_db = volume_db + _rng.randf_range(-1.5, 1.5)
 	var lo: float = float(pitch_range[0])
 	var hi: float = float(pitch_range[1])
-	var next_pitch: float = randf_range(lo, hi)
-	if _last_pitch > 0.0 and absf(next_pitch - _last_pitch) < 0.015 and (hi - lo) > 0.04:
-		next_pitch = clampf(_last_pitch + (0.025 if next_pitch >= _last_pitch else -0.025), lo, hi)
+	var next_pitch := _rng.randf_range(lo, hi)
+	if absf(next_pitch - _last_pitch) < 0.015:
+		var direction := 1.0 if _last_pitch < (lo + hi) * 0.5 else -1.0
+		next_pitch = clampf(_last_pitch + direction * 0.02, lo, hi)
 	_last_pitch = next_pitch
 	_audio_player.pitch_scale = next_pitch
 	_audio_player.global_position = _player.global_position

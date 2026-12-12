@@ -22,6 +22,8 @@ class_name Interactor
 
 ## Дальше этого объекты не подхватываются.
 const REACH: float = 3.2
+const TOUCH_REACH: float = 4.0
+const TOUCH_AIM_DOT: float = 0.25
 ## Косинус половинного угла обзора: цель должна быть примерно перед игроком.
 ## 0.35 ≈ 110° — достаточно щадяще для тача, где прицелиться точно трудно.
 const AIM_DOT: float = 0.35
@@ -78,7 +80,7 @@ func _refresh_target() -> void:
 	if available and changed:
 		EventBus.interact_prompt_changed.emit(_prompt_for(_target))
 
-func _find_best() -> Node:
+func _find_best(touch: bool = InputService.is_touch_device()) -> Node:
 	if _player == null or not is_instance_valid(_player):
 		return null
 	if not _player.get("gameplay_active"):
@@ -91,24 +93,31 @@ func _find_best() -> Node:
 
 	var best: Node = null
 	var best_score: float = -1.0
-	for node in get_tree().get_nodes_in_group("interactable"):
+	var candidates := get_tree().get_nodes_in_group("interactable")
+	if touch:
+		for pickup in get_tree().get_nodes_in_group("pickups"):
+			if pickup is ItemPickup3D and pickup.item_id == &"battery" and not pickup._picked_up:
+				candidates.append(pickup)
+	for node in candidates:
 		if not is_instance_valid(node) or not (node is Node3D):
 			continue
 		var n3: Node3D = node as Node3D
 		var to: Vector3 = n3.global_position - origin
 		var dist: float = to.length()
-		if dist > REACH:
+		var loose := node is ItemPickup3D
+		var assist: bool = touch and (loose or (node is Wave2Interactable and node.kind == &"relay"))
+		if dist > (TOUCH_REACH if assist else REACH) or node.is_queued_for_deletion():
 			continue
-		if not node.has_method("interact") or node.is_queued_for_deletion() or not _is_available(node):
+		if not loose and (not node.has_method("interact") or not _is_available(node)):
 			continue
 		var flat: Vector3 = Vector3(to.x, 0.0, to.z)
 		var dot: float = 1.0
 		if flat.length_squared() > 0.0001 and forward.length_squared() > 0.0001:
 			dot = forward.dot(flat.normalized())
-			if dot < AIM_DOT:
+			if dot < (TOUCH_AIM_DOT if assist else AIM_DOT):
 				continue
 		# Ближе и прямее по курсу — выше приоритет.
-		var score: float = dot * 2.0 - dist / REACH
+		var score: float = dot * 2.0 - dist / (TOUCH_REACH if assist else REACH) - (0.25 if loose else 0.0)
 		if score > best_score and _has_clear_ray(n3):
 			best_score = score
 			best = node
@@ -156,17 +165,16 @@ func _on_interact_requested() -> void:
 	# behind an open screen (the workbench, the map, the codex) the key belongs to that screen: it toggled the generator and replayed the bench
 	if UIManager.is_hud_blocked():
 		return
-	if _target == null or not is_instance_valid(_target):
-		return
 	var now := Time.get_ticks_msec()
 	if now - _last_interact_msec < INTERACT_DEBOUNCE_MSEC:
 		return
 	var current := _find_best()
-	if current == null and is_instance_valid(_target) and _target is Node3D and _is_available(_target):
-		# A target handed in this frame may not be in the scan yet (a probe, a spot spawned
-		# by the same tick): _target is only ever written by the scan, so it stays trusted.
-		current = _target
-	if current != _target or current == null:
+	# A manually supplied prompt can exist outside the scanner. Never reuse a
+	# world target after losing line of sight, even within one scan interval.
+	if current == null and is_instance_valid(_target) and _target is Node3D:
+		if not _target.is_in_group("interactable") and not _target.is_in_group("pickups") and _is_available(_target):
+			current = _target
+	if current == null or (is_instance_valid(_target) and current != _target):
 		return
 	_last_interact_msec = now
 	_invoke(current)
@@ -177,6 +185,10 @@ func _on_interact_requested() -> void:
 ## В проекте сосуществуют две сигнатуры: interact() и interact(player).
 ## Единый вызов избавляет от «Invalid call. Nonexistent function» в рантайме.
 func _invoke(node: Node) -> void:
+	if node is ItemPickup3D:
+		# Share the overlap transaction, including capacity and save tracking.
+		node._on_body_entered(_player)
+		return
 	if not node.has_method("interact"):
 		return
 	var arg_count := _interact_arg_count(node)
