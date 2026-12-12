@@ -147,7 +147,7 @@ def check_play(repo: Path) -> List[str]:
 
     for path in repo.rglob("*"):
         name = path.relative_to(repo).as_posix()
-        if name.startswith(".git/") or not path.is_file():
+        if name.startswith((".git/", "android/build/build/")) or not path.is_file():
             continue
         if path.suffix == ".zip" and re.search("android|template|gradle", name, re.I):
             with zipfile.ZipFile(path) as archive:

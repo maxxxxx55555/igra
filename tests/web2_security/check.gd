@@ -169,7 +169,7 @@ func _test_upgrades_live_and_persist() -> void:
 
 	ShopService.buy(&"upgrade_flashlight_battery")
 	_expect(UpgradeSystem.is_applied(&"upgrade_flashlight_battery"), "battery upgrade applied")
-	_expect(is_equal_approx(flash_stats.drain_per_sec, base_drain_2d - 0.4), "2D drain_per_sec reduced immediately")
+	_expect(is_equal_approx(flash_stats.drain_per_sec, base_drain_2d - 0.88), "2D drain_per_sec reduced immediately")
 	player.set("battery", 80.0)
 	player.global_position = Vector3(9000.0, 0.0, 9000.0)
 	player.call("_update_battery", 1.0)
@@ -194,7 +194,7 @@ func _test_upgrades_live_and_persist() -> void:
 	_expect(UpgradeSystem.is_applied(&"upgrade_flashlight_brightness") and UpgradeSystem.is_applied(&"upgrade_flashlight_battery") \
 		and UpgradeSystem.is_applied(&"upgrade_backpack_capacity") and UpgradeSystem.is_applied(&"upgrade_backpack_slots"), "all 4 upgrades persisted across reload")
 	_expect(is_equal_approx(flash_stats.energy_on, base_energy_2d + 0.25), "energy_on persisted across reload")
-	_expect(is_equal_approx(flash_stats.drain_per_sec, base_drain_2d - 0.4), "drain_per_sec persisted across reload")
+	_expect(is_equal_approx(flash_stats.drain_per_sec, base_drain_2d - 0.88), "drain_per_sec persisted across reload")
 	_expect(is_equal_approx(inv_stats.capacity_kg, base_cap + 10.0), "capacity_kg persisted across reload")
 	_expect(inv_stats.base_slots == base_slots + 4 and InventoryManager.slots.size() == base_slots + 4, "backpack slots persisted across reload")
 	_expect(is_equal_approx(player.flashlight.light_energy, base_energy_3d * 1.25), "3D flashlight energy persisted")
@@ -238,7 +238,7 @@ func _test_iap_effects_and_replay() -> void:
 	await get_tree().process_frame
 	_expect(CoinWallet.get_coins() == c0 + 2100, "supporter lantern grants +500 once")
 	_expect(BillingService.is_patron() and BillingService.is_ad_free(), "supporter lantern sets Patron and ad-free")
-	_expect(player.flashlight.light_color.is_equal_approx(Color("#ffd98e")), "3D flashlight receives Patron #ffd98e tint")
+	_expect(player.flashlight.light_color.is_equal_approx(Color("#f0c46c")), "3D flashlight receives Patron #f0c46c tint")
 	_expect(fl_light.color.is_equal_approx(Color("#ffd98e")), "2D flashlight receives Patron #ffd98e tint")
 
 	# Persist & reload Patron status

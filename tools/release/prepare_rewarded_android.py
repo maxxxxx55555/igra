@@ -90,6 +90,14 @@ def prepare(source, output):
             replacements = {MANIFEST: manifest, GRADLE: gradle}
             if PACK_GRADLE in names:
                 replacements[PACK_GRADLE] = template.read(PACK_GRADLE).decode("utf-8").rstrip() + PACK_EXCLUDE
+            if "config.gradle" in names:
+                cfg_text = template.read("config.gradle").decode("utf-8")
+                cfg_text = re.sub(r"(?m)^(\s*minSdk\s*:\s*)\d+", r"\g<1>29", cfg_text)
+                replacements["config.gradle"] = cfg_text
+            if "gradle.properties" in names:
+                gp_text = template.read("gradle.properties").decode("utf-8")
+                gp_text = re.sub(r"-Xmx\d+[mMgG]", "-Xmx2048m", gp_text)
+                replacements["gradle.properties"] = gp_text
             for item in template.infolist():
                 if item.filename in replacements:
                     patched.writestr(item, replacements[item.filename])

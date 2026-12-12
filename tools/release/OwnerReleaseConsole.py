@@ -742,7 +742,7 @@ document.querySelectorAll('input[data-i]').forEach(c=>c.addEventListener('change
         reg=t["reg"], ids=t["ids"], sign=t["sign"], log=t["log"], play=URLS["play"], admob=URLS["admob"], privacy=URLS["privacy"],
         play_l=TEXT[lang]["play"], admob_l=TEXT[lang]["admob"], privacy_l=TEXT[lang]["privacy"],
         copy_skus=t["copy_skus"], copy_safety=t["copy_safety"], copy_ads=t["copy_ads"], verify=t["verify"], apply=t["apply"],
-        payout=t["payout"], payout_links=t["payout_links"], copy_all=t["copy_all"], live_apply=t["live_apply"],
+        payout=t["payout"], copy_all=t["copy_all"], live_apply=t["live_apply"],
         merchant=URLS["play_merchant"], admob_pay=URLS["admob_payments"], payments=URLS["payments_profile"],
         checks=checks, app=html.escape(load_json(ADS_CONFIG).get("android_app_id", DEMO_APP)),
         unit=html.escape(load_json(ADS_CONFIG).get("android_rewarded_unit_id", DEMO_UNIT)),

@@ -2,7 +2,7 @@
 
 - **STATUS:** `PASS`
 - **SCORE_MIN_BLOCK (Static Applicable):** `100/100`
-- **METRICS:** `{"gd_files": 493, "export_excluded_scripts": 173, "security_files": 9, "hmac_detected": true, "wallet_shop_files": 0, "teardown_warnings": 0, "bus_layout_found": true, "missing_buses": [], "renderer_gl_compat": true}`
+- **METRICS:** `{"gd_files": 489, "export_excluded_scripts": 174, "security_files": 9, "hmac_detected": true, "wallet_shop_files": 0, "teardown_warnings": 0, "bus_layout_found": true, "missing_buses": [], "renderer_gl_compat": true}`
 
 | Block | Name | Score | Status | Errors | Warnings |
 |---:|---|---:|---|---:|---:|

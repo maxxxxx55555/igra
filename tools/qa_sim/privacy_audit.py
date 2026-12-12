@@ -24,7 +24,7 @@ PATTERNS = {
     "ads": r"(?i:AppLovin|AdService|AdMob|CrazyGames|com\.google\.android\.gms\.ads|com\.google\.android\.gms\.permission\.AD_ID|play-services-ads|user-messaging-platform)",
     "local connection": r"AndroidRuntime|IP\.get_local_interfaces|JavaScriptBridge",
     "integrity": r"play_integrity|PlayIntegrity",
-    "billing": r"PlayStoreBilling|BillingService|com\.android\.billingclient|com\.android\.vending\.BILLING|billing:7\.1\.1|android/billing/",
+    "billing": r"PlayStoreBilling|BillingService|com\.android\.billingclient|com\.android\.vending\.BILLING|billing:8\.\d+\.\d+|android/billing/",
     "platform": r"OS\.shell_open|OS\.execute|JavaClassWrapper",
 }
 # (kind, file, status, reason)
@@ -41,8 +41,9 @@ ROWS = [
     ("ads", "android/rewarded/manifest-entries.xml", "BUILD-TIME", "registers the app ID and bridge, delays measurement and removes AD_ID"),
     ("ads", "android/rewarded/dependencies.gradle", "BUILD-TIME", "pins the Google Mobile Ads and consent libraries packaged into both Android exports"),
     ("url", "android/build/build.gradle", "BUILD-TIME", "the repositories the Gradle build downloads its libraries from; not part of the running game"),
-    ("billing", "android/billing/PlayStoreBilling.java", "PLAYER-INITIATED", "Google Play Billing v7 bridge: launched only from a player tap in the optional support terminal; purchases are acknowledged after the HMAC vault commit"),
-    ("billing", "android/rewarded/dependencies.gradle", "BUILD-TIME", "pins the Play Billing 7.1.1 library into both Android exports"),
+    ("billing", "android/billing/PlayStoreBilling.java", "PLAYER-INITIATED", "Google Play Billing v8 bridge: launched only from a player tap in the optional support terminal; purchases are acknowledged after the HMAC vault commit"),
+    ("billing", "android/billing/dependencies.gradle", "BUILD-TIME", "pins the Play Billing 8.3.0 library into both Android exports"),
+    ("billing", "android/rewarded/dependencies.gradle", "BUILD-TIME", "declares the rewarded ad SDK dependencies; Billing 8.3.0 pin is stripped in favor of android/billing/dependencies.gradle"),
     ("billing", "android/rewarded/manifest-entries.xml", "BUILD-TIME", "declares com.android.vending.BILLING and registers the PlayStoreBilling plugin metadata"),
     ("billing", "export_presets.cfg", "BUILD-TIME", "ships the monetization config in the PCK and excludes raw Android Java sources"),
     ("billing", "project.godot", "BUILD-TIME", "registers the BillingService autoload; it opens no connection by itself"),
