@@ -19,16 +19,27 @@ func _on_body_entered(body: Node3D) -> void:
 		_trigger()
 
 func _trigger() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	_triggered = true
 	await get_tree().create_timer(trigger_delay).timeout
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
 	for body in get_overlapping_bodies():
-		if body.has_method("take_damage"):
+		if is_instance_valid(body) and not body.is_queued_for_deletion() and body.has_method("take_damage"):
 			body.take_damage(damage)
+			# Damage can synchronously unload the district.
+			if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+				return
 	_visual_trigger()
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
 	if is_mine:
 		queue_free()
 		return
 	await get_tree().create_timer(reset_time).timeout
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
 	_reset()
 
 func _visual_trigger() -> void:

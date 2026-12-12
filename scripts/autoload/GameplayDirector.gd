@@ -51,6 +51,9 @@ var _vault: Node
 var _entry: Vector3
 var _has_entry: bool = false
 var _last_scene: Node
+var _district_id: StringName = &""
+var _district_cold := 1.0
+var _shelters: Array[Node] = []
 var _repair_running: bool = false
 var _repair_wait: float = 0.0
 var _spark_time: float = 0.0
@@ -89,6 +92,10 @@ func _initialize_district() -> void:
 	load_progress()
 
 
+func _live_anchor(node: Node3D) -> bool:
+	return is_instance_valid(node) and node.is_inside_tree() and not node.is_queued_for_deletion()
+
+
 func _player() -> Node3D:
 	if not player_path.is_empty():
 		var explicit: Node3D = get_node_or_null(player_path) as Node3D
@@ -113,8 +120,20 @@ func _physics_process(delta: float) -> void:
 	if actor == null:
 		_fog_tick(delta)
 		return
-	if not _has_entry or _last_scene != get_tree().current_scene:
-		_last_scene = get_tree().current_scene
+	var scene := get_tree().current_scene
+	var district := StringName(DistrictManager.current_district)
+	if not _has_entry or _last_scene != scene or _district_id != district:
+		if _last_scene != scene or _district_id != district:
+			_remove_core()
+			_use_projection = false
+			_unreachable_time = 0.0
+			_fog_lamp_cache_timer = 0.0
+			_lamp_baselines.clear()
+			if _last_scene != scene:
+				_flash_baselines.clear()
+		_last_scene = scene
+		_district_id = district
+		_district_cold = float(DistrictArchitect11.blueprint(district).cold_mult)
 		_entry = actor.global_position
 		_has_entry = true
 		_repair_running = false
@@ -134,7 +153,7 @@ func _physics_process(delta: float) -> void:
 		Objective.STEALTH_DARKNESS:
 			_dark_time += delta
 			var exit_node: Node3D = get_tree().get_first_node_in_group(&"darkness_exit") as Node3D
-			if (exit_node != null and actor.global_position.distance_to(exit_node.global_position) <= reach) or _dark_time >= 75.0:
+			if (_live_anchor(exit_node) and actor.global_position.distance_squared_to(exit_node.global_position) <= reach * reach) or _dark_time >= 75.0:
 				enter_boss_arena()
 		Objective.BOSS_ARCHITECT:
 			_ensure_core(actor)
@@ -153,14 +172,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _station_position() -> Vector3:
 	var station: Node3D = get_tree().get_first_node_in_group(&"substation") as Node3D
-	if station == null:
+	if not _live_anchor(station):
 		return _entry
 	# A blocked or unloaded substation can also be serviced at district entry.
 	var actor: Node3D = _player()
 	if _repair_wait >= 60.0 and actor != null and actor.global_position.distance_to(_entry) <= reach:
 		return _entry
 	var panel: Node3D = station.get_node_or_null(^"RepairPoint") as Node3D
-	return panel.global_position if panel != null else station.global_position
+	return panel.global_position if _live_anchor(panel) else station.global_position
 
 
 func _facing_panel(actor: Node3D) -> bool:
@@ -306,6 +325,8 @@ func _has_placed_fuse(slot: int) -> bool:
 
 
 func _refresh_fuses() -> void:
+	if not get_tree().has_group(&"fuse_pickup"):
+		return
 	for node: Node in get_tree().get_nodes_in_group(&"fuse_pickup"):
 		var item: Node3D = node as Node3D
 		var slot: int = _slot(node)
@@ -326,18 +347,14 @@ func _refresh_fuses() -> void:
 
 func _refresh_scene() -> void:
 	_refresh_fuses()
+	# Group queries return a new Array, even for an empty district.
+	if get_tree().has_group(&"shelter"):
+		_shelters = get_tree().get_nodes_in_group(&"shelter")
+	else:
+		_shelters.clear()
 	var dim: bool = objective == Objective.STEALTH_DARKNESS or objective == Objective.BOSS_ARCHITECT
-	for node: Node in get_tree().get_nodes_in_group(&"streetlamp"):
-		var lamp: Light3D = node as Light3D
-		if lamp != null:
-			var id: int = lamp.get_instance_id()
-			if dim:
-				if not _lamp_baselines.has(id):
-					_lamp_baselines[id] = lamp.light_energy
-				lamp.light_energy = float(_lamp_baselines[id]) * 0.8
-			elif _lamp_baselines.has(id):
-				lamp.light_energy = float(_lamp_baselines[id])
-				_lamp_baselines.erase(id)
+	if get_tree().has_group(&"streetlamp"):
+		_refresh_lamps(dim)
 	var flash: SpotLight3D = _flashlight()
 	if flash != null:
 		var id: int = flash.get_instance_id()
@@ -350,18 +367,34 @@ func _refresh_scene() -> void:
 			_flash_baselines.erase(id)
 
 
+func _refresh_lamps(dim: bool) -> void:
+	for node: Node in get_tree().get_nodes_in_group(&"streetlamp"):
+		var lamp: Light3D = node as Light3D
+		if lamp != null:
+			var id: int = lamp.get_instance_id()
+			if dim:
+				if not _lamp_baselines.has(id):
+					_lamp_baselines[id] = lamp.light_energy
+				lamp.light_energy = float(_lamp_baselines[id]) * 0.8
+			elif _lamp_baselines.has(id):
+				lamp.light_energy = float(_lamp_baselines[id])
+				_lamp_baselines.erase(id)
+
+
 func _tick_survival(actor: Node3D, delta: float) -> void:
 	var flash: SpotLight3D = _flashlight()
 	var lit: bool = flash != null and flash.is_visible_in_tree() and flash.light_energy > 0.0
 	var sheltered: bool = bool(actor.get_meta("inside_district_building", false))
-	for node: Node in get_tree().get_nodes_in_group(&"shelter"):
-		var heat: Node3D = node as Node3D
-		if heat != null and actor.global_position.distance_squared_to(heat.global_position) <= 25.0:
+	for node: Node in _shelters:
+		if not is_instance_valid(node):
+			continue
+		var heat := node as Node3D
+		if _live_anchor(heat) and actor.global_position.distance_squared_to(heat.global_position) <= 25.0:
 			sheltered = true
 			break
 	var difficulty: float = difficulty_multiplier()
 	battery = clampf(battery + delta * (-0.42 * difficulty if lit else 1.25), 0.0, 100.0)
-	warmth = clampf(warmth + delta * (2.4 if sheltered else -0.085 * difficulty * clampf(tension_cold_mult * float(DistrictArchitect11.blueprint(StringName(DistrictManager.current_district)).cold_mult), 0.5, 2.0)), 0.0, 100.0)
+	warmth = clampf(warmth + delta * (2.4 if sheltered else -0.085 * difficulty * clampf(tension_cold_mult * _district_cold, 0.5, 2.0)), 0.0, 100.0)
 	if lit and battery <= 0.0:
 		flash.visible = false
 		_spent_lamp = flash
@@ -377,14 +410,14 @@ func _tick_survival(actor: Node3D, delta: float) -> void:
 
 func _ensure_core(actor: Node3D) -> void:
 	var boss: Node3D = get_tree().get_first_node_in_group(&"architect") as Node3D
-	if boss == null or _use_projection:
-		if not is_instance_valid(_fallback_architect):
+	if not _live_anchor(boss) or _use_projection:
+		if not _live_anchor(_fallback_architect):
 			_fallback_architect = Node3D.new()
 			_fallback_architect.name = &"EmergencyArchitect"
 			add_child(_fallback_architect)
 			_fallback_architect.global_position = actor.global_position - actor.global_transform.basis.z.normalized() * 2.5
 		boss = _fallback_architect
-	if is_instance_valid(_core) and _core.get_parent() == boss:
+	if _live_anchor(_core) and _core.get_parent() == boss:
 		return
 	_remove_core(false)
 	_core = Area3D.new()
@@ -645,6 +678,9 @@ var _fog_marker_targets: Dictionary[int, int] = {}
 var _fog_lights: Array[Light3D] = []
 var _fog_lamp_cache: Array[Light3D] = []
 var _fog_lamp_cache_timer: float = 0.0
+var _fog_marker_ids: Array[int] = []
+var _fog_ray := PhysicsRayQueryParameters3D.new()
+var _fog_exclusions: Array[RID] = []
 var _fog_scene_id: int = -1
 var _fog_world_id: int = 0
 var _fog_ray_budget: int = 0
@@ -723,16 +759,23 @@ func _fog_tick(delta: float) -> void:
 		if is_instance_valid(torch):
 			_fog_add_light(torch)
 		_fog_lamp_cache_timer -= delta
-		if _fog_lamp_cache_timer <= 0.0 or _fog_lamp_cache.is_empty():
+		if _fog_lamp_cache_timer <= 0.0 or (_fog_lamp_cache.is_empty() and get_tree().has_group(&"streetlamp")):
 			_fog_lamp_cache_timer = 1.0
 			_fog_lamp_cache.clear()
-			for lamp: Node in get_tree().get_nodes_in_group(&"streetlamp"):
-				if lamp is Light3D:
-					_fog_lamp_cache.append(lamp as Light3D)
+			if get_tree().has_group(&"streetlamp"):
+				for lamp: Node in get_tree().get_nodes_in_group(&"streetlamp"):
+					if lamp is Light3D:
+						_fog_lamp_cache.append(lamp as Light3D)
 		for lamp: Light3D in _fog_lamp_cache:
 			if is_instance_valid(lamp):
 				_fog_add_light(lamp)
-	for id: int in _fog_marker_targets.keys():
+	# A visibility callback may unregister an icon synchronously.
+	_fog_marker_ids.clear()
+	for id: int in _fog_marker_targets:
+		_fog_marker_ids.append(id)
+	for id: int in _fog_marker_ids:
+		if not _fog_marker_targets.has(id):
+			continue
 		var icon := instance_from_id(id) as CanvasItem
 		var target := instance_from_id(_fog_marker_targets[id]) as Node3D
 		if icon == null or target == null:
@@ -784,20 +827,23 @@ func _fog_direct_light(point: Vector3, target: Node3D = null) -> bool:
 				continue
 		if distance_squared <= 0.000001:
 			return true
-		var excluded: Array[RID] = []
-		var owner_node: Node = light.get_parent()
-		while owner_node != null:
-			if owner_node is CollisionObject3D:
-				excluded.append((owner_node as CollisionObject3D).get_rid())
-				break
-			owner_node = owner_node.get_parent()
 		if target == null:
 			if _fog_ray_budget <= 0:
 				return false
 			_fog_ray_budget -= 1
-		var query := PhysicsRayQueryParameters3D.create(light.global_position, point, fog_occluder_mask, excluded)
-		query.hit_from_inside = true
-		var hit: Dictionary = light.get_world_3d().direct_space_state.intersect_ray(query)
+		_fog_exclusions.clear()
+		var owner_node: Node = light.get_parent()
+		while owner_node != null:
+			if owner_node is CollisionObject3D:
+				_fog_exclusions.append((owner_node as CollisionObject3D).get_rid())
+				break
+			owner_node = owner_node.get_parent()
+		_fog_ray.from = light.global_position
+		_fog_ray.to = point
+		_fog_ray.collision_mask = fog_occluder_mask
+		_fog_ray.exclude = _fog_exclusions
+		_fog_ray.hit_from_inside = true
+		var hit := light.get_world_3d().direct_space_state.intersect_ray(_fog_ray)
 		if hit.is_empty():
 			return true
 		var surface: Vector3 = hit["position"]
@@ -813,17 +859,18 @@ func update_fog_of_war() -> void:
 	_fog_init_map()
 	var _tier: int = int(SettingsManager.get_setting("graphics_tier", 1)) if SettingsManager != null else 1
 	_fog_ray_budget = 36 if _tier >= 2 else 24
-	for path_node: Node in get_tree().get_nodes_in_group(&"map_outline"):
-		var path := path_node as Path3D
-		if path == null or path.curve == null or path.get_world_3d() != _fog_world or _fog_paths.has(path.get_instance_id()):
-			continue
-		var points: PackedVector3Array = path.curve.get_baked_points()
-		for i: int in range(points.size()):
-			points[i] = path.to_global(points[i])
-		register_map_outline(points)
-		_fog_paths[path.get_instance_id()] = true
+	if get_tree().has_group(&"map_outline"):
+		for path_node: Node in get_tree().get_nodes_in_group(&"map_outline"):
+			var path := path_node as Path3D
+			if path == null or path.curve == null or path.get_world_3d() != _fog_world or _fog_paths.has(path.get_instance_id()):
+				continue
+			var points: PackedVector3Array = path.curve.get_baked_points()
+			for i: int in range(points.size()):
+				points[i] = path.to_global(points[i])
+			register_map_outline(points)
+			_fog_paths[path.get_instance_id()] = true
 	var observer: Node3D = _player()
-	if is_instance_valid(observer) and observer.is_inside_tree() and not _fog_lights.is_empty():
+	if not _fog_samples.is_empty() and is_instance_valid(observer) and observer.is_inside_tree() and not _fog_lights.is_empty():
 		var center := fog_world_to_pixel(observer.global_position)
 		var radius := ceili(fog_observer_radius / fog_meters_per_pixel)
 		var scan := Rect2i(center - Vector2i(radius, radius), Vector2i.ONE * (2 * radius + 1))

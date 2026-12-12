@@ -4,6 +4,7 @@ extends Node
 ## base_monster.gd wires it as _telegraph.warn(_deal_damage); tools/qa_sim/telegraph_audit.py holds every hit to it.
 
 const WARN_DURATION: float = 0.4
+const BLIND_SIDE_SEC := 0.65
 
 ## The ember of the style guide (danger only), not a neon red.
 @export var flash_color: Color = Color("#b4452f")
@@ -28,12 +29,20 @@ var _active_mat: StandardMaterial3D
 var _previous_mat: Material
 
 func warn(attack_callback: Callable) -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or is_queued_for_deletion() or not attack_callback.is_valid():
 		return
 	cancel_flash()
-	cue()
+	var host := get_parent() as Node3D
+	var cam := get_viewport().get_camera_3d()
+	# Off-camera and invisible attackers give the player another quarter
+	# second to turn or duck. A short tactile tell survives a saturated mix.
+	var blind_side := host != null and cam != null and (not host.is_visible_in_tree() or not cam.is_position_in_frustum(host.global_position + Vector3.UP))
+	var delay := BLIND_SIDE_SEC if blind_side else WARN_DURATION
+	if blind_side and is_instance_valid(GameManager.player) and GameManager.player.has_method(&"_pulse"):
+		GameManager.player.call(&"_pulse", 22)
+	cue(delay)
 	_attack_tween = create_tween()
-	_attack_tween.tween_interval(WARN_DURATION)
+	_attack_tween.tween_interval(delay)
 	_attack_tween.tween_callback(attack_callback)
 
 ## The sight and the sound of an attack that is about to land, without the attack: the windups of the Crawler, the Hunter and the Brute call it, and warn() is a cue and a callback.

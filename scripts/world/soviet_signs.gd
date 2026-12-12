@@ -72,7 +72,7 @@ static func _clear(spots: Array[Vector2], sign_w: Array[float], at: Vector2, w: 
 
 ## `fronts` are the front faces of the skyline's blocks at the ground (z toward the street) and `widths` their widths; the signs are laid on them from a stream of the district's own.
 static func build(parent: Node3D, district_id: StringName, fronts: Array[Transform3D], widths: Array[float]) -> void:
-	if DisplayServer.get_name() == "headless" or fronts.is_empty():
+	if DisplayServer.get_name() == "headless" or fronts.is_empty() or not is_instance_valid(parent) or not parent.is_inside_tree():
 		return
 	var words: Array[String] = words_of(district_id)
 	var font: Font = ThemeDB.fallback_font
@@ -97,8 +97,16 @@ static func build(parent: Node3D, district_id: StringName, fronts: Array[Transfo
 		fills.append(fill_of(words[i], font))
 	parent.add_child(viewport)
 	await parent.get_tree().process_frame
+	if not is_instance_valid(viewport) or viewport.is_queued_for_deletion():
+		return
+	if not viewport.is_inside_tree() or not is_instance_valid(parent) or parent.is_queued_for_deletion():
+		viewport.queue_free()
+		return
 	await RenderingServer.frame_post_draw
-	if not is_instance_valid(parent):
+	if not is_instance_valid(viewport) or viewport.is_queued_for_deletion():
+		return
+	if not viewport.is_inside_tree() or not is_instance_valid(parent) or parent.is_queued_for_deletion() or viewport.get_parent() != parent:
+		viewport.queue_free()
 		return
 	var image: Image = viewport.get_texture().get_image()
 	viewport.queue_free()

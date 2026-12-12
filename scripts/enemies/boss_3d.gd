@@ -20,11 +20,13 @@ var _beam_timer: float = 0.0
 var _minions: Array[Node] = []
 var _minion_seq: int = 0
 var _hazards: Array[Area3D] = []
+var _landing_ray := PhysicsRayQueryParameters3D.new()
 var _encounter_ended: bool = false
 var _music_started: bool = false
 
 func _init() -> void:
 	monster_id = &"boss"
+	add_to_group(&"architect")
 
 func _ready() -> void:
 	super._ready()
@@ -95,10 +97,8 @@ func _tick_p1(delta: float) -> void:
 		# GAME_AUDIT P1: fired instantly with zero visual/audio cue, often on
 		# the same tick as a teleport-in - reuse the same MonsterTelegraph
 		# warn() every other attack in the base class already goes through.
-		if _telegraph:
+		if is_instance_valid(_telegraph):
 			_telegraph.warn(_throw_energy_ball)
-		else:
-			_throw_energy_ball()
 		var cd: float = attack_cooldown
 		if _is_in_light():
 			cd *= 1.5
@@ -141,10 +141,17 @@ func _tick_p3(delta: float) -> void:
 			attack_timer = attack_cooldown * 0.5  # a swing a second: the rate the old melee set for itself and this phase never read
 			_telegraph.warn(_perform_melee)
 
+func _encounter_scene() -> Node:
+	if _encounter_ended or not is_inside_tree() or is_queued_for_deletion():
+		return null
+	var tree := get_tree()
+	if tree == null or tree.current_scene == null or tree.current_scene.is_queued_for_deletion():
+		return null
+	return tree.current_scene
+
 func _throw_energy_ball() -> void:
-	if _encounter_ended or not _can_deal_damage() or get_tree().current_scene == null:
-		return
-	if not player_ref or not is_instance_valid(player_ref):
+	var scene := _encounter_scene()
+	if scene == null or not _can_strike():
 		return
 	var dir := (player_ref.global_position - global_position).normalized()
 	dir.y = 0.0
@@ -155,25 +162,30 @@ func _throw_energy_ball() -> void:
 	_hazards.append(ball)
 	ball.tree_exiting.connect(_forget_hazard.bind(ball), CONNECT_ONE_SHOT)
 	ball.source = self
-	get_tree().current_scene.add_child(ball)
+	scene.add_child(ball)
 	ball.global_position = global_position + Vector3(0, 1.8, 0)
 
 func _teleport_near_player() -> void:
-	if not player_ref or not is_instance_valid(player_ref):
+	if not is_instance_valid(player_ref) or not player_ref.is_inside_tree() or _player_hiding:
 		return
-	var from: Vector3 = player_ref.global_position
-	var exclude: Array[RID] = [get_rid()]
-	if player_ref is CollisionObject3D:
-		exclude.append((player_ref as CollisionObject3D).get_rid())
 	if not is_inside_tree() or get_world_3d() == null:
 		return
+	var from := player_ref.global_position
 	var space := get_world_3d().direct_space_state
+	var cam := get_viewport().get_camera_3d()
+	_sync_contact_exclusions()
+	_landing_ray.from = from + Vector3.UP
+	_landing_ray.collision_mask = collision_mask
+	_landing_ray.exclude = _contact_excluded
 	var target := Vector3.INF
 	for attempt in 8:  # a wall between the player and the spot (the wall of the district) rules the spot out: a boss that landed outside it could not come back (CORRECTION_LOG 237)
 		var ang := randf() * TAU
 		var spot := from + Vector3(cos(ang), 0.0, sin(ang)) * randf_range(6.0, 12.0)
-		var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP, spot + Vector3.UP, collision_mask, exclude)
-		if not DistrictArchitect11.interior_at(self, spot) and space.intersect_ray(query).is_empty():
+		# Prefer a visible arrival. Retain a full-circle fallback in tight streets.
+		if attempt < 4 and cam != null and not cam.is_position_in_frustum(spot + Vector3.UP):
+			continue
+		_landing_ray.to = spot + Vector3.UP
+		if not DistrictArchitect11.interior_at(self, spot) and space.intersect_ray(_landing_ray).is_empty():
 			target = _teleport_landing(spot)
 			if target.is_finite():
 				break
@@ -184,11 +196,9 @@ func _teleport_near_player() -> void:
 	AudioManager.play_sound_3d(_HIT_SFX, global_position, -6.0)
 
 func _summon_minion() -> void:
-	var alive: Array[Node] = []
-	for m in _minions:
-		if is_instance_valid(m):
-			alive.append(m)
-	_minions = alive
+	for i in range(_minions.size() - 1, -1, -1):
+		if not is_instance_valid(_minions[i]) or _minions[i].is_queued_for_deletion():
+			_minions.remove_at(i)
 	if _minions.size() >= MAX_MINIONS:
 		return
 	_minion_seq += 1
@@ -209,19 +219,21 @@ func _spawn_minion_remote(mname: String, pos: Vector3) -> void:
 
 func _spawn_minion_node(mname: String, pos: Vector3) -> Node:
 	var shadow_scene := preload("res://scenes/enemies/shadow_3d.tscn")
-	if _encounter_ended or not is_inside_tree() or get_tree().current_scene == null:
+	var scene := _encounter_scene()
+	if scene == null:
 		return null
 	var shadow := shadow_scene.instantiate()
 	shadow.name = mname
 	shadow.position = pos
-	get_tree().current_scene.add_child(shadow)
+	scene.add_child(shadow)
 	_minions.append(shadow)
 	return shadow
 
 func _spawn_falling_beam() -> void:
-	if _encounter_ended or not _can_deal_damage() or get_tree().current_scene == null:
+	var scene := _encounter_scene()
+	if scene == null or not _can_deal_damage() or _player_hiding or not is_instance_valid(_telegraph):
 		return
-	if not player_ref or not is_instance_valid(player_ref):
+	if not is_instance_valid(player_ref) or not player_ref.is_inside_tree() or player_ref.is_queued_for_deletion():
 		return
 	_telegraph.cue()
 	var beam := FallingBeam.new(BEAM_DAMAGE)
@@ -229,7 +241,7 @@ func _spawn_falling_beam() -> void:
 	_hazards.append(beam)
 	beam.tree_exiting.connect(_forget_hazard.bind(beam), CONNECT_ONE_SHOT)
 	beam.source = self
-	get_tree().current_scene.add_child(beam)
+	scene.add_child(beam)
 	beam.global_position = player_ref.global_position + Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(-2.0, 2.0))
 	var ring := MeshInstance3D.new()
 	var disc := CylinderMesh.new()
@@ -243,14 +255,14 @@ func _spawn_falling_beam() -> void:
 	glow.emission_energy_multiplier = 1.5
 	disc.material = glow
 	ring.mesh = disc
-	get_tree().current_scene.add_child(ring)
+	scene.add_child(ring)
 	ring.global_position = Vector3(beam.global_position.x, 0.05, beam.global_position.z)
 	beam.tree_exited.connect(ring.queue_free)
 
 func _perform_melee() -> void:
-	if _encounter_ended or not _can_deal_damage() or get_tree().current_scene == null:
+	if _encounter_scene() == null or not _can_strike():
 		return
-	if not _target_clear() or global_position.distance_to(player_ref.global_position) > attack_range + 0.5:
+	if global_position.distance_to(player_ref.global_position) > attack_range + 0.5:
 		return
 	player_ref.take_damage(attack_damage, global_position)
 	EventBus.enemy_attack.emit(attack_damage)
@@ -348,6 +360,12 @@ class EnergyBall:
 	var _speed: float = 14.0
 	var _damage: float = 20.0
 	var _life: float = 5.0
+	var _travel_ray := PhysicsRayQueryParameters3D.new()
+
+	func _ready() -> void:
+		_travel_ray.collision_mask = 1
+		if is_instance_valid(source):
+			_travel_ray.exclude = [source.get_rid()]
 
 	func _init(direction: Vector3, dmg: float) -> void:
 		_dir = direction
@@ -392,9 +410,10 @@ class EnergyBall:
 		if not is_instance_valid(source) or not source.is_inside_tree():
 			queue_free()
 			return
-		var ray := PhysicsRayQueryParameters3D.create(global_position, next, 1, [source.get_rid()])
-		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-		if not hit.is_empty() and not hit.collider.is_in_group("player"):
+		_travel_ray.from = global_position
+		_travel_ray.to = next
+		var hit := get_world_3d().direct_space_state.intersect_ray(_travel_ray)
+		if not hit.is_empty() and (not is_instance_valid(hit.collider) or not hit.collider.is_in_group("player")):
 			queue_free()
 			return
 		global_position = next
@@ -407,7 +426,7 @@ class EnergyBall:
 		if not body.is_in_group("player"):
 			queue_free()
 			return
-		if not is_queued_for_deletion() and is_instance_valid(source) and source._can_deal_damage() and body.is_in_group("player") and body.has_method("take_damage"):
+		if not is_queued_for_deletion() and is_instance_valid(source) and source._can_deal_damage() and not source._player_hiding and body.has_method("take_damage"):
 			body.take_damage(_damage)
 			EventBus.enemy_attack.emit(_damage)
 			queue_free()
@@ -449,7 +468,7 @@ class FallingBeam:
 			if _fall_y <= 0.8:
 				_hit = true
 				for body in get_overlapping_bodies():
-					if not is_queued_for_deletion() and is_instance_valid(source) and source._can_deal_damage() and body.is_in_group("player") and body.has_method("take_damage"):
+					if not is_queued_for_deletion() and is_instance_valid(source) and source._can_deal_damage() and not source._player_hiding and is_instance_valid(body) and body.is_in_group("player") and body.has_method("take_damage"):
 						body.take_damage(_damage)
 						EventBus.enemy_attack.emit(_damage)
 		else:
