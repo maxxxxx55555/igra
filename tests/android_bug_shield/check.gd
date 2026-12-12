@@ -6,6 +6,12 @@ const EngineChecks := preload("res://scripts/tools/rc16/engine_checks.gd")
 const SIZE := Vector2i(1600, 720)
 const SAMPLES := 12
 const CYCLES := 3
+# Hold shared resources across scene swaps and district rebuilds.
+const VISUAL_QUALITY := preload("res://assets/config/visual_quality.tres")
+const GAME := preload("res://scenes/main_3d.tscn")
+const MENU := preload("res://scenes/ui/main_menu.tscn")
+const DIFFICULTY := preload("res://scenes/ui/difficulty_screen.tscn")
+var _textures: Array[Texture2D] = []
 var _tree: SceneTree
 var _spy := EngineChecks.Spy.new()
 var _touch := Touch.new()
@@ -99,8 +105,16 @@ func _run() -> void:
 		await _finish()
 		return
 	await _sample(&"power_station")
+	# frame_post_draw can run while the last frame's finished tweens
+	# are still valid. Deliver lifecycle events at the next frame boundary.
+	await _tree.process_frame
+	# Keep the requested VSync mode. The gameplay FPS cap is unnecessary
+	# for layout work after both live district samples are complete.
+	var cap := Engine.max_fps
+	Engine.max_fps = 0
 	for cycle in CYCLES:
 		await _cycle(cycle)
+	Engine.max_fps = cap
 	await _finish()
 
 func _wait(path: String, district: StringName = &"") -> bool:
@@ -127,9 +141,18 @@ func _press(screen: Node, button: String) -> bool:
 
 func _inspect(screen: Control, label: String, expand_codex: bool = false) -> void:
 	_screens += 1
-	for lang in ["ru", "en"]:
+	# Inspect the existing layout first. A language change rebuilds even
+	# hidden screens, so switching twice per visit wastes a full rebuild.
+	var first := "en" if LocalizationManager.current_lang == "en" else "ru"
+	for lang in [first, "en" if first == "ru" else "ru"]:
 		LocalizationManager.set_language(lang, false)
-		await _tree.process_frame
+		# The first layout only needs the deferred Container sort. A locale
+		# rebuild also needs the frame boundary to retire queued controls.
+		# Inventory fits its scaled canvas on resize at the frame boundary.
+		if lang == first and label != "inventory":
+			await _tree.create_timer(0.0).timeout
+		else:
+			await _tree.process_frame
 		_require(LocalizationManager.current_lang == lang, label + " locale")
 		await _touch.inspect(screen, label + "/" + lang)
 		# Every cycle opens and checks Journal. Also exercise all seven
@@ -173,6 +196,8 @@ func _inspect(screen: Control, label: String, expand_codex: bool = false) -> voi
 					_require(false, "settings disappeared during tab switch")
 					break
 				await _touch.inspect(tabs.get_tab_control(i), "settings%d/%s" % [i, lang])
+			if is_instance_valid(tabs):
+				tabs.current_tab = 0
 
 func _released(label: String) -> void:
 	_require(not _tree.paused and GameManager.is_playing() and not UIManager.is_hud_blocked(),
@@ -194,15 +219,6 @@ func _cycle(index: int) -> void:
 	UIManager.back()
 	_released("Pause")
 	await _shop()
-	for id in [&"settings", &"journal", &"workbench"]:
-		UIManager.open(id)
-		var actual: StringName = &"codex" if id == &"journal" else id
-		var screen := UIManager._cache.get(actual) as Control
-		await _inspect(screen, id, index == CYCLES - 1)
-		if id == &"journal":
-			_require(is_instance_valid(screen) and screen.call("current_tab") == &"journal", "journal tab")
-		UIManager.back()
-		_released(id)
 	for scenario in ["inventory", "map", "map_district"]:
 		if not is_instance_valid(_tree) or not is_inside_tree():
 			return
@@ -215,6 +231,16 @@ func _cycle(index: int) -> void:
 		_require(Mapping.verify(_tree, scenario), "ShotTool mapping: " + scenario)
 		UIManager.back()
 		_released(scenario)
+	# Leave lazy Codex pages until the other overlays have been checked.
+	for id in [&"workbench", &"settings", &"journal"]:
+		UIManager.open(id)
+		var actual: StringName = &"codex" if id == &"journal" else id
+		var screen := UIManager._cache.get(actual) as Control
+		await _inspect(screen, id, index == CYCLES - 1)
+		if id == &"journal":
+			_require(is_instance_valid(screen) and screen.call("current_tab") == &"journal", "journal tab")
+		UIManager.back()
+		_released(id)
 	await _onboarding()
 	GameManager.trigger_death()
 	await _inspect(UIManager._cache.get(&"death"), "Death")
@@ -268,6 +294,7 @@ func _check_assets() -> void:
 	for file in names:
 		var texture := ResourceLoader.load("res://assets/textures/%s.webp" % file) as Texture2D
 		if _require(texture != null and texture.get_width() > 0 and texture.get_height() > 0, file):
+			_textures.append(texture)
 			valid += 1
 	_require(valid == 16, "texture count")
 	print("BUG_SHIELD textures=%d/16" % valid)
@@ -328,6 +355,7 @@ func _sample(district: StringName) -> void:
 	if not headless:
 		_require(RenderingServer.get_current_rendering_method() == &"gl_compatibility", "wrong renderer")
 		_require(peak_draws > 0 and peak_draws <= 125, "%s draws=%d" % [district, peak_draws])
+		print("BUG_SHIELD vsync_mode=", DisplayServer.window_get_vsync_mode())
 		times.sort()
 		metrics = "draws=%d fps=%.1f p95_ms=%.2f" % [peak_draws, 1000.0 * SAMPLES / times.reduce(func(a: float, b: float) -> float: return a + b), times[ceili(SAMPLES * 0.95) - 1]]
 	print("BUG_SHIELD %s lights=%d materials=%d %s" % [district, peak_lights, materials, metrics])
@@ -342,7 +370,8 @@ func _finish() -> void:
 	for problem: String in _touch.errors:
 		_require(false, problem + " " + str(_touch.errors[problem]))
 	var elapsed := Time.get_ticks_msec() - _start
-	_require(elapsed < 45000, "elapsed_ms=%d" % elapsed)
+	_require(_screens == 39, "screen count=%d" % _screens)
+	_require(elapsed < 30000, "elapsed_ms=%d" % elapsed)
 	OS.remove_logger(_spy)
 	_require(_spy.seen.is_empty(), "engine errors: %s" % [_spy.seen.slice(0, 5)])
 	print("BUG_SHIELD DONE screens=%d controls=%d labels=%d touch_or_text=%d errors=%d orphan_delta=%d elapsed_ms=%d fails=%d" % [

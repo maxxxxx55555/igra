@@ -15,10 +15,46 @@ const DEFAULT_DELAY := 10.0
 ## которое иначе руками не собрать в headless-запуске.
 const SCENARIOS: PackedStringArray = ["street", "lit", "inventory", "combat", "shop", "shop_patron", "map", "map_district", "settings", "settings_graphics", "flash_on", "flash_off", "onboarding"]
 
+## --shot-locale=ru|en and --shot-out-dir=... override their TLS_SHOT_* variables.
+static func _option(flag: String, env: String) -> String:
+	for arg in OS.get_cmdline_args() + OS.get_cmdline_user_args():
+		if arg.begins_with(flag + "="):
+			return _arg_value(arg, "").strip_edges()
+	return OS.get_environment(env).strip_edges()
+
+static func apply_locale(fallback: String = "") -> bool:
+	var locale := _option("--shot-locale", "TLS_SHOT_LOCALE").to_lower()
+	if locale.is_empty():
+		locale = fallback
+	if locale.is_empty():
+		return true
+	if locale not in ["ru", "en"]:
+		printerr("SHOT_FAIL: expected ru or en, got ", locale)
+		return false
+	LocalizationManager.set_language(locale, false)
+	TranslationServer.set_locale(locale)
+	return LocalizationManager.current_lang == locale
+
+static func output_dir() -> String:
+	return _option("--shot-out-dir", "TLS_SHOT_OUT_DIR").replace("\\", "/")
+
+static func prepare_dir(path: String) -> bool:
+	var err := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path))
+	if err != OK:
+		printerr("SHOT_FAIL: ", path, " ", error_string(err))
+	return err == OK
+
 func _ready() -> void:
 	for a in OS.get_cmdline_args():
 		if a == "--shot" or a.begins_with("--shot="):
-			_run(_arg_value(a, DEFAULT_PATH), _delay())
+			var path := _arg_value(a, DEFAULT_PATH)
+			var directory := output_dir()
+			if not apply_locale() or (not directory.is_empty() and not prepare_dir(directory)):
+				get_tree().quit(1)
+				return
+			if not directory.is_empty():
+				path = directory.path_join(path.get_file())
+			_run(path, _delay())
 			return
 
 func _delay() -> float:
