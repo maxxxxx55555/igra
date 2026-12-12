@@ -413,8 +413,26 @@ def save_state(state: dict) -> None:
     write_json_atomic(STATE_FILE, state)
 
 
+KIT_SCRIPT = Path(__file__).with_name("Build-PlayStoreMarketingKitV2.ps1")
+
+
+def build_marketing_kit() -> str:
+    shell = shutil.which("powershell") or shutil.which("pwsh")
+    if not shell:
+        raise ValueError("PowerShell is required for the marketing kit")
+    result = subprocess.run(
+        [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(KIT_SCRIPT),
+         "-Python", sys.executable], cwd=ROOT, capture_output=True, text=True, errors="replace")
+    if result.returncode:
+        raise ValueError(result.stderr[-1500:] or f"PowerShell exit {result.returncode}")
+    return result.stdout.strip()
+
+
 def headless_self_test() -> int:
     result: Dict[str, object] = {}
+    result["marketing_kit"] = (KIT_SCRIPT.is_file() and
+                               KIT_SCRIPT.with_name("compose_store_kit_v2.py").is_file() and
+                               all(KIT_SCRIPT.name in _web_page(k, {}) for k in TEXT))
     result["demo_ids_ok"] = not validate_ids(DEMO_APP, DEMO_UNIT, False)
     result["live_ids_ok"] = not validate_ids("ca-app-pub-1234567890123456~1234567890",
                                              "ca-app-pub-1234567890123456/1234567890", True)
@@ -519,6 +537,7 @@ def build_gui() -> None:
         launch.configure(text=TEXT[lang]["launch"])
         hint.configure(text=TEXT[lang]["hint"])
         payout.configure(text="1 · "+TEXT[lang]["payout"])
+        ads_button.configure(text=TEXT[lang]["copy_ads"])
         live_button.configure(text=TEXT[lang]["live_apply"])
         build_button.configure(text=TEXT[lang]["build"])
         emit("[lang] " + lang)
@@ -555,7 +574,8 @@ def build_gui() -> None:
                    command=lambda url=URLS[key]: webbrowser.open(url)).pack(fill="x")
     hint = ttk.Label(launch, text=TEXT[lang]["hint"], wraplength=425)
     hint.pack(anchor="w")
-    ttk.Button(launch, text=TEXT[lang]["copy_ads"], command=copy_ads).pack(fill="x", pady=3)
+    ads_button = ttk.Button(launch, text=TEXT[lang]["copy_ads"], command=copy_ads)
+    ads_button.pack(fill="x", pady=3)
     ttk.Label(extra, text=TEXT[lang]["progress"], font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(12, 4))
     checked = set(state.get("checks", []))
     variables: List[tk.BooleanVar] = []
@@ -670,6 +690,24 @@ def build_gui() -> None:
 
     builds = ThreadPoolExecutor(max_workers=1)
 
+    def finish_kit(job):
+        if not job.done():
+            root.after(250, finish_kit, job)
+            return
+        kit_button.configure(state="normal")
+        try:
+            emit(job.result())
+        except Exception as exc:
+            emit(f"[FAIL] {exc}")
+
+    def start_kit():
+        kit_button.configure(state="disabled")
+        emit(KIT_SCRIPT.name)
+        finish_kit(builds.submit(build_marketing_kit))
+
+    kit_button = ttk.Button(extra, text=KIT_SCRIPT.name, command=start_kit)
+    kit_button.pack(fill="x", pady=4)
+
     def finish_build(job):
         if not job.done():
             root.after(250, finish_build, job)
@@ -750,6 +788,7 @@ footer{{text-align:center;color:var(--muted);padding:18px;font-size:12px}}
 <section><h2>{log}</h2><pre id="log">Ready. Local-only console on 127.0.0.1.</pre></section>
 <section><h2>{reg}</h2><div id="checks">{checks}</div>
 <p><a href="{play}" target="_blank">{play_l}</a> &nbsp; <a href="{admob}" target="_blank">{admob_l}</a> &nbsp; <a href="{privacy}" target="_blank">{privacy_l}</a></p>
+<button onclick="post('kit')">{kit_script}</button>
 <button onclick="copyText(skuText)">{copy_skus}</button><button onclick="copyText(safetyText)">{copy_safety}</button>
 </section></div></div></main><footer>The Last Streetlight v2.0.0 &middot; com.maxsimkasky.laststreetlight &middot; local-only</footer>
 <script>
@@ -771,7 +810,7 @@ function liveApply(){{
 }}
 document.querySelectorAll('input[data-i]').forEach(c=>c.addEventListener('change',()=>fetch('/api',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{action:'check',i:Number(c.dataset.i),done:c.checked}})}})));
 </script></body></html>""".format(
-        lang=lang, title=t["title"], coal=COLOR["coal"], slate=COLOR["slate"], elev=COLOR["slate_elevated"],
+        kit_script=KIT_SCRIPT.name, lang=lang, title=t["title"], coal=COLOR["coal"], slate=COLOR["slate"], elev=COLOR["slate_elevated"],
         border=COLOR["border"], brass=COLOR["brass"], tungsten=COLOR["tungsten"], ink=COLOR["ink"], muted=COLOR["muted"],
         reg=t["reg"], ids=t["ids"], sign=t["sign"], log=t["log"], play=URLS["play"], admob=URLS["admob"], privacy=URLS["privacy"],
         play_l=TEXT[lang]["play"], admob_l=TEXT[lang]["admob"], privacy_l=TEXT[lang]["privacy"],
@@ -841,6 +880,8 @@ def build_web_gui() -> None:
                         errs, message = rebuild(appid, unitid, live)
                         message = message or "Gradle template rebuilt"
                     out = {"ok": not errs, "message": "; ".join(errs) if errs else message}
+                elif action == "kit":
+                    out = {"ok": True, "message": build_marketing_kit()}
                 elif action == "check":
                     checks = set(state.setdefault("checks", []))
                     i = int(req.get("i", -1))
