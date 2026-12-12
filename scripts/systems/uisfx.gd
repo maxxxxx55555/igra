@@ -100,9 +100,7 @@ func _play_ui_sting(sound: String) -> void:
 	p.bus = &"UI"
 	p.volume_db = float(_UI_GAIN_DB.get(sound, _UI_GAIN_DEFAULT_DB))
 	p.stream = load(path)
-	add_child(p)
-	p.play()
-	p.finished.connect(p.queue_free)
+	_start_voice(p)
 
 ## Every button answers a press with a click and pulse; hover feedback is visual, and a tab change clicks.
 ## A node is looked at one frame after it enters the tree, when its own screen has wired what it wants: a button that already has the click is left
@@ -190,9 +188,7 @@ func _play_canon(file: String, volume_db: float, pitch: float) -> void:
 	p.volume_db = volume_db
 	p.pitch_scale = pitch
 	p.stream = stream
-	add_child(p)
-	p.play()
-	p.finished.connect(p.queue_free)
+	_start_voice(p)
 
 func play_craft(file: String, bus: StringName, volume_db: float, pitch: float = 1.0) -> void:
 	if not _can_play():
@@ -208,9 +204,7 @@ func play_craft(file: String, bus: StringName, volume_db: float, pitch: float = 
 	p.volume_db = volume_db
 	p.pitch_scale = pitch
 	p.stream = stream
-	add_child(p)
-	p.play()
-	p.finished.connect(p.queue_free)
+	_start_voice(p)
 
 ## docs/GAMEFEEL_SPEC.md UI press micro-scale; _wire gives it to every button.
 const PRESS_SCALE: float = 0.95
@@ -256,9 +250,7 @@ func _play(file: String, fallback_freq: float, fallback_dur: float) -> void:
 		var p := AudioStreamPlayer.new()
 		p.bus = &"UI"
 		p.stream = load(path)
-		add_child(p)
-		p.play()
-		p.finished.connect(p.queue_free)
+		_start_voice(p)
 	else:
 		_beep(fallback_freq, fallback_dur)
 
@@ -281,9 +273,17 @@ func _beep(freq: float, dur: float) -> void:
 	var p := AudioStreamPlayer.new()
 	p.bus = &"UI"
 	p.stream = stream
+	_start_voice(p)
+
+func _start_voice(p: AudioStreamPlayer) -> void:
+	if p.stream == null or not is_inside_tree():
+		p.free()
+		return
 	add_child(p)
+	p.finished.connect(p.queue_free, CONNECT_ONE_SHOT)
 	p.play()
-	p.finished.connect(p.queue_free)
+	if not p.playing:
+		p.queue_free()
 
 func _can_play() -> bool:
 	var music := get_node_or_null("/root/MusicManager")

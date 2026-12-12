@@ -1,6 +1,5 @@
 extends Node
-## Ducking (docs/AUDIO_CONSISTENCY.md): when a cue the player must hear arrives (a boss roar or a new phase, a broadcast, the final night, the
-## ending), the Music and Ambient buses drop 12 dB for 2 s: down in 0.15 s, held, back in 0.6 s. An Amplify effect on each bus does it, so the
+## Ducking (docs/AUDIO_CONSISTENCY.md): when a cue the player must hear arrives (a boss roar or a new phase, a broadcast), the Music and Ambient buses drop 12 dB for 2 s: down in 0.15 s, held, back in 0.6 s. An Amplify effect on each bus does it, so the
 ## volume sliders keep their own say. A second cue inside the hold starts the dip again from where it is.
 ## A sting (an achievement, a quest, a secret, a restored district, a boss down) dips them 6 dB for 1.2 s (docs/AUDIO_COVERAGE.md, the mood matrix: stings and dialogue duck the music); it never lifts a deeper dip that is still held.
 
@@ -28,11 +27,12 @@ func _ready() -> void:
 		_amps.append(amp)
 	EventBus.boss_spawned.connect(duck)
 	EventBus.boss_phase_changed.connect(func(_phase: int) -> void: duck())
-	EventBus.final_night_started.connect(duck)
-	EventBus.game_won.connect(duck)
+	EventBus.final_night_started.connect(_sting)
+	EventBus.game_won.connect(_sting)
 	EventBus.voice_line.connect(func(_text: String) -> void: duck())
 	EventBus.achievement_unlocked.connect(_sting)
 	EventBus.quest_completed.connect(_sting)
+	EventBus.level_completed.connect(_sting)
 	EventBus.secret_found.connect(_sting)
 	EventBus.streetlight_activated.connect(func(_id: String) -> void: duck(-4.0, 0.75))
 	EventBus.document_unlocked.connect(func(_id: String) -> void: duck(-5.0, 1.2))
@@ -76,7 +76,7 @@ func duck(depth_db: float = DUCK_DB, hold_sec: float = HOLD_SEC) -> void:
 			return
 		_tween.kill()
 	_held_depth = depth_db
-	_tween = create_tween()
+	_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_tween.tween_method(_set_db, _db, depth_db, DOWN_SEC)
 	_tween.tween_interval(hold_sec)
 	_tween.tween_callback(func() -> void: _held_depth = 0.0)
