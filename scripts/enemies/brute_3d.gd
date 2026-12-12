@@ -33,7 +33,10 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _winding_up and ai_state != State.DEAD:
+	if _winding_up and (ai_state != State.CHASE or not _can_strike()):
+		_winding_up = false
+		_telegraph.cancel_flash()
+	if _winding_up:
 		_update_anim(delta)
 		_tick_windup(delta)
 		return
@@ -61,7 +64,7 @@ func _tick_windup(delta: float) -> void:
 		_slam_and_charge()
 
 func _slam_and_charge() -> void:
-	if player_ref and is_instance_valid(player_ref):
+	if _can_strike():
 		var dist := global_position.distance_to(player_ref.global_position)
 		if dist <= attack_range + 0.5:
 			player_ref.take_damage(attack_damage * SLAM_MULT, global_position)

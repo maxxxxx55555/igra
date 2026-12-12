@@ -129,6 +129,13 @@ func _measure(node: Node3D) -> Vector2:
 		var box: AABB = mesh.global_transform * mesh.get_aabb()
 		low = minf(low, box.position.y)
 		reach = maxf(reach, maxf(box.size.x, box.size.z) * 0.5)
+	# Legs are animated MultiMesh instances. Their feet align with the
+	# capsule, not with the moving bottom of the torso's mesh bounds.
+	if node is BaseMonster:
+		var shape := node.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if shape != null and shape.shape is CapsuleShape3D:
+			var capsule := shape.shape as CapsuleShape3D
+			return Vector2(maxf(reach, capsule.radius), shape.position.y - capsule.height * 0.5 + LIFT_M)
 	if low == INF:
 		return Vector2(0.4, LIFT_M)
 	return Vector2(reach, LIFT_M if node.is_in_group(&"pickup") else low - node.global_position.y + LIFT_M)

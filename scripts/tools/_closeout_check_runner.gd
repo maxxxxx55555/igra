@@ -1089,7 +1089,8 @@ func _check_noise_and_pack() -> void:
 func _check_settings_effects() -> void:
 	_playing()
 	var coins_before: int = CoinWallet.get_coins()
-	CoinWallet.coins = 424242
+	CoinWallet.from_dict({"coins": 424242})
+	_ok(CoinWallet.get_coins() == 424242, "Auto-save uses a guarded wallet balance")
 	SettingsManager.set_setting("autosave", false)
 	SaveSystem.autosave()
 	var saved: Dictionary = SaveSystem._read_validated(SaveSystem.SAVE_PATH)
@@ -1098,7 +1099,7 @@ func _check_settings_effects() -> void:
 	SaveSystem.autosave()
 	saved = SaveSystem._read_validated(SaveSystem.SAVE_PATH)
 	_ok(JSON.stringify(saved.get("wallet", {})).contains("424242"), "Auto-save on: the autosave writes")
-	CoinWallet.coins = coins_before
+	CoinWallet.from_dict({"coins": coins_before})
 	var hud := _main.get_node_or_null("HUD")
 	SettingsManager.set_setting("button_size", 1.4)
 	hud._apply_button_size()
@@ -1512,7 +1513,10 @@ func _check_vitals_are_saved() -> void:
 	_player.set("hp", 61.0)
 	_player.set("stamina", 42.0)
 	_player.set("battery", 33.0)
+	var pose: Dictionary = _player.call("checkpoint_pose")
 	SaveSystem.save_all()
+	_player.rotation.y += 0.4
+	_player.set("flashlight_enabled", not pose.beam_on)
 	_player.set("hp", 100.0)
 	_player.set("stamina", 100.0)
 	_player.set("battery", 100.0)
@@ -1522,6 +1526,11 @@ func _check_vitals_are_saved() -> void:
 		"SV2 health, stamina and battery come back from the save (%.0f / %.0f / %.0f)" % [_player.get("hp"), _player.get("stamina"), _player.get("battery")])
 	_ok(SaveSystem._parse_vitals({"hp": NAN, "stamina": 1.0, "battery": 1.0}).is_empty() and SaveSystem._parse_vitals({"hp": "full", "stamina": 1.0, "battery": 1.0}).is_empty() and SaveSystem._parse_vitals(null).is_empty(),
 		"SV2 a block with a non-number, a NaN or no dictionary is dropped")
+	var loaded: Dictionary = _player.call("checkpoint_pose")
+	_ok(absf(angle_difference(float(pose.yaw), float(loaded.yaw))) < 0.001 and is_equal_approx(float(pose.pitch), float(loaded.pitch)) and loaded.beam_on == pose.beam_on and loaded.crouched == pose.crouched,
+		"SV2 Continue restores the camera, flashlight and stance")
+	_ok(SaveSystem._parse_vitals({"hp": 1, "battery": 1, "stamina": 1, "yaw": INF}).is_empty() and SaveSystem._parse_vitals({"hp": 1, "battery": 1, "stamina": 1, "beam_on": "false"}).is_empty(),
+		"SV2 invalid angles and non-boolean switches cannot be applied")
 	var forged: Dictionary = SaveSystem._parse_vitals({"hp": 1e9, "stamina": -4.0, "battery": 5.0})
 	_ok(forged == {"hp": SaveSystem.MAX_VITAL, "stamina": 0.0, "battery": 5.0}, "SV2 a forged number is clamped (%s)" % str(forged))
 	_player.set("hp", 0.0)
@@ -1540,12 +1549,14 @@ func _check_regeneration_waits_for_peace() -> void:
 	_player.set("_iframes", 0.0)
 	_player.set("hp", 50.0)
 	_player.set("_since_hurt", 99.0)
-	await get_tree().create_timer(1.0).timeout
+	# A rendering hitch can consume a whole idle timer but Godot caps
+	# physics catch-up. Measure the same game seconds as the regen ticks.
+	await get_tree().create_timer(1.0, false, true).timeout
 	var resting := float(_player.get("hp"))
 	_ok(resting > 50.5 and resting < 55.0, "HP1 in peace health comes back slowly (%.1f after a second at 50, not 68)" % resting)
 	_player.set("hp", 50.0)
 	_player.take_damage(10.0, Vector3.ZERO)
-	await get_tree().create_timer(2.0).timeout
+	await get_tree().create_timer(2.0, false, true).timeout
 	var fighting := float(_player.get("hp"))
 	_ok(fighting <= 40.0, "HP1 two seconds after a hit nothing has come back (%.1f)" % fighting)
 	_player.set("hp", 100.0)

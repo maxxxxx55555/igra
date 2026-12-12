@@ -48,7 +48,7 @@ func _ready() -> void:
 	# Курсор пересчитывается на смене состояния игры и открытии/закрытии экранов.
 	EventBus.game_state_changed.connect(_on_game_state_changed)
 	EventBus.hud_visibility_changed.connect(_on_hud_visibility_changed)
-	EventBus.ui_screen_opened.connect(func(_id: String) -> void: refresh_mouse_mode())
+	EventBus.ui_screen_opened.connect(_on_screen_opened)
 	EventBus.ui_screen_closed.connect(func(_id: String) -> void: refresh_mouse_mode())
 	EventBus.game_started.connect(func() -> void: _player_acted = false)
 	if not InputMap.has_action("attack"):
@@ -61,6 +61,12 @@ func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
 			_release_touch_input()
+
+
+func _on_screen_opened(_id: String) -> void:
+	if UIManager.is_hud_blocked():
+		_release_touch_input()
+	refresh_mouse_mode()
 
 
 func _on_game_state_changed(_state: int) -> void:
@@ -78,6 +84,11 @@ func _release_touch_input() -> void:
 	_joy_active = false
 	_joy_dir = Vector2.ZERO
 	_joy_run_held = false
+	_interact_held = false
+	_interact_released = false
+	_stealth_pressed = false
+	_stealth_held = false
+	_stealth_released = false
 	attack_held = false
 	var player: Node = GameManager.player
 	if is_instance_valid(player) and player.has_method(&"_clear_touch_state"):
@@ -85,8 +96,8 @@ func _release_touch_input() -> void:
 
 
 func request_interact() -> void:
-	interact_requested.emit()
 	_interact_held = true
+	interact_requested.emit()
 
 func request_attack() -> void:
 	attack_requested.emit()
@@ -118,6 +129,8 @@ func set_joy_stealth_toggled(on: bool) -> void:
 	_joy_stealth_toggled = on
 
 func get_move_dir() -> Vector2:
+	if UIManager.is_hud_blocked():
+		return Vector2.ZERO
 	if _joy_active:
 		return _joy_dir
 	return Input.get_vector("move_left", "move_right", "move_up", "move_down")
@@ -164,8 +177,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_stealth_held = false
 		_stealth_released = true
 	elif event.is_action_pressed("interact"):
-		interact_requested.emit()
 		_interact_held = true
+		interact_requested.emit()
 	elif event.is_action_released("interact"):
 		_interact_held = false
 		_interact_released = true

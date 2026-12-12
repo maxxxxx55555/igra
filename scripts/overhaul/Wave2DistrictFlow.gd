@@ -220,7 +220,10 @@ static func filter_safe_mob_spawns(candidates: Array[Vector3], player_start: Vec
 	var valid: Array[Vector3] = []
 	var min_d2: float = MIN_MOB_SPAWN_DIST_M * MIN_MOB_SPAWN_DIST_M
 	for p in candidates:
-		if p.distance_squared_to(player_start) >= min_d2:
+		if not p.is_finite() or p in valid:
+			continue
+		var offset := p - player_start
+		if Vector2(offset.x, offset.z).length_squared() >= min_d2:
 			valid.append(p)
 		if valid.size() >= maxi(2, desired_count):
 			break

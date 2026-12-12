@@ -28,6 +28,11 @@ func _ready() -> void:
 	})
 
 func _tick_ai(delta: float) -> void:
+	if _leaping and (ai_state != State.CHASE or (_leap_windup > 0.0 and not _can_strike())):
+		_leaping = false
+		_telegraph.cancel_flash()
+		velocity.x = 0.0
+		velocity.z = 0.0
 	if ai_state == State.STUN or ai_state == State.DEAD:
 		return
 	if _leaping:
@@ -41,7 +46,10 @@ func _tick_ai(delta: float) -> void:
 			if _nav_agent and _nav_agent.is_navigation_finished():
 				_idle_timer = randf_range(1.0, 3.0)
 				_change_state(State.IDLE)
+				velocity = Vector3.ZERO
+				return
 			_move_to(_base_speed)
+			_detect_ambient()
 
 		State.CHASE:
 			if not player_ref or not is_instance_valid(player_ref):
@@ -52,7 +60,9 @@ func _tick_ai(delta: float) -> void:
 			if dist <= attack_range and attack_timer <= 0.0:
 				_leap_windup = LEAP_WINDUP
 				_leaping = true
-				_telegraph.cue()
+				velocity = Vector3.ZERO
+				_telegraph.cue(LEAP_WINDUP)
+				return
 			_move_to(chase_speed)
 
 		State.FLEE:
@@ -72,14 +82,16 @@ func _tick_leap(delta: float) -> void:
 			_leaping = true
 			_perform_leap()
 		return
+	# BaseMonster performs the only move_and_slide at the end of each
+	# tick. Test the previous step's landing rather than moving twice.
 	velocity.y -= 9.8 * delta
-	move_and_slide()
 	if is_on_floor():
+		velocity = Vector3.ZERO
 		_leaping = false
 		attack_timer = attack_cooldown
 		if player_ref and is_instance_valid(player_ref):
 			var dist := global_position.distance_to(player_ref.global_position)
-			if dist < 2.0:
+			if dist < 2.0 and _can_strike():
 				player_ref.take_damage(attack_damage, global_position)
 				_inflict_statuses(player_ref)
 				EventBus.enemy_attack.emit(attack_damage)

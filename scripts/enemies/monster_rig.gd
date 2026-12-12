@@ -74,6 +74,12 @@ static var _meshes: Dictionary = {}
 
 var _look: Dictionary
 var _g: Dictionary
+# One surface per mirrored set. Keep the animation pivots, source meshes,
+# per-monster material and local transforms, including the extra crawler legs.
+var _arm_batch: MultiMesh
+var _leg_batch: MultiMesh
+var _far_rig: Skeleton3D
+var _far_legs: MultiMeshInstance3D
 var _mat: StandardMaterial3D
 var _root: Node3D
 var _torso: Node3D
@@ -164,8 +170,88 @@ func build(monster: Node3D, id: StringName) -> void:
 	_legs = _limbs(legs, _root, 0.0, "Leg")
 	_arms = _limbs(_look["arms"], _torso, -_hip_y, "Arm")
 	_B10.add_creature_shell(_torso, id, _look, _mat, _hip_y)
+	if int(SettingsManager.get_setting("graphics_tier", 2)) == 0:
+		_build_distant_pose(id)
 	if id == &"crawler":
 		_alt(monster)
+
+
+## Low-tier background patrols: bind each rigid piece to one pose bone so the
+## original animated silhouette and PBR maps share a single draw. The interactive
+## rig remains authoritative for proximity, light, reactions and telegraphs.
+func _build_distant_pose(id: StringName) -> void:
+	var key := "patrol:" + String(id)
+	if not _meshes.has(key):
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var bones := PackedInt32Array()
+		var weights := PackedFloat32Array()
+		var body := _torso.get_node("BodyMesh") as MeshInstance3D
+		var shell := _torso.get_node_or_null("ModeledShellLOD") as MeshInstance3D
+		_append_part(tool, bones, weights, body.mesh, 0, body.transform)
+		if shell != null:
+			_append_part(tool, bones, weights, shell.mesh, 0, shell.transform)
+		_append_part(tool, bones, weights, _head.mesh, 1, Transform3D.IDENTITY)
+		for i in _arms.size():
+			_append_part(tool, bones, weights, _arm_batch.mesh, 2 + i, Transform3D.IDENTITY)
+		for i in _legs.size():
+			_append_part(tool, bones, weights, _leg_batch.mesh, 2 + _arms.size() + i, Transform3D.IDENTITY)
+		var arrays := tool.commit_to_arrays()
+		arrays[Mesh.ARRAY_BONES] = bones
+		arrays[Mesh.ARRAY_WEIGHTS] = weights
+		var merged := ArrayMesh.new()
+		merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		_meshes[key] = merged
+	_far_legs = _root.get_node_or_null("LegMeshes") as MultiMeshInstance3D
+	_far_rig = Skeleton3D.new()
+	_far_rig.name = "PatrolLOD"
+	_far_rig.visible = false
+	_root.add_child(_far_rig)
+	var skin := Skin.new()
+	for i in 2 + _arms.size() + _legs.size():
+		_far_rig.add_bone("Part%d" % i)
+		skin.add_bind(i, Transform3D.IDENTITY)
+	var pose := MeshInstance3D.new()
+	pose.mesh = _meshes[key]
+	# The raw arrays overlap at the bind origin. Bound the posed head,
+	# shoulders and hips plus a full limb swing, including the gait bob.
+	var envelope := pose.mesh.get_aabb().merge(_head.transform * _head.mesh.get_aabb())
+	envelope.position += _torso.position
+	for arm in _arms:
+		envelope = envelope.expand(_torso.position + arm.position)
+	for leg in _legs:
+		envelope = envelope.expand(leg.position)
+	pose.custom_aabb = envelope.grow(maxf(_leg_len, float(_look["arms"][2])) + 0.25)
+	pose.material_override = _mat
+	pose.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pose.skeleton = NodePath("..")
+	pose.skin = skin
+	_far_rig.add_child(pose)
+
+
+static func _append_part(tool: SurfaceTool, bones: PackedInt32Array, weights: PackedFloat32Array, mesh: Mesh, index: int, xf: Transform3D) -> void:
+	tool.append_from(mesh, 0, xf)
+	var base := bones.size()
+	var count: int = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()
+	bones.resize(base + 4 * count)
+	weights.resize(base + 4 * count)
+	for i in range(base, bones.size(), 4):
+		bones[i] = index
+		weights[i] = 1.0
+
+
+func set_patrol_lod(background: bool, distance_sq: float) -> bool:
+	if _far_rig == null:
+		return false
+	var cutoff := 17.0 if _far_rig.visible else 19.0
+	var far := background and distance_sq > cutoff * cutoff and _flinch_t < 0.0
+	if far == _far_rig.visible:
+		return false
+	_far_rig.visible = far
+	_torso.visible = not far
+	if _far_legs != null:
+		_far_legs.visible = not far
+	return true
 
 
 func _attach_eyes(head_mi: MeshInstance3D, head_spec: Array, form: Dictionary) -> void:
@@ -180,14 +266,23 @@ func _attach_eyes(head_mi: MeshInstance3D, head_spec: Array, form: Dictionary) -
 	else:
 		offsets.append(Vector3(-r * 0.34, y_eye, z_front))
 		offsets.append(Vector3(r * 0.34, y_eye, z_front))
+	var eyes := _batch(head_mi, "EyeGlints", _get_eye_mesh(), _get_eye_mat(), offsets.size())
 	for idx in offsets.size():
-		var eye := MeshInstance3D.new()
-		eye.name = "EyeGlint%d" % idx
-		eye.mesh = _get_eye_mesh()
-		eye.material_override = _get_eye_mat()
-		eye.position = offsets[idx]
-		eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		head_mi.add_child(eye)
+		eyes.set_instance_transform(idx, Transform3D(Basis.IDENTITY, offsets[idx]))
+
+
+static func _batch(parent: Node3D, tag: String, mesh: Mesh, mat: Material, count: int) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = count
+	var group := MultiMeshInstance3D.new()
+	group.name = tag
+	group.multimesh = mm
+	group.material_override = mat
+	group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(group)
+	return mm
 
 
 func _part(part_name: String, spec: Array, parent: Node3D, dy: float, mat: Material, head: bool = false) -> MeshInstance3D:
@@ -203,15 +298,22 @@ func _part(part_name: String, spec: Array, parent: Node3D, dy: float, mat: Mater
 func _limbs(spec: Array, parent: Node3D, dy: float, tag: String) -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	var count: int = spec[0]
+	if count == 0:
+		return out
 	var length: float = spec[2]
+	var mesh := _mesh([tag.to_lower(), spec[1], length, 0.0, -length * 0.5, 0.0], _look.get("form", {}), false)
+	var batch := _batch(parent, tag + "Meshes", mesh, _mat, count)
+	if tag == "Arm":
+		_arm_batch = batch
+	else:
+		_leg_batch = batch
 	for i in count:
 		var pivot := Node3D.new()
 		pivot.name = "%s%d" % [tag, i]
 		var z: float = float(spec[5]) * (-1.0 if i < 2 else 1.0) if count == 4 else float(spec[5])
 		pivot.position = Vector3((-1.0 if i % 2 == 0 else 1.0) * float(spec[3]), float(spec[4]) + dy, z)
 		parent.add_child(pivot)
-		var limb := _part("%sMesh" % tag, [tag.to_lower(), spec[1], length, 0.0, -length * 0.5, 0.0], pivot, 0.0, _mat)
-		limb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		batch.set_instance_transform(i, pivot.transform.translated_local(Vector3.DOWN * length * 0.5))
 		out.append(pivot)
 	return out
 
@@ -271,11 +373,28 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 	for i in _legs.size():
 		var ph: float = _gait_phase + (PI if (i % 2 == 1) else 0.0) + (PI * 0.5 if i >= 2 else 0.0)
 		var sw: float = sin(ph) * kl * 0.42 * _moving * (asym if (i % 2 == 1) else 1.0)
-		_legs[i].rotation.x = sw
+		_pose_limb(_legs[i], _leg_batch, i, sw, _leg_len)
 	for i in _arms.size():
 		var ph: float = _gait_phase + (0.0 if (i % 2 == 1) else PI)
 		var sw: float = rest + sin(ph) * ka * 0.45 * _moving + strike.y
-		_arms[i].rotation.x = sw
+		_pose_limb(_arms[i], _arm_batch, i, sw, float(_look["arms"][2]))
+	if _far_rig != null and _far_rig.visible:
+		var torso := _torso.transform
+		_far_rig.set_bone_pose(0, torso)
+		_far_rig.set_bone_pose(1, torso * _head.transform)
+		for i in _arms.size():
+			var wrist := _arms[i].transform.translated_local(Vector3.DOWN * float(_look["arms"][2]) * 0.5)
+			_far_rig.set_bone_pose(2 + i, torso * wrist)
+		for i in _legs.size():
+			var ankle := _legs[i].transform.translated_local(Vector3.DOWN * _leg_len * 0.5)
+			_far_rig.set_bone_pose(2 + _arms.size() + i, ankle)
+
+
+static func _pose_limb(pivot: Node3D, batch: MultiMesh, index: int, angle: float, length: float) -> void:
+	if is_equal_approx(pivot.rotation.x, angle):
+		return
+	pivot.rotation.x = angle
+	batch.set_instance_transform(index, pivot.transform.translated_local(Vector3.DOWN * length * 0.5))
 
 
 func flinch(from: Vector3 = Vector3.ZERO) -> void:

@@ -119,13 +119,13 @@ func _on_district_entered(district_id: StringName) -> void:
 	if flow != null:
 		var completed: Array = flow.call("get_completed_districts")
 		flow.call("start_district", _index, completed)
-	call_deferred("_build_content")
+	_build_content.call_deferred(district.get_instance_id())
 
-func _build_content() -> void:
-	if not is_instance_valid(_root):
+func _build_content(expected_id: int) -> void:
+	if not is_inside_tree() or not is_instance_valid(_root) or not _root.is_inside_tree():
 		return
-	if _root.get_node_or_null("Wave2Content") != null:
-		_root.get_node("Wave2Content").queue_free()
+	if _root.get_instance_id() != expected_id or _root.has_node("Wave2Content"):
+		return
 	_content = Node3D.new()
 	_content.name = "Wave2Content"
 	_root.add_child(_content)

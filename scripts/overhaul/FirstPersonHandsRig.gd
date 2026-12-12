@@ -341,9 +341,9 @@ func _process(delta: float) -> void:
 		return
 	if not _optics_synced:
 		_sync_flashlight_optics()
-	if _cam == null or not is_instance_valid(_cam) or get_parent() != _cam:
+	if not is_instance_valid(_cam) or not _cam.is_inside_tree() or get_parent() != _cam:
 		_attach_to_camera()
-	if get_tree().paused:
+	if not is_instance_valid(_cam) or not _cam.is_inside_tree() or get_tree().paused:
 		return
 
 	var reduce_cam: bool = bool(SettingsManager.get_setting("reduce_camera_motion", false))
@@ -367,11 +367,15 @@ func _process(delta: float) -> void:
 	var lag_euler := Vector3.ZERO
 	if _cam != null and not calm:
 		var cam_b := _cam.global_transform.basis.orthonormalized()
-		if not _lag_ready:
+		# Camera cuts and checkpoint turns should not drag a stale wrist pose.
+		if not _lag_ready or _lag_basis.z.dot(cam_b.z) < 0.0:
+			_lag_rotation = Vector3.ZERO
 			_lag_basis = cam_b
 			_lag_ready = true
 		_lag_basis = _lag_basis.slerp(cam_b, 1.0 - exp(-delta * 14.0))
-		var trail := Quaternion(cam_b.inverse() * _lag_basis)
+		var trail := Quaternion(cam_b.inverse() * _lag_basis).normalized()
+		if trail.w < 0.0:
+			trail = -trail
 		var ang := trail.get_angle()
 		if ang > 0.055:
 			trail = Quaternion(trail.get_axis(), 0.055)

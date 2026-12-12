@@ -139,6 +139,7 @@ const SWIPE_CROUCH_MIN_PX: float = 160.0
 const SWIPE_CROUCH_MAX_MS: int = 300
 const SWIPE_CROUCH_SLANT: float = 0.5
 var _crouch_toggled: bool = false
+var _resume_crouch := false
 var _swipe_start: Dictionary = {}
 var _stand_eye_height: float = 1.7
 ## GDD §7 / S02, relative to walking with the flashlight on (the shipped baseline, 1.0): the light off halves
@@ -463,8 +464,37 @@ func _check_fall_recovery() -> void:
 ## safety net - exactly the frame(s) most exposed to falling through floor
 ## that doesn't exist yet.
 func mark_spawn_as_grounded(pos: Vector3) -> void:
+	if _in_hiding:
+		_exit_hiding()
 	_last_grounded_pos = pos
 	_airborne_sec = 0.0
+	velocity = Vector3.ZERO
+	_dash_timer = 0.0
+	_jump_buffer_timer = 0.0
+	reset_physics_interpolation()
+
+func checkpoint_pose() -> Dictionary:
+	return {"yaw": rotation.y, "pitch": _pitch, "beam_on": flashlight_enabled,
+		"depleted": _light_died, "crouched": _crouching, "winded": _winded}
+
+func restore_checkpoint_pose(pose: Dictionary) -> void:
+	rotation.y = float(pose.get("yaw", rotation.y))
+	_pitch = float(pose.get("pitch", _pitch))
+	_winded = bool(pose.get("winded", false)) and stamina < stats.stamina_max * RUN_RESUME_FRACTION
+	# Resume the posture, never the held input. A fresh movement command
+	# can stand us up only if there is room for the full capsule.
+	_resume_crouch = bool(pose.get("crouched", false))
+	_crouch_toggled = false
+	_clear_touch_state()
+	_update_crouch_body(1.0)
+	var requested := bool(pose.get("beam_on", true))
+	flashlight_enabled = requested and battery > 0.0
+	_light_died = battery <= 0.0 and (requested or bool(pose.get("depleted", false)))
+	_beam_ramp = 1.0 if flashlight_enabled else 0.0
+	flashlight.visible = flashlight_enabled
+	dust.emitting = flashlight_enabled
+	EventBus.flashlight_state_changed.emit(flashlight_enabled)
+	reset_physics_interpolation()
 
 ## Камера ищется отдельно от старта игры: направление движения считается от её
 ## базиса, поэтому до первого game_started ссылка тоже обязана быть валидной.
@@ -505,7 +535,7 @@ var _pinch_dist: float = 0.0
 var _look_touch_index: int = -1
 
 func _input(event: InputEvent) -> void:
-	if not gameplay_active:
+	if not gameplay_active or UIManager.is_hud_blocked():
 		_clear_touch_state()
 		return
 	if _net_active and not is_multiplayer_authority():
@@ -576,6 +606,11 @@ func _clear_touch_state() -> void:
 	_swipe_start.clear()
 	_look_touch_index = -1
 	_pinch_dist = 0.0
+	_tap_age = 99.0
+	_tap_held = false
+	_jump_buffer_timer = 0.0
+	_crouch_held = false
+	_crouch_timer = 0.0
 
 func _track_swipe(event: InputEventScreenTouch) -> void:
 	if event.canceled:
@@ -680,12 +715,14 @@ func _physics_process(delta: float) -> void:
 		# Static audit 2026-09-08: "health_regen" skill was purchasable but
 		# nothing ever read it - buying it did nothing. Gated on is_playing()
 		# so it stops on death/menu like the FPS sampling above.
-		var regen_lvl: int = SkillTreeManager.get_skill_level(&"health_regen") if SkillTreeManager else 0
 		_since_hurt += delta
-		if regen_lvl > 0 and hp > 0.0:
-			heal(2.0 * regen_lvl * delta)
-		elif hp > 0.0 and _since_hurt >= _REGEN_DELAY_SEC:
-			heal(_BASE_HP_REGEN_PER_SEC * delta)
+		var health := hp
+		if health > 0.0 and health < stats.max_hp:
+			var regen_lvl: int = SkillTreeManager.get_skill_level(&"health_regen") if SkillTreeManager else 0
+			if regen_lvl > 0:
+				heal(2.0 * regen_lvl * delta)
+			elif _since_hurt >= _REGEN_DELAY_SEC:
+				heal(_BASE_HP_REGEN_PER_SEC * delta)
 	visibility = get_visibility_scale()
 	# the held mouse button fires only while the mouse is captured (a touch never captures it, and the first finger's touches are
 	# emulated clicks); on a phone the attack button's own hold fires (InputService.attack_held)
@@ -704,7 +741,10 @@ func _physics_process(delta: float) -> void:
 	var desired: State = State.IDLE
 
 	# Handle crouch input (long press on stealth key)
+	if moving:
+		_resume_crouch = false
 	if InputService.is_stealth_just_pressed():
+		_resume_crouch = false
 		_crouch_held = true
 		_crouch_timer = 0.0
 	if InputService.is_stealth_held():
@@ -717,7 +757,7 @@ func _physics_process(delta: float) -> void:
 	if moving:
 		if _in_hiding:
 			desired = State.CROUCH
-		elif _crouch_wanted():
+		elif _crouching:
 			desired = State.CROUCH
 		elif InputService.is_stealth_toggled():
 			desired = State.STEALTH
@@ -848,8 +888,10 @@ func _physics_process(delta: float) -> void:
 	if backpack_node != null:
 		backpack_node.visible = false
 
+	# A hidden, switched-off beam must not flash back into existence during
+	# the last frames of its fade (or reveal unlit cells on the map).
 	_beam_ramp = move_toward(_beam_ramp, 1.0 if flashlight_enabled else 0.0, delta * 14.0)
-	flashlight.visible = _beam_ramp > 0.0
+	flashlight.visible = _beam_ramp > 0.0 and (flashlight_enabled or flashlight.visible)
 	flashlight.spot_angle = lerpf(flashlight.spot_angle, _normal_beam_angle * (0.58 if is_beam_focused() else 1.0), 1.0 - exp(-22.0 * delta))
 	_update_flashlight_near_field(delta)
 	_update_low_battery_flicker()
@@ -929,14 +971,14 @@ func _speed_for(state: State) -> float:
 ## docs/DESIGN_AUDIT_ARENA.md P2 low_profile: base_monster.gd reads this to
 ## gate the sight-range reduction (sneaking + flashlight off only).
 func is_sneaking() -> bool:
-	return current_state == State.STEALTH or current_state == State.CROUCH
+	return _crouching or current_state == State.STEALTH or current_state == State.CROUCH
 
 ## Settings > Crouch Input: Long Press (hold the key), Button (crouch while it is down), Disabled; a swipe down also toggles it.
 func _crouch_wanted() -> bool:
 	var mode := int(SettingsManager.get_setting("crouch_input", 0))
 	if mode == CROUCH_INPUT_DISABLED:
 		return false
-	return _crouch_toggled or (_crouch_held and (mode == CROUCH_INPUT_BUTTON or _crouch_timer > CROUCH_HOLD_SEC))
+	return _resume_crouch or _crouch_toggled or (_crouch_held and (mode == CROUCH_INPUT_BUTTON or _crouch_timer > CROUCH_HOLD_SEC))
 
 ## The body follows the crouch key: the capsule shrinks with its feet on the ground, the eye lowers smoothly, and
 ## a low ceiling keeps the player crouched until there is room to stand.
@@ -975,7 +1017,7 @@ func get_visibility_scale() -> float:
 		v *= 1.4
 	if current_state == State.RUN:
 		v *= VISIBILITY_RUN
-	elif current_state == State.CROUCH:
+	elif _crouching or current_state == State.CROUCH:
 		v *= CROUCH_VISIBILITY_MULT
 	return v
 
@@ -1036,15 +1078,16 @@ func _report_battery_drain() -> void:
 func _update_battery(delta: float) -> void:
 	# E13: a screen over the world (inventory, map, journal, workbench) does not stop it, so the light keeps burning
 	# behind it; only a state that stops the world (menu, pause, death, victory) holds the battery.
-	if not flashlight_enabled or not gameplay_active or get_tree().paused or not GameManager.is_playing():
+	if not gameplay_active or get_tree().paused or not GameManager.is_playing():
 		return
 	if LightGrid.is_lit(global_position, 0.3):
 		battery = clampf(battery + OFFLINE_RECHARGE_PER_SEC * delta, 0.0, battery_max)
 		if GameplayDirector != null:
 			GameplayDirector.warmth = clampf(GameplayDirector.warmth + OFFLINE_WARMTH_PER_SEC * delta, 0.0, 100.0)
 		_report_battery_drain()
-		if _light_died and battery > 0.0:
-			toggle_flashlight()
+		_sync_battery_power()
+		return
+	if not flashlight_enabled:
 		return
 	# Модификатор NG+ "long_night": battery 0.8 = на 20% меньше света с
 	# элемента, то есть ручка делит запас, а значит умножает расход.
@@ -1058,7 +1101,16 @@ func _update_battery(delta: float) -> void:
 		drain *= UV_BATTERY_DRAIN_MULT
 	battery = clampf(battery - drain * delta, 0.0, battery_max)
 	_report_battery_drain()
-	if battery <= 0.0 and flashlight_enabled:
+	_sync_battery_power()
+
+func _sync_battery_power() -> void:
+	# A recharge is not a tap: it must never arm Overdrive, vibrate the
+	# phone or override an intentional switch-off.
+	if _light_died and battery > 0.0:
+		_light_died = false
+		flashlight_enabled = true
+		EventBus.flashlight_state_changed.emit(true)
+	elif battery <= 0.0 and flashlight_enabled:
 		flashlight_enabled = false
 		_light_died = true
 		EventBus.flashlight_state_changed.emit(false)
@@ -1204,12 +1256,12 @@ func get_battery() -> float:
 func consume_battery(amount: float) -> void:
 	battery = clampf(battery - amount, 0.0, battery_max)
 	EventBus.player_battery_changed.emit(battery / battery_max)
+	_sync_battery_power()
 
 func add_battery(amount: float) -> void:
 	battery = clampf(battery + amount, 0.0, battery_max)
 	EventBus.player_battery_changed.emit(battery / battery_max)
-	if _light_died and battery > 0.0:
-		toggle_flashlight()
+	_sync_battery_power()
 
 ## Ported from the dead scripts/player/player.gd - same match, same two
 ## effects (ItemData.Effect only defines HEAL/RECHARGE today; anything
@@ -1610,14 +1662,13 @@ func _enter_hiding(spot: Node3D) -> void:
 	EventBus.player_hiding_changed.emit(true)
 
 func _exit_hiding() -> void:
-	if _hiding_spot:
-		if is_instance_valid(_hiding_spot) and _hiding_spot.has_method("exit"):
-			_hiding_spot.call("exit")
-		_in_hiding = false
-		can_move = true
-		visibility = 1.0
-		EventBus.player_hiding_changed.emit(false)
-		_hiding_spot = null
+	if is_instance_valid(_hiding_spot) and _hiding_spot.has_method("exit"):
+		_hiding_spot.call("exit")
+	_in_hiding = false
+	can_move = true
+	visibility = 1.0
+	EventBus.player_hiding_changed.emit(false)
+	_hiding_spot = null
 
 ## Range comes from two independent sources (blueprint-bought flashlight
 ## upgrades here, the skill-tree's "light_radius" skill) - _upgrade_range_bonus
@@ -1666,6 +1717,15 @@ func _update_low_battery_flicker() -> void:
 		return
 	if _base_flashlight_energy < 0.0:
 		_base_flashlight_energy = flashlight.light_energy
+	# A hidden spot has no rendered reach. Retain its nominal energy, just
+	# like a culled lamp, so restoring visibility never exposes a black beam.
+	if not flashlight_enabled and not flashlight.visible:
+		_low_battery_warned = false
+		_flickering = false
+		_held_flicker_scale = 1.0
+		if flashlight.light_energy != _base_flashlight_energy:
+			flashlight.light_energy = _base_flashlight_energy
+		return
 	var ratio_pct: float = battery / maxf(battery_max, 0.001) * 100.0
 	var low: bool = flashlight_enabled and ratio_pct < 18.0
 	if low and not _low_battery_warned:

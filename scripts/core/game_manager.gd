@@ -13,10 +13,15 @@ var _quitting := false
 var _player_cache: Node = null
 var player: Node:
 	get:
-		if is_instance_valid(_player_cache):
+		if is_instance_valid(_player_cache) and _player_cache.is_inside_tree() and not _player_cache.is_queued_for_deletion():
 			return _player_cache
 		var tree := get_tree()
-		_player_cache = tree.get_first_node_in_group("player") if tree != null else null
+		_player_cache = null
+		if tree != null:
+			for candidate in tree.get_nodes_in_group("player"):
+				if not candidate.is_queued_for_deletion():
+					_player_cache = candidate
+					break
 		return _player_cache
 
 func is_menu() -> bool: return current_state == GameState.MENU
@@ -171,6 +176,7 @@ func start_new_game() -> void:
 			Routes.goto(Routes.GAME)
 
 func _start_run(new_run: bool) -> void:
+	_respawn_battery = -1.0
 	SaveSystem.reset_all(new_run)
 	run_hardcore = bool(SettingsManager.get_setting("hardcore", false))
 	_enter_play_and_reload()
@@ -213,6 +219,7 @@ func apply_pending_respawn(respawning_player: Node) -> void:
 	_respawn_battery = -1.0
 
 func continue_game() -> void:
+	_respawn_battery = -1.0
 	if not SaveSystem.load_all():
 		EventBus.inventory_notice.emit(LocalizationManager.t("NO_SAVE"))
 		return
@@ -233,8 +240,10 @@ func restart_from_save() -> bool:
 ## Раньше здесь стоял reload_current_scene(): при старте из меню он
 ## перезагружал само меню, а игровой мир так и не появлялся.
 func _enter_play_and_reload() -> void:
+	get_tree().paused = false
 	_change_state(GameState.PLAYING)
 	UIManager.close_all_blocking()
+	InputService.refresh_mouse_mode()
 	EventBus.game_started.emit()
 
 func pause_game() -> void:
@@ -269,12 +278,13 @@ func trigger_death() -> void:
 	# сигнал по кругу через _on_player_game_over.
 
 func trigger_win() -> void:
-	if is_win():
+	if is_win() or is_dead():
 		return
 	Endings.mark_ended()
 	var winner := get_tree().get_first_node_in_group("player")
 	if winner != null:
 		winner.set("gameplay_active", false)
+	get_tree().paused = false
 	_change_state(GameState.WIN)
 	EventBus.game_won.emit()
 
