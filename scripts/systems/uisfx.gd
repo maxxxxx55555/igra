@@ -96,11 +96,7 @@ func _play_ui_sting(sound: String) -> void:
 	var path := _UI_DIR + "ui_" + sound + ".ogg"
 	if not ResourceLoader.exists(path):
 		return
-	var p := AudioStreamPlayer.new()
-	p.bus = &"UI"
-	p.volume_db = float(_UI_GAIN_DB.get(sound, _UI_GAIN_DEFAULT_DB))
-	p.stream = load(path)
-	_start_voice(p)
+	_play_stream(load(path) as AudioStream, &"UI", float(_UI_GAIN_DB.get(sound, _UI_GAIN_DEFAULT_DB)))
 
 ## Every button answers a press with a click and pulse; hover feedback is visual, and a tab change clicks.
 ## A node is looked at one frame after it enters the tree, when its own screen has wired what it wants: a button that already has the click is left
@@ -181,14 +177,7 @@ func _play_canon(file: String, volume_db: float, pitch: float) -> void:
 	if not ResourceLoader.exists(path):
 		return
 	var stream := load(path) as AudioStream
-	if stream == null:
-		return
-	var p := AudioStreamPlayer.new()
-	p.bus = &"UI"
-	p.volume_db = volume_db
-	p.pitch_scale = pitch
-	p.stream = stream
-	_start_voice(p)
+	_play_stream(stream, &"UI", volume_db, pitch)
 
 func play_craft(file: String, bus: StringName, volume_db: float, pitch: float = 1.0) -> void:
 	if not _can_play():
@@ -197,14 +186,7 @@ func play_craft(file: String, bus: StringName, volume_db: float, pitch: float = 
 	if not ResourceLoader.exists(path):
 		return
 	var stream := load(path) as AudioStream
-	if stream == null:
-		return
-	var p := AudioStreamPlayer.new()
-	p.bus = bus
-	p.volume_db = volume_db
-	p.pitch_scale = pitch
-	p.stream = stream
-	_start_voice(p)
+	_play_stream(stream, bus, volume_db, pitch)
 
 ## docs/GAMEFEEL_SPEC.md UI press micro-scale; _wire gives it to every button.
 const PRESS_SCALE: float = 0.95
@@ -247,10 +229,7 @@ func _play(file: String, fallback_freq: float, fallback_dur: float) -> void:
 		return
 	var path := _DIR + file + ".ogg"
 	if ResourceLoader.exists(path):
-		var p := AudioStreamPlayer.new()
-		p.bus = &"UI"
-		p.stream = load(path)
-		_start_voice(p)
+		_play_stream(load(path) as AudioStream, &"UI")
 	else:
 		_beep(fallback_freq, fallback_dur)
 
@@ -270,15 +249,16 @@ func _beep(freq: float, dur: float) -> void:
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = sr
 	stream.data = data
-	var p := AudioStreamPlayer.new()
-	p.bus = &"UI"
-	p.stream = stream
-	_start_voice(p)
+	_play_stream(stream, &"UI")
 
-func _start_voice(p: AudioStreamPlayer) -> void:
-	if p.stream == null or not is_inside_tree():
-		p.free()
+func _play_stream(stream: AudioStream, bus: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> void:
+	if stream == null or not is_inside_tree():
 		return
+	var p := AudioStreamPlayer.new()
+	p.bus = bus
+	p.volume_db = volume_db
+	p.pitch_scale = pitch
+	p.stream = stream
 	add_child(p)
 	p.finished.connect(p.queue_free, CONNECT_ONE_SHOT)
 	p.play()

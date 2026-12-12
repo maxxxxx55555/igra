@@ -46,7 +46,7 @@ def main():
     if Path(godot).parent != Path(".") or Path(godot).is_file():
         godot = str(Path(godot).resolve())
     version = subprocess.check_output(
-        [godot, "--version"], cwd=ROOT, encoding="utf-8", timeout=15,
+        [godot, "--version"], cwd=ROOT, encoding="utf-8", errors="replace", timeout=15,
     ).strip()
     if not GODOT_VERSION.fullmatch(version):
         raise RuntimeError(f"Expected Godot 4.7 stable, found {version}")
@@ -95,6 +95,9 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     try:
         raise SystemExit(main())
     except (RuntimeError, OSError, subprocess.SubprocessError) as error:

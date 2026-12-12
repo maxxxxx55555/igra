@@ -26,7 +26,7 @@ Last Streetlight — хоррор от первого лица. В одинна�
 
 В городе вас ждут 11 типов врагов, включая Архитектора. Пройдите район на время за бронзовую, серебряную или золотую медаль. Откройте 5 концовок и вернитесь в режиме «Новая игра+». В игре 31 достижение и 58 ежедневных испытаний.
 
-Играйте без интернета на русском или английском. Игра шифрует сохранения и хранит их на устройстве. Раз в 12 часов на карте можно забрать припасы. На Android можно получить монеты за просмотр рекламы Google AdMob. Для этого нужен интернет. Через Google Play Billing по желанию можно купить монеты, отключить предложения рекламы или приобрести набор покровителя. Все районы и концовки доступны бесплатно.
+Играйте без интернета на 2 языках — русском и английском. Игра шифрует сохранения и хранит их на устройстве. Раз в 12 часов на карте можно забрать припасы. На Android можно получить монеты за просмотр рекламы Google AdMob. Для этого нужен интернет. Через Google Play Billing по желанию можно купить монеты, отключить предложения рекламы или приобрести набор покровителя. Все районы и концовки доступны бесплатно.
 
 ### Что нового в v2.0.0
 
@@ -58,7 +58,7 @@ Your minimap and district map share a single blueprint. Light reveals the street
 
 Face 11 enemy types, including the Architect. Race for bronze, silver or gold, uncover 5 endings and return in New Game+. There are 31 achievements and 58 daily challenges.
 
-Play offline in English or Russian. Saves stay encrypted on your device. Collect supplies on the map every 12 hours. On Android, you can watch a Google AdMob rewarded ad online to earn coins. Optional purchases through Google Play Billing include coin packs, ad prompt removal and supporter perks. Every district and ending is available for free.
+Play offline in 2 fully localized languages, English and Russian. Saves stay encrypted on your device. Collect supplies on the map every 12 hours. On Android, you can watch a Google AdMob rewarded ad online to earn coins. Optional purchases through Google Play Billing include coin packs, ad prompt removal and supporter perks. Every district and ending is available for free.
 
 ### What's new in v2.0.0
 

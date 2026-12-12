@@ -2,5 +2,5 @@
 
 [ext_resource type="Script" path="res://tests/web2_security/check.gd" id="1"]
 
-[node name="Web2SecurityRegressionCheck" type="Node"]
+[node name="Web2SecurityContractCheck" type="Node"]
 script = ExtResource("1")

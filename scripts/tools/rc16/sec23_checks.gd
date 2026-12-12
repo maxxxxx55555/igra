@@ -53,8 +53,10 @@ static func _log_and_leaderboard(r: Node) -> void:
 	var lines: Array = _Log.read()  # a full log (MAX_ENTRIES) takes the new line in and drops the oldest, so the count does not move: the newest line has to be this flag
 	var newest: Dictionary = lines.back() as Dictionary if not lines.is_empty() else {}
 	var kept: bool = lines.size() == mini(before + 1, _Log.MAX_ENTRIES) and newest.get("kind", "") == "check_untainted" and float(newest.get("t", 0.0)) >= started and not guard.tampered
-	var raw: String = FileAccess.get_file_as_bytes(_Log.PATH).get_string_from_utf8()
-	var encrypted: bool = not raw.contains("check_untainted") and not raw.contains("emulator")
+	# Ciphertext is arbitrary binary, not UTF-8. Search byte sequences without
+	# asking Godot to decode a log that can contain invalid text or NULs.
+	var raw := FileAccess.get_file_as_bytes(_Log.PATH)
+	var encrypted := not raw.is_empty() and not _has_bytes(raw, "check_untainted") and not _has_bytes(raw, "emulator")
 	var runs0: Array = (LocalLeaderboard.get("_runs") as Array).duplicate()
 	LocalLeaderboard.set("_runs", [])  # a profile with ten records is full: the eleventh pushes one out and the count does not move
 	guard.call("flag", "check_tainted", "a changed data file")
@@ -86,3 +88,12 @@ static func _android_flags(r: Node) -> void:
 	var tampered0: bool = guard.tampered
 	guard.call("_android_checks")
 	r._ok(emulators and phones and guard.tampered == tampered0, "SEC4 android flags: emulator models are told from phones (%s, %s), the checks leave the guard alone off Android (%s)" % [emulators, phones, guard.tampered == tampered0])
+
+static func _has_bytes(raw: PackedByteArray, text: String) -> bool:
+	var needle := text.to_utf8_buffer()
+	var offset := raw.find(needle[0])
+	while offset >= 0:
+		if raw.slice(offset, offset + needle.size()) == needle:
+			return true
+		offset = raw.find(needle[0], offset + 1)
+	return false

@@ -28,7 +28,7 @@ NOT_GAME_DIRS = ("tools/", "scripts/tools/", "scenes/tools/", "scripts/security/
                  ".qa_logs/", "build/", "store/press/", "store/screens_spec/", "store/screenshots/", "store/trailer/")
 NOT_GAME_FILES = ("opencode.json", "missing_keys.json", "scripts/stress_test.gd", "scenes/world/test_zone.tscn", "store/feature-graphic.png",
                   "store/icon-512.png")
-STORE_KEPT = ("assets/store/play_icon_512.png", "assets/store/endings/")  # the launcher icon source; planned in-game art (SIZE_BUDGET)
+STORE_KEPT = ("assets/store/play_icon_512.png", "assets/store/play_icon_512.webp", "assets/store/endings/")  # the launcher icon source; planned in-game art (SIZE_BUDGET)
 SECURITY_KEPT = ("scripts/security/integrity_scan.gd", "scripts/security/security_log.gd")  # the two scripts the integrity guard preloads (CORRECTION_LOG 242); attack_sim.gd stays out
 NOT_GAME_SUFFIXES = (".md", ".py", ".sh", ".ps1", ".env", ".jks", ".keystore")
 TEXT_SUFFIXES = (".json", ".cfg", ".txt", ".csv", ".tres", ".tscn", ".gd")

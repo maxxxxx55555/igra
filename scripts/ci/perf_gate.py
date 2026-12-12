@@ -19,6 +19,7 @@ desktop hardware classification and capture provenance.
 """
 
 import argparse
+import sys
 import json
 import math
 import re
@@ -146,6 +147,9 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     try:
         raise SystemExit(main())
     except (OSError, ValueError) as error:

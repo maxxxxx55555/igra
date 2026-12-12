@@ -1552,11 +1552,15 @@ func _check_regeneration_waits_for_peace() -> void:
 	# A rendering hitch can consume a whole idle timer but Godot caps
 	# physics catch-up. Measure the same game seconds as the regen ticks.
 	await get_tree().create_timer(1.0, false, true).timeout
+	if not is_inside_tree() or not is_instance_valid(_player):
+		return
 	var resting := float(_player.get("hp"))
 	_ok(resting > 50.5 and resting < 55.0, "HP1 in peace health comes back slowly (%.1f after a second at 50, not 68)" % resting)
 	_player.set("hp", 50.0)
 	_player.take_damage(10.0, Vector3.ZERO)
 	await get_tree().create_timer(2.0, false, true).timeout
+	if not is_inside_tree() or not is_instance_valid(_player):
+		return
 	var fighting := float(_player.get("hp"))
 	_ok(fighting <= 40.0, "HP1 two seconds after a hit nothing has come back (%.1f)" % fighting)
 	_player.set("hp", 100.0)

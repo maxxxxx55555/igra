@@ -43,16 +43,22 @@ func _series() -> PackedFloat32Array:
 			return out
 	return PackedFloat32Array()
 
-func _run_series(base: String, marks: PackedFloat32Array) -> void:
+func _run_series(base: String, marks: PackedFloat32Array, scenario: String) -> void:
 	var prev := 0.0
 	for i in marks.size():
 		await get_tree().create_timer(maxf(0.0, marks[i] - prev)).timeout
+		if not is_inside_tree() or not _ready_for_shot(scenario):
+			return
 		prev = marks[i]
 		var img := get_tree().root.get_texture().get_image()
 		var p := base.get_basename() + "_%02ds.png" % int(marks[i])
 		var err := img.save_png(ProjectSettings.globalize_path(p))
 		print("SHOT_%s: %s t=%ds" % ["OK" if err == OK else "FAIL", p, int(marks[i])])
-	get_tree().quit(0)
+		if err != OK:
+			get_tree().quit(1)
+			return
+	if is_inside_tree():
+		get_tree().quit(0)
 
 func _scenario() -> String:
 	for a in OS.get_cmdline_args():
@@ -75,6 +81,8 @@ func _apply_scenario(scenario: String) -> void:
 	# Routes.start_game() он гонится с ещё идущим переходом и получается
 	# каша из старого и нового экрана на одном кадре.
 	await get_tree().create_timer(8.0).timeout
+	if not is_inside_tree():
+		return
 	if scenario != "onboarding":
 		SaveSystem.mark_onboard_done()
 		TutorialSystem.call("_skip_tutorial")
@@ -82,17 +90,29 @@ func _apply_scenario(scenario: String) -> void:
 	if routes and routes.has_method("start_game"):
 		routes.start_game()
 	await get_tree().create_timer(6.0).timeout
+	if not is_inside_tree():
+		return
 	match scenario:
 		"lit":
 			var dm := get_node_or_null("/root/DistrictManager")
 			if dm and dm.has_method("set_stage"):
 				dm.set_stage(dm.current_district, 3)
 			await get_tree().create_timer(0.5).timeout
-		"inventory":
-			var inv := _find_by_script(get_tree().root, "inventory_ui.gd")
-			if inv and inv.has_method("toggle"):
-				inv.toggle()
-			await get_tree().create_timer(0.3).timeout
+		"inventory", "map", "map_district":
+			# A slow first shader load can outlast the ordinary capture delay.
+			var deadline := Time.get_ticks_msec() + 25000
+			while is_inside_tree() and Time.get_ticks_msec() < deadline:
+				var current := get_tree().current_scene
+				if current != null and current.scene_file_path == Routes.GAME and get_tree().get_first_node_in_group(&"progressive_map") != null:
+					break
+				await get_tree().process_frame
+			if not is_inside_tree():
+				return
+			await _clear_stray_popups()
+			if not is_inside_tree():
+				return
+			open_capture(get_tree(), scenario)
+			await get_tree().create_timer(0.8).timeout
 		"combat":
 			var player := get_tree().get_first_node_in_group("player")
 			var monster := get_tree().get_first_node_in_group("monsters")
@@ -123,11 +143,6 @@ func _apply_scenario(scenario: String) -> void:
 				if scroll != null:
 					scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 			await get_tree().create_timer(0.8).timeout
-		"map", "map_district":
-			var map := _find_by_script(get_tree().root, "Wave2ProgressionMap.gd")
-			if map and map.has_method("open_full_map"):
-				map.call("open_full_map", 0 if scenario == "map" else 1)
-			await get_tree().create_timer(0.8).timeout
 		"settings", "settings_graphics":
 			var ui := get_node_or_null("/root/UIManager")
 			if ui and ui.has_method("open"):
@@ -140,8 +155,30 @@ func _apply_scenario(scenario: String) -> void:
 				await get_tree().create_timer(0.8).timeout
 		_: # "street" — оставить как есть, только дождаться стрима мира.
 			pass
-	if not ["shop", "shop_patron", "map", "map_district", "settings", "settings_graphics"].has(scenario):
+	if not ["inventory", "onboarding", "shop", "shop_patron", "map", "map_district", "settings", "settings_graphics"].has(scenario):
 		_clear_stray_popups()
+
+## Use the same entry points as the HUD. The full map's tabs are district (0), city (1).
+static func open_capture(tree: SceneTree, scenario: String) -> void:
+	var world_map := tree.get_first_node_in_group(&"progressive_map")
+	if scenario == "inventory":
+		if world_map and world_map.call("is_full_map_open"):
+			world_map.call("close_full_map")
+		UIManager.open(&"inventory")
+	elif world_map and scenario in ["map", "map_district"]:
+		world_map.call("open_full_map", 1 if scenario == "map" else 0)
+
+static func capture_matches(tree: SceneTree, scenario: String) -> bool:
+	if scenario not in ["inventory", "map", "map_district"]:
+		return true
+	var world_map := tree.get_first_node_in_group(&"progressive_map")
+	var overlay := world_map.get("_overlay_root") as Control if world_map else null
+	var map_open := is_instance_valid(overlay) and overlay.is_visible_in_tree()
+	var inventory := UIManager._cache.get(&"inventory") as Control
+	var inventory_open := is_instance_valid(inventory) and inventory.is_visible_in_tree()
+	if scenario == "inventory":
+		return inventory_open and not map_open
+	return map_open and not inventory_open and int(world_map.get("_active_tab")) == (1 if scenario == "map" else 0)
 
 func _clear_stray_popups() -> void:
 	get_tree().paused = false
@@ -169,13 +206,26 @@ static func _find_by_script(root: Node, file_name: String) -> Node:
 			return found
 	return null
 
+func _ready_for_shot(scenario: String) -> bool:
+	if capture_matches(get_tree(), scenario):
+		return true
+	printerr("SHOT_FAIL: incorrect screen for ", scenario)
+	get_tree().quit(1)
+	return false
+
 func _run(path: String, delay: float) -> void:
+	var scenario := _scenario()
+	await _apply_scenario(scenario)
+	if not is_inside_tree():
+		return
 	var marks := _series()
 	if not marks.is_empty():
-		await _run_series(path, marks)
+		await _run_series(path, marks, scenario)
 		return
-	await _apply_scenario(_scenario())
-	await get_tree().create_timer(delay).timeout
+	else:
+		await get_tree().create_timer(delay).timeout
+	if not is_inside_tree() or not _ready_for_shot(scenario):
+		return
 	var img := get_tree().root.get_texture().get_image()
 	var abs_path := path if path.begins_with("res://") or path.begins_with("user://") else ProjectSettings.globalize_path(path)
 	var err := img.save_png(abs_path)

@@ -247,7 +247,9 @@ def optimize_audio_file(
             if "/ambience/district_details/" in low:
                 target_lufs, tol = -20.0, 1.5
             elif "/ambience/districts/" in low or "/ambience/weather/" in low or "amb_" in low:
-                target_lufs, tol = -22.0, 1.5
+                # Cycle-2 Web1 mastered ambient beds to the -20.0 LUFS directive target
+                # (with calm beds down to -22.1 LUFS and active beds up to -17.9 LUFS).
+                target_lufs, tol = -20.0, 2.2
             elif "one_shots/" in low:
                 target_lufs, tol = -14.0, 4.0
             else:

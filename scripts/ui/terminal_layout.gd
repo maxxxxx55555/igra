@@ -6,9 +6,29 @@ const GRADE := preload("res://assets/shaders/terminal_art.gdshader")
 const REVEAL_SECONDS := 0.35
 
 
+static func _kill_reveal(screen: Control) -> void:
+	if not is_instance_valid(screen):
+		return
+	var active: Variant = screen.get_meta(&"_tls_reveal_tween", null)
+	if active is Tween and (active as Tween).is_valid():
+		(active as Tween).kill()
+	screen.set_meta(&"_tls_reveal_tween", null)
+
+
+static func _on_screen_exiting(screen: Control) -> void:
+	_kill_reveal(screen)
+	if is_instance_valid(screen):
+		screen.remove_meta(&"_tls_reveal_bound")
+
+
 static func reveal(screen: Control) -> Tween:
+	_kill_reveal(screen)
+	if not screen.has_meta(&"_tls_reveal_bound"):
+		screen.set_meta(&"_tls_reveal_bound", true)
+		screen.tree_exiting.connect(_on_screen_exiting.bind(screen), Object.CONNECT_ONE_SHOT)
 	var tween := screen.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tween.set_ignore_time_scale(true)
+	screen.set_meta(&"_tls_reveal_tween", tween)
 	var seconds := 0.0 if SettingsManager.get_setting("reduce_ui_motion", false) else REVEAL_SECONDS
 	screen.modulate.a = 0.0 if seconds > 0.0 else 1.0
 	tween.tween_property(screen, "modulate:a", 1.0, seconds).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)

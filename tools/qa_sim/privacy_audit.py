@@ -55,6 +55,7 @@ ROWS = [
     ("billing", "scripts/player/flashlight.gd", "PLAYER-INITIATED", "reads the signed Patron entitlement locally to tint the 2D lantern; no store call from this file"),
     ("billing", "scripts/player/player_3d.gd", "PLAYER-INITIATED", "reads the signed Patron entitlement locally to tint the 3D flashlight and refresh upgrades; no store call from this file"),
     ("billing", "scripts/ui/hud_3d.gd", "PLAYER-INITIATED", "subscribes to the signed Patron entitlement to show the patron lantern; no store call from this file"),
+    ("billing", "scripts/autoload/SecurityVault.gd", "ACTIVE", "queries local PlayStoreBilling release identity and purchase receipt state and reconciles local BillingService entitlements; nothing leaves the device"),
 ]
 
 

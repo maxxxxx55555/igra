@@ -9,6 +9,7 @@ const BUDGET_P95_MS: float = 33.0  ## frame time, 95th percentile, 30 FPS (the d
 const BUDGET_VRAM_MIB: float = 400.0  ## production mobile video memory budget
 
 func _ready() -> void:
+	preload("res://scripts/tools/qa_watchdog.gd").arm(self, "_perf_check_runner")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	call_deferred("_run")
 

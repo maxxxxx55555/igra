@@ -15,6 +15,6 @@ enum Kind { COIN_PACK, UPGRADE, SKIN, BUNDLE }
 func is_iap() -> bool:
 	return not sku.is_empty() and sku.begins_with("tls_")
 func final_price_coins() -> int:
-	var price := clampi(price_coins, 0, CoinWallet.MAX_COINS)
-	var discount := clampi(discount_percent, 0, 100)
-	return roundi(price * (1.0 - discount / 100.0))
+	if not CoinWallet.valid_delta(price_coins) or discount_percent < 0 or discount_percent > 100:
+		return 0
+	return roundi(price_coins * (1.0 - discount_percent / 100.0))

@@ -1,5 +1,9 @@
 extends Node
 
+const VAULT := preload("res://scripts/autoload/SecurityVault.gd")
+const BONUSES := preload("res://scripts/economy/map_bonuses.gd")
+const LOG := preload("res://scripts/security/security_log.gd")
+const FIXTURE_ARG := "--web2-security-profile"
 const PLAYER_SCENE := preload("res://scenes/player/player_3d.tscn")
 const FLASHLIGHT_SCRIPT := preload("res://scripts/player/flashlight.gd")
 const FLASHLIGHT_STATS := preload("res://data/balance/flashlight_stats.tres")
@@ -13,12 +17,16 @@ class MockPlayBridge:
 	signal purchases_restored(owned_skus_json: String)
 	var acknowledged: Array = []
 	var last_sku := ""
+	var launches := 0
+	var catalog_queries := 0
+	var restore_queries := 0
 	func queryProducts(_json: String) -> void:
-		pass
+		catalog_queries += 1
 	func queryOwnedPurchases() -> void:
-		pass
+		restore_queries += 1
 	func launchPurchase(sku: String, _consumable: bool) -> void:
 		last_sku = sku
+		launches += 1
 	func acknowledgeOrConsume(purchase_token: String, consumable: bool) -> void:
 		acknowledged.append({"tok": purchase_token, "consumable": consumable})
 
@@ -28,6 +36,7 @@ class MockAdsBridge:
 	signal privacy_changed
 	var online := true
 	var requested := ""
+	var reward_ready := false
 	func isOnline() -> bool:
 		return online
 	func elapsedMillis() -> int:
@@ -38,16 +47,33 @@ class MockAdsBridge:
 		return false
 	func requestReward(receipt: String, _unit: String, _test_mode: bool) -> void:
 		requested = receipt
-	func cancelUnshown(_receipt: String) -> void:
-		pass
+	func cancelUnshown(receipt: String) -> void:
+		if requested == receipt:
+			requested = ""
+	func takeEarnedReward(receipt: String) -> bool:
+		if not reward_ready or receipt != requested:
+			return false
+		reward_ready = false
+		return true
 
 var _failures: int = 0
+var _vectors: Dictionary = {}
+var _active_vector := 0
+
+
+func _begin(number: int) -> void:
+	_active_vector = number
+	if not _vectors.has(number):
+		_vectors[number] = true
+
+
 var _tamper_events: Array[StringName] = []
 var _purchase_failures: Array[Array] = []
 
 func _expect(cond: bool, msg: String) -> void:
 	if not cond:
 		_failures += 1
+		_vectors[_active_vector] = false
 		printerr("WEB2_SECURITY FAIL: ", msg)
 
 func _on_tamper(key: StringName) -> void:
@@ -56,32 +82,96 @@ func _on_tamper(key: StringName) -> void:
 func _on_purchase_fail(sku: String, reason: String) -> void:
 	_purchase_failures.append([sku, reason])
 
+# Never exercise profile recovery on an owner's active save. Both processes
+# fail closed if the desktop test HOME override did not actually take effect.
+func _isolated_result() -> int:
+	var fixture := DirAccess.create_temp("tls-web2-contracts")
+	if fixture == null:
+		return 1
+	var home := fixture.get_current_dir()
+	var env_key := "XDG_DATA_HOME"
+	if OS.get_name() == "Windows":
+		env_key = "APPDATA"
+	elif OS.get_name() == "macOS":
+		env_key = "HOME"
+	var had_home := OS.has_environment(env_key)
+	var prior := OS.get_environment(env_key)
+	OS.set_environment(env_key, home)
+	var output: Array = []
+	var code := OS.execute(OS.get_executable_path(), PackedStringArray([
+		"--headless", "--path", ProjectSettings.globalize_path("res://"),
+		scene_file_path, "--", FIXTURE_ARG, home]), output, true)
+	if had_home:
+		OS.set_environment(env_key, prior)
+	else:
+		OS.unset_environment(env_key)
+	var report := "\n".join(output).replace("\r\n", "\n")
+	print(report.strip_edges())
+	for problem: String in ["SCRIPT ERROR:", "ERROR:", "ObjectDB instances leaked", "resources still in use"]:
+		if report.contains(problem):
+			return 1
+	return 0 if code == 0 and report.split("\n").has("WEB2_SECURITY vectors=12/12 failures=0") else 1
+
+
 func _ready() -> void:
-	await get_tree().process_frame
-	_test_catalog_refresh()
-	if "--billing-catalog-only" in OS.get_cmdline_user_args():
-		print("BILLING_CATALOG skus=4 failures=", _failures)
-		get_tree().quit(0 if _failures == 0 else 1)
+	var args := OS.get_cmdline_user_args()
+	if not OS.is_debug_build() or OS.get_name() not in ["Linux", "Windows", "macOS"]:
+		get_tree().quit(1)
 		return
+	if "--billing-catalog-only" in args:
+		_begin(9)
+		_test_catalog_refresh()
+		print("BILLING_CATALOG skus=4 failures=", _failures)
+		GameManager.quit_game(0 if _failures == 0 else 1)
+		return
+	if args.size() != 2 or args[0] != FIXTURE_ARG:
+		GameManager.quit_game(_isolated_result())
+		return
+	if not OS.get_user_data_dir().simplify_path().begins_with(args[1].simplify_path() + "/"):
+		printerr("WEB2_SECURITY FAIL temporary profile unavailable")
+		get_tree().quit(1)
+		return
+	await get_tree().process_frame
 	SecurityVault.tamper_detected.connect(_on_tamper)
 	BillingService.purchase_failed.connect(_on_purchase_fail)
 	GameManager.current_state = GameManager.GameState.PLAYING
-
-	await _test_fresh_profile()
+	var initial_orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	_begin(12)
+	_test_fresh_profile()
+	SecurityVault.reconcile_economy()
+	_expect(_tamper_events.is_empty(), "fresh offline save/load has no guard events")
+	_begin(9)
+	_test_catalog_refresh()
+	_begin(6)
+	_test_amounts()
 	await _test_upgrades_live_and_persist()
+	_begin(8)
+	_test_store_recovery()
+	_begin(7)
 	await _test_iap_effects_and_replay()
+	_test_receipt_retirement()
+	_test_ad_lifecycle()
+	_begin(1)
 	_test_ram_tampering()
+	_begin(2)
+	_test_speed_window()
+	_begin(3)
 	_test_clock_rollback()
+	_begin(10)
+	_test_release_policy()
+	_begin(11)
+	_test_android_contract()
+	_begin(4)
 	_test_atomic_backup_and_sanitization()
+	_begin(12)
 	await _test_secret_teardown()
+	_expect(initial_orphans == 0 and int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) == 0, "no fixture orphans")
+	BillingService.purchase_failed.disconnect(_on_purchase_fail)
+	SecurityVault.tamper_detected.disconnect(_on_tamper)
+	var passed := _vectors.values().count(true)
+	print("WEB2_SECURITY vectors=%d/12 failures=%d" % [passed, _failures])
+	GameManager.quit_game(0 if _failures == 0 and passed == 12 else 1)
 
-	if BillingService.purchase_failed.is_connected(_on_purchase_fail):
-		BillingService.purchase_failed.disconnect(_on_purchase_fail)
-	if SecurityVault.tamper_detected.is_connected(_on_tamper):
-		SecurityVault.tamper_detected.disconnect(_on_tamper)
-
-	print("WEB2_SECURITY failures=", _failures)
-	get_tree().quit(0 if _failures == 0 else 1)
 
 func _test_catalog_refresh() -> void:
 	var expected := {
@@ -162,7 +252,13 @@ func _test_upgrades_live_and_persist() -> void:
 	var drop_before: float = 80.0 - float(player.get("battery"))
 	player.global_position = saved_pos
 
+	var initial_coins := CoinWallet.get_coins()
+	var price := ShopService.get_item(&"upgrade_flashlight_brightness").final_price_coins()
+	var repeat := func(_balance: int) -> void: ShopService.buy(&"upgrade_flashlight_brightness")
+	CoinWallet.coins_changed.connect(repeat, CONNECT_ONE_SHOT)
 	ShopService.buy(&"upgrade_flashlight_brightness")
+	ShopService.buy(&"upgrade_flashlight_brightness")
+	_expect(CoinWallet.get_coins() == initial_coins - price, "nested and second taps debit once")
 	_expect(UpgradeSystem.is_applied(&"upgrade_flashlight_brightness"), "brightness upgrade applied")
 	_expect(is_equal_approx(flash_stats.energy_on, base_energy_2d + 0.25), "2D energy_on increased immediately")
 	_expect(is_equal_approx(player.flashlight.light_energy, base_energy_3d * 1.25), "3D flashlight energy boosted 1.25x live")
@@ -218,8 +314,11 @@ func _test_iap_effects_and_replay() -> void:
 	await get_tree().process_frame
 
 	var c0 := CoinWallet.get_coins()
+	var checkpoint_wallet := CoinWallet.to_dict()
 	BillingService._on_purchase_completed("tls_supply_drop_small", "rec_small_001", "ord_1")
 	_expect(CoinWallet.get_coins() == c0 + 400, "small supply drop grants exact +400 coins")
+	CoinWallet.from_dict(checkpoint_wallet)
+	_expect(CoinWallet.get_coins() == c0 + 400, "pre-settlement Continue cannot erase credited coins")
 
 	BillingService._on_purchase_completed("tls_supply_drop_large", "rec_large_001", "ord_2")
 	_expect(CoinWallet.get_coins() == c0 + 1600, "large supply drop grants exact +1200 coins")
@@ -239,7 +338,7 @@ func _test_iap_effects_and_replay() -> void:
 	_expect(CoinWallet.get_coins() == c0 + 2100, "supporter lantern grants +500 once")
 	_expect(BillingService.is_patron() and BillingService.is_ad_free(), "supporter lantern sets Patron and ad-free")
 	_expect(player.flashlight.light_color.is_equal_approx(Color("#f0c46c")), "3D flashlight receives Patron #f0c46c tint")
-	_expect(fl_light.color.is_equal_approx(Color("#ffd98e")), "2D flashlight receives Patron #ffd98e tint")
+	_expect(fl_light.color.is_equal_approx(Color("#f0c46c")), "2D flashlight receives Patron #f0c46c tint")
 
 	# Persist & reload Patron status
 	BillingService._entitlements.clear()
@@ -280,6 +379,21 @@ func _test_ram_tampering() -> void:
 	var c := CoinWallet.get_coins()
 	CoinWallet.coins = c + 5000
 	_expect(CoinWallet.get_coins() == c and _tamper_events.has(&"coin_wallet_ram_desync"), "CoinWallet RAM edit caught and reverted")
+	var prior_drain: float = FLASHLIGHT_STATS.drain_per_sec
+	var prior_slots: int = INVENTORY_STATS.base_slots
+	var prior_guard: PackedByteArray = SecurityVault._shadow.get(SecurityVault.WALLET_BALANCE_KEY)
+	var flash: FlashlightStats = FLASHLIGHT_STATS
+	var inventory: InventoryStats = INVENTORY_STATS
+	flash.drain_per_sec = prior_drain + 0.5
+	inventory.base_slots = prior_slots - 1
+	BillingService._entitlements.clear()
+	_tamper_events.clear()
+	SecurityVault.reconcile_economy()
+	_expect(FLASHLIGHT_STATS.drain_per_sec == prior_drain and INVENTORY_STATS.base_slots == prior_slots,
+		"periodic reconciliation restores the actual resource values")
+	_expect(BillingService.is_patron() and BillingService.is_ad_free(), "entitlement snapshot reconciles")
+	_expect(_tamper_events.has(&"ram_tamper") and not LOG.read().is_empty(), "guard reports encrypted diagnostic")
+	_expect(prior_guard != SecurityVault._shadow.get(SecurityVault.WALLET_BALANCE_KEY), "sweep rotates the XOR pad")
 
 func _test_clock_rollback() -> void:
 	_tamper_events.clear()
@@ -287,6 +401,11 @@ func _test_clock_rollback() -> void:
 	_expect(wm > 0, "clock watermark committed after supply claim")
 	_expect(not SecurityVault.check_clock(wm - 300), "rollback behind watermark rejected")
 	_expect(_tamper_events.has(&"clock_tamper"), "clock rollback emits tamper_detected(&clock_tamper)")
+	var ledger := {"max_seen_utc": wm, "boot_count": 3, "boot_elapsed_ms": 10000}
+	_expect(BONUSES._effective_time(ledger, wm - 1, 11000, 3, wm, 10000, wm) == 0, "backward clock refused")
+	_expect(BONUSES._effective_time(ledger, wm + 43200, 11000, 3, wm, 10000, wm) == 0, "unverified forward jump refused")
+	_expect(BONUSES._effective_time(ledger, wm + 43200, 43210000, 3, wm, 10000, wm) == wm + 43200, "real same-boot sleep credited")
+	_expect(BONUSES._effective_time(ledger, wm + 43200, 1000, 4, wm + 43200, 0, wm) == wm + 1, "restart credits measured time only")
 	var orig_wall := MapBonuses._wall_at_start
 	MapBonuses._wall_at_start -= 3600
 	_tamper_events.clear()
@@ -294,8 +413,7 @@ func _test_clock_rollback() -> void:
 	MapBonuses._wall_at_start = orig_wall
 
 func _test_atomic_backup_and_sanitization() -> void:
-	var vault_script := preload("res://scripts/autoload/SecurityVault.gd")
-	_expect(vault_script._pepper_bytes().get_string_from_ascii().sha256_text() == "d30a0f0b198bd63c2aded05124a3dd86c9753cc8b09b318b58d746822b9c54b3", "runtime pepper bytes preserve exact LSV1 digest")
+	_expect(VAULT._pepper_bytes().get_string_from_ascii().sha256_text() == "d30a0f0b198bd63c2aded05124a3dd86c9753cc8b09b318b58d746822b9c54b3", "runtime pepper bytes preserve exact LSV1 digest")
 	for bad: float in [NAN, INF, -INF, -1.0, 1000.0]:
 		_expect(SecurityVault.save_game({}, {"health": bad}) == ERR_INVALID_DATA, "vault rejects invalid health %s" % str(bad))
 		_expect(not SaveSystem._valid_checkpoint({"version": SaveSystem.SAVE_VERSION, "vitals": {"hp": bad, "stamina": 10, "battery": 50}}), "SaveSystem rejects out-of-bounds/nonfinite hp %s" % str(bad))
@@ -307,7 +425,15 @@ func _test_atomic_backup_and_sanitization() -> void:
 	var gen1 := FileAccess.get_file_as_bytes(SecurityVault.SAVE)
 	_expect(SecurityVault.save_game({"coins": 654}) == OK, "vault saves gen 2 (654)")
 	_expect(FileAccess.file_exists(SecurityVault.SAVE + ".bak"), "rotating .bak created")
-	_expect(FileAccess.get_file_as_bytes(SecurityVault.SAVE + ".bak") == gen1, ".bak holds previous valid vault")
+	var current := FileAccess.get_file_as_bytes(SecurityVault.SAVE)
+	var key := SecurityVault._master(false)
+	var counter := current.decode_s64(4)
+	_expect(current.slice(0, 4) == "TLS3".to_ascii_buffer() and gen1.decode_s64(4) + 1 == counter, "CBC profile counter advances")
+	_expect(not SecurityVault._verify_checkpoint_blob(SecurityVault.SAVE, key, gen1, counter), "older generation rejected")
+	_expect(not SecurityVault._verify_checkpoint_blob(SecurityVault.SAVE, key, gen1, counter - 1, SecurityVault._sha(current)), "prior digest not latest")
+	_expect(not SecurityVault._verify_checkpoint_blob(SecurityVault.SAVE, "other installation".sha256_buffer(), current, counter), "unrelated installation not accepted")
+	_begin(5)
+	_expect(FileAccess.get_file_as_bytes(SecurityVault.SAVE + ".bak") == current, ".bak holds latest committed ledger")
 
 	# Truncated primary (mid-write crash) with mirror removed -> auto-recovers from .bak
 	var mirror_path := ProjectSettings.globalize_path(SecurityVault.SAVE + ".mirror")
@@ -318,7 +444,12 @@ func _test_atomic_backup_and_sanitization() -> void:
 	tf.store_buffer(gen2.slice(0, 4))
 	tf.close()
 	var rec := SecurityVault.load_game()
-	_expect(SecurityVault.last_load_error == OK and not SecurityVault.save_rejected and int(rec.get("coins", 0)) == 321, "truncated primary recovers cleanly from .bak")
+	_expect(SecurityVault.last_load_error == OK and not SecurityVault.save_rejected and int(rec.get("coins", 0)) == 654, "truncated primary recovers current .bak without losing a credit")
+	_expect(FileAccess.get_file_as_bytes(SecurityVault.SAVE) == current, "primary repaired byte-for-byte")
+	var primary := ProjectSettings.globalize_path(SecurityVault.SAVE)
+	_expect(DirAccess.rename_absolute(primary, primary + ".tmp") == OK, "fixture stopped before primary promotion")
+	_expect(int(SecurityVault.load_game().get("coins", 0)) == 654 and FileAccess.get_file_as_bytes(SecurityVault.SAVE) == current, "staged commit completes on restart")
+	_begin(4)
 
 	# Edited full-sized primary must NEVER bypass HMAC using .bak or .mirror
 	var wf := FileAccess.open(SecurityVault.SAVE, FileAccess.WRITE)
@@ -326,7 +457,6 @@ func _test_atomic_backup_and_sanitization() -> void:
 	edited[edited.size() - 1] ^= 0xFF
 	wf.store_buffer(edited)
 	wf.close()
-	SecurityVault.save_rejected = false
 	SecurityVault.load_game()
 	_expect(SecurityVault.save_rejected and SecurityVault.last_load_error == ERR_FILE_CORRUPT, "edited full-size primary rejects HMAC even when .bak exists")
 
@@ -338,3 +468,143 @@ func _test_secret_teardown() -> void:
 		s.queue_free()
 		await get_tree().process_frame
 	await get_tree().process_frame
+
+
+func _test_amounts() -> void:
+	CoinWallet.add(100)
+	var baseline := CoinWallet.get_coins()
+	for value: Variant in [-1, 0, NAN, INF, -INF, 1.5, null, "2", true, 9223372036854775807]:
+		CoinWallet.add(value)
+		CoinWallet.spend_clamped(value)
+		_expect(not CoinWallet.try_spend(value) and not CoinWallet.add_once("invalid_delta", value), "invalid amount rejected")
+		_expect(CoinWallet.get_coins() == baseline, "invalid amount cannot move balance")
+	var staging := ProjectSettings.globalize_path(SecurityVault.SAVE + ".tmp")
+	_expect(DirAccess.make_dir_absolute(staging) == OK, "unavailable staging fixture")
+	_expect(not CoinWallet.try_spend(10) and CoinWallet.get_coins() == baseline, "write failure keeps balance")
+	_expect(DirAccess.remove_absolute(staging) == OK, "staging restored")
+	_expect(CoinWallet.try_spend(10) and CoinWallet.get_coins() == baseline - 10, "retry succeeds once")
+
+
+func _test_store_recovery() -> void:
+	var prior := BillingService._bridge
+	var bridge := MockPlayBridge.new()
+	add_child(bridge)
+	var sku := "tls_supply_drop_small"
+	var initial := CoinWallet.get_coins()
+	BillingService._bridge = null
+	BillingService.buy_sku(sku)
+	BillingService.restore_purchases()
+	BillingService._on_products_loaded(null)
+	BillingService._on_purchases_restored(null)
+	BillingService._bridge = bridge
+	BillingService.buy_sku(sku)
+	BillingService.buy_sku(sku)
+	_expect(bridge.launches == 1, "only one purchase UI is active")
+	BillingService._on_bridge_purchase_failed(null, null, null)
+	BillingService.buy_sku(sku)
+	BillingService._on_bridge_purchase_failed(sku, "PENDING", "")
+	BillingService.buy_sku(sku)
+	BillingService._on_bridge_purchase_failed(sku, "USER_CANCELED", "")
+	BillingService.buy_sku(sku)
+	BillingService._deadline_ms = 0
+	BillingService._process(0.0)
+	BillingService.buy_sku(sku)
+	BillingService._on_purchase_completed(sku, null, null)
+	_expect(bridge.launches == 5 and BillingService._pending_sku.is_empty(), "store failures unlock retry")
+	_expect(CoinWallet.get_coins() == initial and bridge.acknowledged.is_empty(), "no payment on missing store data")
+	BillingService._bridge = prior
+	bridge.queue_free()
+
+
+func _test_receipt_retirement() -> void:
+	var initial := CoinWallet.get_coins()
+	for index in SecurityVault.MAX_IAP_TOKEN_HISTORY:
+		var digest := ("contract_receipt_%d" % index).sha256_text()
+		_expect(SecurityVault.claim_iap_token(digest) == OK, "append receipt")
+	_expect(SecurityVault.claimed_iap_tokens().size() == SecurityVault.MAX_IAP_TOKEN_HISTORY, "hot ring stays bounded")
+	BillingService.reload_from_vault()
+	var first := "rec_small_001".sha256_text()
+	_expect(not SecurityVault.claimed_iap_tokens().has(first) and SecurityVault.has_claimed_iap_token(first), "retired receipt survives restart")
+	_expect(SecurityVault.claim_iap_token(first) == ERR_ALREADY_EXISTS and CoinWallet.get_coins() == initial, "retired receipt remains spent")
+
+
+func _test_ad_lifecycle() -> void:
+	var old := MapBonuses._bridge
+	var bridge := MockAdsBridge.new()
+	add_child(bridge)
+	MapBonuses._bridge = bridge
+	var initial := CoinWallet.get_coins()
+	_begin(8)
+	bridge.online = false
+	_expect(not MapBonuses.watch_ad(), "offline rewarded slot unavailable")
+	bridge.online = true
+	_expect(MapBonuses.watch_ad(), "ad request starts after reconnect")
+	MapBonuses._on_ad_completed(bridge.requested, null)
+	_expect(not MapBonuses.ad_in_progress(), "empty completion releases slot")
+	_expect(MapBonuses.watch_ad(), "ad request retries")
+	MapBonuses._requested_ms = MapBonuses._ticks() - MapBonuses.MAX_SESSION_MS - 1
+	MapBonuses._process(0.0)
+	_expect(not MapBonuses.ad_in_progress(), "stale session releases slot")
+	_begin(7)
+	_expect(not BONUSES._watch_window(999, false) and BONUSES._watch_window(1000, false), "production minimum watch time")
+	_expect(MapBonuses.watch_ad(), "new eligible session")
+	MapBonuses._on_ad_completed(bridge.requested, true)
+	_expect(CoinWallet.get_coins() == initial, "no reward without native earned state")
+	_expect(MapBonuses.watch_ad() and not MapBonuses.watch_ad(), "one outstanding receipt")
+	var issued := bridge.requested
+	bridge.reward_ready = true
+	MapBonuses._on_ad_completed(issued, true)
+	MapBonuses._on_ad_completed(issued, true)
+	_expect(CoinWallet.get_coins() == initial + MapBonuses.ad_coins() and not MapBonuses.ad_in_progress(), "earned receipt consumed once")
+	MapBonuses._bridge = old
+	bridge.queue_free()
+
+
+func _test_speed_window() -> void:
+	var samples := VAULT.SpeedWindow.new()
+	for tick in 49:
+		samples.observe(tick * 250000, 10000.0 + tick * 0.25, 0.4)
+		if tick < 48:
+			_expect(not samples.blocked, "not blocked on an isolated outlier")
+	_expect(samples.blocked, "three accelerated physics windows suspend grants")
+	var fast_clock := VAULT.SpeedWindow.new()
+	for tick in 49:
+		fast_clock.observe(tick * 250000, 10000.0 + tick * 0.15, 0.15)
+	_expect(fast_clock.blocked, "sustained monotonic drift is independently checked")
+	for tick in range(49, 65):
+		samples.observe(tick * 250000, 10000.0 + tick * 0.25, 0.25)
+	_expect(not samples.blocked, "healthy window restores grant eligibility")
+	samples.reset()
+	for tick in 65:
+		var sleep_sec := 3600 if tick >= 25 else 0
+		samples.observe(tick * 250000 + sleep_sec * 1000000, 30000.0 + tick * 0.25 + sleep_sec, 0.25)
+	_expect(not samples.blocked and samples.strikes == 0, "background gap is not accelerated time")
+
+
+func _test_release_policy() -> void:
+	_expect(not VAULT.permitted_bridge(false, false, false) and not VAULT.permitted_bridge(false, true, false), "release requires real Android singleton")
+	_expect(VAULT.permitted_bridge(true, false, false) and VAULT.permitted_bridge(false, true, true), "QA and native release paths")
+	_expect(VAULT.identity_mismatch({"package_name": "other"}) and VAULT.identity_mismatch({"debuggable": true}), "verified identity mismatch refuses grants")
+	_expect(not VAULT.identity_mismatch({}) and not VAULT.identity_mismatch({"package_name": VAULT.PACKAGE_NAME, "test_keys": true, "play_installer": false}), "unavailable diagnostics and non-Play installers are not proof")
+
+
+func _test_android_contract() -> void:
+	var deps := FileAccess.get_file_as_string("res://android/billing/dependencies.gradle")
+	var ads := FileAccess.get_file_as_string("res://android/rewarded/dependencies.gradle")
+	var pin := "com.android.billingclient:billing:8.3.0"
+	_expect(deps.contains(pin) and deps.contains("strictly '8.3.0'") and ads.contains(pin), "Billing pinned to 8.3.0")
+	_expect(not (deps + ads).replace(pin, "").contains("com.android.billingclient:"), "no other Billing generation")
+	var export_text := FileAccess.get_file_as_string("res://export_presets.cfg")
+	var permissions: Dictionary = {}
+	for line: String in export_text.split("\n"):
+		if line.begins_with("permissions/") and line.ends_with("=true"):
+			permissions[line.trim_prefix("permissions/").trim_suffix("=true")] = true
+	_expect(permissions == {"access_network_state": true, "internet": true, "vibrate": true}, "three Android preset permissions")
+	var entries := FileAccess.get_file_as_string("res://android/rewarded/manifest-entries.xml")
+	var additional: Array[String] = []
+	for line: String in entries.split("\n"):
+		if line.contains("<uses-permission") and not line.contains('tools:node="remove"'):
+			additional.append(line.strip_edges())
+	_expect(additional == ['<uses-permission android:name="com.android.vending.BILLING" />'], "only Play billing added")
+	var log_source := FileAccess.get_file_as_string("res://scripts/security/security_log.gd")
+	_expect(not log_source.contains("const KEY") and log_source.contains("SecurityVault.write_checkpoint"), "no shared log password")

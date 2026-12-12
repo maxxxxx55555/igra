@@ -3,6 +3,7 @@ signal coins_changed(new_amount: int)
 signal purchase_failed(reason: String)
 @export var start_coins: int = 0
 var coins: int = 0
+var _writing := false
 # The legacy vault key caps coins at 999. Guard the full live wallet separately
 # so ordinary balances above 999 remain spendable without changing the vault format.
 const WALLET_BALANCE_KEY: StringName = SecurityVault.WALLET_BALANCE_KEY
@@ -25,31 +26,46 @@ func _reconcile_ram_with_vault() -> void:
 	vault_coins = clampi(SecurityVault.get_guarded_int(WALLET_BALANCE_KEY, vault_coins), 0, MAX_COINS)
 	if coins != vault_coins:
 		coins = vault_coins
-		SecurityVault.tamper_detected.emit(&"coin_wallet_ram_desync")
+		SecurityVault.report_ram_tamper(&"coin_wallet_ram_desync")
 
 func _store_balance(balance: int, receipts: Array[String]) -> bool:
-	if SecurityVault.save_game({"coins": balance, "wallet_paid": receipts}) != OK:
+	if _writing or balance < 0 or balance > MAX_COINS:
 		return false
-	_paid = receipts
-	apply_saved_balance(balance)
-	return true
+	_writing = true
+	var committed := SecurityVault.save_game({"coins": balance, "wallet_paid": receipts}) == OK
+	if committed:
+		_paid = receipts
+		apply_saved_balance(balance)
+	_writing = false
+	return committed
 
 
-func add(amount: int) -> void:
-	if amount > 0:
-		var balance := guarded_balance()
-		_store_balance(balance + mini(amount, MAX_COINS - balance), _paid)
+func valid_delta(amount: Variant) -> bool:
+	if amount is int:
+		return amount > 0 and amount <= MAX_COINS
+	if amount is float:
+		return is_finite(amount) and amount > 0.0 and amount <= MAX_COINS and amount == floorf(amount)
+	return false
 
 
-func try_spend(amount: int) -> bool:
-	if amount <= 0:
+func add(amount: Variant) -> void:
+	if _writing or not valid_delta(amount) or not SecurityVault.grants_allowed():
+		return
+	var balance := guarded_balance()
+	_store_balance(balance + mini(int(amount), MAX_COINS - balance), _paid)
+
+
+func try_spend(amount: Variant) -> bool:
+	if _writing or not valid_delta(amount):
 		return false
 	var balance := guarded_balance()
-	if balance < amount:
+	if balance < int(amount):
+		_writing = true
 		purchase_failed.emit("not_enough_coins")
 		EventBus.inventory_notice.emit(LocalizationManager.t("NOT_ENOUGH_COINS"))
+		_writing = false
 		return false
-	return _store_balance(balance - amount, _paid)
+	return _store_balance(balance - int(amount), _paid)
 
 
 func guarded_balance() -> int:
@@ -63,12 +79,15 @@ func apply_saved_balance(balance: int) -> void:
 		SecurityVault.tamper_detected.emit(&"uncommitted_wallet_balance")
 		return
 	coins = balance
+	var was_writing := _writing
+	_writing = true
 	coins_changed.emit(coins)
+	_writing = was_writing
 
 
-func spend_clamped(amount: int) -> void:
-	if amount > 0:
-		_store_balance(maxi(0, guarded_balance() - amount), _paid)
+func spend_clamped(amount: Variant) -> void:
+	if not _writing and valid_delta(amount):
+		_store_balance(maxi(0, guarded_balance() - int(amount)), _paid)
 
 
 func get_coins() -> int:
@@ -79,17 +98,21 @@ func get_coins() -> int:
 const MAX_PAID: int = SecurityVault.MAX_WALLET_RECEIPTS
 var _paid: Array[String] = []
 
-func add_once(key: String, amount: int) -> bool:
-	if amount <= 0 or key.is_empty() or key.length() > 40 or _paid.has(key) or _paid.size() >= MAX_PAID:
+func add_once(key: String, amount: Variant) -> bool:
+	if _writing or not valid_delta(amount) or not SecurityVault.grants_allowed():
+		return false
+	if key.is_empty() or key.length() > 40 or _paid.has(key) or _paid.size() >= MAX_PAID:
 		return false
 	var balance := guarded_balance()
+	if int(amount) > MAX_COINS - balance:
+		return false
 	var receipts := _paid.duplicate()
 	receipts.append(key)
-	return _store_balance(balance + mini(amount, MAX_COINS - balance), receipts)
+	return _store_balance(balance + int(amount), receipts)
 
 func to_dict() -> Dictionary:
 	_reconcile_ram_with_vault()
-	return {"coins": coins, "paid": _paid.duplicate()}
+	return {"coins": coins, "paid": _paid.duplicate(), "purchase_marker": SecurityVault.purchase_marker()}
 ## Anti-tamper sanity clamp (RELEASE CONVERGENCE, STEP 5): a hand-edited save
 ## used to set `coins` to any int with no bound — not a security hole per se
 ## (single-player, no leaderboard payout), but an easy path to display/economy
@@ -99,6 +122,13 @@ func to_dict() -> Dictionary:
 const MAX_COINS: int = 999999
 
 func from_dict(d: Dictionary) -> void:
+	if _writing:
+		return
+	# Empty data is the explicit New Game path. Ordinary signed checkpoints
+	# from before the last Play settlement must not erase paid currency.
+	if not d.is_empty() and d.get("purchase_marker", "") != SecurityVault.purchase_marker():
+		_reconcile_ram_with_vault()
+		return
 	var raw_coins: Variant = d.get("coins", start_coins)
 	var balance := clampi(start_coins, 0, MAX_COINS)
 	if raw_coins is int:

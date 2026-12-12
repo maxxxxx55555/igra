@@ -12,6 +12,17 @@ const MANIFEST := "res://data/integrity_manifest.json"
 const _PEPPER_MASKED: Array[int] = [14, 1, 39, 64, 52, 25, 226, 205, 189, 219, 253, 248, 29, 62, 92, 74, 127, 144, 155, 174, 196, 250, 255, 114, 52, 86, 77, 0, 157, 240, 173]
 const MAX_WALLET_RECEIPTS := 64
 const MAX_IAP_TOKEN_HISTORY := 64
+# The hot ring is bounded. Retired SHA-256 digests stay in the authenticated
+# profile. Stop accepting new orders rather than evicting proof of a payment.
+const MAX_IAP_RETIRED := 32768
+const IAP_RETIRED_KEY := "retired_iap_tokens"
+const PACKAGE_NAME := "com.maxsimkasky.laststreetlight"
+const SWEEP_INTERVAL_USEC := 3000000
+const GUARDED_ECONOMY := [
+	&"runtime_coin_wallet_balance", &"upgrade_owned_mask", &"runtime_lantern_tier",
+	&"runtime_battery_drain_mult", &"runtime_backpack_weight_bonus",
+	&"runtime_backpack_slot_bonus", &"runtime_patron_owned", &"runtime_ad_free_owned",
+]
 const MAX_WALL_CLOCK_UTC: int = 253402300799
 const CLOCK_JUMP_SLACK_SEC: int = 120
 const UPGRADE_MASK_KEY: StringName = &"upgrade_owned_mask"
@@ -21,7 +32,7 @@ const PROFILE_SCHEMA: int = 1
 const PROFILE_FIELDS := [
 	"schema", "coins", "skill_points", "streak_days", "unlocked_skills",
 	"completed_districts", "settings", "vault_ints", "vault_floats", "bonus_ledger",
-	"wallet_paid", "claimed_iap_tokens", "clock_watermark_utc",
+	"wallet_paid", "claimed_iap_tokens", "retired_iap_tokens", "clock_watermark_utc",
 ]
 const LIMIT := 4 * 1024 * 1024
 const HEADER := 36 # LSV1, 16-byte salt, 16-byte IV
@@ -30,6 +41,63 @@ const WALLET_BALANCE_KEY: StringName = &"runtime_coin_wallet_balance"
 const CORE_INT_KEYS := [&"coins", &"skill_points"]
 const CORE_FLOAT_KEYS := [&"battery", &"warmth", &"health"]
 
+# Independent samples avoid extrapolating a pause into a speed violation.
+# Only repeated accelerated physics or monotonic windows block new grants.
+class SpeedWindow:
+	const INTERVAL_USEC := 4000000
+	const MAX_RATE := 1.35
+	var start_usec := -1
+	var last_usec := -1
+	var start_wall := 0.0
+	var physics := 0.0
+	var strikes := 0
+	var blocked := false
+
+	func reset() -> void:
+		start_usec = -1
+		last_usec = -1
+		physics = 0.0
+		strikes = 0
+
+	func observe(now_usec: int, wall: float, step: float) -> bool:
+		if now_usec < 0 or not is_finite(wall) or not is_finite(step) or step < 0.0 or step > 1.0:
+			reset()
+			return blocked
+		if last_usec < 0 or now_usec < last_usec or now_usec - last_usec > 1000000:
+			reset()
+			start_usec = now_usec
+			start_wall = wall
+			last_usec = now_usec
+			return blocked
+		last_usec = now_usec
+		physics += step
+		var elapsed := now_usec - start_usec
+		if elapsed < INTERVAL_USEC:
+			return blocked
+		var monotonic := float(elapsed) / 1000000.0
+		var real := wall - start_wall
+		# Suspend, civil clock correction and stalled frames are not evidence.
+		if real < 1.0 or real > monotonic * 2.0:
+			strikes = 0
+		elif minf(physics, monotonic) > MAX_RATE * real or physics > MAX_RATE * maxf(real, monotonic) \
+				or monotonic > MAX_RATE * maxf(real, physics):
+			strikes = mini(3, strikes + 1)
+			if strikes == 3:
+				blocked = true
+		else:
+			strikes = 0
+			blocked = false
+		start_usec = now_usec
+		start_wall = wall
+		physics = 0.0
+		return blocked
+
+
+var _speed := SpeedWindow.new()
+var _suspended := false
+var _next_sweep_usec := 0
+var _apk_blocked := false
+var _device_salt := PackedByteArray()
 var integrity_ok: bool = false
 var last_load_error: Error = OK
 var save_rejected: bool = false
@@ -50,7 +118,7 @@ var _clock_last_ticks_ms: int = 0
 func _init() -> void:
 	_cached_save = default_save()
 	_clock_session_start_utc = maxi(0, int(Time.get_unix_time_from_system()))
-	_clock_session_start_ticks_ms = Time.get_ticks_msec()
+	_clock_session_start_ticks_ms = elapsed_msec()
 	_clock_last_ticks_ms = _clock_session_start_ticks_ms
 	_session = _crypto.generate_random_bytes(32)
 	if _session.size() != 32:
@@ -65,6 +133,117 @@ func _init() -> void:
 func _ready() -> void:
 	verify_integrity()
 	load_game()
+	_next_sweep_usec = Time.get_ticks_usec() + SWEEP_INTERVAL_USEC
+	check_apk_identity()
+
+
+static func identity_mismatch(report: Dictionary) -> bool:
+	var package_id: Variant = report.get("package_name")
+	return (package_id is String and not package_id.is_empty() and package_id != PACKAGE_NAME) \
+		or report.get("debuggable") == true
+
+
+func check_apk_identity() -> void:
+	if OS.is_debug_build() or OS.get_name() != "Android" or not Engine.has_singleton("PlayStoreBilling"):
+		return
+	var native := Engine.get_singleton("PlayStoreBilling")
+	if not is_instance_valid(native) or not native.has_method("get_apk_integrity_report"):
+		return
+	var report: Variant = native.call("get_apk_integrity_report")
+	if not report is String or report.is_empty() or report.length() > 8192:
+		return
+	var parsed: Variant = JSON.parse_string(report)
+	if parsed is Dictionary and identity_mismatch(parsed) and not _apk_blocked:
+		_apk_blocked = true
+		_security_event(&"apk_identity", "package or debuggable release")
+
+
+static func permitted_bridge(debug_build: bool, android: bool, native_match: bool) -> bool:
+	return debug_build or (android and native_match)
+
+
+func bridge_allowed(bridge: Object, singleton: StringName) -> bool:
+	if not is_instance_valid(bridge):
+		return false
+	var native_match := Engine.has_singleton(singleton) and Engine.get_singleton(singleton) == bridge
+	return permitted_bridge(OS.is_debug_build(), OS.get_name() == "Android", native_match)
+
+
+func grants_allowed() -> bool:
+	return integrity_ok and not save_rejected and not _apk_blocked and not _speed.blocked
+
+
+func _android_elapsed_msec() -> int:
+	# Match MapBonuses' Android elapsedRealtime origin, including deep sleep.
+	if OS.get_name() == "Android" and Engine.has_singleton("MapRewardAds"):
+		var native := Engine.get_singleton("MapRewardAds")
+		if is_instance_valid(native) and native.has_method("elapsedMillis"):
+			var value: Variant = native.call("elapsedMillis")
+			if value is int and value >= 0:
+				return value
+	return -1
+
+
+func elapsed_msec() -> int:
+	var elapsed := _android_elapsed_msec()
+	return elapsed if elapsed >= 0 else Time.get_ticks_msec()
+
+
+func needs_resume_clock_reset() -> bool:
+	return OS.get_name() == "Android" and _android_elapsed_msec() < 0
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_RESUMED:
+		_suspended = what == NOTIFICATION_APPLICATION_PAUSED
+		_speed.reset()
+		if not _suspended and is_node_ready():
+			if needs_resume_clock_reset():
+				_clock_session_start_utc = int(Time.get_unix_time_from_system())
+				_clock_session_start_ticks_ms = elapsed_msec()
+				_clock_last_ticks_ms = _clock_session_start_ticks_ms
+			check_apk_identity()
+
+
+func _physics_process(delta: float) -> void:
+	if _suspended:
+		return
+	var now := Time.get_ticks_usec()
+	var previously_blocked := _speed.blocked
+	if _speed.observe(now, Time.get_unix_time_from_system(), delta) and not previously_blocked:
+		_security_event(&"speed_tamper", "sustained time divergence")
+	if now >= _next_sweep_usec:
+		_next_sweep_usec = now + SWEEP_INTERVAL_USEC
+		reconcile_economy()
+
+
+func reconcile_economy() -> void:
+	for key: StringName in GUARDED_ECONOMY:
+		if _primary.has(key) or _shadow.has(key):
+			var bits := _load_guard(key)
+			if bits.size() == 8:
+				_write_guard(key, bits)
+	var wallet := get_node_or_null("/root/CoinWallet")
+	var upgrades := get_node_or_null("/root/UpgradeSystem")
+	var billing := get_node_or_null("/root/BillingService")
+	if is_instance_valid(wallet):
+		wallet.call("guarded_balance")
+	if is_instance_valid(upgrades):
+		upgrades.call("reconcile_runtime")
+	if is_instance_valid(billing):
+		billing.call("reconcile_entitlements")
+
+
+func _security_event(kind: StringName, detail: String) -> void:
+	var log_script := load("res://scripts/security/security_log.gd") as Script
+	if log_script != null:
+		log_script.call("record", String(kind), detail)
+	tamper_detected.emit(kind)
+
+
+func report_ram_tamper(key: StringName) -> void:
+	_security_event(&"ram_tamper", String(key))
+	tamper_detected.emit(key)
 
 
 func _abs(virtual_path: String) -> String:
@@ -254,7 +433,9 @@ func _valid_save(data: Dictionary) -> bool:
 		var wm: Variant = data.get(CLOCK_WATERMARK_KEY)
 		if typeof(wm) != TYPE_INT or int(wm) < 0 or int(wm) > MAX_WALL_CLOCK_UTC:
 			return false
-	if data.has(IAP_TOKENS_KEY) and not _valid_iap_tokens(data.get(IAP_TOKENS_KEY)):
+	if not _valid_iap_tokens(data.get(IAP_TOKENS_KEY, [])):
+		return false
+	if not _valid_iap_tokens(data.get(IAP_RETIRED_KEY, []), MAX_IAP_RETIRED):
 		return false
 	var receipts: Variant = data.get("wallet_paid", [])
 	if not receipts is Array or receipts.size() > MAX_WALLET_RECEIPTS:
@@ -267,8 +448,8 @@ func _valid_save(data: Dictionary) -> bool:
 	return _plain_value(data, 0)
 
 
-func _valid_iap_tokens(raw: Variant) -> bool:
-	if not raw is Array or (raw as Array).size() > MAX_IAP_TOKEN_HISTORY:
+func _valid_iap_tokens(raw: Variant, limit: int = MAX_IAP_TOKEN_HISTORY) -> bool:
+	if not raw is Array or (raw as Array).size() > limit:
 		return false
 	var seen := {}
 	for entry: Variant in (raw as Array):
@@ -313,6 +494,8 @@ func _valid_map_bonus_ledger(ledger: Dictionary) -> bool:
 			return false
 	if not (ledger.get("boot_count") is int) or ledger.boot_count < -1:
 		return false
+	if ledger.max_seen_utc > MAX_WALL_CLOCK_UTC or ledger.boot_elapsed_ms > MAX_WALL_CLOCK_UTC * 1000:
+		return false
 	if ledger.last_supply_utc > ledger.max_seen_utc:
 		return false
 	var times: Variant = ledger.get("ad_claim_times")
@@ -333,7 +516,13 @@ func _is_hex_id(value: Variant, length: int) -> bool:
 
 
 func bonus_ledger() -> Dictionary:
-	return (_cached_save.get("bonus_ledger", {}) as Dictionary).duplicate(true)
+	var ledger: Variant = _cached_save.get("bonus_ledger", {})
+	return ledger.duplicate(true) if _valid_bonus_ledger(ledger) else {}
+
+
+func settings_snapshot() -> Dictionary:
+	var settings: Variant = _cached_save.get("settings", {})
+	return settings.duplicate(true) if settings is Dictionary else {}
 
 
 ## Reauthenticate the stored ledger without restoring an older snapshot of live guards.
@@ -347,6 +536,8 @@ func _ledger_matches_disk() -> bool:
 		return false
 	if verified.get("bonus_ledger", {}) != _cached_save.get("bonus_ledger", {}) \
 		or verified.get("wallet_paid", []) != _cached_save.get("wallet_paid", []) \
+		or verified.get(IAP_RETIRED_KEY, []) != _cached_save.get(IAP_RETIRED_KEY, []) \
+		or verified.get("settings", {}) != _cached_save.get("settings", {}) \
 		or verified.get(IAP_TOKENS_KEY, []) != _cached_save.get(IAP_TOKENS_KEY, []) \
 		or int(verified.get(CLOCK_WATERMARK_KEY, 0)) != int(_cached_save.get(CLOCK_WATERMARK_KEY, 0)):
 		_reject_save()
@@ -355,13 +546,24 @@ func _ledger_matches_disk() -> bool:
 
 
 func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
+	if data.has(IAP_TOKENS_KEY) or data.has(IAP_RETIRED_KEY):
+		return ERR_INVALID_DATA
+	var requested: Variant = data.get("coins")
+	if requested is int and requested > get_guarded_int(WALLET_BALANCE_KEY, 0) and not grants_allowed():
+		return ERR_UNAUTHORIZED
+	return _commit_profile(data, vitals)
+
+
+func _commit_profile(data: Dictionary, vitals: Dictionary) -> Error:
 	if save_rejected or ((has_checkpoint(SAVE) or FileAccess.file_exists(SAVE)) and not _ledger_matches_disk()):
 		return ERR_FILE_CORRUPT
 	var payload := _cached_save.duplicate(true)
 	payload["coins"] = get_guarded_int(WALLET_BALANCE_KEY, get_guarded_int(&"coins"))
 	payload["skill_points"] = maxi(0, get_guarded_int(&"skill_points"))
 	for k: Variant in data:
-		payload[String(k)] = data[k]
+		if not (k is String or k is StringName):
+			return ERR_INVALID_DATA
+		payload[String(k)] = data.get(k)
 	var v_ints: Dictionary = {}
 	for k: StringName in _dynamic_int_keys:
 		v_ints[String(k)] = get_guarded_int(k)
@@ -382,10 +584,15 @@ func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
 		v_floats[String(k)] = get_guarded_float(k)
 	payload["vault_ints"] = v_ints
 	payload["vault_floats"] = v_floats
-	var wm := maxi(_clock_watermark_utc, int(payload.get(CLOCK_WATERMARK_KEY, 0)))
-	var bl: Variant = payload.get("bonus_ledger", {})
-	if bl is Dictionary:
-		wm = maxi(wm, int((bl as Dictionary).get("max_seen_utc", 0)))
+	var watermark: Variant = payload.get(CLOCK_WATERMARK_KEY, 0)
+	if not watermark is int or watermark < 0:
+		return ERR_INVALID_DATA
+	var wm := maxi(_clock_watermark_utc, watermark)
+	if payload.has("bonus_ledger"):
+		var bl: Variant = payload.get("bonus_ledger")
+		if not _valid_bonus_ledger(bl):
+			return ERR_INVALID_DATA
+		wm = maxi(wm, int(bl.get("max_seen_utc", 0)))
 	payload[CLOCK_WATERMARK_KEY] = wm
 	if not _valid_save(payload):
 		return ERR_INVALID_DATA
@@ -426,29 +633,56 @@ func has_claimed_iap_token(token_hash: String) -> bool:
 	if _iap_tokens.has(token_hash):
 		return true
 	var cached: Variant = _cached_save.get(IAP_TOKENS_KEY, [])
-	return cached is Array and (cached as Array).has(token_hash)
+	var retired: Variant = _cached_save.get(IAP_RETIRED_KEY, [])
+	return (cached is Array and cached.has(token_hash)) or (retired is Array and retired.has(token_hash))
 
 
 func claimed_iap_tokens() -> Array[String]:
 	return _iap_tokens.duplicate()
 
 
-func claim_iap_token(token_hash: String, data: Dictionary = {}) -> Error:
+func purchase_marker() -> String:
+	# Keep a run snapshot from overwriting a later, already acknowledged order
+	# when Android stopped before the next Continue save. Never store the token.
+	var recent: Array = _cached_save.get(IAP_TOKENS_KEY, [])
+	if recent.is_empty():
+		return ""
+	return String(recent.back()).sha256_text()
+
+
+func can_record_purchase() -> bool:
+	var recent: Array = _cached_save.get(IAP_TOKENS_KEY, [])
+	var retired: Array = _cached_save.get(IAP_RETIRED_KEY, [])
+	return recent.size() < MAX_IAP_TOKEN_HISTORY or retired.size() < MAX_IAP_RETIRED
+
+
+func claim_iap_token(token_hash: String, data: Dictionary = {}, sku: String = "", token: String = "") -> Error:
 	if not _is_hex_id(token_hash, 64):
 		return ERR_INVALID_DATA
+	if not OS.is_debug_build():
+		if OS.get_name() != "Android" or token.is_empty() or token.sha256_text() != token_hash \
+				or not Engine.has_singleton("PlayStoreBilling"):
+			return ERR_UNAUTHORIZED
+		var native := Engine.get_singleton("PlayStoreBilling")
+		if not is_instance_valid(native) or not native.has_method("matchesPurchase") \
+				or native.call("matchesPurchase", sku, token) != true:
+			return ERR_UNAUTHORIZED
+	if not grants_allowed() or not _ledger_matches_disk():
+		return ERR_UNAVAILABLE
 	if has_claimed_iap_token(token_hash):
-		_warn(&"iap_replay")
 		return ERR_ALREADY_EXISTS
-	var next_tokens: Array[String] = _iap_tokens.duplicate()
+	var next_tokens: Array[String] = []
+	next_tokens.assign(_cached_save.get(IAP_TOKENS_KEY, _iap_tokens))
+	var retired: Array = _cached_save.get(IAP_RETIRED_KEY, []).duplicate()
+	if next_tokens.size() >= MAX_IAP_TOKEN_HISTORY:
+		if retired.size() >= MAX_IAP_RETIRED:
+			return ERR_OUT_OF_MEMORY
+		retired.append(next_tokens.pop_front())
 	next_tokens.append(token_hash)
-	if next_tokens.size() > MAX_IAP_TOKEN_HISTORY:
-		next_tokens = next_tokens.slice(next_tokens.size() - MAX_IAP_TOKEN_HISTORY)
 	var merged := data.duplicate(true)
 	merged[IAP_TOKENS_KEY] = next_tokens
-	var err := save_game(merged)
-	if err == OK:
-		_iap_tokens = next_tokens
-	return err
+	merged[IAP_RETIRED_KEY] = retired
+	return _commit_profile(merged, {})
 
 
 func clock_watermark_utc() -> int:
@@ -457,8 +691,8 @@ func clock_watermark_utc() -> int:
 	return maxi(_clock_watermark_utc, bl_max)
 
 
-func check_clock(wall_utc: int, ticks_ms: int = -1) -> bool:
-	var now_ticks: int = Time.get_ticks_msec() if ticks_ms < 0 else ticks_ms
+func check_clock(wall_utc: int, ticks_ms: int = -1, observed_utc: int = -1) -> bool:
+	var now_ticks: int = elapsed_msec() if ticks_ms < 0 else ticks_ms
 	var wm := clock_watermark_utc()
 	if wall_utc <= 0 or wall_utc > MAX_WALL_CLOCK_UTC or now_ticks < _clock_last_ticks_ms:
 		_warn(&"clock_tamper")
@@ -469,7 +703,8 @@ func check_clock(wall_utc: int, ticks_ms: int = -1) -> bool:
 	if _clock_session_start_utc > 0 and _clock_session_start_ticks_ms >= 0:
 		var elapsed_sec: int = maxi(0, (now_ticks - _clock_session_start_ticks_ms) / 1000)
 		var expected_utc: int = _clock_session_start_utc + elapsed_sec
-		if absi(wall_utc - expected_utc) > CLOCK_JUMP_SLACK_SEC:
+		var observed := wall_utc if observed_utc < 0 else observed_utc
+		if observed > MAX_WALL_CLOCK_UTC or absi(observed - expected_utc) > CLOCK_JUMP_SLACK_SEC:
 			_warn(&"clock_tamper")
 			return false
 	_clock_last_ticks_ms = now_ticks
@@ -509,6 +744,8 @@ func _read_save() -> Dictionary:
 		var current := _decode_profile(_checkpoint_bytes(SAVE, 0))
 		return _reject_save() if current.is_empty() else current
 	if not FileAccess.file_exists(SAVE):
+		if FileAccess.file_exists(SAVE + ".bak") or FileAccess.file_exists(SAVE + ".mirror"):
+			return _reject_save()
 		last_load_error = ERR_FILE_NOT_FOUND
 		return default_save()
 	var raw := _read(SAVE, HEADER + LIMIT + 16 + TAG)
@@ -547,7 +784,7 @@ func load_game() -> Dictionary:
 	if save_rejected:
 		return default_save()
 	if last_load_error != OK:
-		if _cached_save.has("bonus_ledger"):
+		if _cached_save.has("bonus_ledger") or _cached_save.has(IAP_TOKENS_KEY) or _cached_save.has(IAP_RETIRED_KEY):
 			return _reject_save()
 		_cached_save = loaded.duplicate(true)
 		return loaded
@@ -692,8 +929,20 @@ func _load_guard(key: StringName) -> PackedByteArray:
 	var recovered := shadow if shadow.size() == 8 else primary
 	if recovered.is_empty():
 		recovered.resize(8)
+		if key in GUARDED_ECONOMY:
+			var disk := _read_save()
+			var mask: int = disk.get("vault_ints", {}).get(String(UPGRADE_MASK_KEY), 0)
+			if key == WALLET_BALANCE_KEY:
+				recovered.encode_s64(0, disk.get("coins", 0))
+			elif key == UPGRADE_MASK_KEY:
+				recovered.encode_s64(0, mask)
+			elif key == &"runtime_patron_owned" or key == &"runtime_ad_free_owned":
+				var billing: Variant = disk.get("settings", {}).get("billing", {})
+				var rights: Variant = billing.get("entitlements", []) if billing is Dictionary else []
+				var right := "patron_badge" if key == &"runtime_patron_owned" else "remove_ad_prompts"
+				recovered.encode_s64(0, int(rights is Array and rights.has(right)))
 	_write_guard(key, recovered)
-	_warn(key)
+	report_ram_tamper(key)
 	return recovered
 
 
@@ -738,7 +987,9 @@ func verify_integrity() -> bool:
 
 # The installation keeps an authenticated high-water mark outside each rotating save.
 # Only its current digest may occupy the live slot. Older digests belong to backups.
-const CHECKPOINT_MAGIC := "TLS2"
+const CHECKPOINT_MAGIC := "TLS2" # SaveSystem/checkpoint compatibility
+const PROFILE_MAGIC := "TLS3"
+const MAX_RECORD := LIMIT + 28 + 16 + TAG
 const CHECKPOINT_DEPTH := 3
 
 func _checkpoint_path_ok(path: String) -> bool:
@@ -762,7 +1013,7 @@ func _anchor(path: String, master: PackedByteArray) -> Dictionary:
 	var state: Variant = bytes_to_var(data)
 	if not state is Dictionary or not state.get("count") is int or not state.get("heads") is Array:
 		return {}
-	if state.count < 0 or state.count >= 9223372036854775807 or state.heads.size() > CHECKPOINT_DEPTH + 1:
+	if state.count <= 0 or state.count >= 9223372036854775807 or state.heads.is_empty() or state.heads.size() > CHECKPOINT_DEPTH + 1:
 		return {}
 	for digest: Variant in state.heads:
 		if not digest is String or digest.length() != 64 or not digest.is_valid_hex_number(false):
@@ -792,71 +1043,119 @@ func _crypt_checkpoint(data: PackedByteArray, master: PackedByteArray, nonce: Pa
 		result[i] ^= stream[i]
 	return result
 
-func _is_truncated_primary(path: String, raw: PackedByteArray) -> bool:
-	if not FileAccess.file_exists(path) or raw.is_empty() or raw.size() <= 28 + TAG:
-		return true
-	if path == SAVE:
-		var mirror := _read(path + ".mirror", LIMIT + 60)
-		if mirror.size() > raw.size() and mirror.slice(0, raw.size()) == raw:
-			return true
-	return false
+# TLS3 is bound to the Android app-scoped device ID (when available) and
+# the random installation key. Never serialize or log a device identifier.
+# This local anchor cannot detect rollback of the entire private app directory.
+func _profile_master(master: PackedByteArray) -> PackedByteArray:
+	if _device_salt.is_empty():
+		var device := OS.get_unique_id() if OS.get_name() == "Android" else ""
+		_device_salt = ("TLS3/device/" + device).sha256_buffer()
+	return _mac(master, _device_salt)
+
+
+func _profile_cipher(data: PackedByteArray, master: PackedByteArray, iv: PackedByteArray) -> PackedByteArray:
+	var padded := data.duplicate()
+	var padding := 16 - data.size() % 16
+	for index in padding:
+		padded.append(padding)
+	var key := _subkey(_profile_master(master), iv, "TLS3/encrypt")
+	return _aes(padded, key, iv, AESContext.MODE_CBC_ENCRYPT)
+
+
+func _decrypt_profile(cipher: PackedByteArray, master: PackedByteArray, iv: PackedByteArray) -> PackedByteArray:
+	if cipher.is_empty() or cipher.size() % 16 != 0:
+		return PackedByteArray()
+	var key := _subkey(_profile_master(master), iv, "TLS3/encrypt")
+	var plain := _aes(cipher, key, iv, AESContext.MODE_CBC_DECRYPT)
+	if plain.size() != cipher.size():
+		return PackedByteArray()
+	var padding := int(plain[-1])
+	if padding < 1 or padding > 16 or plain.size() <= padding or plain.size() - padding > LIMIT:
+		return PackedByteArray()
+	for i in range(plain.size() - padding, plain.size()):
+		if plain[i] != padding:
+			return PackedByteArray()
+	plain.resize(plain.size() - padding)
+	return plain
+
+
+func _record_mac(path: String, master: PackedByteArray, body: PackedByteArray) -> PackedByteArray:
+	if path == SAVE and body.slice(0, 4) == PROFILE_MAGIC.to_ascii_buffer():
+		return _mac(_subkey(_profile_master(master), path.to_utf8_buffer(), "TLS3/sign"), body)
+	return _mac(_subkey(master, path.to_utf8_buffer(), "checkpoint/sign"), body)
 
 
 func _verify_checkpoint_blob(path: String, master: PackedByteArray, raw: PackedByteArray, expected_counter: int, expected_digest: String = "") -> bool:
-	if raw.size() <= 28 + TAG or raw.slice(0, 4).get_string_from_ascii() != CHECKPOINT_MAGIC:
+	if raw.size() <= 28 + TAG or raw.size() > MAX_RECORD or expected_counter <= 0 or master.size() != 32:
 		return false
-	if not expected_digest.is_empty() and _sha(raw) != expected_digest:
+	var magic := raw.slice(0, 4)
+	if magic != CHECKPOINT_MAGIC.to_ascii_buffer() and not (path == SAVE and magic == PROFILE_MAGIC.to_ascii_buffer()):
 		return false
-	if raw.decode_s64(4) != expected_counter:
+	if raw.decode_s64(4) != expected_counter or (not expected_digest.is_empty() and _sha(raw) != expected_digest):
 		return false
 	var body := raw.slice(0, raw.size() - TAG)
-	var expected := _mac(_subkey(master, path.to_utf8_buffer(), "checkpoint/sign"), body)
-	return _crypto.constant_time_compare(expected, raw.slice(body.size()))
+	return _crypto.constant_time_compare(_record_mac(path, master, body), raw.slice(body.size()))
+
+
+func _restore_latest(path: String, master: PackedByteArray, raw: PackedByteArray, state: Dictionary) -> PackedByteArray:
+	var head: String = state.heads[0]
+	# A kill after the anchor commit can leave the complete PREVIOUS primary
+	# in place. Only a staged record named by this exact commit may supersede it.
+	var staged := _read(path + ".tmp", MAX_RECORD)
+	if _verify_checkpoint_blob(path, master, staged, state.count, head):
+		DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path))
+		return staged
+	if path != SAVE:
+		return PackedByteArray()
+	if raw.is_empty() and FileAccess.file_exists(path):
+		var file := FileAccess.open(path, FileAccess.READ)
+		if file == null or file.get_length() != 0:
+			return PackedByteArray()
+		file.close()
+	for suffix: String in [".bak", ".bak.tmp", ".mirror"]:
+		var copy := _read(path + suffix, MAX_RECORD)
+		if not _verify_checkpoint_blob(path, master, copy, state.count, head):
+			continue
+		# Recover only a strict prefix of the authenticated committed bytes.
+		# A full stale record, a read error or an edited prefix stays rejected.
+		if raw.size() >= copy.size() or raw != copy.slice(0, raw.size()):
+			return PackedByteArray()
+		if _write(path + ".tmp", copy) == OK:
+			DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path))
+		return copy
+	return PackedByteArray()
 
 
 func _checkpoint_bytes(path: String, rank: int) -> PackedByteArray:
-	if not _checkpoint_path_ok(path) or rank < 0 or rank > CHECKPOINT_DEPTH:
+	if not _checkpoint_path_ok(path) or rank < 0 or rank > CHECKPOINT_DEPTH or (path == SAVE and rank != 0):
 		return PackedByteArray()
 	var master := _master(false)
 	if master.size() != 32:
 		return PackedByteArray()
 	var state := _anchor(path, master)
-	if state.is_empty() or state.heads.is_empty():
+	if state.is_empty():
 		return PackedByteArray()
 	var heads: Array = state.heads
 	var suffix := "" if rank == 0 else (".bak" if rank == 1 else ".bak%d" % rank)
-	var raw := _read(path + suffix, LIMIT + 60)
-	if rank == 0 and (raw.is_empty() or _sha(raw) != heads[0]):
-		# Auto-recover ONLY when primary was missing or truncated mid-write.
-		# A full-sized edited/corrupted payload must never bypass HMAC rejection.
-		if not _is_truncated_primary(path, raw):
-			return PackedByteArray()
-		var staged := _read(path + ".tmp", LIMIT + 60)
-		if not staged.is_empty() and _sha(staged) == heads[0]:
-			raw = staged
-		else:
-			var recovered := false
-			if path == SAVE:
-				var mirror := _read(path + ".mirror", LIMIT + 60)
-				if not mirror.is_empty() and _sha(mirror) == heads[0]:
-					raw = mirror
-					recovered = true
-			if not recovered and heads.size() > 1:
+	var raw := _read(path + suffix, MAX_RECORD)
+	if rank == 0 and _sha(raw) != heads[0]:
+		var recovered := _restore_latest(path, master, raw, state)
+		if recovered.is_empty():
+			if path != SAVE and raw.size() <= 28 + TAG and heads.size() > 1:
 				return _checkpoint_bytes(path, 1)
-	if raw.size() <= 28 + TAG or raw.slice(0, 4).get_string_from_ascii() != CHECKPOINT_MAGIC:
-		return PackedByteArray()
-	var digest := _sha(raw)
-	var index := heads.find(digest)
+			return PackedByteArray()
+		raw = recovered
+	var index := heads.find(_sha(raw))
 	if index < 0 or (rank == 0 and index != 0) or (rank > 0 and index == 0):
 		return PackedByteArray()
-	var counter := raw.decode_s64(4)
-	if counter != int(state.count) - index:
+	if not _verify_checkpoint_blob(path, master, raw, int(state.count) - index):
 		return PackedByteArray()
-	var body := raw.slice(0, raw.size() - TAG)
-	var expected := _mac(_subkey(master, path.to_utf8_buffer(), "checkpoint/sign"), body)
-	if not _crypto.constant_time_compare(expected, raw.slice(body.size())):
-		return PackedByteArray()
-	return _crypt_checkpoint(body.slice(28), master, body.slice(12, 28))
+	var encrypted := raw.slice(28, raw.size() - TAG)
+	var iv := raw.slice(12, 28)
+	if raw.slice(0, 4) == PROFILE_MAGIC.to_ascii_buffer():
+		return _decrypt_profile(encrypted, master, iv)
+	return _crypt_checkpoint(encrypted, master, iv)
+
 
 func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 	if not _checkpoint_path_ok(path) or data.is_empty() or data.size() > LIMIT:
@@ -869,33 +1168,39 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 		if has_checkpoint(path):
 			return false
 		state = {"count": 0, "heads": []}
+	if int(state.count) >= 9223372036854775806:
+		return false
 	var nonce := _crypto.generate_random_bytes(16)
 	if nonce.size() != 16:
 		return false
-	var cipher := _crypt_checkpoint(data, master, nonce)
-	if cipher.size() != data.size():
+	var cipher := _profile_cipher(data, master, nonce) if path == SAVE else _crypt_checkpoint(data, master, nonce)
+	var expected_size := data.size() + (16 - data.size() % 16 if path == SAVE else 0)
+	if cipher.size() != expected_size:
 		return false
 	var count := int(state.count) + 1
-	var body := CHECKPOINT_MAGIC.to_ascii_buffer()
+	var body := (PROFILE_MAGIC if path == SAVE else CHECKPOINT_MAGIC).to_ascii_buffer()
 	body.resize(12)
 	body.encode_s64(4, count)
 	body.append_array(nonce)
 	body.append_array(cipher)
-	body.append_array(_mac(_subkey(master, path.to_utf8_buffer(), "checkpoint/sign"), body))
-	# Finish any previously committed rename before reusing the staging file.
-	if FileAccess.file_exists(path + ".tmp") and not state.heads.is_empty():
-		if _sha(_read(path + ".tmp", LIMIT + 60)) == state.heads[0] and DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path)) != OK:
-			return false
+	body.append_array(_record_mac(path, master, body))
+	# Finish a previously committed promotion before reusing either staging file.
+	var heads: Array = state.heads.duplicate()
+	for target_path: String in [path, path + ".bak"] if path == SAVE else [path]:
+		if not heads.is_empty() and FileAccess.file_exists(target_path + ".tmp"):
+			if _sha(_read(target_path + ".tmp", MAX_RECORD)) == heads[0]:
+				if DirAccess.rename_absolute(_abs(target_path + ".tmp"), _abs(target_path)) != OK:
+					return false
 	if _write(path + ".tmp", body) != OK:
-		if FileAccess.file_exists(path + ".tmp"):
-			DirAccess.remove_absolute(_abs(path + ".tmp"))
 		return false
 	var staged_digest := _sha(body)
-	if not _verify_checkpoint_blob(path, master, _read(path + ".tmp", LIMIT + 60), count, staged_digest):
-		DirAccess.remove_absolute(_abs(path + ".tmp"))
+	if not _verify_checkpoint_blob(path, master, _read(path + ".tmp", MAX_RECORD), count, staged_digest):
 		return false
-	var heads: Array = state.heads.duplicate()
-	if not heads.is_empty() and FileAccess.file_exists(path) and _sha(_read(path, LIMIT + 60)) == heads[0]:
+	if path == SAVE:
+		# Both copies of a ledger must include the SAME receipts and balance.
+		if _write(path + ".bak.tmp", body) != OK:
+			return false
+	elif not heads.is_empty() and FileAccess.file_exists(path) and _sha(_read(path, MAX_RECORD)) == heads[0]:
 		for i in range(CHECKPOINT_DEPTH, 0, -1):
 			var source := path if i == 1 else (path + ".bak" if i == 2 else path + ".bak%d" % (i - 1))
 			var destination := path + (".bak" if i == 1 else ".bak%d" % i)
@@ -909,18 +1214,12 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 		return false
 	if DirAccess.rename_absolute(_abs(anchor_file + ".tmp"), _abs(anchor_file)) != OK:
 		return false
-	# At this point the pending file is verified & committed; promote .tmp to live.
-	if DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path)) != OK:
-		return false
+	# The anchor is the commit point. A failed promotion still leaves a verified
+	# committed .tmp; callers must not repeat a charge after this point.
+	DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path))
 	if path == SAVE:
-		# The anchor already committed this body. A failed mirror write leaves
-		# the committed primary or staging file authoritative.
-		var mirror := path + ".mirror"
-		if _write(mirror + ".tmp", body) == OK:
-			DirAccess.rename_absolute(_abs(mirror + ".tmp"), _abs(mirror))
-		DirAccess.remove_absolute(_abs(mirror + ".tmp"))
+		DirAccess.rename_absolute(_abs(path + ".bak.tmp"), _abs(path + ".bak"))
 	return true
-
 
 
 func forget_runtime_guard(key: StringName) -> void:

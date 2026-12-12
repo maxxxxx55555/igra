@@ -17,7 +17,7 @@ const UPGRADE_BITS: Dictionary = {
 const BLUEPRINT_PREFIX: String = "blueprint_"
 const UPGRADE_PREFIX: String = "upgrade_"
 var _applied: Dictionary = {}
-var _base: Dictionary = {}
+var _buying := false
 var _flash_stats: FlashlightStats = preload("res://data/balance/flashlight_stats.tres")
 var _inv_stats: InventoryStats = preload("res://data/balance/inventory_stats.tres")
 func _ready() -> void:
@@ -29,79 +29,104 @@ func _exit_tree() -> void:
 		EventBus.item_picked_up.disconnect(_on_pickup)
 
 func _mask_for(applied_dict: Dictionary) -> int:
-	var mask: int = 0
-	for k: Variant in applied_dict.keys():
-		if bool(applied_dict[k]):
-			mask |= int(UPGRADE_BITS.get(StringName(k), 0))
+	var mask := 0
+	for id: StringName in UPGRADE_BITS:
+		if applied_dict.get(id, false) == true:
+			mask |= int(UPGRADE_BITS.get(id))
 	return mask
 
-func _sync_to_vault(persist: bool = true) -> void:
-	if SecurityVault == null:
-		return
+
+func _sync_to_vault() -> void:
 	SecurityVault.set_guarded_int(SecurityVault.UPGRADE_MASK_KEY, _mask_for(_applied))
-	if persist and not SecurityVault.save_rejected:
-		SecurityVault.save_game()
+
+
+func _owned(mask: int) -> Dictionary:
+	var owned := {}
+	for id: StringName in UPGRADE_BITS:
+		if mask & int(UPGRADE_BITS.get(id)):
+			owned[id] = true
+	return owned
+
 
 func sync_from_vault() -> void:
-	_applied.clear()
-	if SecurityVault != null:
-		var vault_mask: int = SecurityVault.get_guarded_int(SecurityVault.UPGRADE_MASK_KEY, 0)
-		for id: StringName in UPGRADE_BITS.keys():
-			if (vault_mask & int(UPGRADE_BITS[id])) != 0:
-				_applied[id] = true
+	_applied = _owned(SecurityVault.get_guarded_int(SecurityVault.UPGRADE_MASK_KEY, 0))
 	apply_all()
 
+
 func reconcile_with_vault() -> bool:
-	if SecurityVault == null:
+	var owned := _owned(SecurityVault.get_guarded_int(SecurityVault.UPGRADE_MASK_KEY, 0))
+	if _applied == owned:
 		return true
-	var vault_mask: int = SecurityVault.get_guarded_int(SecurityVault.UPGRADE_MASK_KEY, 0)
-	var tampered := false
-	for k: Variant in _applied.keys():
-		var id := StringName(k)
-		var bit: int = int(UPGRADE_BITS.get(id, 0))
-		if bit == 0 or (vault_mask & bit) == 0:
-			_applied.erase(k)
-			tampered = true
-	for id: StringName in UPGRADE_BITS.keys():
-		var bit: int = int(UPGRADE_BITS[id])
-		if (vault_mask & bit) != 0 and not _applied.get(id, false):
-			_applied[id] = true
-	if tampered:
-		SecurityVault.tamper_detected.emit(&"upgrade_ram_tamper")
-		apply_all()
-	return not tampered
+	_applied = owned
+	_refresh_stats()
+	SecurityVault.report_ram_tamper(&"upgrade_ram_tamper")
+	return false
+
+
+func _resource_for(row: Dictionary) -> Resource:
+	if row.get("target") == "flashlight":
+		return _flash_stats
+	return _inv_stats
+
 
 func _snapshot_base() -> void:
-	for row in UPGRADE_TABLE.values():
-		var target: String = str(row["target"])
-		var field: String = str(row["field"])
-		var key: String = "%s:%s" % [target, field]
-		var res: Resource
-		if target == "flashlight":
-			res = _flash_stats
-		else:
-			res = _inv_stats
-		_base[key] = res.get(field)
+	for id: StringName in UPGRADE_TABLE:
+		var row: Dictionary = UPGRADE_TABLE.get(id)
+		var resource: Resource = _resource_for(row)
+		var base_key := StringName("runtime_base_" + String(id))
+		SecurityVault.set_guarded_float(base_key, float(resource.get(row.get("field"))))
+
+
+func _expected(id: StringName) -> float:
+	var row: Dictionary = UPGRADE_TABLE.get(id)
+	var base := SecurityVault.get_guarded_float(StringName("runtime_base_" + String(id)))
+	return base + (float(row.get("delta")) if _applied.get(id, false) else 0.0)
+
+
+func _drain_multiplier() -> float:
+	var base := SecurityVault.get_guarded_float(&"runtime_base_upgrade_flashlight_battery")
+	return _expected(&"upgrade_flashlight_battery") / base if base > 0.0 else 1.0
+
+
+func _bonus(id: StringName) -> int:
+	var row: Dictionary = UPGRADE_TABLE.get(id)
+	return int(row.get("delta", 0)) if _applied.get(id, false) else 0
+
+
+func reconcile_runtime() -> void:
+	if not reconcile_with_vault():
+		return
+	var mismatch := SecurityVault.get_guarded_int(&"runtime_lantern_tier", -1) != int(_applied.has(&"upgrade_flashlight_brightness")) \
+		or SecurityVault.get_guarded_float(&"runtime_battery_drain_mult", -1.0) != _drain_multiplier() \
+		or SecurityVault.get_guarded_int(&"runtime_backpack_weight_bonus", -1) != _bonus(&"upgrade_backpack_capacity") \
+		or SecurityVault.get_guarded_int(&"runtime_backpack_slot_bonus", -1) != _bonus(&"upgrade_backpack_slots")
+	for id: StringName in UPGRADE_TABLE:
+		var row: Dictionary = UPGRADE_TABLE.get(id)
+		var resource: Resource = _resource_for(row)
+		if float(resource.get(row.get("field"))) != _expected(id):
+			mismatch = true
+	if is_instance_valid(InventoryManager.stats) and (InventoryManager.stats.capacity_kg != _inv_stats.capacity_kg \
+			or InventoryManager.stats.base_slots != _inv_stats.base_slots):
+		mismatch = true
+	if mismatch:
+		_refresh_stats()
+		SecurityVault.report_ram_tamper(&"upgrade_stats_desync")
+
+
 func apply_all() -> void:
-	reconcile_with_vault()
-	var acc: Dictionary = {}
-	for id in _applied.keys():
-		var row: Dictionary = UPGRADE_TABLE.get(id, {})
-		if row.is_empty():
-			continue
-		var target: String = str(row["target"])
-		var field: String = str(row["field"])
-		var key: String = "%s:%s" % [target, field]
-		acc[key] = float(acc.get(key, 0.0)) + float(row["delta"])
-	for key in _base.keys():
-		var skey: String = str(key)
-		var parts: PackedStringArray = skey.split(":")
-		var res: Resource
-		if parts[0] == "flashlight":
-			res = _flash_stats
-		else:
-			res = _inv_stats
-		res.set(parts[1], float(_base[skey]) + float(acc.get(skey, 0.0)))
+	if reconcile_with_vault():
+		_refresh_stats()
+
+
+func _refresh_stats() -> void:
+	SecurityVault.set_guarded_int(&"runtime_lantern_tier", int(_applied.has(&"upgrade_flashlight_brightness")))
+	SecurityVault.set_guarded_float(&"runtime_battery_drain_mult", _drain_multiplier())
+	SecurityVault.set_guarded_int(&"runtime_backpack_weight_bonus", _bonus(&"upgrade_backpack_capacity"))
+	SecurityVault.set_guarded_int(&"runtime_backpack_slot_bonus", _bonus(&"upgrade_backpack_slots"))
+	for id: StringName in UPGRADE_TABLE:
+		var row: Dictionary = UPGRADE_TABLE.get(id)
+		var resource: Resource = _resource_for(row)
+		resource.set(row.get("field"), _expected(id))
 	if InventoryManager != null:
 		if InventoryManager.stats != null and InventoryManager.stats != _inv_stats:
 			InventoryManager.stats.capacity_kg = _inv_stats.capacity_kg
@@ -119,17 +144,44 @@ func apply_all() -> void:
 	for player: Node in get_tree().get_nodes_in_group("player"):
 		if player.has_method("refresh_shop_flashlight_upgrades"):
 			player.refresh_shop_flashlight_upgrades()
+
+
 func apply(upgrade_id: StringName) -> bool:
-	reconcile_with_vault()
-	if _applied.get(upgrade_id, false) or not UPGRADE_TABLE.has(upgrade_id):
+	return _commit_upgrade(upgrade_id, 0)
+
+
+func purchase(upgrade_id: StringName, price: int) -> bool:
+	return CoinWallet.valid_delta(price) and _commit_upgrade(upgrade_id, price)
+
+
+func _commit_upgrade(upgrade_id: StringName, price: int) -> bool:
+	if _buying or not SecurityVault.grants_allowed() or not UPGRADE_TABLE.has(upgrade_id):
 		return false
+	reconcile_with_vault()
+	if _applied.has(upgrade_id):
+		return false
+	_buying = true
+	if price > CoinWallet.guarded_balance():
+		CoinWallet.try_spend(price) # Standard insufficient-balance feedback, no staged upgrade.
+		_buying = false
+		return false
+	# The wallet write snapshots this mask in the same authenticated profile.
+	# Do not expose upgraded resources until the debit has actually committed.
 	_applied[upgrade_id] = true
-	_sync_to_vault(true)
-	apply_all()
-	return true
+	_sync_to_vault()
+	var committed := CoinWallet.try_spend(price) if price > 0 else SecurityVault.save_game() == OK
+	if committed:
+		_refresh_stats()
+	else:
+		_applied.erase(upgrade_id)
+		_sync_to_vault()
+	_buying = false
+	return committed
+
+
 func reset() -> void:
 	_applied.clear()
-	_sync_to_vault(false)
+	_sync_to_vault()
 	apply_all()
 func is_applied(upgrade_id: StringName) -> bool:
 	reconcile_with_vault()
@@ -151,5 +203,5 @@ func from_dict(d: Dictionary) -> void:
 		for id: Variant in applied:
 			if (id is String or id is StringName) and UPGRADE_TABLE.has(StringName(id)):
 				_applied[StringName(id)] = true
-	_sync_to_vault(false)
+	_sync_to_vault()
 	apply_all()

@@ -12,14 +12,21 @@ func _ready() -> void:
 	EventBus.district_restored.connect(_on_district)
 	EventBus.achievement_unlocked.connect(_on_achievement)
 func _reward(base: int) -> int:
-	return int(base * NewGamePlus.get_modifier_multiplier("rewards"))
+	var amount := float(base) * NewGamePlus.get_modifier_multiplier("rewards")
+	if not is_finite(amount) or amount <= 0.0 or amount > CoinWallet.MAX_COINS:
+		return 0
+	return int(amount)
 func _on_secret(_secret_id: StringName) -> void:
 	var amount := _reward(REWARD_SECRET)
+	if amount <= 0 or not SecurityVault.grants_allowed():
+		return
 	CoinWallet.add(amount)
 	EventBus.inventory_notice.emit(LocalizationManager.tf("REWARD_SECRET", [amount]))
 func _on_district(district_id: StringName, _stage: int) -> void:
 	var index := maxi(DistrictManager.DISTRICTS.find(String(district_id)), 0)
 	var amount := _reward(REWARD_DISTRICT_RESTORED + REWARD_DISTRICT_STEP * index)
+	if amount <= 0 or not SecurityVault.grants_allowed():
+		return
 	CoinWallet.add(amount)
 	EventBus.inventory_notice.emit(LocalizationManager.tf("REWARD_DISTRICT", [amount]))
 func _on_achievement(achievement_id: StringName) -> void:

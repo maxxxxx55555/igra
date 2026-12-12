@@ -42,6 +42,7 @@ func _ready() -> void:
 	root.add_child(row)
 	for category in CATEGORIES:
 		var button := Button.new()
+		button.custom_minimum_size.y = 48.0
 		button.focus_mode = Control.FOCUS_NONE
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_show_category.bind(category))

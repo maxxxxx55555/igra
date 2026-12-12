@@ -84,7 +84,7 @@ def release_properties(text):
 
 def release_wrapper(text):
     # Gradle ships both classpath and executable-JAR launchers.
-    pattern = r'(org\.gradle\.wrapper\.GradleWrapperMain|gradle-wrapper\.jar")(?=\s+(?:\\\r?\n\s*)?(?:"\$@"|%\*))'
+    pattern = r'(org\.gradle\.wrapper\.GradleWrapperMain|gradle-wrapper\.jar")(?=\s+(?:\\\r?\n\s*)?(?:"\$@"|"\$APP_ARGS"|%\*))'
     patched, count = re.subn(pattern, r"\1 --no-daemon", text)
     if count != 1:
         raise ValueError("Unexpected Gradle launcher format")

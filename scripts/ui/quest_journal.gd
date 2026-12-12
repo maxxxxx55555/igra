@@ -81,7 +81,7 @@ func _build_ui() -> void:
 		var btn := Button.new()
 		btn.text = tabs[i]
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.custom_minimum_size = Vector2(100, 36)
+		btn.custom_minimum_size = Vector2(100, 48)
 		btn.pressed.connect(_on_tab_pressed.bind(i))
 		_tab_bar.add_child(btn)
 		if i == 0:
@@ -120,6 +120,7 @@ func _build_ui() -> void:
 
 	if not embedded:
 		var close_btn := Button.new()
+		close_btn.custom_minimum_size.y = 48.0
 		close_btn.text = LocalizationManager.t("SCR_ZAKRYT")
 		close_btn.focus_mode = Control.FOCUS_NONE
 		close_btn.pressed.connect(func() -> void: UIManager.close(&"quest_journal"))
@@ -157,7 +158,7 @@ func _refresh_list() -> void:
 		btn.text = QuestManager.get_title(quest)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.custom_minimum_size = Vector2(0, 40)
+		btn.custom_minimum_size = Vector2(0, 48)
 		if status == QuestManager.STATUS_ACTIVE:
 			btn.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 		elif status == QuestManager.STATUS_COMPLETED:

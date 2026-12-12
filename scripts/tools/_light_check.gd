@@ -6,38 +6,48 @@ extends Node3D
 var _fails: int = 0
 
 func _ready() -> void:
+	if not scene_file_path.is_empty():
+		# Main3D must be the active gameplay scene, not a nested menu world.
+		get_tree().root.add_child.call_deferred(get_script().new())
+		return
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	preload("res://scripts/tools/qa_watchdog.gd").arm(self, "_light_check")
+	var tree := get_tree()
 	await _check_grid_lifecycle()
+	if not is_inside_tree():
+		return
 	if OS.get_environment("TLS_LIGHT_GRID_ONLY") == "1":
 		print("[light] DONE fails=", _fails)
-		get_tree().quit(1 if _fails > 0 else 0)
+		tree.quit(1 if _fails > 0 else 0)
 		return
-	print("[light] DBG ready start")
-	var main: Node = load("res://scenes/main_3d.tscn").instantiate()
-	print("[light] DBG instantiated, adding child")
-	add_child(main)
-	print("[light] DBG child added")
-	await get_tree().create_timer(2.0).timeout
-	print("[light] DBG timer1 done")
-	var screens: Node = get_tree().root.find_child("Screens", true, false)
+	SaveSystem.mark_onboard_done()
+	Routes.start_game()
+	while is_inside_tree() and (not GameManager.is_playing() or _find_player() == null):
+		await tree.process_frame
+	if not is_inside_tree():
+		return
+	await tree.create_timer(2.0).timeout
+	if not is_inside_tree():
+		return
+	var screens := tree.root.find_child("Screens", true, false)
 	if screens and screens.has_method("hide_all"):
 		screens.hide_all()
-	GameManager._change_state(GameManager.GameState.PLAYING)
-	print("[light] DBG change_state done")
-	await get_tree().create_timer(2.5).timeout
-	print("[light] DBG timer2 done")
-
+	await tree.create_timer(2.5).timeout
+	if not is_inside_tree():
+		return
 	_report_lights()
 	await _report_frame("start")
-
-	# Смотрим вниз на асфальт — фонарик обязан давать пятно света
+	if not is_inside_tree():
+		return
 	var player := _find_player()
 	if player:
 		player.set("_pitch", -0.45)
-		await get_tree().create_timer(1.0).timeout
+		await tree.create_timer(1.0).timeout
+		if not is_inside_tree():
+			return
 		await _report_frame("look_down")
-
 	print("[light] DONE fails=", _fails)
-	get_tree().quit(1 if _fails > 0 else 0)
+	GameManager.quit_game(1 if _fails > 0 else 0)
 
 ## Ищем по группе, а не по имени узла: имя зависит от того, как игрок попал в
 ## сцену (инстанс "Player", спавн мультиплеера, "PlayerFPS" из player_fps.tscn),
@@ -136,6 +146,8 @@ func _report_frame(tag: String) -> void:
 		print("[light] кадр[%s]: SKIP (headless, нет растеризации)" % tag)
 		return
 	await RenderingServer.frame_post_draw
+	if not is_inside_tree():
+		return
 	var img: Image = get_viewport().get_texture().get_image()
 	# HUD занимает края — считаем яркость центральной зоны 3D-вида
 	var w: int = img.get_width()

@@ -30,7 +30,9 @@ func is_owned(id: StringName) -> bool:
 	var item := get_item(id)
 	if item != null and item.is_iap():
 		return bool(BillingService.get_sku_meta(item.sku).get("owned", false))
-	return _owned.get(id, false) or UpgradeSystem.is_applied(id)
+	if item != null and item.kind == ShopItem.Kind.UPGRADE:
+		return UpgradeSystem.is_applied(id)
+	return _owned.get(id, false)
 func donation_items() -> Array:
 	var out: Array = []
 	for item: ShopItem in CATALOG:
@@ -59,16 +61,25 @@ func buy(id: StringName) -> void:
 func _spend_and_grant(item: ShopItem) -> void:
 	var price := item.final_price_coins()
 	_purchase_in_progress = true
-	if CoinWallet.try_spend(price):
+	if item.kind == ShopItem.Kind.UPGRADE:
+		if UpgradeSystem.purchase(item.id, price):
+			_owned[item.id] = true
+			_notify_upgrade(item)
+			EventBus.purchase_success.emit(item.id)
+	elif CoinWallet.try_spend(price):
 		_grant(item)
 		EventBus.purchase_success.emit(item.id)
 	_purchase_in_progress = false
+func _notify_upgrade(item: ShopItem) -> void:
+	var title := LocalizationManager.name_for("SHOP_ITEM_", item.id, item.display_name)
+	EventBus.inventory_notice.emit(LocalizationManager.tf("SHOP_UPGRADE_APPLIED", [title]))
+
 func _grant(item: ShopItem) -> void:
 	_owned[item.id] = true
 	match item.kind:
 		ShopItem.Kind.UPGRADE:
-			UpgradeSystem.apply(item.id)
-			EventBus.inventory_notice.emit(LocalizationManager.tf("SHOP_UPGRADE_APPLIED", [LocalizationManager.name_for("SHOP_ITEM_", item.id, item.display_name)]))
+			if UpgradeSystem.apply(item.id):
+				_notify_upgrade(item)
 		ShopItem.Kind.SKIN:
 			EventBus.skin_unlocked.emit(item.id)
 			EventBus.inventory_notice.emit(LocalizationManager.tf("SHOP_SKIN_GRANTED", [LocalizationManager.name_for("SHOP_ITEM_", item.id, item.display_name)]))
