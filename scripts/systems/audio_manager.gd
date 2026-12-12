@@ -52,6 +52,10 @@ var _reverb_tween: Tween
 var _enclosure: float = 0.0
 var _zone: StringName = &""
 var _rain_fade: Tween
+var _rain_base_db := -40.0
+var weather_trim_db := 0.0
+var _sheltered := false
+var _environment_reverb: AudioEffectReverb
 var _thunder_timer: float = 0.0
 var _low_hp: bool = false
 var _bg_muted: bool = false
@@ -300,6 +304,8 @@ func _setup_reverb() -> void:
 			var reverb := AudioServer.get_bus_effect(index, 0) as AudioEffectReverb
 			if reverb != null:
 				_reverbs.append(reverb)
+				if bus == &"Environment":
+					_environment_reverb = reverb
 	_apply_reverb_tier(int(SettingsManager.get_setting("graphics_tier", 2)))
 	EventBus.settings_changed.connect(func(key: String, value: Variant) -> void:
 		if key == "graphics_tier":
@@ -320,12 +326,14 @@ func _apply_reverb_tier(tier: int) -> void:
 ## The share of the five rays (sky and four sides, REVERB_RAY_M long) that meet the world from the player's head. The query needs the
 ## physics step, hence the physics timer.
 func _sense_reverb() -> void:
-	if _zone != &"":
-		return
 	var player := get_tree().get_first_node_in_group("player") as CollisionObject3D
 	if player == null:
+		_set_shelter(false)
 		return
 	var head: Vector3 = player.global_position + Vector3.UP * REVERB_HEAD_M
+	_set_shelter(_zone in [&"room", &"tunnel"] or (_zone == &"" and DistrictArchitect11.interior_at(self, head)))
+	if _zone != &"":
+		return
 	var space := player.get_world_3d().direct_space_state
 	var hits: int = 0
 	for direction in REVERB_DIRECTIONS:
@@ -361,6 +369,8 @@ func enter_reverb_zone(preset: StringName) -> void:
 	var values: Dictionary = ZONE_PRESETS[preset]
 	for reverb in _reverbs:
 		for property: String in values:
+			if reverb == _environment_reverb and property == "damping":
+				continue
 			_reverb_tween.tween_property(reverb, property, float(values[property]), REVERB_FADE_SEC)
 
 func exit_reverb_zone(preset: StringName) -> void:
@@ -387,12 +397,25 @@ func _process(delta: float) -> void:
 			_one_shot(clap, -6.0, &"Environment")
 			_thunder_timer = randf_range(6.0, 14.0)
 
-func _on_weather(_w: int, _name: String, _fog: float, rain: float) -> void:
-	if _rain_fade != null:
+func _set_shelter(inside: bool) -> void:
+	if inside != _sheltered:
+		_sheltered = inside
+		_morph_weather()
+
+func _morph_weather() -> void:
+	if _rain_fade != null and _rain_fade.is_valid():
 		_rain_fade.kill()
-	_rain_fade = create_tween()
-	var target_db := maxf(-80.0, linear_to_db(clampf(rain, 0.0001, 1.0)) - 12.0)
-	_rain_fade.tween_property(_rain, "volume_db", target_db, 0.6)
+	var trim := -14.0 if _sheltered else 0.0
+	_rain_fade = create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	_rain_fade.tween_property(self, "weather_trim_db", trim, REVERB_FADE_SEC)
+	_rain_fade.tween_property(_rain, "volume_db", _rain_base_db + trim, REVERB_FADE_SEC)
+	_rain_fade.tween_property(_wind, "volume_db", -26.0 + trim, REVERB_FADE_SEC)
+	if _environment_reverb != null:
+		_rain_fade.tween_property(_environment_reverb, "damping", 0.94 if _sheltered else 0.6, REVERB_FADE_SEC)
+
+func _on_weather(_w: int, _name: String, _fog: float, rain: float) -> void:
+	_rain_base_db = maxf(-80.0, linear_to_db(clampf(rain, 0.0001, 1.0)) - 12.0)
+	_morph_weather()
 	if _w == 3:
 		_thunder_timer = randf_range(2.0, 6.0)
 	else:

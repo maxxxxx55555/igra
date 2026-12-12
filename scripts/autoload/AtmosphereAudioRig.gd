@@ -16,6 +16,7 @@ const STEP_FILES: Array[String] = [
 
 var _sounds: Dictionary[StringName, AudioStream] = {}
 var _steps: Array[AudioStream] = []
+var _step_bag: Array[int] = []
 var _last_step: int = -1
 var _effects: Array[AudioStreamPlayer3D] = []
 var _priorities: PackedInt32Array = PackedInt32Array()
@@ -114,14 +115,17 @@ func play_footstep(at: Vector3, surface: StringName = &"asphalt") -> void:
 	# owner's reference. The next step is never the same file twice in a row
 	# and the pitch wanders inside 0.95..1.05, so a walk never machine-guns.
 	if surface == &"asphalt" and _steps.size() >= 2:
-		var pick: int = _rng.randi_range(0, _steps.size() - 1)
-		if pick == _last_step:
-			pick = (pick + 1 + _rng.randi_range(0, _steps.size() - 2)) % _steps.size()
+		if _step_bag.is_empty():
+			_step_bag.assign(range(_steps.size()))
+			_step_bag.shuffle()
+			if _step_bag.back() == _last_step:
+				_step_bag.push_front(_step_bag.pop_back())
+		var pick: int = _step_bag.pop_back()
 		_last_step = pick
-		_play_at(&"asphalt", at, -8.0, _rng.randf_range(0.95, 1.05), 1, _steps[pick])
+		_play_at(&"asphalt", at, _rng.randf_range(-9.5, -6.5), _rng.randf_range(0.95, 1.05), 1, _steps[pick])
 		return
 	var cue: StringName = surface if surface in [&"gravel", &"metal"] else &"asphalt"
-	_play_at(cue, at, -8.0, _rng.randf_range(0.95, 1.05), 1)
+	_play_at(cue, at, _rng.randf_range(-9.5, -6.5), _rng.randf_range(0.95, 1.05), 1)
 
 func play_repair_spark(at: Vector3) -> void:
 	_play_at(&"spark", at, -7.0, _rng.randf_range(0.95, 1.05), 2)

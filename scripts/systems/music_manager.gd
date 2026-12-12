@@ -110,7 +110,6 @@ const WOW_CUE_BY_KIND: Dictionary = {
 ## at the calm/tense/combat levels; the overall target is met at the Music
 ## bus fader (default_bus_layout.tres), not by burying the individual stems.
 const LAYER_DB: float = -12.0
-const LAYER_LERP: float = 1.5
 const FADE_TIME: float = 2.0          ## Длительность кроссфейда, с (GDD.md:359-362, A02)
 ## Wave 3: the Music bus sat at -9.5 dB in the windowed gate; the owner's
 ## reference wants the bed under the mix, so the working level drops 5 dB and
@@ -183,12 +182,19 @@ var _bed_timer: Timer = null
 ## (слышимый "гул" на загрузке). Теперь ни один плеер не .play() до первого
 ## реального ввода игрока; см. _input()/_unlock_audio().
 var _audio_unlocked: bool = false
+var _light_mix := 0.0
+var _backgrounded := false
 var _bg_paused_players: Array[AudioStreamPlayer] = []
 #endregion
 
 #region Virtual Methods
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_backgrounded = true
+		if _fade != null and _fade.is_valid():
+			_fade.pause()
+		if is_instance_valid(_bed_timer):
+			_bed_timer.paused = true
 		var candidates: Array = [_a, _b, _sting, _wow_cue, _nocturnal]
 		for p: Variant in _layers.values():
 			candidates.append(p)
@@ -198,6 +204,11 @@ func _notification(what: int) -> void:
 				asp.stream_paused = true
 				_bg_paused_players.append(asp)
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_backgrounded = false
+		if _fade != null and _fade.is_valid():
+			_fade.play()
+		if is_instance_valid(_bed_timer):
+			_bed_timer.paused = false
 		for asp: AudioStreamPlayer in _bg_paused_players:
 			if is_instance_valid(asp):
 				asp.stream_paused = false
@@ -285,10 +296,13 @@ func _track_db(m: Mood) -> float:
 	return FULL_DB + float(MOOD_DB_TRIM.get(m, 0.0))
 
 func _process(delta: float) -> void:
-	delta = clampf(delta, 0.0, 0.05)
+	if _backgrounded:
+		return
+	# Hold and evaluation clocks use elapsed time even when rendering stalls.
+	delta = maxf(delta, 0.0)
 	_collect_preloads()
 	_combat_hold = maxf(0.0, _combat_hold - delta)
-	_tick_layers(delta)
+	_tick_layers(minf(delta, 0.05))
 	_eval_timer -= delta
 	if _eval_timer > 0.0:
 		return
@@ -370,7 +384,8 @@ func _start_bed(deck: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> voi
 	deck.stop()
 	deck.stream = stream
 	deck.volume_db = MUTE_DB
-	deck.play(_bed_start(stream) if kind == Mood.AMBIENT else randf_range(0.0, 0.5))
+	var offset := _bed_start(stream) if kind == Mood.AMBIENT else randf_range(0.0, 0.5)
+	deck.play(0.0 if kind == Mood.VICTORY else offset)
 
 func _crossfade(prev: AudioStreamPlayer, next: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> void:
 	_start_bed(next, stream, kind)
@@ -665,12 +680,25 @@ func _tick_layers(delta: float) -> void:
 	if _layers.is_empty():
 		return
 	_update_layer_targets(delta)
-	var w: float = clampf(delta * LAYER_LERP, 0.0, 1.0)
+	# One reversible angle keeps the dark/lit pair at constant power.
+	var dark: float = _layer_target["ambient_dark"]
+	var lit: float = _layer_target["ambient_lit"]
+	if dark + lit > 0.0:
+		_light_mix = move_toward(_light_mix, 1.0 if lit > dark else 0.0, delta / FADE_TIME)
+	var angle := _light_mix * PI * 0.5
+	var blend := 1.0 - exp(-4.5 * delta)
+	var floor_gain := db_to_linear(MUTE_DB)
+	var layer_gain := db_to_linear(LAYER_DB)
 	for key in _layers:
 		var pl: AudioStreamPlayer = _layers[key]
 		var want: float = _layer_target.get(key, 0.0)
-		var want_db: float = clampf(LAYER_DB + linear_to_db(want), MUTE_DB, LAYER_DB) if want > 0.01 else MUTE_DB
-		pl.volume_db = lerpf(pl.volume_db, want_db, w)
+		if key == "ambient_dark" or key == "ambient_lit":
+			want = (dark + lit) * (cos(angle) if key == "ambient_dark" else sin(angle))
+		var target := layer_gain * want
+		if key == "rain" or key == "wind":
+			target *= db_to_linear(AudioManager.weather_trim_db)
+		var gain := lerpf(pl.volume_linear, target, blend)
+		pl.volume_linear = maxf(floor_gain, gain)
 		if not _audio_unlocked:
 			continue
 		if want > 0.01 and not pl.playing:

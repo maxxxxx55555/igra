@@ -54,6 +54,8 @@ var _step_counter: int = 0
 var _audio_player: AudioStreamPlayer3D
 var _step_stream: AudioStream = null
 var _streams: Dictionary = {}
+var _bags: Dictionary = {}
+var _last_take: Dictionary = {}
 var _last_pitch: float = -1.0
 var _rng := RandomNumberGenerator.new()
 
@@ -125,8 +127,32 @@ func play_step(state: int, _speed: float, weight_kg: float) -> void:
 		return
 
 	var mat: Dictionary = MATERIALS.get(surface, MATERIALS["default"])
-	_play(_sample(_step_sample(surface, state)), float(mat["volume"]) + linear_to_db(float(SPEED_VOLUME.get(state, 1.0))),
+	_play(_next_take(surface, state), float(mat["volume"]) + linear_to_db(float(SPEED_VOLUME.get(state, 1.0))),
 		_step_pitch(surface, state))
+
+# Each material exhausts its takes before a refill, including across speed changes.
+func _next_take(surface: String, state: int) -> AudioStream:
+	if surface not in SPEED_SURFACES:
+		return _sample(_step_sample(surface, state))
+	var bag: Array = _bags.get(surface, [])
+	if bag.is_empty():
+		for speed: int in AUDIBLE_STATES:
+			var take := _step_sample(surface, speed)
+			if _streams.has(take):
+				bag.append(take)
+		if bag.is_empty():
+			return _step_stream
+		bag.shuffle()
+		var preferred := bag.find(_step_sample(surface, state))
+		if preferred >= 0:
+			var first: String = bag.pop_at(preferred)
+			bag.append(first)
+		if bag.size() > 1 and bag.back() == _last_take.get(surface, ""):
+			bag.push_front(bag.pop_back())
+		_bags[surface] = bag
+	var selected: String = bag.pop_back()
+	_last_take[surface] = selected
+	return _sample(selected)
 
 func _step_sample(surface: String, state: int) -> String:
 	if surface in SPEED_SURFACES:
@@ -136,7 +162,8 @@ func _step_sample(surface: String, state: int) -> String:
 func _step_pitch(surface: String, state: int) -> Array:
 	var r: Array = MATERIALS.get(surface, MATERIALS["default"])["pitch_range"]
 	if surface not in SPEED_SURFACES:
-		return SPEED_PITCH.get(state, SPEED_PITCH[STATE_WALK])
+		var speed_range: Array = SPEED_PITCH.get(state, SPEED_PITCH[STATE_WALK])
+		return [speed_range[0], minf(r[1], speed_range[1])]
 	return [maxf(0.95, r[0]), minf(1.05, r[1])]
 
 func _play(stream: AudioStream, volume_db: float, pitch_range: Array) -> void:
