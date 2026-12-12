@@ -13,6 +13,7 @@ import json
 import re
 import subprocess
 import sys
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -117,8 +118,8 @@ def check_play(repo: Path) -> List[str]:
 
     def inspect(name: str, source: str) -> None:
         versions = BILLING.findall(source)
-        if any(not re.fullmatch(r"8\.\d+\.\d+", v) for v in versions):
-            errors.append(f"{name}: require Billing 8.x, found {versions}")
+        if any(v != "8.3.0" for v in versions):
+            errors.append(f"{name}: require Billing 8.3.0, found {versions}")
         if ".gradle" in name or "template" in name.lower():
             for sdk, minimum in (("targetSdk", 35), ("minSdk", 29)):
                 for value in re.findall(rf"""\b{sdk}(?:Version)?\s*[=( :]*["']?(\d+)""", source):
@@ -160,18 +161,38 @@ def check_play(repo: Path) -> List[str]:
     if not (repo / "android/rewarded/manifest-entries.xml").is_file():
         errors.append("Missing Android permissions manifest")
     pin = (repo / "android/billing/dependencies.gradle").read_text(encoding="utf-8")
-    if not re.search(r"""(?m)^\s*implementation\s*\(?\s*["']com\.android\.billingclient:billing:8\.\d+\.\d+["']""", pin):
-        errors.append("missing Billing 8 implementation")
+    if not re.search(r"""(?m)^\s*implementation\s*\(?\s*["']com\.android\.billingclient:billing:8\.3\.0["']""", pin):
+        errors.append("missing Billing 8.3.0 implementation")
+    if not re.search(r"""\bstrictly\s+["']8\.3\.0["']""", pin):
+        errors.append("Billing 8.3.0 must be strictly pinned")
     cfg = configparser.ConfigParser(interpolation=None, delimiters=("=",))
     cfg.read(repo / "export_presets.cfg", encoding="utf-8-sig")
     presets = [key for key in cfg if cfg[key].get("platform") == '"Android"']
-    if not presets:
-        errors.append("missing Android preset")
+    if sorted(cfg[key].get("name", "") for key in presets) != ['"Android"', '"Release APK"']:
+        errors.append("Expected Android and Release APK presets")
+    required = {"data/config/ads_config.json", "data/integrity_manifest.json",
+                "assets/ui/boot_splash_1920x1080.png", "assets/licenses/*.txt"}
+    protected = set(required)
+    for folder in ("pbr_trillion", "screens_v2", "onboard_v2", "shop", "maps_v2"):
+        protected.update(path.relative_to(repo).as_posix() for path in
+                         (repo / "assets/textures" / folder).rglob("*") if path.is_file())
+    protected.update(path.relative_to(repo).as_posix() for path in (repo / "assets/licenses").glob("*.txt"))
     for key in presets:
+        includes = set(cfg[key].get("include_filter", "").strip('"').split(","))
+        exclusions = cfg[key].get("exclude_filter", "").strip('"').split(",")
+        for path in sorted(protected):
+            if any(fnmatchcase(path.lower(), pattern.strip().lower()) for pattern in exclusions):
+                errors.append(f"{key}: excluded runtime file {path}")
+        if required - includes:
+            errors.append(f"{key}: missing includes {sorted(required - includes)}")
         options = cfg[key+".options"]
-        for sdk, minimum in (("target_sdk", 35), ("min_sdk", 29)):
-            if int(options.get("gradle_build/"+sdk, "0").strip('"')) < minimum:
-                errors.append(f"{key}: {sdk} below {minimum}")
+        for option, expected in (("package/signed", "true"), ("version/code", "21"),
+                                 ("version/name", '"2.0.0"'), ("package/unique_name", '"com.maxsimkasky.laststreetlight"')):
+            if options.get(option) != expected:
+                errors.append(f"{key}: expected {option}={expected}")
+        for sdk, minimum in (("target_sdk", 36), ("min_sdk", 29)):
+            if int(options.get("gradle_build/"+sdk, "0").strip('"')) != minimum:
+                errors.append(f"{key}: expected {sdk}={minimum}")
         if options.get("architectures/arm64-v8a") != "true":
             errors.append(f"{key}: missing arm64-v8a")
         enabled = {"android.permission."+k.split("/", 1)[1].upper()
