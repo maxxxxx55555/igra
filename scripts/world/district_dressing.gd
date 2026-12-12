@@ -179,6 +179,7 @@ func build(district_id: StringName, sb: Node) -> void:
 	_add_manholes()
 	_add_production_props(sb)
 	_add_setpieces()
+	_compact_static_dressing()
 	_apply_stage(PowerGrid.get_stage(_district_id))
 	_apply_graphics_tier(int(SettingsManager.get_setting("graphics_tier", 2)))
 	if not EventBus.district_stage_changed.is_connected(_on_stage_changed):
@@ -217,6 +218,9 @@ func _apply_graphics_tier(tier: int) -> void:
 	var prod := get_node_or_null("ProductionProps")
 	if prod != null and prod.has_method("set_detail"):
 		prod.call("set_detail", float(clampi(tier, 0, 2)))
+	for child in get_children():
+		if child is Node3D and String(child.name).begins_with("DressingMerged_High"):
+			(child as Node3D).visible = high
 
 ## Last of the placements, and a seeded stream of its own: adding the B9 set
 ## pieces cannot move a single prop, pickup or hiding spot that came before.
@@ -397,6 +401,14 @@ func _add_manholes() -> void:
 		cover.well_materials = materials
 		cover.position = at
 		add_child(cover)
+		var steam := cover.get_node_or_null("Steam") as GPUParticles3D
+		if steam != null:
+			steam.visibility_range_end = 18.0
+			steam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not cover.open_well:
+			for sub in cover.get_children():
+				if sub is MeshInstance3D:
+					(sub as MeshInstance3D).visibility_range_end = 26.0
 		_clear.append(Vector2(at.x, at.z))
 		if cover.open_well:
 			wells.append({"root": cover})
@@ -448,6 +460,7 @@ func _add_rest_spot() -> void:
 	bench.name = "RestBench"
 	bench.mesh = _BENCH
 	bench.material_override = _plain(Color(0.30, 0.26, 0.22), 0.85, 0.0, false, "plywood")
+	bench.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(bench)
 	bench.position = Vector3(at.x, GROUND_Y, at.z)
 	bench.rotation.y = atan2(8.0 - at.x, 8.0 - at.z)  # the seat of the bench faces +Z: toward the power switch
@@ -465,6 +478,7 @@ func _add_rest_spot() -> void:
 	pole.mesh = shaft
 	pole.material_override = _plain(Color(0.165, 0.200, 0.251), 0.55, 0.6, false, "rusted_metal")
 	pole.position = Vector3(0.0, 1.1, 0.0)
+	pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lantern.add_child(pole)
 	var bulb := MeshInstance3D.new()
 	var globe := SphereMesh.new()
@@ -480,6 +494,7 @@ func _add_rest_spot() -> void:
 	glow.emission_energy_multiplier = 2.5
 	bulb.material_override = glow
 	bulb.position = Vector3(0.0, 2.35, 0.0)
+	bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lantern.add_child(bulb)
 	var bloom := MeshInstance3D.new()
 	bloom.name = "RestBloom"
@@ -490,6 +505,8 @@ func _add_rest_spot() -> void:
 	flare_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	bloom.material_override = flare_mat
 	bloom.position = bulb.position
+	bloom.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bloom.visibility_range_end = 42.0
 	lantern.add_child(bloom)
 	var rest_pool := MeshInstance3D.new()
 	rest_pool.name = "RestPool"
@@ -497,6 +514,8 @@ func _add_rest_spot() -> void:
 	rest_pool.material_override = _soft(Color(BRASS, REST_POOL_ALPHA), true)
 	rest_pool.scale = Vector3(POOL_M, 1.0, POOL_M)
 	rest_pool.position = Vector3(0.0, POOL_Y - GROUND_Y, 0.0)
+	rest_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rest_pool.visibility_range_end = 42.0
 	lantern.add_child(rest_pool)
 	var lamp := OmniLight3D.new()
 	lamp.name = "RestLight"
@@ -506,3 +525,152 @@ func _add_rest_spot() -> void:
 	lamp.shadow_enabled = false
 	lamp.position = bulb.position
 	lantern.add_child(lamp)
+
+
+func _compact_static_dressing() -> void:
+	var high_names := ["Urban_Tyres", "Urban_Sacks", "B9Debris"]
+	var base_nodes: Array[Node] = []
+	var high_nodes: Array[Node] = []
+	var urban := get_node_or_null("UrbanSetDressing")
+	if urban != null:
+		for ch in urban.get_children():
+			if ch is MultiMeshInstance3D:
+				if String(ch.name) in high_names:
+					high_nodes.append(ch)
+				else:
+					base_nodes.append(ch)
+	var prod := get_node_or_null("ProductionProps")
+	if prod != null:
+		for ch in prod.get_children():
+			if ch is MultiMeshInstance3D:
+				if String(ch.name) in high_names:
+					high_nodes.append(ch)
+				else:
+					base_nodes.append(ch)
+	var b10 := get_node_or_null("B10Setpieces")
+	if b10 != null:
+		for ch in b10.find_children("*", "MeshInstance3D", true, false):
+			base_nodes.append(ch)
+	for ch in get_children():
+		if ch is MeshInstance3D:
+			var cname: String = String(ch.name)
+			if cname == "RestBench":
+				base_nodes.append(ch)
+			elif cname.begins_with("@MeshInstance3D@"):
+				# Batched manhole3 shaft well meshes only matter when close to the opening.
+				(ch as MeshInstance3D).visibility_range_end = 26.0
+	var lantern := get_node_or_null("RestLantern")
+	if lantern != null:
+		for ch in lantern.get_children():
+			if ch is MeshInstance3D and String(ch.name).begins_with("@MeshInstance3D@"):
+				var lmi := ch as MeshInstance3D
+				if lmi.mesh is CylinderMesh:
+					base_nodes.append(lmi)
+	var base_parent: Node = urban if urban != null else self
+	_merge_dressing_bucket(base_nodes, base_parent, "DressingMerged_Base")
+	_merge_dressing_bucket(high_nodes, self, "DressingMerged_High")
+
+
+func _merge_dressing_bucket(nodes: Array[Node], target_parent: Node, name_prefix: String) -> void:
+	if nodes.is_empty():
+		return
+	var groups: Dictionary = {}
+	for node in nodes:
+		if node is MultiMeshInstance3D:
+			var mmi := node as MultiMeshInstance3D
+			var mm: MultiMesh = mmi.multimesh
+			if mm == null or mm.mesh == null:
+				continue
+			var count: int = mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count
+			if count <= 0:
+				continue
+			var p_xform: Transform3D = _rel_xform_to(mmi, self)
+			for s in mm.mesh.get_surface_count():
+				if mm.mesh is ArrayMesh and (mm.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+					continue
+				var mat: Material = mmi.material_override if mmi.material_override != null else mm.mesh.surface_get_material(s)
+				_accumulate_into_group(groups, node, mat, mmi.cast_shadow, mmi.layers, mm.mesh, s, p_xform, mm, count)
+		elif node is MeshInstance3D:
+			var mi := node as MeshInstance3D
+			if mi.mesh == null:
+				continue
+			var p_xform: Transform3D = _rel_xform_to(mi, self)
+			for s in mi.mesh.get_surface_count():
+				if mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+					continue
+				var mat: Material = mi.get_active_material(s)
+				_accumulate_into_group(groups, node, mat, mi.cast_shadow, mi.layers, mi.mesh, s, p_xform, null, 1)
+
+	var idx: int = 0
+	var consumed: Dictionary = {}
+	for key: String in groups.keys():
+		var g: Dictionary = groups[key]
+		var st: SurfaceTool = g["st"]
+		var mesh: ArrayMesh = st.commit()
+		if mesh == null or mesh.get_surface_count() == 0:
+			continue
+		var out_mi := MeshInstance3D.new()
+		out_mi.name = "%s_%d" % [name_prefix, idx]
+		out_mi.mesh = mesh
+		var rep_mat: Material = g["mat"] as Material
+		if bool(g["bake_vcol"]) and rep_mat is StandardMaterial3D:
+			var cloned := (rep_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			cloned.albedo_color = Color.WHITE
+			cloned.vertex_color_use_as_albedo = true
+			rep_mat = cloned
+		out_mi.material_override = rep_mat
+		out_mi.cast_shadow = int(g["cast"]) as GeometryInstance3D.ShadowCastingSetting
+		out_mi.layers = int(g["layers"])
+		if target_parent != self and target_parent is Node3D:
+			out_mi.transform = (target_parent as Node3D).transform.affine_inverse()
+		target_parent.add_child(out_mi)
+		idx += 1
+		for src: Node in g["sources"]:
+			consumed[src] = true
+	for src: Variant in consumed.keys():
+		var n := src as Node
+		if is_instance_valid(n):
+			if n.get_parent() != null:
+				n.get_parent().remove_child(n)
+			n.queue_free()
+
+
+func _accumulate_into_group(groups: Dictionary, node: Node, mat: Material, cast_shadow: int, layers: int, mesh: Mesh, s: int, p_xform: Transform3D, mm: MultiMesh, count: int) -> void:
+	var info: Dictionary = _dressing_mat_sig(mat, cast_shadow, layers)
+	var key: String = String(info["key"])
+	var bake_vcol: bool = bool(info["bake_vcol"])
+	if not groups.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		groups[key] = {
+			"mat": mat,
+			"bake_vcol": bake_vcol,
+			"cast": cast_shadow,
+			"layers": layers,
+			"sources": [],
+			"st": st,
+		}
+	var st_target: SurfaceTool = groups[key]["st"]
+	var base_tint: Color = (mat as StandardMaterial3D).albedo_color if (bake_vcol and mat is StandardMaterial3D) else Color.WHITE
+	if mm != null:
+		for i in count:
+			var inst_col: Color = mm.get_instance_color(i) if mm.use_colors else Color.WHITE
+			_PropMeshes.append_surface_to_tool(st_target, mesh, s, p_xform * mm.get_instance_transform(i), base_tint * inst_col, bake_vcol or mm.use_colors)
+	else:
+		_PropMeshes.append_surface_to_tool(st_target, mesh, s, p_xform, base_tint, bake_vcol)
+	(groups[key]["sources"] as Array).append(node)
+
+
+static func _rel_xform_to(n: Node3D, root_n: Node3D) -> Transform3D:
+	var xf: Transform3D = Transform3D.IDENTITY
+	var cur: Node = n
+	while cur != null and cur != root_n and cur is Node3D:
+		xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf
+
+
+const _PropMeshes := preload("res://scripts/art/prop_meshes.gd")
+
+static func _dressing_mat_sig(mat: Material, cast_shadow: int, layers: int) -> Dictionary:
+	return _PropMeshes.std_material_signature(mat, cast_shadow, layers, false)

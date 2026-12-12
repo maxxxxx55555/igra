@@ -34,6 +34,18 @@ var _flicker_seed: float = 0.0
 var _lag_basis: Basis = Basis.IDENTITY
 var _lag_ready: bool = false
 var _optics_synced: bool = false
+var _signal_fl_on: bool = true
+
+const _BODY_BARREL_ON: Vector3 = Vector3(0.086, 0.102, 0.118)
+const _BODY_BARREL_OFF: Vector3 = Vector3(0.012, 0.015, 0.020)
+const _BODY_FIN_ON: Vector3 = Vector3(0.114, 0.133, 0.157)
+const _BODY_FIN_OFF: Vector3 = Vector3(0.016, 0.020, 0.026)
+const _BODY_BRASS_ON: Vector3 = Vector3(0.788, 0.573, 0.212)
+const _BODY_BRASS_OFF: Vector3 = Vector3(0.048, 0.036, 0.016)
+const _BODY_TARNISH_ON: Vector3 = Vector3(0.24, 0.165, 0.055)
+const _BODY_TARNISH_OFF: Vector3 = Vector3(0.018, 0.013, 0.006)
+const _MOON_RIM_ON: Vector3 = Vector3(0.16, 0.24, 0.35)
+const _MOON_RIM_OFF: Vector3 = Vector3(0.032, 0.048, 0.072)
 
 
 func setup(player_node: Node3D) -> void:
@@ -41,12 +53,22 @@ func setup(player_node: Node3D) -> void:
 	name = "FirstPersonHandsRig"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process(true)
+	_signal_fl_on = bool(_player.get("flashlight_enabled")) if (_player != null and "flashlight_enabled" in _player) else true
+	_beam_ramp = 1.0 if _signal_fl_on else 0.0
+	var eb := get_node_or_null("/root/EventBus")
+	if eb != null and eb.has_signal("flashlight_state_changed") and not eb.is_connected("flashlight_state_changed", _on_flashlight_state_changed):
+		eb.connect("flashlight_state_changed", _on_flashlight_state_changed)
 	if _torch_node == null:
 		_build_torch()
 	if _rag_node == null:
 		_build_rag()
+	_apply_viewmodel_brightness(_beam_ramp)
 	call_deferred("_attach_to_camera")
 	call_deferred("_sync_flashlight_optics")
+
+
+func _on_flashlight_state_changed(enabled: bool) -> void:
+	_signal_fl_on = enabled
 
 
 func _ready() -> void:
@@ -76,6 +98,9 @@ func _attach_to_camera() -> void:
 func _exit_tree() -> void:
 	if _reparenting:
 		return
+	var eb := get_node_or_null("/root/EventBus")
+	if eb != null and eb.has_signal("flashlight_state_changed") and eb.is_connected("flashlight_state_changed", _on_flashlight_state_changed):
+		eb.disconnect("flashlight_state_changed", _on_flashlight_state_changed)
 	_body_mat = null
 	_lens_mat = null
 	_cone_mat = null
@@ -212,7 +237,7 @@ func _build_torch() -> void:
 		+ "  ALBEDO = tint_color;\n" \
 		+ "  ROUGHNESS = 0.06;\n" \
 		+ "  SPECULAR = 0.92;\n" \
-		+ "  EMISSION = core_color * center * 0.45 * beam_intensity + tint_color * fres * 0.14;\n" \
+		+ "  EMISSION = core_color * center * 0.45 * beam_intensity + tint_color * fres * mix(0.015, 0.14, clamp(beam_intensity, 0.0, 1.0));\n" \
 		+ "  ALPHA = clamp(0.16 + fres * 0.42, 0.0, 0.65);\n" \
 		+ "}"
 	_lens_mat.shader = lens_shader
@@ -382,7 +407,8 @@ func _process(delta: float) -> void:
 		var edge_x: float = (-base_z) * half_tan_y * aspect
 		var edge_y: float = (-base_z) * half_tan_y
 
-		var fl_on: bool = bool(_player.get("flashlight_enabled")) if "flashlight_enabled" in _player else true
+		var fl_on: bool = bool(_player.get("flashlight_enabled")) if "flashlight_enabled" in _player else _signal_fl_on
+		_signal_fl_on = fl_on
 		_torch_node.visible = _wipe_t <= 0.0
 		var sprint_dip: float = (-0.022 if sprinting else 0.0) if not calm else 0.0
 
@@ -397,7 +423,7 @@ func _process(delta: float) -> void:
 		)
 
 		# Warm toggle ramp + <18% battery flicker
-		var ramp_rate: float = 9.0 if fl_on else 11.0
+		var ramp_rate: float = 10.0 if fl_on else 18.0
 		_beam_ramp = lerpf(_beam_ramp, 1.0 if fl_on else 0.0, 1.0 - exp(-delta * ramp_rate))
 		if absf(_beam_ramp - (1.0 if fl_on else 0.0)) < 0.005:
 			_beam_ramp = 1.0 if fl_on else 0.0
@@ -422,6 +448,7 @@ func _process(delta: float) -> void:
 		if _body_mat != null:
 			_body_mat.set_shader_parameter("beam_intensity", eff_beam)
 			_body_mat.set_shader_parameter("tungsten_color", Vector3(core_col.r, core_col.g, core_col.b))
+			_apply_viewmodel_brightness(clampf(_beam_ramp, 0.0, 1.0))
 		if _lens_mat != null:
 			_lens_mat.set_shader_parameter("beam_intensity", eff_beam)
 			_lens_mat.set_shader_parameter("core_color", Vector3(core_col.r, core_col.g, core_col.b))
@@ -469,3 +496,14 @@ func _sync_flashlight_optics() -> void:
 	if not bool(_player.get("_uv_on")):
 		fl.light_color = _TUNGSTEN_COLOR
 		_player.set("_flashlight_color", _TUNGSTEN_COLOR)
+
+
+func _apply_viewmodel_brightness(light_mix: float) -> void:
+	if _body_mat == null:
+		return
+	var m: float = clampf(light_mix, 0.0, 1.0)
+	_body_mat.set_shader_parameter("barrel_color", _BODY_BARREL_OFF.lerp(_BODY_BARREL_ON, m))
+	_body_mat.set_shader_parameter("fin_color", _BODY_FIN_OFF.lerp(_BODY_FIN_ON, m))
+	_body_mat.set_shader_parameter("brass_color", _BODY_BRASS_OFF.lerp(_BODY_BRASS_ON, m))
+	_body_mat.set_shader_parameter("brass_tarnish", _BODY_TARNISH_OFF.lerp(_BODY_TARNISH_ON, m))
+	_body_mat.set_shader_parameter("moon_rim_color", _MOON_RIM_OFF.lerp(_MOON_RIM_ON, m))
