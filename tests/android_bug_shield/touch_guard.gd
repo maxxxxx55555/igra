@@ -1,6 +1,8 @@
 extends RefCounted
 ## Check real hit boxes after Container layout, including the tabs Godot owns.
 ## Scroll content must become reachable, not all fit in the initial scroll position.
+signal _scroll_applied
+
 const BOUNDS := Rect2(0, 0, 1600, 720)
 const MIN_SIDE := 48.0
 var controls := 0
@@ -62,9 +64,17 @@ func _control(control: Control, site: String) -> void:
 	var scroller := parent as ScrollContainer
 	var rect := control.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, control.size)
 	if scroller != null and not scroller.get_global_rect().encloses(rect):
-		# Container resorts at the end of the frame, not synchronously.
-		scroller.ensure_control_visible(control)
-		await scroller.get_tree().process_frame
+		# Align a new row with the top of the viewport. Following controls
+		# in the same band then share this layout pass.
+		var view := scroller.get_global_rect()
+		var offset := rect.position.y - view.position.y
+		if rect.end.y > view.end.y and offset > 0 and rect.position.x >= view.position.x and rect.end.x <= view.end.x:
+			scroller.scroll_vertical += floori(offset)
+		else:
+			scroller.ensure_control_visible(control)
+		# Resume after the queued Container sort, before the next draw.
+		_scroll_applied.emit.call_deferred()
+		await _scroll_applied
 		if not is_instance_valid(control) or not is_instance_valid(scroller):
 			errors[site + " freed during scroll"] = true
 			return
