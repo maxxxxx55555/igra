@@ -1751,7 +1751,7 @@ SHOP_ITEM_TLS_REMOVE_AD_PROMPTS,Quiet City Pass,Тихий город без р�
 SHOP_ITEM_TLS_SUPPLY_DROP_SMALL,Emergency Cell Cache,Аварийный запас (+400)
 SHOP_ITEM_TLS_SUPPLY_DROP_LARGE,Substation Reserve,Резерв подстанции (+1200)
 SHOP_TAB_UPGRADES,UPGRADES,УЛУЧШЕНИЯ
-SHOP_TAB_PATRON,PATRON & PASSES,ПАТРОН И ПРОПУСКА
+SHOP_TAB_PATRON,PATRON & PASSES,ПОКРОВИТЕЛЬ И ПРОПУСКА
 SHOP_TAB_SUPPLY,SUPPLY RESERVES,РЕЗЕРВЫ СНАБЖЕНИЯ
 SHOP_HONEST_NOTE,The story and every district are also available without purchases.,Сюжет и все районы также доступны без покупок
 SHOP_RESTORE,Restore Purchases,Восстановить покупки
@@ -1763,14 +1763,14 @@ SETTINGS_STORE_PRIVACY,Store & Privacy,Магазин и приватность
 SETTINGS_STORE_HINT,Purchases are optional. Restore them here after a reinstall.,Покупки необязательны. Восстановите их здесь после переустановки.
 SETTINGS_RESTORE,Restore Purchases,Восстановить покупки
 SETTINGS_AD_PRIVACY,Ad Privacy Settings,Настройки приватности рекламы
-SETTINGS_AD_PRIVACY_HINT,Opens Google's consent form, where consent is required.,Открывает форму согласия Google там, где согласие требуется.
+SETTINGS_AD_PRIVACY_HINT,"Opens Google's consent form, where consent is required.","Открывает форму согласия Google там, где согласие требуется."
 SHOP_BENEFIT_UPGRADE_FLASHLIGHT_BRIGHTNESS,+25% beam brightness,+25% яркость луча
 SHOP_BENEFIT_UPGRADE_FLASHLIGHT_BATTERY,−40% battery drain,−40% расход батареи
 SHOP_BENEFIT_UPGRADE_BACKPACK_CAPACITY,+10 kg carrying capacity,+10 кг грузоподъёмности
 SHOP_BENEFIT_UPGRADE_BACKPACK_SLOTS,+4 inventory slots,+4 слота инвентаря
-SHOP_BENEFIT_TLS_SUPPORTER_LANTERN,"Golden lantern tint, Patron badge, ad-free claims and 500 coins once","Золотой оттенок фонаря, значок покровителя, припасы без рекламы и 500 монет однократно"
+SHOP_BENEFIT_TLS_SUPPORTER_LANTERN,"Patron perks: a golden beam, a Patron badge, ad-free supply claims and 500 reserve coins once. This version may not grant rewards for Google Play purchases.","Награды покровителя: золотой луч фонаря, знак покровителя, припасы без рекламы и разовый бонус в 500 резервных монет. В этой версии награды за покупку через Google Play могут не начислиться."
 SHOP_BENEFIT_TLS_REMOVE_AD_PROMPTS,Claim map supplies instantly without an ad,Мгновенное получение припасов на карте без рекламы
-SHOP_RESERVE_BENEFIT,%d reserve coins instantly,%d резервных монет сразу
+SHOP_RESERVE_BENEFIT,%d reserve coins. This version may not credit coins bought through Google Play.,Резервные монеты: %d. В этой версии они могут не начислиться при покупке через Google Play.
 SHOP_PATRON_BADGE,Patron,Покровитель
 SHOP_SHORT_FUNDS,insufficient funds,не хватает
 MAP_NORTH_MARK,N,С

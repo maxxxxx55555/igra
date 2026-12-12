@@ -144,7 +144,7 @@ func supply_wait() -> int:
 	var now := _now(ledger)
 	if now <= 0:
 		return -1
-	return maxi(0, ledger.last_supply_utc + int(_config.supply_cooldown_sec) - now)
+	return maxi(0, int(ledger.get("last_supply_utc", 0)) + int(_config.supply_cooldown_sec) - now)
 
 
 func online_offer() -> bool:
@@ -200,9 +200,9 @@ func claim_supply() -> bool:
 		return false
 	var ledger := _ledger()
 	var now := _now(ledger)
-	if now <= 0 or now - ledger.last_supply_utc < int(_config.supply_cooldown_sec):
+	if now <= 0 or now - int(ledger.get("last_supply_utc", 0)) < int(_config.supply_cooldown_sec):
 		return false
-	ledger.last_supply_utc = now
+	ledger["last_supply_utc"] = now
 	return _commit(ledger, now, supply_coins(), _receipt())
 
 
@@ -283,7 +283,13 @@ func _commit(ledger: Dictionary, now: int, amount: int, receipt: String) -> bool
 	var result := SaveSystem.commit_bonus(ledger, {"coins": balance}, func() -> StringName:
 		return READY if _available() else SAVE_FAILED)
 	if result == READY:
-		CoinWallet.apply_saved_balance(balance)
+		# Publish the receipt only with the full balance committed to the wallet guard.
+		var stored_balance := SecurityVault.get_guarded_int(SecurityVault.WALLET_BALANCE_KEY, -1)
+		if stored_balance != balance:
+			_committing = false
+			SecurityVault.tamper_detected.emit(&"uncommitted_wallet_balance")
+			return false
+		CoinWallet.apply_saved_balance(stored_balance)
 		changed.emit()
 	_committing = false
 	return result == READY
