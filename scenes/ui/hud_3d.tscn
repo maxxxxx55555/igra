@@ -14,19 +14,19 @@ border_width_left = 1
 border_width_right = 1
 border_width_top = 1
 border_width_bottom = 1
-border_color = Color(0.788, 0.635, 0.290, 0.38)
+border_color = Color(0.8509804, 0.6078431, 0.2196078, 0.38)
 corner_radius_top_left = 80
 corner_radius_top_right = 80
 corner_radius_bottom_left = 80
 corner_radius_bottom_right = 80
 
 [sub_resource type="StyleBoxFlat" id="style_slot"]
-bg_color = Color(0.0588235, 0.0745098, 0.0784314, 1)
+bg_color = Color(0.0627451, 0.0862745, 0.1176471, 1)
 border_width_left = 1
 border_width_right = 1
 border_width_top = 1
 border_width_bottom = 1
-border_color = Color(0.352941, 0.290196, 0.164706, 1.0)
+border_color = Color(0.1490196, 0.1921569, 0.2431373, 1.0)
 corner_radius_top_left = 0
 corner_radius_top_right = 0
 corner_radius_bottom_left = 0
@@ -196,7 +196,7 @@ offset_left = 88.0
 offset_top = 66.0
 offset_right = 310.0
 offset_bottom = 78.0
-color = Color(0.352941, 0.290196, 0.164706, 1.0)
+color = Color(0.1490196, 0.1921569, 0.2431373, 1.0)
 mouse_filter = 2
 
 [node name="NoiseF" type="ColorRect" parent="TopLeft"]
@@ -220,7 +220,7 @@ offset_left = 88.0
 offset_top = 86.0
 offset_right = 310.0
 offset_bottom = 98.0
-color = Color(0.352941, 0.290196, 0.164706, 1.0)
+color = Color(0.1490196, 0.1921569, 0.2431373, 1.0)
 mouse_filter = 2
 
 [node name="VisibilityF" type="ColorRect" parent="TopLeft"]
@@ -259,7 +259,7 @@ offset_bottom = 56.0
 mouse_filter = 2
 text = "0 / 0"
 horizontal_alignment = 2
-theme_override_colors/font_color = Color(0.847059, 0.835294, 0.8, 1)
+theme_override_colors/font_color = Color(0.9098039, 0.9254902, 0.9372549, 1)
 theme_override_font_sizes/font_size = 24
 
 [node name="TopRight" type="VBoxContainer" parent="."]
@@ -484,7 +484,7 @@ visible = false
 text = ""
 
 [node name="EnemyHPBar" type="ColorRect" parent="."]
-color = Color(0.752941, 0.223529, 0.168627, 1.0)
+color = Color(0.7607843, 0.2823529, 0.2823529, 1.0)
 anchors_preset = 7
 anchor_left = 0.5
 anchor_top = 0.0

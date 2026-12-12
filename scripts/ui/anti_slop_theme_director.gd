@@ -4,15 +4,15 @@ extends RefCounted
 
 const TEX_ROOT := "res://assets/textures/ui_craft/"
 
-const COL_SHADOW_DEEP := Color("#060f13")
-const COL_SHADOW_MID := Color("#0f1314")
-const COL_IRON_DARK := Color("#161e22")
-const COL_IRON_EDGE := Color("#2a363c")
+const COL_SHADOW_DEEP := Color("#070a0f")
+const COL_SHADOW_MID := Color("#10161e")
+const COL_IRON_DARK := Color("#18202a")
+const COL_IRON_EDGE := Color("#26313e")
 const COL_SODIUM_DIM := Color("#9e7832")
-const COL_SODIUM_KEY := Color("#d4a94e")
-const COL_SODIUM_HOT := Color("#f0c46c")
-const COL_PARCHMENT := Color("#e6dfd1")
-const COL_MUTED := Color("#8fa1a8")
+const COL_SODIUM_KEY := Color("#d99b38")
+const COL_SODIUM_HOT := Color("#f2c977")
+const COL_PARCHMENT := Color("#e8ecef")
+const COL_MUTED := Color("#8b97a6")
 
 
 static func _make_box(tex_file: String, fallback_bg: Color, fallback_border: Color, left_accent: Color, pad_x: int, pad_y: int) -> StyleBox:

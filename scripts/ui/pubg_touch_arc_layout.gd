@@ -15,12 +15,12 @@ const SAFE_MARGIN_X: float = 24.0
 const SAFE_MARGIN_Y: float = 20.0
 const MIN_GAP_PX: float = 10.0
 
-const COL_BG := Color("#0f1314")
-const COL_BG_DEEP := Color("#060f13")
-const COL_BRONZE := Color("#5a4a2a")
-const COL_AMBER := Color("#d4a94e")
-const COL_TEXT_SUB := Color("#d8d5cc")
-const COL_TEXT_HOT := Color("#d4a94e")
+const COL_BG := Color("#10161e")
+const COL_BG_DEEP := Color("#070a0f")
+const COL_BRONZE := ThemeProvider.COLOR_AMBER_DIM
+const COL_AMBER := Color("#d99b38")
+const COL_TEXT_SUB := Color("#e8ecef")
+const COL_TEXT_HOT := Color("#f2c977")
 
 const ICON_MAP: Dictionary = {
 	"BtnAttack": "icon_touch_attack.webp",
@@ -53,7 +53,7 @@ static func clear_cache() -> void:
 
 
 static func _scale_btn(v: float, scale_f: float) -> float:
-	return maxf(56.0, roundf(v * scale_f))
+	return maxf(maxf(56.0, UiScale.min_touch()), roundf(v * scale_f))
 
 
 static func _scale_dim(v: float, scale_f: float) -> float:
@@ -80,10 +80,14 @@ static func _load_tex(filename: String) -> Texture2D:
 
 static func _make_circle_plate(pressed: bool, primary: bool, pad_px: float) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(COL_BG_DEEP, 0.90) if pressed else Color(COL_BG, 0.78)
+	sb.bg_color = Color("#513718", 0.90) if pressed else Color(COL_BG, 0.73)
+	if pressed:
+		sb.shadow_size = 7
+		sb.shadow_color = Color(COL_AMBER, 0.36)
 	sb.border_color = COL_AMBER if (pressed or primary) else Color(COL_BRONZE, 0.90)
 	sb.set_border_width_all(2 if (pressed or primary) else 1)
-	sb.set_corner_radius_all(48)
+	sb.set_corner_radius_all(80)
+	sb.corner_detail = 12
 	sb.content_margin_left = pad_px
 	sb.content_margin_top = pad_px
 	sb.content_margin_right = pad_px
@@ -103,7 +107,12 @@ static func _style_touch_button(btn: Control, node_name: String, tier: String) -
 
 	b.add_theme_stylebox_override("normal", normal_box)
 	b.add_theme_stylebox_override("hover", normal_box)
-	b.add_theme_stylebox_override("focus", normal_box)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("disabled", normal_box)
+	b.add_theme_stylebox_override("hover_pressed", pressed_box)
+	b.add_theme_color_override("icon_normal_color", COL_TEXT_SUB)
+	b.add_theme_color_override("icon_pressed_color", COL_TEXT_HOT)
+	b.add_theme_color_override("icon_hover_pressed_color", COL_TEXT_HOT)
 	b.add_theme_stylebox_override("pressed", pressed_box)
 	b.add_theme_color_override("font_color", COL_TEXT_SUB)
 	b.add_theme_color_override("font_pressed_color", COL_TEXT_HOT)
@@ -115,6 +124,7 @@ static func _style_touch_button(btn: Control, node_name: String, tier: String) -
 		var icon_tex: Texture2D = _load_tex(icon_file) if not icon_file.is_empty() else null
 		if icon_tex != null:
 			button.icon = icon_tex
+			button.tooltip_text = button.text
 			button.expand_icon = true
 			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -182,7 +192,7 @@ static func _place_named(
 	ctrl.global_position += Vector2(report["origin"])
 	r = ctrl.get_global_rect()
 	for prev: Rect2 in placed_rects:
-		if r.intersects(prev):
+		if r.grow(8.0).intersects(prev):
 			report["overlaps"] = int(report["overlaps"]) + 1
 	placed_rects.append(r)
 	(report["rects"] as Dictionary)[node_name] = r
@@ -203,6 +213,9 @@ static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Ve
 
 	var sf: float = clampf(minf(viewport_size.y / 720.0, viewport_size.x / 1280.0), 0.78, 1.25)
 	sf = minf(sf * clampf(button_scale, 0.8, 2.0), maxf(0.8, (viewport_size.x - 448.0) / 520.0))
+	# Keep the thumb arc proportional when the density floor dominates
+	# the user's scale. Never clamp a single button into its neighbour.
+	sf = maxf(sf, UiScale.min_touch() / 56.0)
 	var placed_rects: Array[Rect2] = []
 
 	# 1. Hide redundant legacy PUBG clutter buttons so ZERO icons collide with stats/hotbar/left edge
@@ -234,6 +247,7 @@ static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Ve
 	# Attack button placed cleanly left-of-flash only if visible
 	var attack_sz := Vector2(_scale_btn(64.0, sf), _scale_btn(64.0, sf))
 	var attack_pos := anchor_center + Vector2(-maxf(170.0, _scale_dim(170.0, sf)), _scale_dim(4.0, sf)) - attack_sz * 0.5
+	attack_pos.x = minf(attack_pos.x, flash_pos.x - MIN_GAP_PX - attack_sz.x)
 	_place_named(hud_root, viewport_size, placed_rects, report, "BtnAttack", attack_pos, attack_sz, "primary")
 
 	# 3. Backpack/Inventory button cleanly right of bottom-center hotbar (like Ref #3 backpack slot)

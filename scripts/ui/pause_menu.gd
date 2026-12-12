@@ -46,7 +46,7 @@ func _build() -> void:
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var dock := Control.new()
+	var dock := PanelContainer.new()
 	dock.name = "Panel"
 	dock.modulate = Color(1, 1, 1, 0.0)
 	add_child(dock)
@@ -65,12 +65,6 @@ func _build() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	dock.add_child(scroll)
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	scroll.offset_left = 22
-	scroll.offset_right = -22
-	scroll.offset_top = 14
-	scroll.offset_bottom = -14
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 14)
@@ -109,7 +103,7 @@ func _build() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 28)
-	grid.add_theme_constant_override("v_separation", 4)
+	grid.add_theme_constant_override("v_separation", 8)
 	vb.add_child(grid)
 
 	_ed_btn(grid, LocalizationManager.t("inventory"), func() -> void: UIManager.open(&"inventory"))
@@ -135,24 +129,35 @@ func _build() -> void:
 	_ed_btn(foot, LocalizationManager.t("back_menu"), func() -> void: FadeTransition.fade_to(func() -> void: GameManager.return_to_menu()))
 	_ed_btn(foot, LocalizationManager.t("PAUSE_SAVE_QUIT"), func() -> void:
 		SaveSystem.save_all()
-		get_tree().quit())
+		GameManager.quit_game())
 
 
 func _restart() -> void:
-	if GameManager.restart_from_save():
+	TutorialSystem.resuming = SaveSystem.has_save()
+	var restarted := GameManager.restart_from_save()
+	TutorialSystem.resuming = false
+	if restarted:
 		Routes.restart_game()
 
 
 func _open_card(card: String) -> void:
-	UIManager.close(&"pause")
-	var screens := get_tree().get_first_node_in_group("screens")
+	var screens := get_tree().get_first_node_in_group(&"screens")
+	if not is_instance_valid(screens):
+		screens = get_tree().root.find_child("Screens", true, false)
 	if screens != null and screens.has_method("show_screen"):
-		screens.show_screen(card)
+		UIManager.close(&"pause", true)
+		screens.show_screen(card, true)
 
 
 func _animate_in() -> void:
 	var bg := get_node_or_null("BG") as CanvasItem
 	var panel := get_node_or_null("Panel") as Control
+	if bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		if bg != null:
+			bg.modulate.a = 1.0
+		if panel != null:
+			panel.modulate.a = 1.0
+		return
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	if bg != null:

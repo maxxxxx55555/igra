@@ -4,7 +4,7 @@ extends RefCounted
 ## Cartography is the sole illumination authority; unlit space stays opaque.
 ## Strictly zero dynamic entity symbols or supply blips — only surveyed streets, walls & player heading.
 
-const BG := Color("#060f13")
+const BG := Color("#070a0f")
 const GRID_LINE := Color("#0e1c22")
 const ROAD_FILL := Color("#1e292e")
 const ROAD_CENTER := Color("#2c383f")
@@ -12,7 +12,7 @@ const COURTYARD := Color("#111b20")
 const WALL_OUTER := Color("#8c6d36")
 const WALL_INNER := Color("#46371e")
 const FRAME_EDGE := Color("#2a363c")
-const BRASS := Color("#d4a94e")
+const BRASS := Color("#d99b38")
 const BRASS_DIM := Color("#9e7832")
 const ARROW_OUTLINE := Color("#060f13")
 const LIMIT := Cartography.CELL_LIMIT
@@ -84,18 +84,19 @@ static func survey_bounds(cells: Dictionary, fallback: Rect2, pose: Vector3) -> 
 
 func _draw_survey_grid(canvas: Control, rect: Rect2) -> void:
 	var step: float = maxf(32.0, minf(rect.size.x, rect.size.y) / 6.0)
-	var x: float = rect.position.x + step
+	var strokes := PackedVector2Array()
+	var x := rect.position.x + step
 	while x < rect.end.x - 4.0:
-		canvas.draw_line(Vector2(x, rect.position.y + 4.0), Vector2(x, rect.end.y - 4.0), Color(GRID_LINE, 0.72), 1.0)
-		canvas.draw_line(Vector2(x, rect.position.y), Vector2(x, rect.position.y + 6.0), Color(FRAME_EDGE, 0.7), 1.0)
-		canvas.draw_line(Vector2(x, rect.end.y - 6.0), Vector2(x, rect.end.y), Color(FRAME_EDGE, 0.7), 1.0)
+		strokes.append(Vector2(x, rect.position.y + 4.0))
+		strokes.append(Vector2(x, rect.end.y - 4.0))
 		x += step
-	var y: float = rect.position.y + step
+	var y := rect.position.y + step
 	while y < rect.end.y - 4.0:
-		canvas.draw_line(Vector2(rect.position.x + 4.0, y), Vector2(rect.end.x - 4.0, y), Color(GRID_LINE, 0.72), 1.0)
-		canvas.draw_line(Vector2(rect.position.x, y), Vector2(rect.position.x + 6.0, y), Color(FRAME_EDGE, 0.7), 1.0)
-		canvas.draw_line(Vector2(rect.end.x - 6.0, y), Vector2(rect.end.x, y), Color(FRAME_EDGE, 0.7), 1.0)
+		strokes.append(Vector2(rect.position.x + 4.0, y))
+		strokes.append(Vector2(rect.end.x - 4.0, y))
 		y += step
+	if not strokes.is_empty():
+		canvas.draw_multiline(strokes, Color(GRID_LINE, 0.72), 1.0, true)
 
 
 func _draw_compass_and_frame(canvas: Control, rect: Rect2) -> void:
@@ -118,7 +119,7 @@ func _draw_compass_and_frame(canvas: Control, rect: Rect2) -> void:
 	canvas.draw_line(Vector2(cx + 9.0, top_y + 7.0), Vector2(cx + 22.0, top_y + 7.0), Color(BRASS_DIM, 0.8), 1.0)
 	var font := ThemeProvider.heading_font()
 	if font != null:
-		canvas.draw_string(font, Vector2(cx - 4.5, rect.position.y + 22.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, BRASS)
+		canvas.draw_string(font, Vector2(cx - 9.0, rect.position.y + 22.0), I18nSync.t("MAP_NORTH_MARK"), HORIZONTAL_ALIGNMENT_CENTER, 18.0, 13, BRASS)
 
 
 func _rebuild(canvas: Control, cells: Dictionary) -> void:
@@ -145,16 +146,34 @@ func _rebuild(canvas: Control, cells: Dictionary) -> void:
 		elif not street and ((cell.x ^ cell.y) & 3) == 0:
 			image.set_pixel(px.x + 1, px.y + 1, GRID_LINE)
 		for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-			if cells.has(cell + side) or sb == null or skyline == null:
+			if cells.has(cell + side):
+				continue
+			# Feather inwards only. At a corner the two ramps multiply;
+			# no pixels of an unexplored cell are ever populated.
+			_feather_edge(image, px, side)
+			if sb == null or skyline == null:
 				continue
 			var next := (Vector2(cell + side) + Vector2.ONE * 0.5) * Cartography.CELL
 			var point := skyline.to_local(sb.to_global(Vector3(next.x, 0.0, next.y)))
 			if skyline.occupies_local(Vector2(point.x, point.z)):
 				_paint_edge(image, px, side)
+	image.generate_mipmaps()
 	if _texture == null or _texture.get_width() != dim:
 		_texture = ImageTexture.create_from_image(image)
 	else:
 		_texture.update(image)
+
+
+func _feather_edge(image: Image, px: Vector2i, side: Vector2i) -> void:
+	var step := Vector2i(absi(side.y), absi(side.x))
+	var start := px + Vector2i(maxi(0, side.x), maxi(0, side.y)) * (PIXELS - 1)
+	for i in PIXELS:
+		var at := start + step * i
+		for depth in 2:
+			var color := image.get_pixelv(at)
+			color.a *= 0.34 if depth == 0 else 0.83
+			image.set_pixelv(at, color)
+			at -= side
 
 
 func _paint_edge(image: Image, px: Vector2i, side: Vector2i) -> void:

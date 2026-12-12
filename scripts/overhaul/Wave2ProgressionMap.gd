@@ -128,6 +128,7 @@ func _exit_tree() -> void:
 	if EventBus.game_state_changed.is_connected(_on_game_state_changed):
 		EventBus.game_state_changed.disconnect(_on_game_state_changed)
 	UIManager._open_blocking.erase(&"progressive_map")
+	UIManager.sync_modal_cover()
 	if _is_full_open and GameManager.is_playing() and not UIManager.is_hud_blocked():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		UIManager.restore_hud()
@@ -216,6 +217,7 @@ func open_full_map(default_tab: int = 0) -> void:
 	_active_tab = clampi(default_tab, 0, 1)
 	if _overlay_root != null:
 		_overlay_root.visible = true
+		UIManager.sync_modal_cover()
 	if _mini_btn != null:
 		_mini_btn.visible = false
 	if _mini_title != null:
@@ -235,6 +237,7 @@ func close_full_map() -> void:
 	_bonus_poll.stop()
 	MapBonuses.cancel_unshown_ad()
 	UIManager._open_blocking.erase(&"progressive_map")
+	UIManager.sync_modal_cover()
 	if not UIManager.is_hud_blocked():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_touches.clear()
@@ -284,7 +287,7 @@ func _build_ui() -> void:
 	_mini_canvas.name = "MinimapCanvas"
 	_mini_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_mini_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mini_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_mini_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_mini_canvas.draw.connect(_draw_minimap)
 	_mini_btn.add_child(_mini_canvas)
 	var mask := ShaderMaterial.new()
@@ -323,7 +326,7 @@ func _build_ui() -> void:
 
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
+	dim.color = UnslopThemeStyler.COAL
 	_overlay_root.add_child(dim)
 
 	var card := PanelContainer.new()
@@ -421,16 +424,16 @@ func _build_bonus_controls(parent: VBoxContainer) -> void:
 	actions.alignment = BoxContainer.ALIGNMENT_END
 	strip.add_child(actions)
 
-	_supply_button = _make_docked_supply_btn(240.0, 46.0)
+	_supply_button = _make_docked_supply_btn(240.0, 48.0)
 	_supply_button.pressed.connect(_claim_supply)
 	actions.add_child(_supply_button)
 
-	_ad_button = _make_docked_supply_btn(200.0, 46.0)
+	_ad_button = _make_docked_supply_btn(200.0, 48.0)
 	_ad_button.pressed.connect(_watch_ad)
 	_ad_button.hide()
 	actions.add_child(_ad_button)
 
-	_ad_privacy_button = _make_docked_supply_btn(130.0, 46.0)
+	_ad_privacy_button = _make_docked_supply_btn(130.0, 48.0)
 	_ad_privacy_button.pressed.connect(MapBonuses.open_privacy_options)
 	_ad_privacy_button.hide()
 	actions.add_child(_ad_privacy_button)
@@ -545,7 +548,7 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 		_map_card.offset_bottom = -maxf(24.0, inset.w + 12.0)
 	var sf: float = clampf(vp_size.y / 720.0, 0.78, 1.25)
 	var d: float = roundf(134.0 * sf)
-	var pause_reserve: float = 68.0
+	var pause_reserve: float = maxf(56.0, UiScale.min_touch()) + 12.0
 	var x0: float = vp_size.x - inset.z - 16.0 - pause_reserve - d
 	var y0: float = inset.y + 18.0
 	if _mini_btn != null:
@@ -566,14 +569,13 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 ## The radar owns the anchor: the objective tracker's left edge lines up with
 ## the radar's left edge and its top sits just under the district caption.
 func _dock_objective_card(radar_x: float, radar_bottom_y: float) -> void:
-	var quest: Control = get_tree().root.find_child("QuestHUD", true, false) as Control
+	var quest := get_tree().root.find_child("QuestHUD", true, false) as QuestTrackerHUD
 	if quest == null:
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var inset: Vector4 = UiScale.insets(vp)
 	var w: float = clampf(vp.x - inset.z - 18.0 - radar_x, 150.0, 236.0)
-	quest.set_meta("ref3_docked", true)
-	Ref3HudDirector.dock_objective_under_radar(quest, radar_x, radar_bottom_y, w)
+	quest.dock_under_radar(Vector2(radar_x, radar_bottom_y), w)
 
 
 func _set_tab(tab_idx: int) -> void:
@@ -744,18 +746,23 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 	var gx_end: float = ceilf((world_ctr.x + vis_half.x - _pan.x / maxf(base_scale, 0.01)) / grid_m) * grid_m
 	var gz_start: float = floorf((world_ctr.y - vis_half.y - _pan.y / maxf(base_scale, 0.01)) / grid_m) * grid_m
 	var gz_end: float = ceilf((world_ctr.y + vis_half.y - _pan.y / maxf(base_scale, 0.01)) / grid_m) * grid_m
+	var survey_lines := PackedVector2Array()
 	var gx: float = gx_start
 	while gx <= gx_end:
 		var p0: Vector2 = to_px.call(Vector2(gx, gz_start))
 		var p1: Vector2 = to_px.call(Vector2(gx, gz_end))
-		canvas.draw_line(Vector2(p0.x, rect.position.y), Vector2(p1.x, rect.end.y), Color("#132330", 0.55), 1.0)
+		survey_lines.append(Vector2(p0.x, rect.position.y))
+		survey_lines.append(Vector2(p1.x, rect.end.y))
 		gx += grid_m
 	var gz: float = gz_start
 	while gz <= gz_end:
 		var q0: Vector2 = to_px.call(Vector2(gx_start, gz))
 		var q1: Vector2 = to_px.call(Vector2(gx_end, gz))
-		canvas.draw_line(Vector2(rect.position.x, q0.y), Vector2(rect.end.x, q1.y), Color("#132330", 0.55), 1.0)
+		survey_lines.append(Vector2(rect.position.x, q0.y))
+		survey_lines.append(Vector2(rect.end.x, q1.y))
 		gz += grid_m
+	if not survey_lines.is_empty():
+		canvas.draw_multiline(survey_lines, Color("#132330", 0.55), 1.0, true)
 
 	# Blend radially around each explored cell in world space.
 	var cells: Dictionary = Cartography.charted_cells(String(DistrictManager.current_district))
@@ -764,13 +771,16 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 		var cell_world := Vector2(cell) * Cartography.CELL
 		charted_rects.append(Rect2(cell_world - Vector2.ONE * 4.0, Vector2.ONE * (Cartography.CELL + 8.0)))
 		var center: Vector2 = to_px.call(cell_world + Vector2.ONE * Cartography.CELL * 0.5)
-		OrganicCityMapRenderer.radial_wash(canvas, center, Cartography.CELL * base_scale * 1.45, Color("#29475d", 0.72))
+		var radius := Cartography.CELL * base_scale * 1.68
+		if rect.grow(radius).has_point(center):
+			OrganicCityMapRenderer.radial_wash(canvas, center, radius, Color("#29475d", 0.54))
 	if _has_player_pose:
 		charted_rects.append(Rect2(player_local_xz - Vector2.ONE * 16.0, Vector2.ONE * 32.0))
 		var pp: Vector2 = to_px.call(player_local_xz)
 		OrganicCityMapRenderer.radial_wash(canvas, pp, maxf(13.0 * base_scale, 26.0), Color("#29475d", 0.65))
 
 	# 3. Cross-hatched revealed walls & architectural footprints (ONLY inside revealed territory)
+	var wall_bounds := rect.grow_individual(-1.0, -14.0, -1.0, -1.0)
 	for b_world: Rect2 in _buildings:
 		var b_local := Rect2(b_world.position - Vector2(origin.x, origin.z), b_world.size)
 		var revealed := false
@@ -782,14 +792,12 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 			continue
 		var tl: Vector2 = to_px.call(b_local.position)
 		var br: Vector2 = to_px.call(b_local.end)
-		var sr := Rect2(tl, br - tl).abs()
+		var sr := Rect2(tl, br - tl).abs().intersection(wall_bounds)
 		if sr.size.x < 2.0 or sr.size.y < 2.0:
-			continue
-		if not rect.intersects(sr):
 			continue
 		canvas.draw_rect(sr, Color("#14202a", 0.96), true)
 		_draw_crosshatch_rect(canvas, sr, Color("#273e4f", 0.68), clampf(minf(sr.size.x, sr.size.y) * 0.22, 6.0, 12.0))
-		canvas.draw_rect(sr, Color("#344652", 0.92), false, 1.3)
+		canvas.draw_rect(sr, Color("#344652", 0.92), false, 1.3, true)
 		if sr.size.x >= 6.0 and sr.size.y >= 6.0:
 			var roof := sr.grow(-1.7)
 			canvas.draw_polyline(PackedVector2Array([Vector2(roof.position.x, roof.end.y),
@@ -818,10 +826,12 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 		canvas.draw_colored_polygon(chevron, Color("#f0c46c"))
 		canvas.draw_polyline(PackedVector2Array([chevron[0], chevron[1], chevron[2], chevron[3], chevron[0]]), Color("#091017"), 1.2, true)
 
-	# 6. Blueprint compass & scale bar (10m) in bottom-left
+	# Compass and distance are printed above the fog, never through a wall.
+	Style3OrganicCityMap.draw_compass_rose(canvas, Vector2(rect.end.x - 42.0, rect.position.y + 46.0), 17.0, mono)
 	var bar_m: float = 10.0
 	var bar_px: float = clampf(bar_m * base_scale, 28.0, 110.0)
 	var bar_p := Vector2(rect.position.x + 18.0, rect.end.y - 16.0)
+	canvas.draw_rect(Rect2(bar_p - Vector2(6, 10), Vector2(bar_px + 60, 20)), Color("#10161e"))
 	canvas.draw_line(bar_p, bar_p + Vector2(bar_px, 0.0), Color("#6a8394"), 1.5, true)
 	canvas.draw_line(bar_p + Vector2(0.0, -4.0), bar_p + Vector2(0.0, 4.0), Color("#6a8394"), 1.5, true)
 	canvas.draw_line(bar_p + Vector2(bar_px, -4.0), bar_p + Vector2(bar_px, 4.0), Color("#6a8394"), 1.5, true)

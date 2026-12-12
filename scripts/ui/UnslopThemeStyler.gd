@@ -4,15 +4,15 @@ extends Node
 ## action Label, set its "ui_action" metadata to a Callable before styling.
 ## Set "translation_key" to opt into a catalog key separate from authored text.
 
-const COAL := Color("#080b10")
-const SLATE := Color("#10151c")
+const COAL := Color("#070a0f")
+const SLATE := Color("#10161e")
 const ELEVATED := Color("#18202a")
-const EDGE := Color("#27303c")
+const EDGE := Color("#26313e")
 const CHECK_EDGE := Color("#586775")
 const AMBER := Color("#d99b38")
-const GOLD_HOT := Color("#f0c46c")
+const GOLD_HOT := Color("#f2c977")
 const INK := Color("#e8ecef")
-const MUTED := Color("#8c96a3")
+const MUTED := Color("#8b97a6")
 const EMERALD := Color("#4e8c6f")
 const CRIMSON := Color("#c24848")
 const WARMTH := Color("#d96b38")
@@ -66,7 +66,6 @@ class UIWindowFrame:
 			scope = panel.get_parent().get_parent()
 		if scope != null:
 			UnslopThemeStyler._watch_actions(scope)
-		UnslopThemeStyler._watch_routed_frame(panel.get_tree())
 
 
 class TextFit:
@@ -97,7 +96,7 @@ static func _box(fill: Color, edge: Color, radius: int, x: float, y: float) -> S
 
 
 const GLASS_SHADER := preload("res://assets/shaders/ui_panel.gdshader")
-enum Finish { LIFT, DOWN, FOCUS, SELECTED, CARD, CARD_LIT, BAY, PRICE, SEAL }
+enum Finish { LIFT, DOWN, FOCUS, SELECTED, CARD, CARD_LIT, BAY, PRICE, SEAL, BRASS, SMOKE }
 const TILE := 40
 static var _finish_atlas: ImageTexture
 static var _finishes: Dictionary = {}
@@ -114,26 +113,6 @@ static func glass_surface(control: Control, tint: Color, trim: float) -> void:
 	mat.set_shader_parameter(&"rect_px", control.size)
 	control.material = mat
 	control.resized.connect(func() -> void: mat.set_shader_parameter(&"rect_px", control.size))
-
-
-# Unlike the other modals Difficulty is a separate routed, authored scene.
-# There is no per-frame observer: inspect only the newly installed scene.
-static func _watch_routed_frame(tree: SceneTree) -> void:
-	if tree == null:
-		return
-	var changed := _style_routed_frame.bind(tree)
-	if not tree.scene_changed.is_connected(changed):
-		tree.scene_changed.connect(changed)
-
-
-static func _style_routed_frame(tree: SceneTree) -> void:
-	var scene := tree.current_scene
-	if scene == null or scene.scene_file_path != "res://scenes/ui/difficulty_screen.tscn":
-		return
-	var panel := scene.get_node_or_null(^"Panel") as Panel
-	var title := scene.get_node_or_null(^"Panel/Title") as Label
-	if panel != null and title != null:
-		UIWindowFrame.apply(panel, title)
 
 
 ## All native state skins and shop inserts share one tiny atlas. Nine-slice
@@ -161,10 +140,16 @@ static func finish_box(original: StyleBox, finish: Finish) -> StyleBoxTexture:
 
 static func _build_finishes() -> void:
 	var img := Image.create(TILE * Finish.size(), TILE, false, Image.FORMAT_RGBA8)
-	var tops := PackedColorArray([Color("#43382a"), Color("#15171c"), Color.TRANSPARENT,
-		Color("#322c23"), Color("#252c33"), Color("#332f29"), Color("#11171e"), Color("#463a28"), Color("#80ab8c")])
-	var bases := PackedColorArray([Color("#262522"), Color("#2d2924"), Color.TRANSPARENT,
-		Color("#201e1b"), Color("#11171e"), Color("#171a20"), Color("#0b0f15"), Color("#302820"), Color("#609375")])
+	# A restrained mix of the same lamp, glass and steel for every finish.
+	var tops := PackedColorArray([
+		SLATE.lerp(AMBER, 0.25), SLATE, Color.TRANSPARENT,
+		SLATE.lerp(AMBER, 0.17), ELEVATED.lerp(EDGE, 0.70), ELEVATED.lerp(AMBER, 0.14),
+		SLATE, SLATE.lerp(AMBER, 0.27), EMERALD.lerp(INK, 0.31), GOLD_HOT, Color(ELEVATED, 0.92)])
+	var bases := PackedColorArray([
+		SLATE.lerp(AMBER, 0.11), SLATE.lerp(AMBER, 0.14), Color.TRANSPARENT,
+		COAL.lerp(AMBER, 0.12), SLATE, SLATE.lerp(AMBER, 0.04),
+		COAL.lerp(SLATE, 0.5), SLATE.lerp(AMBER, 0.15), EMERALD.lerp(INK, 0.10),
+		AMBER.darkened(0.22), Color(SLATE, 0.86)])
 	for finish in Finish.size():
 		_finishes[finish] = {}
 		for y in TILE:
@@ -174,7 +159,7 @@ static func _build_finishes() -> void:
 				var color := tops[finish].lerp(bases[finish], uv.y)
 				if finish == Finish.BAY:
 					var pool := maxf(0.0, 1.0 - ((uv - Vector2(0.48, 0.54)) * 1.8).length_squared())
-					color = color.lerp(Color("#705233"), 0.33 * pool * pool)
+					color = color.lerp(AMBER.lerp(SLATE, 0.53), 0.33 * pool * pool)
 				elif finish == Finish.PRICE:
 					color.a = 0.60 * (1.0 - smoothstep(0.35, 1.0, uv.x))
 				elif finish == Finish.FOCUS:
@@ -182,13 +167,24 @@ static func _build_finishes() -> void:
 				if finish not in [Finish.PRICE, Finish.FOCUS]:
 					var lit := finish in [Finish.LIFT, Finish.CARD_LIT, Finish.SELECTED]
 					if edge == 0:
-						color = Color("#977345") if lit else Color("#323a41")
+						color = AMBER.lerp(EDGE, 0.35) if lit else EDGE.lerp(MUTED, 0.10)
 					elif y == 1:
-						color = Color("#12151a") if finish in [Finish.DOWN, Finish.BAY] else color.lightened(0.09)
+						color = SLATE if finish in [Finish.DOWN, Finish.BAY] else color.lightened(0.09)
 					elif y == TILE - 2:
 						color = AMBER if finish == Finish.SELECTED else color.darkened(0.22)
 					elif y == TILE - 3 and finish == Finish.SELECTED:
 						color = color.lerp(AMBER, 0.38)
+					if finish == Finish.BRASS:
+						color = GOLD_HOT.lerp(AMBER.darkened(0.22), uv.y)
+					# A fixed, deterministic horizontal brush. It lives on the
+					# same atlas as the rim: a list never needs a grain overlay.
+					var tooth := float((x * 11 + y * 29 + x * y * 5) % 17) / 16.0
+					if edge > 1:
+						var strength := 0.034 if finish == Finish.BRASS else 0.009
+						color += Color(1.0, 0.92, 0.78, 0.0) * ((tooth - 0.5) * strength)
+					elif y == 1 and finish not in [Finish.BAY, Finish.DOWN]:
+						var filament := 1.0 - smoothstep(0.0, 0.58, absf(uv.x - 0.24))
+						color = color.lerp(GOLD_HOT, filament * (0.15 + 0.12 * tooth))
 					if finish == Finish.SEAL:
 						var corner := Vector2(maxf(0, 6 - mini(x, TILE - 1 - x)), maxf(0, 6 - mini(y, TILE - 1 - y)))
 						color.a = clampf(6.5 - corner.length(), 0.0, 1.0)
@@ -333,6 +329,37 @@ static func checkbox_icon(checked: bool, disabled: bool = false) -> Texture2D:
 	return tex
 
 
+## Native popups and tooltips live in separate windows, outside the
+## UIWindowFrame subtree. Supply their types on the inherited theme.
+static func apply_instrument_skin(skin: Theme) -> void:
+	var shell := finish_box(_box(SLATE, EDGE, 0, 14, 10), Finish.CARD)
+	var seat := finish_box(_box(COAL, EDGE, 0, 1, 1), Finish.BAY)
+	var brass := finish_box(_box(AMBER, GOLD_HOT, 0, 0, 0), Finish.BRASS)
+	skin.set_stylebox(&"panel", &"TooltipPanel", shell)
+	skin.set_color(&"font_color", &"TooltipLabel", INK)
+	skin.set_color(&"font_shadow_color", &"TooltipLabel", Color.TRANSPARENT)
+	skin.set_stylebox(&"panel", &"PopupMenu", shell)
+	skin.set_stylebox(&"hover", &"PopupMenu", finish_box(shell, Finish.LIFT))
+	skin.set_color(&"font_color", &"PopupMenu", INK)
+	skin.set_color(&"font_hover_color", &"PopupMenu", GOLD_HOT)
+	skin.set_color(&"font_disabled_color", &"PopupMenu", MUTED)
+	skin.set_constant(&"v_separation", &"PopupMenu", 32)
+	skin.set_constant(&"h_separation", &"PopupMenu", 12)
+	skin.set_stylebox(&"background", &"ProgressBar", seat)
+	skin.set_stylebox(&"fill", &"ProgressBar", brass)
+	skin.set_color(&"font_color", &"ProgressBar", INK)
+	skin.set_color(&"font_outline_color", &"ProgressBar", COAL)
+	skin.set_constant(&"outline_size", &"ProgressBar", 2)
+	for axis: StringName in [&"VScrollBar", &"HScrollBar"]:
+		var rail := _box(COAL, EDGE, 0, 4, 4)
+		var handle := finish_box(rail, Finish.BRASS)
+		skin.set_stylebox(&"scroll", axis, finish_box(rail, Finish.BAY))
+		skin.set_stylebox(&"scroll_focus", axis, finish_box(rail, Finish.SMOKE))
+		skin.set_stylebox(&"grabber", axis, finish_box(rail, Finish.LIFT))
+		skin.set_stylebox(&"grabber_highlight", axis, handle)
+		skin.set_stylebox(&"grabber_pressed", axis, handle)
+
+
 static func build_release_theme() -> Theme:
 	var skin := Theme.new()
 	skin.default_font_size = 16
@@ -356,7 +383,7 @@ static func build_release_theme() -> Theme:
 	skin.set_stylebox(&"hover_pressed", &"Button", down)
 	skin.set_stylebox(&"disabled", &"Button", locked)
 	skin.set_stylebox(&"focus", &"Button", focus)
-	# Explicit check indicators keep a visible rim over #10151c cards.
+	# Explicit check indicators keep a visible rim over #10161e cards.
 	skin.set_icon(&"unchecked", &"CheckBox", checkbox_icon(false))
 	skin.set_icon(&"checked", &"CheckBox", checkbox_icon(true))
 	skin.set_icon(&"unchecked_disabled", &"CheckBox", checkbox_icon(false, true))
@@ -388,6 +415,7 @@ static func build_release_theme() -> Theme:
 		skin.set_color(&"font_unselected_color", tab_type, INK)
 		skin.set_color(&"font_disabled_color", tab_type, MUTED)
 	skin.set_stylebox(&"panel", &"TabContainer", panel)
+	apply_instrument_skin(skin)
 	return skin
 
 

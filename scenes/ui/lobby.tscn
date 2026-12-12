@@ -39,7 +39,7 @@ layout_mode = 2
 text = "LOBBY_TITLE"
 horizontal_alignment = 1
 theme_override_font_sizes/font_size = 28
-theme_override_colors/font_color = Color(0.7882353, 0.6352941, 0.2901961, 1)
+theme_override_colors/font_color = Color(0.8509804, 0.6078431, 0.2196078, 1)
 
 [node name="NameInput" type="LineEdit" parent="VBoxContainer"]
 layout_mode = 2
@@ -82,4 +82,4 @@ layout_mode = 2
 text = "Scanning for servers..."
 horizontal_alignment = 1
 autowrap_mode = 3
-theme_override_colors/font_color = Color(0.847059, 0.835294, 0.8, 1)
+theme_override_colors/font_color = Color(0.9098039, 0.9254902, 0.9372549, 1)

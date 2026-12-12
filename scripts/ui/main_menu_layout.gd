@@ -63,7 +63,7 @@ static func fit(screen: Control, column: VBoxContainer) -> void:
 	var usable_height: float = viewport.y - inset.y - inset.w - 48.0
 	var width: float = minf(380.0 * scale, usable_width)
 	column.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	column.add_theme_constant_override("separation", ceili(10.0 * scale))
+	column.add_theme_constant_override("separation", 12)
 
 	var first_action_styled: bool = false
 	for child: Node in column.get_children():

@@ -3,7 +3,7 @@ extends RefCounted
 ## Anti-Slop Editorial Survival-Horror Theme Bridge (v2.1 Final).
 ## - Photographic chamfered dark-iron 9-slice panels when present; quiet smoked slate fallback.
 ## - Restrained borderless buttons at rest; warm sodium-amber 3px left bar on primary/hover/focus.
-## - Slim 6px bronze/iron scrollbars (eliminates thick bright-yellow scrollbar blocks).
+## - Shared two-state brass/iron scroll rails and instrument readouts.
 ## - Zero box wrappers around CheckBoxes; sleek bottom-underlined OptionButtons & TabBars.
 
 
@@ -56,7 +56,6 @@ static func build() -> Theme:
 	var iron := AntiSlopThemeDirector.COL_IRON_EDGE
 	var deep := AntiSlopThemeDirector.COL_SHADOW_DEEP
 	var sodium := ThemeProvider.COLOR_SODIUM
-	var brass_dim := AntiSlopThemeDirector.COL_SODIUM_DIM
 
 	var panel_sb := _panel_box()
 	theme.set_stylebox(&"panel", &"Panel", panel_sb)
@@ -90,7 +89,7 @@ static func build() -> Theme:
 	theme.set_stylebox(&"focus", &"EditorialLink", ed_hov)
 	theme.set_stylebox(&"disabled", &"EditorialLink", ed_norm)
 
-	theme.set_stylebox(&"normal", &"Button", btn_norm)
+	theme.set_stylebox(&"normal", &"Button", UnslopThemeStyler.finish_box(btn_norm, UnslopThemeStyler.Finish.SMOKE))
 	theme.set_stylebox(&"hover", &"Button", btn_hov)
 	theme.set_stylebox(&"pressed", &"Button", btn_prs)
 	theme.set_stylebox(&"hover_pressed", &"Button", btn_prs)
@@ -118,7 +117,7 @@ static func build() -> Theme:
 	# OptionButton: recessed charcoal dropdown with quiet bottom rule.
 	var opt_norm := _flat(Color(deep, 0.80), Color(ThemeProvider.COLOR_BORDER, 0.58), 0, 0, 0, 1, 1, 12.0, 8.0)
 	var opt_hov := _flat(Color(iron_dark, 0.92), sodium, 0, 0, 0, 2, 1, 12.0, 8.0)
-	theme.set_stylebox(&"normal", &"OptionButton", opt_norm)
+	theme.set_stylebox(&"normal", &"OptionButton", UnslopThemeStyler.finish_box(opt_norm, UnslopThemeStyler.Finish.SMOKE))
 	theme.set_stylebox(&"hover", &"OptionButton", opt_hov)
 	theme.set_stylebox(&"pressed", &"OptionButton", opt_hov)
 	theme.set_stylebox(&"hover_pressed", &"OptionButton", opt_hov)
@@ -126,13 +125,13 @@ static func build() -> Theme:
 	theme.set_stylebox(&"focus", &"OptionButton", opt_hov)
 
 	# Borderless typographic underline TabContainer / TabBar.
-	var tab_sel := _flat(Color(ThemeProvider.COLOR_BG_PANEL2, 0.42), sodium, 0, 0, 0, 2, 0, 12.0, 8.0)
-	var tab_unsel := _flat(Color.TRANSPARENT, Color(iron, 0.28), 0, 0, 0, 1, 0, 12.0, 8.0)
-	var tab_hov := _flat(Color(iron_dark, 0.48), ThemeProvider.COLOR_AMBER, 0, 0, 0, 1, 0, 12.0, 8.0)
+	var tab_sel := _flat(Color(ThemeProvider.COLOR_BG_PANEL2, 0.42), sodium, 0, 0, 0, 2, 0, 12.0, 14.0)
+	var tab_unsel := _flat(Color.TRANSPARENT, Color(iron, 0.28), 0, 0, 0, 1, 0, 12.0, 14.0)
+	var tab_hov := _flat(Color(iron_dark, 0.48), ThemeProvider.COLOR_AMBER, 0, 0, 0, 1, 0, 12.0, 14.0)
 	var tab_panel := _flat(Color(deep, 0.48), Color(ThemeProvider.COLOR_BORDER, 0.22), 0, 1, 0, 0, 0, 16.0, 14.0)
 	for ttype: StringName in [&"TabContainer", &"TabBar"]:
-		theme.set_stylebox(&"tab_selected", ttype, tab_sel)
-		theme.set_stylebox(&"tab_unselected", ttype, tab_unsel)
+		theme.set_stylebox(&"tab_selected", ttype, UnslopThemeStyler.finish_box(tab_sel, UnslopThemeStyler.Finish.SELECTED))
+		theme.set_stylebox(&"tab_unselected", ttype, UnslopThemeStyler.finish_box(tab_unsel, UnslopThemeStyler.Finish.SMOKE))
 		theme.set_stylebox(&"tab_disabled", ttype, tab_unsel)
 		theme.set_stylebox(&"tab_hovered", ttype, tab_hov)
 		theme.set_color(&"font_selected_color", ttype, sodium)
@@ -145,19 +144,8 @@ static func build() -> Theme:
 	var sl_fill := _flat(sodium, sodium, 0, 0, 0, 0, 2, 0.0, 3.0)
 	var sl_hi := _flat(ThemeProvider.COLOR_AMBER, sodium, 0, 0, 0, 0, 2, 0.0, 3.0)
 	theme.set_stylebox(&"slider", &"HSlider", sl_track)
-	theme.set_stylebox(&"grabber_area", &"HSlider", sl_fill)
+	theme.set_stylebox(&"grabber_area", &"HSlider", UnslopThemeStyler.finish_box(sl_fill, UnslopThemeStyler.Finish.BRASS))
 	theme.set_stylebox(&"grabber_area_highlight", &"HSlider", sl_hi)
-
-	# Slim 6px bronze/iron scrollbars (kills thick bright-yellow scrollbar slabs).
-	var sc_track := _flat(Color(deep, 0.55), Color(iron, 0.25), 0, 0, 0, 0, 3, 2.0, 2.0)
-	var sc_grab := _flat(Color(brass_dim, 0.65), Color(brass_dim, 0.0), 0, 0, 0, 0, 3, 3.0, 3.0)
-	var sc_grab_hi := _flat(Color(sodium, 0.92), Color(sodium, 0.0), 0, 0, 0, 0, 3, 3.0, 3.0)
-	for sbar: StringName in [&"VScrollBar", &"HScrollBar"]:
-		theme.set_stylebox(&"scroll", sbar, sc_track)
-		theme.set_stylebox(&"scroll_focus", sbar, sc_track)
-		theme.set_stylebox(&"grabber", sbar, sc_grab)
-		theme.set_stylebox(&"grabber_highlight", sbar, sc_grab_hi)
-		theme.set_stylebox(&"grabber_pressed", sbar, sc_grab_hi)
 
 	# Crisp label readability shadow over dark atmospheric art.
 	theme.set_color(&"font_color", &"Label", ThemeProvider.COLOR_TEXT_LIGHT)
