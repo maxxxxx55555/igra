@@ -7,6 +7,20 @@ const GAME := preload("res://scenes/main_3d.tscn")
 const MENU := preload("res://scenes/ui/main_menu.tscn")
 const SIZE := Vector2i(1280, 720)
 const LIMIT_MS := 55000
+# Street x/z, yaw and upward pitch in degrees. Landmarks rise north of the grid.
+const VIEWS := {
+	&"suburbs": Vector4(-7, -15, -3, 5),
+	&"residential": Vector4(6.2, -5.75, 4, 8),
+	&"park": Vector4(-15.8, -17.55, -23, 6),
+	&"school": Vector4(9.6, -9.36, 8, 7),
+	&"hospital": Vector4(-12.24, -18.56, -19, 9),
+	&"gas_station": Vector4(-20.67, -15.4, -20, 4),
+	&"police": Vector4(0, -19.72, -6, 7),
+	&"warehouses": Vector4(17.16, -12.95, 24, 5),
+	&"industrial": Vector4(-7.52, -20.4, -10, 8),
+	&"substation": Vector4(-19.5, -29.48, -18, 6),
+	&"power_station": Vector4(28, -25.48, 25, 9),
+}
 var _spy := Checks.Spy.new()
 var _out := OS.get_environment("TLS_GALLERY_OUT_DIR").strip_edges().replace("\\", "/")
 var _tree: SceneTree
@@ -93,18 +107,30 @@ func _capture() -> bool:
 			DistrictManager.current_district = String(id)
 			EventBus.district_entered.emit(id)
 		await _wait(Routes.GAME, id)
+		await _tree.physics_frame
 		if not is_instance_valid(_tree) or not is_inside_tree():
 			return false
 		var player := _tree.get_first_node_in_group(&"player") as Node3D
-		if player == null:
+		var camera := _tree.root.get_camera_3d()
+		if player == null or camera == null:
 			return false
-		# The default residential spawn faces a wall.
-		player.rotation.y = PI if id == &"residential" else 0.0
+		if i == 0:
+			SettingsManager.set_setting("trailer_mode", true)
+		var view: Vector4 = VIEWS[id]
+		# Use the normal spawn height so the capsule clears the road.
+		player.global_position = Vector3(view.x, 1.2, view.y)
+		player.call("mark_spawn_as_grounded", player.global_position)
 		player.set("battery", 100.0)
-		if not player.get("flashlight_enabled"):
-			player.call("toggle_flashlight")
-		if not player.get("flashlight_enabled") or not await _save("%02d_%s" % [i + 1, id]):
+		player.call("restore_checkpoint_pose", {
+			"yaw": deg_to_rad(view.z), "pitch": deg_to_rad(view.w), "beam_on": true,
+		})
+		# Snap the independent follow camera before its smoothing crosses other blocks.
+		camera.global_position = player.global_position + Vector3.UP * float(camera.get("fps_eye_height"))
+		camera.call("set_pitch", deg_to_rad(view.w))
+		camera.reset_physics_interpolation()
+		if not player.get("flashlight_enabled") or not await _save("%02d_%s" % [i + 1, id], view):
 			return false
+	SettingsManager.set_setting("trailer_mode", false)
 	for id in [&"inventory", &"workbench", &"journal", &"achievements"]:
 		UIManager.open(id)
 		var key: StringName = &"codex" if id in [&"journal", &"achievements"] else id
@@ -130,10 +156,20 @@ func _capture() -> bool:
 	ending.call("show_ending", "win")
 	return await _save("sec_ending")
 
-func _save(stem: String) -> bool:
+func _save(stem: String, view := Vector4.ZERO) -> bool:
 	for frame in 3:
 		await _tree.process_frame
 	await RenderingServer.frame_post_draw
+	if not is_inside_tree():
+		return false
+	if view != Vector4.ZERO:
+		var camera := _tree.root.get_camera_3d()
+		if not is_instance_valid(camera) or not camera.is_inside_tree():
+			return false
+		var pos := camera.global_position
+		if not pos.is_finite() or Vector2(pos.x, pos.z).distance_to(Vector2(view.x, view.y)) > 0.25:
+			printerr("GALLERY displaced camera ", stem, " ", pos)
+			return false
 	var image := _tree.root.get_texture().get_image()
 	if image == null or image.get_size() != SIZE or image.save_png(_out.path_join(stem + ".png")) != OK:
 		printerr("GALLERY failed ", stem)
