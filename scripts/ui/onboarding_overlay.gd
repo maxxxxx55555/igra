@@ -39,7 +39,7 @@ func _exit_tree() -> void:
 	if is_instance_valid(_transition):
 		_transition.kill()
 	if _showing:
-		_showing = false
+		_set_showing(false)
 		var tree := get_tree()
 		if is_instance_valid(tree) and is_instance_valid(GameManager) and not GameManager.is_paused():
 			tree.paused = false
@@ -83,10 +83,20 @@ func _on_district_stage_changed(district_id: StringName, stage: int) -> void:
 	if _showing and district_id == AUTO_HIDE_DISTRICT and stage >= AUTO_HIDE_STAGE:
 		_finish()
 
+func _set_showing(showing: bool) -> void:
+	_showing = showing
+	# The map has its own CanvasLayer, outside the HUD. Notify it synchronously
+	# even while paused; a map mounted later reads the same state in _ready.
+	if showing:
+		add_to_group(&"onboarding_open")
+	else:
+		remove_from_group(&"onboarding_open")
+	get_tree().call_group(&"progressive_map", &"_sync_minimap_visibility")
+
 func _build() -> void:
 	if _showing:
 		return
-	_showing = true
+	_set_showing(true)
 	get_tree().paused = true
 	_root = ColorRect.new()
 	(_root as ColorRect).color = UnslopThemeStyler.COAL
@@ -212,7 +222,7 @@ func _on_next() -> void:
 func _finish() -> void:
 	if not _showing:
 		return
-	_showing = false
+	_set_showing(false)
 	if _transition != null and _transition.is_valid():
 		_transition.kill()
 	get_tree().paused = false

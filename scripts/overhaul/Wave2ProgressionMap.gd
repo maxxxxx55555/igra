@@ -25,7 +25,7 @@ const COL_FOG_UNSEEN: Color = Color(0.024, 0.039, 0.047, 0.96)
 const COL_LIT_GROUND: Color = Color(0.110, 0.153, 0.176, 1.0)
 
 const TOTAL_DISTRICTS: int = 11
-const FOG_GRID_RES: int = 128
+const FOG_GRID_RES: int = 256
 
 const CITY_NODE_UV: Array[Vector2] = [
 	Vector2(0.11, 0.22),
@@ -44,6 +44,9 @@ const CITY_NODE_UV: Array[Vector2] = [
 var _world_min: Vector2 = Vector2(-60.0, -60.0)
 var _world_max: Vector2 = Vector2(60.0, 60.0)
 var _blueprint := ProgressiveBlueprint.new()
+var _fog_texture: ImageTexture
+var _fog_bounds := Rect2()
+var _fog_stamp := -1
 var _zoom: float = 1.0
 var _pan := Vector2.ZERO
 var _touches: Dictionary = {}
@@ -124,6 +127,7 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	_fog_texture = null
 	if is_instance_valid(_map_viewport) and _map_viewport.size_changed.is_connected(_layout_safe_area):
 		_map_viewport.size_changed.disconnect(_layout_safe_area)
 	_map_viewport = null
@@ -225,7 +229,7 @@ func toggle_full_map() -> void:
 
 
 func open_full_map(default_tab: int = 0) -> void:
-	if not GameManager.is_playing() or UIManager.is_hud_blocked():
+	if not GameManager.is_playing() or UIManager.is_hud_blocked() or get_tree().has_group(&"onboarding_open"):
 		return
 	_is_full_open = true
 	UIManager._open_blocking.append(&"progressive_map")
@@ -749,13 +753,8 @@ func _draw_district_fog_view(canvas: Control, rect: Rect2, is_mini: bool) -> voi
 	else:
 		var cells: Dictionary = Cartography.charted_cells(String(DistrictManager.current_district))
 		if not cells.is_empty():
-			var charted := Rect2()
-			var first := true
-			for cell: Vector2i in cells:
-				var r := Rect2(Vector2(cell) * Cartography.CELL, Vector2.ONE * Cartography.CELL)
-				charted = r if first else charted.merge(r)
-				first = false
-			charted = charted.grow(10.0)
+			_update_district_fog(cells)
+			var charted := _fog_bounds
 			if _has_player_pose:
 				charted = charted.expand(position_xz)
 			var span: float = maxf(42.0, maxf(charted.size.x, charted.size.y))
@@ -766,6 +765,38 @@ func _draw_district_fog_view(canvas: Control, rect: Rect2, is_mini: bool) -> voi
 		_blueprint.draw(canvas, rect, bounds, 1.0, Vector2.ZERO, pose)
 		return
 	_draw_architectural_district_blueprint(canvas, rect, bounds, position_xz, origin)
+
+
+# The survey records whole 2 m cells. Low-pass the coverage, not the world:
+# keep Cartography and wall discovery exact and never redraw one disc per cell.
+func _update_district_fog(cells: Dictionary) -> void:
+	var stamp := hash(cells)
+	if _fog_texture != null and stamp == _fog_stamp:
+		return
+	var extent := Rect2i()
+	for cell: Vector2i in cells:
+		var tile := Rect2i(cell, Vector2i.ONE)
+		extent = extent.merge(tile) if extent.has_area() else tile
+	# Reuse the existing 10 m framing margin as a transparent filter gutter.
+	extent = extent.grow(ceili(10.0 / Cartography.CELL))
+	_fog_bounds = Rect2(Vector2(extent.position) * Cartography.CELL, Vector2(extent.size) * Cartography.CELL)
+	var size := extent.size
+	var mask := Image.create(size.x, size.y, false, Image.FORMAT_LA8)
+	mask.fill(Color(1.0, 1.0, 1.0, 0.0))
+	for cell: Vector2i in cells:
+		mask.set_pixelv(cell - extent.position, Color.WHITE)
+	# Each 2x bilinear round trip applies a separable [1,6,1]/8 tent.
+	# Only rebuild on discoveries, not on zoom, drag, or player rotation.
+	for i in 3:
+		mask.resize(size.x * 2, size.y * 2, Image.INTERPOLATE_BILINEAR)
+		mask.resize(size.x, size.y, Image.INTERPOLATE_BILINEAR)
+	mask.resize(mini(FOG_GRID_RES, size.x * 4), mini(FOG_GRID_RES, size.y * 4), Image.INTERPOLATE_CUBIC)
+	mask.generate_mipmaps()
+	if _fog_texture == null or _fog_texture.get_size() != Vector2(mask.get_size()):
+		_fog_texture = ImageTexture.create_from_image(mask)
+	else:
+		_fog_texture.update(mask)
+	_fog_stamp = stamp
 
 
 func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds: Rect2, player_local_xz: Vector2, origin: Vector3) -> void:
@@ -807,7 +838,9 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 
 	# A single filtered mask covers charted ground at every zoom level.
 	var cells: Dictionary = Cartography.charted_cells(String(DistrictManager.current_district))
-	_blueprint.draw_fog(canvas, cells, to_px.call(Vector2.ZERO), base_scale)
+	if not cells.is_empty() and _fog_texture != null:
+		var area := Rect2(to_px.call(_fog_bounds.position), _fog_bounds.size * base_scale)
+		canvas.draw_texture_rect(_fog_texture, area, false, Color("#29475d", 0.88))
 	var charted_rects: Array[Rect2] = []
 	for cell: Vector2i in cells:
 		var cell_world := Vector2(cell) * Cartography.CELL
@@ -975,7 +1008,7 @@ func _on_game_state_changed(_state: int) -> void:
 	_sync_minimap_visibility()
 
 func _sync_minimap_visibility() -> void:
-	var blocked: bool = not _hud_shown or _is_full_open or UIManager.is_hud_blocked()
+	var blocked := not _hud_shown or _is_full_open or UIManager.is_hud_blocked() or get_tree().has_group(&"onboarding_open")
 	if _mini_btn != null:
 		_mini_btn.visible = not blocked
 	if _mini_title != null:

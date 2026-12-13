@@ -60,8 +60,16 @@ static func install(screen: Control, column: VBoxContainer) -> void:
 		accent.name = &"Filament"
 		accent.custom_minimum_size = Vector2(46.0, 3.0)
 		accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		accent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		rule_wrap.add_child(accent)
+		var subtitle := Label.new()
+		subtitle.name = &"LocalizedTitle"
+		subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		subtitle.add_theme_font_override("font", ThemeProvider.heading_font())
+		subtitle.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
+		rule_wrap.add_child(subtitle)
 		var hairline := ColorRect.new()
+		hairline.name = &"Hairline"
 		hairline.color = Color(ThemeProvider.COLOR_BORDER, 0.65)
 		hairline.custom_minimum_size = Vector2(140.0, 1.0)
 		hairline.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -89,6 +97,15 @@ static func fit(screen: Control, column: VBoxContainer) -> void:
 	var width := minf(maxf(392.0 * scale, clampf(viewport.x * 0.265, 340.0, 390.0)), usable_width)
 	column.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	column.add_theme_constant_override("separation", 12)
+
+	# The final district shares the translated wordmark. Do not repeat the English title.
+	var subtitle := column.get_node_or_null("MenuTitleRule/LocalizedTitle") as Label
+	if subtitle != null:
+		subtitle.text = LocalizationManager.t("MUT_D11")
+		subtitle.visible = subtitle.text != LocalizationManager.t("GAME_TITLE")
+		subtitle.add_theme_font_size_override("font_size", ceili(19.0 * scale * text_scale))
+		var hairline := column.get_node("MenuTitleRule/Hairline") as ColorRect
+		hairline.custom_minimum_size.x = 46.0 if subtitle.visible else 140.0
 
 	var first_action_styled: bool = false
 	for child: Node in column.get_children():

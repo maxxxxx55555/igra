@@ -108,9 +108,13 @@ func _scroll_tab(tabs: TabContainer, tab_name: String) -> VBoxContainer:
 	scroll.name = tab_name
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	tabs.add_child(scroll)
+	# Keep numerical readouts clear of the scrollbar without shrinking row heights.
+	var inset := MarginContainer.new()
+	inset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inset.add_theme_constant_override("margin_right", 18)
+	scroll.add_child(inset)
 	var rows := VBoxContainer.new()
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(rows)
+	inset.add_child(rows)
 	return rows
 
 func _build_game_tab(parent: VBoxContainer) -> void:

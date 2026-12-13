@@ -8,14 +8,14 @@
     },
     "audit_and_patch_mobile": {
       "exit": 0,
-      "stdout": "{\n  \"report\": \"C:\\\\Users\\\\Maxsim\\\\Desktop\\\\TLS_v2_release\\\\MOBILE_AUDIT_REPORT.json\",\n  \"report_sha256\": \"fa706c8fd7b78f66545554f0d2714a89131a28dd94e11ef02a045575aba6ae55\",\n  \"gate_pass\": true,\n  \"project_godot_status\": \"CLEAN\",\n  \"wifi_hits\": 0,\n  \"collision_findings\": 0,\n  \"ui_findings\": 0,\n  \"asset_issues\": 0,\n  \"repo_total_mb\": 37.53\n}"
+      "stdout": "{\n  \"report\": \"C:\\\\Users\\\\Maxsim\\\\Desktop\\\\TLS_v2_release\\\\MOBILE_AUDIT_REPORT.json\",\n  \"report_sha256\": \"58147ee1d06eb856d1f6061067a25cb328cd4791c254551f25728ff11e643df5\",\n  \"gate_pass\": true,\n  \"project_godot_status\": \"CLEAN\",\n  \"wifi_hits\": 0,\n  \"collision_findings\": 0,\n  \"ui_findings\": 0,\n  \"asset_issues\": 0,\n  \"repo_total_mb\": 37.52\n}"
     },
     "optimize_mobile_media_verify": {
       "exit": 0,
       "stdout": "{\n  \"manifest\": \"C:\\\\Users\\\\Maxsim\\\\Desktop\\\\TLS_v2_release\\\\MEDIA_OPTIMIZATION_MANIFEST.json\",\n  \"manifest_sha256\": \"84e40d4256e575b99700ff9c8d22c23310f6bb0efed07d8d52a8b940d60de0b2\",\n  \"gate_pass\": true,\n  \"summary\": {\n    \"audio_total\": 235,\n    \"audio_failed\": 0,\n    \"audio_refs_updated_files\": 0,\n    \"textures_total\": 684,\n    \"textures_failed\": 0,\n    \"total_media_mb\": 26.87\n  }\n}"
     },
     "repo_size_budget": {
-      "total_mb": 37.53,
+      "total_mb": 37.52,
       "max_mb": 45.0,
       "pass": true
     },
