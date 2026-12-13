@@ -2,9 +2,9 @@ keys,en,ru
 ACHIEVEMENTS_TITLE,Achievements,Достижения
 ACH_01_DESC,Switch on your first streetlight,Активировать первый фонарь
 ACH_01_NAME,First Light,Первый свет
-ACH_02_DESC,Restore 1 district to FULL,Полностью восстановить 1 район
+ACH_02_DESC,Fully restore one district,Полностью вернуть свет в один район
 ACH_02_NAME,Electrician,Электрик
-ACH_03_DESC,Restore every district to FULL,Полностью восстановить все районы
+ACH_03_DESC,Fully restore every district,Полностью вернуть свет во все районы
 ACH_03_NAME,Beacon,Светоч
 ACH_04_DESC,Collect every document,Собрать все документы
 ACH_04_NAME,Librarian,Библиотекарь
@@ -164,71 +164,71 @@ DAILY_EVENT_START,Start,Начать
 DAILY_EVENT_STARTED,Daily Event started!,Ежедневное событие началось!
 DAILY_EVENT_TITLE,Daily Event,Ежедневное событие
 DAILY_FIND_SECRETS,Documents to find: %d,Найти документы: %d
-DAILY_KILL_01_FLAVOR,One shadow. Every long night starts with one.,Одна тень. Каждая долгая ночь начинается с одной.
-DAILY_KILL_02_FLAVOR,Two shadows. Warm up the flashlight.,Две тени. Разогрей фонарик.
-DAILY_KILL_03_FLAVOR,Three of them. Enough to remind the street who walks it.,"Их три. Достаточно, чтобы напомнить улице, кто по ней ходит."
-DAILY_KILL_05_FLAVOR,Five. They come for the light; meet them before it.,Пять. Они идут за светом — встреть их прежде него.
+DAILY_KILL_01_FLAVOR,One shadow. Watch the gap between the lamps.,Одна тень. Следи за тёмным участком между фонарями.
+DAILY_KILL_02_FLAVOR,Two shadows. Keep a spare battery handy.,Две тени. Держи запасную батарейку под рукой.
+DAILY_KILL_03_FLAVOR,Three shadows. Count the footsteps behind you.,"Три тени. Сосчитай, сколько пар ног за спиной."
+DAILY_KILL_05_FLAVOR,Five. Catch them at the edge of the light.,Пять. Встреть их на границе света.
 DAILY_KILL_08_FLAVOR,Eight. Count them the way you count fuses — carefully.,"Восемь. Считай их, как считают предохранители — внимательно."
-DAILY_KILL_10_FLAVOR,Ten tonight. The dark can spare them.,Десять за эту ночь. Тьма ими не дорожит.
+DAILY_KILL_10_FLAVOR,Ten tonight. Check the alley again.,Десять за ночь. Ещё раз проверь переулок.
 DAILY_KILL_12_FLAVOR,Twelve. A dozen reasons the lamps stay lit.,"Двенадцать. Дюжина причин, по которым фонари горят."
 DAILY_KILL_15_FLAVOR,Fifteen. Long night. Keep the lamp behind you.,Пятнадцать. Ночь долгая. Держи фонарь за спиной.
-DAILY_KILL_20_FLAVOR,Twenty. Whatever is out there is running out of sons.,"Двадцать. У того, кто там ходит, заканчиваются сыновья."
+DAILY_KILL_20_FLAVOR,"Twenty. By the last one, your hand will ache from holding the beam steady.",Двадцать. К последней рука устанет держать фонарик.
 DAILY_KILL_25_FLAVOR,Twenty-five. Marat's whole shift quota in one night.,Двадцать пять. Сменная норма Марата — за одну ночь.
-DAILY_KILL_40_FLAVOR,Forty. One for every year the Keeper kept the lamps.,"Сорок. По одному за каждый год, что Хранитель держал фонари."
+DAILY_KILL_40_FLAVOR,Forty. One for each year the Keeper tended the lamps.,"Сорок. По одной за каждый год, что Хранитель зажигал фонари."
 DAILY_KILL_ENEMIES,Enemies to kill: %d,Уничтожить врагов: %d
 DAILY_LIGHT_STREETS,Streetlights to turn on: %d,Зажечь фонари: %d
 DAILY_NO_FLASHLIGHT_SEGMENT,Flashlight off: %d x 30 s,Фонарик выключен: %d x 30 с
 DAILY_PHOTO_01_FLAVOR,One subject. Frame something worth remembering.,"Один сюжет. В кадр — то, что стоит запомнить."
 DAILY_PHOTO_03_FLAVOR,"Three subjects. The city's portrait, one frame at a time.",Три сюжета. Портрет города — по кадру за раз.
-DAILY_PHOTO_05_FLAVOR,Five subjects. A gallery of the almost-lost.,Пять сюжетов. Галерея почти утраченного.
+DAILY_PHOTO_05_FLAVOR,Five shots. Tomorrow these streets may look different.,Пять снимков. Завтра эти улицы можно и не узнать.
 DAILY_PHOTO_SUBJECT,Subjects to photograph: %d,Сфотографировать сюжеты: %d
 DAILY_PLAY_03_FLAVOR,Three minutes. Long enough to check the fuses.,Три минуты. Как раз хватит проверить предохранители.
-DAILY_PLAY_05_FLAVOR,Five minutes out there. The lamps notice.,Пять минут снаружи. Фонари замечают.
+DAILY_PLAY_05_FLAVOR,Five minutes outside. Your eyes are adjusting.,Пять минут на улице. Глаза привыкают к темноте.
 DAILY_PLAY_08_FLAVOR,"Eight minutes. Walk the line, listen to the hum.","Восемь минут. Иди по линии, слушай гул."
-DAILY_PLAY_120_FLAVOR,Two hours. A full watch. Log it with pride.,Два часа. Полное дежурство. Запиши с гордостью.
+DAILY_PLAY_120_FLAVOR,Two hours on watch. Sign the log before you leave.,Два часа на посту. Перед уходом распишись в журнале.
 DAILY_PLAY_12_FLAVOR,Twelve minutes. The city is quieter when you are in it.,"Двенадцать минут. Когда ты в городе, он тише."
 DAILY_PLAY_15_FLAVOR,Fifteen minutes on the wire. Steady work.,Пятнадцать минут на линии. Спокойная работа.
 DAILY_PLAY_20_FLAVOR,"Twenty minutes. That is a shift, engineer.","Двадцать минут. Это уже смена, инженер."
-DAILY_PLAY_30_FLAVOR,Thirty minutes. Half an hour against the dark.,Тридцать минут. Полчаса против тьмы.
+DAILY_PLAY_30_FLAVOR,Half an hour. Still no sign of the relief crew.,Полчаса. Сменщиков всё нет.
 DAILY_PLAY_45_FLAVOR,Forty-five. The lamps know your footsteps by now.,Сорок пять. Фонари уже знают твои шаги.
-DAILY_PLAY_60_FLAVOR,Sixty minutes. A full hour. The Keeper nods.,Шестьдесят минут. Полный час. Хранитель кивает.
-DAILY_PLAY_90_FLAVOR,Ninety minutes. Overtime in the light brigade.,Девяносто минут. Сверхурочные в лёгкой бригаде.
+DAILY_PLAY_60_FLAVOR,An hour on patrol. The Keeper takes the next shift.,Час в обходе. Дальше дежурит Хранитель.
+DAILY_PLAY_90_FLAVOR,Ninety minutes. Put the overtime on your timesheet.,Полтора часа. Запиши сверхурочные в табель.
 DAILY_PLAY_MINUTES,Play for %d min,Играть %d мин
-DAILY_RESTORE_01_FLAVOR,One district back on the grid. Start somewhere.,Один район снова в сети. Начни с чего-нибудь.
+DAILY_RESTORE_01_FLAVOR,One district back online. Mark it on the map.,В одном районе снова есть свет. Отметь его на карте.
 DAILY_RESTORE_02_FLAVOR,Two. The map stops being a list of losses.,Два. Карта перестаёт быть списком потерь.
 DAILY_RESTORE_03_FLAVOR,Three districts. The wire remembers the shape of the city.,Три района. Провод помнит очертания города.
 DAILY_RESTORE_04_FLAVOR,Four. Power flows the way water used to.,"Четыре. Ток течёт, как прежде текла вода."
-DAILY_RESTORE_05_FLAVOR,Five. Half the city can see its own hands.,Пять. Полгорода снова видит собственные руки.
-DAILY_RESTORE_06_FLAVOR,Six districts lit. Keep going; the rest are waiting.,Шесть районов освещены. Продолжай; остальные ждут.
+DAILY_RESTORE_05_FLAVOR,Five districts. Nearly half the city can see the way home.,Пять районов. Почти полгорода доберётся домой по свету.
+DAILY_RESTORE_06_FLAVOR,Six districts lit. Five more to go.,В шести районах горит свет. Осталось пять.
 DAILY_RESTORE_07_FLAVOR,Seven districts. The blackout is losing.,Семь районов. Блэкаут проигрывает.
 DAILY_RESTORE_08_FLAVOR,"Eight districts. Hold the line, lamp by lamp.",Восемь районов. Держи линию — фонарь за фонарём.
 DAILY_RESTORE_09_FLAVOR,Nine districts. Almost the whole grid humming.,Девять районов. Почти вся сеть гудит.
 DAILY_RESTORE_10_FLAVOR,Ten districts. One short of a miracle.,Десять районов. Одного не хватает до чуда.
-DAILY_RESTORE_11_FLAVOR,Eleven districts. The whole city. All of it. FULL.,Одиннадцать районов. Весь город. Целиком. ПОЛНОСТЬЮ.
+DAILY_RESTORE_11_FLAVOR,All eleven districts lit. You can see the city limits from here.,Свет во всех одиннадцати районах. Отсюда видно самую окраину.
 DAILY_RESTORE_DISTRICTS,Districts to fully restore: %d,Полностью восстановить районы: %d
 DAILY_SECRET_01_FLAVOR,One secret. Start where the wiring hums.,"Один секрет. Начни там, где гудит проводка."
-DAILY_SECRET_02_FLAVOR,Two things the city hid. It hides badly.,"Две вещи, которые спрятал город. Прячет он плохо."
+DAILY_SECRET_02_FLAVOR,Two secrets. Try the loose floorboards.,"Два секрета. Проверь, где скрипят половицы."
 DAILY_SECRET_03_FLAVOR,Three. Look where nobody bothered to look twice.,"Три. Ищи там, где никто не потрудился взглянуть дважды."
 DAILY_SECRET_04_FLAVOR,Four secrets. Check behind the fuse boxes.,Четыре секрета. Проверь за щитками.
 DAILY_SECRET_05_FLAVOR,Five. Every street keeps something in its pockets.,Пять. У каждой улицы что-нибудь да лежит в карманах.
-DAILY_SECRET_06_FLAVOR,Six secrets. The quiet corners pay out.,Шесть секретов. Тихие углы окупаются.
+DAILY_SECRET_06_FLAVOR,Six secrets. Look in the corners the light misses.,Шесть секретов. Загляни в тёмные углы.
 DAILY_SECRET_08_FLAVOR,Eight. The Keeper wrote things down. Find them.,Восемь. Хранитель записывал. Найди.
 DAILY_SECRET_10_FLAVOR,Ten secrets. A full page in the Keeper's log.,Десять секретов. Целая страница в журнале Хранителя.
-DAILY_SECRET_12_FLAVOR,Twelve. You are reading someone else's life now.,Двенадцать. Теперь ты чужую жизнь читаешь.
+DAILY_SECRET_12_FLAVOR,Twelve secrets. It feels like reading a stranger’s diary.,Двенадцать секретов. Будто читаешь чужой дневник.
 DAILY_SECRET_16_FLAVOR,Sixteen. By now the city is telling you the truth.,Шестнадцать. К этому моменту город говорит тебе правду.
-DAILY_SECRET_24_FLAVOR,Twenty-four. Every hidden thing in one night. Legend work.,Двадцать четыре. Всё спрятанное за одну ночь. Работа для легенды.
+DAILY_SECRET_24_FLAVOR,Twenty-four secrets. A whole night of looking behind locked doors.,Двадцать четыре секрета. Целая ночь за запертыми дверями.
 DAILY_STREAK_LABEL,Days in a row: %d (x%.1f),Дней подряд: %d (x%.1f)
 DAILY_STREETS_01_FLAVOR,One lamp. It is how every night starts.,Один фонарь. Так начинается каждая ночь.
-DAILY_STREETS_02_FLAVOR,"Two lamps. A direction, not yet a road.","Два фонаря. Пока направление, ещё не дорога."
+DAILY_STREETS_02_FLAVOR,Two lamps. You can just make out the next corner.,Два фонаря. Уже виден следующий поворот.
 DAILY_STREETS_03_FLAVOR,Three lamps. Someone could find their way home.,Три фонаря. Кто-нибудь уже найдёт дорогу домой.
 DAILY_STREETS_04_FLAVOR,Four. The dark has to step back to make room.,"Четыре. Тьме приходится отступить, освободить место."
-DAILY_STREETS_05_FLAVOR,Five streets. A fistful of dawn.,Пять улиц. Горсть рассвета.
-DAILY_STREETS_06_FLAVOR,Six lamps lit. The street begins to look like a street.,Шесть фонарей горят. Улица начинает походить на улицу.
-DAILY_STREETS_07_FLAVOR,Seven streets. Lucky current.,Семь улиц. Удачливый ток.
+DAILY_STREETS_05_FLAVOR,Five streets. Even the windows across the square catch the light.,Пять улиц. Свет отражается в окнах за площадью.
+DAILY_STREETS_06_FLAVOR,Six lamps. Now you can read the street signs.,Шесть фонарей. Теперь можно разобрать названия улиц.
+DAILY_STREETS_07_FLAVOR,Seven streets. The last switch sparks under your hand.,Семь улиц. Под рукой искрит последний рубильник.
 DAILY_STREETS_08_FLAVOR,Eight. Stand at one end and you can see the other.,Восемь. Встань у одного конца — увидишь другой.
 DAILY_STREETS_09_FLAVOR,Nine streets. The grid hums your name.,Девять улиц. Сеть гудит твоё имя.
-DAILY_STREETS_12_FLAVOR,Twelve streets. A whole district's worth of dawn.,Двенадцать улиц. Рассвета на целый район.
-DAILY_STREETS_16_FLAVOR,Sixteen streets. Light the city like it's Night Zero in reverse.,"Шестнадцать улиц. Зажги город, будто Нулевая ночь наоборот."
+DAILY_STREETS_12_FLAVOR,Twelve streets. A district’s worth of lights.,Двенадцать улиц. Фонарей на целый район.
+DAILY_STREETS_16_FLAVOR,"Sixteen streets. This is how they went dark on Night Zero, in reverse.",Шестнадцать улиц. В Нулевую ночь они гасли в обратном порядке.
 DAMAGE BOOST,Damage Boost,Усиление урона
 DANGER_CRITICAL,Critical,Критическая
 DANGER_HIGH,High,Высокая
@@ -292,9 +292,9 @@ DOC_BOSS_SUIT_TEXT,“Surname blacked out. Position: director. Special notes: ne
 DOC_BOSS_SUIT_TITLE,EON Director's Personnel File,Личное дело директора ЭОН
 DOC_CABLE_MATH_TEXT,“Total reserve capacity: 0. Extent of damage: the entire city.”,«Суммарная мощность резерва: 0. Протяжённость повреждений: весь город.»
 DOC_CABLE_MATH_TITLE,Power Grid Calculation (Illegible),Расчёт электросети (неразборчиво)
-DOC_CHILDREN_COUNTING_TEXT,“One — the light went out. Two — it's here with us. Three — don't look. Four — don't be the seeker.”,«Раз — свет погас. Два — он у нас. Три — не смотри. Четыре — не води.»
+DOC_CHILDREN_COUNTING_TEXT,"“One, the lights go out. Two, it’s here with you. Three, shut your eyes. Four, don’t be it.”",«Раз — свет погас. Два — он у нас. Три — не смотри. Четыре — не води».
 DOC_CHILDREN_COUNTING_TITLE,Schoolyard Counting Rhyme (Basement Version),Школьная считалочка (подвальная)
-DOC_CORE_STATION_TEXT,"“Central station: output 800 MW, reserve of 3 generators. Special conditions: DO NOT START AFTER 23:00.”","«Центральная станция: мощность 800 МВт, резерв 3 генератора. Особые условия: НЕ ЗАПУСКАТЬ ПОСЛЕ 23:00.»"
+DOC_CORE_STATION_TEXT,“Central station. Output 800 MW. Three standby generators. DO NOT START AFTER 23:00.”,«Центральная станция. Мощность 800 МВт. В резерве три генератора. ПОСЛЕ 23:00 НЕ ЗАПУСКАТЬ».
 DOC_CORE_STATION_TITLE,Power Station Technical Passport,Техпаспорт электростанции
 DOC_ENGINEER_WARNING_TEXT,“To all crews: DO NOT OPEN the substations without an order. What we found inside is not what we expected.”,"«Всем бригадам: НЕ ВСКРЫВАТЬ подстанции без приказа. Внутри мы нашли не то, что ожидали.»"
 DOC_ENGINEER_WARNING_TITLE,Chief Engineer's Warning,Предупреждение главного инженера
@@ -382,20 +382,20 @@ ENDING_SURVIVOR_DESC,"Only the power station runs. The rest of the city stays da
 ENDING_SURVIVOR_TITLE,Survivor,Выживший
 ENDING_TRUTH_DESC,"Documents, recordings and the bunker beneath the power station tell one story: the disaster was deliberate.","Документы, записи и бункер под электростанцией сложились в одну картину: катастрофа была преднамеренной."
 ENDING_TRUTH_TITLE,Truth,Истина
-END_DARKNESS_DESC,The city sinks into endless night. You become one of them.,Город погружается в вечную тьму. Вы становитесь одним из них.
+END_DARKNESS_DESC,Night settles over the city for good. Now you walk among the shadows as one of their own.,В городе больше не рассветёт. Теперь тени принимают тебя за своего.
 END_DARKNESS_TITLE,Darkness,Тьма
-END_HOPE_DESC,"The lights are on, but the truth stays buried. Credits roll over the dawn.","Свет есть, но правда так и осталась скрытой. Титры на фоне рассвета."
+END_HOPE_DESC,The streetlights stay on until dawn. What happened here stays buried.,"До рассвета горят фонари. Что здесь случилось, так никто и не узнает."
 END_HOPE_TITLE,Hope,Надежда
 END_LABEL,Ending,Концовка
-END_LIGHT_DESC,"The generators run, the city is restored. The radio says: “Thank you.”","Генераторы запущены, город восстановлен. По радио звучит: «Спасибо»."
+END_LIGHT_DESC,"The generators settle into a steady hum. Lights come on across the city. A voice on the radio says, “Thank you.”",Генераторы гудят ровно. По всему городу загорается свет. В рации чей-то голос: «Спасибо».
 END_LIGHT_TITLE,Light,Свет
 END_NONE,No ending,Без концовки
 END_NONE_HINT,No ending conditions were met.,Условия ни одной концовки не выполнены.
-END_SPRINTER_DESC,The city was saved in under %d minutes.,Город спасён быстрее чем за %d минут.
+END_SPRINTER_DESC,You saved the city in under %d minutes.,Ты успел спасти город меньше чем за %d мин.
 END_SPRINTER_TITLE,Sprinter,Спринтер
-END_SURVIVOR_DESC,"The station runs, but the rest of the city stays dark. You walk into the unknown.","Станция работает, но остальной город во тьме. Вы уходите в неизвестность."
+END_SURVIVOR_DESC,"Behind you, the station hums. Ahead, the city is still dark. You keep walking.",За спиной гудит станция. Впереди по-прежнему темно. Ты идёшь дальше.
 END_SURVIVOR_TITLE,Survivor,Выживший
-END_TRUTH_DESC,The truth surfaces: the disaster was deliberate.,Раскрывается: катастрофа была преднамеренной.
+END_TRUTH_DESC,Now you know why the city went dark. Someone planned the blackout.,"Теперь ты знаешь, почему погас город. Электричество отключили нарочно."
 END_TRUTH_TITLE,Truth,Истина
 ENEMY_ARMORED,Armored,Броненосец
 ENEMY_ARSONIST,Arsonist,Поджигатель
@@ -527,12 +527,12 @@ ITEM_BACKPACK_L1,Backpack L1,Рюкзак L1
 ITEM_BACKPACK_L2,Backpack L2,Рюкзак L2
 ITEM_BATTERY,Battery,Батарейка
 ITEM_BATTERY_L2,Battery L2,Батарейка L2
-ITEM_BLUEPRINT_BACKPACK_CAPACITY,Blueprint: capacity,Чертёж: грузоподъёмность
-ITEM_BLUEPRINT_BACKPACK_SLOTS,Blueprint: slots,Чертёж: слоты
+ITEM_BLUEPRINT_BACKPACK_CAPACITY,Blueprint: reinforced straps,Чертёж: усиленные лямки
+ITEM_BLUEPRINT_BACKPACK_SLOTS,Blueprint: pack organizer,Чертёж: органайзер рюкзака
 ITEM_BLUEPRINT_BATTERY_L2,Blueprint: battery L2,Чертёж: батарейка L2
 ITEM_BLUEPRINT_ENHANCED_BATTERY,Blueprint: enhanced battery,Чертёж: усиленная батарейка
-ITEM_BLUEPRINT_FLASHLIGHT_BATTERY,Blueprint: efficiency,Чертёж: экономия
-ITEM_BLUEPRINT_FLASHLIGHT_BRIGHTNESS,Blueprint: brightness,Чертёж: яркость
+ITEM_BLUEPRINT_FLASHLIGHT_BATTERY,Blueprint: battery saver,Чертёж: экономия заряда
+ITEM_BLUEPRINT_FLASHLIGHT_BRIGHTNESS,Blueprint: beam amplifier,Чертёж: усилитель луча
 ITEM_BLUEPRINT_PORTABLE_WORKBENCH,Blueprint: portable bench,Чертёж: переносной верстак
 ITEM_BLUEPRINT_STROBE_FLASHLIGHT,Blueprint: strobe,Чертёж: стробоскоп
 ITEM_BLUEPRINT_UV_FLASHLIGHT,Blueprint: UV light,Чертёж: УФ-фонарь
@@ -619,7 +619,7 @@ LOBBY_REFRESH,Refresh,Обновить
 LOBBY_START,Start game,Начать игру
 LOBBY_TITLE,Multiplayer lobby,Сетевое лобби
 LOCKED,Locked,Закрыто
-LORE_GAS_STATION_01_TEXT,"The page after the famous one, same pencil, same block capitals. ""RULES FOR THIS STATION. Siphon from the underground tanks, never the cars — cars are somebody's plan. Roll the drums, don't drag them. If a pump reads a number, walk away from that pump. Sleep in the wash bay, it has one door and a drain. And if you find my first list, leave it, it is the only thing here anyone reads twice.""","Страница после той знаменитой, тот же карандаш, те же печатные буквы. «ПРАВИЛА ДЛЯ ЭТОЙ СТАНЦИИ. Качай из подземных баков, никогда из машин — машины чей-то план. Катите бочки, не тащите их. Если насос показывает число, уходи от этого насоса. Спи в мойке, там одна дверь и слив. А если найдёшь мой первый список — оставь его, это единственное здесь, что кто-то перечитывает дважды»."
+LORE_GAS_STATION_01_TEXT,"The next page. Same pencil, same block letters. “STATION RULES. Take fuel from the tanks underground. Leave the cars alone. Somebody’s counting on getting home. Roll the drums. If a number lights up on a pump, back away. Sleep in the wash bay. One door, one drain. If you find my first list, leave it there. It’s the only thing here anyone reads twice.”","Следующая страница. Тот же карандаш, те же печатные буквы. «ПРАВИЛА НА ЗАПРАВКЕ. Бери бензин из подземных баков. Машины не трогай. Кто-то ещё надеется доехать домой. Бочки кати, не волоки. Загорится хоть одна цифра на колонке — отойди. Спи на мойке. Там одна дверь и слив. Найдёшь мой первый список — оставь на месте. Только его тут и перечитывают»."
 LORE_GAS_STATION_01_TITLE,The Scavenger's List — Second Page,Список мародёра — вторая страница
 LORE_GAS_STATION_02_TEXT,"Shot from the canopy roof: cars nose to tail down the slip road and out of frame, every headlight off, sidelights only, a red chain of them going nowhere. On the back, a felt pen: ""Last station before the ring road. Fuel ran out at 03:00. The road was closed at 03:40. Half of them stayed in their cars until it got light, and it never really did.""","Снято с крыши навеса: машины встык вниз по съезду и за кадр, все фары выключены, только габариты, красная цепочка, ведущая в никуда. На обороте фломастером: «Последняя станция перед кольцевой. Топливо кончилось в 03:00. Дорогу закрыли в 03:40. Половина осталась в машинах, пока не рассветёт, а оно так и не рассвело по-настоящему»."
 LORE_GAS_STATION_02_TITLE,Photo: The Queue Out,Фото: очередь на выезд
@@ -848,17 +848,17 @@ MONSTER_BRUTE,Brute,Громила
 MONSTER_BURNER,Burner,Сжигатель
 MONSTER_CRAWLER,Crawler,Ползун
 MONSTER_CRAWLER_ARACHNOPHOBIA,Blind Dogs,Слепые псы
-MONSTER_DESC_BOSS,The source of the power station disaster. In its second phase only the beam of your flashlight can hurt it.,Источник катастрофы на электростанции. Во второй фазе его ранит только луч твоего фонаря.
-MONSTER_DESC_BRUTE,"A heavy charger that winds up a slam and follows through with a lunge, then needs to recover.","Тяжёлый таран: замахивается на удар, добивает выпадом, затем ему нужно время прийти в себя."
-MONSTER_DESC_BURNER,Spits a burning payload from range and flees in panic when caught in the light.,"Плюётся горящим зарядом издалека и в панике убегает, оказавшись в свете."
+MONSTER_DESC_BOSS,"The Architect caused the disaster at the power station. In the second phase, only your flashlight beam can hurt it.",Из-за Архитектора произошла авария на электростанции. Во второй фазе боя его ранит только луч фонарика.
+MONSTER_DESC_BRUTE,"Watch for the windup. It slams down, lunges, then pauses to recover.",После замаха бьёт сверху и бросается вперёд. Потом несколько секунд переводит дух.
+MONSTER_DESC_BURNER,Spits fire from a distance. Catch it in the beam and it bolts.,Издалека плюётся огнём. Попадёт в луч — бросится наутёк.
 MONSTER_DESC_CRAWLER,"A darting creature. It lunges at any noise, so do not run near it.",Юркая тварь. Бросается на любой шум — не бегай рядом с ней.
 MONSTER_DESC_CRAWLER_ARACHNOPHOBIA,"A darting creature. It lunges at any noise, so do not run near it.",Юркая тварь. Бросается на любой шум — не бегай рядом с ней.
-MONSTER_DESC_DESTROYER,"A slow bruiser. At point-blank range it knocks out your flashlight, and in the dark you are defenseless.",Медленный громила. В упор гасит твой фонарик — и тогда ты в темноте беззащитен.
-MONSTER_DESC_HOUND,A fast pack hunter that howls for allies the instant it spots you.,"Быстрый стайный охотник: заметив тебя, тут же воет, созывая сородичей."
-MONSTER_DESC_HUNTER,"Follows your trail. When it loses sight of you, it combs the spot of the last noise for a long time.","Идёт по следу. Потеряв из виду, долго прочёсывает место последнего шума."
-MONSTER_DESC_ROTTER,"A slow, omnidirectional tank that poisons on contact and ignores light entirely.",Медленный живучий гнилец с круговым обзором: отравляет при касании и совсем не боится света.
+MONSTER_DESC_DESTROYER,Slow on its feet. Get too close and it’ll knock out your flashlight.,"Еле плетётся, но стоит подойти ближе — погасит фонарик."
+MONSTER_DESC_HOUND,"Hunts in packs. As soon as it sees you, it howls for the others.","Охотится в стае. Завидев тебя, воем созывает остальных."
+MONSTER_DESC_HUNTER,"Picks up your trail. Even after you slip away, it keeps circling the last place it heard you.","Идёт по следу. Даже если оторвёшься, ещё долго кружит там, где в последний раз слышал твои шаги."
+MONSTER_DESC_ROTTER,"Slow and hard to kill. It sees in every direction, ignores light and poisons you on contact.","Медлителен и живуч. Видит всё вокруг, света не боится. Одного касания хватит, чтобы отравиться."
 MONSTER_DESC_SHADOW,A clot of darkness. It cannot stand light: in a flashlight beam it writhes and dies.,Сгусток темноты. Не выносит света — в луче фонарика корчится и гибнет.
-MONSTER_DESC_SHARPSHOOTER,A ranged sentry that fires from cover and retreats if you close the distance.,"Стрелок-часовой: бьёт из укрытия и отступает, если сократить дистанцию."
+MONSTER_DESC_SHARPSHOOTER,Fires from cover. Move closer and it falls back.,Стреляет из укрытия. Подойдёшь ближе — отступит.
 MONSTER_DESC_TVAR,A hulking mini-boss that slows under light and staggers only after a landed combo.,Громадный мини-босс: замедляется в свете и шатается только после удачной серии ударов.
 MONSTER_DESC_WATCHER,"A motionless sentry with a narrow field of view. Once it spots you, it raises the alarm.",Неподвижный часовой с узким сектором обзора. Заметив — поднимает тревогу.
 MONSTER_DESTROYER,Destroyer,Разрушитель
@@ -989,29 +989,29 @@ Q_COLLECT_MEDKIT_DESC,Gather 3 medkits.,Собери 3 аптечки.
 Q_COLLECT_MEDKIT_TITLE,Medkits,Аптечки
 Q_COLLECT_SCRAP_DESC,Gather 10 pieces of scrap - useful for crafting.,Собери 10 единиц металлолома — пригодится для крафта.
 Q_COLLECT_SCRAP_TITLE,Scrap metal,Металлолом
-Q_CONNECT_CABLES_DESC,Connect the cables at the cable box in the substation,Соедини кабели в кабельной коробке на подстанции
+Q_CONNECT_CABLES_DESC,Connect the cables in the junction box at the substation,Соедини провода в распределительной коробке на подстанции
 Q_CONNECT_CABLES_TITLE,Wire up the transformer,Подключить кабели к трансформатору
 Q_CRAFT_ITEMS_DESC,Craft 5 items at the workbench.,Собери 5 предметов на верстаке.
 Q_CRAFT_ITEMS_TITLE,Craftsman,Мастеровой
 Q_EXPLORE_SCHOOL_DESC,Get inside the school and find out what happened there,"Проникни в здание школы и выясни, что там произошло"
 Q_EXPLORE_SCHOOL_TITLE,Explore the old school,Исследовать старую школу
-Q_FIND_ENGINEERS_DESC,Track the engineering crew to their camp in the industrial district,Выследи инженерную бригаду до её лагеря в промышленной зоне
+Q_FIND_ENGINEERS_DESC,Follow the crew’s trail to their camp in the industrial district,Найди по следам лагерь инженеров в промзоне
 Q_FIND_ENGINEERS_TITLE,Find the missing engineers,Найти пропавшую группу инженеров
 Q_FIND_FUSES_DESC,Search the district for fuses to repair the power switch,"Обыщи район и найди предохранители, чтобы починить рубильник"
 Q_FIND_FUSES_TITLE,Find the fuses,Найти предохранители
-Q_KILL_RUNNER_DESC,Hunters are the boldest things out tonight. Take five.,Охотники — самая наглая тварь этой ночи. Собери 5 скальпов.
+Q_KILL_RUNNER_DESC,The hunters are out in force tonight. Kill five.,Сегодня на улицах полно охотников. Уничтожь пятерых.
 Q_KILL_RUNNER_TITLE,Cull the hunters,Истребить охотников
-Q_KILL_SHADOW_DESC,Shadow things hide in the dark. Destroy seven.,Теневые твари прячутся в темноте. 7 уничтожено.
+Q_KILL_SHADOW_DESC,Sweep the dark alleys and destroy seven shadows.,Прочеши тёмные переулки и уничтожь семь теней.
 Q_KILL_SHADOW_TITLE,No escape for shadows,Тени не спасутся
-Q_KILL_SNIPER_DESC,Sharpshooters pick off anyone on the open street. Take down four.,Стрелки выбивают всех на открытой улице. Сними четверых.
+Q_KILL_SNIPER_DESC,Sharpshooters cover the open streets. Take down four.,Стрелки держат улицы под прицелом. Устрани четверых.
 Q_KILL_SNIPER_TITLE,Silence the sharpshooters,Заставить стрелков замолчать
-Q_KILL_SQUAD_DESC,A grouped pack is deadlier than strays. Six kills.,Сгруппировавшаяся стая опаснее одиночек. 6 убийств.
-Q_KILL_SQUAD_TITLE,Wipe out the pack,Зачистить отряд
-Q_KILL_TANK_DESC,Destroyers block the way through the city. Three carcasses.,Разрушители не дают пройти через город. 3 туши.
+Q_KILL_SQUAD_DESC,Break up the pack. Kill six of its members.,Прореди стаю. Уничтожь шестерых.
+Q_KILL_SQUAD_TITLE,Thin the pack,Проредить стаю
+Q_KILL_TANK_DESC,Destroyers block the road. Bring down three.,Разрушители перегородили дорогу. Уничтожь троих.
 Q_KILL_TANK_TITLE,Bring down the destroyers,Свалить разрушителей
 Q_REPAIR_DISTRICT1_DESC,Find the power switch and repair it to light the district,"Найди рубильник и почини его, чтобы запитать район"
 Q_REPAIR_DISTRICT1_TITLE,Restore power to the suburbs,Вернуть свет в пригород
-Q_RESTORE_DISTRICT2_DESC,Bring light back to the residential district: the way on to the park starts there,"Верни свет в жилые кварталы: путь дальше, к парку, начинается там"
+Q_RESTORE_DISTRICT2_DESC,Restore power to the residential district to open the way to the park,"Верни свет в жилые кварталы, чтобы открыть путь в парк"
 Q_RESTORE_DISTRICT2_TITLE,Restore the residential district,Вернуть свет в жилые кварталы
 Q_SECRETS_1_DESC,Find the first cache in the city.,Найди первый городской тайник.
 Q_SECRETS_1_TITLE,Cache No.1,Тайник №1
@@ -1323,14 +1323,14 @@ SHOP_BUNDLE_GRANTED,Bundle received: %s,Набор получен: %s
 SHOP_COINS,Shop,Магазин
 SHOP_ITEM_BUNDLE_STARTER,Survivor's kit,Набор выжившего
 SHOP_ITEM_SKIN_SURVIVOR_ASHEN,Ashen skin,Облик «Пепельный»
-SHOP_ITEM_SKIN_SURVIVOR_RUST,Rust skin,Скин Ржавый
+SHOP_ITEM_SKIN_SURVIVOR_RUST,Rust skin,Облик «Ржавый»
 SHOP_ITEM_UPGRADE_BACKPACK_CAPACITY,Reinforced straps,Усиленные лямки
 SHOP_ITEM_UPGRADE_BACKPACK_SLOTS,Pack organizer,Органайзер рюкзака
 SHOP_ITEM_UPGRADE_FLASHLIGHT_BATTERY,Battery saver,Экономия батареи
 SHOP_ITEM_UPGRADE_FLASHLIGHT_BRIGHTNESS,Beam amplifier,Усилитель луча
 SHOP_NEED_MORE,need %d more,не хватает %d
 SHOP_NO_IAP,Earn coins as you play.,Зарабатывайте монеты в игре.
-SHOP_SKIN_GRANTED,Skin unlocked: %s,Скин получен: %s
+SHOP_SKIN_GRANTED,Skin unlocked: %s,Открыт облик «%s»
 SHOP_UPGRADE_APPLIED,Upgrade applied: %s,Улучшение применено: %s
 SKILL POINTS,Skill Points,Очки навыков
 SKILL_ALREADY_UNLOCKED,Already unlocked,Уже разблокировано
@@ -1477,20 +1477,20 @@ TOUCH_STEALTH_BTN,Stealth button,Кнопка скрытности
 TOUCH_STROBE,Strobe,Строб
 TOUCH_UV,UV,УФ
 TUT_ATTACK,Strike back if it reaches you.,"Бей в ответ, если оно добралось до тебя."
-TUT_BATTERY_FOUND,A battery! It recharges the flashlight.,Батарейка! Она заряжает фонарик.
+TUT_BATTERY_FOUND,Use a battery to recharge your flashlight.,"Вставь батарейку в фонарик, чтобы пополнить заряд."
 TUT_COMPLETE,Tutorial complete. Guard the light.,Обучение завершено. Береги свет.
-TUT_CROUCH,Sneak. Slow steps carry less sound.,Крадись. Тихий шаг почти не слышен.
-TUT_DODGE,"Dodge when something lunges: double-tap a movement key (on a phone, double-tap the joystick).","Уклоняйся, когда что-то бросается: дважды нажми клавишу движения (на телефоне — дважды коснись джойстика)."
+TUT_CROUCH,Sneak to quiet your footsteps.,"Крадись, чтобы шагов не было слышно."
+TUT_DODGE,Dodge a lunge with a double tap on the movement key or the phone’s joystick.,"Чтобы увернуться от выпада, дважды нажми клавишу движения или дважды коснись джойстика на телефоне."
 TUT_FIRST_SHADOW,A Shadow is close. Hold it in the beam.,Тень рядом. Удерживай её в луче.
 TUT_FLASHLIGHT,Turn on your flashlight. The dark is not empty.,Включи фонарик. Темнота не пуста.
-TUT_GENERATOR,Repair the power switch to bring the district back.,"Почини рубильник, чтобы вернуть свет району."
+TUT_GENERATOR,Fix the power switch to restore light to the district.,"Почини рубильник, чтобы в районе снова загорелся свет."
 TUT_GENERATOR_STEP1,Connect the cables in the right order.,Соедини кабели в правильном порядке.
 TUT_INVENTORY,Open your pack to see what you carry.,"Открой рюкзак — посмотри, что несёшь."
-TUT_JOURNAL,Your journal tracks quests and the secrets you find. Open it any time.,Твой журнал ведёт задания и найденные секреты. Заглядывай в него когда угодно.
+TUT_JOURNAL,Open the journal anytime to check your quests and the secrets you’ve found.,В журнале записаны задания и найденные секреты. Открыть его можно в любой момент.
 TUT_LIGHT_SHIELD,Light is your shield. Monsters fear the beam.,Свет — твой щит. Монстры боятся луча.
-TUT_MOVE,Move. Stay where the light falls.,"Иди. Держись там, где падает свет."
-TUT_PICKUP,Pick up what you find. Parts bring the lamps back.,"Подбирай, что найдёшь. Детали вернут фонари."
-TUT_TO_GARAGE,Head to the garage. The generator is there.,Иди к гаражу. Генератор находится там.
+TUT_MOVE,Stay in the light as you move.,Старайся идти по свету.
+TUT_PICKUP,Collect spare parts to repair the streetlights.,Собирай детали для ремонта уличных фонарей.
+TUT_TO_GARAGE,Find the generator in the garage.,Найди генератор в гараже.
 TUT_WAKE_UP,You wake up. The city has gone dark.,Ты приходишь в себя. Город погрузился во тьму.
 Text Size,Text Size,Размер текста
 Texture Quality,Texture Quality,Качество текстур
@@ -1576,17 +1576,17 @@ WORLD_CHAR_MARAT_TEXT,"The engineer who proved one streetlight can burn. The dra
 WORLD_CHAR_MARAT_TITLE,Marat,Марат
 WORLD_CHAR_PETROV_TEXT,The crew walked an hour in mud and it still found him at the pond edge. Took him toward the water without a sound.,"Бригада шла час по грязи, и всё равно оно нашло его у края пруда. Утащило его к воде беззвучно."
 WORLD_CHAR_PETROV_TITLE,Petrov,Петров
-WORLD_CHAR_RADIOVOICE_TEXT,Go to the power station. The one who kept the light will meet you at the light.,"Иди на электростанцию. Тот, кто хранил свет, встретит тебя у света."
+WORLD_CHAR_RADIOVOICE_TEXT,Head for the power station. The Keeper will meet you there.,Иди на электростанцию. Там тебя встретит Хранитель.
 WORLD_CHAR_RADIOVOICE_TITLE,The Radio Voice,Голос по радио
 WORLD_CHAR_RECORDER_TEXT,"Third shift, feed four. If anyone replays this — the lights can be brought back. We proved it on the bench.","Третья смена, четвёртый фидер. Если кто-то это прослушает — свет можно вернуть. Мы доказали это на стенде."
 WORLD_CHAR_RECORDER_TITLE,The Recorder,Диктор
-WORLD_CHAR_SUPERINTENDENT_TEXT,"Meters 12, 24, 31 spin backwards at night. One of the two is lying, and the substation has never lied to me.","Счётчики 12, 24, 31 крутятся назад ночью. Кто-то из двоих врёт, а подстанция мне никогда не врала."
+WORLD_CHAR_SUPERINTENDENT_TEXT,"Meters 12, 24 and 31 run backwards at night. Either the meters are lying or the substation is. The substation’s never lied to me.","По ночам счётчики № 12, 24 и 31 крутятся в обратную сторону. Врут либо счётчики, либо подстанция. А подстанция мне ещё ни разу не врала."
 WORLD_CHAR_SUPERINTENDENT_TITLE,The Superintendent,Управдом
-WORLD_DIARY_K1_TEXT,First shift today. Two hundred and nineteen lamps in the suburbs alone. The foreman says a lamp out is a street forgot. I intend to be remembered as the man who never let the street be forgot. Order 1 logged.,"Сегодня первая смена. Двести девятнадцать фонарей в одном только пригороде. Мастер говорит: погасший фонарь — забытая улица. Я намерен, чтобы меня помнили как человека, который никогда не давал улице быть забытой. Наряд 1 записан."
+WORLD_DIARY_K1_TEXT,"First shift. Two hundred and nineteen lamps in the suburbs alone. The foreman says when a lamp goes out, someone’s forgotten a street. Nobody’s going to forget mine. Work order No. 1 logged.","Первая смена. В одном пригороде двести девятнадцать фонарей. Мастер говорит, если фонарь погас, значит, про улицу забыли. Уж про мои не забудут. Записал первый наряд."
 WORLD_DIARY_K1_TITLE,Keeper's Diary — First Shift,Дневник Хранителя — Первая смена
-WORLD_DIARY_K2_TEXT,"The outage was scheduled for one hour. At 23:00 the feeders held. At 23:40 they were drinking. I have kept lamps forty years; I know the sound a transformer makes when it is full, and the grid sounds full tonight, and every lamp in the city is dark. Something else is lit.","Отключение было рассчитано на час. В 23:00 фидеры держались. В 23:40 они уже пили. Я храню фонари сорок лет; я знаю звук, который издаёт полный трансформатор, и сегодня сеть звучит полной, а каждый фонарь в городе тёмен. Горит что-то другое."
+WORLD_DIARY_K2_TEXT,They gave us an hour for the outage. At 23:00 the feeders held steady. By 23:40 something was drinking its fill. Forty years on the job. I know the hum of a transformer under full load. I hear it all over town tonight. Every lamp is out. Something else is burning.,"На отключение отвели час. В 23:00 нагрузка на линиях в норме. В 23:40 уже кто-то пил вволю. За сорок лет я наслушался, как гудит трансформатор под полной нагрузкой. Сегодня так гудит весь город. Ни один фонарь не горит. Значит, горит что-то другое."
 WORLD_DIARY_K2_TITLE,Keeper's Diary — The Night It Went Out,"Дневник Хранителя — Ночь, когда всё погасло"
-WORLD_DIARY_K3_TEXT,"Decided. The drinker finds the grid through the lamps that can burn; a dismantled lamp is a door walled shut. Order 14,208: dismantle all 219, suburbs, transformers to the center. I kept the light for forty years. Now I keep it backwards. Forgive me, streets.","Решено. Пьющий находит сеть через фонари, которые могут гореть; разобранный фонарь — заложенная дверь. Наряд 14 208: демонтировать все 219, пригород, трансформаторы в центр. Я хранил свет сорок лет. Теперь храню его наоборот. Простите меня, улицы."
+WORLD_DIARY_K3_TEXT,"It’s settled. The Drinker gets into the grid through any lamp that still works. Take one down and you brick up a door. Order 14,208. Dismantle all 219 suburban lamps. Send the transformers downtown. Forty years I kept these streets lit. Now I go round putting them out. Forgive me.",Решено. Пьющий проникает в сеть через исправные фонари. Снял фонарь — заложил дверь кирпичом. Наряд № 14 208. Демонтировать все 219 фонарей в пригороде. Трансформаторы отправить в центр. Сорок лет я зажигал свет на этих улицах. Теперь хожу и гашу. Простите меня.
 WORLD_DIARY_K3_TITLE,Keeper's Diary — Backwards,Дневник Хранителя — Наоборот
 WORLD_DIARY_M1_TEXT,"Three of them came to the pond again. The tall one that was the postman stands apart; he is ashamed. I put the bowl on the ice and I said their names out loud, all of them. They stood still when I said them. They remember. The light remembers too — that is why I keep my lamp.","Трое из них снова пришли к пруду. Высокий, что был почтальоном, стоит поодаль; ему стыдно. Я поставила миску на лёд и назвала их имена вслух, все. Они замерли, когда я их назвала. Они помнят. Свет тоже помнит — вот почему я держу свой фонарь."
 WORLD_DIARY_M1_TITLE,Manya's Notebook — The Fed,Записная книжка Мани — Накормленные
@@ -1602,7 +1602,7 @@ WORLD_FACTION_WATCH_TEXT,Don’t knock. We keep the door shut after dark. Take t
 WORLD_FACTION_WATCH_TITLE,Neighborhood Street Watch,Соседский дозор
 WORLD_NEWS_ARCHITECT_TEXT,"The council denies funding any 'Project Architect' to 'store what the lamps have seen'. The denial names the project by title, which no reporter had used. The program's test feeders, records show, were wired through the hospital sub-feed and the park line.","Совет отрицает финансирование какого-либо «Проекта Архитектор» для «хранения того, что видели фонари». Опровержение называет проект по имени, которое не использовал ни один журналист. Тестовые фидеры программы, согласно записям, были подключены через больничный подпитчик и линию парка."
 WORLD_NEWS_ARCHITECT_TITLE,Council Denies 'Grid Memory' Program,Совет отрицает программу «Память сети»
-WORLD_NEWS_ARENA_TEXT,"Residents are to proceed orderly to the central arena. Documents and one bag per person. Do not remain outdoors after dark. The Herald notes the order carries no signature and no office, and that the arena's own lights were seen off at press time.","Жителям следует организованно проследовать к центральной арене. Документы и одна сумка на человека. Не оставайтесь на улице после наступления темноты. «Вестник» отмечает, что на приказе нет ни подписи, ни ведомства, и что собственный свет арены на момент выхода номера был выключен."
+WORLD_NEWS_ARENA_TEXT,Residents must proceed in an orderly fashion to the central arena. Bring your papers and one bag each. Stay indoors after dark. The Herald could find neither a signature nor an issuing authority on the order. At press time the arena was dark.,"Жителям надлежит организованно проследовать к центральной арене. При себе иметь документы и не более одной сумки на человека. С наступлением темноты на улицу не выходить. «Вестник» отмечает, что приказ не подписан. Кто его отдал, неизвестно. К моменту сдачи номера в печать свет на арене так и не зажгли."
 WORLD_NEWS_ARENA_TITLE,Collection Point at the Central Arena,Пункт сбора на центральной арене
 WORLD_NEWS_METERS_TEXT,"Apartment meters on three residential streets record negative draw at night. City Power blames 'faulty drums'. A retired meterman: a backwards meter is not a faulty drum, it is a tap. Something downstream is paying current into the wires, not taking it.","Квартирные счётчики на трёх жилых улицах фиксируют ночью отрицательное потребление. Городская энергокомпания винит «неисправные барабаны». Отставной счётчик-мастер: счётчик, крутящийся назад, — не неисправный барабан, это отвод. Что-то ниже по линии подаёт ток в провода, а не забирает его."
 WORLD_NEWS_METERS_TITLE,Meters Run Backwards on Three Streets,Счётчики крутятся назад на трёх улицах
@@ -1610,11 +1610,11 @@ WORLD_NEWS_OUTAGES_TEXT,"CITY POWER COMPANY announces planned rolling outages, T
 WORLD_NEWS_OUTAGES_TITLE,Rolling Outages Begin Tonight,Веерные отключения начинаются сегодня ночью
 WORLD_NEWS_TREES_TEXT,"The central park closes until further notice following repeated complaints that the trees 'lean toward the lamps to listen'. The parks office: trees do not listen. Night gardeners, unnamed, add that the leaning started the week the new feeder hummed.","Центральный парк закрывается до особого распоряжения после повторяющихся жалоб на то, что деревья «наклоняются к фонарям, чтобы слушать». Управление парков: деревья не слушают. Неназванные ночные садовники добавляют, что наклон начался на той неделе, когда загудел новый фидер."
 WORLD_NEWS_TREES_TITLE,Park Closed After 'Tree' Complaints,Парк закрыт из-за жалоб на «деревья»
-WORLD_RADIO_01_TEXT,"...if you can hear this, the grid can still be brought back. District by district, lamp by lamp. Do not go underground. Do not follow the arena signs. Go to the power station. The one who kept the light will meet you at the light. [three relay clicks]","...если ты это слышишь, сеть ещё можно вернуть. Район за районом, фонарь за фонарём. Не ходи под землю. Не иди по указателям на арену. Иди на электростанцию. Тот, кто хранил свет, встретит тебя у света. [три щелчка реле]"
+WORLD_RADIO_01_TEXT,"…if you can hear me, we can still get the grid back up. District by district, lamp by lamp. Stay above ground. Ignore the signs for the arena. Head for the power station. The Keeper will meet you there. [three relay clicks]","…если ты меня слышишь, сеть ещё можно восстановить. Район за районом, фонарь за фонарём. Не спускайся под землю. Пройди мимо указателей на арену. Иди на электростанцию. Там тебя встретит Хранитель. [три щелчка реле]"
 WORLD_RADIO_01_TITLE,Broadcast 1 — The Call,Передача 1 — Призыв
 WORLD_RADIO_02_TEXT,"Third shift to anyone: feeder four is not faulty, repeat, not faulty. The draw is deliberate. Marat traced it to a test tap that is not on any map. We are walking the line to the substation. If we do not call again — the bench proof stands. One streetlight. Remember that.","Третья смена всем: четвёртый фидер исправен, повторяю, исправен. Потребление намеренное. Марат проследил его до тестового отвода, которого нет ни на одной карте. Идём вдоль линии к подстанции. Если мы больше не выйдем на связь — доказательство со стенда остаётся в силе. Один фонарь. Запомните это."
 WORLD_RADIO_02_TITLE,"Broadcast 2 — Crew Relay, Recovered","Передача 2 — Ретрансляция бригады, найдена"
-WORLD_RADIO_03_TEXT,"You are restoring what I am taking apart, and we are both right. Every lamp you light feeds the city. Every lamp I carry out starves the thing in the center. Light the districts. I will meet you at the last one with everything I have kept. Forty years of light, engineer. Bring a strong back.","Ты восстанавливаешь то, что я разбираю, и мы оба правы. Каждый фонарь, который ты зажигаешь, питает город. Каждый фонарь, который я выношу, морит голодом то, что в центре. Освети районы. Я встречу тебя в последнем со всем, что я хранил. Сорок лет света, инженер. Возьми крепкую спину."
+WORLD_RADIO_03_TEXT,"You put the lamps back up. I take them down. We’re both right. Every lamp you light feeds the city. Every one I carry off leaves that thing in the centre a little hungrier. Light up the districts. I’ll meet you in the last one with everything I’ve saved. Forty years of light, engineer. Hope your back’s up to it.","Ты ставишь фонари, я их снимаю. И оба правы. Ты зажигаешь фонарь — кормишь город. Я уношу один — и твари в центре достаётся чуть меньше. Верни свет в районы. В последнем я тебя встречу. Принесу всё, что сберёг. Сорок лет света, инженер. Гляди не надорвись."
 WORLD_RADIO_03_TITLE,Broadcast 3 — The Keeper Answers,Передача 3 — Хранитель отвечает
 ZONE_EXPLORED,EXPLORED: %s,ИССЛЕДОВАНО: %s
 achievements,Achievements,Достижения
@@ -1759,18 +1759,18 @@ SHOP_RESTORE_STARTED,Restoring purchases…,Восстанавливаем по�
 SHOP_PURCHASE_OK,Purchase complete. Thank you.,Покупка завершена. Спасибо.
 SHOP_PURCHASE_FAILED,Purchase did not complete.,Покупка не завершена.
 SHOP_OWNED_BADGE,OWNED,КУПЛЕНО
-SETTINGS_STORE_PRIVACY,Store & Privacy,Магазин и приватность
+SETTINGS_STORE_PRIVACY,Purchases and privacy,Покупки и конфиденциальность
 SETTINGS_STORE_HINT,"Purchases are optional. After reinstalling, you can restore permanent perks here.",Покупки необязательны. После переустановки здесь можно восстановить постоянные бонусы.
 SETTINGS_RESTORE,Restore purchases,Восстановить покупки
 SETTINGS_AD_PRIVACY,Ad privacy,Настройки рекламы
-SETTINGS_AD_PRIVACY_HINT,Review your choices in Google’s consent form where available.,"Если в вашем регионе доступна форма Google, здесь можно изменить согласие на рекламу."
+SETTINGS_AD_PRIVACY_HINT,"Where available, open Google’s form to change your ad consent choices.","Если форма Google доступна в вашем регионе, здесь можно изменить согласие на показ рекламы."
 SHOP_BENEFIT_UPGRADE_FLASHLIGHT_BRIGHTNESS,+25% beam brightness,+25% яркость луча
 SHOP_BENEFIT_UPGRADE_FLASHLIGHT_BATTERY,−40% battery drain,−40% расход батареи
 SHOP_BENEFIT_UPGRADE_BACKPACK_CAPACITY,+10 kg carrying capacity,+10 кг грузоподъёмности
 SHOP_BENEFIT_UPGRADE_BACKPACK_SLOTS,+4 inventory slots,+4 слота инвентаря
-SHOP_BENEFIT_TLS_SUPPORTER_LANTERN,"Patron perks: a golden beam, a Patron badge, ad-free supply claims and 500 reserve coins once. This version may not grant rewards for Google Play purchases.","Награды покровителя: золотой луч фонаря, знак покровителя, припасы без рекламы и разовый бонус в 500 резервных монет. В этой версии награды за покупку через Google Play могут не начислиться."
-SHOP_BENEFIT_TLS_REMOVE_AD_PROMPTS,Hide ad prompts when claiming map supplies.,Забирайте припасы на карте без предложений посмотреть рекламу.
-SHOP_RESERVE_BENEFIT,%d reserve coins. This version may not credit coins bought through Google Play.,Резервные монеты: %d. В этой версии они могут не начислиться при покупке через Google Play.
+SHOP_BENEFIT_TLS_SUPPORTER_LANTERN,"A golden beam, a Patron badge, no ad prompts and a one-time bonus of 500 reserve coins. In this version, you may not receive your Google Play rewards.","Золотой луч, знак покровителя, отключение предложений рекламы и 500 резервных монет при первой покупке. В этой версии награды за покупку через Google Play могут не начислиться."
+SHOP_BENEFIT_TLS_REMOVE_AD_PROMPTS,Hide offers to watch ads when you collect supplies on the map.,Скрыть предложения посмотреть рекламу при сборе припасов на карте.
+SHOP_RESERVE_BENEFIT,"%d reserve coins. In this version, Google Play purchases may fail to credit your balance.",Резервные монеты: %d. В этой версии после покупки через Google Play монеты могут не поступить на счёт.
 SHOP_PATRON_BADGE,Patron,Покровитель
 SHOP_SHORT_FUNDS,not enough coins,мало монет
 MAP_NORTH_MARK,N,С

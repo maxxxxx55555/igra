@@ -195,7 +195,10 @@ def main(argv=None):
         stage = Path(tmp)
         icon = ImageOps.fit(read(args.icon_master), (512, 512), Image.Resampling.LANCZOS)
         icon.save(stage / "play_icon_512.png")
-        icon.save(stage / "play_icon_512.webp", lossless=True)
+        webp = stage / "play_icon_512.webp"
+        icon.save(webp, lossless=False, quality=90, method=6)
+        if webp.stat().st_size > 60_000:
+            raise ValueError("play_icon_512.webp exceeds 60,000 bytes at quality 90")
         master = read(args.feature_master)
         for lang in COPY:
             (stage / f"screenshots_{lang}").mkdir()

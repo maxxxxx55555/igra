@@ -38,13 +38,16 @@ TEST_IDS = ("ca-app-pub-3940256099942544~3347511713", "ca-app-pub-39402560999425
 def config():
     data = json.loads(CONFIG.read_text(encoding="utf-8"))
     app, unit = data["android_app_id"], data["android_rewarded_unit_id"]
-    if not re.fullmatch(r"ca-app-pub-\d{16}~\d{10}", app):
+    if not re.fullmatch(r"ca-app-pub-[0-9]{16}~[0-9]{10}", app):
         raise ValueError("Invalid Android AdMob application ID")
-    if not re.fullmatch(r"ca-app-pub-\d{16}/\d{10}", unit) or app.split("~")[0] != unit.split("/")[0]:
+    if not re.fullmatch(r"ca-app-pub-[0-9]{16}/[0-9]{10}", unit) or app.split("~")[0] != unit.split("/")[0]:
         raise ValueError("AdMob application and rewarded unit need the same publisher")
     if type(data["test_mode"]) is not bool or data["test_mode"] != ((app, unit) == TEST_IDS):
         raise ValueError("Use both Google demo IDs in test mode and both publisher IDs for live ads")
-    if not data["test_mode"] and (app == TEST_IDS[0] or unit == TEST_IDS[1]):
+    if not data["test_mode"] and (
+        app.split("~")[0] in (TEST_IDS[0].split("~")[0], "ca-app-pub-" + "0"*16)
+        or app.endswith("~0000000000") or unit.endswith("/0000000000")
+    ):
         raise ValueError("Demo IDs cannot be mixed into a live ads build")
     return data
 

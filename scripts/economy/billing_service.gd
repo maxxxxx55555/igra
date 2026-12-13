@@ -25,6 +25,12 @@ const EXPECTED_SKUS := {
 	"tls_supply_drop_small": CONSUMABLE,
 	"tls_supply_drop_large": CONSUMABLE,
 }
+const EXPECTED_REWARDS := {
+	"tls_supporter_lantern": [500, ["patron_badge", "remove_ad_prompts"]],
+	"tls_remove_ad_prompts": [0, ["remove_ad_prompts"]],
+	"tls_supply_drop_small": [400, []],
+	"tls_supply_drop_large": [1200, []],
+}
 const ALLOWED_ENTITLEMENTS := ["patron_badge", "remove_ad_prompts"]
 
 var _config: Dictionary = {}
@@ -199,24 +205,16 @@ func _valid_config(raw: Variant) -> bool:
 		var price: Variant = product.get("fallback_price", "")
 		if not price is String or not (price as String).begins_with("$"):
 			return false
-		var entitlements: Variant = product.get("entitlements", [])
-		if not entitlements is Array or (entitlements as Array).size() > ALLOWED_ENTITLEMENTS.size():
+		var expected: Array = EXPECTED_REWARDS[sku]
+		var rights: Variant = product.get("entitlements")
+		if not rights is Array or rights != expected[1]:
 			return false
-		for entitlement: Variant in (entitlements as Array):
-			if not entitlement is String or not ALLOWED_ENTITLEMENTS.has(String(entitlement)):
-				return false
-		var coin_fields: Array[String] = []
-		if product.get("type") == NON_CONSUMABLE:
-			coin_fields.append("grants_coins_once")
-		else:
-			coin_fields.append("grants_coins")
-		for field: String in coin_fields:
-			var amount: Variant = product.get(field, -1)
-			if not (amount is int or amount is float):
-				return false
-			var numeric := float(amount)
-			if not is_finite(numeric) or numeric < 0.0 or numeric > 5000.0 or numeric != floorf(numeric):
-				return false
+		var once: bool = product.get("type") == NON_CONSUMABLE
+		if product.has("grants_coins" if once else "grants_coins_once"):
+			return false
+		var amount: Variant = product.get("grants_coins_once" if once else "grants_coins")
+		if not (amount is int or amount is float) or amount != expected[0]:
+			return false
 	return true
 
 

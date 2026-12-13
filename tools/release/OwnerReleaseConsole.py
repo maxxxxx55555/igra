@@ -58,6 +58,12 @@ SKU_TABLE = [
     ("tls_supply_drop_small", "inapp_consumable", "$0.99", "-", "+400 coins"),
     ("tls_supply_drop_large", "inapp_consumable", "$2.49", "-", "+1200 coins"),
 ]
+EXPECTED_REWARDS = {
+    "tls_supporter_lantern": [500, ["patron_badge", "remove_ad_prompts"]],
+    "tls_remove_ad_prompts": [0, ["remove_ad_prompts"]],
+    "tls_supply_drop_small": [400, []],
+    "tls_supply_drop_large": [1200, []],
+}
 EXPECTED_SKUS = {row[0]: row[1] for row in SKU_TABLE}
 
 TEXT = {
@@ -158,21 +164,30 @@ def validate_ids(app: str, unit: str, live: bool) -> List[str]:
 
 def validate_skus(config: dict) -> List[str]:
     errors: List[str] = []
-    if config.get("version") != 1:
-        errors.append("monetization_config version must be 1")
+    if not isinstance(config, dict) or type(config.get("version")) is not int or config["version"] != 1:
+        return ["monetization_config version must be 1"]
     products = config.get("products", [])
     if not isinstance(products, list) or len(products) != len(EXPECTED_SKUS):
         errors.append("Expected exactly 4 canonical SKUs")
         return errors
     seen = set()
     for product in products:
-        sku = product.get("sku", "")
+        if not isinstance(product, dict) or not isinstance(product.get("sku"), str):
+            errors.append("Malformed product or SKU")
+            continue
+        sku = product["sku"]
         if sku not in EXPECTED_SKUS or sku in seen:
             errors.append("Unknown or duplicate SKU: %s" % sku)
             continue
         seen.add(sku)
         if product.get("type") != EXPECTED_SKUS[sku]:
             errors.append("Wrong product type for %s" % sku)
+        field = "grants_coins" if EXPECTED_SKUS[sku] == "inapp_consumable" else "grants_coins_once"
+        other = "grants_coins_once" if field == "grants_coins" else "grants_coins"
+        coins, rights = EXPECTED_REWARDS[sku]
+        if (type(product.get(field)) is not int or product[field] != coins
+                or other in product or product.get("entitlements") != rights):
+            errors.append("Wrong coin grant or entitlements for %s" % sku)
         price = product.get("fallback_price", "")
         if not isinstance(price, str) or not re.fullmatch(r"\$\d+\.[0-9]{2}", price):
             errors.append("Bad fallback price for %s" % sku)
@@ -356,6 +371,9 @@ def verify_manifest(xml: str, code: int, app: str) -> None:
 
 def build_signed_aab(keystore="", alias="", password="", root=ROOT) -> str:
     code = release_code(root)
+    errors = validate_skus(load_json(root / "data/config/monetization_config.json"))
+    if errors:
+        raise ValueError(", ".join(errors))
     ads = load_json(root / "data/config/ads_config.json")
     app = ads["android_app_id"]
     if ads.get("test_mode") is not False or validate_ids(app, ads["android_rewarded_unit_id"], True):
@@ -388,6 +406,11 @@ def build_signed_aab(keystore="", alias="", password="", root=ROOT) -> str:
     run("keytool", "-list", *auth, "-alias", alias)
     output = root / "build/tls.aab"
     with zipfile.ZipFile(root / "build/rewarded_android_source.zip") as template:
+        for package, bridge in (("billing", "PlayStoreBilling.java"), ("ads", "MapRewardAds.java")):
+            folder = "billing" if package == "billing" else "rewarded"
+            member = f"src/main/java/com/maxsimkasky/laststreetlight/{package}/{bridge}"
+            if template.read(member) != (root / "android" / folder / bridge).read_bytes():
+                raise ValueError(f"Rebuild the Android template for {bridge}")
         pin = template.read("billing-dependencies.gradle")
         if (pin != (root / "android/billing/dependencies.gradle").read_bytes()
                 or re.findall(rb"com\.android\.billingclient:billing:([\w.+-]+)", pin) != [b"8.3.0"]

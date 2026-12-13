@@ -203,6 +203,17 @@ func _ready() -> void:
 
 
 func _test_catalog_refresh() -> void:
+	var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BillingService.CONFIG_PATH))
+	_expect(BillingService._valid_config(config), "canonical catalog accepted")
+	for product: Dictionary in config.products:
+		var field := "grants_coins" if product.has("grants_coins") else "grants_coins_once"
+		product[field] += 1
+		_expect(not BillingService._valid_config(config), "reject altered coin grant")
+		product[field] -= 1
+		product.entitlements.append("patron_badge")
+		_expect(not BillingService._valid_config(config), "reject injected or duplicate rights")
+		product.entitlements.pop_back()
+
 	var expected := {
 		"tls_supporter_lantern": [false, 500, ["patron_badge", "remove_ad_prompts"]],
 		"tls_remove_ad_prompts": [false, 0, ["remove_ad_prompts"]],
