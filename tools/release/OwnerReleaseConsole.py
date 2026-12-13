@@ -210,15 +210,53 @@ def apply_ids(app: str, unit: str, live: bool, root: Path = ROOT) -> Tuple[List[
     return [], [root / "data/config/ads_config.json"]
 
 
-def gradle_rebuild_command(root: Path = ROOT, source_zip: str = "") -> List[str]:
+def _export_templates_dir() -> Path:
     if os.name == "nt":
         base = Path(os.getenv("APPDATA", str(Path.home() / "AppData/Roaming"))) / "Godot"
     elif sys.platform == "darwin":
         base = Path.home() / "Library/Application Support/Godot"
     else:
         base = Path(os.getenv("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "godot"
-    default = base / "export_templates/4.7.2.stable/android_source.zip"
-    source = source_zip or os.getenv("GODOT_ANDROID_SOURCE", str(default))
+    return base / "export_templates"
+
+
+def _detect_android_source_zip() -> str:
+    override = os.getenv("GODOT_ANDROID_SOURCE")
+    if override and Path(override).is_file():
+        return override
+
+    templates = _export_templates_dir()
+    versions = ["4.7.stable", "4.7.2.stable"]
+    try:
+        version = subprocess.check_output(
+            [os.getenv("GODOT_BIN") or "godot", "--version"],
+            stderr=subprocess.DEVNULL, timeout=3, encoding="utf-8", errors="replace",
+        ).strip()
+    except (OSError, subprocess.SubprocessError):
+        version = ""
+    active = re.match(r"\d+\.\d+(?:\.\d+)?\.[a-zA-Z]+\d*(?=\.|$)", version)
+    if active:
+        versions.insert(0, active.group())
+
+    for name in versions:
+        source = templates / name / "android_source.zip"
+        if source.is_file():
+            return str(source)
+
+    # Compare patch numbers numerically so 4.7.10 sorts above 4.7.9.
+    candidates = []
+    for source in templates.glob("4.7.*/android_source.zip"):
+        match = re.fullmatch(r"4\.7(?:\.(\d+))?\.([a-zA-Z]+)(\d*)", source.parent.name)
+        if match and source.is_file():
+            patch, status, revision = match.groups()
+            candidates.append((int(patch or 0), status, int(revision or 0), source))
+    if candidates:
+        return str(max(candidates)[-1])
+    return str(templates / "4.7.stable" / "android_source.zip")
+
+
+def gradle_rebuild_command(root: Path = ROOT, source_zip: str = "") -> List[str]:
+    source = source_zip or _detect_android_source_zip()
     return [sys.executable, str(root / "tools/release/prepare_rewarded_android.py"), source]
 
 
@@ -773,7 +811,7 @@ footer{{text-align:center;color:var(--muted);padding:18px;font-size:12px}}
 @media(max-width:760px){{.grid{{grid-template-columns:1fr}}}}
 </style></head><body>
 <header><h1>{title}</h1><a href="/?lang=en">EN</a> · <a href="/?lang=ru">RU</a></header><main>
-<h1>{launch}</h1><p>GODOT_ANDROID_SOURCE = android_source.zip · GODOT_BIN = Godot 4.7.2 · BUNDLETOOL_JAR = bundletool.jar</p>
+<h1>{launch}</h1><p>GODOT_ANDROID_SOURCE = android_source.zip · GODOT_BIN = Godot 4.7 · BUNDLETOOL_JAR = bundletool.jar</p>
 <div class="grid"><section><h2>1 · {payout}</h2>
 <p><a href="{merchant}" target="_blank">Google Play Merchant</a> · <a href="{admob_pay}" target="_blank">AdMob Payments</a> · <a href="{payments}" target="_blank">Google Payments</a></p>
 <p>{hint}</p><button onclick="post('ads')">{copy_ads}</button><button onclick="post('bundle')">{copy_all}</button>

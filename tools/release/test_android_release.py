@@ -1,11 +1,68 @@
 """Exercise the release template and bundle checks without signing credentials."""
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from tools.release import OwnerReleaseConsole as console
 from tools.release import prepare_rewarded_android as android
+
+
+class AndroidSourceTests(TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.templates = Path(directory.name)
+        for mock in (patch.dict(os.environ, GODOT_ANDROID_SOURCE=""),
+                     patch.object(console, "_export_templates_dir", return_value=self.templates)):
+            mock.start()
+            self.addCleanup(mock.stop)
+        probe = patch.object(console.subprocess, "check_output", side_effect=FileNotFoundError)
+        self.version = probe.start()
+        self.addCleanup(probe.stop)
+
+    def install(self, version):
+        source = self.templates / version / "android_source.zip"
+        source.parent.mkdir()
+        source.touch()
+        return str(source)
+
+    def test_stable_priority(self):
+        self.install("4.7.10.stable")
+        patched = self.install("4.7.2.stable")
+        self.assertEqual(console._detect_android_source_zip(), patched)
+        stable = self.install("4.7.stable")
+        self.assertEqual(console.gradle_rebuild_command()[-1], stable)
+
+    def test_override(self):
+        stable = self.install("4.7.stable")
+        override = self.install("custom")
+        os.environ["GODOT_ANDROID_SOURCE"] = override
+        self.assertEqual(console._detect_android_source_zip(), override)
+        self.version.assert_not_called()
+        os.environ["GODOT_ANDROID_SOURCE"] = str(self.templates)
+        self.assertEqual(console._detect_android_source_zip(), stable)
+
+    def test_active_version(self):
+        self.install("4.7.stable")
+        active = self.install("4.7.2.stable")
+        self.version.side_effect = None
+        self.version.return_value = "4.7.2.stable.official.ed1daf0bf\n"
+        self.assertEqual(console._detect_android_source_zip(), active)
+
+    def test_newest_patch(self):
+        newest = self.install("4.7.10.stable")
+        self.install("4.7.9.stable")
+        (self.templates / "4.7.11.stable").mkdir()
+        self.assertEqual(console._detect_android_source_zip(), newest)
+
+    def test_fallback(self):
+        self.install("4.8.stable")
+        self.install("4.70.stable")
+        expected = self.templates / "4.7.stable/android_source.zip"
+        self.assertEqual(console._detect_android_source_zip(), str(expected))
 
 
 class AndroidReleaseTests(TestCase):
