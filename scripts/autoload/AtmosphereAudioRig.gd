@@ -1,6 +1,19 @@
 extends Node
 ## Spatial one-shot effects for footsteps, repairs and boss telegraphs.
 
+const DREAD_INTERVAL_MS := 15000
+const DREAD_CUES: Array[AudioStream] = [
+	preload("res://assets/audio/sfx/monster_watcher_breath.ogg"),
+	preload("res://assets/audio/ambience/district_details/suburbs_porch_creak.ogg"),
+	preload("res://assets/audio/ambience/district_details/warehouses_chain_rattle.ogg"),
+	preload("res://assets/audio/ambience/district_details/park_branch_snap.ogg"),
+]
+# Offset and duration of each isolated detail. The breath is already a one-shot.
+const DREAD_SLICES := [Vector2.ZERO, Vector2(17.21, 1.8), Vector2(23.90, 0.95), Vector2(18.90, 0.72)]
+var _dread_voice: AudioStreamPlayer3D
+var _dread_ready_ms := 0
+var _last_dread := -1
+
 const RATE: int = 11025
 const CUES: Array[StringName] = [&"asphalt", &"metal", &"gravel", &"spark", &"surge"]
 ## Wave 3: the wet night boot steps of the owner's reference.
@@ -43,6 +56,8 @@ func _ready() -> void:
 			if stream != null:
 				_steps.append(stream)
 	_rng.randomize()
+	_dread_voice = _new_emitter()
+	_dread_voice.bus = &"Ambient"
 	for i: int in range(effect_voices):
 		_effects.append(_new_emitter())
 		_priorities.append(0)
@@ -61,6 +76,8 @@ func _exit_tree() -> void:
 		if is_instance_valid(player):
 			player.stop()
 			player.stream = null
+	_dread_voice.stop()
+	_dread_voice.stream = null
 	_sounds.clear()
 	_steps.clear()
 
@@ -110,6 +127,29 @@ func _new_emitter() -> AudioStreamPlayer3D:
 	add_child(emitter)
 	emitter.top_level = true
 	return emitter
+
+## The director chooses darkness and placement. One reusable voice preserves the tail.
+func play_dark_dread_cue(world_pos: Vector3) -> void:
+	if not world_pos.is_finite() or not is_node_ready() or get_tree().paused:
+		return
+	var now := Time.get_ticks_msec()
+	if now < _dread_ready_ms or _dread_voice.playing or not AudioManager.has_voice_room():
+		return
+	var pick := _rng.randi_range(0, DREAD_CUES.size() - 1)
+	if pick == _last_dread:
+		pick = (pick + 1) % DREAD_CUES.size()
+	_last_dread = pick
+	_dread_voice.stream = DREAD_CUES[_last_dread]
+	_dread_voice.global_position = world_pos
+	_dread_voice.volume_db = _rng.randf_range(-18.0, -14.0)
+	_dread_voice.max_db = _dread_voice.volume_db
+	_dread_voice.pitch_scale = _rng.randf_range(0.93, 1.02)
+	var span: Vector2 = DREAD_SLICES[pick]
+	if span == Vector2.ZERO:
+		_dread_voice.play()
+	else:
+		AudioManager.play_foley_slice(_dread_voice, span)
+	_dread_ready_ms = now + DREAD_INTERVAL_MS
 
 func play_footstep(at: Vector3, surface: StringName = &"asphalt") -> void:
 	var pitch := _rng.randf_range(0.95, 1.05)

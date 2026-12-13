@@ -32,6 +32,24 @@ const ZONE_PRESETS: Dictionary = {
 }
 const _DUCKER := preload("res://scripts/systems/audio_ducker.gd")
 
+const IMPACT_INTERVAL_MS := 160
+const IMPACT_LIMIT := 3
+const DETAIL_DIR := "res://assets/audio/ambience/district_details/"
+# Low-energy contact first, hard strike second.
+const IMPACT_SOUNDS := {
+	&"metal": [preload(DETAIL_DIR + "warehouses_metal_creak.ogg"), preload("res://assets/audio/sfx/step_clank.ogg")],
+	&"wood": [preload(DETAIL_DIR + "school_desk_scrape.ogg"), preload("res://assets/audio/sfx/interact/item_drop.ogg")],
+	&"debris": [preload(DETAIL_DIR + "gas_station_gravel_crunch.ogg"), preload("res://assets/audio/sfx/step_concrete.ogg")],
+	&"puddle": [preload("res://assets/audio/sfx/step_puddle.ogg")],
+}
+# Start just before each transient in the 30-second district recordings.
+const IMPACT_SLICES := {
+	&"metal": Vector2(20.91, 0.98),
+	&"wood": Vector2(9.26, 0.44),
+	&"debris": Vector2(13.99, 0.54),
+}
+var _impact_ready_ms: Dictionary[StringName, int] = {}
+var _impacts: Array[AudioStreamPlayer3D] = []
 var _foley_rng := RandomNumberGenerator.new()
 var _wind: AudioStreamPlayer
 var _rain: AudioStreamPlayer
@@ -208,6 +226,8 @@ func _exit_tree() -> void:
 			voice.stream = null
 	_pool.clear()
 	_pool_3d.clear()
+	_impacts.clear()
+	_impact_ready_ms.clear()
 
 static func _has_ui_sting(sting_name: String) -> bool:
 	return ResourceLoader.exists("res://assets/audio/ui/ui_" + sting_name + ".ogg")
@@ -264,6 +284,55 @@ func play_sfx(stream: AudioStream, volume_db: float = 0.0, bus: StringName = &"S
 	if stream:
 		_one_shot(stream, volume_db, bus)
 
+## Intensity is normalized contact speed. Share the spatial budget with combat.
+func play_physics_impact(world_pos: Vector3, material_kind: StringName, intensity: float) -> void:
+	if not world_pos.is_finite() or not is_finite(intensity) or intensity <= 0.0:
+		return
+	if not is_inside_tree() or get_tree().paused or not IMPACT_SOUNDS.has(material_kind):
+		return
+	var now := Time.get_ticks_msec()
+	if now < _impact_ready_ms.get(material_kind, 0) or _impacts.size() >= IMPACT_LIMIT:
+		return
+	if not has_voice_room():
+		return
+	var voice := _take_player_3d()
+	if voice == null:
+		return
+	var strength := minf(intensity, 1.0)
+	var takes: Array = IMPACT_SOUNDS[material_kind]
+	var hard := strength >= 0.55 and takes.size() > 1
+	voice.stream = takes[1] if hard else takes[0]
+	voice.bus = &"Environment"
+	voice.global_position = world_pos
+	voice.volume_db = lerpf(-28.0, -11.0, sqrt(strength)) + _foley_rng.randf_range(-0.6, 0.6)
+	voice.max_db = voice.volume_db
+	voice.pitch_scale = lerpf(0.91, 1.06, strength) + _foley_rng.randf_range(-0.025, 0.025)
+	_impacts.append(voice)
+	_impact_ready_ms[material_kind] = now + IMPACT_INTERVAL_MS
+	if not hard and IMPACT_SLICES.has(material_kind):
+		play_foley_slice(voice, IMPACT_SLICES[material_kind])
+	else:
+		voice.play()
+
+## The span is (offset, duration) in source seconds. Fade both cut edges.
+func play_foley_slice(voice: AudioStreamPlayer3D, span: Vector2) -> void:
+	var gain := voice.volume_db
+	var duration := span.y / voice.pitch_scale
+	voice.volume_db = -70.0
+	voice.play(span.x)
+	var envelope := voice.create_tween()
+	envelope.tween_property(voice, "volume_db", gain, 0.025)
+	envelope.tween_interval(duration * 0.65 - 0.025)
+	envelope.tween_property(voice, "volume_db", -70.0, duration * 0.35)
+	envelope.tween_callback(_release_voice.bind(voice))
+
+func _release_voice(voice: AudioStreamPlayer3D) -> void:
+	voice.stop()
+	voice.stream = null
+	if voice in _impacts:
+		_impacts.erase(voice)
+		voice.max_db = 3.0
+
 ## Positional one-shot. Every current caller is a combat sound (weapons, monster
 ## cues, hits, player hurt), so Combat is the default; pass &"Environment" for props. Returns the pooled player that took it.
 func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.0, bus: StringName = &"Combat") -> AudioStreamPlayer3D:
@@ -296,9 +365,7 @@ func _take_player_3d() -> AudioStreamPlayer3D:
 		fresh.attenuation_filter_cutoff_hz = ATTEN_CUTOFF_HZ
 		fresh.attenuation_filter_db = ATTEN_FILTER_DB
 		add_child(fresh)
-		fresh.finished.connect(func() -> void:
-			if not fresh.playing:
-				fresh.stream = null)
+		fresh.finished.connect(_release_voice.bind(fresh))
 		_pool_3d.append(fresh)
 		return fresh
 	return null
