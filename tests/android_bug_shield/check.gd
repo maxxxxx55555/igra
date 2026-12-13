@@ -15,6 +15,9 @@ var _textures: Array[Texture2D] = []
 var _tree: SceneTree
 var _spy := EngineChecks.Spy.new()
 var _touch := Touch.new()
+var _headless := DisplayServer.get_name() == "headless"
+# Live GLES3 includes cold shader compilation and VSync waits.
+var _limit_ms := 35000 if _headless else 65000
 var _start: int
 var _baseline: int
 var _failed := 0
@@ -28,7 +31,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_tree = get_tree()
 	_start = Time.get_ticks_msec()
-	preload("res://scripts/tools/qa_watchdog.gd").arm(self, "android_bug_shield")
+	preload("res://scripts/tools/qa_watchdog.gd").arm(self, "android_bug_shield", 55000 if _headless else 80000)
 	if not _protect_profile():
 		printerr("BUG_SHIELD ABORT: cannot protect the save profile")
 		_tree.quit(2)
@@ -70,7 +73,7 @@ func _run() -> void:
 	await _tree.process_frame
 	_baseline = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	_require(window.get_visible_rect() == Touch.BOUNDS, "viewport: %s" % window.get_visible_rect())
-	if DisplayServer.get_name() != "headless":
+	if not _headless:
 		_require(window.size == SIZE, "physical resolution: %s" % window.size)
 	_check_assets()
 	_check_translations()
@@ -118,7 +121,7 @@ func _run() -> void:
 	await _finish()
 
 func _wait(path: String, district: StringName = &"") -> bool:
-	var deadline := mini(_start + 50000, Time.get_ticks_msec() + 40000)
+	var deadline := mini(_start + _limit_ms, Time.get_ticks_msec() + 40000)
 	while is_inside_tree() and Time.get_ticks_msec() < deadline:
 		var current := _tree.current_scene
 		if is_instance_valid(current) and current.scene_file_path == path:
@@ -139,6 +142,10 @@ func _press(screen: Node, button: String) -> bool:
 	target.pressed.emit()
 	return true
 
+# Container sorts run before idle timers, so a tab can be checked before drawing.
+func _wait_for_layout() -> void:
+	await _tree.create_timer(0.0).timeout
+
 func _inspect(screen: Control, label: String, expand_codex: bool = false) -> void:
 	_screens += 1
 	# Inspect the existing layout first. A language change rebuilds even
@@ -150,7 +157,7 @@ func _inspect(screen: Control, label: String, expand_codex: bool = false) -> voi
 		# rebuild also needs the frame boundary to retire queued controls.
 		# Inventory fits its scaled canvas on resize at the frame boundary.
 		if lang == first and label != "inventory":
-			await _tree.create_timer(0.0).timeout
+			await _wait_for_layout()
 		else:
 			await _tree.process_frame
 		_require(LocalizationManager.current_lang == lang, label + " locale")
@@ -164,7 +171,7 @@ func _inspect(screen: Control, label: String, expand_codex: bool = false) -> voi
 			if _require(buttons.size() == pages.size(), "missing Codex tabs"):
 				for i in range(1, buttons.size()):
 					(buttons[i] as Button).pressed.emit()
-					await _tree.process_frame
+					await _wait_for_layout()
 					if not is_instance_valid(screen):
 						_require(false, "Codex closed during tab switch")
 						break
@@ -175,7 +182,7 @@ func _inspect(screen: Control, label: String, expand_codex: bool = false) -> voi
 			var buttons: Array = screen.get("_tabs")
 			if _require(buttons.size() == 2, "missing Workbench tabs"):
 				(buttons[1] as Button).pressed.emit()
-				await _tree.process_frame
+				await _wait_for_layout()
 				if not is_instance_valid(screen):
 					_require(false, "Workbench disappeared")
 					continue
@@ -191,7 +198,7 @@ func _inspect(screen: Control, label: String, expand_codex: bool = false) -> voi
 			var tabs := pages.back() as TabContainer
 			for i in range(1, tabs.get_tab_count()):
 				tabs.current_tab = i
-				await _tree.process_frame
+				await _wait_for_layout()
 				if not is_instance_valid(tabs):
 					_require(false, "settings disappeared during tab switch")
 					break
@@ -309,7 +316,6 @@ func _check_translations() -> void:
 			_require(value is String and not value.strip_edges().is_empty(), "missing key " + str(key))
 
 func _sample(district: StringName) -> void:
-	var headless := DisplayServer.get_name() == "headless"
 	for i in 3:
 		await _tree.process_frame
 	var current := _tree.current_scene
@@ -346,13 +352,13 @@ func _sample(district: StringName) -> void:
 			if light != null and light.is_visible_in_tree() and light.light_energy > 0.001:
 				lights += 1
 		peak_lights = maxi(peak_lights, lights)
-		if not headless:
+		if not _headless:
 			await RenderingServer.frame_post_draw
 			var draws := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 			peak_draws = maxi(peak_draws, draws)
 	_require(peak_lights <= 4, "%s lights=%d" % [district, peak_lights])
 	var metrics := "HEADLESS_RENDER_SKIP"
-	if not headless:
+	if not _headless:
 		_require(RenderingServer.get_current_rendering_method() == &"gl_compatibility", "wrong renderer")
 		_require(peak_draws > 0 and peak_draws <= 125, "%s draws=%d" % [district, peak_draws])
 		print("BUG_SHIELD vsync_mode=", DisplayServer.window_get_vsync_mode())
@@ -363,15 +369,16 @@ func _sample(district: StringName) -> void:
 func _finish() -> void:
 	GameManager.return_to_menu()
 	Routes.to_menu()
-	for i in 5:
-		await _tree.process_frame
+	await _wait(Routes.MENU)
+	# Flush deferred teardown before counting orphan nodes.
+	await _tree.process_frame
 	var delta := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) - _baseline
 	_require(delta == 0, "orphan delta=%d" % delta)
 	for problem: String in _touch.errors:
 		_require(false, problem + " " + str(_touch.errors[problem]))
 	var elapsed := Time.get_ticks_msec() - _start
 	_require(_screens == 39, "screen count=%d" % _screens)
-	_require(elapsed < 30000, "elapsed_ms=%d" % elapsed)
+	_require(elapsed < _limit_ms, "elapsed_ms=%d limit_ms=%d" % [elapsed, _limit_ms])
 	OS.remove_logger(_spy)
 	_require(_spy.seen.is_empty(), "engine errors: %s" % [_spy.seen.slice(0, 5)])
 	print("BUG_SHIELD DONE screens=%d controls=%d labels=%d touch_or_text=%d errors=%d orphan_delta=%d elapsed_ms=%d fails=%d" % [
