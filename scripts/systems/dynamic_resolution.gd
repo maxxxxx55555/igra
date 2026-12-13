@@ -20,6 +20,7 @@ const WINDOW_FRAMES := 90
 var _samples := 0
 var _slow := 0
 var _fast := 0
+var _fast_windows := 0
 var _sample_cap := 0
 var _android_adjusted := false
 
@@ -96,6 +97,7 @@ func _step_android(frame_seconds: float) -> void:
 		_samples = 0
 		_slow = 0
 		_fast = 0
+		_fast_windows = 0
 		_sample_cap = Engine.max_fps
 		if not enabled and _android_adjusted:
 			_android_adjusted = false
@@ -114,7 +116,10 @@ func _step_android(frame_seconds: float) -> void:
 	if _samples < WINDOW_FRAMES:
 		return
 	var rank := ceili(WINDOW_FRAMES * 0.95)
-	var change := -0.035 if _slow > WINDOW_FRAMES - rank else (0.015 if _fast >= rank else 0.0)
+	# Back off on the first slow window. One quiet window immediately
+	# after a drop is not enough evidence to resize the framebuffer again.
+	_fast_windows = mini(_fast_windows + 1, 2) if _fast >= rank else 0
+	var change := -0.035 if _slow > WINDOW_FRAMES - rank else (0.015 if _fast_windows == 2 else 0.0)
 	_samples = 0
 	_slow = 0
 	_fast = 0
@@ -126,5 +131,6 @@ func _step_android(frame_seconds: float) -> void:
 	var ceiling := minf(float(SettingsManager.get_setting("render_scale", 1.0)), 1.0)
 	var next := clampf(vp.scaling_3d_scale + change, minf(0.78, ceiling), ceiling)
 	if not is_equal_approx(next, vp.scaling_3d_scale):
+		_fast_windows = 0
 		vp.scaling_3d_scale = next
 		_android_adjusted = true

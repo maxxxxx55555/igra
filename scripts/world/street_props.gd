@@ -38,6 +38,7 @@ const _LampHead := preload("res://scripts/world/lamp_head.gd")
 const _HARDWARE := preload("res://scripts/world/lamp_hardware.gd")
 var _lamp_mat: ShaderMaterial
 var _lamp_ramp: Tween
+var _lamp_stage := -1
 var _halo_mat: StandardMaterial3D
 var _pool_mat: ShaderMaterial
 var _district_id: StringName = &""
@@ -166,7 +167,6 @@ func build() -> void:
 	add_child(dressing)
 	dressing.call("build", district_id, sb)
 	if int(SettingsManager.get_setting("graphics_tier", 2)) <= 2:
-		_batch_urban_detail(dressing)
 		# The iron of a closed cover is flush with asphalt at grazing
 		# angles. Never touch the shaft, warning posts or collision.
 		for i in 3:
@@ -176,12 +176,6 @@ func build() -> void:
 					if child is MeshInstance3D and child.mesh is CylinderMesh:
 						child.visibility_range_end = 17.0
 						child.visibility_range_end_margin = 0.5
-		# Fade auxiliary haze before the physical bulb, not the landmark.
-		for path in ["RestLantern/RestPool", "RestLantern/RestBloom"]:
-			var haze := dressing.get_node_or_null(path) as GeometryInstance3D
-			if haze != null:
-				haze.visibility_range_end = 24.0
-				haze.visibility_range_end_margin = 1.0
 	build_ms = float(Time.get_ticks_usec() - started) / 1000.0
 
 ## The backdrop ring of buildings and the dark ground (skyline.gd). Its windows
@@ -199,38 +193,6 @@ func _build_skyline(sb: Node, district_id: StringName) -> void:
 	var floating_windows := get_node_or_null("../EmissiveWindows")
 	if floating_windows != null and not _low_tier:
 		floating_windows.visible = false
-
-func _batch_urban_detail(dressing: Node) -> void:
-	# The existing static batches split by shadow flag, even on layer 1
-	# which no world shadow pass samples. Coalesce only matching opaque
-	# PBR batches, preserving UVs, normals, tint and all story metadata.
-	var urban := dressing.get_node_or_null("UrbanSetDressing")
-	if urban == null:
-		return
-	var representatives := {}
-	for node in urban.get_children():
-		var piece := node as MeshInstance3D
-		if piece == null or piece.layers != 1 or not String(piece.name).begins_with("DressingMerged_Base_"):
-			continue
-		if piece.mesh == null or piece.mesh.get_surface_count() != 1 or not piece.material_override is StandardMaterial3D:
-			continue
-		var signature := _PropMeshes.std_material_signature(piece.material_override, 0, piece.layers, false)
-		if not signature["bake_vcol"]:
-			continue
-		var key := String(signature["key"])
-		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if not representatives.has(key):
-			representatives[key] = piece
-			continue
-		var target := representatives[key] as MeshInstance3D
-		var batch := SurfaceTool.new()
-		batch.append_from(target.mesh, 0, Transform3D.IDENTITY)
-		batch.append_from(piece.mesh, 0, target.transform.affine_inverse() * piece.transform)
-		var merged := batch.commit()
-		if merged != null:
-			target.mesh = merged
-			urban.remove_child(piece)
-			piece.queue_free()
 
 func _bound_ring_detail(skyline: Node3D, half_size: Vector2) -> void:
 	# Each detail MultiMesh wraps the whole perimeter. Its average position
@@ -424,6 +386,7 @@ func _build_streetlight_multimesh() -> void:
 	# W4 (docs/VISUAL_PASS.md section 8): the head is mat_lamp_flicker.tres, one copy per district because `lit` is
 	# the power stage of that district; the flicker of the mesh follows the one of the lights (streetlight_3d.gd)
 	# and Reduce Flash stills it.
+	_lamp_stage = -1
 	_lamp_mat = _LampHead.make()
 	_lamp_mat.set_shader_parameter("lit_color", Color(DistrictArchitect11.blueprint(_district_id).lamp_hex))
 	_apply_lamp_stage(PowerGrid.get_stage(_district_id))
@@ -514,6 +477,9 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 		_apply_lamp_stage(stage)
 
 func _apply_lamp_stage(stage: int) -> void:
+	if stage == _lamp_stage:
+		return
+	_lamp_stage = stage
 	# The window shader gives every halo a black instance colour in DARK.
 	var halos := get_node_or_null("Skyline/WindowHalos") as MultiMeshInstance3D
 	if halos != null:

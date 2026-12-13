@@ -29,16 +29,22 @@ signal district_won(hope: int, streak: int)
 
 var objective: Objective = Objective.FIND_FUSES
 var architect_phase: Architect = Architect.STALK
+# Runtime values stay in the vault. Only dirty flags survive a physics step.
+var safe_zone_step: Callable
+var _charge_dirty := true
+var _heat_dirty := true
 var battery: float:
 	get: return SecurityVault.get_guarded_float("runtime_survival_battery", 100.0)
 	set(value):
 		if is_finite(value):
 			SecurityVault.set_guarded_float("runtime_survival_battery", clampf(value, 0.0, 100.0))
+			_charge_dirty = true
 var warmth: float:
 	get: return SecurityVault.get_guarded_float("runtime_survival_warmth", 100.0)
 	set(value):
 		if is_finite(value):
 			SecurityVault.set_guarded_float("runtime_survival_warmth", clampf(value, 0.0, 100.0))
+			_heat_dirty = true
 var hope: int = 0
 var streak: int = 0
 var core_hp: float = 100.0
@@ -138,6 +144,7 @@ func _physics_process(delta: float) -> void:
 		_entry = actor.global_position
 		_has_entry = true
 		_repair_running = false
+		_scene_clock = 0.0
 		_refresh_scene()
 	_scene_clock += delta
 	if _scene_clock >= 0.5:
@@ -362,21 +369,28 @@ func _refresh_scene() -> void:
 		if dim:
 			if not _flash_baselines.has(id):
 				_flash_baselines[id] = flash.spot_range
-			flash.spot_range = 14.0
+			if flash.spot_range != 14.0:
+				flash.spot_range = 14.0
 		elif _flash_baselines.has(id):
 			flash.spot_range = float(_flash_baselines[id])
 			_flash_baselines.erase(id)
 
 
 func _refresh_lamps(dim: bool) -> void:
+	# Reuse this census for the fog pass rather than scanning the same group twice.
+	_fog_lamp_cache.clear()
+	_fog_lamp_cache_timer = 1.0
 	for node: Node in get_tree().get_nodes_in_group(&"streetlamp"):
 		var lamp: Light3D = node as Light3D
 		if lamp != null:
+			_fog_lamp_cache.append(lamp)
 			var id: int = lamp.get_instance_id()
 			if dim:
 				if not _lamp_baselines.has(id):
 					_lamp_baselines[id] = lamp.light_energy
-				lamp.light_energy = float(_lamp_baselines[id]) * 0.8
+				var energy := float(_lamp_baselines[id]) * 0.8
+				if not is_equal_approx(lamp.light_energy, energy):
+					lamp.light_energy = energy
 			elif _lamp_baselines.has(id):
 				lamp.light_energy = float(_lamp_baselines[id])
 				_lamp_baselines.erase(id)
@@ -400,6 +414,11 @@ func _tick_survival(actor: Node3D, delta: float) -> void:
 	var heat_left := warmth
 	var next_charge := clampf(charge + delta * (-0.42 * difficulty if lit else 1.25), 0.0, 100.0)
 	var next_heat := clampf(heat_left + delta * (2.4 if sheltered else -0.085 * difficulty * clampf(tension_cold_mult * _district_cold, 0.5, 2.0)), 0.0, 100.0)
+	if safe_zone_step.is_valid() and GameManager.is_playing() and actor == GameManager.player and not get_tree().paused:
+		var recovered: Vector2 = safe_zone_step.call(delta, actor, next_charge, next_heat)
+		if recovered.is_finite():
+			next_charge = recovered.x
+			next_heat = recovered.y
 	if next_charge != charge:
 		battery = next_charge
 	if next_heat != heat_left:
@@ -413,7 +432,7 @@ func _tick_survival(actor: Node3D, delta: float) -> void:
 	_meter_clock += delta
 	if _meter_clock >= 0.25:
 		_meter_clock = 0.0
-		_sync_meters(next_charge, next_heat)
+		_sync_meters(next_charge, next_heat, false)
 		survival_changed.emit(next_charge, next_heat)
 
 
@@ -637,12 +656,17 @@ func _update_day() -> void:
 		_last_day = day
 
 
-func _sync_meters(charge: float = battery, heat_left: float = warmth) -> void:
-	if is_instance_valid(_vault):
+func _sync_meters(charge: float = battery, heat_left: float = warmth, force: bool = true) -> void:
+	if not is_instance_valid(_vault):
+		return
+	if force or _charge_dirty:
 		_vault.call(&"set_guarded_float", "district_battery", charge)
-		_vault.call(&"set_guarded_float", "district_warmth", heat_left)
 		_vault.call(&"set_guarded_float", "battery", charge)
+		_charge_dirty = false
+	if force or _heat_dirty:
+		_vault.call(&"set_guarded_float", "district_warmth", heat_left)
 		_vault.call(&"set_guarded_float", "warmth", heat_left)
+		_heat_dirty = false
 
 
 func save_progress() -> void:
@@ -696,6 +720,8 @@ var _fog_ray_budget: int = 0
 var _fog_world: World3D
 var _fog_refresh: float = 0.0
 var _fog_index: int = 0
+var _fog_slices := 0
+const FOG_SLICES := 8
 var _fog_dirty: bool = false
 
 func _fog_init_map() -> void:
@@ -705,10 +731,9 @@ func _fog_init_map() -> void:
 	_fog_image.fill(Color.BLACK)
 	fog_texture = ImageTexture.create_from_image(_fog_image)
 
-func _fog_sync_context() -> void:
+func _fog_sync_context(observer: Node3D = _player()) -> void:
 	var scene: Node = get_tree().current_scene
 	var scene_id: int = scene.get_instance_id() if scene != null else 0
-	var observer: Node3D = _player()
 	var world: World3D = observer.get_world_3d() if is_instance_valid(observer) and observer.is_inside_tree() else null
 	var world_id: int = world.get_instance_id() if world != null else 0
 	if ((_fog_scene_id > 0 and _fog_scene_id != scene_id)
@@ -716,6 +741,8 @@ func _fog_sync_context() -> void:
 		_fog_flush()
 		_fog_samples.clear()
 		_fog_paths.clear()
+		_fog_slices = 0
+		_fog_refresh = 0.0
 		_fog_lamp_cache.clear()
 		_fog_lamp_cache_timer = 0.0
 		_fog_reload()
@@ -759,18 +786,22 @@ func unregister_map_marker(icon: CanvasItem) -> void:
 func _fog_tick(delta: float) -> void:
 	_fog_refresh -= delta
 	_fog_lamp_cache_timer -= delta
-	if _fog_refresh > 0.0 and _fog_marker_targets.is_empty():
-		return
-	_fog_sync_context()
-	_fog_init_map()
+	if _fog_marker_targets.is_empty() and _fog_slices == 0:
+		if _fog_refresh > 0.0:
+			return
+		if _fog_samples.is_empty() and not _fog_dirty and not get_tree().has_group(&"map_outline"):
+			_fog_refresh = 0.16
+			return
 	var observer: Node3D = _player()
+	_fog_sync_context(observer)
+	_fog_init_map()
 	_fog_lights.clear()
 	_fog_world = null
 	if is_instance_valid(observer) and observer.is_inside_tree():
 		_fog_world = observer.get_world_3d()
 		var torch: SpotLight3D = _flashlight()
 		if is_instance_valid(torch):
-			_fog_add_light(torch)
+			_fog_add_light(torch, observer)
 		if _fog_lamp_cache_timer <= 0.0:
 			_fog_lamp_cache_timer = 1.0
 			_fog_lamp_cache.clear()
@@ -780,7 +811,7 @@ func _fog_tick(delta: float) -> void:
 						_fog_lamp_cache.append(lamp as Light3D)
 		for lamp: Light3D in _fog_lamp_cache:
 			if is_instance_valid(lamp):
-				_fog_add_light(lamp)
+				_fog_add_light(lamp, observer)
 	# A visibility callback may unregister an icon synchronously.
 	_fog_marker_ids.clear()
 	for id: int in _fog_marker_targets:
@@ -803,16 +834,26 @@ func _fog_tick(delta: float) -> void:
 				and _fog_direct_light(target.global_position, target))
 	if _fog_refresh <= 0.0:
 		_fog_refresh = 0.16
-		update_fog_of_war()
+		_fog_register_paths()
+		_fog_slices = FOG_SLICES if not _fog_samples.is_empty() and not _fog_lights.is_empty() else 0
+	# Split the former 2048-cell / 48-test burst. Use current light and
+	# observer transforms on every slice; keep marker occlusion immediate.
+	if _fog_slices > 0:
+		_fog_slices -= 1
+		var rays := 3
+		if int(SettingsManager.get_setting("graphics_tier", 1)) >= 2:
+			rays = 4 + (_fog_slices % 2)
+		_fog_scan(observer, 256, 6, rays)
+	if _fog_slices == 0 and _fog_dirty:
+		_fog_publish()
 
-func _fog_add_light(light: Light3D) -> void:
+func _fog_add_light(light: Light3D, observer: Node3D) -> void:
 	if not (light is SpotLight3D or light is OmniLight3D):
 		return
 	if (light.is_inside_tree() and light.is_visible_in_tree() and not light.light_negative
 			and light.get_world_3d() == _fog_world and light.light_energy > 0.001 and light.light_color.get_luminance() > 0.001
 			and not _fog_lights.has(light)):
 		var light_reach: float = (light as SpotLight3D).spot_range if light is SpotLight3D else (light as OmniLight3D).omni_range
-		var observer: Node3D = _player()
 		if light.global_position.distance_squared_to(observer.global_position) <= pow(light_reach + fog_observer_radius, 2.0):
 			_fog_lights.append(light)
 
@@ -869,8 +910,12 @@ func update_fog_of_war() -> void:
 	_fog_sync_context()
 	_fog_init_map()
 	var _tier: int = int(SettingsManager.get_setting("graphics_tier", 1)) if SettingsManager != null else 1
-	_fog_ray_budget = 36 if _tier >= 2 else 24
-	if get_tree().has_group(&"map_outline"):
+	_fog_register_paths()
+	_fog_scan(_player(), 2048, 48, 36 if _tier >= 2 else 24)
+	_fog_publish()
+
+func _fog_register_paths() -> void:
+	if get_tree().has_group(&"map_outline") and get_tree().get_node_count_in_group(&"map_outline") != _fog_paths.size():
 		for path_node: Node in get_tree().get_nodes_in_group(&"map_outline"):
 			var path := path_node as Path3D
 			if path == null or path.curve == null or path.get_world_3d() != _fog_world or _fog_paths.has(path.get_instance_id()):
@@ -880,15 +925,23 @@ func update_fog_of_war() -> void:
 				points[i] = path.to_global(points[i])
 			register_map_outline(points)
 			_fog_paths[path.get_instance_id()] = true
-	var observer: Node3D = _player()
+			var forget := _forget_fog_path.bind(path.get_instance_id())
+			if not path.tree_exiting.is_connected(forget):
+				path.tree_exiting.connect(forget, CONNECT_ONE_SHOT)
+
+func _forget_fog_path(id: int) -> void:
+	_fog_paths.erase(id)
+
+func _fog_scan(observer: Node3D, cells: int, test_limit: int, rays: int) -> void:
+	_fog_ray_budget = rays
 	if not _fog_samples.is_empty() and is_instance_valid(observer) and observer.is_inside_tree() and not _fog_lights.is_empty():
 		var center := fog_world_to_pixel(observer.global_position)
 		var radius := ceili(fog_observer_radius / fog_meters_per_pixel)
 		var scan := Rect2i(center - Vector2i(radius, radius), Vector2i.ONE * (2 * radius + 1))
 		scan = scan.intersection(Rect2i(0, 0, fog_resolution, fog_resolution))
-		var remaining: int = mini(scan.get_area(), 2048)
+		var remaining: int = mini(scan.get_area(), cells)
 		var tests: int = 0
-		while remaining > 0 and tests < 48 and _fog_ray_budget > 0:
+		while remaining > 0 and tests < test_limit and _fog_ray_budget > 0:
 			_fog_index = posmod(_fog_index, scan.get_area())
 			@warning_ignore("integer_division")
 			var pixel := scan.position + Vector2i(_fog_index % scan.size.x, _fog_index / scan.size.x)
@@ -904,6 +957,8 @@ func update_fog_of_war() -> void:
 				_fog_image.set_pixelv(pixel, Color.WHITE)
 				_fog_record_pixel(pixel)
 				_fog_dirty = true
+
+func _fog_publish() -> void:
 	_fog_flush()
 	if _fog_dirty:
 		fog_texture.update(_fog_image)

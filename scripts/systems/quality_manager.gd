@@ -39,7 +39,7 @@ func _on_settings_changed(key: String, value: Variant) -> void:
 		return
 	_sample_elapsed = 0.0
 	_ceiling = int(value)
-	SettingsManager.set_setting("graphics_ceiling", int(value))
+	_store_ceiling()
 	_raise_after = RAISE_AFTER
 	_low_timer = 0.0
 	_stable_timer = 0.0
@@ -84,8 +84,13 @@ func step(fps: float, delta: float) -> void:
 		_low_timer = 0.0
 		_stable_timer = 0.0
 
+func _store_ceiling() -> void:
+	# set_setting broadcasts to every settings listener, even on a no-op.
+	if int(SettingsManager.get_setting("graphics_ceiling", -1)) != _ceiling:
+		SettingsManager.set_setting("graphics_ceiling", _ceiling)
+
 func _set_tier(idx: int) -> void:
 	_adjusting_self = true
-	SettingsManager.set_setting("graphics_ceiling", _ceiling)
+	_store_ceiling()
 	SettingsManager.set_graphics_tier(idx)
 	_adjusting_self = false

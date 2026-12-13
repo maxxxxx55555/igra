@@ -97,7 +97,7 @@ func _expect(cond: bool, msg: String) -> void:
 	if not cond:
 		_failures += 1
 		_vectors[_active_vector] = false
-		printerr("WEB2_SECURITY FAIL: ", msg)
+		printerr("WEB2_SECURITY FAIL: vector=", _active_vector, " ", msg)
 
 func _on_tamper(key: StringName) -> void:
 	_tamper_events.append(key)
@@ -725,6 +725,13 @@ func _test_pending_and_owned() -> void:
 func _test_ad_recovery() -> void:
 	var bonus := BONUSES.new()
 	add_child(bonus)
+	# A removable bridge fixture is not a second boot. Both consumers share
+	# one vault: independently flooring the startup wall time on either side
+	# of a second boundary can put its watermark ahead of the live autoload.
+	bonus._wall_at_start = MapBonuses._wall_at_start
+	bonus._ticks_at_start = MapBonuses._ticks_at_start
+	bonus._trusted_at_start = MapBonuses._trusted_at_start
+	bonus._boot_count = MapBonuses._boot_count
 	var bridge := RetryingAdsBridge.new()
 	add_child(bridge)
 	bonus._bridge = bridge
@@ -760,6 +767,8 @@ func _test_ad_recovery() -> void:
 	EventBus.toast_requested.disconnect(notice)
 	bonus.free()
 	bridge.free()
+	_expect(MapBonuses.supply_wait() == 0 and not _tamper_events.has(&"clock_tamper"),
+			"ad recovery leaves the live session clock and first supply valid")
 
 
 func _test_go_live_contract() -> void:

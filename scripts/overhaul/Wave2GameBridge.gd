@@ -46,7 +46,8 @@ var _gate_player: CharacterBody3D
 var _gate_zone: Area3D
 var _map: CanvasLayer = null
 var _poll: float = 0.0
-var _lamp_poll := 0.0
+var _lamp_poll := 0.07
+var _lit: Array[SpotLight3D] = []
 var _mapped_lamps := PackedInt64Array()
 var _needs_map := false
 ## HorrorTension integration caches: one baseline per streetlight / environment,
@@ -54,14 +55,24 @@ var _needs_map := false
 var _lamp_base_energy: Dictionary = {}
 var _lamps: Array[Node] = []
 var _env_base_fog: float = -1.0
-var _tension_poll: float = 0.0
+var _tension_poll: float = 0.03
+var _enemy_speed := -1.0
+var _enemy_hearing := -1.0
+var _enemy_refresh: Array[Node] = []
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_physics_process(false)
 	_polish = POLISH.new()
 	add_child(_polish)
+	GameplayDirector.safe_zone_step = _tick_safe_zone
 	call_deferred("_wire")
+
+func _exit_tree() -> void:
+	if is_instance_valid(GameplayDirector) and GameplayDirector.safe_zone_step == _tick_safe_zone:
+		GameplayDirector.safe_zone_step = Callable()
+	if is_instance_valid(EventBus) and EventBus.enemy_spawned.is_connected(_on_enemy_spawned):
+		EventBus.enemy_spawned.disconnect(_on_enemy_spawned)
 
 func _wire() -> void:
 	# Small loose cloth is spawned after DistrictLoot, by a scene-level
@@ -90,6 +101,8 @@ func _wire() -> void:
 			flow.game_victory_reached.connect(_on_victory)
 		if not flow.safe_zone_toggled.is_connected(_on_safe_zone):
 			flow.safe_zone_toggled.connect(_on_safe_zone)
+	if not EventBus.enemy_spawned.is_connected(_on_enemy_spawned):
+		EventBus.enemy_spawned.connect(_on_enemy_spawned)
 	if not EventBus.district_entered.is_connected(_on_district_entered):
 		EventBus.district_entered.connect(_on_district_entered)
 	if not EventBus.district_stage_changed.is_connected(_on_light_stage):
@@ -120,6 +133,8 @@ func _on_district_entered(district_id: StringName) -> void:
 	if district == null or district == _root:
 		return
 	_root = district
+	_enemy_speed = -1.0
+	_enemy_refresh.clear()
 	_district_id = district_id
 	_index = maxi(0, DISTRICTS.find(district_id))
 	_gate_player = null
@@ -404,19 +419,20 @@ func _on_streetlights(_id: StringName) -> void:
 	# Deferred from a light-stage signal: the district may already be torn down.
 	if not is_inside_tree() or _map == null or not is_instance_valid(_root):
 		return
-	var ids := PackedInt64Array()
-	var lit: Array[SpotLight3D] = []
-	for lamp in _lamps:
-		if is_instance_valid(lamp) and lamp.is_inside_tree() and lamp.is_powered():
-			var spot := lamp.get_node_or_null("SpotLight") as SpotLight3D
-			if is_instance_valid(spot) and spot.is_visible_in_tree() and spot.light_energy > 0.0:
-				ids.append(spot.get_instance_id())
-				lit.append(spot)
-	if ids == _mapped_lamps:
+	_lit.clear()
+	var changed := false
+	for spot in LightLimiter.active_streetlights:
+		if not _active_lamp(spot):
+			continue
+		if _lit.size() >= _mapped_lamps.size() or _mapped_lamps[_lit.size()] != spot.get_instance_id():
+			changed = true
+		_lit.append(spot)
+	if not changed and _mapped_lamps.size() == _lit.size():
 		return
-	_mapped_lamps = ids
+	_mapped_lamps.clear()
 	_map.call("clear_lit_streetlights")
-	for spot in lit:
+	for spot in _lit:
+		_mapped_lamps.append(spot.get_instance_id())
 		var radius := tan(deg_to_rad(spot.spot_angle)) * (spot.global_position.y - _root.global_position.y)
 		_map.call("register_lit_streetlight", spot.global_position, maxf(0.0,radius))
 
@@ -486,15 +502,19 @@ func _process(delta: float) -> void:
 	var player := GameManager.player as Node3D
 	if player == null:
 		return
-	_tick_safe_zone(delta, player)
 	_tension_poll -= delta
-	if _tension_poll <= 0.0:
+	var tension_due := _tension_poll <= 0.0
+	if tension_due:
 		_tension_poll = 0.15
 		_apply_tension_to_world()
+	for i in mini(4, _enemy_refresh.size()):
+		var enemy: Variant = _enemy_refresh.pop_back()
+		if is_instance_valid(enemy) and enemy is BaseMonster:
+			_on_enemy_spawned(enemy)
 	if _map == null:
 		return
 	_lamp_poll -= delta
-	if _lamp_poll <= 0.0:
+	if _lamp_poll <= 0.0 and not tension_due:
 		_lamp_poll = 0.5
 		_on_streetlights(_district_id)
 	_poll -= delta
@@ -544,38 +564,41 @@ func _apply_tension_to_world() -> void:
 	if tension == null:
 		return
 	var flicker: float = float(tension.call("get_streetlamp_flicker_multiplier"))
-	for lamp in _lamps:
-		if not is_instance_valid(lamp) or not lamp.is_inside_tree() or not lamp.is_powered():
-			continue
-		var spot := lamp.get_node_or_null("SpotLight") as SpotLight3D
-		if not is_instance_valid(spot) or spot.light_energy <= 0.0:
+	for spot in LightLimiter.active_streetlights:
+		if not _active_lamp(spot):
 			continue
 		var key: int = spot.get_instance_id()
 		if not _lamp_base_energy.has(key):
 			_lamp_base_energy[key] = spot.light_energy
-		spot.light_energy = float(_lamp_base_energy[key]) * flicker
+		var energy := float(_lamp_base_energy[key]) * flicker
+		if not is_equal_approx(spot.light_energy, energy):
+			spot.light_energy = energy
 	var spd: float = float(tension.call("get_enemy_speed_multiplier"))
 	var hearing: float = float(tension.call("get_enemy_hearing_multiplier"))
-	# Every BaseMonster joins enemies, including subclass-specific groups.
-	# Avoid applying the same multiplier again through mobs and stalkers.
-	for node in get_tree().get_nodes_in_group(&"enemies"):
-		if node is BaseMonster and not node.is_queued_for_deletion():
-			node.tension_speed_mult = spd
-			node.tension_hearing_mult = hearing
-
-
-func _tick_safe_zone(delta: float, player: Node3D) -> void:
-	if not LightGrid.is_lit(player.global_position, 0.3):
-		# Preserve the leave signal. No guarded meter is needed outside a pool.
-		Wave2Flow.tick_safe_zone_meters(delta, false, 0.0, 0.0)
+	if spd == _enemy_speed and hearing == _enemy_hearing:
 		return
-	var charge := GameplayDirector.battery
-	var heat := GameplayDirector.warmth
-	var meters := Wave2Flow.tick_safe_zone_meters(delta, true, charge, heat)
-	if meters.x != charge:
-		GameplayDirector.battery = meters.x
-	if meters.y != heat:
-		GameplayDirector.warmth = meters.y
+	# Only a mutator/surge change needs a refresh. New pool activations
+	# receive the same values on spawn, even if the total count is stable.
+	_enemy_speed = spd
+	_enemy_hearing = hearing
+	_enemy_refresh = get_tree().get_nodes_in_group(&"enemies")
+
+func _on_enemy_spawned(enemy: Node3D) -> void:
+	if _enemy_speed >= 0.0 and enemy is BaseMonster and not enemy.is_queued_for_deletion():
+		enemy.tension_speed_mult = _enemy_speed
+		enemy.tension_hearing_mult = _enemy_hearing
+
+func _active_lamp(spot: SpotLight3D) -> bool:
+	return (is_instance_valid(_root) and is_instance_valid(spot) and spot.is_visible_in_tree()
+		and spot.light_energy > 0.0 and _root.is_ancestor_of(spot)
+		and spot.get_parent().has_method(&"is_powered") and spot.get_parent().is_powered())
+
+func _tick_safe_zone(delta: float, player: Node3D, charge: float, heat: float) -> Vector2:
+	# Called inside the survival physics step before either meter is written.
+	if not LightGrid.is_lit(player.global_position, 0.3):
+		Wave2Flow.tick_safe_zone_meters(delta, false, 0.0, 0.0)
+		return Vector2.INF  # Keep the original double precision outside pools.
+	return Wave2Flow.tick_safe_zone_meters(delta, true, charge, heat)
 
 func _make_diode_bank_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()

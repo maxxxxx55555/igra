@@ -40,6 +40,7 @@ const _LAMP_DETAILS := preload("res://scripts/world/lamp_details.gd")
 const _STORY := preload("res://scripts/world/story_props.gd")
 const _URBAN := preload("res://scripts/world/urban_set_dressing.gd")
 const FOG_CARD_M := Vector2(34.0, 27.0)
+const MOBILE_CARD_M := Vector2(28.0, 22.0)
 const FOG_Y: float = 0.35
 const FOG_BY_STAGE: Array[float] = [0.12, 0.25, 0.35, 0.45]
 const FOG_AT: Array[Vector3] = [Vector3(-14.0, 0.0, -10.0), Vector3(12.0, 0.0, 2.0), Vector3(-4.0, 0.0, 16.0)]
@@ -75,6 +76,8 @@ var _district_id: StringName = &""
 var _clear: Array[Vector2] = []
 var _pool_mat: ShaderMaterial = null
 var _fog_mat: ShaderMaterial = null
+var _fog_plane: PlaneMesh
+var _applied_tier := -1
 var _inner: float = 3.5
 var _grid: float = 16.0
 var _walk: float = 4.25
@@ -198,31 +201,34 @@ func _on_settings_changed(key: String, value: Variant) -> void:
 		_apply_graphics_tier(int(value))
 
 func _apply_graphics_tier(tier: int) -> void:
+	if _applied_tier == tier:
+		return
+	_applied_tier = tier
 	var high: bool = tier >= 2
 	if high and _fog_mat == null and FOG_DISTRICTS.has(_district_id):
 		_add_fog()
-	for node_name: String in ["Litter"]:
-		var n := get_node_or_null(node_name) as Node3D
-		if n != null:
-			n.visible = high
-	for c in get_children():
-		if c is Node3D and String(c.name).begins_with("FogCard"):
-			(c as Node3D).visible = high
+	# All three cards share a plane. Tighten overlapping footprints on
+	# High; lower tiers use depth fog and Ultra keeps its original size.
+	if high and _fog_plane != null:
+		_fog_plane.size = MOBILE_CARD_M if tier == 2 else FOG_CARD_M
+	for child in get_children():
+		if child is Node3D and (child.name == &"Litter" or String(child.name).begins_with("FogCard")
+				or String(child.name).begins_with("DressingMerged_High")):
+			(child as Node3D).visible = high
 	var lantern := get_node_or_null("RestLantern")
 	if lantern != null:
 		for sub: String in ["RestBloom", "RestPool"]:
-			var sn := lantern.get_node_or_null(sub) as Node3D
+			var sn := lantern.get_node_or_null(sub) as GeometryInstance3D
 			if sn != null:
 				sn.visible = high
+				sn.visibility_range_end = 24.0 if tier <= 2 else 0.0
+				sn.visibility_range_end_margin = 1.0 if tier <= 2 else 0.0
 	var urban := get_node_or_null("UrbanSetDressing")
 	if urban != null and urban.has_method("set_detail"):
 		urban.call("set_detail", float(clampi(tier, 0, 2)))
 	var prod := get_node_or_null("ProductionProps")
 	if prod != null and prod.has_method("set_detail"):
 		prod.call("set_detail", float(clampi(tier, 0, 2)))
-	for child in get_children():
-		if child is Node3D and String(child.name).begins_with("DressingMerged_High"):
-			(child as Node3D).visible = high
 
 ## Last of the placements, and a seeded stream of its own: adding the B9 set
 ## pieces cannot move a single prop, pickup or hiding spot that came before.
@@ -425,12 +431,11 @@ func _add_fog() -> void:
 	_fog_mat.set_shader_parameter(&"fog_color", air.darkened(0.80))
 	var stage := clampi(int(PowerGrid.get_stage(_district_id)), 0, FOG_BY_STAGE.size() - 1)
 	_fog_mat.set_shader_parameter(&"alpha", FOG_BY_STAGE[stage])
-	var card := PlaneMesh.new()
-	card.size = FOG_CARD_M
+	_fog_plane = PlaneMesh.new()
 	for i in FOG_AT.size():
 		var fog := MeshInstance3D.new()
 		fog.name = "FogCard%d" % i
-		fog.mesh = card
+		fog.mesh = _fog_plane
 		fog.material_override = _fog_mat
 		fog.position = FOG_AT[i] + Vector3(0.0, FOG_Y, 0.0)
 		fog.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -582,6 +587,9 @@ func _compact_static_dressing() -> void:
 func _merge_dressing_bucket(nodes: Array[Node], target_parent: Node, name_prefix: String) -> void:
 	if nodes.is_empty():
 		return
+	# Normalize the mobile layer-1 shadow bit before baking opaque PBR
+	# batches. No shadow pass samples it; a second mesh append is redundant.
+	var merge_base := name_prefix == "DressingMerged_Base" and int(SettingsManager.get_setting("graphics_tier", 2)) <= 2
 	var groups: Dictionary = {}
 	for node in nodes:
 		if node is MultiMeshInstance3D:
@@ -597,7 +605,7 @@ func _merge_dressing_bucket(nodes: Array[Node], target_parent: Node, name_prefix
 				if mm.mesh is ArrayMesh and (mm.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
 					continue
 				var mat: Material = mmi.material_override if mmi.material_override != null else mm.mesh.surface_get_material(s)
-				_accumulate_into_group(groups, node, mat, mmi.cast_shadow, mmi.layers, mm.mesh, s, p_xform, mm, count)
+				_accumulate_into_group(groups, node, mat, mmi.cast_shadow, mmi.layers, mm.mesh, s, p_xform, mm, count, merge_base)
 		elif node is MeshInstance3D:
 			var mi := node as MeshInstance3D
 			if mi.mesh == null:
@@ -607,7 +615,7 @@ func _merge_dressing_bucket(nodes: Array[Node], target_parent: Node, name_prefix
 				if mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
 					continue
 				var mat: Material = mi.get_active_material(s)
-				_accumulate_into_group(groups, node, mat, mi.cast_shadow, mi.layers, mi.mesh, s, p_xform, null, 1)
+				_accumulate_into_group(groups, node, mat, mi.cast_shadow, mi.layers, mi.mesh, s, p_xform, null, 1, merge_base)
 
 	var idx: int = 0
 	var consumed: Dictionary = {}
@@ -643,8 +651,11 @@ func _merge_dressing_bucket(nodes: Array[Node], target_parent: Node, name_prefix
 			n.queue_free()
 
 
-func _accumulate_into_group(groups: Dictionary, node: Node, mat: Material, cast_shadow: int, layers: int, mesh: Mesh, s: int, p_xform: Transform3D, mm: MultiMesh, count: int) -> void:
+func _accumulate_into_group(groups: Dictionary, node: Node, mat: Material, cast_shadow: int, layers: int, mesh: Mesh, s: int, p_xform: Transform3D, mm: MultiMesh, count: int, merge_base: bool) -> void:
 	var info: Dictionary = _dressing_mat_sig(mat, cast_shadow, layers)
+	if merge_base and layers == 1 and cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and info["bake_vcol"]:
+		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		info = _dressing_mat_sig(mat, cast_shadow, layers)
 	var key: String = String(info["key"])
 	var bake_vcol: bool = bool(info["bake_vcol"])
 	if not groups.has(key):

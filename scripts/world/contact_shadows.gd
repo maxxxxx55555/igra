@@ -12,6 +12,7 @@ const LIFT_M: float = 0.02
 ## The top of the street tiles: a box of street_builder.gd TILE_THICKNESS 0.1 centred on y = 0.
 const GROUND_Y: float = 0.05
 const SCAN_SEC: float = 0.5
+const SCAN_BATCH := 4
 const GLOW_SHADER: String = "res://assets/shaders/pickup_glow.gdshader"
 const GLOW_CAP: int = 6
 const GLOW_FADE_FROM_M: float = 10.0
@@ -25,7 +26,15 @@ var _top: int = 0
 var _free: Array[int] = []
 var _tracked: Array[Dictionary] = []
 var _follow_clock := 0.0
-var _scan: float = 0.0
+var _scan := SCAN_SEC / GROUPS.size()
+var _group_index := 0
+var _refresh_group := &""
+var _group_sizes: Dictionary[StringName, int] = {}
+var _pending: Array[Node] = []
+var _next := 0
+var _pickups: Array[Dictionary] = []
+var _written_at := PackedVector3Array()
+var _written_color := PackedColorArray()
 var _glow: MultiMeshInstance3D = null
 var _glow_clock: float = 0.0
 var _near_dist: PackedFloat32Array
@@ -47,6 +56,8 @@ func _ready() -> void:
 	_near_dist.resize(GLOW_CAP)
 	_near_positions.resize(GLOW_CAP)
 	_near_colors.resize(GLOW_CAP)
+	_written_at.resize(GLOW_CAP)
+	_written_color.resize(GLOW_CAP)
 	var quad := PlaneMesh.new()
 	quad.size = Vector2.ONE
 	multimesh = MultiMesh.new()
@@ -74,7 +85,11 @@ func _ready() -> void:
 	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_glow.custom_aabb = custom_aabb
 	add_child(_glow)
-	_collect()
+	# Claim existing nodes on entry so two districts cannot own one actor.
+	for group in GROUPS:
+		_group_sizes[group] = get_tree().get_node_count_in_group(group)
+		for node in get_tree().get_nodes_in_group(group):
+			_track(node as Node3D, group)
 
 ## One blob at the foot of a prop of the district (the street's own height: a prop's origin is lifted to rest on it).
 func stamp(world_position: Vector3, radius: float) -> void:
@@ -84,7 +99,12 @@ func stamp(world_position: Vector3, radius: float) -> void:
 
 func stamp_all(positions: Array[Vector3], radius: float) -> void:
 	for world_position in positions:
-		stamp(world_position, radius)
+		var index := _slot(false)
+		if index < 0:
+			break
+		_write(index, Vector3(world_position.x, GROUND_Y + LIFT_M, world_position.z), radius)
+	if multimesh.visible_instance_count != _top:
+		multimesh.visible_instance_count = _top
 
 func _exit_tree() -> void:
 	# Persistent actors must be eligible for the next district's batch.
@@ -92,21 +112,24 @@ func _exit_tree() -> void:
 		if is_instance_valid(entry["node"]):
 			entry["node"].remove_meta(&"contact_shadow")
 	_tracked.clear()
+	_pickups.clear()
+	_pending.clear()
 
 func _process(delta: float) -> void:
 	_scan -= delta
-	var refresh := _scan <= 0.0
-	if refresh:
-		_scan = SCAN_SEC
-		_collect()
 	_glow_clock -= delta
-	if _glow_clock <= 0.0:
+	if _glow_clock <= 0.0 and _scan > -GLOW_SEC:
 		_glow_clock = GLOW_SEC
 		_update_glow()
+	elif _scan <= 0.0 or not _pending.is_empty():
+		_refresh_group = GROUPS[_group_index]
+		_collect(_refresh_group)
 	_follow_clock -= delta
-	if not refresh and _follow_clock > 0.0:
+	if _follow_clock > 0.0:
 		return
 	_follow_clock = 1.0 / 30.0
+	var refresh := _refresh_group
+	_refresh_group = &""
 	for i in range(_tracked.size() - 1, -1, -1):
 		var entry: Dictionary = _tracked[i]
 		var node: Node3D = entry["node"] as Node3D if is_instance_valid(entry["node"]) else null
@@ -115,8 +138,11 @@ func _process(delta: float) -> void:
 			_free.append(int(entry["index"]))
 			if node != null:
 				node.remove_meta(&"contact_shadow")
+			_group_sizes.erase(entry["group"])
+			if entry["pickup"]:
+				_pickups.erase(entry)
 			_tracked.remove_at(i)
-		elif refresh or not entry["static"]:
+		elif not entry["static"] or refresh == entry["group"] or entry["last"] == Vector3.INF:
 			var at: Vector3 = to_local(node.global_position)
 			var height: float = maxf(GROUND_Y + LIFT_M, at.y + float(entry["lift"]))
 			if entry["pickup"]:
@@ -126,21 +152,45 @@ func _process(delta: float) -> void:
 				_write(int(entry["index"]), at, float(entry["radius"]))
 				entry["last"] = at
 
-## The things of the groups that stand on the ground and are not tracked yet, the ones that exist before this node and the ones that come later.
-func _collect() -> void:
-	for group in GROUPS:
-		for member in get_tree().get_nodes_in_group(group):
-			var node := member as Node3D
-			if node == null or node.has_meta(&"contact_shadow") or not node.is_inside_tree() or node.is_in_group(&"document"):
-				continue
-			var index: int = _slot()
-			if index < 0:
-				return
-			node.set_meta(&"contact_shadow", true)
-			var foot: Vector2 = _measure(node)
-			_tracked.append({"node": node, "radius": foot.x, "lift": foot.y, "index": index,
-				"pickup": node.is_in_group(&"pickup"), "static": group != &"monsters" and not node is RigidBody3D,
-				"last": Vector3.INF})
+# One count per slot; snapshot only changed membership. Removing a tracked
+# node invalidates its count even if a replacement arrived on the same tick.
+func _collect(group: StringName) -> void:
+	if _pending.is_empty():
+		_scan = SCAN_SEC / GROUPS.size()
+		var size := get_tree().get_node_count_in_group(group)
+		if size != _group_sizes.get(group, -1):
+			_group_sizes[group] = size
+			_pending = get_tree().get_nodes_in_group(group)
+			_next = 0
+	var end := mini(_next + SCAN_BATCH, _pending.size())
+	while _next < end:
+		var member := _pending[_next]
+		_next += 1
+		if is_instance_valid(member) and member.is_in_group(group):
+			_track(member as Node3D, group)
+	if _next >= _pending.size():
+		_pending.clear()
+		_group_index = (_group_index + 1) % GROUPS.size()
+
+func _track(node: Node3D, group: StringName) -> void:
+	if node == null or not node.is_inside_tree() or node.is_in_group(&"document"):
+		return
+	if node.has_meta(&"contact_shadow"):
+		if node.get_meta(&"contact_shadow") != get_instance_id():
+			_group_sizes.erase(group)  # Previous district still owns this actor.
+		return
+	var index := _slot()
+	if index < 0:
+		_group_sizes.erase(group)
+		return
+	node.set_meta(&"contact_shadow", get_instance_id())
+	var foot := _measure(node)
+	var entry := {"node": node, "radius": foot.x, "lift": foot.y, "index": index, "group": group,
+		"pickup": node.is_in_group(&"pickup"), "static": group != &"monsters" and not node is RigidBody3D,
+		"last": Vector3.INF}
+	_tracked.append(entry)
+	if entry["pickup"]:
+		_pickups.append(entry)
 
 ## The footprint radius of a thing and the height of its lowest point over its origin (plus the lift), from the boxes of its meshes.
 func _measure(node: Node3D) -> Vector2:
@@ -164,14 +214,15 @@ func _measure(node: Node3D) -> Vector2:
 		return Vector2(0.4, LIFT_M)
 	return Vector2(reach, LIFT_M if node.is_in_group(&"pickup") else low - node.global_position.y + LIFT_M)
 
-func _slot() -> int:
+func _slot(publish: bool = true) -> int:
 	if not _free.is_empty():
 		return _free.pop_back()
 	if _top >= CAPACITY:
 		return -1
 	var index: int = _top
 	_top = index + 1
-	multimesh.visible_instance_count = _top
+	if publish:
+		multimesh.visible_instance_count = _top
 	return index
 
 func _write(index: int, at: Vector3, radius: float) -> void:
@@ -188,7 +239,7 @@ func _update_glow() -> void:
 	var count := 0
 	if camera != null:
 		var eye := camera.global_position
-		for entry in _tracked:
+		for entry in _pickups:
 			if not is_instance_valid(entry["node"]):
 				continue
 			var node := entry["node"] as Node3D
@@ -210,12 +261,20 @@ func _update_glow() -> void:
 			_near_positions[j] = node.global_position
 			_near_colors[j] = tint
 			count = mini(count + 1, GLOW_CAP)
-	glow_strengths.clear()
+	var previous := glow_strengths.size()
+	if count != previous:
+		glow_strengths.resize(count)
 	for i in count:
 		var at := to_local(_near_positions[i])
+		at.y = GROUND_Y + LIFT_M * 1.5
 		var glow := _near_colors[i]
-		var fade := 1.0 - clampf((sqrt(_near_dist[i]) - GLOW_FADE_FROM_M) / (GLOW_FADE_TO_M - GLOW_FADE_FROM_M), 0.0, 1.0)
-		_glow.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * GLOW_SIZE_M), Vector3(at.x, GROUND_Y + LIFT_M * 1.5, at.z)))
-		_glow.multimesh.set_instance_color(i, Color(glow.r, glow.g, glow.b, glow.a * fade))
-		glow_strengths.append(glow.a * fade)
-	_glow.multimesh.visible_instance_count = count
+		glow.a *= 1.0 - clampf((sqrt(_near_dist[i]) - GLOW_FADE_FROM_M) / (GLOW_FADE_TO_M - GLOW_FADE_FROM_M), 0.0, 1.0)
+		if i >= previous or _written_at[i] != at:
+			_glow.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * GLOW_SIZE_M), at))
+			_written_at[i] = at
+		if i >= previous or _written_color[i] != glow:
+			_glow.multimesh.set_instance_color(i, glow)
+			_written_color[i] = glow
+			glow_strengths[i] = glow.a
+	if count != previous:
+		_glow.multimesh.visible_instance_count = count
