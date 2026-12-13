@@ -22,15 +22,15 @@ Last Streetlight — хоррор от первого лица. В одинна�
 
 В первых пяти районах сухо. С шестого начинаются дожди и грозы. Если капли мешают видеть дорогу, протрите объектив тряпкой из инвентаря. Загляните в открытый колодец — там могут быть припасы. А у закрытого люка остановитесь и прислушайтесь.
 
-Зажгите фонари, и на мини-карте и плане района проступят очертания улиц. Врагов и припасы придётся искать самим. Собирайте материалы и улучшайте фонарь на верстаке. Чем ближе опасность, тем сильнее меняется музыка из пяти слоёв.
+Зажгите фонари, и на мини-карте и плане района проступят очертания улиц. Врагов и припасы придётся искать самим. Собирайте материалы и улучшайте фонарь на верстаке. С приближением опасности меняется звучание пяти музыкальных слоёв.
 
-В городе вас ждут 11 типов врагов, включая Архитектора. Пройдите район на время за бронзовую, серебряную или золотую медаль. Откройте 5 концовок и вернитесь в режиме «Новая игра+». В игре 31 достижение и 58 ежедневных испытаний.
+В городе вас ждут 11 типов врагов, включая Архитектора. Проходите районы на время и зарабатывайте бронзовые, серебряные и золотые медали. Откройте 5 концовок и вернитесь в режиме «Новая игра+». В игре 31 достижение и 58 ежедневных испытаний.
 
 Игра работает без интернета. На выбор 2 языка — русский и английский. Игра шифрует сохранения и хранит их на устройстве. Раз в 12 часов на карте можно забрать припасы. На Android можно получить монеты за просмотр рекламы Google AdMob. Для этого нужен интернет. Через Google Play Billing по желанию можно купить монеты, отключить предложения рекламы или приобрести набор покровителя. Все районы и концовки доступны бесплатно.
 
 ### Что нового в v2.0.0
 
-Прежде чем наступить на люк, прислушайтесь. В одних колодцах спрятаны припасы. Из других стучат в ответ. С шестого района начинаются дожди и грозы. Протрите объектив тряпкой и найдите освещённые улицы на карте-чертеже. За скорость можно получить бронзу, серебро или золото. Забирайте припасы раз в 12 часов. На Android по желанию можно смотреть рекламу за монеты и совершать покупки через Google Play.
+Прежде чем наступить на люк, прислушайтесь. В одних колодцах спрятаны припасы. Из других стучат в ответ. С шестого района начинаются дожди и грозы. Протрите объектив тряпкой и найдите освещённые улицы на карте-чертеже. За скорость можно получить бронзу, серебро или золото. Забирайте припасы раз в 12 часов. На Android можно получить монеты за просмотр рекламы или совершить покупку через Google Play. Всё это по желанию.
 
 ### Безопасность данных Google Play / Конфиденциальность RuStore
 
@@ -52,13 +52,13 @@ Two knocks under your boots. A third. The manhole cover jumps, and your flashlig
 
 In Last Streetlight, a first-person survival horror game, 11 districts of a post-Soviet city have gone dark. Search the flats for relay parts, repair the fusebox and reach the gate. Switch off your flashlight to slip past a hunter. Switch it back on to see how close it came.
 
-The first five districts stay dry. In District 6, the storms begin. Wipe the rain off your lens with a Cleaning Rag. Look for supplies in open wells. If the cover is still in place, stop and listen.
+The first five districts stay dry. Storms begin in the sixth district. Wipe the rain off your lens with a Cleaning Rag. Look for supplies in open wells. If the cover is still in place, stop and listen.
 
 As you restore power, streets appear on both the minimap and the district blueprint. You’ll have to spot enemies and supplies yourself. Scavenge materials and upgrade your flashlight at the workbench. A 5-layer adaptive score shifts as danger draws near.
 
 Face 11 enemy types, including the Architect. Race for bronze, silver or gold, uncover 5 endings and return in New Game+. There are 31 achievements and 58 daily challenges.
 
-Play offline in either of 2 languages, English or Russian. Saves stay encrypted on your device. Collect supplies on the map every 12 hours. On Android, you can watch a Google AdMob rewarded ad online to earn coins. Optional purchases through Google Play Billing include coin packs, ad prompt removal and supporter perks. Every district and ending is available for free.
+Play offline in English or Russian. Saves stay encrypted on your device. Collect supplies on the map every 12 hours. On Android, you can earn coins by watching optional Google AdMob ads. Ads require an internet connection. Optional purchases through Google Play Billing include coin packs, ad prompt removal and supporter perks. Every district and ending is available for free.
 
 ### What's new in v2.0.0
 
