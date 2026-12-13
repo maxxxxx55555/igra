@@ -17,6 +17,7 @@ var _db: float = 0.0
 var _held_depth: float = 0.0
 var _screen_fade: Tween
 var _screen_db := 0.0
+var _screen_target := 0.0
 var _shop_open := false
 
 func _ready() -> void:
@@ -65,13 +66,19 @@ func _on_screen_closed(id: String) -> void:
 # Keep UI transitions independent of the attack and release of story cues.
 func _refresh_screen_mix() -> void:
 	var target := -4.0 if _shop_open or GameManager.is_paused() else 0.0
+	if target == _screen_target:
+		return
+	_screen_target = target
 	if _screen_fade != null and _screen_fade.is_valid():
 		_screen_fade.kill()
-	_screen_fade = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_screen_fade.tween_method(_set_screen_db, _screen_db, target, 0.45)
+	# Sine easing interpolates power with cos²/sin² weights, even on reversal.
+	_screen_fade = create_tween().set_ignore_time_scale(true)
+	_screen_fade.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_screen_fade.tween_method(_set_screen_power, db_to_linear(2.0 * _screen_db),
+		db_to_linear(2.0 * target), 1.5)
 
-func _set_screen_db(value: float) -> void:
-	_screen_db = value
+func _set_screen_power(power: float) -> void:
+	_screen_db = linear_to_db(power) * 0.5
 	_set_db(_db)
 
 func _on_pickup(id: StringName, _amount: int) -> void:
