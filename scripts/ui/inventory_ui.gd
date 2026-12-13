@@ -30,6 +30,7 @@ const WEAPONS: Array[StringName] = [&"pistol", &"rifle", &"shotgun"]
 const QUICK_TARGET := Vector2(56.0, 56.0)
 const QUICK_ICON: float = 36.0
 const QUICK_KEY_POS := Vector2(4.0, 0.0)
+const HINT_INK := Color("#8fa1a8")
 
 var _selected: int = -1
 var _filter: int = -1
@@ -236,13 +237,14 @@ func _build_footer() -> void:
 		target.add_child(icon_box)
 		strip.add_child(target)
 		_quick_targets.append(target)
-	_quick_hint = _put(KIT.label("", 13, KIT.TEXT_DIM), Rect2(448, 610, 262, 56)) as Label
-	_quick_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_vitals = _put(KIT.label("", 14, KIT.TEXT), Rect2(718, 592, 360, 72)) as Label
-	_vitals.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hints = _put(KIT.label("", 14, KIT.TEXT_DIM), Rect2(1088, 592, 136, 72)) as Label
+	# Three full-height columns leave 16 px between the strip, copy and hints.
+	_quick_hint = _put(KIT.label("", 16, HINT_INK), Rect2(448, 592, 252, 72)) as Label
+	_vitals = _put(KIT.label("", 14, KIT.TEXT), Rect2(716, 592, 310, 72)) as Label
+	_hints = _put(KIT.label("", 16, HINT_INK), Rect2(1042, 592, 182, 72)) as Label
 	_hints.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hints.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for column: Label in [_quick_hint, _vitals, _hints]:
+		column.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		column.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func _tab(handler: Callable) -> Button:
 	var tab := Button.new()
@@ -350,7 +352,7 @@ func _used_slots() -> int:
 
 ## A free slot of the pack, drawn as an empty cell, so a pack with little in it does not read as a blank panel.
 func _empty_cell() -> Panel:
-	var cell := _panel(KIT.box(ThemeProvider.COLOR_BG_PANEL, Color(KIT.EDGE_DIM, 0.12)))
+	var cell := _panel(KIT.box(ThemeProvider.COLOR_IRON, Color(KIT.EDGE_DIM, 0.34)))
 	cell.custom_minimum_size = SLOT
 	return cell
 

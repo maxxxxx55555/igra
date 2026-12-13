@@ -215,7 +215,7 @@ func _ready() -> void:
 	EventBus.player_interact_available.connect(_on_interact_available)
 	EventBus.player_interact_available.connect(_pulse_interact_button)
 	# Подсказка была вечно пустой строкой: текст в неё никто не писал.
-	EventBus.interact_prompt_changed.connect(func(text: String) -> void: prompt.text = _interact_key_hint() + text)
+	EventBus.interact_prompt_changed.connect(_set_interact_prompt)
 	EventBus.inventory_weight_changed.connect(_on_weight_changed)
 	# Badge counts froze at their _ready()-time snapshot: nothing refreshed
 	# them on pickup/use/craft even though inventory_changed fires for all
@@ -1327,6 +1327,31 @@ func _apply_text_outlines() -> void:
 			lbl.add_theme_color_override("font_outline_color", outline_col)
 			lbl.add_theme_constant_override("outline_size", 2)
 	_outline_recursive(self, outline_col)
+	_style_interact_prompt()
+
+func _style_interact_prompt() -> void:
+	# Keep the backing on the Label itself so the existing fade and hide
+	# animate the complete prompt together, including the keyboard binding.
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = Color(ThemeProvider.COLOR_BG_DARK, 0.84)
+	pill.border_color = Color(ThemeProvider.COLOR_SODIUM, 0.38)
+	pill.set_border_width_all(1)
+	pill.set_corner_radius_all(22)
+	pill.content_margin_left = 20.0
+	pill.content_margin_right = 20.0
+	pill.content_margin_top = 10.0
+	pill.content_margin_bottom = 10.0
+	prompt.add_theme_stylebox_override("normal", pill)
+	prompt.add_theme_font_size_override("font_size", 18)
+	prompt.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
+	prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _set_interact_prompt(text: String) -> void:
+	prompt.text = _interact_key_hint() + text
+	var half := ceilf(prompt.get_combined_minimum_size().x * 0.5)
+	prompt.offset_left = -half
+	prompt.offset_right = half
 
 ## Every label used to carry a font shadow next to its outline. The shadow is a
 ## second draw pass per label, and the HUD shows a dozen of them: the hard

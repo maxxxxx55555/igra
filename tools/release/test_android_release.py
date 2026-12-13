@@ -15,7 +15,7 @@ class AndroidSourceTests(TestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.templates = Path(directory.name)
-        for mock in (patch.dict(os.environ, GODOT_ANDROID_SOURCE=""),
+        for mock in (patch.object(os, "environ", dict(os.environ, GODOT_ANDROID_SOURCE="")),
                      patch.object(console, "_export_templates_dir", return_value=self.templates)):
             mock.start()
             self.addCleanup(mock.stop)

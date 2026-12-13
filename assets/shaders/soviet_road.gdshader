@@ -49,6 +49,16 @@ float vnoise(vec2 p) {
 float crack_net(vec2 p, float aa) {
 	float warp = vnoise(p * 3.8 + vec2(5.0, 19.0)) - 0.5;
 	p += vec2(warp, warp * 0.61) * 0.18;
+	// Reject unbroken pavement before the 3x3 nearest-pair search. The
+	// caller already evaluated the derivatives used for edge filtering.
+	float crack_patch = smoothstep(0.58, 0.74, vnoise(p * 0.3 + vec2(3.0, 1.0)));
+	if (crack_patch <= 0.0) {
+		return 0.0;
+	}
+	float broken = smoothstep(0.36, 0.58, vnoise(p * 3.4 + vec2(7.0, 23.0)));
+	if (broken <= 0.0) {
+		return 0.0;
+	}
 	vec2 cell = floor(p * 1.7);
 	vec2 at = fract(p * 1.7);
 	float first = 64.0;
@@ -63,8 +73,6 @@ float crack_net(vec2 p, float aa) {
 		}
 	}
 	float edge = sqrt(second) - sqrt(first);
-	float crack_patch = smoothstep(0.58, 0.74, vnoise(p * 0.3 + vec2(3.0, 1.0)));
-	float broken = smoothstep(0.36, 0.58, vnoise(p * 3.4 + vec2(7.0, 23.0)));
 	return (1.0 - smoothstep(0.0, 0.014 + aa, edge)) * crack_patch * broken / (1.0 + aa * 10.0);
 }
 

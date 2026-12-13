@@ -17,9 +17,6 @@ void fragment() {
 	float d = length((UV - 0.5) * 2.0);
 	float mask = 1.0 - smoothstep(1.0 - softness - 0.35, 1.0, d);
 	float alpha = mask * mask * strength;
-	if (alpha < 0.004) {
-		discard;
-	}
 	ALBEDO = shadow_color.rgb;
-	ALPHA = alpha;
+	ALPHA = alpha * step(0.004, alpha);
 }

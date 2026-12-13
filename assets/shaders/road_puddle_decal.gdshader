@@ -31,9 +31,6 @@ void fragment() {
 	float warp = 0.052 * sin(angle * 3.0 + phase) + 0.032 * sin(angle * 5.0 - phase);
 	float n = (value_noise(v_world_pos.xz * 5.0) - 0.5) * 0.06;
 	float alpha = (1.0 - smoothstep(0.42, 0.88, r + warp + n)) * 0.78;
-	if (alpha < 0.01) {
-		discard;
-	}
 	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.2);
 	ALBEDO = water_tint.rgb;
 	vec3 warm_sheen = vec3(0.851, 0.608, 0.220) * 0.022 * fresnel;
@@ -41,5 +38,5 @@ void fragment() {
 	ROUGHNESS = 0.20;
 	METALLIC = 0.02;
 	SPECULAR = 0.44;
-	ALPHA = alpha;
+	ALPHA = alpha * step(0.01, alpha);
 }

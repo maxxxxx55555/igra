@@ -57,8 +57,9 @@ func _ready() -> void:
 
 	_close_btn = Button.new()
 	_close_btn.text = LocalizationManager.t("ui_close")
-	_close_btn.custom_minimum_size = Vector2(120.0, 48.0)
 	CraftThemeBridge.prepare_action(_close_btn, false)
+	_close_btn.custom_minimum_size = Vector2(144.0, 48.0)
+	_close_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_close_btn.pressed.connect(_close)
 	header.add_child(_close_btn)
 
@@ -158,7 +159,8 @@ func _show_tab(index: int) -> void:
 func _fit_pages() -> void:
 	for id: StringName in _pages:
 		var page: Control = _pages[id]
-		var margin: float = 0.0 if id == &"journal" else maxf((_content.size.x - 1080.0) * 0.5, 0.0)
+		var full_width := id == &"journal" or id == &"achievements"
+		var margin: float = 0.0 if full_width else maxf((_content.size.x - 1080.0) * 0.5, 0.0)
 		page.offset_left = margin
 		page.offset_right = -margin
 

@@ -317,7 +317,7 @@ func _grain_shader() -> Shader:
 func _build_vignette() -> void:
 	_vignette = ColorRect.new()
 	_vignette.name = "VignetteOverlay"
-	_vignette.color = Color(0.047, 0.062, 0.086, 0.55)
+	_vignette.color = Color(0.024, 0.059, 0.075, 0.46)
 	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_vignette)
@@ -325,16 +325,21 @@ func _build_vignette() -> void:
 	mat.shader = _vignette_shader()
 	_vignette.material = mat
 
-## Виньетка уходит в #0c1016 (bg-deep, цвет ColorRect по умолчанию), а не в чистый
-## чёрный — канон GDD §11.2. RGB берётся из COLOR, чтобы S03 мог тонировать край в ember.
+## A rounded rectangle in normalized screen space, not an aspect-dependent
+## circle. Keep the mid-field clear and reserve the deep fade for the rim.
 func _vignette_shader() -> Shader:
 	var s := Shader.new()
+	# Single-line concat keeps gdparse 4.5.0 happy while keeping shader identical.
 	s.code = "shader_type canvas_item;\n" \
-		+ "void fragment(){\n" \
-		+ "  vec2 d = (UV - 0.5) * vec2(1.7, 1.0);\n" \
-		+ "  float v = smoothstep(0.3, 1.0, length(d));\n" \
-		+ "  COLOR = vec4(COLOR.rgb, COLOR.a * v);\n" \
-		+ "}"
+		+ "void fragment() {\n" \
+		+ "\tvec2 p = abs(UV * 2.0 - 1.0);\n" \
+		+ "\tvec2 p2 = p * p;\n" \
+		+ "\tfloat rim = dot(p2, p2);\n" \
+		+ "\tfloat shoulder = smoothstep(0.12, 1.10, rim);\n" \
+		+ "\tfloat edge = smoothstep(0.48, 1.03, rim);\n" \
+		+ "\tCOLOR.rgb *= mix(0.22, 1.0, smoothstep(0.03, 0.38, COLOR.r));\n" \
+		+ "\tCOLOR.a *= 0.55 * shoulder + 0.45 * edge;\n" \
+		+ "}\n"
 	return s
 
 func set_grain_intensity(v: float) -> void:

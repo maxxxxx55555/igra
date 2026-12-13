@@ -16,12 +16,8 @@ void vertex() {
 
 void fragment() {
 	float field = texture(puddle_mask, rain_uv).r;
-	// The transparent overlay has no depth writes. Kill dry texels
-	// before spatial lighting, including the flashlight's shadow lookup.
+	// The first smoothstep endpoint already yields zero opacity on dry texels.
 	float coverage = field + wetness * 0.38;
-	if (coverage <= 0.67) {
-		discard;
-	}
 	float pool = smoothstep(0.67, 0.84, coverage);
 	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	// A broad, cool sky lobe with a narrower warm reflection at grazing

@@ -4,7 +4,7 @@ extends RefCounted
 
 # One palette (owner canon 2026-10-29): inventory, shop, menus and HUD read these tokens; InvKit takes them too.
 const COLOR_BG_DARK   := Color("#070a0f")   # bg-deep (owner canon 2026-10-29, docs/STYLE_GUIDE.md section 8)
-const COLOR_BG_PANEL  := Color("#0c1016")   # panel
+const COLOR_BG_PANEL  := Color("#060f13")   # panel
 const COLOR_BG_PANEL2 := Color("#18202a")   # panel-hover (чуть светлее)
 const COLOR_BORDER    := Color("#26313e")   # cold steel frame; brass is reserved for active edges
 const COLOR_AMBER     := Color("#f0c46c")   # brass — акцент, активное

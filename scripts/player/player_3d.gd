@@ -18,12 +18,14 @@ enum State { IDLE, WALK, RUN, STEALTH, CROUCH }
 @export var mouse_sens: float = 0.003
 @export var fps_eye_height: float = 1.7
 
-## Anti-slop night beam: warm tungsten key, a 54 deg cone and a 26 m reach.
-## The scene's authored colour/angle/range are overridden here so the look is
-## owned by code and survives every respawn/upgrade reapply.
+## One real spot and shadow map. Normal visibility follows its soft footprint;
+## UV and overdrive use only the original, upgradeable core.
 const FLASHLIGHT_COLOR: Color = Color(1.0, 0.886, 0.69, 1.0)  # warm tungsten #ffe2b0 core
 const PATRON_FLASHLIGHT_COLOR: Color = Color("#f0c46c")
 const FLASHLIGHT_ANGLE: float = 38.0
+const FLASHLIGHT_FOCUS_SCALE: float = 0.58
+const FLASHLIGHT_SPILL_DEG: float = 18.0
+const FLASHLIGHT_MAX_ANGLE: float = 88.0  # 38 + five 10-degree upgrades
 const FLASHLIGHT_RANGE: float = 28.0
 
 var current_state: State = State.IDLE
@@ -48,6 +50,7 @@ var _collision_guard: AntiTunnelCollisionGuard = null
 var look_dir: Vector3 = Vector3.FORWARD
 var _beam_ramp: float = 1.0
 var _normal_beam_angle: float = FLASHLIGHT_ANGLE
+var _beam_core_angle: float = FLASHLIGHT_ANGLE
 var flashlight_enabled: bool = true
 var gameplay_active: bool = false
 var noise_level: float = 0.0
@@ -342,6 +345,8 @@ func _ready() -> void:
 		add_child(_collision_guard)
 
 	ShadowAndRestorationRig.configure_mobile_shadows(flashlight, null)
+	_beam_core_angle = _normal_beam_angle
+	refresh_flashlight_optics()
 	_update_flashlight_shadows("shadows", SettingsManager.get_setting("shadows", 2))
 	EventBus.settings_changed.connect(_update_flashlight_shadows)
 	dust.emitting = enable_dust
@@ -925,7 +930,11 @@ func _physics_process(delta: float) -> void:
 	# the last frames of its fade (or reveal unlit cells on the map).
 	_beam_ramp = move_toward(_beam_ramp, 1.0 if flashlight_enabled else 0.0, delta * 14.0)
 	flashlight.visible = _beam_ramp > 0.0 and (flashlight_enabled or flashlight.visible)
-	flashlight.spot_angle = lerpf(flashlight.spot_angle, _normal_beam_angle * (0.58 if is_beam_focused() else 1.0), 1.0 - exp(-22.0 * delta))
+	var beam_target := _normal_beam_angle * (FLASHLIGHT_FOCUS_SCALE if is_beam_focused() else 1.0)
+	if not is_equal_approx(_beam_core_angle, beam_target):
+		var angle := lerpf(_beam_core_angle, beam_target, 1.0 - exp(-22.0 * delta))
+		_beam_core_angle = beam_target if is_equal_approx(angle, beam_target) else angle
+		refresh_flashlight_optics()
 	_update_flashlight_near_field(delta)
 	_update_low_battery_flicker()
 	# Конус — вид от третьего лица; из глаз он превращается в засвет во весь экран.
@@ -1021,6 +1030,18 @@ func _has_headroom() -> bool:
 	_headroom_ray.from = global_position + Vector3.UP * crouched_top
 	_headroom_ray.to = global_position + Vector3.UP * (STAND_CAPSULE_HEIGHT * 0.5 + STAND_CLEARANCE)
 	return get_world_3d().direct_space_state.intersect_ray(_headroom_ray).is_empty()
+
+## Reapply on mode/angle changes only. During focus, fade the spill
+## continuously with the same easing as the core instead of snapping.
+func refresh_flashlight_optics() -> void:
+	var focus := _normal_beam_angle * FLASHLIGHT_FOCUS_SCALE
+	var spread := 0.0 if _uv_on else smoothstep(focus, _normal_beam_angle, _beam_core_angle)
+	# Compress the remaining margin as the core is upgraded. Every rank
+	# remains visibly wider without crossing the spot shadow projection limit.
+	var margin := clampf((FLASHLIGHT_MAX_ANGLE - _normal_beam_angle) / (FLASHLIGHT_MAX_ANGLE - FLASHLIGHT_ANGLE), 0.0, 1.0)
+	flashlight.spot_angle = _beam_core_angle + FLASHLIGHT_SPILL_DEG * margin * spread
+	flashlight.spot_angle_attenuation = lerpf(0.82, 1.8, spread)
+
 
 func is_beam_focused() -> bool:
 	return flashlight_enabled and HorrorTension.get_flashlight_beam_multiplier() > 1.0
@@ -1417,6 +1438,7 @@ func _set_uv(on: bool) -> void:
 	if on == _uv_on:
 		return
 	_uv_on = on
+	refresh_flashlight_optics()
 	if on:
 		_flashlight_color = flashlight.light_color
 	flashlight.light_color = UV_LIGHT_COLOR if on else _flashlight_color
@@ -1431,7 +1453,7 @@ func _tick_uv(delta: float) -> void:
 	if _uv_tick > 0.0:
 		return
 	_uv_tick = UV_TICK_SEC
-	for m in _monsters_in_cone(UV_RANGE, cos(deg_to_rad(flashlight.spot_angle))):
+	for m in _monsters_in_cone(UV_RANGE, cos(deg_to_rad(_beam_core_angle))):
 		if m.has_method("take_damage"):
 			m.call("take_damage", UV_DPS * UV_TICK_SEC, global_position, EnemyRosterData.DamageType.ELECTRIC)
 
@@ -1848,7 +1870,8 @@ func apply_flashlight_upgrades(levels: Dictionary) -> void:
 	var bat_bonus: float = fl_up.get_bonus("battery")
 	_upgrade_range_bonus = fl_up.get_bonus("range")
 	_normal_beam_angle = FLASHLIGHT_ANGLE + a_bonus
-	flashlight.spot_angle = _normal_beam_angle
+	_beam_core_angle = _normal_beam_angle
+	refresh_flashlight_optics()
 	_flashlight_battery_bonus = bat_bonus
 	_flashlight_drain_cut = s_bonus
 	_flashlight_stability_maxed = fl_up.get_level("stability") >= fl_up.get_max_level()

@@ -12,7 +12,9 @@ const _TUNGSTEN_COLOR := Color(1.0, 0.886, 0.690, 1.0)  # #ffe2b0
 const _UV_COLOR := Color(0.62, 0.56, 0.82, 1.0)
 const _MAX_SAFE_DT: float = 0.05
 const _TWILIGHT_SPOT_RANGE_M: float = 22.0
-const _TWILIGHT_SPOT_ANGLE_DEG: float = 38.0
+const _DUST_ORIGIN := Vector3(0.0, 0.0, -0.141)
+const _DUST_LENGTH := 3.25
+const _DUST_STRENGTH := 0.024
 
 var _player: Node3D = null
 var _cam: Camera3D = null
@@ -271,9 +273,9 @@ func _build_torch() -> void:
 	var cone_st := SurfaceTool.new()
 	cone_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var c_segs: int = 24
-	var c_len: float = 3.25
 	var r_near: float = 0.030
-	var r_far: float = 0.88
+	var r_far: float = 0.60
+	var slope := (r_far - r_near) / _DUST_LENGTH
 	for s in range(c_segs):
 		var u0: float = float(s) / float(c_segs)
 		var u1: float = float(s + 1) / float(c_segs)
@@ -283,12 +285,12 @@ func _build_torch() -> void:
 		var y0: float = sin(a0)
 		var x1: float = cos(a1)
 		var y1: float = sin(a1)
-		var p00 := Vector3(x0 * r_near, y0 * r_near, -0.141)
-		var p10 := Vector3(x1 * r_near, y1 * r_near, -0.141)
-		var p11 := Vector3(x1 * r_far, y1 * r_far, -0.141 - c_len)
-		var p01 := Vector3(x0 * r_far, y0 * r_far, -0.141 - c_len)
-		var n0 := Vector3(x0, y0, 0.25).normalized()
-		var n1 := Vector3(x1, y1, 0.25).normalized()
+		var p00 := Vector3(x0 * r_near, y0 * r_near, 0.0)
+		var p10 := Vector3(x1 * r_near, y1 * r_near, 0.0)
+		var p11 := Vector3(x1 * r_far, y1 * r_far, -_DUST_LENGTH)
+		var p01 := Vector3(x0 * r_far, y0 * r_far, -_DUST_LENGTH)
+		var n0 := Vector3(x0, y0, slope).normalized()
+		var n1 := Vector3(x1, y1, slope).normalized()
 		cone_st.set_normal(n0); cone_st.set_uv(Vector2(u0, 0.0)); cone_st.add_vertex(p00)
 		cone_st.set_normal(n1); cone_st.set_uv(Vector2(u1, 0.0)); cone_st.add_vertex(p10)
 		cone_st.set_normal(n1); cone_st.set_uv(Vector2(u1, 1.0)); cone_st.add_vertex(p11)
@@ -299,13 +301,14 @@ func _build_torch() -> void:
 	_cone_mat = ShaderMaterial.new()
 	_cone_mat.shader = _CONE_SHADER
 	_cone_mat.set_shader_parameter("beam_color", _TUNGSTEN_COLOR)
-	_cone_mat.set_shader_parameter("intensity", 0.44)
+	_cone_mat.set_shader_parameter("intensity", _DUST_STRENGTH)
 	_cone_mat.set_shader_parameter("axial_pow", 1.55)
 	_cone_mat.set_shader_parameter("edge_soft", 0.88)
 	_cone_mat.set_shader_parameter("flicker", 0.025)
 
 	_cone_mesh = MeshInstance3D.new()
 	_cone_mesh.name = "BeamCone"
+	_cone_mesh.position = _DUST_ORIGIN
 	_cone_mesh.mesh = cone_st.commit()
 	_cone_mesh.material_override = _cone_mat
 	_cone_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -449,6 +452,13 @@ func _process(delta: float) -> void:
 			deg_to_rad(-4.5) + lag_euler.z * 0.35
 		)
 
+		# Pivot at the moving lens, not the wrist. Converge on the camera ray
+		# even while the housing lags on a swipe or pulls back from a wall.
+		if _cone_mesh != null and _torch_node.visible:
+			var aim := Vector3(0.0, 0.0, base_z - _DUST_LENGTH)
+			var local_aim := _torch_node.transform.inverse() * aim
+			_cone_mesh.basis = Basis.looking_at(local_aim - _DUST_ORIGIN)
+
 		# Warm toggle ramp + <18% battery flicker
 		var ramp_rate: float = 10.0 if fl_on else 18.0
 		_beam_ramp = lerpf(_beam_ramp, 1.0 if fl_on else 0.0, 1.0 - exp(-delta * ramp_rate))
@@ -486,7 +496,7 @@ func _process(delta: float) -> void:
 			if _cone_mat != null and _cone_mesh != null:
 				_cone_mesh.visible = eff_beam > 0.015
 				_cone_mat.set_shader_parameter("beam_color", core_col)
-				_cone_mat.set_shader_parameter("intensity", 0.34 * eff_beam)
+				_cone_mat.set_shader_parameter("intensity", _DUST_STRENGTH * eff_beam)
 		if _beam_ramp != _rendered_ramp:
 			_rendered_ramp = _beam_ramp
 			_apply_viewmodel_brightness(clampf(_beam_ramp, 0.0, 1.0))
@@ -521,13 +531,13 @@ func _sync_flashlight_optics() -> void:
 		_player.call("refresh_shop_flashlight_upgrades")
 	else:
 		fl.light_energy = 56.0
-	var a_bonus: float = 0.0
-	var fl_up := get_tree().root.get_node_or_null("FlashlightUpgradeManager")
-	if fl_up != null and fl_up.has_method("get_bonus"):
-		a_bonus = float(fl_up.call("get_bonus", "angle"))
-	fl.spot_angle = _TWILIGHT_SPOT_ANGLE_DEG + a_bonus
 	fl.spot_attenuation = 0.44
-	fl.spot_angle_attenuation = 0.82
+	# Do not overwrite the player-owned focus, upgrade or UV cone on reparent.
+	if _player.has_method("refresh_flashlight_optics"):
+		_player.call("refresh_flashlight_optics")
+	else:
+		fl.spot_angle = 56.0
+		fl.spot_angle_attenuation = 1.8
 	if not _player.has_method("refresh_shop_flashlight_upgrades") and not bool(_player.get("_uv_on")):
 		fl.light_color = _TUNGSTEN_COLOR
 		_player.set("_flashlight_color", _TUNGSTEN_COLOR)

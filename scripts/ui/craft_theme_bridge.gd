@@ -301,6 +301,38 @@ static func prepare_action(button: Button, primary: bool = false) -> void:
 		button.theme_type_variation = &"PrimaryAction"
 
 
+## Reserve space inside the scrollable area, not inside the thumb's hit box.
+static func rail_list(scroll: ScrollContainer) -> VBoxContainer:
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var gutter := MarginContainer.new()
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", 18)
+	scroll.add_child(gutter)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", 8)
+	gutter.add_child(rows)
+	return rows
+
+
+## The badge is a readout, not a button. Tint the type, hairline and wash
+## together with self_modulate without rebuilding the style on every update.
+static func status_pill(min_width: float) -> Label:
+	var pill := Label.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_END
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pill.custom_minimum_size = Vector2(min_width, 30)
+	pill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pill.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pill.add_theme_font_size_override("font_size", 15)
+	pill.add_theme_color_override("font_color", Color.WHITE)
+	pill.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+	pill.add_theme_stylebox_override("normal", _flat(Color(Color.WHITE, 0.08),
+		Color(Color.WHITE, 0.38), 1, 1, 1, 1, 15, 12.0, 4.0))
+	return pill
+
+
 static func prepare_editorial(button: Button, primary: bool = false) -> void:
 	button.custom_minimum_size.y = 48.0
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT

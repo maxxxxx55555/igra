@@ -161,6 +161,8 @@ class JudgeTests(unittest.TestCase):
 
     def test_proof_preserves_a_large_output_tail_and_failure_exit(self):
         bash = shutil.which("bash")
+        if os.name == "nt":
+            bash = str(Path(shutil.which("git")).parents[1] / "bin/bash.exe")
         if not bash:
             self.skipTest("Bash is needed for the proof wrapper")
         with tempfile.TemporaryDirectory() as directory:
@@ -279,11 +281,11 @@ class BootstrapTests(unittest.TestCase):
         # bundle verification, checkout, lease protection and remote verification are real.
         git_wrapper = f'''#!{sys.executable}
 import os,subprocess,sys
-args=[a.replace('https://github.com/fixture/igra.git',{'file://' + str(self.remote)!r}).replace('https://github.com/maxxxxx55555/igra.git',{str(self.source)!r}) for a in sys.argv[1:]]
+args=[a.replace('https://github.com/fixture/igra.git',{self.remote.as_uri()!r}).replace('https://github.com/maxxxxx55555/igra.git',{str(self.source)!r}) for a in sys.argv[1:]]
 if os.environ.get('FIXTURE_RACE')=='1' and 'push' in args:
  subprocess.run([{self.real_git!r},'--git-dir',{str(self.remote)!r},'update-ref','refs/heads/release/test',{self.base!r}],check=True)
 if os.environ.get('FIXTURE_VERIFY_FAIL')=='1' and 'ls-remote' in args and 'origin' in args: sys.exit(0)
-os.execv({self.real_git!r},[{self.real_git!r},*args])
+sys.exit(subprocess.call([{self.real_git!r}, *args]))
 '''
         gh_wrapper = f'''#!{sys.executable}
 import json,os,sys,pathlib
@@ -297,7 +299,10 @@ sys.exit(19)
         for name, code in (("git", git_wrapper), ("gh", gh_wrapper)):
             path = self.bin / name
             path.write_text(code)
-            path.chmod(0o755)
+            if os.name == "nt":
+                path.with_suffix(".cmd").write_text(f'@echo off\n"{sys.executable}" "%~dp0{name}" %*\n')
+            else:
+                path.chmod(0o755)
         self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"])
 
     def git(self, *args):

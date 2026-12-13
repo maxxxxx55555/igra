@@ -71,7 +71,10 @@ func _ready() -> void:
 	frame.add_child(body)
 	var heading := _row(body)
 	var title := _label(heading, "WORKBENCH_TITLE")
-	_button(heading, "ui_close", UIManager.close.bind(&"workbench"))
+	var close := _button(heading, "ui_close", UIManager.close.bind(&"workbench"))
+	close.autowrap_mode = TextServer.AUTOWRAP_OFF
+	close.custom_minimum_size = Vector2(144, 48)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var tabs := _row(body)
 	var group := ButtonGroup.new()
 	for key: String in ["WORKBENCH_CRAFT", "WORKBENCH_SALVAGE"]:
@@ -121,14 +124,9 @@ func _list(parent: Control, panel_name: String) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
 	scroll.name = panel_name
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	parent.add_child(scroll)
-	var items := VBoxContainer.new()
-	items.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	items.add_theme_constant_override("separation", 8)
-	scroll.add_child(items)
-	return items
+	return CraftThemeBridge.rail_list(scroll)
 
 
 func _details(parent: Control) -> VBoxContainer:
@@ -175,12 +173,12 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 		labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		labels.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		labels.offset_left = 18.0
-		labels.offset_right = -18.0
+		labels.offset_right = -20.0
 		_label(labels, RECIPES[i]["name_key"]).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		row.custom_minimum_size.y = 60
-		var status := _label(labels, "")
+		row.custom_minimum_size.y = 56
+		var status := CraftThemeBridge.status_pill(68.0)
 		status.name = "Status"
-		status.size_flags_horizontal = Control.SIZE_SHRINK_END
+		labels.add_child(status)
 		_recipe_btns.append(row)
 	var details := _details(_craft_panel)
 	_detail_title = _label(details, "")
@@ -287,11 +285,24 @@ func _refresh_list() -> void:
 		var row = _recipe_btns[i]
 		if not is_instance_valid(row): continue
 		row.visible = Logic.is_available(RECIPES[i])
-		var stlbl := row.find_child("Status", true, false) as Label
-		if stlbl:
-			var can := _can_craft_recipe(i)
-			stlbl.text = tr("WORKBENCH_CRAFTABLE") if can else "--"
-			stlbl.add_theme_color_override("font_color", STAMINA if can else EMBER)
+		if not row.visible:
+			continue
+		var status := row.find_child("Status", true, false) as Label
+		if Logic.is_done(RECIPES[i]):
+			status.text = tr("QUEST_STATUS_DONE")
+			status.self_modulate = ThemeProvider.COLOR_AMBER
+		elif _can_craft_recipe(i):
+			status.text = tr("WORKBENCH_CRAFTABLE")
+			status.self_modulate = STAMINA.lightened(0.42)
+		else:
+			# Count satisfied ingredient lines for one unit, not loose items.
+			var fulfilled := 0
+			var parts: Array = RECIPES[i]["components"]
+			for part: Array in parts:
+				if InventoryManager.count_of(StringName(part[0])) >= int(part[1]):
+					fulfilled += 1
+			status.text = "%d / %d" % [fulfilled, parts.size()]
+			status.self_modulate = ThemeProvider.COLOR_TEXT_DIM.lightened(0.20)
 
 func _build_salvage_panel(body: VBoxContainer) -> void:
 	_salvage_panel = _row(body)

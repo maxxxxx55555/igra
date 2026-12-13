@@ -6,7 +6,7 @@ shader_type spatial;
 render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 uniform vec4 beam_color : source_color = vec4(1.0, 0.886, 0.690, 1.0); // #ffe2b0
-uniform float intensity : hint_range(0.0, 4.0) = 0.44;
+uniform float intensity : hint_range(0.0, 4.0) = 0.024;
 uniform float axial_pow : hint_range(0.25, 8.0) = 1.55;
 uniform float edge_soft : hint_range(0.0, 1.0) = 0.88;
 uniform float mist_motion : hint_range(0.0, 1.0) = 1.0;
@@ -23,13 +23,13 @@ void vertex() {
 }
 
 void fragment() {
-	float near_in = smoothstep(0.0, 0.05, UV.y);
-	float far_out = 1.0 - smoothstep(0.68, 1.0, UV.y);
-	float axial = pow(clamp(1.0 - UV.y, 0.0, 1.0), min(axial_pow, 1.35)) * near_in * far_out;
-	float edge = smoothstep(0.14, 0.86, abs(dot(NORMAL, VIEW)));
+	float near_in = smoothstep(0.0, 0.13, UV.y);
+	float far_out = 1.0 - smoothstep(0.32, 0.94, UV.y);
+	float axial = pow(clamp(1.0 - UV.y, 0.0, 1.0), axial_pow) * near_in * far_out;
+	float edge = smoothstep(0.04, 0.76, abs(dot(NORMAL, VIEW)));
 	float fresnel = edge * mix(1.0, sqrt(edge), edge_soft);
 	float mist = 0.92 + v_mist * sin(UV.y * 7.5 - TIME * 0.7);
-	float a = clamp(axial * fresnel * mist * v_strength, 0.0, 0.11);
+	float a = clamp(axial * fresnel * mist * v_strength, 0.0, 0.012);
 	ALBEDO = beam_color.rgb;
 	ALPHA = a;
 }

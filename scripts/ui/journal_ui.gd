@@ -149,7 +149,7 @@ func _build() -> void:
 	paper.content_margin_left = 24.0
 	paper.content_margin_right = 24.0
 	paper.content_margin_top = 22.0
-	paper.content_margin_bottom = 22.0
+	paper.content_margin_bottom = 27.0
 	reading.add_theme_stylebox_override("panel", paper)
 	reading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reading.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -168,15 +168,23 @@ func _build() -> void:
 
 	CraftThemeBridge.add_rule(copy)
 
+	# Reserve the available space, then fit a whole number of lines inside
+	# it. The title can wrap, and the Codex navigation can take a second row.
+	var page := Control.new()
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	copy.add_child(page)
 	_reader_text = RichTextLabel.new()
-	_reader_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_reader_text.scroll_active = true
+	_reader_text.scroll_following = false
 	_reader_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_reader_text.add_theme_constant_override("line_separation", 5)
 	_reader_text.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	_reader_text.add_theme_font_size_override("normal_font_size", 20)
 	_reader_text.add_theme_color_override("default_color", READER_TEXT)
-	copy.add_child(_reader_text)
+	page.add_child(_reader_text)
+	_reader_text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page.resized.connect(_fit_reader, CONNECT_DEFERRED)
 
 	if not embedded:
 		var close := Button.new()
@@ -184,6 +192,16 @@ func _build() -> void:
 		CraftThemeBridge.prepare_action(close, false)
 		close.pressed.connect(func() -> void: UIManager.close(&"journal"))
 		root.add_child(close)
+
+
+func _fit_reader() -> void:
+	# Plain, single-font text: Godot includes the themed line separation
+	# in the measured pitch. Snap both the viewport and the scroll stride.
+	var pitch := _reader_text.get_line_height(0)
+	if pitch > 0:
+		var available := _reader_text.get_parent_control().size.y
+		_reader_text.offset_bottom = -fmod(available, pitch)
+		_reader_text.get_v_scroll_bar().step = pitch
 
 
 func _refresh() -> void:

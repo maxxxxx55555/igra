@@ -40,7 +40,7 @@ As you restore power, streets appear on both the minimap and the district bluepr
 
 Face 11 enemy types, including the Architect. Race for bronze, silver or gold, uncover 5 endings and return in New Game+. There are 31 achievements and 58 daily challenges.
 
-Play offline in English or Russian. Saves stay encrypted on your device. Collect supplies on the map every 12 hours. On Android, you can earn coins by watching optional Google AdMob ads. Ads require an internet connection. Optional purchases through Google Play Billing include coin packs, ad prompt removal and supporter perks. Every district and ending is available for free.
+Play offline in 2 fully localized languages: English and Russian. Saves stay encrypted on your device. Collect supplies on the map every 12 hours. On Android, you can earn coins by watching optional Google AdMob ads. Ads require an internet connection. Optional purchases through Google Play Billing include coin packs, ad prompt removal and supporter perks. Every district and ending is available for free.
 ```
 
 ### RU

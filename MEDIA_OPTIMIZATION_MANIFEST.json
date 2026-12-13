@@ -25,7 +25,7 @@
     "audio_refs_updated_files": 0,
     "textures_total": 684,
     "textures_failed": 0,
-    "total_media_mb": 26.87
+    "total_media_mb": 26.93
   },
   "audio": [
     {
@@ -864,17 +864,17 @@
     {
       "file": "assets/audio/craft/sfx_death_cue.ogg",
       "type": "sfx",
-      "before_kb": 25.8,
-      "after_kb": 25.8,
+      "before_kb": 30.6,
+      "after_kb": 30.6,
       "metrics": {
         "ok": true,
         "lufs": -17.0,
-        "true_peak_dbtp": -3.2,
-        "sample_peak_dbfs": -3.17,
-        "dc_offset": 5.2e-05,
-        "seam_delta": 0.0
+        "true_peak_dbtp": -2.9,
+        "sample_peak_dbfs": -2.88,
+        "dc_offset": 3e-05,
+        "seam_delta": 0.0001
       },
-      "sha256": "317c4068d01ab4267afa892e4323a7c1d590d9862873efd0e41d4fa360a5481e",
+      "sha256": "55572cc3da7f20fe207a5a8f348d19e981411b61e2a416c36b7e852db097a008",
       "pass": true,
       "errors": []
     },
@@ -932,17 +932,17 @@
     {
       "file": "assets/audio/ending_music/ending_dark_full.ogg",
       "type": "music",
-      "before_kb": 177.7,
-      "after_kb": 177.7,
+      "before_kb": 226.7,
+      "after_kb": 226.7,
       "metrics": {
         "ok": true,
         "lufs": -19.0,
-        "true_peak_dbtp": -5.2,
-        "sample_peak_dbfs": -5.17,
-        "dc_offset": 4e-06,
-        "seam_delta": 0.0002
+        "true_peak_dbtp": -5.1,
+        "sample_peak_dbfs": -5.08,
+        "dc_offset": 2e-06,
+        "seam_delta": 0.0003
       },
-      "sha256": "d81a8369e30831ffc3da758c79f5a15775f776d0ea01623ae7526ab83dc5f992",
+      "sha256": "004b28d5f6b4b9bcdc973b0939e85de3fd16e73b3e38754cb0f2e5c79182d107",
       "pass": true,
       "errors": []
     },
@@ -983,17 +983,17 @@
     {
       "file": "assets/audio/jingles/ending_dark_sting.ogg",
       "type": "sfx",
-      "before_kb": 39.0,
-      "after_kb": 39.0,
+      "before_kb": 49.0,
+      "after_kb": 49.0,
       "metrics": {
         "ok": true,
         "lufs": -19.1,
-        "true_peak_dbtp": -3.0,
-        "sample_peak_dbfs": -3.0,
-        "dc_offset": 0.000153,
-        "seam_delta": 0.0023
+        "true_peak_dbtp": -2.8,
+        "sample_peak_dbfs": -2.75,
+        "dc_offset": 0.000169,
+        "seam_delta": 0.0026
       },
-      "sha256": "c5fe3eb324b7a4d81924549b418ac9606add7a8de8a04ec0b3eaf7e7c279a71d",
+      "sha256": "45f144716f26c38eff57fd9c629aca46f48e75cb5730c96ab67f3a0ec9f088ce",
       "pass": true,
       "errors": []
     },
@@ -1238,17 +1238,17 @@
     {
       "file": "assets/audio/music/cue_death.ogg",
       "type": "music",
-      "before_kb": 29.7,
-      "after_kb": 29.7,
+      "before_kb": 34.5,
+      "after_kb": 34.5,
       "metrics": {
         "ok": true,
         "lufs": -19.0,
-        "true_peak_dbtp": -6.6,
-        "sample_peak_dbfs": -6.62,
-        "dc_offset": 0.000145,
+        "true_peak_dbtp": -6.8,
+        "sample_peak_dbfs": -6.76,
+        "dc_offset": 0.000177,
         "seam_delta": 0.0
       },
-      "sha256": "581690b74cd828ee8ec2cc5df3c5344c0daa4c80fd4fdf5d098cd140dfefa416",
+      "sha256": "25f3bdc4c495cc9e26c546a7637153a508805e1c9d27c24ce157c674c3398b20",
       "pass": true,
       "errors": []
     },

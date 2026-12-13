@@ -9,7 +9,7 @@ extends Node
 
 @export var ambient_energy_default: float = 0.040  # = AMBIENT_DARK until the stage applies
 @export var moon_energy_default: float = 0.022  # = MOON_DARK
-@export var moon_rotation_deg: Vector3 = Vector3(-55.0, -35.0, 0.0)
+@export var moon_rotation_deg: Vector3 = Vector3(-31.0, -157.0, 0.0)
 @export var fog_density: float = 0.012
 @export var glow_intensity: float = 0.08
 
@@ -26,7 +26,7 @@ const MOON_DARK: float = 0.022
 const MOON_LIT: float = 0.25
 const MOON_FULL: float = 0.55
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [0.040, 0.044, 0.09, 0.14]
-const TWILIGHT_FOG_SKY_AFFECT: float = 0.14
+const TWILIGHT_FOG_SKY_AFFECT: float = 0.045
 ## Rain retains the same restrained fog illumination at every restoration stage.
 const FOG_LIGHT_BY_STAGE: Array[float] = [0.05, 0.05, 0.30, 0.32]
 ## The moon casts a shadow only where it is bright enough to show one: the dark and the
@@ -99,8 +99,10 @@ func _ready() -> void:
 	ShadowAndRestorationRig.configure_mobile_shadows(null, _moon)
 	_moon.shadow_enabled = _moon_shadows_enabled(moon_energy_default)
 
-	# Flashlight defaults (set on player scene)
-	# - spot_range = 8.0, spot_angle = 45, light_energy = 1.0, color = #c9a24a
+	# A directional light emits along -Z. The disc belongs at its source, +Z.
+	if _env.sky != null and _env.sky.sky_material is ShaderMaterial:
+		var dome := _env.sky.sky_material as ShaderMaterial
+		dome.set_shader_parameter("moon_direction", _moon.global_basis.z.normalized())
 
 	EventBus.settings_changed.connect(_on_settings_changed)
 	EventBus.district_stage_changed.connect(_on_district_stage_changed)
@@ -219,8 +221,7 @@ func _apply_twilight_silhouette_floor() -> void:
 	_env.background_energy_multiplier = 10.5
 	_env.fog_light_color = AMBIENT_COLOR_DARK
 	_env.fog_light_energy = 0.08 if _lighting_stage == 0 else FOG_LIGHT_BY_STAGE[1]
-	var tier: int = int(SettingsManager.get_setting("graphics_tier", 2)) if get_node_or_null("/root/SettingsManager") != null else 2
-	_env.fog_sky_affect = TWILIGHT_FOG_SKY_AFFECT if tier > 0 else 0.12
+	_env.fog_sky_affect = TWILIGHT_FOG_SKY_AFFECT
 
 
 func apply_for_stage(stage: int) -> void:
@@ -291,10 +292,8 @@ func _apply_menu_canon_fog_color() -> void:
 		_apply_twilight_silhouette_floor()
 		return
 	_env.fog_light_color = Color(0.18, 0.26, 0.29)
-	# The Low tier keeps its own thin sky (the preset's 0.1); above it the mist
-	# carries the whole sky, which is what makes the reference read as night air.
-	if int(SettingsManager.get_setting("graphics_tier", 2)) > 0:
-		_env.fog_sky_affect = 0.85
+	# The dome owns the horizon mist. Restoring the street must not veil the stars.
+	_env.fog_sky_affect = TWILIGHT_FOG_SKY_AFFECT
 
 
 
@@ -369,7 +368,6 @@ func _apply_graphics_tier(tier: int) -> void:
 	_env.glow_hdr_threshold = float(p.get("glow_hdr_threshold", _env.glow_hdr_threshold))
 	_env.fog_density = float(p.get("fog_density", _env.fog_density))
 	_tier_fog = _env.fog_density
-	_env.fog_sky_affect = float(p.get("fog_sky_affect", _env.fog_sky_affect))
 	# The tier table owns fog_density on a switch (settings-persist / LOOK1
 	# read the exact numbers); the menu-canon stage floor is applied by
 	# apply_for_stage() at boot and on world changes. Only the mist's colour
@@ -466,10 +464,9 @@ func _apply_postfx(district_id: StringName) -> void:
 	var overlay := _find_postfx_overlay()
 	if overlay == null or not is_inside_tree():
 		return
-	# A restrained screen-edge vignette: 0.0 was the flat gray frame that buried the
-	# street, 0.55 was too heavy; 0.18 keeps the edges and the street both readable.
+	# Only the outermost rim reaches full strength; the spill stays unobscured.
 	if overlay.has_method("set_vignette_strength"):
-		overlay.set_vignette_strength(0.18)
+		overlay.set_vignette_strength(0.46)
 	var chroma: Dictionary = preset.get("chroma", {})
 	if overlay.has_method("set_chroma_amount"):
 		overlay.set_chroma_amount(float(chroma.get("amount_px_1080p", 0.0)))
