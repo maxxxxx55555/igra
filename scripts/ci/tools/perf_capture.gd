@@ -55,8 +55,10 @@ func _run() -> void:
 	if not await _wait_until(_in_game.bind(START)):
 		_fail("suburbs gameplay did not start")
 		return
-	# Measure available frame throughput without display or preset FPS caps.
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	# Keep CI uncapped by default and allow display-paced runs on request.
+	var vsync_enabled := OS.get_environment("TLS_PERF_VSYNC") == "1"
+	DisplayServer.window_set_vsync_mode(
+		DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	var first := await _sample(START)
 	if first.is_empty():
@@ -78,6 +80,7 @@ func _run() -> void:
 		"renderer": String(renderer),
 		"godot": "4.7-stable",
 		"graphics_tier": tier,
+		"vsync_mode": DisplayServer.window_get_vsync_mode(),
 		"resolution": [resolution.x, resolution.y],
 		"districts": {String(START): first, String(END): last},
 	}
