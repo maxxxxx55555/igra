@@ -9,17 +9,27 @@ uniform vec4 beam_color : source_color = vec4(1.0, 0.886, 0.690, 1.0); // #ffe2b
 uniform float intensity : hint_range(0.0, 4.0) = 0.44;
 uniform float axial_pow : hint_range(0.25, 8.0) = 1.55;
 uniform float edge_soft : hint_range(0.0, 1.0) = 0.88;
+uniform float mist_motion : hint_range(0.0, 1.0) = 1.0;
 uniform float flicker : hint_range(0.0, 0.5) = 0.025;
+
+// Both end rings share the same angular phase. Interpolate the
+// two-lobed modulation over the existing slices, not over the axis.
+varying float v_mist;
+varying flat float v_strength;
+
+void vertex() {
+	v_mist = 0.08 * mist_motion * cos(UV.x * 12.5663706 + TIME * 0.35);
+	v_strength = intensity * (1.0 + flicker * sin(TIME * 7.0) * sin(TIME * 4.3));
+}
 
 void fragment() {
 	float near_in = smoothstep(0.0, 0.05, UV.y);
-	float far_out = smoothstep(1.0, 0.68, UV.y);
+	float far_out = 1.0 - smoothstep(0.68, 1.0, UV.y);
 	float axial = pow(clamp(1.0 - UV.y, 0.0, 1.0), min(axial_pow, 1.35)) * near_in * far_out;
-	float ndotv = abs(dot(normalize(NORMAL), normalize(VIEW)));
-	float fresnel = pow(smoothstep(0.14, 0.86, ndotv), mix(1.0, 1.5, clamp(edge_soft, 0.0, 1.0)));
-	float mist = 0.92 + 0.08 * sin(UV.y * 7.5 - TIME * 0.7) * cos(UV.x * 12.566 + TIME * 0.35);
-	float fl = 1.0 + flicker * (sin(TIME * 7.0) * sin(TIME * 4.3));
-	float a = clamp(axial * fresnel * mist * fl * intensity, 0.0, 0.11);
+	float edge = smoothstep(0.14, 0.86, abs(dot(NORMAL, VIEW)));
+	float fresnel = edge * mix(1.0, sqrt(edge), edge_soft);
+	float mist = 0.92 + v_mist * sin(UV.y * 7.5 - TIME * 0.7);
+	float a = clamp(axial * fresnel * mist * v_strength, 0.0, 0.11);
 	ALBEDO = beam_color.rgb;
 	ALPHA = a;
 }

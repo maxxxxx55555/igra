@@ -15,7 +15,7 @@ const SAFE_MARGIN_X: float = 24.0
 const SAFE_MARGIN_Y: float = 20.0
 const MIN_GAP_PX: float = 10.0
 
-const COL_BG := Color("#10161e")
+const COL_BG := Color("#10151c")
 const COL_BG_DEEP := Color("#070a0f")
 const COL_BRONZE := ThemeProvider.COLOR_AMBER_DIM
 const COL_AMBER := Color("#d99b38")

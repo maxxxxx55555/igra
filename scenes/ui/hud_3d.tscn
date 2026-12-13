@@ -21,7 +21,7 @@ corner_radius_bottom_left = 80
 corner_radius_bottom_right = 80
 
 [sub_resource type="StyleBoxFlat" id="style_slot"]
-bg_color = Color(0.0627451, 0.0862745, 0.1176471, 1)
+bg_color = Color(0.0627451, 0.0823529, 0.1098039, 1)
 border_width_left = 1
 border_width_right = 1
 border_width_top = 1

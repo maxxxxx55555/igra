@@ -107,7 +107,7 @@ func _build_ui() -> void:
 
 	CraftThemeBridge.add_rule(column)
 	var grid_label := Label.new()
-	grid_label.text = "INV_QUICK_ACCESS"
+	grid_label.text = tr("INV_QUICK_ACCESS")
 	grid_label.add_theme_color_override("font_color", BRASS)
 	column.add_child(grid_label)
 	var grid := HFlowContainer.new()

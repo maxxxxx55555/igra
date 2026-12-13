@@ -1,5 +1,6 @@
 extends Node
-## Per-district ground grading from DistrictThemes.theme_changed.
+## The skyline builder grades its shared material once; the theme signal
+## also handles older scenes with a standalone Ground tile.
 ## The Environment branch that used to live here was dead (its world_environment_path export was never set by
 ## world_bootstrap.gd); the live stage fog/ambient owner is scripts/world_env_setup.gd, the single writer.
 
@@ -45,6 +46,25 @@ func _apply(district_id: StringName) -> void:
 	var theme: Dictionary = DistrictThemes.get_theme(district_id)
 	if _root != null:
 		_apply_ground(_root, Color(theme.get("primary", Color.GRAY)), district_id)
+
+## The live floor is a textureless shader on Skyline/DarkGround, not
+## the fallback mesh called Ground. Always start from the linear palette
+## so rebuilding a street or returning to it cannot compound a tint.
+static func grade_skyline(blocks: MultiMeshInstance3D, district_id: StringName) -> void:
+	var theme := DistrictThemes.get_theme(district_id)
+	var wall := blocks.material_override as ShaderMaterial
+	if wall != null:
+		var oxide: Color = theme["oxide"]
+		wall.set_shader_parameter(&"wick_height", float(theme["wick"]))
+		wall.set_shader_parameter(&"rust", Vector3(oxide.r, oxide.g, oxide.b))
+	var ground := blocks.get_node_or_null(^"../DarkGround") as MeshInstance3D
+	if ground == null or not ground.material_override is ShaderMaterial:
+		return
+	var mat := ground.material_override as ShaderMaterial
+	var pigment: Color = theme["primary"]
+	var earth := Vector3(pigment.r, pigment.g, pigment.b) * 0.12
+	mat.set_shader_parameter(&"tint", earth)
+	mat.set_shader_parameter(&"tint_b", earth * Vector3(0.82, 0.97, 0.76))
 
 ## District floor tileset if the art pass generated one for this district;
 ## flat albedo_color tint always applies underneath/alongside it, so a

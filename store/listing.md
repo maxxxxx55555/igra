@@ -34,13 +34,13 @@ Two knocks under your boots. A third. The manhole cover jumps, and your flashlig
 
 In Last Streetlight, a first-person survival horror game, 11 districts of a post-Soviet city have gone dark. Search the flats for relay parts, repair the fusebox and reach the gate. Switch off your flashlight to slip past a hunter. Switch it back on to see how close it came.
 
-The first five districts stay dry. In District 6, the storms begin. Wipe the rain off your lens with a Cleaning Rag. Look for supplies in open wells. If the cover is still in place, stop and listen.
+The first five districts stay dry. Storms begin in the sixth district. Wipe the rain off your lens with a Cleaning Rag. Look for supplies in open wells. If the cover is still in place, stop and listen.
 
 As you restore power, streets appear on both the minimap and the district blueprint. You’ll have to spot enemies and supplies yourself. Scavenge materials and upgrade your flashlight at the workbench. A 5-layer adaptive score shifts as danger draws near.
 
 Face 11 enemy types, including the Architect. Race for bronze, silver or gold, uncover 5 endings and return in New Game+. There are 31 achievements and 58 daily challenges.
 
-Play offline in either of 2 languages, English or Russian. Saves stay encrypted on your device. Collect supplies on the map every 12 hours. On Android, you can watch a Google AdMob rewarded ad online to earn coins. Optional purchases through Google Play Billing include coin packs, ad prompt removal and supporter perks. Every district and ending is available for free.
+Play offline in 2 fully localized languages, English and Russian. Saves stay encrypted on your device. Collect supplies on the map every 12 hours. On Android, you can watch a Google AdMob rewarded ad online to earn coins. Optional purchases through Google Play Billing include coin packs, ad prompt removal and supporter perks. Every district and ending is available for free.
 ```
 
 ### RU

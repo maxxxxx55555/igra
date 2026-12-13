@@ -1,6 +1,7 @@
 extends RefCounted
 ## Keep a material's three maps together. A missing or damaged export uses
 ## the shipped fallback, never a mix of two unrelated normal/height fields.
+const _GRADE := preload("res://scripts/world/district_grading.gd")
 const ROOT := "res://assets/textures/pbr_trillion/"
 const BRICK_DISTRICTS: Array[StringName] = [&"suburbs", &"residential", &"park", &"warehouses"]
 
@@ -36,10 +37,11 @@ static func facade(blocks: MultiMeshInstance3D, district: StringName) -> void:
 	if blocks.is_inside_tree():
 		var street := blocks.get_node_or_null(^"../../../StreetBuilder")
 		if street != null:
-			dress_street(street, PowerGrid.get_stage(district))
+			dress_street(street, PowerGrid.get_stage(district), district)
 	var material := blocks.material_override as ShaderMaterial
 	if material == null:
 		return
+	_GRADE.grade_skyline(blocks, district)
 	var brick := BRICK_DISTRICTS.has(district)
 	var maps := _triplet("aged_brick" if brick else "soviet_panel")
 	if maps.is_empty():
@@ -55,7 +57,7 @@ static func facade(blocks: MultiMeshInstance3D, district: StringName) -> void:
 
 ## Tune only the wet lobe of the existing MultiMesh materials. No duplicate
 ## instances or extra passes; low-tier asphalt has no sodium uniform.
-static func dress_street(street: Node, stage: int) -> void:
+static func dress_street(street: Node, stage: int, district: StringName = &"") -> void:
 	var lit := stage >= DistrictData.Stage.STREETS
 	var curb := street.get_node_or_null(^"CurbMM") as MultiMeshInstance3D
 	if curb != null and curb.material_override is ShaderMaterial:
@@ -68,3 +70,6 @@ static func dress_street(street: Node, stage: int) -> void:
 	var asphalt_mat := road.multimesh.mesh.surface_get_material(0) as ShaderMaterial
 	if asphalt_mat != null and asphalt_mat.get_shader_parameter(&"sodium_bounce_energy") != null:
 		asphalt_mat.set_shader_parameter(&"sodium_bounce_energy", 0.035 if lit else 0.031)
+		var id := DistrictThemes.current_id if district == &"" else district
+		var mist: Color = DistrictThemes.get_theme(id)["fog"]
+		asphalt_mat.set_shader_parameter(&"mist_sky_tint", Vector3(mist.r, mist.g, mist.b) * 0.125)

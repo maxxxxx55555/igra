@@ -7,7 +7,7 @@
 // the Environment depth fog).
 // Uniforms: fog_color #1a2133 canon; alpha = master density.
 // Usage (wiring spec W3): district_scene_factory / street_builder place
-// 2-6 cards per fog district; OFF on mobile-low (depth fog suffices).
+// 2-6 cards per fog district; High and above (depth fog suffices).
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, fog_disabled;
 
@@ -33,6 +33,12 @@ float vnoise(vec2 p) {
 			mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
+varying vec2 v_noise_uv;
+
+void vertex() {
+	v_noise_uv = UV * noise_scale + TIME * drift;
+}
+
 void fragment() {
 	vec2 ramp = smoothstep(vec2(0.0), vec2(edge_soft), min(UV, 1.0 - UV));
 	float depth = -VERTEX.z;
@@ -42,7 +48,7 @@ void fragment() {
 	ALBEDO = fog_color.rgb;
 	ALPHA = 0.0;
 	if (coverage > 0.001) {
-		float n = vnoise(UV * noise_scale + TIME * drift);
+		float n = vnoise(v_noise_uv);
 		ALPHA = coverage * (0.35 + 0.65 * n);
 	}
 }

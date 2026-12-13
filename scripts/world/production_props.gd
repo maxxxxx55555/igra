@@ -20,7 +20,7 @@ const CAR_COLORS: Array[Color] = [
 	Color(0.22, 0.24, 0.25), Color(0.29, 0.25, 0.22),
 ]
 
-const PBR_DIR: String = "res://assets/textures/pbr/"
+const _PBR := preload("res://scripts/world/pbr_sets.gd")
 
 var _rng := RandomNumberGenerator.new()
 var _clear: Array[Vector2] = []
@@ -91,24 +91,12 @@ func set_detail(detail: float) -> void:
 
 
 func _pbr_mat(material_set: String, color: Color, roughness: float, metallic: float, tinted: bool = false) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
+	var mat := _PBR.apply(StandardMaterial3D.new(), material_set)
 	mat.albedo_color = color
-	mat.roughness = roughness
+	if mat.roughness_texture == null:
+		mat.roughness = roughness
 	mat.metallic = metallic
 	mat.vertex_color_use_as_albedo = tinted
-	var alb := PBR_DIR + material_set + "_albedo.webp"
-	var nrm := PBR_DIR + material_set + "_normal.webp"
-	var rgh := PBR_DIR + material_set + "_rough.webp"
-	if ResourceLoader.exists(alb):
-		mat.albedo_texture = load(alb) as Texture2D
-	if ResourceLoader.exists(nrm):
-		mat.normal_enabled = true
-		mat.normal_texture = load(nrm) as Texture2D
-		mat.normal_scale = 0.85
-	if ResourceLoader.exists(rgh):
-		mat.roughness = 1.0
-		mat.roughness_texture = load(rgh) as Texture2D
-	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3.ONE * 0.65
 	return mat
 

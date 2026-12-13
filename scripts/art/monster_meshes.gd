@@ -126,7 +126,7 @@ static func _quad(w: float, h: float, d: float, form: Dictionary) -> ArrayMesh:
 		var sy: float = lerpf(abdomen, chest, t) * (1.0 - (1.0 - loin) * 0.7 * _bump(t, 0.35, 0.22))
 		var y: float = arch * h * sin(t * PI)
 		rings.append([Vector3(0.0, y, (0.5 - t) * d), w * 0.5 * sx, h * 0.5 * sy, lerpf(0.75, 1.0, t), 0.03, Vector3.FORWARD])
-	return _loft(rings, SIDES, Callable(), 0.06)
+	return _loft(rings, SIDES, Callable(), 0.06, &"carapace" if abdomen > chest else &"haunch")
 
 
 static func _limb(leg: bool, r: float, length: float, form: Dictionary) -> ArrayMesh:
@@ -154,7 +154,7 @@ static func _limb(leg: bool, r: float, length: float, form: Dictionary) -> Array
 		foot.append(Vector3.DOWN)
 	else:
 		rings.append([Vector3(0.0, -length * 0.5 - claw * length * 0.42, -claw * length), r * 0.14, r * 0.14, 0.62, 0.0])
-	return _loft(rings, LIMB_SIDES, Callable(), 0.03)
+	return _loft(rings, LIMB_SIDES, Callable(), 0.03, &"joint")
 
 
 ## Smooth weighted-normal loft with cylindrical UVs and subtle organic muscle/cloth folds.
@@ -216,7 +216,8 @@ static func _loft(rings: Array, sides: int, shade: Callable = Callable(), fold_a
 				idx.append_array([mid, base + k1, base + k])
 
 	# Scale relief by distance to the original bounding planes. Each extremal
-	# coordinate stays fixed, including on bent rigs; colour and UV samples stay put.
+	# coordinate stays fixed, including on bent rigs. Bake cavities into the
+	# existing vertex colour, not a second outline or an emission map.
 	if detail != &"":
 		var bounds := AABB(verts[0], Vector3.ZERO)
 		for point in verts:
@@ -228,11 +229,29 @@ static func _loft(rings: Array, sides: int, shade: Callable = Callable(), fold_a
 				var p := verts[j]
 				var room := (p - bounds.position).min(bounds.end - p)
 				var angle := TAU * float(k) / float(sides)
+				var occlusion := 1.0
 				match detail:
 					&"shoulder":
 						p.y += room.y * cos(angle) * _bump(v, 0.78, 0.2) * 0.38
 						p.x += room.x * _bump(v, 0.67, 0.24) * 0.14
+						# Fold under the clavicle, asymmetric weight on the shoulder.
+						occlusion -= 0.25 * _bump(v, 0.75, 0.095) * maxf(0.0, -sin(angle))
+					&"carapace":
+						# A crawler carries its mass behind the waist.
+						var keel := _bump(v, 0.24, 0.25) * maxf(0.0, sin(angle))
+						p.y += room.y * keel * 0.50
+						occlusion -= 0.24 * _bump(v, 0.40, 0.09)
+					&"haunch":
+						# The lean hound tucks underneath a high forequarter.
+						var tuck := _bump(v, 0.39, 0.21) * maxf(0.0, -sin(angle))
+						p.y += room.y * tuck * 0.54
+						occlusion -= 0.33 * tuck
+					&"joint":
+						var hinge := _bump(v, 0.46, 0.11)
+						p.z += room.z * hinge * 0.22
+						occlusion -= 0.27 * hinge * maxf(0.0, -sin(angle))
 					&"drape":
+						occlusion -= 0.21 * maxf(0.0, -cos(angle * 5.0 - v * 2.0))
 						p.y += room.y * sin(angle * 3.0 + v) * (1.0 - v) * 0.48
 						p.z += room.z * sin(angle * 5.0 - v * 2.0) * 0.20
 					&"socket":
@@ -240,6 +259,7 @@ static func _loft(rings: Array, sides: int, shade: Callable = Callable(), fold_a
 							var center: Vector3 = rings[i][0]
 							p += (center - p).sign() * room * 0.30
 				verts[j] = p
+				cols[j] = cols[j].darkened(1.0 - occlusion)
 
 	# Compute smooth area-weighted vertex normals across shared vertices (kills flat paper-cone look!)
 	var norms := PackedVector3Array()

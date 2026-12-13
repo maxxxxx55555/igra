@@ -16,7 +16,13 @@ void vertex() {
 
 void fragment() {
 	float field = texture(puddle_mask, rain_uv).r;
-	float pool = smoothstep(0.67 - wetness * 0.38, 0.84 - wetness * 0.38, field);
+	// The transparent overlay has no depth writes. Kill dry texels
+	// before spatial lighting, including the flashlight's shadow lookup.
+	float coverage = field + wetness * 0.38;
+	if (coverage <= 0.67) {
+		discard;
+	}
+	float pool = smoothstep(0.67, 0.84, coverage);
 	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	// A broad, cool sky lobe with a narrower warm reflection at grazing
 	// angles. Reuse the pool mask rather than thresholding the rain twice.
@@ -24,8 +30,8 @@ void fragment() {
 	float glancing = fresnel * rim;
 	// Keep the aggregate and flashlight diffuse response under the film.
 	ALBEDO = vec3(0.025, 0.033, 0.043);
-	ROUGHNESS = mix(0.26, 0.18, glancing);
-	SPECULAR = mix(0.32, 0.47, fresnel);
+	ROUGHNESS = mix(0.31, 0.22, glancing);
+	SPECULAR = mix(0.26, 0.39, fresnel);
 	ALPHA = pool * wetness * 0.64;
 	vec3 sky = vec3(0.012, 0.019, 0.030);
 	vec3 sodium = vec3(0.031, 0.018, 0.006) * (pool * glancing);

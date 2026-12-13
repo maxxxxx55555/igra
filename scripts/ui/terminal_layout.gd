@@ -98,10 +98,10 @@ const ENDING_ART: Dictionary = {
 # Dawn mix, illuminated title and time between the art and the text.
 const MOODS := {
 	"light": [1.0, Color("#f0c46c"), 0.14],
-	"hope": [0.72, Color("#bde4ce"), 0.22],
-	"survivor": [0.36, Color("#d0dce6"), 0.28],
-	"dark": [0.0, Color("#eaa48a"), 0.42],
-	"truth": [0.52, Color("#efd9ad"), 0.32],
+	"hope": [0.72, Color("#7fc4d9"), 0.22],
+	"survivor": [0.36, Color("#e2e6ea"), 0.28],
+	"dark": [0.0, Color("#e8695a"), 0.42],
+	"truth": [0.52, Color("#e6dfd1"), 0.32],
 }
 
 static func reveal_ending(screen: Control, id: StringName, title: Label, body: Label) -> Tween:

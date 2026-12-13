@@ -33,13 +33,13 @@ const POOL_TOWARD_BLOCK_M: float = 1.6
 const POOL_Y: float = 0.095
 const POOL_BY_STAGE: Array[float] = [0.0, 0.24, 0.42, 0.60]
 const REST_POOL_ALPHA: float = 0.34
-## Ground fog in the four fog districts (the weather of DistrictThemes): three drifting cards over the blocks, off at the Low tier (the depth fog of the environment is enough there).
+## Ground fog in the four fog districts (the weather of DistrictThemes): three drifting cards over the blocks, High and above (the depth fog of the environment is enough there).
 const FOG_DISTRICTS: Array[StringName] = [&"warehouses", &"industrial", &"substation", &"power_station"]
 const FOG_SHADER := preload("res://assets/shaders/height_fog_card.gdshader")
 const _LAMP_DETAILS := preload("res://scripts/world/lamp_details.gd")
 const _STORY := preload("res://scripts/world/story_props.gd")
 const _URBAN := preload("res://scripts/world/urban_set_dressing.gd")
-const FOG_CARD_M: float = 46.0
+const FOG_CARD_M := Vector2(34.0, 27.0)
 const FOG_Y: float = 0.35
 const FOG_BY_STAGE: Array[float] = [0.12, 0.25, 0.35, 0.45]
 const FOG_AT: Array[Vector3] = [Vector3(-14.0, 0.0, -10.0), Vector3(12.0, 0.0, 2.0), Vector3(-4.0, 0.0, 16.0)]
@@ -176,7 +176,6 @@ func build(district_id: StringName, sb: Node) -> void:
 	urban.call("build", district_id, sb, _clear, _grid, _inner)
 	_add_landmark()
 	_add_rest_spot()
-	_add_fog()
 	_add_manholes()
 	_add_production_props(sb)
 	_add_setpieces()
@@ -200,6 +199,8 @@ func _on_settings_changed(key: String, value: Variant) -> void:
 
 func _apply_graphics_tier(tier: int) -> void:
 	var high: bool = tier >= 2
+	if high and _fog_mat == null and FOG_DISTRICTS.has(_district_id):
+		_add_fog()
 	for node_name: String in ["Litter"]:
 		var n := get_node_or_null(node_name) as Node3D
 		if n != null:
@@ -418,12 +419,14 @@ func _add_manholes() -> void:
 		EnterableBuildingBuilder.batch_visuals(self, wells)
 
 func _add_fog() -> void:
-	if not FOG_DISTRICTS.has(_district_id) or int(SettingsManager.get_setting("graphics_tier", 2)) < 1:
-		return
 	_fog_mat = ShaderMaterial.new()
 	_fog_mat.shader = FOG_SHADER
+	var air: Color = DistrictThemes.get_theme(_district_id)["fog"]
+	_fog_mat.set_shader_parameter(&"fog_color", air.darkened(0.80))
+	var stage := clampi(int(PowerGrid.get_stage(_district_id)), 0, FOG_BY_STAGE.size() - 1)
+	_fog_mat.set_shader_parameter(&"alpha", FOG_BY_STAGE[stage])
 	var card := PlaneMesh.new()
-	card.size = Vector2(FOG_CARD_M, FOG_CARD_M)
+	card.size = FOG_CARD_M
 	for i in FOG_AT.size():
 		var fog := MeshInstance3D.new()
 		fog.name = "FogCard%d" % i

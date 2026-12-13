@@ -11,10 +11,12 @@ var _metal: Array[Transform3D] = []
 var _roof: Array[Transform3D] = []
 var _rng := RandomNumberGenerator.new()
 var _service: bool = false
+var _district: StringName
 
 func begin(district_id: StringName) -> void:
 	_rng.seed = hash("frontage_" + String(district_id))
 	_service = district_id in SERVICE_DISTRICTS
+	_district = district_id
 
 ## Return the entry's horizontal interval so the caller can leave windows clear.
 func add_block(frame: Transform3D, size: Vector3) -> Vector2:
@@ -47,7 +49,39 @@ func add_block(frame: Transform3D, size: Vector3) -> Vector2:
 		for y: float in [0.42, 1.06, 1.69]:
 			_box(_metal, frame, Vector3(display_x, y, 0.34), Vector3(1.58, 0.08, 0.12))
 	_roofline(frame, size)
+	# A few district-specific silhouettes must survive mobile LOD.
+	# Use the existing frame batch, and leave some quiet roofs between.
+	if _rng.randf() < 0.47:
+		_profile(frame, size)
 	return Vector2(x, width)
+
+func _profile(frame: Transform3D, size: Vector3) -> void:
+	var roof := frame.translated_local(Vector3(_rng.randf_range(-0.18, 0.18) * size.x, size.y, -0.42 * size.z))
+	match _district:
+		&"suburbs", &"park":
+			# Paired domestic flues, or a squat park lodge vent.
+			var h := 1.7 if _district == &"suburbs" else 0.67
+			for side: float in [-0.45, 0.45]:
+				_box(_frames, roof, Vector3(side, h * 0.5, 0.0), Vector3(0.42, h, 0.54))
+			_box(_frames, roof, Vector3(0.0, h + 0.08, 0.0), Vector3(1.6, 0.16, 0.8))
+		&"residential", &"hospital", &"school":
+			# Lift head-house, flat ventilation gallery or a shallow cornice.
+			var h := 2.3 if _district == &"residential" else (1.0 if _district == &"hospital" else 0.34)
+			var span := size.x * (0.34 if _district == &"residential" else 0.58)
+			_box(_frames, roof, Vector3(0.0, h * 0.5, 0.0), Vector3(span, h, 2.3))
+			_box(_frames, roof, Vector3(0.0, h + 0.11, 0.0), Vector3(span + 0.5, 0.22, 2.8))
+		&"warehouses", &"industrial":
+			# Sawtooth north lights on the long roofs.
+			var run := minf(size.x * 0.25, 3.6)
+			for side: float in [-0.5, 0.5]:
+				_box(_frames, roof, Vector3(side * run, 0.40, 0.0), Vector3(run * 1.07, 0.25, 2.5), Vector3(0.0, 0.0, 21.0))
+				_box(_frames, roof, Vector3((side + 0.47) * run, 0.48, 0.0), Vector3(0.20, 1.0, 2.5))
+		&"gas_station":
+			_box(_frames, frame, Vector3(0.0, size.y, 0.36), Vector3(size.x, 0.42, 0.85))
+		&"police", &"substation", &"power_station":
+			var h := 3.8 if _district == &"police" else 2.2
+			_box(_frames, roof, Vector3(0.0, h * 0.5, 0.0), Vector3(0.19, h, 0.19))
+			_box(_frames, roof, Vector3(0.0, h - 0.48, 0.0), Vector3(2.6, 0.13, 0.13))
 
 func add_balcony(frame: Transform3D, x: float, y: float) -> void:
 	var rail := frame.translated_local(Vector3(x, y - 0.65, 0.0))
@@ -101,9 +135,7 @@ func _batch(node_name: String, transforms: Array[Transform3D], texture_set: Stri
 		return
 	var mat := _PBR.apply(StandardMaterial3D.new(), texture_set)
 	mat.albedo_color = tint
-	mat.roughness = 0.9
-	mat.emission_enabled = true
-	mat.emission = Color(0.004, 0.005, 0.007) if node_name != "Recesses" else Color.BLACK
+	mat.roughness = 1.0
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = BoxMesh.new()

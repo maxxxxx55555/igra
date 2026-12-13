@@ -21,12 +21,17 @@ static func apply(mat: StandardMaterial3D, set_name: String) -> StandardMaterial
 	var alb_path: String = _resolve_tex(DIR + set_name + "_albedo")
 	if alb_path.is_empty():
 		return mat
+	# Wet oxide is not polished metal. Keep the map's roughness range,
+	# but damp the direct specular peak and subpixel normal sparkle.
+	var metal := set_name == "rusted_metal"
+	mat.metallic_specular = 0.24 if metal else 0.15
 	mat.albedo_texture = load(alb_path)
 	if not mat.vertex_color_use_as_albedo:
 		mat.albedo_color = Color.WHITE
 	var nrm_path: String = _resolve_tex(DIR + set_name + "_normal")
 	if not nrm_path.is_empty():
 		mat.normal_enabled = true
+		mat.normal_scale = minf(mat.normal_scale, 0.53 if metal else 0.42)
 		mat.normal_texture = load(nrm_path)
 	var rgh_path: String = _resolve_tex(DIR + set_name + "_rough")
 	if not rgh_path.is_empty():

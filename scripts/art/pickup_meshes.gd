@@ -117,7 +117,8 @@ static func materials_for(item_id: StringName) -> Array[Material]:
 			var energy: float = look[3] if i == 0 else look[2]
 			mat.emission_enabled = energy > 0.0
 			mat.emission = look[i]
-			mat.emission_energy_multiplier = energy
+			# Preserve locator range while muting self-lit surfaces.
+			mat.emission_energy_multiplier = minf(energy, 0.58 if i == 1 else 0.12)
 			pair.append(mat)
 		_materials[family] = pair
 	return _materials[family]
@@ -130,8 +131,8 @@ static func _pbr_material(family: StringName, accent: bool) -> StandardMaterial3
 	match family:
 		&"key", &"pick", &"cog", &"plate", &"shard", &"wrench", &"ammo", &"gun", &"motor", &"toolbox", &"radio", &"transformer", &"fuse", &"canister", &"coin", &"bomb", &"lantern":
 			set_name = "rusted_metal"
-			roughness = 0.52
-			metallic = 0.55
+			roughness = 0.97
+			metallic = 0.35 if accent else 0.23
 		&"plank", &"crate", &"cloth", &"sack", &"pack", &"case":
 			set_name = "plywood"
 			roughness = 0.88
@@ -143,12 +144,12 @@ static func _pbr_material(family: StringName, accent: bool) -> StandardMaterial3
 			mat.normal_scale = 0.15
 		&"vial", &"bottle", &"flask", &"molotov", &"lens":
 			set_name = "ceramic_tile"
-			roughness = 0.34
+			roughness = 0.76
 			metallic = 0.45 if accent else 0.22
 			mat.normal_scale = 0.36
 		_:
 			set_name = "cracked_concrete"
-			roughness = 0.58
+			roughness = 0.87
 			metallic = 0.45 if accent else 0.22
 	mat = _PBR.apply(mat, set_name)
 	mat.roughness = roughness

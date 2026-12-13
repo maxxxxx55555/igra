@@ -51,21 +51,18 @@ float crack_net(vec2 p, float aa) {
 	p += vec2(warp, warp * 0.61) * 0.18;
 	vec2 cell = floor(p * 1.7);
 	vec2 at = fract(p * 1.7);
-	float first = 8.0;
-	float second = 8.0;
+	float first = 64.0;
+	float second = 64.0;
 	for (int j = -1; j <= 1; j++) {
 		for (int i = -1; i <= 1; i++) {
 			vec2 g = vec2(float(i), float(j));
-			float d = length(g + vec2(hash12(cell + g), hash12(cell + g + 37.0)) - at);
-			if (d < first) {
-				second = first;
-				first = d;
-			} else if (d < second) {
-				second = d;
-			}
+			vec2 q = g + vec2(hash12(cell + g), hash12(cell + g + 37.0)) - at;
+			float d = dot(q, q);
+			second = min(second, max(first, d));
+			first = min(first, d);
 		}
 	}
-	float edge = second - first;
+	float edge = sqrt(second) - sqrt(first);
 	float crack_patch = smoothstep(0.58, 0.74, vnoise(p * 0.3 + vec2(3.0, 1.0)));
 	float broken = smoothstep(0.36, 0.58, vnoise(p * 3.4 + vec2(7.0, 23.0)));
 	return (1.0 - smoothstep(0.0, 0.014 + aa, edge)) * crack_patch * broken / (1.0 + aa * 10.0);
@@ -79,7 +76,7 @@ void fragment() {
 	// Paint has no texture; earth has no puddles. Only evaluate the
 	// expensive surface branches for batches that can display them.
 	float grain = 1.0;
-	if (paint < 0.5) {
+	if (paint < 0.5 && (surface > 0.5 || mean_lum < 1.0)) {
 		grain = dot(texture(tex, UV).rgb, vec3(0.3333)) / max(mean_lum, 0.001);
 	}
 	// Dual-scale noise breaks repeating tile frequency across road and sidewalk strips.
@@ -90,7 +87,8 @@ void fragment() {
 	float wet = 0.0;
 	float puddle = 0.0;
 	if (detail > 0.5) {
-		float blotch = vnoise(v_xz * 0.35);
+		// Reuse the fine field; an independent broad field still controls grass.
+		float blotch = micro_var;
 		c *= 0.80 + 0.46 * (blotch * 0.6 + macro_var * 0.4);
 		if (mix_b > 0.0) {
 			c = mix(c, tint_b * g, smoothstep(0.45, 0.62, vnoise(v_xz * 0.09 + vec2(21.0, 8.0))) * mix_b);
@@ -132,7 +130,7 @@ void fragment() {
 			NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(tilt, 0.0)).xyz);
 		}
 	}
-	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	float ndotv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float rim = 1.0 - ndotv;
 	float fres = rim * rim * rim;
 	vec3 slate = mix(vec3(0.022, 0.030, 0.042), vec3(0.013, 0.019, 0.029), puddle);

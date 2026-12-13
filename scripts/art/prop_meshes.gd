@@ -66,12 +66,15 @@ static func _surface_material(look: Array, surface: int, pbr_set: String) -> Sta
 	var mat := StandardMaterial3D.new()
 	if surface == 0:
 		mat = _PBR.apply(mat, pbr_set)
-		mat.albedo_color = (look[1] as Color) * 2.2 if mat.albedo_texture != null else (look[1] as Color)
-		mat.metallic = 0.35 if pbr_set == "rusted_metal" else 0.04
+		var pigment: Color = look[1]
+		var gain := 1.92 if mat.albedo_texture != null else 1.0
+		mat.albedo_color = Color(pigment.r * gain, pigment.g * gain, pigment.b * gain)
+		mat.metallic = 0.21 if pbr_set == "rusted_metal" else 0.0
 	else:
 		mat.albedo_color = look[2]
-	mat.roughness = 0.82
+	mat.roughness = 1.0 if mat.roughness_texture != null else 0.82
 	if surface == 1:
+		mat.metallic_specular = 0.14
 		mat.emission_enabled = float(look[3]) >= 0.0
 		mat.emission = look[2]
 		mat.emission_energy_multiplier = maxf(float(look[3]), 0.0)

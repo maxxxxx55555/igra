@@ -17,8 +17,7 @@ uniform vec3 tungsten_color : source_color = vec3(1.0, 0.886, 0.690); // #ffe2b0
 uniform vec3 moon_rim_color : source_color = vec3(0.16, 0.24, 0.35);
 uniform float beam_intensity : hint_range(0.0, 2.0) = 1.0;
 
-varying vec3 v_local_pos;
-varying vec3 v_local_nrm;
+varying vec2 v_edge;
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -27,29 +26,28 @@ float hash12(vec2 p) {
 }
 
 void vertex() {
-	v_local_pos = VERTEX;
-	v_local_nrm = NORMAL;
+	v_edge = vec2(VERTEX.z, NORMAL.y * 0.65 - NORMAL.x * 0.35 + 0.25);
 }
 
 void fragment() {
 	float zone = COLOR.r;
 	float detail_g = COLOR.g;
 
-	vec3 N = normalize(NORMAL);
-	vec3 V = normalize(VIEW);
+	vec3 N = NORMAL;
+	vec3 V = VIEW;
 	float ndotv = clamp(dot(N, V), 0.0, 1.0);
-	float fresnel = pow(1.0 - ndotv, 2.8);
+	float grazing = 1.0 - ndotv;
+	float fresnel = grazing * grazing * grazing;
 
 	// Fine bead-blasted texture + lathe radial brush rings along UV.y (never lengthwise stripes)
 	float bead = hash12(floor(UV * vec2(260.0, 220.0))) - 0.5;
-	float lathe_ring = sin(UV.y * 420.0 + bead * 0.9) * 0.5 + 0.5;
-
-	// Subtle diamond micro-knurl (NO thick ribs)
-	float ku = UV.x * 36.0;
-	float kv = UV.y * 28.0;
-	float d1 = abs(fract(ku + kv) - 0.5);
-	float d2 = abs(fract(ku - kv) - 0.5);
-	float diamond = smoothstep(0.08, 0.42, min(d1, d2));
+	float lathe_ring = 0.5;
+	if (zone >= 0.20 && zone < 0.85) {
+		lathe_ring += sin(UV.y * 420.0 + bead * 0.9) * 0.5;
+	}
+	// Fade fine crosshatching once both ridges project into one pixel.
+	vec2 pitch = UV * vec2(36.0, 28.0);
+	float footprint = max(fwidth(pitch.x), fwidth(pitch.y));
 
 	// Directional moonlight key + warm sodium bounce lobes in view space for crisp metal specularity
 	vec3 L_moon = normalize(vec3(-0.42, 0.84, 0.34));
@@ -67,12 +65,15 @@ void fragment() {
 
 	if (zone < 0.20) {
 		// Zone 0: Bead-blasted anodized gunmetal barrel (#161a1e) with subtle diamond micro-knurl
+		vec2 lines = abs(fract(vec2(pitch.x + pitch.y, pitch.x - pitch.y)) - 0.5);
+		float cut = smoothstep(0.08, 0.42, min(lines.x, lines.y));
+		float diamond = mix(cut, 0.45, smoothstep(0.25, 0.75, footprint));
 		float knurl_band = smoothstep(0.08, 0.16, UV.y) * (1.0 - smoothstep(0.84, 0.94, UV.y));
 		float k = mix(1.0, 0.72 + 0.36 * diamond, knurl_band);
 		albedo = barrel_color * k * (0.94 + 0.10 * bead);
 		metallic = mix(0.60, 0.74, diamond * knurl_band);
 		roughness = clamp(mix(0.40, 0.54, (1.0 - diamond) * knurl_band) + bead * 0.04, 0.26, 0.68);
-		spec = 0.58;
+		spec = 0.39;
 		spec_exp = 32.0;
 	} else if (zone < 0.52) {
 		// Zone 1: Machined cooling fins with recessed dark anodized troughs
@@ -80,7 +81,7 @@ void fragment() {
 		albedo = fin_color * groove_ao * (0.95 + 0.06 * lathe_ring);
 		metallic = 0.78;
 		roughness = clamp(mix(0.50, 0.32, detail_g) + bead * 0.03, 0.24, 0.64);
-		spec = 0.68;
+		spec = 0.47;
 		spec_exp = 38.0;
 	} else if (zone < 0.85) {
 		// Zone 2: Milled tarnished brushed-brass bezel (#c99236, metallic 0.80, rough 0.36)
@@ -89,9 +90,9 @@ void fragment() {
 		albedo = brushed * (0.94 + 0.08 * lathe_ring + 0.03 * bead);
 		metallic = 0.80;
 		roughness = clamp(0.36 + (1.0 - detail_g) * 0.14 + (lathe_ring - 0.5) * 0.04, 0.24, 0.58);
-		spec = 0.78;
+		spec = 0.56;
 		spec_exp = 26.0;
-		float inner_lip = smoothstep(0.28, 0.0, detail_g) * step(v_local_pos.z, -0.115);
+		float inner_lip = (1.0 - smoothstep(0.0, 0.28, detail_g)) * step(v_edge.x, -0.115);
 		emission += tungsten_color * inner_lip * 0.28 * beam_intensity;
 	} else {
 		// Zone 3: Deeply recessed parabolic reflector & warm tungsten glow core
@@ -108,7 +109,7 @@ void fragment() {
 
 	float spec_moon = pow(max(dot(N, H_moon), 0.0), spec_exp);
 	float spec_warm = pow(max(dot(N, H_bounce), 0.0), spec_exp * 0.85);
-	float top_crescent = clamp(v_local_nrm.y * 0.65 - v_local_nrm.x * 0.35 + 0.25, 0.0, 1.0);
+	float top_crescent = clamp(v_edge.y, 0.0, 1.0);
 
 	// Metallic response: deep twilight silhouette when off + crisp moonlight crest + warm tungsten bounce when on
 	vec3 base_ambient = albedo * (0.085 + 0.13 * ndotl_moon) * (0.55 + 0.45 * detail_g);

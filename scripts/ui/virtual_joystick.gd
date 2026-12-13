@@ -4,7 +4,7 @@ extends Control
 ## arrows, and dark recessed thumb knob with warm sodium ring on deflection.
 ## Preserves radial deadzone, exponential curve, double-tap dodge, and 100ms press-scale feel.
 
-const BASE_COLOR := Color("#10161e")
+const BASE_COLOR := Color("#10151c")
 const BASE_INNER := Color("#18202a")
 const BASE_RIM := Color("#d99b38")
 const KNOB_COLOR := Color("#18202a")

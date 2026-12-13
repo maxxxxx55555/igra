@@ -890,7 +890,7 @@ func _apply_button_size() -> void:
 		return
 	_layout_touch_buttons(factor)
 	if _one_handed():
-		var half_width := _TOUCH_LAYOUT.safe_rect(get_viewport().get_visible_rect().size, _safe_area_inset).size.x * 0.5
+		var half_width := _one_hand_width()
 		var span := _JOYSTICK_W + _action_extent.x - _TOUCH_LAYOUT.EDGE
 		factor = minf(factor, (half_width - _ONE_HAND_GAP) / span)
 		_layout_touch_buttons(factor)
@@ -909,13 +909,19 @@ const _PUBG_TOUCH := preload("res://scripts/ui/pubg_touch_arc_layout.gd")
 var _action_extent := Vector2(308.0, 372.0)
 var _pubg_layout_report: Dictionary = {}
 
+func _one_hand_width() -> float:
+	# The joystick starts at the safe left edge, but the thumb stops at screen center.
+	var vp := get_viewport().get_visible_rect().size
+	var safe := _TOUCH_LAYOUT.safe_rect(vp, _safe_area_inset)
+	return minf(vp.x * 0.5, safe.end.x) - safe.position.x
+
 func _layout_touch_buttons(factor: float = 1.0) -> void:
 	var cluster := get_node_or_null("BottomRight") as Control
 	if cluster == null:
 		return
 	var row_limit: float = 420.0
 	if _one_handed():
-		var half_width: float = _TOUCH_LAYOUT.safe_rect(get_viewport().get_visible_rect().size, _safe_area_inset).size.x * 0.5
+		var half_width: float = _one_hand_width()
 		row_limit = minf(row_limit, (half_width - _ONE_HAND_GAP) / factor - _JOYSTICK_W)
 	_action_extent = _TOUCH_LAYOUT.arrange(cluster, row_limit, factor)
 

@@ -114,7 +114,11 @@ static func _multimesh(node_name: String, mesh: Mesh, xf: Array[Transform3D], ma
 const SHELL_IDS: Array[StringName] = [&"rotter", &"hunter", &"brute", &"burner", &"sharpshooter", &"tvar", &"destroyer"]
 
 static func add_creature_shell(torso: Node3D, id: StringName, look: Dictionary, mat: StandardMaterial3D, hip_y: float) -> void:
-	if torso == null or not SHELL_IDS.has(id):
+	if torso == null:
+		return
+	# This hook runs on all twelve rigs, before the optional shell and LOD.
+	MonsterOrganicMaterialPass.finish_rig(torso, id, mat)
+	if not SHELL_IDS.has(id):
 		return
 	var body: Array = look["body"]
 	var head: Array = look["head"]

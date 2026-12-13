@@ -4,7 +4,7 @@ extends RefCounted
 ## reload. mesh_for(id) is the same gun in one mesh, lying on its side, for the one on the ground (weapon_pickup.gd). A gun is 600 triangles at most. Surface 0 is steel, surface 1 the polymer or the wood.
 
 const _Parts := preload("res://scripts/art/part_mesh.gd")
-const _STEEL := Color(0.15, 0.16, 0.18)
+const _STEEL := Color("#2b323a")
 const _ACCENT := {&"pistol": Color(0.10, 0.10, 0.11), &"rifle": Color(0.30, 0.20, 0.12), &"shotgun": Color(0.34, 0.22, 0.12)}
 ## The model sits this far ahead of the hand: the stock of a rifle would stand a hand from the camera and fill a quarter of the screen.
 const HELD_FORWARD_M: float = 0.1
@@ -61,11 +61,13 @@ static func _gun_materials(id: StringName) -> Array[Material]:
 	if not _materials.has(id):
 		var steel := StandardMaterial3D.new()
 		steel.albedo_color = _STEEL
-		steel.metallic = 0.6
-		steel.roughness = 0.5
+		steel.metallic = 0.46
+		steel.metallic_specular = 0.24
+		steel.roughness = 0.64
 		var accent := StandardMaterial3D.new()
 		accent.albedo_color = _ACCENT[id]
-		accent.roughness = 0.8
+		accent.roughness = 0.86
+		accent.metallic_specular = 0.12
 		var pair: Array[Material] = [steel, accent]
 		_materials[id] = pair
 	return _materials[id]
