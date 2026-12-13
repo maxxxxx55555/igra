@@ -6,20 +6,20 @@ const Checks := preload("res://scripts/tools/rc16/engine_checks.gd")
 const GAME := preload("res://scenes/main_3d.tscn")
 const MENU := preload("res://scenes/ui/main_menu.tscn")
 const SIZE := Vector2i(1280, 720)
-const LIMIT_MS := 55000
+const LIMIT_MS := 45000
 # Street x/z, yaw and upward pitch in degrees. Landmarks rise north of the grid.
 const VIEWS := {
-	&"suburbs": Vector4(-7, -15, -3, 5),
-	&"residential": Vector4(6.2, -5.75, 4, 8),
-	&"park": Vector4(-15.8, -17.55, -23, 6),
-	&"school": Vector4(9.6, -9.36, 8, 7),
-	&"hospital": Vector4(-12.24, -18.56, -19, 9),
-	&"gas_station": Vector4(-20.67, -15.4, -20, 4),
-	&"police": Vector4(0, -19.72, -6, 7),
-	&"warehouses": Vector4(17.16, -12.95, 24, 5),
-	&"industrial": Vector4(-7.52, -20.4, -10, 8),
-	&"substation": Vector4(-19.5, -29.48, -18, 6),
-	&"power_station": Vector4(28, -25.48, 25, 9),
+	&"suburbs": Vector4(-6.65, -15, 0, 5),
+	&"residential": Vector4(6.55, -5.75, 7, 8),
+	&"park": Vector4(-15.45, -17.55, -20, 8),
+	&"school": Vector4(9.6, -8.81, 11, 7),
+	&"hospital": Vector4(-11.89, -18.56, -16, 9),
+	&"gas_station": Vector4(-20.32, -15.4, -17, 7),
+	&"police": Vector4(0.35, -19.72, -3, 7),
+	&"warehouses": Vector4(17.51, -12.95, 21, 5),
+	&"industrial": Vector4(-7.17, -20.4, -7, 8),
+	&"substation": Vector4(-19.15, -29.48, -15, 8),
+	&"power_station": Vector4(31.35, -25.83, 22, 9),
 }
 var _spy := Checks.Spy.new()
 var _out := OS.get_environment("TLS_GALLERY_OUT_DIR").strip_edges().replace("\\", "/")
@@ -127,6 +127,8 @@ func _capture() -> bool:
 		# Snap the independent follow camera before its smoothing crosses other blocks.
 		camera.global_position = player.global_position + Vector3.UP * float(camera.get("fps_eye_height"))
 		camera.call("set_pitch", deg_to_rad(view.w))
+		# The held torch is camera-relative. Omit its layer while retaining the world spotlight.
+		camera.set_cull_mask_value(2, false)
 		camera.reset_physics_interpolation()
 		if not player.get("flashlight_enabled") or not await _save("%02d_%s" % [i + 1, id], view):
 			return false
