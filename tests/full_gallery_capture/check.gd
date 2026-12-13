@@ -1,0 +1,144 @@
+extends Node
+## Launch directly with --windowed --resolution 1280x720 --rendering-method gl_compatibility.
+## Use an empty APPDATA for repeatable profile state.
+const Shot := preload("res://scripts/tools/shot_tool.gd")
+const Checks := preload("res://scripts/tools/rc16/engine_checks.gd")
+const GAME := preload("res://scenes/main_3d.tscn")
+const MENU := preload("res://scenes/ui/main_menu.tscn")
+const SIZE := Vector2i(1280, 720)
+const LIMIT_MS := 55000
+var _spy := Checks.Spy.new()
+var _out := OS.get_environment("TLS_GALLERY_OUT_DIR").strip_edges().replace("\\", "/")
+var _tree: SceneTree
+var _start: int
+var _count := 0
+
+func _ready() -> void:
+	if not scene_file_path.is_empty():
+		get_tree().root.add_child.call_deferred(get_script().new())
+		return
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_tree = get_tree()
+	_start = Time.get_ticks_msec()
+	preload("res://scripts/tools/qa_watchdog.gd").arm(self, "full_gallery_capture", 80000)
+	if DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != &"gl_compatibility":
+		printerr("GALLERY requires a live GL Compatibility window")
+		get_tree().quit(2)
+		return
+	if _out.is_empty() or not Shot.prepare_dir(_out) or not _protect_profile():
+		printerr("GALLERY invalid TLS_GALLERY_OUT_DIR or unprotected profile")
+		get_tree().quit(2)
+		return
+	QaLaunchGuard.qa_launch = true
+	OS.add_logger(_spy)
+	_run.call_deferred()
+
+func _protect_profile() -> bool:
+	if not OS.is_debug_build():
+		return false
+	if OS.get_environment("TLS_UDG_GUARDED") == "1" or not QaLaunchGuard._owned_snapshot.is_empty():
+		return true
+	var base := OS.get_user_data_dir()
+	var snap := base + QaLaunchGuard.SNAPSHOT_SUFFIX
+	if DirAccess.dir_exists_absolute(snap) or not preload("res://scripts/core/qa_launch_guard.gd").snapshot(base, snap, OS.get_process_id()):
+		return false
+	QaLaunchGuard._owned_snapshot = snap
+	return true
+
+func _run() -> void:
+	seed(7644)
+	AudioServer.set_bus_mute(0, true)
+	_tree.root.size = SIZE
+	_tree.root.content_scale_size = SIZE
+	QualityManager.enabled = false
+	SettingsManager.set_graphics_tier(0)
+	SettingsManager.set_setting("reduce_ui_motion", true)
+	await _tree.process_frame
+	await _tree.process_frame
+	var baseline := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	var complete := await _capture()
+	GameManager.return_to_menu()
+	Routes.to_menu()
+	await _wait(Routes.MENU)
+	await _tree.process_frame
+	var delta := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) - baseline
+	var elapsed := Time.get_ticks_msec() - _start
+	OS.remove_logger(_spy)
+	print("GALLERY png=%d errors=%d orphan_delta=%d elapsed_ms=%d" % [_count, _spy.seen.size(), delta, elapsed])
+	var success := complete and _count == 17 and _spy.seen.is_empty() and delta == 0 and elapsed < LIMIT_MS
+	GameManager.quit_game(0 if success else 1)
+
+func _wait(path: String, id: StringName = &"") -> void:
+	while true:
+		var scene := _tree.current_scene
+		if is_instance_valid(scene) and scene.scene_file_path == path:
+			if id == &"":
+				return
+			var world := scene.get_node_or_null("WorldRuntime")
+			if world and world.call("current_district") == id and not world.get("_loading") and GameManager.is_playing() and not _tree.paused:
+				return
+		await _tree.process_frame
+
+func _capture() -> bool:
+	if not Shot.apply_locale("en"):
+		return false
+	Routes.to_menu()
+	await _wait(Routes.MENU)
+	SaveSystem.mark_onboard_done()
+	TutorialSystem.call("_skip_tutorial")
+	Routes.start_game()
+	for i in DistrictManager.DISTRICTS.size():
+		var id := StringName(DistrictManager.DISTRICTS[i])
+		if i > 0:
+			DistrictManager.current_district = String(id)
+			EventBus.district_entered.emit(id)
+		await _wait(Routes.GAME, id)
+		if not is_instance_valid(_tree) or not is_inside_tree():
+			return false
+		var player := _tree.get_first_node_in_group(&"player") as Node3D
+		if player == null:
+			return false
+		# The default residential spawn faces a wall.
+		player.rotation.y = PI if id == &"residential" else 0.0
+		player.set("battery", 100.0)
+		if not player.get("flashlight_enabled"):
+			player.call("toggle_flashlight")
+		if not player.get("flashlight_enabled") or not await _save("%02d_%s" % [i + 1, id]):
+			return false
+	for id in [&"inventory", &"workbench", &"journal", &"achievements"]:
+		UIManager.open(id)
+		var key: StringName = &"codex" if id in [&"journal", &"achievements"] else id
+		var screen := UIManager._cache.get(key) as Control
+		if screen == null or not screen.is_visible_in_tree():
+			return false
+		if key == &"codex" and screen.call("current_tab") != id:
+			return false
+		if not await _save("sec_codex" if id == &"journal" else "sec_" + String(id)):
+			return false
+		UIManager.back()
+		await _tree.process_frame
+	GameManager.trigger_death()
+	var death := UIManager._cache.get(&"death") as Control
+	if death == null or not death.is_visible_in_tree() or not await _save("sec_death"):
+		return false
+	GameManager.respawn_after_death()
+	await _tree.process_frame
+	var scene := _tree.current_scene
+	if not is_instance_valid(scene):
+		return false
+	var ending := scene.get_node("EndingScreen")
+	ending.call("show_ending", "win")
+	return await _save("sec_ending")
+
+func _save(stem: String) -> bool:
+	for frame in 3:
+		await _tree.process_frame
+	await RenderingServer.frame_post_draw
+	var image := _tree.root.get_texture().get_image()
+	if image == null or image.get_size() != SIZE or image.save_png(_out.path_join(stem + ".png")) != OK:
+		printerr("GALLERY failed ", stem)
+		return false
+	_count += 1
+	print("GALLERY ", stem, " ", Time.get_ticks_msec() - _start)
+	await _tree.process_frame
+	return true
