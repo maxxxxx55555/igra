@@ -32,13 +32,17 @@ var _shared_mats: Dictionary = {}
 static func _finish(mat: StandardMaterial3D, id: StringName) -> void:
 	var finish: Array = FINISH.get(id, DEFAULT_FINISH)
 	mat.albedo_color = finish[0]
-	mat.normal_scale = float(finish[1])
-	mat.uv1_scale = Vector3.ONE * float(finish[2])
+	var plated := id in [&"brute", &"destroyer", &"tvar"]
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.normal_scale = float(finish[1]) + (0.10 if plated else 0.04)
+	mat.uv1_scale = Vector3.ONE * float(finish[2]) * 0.86
 	mat.metallic = 0.0
-	mat.metallic_specular = 0.11
-	mat.roughness = 1.0 if mat.roughness_texture != null else 0.80
+	mat.metallic_specular = 0.24 if plated else 0.18
+	mat.roughness = 0.80
+	if mat.roughness_texture != null:
+		mat.roughness = 0.94 if plated else 1.0
 	mat.rim_enabled = true
-	mat.rim = 0.16
+	mat.rim = 0.07
 	mat.rim_tint = 0.38
 
 
