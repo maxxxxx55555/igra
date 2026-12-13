@@ -166,6 +166,7 @@ var _sting: AudioStreamPlayer = null
 var _wow_cue: AudioStreamPlayer = null
 var _cue_tail: AudioStreamPlayer
 var _cue_release: Tween
+var _death_mix := false
 var _nocturnal: AudioStreamPlayer = null
 var _first_light_cue_done: bool = false
 ## BUGS_FOR_CLAUDE #5: the mastered weather beds under LAYERS["rain"/"wind"]
@@ -270,10 +271,11 @@ func _unlock_audio() -> void:
 
 func _on_game_started() -> void:
 	_combat_hold = 0.0
-	_clear_cues()
 	_leave_boss()
 	_run_seed = randi()
 	_bed_turn = 0
+	if not _death_mix:
+		_clear_cues()
 	set_mood(Mood.AMBIENT)
 	_first_light_cue_done = false
 
@@ -281,18 +283,33 @@ func _on_game_won() -> void:
 	set_mood(Mood.VICTORY)
 	_play_wow_cue("ending")
 
-## The battle or tension bed fades out under the death cue; _evaluate leaves a dead run alone, and the next set_mood restarts the stopped bed.
+## Fade both decks from their current gains, including a district switch in progress.
 func _on_game_over() -> void:
+	_death_mix = true
 	_play_wow_cue("death")
 	_bed_timer.stop()
 	if _fade != null and _fade.is_valid():
 		_fade.kill()
-	_fade = create_tween().set_parallel(true)
+	_fade = create_tween().set_ignore_time_scale(true).set_parallel(true)
+	if _wow_cue.playing:
+		_fade.tween_property(_wow_cue, "volume_linear", db_to_linear(FULL_DB), FADE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	for p: AudioStreamPlayer in [_a, _b]:
 		_fade.tween_property(p, "volume_linear", 0.0, FADE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	_fade.chain().tween_callback(func() -> void:
 		_a.stop()
 		_b.stop())
+
+func _release_death_cue() -> void:
+	_death_mix = false
+	# A quick revive can arrive before either deck has stopped.
+	if _wow_cue.playing:
+		if _cue_release != null and _cue_release.is_valid():
+			_cue_release.kill()
+		_cue_release = create_tween().set_ignore_time_scale(true).set_parallel(true)
+		for voice: AudioStreamPlayer in [_wow_cue, _cue_tail]:
+			if voice.playing:
+				_cue_release.tween_property(voice, "volume_linear", 0.0, FADE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+				_cue_release.tween_callback(_retire.bind(voice)).set_delay(FADE_TIME)
 
 func is_in_combat() -> bool:
 	return _combat_hold > 0.0
@@ -308,6 +325,8 @@ func _process(delta: float) -> void:
 	_collect_preloads()
 	_combat_hold = maxf(0.0, _combat_hold - delta)
 	_tick_layers(minf(delta, 0.05))
+	if _death_mix and GameManager.is_playing():
+		_eval_timer = 0.0
 	_eval_timer -= delta
 	if _eval_timer > 0.0:
 		return
@@ -340,6 +359,11 @@ func _exit_tree() -> void:
 ## Переключить настроение. instant=true — без кроссфейда (старт игры).
 ## force=true — перезапустить даже то же настроение (смена района).
 func set_mood(new_mood: Mood, instant: bool = false, force: bool = false) -> void:
+	if _death_mix:
+		if GameManager.is_dead():
+			return
+		_release_death_cue()
+		force = true
 	if new_mood == mood and _active.playing and not force:
 		return
 	if new_mood == Mood.AMBIENT and mood != Mood.AMBIENT:
@@ -368,7 +392,7 @@ func set_mood(new_mood: Mood, instant: bool = false, force: bool = false) -> voi
 		_start_bed(next, stream, new_mood)
 		next.volume_db = _track_db(new_mood)
 	elif next.playing and next.stream != stream and next.volume_db > MUTE_DB:
-		_fade = create_tween()
+		_fade = create_tween().set_ignore_time_scale(true)
 		_fade.tween_property(next, "volume_linear", 0.0, 0.09)
 		_fade.tween_callback(_crossfade.bind(prev, next, stream, new_mood))
 	else:
@@ -395,7 +419,7 @@ func _start_bed(deck: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> voi
 
 func _crossfade(prev: AudioStreamPlayer, next: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> void:
 	_start_bed(next, stream, kind)
-	_fade = create_tween()
+	_fade = create_tween().set_ignore_time_scale(true)
 	_fade.tween_method(_mix_beds.bind(prev, next, prev.volume_linear, next.volume_linear,
 		db_to_linear(_track_db(kind))), 0.0, 1.0, FADE_TIME)
 	_fade.tween_callback(_retire.bind(prev))
@@ -556,15 +580,16 @@ static func bed_slot(turn: int, variants: int, seed_value: int) -> Dictionary:
 ## Выбор настроения по обстановке: босс > бой > тревога > спокойствие.
 func _evaluate() -> void:
 	if not GameManager.is_playing():
-		if GameManager.is_menu() and mood != Mood.MENU:
+		if GameManager.is_menu() and (mood != Mood.MENU or _death_mix):
 			# The ending cue is longer than the victory theme and belongs to the old run.
-			_clear_cues()
+			if not _death_mix:
+				_clear_cues()
 			set_mood(Mood.MENU)
 		return
 	if mood == Mood.VICTORY:
 		return
 	if _boss_active:
-		if mood != Mood.BOSS:
+		if _death_mix or mood != Mood.BOSS:
 			set_mood(Mood.BOSS)
 		return
 	var nearest := _nearest_enemy_distance()
@@ -573,8 +598,7 @@ func _evaluate() -> void:
 		target = Mood.BATTLE
 	elif nearest <= TENSION_RANGE:
 		target = Mood.TENSION
-	# A revive keeps the mood but the death fade stopped the bed.
-	if target != mood or not _active.playing:
+	if _death_mix or target != mood or not _active.playing:
 		set_mood(target)
 
 func _nearest_enemy_distance() -> float:
@@ -700,7 +724,7 @@ func _play_wow_cue(kind: String) -> void:
 		_cue_release = create_tween()
 		_cue_release.tween_property(outgoing, "volume_linear", 0.0, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		_cue_release.tween_callback(_retire.bind(outgoing))
-	_wow_cue.volume_db = FULL_DB
+	_wow_cue.volume_db = MUTE_DB if kind == "death" else FULL_DB
 	_wow_cue.stream = load(path) as AudioStream
 	_wow_cue.play()
 

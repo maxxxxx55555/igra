@@ -52,13 +52,13 @@
       "path": "assets/audio/craft/sfx_death_cue.ogg",
       "channels": 1,
       "duration_s": 4.0,
-      "dc_offset": 5.17e-05,
-      "rms_dbfs": -15.76,
-      "true_peak_dbtp": -3.2,
+      "dc_offset": 2.98e-05,
+      "rms_dbfs": -15.74,
+      "true_peak_dbtp": -2.9,
       "loop_seam": null,
-      "sha256": "317c4068d01ab4267afa892e4323a7c1d590d9862873efd0e41d4fa360a5481e",
+      "sha256": "55572cc3da7f20fe207a5a8f348d19e981411b61e2a416c36b7e852db097a008",
       "sample_rate_hz": 44100,
-      "peak_dbfs": -3.17,
+      "peak_dbfs": -2.88,
       "lufs": -17.0
     },
     {
