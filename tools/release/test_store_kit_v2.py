@@ -41,6 +41,10 @@ class StoreKitTests(TestCase):
                 Image.new("RGB", (320, 180), color).save(root / lang / "01.png")
                 args.extend([f"--shots-{lang}", str(root / lang)])
             kit.main(args)
+            webp = (out / "play_icon_512.webp").read_bytes()
+            self.assertIn(b"VP8 ", webp[:32])
+            self.assertLessEqual(len(webp), 60_000)
+            self.assertEqual(kit.read(out / "play_icon_512.png"), Image.new("RGB", (512, 512), "orange"))
             for ext in ("png", "webp"):
                 self.assertEqual(kit.read(out / f"play_icon_512.{ext}").size, (512, 512))
             for lang, color in colors.items():

@@ -30,6 +30,13 @@
 3. Добавьте аккаунты для тестирования лицензий и зарегистрируйте тестовое устройство в AdMob. Проверьте выдачу каждой покупки, повторную покупку монет, восстановление постоянных бонусов и награду за тестовую рекламу. Если награда пропала или начислилась дважды, остановите выпуск.
 4. Проверьте политику конфиденциальности, раздел «Безопасность данных», декларацию рекламы и возрастной рейтинг. После выполнения требований Google к тестированию выберите проверенный выпуск → Promote release → Production. Проверьте страны и отправьте выпуск на рассмотрение.
 
+### Internal track checks
+
+- Use a license tester and an AdMob test device. Confirm the four product IDs and their grants against the console table. Keep multi-quantity purchases off. The bridge accepts one unit per transaction.
+- Cancel one purchase and leave another pending. Neither should change the balance. Complete the pending payment, restart twice and check that the balance increases exactly once. Restore permanent perks and check that the 500-coin bonus does not repeat on the same profile.
+- Disconnect before starting the game. Check the saved balance and map supplies after a normal suspend and resume. Reconnect, change consent where available, then dismiss a test ad early. Only a completed reward should credit coins. Check prompt removal with both permanent products.
+- Rebuild the template after changing either Java bridge or the AdMob app ID. Confirm Billing 8.3.0 and the four permissions in the final manifest. Keep test devices registered until testing ends.
+
 ### Материалы для карточки
 
 В `C:\Users\Maxsim\Desktop\TLS_v2_release_out` положите парные игровые кадры в `screenshots_ru` и `screenshots_en` в одинаковом порядке (`01.png`, `02.png` и далее). В `store_art_final` поместите `play_icon_master.jpg` и `feature_graphic_master.jpg`. Установите Pillow и добавьте ffmpeg в PATH для роликов. Нажмите **Build-PlayStoreMarketingKitV2.ps1** в консоли и проверьте язык интерфейса на каждом кадре в `marketing_kit_v2`.
