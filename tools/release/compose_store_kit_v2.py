@@ -21,6 +21,55 @@ COPY = {
     "ru": ("Верните свет городу", "Найдите детали реле. Почините щиток. Зажгите фонари."),
     "en": ("Bring back the light", "Find the relay parts. Repair the panel. Relight the streets."),
 }
+SLIDE_ORDER = [
+    "gameplay_twilight_flashlight_on",
+    "gameplay_lit",
+    "map_city",
+    "shop_upgrades",
+    "map_district",
+    "gameplay_twilight_flashlight_off",
+    "onboarding",
+    "main_menu",
+    "settings_graphics",
+]
+SLIDE_COPY = {
+    "gameplay_twilight_flashlight_on": {
+        "ru": ("Луч в темноте", "Фонарик держит монстров на расстоянии и раскрывает путь."),
+        "en": ("Beam in the dark", "Your flashlight keeps creatures at bay and lights the way."),
+    },
+    "gameplay_lit": {
+        "ru": ("Верните свет городу", "Найдите детали реле, почините щиток и зажгите квартал."),
+        "en": ("Bring back the light", "Find relay parts, repair the panel, and relight the block."),
+    },
+    "map_city": {
+        "ru": ("11 округов города", "Соединяйте подстанции и оживляйте квартал за кварталом."),
+        "en": ("11 city districts", "Reconnect substations and restore neighbourhoods one by one."),
+    },
+    "shop_upgrades": {
+        "ru": ("Тактическая экипировка", "Усиливайте луч, аккумулятор и вместимость рюкзака."),
+        "en": ("Tactical gear upgrades", "Upgrade beam power, battery life, and pack capacity."),
+    },
+    "map_district": {
+        "ru": ("Чертёж в реальном времени", "На карте видны только освещённые вами улицы и здания."),
+        "en": ("Fog-of-war blueprint", "Only the streets and blocks you relight appear on the survey."),
+    },
+    "gameplay_twilight_flashlight_off": {
+        "ru": ("Затаитесь во тьме", "Гасите свет, чтобы сэкономить заряд и не выдать себя."),
+        "en": ("Hide in the darkness", "Cut your beam to save battery and slip past patrols."),
+    },
+    "onboarding": {
+        "ru": ("Понятный старт", "Быстрое обучение и чистое сенсорное управление с первых секунд."),
+        "en": ("Clear from step one", "Focused onboarding and responsive mobile controls."),
+    },
+    "main_menu": {
+        "ru": ("Ежедневные задания и серии", "5 концовок, Новая игра+ и ежедневные испытания."),
+        "en": ("Daily challenges & streaks", "5 endings, New Game+, and curated daily objectives."),
+    },
+    "settings_graphics": {
+        "ru": ("Гибкая настройка и 60 FPS", "Профили графики, масштаб рендера и настройки доступности."),
+        "en": ("Tuned for mobile 60 FPS", "Graphics tiers, render scale, and full accessibility options."),
+    },
+}
 
 
 def has_cyrillic(font):
@@ -55,13 +104,14 @@ def line(draw, path, text, x, y, size, width, color):
     raise ValueError(f"Text too wide: {text}")
 
 
-def slide(shot, lang, font):
+def slide(shot, lang, font, caption=None):
     canvas = Image.new("RGB", (1920, 1080), "#05070a")
     draw = ImageDraw.Draw(canvas)
     draw.rectangle((0, 0, 1919, HEADER - 1), fill="#080b10")
     x, y, right, bottom = FRAME
-    line(draw, font, COPY[lang][0].upper(), x, 22, 54, 1550, "#f8edda")
-    line(draw, font, COPY[lang][1], x, 84, 33, 1550, "#edbd72")
+    heading, subtitle = caption if caption is not None else COPY[lang]
+    line(draw, font, heading.upper(), x, 22, 54, 1550, "#f8edda")
+    line(draw, font, subtitle, x, 84, 33, 1550, "#edbd72")
     for i in range(1920):
         weight = min(1, i / 280, (1919 - i) / 280)
         draw.point((i, HEADER - 2), tuple(round(a + (b-a)*weight)
@@ -93,8 +143,12 @@ def read(path):
 
 
 def captures(folder, lang):
-    files = sorted(p for p in folder.iterdir() if p.is_file()
-                   and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"})
+    rank = {stem: index for index, stem in enumerate(SLIDE_ORDER)}
+    files = sorted(
+        (p for p in folder.iterdir() if p.is_file()
+         and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}),
+        key=lambda p: (rank.get(p.stem, len(SLIDE_ORDER)), p.name.lower()),
+    )
     other = "en" if lang == "ru" else "ru"
     for path in files:
         if re.search(rf"(^|[_. -]){other}([_. -]|$)", path.stem, re.I):
@@ -153,7 +207,8 @@ def main(argv=None):
                 key = (shot.size, hashlib.sha256(shot.tobytes()).digest())
                 if seen.setdefault(key, lang) != lang:
                     raise ValueError(f"Duplicate RU/EN capture: {source}")
-                slide(shot, lang, font).save(stage / f"screenshots_{lang}/{number:02d}.png")
+                slide(shot, lang, font, SLIDE_COPY.get(source.stem, {}).get(lang)).save(
+                    stage / f"screenshots_{lang}/{number:02d}.png")
         for lang in COPY:
             folder = stage / f"screenshots_{lang}"
             movie = f"play_store_trailer_1080p_{lang}.mp4"

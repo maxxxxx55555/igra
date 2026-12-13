@@ -23,6 +23,20 @@ public final class BillingFlowCheck {
         assert Flow.valid("receipt", small, 1, true);
         assert Flow.known("tls_supporter_lantern") && Flow.known("tls_remove_ad_prompts");
         assert Flow.consumable(small) && !Flow.consumable("tls_supporter_lantern");
-        System.out.println("PASS billing flow + purchase eligibility");
+        PlayStoreBilling.Retry retry = new PlayStoreBilling.Retry();
+        assert retry.enqueue() == 1_000;
+        int stale = retry.ticket();
+        assert retry.enqueue() == 0; // a disconnect storm queues one reconciliation
+        assert retry.take(stale) && !retry.take(stale);
+        assert retry.enqueue() == 4_000;
+        assert !retry.take(stale) && retry.take(retry.ticket());
+        assert retry.enqueue() == 16_000 && retry.take(retry.ticket());
+        assert retry.enqueue() == 0; // wait for foreground or a new request
+        retry.reset();
+        assert retry.enqueue() == 1_000;
+        stale = retry.ticket();
+        retry.reset();
+        assert !retry.take(stale); // success or app resume cancelled the old retry
+        System.out.println("PASS billing flow + purchase eligibility + bounded reconnect queue");
     }
 }

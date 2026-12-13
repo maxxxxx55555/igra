@@ -30,6 +30,16 @@ class MockPlayBridge:
 	func acknowledgeOrConsume(purchase_token: String, consumable: bool) -> void:
 		acknowledged.append({"tok": purchase_token, "consumable": consumable})
 
+class VerifiedPlayBridge:
+	extends MockPlayBridge
+	var settled: Dictionary = {}
+	var owned: Array[String] = []
+	func matchesPurchase(sku: String, receipt: String) -> bool:
+		return settled.get(receipt) == sku
+	func ownsProduct(sku: String) -> bool:
+		return owned.has(sku)
+
+
 class MockAdsBridge:
 	extends Node
 	signal completed(token: String, earned_reward: bool)
@@ -55,6 +65,19 @@ class MockAdsBridge:
 			return false
 		reward_ready = false
 		return true
+
+class RetryingAdsBridge:
+	extends MockAdsBridge
+	var preloading := false
+	var cancelled := false
+	func requestPreload(_unit: String, _test_mode: bool) -> void:
+		preloading = true
+	func isPreloadPending() -> bool:
+		return preloading
+	func cancelPreload() -> void:
+		cancelled = true
+		preloading = false
+
 
 var _failures: int = 0
 var _vectors: Dictionary = {}
@@ -110,7 +133,7 @@ func _isolated_result() -> int:
 	for problem: String in ["SCRIPT ERROR:", "ERROR:", "ObjectDB instances leaked", "resources still in use"]:
 		if report.contains(problem):
 			return 1
-	return 0 if code == 0 and report.split("\n").has("WEB2_SECURITY vectors=12/12 failures=0") else 1
+	return 0 if code == 0 and report.split("\n").has("WEB2_SECURITY vectors=15/15 failures=0") else 1
 
 
 func _ready() -> void:
@@ -147,6 +170,12 @@ func _ready() -> void:
 	await _test_upgrades_live_and_persist()
 	_begin(8)
 	_test_store_recovery()
+	_begin(13)
+	_test_pending_and_owned()
+	_begin(14)
+	_test_ad_recovery()
+	_begin(15)
+	_test_go_live_contract()
 	_begin(7)
 	await _test_iap_effects_and_replay()
 	_test_receipt_retirement()
@@ -169,8 +198,8 @@ func _ready() -> void:
 	BillingService.purchase_failed.disconnect(_on_purchase_fail)
 	SecurityVault.tamper_detected.disconnect(_on_tamper)
 	var passed := _vectors.values().count(true)
-	print("WEB2_SECURITY vectors=%d/12 failures=%d" % [passed, _failures])
-	GameManager.quit_game(0 if _failures == 0 and passed == 12 else 1)
+	print("WEB2_SECURITY vectors=%d/15 failures=%d" % [passed, _failures])
+	GameManager.quit_game(0 if _failures == 0 and passed == 15 else 1)
 
 
 func _test_catalog_refresh() -> void:
@@ -232,6 +261,9 @@ func _test_upgrades_live_and_persist() -> void:
 	fl_light.stats = flash_stats
 	add_child(fl_light)
 	await get_tree().process_frame
+	if not is_inside_tree() or not is_instance_valid(player) or not is_instance_valid(fl_light):
+		_expect(false, "upgrade fixture survived startup")
+		return
 
 	SaveSystem.reset_all()
 	CoinWallet.add(20000)
@@ -312,6 +344,9 @@ func _test_iap_effects_and_replay() -> void:
 	fl_light.stats = FLASHLIGHT_STATS
 	add_child(fl_light)
 	await get_tree().process_frame
+	if not is_inside_tree() or not is_instance_valid(player) or not is_instance_valid(fl_light):
+		_expect(false, "purchase fixture survived startup")
+		return
 
 	var c0 := CoinWallet.get_coins()
 	var checkpoint_wallet := CoinWallet.to_dict()
@@ -335,6 +370,9 @@ func _test_iap_effects_and_replay() -> void:
 	# Patron lantern tint + persisted Patron + ad-free flags
 	BillingService._on_purchase_completed("tls_supporter_lantern", "rec_patron_001", "ord_3")
 	await get_tree().process_frame
+	if not is_inside_tree() or not is_instance_valid(player) or not is_instance_valid(fl_light):
+		_expect(false, "purchase fixture survived settlement")
+		return
 	_expect(CoinWallet.get_coins() == c0 + 2100, "supporter lantern grants +500 once")
 	_expect(BillingService.is_patron() and BillingService.is_ad_free(), "supporter lantern sets Patron and ad-free")
 	_expect(player.flashlight.light_color.is_equal_approx(Color("#f0c46c")), "3D flashlight receives Patron #f0c46c tint")
@@ -465,9 +503,15 @@ func _test_secret_teardown() -> void:
 		var s := preload("res://scenes/props/secret.tscn").instantiate()
 		add_child(s)
 		await get_tree().process_frame
+		if not is_inside_tree() or not is_instance_valid(s):
+			_expect(false, "secret fixture survived startup")
+			return
 		s.queue_free()
 		await get_tree().process_frame
-	await get_tree().process_frame
+		if not is_inside_tree():
+			return
+	if is_inside_tree():
+		await get_tree().process_frame
 
 
 func _test_amounts() -> void:
@@ -608,3 +652,145 @@ func _test_android_contract() -> void:
 	_expect(additional == ['<uses-permission android:name="com.android.vending.BILLING" />'], "only Play billing added")
 	var log_source := FileAccess.get_file_as_string("res://scripts/security/security_log.gd")
 	_expect(not log_source.contains("const KEY") and log_source.contains("SecurityVault.write_checkpoint"), "no shared log password")
+
+
+func _test_pending_and_owned() -> void:
+	var prior := BillingService._bridge
+	var bridge := VerifiedPlayBridge.new()
+	add_child(bridge)
+	BillingService._bridge = bridge
+	bridge.purchase_failed.connect(BillingService._on_bridge_purchase_failed)
+	bridge.purchases_restored.connect(BillingService._on_purchases_restored)
+	bridge.purchase_completed.connect(BillingService._on_purchase_completed)
+	var pass_sku := "tls_remove_ad_prompts"
+	var supply := "tls_supply_drop_small"
+	var initial := CoinWallet.get_coins()
+	_purchase_failures.clear()
+	BillingService.buy_sku(pass_sku)
+	bridge.purchase_failed.emit(pass_sku, "ITEM_ALREADY_OWNED", "")
+	_expect(bridge.restore_queries == 1 and BillingService._pending_sku.is_empty(),
+			"already-owned releases checkout and requests Play reconciliation")
+	bridge.owned.append(pass_sku)
+	bridge.purchases_restored.emit(JSON.stringify(bridge.owned))
+	bridge.purchases_restored.emit(JSON.stringify(bridge.owned))
+	_expect(BillingService.is_ad_free() and not BillingService.is_patron()
+			and not BillingService.get_sku_meta("tls_supporter_lantern").owned,
+			"restoring Quiet City twice grants only Quiet City")
+	BillingService.buy_sku(supply)
+	bridge.purchase_failed.emit(supply, "USER_CANCELED", "")
+	_expect(_purchase_failures.is_empty() and BillingService._pending_sku.is_empty(),
+			"cancel releases checkout without an error toast")
+	BillingService.buy_sku(supply)
+	bridge.purchase_failed.emit(supply, "PENDING", "")
+	BillingService._pending_orders.clear()
+	BillingService.reload_from_vault()
+	_expect(BillingService._pending_orders == [supply] and BillingService._pending_sku.is_empty(),
+			"pending order survives profile reload without a UI lock")
+	bridge.purchases_restored.emit(JSON.stringify([pass_sku, {"sku": supply, "pending": true}]))
+	_expect(CoinWallet.get_coins() == initial and bridge.acknowledged.is_empty(),
+			"pending snapshot and duplicate permanent restore never mint or acknowledge")
+	var order := "settled_supply"
+	bridge.settled[order] = supply
+	bridge.purchase_completed.emit(supply, order, "")
+	_expect(CoinWallet.get_coins() == initial + 400 and bridge.acknowledged.size() == 1,
+			"settled order is committed before consumption")
+	# Simulate a process restart after the grant but before the SDK confirmed consumption.
+	BillingService.reload_from_vault()
+	bridge.purchase_completed.emit(supply, order, "")
+	_expect(CoinWallet.get_coins() == initial + 400 and bridge.acknowledged.size() == 2
+			and bridge.acknowledged.back() == {"tok": order, "consumable": true}
+			and BillingService._pending_orders.is_empty() and _purchase_failures.is_empty(),
+			"lost consume response retries only settlement, not the wallet grant")
+	BillingService.buy_sku(supply)
+	bridge.purchase_failed.emit(supply, "PENDING", "")
+	bridge.purchases_restored.emit(JSON.stringify(bridge.owned))
+	BillingService.reload_from_vault()
+	_expect(BillingService._pending_orders.is_empty() and CoinWallet.get_coins() == initial + 400,
+			"successful ownership refresh retires a cancelled pending order")
+	BillingService._bridge = prior
+	bridge.free()
+
+
+func _test_ad_recovery() -> void:
+	var bonus := BONUSES.new()
+	add_child(bonus)
+	var bridge := RetryingAdsBridge.new()
+	add_child(bridge)
+	bonus._bridge = bridge
+	bridge.completed.connect(bonus._on_ad_completed)
+	var notices: Array[String] = []
+	var notice := func(message: String, kind: String) -> void:
+		if kind == "info":
+			notices.append(message)
+	EventBus.toast_requested.connect(notice)
+	var initial := CoinWallet.get_coins()
+	bridge.online = false
+	_expect(not bonus.watch_ad() and not bonus.ad_in_progress() and bridge.preloading
+			and not notices.is_empty(), "offline tap informs immediately and creates no receipt")
+	bridge.online = true
+	bridge.preloading = false
+	_expect(bonus.watch_ad(), "reconnected user tap starts a fresh request")
+	var first := bridge.requested
+	bridge.preloading = true
+	bridge.completed.emit(first, false)
+	_expect(not bonus.ad_in_progress() and not bonus.watch_ad() and bridge.requested == first,
+			"no-fill releases UI and a queued preload never displays an ad")
+	bridge.preloading = false
+	_expect(bonus.watch_ad() and first != bridge.requested, "next explicit tap uses a fresh nonce")
+	bridge.reward_ready = true
+	bridge.completed.emit(first, true)
+	_expect(bonus.ad_in_progress() and CoinWallet.get_coins() == initial, "stale completion cannot grant")
+	var last := bridge.requested
+	remove_child(bonus)
+	bridge.completed.emit(last, true)
+	_expect(bridge.cancelled and bridge.requested.is_empty() and not bonus.ad_in_progress()
+			and bridge.completed.get_connections().is_empty() and CoinWallet.get_coins() == initial,
+			"teardown cancels native work, disconnects delayed callbacks and mints nothing")
+	EventBus.toast_requested.disconnect(notice)
+	bonus.free()
+	bridge.free()
+
+
+func _test_go_live_contract() -> void:
+	var cfg := ConfigFile.new()
+	_expect(cfg.load("res://export_presets.cfg") == OK, "Android presets parse")
+	var android := 0
+	var entries := FileAccess.get_file_as_string("res://android/rewarded/manifest-entries.xml")
+	var permission := RegEx.create_from_string('<uses-permission[^>]*android:name="([^"]+)"[^>]*/>')
+	for section: String in cfg.get_sections():
+		if cfg.get_value(section, "platform", "") != "Android":
+			continue
+		android += 1
+		var opts := section + ".options"
+		var declared: Array[String] = []
+		for option: String in cfg.get_section_keys(opts):
+			if option.begins_with("permissions/") and cfg.get_value(opts, option) == true:
+				declared.append("android.permission." + option.trim_prefix("permissions/").to_upper())
+		for tag: RegExMatch in permission.search_all(entries):
+			if not tag.get_string().contains('tools:node="remove"'):
+				declared.append(tag.get_string(1))
+		declared.sort()
+		_expect(declared == ["android.permission.ACCESS_NETWORK_STATE", "android.permission.INTERNET",
+				"android.permission.VIBRATE", "com.android.vending.BILLING"], section + " exactly four permissions")
+		_expect(cfg.get_value(opts, "gradle_build/min_sdk") == "29"
+				and cfg.get_value(opts, "gradle_build/target_sdk") == "36", section + " SDK contract")
+	_expect(android == 2, "both APK and AAB presets checked")
+	var console := FileAccess.get_file_as_string("res://tools/release/OwnerReleaseConsole.py")
+	var prepare := FileAccess.get_file_as_string("res://tools/release/prepare_rewarded_android.py")
+	var bonus := FileAccess.get_file_as_string("res://scripts/economy/map_bonuses.gd")
+	var plugin := FileAccess.get_file_as_string("res://android/rewarded/MapRewardAds.java")
+	var billing := FileAccess.get_file_as_string("res://android/billing/PlayStoreBilling.java")
+	var app_id := "@ANDROID_APP_ID@"
+	_expect(console.contains('ads["android_app_id"] = app') and console.contains('ads["android_rewarded_unit_id"] = unit')
+			and console.contains('ads["test_mode"] = not live') and entries.count(app_id) == 1 and prepare.contains(app_id)
+			and bonus.contains('_config.get("android_rewarded_unit_id"') and bonus.contains('_bridge.call("requestReward"'),
+			"owner console supplies app ID via manifest and rewarded unit via config")
+	var hardcoded := RegEx.create_from_string("ca-app-pub-[0-9]{16}[~/][0-9]{10}")
+	var runtime := bonus + plugin + billing + entries + FileAccess.get_file_as_string("res://scripts/economy/billing_service.gd")
+	for result: RegExMatch in hardcoded.search_all(runtime):
+		_expect(result.get_string() == "ca-app-pub-3940256099942544/5224354917", "no live AdMob ID in bridge code")
+	var credential := RegEx.create_from_string("(?i)(password|api_key|private_key|secret) *[:=] *[\"'][^\"']{8,}[\"']")
+	_expect(credential.search(runtime) == null, "no credential literals in billing or ad bridges")
+	_expect(console.contains('!= "8.3.0"') and billing.contains(".enableAutoServiceReconnection()")
+			and billing.contains("PendingPurchasesParams.newBuilder().enableOneTimeProducts()"),
+			"owner verifies Billing 8.3.0 with reconnect and pending purchases enabled")

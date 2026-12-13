@@ -65,6 +65,9 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
     private final Set<String> ownedSkus = ConcurrentHashMap.newKeySet();
     private final Map<String, Long> settling = new HashMap<>();
     private final Flow flow = new Flow();
+    private final Retry catalogRetry = new Retry();
+    private final Retry ownershipRetry = new Retry();
+    private final Map<String, Retry> settlementRetries = new HashMap<>();
     private volatile boolean destroyed;
     private int setupGeneration;
     private int catalogGeneration;
@@ -138,7 +141,7 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
                         }
                     }
                 } else {
-                    installer = manager.getInstallerPackageName(name);
+                    installer = legacyInstaller(manager, name);
                 }
                 if (installer != null) report.put("play_installer", PLAY.equals(installer));
             } catch (Exception | LinkageError unavailable) {
@@ -148,6 +151,11 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
             return "{}";
         }
         return report.toString();
+    }
+
+    @SuppressWarnings("deprecation") // API 29 has no getInstallSourceInfo.
+    private static String legacyInstaller(PackageManager manager, String name) {
+        return manager.getInstallerPackageName(name);
     }
 
     private static String hex(byte[] bytes) {
@@ -193,6 +201,73 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
         }
     }
 
+    // One outstanding task per operation. Never retry launchBillingFlow: only a
+    // new tap authorizes another UI launch. Reconcile the order instead.
+    static final class Retry {
+        private static final long[] DELAYS = {1_000, 4_000, 16_000};
+        private int attempt;
+        private int generation;
+        private boolean queued;
+
+        long enqueue() {
+            if (queued || attempt >= DELAYS.length) return 0;
+            queued = true;
+            ++generation;
+            return DELAYS[attempt++];
+        }
+
+        int ticket() { return generation; }
+
+        boolean take(int ticket) {
+            if (!queued || generation != ticket) return false;
+            queued = false;
+            return true;
+        }
+
+        void reset() {
+            ++generation;
+            attempt = 0;
+            queued = false;
+        }
+    }
+
+    private void later(Retry retry, Runnable action) {
+        if (destroyed) return;
+        long delay = retry.enqueue();
+        if (delay == 0) return;
+        int ticket = retry.ticket();
+        ui.postDelayed(() -> {
+            if (!destroyed && retry.take(ticket)) action.run();
+        }, delay);
+    }
+
+    private void retryConnection() {
+        later(ownershipRetry, this::queryOwnedPurchases);
+        if (lastCatalog != null) later(catalogRetry, () -> queryProducts(lastCatalog));
+    }
+
+    private static boolean transientFailure(BillingResult result) {
+        if (result == null) return true;
+        switch (result.getResponseCode()) {
+            case BillingClient.BillingResponseCode.SERVICE_DISCONNECTED:
+            case BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE:
+            case BillingClient.BillingResponseCode.NETWORK_ERROR:
+            case BillingClient.BillingResponseCode.ERROR:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void finishFlow(BillingResult result) {
+        String sku = flow.end();
+        if (transientFailure(result)) retryConnection();
+        // ITEM_ALREADY_OWNED is a reconciliation signal, not a grant or a new
+        // checkout. Godot requests an ownership query on this signal.
+        if (!sku.isEmpty()) fail(sku, code(result));
+        else if ("ITEM_ALREADY_OWNED".equals(code(result))) queryOwnedPurchases();
+    }
+
     private Activity liveActivity() {
         Activity activity = getActivity();
         return !destroyed && activity != null && !activity.isDestroyed() && !activity.isFinishing()
@@ -212,7 +287,8 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
                     ++setupGeneration;
                     closeClient();
                 }
-                fail(flow.end(), "STORE_UNAVAILABLE");
+                retryConnection();
+                if (!flow.active.isEmpty()) fail(flow.end(), "STORE_UNAVAILABLE");
             }
         });
     }
@@ -240,14 +316,21 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
         purchasesByToken.clear();
         ownedSkus.clear();
         settling.clear();
+        settlementRetries.clear();
         closeClient();
         super.onMainDestroy();
     }
 
     @Override public void onMainResume() {
         super.onMainResume();
-        if (lastCatalog != null && (!initialized || productDetails.isEmpty())) queryProducts(lastCatalog);
-        if (initialized) queryOwnedPurchases();
+        dispatch(() -> {
+            ownershipRetry.reset();
+            catalogRetry.reset();
+            settlementRetries.values().forEach(Retry::reset);
+            if (lastCatalog != null) queryProducts(lastCatalog);
+            // Always reconcile here, including initial setup failure or process death.
+            queryOwnedPurchases();
+        });
     }
 
     private static boolean ok(BillingResult result) {
@@ -272,7 +355,7 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
             connecting = false;
             pendingCatalog = null;
             closeClient();
-            fail("", "SETUP_TIMEOUT");
+            retryConnection();
         }, REQUEST_MS);
         client.startConnection(new BillingClientStateListener() {
             @Override public void onBillingSetupFinished(BillingResult result) {
@@ -283,7 +366,8 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
                     pendingCatalog = null;
                     if (!ok(result)) {
                         closeClient();
-                        fail("", code(result));
+                        if (transientFailure(result)) retryConnection();
+                        else fail("", code(result));
                         return;
                     }
                     initialized = true;
@@ -294,7 +378,10 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
 
             @Override public void onBillingServiceDisconnected() {
                 // After setup, auto-reconnection occurs on the next API call.
-                Log.i(TAG, "Billing service disconnected");
+                dispatch(() -> {
+                    // Keep the existing client: Billing 8 reconnects on the next query.
+                    if (generation == setupGeneration && initialized) retryConnection();
+                });
             }
         });
         return true;
@@ -347,7 +434,7 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
             ui.postDelayed(() -> {
                 if (!destroyed && generation == catalogGeneration) {
                     ++catalogGeneration;
-                    fail("", "CATALOG_TIMEOUT");
+                    later(catalogRetry, () -> queryProducts(lastCatalog));
                 }
             }, REQUEST_MS);
             client.queryProductDetailsAsync(params, (BillingResult status, QueryProductDetailsResult result) ->
@@ -361,9 +448,11 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
 
     private void publishCatalog(BillingResult status, QueryProductDetailsResult result) {
         if (!ok(status) || result == null) {
-            fail("", ok(status) ? "CATALOG_UNAVAILABLE" : code(status));
+            if (transientFailure(status) || ok(status)) later(catalogRetry, () -> queryProducts(lastCatalog));
+            else fail("", code(status));
             return;
         }
+        catalogRetry.reset();
         List<UnfetchedProduct> unfetched = result.getUnfetchedProductList();
         if (unfetched != null) {
             for (UnfetchedProduct missing : unfetched) {
@@ -414,6 +503,7 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
         dispatch(() -> {
             Activity activity = liveActivity();
             if (!initialized || activity == null || !activity.hasWindowFocus()) {
+                if (!initialized) retryConnection();
                 fail(sku, "STORE_UNAVAILABLE");
                 return;
             }
@@ -445,11 +535,7 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
             BillingFlowParams flowParams = BillingFlowParams.newBuilder()
                     .setProductDetailsParamsList(Collections.singletonList(item.build())).build();
             BillingResult result = client.launchBillingFlow(activity, flowParams);
-            if (!ok(result)) {
-                fail(flow.end(), code(result));
-                if (result != null && result.getResponseCode() ==
-                        BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) queryOwnedPurchases();
-            }
+            if (!ok(result)) finishFlow(result);
         });
     }
 
@@ -468,9 +554,10 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
         if (!Flow.valid(token, sku, purchase.getQuantity(),
                 purchase.getPurchaseState() == Purchase.PurchaseState.PURCHASED)) return false;
         if (!Flow.consumable(sku)) ownedSkus.add(sku);
+        if (sku.equals(flow.active)) flow.end();
         if (!restore || !purchase.isAcknowledged() || Flow.consumable(sku)) {
+            if (settling.containsKey(token)) return true;
             purchasesByToken.put(token, purchase);
-            if (sku.equals(flow.active)) flow.end();
             emitSignal(PURCHASE_COMPLETED, sku, token,
                     purchase.getOrderId() == null ? "" : purchase.getOrderId());
         }
@@ -492,21 +579,31 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
 
     @Override public void onPurchasesUpdated(BillingResult result, List<Purchase> purchases) {
         dispatch(() -> {
-            if (!ok(result) || purchases == null || purchases.isEmpty()) {
-                fail(flow.end(), ok(result) ? "EMPTY_PURCHASE" : code(result));
+            if (!ok(result)) {
+                finishFlow(result);
                 return;
             }
-            boolean pending = false;
-            boolean delivered = false;
-            for (Purchase purchase : purchases) {
-                if (purchase == null) continue;
-                if (purchase.getPurchaseState() == Purchase.PurchaseState.PENDING) {
-                    pending |= flow.active.equals(skuOf(purchase));
-                    continue;
-                }
-                delivered |= publishPurchase(purchase, false);
+            if (purchases == null || purchases.isEmpty()) {
+                if (!flow.active.isEmpty()) fail(flow.end(), "EMPTY_PURCHASE");
+                later(ownershipRetry, this::queryOwnedPurchases);
+                return;
             }
-            if (pending || !delivered) fail(flow.end(), pending ? "PENDING" : "INVALID_PURCHASE");
+            // An older ownership snapshot must not clear a newer pending order.
+            ++restoreGeneration;
+            boolean recognized = false;
+            for (Purchase purchase : purchases) {
+                String sku = skuOf(purchase);
+                if (sku.isEmpty()) continue;
+                if (purchase.getPurchaseState() == Purchase.PurchaseState.PENDING) {
+                    if (sku.equals(flow.active)) flow.end();
+                    fail(sku, "PENDING");
+                    recognized = true;
+                } else {
+                    recognized |= publishPurchase(purchase, false);
+                }
+            }
+            if (!recognized && !flow.active.isEmpty()) fail(flow.end(), "INVALID_PURCHASE");
+            later(ownershipRetry, this::queryOwnedPurchases);
         });
     }
 
@@ -522,26 +619,52 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
             ui.postDelayed(() -> {
                 if (!destroyed && generation == restoreGeneration) {
                     ++restoreGeneration;
-                    fail("", "RESTORE_TIMEOUT");
+                    later(ownershipRetry, this::queryOwnedPurchases);
                 }
             }, REQUEST_MS);
             client.queryPurchasesAsync(params, (result, purchases) -> dispatch(() -> {
                 if (generation != restoreGeneration) return;
                 ++restoreGeneration;
                 if (!ok(result) || purchases == null) {
-                    fail("", ok(result) ? "RESTORE_UNAVAILABLE" : code(result));
+                    if (transientFailure(result) || ok(result)) later(ownershipRetry, this::queryOwnedPurchases);
+                    else fail("", code(result));
                     return;
                 }
+                ownershipRetry.reset();
                 ownedSkus.clear();
-                for (Purchase purchase : purchases) publishPurchase(purchase, true);
-                emitSignal(PURCHASES_RESTORED, new JSONArray(ownedSkus).toString());
+                Set<String> pending = new HashSet<>();
+                Set<String> outstanding = new HashSet<>();
+                for (Purchase purchase : purchases) {
+                    String sku = skuOf(purchase);
+                    if (sku.isEmpty()) continue;
+                    if (purchase.getPurchaseState() == Purchase.PurchaseState.PENDING) {
+                        pending.add(sku);
+                        if (sku.equals(flow.active)) fail(flow.end(), "PENDING");
+                    } else if (publishPurchase(purchase, true)) {
+                        outstanding.add(purchase.getPurchaseToken());
+                    }
+                }
+                purchasesByToken.keySet().retainAll(outstanding);
+                settlementRetries.keySet().retainAll(outstanding);
+                JSONArray snapshot = new JSONArray(ownedSkus);
+                for (String sku : pending) {
+                    Map<String, Object> entry = new HashMap<>();
+                    entry.put("sku", sku);
+                    entry.put("pending", true);
+                    snapshot.put(new JSONObject(entry));
+                }
+                emitSignal(PURCHASES_RESTORED, snapshot.toString());
             }));
         });
     }
 
     @UsedByGodot public void acknowledgeOrConsume(String purchaseToken, boolean consumable) {
         dispatch(() -> {
-            if (!initialized || purchaseToken == null || settling.containsKey(purchaseToken)) return;
+            if (purchaseToken == null || settling.containsKey(purchaseToken)) return;
+            if (!initialized) {
+                retryConnection();
+                return;
+            }
             Purchase purchase = purchasesByToken.get(purchaseToken);
             String sku = skuOf(purchase);
             if (sku.isEmpty() || consumable != Flow.consumable(sku)) return;
@@ -552,7 +675,7 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
             Long started = SystemClock.elapsedRealtime();
             settling.put(purchaseToken, started);
             ui.postDelayed(() -> {
-                if (!destroyed && settling.remove(purchaseToken, started)) fail("", "SETTLEMENT_TIMEOUT");
+                if (!destroyed) finishSettlement(purchaseToken, started, false);
             }, REQUEST_MS);
             if (consumable) {
                 ConsumeParams params = ConsumeParams.newBuilder().setPurchaseToken(purchaseToken).build();
@@ -569,14 +692,24 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
 
     private void finishSettlement(String token, Long started, boolean succeeded) {
         if (!settling.remove(token, started)) return;
-        if (succeeded) purchasesByToken.remove(token);
-        else fail("", "SETTLEMENT_RETRY");
+        if (succeeded) {
+            purchasesByToken.remove(token);
+            Retry retry = settlementRetries.remove(token);
+            if (retry != null) retry.reset();
+        } else if (purchasesByToken.containsKey(token)) {
+            // Refresh from Play rather than consuming a token that may already
+            // have settled remotely. Godot retries only the durable receipt.
+            Retry retry = settlementRetries.computeIfAbsent(token, ignored -> new Retry());
+            later(retry, this::queryOwnedPurchases);
+        }
     }
 
     private static String code(BillingResult result) {
         if (result == null) return "STORE_UNAVAILABLE";
         switch (result.getResponseCode()) {
             case BillingClient.BillingResponseCode.USER_CANCELED: return "USER_CANCELED";
+            case BillingClient.BillingResponseCode.SERVICE_DISCONNECTED: return "SERVICE_DISCONNECTED";
+            case BillingClient.BillingResponseCode.NETWORK_ERROR: return "NETWORK_ERROR";
             case BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE: return "SERVICE_UNAVAILABLE";
             case BillingClient.BillingResponseCode.BILLING_UNAVAILABLE: return "BILLING_UNAVAILABLE";
             case BillingClient.BillingResponseCode.ITEM_UNAVAILABLE: return "ITEM_UNAVAILABLE";

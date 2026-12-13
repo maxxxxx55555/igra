@@ -64,6 +64,8 @@ func _exit_tree() -> void:
 		if _bridge.has_signal("privacy_changed") and _bridge.is_connected("privacy_changed", changed.emit):
 			_bridge.disconnect("privacy_changed", changed.emit)
 		cancel_unshown_ad()
+		if _bridge_has(&"cancelPreload"):
+			_bridge.call("cancelPreload")
 	_bridge = null
 	_ad_token = ""
 	_requested_ms = -1
@@ -240,10 +242,30 @@ func claim_supply() -> bool:
 	return _commit(ledger, now, supply_coins(), _receipt())
 
 
+func _preloading() -> bool:
+	return _bridge_has(&"isPreloadPending") and _bridge.call("isPreloadPending") == true
+
+
+func _ad_unavailable() -> void:
+	var text := "Ad unavailable. You can keep playing."
+	if String(LocalizationManager.current_lang) == "ru":
+		text = "Реклама недоступна. Можно продолжать игру."
+	EventBus.toast_requested.emit(text, "info")
+
+
 func watch_ad() -> bool:
-	if ad_in_progress() or _committing or ad_slots() <= 0 or not SecurityVault.bonus_integrity_ok():
+	if ad_in_progress() or _committing or not _available() or not SecurityVault.bonus_integrity_ok():
 		return false
 	if not _bridge_has(&"requestReward") or not _bridge_has(&"takeEarnedReward"):
+		return false
+	var use_test_unit: bool = OS.is_debug_build() and _config.get("test_mode", false) == true
+	if not _online() or _preloading():
+		# Background loads have no receipt and cannot grant, show, or lock the map.
+		if not _preloading() and _bridge_has(&"requestPreload"):
+			_bridge.call("requestPreload", String(_config.get("android_rewarded_unit_id", "")), use_test_unit)
+		_ad_unavailable()
+		return false
+	if ad_slots() <= 0:
 		return false
 	if CoinWallet.guarded_balance() > CoinWallet.MAX_COINS - ad_coins():
 		return false
@@ -253,7 +275,6 @@ func watch_ad() -> bool:
 	_ad_run = SaveSystem.get_run_id()
 	_requested_ms = _ticks()
 	set_process(true)
-	var use_test_unit: bool = OS.is_debug_build() and _config.get("test_mode", false) == true
 	_bridge.call("requestReward", _ad_token, String(_config.get("android_rewarded_unit_id", "")), use_test_unit)
 	changed.emit()
 	return true
@@ -275,6 +296,8 @@ func _on_ad_completed(token: Variant, earned: Variant) -> void:
 	if earned != true or not _watch_window(_ticks() - _requested_ms, debug_fixture) \
 			or not _bridge_has(&"takeEarnedReward") or _bridge.call("takeEarnedReward", token) != true:
 		_clear_ad()
+		if _preloading() or not _online():
+			_ad_unavailable()
 		return
 	_ad_earned = true
 	_process(0.0)

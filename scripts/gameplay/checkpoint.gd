@@ -1,11 +1,9 @@
 
 extends Area3D
 
-@onready 
-var light: OmniLight3D = $OmniLight3D
+@onready var light: OmniLight3D = $OmniLight3D
 
-@onready 
-var particles: GPUParticles3D = $GPUParticles3D
+@onready var particles: GPUParticles3D = $GPUParticles3D
 
 var _activated: bool = false
 

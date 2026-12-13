@@ -13,7 +13,7 @@ class Filament extends ColorRect:
 			return
 		_breath = create_tween().set_loops().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		_breath.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		_breath.tween_property(self, "color", Color("#efbb61"), 1.65)
+		_breath.tween_property(self, "color", UnslopThemeStyler.GOLD_HOT, 1.65)
 		_breath.tween_property(self, "color", ThemeProvider.COLOR_SODIUM, 2.05)
 
 	func _draw() -> void:
