@@ -157,13 +157,13 @@ DAILY_CHALLENGE_TITLE,Daily Challenge,Ежедневное задание
 DAILY_COMPLETED_LABEL,Completed!,Выполнено!
 DAILY_DARK_05_FLAVOR,"Five segments, flashlight OFF. Trust the lamps.","Пять отрезков, фонарик ВЫКЛЮЧЕН. Доверься фонарям."
 DAILY_DARK_10_FLAVOR,Ten segments in lamp-light only. Walk like the Keeper.,"Десять отрезков только при свете фонарей. Иди, как Хранитель."
-DAILY_DONE_NOTICE,DAILY CHALLENGE DONE: +%d coins,ЗАДАНИЕ ДНЯ ВЫПОЛНЕНО: +%d монет
+DAILY_DONE_NOTICE,DAILY CHALLENGE COMPLETE! Coins: +%d,ЗАДАНИЕ ДНЯ ВЫПОЛНЕНО! Монеты: +%d
 DAILY_EVENT_BONUS,Bonus: x%.1f,Бонус: x%.1f
 DAILY_EVENT_ENDED,Daily Event ended!,Событие дня завершено!
 DAILY_EVENT_START,Start,Начать
 DAILY_EVENT_STARTED,Daily Event started!,Ежедневное событие началось!
 DAILY_EVENT_TITLE,Daily Event,Ежедневное событие
-DAILY_FIND_SECRETS,Find %d documents,Найди %d документов
+DAILY_FIND_SECRETS,Documents to find: %d,Найти документы: %d
 DAILY_KILL_01_FLAVOR,One shadow. Every long night starts with one.,Одна тень. Каждая долгая ночь начинается с одной.
 DAILY_KILL_02_FLAVOR,Two shadows. Warm up the flashlight.,Две тени. Разогрей фонарик.
 DAILY_KILL_03_FLAVOR,Three of them. Enough to remind the street who walks it.,"Их три. Достаточно, чтобы напомнить улице, кто по ней ходит."
@@ -175,13 +175,13 @@ DAILY_KILL_15_FLAVOR,Fifteen. Long night. Keep the lamp behind you.,Пятнад
 DAILY_KILL_20_FLAVOR,Twenty. Whatever is out there is running out of sons.,"Двадцать. У того, кто там ходит, заканчиваются сыновья."
 DAILY_KILL_25_FLAVOR,Twenty-five. Marat's whole shift quota in one night.,Двадцать пять. Сменная норма Марата — за одну ночь.
 DAILY_KILL_40_FLAVOR,Forty. One for every year the Keeper kept the lamps.,"Сорок. По одному за каждый год, что Хранитель держал фонари."
-DAILY_KILL_ENEMIES,Kill %d enemies,Убей %d врагов
-DAILY_LIGHT_STREETS,Light up %d districts' streets,Зажги улицы в %d районах
+DAILY_KILL_ENEMIES,Enemies to kill: %d,Уничтожить врагов: %d
+DAILY_LIGHT_STREETS,Streetlights to turn on: %d,Зажечь фонари: %d
 DAILY_NO_FLASHLIGHT_SEGMENT,Flashlight off: %d x 30 s,Фонарик выключен: %d x 30 с
 DAILY_PHOTO_01_FLAVOR,One subject. Frame something worth remembering.,"Один сюжет. В кадр — то, что стоит запомнить."
 DAILY_PHOTO_03_FLAVOR,"Three subjects. The city's portrait, one frame at a time.",Три сюжета. Портрет города — по кадру за раз.
 DAILY_PHOTO_05_FLAVOR,Five subjects. A gallery of the almost-lost.,Пять сюжетов. Галерея почти утраченного.
-DAILY_PHOTO_SUBJECT,Photograph subjects: %d,Сфотографируй сюжеты: %d
+DAILY_PHOTO_SUBJECT,Subjects to photograph: %d,Сфотографировать сюжеты: %d
 DAILY_PLAY_03_FLAVOR,Three minutes. Long enough to check the fuses.,Три минуты. Как раз хватит проверить предохранители.
 DAILY_PLAY_05_FLAVOR,Five minutes out there. The lamps notice.,Пять минут снаружи. Фонари замечают.
 DAILY_PLAY_08_FLAVOR,"Eight minutes. Walk the line, listen to the hum.","Восемь минут. Иди по линии, слушай гул."
@@ -193,7 +193,7 @@ DAILY_PLAY_30_FLAVOR,Thirty minutes. Half an hour against the dark.,Тридца
 DAILY_PLAY_45_FLAVOR,Forty-five. The lamps know your footsteps by now.,Сорок пять. Фонари уже знают твои шаги.
 DAILY_PLAY_60_FLAVOR,Sixty minutes. A full hour. The Keeper nods.,Шестьдесят минут. Полный час. Хранитель кивает.
 DAILY_PLAY_90_FLAVOR,Ninety minutes. Overtime in the light brigade.,Девяносто минут. Сверхурочные в лёгкой бригаде.
-DAILY_PLAY_MINUTES,Play for %d minutes,Играй %d минут
+DAILY_PLAY_MINUTES,Play for %d min,Играть %d мин
 DAILY_RESTORE_01_FLAVOR,One district back on the grid. Start somewhere.,Один район снова в сети. Начни с чего-нибудь.
 DAILY_RESTORE_02_FLAVOR,Two. The map stops being a list of losses.,Два. Карта перестаёт быть списком потерь.
 DAILY_RESTORE_03_FLAVOR,Three districts. The wire remembers the shape of the city.,Три района. Провод помнит очертания города.
@@ -205,7 +205,7 @@ DAILY_RESTORE_08_FLAVOR,"Eight districts. Hold the line, lamp by lamp.",Восе
 DAILY_RESTORE_09_FLAVOR,Nine districts. Almost the whole grid humming.,Девять районов. Почти вся сеть гудит.
 DAILY_RESTORE_10_FLAVOR,Ten districts. One short of a miracle.,Десять районов. Одного не хватает до чуда.
 DAILY_RESTORE_11_FLAVOR,Eleven districts. The whole city. All of it. FULL.,Одиннадцать районов. Весь город. Целиком. ПОЛНОСТЬЮ.
-DAILY_RESTORE_DISTRICTS,Fully restore %d districts,Полностью восстанови %d районов
+DAILY_RESTORE_DISTRICTS,Districts to fully restore: %d,Полностью восстановить районы: %d
 DAILY_SECRET_01_FLAVOR,One secret. Start where the wiring hums.,"Один секрет. Начни там, где гудит проводка."
 DAILY_SECRET_02_FLAVOR,Two things the city hid. It hides badly.,"Две вещи, которые спрятал город. Прячет он плохо."
 DAILY_SECRET_03_FLAVOR,Three. Look where nobody bothered to look twice.,"Три. Ищи там, где никто не потрудился взглянуть дважды."
@@ -217,7 +217,7 @@ DAILY_SECRET_10_FLAVOR,Ten secrets. A full page in the Keeper's log.,Десят�
 DAILY_SECRET_12_FLAVOR,Twelve. You are reading someone else's life now.,Двенадцать. Теперь ты чужую жизнь читаешь.
 DAILY_SECRET_16_FLAVOR,Sixteen. By now the city is telling you the truth.,Шестнадцать. К этому моменту город говорит тебе правду.
 DAILY_SECRET_24_FLAVOR,Twenty-four. Every hidden thing in one night. Legend work.,Двадцать четыре. Всё спрятанное за одну ночь. Работа для легенды.
-DAILY_STREAK_LABEL,Streak: %d days (x%.1f),Серия: %d дней (x%.1f)
+DAILY_STREAK_LABEL,Days in a row: %d (x%.1f),Дней подряд: %d (x%.1f)
 DAILY_STREETS_01_FLAVOR,One lamp. It is how every night starts.,Один фонарь. Так начинается каждая ночь.
 DAILY_STREETS_02_FLAVOR,"Two lamps. A direction, not yet a road.","Два фонаря. Пока направление, ещё не дорога."
 DAILY_STREETS_03_FLAVOR,Three lamps. Someone could find their way home.,Три фонаря. Кто-нибудь уже найдёт дорогу домой.
@@ -967,7 +967,7 @@ PROMPT_REPAIR_FUSEBOX,Repair fusebox,Починить электрощиток
 PROMPT_SLEEP,Sleep,Спать
 PROMPT_WORKBENCH,Workbench,Верстак
 QUEST_DETAILS,QUEST DETAILS,ПОДРОБНОСТИ ЗАДАНИЯ
-QUEST_DONE_NOTICE,QUEST COMPLETE: %s (+%d coins),ЗАДАНИЕ ВЫПОЛНЕНО: %s (+%d монет)
+QUEST_DONE_NOTICE,QUEST COMPLETE: %s (Coins: +%d),ЗАДАНИЕ ВЫПОЛНЕНО: %s (монеты: +%d)
 QUEST_OBJECTIVES,OBJECTIVES,ЦЕЛИ
 QUEST_REWARDS,REWARDS,НАГРАДЫ
 QUEST_STATUS,Status,Статус
@@ -1301,7 +1301,7 @@ SETTINGS_AUDIO,Audio,Звук
 SETTINGS_CONTROLS,Controls,Управление
 SETTINGS_GAME,Game,Игра
 SETTINGS_GRAPHICS,Graphics quality,Качество графики
-SETTINGS_BRIGHTNESS,Daylight brightness,Яркость днём
+SETTINGS_BRIGHTNESS,Scene brightness,Яркость сцены
 SETTINGS_HIGH,High,Высокое
 SETTINGS_LANGUAGE,Language,Язык
 SETTINGS_LANG_EN,English,English
