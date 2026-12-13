@@ -32,7 +32,10 @@ func _run() -> void:
 		_fail("launch the QA scene directly so the profile is protected")
 		return
 	var mobile := OS.get_name() == "Android"
-	var tier := 0 if mobile else 2
+	var env_tier := OS.get_environment("TLS_PERF_TIER")
+	if env_tier not in ["", "0", "1", "2"]:
+		_fail("TLS_PERF_TIER must be 0, 1 or 2")
+		return
 	Routes.to_menu()
 	if not await _wait_until(_menu_ready):
 		_fail("main menu did not load")
@@ -44,7 +47,10 @@ func _run() -> void:
 		_fail("could not load gameplay scene")
 		return
 	QualityManager.enabled = false
-	SettingsManager.set_graphics_tier(tier)
+	if env_tier.is_empty():
+		SettingsManager.set_graphics_tier(0 if mobile else 2)
+	else:
+		SettingsManager.set_graphics_tier(int(env_tier))
 	SaveSystem.mark_onboard_done()
 	for player_type in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
 		_audio_players.append_array(get_tree().root.find_children("*", player_type, true, false))
@@ -79,7 +85,7 @@ func _run() -> void:
 		"gpu": RenderingServer.get_video_adapter_name(),
 		"renderer": String(renderer),
 		"godot": "4.7-stable",
-		"graphics_tier": tier,
+		"graphics_tier": SettingsManager.get_setting("graphics_tier"),
 		"vsync_mode": DisplayServer.window_get_vsync_mode(),
 		"resolution": [resolution.x, resolution.y],
 		"districts": {String(START): first, String(END): last},
@@ -139,6 +145,10 @@ func _sample(district: StringName) -> Dictionary:
 	durations.sort()
 	return {
 		"samples": FRAME_COUNT,
+		"graphics_tier": SettingsManager.get_setting("graphics_tier"),
+		"shadows": SettingsManager.get_setting("shadows"),
+		"effects": SettingsManager.get_setting("effects"),
+		"fog_cards": _fog_cards(),
 		"fps": float(FRAME_COUNT) * 1000000.0 / float(prior - started),
 		"p95_ms": durations[ceili(0.95 * FRAME_COUNT) - 1],
 		"draw_calls": peak_draws,
@@ -146,6 +156,12 @@ func _sample(district: StringName) -> Dictionary:
 		"vram_mb": float(peak_vram) / MIB,
 		"voices": peak_voices,
 	}
+
+func _fog_cards() -> int:
+	var scene := get_tree().current_scene
+	if not is_instance_valid(scene):
+		return 0
+	return scene.find_children("FogCard*", "MeshInstance3D", true, false).size()
 
 func _active_lights() -> int:
 	var total := 0
