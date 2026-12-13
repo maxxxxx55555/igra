@@ -134,8 +134,16 @@ func _batch(node_name: String, transforms: Array[Transform3D], texture_set: Stri
 	if transforms.is_empty():
 		return
 	var mat := _PBR.apply(StandardMaterial3D.new(), texture_set)
-	mat.albedo_color = tint
-	mat.roughness = 1.0
+	# Box instances stretch from thin posts to long rails. Anchor the grain in metres.
+	mat.uv1_world_triplanar = true
+	mat.albedo_color = tint.lightened(0.16)
+	if node_name == "Metalwork":
+		mat.roughness = 0.94
+		mat.metallic = 0.24
+	elif node_name == "Recesses":
+		mat.albedo_color = tint
+		mat.normal_scale = 0.38
+		mat.metallic = 0.06
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = BoxMesh.new()
