@@ -1,7 +1,4 @@
-# AudioManager — autoload 18. Смесь процедурного звука (шаги/щелчки/рык/
-# события) и реальных сэмплов там, где они есть (ветер, дождь по металлу,
-# гром, фонарик, урон, низкое HP). Громкость через бусы SFX/Master.
-# Every sound is routed to a child of SFX (A01): Footsteps, Combat, UI, Environment.
+# AudioManager — pooled gameplay cues, ambience and UI sting fallbacks.
 extends Node
 
 const MIX: int = 22050
@@ -135,14 +132,14 @@ func _ready() -> void:
 	EventBus.weather_changed.connect(_on_weather)
 	EventBus.player_health_changed.connect(_on_player_health)
 	EventBus.flashlight_state_changed.connect(_on_flashlight_toggled)
-	EventBus.light_disrupted.connect(func() -> void: _one_shot(_gen_glitch(), -8.0, &"Environment"))
-	EventBus.player_detected.connect(func(_id: StringName) -> void: _one_shot(_gen_growl(), -12.0, &"Combat"))
-	EventBus.enemy_attack.connect(func(_dmg: int) -> void: _one_shot(_gen_growl(), -8.0, &"Combat"))
+	EventBus.light_disrupted.connect(func() -> void: _one_shot(LIGHT_DISRUPTED_SFX, -7.0, &"SFX"))
+	EventBus.player_detected.connect(func(_id: StringName) -> void: _one_shot(PLAYER_DETECTED_SFX, -12.0, &"Combat"))
+	EventBus.enemy_attack.connect(func(_dmg: int) -> void: _one_shot(ENEMY_ATTACK_SFX, -10.0, &"Combat"))
 	# Озвучка игровых событий (раньше были немыми).
 	# Physical pickups already play their object-specific clip in ItemPickup3D.
-	EventBus.purchase_success.connect(func(_id: StringName) -> void: _one_shot(_gen_coin(), -8.0, &"UI"))
+	EventBus.purchase_success.connect(func(_id: StringName) -> void: _one_shot(PURCHASE_SUCCESS_SFX, -5.0, &"UI"))
 	# Explicit purchase rejection belongs to UISFX; a second tone masks its meaning.
-	EventBus.puzzle_solved.connect(func(_p: StringName, _d: StringName) -> void: _one_shot(_gen_success(), -6.0, &"UI"))
+	EventBus.puzzle_solved.connect(func(_p: StringName, _d: StringName) -> void: _one_shot(PUZZLE_SOLVED_SFX, -6.0, &"UI"))
 	EventBus.district_restored.connect(func(_a: StringName, _b: int) -> void:
 		if not _has_ui_sting("district_restored_sting"): _one_shot(_gen_powerup(), -4.0, &"UI"))
 	# Пять событий теперь озвучивает UISFX настоящими стингерами на шине UI
@@ -154,7 +151,7 @@ func _ready() -> void:
 		if not _has_ui_sting("daily_complete_sting"): _one_shot(_gen_fanfare(), -8.0, &"UI"))
 	EventBus.secret_found.connect(func(_id: StringName) -> void:
 		if not _has_ui_sting("secret_discovery_sting"): _one_shot(_gen_chime(), -8.0, &"UI"))
-	EventBus.enemy_killed.connect(func(_id: StringName) -> void: _one_shot(_gen_thud(), -10.0, &"Combat"))
+	EventBus.enemy_killed.connect(func(_id: StringName) -> void: _one_shot(ENEMY_KILLED_SFX, -11.0, &"Combat"))
 	EventBus.boss_defeated.connect(func() -> void:
 		if not _has_ui_sting("boss_sting"): _one_shot(_gen_boom(), -3.0, &"UI"))
 	EventBus.player_damaged.connect(_on_player_damaged)
@@ -215,6 +212,12 @@ func _exit_tree() -> void:
 static func _has_ui_sting(sting_name: String) -> bool:
 	return ResourceLoader.exists("res://assets/audio/ui/ui_" + sting_name + ".ogg")
 
+const LIGHT_DISRUPTED_SFX := preload("res://assets/audio/sfx/interact/fuse_box_close.ogg")
+const PLAYER_DETECTED_SFX := preload("res://assets/audio/sfx/sfx_enemy_warn.ogg")
+const ENEMY_ATTACK_SFX := preload("res://assets/audio/sfx/mon_tvar_attack.ogg")
+const PURCHASE_SUCCESS_SFX := preload("res://assets/audio/craft/sfx_ui_confirm_click.ogg")
+const PUZZLE_SOLVED_SFX := preload("res://assets/audio/jingles/quest_complete.ogg")
+const ENEMY_KILLED_SFX := preload("res://assets/audio/sfx/mon_tvar_death.ogg")
 const HURT_SFX := preload("res://assets/audio/sfx/sfx_hurt.ogg")
 const WIND_SFX := preload("res://assets/audio/sfx/amb_wind.ogg")
 const FLASHLIGHT_ON_SFX := preload("res://assets/audio/sfx/sfx_flashlight_on.ogg")
@@ -490,23 +493,6 @@ func _gen_click() -> AudioStreamWAV:
 		b[i] = clampi(int(128.0 + v * 120.0), 0, 255)
 	return _wrap(b)
 
-func _gen_growl() -> AudioStreamWAV:
-	var b := _buf(0.5)
-	for i in b.size():
-		var t := float(i) / float(MIX)
-		var env := 1.0 - float(i) / float(b.size())
-		var v := sin(t * (70.0 + sin(t * 8.0) * 20.0) * TAU) * env
-		v += (float(randi() % 100) / 100.0 - 0.5) * 0.3 * env
-		b[i] = clampi(int(128.0 + v * 120.0), 0, 255)
-	return _wrap(b)
-
-func _gen_glitch() -> AudioStreamWAV:
-	var b := _buf(0.15)
-	for i in b.size():
-		var v := float(randi() % 256) / 255.0 - 0.5
-		b[i] = clampi(int(128.0 + v * 160.0), 0, 255)
-	return _wrap(b)
-
 ## Последовательность тонов с затуханием каждой ноты (для UI/событий).
 func _gen_notes(freqs: Array, note_dur: float = 0.09, amp: float = 110.0) -> AudioStreamWAV:
 	var per: int = int(note_dur * MIX)
@@ -526,12 +512,6 @@ func _gen_notes(freqs: Array, note_dur: float = 0.09, amp: float = 110.0) -> Aud
 func _gen_pickup() -> AudioStreamWAV:
 	return _gen_notes([880.0, 1320.0], 0.06)
 
-func _gen_coin() -> AudioStreamWAV:
-	return _gen_notes([1568.0, 2093.0], 0.07)
-
-func _gen_success() -> AudioStreamWAV:
-	return _gen_notes([523.0, 659.0, 784.0], 0.10)
-
 func _gen_fanfare() -> AudioStreamWAV:
 	return _gen_notes([523.0, 659.0, 784.0, 1047.0], 0.12)
 
@@ -543,16 +523,6 @@ func _gen_powerup() -> AudioStreamWAV:
 
 func _gen_error() -> AudioStreamWAV:
 	return _gen_notes([196.0, 165.0], 0.13, 95.0)
-
-func _gen_thud() -> AudioStreamWAV:
-	var b := _buf(0.22)
-	for i in b.size():
-		var t := float(i) / float(MIX)
-		var env := exp(-t * 18.0)
-		var v := sin(t * 90.0 * TAU) * env
-		v += (float(randi() % 100) / 100.0 - 0.5) * 0.45 * env
-		b[i] = clampi(int(128.0 + v * 130.0), 0, 255)
-	return _wrap(b)
 
 func _gen_boom() -> AudioStreamWAV:
 	var b := _buf(1.4)
