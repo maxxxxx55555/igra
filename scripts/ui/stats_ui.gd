@@ -84,6 +84,7 @@ func _build() -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(t)
 	var tabs := TabContainer.new()
+	tabs.get_tab_bar().custom_minimum_size.y = 48
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(tabs)
 	var s := ProgressTracker.get_stats()
@@ -171,9 +172,13 @@ func _line(p: Node, k: String, v: String, icon_id: String = "") -> void:
 			row.add_child(icon)
 	var lk := Label.new()
 	lk.text = k
+	lk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(lk)
 	var lv := Label.new()
 	lv.text = v
+	lv.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	lv.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 	row.add_child(lv)

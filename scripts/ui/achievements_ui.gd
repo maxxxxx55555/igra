@@ -77,7 +77,8 @@ func _build() -> void:
 	vb.add_child(_counter)
 	# Двадцать достижений с описаниями в фиксированную панель не помещаются.
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(440, 330)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(440, 240)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL  # in the Codex page the 330 px minimum left 7 of 31 rows in a 600 px page
 	vb.add_child(scroll)
 	_list = VBoxContainer.new()
@@ -87,7 +88,7 @@ func _build() -> void:
 	if not embedded:
 		var back := Button.new()
 		back.text = LocalizationManager.t("ui_close")
-		back.focus_mode = Control.FOCUS_NONE
+		CraftThemeBridge.prepare_action(back)
 		back.pressed.connect(func() -> void: UIManager.close(&"achievements"))
 		vb.add_child(back)
 	_refresh()
@@ -126,14 +127,16 @@ func _refresh() -> void:
 		# Секретные достижения не раскрываются до получения.
 		var is_secret: bool = bool(entry.get("secret", false)) and not unlocked
 		var title: String = "???" if is_secret else String(entry.get("name", ""))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.text = "%s  %s" % [mark, title]
 		l.add_theme_color_override("font_color",
 			ThemeProvider.COLOR_AMBER if unlocked else ThemeProvider.COLOR_TEXT_DIM)
 		row.add_child(l)
 		if not is_secret:
 			var d := Label.new()
-			d.text = "        %s" % String(entry.get("description", ""))
-			d.add_theme_font_size_override("font_size", 12)
+			d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			d.text = String(entry.get("description", ""))
+			d.add_theme_font_size_override("font_size", 15)
 			d.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
 			row.add_child(d)
 		_list.add_child(hrow)

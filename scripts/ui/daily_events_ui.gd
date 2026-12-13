@@ -13,10 +13,14 @@ var _event_active: bool = false
 var _time_remaining: float = 0.0
 
 func _ready() -> void:
+	CraftThemeBridge.prepare_action(_start_btn, true)
+	CraftThemeBridge.prepare_action(_close_btn)
+	_title.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bonus_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_apply_localization()
 	_close_btn.pressed.connect(_on_close)
 	_start_btn.pressed.connect(_on_start)
-	_update_display()
 	if not LocalizationManager.language_changed.is_connected(_apply_localization):
 		LocalizationManager.language_changed.connect(_apply_localization)
 
@@ -28,6 +32,7 @@ func _apply_localization(_lang: Variant = null) -> void:
 	_title.text = LocalizationManager.t("DAILY_EVENT_TITLE")
 	_close_btn.text = LocalizationManager.t("ui_close")
 	_start_btn.text = LocalizationManager.t("DAILY_EVENT_START")
+	_update_display()
 
 func _process(delta: float) -> void:
 	if _event_active:

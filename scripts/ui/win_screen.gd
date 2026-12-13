@@ -28,7 +28,9 @@ func _ready() -> void:
 	# the screen opens on the state change, a moment before the ending is worked out: it showed the one left from before
 	var endings := get_node_or_null("/root/EndingsManager")
 	if endings != null:
-		endings.ending_reached.connect(func(_id: StringName) -> void: _refresh())
+		endings.ending_reached.connect(func(id: StringName) -> void:
+			_refresh()
+			_LAYOUT.reveal_ending(self, id, _title, _subtitle))
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.connect(_on_language_changed)
 	_refresh()
@@ -115,8 +117,8 @@ func _refresh() -> void:
 		_LAYOUT.set_ending(self, em.get_ending())
 	_title.text = String(data.get("title", LocalizationManager.t("VICTORY_TITLE")))
 	_subtitle.text = String(data.get("description", ""))
-	if data.has("color"):
-		_title.add_theme_color_override("font_color", data["color"])
+	if em != null and _LAYOUT.MOODS.has(String(em.get_ending())):
+		_title.add_theme_color_override("font_color", _LAYOUT.MOODS[String(em.get_ending())][1])
 
 	var pt := get_node_or_null("/root/ProgressTracker")
 	var pg := get_node_or_null("/root/PowerGrid")

@@ -108,6 +108,7 @@ func _label(parent: Node, key: String) -> Label:
 func _button(parent: Node, key: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = key
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.custom_minimum_size = Vector2(64, 48)
 	button.pressed.connect(action)
 	parent.add_child(button)
@@ -175,7 +176,8 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 		labels.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		labels.offset_left = 18.0
 		labels.offset_right = -18.0
-		_label(labels, RECIPES[i]["name_key"])
+		_label(labels, RECIPES[i]["name_key"]).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.custom_minimum_size.y = 60
 		var status := _label(labels, "")
 		status.name = "Status"
 		status.size_flags_horizontal = Control.SIZE_SHRINK_END

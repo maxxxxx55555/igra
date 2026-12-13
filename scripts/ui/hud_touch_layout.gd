@@ -19,6 +19,13 @@ static func pixel_ratio(viewport: Viewport) -> float:
 		return 1.0
 	return maxf(float(window.size.x) / maxf(1.0, viewport.get_visible_rect().size.x), 0.1)
 
+static func pause_extent(viewport: Viewport) -> float:
+	return maxf(UiScale.min_touch(), maxf(56.0, ceilf(56.0 / pixel_ratio(viewport))))
+
+static func safe_rect(viewport_size: Vector2, inset: Vector4) -> Rect2:
+	var origin := Vector2(inset.x, inset.y)
+	return Rect2(origin, viewport_size - origin - Vector2(inset.z, inset.w))
+
 static func arrange(cluster: Control, row_limit: float, factor: float = 1.0) -> Vector2:
 	var target := Vector2.ZERO
 	if is_mobile():

@@ -62,7 +62,7 @@ func _build() -> void:
 	var overall_total := 0
 	var grid := GridContainer.new()
 	var fit := func() -> void:
-		grid.columns = clampi(int((scroll.size.x - 16.0) / 248.0), 1, 4)
+		grid.columns = clampi(int((scroll.size.x - scroll.get_v_scroll_bar().get_combined_minimum_size().x) / 248.0), 1, 4)
 	scroll.resized.connect(fit)
 	fit.call_deferred()
 	grid.add_theme_constant_override("h_separation", 8)

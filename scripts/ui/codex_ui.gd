@@ -42,6 +42,7 @@ func _ready() -> void:
 	root.add_child(header)
 
 	_title_label = Label.new()
+	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title_label)
 	var frame := Control.new()
