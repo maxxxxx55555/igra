@@ -6,9 +6,12 @@ class_name CityStreetProps
 @export var density: float = 1.0
 @export var random_seed: int = 0
 
+const _Physics := preload("res://scripts/world/physics_props.gd")
+var ground: _Physics.Ground
+
 var _rng := RandomNumberGenerator.new()
 var _pole: Mesh
-var _lamp: SphereMesh
+var _lamp: CylinderMesh
 var _bench: Mesh
 var _trunk: CylinderMesh
 var _leaf: Mesh
@@ -93,16 +96,17 @@ func _ready() -> void:
 
 ## Segment counts of the batched props: a bulb of 8 x 4 is 64 triangles.
 const BULB_SEGMENTS := 8
-const BULB_RINGS := 4
+const BULB_RINGS := 1
 const POST_SEGMENTS := 8
 
 func _init_meshes() -> void:
 	_pole = _HARDWARE.pole_mesh()
-	_lamp = SphereMesh.new()
-	_lamp.radius = 0.08
-	_lamp.height = 0.09
-	_lamp.radial_segments = 8
-	_lamp.rings = 4
+	_lamp = CylinderMesh.new()
+	_lamp.top_radius = 0.08
+	_lamp.bottom_radius = 0.072
+	_lamp.height = 0.044
+	_lamp.radial_segments = BULB_SEGMENTS
+	_lamp.rings = BULB_RINGS
 	_bench = DETAIL.module(&"bench_bin")
 	_trunk = CylinderMesh.new()
 	_trunk.top_radius = 0.12
@@ -142,6 +146,7 @@ func build() -> void:
 	_low_tier = int(SettingsManager.get_setting("graphics_tier", 2)) == 0
 	var district_id: StringName = sb.get("district_id") if "district_id" in sb else &""
 	_district_id = district_id
+	ground = _Physics.Ground.new(sb)
 	_build_skyline(sb, district_id)
 	_build_interiors(DistrictArchitect11.blueprint(district_id), sb)
 	for road in sb.roads:
@@ -166,6 +171,7 @@ func build() -> void:
 	dressing.name = "DistrictDressing"
 	add_child(dressing)
 	dressing.call("build", district_id, sb)
+	_finish_street.call_deferred()
 	if int(SettingsManager.get_setting("graphics_tier", 2)) <= 2:
 		# The iron of a closed cover is flush with asphalt at grazing
 		# angles. Never touch the shaft, warning posts or collision.
@@ -178,6 +184,17 @@ func build() -> void:
 						child.visibility_range_end_margin = 0.5
 	build_ms = float(Time.get_ticks_usec() - started) / 1000.0
 
+## The bridge also builds deferred. Do not sample an outgoing district on fast swaps.
+func _finish_street() -> void:
+	if not is_inside_tree() or is_queued_for_deletion() or get_parent().is_queued_for_deletion():
+		return
+	ground.reserved.append_array(_room_keepouts)
+	ground.reserved.append_array(get_node("Skyline").get_footprints())
+	DistrictLoot.settle(get_parent(), ground)
+	_Physics.populate(self, ground, _district_id)
+	ground = null
+
+
 ## The backdrop ring of buildings and the dark ground (skyline.gd). Its windows
 ## replace the floating window wall the district scenes still carry.
 func _build_skyline(sb: Node, district_id: StringName) -> void:
@@ -188,6 +205,8 @@ func _build_skyline(sb: Node, district_id: StringName) -> void:
 	skyline.name = "Skyline"
 	add_child(skyline)
 	skyline.build(district_id, half, not _low_tier)
+	# Match the earth plane to GroundBody, just below the tile tops.
+	skyline.get_node("DarkGround").position.y = CitySkyline.GROUND_TOP
 	_compact_facade_bays(skyline)
 	_bound_ring_detail(skyline, DistrictArchitect11.half_size(DistrictArchitect11.blueprint(district_id)))
 	var floating_windows := get_node_or_null("../EmissiveWindows")
@@ -308,6 +327,8 @@ func _spawn_streetlight(at: Vector3, district_id: StringName) -> void:
 	var lamp: Node3D = _STREETLIGHT_3D.instantiate()
 	lamp.set("district_id", district_id)
 	lamp.set("mesh_visible", false)
+	at.y = ground.height(at)
+	ground.avoid(at, 0.35)
 	lamp.position = at
 	add_child(lamp)
 	_lamp_local_positions.append(lamp.position)
@@ -631,6 +652,11 @@ func _raised(positions: Array[Vector3], lift: float) -> Array[Vector3]:
 	return out
 
 func _build_one_multimesh(positions: Array[Vector3], mesh: Mesh, material: Material, node_name: String) -> void:
+	if node_name != "TreeLeavesBatched":
+		var base := mesh.get_aabb().position.y
+		for i in positions.size():
+			positions[i].y = ground.height(positions[i]) - base
+			ground.avoid(positions[i], 1.05 if node_name == "BenchesBatched" else 0.36)
 	_stamp_shadows(positions, node_name)
 	if positions.is_empty():
 		return

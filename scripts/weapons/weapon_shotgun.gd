@@ -14,6 +14,8 @@ func _ready() -> void:
 	spread = 0.09
 	recoil = 1.0
 	shot_range = 18.0
+	prop_impulse = 46.0
+	hit_pulse_ms = 26
 	fire_sound = SHOOT
 	reload_sound = RELOAD
 	super._ready()

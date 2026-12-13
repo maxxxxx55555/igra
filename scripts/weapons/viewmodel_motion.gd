@@ -47,5 +47,9 @@ func offset(delta: float, cam_basis: Basis, reloading: bool) -> Transform3D:
 	# 0.12 m dip is 2 mm, below what the eye resolves).
 	if absf(_reload - reload_target) < 0.02:
 		_reload = reload_target
-	var tilt := Basis(Vector3.RIGHT, KICK_PITCH_RAD * _kick - RELOAD_PITCH_RAD * _reload) * Basis(Vector3.BACK, RELOAD_TILT_RAD * _reload)
-	return Transform3D(Basis(trail) * tilt, Vector3(0.0, -RELOAD_DIP_M * _reload, KICK_BACK_M * _kick))
+	# Smooth the last millimetres of recovery. The same damped trail drives
+	# a small sideways counterweight which settles when turning stops.
+	var kick_weight := smoothstep(0.0, 1.0, _kick)
+	var sway := (Basis(trail) * Vector3.FORWARD - Vector3.FORWARD) * 0.065
+	var tilt := Basis(Vector3.RIGHT, KICK_PITCH_RAD * kick_weight - RELOAD_PITCH_RAD * _reload) * Basis(Vector3.BACK, RELOAD_TILT_RAD * _reload)
+	return Transform3D(Basis(trail) * tilt, Vector3(sway.x, sway.y - RELOAD_DIP_M * _reload, KICK_BACK_M * kick_weight))

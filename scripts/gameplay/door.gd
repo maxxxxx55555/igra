@@ -14,6 +14,9 @@ var mesh: MeshInstance3D = $MeshInstance3D
 var collision: CollisionShape3D = $CollisionShape3D
 
 var _movement: Tween
+var _angle := 0.0
+@onready var _closed := mesh.transform
+@onready var _hinge := Vector3(mesh.mesh.get_aabb().position.x, 0, 0)
 
 const _OPEN_SFX := preload("res://assets/audio/sfx/interact/door_open_wood.ogg")
 const _LOCKED_SFX := preload("res://assets/audio/sfx/interact/door_close_wood.ogg")
@@ -36,7 +39,8 @@ func _open() -> void:
 
 	_stop_movement()
 	_movement = create_tween()
-	_movement.tween_property(mesh, "position:y", -2.0, 1.0).set_trans(Tween.TRANS_QUAD)
+	_movement.tween_method(_swing, _angle, 1.71, 0.57).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_movement.tween_method(_swing, 1.71, PI * 0.5, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	collision.disabled = true
 
 func _show_locked() -> void:
@@ -46,8 +50,16 @@ func _show_locked() -> void:
 
 	_stop_movement()
 	_movement = create_tween()
-	_movement.tween_property(mesh, "position:z", 0.2, 0.1)
-	_movement.tween_property(mesh, "position:z", 0.0, 0.1)
+	_movement.tween_method(_swing, _angle, 0.043, 0.07).set_trans(Tween.TRANS_SINE)
+	_movement.tween_method(_swing, 0.043, 0.0, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _swing(angle: float) -> void:
+	if not is_instance_valid(mesh):
+		return
+	_angle = angle
+	var turn := Basis(Vector3.UP, angle)
+	mesh.transform = _closed * Transform3D(turn, _hinge - turn * _hinge)
 
 
 func _stop_movement() -> void:

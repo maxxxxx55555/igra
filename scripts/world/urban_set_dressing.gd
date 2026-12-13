@@ -27,8 +27,8 @@ const LOOK := {
 	"cabinet": [Color("#242c30"), "rusted_metal", 0.75],
 	"barrier": [Color("#4a3828"), "plywood", 0.75],
 	"tyres": [Color(0.055, 0.055, 0.06), "wet_asphalt", 0.7],
-	# Was a cream-brown blob under the sodium lamps: dark, wet, dirty cloth.
-	"sacks": [Color(0.055, 0.050, 0.042), "cracked_concrete", 0.96],
+	# Legacy batch key, now weathered hollow masonry.
+	"sacks": [Color(0.18, 0.17, 0.15), "cracked_concrete", 0.96],
 	"shrub": [Color(0.10, 0.085, 0.07), "dead_grass", 0.8],
 }
 
@@ -125,14 +125,14 @@ func _merge_into(node_name: String, kind: String, xforms: Array[Transform3D]) ->
 		return
 	var mm := mmi.multimesh
 	var start: int = mm.instance_count
-	var yard: Array[Transform3D] = []
-	for i in start:
-		yard.append(mm.get_instance_transform(i))
+	get_parent().get_parent().ground.seat(xforms, mm.mesh)
+	var yard: Array = mmi.get_meta(&"spots")
 	mm.instance_count = start + xforms.size()
 	for i in start:
 		mm.set_instance_transform(i, yard[i])
 	for i in xforms.size():
 		mm.set_instance_transform(start + i, xforms[i])
+	yard.append_array(xforms)
 	if kind in ["sacks", "tyres"]:
 		mmi.visibility_range_end = 38.0 + mm.get_aabb().size.length() * 0.5
 
@@ -168,11 +168,13 @@ func _add_batch(node_name: String, kind: String, xforms: Array) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = _mesh(kind)
+	get_parent().get_parent().ground.seat(xforms, mm.mesh)
 	mm.instance_count = xforms.size()
 	for i in xforms.size():
 		mm.set_instance_transform(i, xforms[i])
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = node_name
+	mmi.set_meta(&"spots", xforms)
 	mmi.multimesh = mm
 	mmi.material_override = _material(kind)
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind == "wreck" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -222,13 +224,14 @@ func _mesh(kind: String) -> ArrayMesh:
 					var lip := 0.09 if i == 2 and slat == 0 else 0.0
 					p.append(_Parts.part(&"box", Vector3(1.2 - lip, 0.07, 0.16),
 						Vector3(lip, 0.12 + i * 0.16, -0.30 + slat * 0.20)))
-			for x in [-0.5, 0.5]:
-				for z in [-0.33, 0.33]:
-					p.append(_Parts.part(&"box", Vector3(0.1, 0.1, 0.1), Vector3(x, 0.05, z)))
+				for x in [-0.5, 0.5]:
+					p.append(_Parts.part(&"box", Vector3(0.1, 0.09, 0.74), Vector3(x, 0.045 + i * 0.16, 0)))
 		"pipes":
-			for i in 4:
-				p.append(_Parts.part(&"cyl", Vector3(0.12, 2.4, 0.12), Vector3(0, 0.14 + i * 0.24, -0.42 + i * 0.28), Vector3(0, 0, 90)))
-			p.append(_Parts.part(&"box", Vector3(0.18, 0.12, 1.5), Vector3(0, 0.06, 0)))
+			for z in [-0.24, 0.0, 0.24]:
+				p.append(_Parts.part(&"cyl", Vector3(0.12, 2.4, 0.12), Vector3(0, 0.24, z), Vector3(0, 0, 90)))
+			p.append(_Parts.part(&"cyl", Vector3(0.12, 2.4, 0.12), Vector3(0, 0.445, 0.12), Vector3(0, 0, 90)))
+			for x in [-0.78, 0.78]:
+				p.append(_Parts.part(&"box", Vector3(0.18, 0.12, 0.86), Vector3(x, 0.06, 0)))
 		"cabinet":
 			p = [
 				_Parts.part(&"box", Vector3(0.9, 1.5, 0.45), Vector3(0, 0.78, 0)),
@@ -253,13 +256,14 @@ func _mesh(kind: String) -> ArrayMesh:
 				p.append(_Parts.part(&"box", Vector3(0.032, 1.32, 0.032), Vector3(float(k) * 0.21, 0.72, 0)))
 		"tyres":
 			for i in 3:
-				p.append(_Parts.part(&"tor", Vector3(0.24, 0.42, 0), Vector3(0, 0.16 + i * 0.18, 0), Vector3(90, 0, 0)))
+				p.append(_Parts.part(&"tor", Vector3(0.24, 0.42, 0), Vector3(0, 0.09 + i * 0.16, 0)))
 		"sacks":
-			p = [
-				_Parts.part(&"sph", Vector3(0.5, 0.32, 0.4), Vector3(-0.22, 0.17, 0)),
-				_Parts.part(&"sph", Vector3(0.45, 0.28, 0.38), Vector3(0.22, 0.15, 0.06)),
-				_Parts.part(&"sph", Vector3(0.36, 0.24, 0.32), Vector3(0.0, 0.30, -0.03)),
-			]
+			# Two courses, staggered open cores and a loose chip.
+			for block in [Vector3(-0.31, 0.105, 0), Vector3(0.31, 0.105, 0.015), Vector3(0.04, 0.315, 0.03)]:
+				for z in [-0.133, 0.133]:
+					p.append(_Parts.part(&"box", Vector3(0.60, 0.21, 0.054), block + Vector3(0, 0, z)))
+				for x in [-0.265, 0.0, 0.265]:
+					p.append(_Parts.part(&"box", Vector3(0.07, 0.21, 0.214), block + Vector3(x, 0, 0)))
 			# Chipped kerbstones and loose spalls share the concrete batch.
 			p.append(_Parts.part(&"box", Vector3(0.64, 0.14, 0.19), Vector3(-0.36, 0.07, 0.42), Vector3(0, 8, 3)))
 			p.append(_Parts.part(&"box", Vector3(0.18, 0.06, 0.12), Vector3(0.16, 0.03, 0.46), Vector3(0, -19, 0)))

@@ -181,6 +181,7 @@ var _was_on_floor: bool = true
 ## same exposure; this was never a test-only gap.
 var _last_grounded_pos: Vector3 = Vector3.ZERO
 var _airborne_sec: float = 0.0
+var _landing_drop := 0.0
 ## A real jump/fall off a ledge is well under this; only a hole with
 ## nothing to land on keeps is_on_floor() false this long. Time-based
 ## rather than an absolute Y threshold - it catches a hole at ANY depth
@@ -482,6 +483,7 @@ func mark_spawn_as_grounded(pos: Vector3) -> void:
 	_stun_timer = 0.0
 	_last_grounded_pos = pos
 	_airborne_sec = 0.0
+	_landing_drop = 0.0
 	velocity = Vector3.ZERO
 	_dash_timer = 0.0
 	_jump_buffer_timer = 0.0
@@ -1021,7 +1023,11 @@ func _update_crouch_body(delta: float) -> void:
 		shape.position.y = -(STAND_CAPSULE_HEIGHT - height) * 0.5
 	_resolve_camera()
 	if _fps_cam != null and "fps_eye_height" in _fps_cam:
-		var eye := _stand_eye_height - (CROUCH_EYE_DROP if _crouching else 0.0)
+		if _landing_drop > 0.0:
+			_landing_drop = move_toward(_landing_drop, 0.0, delta * 0.55)
+			if _ViewMotion.calm():
+				_landing_drop = 0.0
+		var eye := _stand_eye_height - (CROUCH_EYE_DROP if _crouching else 0.0) - _landing_drop
 		_fps_cam.fps_eye_height = lerpf(_fps_cam.fps_eye_height, eye, clampf(EYE_LERP_SPEED * delta, 0.0, 1.0))
 
 ## Room to stand: nothing between the crouched head and the standing head.
@@ -1285,7 +1291,10 @@ func heal(amount: float) -> void:
 	hp = clampf(hp + amount, 0.0, stats.max_hp)
 	EventBus.player_health_changed.emit(hp / stats.max_hp)
 
+const _ViewMotion := preload("res://scripts/weapons/viewmodel_motion.gd")
+
 func _safe_move(delta: float) -> void:
+	var incoming := velocity
 	safe_margin = maxf(safe_margin, 0.045)
 	if (collision_mask & 1) == 0:
 		collision_mask |= 1
@@ -1293,6 +1302,20 @@ func _safe_move(delta: float) -> void:
 		_collision_guard.move_guarded(self, velocity, delta)
 	else:
 		move_and_slide()
+	if _airborne_sec > 0.10 and incoming.y < -2.5 and is_on_floor() and not _ViewMotion.calm():
+		_landing_drop = clampf((-incoming.y - 2.5) * 0.012, 0.0, 0.085)
+	incoming.y = 0.0
+	if incoming.length_squared() < 0.25:
+		return
+	for i in get_slide_collision_count():
+		var slide := get_slide_collision(i)
+		var other := slide.get_collider() as RigidBody3D
+		if other != null and other.is_in_group(&"physics_props"):
+			var normal := slide.get_normal()
+			normal.y = 0.0
+			if normal.length_squared() > 0.25:
+				normal = normal.normalized()
+				other.nudge(-normal * maxf(0.0, -incoming.dot(normal)))
 
 func get_battery() -> float:
 	return battery
@@ -1578,12 +1601,26 @@ func _swing_hits() -> void:
 		_melee_query.exclude = [get_rid()]
 	_melee_query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0.0, 0.2, 0.0))
 	var nearest: Node3D = null
+	var prop: RigidBody3D
+	var closest := INF
 	for hit in get_world_3d().direct_space_state.intersect_shape(_melee_query, MELEE_MAX_RESULTS):
 		var body := hit["collider"] as Node3D
+		if body is RigidBody3D and body.is_in_group(&"physics_props"):
+			var to_prop := body.global_position - global_position
+			if to_prop.length_squared() < closest and -global_basis.z.dot(to_prop.normalized()) > 0.35 and _action_clear(body):
+				prop = body
+				closest = to_prop.length_squared()
+			continue
 		if body != null and body.has_method("take_damage") and (nearest == null or body.global_position.distance_squared_to(global_position) < nearest.global_position.distance_squared_to(global_position)) and _action_clear(body):
 			nearest = body
 	if nearest != null:
 		_on_attack_hit(nearest)
+	elif prop != null and _attack_phase == "active" and not _hit_registered:
+		_hit_registered = true
+		var push := prop.global_position - global_position
+		push.y = 0.0
+		prop.strike((push.normalized() + Vector3.UP * 0.15) * 32.0, prop.global_position + Vector3.UP * 0.24)
+		_pulse(16)
 
 ## The freeze of a landed melee hit, and of the last hit of a combo (WowDirector caps it at 80 ms).
 const MELEE_HIT_STOP_MS: float = 50.0
@@ -1619,9 +1656,12 @@ func _on_attack_hit(body: Node) -> void:
 			body.apply_knockback(kb_dir * cd3["knockback"])
 
 
-## The weapon's recoil (WeaponBase.fire) kicks the first-person view; the shot itself has gone along the aim already (camera_follow_3d.gd).
+func confirm_weapon_hit(milliseconds: int) -> void:
+	_pulse(milliseconds)
+
+## Camera kick follows the shot, without changing the aim used by the ray.
 func apply_recoil(amount: float) -> void:
-	if _fps_cam and is_instance_valid(_fps_cam) and _fps_cam.has_method("kick"):
+	if not _ViewMotion.calm() and _fps_cam and is_instance_valid(_fps_cam) and _fps_cam.has_method("kick"):
 		_fps_cam.kick(amount)
 
 func grant_iframes(duration: float) -> void:

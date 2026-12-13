@@ -11,6 +11,27 @@ class_name DistrictLoot
 ## считается от имени района, поэтому лут лежит на одних и тех же местах
 ## между перезапусками и совпадает у всех игроков в сетевой игре.
 
+## Called after deferred construction. Keep mounted papers and tabletop relays
+## on their authored anchors. Only move the door/cabinet art, never trigger volumes.
+static func settle(root: Node3D, ground: RefCounted) -> void:
+	for child in root.get_children():
+		if not child is Node3D or not (child.is_in_group(&"pickup") or child.is_in_group(&"interactable")):
+			continue
+		if child.is_in_group(&"document") and child.get("mounted") == true:
+			continue
+		child.position.y = ground.height(child.position)
+	for path in ["Wave2Content/DistrictFusebox/Cabinet", "Wave2Content/Wave2ExitGate/GateFrame"]:
+		var piece := root.get_node_or_null(path) as MeshInstance3D
+		if piece == null:
+			continue
+		var holder := piece.get_parent() as Node3D
+		var bottom := (holder.transform * piece.transform * piece.mesh.get_aabb()).position.y
+		var lift: float = ground.height(holder.position) - bottom
+		for visual in holder.get_children():
+			if visual is MeshInstance3D:
+				visual.position.y += lift
+
+
 const PICKUP_SCENE: PackedScene = preload("res://scenes/pickups/item_pickup_3d.tscn")
 const DOC_SCENE: PackedScene = preload("res://scenes/pickups/document_pickup.tscn")
 const SECRET_SCENE: PackedScene = preload("res://scenes/props/secret.tscn")

@@ -35,6 +35,9 @@ var _reloading: bool = false
 var _reload_timer: float = 0.0
 var _reload_duration: float = 0.0
 var _owner: Node3D = null
+var prop_impulse := 19.0
+var hit_pulse_ms := 16
+var _confirmed := false
 
 func _ready() -> void:
 	current_ammo = max_ammo
@@ -65,6 +68,7 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 	_fire_timer = fire_rate * _fire_rate_multiplier()
 	current_ammo -= 1
 	ammo_changed.emit(current_ammo, max_ammo)
+	_confirmed = false
 	direction = _apply_auto_aim(from_pos, direction)
 	for i in pellets:
 		_hitscan(from_pos, _spread_direction(direction), _effective_damage())
@@ -88,13 +92,10 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 	if _owner and _owner.has_method("apply_recoil"):
 		_owner.apply_recoil(recoil)
 
+	if _confirmed and is_instance_valid(_owner) and _owner.has_method("confirm_weapon_hit"):
+		_owner.confirm_weapon_hit(hit_pulse_ms)
 	fired.emit()
-	# WAVE 6 P4: crosshair_state_changed was never emitted anywhere - the
-	# HUD crosshair was a static, always-the-same-color ColorRect for the
-	# entire game. "aim" (ADS) has no real trigger site: no aim-down-
-	# sights mechanic exists anywhere in the weapon system to hook into,
-	# so it's left wired in the HUD but genuinely unused rather than
-	# faking a state change nothing in the game actually does.
+	# A hit is a one-shot flash. Restore the normal aim state after firing.
 	if EventBus.has_signal(&"crosshair_state_changed"):
 		EventBus.crosshair_state_changed.emit(&"default")
 	return true
@@ -110,8 +111,14 @@ func _hitscan(from_pos: Vector3, dir: Vector3, dmg: float) -> void:
 	if hit.is_empty():
 		return
 	var target := hit["collider"] as Object
-	if target != null and target.has_method("take_damage"):
+	if target is RigidBody3D and target.is_in_group(&"physics_props"):
+		target.strike(dir.normalized() * prop_impulse / maxi(pellets, 1), hit["position"])
+	elif target != null and target.has_method("take_damage"):
+		var visible_hit := not target.has_method("is_perceptible") or bool(target.call("is_perceptible"))
+		var before := float(target.get("hp")) if visible_hit and "hp" in target else 0.0
 		target.take_damage(dmg, from_pos, EnemyRosterData.DamageType.BULLET)
+		if before > 0.0 and (not is_instance_valid(target) or float(target.get("hp")) < before):
+			_confirmed = true
 
 ## A random direction inside a cone of half-angle `spread` (radians) around `dir`.
 func _spread_direction(dir: Vector3) -> Vector3:

@@ -96,6 +96,17 @@ func build(district_id: StringName, sb: Node) -> void:
 	var litter_colors: Array[Color] = []
 	var puddles: Array[Transform3D] = []
 	var crates: Array[Transform3D] = []
+	# Outdoor coils need a support at hand height. Reuse the crate draw;
+	# the relay rooms already have work surfaces.
+	var rooms: Array = get_parent().get_parent().get_meta(&"district_rooms", [])
+	var coil_base := preload("res://scripts/overhaul/ProceduralDetailMeshes.gd").module(&"relay").get_aabb().position.y
+	for index in Wave2GameBridge.RELAY_OFFSETS.size():
+		if index >= 2 and index < rooms.size() + 2:
+			continue
+		var anchor := Wave2GameBridge.RELAY_OFFSETS[index]
+		var h: float = anchor.y + coil_base - get_parent().ground.height(anchor)
+		anchor.y = h * 0.5
+		crates.append(Transform3D(Basis.from_scale(Vector3(1, h / _CRATE.get_aabb().size.y, 1)), anchor))
 	var barrels: Array[Transform3D] = []
 	var barrel_colors: Array[Color] = []
 	var bins: Array[Transform3D] = []
@@ -244,6 +255,22 @@ func _add_setpieces() -> void:
 	setpieces.name = "B10Setpieces"
 	add_child(setpieces)
 	setpieces.call("build", _district_id, _clear, _grid)
+	for assembly in setpieces.get_children():
+		if assembly is Node3D:
+			get_parent().ground.avoid(assembly.position, 4.5)
+			if assembly.name == "Playground":
+				# Seat the steel A-frame on its feet. Keep the sand inside
+				# its own retaining walls and slide them clear of the kerb.
+				var sandbox := assembly.get_node("Sandbox") as Node3D
+				var anchor: Vector3 = assembly.position + sandbox.position
+				for shift: float in [0.0, 0.25, -0.25, 0.5, -0.5]:
+					var center := anchor + Vector3.BACK * shift
+					if get_parent().ground.height(center - Vector3.BACK * 0.85) <= 0.06 and get_parent().ground.height(center + Vector3.BACK * 0.85) <= 0.06:
+						sandbox.position.z += shift
+						break
+				for part in assembly.get_children():
+					if part is Node3D and part != sandbox and part.name != "ChalkSun":
+						part.position.y += GROUND_Y
 
 ## One pool of light for each streetlamp (its pole is a transform of the batched poles of the sibling node), moved toward the block the pole stands beside.
 func _lamp_pools() -> Array[Transform3D]:
@@ -364,6 +391,8 @@ func _soft(color: Color, add: bool) -> StandardMaterial3D:
 func _batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: Array[Color], material: Material, shadows: bool) -> void:
 	if xforms.is_empty():
 		return
+	if node_name not in ["Puddles", "LampPools"]:
+		get_parent().ground.seat(xforms, mesh, node_name == "Crates", node_name != "Litter")
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = not colors.is_empty()
@@ -384,16 +413,49 @@ func _batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: A
 		mmi.visibility_range_end = 38.0 + mm.get_aabb().size.length() * 0.5
 	add_child(mmi)
 
-## Last of the placements, so none that the seeded stream made before it moves; a cover is left out where a pickup or a hiding place is near.
+## Keep street litter out of exposed well cutouts without changing the seeded draw order.
+func _clear_well_litter(at: Vector3) -> void:
+	# All four covers can expose a square cut in both the road and earth.
+	var litter := get_node_or_null("Litter") as MultiMeshInstance3D
+	if litter == null:
+		return
+	var poses: Array = litter.get_meta(&"spots")
+	var margin: float = preload("res://scripts/world/well_ground_cutout.gd").HALF + 0.30
+	for index in poses.size():
+		var t: Transform3D = poses[index]
+		var diff := t.origin - at
+		if absf(diff.x) >= margin or absf(diff.z) >= margin:
+			continue
+		if absf(diff.x) >= absf(diff.z):
+			t.origin.x = at.x + (margin if diff.x >= 0.0 else -margin)
+		else:
+			t.origin.z = at.z + (margin if diff.z >= 0.0 else -margin)
+		t.origin.y = 0.0
+		t.origin.y = get_parent().ground.height(t.origin) - (t * _DEBRIS.get_aabb()).position.y
+		poses[index] = t
+		litter.multimesh.set_instance_transform(index, t)
+
+
 func _add_manholes() -> void:
 	var materials: Dictionary = _MANHOLE.make_well_materials()
 	_shaft_water = materials[&"water"]
 	var wells: Array[Dictionary] = []
+	var loot: Array[Vector2] = []
+	for item in get_tree().get_nodes_in_group(&"pickup"):
+		if item is Node3D and get_parent().get_parent().is_ancestor_of(item):
+			var local := to_local(item.global_position)
+			loot.append(Vector2(local.x, local.z))
 	for i in MANHOLES:
 		var at := Vector3.INF
-		for attempt in 8:
+		# The denser pickup keepouts can exhaust the old eight samples. Keep
+		# the first valid result, with a bounded search for crowded blocks.
+		for attempt in 96:
 			at = _solid_spot(_road_spot(_rng.randi_range(0, 3), _grid * 0.5, _rng.randf_range(-5.0, 5.0), _rng.randf_range(-1.2, 1.2)))
 			var clear_ring := at != Vector3.INF
+			for point in loot:
+				if point.distance_squared_to(Vector2(at.x, at.z)) < 4.0:
+					clear_ring = false
+					break
 			if clear_ring and (i == 1 or i == 3):
 				for other: Vector2 in _clear:
 					clear_ring = clear_ring and other.distance_to(Vector2(at.x, at.z)) >= 4.5
@@ -410,6 +472,9 @@ func _add_manholes() -> void:
 		cover.well_materials = materials
 		cover.position = at
 		add_child(cover)
+		# The ambush director can move a lid to its final roadside pocket in _ready.
+		get_parent().ground.avoid(cover.position, 1.5)
+		_clear_well_litter(cover.position)
 		var steam := cover.get_node_or_null("Steam") as GPUParticles3D
 		if steam != null:
 			steam.visibility_range_end = 18.0
@@ -463,6 +528,8 @@ func _apply_stage(stage: int) -> void:
 		pools.visible = pool > 0.0  # a blended quad of opacity 0 still costs its fill
 
 ## A bench under a lantern near the power switch, lit in every stage: the place where the Keeper stops to restore a district.
+const _Parts := preload("res://scripts/art/part_mesh.gd")
+
 func _add_rest_spot() -> void:
 	var switch_node := get_node_or_null("../../PowerSwitch") as Node3D
 	var at: Vector3 = (switch_node.position if switch_node != null else Vector3(8.0, 0.0, 8.0)) + REST_FROM_SWITCH
@@ -472,31 +539,39 @@ func _add_rest_spot() -> void:
 	bench.material_override = _plain(Color(0.30, 0.26, 0.22), 0.85, 0.0, false, "plywood")
 	bench.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(bench)
-	bench.position = Vector3(at.x, GROUND_Y, at.z)
+	bench.position = Vector3(at.x, get_parent().ground.height(at) - _BENCH.get_aabb().position.y, at.z)
+	get_parent().ground.avoid(at, 1.6)
 	bench.rotation.y = atan2(8.0 - at.x, 8.0 - at.z)  # the seat of the bench faces +Z: toward the power switch
 	var lantern := Node3D.new()
 	lantern.name = "RestLantern"
-	lantern.position = Vector3(at.x - 1.3, GROUND_Y, at.z + 0.2)
+	lantern.position = Vector3(at.x - 1.3, 0.0, at.z + 0.2)
+	lantern.position.y = get_parent().ground.height(lantern.position)
 	add_child(lantern)
 	var pole := MeshInstance3D.new()
-	var shaft := CylinderMesh.new()
-	shaft.top_radius = 0.05
-	shaft.bottom_radius = 0.07
-	shaft.height = 2.2
-	shaft.radial_segments = 6
-	shaft.rings = 1
-	pole.mesh = shaft
+	pole.name = "IronHousing"
+	var iron := [
+		_Parts.part(&"cyl", Vector3(0.14, 0.08, 0.18), Vector3(0, 0.04, 0)),
+		_Parts.part(&"cyl", Vector3(0.08, 0.20, 0.13), Vector3(0, 0.18, 0)),
+		_Parts.part(&"cyl", Vector3(0.05, 1.9, 0.075), Vector3(0, 1.23, 0)),
+		_Parts.part(&"cyl", Vector3(0.18, 0.08, 0.08), Vector3(0, 2.16, 0)),
+		_Parts.part(&"cyl", Vector3(0.09, 0.12, 0.255), Vector3(0, 2.56, 0)),
+		_Parts.part(&"cyl", Vector3(0.065, 0.06, 0.085), Vector3(0, 2.65, 0)),
+	]
+	for i in 6:
+		var rib := Vector3(0.145, 2.35, 0).rotated(Vector3.UP, i * TAU / 6.0)
+		iron.append(_Parts.part(&"box", Vector3(0.018, 0.31, 0.018), rib))
+	pole.mesh = _Parts.build(iron)
 	pole.material_override = _plain(Color(0.165, 0.200, 0.251), 0.55, 0.6, false, "rusted_metal")
-	pole.position = Vector3(0.0, 1.1, 0.0)
 	pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lantern.add_child(pole)
 	var bulb := MeshInstance3D.new()
-	var globe := SphereMesh.new()
-	globe.radius = 0.2
-	globe.height = 0.4
-	globe.radial_segments = 8
-	globe.rings = 4
-	bulb.mesh = globe
+	var lens := CylinderMesh.new()
+	lens.top_radius = 0.13
+	lens.bottom_radius = 0.11
+	lens.height = 0.30
+	lens.radial_segments = 10
+	lens.rings = 1
+	bulb.mesh = lens
 	var glow := StandardMaterial3D.new()
 	glow.albedo_color = BRASS
 	glow.emission_enabled = true
@@ -523,7 +598,7 @@ func _add_rest_spot() -> void:
 	rest_pool.mesh = _patch()
 	rest_pool.material_override = _soft(Color(BRASS, REST_POOL_ALPHA), true)
 	rest_pool.scale = Vector3(POOL_M, 1.0, POOL_M)
-	rest_pool.position = Vector3(0.0, POOL_Y - GROUND_Y, 0.0)
+	rest_pool.position = Vector3(0.0, POOL_Y - lantern.position.y, 0.0)
 	rest_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rest_pool.visibility_range_end = 42.0
 	lantern.add_child(rest_pool)
@@ -574,11 +649,7 @@ func _compact_static_dressing() -> void:
 				shaft.visibility_range_end = 10.0 if low and shaft.material_override == _shaft_water else 26.0
 	var lantern := get_node_or_null("RestLantern")
 	if lantern != null:
-		for ch in lantern.get_children():
-			if ch is MeshInstance3D and String(ch.name).begins_with("@MeshInstance3D@"):
-				var lmi := ch as MeshInstance3D
-				if lmi.mesh is CylinderMesh:
-					base_nodes.append(lmi)
+		base_nodes.append(lantern.get_node("IronHousing"))
 	var base_parent: Node = urban if urban != null else self
 	_merge_dressing_bucket(base_nodes, base_parent, "DressingMerged_Base")
 	_merge_dressing_bucket(high_nodes, self, "DressingMerged_High")
@@ -672,9 +743,11 @@ func _accumulate_into_group(groups: Dictionary, node: Node, mat: Material, cast_
 	var st_target: SurfaceTool = groups[key]["st"]
 	var base_tint: Color = (mat as StandardMaterial3D).albedo_color if (bake_vcol and mat is StandardMaterial3D) else Color.WHITE
 	if mm != null:
+		var placements: Array = node.get_meta(&"spots", [])
 		for i in count:
 			var inst_col: Color = mm.get_instance_color(i) if mm.use_colors else Color.WHITE
-			_PropMeshes.append_surface_to_tool(st_target, mesh, s, p_xform * mm.get_instance_transform(i), base_tint * inst_col, bake_vcol or mm.use_colors)
+			var pose: Transform3D = placements[i] if i < placements.size() else mm.get_instance_transform(i)
+			_PropMeshes.append_surface_to_tool(st_target, mesh, s, p_xform * pose, base_tint * inst_col, bake_vcol or mm.use_colors)
 	else:
 		_PropMeshes.append_surface_to_tool(st_target, mesh, s, p_xform, base_tint, bake_vcol)
 	(groups[key]["sources"] as Array).append(node)
