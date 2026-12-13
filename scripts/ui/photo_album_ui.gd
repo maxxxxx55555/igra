@@ -42,13 +42,14 @@ func _ready() -> void:
 	root.add_child(row)
 	for category in CATEGORIES:
 		var button := Button.new()
-		button.custom_minimum_size.y = 48.0
+		CraftThemeBridge.prepare_action(button)
 		button.focus_mode = Control.FOCUS_NONE
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_show_category.bind(category))
 		row.add_child(button)
 		_buttons.append(button)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(scroll)
 	_grid = GridContainer.new()
@@ -56,6 +57,9 @@ func _ready() -> void:
 	_grid.add_theme_constant_override("h_separation", 8)
 	_grid.add_theme_constant_override("v_separation", 8)
 	scroll.add_child(_grid)
+	scroll.resized.connect(func() -> void:
+		var width := scroll.size.x - scroll.get_v_scroll_bar().get_combined_minimum_size().x
+		_grid.columns = clampi(floori((width + 8.0) / (CELL.x + 8.0)), 1, COLUMNS))
 	LocalizationManager.language_changed.connect(_on_language_changed)
 	EventBus.photo_added.connect(func(_total: int) -> void: _refresh())
 	visibility_changed.connect(func() -> void:

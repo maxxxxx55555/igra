@@ -2,6 +2,10 @@
 
 extends Control
 func _ready() -> void:
+	$Panel/VBox/Title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	$Panel/VBox/Title.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
+	CraftThemeBridge.prepare_action($Panel/VBox/HBox/Yes)
+	CraftThemeBridge.prepare_action($Panel/VBox/HBox/No, true)
 	_apply_localization()
 	# Кнопки в сцене не были ни к чему подключены — окно выхода не работало.
 	$Panel/VBox/HBox/Yes.pressed.connect(_on_yes)

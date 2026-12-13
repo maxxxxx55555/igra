@@ -5,11 +5,11 @@ extends RefCounted
 const TEX_ROOT := "res://assets/textures/ui_craft/"
 
 const COL_SHADOW_DEEP := Color("#070a0f")
-const COL_SHADOW_MID := Color("#10161e")
+const COL_SHADOW_MID := Color("#0c1016")
 const COL_IRON_DARK := Color("#18202a")
 const COL_IRON_EDGE := Color("#26313e")
 const COL_SODIUM_DIM := Color("#9e7832")
-const COL_SODIUM_KEY := Color("#d99b38")
+const COL_SODIUM_KEY := Color("#f0c46c")
 const COL_SODIUM_HOT := Color("#f2c977")
 const COL_PARCHMENT := Color("#e8ecef")
 const COL_MUTED := Color("#8b97a6")

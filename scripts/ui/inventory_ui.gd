@@ -190,7 +190,7 @@ func _build_items() -> void:
 		tab.add_theme_font_size_override("font_size", 14)
 		sorts.add_child(tab)
 		_sort_buttons.append(tab)
-	var scroll := _put(ScrollContainer.new(), Rect2(417, 252, 424, 304)) as ScrollContainer
+	var scroll := _put(ScrollContainer.new(), Rect2(393, 252, 456, 304)) as ScrollContainer
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_grid = GridContainer.new()
 	_grid.columns = COLUMNS
@@ -249,7 +249,7 @@ func _tab(handler: Callable) -> Button:
 	tab.focus_mode = Control.FOCUS_NONE
 	tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tab.custom_minimum_size.y = 48.0
-	tab.clip_text = true
+	tab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tab.add_theme_font_size_override("font_size", 16)
 	tab.pressed.connect(handler)
 	KIT.style_button(tab, &"tab")

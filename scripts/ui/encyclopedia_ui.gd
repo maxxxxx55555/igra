@@ -72,12 +72,21 @@ func _build() -> void:
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
-	vb.add_child(grid)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(scroll)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(grid)
+	scroll.resized.connect(func() -> void:
+		var width := scroll.size.x - scroll.get_v_scroll_bar().get_combined_minimum_size().x
+		grid.columns = clampi(floori((width + 12.0) / 250.0), 1, 3))
 	for id in Encyclopedia.all_ids():
 		var unlocked := Encyclopedia.is_unlocked(id)
 		var data := Encyclopedia.get_data(id)
 		var card := PanelContainer.new()
 		card.custom_minimum_size = Vector2(190, 140)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(card)
 		# P1: unlocked cards open the detail view; locked ones stay inert -
 		# there's nothing to reveal, same as the "???" text already shown.
@@ -116,17 +125,18 @@ func _build() -> void:
 		var nm := Label.new()
 		nm.text = LocalizationManager.name_for("MONSTER_", data.id, data.display_name) if unlocked else "???"
 		nm.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER if unlocked else ThemeProvider.COLOR_TEXT_DIM)
+		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cv.add_child(nm)
 		var ds := Label.new()
 		ds.text = LocalizationManager.name_for("MONSTER_DESC_", data.id, data.description) if unlocked else LocalizationManager.t("enc_locked")
-		ds.add_theme_font_size_override("font_size", 11)
-		ds.autowrap_mode = TextServer.AUTOWRAP_WORD
+		ds.add_theme_font_size_override("font_size", 15)
+		ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ds.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
 		cv.add_child(ds)
 	if not embedded:
 		var b := Button.new()
 		b.text = LocalizationManager.t("ui_close")
-		b.focus_mode = Control.FOCUS_NONE
+		CraftThemeBridge.prepare_action(b)
 		b.pressed.connect(func() -> void: UIManager.close(&"encyclopedia"))
 		vb.add_child(b)
 
@@ -190,13 +200,22 @@ func _open_detail(id: StringName) -> void:
 
 	var card := PanelContainer.new()
 	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.anchor_top = 0.05
+	card.anchor_bottom = 0.95
 	card.grow_horizontal = Control.GROW_DIRECTION_BOTH  # centre anchor + grow both = centred
 	card.grow_vertical = Control.GROW_DIRECTION_BOTH
-	card.custom_minimum_size = Vector2(420, 420)
+	card.custom_minimum_size.x = 560
 	d.add_child(card)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
-	card.add_child(vb)
+	var content := VBoxContainer.new()
+	card.add_child(content)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(scroll)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(vb)
 
 	var full_path := "res://assets/textures/portraits_v2/%s_full_512x768.webp" % String(id)
 	var art := TextureRect.new()
@@ -210,9 +229,12 @@ func _open_detail(id: StringName) -> void:
 	elif data.portrait != null:
 		art.texture = data.portrait
 		vb.add_child(art)
+	else:
+		art.free()
 
 	var nm := Label.new()
 	nm.text = LocalizationManager.name_for("MONSTER_", data.id, data.display_name)
+	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nm.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE)
 	nm.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
@@ -220,7 +242,7 @@ func _open_detail(id: StringName) -> void:
 
 	var ds := Label.new()
 	ds.text = LocalizationManager.name_for("MONSTER_DESC_", data.id, data.description)
-	ds.autowrap_mode = TextServer.AUTOWRAP_WORD
+	ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ds.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
 	vb.add_child(ds)
@@ -239,9 +261,9 @@ func _open_detail(id: StringName) -> void:
 
 	var close := Button.new()
 	close.text = LocalizationManager.t("ui_close")
-	close.focus_mode = Control.FOCUS_NONE
+	CraftThemeBridge.prepare_action(close)
 	close.pressed.connect(_close_detail)
-	vb.add_child(close)
+	content.add_child(close)
 	d.grab_focus()
 
 func _stat_row(parent: Node, label_key: String, value: String) -> void:
@@ -254,6 +276,9 @@ func _stat_row(parent: Node, label_key: String, value: String) -> void:
 	row.add_child(lk)
 	var lv := Label.new()
 	lv.text = value
+	lv.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	lv.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 	row.add_child(lv)
 

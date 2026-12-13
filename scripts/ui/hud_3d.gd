@@ -256,6 +256,7 @@ func _ready() -> void:
 	_layout_status()
 	_style_ref3_notice_card()
 	get_viewport().size_changed.connect(_on_viewport_resized)
+	UniversalMobileViewport.insets_changed.connect(_on_viewport_resized)
 	EventBus.game_state_changed.connect(_on_game_state)
 	EventBus.hud_visibility_changed.connect(_on_hud_visibility)
 	_apply_hud_opacity_setting()
@@ -889,7 +890,7 @@ func _apply_button_size() -> void:
 		return
 	_layout_touch_buttons(factor)
 	if _one_handed():
-		var half_width := get_viewport().get_visible_rect().size.x * 0.5 - _safe_area_inset.x
+		var half_width := _TOUCH_LAYOUT.safe_rect(get_viewport().get_visible_rect().size, _safe_area_inset).size.x * 0.5
 		var span := _JOYSTICK_W + _action_extent.x - _TOUCH_LAYOUT.EDGE
 		factor = minf(factor, (half_width - _ONE_HAND_GAP) / span)
 		_layout_touch_buttons(factor)
@@ -914,7 +915,7 @@ func _layout_touch_buttons(factor: float = 1.0) -> void:
 		return
 	var row_limit: float = 420.0
 	if _one_handed():
-		var half_width: float = get_viewport().get_visible_rect().size.x * 0.5 - _safe_area_inset.x
+		var half_width: float = _TOUCH_LAYOUT.safe_rect(get_viewport().get_visible_rect().size, _safe_area_inset).size.x * 0.5
 		row_limit = minf(row_limit, (half_width - _ONE_HAND_GAP) / factor - _JOYSTICK_W)
 	_action_extent = _TOUCH_LAYOUT.arrange(cluster, row_limit, factor)
 
@@ -923,12 +924,14 @@ func _layout_touch_buttons(factor: float = 1.0) -> void:
 func _on_viewport_resized() -> void:
 	_apply_safe_area()
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	if has_touch_ui():
+	if _one_handed():
+		_apply_button_size()
+	if _TOUCH_LAYOUT.is_mobile():
+		_apply_mobile_metrics()
+	elif has_touch_ui():
 		_apply_touch_arc_layout()
 	Ref3HudDirector.deduplicate_joystick(self, vp, _safe_area_inset)
 	_layout_status()
-	if _TOUCH_LAYOUT.is_mobile():
-		_apply_mobile_metrics()
 
 
 ## Convert screen pixels to HUD units after viewport stretch and the player's touch-size setting.
@@ -941,7 +944,7 @@ func _apply_mobile_metrics() -> void:
 		var baseline: int = control.get_meta(&"hud_font_base", control.get_theme_font_size("font_size"))
 		control.set_meta(&"hud_font_base", baseline)
 		control.add_theme_font_size_override("font_size", maxi(baseline, ceili(12.0 / (ratio * factor))))
-	var target := Vector2.ONE * maxf(UiScale.min_touch(), maxf(56.0, ceilf(56.0 / ratio)))
+	var target := Vector2.ONE * _TOUCH_LAYOUT.pause_extent(get_viewport())
 	var pause_button := $BtnPause as Button
 	pause_button.custom_minimum_size = target
 	pause_button.offset_right = -16.0 - _safe_area_inset.z
@@ -994,7 +997,8 @@ func _apply_touch_arc_layout() -> void:
 	var touch_cluster := get_node_or_null("BottomRight") as Control
 	if touch_cluster == null:
 		return
-	_pubg_layout_report = _PUBG_TOUCH.apply_layout(touch_cluster, vp - Vector2(_safe_area_inset.x + _safe_area_inset.z, _safe_area_inset.y + _safe_area_inset.w), Vector2(_safe_area_inset.x, _safe_area_inset.y), float(SettingsManager.get_setting("button_size", 1.0)))
+	var usable := _TOUCH_LAYOUT.safe_rect(vp, _safe_area_inset)
+	_pubg_layout_report = _PUBG_TOUCH.apply_layout(touch_cluster, usable.size, usable.position, float(SettingsManager.get_setting("button_size", 1.0)))
 	var dock := get_node_or_null("BottomCenter") as Control
 	var rects: Dictionary = _pubg_layout_report.get("rects", {})
 	if dock != null and rects.has("BtnInventory"):
@@ -2413,6 +2417,7 @@ func _add_map_button() -> void:
 	btn.pressed.connect(_on_btn_pressed.bind(btn))
 	add_child(btn)
 	get_viewport().size_changed.connect(_place_map_button)
+	UniversalMobileViewport.insets_changed.connect(_place_map_button)
 	_place_map_button()
 
 func _place_map_button() -> void:
@@ -2437,6 +2442,7 @@ func _add_log_button() -> void:
 	btn.pressed.connect(_on_btn_pressed.bind(btn))
 	add_child(btn)
 	get_viewport().size_changed.connect(_place_log_button)
+	UniversalMobileViewport.insets_changed.connect(_place_log_button)
 	_place_log_button()
 
 func _place_log_button() -> void:

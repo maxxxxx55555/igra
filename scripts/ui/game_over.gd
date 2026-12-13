@@ -10,11 +10,13 @@ var _reveal: Tween
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	var body := _LAYOUT.build(_screen, true)
 	var original: VBoxContainer = $Control/VBoxContainer
 	for child: Node in original.get_children():
 		child.reparent(body, false)
 	original.queue_free()
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.add_theme_font_override("font", ThemeProvider.heading_font())
 	_title.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
 	_LAYOUT.style_stats(lbl_stats)

@@ -46,7 +46,11 @@ var _world_max: Vector2 = Vector2(60.0, 60.0)
 var _blueprint := ProgressiveBlueprint.new()
 var _fog_texture: ImageTexture
 var _fog_bounds := Rect2()
-var _fog_stamp := -1
+# Cartography appends discoveries in place and replaces the dictionary on load.
+# The count is its discovery revision. Identity catches equal-size save swaps.
+var _fog_district := ""
+var _fog_cells: Dictionary = {}
+var _fog_revision := -1
 var _zoom: float = 1.0
 var _pan := Vector2.ZERO
 var _touches: Dictionary = {}
@@ -106,6 +110,8 @@ func _ready() -> void:
 	_map_viewport = get_viewport()
 	if not _map_viewport.size_changed.is_connected(_layout_safe_area):
 		_map_viewport.size_changed.connect(_layout_safe_area)
+	if not UniversalMobileViewport.insets_changed.is_connected(_layout_safe_area):
+		UniversalMobileViewport.insets_changed.connect(_layout_safe_area)
 	if EventBus != null:
 		if EventBus.has_signal(&"hud_visibility_changed") and not EventBus.hud_visibility_changed.is_connected(_on_hud_vis_changed):
 			EventBus.hud_visibility_changed.connect(_on_hud_vis_changed)
@@ -128,8 +134,11 @@ func _process(delta: float) -> void:
 
 func _exit_tree() -> void:
 	_fog_texture = null
+	_fog_cells = {}
 	if is_instance_valid(_map_viewport) and _map_viewport.size_changed.is_connected(_layout_safe_area):
 		_map_viewport.size_changed.disconnect(_layout_safe_area)
+	if UniversalMobileViewport.insets_changed.is_connected(_layout_safe_area):
+		UniversalMobileViewport.insets_changed.disconnect(_layout_safe_area)
 	_map_viewport = null
 	if is_instance_valid(MapBonuses):
 		if MapBonuses.changed.is_connected(_refresh_bonus_controls):
@@ -578,7 +587,7 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 		_map_card.offset_bottom = -maxf(24.0, inset.w + 12.0)
 	var sf: float = clampf(vp_size.y / 720.0, 0.78, 1.25)
 	var d: float = roundf(134.0 * sf)
-	var pause_reserve: float = maxf(56.0, UiScale.min_touch()) + 12.0
+	var pause_reserve: float = preload("res://scripts/ui/hud_touch_layout.gd").pause_extent(get_viewport()) + 12.0
 	var x0: float = vp_size.x - inset.z - 16.0 - pause_reserve - d
 	var y0: float = inset.y + 18.0
 	if _mini_btn != null:
@@ -770,8 +779,9 @@ func _draw_district_fog_view(canvas: Control, rect: Rect2, is_mini: bool) -> voi
 # The survey records whole 2 m cells. Low-pass the coverage, not the world:
 # keep Cartography and wall discovery exact and never redraw one disc per cell.
 func _update_district_fog(cells: Dictionary) -> void:
-	var stamp := hash(cells)
-	if _fog_texture != null and stamp == _fog_stamp:
+	var district := String(DistrictManager.current_district)
+	if _fog_texture != null and district == _fog_district \
+			and cells.size() == _fog_revision and is_same(cells, _fog_cells):
 		return
 	var extent := Rect2i()
 	for cell: Vector2i in cells:
@@ -796,7 +806,9 @@ func _update_district_fog(cells: Dictionary) -> void:
 		_fog_texture = ImageTexture.create_from_image(mask)
 	else:
 		_fog_texture.update(mask)
-	_fog_stamp = stamp
+	_fog_district = district
+	_fog_cells = cells
+	_fog_revision = cells.size()
 
 
 func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds: Rect2, player_local_xz: Vector2, origin: Vector3) -> void:

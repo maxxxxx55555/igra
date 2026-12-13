@@ -255,9 +255,27 @@ static func build(quiet_actions: bool = false) -> Theme:
 	var grip_hover := _flat(sodium, UnslopThemeStyler.GOLD_HOT, 0, 1, 0, 0, 1, 3.0, 3.0)
 	var grip_down := _flat(UnslopThemeStyler.GOLD_HOT, sodium, 0, 0, 0, 1, 1, 3.0, 3.0)
 	for kind: StringName in [&"HScrollBar", &"VScrollBar"]:
-		theme.set_stylebox(&"scroll_focus", kind, rail_focus)
-		theme.set_stylebox(&"grabber_highlight", kind, grip_hover)
-		theme.set_stylebox(&"grabber_pressed", kind, grip_down)
+		# Keep the drag lane thumb-sized while the visible rail stays slim.
+		var states := {
+			&"scroll": _flat(UnslopThemeStyler.SLATE, iron, 0, 0, 0, 0, 0, 3, 3),
+			&"scroll_focus": rail_focus.duplicate(),
+			&"grabber": UnslopThemeStyler.finish_box(grip_hover, UnslopThemeStyler.Finish.BRASS).duplicate(),
+			&"grabber_highlight": grip_hover.duplicate(),
+			&"grabber_pressed": grip_down.duplicate(),
+		}
+		for state: StringName in states:
+			var box: StyleBox = states[state]
+			if kind == &"VScrollBar":
+				box.set("expand_margin_left", -15.0)
+				box.set("expand_margin_right", -15.0)
+				box.content_margin_left = 24
+				box.content_margin_right = 24
+			else:
+				box.set("expand_margin_top", -15.0)
+				box.set("expand_margin_bottom", -15.0)
+				box.content_margin_top = 24
+				box.content_margin_bottom = 24
+			theme.set_stylebox(state, kind, box)
 
 	# Slim HSlider track + warm amber progress fill.
 	var sl_track := _flat(Color(deep, 0.90), Color(ThemeProvider.COLOR_BORDER, 0.35), 0, 0, 0, 1, 2, 0.0, 3.0)

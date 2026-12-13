@@ -28,7 +28,7 @@ func _build() -> void:
 	_t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_t.add_theme_font_size_override("font_size", 28)
 	_t.add_theme_font_override("font", ThemeProvider.heading_font())
-	_t.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
+	_t.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
 	_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_t)
 	_s = Label.new()

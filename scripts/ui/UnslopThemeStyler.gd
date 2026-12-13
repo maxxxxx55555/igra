@@ -5,11 +5,11 @@ extends Node
 ## Set "translation_key" to opt into a catalog key separate from authored text.
 
 const COAL := Color("#070a0f")
-const SLATE := Color("#10161e")
+const SLATE := Color("#0c1016")
 const ELEVATED := Color("#18202a")
 const EDGE := Color("#26313e")
 const CHECK_EDGE := Color("#586775")
-const AMBER := Color("#d99b38")
+const AMBER := Color("#f0c46c")
 const GOLD_HOT := Color("#f2c977")
 const INK := Color("#e8ecef")
 const MUTED := Color("#8b97a6")
@@ -406,7 +406,7 @@ static func build_release_theme() -> Theme:
 	skin.set_stylebox(&"hover_pressed", &"Button", down)
 	skin.set_stylebox(&"disabled", &"Button", locked)
 	skin.set_stylebox(&"focus", &"Button", focus)
-	# Explicit check indicators keep a visible rim over #10161e cards.
+	# Explicit check indicators keep a visible rim over #0c1016 cards.
 	skin.set_icon(&"unchecked", &"CheckBox", checkbox_icon(false))
 	skin.set_icon(&"checked", &"CheckBox", checkbox_icon(true))
 	skin.set_icon(&"unchecked_disabled", &"CheckBox", checkbox_icon(false, true))

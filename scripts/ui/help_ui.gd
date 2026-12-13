@@ -60,6 +60,7 @@ func _build() -> void:
 		add_child(bg)
 
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(scroll)
 	var col := VBoxContainer.new()
@@ -88,7 +89,7 @@ func _build() -> void:
 	if not embedded:
 		var close_btn := Button.new()
 		close_btn.text = LocalizationManager.t("ui_close")
-		close_btn.focus_mode = Control.FOCUS_NONE
+		CraftThemeBridge.prepare_action(close_btn)
 		close_btn.pressed.connect(func() -> void: UIManager.close(&"help"))
 		col.add_child(close_btn)
 
@@ -117,6 +118,7 @@ func _control_row(parent: Node, label: String, keycap: String, touch: String) ->
 	row.add_child(lk)
 	var lkey := Label.new()
 	lkey.text = keycap
+	lkey.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lkey.custom_minimum_size.x = 110
 	lkey.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 	row.add_child(lkey)

@@ -4,10 +4,10 @@ extends RefCounted
 
 # One palette (owner canon 2026-10-29): inventory, shop, menus and HUD read these tokens; InvKit takes them too.
 const COLOR_BG_DARK   := Color("#070a0f")   # bg-deep (owner canon 2026-10-29, docs/STYLE_GUIDE.md section 8)
-const COLOR_BG_PANEL  := Color("#10161e")   # panel
+const COLOR_BG_PANEL  := Color("#0c1016")   # panel
 const COLOR_BG_PANEL2 := Color("#18202a")   # panel-hover (чуть светлее)
 const COLOR_BORDER    := Color("#26313e")   # cold steel frame; brass is reserved for active edges
-const COLOR_AMBER     := Color("#d99b38")   # brass — акцент, активное
+const COLOR_AMBER     := Color("#f0c46c")   # brass — акцент, активное
 const COLOR_AMBER_DIM := Color("#9e8645")   # brass-dim — неактивное; doubles as the essential focus-edge token
 # Accessibility settings preserve the existing bone subtitle preset and
 # the two-pixel keyboard focus tone independently of the active button fill.
@@ -20,7 +20,7 @@ const COLOR_TEXT_DIM  := Color("#8b97a6")   # steel-text
 const COLOR_DANGER    := Color("#c24848")   # ember (fills only)
 const COLOR_DANGER_TEXT := Color("#e8695a") # ember lifted for small danger/requirement text on dark fills: #c24848 fails 3:1 there
 const COLOR_IRON      := Color("#18202a")   # Wave 2: dark-iron action fill, never a flat amber slab
-const COLOR_SODIUM    := Color("#d99b38")   # Wave 2: sodium key for the 3-4 px left accent and press glow
+const COLOR_SODIUM    := Color("#f0c46c")   # Wave 2: sodium key for the 3-4 px left accent and press glow
 const COLOR_TEXT_LIGHT := Color("#e8ecef")  # Wave 2: legible parchment on iron
 
 const FONT_SIZE_BODY: int = 16

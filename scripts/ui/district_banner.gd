@@ -6,15 +6,25 @@ var _show: bool = false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_CENTER_TOP)
-	position = Vector2(-220, 110)
-	size = Vector2(440, 48)
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	offset_top = 110
+	offset_bottom = 166
 	_label = Label.new()
-	_label.position = Vector2(14, 10)
-	_label.size = Vector2(420, 36)
+	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var strip := StyleBoxFlat.new()
+	strip.bg_color = Color(UnslopThemeStyler.SLATE, 0.94)
+	strip.border_color = ThemeProvider.COLOR_SODIUM
+	strip.border_width_bottom = 2
+	strip.content_margin_left = 28
+	strip.content_margin_right = 28
+	_label.add_theme_stylebox_override("normal", strip)
 	_label.add_theme_font_size_override("font_size", 22)
 	_label.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)  # brass
 	add_child(_label)
+	_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bus := get_node_or_null("/root/EventBus")
 	if bus != null and bus.has_signal("district_entered"):
 		bus.district_entered.connect(_on_district)
@@ -22,7 +32,10 @@ func _ready() -> void:
 
 func _on_district(id: StringName) -> void:
 	if _label != null:
-		_label.text = String(id).to_upper()
+		_label.text = LocalizationManager.name_for("DISTRICT_NAME_", id, String(id))
+		var width := maxf(320, _label.get_combined_minimum_size().x)
+		offset_left = -width * 0.5
+		offset_right = width * 0.5
 	_t = 0.0
 	_show = true
 	visible = true

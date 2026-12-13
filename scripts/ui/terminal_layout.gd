@@ -77,6 +77,10 @@ static func build(screen: Control, loss: bool = false) -> VBoxContainer:
 	UnslopThemeStyler.glass_surface(panel, PANEL_COLOR, 1.0)
 	var fit: Callable = _fit.bind(screen, scroll, center, panel, content, style, loss)
 	screen.resized.connect(fit)
+	# A bound static method compares equal across screens. Give each sheet its own listener.
+	var on_insets := func() -> void: fit.call()
+	UniversalMobileViewport.insets_changed.connect(on_insets)
+	screen.tree_exiting.connect(UniversalMobileViewport.insets_changed.disconnect.bind(on_insets), CONNECT_ONE_SHOT)
 	screen.visibility_changed.connect(fit)
 	fit.call_deferred()
 	return content
@@ -91,10 +95,34 @@ const ENDING_ART: Dictionary = {
 	"truth": "res://assets/textures/screens_v2/journal_paper.webp",
 }
 
+# Dawn mix, illuminated title and time between the art and the text.
+const MOODS := {
+	"light": [1.0, Color("#f0c46c"), 0.14],
+	"hope": [0.72, Color("#bde4ce"), 0.22],
+	"survivor": [0.36, Color("#d0dce6"), 0.28],
+	"dark": [0.0, Color("#eaa48a"), 0.42],
+	"truth": [0.52, Color("#efd9ad"), 0.32],
+}
+
+static func reveal_ending(screen: Control, id: StringName, title: Label, body: Label) -> Tween:
+	set_ending(screen, id)
+	var mood: Array = MOODS.get(String(id), MOODS.light)
+	title.add_theme_color_override("font_color", mood[1])
+	var tween := reveal(screen)
+	title.modulate.a = 1.0
+	body.modulate.a = 1.0
+	if not SettingsManager.get_setting("reduce_ui_motion", false):
+		title.modulate.a = 0.0
+		body.modulate.a = 0.0
+		tween.tween_property(title, "modulate:a", 1.0, 0.24).set_delay(mood[2])
+		tween.tween_property(body, "modulate:a", 1.0, 0.28)
+	return tween
+
 static func set_ending(screen: Control, id: StringName) -> void:
 	var art := screen.get_node_or_null("EndingArt") as TextureRect
 	if art != null and ENDING_ART.has(String(id)):
 		art.texture = load(ENDING_ART[String(id)]) as Texture2D
+		(art.material as ShaderMaterial).set_shader_parameter(&"dawn", MOODS[String(id)][0])
 
 static func _fit(screen: Control, scroll: ScrollContainer, center: CenterContainer, panel: PanelContainer, content: VBoxContainer, style: StyleBoxFlat, loss: bool) -> void:
 	if not is_instance_valid(screen) or not screen.is_inside_tree():
@@ -102,15 +130,16 @@ static func _fit(screen: Control, scroll: ScrollContainer, center: CenterContain
 	var ratio := preload("res://scripts/ui/hud_touch_layout.gd").pixel_ratio(screen.get_viewport())
 	var text_scale: float = SettingsManager.TEXT_SCALE[clampi(int(SettingsManager.get_setting("text_size", 1)), 0, 2)]
 	var margin: float = 16.0 / ratio
+	var inset := UiScale.insets(screen.size)
 	# Reserve the fallen flashlight on the left, keeping the text centred
 	# within its own column. On narrow screens the card reclaims that space.
 	var reveal_art := screen.size.x * 0.43 if loss and screen.size.x >= 980.0 else 0.0
-	scroll.offset_left = margin + reveal_art
-	scroll.offset_right = -margin
-	scroll.offset_top = margin
-	scroll.offset_bottom = -margin
-	center.custom_minimum_size.y = maxf(0.0, screen.size.y - 2.0 * margin)
-	var column := minf(516.0 if loss else 640.0, screen.size.x - reveal_art - 2.0 * margin - 16.0)
+	scroll.offset_left = margin + reveal_art + inset.x
+	scroll.offset_right = -margin - inset.z
+	scroll.offset_top = margin + inset.y
+	scroll.offset_bottom = -margin - inset.w
+	center.custom_minimum_size.y = maxf(0.0, screen.size.y - inset.y - inset.w - 2.0 * margin)
+	var column := minf(516.0 if loss else 640.0, screen.size.x - inset.x - inset.z - reveal_art - 2.0 * margin - 48.0)
 	panel.custom_minimum_size.x = maxf(160.0, column)
 	for side: String in ["left", "right", "top", "bottom"]:
 		style.set("content_margin_" + side, 24.0 / ratio)
