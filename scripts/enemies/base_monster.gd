@@ -114,7 +114,8 @@ var _net_sync_timer: float = 0.0
 var _telegraph: Node = null
 var _rig: Node = null
 var _pose_elapsed := 0.0
-var _eye_glints: Array[MeshInstance3D] = []
+var _eye_glints: MeshInstance3D
+var _glint_anchor: MeshInstance3D
 var _glint_mat: StandardMaterial3D = null
 var _glint_was_seen: bool = false
 
@@ -164,6 +165,7 @@ func _on_noise_emitted(pos: Vector2, radius: float) -> void:
 func _ready() -> void:
 	_sight_ray.exclude = [get_rid()]
 	_contact_ray.collision_mask = 1
+	_contact_ray.hit_from_inside = true
 	_contact_excluded.append(get_rid())
 	_contact_ray.exclude = _contact_excluded
 	_apply_roster_stats()
@@ -239,24 +241,29 @@ func _build_eye_glint() -> void:
 	sphere.height = 0.052
 	sphere.radial_segments = 6
 	sphere.rings = 4
+	# Keep both reflections in one surface outside the full torso branch,
+	# so a distant lit patrol keeps its eye tell even in the one-draw pose.
+	var pair := SurfaceTool.new()
+	pair.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for side in [-1.0, 1.0]:
-		var mi := MeshInstance3D.new()
-		mi.name = "EyeGlint"
-		mi.mesh = sphere
-		mi.material_override = _glint_mat
-		mi.position = Vector3(side * 0.11, 0.04, -0.26)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visible = false
-		head.add_child(mi)
-		_eye_glints.append(mi)
+		pair.append_from(sphere, 0, Transform3D(Basis.IDENTITY, Vector3(side * 0.11, 0.04, -0.26)))
+	_glint_anchor = head
+	_eye_glints = MeshInstance3D.new()
+	_eye_glints.name = "EyeGlint"
+	_eye_glints.mesh = pair.commit()
+	_eye_glints.material_override = _glint_mat
+	_eye_glints.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_eye_glints.visible = false
+	_rig._root.add_child(_eye_glints)
 
 func _set_eye_glint(on: bool) -> void:
 	if on == _glint_was_seen:
 		return
 	_glint_was_seen = on
-	for mi in _eye_glints:
-		if is_instance_valid(mi):
-			mi.visible = on
+	if is_instance_valid(_eye_glints):
+		_eye_glints.visible = on
+		if on:
+			_eye_glints.global_transform = _glint_anchor.global_transform
 	if _rig != null:
 		var mat := _rig.get("_mat") as StandardMaterial3D
 		if mat != null:
@@ -391,15 +398,17 @@ func _update_anim(delta: float) -> void:
 	# Pose LOD never throttles movement, combat, perception or the beam.
 	var observer := get_viewport().get_camera_3d()
 	var dist_sq := global_position.distance_squared_to(observer.global_position) if observer != null else 0.0
-	var background := unaware and _notice_left <= 0.0 and not _seen_in_beam and not is_in_group("boss")
+	var background := unaware and _notice_left <= 0.0 and not is_in_group("boss")
 	var switched: bool = _rig.set_patrol_lod(background, dist_sq)
-	if not switched and background and dist_sq > 36.0 * 36.0:
+	if not switched and background and not _seen_in_beam and dist_sq > 36.0 * 36.0:
 		_pose_elapsed += delta
 		if _pose_elapsed < 0.05:
 			return
 		delta = _pose_elapsed
 	_pose_elapsed = 0.0
 	_rig.update(delta, ai_state == State.DEAD, Vector2(velocity.x, velocity.z).length(), heading, _telegraph.last_cue_msec if _telegraph else -1, _telegraph.last_cue_windup if _telegraph else _Rig.WINDUP)
+	if _glint_was_seen and is_instance_valid(_eye_glints):
+		_eye_glints.global_transform = _glint_anchor.global_transform
 
 ## GDD §5.1: Slam (3rd melee combo hit) carries 1.5m knockback, and a
 ## backstab checks the target's facing — player_3d.gd's _on_attack_hit()
@@ -597,8 +606,13 @@ func _state_idle(delta: float) -> void:
 		_set_nav_target(target)
 		_change_state(State.PATROL)
 
+func _patrol_arrived() -> bool:
+	# An empty path also reports finished. Let _move_to try its direct
+	# fallback (and stuck recovery) until the destination is really close.
+	return _nav_agent != null and _nav_agent.is_navigation_finished() and global_position.distance_squared_to(_nav_agent.target_position) <= 1.5 * 1.5
+
 func _state_patrol(delta: float) -> void:
-	if _nav_agent and _nav_agent.is_navigation_finished():
+	if _patrol_arrived():
 		_idle_timer = randf_range(2.0, 5.0)
 		_change_state(State.IDLE)
 		return
@@ -701,8 +715,11 @@ func _detect_ambient(immediate: bool = false) -> void:
 	if _player_hiding or _notice_left > 0.0:
 		return
 	if player_ref and is_instance_valid(player_ref):
-		if not immediate and global_position.distance_squared_to(player_ref.global_position) > 100.0 and ((Engine.get_physics_frames() + get_instance_id()) & 3) != 0:
-			return
+		if not immediate:
+			var distance_sq := global_position.distance_squared_to(player_ref.global_position)
+			var mask := 3 if distance_sq > 100.0 else (1 if distance_sq > 9.0 else 0)
+			if ((Engine.get_physics_frames() + get_instance_id()) & mask) != 0:
+				return
 		var noise_val: float = 0.0
 		if player_ref.has_method("get_noise_level"):
 			noise_val = player_ref.get_noise_level()
@@ -970,7 +987,8 @@ func _pick_patrol_target() -> Vector3:
 func _set_nav_target(pos: Vector3) -> void:
 	if _nav_agent and _nav_agent.is_inside_tree() and pos.is_finite():
 		# Reassigning an unchanged target asks NavigationServer for a new path.
-		if _nav_agent.target_position.distance_squared_to(pos) > 0.05 * 0.05:
+		var tolerance := 0.20 if ai_state == State.CHASE else 0.05
+		if _nav_agent.target_position.distance_squared_to(pos) > tolerance * tolerance:
 			_nav_agent.target_position = pos
 
 func set_nav_target(pos: Vector3) -> void:

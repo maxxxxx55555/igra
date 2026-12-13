@@ -170,13 +170,13 @@ func build(monster: Node3D, id: StringName) -> void:
 	_legs = _limbs(legs, _root, 0.0, "Leg")
 	_arms = _limbs(_look["arms"], _torso, -_hip_y, "Arm")
 	_B10.add_creature_shell(_torso, id, _look, _mat, _hip_y)
-	if int(SettingsManager.get_setting("graphics_tier", 2)) == 0:
+	if int(SettingsManager.get_setting("graphics_tier", 2)) <= 2 and id != &"boss":
 		_build_distant_pose(id)
 	if id == &"crawler":
 		_alt(monster)
 
 
-## Low-tier background patrols: bind each rigid piece to one pose bone so the
+## Mobile-tier background patrols: bind each rigid piece to one pose bone so the
 ## original animated silhouette and PBR maps share a single draw. The interactive
 ## rig remains authoritative for proximity, light, reactions and telegraphs.
 func _build_distant_pose(id: StringName) -> void:
@@ -243,7 +243,7 @@ static func _append_part(tool: SurfaceTool, bones: PackedInt32Array, weights: Pa
 func set_patrol_lod(background: bool, distance_sq: float) -> bool:
 	if _far_rig == null:
 		return false
-	var cutoff := 17.0 if _far_rig.visible else 19.0
+	var cutoff := 15.0 if _far_rig.visible else 17.0
 	var far := background and distance_sq > cutoff * cutoff and _flinch_t < 0.0
 	if far == _far_rig.visible:
 		return false

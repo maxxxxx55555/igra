@@ -16,7 +16,12 @@ const CAP_SHARE: float = 0.9
 const FLIP_SEC: float = 30.0
 const MAX_FRAME_DELTA: float = 0.25
 
-var _frame_times := PackedFloat32Array()
+const WINDOW_FRAMES := 90
+var _samples := 0
+var _slow := 0
+var _fast := 0
+var _sample_cap := 0
+var _android_adjusted := false
 
 var dropped: bool = false
 var _since_sample: float = 0.0
@@ -84,23 +89,42 @@ func _apply(drop: bool) -> void:
 
 ## Sample the slow end of actual frame times in windows, adjusting only the 3D render target.
 func _step_android(frame_seconds: float) -> void:
-	if not is_inside_tree() or not bool(SettingsManager.get_setting("dynamic_resolution", true)) or not GameManager.is_playing():
-		_frame_times.clear()
+	if not is_inside_tree():
 		return
+	var enabled := bool(SettingsManager.get_setting("dynamic_resolution", true))
+	if not enabled or not GameManager.is_playing() or get_tree().paused or _sample_cap != Engine.max_fps:
+		_samples = 0
+		_slow = 0
+		_fast = 0
+		_sample_cap = Engine.max_fps
+		if not enabled and _android_adjusted:
+			_android_adjusted = false
+			_apply(false)
+		if not enabled or not GameManager.is_playing() or get_tree().paused:
+			return
 	if not is_finite(frame_seconds) or frame_seconds <= 0.0:
 		return
-	_frame_times.append(minf(frame_seconds, MAX_FRAME_DELTA))
-	if _frame_times.size() < 90:
+	# p95 is the 86th ascending value out of 90. Count threshold crossings
+	# directly: five slow frames trigger a drop; 86 fast ones permit a lift.
+	var target := 1.0 / maxf(30.0, float(_sample_cap if _sample_cap > 0 else 60))
+	var seconds := minf(frame_seconds, MAX_FRAME_DELTA)
+	_samples += 1
+	_slow += int(seconds > target * 1.12)
+	_fast += int(seconds < target * 1.04)
+	if _samples < WINDOW_FRAMES:
 		return
-	_frame_times.sort()
-	var p95 := _frame_times[ceili(_frame_times.size() * 0.95) - 1]
-	_frame_times.clear()
-	var target := 1.0 / maxf(30.0, float(Engine.max_fps if Engine.max_fps > 0 else 60))
+	var rank := ceili(WINDOW_FRAMES * 0.95)
+	var change := -0.035 if _slow > WINDOW_FRAMES - rank else (0.015 if _fast >= rank else 0.0)
+	_samples = 0
+	_slow = 0
+	_fast = 0
+	if change == 0.0:
+		return
 	var vp := get_viewport()
 	if vp == null:
 		return
-	var ceiling := clampf(float(SettingsManager.get_setting("render_scale", 1.0)), 0.78, 1.0)
-	if p95 > target * 1.12:
-		vp.scaling_3d_scale = clampf(vp.scaling_3d_scale - 0.035, 0.78, ceiling)
-	elif p95 < target * 1.04:
-		vp.scaling_3d_scale = clampf(vp.scaling_3d_scale + 0.015, 0.78, ceiling)
+	var ceiling := minf(float(SettingsManager.get_setting("render_scale", 1.0)), 1.0)
+	var next := clampf(vp.scaling_3d_scale + change, minf(0.78, ceiling), ceiling)
+	if not is_equal_approx(next, vp.scaling_3d_scale):
+		vp.scaling_3d_scale = next
+		_android_adjusted = true

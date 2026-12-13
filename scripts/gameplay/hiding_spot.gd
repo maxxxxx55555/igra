@@ -53,6 +53,10 @@ func _build_visual() -> void:
 	mi.name = "Mesh"
 	var mesh: ArrayMesh = _Meshes.mesh_for(kind)
 	mi.mesh = mesh
+	if int(SettingsManager.get_setting("graphics_tier", 2)) <= 2:
+		mi.visibility_range_end = 21.0
+		mi.visibility_range_end_margin = 1.5
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var materials: Array[Material] = _Meshes.materials_for(kind, TYPE_COLORS[kind])
 	for s in mesh.get_surface_count():
 		mi.set_surface_override_material(s, materials[s])
@@ -87,16 +91,18 @@ func _creak(stream: AudioStream) -> void:
 	if spot_type in _CREAKING:
 		AudioManager.play_sound_3d(stream, global_position, -6.0, &"Environment")
 
-func exit() -> void:
+func exit(step_out: bool = true) -> void:
 	var player := _occupant
 	_occupied = false
 	_occupant = null
 	if player == null or not is_instance_valid(player):
 		return
-	_creak(_CLOSE_SFX)
 	var body := get_node_or_null("Body") as CollisionObject3D
 	if body != null and player is PhysicsBody3D:
 		(player as PhysicsBody3D).remove_collision_exception_with(body)
+	if not step_out or not is_inside_tree() or not player.is_inside_tree():
+		return
+	_creak(_CLOSE_SFX)
 	var half_depth: float = (TYPE_SIZES.get(spot_type, TYPE_SIZES["locker"]) as Vector3).z * 0.5
 	var out := global_position + exit_dir.normalized() * (half_depth + 0.9)
 	player.global_position = Vector3(out.x, player.global_position.y, out.z)

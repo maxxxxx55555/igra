@@ -66,8 +66,13 @@ func evaluate_death_ending() -> void:
 ## Revive / retry / new game leaves the DEAD or WIN screen — kill any ending
 ## sting (the Dark full track loops, so it must be stopped explicitly).
 func _on_state_changed(state: int) -> void:
-	if state in [GameManager.GameState.PLAYING, GameManager.GameState.MENU] and _sting_player.playing:
-		_sting_player.stop()
+	if state in [GameManager.GameState.PLAYING, GameManager.GameState.MENU]:
+		if _sting_player.playing:
+			_sting_player.stop()
+		if _achieved_ending != &"":
+			_achieved_ending = &""
+			_ending_data = {}
+			Endings.reset()
 
 func _evaluate_ending(is_death: bool = false) -> void:
 	var dm: Node = get_node_or_null("/root/DistrictManager")
@@ -113,14 +118,15 @@ func _determine_ending(full: int, total: int, all_docs: bool, bunker: bool, all_
 			return &"survivor"
 		# Dark ("сеть не починена"): died before the grid was whole.
 		return &"dark"
-	# Truth: all docs + audio + photos + bunker
-	if all_docs and bunker and all_audio and all_photos:
+	# All three victory endings require the complete grid, including Truth.
+	var restored := total > 0 and full >= total
+	if restored and all_docs and bunker and all_audio and all_photos:
 		return &"truth"
 	# Light: all districts full + all docs
-	if full >= total and all_docs:
+	if restored and all_docs:
 		return &"light"
 	# Hope: all districts full but missing docs
-	if full >= total:
+	if restored:
 		return &"hope"
 	# Defensive (game_won only fires after all_restored(), so this is not
 	# expected on the live win path): a win with an incomplete grid maps to

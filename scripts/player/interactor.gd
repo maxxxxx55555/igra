@@ -73,7 +73,7 @@ func _process(delta: float) -> void:
 func current_target() -> Node:
 	return _target
 
-func _refresh_target() -> void:
+func _refresh_target(force_prompt: bool = false) -> void:
 	var found := _find_best()
 	var changed := found != _target
 	_target = found
@@ -81,7 +81,7 @@ func _refresh_target() -> void:
 	if available != _last_available:
 		_last_available = available
 		EventBus.player_interact_available.emit(available)
-	if available and changed:
+	if available and (changed or force_prompt):
 		EventBus.interact_prompt_changed.emit(_prompt_for(_target))
 
 func _find_best(touch: bool = InputService.is_touch_device()) -> Node:
@@ -89,6 +89,10 @@ func _find_best(touch: bool = InputService.is_touch_device()) -> Node:
 		return null
 	if not _player.get("gameplay_active"):
 		return null
+	# Leaving the occupied shelter wins even if a closer pickup appears.
+	var shelter := _player.get("_hiding_spot") as Node3D if "_hiding_spot" in _player else null
+	if is_instance_valid(shelter) and shelter.is_inside_tree() and not shelter.is_queued_for_deletion():
+		return shelter
 	var origin: Vector3 = _player.global_position
 	var forward: Vector3 = -(_aim.global_transform.basis.z) if is_instance_valid(_aim) else Vector3.FORWARD
 	forward.y = 0.0
@@ -188,7 +192,7 @@ func _on_interact_requested() -> void:
 	var current := _find_best()
 	# A manually supplied prompt can exist outside the scanner. Never reuse a
 	# world target after losing line of sight, even within one scan interval.
-	if current == null and is_instance_valid(_target) and _target is Node3D:
+	if current == null and is_instance_valid(_target) and _target is Node3D and _target.is_inside_tree() and not _target.is_queued_for_deletion():
 		if not _target.is_in_group("interactable") and not _target.is_in_group("pickups") and _is_available(_target):
 			current = _target
 	if current == null:
@@ -201,8 +205,10 @@ func _on_interact_requested() -> void:
 	_last_interact_msec = now
 	_invoke(current)
 	# Цель могла исчезнуть (queue_free) или перестать быть доступной.
-	_scan_timer = 0.0
-	call_deferred("_refresh_target")
+	# Same node can now mean "leave" rather than "hide", or a new
+	# repair stage. Refresh the label once, not again next render tick.
+	_scan_timer = TOUCH_SCAN_INTERVAL if InputService.is_touch_device() else SCAN_INTERVAL
+	_refresh_target.call_deferred(true)
 
 ## В проекте сосуществуют две сигнатуры: interact() и interact(player).
 ## Единый вызов избавляет от «Invalid call. Nonexistent function» в рантайме.

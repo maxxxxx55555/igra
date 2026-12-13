@@ -38,7 +38,8 @@ func _request(path: String) -> void:
 func collect_ready() -> void:
 	if _pending.is_empty():
 		return
-	for path: String in _pending.duplicate():
+	for i in range(_pending.size() - 1, -1, -1):
+		var path := _pending[i]
 		var status := ResourceLoader.load_threaded_get_status(path)
 		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			continue
@@ -46,7 +47,7 @@ func collect_ready() -> void:
 			var resource := ResourceLoader.load_threaded_get(path)
 			if resource != null:
 				_cache[path] = resource
-		_pending.erase(path)
+		_pending.remove_at(i)
 
 ## Scene teardown may precede the next poll; drain even requests still in flight before releasing the cache.
 func clear() -> void:

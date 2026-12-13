@@ -43,7 +43,7 @@ func _tick_ai(delta: float) -> void:
 		State.IDLE, State.INVESTIGATE:
 			super._tick_ai(delta)
 		State.PATROL:
-			if _nav_agent and _nav_agent.is_navigation_finished():
+			if _patrol_arrived():
 				_idle_timer = randf_range(1.0, 3.0)
 				_change_state(State.IDLE)
 				velocity = Vector3.ZERO

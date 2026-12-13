@@ -22,7 +22,7 @@ static func build(parent: Node, district_id: StringName, stats: Dictionary = {})
 				lap = _lap(stats, "scene_ms", lap)
 				_spawn_district_enemies(district_root)
 				lap = _lap(stats, "enemies_ms", lap)
-				DistrictLoot.populate(district_root, resolved_id)
+				_populate_loot(district_root, resolved_id)
 				_lap(stats, "loot_ms", lap)
 				EventBus.district_entered.emit(resolved_id)
 				return district_root
@@ -45,9 +45,28 @@ static func build(parent: Node, district_id: StringName, stats: Dictionary = {})
 		wx.set("weather_kind", String(theme.get("weather", "fog_light")))
 		root.add_child(wx)
 	_spawn_district_enemies(root)
-	DistrictLoot.populate(root, resolved_id)
+	_populate_loot(root, resolved_id)
 	EventBus.district_entered.emit(resolved_id)
 	return root
+
+static func _populate_loot(root: Node3D, id: StringName) -> void:
+	DistrictLoot.populate(root, id)
+	if int(SettingsManager.get_setting("graphics_tier", 2)) > 2:
+		return
+	# Small loot detail drops before the 16 m pickup glow. Keep the
+	# holder, prompts, trigger, map logic and mission beacons intact.
+	for child in root.get_children():
+		if child.get_script() == preload("res://scripts/world/secret.gd"):
+			var cache := child.get_node_or_null("MeshInstance3D") as MeshInstance3D
+			if cache != null:
+				cache.visibility_range_end = 24.0
+				cache.visibility_range_end_margin = 1.0
+		elif child is DocumentPickup or child is ItemPickup3D:
+			var piece := child.pickup_mesh as MeshInstance3D if child is DocumentPickup else child.get_node_or_null("MeshInstance3D") as MeshInstance3D
+			var reach := 15.0 if child is DocumentPickup else 12.0
+			if piece != null and piece.visibility_range_end > reach:
+				piece.visibility_range_end = reach
+				piece.visibility_range_end_margin = 0.5
 
 ## Stores the milliseconds since `since_usec` under `key` and returns the new reference time, so phases chain.
 static func _lap(stats: Dictionary, key: String, since_usec: int) -> int:

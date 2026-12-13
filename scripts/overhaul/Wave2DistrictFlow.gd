@@ -193,6 +193,15 @@ func try_enter_exit_gate() -> bool:
 	return true
 
 
+func cancel_pending_transition() -> void:
+	# A death or pause can interrupt a deferred gate crossing. Keep the
+	# restored grid but unlock the crossing so a revive can try it again.
+	if _state == STATE_TRANSITION:
+		_transition_lock = false
+		_state = STATE_GATE
+		state_changed.emit(_state, _district_index)
+
+
 func tick_offline_safe_zone(delta: float, is_inside_lit_lamp: bool, battery_pct: float, warmth_pct: float) -> Dictionary:
 	var meters := tick_safe_zone_meters(delta, is_inside_lit_lamp, battery_pct, warmth_pct)
 	return {"battery_pct": meters.x, "warmth_pct": meters.y, "in_safe_zone": _in_safe_zone}

@@ -24,6 +24,7 @@ const SPREAD: float = 2.6
 var _top: int = 0
 var _free: Array[int] = []
 var _tracked: Array[Dictionary] = []
+var _follow_clock := 0.0
 var _scan: float = 0.0
 var _glow: MultiMeshInstance3D = null
 var _glow_clock: float = 0.0
@@ -85,15 +86,27 @@ func stamp_all(positions: Array[Vector3], radius: float) -> void:
 	for world_position in positions:
 		stamp(world_position, radius)
 
+func _exit_tree() -> void:
+	# Persistent actors must be eligible for the next district's batch.
+	for entry in _tracked:
+		if is_instance_valid(entry["node"]):
+			entry["node"].remove_meta(&"contact_shadow")
+	_tracked.clear()
+
 func _process(delta: float) -> void:
 	_scan -= delta
-	if _scan <= 0.0:
+	var refresh := _scan <= 0.0
+	if refresh:
 		_scan = SCAN_SEC
 		_collect()
 	_glow_clock -= delta
 	if _glow_clock <= 0.0:
 		_glow_clock = GLOW_SEC
 		_update_glow()
+	_follow_clock -= delta
+	if not refresh and _follow_clock > 0.0:
+		return
+	_follow_clock = 1.0 / 30.0
 	for i in range(_tracked.size() - 1, -1, -1):
 		var entry: Dictionary = _tracked[i]
 		var node: Node3D = entry["node"] as Node3D if is_instance_valid(entry["node"]) else null
@@ -103,10 +116,10 @@ func _process(delta: float) -> void:
 			if node != null:
 				node.remove_meta(&"contact_shadow")
 			_tracked.remove_at(i)
-		else:
+		elif refresh or not entry["static"]:
 			var at: Vector3 = to_local(node.global_position)
 			var height: float = maxf(GROUND_Y + LIFT_M, at.y + float(entry["lift"]))
-			if node.is_in_group(&"pickup"):
+			if entry["pickup"]:
 				height = GROUND_Y + LIFT_M
 			at.y = height
 			if at != entry["last"]:
@@ -125,7 +138,9 @@ func _collect() -> void:
 				return
 			node.set_meta(&"contact_shadow", true)
 			var foot: Vector2 = _measure(node)
-			_tracked.append({"node": node, "radius": foot.x, "lift": foot.y, "index": index, "last": Vector3.INF})
+			_tracked.append({"node": node, "radius": foot.x, "lift": foot.y, "index": index,
+				"pickup": node.is_in_group(&"pickup"), "static": group != &"monsters" and not node is RigidBody3D,
+				"last": Vector3.INF})
 
 ## The footprint radius of a thing and the height of its lowest point over its origin (plus the lift), from the boxes of its meshes.
 func _measure(node: Node3D) -> Vector2:

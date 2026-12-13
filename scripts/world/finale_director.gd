@@ -85,8 +85,9 @@ func _on_district_entered(district_id: StringName) -> void:
 	_begin_final_night()
 	if not _triggered or district_id != &"power_station":
 		return
-	if is_instance_valid(_boss):
-		return
+	# The first signal may still see the outgoing root. Resolve ownership
+	# on the next physics tick, after WorldRuntime swaps its district.
+	_spawn_retries = 0
 	_spawn_pending = true
 
 func _physics_process(_delta: float) -> void:
@@ -99,9 +100,9 @@ func _physics_process(_delta: float) -> void:
 func _spawn_boss() -> void:
 	if not _triggered or DistrictManager.current_district != "power_station":
 		return
-	if is_instance_valid(_boss) and not _boss.is_queued_for_deletion():
-		return
 	var parent: Node = _district_root()
+	if is_instance_valid(_boss) and _boss.is_inside_tree() and not _boss.is_queued_for_deletion() and _boss.get_parent() == parent:
+		return
 	if not is_instance_valid(parent) or parent.is_queued_for_deletion() or parent.scene_file_path != POWER_STATION_SCENE_PATH:
 		# The rebuild that swaps in the power_station scene hasn't finished
 		# yet - wait one more idle frame instead of spawning into whatever

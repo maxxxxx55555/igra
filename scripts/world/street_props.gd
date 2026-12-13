@@ -165,6 +165,23 @@ func build() -> void:
 	dressing.name = "DistrictDressing"
 	add_child(dressing)
 	dressing.call("build", district_id, sb)
+	if int(SettingsManager.get_setting("graphics_tier", 2)) <= 2:
+		_batch_urban_detail(dressing)
+		# The iron of a closed cover is flush with asphalt at grazing
+		# angles. Never touch the shaft, warning posts or collision.
+		for i in 3:
+			var cover := dressing.get_node_or_null("Manhole%d" % i)
+			if cover != null and not cover.get("open_well"):
+				for child in cover.get_children():
+					if child is MeshInstance3D and child.mesh is CylinderMesh:
+						child.visibility_range_end = 17.0
+						child.visibility_range_end_margin = 0.5
+		# Fade auxiliary haze before the physical bulb, not the landmark.
+		for path in ["RestLantern/RestPool", "RestLantern/RestBloom"]:
+			var haze := dressing.get_node_or_null(path) as GeometryInstance3D
+			if haze != null:
+				haze.visibility_range_end = 24.0
+				haze.visibility_range_end_margin = 1.0
 	build_ms = float(Time.get_ticks_usec() - started) / 1000.0
 
 ## The backdrop ring of buildings and the dark ground (skyline.gd). Its windows
@@ -178,9 +195,62 @@ func _build_skyline(sb: Node, district_id: StringName) -> void:
 	add_child(skyline)
 	skyline.build(district_id, half, not _low_tier)
 	_compact_facade_bays(skyline)
+	_bound_ring_detail(skyline, DistrictArchitect11.half_size(DistrictArchitect11.blueprint(district_id)))
 	var floating_windows := get_node_or_null("../EmissiveWindows")
 	if floating_windows != null and not _low_tier:
 		floating_windows.visible = false
+
+func _batch_urban_detail(dressing: Node) -> void:
+	# The existing static batches split by shadow flag, even on layer 1
+	# which no world shadow pass samples. Coalesce only matching opaque
+	# PBR batches, preserving UVs, normals, tint and all story metadata.
+	var urban := dressing.get_node_or_null("UrbanSetDressing")
+	if urban == null:
+		return
+	var representatives := {}
+	for node in urban.get_children():
+		var piece := node as MeshInstance3D
+		if piece == null or piece.layers != 1 or not String(piece.name).begins_with("DressingMerged_Base_"):
+			continue
+		if piece.mesh == null or piece.mesh.get_surface_count() != 1 or not piece.material_override is StandardMaterial3D:
+			continue
+		var signature := _PropMeshes.std_material_signature(piece.material_override, 0, piece.layers, false)
+		if not signature["bake_vcol"]:
+			continue
+		var key := String(signature["key"])
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not representatives.has(key):
+			representatives[key] = piece
+			continue
+		var target := representatives[key] as MeshInstance3D
+		var batch := SurfaceTool.new()
+		batch.append_from(target.mesh, 0, Transform3D.IDENTITY)
+		batch.append_from(piece.mesh, 0, target.transform.affine_inverse() * piece.transform)
+		var merged := batch.commit()
+		if merged != null:
+			target.mesh = merged
+			urban.remove_child(piece)
+			piece.queue_free()
+
+func _bound_ring_detail(skyline: Node3D, half_size: Vector2) -> void:
+	# Each detail MultiMesh wraps the whole perimeter. Its average position
+	# is in the road, not at the wall. Use an inner exclusion radius in which
+	# the nearest possible wall is still >18 m away. No per-frame script.
+	if int(SettingsManager.get_setting("graphics_tier", 2)) > 2:
+		return
+	var inner := minf(half_size.x, half_size.y) - 18.0
+	if inner <= 1.0:
+		return
+	for path in ["FacadeTrim", "WindowSills", "FacadePipes", "WindowBoards", "WindowUnits",
+			"FacadeFrontage/EntryFrames", "FacadeFrontage/Metalwork", "FacadeFrontage/RoofHardware", "FacadeFrontage/Recesses"]:
+		var detail := skyline.get_node_or_null(path) as MultiMeshInstance3D
+		if detail == null:
+			continue
+		# Centre the AABB on the ring origin by expanding, never cropping.
+		var box := detail.get_aabb()
+		detail.custom_aabb = box.merge(AABB(-box.end, box.size))
+		detail.visibility_range_begin = inner
+		detail.visibility_range_begin_margin = 1.0
 
 func _build_interiors(plan: Dictionary, streets: Node) -> void:
 	var half := DistrictArchitect11.half_size(plan)
@@ -444,6 +514,10 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 		_apply_lamp_stage(stage)
 
 func _apply_lamp_stage(stage: int) -> void:
+	# The window shader gives every halo a black instance colour in DARK.
+	var halos := get_node_or_null("Skyline/WindowHalos") as MultiMeshInstance3D
+	if halos != null:
+		halos.multimesh.visible_instance_count = -1 if stage > 0 else 0
 	if _lamp_mat != null:
 		_lamp_ramp = _LampHead.apply_stage(_lamp_mat, stage, self, _lamp_ramp)
 	_apply_halo_stage(stage)
@@ -668,6 +742,7 @@ func _compact_facade_bays(skyline: Node) -> void:
 
 
 func _compact_enterables(pre_child_count: int) -> void:
+	var mobile_budget := int(SettingsManager.get_setting("graphics_tier", 2)) <= 2
 	var skirt_nodes: Array[Node] = []
 	for idx in range(pre_child_count, get_child_count()):
 		var ch := get_child(idx)
@@ -684,12 +759,16 @@ func _compact_enterables(pre_child_count: int) -> void:
 			var mi := sub as MeshInstance3D
 			if mi.visibility_range_end > 0.0 and mi.visibility_range_end <= 22.0:
 				mi.visibility_range_end = 14.0
-			elif _low_tier and mi.material_override is ShaderMaterial:
+			elif mobile_budget and (is_equal_approx(mi.visibility_range_end, NativePbrEnterableBuilder.CULL_DIST) or is_equal_approx(mi.visibility_range_end, 28.0)):
+				# Interior lining and metal trim only. The exterior walls and roof stay intact.
+				mi.visibility_range_end = 23.0
+				mi.visibility_range_end_margin = 1.0
+			elif mobile_budget and mi.material_override is ShaderMaterial:
 				var material := mi.material_override as ShaderMaterial
 				if material.shader != null and material.shader.resource_path == NativePbrEnterableBuilder.SHADER_SHADOW:
 					# Only the faint contact skirt. Retain the building and all casters.
-					mi.visibility_range_end = 42.0
-					mi.visibility_range_end_margin = 2.0
+					mi.visibility_range_end = 23.0
+					mi.visibility_range_end_margin = 1.0
 
 
 func _merge_exact_nodes(nodes: Array[Node], target_parent: Node, name_prefix: String) -> void:

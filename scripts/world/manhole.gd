@@ -134,8 +134,8 @@ func _mark_hazard() -> void:
 	markers.name = "HazardMarkers"
 	markers.multimesh = _warning_posts
 	# Reflectors remain visible well beyond the approach and trigger radius.
-	if int(SettingsManager.get_setting("graphics_tier", 2)) == 0:
-		markers.visibility_range_end = 46.0
+	if int(SettingsManager.get_setting("graphics_tier", 2)) <= 2:
+		markers.visibility_range_end = 32.0
 		markers.visibility_range_end_margin = 2.0
 	markers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(markers)

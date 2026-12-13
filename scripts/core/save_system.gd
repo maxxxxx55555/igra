@@ -891,7 +891,7 @@ func _current_district() -> String:
 func _read_player_pos() -> Array:
 	var p := get_tree().get_first_node_in_group("player")
 	if is_instance_valid(p):
-		var pos: Vector3 = p.global_position
+		var pos: Vector3 = p.checkpoint_position() if p.has_method("checkpoint_position") else p.global_position
 		if p.get_meta("inside_well", false):
 			pos = p.get_meta("well_exit_position", pos)
 		if pos.is_finite() and absf(pos.x) <= MAX_PLAYER_COORD and absf(pos.y) <= MAX_PLAYER_COORD and absf(pos.z) <= MAX_PLAYER_COORD:

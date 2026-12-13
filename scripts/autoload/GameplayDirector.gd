@@ -128,6 +128,7 @@ func _physics_process(delta: float) -> void:
 			_use_projection = false
 			_unreachable_time = 0.0
 			_fog_lamp_cache_timer = 0.0
+			_fog_refresh = 0.0
 			_lamp_baselines.clear()
 			if _last_scene != scene:
 				_flash_baselines.clear()
@@ -393,19 +394,27 @@ func _tick_survival(actor: Node3D, delta: float) -> void:
 			sheltered = true
 			break
 	var difficulty: float = difficulty_multiplier()
-	battery = clampf(battery + delta * (-0.42 * difficulty if lit else 1.25), 0.0, 100.0)
-	warmth = clampf(warmth + delta * (2.4 if sheltered else -0.085 * difficulty * clampf(tension_cold_mult * _district_cold, 0.5, 2.0)), 0.0, 100.0)
-	if lit and battery <= 0.0:
+	# Each property read authenticates a value. Resolve once per tick, never
+	# hold an unguarded copy between ticks or rewrite an unchanged cap.
+	var charge := battery
+	var heat_left := warmth
+	var next_charge := clampf(charge + delta * (-0.42 * difficulty if lit else 1.25), 0.0, 100.0)
+	var next_heat := clampf(heat_left + delta * (2.4 if sheltered else -0.085 * difficulty * clampf(tension_cold_mult * _district_cold, 0.5, 2.0)), 0.0, 100.0)
+	if next_charge != charge:
+		battery = next_charge
+	if next_heat != heat_left:
+		warmth = next_heat
+	if lit and next_charge <= 0.0:
 		flash.visible = false
 		_spent_lamp = flash
-	elif is_instance_valid(_spent_lamp) and _spent_lamp == flash and battery >= 15.0:
+	elif is_instance_valid(_spent_lamp) and _spent_lamp == flash and next_charge >= 15.0:
 		flash.visible = true
 		_spent_lamp = null
 	_meter_clock += delta
 	if _meter_clock >= 0.25:
 		_meter_clock = 0.0
-		_sync_meters()
-		survival_changed.emit(battery, warmth)
+		_sync_meters(next_charge, next_heat)
+		survival_changed.emit(next_charge, next_heat)
 
 
 func _ensure_core(actor: Node3D) -> void:
@@ -628,12 +637,12 @@ func _update_day() -> void:
 		_last_day = day
 
 
-func _sync_meters() -> void:
+func _sync_meters(charge: float = battery, heat_left: float = warmth) -> void:
 	if is_instance_valid(_vault):
-		_vault.call(&"set_guarded_float", "district_battery", battery)
-		_vault.call(&"set_guarded_float", "district_warmth", warmth)
-		_vault.call(&"set_guarded_float", "battery", battery)
-		_vault.call(&"set_guarded_float", "warmth", warmth)
+		_vault.call(&"set_guarded_float", "district_battery", charge)
+		_vault.call(&"set_guarded_float", "district_warmth", heat_left)
+		_vault.call(&"set_guarded_float", "battery", charge)
+		_vault.call(&"set_guarded_float", "warmth", heat_left)
 
 
 func save_progress() -> void:
@@ -748,6 +757,10 @@ func unregister_map_marker(icon: CanvasItem) -> void:
 		icon.hide()
 
 func _fog_tick(delta: float) -> void:
+	_fog_refresh -= delta
+	_fog_lamp_cache_timer -= delta
+	if _fog_refresh > 0.0 and _fog_marker_targets.is_empty():
+		return
 	_fog_sync_context()
 	_fog_init_map()
 	var observer: Node3D = _player()
@@ -758,8 +771,7 @@ func _fog_tick(delta: float) -> void:
 		var torch: SpotLight3D = _flashlight()
 		if is_instance_valid(torch):
 			_fog_add_light(torch)
-		_fog_lamp_cache_timer -= delta
-		if _fog_lamp_cache_timer <= 0.0 or (_fog_lamp_cache.is_empty() and get_tree().has_group(&"streetlamp")):
+		if _fog_lamp_cache_timer <= 0.0:
 			_fog_lamp_cache_timer = 1.0
 			_fog_lamp_cache.clear()
 			if get_tree().has_group(&"streetlamp"):
@@ -789,7 +801,6 @@ func _fog_tick(delta: float) -> void:
 				and observer.global_position.distance_squared_to(target.global_position)
 				<= fog_observer_radius * fog_observer_radius
 				and _fog_direct_light(target.global_position, target))
-	_fog_refresh -= delta
 	if _fog_refresh <= 0.0:
 		_fog_refresh = 0.16
 		update_fog_of_war()

@@ -35,6 +35,9 @@ var _pullback: float = 0.0
 var _wall_ray_cd: float = 0.0
 var _wall_ray := PhysicsRayQueryParameters3D.new()
 var _beam_ramp: float = 1.0
+var _rendered_ramp := -1.0
+var _rendered_beam := -1.0
+var _rendered_color := Color.TRANSPARENT
 var _flicker_seed: float = 0.0
 var _lag_basis: Basis = Basis.IDENTITY
 var _lag_ready: bool = false
@@ -55,6 +58,8 @@ const _MOON_RIM_OFF: Vector3 = Vector3(0.032, 0.048, 0.072)
 
 func setup(player_node: Node3D) -> void:
 	_player = player_node
+	_rendered_beam = -1.0
+	_rendered_ramp = -1.0
 	var excluded: Array[RID] = []
 	if _player is CollisionObject3D:
 		excluded.append((_player as CollisionObject3D).get_rid())
@@ -467,17 +472,24 @@ func _process(delta: float) -> void:
 		var uv_on: bool = bool(_player.get("_uv_on")) if "_uv_on" in _player else false
 		var core_col: Color = _UV_COLOR if uv_on else _TUNGSTEN_COLOR
 
-		if _body_mat != null:
-			_body_mat.set_shader_parameter("beam_intensity", eff_beam)
-			_body_mat.set_shader_parameter("tungsten_color", Vector3(core_col.r, core_col.g, core_col.b))
+		# Motion and wipe animation remain per-frame. Steady beam parameters
+		# and finish colours need no further render-thread writes.
+		if eff_beam != _rendered_beam or core_col != _rendered_color:
+			_rendered_beam = eff_beam
+			_rendered_color = core_col
+			if _body_mat != null:
+				_body_mat.set_shader_parameter("beam_intensity", eff_beam)
+				_body_mat.set_shader_parameter("tungsten_color", Vector3(core_col.r, core_col.g, core_col.b))
+			if _lens_mat != null:
+				_lens_mat.set_shader_parameter("beam_intensity", eff_beam)
+				_lens_mat.set_shader_parameter("core_color", Vector3(core_col.r, core_col.g, core_col.b))
+			if _cone_mat != null and _cone_mesh != null:
+				_cone_mesh.visible = eff_beam > 0.015
+				_cone_mat.set_shader_parameter("beam_color", core_col)
+				_cone_mat.set_shader_parameter("intensity", 0.34 * eff_beam)
+		if _beam_ramp != _rendered_ramp:
+			_rendered_ramp = _beam_ramp
 			_apply_viewmodel_brightness(clampf(_beam_ramp, 0.0, 1.0))
-		if _lens_mat != null:
-			_lens_mat.set_shader_parameter("beam_intensity", eff_beam)
-			_lens_mat.set_shader_parameter("core_color", Vector3(core_col.r, core_col.g, core_col.b))
-		if _cone_mat != null and _cone_mesh != null:
-			_cone_mesh.visible = eff_beam > 0.015
-			_cone_mat.set_shader_parameter("beam_color", core_col)
-			_cone_mat.set_shader_parameter("intensity", 0.34 * eff_beam)
 
 	if _wipe_t > 0.0 and _rag_node != null:
 		_wipe_t += delta
@@ -505,6 +517,7 @@ func _sync_flashlight_optics() -> void:
 		fl.spot_range = _TWILIGHT_SPOT_RANGE_M
 	_player.set("_scene_flashlight_energy", 56.0)
 	if _player.has_method("refresh_shop_flashlight_upgrades"):
+		_player.set("_default_flashlight_color", _TUNGSTEN_COLOR)
 		_player.call("refresh_shop_flashlight_upgrades")
 	else:
 		fl.light_energy = 56.0
@@ -515,7 +528,7 @@ func _sync_flashlight_optics() -> void:
 	fl.spot_angle = _TWILIGHT_SPOT_ANGLE_DEG + a_bonus
 	fl.spot_attenuation = 0.44
 	fl.spot_angle_attenuation = 0.82
-	if not bool(_player.get("_uv_on")):
+	if not _player.has_method("refresh_shop_flashlight_upgrades") and not bool(_player.get("_uv_on")):
 		fl.light_color = _TUNGSTEN_COLOR
 		_player.set("_flashlight_color", _TUNGSTEN_COLOR)
 

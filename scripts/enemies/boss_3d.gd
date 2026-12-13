@@ -38,11 +38,23 @@ func _ready() -> void:
 	vision_angle = 360.0
 	add_to_group("boss")
 	EventBus.player_died.connect(_end_encounter)
+	EventBus.game_state_changed.connect(_on_game_state)
 	# A fresh run clears the leftovers of the last one but the fight is on again:
 	# ending the encounter here retired every boss the moment the game started.
 	EventBus.game_started.connect(_clear_hazards)
 
+func _on_game_state(state: int) -> void:
+	# A revive keeps this boss and phase, never a queued hit from before death.
+	if state == GameManager.GameState.DEAD or state == GameManager.GameState.WIN:
+		_clear_hazards()
+		velocity = Vector3.ZERO
+		attack_timer = maxf(attack_timer, 1.0)
+
 func _tick_ai(delta: float) -> void:
+	# Set pursuit velocity only on frames which actually pursue. This also
+	# stops P2 in light and P3 in reach, or a stunned boss without a target.
+	velocity.x = 0.0
+	velocity.z = 0.0
 	if _encounter_ended or not _can_deal_damage():
 		return
 	# Музыка босса — при первом контакте с игроком, а не при спавне.
@@ -73,16 +85,6 @@ func _tick_ai(delta: float) -> void:
 			_tick_p3(delta)
 
 func _tick_p1(delta: float) -> void:
-	## P1 only ever relocates via _teleport_near_player() (a position warp,
-	## not velocity) — it never calls _move_to() like P2/P3 do. But a landed
-	## combo-3 hit's apply_knockback() still sets `velocity` on this
-	## CharacterBody3D, and nothing in P1 ever zeroes it back out after the
-	## knockback timer expires. move_and_slide() then keeps reapplying that
-	## last residual velocity every frame forever — measured: the boss (and
-	## the player chasing it) drifted 200+ units across the map over a
-	## single fight once hits started landing (2026-09-14 boss chase logs).
-	velocity.x = 0.0
-	velocity.z = 0.0
 	if ai_state == State.STUN:
 		return  # P2/P3 already stop here; P1 didn't, so the GDD's own
 		# documented weakness (§6.2 "стробоскоп") never punished P1 at all —
@@ -153,8 +155,10 @@ func _throw_energy_ball() -> void:
 	var scene := _encounter_scene()
 	if scene == null or not _can_strike():
 		return
-	var dir := (player_ref.global_position - global_position).normalized()
-	dir.y = 0.0
+	# Aim from the actual launch height, not a horizontal line above the
+	# capsule. Keep this direction fixed after release so sidesteps work.
+	var origin := global_position + Vector3.UP * 1.8
+	var dir := origin.direction_to(player_ref.global_position + Vector3.UP * 0.15)
 	if dir.length_squared() < 0.001:
 		return
 	var ball := EnergyBall.new(dir, BALL_DAMAGE)
@@ -163,7 +167,7 @@ func _throw_energy_ball() -> void:
 	ball.tree_exiting.connect(_forget_hazard.bind(ball), CONNECT_ONE_SHOT)
 	ball.source = self
 	scene.add_child(ball)
-	ball.global_position = global_position + Vector3(0, 1.8, 0)
+	ball.global_position = origin
 
 func _teleport_near_player() -> void:
 	if not is_instance_valid(player_ref) or not player_ref.is_inside_tree() or _player_hiding:
@@ -242,7 +246,9 @@ func _spawn_falling_beam() -> void:
 	beam.tree_exiting.connect(_forget_hazard.bind(beam), CONNECT_ONE_SHOT)
 	beam.source = self
 	scene.add_child(beam)
-	beam.global_position = player_ref.global_position + Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(-2.0, 2.0))
+	# Spawn above the warning ring, not at chest height for one frame.
+	var center := player_ref.global_position
+	beam.global_position = Vector3(center.x + randf_range(-2.0, 2.0), beam._fall_y, center.z + randf_range(-2.0, 2.0))
 	var ring := MeshInstance3D.new()
 	var disc := CylinderMesh.new()
 	disc.top_radius = 1.0
@@ -278,10 +284,12 @@ func _hint_beam() -> void:
 		EventBus.toast_requested.emit(LocalizationManager.t("BOSS_HINT_BEAM"), "objective")
 
 func _switch_to_p2() -> void:
+	_telegraph.cancel_flash()
 	_teleport_timer = 0.0
 	EventBus.boss_phase_changed.emit(2)
 
 func _switch_to_p3() -> void:
+	_telegraph.cancel_flash()
 	visible = true
 	_summon_timer = 0.0
 	_beam_timer = 0.0
@@ -333,7 +341,9 @@ func _clear_hazards() -> void:
 	# A hazard may be spawned by a path this boss does not track (minion throw, scripted
 	# volley); the group is the contract that nothing he threw outlives him.
 	if is_inside_tree():
-		get_tree().call_group("boss_hazard", "queue_free")
+		for hazard in get_tree().get_nodes_in_group("boss_hazard"):
+			if not ("source" in hazard) or hazard.source == self:
+				hazard.queue_free()
 	for minion in _minions:
 		if is_instance_valid(minion):
 			minion.queue_free()
@@ -341,6 +351,12 @@ func _clear_hazards() -> void:
 	_minions.clear()
 
 func _exit_tree() -> void:
+	if EventBus.game_state_changed.is_connected(_on_game_state):
+		EventBus.game_state_changed.disconnect(_on_game_state)
+	if EventBus.game_started.is_connected(_clear_hazards):
+		EventBus.game_started.disconnect(_clear_hazards)
+	if EventBus.player_died.is_connected(_end_encounter):
+		EventBus.player_died.disconnect(_end_encounter)
 	_clear_hazards()
 
 func _trigger_death() -> void:
@@ -364,6 +380,7 @@ class EnergyBall:
 
 	func _ready() -> void:
 		_travel_ray.collision_mask = 1
+		_travel_ray.hit_from_inside = true
 		if is_instance_valid(source):
 			_travel_ray.exclude = [source.get_rid()]
 
@@ -413,7 +430,11 @@ class EnergyBall:
 		_travel_ray.from = global_position
 		_travel_ray.to = next
 		var hit := get_world_3d().direct_space_state.intersect_ray(_travel_ray)
-		if not hit.is_empty() and (not is_instance_valid(hit.collider) or not hit.collider.is_in_group("player")):
+		if not hit.is_empty():
+			# Use the first swept contact, not a later Area overlap that can
+			# miss a fast crossing or arrive on the far side of a wall.
+			if is_instance_valid(hit.collider) and hit.collider.is_in_group("player"):
+				_on_body_entered(hit.collider)
 			queue_free()
 			return
 		global_position = next
@@ -440,15 +461,15 @@ class FallingBeam:
 	var _hit: bool = false
 	var _damage: float = 25.0
 	var _sink: float = 0.0
+	var _shape := BoxShape3D.new()
 
 	func _init(dmg: float) -> void:
 		_damage = dmg
 		collision_layer = 0
 		collision_mask = 1
 		var col := CollisionShape3D.new()
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(1.0, 1.0, 1.0)
-		col.shape = shape
+		_shape.size = Vector3.ONE
+		col.shape = _shape
 		add_child(col)
 		var mesh := MeshInstance3D.new()
 		var box := BoxMesh.new()
@@ -462,16 +483,31 @@ class FallingBeam:
 		position.y = _fall_y
 
 	func _physics_process(delta: float) -> void:
-		if not _hit:
-			_fall_y -= BossMonster.BEAM_FALL_SPEED * delta
-			position.y = _fall_y
-			if _fall_y <= 0.8:
-				_hit = true
-				for body in get_overlapping_bodies():
-					if not is_queued_for_deletion() and is_instance_valid(source) and source._can_deal_damage() and not source._player_hiding and is_instance_valid(body) and body.is_in_group("player") and body.has_method("take_damage"):
-						body.take_damage(_damage)
-						EventBus.enemy_attack.emit(_damage)
-		else:
+		if _hit:
 			_sink += delta
 			if _sink > 0.6:
 				queue_free()
+			return
+		_fall_y -= BossMonster.BEAM_FALL_SPEED * delta
+		global_position.y = maxf(0.8, _fall_y)
+		if _fall_y > 0.8:
+			return
+		_hit = true
+		if is_queued_for_deletion() or not is_instance_valid(source) or not source._can_deal_damage() or source._player_hiding:
+			return
+		# Area overlaps describe the preceding physics tick. Resolve against
+		# the landing pose, even after a long frame, and respect solid cover.
+		var space := get_world_3d().direct_space_state
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = _shape
+		query.transform = global_transform
+		query.collision_mask = collision_mask
+		for hit in space.intersect_shape(query):
+			var body := hit.collider as PhysicsBody3D
+			if body == null or not body.is_in_group("player") or not body.has_method("take_damage"):
+				continue
+			var ray := PhysicsRayQueryParameters3D.create(global_position, body.global_position, 1, [body.get_rid()])
+			ray.hit_from_inside = true
+			if space.intersect_ray(ray).is_empty():
+				body.take_damage(_damage)
+				EventBus.enemy_attack.emit(_damage)

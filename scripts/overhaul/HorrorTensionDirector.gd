@@ -203,7 +203,7 @@ func get_flashlight_beam_multiplier() -> float:
 
 
 func get_streetlamp_flicker_multiplier() -> float:
-	var base_flicker: float = float(get_active_mutator().get("lamp_flicker", 0.1))
+	var base_flicker: float = float(_active_mutator.get("lamp_flicker", 0.1))
 	var surge_boost: float = 0.35 if _grid_surge_active else 0.0
 	var amp: float = clampf(base_flicker + surge_boost, 0.05, 0.72)
 	var wave: float = 0.5 + 0.5 * sin(_flicker_phase + 0.5 * sin(_flicker_phase * 2.3))
@@ -211,12 +211,12 @@ func get_streetlamp_flicker_multiplier() -> float:
 
 
 func get_enemy_speed_multiplier() -> float:
-	var base_spd: float = float(get_active_mutator().get("speed_mult", 1.0))
+	var base_spd: float = float(_active_mutator.get("speed_mult", 1.0))
 	return base_spd * 1.12 * (1.14 if _grid_surge_active else 1.0)
 
 
 func get_enemy_hearing_multiplier() -> float:
-	var base_hear: float = float(get_active_mutator().get("hearing_mult", 1.0))
+	var base_hear: float = float(_active_mutator.get("hearing_mult", 1.0))
 	return base_hear * 1.12 * (1.20 if _grid_surge_active else 1.0)
 
 

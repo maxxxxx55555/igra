@@ -52,6 +52,7 @@ var _needs_map := false
 ## HorrorTension integration caches: one baseline per streetlight / environment,
 ## so per-frame multipliers never accumulate across districts or transitions.
 var _lamp_base_energy: Dictionary = {}
+var _lamps: Array[Node] = []
 var _env_base_fog: float = -1.0
 var _tension_poll: float = 0.0
 
@@ -63,6 +64,14 @@ func _ready() -> void:
 	call_deferred("_wire")
 
 func _wire() -> void:
+	# Small loose cloth is spawned after DistrictLoot, by a scene-level
+	# director. Apply the same mobile floor-detail range on insertion,
+	# without scanning for new meshes in the frame loop.
+	var supplies := get_parent().get_node_or_null("RainLensWipeDirector")
+	if supplies != null and not supplies.child_entered_tree.is_connected(_limit_loose_pickup):
+		supplies.child_entered_tree.connect(_limit_loose_pickup)
+		for pickup in supplies.get_children():
+			_limit_loose_pickup(pickup)
 	var flow := get_node_or_null("/root/Wave2Flow")
 	if flow != null:
 		if not flow.state_changed.is_connected(_on_flow_state):
@@ -96,6 +105,14 @@ func _wire() -> void:
 		_map.map_closed.connect(_on_map_closed)
 	_on_district_entered(StringName(DistrictManager.current_district))
 
+func _limit_loose_pickup(pickup: Node) -> void:
+	if not pickup is Area3D or int(SettingsManager.get_setting("graphics_tier", 2)) > 2:
+		return
+	for part in pickup.get_children():
+		if part is MeshInstance3D:
+			part.visibility_range_end = 12.0
+			part.visibility_range_end_margin = 0.5
+
 func _on_district_entered(district_id: StringName) -> void:
 	# A transition request precedes WorldRuntime's deferred rebuild. Only bind
 	# the new district once its actual root exists (the factory emits again).
@@ -112,11 +129,12 @@ func _on_district_entered(district_id: StringName) -> void:
 		var props := district.get_node_or_null("Props")
 		if props != null:
 			props.child_entered_tree.connect(SeamlessEnterableBuilding.face_relay_room_inward)
-	_apply_district_profile(district_id)
 	var tension := get_node_or_null("/root/HorrorTension")
 	if tension != null:
 		tension.call("apply_district_mutator", _index)
+	_apply_district_profile(district_id)
 	_lamp_base_energy.clear()
+	_lamps.clear()
 	var flow := get_node_or_null("/root/Wave2Flow")
 	if flow != null:
 		var completed: Array = flow.call("get_completed_districts")
@@ -245,6 +263,11 @@ func _make_gate() -> void:
 	_gate_sign.font_size = 96
 	_gate_sign.modulate = COL_BRASS
 	_gate_sign.no_depth_test = false
+	# Below four pixels of glyph height the painted sign is unreadable.
+	# The beacon, gate and collision remain present at all ranges.
+	if int(SettingsManager.get_setting("graphics_tier", 2)) <= 2:
+		_gate_sign.visibility_range_end = 30.0
+		_gate_sign.visibility_range_end_margin = 1.5
 	holder.add_child(_gate_sign)
 	_refresh_gate_sign()
 	var area := Area3D.new()
@@ -306,11 +329,12 @@ func _on_parts_changed(have: int, _need: int) -> void:
 	if not is_instance_valid(_root):
 		return
 	var stage := maxi(PowerGrid.get_stage(_district_id), mini(have / 2, 2))
-	var lamps: Array[Node] = []
+	_lamps.clear()
+	_lamp_base_energy.clear()
 	for lamp in get_tree().get_nodes_in_group("streetlights"):
 		if _root.is_ancestor_of(lamp):
-			lamps.append(lamp)
-	ShadowAndRestorationRig.apply_restoration_stage(stage, lamps, null)
+			_lamps.append(lamp)
+	ShadowAndRestorationRig.apply_restoration_stage(stage, _lamps, null)
 	var props := _root.get_node_or_null("Props")
 	if props != null:
 		props.call("_apply_lamp_stage", stage)
@@ -340,12 +364,23 @@ func _on_transition(next_index: int) -> void:
 		return
 	# Progression belongs to the world, not to a presentation tween that can
 	# be killed/reset. The fade can still update its sign in the new world.
-	_enter_next_district.call_deferred(next_index)
+	_enter_next_district.call_deferred(next_index, _root.get_instance_id() if is_instance_valid(_root) else 0)
 	if is_instance_valid(_polish):
 		_polish.call("transition", next_index, _refresh_gate_sign)
 
-func _enter_next_district(next_index: int) -> void:
+func _enter_next_district(next_index: int, source_id: int) -> void:
 	if not is_inside_tree() or Wave2Flow.get_state() != Wave2Flow.STATE_TRANSITION or next_index != _index + 1:
+		return
+	if not is_instance_valid(_root) or _root.get_instance_id() != source_id or not _root.is_inside_tree() or _root.is_queued_for_deletion():
+		return
+	if not GameManager.is_playing() or get_tree().paused:
+		Wave2Flow.cancel_pending_transition()
+		# Manual interaction consumes its adapter on acceptance, before
+		# this deferred crossing can be interrupted. Re-arm both paths.
+		var gate := _content.get_node_or_null("Wave2ExitGate") as Wave2Interactable if is_instance_valid(_content) else null
+		if gate != null:
+			gate._spent = false
+		set_physics_process(is_instance_valid(_gate_player))
 		return
 	var next_id: StringName = DISTRICTS[next_index]
 	var dm := get_node_or_null("/root/DistrictManager")
@@ -360,6 +395,7 @@ func _on_victory() -> void:
 
 func _on_light_stage(id: StringName, stage: int) -> void:
 	if id == _district_id:
+		_lamp_base_energy.clear()
 		if stage == DistrictData.Stage.FULL:
 			Wave2Flow.sync_restored_grid()
 		call_deferred("_on_streetlights", id)
@@ -370,8 +406,8 @@ func _on_streetlights(_id: StringName) -> void:
 		return
 	var ids := PackedInt64Array()
 	var lit: Array[SpotLight3D] = []
-	for lamp in get_tree().get_nodes_in_group("streetlights"):
-		if _root.is_ancestor_of(lamp) and lamp.is_powered():
+	for lamp in _lamps:
+		if is_instance_valid(lamp) and lamp.is_inside_tree() and lamp.is_powered():
 			var spot := lamp.get_node_or_null("SpotLight") as SpotLight3D
 			if is_instance_valid(spot) and spot.is_visible_in_tree() and spot.light_energy > 0.0:
 				ids.append(spot.get_instance_id())
@@ -445,7 +481,9 @@ func _set_map_toast_visibility(map_open: bool) -> void:
 		toasts.set_progression_map_open(map_open)
 
 func _process(delta: float) -> void:
-	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if not GameManager.is_playing() or get_tree().paused:
+		return
+	var player := GameManager.player as Node3D
 	if player == null:
 		return
 	_tick_safe_zone(delta, player)
@@ -506,9 +544,11 @@ func _apply_tension_to_world() -> void:
 	if tension == null:
 		return
 	var flicker: float = float(tension.call("get_streetlamp_flicker_multiplier"))
-	for lamp in get_tree().get_nodes_in_group("streetlights"):
+	for lamp in _lamps:
+		if not is_instance_valid(lamp) or not lamp.is_inside_tree() or not lamp.is_powered():
+			continue
 		var spot := lamp.get_node_or_null("SpotLight") as SpotLight3D
-		if not is_instance_valid(spot):
+		if not is_instance_valid(spot) or spot.light_energy <= 0.0:
 			continue
 		var key: int = spot.get_instance_id()
 		if not _lamp_base_energy.has(key):
@@ -516,29 +556,26 @@ func _apply_tension_to_world() -> void:
 		spot.light_energy = float(_lamp_base_energy[key]) * flicker
 	var spd: float = float(tension.call("get_enemy_speed_multiplier"))
 	var hearing: float = float(tension.call("get_enemy_hearing_multiplier"))
-	for group_name in ["enemies", "mobs", "stalkers"]:
-		for node in get_tree().get_nodes_in_group(group_name):
-			if is_instance_valid(node) and node is BaseMonster:
-				node.set("tension_speed_mult", spd)
-				node.set("tension_hearing_mult", hearing)
+	# Every BaseMonster joins enemies, including subclass-specific groups.
+	# Avoid applying the same multiplier again through mobs and stalkers.
+	for node in get_tree().get_nodes_in_group(&"enemies"):
+		if node is BaseMonster and not node.is_queued_for_deletion():
+			node.tension_speed_mult = spd
+			node.tension_hearing_mult = hearing
 
 
 func _tick_safe_zone(delta: float, player: Node3D) -> void:
-	var flow := get_node_or_null("/root/Wave2Flow")
-	if flow == null:
+	if not LightGrid.is_lit(player.global_position, 0.3):
+		# Preserve the leave signal. No guarded meter is needed outside a pool.
+		Wave2Flow.tick_safe_zone_meters(delta, false, 0.0, 0.0)
 		return
-	var light_grid := get_node_or_null("/root/LightGrid")
-	var lit: bool = false
-	if light_grid != null and light_grid.has_method("is_lit"):
-		lit = bool(light_grid.call("is_lit", player.global_position, 0.3))
-	var gd := get_node_or_null("/root/GameplayDirector")
-	var battery: float = float(gd.get("battery")) if gd != null else 100.0
-	var warmth: float = float(gd.get("warmth")) if gd != null else 100.0
-	var meters := Wave2Flow.tick_safe_zone_meters(delta, lit, battery, warmth)
-	if gd == null or not lit:
-		return
-	gd.set("battery", meters.x)
-	gd.set("warmth", meters.y)
+	var charge := GameplayDirector.battery
+	var heat := GameplayDirector.warmth
+	var meters := Wave2Flow.tick_safe_zone_meters(delta, true, charge, heat)
+	if meters.x != charge:
+		GameplayDirector.battery = meters.x
+	if meters.y != heat:
+		GameplayDirector.warmth = meters.y
 
 func _make_diode_bank_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()

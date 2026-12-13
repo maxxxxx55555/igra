@@ -33,6 +33,9 @@ func _ready() -> void:
 		call_deferred("harden_world_colliders", get_tree().current_scene)
 
 
+var _sweep := PhysicsRayQueryParameters3D.new()
+var _sweep_owner := RID()
+
 func move_guarded(body: CharacterBody3D, desired_velocity: Vector3, delta: float) -> Vector3:
 	if not is_instance_valid(body):
 		return Vector3.ZERO
@@ -55,10 +58,14 @@ func move_guarded(body: CharacterBody3D, desired_velocity: Vector3, delta: float
 		var space := body.get_world_3d().direct_space_state
 		var from := body.global_transform.origin + Vector3.UP * 0.8
 		var to := from + horizontal.normalized() * max_substep_distance_m
-		var query := PhysicsRayQueryParameters3D.create(from, to, world_collision_layer, [body])
-		query.hit_from_inside = true
-		query.hit_back_faces = true
-		if not space.intersect_ray(query).is_empty():
+		if _sweep_owner != body.get_rid():
+			_sweep_owner = body.get_rid()
+			_sweep.exclude = [_sweep_owner]
+			_sweep.hit_from_inside = true
+		_sweep.collision_mask = world_collision_layer
+		_sweep.from = from
+		_sweep.to = to
+		if not space.intersect_ray(_sweep).is_empty():
 			safe_vel.x = 0.0
 			safe_vel.z = 0.0
 			travel_dist = absf(safe_vel.y) * clamped_delta
