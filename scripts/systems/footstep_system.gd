@@ -100,7 +100,9 @@ func play_step(state: int, _speed: float, weight_kg: float) -> void:
 	if not is_instance_valid(_player) or not is_instance_valid(_raycast) or _step_stream == null:
 		return
 	# Crouch, idle, or paused states produce no surface step (S2.2)
-	if state == STATE_CROUCH or state == STATE_IDLE or (get_tree() != null and get_tree().paused):
+	if state == STATE_CROUCH or state == STATE_IDLE or AudioManager.is_suspended():
+		return
+	if not GameManager.is_playing() or not is_inside_tree() or get_tree().paused:
 		return
 
 	_raycast.force_raycast_update()

@@ -10,7 +10,17 @@ const NAMES := {
 }
 ## A step that is not there (GDD achievement "Who's There?"): the shadows' click, close behind the player.
 const HALLUCINATION_SOUND: AudioStream = preload("res://assets/audio/sfx/mon_shadow_teleport.ogg")
-const HALLUCINATION_DISTANCE: float = 9.0
+const EVENT_SOUNDS: Array[AudioStream] = [
+	preload("res://assets/audio/sfx/interact/generator_stop.ogg"),
+	AudioManager.LIGHT_DISRUPTED_SFX,
+	preload("res://assets/audio/ambience/district_details/police_radio_static.ogg"),
+	preload("res://assets/audio/ambience/district_details/warehouses_cargo_impact.ogg"),
+	HALLUCINATION_SOUND,
+]
+const DISTANCES := [14.0, 6.0, 8.0, 13.0, 5.0]
+# Isolate bursts from the long district beds, including their natural tails.
+const SLICES := {Ev.DISTRESS: Vector2(19.55, 2.6), Ev.ACCIDENT: Vector2(19.18, 1.9)}
+var _audio_rng := RandomNumberGenerator.new()
 var _timer: float = 0.0
 @export var min_interval: float = 60.0
 @export var max_interval: float = 95.0
@@ -18,14 +28,27 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_timer = randf_range(min_interval, max_interval)
 func _process(delta: float) -> void:
-	if not GameManager.is_playing():
+	if get_tree().paused or not GameManager.is_playing() or AudioManager.is_suspended():
 		return
 	_timer -= delta
 	if _timer <= 0.0:
 		_timer = randf_range(min_interval, max_interval)
 		_fire()
+func _play_event(ev: int) -> void:
+	var listener := get_tree().get_first_node_in_group("player") as Node3D
+	if not is_instance_valid(listener):
+		return
+	var direction := Vector3.RIGHT.rotated(Vector3.UP, _audio_rng.randf() * TAU)
+	if ev == Ev.HALLUCINATION:
+		direction = listener.global_basis.z.normalized().rotated(Vector3.UP, _audio_rng.randf_range(-0.4, 0.4))
+	var origin: Vector3 = listener.global_position + direction * DISTANCES[ev]
+	AudioManager.play_sound_3d(EVENT_SOUNDS[ev], origin, -5.0, &"Environment", SLICES.get(ev, Vector2.ZERO))
+
 func _fire() -> void:
+	if get_tree().paused or not GameManager.is_playing() or AudioManager.is_suspended():
+		return
 	var ev: int = randi() % EV_COUNT
+	_play_event(ev)
 	EventBus.inventory_notice.emit(LocalizationManager.t(NAMES[ev]))
 	match ev:
 		Ev.BLACKOUT:
@@ -47,10 +70,6 @@ func _fire() -> void:
 			if is_instance_valid(p):
 				EventBus.noise_emitted.emit(Vector2(p.global_position.x, p.global_position.z), 320.0)
 		Ev.HALLUCINATION:
-			var listener := get_tree().get_first_node_in_group("player") as Node3D
-			if is_instance_valid(listener):
-				var behind := listener.global_position + Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * HALLUCINATION_DISTANCE
-				AudioManager.play_sound_3d(HALLUCINATION_SOUND, behind)
 			EventBus.hallucination_heard.emit()
 func _random_non_full_district() -> StringName:
 	var candidates: Array = []

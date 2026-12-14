@@ -64,6 +64,13 @@ func _ready() -> void:
 		_ages.append(0)
 	get_tree().node_added.connect(_on_node_added)
 	_sync_director()
+	AudioManager.suspension_changed.connect(_on_suspension_changed)
+
+func _on_suspension_changed(suspended: bool) -> void:
+	if suspended:
+		_dread_voice.stop()
+		for emitter in _effects:
+			emitter.stop()
 
 func _exit_tree() -> void:
 	var tree := get_tree()
@@ -130,7 +137,7 @@ func _new_emitter() -> AudioStreamPlayer3D:
 
 ## The director chooses darkness and placement. One reusable voice preserves the tail.
 func play_dark_dread_cue(world_pos: Vector3) -> void:
-	if not world_pos.is_finite() or not is_node_ready() or get_tree().paused:
+	if not world_pos.is_finite() or not is_node_ready() or get_tree().paused or AudioManager.is_suspended():
 		return
 	var now := Time.get_ticks_msec()
 	if now < _dread_ready_ms or _dread_voice.playing or not AudioManager.has_voice_room():
@@ -179,7 +186,7 @@ func play_boss_telegraph(at: Vector3) -> void:
 	_play_at(&"surge", at, -3.0, 1.0, 3)
 
 func _play_at(cue: StringName, at: Vector3, gain_db: float, pitch: float, priority: int, stream_override: AudioStream = null) -> void:
-	if not at.is_finite():
+	if not at.is_finite() or AudioManager.is_suspended() or get_tree().paused:
 		return
 	var slot: int = -1
 	for i: int in range(_effects.size()):

@@ -191,8 +191,8 @@ var _bg_paused_players: Array[AudioStreamPlayer] = []
 #endregion
 
 #region Virtual Methods
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED:
+func _on_suspension_changed(suspended: bool) -> void:
+	if suspended:
 		_backgrounded = true
 		if _fade != null and _fade.is_valid():
 			_fade.pause()
@@ -208,7 +208,7 @@ func _notification(what: int) -> void:
 			if asp != null and is_instance_valid(asp) and asp.playing and not asp.stream_paused:
 				asp.stream_paused = true
 				_bg_paused_players.append(asp)
-	elif what == NOTIFICATION_APPLICATION_RESUMED:
+	else:
 		_backgrounded = false
 		if _fade != null and _fade.is_valid():
 			_fade.play()
@@ -222,6 +222,7 @@ func _notification(what: int) -> void:
 		_bg_paused_players.clear()
 
 func _ready() -> void:
+	AudioManager.suspension_changed.connect(_on_suspension_changed)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_a = _make_player("MusicA")
 	_b = _make_player("MusicB")

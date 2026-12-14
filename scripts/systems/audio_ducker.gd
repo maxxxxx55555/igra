@@ -20,7 +20,12 @@ var _screen_db := 0.0
 var _screen_target := 0.0
 var _shop_open := false
 
+func _on_suspension_changed(suspended: bool) -> void:
+	if suspended:
+		reset_duck()
+
 func _ready() -> void:
+	AudioManager.suspension_changed.connect(_on_suspension_changed)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for bus: StringName in BUSES:
 		var index: int = AudioServer.get_bus_index(bus)
@@ -109,6 +114,8 @@ func _sting(_a: Variant = null, _b: Variant = null) -> void:
 	duck(STING_DB, STING_HOLD_SEC)
 
 func duck(depth_db: float = DUCK_DB, hold_sec: float = HOLD_SEC) -> void:
+	if AudioManager.is_suspended():
+		return
 	if _tween != null and _tween.is_valid():
 		# A weaker cue in the same frame must not cancel the attack of a
 		# stronger one. During release, start a fresh hold from the actual gain.

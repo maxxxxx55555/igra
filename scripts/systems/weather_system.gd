@@ -9,6 +9,8 @@ const RAIN_STRENGTH := { Weather.CLEAR: 0.0, Weather.RAIN: 0.7, Weather.FOG: 0.0
 var current: int = Weather.FOG
 var _district: StringName = &""
 var _timer: float = 0.0
+var _thunder_timer := 0.0
+var _weather_rng := RandomNumberGenerator.new()
 var _lang_connected: bool = false
 @export var change_interval: float = 45.0
 func _ready() -> void:
@@ -74,6 +76,16 @@ func _process(delta: float) -> void:
 		_on_game_started()
 	if not GameManager.is_playing() or get_tree().paused:
 		return
+	if AudioManager.is_suspended():
+		return
+	if current == Weather.STORM:
+		if _thunder_timer <= 0.0:
+			_thunder_timer = _weather_rng.randf_range(25.0, 50.0)
+		_thunder_timer -= delta
+		if _thunder_timer <= 0.0:
+			AudioManager.play_thunder()
+	else:
+		_thunder_timer = 0.0
 	_timer -= delta
 	if _timer <= 0.0:
 		_cycle_weather()
