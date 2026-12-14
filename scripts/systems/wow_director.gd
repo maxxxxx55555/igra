@@ -34,10 +34,19 @@ var _hitstop_active := false
 var _time_tween: Tween
 var _time_scale_before := 1.0
 var _time_scale_owned := 1.0
+var _time_scene: Node
+var _flash_tween: Tween
+var _camera_tween: Tween
+var _camera: Camera3D
+var _base_fov: float
 var _bursts: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	EventBus.game_state_changed.connect(_on_state_changed)
+	EventBus.player_died.connect(_restore_time_effect)
+	EventBus.game_over.connect(_restore_time_effect)
+	EventBus.settings_changed.connect(_on_setting_changed)
 	EventBus.streetlight_activated.connect(_on_streetlight)
 	EventBus.district_restored.connect(_on_district_restored)
 	EventBus.game_won.connect(func() -> void: wow("ending"))
@@ -88,7 +97,7 @@ func wow(kind: String) -> void:
 	if p.is_empty():
 		return
 	var ss := _screen_shake()
-	if ss != null and ss.has_method("add_trauma"):
+	if not _setting("reduce_camera_motion", false) and ss != null and ss.has_method("add_trauma"):
 		ss.add_trauma(float(p["trauma"]))
 	if float(p["flash_a"]) > 0.0 and not _setting("reduce_flash", false):
 		_flash_screen(p["flash"], float(p["flash_a"]), float(p["flash_t"]))
@@ -103,14 +112,12 @@ func _setting(key: String, default: bool) -> bool:
 	return bool(SettingsManager.get_setting(key, default))
 
 ## docs/GAMEFEEL_SPEC.md hit-stop: brief real-time Engine.time_scale dip,
-## capped at 80ms wall-clock (checked each frame against Time.get_ticks_msec:
-## a timer that ignores the time scale ran short, CORRECTION_LOG 218) so it can't be
-## stretched by its own dip. Guarded against re-entry — two boss hits in
+## capped at 80ms on an unscaled tween. Guarded against re-entry — two boss hits in
 ## the same beat must not stack multiplicatively (GAMEFEEL_SPEC's own rule).
 ## It gives back the scale it found only if the scale is still its own dip: the end of a cinematic's slow-motion writes 1.0 meanwhile, and the old
 ## scale put back over it left the game at half speed (CORRECTION_LOG 246).
 func hit_stop(ms: float = 80.0, scale: float = 0.25) -> void:
-	if not is_inside_tree() or _time_tween != null or _setting("reduce_time_fx", false):
+	if _blocked() or _time_tween != null or _setting("reduce_time_fx", false):
 		return
 	if not is_finite(ms) or not is_finite(scale) or ms <= 0.0 or scale <= 0.0 or scale >= 1.0:
 		return
@@ -118,10 +125,43 @@ func hit_stop(ms: float = 80.0, scale: float = 0.25) -> void:
 	_hitstop_active = true
 
 
+func _blocked() -> bool:
+	return not is_inside_tree() or get_tree().paused or GameManager.is_paused() or GameManager.is_dead()
+
+
+func _on_state_changed(_state: int) -> void:
+	_restore_time_effect()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_restore_time_effect()
+
+
+func _process(_delta: float) -> void:
+	if _time_tween != null and (_blocked() or get_tree().current_scene != _time_scene or _setting("reduce_time_fx", false)):
+		_restore_time_effect()
+
+
+func _on_setting_changed(key: String, value: Variant) -> void:
+	if not value is bool or not value:
+		return
+	match key:
+		"reduce_time_fx":
+			_restore_time_effect()
+		"reduce_camera_motion":
+			_stop_camera()
+		"reduce_flash":
+			_stop_flash()
+
+
 func _set_time_effect(scale: float, seconds: float) -> void:
-	if not is_inside_tree():
+	if _blocked():
 		return
 	_restore_time_effect()
+	_time_scene = get_tree().current_scene
+	if _time_scene != null:
+		_time_scene.tree_exiting.connect(_restore_time_effect)
 	_time_scale_before = Engine.time_scale
 	_time_scale_owned = scale
 	Engine.time_scale = scale
@@ -134,6 +174,9 @@ func _restore_time_effect() -> void:
 	_hitstop_active = false
 	if _time_tween == null:
 		return
+	if is_instance_valid(_time_scene) and _time_scene.tree_exiting.is_connected(_restore_time_effect):
+		_time_scene.tree_exiting.disconnect(_restore_time_effect)
+	_time_scene = null
 	_time_tween.kill()
 	_time_tween = null
 	if is_equal_approx(Engine.time_scale, _time_scale_owned):
@@ -142,6 +185,25 @@ func _restore_time_effect() -> void:
 
 func _exit_tree() -> void:
 	_restore_time_effect()
+	_stop_flash()
+	_stop_camera()
+
+
+func _stop_camera() -> void:
+	if _camera_tween != null:
+		_camera_tween.kill()
+		_camera_tween = null
+		if is_instance_valid(_camera):
+			_camera.fov = _base_fov
+		_camera = null
+
+
+func _stop_flash() -> void:
+	if _flash_tween != null:
+		_flash_tween.kill()
+		_flash_tween = null
+	if is_instance_valid(_flash):
+		_flash.hide()
 
 
 func _cinematic(p: Dictionary) -> void:
@@ -149,10 +211,13 @@ func _cinematic(p: Dictionary) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var fov_add: float = float(p.get("fov", 0.0))
 	if cam != null and fov_add > 0.0 and not _setting("reduce_camera_motion", false):
-		var base: float = cam.fov
-		var tw := create_tween()
-		tw.tween_property(cam, "fov", base - fov_add, 0.25)
-		tw.tween_property(cam, "fov", base, 0.9)
+		_stop_camera()
+		_camera = cam
+		_base_fov = cam.fov
+		_camera_tween = cam.create_tween()
+		_camera_tween.tween_property(cam, "fov", _base_fov - fov_add, 0.25)
+		_camera_tween.tween_property(cam, "fov", _base_fov, 0.9)
+		_camera_tween.tween_callback(_stop_camera)
 	if slow < 1.0 and not _setting("reduce_time_fx", false):
 		_set_time_effect(slow, 0.9)
 
@@ -166,12 +231,13 @@ func _flash_screen(col: Color, alpha: float, dur: float) -> void:
 		_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 		_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_flash_layer.add_child(_flash)
+	_stop_flash()
 	_flash.color = Color(col.r, col.g, col.b, 0.0)
 	_flash.visible = true
-	var tw := create_tween()
-	tw.tween_property(_flash, "color:a", alpha, dur * 0.25)
-	tw.tween_property(_flash, "color:a", 0.0, dur * 0.75)
-	tw.tween_callback(func() -> void:
+	_flash_tween = create_tween()
+	_flash_tween.tween_property(_flash, "color:a", alpha, dur * 0.25)
+	_flash_tween.tween_property(_flash, "color:a", 0.0, dur * 0.75)
+	_flash_tween.tween_callback(func() -> void:
 		if is_instance_valid(_flash):
 			_flash.visible = false)
 

@@ -7,6 +7,7 @@ func _ready() -> void:
 	CraftThemeBridge.prepare_action($Panel/VBox/HBox/Yes)
 	CraftThemeBridge.prepare_action($Panel/VBox/HBox/No, true)
 	_apply_localization()
+	$Panel/VBox/HBox/No.grab_focus()
 	# Кнопки в сцене не были ни к чему подключены — окно выхода не работало.
 	$Panel/VBox/HBox/Yes.pressed.connect(_on_yes)
 	$Panel/VBox/HBox/No.pressed.connect(_on_no)

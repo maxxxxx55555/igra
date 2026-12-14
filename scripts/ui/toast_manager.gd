@@ -52,7 +52,13 @@ var _log_scroll: ScrollContainer
 var _log_rows: VBoxContainer
 var _stack: VBoxContainer
 var _queue: Array[Dictionary] = []
-var _visible_count: int = 0
+const MAX_PENDING := 6
+const COLUMN_WIDTH := 360.0
+var _animations: Dictionary[Control, Tween] = {}
+var _row_limit := MAX_VISIBLE
+var _compact := false
+var _subscriptions: Dictionary[Signal, Callable] = {}
+var _scroll_pending := false
 var _hud_visible: bool = true
 var _progression_map_open := false
 var _log_from_modal: bool = false
@@ -69,8 +75,6 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
-	_layout_root()
-	get_viewport().size_changed.connect(_layout_root)
 	_column = VBoxContainer.new()
 	_column.name = "ToastColumn"
 	_column.add_theme_constant_override("separation", 8)
@@ -82,25 +86,72 @@ func _ready() -> void:
 	_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_column.add_child(_stack)
 	_build_log_panel()
-	EventBus.toast_requested.connect(_on_toast_requested)
+	_layout_root()
+	_subscribe(get_viewport().size_changed, _layout_root)
+	_subscribe(EventBus.toast_requested, _on_toast_requested)
 	# Pickup, quest and level-up notices (inventory_notice) go to the HUD's notice line; the log keeps them with a stamp.
-	EventBus.inventory_notice.connect(func(text: String) -> void: _record(text, "finding"))
-	EventBus.hud_visibility_changed.connect(_on_hud_visibility)
-	LocalizationManager.language_changed.connect(_retranslate)
+	_subscribe(EventBus.inventory_notice, func(text: String) -> void: _record(text, "finding"))
+	_subscribe(EventBus.hud_visibility_changed, _on_hud_visibility)
+	_subscribe(LocalizationManager.language_changed, _retranslate)
 	_retranslate()
 	_on_hud_visibility(not UIManager.is_hud_blocked())
-	EventBus.settings_changed.connect(_on_setting_changed)
+	_subscribe(EventBus.settings_changed, _on_setting_changed)
+
+func _subscribe(source: Signal, callback: Callable) -> void:
+	source.connect(callback)
+	_subscriptions[source] = callback
+
+
+func _exit_tree() -> void:
+	for source: Signal in _subscriptions:
+		if is_instance_valid(source.get_object()) and source.is_connected(_subscriptions[source]):
+			source.disconnect(_subscriptions[source])
+	_subscriptions.clear()
+	_clear_rows()
+
+
+func _clear_rows() -> void:
+	_queue.clear()
+	for row: Control in _animations:
+		_animations[row].kill()
+		row.hide()
+		row.queue_free()
+	_animations.clear()
+
 
 func _on_setting_changed(key: String, _value: Variant) -> void:
 	if key == "trailer_mode":
 		_on_hud_visibility(_hud_visible)
 	elif key == "button_size":
-		_cap_log_height()
+		_layout_root()
+	elif key == "reduce_ui_motion" and _value:
+		for row: Control in _animations:
+			_animations[row].kill()
+			_animate(row, true)
 
 func _layout_root() -> void:
 	_root.position = UiScale.log_map_row(get_viewport().get_visible_rect().size)
 	_root.position.y += UiScale.min_touch() + 8.0
+	var vp := get_viewport().get_visible_rect().size
+	var factor := clampf(float(SettingsManager.get_setting("button_size", 1.0)), UiScale.min_touch() / 64.0, 2.0)
+	var available := vp.y - UiScale.insets(vp).w - 200.0 * factor - 16.0 - _root.position.y
+	_compact = available < 76.0
+	_row_limit = 1 if _compact and available >= 48.0 else clampi(int(available / 76.0), 0, MAX_VISIBLE)
+	if _animations.size() > _row_limit or _compact:
+		# Reflow active rows on a viewport change. Keep the full text in history.
+		for row: Control in _animations:
+			_animations[row].kill()
+			_queue.push_front(row.get_meta("entry"))
+			row.hide()
+			row.queue_free()
+		_animations.clear()
+		if _queue.size() > MAX_PENDING:
+			_queue.resize(MAX_PENDING)
+	_column.custom_minimum_size.x = COLUMN_WIDTH
+	_root.size = Vector2(COLUMN_WIDTH, maxf(available, 0.0))
+	_root.clip_contents = not _log_from_modal
 	_cap_log_height()
+	_pump()
 
 ## The open log must stop above the joystick: the column shares the left edge with it, and Button Size grows the
 ## joystick from the corner. Absolute minimum sizes keep repeated calls (resize, scale, toasts) idempotent.
@@ -109,7 +160,7 @@ func _cap_log_height() -> void:
 		return
 	var vp := get_viewport().get_visible_rect().size
 	var factor := clampf(float(SettingsManager.get_setting("button_size", 1.0)), UiScale.min_touch() / 64.0, 2.0)
-	var joy_top := vp.y - 200.0 * factor - 16.0
+	var joy_top := vp.y - UiScale.insets(vp).w - 200.0 * factor - 16.0
 	var top := _root.position.y + UiScale.min_touch() + 8.0
 	if _stack.visible:
 		top += _stack.size.y + 8.0
@@ -118,7 +169,19 @@ func _cap_log_height() -> void:
 	_log_scroll.custom_minimum_size = Vector2(340, maxf(40.0, minf(180.0, avail - 40.0)))
 
 func _on_toast_requested(text: String, type: String) -> void:
+	if text.strip_edges().is_empty():
+		return
 	var entry := _record(text, type)
+	if type == "caption" and SettingsManager.get_setting("subtitles", false):
+		return
+	for item in _queue:
+		if item.text == text and item.type == type:
+			return
+	for row: Control in _animations:
+		if row.get_meta("entry").text == text and row.get_meta("entry").type == type:
+			return
+	if _queue.size() >= MAX_PENDING:
+		_queue.pop_front()
 	_queue.append(entry)
 	_pump()
 
@@ -158,6 +221,10 @@ func _record(text: String, type: String) -> Dictionary:
 		if _history.size() == 1:
 			_rebuild_log()
 		else:
+			if _log_rows.get_child_count() >= HISTORY_MAX:
+				var oldest := _log_rows.get_child(0)
+				_log_rows.remove_child(oldest)
+				oldest.queue_free()
 			_append_log_row(entry)
 			_scroll_log_to_end()
 	return entry
@@ -167,6 +234,8 @@ func _record(text: String, type: String) -> Dictionary:
 ## actually readable there, then restores the normal HUD-visibility rules.
 func open_log() -> void:
 	_log_from_modal = true
+	_stack.hide()
+	_root.clip_contents = false
 	visible = true
 	_log_panel.visible = true
 	_rebuild_log()
@@ -174,6 +243,7 @@ func open_log() -> void:
 
 func close_log() -> void:
 	_log_from_modal = false
+	_root.clip_contents = true
 	_log_panel.visible = false
 	_on_hud_visibility(_hud_visible)
 
@@ -245,7 +315,9 @@ func _append_log_row(entry: Dictionary) -> void:
 	_log_rows.add_child(hb)
 
 func _scroll_log_to_end() -> void:
-	call_deferred("_apply_log_scroll")
+	if not _scroll_pending:
+		_scroll_pending = true
+		call_deferred("_apply_log_scroll")
 
 ## Waits one frame: the scroll bar's max_value is only final after the new rows
 ## have been laid out, so reading it in the same frame pins the view to the top.
@@ -253,6 +325,7 @@ func _apply_log_scroll() -> void:
 	if not is_inside_tree():
 		return
 	await get_tree().process_frame
+	_scroll_pending = false
 	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
 		return
 	if is_instance_valid(_log_scroll) and _log_scroll.is_inside_tree():
@@ -266,13 +339,15 @@ func set_progression_map_open(opened: bool) -> void:
 
 func _on_hud_visibility(v: bool) -> void:
 	_hud_visible = v
-	_stack.visible = v and not _progression_map_open and not UIManager.is_hud_blocked() and not bool(SettingsManager.get_setting("trailer_mode", false))
+	_stack.visible = v and not _log_from_modal and not _progression_map_open and not UIManager.is_hud_blocked() and not bool(SettingsManager.get_setting("trailer_mode", false))
 	if _progression_map_open or (not v and not _log_from_modal):
 		_log_panel.visible = false
 	if _stack.visible:
 		_pump()
 
 func _retranslate(_lang: Variant = null) -> void:
+	if _lang != null:
+		_clear_rows()
 	_log_title.text = LocalizationManager.t("HUD_LOG_TITLE")
 	if _log_panel.visible:
 		_rebuild_log()
@@ -280,14 +355,14 @@ func _retranslate(_lang: Variant = null) -> void:
 func _pump() -> void:
 	if not _stack.visible:
 		return
-	while _visible_count < MAX_VISIBLE and not _queue.is_empty():
+	while _animations.size() < _row_limit and not _queue.is_empty():
 		_show(_queue.pop_front())
 
 func _show(data: Dictionary) -> void:
-	_visible_count += 1
 	var row := PanelContainer.new()
 	row.add_theme_stylebox_override("panel", _panel_style())
-	row.modulate.a = 0.0
+	row.set_meta("entry", data)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stack.add_child(row)
 	if _log_panel.visible:
 		call_deferred("_cap_log_height")  # a new toast pushes the open log down: re-cap it above the joystick
@@ -310,34 +385,36 @@ func _show(data: Dictionary) -> void:
 	var lbl := Label.new()
 	lbl.text = String(data["text"])
 	lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.max_lines_visible = 1 if _compact else 2
+	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(lbl)
+	for child: Control in hb.get_children():
+		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_animate(row, bool(SettingsManager.get_setting("reduce_ui_motion", false)))
 
-	# docs/GAMEFEEL_SPEC.md: scale-pop stands in for a particle burst on
-	# finding/achievement/daily-quest toasts — same trigger points, no new
-	# GPUParticles scene needed. Gated: a repeated pop-in is exactly the
-	# kind of motion Reduce UI Motion exists to turn off. Deferred one frame
-	# so row.size reflects the icon+label layout, not zero.
-	var reduce_motion := bool(SettingsManager.get_setting("reduce_ui_motion", false))
-	if not reduce_motion:
-		call_deferred("_pop_in", row)
 
-	var tw := create_tween()
-	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.tween_property(row, "modulate:a", 1.0, FADE_IN)
+func _animate(row: Control, instant: bool) -> void:
+	var tw := row.create_tween().set_ignore_time_scale(true)
+	_animations[row] = tw
+	row.scale = Vector2.ONE
+	row.modulate.a = 1.0
+	if not instant:
+		row.modulate.a = 0.0
+		row.scale = Vector2(0.85, 0.85)
+		tw.tween_callback(func() -> void: row.pivot_offset = row.size / 2.0)
+		tw.tween_property(row, "modulate:a", 1.0, FADE_IN)
+		tw.parallel().tween_property(row, "scale", Vector2.ONE, FADE_IN).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(HOLD)
-	tw.tween_property(row, "modulate:a", 0.0, FADE_OUT)
-	tw.tween_callback(func() -> void:
-		row.queue_free()
-		_visible_count -= 1
-		_pump()
-		if _log_panel.visible:
-			call_deferred("_cap_log_height"))
+	if not instant:
+		tw.tween_property(row, "modulate:a", 0.0, FADE_OUT)
+	tw.tween_callback(_dismiss.bind(row))
 
-func _pop_in(row: Control) -> void:
-	if not is_instance_valid(row):
-		return
-	row.pivot_offset = row.size / 2.0
-	row.scale = Vector2(0.85, 0.85)
-	var pop := create_tween()
-	pop.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	pop.tween_property(row, "scale", Vector2.ONE, FADE_IN).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func _dismiss(row: Control) -> void:
+	_animations.erase(row)
+	row.hide()
+	row.queue_free()
+	_pump()

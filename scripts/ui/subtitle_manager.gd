@@ -66,28 +66,46 @@ func _ready() -> void:
 	_bar.add_child(_label)
 	_hold = Timer.new()
 	_hold.one_shot = true
+	_hold.ignore_time_scale = true
+	resized.connect(_resize_line)
 	_hold.process_mode = Node.PROCESS_MODE_ALWAYS
-	_hold.timeout.connect(func() -> void: _bar.visible = false)
+	_hold.timeout.connect(_advance_page)
 	add_child(_hold)
 	_connect_sources()
 
 
 func _connect_sources() -> void:
 	# LocalizationManager is registered after UIManager.
-	_subscribe(EventBus.toast_requested, func(text: String, type: String) -> void:
-		if type == "caption":
-			say(text))
-	_subscribe(EventBus.examine_text, say)
-	_subscribe(EventBus.voice_line, say)
-	_subscribe(EventBus.player_detected, func(_id: StringName) -> void: cue(&"SND_NOTICED", true))
+	EventBus.toast_requested.connect(_on_toast)
+	EventBus.examine_text.connect(say)
+	EventBus.voice_line.connect(say)
+	EventBus.player_detected.connect(_on_detected)
+	EventBus.boss_spawned.connect(_on_boss)
+	_subscriptions[EventBus.toast_requested] = _on_toast
+	_subscriptions[EventBus.examine_text] = say
+	_subscriptions[EventBus.voice_line] = say
+	_subscriptions[EventBus.player_detected] = _on_detected
+	_subscriptions[EventBus.boss_spawned] = _on_boss
 	_subscribe(EventBus.enemy_attack, func(_damage: int) -> void: cue(&"SND_STRIKE", true))
-	_subscribe(EventBus.boss_spawned, cue.bind(&"SND_ROAR", true))
 	_subscribe(EventBus.hallucination_heard, cue.bind(&"SND_WHISPER", true))
 	_subscribe(EventBus.light_disrupted, cue.bind(&"SND_FLICKER"))
 	_subscribe(EventBus.flashlight_depleted, cue.bind(&"SND_BATTERY_DEAD"))
 	_subscribe(EventBus.district_restored, func(_id: StringName, _stage: int) -> void: cue(&"SND_GRID_ON"))
 	_subscribe(EventBus.settings_changed, _on_setting_changed)
 	_connect_language.call_deferred()
+
+
+func _on_toast(text: String, type: String) -> void:
+	if type == "caption":
+		say(text)
+
+
+func _on_detected(_id: StringName) -> void:
+	cue(&"SND_NOTICED", true)
+
+
+func _on_boss() -> void:
+	cue(&"SND_ROAR", true)
 
 
 func _subscribe(source: Signal, callback: Callable) -> void:
@@ -130,7 +148,7 @@ func cue(key: StringName, loud: bool = false) -> void:
 		return
 	_last_cue_msec[key] = now
 	_show(LocalizationManager.t(String(key)))
-	if loud and not bool(SettingsManager.get_setting("reduce_flash", false)):
+	if loud and not bool(SettingsManager.get_setting("reduce_flash", false)) and not bool(SettingsManager.get_setting("reduce_ui_motion", false)):
 		_stop_flash()
 		_edge.modulate.a = FLASH_ALPHA
 		_flash_tween = create_tween()
@@ -144,19 +162,42 @@ func flash_alpha() -> float:
 
 func _show(line: String) -> void:
 	_style()
+	_label.lines_skipped = 0
 	_label.text = line
-	var font: Font = _label.get_theme_font("font")
-	var px: float = font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1.0, _label.get_theme_font_size("font_size")).x
-	var safe_width := clampf(size.x - 4.0 * PAD.x, 1.0, BAR_MAX_W)
-	_label.custom_minimum_size.x = minf(px + 4.0, safe_width)
-	_bar.reset_size()
+	_resize_line()
 	_bar.visible = true
 	_position_bar.call_deferred()
 	_hold.start(clampf(HOLD_BASE_SEC + HOLD_PER_CHAR_SEC * line.length(), HOLD_MIN_SEC, HOLD_MAX_SEC))
 
+func _advance_page() -> void:
+	var next := _label.lines_skipped + _label.max_lines_visible
+	if next >= _label.get_line_count():
+		_bar.hide()
+		return
+	_label.lines_skipped = next
+	_hold.start()
+
+
+func _resize_line() -> void:
+	var line := _label.text
+	var font: Font = _label.get_theme_font("font")
+	var px: float = font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1.0, _label.get_theme_font_size("font_size")).x
+	var inset := UiScale.insets(size)
+	# Keep the centred caption clear of the left toast column and right action buttons.
+	var gutter := minf(384.0, size.x * 0.3)
+	var safe_width := clampf(size.x - 2.0 * (gutter + maxf(inset.x, inset.z) + PAD.x), 1.0, BAR_MAX_W)
+	var height := size.y + BAR_BOTTOM_PX - inset.w - inset.y - 174.0 - PAD.y * 2.0
+	var line_height := font.get_height(_label.get_theme_font_size("font_size")) + _label.get_theme_constant("line_spacing")
+	_label.max_lines_visible = clampi(floori(height / maxf(line_height, 1.0)), 1, 4)
+	_label.custom_minimum_size.x = minf(px + 4.0, safe_width)
+	_bar.reset_size()
+	_position_bar()
+
 ## Text wrapping can change the bar's minimum height one layout pass later.
 func _position_bar() -> void:
-	_bar.position = Vector2((size.x - _bar.size.x) * 0.5, maxf(0, size.y + BAR_BOTTOM_PX - _bar.size.y))
+	var inset := UiScale.insets(size)
+	var bottom := size.y + BAR_BOTTOM_PX - inset.w
+	_bar.position = Vector2((size.x - _bar.size.x) * 0.5, maxf(inset.y + 174.0, bottom - _bar.size.y))
 
 
 ## Size, background and color are read as the line is shown, so a change in Settings reaches the next line.
@@ -177,7 +218,13 @@ func _style() -> void:
 	_bar.add_theme_stylebox_override("panel", box)
 
 func _on_setting_changed(key: String, _value: Variant) -> void:
-	if key == "subtitles" or key == "sound_cues":
+	if key in ["reduce_ui_motion", "reduce_flash"] and _value:
+		_stop_flash()
+		_edge.modulate.a = 0.0
+	elif key in ["subtitle_size", "subtitle_bg", "subtitle_color"] and _bar.visible:
+		_style()
+		_resize_line()
+	elif key == "subtitles" or key == "sound_cues":
 		_clear()
 
 func _clear() -> void:

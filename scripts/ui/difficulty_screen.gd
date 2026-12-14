@@ -13,6 +13,7 @@ func _ready() -> void:
 	CraftThemeBridge.reveal_sheet($Panel)
 	for pick in PICKS:
 		var button := get_node("Panel/" + pick) as Button
+		button.focus_mode = Control.FOCUS_ALL
 		var desc := Label.new()
 		desc.name = pick + "Desc"
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -23,6 +24,7 @@ func _ready() -> void:
 		desc.size = Vector2(button.size.x, 52.0)
 		$Panel.add_child(desc)
 	_apply_localization()
+	$Panel/Normal.grab_focus()
 	if not LocalizationManager.language_changed.is_connected(_apply_localization):
 		LocalizationManager.language_changed.connect(_apply_localization)
 

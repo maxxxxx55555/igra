@@ -21,11 +21,12 @@ func _on_language_changed(_language: String) -> void:
 	_rebuild()
 
 func _exit_tree() -> void:
-	if LocalizationManager.language_changed.is_connected(_on_language_changed):
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.disconnect(_on_language_changed)
 
 func _rebuild() -> void:
 	for c in get_children():
+		remove_child(c)
 		c.queue_free()
 	_build()
 
@@ -40,6 +41,7 @@ func _build() -> void:
 		add_child(bg)
 
 	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(scroll)

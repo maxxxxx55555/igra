@@ -7,19 +7,31 @@ extends Control
 const TIPS: Array[String] = ["TIP_1", "TIP_2", "TIP_3", "TIP_4", "TIP_5"]
 
 var duration := 2.5
+var _tip_key: String
 
 func _ready() -> void:
 	add_to_group("ui_root")
 	$BootCurtain.theme = CraftThemeBridge.build()
-	title.text = LocalizationManager.t("boot_title")
-	tip.text = LocalizationManager.t(TIPS.pick_random())
-	tip.add_theme_color_override("font_color", Color("#e8ecef"))
+	_tip_key = TIPS.pick_random()
+	_translate()
+	LocalizationManager.language_changed.connect(_translate)
+	tip.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 	UnslopThemeStyler.UIWindowFrame.apply($BootCurtain/Panel, title)
 	for part: String in ["background", "fill"]:
 		var style := StyleBoxFlat.new()
-		style.bg_color = Color("#27303c") if part == "background" else Color("#d99b38")
+		style.bg_color = ThemeProvider.COLOR_BG_PANEL2 if part == "background" else ThemeProvider.COLOR_AMBER
 		style.set_content_margin_all(0)
 		bar.add_theme_stylebox_override(part, style)
+
+func _translate(_lang: String = "") -> void:
+	title.text = LocalizationManager.t("boot_title")
+	tip.text = LocalizationManager.t(_tip_key)
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_translate):
+		LocalizationManager.language_changed.disconnect(_translate)
+
 
 func _process(delta: float) -> void:
 	bar.value += delta * bar.max_value / duration

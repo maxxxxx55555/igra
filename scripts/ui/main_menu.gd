@@ -17,6 +17,7 @@ const LABELS: Dictionary = {
 }
 
 var _lamp: Tween
+var _confirm: ConfirmationDialog
 
 func _ready() -> void:
 	# THEME UNIFICATION P0: was the only screen with no local theme override
@@ -32,6 +33,7 @@ func _ready() -> void:
 	_install_background()
 	_style_title(vb as VBoxContainer)
 	_start_flicker()
+	EventBus.settings_changed.connect(_on_setting_changed)
 	_ensure_continue(vb as VBoxContainer)
 	_install_daily_card(vb as VBoxContainer)
 	_LAYOUT.install(self, vb as VBoxContainer)
@@ -60,7 +62,16 @@ func _ready() -> void:
 	else:
 		InputService.refresh_mouse_mode()
 
+func _on_setting_changed(key: String, _value: Variant) -> void:
+	if key in ["reduce_ui_motion", "reduce_flash"]:
+		if is_instance_valid(_lamp):
+			_lamp.kill()
+		_start_flicker()
+
+
 func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_on_setting_changed):
+		EventBus.settings_changed.disconnect(_on_setting_changed)
 	if is_instance_valid(_lamp):
 		_lamp.kill()
 	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_apply_localization):
@@ -233,17 +244,26 @@ func _on_play_pressed() -> void:
 	if not SaveSystem.has_save():
 		Routes.start_game()
 		return
-	var ng := NewGamePlus.get_current_ng_plus()
+	if is_instance_valid(_confirm):
+		return
 	var dlg := ConfirmationDialog.new()
-	dlg.dialog_text = LocalizationManager.tf("NGP_NEW_GAME_CONFIRM_BODY", [ng]) if ng > 0 \
-		else LocalizationManager.t("NGP_NEW_GAME_CONFIRM_BODY_BASE")
-	dlg.get_ok_button().text = LocalizationManager.t("NGP_NEW_GAME_CONFIRM_START")
-	dlg.get_cancel_button().text = LocalizationManager.t("NGP_NEW_GAME_CONFIRM_KEEP")
+	_confirm = dlg
+	for button: Button in [dlg.get_ok_button(), dlg.get_cancel_button()]:
+		button.custom_minimum_size.y = UiScale.min_touch()
+	_translate_confirmation(dlg)
 	dlg.confirmed.connect(Routes.start_game)
 	dlg.confirmed.connect(dlg.queue_free)
 	dlg.canceled.connect(dlg.queue_free)
 	add_child(dlg)
 	dlg.popup_centered()
+
+
+func _translate_confirmation(dlg: ConfirmationDialog) -> void:
+	var ng := NewGamePlus.get_current_ng_plus()
+	dlg.dialog_text = LocalizationManager.tf("NGP_NEW_GAME_CONFIRM_BODY", [ng]) if ng > 0 \
+		else LocalizationManager.t("NGP_NEW_GAME_CONFIRM_BODY_BASE")
+	dlg.get_ok_button().text = LocalizationManager.t("NGP_NEW_GAME_CONFIRM_START")
+	dlg.get_cancel_button().text = LocalizationManager.t("NGP_NEW_GAME_CONFIRM_KEEP")
 
 func _apply_localization(_lang: Variant = null) -> void:
 	var vb: Node = get_node_or_null("VBox")
@@ -256,6 +276,8 @@ func _apply_localization(_lang: Variant = null) -> void:
 		var b := vb.get_node_or_null(String(node_name)) as Button
 		if b != null:
 			b.text = LocalizationManager.t(String(LABELS[node_name]))
+	if is_instance_valid(_confirm):
+		_translate_confirmation(_confirm)
 	_apply_ngp_status(vb)
 	_refresh_daily_card(vb as VBoxContainer)
 	_layout_menu.call_deferred()
@@ -303,5 +325,5 @@ func _apply_ngp_status(vb: Node) -> void:
 		status.queue_free()
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	if not is_instance_valid(_confirm) and event.is_action_pressed("ui_cancel"):
 		Routes.goto("res://scenes/ui/confirm_quit.tscn")

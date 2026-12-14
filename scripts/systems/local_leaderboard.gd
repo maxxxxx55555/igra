@@ -18,6 +18,11 @@ func _ready() -> void:
 	_load()
 	EventBus.game_won.connect(_on_game_won)
 
+func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.game_won.is_connected(_on_game_won):
+		EventBus.game_won.disconnect(_on_game_won)
+
+
 func _on_game_won() -> void:
 	var pt := get_node_or_null("/root/ProgressTracker")
 	var em := get_node_or_null("/root/EndingsManager")
@@ -29,10 +34,10 @@ func _on_game_won() -> void:
 ## Public so a future headless probe (or the autoplay bot) can exercise
 ## this without waiting on the real game_won signal chain.
 func record_run(time_played: float, kills: int, districts: int, ending: String) -> void:
-	if IntegrityGuard.tampered:
+	if IntegrityGuard.tampered or not is_finite(time_played) or time_played < 0.0 or kills < 0 or districts < 0:
 		return
 	_runs.append({
-		"time": time_played, "kills": kills, "districts": districts,
+		"time": time_played, "kills": kills, "districts": mini(districts, 11),
 		"ending": ending, "unix": Time.get_unix_time_from_system(),
 	})
 	_runs.sort_custom(func(a, b) -> bool: return a["time"] < b["time"])
@@ -41,7 +46,7 @@ func record_run(time_played: float, kills: int, districts: int, ending: String) 
 	_save()
 
 func get_top_runs(n: int = MAX_ENTRIES) -> Array:
-	return _runs.slice(0, mini(n, _runs.size()))
+	return _runs.slice(0, clampi(n, 0, _runs.size()), 1, true)
 
 func has_runs() -> bool:
 	return not _runs.is_empty()
@@ -55,6 +60,7 @@ func _save() -> void:
 ## once and re-saved signed (same stance as achievements' legacy file, B7).
 ## Either way only well-formed entries survive, capped at MAX_ENTRIES.
 func _load() -> void:
+	_runs.clear()
 	var parsed: Variant = _SaveStore.read_signed(PATH)
 	if parsed is Array:
 		_runs = valid_runs(parsed)
@@ -71,9 +77,9 @@ static func valid_runs(raw: Array) -> Array:
 	for e in raw:
 		if not (e is Dictionary):
 			continue
-		var ok := true
+		var ok: bool = e.get("ending", "") is String
 		for k in ["time", "kills", "districts", "unix"]:
-			if not (e.get(k) is float or e.get(k) is int) or float(e.get(k)) < 0.0:
+			if not (e.get(k) is float or e.get(k) is int) or not is_finite(float(e[k])) or float(e[k]) < 0.0 or float(e[k]) > 9007199254740991.0:
 				ok = false
 		if ok:
 			out.append({"time": float(e["time"]), "kills": int(e["kills"]), "districts": clampi(int(e["districts"]), 0, 11),

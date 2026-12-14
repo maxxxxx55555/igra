@@ -2,6 +2,8 @@ extends Control
 
 var _label: Label
 var _t: float = 0.0
+var _district: StringName
+var _viewport: Viewport
 var _show: bool = false
 
 func _ready() -> void:
@@ -25,20 +27,41 @@ func _ready() -> void:
 	_label.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)  # brass
 	add_child(_label)
 	_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var bus := get_node_or_null("/root/EventBus")
-	if bus != null and bus.has_signal("district_entered"):
-		bus.district_entered.connect(_on_district)
+	_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	EventBus.district_entered.connect(_on_district)
+	LocalizationManager.language_changed.connect(_refresh)
+	_viewport = get_viewport()
+	_viewport.size_changed.connect(_refresh)
 	visible = false
 
 func _on_district(id: StringName) -> void:
-	if _label != null:
-		_label.text = LocalizationManager.name_for("DISTRICT_NAME_", id, String(id))
-		var width := maxf(320, _label.get_combined_minimum_size().x)
-		offset_left = -width * 0.5
-		offset_right = width * 0.5
+	_district = id
+	_refresh()
 	_t = 0.0
 	_show = true
 	visible = true
+
+func _refresh(_lang: String = "") -> void:
+	if _district == &"":
+		return
+	_label.text = LocalizationManager.name_for("DISTRICT_NAME_", _district, String(_district))
+	var vp := get_viewport_rect().size
+	var inset := UiScale.insets(vp)
+	var width := minf(480.0, vp.x - 2.0 * maxf(inset.x, inset.z))
+	offset_top = 110.0 + inset.y
+	offset_bottom = offset_top + 56.0
+	offset_left = -width * 0.5
+	offset_right = width * 0.5
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.district_entered.is_connected(_on_district):
+		EventBus.district_entered.disconnect(_on_district)
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_refresh):
+		LocalizationManager.language_changed.disconnect(_refresh)
+	if is_instance_valid(_viewport) and _viewport.size_changed.is_connected(_refresh):
+		_viewport.size_changed.disconnect(_refresh)
+
 
 func _process(delta: float) -> void:
 	if not _show:

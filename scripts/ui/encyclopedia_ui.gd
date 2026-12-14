@@ -5,6 +5,8 @@ extends Control
 ## вкладку вместо центрирования.
 var embedded: bool = false
 var _detail: Control = null
+var _detail_id: StringName
+var _cards: Dictionary[StringName, Control] = {}
 
 ## P1 (CONTENT UX wave): same roster EnemyRosterData base_monster.gd reads
 ## for weak_spot - existing data, no new tracking. get_entry_for_ai returns
@@ -33,14 +35,18 @@ func _ready() -> void:
 			_on_lang_changed(LocalizationManager.current_lang))
 
 func _exit_tree() -> void:
-	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_lang_changed):
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_lang_changed):
 		LocalizationManager.language_changed.disconnect(_on_lang_changed)
 
 func _on_lang_changed(_lang: String) -> void:
 	_detail = null
+	_cards.clear()
 	for c in get_children():
+		remove_child(c)
 		c.queue_free()
 	_build()
+	if _cards.has(_detail_id):
+		_open_detail(_detail_id)
 
 func _build() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -48,7 +54,7 @@ func _build() -> void:
 	theme = CraftThemeBridge.build()
 	if not embedded:
 		var bg := ColorRect.new()
-		bg.color = Color(0.04, 0.05, 0.07, 0.94)
+		bg.color = Color(ThemeProvider.COLOR_BG_DARK, 0.94)
 		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 		add_child(bg)
 	var panel := PanelContainer.new()
@@ -73,6 +79,7 @@ func _build() -> void:
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(scroll)
@@ -91,10 +98,13 @@ func _build() -> void:
 		# P1: unlocked cards open the detail view; locked ones stay inert -
 		# there's nothing to reveal, same as the "???" text already shown.
 		if unlocked:
+			_cards[id] = card
+			card.focus_mode = Control.FOCUS_ALL
 			card.mouse_filter = Control.MOUSE_FILTER_STOP
 			card.gui_input.connect(func(event: InputEvent) -> void:
-				if event is InputEventMouseButton and event.pressed \
-						and event.button_index == MOUSE_BUTTON_LEFT:
+				var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
+				if click or event.is_action_pressed("ui_accept"):
+					card.accept_event()
 					_open_detail(id))
 		var cv := VBoxContainer.new()
 		card.add_child(cv)
@@ -192,9 +202,10 @@ func _open_detail(id: StringName) -> void:
 			d.accept_event())
 	add_child(d)
 	_detail = d
+	_detail_id = id
 
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.025, 0.03, 0.92)
+	dim.color = Color(ThemeProvider.COLOR_BG_DARK, 0.92)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	d.add_child(dim)
 
@@ -211,6 +222,7 @@ func _open_detail(id: StringName) -> void:
 	var content := VBoxContainer.new()
 	card.add_child(content)
 	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(scroll)
@@ -286,3 +298,6 @@ func _close_detail() -> void:
 	if _detail != null:
 		_detail.queue_free()
 		_detail = null
+		if _cards.has(_detail_id):
+			_cards[_detail_id].grab_focus()
+		_detail_id = &""

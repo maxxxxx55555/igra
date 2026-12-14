@@ -18,16 +18,29 @@ const SAVE_PATH: String = "user://tls_captions.json"
 
 var _moments: Array = []
 var _gallery: Array = []
+var _subscriptions: Dictionary[Signal, Callable] = {}
 var _seen: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_data()
 	_load_state()
-	EventBus.achievement_unlocked.connect(func(id: String) -> void: _fire("achievement", String(id)))
-	EventBus.document_unlocked.connect(func(id: String) -> void: _fire("lore_note", String(id)))
-	NewGamePlus.ng_plus_activated.connect(func(_level: int) -> void: _fire("system", "ng_plus_activated"))
-	EndingsManager.ending_reached.connect(func(id: StringName) -> void: _fire("ending", String(id)))
+	_subscribe(EventBus.achievement_unlocked, func(id: String) -> void: _fire("achievement", String(id)))
+	_subscribe(EventBus.document_unlocked, func(id: String) -> void: _fire("lore_note", String(id)))
+	_subscribe(NewGamePlus.ng_plus_activated, func(_level: int) -> void: _fire("system", "ng_plus_activated"))
+	_subscribe(EndingsManager.ending_reached, func(id: StringName) -> void: _fire("ending", String(id)))
+
+func _subscribe(source: Signal, callback: Callable) -> void:
+	source.connect(callback)
+	_subscriptions[source] = callback
+
+
+func _exit_tree() -> void:
+	for source: Signal in _subscriptions:
+		if is_instance_valid(source.get_object()) and source.is_connected(_subscriptions[source]):
+			source.disconnect(_subscriptions[source])
+	_subscriptions.clear()
+
 
 func _load_data() -> void:
 	if not FileAccess.file_exists(DATA_PATH):
@@ -35,7 +48,10 @@ func _load_data() -> void:
 	var f := FileAccess.open(DATA_PATH, FileAccess.READ)
 	if f == null:
 		return
-	var parsed = JSON.parse_string(f.get_as_text())
+	var parser := JSON.new()
+	if parser.parse(f.get_as_text()) != OK:
+		return
+	var parsed: Variant = parser.data
 	if parsed is Dictionary:
 		_moments = parsed.get("moments", [])
 		_gallery = parsed.get("gallery", [])
@@ -80,8 +96,14 @@ func _load_state() -> void:
 	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
 	if f == null:
 		return
-	var parsed = JSON.parse_string(f.get_as_text())
+	var parser := JSON.new()
+	if parser.parse(f.get_as_text()) != OK:
+		return
+	var parsed: Variant = parser.data
 	if parsed is Dictionary and parsed.get("seen") is Array:
+		var known := {}
+		for row in _moments:
+			known[row.id] = true
 		for k in parsed["seen"]:
-			if k is String:
+			if k is String and known.has(k):
 				_seen[k] = true

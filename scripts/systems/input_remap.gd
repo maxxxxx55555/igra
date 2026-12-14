@@ -69,17 +69,46 @@ static func mouse_text(button: MouseButton) -> String:
 	return LocalizationManager.t(key)
 
 ## Puts the saved choices on the InputMap; an action that is not saved goes back to its default.
-static func apply(saved: Dictionary) -> void:
+static func apply(saved: Variant) -> void:
 	_capture()
+	if not saved is Dictionary:
+		reset()
+		return
+	var proposed := _default_keys.duplicate()
+	var used := {}
 	for action: StringName in LABELS:
-		_set_key(action, int(saved.get(String(action), _default_keys[action])))
+		var value: Variant = saved.get(String(action))
+		if _valid_key(value):
+			proposed[action] = int(value)
+		var code := int(proposed[action])
+		if code == KEY_NONE:
+			continue
+		if used.has(code):
+			reset()
+			return
+		used[code] = true
+	for action: StringName in LABELS:
+		_set_key(action, proposed[action])
+
+
+static func _valid_key(value: Variant) -> bool:
+	if not (value is int or value is float) or not is_finite(float(value)):
+		return false
+	if value < KEY_SPACE or value >= KEY_UNKNOWN or value != floorf(float(value)) or value == KEY_ESCAPE:
+		return false
+	var code := int(value)
+	return OS.find_keycode_from_string(OS.get_keycode_string(code as Key)) == code
 
 ## Binds the action to the key; a key another action holds goes to this action's old key (a swap). Returns the choices to save.
 static func bind(action: StringName, code: int) -> Dictionary:
 	_capture()
+	if not LABELS.has(action) or not InputMap.has_action(action) or not _valid_key(code):
+		return overrides()
 	var old: int = key_of(action)
 	for other: StringName in LABELS:
 		if other != action and key_of(other) == code:
+			if old == KEY_NONE:
+				return overrides()
 			_set_key(other, old)
 	_set_key(action, code)
 	return overrides()
@@ -105,12 +134,14 @@ static func _capture() -> void:
 		_default_keys[action] = key_of(action)
 
 static func _set_key(action: StringName, code: int) -> void:
-	if code == KEY_NONE or not InputMap.has_action(action) or key_of(action) == code:
+	if not InputMap.has_action(action) or key_of(action) == code:
 		return
 	for event: InputEvent in InputMap.action_get_events(action):
 		if event is InputEventKey:
 			InputMap.action_erase_event(action, event)
 			break
+	if code == KEY_NONE:
+		return
 	var key := InputEventKey.new()
 	key.physical_keycode = code as Key
 	InputMap.action_add_event(action, key)
