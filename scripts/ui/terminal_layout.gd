@@ -142,13 +142,13 @@ static func _fit(screen: Control, scroll: ScrollContainer, center: CenterContain
 	var column := minf(516.0 if loss else 640.0, screen.size.x - inset.x - inset.z - reveal_art - 2.0 * margin - 48.0)
 	panel.custom_minimum_size.x = maxf(160.0, column)
 	for side: String in ["left", "right", "top", "bottom"]:
-		style.set("content_margin_" + side, 24.0 / ratio)
-	content.add_theme_constant_override("separation", int(14.0 / ratio))
+		style.set("content_margin_" + side, 2.0 * roundf(12.0 / ratio))
+	content.add_theme_constant_override("separation", 2 * roundi(7.0 / ratio))
 	for child: Node in content.get_children():
 		var control := child as Control
 		if control is Label or control is Button:
 			var font_px: float = 36.0 if child == content.get_child(0) else 18.0
-			control.add_theme_font_size_override("font_size", ceili(font_px * text_scale / minf(1.0, ratio)))
+			control.add_theme_font_size_override("font_size", ThemeProvider.size_step(font_px * text_scale / minf(1.0, ratio)))
 			control.custom_minimum_size.x = 0.0
 		if control is Label:
 			(control as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

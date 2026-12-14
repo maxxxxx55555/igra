@@ -83,7 +83,7 @@ func reset_run() -> void:
 	play_time = 0.0
 	enemies_killed = 0
 	run_hardcore = false
-	_respawn_battery = -1.0
+	_clear_pending_respawn()
 
 func run_data() -> Dictionary:
 	return {"play_time": play_time, "kills": enemies_killed, "hardcore": run_hardcore}
@@ -100,7 +100,7 @@ func restore_run(raw: Variant) -> void:
 	if (kills is float or kills is int) and is_finite(float(kills)):
 		enemies_killed = int(clampf(float(kills), 0.0, 2147483647.0))
 	run_hardcore = hardcore if hardcore is bool else false
-	_respawn_battery = -1.0
+	_clear_pending_respawn()
 
 ## Prepare exact, synchronous reward values for the signed checkpoint.
 func bonus_target(id: StringName) -> Dictionary:
@@ -178,7 +178,7 @@ func start_new_game() -> void:
 			Routes.goto(Routes.GAME)
 
 func _start_run(new_run: bool) -> void:
-	_respawn_battery = -1.0
+	_clear_pending_respawn()
 	SaveSystem.reset_all(new_run)
 	run_hardcore = bool(SettingsManager.get_setting("hardcore", false))
 	_enter_play_and_reload()
@@ -192,6 +192,11 @@ const RESPAWN_HP_RATIO: float = 0.5
 ## The battery is not refilled by a death (GDD 5.4), but it never comes back below one battery's worth (GDD 3.2): a flashlight that is dead at the district entry is a death spiral, not a retry.
 const RESPAWN_BATTERY_FLOOR: float = 25.0
 var _respawn_battery: float = -1.0
+var _retry_lens := Vector2.ZERO
+
+func _clear_pending_respawn() -> void:
+	_respawn_battery = -1.0
+	_retry_lens = Vector2.ZERO
 
 func respawn_after_death() -> void:
 	if not SaveSystem.has_save():
@@ -206,13 +211,24 @@ func respawn_after_death() -> void:
 	# player (usually mid-fight, next to whatever killed them).
 	SaveSystem.consume_pending_player_pos()
 	_respawn_battery = bat
+	# Keep only two numbers across the scene swap, never the old camera or
+	# room. This hand-off is consumed once and is not part of a save.
+	var camera := get_viewport().get_camera_3d()
+	if is_instance_valid(camera) and camera.has_method("get_zoom_factor"):
+		_retry_lens = Vector2(camera.fov, float(camera.call("get_zoom_factor")))
 	_enter_play_and_reload()
 
 ## Called by WorldRuntime right after it places the player in the district.
 func apply_pending_respawn(respawning_player: Node) -> void:
+	var retry := _respawn_battery >= 0.0 and respawning_player != null and float(respawning_player.get("hp")) > 0.0
+	# WorldRuntime places the body before this call, including ordinary travel.
+	if respawning_player is CharacterBody3D and respawning_player.is_inside_tree():
+		var camera := respawning_player.get_viewport().get_camera_3d()
+		if is_instance_valid(camera) and camera.has_method("settle_after_placement"):
+			camera.call("settle_after_placement", respawning_player, _retry_lens if retry else Vector2.ZERO)
 	# The scene being left still holds the dead player and rebuilds its district around it when game_started fires:
 	# that player took the respawn, then the reload put a fresh one in with full health and a full battery.
-	if _respawn_battery < 0.0 or respawning_player == null or float(respawning_player.get("hp")) <= 0.0:
+	if not retry:
 		return
 	var max_hp: float = respawning_player.stats.max_hp if ("stats" in respawning_player and respawning_player.stats) else 100.0
 	respawning_player.set("hp", max_hp * RESPAWN_HP_RATIO)
@@ -221,10 +237,17 @@ func apply_pending_respawn(respawning_player: Node) -> void:
 		respawning_player.call("_sync_battery_power")
 		EventBus.player_battery_changed.emit(float(respawning_player.battery) / maxf(0.001, float(respawning_player.battery_max)))
 	EventBus.player_health_changed.emit(RESPAWN_HP_RATIO)
-	_respawn_battery = -1.0
+	_clear_pending_respawn()
+
+func continue_slot(slot: int) -> bool:
+	if not SaveSystem.load_slot(slot):
+		return false
+	_clear_pending_respawn()
+	_enter_play_and_reload()
+	return true
 
 func continue_game() -> void:
-	_respawn_battery = -1.0
+	_clear_pending_respawn()
 	if not SaveSystem.load_all():
 		EventBus.inventory_notice.emit(LocalizationManager.t("NO_SAVE"))
 		return
@@ -294,6 +317,7 @@ func trigger_win() -> void:
 	EventBus.game_won.emit()
 
 func return_to_menu() -> void:
+	_clear_pending_respawn()
 	checkpoint_run()
 	get_tree().paused = false
 	var was_menu := current_state == GameState.MENU

@@ -2,10 +2,10 @@ extends Control
 ## Physical evidence and its transcription, without a wall of locked placeholders or empty voids.
 const CATALOG_PATH: String = "res://data/documents/documents_catalog.json"
 const DESK := "res://assets/textures/screens_v2/journal_paper.webp"
-const READER_SURFACE := UnslopThemeStyler.COAL
+const READER_SURFACE := ThemeProvider.COLOR_BG_DARK
 const READER_ACCENT := ThemeProvider.COLOR_AMBER
 const READER_HEADING := ThemeProvider.COLOR_AMBER_HI
-const READER_TEXT := UnslopThemeStyler.INK
+const READER_TEXT := ThemeProvider.COLOR_TEXT
 
 var embedded: bool = false
 var _catalog: Dictionary = {}
@@ -16,6 +16,8 @@ var _status: Label
 var _locked: Label
 var _reader_title: Label
 var _reader_text: RichTextLabel
+var _continuation: Control
+var _line_pitch := 0.0
 var _selected: String = ""
 
 
@@ -24,6 +26,8 @@ func _ready() -> void:
 	_build()
 	_load_catalog()
 	_refresh()
+	if not EventBus.game_started.is_connected(_refresh):
+		EventBus.game_started.connect(_refresh)
 	if not EventBus.document_unlocked.is_connected(_on_document_unlocked):
 		EventBus.document_unlocked.connect(_on_document_unlocked)
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
@@ -31,6 +35,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if EventBus != null and EventBus.game_started.is_connected(_refresh):
+		EventBus.game_started.disconnect(_refresh)
 	if EventBus != null and EventBus.document_unlocked.is_connected(_on_document_unlocked):
 		EventBus.document_unlocked.disconnect(_on_document_unlocked)
 	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
@@ -141,7 +147,7 @@ func _build() -> void:
 	paper.border_width_left = 3
 	paper.border_width_top = 1
 	paper.border_width_right = 1
-	paper.shadow_color = Color(UnslopThemeStyler.COAL, 0.76)
+	paper.shadow_color = Color(READER_SURFACE, 0.76)
 	paper.shadow_size = 8
 	paper.shadow_offset = Vector2(0, 4)
 	paper.border_width_bottom = 1
@@ -149,7 +155,7 @@ func _build() -> void:
 	paper.content_margin_left = 24.0
 	paper.content_margin_right = 24.0
 	paper.content_margin_top = 22.0
-	paper.content_margin_bottom = 27.0
+	paper.content_margin_bottom = 28.0
 	reading.add_theme_stylebox_override("panel", paper)
 	reading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reading.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -178,12 +184,23 @@ func _build() -> void:
 	_reader_text.scroll_active = true
 	_reader_text.scroll_following = false
 	_reader_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_reader_text.add_theme_constant_override("line_separation", 5)
+	_reader_text.add_theme_constant_override("line_separation", 4)
 	_reader_text.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	_reader_text.add_theme_font_size_override("normal_font_size", 20)
 	_reader_text.add_theme_color_override("default_color", READER_TEXT)
 	page.add_child(_reader_text)
 	_reader_text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_continuation = Control.new()
+	_continuation.name = &"ReaderContinuation"
+	_continuation.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_continuation.visible = false
+	page.add_child(_continuation)
+	_continuation.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_continuation.draw.connect(_draw_continuation)
+	var bar := _reader_text.get_v_scroll_bar()
+	bar.value_changed.connect(_sync_continuation)
+	bar.changed.connect(_sync_continuation)
+	_reader_text.finished.connect(_fit_reader, CONNECT_DEFERRED)
 	page.resized.connect(_fit_reader, CONNECT_DEFERRED)
 
 	if not embedded:
@@ -201,7 +218,43 @@ func _fit_reader() -> void:
 	if pitch > 0:
 		var available := _reader_text.get_parent_control().size.y
 		_reader_text.offset_bottom = -fmod(available, pitch)
-		_reader_text.get_v_scroll_bar().step = pitch
+		_line_pitch = pitch
+	_sync_continuation()
+
+
+## Static by design, including Reduce UI Motion. No timer, pulse or input
+## surface. Follow the native range even when a font or language reflows.
+func _sync_continuation(_value: float = 0.0) -> void:
+	if not is_instance_valid(_continuation) or not is_inside_tree():
+		return
+	var bar := _reader_text.get_v_scroll_bar()
+	# A final paragraph or different glyph metrics can leave a partial line.
+	# A fixed stride would strand the thumb just above the true bottom.
+	var end := bar.max_value - bar.page
+	var stride := _line_pitch if _line_pitch > 0.0 and is_zero_approx(fmod(end, _line_pitch)) else 0.0
+	if not is_equal_approx(bar.step, stride):
+		bar.step = stride
+	_continuation.visible = bar.page > 0.0 and end - bar.value > 0.5
+	if _continuation.visible:
+		_continuation.offset_top = _reader_text.offset_bottom - 12.0
+		_continuation.offset_bottom = _reader_text.offset_bottom + 16.0
+		_continuation.offset_right = -bar.size.x
+
+
+func _draw_continuation() -> void:
+	var width := _continuation.size.x
+	if width < 24.0:
+		return
+	# Only a light veil over the last line; the chevron sits in the paper margin.
+	var clear := Color(READER_SURFACE, 0.0)
+	var shade := Color(READER_SURFACE, 0.22)
+	_continuation.draw_polygon(PackedVector2Array([
+		Vector2.ZERO, Vector2(width, 0), Vector2(width, 12), Vector2(0, 12)
+	]), PackedColorArray([clear, clear, shade, shade]))
+	var x := width * 0.5
+	_continuation.draw_polyline(PackedVector2Array([
+		Vector2(x - 8, 18), Vector2(x, 23), Vector2(x + 8, 18)
+	]), READER_ACCENT, 2.0, true)
 
 
 func _refresh() -> void:
@@ -231,13 +284,16 @@ func _refresh() -> void:
 		_index_box.visible = found > 0
 	_status.text = LocalizationManager.tf("JOURNAL_FOUND", [found, Endings.get_total_documents()])
 	_locked.text = "%s · %d" % [LocalizationManager.t("SKILL_LOCKED"), maxi(Endings.get_total_documents() - found, 0)]
-	if _selected.is_empty():
+	# The cached Codex can survive a retry, a different slot or a new run.
+	if not _catalog.has(_selected) or not ProgressTracker.is_doc_unlocked(_selected):
 		_selected = first_unlocked
 	if not _selected.is_empty():
 		_open(_selected)
 	elif found == 0:
 		_reader_title.text = LocalizationManager.t("JOURNAL_TAB_DOCUMENTS")
 		_reader_text.text = LocalizationManager.t("TUT_JOURNAL")
+		_reader_text.scroll_to_line(0)
+		_sync_continuation()
 
 
 func _open(doc_id: String) -> void:
@@ -246,6 +302,7 @@ func _open(doc_id: String) -> void:
 	_reader_title.text = String(entry.get("title", ""))
 	_reader_text.text = String(entry.get("text", "")) + _related_line(entry.get("world_refs", []))
 	_reader_text.scroll_to_line(0)
+	_sync_continuation()
 	for child: Node in _list.get_children():
 		if child is Button:
 			ThemeProvider.style_control(child as Button, &"row", (child as Button).text == _reader_title.text)

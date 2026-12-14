@@ -19,11 +19,12 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
 
-func toggle() -> void:
+func toggle(notify: bool = true) -> void:
 	active = not active
 	visible = active
 	EventBus.hud_visibility_changed.emit(not active)
-	EventBus.inventory_notice.emit(LocalizationManager.t("PHOTO_MODE_ON" if active else "PHOTO_MODE_OFF"))
+	if notify:
+		EventBus.inventory_notice.emit(LocalizationManager.t("PHOTO_MODE_ON" if active else "PHOTO_MODE_OFF"))
 	if active:
 		_snapshot_env()
 		_apply_filter()

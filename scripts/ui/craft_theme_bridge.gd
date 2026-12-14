@@ -171,27 +171,31 @@ static func build(quiet_actions: bool = false) -> Theme:
 	var btn_hov := _flat(Color(iron_dark, 0.92), sodium, 3, 0, 0, 1, 1, 18.0, 10.0)
 	var btn_prs := _flat(Color(deep, 0.96), ThemeProvider.COLOR_AMBER, 3, 0, 0, 1, 1, 18.0, 10.0)
 	var btn_dis := _flat(Color(plate, 0.34), Color(iron, 0.38), 1, 0, 0, 1, 1, 18.0, 10.0)
-	var btn_foc := _flat(Color(iron_dark, 0.32), sodium, 3, 0, 0, 0, 1, 18.0, 10.0)
+	# Focus is drawn over the current state. Never paint over the press or
+	# turn a checked/selected control back into a normal one.
+	var btn_foc := _flat(Color(ThemeProvider.COLOR_BG_DARK, 0.0), ThemeProvider.COLOR_AMBER_HI, 2, 1, 1, 1, 1, 0.0, 0.0)
+	btn_foc.draw_center = false
 
 	theme.set_type_variation(&"PrimaryAction", &"Button")
-	var pri_norm := _flat(Color(iron_dark, 0.92), sodium, 3, 0, 0, 1, 1, 20.0, 11.0)
-	var pri_hov := _flat(Color(ThemeProvider.COLOR_BG_PANEL2, 0.96), AntiSlopThemeDirector.COL_SODIUM_HOT, 4, 0, 0, 1, 1, 20.0, 11.0)
+	var pri_norm := _flat(Color(ThemeProvider.COLOR_IRON, 0.92), sodium, 3, 0, 0, 1, 1, 18.0, 10.0)
+	var pri_hov := _flat(Color(ThemeProvider.COLOR_BG_PANEL2, 0.96), ThemeProvider.COLOR_AMBER_HI, 4, 0, 0, 1, 1, 18.0, 10.0)
 	theme.set_stylebox(&"normal", &"PrimaryAction", pri_norm)
 	theme.set_stylebox(&"hover", &"PrimaryAction", pri_hov)
 	theme.set_stylebox(&"pressed", &"PrimaryAction", btn_prs)
 	theme.set_stylebox(&"hover_pressed", &"PrimaryAction", btn_prs)
-	theme.set_stylebox(&"focus", &"PrimaryAction", pri_hov)
+	theme.set_stylebox(&"focus", &"PrimaryAction", btn_foc)
+	theme.set_stylebox(&"disabled", &"PrimaryAction", btn_dis)
 
 	# Editorial borderless text-only variation (Main Menu & Pause navigation).
 	theme.set_type_variation(&"EditorialLink", &"Button")
-	var ed_norm := _flat(Color(deep, 0.0), Color(deep, 0.0), 0, 0, 0, 0, 0, 14.0, 9.0)
-	var ed_hov := _flat(Color(iron_dark, 0.52), sodium, 3, 0, 0, 0, 0, 14.0, 9.0)
-	var ed_prs := _flat(Color(deep, 0.68), ThemeProvider.COLOR_AMBER, 3, 0, 0, 0, 0, 14.0, 9.0)
+	var ed_norm := _flat(Color(deep, 0.0), Color(deep, 0.0), 0, 0, 0, 0, 0, 14.0, 10.0)
+	var ed_hov := _flat(Color(iron_dark, 0.52), sodium, 3, 0, 0, 0, 0, 14.0, 10.0)
+	var ed_prs := _flat(Color(deep, 0.68), ThemeProvider.COLOR_AMBER, 3, 0, 0, 0, 0, 14.0, 10.0)
 	theme.set_stylebox(&"normal", &"EditorialLink", ed_norm)
 	theme.set_stylebox(&"hover", &"EditorialLink", ed_hov)
 	theme.set_stylebox(&"pressed", &"EditorialLink", ed_prs)
 	theme.set_stylebox(&"hover_pressed", &"EditorialLink", ed_prs)
-	theme.set_stylebox(&"focus", &"EditorialLink", ed_hov)
+	theme.set_stylebox(&"focus", &"EditorialLink", btn_foc)
 	theme.set_stylebox(&"disabled", &"EditorialLink", ed_norm)
 
 	# Resting Shop tabs, purchase actions, Restore and Close inherit this
@@ -210,6 +214,7 @@ static func build(quiet_actions: bool = false) -> Theme:
 	theme.set_color(&"font_focus_color", &"Button", AntiSlopThemeDirector.COL_SODIUM_HOT)
 	theme.set_color(&"font_pressed_color", &"Button", ThemeProvider.COLOR_AMBER)
 	theme.set_color(&"font_disabled_color", &"Button", ThemeProvider.COLOR_TEXT_DIM)
+	theme.set_color(&"font_hover_pressed_color", &"Button", ThemeProvider.COLOR_AMBER_HI)
 
 	# CheckBox: zero box wrapper.
 	var cb_empty := StyleBoxEmpty.new()
@@ -217,8 +222,11 @@ static func build(quiet_actions: bool = false) -> Theme:
 	cb_empty.content_margin_right = 4.0
 	cb_empty.content_margin_top = 4.0
 	cb_empty.content_margin_bottom = 4.0
-	for st: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled", &"focus"]:
+	for st: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled"]:
 		theme.set_stylebox(st, &"CheckBox", cb_empty)
+	theme.set_stylebox(&"focus", &"CheckBox", btn_foc)
+	theme.set_color(&"font_focus_color", &"CheckBox", ThemeProvider.COLOR_AMBER_HI)
+	theme.set_color(&"font_hover_pressed_color", &"CheckBox", ThemeProvider.COLOR_AMBER_HI)
 	theme.set_color(&"font_color", &"CheckBox", ThemeProvider.COLOR_TEXT_LIGHT)
 	theme.set_color(&"font_pressed_color", &"CheckBox", sodium)
 	theme.set_color(&"font_hover_color", &"CheckBox", sodium)
@@ -231,8 +239,12 @@ static func build(quiet_actions: bool = false) -> Theme:
 	theme.set_stylebox(&"hover", &"OptionButton", opt_hov)
 	theme.set_stylebox(&"pressed", &"OptionButton", opt_hov)
 	theme.set_stylebox(&"hover_pressed", &"OptionButton", opt_hov)
-	theme.set_stylebox(&"disabled", &"OptionButton", btn_dis)
-	theme.set_stylebox(&"focus", &"OptionButton", opt_hov)
+	theme.set_stylebox(&"disabled", &"OptionButton", _flat(Color(ThemeProvider.COLOR_BG_DARK, 0.48), ThemeProvider.COLOR_BORDER, 0, 0, 0, 1, 1, 12.0, 8.0))
+	theme.set_stylebox(&"focus", &"OptionButton", btn_foc)
+	theme.set_color(&"font_disabled_color", &"OptionButton", ThemeProvider.COLOR_TEXT_DIM)
+	theme.set_color(&"font_focus_color", &"OptionButton", ThemeProvider.COLOR_AMBER_HI)
+	theme.set_color(&"font_hover_color", &"OptionButton", ThemeProvider.COLOR_AMBER_HI)
+	theme.set_color(&"font_hover_pressed_color", &"OptionButton", ThemeProvider.COLOR_AMBER)
 
 	# Borderless typographic underline TabContainer / TabBar.
 	var tab_sel := _flat(Color(ThemeProvider.COLOR_BG_PANEL2, 0.42), sodium, 0, 0, 0, 2, 0, 14.0, 16.0)
@@ -248,6 +260,7 @@ static func build(quiet_actions: bool = false) -> Theme:
 		theme.set_color(&"font_selected_color", ttype, sodium)
 		theme.set_color(&"font_unselected_color", ttype, ThemeProvider.COLOR_TEXT_DIM)
 		theme.set_color(&"font_hovered_color", ttype, ThemeProvider.COLOR_TEXT_LIGHT)
+		theme.set_color(&"font_disabled_color", ttype, ThemeProvider.COLOR_TEXT_DIM)
 	theme.set_stylebox(&"panel", &"TabContainer", tab_panel)
 
 	# Keep the rails in the same glass/brass family on hover, focus and drag.

@@ -49,14 +49,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_released(&"quick_wheel") and _open:
 		close(true)
 	elif _open and event is InputEventMouseMotion:
-		_drag += (event as InputEventMouseMotion).relative
+		_drag_by((event as InputEventMouseMotion).relative)
 
 func _input(event: InputEvent) -> void:
 	if _open and event.is_action_pressed(&"ui_cancel"):
 		close(false)
 		get_viewport().set_input_as_handled()
 	elif _open and event is InputEventScreenDrag:
-		_drag += (event as InputEventScreenDrag).relative
+		_drag_by((event as InputEventScreenDrag).relative)
 
 func open() -> void:
 	if _open or not GameManager.is_playing() or UIManager.is_hud_blocked() or get_tree().paused:
@@ -76,24 +76,27 @@ func close(select: bool) -> void:
 	if not _open:
 		return
 	_open = false
-	get_tree().paused = _paused_before or GameManager.is_paused() or UIManager.is_hud_blocked()
+	# A blocking sheet hides the HUD; only Pause inherits our pause lease.
+	get_tree().paused = _paused_before or GameManager.is_paused()
 	visible = false
 	if select and _highlight >= 0:
 		var hud: Node = get_parent()
 		if is_instance_valid(hud) and hud.has_method("_use_quick_slot"):
 			hud.call("_use_quick_slot", _highlight)
 
-func _process(_delta: float) -> void:
-	if not _open:
-		return
+## A drag and release can arrive before the next draw, especially on touch.
+func _drag_by(motion: Vector2) -> void:
+	_drag += motion
+	var next := -1
 	if _drag.length() > DEADZONE:
 		var angle: float = _drag.angle()
 		var slice: float = TAU / SLOT_COUNT
 		# -90° сдвиг: слот 0 сверху, дальше по часовой.
 		var a: float = fposmod(angle + PI * 0.5 + slice * 0.5, TAU)
-		_highlight = int(a / slice)
-	else:
-		_highlight = -1
+		next = int(a / slice) % SLOT_COUNT
+	if next == _highlight:
+		return
+	_highlight = next
 	for i: int in _icons.get_child_count():
 		(_icons.get_child(i) as Control).modulate.a = 1.0 if i == _highlight else 0.65
 	queue_redraw()
@@ -107,6 +110,7 @@ func _rebuild_icons() -> void:
 		var root := Control.new()
 		root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.position = _center + Vector2.from_angle(angle) * (RADIUS * 0.62) - Vector2(20, 20)
+		root.modulate.a = 0.65
 		_icons.add_child(root)
 		if StringName(bound[i]) != &"":
 			preload("res://scripts/ui/item_icons.gd").draw_icon(root, StringName(bound[i]), 40.0)
@@ -125,6 +129,8 @@ func _draw() -> void:
 		draw_line(_center, p0, col, 1.5)
 		draw_line(_center, p1, col, 1.5)
 		draw_arc(_center, RADIUS, mid - slice * 0.5, mid + slice * 0.5, 12, col, 2.0)
+		if i == _highlight:
+			draw_arc(_center, RADIUS - 6.0, mid - slice * 0.42, mid + slice * 0.42, 12, ThemeProvider.COLOR_AMBER_HI, 2.0)
 		var icon_pos: Vector2 = _center + Vector2(cos(mid), sin(mid)) * (RADIUS * 0.62)
 		if _chrome != null:
 			draw_texture_rect(_chrome, Rect2(icon_pos - Vector2(32, 32), Vector2(64, 64)), false,

@@ -71,7 +71,7 @@ func _ready() -> void:
 	_quest_hud.visible = false
 	_subtitles = _mk_overlay("res://scripts/ui/subtitle_manager.gd", "Subtitles")
 	EventBus.game_state_changed.connect(_on_game_state)
-	EventBus.game_started.connect(func() -> void: close(&"main_menu"))
+	EventBus.game_started.connect(_on_game_started)
 	Routes.route_changed.connect(func(_path: String) -> void: close(&"main_menu"))
 	_on_game_state(GameManager.current_state)
 
@@ -464,9 +464,17 @@ func restore_hud() -> void:
 	if not is_hud_blocked() and not _photo.active and not bool(SettingsManager.get_setting("trailer_mode", false)):
 		_set_hud(true)
 
+func _on_game_started() -> void:
+	if is_instance_valid(_photo) and _photo.active:
+		_photo.toggle(false)
+	close(&"main_menu")
+
 func _on_game_state(state: int) -> void:
 	if not is_inside_tree():
 		return
+	if state in [GameManager.GameState.MENU, GameManager.GameState.DEAD, GameManager.GameState.WIN]:
+		if is_instance_valid(_photo) and _photo.active:
+			_photo.toggle(false)
 	# Игровые накладки (трекер квестов) видны только в игре:
 	# в меню и на экранах смерти/победы они висели поверх кнопок.
 	# The weather overlay owns its own visibility (game state AND graphics tier), so it is not driven here.

@@ -32,6 +32,18 @@ const FULL_BODY_FONT: String = "res://assets/fonts/RobotoCondensed-Full-VF.ttf"
 ## The owner reserves Bebas for the menu wordmark; controls use bundled medium Roboto.
 const HEADING_EMBOLDEN: float = 0.35
 
+## Snap responsive sizes to the same steps as the authored scenes.
+const SIZE_LADDER := [8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 30, 32, 36, 44, 64]
+
+static func size_step(px: float) -> int:
+	var best: int = SIZE_LADDER[0]
+	for candidate: int in SIZE_LADDER:
+		if absf(candidate - px) > absf(best - px):
+			break
+		best = candidate
+	return best
+
+
 static func _bold(base: Font) -> Font:
 	var f := FontVariation.new()
 	f.base_font = base

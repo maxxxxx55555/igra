@@ -91,7 +91,7 @@ func _build() -> void:
 	var b := Button.new()
 	b.custom_minimum_size.y = 48.0
 	b.text = LocalizationManager.t("Back")
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
 	b.pressed.connect(func() -> void:
 		# From the main menu this screen is the scene itself: Back returns to the menu. As a pause overlay it just closes.
 		if not is_inside_tree():
@@ -105,6 +105,7 @@ func _build() -> void:
 ## A tab whose rows scroll: the Controls and Accessibility tabs outgrow the panel with their rows, and sooner in a long language.
 func _scroll_tab(tabs: TabContainer, tab_name: String) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
 	scroll.name = tab_name
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	tabs.add_child(scroll)
@@ -366,7 +367,7 @@ func _build_store_tab(parent: VBoxContainer) -> void:
 	restore.name = "RestorePurchases"
 	restore.text = LocalizationManager.t("SETTINGS_RESTORE")
 	restore.custom_minimum_size = Vector2(0, 48)
-	restore.focus_mode = Control.FOCUS_NONE
+	restore.focus_mode = Control.FOCUS_ALL
 	restore.pressed.connect(func() -> void:
 		UISFX.click()
 		BillingService.restore_purchases()
@@ -377,7 +378,7 @@ func _build_store_tab(parent: VBoxContainer) -> void:
 	privacy.name = "AdPrivacy"
 	privacy.text = LocalizationManager.t("SETTINGS_AD_PRIVACY")
 	privacy.custom_minimum_size = Vector2(0, 48)
-	privacy.focus_mode = Control.FOCUS_NONE
+	privacy.focus_mode = Control.FOCUS_ALL
 	privacy.pressed.connect(func() -> void:
 		UISFX.click()
 		MapBonuses.open_privacy_options()

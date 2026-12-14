@@ -25,7 +25,7 @@
     "audio_refs_updated_files": 0,
     "textures_total": 684,
     "textures_failed": 0,
-    "total_media_mb": 33.22
+    "total_media_mb": 33.28
   },
   "audio": [
     {
@@ -82,17 +82,17 @@
     {
       "file": "assets/audio/ambience/district_details/hospital_elevator_distant.ogg",
       "type": "music",
-      "before_kb": 105.5,
-      "after_kb": 105.5,
+      "before_kb": 117.0,
+      "after_kb": 117.0,
       "metrics": {
         "ok": true,
-        "lufs": -19.9,
-        "true_peak_dbtp": -6.2,
-        "sample_peak_dbfs": -6.2,
-        "dc_offset": 1e-05,
-        "seam_delta": 0.0008
+        "lufs": -20.7,
+        "true_peak_dbtp": -6.7,
+        "sample_peak_dbfs": -6.71,
+        "dc_offset": 1.4e-05,
+        "seam_delta": 0.0035
       },
-      "sha256": "08dabb6d3cac32888108cf1b5e6644b054003dbd3748517242a2785230dedb36",
+      "sha256": "d7e27a483b47cbc769eaa5a44a7cb23e8cd953c3c3e6fe16e6ecb8ce3407456d",
       "pass": true,
       "errors": []
     },
@@ -252,17 +252,17 @@
     {
       "file": "assets/audio/ambience/district_details/police_boots_concrete.ogg",
       "type": "music",
-      "before_kb": 107.1,
-      "after_kb": 107.1,
+      "before_kb": 118.0,
+      "after_kb": 118.0,
       "metrics": {
         "ok": true,
-        "lufs": -19.9,
-        "true_peak_dbtp": -6.7,
-        "sample_peak_dbfs": -6.73,
-        "dc_offset": 2.6e-05,
-        "seam_delta": 0.001
+        "lufs": -20.5,
+        "true_peak_dbtp": -7.5,
+        "sample_peak_dbfs": -7.45,
+        "dc_offset": 3.1e-05,
+        "seam_delta": 0.0012
       },
-      "sha256": "861e068370e51fa374c84de37cc105a009f59171c7cd3abd129c3e94cadb0876",
+      "sha256": "fec9491211f0b3591ef8c5ca305540f9937ca49d2379ffc8a1f31baca93ad7ad",
       "pass": true,
       "errors": []
     },
@@ -439,17 +439,17 @@
     {
       "file": "assets/audio/ambience/district_details/school_locker_slam.ogg",
       "type": "music",
-      "before_kb": 105.8,
-      "after_kb": 105.8,
+      "before_kb": 115.4,
+      "after_kb": 115.4,
       "metrics": {
         "ok": true,
-        "lufs": -19.9,
-        "true_peak_dbtp": -6.6,
-        "sample_peak_dbfs": -6.64,
-        "dc_offset": 0.0,
-        "seam_delta": 0.0019
+        "lufs": -20.8,
+        "true_peak_dbtp": -7.5,
+        "sample_peak_dbfs": -7.53,
+        "dc_offset": 8e-06,
+        "seam_delta": 0.0021
       },
-      "sha256": "2587c80f52ac82f4c2bc4a9a8968605bf3115385c0c7c39d3fa2d84a3f1ff5fa",
+      "sha256": "eacceedd9c403aae3253db2557842f419fac0d0f2a12df97645eda8e6f8ce106",
       "pass": true,
       "errors": []
     },
@@ -473,17 +473,17 @@
     {
       "file": "assets/audio/ambience/district_details/suburbs_porch_creak.ogg",
       "type": "music",
-      "before_kb": 102.4,
-      "after_kb": 102.4,
+      "before_kb": 112.5,
+      "after_kb": 112.5,
       "metrics": {
         "ok": true,
-        "lufs": -19.9,
-        "true_peak_dbtp": -5.8,
-        "sample_peak_dbfs": -5.82,
-        "dc_offset": 4.4e-05,
-        "seam_delta": 0.0056
+        "lufs": -20.6,
+        "true_peak_dbtp": -6.3,
+        "sample_peak_dbfs": -6.27,
+        "dc_offset": 3.8e-05,
+        "seam_delta": 0.0094
       },
-      "sha256": "4705107642aef6bd6f02ee66a77ad36bb15ad19076b9ee4af8a1281bd7fd7c03",
+      "sha256": "0d399e43152594c1b53cabb820690904b8cb7dd77fdfcff3e05eb38044b8dee8",
       "pass": true,
       "errors": []
     },
@@ -507,17 +507,17 @@
     {
       "file": "assets/audio/ambience/district_details/warehouses_cargo_impact.ogg",
       "type": "music",
-      "before_kb": 105.8,
-      "after_kb": 105.8,
+      "before_kb": 117.4,
+      "after_kb": 117.4,
       "metrics": {
         "ok": true,
-        "lufs": -19.8,
-        "true_peak_dbtp": -5.6,
-        "sample_peak_dbfs": -5.63,
-        "dc_offset": 1.7e-05,
-        "seam_delta": 0.0026
+        "lufs": -20.6,
+        "true_peak_dbtp": -6.5,
+        "sample_peak_dbfs": -6.46,
+        "dc_offset": 2.2e-05,
+        "seam_delta": 0.0063
       },
-      "sha256": "3f4f06a65dd12da08c63b9e27a57386b39af01976a9b2465583f3d52a5845396",
+      "sha256": "277360dbb0fcefbd135d38467318535b825fbbb97d2eb793c9804a44888820ad",
       "pass": true,
       "errors": []
     },
@@ -541,17 +541,17 @@
     {
       "file": "assets/audio/ambience/district_details/warehouses_forklift_distant.ogg",
       "type": "music",
-      "before_kb": 117.9,
-      "after_kb": 117.9,
+      "before_kb": 128.6,
+      "after_kb": 128.6,
       "metrics": {
         "ok": true,
-        "lufs": -20.1,
-        "true_peak_dbtp": -6.1,
-        "sample_peak_dbfs": -6.14,
-        "dc_offset": 1.6e-05,
-        "seam_delta": 0.0046
+        "lufs": -20.8,
+        "true_peak_dbtp": -5.4,
+        "sample_peak_dbfs": -5.37,
+        "dc_offset": 6e-06,
+        "seam_delta": 0.0066
       },
-      "sha256": "29b1674451d9ad50eaadeda1af6081e0149cb3ce7061b3fa9b7e8888dbc5c505",
+      "sha256": "c6538dcdbb949b4f3fc6e8773b97d02abd23e293ae94c522df025653b6bb73ef",
       "pass": true,
       "errors": []
     },

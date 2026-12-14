@@ -34,7 +34,8 @@ void fragment() {
 	float water = 1.0 - smoothstep(0.355, 0.485, bank);
 	float damp = 1.0 - smoothstep(0.40, 0.69, bank);
 	float wick = max(0.0, damp - water);
-	NORMAL = film_normal(NORMAL, v_world.xz, water, footprint, TIME, mat3(VIEW_MATRIX));
+	float glint;
+	NORMAL = film_normal(NORMAL, v_world.xz, water, footprint, TIME, mat3(VIEW_MATRIX), glint);
 	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fresnel = rim * rim * rim * rim;
 	vec3 reflected = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
@@ -45,13 +46,13 @@ void fragment() {
 		vec3 miss = reflected - lamp;
 		float across = lamp.x * reflected.z - lamp.z * reflected.x;
 		float error = 3.0 * across * across + 0.22 * miss.y * miss.y + 0.08 * dot(miss.xz, miss.xz);
-		float glint = 1.0 - smoothstep(0.0004, 0.038, error);
-		sky += vec3(0.87, 0.43, 0.11) * (glint * glint * sodium_power * v_lamp.w * (0.42 + 0.58 * fresnel));
+		float trail = 1.0 - smoothstep(0.0004, 0.038, error);
+		sky += vec3(0.87, 0.43, 0.11) * (trail * trail * sodium_power * v_lamp.w * (0.42 + 0.58 * fresnel));
 	}
-	ALBEDO = vec3(0.030, 0.036, 0.044) * (1.0 - 0.70 * wick);
-	EMISSION = sky * water + water_sheen(v_world.xz, water, fresnel, footprint, TIME);
+	ALBEDO = vec3(0.030, 0.036, 0.044) * (1.0 - 0.48 * wick);
+	EMISSION = sky * water + water_sheen(v_world.xz, water, fresnel, footprint, TIME, glint);
 	ROUGHNESS = mix(0.56, 0.036, water);
 	SPECULAR = mix(0.19, 0.94, water);
 	METALLIC = mix(0.0, 0.14, water);
-	ALPHA = 0.74 * damp + 0.15 * water;
+	ALPHA = film_opacity(water, damp, fresnel);
 }

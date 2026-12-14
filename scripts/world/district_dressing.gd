@@ -4,6 +4,7 @@ extends Node3D
 ## the trees and benches of street_props.gd: no collision and no navigation, a seeded stream of its own so no other placement moves. Everything of one kind is one
 ## MultiMesh, so the whole is about thirteen draw calls.
 
+const _Ground := preload("res://scripts/world/physics_props.gd").Ground
 const _BIN := preload("res://assets/mesh/mesh_trash_can.res")
 const _HYDRANT := preload("res://assets/mesh/mesh_hydrant.res")
 const _BENCH := preload("res://assets/mesh/mesh_bench.res")
@@ -92,6 +93,14 @@ func build(district_id: StringName, sb: Node) -> void:
 	_inner = _grid * 0.5 - sb.road_width * 0.5 - sb.sidewalk_width
 	_walk = _grid * 0.5 - sb.road_width * 0.5 - sb.sidewalk_width * 0.5
 	_clear = _keep_clear()
+	# The underlying opaque road has its own standing-water mask. Keep
+	# it damp rather than flattening the normals beneath transparent film.
+	var road := sb.get_node_or_null("RoadMM") as MultiMeshInstance3D
+	if road != null and road.multimesh != null and road.multimesh.mesh != null:
+		var asphalt := road.multimesh.mesh.surface_get_material(0) as ShaderMaterial
+		if asphalt != null:
+			asphalt.set_shader_parameter(&"wetness", 0.08)
+			asphalt.set_shader_parameter(&"puddle_roughness", 0.30)
 	var litter: Array[Transform3D] = []
 	var litter_colors: Array[Color] = []
 	var puddles: Array[Transform3D] = []
@@ -147,9 +156,6 @@ func build(district_id: StringName, sb: Node) -> void:
 	var story: Dictionary = _STORY.place(district_id, _STORY.hiding_spots(get_tree()), _clear, _grid)
 	var story_from: Dictionary = {"Crates": crates.size(), "Barrels": barrels.size(), "Bins": bins.size(), "Litter": litter.size()}
 	crates.append_array(story["crates"] as Array[Transform3D])
-	barrels.append_array(story["barrels"] as Array[Transform3D])
-	barrel_colors.append_array(story["barrel_colors"] as Array[Color])
-	bins.append_array(story["bins"] as Array[Transform3D])
 	# Story placements were sized for a thin box. Fit them to the rubble mesh.
 	for placement: Transform3D in story["litter"]:
 		var size: Vector3 = placement.basis.get_scale()
@@ -160,13 +166,41 @@ func build(district_id: StringName, sb: Node) -> void:
 	litter_colors.append_array(story["litter_colors"] as Array[Color])
 	var none: Array[Color] = []
 	_batch("Litter", _DEBRIS, litter, litter_colors, _plain(Color.WHITE, 0.90, 0.05, true, "cracked_concrete"), false)
+	_batch("Crates", _CRATE, crates, none, _plain(CRATE_COLOR, 0.9, 0.0, false, "plywood"), false)
+	# Resolve whole batches after generation: re-spacing one bin must
+	# never shift the seeded wells, relays, story hooks or puddles.
+	var hydrants := _hydrant_spots(sb)
+	var interactions := _clear.duplicate()
+	_add_manholes()
+	var kept := 0
+	for patch in puddles:
+		patch.origin = get_parent().ground.on_asphalt(patch)
+		if patch.origin != Vector3.INF:
+			puddles[kept] = patch
+			kept += 1
+	puddles.resize(kept)
 	var puddle_mat := ShaderMaterial.new()
 	puddle_mat.shader = _PUDDLE_DECAL
 	_batch("Puddles", _patch(), puddles, none, puddle_mat, false)
-	_batch("Crates", _CRATE, crates, none, _plain(CRATE_COLOR, 0.9, 0.0, false, "plywood"), false)
+	_add_production_props(sb)
+	_add_setpieces()
+	_add_rest_spot()
+	_fit_furniture(hydrants, _HYDRANT, none)
+	var story_barrels: Array[Transform3D] = story["barrels"]
+	var story_bins: Array[Transform3D] = story["bins"]
+	var story_colors: Array[Color] = story["barrel_colors"]
+	_fit_furniture(story_barrels, _BARREL, story_colors, _Ground.Site.STORY)
+	_fit_furniture(story_bins, _BIN, none, _Ground.Site.STORY)
+	_fit_furniture(bins, _BIN, none)
+	_fit_furniture(barrels, _BARREL, barrel_colors, _Ground.Site.YARD)
+	story_from["Barrels"] = barrels.size()
+	story_from["Bins"] = bins.size()
+	barrels.append_array(story_barrels)
+	barrel_colors.append_array(story_colors)
+	bins.append_array(story_bins)
 	_batch("Barrels", _BARREL, barrels, barrel_colors, _plain(Color.WHITE, 0.75, 0.35, true, "rusted_metal"), false)
 	_batch("Bins", _BIN, bins, none, _plain(Color(0.20, 0.22, 0.25), 0.6, 0.5, false, "rusted_metal"), false)
-	_batch("Hydrants", _HYDRANT, _hydrant_spots(sb), none, _plain(Color(0.34, 0.27, 0.13), 0.55, 0.4, false, "rusted_metal"), false)
+	_batch("Hydrants", _HYDRANT, hydrants, none, _plain(Color(0.34, 0.27, 0.13), 0.55, 0.4, false, "rusted_metal"), false)
 	_pool_mat = ShaderMaterial.new()
 	_pool_mat.shader = preload("res://shaders/overhaul/landmark_halo.gdshader")
 	_pool_mat.set_shader_parameter("tint", BRASS)
@@ -187,12 +221,8 @@ func build(district_id: StringName, sb: Node) -> void:
 	var urban: Node3D = _URBAN.new()
 	urban.name = "UrbanSetDressing"
 	add_child(urban)
-	urban.call("build", district_id, sb, _clear, _grid, _inner)
+	urban.call("build", district_id, sb, interactions, _grid, _inner)
 	_add_landmark()
-	_add_rest_spot()
-	_add_manholes()
-	_add_production_props(sb)
-	_add_setpieces()
 	_compact_static_dressing()
 	_apply_stage(PowerGrid.get_stage(_district_id))
 	_apply_graphics_tier(int(SettingsManager.get_setting("graphics_tier", 2)))
@@ -291,6 +321,23 @@ func _lamp_pools() -> Array[Transform3D]:
 		var at: Vector3 = pole + (best - pole).normalized() * POOL_TOWARD_BLOCK_M
 		out.append(Transform3D(Basis().scaled(Vector3(POOL_M, 1.0, POOL_M)), Vector3(at.x, POOL_Y, at.z)))
 	return out
+
+func _fit_furniture(poses: Array[Transform3D], mesh: Mesh, colors: Array[Color], site := _Ground.Site.WALK) -> void:
+	var ground := (get_parent() as CityStreetProps).ground
+	var shape := mesh.get_aabb()
+	var kept := 0
+	for i in poses.size():
+		var pose := poses[i]
+		pose.origin = ground.furnish(pose.origin, pose * shape, _clear, site)
+		if pose.origin == Vector3.INF:
+			continue
+		poses[kept] = pose
+		if not colors.is_empty():
+			colors[kept] = colors[i]
+		kept += 1
+	poses.resize(kept)
+	if not colors.is_empty():
+		colors.resize(kept)
 
 ## Hydrants stand on the corners of a few crossings.
 func _hydrant_spots(sb: Node) -> Array[Transform3D]:
@@ -533,6 +580,14 @@ const _Parts := preload("res://scripts/art/part_mesh.gd")
 func _add_rest_spot() -> void:
 	var switch_node := get_node_or_null("../../PowerSwitch") as Node3D
 	var at: Vector3 = (switch_node.position if switch_node != null else Vector3(8.0, 0.0, 8.0)) + REST_FROM_SWITCH
+	var pivot := at - REST_FROM_SWITCH
+	var half := _BENCH.get_aabb().size * 0.5
+	var radius := Vector2(half.x, half.z).length()
+	var bounds := AABB(at, Vector3.ZERO).grow(radius)
+	bounds = bounds.merge(AABB(at + Vector3(-1.50, 0.0, 0.0), Vector3(0.40, 0.2, 0.40)))
+	at = get_parent().ground.furnish(at, bounds, _clear, _Ground.Site.YARD)
+	if at == Vector3.INF:
+		return
 	var bench := MeshInstance3D.new()
 	bench.name = "RestBench"
 	bench.mesh = _BENCH
@@ -541,7 +596,7 @@ func _add_rest_spot() -> void:
 	add_child(bench)
 	bench.position = Vector3(at.x, get_parent().ground.height(at) - _BENCH.get_aabb().position.y, at.z)
 	get_parent().ground.avoid(at, 1.6)
-	bench.rotation.y = atan2(8.0 - at.x, 8.0 - at.z)  # the seat of the bench faces +Z: toward the power switch
+	bench.rotation.y = atan2(pivot.x - at.x, pivot.z - at.z)
 	var lantern := Node3D.new()
 	lantern.name = "RestLantern"
 	lantern.position = Vector3(at.x - 1.3, 0.0, at.z + 0.2)

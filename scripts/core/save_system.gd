@@ -904,7 +904,7 @@ func _get_slot_path(slot: int) -> String:
 
 func get_slot_info(slot: int) -> Dictionary:
 	var data := _read_validated(_get_slot_path(slot))
-	if data.is_empty():
+	if data.is_empty() or int(data.get("slot_id", -1)) != slot:
 		return {"exists": false}
 	var progress = data.get("progress", {})
 
@@ -912,9 +912,7 @@ func get_slot_info(slot: int) -> Dictionary:
 	# because save_slot() never writes a "current_scene" key at all, and
 	# "modified" was hardcoded 0.0 instead of the "timestamp" field that IS
 	# saved. "district" is what's actually saved and closest to "level"
-	# for this project. Note: this slot API only feeds save_slots_ui.gd/
-	# save_slot_entry.gd, both archived/unreachable per KNOWN_ISSUES.md -
-	# fixed anyway since it's cheap, but not currently player-visible.
+	# for this project. The live Saves card uses the same slot ID check as load_slot.
 	return {
 		"exists": true,
 		"level": data.get("district", "") if data.get("district", "") != "" else 1,

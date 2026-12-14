@@ -103,7 +103,7 @@ static func fit(screen: Control, column: VBoxContainer) -> void:
 	if subtitle != null:
 		subtitle.text = LocalizationManager.t("MUT_D11")
 		subtitle.visible = subtitle.text != LocalizationManager.t("GAME_TITLE")
-		subtitle.add_theme_font_size_override("font_size", ceili(19.0 * scale * text_scale))
+		subtitle.add_theme_font_size_override("font_size", ThemeProvider.size_step(19.0 * scale * text_scale))
 		var hairline := column.get_node("MenuTitleRule/Hairline") as ColorRect
 		hairline.custom_minimum_size.x = 46.0 if subtitle.visible else 140.0
 
@@ -114,33 +114,33 @@ static func fit(screen: Control, column: VBoxContainer) -> void:
 			if button.visible and not first_action_styled:
 				CraftThemeBridge.prepare_editorial(button, true)
 				button.custom_minimum_size.y = maxf(52.0, 56.0 * scale)
-				button.add_theme_font_size_override("font_size", ceili(25.0 * scale * text_scale))
+				button.add_theme_font_size_override("font_size", ThemeProvider.size_step(25.0 * scale * text_scale))
 				button.add_theme_font_override("font", ThemeProvider.heading_font())
 				first_action_styled = true
 			else:
 				CraftThemeBridge.prepare_editorial(button, false)
 				button.custom_minimum_size.y = maxf(48.0, 48.0 * scale)
-				button.add_theme_font_size_override("font_size", ceili(21.0 * scale * text_scale))
+				button.add_theme_font_size_override("font_size", ThemeProvider.size_step(21.0 * scale * text_scale))
 		elif child is Label:
 			var label := child as Label
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			label.custom_minimum_size.x = 0.0
 			if child.name == "Title":
-				label.add_theme_font_size_override("font_size", ceili(64.0 * scale * text_scale))
+				label.add_theme_font_size_override("font_size", ThemeProvider.size_step(64.0 * scale * text_scale))
 				label.custom_minimum_size.y = 84.0 * scale
 			else:
-				label.add_theme_font_size_override("font_size", ceili(16.0 * scale * text_scale))
+				label.add_theme_font_size_override("font_size", ThemeProvider.size_step(16.0 * scale * text_scale))
 
 	var daily := column.get_node_or_null("DailyCard") as VBoxContainer
 	if daily != null:
-		daily.add_theme_constant_override("separation", ceili(3.0 * scale))
+		daily.add_theme_constant_override("separation", 4)
 		for child: Node in daily.get_children():
 			if child is Label:
 				var label := child as Label
 				label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 				label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				label.add_theme_font_size_override("font_size", ceili(14.0 * scale * text_scale))
+				label.add_theme_font_size_override("font_size", ThemeProvider.size_step(14.0 * scale * text_scale))
 
 	column.size = Vector2(width, column.get_combined_minimum_size().y)
 	var fit_scale: float = minf(1.0, maxf(usable_height, 1.0) / maxf(column.size.y, 1.0))

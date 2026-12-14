@@ -19,6 +19,8 @@ var _slot: int
 var _offset: Transform3D
 var _next_push := 0
 var _next_sound := 0
+var _rubble_pair: MultiMeshInstance3D
+var _rubble_origin: Vector3
 
 ## Construction-only street survey. Road and pavement tiles share one height;
 ## the narrow raised kerb is absent on crossing tiles (StreetBuilder._fill_curbs).
@@ -26,8 +28,23 @@ class Ground extends RefCounted:
 	var reserved: Array[Rect2] = []
 	var _paved: Array[Rect2] = []
 	var _kerbs: Array[Rect2] = []
+	# Only for this build. Keep the full transformed footprint, including
+	# projecting bin lids, bench ends and the rotated hiding-spot shells.
+	enum Site { WALK, YARD, STORY, DETAIL }
+	const FURNITURE_GAP_M := 1.65
+	var _furniture: Array[Rect2] = []
+	var _roads: Array[Rect2] = []
+	var _pools: Array[Rect2] = []
+	var _walks: Array[Vector2] = []
+	var _yards: Array[Vector2] = []
+	var block_radius: float
+	var arrival := Vector3(-8.0, 0.0, -8.0)  # WorldRuntime.PLAYER_SPAWN_POS, XZ only
 
 	func _init(streets: Node) -> void:
+		var spawn := streets.get_parent().get_node_or_null("PlayerSpawn") as Node3D
+		if spawn != null:
+			arrival = spawn.position
+		block_radius = streets.grid_spacing * 0.5
 		var half: float = streets.road_width * 0.5
 		var span: float = half + streets.sidewalk_width
 		var tile: float = streets.tile_size
@@ -40,6 +57,7 @@ class Ground extends RefCounted:
 			var start := Vector2(first.x, first.z) - along * tile * 0.5
 			var strip := Rect2(start - across * span, along * count * tile + across * span * 2.0)
 			_paved.append(strip)
+			_roads.append(Rect2(start - across * half, along * count * tile + across * half * 2.0))
 			reserved.append(strip.grow(0.25))
 			for step in count:
 				if streets._on_crossing(road, step):
@@ -49,6 +67,151 @@ class Ground extends RefCounted:
 				for side: float in [-1.0, 1.0]:
 					var center := Vector2(at.x, at.z) + across * side * (half + 0.11)
 					_kerbs.append(Rect2(center - size * 0.5, size))
+					var curb := Vector2(at.x, at.z) + across * side * span
+					_walks.append(curb - across * side * (span - half) * 0.45)
+					_yards.append(curb + across * side * 1.45)
+
+	# Real road axes are irregular. Clamp the entire rotated patch to
+	# asphalt, not the nominal block grid (which can put it on bare soil).
+	func on_asphalt(patch: Transform3D) -> Vector3:
+		var at := Vector2(patch.origin.x, patch.origin.z)
+		var half := (patch * AABB(-Vector3.ONE * 0.5, Vector3.ONE)).size * 0.5
+		var inset := Vector2(half.x, half.z)
+		var nearest := at
+		var best := INF
+		for road in _roads:
+			var axis := Vector2.RIGHT if road.size.x > road.size.y else Vector2.DOWN
+			var lo := road.position + inset
+			var hi := road.end - inset
+			if hi.x < lo.x or hi.y < lo.y:
+				continue
+			var anchor := at.clamp(lo, hi)
+			if at.distance_squared_to(anchor) >= best:
+				continue
+			# Keep one film per surface. Two overlapping patches multiply
+			# the opacity and would hide the aggregate again.
+			for shift: float in [0.0, 2.6, -2.6, 5.2, -5.2, 7.8, -7.8]:
+				var sample := (anchor + axis * shift).clamp(lo, hi)
+				var cost := at.distance_squared_to(sample)
+				if cost < best and _free_patch(Rect2(sample - inset, inset * 2.0)):
+					best = cost
+					nearest = sample
+		if best == INF:
+			return Vector3.INF
+		_pools.append(Rect2(nearest - inset, inset * 2.0))
+		return Vector3(nearest.x, patch.origin.y, nearest.y)
+
+	func _free_patch(area: Rect2) -> bool:
+		for i in range(_paved.size(), reserved.size()):
+			if area.intersects(reserved[i]):
+				return false
+		for other in _pools:
+			if area.intersects(other):
+				return false
+		return true
+
+	func protect(box: AABB) -> void:
+		_furniture.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
+
+	func separated(area: Rect2, gap: float = FURNITURE_GAP_M) -> bool:
+		var padded := area.grow(gap)
+		for other in _furniture:
+			if padded.intersects(other):
+				return false
+		return true
+
+	# Keep the original pose when possible. Search the nearest real kerb
+	# or yard without drawing again from the district, story or loot RNG.
+	func furnish(at: Vector3, box: AABB, clear: Array[Vector2], site := Site.WALK) -> Vector3:
+		var origin := Vector2(at.x, at.z)
+		var area := Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+		var chosen := origin
+		if not _fits(area, origin, clear, site):
+			area.position -= origin
+			chosen = _nearby(area, origin, clear, site)
+			if chosen == Vector2.INF:
+				return Vector3.INF
+			area.position += chosen
+		if site == Site.DETAIL:
+			# Details need no wide silhouette halo, but their physical
+			# footprint must be reserved before the next batch is seated.
+			reserved.append(area)
+		else:
+			_furniture.append(area)
+		return Vector3(chosen.x, at.y, chosen.y)
+
+	func _nearby(shape: Rect2, origin: Vector2, clear: Array[Vector2], site: Site) -> Vector2:
+		var area := shape
+		# Prefer short adjustments within the original sidewalk or story.
+		if site == Site.STORY or site == Site.WALK:
+			for radius: float in [0.55, 1.10, 1.75, 2.45, 3.1, 3.8]:
+				for i in 16:
+					var point := origin + Vector2.RIGHT.rotated(i * TAU / 16.0) * radius
+					if site == Site.WALK and not _on_paving(point):
+						continue
+					area.position = point + shape.position
+					if _fits(area, point, clear, site):
+						return point
+		# Usually only the nearest 1–2 slots need a full footprint test.
+		# Stable coordinate ties also make repeat visits deterministic.
+		var yard := site == Site.YARD or site == Site.DETAIL
+		var nearest := Vector2.INF
+		var best := INF
+		for pass_index in 2:
+			var candidates := _yards if yard else _walks
+			var ranked: Array[Vector3] = []
+			for point in candidates:
+				var distance := point.distance_squared_to(origin)
+				if distance < best:
+					ranked.append(Vector3(distance, point.x, point.y))
+			ranked.sort()
+			for slot in ranked:
+				var point := Vector2(slot.y, slot.z)
+				area.position = point + shape.position
+				if _fits(area, point, clear, site):
+					nearest = point
+					best = slot.x
+					break
+			if best < 100.0:
+				break
+			yard = not yard
+		return nearest
+
+	func _on_paving(point: Vector2) -> bool:
+		for strip in _paved:
+			if strip.has_point(point):
+				return true
+		return false
+
+	func _fits(area: Rect2, at: Vector2, clear: Array[Vector2], site: Site) -> bool:
+		# Keep lids and other upright shapes out of the arrival close-up.
+		if site != Site.DETAIL and at.distance_squared_to(Vector2(arrival.x, arrival.z)) < 4.0 * 4.0:
+			return false
+		if site != Site.STORY:
+			for road in _roads:
+				if area.intersects(road.grow(0.22)):
+					return false
+		if not separated(area, 0.2 if site == Site.DETAIL else FURNITURE_GAP_M):
+			return false
+		for point in clear:
+			if at.distance_squared_to(point) < 1.8 * 1.8:
+				return false
+		# The leading entries in reserved exclude *all* paving for loose
+		# bodies. Static street furniture may use the walk, not the road.
+		var footprint := area.grow(0.15)
+		for i in range(_paved.size(), reserved.size()):
+			if footprint.intersects(reserved[i]):
+				return false
+		return true
+
+	func reserve_loose(at: Vector3, margin: float) -> bool:
+		# Reserve the sweep: yaw is chosen after placement.
+		var sweep := Rect2(Vector2(at.x, at.z), Vector2.ZERO).grow(margin)
+		if not available(at, margin) or not separated(sweep):
+			return false
+		_furniture.append(sweep)
+		avoid(at, 1.8)
+		return true
 
 	func height(at: Vector3) -> float:
 		var point := Vector2(at.x, at.z)
@@ -88,6 +251,9 @@ class Ground extends RefCounted:
 			if crates:
 				box.position.y = base
 				supports.append(box)
+				# The story barricade is a stack of wooden cases. Preserve
+				# its tiers but keep new silhouettes clear of the whole stack.
+				protect(box)
 			if solid:
 				reserved.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
 
@@ -97,7 +263,7 @@ static func populate(host: Node3D, ground: Ground, district_id: StringName) -> v
 	rng.seed = hash("loose/" + String(district_id))
 	var half := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(district_id))
 	var district := host.get_parent()
-	ground.avoid(Vector3(-8, 0, -8), 5.0)
+	ground.avoid(ground.arrival, 5.0)
 	ground.avoid(Vector3.ZERO, 3.5)
 	for group in [&"interactable", &"pickup", &"enemies", &"player"]:
 		for item in host.get_tree().get_nodes_in_group(group):
@@ -121,14 +287,22 @@ static func populate(host: Node3D, ground: Ground, district_id: StringName) -> v
 		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(visual)
 		var placed := 0
+		var district_bounds := Rect2(Vector2.ONE - half, 2.0 * (half - Vector2.ONE))
+		var search := district_bounds
 		var scale_factor := 0.58 if index == 3 else 1.0
 		var bounds := Transform3D(Basis.from_scale(Vector3.ONE * scale_factor), Vector3.ZERO) * mm.mesh.get_aabb()
 		var margin := Vector2(bounds.size.x, bounds.size.z).length() * 0.5 + 0.12
 		for attempt in 512:
-			var at := Vector3(rng.randf_range(1.0 - half.x, half.x - 1.0), 0, rng.randf_range(1.0 - half.y, half.y - 1.0))
-			if not ground.available(at, margin):
+			# A pair shares one culling box. Prefer the same block, then
+			# widen the search rather than crowd it or omit a sleeping body.
+			if attempt == 256:
+				search = district_bounds
+			var at := Vector3(rng.randf_range(search.position.x, search.end.x), 0, rng.randf_range(search.position.y, search.end.y))
+			if not ground.reserve_loose(at, margin):
 				continue
-			ground.avoid(at, 1.8)
+			if placed == 0 and attempt < 256:
+				var block := Rect2(Vector2(at.x, at.z), Vector2.ZERO).grow(ground.block_radius)
+				search = block.intersection(district_bounds)
 			at.y = ground.height(at) + bounds.size.y * 0.5
 			var body := new()
 			body.name = "%s%d" % [KINDS[index], placed]
@@ -139,10 +313,16 @@ static func populate(host: Node3D, ground: Ground, district_id: StringName) -> v
 			# Registering the shape with the space can wake a body. Sleep
 			# after registration, before the first integration step.
 			body.get_tree().physics_frame.connect(body._rest_on_entry, CONNECT_ONE_SHOT)
+			if body.kind == &"debris":
+				body._rubble_pair = visual
+				body._rubble_origin = at
 			placed += 1
 			if placed == mm.instance_count:
 				break
 		mm.visible_instance_count = placed
+		if KINDS[index] == &"debris" and placed > 0:
+			# Tiny rubble only: two blocks, plus the pair's full radius.
+			visual.visibility_range_end = 4.0 * ground.block_radius + 0.5 * mm.get_aabb().size.length()
 
 
 func _configure(index: int, mm: MultiMesh, slot: int, box: AABB, scale_factor: float) -> void:
@@ -187,6 +367,11 @@ func _rest_on_entry() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED and _batch != null:
 		_batch.set_instance_transform(_slot, transform * _offset)
+		# Do not use the original pair radius once a piece travels.
+		# A transient registration wake does not count as movement.
+		if is_instance_valid(_rubble_pair) and position.distance_squared_to(_rubble_origin) > 1.0:
+			_rubble_pair.visibility_range_end = 0.0
+			_rubble_pair = null
 
 
 func nudge(incoming: Vector3) -> void:

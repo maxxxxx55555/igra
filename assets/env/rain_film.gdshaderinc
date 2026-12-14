@@ -16,7 +16,14 @@ vec2 drop_slope(vec2 grid, float clock) {
 	return d * (wave * envelope * envelope);
 }
 
-vec3 film_normal(vec3 base, vec2 xz, float coverage, float footprint, float clock, mat3 view) {
+// Absorption in the perimeter stays below the shallow centre. At grazing
+// incidence the water takes over; never lay a second opaque rim underneath.
+float film_opacity(float water, float damp, float fresnel) {
+	return mix(0.22 * damp, mix(0.38, 0.86, fresnel), water);
+}
+
+vec3 film_normal(vec3 base, vec2 xz, float coverage, float footprint, float clock, mat3 view, out float glint) {
+	glint = 0.0;
 	float activity = rain_motion * coverage * (1.0 - smoothstep(0.018, 0.052, footprint));
 	if (activity <= 0.001) {
 		return base;
@@ -25,6 +32,9 @@ vec3 film_normal(vec3 base, vec2 xz, float coverage, float footprint, float cloc
 	vec2 small = drop_slope(fine, clock * 1.41);
 	vec2 slope = drop_slope(xz * 1.12, clock * 0.94)
 			+ 0.46 * vec2(small.x - small.y, small.x + small.y);
+	// A slim, sky-facing arc on each ring, not a uniform glow on the pool.
+	// Reuse the filtered slope; dry and motion-disabled water have none.
+	glint = smoothstep(0.003, 0.019, dot(slope, moon_direction.xz)) * activity;
 	return normalize(base + view * vec3(slope.x, 0.0, slope.y) * (1.62 * activity));
 }
 
@@ -47,9 +57,9 @@ vec3 night_reflection(vec3 reflected, float grazing, float footprint) {
 	return vec3(0.61, 0.78, 1.0) * (0.014 * grazing + specular);
 }
 
-vec3 water_sheen(vec2 xz, float water, float fresnel, float footprint, float clock) {
+vec3 water_sheen(vec2 xz, float water, float fresnel, float footprint, float clock, float glint) {
 	// Keep linear sky radiance visible in the Compatibility sRGB framebuffer.
-	vec3 sheen = vec3(0.14, 0.21, 0.30) * 0.16 * fresnel * water;
+	vec3 sheen = vec3(0.14, 0.21, 0.30) * water * (0.16 * fresnel + 0.056 * glint);
 	if (OUTPUT_IS_SRGB) {
 		sheen = 1.18 * sqrt(sheen);
 	}

@@ -2,9 +2,11 @@ extends Node3D
 ## Curated street clutter beyond litter and bins: wrecks, pallets, pipes, cabinets, barriers, tyres,
 ## sacks and dead shrubs. Visual only, seeded, batched by kind, and kept clear of every interaction.
 
+const _Ground := preload("res://scripts/world/physics_props.gd").Ground
 const _Parts := preload("res://scripts/art/part_mesh.gd")
 const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const KEEP_CLEAR_M: float = 1.8
+const SILHOUETTES := ["barrier", "shrub"]
 
 const KIT := {
 	&"suburbs": {"wreck": 3, "pallets": 6, "pipes": 3, "cabinet": 3, "barrier": 6, "tyres": 3, "sacks": 3, "shrub": 12},
@@ -42,6 +44,7 @@ var _mat_cache: Dictionary = {}
 func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float, inner: float) -> void:
 	_rng.seed = hash("urban_set_" + String(district_id))
 	var kit: Dictionary = KIT.get(district_id, KIT[&"suburbs"])
+	var ground := (get_parent().get_parent() as CityStreetProps).ground
 	var low: bool = int(SettingsManager.get_setting("graphics_tier", 2)) == 0
 	var shadows := get_node_or_null("../../ContactShadows") as MultiMeshInstance3D  # the district's one board, made by StreetProps before this node
 	for kind: String in kit:
@@ -57,6 +60,11 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 			if at == Vector3.INF or get_parent().get_parent().is_room_reserved(at):
 				continue
 			var body := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), at)
+			var site := _Ground.Site.YARD if kind in SILHOUETTES else _Ground.Site.DETAIL
+			at = ground.furnish(at, body * _mesh(kind).get_aabb(), clear, site)
+			if at == Vector3.INF:
+				continue
+			body.origin = at
 			xforms.append(body)
 			spots.append(at)
 		if xforms.is_empty():
@@ -77,6 +85,7 @@ func set_detail(detail: float) -> void:
 ## every few metres. These keep the camera's foreground readable without touching a route or an interaction.
 func _street_clutter(sb: Node, clear: Array[Vector2], low: bool, shadows: MultiMeshInstance3D) -> void:
 	var kinds: Array[String] = ["pallets", "pipes", "sacks", "tyres", "shrub"]  # low things only: a car, a cabinet or a barrier on the walk would be walked through, the layer has no collision
+	var ground := (get_parent().get_parent() as CityStreetProps).ground
 	var batches: Dictionary = {}
 	var places: Dictionary = {}
 	var chance: float = 0.42 if low else 0.58
@@ -99,6 +108,12 @@ func _street_clutter(sb: Node, clear: Array[Vector2], low: bool, shadows: MultiM
 			if _blocked(Vector2(at.x, at.z), clear) or get_parent().get_parent().is_room_reserved(at):
 				continue
 			var kind: String = kinds[_rng.randi() % kinds.size()]
+			var box := Transform3D(placement_basis, at) * _mesh(kind).get_aabb()
+			# The five tall deadwood stakes read as a small barricade.
+			var site := _Ground.Site.WALK if kind == "shrub" else _Ground.Site.DETAIL
+			at = ground.furnish(at, box, clear, site)
+			if at == Vector3.INF:
+				continue
 			if not batches.has(kind):
 				batches[kind] = []
 				places[kind] = []
@@ -125,7 +140,7 @@ func _merge_into(node_name: String, kind: String, xforms: Array[Transform3D]) ->
 		return
 	var mm := mmi.multimesh
 	var start: int = mm.instance_count
-	get_parent().get_parent().ground.seat(xforms, mm.mesh)
+	get_parent().get_parent().ground.seat(xforms, mm.mesh, false, kind in SILHOUETTES)
 	var yard: Array = mmi.get_meta(&"spots")
 	mm.instance_count = start + xforms.size()
 	for i in start:
@@ -168,7 +183,7 @@ func _add_batch(node_name: String, kind: String, xforms: Array) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = _mesh(kind)
-	get_parent().get_parent().ground.seat(xforms, mm.mesh)
+	get_parent().get_parent().ground.seat(xforms, mm.mesh, false, kind in SILHOUETTES)
 	mm.instance_count = xforms.size()
 	for i in xforms.size():
 		mm.set_instance_transform(i, xforms[i])

@@ -60,8 +60,8 @@ func _ready() -> void:
 			var btn: Button = d.get("close_btn")
 			if btn:
 				btn.text = LocalizationManager.t("SCR_ZAKRYT")
-		if _active_screen == "Shop":
-			_populate_screen("Shop"))
+		if _active_screen in ["Shop", "Saves"]:
+			_populate_screen(_active_screen))
 
 func _build_menu_bg() -> void:
 	var bg_full := ColorRect.new()
@@ -146,7 +146,7 @@ func _build_screen(screen_name: String) -> void:
 	content.mouse_filter = Control.MOUSE_FILTER_PASS
 	content.name = "Content"
 	card.add_child(content)
-	var exempt_close := ["MainMenu", "Loading", "Death", "Victory", "Saves", "ControlsTouch", "Weather", "StoryScene", "FinalNight"]
+	var exempt_close := ["MainMenu", "Loading", "Death", "Victory", "ControlsTouch", "Weather", "StoryScene", "FinalNight"]
 	var close_btn: Button = null
 	if not screen_name in exempt_close:
 		close_btn = _make_btn(LocalizationManager.t("SCR_ZAKRYT"), Vector2(card_w / 2.0 - 80, card_h - 58), Vector2(160, 48))
@@ -392,12 +392,30 @@ func build_Loading(content: ColorRect, card: ColorRect, cw: float, ch: float, d:
 func build_Shop(content: ColorRect, card: ColorRect, cw: float, ch: float) -> void:
 	_populate_shop(content, card)
 
-func build_Saves(content: ColorRect, card: ColorRect, cw: float, ch: float) -> void:
-	var sm: Node = SaveSystem
-	var slots_info: Array = [sm.get_slot_info(1), sm.get_slot_info(2), sm.get_slot_info(3)]
+func _save_slot(slot: int) -> void:
+	if not SaveSystem.save_slot(slot):
+		_show_toast(LocalizationManager.t("SAVE_FAILED_STORAGE"))
+		return
+	_show_toast(LocalizationManager.t("SCR_SOHRANENO"))
+	EventBus.game_saved.emit()
+	_populate_screen.call_deferred("Saves")
+
+func _load_slot(slot: int) -> void:
+	if not GameManager.continue_slot(slot):
+		_show_toast(LocalizationManager.t("LOAD_FAILED"))
+		return
+	hide_all()
+	Routes.restart_game()
+
+func _delete_slot(slot: int) -> void:
+	if SaveSystem.delete_slot(slot):
+		_show_toast(LocalizationManager.t("SCR_UDALENO"))
+	_populate_screen.call_deferred("Saves")
+
+func build_Saves(content: ColorRect, _card: ColorRect, _cw: float, _ch: float) -> void:
 	var slot_y := 8
 	for slot in range(1, 4):
-		var si: Dictionary = slots_info[slot - 1]
+		var si := SaveSystem.get_slot_info(slot)
 		var slot_card := ColorRect.new()
 		slot_card.color = INSET_FILL
 		slot_card.size = Vector2(content.size.x - 20, 120)
@@ -419,24 +437,11 @@ func build_Saves(content: ColorRect, card: ColorRect, cw: float, ch: float) -> v
 			exists_lbl.add_theme_color_override("font_color", STEEL_TEXT)
 			exists_lbl.add_theme_font_size_override("font_size", 16)
 			slot_card.add_child(exists_lbl)
-			_add_btn(slot_card, LocalizationManager.t("SCR_ZAGRUZIT"), Vector2(12, 60), Vector2(190, 48), func(s = slot):
-				sm.load_slot(s)
-				_show_toast(LocalizationManager.t("SCR_ZAGRUZHENO"))
-			)
+			_add_btn(slot_card, LocalizationManager.t("SCR_ZAGRUZIT"), Vector2(12, 60), Vector2(190, 48), _load_slot.bind(slot))
 
-			_add_btn(slot_card, LocalizationManager.t("SCR_PEREZAPISAT"), Vector2(214, 60), Vector2(220, 48), func(s = slot):
-				sm.save_slot(s)
-				_show_toast(LocalizationManager.t("SCR_SOHRANENO"))
-				EventBus.game_saved.emit()
-			)
+			_add_btn(slot_card, LocalizationManager.t("SCR_PEREZAPISAT"), Vector2(214, 60), Vector2(220, 48), _save_slot.bind(slot))
 
-			_add_btn(slot_card, LocalizationManager.t("SCR_UDALIT"), Vector2(446, 60), Vector2(190, 48), func(s = slot):
-				sm.delete_slot(s)
-				_show_toast(LocalizationManager.t("SCR_UDALENO"))
-				for c in content.get_children():
-					c.queue_free()
-				build_Saves(content, card, cw, ch)
-			)
+			_add_btn(slot_card, LocalizationManager.t("SCR_UDALIT"), Vector2(446, 60), Vector2(190, 48), _delete_slot.bind(slot))
 
 		else:
 			var empty_lbl := Label.new()
@@ -446,11 +451,7 @@ func build_Saves(content: ColorRect, card: ColorRect, cw: float, ch: float) -> v
 			empty_lbl.add_theme_color_override("font_color", BRASS_DIM)
 			empty_lbl.add_theme_font_size_override("font_size", 16)
 			slot_card.add_child(empty_lbl)
-			_add_btn(slot_card, LocalizationManager.t("SCR_SOHRANIT"), Vector2(446, 60), Vector2(190, 48), func(s = slot):
-				sm.save_slot(s)
-				_show_toast(LocalizationManager.t("SCR_SOHRANENO"))
-				EventBus.game_saved.emit()
-			)
+			_add_btn(slot_card, LocalizationManager.t("SCR_SOHRANIT"), Vector2(446, 60), Vector2(190, 48), _save_slot.bind(slot))
 
 		slot_y += 132
 
@@ -1010,7 +1011,7 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 		var btn := Button.new()
 		btn.text = LocalizationManager.t(tab_keys[i])
 		btn.flat = true
-		btn.focus_mode = Control.FOCUS_NONE
+		btn.focus_mode = Control.FOCUS_ALL
 		btn.custom_minimum_size = Vector2(0, _SHOP_LAYOUT.TAB_H - 3.0)
 		btn.add_theme_font_override("font", ThemeProvider.heading_font())
 		btn.add_theme_font_size_override("font_size", 18)
@@ -1029,6 +1030,7 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 	rule.size = Vector2(content.size.x, 1)
 	var scroll := ScrollContainer.new()
 	scroll.name = "ShopScroll"
+	scroll.follow_focus = true
 	content.add_child(scroll)
 	_shop_scroll = scroll
 	var fit_rows := func() -> void:

@@ -149,6 +149,8 @@ func build() -> void:
 	ground = _Physics.Ground.new(sb)
 	_build_skyline(sb, district_id)
 	_build_interiors(DistrictArchitect11.blueprint(district_id), sb)
+	ground.reserved.append_array(_room_keepouts)
+	ground.reserved.append_array(get_node("Skyline").get_footprints())
 	for road in sb.roads:
 		var distances := pole_distances(float(road.get("length", 0.0)))
 		for s in distances.size():
@@ -188,8 +190,6 @@ func build() -> void:
 func _finish_street() -> void:
 	if not is_inside_tree() or is_queued_for_deletion() or get_parent().is_queued_for_deletion():
 		return
-	ground.reserved.append_array(_room_keepouts)
-	ground.reserved.append_array(get_node("Skyline").get_footprints())
 	DistrictLoot.settle(get_parent(), ground)
 	# Spawn markers denote floor level. Dormant monsters cannot resolve penetration.
 	for actor in get_parent().get_children():
@@ -255,7 +255,12 @@ func _build_interiors(plan: Dictionary, streets: Node) -> void:
 		if spot is HidingSpot and get_parent().is_ancestor_of(spot):
 			var size: Vector3 = HidingSpot.TYPE_SIZES[spot.spot_type]
 			var local: Transform3D = global_transform.affine_inverse() * spot.global_transform
-			occupied.append(local * AABB(Vector3(-size.x * 0.5, 0.0, -size.z * 0.5), size))
+			var shell := local * AABB(Vector3(-size.x * 0.5, 0.0, -size.z * 0.5), size)
+			occupied.append(shell)
+			var visual := spot.get_node_or_null("Mesh") as MeshInstance3D
+			if visual != null and visual.mesh != null:
+				shell = shell.merge(local * visual.transform * visual.mesh.get_aabb())
+			ground.protect(shell)
 	for i in int(plan.enterable_count):
 		var preferred_side := -1.0 if i % 2 == 0 else 1.0
 		var preferred_x := half.x * (-0.24 if i < 2 else 0.24)
@@ -559,7 +564,11 @@ func is_room_reserved(at: Vector3) -> bool:
 
 func _spawn_bench(center: Vector3, road: Dictionary) -> void:
 	var at := center + _side_offset(road, 3.9) + _along(road)
-	if not is_room_reserved(at):
+	if is_room_reserved(at):
+		return
+	var clear: Array[Vector2] = []
+	at = ground.furnish(at, Transform3D(Basis.IDENTITY, at) * _bench.get_aabb(), clear)
+	if at != Vector3.INF:
 		_bench_positions.append(at)
 
 func _spawn_tree(center: Vector3, road: Dictionary) -> void:
