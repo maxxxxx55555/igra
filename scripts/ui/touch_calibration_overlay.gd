@@ -15,17 +15,21 @@ var _label: Label = null
 var _btn: Button = null
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	InputService.release_touch_input()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = CraftThemeBridge.build()
 
 	var bg := ColorRect.new()
-	bg.color = Color(0.0235294, 0.0588235, 0.0745098, 0.92)
+	bg.color = Color(ThemeProvider.COLOR_BG_PANEL, 0.92)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
 	var vb := VBoxContainer.new()
-	vb.set_anchors_preset(Control.PRESET_CENTER)
+	vb.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	vb.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	vb.grow_vertical = Control.GROW_DIRECTION_BOTH
 	vb.custom_minimum_size = Vector2(440, 0)
 	vb.add_theme_constant_override("separation", 18)
 	add_child(vb)
@@ -68,7 +72,6 @@ func _process(_delta: float) -> void:
 func _on_step_button() -> void:
 	match _step:
 		1:
-			InputService.request_interact()
 			_advance()
 		2:
 			_finish()
@@ -99,7 +102,25 @@ func _show_step() -> void:
 			if OS.has_feature("mobile") and SettingsManager.haptics_enabled():
 				Input.vibrate_handheld(60)
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_visible_in_tree():
+		_finish_back.call_deferred()
+
+
+func _finish_back() -> void:
+	if is_queued_for_deletion():
+		return
+	# GameManager may have opened Pause during the same notification.
+	if GameManager.is_paused() and UIManager._is_open(&"pause"):
+		UIManager.close(&"pause")
+		GameManager.resume_game()
+	_finish()
+
+
 func _finish() -> void:
+	if is_queued_for_deletion():
+		return
+	InputService.release_touch_input()
+	queue_free()
 	SettingsManager.set_setting("touch_calibration_done", true)
 	finished.emit()
-	queue_free()

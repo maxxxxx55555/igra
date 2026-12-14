@@ -1,5 +1,6 @@
 extends Node
 
+signal touch_released
 signal interact_requested()
 signal attack_requested()
 signal jump_requested()
@@ -59,13 +60,12 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	match what:
-		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_PAUSED:
 			_release_touch_input()
 
 
 func _on_screen_opened(_id: String) -> void:
-	if UIManager.is_hud_blocked():
-		_release_touch_input()
+	_release_touch_input()
 	refresh_mouse_mode()
 
 
@@ -90,9 +90,14 @@ func _release_touch_input() -> void:
 	_stealth_held = false
 	_stealth_released = false
 	attack_held = false
+	touch_released.emit()
 	var player: Node = GameManager.player
 	if is_instance_valid(player) and player.has_method(&"_clear_touch_state"):
 		player.call(&"_clear_touch_state")
+
+
+func release_touch_input() -> void:
+	_release_touch_input()
 
 
 func request_interact() -> void:
@@ -129,6 +134,9 @@ func set_joy_stealth_toggled(on: bool) -> void:
 	_joy_stealth_toggled = on
 
 func get_move_dir() -> Vector2:
+	# A standalone calibration stick can be used before a run starts.
+	if _joy_active and GameManager.is_menu() and not get_tree().has_group(&"modal_screens"):
+		return _joy_dir
 	if UIManager.is_hud_blocked():
 		return Vector2.ZERO
 	if _joy_active:
