@@ -74,7 +74,7 @@ func _state_attack(delta: float) -> void:
 	if attack_timer <= 0.0:
 		_perform_attack()
 		attack_timer = attack_cooldown
-		_start_reposition()
+		velocity = Vector3.ZERO
 
 func _start_reposition() -> void:
 	if not player_ref or not is_instance_valid(player_ref):
@@ -86,3 +86,18 @@ func _start_reposition() -> void:
 	var dist := randf_range(REPOSITION_MIN, REPOSITION_MAX)
 	_reposition_point = global_position + (side - to_player * 0.3) * dist
 	_reposition_timer = REPOSITION_TIME
+
+
+func _perform_attack() -> void:
+	super._perform_attack()
+	if is_instance_valid(_telegraph) and _telegraph.last_cue_msec >= 0:
+		_rig.open_trace(player_ref, _telegraph.last_cue_windup)
+
+
+func _deal_damage() -> void:
+	if _rig.hold_strike(_telegraph, _deal_damage):
+		return
+	_rig.close_trace()
+	super._deal_damage()
+	if ai_state == State.ATTACK and _can_deal_damage():
+		_start_reposition()

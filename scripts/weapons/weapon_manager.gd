@@ -12,7 +12,7 @@ const SCENES: Dictionary = {
 	&"rifle": preload("res://scenes/weapons/weapon_rifle.tscn"),
 	&"shotgun": preload("res://scenes/weapons/weapon_shotgun.tscn"),
 }
-## C6: each gun has its own viewmodel (weapon_meshes.gd); the part that works on a shot, the slide, the bolt or the pump, goes back RACK_M and forward again in RACK_SEC.
+## Per-model grip, presentation and animated part.
 const _Weapons := preload("res://scripts/art/weapon_meshes.gd")
 const MECHANICAL_SOUNDS := {
 	&"pistol": {
@@ -34,8 +34,8 @@ const MECHANICAL_SOUNDS := {
 const DRY_FIRE_MS: int = 280
 var _next_dry_fire_ms: int = 0
 
-const RACK_M: float = 0.035
-const RACK_SEC: float = 0.12
+const _Effects := preload("res://scripts/effects/vfx_pool.gd")
+const _Cases := preload("res://scripts/effects/shell_eject.gd")
 ## Where the drawn weapon sits in the camera's frame: right hand, a little below the view.
 const HOLD_OFFSET := Vector3(0.22, -0.2, -0.45)
 ## The muzzle turns a little toward the middle of the view, which shows the side of the gun and not only its back.
@@ -46,6 +46,17 @@ const _B10 := preload("res://scripts/art/b10_assets.gd")
 var equipped: StringName = &""
 var _weapons: Dictionary = {}
 var _motion := _Motion.new()
+var _part: Node3D
+var _pump_grip: ShaderMaterial
+var _rack_age := -1.0
+
+
+func _enter_tree() -> void:
+	if not EventBus.district_entered.is_connected(_district_changed):
+		EventBus.district_entered.connect(_district_changed)
+	if not EventBus.settings_changed.is_connected(_comfort_changed):
+		EventBus.settings_changed.connect(_comfort_changed)
+
 
 func _ready() -> void:
 	for id in ProgressTracker.get_weapons():
@@ -57,20 +68,71 @@ func _process(delta: float) -> void:
 	var cam := viewport.get_camera_3d() if viewport != null else null
 	if weapon != null and cam != null:
 		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, HOLD_YAW), HOLD_OFFSET) * _motion.offset(delta, cam.global_transform.basis, weapon.is_reloading())
+		_tick_rack(delta)
 
-## The moving part of a gun (Slide, Bolt or Pump, the second child of its model) works back and forward; still with Motion Comfort and Reduce UI Motion.
+
 func _rack(model: Node3D) -> void:
-	var part := model.get_child(1) as Node3D
-	if _Motion.calm() or part == null:
+	var current := get_current_weapon()
+	if current == null or model.get_parent() != current or _Motion.calm():
 		return
-	if part.has_meta(&"rack"):
-		var old: Variant = part.get_meta(&"rack")
-		if old is Tween:
-			(old as Tween).kill()
-	var tween := part.create_tween()
-	tween.tween_property(part, "position:z", RACK_M, RACK_SEC * 0.3)
-	tween.tween_property(part, "position:z", 0.0, RACK_SEC * 0.7)
-	part.set_meta(&"rack", tween)
+	_part = model.get_child(1) as Node3D
+	_rack_age = 0.0
+
+
+func _tick_rack(delta: float) -> void:
+	if _rack_age < 0.0 or not is_instance_valid(_part):
+		return
+	_rack_age += clampf(delta, 0.0, 0.1) if is_finite(delta) else 0.0
+	var delay := 0.0
+	var travel := 0.032
+	var duration := 0.115
+	if equipped == &"shotgun":
+		# Pause after the initial kick; a longer return after the case leaves.
+		delay = 0.145
+		duration = 0.29
+		travel = 0.071
+	elif equipped == &"rifle":
+		duration = 0.09
+		travel = 0.024
+	var phase := clampf((_rack_age - delay) / duration, 0.0, 1.0)
+	if phase >= 1.0 or _Motion.calm():
+		_move_part(0.0)
+		_rack_age = -1.0
+	else:
+		_move_part(travel * (smoothstep(0.0, 0.35, phase) - smoothstep(0.40, 1.0, phase)))
+
+
+func _move_part(travel: float) -> void:
+	_part.position.z = travel
+	if equipped == &"shotgun" and _pump_grip != null:
+		_pump_grip.set_shader_parameter(&"support_travel", travel)
+
+
+func _reset_pose() -> void:
+	_motion.reset()
+	_rack_age = -1.0
+	if is_instance_valid(_part):
+		_move_part(0.0)
+	_part = null
+	var weapon := get_current_weapon()
+	if is_instance_valid(weapon):
+		weapon.cancel_case()
+
+
+func _district_changed(_id: StringName) -> void:
+	_reset_pose()
+	_Effects.clear()
+	_Cases.clear()
+
+
+func _comfort_changed(key: String, value: Variant) -> void:
+	if key == "reduce_flash" and bool(value):
+		_Effects.cancel_flashes()
+		_motion.reset()
+	elif (key == "reduce_camera_motion" or key == "reduce_ui_motion") and bool(value):
+		_reset_pose()
+		_Cases.clear()
+
 
 func _spawn(id: StringName) -> void:
 	var weapon := (SCENES[id] as PackedScene).instantiate() as WeaponBase
@@ -78,9 +140,10 @@ func _spawn(id: StringName) -> void:
 	weapon.manager = self
 	weapon.set_shooter(get_parent() as Node3D)
 	var model := _Weapons.model(id)
+	weapon.muzzle_local = model.position + _Weapons.tip_offset(id)
 	weapon.fired.connect(func() -> void:
 		ProgressTracker.shots += 1
-		_motion.kick(weapon.recoil)
+		_motion.kick(weapon.recoil, id)
 		_rack(model))
 	weapon.reloaded.connect(_rack.bind(model))
 	weapon.ammo_changed.connect(func(_current: int, _mag: int) -> void:
@@ -88,8 +151,11 @@ func _spawn(id: StringName) -> void:
 			_emit_ammo())
 	add_child(weapon)
 	weapon.add_child(model)
-	# Hands stay outside WeaponModel's two-part rack animation.
+	# The authored palms share the grip frame. Only the support palm follows the pump.
 	_B10.add_hands(weapon, model.position)
+	var grip := _Weapons.fit_gloves(weapon, id)
+	if grip != null:
+		_pump_grip = grip
 	for mesh: GeometryInstance3D in weapon.find_children("*", "GeometryInstance3D", true, false):
 		mesh.layers = 2
 	var viewmodel_light := OmniLight3D.new()
@@ -131,6 +197,7 @@ func equip(id: StringName) -> bool:
 		return false
 	if equipped == id:
 		return true
+	_reset_pose()
 	var drawn := get_current_weapon()
 	if drawn != null:
 		_play_mechanical(&"holster", drawn)
@@ -139,6 +206,8 @@ func equip(id: StringName) -> bool:
 	var weapon := get_current_weapon()
 	weapon.weapon_name = StringName(_display_name(id))
 	weapon.visible = true
+	# Equip and fire may occur in the same input frame.
+	_process(0.0)
 	_play_mechanical(&"draw", weapon)
 	weapon_switched.emit(weapon)
 	_emit_ammo()
@@ -146,6 +215,7 @@ func equip(id: StringName) -> bool:
 	return true
 
 func holster() -> void:
+	_reset_pose()
 	var drawn := get_current_weapon()
 	if drawn != null:
 		_play_mechanical(&"holster", drawn)
@@ -212,5 +282,9 @@ func _display_name(id: StringName) -> String:
 	return LocalizationManager.name_for("ITEM_", id, String(id).capitalize())
 
 func _exit_tree() -> void:
-	preload("res://scripts/effects/vfx_pool.gd").clear()
-	preload("res://scripts/effects/shell_eject.gd").clear()
+	if is_instance_valid(EventBus):
+		if EventBus.district_entered.is_connected(_district_changed):
+			EventBus.district_entered.disconnect(_district_changed)
+		if EventBus.settings_changed.is_connected(_comfort_changed):
+			EventBus.settings_changed.disconnect(_comfort_changed)
+	_district_changed(&"")

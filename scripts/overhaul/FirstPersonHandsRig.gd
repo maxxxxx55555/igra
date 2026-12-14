@@ -1,15 +1,12 @@
 class_name FirstPersonHandsRig
 extends Node3D
 
-## Sleek Tactical Flashlight Viewmodel (ZERO hands/arms/fingers/sleeves).
-## Renders ONLY the front half of a machined gunmetal + tarnished brass flashlight
-## tucked cleanly at the lower-right screen edge (<= 3 draw calls, GL Compatibility safe),
-## never overlapping or touching the center-bottom tutorial/subtitle box.
+## Camera-local wrist and lamp. The player owns aim, power and focus.
+## The brass light pipe, collar and glove share the existing body surface.
 
 const _TACTICAL_SHADER := preload("res://assets/shaders/viewmodel_tactical_pbr.gdshader")
 const _CONE_SHADER := preload("res://assets/shaders/flashlight_cone.gdshader")
 const _TUNGSTEN_COLOR := Color(1.0, 0.886, 0.690, 1.0)  # #ffe2b0
-const _UV_COLOR := Color(0.62, 0.56, 0.82, 1.0)
 const _MAX_SAFE_DT: float = 0.05
 const _TWILIGHT_SPOT_RANGE_M: float = 22.0
 const _DUST_ORIGIN := Vector3(0.0, 0.0, -0.141)
@@ -40,7 +37,14 @@ var _beam_ramp: float = 1.0
 var _rendered_ramp := -1.0
 var _rendered_beam := -1.0
 var _rendered_color := Color.TRANSPARENT
-var _flicker_seed: float = 0.0
+var _lamp: SpotLight3D
+var _weapons: WeaponManager
+var _tuck := 0.0
+var _warning := 0.0
+var _surge := 0.0
+var _focused := false
+var _swing := 0.0
+var _follow_sec := 0.0
 var _lag_basis: Basis = Basis.IDENTITY
 var _lag_ready: bool = false
 var _optics_synced: bool = false
@@ -156,11 +160,20 @@ func _build_torch() -> void:
 		[-0.060, 0.0300, 0.35, 1.00, 0.72],
 		[-0.065, 0.0332, 0.35, 0.90, 0.74],
 		# Milled tarnished brushed-brass bezel collar & tactical crown
-		[-0.067, 0.0342, 0.70, 0.72, 0.76],
-		[-0.104, 0.0344, 0.70, 0.92, 0.84],
-		[-0.107, 0.0324, 0.70, 0.38, 0.85],
-		[-0.111, 0.0356, 0.70, 0.96, 0.87],
-		[-0.132, 0.0356, 0.70, 1.00, 0.93],
+		[-0.068, 0.0342, 0.70, 0.96, 0.76],
+		[-0.075, 0.0342, 0.70, 0.84, 0.78],
+		[-0.077, 0.0328, 0.35, 0.22, 0.79],
+		[-0.103, 0.0328, 0.35, 0.78, 0.84],
+		[-0.107, 0.0356, 0.70, 0.96, 0.85],
+		[-0.116, 0.0356, 0.70, 0.88, 0.87],
+		# A recessed light pipe between raised lips is visible from the side,
+		# unlike the glass disc facing away from a first-person camera.
+		[-0.118, 0.0346, 0.70, 0.30, 0.88],
+		[-0.119, 0.0346, 1.00, 0.41, 0.89],
+		[-0.125, 0.0346, 1.00, 0.41, 0.90],
+		[-0.126, 0.0346, 0.70, 0.32, 0.91],
+		[-0.128, 0.0362, 0.70, 1.00, 0.92],
+		[-0.136, 0.0362, 0.70, 0.81, 0.94],
 		[-0.140, 0.0334, 0.70, 0.98, 0.96],
 		[-0.141, 0.0288, 0.70, 0.65, 0.97],
 		# Inner bezel recess wall down to parabolic reflector rim
@@ -221,12 +234,25 @@ func _build_torch() -> void:
 			st.set_normal(n1); st.set_color(col_b); st.set_uv(Vector2(u1, uvb)); st.add_vertex(p11)
 			st.set_normal(n0); st.set_color(col_b); st.set_uv(Vector2(u0, uvb)); st.add_vertex(p01)
 
+	# Rounded thumb resting across the knurled grip. Bake once, not a
+	# separate material or a new model tick.
+	var pad := SphereMesh.new()
+	pad.radius = 1.0
+	pad.height = 2.0
+	pad.radial_segments = 12
+	pad.rings = 5
+	var data := pad.surface_get_arrays(0)
+	_glove_pad(st, data, Vector3(-0.019, -0.018, 0.045), Vector3(0.032, 0.043, 0.050), -0.26)
+	_glove_pad(st, data, Vector3(-0.026, 0.009, 0.009), Vector3(0.016, 0.018, 0.035), 0.38)
+	_glove_pad(st, data, Vector3(-0.023, 0.017, -0.015), Vector3(0.015, 0.014, 0.018), 0.10)
 	_body_mat = ShaderMaterial.new()
 	_body_mat.shader = _TACTICAL_SHADER
 	_body_mat.set_shader_parameter("beam_intensity", 1.0)
 
 	var torch_mesh := MeshInstance3D.new()
-	torch_mesh.name = "TorchMesh"
+	# Both meshes are camera-local flashlight decorations, not street
+	# geometry for the automatic collision pass.
+	torch_mesh.name = "FlashlightBody"
 	torch_mesh.mesh = st.commit()
 	torch_mesh.material_override = _body_mat
 	torch_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -260,7 +286,7 @@ func _build_torch() -> void:
 	_lens_mat.set_shader_parameter("beam_intensity", 1.0)
 
 	var front_lens := MeshInstance3D.new()
-	front_lens.name = "FrontLens"
+	front_lens.name = "FlashlightLens"
 	front_lens.mesh = lens_mesh
 	front_lens.material_override = _lens_mat
 	front_lens.rotation_degrees = Vector3(90.0, 0.0, 0.0)
@@ -320,6 +346,19 @@ func _build_torch() -> void:
 	add_child(_torch_node)
 
 
+func _glove_pad(st: SurfaceTool, data: Array, center: Vector3, radii: Vector3, turn: float) -> void:
+	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = data[Mesh.ARRAY_NORMAL]
+	var uv: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+	var order: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	var pad_basis := Basis(Vector3.RIGHT, turn)
+	for i in order:
+		st.set_normal((pad_basis * (normals[i] / radii)).normalized())
+		st.set_color(Color(0.0, 0.12, 0.0))
+		st.set_uv(uv[i] * 0.42 + Vector2(0.0, 0.23))
+		st.add_vertex(center + pad_basis * (vertices[i] * radii))
+
+
 func _build_rag() -> void:
 	_rag_node = MeshInstance3D.new()
 	_rag_node.name = "HeldRag"
@@ -340,7 +379,7 @@ func _build_rag() -> void:
 
 
 func trigger_rag_wipe(duration_sec: float = 0.75) -> void:
-	if bool(SettingsManager.get_setting("reduce_camera_motion", false)):
+	if bool(SettingsManager.get_setting("reduce_camera_motion", false)) or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
 		return
 	_wipe_dur = maxf(0.2, duration_sec)
 	_wipe_t = 0.001
@@ -351,6 +390,7 @@ func trigger_rag_wipe(duration_sec: float = 0.75) -> void:
 func _process(delta: float) -> void:
 	delta = clampf(delta, 0.0, _MAX_SAFE_DT) if is_finite(delta) else 0.0
 	if _player == null or not is_instance_valid(_player):
+		queue_free()
 		return
 	if not _optics_synced:
 		_sync_flashlight_optics()
@@ -364,6 +404,26 @@ func _process(delta: float) -> void:
 	var reduce_ui: bool = bool(SettingsManager.get_setting("reduce_ui_motion", false))
 	var reduce_flash: bool = bool(SettingsManager.get_setting("reduce_flash", false))
 	var calm: bool = reduce_cam or reduce_ui
+	if calm and _wipe_t > 0.0:
+		_wipe_t = 0.0
+		_rag_node.hide()
+	if not is_instance_valid(_weapons):
+		_weapons = _player.get_node_or_null(^"WeaponManager") as WeaponManager
+	var occupied := _weapons != null and (_weapons.equipped == &"rifle" or _weapons.equipped == &"shotgun")
+	var stow := 1.0 if occupied else 0.0
+	_tuck = stow if calm else move_toward(_tuck, stow, delta / 0.21)
+	var lower := smoothstep(0.0, 1.0, _tuck)
+	# A landed hit can leave the active phase in just one physics tick.
+	# Finish the gesture even if the rendering frame straddled that tick.
+	var phase := String(_player.get("_attack_phase")) if "_attack_phase" in _player else ""
+	if calm or phase == "windup":
+		_follow_sec = 0.0
+	elif phase == "active" or (phase == "recovery" and _swing < 0.0):
+		_follow_sec = 0.085
+	else:
+		_follow_sec = maxf(0.0, _follow_sec - delta)
+	var swing_target := -0.42 if phase == "windup" else (1.0 if _follow_sec > 0.0 else 0.0)
+	_swing = 0.0 if calm else move_toward(_swing, swing_target, delta * 16.0)
 
 	var speed: float = 0.0
 	if _player is CharacterBody3D and (_player as CharacterBody3D).is_on_floor():
@@ -439,17 +499,19 @@ func _process(delta: float) -> void:
 
 		var fl_on: bool = bool(_player.get("flashlight_enabled")) if "flashlight_enabled" in _player else _signal_fl_on
 		_signal_fl_on = fl_on
-		_torch_node.visible = _wipe_t <= 0.0
+		_torch_node.visible = _wipe_t <= 0.0 and _tuck < 1.0
+		_update_bezel(fl_on, reduce_flash, calm, delta)
 		var sprint_dip := 0.0 if calm else -0.022 * _sprint_blend
 
-		var anchor_x: float = edge_x * 1.01 + bob_x + _pullback * 0.30
-		var anchor_y: float = -edge_y * 0.43 - bob_y + sprint_dip
-		var anchor_z: float = base_z + _pullback
+		var anchor_x := edge_x * (0.947 + lower * 0.47) + bob_x + _pullback * 0.30 - _swing * 0.037
+		var anchor_y := -edge_y * (0.38 + lower * 0.82) - bob_y + sprint_dip
+		anchor_y += _swing * 0.018 + _surge * 0.009 - (0.0 if calm else _warning * 0.0035)
+		var anchor_z := base_z + _pullback + lower * 0.025 + _surge * 0.013 - _swing * 0.028
 		_torch_node.position = Vector3(anchor_x, anchor_y, anchor_z)
 		_torch_node.rotation = Vector3(
-			deg_to_rad(4.5) + lag_euler.x * 0.55 - _pullback * 0.6,
+			deg_to_rad(4.5) + lag_euler.x * 0.55 - _pullback * 0.6 - lower * 0.28 + _surge * 0.042,
 			deg_to_rad(12.0) + lag_euler.y * 0.55 - _pullback * 0.4,
-			deg_to_rad(-4.5) + lag_euler.z * 0.35
+			deg_to_rad(-4.5) + lag_euler.z * 0.35 - _swing * 0.13
 		)
 
 		# Pivot at the moving lens, not the wrist. Converge on the camera ray
@@ -459,47 +521,6 @@ func _process(delta: float) -> void:
 			var local_aim := _torch_node.transform.inverse() * aim
 			_cone_mesh.basis = Basis.looking_at(local_aim - _DUST_ORIGIN)
 
-		# Warm toggle ramp + <18% battery flicker
-		var ramp_rate: float = 10.0 if fl_on else 18.0
-		_beam_ramp = lerpf(_beam_ramp, 1.0 if fl_on else 0.0, 1.0 - exp(-delta * ramp_rate))
-		if absf(_beam_ramp - (1.0 if fl_on else 0.0)) < 0.005:
-			_beam_ramp = 1.0 if fl_on else 0.0
-
-		var bat_pct: float = 100.0
-		if _player.has_method("get_battery"):
-			var bmax: float = maxf(0.001, float(_player.get("battery_max")) if "battery_max" in _player else 100.0)
-			bat_pct = float(_player.call("get_battery")) / bmax * 100.0
-
-		var flicker_mult: float = 1.0
-		if fl_on and bat_pct < 18.0 and not reduce_flash:
-			_flicker_seed += delta * 21.0
-			var w: float = sin(_flicker_seed * 1.7) * 0.5 + sin(_flicker_seed * 4.3) * 0.35 + sin(_flicker_seed * 9.1) * 0.15
-			var severity: float = clampf((18.0 - bat_pct) / 18.0, 0.15, 1.0)
-			var dip: float = 0.32 if w < -0.58 else (0.70 + 0.34 * w)
-			flicker_mult = clampf(lerpf(1.0, dip, severity), 0.25, 1.08)
-
-		var eff_beam: float = _beam_ramp * flicker_mult
-		var uv_on: bool = bool(_player.get("_uv_on")) if "_uv_on" in _player else false
-		var core_col: Color = _UV_COLOR if uv_on else _TUNGSTEN_COLOR
-
-		# Motion and wipe animation remain per-frame. Steady beam parameters
-		# and finish colours need no further render-thread writes.
-		if eff_beam != _rendered_beam or core_col != _rendered_color:
-			_rendered_beam = eff_beam
-			_rendered_color = core_col
-			if _body_mat != null:
-				_body_mat.set_shader_parameter("beam_intensity", eff_beam)
-				_body_mat.set_shader_parameter("tungsten_color", Vector3(core_col.r, core_col.g, core_col.b))
-			if _lens_mat != null:
-				_lens_mat.set_shader_parameter("beam_intensity", eff_beam)
-				_lens_mat.set_shader_parameter("core_color", Vector3(core_col.r, core_col.g, core_col.b))
-			if _cone_mat != null and _cone_mesh != null:
-				_cone_mesh.visible = eff_beam > 0.015
-				_cone_mat.set_shader_parameter("beam_color", core_col)
-				_cone_mat.set_shader_parameter("intensity", _DUST_STRENGTH * eff_beam)
-		if _beam_ramp != _rendered_ramp:
-			_rendered_ramp = _beam_ramp
-			_apply_viewmodel_brightness(clampf(_beam_ramp, 0.0, 1.0))
 
 	if _wipe_t > 0.0 and _rag_node != null:
 		_wipe_t += delta
@@ -513,11 +534,57 @@ func _process(delta: float) -> void:
 			_rag_node.visible = false
 
 
+func _update_bezel(on: bool, steady: bool, calm: bool, delta: float) -> void:
+	# Mirror the real spot, including its charge ramp, stability upgrades,
+	# power upgrades, UV/Patron tint and post-Overdrive recovery. No second
+	# random flicker oscillator running out of phase with the world light.
+	var core_col := _TUNGSTEN_COLOR
+	var eff_beam := 1.0 if on else 0.0
+	_beam_ramp = eff_beam
+	_warning = 0.0
+	if is_instance_valid(_lamp):
+		core_col = _lamp.light_color
+		_beam_ramp = float(_player.get("_beam_ramp"))
+		var nominal := maxf(0.001, float(_player.get("_scene_flashlight_energy")))
+		var energy := float(_player.get("_base_flashlight_energy")) * _beam_ramp if steady else _lamp.light_energy
+		eff_beam = clampf(energy / nominal, 0.0, 1.85) if _lamp.visible else 0.0
+		if on and not steady and float(_player.get("battery")) < 0.15 * float(_player.get("battery_max")):
+			_warning = smoothstep(0.01, 0.08, 1.0 - float(_player.get("_held_flicker_scale")))
+			core_col = core_col.lerp(Color(1.0, 0.42, 0.08), _warning * 0.86)
+	var focused := on and _player.has_method("is_beam_focused") and bool(_player.call("is_beam_focused"))
+	if steady or calm or not focused:
+		_surge = 0.0
+	elif not _focused:
+		_surge = 1.0
+	else:
+		_surge = move_toward(_surge, 0.0, delta / 0.19)
+	_focused = focused
+	# Motion and wipe animation remain per-frame. Steady beam parameters
+	# and finish colours need no further render-thread writes.
+	if eff_beam != _rendered_beam or core_col != _rendered_color:
+		_rendered_beam = eff_beam
+		_rendered_color = core_col
+		if _body_mat != null:
+			_body_mat.set_shader_parameter("beam_intensity", eff_beam)
+			_body_mat.set_shader_parameter("tungsten_color", Vector3(core_col.r, core_col.g, core_col.b))
+		if _lens_mat != null:
+			_lens_mat.set_shader_parameter("beam_intensity", eff_beam)
+			_lens_mat.set_shader_parameter("core_color", Vector3(core_col.r, core_col.g, core_col.b))
+		if _cone_mat != null and _cone_mesh != null:
+			_cone_mesh.visible = eff_beam > 0.015
+			_cone_mat.set_shader_parameter("beam_color", core_col)
+			_cone_mat.set_shader_parameter("intensity", _DUST_STRENGTH * eff_beam)
+	if _beam_ramp != _rendered_ramp:
+		_rendered_ramp = _beam_ramp
+		_apply_viewmodel_brightness(clampf(_beam_ramp, 0.0, 1.0))
+
+
 func _sync_flashlight_optics() -> void:
 	if _player == null or not is_instance_valid(_player) or not _player.is_inside_tree():
 		return
 	_optics_synced = true
 	var fl := _player.get_node_or_null("ModelPivot/FlashlightPivot/Flashlight") as SpotLight3D
+	_lamp = fl
 	if fl == null:
 		return
 	_player.set("_scene_flashlight_range", _TWILIGHT_SPOT_RANGE_M)

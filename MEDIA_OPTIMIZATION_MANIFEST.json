@@ -25,7 +25,7 @@
     "audio_refs_updated_files": 0,
     "textures_total": 684,
     "textures_failed": 0,
-    "total_media_mb": 33.28
+    "total_media_mb": 33.25
   },
   "audio": [
     {
@@ -779,17 +779,17 @@
     {
       "file": "assets/audio/ambience/districts/suburbs_dark.ogg",
       "type": "music",
-      "before_kb": 227.0,
-      "after_kb": 227.0,
+      "before_kb": 197.5,
+      "after_kb": 197.5,
       "metrics": {
         "ok": true,
-        "lufs": -22.0,
-        "true_peak_dbtp": -6.0,
-        "sample_peak_dbfs": -4.37,
-        "dc_offset": 2.5e-05,
-        "seam_delta": 0.0018
+        "lufs": -22.1,
+        "true_peak_dbtp": -5.2,
+        "sample_peak_dbfs": -3.78,
+        "dc_offset": 9e-06,
+        "seam_delta": 0.0045
       },
-      "sha256": "85c4b56d8c5436af56ffbf65a215e3f9e7eb73b677929d0dc35a46528e8c62ea",
+      "sha256": "acca8a7f3fd3ab5ba1d6dcb059465d82d59ecd9432edbdf1c17ba87744e6e62a",
       "pass": true,
       "errors": []
     },

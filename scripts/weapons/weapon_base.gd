@@ -30,7 +30,11 @@ var current_ammo: int = 30:
 ## WeaponManager: keeps the reserve every weapon draws from (GDD §18: universal ammo).
 var manager: Node = null
 var _fire_timer: float = 0.0
-var _muzzle_flashes: Dictionary[OmniLight3D, Tween] = {}
+const _Pool := preload("res://scripts/effects/vfx_pool.gd")
+const _Cases := preload("res://scripts/effects/shell_eject.gd")
+const PUMP_EJECT_SEC := 0.245
+var _case_delay := 0.0
+var muzzle_local := Vector3(0.0, 0.03, -0.33)
 var _reloading: bool = false
 var _reload_timer: float = 0.0
 var _reload_duration: float = 0.0
@@ -70,17 +74,17 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 	ammo_changed.emit(current_ammo, max_ammo)
 	_confirmed = false
 	direction = _apply_auto_aim(from_pos, direction)
+	# Only the artwork starts at the visible tip. The existing camera query
+	# owns every impact, pellet and impulse, including the miss direction.
+	var tip := to_global(muzzle_local) if manager != null else from_pos + direction * 0.42
 	for i in pellets:
-		_hitscan(from_pos, _spread_direction(direction), _effective_damage())
+		_hitscan(from_pos, _spread_direction(direction), _effective_damage(), tip)
 
-	# Muzzle flash
-	if muzzle_flash_scene:
-		preload("res://scripts/effects/vfx_pool.gd").spawn(muzzle_flash_scene, from_pos, get_tree())
-	else:
-		_muzzle_flash(from_pos)
-
+	_Pool.spawn(muzzle_flash_scene if muzzle_flash_scene != null else _Pool.MUZZLE, tip, get_tree(), direction)
 	if pellets == 1:
-		preload("res://scripts/effects/shell_eject.gd").eject(get_tree(), from_pos + direction * 0.4, direction)  # a pump gun keeps its case until the pump
+		_eject_case()
+	else:
+		_case_delay = PUMP_EJECT_SEC
 
 	# Sound
 	if fire_sound:
@@ -89,7 +93,7 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 		EventBus.noise_emitted.emit(Vector2(_owner.global_position.x, _owner.global_position.z), NOISE_RADIUS)
 
 	# Visual recoil
-	if _owner and _owner.has_method("apply_recoil"):
+	if _owner and _owner.has_method("apply_recoil") and not bool(SettingsManager.get_setting("reduce_flash", false)):
 		_owner.apply_recoil(recoil)
 
 	if _confirmed and is_instance_valid(_owner) and _owner.has_method("confirm_weapon_hit"):
@@ -101,7 +105,7 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 	return true
 
 ## One ray from the camera: the first body it meets that can take damage is hurt (GDD §18 range 50 m).
-func _hitscan(from_pos: Vector3, dir: Vector3, dmg: float) -> void:
+func _hitscan(from_pos: Vector3, dir: Vector3, dmg: float, tip: Vector3) -> void:
 	if not is_inside_tree() or get_world_3d() == null:
 		return
 	var query := PhysicsRayQueryParameters3D.create(from_pos, from_pos + dir * shot_range)
@@ -109,12 +113,19 @@ func _hitscan(from_pos: Vector3, dir: Vector3, dmg: float) -> void:
 		query.exclude = [(_owner as CollisionObject3D).get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
+		_Pool.trace(get_tree(), from_pos, tip, query.to, pellets > 1)
 		return
 	var target := hit["collider"] as Object
+	var visible_hit := is_instance_valid(target) and (not target.has_method("is_perceptible") or bool(target.call("is_perceptible")))
+	# A hidden creature must not truncate the ribbon and disclose its range.
+	var end: Vector3 = hit["position"] if visible_hit else query.to
+	if (end - tip).dot(dir) > 0.0:
+		_Pool.trace(get_tree(), from_pos, tip, end, pellets > 1)
+	if visible_hit and target is CollisionObject3D and not target.has_method("take_damage"):
+		_Pool.contact(target, int(hit["shape"]), end, hit["normal"])
 	if target is RigidBody3D and target.is_in_group(&"physics_props"):
 		target.strike(dir.normalized() * prop_impulse / maxi(pellets, 1), hit["position"])
 	elif target != null and target.has_method("take_damage"):
-		var visible_hit := not target.has_method("is_perceptible") or bool(target.call("is_perceptible"))
 		var before := float(target.get("hp")) if visible_hit and "hp" in target else 0.0
 		target.take_damage(dmg, from_pos, EnemyRosterData.DamageType.BULLET)
 		if before > 0.0 and (not is_instance_valid(target) or float(target.get("hp")) < before):
@@ -128,35 +139,17 @@ func _spread_direction(dir: Vector3) -> Vector3:
 	var aim := Basis.looking_at(dir, up)
 	return (aim * Vector3(tan(randf_range(-spread, spread)), tan(randf_range(-spread, spread)), -1.0)).normalized()
 
-func _muzzle_flash(pos: Vector3) -> void:
-	if not is_inside_tree():
-		return
-	var flash := OmniLight3D.new()
-	flash.light_color = Color(1.0, 0.8, 0.4)
-	flash.light_energy = 8.0
-	flash.omni_range = 3.0
-	flash.shadow_enabled = false
-	flash.top_level = true
-	add_child(flash)
-	flash.global_position = pos
-	var tween := flash.create_tween()
-	_muzzle_flashes[flash] = tween
-	tween.tween_property(flash, "light_energy", 0.0, 0.05)
-	tween.finished.connect(_release_flash.bind(flash), CONNECT_ONE_SHOT)
+func _eject_case() -> void:
+	_Cases.eject(get_tree(), to_global(Vector3(0.04, 0.03, -0.19)), -global_basis.z)
 
 
-func _release_flash(flash: OmniLight3D) -> void:
-	_muzzle_flashes.erase(flash)
-	if is_instance_valid(flash):
-		flash.queue_free()
+func cancel_case() -> void:
+	_case_delay = 0.0
 
 
 func _exit_tree() -> void:
-	for flash: OmniLight3D in _muzzle_flashes.keys():
-		var tween := _muzzle_flashes[flash]
-		if is_instance_valid(tween):
-			tween.kill()
-		_release_flash(flash)
+	cancel_case()
+
 
 ## A reload with rounds still in the magazine (the round in the chamber stays) takes this share of the time of a reload from empty.
 const TACTICAL_RELOAD: float = 0.8
@@ -182,6 +175,10 @@ func try_reload() -> bool:
 ## The cooldown and the reload tick with the physics step that polls the trigger, so the rate of fire no longer
 ## follows the frame rate (the pistol shot 3.00 / 3.16 / 3.50 times a second at 30 / 60 / 120 FPS).
 func _physics_process(delta: float) -> void:
+	if _case_delay > 0.0:
+		_case_delay = maxf(0.0, _case_delay - delta)
+		if _case_delay == 0.0 and is_visible_in_tree():
+			_eject_case()
 	if _fire_timer > 0.0:
 		_fire_timer -= delta
 

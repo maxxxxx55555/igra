@@ -31,7 +31,7 @@ func _enter_tree() -> void:
 
 
 func _on_setting(key: String, _value: Variant) -> void:
-	if key == "reduce_flash" or key == "reduce_ui_motion":
+	if key == "reduce_flash" or key == "reduce_ui_motion" or key == "reduce_camera_motion":
 		_apply_comfort()
 
 
@@ -42,7 +42,7 @@ func _apply_comfort() -> void:
 	if cone == null or not cone.material_override is ShaderMaterial:
 		return
 	var mat := cone.material_override as ShaderMaterial
-	var still := bool(SettingsManager.get_setting("reduce_ui_motion", false))
+	var still := bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false))
 	var steady := still or bool(SettingsManager.get_setting("reduce_flash", false))
 	mat.set_shader_parameter(&"flicker", 0.0 if steady else _MIST_FLICKER)
 	mat.set_shader_parameter(&"mist_motion", 0.0 if still else 1.0)

@@ -15,12 +15,24 @@ const THROW_UP: float = 1.6  # m/s up
 const THROW_BACK: float = 0.4  # m/s away from the muzzle
 const SPIN: float = 18.0
 
-static var _cases: Array[RigidBody3D] = []
-static var _next: int = 0
+class Case extends RigidBody3D:
+	var life := 0.0
+
+	func _physics_process(delta: float) -> void:
+		life -= delta
+		if life <= 0.0:
+			freeze = true
+			hide()
+			set_physics_process(false)
+
+
+static var _cases: Array[Case] = []
 
 ## Throws a case from `from` (the weapon) with `aim` the direction of the shot. Returns it, or null at Effects Low.
 static func eject(tree: SceneTree, from: Vector3, aim: Vector3) -> RigidBody3D:
 	if tree == null or tree.root == null or int(SettingsManager.get_setting("effects", 2)) < 1:
+		return null
+	if bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false)):
 		return null
 	var body := _take(tree)
 	var side: Vector3 = aim.cross(Vector3.UP).normalized()
@@ -29,31 +41,29 @@ static func eject(tree: SceneTree, from: Vector3, aim: Vector3) -> RigidBody3D:
 	body.linear_velocity = Vector3.ZERO
 	body.angular_velocity = Vector3.ZERO
 	body.global_position = from
+	body.life = LIFE_SEC
+	body.set_physics_process(true)
+	body.sleeping = false
 	body.visible = true
 	body.freeze = false
 	body.linear_velocity = side * THROW_SIDE + Vector3.UP * THROW_UP - aim * THROW_BACK + Vector3(randf_range(-0.2, 0.2), 0.0, randf_range(-0.2, 0.2))
 	body.angular_velocity = Vector3(randf_range(-SPIN, SPIN), randf_range(-SPIN, SPIN), randf_range(-SPIN, SPIN))
-	var ticket: int = int(body.get_meta(&"ticket", 0)) + 1
-	body.set_meta(&"ticket", ticket)
-	tree.create_timer(LIFE_SEC).timeout.connect(func() -> void:
-		if is_instance_valid(body) and int(body.get_meta(&"ticket", 0)) == ticket:
-			body.freeze = true
-			body.visible = false)
 	return body
 
-static func _take(tree: SceneTree) -> RigidBody3D:
-	for body in _cases:
-		if is_instance_valid(body) and not body.visible:
+static func _take(tree: SceneTree) -> Case:
+	for i in range(_cases.size() - 1, -1, -1):
+		var body := _cases[i]
+		if not is_instance_valid(body) or body.is_queued_for_deletion():
+			_cases.remove_at(i)
+		elif not body.visible:
 			return body
-	var alive: Array[RigidBody3D] = []
-	for body in _cases:
-		if is_instance_valid(body):
-			alive.append(body)
-	_cases = alive
 	if _cases.size() >= POOL:
-		_next = (_next + 1) % _cases.size()
-		return _cases[_next]
-	var fresh := RigidBody3D.new()
+		var oldest := _cases[0]
+		for body in _cases:
+			if body.life < oldest.life:
+				oldest = body
+		return oldest
+	var fresh := Case.new()
 	fresh.name = "ShellCase"
 	fresh.mass = CASE_MASS
 	fresh.collision_layer = 0
@@ -78,10 +88,15 @@ static func _take(tree: SceneTree) -> RigidBody3D:
 	cylinder.rings = 1
 	var material := StandardMaterial3D.new()
 	material.albedo_color = CASE_COLOR
-	material.metallic = 0.8
+	material.metallic = 0.68
+	material.emission_enabled = true
+	material.emission = Color(0.21, 0.145, 0.05)
 	material.roughness = 0.4
 	cylinder.material = material
 	mesh.mesh = cylinder
+	# Keep the close-up brass out of the intense flashlight cone.
+	mesh.layers = 2
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fresh.add_child(mesh)
 	tree.root.add_child(fresh)
 	_cases.append(fresh)
@@ -90,6 +105,6 @@ static func _take(tree: SceneTree) -> RigidBody3D:
 static func clear() -> void:
 	for body in _cases:
 		if is_instance_valid(body):
+			body.hide()
 			body.queue_free()
 	_cases.clear()
-	_next = 0

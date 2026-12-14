@@ -32,6 +32,8 @@ func build(district_id: StringName, clear: Array[Vector2], grid: float) -> void:
 			var at := _spot(Vector3(grid * 1.7, 0.0, 0.0), clear, Rect2(-1.6, -0.4, 3.2, 2.4), limit)
 			if at != Vector3.INF:
 				_workshop_b(at)
+		_:
+			_street_story(district_id, clear, limit)
 
 ## The first bounded footprint at least 1.8 m from every clear point.
 func _spot(base: Vector3, clear: Array[Vector2], footprint: Rect2, limit: float) -> Vector3:
@@ -328,3 +330,160 @@ func _workshop_b(at: Vector3) -> void:
 		toolbox.material_override = tmats[0]
 	toolbox.position = Vector3(0.7, GROUND_Y + 1.0, 0.1)
 	root.add_child(toolbox)
+
+
+const _Ground := preload("res://scripts/world/physics_props.gd").Ground
+const _STORIES := {
+	&"suburbs": "LastMail",
+	&"school": "NoticeAndBicycleStand",
+	&"hospital": "TriageGurney",
+	&"gas_station": "FuelIsland",
+	&"police": "CheckpointBarrier",
+	&"warehouses": "LoadingPallets",
+	&"substation": "InsulatorBank",
+	&"power_station": "TurbineValve",
+}
+
+
+# A metre of turf behind a real pavement, facing the passing player.
+# Reserve the full rotated envelope, not just the posts touching ground.
+func _street_story(id: StringName, clear: Array[Vector2], limit: float) -> void:
+	if not _STORIES.has(id):
+		return
+	var props := get_node_or_null("../..")
+	if props == null or not ("ground" in props):
+		return
+	var ground: _Ground = props.ground
+	var streets := props.get_node_or_null("../StreetBuilder")
+	if ground == null or streets == null:
+		return
+	var avoid := clear.duplicate()
+	for point in Wave2GameBridge.RELAY_OFFSETS:
+		avoid.append(Vector2(point.x, point.z))
+	avoid.append(Vector2(Wave2GameBridge.FUSEBOX_POS.x, Wave2GameBridge.FUSEBOX_POS.z))
+	avoid.append(Vector2(Wave2GameBridge.GATE_POS.x, Wave2GameBridge.GATE_POS.z))
+	var closest := INF
+	var site := Vector3.INF
+	var yaw := 0.0
+	for road: Dictionary in streets.roads:
+		var lateral: bool = road.dir == "h"
+		var across := Vector3.BACK if lateral else Vector3.RIGHT
+		var span := Vector2(2.8, 1.3) if lateral else Vector2(1.3, 2.8)
+		var offset: float = streets.road_width * 0.5 + streets.sidewalk_width + 1.28
+		for step in range(2, floori(road.length) - 1, 2):
+			var center: Vector3 = streets.road_pos_at(road, step)
+			for side: float in [-1.0, 1.0]:
+				var at := center - across * side * offset
+				var xz := Vector2(at.x, at.z)
+				var d := xz.distance_squared_to(Vector2(ground.arrival.x, ground.arrival.z))
+				if d >= closest or d < 5.5 * 5.5 or maxf(absf(at.x), absf(at.z)) + 1.4 > limit:
+					continue
+				var bounds := Rect2(xz - span * 0.5, span)
+				if not _clear_lot(ground, bounds, avoid):
+					continue
+				site = at
+				closest = d
+				yaw = atan2(across.x * side, across.z * side)
+	if site == Vector3.INF:
+		return
+	var story := Node3D.new()
+	story.name = _STORIES[id]
+	site.y = ground.height(site)
+	story.position = site
+	story.rotation.y = yaw
+	add_child(story)
+	# Same opaque PBR signatures as the baked street furnishings.
+	var iron := _mat("rusted_metal", Color("#383b39"), 1.0)
+	var rust := _mat("rusted_metal", Color("#772e19"), 1.0)
+	var timber := _mat("plywood", Color("#695034"), 1.0)
+	var enamel := _mat("rusted_metal", Color("#909887"), 1.0)
+	match id:
+		&"suburbs":
+			for n in 3:
+				var post := Vector3((n - 1) * 0.77, 0, 0)
+				_box(story, "Post", Vector3(0.1, 1.04, 0.1), post + Vector3.UP * 0.52, timber)
+				_box(story, "LetterBox", Vector3(0.39, 0.32, 0.5), post + Vector3.UP * 1.2, iron)
+				_box(story, "Slot", Vector3(0.23, 0.036, 0.024), post + Vector3(0, 1.24, 0.26), enamel)
+				if n == 2:
+					_box(story, "FlagStem", Vector3(0.035, 0.35, 0.035), post + Vector3(0.21, 1.36, 0.1), rust)
+					_box(story, "Flag", Vector3(0.036, 0.10, 0.15), post + Vector3(0.21, 1.49, 0.17), rust)
+			_box(story, "Crossbar", Vector3(2.4, 0.11, 0.1), Vector3(0, 0.76, -0.09), timber)
+		&"school":
+			for side: float in [-1.0, 1.0]:
+				_box(story, "Post", Vector3(0.075, 1.82, 0.08), Vector3(-0.59 + side * 0.56, 0.91, -0.24), timber)
+			_box(story, "Board", Vector3(1.36, 0.86, 0.075), Vector3(-0.59, 1.34, -0.17), timber)
+			_box(story, "Hood", Vector3(1.49, 0.06, 0.32), Vector3(-0.59, 1.85, -0.15), iron)
+			for n in 3:
+				_box(story, "Notice", Vector3(0.29, 0.41, 0.013), Vector3(-0.99 + 0.39 * n, 1.43 - n * 0.062, -0.128), enamel, Vector3(0, 0, (n - 1) * 0.12))
+			for x: float in [0.3, 0.75, 1.2]:
+				for z: float in [-0.32, 0.32]:
+					_tube(story, "BikeLeg", 0.028, 0.72, Vector3(x, 0.36, z), iron)
+				_box(story, "BikeRail", Vector3(0.06, 0.055, 0.70), Vector3(x, 0.72, 0), rust)
+		&"hospital":
+			for x: float in [-1.03, 0.37]:
+				for z: float in [-0.28, 0.28]:
+					_tube(story, "Caster", 0.09, 0.065, Vector3(x, 0.09, z), iron, Vector3(PI * 0.5, 0, 0))
+					_tube(story, "Leg", 0.033, 0.62, Vector3(x, 0.45, z), enamel)
+			_box(story, "Stretcher", Vector3(1.89, 0.1, 0.72), Vector3(-0.33, 0.78, 0), enamel)
+			for z: float in [-0.29, 0.29]:
+				for sign_x: float in [-1.0, 1.0]:
+					_box(story, "CrossBrace", Vector3(1.60, 0.036, 0.045), Vector3(-0.33, 0.43, z), iron, Vector3(0, 0, sign_x * 0.35))
+			_box(story, "BioCrate", Vector3(0.54, 0.50, 0.58), Vector3(0.99, 0.25, 0), rust)
+			_box(story, "Lid", Vector3(0.56, 0.06, 0.61), Vector3(0.99, 0.53, 0), iron)
+			_box(story, "Cross", Vector3(0.23, 0.07, 0.016), Vector3(0.99, 0.25, 0.29), enamel)
+			_box(story, "Cross", Vector3(0.07, 0.23, 0.016), Vector3(0.99, 0.25, 0.29), enamel)
+		&"gas_station":
+			_box(story, "Island", Vector3(2.6, 0.14, 1.1), Vector3(0, 0.07, 0), iron)
+			_box(story, "Pump", Vector3(0.73, 1.30, 0.53), Vector3(0, 0.79, 0), rust)
+			_box(story, "Meter", Vector3(0.82, 0.54, 0.59), Vector3(0, 1.55, 0), enamel)
+			_box(story, "Window", Vector3(0.56, 0.25, 0.035), Vector3(0, 1.56, 0.30), iron)
+			for side: float in [-1.0, 1.0]:
+				_tube(story, "Guard", 0.07, 0.79, Vector3(side * 1.09, 0.535, 0), rust)
+				_tube(story, "Pipe", 0.028, 0.95, Vector3(side * 0.61, 0.93, 0), iron)
+				for y: float in [0.46, 1.39]:
+					_box(story, "Bend", Vector3(0.29, 0.056, 0.056), Vector3(side * 0.48, y, 0), iron)
+		&"police":
+			_box(story, "Pivot", Vector3(0.37, 1.1, 0.40), Vector3(-1.05, 0.55, 0), iron)
+			_box(story, "Stop", Vector3(0.12, 0.86, 0.16), Vector3(1.10, 0.43, 0), iron)
+			_box(story, "Barrier", Vector3(2.48, 0.14, 0.09), Vector3(0, 0.93, 0.04), enamel)
+			for n in 6:
+				_box(story, "Stripe", Vector3(0.15, 0.14, 0.096), Vector3(-0.79 + n * 0.36, 0.93, 0.04), rust)
+		&"warehouses":
+			for y: float in [0.0, 0.18, 0.36]:
+				for x: float in [-1.11, 0.0, 1.11]:
+					_box(story, "Runner", Vector3(0.14, 0.12, 1.06), Vector3(x, y + 0.06, 0), timber)
+				for z: float in [-0.43, -0.14, 0.14, 0.43]:
+					_box(story, "Pallet", Vector3(2.52, 0.06, 0.2), Vector3(0, y + 0.15, z), timber)
+			_box(story, "Shipment", Vector3(1.04, 0.84, 0.94), Vector3(-0.48, 0.96, 0), timber)
+			for x: float in [-0.84, -0.12]:
+				_box(story, "Strap", Vector3(0.07, 0.85, 0.96), Vector3(x, 0.96, 0), iron)
+		&"substation":
+			for side: float in [-1.0, 1.0]:
+				_box(story, "Stand", Vector3(0.14, 1.25, 0.38), Vector3(1.04 * side, 0.625, 0), iron)
+			_box(story, "Bus", Vector3(2.56, 0.14, 0.47), Vector3(0, 1.32, 0), iron)
+			for x: float in [-0.78, 0.0, 0.78]:
+				_tube(story, "Insulator", 0.085, 0.74, Vector3(x, 1.76, 0), rust)
+				for n in 4:
+					_tube(story, "Ceramic", 0.17, 0.07, Vector3(x, 1.48 + n * 0.16, 0), enamel)
+		&"power_station":
+			for x: float in [-0.93, 0.93]:
+				_tube(story, "Riser", 0.22, 1.04, Vector3(x, 0.52, -0.21), iron)
+			_tube(story, "Feed", 0.23, 2.23, Vector3(0, 0.99, -0.21), iron, Vector3(0, 0, PI * 0.5))
+			_tube(story, "ValveStem", 0.082, 0.45, Vector3(0, 0.99, 0.20), rust, Vector3(PI * 0.5, 0, 0))
+			for n in 8:
+				var a := n * PI * 0.25
+				_box(story, "Rim", Vector3(0.056, 0.315, 0.06), Vector3(cos(a) * 0.36, 0.99 + sin(a) * 0.36, 0.42), rust, Vector3(0, 0, a))
+			for n in 3:
+				_box(story, "Spoke", Vector3(0.72, 0.042, 0.047), Vector3(0, 0.99, 0.42), rust, Vector3(0, 0, PI * n / 3.0))
+
+
+static func _clear_lot(ground: _Ground, bounds: Rect2, avoid: Array[Vector2]) -> bool:
+	for block in ground.reserved:
+		if bounds.intersects(block):
+			return false
+	if not ground.separated(bounds):
+		return false
+	for point in avoid:
+		if point.distance_squared_to(point.clamp(bounds.position, bounds.end)) < 1.8 * 1.8:
+			return false
+	return true

@@ -7,6 +7,7 @@ const _Looks := preload("res://scripts/enemies/monster_looks.gd")
 const _Shapes := preload("res://scripts/art/monster_meshes.gd")
 const _B10 := preload("res://scripts/art/b10_assets.gd")
 const WINDUP: float = 0.4
+const MIN_CUE_MS := 400
 const STRIKE: float = 0.1
 const RECOVER: float = 0.3
 const COLLAPSE_SEC: float = 0.75
@@ -72,6 +73,14 @@ const HEAD_CLAMP: float = 0.7
 
 static var _meshes: Dictionary = {}
 
+var _species: StringName
+var _shielding := 0.0
+var _trace: MeshInstance3D
+var _trace_target: Node3D
+var _trace_elapsed := 0.0
+var _trace_start_ms := 0
+var _trace_period := 0.0
+var _trace_ray: PhysicsRayQueryParameters3D
 var _look: Dictionary
 var _g: Dictionary
 # One surface per mirrored set. Keep the animation pivots, source meshes,
@@ -123,6 +132,7 @@ static func _mesh(spec: Array, form: Dictionary, head: bool) -> Mesh:
 func build(monster: Node3D, id: StringName) -> void:
 	name = "MonsterRig"
 	monster.add_child(self)
+	_species = id
 	_look = _Looks.look(id)
 	_g = _Looks.gait(id)
 	var cap := monster.get_node_or_null("CollisionShape3D") as CollisionShape3D
@@ -340,6 +350,11 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 	if not _alt_synced:
 		_alt_synced = true
 		_sync_alt()
+	if _trace != null and _trace.visible:
+		if dead or cue_msec < 0:
+			close_trace()
+		else:
+			_aim(delta)
 	if dead:
 		_lie_down(delta)
 		return
@@ -367,6 +382,32 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 	if _head != null:
 		_head.rotation.y = _head_yaw
 		_head.rotation.x = -_torso.rotation.x * 0.5
+	# Compress only the visual rig. The capsule, foot plane and damage
+	# window stay put, including during a longer blind-side warning.
+	var coil := clampf(-strike.x / 0.55, 0.0, 1.0)
+	var brace := 0.0
+	match _species:
+		&"hound", &"crawler":
+			coil = coil * coil if _species == &"hound" else smoothstep(0.0, 1.0, coil)
+			_torso.position.y -= _hip_y * coil * (0.38 if _species == &"hound" else 0.42)
+			_torso.position.z += coil * 0.13
+			_torso.rotation.x += coil * 0.17
+		&"rotter":
+			_torso.rotation.y = 0.48 * _shielding
+			_torso.rotation.z += 0.14 * _shielding + sin(_gait_phase) * 0.08 * _moving
+			_head.rotation.y += 0.85 * _shielding
+			brace = 1.56 * _shielding
+		&"burner":
+			_head.rotation.y -= 0.62 * _flinch_k
+			_torso.rotation.z -= 0.26 * _flinch_k
+			brace = 1.28 * _flinch_k
+		&"brute", &"destroyer":
+			# Plates catch the blow sideways, then settle under their own weight.
+			var twist := 0.34 if _species == &"brute" else -0.48
+			_torso.rotation.y = twist * _flinch_k
+			_torso.position.y -= 0.12 * _flinch_k
+			_torso.rotation.z += twist * 0.5 * _flinch_k
+			brace = 0.78 * _flinch_k
 	var kl: float = float(_g["kl"])
 	var ka: float = float(_g["ka"])
 	var asym: float = float(_g["asym"])
@@ -374,10 +415,14 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 	for i in _legs.size():
 		var ph: float = _gait_phase + (PI if (i % 2 == 1) else 0.0) + (PI * 0.5 if i >= 2 else 0.0)
 		var sw: float = sin(ph) * kl * 0.42 * _moving * (asym if (i % 2 == 1) else 1.0)
+		if _species == &"hound" or _species == &"crawler":
+			sw += coil * (0.68 if i < 2 else -0.68)
 		_pose_limb(_legs[i], _leg_batch, i, sw, _leg_len)
 	for i in _arms.size():
 		var ph: float = _gait_phase + (0.0 if (i % 2 == 1) else PI)
 		var sw: float = rest + sin(ph) * ka * 0.45 * _moving + strike.y
+		if i == 0 or _species != &"rotter":
+			sw += brace
 		_pose_limb(_arms[i], _arm_batch, i, sw, float(_look["arms"][2]))
 	if _far_rig != null and _far_rig.visible:
 		var torso := _torso.transform
@@ -469,3 +514,143 @@ func _sync_alt() -> void:
 	var on: bool = bool(SettingsManager.get_setting("arachnophobia", false))
 	_root.visible = not on
 	alt.visible = on
+
+
+# After a slow frame several physics ticks can run back-to-back. A
+# completed physics tween alone is not proof of 400 ms of warning.
+static func warned(cue_ms: int) -> bool:
+	return cue_ms >= 0 and Time.get_ticks_msec() - cue_ms >= MIN_CUE_MS
+
+
+func hold_strike(cue: Node, impact: Callable) -> bool:
+	if not is_instance_valid(cue) or not is_inside_tree():
+		return true
+	var stamp: int = cue.last_cue_msec
+	if stamp < 0:
+		return true
+	var remaining := MIN_CUE_MS - (Time.get_ticks_msec() - stamp)
+	if remaining <= 0:
+		return false
+	var wait := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	wait.tween_interval(remaining * 0.001)
+	wait.tween_callback(_check_stamp.bind(cue, stamp, impact))
+	return true
+
+
+func _check_stamp(cue: Node, stamp: int, impact: Callable) -> void:
+	# Interruption, a different attack or a district unload invalidates
+	# this retry. Re-enter the normal range and cover checks on impact.
+	if is_instance_valid(cue) and cue.last_cue_msec == stamp and impact.is_valid():
+		impact.call()
+
+
+func shield_eyes(lit: bool, delta: float) -> void:
+	_shielding = move_toward(_shielding, 1.0 if lit else 0.0, delta * (5.0 if lit else 2.5))
+
+
+# A single depth-tested silhouette per ranged actor. The sight is steady;
+# the ember flies the rising arc once, during (not after) the real cue.
+func open_trace(target: Node3D, duration: float) -> void:
+	if not is_instance_valid(target) or not target.is_inside_tree() or not is_inside_tree():
+		return
+	var ember := _species == &"burner"
+	if _trace == null:
+		var shaft := CylinderMesh.new()
+		shaft.radial_segments = 6
+		shaft.rings = 0
+		shaft.height = 1.0
+		shaft.top_radius = 0.066 if ember else 0.013
+		shaft.bottom_radius = 0.007 if ember else 0.013
+		_trace = MeshInstance3D.new()
+		_trace.name = "EmberTail" if ember else "SightLine"
+		_trace.mesh = shaft
+		_trace.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var tint := StandardMaterial3D.new()
+		tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_trace.material_override = tint
+		_root.add_child(_trace)
+		_trace_ray = PhysicsRayQueryParameters3D.new()
+		_trace_ray.collision_mask = 1
+	var exclude: Array[RID] = [(get_parent() as CharacterBody3D).get_rid()]
+	if target is CollisionObject3D:
+		exclude.append((target as CollisionObject3D).get_rid())
+	_trace_ray.exclude = exclude
+	var reduced := bool(SettingsManager.get_setting("reduce_flash", false))
+	var mat := _trace.material_override as StandardMaterial3D
+	mat.albedo_color = Color("#b37043") if reduced else Color("#ffae4d")
+	if not ember:
+		mat.albedo_color = Color("#b54932") if reduced else Color("#f54b30")
+	_trace_target = target
+	_trace_elapsed = 0.0
+	_trace_start_ms = Time.get_ticks_msec()
+	_trace_period = maxf(0.4, duration)
+	_trace.show()
+	_aim(0.0)
+
+
+func close_trace() -> void:
+	_trace_target = null
+	if _trace != null:
+		_trace.hide()
+
+
+func _aim(delta: float) -> void:
+	_trace_elapsed += delta
+	var shown := minf(_trace_elapsed, (Time.get_ticks_msec() - _trace_start_ms) * 0.001)
+	if shown >= _trace_period or not is_instance_valid(_trace_target) or not _trace_target.is_inside_tree() or _trace_target.is_queued_for_deletion():
+		close_trace()
+		return
+	var start := _head.global_position
+	var end := _trace_target.global_position + Vector3.UP * 0.15
+	_trace_ray.from = start
+	_trace_ray.to = end
+	var hit := _root.get_world_3d().direct_space_state.intersect_ray(_trace_ray)
+	if not hit.is_empty():
+		end = hit.position
+	if _species == &"burner":
+		var t := lerpf(0.07, 1.0, shown / _trace_period)
+		var tail := maxf(t - 0.15, 0.0)
+		var tip := start.lerp(end, t) + Vector3.UP * (0.36 * sin(PI * t))
+		start = start.lerp(end, tail) + Vector3.UP * (0.36 * sin(PI * tail))
+		end = tip
+	var line := end - start
+	if line.length_squared() < 0.0001:
+		close_trace()
+		return
+	var axis := Basis(Quaternion(Vector3.UP, line.normalized()))
+	axis.y *= line.length()
+	_trace.global_transform = Transform3D(axis, (start + end) * 0.5)
+
+
+# Apply once at impact, never on winding up. The normal prop hook owns
+# sound, sleep and physics; nothing persists after a district is unloaded.
+func tremor(radius: float, strength: float) -> void:
+	if not is_inside_tree():
+		return
+	var scene := get_tree().current_scene
+	var camera := get_viewport().get_camera_3d()
+	var shake := scene.get_node_or_null("ScreenShake") if scene != null else null
+	var source := _root.global_position
+	if shake != null and camera != null and shake.has_method(&"add_trauma"):
+		var distance := camera.global_position.distance_to(source)
+		if distance < radius * 2.0:
+			if shake.has_method(&"setup"):
+				shake.setup(camera)
+			shake.add_trauma(strength * (1.0 - distance / (radius * 2.0)))
+	var ray := PhysicsRayQueryParameters3D.new()
+	ray.from = source + Vector3.UP * 0.38
+	ray.collision_mask = 1
+	for node in get_tree().get_nodes_in_group(&"physics_props"):
+		var prop := node as RigidBody3D
+		if prop == null or prop.is_queued_for_deletion() or prop.get_world_3d() != _root.get_world_3d() or not prop.has_method(&"strike"):
+			continue
+		var offset := prop.global_position - source
+		var distance := offset.length()
+		if distance >= radius:
+			continue
+		ray.to = prop.global_position
+		ray.exclude = [prop.get_rid(), (get_parent() as CharacterBody3D).get_rid()]
+		if not _root.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			continue
+		var impulse := Vector3(offset.x, 0.0, offset.z).normalized() + Vector3.UP * 0.28
+		prop.strike(impulse * (strength * 72.0 * (1.0 - distance / radius)), prop.global_position - Vector3.UP * 0.12)

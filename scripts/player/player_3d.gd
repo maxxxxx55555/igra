@@ -1207,6 +1207,7 @@ func toggle_flashlight() -> void:
 		return
 	_light_died = false
 	flashlight_enabled = not flashlight_enabled
+	var tactile_ms := 12
 	## Same physical button, double tap: Overdrive Pulse. No new HUD control,
 	## real 18% battery cost + 4 s dim, so the risk/reward dilemma is live.
 	var tension := get_node_or_null("/root/HorrorTension")
@@ -1214,11 +1215,12 @@ func toggle_flashlight() -> void:
 		var result: Dictionary = tension.call("register_flashlight_tap", global_position, battery)
 		if bool(result.get("triggered", false)):
 			flashlight_enabled = true
+			tactile_ms = 32
 			consume_battery(float(result.get("battery_cost", 0.0)))
 			EventBus.inventory_notice.emit(LocalizationManager.t("HUD_OVERDRIVE_READY"))
 
 	EventBus.flashlight_state_changed.emit(flashlight_enabled)
-	_pulse(12)
+	_pulse(tactile_ms)
 
 func get_noise_level() -> float:
 	return noise_level
@@ -1291,6 +1293,7 @@ func heal(amount: float) -> void:
 	hp = clampf(hp + amount, 0.0, stats.max_hp)
 	EventBus.player_health_changed.emit(hp / stats.max_hp)
 
+const _EffectPool := preload("res://scripts/effects/vfx_pool.gd")
 const _ViewMotion := preload("res://scripts/weapons/viewmodel_motion.gd")
 
 func _safe_move(delta: float) -> void:
@@ -1620,6 +1623,7 @@ func _swing_hits() -> void:
 		var push := prop.global_position - global_position
 		push.y = 0.0
 		prop.strike((push.normalized() + Vector3.UP * 0.15) * 32.0, prop.global_position + Vector3.UP * 0.24)
+		_EffectPool.contact(prop, -1, prop.global_position + Vector3.UP * 0.24, -push.normalized())
 		_pulse(16)
 
 ## The freeze of a landed melee hit, and of the last hit of a combo (WowDirector caps it at 80 ms).
@@ -1957,7 +1961,7 @@ func refresh_flashlight_range() -> void:
 func _strobe_effects() -> void:
 	_strobe_flash()
 	if not bool(SettingsManager.get_setting("reduce_flash", false)):
-		preload("res://scripts/effects/vfx_pool.gd").spawn(preload("res://scenes/vfx/vfx_strobe.tscn"), flashlight.global_position - flashlight.global_transform.basis.z * 0.6, get_tree())
+		_EffectPool.spawn(preload("res://scenes/vfx/vfx_strobe.tscn"), flashlight.global_position - flashlight.global_transform.basis.z * 0.6, get_tree())
 
 ## N037: a damage-over-time tick is not a monster hit: it takes its health without
 ## the hurt sound, the direction indicator, the phone vibration, the regen reset or

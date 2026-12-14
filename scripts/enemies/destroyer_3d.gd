@@ -53,10 +53,13 @@ func _state_attack(delta: float) -> void:
 		attack_timer = attack_cooldown
 
 func _perform_combo_attack() -> void:
+	if _rig.hold_strike(_telegraph, _perform_combo_attack):
+		return
 	if not _can_strike() or global_position.distance_to(player_ref.global_position) > attack_range + 0.5:
 		return
 	_combo_step = mini(_combo_step + 1, 3)
 	_combo_timer = 2.0
+	_rig.tremor(3.5 + 0.5 * _combo_step, 0.25 + 0.11 * _combo_step)
 	var dmg: float = attack_damage * (0.7 + float(_combo_step) * 0.3)
 	player_ref.take_damage(dmg, global_position)
 	_inflict_statuses(player_ref)

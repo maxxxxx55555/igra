@@ -6,6 +6,8 @@ const LEAP_WINDUP: float = 0.5
 
 var _leap_windup: float = 0.0
 var _leaping: bool = false
+var _sweep := KinematicCollision3D.new()
+var _settling := false
 var _vision_lost_timer: float = 0.0
 
 func _init() -> void:
@@ -28,11 +30,13 @@ func _ready() -> void:
 	})
 
 func _tick_ai(delta: float) -> void:
-	if _leaping and (ai_state != State.CHASE or (_leap_windup > 0.0 and not _can_strike())):
-		_leaping = false
-		_telegraph.cancel_flash()
-		velocity.x = 0.0
-		velocity.z = 0.0
+	if _leaping and (ai_state != State.CHASE or _telegraph.last_cue_msec < 0 or not _can_strike()):
+		_abort_leap()
+	if _settling:
+		if not is_on_floor():
+			velocity.y += get_gravity().y * delta
+			return
+		_settling = false
 	if ai_state == State.STUN or ai_state == State.DEAD:
 		return
 	if _leaping:
@@ -57,7 +61,7 @@ func _tick_ai(delta: float) -> void:
 				return
 			set_nav_target(player_ref.global_position)
 			var dist := global_position.distance_to(player_ref.global_position)
-			if dist <= attack_range and attack_timer <= 0.0:
+			if dist <= attack_range and attack_timer <= 0.0 and _can_strike():
 				_leap_windup = LEAP_WINDUP
 				_leaping = true
 				velocity = Vector3.ZERO
@@ -77,15 +81,20 @@ func _tick_ai(delta: float) -> void:
 
 func _tick_leap(delta: float) -> void:
 	if _leap_windup > 0.0:
+		if _leap_windup <= delta and not _Rig.warned(_telegraph.last_cue_msec):
+			return
 		_leap_windup -= delta
 		if _leap_windup <= 0.0:
 			_leaping = true
 			_perform_leap()
+			_check_sweep(delta)
 		return
 	# BaseMonster performs the only move_and_slide at the end of each
 	# tick. Test the previous step's landing rather than moving twice.
 	velocity.y -= 9.8 * delta
-	if is_on_floor():
+	if not is_on_floor():
+		_check_sweep(delta)
+	else:
 		velocity = Vector3.ZERO
 		_leaping = false
 		attack_timer = attack_cooldown
@@ -111,3 +120,23 @@ func _can_see_player() -> bool:
 	if _vision_lost_timer > 0.0:
 		return false
 	return super._can_see_player()
+
+
+# LOS is only a centre ray. Sweep the actual capsule before the single
+# base move so a projecting jamb, awning or corner can stop the pounce.
+func _check_sweep(delta: float) -> void:
+	if not test_move(global_transform, velocity * delta, _sweep, safe_margin, false, 4):
+		return
+	for i in _sweep.get_collision_count():
+		if _sweep.get_collider(i) != player_ref and _sweep.get_normal(i).y < cos(floor_max_angle):
+			_abort_leap()
+			return
+
+
+func _abort_leap() -> void:
+	_leaping = false
+	_leap_windup = 0.0
+	_telegraph.cancel_flash()
+	velocity = Vector3(0.0, minf(velocity.y, 0.0), 0.0)
+	attack_timer = attack_cooldown
+	_settling = not is_on_floor()

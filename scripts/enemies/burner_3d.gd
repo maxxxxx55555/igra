@@ -27,5 +27,20 @@ func _handle_light_reaction(_delta: float) -> void:
 		return
 	if ai_state == State.FLEE or ai_state == State.DEAD:
 		return
+	_rig.close_trace()
+	_rig.flinch(player_ref.global_position if is_instance_valid(player_ref) else Vector3.ZERO)
 	_change_state(State.FLEE)
 	_flee_timer = flee_duration
+
+
+func _perform_attack() -> void:
+	super._perform_attack()
+	if is_instance_valid(_telegraph) and _telegraph.last_cue_msec >= 0:
+		_rig.open_trace(player_ref, _telegraph.last_cue_windup)
+
+
+func _deal_damage() -> void:
+	if _rig.hold_strike(_telegraph, _deal_damage):
+		return
+	_rig.close_trace()
+	super._deal_damage()

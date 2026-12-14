@@ -43,6 +43,9 @@ var _glow: StandardMaterial3D
 var _light: OmniLight3D
 var _bus: Node
 var _pulse: Tween
+var _sparks: CPUParticles3D
+const _Parts := preload("res://scripts/art/part_mesh.gd")
+static var _stages: Dictionary = {}
 
 func _ready() -> void:
 	_bus = get_node_or_null("/root/EventBus")
@@ -66,14 +69,71 @@ func _exit_tree() -> void:
 
 func _on_stage_changed(id: StringName, _stage_value: int) -> void:
 	if id == district_id:
+		_stop_pulse()
 		_refresh_visual()
 
 
-func _on_powered(_id: StringName) -> void:
+# Loading a save only emits the stage refresh. Both the street relay
+# route and direct inventory repairs emit district_powered on success.
+func _on_powered(id: StringName) -> void:
+	if id != district_id or not is_inside_tree() or is_queued_for_deletion():
+		return
+	var stage := _stage()
+	if stage <= DistrictData.Stage.DARK:
+		return
+	_stop_pulse()
 	_refresh_visual()
+	# Leave more than the 3 dB peak-to-peak foley jitter between stages.
+	AudioManager.play_sound_3d(_CLUNK_SFX, global_position, -16.0 + 3.5 * stage, &"Environment")
+	_pulse = create_tween()
+	_pulse.tween_interval(0.16 - 0.02 * stage)
+	_pulse.tween_callback(_relay_click.bind(stage))
+	if bool(SettingsManager.get_setting("reduce_flash", false)):
+		return
+	_spark_burst(stage)
+	var steady := _glow.emission_energy_multiplier
+	_pulse.tween_property(_glow, "emission_energy_multiplier", steady + 0.8 + 0.2 * stage, 0.08)
+	_pulse.tween_property(_glow, "emission_energy_multiplier", steady, 0.40)
+
+
+func _relay_click(stage: int) -> void:
+	if is_inside_tree() and not is_queued_for_deletion() and stage == _stage():
+		AudioManager.play_sound_3d(_RELAY_SFX, global_position, -18.5 + 3.5 * stage, &"Environment")
+
+
+func _spark_burst(stage: int) -> void:
+	if _sparks == null:
+		_sparks = CPUParticles3D.new()
+		_sparks.name = "RelaySparks"
+		_sparks.position = Vector3(0, 1.13, 0.25)
+		_sparks.emitting = false
+		_sparks.one_shot = true
+		_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_sparks.lifetime = 0.33
+		_sparks.explosiveness = 0.91
+		_sparks.direction = Vector3(0, 0.66, 1)
+		_sparks.spread = 55.0
+		_sparks.initial_velocity_min = 1.2
+		_sparks.initial_velocity_max = 2.8
+		_sparks.gravity = Vector3.DOWN * 12.0
+		_sparks.particle_flag_align_y = true
+		var streak := BoxMesh.new()
+		streak.size = Vector3(0.012, 0.067, 0.012)
+		var amber := StandardMaterial3D.new()
+		amber.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		amber.albedo_color = Color("#ffc06d")
+		streak.material = amber
+		_sparks.mesh = streak
+		add_child(_sparks)
+	_sparks.amount = 4 + 3 * stage
+	_sparks.show()
+	_sparks.restart()
 
 
 func _stop_pulse() -> void:
+	if is_instance_valid(_sparks):
+		_sparks.emitting = false
+		_sparks.hide()
 	if _pulse != null:
 		_pulse.kill()
 		_pulse = null
@@ -125,13 +185,39 @@ func _stage() -> int:
 func _next_stage() -> int:
 	return mini(_stage() + 1, DistrictData.Stage.FULL)
 
+# The stock face has one accent strip and three pins. Split the strip
+# into three windows, assigning dark ones to the existing body surface.
+# One shared two-surface mesh per state; no overlay meshes or new lights.
+static func _stage_mesh(stage: int) -> ArrayMesh:
+	if not _stages.has(stage):
+		var face: Array = []
+		for piece: Array in _Props._parts("switch"):
+			var at: Vector3 = piece[2]
+			if piece[0] == &"sph":
+				# Machined grip on the existing lever; no spherical primitive
+				# in the cached stage variants.
+				face.append(_Parts.part(&"cyl", Vector3(0.035, 0.12, 0.035), at, Vector3(0, 0, 90), 1))
+				continue
+			if is_equal_approx(at.y, 1.15):
+				for index in 3:
+					var center := at + Vector3.RIGHT * (index - 1) * 0.17
+					face.append(_Parts.part(&"box", Vector3(0.15, 0.12, 0.012), center, Vector3.ZERO, 1 if index < stage else 0))
+				continue
+			if is_equal_approx(at.y, 1.4):
+				piece[4] = 1 if roundi(at.x / 0.22) + 1 < stage else 0
+			face.append(piece)
+		_stages[stage] = _Parts.build(face)
+	return _stages[stage] as ArrayMesh
+
+
 func _refresh_visual() -> void:
 	if not is_inside_tree():
 		return
 	var pg := get_node_or_null("/root/PowerGrid")
 	if pg == null:
 		return
-	var stage: int = _stage()
+	var stage: int = clampi(_stage(), 0, 3)
+	_panel.mesh = _stage_mesh(stage)
 	# Свет щита растёт вместе со стадией — видимая награда за ремонт.
 	var energy: float = [0.0, 0.6, 1.5, 2.6][clampi(stage, 0, 3)]
 	_light.light_energy = energy
@@ -184,21 +270,12 @@ func interact(_player: Node = null) -> void:
 	_on_repaired(target)
 
 func _on_repaired(stage: int) -> void:
-	_refresh_visual()
-	AudioManager.play_sound_3d(_CLUNK_SFX, global_position, -6.0, &"Environment")
-	AudioManager.play_sound_3d(_RELAY_SFX, global_position, -9.0, &"Environment")
 	EventBus.puzzle_solved.emit(StringName("switch_%s" % String(district_id)), district_id)
 	EventBus.inventory_notice.emit(
 		LocalizationManager.tf(STAGE_MSG_KEYS[clampi(stage, 1, 3)], [_district_name()]))
 	if stage >= DistrictData.Stage.FULL:
 		EventBus.toast_requested.emit(
 			LocalizationManager.tf("DISTRICT_RESTORED_TOAST", [_district_name()]), "objective")
-	if not is_instance_valid(_light) or not is_inside_tree():
-		return
-	_stop_pulse()
-	_pulse = create_tween()
-	_pulse.tween_property(_light, "light_energy", 4.0, 0.08)
-	_pulse.tween_property(_light, "light_energy", _light.light_energy, 0.45)
 
 func _item_name(item_id: StringName) -> String:
 	if item_id == &"":

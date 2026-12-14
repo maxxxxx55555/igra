@@ -33,7 +33,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _winding_up and (ai_state != State.CHASE or not _can_strike()):
+	if _winding_up and (ai_state != State.CHASE or _telegraph.last_cue_msec < 0 or not _can_strike()):
 		_winding_up = false
 		_telegraph.cancel_flash()
 	if _winding_up:
@@ -59,12 +59,13 @@ func _tick_windup(delta: float) -> void:
 	velocity = Vector3.ZERO
 	move_and_slide()
 	_windup_timer -= delta
-	if _windup_timer <= 0.0:
+	if _windup_timer <= 0.0 and _Rig.warned(_telegraph.last_cue_msec):
 		_winding_up = false
 		_slam_and_charge()
 
 func _slam_and_charge() -> void:
 	if _can_strike():
+		_rig.tremor(5.2, 0.62)
 		var dist := global_position.distance_to(player_ref.global_position)
 		if dist <= attack_range + 0.5:
 			player_ref.take_damage(attack_damage * SLAM_MULT, global_position)

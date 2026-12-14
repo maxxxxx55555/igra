@@ -22,6 +22,7 @@ var pooled: bool = false
 var parked: bool = false
 
 func _ready() -> void:
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := ParticleProcessMaterial.new()
 	mat.direction = emit_direction
 	mat.spread = spread_deg
@@ -31,6 +32,14 @@ func _ready() -> void:
 	mat.scale_min = particle_scale_min
 	mat.scale_max = particle_scale_max
 	mat.color = burst_color
+	if pooled:
+		var fade := Gradient.new()
+		fade.colors = PackedColorArray([Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
+		fade.offsets = PackedFloat32Array([0.0, 0.18, 1.0])
+		var ramp := GradientTexture1D.new()
+		ramp.width = 32
+		ramp.gradient = fade
+		mat.color_ramp = ramp
 	process_material = mat
 	var mesh := QuadMesh.new()
 	mesh.size = Vector2(1.0, 1.0)
@@ -57,6 +66,9 @@ func _on_finished() -> void:
 func aim(direction: Vector3 = Vector3.ZERO) -> void:
 	var mat := process_material as ParticleProcessMaterial
 	if mat != null:
+		mat.color = burst_color
+		mat.initial_velocity_min = velocity_min
+		mat.initial_velocity_max = velocity_max
 		mat.direction = (direction if direction != Vector3.ZERO else emit_direction).normalized()
 
 ## Plays a pooled burst again from where the pool put it. The material and mesh built in _ready stay: nothing is rebuilt.

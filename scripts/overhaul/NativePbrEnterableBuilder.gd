@@ -292,10 +292,11 @@ static func build(
 
 	var rack_pos: Vector3 = Vector3(w * 0.30, 0.18, -d * 0.26)
 	_build_rack(batch, col_body, rack_pos, 1.45, 0.46, 1.85)
-	batch.add_box(&"wood", rack_pos + Vector3(-0.34, 0.36, 0.0), Vector3(0.46, 0.30, 0.34))
-	batch.add_box(&"wood", rack_pos + Vector3(0.28, 0.34, 0.0), Vector3(0.38, 0.26, 0.32))
-	batch.add_box(&"interior_metal", rack_pos + Vector3(0.24, 1.04, 0.0), Vector3(0.40, 0.28, 0.30))
-	batch.add_box(&"wood", rack_pos + Vector3(-0.20, 1.72, 0.0), Vector3(0.50, 0.28, 0.34))
+	# theme_id names a shop or a house; the architect's district index
+	# is what tells us whether that shop serves a school or a power plant.
+	var district := DistrictSceneFactory.DISTRICTS[di]
+	var bay := Vector3(hw - 0.99, 0.18, 0.52)
+	_furnish(batch, col_body, district, bay, rack_pos, room_name.to_int())
 	loot_local.append(rack_pos + Vector3(-0.35, 0.96, 0.0))
 
 	var crate_pos: Vector3 = Vector3(0.50, 0.18 + 0.38, 0.65)
@@ -378,6 +379,103 @@ static func _build_rack(batch: _MeshBatcher, col_body: StaticBody3D, base_pos: V
 		batch.add_box(&"interior_metal", base_pos + Vector3(sx, rh * 0.5, sz), Vector3(0.05, rh, 0.05))
 	for lvl in [0.18, 0.88, 1.56]:
 		_add_solid(batch, col_body, &"wood", base_pos + Vector3(0.0, lvl, 0.0), Vector3(rw - 0.06, 0.045, rd - 0.04))
+
+
+# Facing the aisle (-X), not the facade. The largest piece projects
+# 0.56 m into the room from the bay centre; even at the minimum lot
+# width it stays beyond x=1.55. Leave both pickup shelves accessible.
+static func _furnish(batch: _MeshBatcher, body: StaticBody3D, district: StringName, bay: Vector3, rack: Vector3, room: int) -> void:
+	var stagger: float = [-0.12, 0.12, -0.055, 0.055][posmod(room - 1, 4)]
+	var iron := &"interior_metal"
+	var shelf := rack + Vector3(0.0, 0.2025, 0.0)
+	match district:
+		&"school":
+			# Slate, chalk ledge, fading lesson and a pair of writing desks.
+			batch.add_box(&"wood", bay + Vector3(0.59, 1.52, 0.0), Vector3(0.14, 1.16, 2.26))
+			batch.add_box(iron, bay + Vector3(0.51, 1.52, 0.0), Vector3(0.035, 1.02, 2.12))
+			batch.add_box(&"wood", bay + Vector3(0.45, 0.99, 0.0), Vector3(0.16, 0.05, 2.14))
+			for row in 3:
+				batch.add_box(&"int", bay + Vector3(0.49, 1.78 - row * 0.16, -0.33 + stagger), Vector3(0.008, 0.019, 0.86 - row * 0.14))
+			for side: float in [-1.0, 1.0]:
+				var seat := bay + Vector3(stagger * side, 0.0, side * 0.59)
+				_build_table(batch, body, seat, 0.64, 0.84, 0.68)
+				batch.add_box(&"int", seat + Vector3(0.0, 0.70, 0.0), Vector3(0.26, 0.04, 0.35), Vector3(0, side * room * 6, 0))
+			for book in 5:
+				batch.add_box(&"wood", shelf + Vector3(-0.43 + book * 0.09, 0.17, 0), Vector3(0.074, 0.34, 0.22))
+		&"hospital":
+			_build_table(batch, body, bay, 0.84, 1.87, 0.65)
+			batch.add_box(&"int", bay + Vector3(0.0, 0.72, 0.0), Vector3(0.82, 0.14, 1.85))
+			batch.add_box(&"int", bay + Vector3(stagger, 0.84, -0.67), Vector3(0.52, 0.10, 0.32))
+			for side: float in [-1.0, 1.0]:
+				batch.add_cyl(iron, bay + Vector3(0.50, 0.95, 1.02 * side), 0.025, 0.025, 1.9)
+			batch.add_box(iron, bay + Vector3(0.50, 1.9, 0.0), Vector3(0.05, 0.055, 2.08))
+			for fold in range(4 + room % 3):
+				batch.add_box(&"int", bay + Vector3(0.49, 1.20, -0.93 + fold * 0.14), Vector3(0.045, 1.35, 0.16), Vector3(0, 22 if fold % 2 else -22, 0))
+			var cabinet := shelf + Vector3(0.26, 0.30, 0.0)
+			batch.add_box(&"int", cabinet, Vector3(0.64, 0.6, 0.34))
+			batch.add_box(iron, cabinet + Vector3(0, 0, 0.18), Vector3(0.32, 0.09, 0.02))
+			batch.add_box(iron, cabinet + Vector3(0, 0, 0.18), Vector3(0.09, 0.32, 0.02))
+		&"police":
+			# A narrow pass-through in the grille above the duty counter.
+			_add_solid(batch, body, &"wood", bay + Vector3.UP * 0.5, Vector3(0.72, 1.0, 2.08))
+			batch.add_box(iron, bay + Vector3(0.0, 1.04, 0.0), Vector3(0.90, 0.08, 2.20))
+			for n in range(-5, 6):
+				var h := 1.03 if absi(n) < 2 else 1.4
+				batch.add_cyl(iron, bay + Vector3(0.16, 2.48 - h * 0.5, n * 0.20), 0.023, 0.023, h)
+			for h: float in [1.45, 2.48]:
+				batch.add_box(iron, bay + Vector3(0.16, h, 0.0), Vector3(0.065, 0.064, 2.12))
+			for file in range(3 + room % 4):
+				batch.add_box(&"wood", shelf + Vector3(-0.42 + file * 0.16, 0.22, 0.0), Vector3(0.14, 0.44, 0.32))
+		&"gas_station":
+			_add_solid(batch, body, iron, bay + Vector3(0, 0.44, 0), Vector3(0.76, 0.88, 1.92))
+			batch.add_box(&"wood", bay + Vector3(0, 0.93, 0), Vector3(0.94, 0.1, 2.04))
+			var till := bay + Vector3(0.0, 0.98, stagger * 4.0)
+			batch.add_box(iron, till + Vector3(0.0, 0.08, 0.0), Vector3(0.46, 0.16, 0.42))
+			batch.add_box(iron, till + Vector3(0.12, 0.23, 0.0), Vector3(0.15, 0.18, 0.36))
+			batch.add_box(&"bulb", till + Vector3(0.035, 0.26, 0.0), Vector3(0.02, 0.034, 0.21))
+			for n in 3:
+				var drum := shelf + Vector3((n - 1) * 0.42, 0.0, 0.0)
+				batch.add_cyl(iron, drum + Vector3.UP * 0.27, 0.165, 0.165, 0.54)
+				for h: float in [0.08, 0.46]:
+					batch.add_cyl(&"wood", drum + Vector3.UP * h, 0.18, 0.18, 0.03)
+		&"warehouses", &"industrial", &"substation", &"power_station":
+			_control_bay(batch, body, district, bay, rack, room)
+		_:
+			# Kitchen table, splayed hooks and a coat left on the peg.
+			_build_table(batch, body, bay + Vector3(0, 0, -0.45), 0.93, 1.16, 0.76)
+			var peg := bay + Vector3(stagger, 0, 0.80)
+			batch.add_cyl(iron, peg + Vector3.UP * 0.03, 0.18, 0.26, 0.06)
+			batch.add_cyl(&"wood", peg + Vector3.UP * 0.94, 0.035, 0.05, 1.76)
+			for side: float in [-1.0, 1.0]:
+				batch.add_box(&"wood", peg + Vector3(0.12 * side, 1.57, 0), Vector3(0.32, 0.045, 0.045), Vector3(0, 0, side * 34))
+			batch.add_box(iron, peg + Vector3(-0.20, 1.18, 0), Vector3(0.14, 0.94, 0.34))
+			var settings := 1 if district == &"suburbs" else (2 if district == &"residential" else 3)
+			for n in settings:
+				var place := bay + Vector3(stagger, 0.76, -0.78 + n * 0.32)
+				batch.add_cyl(&"int", place + Vector3.UP * 0.02, 0.13, 0.09, 0.04)
+				batch.add_cyl(iron, place + Vector3(0.21, 0.065, 0), 0.05, 0.046, 0.13)
+			batch.add_box(&"wood", shelf + Vector3(stagger, 0.19, 0.0), Vector3(0.55, 0.38, 0.33))
+
+
+static func _control_bay(batch: _MeshBatcher, body: StaticBody3D, district: StringName, bay: Vector3, rack: Vector3, room: int) -> void:
+	var iron := &"interior_metal"
+	var banks := 2 + [&"warehouses", &"industrial", &"substation", &"power_station"].find(district)
+	var desk := bay + Vector3(0, 0.43, -0.43)
+	_add_solid(batch, body, iron, desk, Vector3(0.76, 0.86, 1.34))
+	batch.add_box(&"wood", desk + Vector3(0, 0.53, 0), Vector3(0.91, 0.10, 1.42), Vector3(0, 0, 14))
+	batch.add_box(iron, desk + Vector3(0.33, 0.91, 0), Vector3(0.13, 1.05, 1.30))
+	for n in banks:
+		var z := -0.54 + (n + 0.5) * 1.08 / banks
+		batch.add_box(&"int", desk + Vector3(0.25, 1.2, z), Vector3(0.04, 0.21, 0.19))
+		batch.add_box(iron, desk + Vector3(0.19, 0.91, z), Vector3(0.15, 0.055, 0.052), Vector3(0, 0, 20 if n == room % banks else -20))
+		batch.add_box(&"bulb", desk + Vector3(0.22, 1.2, z), Vector3(0.022, 0.032, 0.11))
+	var axle := bay + Vector3(0, 0.36, 0.68)
+	var crosswise := Vector3(0, 0, 90)
+	batch.add_cyl(iron, axle, 0.27, 0.27, 0.68, crosswise)
+	for side: float in [-1.0, 1.0]:
+		batch.add_cyl(&"wood", axle + Vector3.RIGHT * side * 0.34, 0.36, 0.36, 0.065, crosswise)
+		batch.add_cyl(iron, axle + Vector3.RIGHT * side * 0.38, 0.08, 0.08, 0.08, crosswise)
+	batch.add_box(iron, rack + Vector3(-0.30 + posmod(room - 1, 4) * 0.2, 0.4425, 0.0), Vector3(0.68, 0.48, 0.35))
 
 
 static func _triplanar(alb_p: String, nrm_p: String, rgh_p: String, tint: Color, uv_s: float, n_depth: float, r_scale: float, met: float, gy: float, ceil_ao: float) -> Material:
