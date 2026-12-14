@@ -45,12 +45,26 @@ class AndroidSourceTests(TestCase):
         os.environ["GODOT_ANDROID_SOURCE"] = str(self.templates)
         self.assertEqual(console._detect_android_source_zip(), stable)
 
+    def test_quoted_windows_paths(self):
+        key = r"C:\Owner Files\keys\my upload.jks"
+        self.assertEqual(console.clean_path(f'  "{key}"  '), key)
+        source = self.install("Owner Files")
+        os.environ["GODOT_ANDROID_SOURCE"] = f'"{source}"'
+        self.assertEqual(console.gradle_rebuild_command()[-1], source)
+
     def test_active_version(self):
         self.install("4.7.stable")
         active = self.install("4.7.2.stable")
         self.version.side_effect = None
         self.version.return_value = "4.7.2.stable.official.ed1daf0bf\n"
         self.assertEqual(console._detect_android_source_zip(), active)
+
+    def test_template_version_matches_active_binary(self):
+        self.version.side_effect = None
+        self.version.return_value = "4.7.stable.official.5b4e0cb0f"
+        binary = "C:/Program Files/Godot Engine/godot.exe"
+        self.assertEqual(console.godot_template_version(binary), "4.7.stable")
+        self.assertEqual(self.version.call_args.args[0], [binary, "--version"])
 
     def test_newest_patch(self):
         newest = self.install("4.7.10.stable")
@@ -66,6 +80,31 @@ class AndroidSourceTests(TestCase):
 
 
 class AndroidReleaseTests(TestCase):
+    def test_billing_constraint(self):
+        pin = android.billing_dependencies()
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for invalid in (pin.replace(b"8.3.0", b"8.2.0", 1),
+                            pin.replace(b"strictly", b"prefer"),
+                            pin + pin, b"/*" + pin + b"*/"):
+                (folder / "dependencies.gradle").write_bytes(invalid)
+                with self.assertRaisesRegex(ValueError, "8.3.0"):
+                    android.billing_dependencies(folder)
+
+    def test_unsigned_apk_rejected_before_export(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "store").mkdir()
+            manifest = "store/release-manifest.json"
+            (root / manifest).write_bytes((console.ROOT / manifest).read_bytes())
+            cfg = (console.ROOT / "export_presets.cfg").read_text(encoding="utf-8")
+            before, apk = cfg.split('name="Release APK"')
+            (root / "export_presets.cfg").write_text(
+                before + 'name="Release APK"' + apk.replace("package/signed=true", "package/signed=false"),
+                encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "package/signed"):
+                console.release_code(root)
+
     def test_template(self):
         with TemporaryDirectory() as directory:
             source = Path(directory) / "source.zip"

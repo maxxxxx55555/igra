@@ -10,7 +10,7 @@ import tempfile
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 ROOT = Path(__file__).resolve().parents[2]
-DESKTOP = Path(r"C:\Users\Maxsim\Desktop\TLS_v2_release_out")
+DESKTOP = Path.home() / "Desktop/TLS_v2_release_out"
 ART = DESKTOP / "store_art_final"
 MUSIC = ROOT / "assets/audio/menu_canon/mus_nocturnal_lantern_loop.ogg"
 HEADER = 140
@@ -147,7 +147,7 @@ def captures(folder, lang):
     files = sorted(
         (p for p in folder.iterdir() if p.is_file()
          and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}),
-        key=lambda p: (rank.get(p.stem, len(SLIDE_ORDER)), p.name.lower()),
+        key=lambda p: (rank.get(p.stem.casefold(), len(SLIDE_ORDER)), p.name.lower()),
     )
     other = "en" if lang == "ru" else "ru"
     for path in files:
@@ -179,6 +179,8 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, default=DESKTOP / "marketing_kit_v2")
     args = parser.parse_args(argv)
     sources = {args.shots_ru.resolve(), args.shots_en.resolve()}
+    if args.out.resolve() in sources:
+        parser.error("Output must be separate from input captures")
     for lang in COPY:
         destination = (args.out / f"screenshots_{lang}").resolve()
         if destination in sources:
@@ -210,7 +212,7 @@ def main(argv=None):
                 key = (shot.size, hashlib.sha256(shot.tobytes()).digest())
                 if seen.setdefault(key, lang) != lang:
                     raise ValueError(f"Duplicate RU/EN capture: {source}")
-                slide(shot, lang, font, SLIDE_COPY.get(source.stem, {}).get(lang)).save(
+                slide(shot, lang, font, SLIDE_COPY.get(source.stem.casefold(), {}).get(lang)).save(
                     stage / f"screenshots_{lang}/{number:02d}.png")
         for lang in COPY:
             folder = stage / f"screenshots_{lang}"

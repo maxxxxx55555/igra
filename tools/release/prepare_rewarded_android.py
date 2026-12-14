@@ -37,12 +37,16 @@ TEST_IDS = ("ca-app-pub-3940256099942544~3347511713", "ca-app-pub-39402560999425
 
 def config():
     data = json.loads(CONFIG.read_text(encoding="utf-8"))
-    app, unit = data["android_app_id"], data["android_rewarded_unit_id"]
+    if not isinstance(data, dict) or type(data.get("test_mode")) is not bool:
+        raise ValueError("Expected a boolean test_mode")
+    app, unit = data.get("android_app_id"), data.get("android_rewarded_unit_id")
+    if not isinstance(app, str) or not isinstance(unit, str):
+        raise ValueError("Expected AdMob ID strings")
     if not re.fullmatch(r"ca-app-pub-[0-9]{16}~[0-9]{10}", app):
         raise ValueError("Invalid Android AdMob application ID")
     if not re.fullmatch(r"ca-app-pub-[0-9]{16}/[0-9]{10}", unit) or app.split("~")[0] != unit.split("/")[0]:
         raise ValueError("AdMob application and rewarded unit need the same publisher")
-    if type(data["test_mode"]) is not bool or data["test_mode"] != ((app, unit) == TEST_IDS):
+    if data["test_mode"] != ((app, unit) == TEST_IDS):
         raise ValueError("Use both Google demo IDs in test mode and both publisher IDs for live ads")
     if not data["test_mode"] and (
         app.split("~")[0] in (TEST_IDS[0].split("~")[0], "ca-app-pub-" + "0"*16)
@@ -56,6 +60,17 @@ def insert(text, marker, content):
     if text.count(marker) != 1:
         raise ValueError(f"Unexpected Godot template, missing unique marker {marker!r}")
     return text.replace(marker, content + "\n" + marker, 1)
+
+
+def billing_dependencies(folder=BILLING):
+    pin = (folder / "dependencies.gradle").read_bytes()
+    # Require both the direct dependency and Gradle's strict resolution constraint.
+    active = re.sub(rb"/\*.*?\*/|//[^\n]*", b"", pin, flags=re.S)
+    if (active.count(b"com.android.billingclient:") != 1
+            or not re.search(rb"""implementation\s*\(\s*(['"])com\.android\.billingclient:billing:8\.3\.0\1\s*\)
+                                \s*\{\s*version\s*\{\s*strictly\s+(['"])8\.3\.0\2\s*\}""", active, re.X)):
+        raise ValueError("Expected strict Play Billing 8.3.0 dependency")
+    return pin
 
 
 def rewarded_dependencies():
@@ -95,6 +110,8 @@ def release_wrapper(text):
 
 
 def prepare(source, output):
+    if source.resolve() == output.resolve():
+        raise ValueError("Keep the original Android source template separate")
     settings = config()
     entries = (NATIVE / "manifest-entries.xml").read_text(encoding="utf-8")
     removal, metadata = entries.split("    <meta-data", 1)
@@ -141,7 +158,7 @@ def prepare(source, output):
                 (BRIDGE, (NATIVE / "MapRewardAds.java").read_bytes()),
                 (BILLING_BRIDGE, (BILLING / "PlayStoreBilling.java").read_bytes()),
                 ("rewarded-dependencies.gradle", rewarded_dependencies().encode("utf-8")),
-                ("billing-dependencies.gradle", (BILLING / "dependencies.gradle").read_bytes()),
+                ("billing-dependencies.gradle", billing_dependencies()),
             ):
                 info = ZipInfo(destination, date_time=(1980, 1, 1, 0, 0, 0))
                 info.compress_type = 8
