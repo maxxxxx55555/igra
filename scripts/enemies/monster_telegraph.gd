@@ -3,7 +3,9 @@ extends Node
 ## Call telegraph.warn(callback): a flash and a sound 0.4 s before the hit.
 ## base_monster.gd wires it as _telegraph.warn(_deal_damage); tools/qa_sim/telegraph_audit.py holds every hit to it.
 
-const WARN_DURATION: float = 0.4
+# Leave a physics frame of headroom: the tween is credited its first
+# step even when the cue starts at the end of that frame.
+const WARN_DURATION: float = 0.46
 const BLIND_SIDE_SEC := 0.65
 
 ## The ember of the style guide (danger only), not a neon red.
@@ -41,7 +43,7 @@ func warn(attack_callback: Callable) -> void:
 	if blind_side and is_instance_valid(GameManager.player) and GameManager.player.has_method(&"_pulse"):
 		GameManager.player.call(&"_pulse", 22)
 	cue(delay)
-	_attack_tween = create_tween()
+	_attack_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	_attack_tween.tween_interval(delay)
 	_attack_tween.tween_callback(attack_callback)
 
@@ -85,7 +87,7 @@ func _flash() -> void:
 	_active_mat = _previous_mat.duplicate() as StandardMaterial3D
 	_mesh_owner.material_override = _active_mat
 	_active_mat.albedo_color = _active_mat.albedo_color.lerp(flash_color, 0.12)
-	_active_mat.emission_enabled = true
+	_active_mat.emission_enabled = not bool(SettingsManager.get_setting("reduce_flash", false))
 	_active_mat.emission = flash_color
 	_active_mat.emission_energy_multiplier = 0.055
 	_flash_tween = create_tween()

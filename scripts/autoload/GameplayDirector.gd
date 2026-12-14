@@ -83,11 +83,88 @@ var _spent_lamp: SpotLight3D
 var _lamp_baselines: Dictionary = {}
 var _flash_baselines: Dictionary = {}
 
+# Only real collision bodies and the interactive door. The thousands of
+# inert street decorations, open thresholds and ejected casings stay silent.
+const INTERACTIVE_DOOR := preload("res://scripts/gameplay/door.gd")
+const HEAVY_IMPACT_RADIUS := 14.0
+const DOOR_SLAM_RADIUS := 12.0
+var _impact_sources: Dictionary = {}
+
 
 func _ready() -> void:
 	add_to_group(&"gameplay_director")
+	get_tree().node_added.connect(_watch_prop)
 	# Resolve after sibling autoloads have completed their ready callbacks.
 	_initialize_district.call_deferred()
+
+
+func _watch_prop(node: Node) -> void:
+	if node is RigidBody3D:
+		node.ready.connect(_watch_body.bind(node), CONNECT_ONE_SHOT)
+	elif node is StaticBody3D and node.get_script() == INTERACTIVE_DOOR:
+		_register_impact_source(node)
+
+
+func _watch_body(body: RigidBody3D) -> void:
+	var label := String(body.name).to_lower()
+	if not (body.is_in_group(&"barrels") or body.is_in_group(&"crates") or "barrel" in label or "crate" in label):
+		return
+	body.max_contacts_reported = maxi(body.max_contacts_reported, 4)
+	_register_impact_source(body)
+
+
+func _register_impact_source(prop: Node3D) -> void:
+	var id := prop.get_instance_id()
+	_impact_sources[id] = {"node": prop, "cooldown": 0.0, "motion": null}
+	prop.tree_exiting.connect(_forget_prop.bind(id), CONNECT_ONE_SHOT)
+
+
+func _forget_prop(id: int) -> void:
+	_impact_sources.erase(id)
+
+
+func _listen_for_impacts(delta: float) -> void:
+	for entry: Dictionary in _impact_sources.values():
+		var prop := entry.node as Node3D
+		if not _live_anchor(prop):
+			continue
+		entry.cooldown = maxf(0.0, float(entry.cooldown) - delta)
+		if prop is RigidBody3D:
+			var body := prop as RigidBody3D
+			if body.sleeping or float(entry.cooldown) > 0.0:
+				continue
+			var state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+			if state == null:
+				continue
+			# Select the hardest contact of this tick. Reject resting weight,
+			# roll chatter and the remaining contacts on a bouncing prop.
+			var strongest := body.mass * 1.15
+			var impact := Vector3.INF
+			for index in state.get_contact_count():
+				var impulse := state.get_contact_impulse(index).length()
+				if impulse > strongest:
+					strongest = impulse
+					impact = state.get_contact_local_position(index)
+			if impact.is_finite():
+				entry.cooldown = 0.55
+				EventBus.noise_emitted.emit(Vector2(impact.x, impact.z), HEAVY_IMPACT_RADIUS)
+		else:
+			# Existing door.gd creates one movement tween per real interaction,
+			# including the closed, locked panel striking its frame.
+			var motion := prop.get("_movement") as Tween
+			if motion != null and motion != entry.motion:
+				entry.motion = motion
+				if float(entry.cooldown) <= 0.0:
+					entry.cooldown = 0.30
+					var at := prop.global_position
+					EventBus.noise_emitted.emit(Vector2(at.x, at.z), DOOR_SLAM_RADIUS)
+
+
+func _exit_tree() -> void:
+	var tree := get_tree()
+	if tree != null and tree.node_added.is_connected(_watch_prop):
+		tree.node_added.disconnect(_watch_prop)
+	_impact_sources.clear()
 
 
 func _initialize_district() -> void:
@@ -126,6 +203,8 @@ func _physics_process(delta: float) -> void:
 	if actor == null:
 		_fog_tick(delta)
 		return
+	if not _impact_sources.is_empty() and GameManager.is_playing() and not get_tree().paused:
+		_listen_for_impacts(delta)
 	var scene := get_tree().current_scene
 	var district := StringName(DistrictManager.current_district)
 	if not _has_entry or _last_scene != scene or _district_id != district:

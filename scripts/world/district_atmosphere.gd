@@ -38,8 +38,7 @@ const WET_NIGHT_DB: float = -26.0
 var _wet_night: AudioStreamPlayer = null
 
 func _ready() -> void:
-	# The stage floor runs at 50 and rewrites the fog swatch every DARK
-	# frame. Resolve only its colour afterwards, never its exposure.
+	# Resolve the local tint after WorldEnvSetup meters stage energy.
 	process_priority = 51
 	_detail_player = AudioStreamPlayer.new()
 	_detail_player.name = "DistrictDetailBed"
@@ -166,14 +165,14 @@ func _sync_wet_night() -> void:
 	if active and not _wet_night.playing:
 		_wet_night.play()
 
-## Preserve the twilight panorama, tier density, player brightness and
-## restoration transition. STREETS/FULL supply ~4x the scattered energy;
-## compress only their swatch to avoid a milky veil over sodium pools.
+## Keep the district hue, not its daytime brightness. The lower stage
+## energies must darken the air too, not be compensated by auto-exposure.
 func _apply_airlight(k: float) -> void:
 	if _env == null:
 		return
 	_current_fog = _current_fog.lerp(_target_fog, k)
-	var scale := sqrt(0.08 / maxf(0.08, _env.fog_light_energy))
+	var lit := smoothstep(0.008, 0.30, _env.fog_light_energy)
+	var scale := lerpf(0.19, 0.43, lit)
 	var fog := Color(_current_fog.r * scale, _current_fog.g * scale, _current_fog.b * scale)
 	if not _env.fog_light_color.is_equal_approx(fog):
 		_env.fog_light_color = fog

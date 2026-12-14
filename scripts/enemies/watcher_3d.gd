@@ -3,6 +3,8 @@ extends "res://scripts/enemies/base_monster.gd"
 
 const SCREAM_RANGE: float = 15.0
 const RAGE_SPEED_MULT: float = 1.25
+var _held_in_beam := false
+var _break_left := 0.0
 
 func _init() -> void:
 	monster_id = &"watcher"
@@ -24,18 +26,40 @@ func _ready() -> void:
 
 func _handle_light_reaction(_delta: float) -> void:
 	if not _is_in_flashlight:
+		_held_in_beam = false
 		return
-	if ai_state == State.STUN or ai_state == State.DEAD:
+	if _held_in_beam or ai_state in INTERRUPT_STATES:
 		return
+	# Keep the original two-second light stun; the silhouette turns to
+	# face the lens before breaking sideways. No repeated stun per frame.
+	_held_in_beam = true
+	_break_left = 0.55
 	stun(stun_duration)
+	play_cue(&"chase", 4.0)
 	_rage_active = true
 	_rage_timer = 5.0
+
+
+func _state_stun(delta: float) -> void:
+	super._state_stun(delta)
+	if _held_in_beam and is_instance_valid(player_ref):
+		_look_at_smooth(player_ref.global_position - global_position)
+
 
 func _state_chase(delta: float) -> void:
 	if not player_ref or not is_instance_valid(player_ref):
 		_change_state(State.PATROL)
 		return
-	_set_nav_target(player_ref.global_position)
+	if _break_left > 0.0:
+		_break_left -= delta
+		var side := _beam_light.global_basis.x if is_instance_valid(_beam_light) else global_basis.x
+		side.y = 0.0
+		if side.dot(global_position - player_ref.global_position) < 0.0:
+			side = -side
+		_set_nav_target(global_position + side.normalized() * 3.0)
+		_move_to(chase_speed * RAGE_SPEED_MULT, true)
+		return
+	_set_nav_target(_stalk_target())
 	var dist := global_position.distance_to(player_ref.global_position)
 	if dist <= attack_range and attack_timer <= 0.0:
 		_change_state(State.ATTACK)

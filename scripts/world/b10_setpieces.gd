@@ -111,11 +111,12 @@ func _tube(parent: Node3D, node_name: String, r: float, h: float, at: Vector3, m
 func _bulb(parent: Node3D, at: Vector3, glow: Color, energy: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = "Bulb"
-	var m := SphereMesh.new()
-	m.radius = 0.05
+	var m := CylinderMesh.new()
+	m.top_radius = 0.032
+	m.bottom_radius = 0.05
 	m.height = 0.1
 	m.radial_segments = 8
-	m.rings = 4
+	m.rings = 1
 	mi.mesh = m
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = glow

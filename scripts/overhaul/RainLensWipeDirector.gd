@@ -6,6 +6,7 @@ extends Node
 ## - Spawns 3 ground-snapped collectible cleaning rags (`rag_cloth`) per district synced to InventorySystem.
 ## - Wipe via using `rag_cloth` in inventory OR pressing G (zero extra HUD clutter buttons).
 
+const _BEADS := preload("res://assets/env/lens_beads.gdshader")
 const WET_ACCUM_PER_SEC: float = 1.0 / 42.0
 const DRY_SHELTER_PER_SEC: float = 1.0 / 90.0
 const WIPE_DURATION_SEC: float = 0.75
@@ -33,14 +34,39 @@ var _spawned_district: String = ""
 var _collected: Dictionary = {}
 var _shelter_timer: float = 0.0
 var _cached_sheltered: bool = false
+var _lens: ColorRect
+var _still: bool = false
 
 
 func _ready() -> void:
 	name = "RainLensWipeDirector"
+	_lens = get_node_or_null(^"../PostProcessOverlay/RainLens") as ColorRect
+	if _lens == null:
+		_lens = get_tree().root.find_child("RainLens", true, false) as ColorRect
+	if _lens != null and _lens.material is ShaderMaterial:
+		# RainLens owns one shared material for its 48 existing quads and
+		# the transparent host. Keep its mesh, resize hook and wipe API.
+		var beads := _lens.material as ShaderMaterial
+		beads.shader = _BEADS
+		beads.set_shader_parameter(&"viewport_height", _lens.size.y)
+		beads.set_shader_parameter(&"viewport_width", _lens.size.x)
+	EventBus.settings_changed.connect(_on_setting_changed)
+	_sync_comfort()
 	if ResourceLoader.exists(SFX_WIPE):
 		_sfx_wipe = load(SFX_WIPE) as AudioStream
 	if EventBus != null and EventBus.has_signal("item_consumed"):
 		EventBus.item_consumed.connect(_on_item_consumed)
+
+
+func _on_setting_changed(key: String, _value: Variant) -> void:
+	if key in ["reduce_camera_motion", "reduce_ui_motion", "reduce_flash"]:
+		_sync_comfort()
+
+
+func _sync_comfort() -> void:
+	_still = bool(SettingsManager.get_setting("reduce_camera_motion", false)) or bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_flash", false))
+	_push_wetness()
+	_push_wipe_shader(_wiping, _wipe_t)
 
 
 func _physics_process(delta: float) -> void:
@@ -55,14 +81,14 @@ func _physics_process(delta: float) -> void:
 		call_deferred("_spawn_district_rags")
 
 	if _wiping:
-		_wipe_t += delta / WIPE_DURATION_SEC
+		_wipe_t = minf(1.0, _wipe_t + delta / WIPE_DURATION_SEC)
 		_push_wipe_shader(true, _wipe_t)
-		if _wipe_t >= 1.0:
+		if is_equal_approx(_wipe_t, 1.0):
 			_wiping = false
 			_wipe_t = 0.0
 			wetness = 0.0
-			_push_wipe_shader(false, 0.0)
 			_push_wetness()
+			_push_wipe_shader(false, 0.0)
 		return
 
 	_shelter_timer -= delta
@@ -70,15 +96,15 @@ func _physics_process(delta: float) -> void:
 		_shelter_timer = 0.25
 		_cached_sheltered = _is_player_sheltered()
 
-	var rain_s: float = 0.75
-	var ws := get_node_or_null("/root/WeatherSystem")
-	if ws != null and ws.has_method("rain_strength"):
-		rain_s = float(ws.call("rain_strength"))
+	var before := wetness
+	var rain_s := WeatherSystem.rain_strength()
 	if rain_s > 0.20 and not _cached_sheltered:
 		wetness = clampf(wetness + WET_ACCUM_PER_SEC * rain_s * delta, 0.0, 1.0)
-		_push_wetness()
-	elif _cached_sheltered and wetness > 0.0:
-		wetness = maxf(0.0, wetness - DRY_SHELTER_PER_SEC * delta)
+	elif wetness > 0.0:
+		# Moisture no longer sticks on the lens forever after a shower.
+		var dry_rate := DRY_SHELTER_PER_SEC if _cached_sheltered else DRY_SHELTER_PER_SEC * 0.55
+		wetness = maxf(0.0, wetness - dry_rate * delta)
+	if wetness != before:
 		_push_wetness()
 
 
@@ -129,7 +155,7 @@ func try_wipe_lens(from_inventory: bool = false) -> bool:
 		p.finished.connect(p.queue_free)
 		p.play()
 	var hands := get_tree().root.find_child("FirstPersonHandsRig", true, false)
-	if hands != null and hands.has_method("trigger_rag_wipe"):
+	if not _still and hands != null and hands.has_method("trigger_rag_wipe"):
 		hands.call("trigger_rag_wipe", WIPE_DURATION_SEC)
 	return true
 
@@ -146,20 +172,14 @@ func _is_player_sheltered() -> bool:
 	return not hit.is_empty()
 
 
-func _find_rain_lens() -> Node:
-	return get_tree().root.find_child("RainLens", true, false)
-
-
 func _push_wetness() -> void:
-	var rl := _find_rain_lens()
-	if rl != null and rl.has_method("set_lens_wetness"):
-		rl.call("set_lens_wetness", wetness)
+	if is_instance_valid(_lens):
+		_lens.call(&"set_lens_wetness", 0.0 if _still else wetness)
 
 
 func _push_wipe_shader(active: bool, progress: float) -> void:
-	var rl := _find_rain_lens()
-	if rl != null and rl.has_method("set_wipe_state"):
-		rl.call("set_wipe_state", active, progress)
+	if is_instance_valid(_lens):
+		_lens.call(&"set_wipe_state", active and not _still, smoothstep(0.0, 1.0, progress))
 
 
 func _snap_to_ground(scene: Node, pos: Vector3) -> Vector3:
@@ -212,6 +232,12 @@ func _spawn_district_rags() -> void:
 		area.global_position = _snap_to_ground(scene, anchors[i])
 
 func _exit_tree() -> void:
+	if is_instance_valid(EventBus):
+		if EventBus.settings_changed.is_connected(_on_setting_changed):
+			EventBus.settings_changed.disconnect(_on_setting_changed)
+		if EventBus.has_signal(&"item_consumed") and EventBus.item_consumed.is_connected(_on_item_consumed):
+			EventBus.item_consumed.disconnect(_on_item_consumed)
+	_lens = null
 	for child: Node in get_children():
 		if child is AudioStreamPlayer:
 			(child as AudioStreamPlayer).stop()

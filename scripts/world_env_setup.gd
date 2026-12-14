@@ -1,37 +1,25 @@
 extends Node
 
-# Ночной город: темно, но геометрия обязана читаться.
-#
-# Раньше здесь стояли ambient 0.01 и moon 0.03 — «абсолютная тьма вне источников
-# света». На практике это давало почти чёрный кадр: ни домов, ни дороги, ни
-# силуэта монстра, играть было невозможно. Держим низкую, но ненулевую засветку,
-# а разницу между стадиями восстановления города показываем контрастом.
-
-@export var ambient_energy_default: float = 0.040  # = AMBIENT_DARK until the stage applies
-@export var moon_energy_default: float = 0.022  # = MOON_DARK
-@export var moon_rotation_deg: Vector3 = Vector3(-31.0, -157.0, 0.0)
+# Meter the dome separately from geometry: a visible lunar disc is not
+# diffuse skylight. The beam, not a blanket exposure lift, reveals detail.
+@export var ambient_energy_default: float = 0.006
+@export var moon_energy_default: float = 0.004
+@export var moon_rotation_deg: Vector3 = Vector3(-32.0, -160.0, 0.0)
 @export var fog_density: float = 0.012
 @export var glow_intensity: float = 0.08
 
-# Стадия района: DARK — только фонарик и луна, FULL — восстановленный свет.
-# Энергии ambient/луны — канон GDD.md:108-111 (DARK 0.03/0.12, STREETS 0.11/0.25,
-# FULL 0.16/0.40); PARTIAL в GDD чисел не имеет и берёт DARK.
 ## The samples of the 3D by tier (Low, Medium, High, Ultra): off, 2x, 2x, 4x. The 4x cost 5.5 to 9 ms of the 19 ms GPU frame of the High tier on the dev iGPU (docs/PERF_PASS.md, Session 23).
 const MSAA_BY_TIER: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
-const AMBIENT_DARK: float = 0.040
-const AMBIENT_COLOR_DARK: Color = Color(0.0431, 0.0706, 0.1255)  # #0b1220 cold indigo dusk silhouette floor
+const AMBIENT_DARK: float = 0.006
+const AMBIENT_COLOR_DARK: Color = Color(0.0431, 0.0706, 0.1255)
 const AMBIENT_COLOR_LIT: Color = Color(0.25, 0.33, 0.37)  # stage-2 slate-teal lift
 const AMBIENT_COLOR_FULL: Color = Color(0.26, 0.34, 0.38)
-const MOON_DARK: float = 0.022
+const MOON_DARK: float = 0.004
 const MOON_LIT: float = 0.25
 const MOON_FULL: float = 0.55
-const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [0.040, 0.044, 0.09, 0.14]
-const TWILIGHT_FOG_SKY_AFFECT: float = 0.045
-## Rain retains the same restrained fog illumination at every restoration stage.
-const FOG_LIGHT_BY_STAGE: Array[float] = [0.05, 0.05, 0.30, 0.32]
-## The moon casts a shadow only where it is bright enough to show one: the dark and the
-## lit stages sit at 0.24 and 0.25, where the shadow is invisible and cost a quarter of the
-## first district's draw calls (66 of 235, windowed perf_check_scene). Only FULL (0.55) pays.
+const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.022, 0.09, 0.14]
+const FOG_LIGHT_BY_STAGE: Array[float] = [0.008, 0.024, 0.30, 0.32]
+## Only FULL pays for a directional shadow pass.
 const MOON_SHADOW_MIN: float = 0.30
 # Свечение вокруг игрока: в тёмном районе его нет, с восстановлением растёт.
 const GLOW_DARK: float = 0.0
@@ -56,7 +44,7 @@ var _postfx: Dictionary = {}
 var _postfx_overlay: Node = null
 
 func _ready() -> void:
-	# Run after autoloads like DistrictAtmosphere so unlit silhouette floors persist each frame.
+	# Allow the first five frames for the district rig to finish mounting.
 	process_priority = 50
 	set_process(true)
 	var root := get_tree().current_scene
@@ -143,14 +131,14 @@ func _apply_cinematic_night() -> void:
 		return
 	_VISUAL_THEME.apply_cinematic_night_env(_we)
 	_env.ambient_light_energy = CINEMATIC_AMBIENT_BY_STAGE[_lighting_stage]
-	_env.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	var restored := _lighting_stage == DistrictData.Stage.FULL
-	if restored:
-		_env.ambient_light_color = AMBIENT_COLOR_FULL
-		_env.ambient_light_sky_contribution = 0.0
+	var powered := _lighting_stage >= DistrictData.Stage.STREETS
+	_env.background_color = Color.BLACK
+	_env.ambient_light_sky_contribution = 0.0
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_BG if powered else Environment.REFLECTION_SOURCE_DISABLED
+	_env.ambient_light_color = (AMBIENT_COLOR_FULL if restored else AMBIENT_COLOR_LIT) if powered else AMBIENT_COLOR_DARK
 	_env.fog_light_energy = FOG_LIGHT_BY_STAGE[_lighting_stage]
-	if _lighting_stage < DistrictData.Stage.STREETS:
-		_apply_twilight_silhouette_floor()
+	_env.fog_sky_affect = 0.0
 	_env.adjustment_enabled = true
 	# The owner's daylight brightness slider is persisted; never reset it here.
 	var _sm := get_node_or_null("/root/SettingsManager")
@@ -161,24 +149,7 @@ func _apply_cinematic_night() -> void:
 	if is_inside_tree():
 		var overlay := _find_postfx_overlay()
 		if overlay != null:
-			overlay.set_shadow_toe(_lighting_stage < DistrictData.Stage.STREETS)
-
-## The menu-canon grade blended 46% of a near-black tint over the frame and added a
-## 0.22 vignette: flat gray mud that crushed the street's dark end. Keep the split tone
-## and the sodium halation, drop the lift so the wet asphalt and the lamps read clean.
-func _de_mud_grade(overlay: Node) -> void:
-	if overlay == null or not is_instance_valid(overlay):
-		return
-	var grade := overlay.find_child("CraftSodiumGradeOverlay", true, false) as ColorRect
-	if grade == null or not (grade.material is ShaderMaterial):
-		return
-	var mat := grade.material as ShaderMaterial
-	mat.set_shader_parameter("grade_strength", 0.16)
-	mat.set_shader_parameter("shadow_tint", Color(0.055, 0.094, 0.129, 1.0))
-	mat.set_shader_parameter("vignette_strength", 0.0)
-	mat.set_shader_parameter("halation_strength", 0.20)
-	mat.set_shader_parameter("contrast_lift", 1.02 if _lighting_stage == DistrictData.Stage.FULL else 1.10)
-	mat.set_shader_parameter("mid_pivot", 0.22)
+			overlay.set_shadow_toe(not powered)
 
 ## The order the look boots in (docs/VISUAL_PASS.md section 8, W1 to W7), in one place so that it cannot be scrambled: the preset of the profile, the camera attributes, the numbers of the
 ## graphics tier, the colours of the stage, then the LUT and the post-fx LAST, because they refine the preset and do not replace it. The materials of the lamps and the roads (W4, W5) follow with each
@@ -204,24 +175,8 @@ func _process(_delta: float) -> void:
 		var dm := get_node_or_null("/root/DistrictManager")
 		if dm:
 			apply_for_stage(dm.get_stage(dm.current_district))
-	if _lighting_stage < DistrictData.Stage.STREETS:
-		_apply_twilight_silhouette_floor()
-
-
-func _apply_twilight_silhouette_floor() -> void:
-	if _env == null:
-		return
-	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = AMBIENT_COLOR_DARK
-	_env.ambient_light_energy = CINEMATIC_AMBIENT_BY_STAGE[clampi(_lighting_stage, 0, 1)]
-	_env.ambient_light_sky_contribution = 0.0
-	# Only the sky shader receives the horizon lift. Exclude its radiance
-	# from ambient diffuse and specular to retain black alleys and dry tar.
-	_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	_env.background_energy_multiplier = 10.5
-	_env.fog_light_color = AMBIENT_COLOR_DARK
-	_env.fog_light_energy = 0.08 if _lighting_stage == 0 else FOG_LIGHT_BY_STAGE[1]
-	_env.fog_sky_affect = TWILIGHT_FOG_SKY_AFFECT
+	if _override_frames == 0:
+		set_process(false)
 
 
 func apply_for_stage(stage: int) -> void:
@@ -234,7 +189,7 @@ func apply_for_stage(stage: int) -> void:
 	match stage:
 		0, 1:
 			ambient_color = AMBIENT_COLOR_DARK
-			moon_energy = MOON_DARK
+			moon_energy = MOON_DARK if _lighting_stage == DistrictData.Stage.DARK else 0.018
 			glow_energy = GLOW_DARK
 		2:
 			ambient_color = AMBIENT_COLOR_LIT
@@ -271,7 +226,6 @@ func _apply_menu_canon_fog(_stage: int) -> void:
 	# The tier owns the density (settings-persist and the dropdown read it); the district
 	# keeps its signature through the fog colour and the lighting plan below.
 	_env.fog_density = _tier_fog
-	_env.fog_light_color = Color(0.18, 0.26, 0.29)
 	# The moon can already be gone when a stage change lands after a scene
 	# swap; the fog tint still applies, the light colour simply has no target.
 	if _moon != null and is_instance_valid(_moon):
@@ -288,13 +242,8 @@ func _apply_menu_canon_fog(_stage: int) -> void:
 func _apply_menu_canon_fog_color() -> void:
 	if _env == null:
 		return
-	if _lighting_stage < DistrictData.Stage.STREETS:
-		_apply_twilight_silhouette_floor()
-		return
-	_env.fog_light_color = Color(0.18, 0.26, 0.29)
-	# The dome owns the horizon mist. Restoring the street must not veil the stars.
-	_env.fog_sky_affect = TWILIGHT_FOG_SKY_AFFECT
-
+	_env.fog_light_color = AMBIENT_COLOR_DARK if _lighting_stage < DistrictData.Stage.STREETS else Color(0.18, 0.26, 0.29)
+	_env.fog_sky_affect = 0.0
 
 
 ## Static audit 2026-09-08: this owns the ONE global WorldEnvironment/Moon/
@@ -320,6 +269,7 @@ func _on_district_stage_changed(_id: StringName, stage: int) -> void:
 	for street: Node in get_tree().get_nodes_in_group(&"street_builder"):
 		if not street.is_queued_for_deletion() and street.get("district_id") == _id:
 			preload("res://scripts/art/pbr_sets.gd").dress_street(street, stage)
+			preload("res://scripts/world/district_grading.gd").grade_asphalt(street, stage)
 
 ## A district entered is lit by its own stage at once. Only a stage change of the current district, the shadows setting and the weather's tick (every 45 s) applied the stage's ambient, moon and glow, so a
 ## travel or a step over a boundary kept the lighting of the district left for up to 45 s (CORRECTION_LOG 252). The id comes with the signal: the manager's current district may not be set yet.

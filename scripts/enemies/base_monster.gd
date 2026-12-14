@@ -65,6 +65,21 @@ const SEARCH_RADIUS: float = 5.0
 func _search_time() -> float:
 	return SEARCH_TIME * SettingsManager.difficulty_scale("search")
 var _search_center: Vector3 = Vector3.INF
+var _sweep_index := 0
+var _sweep_turn := 0.0
+var _impact_hold := 0.0
+var _flush_spot: HidingSpot
+var _flush_left := 0.0
+var _flush_beat: AudioStreamPlayer
+var ambush_airborne := false
+var _beam_pressure := 0.0
+var _edge_dest := Vector3.INF
+var _edge_left := 0.0
+var _recoil := Vector3.ZERO
+var _recoil_lock := 0.0
+const FLUSH_OWNER := &"witness_id"
+const LOCKER_CREAK := preload("res://assets/audio/sfx/interact/cabinet_open.ogg")
+const HEARTBEAT := preload("res://assets/audio/one_shots/heartbeat_low_loop.ogg")
 const NOTICE_SEC := 0.42
 var _notice_left := 0.0
 var _player_hiding: bool = false
@@ -154,13 +169,25 @@ const PACK_CALL_RANGE: float = 15.0
 const ALERT_RANGE: float = 8.0
 var _react_timer: float = 0.0
 
-## GDD 7: a noise (a shot, a shout, a run) inside its radius sends a monster that has not seen the player to the spot.
+## Store the impact, never the current position of whoever made the sound.
 func _on_noise_emitted(pos: Vector2, radius: float) -> void:
-	if ai_state != State.IDLE and ai_state != State.PATROL and ai_state != State.INVESTIGATE:
+	if ai_state not in SEARCH_STATES or is_instance_valid(_flush_spot) or _notice_left > 0.0:
 		return
-	var heard: float = radius * NewGamePlus.get_modifier_multiplier("hunter_hearing")
-	if Vector2(global_position.x, global_position.z).distance_to(pos) <= heard:
+	if not pos.is_finite() or not is_finite(radius) or radius <= 0.0 or not is_inside_tree() or is_queued_for_deletion():
+		return
+	var heard := radius * NewGamePlus.get_modifier_multiplier("hunter_hearing") * _hearing_scale()
+	if Vector2(global_position.x, global_position.z).distance_squared_to(pos) <= heard * heard:
+		# A footstep should not overwrite the metallic impact two frames
+		# later. Fresh loud events and confirmed sight can still supersede it.
+		if _impact_hold > 0.0 and radius <= 8.0:
+			return
 		_enter_investigate_at(Vector3(pos.x, global_position.y, pos.y))
+		_impact_hold = 1.65 if radius > 8.0 else 0.10
+
+
+func _hearing_scale() -> float:
+	return clampf(tension_hearing_mult * SettingsManager.difficulty_scale("noise_reach"), 0.5, 1.9)
+
 
 func _ready() -> void:
 	_sight_ray.exclude = [get_rid()]
@@ -191,11 +218,7 @@ func _ready() -> void:
 		add_child(_detect_area)
 	_detect_area.body_entered.connect(_on_detect_body_entered)
 	_detect_area.body_exited.connect(_on_detect_body_exited)
-	# GAME_AUDIT P1: hiding_spot.gd blocks the initial spotting raycast, but
-	# nothing told an already-CHASE/ATTACK monster the player went hidden -
-	# it kept pathing to and hitting the exact hiding position. Real LOS
-	# would be the correct model; this is the reuse-before-write version of
-	# "the monster loses the player" using the signal that already exists.
+	# Capture entry before a pursuer can lose contact with the hidden body.
 	EventBus.player_hiding_changed.connect(_on_player_hiding_changed)
 	var hider: Node = get_tree().get_first_node_in_group("player")
 	_player_hiding = hider != null and hider.get("_in_hiding") == true
@@ -346,6 +369,9 @@ func _boss_keep_near_player(delta: float) -> void:
 	# while actually unhittable, so the 10m/1.5s far-timer never fired.
 	# Vertical separation is never legitimate gameplay, so it's corrected
 	# immediately instead of waiting on the horizontal-wander grace period.
+	if _player_hiding or player_ref.get_meta("inside_well", false) or GameManager.is_dead() or GameManager.is_win():
+		_boss_far_timer = 0.0
+		return
 	if absf(global_position.y - player_ref.global_position.y) > _Y_DIP_TELEPORT and has_method("_teleport_near_player"):
 		_boss_far_timer = 0.0
 		call("_teleport_near_player")
@@ -359,6 +385,9 @@ func _boss_keep_near_player(delta: float) -> void:
 		_boss_far_timer = 0.0
 
 func _physics_process(delta: float) -> void:
+	# VisibilityEnabler may wake a body mid-flight; the director owns its arc.
+	if ambush_airborne:
+		return
 	delta = clampf(delta, 0.0, 0.05)
 	_boss_keep_near_player(delta)
 	_update_anim(delta)
@@ -371,9 +400,13 @@ func _physics_process(delta: float) -> void:
 		_sync_broadcast(delta)
 	_stagger_left = maxf(0.0, _stagger_left - delta)
 	attack_timer = maxf(0.0, attack_timer - delta)
+	_recoil_lock = maxf(0.0, _recoil_lock - delta)
+	_edge_left = maxf(0.0, _edge_left - delta)
+	_impact_hold = maxf(0.0, _impact_hold - delta)
 	_update_light_exposure(delta)
 	if ai_state == State.DEAD:
 		_state_dead(delta)
+		_push_wound(delta)
 		move_and_slide()
 		return
 	_update_timers(delta)
@@ -381,8 +414,16 @@ func _physics_process(delta: float) -> void:
 	# not just in the default monster's chase handler.
 	if ai_state in COMBAT_STATES and not is_in_group("boss"):
 		_track_contact(delta)
-	if not _tick_notice(delta):
-		_tick_ai(delta)
+	if not _tick_notice(delta) and not _tick_flush(delta):
+		if _stagger_left > 0.0:
+			velocity.x = 0.0
+			velocity.z = 0.0
+		elif ai_state == State.CHASE and _react_timer > 0.0:
+			_react_timer = maxf(0.0, _react_timer - delta)
+			velocity = Vector3.ZERO
+		else:
+			_tick_ai(delta)
+	_push_wound(delta)
 	_apply_knockback(delta)
 	move_and_slide()
 
@@ -518,7 +559,10 @@ func _update_light_exposure(delta: float) -> void:
 		_beam_light = p.get_node_or_null("ModelPivot/FlashlightPivot/Flashlight")
 	var fl := _beam_light
 	if not is_instance_valid(fl) or not fl.is_inside_tree() or not fl.visible or fl.light_energy <= 0.1:
+		var was_lit := _is_in_flashlight
 		_is_in_flashlight = false
+		if was_lit:
+			_handle_light_reaction(delta)
 		_seen_in_beam = false
 		_set_eye_glint(false)
 		return
@@ -620,22 +664,71 @@ func _state_patrol(delta: float) -> void:
 	_detect_ambient()
 
 func _state_investigate(delta: float) -> void:
-	_set_nav_target(_investigate_point)
-	# GAME_AUDIT/arena design audit P1: this used to re-arm the timer to a
-	# flat 5.0 every tick once arrived (nav finished), which permanently
-	# beat _update_timers()'s decrement - the monster reached the last-known
-	# point and then searched forever, never falling back to PATROL. Arrival
-	# now just means "stand here and keep watching/listening"
-	# (_detect_ambient() below still runs) while the rank-scaled timer set by
-	# _enter_investigate_at()/other entry points counts down normally.
-	_move_to(_base_speed * 0.6)
-	# Arrived: pick the next spot inside the search radius instead of
-	# standing on the last known point for the whole search.
-	if _search_center.is_finite() and global_position.distance_to(_investigate_point) < 1.0:
-		var a := randf() * TAU
-		var r := randf_range(1.5, SEARCH_RADIUS)
-		_investigate_point = _search_center + Vector3(cos(a), 0.0, sin(a)) * r
+	# On arrival, stop and listen, then alternate tightening and widening
+	# arcs about the *same* impact. A sweep never restarts the search clock.
 	_detect_ambient()
+	if ai_state != State.INVESTIGATE or _notice_left > 0.0:
+		return
+	_set_nav_target(_investigate_point)
+	var gap := _investigate_point - global_position
+	gap.y = 0.0
+	_sweep_turn -= delta
+	if _sweep_turn > 0.0 and gap.length_squared() > 1.55 * 1.55:
+		_move_to(_base_speed * (0.80 if _sweep_index == 0 else 0.60))
+		return
+	velocity.x = 0.0
+	velocity.z = 0.0
+	if not _search_center.is_finite():
+		return
+	if _sweep_turn > 0.25:
+		_sweep_turn = 0.25
+	if _sweep_turn > 0.0:
+		_look_at_smooth(gap)
+		return
+	_sweep_index += 1
+	var angle := float(get_instance_id() % 32) * TAU / 32.0 + float(_sweep_index) * 2.40
+	var radius := 2.2 if (_sweep_index & 1) != 0 else SEARCH_RADIUS * 0.86
+	_investigate_point = _search_center + Vector3(cos(angle), 0.0, sin(angle)) * radius
+	_sweep_turn = 2.6
+
+
+## Bias just the approach. The target and the eventual attack remain subject
+## to real sight, movement collisions and the normal windup.
+func _stalk_target() -> Vector3:
+	var goal := player_ref.global_position
+	var away := global_position - goal
+	away.y = 0.0
+	if away.length_squared() < pow(attack_range + 1.5, 2) or not is_instance_valid(_beam_light) or not _beam_light.visible:
+		return goal
+	if _edge_left <= 0.0:
+		_edge_left = 0.45
+		var side := _beam_light.global_basis.x
+		side.y = 0.0
+		if side.dot(away) < 0.0:
+			side = -side
+		var candidate := goal + side.normalized() * minf(2.6, away.length() * 0.42)
+		_edge_dest = candidate if not LightGrid.is_lit(candidate, LIT_POOL) else goal
+	return _edge_dest if _edge_dest.is_finite() else goal
+
+
+## Light holds a brute back. On losing the beam it spends the pressure
+## earned by that exposure in a short pursuit, not a repeated roar.
+func _press_beam(delta: float) -> void:
+	if ai_state in INTERRUPT_STATES:
+		_beam_pressure = 0.0
+		_slow_active = false
+		return
+	if _is_in_flashlight:
+		if not _slow_active:
+			play_cue(&"growl", 5.0)
+		_slow_active = true
+		_beam_pressure = minf(1.0, _beam_pressure + delta * 0.9)
+	elif _slow_active:
+		_slow_active = false
+		_rage_active = true
+		_rage_timer = 1.5 + _beam_pressure * 3.5
+		_beam_pressure = 0.0
+
 
 func _state_chase(delta: float) -> void:
 	if not player_ref or not is_instance_valid(player_ref):
@@ -643,10 +736,6 @@ func _state_chase(delta: float) -> void:
 		return
 	if _player_hiding:
 		_enter_investigate_at(player_ref.global_position)
-		return
-	if _react_timer > 0.0:
-		_react_timer -= delta
-		velocity = Vector3.ZERO
 		return
 	_set_nav_target(player_ref.global_position)
 	var dist := global_position.distance_to(player_ref.global_position)
@@ -712,7 +801,7 @@ func _tick_notice(delta: float) -> bool:
 	return true
 
 func _detect_ambient(immediate: bool = false) -> void:
-	if _player_hiding or _notice_left > 0.0:
+	if ambush_airborne or _player_hiding or _notice_left > 0.0:
 		return
 	if player_ref and is_instance_valid(player_ref):
 		if not immediate:
@@ -723,8 +812,8 @@ func _detect_ambient(immediate: bool = false) -> void:
 		var noise_val: float = 0.0
 		if player_ref.has_method("get_noise_level"):
 			noise_val = player_ref.get_noise_level()
-		var hearing := maxf(0.1, tension_hearing_mult)
-		if noise_val * hearing > noise_threshold and noise_val > 0.0:
+		var hearing := _hearing_scale()
+		if _impact_hold <= 0.0 and noise_val * hearing > noise_threshold and noise_val > 0.0:
 			var sound_reach := minf(detect_range, 10.0 * noise_val * hearing)
 			if global_position.distance_squared_to(player_ref.global_position) <= sound_reach * sound_reach:
 				_enter_investigate_at(player_ref.global_position)
@@ -746,10 +835,131 @@ func _enter_investigate_at(pos: Vector3) -> void:
 	var cold_trail_lvl: int = SkillTreeManager.get_skill_level(&"cold_trail") if SkillTreeManager else 0
 	_investigate_timer = _search_time() * (1.0 - 0.2 * cold_trail_lvl)
 	_search_center = pos
+	_sweep_index = 0
+	_sweep_turn = _investigate_timer
 	_change_state(State.INVESTIGATE)
+	_set_nav_target(pos)
 
 func _on_player_hiding_changed(hiding: bool) -> void:
 	_player_hiding = hiding
+	_release_flush()
+	if not hiding or ai_state in INTERRUPT_STATES or is_in_group("boss"):
+		return
+	if not is_instance_valid(player_ref) or not player_ref.is_inside_tree() or not player_ref.has_method(&"checkpoint_position"):
+		return
+	var spot := player_ref.get("_hiding_spot") as HidingSpot
+	if not is_instance_valid(spot) or not spot.is_inside_tree() or not spot.is_occupied():
+		return
+	# The signal is emitted *after* the player moves inside a solid locker.
+	# Test the approach they actually used, not a ray into the shell.
+	var entry: Vector3 = player_ref.checkpoint_position()
+	if not _witnessed_entry(entry):
+		return
+	if _telegraph:
+		_telegraph.cancel_flash()
+	_notice_left = 0.0
+	_last_seen = entry
+	_enter_investigate_at(entry)
+	# A pack can search together, but only one witness can own the warning.
+	if is_instance_id_valid(int(spot.get_meta(FLUSH_OWNER, 0))):
+		return
+	spot.set_meta(FLUSH_OWNER, get_instance_id())
+	_flush_spot = spot
+
+
+func _witnessed_entry(entry: Vector3) -> bool:
+	if not entry.is_finite() or not is_inside_tree() or not GameManager.is_playing() or not is_physics_processing():
+		return false
+	if (_net_active and not is_multiplayer_authority()) or LightGrid.is_lit(entry, 0.3):
+		return false
+	var to_entry := entry - global_position
+	var reach := maxf(vision_range, peripheral_range)
+	if ai_state not in COMBAT_STATES and _notice_left <= 0.0:
+		if player_ref.get("flashlight_enabled") == false:
+			reach = minf(reach, DARK_SIGHT_CAP)
+		if monster_id == &"crawler" and NewGamePlus.get_modifier_toggle("crawlers_ignore"):
+			return false
+	to_entry.y = 0.0
+	if to_entry.length_squared() > reach * reach:
+		return false
+	var fov := maxf(vision_angle, peripheral_angle if to_entry.length() <= peripheral_range else 0.0)
+	if get_facing_dir().dot(to_entry.normalized()) < cos(deg_to_rad(0.5 * fov)):
+		return false
+	_sync_contact_exclusions()
+	_contact_ray.from = global_position + Vector3.UP * 0.3
+	_contact_ray.to = entry + Vector3.UP * 0.15
+	return get_world_3d().direct_space_state.intersect_ray(_contact_ray).is_empty()
+
+
+func _release_flush() -> void:
+	if is_instance_valid(_flush_spot) and int(_flush_spot.get_meta(FLUSH_OWNER, 0)) == get_instance_id():
+		_flush_spot.remove_meta(FLUSH_OWNER)
+	_flush_spot = null
+	_flush_left = 0.0
+	_stop_flush_warning()
+
+
+func _stop_flush_warning() -> void:
+	if is_instance_valid(_flush_beat):
+		_flush_beat.stop()
+		_flush_beat.queue_free()
+		_flush_beat = null
+
+
+func _tick_flush(delta: float) -> bool:
+	if not is_instance_valid(_flush_spot):
+		if _flush_left > 0.0:
+			_release_flush()
+		return false
+	if not _player_hiding or ai_state != State.INVESTIGATE or not GameManager.is_playing() or not is_instance_valid(player_ref) \
+			or not player_ref.is_inside_tree() or not _flush_spot.is_inside_tree() or _flush_spot.is_queued_for_deletion() \
+			or not _flush_spot.is_occupied() or player_ref.get("_hiding_spot") != _flush_spot or LightGrid.is_lit(_flush_spot.global_position, 0.3):
+		_release_flush()
+		return false
+	# Only the witnessed locker may be the first solid object. Never
+	# reach through a building or unhide a player from across a wall.
+	var goal := _flush_spot.global_position
+	goal.y = global_position.y
+	_sync_contact_exclusions()
+	_contact_ray.from = global_position
+	_contact_ray.to = goal
+	var obstruction := get_world_3d().direct_space_state.intersect_ray(_contact_ray)
+	var clear := obstruction.is_empty() or _flush_spot.is_ancestor_of(obstruction.collider)
+	var near := global_position.distance_squared_to(obstruction.get("position", goal)) <= 1.65 * 1.65
+	if not clear or not near:
+		if _flush_left > 0.0:
+			_release_flush()
+			return false
+		_set_nav_target(goal if clear else _last_seen)
+		# The centre of a solid locker is not a walkable navigation goal.
+		# Take the last clear metres directly; the capsule still collides.
+		_move_to(chase_speed * 0.80, clear and global_position.distance_squared_to(goal) <= 25.0)
+		return true
+	velocity = Vector3.ZERO
+	_look_at_smooth(goal - global_position)
+	if _flush_left <= 0.0:
+		_flush_left = SettingsManager.difficulty_scale("flush_sec")
+		AudioManager.play_sound_3d(LOCKER_CREAK, goal, -5.0, &"Environment")
+		# The shared low-health stream loops. The warning is owned by this
+		# witness and is cut on interruption, exit or expiry, not left in a pool.
+		if AudioManager.has_voice_room():
+			_flush_beat = AudioStreamPlayer.new()
+			_flush_beat.stream = HEARTBEAT
+			_flush_beat.bus = &"Combat"
+			_flush_beat.volume_db = -8.0
+			add_child(_flush_beat)
+			_flush_beat.play()
+		return true
+	_flush_left -= delta
+	if _flush_left <= 0.0:
+		var spot := _flush_spot
+		_release_flush()
+		attack_timer = maxf(attack_timer, 1.0)
+		player_ref.toggle_hiding(spot)
+		if not _player_hiding and player_ref.has_method(&"grant_iframes"):
+			player_ref.grant_iframes(0.75)
+	return true
+
 
 ## A clear ray does not guarantee that a whole capsule fits at its end.
 ## Snap to the walkable surface when grounded, then reject side overlaps.
@@ -832,7 +1042,7 @@ func _perform_attack() -> void:
 		_telegraph.warn(_deal_damage)
 
 func _can_deal_damage() -> bool:
-	return is_inside_tree() and not is_queued_for_deletion() and not GameManager.is_dead() and not GameManager.is_win() and ai_state != State.DEAD and ai_state != State.STUN and _knockback_timer <= 0.0 and _stagger_left <= 0.0
+	return not ambush_airborne and is_inside_tree() and not is_queued_for_deletion() and not GameManager.is_dead() and not GameManager.is_win() and ai_state != State.DEAD and ai_state != State.STUN and _knockback_timer <= 0.0 and _stagger_left <= 0.0
 
 func _deal_damage() -> void:
 	if not _can_strike():
@@ -912,11 +1122,13 @@ func _check_line_of_sight() -> bool:
 	var result := space.intersect_ray(_sight_ray)
 	return not result.is_empty() and result.collider == player_ref
 
-func _move_to(spd: float) -> void:
+func _move_to(spd: float, direct: bool = false) -> void:
 	if not _nav_agent or not _nav_agent.is_inside_tree():
 		return
 	spd *= clampf(tension_speed_mult, 0.5, 2.0)
-	var next_pos := _nav_agent.get_next_path_position()
+	if ai_state == State.CHASE and not is_in_group("boss"):
+		spd *= SettingsManager.difficulty_scale("pursuit")
+	var next_pos := _nav_agent.target_position if direct else _nav_agent.get_next_path_position()
 	var dir := (next_pos - global_position).normalized()
 	dir.y = 0.0
 	## Corner unstick: a stalker pinned against a building wall used to keep
@@ -1041,8 +1253,14 @@ func _hit_feedback(reduced: float, src_pos: Vector3) -> void:
 	# The locating visuals (flash, sparks, blood, crosshair hit) only show for a monster the player can actually see;
 	# blind fire and damage-over-time on a hidden target keep the sound and the physics but leak no position.
 	var seen := is_perceptible()
-	if seen:
+	if seen and not bool(SettingsManager.get_setting("reduce_flash", false)):
 		_hit_flash()
+	if reduced > 0.0 and src_pos != Vector3.ZERO and src_pos.is_finite() and (_recoil_lock <= 0.0 or hp <= 0.0):
+		var away := global_position - src_pos
+		away.y = 0.0
+		var speed_kick := 3.8 if hp <= 0.0 else clampf(1.2 + reduced / maxf(1.0, max_hp) * 6.0, 1.2, 3.0)
+		_recoil = away.normalized() * speed_kick * (0.15 if is_in_group("boss") else 1.0)
+		_recoil_lock = 0.16
 	if _rig:
 		_rig.flinch(src_pos)
 	if reduced >= max_hp * HEAVY_HIT:
@@ -1056,6 +1274,15 @@ func _hit_feedback(reduced: float, src_pos: Vector3) -> void:
 		_spawn_vfx(_VFX_HIT, global_position + Vector3(0, 1.0, 0))
 		_spawn_vfx(_VFX_BLOOD_HIT, global_position + Vector3(0, 1.0, 0), (global_position - src_pos).normalized() if src_pos != Vector3.ZERO else Vector3.ZERO)
 		EventBus.crosshair_state_changed.emit(&"hit")
+
+## A short physical displacement, separate from AI velocity. Light hits
+## move the capsule but never cancel a warned attack or chain-stun a boss.
+func _push_wound(delta: float) -> void:
+	if _recoil.is_zero_approx():
+		return
+	move_and_collide(_recoil * delta)
+	_recoil = _recoil.move_toward(Vector3.ZERO, 16.0 * delta)
+
 
 const _HIT_FLASH_COLOR := Color("#c9a24a")
 const _HIT_FLASH_SEC: float = 0.1
@@ -1094,6 +1321,7 @@ func _request_damage(amount: float, type: int = int(EnemyRosterData.DamageType.B
 func stun(duration: float = 2.0) -> void:
 	if ai_state == State.DEAD:
 		return
+	_flee_timer = 0.0
 	_stun_timer = duration
 	_change_state(State.STUN)
 
@@ -1108,7 +1336,7 @@ func apply_light_stagger(duration: float, origin: Vector3) -> void:
 	away.y = 0.0
 	if away.length_squared() < 0.04:
 		away = Vector3(cos(randf() * TAU), 0.0, sin(randf() * TAU))
-	velocity = away.normalized() * maxf(chase_speed, speed) * 1.4
+	apply_knockback(away.normalized() * maxf(chase_speed, speed) * 1.4)
 
 
 func retreat_from_light(origin: Vector3, duration: float) -> void:
@@ -1194,6 +1422,8 @@ func _change_state(new_state: State) -> void:
 		_tension_last_pos = global_position if is_inside_tree() else Vector3.INF
 		_sidestep_left = 0.0
 		if prev == State.INVESTIGATE:
+			_impact_hold = 0.0
+			_release_flush()
 			_investigate_timer = 0.0
 		if new_state == State.PATROL:
 			_patrol_left = 10.0
@@ -1264,7 +1494,11 @@ func play_cue(cue: StringName, min_interval: float = 2.0) -> void:
 	if stream is AudioStreamWAV and (stream as AudioStreamWAV).loop_mode != AudioStreamWAV.LOOP_DISABLED:
 		stream = (stream as AudioStreamWAV).duplicate()
 		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_DISABLED
-	am.play_sound_3d(stream, global_position, float(data.get("db", -6.0)))
+	var voice := am.play_sound_3d(stream, global_position, float(data.get("db", -6.0))) as AudioStreamPlayer3D
+	if is_instance_valid(voice) and cue == &"growl":
+		# Distinguish this low, distant warning from the actual attack.
+		# AudioManager resets pitch on each checkout of a pooled voice.
+		voice.pitch_scale = 0.76
 
 ## RESCUE WAVE P2.5: boss/mini-boss encounter-start one-shot (architect/
 ## tvar stings) — separate from play_cue() above since those are
@@ -1298,5 +1532,3 @@ func _sync_monster_state(pos: Vector3, rot: float, state: int, remote_hp: float)
 	ai_state = state as State
 	if remote_hp >= 0.0:
 		hp = remote_hp
-
-

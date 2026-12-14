@@ -23,6 +23,7 @@ var _visibility_overlay: ColorRect = null
 var _visibility_detected: bool = false
 var _visibility_timer: float = 0.0
 var _tier: int = 2
+var _still: bool = false
 var _chroma_base: float = 0.0
 var _chroma_pulse: float = 0.0
 var _pulse_tween: Tween = null
@@ -48,6 +49,7 @@ func _ready() -> void:
 	visible = true
 	call_deferred("_warm_shaders")
 	_tier = int(SettingsManager.get_setting("graphics_tier", 2))
+	_sync_comfort()
 	_apply_tier()
 	EventBus.settings_changed.connect(_on_settings_changed)
 	EventBus.player_detected.connect(_on_player_detected)
@@ -98,11 +100,25 @@ func _on_settings_changed(key: String, value: Variant) -> void:
 	if key == "graphics_tier":
 		_tier = int(value)
 		_apply_tier()
+	elif key in ["reduce_ui_motion", "reduce_camera_motion", "reduce_flash", "reduce_time_fx"]:
+		_sync_comfort()
+
+func _sync_comfort() -> void:
+	_still = bool(SettingsManager.get_setting("reduce_flash", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false)) or bool(SettingsManager.get_setting("reduce_ui_motion", false))
+	(_grain.material as ShaderMaterial).set_shader_parameter(&"speed", 0.0 if _still else 0.8)
+	(_vignette.material as ShaderMaterial).set_shader_parameter(&"noise_ember", 0.0 if _still else 1.0)
+	if _still:
+		if _pulse_tween != null and _pulse_tween.is_valid():
+			_pulse_tween.kill()
+		_set_chroma_pulse(0.0)
+	if _still or bool(SettingsManager.get_setting("reduce_time_fx", false)):
+		_blur_strength = 0.0
+		_blur.visible = false
 
 ## A hit smears the colour channels for a quarter of a second. It is a flash, so Reduce Flash turns it off. A tween that
 ## runs through the pause: a paused tree would freeze a half-decayed pulse on screen for as long as the menu stays open.
 func _on_player_damaged(_amount: float) -> void:
-	if _tier < TIER_CHROMA or bool(SettingsManager.get_setting("reduce_flash", false)):
+	if _tier < TIER_CHROMA or _still:
 		return
 	if _pulse_tween != null and _pulse_tween.is_valid():
 		_pulse_tween.kill()
@@ -161,7 +177,7 @@ func _process_blur(delta: float) -> void:
 	(_blur.material as ShaderMaterial).set_shader_parameter("strength", _blur_strength)
 
 func _wants_blur() -> bool:
-	if _tier < TIER_BLUR or UIManager.is_hud_blocked() or bool(SettingsManager.get_setting("reduce_time_fx", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false)):
+	if _still or _tier < TIER_BLUR or UIManager.is_hud_blocked() or bool(SettingsManager.get_setting("reduce_time_fx", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false)):
 		return false
 	if not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player")
@@ -266,8 +282,8 @@ func _build_grain() -> void:
 	_grain.material = mat
 
 func set_shadow_toe(unpowered: bool) -> void:
-	if _grade != null:
-		(_grade.material as ShaderMaterial).set_shader_parameter("shadow_toe", 0.50 if unpowered else 0.65)
+	if _vignette != null:
+		(_vignette.material as ShaderMaterial).set_shader_parameter(&"rim_gain", 1.78 if unpowered else 1.16)
 
 func set_district_lut(palette: Texture2D) -> void:
 	if _grade == null:
@@ -310,14 +326,14 @@ func _grain_shader() -> Shader:
 		+ "float hash(vec2 p){ vec3 p3 = fract(p.xyx * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\n" \
 		+ "void fragment(){\n" \
 		+ "  float g = hash(floor(FRAGCOORD.xy) + TIME * speed * vec2(61.7, 37.3));\n" \
-		+ "  COLOR = vec4(vec3(g), (g - 0.5) * intensity + intensity * 0.5);\n" \
+		+ "  COLOR = vec4(0.0, 0.0, 0.0, g * intensity);\n" \
 		+ "}"
 	return s
 
 func _build_vignette() -> void:
 	_vignette = ColorRect.new()
 	_vignette.name = "VignetteOverlay"
-	_vignette.color = Color(0.024, 0.059, 0.075, 0.46)
+	_vignette.color = Color(0.0, 0.0, 0.0, 0.46)
 	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_vignette)
@@ -327,18 +343,23 @@ func _build_vignette() -> void:
 
 ## A rounded rectangle in normalized screen space, not an aspect-dependent
 ## circle. Keep the mid-field clear and reserve the deep fade for the rim.
+## HUD rewrites the tint every frame. Map its idle blue to true black, but
+## keep the ember noise cue and the separate low-health alpha transition.
 func _vignette_shader() -> Shader:
 	var s := Shader.new()
-	# Single-line concat keeps gdparse 4.5.0 happy while keeping shader identical.
 	s.code = "shader_type canvas_item;\n" \
+		+ "uniform float rim_gain = 1.78;\n" \
+		+ "uniform float noise_ember = 1.0;\n" \
 		+ "void fragment() {\n" \
 		+ "\tvec2 p = abs(UV * 2.0 - 1.0);\n" \
 		+ "\tvec2 p2 = p * p;\n" \
 		+ "\tfloat rim = dot(p2, p2);\n" \
-		+ "\tfloat shoulder = smoothstep(0.12, 1.10, rim);\n" \
-		+ "\tfloat edge = smoothstep(0.48, 1.03, rim);\n" \
-		+ "\tCOLOR.rgb *= mix(0.22, 1.0, smoothstep(0.03, 0.38, COLOR.r));\n" \
-		+ "\tCOLOR.a *= 0.55 * shoulder + 0.45 * edge;\n" \
+		+ "\tfloat shoulder = smoothstep(0.215, 1.05, rim);\n" \
+		+ "\tfloat edge = smoothstep(0.64, 1.03, rim);\n" \
+		+ "\tfloat ember = noise_ember * smoothstep(0.03, 0.38, COLOR.r);\n" \
+		+ "\tfloat gain = mix(rim_gain, 1.0, ember);\n" \
+		+ "\tCOLOR.rgb *= ember;\n" \
+		+ "\tCOLOR.a = min(0.96, COLOR.a * gain * (0.45 * shoulder + 0.55 * edge));\n" \
 		+ "}\n"
 	return s
 

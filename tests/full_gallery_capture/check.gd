@@ -13,7 +13,7 @@ const VIEWS := {
 	&"residential": Vector4(6.55, -5.75, 7, 8),
 	&"park": Vector4(-15.45, -17.55, -20, 8),
 	&"school": Vector4(9.6, -8.81, 11, 7),
-	&"hospital": Vector4(-11.89, -18.56, -16, 9),
+	&"hospital": Vector4(-12.32, -18.36, -18, 9),
 	&"gas_station": Vector4(-20.32, -15.4, -17, 7),
 	&"police": Vector4(0.35, -19.72, -3, 7),
 	&"warehouses": Vector4(17.51, -12.95, 21, 5),

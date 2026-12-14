@@ -1,5 +1,4 @@
-// soviet_facade.gdshader — GL Compatibility / mobile-safe, single pass (V12 Balanced Night Readability).
-// Keeps rich weathered brick/plaster readable under moonlight in DARK stage (no pitch-black voids, no pale cardboard).
+// Only real incident light reveals the masonry until the street is powered.
 shader_type spatial;
 
 uniform vec3 glow = vec3(1.0);
@@ -47,7 +46,6 @@ void vertex() {
 
 void fragment() {
 	vec3 base = v_tint;
-	float lift = 1.0;
 	float flake = 0.0;
 	float roof = v_face.x;
 	float front = v_face.y;
@@ -92,27 +90,23 @@ void fragment() {
 		keep *= (1.0 - 0.50 * stain * mottle) * (1.0 - 0.26 * drip);
 		base += vec3(0.036, 0.038, 0.035) * flake;
 		base += rust * drip * 0.09 * (0.5 + 0.5 * mottle);
-		lift = 1.0 - 0.15 * relief + 0.35 * flake;
 	}
 	// A narrow contact toe, then an irregular rising band of absorbed rain.
 	float contact = smoothstep(0.025, 0.29, y);
 	float ground_damp = 1.0 - smoothstep(0.13, wick_height * (1.0 - 0.42 * pore), y);
 	keep *= mix(0.43, 1.0, contact);
-	float lower_warm = (1.0 - smoothstep(1.0, 5.5, y)) * smoothstep(0.0, 0.6, y);
 	base *= grain * grain_gain;
 	base *= 1.0 - 0.3276 * ground_damp;
 
-	// Deep twilight street floor so alleys stay tense without flashlight, while upper rooflines stay subtly silhouetted against dusk mist.
-	float roof_silhouette = smoothstep(3.5, 13.5, y);
-	// Reuse the rain skirt and contact mask. The toe stays grounded and
-	// the upper floors retain exactly the existing silhouette function.
-	float glancing = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float street_trace = 0.24 + 0.68 * roof_silhouette + 0.19 * ground_damp * contact * glancing * glancing;
-	vec3 slate = mix(vec3(0.013, 0.019, 0.031), vec3(0.032, 0.045, 0.068), grain);
-	vec3 moon_floor = slate * mix(vec3(1.0), clamp(glow, vec3(0.84), vec3(1.14)), 0.28);
-	vec3 sodium_lift = vec3(0.851, 0.608, 0.220) * lower_warm * clamp(gain - 0.08, 0.0, 0.30) * 0.36;
 	ALBEDO = min(base * keep, vec3(0.36));
-	EMISSION = (moon_floor * street_trace + sodium_lift) * keep * lift;
+	// Skyline's gain is .06/.14/.24/.36. No self-lit blue silhouette in
+	// DARK; keep the powered bounce low and warm, under the windows.
+	EMISSION = vec3(0.0);
+	if (gain > 0.08) {
+		float spill = (1.0 - smoothstep(1.0, 5.5, y)) * contact;
+		float energy = min(gain - 0.08, 0.30) * spill * keep;
+		EMISSION = vec3(0.315, 0.192, 0.061) * energy * (0.78 + 0.44 * pore);
+	}
 	NORMAL_MAP = vec3(0.5, 0.5, 1.0);
 	NORMAL_MAP_DEPTH = 0.63 * relief;
 	ROUGHNESS = 0.94;

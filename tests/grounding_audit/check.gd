@@ -12,37 +12,16 @@ class DressingProbe extends "res://scripts/world/district_dressing.gd":
 	func _compact_static_dressing() -> void:
 		pass
 
-class ProductionProbe extends "res://scripts/world/production_props.gd":
-	func _batch(key: String, mesh: Mesh, poses: Array[Transform3D], colors: Array[Color],
-			material: Material, shadows: bool) -> void:
-		super(key, mesh, poses, colors, material, shadows)
-		if not poses.is_empty():
-			get_node(key).set_meta("spots", poses)
-
-class UrbanProbe extends "res://scripts/world/urban_set_dressing.gd":
-	func _add_batch(key: String, kind: String, poses: Array) -> void:
-		super(key, kind, poses)
-		get_node(key).set_meta("spots", poses.duplicate())
-
-	func _merge_into(key: String, kind: String, poses: Array[Transform3D]) -> void:
-		var existing := get_node_or_null(key)
-		super(key, kind, poses)
-		if existing:
-			existing.get_meta("spots").append_array(poses)
-
 var _spy := Checks.Spy.new()
 var _space: PhysicsDirectSpaceState3D
 var _counts: Dictionary
 var _total := 0
+var _kerbs: Array[AABB] = []
 
 func _observe(node: Node) -> void:
 	match node.get_script():
 		preload("res://scripts/world/district_dressing.gd"):
 			node.set_script(DressingProbe)
-		preload("res://scripts/world/production_props.gd"):
-			node.set_script(ProductionProbe)
-		preload("res://scripts/world/urban_set_dressing.gd"):
-			node.set_script(UrbanProbe)
 
 func _ready() -> void:
 	OS.add_logger(_spy)
@@ -57,6 +36,9 @@ func _run() -> void:
 		DistrictManager.current_district = String(id)
 		var root := DistrictSceneFactory.build(self, id)
 		await tree.process_frame
+		if not is_instance_valid(tree) or not is_inside_tree():
+			return
+		await tree.create_timer(preload("res://scripts/art/pickup_meshes.gd").SETTLE_SEC).timeout
 		for frame in 6:
 			await tree.physics_frame
 		if not is_instance_valid(root):
@@ -81,6 +63,12 @@ func _run() -> void:
 	tree.quit(1 if orphans or not _spy.seen.is_empty() or (strict and _total > 0) else 0)
 
 func _scan(root: Node3D) -> void:
+	_kerbs.clear()
+	var curb := root.get_node("StreetBuilder/CurbMM") as MultiMeshInstance3D
+	var poses: Array = curb.get_meta(&"spots", [])
+	for i in curb.multimesh.instance_count:
+		var pose: Transform3D = poses[i] if not poses.is_empty() else curb.multimesh.get_instance_transform(i)
+		_kerbs.append(curb.global_transform * pose * curb.multimesh.mesh.get_aabb())
 	for batch: MultiMeshInstance3D in root.find_children("*", "MultiMeshInstance3D", true, false):
 		if batch.name in BATCHES or batch.name.begins_with("B9") or batch.name.begins_with("Urban_"):
 			_batch_bounds(batch)
@@ -92,6 +80,7 @@ func _scan(root: Node3D) -> void:
 	for node in root.find_children("*", "", true, false):
 		if node is MeshInstance3D and node.mesh is SphereMesh and node.is_visible_in_tree():
 			_counts.sphere_meshes += 1
+			print("SPHERE ", root.get_path_to(node))
 			# Ignore small bulbs and eye glints. Flag prop-sized sphere placeholders.
 			var sphere: AABB = node.global_transform * node.mesh.get_aabb()
 			if sphere.get_longest_axis_size() >= 0.5:
@@ -152,6 +141,10 @@ func _object(node: Node) -> void:
 		exclude.append(node.get_rid())
 	for body: PhysicsBody3D in node.find_children("*", "PhysicsBody3D", true, false):
 		exclude.append(body.get_rid())
+	if node.is_in_group(&"physics_props") and node is RigidBody3D:
+		var batch: MultiMesh = node.get("_batch")
+		var offset: Transform3D = node.get("_offset")
+		bounds = node.global_transform * offset * batch.mesh.get_aabb()
 	if not bounds.has_surface() and node is RigidBody3D:
 		for shape: CollisionShape3D in node.find_children("*", "CollisionShape3D", true, false):
 			if shape.shape and not shape.disabled:
@@ -173,8 +166,16 @@ func _measure(box: AABB, exclude: Array[RID], stacked: bool, label: StringName) 
 	var hit := _space.intersect_ray(query)
 	if stacked or bottom < BURIED:
 		return
+	if not hit.is_empty() and bottom - float(hit.position.y) <= GAP:
+		return
+	# A visual kerb has no collider. Verify contact with an actual generated slab.
+	for kerb in _kerbs:
+		if absf(kerb.end.y - bottom) > GAP:
+			continue
+		var footprint := Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+		if footprint.intersects(Rect2(kerb.position.x, kerb.position.z, kerb.size.x, kerb.size.z)):
+			return
 	if hit.is_empty():
 		_counts.unsupported += 1
-	if hit.is_empty() or bottom - float(hit.position.y) > GAP:
-		_counts.floating += 1
-		print("[float] ", label, " bottom=", at, " support=", hit.get("position", null))
+	_counts.floating += 1
+	print("[float] ", label, " bottom=", at, " support=", hit.get("position", null))

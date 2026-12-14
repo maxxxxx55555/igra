@@ -15,14 +15,20 @@ float hash11(float p) {
 	return fract(p);
 }
 
+#include "res://assets/env/wind_front.gdshaderinc"
+
 void vertex() {
 	v_seed = hash11(MODEL_MATRIX[3].x * 1.7 + MODEL_MATRIX[3].z * 2.3);
-	if (length((MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz) > reach) {
+	vec3 offset = MODELVIEW_MATRIX[3].xyz;
+	if (dot(offset, offset) > reach * reach) {
 		VERTEX = vec3(0.0);
+	} else if (weather_motion && sway > 0.0 && UV.y < 0.5) {
+		float metres = dot(MODEL_MATRIX[3].xz, WIND_AXIS);
+		float gust = gust_front(metres, TIME);
+		float flutter = sin(TIME * 3.2 - metres * 0.36 + v_seed * 1.9);
+		float bend = sway * (gust * 0.79 + flutter * (0.14 + 0.12 * gust));
+		VERTEX.xz += local_push(MODEL_MATRIX, bend);
 	}
-	float top = 1.0 - UV.y;
-	float phase = v_seed * 40.0;
-	VERTEX.x += (sin(TIME * 1.3 + phase) + 0.5 * sin(TIME * 3.1 + phase * 1.3)) * sway * top * top;
 }
 
 void fragment() {

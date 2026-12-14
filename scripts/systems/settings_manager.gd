@@ -337,6 +337,10 @@ const DIFFICULTY_PRESETS: Dictionary = {
 	"revive": [1.0, 1.0, 0.0],
 	"search": [0.7, 1.0, 1.3],
 	"reaction_sec": [0.5, 0.0, 0.0],
+	"noise_reach": [0.90, 1.06, 1.18],
+	"pursuit": [0.95, 1.04, 1.12],
+	"flush_sec": [1.65, 1.30, 1.05],
+	"overdrive_cost": [16.0, 18.0, 21.0],
 }
 
 func difficulty_scale(kind: String) -> float:

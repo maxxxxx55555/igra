@@ -23,6 +23,10 @@ var _hazards: Array[Area3D] = []
 var _landing_ray := PhysicsRayQueryParameters3D.new()
 var _encounter_ended: bool = false
 var _music_started: bool = false
+var _phase_rest := 0.0
+var _occluded_for := 0.0
+var _cover_scan := 0.0
+const PHASE_BREATH := 0.90
 
 func _init() -> void:
 	monster_id = &"boss"
@@ -37,7 +41,7 @@ func _ready() -> void:
 	vision_range = 20.0
 	vision_angle = 360.0
 	add_to_group("boss")
-	EventBus.player_died.connect(_end_encounter)
+	EventBus.player_died.connect(_clear_hazards)
 	EventBus.game_state_changed.connect(_on_game_state)
 	# A fresh run clears the leftovers of the last one but the fight is on again:
 	# ending the encounter here retired every boss the moment the game started.
@@ -49,14 +53,31 @@ func _on_game_state(state: int) -> void:
 		_clear_hazards()
 		velocity = Vector3.ZERO
 		attack_timer = maxf(attack_timer, 1.0)
+		_phase_rest = PHASE_BREATH
+		_beam_timer = 0.0
+		_summon_timer = 0.0
+		_occluded_for = 0.0
 
 func _tick_ai(delta: float) -> void:
 	# Set pursuit velocity only on frames which actually pursue. This also
 	# stops P2 in light and P3 in reach, or a stunned boss without a target.
 	velocity.x = 0.0
 	velocity.z = 0.0
-	if _encounter_ended or not _can_deal_damage():
+	if _encounter_ended or not _can_deal_damage() or _player_hiding:
 		return
+	if not is_instance_valid(player_ref) or not player_ref.is_inside_tree() or player_ref.get_meta("inside_well", false):
+		return
+	# The distance rescue in BaseMonster misses the case where both actors
+	# are close but stranded on opposite sides of an impassable wall.
+	_cover_scan -= delta
+	if _cover_scan <= 0.0:
+		_cover_scan = 0.25
+		_occluded_for = 0.0 if _target_clear() else _occluded_for + _cover_scan
+		if _occluded_for >= 2.5:
+			_occluded_for = 0.0
+			_telegraph.cancel_flash()
+			_teleport_near_player()
+			_phase_rest = PHASE_BREATH
 	# Музыка босса — при первом контакте с игроком, а не при спавне.
 	if not _music_started and player_ref != null and is_instance_valid(player_ref):
 		_music_started = true
@@ -66,16 +87,14 @@ func _tick_ai(delta: float) -> void:
 			_play_intro_sting("res://assets/audio/sfx/architect_sting.ogg")
 	var ratio: float = hp / max_hp
 	# GDD.md:190-192 (G20): P1 100-70%, P2 70-30%, P3 30-0%.
-	if ratio > 0.70:
-		phase = Phase.P1
-	elif ratio > 0.30:
-		if phase == Phase.P1:
-			_switch_to_p2()
-		phase = Phase.P2
-	else:
-		if phase != Phase.P3:
-			_switch_to_p3()
-		phase = Phase.P3
+	if phase == Phase.P1 and ratio <= 0.70:
+		_switch_to_p2()
+	elif phase == Phase.P2 and ratio <= 0.30:
+		_switch_to_p3()
+	if _phase_rest > 0.0:
+		_phase_rest = maxf(0.0, _phase_rest - delta)
+		_look_at_smooth(player_ref.global_position - global_position)
+		return
 	match phase:
 		Phase.P1:
 			_tick_p1(delta)
@@ -89,7 +108,7 @@ func _tick_p1(delta: float) -> void:
 		return  # P2/P3 already stop here; P1 didn't, so the GDD's own
 		# documented weakness (§6.2 "стробоскоп") never punished P1 at all —
 		# the strobe stunned the model but the ranged spam kept firing anyway.
-	if ai_state == State.ATTACK and attack_timer > 0.0:
+	if attack_timer > 0.0:
 		return
 	_teleport_timer -= delta
 	if _teleport_timer <= 0.0:
@@ -131,9 +150,12 @@ func _tick_p3(delta: float) -> void:
 	if ai_state == State.STUN:
 		return
 	_beam_timer += delta
-	if _beam_timer >= BEAM_INTERVAL:
+	# A falling column and a close swing never start on top of one another.
+	if _beam_timer >= BEAM_INTERVAL and attack_timer <= 0.0:
 		_beam_timer = 0.0
 		_spawn_falling_beam()
+		attack_timer = 1.15
+		return
 	if player_ref and is_instance_valid(player_ref):
 		var dist := global_position.distance_to(player_ref.global_position)
 		if dist > attack_range:
@@ -182,9 +204,13 @@ func _teleport_near_player() -> void:
 	_landing_ray.collision_mask = collision_mask
 	_landing_ray.exclude = _contact_excluded
 	var target := Vector3.INF
-	for attempt in 8:  # a wall between the player and the spot (the wall of the district) rules the spot out: a boss that landed outside it could not come back (CORRECTION_LOG 237)
-		var ang := randf() * TAU
-		var spot := from + Vector3(cos(ang), 0.0, sin(ang)) * randf_range(6.0, 12.0)
+	# Sample the whole street, not eight potentially duplicate directions.
+	# Keep every landing inside the chase tether to avoid re-jumping.
+	var start_angle := randf() * TAU
+	for attempt in 12:
+		var ang := start_angle + float(attempt) * TAU / 6.0
+		var radius := randf_range(6.0, 9.5) if attempt < 6 else 4.5
+		var spot := from + Vector3(cos(ang), 0.0, sin(ang)) * radius
 		# Prefer a visible arrival. Retain a full-circle fallback in tight streets.
 		if attempt < 4 and cam != null and not cam.is_position_in_frustum(spot + Vector3.UP):
 			continue
@@ -207,7 +233,20 @@ func _summon_minion() -> void:
 		return
 	_minion_seq += 1
 	var mname := "BossMinion%d" % _minion_seq
-	var pos := global_position + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+	if not is_instance_valid(player_ref):
+		return
+	var pos := Vector3.INF
+	var start_angle := randf() * TAU
+	for attempt in 6:
+		var angle := start_angle + float(attempt) * TAU / 6.0
+		var candidate := global_position + Vector3(cos(angle), 0.0, sin(angle)) * 2.8
+		if candidate.distance_squared_to(player_ref.global_position) < 3.0 * 3.0 or DistrictArchitect11.interior_at(self, candidate):
+			continue
+		pos = _teleport_landing(candidate)
+		if pos.is_finite():
+			break
+	if not pos.is_finite():
+		return
 	var shadow := _spawn_minion_node(mname, pos)
 	if shadow == null:
 		return
@@ -283,21 +322,37 @@ func _hint_beam() -> void:
 		_beam_hint_msec = now
 		EventBus.toast_requested.emit(LocalizationManager.t("BOSS_HINT_BEAM"), "objective")
 
-func _switch_to_p2() -> void:
-	_telegraph.cancel_flash()
-	_teleport_timer = 0.0
-	EventBus.boss_phase_changed.emit(2)
-
-func _switch_to_p3() -> void:
-	_telegraph.cancel_flash()
+func _phase_break(next: Phase) -> void:
+	# A single clean downbeat: no P1 projectiles in the blackout, no P2
+	# minions obscuring the falling-beam markers. Leave the player a breath.
+	_clear_hazards()
+	phase = next
+	_phase_rest = PHASE_BREATH
 	visible = true
 	_summon_timer = 0.0
 	_beam_timer = 0.0
-	EventBus.boss_phase_changed.emit(3)
+	_teleport_timer = 0.0
+	attack_timer = 0.0
+	EventBus.boss_phase_changed.emit(int(next) + 1)
+	if is_inside_tree():
+		AtmosphereAudioRig.play_boss_telegraph(global_position)
+		if next == Phase.P2:
+			_hint_beam()
+		else:
+			EventBus.toast_requested.emit(LocalizationManager.t("BOSS_APPEARS") + " · III", "danger")
+
+
+func _switch_to_p2() -> void:
+	_phase_break(Phase.P2)
+
+
+func _switch_to_p3() -> void:
+	_phase_break(Phase.P3)
+
 
 func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BULLET) -> void:
 	# The controlled game test damages the boss while the tree is paused.
-	if _encounter_ended or not is_inside_tree() or not is_finite(amount) or amount <= 0.0:
+	if _encounter_ended or not is_inside_tree() or GameManager.is_dead() or GameManager.is_win() or not is_finite(amount) or amount <= 0.0:
 		return
 	if _net_active and not is_multiplayer_authority():
 		_request_damage.rpc_id(1, amount, int(type))
@@ -313,10 +368,24 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 		var res: Dictionary = roster_entry["resistances"]
 		mult = float(res.get(int(type), 1.0))
 	var final_dmg: float = amount * mult * (1.0 - armor)
-	hp -= final_dmg
-	_hit_feedback(final_dmg, src_pos)
-	if hp <= 0.0:
-		_trigger_death()
+	# Resolve a crossing immediately. Even a single overkill hit cannot
+	# bypass the blackout puzzle or kill before the final phase is announced.
+	var boundary := 0.0
+	if phase == Phase.P1:
+		boundary = max_hp * 0.70
+	elif phase == Phase.P2:
+		boundary = max_hp * 0.30
+	var before := hp
+	hp = maxf(minf(hp, boundary), hp - final_dmg)
+	_hit_feedback(before - hp, src_pos)
+	if hp <= boundary:
+		match phase:
+			Phase.P1:
+				_switch_to_p2()
+			Phase.P2:
+				_switch_to_p3()
+			Phase.P3:
+				_trigger_death()
 
 ## Смерть босса — конец игры, но экран победы здесь больше не грузится
 ## сценой напрямую: это выбрасывало игрока из мира мимо GameManager, и
@@ -326,10 +395,6 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 ## What the Architect threw and summoned does not outlive him.
 func _forget_hazard(hazard: Area3D) -> void:
 	_hazards.erase(hazard)
-
-func _end_encounter() -> void:
-	_encounter_ended = true
-	_clear_hazards()
 
 func _clear_hazards() -> void:
 	if is_instance_valid(_telegraph):
@@ -355,8 +420,8 @@ func _exit_tree() -> void:
 		EventBus.game_state_changed.disconnect(_on_game_state)
 	if EventBus.game_started.is_connected(_clear_hazards):
 		EventBus.game_started.disconnect(_clear_hazards)
-	if EventBus.player_died.is_connected(_end_encounter):
-		EventBus.player_died.disconnect(_end_encounter)
+	if EventBus.player_died.is_connected(_clear_hazards):
+		EventBus.player_died.disconnect(_clear_hazards)
 	_clear_hazards()
 
 func _trigger_death() -> void:

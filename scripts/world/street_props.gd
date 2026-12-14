@@ -191,6 +191,13 @@ func _finish_street() -> void:
 	ground.reserved.append_array(_room_keepouts)
 	ground.reserved.append_array(get_node("Skyline").get_footprints())
 	DistrictLoot.settle(get_parent(), ground)
+	# Spawn markers denote floor level. Dormant monsters cannot resolve penetration.
+	for actor in get_parent().get_children():
+		if actor is CharacterBody3D and actor.is_in_group(&"monsters"):
+			var collider := actor.get_node_or_null("CollisionShape3D") as CollisionShape3D
+			if collider and collider.shape is CapsuleShape3D:
+				var feet: float = collider.position.y - collider.shape.height * 0.5
+				actor.position.y = maxf(actor.position.y, ground.height(actor.position) - feet)
 	_Physics.populate(self, ground, _district_id)
 	ground = null
 

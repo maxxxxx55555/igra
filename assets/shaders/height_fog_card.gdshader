@@ -14,6 +14,7 @@ render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, fog_disabled;
 uniform vec4 fog_color : source_color = vec4(0.102, 0.129, 0.2, 1.0);
 uniform float alpha : hint_range(0.0, 1.0) = 0.55;
 uniform float noise_scale : hint_range(0.5, 12.0) = 3.0;
+uniform bool weather_motion = false;
 uniform vec2 drift = vec2(0.02, 0.01);
 uniform float fade_near : hint_range(0.5, 20.0) = 3.0;
 uniform float fade_far : hint_range(10.0, 150.0) = 60.0;
@@ -36,15 +37,16 @@ float vnoise(vec2 p) {
 varying vec2 v_noise_uv;
 
 void vertex() {
-	v_noise_uv = UV * noise_scale + TIME * drift;
+	v_noise_uv = UV * noise_scale + (weather_motion ? TIME * drift : vec2(0.0));
 }
 
 void fragment() {
-	vec2 ramp = smoothstep(vec2(0.0), vec2(edge_soft), min(UV, 1.0 - UV));
+	vec2 edge = min(UV, 1.0 - UV);
+	float ramp = smoothstep(0.0, edge_soft, min(edge.x, edge.y));
 	float depth = -VERTEX.z;
 	float dfade = smoothstep(fade_near * 0.3, fade_near, depth)
 			* (1.0 - smoothstep(fade_far * 0.6, fade_far, depth));
-	float coverage = alpha * ramp.x * ramp.y * dfade;
+	float coverage = alpha * smoothstep(0.1, 0.33, alpha) * ramp * dfade;
 	ALBEDO = fog_color.rgb;
 	ALPHA = 0.0;
 	if (coverage > 0.001) {

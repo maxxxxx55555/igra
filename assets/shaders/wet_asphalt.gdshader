@@ -1,35 +1,47 @@
-// Rain-only glaze required by StreetWetness. Match the opaque road's
-// world-space pools; no screen copy or framebuffer feedback on GLES3.
+// Rain-only film on the existing RoadMM overlay. Share the two fields
+// used by the dry asphalt rather than add a second unrelated shoreline.
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_back;
+render_mode blend_mix, depth_draw_never, cull_back, fog_disabled;
+
+#include "res://assets/env/rain_film.gdshaderinc"
 
 uniform sampler2D puddle_mask : filter_linear_mipmap, repeat_enable;
 uniform float wetness : hint_range(0.0, 1.0) = 0.7;
 uniform float reflection_strength : hint_range(0.0, 1.0) = 0.85;
-
-varying vec2 rain_uv;
+varying highp vec2 v_xz;
+varying flat float v_top;
 
 void vertex() {
-	rain_uv = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz * 0.048;
+	v_xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	v_top = step(0.9, NORMAL.y);
 	VERTEX += NORMAL * 0.004;
 }
 
 void fragment() {
-	float field = texture(puddle_mask, rain_uv).r;
-	// The first smoothstep endpoint already yields zero opacity on dry texels.
-	float coverage = field + wetness * 0.38;
-	float pool = smoothstep(0.67, 0.84, coverage);
-	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	// A broad, cool sky lobe with a narrower warm reflection at grazing
-	// angles. Reuse the pool mask rather than thresholding the rain twice.
-	float fresnel = rim * rim;
-	float glancing = fresnel * rim;
-	// Keep the aggregate and flashlight diffuse response under the film.
-	ALBEDO = vec3(0.025, 0.033, 0.043);
-	ROUGHNESS = mix(0.31, 0.22, glancing);
-	SPECULAR = mix(0.26, 0.39, fresnel);
-	ALPHA = pool * wetness * 0.64;
-	vec3 sky = vec3(0.012, 0.019, 0.030);
-	vec3 sodium = vec3(0.031, 0.018, 0.006) * (pool * glancing);
-	EMISSION = (sky * fresnel + sodium) * reflection_strength;
+	vec2 uv = v_xz * 0.048;
+	float field = texture(puddle_mask, uv).r * 0.65
+			+ texture(puddle_mask, uv * 0.43 + vec2(0.37, 0.19)).r * 0.35;
+	float coverage = field * (0.70 + 0.44 * wetness);
+	float pool = smoothstep(0.535, 0.695, coverage) * v_top;
+	float soaked = smoothstep(0.44, 0.56, coverage) * v_top;
+	float footprint = max(fwidth(v_xz.x), fwidth(v_xz.y));
+	ALBEDO = vec3(0.011, 0.013, 0.016);
+	ROUGHNESS = 0.48;
+	SPECULAR = 0.18;
+	METALLIC = mix(0.0, 0.14, pool);
+	EMISSION = vec3(0.0);
+	if (pool > 0.001) {
+		NORMAL = film_normal(NORMAL, v_xz, pool, footprint, TIME, mat3(VIEW_MATRIX));
+		float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		float fresnel = rim * rim * rim * rim;
+		ALBEDO += vec3(0.019, 0.023, 0.028) * pool;
+		ROUGHNESS = mix(0.48, 0.044, pool);
+		SPECULAR = mix(0.18, 0.90, pool);
+		EMISSION = water_sheen(v_xz, pool, fresnel, footprint, TIME);
+		if (reflection_strength > 0.0) {
+			vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
+			EMISSION += night_reflection(ray, fresnel, footprint) * (reflection_strength * pool);
+		}
+	}
+	ALPHA = (0.40 * soaked + 0.43 * pool) * wetness;
 }

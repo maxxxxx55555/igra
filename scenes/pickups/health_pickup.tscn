@@ -62,12 +62,14 @@ position = Vector3(0, 0.0725, 0)
 scale = Vector3(1, 1, 0.66)
 mesh = SubResource("Case")
 
-[node name="Rim" type="MeshInstance3D" parent="MeshInstance3D"]
-position = Vector3(0, 0.0815, 0)
+[node name="Rim" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.154, 0)
+scale = Vector3(1, 1, 0.66)
 mesh = SubResource("Rim")
 
-[node name="Lid" type="MeshInstance3D" parent="MeshInstance3D"]
-position = Vector3(0, 0.1115, 0)
+[node name="Lid" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.184, 0)
+scale = Vector3(1, 1, 0.66)
 mesh = SubResource("Lid")
 
 [node name="Clasp" type="MeshInstance3D" parent="."]

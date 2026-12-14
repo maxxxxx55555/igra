@@ -4,11 +4,9 @@ extends "res://scripts/enemies/base_monster.gd"
 const CHARGE_SPEED: float = 8.0
 const CHARGE_WINDUP: float = 1.0
 const RAGE_SPEED_MULT: float = 1.3
-const RAGE_DURATION: float = 5.0
 
 var _charging: bool = false
 var _charge_windup: float = 0.0
-var _was_in_light: bool = false
 
 func _init() -> void:
 	monster_id = &"hunter"
@@ -21,7 +19,10 @@ func _ready() -> void:
 	vision_angle = 60.0
 	add_to_group("hunters")
 	# S9.3: roar before charge.
-	_set_cues({&"roar": {"file": "mon_hunter_roar", "db": -3.0}})
+	_set_cues({
+		&"roar": {"file": "mon_hunter_roar", "db": -3.0},
+		&"growl": {"file": "mon_hunter_roar", "db": -10.0},
+	})
 
 func _physics_process(delta: float) -> void:
 	if _charging and (ai_state != State.CHASE or not _can_strike()):
@@ -33,16 +34,9 @@ func _physics_process(delta: float) -> void:
 		return
 	super._physics_process(delta)
 
-func _handle_light_reaction(_delta: float) -> void:
-	if _is_in_flashlight:
-		_was_in_light = true
-		_slow_active = true
-	else:
-		_slow_active = false
-		if _was_in_light:
-			_was_in_light = false
-			_rage_active = true
-			_rage_timer = RAGE_DURATION
+func _handle_light_reaction(delta: float) -> void:
+	_press_beam(delta)
+
 
 func _state_chase(delta: float) -> void:
 	if not player_ref or not is_instance_valid(player_ref):
@@ -58,7 +52,7 @@ func _state_chase(delta: float) -> void:
 		return
 	var spd: float = chase_speed
 	if _slow_active:
-		spd *= 0.5
+		spd *= lerpf(0.5, 0.72, _beam_pressure)
 	if _status_node:
 		spd *= _status_node.speed_multiplier()
 	if _rage_active:

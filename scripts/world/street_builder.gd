@@ -372,6 +372,9 @@ func _fill_curbs() -> void:
 				if r.dir == "v":
 					t.basis = t.basis.rotated(Vector3.UP, PI * 0.5)
 				xforms.append(t)
+	if DisplayServer.get_name() == "headless":
+		# Dummy rendering drops the transforms of these non-colliding kerbs.
+		_curb_mm.set_meta(&"spots", xforms)
 	_curb_mm.multimesh.instance_count = xforms.size()
 	for i in xforms.size():
 		_curb_mm.multimesh.set_instance_transform(i, xforms[i])

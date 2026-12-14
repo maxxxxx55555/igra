@@ -51,6 +51,9 @@ func _apply(district_id: StringName) -> void:
 ## the fallback mesh called Ground. Always start from the linear palette
 ## so rebuilding a street or returning to it cannot compound a tint.
 static func grade_skyline(blocks: MultiMeshInstance3D, district_id: StringName) -> void:
+	var street := blocks.get_node_or_null(^"../../../StreetBuilder")
+	if street != null:
+		grade_asphalt(street, PowerGrid.get_stage(district_id))
 	var theme := DistrictThemes.get_theme(district_id)
 	var wall := blocks.material_override as ShaderMaterial
 	if wall != null:
@@ -65,6 +68,21 @@ static func grade_skyline(blocks: MultiMeshInstance3D, district_id: StringName) 
 	var earth := Vector3(pigment.r, pigment.g, pigment.b) * 0.12
 	mat.set_shader_parameter(&"tint", earth)
 	mat.set_shader_parameter(&"tint_b", earth * Vector3(0.82, 0.97, 0.76))
+
+## The base asphalt also carries its own emissive mist and lamp bounce.
+## Meter it after the art pass on both initial build and live stage changes.
+## The art pass supplies the restored values and Low has a simpler shader.
+static func grade_asphalt(street: Node, stage: int) -> void:
+	if stage >= DistrictData.Stage.STREETS:
+		return
+	var road := street.get_node_or_null(^"RoadMM") as MultiMeshInstance3D
+	if road == null or road.multimesh == null or road.multimesh.mesh == null:
+		return
+	var asphalt := road.multimesh.mesh.surface_get_material(0) as ShaderMaterial
+	if asphalt != null and asphalt.get_shader_parameter(&"sodium_bounce_energy") != null:
+		asphalt.set_shader_parameter(&"sodium_bounce_energy", 0.0 if stage == DistrictData.Stage.DARK else 0.009)
+		asphalt.set_shader_parameter(&"mist_sky_tint", Vector3(0.004, 0.006, 0.009))
+
 
 ## District floor tileset if the art pass generated one for this district;
 ## flat albedo_color tint always applies underneath/alongside it, so a

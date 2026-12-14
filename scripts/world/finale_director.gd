@@ -24,6 +24,8 @@ var _boss: Node3D = null
 var _triggered: bool = false
 var _spawn_retries: int = 0
 var _spawn_pending: bool = false
+var _resolved := false
+var _retry_left := 0.0
 ## BREAK_REPORT B1: district_entered fires once from DistrictManager.transition_to
 ## (before WorldRuntime's own deferred load_district swaps in the new district)
 ## and again from DistrictSceneFactory.build, synchronously, after the new
@@ -56,6 +58,8 @@ func _ready() -> void:
 ## A new game or a Continue starts from the grid as it is: the flag only says "the night was announced this run".
 func _on_game_started() -> void:
 	_triggered = false
+	_resolved = false
+	_retry_left = 0.0
 	_spawn_retries = 0
 	_spawn_pending = false
 	_boss = null
@@ -83,22 +87,36 @@ func _begin_final_night() -> void:
 ## Босс ждёт игрока на электростанции: приходить туда нужно самому.
 func _on_district_entered(district_id: StringName) -> void:
 	_begin_final_night()
-	if not _triggered or district_id != &"power_station":
+	if not _triggered or _resolved or district_id != &"power_station":
+		_spawn_pending = false
 		return
 	# The first signal may still see the outgoing root. Resolve ownership
 	# on the next physics tick, after WorldRuntime swaps its district.
 	_spawn_retries = 0
 	_spawn_pending = true
 
-func _physics_process(_delta: float) -> void:
-	if _spawn_pending and GameManager.is_playing() and not get_tree().paused:
-		var player := GameManager.player
-		if is_instance_valid(player) and not bool(player.get_meta("inside_well", false)):
-			_spawn_pending = false
-			_spawn_boss()
+func _physics_process(delta: float) -> void:
+	if not _triggered or _resolved or not GameManager.is_playing() or get_tree().paused:
+		return
+	if DistrictManager.current_district != "power_station":
+		return
+	# Continue/rebuild or a late root after the bounded retry burst: only
+	# reacquire a genuinely missing actor, never a second live Architect.
+	if not _spawn_pending:
+		if is_instance_valid(_boss) and _boss.is_inside_tree() and not _boss.is_queued_for_deletion():
+			return
+		_retry_left -= delta
+		if _retry_left > 0.0:
+			return
+		_retry_left = 1.0
+	var player := GameManager.player
+	if is_instance_valid(player) and player.is_inside_tree() and not bool(player.get_meta("inside_well", false)) and player.get("_in_hiding") != true:
+		_spawn_pending = false
+		_spawn_boss()
+
 
 func _spawn_boss() -> void:
-	if not _triggered or DistrictManager.current_district != "power_station":
+	if not _triggered or _resolved or DistrictManager.current_district != "power_station" or not PowerGrid.all_restored():
 		return
 	var parent: Node = _district_root()
 	if is_instance_valid(_boss) and _boss.is_inside_tree() and not _boss.is_queued_for_deletion() and _boss.get_parent() == parent:
@@ -113,11 +131,21 @@ func _spawn_boss() -> void:
 			_spawn_pending = true
 		return
 	_spawn_retries = 0
-	var boss := BOSS_SCENE.instantiate() as Node3D
+	for existing in parent.get_children():
+		if existing is BossMonster and not existing.is_queued_for_deletion() and existing.ai_state != BaseMonster.State.DEAD:
+			_boss = existing
+			return
+	var boss := BOSS_SCENE.instantiate() as BossMonster
 	if boss == null:
 		return
 	parent.add_child(boss)
-	boss.global_position = _spawn_position(parent)
+	boss.player_ref = GameManager.player
+	var spawn := boss._teleport_landing(_spawn_position(parent))
+	if spawn.is_finite():
+		boss.global_position = spawn
+	else:
+		boss.global_position = _spawn_position(parent)
+		boss._teleport_near_player()
 	_boss = boss
 	EventBus.enemy_spawned.emit(boss)
 	EventBus.boss_spawned.emit()
@@ -130,8 +158,8 @@ func _district_root() -> Node:
 	if tree == null or tree.root == null:
 		return null
 	var wr = tree.root.find_child("WorldRuntime", true, false)
-	if wr != null and wr.get_child_count() > 0:
-		return wr.get_child(wr.get_child_count() - 1)
+	if wr != null and "_district_root" in wr:
+		return wr.get("_district_root") as Node
 	return tree.current_scene
 
 func _spawn_position(parent: Node) -> Vector3:
@@ -145,8 +173,11 @@ func _spawn_position(parent: Node) -> Vector3:
 	return Vector3(0.0, 0.0, -14.0)
 
 func _on_boss_defeated() -> void:
-	if not _triggered or not GameManager.is_playing():
+	if not _triggered or _resolved or not GameManager.is_playing() or DistrictManager.current_district != "power_station":
 		return
+	if not is_instance_valid(_boss) or not _boss.is_inside_tree() or _boss.get_parent() != _district_root() or _boss.get("hp") > 0.0:
+		return
+	_resolved = true
 	_spawn_pending = false
 	_boss = null
 	var gm := get_node_or_null("/root/GameManager")

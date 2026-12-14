@@ -11,7 +11,7 @@
 //   surface  : 1 paving flags of 0.5 m in a running bond (each its own tone, joints, cracks), 2 asphalt (dark rectangles where it was repaired), 0 neither.
 //   paint    : 1 for the lane dashes (chips, never damp).
 //   damp     : how much of the road reads wet (darker, and smoother down to 0.48); from 0.25 up, the heart of a damp patch on the road or the
-//              sidewalk holds standing water with a broad lamp reflection and a slow ripple.
+//              sidewalk holds standing water with a broad lamp reflection. Rain ripples belong only to the water materials.
 //   tint_b, mix_b : a second tint in large patches (the dead grass and bare earth of a courtyard, the ground plane of the skyline); 0 for the street.
 shader_type spatial;
 
@@ -47,6 +47,9 @@ float vnoise(vec2 p) {
 // Sparse, interrupted fissures. Domain warp and a break mask keep the underlying
 // cell edges from reading as giant paving polygons under the player's flashlight.
 float crack_net(vec2 p, float aa) {
+	if (aa >= 0.12) {
+		return 0.0;
+	}
 	float warp = vnoise(p * 3.8 + vec2(5.0, 19.0)) - 0.5;
 	p += vec2(warp, warp * 0.61) * 0.18;
 	// Reject unbroken pavement before the 3x3 nearest-pair search. The
@@ -73,7 +76,7 @@ float crack_net(vec2 p, float aa) {
 		}
 	}
 	float edge = sqrt(second) - sqrt(first);
-	return (1.0 - smoothstep(0.0, 0.014 + aa, edge)) * crack_patch * broken / (1.0 + aa * 10.0);
+	return (1.0 - smoothstep(0.0, 0.014 + aa, edge)) * crack_patch * broken * (1.0 - smoothstep(0.04, 0.12, aa)) / (1.0 + aa * 10.0);
 }
 
 void vertex() {
@@ -87,9 +90,14 @@ void fragment() {
 	if (paint < 0.5 && (surface > 0.5 || mean_lum < 1.0)) {
 		grain = dot(texture(tex, UV).rgb, vec3(0.3333)) / max(mean_lum, 0.001);
 	}
+	// Lane dashes have no wet or masonry path. Keep their chipped edge
+	// but reuse the broad field on painted tiles and distant earth.
 	// Dual-scale noise breaks repeating tile frequency across road and sidewalk strips.
 	float macro_var = vnoise(v_xz * 0.085 + vec2(31.4, 14.2));
-	float micro_var = vnoise(v_xz * 0.44 + vec2(7.1, 22.8));
+	float micro_var = macro_var;
+	if (paint < 0.5 && detail > 0.5 && surface > 0.5) {
+		micro_var = vnoise(v_xz * 0.44 + vec2(7.1, 22.8));
+	}
 	float g = clamp(grain, 0.35, 2.15) * (0.86 + 0.28 * (macro_var * 0.6 + micro_var * 0.4));
 	vec3 c = tint * g;
 	float wet = 0.0;
@@ -99,7 +107,7 @@ void fragment() {
 		float blotch = micro_var;
 		c *= 0.80 + 0.46 * (blotch * 0.6 + macro_var * 0.4);
 		if (mix_b > 0.0) {
-			c = mix(c, tint_b * g, smoothstep(0.45, 0.62, vnoise(v_xz * 0.09 + vec2(21.0, 8.0))) * mix_b);
+			c = mix(c, tint_b * g, smoothstep(0.45, 0.62, macro_var) * mix_b);
 		}
 		if (detail > 1.5) {
 			if (surface > 1.5) {
@@ -131,12 +139,6 @@ void fragment() {
 		float sheet = vnoise(v_xz * 0.19 + vec2(11.0, 4.0)) * 0.65 + macro_var * 0.35;
 		wet = smoothstep(0.52, 0.72, sheet) * damp * (1.0 - paint);
 		puddle = smoothstep(0.72, 0.80, sheet) * smoothstep(0.22, 0.52, damp) * (1.0 - paint) * step(0.5, surface);
-		if (puddle > 0.001) {
-			vec2 rp = v_xz * 1.4 + vec2(0.09, 0.06) * TIME;
-			float r0 = vnoise(rp);
-			vec3 tilt = vec3(vnoise(rp + vec2(0.45, 0.0)) - r0, 0.0, vnoise(rp + vec2(0.0, 0.45)) - r0) * 0.032 * puddle;
-			NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(tilt, 0.0)).xyz);
-		}
 	}
 	float ndotv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float rim = 1.0 - ndotv;

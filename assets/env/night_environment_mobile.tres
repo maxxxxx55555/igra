@@ -2,11 +2,13 @@
 
 [resource]
 background_mode = 2
-background_color = Color(0.0431, 0.0706, 0.1255, 1)
+background_color = Color(0, 0, 0, 1)
 background_energy_multiplier = 10.5
 ambient_light_source = 2
 ambient_light_color = Color(0.0431, 0.0706, 0.1255, 1)
-ambient_light_energy = 0.042
+ambient_light_energy = 0.006
+ambient_light_sky_contribution = 0.0
+reflected_light_source = 1
 tonemap_mode = 3
 tonemap_exposure = 0.96
 tonemap_white = 4.2
@@ -16,10 +18,10 @@ adjustment_contrast = 1.02
 adjustment_saturation = 0.9
 fog_enabled = true
 fog_light_color = Color(0.0431, 0.0706, 0.1255, 1)
-fog_light_energy = 0.05
+fog_light_energy = 0.008
 fog_density = 0.017
 fog_sun_scatter = 0.1
-fog_sky_affect = 0.045
+fog_sky_affect = 0.0
 fog_height = 2.0
 fog_height_density = 0.045
 glow_enabled = true

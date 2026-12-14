@@ -9,7 +9,7 @@
 //   fade_near : the distance in metres from the camera to the centre of the cone at which the cone is whole; it is gone at 55 percent of that.
 //   fade_far : the distance in metres from the camera over which a far cone disappears.
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled;
 
 uniform vec4 tint : source_color = vec4(0.851, 0.608, 0.220, 1.0); // #d99b38
 uniform float strength : hint_range(0.0, 8.0) = 0.0;
@@ -32,7 +32,9 @@ void fragment() {
 	edge *= edge;
 	float along = clamp(v_along, 0.0, 1.0);
 	float head_soft = smoothstep(0.0, 0.10, along);
-	float axial = (1.0 - along) * sqrt(1.0 - along) * head_soft;
+	float height = 1.0 - along;
+	// Cubic fit to height^1.5; avoid a fragment square root.
+	float axial = height * (0.18 + height * (1.18 - 0.36 * height)) * head_soft;
 	ALBEDO = mix(tint.rgb, vec3(0.941, 0.769, 0.424), (1.0 - along) * 0.40);
 	ALPHA = min(axial * edge * v_fade, max_alpha);
 }

@@ -359,7 +359,8 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 	var breath: float = sin(_clock * 1.9 + _seed * TAU) * 0.014 * (1.0 - _moving * 0.5)
 	_torso.position.y = _hip_y + bob + breath
 	_torso.rotation.x = float(_g["pitch"]) * (0.4 + 0.6 * _moving) + strike.x * 0.35 + _flinch(delta)
-	_torso.position.z = _flinch_push
+	_torso.position.x = _flinch_dir.x * _flinch_push
+	_torso.position.z = _flinch_dir.z * _flinch_push
 	_torso.rotation.z = float(_g["list"]) + sin(_gait_phase) * float(_g["roll"]) * _moving
 	var head_target: float = clampf(atan2(-heading.x, -heading.z), -HEAD_CLAMP, HEAD_CLAMP) if heading.is_finite() and Vector2(heading.x, heading.z).length_squared() > 0.01 else 0.0
 	_head_yaw = move_toward(_head_yaw, head_target, delta * HEAD_RATE)
@@ -447,6 +448,8 @@ func _lie_down(delta: float) -> void:
 	if _fall_t < 0.0:
 		_fall_t = 0.0
 		_fall_dir = 1.0 if _seed > 0.5 else -1.0
+		if _flinch_t >= 0.0 and absf(_flinch_dir.z) > 0.1:
+			_fall_dir = signf(_flinch_dir.z)
 	_fall_t = minf(_fall_t + delta, COLLAPSE_SEC)
 	var k: float = _fall_t / COLLAPSE_SEC
 	var ease_k: float = k * k * (3.0 - 2.0 * k)
