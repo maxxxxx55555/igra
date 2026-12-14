@@ -28,7 +28,8 @@ func _apply_cycle_multiplier() -> void:
 	if not is_inside_tree() or not is_instance_valid(NewGamePlus):
 		return
 	var factor := NewGamePlus.get_night_cycle_multiplier()
-	day_duration_sec = _base_duration * factor if is_finite(factor) and factor > 0.0 else _base_duration
+	var cycle := _base_duration * factor
+	day_duration_sec = cycle if is_finite(cycle) and cycle > 0.0 else _base_duration
 
 
 func _exit_tree() -> void:

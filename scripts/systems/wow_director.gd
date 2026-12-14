@@ -34,32 +34,99 @@ var _hitstop_active := false
 var _time_tween: Tween
 var _time_scale_before := 1.0
 var _time_scale_owned := 1.0
-var _time_scene: Node
-var _flash_tween: Tween
-var _camera_tween: Tween
 var _camera: Camera3D
 var _base_fov: float
+var _fov_tween: Tween
+var _flash_tween: Tween
+var _scene: Node
+var _subscriptions: Dictionary[Signal, Callable] = {}
 var _bursts: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	EventBus.game_state_changed.connect(_on_state_changed)
-	EventBus.player_died.connect(_restore_time_effect)
-	EventBus.game_over.connect(_restore_time_effect)
-	EventBus.settings_changed.connect(_on_setting_changed)
-	EventBus.streetlight_activated.connect(_on_streetlight)
-	EventBus.district_restored.connect(_on_district_restored)
-	EventBus.game_won.connect(func() -> void: wow("ending"))
-	EventBus.game_started.connect(func() -> void: _first_light_done = false)
-	EventBus.secret_found.connect(func(_id: String) -> void: burst(SPARKLE))
-	EventBus.quest_completed.connect(func(_id: String) -> void: burst(CONFETTI))
-	call_deferred("_wire_late")
+	set_process(false)
+	_listen(EventBus.streetlight_activated, _on_streetlight)
+	_listen(EventBus.district_restored, _on_district_restored)
+	_listen(EventBus.game_won, wow.bind("ending"))
+	_listen(EventBus.game_started, _start_run)
+	_listen(EventBus.secret_found, burst.bind(SPARKLE).unbind(1))
+	_listen(EventBus.quest_completed, burst.bind(CONFETTI).unbind(1))
+	_listen(EventBus.player_died, _cancel_effects)
+	_listen(EventBus.game_over, _cancel_effects)
+	_listen(EventBus.game_state_changed, _cancel_effects.unbind(1))
+	_listen(EventBus.settings_changed, _on_setting)
+	_wire_late.call_deferred()
 
-## The daily challenge is a later autoload than this one.
+func _listen(source: Signal, callback: Callable) -> void:
+	source.connect(callback)
+	_subscriptions[source] = callback
+
+func _start_run() -> void:
+	_cancel_effects()
+	_first_light_done = false
+
 func _wire_late() -> void:
+	if not is_inside_tree():
+		return
 	var daily := get_node_or_null("/root/DailyChallengeManager")
 	if daily != null:
-		daily.completed.connect(func(_reward: int) -> void: burst(CONFETTI))
+		_listen(daily.completed, burst.bind(CONFETTI).unbind(1))
+
+func _on_setting(key: String, value: Variant) -> void:
+	if key == "trailer_mode" and not value:
+		_cancel_effects()
+	elif key == "reduce_time_fx" and value:
+		_restore_time_effect(true)
+	elif key == "reduce_camera_motion" and value:
+		_reset_camera()
+	elif key == "reduce_flash" and value:
+		_clear_flash()
+
+func _watch_scene() -> void:
+	var current := get_tree().current_scene
+	if current != _scene and is_instance_valid(_scene) and _scene.tree_exiting.is_connected(_cancel_effects):
+		_scene.tree_exiting.disconnect(_cancel_effects)
+		_scene = null
+	if current != null and current != _scene:
+		_scene = current
+		_scene.tree_exiting.connect(_cancel_effects, CONNECT_ONE_SHOT)
+	set_process(true)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_cancel_effects()
+
+func _process(_delta: float) -> void:
+	if not _can_dip() or get_tree().current_scene != _scene:
+		_cancel_effects()
+	elif _time_tween != null and _setting("reduce_time_fx", false):
+		_restore_time_effect(true)
+	elif _time_tween == null and _fov_tween == null and _flash_tween == null:
+		set_process(false)
+
+func _cancel_effects() -> void:
+	_restore_time_effect(true)
+	_reset_camera()
+	_clear_flash()
+	set_process(false)
+	if is_instance_valid(_scene) and _scene.tree_exiting.is_connected(_cancel_effects):
+		_scene.tree_exiting.disconnect(_cancel_effects)
+	_scene = null
+
+func _reset_camera() -> void:
+	if _fov_tween != null:
+		_fov_tween.kill()
+		_fov_tween = null
+	if is_instance_valid(_camera):
+		_camera.fov = _base_fov
+	_camera = null
+
+func _clear_flash() -> void:
+	if _flash_tween != null:
+		_flash_tween.kill()
+		_flash_tween = null
+	if is_instance_valid(_flash):
+		_flash.hide()
 
 ## Plays `scene` in front of the player: the first time it is made, after that it is played again.
 func burst(scene: PackedScene) -> void:
@@ -97,7 +164,7 @@ func wow(kind: String) -> void:
 	if p.is_empty():
 		return
 	var ss := _screen_shake()
-	if not _setting("reduce_camera_motion", false) and ss != null and ss.has_method("add_trauma"):
+	if ss != null and ss.has_method("add_trauma") and not _setting("reduce_camera_motion", false):
 		ss.add_trauma(float(p["trauma"]))
 	if float(p["flash_a"]) > 0.0 and not _setting("reduce_flash", false):
 		_flash_screen(p["flash"], float(p["flash_a"]), float(p["flash_t"]))
@@ -117,7 +184,7 @@ func _setting(key: String, default: bool) -> bool:
 ## It gives back the scale it found only if the scale is still its own dip: the end of a cinematic's slow-motion writes 1.0 meanwhile, and the old
 ## scale put back over it left the game at half speed (CORRECTION_LOG 246).
 func hit_stop(ms: float = 80.0, scale: float = 0.25) -> void:
-	if _blocked() or _time_tween != null or _setting("reduce_time_fx", false):
+	if not _can_dip() or _time_tween != null or _setting("reduce_time_fx", false):
 		return
 	if not is_finite(ms) or not is_finite(scale) or ms <= 0.0 or scale <= 0.0 or scale >= 1.0:
 		return
@@ -125,43 +192,14 @@ func hit_stop(ms: float = 80.0, scale: float = 0.25) -> void:
 	_hitstop_active = true
 
 
-func _blocked() -> bool:
-	return not is_inside_tree() or get_tree().paused or GameManager.is_paused() or GameManager.is_dead()
-
-
-func _on_state_changed(_state: int) -> void:
-	_restore_time_effect()
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED:
-		_restore_time_effect()
-
-
-func _process(_delta: float) -> void:
-	if _time_tween != null and (_blocked() or get_tree().current_scene != _time_scene or _setting("reduce_time_fx", false)):
-		_restore_time_effect()
-
-
-func _on_setting_changed(key: String, value: Variant) -> void:
-	if not value is bool or not value:
-		return
-	match key:
-		"reduce_time_fx":
-			_restore_time_effect()
-		"reduce_camera_motion":
-			_stop_camera()
-		"reduce_flash":
-			_stop_flash()
-
+func _can_dip() -> bool:
+	return is_inside_tree() and not get_tree().paused and not GameManager.is_dead() and not GameManager.is_paused()
 
 func _set_time_effect(scale: float, seconds: float) -> void:
-	if _blocked():
+	if not _can_dip():
 		return
 	_restore_time_effect()
-	_time_scene = get_tree().current_scene
-	if _time_scene != null:
-		_time_scene.tree_exiting.connect(_restore_time_effect)
+	_watch_scene()
 	_time_scale_before = Engine.time_scale
 	_time_scale_owned = scale
 	Engine.time_scale = scale
@@ -170,40 +208,26 @@ func _set_time_effect(scale: float, seconds: float) -> void:
 	_time_tween.tween_callback(_restore_time_effect)
 
 
-func _restore_time_effect() -> void:
+func _restore_time_effect(interrupted: bool = false) -> void:
 	_hitstop_active = false
 	if _time_tween == null:
 		return
-	if is_instance_valid(_time_scene) and _time_scene.tree_exiting.is_connected(_restore_time_effect):
-		_time_scene.tree_exiting.disconnect(_restore_time_effect)
-	_time_scene = null
 	_time_tween.kill()
 	_time_tween = null
 	if is_equal_approx(Engine.time_scale, _time_scale_owned):
-		Engine.time_scale = _time_scale_before
+		Engine.time_scale = 1.0 if interrupted else _time_scale_before
 
 
 func _exit_tree() -> void:
-	_restore_time_effect()
-	_stop_flash()
-	_stop_camera()
-
-
-func _stop_camera() -> void:
-	if _camera_tween != null:
-		_camera_tween.kill()
-		_camera_tween = null
-		if is_instance_valid(_camera):
-			_camera.fov = _base_fov
-		_camera = null
-
-
-func _stop_flash() -> void:
-	if _flash_tween != null:
-		_flash_tween.kill()
-		_flash_tween = null
-	if is_instance_valid(_flash):
-		_flash.hide()
+	_cancel_effects()
+	for source: Signal in _subscriptions:
+		if is_instance_valid(source.get_object()) and source.is_connected(_subscriptions[source]):
+			source.disconnect(_subscriptions[source])
+	_subscriptions.clear()
+	for fx in _bursts.values():
+		if is_instance_valid(fx):
+			fx.queue_free()
+	_bursts.clear()
 
 
 func _cinematic(p: Dictionary) -> void:
@@ -211,13 +235,14 @@ func _cinematic(p: Dictionary) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var fov_add: float = float(p.get("fov", 0.0))
 	if cam != null and fov_add > 0.0 and not _setting("reduce_camera_motion", false):
-		_stop_camera()
+		_reset_camera()
+		_watch_scene()
 		_camera = cam
 		_base_fov = cam.fov
-		_camera_tween = cam.create_tween()
-		_camera_tween.tween_property(cam, "fov", _base_fov - fov_add, 0.25)
-		_camera_tween.tween_property(cam, "fov", _base_fov, 0.9)
-		_camera_tween.tween_callback(_stop_camera)
+		_fov_tween = cam.create_tween().set_ignore_time_scale(true)
+		_fov_tween.tween_property(cam, "fov", _base_fov - fov_add, 0.25)
+		_fov_tween.tween_property(cam, "fov", _base_fov, 0.9)
+		_fov_tween.tween_callback(_reset_camera)
 	if slow < 1.0 and not _setting("reduce_time_fx", false):
 		_set_time_effect(slow, 0.9)
 
@@ -231,15 +256,14 @@ func _flash_screen(col: Color, alpha: float, dur: float) -> void:
 		_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 		_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_flash_layer.add_child(_flash)
-	_stop_flash()
-	_flash.color = Color(col.r, col.g, col.b, 0.0)
+	_clear_flash()
+	_watch_scene()
+	_flash.color = Color(col, 0.0)
 	_flash.visible = true
-	_flash_tween = create_tween()
+	_flash_tween = create_tween().set_ignore_time_scale(true)
 	_flash_tween.tween_property(_flash, "color:a", alpha, dur * 0.25)
 	_flash_tween.tween_property(_flash, "color:a", 0.0, dur * 0.75)
-	_flash_tween.tween_callback(func() -> void:
-		if is_instance_valid(_flash):
-			_flash.visible = false)
+	_flash_tween.tween_callback(_clear_flash)
 
 func _screen_shake() -> Node:
 	var cs := get_tree().current_scene

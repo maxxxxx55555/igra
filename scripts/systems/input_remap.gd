@@ -97,6 +97,9 @@ static func _valid_key(value: Variant) -> bool:
 	if value < KEY_SPACE or value >= KEY_UNKNOWN or value != floorf(float(value)) or value == KEY_ESCAPE:
 		return false
 	var code := int(value)
+	# Physical keycodes use the US keyboard layout and named special keys.
+	if code > KEY_ASCIITILDE and code < KEY_ESCAPE:
+		return false
 	return OS.find_keycode_from_string(OS.get_keycode_string(code as Key)) == code
 
 ## Binds the action to the key; a key another action holds goes to this action's old key (a swap). Returns the choices to save.

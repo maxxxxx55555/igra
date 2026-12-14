@@ -6,7 +6,7 @@ extends Control
 const SIZES: Array[int] = [18, 24, 32]
 const BG_ALPHA: Array[float] = [0.0, 0.5, 1.0]
 const COLORS: Array[Color] = [ThemeProvider.COLOR_CAPTION_WHITE, Color("#e6cf6e"), Color("#7fc4d9")]  # white (bone), yellow, cyan: lifted from the palette
-const INK := Color("#060f13")
+const INK := ThemeProvider.COLOR_BG_PANEL
 const FLASH_COLOR := ThemeProvider.COLOR_AMBER
 const FLASH_EDGE_PX: int = 10
 const FLASH_ALPHA: float = 0.55
@@ -146,12 +146,14 @@ func cue(key: StringName, loud: bool = false) -> void:
 	var now: int = Time.get_ticks_msec()
 	if now - int(_last_cue_msec.get(key, -CUE_REPEAT_MSEC)) < CUE_REPEAT_MSEC:
 		return
+	if _last_cue_msec.size() >= 32:
+		_last_cue_msec.erase(_last_cue_msec.keys()[0])
 	_last_cue_msec[key] = now
 	_show(LocalizationManager.t(String(key)))
 	if loud and not bool(SettingsManager.get_setting("reduce_flash", false)) and not bool(SettingsManager.get_setting("reduce_ui_motion", false)):
 		_stop_flash()
 		_edge.modulate.a = FLASH_ALPHA
-		_flash_tween = create_tween()
+		_flash_tween = create_tween().set_ignore_time_scale(true)
 		_flash_tween.tween_property(_edge, "modulate:a", 0.0, FLASH_SEC)
 
 func shown_text() -> String:
@@ -161,6 +163,8 @@ func flash_alpha() -> float:
 	return _edge.modulate.a
 
 func _show(line: String) -> void:
+	if not is_inside_tree():
+		return
 	_style()
 	_label.lines_skipped = 0
 	_label.text = line
@@ -184,8 +188,9 @@ func _resize_line() -> void:
 	var px: float = font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1.0, _label.get_theme_font_size("font_size")).x
 	var inset := UiScale.insets(size)
 	# Keep the centred caption clear of the left toast column and right action buttons.
-	var gutter := minf(384.0, size.x * 0.3)
-	var safe_width := clampf(size.x - 2.0 * (gutter + maxf(inset.x, inset.z) + PAD.x), 1.0, BAR_MAX_W)
+	var usable := size.x - inset.x - inset.z
+	var gutter := minf(384.0, maxf(0.0, (usable - 320.0) * 0.5))
+	var safe_width := clampf(usable - 2.0 * (gutter + PAD.x), 1.0, BAR_MAX_W)
 	var height := size.y + BAR_BOTTOM_PX - inset.w - inset.y - 174.0 - PAD.y * 2.0
 	var line_height := font.get_height(_label.get_theme_font_size("font_size")) + _label.get_theme_constant("line_spacing")
 	_label.max_lines_visible = clampi(floori(height / maxf(line_height, 1.0)), 1, 4)
@@ -195,9 +200,11 @@ func _resize_line() -> void:
 
 ## Text wrapping can change the bar's minimum height one layout pass later.
 func _position_bar() -> void:
+	if not is_inside_tree():
+		return
 	var inset := UiScale.insets(size)
 	var bottom := size.y + BAR_BOTTOM_PX - inset.w
-	_bar.position = Vector2((size.x - _bar.size.x) * 0.5, maxf(inset.y + 174.0, bottom - _bar.size.y))
+	_bar.position = Vector2((size.x + inset.x - inset.z - _bar.size.x) * 0.5, maxf(inset.y + 174.0, bottom - _bar.size.y))
 
 
 ## Size, background and color are read as the line is shown, so a change in Settings reaches the next line.
@@ -228,6 +235,7 @@ func _on_setting_changed(key: String, _value: Variant) -> void:
 		_clear()
 
 func _clear() -> void:
+	_last_cue_msec.clear()
 	if is_instance_valid(_hold):
 		_hold.stop()
 	if is_instance_valid(_bar):

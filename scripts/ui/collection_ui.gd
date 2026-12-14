@@ -8,6 +8,7 @@ extends Control
 ## tracking a second copy of "what's found".
 
 var embedded: bool = false
+var _page: ScrollContainer
 
 func _ready() -> void:
 	_build()
@@ -25,10 +26,12 @@ func _exit_tree() -> void:
 		LocalizationManager.language_changed.disconnect(_on_language_changed)
 
 func _rebuild() -> void:
+	var position_before := _page.scroll_vertical if is_instance_valid(_page) else 0
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
 	_build()
+	_page.set_deferred("scroll_vertical", position_before)
 
 func _build() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -41,6 +44,7 @@ func _build() -> void:
 		add_child(bg)
 
 	var scroll := ScrollContainer.new()
+	_page = scroll
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -104,6 +108,7 @@ func _district_card(district_id: StringName, found: int, total: int) -> Control:
 	var lit: bool = PowerGrid.get_stage(district_id) >= DistrictData.Stage.STREETS
 
 	var panel := PanelContainer.new()
+	panel.focus_mode = Control.FOCUS_ALL
 	panel.custom_minimum_size = Vector2(0, 168)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var sb := StyleBoxFlat.new()

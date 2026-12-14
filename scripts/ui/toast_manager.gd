@@ -135,11 +135,14 @@ func _layout_root() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var factor := clampf(float(SettingsManager.get_setting("button_size", 1.0)), UiScale.min_touch() / 64.0, 2.0)
 	var available := vp.y - UiScale.insets(vp).w - 200.0 * factor - 16.0 - _root.position.y
+	var was_compact := _compact
 	_compact = available < 76.0
 	_row_limit = 1 if _compact and available >= 48.0 else clampi(int(available / 76.0), 0, MAX_VISIBLE)
-	if _animations.size() > _row_limit or _compact:
+	if _animations.size() > _row_limit or was_compact != _compact:
 		# Reflow active rows on a viewport change. Keep the full text in history.
-		for row: Control in _animations:
+		var rows := _animations.keys()
+		rows.reverse()
+		for row: Control in rows:
 			_animations[row].kill()
 			_queue.push_front(row.get_meta("entry"))
 			row.hide()
@@ -156,7 +159,7 @@ func _layout_root() -> void:
 ## The open log must stop above the joystick: the column shares the left edge with it, and Button Size grows the
 ## joystick from the corner. Absolute minimum sizes keep repeated calls (resize, scale, toasts) idempotent.
 func _cap_log_height() -> void:
-	if _log_panel == null:
+	if not is_inside_tree() or _log_panel == null:
 		return
 	var vp := get_viewport().get_visible_rect().size
 	var factor := clampf(float(SettingsManager.get_setting("button_size", 1.0)), UiScale.min_touch() / 64.0, 2.0)

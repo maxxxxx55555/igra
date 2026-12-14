@@ -5,6 +5,7 @@ extends Control
 ## вкладку вместо центрирования.
 var embedded: bool = false
 var _detail: Control = null
+var _page: ScrollContainer
 var _detail_id: StringName
 var _cards: Dictionary[StringName, Control] = {}
 
@@ -39,13 +40,15 @@ func _exit_tree() -> void:
 		LocalizationManager.language_changed.disconnect(_on_lang_changed)
 
 func _on_lang_changed(_lang: String) -> void:
+	var position_before := _page.scroll_vertical if is_instance_valid(_page) else 0
 	_detail = null
 	_cards.clear()
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
 	_build()
-	if _cards.has(_detail_id):
+	_page.set_deferred("scroll_vertical", position_before)
+	if is_visible_in_tree() and _cards.has(_detail_id):
 		_open_detail(_detail_id)
 
 func _build() -> void:
@@ -82,6 +85,7 @@ func _build() -> void:
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_page = scroll
 	vb.add_child(scroll)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(grid)

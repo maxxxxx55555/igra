@@ -11,6 +11,7 @@ extends Control
 const _InputRemap := preload("res://scripts/systems/input_remap.gd")
 
 var embedded: bool = false
+var _page: ScrollContainer
 
 ## action name -> display label key, and the touch HUD control that does
 ## the same thing (fixed reference text — InputMap has no touch mapping
@@ -41,10 +42,12 @@ func _ready() -> void:
 	LocalizationManager.language_changed.connect(_on_language_changed)
 
 func _on_language_changed(_language: String) -> void:
+	var position_before := _page.scroll_vertical if is_instance_valid(_page) else 0
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
 	_build()
+	_page.set_deferred("scroll_vertical", position_before)
 
 func _exit_tree() -> void:
 	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
@@ -61,6 +64,7 @@ func _build() -> void:
 		add_child(bg)
 
 	var scroll := ScrollContainer.new()
+	_page = scroll
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -97,6 +101,7 @@ func _build() -> void:
 
 func _section_header(parent: Node, key: String, icon_id: String) -> void:
 	var row := HBoxContainer.new()
+	row.focus_mode = Control.FOCUS_ALL
 	row.add_theme_constant_override("separation", 8)
 	parent.add_child(row)
 	_icon(row, icon_id, 20)

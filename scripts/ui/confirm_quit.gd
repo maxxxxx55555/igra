@@ -1,5 +1,3 @@
-
-
 extends Control
 func _ready() -> void:
 	$Panel/VBox/Title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -7,7 +5,8 @@ func _ready() -> void:
 	CraftThemeBridge.prepare_action($Panel/VBox/HBox/Yes)
 	CraftThemeBridge.prepare_action($Panel/VBox/HBox/No, true)
 	_apply_localization()
-	$Panel/VBox/HBox/No.grab_focus()
+	if is_visible_in_tree():
+		$Panel/VBox/HBox/No.grab_focus()
 	# Кнопки в сцене не были ни к чему подключены — окно выхода не работало.
 	$Panel/VBox/HBox/Yes.pressed.connect(_on_yes)
 	$Panel/VBox/HBox/No.pressed.connect(_on_no)
@@ -15,7 +14,7 @@ func _ready() -> void:
 		LocalizationManager.language_changed.connect(_apply_localization)
 
 func _exit_tree() -> void:
-	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_apply_localization):
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_apply_localization):
 		LocalizationManager.language_changed.disconnect(_apply_localization)
 
 ## language_changed эмитит код языка. Callable обязан принимать не меньше

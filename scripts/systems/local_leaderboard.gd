@@ -79,7 +79,11 @@ static func valid_runs(raw: Array) -> Array:
 			continue
 		var ok: bool = e.get("ending", "") is String
 		for k in ["time", "kills", "districts", "unix"]:
-			if not (e.get(k) is float or e.get(k) is int) or not is_finite(float(e[k])) or float(e[k]) < 0.0 or float(e[k]) > 9007199254740991.0:
+			if not (e.get(k) is float or e.get(k) is int):
+				ok = false
+				break
+			var number := float(e[k])
+			if not is_finite(number) or number < 0.0 or number > 9007199254740991.0:
 				ok = false
 		if ok:
 			out.append({"time": float(e["time"]), "kills": int(e["kills"]), "districts": clampi(int(e["districts"]), 0, 11),

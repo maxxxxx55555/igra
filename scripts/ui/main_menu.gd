@@ -32,8 +32,8 @@ func _ready() -> void:
 		return
 	_install_background()
 	_style_title(vb as VBoxContainer)
+	EventBus.settings_changed.connect(_on_setting)
 	_start_flicker()
-	EventBus.settings_changed.connect(_on_setting_changed)
 	_ensure_continue(vb as VBoxContainer)
 	_install_daily_card(vb as VBoxContainer)
 	_LAYOUT.install(self, vb as VBoxContainer)
@@ -62,16 +62,13 @@ func _ready() -> void:
 	else:
 		InputService.refresh_mouse_mode()
 
-func _on_setting_changed(key: String, _value: Variant) -> void:
-	if key in ["reduce_ui_motion", "reduce_flash"]:
-		if is_instance_valid(_lamp):
-			_lamp.kill()
+func _on_setting(key: String, _value: Variant) -> void:
+	if key in ["reduce_flash", "reduce_ui_motion"]:
 		_start_flicker()
 
-
 func _exit_tree() -> void:
-	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_on_setting_changed):
-		EventBus.settings_changed.disconnect(_on_setting_changed)
+	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_on_setting):
+		EventBus.settings_changed.disconnect(_on_setting)
 	if is_instance_valid(_lamp):
 		_lamp.kill()
 	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_apply_localization):
@@ -116,7 +113,7 @@ func _style_title(vb: VBoxContainer) -> void:
 	# A CRLF checkout turns the scene's two-line title into CR+LF, which the Label
 	# draws as two line breaks: a blank line between the words.
 	title.text = title.text.replace("\r", "")
-	title.add_theme_color_override("font_outline_color", Color(0.0235294, 0.0588235, 0.0745098))
+	title.add_theme_color_override("font_outline_color", ThemeProvider.COLOR_BG_PANEL)
 	title.add_theme_font_override("font", ThemeProvider.wordmark_font())
 	title.add_theme_constant_override("outline_size", 2)
 	# V2 of Session 27: the title card is stencilled, one cut across the letters and their outline (assets/shaders/stencil_title.gdshader)
@@ -128,6 +125,9 @@ func _style_title(vb: VBoxContainer) -> void:
 ## Keep the exposure stable during the handoff; the title filament is the
 ## brightest moving element, not a full-screen flash.
 func _start_flicker() -> void:
+	if is_instance_valid(_lamp):
+		_lamp.kill()
+		_lamp = null
 	var f := get_node_or_null("Flicker") as ColorRect
 	if f == null:
 		return
@@ -161,7 +161,7 @@ const _DAILY_TEXT_KEYS: Dictionary = {
 }
 ## A thin outline keeps the small print legible over the artwork.
 func _legible(line: Label) -> void:
-	line.add_theme_color_override("font_outline_color", Color(0.0235294, 0.0588235, 0.0745098))
+	line.add_theme_color_override("font_outline_color", ThemeProvider.COLOR_BG_PANEL)
 	line.add_theme_constant_override("outline_size", 2)
 
 func _install_daily_card(vb: VBoxContainer) -> void:
@@ -246,24 +246,25 @@ func _on_play_pressed() -> void:
 		return
 	if is_instance_valid(_confirm):
 		return
-	var dlg := ConfirmationDialog.new()
-	_confirm = dlg
-	for button: Button in [dlg.get_ok_button(), dlg.get_cancel_button()]:
-		button.custom_minimum_size.y = UiScale.min_touch()
-	_translate_confirmation(dlg)
-	dlg.confirmed.connect(Routes.start_game)
-	dlg.confirmed.connect(dlg.queue_free)
-	dlg.canceled.connect(dlg.queue_free)
-	add_child(dlg)
-	dlg.popup_centered()
+	_confirm = ConfirmationDialog.new()
+	_confirm.exclusive = true
+	_confirm.get_ok_button().custom_minimum_size.y = UiScale.min_touch()
+	_confirm.get_cancel_button().custom_minimum_size.y = UiScale.min_touch()
+	_confirm.confirmed.connect(Routes.start_game)
+	_confirm.confirmed.connect(_confirm.queue_free)
+	_confirm.canceled.connect(_confirm.queue_free)
+	add_child(_confirm)
+	_translate_confirm()
+	_confirm.popup_centered()
+	_confirm.get_cancel_button().grab_focus()
 
-
-func _translate_confirmation(dlg: ConfirmationDialog) -> void:
+func _translate_confirm() -> void:
+	if not is_instance_valid(_confirm):
+		return
 	var ng := NewGamePlus.get_current_ng_plus()
-	dlg.dialog_text = LocalizationManager.tf("NGP_NEW_GAME_CONFIRM_BODY", [ng]) if ng > 0 \
-		else LocalizationManager.t("NGP_NEW_GAME_CONFIRM_BODY_BASE")
-	dlg.get_ok_button().text = LocalizationManager.t("NGP_NEW_GAME_CONFIRM_START")
-	dlg.get_cancel_button().text = LocalizationManager.t("NGP_NEW_GAME_CONFIRM_KEEP")
+	_confirm.dialog_text = LocalizationManager.tf("NGP_NEW_GAME_CONFIRM_BODY", [ng]) if ng > 0 else LocalizationManager.t("NGP_NEW_GAME_CONFIRM_BODY_BASE")
+	_confirm.get_ok_button().text = LocalizationManager.t("NGP_NEW_GAME_CONFIRM_START")
+	_confirm.get_cancel_button().text = LocalizationManager.t("NGP_NEW_GAME_CONFIRM_KEEP")
 
 func _apply_localization(_lang: Variant = null) -> void:
 	var vb: Node = get_node_or_null("VBox")
@@ -276,8 +277,7 @@ func _apply_localization(_lang: Variant = null) -> void:
 		var b := vb.get_node_or_null(String(node_name)) as Button
 		if b != null:
 			b.text = LocalizationManager.t(String(LABELS[node_name]))
-	if is_instance_valid(_confirm):
-		_translate_confirmation(_confirm)
+	_translate_confirm()
 	_apply_ngp_status(vb)
 	_refresh_daily_card(vb as VBoxContainer)
 	_layout_menu.call_deferred()
@@ -306,9 +306,11 @@ func _apply_ngp_status(vb: Node) -> void:
 	var primary := continue_btn if continue_btn != null else play_btn
 	if primary != null:
 		_mark_primary(primary)
+		if is_visible_in_tree() and get_viewport().gui_get_focus_owner() == null:
+			primary.grab_focus()
 	if continue_btn != null and ng > 0:
 		continue_btn.text = LocalizationManager.t("NGP_CONTINUE_SAVED")
-	var status := get_node_or_null("NGPStatus") as Label
+	var status := vb.get_node_or_null("NGPStatus") as Label
 	if ng > 0:
 		if status == null:
 			status = Label.new()
@@ -325,5 +327,6 @@ func _apply_ngp_status(vb: Node) -> void:
 		status.queue_free()
 
 func _input(event: InputEvent) -> void:
-	if not is_instance_valid(_confirm) and event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("ui_cancel") and not is_instance_valid(_confirm):
+		get_viewport().set_input_as_handled()
 		Routes.goto("res://scenes/ui/confirm_quit.tscn")

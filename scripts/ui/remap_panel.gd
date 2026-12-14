@@ -41,6 +41,7 @@ func _ready() -> void:
 	UnslopThemeStyler.UIWindowFrame.apply(panel, title)
 	var scroll := ScrollContainer.new()
 	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size.y = LIST_MIN_H
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(scroll)
@@ -52,6 +53,7 @@ func _ready() -> void:
 	for action: StringName in _InputRemap.LABELS:
 		var label := Label.new()
 		_labels[action] = label
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rows.add_child(label)
 		var key_button := Button.new()
@@ -98,6 +100,7 @@ func _translate(_lang: String = "") -> void:
 
 
 func _exit_tree() -> void:
+	_waiting = &""
 	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_translate):
 		LocalizationManager.language_changed.disconnect(_translate)
 	if is_instance_valid(_previous_focus) and _previous_focus.is_visible_in_tree():

@@ -1,5 +1,3 @@
-
-
 extends Control
 ## The three picks (V.2 5.6): each says what it changes. The pick is the SettingsManager's difficulty, which scales
 ## every monster's health and damage (base_monster.gd).
@@ -11,9 +9,10 @@ func _ready() -> void:
 	theme = CraftThemeBridge.build()
 	UnslopThemeStyler.UIWindowFrame.apply($Panel, $Panel/Title)
 	CraftThemeBridge.reveal_sheet($Panel)
+	CraftThemeBridge.prepare_action($Panel/Back)
 	for pick in PICKS:
 		var button := get_node("Panel/" + pick) as Button
-		button.focus_mode = Control.FOCUS_ALL
+		CraftThemeBridge.prepare_action(button)
 		var desc := Label.new()
 		desc.name = pick + "Desc"
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -24,12 +23,13 @@ func _ready() -> void:
 		desc.size = Vector2(button.size.x, 52.0)
 		$Panel.add_child(desc)
 	_apply_localization()
-	$Panel/Normal.grab_focus()
+	if is_visible_in_tree():
+		$Panel/Normal.grab_focus()
 	if not LocalizationManager.language_changed.is_connected(_apply_localization):
 		LocalizationManager.language_changed.connect(_apply_localization)
 
 func _exit_tree() -> void:
-	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_apply_localization):
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_apply_localization):
 		LocalizationManager.language_changed.disconnect(_apply_localization)
 
 ## language_changed передаёт код языка — см. confirm_quit.gd: без параметра

@@ -34,7 +34,10 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
-	bar.value += delta * bar.max_value / duration
+	if duration <= 0.0 or not is_finite(duration) or SettingsManager.get_setting("reduce_ui_motion", false):
+		bar.value = bar.max_value
+	else:
+		bar.value += delta * bar.max_value / duration
 	if bar.value >= bar.max_value:
 		set_process(false)
 		_finish()

@@ -53,8 +53,24 @@ func _load_data() -> void:
 		return
 	var parsed: Variant = parser.data
 	if parsed is Dictionary:
-		_moments = parsed.get("moments", [])
-		_gallery = parsed.get("gallery", [])
+		_moments = _rows(parsed.get("moments"))
+		_gallery = _rows(parsed.get("gallery"))
+
+func _rows(raw: Variant) -> Array:
+	var result := []
+	if not raw is Array:
+		return result
+	for row in raw:
+		if not row is Dictionary or not row.get("ref") is Dictionary:
+			continue
+		if not row.get("id") is String or not row.get("i18n_key") is String:
+			continue
+		if row.id.is_empty() or row.i18n_key.is_empty():
+			continue
+		var ref: Dictionary = row.ref
+		if ref.get("kind") is String and ref.get("id", "") is String and ref.get("code_id", "") is String:
+			result.append(row)
+	return result
 
 ## Подписи адресуются парой (kind, code_id): у достижений code_id — это
 ## "ach_09", а не короткое имя, у концовки «darkness» код зовётся "dark".
