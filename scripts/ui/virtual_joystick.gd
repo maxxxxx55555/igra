@@ -25,6 +25,7 @@ var _last_tap_time: float = -1.0
 
 
 func _ready() -> void:
+	InputService.touch_released.connect(_release_touch)
 	var pad_material := ShaderMaterial.new()
 	pad_material.shader = preload("res://assets/shaders/ui_joystick.gdshader")
 	var palette := {"base_color": BASE_COLOR, "base_inner": BASE_INNER, "base_rim": BASE_RIM,
@@ -38,6 +39,8 @@ func _ready() -> void:
 	InputService.set_joy_move_dir(Vector2.ZERO)
 
 func _exit_tree() -> void:
+	if is_instance_valid(InputService) and InputService.touch_released.is_connected(_release_touch):
+		InputService.touch_released.disconnect(_release_touch)
 	_release_touch()
 
 func _notification(what: int) -> void:
@@ -57,6 +60,7 @@ func _release_touch() -> void:
 	_knob_offset = Vector2.ZERO
 	if is_instance_valid(InputService):
 		InputService.set_joy_active(false)
+		InputService.set_joy_run_held(false)
 		InputService.set_joy_move_dir(Vector2.ZERO)
 	queue_redraw()
 

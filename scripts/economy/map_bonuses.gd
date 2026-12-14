@@ -48,6 +48,8 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED and is_node_ready():
+		cancel_unshown_ad()
 	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready() and SecurityVault.needs_resume_clock_reset():
 		# Without elapsedRealtime, suspend duration is unproved. Preserve the
 		# previously measured watermark, neither minting time nor flagging sleep.
@@ -79,7 +81,7 @@ func _valid_config(raw: Dictionary) -> bool:
 	if not (raw.get("test_mode") is bool):
 		return false
 	for key: String in ["android_app_id", "android_rewarded_unit_id"]:
-		if not (raw.get(key) is String) or raw.get(key).is_empty():
+		if not (raw.get(key) is String) or raw.get(key).strip_edges().is_empty():
 			return false
 	for key: String in ["supply_cooldown_sec", "supply_reward_coins", "ad_reward_coins", "max_ad_bonuses_per_12h"]:
 		var value: Variant = raw.get(key)
@@ -258,11 +260,14 @@ func watch_ad() -> bool:
 		return false
 	if not _bridge_has(&"requestReward") or not _bridge_has(&"takeEarnedReward"):
 		return false
+	var unit: Variant = _config.get("android_rewarded_unit_id", "")
+	if not unit is String or unit.strip_edges().is_empty():
+		return false
 	var use_test_unit: bool = OS.is_debug_build() and _config.get("test_mode", false) == true
 	if not _online() or _preloading():
 		# Background loads have no receipt and cannot grant, show, or lock the map.
 		if not _preloading() and _bridge_has(&"requestPreload"):
-			_bridge.call("requestPreload", String(_config.get("android_rewarded_unit_id", "")), use_test_unit)
+			_bridge.call("requestPreload", unit, use_test_unit)
 		_ad_unavailable()
 		return false
 	if ad_slots() <= 0:
@@ -275,7 +280,7 @@ func watch_ad() -> bool:
 	_ad_run = SaveSystem.get_run_id()
 	_requested_ms = _ticks()
 	set_process(true)
-	_bridge.call("requestReward", _ad_token, String(_config.get("android_rewarded_unit_id", "")), use_test_unit)
+	_bridge.call("requestReward", _ad_token, unit, use_test_unit)
 	changed.emit()
 	return true
 

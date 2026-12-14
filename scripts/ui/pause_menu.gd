@@ -4,6 +4,9 @@ extends Control
 
 
 func _ready() -> void:
+	# GameManager routes Android Back through UIManager.back() once.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	InputService.release_touch_input()
 	_build()
 	if not LocalizationManager.language_changed.is_connected(_on_lang_changed):
 		LocalizationManager.language_changed.connect(_on_lang_changed)
@@ -31,7 +34,7 @@ func _build() -> void:
 	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	photo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	photo.modulate = Color(1, 1, 1, 0.24)
+	photo.modulate.a = 0.24
 	photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(photo)
 	photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -1,7 +1,7 @@
 extends CanvasLayer
 
-const FADE := Color("#060f13")
-const BRASS := Color("#c9a24a")
+const FADE := ThemeProvider.COLOR_BG_DARK
+const BRASS := ThemeProvider.COLOR_AMBER
 var _curtain := ColorRect.new()
 var _card := Label.new()
 var _medal := SpeedrunBadge.new()
@@ -23,7 +23,7 @@ func _ready() -> void:
 	_curtain.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color("#0f1314")
+	panel.bg_color = ThemeProvider.COLOR_BG_PANEL
 	panel.border_color = BRASS
 	panel.border_width_bottom = 2
 	panel.content_margin_left = 22
@@ -68,7 +68,7 @@ func transition(index: int, enter: Callable) -> void:
 	_curtain.show()
 	_curtain.modulate.a = 0.0
 	var fade_time := 0.0 if SettingsManager.get_setting("reduce_ui_motion", false) else 0.18
-	_tween = create_tween()
+	_tween = create_tween().set_ignore_time_scale(true)
 	_tween.tween_property(_curtain,"modulate:a",1.0,fade_time)
 	_tween.tween_callback(enter)
 	_tween.tween_interval(0.55)

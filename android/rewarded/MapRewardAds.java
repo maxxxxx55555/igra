@@ -47,7 +47,7 @@ public final class MapRewardAds extends GodotPlugin {
     private final Handler ui = new Handler(Looper.getMainLooper());
     // Accessed on Android's UI thread.
     private Request pending;
-    private boolean privacyFormOpen;
+    private Session privacySession;
     private boolean consentUpdated;
     private boolean adsInitialized;
     private boolean foreground;
@@ -58,7 +58,7 @@ public final class MapRewardAds extends GodotPlugin {
     private String cachedUnit;
     private long cachedAt;
     private static final long MAX_CACHE_MS = 45 * 60_000;
-    private static final long LOAD_TIMEOUT_MS = 30_000;
+    private static final long LOAD_TIMEOUT_MS = 20_000;
 
     // Bound both the delay and total background work from one user tap.
     static final class Backoff {
@@ -128,12 +128,16 @@ public final class MapRewardAds extends GodotPlugin {
         earnedReceipt.set(null);
         pending = null;
         clearPreload();
-        privacyFormOpen = false;
+        closePrivacy();
         super.onMainDestroy();
     }
 
     @Override public void onMainPause() {
         foreground = false;
+        // Fullscreen playback itself pauses Godot. Keep its dismissal/reward callbacks.
+        closePrivacy();
+        clearPreload();
+        if (pending != null && !pending.showing) complete(pending, false);
         super.onMainPause();
     }
 
@@ -163,17 +167,18 @@ public final class MapRewardAds extends GodotPlugin {
                 bridge.ui.post(() -> run(action));
                 return;
             }
-            if (bridge.pending != request || (request == null && !bridge.privacyFormOpen)) return;
+            if (bridge.pending != request || (request == null && bridge.privacySession != this)) return;
             Activity activity = owner.get();
             try {
-                if (activity != null && bridge.liveActivity() == activity) {
+                if (activity != null && bridge.liveActivity() == activity
+                        && (bridge.foreground || (request != null && request.showing))) {
                     action.accept(bridge, activity);
                     return;
                 }
             } catch (RuntimeException | LinkageError unavailable) {
                 // A rotated window or unavailable SDK must release the UI lock.
             }
-            if (request == null) bridge.privacyFormOpen = false;
+            if (request == null) bridge.closePrivacy();
             else if (request.preload()) bridge.clearPreload();
             else bridge.complete(request, false);
         }
@@ -243,13 +248,15 @@ public final class MapRewardAds extends GodotPlugin {
         ui.post(() -> {
             if (destroyed) return;
             if (pending != null && receipt.equals(pending.receipt)) return;
-            if (pending != null || privacyFormOpen || retryPending || !foreground) {
+            if (unit == null || unit.trim().isEmpty() || pending != null
+                    || privacySession != null || retryPending || !foreground) {
                 emitSignal(COMPLETED, receipt, false);
                 return;
             }
             Request request = new Request(receipt, unit);
             pending = request;
             earnedReceipt.set(null);
+            watchLoad(request);
             ui.postDelayed(() -> complete(request, false), request, Request.MAX_SESSION_MS);
             Session session = new Session(this, liveActivity(), request);
             session.run((bridge, activity) -> {
@@ -328,10 +335,6 @@ public final class MapRewardAds extends GodotPlugin {
             return;
         }
         cached = null;
-        // Initial ad loads and preloads have a shorter deadline than playback.
-        ui.postDelayed(() -> {
-            if (!destroyed && pending == request && !request.showing) loadFailed(request);
-        }, request, LOAD_TIMEOUT_MS);
         load(session, activity.getApplicationContext());
     }
 
@@ -410,6 +413,13 @@ public final class MapRewardAds extends GodotPlugin {
         });
     }
 
+    // Start the deadline before UMP and SDK initialization, including cold retries.
+    private void watchLoad(Request request) {
+        ui.postDelayed(() -> {
+            if (pending == request && !request.showing) loadFailed(request);
+        }, request, LOAD_TIMEOUT_MS);
+    }
+
     private void loadFailed(Request request) {
         if (destroyed || request != pending || request.showing) return;
         schedulePreload(request.unit);
@@ -421,7 +431,7 @@ public final class MapRewardAds extends GodotPlugin {
     @UsedByGodot public void requestPreload(String unit, boolean testMode) {
         if (destroyed) return;
         ui.post(() -> {
-            if (destroyed || pending != null || retryPending || privacyFormOpen) return;
+            if (destroyed || pending != null || retryPending || privacySession != null) return;
             try {
                 if (validUnit(unit, testMode, liveActivity())) schedulePreload(unit);
             } catch (RuntimeException | LinkageError unavailable) {
@@ -431,7 +441,7 @@ public final class MapRewardAds extends GodotPlugin {
     }
 
     private void schedulePreload(String unit) {
-        if (destroyed || privacyFormOpen || ui.hasCallbacks(retryLoad)) return;
+        if (destroyed || privacySession != null || ui.hasCallbacks(retryLoad)) return;
         retryUnit = unit;
         retryPending = true;
         if (!foreground) return;
@@ -444,7 +454,7 @@ public final class MapRewardAds extends GodotPlugin {
 
     private void retryLoad() {
         if (destroyed || retryUnit == null || !foreground) return;
-        if (privacyFormOpen || pending != null) {
+        if (privacySession != null || pending != null) {
             clearPreload();
             return;
         }
@@ -455,9 +465,7 @@ public final class MapRewardAds extends GodotPlugin {
         Request preload = new Request(null, retryUnit);
         pending = preload;
         Session session = new Session(this, liveActivity(), preload);
-        ui.postDelayed(() -> {
-            if (!destroyed && pending == preload) loadFailed(preload);
-        }, preload, LOAD_TIMEOUT_MS);
+        watchLoad(preload);
         session.run((bridge, activity) -> {
             ConsentInformation consent = UserMessagingPlatform.getConsentInformation(activity);
             if (bridge.consentUpdated) {
@@ -532,15 +540,16 @@ public final class MapRewardAds extends GodotPlugin {
     @UsedByGodot public void showPrivacyOptions() {
         if (destroyed) return;
         ui.post(() -> {
-            if (destroyed || !privacyRequired || privacyFormOpen || !isOnline()) return;
+            if (destroyed || !foreground || !privacyRequired || privacySession != null || !isOnline()) return;
             clearPreload();
             if (pending != null) return;
-            privacyFormOpen = true;
             Session session = new Session(this, liveActivity(), null);
+            privacySession = session;
+            ui.postDelayed(this::closePrivacy, session, LOAD_TIMEOUT_MS);
             session.run((bridge, activity) -> {
                 ConsentInformation consent = UserMessagingPlatform.getConsentInformation(activity);
                 if (bridge.consentUpdated) {
-                    openPrivacyForm(session, activity, consent);
+                    bridge.openPrivacyForm(session, activity, consent);
                     return;
                 }
                 consent.requestConsentInfoUpdate(
@@ -548,17 +557,25 @@ public final class MapRewardAds extends GodotPlugin {
                         () -> session.run((current, window) -> {
                             current.updatePrivacy(window, consent);
                             current.consentUpdated = true;
-                            if (current.privacyRequired) openPrivacyForm(session, window, consent);
-                            else current.privacyFormOpen = false;
+                            if (current.privacyRequired) current.openPrivacyForm(session, window, consent);
+                            else current.closePrivacy();
                         }),
-                        error -> session.run((current, window) -> current.privacyFormOpen = false));
+                        error -> session.run((current, window) -> current.closePrivacy()));
             });
         });
     }
 
-    private static void openPrivacyForm(Session session, Activity activity, ConsentInformation consent) {
+    private void closePrivacy() {
+        if (privacySession != null) ui.removeCallbacksAndMessages(privacySession);
+        privacySession = null;
+    }
+
+    private void openPrivacyForm(Session session, Activity activity, ConsentInformation consent) {
+        // A visible form can legitimately take longer than the load timeout.
+        ui.removeCallbacksAndMessages(session);
+        ui.postDelayed(this::closePrivacy, session, Request.MAX_SESSION_MS);
         UserMessagingPlatform.showPrivacyOptionsForm(activity, error -> session.run((bridge, owner) -> {
-            bridge.privacyFormOpen = false;
+            bridge.closePrivacy();
             bridge.updatePrivacy(owner, consent);
         }));
     }

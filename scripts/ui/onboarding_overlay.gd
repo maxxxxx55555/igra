@@ -57,7 +57,7 @@ func _finish_back() -> void:
 	if not _showing:
 		return
 	# Android also sends Back to GameManager, which may have opened Pause.
-	if GameManager.is_paused():
+	if GameManager.is_paused() and UIManager._is_open(&"pause"):
 		UIManager.close(&"pause")
 		GameManager.resume_game()
 	_finish()
@@ -88,6 +88,7 @@ func _set_showing(showing: bool) -> void:
 	# The map has its own CanvasLayer, outside the HUD. Notify it synchronously
 	# even while paused; a map mounted later reads the same state in _ready.
 	if showing:
+		InputService.release_touch_input()
 		add_to_group(&"onboarding_open")
 	else:
 		remove_from_group(&"onboarding_open")
@@ -225,7 +226,9 @@ func _finish() -> void:
 	_set_showing(false)
 	if _transition != null and _transition.is_valid():
 		_transition.kill()
-	get_tree().paused = false
+	InputService.release_touch_input()
+	if not GameManager.is_paused():
+		get_tree().paused = false
 	SaveSystem.mark_onboard_done()
 	if _root != null:
 		_root.queue_free()
