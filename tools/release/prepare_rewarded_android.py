@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import xml.etree.ElementTree as ET
 from zipfile import ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -36,7 +37,10 @@ TEST_IDS = ("ca-app-pub-3940256099942544~3347511713", "ca-app-pub-39402560999425
 
 
 def config():
-    data = json.loads(CONFIG.read_text(encoding="utf-8"))
+    return validate_config(json.loads(CONFIG.read_text(encoding="utf-8")))
+
+
+def validate_config(data):
     if not isinstance(data, dict) or type(data.get("test_mode")) is not bool:
         raise ValueError("Expected a boolean test_mode")
     app, unit = data.get("android_app_id"), data.get("android_rewarded_unit_id")
@@ -109,6 +113,26 @@ def release_wrapper(text):
     return patched
 
 
+def bridge_source(settings):
+    source = (NATIVE / "MapRewardAds.java").read_bytes()
+    demo = TEST_IDS[1].encode()
+    if source.count(demo) != 1:
+        raise ValueError("Expected one demo unit constant in the rewarded bridge")
+    # The test path compares against TEST_UNIT. An empty string cannot be
+    # a valid unit, so live templates never select it or embed the demo ID.
+    return source if settings["test_mode"] else source.replace(demo, b"")
+
+
+def validate_removals(manifest):
+    ns = "{http://schemas.android.com/apk/res/android}"
+    remove = "{http://schemas.android.com/tools}node"
+    root = ET.fromstring(manifest)
+    for permission in ("com.google.android.gms.permission.AD_ID", "android.permission.ACCESS_ADSERVICES_AD_ID"):
+        nodes = [e for e in root if e.tag.startswith("uses-permission") and e.get(ns+"name") == permission]
+        if len(nodes) != 1 or nodes[0].get(remove) != "remove":
+            raise ValueError("Missing or conflicting AD_ID removal: " + permission)
+
+
 def prepare(source, output):
     if source.resolve() == output.resolve():
         raise ValueError("Keep the original Android source template separate")
@@ -131,6 +155,7 @@ def prepare(source, output):
             manifest = template.read(MANIFEST).decode("utf-8")
             manifest = insert(manifest, "    <application", permissions + "\n")
             manifest = insert(manifest, "    </application>", metadata)
+            validate_removals(manifest)
             gradle = template.read(GRADLE).decode("utf-8").rstrip() + "\n\napply from: 'rewarded-dependencies.gradle'\n"
             gradle += "apply from: 'billing-dependencies.gradle'\n"
             replacements = {MANIFEST: manifest, GRADLE: gradle}
@@ -155,7 +180,7 @@ def prepare(source, output):
                     with template.open(item) as old, patched.open(item, "w") as new:
                         shutil.copyfileobj(old, new)
             for destination, contents in (
-                (BRIDGE, (NATIVE / "MapRewardAds.java").read_bytes()),
+                (BRIDGE, bridge_source(settings)),
                 (BILLING_BRIDGE, (BILLING / "PlayStoreBilling.java").read_bytes()),
                 ("rewarded-dependencies.gradle", rewarded_dependencies().encode("utf-8")),
                 ("billing-dependencies.gradle", billing_dependencies()),

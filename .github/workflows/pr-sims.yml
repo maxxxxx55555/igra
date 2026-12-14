@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      BASE: ${{ github.event.pull_request.base.sha || 'e4bb4dfb1f6a0db1936a5a35b031f2be2eafd8f9' }}
+      BASE: ${{ github.event.pull_request.base.sha || '465f608213305639d1e3942a457c8dad6ad3071e' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

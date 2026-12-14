@@ -106,23 +106,31 @@ class JudgeTests(unittest.TestCase):
         expected = aab_check.release_identity()
         xml = ('<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
                'package="{package}" android:versionCode="{versionCode}" '
-               'android:versionName="{versionName}"><application /></manifest>').format(**expected)
+               'android:versionName="{versionName}">'
+               '<uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>'
+               '<uses-permission android:name="android.permission.INTERNET"/>'
+               '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>'
+               '<uses-permission android:name="android.permission.VIBRATE"/>'
+               '<uses-permission android:name="com.android.vending.BILLING"/>'
+               '<application><meta-data android:name="com.google.android.play.billingclient.version" android:value="8.3.0"/>'
+               '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="expected"/>'
+               '</application></manifest>').format(**expected)
         self.assertEqual(aab_check.manifest_identity(xml), expected)
         with tempfile.TemporaryDirectory() as directory:
             jar = Path(directory) / "bundletool.jar"
             jar.touch()
             with patch.object(aab_check, "tool", return_value=(0, xml)) as command:
-                self.assertEqual(aab_check.manifest_check(Path("release.aab"), jar), 0)
+                self.assertEqual(aab_check.manifest_check(Path("release.aab"), jar, "expected"), 0)
                 self.assertIn("--bundle=release.aab", command.call_args.args)
                 self.assertTrue(command.call_args.kwargs["stdout_only"])
             invalid = [xml.replace(expected[key], "wrong", 1) for key in expected]
-            invalid += ["<manifest", xml.replace("<application />", ""),
-                        xml.replace("<application />", '<application android:debuggable="true" />')]
+            invalid += ["<manifest", xml.replace("application>", "other>"),
+                        xml.replace("<application>", '<application android:debuggable="true">')]
             for data in invalid:
                 with patch.object(aab_check, "tool", return_value=(0, data)):
-                    self.assertEqual(aab_check.manifest_check(Path("release.aab"), jar), 1)
+                    self.assertEqual(aab_check.manifest_check(Path("release.aab"), jar, "expected"), 1)
             with patch.object(aab_check, "tool", return_value=(1, xml)):
-                self.assertEqual(aab_check.manifest_check(Path("release.aab"), jar), 1)
+                self.assertEqual(aab_check.manifest_check(Path("release.aab"), jar, "expected"), 1)
             self.assertEqual(aab_check.manifest_check(Path("release.aab"), ""), 1)
         old, current = "11" * 32, "ab" * 32
         self.assertEqual(aab_check.recorded_signer(f"SHA-256 fingerprint `{old}`\nSHA-256 fingerprint `{current}`"), current)

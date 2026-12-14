@@ -2,7 +2,7 @@
 name: static
 on:
   push:
-    branches: [main, 'release/**', 'codex/desktop-ci-nano-banana-pipeline-v2-0-0']
+    branches: [main, 'release/**', 'cycle10/**']
   pull_request:
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      BASE: ${{ github.event.pull_request.base.sha || (!github.event.created && github.event.before) || (github.ref_name == 'codex/desktop-ci-nano-banana-pipeline-v2-0-0' && '4c1f8761e9d91d62171c10401c383f31b6860ccd') || 'e4bb4dfb1f6a0db1936a5a35b031f2be2eafd8f9' }}
+      BASE: ${{ github.event.pull_request.base.sha || (!github.event.created && github.event.before) || '465f608213305639d1e3942a457c8dad6ad3071e' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,8 +33,12 @@ jobs:
         run: python tools/release/check_android_presets.py
       - name: Lint Nano Banana asset ingest
         run: python -m ruff check tools/nano_banana_asset_ingest.py
-      - name: Test artifact manifest enforcement
-        run: python -B -m unittest discover -s tools/release -p test_artifact_manifest.py
+      - name: Test Android packaging, owner console and release artifacts
+        run: |
+          IGRA_TEST_PWSH="$(command -v pwsh)" python -B -m unittest discover -s tools/release -p 'test_*.py'
+          python tools/release/OwnerReleaseConsole.py --headless-self-test
+          python tools/qa_sim/bundle_signature_check.py
+          python tools/qa_sim/release_export_check.py
       - name: Test warning and error enforcement
         run: python -B -m unittest discover -s tools/ci -p test_gates.py
       - name: Audit workflows, exports, and resource references

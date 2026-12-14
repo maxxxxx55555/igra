@@ -111,7 +111,8 @@ class AndroidReleaseTests(TestCase):
             output = Path(directory) / "output.zip"
             with ZipFile(source, "w") as files:
                 files.writestr(android.GRADLE, "android {}")
-                files.writestr(android.MANIFEST, "<manifest>\n    <application>\n    </application>\n</manifest>")
+                files.writestr(android.MANIFEST, "<manifest xmlns:android='http://schemas.android.com/apk/res/android' "
+                               "xmlns:tools='http://schemas.android.com/tools'>\n    <application>\n    </application>\n</manifest>")
                 files.writestr("gradle.properties", "org.gradle.daemon = true\norg.gradle.jvmargs=-Xmx4g -Dfoo=bar")
                 files.writestr("gradlew", 'org.gradle.wrapper.GradleWrapperMain \\\n    "$@"')
                 files.writestr("gradlew.bat", 'java -jar "%APP_HOME%\\gradle\\wrapper\\gradle-wrapper.jar" %*\r\n')
@@ -130,7 +131,7 @@ class AndroidReleaseTests(TestCase):
 
     def test_manifest(self):
         xml = """<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-          package="com.maxsimkasky.laststreetlight" android:versionCode="21">
+          package="com.maxsimkasky.laststreetlight" android:versionCode="21" android:versionName="2.0.0">
           <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>
           <uses-permission android:name="android.permission.INTERNET"/>
           <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -143,6 +144,7 @@ class AndroidReleaseTests(TestCase):
         </manifest>"""
         console.verify_manifest(xml, 21, "expected")
         for old, new in (("36", "35"), ("29", "30"), ("21", "22"), ("8.3.0", "8.2.0"),
-                         ("VIBRATE", "CAMERA"), ("expected", "stale")):
+                         ("VIBRATE", "CAMERA"), ("expected", "stale"), ("29", "28"),
+                         ("2.0.0", "1.0.0"), ("<application>", '<uses-permission-sdk-23 android:name="com.google.android.gms.permission.AD_ID"/><application>')):
             with self.subTest(old=old), self.assertRaises(ValueError):
                 console.verify_manifest(xml.replace(old, new), 21, "expected")
