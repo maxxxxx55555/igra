@@ -12,7 +12,6 @@ through the environment of the signing child process.
 from __future__ import annotations
 
 import argparse
-import configparser
 from concurrent.futures import ThreadPoolExecutor
 import html
 import shutil
@@ -27,6 +26,12 @@ import tempfile
 import webbrowser
 from pathlib import Path
 from typing import Dict, List, Tuple
+
+if __package__:
+    from . import check_android_presets, prepare_rewarded_android
+else:
+    import check_android_presets
+    import prepare_rewarded_android
 
 ROOT = Path(__file__).resolve().parents[2]
 STATE_FILE = ROOT / ".local_owner_console_state.json"
@@ -147,6 +152,8 @@ CHECKS = [
 
 
 def validate_ids(app: str, unit: str, live: bool) -> List[str]:
+    if not isinstance(app, str) or not isinstance(unit, str) or type(live) is not bool:
+        return ["Expected AdMob ID strings and a boolean live mode"]
     errors: List[str] = []
     if not APP_RE.fullmatch(app):
         errors.append("Invalid AdMob App ID format")
@@ -235,23 +242,36 @@ def _export_templates_dir() -> Path:
     return base / "export_templates"
 
 
-def _detect_android_source_zip() -> str:
-    override = os.getenv("GODOT_ANDROID_SOURCE")
-    if override and Path(override).is_file():
-        return override
+def clean_path(value):
+    # Windows Copy as path encloses the entire filename in double quotes.
+    value = os.fspath(value).strip()
+    if value.startswith('"') and value.endswith('"'):
+        value = value[1:-1]
+    return os.path.expanduser(value)
 
-    templates = _export_templates_dir()
-    versions = ["4.7.stable", "4.7.2.stable"]
+
+def godot_template_version(godot):
     try:
         version = subprocess.check_output(
-            [os.getenv("GODOT_BIN") or "godot", "--version"],
+            [godot, "--version"],
             stderr=subprocess.DEVNULL, timeout=3, encoding="utf-8", errors="replace",
         ).strip()
     except (OSError, subprocess.SubprocessError):
         version = ""
     active = re.match(r"\d+\.\d+(?:\.\d+)?\.[a-zA-Z]+\d*(?=\.|$)", version)
+    return active.group() if active else ""
+
+
+def _detect_android_source_zip() -> str:
+    override = clean_path(os.getenv("GODOT_ANDROID_SOURCE", ""))
+    if override and Path(override).is_file():
+        return override
+
+    templates = _export_templates_dir()
+    versions = ["4.7.stable", "4.7.2.stable"]
+    active = godot_template_version(clean_path(os.getenv("GODOT_BIN") or "godot"))
     if active:
-        versions.insert(0, active.group())
+        versions.insert(0, active)
 
     for name in versions:
         source = templates / name / "android_source.zip"
@@ -296,7 +316,7 @@ def safety_answers() -> str:
 
 
 def app_ads_txt(app: str) -> str:
-    if not APP_RE.fullmatch(app) or app[:27] == DEMO_APP[:27] or "0"*16 in app[:27]:
+    if not isinstance(app, str) or not APP_RE.fullmatch(app) or app.endswith("~0000000000") or app[:27] == DEMO_APP[:27] or "0"*16 in app[:27]:
         raise ValueError("Enter a live AdMob App ID first")
     return f"google.com, {app[7:27]}, DIRECT, f08c47fec0942fa0\n"
 
@@ -334,17 +354,10 @@ def live_switch_and_rebuild(app: str, unit: str, root: Path = ROOT) -> Tuple[Lis
 
 
 def release_code(root: Path) -> int:
-    cfg = configparser.ConfigParser(interpolation=None)
-    cfg.read(root / "export_presets.cfg", encoding="utf-8")
-    presets = [k for k in cfg if cfg[k].get("name") == '"Android"']
-    if len(presets) != 1:
-        raise ValueError("Expected one Android preset")
-    options = cfg[presets[0]+".options"]
-    code = options.getint("version/code", 0)
-    if code != 21 or code != load_json(root / "store/release-manifest.json")["android_version_code"]:
-        raise ValueError("Invalid versionCode or release manifest mismatch")
-    if options.get("gradle_build/export_format") != "1" or options.get("package/signed") != "true":
-        raise ValueError("Android preset must export signed AAB")
+    code = load_json(root / "store/release-manifest.json")["android_version_code"]
+    if code != 21:
+        raise ValueError("Invalid versionCode")
+    check_android_presets.validate((root / "export_presets.cfg").read_bytes(), "2.0.0", code)
     return code
 
 
@@ -381,12 +394,12 @@ def build_signed_aab(keystore="", alias="", password="", root=ROOT) -> str:
     env = os.environ.copy()
     env["GRADLE_OPTS"] = env.get("GRADLE_OPTS", "") + " -Dorg.gradle.daemon=false"
     prefix = "GODOT_ANDROID_KEYSTORE_RELEASE_"
-    key = Path(keystore or env.get(prefix+"PATH", "")).expanduser().resolve()
-    alias = alias or env.get(prefix+"USER") or env.get("TLS_KEY_ALIAS")
+    key = (root / clean_path(keystore or env.get(prefix+"PATH", ""))).resolve()
+    alias = (alias or env.get(prefix+"USER") or env.get("TLS_KEY_ALIAS") or "").strip()
     password = password or env.get(prefix+"PASSWORD") or env.get("TLS_STORE_PASS")
     if not key.is_file() or not alias or alias.startswith("-") or not password:
         raise ValueError("Set GODOT_ANDROID_KEYSTORE_RELEASE_PATH, USER and PASSWORD")
-    jar = Path(env.get("BUNDLETOOL_JAR", "")).resolve()
+    jar = (root / clean_path(env.get("BUNDLETOOL_JAR", ""))).resolve()
     if not jar.is_file():
         raise ValueError("Set BUNDLETOOL_JAR")
     env.update({prefix+"PATH": str(key), prefix+"USER": alias, prefix+"PASSWORD": password})
@@ -412,8 +425,7 @@ def build_signed_aab(keystore="", alias="", password="", root=ROOT) -> str:
             if template.read(member) != (root / "android" / folder / bridge).read_bytes():
                 raise ValueError(f"Rebuild the Android template for {bridge}")
         pin = template.read("billing-dependencies.gradle")
-        if (pin != (root / "android/billing/dependencies.gradle").read_bytes()
-                or re.findall(rb"com\.android\.billingclient:billing:([\w.+-]+)", pin) != [b"8.3.0"]
+        if (pin != prepare_rewarded_android.billing_dependencies(root / "android/billing")
                 or b"com.android.billingclient:" in template.read("rewarded-dependencies.gradle")):
             raise ValueError("Rebuild the Billing 8.3.0 template")
         if b"org.gradle.daemon=false" not in template.read("gradle.properties").splitlines():
@@ -443,8 +455,11 @@ def build_signed_aab(keystore="", alias="", password="", root=ROOT) -> str:
                 template.extract(member, install)
                 if target.name == "gradlew":
                     target.chmod(0o755)
-        (project / "android/.build_version").write_text("4.7.2.stable", encoding="utf-8")
-        godot = env.get("GODOT_BIN", "godot")
+        godot = clean_path(env.get("GODOT_BIN") or "godot")
+        version = godot_template_version(godot)
+        if not re.fullmatch(r"4\.7(?:\.\d+)?\.stable", version):
+            raise ValueError("Expected a stable Godot 4.7 executable")
+        (project / "android/.build_version").write_text(version, encoding="utf-8")
         # Import fonts before loading the project's custom theme, as in export_current.py.
         settings = project / "project.godot"
         original = settings.read_bytes()
@@ -516,6 +531,7 @@ def headless_self_test() -> int:
     result["sign_script_present"] = SIGN_SCRIPT.is_file()
     sample = "ca-app-pub-1234567890123456~1234567890"
     result["app_ads"] = app_ads_txt(sample) == "google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n"
+    result["billing_pin"] = bool(prepare_rewarded_android.billing_dependencies())
     result["versionCode"] = release_code(ROOT) > 0
     result["launch"] = all(TEXT[k]["launch"] in _web_page(k, {}) for k in TEXT)
     result["payout_bundle_ok"] = all(sku in payout_bundle_text(sample) for sku in EXPECTED_SKUS) and "pub-" in payout_bundle_text(sample)
@@ -702,9 +718,9 @@ def build_gui() -> None:
     # Tab 3 — keystore vault and signing
     sign = ttk.Frame(notebook)
     notebook.add(sign, text=TEXT[lang]["sign"])
-    default_keystore = r"C:\Users\Maxsim\keys\laststreetlight-release.keystore"
+    default_keystore = str(Path.home() / "keys/laststreetlight-release.keystore")
     ks_var = tk.StringVar(value=os.getenv("GODOT_ANDROID_KEYSTORE_RELEASE_PATH", default_keystore))
-    alias_var = tk.StringVar(value=os.environ.get("TLS_KEY_ALIAS", ""))
+    alias_var = tk.StringVar(value=os.getenv("GODOT_ANDROID_KEYSTORE_RELEASE_USER") or os.getenv("TLS_KEY_ALIAS", ""))
     store_var = tk.StringVar()
     key_var = tk.StringVar()
     aab_var = tk.StringVar(value=str(Path.home() / "Desktop/TLS_v2_release_out/android/laststreetlight.aab"))
@@ -720,15 +736,16 @@ def build_gui() -> None:
     def sign_now() -> None:
         env = dict(os.environ)
         env["TLS_KEY_ALIAS"] = alias_var.get().strip()
-        env["TLS_STORE_PASS"] = store_var.get()
-        env["TLS_KEY_PASS"] = key_var.get()
+        env["TLS_STORE_PASS"] = (store_var.get() or env.get("GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD")
+                                 or env.get("TLS_STORE_PASS", ""))
+        env["TLS_KEY_PASS"] = key_var.get() or env.get("TLS_KEY_PASS") or env["TLS_STORE_PASS"]
         command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                   "-File", str(SIGN_SCRIPT), "-AabPath", aab_var.get().strip(),
-                   "-ApkPath", apk_var.get().strip(), "-KeystorePath", ks_var.get().strip()]
+                   "-File", str(SIGN_SCRIPT), "-AabPath", clean_path(aab_var.get()),
+                   "-ApkPath", clean_path(apk_var.get()), "-KeystorePath", clean_path(ks_var.get())]
         emit("[cmd] " + " ".join(command[:6]) + " ... (secrets passed via environment only)")
         try:
             result = subprocess.run(command, cwd=str(ROOT), env=env,
-                                    capture_output=True, text=True, timeout=900)
+                                    capture_output=True, text=True, errors="replace", timeout=900)
             emit(result.stdout[-4000:] or result.stderr[-4000:])
             emit("[sign] exit=%d" % result.returncode)
         except (OSError, subprocess.SubprocessError) as error:
@@ -738,7 +755,7 @@ def build_gui() -> None:
         try:
             devices = subprocess.run(["adb", "devices"], capture_output=True, text=True, timeout=30)
             emit(devices.stdout)
-            result = subprocess.run(["adb", "install", "-r", apk_var.get().strip()],
+            result = subprocess.run(["adb", "install", "-r", clean_path(apk_var.get())],
                                     capture_output=True, text=True, timeout=300)
             emit(result.stdout[-2000:] or result.stderr[-2000:])
         except (OSError, subprocess.SubprocessError) as error:

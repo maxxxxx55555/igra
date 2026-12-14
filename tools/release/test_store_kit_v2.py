@@ -14,6 +14,14 @@ class StoreKitTests(TestCase):
         with mock.patch.object(font, "getmask", return_value=font.getmask("A")):
             self.assertFalse(kit.has_cyrillic(font))
 
+    def test_capture_order_ignores_case(self):
+        with TemporaryDirectory(prefix="Owner Files ") as tmp:
+            folder = Path(tmp)
+            names = [stem.upper() + ".PNG" for stem in kit.SLIDE_ORDER]
+            for name in reversed(names):
+                (folder / name).touch()
+            self.assertEqual([p.name for p in kit.captures(folder, "en")], names)
+
     def test_uncovered_frame(self):
         x, y, right, bottom = kit.FRAME
         self.assertGreaterEqual(y, 140)

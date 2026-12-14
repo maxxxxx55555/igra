@@ -19,6 +19,15 @@ class MonetizationConfigTests(unittest.TestCase):
                 with self.subTest(index=index, change=change), patch.dict(product, change):
                     self.assertTrue(console.validate_skus(config))
 
+    def test_malformed_ids(self):
+        for bad in (None, [], 123):
+            self.assertTrue(console.validate_ids(bad, console.DEMO_UNIT, True))
+            with patch.object(template, "CONFIG") as config:
+                config.read_text.return_value = json.dumps(dict(
+                    android_app_id=bad, android_rewarded_unit_id=console.DEMO_UNIT, test_mode=False))
+                with self.assertRaises(ValueError):
+                    template.config()
+
     def test_live_ids(self):
         for publisher, app, unit in (
             ("3940256099942544", "1111111111", "2222222222"),
