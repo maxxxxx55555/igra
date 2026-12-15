@@ -66,7 +66,11 @@ func _build_line() -> void:
 	_container = _panel
 	_panel.name = "ObjectiveLine"
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_theme_stylebox_override("panel", Ref3HudDirector.make_objective_card_style())
+	var card := Ref3HudDirector.make_objective_card_style()
+	card.set_corner_radius_all(10)
+	card.border_width_left = 3
+	card.border_color = ThemeProvider.COLOR_SODIUM
+	_panel.add_theme_stylebox_override("panel", card)
 	UnslopThemeStyler.glass_surface(_panel, Color(UnslopThemeStyler.SLATE, 0.90), 0.22)
 	add_child(_panel)
 	_label = Label.new()

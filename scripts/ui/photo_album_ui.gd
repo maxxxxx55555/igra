@@ -100,18 +100,27 @@ func _refresh() -> void:
 			_grid.add_child(_cell(String(id)))
 
 func _cell(id: String) -> Control:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = CELL
+	var mount := StyleBoxFlat.new()
+	mount.bg_color = ThemeProvider.COLOR_BG_PANEL
+	mount.border_color = ThemeProvider.COLOR_AMBER_DIM
+	mount.set_border_width_all(1)
+	mount.set_content_margin_all(6)
+	frame.add_theme_stylebox_override("panel", mount)
 	var tex := _thumbnail(id)
 	if tex == null:
 		var blank := ColorRect.new()
 		blank.color = ThemeProvider.COLOR_BG_PANEL2
-		blank.custom_minimum_size = CELL
-		return blank
+		frame.add_child(blank)
+		return frame
 	var shot := TextureRect.new()
 	shot.texture = tex
-	shot.custom_minimum_size = CELL
+	shot.clip_contents = true
 	shot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	return shot
+	frame.add_child(shot)
+	return frame
 
 ## The snapshot taken when the photo was earned; none exists for photos earned headless or before the album.
 func _thumbnail(id: String) -> Texture2D:

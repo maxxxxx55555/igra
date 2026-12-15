@@ -13,6 +13,21 @@ var _event_active: bool = false
 var _time_remaining: float = 0.0
 
 func _ready() -> void:
+	theme = CraftThemeBridge.build()
+	var card := StyleBoxFlat.new()
+	card.bg_color = ThemeProvider.COLOR_BG_PANEL
+	card.set_content_margin_all(24)
+	card.border_color = ThemeProvider.COLOR_SODIUM
+	card.border_width_top = 2
+	$Panel.add_theme_stylebox_override("panel", card)
+	_title.add_theme_font_override("font", ThemeProvider.heading_font())
+	_timer_label.add_theme_font_override("font", ThemeProvider.mono_font())
+	var streak := StyleBoxFlat.new()
+	streak.bg_color = ThemeProvider.COLOR_IRON
+	streak.set_content_margin_all(10)
+	streak.set_corner_radius_all(6)
+	_bonus_label.add_theme_stylebox_override("normal", streak)
+	_bonus_label.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI)
 	CraftThemeBridge.prepare_action(_start_btn, true)
 	CraftThemeBridge.prepare_action(_close_btn)
 	_title.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
@@ -57,6 +72,7 @@ func _update_display() -> void:
 	else:
 		_timer_label.text = "00:00"
 		_start_btn.visible = true
+	_timer_label.visible = not _timer_label.text.is_empty()
 	_bonus_label.text = LocalizationManager.tf("DAILY_EVENT_BONUS", [_get_bonus()])
 
 func _get_bonus() -> float:

@@ -288,8 +288,16 @@ func _build_log_panel() -> void:
 
 ## Unslop pass: one theme-owned toast panel, no 1 px frame. The brass reads as a
 ## single left accent, not as a bright box around every message.
-func _panel_style() -> StyleBoxFlat:
-	return UnslopVisualTheme.make_toast_panel()
+func _panel_style(kind: String = "") -> StyleBoxFlat:
+	var panel := UnslopVisualTheme.make_toast_panel()
+	panel.bg_color = UnslopThemeStyler.UIWindowFrame.BACKDROP
+	panel.set_corner_radius_all(10)
+	panel.border_color = ThemeProvider.COLOR_SODIUM
+	if kind == "danger":
+		panel.border_color = ThemeProvider.COLOR_DANGER_TEXT
+	elif kind == "finding":
+		panel.border_color = ThemeProvider.COLOR_CAPTION_WHITE
+	return panel
 
 func _rebuild_log() -> void:
 	for c in _log_rows.get_children():
@@ -363,7 +371,7 @@ func _pump() -> void:
 
 func _show(data: Dictionary) -> void:
 	var row := PanelContainer.new()
-	row.add_theme_stylebox_override("panel", _panel_style())
+	row.add_theme_stylebox_override("panel", _panel_style(String(data["type"])))
 	row.set_meta("entry", data)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stack.add_child(row)

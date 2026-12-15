@@ -25,10 +25,10 @@ const DISTRICT_NAME_KEYS: Array[String] = [
 
 ## Цвет кружка по стадии восстановления.
 const STAGE_COLORS: Array[Color] = [
-	Color(0.30, 0.31, 0.35),  # DARK
-	Color(0.55, 0.42, 0.20),  # PARTIAL
-	Color(0.79, 0.64, 0.29),  # STREETS
-	Color(0.37, 0.54, 0.31),  # FULL
+	ThemeProvider.COLOR_TEXT_DIM,  # DARK
+	ThemeProvider.COLOR_CAPTION_WHITE,  # PARTIAL
+	ThemeProvider.COLOR_SODIUM,  # STREETS
+	UnslopThemeStyler.EMERALD,  # FULL
 ]
 
 ## V2 SKIN WIRING P1: hex_[color]_128.png per DistrictData.Stage, plus a
@@ -246,6 +246,12 @@ func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	row.add_child(hb)
+	if is_here:
+		var marker := ColorRect.new()
+		marker.color = ThemeProvider.COLOR_SODIUM
+		marker.custom_minimum_size.x = 4
+		marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(marker)
 
 	# Герб района — какой это район; отдельно от кружка ниже (тот про стадию сети).
 	var crest_path := "res://assets/textures/crests/crest_%s_96.png" % String(id)
@@ -295,17 +301,29 @@ func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 	var stage_lbl := Label.new()
 	stage_lbl.text = LocalizationManager.t(STAGE_KEYS[clampi(stage, 0, 3)])
 	stage_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stage_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	var badge := StyleBoxFlat.new()
+	badge.bg_color = ThemeProvider.COLOR_BG_DARK
+	badge.border_color = STAGE_COLORS[clampi(stage, 0, 3)]
+	badge.border_width_left = 4
+	badge.set_corner_radius_all(4)
+	badge.set_content_margin_all(4)
+	badge.content_margin_left = 10
+	stage_lbl.add_theme_stylebox_override("normal", badge)
+	stage_lbl.add_theme_font_size_override("font_size", 14)
+	stage_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT if stage == DistrictData.Stage.FULL else badge.border_color)
 	details.add_child(stage_lbl)
 
 	var action := Button.new()
 	action.name = "Travel"
+	CraftThemeBridge.prepare_action(action, unlocked and not is_here)
+	action.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	action.set_meta(&"travel_to", id)
 	action.custom_minimum_size = ACTION_SIZE.max(Vector2.ONE * UiScale.min_touch())
 	action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if is_here:
 		action.text = LocalizationManager.t("MAP_YOU_ARE_HERE")
+		action.add_theme_color_override("font_disabled_color", ThemeProvider.COLOR_SODIUM)
 		action.disabled = true
 	elif not unlocked:
 		var need: String = pg.missing_prerequisite_name(id) if pg != null else ""

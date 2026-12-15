@@ -69,6 +69,10 @@ func _build() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(scroll)
+	scroll.offset_left = 24
+	scroll.offset_right = -24
+	scroll.offset_top = 12
+	scroll.offset_bottom = -12
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 14)
@@ -110,6 +114,7 @@ func _section_header(parent: Node, key: String, icon_id: String) -> void:
 	l.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE - 4)
 	l.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 	row.add_child(l)
+	CraftThemeBridge.add_rule(parent as Container)
 
 ## One control row: action label, then its keyboard keycap and its touch
 ## HUD equivalent side by side — a player on either input method finds
@@ -125,6 +130,7 @@ func _control_row(parent: Node, label: String, keycap: String, touch: String) ->
 	row.add_child(lk)
 	var lkey := Label.new()
 	lkey.text = keycap
+	lkey.add_theme_font_override("font", ThemeProvider.mono_font())
 	lkey.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lkey.custom_minimum_size.x = 110
 	lkey.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
@@ -151,7 +157,8 @@ func _glossary_entry(parent: Node, title: String, desc: String, icon_id: String)
 	var d := Label.new()
 	d.text = desc
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	d.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	d.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+	d.add_theme_constant_override("line_spacing", 4)
 	vb.add_child(d)
 
 func _icon(parent: Node, icon_id: String, px: int) -> void:

@@ -44,7 +44,7 @@ func _build_ui() -> void:
 
 	if not embedded:
 		var bg := ColorRect.new()
-		bg.color = Color(0.04, 0.05, 0.07, 0.94)
+		bg.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 		add_child(bg)
 
@@ -180,7 +180,10 @@ func _refresh_list() -> void:
 		if status == QuestManager.STATUS_ACTIVE:
 			btn.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 		elif status == QuestManager.STATUS_COMPLETED:
-			btn.add_theme_color_override("font_color", Color(0.6, 0.9, 0.6))
+			btn.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+		for state: StringName in [&"pressed", &"hover_pressed"]:
+			btn.add_theme_stylebox_override(state, ThemeProvider.button_style(state, &"row", true))
+		btn.add_theme_color_override("font_pressed_color", ThemeProvider.COLOR_SODIUM)
 		btn.pressed.connect(_show_quest_detail.bind(quest_id))
 		_quest_list.add_child(btn)
 	_show_quest_detail(next_selection)
@@ -191,7 +194,8 @@ func _show_quest_detail(quest_id: StringName) -> void:
 	_selected_quest = quest_id
 	for button: Button in _quest_list.get_children():
 		button.toggle_mode = true
-		button.set_pressed_no_signal(button.get_meta(&"quest_id") == quest_id)
+		var selected: bool = button.get_meta(&"quest_id") == quest_id
+		button.set_pressed_no_signal(selected)
 	for c in _detail_panel.get_children():
 		_detail_panel.remove_child(c)
 		c.queue_free()
@@ -209,7 +213,8 @@ func _show_quest_detail(quest_id: StringName) -> void:
 
 	var desc := Label.new()
 	desc.text = QuestManager.get_desc(quest)
-	desc.add_theme_font_size_override("font_size", 14)
+	desc.add_theme_font_size_override("font_size", 16)
+	desc.add_theme_constant_override("line_spacing", 4)
 	desc.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_panel.add_child(desc)
@@ -223,7 +228,7 @@ func _show_quest_detail(quest_id: StringName) -> void:
 			status_text = LocalizationManager.t("QUEST_STATUS_DONE")
 	status_lbl.text = LocalizationManager.t("QUEST_STATUS") + ": " + status_text
 	status_lbl.add_theme_font_size_override("font_size", 14)
-	status_lbl.add_theme_color_override("font_color", Color(0.8, 0.8, 0.4))
+	status_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI)
 	_detail_panel.add_child(status_lbl)
 
 	var sep := HSeparator.new()
@@ -240,6 +245,13 @@ func _show_quest_detail(quest_id: StringName) -> void:
 	obj_title.text += "   %d / %d" % [current, target]
 	var meter := ProgressBar.new()
 	meter.show_percentage = false
+	var track := StyleBoxFlat.new()
+	track.bg_color = ThemeProvider.COLOR_BORDER
+	track.set_corner_radius_all(4)
+	var fill := track.duplicate() as StyleBoxFlat
+	fill.bg_color = ThemeProvider.COLOR_SODIUM
+	meter.add_theme_stylebox_override("background", track)
+	meter.add_theme_stylebox_override("fill", fill)
 	meter.custom_minimum_size.y = 8.0
 	meter.max_value = target
 	meter.value = current

@@ -114,6 +114,7 @@ func _build_ui() -> void:
 	for i in _channels.size():
 		var channel := _action(rows, _select_channel.bind(i))
 		channel.toggle_mode = true
+		channel.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_buttons.append(channel)
 
 	var panel := PanelContainer.new()
@@ -124,10 +125,18 @@ func _build_ui() -> void:
 	panel.add_child(receiver)
 	_channel_name = _label(receiver, ThemeProvider.COLOR_AMBER, ThemeProvider.FONT_SIZE_BUTTON)
 	_channel_name.add_theme_font_override("font", ThemeProvider.heading_font())
+	var scope := PanelContainer.new()
+	var housing := StyleBoxFlat.new()
+	housing.bg_color = ThemeProvider.COLOR_BG_DARK
+	housing.border_color = ThemeProvider.COLOR_BORDER
+	housing.set_border_width_all(1)
+	housing.set_content_margin_all(4)
+	scope.add_theme_stylebox_override("panel", housing)
+	receiver.add_child(scope)
 	var waveform := HBoxContainer.new()
 	waveform.custom_minimum_size.y = 32.0
 	waveform.add_theme_constant_override("separation", 4)
-	receiver.add_child(waveform)
+	scope.add_child(waveform)
 	for i in 14:
 		var bar := ColorRect.new()
 		bar.color = ThemeProvider.COLOR_AMBER if i % 3 else ThemeProvider.COLOR_AMBER_DIM
@@ -137,13 +146,22 @@ func _build_ui() -> void:
 		bar.custom_minimum_size.y = 2.0
 		waveform.add_child(bar)
 		_bars.append(bar)
-	_time_label = _label(receiver, ThemeProvider.COLOR_AMBER_DIM, ThemeProvider.FONT_SIZE_SMALL)
+	_time_label = _label(receiver, ThemeProvider.COLOR_CAPTION_WHITE, ThemeProvider.FONT_SIZE_SMALL)
+	_time_label.add_theme_font_override("font", ThemeProvider.mono_font())
+	_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_reader = ScrollContainer.new()
 	_reader.follow_focus = true
 	_reader.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_reader.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var paper := housing.duplicate() as StyleBoxFlat
+	paper.set_content_margin_all(12)
+	paper.set_border_width_all(0)
+	paper.border_width_left = 2
+	paper.border_color = ThemeProvider.COLOR_AMBER_DIM
+	_reader.add_theme_stylebox_override("panel", paper)
 	receiver.add_child(_reader)
 	_transcript_label = _label(_reader, ThemeProvider.COLOR_TEXT, ThemeProvider.FONT_SIZE_BODY)
+	_transcript_label.add_theme_constant_override("line_spacing", 4)
 	_coords_label = _label(receiver, ThemeProvider.COLOR_TEXT_DIM, ThemeProvider.FONT_SIZE_SMALL)
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 8)
@@ -172,6 +190,7 @@ func _on_language_changed(_language: String) -> void:
 func _refresh_receiver() -> void:
 	for i in _buttons.size():
 		_buttons[i].set_pressed_no_signal(i == _selected_idx)
+		ThemeProvider.style_control(_buttons[i], &"row", i == _selected_idx)
 	_clear.disabled = _selected_idx < 0
 	_stop.disabled = not _is_playing
 	_update_clock()

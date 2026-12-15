@@ -152,8 +152,8 @@ func _build() -> void:
 	paper.shadow_offset = Vector2(0, 4)
 	paper.border_width_bottom = 1
 	paper.set_corner_radius_all(2)
-	paper.content_margin_left = 24.0
-	paper.content_margin_right = 24.0
+	paper.content_margin_left = 32.0
+	paper.content_margin_right = 32.0
 	paper.content_margin_top = 22.0
 	paper.content_margin_bottom = 28.0
 	reading.add_theme_stylebox_override("panel", paper)
@@ -184,7 +184,7 @@ func _build() -> void:
 	_reader_text.scroll_active = true
 	_reader_text.scroll_following = false
 	_reader_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_reader_text.add_theme_constant_override("line_separation", 4)
+	_reader_text.add_theme_constant_override("line_separation", 6)
 	_reader_text.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	_reader_text.add_theme_font_size_override("normal_font_size", 20)
 	_reader_text.add_theme_color_override("default_color", READER_TEXT)
@@ -276,7 +276,7 @@ func _refresh() -> void:
 		row.custom_minimum_size.y = maxf(48.0, UiScale.min_touch())
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ThemeProvider.style_control(row, &"row", String(id) == _selected)
+		row.set_meta(&"document_id", String(id))
 		row.pressed.connect(_open.bind(String(id)))
 		_list.add_child(row)
 	# Keep the full page available before the first document is found.
@@ -305,7 +305,7 @@ func _open(doc_id: String) -> void:
 	_sync_continuation()
 	for child: Node in _list.get_children():
 		if child is Button:
-			ThemeProvider.style_control(child as Button, &"row", (child as Button).text == _reader_title.text)
+			ThemeProvider.style_control(child as Button, &"row", child.get_meta(&"document_id") == doc_id)
 
 
 func _related_line(world_refs: Array) -> String:

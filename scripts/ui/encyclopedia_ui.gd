@@ -72,6 +72,7 @@ func _build() -> void:
 	var vb := VBoxContainer.new()
 	panel.add_child(vb)
 	var t := Label.new()
+	t.visible = not embedded
 	t.text = LocalizationManager.t("enc_title")
 	t.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE)
 	t.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
@@ -104,6 +105,15 @@ func _build() -> void:
 		if unlocked:
 			_cards[id] = card
 			card.focus_mode = Control.FOCUS_ALL
+			var selected := StyleBoxFlat.new()
+			selected.bg_color = ThemeProvider.COLOR_IRON
+			selected.border_width_left = 4
+			selected.border_color = ThemeProvider.COLOR_SODIUM
+			var normal := card.get_theme_stylebox("panel")
+			for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+				selected.set_content_margin(side, normal.get_margin(side))
+			card.focus_entered.connect(card.add_theme_stylebox_override.bind("panel", selected))
+			card.focus_exited.connect(card.remove_theme_stylebox_override.bind("panel"))
 			card.mouse_filter = Control.MOUSE_FILTER_STOP
 			card.gui_input.connect(func(event: InputEvent) -> void:
 				var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
@@ -145,7 +155,8 @@ func _build() -> void:
 		ds.text = LocalizationManager.name_for("MONSTER_DESC_", data.id, data.description) if unlocked else LocalizationManager.t("enc_locked")
 		ds.add_theme_font_size_override("font_size", 15)
 		ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ds.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+		ds.add_theme_constant_override("line_spacing", 4)
+		ds.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE if unlocked else ThemeProvider.COLOR_TEXT_DIM)
 		cv.add_child(ds)
 	if not embedded:
 		var b := Button.new()
@@ -220,10 +231,17 @@ func _open_detail(id: StringName) -> void:
 	card.grow_horizontal = Control.GROW_DIRECTION_BOTH  # centre anchor + grow both = centred
 	card.grow_vertical = Control.GROW_DIRECTION_BOTH
 	card.custom_minimum_size.x = 560
+	var page := StyleBoxFlat.new()
+	page.bg_color = ThemeProvider.COLOR_BG_PANEL
+	page.border_color = ThemeProvider.COLOR_SODIUM
+	page.border_width_left = 3
+	page.set_content_margin_all(24)
+	card.add_theme_stylebox_override("panel", page)
 	d.add_child(card)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
 	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 12)
 	card.add_child(content)
 	var scroll := ScrollContainer.new()
 	scroll.follow_focus = true
@@ -255,12 +273,13 @@ func _open_detail(id: StringName) -> void:
 	nm.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE)
 	nm.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 	vb.add_child(nm)
+	CraftThemeBridge.add_rule(vb)
 
 	var ds := Label.new()
 	ds.text = LocalizationManager.name_for("MONSTER_DESC_", data.id, data.description)
 	ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ds.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	ds.add_theme_constant_override("line_spacing", 4)
+	ds.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 	vb.add_child(ds)
 
 	var stats := VBoxContainer.new()
@@ -292,6 +311,7 @@ func _stat_row(parent: Node, label_key: String, value: String) -> void:
 	row.add_child(lk)
 	var lv := Label.new()
 	lv.text = value
+	lv.add_theme_font_override("font", ThemeProvider.mono_font())
 	lv.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
