@@ -14,8 +14,8 @@ const SIGNS: int = 5
 ## The clear space between two signs on one face, and the tries a sign has to find it.
 const GAP: float = 0.4
 const PLACE_TRIES: int = 24
-## How much of its own glow the paint shows, by power stage (DARK, PARTIAL, STREETS, FULL); at DARK the signs are all but gone.
-const LIT_BY_STAGE: Array[float] = [0.45, 0.6, 0.8, 1.0]
+## Street glow on paint (DARK, PARTIAL, STREETS, FULL).
+const LIT_BY_STAGE: Array[float] = [0.0, 0.25, 0.55, 0.85]
 const HAZARD: Array[String] = ["ОПАСНО", "ВЫСОКОЕ НАПРЯЖЕНИЕ", "ВХОД ВОСПРЕЩЁН", "ПРОХОД ЗАПРЕЩЁН", "НЕ ВХОДИТЬ"]
 const YELLOW: Array[String] = ["АЗС", "БЕНЗИН", "ХЛЕБ"]
 const WORDS := {
@@ -142,7 +142,8 @@ static func build(parent: Node3D, district_id: StringName, fronts: Array[Transfo
 	parent.add_child(signs)
 
 static func set_stage(signs: MultiMeshInstance3D, stage: int) -> void:
-	(signs.material_override as ShaderMaterial).set_shader_parameter("lit", LIT_BY_STAGE[clampi(stage, 0, LIT_BY_STAGE.size() - 1)])
+	var s := stage if stage >= 0 and stage < LIT_BY_STAGE.size() else 0
+	(signs.material_override as ShaderMaterial).set_shader_parameter("lit", LIT_BY_STAGE[s])
 
 ## The paint of a word: 2 faded red for a warning, 1 faded yellow for the road and the bread, 0 bone for the rest.
 static func _paint(word: String) -> float:

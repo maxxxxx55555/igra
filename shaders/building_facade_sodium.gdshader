@@ -1,16 +1,9 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
-// Ground-floor facade bays harmonized with dark moody night masonry & Main Menu art.
-// Zero fake emissive windows painted on doorways/columns; dark damp ground AO + mortar grain.
-
-uniform float window_cols : hint_range(1.0, 24.0, 1.0) = 8.0;
-uniform float window_rows : hint_range(1.0, 18.0, 1.0) = 6.0;
+// Ground-floor masonry only. Keep the B10 material parameter, but never bake in light.
 uniform vec4 wall_tint : source_color = vec4(0.115, 0.118, 0.112, 1.0);
-uniform vec4 amber_glow : source_color = vec4(0.831, 0.663, 0.306, 1.0);
-uniform vec4 fluorescent : source_color = vec4(0.45, 0.56, 0.62, 1.0);
 uniform float lit_ratio : hint_range(0.0, 1.0) = 0.0;
-uniform float flicker_speed : hint_range(0.0, 16.0) = 5.0;
 uniform float rain_streaks : hint_range(0.0, 1.0) = 0.55;
 uniform float ground_y = 0.0;
 
@@ -49,19 +42,21 @@ void fragment() {
 	float grime = (1.0 - smoothstep(0.0, 2.8, h_ground)) * (0.28 + 0.36 * stripe);
 	float runoff = smoothstep(0.45, 0.90, stripe) * rain_streaks * 0.42;
 
-	// Subtle brick/stone block joints
-	vec2 brick = vec2(frontage / 0.48, h_ground / 0.17);
+	// Measure joints in metres so the short and long edges catch the same shadow.
+	vec2 block_size = vec2(0.48, 0.17);
+	vec2 brick = vec2(frontage, h_ground) / block_size;
 	brick.x += mod(floor(brick.y), 2.0) * 0.5;
-	vec2 jd = 0.5 - abs(fract(brick) - 0.5);
-	float joint = smoothstep(0.015, 0.042, min(jd.x, jd.y));
+	vec2 jd = (0.5 - abs(fract(brick) - 0.5)) * block_size;
+	float joint = smoothstep(0.002, 0.009, min(jd.x, jd.y));
 
 	vec3 col = base * (1.0 - grime) * (1.0 - runoff);
 	col *= mix(0.70, 1.04, joint) * (0.88 + 0.22 * fine);
 	col *= mix(1.0, 0.62, damp * 0.72);
 
 	ALBEDO = col;
-	ROUGHNESS = clamp(mix(0.88, 0.30, damp * 0.60) + (fine - 0.5) * 0.10, 0.20, 0.96);
-	SPECULAR = mix(0.32, 0.58, damp);
-	// Subtle dark night rim so ground-floor doorways never turn chalky white or pure black
-	EMISSION = vec3(0.012, 0.015, 0.017) * (1.0 - damp * 0.5) * (0.7 + 0.3 * joint);
+	AO = mix(0.58, 1.0, joint) * (1.0 - 0.35 * grime);
+	AO_LIGHT_AFFECT = 0.65;
+	ROUGHNESS = mix(0.85, 0.22, damp) + 0.10 * fine;
+	SPECULAR = mix(0.26, 0.44, damp) * mix(0.55, 1.0, joint);
+	EMISSION = vec3(0.0);
 }

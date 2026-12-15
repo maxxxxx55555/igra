@@ -87,12 +87,8 @@ const _SIGNS := preload("res://scripts/world/soviet_signs.gd")
 const _GRASS := preload("res://scripts/world/dead_grass.gd")
 const _FRONTAGE := preload("res://scripts/world/facade_frontage.gd")
 const _B10 := preload("res://scripts/art/b10_assets.gd")
-## The emission of the mean channel of a block's self-glow, by power stage (DARK, PARTIAL, STREETS, FULL): a restored district reads lighter, a dark one stays a faint outline against the sky. The glow of a district
-## sets the hue and not the brightness. Read off the sweep of the wall line of `tools/qa_sim/density_frames` (the median of the wall band over the black floor of 22 to 25: 0.15 stood it at +3, 0.20 at +8, 0.26 at +20,
-## 0.34 at +40, 0.48 at +74, mint boxes in a night; 0.30 left the suburbs at +30 and its far ring a pale teal in launch 7): DARK is an outline, FULL a dark panel.
-## Lowered again so the walls sit below the lit ground, the canon's cold dark (the store frames read them as pale slabs); the sweep above stays as history.
-## The facades' own glow by stage; an unpowered district keeps only a trace of it (it was 0.12: pale walls in the dark).
-const FACADE_GAIN: Array[float] = [0.06, 0.14, 0.24, 0.36]
+## Sodium bounce on the lower facade. DARK relies on incident light alone.
+const FACADE_GAIN: Array[float] = [0.0, 0.06, 0.12, 0.18]
 ## How much of the hue of a district's glow the concrete keeps: 1 is the palette's own, 0 a grey wall. The police and the park stood a saturated blue and green in the store frames of launch 8; the style guide says
 ## desaturated.
 const GLOW_HUE: float = 0.5
@@ -120,6 +116,7 @@ const STYLE := {
 }
 
 var _district_id: StringName = &""
+var _stage: int = 0
 var _windows: MultiMeshInstance3D
 var _rolls := PackedFloat32Array()
 var _tones := PackedFloat32Array()
@@ -209,8 +206,14 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 					y += 2.6
 				_dress_front(trim, pipes, block_frame, Vector3(w, h, d))
 	_frontage.finish(float(SettingsManager.get_setting("graphics_tier", 2)))
-	# B10: reusable recessed masonry bays at walking distance, LOD-switched.
+	# Keep B10 masonry and both LOD ranges, but not the kit shader's
+	# permanent emission. Share the sill material before StreetProps batches it.
+	var first_bay := get_child_count()
 	_B10.add_facade_bays(self, district_id, _fronts, _widths)
+	for index in range(first_bay, get_child_count()):
+		var bay := get_child(index) as MultiMeshInstance3D
+		if bay != null:
+			bay.material_override = _concrete_material()
 	_add_multimesh("Blocks", BoxMesh.new(), blocks, tints, false, palette[1], customs)
 	_add_building_colliders(blocks)
 	_add_detail_batch("FacadeTrim", DETAIL.module(&"slab"), trim, DETAIL.weathered(Color("#313739")))
@@ -224,21 +227,18 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 	_add_detail_batch("FacadePipes", pipe_mesh, pipes, _detail_material("rusted_metal", Color(0.34, 0.31, 0.27)))
 	_add_detail_batch("WindowBoards", BoxMesh.new(), boards, _detail_material("plywood", Color(0.72, 0.60, 0.42)))
 	_add_detail_batch("WindowUnits", BoxMesh.new(), acs, _detail_material("ceramic_tile", Color(0.62, 0.63, 0.60)))
-	_apply_gain(PowerGrid.get_stage(district_id))
-	EventBus.district_stage_changed.connect(_on_stage_changed)
 	if not panes.is_empty():
 		var quad := QuadMesh.new()
 		quad.size = WIN_SIZE
 		_add_multimesh("Windows", quad, panes, no_tints, true)
 		_windows = get_node("Windows") as MultiMeshInstance3D
 		_halos = _HALOS.build(self, panes, WIN_SIZE)
-		_set_detail()
-		_HALOS.set_stage(_halos, PowerGrid.get_stage(district_id))
 		for i in panes.size():
 			_rolls.append(rng.randf())
 			_tones.append(rng.randf())
-		_light_windows(PowerGrid.get_stage(district_id))
 		_SIGNS.build(self, district_id, _fronts, _widths)
+	_apply_gain(PowerGrid.get_stage(district_id))
+	EventBus.district_stage_changed.connect(_on_stage_changed)
 	_add_ground()
 	_add_solid_ground(bounds)
 
@@ -447,11 +447,10 @@ func _detail_material(material_set: String, tint: Color) -> StandardMaterial3D:
 	mat.roughness = 0.88
 	mat = preload("res://scripts/world/pbr_sets.gd").apply(mat, material_set)
 	mat.albedo_color = tint
-	mat.emission_enabled = true
-	mat.emission = Color(0.014, 0.015, 0.016)
+	mat.emission_enabled = false
 	return mat
 
-func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], tints: Array[Color], unshaded: bool, glow: Color = FACADE_GLOW, customs: Array[Color] = []) -> void:
+func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], tints: Array[Color], is_window: bool, glow: Color = FACADE_GLOW, customs: Array[Color] = []) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -466,14 +465,13 @@ func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], t
 		if not customs.is_empty():
 			mm.set_instance_custom_data(i, customs[i])
 	var mat: Material
-	if unshaded:
-		# The panes: the instance colour is the lamp behind the glass and the shader gives each pane its inside (soviet_window.gdshader); the Low tier keeps the flat pane.
+	if is_window:
+		# The instance colour selects a lamp behind the PBR glass.
 		_window_mat = ShaderMaterial.new()
 		_window_mat.shader = _WINDOW
 		_set_detail()
 		mat = _window_mat
 	else:
-		# A faint cold self-glow so the blocks read as silhouettes against the sky; the shader weathers the panels (the tier of the graphics sets how much).
 		_facade_mat = ShaderMaterial.new()
 		_facade_mat.shader = _FACADE
 		var hue := Vector3.ONE.lerp(Vector3(glow.r, glow.g, glow.b) / maxf(glow.r, maxf(glow.g, glow.b)), _glow_hue(glow))
@@ -497,9 +495,9 @@ func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], t
 	mmi.name = node_name
 	mmi.multimesh = mm
 	mmi.material_override = mat
-	var cast_block := (not unshaded) and node_name == "Blocks"
+	var cast_block := (not is_window) and node_name == "Blocks"
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_block else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if not unshaded:
+	if not is_window:
 		var layer_mask: int = ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER | ShadowAndRestorationRig.MOON_RECEIVER_LAYER
 		if cast_block:
 			layer_mask |= ShadowAndRestorationRig.STREET_CASTER_LAYER
@@ -583,7 +581,7 @@ func _set_detail(key: String = "graphics_tier", _value: Variant = null) -> void:
 	if _window_mat != null:
 		_window_mat.set_shader_parameter("interior", 1.0)
 	if _halos != null:
-		_halos.visible = detail > 0.5
+		_HALOS.set_stage(_halos, _stage, detail)
 	if _frontage != null:
 		_frontage.set_detail(detail)
 	for node_name in ["FacadeTrim", "WindowSills", "FacadePipes", "WindowBoards", "WindowUnits", "Signs", "DeadGrass"]:
@@ -594,19 +592,21 @@ func _set_detail(key: String = "graphics_tier", _value: Variant = null) -> void:
 func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id == _district_id:
 		_apply_gain(stage)
-		if _windows != null:
-			_light_windows(stage)
 
 func _apply_gain(stage: int) -> void:
-	_facade_mat.set_shader_parameter("gain", FACADE_GAIN[clampi(stage, 0, FACADE_GAIN.size() - 1)])
+	_stage = stage if stage >= 0 and stage < FACADE_GAIN.size() else 0
+	_facade_mat.set_shader_parameter("gain", FACADE_GAIN[_stage])
+	if _windows != null:
+		_window_mat.set_shader_parameter("powered", 1.0 if _stage > 0 else 0.0)
+		_light_windows(_stage)
 	if _halos != null:
-		_HALOS.set_stage(_halos, stage)
+		_HALOS.set_stage(_halos, _stage, float(SettingsManager.get_setting("graphics_tier", 2)))
 	var signs := get_node_or_null("Signs") as MultiMeshInstance3D
 	if signs != null:
-		_SIGNS.set_stage(signs, stage)
+		_SIGNS.set_stage(signs, _stage)
 
 func _light_windows(stage: int) -> void:
-	var lit_share: float = STAGE_LIT[clampi(stage, 0, STAGE_LIT.size() - 1)]
+	var lit_share: float = STAGE_LIT[stage]
 	var mm := _windows.multimesh
 	for i in mm.instance_count:
 		var color := WIN_DARK

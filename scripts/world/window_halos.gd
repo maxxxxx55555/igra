@@ -3,12 +3,12 @@ extends RefCounted
 ## their power stage. The skyline owns the panes and sets each halo's colour to its pane's lamp (black for a dark pane, which adds nothing); it builds none at the Low tier, which has no panes.
 
 const _SHADER := preload("res://assets/shaders/window_halo.gdshader")
-## The quad is this many times the pane; its strength by power stage (DARK, PARTIAL, STREETS, FULL): a strength of 1 was a haze nobody could see from the street, a boosted 8 a bold ring, and 3 at FULL a soft warm one.
+## The quad is this many times the pane. It is never drawn without power.
 const SCALE: float = 2.2
 ## The render priority of both additive shaders of V1 (the halos and the lamp cones: scripts/world/lamp_details.gd): at the default they were sorted before something that the flashlight draws, and with it on a cone was a cream pyramid that
 ## hid what stood behind it and a halo a pale block (launches 9 to 12 of Session 28, V1B); sorted after every other transparent object they are what they were with it off.
 const RENDER_PRIORITY: int = 5
-const BY_STAGE: Array[float] = [0.8, 1.6, 2.4, 3.0]
+const BY_STAGE: Array[float] = [0.0, 0.9, 1.8, 2.6]
 
 static func build(parent: Node3D, panes: Array[Transform3D], pane_size: Vector2) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
@@ -27,11 +27,15 @@ static func build(parent: Node3D, panes: Array[Transform3D], pane_size: Vector2)
 	material.set_shader_parameter("scale", SCALE)
 	var halos := MultiMeshInstance3D.new()
 	halos.name = "WindowHalos"
+	halos.visible = false
 	halos.multimesh = mm
 	halos.material_override = material
 	halos.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(halos)
 	return halos
 
-static func set_stage(halos: MultiMeshInstance3D, stage: int) -> void:
-	(halos.material_override as ShaderMaterial).set_shader_parameter("strength", BY_STAGE[clampi(stage, 0, BY_STAGE.size() - 1)])
+static func set_stage(halos: MultiMeshInstance3D, stage: int, detail: float) -> void:
+	if stage < 0 or stage >= BY_STAGE.size():
+		stage = 0
+	(halos.material_override as ShaderMaterial).set_shader_parameter("strength", BY_STAGE[stage])
+	halos.visible = stage > 0 and detail > 0.5

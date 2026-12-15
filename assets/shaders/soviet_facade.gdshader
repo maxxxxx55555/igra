@@ -2,7 +2,7 @@
 shader_type spatial;
 
 uniform vec3 glow = vec3(1.0);
-uniform float gain : hint_range(0.0, 3.0) = 0.4;
+uniform float gain : hint_range(0.0, 3.0) = 0.0;
 uniform float detail : hint_range(0.0, 2.0) = 2.0;
 uniform sampler2D facade_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D facade_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
@@ -99,13 +99,13 @@ void fragment() {
 	base *= 1.0 - 0.3276 * ground_damp;
 
 	ALBEDO = min(base * keep, vec3(0.36));
-	// Skyline's gain is .06/.14/.24/.36. No self-lit blue silhouette in
-	// DARK; keep the powered bounce low and warm, under the windows.
+	// Absorbed street bounce stays below the windows, even at FULL.
 	EMISSION = vec3(0.0);
-	if (gain > 0.08) {
-		float spill = (1.0 - smoothstep(1.0, 5.5, y)) * contact;
-		float energy = min(gain - 0.08, 0.30) * spill * keep;
-		EMISSION = vec3(0.315, 0.192, 0.061) * energy * (0.78 + 0.44 * pore);
+	if (gain > 0.0) {
+		float lamp = min(gain, 0.30) * (1.0 - smoothstep(1.0, 5.5, y)) * contact;
+		float lift = 0.78 + 0.44 * pore;
+		vec3 sodium_lift = vec3(0.315, 0.192, 0.061) * glow;
+		EMISSION = sodium_lift * keep * lift * lamp;
 	}
 	NORMAL_MAP = vec3(0.5, 0.5, 1.0);
 	NORMAL_MAP_DEPTH = 0.63 * relief;
