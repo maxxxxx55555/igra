@@ -172,7 +172,7 @@ func _apply_airlight(k: float) -> void:
 		return
 	_current_fog = _current_fog.lerp(_target_fog, k)
 	var lit := smoothstep(0.008, 0.30, _env.fog_light_energy)
-	var scale := lerpf(0.19, 0.43, lit)
+	var scale := lerpf(0.10, 0.43, lit)
 	var fog := Color(_current_fog.r * scale, _current_fog.g * scale, _current_fog.b * scale)
 	if not _env.fog_light_color.is_equal_approx(fog):
 		_env.fog_light_color = fog

@@ -2,22 +2,22 @@ extends Node
 
 # Meter the dome separately from geometry: a visible lunar disc is not
 # diffuse skylight. The beam, not a blanket exposure lift, reveals detail.
-@export var ambient_energy_default: float = 0.006
-@export var moon_energy_default: float = 0.004
+@export var ambient_energy_default: float = 0.015
+@export var moon_energy_default: float = 0.045
 @export var moon_rotation_deg: Vector3 = Vector3(-32.0, -160.0, 0.0)
 @export var fog_density: float = 0.012
 @export var glow_intensity: float = 0.08
 
 ## The samples of the 3D by tier (Low, Medium, High, Ultra): off, 2x, 2x, 4x. The 4x cost 5.5 to 9 ms of the 19 ms GPU frame of the High tier on the dev iGPU (docs/PERF_PASS.md, Session 23).
 const MSAA_BY_TIER: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
-const AMBIENT_DARK: float = 0.006
-const AMBIENT_COLOR_DARK: Color = Color(0.0431, 0.0706, 0.1255)
+const AMBIENT_DARK: float = 0.015
+const AMBIENT_COLOR_DARK: Color = Color(0.06, 0.08, 0.10)
 const AMBIENT_COLOR_LIT: Color = Color(0.25, 0.33, 0.37)  # stage-2 slate-teal lift
 const AMBIENT_COLOR_FULL: Color = Color(0.26, 0.34, 0.38)
-const MOON_DARK: float = 0.004
-const MOON_LIT: float = 0.25
-const MOON_FULL: float = 0.55
-const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.022, 0.09, 0.14]
+const MOON_DARK: float = 0.045
+const MOON_LIT: float = 0.18
+const MOON_FULL: float = 0.42
+const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.025, 0.06, 0.12]
 const FOG_LIGHT_BY_STAGE: Array[float] = [0.008, 0.024, 0.30, 0.32]
 ## Only FULL pays for a directional shadow pass.
 const MOON_SHADOW_MIN: float = 0.30
@@ -186,10 +186,10 @@ func apply_for_stage(stage: int) -> void:
 	var ambient_color: Color
 	var moon_energy: float
 	var glow_energy: float
-	match stage:
+	match _lighting_stage:
 		0, 1:
 			ambient_color = AMBIENT_COLOR_DARK
-			moon_energy = MOON_DARK if _lighting_stage == DistrictData.Stage.DARK else 0.018
+			moon_energy = MOON_DARK if _lighting_stage == DistrictData.Stage.DARK else 0.07
 			glow_energy = GLOW_DARK
 		2:
 			ambient_color = AMBIENT_COLOR_LIT

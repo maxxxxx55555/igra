@@ -79,6 +79,8 @@ var _pool_mat: ShaderMaterial = null
 var _fog_mat: ShaderMaterial = null
 var _fog_plane: PlaneMesh
 var _applied_tier := -1
+var _rest_glow: StandardMaterial3D
+var _rest_powered := false
 var _inner: float = 3.5
 var _grid: float = 16.0
 var _walk: float = 4.25
@@ -261,7 +263,7 @@ func _apply_graphics_tier(tier: int) -> void:
 		for sub: String in ["RestBloom", "RestPool"]:
 			var sn := lantern.get_node_or_null(sub) as GeometryInstance3D
 			if sn != null:
-				sn.visible = high
+				sn.visible = high and _rest_powered
 				sn.visibility_range_end = 24.0 if tier <= 2 else 0.0
 				sn.visibility_range_end_margin = 1.0 if tier <= 2 else 0.0
 	var urban := get_node_or_null("UrbanSetDressing")
@@ -564,6 +566,13 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 
 ## The landmark, the pools of the lamps and the ground fog follow the power of the district.
 func _apply_stage(stage: int) -> void:
+	_rest_powered = stage > 0
+	if _rest_glow != null:
+		_rest_glow.emission_energy_multiplier = 2.5 if _rest_powered else 0.0
+		var lantern := get_node("RestLantern")
+		(lantern.get_node("RestLight") as OmniLight3D).light_energy = LAMP_ENERGY if _rest_powered else 0.0
+		for sub: String in ["RestBloom", "RestPool"]:
+			(lantern.get_node(sub) as Node3D).visible = _rest_powered and _applied_tier >= 2
 	if is_instance_valid(_landmark):
 		_LANDMARK.apply_stage(_landmark, stage)
 	if _fog_mat != null:
@@ -574,7 +583,7 @@ func _apply_stage(stage: int) -> void:
 	if pools != null:
 		pools.visible = pool > 0.0  # a blended quad of opacity 0 still costs its fill
 
-## A bench under a lantern near the power switch, lit in every stage: the place where the Keeper stops to restore a district.
+## A bench under a lantern near the power switch, lit after the first repair: the place where the Keeper stops to restore a district.
 const _Parts := preload("res://scripts/art/part_mesh.gd")
 
 func _add_rest_spot() -> void:
@@ -609,29 +618,41 @@ func _add_rest_spot() -> void:
 		_Parts.part(&"cyl", Vector3(0.08, 0.20, 0.13), Vector3(0, 0.18, 0)),
 		_Parts.part(&"cyl", Vector3(0.05, 1.9, 0.075), Vector3(0, 1.23, 0)),
 		_Parts.part(&"cyl", Vector3(0.18, 0.08, 0.08), Vector3(0, 2.16, 0)),
-		_Parts.part(&"cyl", Vector3(0.09, 0.12, 0.255), Vector3(0, 2.56, 0)),
 		_Parts.part(&"cyl", Vector3(0.065, 0.06, 0.085), Vector3(0, 2.65, 0)),
 	]
-	for i in 6:
-		var rib := Vector3(0.145, 2.35, 0).rotated(Vector3.UP, i * TAU / 6.0)
+	for i in 8:
+		var rib := Vector3(0.145, 2.35, 0).rotated(Vector3.UP, i * TAU / 8.0)
 		iron.append(_Parts.part(&"box", Vector3(0.018, 0.31, 0.018), rib))
 	pole.mesh = _Parts.build(iron)
 	pole.material_override = _plain(Color(0.165, 0.200, 0.251), 0.55, 0.6, false, "rusted_metal")
 	pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lantern.add_child(pole)
+	var hood := MeshInstance3D.new()
+	hood.name = "IronHood"
+	var cap := CylinderMesh.new()
+	cap.top_radius = 0.09
+	cap.bottom_radius = 0.255
+	cap.height = 0.12
+	cap.radial_segments = 8
+	hood.mesh = cap
+	hood.position.y = 2.56
+	hood.material_override = pole.material_override
+	hood.cast_shadow = pole.cast_shadow
+	lantern.add_child(hood)
 	var bulb := MeshInstance3D.new()
 	var lens := CylinderMesh.new()
 	lens.top_radius = 0.13
 	lens.bottom_radius = 0.11
 	lens.height = 0.30
-	lens.radial_segments = 10
+	lens.radial_segments = 8
 	lens.rings = 1
 	bulb.mesh = lens
 	var glow := StandardMaterial3D.new()
-	glow.albedo_color = BRASS
+	glow.albedo_color = Color(0.18, 0.16, 0.13)
 	glow.emission_enabled = true
 	glow.emission = BRASS
-	glow.emission_energy_multiplier = 2.5
+	glow.emission_energy_multiplier = 0.0
+	_rest_glow = glow
 	bulb.material_override = glow
 	bulb.position = Vector3(0.0, 2.35, 0.0)
 	bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -660,7 +681,7 @@ func _add_rest_spot() -> void:
 	var lamp := OmniLight3D.new()
 	lamp.name = "RestLight"
 	lamp.light_color = SODIUM
-	lamp.light_energy = LAMP_ENERGY
+	lamp.light_energy = 0.0
 	lamp.omni_range = LAMP_RANGE_M
 	lamp.shadow_enabled = false
 	lamp.position = bulb.position
@@ -705,6 +726,7 @@ func _compact_static_dressing() -> void:
 	var lantern := get_node_or_null("RestLantern")
 	if lantern != null:
 		base_nodes.append(lantern.get_node("IronHousing"))
+		base_nodes.append(lantern.get_node("IronHood"))
 	var base_parent: Node = urban if urban != null else self
 	_merge_dressing_bucket(base_nodes, base_parent, "DressingMerged_Base")
 	_merge_dressing_bucket(high_nodes, self, "DressingMerged_High")

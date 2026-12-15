@@ -59,9 +59,11 @@ static func apply_restoration_stage(stage_0_to_3: int, streetlamps: Array, world
 	if world_env != null and world_env.environment != null:
 		var env: Environment = world_env.environment
 		env.background_color = Color("#05070c")
-		env.ambient_light_color = Color("#0b111a")
-		env.ambient_light_energy = [0.045, 0.052, 0.078, 0.115][s]
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_sky_contribution = 0.0
+		env.ambient_light_color = Color(0.06, 0.08, 0.10)
+		env.ambient_light_energy = [0.015, 0.025, 0.06, 0.12][s]
 		env.fog_light_color = Color("#0a1018")
-		env.fog_light_energy = [0.95, 1.05, 1.20, 1.38][s]
+		env.fog_light_energy = [0.008, 0.024, 0.30, 0.32][s]
 		env.fog_density = [0.017, 0.017, 0.016, 0.015][s]
 	return lit_fraction * 100.0

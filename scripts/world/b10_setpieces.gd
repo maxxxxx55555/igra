@@ -4,10 +4,7 @@ extends Node3D
 ## navigation, no interactable): the residential playground (yard swing,
 ## sandbox, chalk sun), the park Keeper's shed (work bench, brass work lamp,
 ## shortwave radio, papers) and the industrial Workshop B bench under its
-## impossible overhead lamp. The two prop lamps burn in every stage like the
-## RestLantern: the Keeper's lamp is his own, and Workshop B's burned at 23:15
-## with no feeder (industrial_note_02). Their throw is 3-8 m, so they light a
-## bench, not the district's architecture.
+## overhead lamp. Both work lights follow their district's power.
 
 const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const _PICKUP := preload("res://scripts/art/pickup_meshes.gd")
@@ -16,6 +13,13 @@ const SODIUM := Color("#ffb36a")
 const CHALK := Color(0.72, 0.72, 0.68)
 const GROUND_Y: float = 0.06
 const ALBEDO_SET_MEAN: float = 0.38
+
+var _district_id: StringName
+var _lamp: Light3D
+var _lamp_energy: float
+var _bulb_mat: StandardMaterial3D
+var _bulb_energy: float
+var _lens_mat: StandardMaterial3D
 
 func build(district_id: StringName, clear: Array[Vector2], grid: float) -> void:
 	var limit: float = grid * 1.5 + 8.0 - 0.5
@@ -34,6 +38,24 @@ func build(district_id: StringName, clear: Array[Vector2], grid: float) -> void:
 				_workshop_b(at)
 		_:
 			_street_story(district_id, clear, limit)
+	if _lamp != null:
+		_district_id = district_id
+		_on_stage_changed(district_id, PowerGrid.get_stage(district_id))
+		if not EventBus.district_stage_changed.is_connected(_on_stage_changed):
+			EventBus.district_stage_changed.connect(_on_stage_changed)
+
+func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.district_stage_changed.is_connected(_on_stage_changed):
+		EventBus.district_stage_changed.disconnect(_on_stage_changed)
+
+func _on_stage_changed(id: StringName, stage: int) -> void:
+	if id != _district_id:
+		return
+	var powered := stage > 0
+	_lamp.light_energy = _lamp_energy if powered else 0.0
+	_bulb_mat.emission_energy_multiplier = _bulb_energy if powered else 0.0
+	if _lens_mat != null:
+		_lens_mat.emission_energy_multiplier = 1.4 if powered else 0.0
 
 ## The first bounded footprint at least 1.8 m from every clear point.
 func _spot(base: Vector3, clear: Array[Vector2], footprint: Rect2, limit: float) -> Vector3:
@@ -121,10 +143,12 @@ func _bulb(parent: Node3D, at: Vector3, glow: Color, energy: float) -> MeshInsta
 	m.rings = 1
 	mi.mesh = m
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = glow
+	mat.albedo_color = Color(0.18, 0.16, 0.13)
 	mat.emission_enabled = true
 	mat.emission = glow
-	mat.emission_energy_multiplier = energy
+	mat.emission_energy_multiplier = 0.0
+	_bulb_mat = mat
+	_bulb_energy = energy
 	mi.material_override = mat
 	mi.position = at
 	parent.add_child(mi)
@@ -219,7 +243,9 @@ func _keeper_shed(at: Vector3) -> void:
 	var light := OmniLight3D.new()
 	light.name = "WorkLampLight"
 	light.light_color = BRASS
-	light.light_energy = 1.6
+	light.light_energy = 0.0
+	_lamp = light
+	_lamp_energy = 1.6
 	light.omni_range = 3.2
 	light.position = Vector3(0.0, 0.30, 0.0)
 	lamp.add_child(light)
@@ -290,10 +316,11 @@ func _workshop_b(at: Vector3) -> void:
 	disc.radial_segments = 16
 	lens.mesh = disc
 	var lens_mat := StandardMaterial3D.new()
-	lens_mat.albedo_color = SODIUM
+	lens_mat.albedo_color = Color(0.18, 0.16, 0.13)
 	lens_mat.emission_enabled = true
 	lens_mat.emission = SODIUM
-	lens_mat.emission_energy_multiplier = 1.4
+	lens_mat.emission_energy_multiplier = 0.0
+	_lens_mat = lens_mat
 	lens_mat.roughness = 0.4
 	lens.material_override = lens_mat
 	lens.position = Vector3(0.0, GROUND_Y + 3.22, 0.0)
@@ -303,7 +330,9 @@ func _workshop_b(at: Vector3) -> void:
 	var spot := SpotLight3D.new()
 	spot.name = "BenchLight"
 	spot.light_color = SODIUM
-	spot.light_energy = 4.0
+	spot.light_energy = 0.0
+	_lamp = spot
+	_lamp_energy = 4.0
 	spot.spot_range = 8.0
 	spot.spot_angle = 55.0
 	spot.spot_angle_attenuation = 1.2

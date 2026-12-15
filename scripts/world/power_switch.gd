@@ -219,10 +219,10 @@ func _refresh_visual() -> void:
 	var stage: int = clampi(_stage(), 0, 3)
 	_panel.mesh = _stage_mesh(stage)
 	# Свет щита растёт вместе со стадией — видимая награда за ремонт.
-	var energy: float = [0.0, 0.6, 1.5, 2.6][clampi(stage, 0, 3)]
+	var energy: float = [0.0, 0.6, 1.5, 2.6][stage]
 	_light.light_energy = energy
 	if _glow != null:
-		_glow.emission_energy_multiplier = maxf(0.2, energy)
+		_glow.emission_energy_multiplier = energy
 
 ## Interactor скрывает подсказку у полностью восстановленного щита.
 func can_interact() -> bool:

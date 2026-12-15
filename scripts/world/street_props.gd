@@ -546,10 +546,7 @@ func _spawn_pole_pair_legacy(center: Vector3, road: Dictionary) -> void:
 		var l := MeshInstance3D.new()
 		l.mesh = _lamp
 		var lm := StandardMaterial3D.new()
-		lm.albedo_color = Color(1.0, 0.92, 0.75)
-		lm.emission_enabled = true
-		lm.emission = Color("#d4a94e")
-		lm.emission_energy_multiplier = 2.0
+		lm.albedo_color = Color(0.18, 0.19, 0.20)
 		l.material_override = lm
 		l.position = p.position + _LAMP_HEAD_OFFSET
 		add_child(l)
