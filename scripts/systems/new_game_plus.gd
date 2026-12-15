@@ -3,7 +3,7 @@ extends Node
 const _SaveStore := preload("res://scripts/core/save_system.gd")
 
 signal ng_plus_activated(new_level: int)
-signal difficulty_scaled(multiplier: float)
+signal difficulty_scaled(multiplier: Dictionary)
 ## Выбран модификатор NG+ (content/ngp_modifiers.json).
 signal modifier_selected(modifier_id: String)
 
@@ -137,9 +137,9 @@ func activate_ng_plus() -> bool:
 		_banked_runs.pop_front()
 	_current_ng_plus += 1
 	_is_ng_plus_active = true
+	_save_save()
 	ng_plus_activated.emit(_current_ng_plus)
 	difficulty_scaled.emit(get_difficulty_multiplier())
-	_save_save()
 	return true
 
 func get_difficulty_multiplier() -> Dictionary:
@@ -227,8 +227,8 @@ func _load_save() -> void:
 	# with an absurd level had nothing clamping it back down - every
 	# get_*_multiplier() below scales off this value, so an unclamped level
 	# well past MAX_NG_PLUS turns into runaway enemy HP/damage scaling.
-	_current_ng_plus = clampi(int(data.get("ng_plus", 0)), 0, MAX_NG_PLUS)
-	_is_ng_plus_active = data.get("active", false)
+	_current_ng_plus = ProgressTracker.bounded_count(data.get("ng_plus"), MAX_NG_PLUS)
+	_is_ng_plus_active = _current_ng_plus > 0 and data.get("active") is bool and data.active
 	# BREAK_REPORT B5: a hand-edited modifiers array bypassed can_select()
 	# entirely - a forged file could list more modifiers than levels
 	# unlocked, or two mutually-exclusive ones together. Re-validate through
@@ -236,9 +236,12 @@ func _load_save() -> void:
 	# the ids already accepted (matches how select_modifier() builds the
 	# list normally - exclusivity/count checks are meaningless against an
 	# empty-then-growing list if seeded with the whole forged array at once).
-	var loaded: Array = data.get("modifiers", [])
+	var raw: Variant = data.get("modifiers")
+	var loaded: Array = raw if raw is Array else []
 	_active_modifiers.clear()
 	for id in loaded:
+		if not id is String:
+			continue
 		var sid := String(id)
 		if can_select(sid):
 			_active_modifiers.append(sid)

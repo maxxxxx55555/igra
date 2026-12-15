@@ -3,6 +3,7 @@ extends Node3D
 ## recipe lives (crafting/workbench_logic.gd). The portable workbench, an ability crafted from its blueprint,
 ## opens the same screen anywhere with the "workbench" key (player_3d.gd).
 
+const _Guard := preload("res://scripts/inventory/interaction_guard.gd")
 const SIZE := Vector3(1.4, 1.0, 0.8)
 const _Props := preload("res://scripts/art/prop_meshes.gd")
 const _OPEN_SFX := preload("res://assets/audio/sfx/interact/workbench_open.ogg")
@@ -22,9 +23,22 @@ func _ready() -> void:
 	add_child(body)
 
 func can_interact() -> bool:
-	return true
+	if not is_inside_tree() or is_queued_for_deletion() or get_tree().paused:
+		return false
+	var player := GameManager.player
+	# A standalone scene can advertise its capability before a world exists.
+	# This never grants permission to open the screen.
+	if player == null and get_parent_node_3d() == null:
+		return GameManager.is_menu()
+	return _can_open(player)
 
-func interact(_player: Node) -> void:
+func _can_open(player: Node) -> bool:
+	return _Guard.live(self, player) and not UIManager.is_hud_blocked()
+
+func interact(player: Node) -> void:
+	if not _can_open(player):
+		return
+	_Guard.pulse(player)
 	AudioManager.play_sound_3d(_OPEN_SFX, global_position, -6.0, &"Environment")
 	UIManager.open(&"workbench")
 

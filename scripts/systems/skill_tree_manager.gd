@@ -191,8 +191,14 @@ func _guard_points() -> void:
 	SecurityVault.set_guarded_int(&"skill_points", _skill_points)
 	SecurityVault.save_game()
 
-func add_skill_points(amount: int) -> void:
-	_skill_points += amount
+func add_skill_points(amount: Variant) -> void:
+	if not (amount is int or amount is float) or not is_finite(float(amount)):
+		return
+	# Signed adjustments are used for refunds and reversals; never underflow.
+	var next := clampi(_skill_points + int(clampf(float(amount), -9999.0, 9999.0)), 0, 9999)
+	if next == _skill_points:
+		return
+	_skill_points = next
 	_guard_points()
 	EventBus.settings_changed.emit("skill_points", _skill_points)
 
@@ -312,7 +318,7 @@ func reset() -> void:
 
 func save_data() -> Dictionary:
 	return {
-		"unlocked_skills": _unlocked_skills,
+		"unlocked_skills": _unlocked_skills.duplicate(),
 		"skill_points": _skill_points
 	}
 
@@ -331,11 +337,13 @@ func load_data(data: Dictionary) -> void:
 	# already uses, and drop ids that aren't in SKILL_TREES at all.
 	_unlocked_skills = {}
 	for skill_id in raw:
-		var lvl: int = int(raw[skill_id]) if (raw[skill_id] is int or raw[skill_id] is float) else 0
+		if not (skill_id is String or skill_id is StringName):
+			continue
 		var cap := _max_level_for(StringName(skill_id))
-		if cap > 0 and lvl > 0:
-			_unlocked_skills[skill_id] = clampi(lvl, 0, cap)
-	_skill_points = clampi(int(data.get("skill_points", 0)), 0, 9999)
+		var lvl := ProgressTracker.bounded_count(raw[skill_id], cap)
+		if lvl > 0:
+			_unlocked_skills[skill_id] = lvl
+	_skill_points = ProgressTracker.bounded_count(data.get("skill_points"), 9999)
 	_guard_points()
 	# Effects are NOT reapplied here - this runs before the player node
 	# exists (see reapply_all_effects()'s comment). player_3d.gd calls

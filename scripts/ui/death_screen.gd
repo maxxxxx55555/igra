@@ -65,7 +65,7 @@ func _build() -> void:
 	_apply_localization()
 
 func _capture_summary() -> void:
-	_summary = {"killer": ProgressTracker.last_hit_by, "seconds": int(GameManager.play_time),
+	_summary = {"killer": ProgressTracker.last_hit_by, "seconds": ProgressTracker.bounded_count(GameManager.play_time, 2147483647),
 		"districts": int(ProgressTracker.get_stats()["districts"]), "total": PowerGrid.all_districts().size(),
 		"docs": ProgressTracker.count_docs()}
 

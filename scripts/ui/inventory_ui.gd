@@ -30,7 +30,7 @@ const WEAPONS: Array[StringName] = [&"pistol", &"rifle", &"shotgun"]
 const QUICK_TARGET := Vector2(56.0, 56.0)
 const QUICK_ICON: float = 36.0
 const QUICK_KEY_POS := Vector2(4.0, 0.0)
-const HINT_INK := Color("#8fa1a8")
+const HINT_INK := ThemeProvider.COLOR_TEXT
 
 var _selected: int = -1
 var _filter: int = -1
@@ -40,6 +40,7 @@ var _title: Label
 var _load: Label
 var _equip_title: Label
 var _equip_rows: VBoxContainer
+var _scroll: ScrollContainer
 var _grid: GridContainer
 var _note: Label
 var _preview: TextureRect
@@ -55,11 +56,13 @@ var _sort_buttons: Array[Button] = []
 var _filter_buttons: Array[Button] = []
 var _quick_targets: Array[Button] = []
 
+var _reopen_pending: bool = false
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = CraftThemeBridge.build()
 	var dim := ColorRect.new()
-	dim.color = UnslopThemeStyler.COAL
+	dim.color = ThemeProvider.COLOR_BG_DARK
 	add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_stage = Control.new()
@@ -68,50 +71,95 @@ func _ready() -> void:
 	var frame := _put(_panel(KIT.box(Color(KIT.BG, 0.96), KIT.EDGE, 1, 2)), Rect2(24, 24, 1232, 672))
 	_title = _put(KIT.label("", 28, KIT.TEXT, true), Rect2(60, 52, 360, 40)) as Label
 	UnslopThemeStyler.UIWindowFrame.apply(frame, _title)
-	_load = _put(KIT.label("", 18, KIT.TEXT_DIM), Rect2(560, 58, 548, 30)) as Label
+	_load = _put(KIT.label("", 18, KIT.TEXT_DIM), Rect2(560, 58, 536, 30)) as Label
 	_load.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_close = _put(_action("", true, "", func() -> void: UIManager.close(&"inventory")), Rect2(1112, 44, 112, 48)) as Button
+	_close = _put(_action("", true, "", UIManager.close.bind(&"inventory")), Rect2(1112, 44, 112, 48)) as Button
 	_build_equipment()
 	_build_items()
 	_build_inspector()
 	_build_footer()
+	_wire()
+
+func _enter_tree() -> void:
+	if is_instance_valid(_stage):
+		_wire()
+
+func _wire() -> void:
 	resized.connect(_fit)
+	visibility_changed.connect(_on_visibility)
+	EventBus.ui_screen_opened.connect(_on_opened)
+	EventBus.ui_screen_closed.connect(_on_closed)
+	EventBus.inventory_changed.connect(_refresh)
+	EventBus.settings_changed.connect(_on_settings_changed)
+	EventBus.ammo_changed.connect(_on_ammo_changed)
+	LocalizationManager.language_changed.connect(_on_language_changed)
+	InventoryManager.restored.connect(_reset_selection)
+	EventBus.game_started.connect(_on_visibility)
 	_fit()
-	if not EventBus.inventory_changed.is_connected(_refresh):
-		EventBus.inventory_changed.connect(_refresh)
-	if not EventBus.settings_changed.is_connected(_on_settings_changed):
-		EventBus.settings_changed.connect(_on_settings_changed)
-	if not EventBus.ammo_changed.is_connected(_on_ammo_changed):
-		EventBus.ammo_changed.connect(_on_ammo_changed)
-	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
-		LocalizationManager.language_changed.connect(_on_language_changed)
-	visibility_changed.connect(func() -> void:
-		if visible:
-			_refresh())
-	_refresh()
+	_on_visibility()
 
 func _exit_tree() -> void:
-	if EventBus != null and EventBus.inventory_changed.is_connected(_refresh):
-		EventBus.inventory_changed.disconnect(_refresh)
-	if EventBus != null and EventBus.settings_changed.is_connected(_on_settings_changed):
-		EventBus.settings_changed.disconnect(_on_settings_changed)
-	if EventBus != null and EventBus.ammo_changed.is_connected(_on_ammo_changed):
-		EventBus.ammo_changed.disconnect(_on_ammo_changed)
-	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
-		LocalizationManager.language_changed.disconnect(_on_language_changed)
+	if not resized.is_connected(_fit):
+		return
+	resized.disconnect(_fit)
+	visibility_changed.disconnect(_on_visibility)
+	EventBus.ui_screen_opened.disconnect(_on_opened)
+	EventBus.ui_screen_closed.disconnect(_on_closed)
+	EventBus.inventory_changed.disconnect(_refresh)
+	EventBus.settings_changed.disconnect(_on_settings_changed)
+	EventBus.ammo_changed.disconnect(_on_ammo_changed)
+	LocalizationManager.language_changed.disconnect(_on_language_changed)
+	InventoryManager.restored.disconnect(_reset_selection)
+	EventBus.game_started.disconnect(_on_visibility)
+	_reset_selection()
+
+func _reset_selection() -> void:
+	_selected = -1
+	_filter = -1
+	_drop_armed = false
+	_scroll.scroll_vertical = 0
+
+# UIManager can cancel a fading close without changing visible at all.
+func _on_closed(id: String) -> void:
+	if id == "inventory":
+		_reopen_pending = has_meta(&"fade_out")
+		_reset_selection()
+
+func _on_opened(id: String) -> void:
+	if id == "inventory" and _reopen_pending:
+		_on_visibility()
+
+func _on_visibility() -> void:
+	_reopen_pending = false
+	if not is_inside_tree():
+		return
+	_reset_selection()
+	if is_visible_in_tree() and not has_meta(&"fade_out"):
+		_refresh()
+		_focus_selected()
 
 func _on_settings_changed(key: String, _value: Variant) -> void:
-	if key == QUICK_SLOTS.KEY:
+	if key == QUICK_SLOTS.KEY and is_visible_in_tree():
 		_refresh_quick_strip()
 
 func _on_ammo_changed(_current: int, _reserve: int) -> void:
-	_refresh()
+	if is_visible_in_tree():
+		_refresh_status()
 
 func _on_language_changed(_language: String) -> void:
 	_refresh()
 
+# Tab normally advances focus before UIManager's unhandled-input pass.
+# Honour the inventory binding first, but only for the foreground pack.
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or not event is InputEventKey or not event.is_action_pressed(&"inventory_toggle"):
+		return
+	if GameManager.is_playing() and UIManager._topmost_closable() == &"inventory":
+		get_viewport().set_input_as_handled()
+		UIManager.close(&"inventory")
+
 func _unhandled_key_input(event: InputEvent) -> void:
-	if visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_DELETE:
+	if is_visible_in_tree() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_DELETE:
 		_on_drop()
 		get_viewport().set_input_as_handled()
 
@@ -141,7 +189,7 @@ func _bar(color: Color) -> ColorRect:
 
 func _draw_schematic(plate: Control) -> void:
 	var center := plate.size.x * 0.5
-	var ink := UnslopThemeStyler.AMBER.darkened(0.22)
+	var ink := ThemeProvider.COLOR_AMBER_DIM
 	plate.draw_arc(Vector2(center, 16), 10, 0, TAU, 24, ink, 1.5, true)
 	for side: float in [-1.0, 1.0]:
 		var edge := PackedVector2Array()
@@ -191,13 +239,14 @@ func _build_items() -> void:
 		tab.add_theme_font_size_override("font_size", 14)
 		sorts.add_child(tab)
 		_sort_buttons.append(tab)
-	var scroll := _put(ScrollContainer.new(), Rect2(393, 252, 456, 304)) as ScrollContainer
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll = _put(ScrollContainer.new(), Rect2(393, 252, 456, 304)) as ScrollContainer
+	_scroll.follow_focus = true
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_grid = GridContainer.new()
 	_grid.columns = COLUMNS
 	_grid.add_theme_constant_override("h_separation", GAP)
 	_grid.add_theme_constant_override("v_separation", GAP)
-	scroll.add_child(_grid)
+	_scroll.add_child(_grid)
 	_note = _put(KIT.label("", 16, KIT.TEXT_DIM), Rect2(405, 360, 432, 40)) as Label
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -223,7 +272,8 @@ func _build_footer() -> void:
 		var target: Button = QUICK_CELL.new()
 		target.name = "QuickSlot%d" % i
 		target.slot = i
-		target.focus_mode = Control.FOCUS_NONE
+		target.gui_input.connect(_bind_selected.bind(i))
+		target.focus_mode = Control.FOCUS_ALL
 		target.custom_minimum_size = QUICK_TARGET
 		KIT.style_button(target, &"slot")
 		var key := KIT.label(str(i + 1), 14, KIT.AMBER, true)
@@ -248,7 +298,7 @@ func _build_footer() -> void:
 
 func _tab(handler: Callable) -> Button:
 	var tab := Button.new()
-	tab.focus_mode = Control.FOCUS_NONE
+	tab.focus_mode = Control.FOCUS_ALL
 	tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tab.custom_minimum_size.y = 48.0
 	tab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -263,7 +313,7 @@ func _action(text: String, enabled: bool, reason: String, handler: Callable, kin
 	button.custom_minimum_size.y = 48.0
 	button.disabled = not enabled
 	button.tooltip_text = "" if enabled else reason
-	button.focus_mode = Control.FOCUS_NONE
+	button.focus_mode = Control.FOCUS_ALL
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.add_theme_font_size_override("font_size", 18)
 	button.pressed.connect(handler)
@@ -272,12 +322,13 @@ func _action(text: String, enabled: bool, reason: String, handler: Callable, kin
 
 func _on_sort(index: int) -> void:
 	CraftThemeBridge.follow_tab(_sort_buttons[index])
-	InventoryManager.sort_slots(SORT_MODES[index])
 	_selected = -1
-	_refresh()
+	_scroll.scroll_vertical = 0
+	InventoryManager.sort_slots(SORT_MODES[index])
 
 func _on_filter(index: int) -> void:
 	_filter = index - 1
+	_scroll.scroll_vertical = 0
 	_selected = -1
 	_refresh()
 
@@ -289,7 +340,23 @@ func _shown(index: int) -> bool:
 	var data := ItemDatabase.get_item(slot["item_id"]) if slot != null else null
 	return data != null and (_filter < 0 or int(data.rarity) == _filter)
 
+func _clear(parent: Node) -> void:
+	for child in parent.get_children():
+		parent.remove_child(child)
+		child.queue_free()
+
+func _focus_selected() -> void:
+	for cell in _grid.get_children():
+		if cell is Button and cell.get_meta(&"pack_index", -1) == _selected:
+			cell.grab_focus()
+			return
+	_filter_buttons[_filter + 1].grab_focus()
+
 func _refresh() -> void:
+	if not is_visible_in_tree() or has_meta(&"fade_out"):
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	var restore_focus := focus != null and (_grid.is_ancestor_of(focus) or _actions.is_ancestor_of(focus) or _equip_rows.is_ancestor_of(focus))
 	_drop_armed = false
 	_title.text = LocalizationManager.t("inventory")
 	_close.text = LocalizationManager.t("ui_close")
@@ -321,8 +388,7 @@ func _refresh() -> void:
 	CraftThemeBridge.follow_tab(_filter_buttons[_filter + 1])
 	for tab in _sort_buttons:
 		KIT.fit(tab, 118.0, 14, 12)
-	for cell in _grid.get_children():
-		cell.queue_free()
+	_clear(_grid)
 	var first := -1
 	var shown := 0
 	for index in InventoryManager.slots.size():
@@ -338,10 +404,25 @@ func _refresh() -> void:
 	_note.text = LocalizationManager.t("INV_FILTER_EMPTY") if shown == 0 and _filter >= 0 else ""
 	if not _shown(_selected):
 		_selected = first
-	_refresh_detail()
+	_mark_selection()
 	_refresh_equipment()
 	_refresh_quick_strip()
 	_refresh_status()
+	if restore_focus:
+		_focus_selected()
+
+func _select(index: int) -> void:
+	if not is_visible_in_tree() or not _shown(index):
+		return
+	_selected = index
+	_drop_armed = false
+	_mark_selection()
+
+func _mark_selection() -> void:
+	for cell in _grid.get_children():
+		if cell is Button:
+			KIT.style_button(cell, &"slot", cell.get_meta(&"pack_index") == _selected)
+	_refresh_detail()
 
 func _used_slots() -> int:
 	var used := 0
@@ -359,26 +440,24 @@ func _empty_cell() -> Panel:
 func _cell(index: int, data: ItemData, count: int) -> Button:
 	var button: Button = QUICK_CELL.new()
 	button.item_id = data.id
-	button.focus_mode = Control.FOCUS_NONE
+	button.focus_mode = Control.FOCUS_ALL
 	button.custom_minimum_size = SLOT
 	button.icon = data.icon
 	button.expand_icon = true
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	button.tooltip_text = _item_name(data)
-	KIT.style_button(button, &"slot", index == _selected)
+	button.set_meta(&"pack_index", index)
 	if count > 1:
 		var quantity := KIT.label("x%d" % count, 18, KIT.TEXT, true)
-		quantity.position = Vector2(SLOT.x - 50.0, SLOT.y - 28.0)
-		quantity.size = Vector2(42.0, 24.0)
+		quantity.position = Vector2(8.0, SLOT.y - 28.0)
+		quantity.size = Vector2(SLOT.x - 16.0, 24.0)
 		quantity.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		quantity.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		quantity.add_theme_color_override("font_outline_color", KIT.BG)
 		quantity.add_theme_constant_override("outline_size", 5)
 		button.add_child(quantity)
-	button.pressed.connect(func() -> void:
-		_selected = index
-		_refresh())
+	button.pressed.connect(_select.bind(index))
 	return button
 
 func _line(text: String, font_size: int, color: Color = KIT.TEXT) -> Label:
@@ -387,10 +466,8 @@ func _line(text: String, font_size: int, color: Color = KIT.TEXT) -> Label:
 	return label
 
 func _refresh_detail() -> void:
-	for child in _detail.get_children():
-		child.queue_free()
-	for child in _actions.get_children():
-		child.queue_free()
+	_clear(_detail)
+	_clear(_actions)
 	var slot: Variant = InventoryManager.slots[_selected] if _selected >= 0 and _selected < InventoryManager.slots.size() else null
 	var data := ItemDatabase.get_item(slot["item_id"]) if slot != null else null
 	_preview.texture = data.icon if data != null else null
@@ -407,13 +484,13 @@ func _refresh_detail() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", GAP)
 	_actions.add_child(row)
-	row.add_child(_action(LocalizationManager.t("INV_USE"), data.consumable, LocalizationManager.t("INV_NOT_USABLE"), func() -> void: _on_use()))
-	row.add_child(_action(LocalizationManager.t("INV_EQUIP"), data.equip_slot != ItemData.EquipSlot.NONE, LocalizationManager.t("INV_NOT_EQUIPPABLE"), func() -> void: _on_equip()))
-	var drop := _action(LocalizationManager.t("INV_DROP_CONFIRM" if _drop_armed else "INV_DROP"), true, "", func() -> void: _on_drop(), &"danger")
+	row.add_child(_action(LocalizationManager.t("INV_USE"), data.consumable, LocalizationManager.t("INV_NOT_USABLE"), _on_use))
+	row.add_child(_action(LocalizationManager.t("INV_EQUIP"), data.equip_slot != ItemData.EquipSlot.NONE, LocalizationManager.t("INV_NOT_EQUIPPABLE"), _on_equip))
+	var drop := _action(LocalizationManager.t("INV_DROP_CONFIRM" if _drop_armed else "INV_DROP"), true, "", _on_drop, &"danger")
 	_actions.add_child(drop)
 	for button: Button in [row.get_child(0), row.get_child(1)]:
-		KIT.fit(button, 164.0, 18, 13)
-	KIT.fit(drop, 336.0, 18, 13)
+		KIT.fit(button, 164.0, 16, 13)
+	KIT.fit(drop, 336.0, 16, 13)
 
 func _effect_text(data: ItemData) -> String:
 	match data.effect:
@@ -426,28 +503,31 @@ func _effect_text(data: ItemData) -> String:
 	return LocalizationManager.t("INV_NO_EFFECT")
 
 func _on_use() -> void:
-	if _selected >= 0 and InventoryManager.use_item(_selected):
+	if _shown(_selected) and is_visible_in_tree() and not has_meta(&"fade_out") and InventoryManager.use_item(_selected):
+		_refresh_status()
 		EventBus.inventory_notice.emit(LocalizationManager.t("INV_ITEM_USED"))
 
 func _on_equip() -> void:
-	if _selected >= 0:
+	if _shown(_selected) and is_visible_in_tree() and not has_meta(&"fade_out"):
 		InventoryManager.equip_item(_selected)
 
 ## The first press arms the drop (the button asks for confirmation), the second throws the stack away.
 func _on_drop() -> void:
 	var slot: Variant = InventoryManager.slots[_selected] if _selected >= 0 and _selected < InventoryManager.slots.size() else null
-	if slot == null:
+	if slot == null or not is_visible_in_tree() or has_meta(&"fade_out"):
 		return
 	if not _drop_armed:
 		_drop_armed = true
-		_refresh_detail()
+		var confirm := _actions.get_child(1) as Button
+		confirm.text = LocalizationManager.t("INV_DROP_CONFIRM")
+		KIT.fit(confirm, 336.0, 16, 13)
+		confirm.grab_focus()
 		return
-	InventoryManager.remove(slot["item_id"], int(slot["count"]))
-	_selected = -1
+	_drop_armed = false
+	InventoryManager.remove(slot.item_id, slot.count, _selected)
 
 func _refresh_equipment() -> void:
-	for child in _equip_rows.get_children():
-		child.queue_free()
+	_clear(_equip_rows)
 	for equip_slot in EQUIP_ORDER:
 		var worn := InventoryManager.get_equipped(equip_slot)
 		var shown := LocalizationManager.t("INV_EMPTY")
@@ -455,7 +535,7 @@ func _refresh_equipment() -> void:
 			var worn_data := ItemDatabase.get_item(worn["item_id"])
 			shown = _item_name(worn_data) if worn_data != null else String(worn["item_id"])
 		var row := _action("%s   %s" % [LocalizationManager.t(String(EQUIP_KEYS[equip_slot])), shown], not worn.is_empty(), "",
-			func() -> void: InventoryManager.unequip_item(equip_slot), &"row")
+			InventoryManager.unequip_item.bind(equip_slot), &"row")
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.tooltip_text = row.text
@@ -468,11 +548,19 @@ func _refresh_quick_strip() -> void:
 	var bound: Array = QUICK_SLOTS.read()
 	for i in _quick_targets.size():
 		var icon_box := _quick_targets[i].get_node("IconBox") as Control
-		for child in icon_box.get_children():
-			child.queue_free()
+		_clear(icon_box)
 		ITEM_ICONS.draw_icon(icon_box, bound[i], QUICK_ICON)
-		var data := ItemDatabase.get_item(bound[i])
-		_quick_targets[i].tooltip_text = _item_name(data) if data != null else ""
+		var id := StringName(bound[i])
+		_quick_targets[i].tooltip_text = LocalizationManager.t("HUD_FLASHLIGHT") if id == &"flashlight" else LocalizationManager.name_for("ITEM_", id)
+
+## Keyboard alternative to dragging an item over the quick bar.
+func _bind_selected(event: InputEvent, index: int) -> void:
+	if not event is InputEventKey or not event.is_action_pressed(&"ui_accept") or not _shown(_selected):
+		return
+	var id := StringName(InventoryManager.slots[_selected].item_id)
+	if QUICK_SLOTS.can_bind(id):
+		QUICK_SLOTS.bind(index, id)
+		accept_event()
 
 ## The status summary of the footer: the vitals, the ammunition and the weapons carried (the drawn one marked).
 func _refresh_status() -> void:

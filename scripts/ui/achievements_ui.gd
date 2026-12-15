@@ -80,6 +80,7 @@ func _build() -> void:
 	vb.add_child(_counter)
 	# Двадцать достижений с описаниями в фиксированную панель не помещаются.
 	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
 	scroll.custom_minimum_size = Vector2(440, 240)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL  # in the Codex page the 330 px minimum left 7 of 31 rows in a 600 px page
 	vb.add_child(scroll)

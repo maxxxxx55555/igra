@@ -4,9 +4,12 @@ extends Area3D
 
 const _Meshes := preload("res://scripts/art/pickup_meshes.gd")
 
+const _Guard := preload("res://scripts/inventory/interaction_guard.gd")
 @export var ammo_amount: int = 12
 ## Where this box sits in its district's loot list (DistrictLoot): a taken key is not spawned again.
 var loot_key: String = ""
+
+var _taken: bool = false
 
 func _ready() -> void:
 	add_to_group(&"pickups")
@@ -16,11 +19,20 @@ func _ready() -> void:
 		_Meshes.dress(self, piece, &"ammo")
 
 func _on_body_entered(body: Node3D) -> void:
-	var manager := body.get_node_or_null("WeaponManager") as WeaponManager
-	if manager == null or not body.is_in_group("player"):
+	if _taken or not _Guard.live(self, body):
 		return
-	manager.add_ammo(ammo_amount)
-	if loot_key != "":
+	if ammo_amount <= 0 or (not loot_key.is_empty() and ProgressTracker.is_loot_taken(loot_key)):
+		return
+	var manager := body.get_node_or_null("WeaponManager") as WeaponManager
+	if manager == null:
+		return
+	var accepted := mini(ammo_amount, ProgressTracker.MAX_AMMO_RESERVE - manager.reserve())
+	if accepted <= 0:
+		return
+	_taken = true
+	if not loot_key.is_empty():
 		ProgressTracker.mark_loot_taken(loot_key)
-	EventBus.inventory_notice.emit(LocalizationManager.tf("AMMO_FOUND", [ammo_amount]))
+	manager.add_ammo(accepted)
+	EventBus.inventory_notice.emit(LocalizationManager.tf("AMMO_FOUND", [accepted]))
+	_Guard.pickup(body)
 	queue_free()

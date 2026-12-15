@@ -13,6 +13,8 @@ extends Node3D
 ## же контракт can_interact()/interact_prompt()/interact(player), что у щита
 ## района и пазлов.
 
+const _Guard := preload("res://scripts/inventory/interaction_guard.gd")
+const _DISCOVERY := preload("res://assets/audio/ui/ui_secret_discovery_sting.ogg")
 const _Props := preload("res://scripts/art/prop_meshes.gd")
 
 @export var secret_id: StringName = &""
@@ -89,10 +91,13 @@ func _calm_secret_finish(piece: MeshInstance3D) -> void:
 
 
 func _refresh_gate() -> void:
-	visible = can_interact()
+	visible = _available()
 
 func can_interact() -> bool:
-	if _taken:
+	return _available() and _Guard.live(self, GameManager.player)
+
+func _available() -> bool:
+	if _taken or ProgressTracker.is_secret_found(String(secret_id)):
 		return false
 	if home_district == &"":
 		return true
@@ -101,8 +106,10 @@ func can_interact() -> bool:
 func interact_prompt() -> String:
 	return LocalizationManager.t("PROMPT_INTERACT")
 
-func interact(_player: Node = null) -> void:
-	if _taken or not can_interact():
+func interact(player: Node = null) -> void:
+	if not can_interact() or (player != null and player != GameManager.player):
+		return
+	if home_district != &"" and String(home_district) != DistrictManager.current_district:
 		return
 	# BREAK_REPORT B9: _taken/secret_found/queue_free() used to fire
 	# regardless of whether the item actually fit - a full backpack still
@@ -111,10 +118,17 @@ func interact(_player: Node = null) -> void:
 	# try_add() is now atomic (all-or-nothing, see inventory_manager.gd),
 	# so a false here means genuinely nothing landed - leave the secret in
 	# the world exactly as it was and let the player come back with room.
-	if not InventoryManager.try_add(item_id, amount):
-		return
+	# Reserve before try_add: its synchronous pickup listeners can interact again.
 	_taken = true
+	if not InventoryManager.try_add(item_id, amount):
+		_taken = false
+		return
+	# UISFX normally plays this exact sting on secret_found. If UI audio has
+	# not unlocked yet, route it once through the shared, capped UI pool.
+	var ui_ready := UISFX.is_node_ready() and UISFX._can_play()
 	EventBus.secret_found.emit(String(secret_id))
+	if not ui_ready:
+		AudioManager.play_sfx(_DISCOVERY, 9.0, &"UI")
 	var title: String = LocalizationManager.t(title_key) if title_key != "" else ""
 	var notice: String = LocalizationManager.t("SECRET_FOUND")
 	EventBus.toast_requested.emit(notice if title == "" else "%s — %s" % [notice, title], "secret")

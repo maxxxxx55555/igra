@@ -18,6 +18,9 @@ var _activated_this_visit: bool = false
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	theme = CraftThemeBridge.build()
+	$Scroll.follow_focus = true
+	CraftThemeBridge.prepare_action(activate_button, true)
+	CraftThemeBridge.prepare_action(back_button)
 	_activated_this_visit = false
 	_refresh()
 	activate_button.pressed.connect(_on_activate)
@@ -56,19 +59,14 @@ func _refresh() -> void:
 		LocalizationManager.tf("NG_PLUS_STAT_LOOT", [mult.loot_chance_multiplier])
 	)
 
-	# BREAK_REPORT B5: nothing stopped pressing Activate repeatedly in one
-	# screen visit - the button stayed enabled until the real NG+ cap, so
-	# one win could bank all 3 levels without ever playing NG+1/NG+2. This
-	# screen only ever opens from a real win (win_screen.gd's "One More
-	# Run"), so one activation per visit is the actual cap; _activated_
-	# this_visit already exists to gate _on_back()'s routing, reused here.
-	# Reuses NGP_AT_LIMIT's copy for both cases (imprecise when ng < max_ng
-	# but "already activated this visit" - not worth a new 13-locale key
-	# for one word of accuracy on a disabled button).
-	var at_cap: bool = ng >= max_ng or _activated_this_visit
-	activate_button.disabled = at_cap
-	activate_button.text = LocalizationManager.t("NGP_AT_LIMIT") if at_cap \
-		else LocalizationManager.tf("NGP_ACTIVATE_ACTION", [ng + 1])
+	var counted := _activated_this_visit or NewGamePlus.get_banked_runs().has(SaveSystem.get_run_id())
+	activate_button.disabled = ng >= max_ng or counted
+	if ng >= max_ng:
+		activate_button.text = LocalizationManager.t("NGP_AT_LIMIT")
+	elif counted:
+		activate_button.text = LocalizationManager.t("NGP_RUN_ALREADY_COUNTED")
+	else:
+		activate_button.text = LocalizationManager.tf("NGP_ACTIVATE_ACTION", [ng + 1])
 	back_button.text = LocalizationManager.t("NGP_BACK_CONTINUE") if _activated_this_visit \
 		else LocalizationManager.t("NGP_BACK_RETURN")
 	if _help_label == null:
@@ -120,7 +118,7 @@ func _refresh_modifiers() -> void:
 			LocalizationManager.t(String(keys.get("name", id))),
 			LocalizationManager.t(String(keys.get("desc", ""))),
 		]
-		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		CraftThemeBridge.prepare_action(btn)
 		if id in active:
 			btn.disabled = true
 			btn.text = "[✓] " + btn.text
@@ -134,6 +132,8 @@ func _refresh_modifiers() -> void:
 		_mod_box.add_child(btn)
 
 func _on_activate() -> void:
+	if _activated_this_visit or activate_button.disabled:
+		return
 	if NewGamePlus.activate_ng_plus():
 		_activated_this_visit = true
 		_refresh()

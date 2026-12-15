@@ -10,6 +10,7 @@ extends Node3D
 ## reused it instead of building a second, redundant interaction
 ## paradigm from scratch.
 
+const _Guard := preload("res://scripts/inventory/interaction_guard.gd")
 const PUZZLE_ID: String = "fuse_substation"
 const _Props := preload("res://scripts/art/prop_meshes.gd")
 const _SNAP_SFX := preload("res://assets/audio/sfx/interact/cable_connect.ogg")
@@ -34,25 +35,22 @@ func _ready() -> void:
 
 ## The box itself answers its solved puzzle with the snap of the joined cables.
 func _on_puzzle_solved(id: StringName, _district: StringName) -> void:
-	if String(id) == PUZZLE_ID:
+	if String(id) == PUZZLE_ID and is_inside_tree() and not is_queued_for_deletion():
 		AudioManager.play_sound_3d(_SNAP_SFX, global_position, -6.0, &"Environment")
 
 func can_interact() -> bool:
-	var ps := get_node_or_null("/root/PuzzleSystem")
-	var player := GameManager.player
-	return is_inside_tree() and not _interacting and GameManager.is_playing() and not get_tree().paused and is_instance_valid(player) and not bool(player.get_meta("inside_well", false)) and ps != null and not ps.is_solved(PUZZLE_ID)
+	return not _interacting and _Guard.live(self, GameManager.player) and not UIManager.is_hud_blocked() and not PuzzleSystem.is_solved(PUZZLE_ID)
 
 func interact_prompt() -> String:
 	return LocalizationManager.t("CABLE_PUZZLE")
 
-func interact(_player: Node = null) -> void:
-	if not can_interact():
+func interact(player: Node = null) -> void:
+	if not can_interact() or (player != null and player != GameManager.player):
 		return
-	var ps := get_node_or_null("/root/PuzzleSystem")
-	if ps != null and ps.has_method("start_puzzle"):
-		_interacting = true
-		ps.start_puzzle(PUZZLE_ID)
-		call_deferred("_release_interaction")
+	_interacting = true
+	if PuzzleSystem.start_puzzle(PUZZLE_ID):
+		_Guard.pulse(GameManager.player)
+	call_deferred("_release_interaction")
 
 func _release_interaction() -> void:
 	_interacting = false

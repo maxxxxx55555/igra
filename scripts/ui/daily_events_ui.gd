@@ -35,8 +35,8 @@ func _apply_localization(_lang: Variant = null) -> void:
 	_update_display()
 
 func _process(delta: float) -> void:
-	if _event_active:
-		_time_remaining -= delta
+	if _event_active and is_finite(delta) and delta > 0.0 and not get_tree().paused:
+		_time_remaining = maxf(0.0, _time_remaining - minf(delta, 0.25))
 		if _time_remaining <= 0:
 			_event_active = false
 			_on_event_end()
@@ -65,9 +65,13 @@ func _get_bonus() -> float:
 	return _DAILY_CHALLENGE_SCRIPT.streak_multiplier(SaveSystem.get_daily_streak())
 
 func _on_start() -> void:
+	if _event_active:
+		return
+	# Starting a countdown is not completing today's challenge. Only
+	# DailyChallengeManager may consume the profile's claim for today.
 	_event_active = true
 	_time_remaining = 3600.0
-	SaveSystem.increment_daily_streak()
+	_update_display()
 	EventBus.toast_requested.emit(LocalizationManager.t("DAILY_EVENT_STARTED"), "achievement")
 
 func _on_event_end() -> void:

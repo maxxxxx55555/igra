@@ -202,7 +202,14 @@ func _on_language_changed(_language: String) -> void:
 func _refresh() -> void:
 	if _list == null:
 		return
+	# District progress and locale changes rebuild the travel list. Restore
+	# focus by destination rather than by row index when a district opens.
+	var focus := get_viewport().gui_get_focus_owner()
+	var destination: StringName = &""
+	if focus != null and _list.is_ancestor_of(focus):
+		destination = focus.get_meta(&"travel_to", &"")
 	for c in _list.get_children():
+		_list.remove_child(c)
 		c.queue_free()
 	var pg := get_node_or_null("/root/PowerGrid")
 	var dm := get_node_or_null("/root/DistrictManager")
@@ -219,7 +226,12 @@ func _refresh() -> void:
 	# district travel lists only the destinations the player already knows (the owner's map rules): no locked name
 	for id in CANON:
 		if pg == null or pg.is_unlocked(id) or id == current:
-			_list.add_child(_make_row(id, pg, current))
+			var row := _make_row(id, pg, current)
+			_list.add_child(row)
+			if id == destination:
+				var action := row.find_child("Travel", true, false) as Button
+				if action != null and not action.disabled:
+					action.grab_focus()
 
 func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 	var stage: int = pg.get_stage(id) if pg != null else 0
@@ -287,6 +299,8 @@ func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 	details.add_child(stage_lbl)
 
 	var action := Button.new()
+	action.name = "Travel"
+	action.set_meta(&"travel_to", id)
 	action.custom_minimum_size = ACTION_SIZE.max(Vector2.ONE * UiScale.min_touch())
 	action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	action.size_flags_vertical = Control.SIZE_SHRINK_CENTER

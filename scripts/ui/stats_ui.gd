@@ -133,8 +133,8 @@ func _build() -> void:
 		for run in LocalLeaderboard.get_top_runs(5):
 			var mins := int(run["time"]) / 60
 			var secs := int(run["time"]) % 60
-			_line(overall, "#%d" % i, "%02d:%02d — %d districts, %d kills" %
-				[mins, secs, run["districts"], run["kills"]], "")
+			_line(overall, "#%d" % i, "%02d:%02d  ·  %s: %d  ·  %s: %d" %
+				[mins, secs, LocalizationManager.t("STATS_DISTRICTS"), run["districts"], LocalizationManager.t("STATS_KILLS"), run["kills"]], "")
 			i += 1
 
 	CraftThemeBridge.follow_native_tabs(tabs)
@@ -148,6 +148,7 @@ func _build() -> void:
 ## One tab page: a scrolling column of rows, named by its translated title.
 func _tab(tabs: TabContainer, title_key: String) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
 	scroll.name = LocalizationManager.t(title_key)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	tabs.add_child(scroll)

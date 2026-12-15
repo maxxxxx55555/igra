@@ -24,6 +24,20 @@ func _ready() -> void:
 	EventBus.district_restored.connect(_on_district_restored)
 	EventBus.secret_found.connect(_on_secret_found)
 
+func _exit_tree() -> void:
+	request_ready()
+	if not is_instance_valid(EventBus):
+		return
+	if EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.disconnect(_on_enemy_killed)
+	if EventBus.puzzle_solved.is_connected(_on_puzzle_solved):
+		EventBus.puzzle_solved.disconnect(_on_puzzle_solved)
+	if EventBus.district_restored.is_connected(_on_district_restored):
+		EventBus.district_restored.disconnect(_on_district_restored)
+	if EventBus.secret_found.is_connected(_on_secret_found):
+		EventBus.secret_found.disconnect(_on_secret_found)
+
+
 func _on_enemy_killed(monster_id: StringName) -> void:
 	var xp_rewards = {
 		"shadow": 10,
@@ -43,33 +57,45 @@ func _on_district_restored(district_id: StringName, stage: int) -> void:
 	_add_xp(100)
 
 func _on_secret_found(secret_id: StringName) -> void:
-	_add_xp(int(75 * NewGamePlus.get_modifier_multiplier("lore")))
+	_add_xp(75)  # get_xp_multiplier already includes the lore modifier.
 
 ## Публичная точка входа: секретные комнаты и квесты начисляют опыт напрямую.
-func add_xp(amount: int) -> void:
+func add_xp(amount: Variant) -> void:
 	_add_xp(amount)
 
-func _add_xp(amount: int) -> void:
+func _add_xp(raw: Variant) -> void:
+	if _level >= MAX_LEVEL:
+		return
+	var amount := ProgressTracker.bounded_count(raw, 100000000000000)
+	if amount == 0:
+		return
 	# Apply XP boost from skills
 	var boost = 1.0
 	if SkillTreeManager.is_unlocked("xp_boost"):
 		var level = SkillTreeManager.get_skill_level("xp_boost")
 		boost += 0.15 * level
 
-	amount = int(amount * boost * NewGamePlus.get_xp_multiplier())
+	amount = ProgressTracker.bounded_count(amount * boost * NewGamePlus.get_xp_multiplier(), 100000000000000)
+	if amount == 0:
+		return
 
 	_current_xp += amount
 	xp_gained.emit(amount)
 
-	while _current_xp >= _xp_to_next:
+	while _level < MAX_LEVEL and _current_xp >= _xp_to_next:
 		_level_up()
+	if _level == MAX_LEVEL:
+		_current_xp = 0
 
 	EventBus.settings_changed.emit("xp", _current_xp)
+
+func _threshold() -> int:
+	return maxi(1, int(base_xp_per_level * pow(xp_growth_factor, _level - 1)))
 
 func _level_up() -> void:
 	_current_xp -= _xp_to_next
 	_level += 1
-	_xp_to_next = int(base_xp_per_level * pow(xp_growth_factor, _level - 1))
+	_xp_to_next = _threshold()
 
 	_total_skill_points += 1
 	SkillTreeManager.add_skill_points(1)
@@ -109,13 +135,10 @@ func save_data() -> Dictionary:
 		"total_skill_points": _total_skill_points
 	}
 
-## Anti-tamper sanity clamp (RELEASE CONVERGENCE, STEP 5): a hand-edited save
-## used to load these ints straight through, no bound — negative XP/level
-## breaks UI math, an absurd value is a free win with none of the design's
-## own level-up pacing. The level is capped at MAX_LEVEL and the skill points at
-## one per level-up (level_up gives one); the other bounds are generous ceilings.
+## Recompute the cost from the authored curve. A stored threshold must
+## never grant an extra level or a point when the first XP arrives.
 func load_data(data: Dictionary) -> void:
-	_level = clampi(int(data.get("level", 1)), 1, MAX_LEVEL)
-	_current_xp = clampi(int(data.get("current_xp", 0)), 0, 999999999)
-	_xp_to_next = clampi(int(data.get("xp_to_next", base_xp_per_level)), 1, 999999999)
-	_total_skill_points = clampi(int(data.get("total_skill_points", 0)), 0, _level - 1)
+	_level = maxi(1, ProgressTracker.bounded_count(data.get("level"), MAX_LEVEL))
+	_xp_to_next = _threshold()
+	_current_xp = ProgressTracker.bounded_count(data.get("current_xp"), _xp_to_next - 1) if _level < MAX_LEVEL else 0
+	_total_skill_points = ProgressTracker.bounded_count(data.get("total_skill_points"), _level - 1)

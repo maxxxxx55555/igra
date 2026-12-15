@@ -15,33 +15,27 @@ var _selected_quest: StringName = ""
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
-	if not QuestManager.quest_started.is_connected(_on_quest_changed):
-		QuestManager.quest_started.connect(_on_quest_changed)
-	if not QuestManager.quest_completed.is_connected(_on_quest_changed):
-		QuestManager.quest_completed.connect(_on_quest_changed)
-	if not QuestManager.quest_progress.is_connected(_on_quest_progress):
-		QuestManager.quest_progress.connect(_on_quest_progress)
-	# PHASE 4 (live language switch): tab labels/detail title/close button
-	# were only ever set in _build_ui() - same rebuild pattern as
-	# settings_screen.gd (free children, rebuild; _build_ui() already
-	# ends with _refresh_list()).
+	QuestManager.quest_updated.connect(_queue_refresh)
+	QuestManager.quest_completed.connect(_on_quest_changed)
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.connect(_on_language_changed)
 
 func _exit_tree() -> void:
-	if QuestManager != null and QuestManager.quest_started.is_connected(_on_quest_changed):
-		QuestManager.quest_started.disconnect(_on_quest_changed)
-	if QuestManager != null and QuestManager.quest_completed.is_connected(_on_quest_changed):
-		QuestManager.quest_completed.disconnect(_on_quest_changed)
-	if QuestManager != null and QuestManager.quest_progress.is_connected(_on_quest_progress):
-		QuestManager.quest_progress.disconnect(_on_quest_progress)
+	if is_instance_valid(QuestManager):
+		if QuestManager.quest_updated.is_connected(_queue_refresh):
+			QuestManager.quest_updated.disconnect(_queue_refresh)
+		if QuestManager.quest_completed.is_connected(_on_quest_changed):
+			QuestManager.quest_completed.disconnect(_on_quest_changed)
 	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.disconnect(_on_language_changed)
 
 func _on_language_changed(_language: String) -> void:
+	var offset := (_quest_list.get_parent() as ScrollContainer).scroll_vertical
 	for c: Node in get_children():
+		remove_child(c)
 		c.queue_free()
 	_build_ui()
+	_quest_list.get_parent().set_deferred("scroll_vertical", offset)
 
 func _build_ui() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -80,7 +74,7 @@ func _build_ui() -> void:
 	for i in range(tabs.size()):
 		var btn := Button.new()
 		btn.text = tabs[i]
-		btn.focus_mode = Control.FOCUS_NONE
+		btn.focus_mode = Control.FOCUS_ALL
 		btn.custom_minimum_size = Vector2(100, 48)
 		btn.pressed.connect(_on_tab_pressed.bind(i))
 		_tab_bar.add_child(btn)
@@ -89,6 +83,7 @@ func _build_ui() -> void:
 	_quest_list = VBoxContainer.new()
 	_quest_list.add_theme_constant_override("separation", 8)
 	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2(0, 320)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -112,6 +107,7 @@ func _build_ui() -> void:
 	_detail_panel = VBoxContainer.new()
 	_detail_panel.add_theme_constant_override("separation", 8)
 	var detail_scroll := ScrollContainer.new()
+	detail_scroll.follow_focus = true
 	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	detail_scroll.custom_minimum_size = Vector2(0, 320)
 	detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -123,7 +119,7 @@ func _build_ui() -> void:
 		var close_btn := Button.new()
 		close_btn.custom_minimum_size.y = 48.0
 		close_btn.text = LocalizationManager.t("SCR_ZAKRYT")
-		close_btn.focus_mode = Control.FOCUS_NONE
+		close_btn.focus_mode = Control.FOCUS_ALL
 		close_btn.pressed.connect(func() -> void: UIManager.close(&"quest_journal"))
 		right_vb.add_child(close_btn)
 
@@ -140,15 +136,25 @@ func _on_tab_pressed(index: int) -> void:
 	_sync_tab()
 	_refresh_list()
 
-func _on_quest_changed(quest_id: StringName) -> void:
-	_refresh_list()
+var _pending: bool = false
 
-func _on_quest_progress(quest_id: StringName, current: int, target: int) -> void:
-	if _selected_quest == quest_id:
-		_show_quest_detail(quest_id)
+func _on_quest_changed(_quest_id: StringName) -> void:
+	_queue_refresh()
+
+# One redraw after both progress and completion; never show the previous
+# slot's objective after load, or a completed selection on the active tab.
+func _queue_refresh() -> void:
+	if not _pending:
+		_pending = true
+		_refresh_list.call_deferred()
 
 func _refresh_list() -> void:
+	_pending = false
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	var next_selection: StringName = &""
 	for c in _quest_list.get_children():
+		_quest_list.remove_child(c)
 		c.queue_free()
 
 	var filter_active = _current_tab == 0
@@ -162,9 +168,12 @@ func _refresh_list() -> void:
 		if filter_completed and status != QuestManager.STATUS_COMPLETED:
 			continue
 
+		if next_selection == &"" or quest_id == _selected_quest:
+			next_selection = quest_id
 		var btn := Button.new()
+		btn.set_meta(&"quest_id", quest_id)
 		btn.text = QuestManager.get_title(quest)
-		btn.focus_mode = Control.FOCUS_NONE
+		btn.focus_mode = Control.FOCUS_ALL
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.custom_minimum_size = Vector2(0, 48)
@@ -174,10 +183,17 @@ func _refresh_list() -> void:
 			btn.add_theme_color_override("font_color", Color(0.6, 0.9, 0.6))
 		btn.pressed.connect(_show_quest_detail.bind(quest_id))
 		_quest_list.add_child(btn)
+	_show_quest_detail(next_selection)
 
 func _show_quest_detail(quest_id: StringName) -> void:
+	if _selected_quest != quest_id:
+		(_detail_panel.get_parent() as ScrollContainer).scroll_vertical = 0
 	_selected_quest = quest_id
+	for button: Button in _quest_list.get_children():
+		button.toggle_mode = true
+		button.set_pressed_no_signal(button.get_meta(&"quest_id") == quest_id)
 	for c in _detail_panel.get_children():
+		_detail_panel.remove_child(c)
 		c.queue_free()
 
 	var quest: Dictionary = QuestManager.quests.get(String(quest_id), {})
@@ -221,29 +237,20 @@ func _show_quest_detail(quest_id: StringName) -> void:
 
 	var current := int(quest.get("progress", 0))
 	var target := int(quest.get("target_count", 1))
-	for _i in 1:
-		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 8)
-
-		var checkbox := CheckBox.new()
-		checkbox.disabled = true
-		checkbox.button_pressed = current >= target
-		hb.add_child(checkbox)
-
-		var obj_lbl := Label.new()
-		obj_lbl.text = "%s (%d/%d)" % [QuestManager.get_desc(quest), current, target]
-		obj_lbl.add_theme_font_size_override("font_size", 14)
-		obj_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
-		obj_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		hb.add_child(obj_lbl)
-
-		_detail_panel.add_child(hb)
+	obj_title.text += "   %d / %d" % [current, target]
+	var meter := ProgressBar.new()
+	meter.show_percentage = false
+	meter.custom_minimum_size.y = 8.0
+	meter.max_value = target
+	meter.value = current
+	meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_detail_panel.add_child(meter)
 
 	var rewards: Dictionary = {}
 	if int(quest.get("reward_coins", 0)) > 0:
 		rewards[LocalizationManager.t("SCR_MONETY")] = int(quest["reward_coins"])
 	for ri in quest.get("reward_items", []):
-		rewards[String(ri[0])] = int(ri[1])
+		rewards[LocalizationManager.name_for("ITEM_", StringName(ri[0]))] = int(ri[1])
 	if not rewards.is_empty():
 		var r_sep := HSeparator.new()
 		_detail_panel.add_child(r_sep)
@@ -256,6 +263,7 @@ func _show_quest_detail(quest_id: StringName) -> void:
 
 		for key in rewards:
 			var r_lbl := Label.new()
+			r_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			r_lbl.text = "  %s: %s" % [key, str(rewards[key])]
 			r_lbl.add_theme_font_size_override("font_size", 14)
 			r_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)

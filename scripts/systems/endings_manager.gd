@@ -45,12 +45,27 @@ var _ending_data: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_sting_player = AudioStreamPlayer.new()
-	_sting_player.bus = "Music" if AudioServer.get_bus_index("Music") >= 0 else "Master"
-	add_child(_sting_player)
+	if not is_instance_valid(_sting_player):
+		_sting_player = AudioStreamPlayer.new()
+		_sting_player.bus = "Music" if AudioServer.get_bus_index("Music") >= 0 else "Master"
+		add_child(_sting_player)
 	EventBus.game_won.connect(_on_game_won)
 	EventBus.game_state_changed.connect(_on_state_changed)
-	ending_reached.connect(_play_sting)
+	if not ending_reached.is_connected(_play_sting):
+		ending_reached.connect(_play_sting)
+
+func _exit_tree() -> void:
+	request_ready()
+	if is_instance_valid(_sting_player):
+		_sting_player.stop()
+	if ending_reached.is_connected(_play_sting):
+		ending_reached.disconnect(_play_sting)
+	if not is_instance_valid(EventBus):
+		return
+	if EventBus.game_won.is_connected(_on_game_won):
+		EventBus.game_won.disconnect(_on_game_won)
+	if EventBus.game_state_changed.is_connected(_on_state_changed):
+		EventBus.game_state_changed.disconnect(_on_state_changed)
 
 func _on_game_won() -> void:
 	_evaluate_ending(false)

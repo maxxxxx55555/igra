@@ -43,12 +43,12 @@ func _ready() -> void:
 	for category in CATEGORIES:
 		var button := Button.new()
 		CraftThemeBridge.prepare_action(button)
-		button.focus_mode = Control.FOCUS_NONE
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_show_category.bind(category))
 		row.add_child(button)
 		_buttons.append(button)
 	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(scroll)
@@ -61,7 +61,7 @@ func _ready() -> void:
 		var width := scroll.size.x - scroll.get_v_scroll_bar().get_combined_minimum_size().x
 		_grid.columns = clampi(floori((width + 8.0) / (CELL.x + 8.0)), 1, COLUMNS))
 	LocalizationManager.language_changed.connect(_on_language_changed)
-	EventBus.photo_added.connect(func(_total: int) -> void: _refresh())
+	EventBus.photo_added.connect(_on_photo_added)
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_refresh())
@@ -70,7 +70,13 @@ func _ready() -> void:
 func _on_language_changed(_language: String) -> void:
 	_refresh()
 
+func _on_photo_added(_total: int) -> void:
+	if is_visible_in_tree():
+		_refresh()
+
 func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.photo_added.is_connected(_on_photo_added):
+		EventBus.photo_added.disconnect(_on_photo_added)
 	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.disconnect(_on_language_changed)
 

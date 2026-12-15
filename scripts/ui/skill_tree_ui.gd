@@ -52,8 +52,11 @@ func _build_trees() -> void:
 	const SkillTreeTabScene := preload("res://scenes/ui/skill_tree_tab.tscn")
 	for tree_id in SkillTreeManager.get_all_trees():
 		var tree_data = SkillTreeManager.get_tree_data(tree_id)
-		var tab = SkillTreeTabScene.instantiate()
+		var tab := SkillTreeTabScene.instantiate() as SkillTreeTab
+		tab.follow_focus = true
+		tab.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		tree_tabs.add_child(tab)
+		tab.skill_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.setup(tree_id, tree_data)
 		tree_tabs.set_tab_title(tree_tabs.get_child_count() - 1, LocalizationManager.t(tree_data.name))
 
@@ -61,7 +64,7 @@ func _build_trees() -> void:
 ## после покупки.
 func _refresh(_skill_id: Variant = null) -> void:
 	close_button.text = LocalizationManager.t("BTN_CLOSE")
-	skill_points_label.text = "%s: %d" % [tr("SKILL POINTS"), SkillTreeManager.get_skill_points()]
+	skill_points_label.text = "%s: %d" % [LocalizationManager.t("SKILL POINTS"), SkillTreeManager.get_skill_points()]
 
 	for tab in tree_tabs.get_children():
 		if tab is SkillTreeTab:

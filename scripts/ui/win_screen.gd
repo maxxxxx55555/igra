@@ -26,16 +26,19 @@ func _ready() -> void:
 		if visible:
 			_refresh())
 	# the screen opens on the state change, a moment before the ending is worked out: it showed the one left from before
-	var endings := get_node_or_null("/root/EndingsManager")
-	if endings != null:
-		endings.ending_reached.connect(func(id: StringName) -> void:
-			_refresh()
-			_LAYOUT.reveal_ending(self, id, _title, _subtitle))
+	EndingsManager.ending_reached.connect(_on_ending)
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.connect(_on_language_changed)
 	_refresh()
 
+func _on_ending(id: StringName) -> void:
+	_refresh()
+	if is_visible_in_tree():
+		_LAYOUT.reveal_ending(self, id, _title, _subtitle)
+
 func _exit_tree() -> void:
+	if is_instance_valid(EndingsManager) and EndingsManager.ending_reached.is_connected(_on_ending):
+		EndingsManager.ending_reached.disconnect(_on_ending)
 	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.disconnect(_on_language_changed)
 

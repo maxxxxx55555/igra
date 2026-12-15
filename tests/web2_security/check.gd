@@ -796,6 +796,7 @@ func _test_go_live_contract() -> void:
 				and cfg.get_value(opts, "gradle_build/target_sdk") == "36", section + " SDK contract")
 	_expect(android == 2, "both APK and AAB presets checked")
 	var console := FileAccess.get_file_as_string("res://tools/release/OwnerReleaseConsole.py")
+	var guard := FileAccess.get_file_as_string("res://tools/release/play_guard.py")
 	var prepare := FileAccess.get_file_as_string("res://tools/release/prepare_rewarded_android.py")
 	var bonus := FileAccess.get_file_as_string("res://scripts/economy/map_bonuses.gd")
 	var plugin := FileAccess.get_file_as_string("res://android/rewarded/MapRewardAds.java")
@@ -811,6 +812,8 @@ func _test_go_live_contract() -> void:
 		_expect(result.get_string() == "ca-app-pub-3940256099942544/5224354917", "no live AdMob ID in bridge code")
 	var credential := RegEx.create_from_string("(?i)(password|api_key|private_key|secret) *[:=] *[\"'][^\"']{8,}[\"']")
 	_expect(credential.search(runtime) == null, "no credential literals in billing or ad bridges")
-	_expect(console.contains('!= "8.3.0"') and billing.contains(".enableAutoServiceReconnection()")
+	_expect(console.contains("verify_manifest = play_guard.verify_manifest")
+			and guard.contains('!= "8.3.0"')
+			and billing.contains(".enableAutoServiceReconnection()")
 			and billing.contains("PendingPurchasesParams.newBuilder().enableOneTimeProducts()"),
 			"owner verifies Billing 8.3.0 with reconnect and pending purchases enabled")

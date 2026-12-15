@@ -3,6 +3,7 @@ extends Node3D
 ## "metal", read by footstep_system.gd from the shape's metadata) and a thin column of steam that rises from it in a loop. The cover stands
 ## COVER_LIFT above the road top, so a ray down from the player's foot meets it before the road.
 
+const _Guard := preload("res://scripts/inventory/interaction_guard.gd")
 const RADIUS: float = 0.5
 const THICKNESS: float = 0.04
 const ROAD_TOP: float = 0.06  # StreetBuilder.TILE_THICKNESS 0.1 around y 0.01
@@ -15,6 +16,7 @@ const STEAM_COLOR := Color(0.72, 0.76, 0.80, 0.30)
 @export var open_well: bool = false
 var well_materials: Dictionary = {}
 var _occupant: CharacterBody3D
+var _home: String = ""
 var _cap: StaticBody3D
 var _exit_at := Vector3.ZERO
 var _in_tunnel := false
@@ -35,10 +37,12 @@ class WellInteraction extends Node3D:
 	func _ready() -> void:
 		add_to_group(&"interactable")
 	func can_interact() -> bool:
+		if not is_inside_tree() or is_queued_for_deletion():
+			return false
 		var well := get_parent()
-		return is_instance_valid(well._occupant) and (not stash or not well._spent)
-	func interact(_player: Node = null) -> void:
-		if can_interact():
+		return well._can_act() and (not stash or not well._spent)
+	func interact(player: Node = null) -> void:
+		if can_interact() and (player == null or player == get_parent()._occupant):
 			if stash:
 				get_parent()._claim_stash()
 			else:
@@ -66,6 +70,7 @@ func open_well_permanently() -> void:
 		call_deferred("_carve_ground")
 
 func _ready() -> void:
+	_home = DistrictManager.current_district
 	set_physics_process(false)
 	if name in [&"Manhole1", &"Manhole2"] and ManholeAmbushDirector.place_roadside_well(self):
 		_mark_hazard()
@@ -302,13 +307,18 @@ func _box(body: StaticBody3D, at: Vector3, size: Vector3, angle: float = 0.0) ->
 	body.add_child(shape)
 
 func _on_well_body(body: Node3D) -> void:
-	if body is CharacterBody3D and body.is_in_group(&"player"):
-		call_deferred("_fall_in", body)
+	if body is CharacterBody3D and _Guard.live(self, body):
+		_deferred_fall.call_deferred(body.get_instance_id())
+
+func _deferred_fall(actor_id: int) -> void:
+	var actor := instance_from_id(actor_id) as CharacterBody3D
+	if actor != null:
+		_fall_in(actor)
 
 func _fall_in(player: CharacterBody3D) -> void:
-	if not is_inside_tree() or not is_instance_valid(player) or not player.is_inside_tree():
+	if not _Guard.live(self, player) or _home != DistrictManager.current_district:
 		return
-	if is_instance_valid(_occupant) or not GameManager.is_playing() or bool(player.get_meta(&"inside_well", false)):
+	if is_instance_valid(_occupant) or not is_instance_valid(_cap) or player.get("_in_hiding") == true:
 		return
 	var local := to_local(player.global_position)
 	if Vector2(local.x, local.z).length_squared() > 1.8 or local.y > 2.1 or local.y < WELL_FLOOR - 0.8:
@@ -328,8 +338,15 @@ func _fall_in(player: CharacterBody3D) -> void:
 	set_physics_process(true)
 	if not InputService.jump_requested.is_connected(_request_climb):
 		InputService.jump_requested.connect(_request_climb)
+	player.tree_exiting.connect(_release_shaft, CONNECT_ONE_SHOT)
+	EventBus.game_state_changed.connect(_on_state_changed)
+	EventBus.district_entered.connect(_on_district_entered)
 	player.mark_spawn_as_grounded(_exit_at)
 	player.take_damage(12.0)
+	# Damage can synchronously end the run (or an input listener may climb).
+	if not _can_act():
+		_release_shaft()
+		return
 	if not SettingsManager.get_setting("reduce_camera_motion", false):
 		player.apply_recoil(0.06)
 	_play_well_sound("sfx_well_splash_fall.ogg", "step_puddle.ogg")
@@ -338,16 +355,25 @@ func _fall_in(player: CharacterBody3D) -> void:
 	AudioManager.enter_reverb_zone(&"tunnel")
 	_in_tunnel = true
 
+func _can_act() -> bool:
+	return _home == DistrictManager.current_district and _Guard.live(self, _occupant, true)
+
 func _request_climb() -> void:
-	if GameManager.is_playing() and not get_tree().paused:
-		_climb_out()
+	_climb_out()
+
+func _on_state_changed(_state: int) -> void:
+	if not GameManager.is_playing() and not GameManager.is_paused():
+		_release_shaft()
+
+func _on_district_entered(id: StringName) -> void:
+	if String(id) != _home:
+		_release_shaft()
 
 func _physics_process(delta: float) -> void:
-	if not is_instance_valid(_occupant) or not _occupant.is_inside_tree():
-		_disarm_rescue()
-		_clear_acoustics()
+	if GameManager.is_paused() or get_tree().paused:
 		return
-	if not GameManager.is_playing() or get_tree().paused:
+	if not _can_act():
+		_release_shaft()
 		return
 	_rescue_remaining -= delta
 	# No aiming, interaction ray or jump height is required to escape. A player
@@ -357,15 +383,21 @@ func _physics_process(delta: float) -> void:
 
 func _disarm_rescue() -> void:
 	set_physics_process(false)
+	if is_instance_valid(_occupant) and _occupant.tree_exiting.is_connected(_release_shaft):
+		_occupant.tree_exiting.disconnect(_release_shaft)
+	if EventBus.game_state_changed.is_connected(_on_state_changed):
+		EventBus.game_state_changed.disconnect(_on_state_changed)
+	if EventBus.district_entered.is_connected(_on_district_entered):
+		EventBus.district_entered.disconnect(_on_district_entered)
 	if is_instance_valid(InputService) and InputService.jump_requested.is_connected(_request_climb):
 		InputService.jump_requested.disconnect(_request_climb)
 
 func _climb_out() -> void:
-	if not is_inside_tree() or not is_instance_valid(_occupant) or not _occupant.is_inside_tree():
+	if not _can_act():
 		return
 	var player := _occupant
-	_occupant = null
 	_disarm_rescue()
+	_occupant = null
 	_exit_at = _safe_exit(player)
 	player.global_position = _exit_at
 	player.reset_physics_interpolation()
@@ -377,6 +409,7 @@ func _climb_out() -> void:
 	if is_instance_valid(_cap):
 		player.remove_collision_exception_with(_cap)
 	player.grant_iframes(1.5)
+	_Guard.pulse(player)
 	_clear_acoustics()
 	_play_well_sound("sfx_well_climb_ladder.ogg", "step_puddle.ogg")
 
@@ -411,17 +444,18 @@ func _safe_exit(player: CharacterBody3D) -> Vector3:
 	return best
 
 func _stash_key() -> String:
-	return String(DistrictManager.current_district) + ":well:" + String(name)
+	return _home + ":well:" + String(name)
 
 func _claim_stash() -> void:
-	if _spent or not is_instance_valid(_occupant) or ProgressTracker.is_loot_taken(_stash_key()):
+	if _spent or not _can_act() or ProgressTracker.is_loot_taken(_stash_key()):
 		return
 	_spent = true
-	ProgressTracker.mark_loot_taken(_stash_key())
-	if not InventoryManager.try_add(&"battery", 1):
-		_occupant.add_battery(35.0)
-	if not InventoryManager.try_add(&"medkit", 1):
-		_occupant.heal(20.0)
+	# Persist the key before pickup listeners can checkpoint the new inventory.
+	var mark := ProgressTracker.mark_loot_taken.bind(_stash_key())
+	if not InventoryManager.exchange({}, {&"battery": 1, &"medkit": 1}, -1, true, mark):
+		_spent = false
+		return
+	_Guard.pickup(_occupant, true)
 	CoinWallet.add(25)
 	ProgressTracker.unlock_doc("doc_engineer_warning")
 	SaveSystem.autosave()
@@ -439,15 +473,21 @@ func _clear_acoustics() -> void:
 	_in_tunnel = false
 
 func _exit_tree() -> void:
+	_release_shaft()
+
+func _release_shaft() -> void:
 	_clear_acoustics()
 	_disarm_rescue()
-	if not is_inside_tree() or not is_instance_valid(_occupant) or not _occupant.is_inside_tree():
+	if not is_instance_valid(_occupant):
+		_occupant = null
 		return
 	# The physics world and the cap are being dismantled. Use the previously
 	# checked exit only if the player is still in this shaft; never raycast here.
 	var player := _occupant
 	_occupant = null
-	var offset := player.global_position - global_position
+	var offset := Vector3.ZERO
+	if is_inside_tree() and player.is_inside_tree():
+		offset = player.global_position - global_position
 	if bool(player.get_meta(&"inside_well", false)) and offset.y < -1.0 and Vector2(offset.x, offset.z).length_squared() < 2.25:
 		player.global_position = _exit_at
 		player.reset_physics_interpolation()

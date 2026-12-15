@@ -128,13 +128,20 @@ func _ready() -> void:
 
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.connect(_on_language_changed)
+	EventBus.district_entered.connect(_on_district_entered)
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_reset_view())
 	_reset_view()
 
 
+func _on_district_entered(_district: StringName) -> void:
+	if is_visible_in_tree():
+		_reset_view()
+
 func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.district_entered.is_connected(_on_district_entered):
+		EventBus.district_entered.disconnect(_on_district_entered)
 	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.disconnect(_on_language_changed)
 

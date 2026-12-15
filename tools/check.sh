@@ -73,7 +73,7 @@ for n,p in auto:
 builtin={'has_signal','has_method','call','get','set','connect','emit','is_connected',
  'call_deferred','get_node_or_null','free','queue_free','add_child','get_children','get_child_count',
  'set_deferred','duplicate','get_class','notification','is_inside_tree','get_parent',
- 'find_children','set_process'}
+ 'find_children','set_process','is_node_ready'}
 errs=[]
 if mem:
     pat=re.compile(r'\b(%s)\.(\w+)'%'|'.join(mem))

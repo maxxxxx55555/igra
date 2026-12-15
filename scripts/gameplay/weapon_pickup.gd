@@ -5,19 +5,32 @@ extends Area3D
 
 const _Meshes := preload("res://scripts/art/pickup_meshes.gd")
 
+const _Guard := preload("res://scripts/inventory/interaction_guard.gd")
 @export var weapon_name: String = "pistol"  # pistol, rifle, shotgun
 @export var ammo_amount: int = 12
 
 @onready var mesh: MeshInstance3D = $MeshInstance3D
+
+var _taken: bool = false
 
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	_Meshes.dress(self, mesh, StringName(weapon_name))
 
 func _on_body_entered(body: Node3D) -> void:
-	var manager := body.get_node_or_null("WeaponManager") as WeaponManager
-	if manager == null or not body.is_in_group("player"):
+	if _taken or not _Guard.live(self, body):
 		return
-	manager.unlock(StringName(weapon_name))
-	manager.add_ammo(ammo_amount)
+	var manager := body.get_node_or_null("WeaponManager") as WeaponManager
+	var id := StringName(weapon_name)
+	if manager == null or not ProgressTracker.WEAPON_IDS.has(weapon_name) or ammo_amount < 0:
+		return
+	_taken = true
+	var unlocked := manager.unlock(id)
+	var accepted := mini(ammo_amount, ProgressTracker.MAX_AMMO_RESERVE - manager.reserve())
+	if not unlocked and accepted <= 0:
+		_taken = false
+		return
+	if accepted > 0:
+		manager.add_ammo(accepted)
+	_Guard.pickup(body, unlocked)
 	queue_free()

@@ -192,11 +192,55 @@ func _ready() -> void:
 	EventBus.game_won.connect(_on_game_won)
 	EventBus.game_over.connect(_on_player_died)
 	EventBus.combo_chain_landed.connect(_on_combo_chain_landed)
-	EventBus.combo_chain_broken.connect(func() -> void: _progress["ach_07"] = 0)
-	EventBus.player_detected.connect(func(_monster: StringName) -> void: _remember(&"seen_", &"park"))
-	EventBus.player_damaged.connect(func(_amount: float) -> void: _remember(&"hurt_", &"school"))
-	EventBus.slept.connect(func() -> void: _check_unlock(&"ach_19", true))
+	EventBus.combo_chain_broken.connect(_on_combo_broken)
+	EventBus.player_detected.connect(_on_detected)
+	EventBus.player_damaged.connect(_on_hurt)
+	EventBus.slept.connect(_on_slept)
 	EventBus.hallucination_heard.connect(_on_hallucination)
+
+func _exit_tree() -> void:
+	request_ready()
+	if not is_instance_valid(EventBus):
+		return
+	if EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.disconnect(_on_enemy_killed)
+	if EventBus.district_restored.is_connected(_on_district_restored):
+		EventBus.district_restored.disconnect(_on_district_restored)
+	if EventBus.streetlight_activated.is_connected(_on_streetlight_activated):
+		EventBus.streetlight_activated.disconnect(_on_streetlight_activated)
+	if EventBus.document_unlocked.is_connected(_on_document_unlocked):
+		EventBus.document_unlocked.disconnect(_on_document_unlocked)
+	if EventBus.quest_completed.is_connected(_on_quest_completed):
+		EventBus.quest_completed.disconnect(_on_quest_completed)
+	if EventBus.game_won.is_connected(_on_game_won):
+		EventBus.game_won.disconnect(_on_game_won)
+	if EventBus.game_over.is_connected(_on_player_died):
+		EventBus.game_over.disconnect(_on_player_died)
+	if EventBus.combo_chain_landed.is_connected(_on_combo_chain_landed):
+		EventBus.combo_chain_landed.disconnect(_on_combo_chain_landed)
+	if EventBus.combo_chain_broken.is_connected(_on_combo_broken):
+		EventBus.combo_chain_broken.disconnect(_on_combo_broken)
+	if EventBus.player_detected.is_connected(_on_detected):
+		EventBus.player_detected.disconnect(_on_detected)
+	if EventBus.player_damaged.is_connected(_on_hurt):
+		EventBus.player_damaged.disconnect(_on_hurt)
+	if EventBus.slept.is_connected(_on_slept):
+		EventBus.slept.disconnect(_on_slept)
+	if EventBus.hallucination_heard.is_connected(_on_hallucination):
+		EventBus.hallucination_heard.disconnect(_on_hallucination)
+
+func _on_combo_broken() -> void:
+	_progress["ach_07"] = 0
+
+func _on_detected(_monster: StringName) -> void:
+	_remember(&"seen_", &"park")
+
+func _on_hurt(_amount: float) -> void:
+	_remember(&"hurt_", &"school")
+
+func _on_slept() -> void:
+	_check_unlock(&"ach_19", true)
+
 
 ## QA_SWARM_FINDINGS.md P2 (cheater): this file used to be plain JSON, unlike
 ## save_system.gd's HMAC-signed envelope - hand-editing "unlocked": true was
@@ -211,8 +255,7 @@ func _ready() -> void:
 func _load() -> void:
 	var data: Variant = _SaveStore.read_signed(_pref_path)
 	if data is Dictionary:
-		_unlocked = data.get("unlocked", {})
-		_progress = data.get("progress", {})
+		_restore_profile(data)
 		_speedrun_bests = _clean_speedrun_times(data.get("speedrun_bests", {}))
 		return
 	if SecurityVault.has_checkpoint(_pref_path) or not FileAccess.file_exists(_pref_path):
@@ -223,9 +266,21 @@ func _load() -> void:
 		return
 	var legacy: Variant = parser.data
 	if legacy is Dictionary and not legacy.has("hmac") and not legacy.has("data_json"):
-		_unlocked = legacy.get("unlocked", {})
-		_progress = legacy.get("progress", {})
+		_restore_profile(legacy)
 		_save()
+
+func _restore_profile(data: Dictionary) -> void:
+	var unlocked: Variant = data.get("unlocked")
+	var progress: Variant = data.get("progress")
+	_unlocked.clear()
+	_progress.clear()
+	if unlocked is Dictionary:
+		for key in unlocked:
+			if ACHIEVEMENTS.has(key) and unlocked[key] is bool and unlocked[key]:
+				_unlocked[key] = true
+	if progress is Dictionary:
+		for key in progress:
+			_progress[key] = ProgressTracker.bounded_count(progress[key], 2147483647)
 
 func _save() -> void:
 	_SaveStore.write_signed(_pref_path, {"unlocked": _unlocked, "progress": _progress, "speedrun_bests": _speedrun_bests})
@@ -315,9 +370,9 @@ func get_achievements() -> Dictionary:
 	return result
 
 func _increment_progress(achievement_id: StringName, amount: int = 1) -> void:
-	if is_unlocked(achievement_id):
+	if amount <= 0 or is_unlocked(achievement_id):
 		return
-	var current = _progress.get(String(achievement_id), 0) + amount
+	var current := mini(get_progress(achievement_id) + mini(amount, 2147483647), 2147483647)
 	_progress[String(achievement_id)] = current
 	_save()
 
@@ -350,6 +405,9 @@ func _on_player_died() -> void:
 ## a New Game (SaveSystem.reset_all) starts them empty, or one noticed minute in a first run would forfeit both for good.
 func reset_run_marks() -> void:
 	reset_speedrun()
+	_poll = 0.0
+	_overload_sec = 0.0
+	_progress.erase("ach_07")
 	for key in _progress.keys():
 		if String(key).begins_with("seen_") or String(key).begins_with("hurt_"):
 			_progress.erase(key)
@@ -365,9 +423,9 @@ func _on_hallucination() -> void:
 
 func _process(delta: float) -> void:
 	_sync_speedrun_clock()
-	if not GameManager.is_playing():
+	if not is_finite(delta) or delta <= 0.0 or _suspended or get_tree().paused or not GameManager.is_playing():
 		return
-	_poll += delta
+	_poll += minf(delta, 0.25)
 	if _poll < 1.0:
 		return
 	_overload_sec = _overload_sec + _poll if InventoryManager.current_weight > OVERLOAD_KG else 0.0
@@ -414,7 +472,8 @@ func _on_game_won() -> void:
 	for ending in Endings.evaluate():
 		if ending.get("id", "") == "truth":
 			_check_unlock(&"ach_14", true)
-	_check_unlock(&"ach_16", ProgressTracker.time_played < SPEEDRUN_SEC)
+	var played := ProgressTracker.time_played
+	_check_unlock(&"ach_16", is_finite(played) and played > 0.0 and played < SPEEDRUN_SEC)
 	_check_unlock(&"ach_18", GameManager.run_hardcore)
 
 ## condition is either a bool (milestone already met/not) or an int target
@@ -457,15 +516,32 @@ func reset_speedrun() -> void:
 	_speedrun_clock_anchor = IntegrityGuard.gameplay_clock_usec
 	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", 0)
 
+var _suspended: bool = false
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_suspended = true
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_suspended = false
+		_speedrun_clock_anchor = IntegrityGuard.gameplay_clock_usec
+
 func _sync_speedrun_clock() -> void:
 	var clock: int = IntegrityGuard.gameplay_clock_usec
-	if clock < _speedrun_clock_anchor:
-		_speedrun_eligible = false
-	var elapsed := maxi(0, clock - _speedrun_clock_anchor)
+	# IntegrityGuard advances at most 50 ms per active frame. Never turn
+	# background time or a discontinuity into a fast, valid split.
+	var elapsed := clock - _speedrun_clock_anchor
 	_speedrun_clock_anchor = clock
+	if elapsed < 0 or elapsed > 50000:
+		_speedrun_eligible = false
 	if not _speedrun_eligible:
 		return
-	if int(SecurityVault.get_guarded_float(&"runtime_speedrun_usec", float(_speedrun_elapsed_usec))) != _speedrun_elapsed_usec or IntegrityGuard.tampered:
+	var guarded := SecurityVault.get_guarded_float(&"runtime_speedrun_usec", float(_speedrun_elapsed_usec))
+	if not is_finite(guarded) or guarded != float(_speedrun_elapsed_usec) or IntegrityGuard.tampered:
+		_speedrun_eligible = false
+		return
+	if elapsed == 0 or _suspended or get_tree().paused:
+		return
+	if _speedrun_elapsed_usec + elapsed > 604800000000:
 		_speedrun_eligible = false
 		return
 	_speedrun_elapsed_usec += elapsed
@@ -487,22 +563,43 @@ func speedrun_from_dict(raw: Variant) -> void:
 	_speedrun_completed.clear()
 	_speedrun_clock_anchor = IntegrityGuard.gameplay_clock_usec
 	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", 0.0)
-	if not raw is Dictionary or int(raw.get("rev", 0)) != 1 or raw.get("run_id", "") != SaveSystem.get_run_id():
-		SecurityVault.set_guarded_float(&"runtime_speedrun_usec", 0)
+	if not raw is Dictionary or raw.get("run_id") != SaveSystem.get_run_id():
 		return
-	var value: Variant = raw.get("elapsed_usec", -1)
-	if not (value is int or value is float) or not is_finite(float(value)) or float(value) < 0.0 or float(value) > 604800000000.0:
+	var revision: Variant = raw.get("rev")
+	if not (revision is int or revision is float) or revision != 1:
 		return
-	_speedrun_elapsed_usec = int(value)
-	_speedrun_district_usec = _clean_speedrun_times(raw.get("district_usec", {}))
-	var completed: Variant = raw.get("completed", [])
-	if not completed is Array:
+	var value: Variant = raw.get("elapsed_usec")
+	if not _valid_usec(value):
 		return
+	var times: Variant = raw.get("district_usec")
+	var completed: Variant = raw.get("completed")
+	if not times is Dictionary or not completed is Array:
+		return
+	var splits := _clean_speedrun_times(times)
+	if splits.size() != times.size() or splits.has("city"):
+		return
+	var total := 0
+	for usec: int in splits.values():
+		total += usec
+	if total > int(value):
+		return
+	var finished: Array[String] = []
 	for district: Variant in completed:
-		if district is String and DistrictManager.DISTRICTS.has(district) and not _speedrun_completed.has(district):
-			_speedrun_completed.append(district)
-	_speedrun_eligible = bool(raw.get("eligible", false)) and not IntegrityGuard.tampered
+		if not district is String or not splits.has(district) or district in finished:
+			return
+		finished.append(district)
+	_speedrun_elapsed_usec = int(value)
+	_speedrun_district_usec = splits
+	_speedrun_completed.assign(finished)
+	var eligible: Variant = raw.get("eligible")
+	_speedrun_eligible = eligible is bool and eligible and not IntegrityGuard.tampered
 	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", _speedrun_elapsed_usec)
+
+func _valid_usec(value: Variant) -> bool:
+	if not (value is int or value is float):
+		return false
+	var n := float(value)
+	return is_finite(n) and n >= 0.0 and n <= 604800000000.0 and n == floorf(n)
 
 func _clean_speedrun_times(raw: Variant) -> Dictionary:
 	var clean := {}
@@ -510,7 +607,7 @@ func _clean_speedrun_times(raw: Variant) -> Dictionary:
 		for scope: Variant in raw:
 			if scope is String and (scope == "city" or DistrictManager.DISTRICTS.has(scope)):
 				var value: Variant = raw[scope]
-				if (value is int or value is float) and is_finite(float(value)) and float(value) >= 0.0 and float(value) <= 604800000000.0:
+				if _valid_usec(value) and value > 0:
 					clean[scope] = int(value)
 	return clean
 

@@ -18,6 +18,15 @@ func setup(skill_id: StringName, skill_data: Dictionary) -> void:
 	# Wave 2: larger centred cards on the tactical panel, using only the
 	# canonical type scale so UI_CONSISTENCY stays green.
 	custom_minimum_size = Vector2(236.0, 128.0)
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var body := $VBoxContainer as VBoxContainer
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.offset_left = 10.0
+	body.offset_right = -10.0
+	body.offset_top = 8.0
+	body.offset_bottom = -8.0
+	body.minimum_size_changed.connect(_fit_card)
+	$VBoxContainer/HBoxContainer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_BUTTON)
 	name_label.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_BUTTON)
 	desc_label.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_BODY)
@@ -30,6 +39,7 @@ func setup(skill_id: StringName, skill_data: Dictionary) -> void:
 	if ResourceLoader.exists(icon_path):
 		var icon_rect := TextureRect.new()
 		icon_rect.name = "IconTex"
+		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icon_rect.custom_minimum_size = Vector2(32, 32)
 		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon_rect.texture = load(icon_path)
@@ -38,16 +48,12 @@ func setup(skill_id: StringName, skill_data: Dictionary) -> void:
 		name_label.get_parent().add_child(icon_rect)
 		name_label.get_parent().move_child(icon_rect, 0)
 
-	# WAVE 6 P0.2: skill_data.name/description now store i18n KEYS
-	# (SKILL_TREES in skill_tree_manager.gd), not raw English text.
-	name_label.text = LocalizationManager.t(skill_data.name)
-	desc_label.text = LocalizationManager.t(skill_data.description)
-	cost_label.text = LocalizationManager.tf("SKILL_COST_SP", [skill_data.cost])
-	level_label.text = ""
-	req_label.text = ""
-
 	pressed.connect(_on_pressed)
 	refresh()
+
+func _fit_card() -> void:
+	var body := $VBoxContainer as VBoxContainer
+	custom_minimum_size.y = maxf(128.0, ceilf(body.get_combined_minimum_size().y) + 16.0)
 
 func refresh() -> void:
 	# PHASE 4 (live language switch): name/desc/cost were only set once in
@@ -61,25 +67,25 @@ func refresh() -> void:
 	var max_level = _skill_data.max_level
 	var can_unlock = SkillTreeManager.can_unlock(_skill_id)
 
+	disabled = not can_unlock
+	req_label.text = ""
+	tooltip_text = ""
 	if level > 0:
 		level_label.text = LocalizationManager.tf("SKILL_LEVEL_FMT", [level, max_level])
-		self.disabled = level >= max_level
-		self.tooltip_text = LocalizationManager.t("SKILL_ALREADY_UNLOCKED")
 	else:
-		# a card the player can take says so (it read "Locked" while it was the one affordable card)
 		level_label.text = LocalizationManager.t("SKILL_AVAILABLE" if can_unlock else "SKILL_LOCKED")
-		self.disabled = not can_unlock
-		if not can_unlock:
-			var reqs = _skill_data.requires
-			if reqs.size() > 0:
-				var req_names = []
-				for r in reqs:
-					var r_data = _get_skill_data(r)
-					if r_data:
-						req_names.append(LocalizationManager.t(r_data.name))
-				req_label.text = LocalizationManager.tf("SKILL_REQUIRES", [", ".join(req_names)])
-			else:
-				req_label.text = LocalizationManager.t("SKILL_NOT_ENOUGH_POINTS")
+	if level >= max_level:
+		tooltip_text = LocalizationManager.t("SKILL_ALREADY_UNLOCKED")
+	elif not can_unlock:
+		var missing: PackedStringArray = []
+		for required in _skill_data.requires:
+			if not SkillTreeManager.is_unlocked(required):
+				var data := _get_skill_data(required)
+				if not data.is_empty():
+					missing.append(LocalizationManager.t(data.name))
+		req_label.text = LocalizationManager.t("SKILL_NOT_ENOUGH_POINTS") if missing.is_empty() else LocalizationManager.tf("SKILL_REQUIRES", [", ".join(missing)])
+	req_label.visible = not req_label.text.is_empty()
+	_fit_card()
 	# A locked card dims its decoration (the disabled stylebox and the icon), never its text: modulating the whole
 	# button dropped the small Requires line under 3:1. The requirement reads in the lifted danger colour instead.
 	modulate.a = 1.0
