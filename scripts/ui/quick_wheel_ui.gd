@@ -12,7 +12,8 @@ const DEADZONE: float = 18.0
 const SLOT_COUNT: int = 6
 const PANEL := ThemeProvider.COLOR_BG_PANEL
 const BRASS := ThemeProvider.COLOR_AMBER
-const BRASS_DIM := ThemeProvider.COLOR_AMBER_DIM
+const HUB := 78.0
+const ORBIT := 128.0
 const BONE := ThemeProvider.COLOR_TEXT
 
 ## V2 SKIN WIRING P1: same slot chrome as hud_3d.gd's quickslots, drawn under
@@ -26,6 +27,7 @@ var _drag: Vector2 = Vector2.ZERO
 var _highlight: int = -1
 var _center: Vector2 = Vector2.ZERO
 var _icons: Control
+var _caption: Label
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -35,6 +37,14 @@ func _ready() -> void:
 	_icons = Control.new()
 	_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_icons)
+	_caption = Label.new()
+	_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_caption.add_theme_font_size_override("font_size", 16)
+	_caption.add_theme_color_override("font_color", BONE)
+	add_child(_caption)
 	EventBus.ui_screen_opened.connect(_on_ui_screen_opened)
 
 func _exit_tree() -> void:
@@ -66,6 +76,9 @@ func open() -> void:
 	_drag = Vector2.ZERO
 	_highlight = -1
 	_center = get_viewport().get_visible_rect().size * 0.5
+	_caption.text = ""
+	_caption.position = _center - Vector2(64, 40)
+	_caption.size = Vector2(128, 80)
 	_rebuild_icons()
 	get_tree().paused = true
 	visible = true
@@ -97,6 +110,10 @@ func _drag_by(motion: Vector2) -> void:
 	if next == _highlight:
 		return
 	_highlight = next
+	_caption.text = ""
+	if next >= 0:
+		var item_id := StringName(QUICK_SLOTS.read()[next])
+		_caption.text = LocalizationManager.t("SCR_FONARIK") if item_id == &"flashlight" else LocalizationManager.name_for("ITEM_", item_id, "")
 	for i: int in _icons.get_child_count():
 		(_icons.get_child(i) as Control).modulate.a = 1.0 if i == _highlight else 0.65
 	queue_redraw()
@@ -109,7 +126,7 @@ func _rebuild_icons() -> void:
 		var angle: float = -PI * 0.5 + TAU * i / SLOT_COUNT
 		var root := Control.new()
 		root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root.position = _center + Vector2.from_angle(angle) * (RADIUS * 0.62) - Vector2(20, 20)
+		root.position = _center + Vector2.from_angle(angle) * ORBIT - Vector2(20, 20)
 		root.modulate.a = 0.65
 		_icons.add_child(root)
 		if StringName(bound[i]) != &"":
@@ -118,28 +135,27 @@ func _rebuild_icons() -> void:
 func _draw() -> void:
 	if not _open:
 		return
-	draw_circle(_center, RADIUS + 30.0, Color(PANEL.r, PANEL.g, PANEL.b, 0.55))
-	var slice: float = TAU / SLOT_COUNT
-	var bound: Array = QUICK_SLOTS.read()
+	draw_circle(_center, RADIUS, PANEL)
+	draw_circle(_center, HUB, ThemeProvider.COLOR_BG_DARK)
+	draw_arc(_center, HUB, 0, TAU, 96, ThemeProvider.COLOR_BORDER, 2, true)
+	if _highlight < 0:
+		draw_circle(_center, 6, BRASS)
+	var slice := TAU / SLOT_COUNT
 	for i in SLOT_COUNT:
-		var mid: float = -PI * 0.5 + slice * i
-		var col: Color = BRASS if i == _highlight else BRASS_DIM
-		var p0 := _center + Vector2(cos(mid - slice * 0.5), sin(mid - slice * 0.5)) * RADIUS
-		var p1 := _center + Vector2(cos(mid + slice * 0.5), sin(mid + slice * 0.5)) * RADIUS
-		draw_line(_center, p0, col, 1.5)
-		draw_line(_center, p1, col, 1.5)
-		draw_arc(_center, RADIUS, mid - slice * 0.5, mid + slice * 0.5, 12, col, 2.0)
-		if i == _highlight:
-			draw_arc(_center, RADIUS - 6.0, mid - slice * 0.42, mid + slice * 0.42, 12, ThemeProvider.COLOR_AMBER_HI, 2.0)
-		var icon_pos: Vector2 = _center + Vector2(cos(mid), sin(mid)) * (RADIUS * 0.62)
+		var mid := -PI * 0.5 + slice * i
+		var start := mid - slice * 0.5
+		var end := mid + slice * 0.5
+		var active := i == _highlight
+		var edge := BRASS if active else ThemeProvider.COLOR_BORDER
+		if active:
+			draw_arc(_center, ORBIT, start, end, 48, ThemeProvider.COLOR_IRON, 96, true)
+			draw_arc(_center, HUB, start, end, 32, BRASS, 2, true)
+		var spoke := Vector2.from_angle(start)
+		draw_line(_center + spoke * HUB, _center + spoke * RADIUS, ThemeProvider.COLOR_BORDER, 2, true)
+		draw_arc(_center, RADIUS, start + 0.02, end - 0.02, 48, edge, 4 if active else 2, true)
+		var direction := Vector2.from_angle(mid)
+		var icon_pos := _center + direction * ORBIT
 		if _chrome != null:
-			draw_texture_rect(_chrome, Rect2(icon_pos - Vector2(32, 32), Vector2(64, 64)), false,
-				Color(1, 1, 1, 1) if i == _highlight else Color(1, 1, 1, 0.6))
-		draw_string(get_theme_default_font(), icon_pos + Vector2(-20, 48), str(i + 1),
-			HORIZONTAL_ALIGNMENT_CENTER, 40, 18, BONE if i == _highlight else BRASS)
-	if _highlight >= 0:
-		var item_id := StringName(bound[_highlight])
-		var label: String = LocalizationManager.t("SCR_FONARIK") if item_id == &"flashlight" else LocalizationManager.name_for("ITEM_", item_id, "")
-		draw_string(get_theme_default_font(), _center + Vector2(-240, RADIUS + 64), label,
-			HORIZONTAL_ALIGNMENT_CENTER, 480, 22, BONE)
-	draw_circle(_center, 10.0, BRASS if _highlight == -1 else BRASS_DIM)
+			draw_texture_rect(_chrome, Rect2(icon_pos - Vector2(30, 30), Vector2(60, 60)), false)
+		var number := _center + direction * 170.0 + Vector2(-12, 5)
+		draw_string(get_theme_default_font(), number, str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 24, 14, edge if active else BONE)

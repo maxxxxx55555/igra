@@ -14,6 +14,20 @@ func _ready() -> void:
 	add_child(chrome)
 	scrim.color = Color(ThemeProvider.COLOR_BG_DARK, 0.6)
 	skill_points_label.add_theme_font_override("font", ThemeProvider.heading_font())
+	skill_points_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = ThemeProvider.COLOR_IRON
+	pill.border_color = ThemeProvider.COLOR_AMBER_DIM
+	pill.set_border_width_all(1)
+	pill.set_corner_radius_all(20)
+	pill.set_content_margin_all(6)
+	pill.content_margin_left = 20
+	pill.content_margin_right = 20
+	skill_points_label.add_theme_stylebox_override("normal", pill)
+	var bar := tree_tabs.get_tab_bar()
+	bar.add_theme_font_override("font", ThemeProvider.heading_font())
+	bar.add_theme_color_override("font_selected_color", ThemeProvider.COLOR_SODIUM)
+	bar.add_theme_color_override("font_unselected_color", ThemeProvider.COLOR_CAPTION_WHITE)
 	if not SkillTreeManager.skill_unlocked.is_connected(_refresh):
 		SkillTreeManager.skill_unlocked.connect(_refresh)
 	if not EventBus.settings_changed.is_connected(_on_settings_changed):
@@ -23,6 +37,7 @@ func _ready() -> void:
 
 	close_button.pressed.connect(_close)
 	_build_trees()
+	CraftThemeBridge.follow_native_tabs(tree_tabs)
 	_refresh()
 
 func _exit_tree() -> void:

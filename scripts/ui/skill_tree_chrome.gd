@@ -44,7 +44,7 @@ func _build() -> void:
 	if art and ResourceLoader.exists(BACKDROP):
 		# Same street art as the shop, dimmed further so the cards own the focus.
 		art.texture = load(BACKDROP) as Texture2D
-		art.modulate = Color(0.62, 0.64, 0.66, 1.0)
+		art.modulate = ThemeProvider.COLOR_TEXT_DIM
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_add_vignette(root)
 	_add_frame(root)
@@ -64,14 +64,13 @@ func _add_vignette(root: Node) -> void:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.color = Color(ThemeProvider.COLOR_BG_DARK, 1.0)
 	var sh := Shader.new()
-	sh.code = """
-shader_type canvas_item;
-void fragment() {
-	vec2 d = abs(UV - vec2(0.5)) * 2.0;
-	float edge = smoothstep(0.62, 1.0, max(d.x, d.y));
-	COLOR.a = edge * 0.55;
-}
-"""
+	sh.code = (
+		"shader_type canvas_item;\n"
+		+ "void fragment() {\n"
+		+ "	vec2 d = abs(UV - vec2(0.5)) * 2.0;\n"
+		+ "	COLOR.a = smoothstep(0.62, 1.0, max(d.x, d.y)) * 0.55;\n"
+		+ "}"
+	)
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
 	v.material = mat
@@ -84,10 +83,10 @@ func _add_frame(root: Node) -> void:
 	var box := PanelContainer.new()
 	box.name = FRAME_NAME
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 360.0
+	box.offset_left = 20.0
 	box.offset_top = 118.0
-	box.offset_right = -360.0
-	box.offset_bottom = -142.0
+	box.offset_right = -20.0
+	box.offset_bottom = -80.0
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := _solid(Color(ThemeProvider.COLOR_BG_PANEL, 0.20))
 	style.border_color = ThemeProvider.COLOR_BORDER
@@ -101,6 +100,8 @@ func _add_frame(root: Node) -> void:
 	rule.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	rule.offset_top = 114.0
 	rule.offset_bottom = 116.0
+	rule.offset_left = 20
+	rule.offset_right = -20
 	rule.color = ThemeProvider.COLOR_AMBER
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(rule)

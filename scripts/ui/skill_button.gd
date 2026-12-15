@@ -1,6 +1,8 @@
 extends Button
 class_name SkillButton
 
+const KIT := preload("res://scripts/ui/inv_kit.gd")
+
 signal unlock_requested(skill_id: StringName)
 
 @onready var name_label: Label = $VBoxContainer/NameLabel
@@ -21,10 +23,15 @@ func setup(skill_id: StringName, skill_data: Dictionary) -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var body := $VBoxContainer as VBoxContainer
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.offset_left = 10.0
-	body.offset_right = -10.0
+	body.offset_left = 16.0
+	body.offset_right = -16.0
 	body.offset_top = 8.0
 	body.offset_bottom = -8.0
+	body.add_theme_constant_override("separation", 6)
+	name_label.add_theme_font_override("font", ThemeProvider.heading_font())
+	desc_label.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+	for label: Label in [cost_label, level_label, req_label]:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.minimum_size_changed.connect(_fit_card)
 	$VBoxContainer/HBoxContainer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_BUTTON)
@@ -93,16 +100,19 @@ func refresh() -> void:
 	if icon_rect != null:
 		icon_rect.modulate.a = 0.6 if disabled and level == 0 else 1.0
 	req_label.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT)
-	level_label.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_DIM if disabled and level == 0 else ThemeProvider.COLOR_TEXT)
-	for state in ["normal", "disabled"]:
-		if disabled and level == 0:
-			remove_theme_stylebox_override(state)
-			continue
-		var edge := get_theme_stylebox(state).duplicate() as StyleBoxFlat
-		if edge != null:
-			edge.border_color = ThemeProvider.COLOR_AMBER
-			edge.set_border_width_all(2)
-			add_theme_stylebox_override(state, edge)
+	var owned: bool = level > 0
+	name_label.add_theme_color_override("font_color", KIT.AMBER if owned else KIT.TEXT)
+	level_label.add_theme_color_override("font_color", KIT.AMBER if can_unlock else KIT.TEXT)
+	cost_label.visible = level < max_level
+	cost_label.add_theme_color_override("font_color", KIT.TEXT)
+	for state: StringName in [&"normal", &"disabled", &"hover", &"pressed"]:
+		var fill := KIT.RAISED if owned or state == &"hover" else KIT.BG
+		var face := KIT.box(fill, ThemeProvider.COLOR_AMBER_DIM if owned else ThemeProvider.COLOR_BORDER, 1, 2)
+		if can_unlock:
+			face.border_width_left = 4
+			face.border_color = KIT.AMBER
+			face.bg_color = KIT.PANEL if state == &"normal" else KIT.RAISED
+		add_theme_stylebox_override(state, face)
 
 func _on_pressed() -> void:
 	if not self.disabled:

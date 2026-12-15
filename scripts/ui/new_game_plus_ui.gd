@@ -7,6 +7,8 @@ class_name NewGamePlusUI
 @onready var activate_button: Button = $Scroll/Center/VBoxContainer/ActivateButton
 @onready var back_button: Button = $Scroll/Center/VBoxContainer/BackButton
 
+const KIT := preload("res://scripts/ui/inv_kit.gd")
+
 var _mod_box: VBoxContainer = null
 var _help_label: Label = null
 ## arena design audit P3: cleared on every screen open (_ready()/whenever
@@ -19,6 +21,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	theme = CraftThemeBridge.build()
 	$Scroll.follow_focus = true
+	ng_label.add_theme_font_override("font", ThemeProvider.heading_font())
+	multiplier_label.add_theme_font_override("font", ThemeProvider.mono_font())
+	multiplier_label.add_theme_font_size_override("font_size", 16)
+	multiplier_label.add_theme_constant_override("line_spacing", 4)
+	multiplier_label.add_theme_stylebox_override("normal", KIT.box(KIT.PANEL, ThemeProvider.COLOR_BORDER, 1, 2, 12))
 	CraftThemeBridge.prepare_action(activate_button, true)
 	CraftThemeBridge.prepare_action(back_button)
 	_activated_this_visit = false
@@ -85,6 +92,7 @@ func _refresh() -> void:
 func _refresh_modifiers() -> void:
 	if _mod_box == null:
 		_mod_box = VBoxContainer.new()
+		_mod_box.add_theme_constant_override("separation", 8)
 		ng_label.get_parent().add_child(_mod_box)
 		ng_label.get_parent().move_child(_mod_box, back_button.get_index())
 	for child in _mod_box.get_children():
@@ -95,6 +103,8 @@ func _refresh_modifiers() -> void:
 	var active: Array = NewGamePlus.get_active_modifiers()
 	var title := Label.new()
 	title.text = LocalizationManager.tf("NGP_PICK_TITLE", [active.size(), NewGamePlus.get_current_ng_plus()])
+	title.add_theme_font_override("font", ThemeProvider.heading_font())
+	title.add_theme_color_override("font_color", KIT.AMBER)
 	_mod_box.add_child(title)
 	# Сводка по «не-множительным» ручкам модификаторов: значения идут через
 	# потреблённые геттеры NewGamePlus (hints/cycle/time_pressure/
@@ -108,7 +118,8 @@ func _refresh_modifiers() -> void:
 		on if NewGamePlus.is_time_pressure_enabled() else off,
 		NewGamePlus.get_extra_dark_districts(),
 	])
-	knobs.modulate.a = 0.7
+	knobs.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+	knobs.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_mod_box.add_child(knobs)
 	for m in mods:
 		var id := String(m.get("id", ""))
@@ -119,7 +130,10 @@ func _refresh_modifiers() -> void:
 			LocalizationManager.t(String(keys.get("desc", ""))),
 		]
 		CraftThemeBridge.prepare_action(btn)
+		KIT.style_choice(btn)
 		if id in active:
+			btn.add_theme_stylebox_override("disabled", btn.get_theme_stylebox("pressed"))
+			btn.add_theme_color_override("font_disabled_color", KIT.AMBER)
 			btn.disabled = true
 			btn.text = "[✓] " + btn.text
 		elif not NewGamePlus.can_select(id):

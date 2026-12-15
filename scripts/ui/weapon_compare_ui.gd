@@ -79,26 +79,26 @@ func _reset() -> void:
 func _build_ui() -> void:
 	_panel = PanelContainer.new()
 	_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_panel.offset_left = -160
-	_panel.offset_right = 160
+	_panel.offset_left = -184
+	_panel.offset_right = 184
 	_panel.offset_top = 90
 	_panel.visible = false
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(PANEL.r, PANEL.g, PANEL.b, 0.92)
+	sb.bg_color = PANEL
 	sb.border_color = BRASS_DIM
-	sb.set_border_width_all(1)
+	sb.border_width_left = 3
 	sb.set_corner_radius_all(0)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 12
 	_panel.add_theme_stylebox_override("panel", sb)
 	_apply_panel_shader()
 	add_child(_panel)
 	_panel.resized.connect(_sync_panel_shader_size)
 	_rows_box = VBoxContainer.new()
-	_rows_box.add_theme_constant_override("separation", 3)
+	_rows_box.add_theme_constant_override("separation", 6)
 	_panel.add_child(_rows_box)
 	_hide_timer = Timer.new()
 	_hide_timer.one_shot = true
@@ -157,6 +157,10 @@ func _fill_rows(from_w: WeaponBase, to_w: WeaponBase) -> void:
 	title.text = _title(from_w) + "  →  " + _title(to_w)
 	title.add_theme_color_override("font_color", BONE_TEXT)
 	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_font_override("font", ThemeProvider.heading_font())
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(title)
 	_add_weapon_icon(title_row, to_w)
 	for row in _ROWS:
@@ -166,23 +170,31 @@ func _make_row(key: String, from_v: float, to_v: float, lower_is_better: bool) -
 	var hb := HBoxContainer.new()
 	var lbl := Label.new()
 	lbl.text = LocalizationManager.t(key)
-	lbl.custom_minimum_size = Vector2(90, 0)
-	lbl.add_theme_color_override("font_color", BRASS_DIM)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
 	lbl.add_theme_font_size_override("font_size", 14)
 	hb.add_child(lbl)
-	var val := Label.new()
-	val.text = "%s → %s" % [_fmt(from_v), _fmt(to_v)]
-	val.add_theme_font_size_override("font_size", 14)
-	var better: bool = (to_v > from_v) if not lower_is_better else (to_v < from_v)
-	var worse: bool = (to_v < from_v) if not lower_is_better else (to_v > from_v)
-	if better:
-		val.add_theme_color_override("font_color", GOOD)
-	elif worse:
-		val.add_theme_color_override("font_color", BAD)
-	else:
-		val.add_theme_color_override("font_color", BONE_TEXT)
-	hb.add_child(val)
+	var ink := BONE_TEXT
+	if from_v != to_v:
+		ink = GOOD if (to_v < from_v) == lower_is_better else BAD
+	hb.add_child(_value(_fmt(from_v), BONE_TEXT))
+	var arrow := _value("→", BRASS_DIM)
+	arrow.custom_minimum_size.x = 24
+	arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	arrow.add_theme_font_override("font", ThemeProvider.heading_font())
+	hb.add_child(arrow)
+	hb.add_child(_value(_fmt(to_v), ink))
 	return hb
+
+func _value(text: String, ink: Color) -> Label:
+	var cell := Label.new()
+	cell.custom_minimum_size.x = 64
+	cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	cell.text = text
+	cell.add_theme_font_override("font", ThemeProvider.mono_font())
+	cell.add_theme_font_size_override("font_size", 14)
+	cell.add_theme_color_override("font_color", ink)
+	return cell
 
 func _add_weapon_icon(parent: Node, weapon: WeaponBase) -> void:
 	var id := String(_weapon_id(weapon))

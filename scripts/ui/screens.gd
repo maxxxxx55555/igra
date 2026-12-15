@@ -92,7 +92,7 @@ func _build_screen(screen_name: String) -> void:
 	var card_h: float = vp.y * 0.7
 	card_h = clampf(card_h, 300, 520)
 	if screen_name in ["FlashlightUpgrade", "Saves"]:
-		card_w = minf(712.0, vp.x - 48.0)
+		card_w = minf(864.0 if screen_name == "Saves" else 712.0, vp.x - 48.0)
 		card_h = minf(552.0, vp.y - 48.0)
 	if screen_name == "Shop":
 		var shop_size: Vector2 = _SHOP_LAYOUT.extent(vp)
@@ -150,6 +150,7 @@ func _build_screen(screen_name: String) -> void:
 	var close_btn: Button = null
 	if not screen_name in exempt_close:
 		close_btn = _make_btn(LocalizationManager.t("SCR_ZAKRYT"), Vector2(card_w / 2.0 - 80, card_h - 58), Vector2(160, 48))
+		CraftThemeBridge.prepare_action(close_btn)
 		close_btn.pressed.connect(_on_close)
 		card.add_child(close_btn)
 	_screen_data[screen_name] = {
@@ -413,47 +414,19 @@ func _delete_slot(slot: int) -> void:
 	_populate_screen.call_deferred("Saves")
 
 func build_Saves(content: ColorRect, _card: ColorRect, _cw: float, _ch: float) -> void:
-	var slot_y := 8
+	var rows := VBoxContainer.new()
+	rows.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rows.offset_bottom = -24
+	rows.add_theme_constant_override("separation", 12)
+	content.add_child(rows)
 	for slot in range(1, 4):
-		var si := SaveSystem.get_slot_info(slot)
-		var slot_card := ColorRect.new()
-		slot_card.color = INSET_FILL
-		slot_card.size = Vector2(content.size.x - 20, 120)
-		slot_card.position = Vector2(10, slot_y)
-		content.add_child(slot_card)
-		var slot_title := Label.new()
-		slot_title.text = LocalizationManager.t("SCR_SLOT") + str(slot)
-		slot_title.size = Vector2(200, 20)
-		slot_title.position = Vector2(10, 8)
-		slot_title.add_theme_color_override("font_color", BONE_TEXT)
-		slot_title.add_theme_font_size_override("font_size", 14)
-		slot_card.add_child(slot_title)
-		if si.exists:
-			var time_str := Time.get_datetime_string_from_unix_time(si.modified, false) if si.modified > 0 else ""
-			var exists_lbl := Label.new()
-			exists_lbl.text = LocalizationManager.t("SCR_EST_SOHRANENIE") + time_str
-			exists_lbl.size = Vector2(slot_card.size.x - 24, 22)
-			exists_lbl.position = Vector2(10, 32)
-			exists_lbl.add_theme_color_override("font_color", STEEL_TEXT)
-			exists_lbl.add_theme_font_size_override("font_size", 16)
-			slot_card.add_child(exists_lbl)
-			_add_btn(slot_card, LocalizationManager.t("SCR_ZAGRUZIT"), Vector2(12, 60), Vector2(190, 48), _load_slot.bind(slot))
-
-			_add_btn(slot_card, LocalizationManager.t("SCR_PEREZAPISAT"), Vector2(214, 60), Vector2(220, 48), _save_slot.bind(slot))
-
-			_add_btn(slot_card, LocalizationManager.t("SCR_UDALIT"), Vector2(446, 60), Vector2(190, 48), _delete_slot.bind(slot))
-
-		else:
-			var empty_lbl := Label.new()
-			empty_lbl.text = LocalizationManager.t("SCR_PUSTOY_SLOT")
-			empty_lbl.size = Vector2(200, 18)
-			empty_lbl.position = Vector2(10, 32)
-			empty_lbl.add_theme_color_override("font_color", BRASS_DIM)
-			empty_lbl.add_theme_font_size_override("font_size", 16)
-			slot_card.add_child(empty_lbl)
-			_add_btn(slot_card, LocalizationManager.t("SCR_SOHRANIT"), Vector2(446, 60), Vector2(190, 48), _save_slot.bind(slot))
-
-		slot_y += 132
+		var entry := SaveSlotEntry.new()
+		entry.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		rows.add_child(entry)
+		entry.load_requested.connect(_load_slot)
+		entry.save_requested.connect(_save_slot)
+		entry.delete_requested.connect(_delete_slot)
+		entry.setup(slot)
 
 func build_Bestiary(content: ColorRect, card: ColorRect, cw: float, ch: float) -> void:
 	var creatures := [
@@ -1051,7 +1024,6 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 	_shop_grid = grid_container
 	var note := Label.new()
 	_shop_note = note
-	note.text = LocalizationManager.t("SHOP_HONEST_NOTE")
 	note.add_theme_color_override("font_color", SHOP_STEEL)
 	note.add_theme_font_size_override("font_size", 14)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1060,6 +1032,7 @@ func _populate_shop(content: ColorRect, card: ColorRect) -> void:
 	var footer_y: float = content.size.y - _SHOP_LAYOUT.FOOTER_H + 8.0
 	note.position = Vector2(0, footer_y)
 	note.size = Vector2(content.size.x * 0.35, 48.0)
+	note.text = LocalizationManager.t("SHOP_HONEST_NOTE")
 	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var restore := _make_btn(LocalizationManager.t("SHOP_RESTORE"), Vector2.ZERO, Vector2(216, 48))
 	_shop_restore = restore
@@ -1123,7 +1096,7 @@ func _fill_shop_grid() -> void:
 	card_style.border_color = SHOP_EDGE
 	card_style.set_border_width_all(1)
 	card_style.set_corner_radius_all(2)
-	card_style.set_content_margin_all(10.0)
+	card_style.set_content_margin_all(16.0)
 	var icon_bay_style := StyleBoxFlat.new()
 	icon_bay_style.bg_color = SHOP_VOID
 	icon_bay_style.border_color = SHOP_EDGE
@@ -1167,7 +1140,7 @@ func _fill_shop_grid() -> void:
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		info.add_theme_constant_override("separation", 4)
+		info.add_theme_constant_override("separation", 8)
 		row.add_child(info)
 		var name_lbl := Label.new()
 		name_lbl.text = LocalizationManager.name_for("SHOP_ITEM_", it.id, it.display_name)
@@ -1206,7 +1179,7 @@ func _fill_shop_grid() -> void:
 			var badge := Label.new()
 			badge.name = "OwnedBadge"
 			badge.text = LocalizationManager.t("SHOP_OWNED_BADGE")
-			badge.add_theme_color_override("font_color", Color("#080b10"))
+			badge.add_theme_color_override("font_color", ThemeProvider.COLOR_BG_DARK)
 			badge.add_theme_font_size_override("font_size", 14)
 			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1216,7 +1189,7 @@ func _fill_shop_grid() -> void:
 			var badge_font := LabelSettings.new()
 			badge_font.font = ThemeProvider.heading_font()
 			badge_font.font_size = 14
-			badge_font.font_color = Color("#080b10")
+			badge_font.font_color = ThemeProvider.COLOR_BG_DARK
 			badge_font.outline_size = 0
 			badge_font.shadow_offset = Vector2.ZERO
 			badge.label_settings = badge_font
@@ -1243,7 +1216,7 @@ func _fill_shop_grid() -> void:
 			btn.custom_minimum_size = Vector2(104.0, 48.0)
 			btn.add_theme_font_size_override("font_size", 18)
 			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			CraftThemeBridge.prepare_action(btn, it.is_iap() or CoinWallet.get_coins() >= it.final_price_coins())
+			CraftThemeBridge.prepare_action(btn, true)
 			btn.pressed.connect(_on_buy.bind(it.id, btn))
 			row.add_child(btn)
 	_tint_prices()

@@ -73,7 +73,7 @@ func _ready() -> void:
 	UnslopThemeStyler.UIWindowFrame.apply(frame, _title)
 	_load = _put(KIT.label("", 18, KIT.TEXT_DIM), Rect2(560, 58, 536, 30)) as Label
 	_load.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_close = _put(_action("", true, "", UIManager.close.bind(&"inventory")), Rect2(1112, 44, 112, 48)) as Button
+	_close = _put(_action("", true, "", UIManager.close.bind(&"inventory"), &"ghost"), Rect2(1112, 44, 112, 48)) as Button
 	_build_equipment()
 	_build_items()
 	_build_inspector()
@@ -202,7 +202,8 @@ func _draw_schematic(plate: Control) -> void:
 
 func _build_equipment() -> void:
 	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(44, 138, 330, 424))
-	_equip_title = _put(KIT.label("", 18, KIT.TEXT_DIM, true), Rect2(56, 152, 306, 30)) as Label
+	_equip_title = _put(KIT.label("", 18, KIT.AMBER, true), Rect2(56, 152, 306, 30)) as Label
+	_put(_bar(ThemeProvider.COLOR_BORDER), Rect2(56, 188, 306, 1))
 	var plate := _put(_panel(KIT.box(KIT.BG, KIT.EDGE_DIM)), Rect2(54, 202, 128, 272))
 	plate.add_theme_stylebox_override("panel", UnslopThemeStyler.finish_box(
 		plate.get_theme_stylebox("panel"), UnslopThemeStyler.Finish.BAY))
@@ -252,19 +253,21 @@ func _build_items() -> void:
 
 func _build_inspector() -> void:
 	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(868, 138, 368, 424))
-	_put(_panel(KIT.box(KIT.BG, KIT.EDGE_DIM)), Rect2(932, 150, 240, 144))
+	_put(_panel(KIT.box(KIT.BG, KIT.EDGE_DIM)), Rect2(884, 154, 336, 128))
 	_preview = TextureRect.new()
 	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_put(_preview, Rect2(940, 156, 224, 132))
-	_detail = _put(VBoxContainer.new(), Rect2(884, 302, 336, 140)) as VBoxContainer
+	_put(_preview, Rect2(940, 160, 224, 116))
+	_detail = _put(VBoxContainer.new(), Rect2(884, 294, 336, 148)) as VBoxContainer
 	_detail.add_theme_constant_override("separation", 4)
 	_actions = _put(VBoxContainer.new(), Rect2(884, 450, 336, 104)) as VBoxContainer
 	_actions.add_theme_constant_override("separation", GAP)
 
 func _build_footer() -> void:
 	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(44, 584, 1192, 88))
+	for x in [440, 708, 1034]:
+		_put(_bar(ThemeProvider.COLOR_BORDER), Rect2(x, 600, 1, 56))
 	_quick_title = _put(KIT.label("", 14, KIT.TEXT_DIM, true), Rect2(56, 588, 240, 20)) as Label
 	var strip := _put(HBoxContainer.new(), Rect2(56, 610, 376, 56)) as HBoxContainer
 	strip.add_theme_constant_override("separation", GAP)
@@ -317,7 +320,10 @@ func _action(text: String, enabled: bool, reason: String, handler: Callable, kin
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.add_theme_font_size_override("font_size", 18)
 	button.pressed.connect(handler)
-	KIT.style_button(button, kind)
+	if enabled and kind == &"action":
+		ThemeProvider.style_control(button, &"primary")
+	else:
+		KIT.style_button(button, kind)
 	return button
 
 func _on_sort(index: int) -> void:
@@ -433,7 +439,7 @@ func _used_slots() -> int:
 
 ## A free slot of the pack, drawn as an empty cell, so a pack with little in it does not read as a blank panel.
 func _empty_cell() -> Panel:
-	var cell := _panel(KIT.box(ThemeProvider.COLOR_IRON, Color(KIT.EDGE_DIM, 0.34)))
+	var cell := _panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM))
 	cell.custom_minimum_size = SLOT
 	return cell
 
@@ -450,12 +456,10 @@ func _cell(index: int, data: ItemData, count: int) -> Button:
 	button.set_meta(&"pack_index", index)
 	if count > 1:
 		var quantity := KIT.label("x%d" % count, 18, KIT.TEXT, true)
-		quantity.position = Vector2(8.0, SLOT.y - 28.0)
-		quantity.size = Vector2(SLOT.x - 16.0, 24.0)
-		quantity.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		quantity.add_theme_stylebox_override("normal", KIT.badge(ThemeProvider.COLOR_BORDER))
 		quantity.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		quantity.add_theme_color_override("font_outline_color", KIT.BG)
-		quantity.add_theme_constant_override("outline_size", 5)
+		quantity.size = quantity.get_combined_minimum_size()
+		quantity.position = SLOT - quantity.size - Vector2(4, 4)
 		button.add_child(quantity)
 	button.pressed.connect(_select.bind(index))
 	return button
@@ -478,8 +482,11 @@ func _refresh_detail() -> void:
 	var name_label := _line(_item_name(data), 24, KIT.TEXT)
 	name_label.add_theme_font_override("font", ThemeProvider.heading_font())
 	_detail.add_child(name_label)
-	_detail.add_child(_line(LocalizationManager.t(RARITY_KEYS[clampi(int(data.rarity), 0, RARITY_KEYS.size() - 1)]), 15, KIT.TEXT_DIM))
-	_detail.add_child(_line(LocalizationManager.tf("INV_ITEM_WEIGHT", [data.weight * count, count]), 16))
+	var rarity := KIT.label(LocalizationManager.t(RARITY_KEYS[clampi(int(data.rarity), 0, RARITY_KEYS.size() - 1)]), 14, KIT.AMBER)
+	rarity.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	rarity.add_theme_stylebox_override("normal", KIT.badge(KIT.AMBER))
+	_detail.add_child(rarity)
+	_detail.add_child(_line(LocalizationManager.tf("INV_ITEM_WEIGHT", [data.weight * count, count]), 15, ThemeProvider.COLOR_CAPTION_WHITE))
 	_detail.add_child(_line(_effect_text(data), 16))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", GAP)

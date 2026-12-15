@@ -2,6 +2,7 @@ extends Control
 
 @export var enable_workbench: bool = true
 
+const KIT := preload("res://scripts/ui/inv_kit.gd")
 const STAMINA := ThemeProvider.COLOR_AMBER_HI
 const EMBER := ThemeProvider.COLOR_DANGER_TEXT
 
@@ -236,6 +237,7 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 	var group := ButtonGroup.new()
 	for i in RECIPES.size():
 		var row := _button(recipes, "", _select_recipe.bind(i))
+		KIT.style_choice(row)
 		row.toggle_mode = true
 		row.button_group = group
 		var labels := _row(row)
@@ -264,6 +266,9 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 	_less = _button(controls, "−", _change_qty.bind(-1))
 	_qty_label = _label(controls, "1")
 	_qty_label.custom_minimum_size.x = 48.0
+	_qty_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_qty_label.add_theme_font_override("font", ThemeProvider.mono_font())
+	_qty_label.add_theme_font_size_override("font_size", 20)
 	_qty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_more = _button(controls, "+", _change_qty.bind(1))
 	_create_btn = _button(controls, "WORKBENCH_CREATE_BTN", _do_craft)
@@ -309,6 +314,9 @@ func _update_detail() -> void:
 		row.add_child(icon)
 		_label(row, "ITEM_" + item_id.to_upper()).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var ratio := _label(row, "%d / %d" % [have, needed])
+		ratio.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		ratio.custom_minimum_size.x = 112
+		ratio.add_theme_stylebox_override("normal", KIT.badge(STAMINA if have >= needed else EMBER))
 		ratio.size_flags_horizontal = Control.SIZE_SHRINK_END
 		ratio.add_theme_font_override("font", ThemeProvider.mono_font())
 		ratio.add_theme_color_override("font_color", STAMINA if have >= needed else EMBER)
@@ -388,7 +396,8 @@ func _build_salvage_panel(body: VBoxContainer) -> void:
 	_salvage_info = _label(details, "")
 	_salvage_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_salvage_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_salvage_info.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_salvage_info.add_theme_font_size_override("font_size", 18)
+	_salvage_info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_salvage_btn = _button(details, "WORKBENCH_SALVAGE", _do_salvage)
 	CraftThemeBridge.prepare_action(_salvage_btn, true)
 
@@ -397,6 +406,8 @@ func _refresh_salvage() -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	var had_focus := focus != null and _salvage_vbox.is_ancestor_of(focus)
 	_clear_rows(_salvage_vbox)
+	_salvage_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_salvage_info.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
 	_salvage_info.text = LocalizationManager.t("INV_SELECT")
 	_salvage_btn.disabled = true
 	var group := ButtonGroup.new()
@@ -407,6 +418,7 @@ func _refresh_salvage() -> void:
 			continue
 		var title := LocalizationManager.name_for("ITEM_", slot.item_id)
 		var row := _button(_salvage_vbox, "%s × %d" % [title, slot.count], _select_salvage.bind(idx))
+		KIT.style_choice(row)
 		row.toggle_mode = true
 		row.button_group = group
 		if idx == _selected_salvage and slot.item_id == _selected_item:
@@ -431,6 +443,8 @@ func _select_salvage(idx: int) -> void:
 	_selected_item = InventoryManager.slots[idx].item_id
 	var recipe := Logic.find(String(_selected_item))
 	var title := LocalizationManager.name_for("ITEM_", _selected_item)
+	_salvage_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_salvage_info.add_theme_color_override("font_color", KIT.TEXT)
 	_salvage_info.text = title
 	_salvage_btn.disabled = not Logic.can_salvage(recipe, idx)
 	if recipe.is_empty() or recipe.has("flag"):

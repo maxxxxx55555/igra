@@ -108,10 +108,15 @@ static func _finish_card(card_id: int) -> void:
 		if benefit != null:
 			benefit.add_theme_color_override(&"font_color", UnslopThemeStyler.INK.lerp(UnslopThemeStyler.MUTED, 0.4))
 		if price != null:
+			price.add_theme_font_override("font", ThemeProvider.mono_font())
+			price.add_theme_constant_override("outline_size", 0)
+			price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			price.custom_minimum_size.y = 32
 			# Keep the live insufficient-funds colour; the inset is paint only.
 			price.add_theme_stylebox_override(&"normal", UnslopThemeStyler.finish_box(
 				price.get_theme_stylebox(&"normal"), UnslopThemeStyler.Finish.PRICE))
 	var badge := row.get_node_or_null(^"OwnedBadge") as Label
 	if badge != null:
+		badge.custom_minimum_size = Vector2(104, 36)
 		badge.add_theme_stylebox_override(&"normal", UnslopThemeStyler.finish_box(
 			badge.get_theme_stylebox(&"normal"), UnslopThemeStyler.Finish.SEAL))
