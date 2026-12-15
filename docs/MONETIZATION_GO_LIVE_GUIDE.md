@@ -1,5 +1,15 @@
 # Last Streetlight · Android 2.0.0 release runbook
 
+## v2.0.0 phone testing and Play release
+
+Offline single-player supports RU and EN. All 11 districts, their distinct interiors and setpieces, 11 monster species with warning cues and five endings remain available without purchases or ads. Before monetization testing, check pitch-dark lighting, the starry moonlit sky, translucent wet puddles, 88 interactive physics props and weapon and flashlight VFX against the [release checklist](../RELEASE_CHECKLIST.md).
+
+On Windows install JDK 17, point `JAVA_HOME` at the JDK and add `%JAVA_HOME%\bin` to Path. Set `ANDROID_HOME` to the SDK directory, normally `%LOCALAPPDATA%\Android\Sdk`. Install Platform 36, Build Tools and Platform Tools. Match these paths in Godot and reopen the console.
+
+For a local phone, configure Godot and the original template as in step 4. Select demo mode, apply both demo IDs from the table and rebuild. Choose **Build local demo APK**. Install with `adb install -r build/phone-test.apk`. This debug export uses `test_mode=true` and needs no upload key. Test consent, cancellation and single reward delivery. Never sign this APK for distribution.
+
+For Play, work in a private release copy. Follow the steps below. Keep the upload key outside the project. Verify the new AAB with both artifact checks in the checklist. A stale template, demo publisher `3940256099942544` anywhere in the AAB, or merged AD_ID permission blocks release. Keep the shared checkout in demo mode.
+
 ## Owner checklist
 
 1. In [Play Console](https://play.google.com/console/), open **Settings → Payments profile** and create or link the merchant profile for the developer account. Complete identity and tax checks. Under **How you get paid → Add payment method**, enter the eligible payout account, save it, complete the verification requested by Google and set it as primary. Use a card only if Google explicitly lists it as a payout option in the merchant country. A card saved for paying Google does not receive developer proceeds. If only bank transfer is offered, provide the requested bank details. Resolve any payout holds.

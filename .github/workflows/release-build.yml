@@ -38,7 +38,7 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       RUFF_NO_CACHE: 'true'
-      BASE: '4c1f8761e9d91d62171c10401c383f31b6860ccd'
+      BASE: '465f608213305639d1e3942a457c8dad6ad3071e'
       ANDROID_VERSION_CODE: '21'
       ANDROID_PACKAGE_ID: com.maxsimkasky.laststreetlight
       TAG: ${{ inputs.tag }}
@@ -90,6 +90,11 @@ jobs:
           sudo apt-get install -y ffmpeg
       - name: Validate Android release presets and tag version
         run: |
+          python - <<'PY'
+          from tools.release.prepare_rewarded_android import config
+          if config()["test_mode"]:
+              raise SystemExit("Release requires live AdMob IDs and test_mode=false")
+          PY
           python tools/release/check_android_presets.py --version "${TAG#v}" --version-code "$ANDROID_VERSION_CODE"
           report="$RELEASE_STAGE/ci-audit.json"
           python tools/ci_workflow_auditor.py --repo-root . --target-version "${TAG#v}" --out "$report"
@@ -198,6 +203,7 @@ jobs:
             echo "AAB signature verification failed (exit $verify_status)." >&2
             exit "$verify_status"
           fi
+          python tools/qa_sim/release_export_check.py --aab "$output.aab"
           python scripts/ci/check_android_archives.py "$output.apk" "$output.aab"
       - name: Wipe release keystore
         if: always()

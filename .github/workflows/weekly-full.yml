@@ -16,7 +16,7 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       RUFF_NO_CACHE: 'true'
-      BASE: 'e4bb4dfb1f6a0db1936a5a35b031f2be2eafd8f9'
+      BASE: '465f608213305639d1e3942a457c8dad6ad3071e'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

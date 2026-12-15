@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
 """SECURITY_PATCH_SPEC C-08: static release-export config gate.
 
-Checks the TRACKED export_presets.cfg for the two things that are always
-wrong regardless of dev stage (a committed PCK encryption key, or debug
-keystore credentials sitting in a preset meant to sign a real release
-build) and treats a still-unconfigured release keystore as an expected
-pre-release state (informational, not a failure) - this project hasn't
-cut a signed release build yet, so a hard-fail here would misrepresent
-"not done yet" as "broken".
+Validate both Android presets, environment-only signing, the Billing pin,
+AdMob mode and removal of advertising ID permissions. The tracked configuration
+may be in demo mode. An exported Play bundle must have live IDs and arm64-v8a.
 
 With --aab <file> it also reads an exported bundle (Session 19): every packed file must be the game's. A file of the tools,
 tests, docs or store art (`store/`, and `assets/store/` except for `assets/store/endings/`, which
@@ -23,6 +19,11 @@ import tempfile
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/release"))
+import check_android_presets  # noqa: E402
+import prepare_rewarded_android as template  # noqa: E402
+import play_guard  # noqa: E402
+
 PACKS = ("assetPackInstallTime/assets/", "base/assets/")
 NOT_GAME_DIRS = ("tools/", "scripts/tools/", "scenes/tools/", "scripts/security/", "_QUARANTINE/", "tests/", "docs/", ".claude/", ".signing/",
                  ".qa_logs/", "build/", "store/", "reports/", "android/billing/", "android/rewarded/")
@@ -82,43 +83,41 @@ def main() -> int:
         return 0
     cfg_path = ROOT / "export_presets.cfg"
     if not cfg_path.exists():
-        print("export_presets.cfg not found - nothing to check")
-        return 0
+        print("FAIL: export_presets.cfg missing")
+        return 1
     text = cfg_path.read_text(encoding="utf-8")
 
     fails = []
-    warns = []
+    try:
+        check_android_presets.validate(cfg_path.read_bytes(), "2.0.0", 21)
+        template.billing_dependencies()
+        template.rewarded_dependencies()
+        template.config()
+        entries = (template.NATIVE / "manifest-entries.xml").read_text(encoding="utf-8")
+        template.validate_removals(entries.replace("<rewarded>",
+            '<rewarded xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">'))
+    except (OSError, KeyError, ValueError, SyntaxError) as error:
+        fails.append(str(error))
+    if re.search(r'^encryption_key\s*=\s*"[^"]+"', text, re.MULTILINE):
+        fails.append("Remove committed PCK encryption keys")
+    if re.search(r'^keystore/(?:debug|release)(?:_user|_password)?\s*=\s*"[^"]+"', text, re.MULTILINE):
+        fails.append("Use environment variables for signing credentials")
 
-    m = re.search(r'^encryption_key\s*=\s*"([^"]*)"', text, re.MULTILINE)
-    if m and m.group(1).strip():
-        fails.append("encryption_key= is committed to export_presets.cfg - "
-                      "a PCK encryption key checked into git protects nothing")
-
-    debug_fields = {
-        "keystore/debug": re.search(r'^keystore/debug\s*=\s*"([^"]*)"', text, re.MULTILINE),
-        "keystore/debug_user": re.search(r'^keystore/debug_user\s*=\s*"([^"]*)"', text, re.MULTILINE),
-        "keystore/debug_password": re.search(r'^keystore/debug_password\s*=\s*"([^"]*)"', text, re.MULTILINE),
-    }
-    for name, match in debug_fields.items():
-        if match and match.group(1).strip():
-            fails.append("%s is non-empty in the tracked preset (%r) - "
-                          "debug signing material must not be committed (D-04)"
-                          % (name, match.group(1)))
-
-    for name in ["keystore/release", "keystore/release_user", "keystore/release_password"]:
-        match = re.search(r'^%s\s*=\s*"([^"]*)"' % re.escape(name), text, re.MULTILINE)
-        if not match or not match.group(1).strip():
-            warns.append("%s is empty - expected pre-release state (no signed "
-                          "release build cut yet), not a failure" % name)
-
-    for w in warns:
-        print("NOTE: " + w)
     for f in fails:
         print("FAIL: " + f)
 
     if "--aab" in sys.argv:
+        if sys.argv[-1] == "--aab":
+            print("FAIL: supply --aab <file>")
+            return 1
         aab = pathlib.Path(sys.argv[sys.argv.index("--aab") + 1])
-        found = aab_findings(aab)
+        try:
+            with zipfile.ZipFile(aab) as bundle:
+                play_guard.check_archive(bundle)
+            found = aab_findings(aab)
+        except (OSError, ValueError, zipfile.BadZipFile) as error:
+            print("FAIL:", error)
+            return 1
         for rel in found:
             print("FAIL: %s packs a file that is not the game: %s" % (aab.name, rel))
         print("%s: %d packed file(s) that are not the game" % (aab, len(found)))

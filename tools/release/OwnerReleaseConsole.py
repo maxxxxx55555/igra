@@ -16,7 +16,6 @@ from concurrent.futures import ThreadPoolExecutor
 import html
 import shutil
 import zipfile
-import xml.etree.ElementTree as ET
 import json
 import os
 import re
@@ -28,10 +27,13 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 
 if __package__:
-    from . import check_android_presets, prepare_rewarded_android
+    from . import check_android_presets, prepare_rewarded_android, play_guard
 else:
     import check_android_presets
     import prepare_rewarded_android
+    import play_guard
+
+verify_manifest = play_guard.verify_manifest
 
 ROOT = Path(__file__).resolve().parents[2]
 STATE_FILE = ROOT / ".local_owner_console_state.json"
@@ -361,68 +363,88 @@ def release_code(root: Path) -> int:
     return code
 
 
-def verify_manifest(xml: str, code: int, app: str) -> None:
-    ns = "{http://schemas.android.com/apk/res/android}"
-    doc = ET.fromstring(xml)
-    if doc.get(ns+"versionCode") != str(code) or doc.get("package") != "com.maxsimkasky.laststreetlight":
-        raise ValueError("AAB versionCode or package mismatch")
-    sdk = doc.find("uses-sdk")
-    if sdk is None or sdk.get(ns+"minSdkVersion") != "29" or sdk.get(ns+"targetSdkVersion") != "36":
-        raise ValueError("AAB requires minSdk 29 and targetSdk 36")
-    if doc.find("application") is None or doc.find("application").get(ns+"debuggable", "false") != "false":
-        raise ValueError("Expected non-debuggable release")
-    meta = {e.get(ns+"name"): e.get(ns+"value") for e in doc.findall("application/meta-data")}
-    if meta.get("com.google.android.play.billingclient.version") != "8.3.0":
-        raise ValueError("Expected Billing 8.3.0 in AAB")
-    if meta.get("com.google.android.gms.ads.APPLICATION_ID") != app:
-        raise ValueError("Stale AdMob App ID in AAB")
-    permissions = {e.get(ns+"name") for e in doc if e.tag.startswith("uses-permission")}
-    if permissions != {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE",
-                       "android.permission.VIBRATE", "com.android.vending.BILLING"}:
-        raise ValueError("Unexpected AAB permissions")
-
-
 def build_signed_aab(keystore="", alias="", password="", root=ROOT) -> str:
+    return _build_android(root, False, keystore, alias, password)
+
+
+def build_test_apk(root=ROOT) -> str:
+    return _build_android(root, True)
+
+
+def android_tools(env, phone):
+    if env.get("JAVA_HOME"):
+        env["PATH"] = str(Path(clean_path(env["JAVA_HOME"])) / "bin") + os.pathsep + env.get("PATH", "")
+    for tool in ("java", "javac", "keytool", "jarsigner"):
+        if not shutil.which(tool, path=env.get("PATH")):
+            raise ValueError(f"Missing {tool}. Install JDK 17, set JAVA_HOME and add %JAVA_HOME%\\bin to Path. Restart the console.")
+    sdk = Path(clean_path(env.get("ANDROID_HOME") or env.get("ANDROID_SDK_ROOT") or
+                          Path.home() / "AppData/Local/Android/Sdk"))
+    aapt = "aapt.exe" if os.name == "nt" else "aapt"
+    if not (sdk / "platforms/android-36/android.jar").is_file() or not any((sdk / "build-tools").glob("*/" + aapt)):
+        raise ValueError("Install Android SDK Platform 36 and Build Tools in Android Studio. Set ANDROID_HOME to %LOCALAPPDATA%\\Android\\Sdk and configure Godot Editor Settings > Export > Android.")
+    env["ANDROID_HOME"] = str(sdk)
+    if phone:
+        for name in list(env):
+            if name.startswith("GODOT_ANDROID_KEYSTORE_RELEASE_") or name in ("TLS_KEY_ALIAS", "TLS_STORE_PASS", "TLS_KEY_PASS"):
+                del env[name]
+
+
+def _build_android(root, phone, keystore="", alias="", password=""):
     code = release_code(root)
     errors = validate_skus(load_json(root / "data/config/monetization_config.json"))
     if errors:
         raise ValueError(", ".join(errors))
     ads = load_json(root / "data/config/ads_config.json")
-    app = ads["android_app_id"]
-    if ads.get("test_mode") is not False or validate_ids(app, ads["android_rewarded_unit_id"], True):
-        raise ValueError("Apply live AdMob IDs first")
+    app = ads.get("android_app_id")
+    if ads.get("test_mode") is not phone or validate_ids(app, ads.get("android_rewarded_unit_id"), not phone):
+        raise ValueError("Phone APK requires test_mode=true and both Google demo IDs" if phone else
+                         "Apply live AdMob IDs and test_mode=false first")
     env = os.environ.copy()
     env["GRADLE_OPTS"] = env.get("GRADLE_OPTS", "") + " -Dorg.gradle.daemon=false"
     prefix = "GODOT_ANDROID_KEYSTORE_RELEASE_"
-    key = (root / clean_path(keystore or env.get(prefix+"PATH", ""))).resolve()
-    alias = (alias or env.get(prefix+"USER") or env.get("TLS_KEY_ALIAS") or "").strip()
-    password = password or env.get(prefix+"PASSWORD") or env.get("TLS_STORE_PASS")
-    if not key.is_file() or not alias or alias.startswith("-") or not password:
-        raise ValueError("Set GODOT_ANDROID_KEYSTORE_RELEASE_PATH, USER and PASSWORD")
-    jar = (root / clean_path(env.get("BUNDLETOOL_JAR", ""))).resolve()
-    if not jar.is_file():
-        raise ValueError("Set BUNDLETOOL_JAR")
-    env.update({prefix+"PATH": str(key), prefix+"USER": alias, prefix+"PASSWORD": password})
+    if not phone:
+        key = (root / clean_path(keystore or env.get(prefix+"PATH", ""))).resolve()
+        alias = (alias or env.get(prefix+"USER") or env.get("TLS_KEY_ALIAS") or "").strip()
+        password = password or env.get(prefix+"PASSWORD") or env.get("TLS_STORE_PASS")
+        if not key.is_file() or not alias or alias.startswith("-") or not password:
+            raise ValueError("Select the existing Play upload keystore (.jks or .keystore), alias and password in Keystore & Release or set GODOT_ANDROID_KEYSTORE_RELEASE_PATH, GODOT_ANDROID_KEYSTORE_RELEASE_USER and GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD.")
+        env.update({prefix+"PATH": str(key), prefix+"USER": alias, prefix+"PASSWORD": password})
+    android_tools(env, phone)
+    if not phone:
+        jar = (root / clean_path(env.get("BUNDLETOOL_JAR", ""))).resolve()
+        if not jar.is_file():
+            raise ValueError("Set BUNDLETOOL_JAR to the full path of the official bundletool JAR")
 
     def run(*args):
         # Godot can exit while a Gradle worker still owns inherited pipe handles.
-        # Only bundletool's XML is consumed. Never wait for export pipe EOF.
-        stdout = subprocess.PIPE if args[0] == "java" else subprocess.DEVNULL
+        # Capture only bundletool XML and certificate details.
+        stdout = subprocess.PIPE if args[0] in ("java", "keytool") else subprocess.DEVNULL
+        if args[0] in ("java", "keytool", "jarsigner"):
+            args = (shutil.which(args[0], path=env["PATH"]), *args[1:])
         result = subprocess.run(args, env=env, cwd=root, timeout=1200,
                                 stdin=subprocess.DEVNULL, stdout=stdout, stderr=subprocess.DEVNULL,
                                 text=True, encoding="utf-8", errors="replace")
         if result.returncode:
+            if "-list" in args:
+                raise ValueError("Cannot open upload keystore. Check the file, alias and store password.")
             raise ValueError(f"{args[0]} failed (exit {result.returncode})")
         return result.stdout
 
-    auth = ("-keystore", str(key), "-storepass:env", prefix+"PASSWORD")
-    run("keytool", "-list", *auth, "-alias", alias)
-    output = root / "build/tls.aab"
+    if not phone:
+        auth = ("-keystore", str(key), "-storepass:env", prefix+"PASSWORD")
+        certificate = run("keytool", "-J-Duser.language=en", "-J-Duser.country=US", "-list", "-v", *auth, "-alias", alias)
+        recorded = play_guard.recorded_signer((root / "docs/RELEASE_ARTIFACTS.md").read_text(encoding="utf-8"))
+        if not recorded or play_guard.fingerprint(certificate) != recorded:
+            raise ValueError("Upload key mismatch. Check the keystore alias and Play upload certificate SHA-256.")
+    output = root / ("build/phone-test.apk" if phone else "build/tls.aab")
+    if not (root / "build/rewarded_android_source.zip").is_file():
+        raise ValueError("Apply IDs and rebuild the Android template first")
     with zipfile.ZipFile(root / "build/rewarded_android_source.zip") as template:
         for package, bridge in (("billing", "PlayStoreBilling.java"), ("ads", "MapRewardAds.java")):
-            folder = "billing" if package == "billing" else "rewarded"
+            expected = ((root / "android/billing" / bridge).read_bytes() if package == "billing"
+                        else prepare_rewarded_android.bridge_source(ads))
             member = f"src/main/java/com/maxsimkasky/laststreetlight/{package}/{bridge}"
-            if template.read(member) != (root / "android" / folder / bridge).read_bytes():
+            if template.read(member) != expected:
                 raise ValueError(f"Rebuild the Android template for {bridge}")
         pin = template.read("billing-dependencies.gradle")
         if (pin != prepare_rewarded_android.billing_dependencies(root / "android/billing")
@@ -430,11 +452,12 @@ def build_signed_aab(keystore="", alias="", password="", root=ROOT) -> str:
             raise ValueError("Rebuild the Billing 8.3.0 template")
         if b"org.gradle.daemon=false" not in template.read("gradle.properties").splitlines():
             raise ValueError("Rebuild the Gradle template for daemon-free exports")
+        prepare_rewarded_android.validate_removals(template.read(prepare_rewarded_android.MANIFEST))
         if app.encode() not in template.read("src/main/AndroidManifest.xml"):
             raise ValueError("Rebuild the AdMob template")
     # Stage a fresh Gradle install so Godot cannot reuse a previous app ID or bridge.
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
-        bundle = Path(tmp) / "release.aab"
+        bundle = Path(tmp) / output.name
         project = Path(tmp) / "project"
         shutil.copytree(root, project, ignore=shutil.ignore_patterns(
             ".git", ".godot", "build", "builds", ".signing", "keys", "*.jks", "*.keystore",
@@ -467,10 +490,19 @@ def build_signed_aab(keystore="", alias="", password="", root=ROOT) -> str:
                                    original.decode("utf-8")), encoding="utf-8")
         run(godot, "--headless", "--path", str(project), "--editor", "--import", "--quit")
         settings.write_bytes(original)
+        if load_json(project / "data/config/ads_config.json") != ads:
+            raise ValueError("AdMob settings changed during staging. Rebuild the template.")
+        if phone:
+            run(godot, "--headless", "--path", str(project), "--export-debug", "Release APK", str(bundle))
+            with zipfile.ZipFile(bundle) as built:
+                packed = json.loads(built.read("assets/data/config/ads_config.json"))
+                if packed != ads or not prepare_rewarded_android.validate_config(packed)["test_mode"]:
+                    raise ValueError("Phone APK failed demo configuration check")
+            bundle.replace(output)
+            return f"Local debug APK only, never upload: {output.resolve()}"
         run(godot, "--headless", "--path", str(project), "--export-release", "Android", str(bundle))
         with zipfile.ZipFile(bundle) as built:
-            if not any(name.startswith("base/lib/arm64-v8a/") and name.endswith(".so") for name in built.namelist()):
-                raise ValueError("AAB missing arm64-v8a")
+            play_guard.check_archive(built, ads)
         run("jarsigner", "-verify", "-strict", *auth, str(bundle), alias)
         xml = run("java", "-jar", str(jar), "dump", "manifest", "--module=base", "--bundle="+str(bundle))
         verify_manifest(xml, code, app)
@@ -509,6 +541,7 @@ def headless_self_test() -> int:
     result["marketing_kit"] = (KIT_SCRIPT.is_file() and
                                KIT_SCRIPT.with_name("compose_store_kit_v2.py").is_file() and
                                all(KIT_SCRIPT.name in _web_page(k, {}) for k in TEXT))
+    result["phone_build_action"] = all("post('phone')" in _web_page(k, {}) for k in TEXT)
     result["demo_ids_ok"] = not validate_ids(DEMO_APP, DEMO_UNIT, False)
     result["live_ids_ok"] = not validate_ids("ca-app-pub-1234567890123456~1234567890",
                                              "ca-app-pub-1234567890123456/1234567890", True)
@@ -724,7 +757,7 @@ def build_gui() -> None:
     store_var = tk.StringVar()
     key_var = tk.StringVar()
     aab_var = tk.StringVar(value=str(Path.home() / "Desktop/TLS_v2_release_out/android/laststreetlight.aab"))
-    apk_var = tk.StringVar(value=str(Path.home() / "Desktop/TLS_v2_release_out/android/laststreetlight.apk"))
+    apk_var = tk.StringVar()
     for label, variable, mask in (
         ("Keystore", ks_var, False), ("Key alias", alias_var, False),
         ("Store password", store_var, True), ("Key password", key_var, True),
@@ -734,6 +767,18 @@ def build_gui() -> None:
         ttk.Entry(sign, textvariable=variable, show="*" if mask else "", width=70).pack(fill="x")
 
     def sign_now() -> None:
+        try:
+            with zipfile.ZipFile(clean_path(aab_var.get())) as bundle:
+                play_guard.check_archive(bundle, load_json(ADS_CONFIG))
+            apk_path = clean_path(apk_var.get())
+            if apk_path:
+                with zipfile.ZipFile(apk_path) as apk:
+                    settings = prepare_rewarded_android.validate_config(json.loads(apk.read("assets/data/config/ads_config.json")))
+                    if settings["test_mode"] or settings != load_json(ADS_CONFIG):
+                        raise ValueError("Clear the optional APK path or select a matching live release APK")
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile) as error:
+            emit(f"[FAIL] {error}")
+            return
         env = dict(os.environ)
         env["TLS_KEY_ALIAS"] = alias_var.get().strip()
         env["TLS_STORE_PASS"] = (store_var.get() or env.get("GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD")
@@ -741,7 +786,9 @@ def build_gui() -> None:
         env["TLS_KEY_PASS"] = key_var.get() or env.get("TLS_KEY_PASS") or env["TLS_STORE_PASS"]
         command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                    "-File", str(SIGN_SCRIPT), "-AabPath", clean_path(aab_var.get()),
-                   "-ApkPath", clean_path(apk_var.get()), "-KeystorePath", clean_path(ks_var.get())]
+                   "-KeystorePath", clean_path(ks_var.get())]
+        if apk_path:
+            command.extend(["-ApkPath", apk_path])
         emit("[cmd] " + " ".join(command[:6]) + " ... (secrets passed via environment only)")
         try:
             result = subprocess.run(command, cwd=str(ROOT), env=env,
@@ -786,30 +833,35 @@ def build_gui() -> None:
     kit_button = ttk.Button(extra, text=KIT_SCRIPT.name, command=start_kit)
     kit_button.pack(fill="x", pady=4)
 
-    def finish_build(job):
+    def finish_build(job, phone):
         if not job.done():
-            root.after(250, finish_build, job)
+            root.after(250, finish_build, job, phone)
             return
+        phone_button.configure(state="normal")
         build_button.configure(state="normal")
         live_button.configure(state="normal")
         notebook.tab(1, state="normal")
         try:
             emit(job.result())
-            aab_var.set(str(ROOT / "build/tls.aab"))
+            if phone:
+                apk_var.set(str(ROOT / "build/phone-test.apk"))
+            else:
+                aab_var.set(str(ROOT / "build/tls.aab"))
         except Exception as exc:
             emit(f"[FAIL] {exc}")
 
-    def build_now():
+    def build_now(phone=False):
         try:
             if (app_var.get().strip(), unit_var.get().strip()) != (
                     load_json(ADS_CONFIG)["android_app_id"], load_json(ADS_CONFIG)["android_rewarded_unit_id"]):
                 raise ValueError("Apply IDs first")
-            emit("Building signed AAB…")
-            job = builds.submit(build_signed_aab, ks_var.get(), alias_var.get(), store_var.get())
+            emit("Building local demo APK…" if phone else "Building signed AAB…")
+            job = builds.submit(build_test_apk) if phone else builds.submit(build_signed_aab, ks_var.get(), alias_var.get(), store_var.get())
+            phone_button.configure(state="disabled")
             build_button.configure(state="disabled")
             live_button.configure(state="disabled")
             notebook.tab(1, state="disabled")
-            root.after(250, finish_build, job)
+            root.after(250, finish_build, job, phone)
         except Exception as exc:
             emit(f"[FAIL] {exc}")
 
@@ -821,6 +873,8 @@ def build_gui() -> None:
     ttk.Label(launch, text="3 · Billing 8.3.0 · SDK 36 · v21 · Keystore → 3").pack(anchor="w")
     build_button = ttk.Button(launch, text=TEXT[lang]["build"], command=build_now)
     build_button.pack(fill="x", pady=4)
+    phone_button = ttk.Button(launch, text="Build local demo APK", command=lambda: build_now(True))
+    phone_button.pack(fill="x")
     ttk.Label(launch, text="GODOT_ANDROID_SOURCE · GODOT_BIN · BUNDLETOOL_JAR").pack(anchor="w")
     root.mainloop()
 
@@ -861,7 +915,7 @@ footer{{text-align:center;color:var(--muted);padding:18px;font-size:12px}}
 <button onclick="post('verify')">{verify}</button><button onclick="post('apply')">{apply}</button><button onclick="liveApply()">{live_apply}</button>
 <hr><h2>3 · {sign}</h2><p>Billing 8.3.0 · targetSdk 36 · versionCode 21 · 4 permissions</p>
 <p>Set GODOT_ANDROID_KEYSTORE_RELEASE_PATH, GODOT_ANDROID_KEYSTORE_RELEASE_USER and GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD before launch.</p>
-<button onclick="post('build')">{build}</button></section>
+<button onclick="post('build')">{build}</button><button onclick="post('phone')">Build local demo APK</button></section>
 <div>
 <section><h2>{log}</h2><pre id="log">Ready. Local-only console on 127.0.0.1.</pre></section>
 <section><h2>{reg}</h2><div id="checks">{checks}</div>
@@ -939,17 +993,17 @@ def build_web_gui() -> None:
                     raise ValueError("Invalid request length")
                 req = json.loads(self.rfile.read(n).decode("utf-8"))
                 action = req.get("action", "")
-                if action in {"verify", "apply", "ads", "bundle", "build"}:
+                if action in {"verify", "apply", "ads", "bundle", "build", "phone"}:
                     appid, unitid = str(req.get("app", "")), str(req.get("unit", ""))
                     live = req.get("mode") == "live"
                     if action in {"ads", "bundle"}:
                         message = app_ads_txt(appid) if action == "ads" else payout_bundle_text(appid)
                         errs = []
-                    elif action == "build":
+                    elif action in {"build", "phone"}:
                         ads = load_json(ADS_CONFIG)
-                        if not live or (appid, unitid) != (ads["android_app_id"], ads["android_rewarded_unit_id"]):
+                        if live != (action == "build") or (appid, unitid) != (ads["android_app_id"], ads["android_rewarded_unit_id"]):
                             raise ValueError("Apply IDs first")
-                        message = build_signed_aab()
+                        message = build_signed_aab() if live else build_test_apk()
                         errs = []
                     elif action == "verify":
                         errs = validate_ids(appid, unitid, live) + validate_skus(load_json(IAP_CONFIG))
