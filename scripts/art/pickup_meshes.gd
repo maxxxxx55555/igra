@@ -1,8 +1,7 @@
 extends RefCounted
 ## C1 (the v1.0.0-ship pass): what an item lying in the street looks like. mesh_for(item_id) is one procedural mesh of parts (part_mesh.gd) per item, of 400 triangles at most, read by its silhouette against a dark street:
 ## cells, a medkit with a cross let into its lid, vials, shards of scrap, coils of wire, keys, pages, bottles, a folded blueprint with a curled corner. Every item of data/items has one; what has none is a crate.
-## materials_for() gives the body and the accent of the mesh: scrap, metal and paper are matte and give no light, the parts that unlock a district, the cells, the medkit, the keys and the blueprints hold a little emission on
-## the accent only. glow_of() is the colour (alpha = strength) of the pool of light a nearby pickup throws on the ground (contact_shadows.gd); spins() is true for the keys, blueprints and guns, the only ones that turn.
+## Pickups rely on reflected light. Keep transparent glow metadata for contact shadows.
 
 const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const _Parts := preload("res://scripts/art/part_mesh.gd")
@@ -26,24 +25,22 @@ const _COPPER := Color(0.72, 0.42, 0.20)
 const _PAPER := Color(0.85, 0.82, 0.77)
 ## family -> [body colour, accent colour, emission of the accent, emission of the body]
 const LOOK: Dictionary = {
-	&"cell": [Color(0.55, 0.42, 0.14), Color(0.95, 0.72, 0.22), 1.3, 0.35], &"medkit": [Color("#6e7476"), Color("#7a2e2e"), 0.0, 0.0],
-	&"vial": [Color(0.50, 0.14, 0.12), _STEEL, 0.0, 0.7], &"shard": _JUNK, &"plate": _JUNK, &"cog": _JUNK, &"plank": _JUNK,
-	&"coil": [Color(0.18, 0.34, 0.20), _COPPER, 0.5, 0.0], &"spool": [Color(0.20, 0.20, 0.22), _COPPER, 0.5, 0.0], &"fuse": [Color(0.78, 0.72, 0.60), _STEEL, 0.6, 0.0],
-	&"transistor": [Color(0.10, 0.12, 0.10), _GOLD, 0.9, 0.0], &"board": [Color(0.12, 0.26, 0.16), _GOLD, 0.9, 0.0], &"transformer": [Color(0.30, 0.31, 0.34), _COPPER, 0.5, 0.0],
-	&"key": [Color(0.55, 0.57, 0.60), _STEEL, 0.55, 0.0], &"pick": [Color(0.55, 0.57, 0.60), _STEEL, 0.55, 0.0],
+	&"cell": [Color(0.55, 0.42, 0.14), Color(0.95, 0.72, 0.22), 0.0, 0.0], &"medkit": [Color("#6e7476"), Color("#7a2e2e"), 0.0, 0.0],
+	&"vial": [Color(0.50, 0.14, 0.12), _STEEL, 0.0, 0.0], &"shard": _JUNK, &"plate": _JUNK, &"cog": _JUNK, &"plank": _JUNK,
+	&"coil": [Color(0.18, 0.34, 0.20), _COPPER, 0.0, 0.0], &"spool": [Color(0.20, 0.20, 0.22), _COPPER, 0.0, 0.0], &"fuse": [Color(0.78, 0.72, 0.60), _STEEL, 0.0, 0.0],
+	&"transistor": [Color(0.10, 0.12, 0.10), _GOLD, 0.0, 0.0], &"board": [Color(0.12, 0.26, 0.16), _GOLD, 0.0, 0.0], &"transformer": [Color(0.30, 0.31, 0.34), _COPPER, 0.0, 0.0],
+	&"key": [Color(0.55, 0.57, 0.60), _STEEL, 0.0, 0.0], &"pick": [Color(0.55, 0.57, 0.60), _STEEL, 0.0, 0.0],
 	&"page": [_PAPER, _PAPER, 0.0, 0.0], &"photo": [_PAPER, Color(0.10, 0.12, 0.14), 0.0, 0.0], &"tape": [Color(0.12, 0.12, 0.14), _PAPER, 0.0, 0.0],
 	&"bottle": [Color(0.16, 0.34, 0.20), _STEEL, 0.0, 0.0], &"flask": [Color(0.42, 0.28, 0.12), _STEEL, 0.0, 0.0], &"canister": [Color(0.62, 0.22, 0.14), _GOLD, 0.0, 0.0],
-	&"cloth": [Color(0.62, 0.58, 0.50), Color(0.62, 0.58, 0.50), 0.0, 0.0], &"molotov": [Color(0.16, 0.34, 0.20), Color(1.0, 0.55, 0.15), 1.2, 0.0], &"rocket": [Color(0.62, 0.16, 0.12), _GOLD, 0.6, 0.0],
-	&"blueprint": [Color(0.20, 0.34, 0.60), Color(0.55, 0.70, 0.95), 0.6, 0.0], &"pack": [Color(0.24, 0.26, 0.20), Color(0.16, 0.17, 0.14), 0.0, 0.0],
-	&"case": [Color(0.30, 0.24, 0.18), _STEEL, 0.0, 0.0], &"coin": [_GOLD, _GOLD, 0.0, 0.4], &"motor": [Color(0.30, 0.32, 0.34), _STEEL, 0.0, 0.0], &"wrench": _JUNK,
-	&"lens": [Color(0.20, 0.21, 0.24), Color(0.60, 0.78, 0.90), 0.5, 0.0], &"radio": [Color(0.26, 0.28, 0.24), _GOLD, 0.0, 0.0], &"toolbox": [Color(0.62, 0.22, 0.14), _STEEL, 0.0, 0.0],
-	&"bomb": [Color(0.22, 0.23, 0.25), Color(0.80, 0.30, 0.18), 0.6, 0.0], &"sack": [Color(0.46, 0.38, 0.26), Color(0.30, 0.24, 0.16), 0.0, 0.0], &"lantern": [Color(0.28, 0.27, 0.25), Color(1.0, 0.75, 0.35), 0.9, 0.0],
+	&"cloth": [Color(0.62, 0.58, 0.50), Color(0.62, 0.58, 0.50), 0.0, 0.0], &"molotov": [Color(0.16, 0.34, 0.20), Color(1.0, 0.55, 0.15), 0.0, 0.0], &"rocket": [Color(0.62, 0.16, 0.12), _GOLD, 0.0, 0.0],
+	&"blueprint": [Color(0.20, 0.34, 0.60), Color(0.55, 0.70, 0.95), 0.0, 0.0], &"pack": [Color(0.24, 0.26, 0.20), Color(0.16, 0.17, 0.14), 0.0, 0.0],
+	&"case": [Color(0.30, 0.24, 0.18), _STEEL, 0.0, 0.0], &"coin": [_GOLD, _GOLD, 0.0, 0.0], &"motor": [Color(0.30, 0.32, 0.34), _STEEL, 0.0, 0.0], &"wrench": _JUNK,
+	&"lens": [Color(0.20, 0.21, 0.24), Color(0.60, 0.78, 0.90), 0.0, 0.0], &"radio": [Color(0.26, 0.28, 0.24), _GOLD, 0.0, 0.0], &"toolbox": [Color(0.62, 0.22, 0.14), _STEEL, 0.0, 0.0],
+	&"bomb": [Color(0.22, 0.23, 0.25), Color(0.80, 0.30, 0.18), 0.0, 0.0], &"sack": [Color(0.46, 0.38, 0.26), Color(0.30, 0.24, 0.16), 0.0, 0.0], &"lantern": [Color(0.28, 0.27, 0.25), Color(1.0, 0.75, 0.35), 0.0, 0.0],
 	&"ammo": [Color(0.30, 0.34, 0.24), _GOLD, 0.0, 0.0], &"gun": [Color(0.20, 0.21, 0.23), Color(0.45, 0.30, 0.18), 0.0, 0.0], &"crate": [Color(0.36, 0.28, 0.20), Color(0.24, 0.19, 0.14), 0.0, 0.0],
 }
 const _TWO_SIDED: Array[StringName] = [&"page", &"blueprint"]
 const _SPINNING: Array[StringName] = [&"key", &"pick", &"blueprint", &"gun"]
-## A pickup throws a pool of light on the ground when the emission of its accent reaches this.
-const GLOW_FROM: float = 0.5
 const SPIN_RAD_PER_SEC: float = 0.25
 const SETTLE_SEC: float = 0.35
 const SETTLE_DROP_M: float = 0.25
@@ -59,11 +56,8 @@ static func family_of(item_id: StringName) -> StringName:
 static func spins(item_id: StringName) -> bool:
 	return _SPINNING.has(family_of(item_id))
 
-static func glow_of(item_id: StringName) -> Color:
-	var look: Array = LOOK[family_of(item_id)]
-	var energy: float = look[2]
-	var accent: Color = look[1]
-	return Color(accent, clampf(energy * 0.35, 0.0, 0.5)) if energy >= GLOW_FROM else Color(accent, 0.0)
+static func glow_of(_item_id: StringName) -> Color:
+	return Color(0, 0, 0, 0)
 
 ## C3: puts the look of `item_id` on `piece`, a MeshInstance3D of `holder` (an item, a gun, a box of rounds, a page): the mesh and its materials, resting on the origin of the holder, dropped in once (SETTLE_SEC, from
 ## SETTLE_DROP_M up; not with Reduce UI Motion), turning slowly only when it is a key, a blueprint or a gun, and the colour of its pool of light in the meta "glow" of the holder.
@@ -114,11 +108,8 @@ static func materials_for(item_id: StringName) -> Array[Material]:
 			mat.albedo_color = look[i]
 			if _TWO_SIDED.has(family):
 				mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-			var energy: float = look[3] if i == 0 else look[2]
-			mat.emission_enabled = energy > 0.0
-			mat.emission = look[i]
-			# Preserve locator range while muting self-lit surfaces.
-			mat.emission_energy_multiplier = minf(energy, 0.58 if i == 1 else 0.12)
+			mat.emission_enabled = false
+			mat.emission_energy_multiplier = 0.0
 			pair.append(mat)
 		_materials[family] = pair
 	return _materials[family]
@@ -154,6 +145,17 @@ static func _pbr_material(family: StringName, accent: bool) -> StandardMaterial3
 	mat = _PBR.apply(mat, set_name)
 	mat.roughness = roughness
 	mat.metallic = metallic
+	# Coins have only a body surface. Keep paper, fabric and painted markings matte.
+	if family == &"coin" or (accent and family in [
+		&"cell", &"vial", &"shard", &"plate", &"cog", &"coil", &"spool", &"fuse",
+		&"transistor", &"board", &"transformer", &"key", &"pick", &"bottle", &"flask",
+		&"canister", &"rocket", &"case", &"motor", &"wrench", &"lens", &"radio",
+		&"toolbox", &"lantern", &"ammo",
+	]):
+		mat.metallic = 0.72
+		mat.roughness = 0.24
+		mat.metallic_specular = 0.85
+		mat.normal_scale = 0.18
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3.ONE * 2.2
 	return mat

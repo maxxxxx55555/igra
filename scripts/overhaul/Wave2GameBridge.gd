@@ -191,7 +191,7 @@ func _disable_small_shadows() -> void:
 func _signal_material(tint: Color, glow: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = tint
-	mat.emission_enabled = true
+	mat.emission_enabled = glow > 0.0
 	mat.emission = tint
 	mat.emission_energy_multiplier = glow
 	return mat
@@ -228,7 +228,11 @@ func _make_relay(i: int) -> void:
 	coil.visibility_range_end = 20.0
 	var glint := DETAIL.place(holder, &"lens", "GlintMesh", Vector3(0,0.19,0),Vector3(0.27,0.34,0.27))
 	if _relay_glint == null:
-		_relay_glint = _signal_material(COL_AMBER, 0.4)
+		_relay_glint = _signal_material(Color(0.62, 0.46, 0.22), 0.0)
+		_relay_glint.metallic = 0.72
+		_relay_glint.roughness = 0.24
+		_relay_glint.metallic_specular = 0.85
+	coil.material_override = _relay_glint
 	glint.material_override = _relay_glint
 	glint.visibility_range_end = 8.0
 
@@ -248,7 +252,7 @@ func _make_fusebox() -> void:
 	_indicator.name = "Indicator"
 	_indicator.mesh = _make_diode_bank_mesh()
 	_indicator.position = Vector3(0.0, 0.36, 0.275)
-	_indicator.material_override = _signal_material(COL_LOCKED, 0.90)
+	_indicator.material_override = _signal_material(COL_LOCKED, 0.0)
 	holder.add_child(_indicator)
 
 func _make_gate() -> void:
@@ -269,7 +273,7 @@ func _make_gate() -> void:
 		body.add_child(shape)
 	DETAIL.place(holder, &"gate", "GateFrame", Vector3.ZERO).material_override = _dark_metal()
 	_beacon_mesh = DETAIL.place(holder, &"lens", "BeaconGlass", Vector3(0,5.1,0), Vector3(1.5,3,1.5))
-	_beacon_mesh.material_override = _signal_material(COL_LOCKED,0.8)
+	_beacon_mesh.material_override = _signal_material(COL_LOCKED, 0.0)
 	_gate_sign = Label3D.new()
 	_gate_sign.name = "GateSign"
 	_gate_sign.position = Vector3(0.0, 3.96, -0.56)
