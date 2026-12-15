@@ -5,12 +5,12 @@ const _Parts := preload("res://scripts/art/part_mesh.gd")
 const _PBR := preload("res://scripts/world/pbr_sets.gd")
 
 const LOOK: Dictionary = {
-	"secret": [Vector3(0.2, 0.15, 0.2), Color(0.20, 0.22, 0.23), Color(0.541, 0.62, 0.639), 0.45],
+	"secret": [Vector3(0.2, 0.15, 0.2), Color(0.20, 0.22, 0.23), Color(0.44, 0.48, 0.50), -1.0],
 	"workbench": [Vector3(1.4, 1.0, 0.8), Color(0.24, 0.19, 0.14), Color(0.34, 0.35, 0.36), -1.0],
 	"bed": [Vector3(2.0, 0.5, 1.0), Color(0.20, 0.16, 0.14), Color(0.34, 0.32, 0.28), -1.0],
-	"switch": [Vector3(0.8, 1.6, 0.2), Color(0.14, 0.15, 0.16), Color(0.831, 0.643, 0.265), 0.35],
-	"cable_box": [Vector3(0.6, 1.0, 0.4), Color(0.14, 0.15, 0.16), Color(0.788, 0.635, 0.29), 0.40],
-	"generator": [Vector3(1.0, 1.2, 0.8), Color(0.16, 0.15, 0.14), Color(0.706, 0.271, 0.184), 0.0],
+	"switch": [Vector3(0.8, 1.6, 0.2), Color(0.14, 0.15, 0.16), Color(0.62, 0.46, 0.22), 0.0],
+	"cable_box": [Vector3(0.6, 1.0, 0.4), Color(0.14, 0.15, 0.16), Color(0.56, 0.42, 0.23), -1.0],
+	"generator": [Vector3(1.0, 1.2, 0.8), Color(0.16, 0.15, 0.14), Color(0.54, 0.26, 0.16), 0.0],
 }
 
 const SHARED_SURFACE_KINDS := ["workbench", "bed", "secret", "cable_box"]
@@ -39,7 +39,7 @@ static func dress(piece: MeshInstance3D, kind: String) -> StandardMaterial3D:
 		var pbr_set := "plywood" if kind in ["workbench", "bed"] else "rusted_metal"
 		for surface in mesh.get_surface_count():
 			if mesh.surface_get_material(surface) == null:
-				mesh.surface_set_material(surface, _surface_material(look, surface, pbr_set))
+				mesh.surface_set_material(surface, _surface_material(look, surface, pbr_set, kind != "bed"))
 		piece.mesh = mesh
 		if mesh.get_surface_count() > 1:
 			accent = mesh.surface_get_material(1) as StandardMaterial3D
@@ -50,6 +50,8 @@ static func dress(piece: MeshInstance3D, kind: String) -> StandardMaterial3D:
 			piece.set_surface_override_material(surface, mat)
 			if surface == 1:
 				accent = mat
+		# Controllers set energy only. The switch even keeps a 0.2 floor at stage zero.
+		piece.tree_entered.connect(_bind_power.bind(piece, accent, kind), CONNECT_ONE_SHOT if kind == "generator" else 0)
 	if kind == "secret":
 		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		piece.visibility_range_end = 34.0
@@ -62,7 +64,23 @@ static func dress(piece: MeshInstance3D, kind: String) -> StandardMaterial3D:
 	return accent
 
 
-static func _surface_material(look: Array, surface: int, pbr_set: String) -> StandardMaterial3D:
+static func _bind_power(piece: MeshInstance3D, accent: StandardMaterial3D, kind: String) -> void:
+	var controller := piece.get_parent()
+	if kind == "generator" and controller.has_signal(&"generator_activated"):
+		accent.emission_enabled = bool(controller.get("is_active"))
+		controller.connect(&"generator_activated", accent.set.bind(&"emission_enabled", true))
+		controller.connect(&"generator_deactivated", accent.set.bind(&"emission_enabled", false))
+	elif kind == "switch" and "district_id" in controller:
+		var district: StringName = controller.get("district_id")
+		accent.emission_enabled = PowerGrid.get_stage(district) >= 1
+		var refresh := func(id: StringName, stage: int) -> void:
+			if id == district:
+				accent.emission_enabled = stage >= 1
+		EventBus.district_stage_changed.connect(refresh)
+		piece.tree_exiting.connect(EventBus.district_stage_changed.disconnect.bind(refresh), CONNECT_ONE_SHOT)
+
+
+static func _surface_material(look: Array, surface: int, pbr_set: String, metal_trim: bool = true) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	if surface == 0:
 		mat = _PBR.apply(mat, pbr_set)
@@ -74,8 +92,13 @@ static func _surface_material(look: Array, surface: int, pbr_set: String) -> Sta
 		mat.albedo_color = look[2]
 	mat.roughness = 1.0 if mat.roughness_texture != null else 0.82
 	if surface == 1:
-		mat.metallic_specular = 0.14
-		mat.emission_enabled = float(look[3]) >= 0.0
+		if metal_trim:
+			mat.metallic = 0.72
+			mat.roughness = 0.24
+			mat.metallic_specular = 0.85
+		else:
+			mat.metallic_specular = 0.14
+		mat.emission_enabled = float(look[3]) > 0.0
 		mat.emission = look[2]
 		mat.emission_energy_multiplier = maxf(float(look[3]), 0.0)
 	return mat

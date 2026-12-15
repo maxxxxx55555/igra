@@ -54,14 +54,14 @@ vec3 night_reflection(vec3 reflected, float grazing, float footprint) {
 	// The ACES shoulder compresses narrow highlights. Meter only the
 	// reflected sources, not the intervening black water.
 	float specular = (0.16 + 0.84 * grazing) * (1.62 * moon + 0.72 * stars);
-	return vec3(0.61, 0.78, 1.0) * (0.014 * grazing + specular);
+	return vec3(0.61, 0.78, 1.0) * (0.004 * grazing + specular);
 }
 
 vec3 water_sheen(vec2 xz, float water, float fresnel, float footprint, float clock, float glint) {
 	// Keep linear sky radiance visible in the Compatibility sRGB framebuffer.
-	vec3 sheen = vec3(0.14, 0.21, 0.30) * water * (0.16 * fresnel + 0.056 * glint);
+	vec3 sheen = vec3(0.14, 0.21, 0.30) * water * (0.03 * fresnel + 0.015 * glint);
 	if (OUTPUT_IS_SRGB) {
-		sheen = 1.18 * sqrt(sheen);
+		sheen = 0.59 * sqrt(sheen);
 	}
 	// Filter fine wave crests before they become subpixel at distance.
 	float phase = dot(xz, vec2(9.0, 37.0)) + 2.0 * sin(dot(xz, vec2(5.4, -3.2))) + clock * rain_motion;
