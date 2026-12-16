@@ -23,9 +23,16 @@ class Case extends RigidBody3D:
 	func _physics_process(delta: float) -> void:
 		life -= delta
 		if life <= 0.0:
-			freeze = true
-			hide()
-			set_physics_process(false)
+			park()
+
+	func park() -> void:
+		life = 0.0
+		collision_mask = 0
+		linear_velocity = Vector3.ZERO
+		angular_velocity = Vector3.ZERO
+		freeze = true
+		hide()
+		set_physics_process(false)
 
 
 static var _cases: Array[Case] = []
@@ -48,9 +55,10 @@ static func eject(tree: SceneTree, from: Vector3, aim: Vector3, profile: StringN
 	body.reset_physics_interpolation()
 	body.life = LIFE_SEC
 	body.set_physics_process(true)
+	body.collision_mask = 1
+	body.freeze = false
 	body.sleeping = false
 	body.visible = true
-	body.freeze = false
 	# Broad tumbling pump arc versus a tighter, lower automatic stream.
 	var impulse := Vector3(THROW_SIDE, THROW_UP, THROW_BACK)
 	if profile == &"shotgun":
@@ -63,23 +71,37 @@ static func eject(tree: SceneTree, from: Vector3, aim: Vector3, profile: StringN
 	return body
 
 static func _take(tree: SceneTree) -> Case:
+	var parked: Case
 	for i in range(_cases.size() - 1, -1, -1):
 		var body := _cases[i]
 		if not is_instance_valid(body) or body.is_queued_for_deletion():
 			_cases.remove_at(i)
 		elif not body.visible:
-			return body
-	if _cases.size() >= POOL:
-		var oldest := _cases[0]
-		for body in _cases:
-			if body.life < oldest.life:
-				oldest = body
-		return oldest
+			parked = body
+	if parked == null and _cases.size() >= POOL:
+		parked = _cases[0]
+	if parked != null:
+		_cases.erase(parked)
+		_cases.append(parked)
+		return parked
+	return _create(tree)
+
+
+static func warm(tree: SceneTree) -> void:
+	if tree == null or tree.root == null or int(SettingsManager.get_setting("effects", 2)) < 1:
+		return
+	if bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false)):
+		return
+	while _cases.size() < POOL:
+		_create(tree)
+
+
+static func _create(tree: SceneTree) -> Case:
 	var fresh := Case.new()
 	fresh.name = "ShellCase"
 	fresh.mass = CASE_MASS
 	fresh.collision_layer = 0
-	fresh.collision_mask = 1
+	fresh.park()
 	fresh.continuous_cd = true
 	var bounce := PhysicsMaterial.new()
 	bounce.bounce = BOUNCE
@@ -115,6 +137,6 @@ static func _take(tree: SceneTree) -> Case:
 static func clear() -> void:
 	for body in _cases:
 		if is_instance_valid(body):
-			body.hide()
+			body.park()
 			body.queue_free()
 	_cases.clear()

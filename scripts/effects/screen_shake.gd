@@ -3,13 +3,16 @@ extends Node
 ## with the directional indicator, then corrects back through centre.
 
 const _Indicator := preload("res://scripts/effects/damage_indicator.gd")
-@export var shake_intensity := 0.016
+@export var shake_intensity: float = 0.016
 @export var shake_decay := 5.0
 
 var _trauma := 0.0
 var _camera: Camera3D
 var _axis := Vector2(0.45, 0.89)
+var _frequency := 32.0
+var _decay_scale := 1.0
 var _phase := 0.0
+var _thunder_armed := false
 var _pending := Vector2.ZERO
 
 
@@ -43,6 +46,7 @@ func setup(camera: Camera3D) -> void:
 
 
 func _reset(_district: StringName = &"") -> void:
+	_thunder_armed = false
 	_trauma = 0.0
 	_pending = Vector2.ZERO
 	if is_instance_valid(_camera):
@@ -56,36 +60,58 @@ func _on_setting(key: String, value: Variant) -> void:
 
 
 func add_trauma(amount: float) -> void:
+	_impulse(amount, Vector2(0.32, 0.94), 32.0)
+
+
+func blast() -> void:
+	_impulse(0.26, Vector2(-0.12, 1.0), 67.0)
+
+
+func _impulse(amount: float, axis: Vector2, frequency: float) -> void:
 	if not is_finite(amount) or amount <= 0.0:
 		return
-	if bool(SettingsManager.get_setting("reduce_screen_shake", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false)):
+	if SettingsManager.get_setting("reduce_screen_shake", false) or SettingsManager.get_setting("reduce_camera_motion", false):
 		return
 	if bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_flash", false)):
 		return
+	_axis = (_axis * (_trauma * 0.45) + axis * amount).normalized()
+	_decay_scale = clampf(frequency / 46.0, 0.5, 1.0)
+	_frequency = frequency
 	_trauma = minf(1.0, _trauma + amount)
 	_phase = 0.0
 
 
 func _process(delta: float) -> void:
+	# The storm timer crosses zero on the audio frame, then rolls over.
+	if WeatherSystem.current == WeatherSystem.Weather.STORM:
+		var waiting := WeatherSystem._thunder_timer > 0.0
+		if _thunder_armed and not waiting and _trauma <= 0.0 and GameManager.is_playing() and not AudioManager.is_suspended():
+			_impulse(0.14, Vector2(0.18, 1.0), 24.0)
+		_thunder_armed = waiting
+	else:
+		_thunder_armed = false
 	if _trauma <= 0.0 or not is_instance_valid(_camera):
 		return
-	var dip := _axis * (cos(_phase) * _trauma * shake_intensity)
+	var envelope := _trauma * (0.72 + 0.28 * _trauma)
+	var dip := _axis * (cos(_phase) * envelope * shake_intensity)
 	_camera.h_offset = -dip.x
 	_camera.v_offset = dip.y
-	_phase += delta * 54.0
-	_trauma = maxf(0.0, _trauma - shake_decay * delta)
+	_phase += delta * _frequency
+	_trauma = maxf(0.0, _trauma - shake_decay * delta * _decay_scale * (0.48 + 0.52 * _trauma))
 	if _trauma <= 0.0:
-		_reset()
+		_camera.h_offset = 0.0
+		_camera.v_offset = 0.0
 
 
 func _on_direction(_amount: float, src: Vector3) -> void:
 	_pending = _Indicator.bearing(_camera, src)
 
 
-func _on_player_damaged(_amount: int) -> void:
-	_axis = Vector2(0.45, 0.89) if _pending.is_zero_approx() else _pending
+func _on_player_damaged(amount: int) -> void:
+	var axis := Vector2(0.45, 0.89) if _pending.is_zero_approx() else _pending
 	_pending = Vector2.ZERO
-	add_trauma(0.3)
+	if amount > 0:
+		_impulse(clampf(0.2 + amount * 0.012, 0.22, 0.74), axis, 46.0)
 
 
 func _on_state(_state: int) -> void:
@@ -98,5 +124,4 @@ func impact_from(point: Vector3, amount: float) -> void:
 	# Recoil follows lateral contact, but never changes the camera's aim ray.
 	var direction := (point - _camera.global_position).normalized()
 	var side := clampf(direction.dot(_camera.global_basis.x) * 3.0, -0.75, 0.75)
-	_axis = Vector2(side, 1.0).normalized()
-	add_trauma(amount)
+	_impulse(amount, Vector2(side, 1.0).normalized(), 58.0)

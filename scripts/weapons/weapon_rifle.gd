@@ -15,6 +15,8 @@ func _ready() -> void:
 	automatic = true
 	prop_impulse = 18.0
 	hit_pulse_ms = 12
+	flash_sec = 0.039
+	bloom_recovery = 0.25
 	fire_sound = SHOOT
 	reload_sound = RELOAD
 	super._ready()

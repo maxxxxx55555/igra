@@ -13,6 +13,8 @@ func _ready() -> void:
 	recoil = 0.45
 	prop_impulse = 24.0
 	hit_pulse_ms = 17
+	flash_sec = 0.052
+	bloom_recovery = 0.34
 	fire_sound = SHOOT
 	reload_sound = RELOAD
 	super._ready()

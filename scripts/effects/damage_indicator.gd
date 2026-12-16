@@ -4,13 +4,14 @@ extends CanvasLayer
 @onready var vignette: ColorRect = $Vignette
 
 const _FADE_TIME := 0.55
-const _POINTER_SIZE := Vector2i(108, 44)
+const _POINTER_SIZE := Vector2i(152, 54)
 const _SHOW_TIME := 0.82
 
 var _pointer: TextureRect
 var _vignette_mat: ShaderMaterial
 var _age := _FADE_TIME
 var _left := 0.0
+var _source := Vector3.ZERO
 var _opacity := 1.0
 
 
@@ -60,11 +61,13 @@ func _make_pointer_texture() -> ImageTexture:
 		for x in _POINTER_SIZE.x:
 			var side := absf(float(x) + 0.5 - _POINTER_SIZE.x * 0.5)
 			var row := float(y) + 0.5
-			var crest := row - 20.0 - side * side * 0.005
-			var arc := maxf(absf(crest) - lerpf(4.8, 0.7, side / 54.0), side - 50.0)
-			var tip := maxf(absf(row - 7.5 - side * 0.68) - 3.0, side - 11.0)
+			var crest := row - 23.0 - side * side * 0.0039
+			var arc := maxf(absf(crest) - lerpf(6.4, 1.0, side / 72.0), side - 72.0)
+			var tip := maxf(absf(row - 6.5 - side * 0.66) - 3.3, side - 13.0)
 			var shape := minf(tip, arc)
-			var fill := Color("#dc6646").lerp(Color("#ffe7b6"), 1.0 - smoothstep(0.0, 1.5, tip))
+			var heat := (1.0 - smoothstep(0.0, 74.0, side)) * (1.0 - smoothstep(-6.0, 8.0, crest))
+			var fill := Color("#b51c39").lerp(Color("#ff8959"), heat)
+			fill = fill.lerp(Color("#ffe7b6"), 1.0 - smoothstep(0.0, 1.5, tip))
 			var ink := fill.lerp(Color("#110d0b"), smoothstep(-0.5, 0.65, shape))
 			ink.a = 1.0 - smoothstep(1.0, 2.15, shape)
 			img.set_pixel(x, y, ink)
@@ -101,14 +104,9 @@ func _on_damage_direction(amount: float, src_pos: Vector3) -> void:
 	var dir := _world_dir_to_screen(src_pos)
 	if dir.is_zero_approx() or not is_finite(amount) or amount <= 0.0:
 		return
-	var viewport_size := get_viewport().get_visible_rect().size
-	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+	_source = src_pos
+	if not _place(dir):
 		return
-	# Intersect the actual bearing with an inset ellipse; anisotropic
-	# multiplication of x/y used to swing diagonal hits sideways on phones.
-	var radius := 1.0 / (dir / (viewport_size * 0.31)).length()
-	_pointer.rotation = dir.angle() + PI * 0.5
-	_pointer.position = viewport_size * 0.5 + dir * radius - _pointer.pivot_offset
 	_opacity = clampf(0.83 + amount * 0.012, 0.8, 1.0)
 	_pointer.modulate.a = _opacity
 	_pointer.show()
@@ -116,12 +114,28 @@ func _on_damage_direction(amount: float, src_pos: Vector3) -> void:
 	set_process(true)
 
 
+func _place(dir: Vector2) -> bool:
+	var viewport_size := get_viewport().get_visible_rect().size
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		return false
+	# Intersect the actual bearing with an inset ellipse; anisotropic
+	# multiplication of x/y used to swing diagonal hits sideways on phones.
+	var radius := 1.0 / (dir / (viewport_size * 0.34)).length()
+	_pointer.rotation = dir.angle() + PI * 0.5
+	_pointer.position = viewport_size * 0.5 + dir * radius - _pointer.pivot_offset
+	return true
+
+
 func _process(delta: float) -> void:
 	if _age < _FADE_TIME:
 		_set_flash_age(_age + delta)
 	if _left > 0.0:
+		if not bool(SettingsManager.get_setting("reduce_ui_motion", false)) and not bool(SettingsManager.get_setting("reduce_camera_motion", false)):
+			var dir := _world_dir_to_screen(_source)
+			if not dir.is_zero_approx():
+				_place(dir)
 		_left = maxf(0.0, _left - delta)
-		_pointer.modulate.a = _opacity * smoothstep(0.0, 0.24, _left)
+		_pointer.modulate.a = _opacity * smoothstep(0.0, 0.36, _left)
 		_pointer.visible = _left > 0.0
 	if _left == 0.0 and _age >= _FADE_TIME:
 		set_process(false)

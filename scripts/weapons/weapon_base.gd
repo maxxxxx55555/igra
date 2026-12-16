@@ -33,6 +33,9 @@ var _fire_timer: float = 0.0
 const _Pool := preload("res://scripts/effects/vfx_pool.gd")
 const _Cases := preload("res://scripts/effects/shell_eject.gd")
 const PUMP_EJECT_SEC := 0.245
+var flash_sec := 0.055
+var bloom_recovery := 0.2
+var _bloom := 0.0
 var _case_delay := 0.0
 var muzzle_local := Vector3(0.0, 0.03, -0.33)
 var _reloading: bool = false
@@ -47,7 +50,30 @@ var _contact := Vector3.ZERO
 
 func _ready() -> void:
 	current_ammo = max_ammo
+	if manager != null:
+		EventBus.district_entered.connect(_warm_effects, CONNECT_DEFERRED)
+		EventBus.inventory_notice.connect(_on_notice)
+		EventBus.settings_changed.connect(_on_effect_setting, CONNECT_DEFERRED)
+		_warm_effects.call_deferred()
 	ammo_changed.emit(current_ammo, max_ammo)
+
+func _warm_effects(_district: StringName = &"") -> void:
+	if is_inside_tree() and not is_queued_for_deletion():
+		_Pool.warm(get_tree())
+		_Cases.warm(get_tree())
+
+
+func _on_effect_setting(key: String, value: Variant) -> void:
+	if key == "effects" or (key in ["reduce_camera_motion", "reduce_ui_motion", "reduce_flash"] and not bool(value)):
+		_warm_effects()
+
+
+# The manager owns the rate-limited empty sound and consumes the trigger
+# before fire(). Follow its notice so held fire cannot retrigger every tick.
+func _on_notice(message: String) -> void:
+	if current_ammo == 0 and visible and manager.get_current_weapon() == self and message == LocalizationManager.t("WEAPON_NO_AMMO"):
+		manager._motion.dry_click()
+
 
 ## Keep the range property readable by the weapon comparison UI and older scenes.
 func _get(property: StringName) -> Variant:
@@ -83,11 +109,24 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 	for i in pellets:
 		_hitscan(from_pos, _spread_direction(direction), _effective_damage(), tip)
 
-	_Pool.spawn(muzzle_flash_scene if muzzle_flash_scene != null else _Pool.MUZZLE, tip, get_tree(), direction)
+	# Cosmetic bloom only. Keep every pellet's spread and RNG sequence intact.
+	if not bool(SettingsManager.get_setting("reduce_flash", false)):
+		var scene := muzzle_flash_scene if muzzle_flash_scene != null else _Pool.MUZZLE
+		var flash := _Pool.spawn(scene, tip, get_tree(), direction) as VFXBurst
+		if flash != null:
+			flash.lifetime = flash_sec
+			var material := flash.process_material as ParticleProcessMaterial
+			material.spread = flash.spread_deg * (1.0 + 0.35 * smoothstep(0.0, 1.0, _bloom))
+	_bloom = 1.0
 	if pellets == 1:
 		_eject_case()
 	else:
 		_case_delay = PUMP_EJECT_SEC
+		var world := get_tree().current_scene
+		if world != null and is_instance_valid(_owner) and _owner == GameManager.player:
+			var shake := world.get_node_or_null("ScreenShake")
+			if shake != null and shake.has_method("blast"):
+				shake.blast()
 
 	# Sound
 	if fire_sound:
@@ -139,7 +178,7 @@ func _hitscan(from_pos: Vector3, dir: Vector3, dmg: float, tip: Vector3) -> void
 		else:
 			target.take_damage(dmg, from_pos, EnemyRosterData.DamageType.BULLET)
 		var after := float(target.get("hp")) if before > 0.0 and is_instance_valid(target) else 0.0
-		if before <= after:
+		if not visible_hit or before <= after:
 			return
 		_confirmed = true
 		var accent := WowDirector.Impact.NONE
@@ -167,10 +206,18 @@ func _eject_case() -> void:
 
 
 func cancel_case() -> void:
+	_bloom = 0.0
 	_case_delay = 0.0
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(EventBus):
+		if EventBus.district_entered.is_connected(_warm_effects):
+			EventBus.district_entered.disconnect(_warm_effects)
+		if EventBus.settings_changed.is_connected(_on_effect_setting):
+			EventBus.settings_changed.disconnect(_on_effect_setting)
+		if EventBus.inventory_notice.is_connected(_on_notice):
+			EventBus.inventory_notice.disconnect(_on_notice)
 	cancel_case()
 
 
@@ -198,6 +245,8 @@ func try_reload() -> bool:
 ## The cooldown and the reload tick with the physics step that polls the trigger, so the rate of fire no longer
 ## follows the frame rate (the pistol shot 3.00 / 3.16 / 3.50 times a second at 30 / 60 / 120 FPS).
 func _physics_process(delta: float) -> void:
+	if _bloom > 0.0:
+		_bloom = move_toward(_bloom, 0.0, delta / bloom_recovery)
 	if _case_delay > 0.0:
 		_case_delay = maxf(0.0, _case_delay - delta)
 		if _case_delay == 0.0 and is_visible_in_tree():
