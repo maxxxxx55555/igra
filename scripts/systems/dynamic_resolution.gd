@@ -21,6 +21,8 @@ var _samples := 0
 var _slow := 0
 var _fast := 0
 var _fast_windows := 0
+var _recovery_windows := 2
+var _since_lift := FLIP_SEC
 var _sample_cap := 0
 var _android_adjusted := false
 
@@ -98,6 +100,9 @@ func _step_android(frame_seconds: float) -> void:
 		_slow = 0
 		_fast = 0
 		_fast_windows = 0
+		if not enabled or _sample_cap != Engine.max_fps:
+			_recovery_windows = 2
+			_since_lift = FLIP_SEC
 		_sample_cap = Engine.max_fps
 		if not enabled and _android_adjusted:
 			_android_adjusted = false
@@ -110,6 +115,7 @@ func _step_android(frame_seconds: float) -> void:
 	# directly: five slow frames trigger a drop; 86 fast ones permit a lift.
 	var target := 1.0 / maxf(30.0, float(_sample_cap if _sample_cap > 0 else 60))
 	var seconds := minf(frame_seconds, MAX_FRAME_DELTA)
+	_since_lift += seconds
 	_samples += 1
 	_slow += int(seconds > target * 1.12)
 	_fast += int(seconds < target * 1.04)
@@ -118,8 +124,8 @@ func _step_android(frame_seconds: float) -> void:
 	var rank := ceili(WINDOW_FRAMES * 0.95)
 	# Back off on the first slow window. One quiet window immediately
 	# after a drop is not enough evidence to resize the framebuffer again.
-	_fast_windows = mini(_fast_windows + 1, 2) if _fast >= rank else 0
-	var change := -0.035 if _slow > WINDOW_FRAMES - rank else (0.015 if _fast_windows == 2 else 0.0)
+	_fast_windows = mini(_fast_windows + 1, _recovery_windows) if _fast >= rank else 0
+	var change := -0.035 if _slow > WINDOW_FRAMES - rank else (0.015 if _fast_windows == _recovery_windows else 0.0)
 	_samples = 0
 	_slow = 0
 	_fast = 0
@@ -132,5 +138,12 @@ func _step_android(frame_seconds: float) -> void:
 	var next := clampf(vp.scaling_3d_scale + change, minf(0.78, ceiling), ceiling)
 	if not is_equal_approx(next, vp.scaling_3d_scale):
 		_fast_windows = 0
+		# A failed lift buys a longer quiet period. Keep the next drop immediate.
+		if change < 0.0:
+			_recovery_windows = mini(8, _recovery_windows * 2) if _since_lift < FLIP_SEC else 2
+			_since_lift = FLIP_SEC
+		else:
+			_since_lift = 0.0
+			_recovery_windows = maxi(2, _recovery_windows - 1)
 		vp.scaling_3d_scale = next
 		_android_adjusted = true

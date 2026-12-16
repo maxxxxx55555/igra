@@ -16,8 +16,10 @@ static func build(parent: Node, district_id: StringName, stats: Dictionary = {})
 		var lap: int = Time.get_ticks_usec()
 		var district_scene: PackedScene = load(scene_path) as PackedScene
 		if district_scene != null:
-			var district_root: Node3D = district_scene.instantiate() as Node3D
-			if district_root != null:
+			var instance := district_scene.instantiate()
+			if instance is Node3D:
+				var district_root := instance as Node3D
+				district_root.tree_exiting.connect(ObjectPool.trim, CONNECT_ONE_SHOT)
 				parent.add_child(district_root)
 				lap = _lap(stats, "scene_ms", lap)
 				_spawn_district_enemies(district_root)
@@ -26,8 +28,11 @@ static func build(parent: Node, district_id: StringName, stats: Dictionary = {})
 				_lap(stats, "loot_ms", lap)
 				EventBus.district_entered.emit(resolved_id)
 				return district_root
+			if instance != null:
+				instance.free()
 	var root: Node3D = Node3D.new()
 	root.name = StringName("District_" + String(resolved_id))
+	root.tree_exiting.connect(ObjectPool.trim, CONNECT_ONE_SHOT)
 	parent.add_child(root)
 	var theme: Dictionary = DistrictThemes.get_theme(resolved_id)
 	var sb_script: Script = load("res://scripts/world/street_builder.gd") as Script
