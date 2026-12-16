@@ -20,6 +20,8 @@ const BOSS_SCENE: PackedScene = preload("res://scenes/enemies/boss_architect_3d.
 ## Где босс появляется относительно игрока, если в районе нет метки BossSpawn.
 const SPAWN_OFFSET: Vector3 = Vector3(0.0, 0.0, -14.0)
 
+const ARRIVAL_SEC := 0.9
+var _arrival_left := 0.0
 var _boss: Node3D = null
 var _triggered: bool = false
 var _spawn_retries: int = 0
@@ -57,6 +59,7 @@ func _ready() -> void:
 
 ## A new game or a Continue starts from the grid as it is: the flag only says "the night was announced this run".
 func _on_game_started() -> void:
+	_arrival_left = 0.0
 	_triggered = false
 	_resolved = false
 	_retry_left = 0.0
@@ -79,9 +82,10 @@ func _begin_final_night() -> void:
 	EventBus.final_night_started.emit()
 	EventBus.toast_requested.emit(LocalizationManager.t("FINAL_NIGHT_BEGINS"), "objective")
 	EventBus.inventory_notice.emit(LocalizationManager.t("FINAL_NIGHT_GOTO_STATION"))
-	# Если игрок уже стоит на электростанции — босс выходит немедленно.
+	# Give the restoration cue room before the Architect takes over.
 	var dm := get_node_or_null("/root/DistrictManager")
 	if dm != null and String(dm.current_district) == "power_station":
+		_arrival_left = ARRIVAL_SEC
 		_spawn_pending = true
 
 ## Босс ждёт игрока на электростанции: приходить туда нужно самому.
@@ -90,6 +94,8 @@ func _on_district_entered(district_id: StringName) -> void:
 	if not _triggered or _resolved or district_id != &"power_station":
 		_spawn_pending = false
 		return
+	if not _spawn_pending:
+		_arrival_left = ARRIVAL_SEC
 	# The first signal may still see the outgoing root. Resolve ownership
 	# on the next physics tick, after WorldRuntime swaps its district.
 	_spawn_retries = 0
@@ -111,6 +117,11 @@ func _physics_process(delta: float) -> void:
 		_retry_left = 1.0
 	var player := GameManager.player
 	if is_instance_valid(player) and player.is_inside_tree() and not bool(player.get_meta("inside_well", false)) and player.get("_in_hiding") != true:
+		if UIManager.is_hud_blocked() or get_tree().has_group(&"onboarding_open") or player.is_queued_for_deletion():
+			return
+		if _arrival_left > 0.0:
+			_arrival_left -= delta
+			return
 		_spawn_pending = false
 		_spawn_boss()
 
@@ -147,6 +158,12 @@ func _spawn_boss() -> void:
 		boss.global_position = _spawn_position(parent)
 		boss._teleport_near_player()
 	_boss = boss
+	# Fade in only the boss's beam reflections. No extra light or global exposure change.
+	var eyes := boss._glint_mat
+	if eyes != null and not bool(SettingsManager.get_setting("reduce_flash", false)):
+		var energy := eyes.emission_energy_multiplier
+		eyes.emission_energy_multiplier = 0.0
+		boss.create_tween().set_trans(Tween.TRANS_SINE).tween_property(eyes, "emission_energy_multiplier", energy, 1.2)
 	EventBus.enemy_spawned.emit(boss)
 	EventBus.boss_spawned.emit()
 	EventBus.toast_requested.emit(LocalizationManager.t("BOSS_APPEARS"), "danger")
@@ -180,6 +197,10 @@ func _on_boss_defeated() -> void:
 	_resolved = true
 	_spawn_pending = false
 	_boss = null
+	_arrival_left = 0.0
+	# WIN owns input and the victory mix. Never wait for a tween or a sound.
+	if UIManager.is_hud_blocked():
+		UIManager.close_all_blocking()
 	var gm := get_node_or_null("/root/GameManager")
 	if gm != null and gm.has_method("trigger_win"):
 		gm.trigger_win()

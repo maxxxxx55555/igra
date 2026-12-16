@@ -1,6 +1,5 @@
 extends Node
 enum Ev { BLACKOUT, SURGE, DISTRESS, ACCIDENT, HALLUCINATION }
-const EV_COUNT: int = 5
 const NAMES := {
 	Ev.BLACKOUT: "EVENT_BLACKOUT",
 	Ev.SURGE: "EVENT_SURGE",
@@ -34,11 +33,12 @@ var _detail_left := 0.0
 var _detail_age := 0.0
 var _last_detail := -1
 var _audio_rng := RandomNumberGenerator.new()
+var _last_event := -1
 var _timer: float = 0.0
 @export var min_interval: float = 60.0
 @export var max_interval: float = 95.0
 func _ready() -> void:
-	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_mode = Node.PROCESS_MODE_PAUSABLE
 	_timer = randf_range(min_interval, max_interval)
 	_detail_left = _audio_rng.randf_range(24.0, 39.0)
 	_detail = AudioStreamPlayer3D.new()
@@ -67,16 +67,32 @@ func _exit_tree() -> void:
 	_quiet()
 
 
+func _blocked() -> bool:
+	return get_tree().paused or not GameManager.is_playing() or AudioManager.is_suspended() \
+		or UIManager.is_hud_blocked() or get_tree().has_group(&"onboarding_open") \
+		or get_tree().has_group(&"boss") or get_tree().has_group(&"boss_hazard") \
+		or get_tree().has_group(&"monster_warning_voices")
+
+
+func _unsafe_moment() -> bool:
+	var player := GameManager.player
+	if not is_instance_valid(player) or not player.is_inside_tree() or player.get("_in_hiding") == true or player.get_meta(&"inside_well", false):
+		return true
+	for mob in get_tree().get_nodes_in_group(&"monsters"):
+		if mob is BaseMonster and (mob.has_attack_warning() or mob.ai_state in [BaseMonster.State.CHASE, BaseMonster.State.ATTACK]):
+			return true
+	return not AudioManager.has_voice_room()
+
+
 func _process(delta: float) -> void:
-	if get_tree().paused or not GameManager.is_playing() or AudioManager.is_suspended():
+	if _blocked():
 		if _detail.stream != null:
 			_quiet()
 		return
 	_timer -= delta
 	_detail_left -= delta
 	if _timer <= 0.0:
-		_timer = randf_range(min_interval, max_interval)
-		_fire()
+		_timer = randf_range(min_interval, max_interval) if _fire() else QUIET_SEC
 	elif _detail.stream != null:
 		_detail_age += delta
 		var span: Vector2 = WINDOWS[_last_detail]
@@ -91,9 +107,11 @@ func _process(delta: float) -> void:
 
 
 func _try_detail() -> void:
-	if _detail_left > 0.0 or _detail.stream != null:
+	if _detail_left > 0.0 or _detail.stream != null or _blocked():
 		return
 	_detail_left = QUIET_SEC
+	if _unsafe_moment():
+		return
 	var listener := GameManager.player as Node3D
 	if not is_instance_valid(listener) or not listener.is_inside_tree() or listener.get("_in_hiding") == true:
 		return
@@ -101,7 +119,7 @@ func _try_detail() -> void:
 		return
 	# Leave the director's genuine stalker call (and its accessibility
 	# settings) alone. Don't imply a location for a real hidden assailant.
-	if HorrorTension._dread_cooldown > HorrorTension.DREAD_INTERVAL - QUIET_SEC or not AudioManager.has_voice_room():
+	if HorrorTension._dread_cooldown > HorrorTension.DREAD_INTERVAL - QUIET_SEC:
 		return
 	for node in get_tree().get_nodes_in_group(&"monsters"):
 		var mob := node as BaseMonster
@@ -132,11 +150,18 @@ func _play_event(ev: int) -> void:
 	var origin: Vector3 = listener.global_position + direction * DISTANCES[ev]
 	AudioManager.play_sound_3d(EVENT_SOUNDS[ev], origin, -5.0, &"Environment", SLICES.get(ev, Vector2.ZERO))
 
-func _fire() -> void:
-	if get_tree().paused or not GameManager.is_playing() or AudioManager.is_suspended():
-		return
+func _fire() -> bool:
+	if _blocked() or _unsafe_moment():
+		return false
 	_quiet()
-	var ev: int = randi() % EV_COUNT
+	var choices := [Ev.DISTRESS, Ev.ACCIDENT, Ev.HALLUCINATION]
+	if not bool(SettingsManager.get_setting("reduce_flash", false)):
+		choices.append(Ev.SURGE)
+		if not PowerGrid.all_restored():
+			choices.append(Ev.BLACKOUT)
+	choices.erase(_last_event)
+	var ev: int = choices.pick_random()
+	_last_event = ev
 	_play_event(ev)
 	EventBus.inventory_notice.emit(LocalizationManager.t(NAMES[ev]))
 	match ev:
@@ -160,6 +185,8 @@ func _fire() -> void:
 				EventBus.noise_emitted.emit(Vector2(p.global_position.x, p.global_position.z), 320.0)
 		Ev.HALLUCINATION:
 			EventBus.hallucination_heard.emit()
+	return true
+
 func _random_non_full_district() -> StringName:
 	var candidates: Array = []
 	for d in PowerGrid.all_districts():
