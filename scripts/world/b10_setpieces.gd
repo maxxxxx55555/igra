@@ -391,10 +391,20 @@ func _street_story(id: StringName, clear: Array[Vector2], limit: float) -> void:
 		avoid.append(Vector2(point.x, point.z))
 	avoid.append(Vector2(Wave2GameBridge.FUSEBOX_POS.x, Wave2GameBridge.FUSEBOX_POS.z))
 	avoid.append(Vector2(Wave2GameBridge.GATE_POS.x, Wave2GameBridge.GATE_POS.z))
+	var cover: Array[Vector3] = []
+	if id == &"warehouses":
+		for spot in get_tree().get_nodes_in_group(&"hiding_spot"):
+			if spot is Node3D and props.get_parent().is_ancestor_of(spot):
+				cover.append(to_local(spot.global_position))
 	var closest := INF
 	var site := Vector3.INF
 	var yaw := 0.0
-	for road: Dictionary in streets.roads:
+	var roads: Array = streets.roads
+	if "frontage" in props and props.frontage != Transform3D.IDENTITY:
+		site = props.frontage.origin
+		yaw = props.frontage.basis.get_euler().y
+		roads = []
+	for road: Dictionary in roads:
 		var lateral: bool = road.dir == "h"
 		var across := Vector3.BACK if lateral else Vector3.RIGHT
 		var span := Vector2(2.8, 1.3) if lateral else Vector2(1.3, 2.8)
@@ -405,7 +415,13 @@ func _street_story(id: StringName, clear: Array[Vector2], limit: float) -> void:
 				var at := center - across * side * offset
 				var xz := Vector2(at.x, at.z)
 				var d := xz.distance_squared_to(Vector2(ground.arrival.x, ground.arrival.z))
-				if d >= closest or d < 5.5 * 5.5 or maxf(absf(at.x), absf(at.z)) + 1.4 > limit:
+				if d < 5.5 * 5.5 or maxf(absf(at.x), absf(at.z)) + 1.4 > limit:
+					continue
+				if not cover.is_empty():
+					d = INF
+					for anchor in cover:
+						d = minf(d, xz.distance_squared_to(Vector2(anchor.x, anchor.z)))
+				if d >= closest:
 					continue
 				var bounds := Rect2(xz - span * 0.5, span)
 				if not _clear_lot(ground, bounds, avoid):
@@ -428,11 +444,12 @@ func _street_story(id: StringName, clear: Array[Vector2], limit: float) -> void:
 	var enamel := _mat("rusted_metal", Color("#909887"), 1.0)
 	match id:
 		&"suburbs":
+			var face := 1.0 if story.basis.z.dot(ground.arrival - site) >= 0.0 else -1.0
 			for n in 3:
 				var post := Vector3((n - 1) * 0.77, 0, 0)
 				_box(story, "Post", Vector3(0.1, 1.04, 0.1), post + Vector3.UP * 0.52, timber)
 				_box(story, "LetterBox", Vector3(0.39, 0.32, 0.5), post + Vector3.UP * 1.2, iron)
-				_box(story, "Slot", Vector3(0.23, 0.036, 0.024), post + Vector3(0, 1.24, 0.26), enamel)
+				_box(story, "Slot", Vector3(0.23, 0.036, 0.024), post + Vector3(0, 1.24, 0.26 * face), enamel)
 				if n == 2:
 					_box(story, "FlagStem", Vector3(0.035, 0.35, 0.035), post + Vector3(0.21, 1.36, 0.1), rust)
 					_box(story, "Flag", Vector3(0.036, 0.10, 0.15), post + Vector3(0.21, 1.49, 0.17), rust)

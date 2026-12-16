@@ -151,6 +151,7 @@ func build() -> void:
 	_build_interiors(DistrictArchitect11.blueprint(district_id), sb)
 	ground.reserved.append_array(_room_keepouts)
 	ground.reserved.append_array(get_node("Skyline").get_footprints())
+	_reserve_frontage()
 	for road in sb.roads:
 		var distances := pole_distances(float(road.get("length", 0.0)))
 		for s in distances.size():
@@ -185,6 +186,50 @@ func build() -> void:
 						child.visibility_range_end = 17.0
 						child.visibility_range_end_margin = 0.5
 	build_ms = float(Time.get_ticks_usec() - started) / 1000.0
+
+# Two setpieces need an actual pavement rather than a generic patch of
+# turf. Claim the footprint before the seeded street furniture is seated.
+var frontage := Transform3D.IDENTITY
+
+func _reserve_frontage() -> void:
+	if _district_id not in [&"suburbs", &"hospital"]:
+		return
+	var clear: Array[Vector2] = []
+	for node in get_tree().get_nodes_in_group(&"interactable"):
+		if node is Node3D and get_parent().is_ancestor_of(node):
+			var at := to_local(node.global_position)
+			clear.append(Vector2(at.x, at.z))
+	var relay := Wave2GameBridge.RELAY_OFFSETS[0]
+	if _district_id == &"suburbs":
+		# The raised flag, at local +X, is the last beat before the coil.
+		for at: Vector3 in [Vector3(-12.88, 0, -4.6), Vector3(-4.5, 0, -14.55), Vector3(-13, 0, -17.5)]:
+			var toward := relay - at
+			if _claim_walk(at, atan2(-toward.z, toward.x), Vector3(2.48, 1.6, 0.6), clear):
+				return
+	else:
+		# Park the stretcher beside a real ward threshold, parallel to
+		# the facade. Leave the steps and the kerb completely clear.
+		for room in get_parent().get_meta(&"district_rooms", []):
+			var door_frame: Basis = room.root.basis
+			for side: float in [-1.0, 1.0]:
+				var at: Vector3 = to_local(room.doorway_world) + door_frame.z * 0.73 + door_frame.x * side * 2.58
+				if _claim_walk(at, door_frame.get_euler().y, Vector3(2.66, 0.9, 0.82), clear):
+					return
+
+func _claim_walk(at: Vector3, yaw: float, extent: Vector3, clear: Array[Vector2]) -> bool:
+	at.y = ground.height(at)
+	var pose := Transform3D(Basis(Vector3.UP, yaw), at)
+	var box := pose * AABB(-extent * 0.5, extent)
+	var area := Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+	if not ground._fits(area, Vector2(at.x, at.z), clear, _Physics.Ground.Site.WALK):
+		return false
+	for corner in [area.position, area.end, Vector2(area.position.x, area.end.y), Vector2(area.end.x, area.position.y)]:
+		if not is_equal_approx(ground.height(Vector3(corner.x, 0, corner.y)), 0.06):
+			return false
+	frontage = pose
+	ground.protect(box)
+	ground.reserved.append(area)
+	return true
 
 ## The bridge also builds deferred. Do not sample an outgoing district on fast swaps.
 func _finish_street() -> void:

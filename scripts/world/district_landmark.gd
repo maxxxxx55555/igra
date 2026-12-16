@@ -233,6 +233,9 @@ static func build(district_id: StringName, at: Vector3) -> Node3D:
 	var halo := QuadMesh.new()
 	halo.size = HALO_SIZE
 	_add(root, "Halo", halo, halo_mat).position = Vector3(0.0, HALO_SIZE.y * 0.74, -HALO_BEHIND_M)
+	# A new material starts with emission energy 1. Never expose a bright
+	# frame while the district owner is still restoring its saved stage.
+	apply_stage(root, DistrictData.Stage.DARK)
 	return root
 
 ## A soft round gradient, white at the middle and clear at the edge: the pool of light under a lamp and the halo behind a landmark are quads that carry it.

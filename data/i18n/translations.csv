@@ -618,7 +618,7 @@ LOBBY_PLAYER,Player,Игрок
 LOBBY_REFRESH,Refresh,Обновить
 LOBBY_START,Start game,Начать игру
 LOBBY_TITLE,Multiplayer lobby,Сетевое лобби
-LOCKED,Locked,Закрыто
+LOCKED,Locked,Заблокировано
 LORE_GAS_STATION_01_TEXT,"The next page. Same pencil, same block letters. “STATION RULES. Take fuel from the tanks underground. Leave the cars alone. Somebody’s counting on getting home. Roll the drums. If a number lights up on a pump, back away. Sleep in the wash bay. One door, one drain. If you find my first list, leave it there. It’s the only thing here anyone reads twice.”","Следующая страница. Тот же карандаш, те же печатные буквы. «ПРАВИЛА НА ЗАПРАВКЕ. Бери бензин из подземных баков. Машины не трогай. Кто-то ещё надеется доехать домой. Бочки кати, не волоки. Загорится хоть одна цифра на колонке — отойди. Спи на мойке. Там одна дверь и слив. Найдёшь мой первый список — оставь на месте. Только его тут и перечитывают»."
 LORE_GAS_STATION_01_TITLE,The Scavenger's List — Second Page,Список мародёра — вторая страница
 LORE_GAS_STATION_02_TEXT,"Shot from the canopy roof: cars nose to tail down the slip road and out of frame, every headlight off, sidelights only, a red chain of them going nowhere. On the back, a felt pen: ""Last station before the ring road. Fuel ran out at 03:00. The road was closed at 03:40. Half of them stayed in their cars until it got light, and it never really did.""","Снято с крыши навеса: машины встык вниз по съезду и за кадр, все фары выключены, только габариты, красная цепочка, ведущая в никуда. На обороте фломастером: «Последняя станция перед кольцевой. Топливо кончилось в 03:00. Дорогу закрыли в 03:40. Половина осталась в машинах, пока не рассветёт, а оно так и не рассвело по-настоящему»."
@@ -927,7 +927,7 @@ OBJ_STEP1_PARTS,Find relay parts ({have}/{need}),Найти детали рел�
 OBJ_STEP2_FUSEBOX,Repair the district fusebox,Починить электрощиток района
 OBJ_STEP3_GATE,Proceed through the lit gate to District {next},Пройти через освещённые ворота в район {next}
 OBJ_VICTORY,All 11 districts restored — the city lives,Все 11 районов освещены — город спасён
-ONBOARD_01_CAPTION,Keep your flashlight handy. It’s pitch black out there.,Держи фонарик под рукой. На улице хоть глаз выколи.
+ONBOARD_01_CAPTION,Sweep the street with your flashlight. Find six relay parts and fix the fuse box.,Осмотри улицу с фонариком. Найди шесть деталей реле и почини электрощиток.
 ONBOARD_02_CAPTION,The beam lights your way. It also gives you away.,Луч покажет дорогу. И выдаст тебя.
 ONBOARD_03_CAPTION,Walk up to a streetlight and switch it on.,Подойди к уличному фонарю и зажги его.
 ONBOARD_04_CAPTION,Stick to the pools of light. It’s safer there.,Держись поближе к свету. Там безопаснее.
@@ -1480,16 +1480,16 @@ TUT_ATTACK,Strike back if it reaches you.,"Бей в ответ, если оно
 TUT_BATTERY_FOUND,Put a fresh battery in your flashlight.,Вставь в фонарик свежую батарейку.
 TUT_COMPLETE,Tutorial complete. Guard the light.,Обучение завершено. Береги свет.
 TUT_CROUCH,Sneak to quiet your footsteps.,"Крадись, чтобы шагов не было слышно."
-TUT_DODGE,Double-tap a movement key or the joystick to dodge.,"Чтобы увернуться, дважды нажми клавишу движения или дважды коснись джойстика."
+TUT_DODGE,Double-tap the joystick or a movement key to dodge.,Для рывка дважды нажми джойстик или клавишу движения.
 TUT_FIRST_SHADOW,A Shadow is close. Hold it in the beam.,Тень рядом. Удерживай её в луче.
 TUT_FLASHLIGHT,Switch on your flashlight. Something’s moving.,Включи фонарик. Там что-то движется.
-TUT_GENERATOR,Fix the power switch to restore light to the district.,"Почини рубильник, чтобы в районе снова загорелся свет."
+TUT_GENERATOR,"Collect two relay parts for partial power, or fix the power switch.",Найди две детали реле для частичного питания или почини рубильник.
 TUT_GENERATOR_STEP1,Connect the cables in the right order.,Соедини кабели в правильном порядке.
 TUT_INVENTORY,Open your pack to check supplies.,Открой рюкзак и проверь припасы.
 TUT_JOURNAL,Check your journal for quests and secrets you’ve found.,Задания и найденные секреты ищи в журнале.
 TUT_LIGHT_SHIELD,Keep the beam on the Shadow.,Не выпускай Тень из луча.
-TUT_MOVE,Walk where the light falls.,Иди по освещённой стороне.
-TUT_PICKUP,Collect spare parts to repair the streetlights.,Собирай детали для ремонта уличных фонарей.
+TUT_MOVE,Follow the beam. Look for a brass coil.,Иди за лучом фонарика. Ищи латунную катушку.
+TUT_PICKUP,Move close to a relay part to pick it up.,Подойди к детали реле и подбери её.
 TUT_TO_GARAGE,Find the generator in the garage.,Найди генератор в гараже.
 TUT_WAKE_UP,You come to. Every streetlight is out.,Ты приходишь в себя. На улице не горит ни один фонарь.
 Text Size,Text Size,Размер текста
@@ -1775,3 +1775,10 @@ SHOP_PATRON_BADGE,Patron,Покровитель
 SHOP_SHORT_FUNDS,not enough coins,мало монет
 MAP_NORTH_MARK,N,С
 MAP_SCALE_10M,10 m,10 м
+ONBOARD_GOAL,Bring back the light,Верни свет
+ONBOARD_START,Show tips,С подсказками
+HUD_OVERDRIVE_COST,Overdrive · Battery −%d,Перегрузка · Заряд −%d
+LIVE_WORLD,Game not paused,Игра не на паузе
+LIVE_RETURN,Hit! Return to game,Урон! Вернуться в игру
+INV_FIND_SUPPLIES,Shine your flashlight on doorways and shelves to find supplies.,Посвети фонариком на полки и в дверные проёмы. Там могут быть припасы.
+MAP_RELAY_PARTS,Relay parts {have}/{need},Детали реле {have}/{need}

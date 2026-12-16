@@ -71,7 +71,8 @@ func _ready() -> void:
 	var frame := _put(_panel(KIT.box(Color(KIT.BG, 0.96), KIT.EDGE, 1, 2)), Rect2(24, 24, 1232, 672))
 	_title = _put(KIT.label("", 28, KIT.TEXT, true), Rect2(60, 52, 360, 40)) as Label
 	UnslopThemeStyler.UIWindowFrame.apply(frame, _title)
-	_load = _put(KIT.label("", 18, KIT.TEXT_DIM), Rect2(560, 58, 536, 30)) as Label
+	_put(UIManager.make_live_warning(&"inventory", UIManager.close.bind(&"inventory", true)), Rect2(438, 42, 264, 52))
+	_load = _put(KIT.label("", 18, KIT.TEXT_DIM), Rect2(720, 58, 376, 30)) as Label
 	_load.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_close = _put(_action("", true, "", UIManager.close.bind(&"inventory"), &"ghost"), Rect2(1112, 44, 112, 48)) as Button
 	_build_equipment()
@@ -92,6 +93,7 @@ func _wire() -> void:
 	EventBus.inventory_changed.connect(_refresh)
 	EventBus.settings_changed.connect(_on_settings_changed)
 	EventBus.ammo_changed.connect(_on_ammo_changed)
+	EventBus.player_health_changed.connect(_on_health_changed)
 	LocalizationManager.language_changed.connect(_on_language_changed)
 	InventoryManager.restored.connect(_reset_selection)
 	EventBus.game_started.connect(_on_visibility)
@@ -108,6 +110,7 @@ func _exit_tree() -> void:
 	EventBus.inventory_changed.disconnect(_refresh)
 	EventBus.settings_changed.disconnect(_on_settings_changed)
 	EventBus.ammo_changed.disconnect(_on_ammo_changed)
+	EventBus.player_health_changed.disconnect(_on_health_changed)
 	LocalizationManager.language_changed.disconnect(_on_language_changed)
 	InventoryManager.restored.disconnect(_reset_selection)
 	EventBus.game_started.disconnect(_on_visibility)
@@ -141,6 +144,12 @@ func _on_visibility() -> void:
 func _on_settings_changed(key: String, _value: Variant) -> void:
 	if key == QUICK_SLOTS.KEY and is_visible_in_tree():
 		_refresh_quick_strip()
+
+## Update only the readout. A full refresh would disarm the pending drop
+## and rebuild the focused control under the player's finger.
+func _on_health_changed(_health: float) -> void:
+	if is_visible_in_tree() and not has_meta(&"fade_out"):
+		_refresh_status()
 
 func _on_ammo_changed(_current: int, _reserve: int) -> void:
 	if is_visible_in_tree():
@@ -382,6 +391,9 @@ func _refresh() -> void:
 		var inventory_key := OS.get_keycode_string(_InputRemap.key_of(&"inventory_toggle") as Key) \
 			if DisplayServer.get_name() == "headless" else _InputRemap.action_text(&"inventory_toggle")
 		_hints.text = LocalizationManager.tf("INV_HINTS", [inventory_key])
+	if _used_slots() == 0:
+		_quick_hint.text = LocalizationManager.t("INV_FIND_SUPPLIES")
+		_hints.text = ""
 	_sort_label.text = LocalizationManager.t("INV_SORT_LABEL") + " "
 	for i in SORT_MODES.size():
 		_sort_buttons[i].text = LocalizationManager.t(String(SORT_KEYS[SORT_MODES[i]]))

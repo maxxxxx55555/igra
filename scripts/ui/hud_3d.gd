@@ -6,15 +6,18 @@ const BAR_ROW_PITCH: float = 30.0
 const BAR_ROW_TOP: float = 21.0
 ## The flashlight charge is eight segments (ART_UI_STYLE: "segmented scale"); the other rows are slim bars that show while they matter.
 const _PIPS: int = 8
-const _ROWS: int = 5
 ## The crosshair and the ammo counter fade this long after the last shot, hit or aim; the touch controls rest at this alpha (the joystick
 ## ring in virtual_joystick.gd rests at the same one) and wake to full on a press.
 const _COMBAT_HOLD_SEC: float = 5.0
-const _TOUCH_REST: float = 0.78
+const _TOUCH_REST: float = 0.88
 const _FADE := preload("res://scripts/ui/hud_fade.gd")
 const _NOISE_SHOWN: float = 0.34
 const _VIS_SHOWN: float = 0.15
 const _BAT_LOW: float = 0.3
+@onready var _hp_row: Control = $TopLeft/HP
+@onready var _stam_row: Control = $TopLeft/Stam
+var _thermal_badge: Label
+var _active_rows := -1
 var _hp_hurt: bool = false
 var _stam_low: bool = false
 var _noise_loud: bool = false
@@ -193,11 +196,7 @@ func _ready() -> void:
 	_setup_visibility_gauge()
 	call_deferred("_setup_modal_backdrop")
 	_localize_static_labels()
-	LocalizationManager.language_changed.connect(func(_l: String) -> void:
-		_localize_static_labels()
-		if _hp_caption: _hp_caption.text = LocalizationManager.t("HUD_HP")
-		if _stam_caption: _stam_caption.text = LocalizationManager.t("HUD_STAMINA")
-		if _bat_caption: _bat_caption.text = LocalizationManager.t("HUD_BATTERY"))
+	LocalizationManager.language_changed.connect(_on_language_changed)
 	_setup_number_fonts()
 	_refresh_motion()
 	EventBus.settings_changed.connect(_on_comfort)
@@ -223,9 +222,11 @@ func _ready() -> void:
 	# them on pickup/use/craft even though inventory_changed fires for all
 	# three (inventory_manager.gd).
 	EventBus.inventory_changed.connect(_refresh_slot_badges)
+	EventBus.inventory_changed.connect(_sync_flash_actions)
 	EventBus.item_picked_up.connect(_on_item_picked_up)
 	EventBus.item_consumed.connect(_on_item_consumed)
-	EventBus.inventory_notice.connect(func(msg: String): _show_notice(msg))
+	EventBus.inventory_notice.connect(_on_inventory_notice)
+	HorrorTension.overdrive_triggered.connect(_on_overdrive)
 	EventBus.player_detected.connect(_on_monster_spotted)
 	EventBus.enemy_hp_updated.connect(_on_enemy_hp_updated)
 	enemy_name_label.add_theme_font_override("font", ThemeProvider.heading_font())
@@ -253,7 +254,7 @@ func _ready() -> void:
 	_add_map_button()
 	_add_log_button()
 	if has_touch_ui():
-		_apply_touch_arc_layout()
+		_apply_button_size()
 	Ref3HudDirector.deduplicate_joystick(self, get_viewport().get_visible_rect().size, _safe_area_inset)
 	_layout_status()
 	_style_ref3_notice_card()
@@ -338,11 +339,8 @@ var _status_icons: Dictionary = {}  # {int: Control}
 func _layout_status() -> void:
 	var stack: Control = $TopLeft
 	stack.position = Vector2(40.0 + _safe_area_inset.x, 16.0 + _safe_area_inset.y)
-	stack.size = Vector2(BAR_W, BAR_ROW_PITCH * _ROWS)
-	var backing := get_node_or_null("StatusBacking") as Control
-	if backing != null:
-		backing.position = stack.position - Vector2(30, 8)
-		backing.size = stack.size + Vector2(42, 16)
+	_active_rows = -1
+	_fit_status_rows()
 	if is_instance_valid(_status_row):
 		_status_row.position = stack.position + Vector2(BAR_W + 24.0, 0.0)
 	for label: Label in stack.find_children("*", "Label", true, false):
@@ -350,11 +348,63 @@ func _layout_status() -> void:
 		_status_shadow(label)
 
 
+## Reserve a row until its recovery fade actually ends, not merely until
+## the stat reaches 100%. Stamina moves up when HP no longer needs a slot.
+func _fit_status_rows() -> void:
+	var hp := _hp_hurt or _hp_row.modulate.a > 0.001
+	var stamina := _stam_low or _stam_row.modulate.a > 0.001
+	var noise := noise_caption != null and noise_caption.modulate.a > 0.001
+	var thermal := _thermal_badge != null and _thermal_badge.modulate.a > 0.001
+	var seen := vis_caption != null and vis_caption.modulate.a > 0.001
+	var mask := int(hp) + 2 * int(stamina) + 4 * int(noise) + 8 * int(thermal) + 16 * int(seen)
+	if mask == _active_rows:
+		return
+	_active_rows = mask
+	var stack: Control = $TopLeft
+	# Alpha alone leaves phantom rectangles over LOG in the accessibility tree.
+	_hp_row.visible = hp
+	_stam_row.visible = stamina
+	if _thermal_badge != null:
+		_thermal_badge.visible = thermal
+	for meter: Control in [noise_caption, get_node_or_null("TopLeft/NoiseT"), noise_fill]:
+		if meter != null:
+			meter.visible = noise
+	for meter: Control in [vis_caption, _vis_gauge]:
+		if meter != null:
+			meter.visible = seen
+	# The battery is permanent. The smaller eye/noise/warmth lines sit
+	# above the full-size health and stamina meters, only while visible.
+	var y := 26.0 + (20.0 if seen else 0.0)
+	if noise:
+		noise_caption.position.y = y
+		for bar: ColorRect in [get_node_or_null("TopLeft/NoiseT"), noise_fill]:
+			if bar != null:
+				bar.position.y = y + 19.0
+		y += 24.0
+	if thermal:
+		_thermal_badge.position.y = y + 1.0 - BAR_ROW_TOP
+		y += 20.0
+	_hp_row.position.y = y + BAR_ROW_TOP
+	_bar_rest.y = _hp_row.position.y
+	if hp:
+		y += BAR_ROW_PITCH
+	_stam_row.position.y = y + BAR_ROW_TOP
+	if stamina:
+		y += BAR_ROW_PITCH
+	stack.size = Vector2(BAR_W, y)
+	var backing := get_node_or_null("StatusBacking") as Control
+	if backing != null:
+		backing.position = stack.position - Vector2(30, 8)
+		backing.size = stack.size + Vector2(42, 16)
+		_place_log_button()
+
+
 func _setup_thermal_comfort() -> void:
 	var badge: Label = preload("res://scripts/ui/hud_thermal_badge.gd").new()
 	badge.name = "ThermalComfort"
 	badge.position = Vector2(0, 71 - BAR_ROW_TOP)
 	badge.size = Vector2(BAR_W - 20, 18)
+	_thermal_badge = badge
 	$TopLeft/Bat.add_child(badge)
 
 
@@ -882,71 +932,29 @@ func _apply_touch_visibility() -> void:
 	_apply_button_size()
 	EventBus.settings_changed.connect(func(key: String, _value: Variant) -> void:
 		if key == "button_size" or key == "one_handed":
-			_apply_button_size()
 			if _TOUCH_LAYOUT.is_mobile():
-				_apply_mobile_metrics())
+				_apply_mobile_metrics()
+			else:
+				_apply_button_size())
 	_install_joystick()
 
-## Settings > Button Size: the joystick and the action buttons grow or shrink around the corner they sit in.
-## The floor is MIN_TOUCH over the smallest cluster control (TOUCH_BTN, 64 px), so no button ever shrinks under 48.
-func _apply_button_size() -> void:
-	var factor := clampf(float(SettingsManager.get_setting("button_size", 1.0)), UiScale.min_touch() / TOUCH_BTN.x, 2.0)
-	# Wave 2.5: normal touch keeps the four-zone thumb arc. Its absolute global
-	# geometry is rebuilt from the current viewport/safe inset on every call, so
-	# the clusters must stay at scale 1 or Button Size would compound positions.
-	# One-Handed Mode still uses the original left-side cluster: A11Y8 requires
-	# those eight controls in the left half, clear of the joystick.
-	if has_touch_ui() and not _one_handed():
-		_apply_touch_arc_layout()
-		return
-	_layout_touch_buttons(factor)
-	if _one_handed():
-		var half_width := _one_hand_width()
-		var span := _JOYSTICK_W + _action_extent.x - _TOUCH_LAYOUT.EDGE
-		factor = minf(factor, (half_width - _ONE_HAND_GAP) / span)
-		_layout_touch_buttons(factor)
-	for path in ["BottomLeft", "BottomRight"]:
-		var cluster := get_node_or_null(path) as Control
-		if cluster != null:
-			cluster.pivot_offset = Vector2(0.0 if path == "BottomLeft" else cluster.size.x, cluster.size.y)
-			cluster.scale = Vector2(factor, factor)
-	_place_action_cluster(factor)
-
-## Settings > One-Handed Mode: the action buttons stand beside the joystick on the left, so the one thumb that walks reaches all of them.
-const _JOYSTICK_W: float = 200.0  # the BottomLeft control of hud_3d.tscn
-const _ONE_HAND_GAP: float = 24.0
 const _TOUCH_LAYOUT := preload("res://scripts/ui/hud_touch_layout.gd")
 const _PUBG_TOUCH := preload("res://scripts/ui/pubg_touch_arc_layout.gd")
-var _action_extent := Vector2(308.0, 372.0)
 var _pubg_layout_report: Dictionary = {}
 
-func _one_hand_width() -> float:
-	# The joystick starts at the safe left edge, but the thumb stops at screen center.
-	var vp := get_viewport().get_visible_rect().size
-	var safe := _TOUCH_LAYOUT.safe_rect(vp, _safe_area_inset)
-	return minf(vp.x * 0.5, safe.end.x) - safe.position.x
-
-func _layout_touch_buttons(factor: float = 1.0) -> void:
-	var cluster := get_node_or_null("BottomRight") as Control
-	if cluster == null:
-		return
-	var row_limit: float = 420.0
-	if _one_handed():
-		var half_width: float = _one_hand_width()
-		row_limit = minf(row_limit, (half_width - _ONE_HAND_GAP) / factor - _JOYSTICK_W)
-	_action_extent = _TOUCH_LAYOUT.arrange(cluster, row_limit, factor)
+func _apply_button_size() -> void:
+	var factor := clampf(float(SettingsManager.get_setting("button_size", 1.0)), UiScale.min_touch() / TOUCH_BTN.x, 2.0)
+	_place_action_cluster(factor)
 
 ## A phone rotation (or the windowed touch audit) must rebuild absolute arcs,
 ## not just scale the old corner cluster.
 func _on_viewport_resized() -> void:
 	_apply_safe_area()
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	if _one_handed():
-		_apply_button_size()
 	if _TOUCH_LAYOUT.is_mobile():
 		_apply_mobile_metrics()
 	elif has_touch_ui():
-		_apply_touch_arc_layout()
+		_apply_button_size()
 	Ref3HudDirector.deduplicate_joystick(self, vp, _safe_area_inset)
 	_layout_status()
 
@@ -971,37 +979,12 @@ func _apply_mobile_metrics() -> void:
 	if map_button != null:
 		map_button.custom_minimum_size = target
 		map_button.size = Vector2(UiScale.min_touch() * 1.5, UiScale.min_touch()).max(target)
-	if has_touch_ui() and not _one_handed():
-		_apply_touch_arc_layout()
-	else:
-		_layout_touch_buttons($BottomRight.scale.x)
-		_place_action_cluster($BottomRight.scale.x)
+	_apply_button_size()
 
+## Rebuild from absolute geometry for either hand. Never scale a scaled parent.
 func _place_action_cluster(factor: float) -> void:
-	var cluster := get_node_or_null("BottomRight") as Control
-	if cluster == null:
-		return
-	var left: bool = _one_handed()
-	cluster.anchor_left = 0.0 if left else 1.0
-	cluster.anchor_right = cluster.anchor_left
-	cluster.offset_left = (_JOYSTICK_W + _action_extent.x) * factor + _ONE_HAND_GAP if left else 0.0
-	# Reflow chooses a new side, but must keep the safe margin already applied.
-	cluster.offset_left += _safe_area_inset.x if left else -_safe_area_inset.z
-	cluster.offset_right = cluster.offset_left
-	# The ammo counter rides above the whole cluster at any scale (the cluster grows from the corner), so it never
-	# overlaps the attack/action buttons. Absolute offsets keep re-runs and the safe-area inset idempotent.
-	var ammo := get_node_or_null("AmmoCounter") as Control
-	if ammo != null:
-		var ammo_h: float = ammo.offset_bottom - ammo.offset_top
-		ammo.offset_bottom = -(_action_extent.y * factor + 16.0) - _safe_area_inset.w
-		ammo.offset_top = ammo.offset_bottom - ammo_h
-
-## Wave 2.5: four-zone PUBG-style touch ergonomics. The supplied layout module
-## owns every absolute button rectangle and its zero-overlap arithmetic; this
-## wrapper only keeps the legacy parents out of the way, moves the ammo counter
-## above the combat arc, and gives the captions a restrained type scale.
-func _apply_touch_arc_layout() -> void:
-	if not has_touch_ui() or _one_handed():
+	if not has_touch_ui():
+		_TOUCH_LAYOUT.arrange($BottomRight, 420.0, factor)
 		return
 	var vp := get_viewport().get_visible_rect().size
 	for path: String in ["BottomLeft", "BottomRight"]:
@@ -1015,12 +998,13 @@ func _apply_touch_arc_layout() -> void:
 	if touch_cluster == null:
 		return
 	var usable := _TOUCH_LAYOUT.safe_rect(vp, _safe_area_inset)
-	_pubg_layout_report = _PUBG_TOUCH.apply_layout(touch_cluster, usable.size, usable.position, float(SettingsManager.get_setting("button_size", 1.0)))
-	var dock := get_node_or_null("BottomCenter") as Control
-	var rects: Dictionary = _pubg_layout_report.get("rects", {})
-	if dock != null and rects.has("BtnInventory"):
-		var backpack: Rect2 = rects["BtnInventory"]
-		dock.global_position.x = minf((vp.x + _safe_area_inset.x - _safe_area_inset.z - dock.size.x) * 0.5, backpack.position.x - 10.0 - dock.size.x)
+	Ref3HudDirector.deduplicate_joystick(self, vp, _safe_area_inset)
+	var joystick_end := ($BottomLeft as Control).get_global_rect().end.x - usable.position.x
+	_pubg_layout_report = _PUBG_TOUCH.apply_layout(touch_cluster, usable.size, usable.position, factor, _one_handed(), joystick_end)
+	var dock := get_node_or_null("BottomCenter") as HBoxContainer
+	if dock != null:
+		dock.add_theme_constant_override("separation", 8)
+		dock.global_position.x = usable.position.x + (usable.size.x - dock.size.x) * 0.5
 	# The module styles every control it places. Mark them so the older Wave 2
 	# skin does not overwrite the new tactical boxes on the next rest pass.
 	for button_name: String in ["BtnAttack", "BtnSprint", "BtnStealth", "BtnInteract", "BtnJump", "BtnFlash",
@@ -1032,7 +1016,6 @@ func _apply_touch_arc_layout() -> void:
 	_place_map_button_in_arc()
 	_place_ammo_above_arc(vp)
 	_tidy_touch_captions()
-	Ref3HudDirector.deduplicate_joystick(self, vp, _safe_area_inset)
 	_layout_status()
 
 ## Wave 3: the AAA plates and icons replace the flat style boxes, so the
@@ -1064,7 +1047,7 @@ func _place_ammo_above_arc(vp: Vector2) -> void:
 		return
 	var rects: Dictionary = _pubg_layout_report.get("rects", {})
 	var top: float = vp.y
-	for button_name: String in ["BtnSprint", "BtnStealth", "BtnInteract", "BtnJump", "BtnMelee", "BtnDodge"]:
+	for button_name: String in rects:
 		if rects.has(button_name):
 			top = minf(top, (rects[button_name] as Rect2).position.y)
 	var h: float = ammo.offset_bottom - ammo.offset_top
@@ -1180,7 +1163,19 @@ func _remove_dup_leftbottom() -> void:
 ## buttons were hardcoded raw text (mixed Russian/English) in the .tscn
 ## with no code path ever overriding .text - permanently stuck in that
 ## exact mixed-language state in every locale.
+func _on_language_changed(_language: String) -> void:
+	_localize_static_labels()
+	if _hp_caption:
+		_hp_caption.text = LocalizationManager.t("HUD_HP")
+	if _stam_caption:
+		_stam_caption.text = LocalizationManager.t("HUD_STAMINA")
+	if _bat_caption:
+		_bat_caption.text = LocalizationManager.t("HUD_BATTERY")
+
 func _localize_static_labels() -> void:
+	var log_toggle := get_node_or_null("LogToggle") as Button
+	if log_toggle != null:
+		log_toggle.text = LocalizationManager.t("HUD_LOG_TOGGLE")
 	if noise_caption != null:
 		noise_caption.text = LocalizationManager.t("HUD_NOISE")
 	if vis_caption != null:
@@ -1205,10 +1200,7 @@ func _localize_static_labels() -> void:
 		attack.icon = preload("res://assets/textures/ui/btn_action_128.png")
 		attack.add_theme_constant_override("icon_max_width", 48)
 		attack.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if has_touch_ui():
-		_apply_button_size()
-	else:
-		_layout_touch_buttons()
+	_apply_button_size()
 
 func _add_captions() -> void:
 	var data := [
@@ -1314,7 +1306,10 @@ func _finish_rows(hp_ratio: float, bat_ratio: float) -> void:
 	bat_val.visible = bat_ratio <= _BAT_LOW
 	stam_val.visible = false
 	_hp_hurt = hp_ratio < 0.999
-	_FADE.settle([$TopLeft/Stam, noise_caption, get_node_or_null("TopLeft/NoiseT"), noise_fill, vis_caption, _vis_gauge])
+	_stam_low = _stam < 0.999
+	if not _stam_low:
+		_FADE.settle([_stam_row])
+	_FADE.settle([noise_caption, get_node_or_null("TopLeft/NoiseT"), noise_fill, vis_caption, _vis_gauge])
 	if not _hp_hurt:
 		_FADE.settle([$TopLeft/HP])
 	_FADE.settle(_combat_items(), 0.0, "self_modulate:a")
@@ -1448,6 +1443,7 @@ func _refresh_alarm_ink() -> void:
 
 
 func _process(delta: float) -> void:
+	_fit_status_rows()
 	# One slow, small luminance change on the existing fills. The reading
 	# stays fully legible, including when the battery has no lit segments.
 	if not _quiet and (_hp < _LOW_HP or _bat <= _BAT_LOW):
@@ -2069,16 +2065,25 @@ func _poll_weapon_state() -> void:
 		# leaving the crosshair greyed by an empty magazine that no longer exists.
 		_ammo_current = -1
 		_apply_crosshair_state()
-	var attack := get_node_or_null("BottomRight/BtnAttack") as Control
-	if attack != null and attack.visible != present:
-		attack.visible = present
+	# The same attack request drives an unarmed strike. Equipment changes
+	# only the ammo readout and release a held attack when unequipping.
+	_sync_flash_actions()
+	if present != _weapon_present:
 		if not present:
 			InputService.attack_held = false
-		if has_touch_ui():
-			_apply_button_size()
-	if present != _weapon_present:
 		_weapon_present = present
 		_apply_ammo_caption()
+
+## Inventory notifications cover crafting; the existing slow poll covers
+## checkpoint restoration, which can replace the craft flags silently.
+func _sync_flash_actions() -> void:
+	if not is_inside_tree() or not has_touch_ui():
+		return
+	var uv := get_node_or_null("BottomRight/BtnUV") as Button
+	var strobe := get_node_or_null("BottomRight/BtnStrobe") as Button
+	if uv != null and strobe != null:
+		if uv.visible != ProgressTracker.has_crafted("uv_flashlight") or strobe.visible != ProgressTracker.has_crafted("strobe_flashlight"):
+			_apply_button_size()
 
 ## Soft discovery, the same shape weapon_compare_ui.gd uses for the very same
 ## manager: a WeaponManager child that can name its current weapon, or a bare
@@ -2142,7 +2147,8 @@ func _wire_action_buttons() -> void:
 		attack.button_up.connect(func() -> void: isv.attack_held = false)
 	if sprint:
 		# One-Handed Mode: Sprint latches on a press (the thumb that sprints is the one that walks), and a second press lets go
-		sprint.button_down.connect(func() -> void: isv.set_joy_run_held(not isv.is_joy_run_held() if _one_handed() else true))
+		sprint.button_down.connect(func() -> void:
+			isv.set_joy_run_held(not isv.is_joy_run_held() if _one_handed() else true))
 		sprint.button_up.connect(func() -> void:
 			if not _one_handed():
 				isv.set_joy_run_held(false))
@@ -2191,7 +2197,7 @@ func _add_side_buttons(isv: Node, force: bool = false) -> void:
 		node.offset_right = -from_right
 		node.offset_top = -from_bottom - node.custom_minimum_size.y
 		node.offset_bottom = -from_bottom
-	var mk := func(nm: String, label: String, cb: Callable) -> Button:
+	var mk := func(nm: String, label: String, cb: Callable, on_release: bool = false) -> Button:
 		var b := Button.new()
 		b.name = nm
 		b.text = label
@@ -2199,7 +2205,12 @@ func _add_side_buttons(isv: Node, force: bool = false) -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 22)
 		_style_touch_button(b)
-		b.button_down.connect(cb)
+		# Opening a sheet on touch-down hides the owner before the finger
+		# releases, leaving its next press swallowed by the old grab.
+		if on_release:
+			b.pressed.connect(cb)
+		else:
+			b.button_down.connect(cb)
 		b.pressed.connect(_on_btn_pressed.bind(b))
 		$BottomRight.add_child(b)  # in the cluster, so Button Size grows them with it
 		return b
@@ -2240,8 +2251,8 @@ func _add_side_buttons(isv: Node, force: bool = false) -> void:
 	dodge.icon = preload("res://assets/textures/ui/btn_dodge_128.png")
 	anchored.call(dodge, 276.0, 308.0)
 	var bag := mk.call("BtnInventory", "", func() -> void:
-		if GameManager.is_playing():
-			UIManager.toggle(&"inventory")) as Button
+		if GameManager.is_playing() and not UIManager.is_hud_blocked():
+			UIManager.toggle(&"inventory"), true) as Button
 	bag.icon = preload("res://assets/ui/ui_backpack.svg")
 	anchored.call(bag, 352.0, 232.0)
 	var bench := mk.call("BtnWorkbench", LocalizationManager.t("TOUCH_CRAFT"), send.call(&"workbench")) as Button
@@ -2576,13 +2587,12 @@ func _place_map_button() -> void:
 	var btn := get_node_or_null("MapButton") as Button
 	if btn == null:
 		return
-	if has_touch_ui() and not _one_handed():
+	if has_touch_ui():
 		_place_map_button_in_arc()
 		return
 	btn.position = UiScale.log_map_row(get_viewport().get_visible_rect().size) + Vector2(UiScale.min_touch() * 1.5 + 8.0, 0.0)
 
-## The message log's toggle: it shares the row below the stat panel with the map button,
-## so the two never cover a caption and never cover each other.
+## Keep the message log just beneath the visible status rows.
 func _add_log_button() -> void:
 	var btn := Button.new()
 	btn.name = "LogToggle"
@@ -2601,7 +2611,10 @@ func _place_log_button() -> void:
 	var btn := get_node_or_null("LogToggle") as Button
 	if btn == null:
 		return
+	var backing := get_node_or_null("StatusBacking") as Control
 	btn.position = UiScale.log_map_row(get_viewport().get_visible_rect().size)
+	if backing != null:
+		btn.position = Vector2(backing.position.x + 6.0, backing.position.y + backing.size.y + 10.0)
 
 func _on_log_btn() -> void:
 	var toast := get_tree().root.get_node_or_null("ToastManager")
@@ -2650,6 +2663,29 @@ func _style_ref3_notice_card() -> void:
 		notice.add_theme_constant_override("outline_size", 0)
 		notice.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 
+
+var _pulse_cost := 0
+
+func _on_overdrive(_origin: Vector3, _radius: float, _duration: float) -> void:
+	if not is_inside_tree() or is_queued_for_deletion() or SettingsManager.get_setting("overdrive_cost_seen", false):
+		return
+	# Player3D sends the stock pulse notice immediately after this signal.
+	# Replace that single notice instead of stacking a second toast.
+	_pulse_cost = int(SettingsManager.difficulty_scale("overdrive_cost"))
+	_show_first_pulse.call_deferred()
+
+func _on_inventory_notice(msg: String) -> void:
+	if _pulse_cost > 0 and msg == LocalizationManager.t("HUD_OVERDRIVE_READY"):
+		_show_first_pulse()
+	else:
+		_show_notice(msg)
+
+func _show_first_pulse() -> void:
+	if _pulse_cost <= 0 or not is_inside_tree() or is_queued_for_deletion():
+		return
+	_show_notice(LocalizationManager.tf("HUD_OVERDRIVE_COST", [_pulse_cost]))
+	_pulse_cost = 0
+	SettingsManager.set_setting("overdrive_cost_seen", true)
 
 func _show_notice(msg: String) -> void:
 	# Scene replacement detaches the HUD before freeing it; autoload signals

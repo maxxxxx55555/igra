@@ -25,6 +25,7 @@ const COL_FOG_UNSEEN: Color = Color(0.024, 0.039, 0.047, 0.96)
 const COL_LIT_GROUND: Color = Color(0.110, 0.153, 0.176, 1.0)
 
 const TOTAL_DISTRICTS: int = 11
+const STAGE_KEYS: Array[String] = ["MAP_STAGE_0", "MAP_STAGE_1", "MAP_STAGE_2", "MAP_STAGE_3"]
 const FOG_GRID_RES: int = 256
 
 const CITY_NODE_UV: Array[Vector2] = [
@@ -66,7 +67,6 @@ var _has_player_pose: bool = false
 
 var _current_district_idx: int = 0
 var _completed_districts: Dictionary = {}
-var _current_step: int = 1
 var _selected_district_idx: int = 0
 var _active_tab: int = 1
 var _beam_on := false
@@ -105,6 +105,8 @@ func _ready() -> void:
 	add_to_group(&"progressive_map")
 	_build_ui()
 	MapBonuses.changed.connect(_refresh_bonus_controls)
+	Wave2Flow.relay_parts_changed.connect(_on_parts_changed)
+	EventBus.district_stage_changed.connect(_on_stage_changed)
 	LocalizationManager.language_changed.connect(_on_language_changed)
 	_layout_safe_area()
 	_map_viewport = get_viewport()
@@ -133,6 +135,10 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(Wave2Flow) and Wave2Flow.relay_parts_changed.is_connected(_on_parts_changed):
+		Wave2Flow.relay_parts_changed.disconnect(_on_parts_changed)
+	if is_instance_valid(EventBus) and EventBus.district_stage_changed.is_connected(_on_stage_changed):
+		EventBus.district_stage_changed.disconnect(_on_stage_changed)
 	_fog_texture = null
 	_fog_cells = {}
 	if is_instance_valid(_map_viewport) and _map_viewport.size_changed.is_connected(_layout_safe_area):
@@ -157,7 +163,7 @@ func _exit_tree() -> void:
 	UIManager._open_blocking.erase(&"progressive_map")
 	UIManager.sync_modal_cover()
 	if _is_full_open and is_instance_valid(GameManager) and GameManager.is_playing() and not UIManager.is_hud_blocked():
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		InputService.refresh_mouse_mode()
 		UIManager.restore_hud()
 
 
@@ -191,12 +197,11 @@ func configure_district(district_index: int, world_min_xz: Vector2, world_max_xz
 	_redraw_all()
 
 
-func set_progression_state(district_index: int, completed_indices: Array, step_index: int, gate_unlocked: bool) -> void:
+func set_progression_state(district_index: int, completed_indices: Array, _step_index: int, gate_unlocked: bool) -> void:
 	_current_district_idx = clampi(district_index, 0, TOTAL_DISTRICTS - 1)
 	_completed_districts.clear()
 	for idx in completed_indices:
 		_completed_districts[int(idx)] = true
-	_current_step = clampi(step_index, 1, 3)
 	_exit_gate_unlocked = gate_unlocked
 	refresh_localization()
 	_redraw_all()
@@ -241,6 +246,7 @@ func open_full_map(default_tab: int = 0) -> void:
 	if not GameManager.is_playing() or UIManager.is_hud_blocked() or get_tree().has_group(&"onboarding_open"):
 		return
 	_is_full_open = true
+	_selected_district_idx = _current_district_idx
 	UIManager._open_blocking.append(&"progressive_map")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_active_tab = clampi(default_tab, 0, 1)
@@ -269,7 +275,7 @@ func close_full_map() -> void:
 	UIManager._open_blocking.erase(&"progressive_map")
 	UIManager.sync_modal_cover()
 	if not UIManager.is_hud_blocked():
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		InputService.refresh_mouse_mode()
 	_touches.clear()
 	if _overlay_root != null:
 		_overlay_root.visible = false
@@ -284,7 +290,10 @@ func is_full_map_open() -> bool:
 
 func refresh_localization() -> void:
 	if _mini_title != null:
-		_mini_title.text = I18nSync.t("MAP_MINI_HEADER", {"cur": _current_district_idx + 1, "total": TOTAL_DISTRICTS})
+		if _current_district_idx == 0:
+			_mini_title.text = "01 · " + _district_name(0)
+		else:
+			_mini_title.text = I18nSync.t("MAP_MINI_HEADER", {"cur": _current_district_idx + 1, "total": TOTAL_DISTRICTS})
 	if _mini_hint != null:
 		_mini_hint.text = ""
 	if _title_lbl != null:
@@ -382,6 +391,7 @@ func _build_ui() -> void:
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title_lbl)
 	UnslopThemeStyler.UIWindowFrame.apply(card, _title_lbl)
+	header.add_child(UIManager.make_live_warning(&"progressive_map", close_full_map))
 
 	_tab_city_btn = _make_action_btn(160.0, 56.0)
 	_tab_city_btn.pressed.connect(func() -> void: _set_tab(1))
@@ -621,6 +631,8 @@ func _set_tab(tab_idx: int) -> void:
 	_hovered_district = -1
 	_touches.clear()
 	_active_tab = clampi(tab_idx, 0, 1)
+	if _active_tab == 0:
+		_selected_district_idx = _current_district_idx
 	_update_tab_visuals()
 	refresh_localization()
 	_redraw_all()
@@ -683,17 +695,39 @@ func _select_district(idx: int) -> void:
 	district_inspected.emit(_selected_district_idx)
 
 
+func _district_name(idx: int) -> String:
+	return I18nSync.t("DISTRICT_NAME_SUBURBS" if idx == 0 else "DISTRICT_NAME_%02d" % (idx + 1))
+
+
+func _power_stage(idx: int) -> int:
+	return clampi(PowerGrid.get_stage(DistrictSceneFactory.DISTRICTS[idx]), DistrictData.Stage.DARK, DistrictData.Stage.FULL)
+
+
+func _on_parts_changed(_have: int, _required: int) -> void:
+	if _is_full_open:
+		_refresh_selected_district_info()
+
+
+func _on_stage_changed(_id: StringName, _stage: int) -> void:
+	if _is_full_open:
+		_refresh_selected_district_info()
+		_full_canvas.queue_redraw()
+
+
 func _refresh_selected_district_info() -> void:
 	if _info_lbl == null:
 		return
 	var d_num: int = _selected_district_idx + 1
-	var d_key: String = "DISTRICT_NAME_%02d" % d_num
-	var d_name: String = I18nSync.t(d_key, {})
-	var status_str: String = ""
-	if _completed_districts.has(_selected_district_idx):
-		status_str = I18nSync.t("MAP_STATUS_RESTORED", {})
-	elif _selected_district_idx == _current_district_idx:
-		status_str = I18nSync.t("MAP_STATUS_CURRENT", {"step": _current_step})
+	var d_name := _district_name(_selected_district_idx)
+	var status_str := ""
+	if _selected_district_idx == _current_district_idx:
+		status_str = I18nSync.t(STAGE_KEYS[_power_stage(_current_district_idx)])
+		if Wave2Flow.get_district_index() == _current_district_idx:
+			status_str += "   ·   " + I18nSync.t("MAP_RELAY_PARTS", {
+				"have": Wave2Flow.parts_collected(), "need": Wave2Flow.REQUIRED_PARTS_PER_DISTRICT
+			})
+	elif _completed_districts.has(_selected_district_idx):
+		status_str = I18nSync.t("MAP_STATUS_RESTORED")
 	elif _selected_district_idx == _current_district_idx + 1 and _exit_gate_unlocked:
 		status_str = I18nSync.t("MAP_STATUS_UNLOCKED", {})
 	else:
@@ -961,17 +995,12 @@ func _draw_crosshatch_rect(canvas: CanvasItem, r: Rect2, col: Color, step: float
 func _draw_city_progression_view(canvas: Control, rect: Rect2) -> void:
 	var names: Array[String] = []
 	var progress: Array[int] = []
-	# The city map shows the restoration stage of every district, so a district
-	# that the grid already powers glows amber before its fusebox is repaired.
-	var parts: int = int(Wave2Flow.to_dict().get("parts", 0))
+	# Use the physical grid, not a count-derived guess. A direct repair can
+	# fully power a district without collecting six parts, and vice versa.
 	for i in range(TOTAL_DISTRICTS):
-		var name_key: String = "DISTRICT_NAME_%02d" % (i + 1)
-		names.append(I18nSync.t(name_key, {}))
-		var stage: int = PowerGrid.get_stage(DistrictSceneFactory.DISTRICTS[i])
-		if i == _current_district_idx:
-			stage = maxi(stage, mini(int(float(parts) / 2.0), 2))
-		var pct: int = [0, 33, 67, 100][clampi(stage, 0, 3)]
-		if _completed_districts.has(i):
+		names.append(_district_name(i))
+		var pct: int = [0, 33, 67, 100][_power_stage(i)]
+		if i != _current_district_idx and _completed_districts.has(i):
 			pct = 100
 		progress.append(pct)
 	Style3OrganicCityMap.draw_city_map(canvas, rect, _current_district_idx + 1, progress, names,

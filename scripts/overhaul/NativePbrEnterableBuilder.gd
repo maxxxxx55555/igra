@@ -298,10 +298,18 @@ static func build(
 	# is what tells us whether that shop serves a school or a power plant.
 	var district := DistrictSceneFactory.DISTRICTS[di]
 	var bay := Vector3(hw - 0.99, 0.18, 0.52)
+	# The ward cot and a supply case split the approach. The open route
+	# skirts the curtain on the right; the direct passage is 0.94 m wide.
+	if district == &"hospital":
+		bay.x = 0.58
 	_furnish(batch, col_body, district, bay, rack_pos, room_name.to_int())
 	loot_local.append(rack_pos + Vector3(-0.35, 0.96, 0.0))
 
 	var crate_pos: Vector3 = Vector3(0.50, 0.18 + 0.38, 0.65)
+	if district == &"school":
+		crate_pos.x = hw - 1.33
+	elif district == &"hospital":
+		crate_pos.x = -1.20
 	_add_solid(batch, col_body, &"wood", crate_pos, Vector3(0.84, 0.76, 0.78))
 	batch.add_box(&"metal", crate_pos, Vector3(0.87, 0.12, 0.81))
 
@@ -383,9 +391,8 @@ static func _build_rack(batch: _MeshBatcher, col_body: StaticBody3D, base_pos: V
 		_add_solid(batch, col_body, &"wood", base_pos + Vector3(0.0, lvl, 0.0), Vector3(rw - 0.06, 0.045, rd - 0.04))
 
 
-# Facing the aisle (-X), not the facade. The largest piece projects
-# 0.56 m into the room from the bay centre; even at the minimum lot
-# width it stays beyond x=1.55. Leave both pickup shelves accessible.
+# Most furniture faces the aisle from the right bay. The classroom
+# and ward instead frame the approach from the door to the worktop.
 static func _furnish(batch: _MeshBatcher, body: StaticBody3D, district: StringName, bay: Vector3, rack: Vector3, room: int) -> void:
 	var stagger: float = [-0.12, 0.12, -0.055, 0.055][posmod(room - 1, 4)]
 	var iron := &"interior_metal"
@@ -399,7 +406,8 @@ static func _furnish(batch: _MeshBatcher, body: StaticBody3D, district: StringNa
 			for row in 3:
 				batch.add_box(&"int", bay + Vector3(0.49, 1.78 - row * 0.16, -0.33 + stagger), Vector3(0.008, 0.019, 0.86 - row * 0.14))
 			for side: float in [-1.0, 1.0]:
-				var seat := bay + Vector3(stagger * side, 0.0, side * 0.59)
+				# Staggered inside corners frame the diagonal to the relay.
+				var seat := Vector3(-0.92 + side * 1.30, bay.y, 0.76 + side * 0.24 + stagger)
 				_build_table(batch, body, seat, 0.64, 0.84, 0.68)
 				batch.add_box(&"int", seat + Vector3(0.0, 0.70, 0.0), Vector3(0.26, 0.04, 0.35), Vector3(0, side * room * 6, 0))
 			for book in 5:

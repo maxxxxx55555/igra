@@ -14,6 +14,10 @@ const AMBIENT_DARK: float = 0.015
 const AMBIENT_COLOR_DARK: Color = Color(0.06, 0.08, 0.10)
 const AMBIENT_COLOR_LIT: Color = Color(0.25, 0.33, 0.37)  # stage-2 slate-teal lift
 const AMBIENT_COLOR_FULL: Color = Color(0.26, 0.34, 0.38)
+const ZENITH := Color("#030508")
+const HORIZON := Color("#0c131a")
+const MIST := Color("#101820")
+const SKY_MIST := 0.40
 const MOON_DARK: float = 0.045
 const MOON_LIT: float = 0.18
 const MOON_FULL: float = 0.42
@@ -38,6 +42,7 @@ const VISUAL_QUALITY: String = "res://assets/config/visual_quality.tres"
 var _we: WorldEnvironment = null
 var _env: Environment = null
 var _moon: DirectionalLight3D = null
+var _dome: ProceduralSkyMaterial
 var _player_glow: OmniLight3D = null
 var _override_frames: int = 5
 var _postfx: Dictionary = {}
@@ -88,7 +93,9 @@ func _ready() -> void:
 	_moon.shadow_enabled = _moon_shadows_enabled(moon_energy_default)
 
 	# A directional light emits along -Z. The disc belongs at its source, +Z.
-	if _env.sky != null and _env.sky.sky_material is ShaderMaterial:
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		_mount_night_dome()
+	elif _env.sky != null and _env.sky.sky_material is ShaderMaterial:
 		var dome := _env.sky.sky_material as ShaderMaterial
 		dome.set_shader_parameter("moon_direction", _moon.global_basis.z.normalized())
 
@@ -101,6 +108,36 @@ func _ready() -> void:
 	_player_glow = _find_player_glow()
 	_boot_look()
 
+
+# The shipped shader hard-codes an almost black, flat background. Use
+# the existing Sky and moon in Compatibility: no overlay, light or pass.
+func _mount_night_dome() -> void:
+	if _env.sky == null:
+		_env.sky = Sky.new()
+	_env.background_mode = Environment.BG_SKY
+	_dome = ProceduralSkyMaterial.new()
+	_dome.sky_top_color = ZENITH
+	_dome.ground_bottom_color = ZENITH
+	_dome.sky_horizon_color = HORIZON
+	_dome.ground_horizon_color = HORIZON
+	_dome.sky_curve = 0.34
+	_dome.ground_curve = 0.16
+	_dome.sun_angle_max = 12.0
+	_dome.sun_curve = 0.12
+	_moon.light_angular_distance = 1.1
+	_env.sky.sky_material = _dome
+
+func _meter_night_dome(moon_energy: float) -> void:
+	if _dome == null:
+		return
+	# Directional energy also drives the procedural disc. Compensate in
+	# the background only, so restoring a street cannot flare the moon.
+	var gain := 0.70 / maxf(MOON_DARK, moon_energy)
+	_env.background_energy_multiplier = gain
+	# The Compatibility pass applies ACES and 40% mist after the dome.
+	# Hold the slate gradient fixed independently of the light on meshes.
+	_dome.sky_energy_multiplier = 2.35 / gain
+	_dome.ground_energy_multiplier = _dome.sky_energy_multiplier
 
 func _exit_tree() -> void:
 	if not is_instance_valid(EventBus):
@@ -133,12 +170,12 @@ func _apply_cinematic_night() -> void:
 	_env.ambient_light_energy = CINEMATIC_AMBIENT_BY_STAGE[_lighting_stage]
 	var restored := _lighting_stage == DistrictData.Stage.FULL
 	var powered := _lighting_stage >= DistrictData.Stage.STREETS
-	_env.background_color = Color.BLACK
+	_env.background_color = ZENITH
 	_env.ambient_light_sky_contribution = 0.0
 	_env.reflected_light_source = Environment.REFLECTION_SOURCE_BG if powered else Environment.REFLECTION_SOURCE_DISABLED
 	_env.ambient_light_color = (AMBIENT_COLOR_FULL if restored else AMBIENT_COLOR_LIT) if powered else AMBIENT_COLOR_DARK
 	_env.fog_light_energy = FOG_LIGHT_BY_STAGE[_lighting_stage]
-	_env.fog_sky_affect = 0.0
+	_apply_menu_canon_fog_color()
 	_env.adjustment_enabled = true
 	# The owner's daylight brightness slider is persisted; never reset it here.
 	var _sm := get_node_or_null("/root/SettingsManager")
@@ -206,6 +243,7 @@ func apply_for_stage(stage: int) -> void:
 	_env.ambient_light_energy = CINEMATIC_AMBIENT_BY_STAGE[clampi(stage, 0, CINEMATIC_AMBIENT_BY_STAGE.size() - 1)]
 	_env.fog_light_energy = FOG_LIGHT_BY_STAGE[clampi(stage, 0, FOG_LIGHT_BY_STAGE.size() - 1)]
 	_apply_menu_canon_fog(stage)
+	_meter_night_dome(moon_energy)
 	if _moon:
 		_moon.light_energy = moon_energy
 		_moon.shadow_enabled = _moon_shadows_enabled(moon_energy)
@@ -242,8 +280,8 @@ func _apply_menu_canon_fog(_stage: int) -> void:
 func _apply_menu_canon_fog_color() -> void:
 	if _env == null:
 		return
-	_env.fog_light_color = AMBIENT_COLOR_DARK if _lighting_stage < DistrictData.Stage.STREETS else Color(0.18, 0.26, 0.29)
-	_env.fog_sky_affect = 0.0
+	_env.fog_light_color = MIST if _lighting_stage < DistrictData.Stage.STREETS else Color(0.18, 0.26, 0.29)
+	_env.fog_sky_affect = SKY_MIST if _dome != null else 0.0
 
 
 ## Static audit 2026-09-08: this owns the ONE global WorldEnvironment/Moon/
@@ -323,6 +361,8 @@ func _apply_graphics_tier(tier: int) -> void:
 	# apply_for_stage() at boot and on world changes. Only the mist's colour
 	# is refreshed here so it survives a settings change.
 	_apply_menu_canon_fog_color()
+	if _env.sky != null:
+		_env.sky.radiance_size = Sky.RADIANCE_SIZE_32
 	_env.ssao_enabled = bool(p.get("ssao_enabled", false)) and RenderingServer.get_current_rendering_method() == "forward_plus"
 	_env.adjustment_enabled = true
 	_env.adjustment_contrast = float(p.get("contrast", 1.0))

@@ -118,6 +118,7 @@ func build(district_id: StringName, sb: Node) -> void:
 		var h: float = anchor.y + coil_base - get_parent().ground.height(anchor)
 		anchor.y = h * 0.5
 		crates.append(Transform3D(Basis.from_scale(Vector3(1, h / _CRATE.get_aabb().size.y, 1)), anchor))
+	var first_case := crates.size()
 	var barrels: Array[Transform3D] = []
 	var barrel_colors: Array[Color] = []
 	var bins: Array[Transform3D] = []
@@ -158,6 +159,8 @@ func build(district_id: StringName, sb: Node) -> void:
 	var story: Dictionary = _STORY.place(district_id, _STORY.hiding_spots(get_tree()), _clear, _grid)
 	var story_from: Dictionary = {"Crates": crates.size(), "Barrels": barrels.size(), "Bins": bins.size(), "Litter": litter.size()}
 	crates.append_array(story["crates"] as Array[Transform3D])
+	if district_id == &"warehouses":
+		_stage_loading_lane(crates, first_case, int(story_from.Crates))
 	# Story placements were sized for a thin box. Fit them to the rubble mesh.
 	for placement: Transform3D in story["litter"]:
 		var size: Vector3 = placement.basis.get_scale()
@@ -282,6 +285,53 @@ func _add_production_props(sb: Node) -> void:
 	production.call("build", _district_id, sb, _clear, _grid)
 
 ## B10: the content-plan zones (playground, keeper shed, workshop B) as visual-only set pieces, placed against the same keep-clear list.
+# Reuse double stacks, never a relay stand or authored story case. Put
+# one offset from each hiding place, clear of the mouth and traffic.
+# The collision matches both cases, so they really break the sightline.
+func _stage_loading_lane(crates: Array[Transform3D], first: int, end: int) -> void:
+	var ground: _Ground = get_parent().ground
+	var pair := first
+	var shell := _CRATE.get_aabb()
+	var cover := StaticBody3D.new()
+	cover.name = "LoadingLane"
+	add_child(cover)
+	for spot in get_tree().get_nodes_in_group(&"hiding_spot"):
+		if not spot is Node3D or not get_parent().get_parent().is_ancestor_of(spot):
+			continue
+		while pair + 1 < end:
+			var separation := crates[pair + 1].origin - crates[pair].origin
+			if is_zero_approx(separation.x) and is_zero_approx(separation.z) and separation.y > 0.40:
+				break
+			pair += 1
+		if pair + 1 >= end:
+			break
+		var anchor := to_local(spot.global_position)
+		for offset: Vector3 in [Vector3(-3.2, 0, 0.5), Vector3(3.2, 0, 0.5), Vector3(-4.5, 0, -1), Vector3(4.5, 0, -1)]:
+			var at: Vector3 = anchor + spot.basis * offset
+			if not ground.available(at, 0.68) or _solid_spot(at) == Vector3.INF:
+				continue
+			var free := true
+			for pose in crates:
+				if Vector2(pose.origin.x - at.x, pose.origin.z - at.z).length_squared() < 2.25:
+					free = false
+					break
+			if not free:
+				continue
+			var tier_height := shell.size.y * 1.12
+			var turn := Basis(Vector3.UP, snappedf(spot.rotation.y, PI * 0.5))
+			var axes := turn.scaled(Vector3.ONE * 1.12)
+			for level in 2:
+				var center := Vector3(at.x, GROUND_Y + (level + 0.5) * tier_height, at.z)
+				crates[pair + level] = Transform3D(axes, center - axes * shell.get_center())
+			var block := BoxShape3D.new()
+			block.size = shell.size * Vector3(1.12, 2.24, 1.12)
+			var collider := CollisionShape3D.new()
+			collider.shape = block
+			collider.transform = Transform3D(turn, Vector3(at.x, ground.height(at) + tier_height, at.z))
+			cover.add_child(collider)
+			pair += 2
+			break
+
 func _add_setpieces() -> void:
 	var setpieces: Node3D = _SETPIECES.new()
 	setpieces.name = "B10Setpieces"

@@ -12,6 +12,11 @@ const DETAIL := preload("res://scripts/overhaul/ProceduralDetailMeshes.gd")
 const POLISH := preload("res://scripts/overhaul/StreamReadyPolishDirector.gd")
 const INTERACT_SCRIPT := preload("res://scripts/overhaul/Wave2Interactable.gd")
 
+# Narrative IDs count from D1. Leave the zero-based save tokens (d0_relay_00)
+# untouched: this is a spent sound, never a collected part or a reward.
+const FIRST_SWEEP := "cue:d1_relay_00"
+const RELAY_TICK := preload("res://assets/audio/sfx/interact/cable_connect.ogg")
+
 const DISTRICTS: Array[StringName] = [
 	&"suburbs", &"residential", &"park", &"school", &"hospital",
 	&"gas_station", &"police", &"warehouses", &"industrial", &"substation", &"power_station",
@@ -42,6 +47,7 @@ var _indicator: MeshInstance3D
 var _beacon_mesh: MeshInstance3D = null
 var _relay_glint: StandardMaterial3D
 var _cabinet_metal: StandardMaterial3D
+var _first_coil: MeshInstance3D
 var _gate_player: CharacterBody3D
 var _gate_zone: Area3D
 var _map: CanvasLayer = null
@@ -73,6 +79,8 @@ func _exit_tree() -> void:
 		GameplayDirector.safe_zone_step = Callable()
 	if is_instance_valid(EventBus) and EventBus.enemy_spawned.is_connected(_on_enemy_spawned):
 		EventBus.enemy_spawned.disconnect(_on_enemy_spawned)
+	if is_instance_valid(EventBus) and EventBus.power_grid_updated.is_connected(_settle_stage_lights):
+		EventBus.power_grid_updated.disconnect(_settle_stage_lights)
 
 func _wire() -> void:
 	# Small loose cloth is spawned after DistrictLoot, by a scene-level
@@ -107,6 +115,8 @@ func _wire() -> void:
 		EventBus.district_entered.connect(_on_district_entered)
 	if not EventBus.district_stage_changed.is_connected(_on_light_stage):
 		EventBus.district_stage_changed.connect(_on_light_stage)
+	if not EventBus.power_grid_updated.is_connected(_settle_stage_lights):
+		EventBus.power_grid_updated.connect(_settle_stage_lights)
 	if not EventBus.streetlight_activated.is_connected(_on_streetlights):
 		EventBus.streetlight_activated.connect(_on_streetlights)
 	var i18n := get_node_or_null("/root/I18nSync")
@@ -137,6 +147,7 @@ func _on_district_entered(district_id: StringName) -> void:
 	_enemy_refresh.clear()
 	_district_id = district_id
 	_index = maxi(0, DISTRICTS.find(district_id))
+	_first_coil = null
 	_gate_player = null
 	_gate_zone = null
 	set_physics_process(false)
@@ -178,7 +189,7 @@ func _build_content(expected_id: int) -> void:
 	var progress := Wave2Flow.to_dict()
 	_on_parts_changed(int(progress.get("parts", 0)), 6)
 
-## Relays, the fusebox and the gate are small emissive props: their shadows
+## Relays, the fusebox and the gate are small props: their shadows
 ## never read at night, so keep them out of the flashlight's shadow pass.
 func _disable_small_shadows() -> void:
 	if _content == null:
@@ -226,6 +237,9 @@ func _make_relay(i: int) -> void:
 	var holder := _holder(&"relay", "RelayPart_%02d" % (i+1), at, part_id)
 	var coil := DETAIL.place(holder, &"relay", "RelayCoil", Vector3.ZERO)
 	coil.visibility_range_end = 20.0
+	if _district_id == &"suburbs" and i == 0 and not ProgressTracker.is_loot_taken(FIRST_SWEEP):
+		_first_coil = coil
+		set_physics_process(true)
 	var glint := DETAIL.place(holder, &"lens", "GlintMesh", Vector3(0,0.19,0),Vector3(0.27,0.34,0.27))
 	if _relay_glint == null:
 		_relay_glint = _signal_material(Color(0.62, 0.46, 0.22), 0.0)
@@ -312,11 +326,47 @@ func _on_gate_body(body: Node3D) -> void:
 func _on_gate_exit(body: Node3D) -> void:
 	if body == _gate_player:
 		_gate_player = null
-		set_physics_process(false)
+		set_physics_process(is_instance_valid(_first_coil))
+
+func _try_first_sweep() -> void:
+	var holder := _first_coil.get_parent() as Wave2Interactable
+	if not is_instance_valid(holder) or not holder.can_interact() or ProgressTracker.is_loot_taken(FIRST_SWEEP):
+		_first_coil = null
+		return
+	var player := GameManager.player as CharacterBody3D
+	if player == null or not player.flashlight_enabled or not MusicManager._audio_unlocked:
+		return
+	var beam := player.get_node_or_null("ModelPivot/FlashlightPivot/Flashlight") as SpotLight3D
+	if beam == null or not beam.is_visible_in_tree() or beam.light_energy <= 0.01 or not _first_coil.is_visible_in_tree():
+		return
+	var target := _first_coil.to_global(_first_coil.get_aabb().get_center())
+	var offset := target - beam.global_position
+	var reach := minf(beam.spot_range, _first_coil.visibility_range_end)
+	if offset.length_squared() > reach * reach:
+		return
+	if -beam.global_basis.z.normalized().dot(offset.normalized()) < cos(deg_to_rad(beam.spot_angle)):
+		return
+	var eye := player.get_viewport().get_camera_3d()
+	if eye == null or not eye.is_position_in_frustum(target) or not AudioManager.has_voice_room():
+		return
+	# A hand can reach past a jamb before the eye can. Require both rays.
+	var space := player.get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(beam.global_position, target, 0xFFFFFFFF, [player.get_rid()])
+	if not space.intersect_ray(ray).is_empty():
+		return
+	ray.from = eye.global_position
+	if not space.intersect_ray(ray).is_empty():
+		return
+	if AudioManager.play_sound_3d(RELAY_TICK, target, -15.0, &"Environment") != null:
+		_first_coil = null
+		ProgressTracker.mark_loot_taken(FIRST_SWEEP)
+		SaveSystem.autosave.call_deferred()
 
 func _physics_process(_delta: float) -> void:
+	if is_instance_valid(_first_coil) and GameManager.is_playing() and not get_tree().paused and not UIManager.is_hud_blocked():
+		_try_first_sweep()
 	if not is_instance_valid(_gate_zone) or not is_instance_valid(_gate_player):
-		set_physics_process(false)
+		set_physics_process(is_instance_valid(_first_coil))
 		return
 	# A modal can be dismissed or the grid restored while the same player is
 	# already standing in the trigger: body_entered will not be emitted again.
@@ -341,8 +391,16 @@ func _on_relay_collected() -> void:
 	if not is_instance_valid(_root) or Wave2Flow.get_district_index() != _index:
 		return
 	var stage := mini(Wave2Flow.parts_collected() / 2, DistrictData.Stage.STREETS)
-	if stage > PowerGrid.get_stage(_district_id) and PowerGrid.is_unlocked(_district_id):
-		PowerGrid.advance_district(_district_id, stage)
+	_advance_grid(stage)
+
+func _advance_grid(target: int) -> void:
+	# Old saves can have parts but no matching grid. Catch up only on a
+	# real interaction; PowerGrid alone emits the STREETS crossing.
+	if not PowerGrid.is_unlocked(_district_id):
+		return
+	for step in range(PowerGrid.get_stage(_district_id) + 1, target + 1):
+		if not PowerGrid.advance_district(_district_id, step):
+			break
 
 func _on_parts_changed(have: int, _need: int) -> void:
 	if not is_instance_valid(_root):
@@ -357,16 +415,24 @@ func _on_parts_changed(have: int, _need: int) -> void:
 	var props := _root.get_node_or_null("Props")
 	if props != null:
 		props.call("_apply_lamp_stage", stage)
+	_settle_stage_lights()
 	_on_streetlights(_district_id)
 
-func _on_fusebox_repaired(_idx: int) -> void:
+func _settle_stage_lights() -> void:
+	# Both a switch and a restored checkpoint can wake every lamp in a
+	# single signal dispatch. Settle the pending ranking before the map
+	# or a crossing listener samples it; the deferred flush then no-ops.
+	if is_instance_valid(_root) and is_inside_tree() and get_viewport().get_camera_3d() != null:
+		LightLimiter._flush()
+
+func _on_fusebox_repaired(idx: int) -> void:
+	if idx != _index or not is_instance_valid(_root):
+		return
 	var tension := get_node_or_null("/root/HorrorTension")
 	if tension != null:
-		tension.call("trigger_grid_surge_climax", _idx)
+		tension.call("trigger_grid_surge_climax", idx)
 		EventBus.inventory_notice.emit(LocalizationManager.t("HUD_GRID_SURGE"))
-	var pg := get_node_or_null("/root/PowerGrid")
-	if pg != null and pg.has_method("advance_district") and int(pg.call("get_stage", _district_id)) < 3:
-		pg.call("advance_district", _district_id, 3)
+	_advance_grid(DistrictData.Stage.FULL)
 	if _map != null:
 		_map.call("set_progression_state", _index, _completed_indices(), 3, true)
 

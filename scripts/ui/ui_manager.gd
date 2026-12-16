@@ -1,4 +1,74 @@
 extends Node
+
+signal live_stack_changed
+
+## Inventory and the full map cover rendering, not the simulation. Keep the
+## quiet warning and the escape in the same slot, without replacing focus or
+## activating another action (notably an armed Drop) under a resting finger.
+class LiveWarning extends Button:
+	var sheet: StringName
+	var return_to_game: Callable
+	var hit := false
+
+	func _init(id: StringName, dismiss: Callable) -> void:
+		sheet = id
+		return_to_game = dismiss
+		name = "LiveWarning"
+		custom_minimum_size = Vector2(260.0, 52.0)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		add_theme_font_size_override("font_size", 16)
+		var quiet := StyleBoxFlat.new()
+		quiet.bg_color = Color(ThemeProvider.COLOR_SODIUM, 0.08)
+		quiet.border_color = Color(ThemeProvider.COLOR_SODIUM, 0.46)
+		quiet.set_border_width_all(1)
+		quiet.set_corner_radius_all(26)
+		add_theme_stylebox_override("disabled", quiet)
+		add_theme_color_override("font_disabled_color", UnslopThemeStyler.GOLD_HOT)
+		var alert := quiet.duplicate() as StyleBoxFlat
+		alert.bg_color = ThemeProvider.COLOR_DANGER_TEXT.darkened(0.66)
+		alert.border_color = ThemeProvider.COLOR_DANGER_TEXT
+		var pressed_alert := alert.duplicate() as StyleBoxFlat
+		pressed_alert.bg_color = ThemeProvider.COLOR_DANGER_TEXT.darkened(0.48)
+		add_theme_stylebox_override("normal", alert)
+		add_theme_stylebox_override("hover", alert)
+		add_theme_stylebox_override("pressed", pressed_alert)
+		add_theme_stylebox_override("hover_pressed", pressed_alert)
+		for ink: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_hover_pressed_color"]:
+			add_theme_color_override(ink, ThemeProvider.COLOR_TEXT_LIGHT)
+		pressed.connect(_dismiss)
+
+	func _enter_tree() -> void:
+		UIManager.live_stack_changed.connect(_sync)
+		EventBus.player_damaged.connect(_on_damage)
+		LocalizationManager.language_changed.connect(_localize)
+		_sync()
+
+	func _exit_tree() -> void:
+		UIManager.live_stack_changed.disconnect(_sync)
+		EventBus.player_damaged.disconnect(_on_damage)
+		LocalizationManager.language_changed.disconnect(_localize)
+		hit = false
+
+	func _sync() -> void:
+		if not UIManager._open_blocking.has(sheet):
+			hit = false
+		visible = UIManager.is_live_sheet(sheet)
+		disabled = not hit
+		focus_mode = Control.FOCUS_ALL if hit else Control.FOCUS_NONE
+		_localize()
+
+	func _localize(_language: String = "") -> void:
+		text = LocalizationManager.t("LIVE_RETURN" if hit else "LIVE_WORLD")
+
+	func _on_damage(amount: float) -> void:
+		if amount > 0.0 and not hit and is_visible_in_tree() and UIManager.is_live_sheet(sheet):
+			hit = true
+			_sync()
+
+	func _dismiss() -> void:
+		if hit and is_visible_in_tree() and UIManager.is_live_sheet(sheet) and return_to_game.is_valid():
+			return_to_game.call()
+
 const SCREENS: Dictionary = {
 	# Именно сцена, а не скрипт: main_menu.gd работает с узлом VBox из
 	# main_menu.tscn. Инстанс «голого» скрипта давал пустой блокирующий
@@ -113,6 +183,16 @@ func _clear_boot_curtain() -> void:
 	_forget_boot_curtain()
 
 
+func is_live_sheet(id: StringName) -> bool:
+	return is_inside_tree() and GameManager.is_playing() and not get_tree().paused \
+		and _open_blocking.size() == 1 and _open_blocking.front() == id \
+		and not get_tree().has_group(&"modal_screens") and not (is_instance_valid(_photo) and _photo.active)
+
+
+func make_live_warning(id: StringName, dismiss: Callable) -> Button:
+	return LiveWarning.new(id, dismiss)
+
+
 ## Only stop rendering the world while a fully opaque modal covers it.
 ## Nested sheets share this lease; never re-enable an already disabled viewport.
 func sync_modal_cover() -> void:
@@ -121,6 +201,7 @@ func sync_modal_cover() -> void:
 	var viewport := get_viewport()
 	if viewport == null:
 		return
+	live_stack_changed.emit()
 	var covered := _open_blocking.has(&"progressive_map")
 	for id: StringName in [&"inventory", &"workbench", &"codex"]:
 		var sheet := _cache.get(id) as Control
@@ -472,7 +553,10 @@ func _on_game_started() -> void:
 func _on_game_state(state: int) -> void:
 	if not is_inside_tree():
 		return
+	live_stack_changed.emit()
 	if state in [GameManager.GameState.MENU, GameManager.GameState.DEAD, GameManager.GameState.WIN]:
+		if _open_blocking.has(&"inventory"):
+			close(&"inventory", true)
 		if is_instance_valid(_photo) and _photo.active:
 			_photo.toggle(false)
 	# Игровые накладки (трекер квестов) видны только в игре:

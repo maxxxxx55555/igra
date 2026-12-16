@@ -1,16 +1,8 @@
 extends CanvasLayer
-## The first four replacement illustrations retain their original filenames.
-## Cards 01–04 are 1024×576; preserve the native 16:9 illustrations on cards 05–07.
+## One decision before play; the live guide owns subsequent hints.
 const TRANSITION_SECONDS := 0.18
-
 const PANELS: Array[Dictionary] = [
-	{"img": "res://assets/textures/onboard_v2/onboard_01_spawn_256x144.webp", "caption": "ONBOARD_01_CAPTION"},
-	{"img": "res://assets/textures/onboard_v2/onboard_02_light_256x144.webp", "caption": "ONBOARD_02_CAPTION"},
-	{"img": "res://assets/textures/onboard_v2/onboard_03_streetlight_256x144.webp", "caption": "ONBOARD_03_CAPTION"},
-	{"img": "res://assets/textures/onboard_v2/onboard_04_district_256x144.webp", "caption": "ONBOARD_04_CAPTION"},
-	{"img": "res://assets/textures/onboard_v2/onboard_05_light_cone_1024x576.webp", "caption": "ONBOARD_05_CAPTION"},
-	{"img": "res://assets/textures/onboard_v2/onboard_06_cable_box_1024x576.webp", "caption": "ONBOARD_06_CAPTION"},
-	{"img": "res://assets/textures/onboard_v2/onboard_07_crouch_hunter_1024x576.webp", "caption": "ONBOARD_07_CAPTION"},
+	{"img": "res://assets/textures/onboard_v2/onboard_02_light_256x144.webp", "caption": "ONBOARD_01_CAPTION"}
 ]
 const AUTO_HIDE_DISTRICT: StringName = &"suburbs"
 const AUTO_HIDE_STAGE: int = 2  ## DistrictData.Stage.STREETS
@@ -18,8 +10,7 @@ const AUTO_HIDE_STAGE: int = 2  ## DistrictData.Stage.STREETS
 var _root: Control
 var _art: TextureRect
 var _caption: Label
-var _step: Label
-var _index: int = 0
+var _heading: Label
 var _showing: bool = false
 var _transition: Tween
 var _skip: Button
@@ -76,7 +67,6 @@ func _on_game_started() -> void:
 	if not is_inside_tree() or SaveSystem.is_onboard_done() or _showing:
 		return
 	_build()
-	_index = 0
 	_show_panel()
 
 func _on_district_stage_changed(district_id: StringName, stage: int) -> void:
@@ -118,14 +108,14 @@ func _build() -> void:
 	vb.add_theme_constant_override("separation", 10)
 	card.add_child(vb)
 
-	_step = Label.new()
-	_step.name = "StepCounter"
-	vb.add_child(_step)
-	UnslopThemeStyler.UIWindowFrame.apply(card, _step)
-	_step.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_step.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
-	_step.add_theme_font_size_override("font_size", 18)
-	_step.add_theme_font_override("font", ThemeProvider.mono_font())
+	_heading = Label.new()
+	_heading.name = "IntroTitle"
+	vb.add_child(_heading)
+	UnslopThemeStyler.UIWindowFrame.apply(card, _heading)
+	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_heading.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
+	_heading.add_theme_font_size_override("font_size", 18)
+	_heading.add_theme_font_override("font", ThemeProvider.mono_font())
 
 	# Thin inset inside the glass frame: never crop a tutorial cue.
 	var frame := PanelContainer.new()
@@ -134,7 +124,7 @@ func _build() -> void:
 	frame_style.bg_color = UnslopThemeStyler.COAL
 	frame_style.border_color = UnslopThemeStyler.AMBER.darkened(0.2)
 	frame_style.set_border_width_all(1)
-	frame_style.set_content_margin_all(5.0)
+	frame_style.set_content_margin_all(6.0)
 	frame.add_theme_stylebox_override("panel", frame_style)
 	frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	vb.add_child(frame)
@@ -165,7 +155,7 @@ func _build() -> void:
 	_skip.name = &"SkipBtn"
 	CraftThemeBridge.prepare_action(_skip)
 	# Even the lowest frame of the shared press pulse retains a full touch target.
-	_skip.custom_minimum_size = Vector2(148.0, ceilf(UiScale.min_touch() / UISFX.PRESS_SCALE))
+	_skip.custom_minimum_size = Vector2(216.0, ceilf(UiScale.min_touch() / UISFX.PRESS_SCALE))
 	_skip.pressed.connect(_finish)
 	btn_row.add_child(_skip)
 
@@ -188,15 +178,14 @@ func _fit_plate() -> void:
 func _on_language_changed(_language: String) -> void:
 	if not _showing:
 		return
-	_caption.text = LocalizationManager.t(PANELS[_index]["caption"])
+	_heading.text = LocalizationManager.t("ONBOARD_GOAL")
+	_caption.text = LocalizationManager.t(PANELS[0]["caption"])
 	_skip.text = LocalizationManager.t("UI_SKIP")
-	_next.text = LocalizationManager.t("ui_close" if _index == PANELS.size() - 1 else "ONBOARD_NEXT")
+	_next.text = LocalizationManager.t("ONBOARD_START")
 
 
 func _show_panel() -> void:
-	var path: String = PANELS[_index]["img"]
-	_art.texture = load(path) as Texture2D if ResourceLoader.exists(path) else null
-	_step.text = "%02d / %02d" % [_index + 1, PANELS.size()]
+	_art.texture = load(PANELS[0]["img"]) as Texture2D
 	_on_language_changed(LocalizationManager.current_lang)
 	if _transition != null and _transition.is_valid():
 		_transition.kill()
@@ -212,17 +201,12 @@ func _show_panel() -> void:
 
 
 func _on_next() -> void:
-	if not _showing:
-		return
-	_index += 1
-	if _index >= PANELS.size():
-		_finish()
-	else:
-		_show_panel()
+	_finish(false)
 
-func _finish() -> void:
+func _finish(skip: bool = true) -> void:
 	if not _showing:
 		return
+	TutorialSystem.finish_intro(skip)
 	_set_showing(false)
 	if _transition != null and _transition.is_valid():
 		_transition.kill()

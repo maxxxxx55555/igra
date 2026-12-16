@@ -24,7 +24,17 @@ const DOUBLE_TAP_WINDOW_MSEC: int = 340
 const MAX_SAFE_DT: float = 0.05
 const DREAD_INTERVAL := 27.0
 const DREAD_DIP_SEC := 0.65
-const DREAD_CREAK := preload("res://assets/audio/ambience/district_details/warehouses_metal_creak.ogg")
+const OPENING_BEAT_SEC := 12.0
+const APPROACH_M := 18.0
+const CLOSE_PATROL_M := 12.0
+const BRANCH_SNAP := 3
+const PORCH_CREAK := 1
+const WARNING_VOICES := &"monster_warning_voices"
+var _opening_elapsed := 0.0
+var _approached := false
+var _first_threat_done := false
+var _idle_done := false
+var _dread_voice: AudioStreamPlayer3D
 var _dread_cooldown := 6.0
 var _dread_scan := 0.0
 var _dread_dip := 0.0
@@ -86,7 +96,10 @@ var _cd_shadow_ms: int = 0
 
 
 func _ready() -> void:
+	process_physics_priority = 100 # Read this tick's AI states, including a silent windup.
 	apply_district_mutator(0)
+	EventBus.game_state_changed.connect(_stop_dread.unbind(1))
+	AudioManager.suspension_changed.connect(_stop_dread.unbind(1))
 	if EventBus != null and EventBus.has_signal("game_started") and not EventBus.game_started.is_connected(reset_district_state):
 		EventBus.game_started.connect(reset_district_state)
 
@@ -118,36 +131,93 @@ func _process(delta: float) -> void:
 		_grid_surge_time += dt
 
 
-## A real pursuer, not a sound placed relative to the camera. At most
-## four searches a second and none during the shared inter-district cooldown.
+# Reserve D1's first cue for a closing patrol. An unrelated patrol outside
+# the player's path must not take the ordinary 27 s lockout first.
 func _physics_process(delta: float) -> void:
-	if not GameManager.is_playing() or get_tree().paused:
+	if not GameManager.is_playing() or get_tree().paused or AudioManager.is_suspended():
+		_stop_dread()
 		return
 	_dread_cooldown = maxf(0.0, _dread_cooldown - delta)
-	if _dread_cooldown > 0.0 or _grid_surge_active or _overdrive_active_sec > 0.0 or _overdrive_dim_sec > 0.0:
-		return
 	_dread_scan -= delta
-	if _dread_scan > 0.0:
+	var opening := not _first_threat_done and DistrictManager.current_district == &"suburbs"
+	if not opening and _dread_voice == null and (_dread_cooldown > 0.0 or _dread_scan > 0.0):
+		return
+	var actor := GameManager.player as CharacterBody3D
+	if not is_instance_valid(actor) or not actor.is_inside_tree() or actor.is_queued_for_deletion() or not actor.get("gameplay_active"):
+		_stop_dread()
+		return
+	if actor.get("_in_hiding") == true or actor.get_meta("inside_well", false) or PowerGrid.get_stage(StringName(DistrictManager.current_district)) != DistrictData.Stage.DARK:
+		_stop_dread()
+		return
+	if opening and _opening_elapsed < OPENING_BEAT_SEC:
+		_opening_elapsed += delta
+		if _opening_elapsed >= OPENING_BEAT_SEC:
+			_dread_scan = 0.0
+	if _grid_surge_active or _overdrive_active_sec > 0.0 or _overdrive_dim_sec > 0.0:
+		_stop_dread()
+		return
+	if _dread_voice != null and (not is_instance_valid(_dread_voice) or not _dread_voice.playing):
+		_stop_dread()
+	if _dread_voice == null and _dread_scan > 0.0:
+		return
+	if _warning_active():
+		_dread_scan = 0.25
+		_stop_dread()
+		return
+	if _dread_scan > 0.0 or (not opening and _dread_cooldown > 0.0):
 		return
 	_dread_scan = 0.25
-	var actor := GameManager.player as Node3D
-	if not is_instance_valid(actor) or not actor.is_inside_tree() or actor.is_queued_for_deletion():
+	if LightGrid.is_lit(actor.global_position, 0.3):
 		return
-	if PowerGrid.get_stage(StringName(DistrictManager.current_district)) != DistrictData.Stage.DARK:
-		return
-	if actor.get("_in_hiding") == true or actor.get_meta("inside_well", false) or LightGrid.is_lit(actor.global_position, 0.3):
-		return
+	var mob := _dread_source(actor, opening)
+	if mob != null:
+		if opening:
+			if not _play_opening(mob.global_position, true):
+				return
+			_first_threat_done = true
+		else:
+			var voice := AtmosphereAudioRig._dread_voice
+			if not is_instance_valid(voice) or voice.playing:
+				return
+			AtmosphereAudioRig.play_dark_dread_cue(mob.global_position)
+			if not voice.playing:
+				return
+			_watch_dread(voice)
+		if not bool(SettingsManager.get_setting("reduce_flash", false)):
+			_dread_dip = DREAD_DIP_SEC
+	elif opening and _opening_elapsed >= OPENING_BEAT_SEC and not _approached and not _idle_done and Wave2Flow.parts_collected() == 0:
+		var camera := get_viewport().get_camera_3d()
+		if camera != null:
+			_idle_done = _play_opening(camera.global_position - camera.global_basis.z * 7.0, false)
+
+
+func _dread_source(actor: CharacterBody3D, opening: bool) -> BaseMonster:
 	var beam := actor.get_node_or_null("ModelPivot/FlashlightPivot/Flashlight") as SpotLight3D
+	var nearest: BaseMonster
+	var best := APPROACH_M * APPROACH_M if opening else 484.0
 	for candidate in get_tree().get_nodes_in_group(&"monsters"):
 		var mob := candidate as BaseMonster
 		if not is_instance_valid(mob) or mob.is_queued_for_deletion() or not mob.is_visible_in_tree() or mob.is_in_group(&"boss"):
 			continue
+		var offset := mob.global_position - actor.global_position
+		var distance_sq := offset.length_squared()
+		if opening and distance_sq <= CLOSE_PATROL_M * CLOSE_PATROL_M and mob.ai_state != BaseMonster.State.DEAD:
+			_approached = true
 		if mob.ai_state not in [BaseMonster.State.PATROL, BaseMonster.State.INVESTIGATE, BaseMonster.State.CHASE]:
 			continue
-		var offset := mob.global_position - actor.global_position
-		if offset.length_squared() < 100.0 or offset.length_squared() > 484.0:
+		if distance_sq > best:
 			continue
-		if mob.ai_state == BaseMonster.State.PATROL and mob.velocity.dot(offset) >= 0.0:
+		if opening:
+			# Relative movement catches the player sneaking up on a patrol,
+			# not just the patrol walking straight towards a still player.
+			var flat := Vector3(offset.x, 0.0, offset.z)
+			if mob.ai_state != BaseMonster.State.CHASE:
+				if (actor.velocity - mob.velocity).dot(flat) <= 0.0:
+					continue
+				if actor.velocity.dot(flat) <= 0.0 and distance_sq > CLOSE_PATROL_M * CLOSE_PATROL_M:
+					continue
+			_approached = true
+		elif distance_sq < 100.0 or (mob.ai_state == BaseMonster.State.PATROL and mob.velocity.dot(offset) >= 0.0):
 			continue
 		if is_instance_valid(beam) and beam.is_visible_in_tree() and beam.light_energy > 0.1:
 			var relative := mob.global_position + Vector3.UP - beam.global_position
@@ -155,16 +225,77 @@ func _physics_process(delta: float) -> void:
 				continue
 		elif -actor.global_basis.z.dot(offset.normalized()) > 0.0:
 			continue
-		if LightGrid.is_lit(mob.global_position, 0.3):
-			continue
-		_dread_cooldown = DREAD_INTERVAL
-		if AtmosphereAudioRig.has_method(&"play_dark_dread_cue"):
-			AtmosphereAudioRig.call(&"play_dark_dread_cue", mob.global_position)
-		else:
-			AudioManager.play_sound_3d(DREAD_CREAK, mob.global_position, -5.0, &"Environment")
-		if not bool(SettingsManager.get_setting("reduce_flash", false)):
-			_dread_dip = DREAD_DIP_SEC
+		if not LightGrid.is_lit(mob.global_position, 0.3):
+			nearest = mob
+			best = distance_sq
+	return nearest
+
+
+func _warning_active() -> bool:
+	# A cancelled flash can leave a short warning tail until its player exits.
+	if get_tree().has_group(WARNING_VOICES):
+		return true
+	for candidate in get_tree().get_nodes_in_group(&"monsters"):
+		if candidate is BaseMonster and candidate.has_attack_warning():
+			return true
+	return false
+
+
+# Use two isolated environmental details from the existing DARK bank:
+# a branch at the real patrol and, only in empty space, a quiet porch creak.
+# A fresh emitter owns each fade; a cancelled fade cannot stop a later cue.
+func _play_opening(at: Vector3, threat: bool) -> bool:
+	_stop_dread() # A true approach can take the slot occupied by the idle creak.
+	if not AudioManager.has_voice_room() or not at.is_finite():
+		return false
+	var voice := AudioStreamPlayer3D.new()
+	var pick := BRANCH_SNAP if threat else PORCH_CREAK
+	voice.stream = AtmosphereAudioRig.DREAD_CUES[pick]
+	voice.bus = &"Ambient" if threat else &"Environment"
+	voice.unit_size = 16.0 if threat else 6.0
+	voice.max_distance = 48.0 if threat else 36.0
+	voice.volume_db = -9.0 if threat else -16.0
+	voice.max_db = voice.volume_db
+	add_child(voice)
+	voice.global_position = at
+	AudioManager.play_foley_slice(voice, AtmosphereAudioRig.DREAD_SLICES[pick])
+	if not voice.playing:
+		voice.queue_free()
+		return false
+	_watch_dread(voice)
+	return true
+
+
+func _watch_dread(voice: AudioStreamPlayer3D) -> void:
+	_dread_voice = voice
+	_dread_cooldown = DREAD_INTERVAL
+
+
+# MonsterTelegraph attaches its warning voice BEFORE calling play(). Yield
+# synchronously, including when a different monster warns later in this tick.
+func on_monster_child_entered(node: Node) -> void:
+	if node is AudioStreamPlayer3D and node.bus == &"Combat":
+		node.add_to_group(WARNING_VOICES)
+		var actor := GameManager.player as Node3D
+		if is_instance_valid(actor) and actor.is_inside_tree() and actor.global_position.distance_squared_to(node.global_position) <= APPROACH_M * APPROACH_M:
+			_approached = true
+		_stop_dread()
+
+
+func _stop_dread() -> void:
+	_dread_dip = 0.0
+	if _dread_voice == null:
 		return
+	if is_instance_valid(_dread_voice):
+		_dread_voice.stop()
+		if _dread_voice.get_parent() == self:
+			_dread_voice.queue_free()
+	_dread_voice = null
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_PAUSED, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		_stop_dread()
 
 
 func _dread_multiplier() -> float:
@@ -174,7 +305,12 @@ func _dread_multiplier() -> float:
 
 
 func reset_district_state() -> void:
-	_dread_dip = 0.0
+	_stop_dread()
+	_dread_scan = 0.0
+	_opening_elapsed = 0.0
+	_approached = false
+	_first_threat_done = false
+	_idle_done = false
 	_overdrive_active_sec = 0.0
 	_overdrive_dim_sec = 0.0
 	_overdrive_cooldown_sec = 0.0
@@ -229,7 +365,7 @@ func trigger_flashlight_overdrive(player_pos: Vector3, current_battery: float) -
 	if _overdrive_cooldown_sec > 0.05 or bat < cost + 2.0:
 		return {"triggered": false, "battery_cost": 0.0, "cooldown_left": _overdrive_cooldown_sec}
 
-	_dread_dip = 0.0
+	_stop_dread()
 	_overdrive_active_sec = OVERDRIVE_PULSE_SEC
 	_overdrive_dim_sec = 0.0
 	_overdrive_cooldown_sec = OVERDRIVE_COOLDOWN_SEC

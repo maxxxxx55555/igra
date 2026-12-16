@@ -98,7 +98,7 @@ func _watch_scene() -> void:
 	set_process(true)
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+	if what in [NOTIFICATION_PAUSED, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		_cancel_effects()
 
 func _process(_delta: float) -> void:
@@ -237,7 +237,9 @@ func _restore_time_effect(interrupted: bool = false) -> void:
 		return
 	_time_tween.kill()
 	_time_tween = null
-	if is_equal_approx(Engine.time_scale, _time_scale_owned):
+	# An interrupted run must never inherit a cinematic or impact scale.
+	# On natural expiry, still respect a newer time owner.
+	if interrupted or is_equal_approx(Engine.time_scale, _time_scale_owned):
 		Engine.time_scale = 1.0 if interrupted else _time_scale_before
 
 

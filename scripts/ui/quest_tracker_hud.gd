@@ -25,6 +25,7 @@ func _ready() -> void:
 	if I18nSync.has_signal(&"locale_changed"):
 		I18nSync.locale_changed.connect(_on_language_changed)
 	EventBus.settings_changed.connect(_on_setting_changed)
+	EventBus.district_stage_changed.connect(_on_stage)
 	Wave2Flow.state_changed.connect(_on_flow)
 	Wave2Flow.relay_parts_changed.connect(_on_parts)
 	_refresh()
@@ -35,6 +36,10 @@ func _on_language_changed(_language: String) -> void:
 
 func _on_hud_visibility(shown: bool) -> void:
 	visible = shown and GameManager.is_playing() and not UIManager.is_hud_blocked()
+
+func _on_stage(id: StringName, _stage: int) -> void:
+	if id == DistrictSceneFactory.DISTRICTS[Wave2Flow.get_district_index()]:
+		_refresh()
 
 func _on_flow(_state: StringName, _index: int) -> void:
 	_refresh()
@@ -55,6 +60,8 @@ func _exit_tree() -> void:
 		I18nSync.locale_changed.disconnect(_on_language_changed)
 	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_on_setting_changed):
 		EventBus.settings_changed.disconnect(_on_setting_changed)
+	if is_instance_valid(EventBus) and EventBus.district_stage_changed.is_connected(_on_stage):
+		EventBus.district_stage_changed.disconnect(_on_stage)
 	if is_instance_valid(Wave2Flow) and Wave2Flow.state_changed.is_connected(_on_flow):
 		Wave2Flow.state_changed.disconnect(_on_flow)
 	if is_instance_valid(Wave2Flow) and Wave2Flow.relay_parts_changed.is_connected(_on_parts):
@@ -81,6 +88,7 @@ func _build_line() -> void:
 	_label.add_theme_font_size_override("font_size", 16)
 	_label.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_label.draw.connect(_draw_milestones)
 	_panel.add_child(_label)
 	_layout_line()
 
@@ -103,6 +111,32 @@ func _layout_line() -> void:
 	_panel.queue_sort()
 
 
+# Use the old header line for 2 · 4 · 6. The window, lamp and breaker
+# are legible without a translation; the next stop also gets an underline.
+func _draw_milestones() -> void:
+	if Wave2Flow.get_state() != Wave2Flow.STATE_SCAVENGE:
+		return
+	var stage := PowerGrid.get_stage(DistrictSceneFactory.DISTRICTS[Wave2Flow.get_district_index()])
+	var font := _label.get_theme_font("font")
+	var cell := _label.size.x / 3.0
+	for i in 3:
+		var at := Vector2(roundf(cell * (i + 0.5)) - 14.0, 2)
+		var ink := ThemeProvider.COLOR_SODIUM if stage >= i else ThemeProvider.COLOR_TEXT
+		_label.draw_string(font, at + Vector2(0, 12), str(2 * (i + 1)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
+		if stage == i:
+			_label.draw_line(at + Vector2(0, 15), at + Vector2(28, 15), ink, 2.0)
+		var p := at + Vector2(15, 1)
+		match i:
+			0:
+				for pane in 4:
+					_label.draw_rect(Rect2(p + Vector2(pane % 2, pane >> 1) * 7, Vector2(5, 5)), ink)
+			1:
+				_label.draw_polyline(PackedVector2Array([p + Vector2(1, 12), p, p + Vector2(8, 0), p + Vector2(8, 4)]), ink, 2.0)
+				_label.draw_line(p + Vector2(5, 4), p + Vector2(12, 4), ink, 3.0)
+			2:
+				_label.draw_rect(Rect2(p, Vector2(11, 12)), ink, false, 2.0)
+				_label.draw_line(p + Vector2(4, 9), p + Vector2(7, 3), ink, 2.0)
+
 func _refresh() -> void:
 	if _label == null or not is_instance_valid(_label):
 		return
@@ -111,7 +145,14 @@ func _refresh() -> void:
 	var args: Dictionary = info.get("args", {})
 	var marker := "› " if SettingsManager.get_setting("objective_markers", false) else ""
 	var header: String = I18nSync.t("HUD_OBJECTIVES")
-	_label.text = header + "\n" + marker + I18nSync.t(key, args)
+	var objective := marker + I18nSync.t(key, args)
+	if key == "OBJ_STEP1_PARTS":
+		header = ""
+		_label.accessibility_name = objective + ". 2: " + I18nSync.t("MAP_STAGE_1") + ". 4: " + I18nSync.t("MAP_STAGE_2") + ". 6: " + I18nSync.t("PROMPT_REPAIR_FUSEBOX")
+	else:
+		_label.accessibility_name = objective
+	_label.text = header + "\n" + objective
+	_label.queue_redraw()
 	_layout_line()
 	_FADE.show_for([_container], _SHOW_SEC)
 

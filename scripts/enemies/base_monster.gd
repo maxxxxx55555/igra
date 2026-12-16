@@ -241,6 +241,7 @@ func _ready() -> void:
 		_telegraph.name = "MonsterTelegraph"
 		add_child(_telegraph)
 	_build_visual()
+	child_entered_tree.connect(HorrorTension.on_monster_child_entered)
 
 func _build_visual() -> void:
 	if get_node_or_null("VisualRoot"):
@@ -608,11 +609,23 @@ func _handle_light_reaction(delta: float) -> void:
 func _is_in_light() -> bool:
 	return _is_in_flashlight
 
+# The attack callback may still be waiting on a scaled physics tween
+# after its wall-clock windup. A cancelled cue, conversely, is no warning.
+func has_attack_warning() -> bool:
+	if ai_state == State.ATTACK or _notice_left > 0.0:
+		return true
+	if not is_instance_valid(_telegraph) or _telegraph.last_cue_msec < 0:
+		return false
+	return (_telegraph._attack_tween != null and _telegraph._attack_tween.is_running()) \
+		or (_telegraph._flash_tween != null and _telegraph._flash_tween.is_running()) \
+		or Time.get_ticks_msec() - _telegraph.last_cue_msec < 1000.0 * _telegraph.last_cue_windup
+
+
 ## Whether the player can see this monster right now: on camera, lit (the flashlight's beam or a lit pool that actually
 ## reaches it unshaded), with a clear eye line. The reticle, the enemy bar, the auto-aim, the damage numbers and the hit
 ## marker all ask it, so none of them reveals what the dark or a wall hides (the owner's rules of 2026-11-05).
 func is_perceptible() -> bool:
-	if not is_inside_tree() or get_world_3d() == null:
+	if not is_inside_tree() or not is_visible_in_tree() or is_queued_for_deletion() or get_world_3d() == null:
 		return false
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
@@ -620,7 +633,11 @@ func is_perceptible() -> bool:
 	var chest := global_position + Vector3(0.0, 1.0, 0.0)
 	if not cam.is_position_in_frustum(chest):
 		return false
-	if not _seen_in_beam and not _lit_pool_reaches(chest):
+	# A toggle and a hit can arrive between two lighting updates.
+	var in_beam := _seen_in_beam
+	if in_beam and is_instance_valid(_beam_light):
+		in_beam = _beam_light.is_visible_in_tree() and _beam_light.light_energy > 0.1
+	if not in_beam and not _lit_pool_reaches(chest):
 		return false
 	_eye_ray.from = cam.global_position
 	_eye_ray.to = chest
@@ -1262,7 +1279,7 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 	if hp <= 0.0:
 		_die()
 
-## What a landed hit shows and plays: the damage number, the sound, the flash, the flinch, the stagger of a heavy hit, the hit-stop of a boss, the sparks and the blood, the hit marker of the crosshair. The Architect
+## What a landed hit shows and plays: the damage number, the sound, the flash, the flinch, the stagger of a heavy hit, the accent of a visible heavy hit or kill, the sparks and the blood, the hit marker of the crosshair. The Architect
 ## answers his own take_damage and called none of it (v10 N059: a bullet on the final boss gave one sound and took hit points off).
 func _hit_feedback(reduced: float, src_pos: Vector3, type := EnemyRosterData.DamageType.BULLET) -> void:
 	EventBus.enemy_damaged.emit(self, reduced)
@@ -1287,24 +1304,24 @@ func _hit_feedback(reduced: float, src_pos: Vector3, type := EnemyRosterData.Dam
 			speed_kick = 1.65
 		_recoil = away.normalized() * speed_kick * (0.15 if is_in_group("boss") else 1.0)
 		_recoil_lock = 0.35 if type == EnemyRosterData.DamageType.ELECTRIC else 0.15
-	if first and _rig:
+	if seen and _rig:
 		_rig.flinch(src_pos)
-	if reduced >= max_hp * HEAVY_HIT:
+	var heavy := reduced >= max_hp * HEAVY_HIT
+	if heavy:
 		_stagger_left = STAGGER_SEC
 		if _telegraph:
 			_telegraph.cancel_flash()
 		attack_timer = maxf(attack_timer, STAGGER_SEC)
-	# WeaponBase chooses the strongest visible pellet once, after the spread.
-	if seen and is_in_group("boss") and not _shot_point.is_finite():
-		WowDirector.hit_stop()
 	if seen:
 		var point := _shot_point if _shot_point.is_finite() else global_position + Vector3.UP * 0.25
 		var through := (point - src_pos).normalized() if src_pos != Vector3.ZERO else Vector3.ZERO
 		_spawn_vfx(_VFX_HIT, point, -through)
 		if type != EnemyRosterData.DamageType.ELECTRIC:
 			_spawn_vfx(_VFX_BLOOD_HIT, point, through)
-		if type == EnemyRosterData.DamageType.ELECTRIC and hp <= 0.0:
-			WowDirector.combat_impact(WowDirector.Impact.KILL, point)
+		# A shot supplies its contact point. WeaponBase chooses the strongest
+		# visible pellet after the spread, including on the Architect.
+		if not _shot_point.is_finite() and (heavy or hp <= 0.0):
+			WowDirector.combat_impact(WowDirector.Impact.KILL if hp <= 0.0 else WowDirector.Impact.STAGGER, point)
 		EventBus.crosshair_state_changed.emit(&"hit")
 
 ## A short physical displacement, separate from AI velocity. Light hits

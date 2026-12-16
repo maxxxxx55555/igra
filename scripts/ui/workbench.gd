@@ -403,7 +403,7 @@ func _refresh_list() -> int:
 				var have := InventoryManager.count_of(StringName(part[0]))
 				var need := int(part[1])
 				if have < need:
-					var item := LocalizationManager.t("ITEM_" + String(part[0]).to_upper())
+					var item := LocalizationManager.name_for("ITEM_", StringName(part[0]))
 					missing.append("%s  %d / %d  (−%d)" % [item, have, need, need - have])
 			status.text = "\n".join(missing) if not missing.is_empty() else LocalizationManager.t("LOCKED")
 			if missing.size() == 1:

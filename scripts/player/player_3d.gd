@@ -65,7 +65,15 @@ var _footstep_dust_node: GPUParticles3D = null
 const STRIDE_M := TAU / 4.0
 var _step_distance := 0.0
 var _braking_speed := 0.0
-var _last_pulse_ms := -45
+const PULSE_COOLDOWN_MS := 45
+const FULL_FIRST_MS := 18
+const FULL_GAP_MS := 110
+const FULL_SECOND_MS := 28
+
+var _last_pulse_frame := -1
+var _next_pulse_us := 0
+var _pending_pulse_ms := 0
+var _full_tail_pending := false
 var cone_add_ok: bool = false
 var cone_amber_ok: bool = false
 var visibility: float = 1.0
@@ -280,6 +288,7 @@ func _setup_cone(force_off: bool) -> void:
 
 
 func _ready() -> void:
+	set_process(false) # The unscaled haptic clock only runs between beats.
 	process_mode = Node.PROCESS_MODE_INHERIT
 	can_move = true
 
@@ -408,6 +417,11 @@ func _ready() -> void:
 	# listeners (the daily "dark segment") assumed the light started off; it starts on
 	EventBus.flashlight_state_changed.emit(flashlight_enabled)
 	EventBus.game_started.connect(_on_game_started)
+	EventBus.game_state_changed.connect(_cancel_pulses.unbind(1))
+	EventBus.district_entered.connect(_cancel_pulses.unbind(1))
+	EventBus.player_died.connect(_cancel_pulses)
+	EventBus.game_over.connect(_cancel_pulses)
+	EventBus.settings_changed.connect(_on_haptics_setting)
 	EventBus.item_picked_up.connect(_pickup_pulse)
 	EventBus.streetlight_activated.connect(_lamp_pulse)
 	EventBus.puzzle_solved.connect(_switch_pulse)
@@ -537,6 +551,7 @@ func _resolve_camera() -> void:
 		_fps_cam.set_fps(true)
 
 func _on_game_started() -> void:
+	_cancel_pulses()
 	if _net_active and not is_multiplayer_authority():
 		return
 	gameplay_active = true
@@ -986,7 +1001,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		if _footstep_dust_node and is_instance_valid(_footstep_dust_node):
 			_footstep_dust_node.queue_free()
-	elif what == NOTIFICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST:
+	elif what in [NOTIFICATION_PAUSED, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
+		_cancel_pulses()
 		_clear_touch_state()
 
 func _speed_for(state: State) -> float:
@@ -1201,16 +1217,63 @@ func _sync_battery_power(charge: float = battery) -> void:
 		if is_instance_valid(dust):
 			dust.emitting = false
 
-# One pulse for a compound repair, never one per lamp or item in a stack.
+# One shared motor. Incidental feedback yields to a pending network signature.
+func _can_pulse() -> bool:
+	return OS.has_feature("mobile") and SettingsManager.haptics_enabled() \
+		and self == GameManager.player and gameplay_active and GameManager.is_playing() \
+		and is_inside_tree() and not is_queued_for_deletion() and not get_tree().paused
+
+
 func _pulse(milliseconds: int) -> void:
-	if not OS.has_feature("mobile") or not SettingsManager.haptics_enabled():
+	if _pending_pulse_ms == 0 and _can_pulse():
+		_try_pulse(milliseconds)
+
+
+func _try_pulse(milliseconds: int, gap_ms: int = 0) -> bool:
+	var frame := Engine.get_process_frames()
+	if frame == _last_pulse_frame or Time.get_ticks_usec() < _next_pulse_us:
+		return false
+	_last_pulse_frame = frame
+	Input.vibrate_handheld(milliseconds)
+	_next_pulse_us = Time.get_ticks_usec() + 1000 * maxi(PULSE_COOLDOWN_MS, milliseconds + gap_ms)
+	return true
+
+
+func _network_pulse(milliseconds: int, full: bool = false) -> void:
+	if _pending_pulse_ms > 0 or not _can_pulse():
 		return
-	if self != GameManager.player or not gameplay_active or not GameManager.is_playing() or get_tree().paused:
-		return
-	var now := Time.get_ticks_msec()
-	if now - _last_pulse_ms >= 45:
-		_last_pulse_ms = now
-		Input.vibrate_handheld(milliseconds)
+	_pending_pulse_ms = milliseconds
+	_full_tail_pending = full
+	set_process(true)
+	_advance_pulses()
+
+
+func _process(_delta: float) -> void:
+	_advance_pulses()
+
+
+# Retry a busy first slot. FULL's 110 ms of silence start AFTER its first
+# 18 ms pulse, independent of hit-stop, slow motion and render frame rate.
+func _advance_pulses() -> void:
+	if not _can_pulse() or _pending_pulse_ms == 0:
+		_cancel_pulses()
+	elif _try_pulse(_pending_pulse_ms, FULL_GAP_MS if _full_tail_pending else 0):
+		if _full_tail_pending:
+			_pending_pulse_ms = FULL_SECOND_MS
+			_full_tail_pending = false
+		else:
+			_cancel_pulses()
+
+
+func _on_haptics_setting(key: String, value: Variant) -> void:
+	if key == "haptics" and not value:
+		_cancel_pulses()
+
+
+func _cancel_pulses() -> void:
+	set_process(false)
+	_pending_pulse_ms = 0
+	_full_tail_pending = false
 
 
 func _pickup_pulse(_id: StringName, _amount: int) -> void:
@@ -1221,11 +1284,11 @@ func _pickup_pulse(_id: StringName, _amount: int) -> void:
 func _relay_pulse() -> void:
 	# The fourth coil also ignites the street. Reserve that beat for the lamp.
 	if Wave2Flow.parts_collected() != 4:
-		_pulse(18)
+		_network_pulse(18)
 
 
 func _lamp_pulse(_id: String) -> void:
-	_pulse(38)
+	_network_pulse(38)
 
 
 func _switch_pulse(_id: StringName, _district: StringName) -> void:
@@ -1233,7 +1296,7 @@ func _switch_pulse(_id: StringName, _district: StringName) -> void:
 
 
 func _fusebox_pulse(_district_index: int) -> void:
-	_pulse(38)
+	_network_pulse(FULL_FIRST_MS, true)
 
 
 func toggle_flashlight() -> void:
@@ -1660,10 +1723,6 @@ func _swing_hits() -> void:
 		_EffectPool.contact(prop, -1, prop.global_position + Vector3.UP * 0.24, -push.normalized())
 		_pulse(16)
 
-## The freeze of a landed melee hit, and of the last hit of a combo (WowDirector caps it at 80 ms).
-const MELEE_HIT_STOP_MS: float = 50.0
-const MELEE_FINISHER_STOP_MS: float = 80.0
-
 func _on_attack_hit(body: Node) -> void:
 	if _attack_phase != "active":
 		return
@@ -1686,7 +1745,6 @@ func _on_attack_hit(body: Node) -> void:
 			from_behind = 1.5
 	var final_dmg: float = cd3["dmg"] * (1.0 + bonus) * from_behind * NewGamePlus.get_player_damage_multiplier()
 	body.take_damage(final_dmg, global_position, EnemyRosterData.DamageType.BLUNT)
-	WowDirector.hit_stop(MELEE_FINISHER_STOP_MS if _chain_landed else MELEE_HIT_STOP_MS)
 	if cd3["knockback"] > 0.0 and body is Node3D:
 		var kb_dir: Vector3 = (body.global_position - global_position).normalized()
 		kb_dir.y = 0.0
@@ -2016,6 +2074,7 @@ func apply_dot(amount: float, _type: EnemyRosterData.DamageType = EnemyRosterDat
 
 
 func _exit_tree() -> void:
+	_cancel_pulses()
 	if is_instance_valid(BillingService) and BillingService.entitlements_changed.is_connected(refresh_shop_flashlight_upgrades):
 		BillingService.entitlements_changed.disconnect(refresh_shop_flashlight_upgrades)
 	if not is_instance_valid(SecurityVault):

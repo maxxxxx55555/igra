@@ -45,10 +45,13 @@ func _on_lang_changed(_lang: String) -> void:
 	_refresh_modifiers()
 
 
+const _STAGE_KEYS: Array[String] = ["MAP_STAGE_0", "MAP_STAGE_1", "MAP_STAGE_2", "MAP_STAGE_3"]
+
+
 func _refresh_modifiers() -> void:
 	var district_id := StringName(DistrictManager.current_district)
 	var district := LocalizationManager.name_for("DISTRICT_NAME_", district_id, String(district_id))
-	var stage := LocalizationManager.t("MAP_STAGE_%d" % PowerGrid.get_stage(district_id))
+	var stage := LocalizationManager.t(_STAGE_KEYS[clampi(PowerGrid.get_stage(district_id), 0, 3)])
 	var player := GameManager.player
 	var hp := "—"
 	var battery := "—"

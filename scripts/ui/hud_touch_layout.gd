@@ -27,6 +27,42 @@ static func safe_rect(viewport_size: Vector2, inset: Vector4) -> Rect2:
 	return Rect2(origin, viewport_size - origin - Vector2(inset.z, inset.w))
 
 static func arrange(cluster: Control, row_limit: float, factor: float = 1.0) -> Vector2:
+	var hud := cluster.get_parent()
+	if hud != null and hud.has_method(&"_one_handed") and hud.has_method(&"has_touch_ui") and not bool(hud.call(&"has_touch_ui")):
+		var vp := cluster.get_viewport().get_visible_rect().size
+		var inset: Vector4 = hud.get(&"_safe_area_inset")
+		var left: bool = bool(hud.call(&"_one_handed"))
+		var limit := row_limit
+		var half_width := 0.0
+		if left:
+			var safe := safe_rect(vp, inset)
+			half_width = minf(vp.x * 0.5, safe.end.x) - safe.position.x
+			limit = minf(limit, (half_width - 24.0) / factor - 200.0)
+		var extent := _arrange_buttons(cluster, limit, factor)
+		if left:
+			var span := 200.0 + extent.x - EDGE
+			factor = minf(factor, (half_width - 24.0) / span)
+			extent = _arrange_buttons(cluster, limit, factor)
+		for path: String in ["BottomLeft", "BottomRight"]:
+			var cl := hud.get_node_or_null(path) as Control
+			if cl != null:
+				cl.pivot_offset = Vector2(0.0 if path == "BottomLeft" else cl.size.x, cl.size.y)
+				cl.scale = Vector2(factor, factor)
+		cluster.anchor_left = 0.0 if left else 1.0
+		cluster.anchor_right = cluster.anchor_left
+		cluster.offset_left = (200.0 + extent.x) * factor + 24.0 if left else 0.0
+		cluster.offset_left += inset.x if left else -inset.z
+		cluster.offset_right = cluster.offset_left
+		var ammo := hud.get_node_or_null("AmmoCounter") as Control
+		if ammo != null:
+			var ammo_h: float = ammo.offset_bottom - ammo.offset_top
+			ammo.offset_bottom = -(extent.y * factor + 16.0) - inset.w
+			ammo.offset_top = ammo.offset_bottom - ammo_h
+		return extent
+	return _arrange_buttons(cluster, row_limit, factor)
+
+
+static func _arrange_buttons(cluster: Control, row_limit: float, factor: float = 1.0) -> Vector2:
 	var target := Vector2.ZERO
 	if is_mobile():
 		var scale_factor := maxf(0.1, factor)
