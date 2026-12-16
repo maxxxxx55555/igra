@@ -104,7 +104,10 @@ static func fit(screen: Control, column: VBoxContainer) -> void:
 		subtitle.visible = subtitle.text != LocalizationManager.t("GAME_TITLE")
 		subtitle.add_theme_font_size_override("font_size", ThemeProvider.size_step(16.0 * text_scale))
 		var hairline := column.get_node("MenuTitleRule/Hairline") as ColorRect
-		hairline.custom_minimum_size.x = 46.0 if subtitle.visible else 140.0
+		hairline.visible = subtitle.visible
+		hairline.custom_minimum_size.x = 46.0
+		var filament := column.get_node("MenuTitleRule/Filament") as ColorRect
+		filament.size_flags_horizontal = Control.SIZE_FILL if subtitle.visible else Control.SIZE_EXPAND_FILL
 
 	var first_action_styled: bool = false
 	for child: Node in column.get_children():

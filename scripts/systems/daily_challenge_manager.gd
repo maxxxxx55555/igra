@@ -60,6 +60,9 @@ func _ready() -> void:
 	_load_templates()
 	_load_state()
 	_roll_for_day(_today_index())
+	InputService.interact_requested.connect(_note_action)
+	InputService.attack_requested.connect(_note_action)
+	InputService.jump_requested.connect(_note_action)
 	EventBus.enemy_killed.connect(_on_kill)
 	# "find_secrets" считает и документы, и собственно секреты. Раньше секреты
 	# было физически не найти (secret.gd был 2D-нодой и не попадал в
@@ -75,6 +78,10 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	request_ready()
+	if is_instance_valid(InputService):
+		for action: Signal in [InputService.interact_requested, InputService.attack_requested, InputService.jump_requested]:
+			if action.is_connected(_note_action):
+				action.disconnect(_note_action)
 	if not is_instance_valid(EventBus):
 		return
 	if EventBus.enemy_killed.is_connected(_on_kill):
@@ -122,12 +129,33 @@ func _notification(what: int) -> void:
 		_suspended = false
 
 
+var _action_pending := false
+
+func _note_action() -> void:
+	_action_pending = GameManager.is_playing() and not get_tree().paused and not UIManager.is_hud_blocked()
+
+func _active_player(acted: bool) -> bool:
+	var player := GameManager.player as CharacterBody3D
+	if not is_instance_valid(player) or not player.is_inside_tree():
+		return false
+	if "gameplay_active" in player and not player.get("gameplay_active"):
+		return false
+	# Require actual travel as well as intent, so pushing into a wall cannot farm time.
+	var motion := player.get_real_velocity()
+	if not InputService.get_move_dir().is_zero_approx() and Vector2(motion.x, motion.z).length_squared() > 0.0001:
+		return true
+	return acted or InputService.attack_held or (Input.is_action_pressed("attack") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
+
 func _process(delta: float) -> void:
+	var acted := _action_pending
+	_action_pending = false
 	if _completed_today or _today.is_empty():
 		return
 	if not is_finite(delta) or delta <= 0.0 or _suspended or get_tree().paused:
 		return
 	if not GameManager.is_playing() or UIManager.is_hud_blocked():
+		return
+	if _today.get("type") not in ["play_minutes", "no_flashlight_segment"] or not _active_player(acted):
 		return
 	var step := minf(delta, MAX_FRAME_DELTA)
 	if String(_today.get("type", "")) == "play_minutes":
@@ -171,6 +199,7 @@ func _index_for_day(day: int) -> int:
 func _roll_for_day(day: int) -> void:
 	if day < 0 or _templates.is_empty():
 		return
+	_action_pending = false
 	_day = day
 	_completed_today = day <= _last_completed_day
 	if day < _last_completed_day:

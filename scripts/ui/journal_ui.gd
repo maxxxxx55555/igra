@@ -217,7 +217,7 @@ func _fit_reader() -> void:
 	var pitch := _reader_text.get_line_height(0)
 	if pitch > 0:
 		var available := _reader_text.get_parent_control().size.y
-		_reader_text.offset_bottom = -fmod(available, pitch)
+		_reader_text.offset_bottom = -20.0 - fmod(available - 20.0, pitch) if available >= pitch + 20.0 else 0.0
 		_line_pitch = pitch
 	_sync_continuation()
 
@@ -236,8 +236,8 @@ func _sync_continuation(_value: float = 0.0) -> void:
 		bar.step = stride
 	_continuation.visible = bar.page > 0.0 and end - bar.value > 0.5
 	if _continuation.visible:
-		_continuation.offset_top = _reader_text.offset_bottom - 12.0
-		_continuation.offset_bottom = _reader_text.offset_bottom + 16.0
+		_continuation.offset_top = _reader_text.offset_bottom
+		_continuation.offset_bottom = _reader_text.offset_bottom + 28.0
 		_continuation.offset_right = -bar.size.x
 
 
@@ -245,7 +245,7 @@ func _draw_continuation() -> void:
 	var width := _continuation.size.x
 	if width < 24.0:
 		return
-	# Only a light veil over the last line; the chevron sits in the paper margin.
+	# Keep both the veil and chevron below the last full line.
 	var clear := Color(READER_SURFACE, 0.0)
 	var shade := Color(READER_SURFACE, 0.22)
 	_continuation.draw_polygon(PackedVector2Array([
@@ -283,6 +283,7 @@ func _refresh() -> void:
 	if _index_box != null:
 		_index_box.visible = found > 0
 	_status.text = LocalizationManager.tf("JOURNAL_FOUND", [found, Endings.get_total_documents()])
+	_locked.visible = found > 0 and found < Endings.get_total_documents()
 	_locked.text = "%s · %d" % [LocalizationManager.t("SKILL_LOCKED"), maxi(Endings.get_total_documents() - found, 0)]
 	# The cached Codex can survive a retry, a different slot or a new run.
 	if not _catalog.has(_selected) or not ProgressTracker.is_doc_unlocked(_selected):

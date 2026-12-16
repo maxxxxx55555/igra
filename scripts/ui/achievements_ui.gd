@@ -166,7 +166,7 @@ static func make_card(entry: Dictionary) -> PanelContainer:
 		copy.add_child(description)
 
 	var badge := CraftThemeBridge.status_pill(124.0)
-	badge.text = LocalizationManager.t("QUEST_STATUS_DONE" if unlocked else "LOCKED").to_upper()
+	badge.text = LocalizationManager.t("QUEST_STATUS_DONE").to_upper() if unlocked else LocalizationManager.t("SKILL_LOCKED")
 	var pill := StyleBoxFlat.new()
 	pill.bg_color = ThemeProvider.COLOR_BG_DARK if unlocked else ThemeProvider.COLOR_IRON
 	pill.border_color = ThemeProvider.COLOR_AMBER if unlocked else UnslopThemeStyler.CHECK_EDGE

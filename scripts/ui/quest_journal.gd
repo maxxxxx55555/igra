@@ -55,7 +55,7 @@ func _build_ui() -> void:
 		panel.set_anchors_preset(Control.PRESET_CENTER)
 		panel.grow_horizontal = Control.GROW_DIRECTION_BOTH  # centre anchor + grow both = centred
 		panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-		panel.custom_minimum_size = Vector2(760, 520)
+		panel.custom_minimum_size = Vector2(760, minf(520, size.y - 24))
 	add_child(panel)
 
 	var main_hb := HBoxContainer.new()
@@ -81,19 +81,24 @@ func _build_ui() -> void:
 	_sync_tab()
 
 	_quest_list = VBoxContainer.new()
-	_quest_list.add_theme_constant_override("separation", 8)
+	_quest_list.add_theme_constant_override("separation", 4)
 	var scroll := ScrollContainer.new()
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(0, 320)
+	scroll.custom_minimum_size = Vector2(0, 48)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_quest_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_quest_list)
-	left_vb.add_child(scroll)
+	var slot := Control.new()
+	slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_vb.add_child(slot)
+	slot.add_child(scroll)
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	slot.resized.connect(_fit_rows.bind(slot, scroll))
 
 	# Right side - detail panel
 	var right_vb := VBoxContainer.new()
-	right_vb.custom_minimum_size = Vector2(360, 0)
+	right_vb.custom_minimum_size = Vector2(240, 0)
 	right_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main_hb.add_child(right_vb)
 
@@ -101,7 +106,7 @@ func _build_ui() -> void:
 	detail_title.text = LocalizationManager.t("QUEST_DETAILS")
 	detail_title.add_theme_font_size_override("font_size", 18)
 	detail_title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
-	detail_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	detail_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	right_vb.add_child(detail_title)
 
 	_detail_panel = VBoxContainer.new()
@@ -109,7 +114,7 @@ func _build_ui() -> void:
 	var detail_scroll := ScrollContainer.new()
 	detail_scroll.follow_focus = true
 	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	detail_scroll.custom_minimum_size = Vector2(0, 320)
+	detail_scroll.custom_minimum_size = Vector2(0, 48)
 	detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_scroll.add_child(_detail_panel)
@@ -124,6 +129,14 @@ func _build_ui() -> void:
 		right_vb.add_child(close_btn)
 
 	_refresh_list()
+
+func _fit_rows(slot: Control, scroll: ScrollContainer) -> void:
+	const GAP := 4.0
+	var count := maxi(1, floori((slot.size.y + GAP) / (48.0 + GAP)))
+	var height := maxf(48.0, floorf((slot.size.y + GAP) / count) - GAP)
+	scroll.offset_bottom = count * (height + GAP) - GAP - slot.size.y
+	for row: Button in _quest_list.get_children():
+		row.custom_minimum_size.y = height
 
 func _sync_tab() -> void:
 	for i in _tab_bar.get_child_count():
@@ -175,7 +188,9 @@ func _refresh_list() -> void:
 		btn.text = QuestManager.get_title(quest)
 		btn.focus_mode = Control.FOCUS_ALL
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.clip_text = true
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		btn.tooltip_text = btn.text
 		btn.custom_minimum_size = Vector2(0, 48)
 		if status == QuestManager.STATUS_ACTIVE:
 			btn.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
@@ -186,6 +201,8 @@ func _refresh_list() -> void:
 		btn.add_theme_color_override("font_pressed_color", ThemeProvider.COLOR_SODIUM)
 		btn.pressed.connect(_show_quest_detail.bind(quest_id))
 		_quest_list.add_child(btn)
+	var scroll := _quest_list.get_parent() as ScrollContainer
+	_fit_rows(scroll.get_parent_control(), scroll)
 	_show_quest_detail(next_selection)
 
 func _show_quest_detail(quest_id: StringName) -> void:
@@ -217,7 +234,6 @@ func _show_quest_detail(quest_id: StringName) -> void:
 	desc.add_theme_constant_override("line_spacing", 4)
 	desc.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_detail_panel.add_child(desc)
 
 	var status_lbl := Label.new()
 	var status_text := LocalizationManager.t("QUEST_STATUS_NEW")
@@ -239,6 +255,7 @@ func _show_quest_detail(quest_id: StringName) -> void:
 	obj_title.add_theme_font_size_override("font_size", 16)
 	obj_title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 	_detail_panel.add_child(obj_title)
+	_detail_panel.add_child(desc)
 
 	var current := int(quest.get("progress", 0))
 	var target := int(quest.get("target_count", 1))

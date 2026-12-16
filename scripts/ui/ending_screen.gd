@@ -16,7 +16,10 @@ var _tap_start := Vector2.ZERO
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 100
-	LocalizationManager.language_changed.connect(func(_lang: String) -> void: _apply_kind())
+	LocalizationManager.language_changed.connect(_on_language_changed)
+
+func _on_language_changed(_lang: String) -> void:
+	_apply_kind()
 
 func show_ending(k: String) -> void:
 	InputService.release_touch_input()
@@ -41,6 +44,15 @@ func _build() -> void:
 	add_child(_bg)
 	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var box := _LAYOUT.build(_bg, kind in ["lose", "dark"])
+	var frame := box.get_parent() as PanelContainer
+	var style := frame.get_theme_stylebox("panel") as StyleBoxFlat
+	style.bg_color = ThemeProvider.COLOR_BG_PANEL
+	style.border_color = ThemeProvider.COLOR_BORDER
+	style.border_width_bottom = 2
+	if frame.material is ShaderMaterial:
+		frame.material.set_shader_parameter(&"panel_color", ThemeProvider.COLOR_BG_PANEL)
+	style.shadow_color = Color(ThemeProvider.COLOR_BG_DARK, 0.72)
+	style.shadow_size = 12
 	_title = Label.new()
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.add_theme_font_override("font", ThemeProvider.heading_font())
@@ -49,9 +61,11 @@ func _build() -> void:
 	_LAYOUT.style_stats(_sub)
 	_sub.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 	box.add_child(_sub)
+	CraftThemeBridge.add_rule(box)
 	_hint = Label.new()
+	_hint.add_theme_font_override("font", ThemeProvider.mono_font())
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	_hint.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
 	box.add_child(_hint)
 	if SettingsManager.get_setting("reduce_ui_motion", false):
 		_LAYOUT.set_ending(_bg, kind)
@@ -98,5 +112,7 @@ func _input(event: InputEvent) -> void:
 		Endings.mark_ended()
 		Routes.to_menu()
 func _exit_tree() -> void:
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
 	if _tween != null:
 		_tween.kill()
