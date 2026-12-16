@@ -1075,13 +1075,13 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	content.add_child(note)
 	var footer_y: float = content.size.y - _SHOP_LAYOUT.FOOTER_H + 8.0
 	note.position = Vector2(0, footer_y)
-	note.size = Vector2(content.size.x * 0.35, 48.0)
+	note.size = Vector2(content.size.x - _SHOP_LAYOUT.RESTORE_WIDTH - 16.0, 48.0)
 	note.text = LocalizationManager.t("SHOP_HONEST_NOTE")
 	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var restore := _make_btn(LocalizationManager.t("SHOP_RESTORE"), Vector2.ZERO, Vector2(216, 48))
+	var restore := _make_btn(LocalizationManager.t("SHOP_RESTORE"), Vector2.ZERO, Vector2(_SHOP_LAYOUT.RESTORE_WIDTH, 48))
 	_shop_restore = restore
 	restore.name = "ShopRestore"
-	restore.custom_minimum_size = Vector2(216.0, 48.0)
+	restore.custom_minimum_size = Vector2(_SHOP_LAYOUT.RESTORE_WIDTH, 48.0)
 	restore.add_theme_font_size_override("font_size", 16)
 	restore.pressed.connect(_on_restore_purchases)
 	content.add_child(restore)
@@ -1151,7 +1151,7 @@ func _fill_shop_grid() -> void:
 		var owned := BillingService.is_patron() if it.id == &"tls_supporter_lantern" else ShopService.is_owned(it.id)
 		var card_item := PanelContainer.new()
 		card_item.add_theme_stylebox_override("panel", card_style)
-		card_item.custom_minimum_size = Vector2(card_w, SHOP_ROW)
+		card_item.custom_minimum_size = Vector2(card_w, _SHOP_LAYOUT.SUPPORT_ROW if _shop_tab == 1 else SHOP_ROW)
 		card_item.mouse_filter = Control.MOUSE_FILTER_PASS
 		_shop_grid.add_child(card_item)
 		var row := HBoxContainer.new()
@@ -1198,13 +1198,17 @@ func _fill_shop_grid() -> void:
 		benefit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		benefit.add_theme_font_size_override("font_size", 15)
 		benefit.add_theme_color_override("font_color", SHOP_BONE)
-		if it.coins_granted > 0:
-			benefit.text = LocalizationManager.tf("SHOP_RESERVE_BENEFIT", [it.coins_granted])
-		else:
-			var benefit_key := "SHOP_BENEFIT_" + String(it.id).to_upper()
-			benefit.text = LocalizationManager.t(benefit_key)
-			if not owned:
-				benefit.text += _upgrade_preview(it.id)
+		match it.sku:
+			"tls_supporter_lantern":
+				benefit.text = LocalizationManager.t("SHOP_BENEFIT_TLS_SUPPORTER_LANTERN")
+			"tls_remove_ad_prompts":
+				benefit.text = LocalizationManager.t("SHOP_BENEFIT_TLS_REMOVE_AD_PROMPTS")
+			"tls_supply_drop_small", "tls_supply_drop_large":
+				benefit.text = LocalizationManager.tf("SHOP_RESERVE_BENEFIT", [it.coins_granted])
+			_:
+				benefit.text = LocalizationManager.name_for("SHOP_BENEFIT_", it.id, it.description)
+				if it.kind == ShopItem.Kind.UPGRADE and not owned:
+					benefit.text += _upgrade_preview(it.id)
 		info.add_child(benefit)
 		var pl := Label.new()
 		pl.add_theme_font_size_override("font_size", 16)

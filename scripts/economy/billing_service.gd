@@ -315,6 +315,9 @@ func buy_sku(sku: String) -> void:
 
 
 func restore_purchases() -> void:
+	# Earned upgrades belong to the local profile, even when Play is offline.
+	# Refresh before querying so inventory signals cannot interrupt a vault write.
+	UpgradeSystem.sync_from_vault()
 	if not _bridge_has(&"queryOwnedPurchases") or not SecurityVault.grants_allowed():
 		purchase_failed.emit("", "STORE_UNAVAILABLE")
 		return
@@ -408,9 +411,10 @@ func _sdk_match(sku: String, token: String) -> bool:
 	return _bridge_has(&"matchesPurchase") and _bridge.call("matchesPurchase", sku, token) == true
 
 
-func _on_purchase_completed(sku: Variant, purchase_token: Variant, _order_id: Variant) -> void:
+func _on_purchase_completed(sku: Variant, purchase_token: Variant, order_id: Variant) -> void:
 	if not sku is String or not EXPECTED_SKUS.has(sku) or not purchase_token is String \
-			or purchase_token.strip_edges().is_empty() or purchase_token.length() > 512:
+			or purchase_token.strip_edges().is_empty() or purchase_token.length() > 512 \
+			or not order_id is String or order_id.length() > 512:
 		if sku == null or sku == _pending_sku:
 			_release_flow()
 		purchase_failed.emit("", "INVALID_PURCHASE")
@@ -425,21 +429,12 @@ func _on_purchase_completed(sku: Variant, purchase_token: Variant, _order_id: Va
 	_settling = true
 	if sku == _pending_sku:
 		_release_flow()
-	_settle_purchase(sku, purchase_token)
+	_settle_purchase(sku, purchase_token, order_id.strip_edges())
 	_settling = false
 
 
-func _settle_purchase(sku: String, purchase_token: String) -> void:
+func _settle_purchase(sku: String, purchase_token: String, order_id: String) -> void:
 	var token_hash := _sha256_hex(purchase_token)
-	if SecurityVault.has_claimed_iap_token(token_hash):
-		# Play may redeliver after a lost consumption response. Retry settlement
-		# without treating a normal release retry as evidence against a player.
-		if OS.is_debug_build() and not _bridge_has(&"matchesPurchase"):
-			SecurityVault.tamper_detected.emit(&"iap_replay")
-			purchase_failed.emit(sku, "DUPLICATE_TOKEN")
-		if _bridge_has(&"acknowledgeOrConsume"):
-			_bridge.call("acknowledgeOrConsume", purchase_token, EXPECTED_SKUS.get(sku) == CONSUMABLE)
-		return
 	var product := _configured_product(sku)
 	if product.is_empty():
 		purchase_failed.emit(sku, "UNKNOWN_SKU")
@@ -449,6 +444,31 @@ func _settle_purchase(sku: String, purchase_token: String) -> void:
 	var billing: Dictionary = {}
 	if raw_billing is Dictionary:
 		billing = raw_billing as Dictionary
+	# Play can omit the order ID. Never share a deduplication key for empty IDs.
+	var orders: Variant = billing.get("order_skus", {})
+	if not orders is Dictionary:
+		purchase_failed.emit(sku, "VAULT_UNAVAILABLE")
+		return
+	var order_hash := _sha256_hex(order_id) if not order_id.is_empty() else ""
+	var known_order: bool = orders.has(order_hash)
+	if known_order and orders[order_hash] != sku:
+		purchase_failed.emit(sku, "INVALID_PURCHASE")
+		return
+	if not order_hash.is_empty():
+		orders[order_hash] = sku
+		billing["order_skus"] = orders
+		settings[BILLING_SETTINGS_KEY] = billing
+	if SecurityVault.has_claimed_iap_token(token_hash):
+		# Backfill a late order ID before retrying a lost acknowledgement.
+		if not order_hash.is_empty() and not known_order and SecurityVault.save_game({"settings": settings}) != OK:
+			purchase_failed.emit(sku, "VAULT_SAVE_FAILED")
+			return
+		if OS.is_debug_build() and not _bridge_has(&"matchesPurchase"):
+			SecurityVault.tamper_detected.emit(&"iap_replay")
+			purchase_failed.emit(sku, "DUPLICATE_TOKEN")
+		if _bridge_has(&"acknowledgeOrConsume"):
+			_bridge.call("acknowledgeOrConsume", purchase_token, EXPECTED_SKUS.get(sku) == CONSUMABLE)
+		return
 	var grants: Array[String] = _string_array(billing.get("granted_once_skus", []))
 	var entitlements: Array[String] = _string_array(billing.get("entitlements", []))
 	var tokens: Array[String] = SecurityVault.claimed_iap_tokens()
@@ -467,6 +487,10 @@ func _settle_purchase(sku: String, purchase_token: String) -> void:
 			var id := String(entitlement)
 			if ALLOWED_ENTITLEMENTS.has(id) and not entitlements.has(id):
 				entitlements.append(id)
+	# A replacement token for an existing order still needs its own durable
+	# claim. Commit it with zero credit and retain the permanent rights.
+	if known_order:
+		grant_coins = 0
 	billing["entitlements"] = entitlements
 	billing["claimed_iap_tokens"] = tokens
 	billing["granted_once_skus"] = grants
@@ -493,14 +517,16 @@ func _settle_purchase(sku: String, purchase_token: String) -> void:
 	_claimed_tokens = SecurityVault.claimed_iap_tokens()
 	_granted_once = grants
 	entitlements_changed.emit()
-	purchase_succeeded.emit(sku)
+	if not known_order:
+		purchase_succeeded.emit(sku)
 	# Never acknowledge before both the entitlement ledger and wallet are durable.
 	if _bridge_has(&"acknowledgeOrConsume"):
 		_bridge.call("acknowledgeOrConsume", purchase_token, product.get("type") == CONSUMABLE)
 
 
 func _on_purchases_restored(owned_skus_json: Variant) -> void:
-	if _settling or not SecurityVault.bridge_allowed(_bridge, BRIDGE_NAME) or not SecurityVault.grants_allowed():
+	if _settling or not SecurityVault.bridge_allowed(_bridge, BRIDGE_NAME) \
+			or not SecurityVault.grants_allowed() or not SecurityVault.bonus_integrity_ok():
 		return
 	if not owned_skus_json is String or owned_skus_json.is_empty() or owned_skus_json.length() > 4096:
 		return

@@ -3,6 +3,8 @@ extends RefCounted
 ## horizontal rows, a docked restore footer and the close button below the card.
 
 const ROW := 154.0
+const SUPPORT_ROW := 202.0
+const RESTORE_WIDTH := 240.0
 const SCROLL_PADDING := 10
 const GAP := 12.0
 ## Header bar + tab strip + restore footer: rows never scroll under either.
@@ -16,7 +18,7 @@ static func extent(viewport: Vector2) -> Vector2:
 	var count: int = 0
 	for kind in [ShopItem.Kind.UPGRADE, ShopItem.Kind.SKIN, ShopItem.Kind.BUNDLE]:
 		count += ShopService.catalog_by_kind(kind).size()
-	# The four support SKUs share one tab; the widest tab decides the row count.
+	# Support and reserves each have two items; the widest tab decides the row count.
 	var widest: int = maxi(count, 2)
 	var rows: int = maxi(1, ceili(widest / (2.0 if width - 48.0 >= 880.0 else 1.0)))
 	var height: float = rows * ROW + (rows - 1) * GAP + CHROME + SCROLL_PADDING

@@ -108,9 +108,6 @@ func _ready() -> void:
 	InputService.attack_requested.connect(_on_attack)
 	InputService.dodge_requested.connect(_on_dodge)
 	InputService.flashlight_requested.connect(_on_flashlight)
-	# Walk-over supplies and deliberate relay pickups both count. Tapping
-	# Interact with no target must not advance the lesson.
-	EventBus.item_picked_up.connect(_on_item_picked_up)
 	Wave2Flow.relay_collected.connect(_on_relay_collected)
 	EventBus.ui_screen_opened.connect(_on_screen_opened)
 	UniversalMobileViewport.insets_changed.connect(_place_hint)
@@ -276,10 +273,6 @@ func _on_dodge(_dir: Vector2) -> void:
 
 func _on_flashlight() -> void:
 	_check_action("flashlight_toggle")
-
-func _on_item_picked_up(_id: StringName, count: int) -> void:
-	if count > 0:
-		_check_action("interact")
 
 func _on_relay_collected() -> void:
 	_check_action("interact")
