@@ -35,6 +35,8 @@ func _ready() -> void:
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.connect(_on_language_changed)
 
+	close_button.custom_minimum_size = Vector2(220, 48)
+	close_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	close_button.pressed.connect(_close)
 	_build_trees()
 	CraftThemeBridge.follow_native_tabs(tree_tabs)
@@ -60,7 +62,9 @@ func _on_language_changed(_lang: String) -> void:
 	_refresh()
 
 func _on_settings_changed(setting: String, value: Variant) -> void:
-	if setting == "skill_points":
+	if setting == "xp":
+		_refresh_progress()
+	elif setting == "skill_points":
 		_refresh()
 
 func _build_trees() -> void:
@@ -79,11 +83,19 @@ func _build_trees() -> void:
 ## после покупки.
 func _refresh(_skill_id: Variant = null) -> void:
 	close_button.text = LocalizationManager.t("BTN_CLOSE")
-	skill_points_label.text = "%s: %d" % [LocalizationManager.t("SKILL POINTS"), SkillTreeManager.get_skill_points()]
-
+	_refresh_progress()
 	for tab in tree_tabs.get_children():
 		if tab is SkillTreeTab:
 			tab.refresh()
+
+func _refresh_progress() -> void:
+	skill_points_label.text = "%s: %d" % [LocalizationManager.t("SKILL POINTS"), SkillTreeManager.get_skill_points()]
+	if XpManager.get_level() < XpManager.MAX_LEVEL:
+		var unit := LocalizationManager.t("NG_PLUS_STAT_XP").get_slice(":", 0)
+		skill_points_label.text += "    ·    %s   %d / %d %s" % [
+			LocalizationManager.t("next_level"), XpManager.get_current_xp(),
+			XpManager.save_data()["xp_to_next"], unit
+		]
 
 func _close() -> void:
 	UIManager.close(&"skill_tree")

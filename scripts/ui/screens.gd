@@ -59,7 +59,7 @@ func _ready() -> void:
 		for d in _screen_data.values():
 			var btn: Button = d.get("close_btn")
 			if btn:
-				btn.text = LocalizationManager.t("SCR_ZAKRYT")
+				btn.text = LocalizationManager.t("BTN_CLOSE")
 		if _active_screen in ["Shop", "Saves"]:
 			_populate_screen(_active_screen))
 
@@ -149,7 +149,7 @@ func _build_screen(screen_name: String) -> void:
 	var exempt_close := ["MainMenu", "Loading", "Death", "Victory", "ControlsTouch", "Weather", "StoryScene", "FinalNight"]
 	var close_btn: Button = null
 	if not screen_name in exempt_close:
-		close_btn = _make_btn(LocalizationManager.t("SCR_ZAKRYT"), Vector2(card_w / 2.0 - 80, card_h - 58), Vector2(160, 48))
+		close_btn = _make_btn(LocalizationManager.t("BTN_CLOSE"), Vector2(card_w / 2.0 - 80, card_h - 58), Vector2(160, 48))
 		CraftThemeBridge.prepare_action(close_btn)
 		close_btn.pressed.connect(_on_close)
 		card.add_child(close_btn)
@@ -958,14 +958,58 @@ const SHOP_FALLBACK_PRICE: Dictionary = {
 	"tls_supply_drop_small": "$0.99", "tls_supply_drop_large": "$2.49",
 }
 
-func _populate_shop(content: ColorRect, card: ColorRect) -> void:
+func _upgrade_preview(id: StringName) -> String:
+	var spec: Dictionary = UpgradeSystem.UPGRADE_TABLE.get(id, {})
+	if spec.is_empty():
+		return ""
+	var delta := float(spec.delta)
+	var before: float
+	var after: float
+	if spec.target == "inventory":
+		before = float(InventoryManager.stats.get(spec.field))
+		after = before + delta
+		if spec.field == "base_slots":
+			# UpgradeSystem raises the slot floor, preserving skill slots.
+			before = InventoryManager.slots.size()
+			after = maxf(before, after)
+	else:
+		var flash := preload("res://data/balance/flashlight_stats.tres")
+		before = float(flash.get(spec.field))
+		after = before + delta
+		var player := get_tree().get_first_node_in_group("player")
+		if player != null and player.has_method("refresh_shop_flashlight_upgrades"):
+			# Player3D applies multipliers to beam energy and normal drain.
+			if spec.field == "energy_on":
+				before = float(player.get("_scene_flashlight_energy")) * (1.0 + float(player.get("_flashlight_brightness_bonus")))
+				after = before * (1.0 + delta)
+			else:
+				var mult := NewGamePlus.get_modifier_multiplier("battery")
+				var factor := after / before
+				before = player.BATTERY_DRAIN_PER_SEC * (1.0 - float(player.get("_flashlight_drain_cut")))
+				if mult > 0.0:
+					before /= mult
+				after = before * factor
+	return "\n%s → %s" % [String.num(before, 3), String.num(after, 3)]
+
+func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	var header := Label.new()
 	header.text = LocalizationManager.t("SCR_MONETY_0")
 	header.name = "ShopCoinHeader"
 	_shop_coin_header = header
 	content.add_child(header)
-	header.size = Vector2(card.size.x * 0.44, 34)
-	header.position = Vector2(card.size.x * 0.56 - 24.0, 14.0) - content.position
+	header.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	header.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	header.offset_top = 10.0 - content.position.y
+	header.offset_bottom = 48.0 - content.position.y
+	header.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = ThemeProvider.COLOR_IRON
+	pill.border_color = ThemeProvider.COLOR_AMBER_DIM
+	pill.set_border_width_all(1)
+	pill.set_corner_radius_all(18)
+	pill.content_margin_left = 16
+	pill.content_margin_right = 16
+	header.add_theme_stylebox_override("normal", pill)
 	header.theme_type_variation = &"MonoLabel"
 	header.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
 	header.add_theme_font_size_override("font_size", 22)
@@ -1096,7 +1140,7 @@ func _fill_shop_grid() -> void:
 	card_style.border_color = SHOP_EDGE
 	card_style.set_border_width_all(1)
 	card_style.set_corner_radius_all(2)
-	card_style.set_content_margin_all(16.0)
+	card_style.set_content_margin_all(10.0)
 	var icon_bay_style := StyleBoxFlat.new()
 	icon_bay_style.bg_color = SHOP_VOID
 	icon_bay_style.border_color = SHOP_EDGE
@@ -1140,7 +1184,7 @@ func _fill_shop_grid() -> void:
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		info.add_theme_constant_override("separation", 8)
+		info.add_theme_constant_override("separation", 4)
 		row.add_child(info)
 		var name_lbl := Label.new()
 		name_lbl.text = LocalizationManager.name_for("SHOP_ITEM_", it.id, it.display_name)
@@ -1159,6 +1203,8 @@ func _fill_shop_grid() -> void:
 		else:
 			var benefit_key := "SHOP_BENEFIT_" + String(it.id).to_upper()
 			benefit.text = LocalizationManager.t(benefit_key)
+			if not owned:
+				benefit.text += _upgrade_preview(it.id)
 		info.add_child(benefit)
 		var pl := Label.new()
 		pl.add_theme_font_size_override("font_size", 16)
@@ -1170,9 +1216,7 @@ func _fill_shop_grid() -> void:
 			pl.add_theme_color_override("font_color", SHOP_BRASS_HI)
 		else:
 			pl.add_theme_color_override("font_color", SHOP_BRASS)
-			if not owned:
-				_shop_prices.append({"label": pl, "price": it.final_price_coins()})
-			else:
+			if owned:
 				pl.text = str(it.final_price_coins()) + LocalizationManager.t("SCR_MONET")
 		info.add_child(pl)
 		if owned:
@@ -1218,6 +1262,14 @@ func _fill_shop_grid() -> void:
 			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			CraftThemeBridge.prepare_action(btn, true)
 			btn.pressed.connect(_on_buy.bind(it.id, btn))
+			if not it.is_iap():
+				var muted := StyleBoxFlat.new()
+				muted.bg_color = ThemeProvider.COLOR_IRON
+				muted.border_color = ThemeProvider.COLOR_BORDER
+				muted.set_border_width_all(1)
+				btn.add_theme_stylebox_override("disabled", muted)
+				btn.add_theme_color_override("font_disabled_color", SHOP_STEEL)
+				_shop_prices.append({"label": pl, "price": it.final_price_coins(), "button": btn})
 			row.add_child(btn)
 	_tint_prices()
 
@@ -1267,9 +1319,11 @@ func _tint_prices() -> void:
 			continue
 		var short: int = int(entry["price"]) - coins
 		pl.text = str(entry["price"]) + LocalizationManager.t("SCR_MONET")
+		var buy := entry["button"] as Button
+		buy.disabled = short > 0
 		if short > 0:
-			pl.text += " · " + LocalizationManager.t("SHOP_SHORT_FUNDS")
-		pl.add_theme_color_override("font_color", UnslopThemeStyler.CRIMSON if short > 0 else SHOP_BRASS)
+			pl.text += " · " + LocalizationManager.tf("SHOP_NEED_MORE", [short])
+		pl.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT if short > 0 else SHOP_BRASS)
 
 func _on_wallet_changed(amount: int) -> void:
 	if _active_screen == "Shop" and is_instance_valid(_shop_coin_header):

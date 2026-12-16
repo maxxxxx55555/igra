@@ -2,7 +2,7 @@ extends RefCounted
 ## Quartermaster supply manifest layout: a three-tab terminal with compact
 ## horizontal rows, a docked restore footer and the close button below the card.
 
-const ROW := 196.0
+const ROW := 154.0
 const SCROLL_PADDING := 10
 const GAP := 12.0
 ## Header bar + tab strip + restore footer: rows never scroll under either.
@@ -111,7 +111,7 @@ static func _finish_card(card_id: int) -> void:
 			price.add_theme_font_override("font", ThemeProvider.mono_font())
 			price.add_theme_constant_override("outline_size", 0)
 			price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			price.custom_minimum_size.y = 32
+			price.custom_minimum_size.y = 28
 			# Keep the live insufficient-funds colour; the inset is paint only.
 			price.add_theme_stylebox_override(&"normal", UnslopThemeStyler.finish_box(
 				price.get_theme_stylebox(&"normal"), UnslopThemeStyler.Finish.PRICE))

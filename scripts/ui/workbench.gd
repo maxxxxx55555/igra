@@ -134,7 +134,7 @@ func _reset_view() -> void:
 	_reset_selection()
 	if is_visible_in_tree() and not has_meta(&"fade_out"):
 		_switch_tab(0)
-		_recipe_btns[0].grab_focus()
+		_recipe_btns[_selected_recipe].grab_focus()
 
 # UIManager can cancel a fading close without changing visible at all.
 func _on_closed(id: String) -> void:
@@ -225,8 +225,9 @@ func _refresh_view() -> void:
 	if _active_tab == 1:
 		_refresh_salvage()
 		return
+	var first := _refresh_list()
 	if _selected_recipe < 0 or not Logic.is_available(RECIPES[_selected_recipe]):
-		_select_recipe(0)
+		_select_recipe(first)
 	else:
 		_update_detail()
 
@@ -249,6 +250,9 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 		row.custom_minimum_size.y = 56
 		var status := CraftThemeBridge.status_pill(68.0)
 		status.name = "Status"
+		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		labels.minimum_size_changed.connect(_fit_recipe.bind(row, labels))
 		labels.add_child(status)
 		_recipe_btns.append(row)
 	var details := _details(_craft_panel)
@@ -314,6 +318,8 @@ func _update_detail() -> void:
 		row.add_child(icon)
 		_label(row, "ITEM_" + item_id.to_upper()).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var ratio := _label(row, "%d / %d" % [have, needed])
+		if have < needed:
+			ratio.text += "  (−%d)" % (needed - have)
 		ratio.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		ratio.custom_minimum_size.x = 112
 		ratio.add_theme_stylebox_override("normal", KIT.badge(STAMINA if have >= needed else EMBER))
@@ -322,7 +328,6 @@ func _update_detail() -> void:
 		ratio.add_theme_color_override("font_color", STAMINA if have >= needed else EMBER)
 	_create_btn.disabled = not _can_craft_qty(_selected_recipe, _craft_qty)
 	_qty_label.text = str(_craft_qty)
-	_refresh_list()
 
 
 func _quantity_limit(recipe: Dictionary) -> int:
@@ -365,29 +370,53 @@ func _do_craft() -> void:
 	if EventBus and EventBus.has_signal("inventory_notice"):
 		EventBus.inventory_notice.emit(tr("CRAFT_CREATED") + ": " + tr(r["name_key"]) + " x" + str(qty))
 
-func _refresh_list() -> void:
+func _fit_recipe(row: Button, labels: HBoxContainer) -> void:
+	row.custom_minimum_size.y = maxf(56.0, labels.get_combined_minimum_size().y + 12.0)
+
+# Only move controls. Bindings, quantity and selection keep the immutable
+# recipe table index even during the synchronous exchange notification.
+func _refresh_list() -> int:
+	var ready_now: Array[int] = []
+	var near: Array[int] = []
+	var later: Array[int] = []
+	var locked: Array[int] = []
 	for i in _recipe_btns.size():
-		var row = _recipe_btns[i]
-		if not is_instance_valid(row): continue
-		row.visible = Logic.is_available(RECIPES[i])
-		if not row.visible:
-			continue
+		var row := _recipe_btns[i]
+		var recipe := RECIPES[i]
 		var status := row.find_child("Status", true, false) as Label
-		if Logic.is_done(RECIPES[i]):
-			status.text = tr("QUEST_STATUS_DONE")
+		row.disabled = not Logic.is_available(recipe)
+		status.self_modulate = ThemeProvider.COLOR_TEXT_DIM
+		if row.disabled:
+			status.text = LocalizationManager.t("LOCKED")
+			locked.append(i)
+		elif Logic.is_done(recipe):
+			status.text = LocalizationManager.t("QUEST_STATUS_DONE")
 			status.self_modulate = ThemeProvider.COLOR_AMBER
+			later.append(i)
 		elif _can_craft_recipe(i):
-			status.text = tr("WORKBENCH_CRAFTABLE")
+			status.text = LocalizationManager.t("WORKBENCH_CRAFTABLE")
 			status.self_modulate = STAMINA
+			ready_now.append(i)
 		else:
-			# Count satisfied ingredient lines for one unit, not loose items.
-			var fulfilled := 0
-			var parts: Array = RECIPES[i]["components"]
-			for part: Array in parts:
-				if InventoryManager.count_of(StringName(part[0])) >= int(part[1]):
-					fulfilled += 1
-			status.text = "%d / %d" % [fulfilled, parts.size()]
-			status.self_modulate = ThemeProvider.COLOR_TEXT_DIM
+			var missing := PackedStringArray()
+			for part: Array in recipe.components:
+				var have := InventoryManager.count_of(StringName(part[0]))
+				var need := int(part[1])
+				if have < need:
+					var item := LocalizationManager.t("ITEM_" + String(part[0]).to_upper())
+					missing.append("%s  %d / %d  (−%d)" % [item, have, need, need - have])
+			status.text = "\n".join(missing) if not missing.is_empty() else LocalizationManager.t("LOCKED")
+			if missing.size() == 1:
+				status.self_modulate = EMBER
+				near.append(i)
+			else:
+				later.append(i)
+	var order := ready_now + near + later + locked
+	for pos in order.size():
+		var row := _recipe_btns[order[pos]]
+		if row.get_index() != pos:
+			row.get_parent().move_child(row, pos)
+	return order[0]
 
 func _build_salvage_panel(body: VBoxContainer) -> void:
 	_salvage_panel = _row(body)

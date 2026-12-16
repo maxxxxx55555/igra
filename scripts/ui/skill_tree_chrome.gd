@@ -16,7 +16,6 @@ extends Control
 const FRAME_NAME := "TacticalFrame"
 const RULE_NAME := "HeaderRule"
 const VIGNETTE_NAME := "EdgeVignette"
-const PATHS_NAME := "UnlockPaths"
 ## The shop uses this same dim street as its screen art; reusing it makes the
 ## skill tree read as the same game instead of a flat black wall. Project-owned
 ## Gemini art, documented in docs/ASSET_LICENSES.md.
@@ -39,7 +38,7 @@ func _build() -> void:
 		scrim.color = Color(ThemeProvider.COLOR_BG_DARK, 0.26)
 	var bg := root.get_node_or_null("Background") as ColorRect
 	if bg:
-		bg.color = Color(ThemeProvider.COLOR_BG_PANEL, 0.18)
+		bg.color = Color(ThemeProvider.COLOR_BG_PANEL, 0.42)
 	var art := root.get_node_or_null("Art") as TextureRect
 	if art and ResourceLoader.exists(BACKDROP):
 		# Same street art as the shop, dimmed further so the cards own the focus.
@@ -108,16 +107,9 @@ func _add_frame(root: Node) -> void:
 	root.move_child(rule, 4)
 
 func _add_paths(root: Node) -> void:
-	if root.get_node_or_null(PATHS_NAME):
+	var tabs := root.get_node_or_null("MarginContainer/VBoxContainer/TreeTabs") as TabContainer
+	if tabs == null:
 		return
-	var tab := root.get_node_or_null("MarginContainer/VBoxContainer/TreeTabs") as TabContainer
-	if tab == null:
-		return
-	var paths := Control.new()
-	paths.name = PATHS_NAME
-	paths.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	paths.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	paths.set_script(preload("res://scripts/ui/skill_paths.gd"))
-	root.add_child(paths)
-	root.move_child(paths, 5)
-	paths.call("attach", tab)
+	for tab in tabs.get_children():
+		if tab is SkillTreeTab:
+			preload("res://scripts/ui/skill_paths.gd").attach(tab.skill_grid)

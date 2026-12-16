@@ -69,10 +69,14 @@ func refresh() -> void:
 	# unlock and on SkillTreeUI's language_changed hook, so redo them here.
 	name_label.text = LocalizationManager.t(_skill_data.name)
 	desc_label.text = LocalizationManager.t(_skill_data.description)
+	if _skill_id == &"loot_luck":
+		desc_label.text = LocalizationManager.t("ENC_STAT_LOOT") + "  +1"
 	cost_label.text = LocalizationManager.tf("SKILL_COST_SP", [_skill_data.cost])
 	var level = SkillTreeManager.get_skill_level(_skill_id)
 	var max_level = _skill_data.max_level
 	var can_unlock = SkillTreeManager.can_unlock(_skill_id)
+	if level < max_level and (can_unlock or _skill_data.requires.is_empty()):
+		desc_label.text += "\n" + _preview(level)
 
 	disabled = not can_unlock
 	req_label.text = ""
@@ -105,13 +109,14 @@ func refresh() -> void:
 	level_label.add_theme_color_override("font_color", KIT.AMBER if can_unlock else KIT.TEXT)
 	cost_label.visible = level < max_level
 	cost_label.add_theme_color_override("font_color", KIT.TEXT)
-	for state: StringName in [&"normal", &"disabled", &"hover", &"pressed"]:
+	for state: StringName in [&"normal", &"disabled", &"hover", &"pressed", &"hover_pressed"]:
 		var fill := KIT.RAISED if owned or state == &"hover" else KIT.BG
 		var face := KIT.box(fill, ThemeProvider.COLOR_AMBER_DIM if owned else ThemeProvider.COLOR_BORDER, 1, 2)
 		if can_unlock:
 			face.border_width_left = 4
 			face.border_color = KIT.AMBER
 			face.bg_color = KIT.PANEL if state == &"normal" else KIT.RAISED
+		face.bg_color = Color(face.bg_color, 1.0)
 		add_theme_stylebox_override(state, face)
 
 func _on_pressed() -> void:
@@ -123,3 +128,56 @@ func _get_skill_data(skill_id: StringName) -> Dictionary:
 		if tree.skills.has(skill_id):
 			return tree.skills[skill_id]
 	return {}
+
+func _preview(level: int) -> String:
+	var step := float(_skill_data.effect_per_level)
+	var before := step * level
+	var player := get_tree().get_first_node_in_group("player")
+	var stats := player.get("stats") as PlayerStats if player != null else null
+	if stats == null:
+		stats = preload("res://data/balance/player_stats.tres")
+	match _skill_id:
+		&"max_health":
+			before = stats.max_hp
+		&"stamina_boost":
+			before = stats.stamina_max
+		&"battery_capacity":
+			before = float(player.get("battery_max")) if player != null else 100.0 * (1.0 + ProgressTracker.battery_bonus) + before
+		&"inventory_space":
+			before = InventoryManager.slots.size()
+			step = minf(step, InventoryManager.MAX_SAVED_SLOTS - before)
+		&"move_speed":
+			before = stats.walk_speed
+			step *= before
+		&"health_regen":
+			pass
+		&"loot_luck":
+			# DistrictLoot adds one common roll per level.
+			before = level
+			step = 1.0
+		_:
+			match _skill_id:
+				&"damage_boost_1", &"damage_boost_2":
+					var ranks := SkillTreeManager.get_skill_level(&"damage_boost_1") + SkillTreeManager.get_skill_level(&"damage_boost_2")
+					var mult := NewGamePlus.get_player_damage_multiplier()
+					before = (1.0 + step * ranks) * mult
+					step *= mult
+				&"xp_boost":
+					var mult := NewGamePlus.get_xp_multiplier()
+					before = (1.0 + before) * mult
+					step *= mult
+				&"silent_steps", &"cold_trail", &"low_profile":
+					before = 1.0 - before
+					step = -step
+				&"fire_rate", &"reload_speed":
+					# The skills reduce the interval between actions.
+					return _percent_delta(1.0 / (1.0 - before), 1.0 / (1.0 - before - step))
+				&"crit_chance":
+					pass
+				_:
+					before += 1.0
+			return _percent_delta(before, before + step)
+	return "%s → %s" % [String.num(before, 2), String.num(before + step, 2)]
+
+func _percent_delta(before: float, after: float) -> String:
+	return "%s%% → %s%%" % [String.num(before * 100.0, 1), String.num(after * 100.0, 1)]
