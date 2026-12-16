@@ -24,6 +24,7 @@ var _requested_ms := -1
 var _ad_run := ""
 var _ad_earned := false
 var _retry_at := 0
+var _settle_until := 0
 var _committing := false
 
 
@@ -74,6 +75,7 @@ func _exit_tree() -> void:
 	_ad_run = ""
 	_ad_earned = false
 	_retry_at = 0
+	_settle_until = 0
 	set_process(false)
 
 
@@ -196,7 +198,7 @@ func ad_slots() -> int:
 		return 0
 	var ledger := _ledger()
 	var now := _now(ledger)
-	return int(_config.get("max_ad_bonuses_per_12h", 0)) - _recent_ads(ledger, now).size() if now > 0 else 0
+	return maxi(0, int(_config.get("max_ad_bonuses_per_12h", 0)) - _recent_ads(ledger, now).size()) if now > 0 else 0
 
 
 func ad_in_progress() -> bool:
@@ -220,12 +222,17 @@ func is_privacy_options_required() -> bool:
 
 
 func open_privacy_options() -> void:
-	if not is_instance_valid(_bridge) or ad_in_progress() or not is_privacy_options_required():
+	if ad_in_progress():
+		return
+	if not privacy_options_available():
+		_ad_unavailable()
 		return
 	if _bridge_has(&"showPrivacyOptionsForm"):
 		_bridge.call("showPrivacyOptionsForm")
 	elif _bridge_has(&"showPrivacyOptions"):
 		_bridge.call("showPrivacyOptions")
+	else:
+		_ad_unavailable()
 
 
 ## Ad-free owners claim the same 12h supply drop directly, never through an ad prompt.
@@ -249,33 +256,43 @@ func _preloading() -> bool:
 
 
 func _ad_unavailable() -> void:
-	var text := "Ad unavailable. You can keep playing."
-	if String(LocalizationManager.current_lang) == "ru":
-		text = "Реклама недоступна. Можно продолжать игру."
-	EventBus.toast_requested.emit(text, "info")
+	if not _online():
+		EventBus.toast_requested.emit(LocalizationManager.t("MAP_AD_OFFLINE"), "info")
+	else:
+		EventBus.toast_requested.emit(LocalizationManager.t("MAP_AD_UNAVAILABLE"), "info")
 
 
 func watch_ad() -> bool:
-	if ad_in_progress() or _committing or not _available() or not SecurityVault.bonus_integrity_ok():
+	if ad_in_progress() or _committing:
 		return false
-	if not _bridge_has(&"requestReward") or not _bridge_has(&"takeEarnedReward"):
+	if not _available() or not SecurityVault.bonus_integrity_ok():
+		_ad_unavailable()
 		return false
-	var unit: Variant = _config.get("android_rewarded_unit_id", "")
-	if not unit is String or unit.strip_edges().is_empty():
+	var unit := String(_config.get("android_rewarded_unit_id", ""))
+	var use_test_unit: bool = OS.is_debug_build() and _config.test_mode
+	if not OS.is_debug_build() and _config.test_mode:
+		_ad_unavailable()
 		return false
-	var use_test_unit: bool = OS.is_debug_build() and _config.get("test_mode", false) == true
 	if not _online() or _preloading():
-		# Background loads have no receipt and cannot grant, show, or lock the map.
+		# A preload never owns a receipt or locks the claim button.
 		if not _preloading() and _bridge_has(&"requestPreload"):
 			_bridge.call("requestPreload", unit, use_test_unit)
 		_ad_unavailable()
 		return false
-	if ad_slots() <= 0:
+	if not _bridge_has(&"requestReward") or not _bridge_has(&"takeEarnedReward"):
+		_ad_unavailable()
 		return false
-	if CoinWallet.guarded_balance() > CoinWallet.MAX_COINS - ad_coins():
+	var ledger := _ledger()
+	var now := _now(ledger)
+	if now <= 0 or CoinWallet.guarded_balance() > CoinWallet.MAX_COINS - ad_coins():
+		EventBus.toast_requested.emit(LocalizationManager.t("MAP_REWARD_BLOCKED"), "info")
+		return false
+	if _recent_ads(ledger, now).size() >= int(_config.max_ad_bonuses_per_12h):
+		EventBus.toast_requested.emit(LocalizationManager.t("MAP_AD_LIMIT"), "info")
 		return false
 	_ad_token = _receipt()
 	if _ad_token.is_empty():
+		_ad_unavailable()
 		return false
 	_ad_run = SaveSystem.get_run_id()
 	_requested_ms = _ticks()
@@ -295,49 +312,62 @@ static func _watch_window(elapsed: int, debug_fixture: bool) -> bool:
 
 
 func _on_ad_completed(token: Variant, earned: Variant) -> void:
-	if not token is String or token != _ad_token or _ad_token.is_empty() or _ad_earned or _committing:
+	if not token is String or token != _ad_token or _ad_token.is_empty() or _ad_earned:
+		return
+	if _committing:
+		_on_ad_completed.call_deferred(token, earned)
 		return
 	var debug_fixture := OS.is_debug_build() and OS.get_name() != "Android"
-	if earned != true or not _watch_window(_ticks() - _requested_ms, debug_fixture) \
+	var ticks := _ticks()
+	if not earned is bool or not earned or not _watch_window(ticks - _requested_ms, debug_fixture) \
 			or not _bridge_has(&"takeEarnedReward") or _bridge.call("takeEarnedReward", token) != true:
 		_clear_ad()
 		if _preloading() or not _online():
 			_ad_unavailable()
+		else:
+			# The bridge uses the same negative result for consent failure and dismissal.
+			EventBus.toast_requested.emit(LocalizationManager.t("MAP_AD_INCOMPLETE"), "info")
 		return
 	_ad_earned = true
+	_settle_until = ticks + SETTLEMENT_GRACE_MS
 	_process(0.0)
 
 
 func _process(_delta: float) -> void:
 	if _committing or not ad_in_progress():
 		return
-	var elapsed := _ticks() - _requested_ms
-	if elapsed < 0 or elapsed > MAX_SESSION_MS + (SETTLEMENT_GRACE_MS if _ad_earned else 0):
-		cancel_unshown_ad()
+	var ticks := _ticks()
+	var expired := ticks < _requested_ms or ticks > (_settle_until if _ad_earned else _requested_ms + MAX_SESSION_MS)
+	if expired or SecurityVault.save_rejected or _ad_run != SaveSystem.get_run_id() or (not _ad_earned and not is_instance_valid(_bridge)):
+		# Invalidate before cancellation, which may synchronously deliver a callback.
+		var cancelled := _ad_token
+		var earned := _ad_earned
 		_clear_ad()
+		if not earned and _bridge_has(&"cancelUnshown"):
+			_bridge.call("cancelUnshown", cancelled)
+		EventBus.toast_requested.emit(LocalizationManager.t("MAP_REWARD_BLOCKED"), "info")
 		return
-	if not _ad_earned and not is_instance_valid(_bridge):
-		_clear_ad()
-		return
-	if not _ad_earned or Time.get_ticks_msec() < _retry_at:
-		return
-	if SecurityVault.save_rejected or _ad_run != SaveSystem.get_run_id():
-		_clear_ad()
+	if not _ad_earned or ticks < _retry_at:
 		return
 	var ledger := _ledger()
 	var now := _now(ledger)
 	if _available() and now > 0:
 		var recent := _recent_ads(ledger, now)
-		if recent.size() < int(_config.get("max_ad_bonuses_per_12h", 0)):
-			recent.append(now)
-			ledger.ad_claim_times = recent
-			if _commit(ledger, now, ad_coins(), _ad_token):
-				EventBus.toast_requested.emit(LocalizationManager.tf("MAP_BONUS_CREDITED", [ad_coins()]), "success")
-				_clear_ad()
-				return
-	# Retry a failed disk write using the same receipt and without replaying the ad.
-	_retry_at = Time.get_ticks_msec() + 1000
-	set_process(true)
+		if recent.size() >= int(_config.max_ad_bonuses_per_12h):
+			_clear_ad()
+			EventBus.toast_requested.emit(LocalizationManager.t("MAP_AD_LIMIT"), "info")
+			return
+		recent.append(now)
+		ledger.ad_claim_times = recent
+		if _commit(ledger, now, ad_coins(), _ad_token):
+			_clear_ad()
+			EventBus.toast_requested.emit(LocalizationManager.tf("MAP_BONUS_CREDITED", [ad_coins()]), "success")
+			return
+	# Bound disk retries to the settlement window, independent of watch duration.
+	var first_retry := _retry_at == 0
+	_retry_at = ticks + 1000
+	if first_retry:
+		EventBus.toast_requested.emit(LocalizationManager.t("MAP_AD_SAVING"), "info")
 
 
 func _clear_ad() -> void:
@@ -346,6 +376,7 @@ func _clear_ad() -> void:
 	_ad_run = ""
 	_ad_earned = false
 	_retry_at = 0
+	_settle_until = 0
 	set_process(false)
 	changed.emit()
 

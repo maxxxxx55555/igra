@@ -275,8 +275,8 @@ func _build_inspector() -> void:
 
 func _build_footer() -> void:
 	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(44, 584, 1192, 88))
-	for x in [440, 708, 1034]:
-		_put(_bar(ThemeProvider.COLOR_BORDER), Rect2(x, 600, 1, 56))
+	for x in [448, 828]:
+		_put(_bar(ThemeProvider.COLOR_BORDER), Rect2(x, 596, 1, 64))
 	_quick_title = _put(KIT.label("", 14, KIT.TEXT_DIM, true), Rect2(56, 588, 240, 20)) as Label
 	var strip := _put(HBoxContainer.new(), Rect2(56, 610, 376, 56)) as HBoxContainer
 	strip.add_theme_constant_override("separation", GAP)
@@ -299,11 +299,11 @@ func _build_footer() -> void:
 		target.add_child(icon_box)
 		strip.add_child(target)
 		_quick_targets.append(target)
-	# Three full-height columns leave 16 px between the strip, copy and hints.
-	_quick_hint = _put(KIT.label("", 16, HINT_INK), Rect2(448, 592, 252, 72)) as Label
-	_vitals = _put(KIT.label("", 14, KIT.TEXT), Rect2(716, 592, 310, 72)) as Label
-	_hints = _put(KIT.label("", 16, HINT_INK), Rect2(1042, 592, 182, 72)) as Label
-	_hints.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# Stack both input hints together, leaving the vitals a separate column.
+	_quick_hint = _put(KIT.label("", 16, HINT_INK), Rect2(466, 590, 344, 40)) as Label
+	_vitals = _put(KIT.label("", 14, KIT.TEXT), Rect2(846, 590, 374, 76)) as Label
+	_hints = _put(KIT.label("", 14, KIT.TEXT_DIM), Rect2(466, 632, 344, 34)) as Label
+	_vitals.add_theme_constant_override("line_spacing", 2)
 	for column: Label in [_quick_hint, _vitals, _hints]:
 		column.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		column.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -394,6 +394,7 @@ func _refresh() -> void:
 	if _used_slots() == 0:
 		_quick_hint.text = LocalizationManager.t("INV_FIND_SUPPLIES")
 		_hints.text = ""
+	_quick_hint.size.y = 76.0 if _hints.text.is_empty() else 40.0
 	_sort_label.text = LocalizationManager.t("INV_SORT_LABEL") + " "
 	for i in SORT_MODES.size():
 		_sort_buttons[i].text = LocalizationManager.t(String(SORT_KEYS[SORT_MODES[i]]))

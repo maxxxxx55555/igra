@@ -1,21 +1,5 @@
 extends CanvasLayer
-## P0 (CONTENT UX wave): EventBus.toast_requested is emitted from 10+ call
-## sites (puzzle_system.gd, power_switch.gd, finale_director.gd, ftue_*.gd,
-## daily_events_ui.gd) but had zero listeners anywhere in the project —
-## every "+5 coins", "District restored!", "Boss appears" notification was
-## silently dropped. Emitter call sites are unchanged; message text is
-## exactly what they already send.
-##
-## This file already existed (committed, unused - never instantiated
-## anywhere, never connected to the signal, own show_toast() API nobody
-## called) with a different design: top-right, one-at-a-time via a Timer
-## queue, text-glyph icons, and a type vocabulary (achievement/quest/
-## warning/finding) that doesn't match what's actually emitted (finding/
-## achievement/objective/danger - "warning"/"quest" never fire). This wave
-## asks for top-left, up to 3 simultaneous, real icons_v2 art - a different
-## shape, not a tweak - so replaced rather than patched. Prior version is
-## in git history (commit bddbded) if any of it is wanted later.
-##
+## A single bounded queue feeds the HUD and its scrollable history.
 ## GDD V.1 3.5/3.14: every toast now carries a run-clock stamp in the GDD's
 ## own "[12.42]" shape (minutes.seconds off GameManager.play_time), and this
 ## manager keeps a rolling history the player can read back - a toast fades
@@ -34,12 +18,11 @@ const _MONO_FONT_PATH: String = "res://assets/fonts/ShareTechMono-Regular.ttf"
 var _mono_font: Font = null
 var _mono_font_loaded: bool = false
 
-## type -> icons_v2/event_*_48.png. Only "danger" and "objective" have a
-## real semantic match (siren = alarm, breaker = power event); "finding"
-## and "achievement" (the other two types actually emitted) render
-## text-only by design, not by a missing-file accident - ResourceLoader.
-## exists() is still checked so a renamed/missing file degrades the same way.
+const _MILESTONES := ["achievement", "quest", "objective", "district"]
 const _TYPE_ICON: Dictionary = {
+	"achievement": "res://assets/textures/icons_v2/ach_medal_v2_01_96.png",
+	"quest": "res://assets/textures/icons_v2/stat_document_64.png",
+	"district": "res://assets/textures/icons_v2/stat_district_64.png",
 	"danger": "res://assets/textures/icons_v2/event_siren_48.png",
 	"objective": "res://assets/textures/icons_v2/event_breaker_48.png",
 }
@@ -71,6 +54,7 @@ var _history: Array[Dictionary] = []
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 90
+	add_child(preload("res://scenes/ui/district_banner.tscn").instantiate())
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -89,6 +73,8 @@ func _ready() -> void:
 	_layout_root()
 	_subscribe(get_viewport().size_changed, _layout_root)
 	_subscribe(EventBus.toast_requested, _on_toast_requested)
+	_subscribe(EventBus.achievement_unlocked, _on_achievement)
+	_subscribe(EventBus.quest_completed, _on_quest)
 	# Pickup, quest and level-up notices (inventory_notice) go to the HUD's notice line; the log keeps them with a stamp.
 	_subscribe(EventBus.inventory_notice, func(text: String) -> void: _record(text, "finding"))
 	_subscribe(EventBus.hud_visibility_changed, _on_hud_visibility)
@@ -170,6 +156,18 @@ func _cap_log_height() -> void:
 	var avail := maxf(96.0, joy_top - top)
 	_log_panel.custom_minimum_size = Vector2(360, minf(220.0, avail))
 	_log_scroll.custom_minimum_size = Vector2(340, maxf(40.0, minf(180.0, avail - 40.0)))
+
+func _on_achievement(id: StringName) -> void:
+	var entry: Dictionary = AchievementManager.ACHIEVEMENTS.get(id, {})
+	if not entry.is_empty():
+		_on_toast_requested(LocalizationManager.tf("TOAST_UNLOCKED", [I18nSync.t(entry.name)]), "achievement")
+
+
+func _on_quest(id: StringName) -> void:
+	var quest := QuestManager.get_quest(String(id))
+	if not quest.is_empty():
+		_on_toast_requested(LocalizationManager.tf("TOAST_QUEST_DONE", [QuestManager.get_title(quest)]), "quest")
+
 
 func _on_toast_requested(text: String, type: String) -> void:
 	if text.strip_edges().is_empty():
@@ -293,7 +291,15 @@ func _panel_style(kind: String = "") -> StyleBoxFlat:
 	panel.bg_color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 	panel.set_corner_radius_all(10)
 	panel.border_color = ThemeProvider.COLOR_SODIUM
-	if kind == "danger":
+	if kind in _MILESTONES:
+		panel.bg_color = Color(ThemeProvider.COLOR_BG_DARK, 0.98)
+		panel.set_corner_radius_all(24)
+		panel.set_border_width_all(1)
+		panel.content_margin_left = 16
+		panel.content_margin_right = 16
+		panel.content_margin_top = 6
+		panel.content_margin_bottom = 6
+	elif kind == "danger":
 		panel.border_color = ThemeProvider.COLOR_DANGER_TEXT
 	elif kind == "finding":
 		panel.border_color = ThemeProvider.COLOR_CAPTION_WHITE
@@ -382,13 +388,17 @@ func _show(data: Dictionary) -> void:
 	hb.add_theme_constant_override("separation", 8)
 	row.add_child(hb)
 
-	hb.add_child(_make_stamp_label(String(data.get("stamp", _stamp()))))
+	var milestone: bool = data["type"] in _MILESTONES
+	var stamp := _make_stamp_label(String(data.get("stamp", _stamp())))
+	if milestone:
+		stamp.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+	hb.add_child(stamp)
 
 	var icon_path: String = _TYPE_ICON.get(String(data["type"]), "")
 	if icon_path != "" and ResourceLoader.exists(icon_path):
 		var icon := TextureRect.new()
 		icon.texture = load(icon_path)
-		icon.custom_minimum_size = Vector2(20, 20)
+		icon.custom_minimum_size = Vector2(28, 28) if milestone else Vector2(20, 20)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		hb.add_child(icon)
@@ -396,6 +406,9 @@ func _show(data: Dictionary) -> void:
 	var lbl := Label.new()
 	lbl.text = String(data["text"])
 	lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
+	if milestone:
+		lbl.add_theme_font_size_override("font_size", 16)
+		lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.max_lines_visible = 1 if _compact else 2
 	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
