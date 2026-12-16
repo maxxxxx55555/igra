@@ -17,7 +17,7 @@ const _ORGANIC_NORMAL := "res://assets/textures/pbr/organic_wet_normal.webp"
 const _ORGANIC_ROUGH := "res://assets/textures/pbr/organic_wet_rough.webp"
 
 static var _skins: Array[NoiseTexture2D] = []
-static var _eye_mesh: SphereMesh = null
+static var _eye_mesh: CapsuleMesh = null
 static var _eye_mat: StandardMaterial3D = null
 
 
@@ -44,11 +44,11 @@ static func _skin(index: int) -> NoiseTexture2D:
 	return _skins[index]
 
 
-static func _get_eye_mesh() -> SphereMesh:
+static func _get_eye_mesh() -> CapsuleMesh:
 	if _eye_mesh == null:
-		_eye_mesh = SphereMesh.new()
+		_eye_mesh = CapsuleMesh.new()
 		_eye_mesh.radius = 0.028
-		_eye_mesh.height = 0.052
+		_eye_mesh.height = 0.056
 		_eye_mesh.radial_segments = 8
 		_eye_mesh.rings = 4
 	return _eye_mesh
@@ -60,7 +60,7 @@ static func _get_eye_mat() -> StandardMaterial3D:
 		_eye_mat.albedo_color = Color(0.88, 0.72, 0.38)
 		_eye_mat.emission_enabled = true
 		_eye_mat.emission = Color(0.83, 0.64, 0.28)
-		_eye_mat.emission_energy_multiplier = 2.6
+		_eye_mat.emission_energy_multiplier = 0.12
 		_eye_mat.roughness = 0.78
 	return _eye_mat
 
@@ -76,6 +76,7 @@ static var _meshes: Dictionary = {}
 var _species: StringName
 var _shielding := 0.0
 var _trace: MeshInstance3D
+var _aim_point := Vector3.INF
 var _trace_target: Node3D
 var _trace_elapsed := 0.0
 var _trace_start_ms := 0
@@ -93,6 +94,8 @@ var _mat: StandardMaterial3D
 var _root: Node3D
 var _torso: Node3D
 var _head: MeshInstance3D
+var _eyes: MultiMeshInstance3D
+var _slump := 0.0
 var _legs: Array[Node3D] = []
 var _arms: Array[Node3D] = []
 var _feet_y: float = -0.9
@@ -277,6 +280,8 @@ func _attach_eyes(head_mi: MeshInstance3D, head_spec: Array, form: Dictionary) -
 		offsets.append(Vector3(-r * 0.34, y_eye, z_front))
 		offsets.append(Vector3(r * 0.34, y_eye, z_front))
 	var eyes := _batch(head_mi, "EyeGlints", _get_eye_mesh(), _get_eye_mat(), offsets.size())
+	_eyes = head_mi.get_node("EyeGlints") as MultiMeshInstance3D
+	_eyes.hide()
 	for idx in offsets.size():
 		eyes.set_instance_transform(idx, Transform3D(Basis.IDENTITY, offsets[idx]))
 
@@ -356,6 +361,8 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 		else:
 			_aim(delta)
 	if dead:
+		if _eyes != null:
+			_eyes.hide()
 		_lie_down(delta)
 		return
 	_clock += delta
@@ -370,13 +377,32 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 	_moving = move_toward(_moving, smoothstep(0.12, 0.6, speed), 6.0 * delta)
 	var gait_step: float = speed / maxf(0.25, float(_g["s"])) * TAU
 	_gait_phase = fposmod(_gait_phase + delta * gait_step * _moving, TAU)
-	var bob: float = sin(_gait_phase * 2.0) * float(_g["bob"]) * _moving
+	# Warp each stride without changing its distance or skipping footfalls.
+	var beat := sin(_gait_phase * 2.0)
+	var step := _gait_phase + beat * float(_g["hold"]) * 0.65
+	step += sin(_gait_phase) * float(_g["jit"])
+	var bob: float = sin(step * 2.0) * float(_g["bob"]) * _moving
 	var breath: float = sin(_clock * 1.9 + _seed * TAU) * 0.014 * (1.0 - _moving * 0.5)
 	_torso.position.y = _hip_y + bob + breath
 	_torso.rotation.x = float(_g["pitch"]) * (0.4 + 0.6 * _moving) + strike.x * 0.35 + _flinch(delta)
 	_torso.position.x = _flinch_dir.x * _flinch_push
 	_torso.position.z = _flinch_dir.z * _flinch_push
 	_torso.rotation.z = float(_g["list"]) + sin(_gait_phase) * float(_g["roll"]) * _moving
+	var host := get_parent() as BaseMonster
+	if _eyes != null:
+		# BaseMonster already supplies the separate in-beam reflection.
+		var camera := get_viewport().get_camera_3d()
+		var facing := false
+		if camera != null and host != null and not host._seen_in_beam and _torso.visible:
+			facing = -_head.global_basis.z.dot(_head.global_position.direction_to(camera.global_position)) > 0.72
+		_eyes.visible = facing
+	var recovering := host != null and (host._stagger_left > 0.0 or host.ai_state == BaseMonster.State.STUN)
+	_slump = move_toward(_slump, 1.0 if recovering else 0.0, 5.0 * delta)
+	_torso.position.y -= _hip_y * 0.16 * _slump
+	_torso.rotation.x -= 0.32 * _slump
+	if host != null and host.ai_state in BaseMonster.COMBAT_STATES and is_instance_valid(host.player_ref) and host.player_ref.is_inside_tree():
+		heading = host.player_ref.global_position - host.global_position
+	heading = _root.global_basis.inverse() * heading
 	var head_target: float = clampf(atan2(-heading.x, -heading.z), -HEAD_CLAMP, HEAD_CLAMP) if heading.is_finite() and Vector2(heading.x, heading.z).length_squared() > 0.01 else 0.0
 	_head_yaw = move_toward(_head_yaw, head_target, delta * HEAD_RATE)
 	if _head != null:
@@ -386,12 +412,42 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 	# window stay put, including during a longer blind-side warning.
 	var coil := clampf(-strike.x / 0.55, 0.0, 1.0)
 	var brace := 0.0
+	var sway := sin(step) * _moving
+	_head.rotation.z = -0.24 * _head_yaw
+	_torso.rotation.z -= _flinch_dir.x * _flinch_k * 0.38
+	_torso.position.z += 0.09 * coil * coil
+	_torso.rotation.y = 0.0
 	match _species:
 		&"hound", &"crawler":
 			coil = coil * coil if _species == &"hound" else smoothstep(0.0, 1.0, coil)
 			_torso.position.y -= _hip_y * coil * (0.38 if _species == &"hound" else 0.42)
 			_torso.position.z += coil * 0.13
 			_torso.rotation.x += coil * 0.17
+		&"hunter":
+			_torso.rotation.x -= 0.27 + 0.16 * _moving
+			_torso.position.y -= 0.17 * coil
+			_torso.rotation.y = 0.16 * sway
+			_head.rotation.x += 0.18 + 0.24 * coil
+		&"shadow":
+			_torso.rotation.z += 0.18 * sin(_clock * 2.3 + _seed) - 0.35 * coil
+			_head.rotation.z -= 0.32
+			brace = 0.36 + 0.23 * sway
+		&"watcher":
+			_head.rotation.z += 0.38 * (1.0 - coil)
+			_head.rotation.x += 0.42 * coil
+			_torso.position.y += 0.09 * coil
+			brace = 2.6 * coil
+		&"sharpshooter":
+			_torso.rotation.y = -0.32
+			_head.rotation.y += 0.32
+			_head.rotation.z += 0.28 * coil
+			_torso.position.y -= 0.12 * coil
+		&"boss":
+			_torso.rotation.y = 0.22 * sway - 0.42 * coil
+			_torso.position.y += 0.16 * coil
+			brace = 0.3 + 3.3 * coil + 1.45 * _shielding
+			_torso.rotation.x -= 0.48 * _shielding
+			_torso.position.y -= 0.22 * _shielding
 		&"rotter":
 			_torso.rotation.y = 0.48 * _shielding
 			_torso.rotation.z += 0.14 * _shielding + sin(_gait_phase) * 0.08 * _moving
@@ -400,27 +456,39 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 		&"burner":
 			_head.rotation.y -= 0.62 * _flinch_k
 			_torso.rotation.z -= 0.26 * _flinch_k
-			brace = 1.28 * _flinch_k
+			_torso.rotation.x -= 0.24 + 0.12 * sway
+			_head.rotation.x += 0.5 * coil
+			brace = 1.28 * _flinch_k + 1.9 * coil
 		&"brute", &"destroyer":
 			# Plates catch the blow sideways, then settle under their own weight.
 			var twist := 0.34 if _species == &"brute" else -0.48
-			_torso.rotation.y = twist * _flinch_k
+			_torso.rotation.y = twist * (_flinch_k - coil)
 			_torso.position.y -= 0.12 * _flinch_k
 			_torso.rotation.z += twist * 0.5 * _flinch_k
 			brace = 0.78 * _flinch_k
+			if _species == &"brute":
+				_torso.rotation.x -= 0.22
+				brace += 3.6 * coil
+			else:
+				_torso.rotation.z += 0.11 * sway
+				brace += 1.6 * coil
 	var kl: float = float(_g["kl"])
 	var ka: float = float(_g["ka"])
 	var asym: float = float(_g["asym"])
 	var rest: float = float(_g["rest"])
 	for i in _legs.size():
-		var ph: float = _gait_phase + (PI if (i % 2 == 1) else 0.0) + (PI * 0.5 if i >= 2 else 0.0)
+		var ph: float = step + (PI if (i % 2 == 1) else 0.0) + (PI * 0.5 if i >= 2 else 0.0)
 		var sw: float = sin(ph) * kl * 0.42 * _moving * (asym if (i % 2 == 1) else 1.0)
 		if _species == &"hound" or _species == &"crawler":
 			sw += coil * (0.68 if i < 2 else -0.68)
 		_pose_limb(_legs[i], _leg_batch, i, sw, _leg_len)
 	for i in _arms.size():
-		var ph: float = _gait_phase + (0.0 if (i % 2 == 1) else PI)
+		var ph: float = step + (0.0 if (i % 2 == 1) else PI)
 		var sw: float = rest + sin(ph) * ka * 0.45 * _moving + strike.y
+		if _species == &"sharpshooter":
+			sw = (1.22 if i == 0 else 0.85) + 0.3 * coil
+		elif _species == &"destroyer" and i == 1:
+			sw += 1.1 * coil
 		if i == 0 or _species != &"rotter":
 			sw += brace
 		_pose_limb(_arms[i], _arm_batch, i, sw, float(_look["arms"][2]))
@@ -447,7 +515,8 @@ func flinch(from: Vector3 = Vector3.ZERO) -> void:
 	if not is_instance_valid(_root) or not _root.is_inside_tree() or not from.is_finite():
 		return
 	_flinch_t = 0.0
-	var away: Vector3 = _root.global_position - from if _root != null else Vector3.BACK
+	var away := _root.global_position - from
+	away.y = 0.0
 	_flinch_dir = (_root.global_transform.basis.inverse() * away).normalized() if (_root != null and from != Vector3.ZERO and away.length_squared() > 0.0001) else Vector3.BACK
 
 
@@ -466,7 +535,7 @@ func _flinch(delta: float) -> float:
 		_flinch_t = -1.0
 		_flinch_k = 0.0
 		_flinch_push = 0.0
-	return -_flinch_k * 0.35
+	return _flinch_k * _flinch_dir.z * 0.44
 
 
 func _attack(delta: float) -> Vector2:
@@ -478,6 +547,7 @@ func _attack(delta: float) -> Vector2:
 		# The arm goes BACK while the cue is up (a negative pitch) and swings forward at
 		# the hit: the signs were the other way round, so the telegraph reached forward and
 		# the strike pulled the arm back, and the pose peaked at the start of the swing.
+		k = 1.0 - (1.0 - k) * (1.0 - k)
 		return Vector2(-0.55 * k, -1.35 * k)
 	if _atk < _windup + STRIKE:
 		var k: float = (_atk - _windup) / STRIKE
@@ -498,8 +568,17 @@ func _lie_down(delta: float) -> void:
 	_fall_t = minf(_fall_t + delta, COLLAPSE_SEC)
 	var k: float = _fall_t / COLLAPSE_SEC
 	var ease_k: float = k * k * (3.0 - 2.0 * k)
+	var buckle := sin(PI * ease_k)
+	# Fold the knees first, then let the shoulders hit and settle.
+	for i in _legs.size():
+		_pose_limb(_legs[i], _leg_batch, i, -_fall_dir * buckle * 0.82, _leg_len)
+	for i in _arms.size():
+		var reach := (0.55 if i % 2 == 0 else 0.85) * buckle
+		_pose_limb(_arms[i], _arm_batch, i, _fall_dir * reach, float(_look["arms"][2]))
+	_root.rotation.z = -0.24 * buckle * _flinch_dir.x
+	_head.rotation.x = -0.52 * buckle
 	_root.rotation.x = _fall_dir * (PI * 0.48) * ease_k
-	_root.position.y = lerpf(_feet_y, _feet_y + 0.18, ease_k)
+	_root.position.y = lerpf(_feet_y, _feet_y + 0.18, ease_k) - 0.12 * buckle
 	if _mat.emission_enabled:
 		_mat.emission_energy_multiplier = 0.18 * (1.0 - k)
 
@@ -580,6 +659,7 @@ func open_trace(target: Node3D, duration: float) -> void:
 	mat.albedo_color = Color("#b37043") if reduced else Color("#ffae4d")
 	if not ember:
 		mat.albedo_color = Color("#b54932") if reduced else Color("#f54b30")
+	_aim_point = target.global_position
 	_trace_target = target
 	_trace_elapsed = 0.0
 	_trace_start_ms = Time.get_ticks_msec()
@@ -587,6 +667,9 @@ func open_trace(target: Node3D, duration: float) -> void:
 	_trace.show()
 	_aim(0.0)
 
+
+func on_mark(target: Node3D, radius: float) -> bool:
+	return is_instance_valid(target) and target == _trace_target and target.is_inside_tree() and target.global_position.distance_squared_to(_aim_point) <= radius * radius
 
 func close_trace() -> void:
 	_trace_target = null
@@ -597,11 +680,15 @@ func close_trace() -> void:
 func _aim(delta: float) -> void:
 	_trace_elapsed += delta
 	var shown := minf(_trace_elapsed, (Time.get_ticks_msec() - _trace_start_ms) * 0.001)
-	if shown >= _trace_period or not is_instance_valid(_trace_target) or not _trace_target.is_inside_tree() or _trace_target.is_queued_for_deletion():
+	if not is_instance_valid(_trace_target) or not _trace_target.is_inside_tree() or _trace_target.is_queued_for_deletion():
 		close_trace()
 		return
 	var start := _head.global_position
-	var end := _trace_target.global_position + Vector3.UP * 0.15
+	# Freeze the endpoint before impact so a lateral dodge beats the tell.
+	if shown < _trace_period * 0.42 and _species == &"sharpshooter":
+		_aim_point = _trace_target.global_position
+	shown = minf(shown, _trace_period)
+	var end := _aim_point + Vector3.UP * 0.15
 	_trace_ray.from = start
 	_trace_ray.to = end
 	var hit := _root.get_world_3d().direct_space_state.intersect_ray(_trace_ray)

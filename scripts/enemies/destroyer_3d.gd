@@ -49,21 +49,30 @@ func _state_attack(delta: float) -> void:
 		_change_state(State.CHASE)
 		return
 	if attack_timer <= 0.0:
+		_look_at_smooth(player_ref.global_position - global_position)
+		play_cue(&"chase", 0.6)
 		_telegraph.warn(_perform_combo_attack)
 		attack_timer = attack_cooldown
 
 func _perform_combo_attack() -> void:
 	if _rig.hold_strike(_telegraph, _perform_combo_attack):
 		return
-	if not _can_strike() or global_position.distance_to(player_ref.global_position) > attack_range + 0.5:
+	if not _can_strike() or global_position.distance_to(player_ref.global_position) > attack_range:
+		_combo_step = 0
+		_stagger_left = maxf(_stagger_left, 0.95)
 		return
 	_combo_step = mini(_combo_step + 1, 3)
-	_combo_timer = 2.0
+	_combo_timer = attack_cooldown + 0.5
 	_rig.tremor(3.5 + 0.5 * _combo_step, 0.25 + 0.11 * _combo_step)
 	var dmg: float = attack_damage * (0.7 + float(_combo_step) * 0.3)
 	player_ref.take_damage(dmg, global_position)
 	_inflict_statuses(player_ref)
 	EventBus.enemy_attack.emit(dmg)
+	if _combo_step == 3:
+		attack_timer = maxf(attack_timer, 2.2)
+		_stagger_left = 1.35
+	else:
+		_stagger_left = 0.38
 
 func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BULLET) -> void:
 	super.take_damage(amount, _src_pos, type)

@@ -23,6 +23,9 @@ var _hazards: Array[Area3D] = []
 var _landing_ray := PhysicsRayQueryParameters3D.new()
 var _encounter_ended: bool = false
 var _music_started: bool = false
+var _exposure := 0.0
+var _exposed_left := 0.0
+var _exposure_cooldown := 0.0
 var _phase_rest := 0.0
 var _occluded_for := 0.0
 var _cover_scan := 0.0
@@ -41,6 +44,7 @@ func _ready() -> void:
 	vision_range = 20.0
 	vision_angle = 360.0
 	add_to_group("boss")
+	_telegraph.set("cue_range", 24.0)
 	EventBus.player_died.connect(_clear_hazards)
 	EventBus.game_state_changed.connect(_on_game_state)
 	# A fresh run clears the leftovers of the last one but the fight is on again:
@@ -51,6 +55,7 @@ func _on_game_state(state: int) -> void:
 	# A revive keeps this boss and phase, never a queued hit from before death.
 	if state == GameManager.GameState.DEAD or state == GameManager.GameState.WIN:
 		_clear_hazards()
+		_reset_exposure()
 		velocity = Vector3.ZERO
 		attack_timer = maxf(attack_timer, 1.0)
 		_phase_rest = PHASE_BREATH
@@ -95,6 +100,9 @@ func _tick_ai(delta: float) -> void:
 		_phase_rest = maxf(0.0, _phase_rest - delta)
 		_look_at_smooth(player_ref.global_position - global_position)
 		return
+	_look_at_smooth(player_ref.global_position - global_position)
+	if _tick_exposure(delta):
+		return
 	match phase:
 		Phase.P1:
 			_tick_p1(delta)
@@ -103,17 +111,47 @@ func _tick_ai(delta: float) -> void:
 		Phase.P3:
 			_tick_p3(delta)
 
+func _reset_exposure() -> void:
+	if _rig != null:
+		_rig.shield_eyes(false, 0.4)
+	_exposure = 0.0
+	_exposed_left = 0.0
+	_exposure_cooldown = 0.0
+
+func _tick_exposure(delta: float) -> bool:
+	_exposure_cooldown = maxf(0.0, _exposure_cooldown - delta)
+	if _exposed_left > 0.0:
+		_exposed_left = maxf(0.0, _exposed_left - delta)
+		_rig.shield_eyes(_exposed_left > 0.3, delta * 1.5)
+		return true
+	if _exposure_cooldown > 0.0:
+		return false
+	_exposure = maxf(0.0, _exposure + (delta if _is_in_light() else -2.0 * delta))
+	if _exposure < 1.8:
+		return false
+	_exposure = 0.0
+	_exposure_cooldown = 6.0
+	_exposed_left = 1.15
+	_rig.shield_eyes(true, 0.2)
+	visible = true
+	_telegraph.cancel_flash()
+	_rig.flinch(player_ref.global_position)
+	AtmosphereAudioRig.play_boss_telegraph(global_position)
+	return true
+
 func _tick_p1(delta: float) -> void:
 	if ai_state == State.STUN:
 		return  # P2/P3 already stop here; P1 didn't, so the GDD's own
 		# documented weakness (§6.2 "стробоскоп") never punished P1 at all —
 		# the strobe stunned the model but the ranged spam kept firing anyway.
+	_teleport_timer -= delta
 	if attack_timer > 0.0:
 		return
-	_teleport_timer -= delta
 	if _teleport_timer <= 0.0:
 		_teleport_timer = TELEPORT_INTERVAL
 		_teleport_near_player()
+		attack_timer = 0.55
+		return
 	if player_ref and is_instance_valid(player_ref):
 		# GAME_AUDIT P1: fired instantly with zero visual/audio cue, often on
 		# the same tick as a teleport-in - reuse the same MonsterTelegraph
@@ -130,7 +168,7 @@ func _tick_p2(delta: float) -> void:
 	if ai_state == State.STUN:
 		return
 	if not _is_in_light():
-		visible = false
+		visible = attack_timer > 0.25
 		_change_state(State.CHASE)
 		if player_ref and is_instance_valid(player_ref):
 			set_nav_target(player_ref.global_position)
@@ -138,6 +176,7 @@ func _tick_p2(delta: float) -> void:
 			if attack_timer <= 0.0 and global_position.distance_to(player_ref.global_position) <= attack_range:
 				attack_timer = attack_cooldown * 0.5
 				_telegraph.warn(_perform_melee)
+				visible = true
 	else:
 		visible = true
 		_change_state(State.ATTACK)
@@ -151,7 +190,8 @@ func _tick_p3(delta: float) -> void:
 		return
 	_beam_timer += delta
 	# A falling column and a close swing never start on top of one another.
-	if _beam_timer >= BEAM_INTERVAL and attack_timer <= 0.0:
+	var interval := lerpf(2.6, BEAM_INTERVAL, clampf(hp / (0.3 * max_hp), 0.0, 1.0))
+	if _beam_timer >= interval and attack_timer <= 0.0:
 		_beam_timer = 0.0
 		_spawn_falling_beam()
 		attack_timer = 1.15
@@ -222,6 +262,9 @@ func _teleport_near_player() -> void:
 	if target == Vector3.INF:
 		return
 	global_position = target
+	reset_physics_interpolation()
+	_telegraph.cancel_flash()
+	attack_timer = maxf(attack_timer, 0.55)
 	velocity = Vector3.ZERO
 	AudioManager.play_sound_3d(_HIT_SFX, global_position, -6.0)
 
@@ -278,7 +321,7 @@ func _spawn_falling_beam() -> void:
 		return
 	if not is_instance_valid(player_ref) or not player_ref.is_inside_tree() or player_ref.is_queued_for_deletion():
 		return
-	_telegraph.cue()
+	_telegraph.cue(0.8)
 	var beam := FallingBeam.new(BEAM_DAMAGE)
 	beam.add_to_group("boss_hazard")
 	_hazards.append(beam)
@@ -287,7 +330,7 @@ func _spawn_falling_beam() -> void:
 	scene.add_child(beam)
 	# Spawn above the warning ring, not at chest height for one frame.
 	var center := player_ref.global_position
-	beam.global_position = Vector3(center.x + randf_range(-2.0, 2.0), beam._fall_y, center.z + randf_range(-2.0, 2.0))
+	beam.global_position = Vector3(center.x, beam._fall_y, center.z)
 	var ring := MeshInstance3D.new()
 	var disc := CylinderMesh.new()
 	disc.top_radius = 1.0
@@ -297,7 +340,7 @@ func _spawn_falling_beam() -> void:
 	glow.albedo_color = Color("#b4452f")
 	glow.emission_enabled = true
 	glow.emission = glow.albedo_color
-	glow.emission_energy_multiplier = 1.5
+	glow.emission_energy_multiplier = 0.55 if SettingsManager.get_setting("reduce_flash", false) else 1.5
 	disc.material = glow
 	ring.mesh = disc
 	scene.add_child(ring)
@@ -326,6 +369,9 @@ func _phase_break(next: Phase) -> void:
 	# A single clean downbeat: no P1 projectiles in the blackout, no P2
 	# minions obscuring the falling-beam markers. Leave the player a breath.
 	_clear_hazards()
+	_reset_exposure()
+	velocity = Vector3.ZERO
+	_occluded_for = 0.0
 	phase = next
 	_phase_rest = PHASE_BREATH
 	visible = true
@@ -335,6 +381,7 @@ func _phase_break(next: Phase) -> void:
 	attack_timer = 0.0
 	EventBus.boss_phase_changed.emit(int(next) + 1)
 	if is_inside_tree():
+		_rig.flinch()
 		AtmosphereAudioRig.play_boss_telegraph(global_position)
 		if next == Phase.P2:
 			_hint_beam()
@@ -360,13 +407,17 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 	_ensure_hp()
 	if ai_state == State.DEAD:
 		return
-	if phase == Phase.P2 and not _is_in_light():
+	if phase == Phase.P2 and not _is_in_light() and _exposed_left <= 0.0:
 		_hint_beam()
 		return
 	var mult: float = 1.0
 	if roster_entry.has("resistances"):
 		var res: Dictionary = roster_entry["resistances"]
 		mult = float(res.get(int(type), 1.0))
+	if type == EnemyRosterData.DamageType.ELECTRIC and _is_in_light() and _exposure_cooldown <= 0.0:
+		_exposure += 0.22
+	if type == EnemyRosterData.DamageType.BULLET and _exposed_left > 0.0:
+		mult *= 1.5
 	var final_dmg: float = amount * mult * (1.0 - armor)
 	# Resolve a crossing immediately. Even a single overkill hit cannot
 	# bypass the blackout puzzle or kill before the final phase is announced.
@@ -377,7 +428,7 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 		boundary = max_hp * 0.30
 	var before := hp
 	hp = maxf(minf(hp, boundary), hp - final_dmg)
-	_hit_feedback(before - hp, src_pos)
+	_hit_feedback(before - hp, src_pos, type)
 	if hp <= boundary:
 		match phase:
 			Phase.P1:
@@ -460,7 +511,7 @@ class EnergyBall:
 		col.shape = shape
 		add_child(col)
 		var mesh := MeshInstance3D.new()
-		var sphere := SphereMesh.new()
+		var sphere := CapsuleMesh.new()
 		sphere.radius = 0.35
 		sphere.height = 0.7
 		mesh.mesh = sphere
@@ -470,17 +521,9 @@ class EnergyBall:
 		mat.albedo_color = Color("#b4452f")
 		mat.emission_enabled = true
 		mat.emission = Color("#b4452f")
-		mat.emission_energy_multiplier = 3.0
+		mat.emission_energy_multiplier = 0.85 if SettingsManager.get_setting("reduce_flash", false) else 2.0
 		mesh.material_override = mat
 		add_child(mesh)
-		var light := OmniLight3D.new()
-		# Brass, not ember: the cold district LUTs push an ember spill on the
-		# pavement into pink (measured 0.59% world magenta in the V02 frame).
-		light.light_color = Color("#c9a24a")
-		light.light_energy = 2.0
-		light.omni_range = 6.0
-		light.shadow_enabled = false
-		add_child(light)
 		body_entered.connect(_on_body_entered)
 
 	func _physics_process(delta: float) -> void:

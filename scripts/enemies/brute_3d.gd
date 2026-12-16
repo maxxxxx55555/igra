@@ -32,15 +32,15 @@ func _ready() -> void:
 	})
 
 
-func _physics_process(delta: float) -> void:
-	if _winding_up and (ai_state != State.CHASE or _telegraph.last_cue_msec < 0 or not _can_strike()):
+func _tick_ai(delta: float) -> void:
+	if _winding_up:
+		if ai_state == State.CHASE and _telegraph.last_cue_msec >= 0 and _can_strike():
+			_tick_windup(delta)
+			return
 		_winding_up = false
 		_telegraph.cancel_flash()
-	if _winding_up:
-		_update_anim(delta)
-		_tick_windup(delta)
-		return
-	super._physics_process(delta)
+		attack_timer = maxf(attack_timer, 0.8)
+	super._tick_ai(delta)
 
 func _state_chase(delta: float) -> void:
 	if not player_ref or not is_instance_valid(player_ref):
@@ -48,7 +48,9 @@ func _state_chase(delta: float) -> void:
 		return
 	_set_nav_target(player_ref.global_position)
 	var dist := global_position.distance_to(player_ref.global_position)
-	if dist <= attack_range and attack_timer <= 0.0:
+	if dist <= attack_range and attack_timer <= 0.0 and _can_strike():
+		velocity = Vector3.ZERO
+		play_cue(&"attack", 1.0)
 		_windup_timer = WINDUP_TIME
 		_winding_up = true
 		_telegraph.cue(WINDUP_TIME)
@@ -57,7 +59,7 @@ func _state_chase(delta: float) -> void:
 
 func _tick_windup(delta: float) -> void:
 	velocity = Vector3.ZERO
-	move_and_slide()
+	_look_at_smooth(player_ref.global_position - global_position)
 	_windup_timer -= delta
 	if _windup_timer <= 0.0 and _Rig.warned(_telegraph.last_cue_msec):
 		_winding_up = false
@@ -67,7 +69,7 @@ func _slam_and_charge() -> void:
 	if _can_strike():
 		_rig.tremor(5.2, 0.62)
 		var dist := global_position.distance_to(player_ref.global_position)
-		if dist <= attack_range + 0.5:
+		if dist <= attack_range and -global_basis.z.dot(global_position.direction_to(player_ref.global_position)) > 0.25:
 			player_ref.take_damage(attack_damage * SLAM_MULT, global_position)
 			_inflict_statuses(player_ref)
 			EventBus.enemy_attack.emit(attack_damage * SLAM_MULT)
@@ -75,6 +77,5 @@ func _slam_and_charge() -> void:
 		dir.y = 0.0
 		velocity = dir * CHARGE_SPEED
 		velocity.y += get_gravity().y * get_physics_process_delta_time()
-		move_and_slide()
 	attack_timer = attack_cooldown
 	stun(SELF_STUN)
