@@ -1,4 +1,9 @@
 extends Node
+# D1 and its first secret pay 250. Their one-time quests cover the
+# remaining 750 for backpack slots without changing the district curve.
+const FIRST_REPAIR_COINS: int = 600
+const FIRST_SECRET_COINS: int = 150
+const FIRST_REPAIR_XP: int = 25
 const REWARD_SECRET: int = 50
 const REWARD_DISTRICT_RESTORED: int = 200
 ## GDD.md:229 coin curve "0-200 at D1 -> 8000+ by D11": the n-th district in

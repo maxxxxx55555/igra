@@ -1191,6 +1191,8 @@ func _localize_static_labels() -> void:
 		if button == null:
 			continue
 		button.tooltip_text = LocalizationManager.t(tips[button_name])
+		if button_name == "BtnFlash":
+			button.tooltip_text += "\n2× " + LocalizationManager.tf("HUD_OVERDRIVE_COST", [int(SettingsManager.difficulty_scale("overdrive_cost"))])
 		if captions.has(button_name):
 			button.text = LocalizationManager.t(captions[button_name])
 	# Action pictograms are textures: the bundled UI font does not contain the old sword/arrow/ring glyphs.
@@ -1406,6 +1408,9 @@ func _refresh_motion() -> void:
 
 
 func _on_comfort(key: String, _value: Variant) -> void:
+	if key == "difficulty":
+		_refresh_flash_cost()
+		_localize_static_labels()
 	if key not in ["reduce_flash", "reduce_ui_motion"]:
 		return
 	_refresh_motion()
@@ -1444,6 +1449,8 @@ func _refresh_alarm_ink() -> void:
 
 func _process(delta: float) -> void:
 	_fit_status_rows()
+	if is_instance_valid(_flash_cost) and _flash_wait != _cooldown_seconds():
+		_refresh_flash_cost()
 	# One slow, small luminance change on the existing fills. The reading
 	# stays fully legible, including when the battery has no lit segments.
 	if not _quiet and (_hp < _LOW_HP or _bat <= _BAT_LOW):
@@ -2001,6 +2008,7 @@ func _on_bat(ratio: float) -> void:
 	if not is_equal_approx(next, _pip_fill(_bat)):
 		_tween_fill(bat_fill, next)
 	_bat = ratio
+	_refresh_flash_cost()
 	if crossed:
 		_refresh_alarm_ink()
 	bat_val.text = str(int(ratio * 100))
@@ -2220,6 +2228,18 @@ func _add_side_buttons(isv: Node, force: bool = false) -> void:
 	var flash := mk.call("BtnFlash", "", func() -> void: isv.request_flashlight()) as Button
 	flash.icon = preload("res://assets/ui/ui_flashlight.svg")
 	anchored.call(flash, 124.0, 232.0)
+	_flash_cost = Label.new()
+	_flash_cost.name = "OverdriveCost"
+	_flash_cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_flash_cost.add_theme_font_size_override("font_size", 12)
+	_flash_cost.add_theme_font_override("font", ThemeProvider.mono_font())
+	_flash_cost.add_theme_color_override("font_outline_color", ThemeProvider.COLOR_BG_PANEL)
+	_flash_cost.add_theme_constant_override("outline_size", 4)
+	flash.add_child(_flash_cost)
+	_flash_cost.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_flash_cost.offset_top = -18
+	_refresh_flash_cost()
 	# Стробоскоп (GDD §3.1) — отдельная кнопка, на ПК это клавиша C.
 	# Приседание уже висит на BtnStealth в сцене — второй кнопки не нужно.
 	var strobe := mk.call("BtnStrobe", LocalizationManager.t("TOUCH_STROBE"), func() -> void: _request_strobe()) as Button
@@ -2663,6 +2683,37 @@ func _style_ref3_notice_card() -> void:
 		notice.add_theme_constant_override("outline_size", 0)
 		notice.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 
+
+var _flash_cost: Label
+var _flash_wait := 0
+
+func _cooldown_seconds() -> int:
+	var left := HorrorTension._overdrive_cooldown_sec
+	return ceili(left) if left > 0.05 else 0
+
+func _refresh_flash_cost() -> void:
+	if not is_instance_valid(_flash_cost):
+		return
+	var cost := int(SettingsManager.difficulty_scale("overdrive_cost"))
+	var player := GameManager.player
+	var charge := _bat * 100.0
+	if player != null and player.has_method("get_battery"):
+		charge = player.get_battery()
+	# Match HorrorTension's two-unit reserve. A single tap still toggles the lamp.
+	var blocked := charge < cost + 2.0
+	_flash_wait = _cooldown_seconds()
+	var prefix := "2×"
+	var ink := ThemeProvider.COLOR_SODIUM if _bat <= _BAT_LOW else ThemeProvider.COLOR_TEXT_LIGHT
+	if blocked:
+		prefix = "×"
+		ink = ThemeProvider.COLOR_DANGER_TEXT
+	elif _flash_wait > 0:
+		prefix = str(_flash_wait) + "›"
+		ink = ThemeProvider.COLOR_TEXT_DIM
+	var caption := "%s −%d" % [prefix, cost]
+	if caption != _flash_cost.text or _flash_cost.get_theme_color("font_color") != ink:
+		_flash_cost.text = caption
+		_flash_cost.add_theme_color_override("font_color", ink)
 
 var _pulse_cost := 0
 

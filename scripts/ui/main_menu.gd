@@ -215,6 +215,18 @@ func _install_daily_card(vb: VBoxContainer) -> void:
 		body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		body.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 		card.add_child(body)
+		var bar := ProgressBar.new()
+		bar.name = "Progress"
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.show_percentage = false
+		bar.custom_minimum_size.y = 4
+		var track := StyleBoxFlat.new()
+		track.bg_color = ThemeProvider.COLOR_IRON
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = ThemeProvider.COLOR_SODIUM
+		bar.add_theme_stylebox_override("background", track)
+		bar.add_theme_stylebox_override("fill", fill)
+		card.add_child(bar)
 		var streak := Label.new()
 		streak.name = "Streak"
 		streak.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -240,19 +252,30 @@ func _refresh_daily_card(vb: VBoxContainer) -> void:
 	if t.is_empty() or not LocalizationManager.has_key("DAILY_CHALLENGE_TITLE"):
 		card.visible = false
 		return
-	card.visible = _saved_streets or PowerGrid.powered_count() > 0 or DailyChallengeManager.get_progress() >= 1 or DailyChallengeManager.is_completed_today()
+	card.visible = _saved_streets or PowerGrid.powered_count() > 0
+	if not card.visible:
+		return
 	var text_key: String = _DAILY_TEXT_KEYS.get(String(t.get("type", "")), "")
-	(card.get_node("Title") as Label).text = LocalizationManager.t("DAILY_CHALLENGE_TITLE")
+	var days := DailyChallengeManager.reward_days()
+	var reward := DailyChallengeManager.reward_for_days(days)
+	(card.get_node("Title") as Label).text = "%s  ·  +%d %s" % [LocalizationManager.t("DAILY_CHALLENGE_TITLE"), reward, LocalizationManager.t("COINS")]
 	var target := int(t.get("target", 0))
 	var desc := LocalizationManager.tf(text_key, [target]) if text_key != "" and LocalizationManager.has_key(text_key) else ""
 	var progress := DailyChallengeManager.get_progress()
 	var done := DailyChallengeManager.is_completed_today()
-	(card.get_node("Body") as Label).text = "%s  (%d/%d)%s" % [
-		desc, mini(progress, target), target,
+	var bar := card.get_node("Progress") as ProgressBar
+	bar.max_value = target
+	bar.value = target if done else progress
+	(card.get_node("Body") as Label).text = "%s  (%d / %d)%s" % [
+		desc, int(bar.value), target,
 		("  " + LocalizationManager.t("DAILY_COMPLETED_LABEL")) if done else ""]
-	var streak: int = SaveSystem.get_daily_streak() if SaveSystem != null else 0
 	var streak_label := card.get_node("Streak") as Label
-	streak_label.text = LocalizationManager.tf("DAILY_STREAK_LABEL", [streak, _DAILY_CHALLENGE_SCRIPT.streak_multiplier(streak)]) if LocalizationManager.has_key("DAILY_STREAK_LABEL") else ""
+	streak_label.text = LocalizationManager.tf("DAILY_STREAK_LABEL", [days, _DAILY_CHALLENGE_SCRIPT.streak_multiplier(days)])
+	if done:
+		var next_reward := DailyChallengeManager.reward_for_days(days + 1, true)
+		streak_label.text += "  →  +%d %s (×%.1f)" % [next_reward, LocalizationManager.t("COINS"), _DAILY_CHALLENGE_SCRIPT.streak_multiplier(days + 1)]
+	else:
+		streak_label.text = "→  " + streak_label.text
 
 func _connect(vb: Node, node_name: String, cb: Callable) -> void:
 	var b := vb.get_node_or_null(node_name) as Button

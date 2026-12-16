@@ -249,6 +249,23 @@ static func streak_multiplier(days: int) -> float:
 			return float(row[1])
 	return 1.0
 
+# Mirror SaveSystem.increment_daily_streak without claiming or changing the profile.
+func reward_days() -> int:
+	var days := SaveSystem.get_daily_streak()
+	if is_completed_today():
+		return days
+	if Time.get_unix_time_from_system() - SaveSystem._last_daily_time > SECONDS_PER_DAY * 2:
+		return 1
+	return days + 1
+
+func reward_for_days(days: int, tomorrow: bool = false) -> int:
+	var challenge: Dictionary = _templates[_index_for_day(_day + 1)] if tomorrow else _today
+	var reward := roundi(int(challenge.get("reward", 0)) * streak_multiplier(days))
+	for row in _streak_rewards:
+		if days == int(row.get("days", -1)):
+			reward += int(row.get("reward", 0))
+	return reward
+
 func _complete() -> void:
 	if _completed_today or _day <= _last_completed_day or _today.is_empty():
 		return
@@ -262,29 +279,23 @@ func _complete() -> void:
 	if SaveSystem != null and SaveSystem.has_method("increment_daily_streak"):
 		SaveSystem.increment_daily_streak(false)
 		streak = SaveSystem.get_daily_streak()
-	var reward := roundi(int(_today.get("reward", 0)) * streak_multiplier(streak))
+	var reward := reward_for_days(streak)
 	var wallet := get_node_or_null("/root/CoinWallet")
 	if wallet != null and wallet.has_method("add"):
 		wallet.add(reward)
-	reward += _streak_bonus(streak)
+	for row in _streak_rewards:
+		if streak == int(row.get("days", -1)):
+			streak_milestone.emit(streak)
 	SaveSystem.save_all()
 	_save_state()
 	EventBus.inventory_notice.emit(LocalizationManager.tf("DAILY_DONE_NOTICE", [reward]))
 	completed.emit(reward)
 
-func _streak_bonus(streak: int) -> int:
-	var bonus := 0
-	for row in _streak_rewards:
-		if streak == int(row.get("days", -1)):
-			bonus += int(row.get("reward", 0))
-			var wallet := get_node_or_null("/root/CoinWallet")
-			if wallet != null and wallet.has_method("add"):
-				wallet.add(int(row.get("reward", 0)))
-			streak_milestone.emit(streak)
-	return bonus
-
 ## Public read for the main-menu card and any future UI.
 func get_today() -> Dictionary:
+	var day := _today_index()
+	if day > _day:
+		_roll_for_day(day)
 	return _today.duplicate()
 func get_progress() -> int:
 	return _progress
