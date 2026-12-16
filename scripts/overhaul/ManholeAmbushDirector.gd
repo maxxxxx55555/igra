@@ -11,7 +11,9 @@ extends Node
 
 const TRIGGER_RADIUS_M: float = 7.5
 const EVADE_RADIUS_M: float = TRIGGER_RADIUS_M + 2.2
-const KNOCK_DURATION_SEC: float = 1.35
+# The iron recording peaks at 0.06, 0.46 and 0.86 s. Hold the lid
+# through its tail and leave a short breath of silence before the burst.
+const KNOCK_DURATION_SEC: float = 1.60
 const LID_CLEAR_SEC := 0.42
 const STEP_CLEAR_M := 2.4
 const LID_REST := Vector3(1.55, 0.10, 0.47)
@@ -23,23 +25,50 @@ var _scan_timer: float = 0.0
 var _armed: Dictionary = {}  # instance_id -> {"state": int, "timer": float, "base_y": float, "key": String}
 var _opened_keys: Dictionary = {}  # persistent per-run manhole keys so burst manholes stay open
 var _jumping: Dictionary = {}
+var _still := false
 var _sfx_knock: AudioStream = null
 var _sfx_burst: AudioStream = null
 
 
 func _ready() -> void:
 	name = "ManholeAmbushDirector"
+	_on_setting("reduce_flash", false)
+	EventBus.settings_changed.connect(_on_setting)
+	EventBus.player_died.connect(_cancel_attacks)
 	if ResourceLoader.exists(SFX_KNOCK):
 		_sfx_knock = load(SFX_KNOCK) as AudioStream
 	if ResourceLoader.exists(SFX_BURST):
 		_sfx_burst = load(SFX_BURST) as AudioStream
 
 
-func reset_run_state() -> void:
+func _on_setting(key: String, _value: Variant) -> void:
+	if key != "reduce_ui_motion" and key != "reduce_flash":
+		return
+	_still = bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_flash", false))
+	if _still:
+		for id: int in _armed:
+			_settle_lid(id, _armed[id])
+
+
+func _cancel_attacks() -> void:
 	for id: int in _jumping.keys():
 		_end_jump(id)
+	for id: int in _armed:
+		var entry: Dictionary = _armed[id]
+		_settle_lid(id, entry)
+		_stop_voice(entry)
+		entry.erase("launch")
+		if entry.state == 1:
+			entry.state = 0
+			entry.timer = 0.0
+
+
+func reset_run_state() -> void:
+	_cancel_attacks()
+	for id: int in _armed.keys():
+		_forget_well(id)
 	_opened_keys.clear()
-	_armed.clear()
+	_scan_timer = 0.0
 
 
 ## Choose a service pocket beyond the outer road and sidewalk, but inside
@@ -90,15 +119,49 @@ func register_manhole(mh: Node3D) -> void:
 	var key := "%s_%s_%d_%d" % [DistrictManager.current_district, mh.name, int(roundf(mh.global_position.x)), int(roundf(mh.global_position.z))]
 	var plate := _find_cover_mesh(mh)
 	var base_y: float = plate.position.y if plate != null else 0.05
-	if _opened_keys.has(key):
+	if _opened_keys.has(key) or bool(mh.get("open_well")):
 		_apply_already_open(mh, plate)
 		_armed[id] = {"state": 2, "timer": 0.0, "base_y": base_y, "key": key}
 		return
 	_armed[id] = {"state": 0, "timer": 0.0, "base_y": base_y, "key": key}
 
 
+func _settle_lid(id: int, entry: Dictionary) -> void:
+	var tw := entry.get("lid_tween") as Tween
+	if is_instance_valid(tw):
+		tw.kill()
+	entry.erase("lid_tween")
+	if is_instance_valid(entry.get("plate")):
+		var plate := entry.plate as MeshInstance3D
+		plate.position = LID_REST if entry.state == 2 else Vector3.UP * float(entry.base_y)
+		plate.rotation_degrees = LID_ANGLE if entry.state == 2 else Vector3.ZERO
+	var mh := instance_from_id(id) as Node3D
+	if is_instance_valid(mh):
+		_pulse_steam(mh, false)
+
+
+func _stop_voice(entry: Dictionary) -> void:
+	if is_instance_valid(entry.get("voice")):
+		var voice := entry.voice as AudioStreamPlayer3D
+		voice.stop()
+		voice.queue_free()
+	entry.erase("voice")
+
+
 func _forget_well(id: int) -> void:
+	if not _armed.has(id):
+		return
+	var entry: Dictionary = _armed[id]
+	_settle_lid(id, entry)
+	_stop_voice(entry)
 	_armed.erase(id)
+	for instance: int in _jumping.keys():
+		if _jumping[instance].source == id:
+			_end_jump(instance)
+	var mh := instance_from_id(id) as Node3D
+	var listener := _forget_well.bind(id)
+	if is_instance_valid(mh) and mh.tree_exiting.is_connected(listener):
+		mh.tree_exiting.disconnect(listener)
 
 
 func get_manhole_state(mh: Node3D) -> int:
@@ -111,7 +174,7 @@ func _physics_process(delta: float) -> void:
 	if get_tree().paused or not GameManager.is_playing():
 		return
 	var player := get_tree().get_first_node_in_group("player") as Node3D
-	if player == null or not is_instance_valid(player):
+	if player == null or not is_instance_valid(player) or player.is_queued_for_deletion():
 		return
 
 	_scan_timer -= delta
@@ -122,70 +185,71 @@ func _physics_process(delta: float) -> void:
 	for id: int in _armed.keys():
 		var mh := instance_from_id(id) as Node3D
 		if mh == null or not is_instance_valid(mh) or not mh.is_inside_tree():
-			_armed.erase(id)
+			_forget_well(id)
 			continue
 		var entry: Dictionary = _armed[id]
 		var state: int = int(entry.get("state", 0))
+		if state == 1 or entry.has("launch"):
+			# A completed dodge counts even if the player turns back to
+			# look at the hatch before the lid finishes clearing.
+			var step: Vector3 = player.global_position - entry.start
+			step.y = 0.0
+			if player.get_instance_id() != entry.actor or step.length_squared() >= STEP_CLEAR_M * STEP_CLEAR_M:
+				entry.evaded = true
 		if state == 2:
 			if entry.has("launch"):
 				entry.launch -= delta
 				if entry.launch <= 0.0:
 					entry.erase("launch")
 					if _still_exposed(player, mh, entry):
-						_launch_ambush_mob(mh.global_position, player.global_position)
+						_launch_ambush_mob(mh.global_position, player.global_position, id)
 			continue
 		# Another restoration path may already have opened this registered lid.
 		# Do not recreate a cover over its ladder or disable its fall sensor.
 		if bool(mh.get("open_well")):
-			if state == 1:
-				var moving_lid := entry.get("plate") as MeshInstance3D
-				if is_instance_valid(moving_lid):
-					moving_lid.position = LID_REST
-					moving_lid.rotation_degrees = LID_ANGLE
-				_pulse_steam(mh, false)
 			entry["state"] = 2
+			_settle_lid(id, entry)
+			_stop_voice(entry)
 			_opened_keys[String(entry["key"])] = true
 			continue
 		if state == 0:
 			if player.get_meta("inside_well", false) or player.get("_in_hiding") == true or LightGrid.is_lit(player.global_position, 0.3):
 				continue
 			if player.global_position.distance_squared_to(mh.global_position) <= TRIGGER_RADIUS_M * TRIGGER_RADIUS_M:
+				# Defer rather than silently ambush a player when voices are full.
+				if not _play_3d(mh, _sfx_knock, -4.0, entry):
+					continue
+				entry["evaded"] = false
 				entry["state"] = 1
 				entry["timer"] = KNOCK_DURATION_SEC
 				entry["start"] = player.global_position
 				entry["actor"] = player.get_instance_id()
 				entry["plate"] = _find_cover_mesh(mh)
-				_play_3d(mh, _sfx_knock, -4.0)
-				_pulse_steam(mh, true)
+				_pulse_steam(mh, not _still)
 		elif state == 1:
 			entry["timer"] = float(entry["timer"]) - delta
-			var plate := entry.get("plate") as MeshInstance3D
-			if is_instance_valid(plate):
+			if not _still and is_instance_valid(entry.get("plate")):
+				var plate := entry.plate as MeshInstance3D
 				# Match the three transients in the 1.35 s iron clip. Only
 				# the visible lid moves, never the collider under the player.
 				var elapsed := KNOCK_DURATION_SEC - float(entry["timer"])
 				var strike := clampi(int(elapsed / 0.40), 0, 2)
-				var age := maxf(0.0, elapsed - strike * 0.40 - 0.05)
-				var ring := sin(age * 44.0) * exp(-age * 10.0) * (1.0 + strike * 0.32)
-				plate.position.y = float(entry["base_y"]) + absf(ring) * 0.085
-				plate.rotation.z = ring * 0.14
+				var age := elapsed - strike * 0.40
+				var lift := smoothstep(0.0, 0.06, age) * (1.0 - smoothstep(0.06, 0.30, age))
+				plate.position.y = float(entry["base_y"]) + lift * (0.044 + 0.024 * strike)
+				plate.rotation.z = lift * (-0.10 if strike == 1 else 0.12)
 			if float(entry["timer"]) <= 0.0:
 				entry["state"] = 2
 				_opened_keys[String(entry.get("key", ""))] = true
-				_burst_open_manhole(mh, player)
+				_burst_open_manhole(mh, entry)
 				entry["launch"] = LID_CLEAR_SEC
 
 
 func _still_exposed(player: Node3D, mh: Node3D, entry: Dictionary) -> bool:
-	if player.get_instance_id() != entry.actor or player.get("_in_hiding") == true or player.get_meta("inside_well", false):
+	if entry.evaded or player.get_instance_id() != entry.actor or player.get("_in_hiding") == true or player.get_meta("inside_well", false):
 		return false
 	var offset := player.global_position - mh.global_position
 	if offset.length_squared() > EVADE_RADIUS_M * EVADE_RADIUS_M or LightGrid.is_lit(player.global_position, 0.3):
-		return false
-	# A clean sideways dodge works even from the centre of the trigger.
-	var step: Vector3 = player.global_position - entry.start
-	step.y = 0.0
-	if step.length_squared() >= STEP_CLEAR_M * STEP_CLEAR_M:
 		return false
 	var ray := PhysicsRayQueryParameters3D.create(mh.global_position + Vector3.UP, player.global_position, 1)
 	var hit := mh.get_world_3d().direct_space_state.intersect_ray(ray)
@@ -201,36 +265,8 @@ func _discover_manholes() -> void:
 
 func _find_cover_mesh(mh: Node3D) -> MeshInstance3D:
 	if mh.get_node_or_null("ShaftWalls") != null:
-		var lid := mh.get_node_or_null("AmbushLid") as MeshInstance3D
-		if lid == null:
-			lid = MeshInstance3D.new()
-			lid.name = "AmbushLid"
-			var disc := CylinderMesh.new()
-			disc.top_radius = 1.0
-			disc.bottom_radius = 1.0
-			disc.height = 0.04
-			disc.radial_segments = 16
-			var iron := StandardMaterial3D.new()
-			iron.albedo_color = Color(0.15, 0.12, 0.09)
-			iron.roughness = 0.72
-			disc.material = iron
-			lid.mesh = disc
-			lid.position.y = 0.07
-			mh.add_child(lid)
-			var body := StaticBody3D.new()
-			body.name = "Cover"
-			var shape := CollisionShape3D.new()
-			var cylinder := CylinderShape3D.new()
-			cylinder.radius = 1.04
-			cylinder.height = 0.10
-			shape.shape = cylinder
-			shape.position.y = 0.07
-			body.add_child(shape)
-			mh.add_child(body)
-			var fall := mh.get_node_or_null("FallTrigger") as Area3D
-			if fall != null:
-				fall.set_deferred("monitoring", false)
-		return lid
+		# An already carved shaft has a ladder, never reconstruct a cap.
+		return null
 	for ch: Node in mh.get_children():
 		if ch is MeshInstance3D:
 			return ch as MeshInstance3D
@@ -260,16 +296,17 @@ func _apply_already_open(mh: Node3D, plate: MeshInstance3D) -> void:
 		mh.set("open_well", true)
 
 
-func _burst_open_manhole(mh: Node3D, _player: Node3D) -> void:
-	_play_3d(mh, _sfx_burst, -2.5)
+func _burst_open_manhole(mh: Node3D, entry: Dictionary) -> void:
+	_stop_voice(entry)
+	_play_3d(mh, _sfx_burst, -2.5, entry)
 	_pulse_steam(mh, false)
-	var cover := mh.get_node_or_null("Cover") as StaticBody3D
-	if cover != null:
-		cover.collision_layer = 0
-		cover.collision_mask = 0
 	var plate := _find_cover_mesh(mh)
-	if plate != null:
+	_apply_already_open(mh, plate)
+	if not _still and is_instance_valid(plate):
+		plate.position = Vector3.UP * float(entry.base_y)
+		plate.rotation = Vector3.ZERO
 		var tw := plate.create_tween()
+		entry["lid_tween"] = tw
 		tw.tween_property(plate, "position", Vector3(0.85, 0.86, 0.22), 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(plate, "rotation_degrees", Vector3(11.0, 26.0, -88.0), 0.20)
 		tw.tween_property(plate, "position", Vector3(1.48, 0.13, 0.43), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -278,16 +315,9 @@ func _burst_open_manhole(mh: Node3D, _player: Node3D) -> void:
 		tw.parallel().tween_property(plate, "rotation_degrees", Vector3(0.0, 37.0, -193.0), 0.09)
 		tw.tween_property(plate, "position", LID_REST, 0.13).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(plate, "rotation_degrees", LID_ANGLE, 0.13)
-	var fall := mh.get_node_or_null("FallTrigger") as Area3D
-	if fall != null:
-		fall.set_deferred("monitoring", true)
-	if mh.has_method("open_well_permanently"):
-		mh.call("open_well_permanently")
-	elif "open_well" in mh:
-		mh.set("open_well", true)
 
 
-func _launch_ambush_mob(origin: Vector3, player_pos: Vector3) -> void:
+func _launch_ambush_mob(origin: Vector3, player_pos: Vector3, source: int = 0) -> void:
 	var dir := player_pos - origin
 	dir.y = 0.0
 	dir = Vector3.FORWARD if dir.length_squared() < 0.01 else dir.normalized()
@@ -321,7 +351,7 @@ func _launch_ambush_mob(origin: Vector3, player_pos: Vector3) -> void:
 		mob.attack_timer = maxf(mob.attack_timer, 0.85)
 	var instance := mob.get_instance_id()
 	var tw := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	_jumping[instance] = {"was_active": mob.is_physics_processing(), "from": mob.global_position, "tween": tw, "goal": player_pos}
+	_jumping[instance] = {"source": source, "was_active": mob.is_physics_processing(), "from": mob.global_position, "tween": tw, "goal": player_pos}
 	mob.tree_exiting.connect(_end_jump.bind(instance), CONNECT_ONE_SHOT)
 	mob.set_physics_process(false)
 	mob.global_position = origin + Vector3(0.0, -1.65, 0.0)
@@ -372,9 +402,9 @@ func _end_jump(instance: int, landed: bool = false) -> void:
 			mob.tree_exiting.disconnect(cleanup)
 
 
-func _play_3d(well: Node3D, stream: AudioStream, db: float) -> void:
+func _play_3d(well: Node3D, stream: AudioStream, db: float, entry: Dictionary) -> bool:
 	if stream == null or not AudioManager.has_voice_room() or not is_instance_valid(well) or not well.is_inside_tree():
-		return
+		return false
 	var p := AudioStreamPlayer3D.new()
 	p.stream = stream
 	p.volume_db = db
@@ -382,12 +412,17 @@ func _play_3d(well: Node3D, stream: AudioStream, db: float) -> void:
 	p.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
 	well.add_child(p)
 	p.finished.connect(p.queue_free)
+	entry["voice"] = p
 	p.play()
+	return true
+
 
 func _exit_tree() -> void:
-	for id: int in _jumping.keys():
-		_end_jump(id)
+	if EventBus.settings_changed.is_connected(_on_setting):
+		EventBus.settings_changed.disconnect(_on_setting)
+	if EventBus.player_died.is_connected(_cancel_attacks):
+		EventBus.player_died.disconnect(_cancel_attacks)
+	reset_run_state()
 	_sfx_knock = null
 	_sfx_burst = null
-	_armed.clear()
-	_opened_keys.clear()
+	request_ready()

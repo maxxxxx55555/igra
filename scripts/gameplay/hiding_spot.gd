@@ -39,8 +39,15 @@ const TYPE_COLORS := {
 var _last_interaction: int = -1
 var _occupied: bool = false
 var _occupant: Node3D = null
+var _entered_at := 0
+var _scan_left := 0.0
+var _close := false
+var _breath: AudioStreamPlayer
+var _exhale_left := 0.0
+var _arrival := Vector3.ZERO
 
 func _ready() -> void:
+	set_physics_process(false)
 	add_to_group("hiding_spot")
 	add_to_group("interactable")
 	if get_child_count() == 0:
@@ -82,15 +89,84 @@ func enter(player: Node3D) -> bool:
 		return false
 	_occupied = true
 	_occupant = player
+	_arrival = player.global_position
+	_entered_at = Time.get_ticks_msec()
+	_scan_left = 0.0
+	_close = false
+	set_physics_process(true)
+	InputService.interact_requested.connect(_quick_exit)
+	EventBus.player_died.connect(_release)
 	player.tree_exiting.connect(_release, CONNECT_ONE_SHOT)
 	EventBus.game_state_changed.connect(_on_state_changed)
 	# The player stands inside the spot's own collider while hidden: let it through.
 	var body := get_node_or_null("Body") as CollisionObject3D
 	if body != null and player is PhysicsBody3D:
 		(player as PhysicsBody3D).add_collision_exception_with(body)
+	# The player moves to the shelter centre immediately after enter().
+	player.reset_physics_interpolation.call_deferred()
 	_creak(_OPEN_SFX)
 	_Guard.pulse(player)
 	return true
+
+func _quick_exit() -> void:
+	# Interactor discards a second tap for 180 ms. Accept a distinct edge
+	# in that window only for the occupied cover, never a duplicate touch.
+	var elapsed := Time.get_ticks_msec() - _entered_at
+	if elapsed < 75 or elapsed >= Interactor.INTERACT_DEBOUNCE_MSEC:
+		return
+	if _occupied and is_instance_valid(_occupant) and not UIManager.is_hud_blocked():
+		interact(_occupant)
+
+
+func _physics_process(delta: float) -> void:
+	if not is_instance_valid(_occupant) or _occupant.get("_hiding_spot") != self:
+		_release()
+		return
+	_scan_left -= delta
+	if _scan_left <= 0.0:
+		_scan_left = 0.15
+		var near := _threat_near()
+		if near and not _close:
+			_exhale()
+		_close = near
+	if _exhale_left > 0.0:
+		_exhale_left = maxf(0.0, _exhale_left - delta)
+		if _exhale_left <= 0.0 or AudioManager._low_hp or AudioManager.is_suspended():
+			_silence()
+		else:
+			var gain := smoothstep(0.0, 0.66, _exhale_left) * smoothstep(0.0, 0.18, 1.95 - _exhale_left)
+			_breath.volume_db = -17.0 + linear_to_db(maxf(0.001, gain))
+
+
+func _threat_near() -> bool:
+	# A wider release radius prevents another gasp at every patrol turn.
+	var radius := 5.5 if _close else 3.8
+	for mob in get_tree().get_nodes_in_group(&"monsters"):
+		if not mob is BaseMonster or mob.is_queued_for_deletion() or not mob.is_visible_in_tree():
+			continue
+		if mob.ai_state != BaseMonster.State.DEAD and mob.global_position.distance_squared_to(global_position) <= radius * radius:
+			return true
+	return false
+
+
+func _exhale() -> void:
+	if _exhale_left > 0.0 or AudioManager._low_hp or not AudioManager.has_voice_room():
+		return
+	if not is_instance_valid(_breath):
+		_breath = AudioStreamPlayer.new()
+		_breath.bus = &"Combat"
+		_breath.stream = AudioManager.BREATH_SFX
+		add_child(_breath)
+	_exhale_left = 1.95
+	_breath.volume_db = -60.0
+	_breath.play()
+
+
+func _silence() -> void:
+	_exhale_left = 0.0
+	if is_instance_valid(_breath):
+		_breath.stop()
+
 
 func _creak(stream: AudioStream) -> void:
 	if spot_type in _CREAKING:
@@ -100,6 +176,12 @@ func exit(step_out: bool = true) -> void:
 	var player := _occupant
 	_occupied = false
 	_occupant = null
+	set_physics_process(false)
+	_silence()
+	if InputService.interact_requested.is_connected(_quick_exit):
+		InputService.interact_requested.disconnect(_quick_exit)
+	if EventBus.player_died.is_connected(_release):
+		EventBus.player_died.disconnect(_release)
 	if EventBus.game_state_changed.is_connected(_on_state_changed):
 		EventBus.game_state_changed.disconnect(_on_state_changed)
 	if not is_instance_valid(player):
@@ -113,9 +195,48 @@ func exit(step_out: bool = true) -> void:
 		return
 	_creak(_CLOSE_SFX)
 	_Guard.pulse(player)
-	var half_depth: float = (TYPE_SIZES.get(spot_type, TYPE_SIZES["locker"]) as Vector3).z * 0.5
-	var out := global_position + exit_dir.normalized() * (half_depth + 0.9)
-	player.global_position = Vector3(out.x, player.global_position.y, out.z)
+	player.global_position = _step_out(player)
+	player.reset_physics_interpolation()
+	if player is CharacterBody3D:
+		player.velocity = Vector3.ZERO
+
+
+func _step_out(player: Node3D) -> Vector3:
+	if not player is CharacterBody3D:
+		return _arrival
+	var space := get_world_3d().direct_space_state
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.33
+	capsule.height = 1.60
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = capsule
+	query.exclude = [player.get_rid()]
+	query.collision_mask = 1
+	var ray := PhysicsRayQueryParameters3D.create(global_position, _arrival, 1, query.exclude)
+	var half: Vector3 = TYPE_SIZES.get(spot_type, TYPE_SIZES["locker"]) * 0.5
+	var forward := Vector3(exit_dir.x, 0.0, exit_dir.z).normalized()
+	if forward.is_zero_approx():
+		forward = Vector3.BACK
+	# Try the street, then the shoulders. A blocked doorway must not
+	# place the capsule in a wall, on a car roof, or above a shaft.
+	for angle: float in [0.0, 0.48, -0.48, PI * 0.5, -PI * 0.5]:
+		var dir := forward.rotated(Vector3.UP, angle)
+		var extent := (global_basis.inverse() * dir).abs().dot(half)
+		var at := global_position + dir * (extent + 0.82)
+		ray.from = at + Vector3.UP * 1.25
+		ray.to = at - Vector3.UP * 0.6
+		var floor_hit := space.intersect_ray(ray)
+		if floor_hit.is_empty() or floor_hit.collider.is_in_group(&"well_enemy_cap"):
+			continue
+		if floor_hit.normal.y < 0.75 or floor_hit.position.y > global_position.y + 0.35:
+			continue
+		at.y = floor_hit.position.y + 0.84
+		query.transform = Transform3D(Basis.IDENTITY, at)
+		if space.intersect_shape(query, 1).is_empty():
+			return at
+	# The entry was already reachable. Do not throw the player through
+	# the far side of the structure just to manufacture an exit.
+	return _arrival
 
 func is_occupied() -> bool:
 	return _occupied
@@ -148,6 +269,13 @@ func _release() -> void:
 		exit(false)
 
 func _exit_tree() -> void:
+	# Removing and remounting an occupied prop must not put a solid box
+	# around the actor. Never undo a teleport to a different location.
+	if is_instance_valid(_occupant) and _occupant.is_inside_tree() and _occupant.get("_hiding_spot") == self:
+		var offset := _occupant.global_position - global_position
+		if Vector2(offset.x, offset.z).length_squared() < 0.01 and _arrival.is_finite():
+			_occupant.global_position = _arrival
+			_occupant.reset_physics_interpolation()
 	_release()
 	_last_interaction = -1
 

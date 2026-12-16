@@ -43,6 +43,8 @@ var _glow: StandardMaterial3D
 var _light: OmniLight3D
 var _bus: Node
 var _pulse: Tween
+var _throwing := false
+static var _relay_voice: AudioStreamPlayer3D
 var _sparks: CPUParticles3D
 const _Parts := preload("res://scripts/art/part_mesh.gd")
 static var _stages: Dictionary = {}
@@ -50,11 +52,13 @@ static var _stages: Dictionary = {}
 func _ready() -> void:
 	_bus = get_node_or_null("/root/EventBus")
 	add_to_group("interactable")
-	_build_visual()
-	call_deferred("_refresh_visual")
+	if not is_instance_valid(_panel):
+		_build_visual()
+	_refresh_visual()
 	if is_instance_valid(_bus):
 		_bus.district_stage_changed.connect(_on_stage_changed)
 		_bus.district_powered.connect(_on_powered)
+		_bus.settings_changed.connect(_on_comfort)
 
 
 func _exit_tree() -> void:
@@ -63,8 +67,17 @@ func _exit_tree() -> void:
 			_bus.district_stage_changed.disconnect(_on_stage_changed)
 		if _bus.district_powered.is_connected(_on_powered):
 			_bus.district_powered.disconnect(_on_powered)
+		if _bus.settings_changed.is_connected(_on_comfort):
+			_bus.settings_changed.disconnect(_on_comfort)
 	_bus = null
 	_stop_pulse()
+	request_ready()
+
+
+func _on_comfort(key: String, value: Variant) -> void:
+	if key in ["reduce_flash", "reduce_ui_motion"] and bool(value):
+		_stop_pulse()
+		_refresh_visual()
 
 
 func _on_stage_changed(id: StringName, _stage_value: int) -> void:
@@ -86,19 +99,29 @@ func _on_powered(id: StringName) -> void:
 	# Leave more than the 3 dB peak-to-peak foley jitter between stages.
 	AudioManager.play_sound_3d(_CLUNK_SFX, global_position, -16.0 + 3.5 * stage, &"Environment")
 	_pulse = create_tween()
-	_pulse.tween_interval(0.16 - 0.02 * stage)
-	_pulse.tween_callback(_relay_click.bind(stage))
-	if bool(SettingsManager.get_setting("reduce_flash", false)):
+	var latch_time := 0.16 - 0.02 * stage
+	if bool(SettingsManager.get_setting("reduce_flash", false)) or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		_pulse.tween_interval(latch_time)
+		_pulse.tween_callback(_relay_click.bind(stage))
 		return
-	_spark_burst(stage)
+	# A short compression against the stop, then the catches take the load.
+	# The existing puzzle_solved route owns the haptic; do not double-fire.
+	_pulse.tween_property(_panel, "position:z", -0.012, latch_time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_pulse.tween_callback(_relay_click.bind(stage))
+	_pulse.tween_property(_panel, "position:z", 0.0, 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	var steady := _glow.emission_energy_multiplier
-	_pulse.tween_property(_glow, "emission_energy_multiplier", steady + 0.8 + 0.2 * stage, 0.08)
-	_pulse.tween_property(_glow, "emission_energy_multiplier", steady, 0.40)
+	_pulse.parallel().tween_property(_glow, "emission_energy_multiplier", steady * 1.24, 0.13)
+	_pulse.tween_property(_glow, "emission_energy_multiplier", steady, 0.41).set_trans(Tween.TRANS_SINE)
 
 
 func _relay_click(stage: int) -> void:
 	if is_inside_tree() and not is_queued_for_deletion() and stage == _stage():
-		AudioManager.play_sound_3d(_RELAY_SFX, global_position, -18.5 + 3.5 * stage, &"Environment")
+		# Keep the iron contact, not a stack of overlapping 2.2 s tails
+		# when the player fits several components in rapid succession.
+		if not is_instance_valid(_relay_voice) or not _relay_voice.playing or _relay_voice.stream != _RELAY_SFX:
+			_relay_voice = AudioManager.play_sound_3d(_RELAY_SFX, global_position, -18.5 + 3.5 * stage, &"Environment", Vector2(0.0, 0.78))
+		if not bool(SettingsManager.get_setting("reduce_flash", false)) and not bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+			_spark_burst(stage)
 
 
 func _spark_burst(stage: int) -> void:
@@ -131,6 +154,8 @@ func _spark_burst(stage: int) -> void:
 
 
 func _stop_pulse() -> void:
+	if is_instance_valid(_panel):
+		_panel.position.z = 0.0
 	if is_instance_valid(_sparks):
 		_sparks.emitting = false
 		_sparks.hide()
@@ -191,12 +216,18 @@ func _next_stage() -> int:
 static func _stage_mesh(stage: int) -> ArrayMesh:
 	if not _stages.has(stage):
 		var face: Array = []
+		# Four mechanical detents on the original mesh, not a second floating handle.
+		var angle := 32.0 + stage * 31.0
+		var pivot := Vector3(0.0, 0.84, 0.135)
+		var arm := Vector3.UP.rotated(Vector3.RIGHT, deg_to_rad(angle)) * 0.255
 		for piece: Array in _Props._parts("switch"):
 			var at: Vector3 = piece[2]
+			if piece[0] == &"cyl":
+				face.append(_Parts.part(&"cyl", Vector3(0.022, arm.length(), 0.022), pivot + arm * 0.5, Vector3(angle, 0, 0), 0))
+				continue
 			if piece[0] == &"sph":
-				# Machined grip on the existing lever; no spherical primitive
-				# in the cached stage variants.
-				face.append(_Parts.part(&"cyl", Vector3(0.035, 0.12, 0.035), at, Vector3(0, 0, 90), 1))
+				var grip := pivot + arm
+				face.append(_Parts.part(&"cyl", Vector3(0.034, 0.18, 0.034), grip, Vector3(0, 0, 90), 1 if stage == 0 else 0))
 				continue
 			if is_equal_approx(at.y, 1.15):
 				for index in 3:
@@ -222,11 +253,12 @@ func _refresh_visual() -> void:
 	var energy: float = [0.0, 0.6, 1.5, 2.6][stage]
 	_light.light_energy = energy
 	if _glow != null:
+		_glow.emission_enabled = stage > 0
 		_glow.emission_energy_multiplier = energy
 
 ## Interactor скрывает подсказку у полностью восстановленного щита.
 func can_interact() -> bool:
-	return not locked and district_id != &"" and _stage() < DistrictData.Stage.FULL
+	return not locked and not _throwing and district_id != &"" and _stage() < DistrictData.Stage.FULL
 
 func interact_prompt() -> String:
 	var pg := get_node_or_null("/root/PowerGrid")
@@ -238,7 +270,7 @@ func interact_prompt() -> String:
 	return LocalizationManager.tf("PROMPT_REPAIR", [_item_name(need)])
 
 func interact(_player: Node = null) -> void:
-	if locked or district_id == &"":
+	if locked or _throwing or district_id == &"" or not is_inside_tree() or is_queued_for_deletion():
 		return
 	var pg := get_node_or_null("/root/PowerGrid")
 	if pg == null:
@@ -261,13 +293,17 @@ func interact(_player: Node = null) -> void:
 			EventBus.inventory_notice.emit(
 				LocalizationManager.tf("NEED_ITEM", [_item_name(need)]))
 			return
-		inv.remove(need, 1)
-		AudioManager.play_sound_3d(_FUSE_SFX, global_position, -6.0, &"Environment")
+		# Inventory notifications can synchronously re-enter the same breaker.
+		_throwing = true
+		var at := global_position
+		if not inv.remove(need, 1):
+			_throwing = false
+			return
+		AudioManager.play_sound_3d(_FUSE_SFX, at, -6.0, &"Environment")
 
-	if not pg.advance_district(district_id, target):
-		return
-
-	_on_repaired(target)
+	if pg.advance_district(district_id, target):
+		_on_repaired(target)
+	_throwing = false
 
 func _on_repaired(stage: int) -> void:
 	EventBus.puzzle_solved.emit(StringName("switch_%s" % String(district_id)), district_id)

@@ -23,7 +23,8 @@ var _in_tunnel := false
 var _spent: bool = false
 var _opened_dynamically: bool = false
 const WELL_RADIUS := 1.0
-const RESCUE_SECONDS := 8.0
+const RESCUE_SECONDS := 6.0
+var _stash_frame := -1
 var _rescue_remaining: float = 0.0
 static var _warning_posts: MultiMesh
 static var _cover_mesh: CylinderMesh
@@ -56,6 +57,12 @@ func open_well_permanently() -> void:
 		return
 	open_well = true
 	_opened_dynamically = true
+	# Direct opens (including a restored shaft) must not leave a false
+	# floor over the ladder. The director can animate this same plate.
+	var plate := get_node_or_null(^"IronPlate") as MeshInstance3D
+	if plate != null:
+		plate.position = ManholeAmbushDirector.LID_REST
+		plate.rotation_degrees = ManholeAmbushDirector.LID_ANGLE
 	var cover := get_node_or_null("Cover") as StaticBody3D
 	if cover != null:
 		cover.collision_layer = 0
@@ -90,6 +97,7 @@ func _ready() -> void:
 	shape.set_meta(&"surface", &"metal")
 	body.add_child(shape)
 	var plate := MeshInstance3D.new()
+	plate.name = "IronPlate"
 	# Individual transforms still rattle/open; all districts reuse the same iron.
 	if _cover_mesh == null:
 		_cover_mesh = CylinderMesh.new()
@@ -119,7 +127,7 @@ func _mark_hazard() -> void:
 		texture.gradient = bands
 		texture.fill_to = Vector2.DOWN
 		var material := StandardMaterial3D.new()
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.roughness = 0.54
 		material.albedo_texture = texture
 		var cone := CylinderMesh.new()
 		cone.top_radius = 0.045
@@ -173,7 +181,7 @@ func _steam() -> GPUParticles3D:
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
 	var quad_mat := StandardMaterial3D.new()
-	quad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	quad_mat.roughness = 1.0
 	quad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	quad_mat.vertex_color_use_as_albedo = true
 	quad_mat.albedo_texture = STEAM_TEXTURE
@@ -247,7 +255,7 @@ func _build_well() -> void:
 		# invisible outer physical bridge keeps ground-cut corners solid (pack1_regression_check).
 		var visual_curb_at := direction * 1.07 + Vector3(0, ROAD_TOP + 0.005, 0)
 		var visual_curb_size := Vector3(0.29, 0.045, 0.16)
-		batch.add_box(&"iron", visual_curb_at, visual_curb_size, rotation_degrees)
+		batch.add_box(&"iron", visual_curb_at, visual_curb_size, brick_rotation_degrees)
 		var phys_curb_at := direction * 1.30 + Vector3(0, ROAD_TOP, 0)
 		var phys_curb_size := Vector3(0.39, 0.07, 0.62)
 		_box(walls, phys_curb_at, phys_curb_size, angle)
@@ -326,8 +334,6 @@ func _fall_in(player: CharacterBody3D) -> void:
 	_occupant = player
 	player.add_collision_exception_with(_cap)
 	_exit_at = player._last_grounded_pos
-	if not _exit_at.is_finite() or _exit_at.y < global_position.y or _exit_at.distance_squared_to(global_position) < 4.0:
-		_exit_at = preload("res://scripts/world/world_runtime.gd").PLAYER_SPAWN_POS
 	_exit_at = _safe_exit(player)
 	player.set_meta("well_exit_position", _exit_at)
 	player.global_position = global_position + Vector3(0, BOTTOM, 0)
@@ -338,16 +344,19 @@ func _fall_in(player: CharacterBody3D) -> void:
 	set_physics_process(true)
 	if not InputService.jump_requested.is_connected(_request_climb):
 		InputService.jump_requested.connect(_request_climb)
+	InputService.interact_requested.connect(_escape_if_unfocused)
+	EventBus.player_died.connect(_release_shaft)
 	player.tree_exiting.connect(_release_shaft, CONNECT_ONE_SHOT)
 	EventBus.game_state_changed.connect(_on_state_changed)
 	EventBus.district_entered.connect(_on_district_entered)
 	player.mark_spawn_as_grounded(_exit_at)
 	player.take_damage(12.0)
 	# Damage can synchronously end the run (or an input listener may climb).
-	if not _can_act():
+	if not is_instance_valid(_occupant) or not bool(player.get_meta(&"inside_well", false)) or player.hp <= 0:
 		_release_shaft()
 		return
-	if not SettingsManager.get_setting("reduce_camera_motion", false):
+	var quiet := bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_flash", false))
+	if not quiet and not SettingsManager.get_setting("reduce_camera_motion", false):
 		player.apply_recoil(0.06)
 	_play_well_sound("sfx_well_splash_fall.ogg", "step_puddle.ogg")
 	# Reuse the spatial buses. Adding a second reverb to SFX would also
@@ -359,7 +368,18 @@ func _can_act() -> bool:
 	return _home == DistrictManager.current_district and _Guard.live(self, _occupant, true)
 
 func _request_climb() -> void:
-	_climb_out()
+	if not UIManager.is_hud_blocked():
+		_climb_out()
+
+
+func _escape_if_unfocused() -> void:
+	# The scanner owns the stash and the ladder. When facing bare brick,
+	# Interact backs out too; never spend a stash press twice.
+	if _stash_frame == Engine.get_process_frames() or not _can_act() or UIManager.is_hud_blocked():
+		return
+	var scan := _occupant.get_node_or_null(^"Interactor") as Interactor
+	if scan == null or scan._find_best() == null:
+		_climb_out()
 
 func _on_state_changed(_state: int) -> void:
 	if not GameManager.is_playing() and not GameManager.is_paused():
@@ -375,14 +395,23 @@ func _physics_process(delta: float) -> void:
 	if not _can_act():
 		_release_shaft()
 		return
+	var offset := _occupant.global_position - global_position
+	if offset.y < WELL_FLOOR - 0.1 or Vector2(offset.x, offset.z).length_squared() > 2.25:
+		_climb_out()
+		return
 	_rescue_remaining -= delta
 	# No aiming, interaction ray or jump height is required to escape. A player
-	# who misses the ladder is returned to the surface after eight playing seconds.
-	if _rescue_remaining <= 0.0 or Input.is_action_just_pressed(&"jump"):
+	# who misses the ladder is returned to the surface after six playing seconds.
+	if _rescue_remaining <= 0.0 or (Input.is_action_just_pressed(&"jump") and not UIManager.is_hud_blocked()):
 		_climb_out()
 
 func _disarm_rescue() -> void:
 	set_physics_process(false)
+	_rescue_remaining = 0.0
+	if InputService.interact_requested.is_connected(_escape_if_unfocused):
+		InputService.interact_requested.disconnect(_escape_if_unfocused)
+	if EventBus.player_died.is_connected(_release_shaft):
+		EventBus.player_died.disconnect(_release_shaft)
 	if is_instance_valid(_occupant) and _occupant.tree_exiting.is_connected(_release_shaft):
 		_occupant.tree_exiting.disconnect(_release_shaft)
 	if EventBus.game_state_changed.is_connected(_on_state_changed):
@@ -415,38 +444,70 @@ func _climb_out() -> void:
 
 func _safe_exit(player: CharacterBody3D) -> Vector3:
 	var space := get_world_3d().direct_space_state
-	var best := _exit_at
+	var spawn := preload("res://scripts/world/world_runtime.gd").PLAYER_SPAWN_POS
+	var best := spawn
 	var best_clearance := -1.0
+	var bounds := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(StringName(_home))) - Vector2.ONE * 0.55
+	var wells := get_tree().get_nodes_in_group(&"open_well")
+	var mobs := get_tree().get_nodes_in_group(&"monsters")
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.36
 	shape.height = 1.6
-	for index in 16:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.collision_mask = 1
+	query.exclude = [player.get_rid()]
+	var ray := PhysicsRayQueryParameters3D.create(global_position, spawn, 1, query.exclude)
+	# Try the collar, a wider ring, then the last grounded and spawn
+	# positions. Validate the fallback too: it may be another open well.
+	for index in 18:
+		if index >= 16 and best_clearance >= 0.0:
+			break
 		var angle := TAU * (index % 8) / 8.0
 		var radius := 2.4 if index < 8 else 4.0
-		var candidate := global_position + Vector3(sin(angle) * radius, 2.0, cos(angle) * radius)
-		var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(candidate, candidate - Vector3.UP * 3.0, 1, [player.get_rid()]))
-		if ground.is_empty():
+		var candidate := global_position + Vector3(sin(angle) * radius, 0.0, cos(angle) * radius)
+		if index >= 16:
+			candidate = _exit_at if index == 16 else spawn
+		if not candidate.is_finite() or absf(candidate.x) > bounds.x or absf(candidate.z) > bounds.y:
 			continue
-		candidate.y = Vector3(ground.position).y + 0.86
-		var query := PhysicsShapeQueryParameters3D.new()
-		query.shape = shape
+		if not _clear_of_shafts(candidate, wells):
+			continue
+		candidate.y = global_position.y + 2.0
+		ray.from = candidate
+		ray.to = candidate - Vector3.UP * 2.6
+		var ground := space.intersect_ray(ray)
+		if ground.is_empty() or ground.normal.y < 0.75 or ground.position.y > global_position.y + 0.45:
+			continue
+		if ground.collider.is_in_group(&"well_enemy_cap"):
+			continue
+		candidate.y = ground.position.y + 0.86
 		query.transform = Transform3D(Basis.IDENTITY, candidate)
-		query.collision_mask = 1
-		query.exclude = [player.get_rid()]
 		if not space.intersect_shape(query, 1).is_empty():
 			continue
 		var clearance := 100.0
-		for enemy: Node3D in get_tree().get_nodes_in_group(&"enemies"):
-			clearance = minf(clearance, enemy.global_position.distance_to(candidate))
+		for enemy: Node3D in mobs:
+			if enemy.is_visible_in_tree() and not enemy.is_queued_for_deletion():
+				clearance = minf(clearance, enemy.global_position.distance_squared_to(candidate))
 		if clearance > best_clearance:
 			best_clearance = clearance
 			best = candidate
+			if clearance >= 36.0:
+				return best
 	return best
+
+func _clear_of_shafts(at: Vector3, wells: Array[Node]) -> bool:
+	for well: Node3D in wells:
+		var diff := at - well.global_position
+		if Vector2(diff.x, diff.z).length_squared() < 4.0:
+			return false
+	return true
+
 
 func _stash_key() -> String:
 	return _home + ":well:" + String(name)
 
 func _claim_stash() -> void:
+	_stash_frame = Engine.get_process_frames()
 	if _spent or not _can_act() or ProgressTracker.is_loot_taken(_stash_key()):
 		return
 	_spent = true
@@ -488,7 +549,7 @@ func _release_shaft() -> void:
 	var offset := Vector3.ZERO
 	if is_inside_tree() and player.is_inside_tree():
 		offset = player.global_position - global_position
-	if bool(player.get_meta(&"inside_well", false)) and offset.y < -1.0 and Vector2(offset.x, offset.z).length_squared() < 2.25:
+	if offset.y < -1.0 and Vector2(offset.x, offset.z).length_squared() < 2.25:
 		player.global_position = _exit_at
 		player.reset_physics_interpolation()
 		player.velocity = Vector3.ZERO
@@ -496,5 +557,5 @@ func _release_shaft() -> void:
 	player.set_meta(&"inside_well", false)
 	if player.has_meta(&"well_exit_position"):
 		player.remove_meta(&"well_exit_position")
-	if is_instance_valid(_cap) and _cap.is_inside_tree():
+	if is_instance_valid(_cap):
 		player.remove_collision_exception_with(_cap)

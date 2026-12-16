@@ -4,6 +4,25 @@ extends Node
 ## The Environment branch that used to live here was dead (its world_environment_path export was never set by
 ## world_bootstrap.gd); the live stage fog/ambient owner is scripts/world_env_setup.gd, the single writer.
 
+# Cool scatter in the distance; the mercury/leaf tint remains visible
+# through the sodium spill as power returns. Never raise the dark exposure.
+const AIR := {
+	&"suburbs": Color("#8996aa"),
+	&"residential": Color("#a49294"),
+	&"park": Color("#79967d"),
+	&"school": Color("#948ca5"),
+	&"hospital": Color("#9cb5a8"),
+	&"gas_station": Color("#aa9383"),
+	&"police": Color("#788aa5"),
+	&"warehouses": Color("#889693"),
+	&"industrial": Color("#6585a4"),
+	&"substation": Color("#739bbc"),
+	&"power_station": Color("#8b839a"),
+}
+const SODIUM := Color("#edb562")
+const SPILL: Array[float] = [0.0, 0.055, 0.34, 0.46]
+const BOUNCE: Array[float] = [0.0, 0.009, 0.032, 0.035]
+
 @export var district_root_path: NodePath
 
 var _root: Node3D
@@ -53,7 +72,7 @@ func _apply(district_id: StringName) -> void:
 static func grade_skyline(blocks: MultiMeshInstance3D, district_id: StringName) -> void:
 	var street := blocks.get_node_or_null(^"../../../StreetBuilder")
 	if street != null:
-		grade_asphalt(street, PowerGrid.get_stage(district_id))
+		grade_asphalt(street, PowerGrid.get_stage(district_id), district_id)
 	var theme := DistrictThemes.get_theme(district_id)
 	var wall := blocks.material_override as ShaderMaterial
 	if wall != null:
@@ -69,19 +88,30 @@ static func grade_skyline(blocks: MultiMeshInstance3D, district_id: StringName) 
 	mat.set_shader_parameter(&"tint", earth)
 	mat.set_shader_parameter(&"tint_b", earth * Vector3(0.82, 0.97, 0.76))
 
+static func scattered_light(id: StringName, stage: int) -> Color:
+	var sky: Color = AIR.get(id, AIR[&"suburbs"])
+	return sky.lerp(SODIUM, SPILL[clampi(stage, 0, 3)])
+
+
 ## The base asphalt also carries its own emissive mist and lamp bounce.
 ## Meter it after the art pass on both initial build and live stage changes.
-## The art pass supplies the restored values and Low has a simpler shader.
-static func grade_asphalt(street: Node, stage: int) -> void:
-	if stage >= DistrictData.Stage.STREETS:
-		return
+## Low has a simpler shader with no bounce uniforms.
+static func grade_asphalt(street: Node, stage: int, district_id: StringName = &"") -> void:
 	var road := street.get_node_or_null(^"RoadMM") as MultiMeshInstance3D
 	if road == null or road.multimesh == null or road.multimesh.mesh == null:
 		return
 	var asphalt := road.multimesh.mesh.surface_get_material(0) as ShaderMaterial
 	if asphalt != null and asphalt.get_shader_parameter(&"sodium_bounce_energy") != null:
-		asphalt.set_shader_parameter(&"sodium_bounce_energy", 0.0 if stage == DistrictData.Stage.DARK else 0.009)
-		asphalt.set_shader_parameter(&"mist_sky_tint", Vector3(0.004, 0.006, 0.009))
+		# The shader adds the mist term to EMISSION, even at zero bounce.
+		var mist := Vector3.ZERO
+		if stage == DistrictData.Stage.PARTIAL:
+			mist = Vector3(0.004, 0.006, 0.009)
+		elif stage >= DistrictData.Stage.STREETS:
+			var id := district_id if district_id != &"" else DistrictThemes.current_id
+			var air := scattered_light(id, stage)
+			mist = Vector3(air.r, air.g, air.b) * 0.125
+		asphalt.set_shader_parameter(&"sodium_bounce_energy", BOUNCE[clampi(stage, 0, 3)])
+		asphalt.set_shader_parameter(&"mist_sky_tint", mist)
 
 
 ## District floor tileset if the art pass generated one for this district;
