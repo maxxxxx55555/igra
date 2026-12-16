@@ -60,6 +60,7 @@ func _ready() -> void:
 	add_child(_bar)
 	_bar.resized.connect(_position_bar)
 	_label = Label.new()
+	_label.add_theme_constant_override("line_spacing", 4)
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -215,9 +216,10 @@ func _style() -> void:
 	_label.add_theme_font_size_override("font_size", SIZES[size_pick])
 	_label.add_theme_color_override("font_color", COLORS[color_pick])
 	_label.add_theme_color_override("font_outline_color", INK)
-	_label.add_theme_constant_override("outline_size", 6 if bg_pick == 0 else 0)  # no backing: an outline carries the letters
+	_label.add_theme_constant_override("outline_size", 6 if bg_pick == 0 else 2)
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(INK, BG_ALPHA[bg_pick])
+	box.set_corner_radius_all(12)
 	box.content_margin_left = PAD.x
 	box.content_margin_right = PAD.x
 	box.content_margin_top = PAD.y

@@ -53,7 +53,7 @@ func _build() -> void:
 	theme = CraftThemeBridge.build()
 	if not embedded:
 		var bg := ColorRect.new()
-		bg.color = Color(0.04, 0.05, 0.07, 0.94)
+		bg.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 		add_child(bg)
 	var panel := PanelContainer.new()
@@ -114,7 +114,7 @@ func _refresh() -> void:
 static func make_card(entry: Dictionary) -> PanelContainer:
 	var unlocked := bool(entry.get("unlocked", false))
 	var is_secret := bool(entry.get("secret", false)) and not unlocked
-	var ink := ThemeProvider.COLOR_AMBER if unlocked else ThemeProvider.COLOR_TEXT_DIM.lightened(0.20)
+	var ink := ThemeProvider.COLOR_AMBER if unlocked else ThemeProvider.COLOR_CAPTION_WHITE
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var face := StyleBoxFlat.new()
@@ -162,11 +162,19 @@ static func make_card(entry: Dictionary) -> PanelContainer:
 		description.text = String(entry.get("description", ""))
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		description.add_theme_font_size_override("font_size", 16)
-		description.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM.lightened(0.20))
+		description.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
 		copy.add_child(description)
 
 	var badge := CraftThemeBridge.status_pill(124.0)
 	badge.text = LocalizationManager.t("QUEST_STATUS_DONE" if unlocked else "LOCKED").to_upper()
-	badge.self_modulate = ink
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = ThemeProvider.COLOR_BG_DARK if unlocked else ThemeProvider.COLOR_IRON
+	pill.border_color = ThemeProvider.COLOR_AMBER if unlocked else UnslopThemeStyler.CHECK_EDGE
+	pill.set_border_width_all(1)
+	pill.set_corner_radius_all(16)
+	pill.content_margin_left = 12
+	pill.content_margin_right = 12
+	badge.add_theme_stylebox_override("normal", pill)
+	badge.add_theme_color_override("font_color", ink)
 	row.add_child(badge)
 	return card

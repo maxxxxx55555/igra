@@ -1,6 +1,6 @@
 extends Control
 ## Collection Album (GOLD MASTER v5 hooks pass): one card per district,
-## district-accent-colored, each with a found/total progress bar for that
+## each with a found/total progress bar for that
 ## district's secrets (lore notes + its one main document) — the same
 ## unlock data journal_ui.gd already lists as text, reframed as a
 ## collectible-album read. Reuses DistrictLoot.LORE_DOCS/DOCUMENTS and
@@ -103,8 +103,7 @@ func _build() -> void:
 		col.add_child(close_btn)
 
 func _district_card(district_id: StringName, found: int, total: int) -> Control:
-	var theme_data: Dictionary = DistrictThemes.THEMES.get(district_id, {})
-	var accent: Color = theme_data.get("accent", ThemeProvider.COLOR_AMBER)
+	var accent := ThemeProvider.COLOR_SODIUM if found == total and total > 0 else ThemeProvider.COLOR_CAPTION_WHITE
 	var lit: bool = PowerGrid.get_stage(district_id) >= DistrictData.Stage.STREETS
 
 	var panel := PanelContainer.new()
@@ -116,7 +115,12 @@ func _district_card(district_id: StringName, found: int, total: int) -> Control:
 	sb.border_color = AntiSlopThemeDirector.COL_IRON_EDGE
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(16)
+	sb.set_content_margin_all(20)
+	var highlight := sb.duplicate() as StyleBoxFlat
+	highlight.border_width_left = 4
+	highlight.border_color = ThemeProvider.COLOR_SODIUM
+	panel.focus_entered.connect(panel.add_theme_stylebox_override.bind("panel", highlight))
+	panel.focus_exited.connect(panel.add_theme_stylebox_override.bind("panel", sb))
 	panel.add_theme_stylebox_override("panel", sb)
 
 	var vb := VBoxContainer.new()
@@ -134,6 +138,7 @@ func _district_card(district_id: StringName, found: int, total: int) -> Control:
 		vb.add_child(art)
 
 	var name_lbl := Label.new()
+	name_lbl.add_theme_font_override("font", ThemeProvider.heading_font())
 	name_lbl.text = LocalizationManager.name_for("DISTRICT_NAME_", district_id, String(district_id))
 	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_lbl.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_PARCHMENT)
@@ -146,6 +151,10 @@ func _district_card(district_id: StringName, found: int, total: int) -> Control:
 	bar.value = found
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(0, 12)
+	var track := StyleBoxFlat.new()
+	track.bg_color = ThemeProvider.COLOR_BORDER
+	track.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", track)
 	var fg := StyleBoxFlat.new()
 	fg.bg_color = accent
 	fg.set_corner_radius_all(3)
@@ -153,6 +162,7 @@ func _district_card(district_id: StringName, found: int, total: int) -> Control:
 	vb.add_child(bar)
 
 	var count_lbl := Label.new()
+	count_lbl.add_theme_font_override("font", ThemeProvider.mono_font())
 	count_lbl.text = "%d / %d" % [found, total]
 	count_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
 	count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -167,7 +177,8 @@ func _district_card(district_id: StringName, found: int, total: int) -> Control:
 			var cap_lbl := Label.new()
 			cap_lbl.text = caption
 			cap_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			cap_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+			cap_lbl.add_theme_constant_override("line_spacing", 4)
+			cap_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
 			vb.add_child(cap_lbl)
 
 	return panel

@@ -43,12 +43,12 @@ func _build() -> void:
 			bg_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
 			add_child(bg_tex)
 			var tint := ColorRect.new()
-			tint.color = Color(0.04, 0.05, 0.07, 0.5)
+			tint.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 			tint.set_anchors_preset(Control.PRESET_FULL_RECT)
 			add_child(tint)
 		else:
 			var bg := ColorRect.new()
-			bg.color = Color(0.04, 0.05, 0.07, 0.94)
+			bg.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 			bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 			add_child(bg)
 	var panel := PanelContainer.new()
@@ -78,6 +78,7 @@ func _build() -> void:
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(vb)
 	var t := Label.new()
+	t.visible = not embedded
 	t.text = LocalizationManager.t("STATS_TITLE")
 	t.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE)
 	t.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
@@ -160,7 +161,11 @@ func _tab(tabs: TabContainer, title_key: String) -> VBoxContainer:
 ## icon_id: V2 SKIN WIRING P1: icons_v2/stat_[id]_64.png, drawn before the
 ## label when present on disk.
 func _line(p: Node, k: String, v: String, icon_id: String = "") -> void:
+	if p.get_child_count() > 0:
+		CraftThemeBridge.add_rule(p as Container)
 	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = 36
+	row.add_theme_constant_override("separation", 12)
 	p.add_child(row)
 	if icon_id != "":
 		var icon_path := "res://assets/textures/icons_v2/stat_%s_64.png" % icon_id
@@ -178,6 +183,8 @@ func _line(p: Node, k: String, v: String, icon_id: String = "") -> void:
 	row.add_child(lk)
 	var lv := Label.new()
 	lv.text = v
+	lv.add_theme_font_override("font", ThemeProvider.mono_font())
+	lv.add_theme_font_size_override("font_size", 18)
 	lv.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

@@ -35,7 +35,7 @@ func _ready() -> void:
 	root.offset_right = -48
 	root.offset_top = 32
 	root.offset_bottom = -32
-	root.add_theme_constant_override("separation", 18)
+	root.add_theme_constant_override("separation", 12)
 
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 12)
@@ -58,7 +58,8 @@ func _ready() -> void:
 	_close_btn = Button.new()
 	_close_btn.text = LocalizationManager.t("ui_close")
 	CraftThemeBridge.prepare_action(_close_btn, false)
-	_close_btn.custom_minimum_size = Vector2(144.0, 48.0)
+	ThemeProvider.style_control(_close_btn, &"secondary")
+	_close_btn.custom_minimum_size = Vector2(144.0, maxf(48.0, UiScale.min_touch()))
 	_close_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_close_btn.pressed.connect(_close)
 	header.add_child(_close_btn)
@@ -73,8 +74,9 @@ func _ready() -> void:
 	for i: int in TABS.size():
 		var button := Button.new()
 		button.text = LocalizationManager.t(String(TABS[i]["label"]))
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.custom_minimum_size = Vector2(0, 48)
+		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.add_theme_font_size_override("font_size", 16)
+		button.custom_minimum_size = Vector2(0, maxf(48.0, UiScale.min_touch()))
 		button.pressed.connect(_show_tab.bind(i))
 		nav.add_child(button)
 		_buttons.append(button)
@@ -111,22 +113,22 @@ func _on_language_changed(_language: String) -> void:
 
 func _style_tab_button(btn: Button, active: bool) -> void:
 	var norm := StyleBoxFlat.new()
-	norm.bg_color = Color(AntiSlopThemeDirector.COL_IRON_DARK, 0.52) if active else Color.TRANSPARENT
-	norm.border_color = ThemeProvider.COLOR_SODIUM if active else Color(AntiSlopThemeDirector.COL_IRON_EDGE, 0.0)
-	norm.border_width_bottom = 0
-	norm.content_margin_left = 14.0
-	norm.content_margin_right = 14.0
+	norm.bg_color = ThemeProvider.COLOR_IRON if active else UnslopThemeStyler.COAL
+	norm.border_color = ThemeProvider.COLOR_SODIUM if active else ThemeProvider.COLOR_BORDER
+	norm.border_width_bottom = 3 if active else 1
+	norm.content_margin_left = 10.0
+	norm.content_margin_right = 10.0
 	norm.content_margin_top = 8.0
 	norm.content_margin_bottom = 8.0
 	var hov := norm.duplicate() as StyleBoxFlat
-	hov.bg_color = Color(AntiSlopThemeDirector.COL_IRON_DARK, 0.72)
+	hov.bg_color = ThemeProvider.COLOR_IRON
 	hov.border_color = ThemeProvider.COLOR_AMBER
-	hov.border_width_bottom = 2
+	hov.border_width_bottom = 3 if active else 2
 	btn.add_theme_stylebox_override(&"normal", norm)
 	btn.add_theme_stylebox_override(&"hover", hov)
 	btn.add_theme_stylebox_override(&"pressed", hov)
 	btn.add_theme_stylebox_override(&"focus", hov)
-	btn.add_theme_color_override(&"font_color", ThemeProvider.COLOR_SODIUM if active else ThemeProvider.COLOR_TEXT_DIM)
+	btn.add_theme_color_override(&"font_color", ThemeProvider.COLOR_TEXT_LIGHT if active else ThemeProvider.COLOR_TEXT_DIM)
 	btn.add_theme_color_override(&"font_hover_color", ThemeProvider.COLOR_TEXT_LIGHT)
 
 
@@ -146,10 +148,6 @@ func _show_tab(index: int) -> void:
 		_content.add_child(page)
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_fit_pages()
-		for label: Node in page.find_children("*", "Label", true, false):
-			if (label as Label).text == _title_label.text and (label as Label).get_theme_font_size("font_size") >= 22:
-				(label as Label).hide()
-				break
 	page.show()
 	for i: int in _buttons.size():
 		_style_tab_button(_buttons[i], i == index)

@@ -18,6 +18,8 @@ const DISTRICT_IDS: Array[String] = [
 	"police", "warehouses", "industrial", "substation", "power_station",
 ]
 
+var _scale_label: Label
+var _legend: Label
 var _blueprint := ProgressiveBlueprint.new()
 var _canvas: Control = null
 var _blank: Label = null
@@ -85,6 +87,12 @@ func _ready() -> void:
 	_canvas.gui_input.connect(_on_canvas_input)
 	root.add_child(_canvas)
 
+	_legend = Label.new()
+	_legend.text = LocalizationManager.t("MAP_LEGEND_DISTRICT")
+	_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_legend.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+	_legend.add_theme_font_size_override("font_size", 16)
+	root.add_child(_legend)
 	var controls := PanelContainer.new()
 	root.add_child(controls)
 	var row := HBoxContainer.new()
@@ -105,6 +113,12 @@ func _ready() -> void:
 		row.add_child(btn)
 		_captions[String(spec[0])] = btn
 
+	_scale_label = Label.new()
+	_scale_label.add_theme_font_override("font", ThemeProvider.mono_font())
+	_scale_label.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
+	_scale_label.custom_minimum_size.x = 64
+	_scale_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	row.add_child(_scale_label)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -147,6 +161,7 @@ func _exit_tree() -> void:
 
 
 func _on_language_changed(_language: String) -> void:
+	_legend.text = LocalizationManager.t("MAP_LEGEND_DISTRICT")
 	for key: String in _captions:
 		_captions[key].set("text", LocalizationManager.t(key))
 	_update_sector_label()
@@ -171,16 +186,19 @@ func _update_sector_label() -> void:
 
 func _reset_view() -> void:
 	_zoom = 1.0
+	_scale_label.text = "%d%%" % roundi(_zoom * 100)
 	_pan = Vector2.ZERO
 	_update_sector_label()
 	if _blank != null:
 		_blank.visible = _cells().is_empty()
+		_legend.visible = not _blank.visible
 	if _canvas != null:
 		_canvas.queue_redraw()
 
 
 func _zoom_by(factor: float) -> void:
 	_zoom = clampf(_zoom * factor, ZOOM_MIN, ZOOM_MAX)
+	_scale_label.text = "%d%%" % roundi(_zoom * 100)
 	_canvas.queue_redraw()
 
 
