@@ -47,8 +47,11 @@ func _build() -> void:
 	var frame := box.get_parent() as PanelContainer
 	var style := frame.get_theme_stylebox("panel") as StyleBoxFlat
 	style.bg_color = ThemeProvider.COLOR_BG_PANEL
-	style.border_color = ThemeProvider.COLOR_BORDER
-	style.border_width_bottom = 2
+	style.border_width_top = 1
+	style.border_color = Color(ThemeProvider.COLOR_SODIUM, 0.44)
+	style.border_width_left = 0
+	style.border_width_right = 0
+	style.border_width_bottom = 0
 	if frame.material is ShaderMaterial:
 		frame.material.set_shader_parameter(&"panel_color", ThemeProvider.COLOR_BG_PANEL)
 	style.shadow_color = Color(ThemeProvider.COLOR_BG_DARK, 0.72)
@@ -58,12 +61,15 @@ func _build() -> void:
 	_title.add_theme_font_override("font", ThemeProvider.heading_font())
 	box.add_child(_title)
 	_sub = Label.new()
-	_LAYOUT.style_stats(_sub)
+	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sub.add_theme_constant_override("line_spacing", 6)
+	var inset := StyleBoxEmpty.new()
+	inset.set_content_margin_all(12.0)
+	_sub.add_theme_stylebox_override("normal", inset)
 	_sub.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 	box.add_child(_sub)
 	CraftThemeBridge.add_rule(box)
 	_hint = Label.new()
-	_hint.add_theme_font_override("font", ThemeProvider.mono_font())
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
 	box.add_child(_hint)
@@ -73,7 +79,10 @@ func _build() -> void:
 		_tween = _LAYOUT.reveal_ending(_bg, kind, _title, _sub)
 	else:
 		_tween = _LAYOUT.reveal(_bg)
-	var accent := ThemeProvider.COLOR_DANGER if kind in ["lose", "dark"] else ThemeProvider.COLOR_AMBER
+	if _tween != null:
+		_hint.modulate.a = 0.0
+		_tween.tween_property(_hint, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_SINE)
+	var accent := ThemeProvider.COLOR_DANGER_TEXT if kind in ["lose", "dark"] else ThemeProvider.COLOR_AMBER
 	_title.add_theme_color_override("font_color", accent)
 
 

@@ -235,6 +235,8 @@ func _refresh_view() -> void:
 func _build_craft_panel(body: VBoxContainer) -> void:
 	_craft_panel = _row(body)
 	var recipes := _list(_craft_panel, "RecipeScroll")
+	recipes.add_theme_constant_override("separation", 6)
+	recipes.get_parent().add_theme_constant_override("margin_bottom", 12)
 	var group := ButtonGroup.new()
 	for i in RECIPES.size():
 		var row := _button(recipes, "", _select_recipe.bind(i))
@@ -371,7 +373,7 @@ func _do_craft() -> void:
 		EventBus.inventory_notice.emit(tr("CRAFT_CREATED") + ": " + tr(r["name_key"]) + " x" + str(qty))
 
 func _fit_recipe(row: Button, labels: HBoxContainer) -> void:
-	row.custom_minimum_size.y = maxf(56.0, labels.get_combined_minimum_size().y + 12.0)
+	row.custom_minimum_size.y = maxf(56.0, labels.get_combined_minimum_size().y + 8.0)
 
 # Only move controls. Bindings, quantity and selection keep the immutable
 # recipe table index even during the synchronous exchange notification.

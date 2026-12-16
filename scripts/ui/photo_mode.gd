@@ -1,5 +1,5 @@
 extends Control
-## Photo mode overlay — corner frame, shot counter, and scalar colour
+## Photo mode overlay — unobstructed view with scalar colour
 ## filters. Every filter is applied on top of a snapshot of the live
 ## WorldEnvironment taken when photo mode opens, and the snapshot is
 ## restored on close or when switching to "none" — so a filter can never
@@ -33,7 +33,6 @@ func toggle(notify: bool = true) -> void:
 		_filtered_environment = null
 		_env_snap.clear()
 		_fi = 0
-	queue_redraw()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not active:
@@ -45,12 +44,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if tap or event.is_action_pressed("photo_capture"):
 		_shots += 1
 		EventBus.inventory_notice.emit(LocalizationManager.tf("PHOTO_SAVED", [_shots]))
-		queue_redraw()
 	elif event.keycode == KEY_TAB:
 		_fi = (_fi + 1) % FILTERS.size()
 		_apply_filter()
 		EventBus.inventory_notice.emit(LocalizationManager.tf("PHOTO_FILTER", [FILTERS[_fi]]))
-		queue_redraw()
 
 func _env() -> Environment:
 	var cam := get_viewport().get_camera_3d()
@@ -114,14 +111,3 @@ func _apply_filter() -> void:
 		"bloom":
 			e.glow_enabled = true
 			e.glow_intensity = float(_env_snap.get("glow_intensity", 0.8)) + 0.9
-
-func _draw() -> void:
-	if not active:
-		return
-	var r := get_rect()
-	var m := 40.0
-	var col := ThemeProvider.COLOR_AMBER
-	var font := get_theme_default_font()
-	for corner in [Vector2(m, m), Vector2(r.size.x - m, m), Vector2(m, r.size.y - m), Vector2(r.size.x - m, r.size.y - m)]:
-		draw_arc(corner, 18.0, 0.0, TAU, 16, col, 2.0, true)
-	draw_string(font, Vector2(m, m - 12), "PHOTO  #%d  [%s]" % [_shots, FILTERS[_fi]], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)

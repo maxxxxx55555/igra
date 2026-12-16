@@ -373,7 +373,7 @@ ENC_STAT_STATUS,Status,Статус
 ENC_STAT_WEAKNESS,Weakness,Уязвимость
 ENDING_DARK_DESC,"The grid stays dead. In the dark, footsteps fall in time with yours. The Shadows have taken you in.",Сеть так и не заработала. В темноте слышны шаги. Тени идут с вами в ногу. Теперь вы один из них.
 ENDING_DARK_TITLE,Darkness,Тьма
-ENDING_DISMISS,[ESC] / [TAP],[ESC] / [КОСНИТЕСЬ]
+ENDING_DISMISS,Tap anywhere or press Esc,Коснитесь экрана или нажмите Esc
 ENDING_HOPE_DESC,The streetlights come back on. You can read the street signs again. You still can’t say what happened here.,"Фонари снова горят. Теперь можно прочесть название каждой улицы. А что здесь случилось, вы так и не узнали."
 ENDING_HOPE_TITLE,Hope,Надежда
 ENDING_LIGHT_DESC,"All 11 districts light up. You set the last document down beside the radio. Through the hum of the generators, two words come through. “Thank you.”",Свет есть во всех 11 районах. Вы кладёте последний документ рядом с рацией. Сквозь гул генераторов слышно одно слово. «Спасибо».
@@ -498,8 +498,8 @@ INV_EQUIP,Equip,Экипировать
 INV_EQUIPMENT,Equipment,Экипировка
 INV_FILTER_ALL,All,Все
 INV_FILTER_EMPTY,Nothing of this rarity,Нет предметов такой редкости
-INV_HINTS,%s / Esc: close · Click: select · Del: drop,%s / Esc: закрыть · Клик: выбрать · Del: выбросить
-INV_HINTS_TOUCH,"Tap: select · panel buttons: use, equip, drop","Тап: выбрать · кнопки панели: использовать, надеть, выбросить"
+INV_HINTS,%s / Esc — close · Click — select · Del — drop,%s / Esc — выход · Клик — выбор · Del — бросить
+INV_HINTS_TOUCH,Tap to select. Use the item buttons for actions.,Коснитесь предмета и выберите действие.
 INV_ITEM_USED,Item used,Предмет использован
 INV_ITEM_WEIGHT,%.1f kg (x%d),%.1f кг (x%d)
 INV_NOT_EQUIPPABLE,This item cannot be equipped,Этот предмет нельзя надеть
@@ -510,7 +510,7 @@ INV_NO_ROOM_UNEQUIP,No room in the backpack for the unequipped item,Нет ме�
 INV_NO_SLOTS,No free slots,Нет свободных слотов
 INV_OVERWEIGHT,Backpack overloaded — cannot pick up,Рюкзак перегружен — нельзя поднять
 INV_PACK_EMPTY,Your pack is empty,Рюкзак пуст
-INV_QUICKSLOT_HINT,Drag an item onto a quick slot. %s a slot to reset it.,Перетащите предмет на слот быстрого доступа. %s по слоту — сбросить.
+INV_QUICKSLOT_HINT,Drag to assign a slot. %s to reset.,Перетащите предмет в слот. %s — сброс.
 INV_QUICK_ACCESS,Quick access,Быстрый доступ
 INV_SELECT,Select an item,Выберите предмет
 INV_SORT_LABEL,Sort,Сортировка
@@ -1741,10 +1741,17 @@ HINT_MANHOLE_AMBUSH,Listen for iron knocks under street manholes — creatures c
 MAP_SUPPLY_UNAVAILABLE,Supply bonus unavailable,Припасы недоступны
 MAP_SUPPLY_COOLDOWN,Supplies in %02d:%02d:%02d,Припасы через %02d:%02d:%02d
 MAP_SUPPLY_CLAIM,Claim coins · +%d,Забрать монеты · +%d
-MAP_AD_WAIT,Ad playing…,Идёт реклама…
-MAP_AD_LIMIT,Ad rewards used up,Лимит наград исчерпан
+MAP_AD_WAIT,Reward pending…,Ждём награду…
+MAP_AD_LIMIT,12 h limit reached,Лимит за 12 ч
 MAP_AD_WATCH,Watch ad · +%d (%d left),Реклама · +%d (ещё %d)
 MAP_AD_PRIVACY,Ad privacy,Настройки рекламы
+MAP_AD_OFFLINE,Connect to the internet to watch an ad.,Для просмотра рекламы нужен интернет.
+MAP_AD_UNAVAILABLE,Ad unavailable. Try again later.,Реклама недоступна. Попробуйте позже.
+MAP_AD_INCOMPLETE,Ad not completed. No coins added.,Просмотр не завершён. Монеты не начислены.
+MAP_AD_SAVING,Saving your reward…,Сохраняем награду…
+MAP_REWARD_BLOCKED,Couldn’t credit the reward. Check your wallet and save.,Не удалось начислить награду. Проверьте кошелёк и сохранение.
+TOAST_UNLOCKED,Unlocked · %s,Достижение · %s
+TOAST_QUEST_DONE,Quest complete · %s,Задание выполнено · %s
 MAP_BONUS_CREDITED,Coins added · +%d,Монеты · +%d
 SHOP_ITEM_TLS_SUPPORTER_LANTERN,Patron of the Grid,Хранитель Фонаря
 SHOP_ITEM_TLS_REMOVE_AD_PROMPTS,Quiet City Pass,Тихий город
