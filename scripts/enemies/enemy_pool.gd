@@ -52,6 +52,16 @@ const DEFAULT_SPAWN_OFFSETS: Array[Vector3] = [
 	Vector3(20.0, 0.0, -18.0),
 ]
 
+# First-minute street beats, not targets on the player. Each row is a
+# pair of walkable (x, z) intersections. Keep the whole leg outside the
+# spawn buffer; Park's eastern avenue is obstructed, so use the cross street.
+const LANE_ROAD_TOP := 0.06 # StreetBuilder: 0.10 m slab centred at Y = 0.01.
+const OPENING_LANES := {
+	&"suburbs": [Vector4(-26.5, 8, -26.5, -4), Vector4(24, 8, 24, -20), Vector4(16, -26.5, -22, -26.5)],
+	&"residential": [Vector4(-26.5, 5, -26.5, 21), Vector4(24, 18, 24, -19), Vector4(-26, -26.5, 15, -26.5)],
+	&"park": [Vector4(-26.5, 10, -26.5, -4), Vector4(13, -8, 20, -8), Vector4(20, -26.5, -24, -26.5)],
+}
+
 @export var max_active: int = 8
 @export var enemy_scene: PackedScene = DEFAULT_ENEMY_SCENE
 
@@ -65,9 +75,19 @@ func spawn_for_district(parent: Node3D) -> Array[Node3D]:
 	# The factory spawns enemies before WorldRuntime places the player.
 	# Reserve the actual Continue point, not the empty start intersection.
 	var player_start := SaveSystem.pending_player_pos()
+	var turns := {}
 	if not player_start.is_finite():
 		var marker := parent.get_node_or_null("PlayerSpawn") as Node3D
 		player_start = marker.global_position if marker else parent.global_position + Vector3(-8.0, 0.0, -8.0)
+		# Continue, custom marker layouts and restored streets keep their
+		# original placement. Always pass the new starts through the same filter.
+		if marker == null and not parent.has_node("EnemySpawnPoints") and PowerGrid.get_stage(district_id) == DistrictData.Stage.DARK:
+			var starts: Array[Vector3] = []
+			for lane: Vector4 in OPENING_LANES.get(district_id, []):
+				var start := parent.global_position + Vector3(lane.x, 1.0, lane.y)
+				starts.append(start)
+				turns[start] = parent.global_position + Vector3(lane.z, 1.0, lane.w)
+			raw_points = starts + raw_points
 	var points := Wave2DistrictFlow.filter_safe_mob_spawns(raw_points, player_start, wanted)
 	if points.size() < wanted:
 		# Outer street intersections, never a fallback to rejected markers.
@@ -80,6 +100,11 @@ func spawn_for_district(parent: Node3D) -> Array[Node3D]:
 		var scene: PackedScene = roster[i % roster.size()] if not roster.is_empty() else enemy_scene
 		var enemy: Node3D = try_spawn(scene, points[i], parent)
 		if enemy != null:
+			if enemy is BaseMonster and turns.has(points[i]):
+				# Place each capsule on the actual deck before off-screen
+				# culling can suspend gravity (notably Park's Hunter).
+				enemy.global_position.y += parent.global_position.y + LANE_ROAD_TOP - enemy.floor_point().y
+				enemy.begin_patrol_lane(turns[points[i]])
 			spawned.append(enemy)
 	return spawned
 

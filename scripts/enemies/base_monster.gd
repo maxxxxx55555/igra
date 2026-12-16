@@ -88,6 +88,7 @@ var _player_hiding: bool = false
 var _last_seen := Vector3.INF
 var _contact_left := 0.0
 var _patrol_left := 0.0
+var _lane_return := Vector3.INF
 var _death_timer: float = 0.0
 var _rage_active: bool = false
 var _rage_timer: float = 0.0
@@ -172,19 +173,21 @@ const ALERT_RANGE: float = 8.0
 var _react_timer: float = 0.0
 
 ## Store the impact, never the current position of whoever made the sound.
-func _on_noise_emitted(pos: Vector2, radius: float) -> void:
+func _on_noise_emitted(pos: Vector2, radius: float, _intensity := 1.0, source_type := "generic") -> void:
 	if ai_state not in SEARCH_STATES or is_instance_valid(_flush_spot) or _notice_left > 0.0:
 		return
 	if not pos.is_finite() or not is_finite(radius) or radius <= 0.0 or not is_inside_tree() or is_queued_for_deletion():
 		return
-	var heard := radius * NewGamePlus.get_modifier_multiplier("hunter_hearing") * _hearing_scale()
+	# The shared field has already applied the NG+ hearing modifier.
+	var heard := radius * _hearing_scale()
 	if Vector2(global_position.x, global_position.z).distance_squared_to(pos) <= heard * heard:
 		# A footstep should not overwrite the metallic impact two frames
 		# later. Fresh loud events and confirmed sight can still supersede it.
-		if _impact_hold > 0.0 and radius <= 8.0:
+		var stride := source_type == "stride"
+		if _impact_hold > 0.0 and (stride or radius <= 8.0):
 			return
 		_enter_investigate_at(Vector3(pos.x, global_position.y, pos.y))
-		_impact_hold = 1.65 if radius > 8.0 else 0.10
+		_impact_hold = 1.65 if not stride and radius > 8.0 else 0.0
 
 
 func _hearing_scale() -> float:
@@ -200,7 +203,7 @@ func _ready() -> void:
 	_apply_roster_stats()
 	_apply_ng_scaling()
 	_ensure_hp()
-	EventBus.noise_emitted.connect(_on_noise_emitted)
+	NoisePropagation.noise_detected.connect(_on_noise_emitted)
 	_nav_agent = get_node_or_null("NavigationAgent3D")
 	if not _nav_agent:
 		_nav_agent = NavigationAgent3D.new()
@@ -669,7 +672,22 @@ func _state_idle(delta: float) -> void:
 		_set_nav_target(target)
 		_change_state(State.PATROL)
 
+# A leg belongs only to the opening patrol. The first sound, sighting,
+# obstruction, light reaction or timeout releases the normal roaming AI.
+func begin_patrol_lane(turn: Vector3) -> void:
+	_change_state(State.PATROL)
+	_lane_return = global_position
+	_patrol_left = 60.0
+	_set_nav_target(turn)
+
+
 func _patrol_arrived() -> bool:
+	if _lane_return.is_finite() and _nav_agent != null:
+		if global_position.distance_squared_to(_nav_agent.target_position) <= 1.5 * 1.5:
+			var turn := _lane_return
+			_lane_return = _nav_agent.target_position
+			_set_nav_target(turn)
+		return false
 	# An empty path also reports finished. Let _move_to try its direct
 	# fallback (and stuck recovery) until the destination is really close.
 	return _nav_agent != null and _nav_agent.is_navigation_finished() and global_position.distance_squared_to(_nav_agent.target_position) <= 1.5 * 1.5
@@ -832,8 +850,11 @@ func _detect_ambient(immediate: bool = false) -> void:
 		if player_ref.has_method("get_noise_level"):
 			noise_val = player_ref.get_noise_level()
 		var hearing := _hearing_scale()
-		if _impact_hold <= 0.0 and noise_val * hearing > noise_threshold and noise_val > 0.0:
-			var sound_reach := minf(detect_range, 10.0 * noise_val * hearing)
+		# After acquisition only a fresh sound can move the search centre.
+		# Never follow the current body between footsteps or past a decoy.
+		if ai_state != State.INVESTIGATE and _impact_hold <= 0.0 and noise_val * hearing > noise_threshold and noise_val > 0.0:
+			var sprinting: bool = player_ref.get("_last_motion_radius") == 8.0
+			var sound_reach := NoisePropagation.stride_radius(player_ref, noise_val, sprinting) * hearing
 			if global_position.distance_squared_to(player_ref.global_position) <= sound_reach * sound_reach:
 				_enter_investigate_at(player_ref.global_position)
 		if _can_see_player():
@@ -1064,6 +1085,10 @@ func _can_deal_damage() -> bool:
 	return not ambush_airborne and is_inside_tree() and not is_queued_for_deletion() and not GameManager.is_dead() and not GameManager.is_win() and ai_state != State.DEAD and ai_state != State.STUN and _knockback_timer <= 0.0 and _stagger_left <= 0.0
 
 func _deal_damage() -> void:
+	# The ordinary Shadow uses this callback directly. A backlog of
+	# physics ticks must not compress its warning below 400 real ms.
+	if _rig != null and _rig.hold_strike(_telegraph, _deal_damage):
+		return
 	if not _can_strike():
 		return
 	if player_ref and is_instance_valid(player_ref) and player_ref.has_method("take_damage"):
@@ -1144,6 +1169,11 @@ func _check_line_of_sight() -> bool:
 func _move_to(spd: float, direct: bool = false) -> void:
 	if not _nav_agent or not _nav_agent.is_inside_tree():
 		return
+	if ai_state == State.PATROL and _lane_return.is_finite():
+		# A deliberate crossing, not a full-speed Crawler charge. Even
+		# without a navmesh the capsule still collides with street props.
+		direct = true
+		spd = minf(spd, 0.8)
 	spd *= clampf(tension_speed_mult, 0.5, 2.0)
 	if ai_state == State.CHASE and not is_in_group("boss"):
 		spd *= SettingsManager.difficulty_scale("pursuit")
@@ -1471,6 +1501,7 @@ func _change_state(new_state: State) -> void:
 	if new_state not in SEARCH_STATES:
 		_notice_left = 0.0
 	if prev != new_state:
+		_lane_return = Vector3.INF
 		_tension_stuck_sec = 0.0
 		_tension_last_pos = global_position if is_inside_tree() else Vector3.INF
 		_sidestep_left = 0.0

@@ -1083,11 +1083,9 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	note.add_theme_color_override("font_color", SHOP_STEEL)
 	note.add_theme_font_size_override("font_size", 14)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.clip_text = true
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(note)
-	var footer_y: float = content.size.y - _SHOP_LAYOUT.FOOTER_H + 8.0
-	note.position = Vector2(0, footer_y)
-	note.size = Vector2(content.size.x * 0.4, _SHOP_LAYOUT.FOOTER_H - 16.0)
 	note.text = LocalizationManager.t("SHOP_HONEST_NOTE")
 	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var restore := _make_btn(LocalizationManager.t("SHOP_RESTORE"), Vector2.ZERO, Vector2(_SHOP_LAYOUT.RESTORE_WIDTH, 48))
@@ -1097,7 +1095,14 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	restore.add_theme_font_size_override("font_size", 16)
 	restore.pressed.connect(_on_restore_purchases)
 	content.add_child(restore)
-	restore.position = Vector2(content.size.x - restore.size.x, footer_y + (note.size.y - restore.size.y) * 0.5)
+	var fit_footer := func() -> void:
+		var footer_y: float = content.size.y - _SHOP_LAYOUT.FOOTER_H + 8.0
+		note.position = Vector2(0, footer_y)
+		note.size = Vector2(content.size.x * 0.4, _SHOP_LAYOUT.FOOTER_H - 16.0)
+		restore.position = Vector2(content.size.x - restore.size.x, footer_y + (note.size.y - restore.size.y) * 0.5)
+	content.resized.connect(fit_footer)
+	restore.tree_exiting.connect(func() -> void: content.resized.disconnect(fit_footer), CONNECT_ONE_SHOT)
+	fit_footer.call()
 	_fill_shop_grid()
 	_wire_billing()
 
@@ -1122,6 +1127,13 @@ func _on_shop_tab(tab: int) -> void:
 		return
 	_shop_tab = tab
 	_shop_scroll.scroll_vertical = 0
+	var shop_data: Dictionary = _screen_data.get("Shop", {})
+	var host: Node = shop_data.get("content")
+	if is_instance_valid(host):
+		var old_toast := host.get_node_or_null("Toast")
+		if old_toast != null:
+			host.remove_child(old_toast)
+			old_toast.queue_free()
 	_fill_shop_grid()
 
 func _fill_shop_grid() -> void:
@@ -1372,16 +1384,21 @@ func _show_toast(msg: String) -> void:
 	if shop:
 		toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		toast.clip_text = true
 	else:
 		toast.text = msg
 	toast.add_theme_color_override("font_color", BRASS)
-	toast.add_theme_font_size_override("font_size", 18)
+	toast.add_theme_font_size_override("font_size", 16 if shop else 18)
 	if shop:
 		var surface := StyleBoxFlat.new()
 		surface.bg_color = SHOP_PANEL_HI
 		surface.border_color = SHOP_BRASS
 		surface.set_border_width_all(1)
 		surface.set_corner_radius_all(3)
+		surface.content_margin_left = 12.0
+		surface.content_margin_right = 12.0
+		surface.content_margin_top = 6.0
+		surface.content_margin_bottom = 6.0
 		toast.add_theme_stylebox_override("normal", surface)
 		toast.add_theme_color_override("font_color", SHOP_BRASS_HI)
 		toast.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
@@ -1393,10 +1410,14 @@ func _show_toast(msg: String) -> void:
 	host.add_child(toast)
 	if shop:
 		# Set the wrap width before adding text so the label never grows from a zero-width line.
-		var left: float = _shop_note.size.x + 8.0
-		var right: float = _shop_restore.position.x - 8.0
+		var left: float = _shop_note.size.x + 8.0 if _shop_note.visible else 0.0
+		var right: float = _shop_restore.position.x - 8.0 if _shop_restore.visible else (host as Control).size.x
+		var lane_w: float = maxf(160.0, right - left)
+		if not _shop_note.visible:
+			lane_w = minf(480.0, (host as Control).size.x)
+			left = ((host as Control).size.x - lane_w) * 0.5
 		toast.position = Vector2(left, _shop_note.position.y)
-		toast.size = Vector2(right - left, _shop_note.size.y)
+		toast.size = Vector2(lane_w, _shop_note.size.y)
 		toast.text = msg
 	else:
 		toast.size = Vector2(400, 30)

@@ -52,6 +52,10 @@ var look_dir: Vector3 = Vector3.FORWARD
 var _beam_ramp: float = 1.0
 var _beam_trail := Vector2.ZERO
 var _beam_sway := Vector2.ZERO
+# Net input, not camera bob, recoil, checkpoint pose or wrist sway.
+var _sweep_look := Vector2.ZERO
+var _sweep_walk := 0.0
+var _swept_beam := false
 var _breath_phase := 0.0
 var _normal_beam_angle: float = FLASHLIGHT_ANGLE
 var _beam_core_angle: float = FLASHLIGHT_ANGLE
@@ -416,7 +420,9 @@ func _ready() -> void:
 	EventBus.player_battery_changed.emit(1.0)
 	# listeners (the daily "dark segment") assumed the light started off; it starts on
 	EventBus.flashlight_state_changed.emit(flashlight_enabled)
+	_reset_beam_sweep()
 	EventBus.game_started.connect(_on_game_started)
+	EventBus.district_entered.connect(_reset_beam_sweep.unbind(1))
 	EventBus.game_state_changed.connect(_cancel_pulses.unbind(1))
 	EventBus.district_entered.connect(_cancel_pulses.unbind(1))
 	EventBus.player_died.connect(_cancel_pulses)
@@ -504,6 +510,7 @@ func mark_spawn_as_grounded(pos: Vector3) -> void:
 	velocity = Vector3.ZERO
 	_dash_timer = 0.0
 	_jump_buffer_timer = 0.0
+	_sync_beam_aim()
 	reset_physics_interpolation()
 
 func checkpoint_position() -> Vector3:
@@ -517,6 +524,7 @@ func checkpoint_pose() -> Dictionary:
 func restore_checkpoint_pose(pose: Dictionary) -> void:
 	rotation.y = float(pose.get("yaw", rotation.y))
 	_pitch = float(pose.get("pitch", _pitch))
+	_reset_beam_sweep()
 	_winded = bool(pose.get("winded", false)) and stamina < stats.stamina_max * RUN_RESUME_FRACTION
 	# Resume the posture, never the held input. A fresh movement command
 	# can stand us up only if there is room for the full capsule.
@@ -556,6 +564,7 @@ func _on_game_started() -> void:
 		return
 	gameplay_active = true
 	_resolve_camera()
+	_reset_beam_sweep()
 	# Режимом курсора владеет InputService (он же вернёт захват после паузы).
 	InputService.refresh_mouse_mode()
 
@@ -710,18 +719,40 @@ func _zoom_camera(mult: float) -> void:
 
 ## GOLD MASTER v4: Invert Look flips only the vertical (pitch) axis — the
 ## conventional meaning of "invert look", not left/right.
-func _apply_look(yaw_delta: float, pitch_delta: float) -> void:
-	rotation.y += yaw_delta
-	if SettingsManager != null and SettingsManager.is_look_inverted():
-		pitch_delta = -pitch_delta
-	_pitch = clampf(_pitch + pitch_delta, -1.5, 1.5)
-	# Aim and interaction stay exact. Only the projected spot trails the wrist.
-	if flashlight_enabled and not _ViewMotion.calm():
-		_beam_trail = (_beam_trail - Vector2(pitch_delta, yaw_delta) * 0.16).limit_length(0.021)
+func has_swept_beam() -> bool:
+	return _swept_beam
+
+
+func _reset_beam_sweep() -> void:
+	_sweep_look = Vector2.ZERO
+	_sweep_walk = 0.0
+	_swept_beam = false
+	_beam_trail = Vector2.ZERO
+	_beam_sway = Vector2.ZERO
+	flashlight.rotation = Vector3.ZERO
+	_sync_beam_aim()
+
+
+func _sync_beam_aim() -> void:
 	if is_instance_valid(_fps_cam) and _fps_cam.has_method("set_pitch"):
 		_fps_cam.set_pitch(_pitch)
 	if is_instance_valid(flashlight_pivot) and flashlight_pivot.is_inside_tree():
 		flashlight_pivot.global_rotation = Vector3(_pitch, global_rotation.y, 0.0)
+
+
+func _apply_look(yaw_delta: float, pitch_delta: float) -> void:
+	rotation.y += yaw_delta
+	if SettingsManager != null and SettingsManager.is_look_inverted():
+		pitch_delta = -pitch_delta
+	var old_pitch := _pitch
+	_pitch = clampf(_pitch + pitch_delta, -1.5, 1.5)
+	if not _swept_beam and GameManager.is_playing() and not get_tree().paused:
+		_sweep_look += Vector2(yaw_delta, _pitch - old_pitch)
+		_swept_beam = _sweep_look.length_squared() >= Vector2(0.08, 0.0).length_squared()
+	# Aim and interaction stay exact. Only the projected spot trails the wrist.
+	if flashlight_enabled and not _ViewMotion.calm():
+		_beam_trail = (_beam_trail - Vector2(pitch_delta, yaw_delta) * 0.16).limit_length(0.021)
+	_sync_beam_aim()
 
 # Use the speed at release for braking. A run used to coast longer than a walk;
 # a direct stick reversal now spends the first part of its turn braking, too.
@@ -905,6 +936,9 @@ func _physics_process(delta: float) -> void:
 		# stride, but never a recovery teleport or a push from a wall.
 		var displacement := global_position - stride_start
 		travel = minf(intended_travel, Vector2(displacement.x, displacement.z).length())
+		if not _swept_beam and moving and GameManager.is_playing() and not UIManager.is_hud_blocked():
+			_sweep_walk += clampf(displacement.dot(dir.normalized()), 0.0, travel)
+			_swept_beam = _sweep_walk >= 0.5
 		ProgressTracker.distance += travel
 	_check_fall_recovery()
 

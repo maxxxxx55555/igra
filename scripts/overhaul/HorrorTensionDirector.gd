@@ -30,6 +30,16 @@ const CLOSE_PATROL_M := 12.0
 const BRANCH_SNAP := 3
 const PORCH_CREAK := 1
 const WARNING_VOICES := &"monster_warning_voices"
+const RELAY_RETRY_SEC := 4.0
+const RELAY_RANGE_M := 28.0
+const PASS_MIN_M := 8.0
+const PASS_MAX_M := 14.0
+var _relay_seen := false
+var _relay_left := 0.0
+var _passing: BaseMonster
+var _closest_pass := INF
+var _release_left := 0.0
+var _dip_source: BaseMonster
 var _opening_elapsed := 0.0
 var _approached := false
 var _first_threat_done := false
@@ -98,6 +108,7 @@ var _cd_shadow_ms: int = 0
 func _ready() -> void:
 	process_physics_priority = 100 # Read this tick's AI states, including a silent windup.
 	apply_district_mutator(0)
+	Wave2Flow.relay_collected.connect(_on_relay_collected)
 	EventBus.game_state_changed.connect(_stop_dread.unbind(1))
 	AudioManager.suspension_changed.connect(_stop_dread.unbind(1))
 	if EventBus != null and EventBus.has_signal("game_started") and not EventBus.game_started.is_connected(reset_district_state):
@@ -105,6 +116,12 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if is_instance_valid(Wave2Flow) and Wave2Flow.relay_collected.is_connected(_on_relay_collected):
+		Wave2Flow.relay_collected.disconnect(_on_relay_collected)
+	if is_instance_valid(EventBus) and EventBus.game_state_changed.is_connected(_stop_dread.unbind(1)):
+		EventBus.game_state_changed.disconnect(_stop_dread.unbind(1))
+	if is_instance_valid(AudioManager) and AudioManager.suspension_changed.is_connected(_stop_dread.unbind(1)):
+		AudioManager.suspension_changed.disconnect(_stop_dread.unbind(1))
 	if EventBus != null and EventBus.has_signal("game_started") and EventBus.game_started.is_connected(reset_district_state):
 		EventBus.game_started.disconnect(reset_district_state)
 	reset_district_state()
@@ -131,6 +148,18 @@ func _process(delta: float) -> void:
 		_grid_surge_time += dt
 
 
+# Acquisition only. Restoring a checkpoint also emits relay_parts_changed.
+# Wait until the end of the AI tick so a warning always owns the first voice.
+func _on_relay_collected() -> void:
+	if _relay_seen or Wave2Flow.parts_collected() != 1 or Wave2Flow.get_district_index() != _district_index:
+		return
+	if not GameManager.is_playing() or PowerGrid.get_stage(DistrictManager.current_district) != DistrictData.Stage.DARK:
+		return
+	_relay_seen = true
+	_relay_left = RELAY_RETRY_SEC
+	_dread_scan = 0.0
+
+
 # Reserve D1's first cue for a closing patrol. An unrelated patrol outside
 # the player's path must not take the ordinary 27 s lockout first.
 func _physics_process(delta: float) -> void:
@@ -138,19 +167,23 @@ func _physics_process(delta: float) -> void:
 		_stop_dread()
 		return
 	_dread_cooldown = maxf(0.0, _dread_cooldown - delta)
+	_relay_left = maxf(0.0, _relay_left - delta)
+	_release_left = maxf(0.0, _release_left - delta)
 	_dread_scan -= delta
 	var opening := not _first_threat_done and DistrictManager.current_district == &"suburbs"
-	if not opening and _dread_voice == null and (_dread_cooldown > 0.0 or _dread_scan > 0.0):
+	if not opening and _dread_voice == null and _dread_scan > 0.0:
 		return
 	var actor := GameManager.player as CharacterBody3D
 	if not is_instance_valid(actor) or not actor.is_inside_tree() or actor.is_queued_for_deletion() or not actor.get("gameplay_active"):
 		_stop_dread()
 		return
 	if actor.get("_in_hiding") == true or actor.get_meta("inside_well", false) or PowerGrid.get_stage(StringName(DistrictManager.current_district)) != DistrictData.Stage.DARK:
+		_relay_left = 0.0
 		_stop_dread()
 		return
+	var loud: bool = actor.get("_last_motion_radius") == 8.0 or (actor.has_method("get_noise_level") and actor.get_noise_level() >= 0.7)
 	if opening and _opening_elapsed < OPENING_BEAT_SEC:
-		_opening_elapsed += delta
+		_opening_elapsed += delta * (2.0 if loud else 1.0)
 		if _opening_elapsed >= OPENING_BEAT_SEC:
 			_dread_scan = 0.0
 	if _grid_surge_active or _overdrive_active_sec > 0.0 or _overdrive_dim_sec > 0.0:
@@ -164,10 +197,26 @@ func _physics_process(delta: float) -> void:
 		_dread_scan = 0.25
 		_stop_dread()
 		return
-	if _dread_scan > 0.0 or (not opening and _dread_cooldown > 0.0):
+	if _dread_scan > 0.0:
 		return
-	_dread_scan = 0.25
+	_dread_scan = 0.125 if loud else 0.25
+	if loud:
+		_dread_cooldown = maxf(0.0, _dread_cooldown - _dread_scan * 2.0)
 	if LightGrid.is_lit(actor.global_position, 0.3):
+		_passing = null
+		return
+	if _relay_left > 0.0:
+		var patrol := _nearest_patrol(actor, CLOSE_PATROL_M, RELAY_RANGE_M)
+		if patrol != null and _play_opening(patrol.global_position, true):
+			_relay_left = 0.0
+			_first_threat_done = true
+			# Leave the Combat bus untouched, including for off-camera attacks.
+			var ducker := AudioManager.get_node_or_null("Ducker")
+			if ducker != null:
+				ducker.duck(-2.5, 0.35)
+			_start_dip(patrol)
+		return
+	if _check_pass(actor, loud) or (not opening and _dread_cooldown > 0.0):
 		return
 	var mob := _dread_source(actor, opening)
 	if mob != null:
@@ -180,15 +229,74 @@ func _physics_process(delta: float) -> void:
 			if not is_instance_valid(voice) or voice.playing:
 				return
 			AtmosphereAudioRig.play_dark_dread_cue(mob.global_position)
-			if not voice.playing:
+			if not _watch_dread(voice):
 				return
-			_watch_dread(voice)
-		if not bool(SettingsManager.get_setting("reduce_flash", false)):
-			_dread_dip = DREAD_DIP_SEC
+		_start_dip(mob)
 	elif opening and _opening_elapsed >= OPENING_BEAT_SEC and not _approached and not _idle_done and Wave2Flow.parts_collected() == 0:
 		var camera := get_viewport().get_camera_3d()
 		if camera != null:
 			_idle_done = _play_opening(camera.global_position - camera.global_basis.z * 7.0, false)
+
+
+func _is_patrolling(mob: BaseMonster) -> bool:
+	return is_instance_valid(mob) and mob.is_inside_tree() and not mob.is_queued_for_deletion() \
+		and mob.is_visible_in_tree() and mob.is_physics_processing() and mob.is_on_floor() and not mob.ambush_airborne \
+		and not mob.is_in_group(&"boss") and mob.ai_state == BaseMonster.State.PATROL
+
+
+func _nearest_patrol(actor: CharacterBody3D, minimum: float, maximum: float) -> BaseMonster:
+	var nearest: BaseMonster
+	var best := maximum * maximum
+	for candidate in get_tree().get_nodes_in_group(&"monsters"):
+		var mob := candidate as BaseMonster
+		if not _is_patrolling(mob):
+			continue
+		var offset := mob.global_position - actor.global_position
+		var d2 := offset.length_squared()
+		if absf(offset.y) <= 2.0 and d2 >= minimum * minimum and d2 <= best:
+			nearest = mob
+			best = d2
+	return nearest
+
+
+# A release is earned by one identified patrol approaching and then
+# receding. Walking away from a stationary actor or a despawn never counts.
+func _check_pass(actor: CharacterBody3D, loud: bool) -> bool:
+	if loud or _release_left > 0.0 or MusicManager.is_in_combat() \
+			or (actor.get("flashlight_enabled") != false and not (actor.has_method("is_sneaking") and actor.is_sneaking())):
+		_passing = null
+		return false
+	if not is_instance_valid(_passing) or not _is_patrolling(_passing):
+		_passing = _nearest_patrol(actor, PASS_MIN_M, PASS_MAX_M)
+		_closest_pass = INF
+		if _passing == null:
+			return false
+	var offset := _passing.global_position - actor.global_position
+	var distance := offset.length()
+	var motion := _passing.velocity.dot(offset)
+	if distance < PASS_MIN_M or distance > PASS_MAX_M or absf(offset.y) > 2.0:
+		_passing = null
+	elif motion < -0.1:
+		_closest_pass = minf(_closest_pass, distance)
+	elif motion > 0.1 and distance > _closest_pass + 0.4 and _dread_voice == null:
+		_passing = null
+		# One close, centred exhale, not a phantom creature or a HUD reveal.
+		if not AudioManager.has_voice_room():
+			return false
+		var voice := AudioStreamPlayer3D.new()
+		voice.stream = AudioManager.BREATH_SFX
+		voice.bus = &"Environment"
+		voice.panning_strength = 0.0
+		voice.volume_db = -21.0
+		voice.max_db = voice.volume_db
+		add_child(voice)
+		voice.global_position = actor.global_position
+		AudioManager.play_foley_slice(voice, Vector2(0.42, 1.48))
+		if _watch_dread(voice):
+			_release_left = DREAD_INTERVAL
+			_first_threat_done = true
+			return true
+	return false
 
 
 func _dread_source(actor: CharacterBody3D, opening: bool) -> BaseMonster:
@@ -197,7 +305,7 @@ func _dread_source(actor: CharacterBody3D, opening: bool) -> BaseMonster:
 	var best := APPROACH_M * APPROACH_M if opening else 484.0
 	for candidate in get_tree().get_nodes_in_group(&"monsters"):
 		var mob := candidate as BaseMonster
-		if not is_instance_valid(mob) or mob.is_queued_for_deletion() or not mob.is_visible_in_tree() or mob.is_in_group(&"boss"):
+		if not is_instance_valid(mob) or mob.is_queued_for_deletion() or not mob.is_visible_in_tree() or not mob.is_physics_processing() or mob.is_in_group(&"boss"):
 			continue
 		var offset := mob.global_position - actor.global_position
 		var distance_sq := offset.length_squared()
@@ -251,7 +359,7 @@ func _play_opening(at: Vector3, threat: bool) -> bool:
 	var voice := AudioStreamPlayer3D.new()
 	var pick := BRANCH_SNAP if threat else PORCH_CREAK
 	voice.stream = AtmosphereAudioRig.DREAD_CUES[pick]
-	voice.bus = &"Ambient" if threat else &"Environment"
+	voice.bus = &"Environment"
 	voice.unit_size = 16.0 if threat else 6.0
 	voice.max_distance = 48.0 if threat else 36.0
 	voice.volume_db = -9.0 if threat else -16.0
@@ -259,16 +367,17 @@ func _play_opening(at: Vector3, threat: bool) -> bool:
 	add_child(voice)
 	voice.global_position = at
 	AudioManager.play_foley_slice(voice, AtmosphereAudioRig.DREAD_SLICES[pick])
-	if not voice.playing:
-		voice.queue_free()
-		return false
-	_watch_dread(voice)
-	return true
+	return _watch_dread(voice)
 
 
-func _watch_dread(voice: AudioStreamPlayer3D) -> void:
+func _watch_dread(voice: AudioStreamPlayer3D) -> bool:
+	# Do not occupy the last slot that an attack could need this tick.
 	_dread_voice = voice
+	if not voice.playing or not AudioManager.has_voice_room():
+		_stop_dread()
+		return false
 	_dread_cooldown = DREAD_INTERVAL
+	return true
 
 
 # MonsterTelegraph attaches its warning voice BEFORE calling play(). Yield
@@ -283,6 +392,8 @@ func on_monster_child_entered(node: Node) -> void:
 
 
 func _stop_dread() -> void:
+	_passing = null
+	_dip_source = null
 	_dread_dip = 0.0
 	if _dread_voice == null:
 		return
@@ -298,8 +409,16 @@ func _notification(what: int) -> void:
 		_stop_dread()
 
 
+func _start_dip(mob: BaseMonster) -> void:
+	if not bool(SettingsManager.get_setting("reduce_flash", false)) and mob.is_perceptible():
+		_dip_source = mob
+		_dread_dip = DREAD_DIP_SEC
+
+
 func _dread_multiplier() -> float:
 	if _dread_dip <= 0.0 or bool(SettingsManager.get_setting("reduce_flash", false)):
+		return 1.0
+	if not is_instance_valid(_dip_source) or not _dip_source.is_perceptible():
 		return 1.0
 	return 1.0 - 0.075 * sin(PI * _dread_dip / DREAD_DIP_SEC)
 
@@ -307,6 +426,11 @@ func _dread_multiplier() -> float:
 func reset_district_state() -> void:
 	_stop_dread()
 	_dread_scan = 0.0
+	_dread_cooldown = 6.0
+	_relay_seen = false
+	_relay_left = 0.0
+	_release_left = 0.0
+	_closest_pass = INF
 	_opening_elapsed = 0.0
 	_approached = false
 	_first_threat_done = false

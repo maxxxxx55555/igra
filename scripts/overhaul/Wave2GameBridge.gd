@@ -15,6 +15,7 @@ const INTERACT_SCRIPT := preload("res://scripts/overhaul/Wave2Interactable.gd")
 # Narrative IDs count from D1. Leave the zero-based save tokens (d0_relay_00)
 # untouched: this is a spent sound, never a collected part or a reward.
 const FIRST_SWEEP := "cue:d1_relay_00"
+const FIRST_SWEEP_DOT := cos(deg_to_rad(22.0))
 const RELAY_TICK := preload("res://assets/audio/sfx/interact/cable_connect.ogg")
 
 const DISTRICTS: Array[StringName] = [
@@ -36,6 +37,39 @@ const COL_BRASS := Color(0.7882, 0.6353, 0.2902, 1.0)
 const COL_AMBER := Color(0.8314, 0.6627, 0.3059, 1.0)
 const COL_LOCKED := Color(0.55, 0.12, 0.09, 1.0)
 const TOTAL_DISTRICTS: int = 11
+
+# Street order only. Two approach choices, then the rooms take their original
+# token slots; the remaining cases offer detours around those interiors.
+# D1 keeps LastMail, D2 splits along the alleys west of the flats, D3 arcs
+# across the park to the east doors. D11 has a short inner cross and four
+# long spokes to the perimeter rooms. No route depends on dressing RNG.
+const STREET_FORKS := {
+	&"suburbs": [Vector2(RELAY_OFFSETS[0].x, RELAY_OFFSETS[0].z), Vector2(5, -14.6), Vector2(-20.9, 6), Vector2(5, -29.1), Vector2(-17, 14.6), Vector2(20, 14.6)],
+	&"residential": [Vector2(1, -9.85), Vector2(-15, -18.9), Vector2(-24, -9.85), Vector2(1, 9.85), Vector2(10.26, 19), Vector2(12.14, -18)],
+	&"park": [Vector2(-8, 0.05), Vector2(-21, -13.45), Vector2(-19.94, 13), Vector2(8, 12.47), Vector2(7, -8.15)],
+	&"school": [Vector2(-18, -4.1), Vector2(5.52, -4), Vector2(-3, -30.1), Vector2(26, -5.26), Vector2(-15, 14.76)],
+	&"hospital": [Vector2(-2.6, -14.46), Vector2(-20, 4), Vector2(-22, -14), Vector2(8.5, -23), Vector2(22.4, 16.7), Vector2(-20, 18)],
+	&"gas_station": [Vector2(0, -6), Vector2(-25, -11.3), Vector2(10, -11.3), Vector2(4, 19.15), Vector2(-24.77, 19)],
+	&"police": [Vector2(-17.74, -12), Vector2(4.1, -13), Vector2(-9, 4.1), Vector2(25.94, 8), Vector2(-34, 4.1)],
+	&"warehouses": [Vector2(-10, -17.05), Vector2(-6.12, 8.11), Vector2(-25.22, 4), Vector2(13.06, 4), Vector2(3, -32.9)],
+	&"industrial": [Vector2(-22, -7.3), Vector2(5, -16.3), Vector2(-11.62, 6), Vector2(22.43, 13)],
+	&"substation": [Vector2(-4, -14.22), Vector2(-23.6, -2), Vector2(5, 6.46), Vector2(25.1, -9)],
+	&"power_station": [Vector2(-10, 0), Vector2(-3, -21.38), Vector2(-18, 4), Vector2(16, 6)],
+}
+# (x, yaw, z). Cabinet doors face the adjoining lane, not the facade.
+const FUSE_SITES := {
+	&"suburbs": Vector3(5, PI, 14.6),
+	&"residential": Vector3(-23.14, PI * 0.5, -19),
+	&"park": Vector3(20.93, -PI * 0.5, 2),
+	&"school": Vector3(13.72, -PI * 0.5, 17),
+	&"hospital": Vector3(-30.9, -PI * 0.5, 2),
+	&"gas_station": Vector3(-16.57, -PI * 0.5, 5),
+	&"police": Vector3(9, 0.0, 15.62),
+	&"warehouses": Vector3(-17.02, -PI * 0.5, 8),
+	&"industrial": Vector3(10.51, 0.0, 16.7),
+	&"substation": Vector3(16.9, PI * 0.5, 3),
+	&"power_station": Vector3(-4, 0.0, 21.38),
+}
 
 var _index: int = 0
 var _district_id: StringName = &""
@@ -175,8 +209,16 @@ func _build_content(expected_id: int) -> void:
 	_content = Node3D.new()
 	_content.name = "Wave2Content"
 	_root.add_child(_content)
+	var rooms: Array = _root.get_meta(&"district_rooms", [])
+	var street_slot := 0
 	for i in RELAY_OFFSETS.size():
-		_make_relay(i)
+		if i >= 2 and i - 2 < rooms.size():
+			_make_relay(i, _tabletop(rooms[i - 2]))
+		else:
+			var at := _street_anchor(i, street_slot)
+			_seat_case(street_slot, at)
+			_make_relay(i, at)
+			street_slot += 1
 	_make_fusebox()
 	_make_gate()
 	_disable_small_shadows()
@@ -223,17 +265,51 @@ func _holder(kind: StringName, title: String, at: Vector3, part_id := "") -> Nod
 	holder.add_to_group(&"interactable")
 	return holder
 
-func _make_relay(i: int) -> void:
+func _street_anchor(index: int, slot: int) -> Vector3:
+	var route: Array = STREET_FORKS.get(_district_id, [])
+	var at := RELAY_OFFSETS[index]
+	if slot < route.size():
+		var point: Vector2 = route[slot]
+		at.x = point.x
+		at.z = point.y
+	return at
+
+
+func _tabletop(room: Dictionary) -> Vector3:
+	# The loot point is 6 cm above the desk. Use its clear front edge,
+	# between the lamp and the three ceramic fittings, in room space.
+	var desk: Vector3 = room.loot_points[0]
+	var bottom := DETAIL.module(&"relay").get_aabb().position.y
+	var inset := Vector3(-0.24, -0.06 - bottom, 0.12)
+	return _root.to_local(desk + room.root.global_basis * inset)
+
+
+func _seat_case(slot: int, at: Vector3) -> void:
+	# DistrictDressing batches the outdoor stands first, even when a save
+	# has spent a token. Move that same slot before loose props are placed.
+	var props := _root.get_node_or_null("Props") as CityStreetProps
+	if props == null or props.ground == null:
+		return
+	var cases := props.get_node_or_null("DistrictDressing/Crates") as MultiMeshInstance3D
+	if cases == null or slot >= cases.multimesh.instance_count:
+		return
+	var shell := cases.multimesh.mesh.get_aabb()
+	var base: float = props.ground.height(at)
+	var top := at.y + DETAIL.module(&"relay").get_aabb().position.y
+	var stretch := (top - base) / shell.size.y
+	at.y = base - shell.position.y * stretch
+	var pose := Transform3D(Basis.from_scale(Vector3(1.0, stretch, 1.0)), at)
+	cases.multimesh.set_instance_transform(slot, pose)
+	var spots: Array = cases.get_meta(&"spots")
+	spots[slot] = pose
+	props.ground.protect(pose * shell)
+
+
+func _make_relay(i: int, at: Vector3) -> void:
 	var part_id := "d%d_relay_%02d" % [_index, i]
 	var flow := get_node_or_null("/root/Wave2Flow")
 	if flow != null and bool(flow.call("has_relay_part", part_id)):
 		return
-	var at := RELAY_OFFSETS[i]
-	var rooms: Array = _root.get_meta("district_rooms", [])
-	# Keep the first two coils on the street near the player spawn.
-	var room_index := i - 2
-	if room_index >= 0 and room_index < rooms.size():
-		at = _root.to_local(rooms[room_index].loot_points[0])
 	var holder := _holder(&"relay", "RelayPart_%02d" % (i+1), at, part_id)
 	var coil := DETAIL.place(holder, &"relay", "RelayCoil", Vector3.ZERO)
 	coil.visibility_range_end = 20.0
@@ -260,7 +336,9 @@ func _dark_metal() -> StandardMaterial3D:
 	return _cabinet_metal
 
 func _make_fusebox() -> void:
-	var holder := _holder(&"fusebox", "DistrictFusebox", FUSEBOX_POS)
+	var site: Vector3 = FUSE_SITES.get(_district_id, Vector3(FUSEBOX_POS.x, 0.0, FUSEBOX_POS.z))
+	var holder := _holder(&"fusebox", "DistrictFusebox", Vector3(site.x, FUSEBOX_POS.y, site.z))
+	holder.rotation.y = site.y
 	DETAIL.place(holder, &"cabinet", "Cabinet", Vector3.ZERO).material_override = _dark_metal()
 	_indicator = MeshInstance3D.new()
 	_indicator.name = "Indicator"
@@ -334,7 +412,7 @@ func _try_first_sweep() -> void:
 		_first_coil = null
 		return
 	var player := GameManager.player as CharacterBody3D
-	if player == null or not player.flashlight_enabled or not MusicManager._audio_unlocked:
+	if player == null or not player.has_swept_beam() or not player.flashlight_enabled or not MusicManager._audio_unlocked:
 		return
 	var beam := player.get_node_or_null("ModelPivot/FlashlightPivot/Flashlight") as SpotLight3D
 	if beam == null or not beam.is_visible_in_tree() or beam.light_energy <= 0.01 or not _first_coil.is_visible_in_tree():
@@ -344,7 +422,9 @@ func _try_first_sweep() -> void:
 	var reach := minf(beam.spot_range, _first_coil.visibility_range_end)
 	if offset.length_squared() > reach * reach:
 		return
-	if -beam.global_basis.z.normalized().dot(offset.normalized()) < cos(deg_to_rad(beam.spot_angle)):
+	# The soft spill is not aim. Respect a narrower focus cone as well.
+	var required := maxf(FIRST_SWEEP_DOT, cos(deg_to_rad(beam.spot_angle)))
+	if -beam.global_basis.z.normalized().dot(offset.normalized()) < required:
 		return
 	var eye := player.get_viewport().get_camera_3d()
 	if eye == null or not eye.is_position_in_frustum(target) or not AudioManager.has_voice_room():
@@ -360,6 +440,7 @@ func _try_first_sweep() -> void:
 	if AudioManager.play_sound_3d(RELAY_TICK, target, -15.0, &"Environment") != null:
 		_first_coil = null
 		ProgressTracker.mark_loot_taken(FIRST_SWEEP)
+		player._pulse(10)
 		SaveSystem.autosave.call_deferred()
 
 func _physics_process(_delta: float) -> void:

@@ -49,6 +49,22 @@ static var _secrets_loaded: bool = false
 ## Базовый набор: встречается почти везде, поддерживает фонарь и здоровье.
 ## C4: a battery crate holds two (PICKUP_AMOUNT) and the scrap three: the old list of four, in three pickups.
 const COMMON: Array[StringName] = [&"battery", &"scrap", &"medkit"]
+# Battery on the approach; materials reward the side trip. Existing ammo
+# boxes (if any) cover the return leg and the opposite flank. XZ only:
+# settle() samples the built surface, not a nominal kerb or road height.
+const FORK_SUPPLIES := {
+	&"suburbs": [Vector2(-13.1, 6), Vector2(20.9, -5)],
+	&"residential": [Vector2(-2, -18.9), Vector2(-32.1, -21), Vector2(14, 27.1)],
+	&"park": [Vector2(-11.74, 4), Vector2(12.73, -13), Vector2(22, 10)],
+	&"school": [Vector2(-28, -21.9), Vector2(8, -30.1), Vector2(-14.46, 7)],
+	&"hospital": [Vector2(-22, -8), Vector2(-3.6, 10.18), Vector2(22, -8)],
+	&"gas_station": [Vector2(-3, -19.5), Vector2(14.23, -1), Vector2(-24.77, 10), Vector2(22.43, -22)],
+	&"police": [Vector2(-18, -23.82), Vector2(-25.94, 8), Vector2(7, 23.82), Vector2(25.94, -15)],
+	&"warehouses": [Vector2(-17.02, -3), Vector2(-25.22, 20), Vector2(13.06, -2), Vector2(-12, 22)],
+	&"industrial": [Vector2(-19, -24.5), Vector2(-11.62, 26), Vector2(22.43, -12), Vector2(-20, 8)],
+	&"substation": [Vector2(-23.6, -16), Vector2(-6, 24.94), Vector2(25.1, 7), Vector2(10, -20)],
+	&"power_station": [Vector2(-23.99, -15), Vector2(23.99, -15), Vector2(-22, 21.38), Vector2(18, 21.38)],
+}
 
 ## Три детали, за которые щит района поднимает стадию (см. power_switch.gd:
 ## кабель -> PARTIAL, предохранитель -> STREETS, транзистор -> FULL).
@@ -187,6 +203,7 @@ static func populate(district_root: Node3D, district_id: StringName) -> int:
 		wanted.append(StringName(BLUEPRINTS[district_id]))
 	if themed.has(&"key"):
 		wanted.append(&"key")
+	var first_common := wanted.size()
 	wanted.append_array(COMMON)
 	for it in themed:
 		if it != &"key":
@@ -216,7 +233,9 @@ static func populate(district_root: Node3D, district_id: StringName) -> int:
 	var pt := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("/root/ProgressTracker")
 	var n := 0
 	for item_id in items:
-		var pos := _scatter(district_root, rng)
+		var slot := n - first_common
+		var fork := _supply_site(district_id, slot) if slot == 0 or slot == 1 else Vector2.INF
+		var pos := _scatter(district_root, rng, fork)
 		var key := "%s:%d" % [district_id, n]
 		n += 1
 		if pt == null or not pt.is_loot_taken(key):
@@ -355,7 +374,12 @@ static func _load_secrets() -> void:
 		_secrets_by_district[d].append(row)
 
 ## A point on the street for a pickup, at least MIN_SPACING_M from every one laid out before it (the same seeded draws, so a layout does not move between visits).
-static func _scatter(root: Node3D, rng: RandomNumberGenerator) -> Vector3:
+static func _supply_site(id: StringName, slot: int) -> Vector2:
+	var sites: Array = FORK_SUPPLIES.get(id, [])
+	return sites[slot] if slot >= 0 and slot < sites.size() else Vector2.INF
+
+
+static func _scatter(root: Node3D, rng: RandomNumberGenerator, fork := Vector2.INF) -> Vector3:
 	var pos := Vector3.ZERO
 	for attempt in SCATTER_TRIES:
 		var ang := rng.randf_range(0.0, TAU)
@@ -363,6 +387,12 @@ static func _scatter(root: Node3D, rng: RandomNumberGenerator) -> Vector3:
 		pos = root.global_position + _snap_to_street(Vector3(cos(ang) * rad, PICKUP_Y, sin(ang) * rad))
 		if _spaced(pos):
 			break
+	# Still draw the seeded fallback for every slot, spent or not. A luck
+	# roll or a different set of known blueprints can occupy a fork.
+	if fork.is_finite():
+		var cache := root.global_position + Vector3(fork.x, PICKUP_Y, fork.y)
+		if _spaced(cache):
+			pos = cache
 	_placed.append(pos)
 	return pos
 
@@ -499,7 +529,7 @@ static func _spawn_extras(root: Node3D, district_id: StringName) -> void:
 	var index: int = DistrictSceneFactory.DISTRICTS.find(district_id)
 	var ammo_count: int = 0 if index <= 0 else (1 if index < AMMO_DOUBLE_FROM else 2)
 	for i in ammo_count:
-		var ammo_pos := _scatter(root, rng)
+		var ammo_pos := _scatter(root, rng, _supply_site(district_id, 2 + i))
 		var ammo_key := "%s:a%d" % [district_id, i]
 		if not ProgressTracker.is_loot_taken(ammo_key):
 			_spawn_pickup(root, AMMO_PICKUP_SCENE, ammo_pos, "", AMMO_PER_PICKUP, ammo_key)
