@@ -70,7 +70,18 @@ func _build() -> void:
 	_apply_localization()
 
 func _capture_summary() -> void:
-	_summary = {"killer": ProgressTracker.last_hit_by, "seconds": ProgressTracker.bounded_count(GameManager.play_time, 2147483647),
+	# A standalone menu recap has only saved run data. Live deaths always
+	# use the attempt clock, including a death before the first frame.
+	var seconds := GameManager.play_time if GameManager.is_menu() else GameManager.attempt_time
+	var player := GameManager.player
+	var hint := "TUT_DODGE"
+	if player != null and player.has_method("get_battery") and player.get_battery() < SettingsManager.difficulty_scale("overdrive_cost") + 2.0:
+		hint = "HUD_BATTERY_LOW"
+	elif ProgressTracker.last_hit_by == &"shadow":
+		hint = "TUT_FIRST_SHADOW"
+	elif Wave2Flow.get_state() == Wave2Flow.STATE_FUSEBOX:
+		hint = "OBJ_STEP2_FUSEBOX"
+	_summary = {"hint": hint, "killer": ProgressTracker.last_hit_by, "seconds": ProgressTracker.bounded_count(seconds, 2147483647),
 		"districts": int(ProgressTracker.get_stats()["districts"]), "total": PowerGrid.all_districts().size(),
 		"parts": Wave2Flow.parts_collected(), "docs": ProgressTracker.count_docs()}
 
@@ -85,6 +96,7 @@ func _apply_localization() -> void:
 		LocalizationManager.tf("DEATH_TIME", ["%d:%02d" % [seconds / 60, seconds % 60]]),
 		I18nSync.t("OBJ_STEP1_PARTS", {"have": _summary.get("parts", 0), "need": Wave2Flow.REQUIRED_PARTS_PER_DISTRICT}),
 		LocalizationManager.tf("DEATH_DISTRICTS", [districts, total, 100 * districts / maxi(total, 1)]),
-		LocalizationManager.tf("DEATH_DOCS", [_summary.get("docs", 0), Endings.get_total_documents()])])
+		LocalizationManager.tf("DEATH_DOCS", [_summary.get("docs", 0), Endings.get_total_documents()]),
+		LocalizationManager.t(_summary.hint)])
 	_b.text = LocalizationManager.t("retry")
 	_b2.text = LocalizationManager.t("back_menu")

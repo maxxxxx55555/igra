@@ -142,19 +142,21 @@ func _refresh() -> void:
 	_stats.text = LocalizationManager.tf("WIN_SUMMARY",
 		[districts, Endings.TOTAL_DISTRICTS, docs, total_docs]).replace("   ", "\n")
 
+	var goal: String
+	if districts < Endings.TOTAL_DISTRICTS:
+		goal = LocalizationManager.tf("DAILY_RESTORE_DISTRICTS", [Endings.TOTAL_DISTRICTS - districts])
+	elif docs < total_docs:
+		goal = "%s · %s +%d" % [LocalizationManager.t("END_TRUTH_TITLE"), LocalizationManager.t("JOURNAL_TAB_DOCUMENTS"), total_docs - docs]
+	elif NewGamePlus.get_current_ng_plus() < NewGamePlus.MAX_NG_PLUS:
+		goal = LocalizationManager.tf("NGP_ACTIVATE_ACTION", [NewGamePlus.get_current_ng_plus() + 1])
+	else:
+		goal = LocalizationManager.t("NGP_SETUP_ACTION")
+	_stats.text += "\n→ " + goal
+
 ## Split from _on_share_pressed() so a headless probe can assert on the
 ## built text directly — DisplayServer.clipboard_set/get is a real OS
 ## clipboard call that the --headless display driver does not back, so
 ## round-tripping through it is not something this session can verify.
-	var photos := SaveSystem.get_photo_count()
-	var total_photos := ProgressTracker.photo_total()
-	if photos < total_photos:
-		_stats.text += "\n→ " + LocalizationManager.tf("PHOTO_COUNT", [photos, total_photos])
-	elif docs < total_docs:
-		_stats.text += "\n→ " + LocalizationManager.t("JOURNAL_TAB_DOCUMENTS") + "  +%d" % (total_docs - docs)
-	elif districts < Endings.TOTAL_DISTRICTS:
-		_stats.text += "\n→ " + LocalizationManager.t("MAP_DISTRICTS") + "  +%d" % (Endings.TOTAL_DISTRICTS - districts)
-
 func _build_share_text() -> String:
 	var em := get_node_or_null("/root/EndingsManager")
 	var ending_title: String = String(em.get_ending_data().get("title", "")) if em != null else ""

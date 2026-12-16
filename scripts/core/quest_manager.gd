@@ -50,13 +50,13 @@ func _exit_tree() -> void:
 func _init_quests() -> void:
 	var quest_data := [
 		# v10 N043: the objective list shows the first three, and the third was the cable box of the tenth district. The first seven are what the first district works on (its power switch, its fuses, scrap, cells, a supply, the Shadows of the suburbs, a secret: a street holds two or three of an item, so most are finished over the next districts); the rest wait for a later district.
-		["q_repair_district1", "Q_REPAIR_DISTRICT1_TITLE", "Q_REPAIR_DISTRICT1_DESC", "REPAIR", "suburbs", 1, 100, []],
+		["q_repair_district1", "Q_REPAIR_DISTRICT1_TITLE", "Q_REPAIR_DISTRICT1_DESC", "REPAIR", "suburbs", 1, RewardsManager.FIRST_REPAIR_COINS, []],
 		["q_find_fuses", "Q_FIND_FUSES_TITLE", "Q_FIND_FUSES_DESC", "COLLECT", "fuse", 3, 50, []],
 		["q_collect_scrap", "Q_COLLECT_SCRAP_TITLE", "Q_COLLECT_SCRAP_DESC", "COLLECT", "scrap", 10, 40, []],
 		["q_collect_battery", "Q_COLLECT_BATTERY_TITLE", "Q_COLLECT_BATTERY_DESC", "COLLECT", "battery", 4, 45, []],
 		["q_collect_medkit", "Q_COLLECT_MEDKIT_TITLE", "Q_COLLECT_MEDKIT_DESC", "COLLECT", "medkit", 3, 55, []],
 		["q_kill_shadow", "Q_KILL_SHADOW_TITLE", "Q_KILL_SHADOW_DESC", "KILL", "shadow", 7, 70, []],
-		["q_secrets_1", "Q_SECRETS_1_TITLE", "Q_SECRETS_1_DESC", "SECRET", "secret", 1, 30, []],
+		["q_secrets_1", "Q_SECRETS_1_TITLE", "Q_SECRETS_1_DESC", "SECRET", "secret", 1, RewardsManager.FIRST_SECRET_COINS, []],
 		# --- the others, in the order of the districts they are met in ---
 		["q_connect_cables", "Q_CONNECT_CABLES_TITLE", "Q_CONNECT_CABLES_DESC", "INTERACT", "cable_node", 1, 75, [["scrap", 4]]],
 		["q_find_engineers", "Q_FIND_ENGINEERS_TITLE", "Q_FIND_ENGINEERS_DESC", "EXPLORE", "engineer_camp", 1, 120, [["medkit", 1]]],
@@ -165,6 +165,8 @@ func _complete(q: Dictionary) -> void:
 	# и монеты за квест молча не начислялись.
 	if int(q.reward_coins) > 0:
 		CoinWallet.add(int(q.reward_coins))
+	if q.id == "q_repair_district1" and SecurityVault.grants_allowed():
+		XpManager.add_xp(RewardsManager.FIRST_REPAIR_XP)
 	if inv and inv.has_method("try_add"):
 		for ri in q.reward_items:
 			inv.try_add(StringName(ri[0]), int(ri[1]))

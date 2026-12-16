@@ -4,6 +4,7 @@ enum GameState { BOOT, MENU, PLAYING, PAUSED, DEAD, WIN }
 
 var current_state: GameState = GameState.BOOT
 var current_level: int = 1
+var attempt_time: float = 0.0
 var play_time: float = 0.0
 var enemies_killed: int = 0
 var _quitting := false
@@ -80,6 +81,7 @@ func checkpoint_run() -> void:
 		SaveSystem.autosave()
 
 func reset_run() -> void:
+	attempt_time = 0.0
 	play_time = 0.0
 	enemies_killed = 0
 	run_hardcore = false
@@ -93,6 +95,7 @@ func restore_run(raw: Variant) -> void:
 	var elapsed: Variant = data.get("play_time", ProgressTracker.time_played)
 	var kills: Variant = data.get("kills", ProgressTracker.kills)
 	var hardcore: Variant = data.get("hardcore", SettingsManager.get_setting("hardcore", false))
+	attempt_time = 0.0
 	play_time = 0.0
 	enemies_killed = 0
 	if (elapsed is float or elapsed is int) and is_finite(float(elapsed)):
@@ -141,6 +144,7 @@ func revive_player() -> void:
 	p.set("gameplay_active", true)
 	if p.has_method("grant_iframes"):
 		p.grant_iframes(2.0)  # a breath before the fight can kill them again
+	attempt_time = 0.0
 	_change_state(GameState.PLAYING)
 	get_tree().paused = false
 	UIManager.close_all_blocking()
@@ -154,6 +158,8 @@ func _on_player_game_over() -> void:
 func _process(delta: float) -> void:
 	if is_playing():
 		play_time += delta
+		if not get_tree().paused:
+			attempt_time += delta
 
 func _change_state(new_state: GameState) -> void:
 	if new_state == current_state:
@@ -269,6 +275,7 @@ func restart_from_save() -> bool:
 ## перезагружал само меню, а игровой мир так и не появлялся.
 func _enter_play_and_reload() -> void:
 	get_tree().paused = false
+	attempt_time = 0.0
 	_change_state(GameState.PLAYING)
 	UIManager.close_all_blocking()
 	InputService.refresh_mouse_mode()
