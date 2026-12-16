@@ -67,7 +67,10 @@ func _process(delta: float) -> void:
 	var viewport := get_viewport() if is_inside_tree() else null
 	var cam := viewport.get_camera_3d() if viewport != null else null
 	if weapon != null and cam != null:
-		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, HOLD_YAW), HOLD_OFFSET) * _motion.offset(delta, cam.global_transform.basis, weapon.is_reloading())
+		var actor := get_parent()
+		var stride: Vector3 = actor.call("view_stride") if actor.has_method("view_stride") else Vector3.ZERO
+		var offset := _motion.offset(delta, cam.global_basis, weapon.is_reloading(), stride, weapon.get_reload_progress())
+		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, HOLD_YAW), HOLD_OFFSET) * offset
 		_tick_rack(delta)
 
 
@@ -206,6 +209,7 @@ func equip(id: StringName) -> bool:
 	var weapon := get_current_weapon()
 	weapon.weapon_name = StringName(_display_name(id))
 	weapon.visible = true
+	_motion.draw(id)
 	# Equip and fire may occur in the same input frame.
 	_process(0.0)
 	_play_mechanical(&"draw", weapon)
@@ -253,6 +257,9 @@ func fire() -> bool:
 			_play_mechanical(&"empty", weapon)
 			EventBus.inventory_notice.emit(LocalizationManager.t("WEAPON_NO_AMMO"))
 		return false
+	# No draw lockout, and a same-frame tracer still starts at the raised model.
+	if weapon.can_fire() and _motion.finish_draw():
+		_process(0.0)
 	return weapon.fire(cam.global_position, -cam.global_transform.basis.z)
 
 func reload() -> bool:

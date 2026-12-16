@@ -54,38 +54,28 @@ void fragment() {
     } else {
         vec2 edge = min(local_px, size_px - local_px) - frame_inset;
         float depth = min(min(edge.x, edge.y), (edge.x + edge.y - chamfer_px) * 0.7071);
-        float aa = max(fwidth(depth) * 0.65, 0.4);
-        float metal = smoothstep(-aa, aa, depth);
-        float glass = smoothstep(border_px - aa, border_px + aa, depth);
-        vec2 title = (uv - vec2(0.16, 0.035)) * vec2(1.9, 4.3);
-        float lamp = max(1.0 - dot(title, title), 0.0);
-        vec2 lens = (uv - vec2(0.46, 0.38)) * vec2(1.27, 1.09);
-        float corners = smoothstep(0.16, 0.80, dot(lens, lens));
-        vec3 face = mix(panel_color.rgb * 1.22 + vec3(0.016, 0.010, 0.002),
-                        panel_color.rgb * 0.65, smoothstep(0.0, 1.0, uv.y));
-        face *= 1.0 - 0.24 * corners;
-        face += brass.rgb * (0.061 * header_warmth * lamp * lamp);
-        float tooth = grain(floor(local_px));
-        face += (tooth - 0.5) * grain_amount * 0.32;
-        // One restrained brushed top lip, with a darker recessed line beneath it.
-        float top = local_px.y - frame_inset - border_px;
-        float glint = 1.0 - smoothstep(0.25, 1.1, abs(top - 1.0));
-        // Light breaks to the left of centre, as on the menu window.
-        float lamp_x = 1.0 - smoothstep(0.01, 0.42, abs(uv.x - 0.26));
-        float brushed = grain(floor(local_px * vec2(0.075, 1.0)));
-        vec3 wire = mix(brass.rgb, vec3(0.949, 0.788, 0.467), lamp_x);
-        float filament = glint * (0.10 + 0.09 * tooth + 0.13 * brushed + 0.27 * lamp_x);
-        face = mix(face, wire, filament * (0.32 + 0.68 * header_warmth));
-        face *= 1.0 - 0.18 * (1.0 - smoothstep(0.3, 1.45, abs(depth - border_px - 2.0)));
-        vec2 slot = edge - 4.0;
-        float arms = min(max(abs(slot.y), slot.x - 14.0), max(abs(slot.x), slot.y - 14.0));
-        float limit = smoothstep(-1.2, 0.3, min(slot.x, slot.y));
-        float bracket = limit * (1.0 - smoothstep(0.35, 1.45, arms));
-        float patina = 0.63 + 0.23 * (1.0 - uv.y) + 0.14 * tooth;
-        face = mix(face, brass.rgb * patina, bracket * bracket_strength);
+        // Normalized signed distance in device pixels keeps the bevel and
+        // straight runs equally fine under a non-integer canvas transform.
+        float px = max(length(vec2(dFdx(depth), dFdy(depth))), 0.0001);
+        float distance_px = depth / px;
+        float metal = smoothstep(-0.5, 0.5, distance_px);
+        float glass = smoothstep(-0.5, 0.5, distance_px - border_px);
+        float tooth = grain(floor(FRAGCOORD.xy));
+        float slope = 1.0 - smoothstep(0.0, 1.0, uv.y);
+        float sheen = 1.0 - smoothstep(0.0, 0.26, uv.y);
+        float lamp = 1.0 - smoothstep(0.0, 0.56, abs(uv.x - 0.24));
+        vec3 face = panel_color.rgb * (0.78 + 0.36 * slope);
+        face += border_color.rgb * (0.12 * sheen * sheen);
+        face += brass.rgb * (0.035 * header_warmth * sheen * lamp);
+        face += (tooth - 0.5) * grain_amount * 0.36;
+        // A single edge catches the light; no duplicate inner frame.
+        float lip = 1.0 - smoothstep(0.0, 2.0, (local_px.y - frame_inset) / px);
+        float tip = 1.0 - smoothstep(4.0, 16.0, max(edge.x, edge.y));
+        float warmth = lip * (0.08 + 0.44 * lamp) * header_warmth + tip * bracket_strength;
+        vec3 wire = mix(border_color.rgb, brass.rgb, min(warmth, 1.0));
         float shadow = (1.0 - metal) * smoothstep(-frame_inset - 1.0, 0.0, depth) * 0.40;
-        vec3 surface = mix(border_color.rgb, face, glass);
-        COLOR = vec4(mix(vec3(0.017, 0.021, 0.025), surface, metal),
+        vec3 surface = mix(wire, face, glass);
+        COLOR = vec4(mix(panel_color.rgb * 0.24, surface, metal),
                      (shadow + metal * mix(border_color.a, panel_color.a, glass)) * item_alpha);
     }
 }

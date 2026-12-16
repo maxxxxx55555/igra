@@ -38,6 +38,7 @@ func _ready() -> void:
 	_install_daily_card(vb as VBoxContainer)
 	_LAYOUT.install(self, vb as VBoxContainer)
 	resized.connect(_layout_menu)
+	visibility_changed.connect(_focus_primary)
 	_connect(vb, "Continue", func() -> void:
 		# continue_game() поднимает состояние автолоадов; сцену открываем сами.
 		# game_started is synchronous and also fires for a zero-second save.
@@ -62,9 +63,24 @@ func _ready() -> void:
 	else:
 		InputService.refresh_mouse_mode()
 
+# UIManager assembles the overlay hidden. Its first visible frame, not
+# _ready, is the first time keyboard or gamepad focus can be granted.
+func _focus_primary() -> void:
+	if not is_visible_in_tree():
+		return
+	var action := get_node_or_null("VBox/Continue") as Button
+	if action == null:
+		action = get_node_or_null("VBox/Play") as Button
+	# On reattachment the parent visibility changes before its children enter.
+	if action != null and action.is_inside_tree():
+		action.grab_focus()
+
+
 func _on_setting(key: String, _value: Variant) -> void:
 	if key in ["reduce_flash", "reduce_ui_motion"]:
 		_start_flicker()
+	elif key == "text_size":
+		_layout_menu.call_deferred()
 
 func _exit_tree() -> void:
 	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_on_setting):
@@ -113,6 +129,7 @@ func _style_title(vb: VBoxContainer) -> void:
 	# A CRLF checkout turns the scene's two-line title into CR+LF, which the Label
 	# draws as two line breaks: a blank line between the words.
 	title.text = title.text.replace("\r", "")
+	title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI)
 	title.add_theme_color_override("font_outline_color", ThemeProvider.COLOR_BG_PANEL)
 	title.add_theme_font_override("font", ThemeProvider.wordmark_font())
 	title.add_theme_constant_override("outline_size", 2)
@@ -152,7 +169,7 @@ func _ensure_continue(vb: VBoxContainer) -> void:
 	vb.move_child(b, 1)
 
 ## GOLD MASTER v5 hooks pass: today's daily challenge + streak, a small
-## card near the top of the menu — the return-tomorrow hook.
+## footnote after navigation, never between the wordmark and the primary action.
 const _DAILY_TEXT_KEYS: Dictionary = {
 	"kill_enemies": "DAILY_KILL_ENEMIES", "find_secrets": "DAILY_FIND_SECRETS",
 	"light_streets": "DAILY_LIGHT_STREETS", "restore_districts": "DAILY_RESTORE_DISTRICTS",
@@ -170,10 +187,10 @@ func _install_daily_card(vb: VBoxContainer) -> void:
 		card.name = "DailyCard"
 		card.add_theme_constant_override("separation", 2)
 		card.draw.connect(func() -> void:
-			card.draw_rect(Rect2(Vector2.ZERO, card.size), Color(ThemeProvider.COLOR_BG_DARK, 0.24))
-			card.draw_rect(Rect2(Vector2.ZERO, Vector2(2.0, card.size.y)), ThemeProvider.COLOR_SODIUM))
+			var width := card.size.x
+			card.draw_rect(Rect2(0, 0, width, 1), Color(ThemeProvider.COLOR_TEXT_DIM, 0.36))
+			card.draw_rect(Rect2(0, 0, 40, 1), ThemeProvider.COLOR_SODIUM))
 		vb.add_child(card)
-		vb.move_child(card, 1)
 		var title := Label.new()
 		title.name = "Title"
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -187,14 +204,15 @@ func _install_daily_card(vb: VBoxContainer) -> void:
 		var streak := Label.new()
 		streak.name = "Streak"
 		streak.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		streak.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
+		streak.add_theme_font_override("font", ThemeProvider.mono_font())
+		streak.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
 		card.add_child(streak)
 		for line: Label in [title, body, streak]:
 			_legible(line)
 			var inset := StyleBoxEmpty.new()
-			inset.content_margin_left = 12.0
-			inset.content_margin_right = 12.0
-			inset.content_margin_top = 6.0 if line == title else 0.0
+			inset.content_margin_left = 0.0
+			inset.content_margin_right = 0.0
+			inset.content_margin_top = 10.0 if line == title else 0.0
 			inset.content_margin_bottom = 6.0 if line == streak else 0.0
 			line.add_theme_stylebox_override(&"normal", inset)
 		title.add_theme_font_override(&"font", ThemeProvider.heading_font())
@@ -318,10 +336,10 @@ func _apply_ngp_status(vb: Node) -> void:
 			status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			status.custom_minimum_size = Vector2(280, 0)
 			status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			status.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+			status.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
 			_legible(status)
 			vb.add_child(status)
-			vb.move_child(status, 0)
+			vb.move_child(status, vb.get_node("DailyCard").get_index())
 		status.text = LocalizationManager.tf("NGP_MENU_STATUS", [ng])
 	elif status != null:
 		status.queue_free()

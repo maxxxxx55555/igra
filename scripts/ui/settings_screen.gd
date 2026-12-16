@@ -2,6 +2,9 @@ extends Control
 
 const _RemapPanel := preload("res://scripts/ui/remap_panel.gd")
 
+var _tabs: TabContainer
+var _back: Button
+
 func _ready() -> void:
 	visibility_changed.connect(func() -> void:
 		if not visible:
@@ -18,9 +21,30 @@ func _exit_tree() -> void:
 		LocalizationManager.language_changed.disconnect(_on_lang_changed)
 
 func _on_lang_changed(_lang: String) -> void:
+	var selected := _tabs.current_tab
+	var page := _tabs.get_current_tab_control() as ScrollContainer
+	var offset := page.scroll_vertical
+	var focus := get_viewport().gui_get_focus_owner()
+	var on_tab := focus == _tabs.get_tab_bar()
+	var on_back := focus == _back
+	var field: StringName = focus.name if focus != null and page.is_ancestor_of(focus) else &""
 	for c in get_children():
+		remove_child(c)
 		c.queue_free()
 	_build()
+	_tabs.current_tab = selected
+	var next := _tabs.get_current_tab_control() as ScrollContainer
+	next.set_deferred("scroll_vertical", offset)
+	if not is_visible_in_tree():
+		return
+	if on_tab:
+		_tabs.get_tab_bar().grab_focus()
+	elif on_back:
+		_back.grab_focus()
+	elif field != &"":
+		var target := next.find_child(field, true, false) as Control
+		if target != null and target.focus_mode != Control.FOCUS_NONE:
+			target.grab_focus()
 
 func _build() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -32,13 +56,13 @@ func _build() -> void:
 	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	photo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	photo.modulate = Color(1, 1, 1, 0.32)
+	photo.modulate.a = 0.32
 	photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(photo)
 	photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var bg := ColorRect.new()
-	bg.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
+	bg.color = Color(ThemeProvider.COLOR_BG_DARK, 0.78)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -58,12 +82,17 @@ func _build() -> void:
 	var t := Label.new()
 	t.text = LocalizationManager.t("SETTINGS")
 	vb.add_child(t)
-	UnslopThemeStyler.UIWindowFrame.apply(panel, t)
+	UnslopThemeStyler.glass_surface(panel, UnslopThemeStyler.SLATE, 1.0)
+	t.add_theme_font_override("font", ThemeProvider.heading_font())
+	t.add_theme_font_size_override("font_size", 30)
 	if get_tree().current_scene == self:
 		CraftThemeBridge.reveal_sheet(panel)
 
 	# ===== TAB CONTAINER =====
 	var tab_container := TabContainer.new()
+	_tabs = tab_container
+	tab_container.add_theme_font_size_override("font_size", 16)
+	tab_container.get_tab_bar().add_theme_font_size_override("font_size", 16)
 	tab_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(tab_container)
 
@@ -89,6 +118,8 @@ func _build() -> void:
 
 	# Back button
 	var b := Button.new()
+	_back = b
+	CraftThemeBridge.prepare_editorial(b)
 	b.custom_minimum_size.y = 48.0
 	b.text = LocalizationManager.t("Back")
 	b.focus_mode = Control.FOCUS_ALL
@@ -175,7 +206,7 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 	var reset_btn := Button.new()
 	reset_btn.custom_minimum_size.y = 48.0
 	reset_btn.text = LocalizationManager.t("Reset Progress")
-	reset_btn.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER)
+	ThemeProvider.style_control(reset_btn, &"danger")
 	reset_btn.pressed.connect(_confirm_reset_progress)
 	parent.add_child(reset_btn)
 
@@ -392,18 +423,26 @@ func _build_store_tab(parent: VBoxContainer) -> void:
 	note.add_theme_font_size_override("font_size", 14)
 	parent.add_child(note)
 
-# Helper functions
-func _slider(parent: Node, label: String, key: String, min_v: float, max_v: float, step: float, callback) -> void:
+# One baseline for the label, value and control. Draw the divider inside the
+# existing row rather than adding another child to a scrolling list.
+func _setting_row(parent: Node, label: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.custom_minimum_size.y = 48.0
+	row.add_theme_constant_override("separation", 16)
+	row.draw.connect(func() -> void:
+		row.draw_rect(Rect2(0.0, row.size.y - 1.0, row.size.x, 1.0), Color(ThemeProvider.COLOR_TEXT_DIM, 0.18)))
 	parent.add_child(row)
-	var l := Label.new()
-	l.text = label
-	l.custom_minimum_size = Vector2(260, 48)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 12)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row.add_child(l)
+	var caption := Label.new()
+	caption.text = label
+	caption.custom_minimum_size = Vector2(264, 48)
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	caption.add_theme_font_size_override("font_size", 18)
+	row.add_child(caption)
+	return row
+
+func _slider(parent: Node, label: String, key: String, min_v: float, max_v: float, step: float, callback) -> void:
+	var row := _setting_row(parent, label)
 	var s := HSlider.new()
 	s.name = key.to_pascal_case() + "Slider"
 	s.custom_minimum_size = Vector2(128, 48)
@@ -432,17 +471,11 @@ func _slider(parent: Node, label: String, key: String, min_v: float, max_v: floa
 	row.add_child(readout)
 
 func _toggle(parent: Node, label: String, key: String) -> void:
-	var row := HBoxContainer.new()
-	parent.add_child(row)
-	var l := Label.new()
-	l.text = label
-	l.custom_minimum_size = Vector2(260, 48)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 12)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row.add_child(l)
+	var row := _setting_row(parent, label)
 	var cb := CheckBox.new()
+	cb.name = key.to_pascal_case() + "Toggle"
 	cb.custom_minimum_size.y = 48.0
+	cb.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cb.button_pressed = SettingsManager.get_setting(key, false)
 	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cb.toggled.connect(func(pressed: bool) -> void:
@@ -468,7 +501,8 @@ func _confirm_reset_progress() -> void:
 	add_child(layer)
 
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.72)
+	dim.color = Color(ThemeProvider.COLOR_BG_DARK, 0.78)
+	dim.theme = theme
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	layer.add_child(dim)
@@ -497,6 +531,7 @@ func _confirm_reset_progress() -> void:
 
 	var yes := Button.new()
 	yes.custom_minimum_size.y = 48.0
+	ThemeProvider.style_control(yes, &"danger")
 	yes.text = LocalizationManager.t("yes")
 	yes.pressed.connect(func() -> void:
 		SaveSystem.wipe_all_saves()
@@ -507,22 +542,18 @@ func _confirm_reset_progress() -> void:
 
 	var no := Button.new()
 	no.custom_minimum_size.y = 48.0
+	CraftThemeBridge.prepare_action(no, true)
 	no.text = LocalizationManager.t("no")
 	no.pressed.connect(func() -> void: layer.queue_free())
 	box.add_child(no)
+	no.grab_focus()
 
 func _dropdown(parent: Node, label: String, key: String, options: Array, callback: Callable = Callable()) -> void:
-	var row := HBoxContainer.new()
-	parent.add_child(row)
-	var l := Label.new()
-	l.text = label
-	l.custom_minimum_size = Vector2(260, 48)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 12)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row.add_child(l)
+	var row := _setting_row(parent, label)
 	var ob := OptionButton.new()
+	ob.name = key.to_pascal_case() + "Select"
 	ob.custom_minimum_size.y = 48.0
+	ob.add_theme_font_size_override("font_size", 18)
 	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for opt in options:
 		ob.add_item(opt)
@@ -534,4 +565,3 @@ func _dropdown(parent: Node, label: String, key: String, options: Array, callbac
 			callback.call(idx)
 	)
 	row.add_child(ob)
-	MinimalNoSlopHud.strip_yellow_boxes_recursive(ob)

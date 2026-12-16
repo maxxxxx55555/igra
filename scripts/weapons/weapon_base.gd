@@ -42,6 +42,8 @@ var _owner: Node3D = null
 var prop_impulse := 19.0
 var hit_pulse_ms := 16
 var _confirmed := false
+var _impact := WowDirector.Impact.NONE
+var _contact := Vector3.ZERO
 
 func _ready() -> void:
 	current_ammo = max_ammo
@@ -73,6 +75,7 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 	current_ammo -= 1
 	ammo_changed.emit(current_ammo, max_ammo)
 	_confirmed = false
+	_impact = WowDirector.Impact.NONE
 	direction = _apply_auto_aim(from_pos, direction)
 	# Only the artwork starts at the visible tip. The existing camera query
 	# owns every impact, pellet and impulse, including the miss direction.
@@ -98,6 +101,8 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 
 	if _confirmed and is_instance_valid(_owner) and _owner.has_method("confirm_weapon_hit"):
 		_owner.confirm_weapon_hit(hit_pulse_ms)
+		if _impact != WowDirector.Impact.NONE and _owner == GameManager.player:
+			WowDirector.combat_impact(_impact, _contact)
 	fired.emit()
 	# A hit is a one-shot flash. Restore the normal aim state after firing.
 	if EventBus.has_signal(&"crosshair_state_changed"):
@@ -127,9 +132,26 @@ func _hitscan(from_pos: Vector3, dir: Vector3, dmg: float, tip: Vector3) -> void
 		target.strike(dir.normalized() * prop_impulse / maxi(pellets, 1), hit["position"])
 	elif target != null and target.has_method("take_damage"):
 		var before := float(target.get("hp")) if visible_hit and "hp" in target else 0.0
-		target.take_damage(dmg, from_pos, EnemyRosterData.DamageType.BULLET)
-		if before > 0.0 and (not is_instance_valid(target) or float(target.get("hp")) < before):
-			_confirmed = true
+		var monster := target as BaseMonster
+		var head := false
+		if before > 0.0 and monster != null:
+			head = monster.receive_shot(dmg, from_pos, end)
+		else:
+			target.take_damage(dmg, from_pos, EnemyRosterData.DamageType.BULLET)
+		var after := float(target.get("hp")) if before > 0.0 and is_instance_valid(target) else 0.0
+		if before <= after:
+			return
+		_confirmed = true
+		var accent := WowDirector.Impact.NONE
+		if after <= 0.0:
+			accent = WowDirector.Impact.KILL
+		elif head:
+			accent = WowDirector.Impact.HEAD
+		elif is_instance_valid(monster) and before - after >= monster.max_hp * BaseMonster.HEAVY_HIT:
+			accent = WowDirector.Impact.STAGGER
+		if accent > _impact:
+			_impact = accent
+			_contact = end
 
 ## A random direction inside a cone of half-angle `spread` (radians) around `dir`.
 func _spread_direction(dir: Vector3) -> Vector3:
@@ -140,7 +162,8 @@ func _spread_direction(dir: Vector3) -> Vector3:
 	return (aim * Vector3(tan(randf_range(-spread, spread)), tan(randf_range(-spread, spread)), -1.0)).normalized()
 
 func _eject_case() -> void:
-	_Cases.eject(get_tree(), to_global(Vector3(0.04, 0.03, -0.19)), -global_basis.z)
+	var profile := &"shotgun" if pellets > 1 else (&"rifle" if automatic else &"pistol")
+	_Cases.eject(get_tree(), to_global(Vector3(0.04, 0.03, -0.19)), -global_basis.z, profile)
 
 
 func cancel_case() -> void:

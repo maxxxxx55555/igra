@@ -27,6 +27,11 @@ const _PRESETS: Dictionary = {
 	"explosion":   {"trauma": 0.35, "flash": Color(1.00, 0.82, 0.45), "flash_a": 0.0, "flash_t": 0.1, "slowmo": 1.0, "fov": 0.0},
 }
 
+# Ordered by salience; a spread shot can claim only its strongest contact.
+enum Impact { NONE, STAGGER, HEAD, KILL }
+const IMPACT_MS := [0.0, 26.0, 40.0, 56.0]
+const IMPACT_WEIGHT := [0.0, 0.19, 0.26, 0.34]
+var _next_impact_ms := 0
 var _first_light_done: bool = false
 var _flash_layer: CanvasLayer = null
 var _flash: ColorRect = null
@@ -93,7 +98,7 @@ func _watch_scene() -> void:
 	set_process(true)
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_cancel_effects()
 
 func _process(_delta: float) -> void:
@@ -105,6 +110,7 @@ func _process(_delta: float) -> void:
 		set_process(false)
 
 func _cancel_effects() -> void:
+	_next_impact_ms = 0
 	_restore_time_effect(true)
 	_reset_camera()
 	_clear_flash()
@@ -177,6 +183,23 @@ func _trailer_on() -> bool:
 
 func _setting(key: String, default: bool) -> bool:
 	return bool(SettingsManager.get_setting(key, default))
+
+## Physical direction and time are independent accessibility channels.
+## Only confirmed, visible contacts reach here; no tells for blind fire.
+func combat_impact(kind: Impact, point: Vector3) -> void:
+	if kind <= Impact.NONE or kind > Impact.KILL or not point.is_finite() or not _can_dip() or not GameManager.is_playing():
+		return
+	var now := Time.get_ticks_msec()
+	if now < _next_impact_ms:
+		return
+	_next_impact_ms = now + 170
+	if not _setting("reduce_time_fx", false):
+		hit_stop(IMPACT_MS[kind], 0.32)
+	if not _setting("reduce_camera_motion", false) and not _setting("reduce_ui_motion", false):
+		var shake := _screen_shake()
+		if shake != null and shake.has_method("impact_from"):
+			shake.impact_from(point, IMPACT_WEIGHT[kind])
+
 
 ## docs/GAMEFEEL_SPEC.md hit-stop: brief real-time Engine.time_scale dip,
 ## capped at 80ms on an unscaled tween. Guarded against re-entry — two boss hits in

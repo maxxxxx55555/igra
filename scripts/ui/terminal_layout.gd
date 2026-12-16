@@ -26,12 +26,14 @@ static func reveal(screen: Control) -> Tween:
 	if not screen.has_meta(&"_tls_reveal_bound"):
 		screen.set_meta(&"_tls_reveal_bound", true)
 		screen.tree_exiting.connect(_on_screen_exiting.bind(screen), Object.CONNECT_ONE_SHOT)
+	if SettingsManager.get_setting("reduce_ui_motion", false):
+		screen.modulate.a = 1.0
+		return null
 	var tween := screen.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tween.set_ignore_time_scale(true)
 	screen.set_meta(&"_tls_reveal_tween", tween)
-	var seconds := 0.0 if SettingsManager.get_setting("reduce_ui_motion", false) else REVEAL_SECONDS
-	screen.modulate.a = 0.0 if seconds > 0.0 else 1.0
-	tween.tween_property(screen, "modulate:a", 1.0, seconds).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	screen.modulate.a = 0.0
+	tween.tween_property(screen, "modulate:a", 1.0, REVEAL_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	return tween
 
 
@@ -63,17 +65,21 @@ static func build(screen: Control, loss: bool = false) -> VBoxContainer:
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.add_child(center)
 	var panel := PanelContainer.new()
+	panel.name = &"EndingCard"
 	var style := StyleBoxFlat.new()
 	style.bg_color = PANEL_COLOR
-	style.border_color = UnslopThemeStyler.AMBER.darkened(0.20)
-	style.border_width_top = 2
-	style.border_width_bottom = 1
-	style.shadow_color = Color(UnslopThemeStyler.COAL, 0.65)
-	style.shadow_size = 9
+	style.border_color = ThemeProvider.COLOR_BORDER
+	style.set_border_width_all(1)
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
 	var content := VBoxContainer.new()
 	panel.add_child(content)
+	# An inner keyline belongs to the content, not to the graded photograph.
+	var accent := ThemeProvider.COLOR_DANGER_TEXT if loss else ThemeProvider.COLOR_SODIUM
+	content.draw.connect(func() -> void:
+		var y := -roundf(style.content_margin_top * 0.5)
+		content.draw_rect(Rect2(0, y, content.size.x, 1), Color(accent, 0.32))
+		content.draw_rect(Rect2(0, y, minf(content.size.x, 64.0), 2), accent))
 	UnslopThemeStyler.glass_surface(panel, PANEL_COLOR, 1.0)
 	var fit: Callable = _fit.bind(screen, scroll, center, panel, content, style, loss)
 	screen.resized.connect(fit)
@@ -111,7 +117,7 @@ static func reveal_ending(screen: Control, id: StringName, title: Label, body: L
 	var tween := reveal(screen)
 	title.modulate.a = 1.0
 	body.modulate.a = 1.0
-	if not SettingsManager.get_setting("reduce_ui_motion", false):
+	if tween != null:
 		title.modulate.a = 0.0
 		body.modulate.a = 0.0
 		tween.tween_property(title, "modulate:a", 1.0, 0.24).set_delay(mood[2])
@@ -129,34 +135,50 @@ static func _fit(screen: Control, scroll: ScrollContainer, center: CenterContain
 		return
 	var ratio := preload("res://scripts/ui/hud_touch_layout.gd").pixel_ratio(screen.get_viewport())
 	var text_scale: float = SettingsManager.TEXT_SCALE[clampi(int(SettingsManager.get_setting("text_size", 1)), 0, 2)]
-	var margin: float = 16.0 / ratio
+	var compact := screen.size.y * ratio <= 440.0
+	var unit := 1.0 / minf(1.0, ratio)
+	var margin := (8.0 if compact else 16.0) * unit
 	var inset := UiScale.insets(screen.size)
-	# Reserve the fallen flashlight on the left, keeping the text centred
-	# within its own column. On narrow screens the card reclaims that space.
-	var reveal_art := screen.size.x * 0.43 if loss and screen.size.x >= 980.0 else 0.0
+	# Reserve the fallen flashlight on the left only when the remaining
+	# space can carry the entire translated column at device scale.
+	var reveal_art := screen.size.x * 0.43 if loss and screen.size.x * ratio >= 980.0 else 0.0
 	scroll.offset_left = margin + reveal_art + inset.x
 	scroll.offset_right = -margin - inset.z
 	scroll.offset_top = margin + inset.y
 	scroll.offset_bottom = -margin - inset.w
 	center.custom_minimum_size.y = maxf(0.0, screen.size.y - inset.y - inset.w - 2.0 * margin)
-	var column := minf(516.0 if loss else 640.0, screen.size.x - inset.x - inset.z - reveal_art - 2.0 * margin - 48.0)
+	var available := screen.size.x - inset.x - inset.z - reveal_art - 2.0 * margin - 48.0
+	var column := minf((540.0 if loss else 640.0) * unit, available)
 	panel.custom_minimum_size.x = maxf(160.0, column)
-	for side: String in ["left", "right", "top", "bottom"]:
-		style.set("content_margin_" + side, 2.0 * roundf(12.0 / ratio))
-	content.add_theme_constant_override("separation", 2 * roundi(7.0 / ratio))
+	var inset_y := (12.0 if compact else 28.0) * unit
+	style.content_margin_top = inset_y
+	style.content_margin_bottom = inset_y
+	style.content_margin_left = (16.0 if compact else 28.0) * unit
+	style.content_margin_right = style.content_margin_left
+	content.add_theme_constant_override("separation", 2 * roundi((3.0 if compact else 7.0) * unit))
+	var actions := content.get_node_or_null("EndingActions") as BoxContainer
+	if actions != null:
+		actions.vertical = not compact or column / unit < 500.0
+		for button: Button in actions.get_children():
+			var primary := button.theme_type_variation == &"PrimaryAction"
+			var px := (20.0 if primary else 16.0) if compact else (22.0 if primary else 18.0)
+			button.add_theme_font_size_override("font_size", ThemeProvider.size_step(px * unit * text_scale))
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for child: Node in content.get_children():
 		var control := child as Control
 		if control is Label or control is Button:
-			var font_px: float = 36.0 if child == content.get_child(0) else 18.0
+			var font_px: float = 16.0 if compact else 18.0
+			if child == content.get_child(0):
+				font_px = 24.0 if compact else 36.0
 			control.add_theme_font_size_override("font_size", ThemeProvider.size_step(font_px * text_scale / minf(1.0, ratio)))
 			control.custom_minimum_size.x = 0.0
 		if control is Label:
 			(control as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if control is Button:
 			control.custom_minimum_size.y = maxf(48.0, UiScale.min_touch())
-	_wrap_nested(content)
+	_wrap_nested(content, unit)
 
-static func _wrap_nested(node: Node) -> void:
+static func _wrap_nested(node: Node, unit: float) -> void:
 	for child in node.get_children():
 		if child is Label:
 			var label := child as Label
@@ -165,17 +187,19 @@ static func _wrap_nested(node: Node) -> void:
 		elif child is Button:
 			var button := child as Button
 			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			button.custom_minimum_size = Vector2(0, maxf(48.0, UiScale.min_touch()))
-		_wrap_nested(child)
+			var touch := 52.0 if button.theme_type_variation == &"PrimaryAction" else 48.0
+			button.custom_minimum_size = Vector2(0, maxf(touch * unit, UiScale.min_touch()))
+		_wrap_nested(child, unit)
 
 static func style_stats(label: Label) -> void:
 	var well := StyleBoxFlat.new()
-	well.bg_color = UnslopThemeStyler.COAL
-	well.border_color = UnslopThemeStyler.EDGE
-	well.set_border_width_all(1)
-	well.set_content_margin_all(12.0)
-	label.add_theme_stylebox_override(&"normal", UnslopThemeStyler.finish_box(well, UnslopThemeStyler.Finish.BAY))
-	label.add_theme_color_override(&"font_color", UnslopThemeStyler.INK)
-	label.add_theme_constant_override(&"line_spacing", 5)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	well.bg_color = Color(ThemeProvider.COLOR_BG_DARK, 0.44)
+	well.border_color = Color(ThemeProvider.COLOR_TEXT_DIM, 0.34)
+	well.border_width_top = 1
+	well.border_width_bottom = 1
+	well.set_content_margin_all(8.0)
+	label.add_theme_stylebox_override(&"normal", well)
+	label.add_theme_color_override(&"font_color", ThemeProvider.COLOR_TEXT_LIGHT)
+	label.add_theme_constant_override(&"line_spacing", 4)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

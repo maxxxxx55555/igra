@@ -29,13 +29,15 @@ const TOUCH_AIM_DOT: float = 0.25
 const AIM_DOT: float = 0.35
 ## Опрос списка целей — 10 раз в секунду; каждый кадр это лишняя работа
 ## на мобильном GPU, а на глаз разницы нет.
-const SCAN_INTERVAL: float = 0.1
+const SCAN_INTERVAL: float = 0.066
 const TOUCH_SCAN_INTERVAL := 0.05
 var _ray := PhysicsRayQueryParameters3D.new()
 var _ray_owner := RID()
 
 const POWER_SWITCH := preload("res://scripts/world/power_switch.gd")
-const EdgeHighlight := preload("res://scripts/gameplay/flashlight_reveal.gd")
+const EdgeHighlight := preload("res://scripts/effects/edge_highlight.gd")
+var _edge: EdgeHighlight
+var _next_acquire_ms := 0
 
 var _player: Node3D = null
 var _aim: Node3D = null
@@ -55,9 +57,9 @@ func _ready() -> void:
 		_player = get_parent() as Node3D
 	if _aim == null:
 		_aim = _player
-	var edge := EdgeHighlight.new()
-	edge.player = _player
-	add_child(edge)
+	_edge = EdgeHighlight.new()
+	_edge.player = _player
+	add_child(_edge)
 	var isv := get_node_or_null("/root/InputService")
 	if isv != null and isv.has_signal("interact_requested"):
 		isv.interact_requested.connect(_on_interact_requested)
@@ -77,12 +79,39 @@ func _refresh_target(force_prompt: bool = false) -> void:
 	var found := _find_best()
 	var changed := found != _target
 	_target = found
+	_refresh_focus()
 	var available := is_instance_valid(_target)
 	if available != _last_available:
 		_last_available = available
 		EventBus.player_interact_available.emit(available)
 	if available and (changed or force_prompt):
 		EventBus.interact_prompt_changed.emit(_prompt_for(_target))
+
+func _refresh_focus() -> void:
+	if not is_instance_valid(_edge) or not is_instance_valid(_player) or not _player.get("gameplay_active") or UIManager.is_hud_blocked():
+		if is_instance_valid(_edge):
+			_edge.focus(null)
+		return
+	# Do not narrow touch assist or change which action the prompt performs.
+	var aimed := _target as Node3D
+	if not _edge.direct(aimed):
+		aimed = null
+		# Overlap pickups (including on desktop) need a rim, not a use prompt.
+		var best := REACH * REACH
+		for node in get_tree().get_nodes_in_group(&"pickups"):
+			var pickup := node as Node3D
+			if pickup == null or (pickup is ItemPickup3D and (pickup.item_id == &"" or pickup._picked_up)):
+				continue
+			var distance := pickup.global_position.distance_squared_to(_player.global_position)
+			if distance < best and _edge.direct(pickup) and _has_clear_ray(pickup):
+				aimed = pickup
+				best = distance
+	var acquired := aimed != null and aimed != _edge._focus
+	_edge.focus(aimed)
+	if acquired and Time.get_ticks_msec() >= _next_acquire_ms and _player.has_method("_pulse"):
+		_next_acquire_ms = Time.get_ticks_msec() + 750
+		_player.call("_pulse", 7)
+
 
 func _find_best(touch: bool = InputService.is_touch_device()) -> Node:
 	if not is_inside_tree() or not is_instance_valid(_player) or not _player.is_inside_tree():
@@ -204,6 +233,9 @@ func _on_interact_requested() -> void:
 		return
 	_last_interact_msec = now
 	_invoke(current)
+	if is_instance_valid(_player) and _player.has_method("_pulse"):
+		# Existing pickup/repair feedback wins via the player's pulse limiter.
+		_player.call("_pulse", 12)
 	# Цель могла исчезнуть (queue_free) или перестать быть доступной.
 	# Same node can now mean "leave" rather than "hide", or a new
 	# repair stage. Refresh the label once, not again next render tick.

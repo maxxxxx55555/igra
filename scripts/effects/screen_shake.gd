@@ -16,7 +16,7 @@ var _pending := Vector2.ZERO
 func _ready() -> void:
 	EventBus.player_damaged.connect(_on_player_damaged)
 	EventBus.player_damage_direction.connect(_on_direction)
-	EventBus.enemy_died.connect(_on_enemy_died)
+	EventBus.game_state_changed.connect(_on_state)
 	EventBus.settings_changed.connect(_on_setting)
 	EventBus.district_entered.connect(_reset)
 
@@ -29,8 +29,8 @@ func _exit_tree() -> void:
 		EventBus.player_damaged.disconnect(_on_player_damaged)
 	if EventBus.player_damage_direction.is_connected(_on_direction):
 		EventBus.player_damage_direction.disconnect(_on_direction)
-	if EventBus.enemy_died.is_connected(_on_enemy_died):
-		EventBus.enemy_died.disconnect(_on_enemy_died)
+	if EventBus.game_state_changed.is_connected(_on_state):
+		EventBus.game_state_changed.disconnect(_on_state)
 	if EventBus.settings_changed.is_connected(_on_setting):
 		EventBus.settings_changed.disconnect(_on_setting)
 	if EventBus.district_entered.is_connected(_reset):
@@ -88,7 +88,15 @@ func _on_player_damaged(_amount: int) -> void:
 	add_trauma(0.3)
 
 
-func _on_enemy_died(_pos: Vector3) -> void:
-	if _trauma <= 0.0:
-		_axis = Vector2.UP
-	add_trauma(0.15)
+func _on_state(_state: int) -> void:
+	_reset()
+
+
+func impact_from(point: Vector3, amount: float) -> void:
+	if not is_instance_valid(_camera) or not point.is_finite() or get_tree().paused:
+		return
+	# Recoil follows lateral contact, but never changes the camera's aim ray.
+	var direction := (point - _camera.global_position).normalized()
+	var side := clampf(direction.dot(_camera.global_basis.x) * 3.0, -0.75, 0.75)
+	_axis = Vector2(side, 1.0).normalized()
+	add_trauma(amount)

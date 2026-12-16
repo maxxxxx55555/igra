@@ -7,6 +7,7 @@ extends Node
 # step even when the cue starts at the end of that frame.
 const WARN_DURATION: float = 0.46
 const BLIND_SIDE_SEC := 0.65
+const RANGED_SEC := 0.58
 
 ## The ember of the style guide (danger only), not a neon red.
 @export var flash_color: Color = Color("#b4452f")
@@ -39,7 +40,9 @@ func warn(attack_callback: Callable) -> void:
 	# Off-camera and invisible attackers give the player another quarter
 	# second to turn or duck. A short tactile tell survives a saturated mix.
 	var blind_side := host != null and cam != null and (not host.is_visible_in_tree() or not cam.is_position_in_frustum(host.global_position + Vector3.UP))
-	var delay := BLIND_SIDE_SEC if blind_side else WARN_DURATION
+	var delay := RANGED_SEC if cue_range > 12.0 else WARN_DURATION
+	if blind_side:
+		delay = maxf(delay, BLIND_SIDE_SEC)
 	if blind_side and is_instance_valid(GameManager.player) and GameManager.player.has_method(&"_pulse"):
 		GameManager.player.call(&"_pulse", 22)
 	cue(delay)
@@ -54,7 +57,9 @@ func cue(windup: float = WARN_DURATION) -> void:
 	last_cue_msec = Time.get_ticks_msec()
 	last_cue_windup = windup
 	if _mesh_owner == null or not is_instance_valid(_mesh_owner):
-		_mesh_owner = _find_mesh(get_parent())
+		_mesh_owner = get_parent().get_node_or_null("VisualRoot/Torso/BodyMesh") as MeshInstance3D
+		if _mesh_owner == null:
+			_mesh_owner = _find_mesh(get_parent())
 	_flash()
 	_play_warn_sfx()
 
@@ -86,11 +91,13 @@ func _flash() -> void:
 		_mesh_owner.remove_meta(&"hit_flash_orig")
 	_active_mat = _previous_mat.duplicate() as StandardMaterial3D
 	_mesh_owner.material_override = _active_mat
-	_active_mat.albedo_color = _active_mat.albedo_color.lerp(flash_color, 0.12)
-	_active_mat.emission_enabled = not bool(SettingsManager.get_setting("reduce_flash", false))
-	_active_mat.emission = flash_color
-	_active_mat.emission_energy_multiplier = 0.055
-	_flash_tween = create_tween()
+	# Sunless streets stay black. Only a surface already catching light
+	# takes on the hot pigment, with no emissive flash or flashing loop.
+	_active_mat.emission_enabled = false
+	var calm := bool(SettingsManager.get_setting("reduce_flash", false))
+	_active_mat.albedo_color = _active_mat.albedo_color.lerp(flash_color, 0.17 if calm else 0.42)
+	_active_mat.roughness = 0.67
+	_flash_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	_flash_tween.tween_interval(maxf(WARN_DURATION, last_cue_windup))
 	_flash_tween.tween_callback(_restore_flash)
 
@@ -125,6 +132,9 @@ func _play_warn_sfx() -> void:
 	player.stream = sfx
 	player.bus = &"Combat"
 	player.max_distance = cue_range
+	# A higher, more carrying call for an attacker beyond melee range.
+	player.pitch_scale = 1.14 if cue_range > 12.0 else 0.94
+	player.unit_size = 13.0 if cue_range > 12.0 else 8.0
 	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
 	host.add_child(player)
 	player.finished.connect(player.queue_free)

@@ -3,11 +3,18 @@ extends Control
 ## prominent Resume CTA, borderless typographic navigation, and quiet footer actions.
 
 
+var _captions: Dictionary[Control, String] = {}
+var _modifiers: Label
+var _resume: Button
+
+
 func _ready() -> void:
 	# GameManager routes Android Back through UIManager.back() once.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	InputService.release_touch_input()
 	_build()
+	visibility_changed.connect(_on_visibility)
+	_on_visibility()
 	if not LocalizationManager.language_changed.is_connected(_on_lang_changed):
 		LocalizationManager.language_changed.connect(_on_lang_changed)
 
@@ -17,11 +24,28 @@ func _exit_tree() -> void:
 		LocalizationManager.language_changed.disconnect(_on_lang_changed)
 
 
+func _on_visibility() -> void:
+	if is_visible_in_tree() and _resume.is_inside_tree():
+		_refresh_modifiers()
+		_resume.grab_focus()
+
+
 func _on_lang_changed(_lang: String) -> void:
-	for c: Node in get_children():
-		remove_child(c)
-		c.queue_free()
-	_build()
+	# Reuse the exact controls so switching language in the overlay never
+	# detaches the focused action or scrolls the paused rail back to the top.
+	for control: Control in _captions:
+		control.set("text", LocalizationManager.t(_captions[control]))
+	_refresh_modifiers()
+
+
+func _refresh_modifiers() -> void:
+	var names: Array[String] = []
+	for id in NewGamePlus.get_active_modifiers():
+		var keys: Dictionary = NewGamePlus.get_modifier(String(id)).get("i18n_keys", {})
+		names.append(LocalizationManager.t(String(keys.get("name", id))))
+	_modifiers.visible = not names.is_empty()
+	if _modifiers.visible:
+		_modifiers.text = LocalizationManager.tf("NGP_ACTIVE_LABEL", [", ".join(names)])
 
 
 func _build() -> void:
@@ -39,8 +63,9 @@ func _build() -> void:
 	add_child(photo)
 	photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var bg := ColorRect.new()
-	bg.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
+	var bg := TextureRect.new()
+	bg.texture = CraftThemeBridge.rail_scrim(0.44, 0.36)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.name = "BG"
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
@@ -66,37 +91,33 @@ func _build() -> void:
 	dock.add_child(scroll)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 12)
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(vb)
 
 	var t := Label.new()
 	t.text = LocalizationManager.t("paused")
+	_captions[t] = "paused"
 	vb.add_child(t)
 
 	UnslopThemeStyler.UIWindowFrame.apply(dock, t)
 
-	var active: Array = NewGamePlus.get_active_modifiers()
-	if not active.is_empty():
-		var names: Array = []
-		for id in active:
-			var keys: Dictionary = NewGamePlus.get_modifier(String(id)).get("i18n_keys", {})
-			names.append(LocalizationManager.t(String(keys.get("name", id))))
-		var ml := Label.new()
-		ml.text = LocalizationManager.tf("NGP_ACTIVE_LABEL", [", ".join(names)])
-		ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ml.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
-		vb.add_child(ml)
+	t.add_theme_font_size_override("font_size", 32)
+	_modifiers = Label.new()
+	_modifiers.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_modifiers.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+	_modifiers.add_theme_font_size_override("font_size", 16)
+	vb.add_child(_modifiers)
+	_refresh_modifiers()
 
 	# Primary Resume CTA with warm sodium bar.
-	var resume_btn := _btn(vb, LocalizationManager.t("resume"), func() -> void:
+	_resume = _ed_btn(vb, "resume", func() -> void:
 		UIManager.close(&"pause")
 		GameManager.resume_game())
-	CraftThemeBridge.prepare_editorial(resume_btn, true)
-	resume_btn.custom_minimum_size.y = 54.0
-	resume_btn.add_theme_font_override("font", ThemeProvider.heading_font())
-	resume_btn.add_theme_font_size_override("font_size", 22)
+	CraftThemeBridge.prepare_editorial(_resume, true)
+	_resume.custom_minimum_size.y = 56.0
+	_resume.add_theme_font_override("font", ThemeProvider.heading_font())
+	_resume.add_theme_font_size_override("font_size", 22)
 
 	# Two clean borderless typographic columns (no repetitive dark boxes).
 	var grid := GridContainer.new()
@@ -105,30 +126,31 @@ func _build() -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	vb.add_child(grid)
 
-	_ed_btn(grid, LocalizationManager.t("inventory"), func() -> void: UIManager.open(&"inventory"))
-	_ed_btn(grid, LocalizationManager.t("CODEX_TITLE"), func() -> void: UIManager.open_codex(&"journal"))
-	_ed_btn(grid, LocalizationManager.t("SHOP_COINS"), func() -> void: _open_card("Shop"))
-	_ed_btn(grid, LocalizationManager.t("CRAFT_UPGRADE"), func() -> void: _open_card("FlashlightUpgrade"))
-	_ed_btn(grid, LocalizationManager.t("SKILL_TREE_TITLE"), func() -> void: UIManager.open(&"skill_tree"))
-	_ed_btn(grid, LocalizationManager.t("PHOTO_MODE"), func() -> void:
+	_ed_btn(grid, "inventory", func() -> void: UIManager.open(&"inventory"))
+	_ed_btn(grid, "CODEX_TITLE", func() -> void: UIManager.open_codex(&"journal"))
+	_ed_btn(grid, "SHOP_COINS", func() -> void: _open_card("Shop"))
+	_ed_btn(grid, "CRAFT_UPGRADE", func() -> void: _open_card("FlashlightUpgrade"))
+	_ed_btn(grid, "SKILL_TREE_TITLE", func() -> void: UIManager.open(&"skill_tree"))
+	_ed_btn(grid, "PHOTO_MODE", func() -> void:
 		UIManager.close(&"pause")
 		GameManager.resume_game()
 		UIManager.toggle_photo())
-	_ed_btn(grid, LocalizationManager.t("settings"), func() -> void: UIManager.open(&"settings"))
-	_ed_btn(grid, LocalizationManager.t("restart"), func() -> void: FadeTransition.fade_to(_restart))
+	CraftThemeBridge.add_rule(vb)
+	var system := HBoxContainer.new()
+	system.add_theme_constant_override("separation", 28)
+	vb.add_child(system)
+	_ed_btn(system, "settings", func() -> void: UIManager.open(&"settings"))
+	_ed_btn(system, "restart", func() -> void: FadeTransition.fade_to(_restart))
 
-	var footer_div := ColorRect.new()
-	footer_div.custom_minimum_size = Vector2(0, 1)
-	footer_div.color = Color(ThemeProvider.COLOR_BORDER, 0.42)
-	vb.add_child(footer_div)
-
+	CraftThemeBridge.add_rule(vb)
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 28)
 	vb.add_child(foot)
-	_ed_btn(foot, LocalizationManager.t("back_menu"), func() -> void: FadeTransition.fade_to(func() -> void: GameManager.return_to_menu()))
-	_ed_btn(foot, LocalizationManager.t("PAUSE_SAVE_QUIT"), func() -> void:
+	_ed_btn(foot, "back_menu", func() -> void: FadeTransition.fade_to(func() -> void: GameManager.return_to_menu()))
+	var leave := _ed_btn(foot, "PAUSE_SAVE_QUIT", func() -> void:
 		SaveSystem.save_all()
 		GameManager.quit_game())
+	leave.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT)
 
 
 func _restart() -> void:
@@ -148,20 +170,11 @@ func _open_card(card: String) -> void:
 		screens.show_screen(card, true)
 
 
-func _btn(parent: Container, text: String, cb: Callable) -> Button:
+func _ed_btn(parent: Container, key: String, cb: Callable) -> Button:
 	var b := Button.new()
-	b.text = text
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	CraftThemeBridge.prepare_action(b)
-	b.pressed.connect(cb)
-	parent.add_child(b)
-	return b
-
-
-func _ed_btn(parent: Container, text: String, cb: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
+	b.name = key.to_pascal_case()
+	_captions[b] = key
+	b.text = LocalizationManager.t(key)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	CraftThemeBridge.prepare_editorial(b, false)
 	b.add_theme_font_size_override("font_size", 18)

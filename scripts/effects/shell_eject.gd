@@ -14,6 +14,8 @@ const THROW_SIDE: float = 1.3  # m/s to the right of the aim
 const THROW_UP: float = 1.6  # m/s up
 const THROW_BACK: float = 0.4  # m/s away from the muzzle
 const SPIN: float = 18.0
+# Cosmetic variation must not consume the gameplay random sequence.
+static var _spin_rng := RandomNumberGenerator.new()
 
 class Case extends RigidBody3D:
 	var life := 0.0
@@ -29,7 +31,9 @@ class Case extends RigidBody3D:
 static var _cases: Array[Case] = []
 
 ## Throws a case from `from` (the weapon) with `aim` the direction of the shot. Returns it, or null at Effects Low.
-static func eject(tree: SceneTree, from: Vector3, aim: Vector3) -> RigidBody3D:
+static func eject(tree: SceneTree, from: Vector3, aim: Vector3, profile: StringName = &"pistol") -> RigidBody3D:
+	if not from.is_finite() or not aim.is_finite() or aim.is_zero_approx():
+		return null
 	if tree == null or tree.root == null or int(SettingsManager.get_setting("effects", 2)) < 1:
 		return null
 	if bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false)):
@@ -40,14 +44,22 @@ static func eject(tree: SceneTree, from: Vector3, aim: Vector3) -> RigidBody3D:
 		side = Vector3.RIGHT
 	body.linear_velocity = Vector3.ZERO
 	body.angular_velocity = Vector3.ZERO
-	body.global_position = from
+	body.global_transform = Transform3D(Basis(Vector3.FORWARD, 1.1), from)
+	body.reset_physics_interpolation()
 	body.life = LIFE_SEC
 	body.set_physics_process(true)
 	body.sleeping = false
 	body.visible = true
 	body.freeze = false
-	body.linear_velocity = side * THROW_SIDE + Vector3.UP * THROW_UP - aim * THROW_BACK + Vector3(randf_range(-0.2, 0.2), 0.0, randf_range(-0.2, 0.2))
-	body.angular_velocity = Vector3(randf_range(-SPIN, SPIN), randf_range(-SPIN, SPIN), randf_range(-SPIN, SPIN))
+	# Broad tumbling pump arc versus a tighter, lower automatic stream.
+	var impulse := Vector3(THROW_SIDE, THROW_UP, THROW_BACK)
+	if profile == &"shotgun":
+		impulse *= Vector3(0.81, 1.22, 1.24)
+	elif profile == &"rifle":
+		impulse *= Vector3(1.26, 0.83, 0.74)
+	body.linear_velocity = side * impulse.x + Vector3.UP * impulse.y - aim.normalized() * impulse.z
+	body.linear_velocity *= _spin_rng.randf_range(0.94, 1.06)
+	body.angular_velocity = (side + Vector3.UP * _spin_rng.randf_range(-0.65, 0.65)) * _spin_rng.randf_range(SPIN * 0.8, SPIN * 1.2)
 	return body
 
 static func _take(tree: SceneTree) -> Case:
@@ -89,9 +101,7 @@ static func _take(tree: SceneTree) -> Case:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = CASE_COLOR
 	material.metallic = 0.68
-	material.emission_enabled = true
-	material.emission = Color(0.21, 0.145, 0.05)
-	material.roughness = 0.4
+	material.roughness = 0.32
 	cylinder.material = material
 	mesh.mesh = cylinder
 	# Keep the close-up brass out of the intense flashlight cone.

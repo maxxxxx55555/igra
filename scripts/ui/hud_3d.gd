@@ -199,6 +199,8 @@ func _ready() -> void:
 		if _stam_caption: _stam_caption.text = LocalizationManager.t("HUD_STAMINA")
 		if _bat_caption: _bat_caption.text = LocalizationManager.t("HUD_BATTERY"))
 	_setup_number_fonts()
+	_refresh_motion()
+	EventBus.settings_changed.connect(_on_comfort)
 	_setup_slot_placeholders()
 	_setup_button_feedback()
 	_apply_text_outlines()
@@ -345,7 +347,7 @@ func _layout_status() -> void:
 		_status_row.position = stack.position + Vector2(BAR_W + 24.0, 0.0)
 	for label: Label in stack.find_children("*", "Label", true, false):
 		label.add_theme_constant_override("outline_size", 0)
-		label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+		_status_shadow(label)
 
 
 func _setup_thermal_comfort() -> void:
@@ -417,6 +419,9 @@ func _spawn_status_icon(status: int) -> Control:
 	bar_fill.color = data[1]
 	bar_fill.size = Vector2(_STATUS_ICON_SIZE - 8.0, 3.0)
 	bar_bg.add_child(bar_fill)
+	if _reduce_motion:
+		_status_row.add_child(box)
+		return box
 	box.modulate.a = 0.0
 	box.scale = Vector2(0.6, 0.6)
 	box.pivot_offset = box.custom_minimum_size * 0.5
@@ -437,6 +442,9 @@ func _update_status_icon(icon: Control, state: Dictionary) -> void:
 
 func _despawn_status_icon(status: int, icon: Control) -> void:
 	_status_icons.erase(status)
+	if _reduce_motion:
+		icon.queue_free()
+		return
 	var tw := create_tween()
 	tw.tween_property(icon, "modulate:a", 0.0, 0.2)
 	tw.tween_callback(icon.queue_free)
@@ -603,6 +611,9 @@ func _flash_hit_marker() -> void:
 		return
 	if _hit_tween != null and _hit_tween.is_valid():
 		_hit_tween.kill()
+	if _quiet:
+		_hit_marker.modulate.a = 0.0
+		return
 	_hit_marker.modulate.a = 1.0
 	_hit_tween = create_tween()
 	_hit_tween.tween_property(_hit_marker, "modulate:a", 0.0, 0.25)
@@ -1133,7 +1144,7 @@ func _add_status_backing() -> void:
 	# One native backing; the glass uses the same geometry even when the HUD director
 	# reapplies its responsive stylebox. No decorative child, light or second pass.
 	backing.add_theme_stylebox_override("panel", UnslopVisualTheme.make_glass_panel())
-	UnslopThemeStyler.glass_surface(backing, Color("#161e25", 0.90), 0.22)
+	UnslopThemeStyler.glass_surface(backing, Color(ThemeProvider.COLOR_IRON, 0.92), 0.22)
 	backing.position = Vector2(8.0, 8.0)
 	add_child(backing)
 	move_child(backing, top_left.get_index())
@@ -1211,8 +1222,8 @@ func _add_captions() -> void:
 		var lbl := Label.new()
 		lbl.text = d[0]
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lbl.add_theme_color_override("font_color", UnslopThemeStyler.MUTED)
-		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+		lbl.add_theme_font_size_override("font_size", 14)
 		lbl.add_theme_color_override("font_outline_color", outline_col)
 		lbl.add_theme_constant_override("outline_size", 2)
 		d[1].add_child(lbl)
@@ -1244,7 +1255,7 @@ func _add_captions() -> void:
 		val.size = Vector2(44, 18)
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		val.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		val.add_theme_font_size_override("font_size", 12)
+		val.add_theme_font_size_override("font_size", 16)
 	_layout_extra_rows()
 
 
@@ -1315,10 +1326,22 @@ func _combat_items() -> Array:
 func _wake_combat() -> void:
 	_FADE.show_for(_combat_items(), _COMBAT_HOLD_SEC, 0.0, false, "self_modulate:a")
 
+func _status_shadow(label: Label) -> void:
+	label.add_theme_color_override("font_shadow_color", Color(ThemeProvider.COLOR_BG_DARK, 0.96))
+	label.add_theme_constant_override("shadow_offset_x", 0)
+	label.add_theme_constant_override("shadow_offset_y", 2)
+
+
 func _setup_number_fonts() -> void:
-	for lbl in [hp_val, stam_val, bat_val]:
-		lbl.add_theme_color_override("font_color", Color(0.847059, 0.835294, 0.8))
-		lbl.add_theme_font_size_override("font_size", 12)
+	for value: Label in [hp_val, stam_val, bat_val, ammo_val]:
+		value.add_theme_font_override("font", ThemeProvider.mono_font())
+		value.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
+		_status_shadow(value)
+	var caption := $AmmoCounter/AmmoCaption as Label
+	caption.add_theme_font_size_override("font_size", 14)
+	caption.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
+	_status_shadow(caption)
+	ammo_val.add_theme_font_size_override("font_size", 28)
 
 func _apply_text_outlines() -> void:
 	var outline_col := Color(0.0235294, 0.0588235, 0.0745098, 1.0)
@@ -1375,15 +1398,64 @@ const _VIGNETTE_EMBER := Color(0.752941, 0.223529, 0.168627)
 const _VIGNETTE_PULSE_RATE: float = 0.006  # radians per ms (~1 s period)
 ## Cached for the per-frame vignette; re-fetched only after the player is freed.
 var _vignette_player: Node = null
-var _noise_reduce_flash_cache: bool = false
-var _noise_reduce_flash_t: float = 0.0
+var _reduce_motion := false
+var _quiet := false
+var _interact_active := false
+var _fills: Dictionary[TextureRect, Tween] = {}
+
+
+func _refresh_motion() -> void:
+	_reduce_motion = bool(SettingsManager.get_setting("reduce_ui_motion", false))
+	_quiet = _reduce_motion or bool(SettingsManager.get_setting("reduce_flash", false))
+	_refresh_alarm_ink()
+
+
+func _on_comfort(key: String, _value: Variant) -> void:
+	if key not in ["reduce_flash", "reduce_ui_motion"]:
+		return
+	_refresh_motion()
+	if _interact_active:
+		_pulse_interact_button(true)
+	if not _quiet:
+		return
+	# A setting changed while a cue was playing. Stop that cue immediately;
+	# never undo a disabled flash or leave a bar halfway to its new value.
+	for tween: Tween in [_hit_tween, _vignette_tween, _heal_tween, _blackout_tween]:
+		if tween != null and tween.is_valid():
+			tween.kill()
+	if is_instance_valid(_hit_marker):
+		_hit_marker.modulate.a = 0.0
+	if is_instance_valid(vignette):
+		vignette.color.a = _sustained_vignette_alpha()
+	for flash: ColorRect in [_heal_flash, _blackout_flash]:
+		if is_instance_valid(flash):
+			flash.color.a = 0.0
+			flash.hide()
+	if _reduce_motion:
+		_tween_fill(hp_fill, _hp)
+		_tween_fill(stam_fill, _stam)
+		_tween_fill(bat_fill, _pip_fill(_bat))
+		if _bar_shake_left > 0.0:
+			(hp_fill.get_parent() as Control).position = _bar_rest
+			_bar_shake_left = 0.0
+
+
+func _refresh_alarm_ink() -> void:
+	hp_val.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT if _hp < _LOW_HP else ThemeProvider.COLOR_TEXT_LIGHT)
+	bat_val.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM if _bat <= _BAT_LOW else ThemeProvider.COLOR_TEXT_LIGHT)
+	hp_fill.self_modulate.a = 1.0
+	bat_fill.self_modulate.a = 1.0
+
 
 func _process(delta: float) -> void:
-	if _bat < 0.25:
-		var pulse: float = sin(Time.get_ticks_msec() * 0.0095) * 0.5 + 0.5
-		bat_fill.self_modulate = Color.WHITE.lerp(Color(0.752941, 0.223529, 0.168627), pulse)
-	else:
-		bat_fill.self_modulate = Color.WHITE
+	# One slow, small luminance change on the existing fills. The reading
+	# stays fully legible, including when the battery has no lit segments.
+	if not _quiet and (_hp < _LOW_HP or _bat <= _BAT_LOW):
+		var weight := 0.92 + 0.08 * sin(Time.get_ticks_msec() * 0.0036)
+		if _hp < _LOW_HP:
+			hp_fill.self_modulate.a = weight
+		if _bat <= _BAT_LOW:
+			bat_fill.self_modulate.a = weight
 	_process_noise_vignette(delta)
 	_process_enemy_bar(delta)
 	_process_bar_shake(delta)
@@ -1480,7 +1552,7 @@ var _bar_shake_left: float = 0.0
 var _bar_rest: Vector2 = Vector2.ZERO
 
 func _on_player_damaged(_amount: float) -> void:
-	if bool(SettingsManager.get_setting("reduce_screen_shake", false)):
+	if _reduce_motion or bool(SettingsManager.get_setting("reduce_screen_shake", false)):
 		return
 	if _bar_shake_left <= 0.0:
 		_bar_rest = (hp_fill.get_parent() as Control).position
@@ -1493,19 +1565,15 @@ func _process_bar_shake(delta: float) -> void:
 	var amp: float = _BAR_SHAKE_PX * _bar_shake_left / _BAR_SHAKE_SEC
 	(hp_fill.get_parent() as Control).position = _bar_rest + Vector2(randf_range(-amp, amp), randf_range(-amp, amp))
 
-func _process_noise_vignette(delta: float) -> void:
+func _process_noise_vignette(_delta: float) -> void:
 	var v := vignette
 	if v == null:
 		return
-	_noise_reduce_flash_t += delta
-	if _noise_reduce_flash_t >= 1.0:
-		_noise_reduce_flash_t = 0.0
-		_noise_reduce_flash_cache = bool(SettingsManager.get_setting("reduce_flash", false))
 	var pulse := 0.0
 	if not is_instance_valid(_vignette_player):
 		_vignette_player = get_tree().get_first_node_in_group("player")
 	var player := _vignette_player
-	if not _noise_reduce_flash_cache and player != null and player.has_method("get_noise_level"):
+	if not _quiet and player != null and player.has_method("get_noise_level"):
 		var noise_ratio: float = clampf(float(player.get_noise_level()), 0.0, 1.0)
 		pulse = (sin(Time.get_ticks_msec() * _VIGNETTE_PULSE_RATE) * 0.5 + 0.5) * noise_ratio
 	# Only the tint pulses; alpha stays with the damage/low-HP tweens.
@@ -1640,6 +1708,12 @@ func _show_enemy_bar(monster_id: StringName, ratio: float, monster: Node3D = nul
 	_update_enemy_resist(monster_id)
 	if _enemy_hp_tween and _enemy_hp_tween.is_valid():
 		_enemy_hp_tween.kill()
+	if _reduce_motion:
+		enemy_name_label.modulate.a = 1.0
+		enemy_hp_bar.modulate.a = 1.0
+		if _resist_label != null:
+			_resist_label.modulate.a = 1.0
+		return
 	_enemy_hp_tween = create_tween()
 	_enemy_hp_tween.tween_property(enemy_name_label, "modulate:a", 1.0, 0.3).from(0.0)
 	_enemy_hp_tween.parallel().tween_property(enemy_hp_bar, "modulate:a", 1.0, 0.3).from(0.0)
@@ -1665,7 +1739,7 @@ func _hide_enemy_bar(fade: bool = false) -> void:
 	_enemy_bar_monster = null
 	if _enemy_hp_tween and _enemy_hp_tween.is_valid():
 		_enemy_hp_tween.kill()
-	if not fade:
+	if not fade or _reduce_motion:
 		enemy_name_label.visible = false
 		enemy_hp_bar.visible = false
 		if _resist_label != null:
@@ -1724,7 +1798,7 @@ func _on_item_consumed(_item_id: StringName, effect: String, _value: float) -> v
 func _flash_heal() -> void:
 	if _heal_flash == null or not is_instance_valid(_heal_flash):
 		return
-	if bool(SettingsManager.get_setting("reduce_flash", false)):
+	if _quiet:
 		return
 	_heal_flash.visible = true
 	# Same one-owner rule as the vignette: two medkits in quick succession used to
@@ -1773,7 +1847,7 @@ func _on_district_blackout(district_id: StringName) -> void:
 func _pulse_blackout_flash() -> void:
 	if _blackout_flash == null or not is_instance_valid(_blackout_flash):
 		return
-	if bool(SettingsManager.get_setting("reduce_flash", false)):
+	if _quiet:
 		return
 	_blackout_flash.visible = true
 	if _blackout_tween != null and _blackout_tween.is_valid():
@@ -1864,7 +1938,10 @@ const _LOW_HP: float = 0.3
 ## the current HP.
 func _on_hp(ratio: float) -> void:
 	var took_damage: bool = ratio < _hp
+	var crossed := (_hp < _LOW_HP) != (ratio < _LOW_HP)
 	_hp = ratio
+	if crossed:
+		_refresh_alarm_ink()
 	_tween_fill(hp_fill, ratio)
 	hp_val.text = str(int(ratio * 100))
 	var hurt := ratio < 0.999
@@ -1876,7 +1953,7 @@ func _on_hp(ratio: float) -> void:
 	# vignette pulse below, and the one GAMEFEEL_SPEC.md §2 lists for full-screen
 	# flash ColorRects. The sustained low-HP state below stays: legibility, not a
 	# flash.
-	if took_damage and not bool(SettingsManager.get_setting("reduce_flash", false)):
+	if took_damage and not _quiet:
 		_animate_vignette(_VIGNETTE_BEAT_PEAK, 0.25)
 	_refresh_low_hp_vignette()
 
@@ -1891,6 +1968,9 @@ func _animate_vignette(peak: float, settle_time: float) -> void:
 		return
 	if _vignette_tween != null and _vignette_tween.is_valid():
 		_vignette_tween.kill()
+	if _quiet:
+		v.color.a = _sustained_vignette_alpha()
+		return
 	_vignette_tween = create_tween()
 	_vignette_tween.tween_property(v, "color:a", peak, 0.15)
 	_vignette_tween.tween_property(v, "color:a", _sustained_vignette_alpha(), settle_time)
@@ -1920,8 +2000,13 @@ func _on_stam(ratio: float) -> void:
 		attack.modulate = ATTACK_GREY if ratio < ATTACK_MIN_STAMINA else Color.WHITE
 
 func _on_bat(ratio: float) -> void:
+	var crossed := (_bat <= _BAT_LOW) != (ratio <= _BAT_LOW)
+	var next := _pip_fill(ratio)
+	if not is_equal_approx(next, _pip_fill(_bat)):
+		_tween_fill(bat_fill, next)
 	_bat = ratio
-	_tween_fill(bat_fill, _pip_fill(ratio))
+	if crossed:
+		_refresh_alarm_ink()
 	bat_val.text = str(int(ratio * 100))
 	bat_val.visible = ratio <= _BAT_LOW
 
@@ -1975,6 +2060,8 @@ func _poll_weapon_state() -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	var weapon: Node = _find_player_weapon(player)
 	var present: bool = weapon != null and is_instance_valid(weapon)
+	var manager := weapon.get_parent() as WeaponManager if present else null
+	_mark_equipped(manager.equipped if manager != null else &"")
 	if present and "current_ammo" in weapon and "max_ammo" in weapon:
 		_on_ammo_changed(int(weapon.get("current_ammo")), ProgressTracker.ammo)
 	elif _ammo_current >= 0:
@@ -2017,9 +2104,15 @@ func _apply_ammo_caption() -> void:
 
 func _tween_fill(cr: TextureRect, ratio: float) -> void:
 	var target: float = clampf(ratio, 0.0, 1.0) * BAR_W
-	var tween := create_tween()
-	tween.tween_property(cr, "offset_right", target, 0.15)
-	tween.play()
+	var previous: Tween = _fills.get(cr)
+	if previous != null and previous.is_valid():
+		previous.kill()
+	if _reduce_motion or is_equal_approx(cr.offset_right, target):
+		cr.offset_right = target
+		return
+	var tween := cr.create_tween()
+	_fills[cr] = tween
+	tween.tween_property(cr, "offset_right", target, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 ## The touch Pause button pauses the way Escape does (ui_manager.gd _unhandled_input); it used to open the menu over a
 ## world that kept running while the player could not act.
@@ -2069,17 +2162,18 @@ func _on_btn_pressed(btn: Button) -> void:
 ## in reach — the touch-only equivalent of the PC prompt label appearing.
 var _interact_pulse: Tween = null
 func _pulse_interact_button(on: bool) -> void:
+	_interact_active = on
 	var btn := get_node_or_null("BottomRight/BtnInteract") as Button
 	if btn == null:
 		return
 	if _interact_pulse != null and _interact_pulse.is_valid():
 		_interact_pulse.kill()
 	_FADE.show_for([btn], 0.0, _TOUCH_REST, on, "self_modulate:a")
-	if not on:
+	if not on or _quiet:
 		btn.modulate = Color.WHITE
 		return
 	_interact_pulse = create_tween().set_loops()
-	_interact_pulse.tween_property(btn, "modulate", Color(1.3, 1.15, 0.8), 0.5)
+	_interact_pulse.tween_property(btn, "modulate", ThemeProvider.COLOR_AMBER_HI, 0.5)
 	_interact_pulse.tween_property(btn, "modulate", Color.WHITE, 0.5)
 
 ## Кнопки-«спутники» правого кластера. Раньше они позиционировались абсолютными
@@ -2170,7 +2264,7 @@ func _style_touch_button(button: Button) -> void:
 	var base := StyleBoxFlat.new()
 	base.bg_color = Color(ThemeProvider.COLOR_BG_PANEL, 0.78)
 	base.border_color = ThemeProvider.COLOR_BORDER
-	base.set_border_width_all(2)
+	base.set_border_width_all(1)
 	base.set_corner_radius_all(2)
 	base.set_content_margin_all(6)
 	var hover := base.duplicate() as StyleBoxFlat
@@ -2179,14 +2273,14 @@ func _style_touch_button(button: Button) -> void:
 	var pressed := base.duplicate() as StyleBoxFlat
 	pressed.bg_color = Color(ThemeProvider.COLOR_SODIUM, 0.22)
 	pressed.border_color = ThemeProvider.COLOR_SODIUM
-	for state: StringName in [&"normal", &"hover", &"hover_pressed", &"focus", &"disabled"]:
+	for state: StringName in [&"normal", &"hover", &"focus", &"disabled"]:
 		button.add_theme_stylebox_override(state, hover if state == &"hover" or state == &"focus" else base)
 	button.add_theme_stylebox_override(&"pressed", pressed)
+	button.add_theme_stylebox_override(&"hover_pressed", pressed)
 	button.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
 	button.add_theme_color_override("font_hover_color", ThemeProvider.COLOR_TEXT_LIGHT)
 	button.add_theme_color_override("font_pressed_color", ThemeProvider.COLOR_SODIUM)
-	button.button_down.connect(func() -> void: button.modulate = Color(1.10, 1.03, 0.82))
-	button.button_up.connect(func() -> void: button.modulate = Color.WHITE)
+
 
 ## The touch controls rest see-through and wake to full for 0.4 s on a press; the joystick ring wakes from virtual_joystick.gd and stays full
 ## under the thumb (docs/HUD_PLAN.md rows 18 and 23).
@@ -2253,12 +2347,16 @@ func _setup_slot_placeholders() -> void:
 		# forever zero. A permanent "0" next to a slot that works reads as broken;
 		# the badge only means something for the five item slots.
 		badge.visible = item_id != &"flashlight"
-		badge.add_theme_color_override("font_color", Color(0.847059, 0.835294, 0.8))
-		if ResourceLoader.exists("res://assets/fonts/ShareTechMono-Regular.ttf"):
-			badge.add_theme_font_override("font", load("res://assets/fonts/ShareTechMono-Regular.ttf") as Font)
-		badge.add_theme_font_size_override("font_size", 12 if _TOUCH_LAYOUT.is_mobile() else 11)
+		badge.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
+		badge.add_theme_font_override("font", ThemeProvider.mono_font())
+		badge.add_theme_font_size_override("font_size", 12)
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		badge.position = Vector2(38, 36)
+		badge.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		badge.offset_left = 2.0
+		badge.offset_top = -16.0
+		badge.offset_right = -4.0
+		badge.offset_bottom = 0.0
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(badge)
 		if inv and item_id != &"":
 			var cnt: int = inv.count_of(item_id)
@@ -2304,6 +2402,29 @@ func _apply_slot_bindings() -> void:
 		elif border is CanvasItem:
 			(border as CanvasItem).modulate = _SLOT_SPECIAL_COLOR if special else Color.WHITE
 	_refresh_slot_badges()
+	_mark_equipped(_equipped, true)
+
+var _equipped: StringName
+var _idle_slot: StyleBoxFlat
+var _active_slot: StyleBoxFlat
+
+
+func _mark_equipped(item: StringName, refresh: bool = false) -> void:
+	if not refresh and _equipped == item:
+		return
+	_equipped = item
+	if _active_slot == null:
+		return
+	for index in _slot_items.size():
+		var slot := get_node_or_null("BottomCenter/Slot" + str(index)) as Panel
+		if slot == null:
+			continue
+		var selected := item != &"" and _weapon_group_of(_slot_items[index]).has(item)
+		slot.add_theme_stylebox_override("panel", _active_slot if selected else _idle_slot)
+		var border := slot.get_node_or_null("Border") as CanvasItem
+		if border != null:
+			border.modulate.a = 0.64 if selected else 0.18
+
 
 func _on_quick_slots_changed(key: String, _value: Variant) -> void:
 	if key == _QUICK_SLOTS.KEY:
@@ -2385,7 +2506,7 @@ var _slots_shown: bool = false
 
 func _show_slots() -> void:
 	var shown: Array[int] = _QUICK_SLOTS.visible_slots()
-	var calm: bool = bool(SettingsManager.get_setting("reduce_flash", false))
+	var calm: bool = _quiet
 	for i in _slot_items.size():
 		var slot := get_node_or_null("BottomCenter/Slot" + str(i)) as Control
 		if slot == null:
@@ -2415,7 +2536,7 @@ func _on_item_picked_up(item_id: StringName, _amount: int = 1) -> void:
 	var index := _slot_items.find(item_id)
 	if index < 0:
 		return
-	if bool(SettingsManager.get_setting("reduce_flash", false)):
+	if _quiet:
 		return
 	var slot := get_node_or_null("BottomCenter/Slot" + str(index)) as Control
 	if slot == null:
@@ -2571,16 +2692,11 @@ func _apply_borderless_style() -> void:
 				control.add_theme_stylebox_override(state, style)
 	for label: Label in $BottomCenter.find_children("*", "Label", true, false):
 		label.add_theme_constant_override("outline_size", 0)
-		label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	for slot in $BottomCenter.get_children():
-		if slot is Panel:
-			var slot_style := MinimalNoSlopHud.make_hotbar_slot(false)
-			if slot_style is StyleBoxFlat:
-				var flat := (slot_style as StyleBoxFlat).duplicate() as StyleBoxFlat
-				flat.bg_color = ThemeProvider.COLOR_BG_PANEL
-				slot.add_theme_stylebox_override("panel", flat)
-			else:
-				slot.add_theme_stylebox_override("panel", slot_style)
-			var border := slot.get_node_or_null("Border") as CanvasItem
-			if border != null:
-				border.modulate.a = 0.18
+		_status_shadow(label)
+	_idle_slot = MinimalNoSlopHud.make_hotbar_slot(false)
+	_idle_slot.bg_color = ThemeProvider.COLOR_BG_PANEL
+	_active_slot = MinimalNoSlopHud.make_hotbar_slot(true)
+	_active_slot.bg_color = ThemeProvider.COLOR_IRON
+	_active_slot.border_color = ThemeProvider.COLOR_SODIUM
+	_active_slot.border_width_bottom = 3
+	_mark_equipped(_equipped, true)

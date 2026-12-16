@@ -2,7 +2,20 @@ extends PointLight2D
 @export var stats: FlashlightStats
 var flashlight_enabled: bool = true
 var _cone_dirty: bool = true
-var _pulse_phase: float = 0.0
+const WARNING_FRACTION := 0.20
+const HOLD_MS := 340
+# A single weak contact followed by a much smaller echo and long quiet tail.
+const CONTACT_DIP := [1.0, 0.21, 0.55, 0.08, 0.06, 0.04, 0.06, 0.08, 0.04, 0.06, 0.05]
+var _next_dip_ms := 0
+var _held_scale := 1.0
+
+static func warning_scale(fraction: float, now_ms: int) -> float:
+	if fraction >= WARNING_FRACTION:
+		return 1.0
+	var depth := lerpf(0.095, 0.035, smoothstep(0.0, WARNING_FRACTION, fraction))
+	var slot := floori(float(now_ms) / HOLD_MS) % CONTACT_DIP.size()
+	return 1.0 - depth * float(CONTACT_DIP[slot])
+
 const CONE_TEX_SIZE: int = 256
 const CONE_COLOR := Color(1.0, 0.86, 0.55)
 const PATRON_CONE_COLOR := Color("#f0c46c")
@@ -76,10 +89,15 @@ func _update_energy(delta: float) -> void:
 		set_is_enabled(false)
 		EventBus.light_level_changed.emit(0.0)
 		return
-	_pulse_phase = fmod(_pulse_phase + delta * 2.6, TAU)
-	var target := stats.energy_on
-	if bat < 18.0 and not SettingsManager.get_setting("reduce_flash", false):
-		target *= 0.96 + 0.04 * cos(_pulse_phase)
+	if bat >= 100.0 * WARNING_FRACTION or bool(SettingsManager.get_setting("reduce_flash", false)):
+		_held_scale = 1.0
+		_next_dip_ms = 0
+	else:
+		var now := Time.get_ticks_msec()
+		if now >= _next_dip_ms:
+			_next_dip_ms = now + HOLD_MS
+			_held_scale = warning_scale(bat / 100.0, now)
+	var target := stats.energy_on * _held_scale
 	energy = lerpf(energy, target, 1.0 - exp(-24.0 * delta))
 	var lvl := clampf(energy / maxf(0.001, stats.energy_on), 0.0, 1.0)
 	EventBus.light_level_changed.emit(lvl)

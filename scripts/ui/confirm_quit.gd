@@ -1,8 +1,15 @@
 extends Control
+
 func _ready() -> void:
+	theme = CraftThemeBridge.build()
+	UnslopThemeStyler.UIWindowFrame.apply($Panel, $Panel/VBox/Title)
+	CraftThemeBridge.reveal_sheet($Panel)
+	$Panel/VBox/HBox/Yes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	$Panel/VBox/HBox/No.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	$Panel/VBox/Title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	$Panel/VBox/Title.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
 	CraftThemeBridge.prepare_action($Panel/VBox/HBox/Yes)
+	ThemeProvider.style_control($Panel/VBox/HBox/Yes, &"danger")
 	CraftThemeBridge.prepare_action($Panel/VBox/HBox/No, true)
 	_apply_localization()
 	if is_visible_in_tree():

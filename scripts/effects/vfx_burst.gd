@@ -23,7 +23,18 @@ var parked: bool = false
 
 func _ready() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Keep pooled effects cheap: shape a single short impulse on creation,
+	# never allocate a light or rebuild the material when the burst is replayed.
+	var spark := scene_file_path.ends_with("/vfx_hit_spark.tscn")
+	var blood := scene_file_path.ends_with("/vfx_blood_hit.tscn")
 	var mat := ParticleProcessMaterial.new()
+	if spark or blood:
+		lifetime = 0.22 if spark else 0.31
+		explosiveness = 1.0
+		spread_deg = 47.0 if spark else 32.0
+		particle_scale_max = 0.058 if spark else 0.096
+		mat.damping_min = 3.0
+		mat.damping_max = 5.5
 	mat.direction = emit_direction
 	mat.spread = spread_deg
 	mat.initial_velocity_min = velocity_min
@@ -35,7 +46,7 @@ func _ready() -> void:
 	if pooled:
 		var fade := Gradient.new()
 		fade.colors = PackedColorArray([Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
-		fade.offsets = PackedFloat32Array([0.0, 0.18, 1.0])
+		fade.offsets = PackedFloat32Array([0.0, 0.08 if spark else 0.18, 0.80 if spark else 1.0])
 		var ramp := GradientTexture1D.new()
 		ramp.width = 32
 		ramp.gradient = fade
@@ -44,7 +55,8 @@ func _ready() -> void:
 	var mesh := QuadMesh.new()
 	mesh.size = Vector2(1.0, 1.0)
 	var m := StandardMaterial3D.new()  # a burst without a texture is plain squares of its colour (the confetti)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if not blood and not scene_file_path.ends_with("/vfx_blood.tscn"):
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_texture = burst_texture
 	m.vertex_color_use_as_albedo = true

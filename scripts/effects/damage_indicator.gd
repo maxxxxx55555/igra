@@ -4,7 +4,7 @@ extends CanvasLayer
 @onready var vignette: ColorRect = $Vignette
 
 const _FADE_TIME := 0.55
-const _POINTER_SIZE := 34
+const _POINTER_SIZE := Vector2i(108, 44)
 const _SHOW_TIME := 0.82
 
 var _pointer: TextureRect
@@ -46,25 +46,27 @@ func _setup_pointer() -> void:
 	_pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pointer.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	_pointer.texture = _make_pointer_texture()
-	_pointer.size = Vector2.ONE * _POINTER_SIZE
+	_pointer.size = Vector2(_POINTER_SIZE)
 	_pointer.pivot_offset = _pointer.size * 0.5
 	_pointer.hide()
 	add_child(_pointer)
 
 
-## A pale inner cut and black keyline keep the chevron legible over a
-## flashlight hotspot as well as over an unlit street. It points outward.
+## One small cached arc with a cut at the exact bearing. No UI travel,
+## no second pulse: the red crescent and ivory tip appear in the hit frame.
 func _make_pointer_texture() -> ImageTexture:
-	var img := Image.create(_POINTER_SIZE, _POINTER_SIZE, false, Image.FORMAT_RGBA8)
-	var center := float(_POINTER_SIZE) * 0.5
-	for y in _POINTER_SIZE:
-		for x in _POINTER_SIZE:
-			var side := absf(float(x) + 0.5 - center)
-			var line := float(y) + 0.5 - 6.0 - side * 0.82
-			var rim := maxf(absf(line - 4.0) - 5.0, side - 14.0)
-			var ink := Color("#110d0b").lerp(Color("#db6242"), 1.0 - smoothstep(3.0, 4.0, absf(line - 4.0)))
-			ink = ink.lerp(Color("#ffe4a1"), 1.0 - smoothstep(0.45, 1.4, absf(line - 1.8)))
-			ink.a = 1.0 - smoothstep(0.0, 1.25, rim)
+	var img := Image.create(_POINTER_SIZE.x, _POINTER_SIZE.y, false, Image.FORMAT_RGBA8)
+	for y in _POINTER_SIZE.y:
+		for x in _POINTER_SIZE.x:
+			var side := absf(float(x) + 0.5 - _POINTER_SIZE.x * 0.5)
+			var row := float(y) + 0.5
+			var crest := row - 20.0 - side * side * 0.005
+			var arc := maxf(absf(crest) - lerpf(4.8, 0.7, side / 54.0), side - 50.0)
+			var tip := maxf(absf(row - 7.5 - side * 0.68) - 3.0, side - 11.0)
+			var shape := minf(tip, arc)
+			var fill := Color("#dc6646").lerp(Color("#ffe7b6"), 1.0 - smoothstep(0.0, 1.5, tip))
+			var ink := fill.lerp(Color("#110d0b"), smoothstep(-0.5, 0.65, shape))
+			ink.a = 1.0 - smoothstep(1.0, 2.15, shape)
 			img.set_pixel(x, y, ink)
 	return ImageTexture.create_from_image(img)
 
@@ -97,9 +99,11 @@ func _set_flash_age(age: float) -> void:
 
 func _on_damage_direction(amount: float, src_pos: Vector3) -> void:
 	var dir := _world_dir_to_screen(src_pos)
-	if dir.is_zero_approx() or not is_finite(amount):
+	if dir.is_zero_approx() or not is_finite(amount) or amount <= 0.0:
 		return
 	var viewport_size := get_viewport().get_visible_rect().size
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		return
 	# Intersect the actual bearing with an inset ellipse; anisotropic
 	# multiplication of x/y used to swing diagonal hits sideways on phones.
 	var radius := 1.0 / (dir / (viewport_size * 0.31)).length()

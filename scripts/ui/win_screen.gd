@@ -24,7 +24,9 @@ func _ready() -> void:
 	_build()
 	visibility_changed.connect(func() -> void:
 		if visible:
-			_refresh())
+			_refresh()
+			if _more_btn.is_inside_tree():
+				_more_btn.grab_focus())
 	# the screen opens on the state change, a moment before the ending is worked out: it showed the one left from before
 	EndingsManager.ending_reached.connect(_on_ending)
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
@@ -55,17 +57,18 @@ func _build() -> void:
 	_title.add_theme_font_size_override("font_size", 28)
 	_title.add_theme_font_override("font", ThemeProvider.heading_font())
 	_title.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_PARCHMENT)
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	vb.add_child(_title)
 
 	_subtitle = Label.new()
 	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_subtitle.add_theme_color_override("font_color", UnslopThemeStyler.INK)
 	vb.add_child(_subtitle)
 
 	_stats = Label.new()
 	_LAYOUT.style_stats(_stats)
+	_stats.add_theme_font_override("font", ThemeProvider.mono_font())
 	vb.add_child(_stats)
 	vb.add_child(_medal)
 
@@ -73,8 +76,9 @@ func _build() -> void:
 	# moment a player is most likely to want another go. Opens the existing
 	# NG+ confirm screen (multipliers shown there) rather than jumping
 	# straight into a harder run unannounced.
-	CraftThemeBridge.add_rule(vb)
-	var actions := VBoxContainer.new()
+	var actions := BoxContainer.new()
+	actions.name = &"EndingActions"
+	actions.vertical = true
 	actions.add_theme_constant_override("separation", 8)
 	vb.add_child(actions)
 	_more_btn = Button.new()
@@ -91,12 +95,14 @@ func _build() -> void:
 	# Intent.ACTION_SEND (that needs a small plugin — see GAP_TO_IDEAL.md).
 	_share_btn = Button.new()
 	CraftThemeBridge.prepare_action(_share_btn)
+	_share_btn.theme_type_variation = &"EditorialLink"
 	_share_btn.custom_minimum_size = Vector2(0, 48)
 	_share_btn.pressed.connect(_on_share_pressed)
 	actions.add_child(_share_btn)
 
 	_menu_btn = Button.new()
 	CraftThemeBridge.prepare_action(_menu_btn)
+	_menu_btn.theme_type_variation = &"EditorialLink"
 	_menu_btn.custom_minimum_size = Vector2(0, 48)
 	_menu_btn.pressed.connect(func() -> void: GameManager.return_to_menu())
 	actions.add_child(_menu_btn)
@@ -134,7 +140,7 @@ func _refresh() -> void:
 				districts += 1
 	_medal.show_scope("city")
 	_stats.text = LocalizationManager.tf("WIN_SUMMARY",
-		[districts, Endings.TOTAL_DISTRICTS, docs, total_docs])
+		[districts, Endings.TOTAL_DISTRICTS, docs, total_docs]).replace("   ", "\n")
 
 ## Split from _on_share_pressed() so a headless probe can assert on the
 ## built text directly — DisplayServer.clipboard_set/get is a real OS

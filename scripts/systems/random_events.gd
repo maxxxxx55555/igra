@@ -20,6 +20,19 @@ const EVENT_SOUNDS: Array[AudioStream] = [
 const DISTANCES := [14.0, 6.0, 8.0, 13.0, 5.0]
 # Isolate bursts from the long district beds, including their natural tails.
 const SLICES := {Ev.DISTRESS: Vector2(19.55, 2.6), Ev.ACCIDENT: Vector2(19.18, 1.9)}
+# Atmospheric only: no light, noise, reward or hallucination events. Use
+# short windows from the game's own beds; never layer a 30 s loop on a loop.
+const DETAILS: Array[AudioStream] = [
+	preload("res://assets/audio/ambience/district_details/warehouses_metal_creak.ogg"),
+	preload("res://assets/audio/ambience/district_details/park_bare_trees_wind.ogg"),
+	preload("res://assets/audio/ambience/district_details/police_boots_concrete.ogg"),
+]
+const WINDOWS := [Vector2(3.1, 1.4), Vector2(10.3, 2.1), Vector2(18.5, 1.65)]
+const QUIET_SEC := 12.0
+var _detail: AudioStreamPlayer3D
+var _detail_left := 0.0
+var _detail_age := 0.0
+var _last_detail := -1
 var _audio_rng := RandomNumberGenerator.new()
 var _timer: float = 0.0
 @export var min_interval: float = 60.0
@@ -27,13 +40,88 @@ var _timer: float = 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_timer = randf_range(min_interval, max_interval)
+	_detail_left = _audio_rng.randf_range(24.0, 39.0)
+	_detail = AudioStreamPlayer3D.new()
+	_detail.name = "NightDetail"
+	_detail.bus = &"Environment"
+	_detail.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_detail.unit_size = 6.0
+	_detail.max_distance = 32.0
+	_detail.max_db = -13.0
+	add_child(_detail)
+	EventBus.district_entered.connect(_quiet.unbind(1))
+	EventBus.game_state_changed.connect(_quiet.unbind(1))
+	EventBus.player_detected.connect(_quiet.unbind(1))
+	EventBus.player_damaged.connect(_quiet.unbind(1))
+	AudioManager.suspension_changed.connect(_quiet.unbind(1))
+
+
+func _quiet() -> void:
+	_detail_left = maxf(_detail_left, QUIET_SEC)
+	if is_instance_valid(_detail) and _detail.stream != null:
+		_detail.stop()
+		_detail.stream = null
+
+
+func _exit_tree() -> void:
+	_quiet()
+
+
 func _process(delta: float) -> void:
 	if get_tree().paused or not GameManager.is_playing() or AudioManager.is_suspended():
+		if _detail.stream != null:
+			_quiet()
 		return
 	_timer -= delta
+	_detail_left -= delta
 	if _timer <= 0.0:
 		_timer = randf_range(min_interval, max_interval)
 		_fire()
+	elif _detail.stream != null:
+		_detail_age += delta
+		var span: Vector2 = WINDOWS[_last_detail]
+		var remaining := span.y - _detail_age
+		if remaining <= 0.0:
+			_quiet()
+		else:
+			var envelope := smoothstep(0.0, 0.12, _detail_age) * smoothstep(0.0, 0.45, remaining)
+			_detail.volume_db = lerpf(-65.0, -13.0, envelope)
+	elif _detail_left <= 0.0 and _timer >= QUIET_SEC:
+		_try_detail()
+
+
+func _try_detail() -> void:
+	if _detail_left > 0.0 or _detail.stream != null:
+		return
+	_detail_left = QUIET_SEC
+	var listener := GameManager.player as Node3D
+	if not is_instance_valid(listener) or not listener.is_inside_tree() or listener.get("_in_hiding") == true:
+		return
+	if PowerGrid.get_stage(StringName(DistrictManager.current_district)) != DistrictData.Stage.DARK:
+		return
+	# Leave the director's genuine stalker call (and its accessibility
+	# settings) alone. Don't imply a location for a real hidden assailant.
+	if HorrorTension._dread_cooldown > HorrorTension.DREAD_INTERVAL - QUIET_SEC or not AudioManager.has_voice_room():
+		return
+	for node in get_tree().get_nodes_in_group(&"monsters"):
+		var mob := node as BaseMonster
+		if mob != null and mob.ai_state != BaseMonster.State.DEAD and mob.global_position.distance_squared_to(listener.global_position) < 22.0 * 22.0:
+			return
+	var pick := _audio_rng.randi_range(0, DETAILS.size() - 1)
+	if pick == _last_detail:
+		pick = (pick + 1) % DETAILS.size()
+	var side := 1.0 if _audio_rng.randf() < 0.5 else -1.0
+	var angle := side * (0.76 if pick == 2 else _audio_rng.randf_range(1.25, 2.8))
+	var away := listener.global_basis.z.rotated(Vector3.UP, angle)
+	_detail.global_position = listener.global_position + Vector3.UP + away * (8.0 if pick == 2 else 13.0)
+	_detail.stream = DETAILS[pick]
+	_detail.volume_db = -65.0
+	_detail.play(WINDOWS[pick].x)
+	_detail_age = 0.0
+	_last_detail = pick
+	_detail_left = _audio_rng.randf_range(42.0, 63.0)
+
+
 func _play_event(ev: int) -> void:
 	var listener := get_tree().get_first_node_in_group("player") as Node3D
 	if not is_instance_valid(listener):
@@ -47,6 +135,7 @@ func _play_event(ev: int) -> void:
 func _fire() -> void:
 	if get_tree().paused or not GameManager.is_playing() or AudioManager.is_suspended():
 		return
+	_quiet()
 	var ev: int = randi() % EV_COUNT
 	_play_event(ev)
 	EventBus.inventory_notice.emit(LocalizationManager.t(NAMES[ev]))

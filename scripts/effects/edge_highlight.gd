@@ -1,53 +1,94 @@
 extends Node
-## Edge Highlight (Accessibility): every interactable thing and pickup near the player gets a bright rim on its meshes, drawn as a material
-## overlay so the object's own materials stay as they are; out of range, or with the setting off, the overlay is gone. A child of the Interactor.
-
-const GROUPS: Array[StringName] = [&"interactable", &"pickups"]
-const RANGE_M: float = 9.0
-const TICK_SEC: float = 0.25
+## One depth-tested reflection, attached to the reticle target only. This is a
+## lit material, not additive emission: switching the torch off leaves DARK black.
 const RIM_CODE := "shader_type spatial;\n" \
-	+ "render_mode unshaded, blend_add, depth_draw_never;\n" \
-	+ "uniform vec3 rim_color : source_color = vec3(0.90, 0.81, 0.43);\n" \
+	+ "render_mode blend_mix, depth_draw_never;\n" \
+	+ "uniform vec3 rim_color : source_color = vec3(0.92, 0.79, 0.53);\n" \
 	+ "void fragment() {\n" \
-	+ "\tfloat rim = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 2.5);\n" \
+	+ "\tfloat rim = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);\n" \
 	+ "\tALBEDO = rim_color;\n" \
-	+ "\tALPHA = rim * 0.9;\n" \
+	+ "\tMETALLIC = 0.38;\n" \
+	+ "\tROUGHNESS = 0.29;\n" \
+	+ "\tALPHA = smoothstep(0.44, 0.90, rim) * 0.76;\n" \
 	+ "}\n"
 
 static var _rim: ShaderMaterial = null
 
-var player: Node3D = null
+var player: Node3D
+var _focus: Node3D
 var _lit: Array[MeshInstance3D] = []
-var _timer: float = 0.0
 
-func _process(delta: float) -> void:
-	_timer -= delta
-	if _timer <= 0.0:
-		_timer = TICK_SEC
-		refresh()
 
-## The meshes of the interactables within RANGE_M of the player, or none with the setting off.
+func _ready() -> void:
+	set_process(false)
+
+
+func focus(target: Node3D) -> void:
+	if is_instance_valid(target) and target == _focus and not _lit.is_empty():
+		return
+	_focus = target
+	refresh()
+	set_process(not _lit.is_empty())
+
+
+func _process(_delta: float) -> void:
+	# Drop a rim immediately on turning away, even between interaction scans.
+	if not direct(_focus):
+		focus(null)
+
+
+func direct(target: Node3D) -> bool:
+	if not is_instance_valid(player) or not is_instance_valid(target) or not target.is_visible_in_tree() or target.is_queued_for_deletion():
+		return false
+	if player.global_position.distance_squared_to(target.global_position) > 4.0 * 4.0:
+		return false
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return false
+	var beam := player.get("flashlight") as SpotLight3D
+	var item := target.is_in_group(&"pickups") or target.is_in_group(&"pickup")
+	var point := target.global_position + Vector3.UP * 0.15
+	var axis := -cam.global_basis.z
+	# Ground-level origins on tall cabinets and switches are not their handles.
+	if not item:
+		var along := (point - cam.global_position).dot(axis)
+		point.y = clampf(cam.global_position.y + along * axis.y, point.y, point.y + 1.30)
+	if axis.dot((point - cam.global_position).normalized()) < 0.986:
+		return false
+	var lit := is_instance_valid(beam) and beam.is_visible_in_tree() and beam.light_energy > 0.001 and bool(player.get("flashlight_enabled"))
+	if lit:
+		var to_item := point - beam.global_position
+		lit = -beam.global_basis.z.dot(to_item.normalized()) >= cos(deg_to_rad(beam.spot_angle))
+	return lit or (bool(SettingsManager.get_setting("edge_highlight", false)) and LightGrid.is_lit(point, 0.3))
+
+
 func wanted() -> Array[MeshInstance3D]:
 	var out: Array[MeshInstance3D] = []
-	if not bool(SettingsManager.get_setting("edge_highlight", false)) or not is_instance_valid(player):
+	if not direct(_focus):
 		return out
-	for group: StringName in GROUPS:
-		for node: Node in get_tree().get_nodes_in_group(group):
-			var near := node as Node3D
-			if near == null or near.global_position.distance_to(player.global_position) > RANGE_M:
-				continue
-			for mesh: Node in near.find_children("*", "MeshInstance3D", true, false):
-				out.append(mesh as MeshInstance3D)
+	for child: Node in _focus.find_children("*", "MeshInstance3D", true, false):
+		var mesh := child as MeshInstance3D
+		if mesh.mesh != null and (mesh.material_overlay == null or mesh.material_overlay == _rim):
+			out.append(mesh)
 	return out
 
+
 func refresh() -> void:
-	var now: Array[MeshInstance3D] = wanted()
+	var now := wanted()
 	for mesh: MeshInstance3D in _lit:
-		if is_instance_valid(mesh) and not now.has(mesh):
+		if is_instance_valid(mesh) and mesh.material_overlay == _rim and not now.has(mesh):
 			mesh.material_overlay = null
 	for mesh: MeshInstance3D in now:
 		mesh.material_overlay = _material()
 	_lit = now
+
+
+func _exit_tree() -> void:
+	for mesh: MeshInstance3D in _lit:
+		if is_instance_valid(mesh) and mesh.material_overlay == _rim:
+			mesh.material_overlay = null
+	_lit.clear()
+
 
 static func _material() -> ShaderMaterial:
 	if _rim == null:

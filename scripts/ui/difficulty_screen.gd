@@ -9,22 +9,26 @@ func _ready() -> void:
 	theme = CraftThemeBridge.build()
 	UnslopThemeStyler.UIWindowFrame.apply($Panel, $Panel/Title)
 	CraftThemeBridge.reveal_sheet($Panel)
-	CraftThemeBridge.prepare_action($Panel/Back)
+	CraftThemeBridge.prepare_editorial($Panel/Back)
+	var selected := PICKS[clampi(int(SettingsManager.get_setting("difficulty", 1)), 0, PICKS.size() - 1)]
 	for pick in PICKS:
 		var button := get_node("Panel/" + pick) as Button
-		CraftThemeBridge.prepare_action(button)
+		CraftThemeBridge.prepare_editorial(button, pick == selected)
+		if pick == selected:
+			ThemeProvider.style_control(button, &"primary")
+			button.add_theme_font_override("font", ThemeProvider.heading_font())
 		var desc := Label.new()
 		desc.name = pick + "Desc"
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		desc.add_theme_font_size_override("font_size", 16)
-		desc.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
-		desc.position = Vector2(button.position.x, button.position.y + button.size.y + 4.0)
-		desc.size = Vector2(button.size.x, 52.0)
+		desc.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT if pick == selected else ThemeProvider.COLOR_CAPTION_WHITE)
+		desc.position = Vector2(button.position.x + 18.0, button.position.y + button.size.y + 4.0)
+		desc.size = Vector2(button.size.x - 36.0, 52.0)
 		$Panel.add_child(desc)
 	_apply_localization()
 	if is_visible_in_tree():
-		$Panel/Normal.grab_focus()
+		($Panel.get_node(selected) as Button).grab_focus()
 	if not LocalizationManager.language_changed.is_connected(_apply_localization):
 		LocalizationManager.language_changed.connect(_apply_localization)
 

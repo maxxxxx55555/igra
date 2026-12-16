@@ -22,6 +22,7 @@ enum State { IDLE, WALK, RUN, STEALTH, CROUCH }
 ## UV and overdrive use only the original, upgradeable core.
 const FLASHLIGHT_COLOR: Color = Color(1.0, 0.886, 0.69, 1.0)  # warm tungsten #ffe2b0 core
 const PATRON_FLASHLIGHT_COLOR: Color = Color("#f0c46c")
+const _LampResponse := preload("res://scripts/player/flashlight.gd")
 const FLASHLIGHT_ANGLE: float = 38.0
 const FLASHLIGHT_FOCUS_SCALE: float = 0.58
 const FLASHLIGHT_SPILL_DEG: float = 18.0
@@ -49,6 +50,9 @@ var battery: float:
 var _collision_guard: AntiTunnelCollisionGuard = null
 var look_dir: Vector3 = Vector3.FORWARD
 var _beam_ramp: float = 1.0
+var _beam_trail := Vector2.ZERO
+var _beam_sway := Vector2.ZERO
+var _breath_phase := 0.0
 var _normal_beam_angle: float = FLASHLIGHT_ANGLE
 var _beam_core_angle: float = FLASHLIGHT_ANGLE
 var flashlight_enabled: bool = true
@@ -320,7 +324,6 @@ func _ready() -> void:
 	_flashlight_color = flashlight.light_color
 	flashlight.spot_angle = FLASHLIGHT_ANGLE
 	flashlight.spot_range = FLASHLIGHT_RANGE
-	flashlight.spot_attenuation = 0.5
 	if BillingService != null and not BillingService.entitlements_changed.is_connected(refresh_shop_flashlight_upgrades):
 		BillingService.entitlements_changed.connect(refresh_shop_flashlight_upgrades)
 	if SkillTreeManager:
@@ -697,8 +700,9 @@ func _apply_look(yaw_delta: float, pitch_delta: float) -> void:
 	if SettingsManager != null and SettingsManager.is_look_inverted():
 		pitch_delta = -pitch_delta
 	_pitch = clampf(_pitch + pitch_delta, -1.5, 1.5)
-	# Render may run before the next physics tick. Pitch, yaw and the beam
-	# follow this input together; only the cosmetic housing trails the turn.
+	# Aim and interaction stay exact. Only the projected spot trails the wrist.
+	if flashlight_enabled and not _ViewMotion.calm():
+		_beam_trail = (_beam_trail - Vector2(pitch_delta, yaw_delta) * 0.16).limit_length(0.021)
 	if is_instance_valid(_fps_cam) and _fps_cam.has_method("set_pitch"):
 		_fps_cam.set_pitch(_pitch)
 	if is_instance_valid(flashlight_pivot) and flashlight_pivot.is_inside_tree():
@@ -937,6 +941,7 @@ func _physics_process(delta: float) -> void:
 		var angle := lerpf(_beam_core_angle, beam_target, 1.0 - exp(-22.0 * delta))
 		_beam_core_angle = beam_target if is_equal_approx(angle, beam_target) else angle
 		refresh_flashlight_optics()
+	_settle_beam(delta, travel, in_fps)
 	_update_flashlight_near_field(delta)
 	_update_low_battery_flicker()
 	# Конус — вид от третьего лица; из глаз он превращается в засвет во весь экран.
@@ -1037,6 +1042,31 @@ func _has_headroom() -> bool:
 	_headroom_ray.to = global_position + Vector3.UP * (STAND_CAPSULE_HEIGHT * 0.5 + STAND_CLEARANCE)
 	return get_world_3d().direct_space_state.intersect_ray(_headroom_ray).is_empty()
 
+# The model and beam follow the same feet. Blocking against a wall adds no sway.
+func view_stride() -> Vector3:
+	var speed := Vector2(velocity.x, velocity.z).length() if is_on_floor() else 0.0
+	return Vector3(_walk_t * 8.0, clampf(speed / 4.0, 0.0, 1.0), 1.0 if current_state == State.RUN else 0.0)
+
+
+func _settle_beam(delta: float, travel: float, first_person: bool) -> void:
+	if not first_person or not flashlight_enabled or _ViewMotion.calm() or _uv_on:
+		_beam_trail = Vector2.ZERO
+		_beam_sway = Vector2.ZERO
+		flashlight.rotation = Vector3.ZERO
+		return
+	# One stride every 4 radians/metre, breathing at the camera's 1.6 rad/s.
+	# Use real ground travel so pressing against a wall does not pump the light.
+	_breath_phase = fmod(_breath_phase + delta * 1.6, TAU)
+	var step := _walk_t * 8.0
+	var weight := clampf(travel / maxf(0.001, delta * 4.0), 0.0, 1.0)
+	var sway := Vector2(sin(step) * 0.0045, sin(step * 0.5) * 0.0055) * weight
+	sway.x += sin(_breath_phase) * 0.0022
+	_beam_sway = _beam_sway.lerp(sway, 1.0 - exp(-delta * 19.0))
+	_beam_trail *= exp(-delta * 17.0)
+	var offset := (_beam_sway + _beam_trail) * (0.35 if is_beam_focused() else 1.0)
+	flashlight.rotation = Vector3(offset.x, offset.y, 0.0)
+
+
 ## Reapply on mode/angle changes only. During focus, fade the spill
 ## continuously with the same easing as the core instead of snapping.
 func refresh_flashlight_optics() -> void:
@@ -1046,7 +1076,9 @@ func refresh_flashlight_optics() -> void:
 	# remains visibly wider without crossing the spot shadow projection limit.
 	var margin := clampf((FLASHLIGHT_MAX_ANGLE - _normal_beam_angle) / (FLASHLIGHT_MAX_ANGLE - FLASHLIGHT_ANGLE), 0.0, 1.0)
 	flashlight.spot_angle = _beam_core_angle + FLASHLIGHT_SPILL_DEG * margin * spread
-	flashlight.spot_angle_attenuation = lerpf(0.82, 1.8, spread)
+	# A softer shoulder around a brighter centre, no second fill light.
+	flashlight.spot_angle_attenuation = lerpf(0.88, 2.05, spread)
+	flashlight.spot_attenuation = lerpf(0.42, 0.48, spread)
 
 
 func is_beam_focused() -> bool:
@@ -1164,8 +1196,10 @@ func _sync_battery_power(charge: float = battery) -> void:
 		flashlight_enabled = false
 		_light_died = true
 		EventBus.flashlight_state_changed.emit(false)
-		flashlight.visible = false
-		dust.emitting = false
+		if is_instance_valid(flashlight):
+			flashlight.visible = false
+		if is_instance_valid(dust):
+			dust.emitting = false
 
 # One pulse for a compound repair, never one per lamp or item in a stack.
 func _pulse(milliseconds: int) -> void:
@@ -1854,17 +1888,18 @@ func _update_low_battery_flicker() -> void:
 	# A hidden spot has no rendered reach. Retain its nominal energy, just
 	# like a culled lamp, so restoring visibility never exposes a black beam.
 	if not flashlight_enabled and not flashlight.visible:
-		_low_battery_warned = false
+		_flicker_next_msec = 0
 		_flickering = false
 		_held_flicker_scale = 1.0
 		if flashlight.light_energy != _base_flashlight_energy:
 			flashlight.light_energy = _base_flashlight_energy
 		return
-	var ratio_pct: float = battery / maxf(battery_max, 0.001) * 100.0
-	var low: bool = flashlight_enabled and ratio_pct < 18.0
+	var fraction := battery / maxf(battery_max, 0.001)
+	var low := flashlight_enabled and fraction < _LampResponse.WARNING_FRACTION
 	if low and not _low_battery_warned:
 		AudioManager.play_sfx(preload("res://assets/audio/sfx/ui_error.ogg"), -8.0)
-	_low_battery_warned = low
+	# Don't replay the warning every time a nearly empty torch is toggled.
+	_low_battery_warned = low or (_low_battery_warned and fraction < _LampResponse.WARNING_FRACTION)
 	var beam := HorrorTension.get_flashlight_beam_multiplier()
 	var flicker: bool = low \
 		and not _flashlight_stability_maxed \
@@ -1874,8 +1909,9 @@ func _update_low_battery_flicker() -> void:
 		var now: int = Time.get_ticks_msec()
 		if now >= _flicker_next_msec:
 			_flicker_next_msec = now + FLICKER_HOLD_MSEC
-			_held_flicker_scale = 0.955 + 0.035 * cos(float(now) * 0.0026)
+			_held_flicker_scale = _LampResponse.warning_scale(fraction, now)
 	else:
+		_flicker_next_msec = 0
 		_flickering = false
 		_held_flicker_scale = 1.0
 	flashlight.light_energy = _base_flashlight_energy * beam * _beam_ramp * _held_flicker_scale * _near_field_scale * _strobe_scale
@@ -1894,7 +1930,7 @@ func refresh_shop_flashlight_upgrades() -> void:
 	if flashlight == null:
 		return
 	_base_flashlight_energy = _scene_flashlight_energy * (1.0 + _flashlight_brightness_bonus) * _shop_flashlight_brightness_mult()
-	flashlight.spot_attenuation = 0.5
+	refresh_flashlight_optics()
 	flashlight.light_energy = _base_flashlight_energy
 	# Entitlement changes and optics initialization both come through here.
 	# Keep the return colour current even while UV is active.
@@ -1939,7 +1975,7 @@ var _base_flashlight_energy: float = -1.0
 var _flickering: bool = false
 var _low_battery_warned: bool = false
 ## v10 N034: the swing of the low-battery light was drawn on every physics frame (60 a second on the default settings); the light now changes at most three times a second (WCAG 2.3.1, docs/GAMEFEEL_SPEC.md).
-const FLICKER_HOLD_MSEC: int = 340
+const FLICKER_HOLD_MSEC: int = _LampResponse.HOLD_MS
 var _flicker_next_msec: int = 0
 const BATTERY_PER_SKILL_LVL: float = 25.0
 

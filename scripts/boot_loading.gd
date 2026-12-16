@@ -15,11 +15,27 @@ func _ready() -> void:
 	_tip_key = TIPS.pick_random()
 	_translate()
 	LocalizationManager.language_changed.connect(_translate)
+	# The artwork already has a vertical fade. Anchor type to it rather than
+	# covering the lower street with a second opaque box.
+	var panel := $BootCurtain/Panel as PanelContainer
+	panel.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
+	panel.anchor_top = 0.90
+	panel.anchor_bottom = 0.90
+	panel.anchor_right = 0.76
+	$BootCurtain/Panel/VBox.add_theme_constant_override("separation", 12)
+	title.add_theme_font_override("font", ThemeProvider.heading_font())
+	title.add_theme_font_size_override("font_size", 32)
+	title.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
 	tip.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
-	UnslopThemeStyler.UIWindowFrame.apply($BootCurtain/Panel, title)
+	tip.add_theme_font_size_override("font_size", 18)
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for line: Label in [title, tip]:
+		line.add_theme_color_override("font_outline_color", ThemeProvider.COLOR_BG_DARK)
+		line.add_theme_constant_override("outline_size", 2)
 	for part: String in ["background", "fill"]:
 		var style := StyleBoxFlat.new()
 		style.bg_color = ThemeProvider.COLOR_BG_PANEL2 if part == "background" else ThemeProvider.COLOR_AMBER
+		style.set_corner_radius_all(2)
 		style.set_content_margin_all(0)
 		bar.add_theme_stylebox_override(part, style)
 

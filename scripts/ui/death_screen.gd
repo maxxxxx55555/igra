@@ -28,24 +28,28 @@ func _build() -> void:
 	_t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_t.add_theme_font_size_override("font_size", 28)
 	_t.add_theme_font_override("font", ThemeProvider.heading_font())
-	_t.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
-	_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_t.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT)
+	_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	vb.add_child(_t)
 	_s = Label.new()
 	_s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_s.add_theme_color_override("font_color", UnslopThemeStyler.INK)
 	vb.add_child(_s)
 	_d = Label.new()
 	_LAYOUT.style_stats(_d)
+	_d.add_theme_font_override("font", ThemeProvider.mono_font())
 	vb.add_child(_d)
 	# The screen is built once and shown on every death: the figures are read when it appears.
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_capture_summary()
-			_apply_localization())
-	CraftThemeBridge.add_rule(vb)
-	var actions := VBoxContainer.new()
+			_apply_localization()
+			if is_instance_valid(_b) and _b.is_inside_tree():
+				_b.grab_focus())
+	var actions := BoxContainer.new()
+	actions.name = &"EndingActions"
+	actions.vertical = true
 	actions.add_theme_constant_override("separation", 8)
 	vb.add_child(actions)
 	_b = Button.new()
@@ -59,6 +63,7 @@ func _build() -> void:
 	actions.add_child(_b)
 	_b2 = Button.new()
 	CraftThemeBridge.prepare_action(_b2)
+	_b2.theme_type_variation = &"EditorialLink"
 	_b2.pressed.connect(func() -> void: GameManager.return_to_menu())
 	actions.add_child(_b2)
 	_capture_summary()

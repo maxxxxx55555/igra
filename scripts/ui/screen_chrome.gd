@@ -5,7 +5,14 @@ extends RefCounted
 static func apply(card: Control, border: ColorRect, rule: ColorRect) -> void:
 	card.theme = CraftThemeBridge.build()
 	border.color = Color(AntiSlopThemeDirector.COL_IRON_EDGE, 0.82)
-	rule.color = Color(ThemeProvider.COLOR_BORDER, 0.45)
+	rule.color = Color(ThemeProvider.COLOR_TEXT_DIM, 0.32)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rule.offset_bottom = rule.offset_top + 1.0
+	if not rule.has_meta(&"_brass_lead"):
+		rule.set_meta(&"_brass_lead", true)
+		rule.draw.connect(func() -> void:
+			var lead := minf(48.0, rule.size.x * 0.2)
+			rule.draw_rect(Rect2(0.0, 0.0, lead, 1.0), ThemeProvider.COLOR_SODIUM))
 	if card is ColorRect:
 		(card as ColorRect).color = Color(ThemeProvider.COLOR_BG_DARK, 0.90)
 	for ch: Node in border.get_children():
@@ -23,18 +30,11 @@ static func apply(card: Control, border: ColorRect, rule: ColorRect) -> void:
 			var sz := corner_layer.size
 			if sz.x < 40.0 or sz.y < 40.0:
 				return
-			var c := Color(ThemeProvider.COLOR_SODIUM, 0.88)
-			var blen := 18.0
-			# Four precision brass corner brackets + sodium header accent tick.
-			corner_layer.draw_line(Vector2(0, 0), Vector2(blen, 0), c, 2.0)
-			corner_layer.draw_line(Vector2(0, 0), Vector2(0, blen), c, 2.0)
-			corner_layer.draw_line(Vector2(sz.x, 0), Vector2(sz.x - blen, 0), c, 2.0)
-			corner_layer.draw_line(Vector2(sz.x, 0), Vector2(sz.x, blen), c, 2.0)
-			corner_layer.draw_line(Vector2(0, sz.y), Vector2(blen, sz.y), c, 2.0)
-			corner_layer.draw_line(Vector2(0, sz.y), Vector2(0, sz.y - blen), c, 2.0)
-			corner_layer.draw_line(Vector2(sz.x, sz.y), Vector2(sz.x - blen, sz.y), c, 2.0)
-			corner_layer.draw_line(Vector2(sz.x, sz.y), Vector2(sz.x, sz.y - blen), c, 2.0)
-			corner_layer.draw_rect(Rect2(Vector2(24.0, 55.0), Vector2(52.0, 2.0)), c))
+			var c := Color(ThemeProvider.COLOR_SODIUM, 0.68)
+			# Keep hairlines inside the card, even when a parent clips its contents.
+			for corner in [Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN, Vector2.ONE]:
+				corner_layer.draw_rect(Rect2((sz - Vector2(12, 1)) * corner, Vector2(12, 1)), c)
+				corner_layer.draw_rect(Rect2((sz - Vector2(1, 8)) * corner, Vector2(1, 8)), c))
 
 
 static func item_style() -> StyleBoxFlat:

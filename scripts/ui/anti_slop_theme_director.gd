@@ -53,7 +53,7 @@ static func _make_box(tex_file: String, fallback_bg: Color, fallback_border: Col
 
 
 static func build_theme(base_font: Font = null) -> Theme:
-	var theme := Theme.new()
+	var theme := CraftThemeBridge.build()
 	if base_font != null:
 		theme.default_font = base_font
 	theme.default_font_size = 16
@@ -70,10 +70,6 @@ static func build_theme(base_font: Font = null) -> Theme:
 		panel_box = _make_box("ui_panel_chamfer_9slice_v2.webp", Color(COL_SHADOW_MID, 0.92), COL_IRON_EDGE, Color(0, 0, 0, 0), 16, 16)
 	theme.set_stylebox("panel", "PanelContainer", panel_box)
 	theme.set_stylebox("panel", "Panel", panel_box)
-	var actions := CraftThemeBridge.build()
-	for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"focus", &"disabled"]:
-		theme.set_stylebox(state, &"Button", actions.get_stylebox(state, &"Button"))
-
 	theme.set_color("font_color", "Button", COL_PARCHMENT)
 	theme.set_color("font_hover_color", "Button", COL_SODIUM_HOT)
 	theme.set_color("font_focus_color", "Button", COL_SODIUM_HOT)
@@ -122,26 +118,37 @@ static func apply_button_micro_feel(btn: BaseButton) -> void:
 	if not is_instance_valid(btn) or btn.has_meta("_craft_feel_wired"):
 		return
 	btn.set_meta("_craft_feel_wired", true)
-	btn.mouse_entered.connect(func() -> void:
-		if is_instance_valid(btn) and not btn.disabled:
-			_tween_button(btn, Color(1.06, 1.03, 0.98, 1.0), 0.085))
-	btn.mouse_exited.connect(_tween_button.bind(btn, Color.WHITE, 0.11))
+	# Keep the contact rectangle and parent opacity fixed. Native state
+	# styleboxes provide the immediate cue; only the button ink settles.
+	btn.mouse_entered.connect(_tween_button.bind(btn, 0.94, 0.10))
+	btn.focus_entered.connect(_tween_button.bind(btn, 0.94, 0.10))
+	btn.mouse_exited.connect(_tween_button.bind(btn, 0.96, 0.08))
+	btn.button_down.connect(_tween_button.bind(btn, 0.88, 0.06))
+	btn.button_up.connect(_tween_button.bind(btn, 0.92, 0.10))
 	btn.tree_exiting.connect(_reset_button_feel.bind(btn))
 
 
-static func _tween_button(btn: BaseButton, color: Color, duration: float) -> void:
+static func _tween_button(btn: BaseButton, weight: float, duration: float) -> void:
 	if not is_instance_valid(btn) or not btn.is_inside_tree():
 		return
-	_stop_button_tween(btn)
-	var tween := btn.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_reset_button_feel(btn)
+	if btn.disabled or SettingsManager.get_setting("reduce_ui_motion", false) or SettingsManager.get_setting("reduce_flash", false):
+		return
+	var opacity := btn.self_modulate.a
+	var tween := btn.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.set_ignore_time_scale(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	btn.set_meta(BUTTON_TWEEN, tween)
-	tween.tween_property(btn, "modulate", color, duration)
+	btn.set_meta(&"_craft_alpha", opacity)
+	tween.tween_property(btn, "self_modulate:a", opacity, duration).from(weight * opacity)
+	tween.tween_callback(btn.remove_meta.bind(&"_craft_alpha"))
 
 
 static func _reset_button_feel(btn: BaseButton) -> void:
 	if is_instance_valid(btn):
 		_stop_button_tween(btn)
-		btn.modulate = Color.WHITE
+		if btn.has_meta(&"_craft_alpha"):
+			btn.self_modulate.a = float(btn.get_meta(&"_craft_alpha"))
+			btn.remove_meta(&"_craft_alpha")
 
 
 static func _stop_button_tween(btn: BaseButton) -> void:

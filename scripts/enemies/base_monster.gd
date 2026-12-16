@@ -77,6 +77,8 @@ var _edge_dest := Vector3.INF
 var _edge_left := 0.0
 var _recoil := Vector3.ZERO
 var _recoil_lock := 0.0
+var _feedback_frame := -1
+var _shot_point := Vector3.INF
 const FLUSH_OWNER := &"witness_id"
 const LOCKER_CREAK := preload("res://assets/audio/sfx/interact/cabinet_open.ogg")
 const HEARTBEAT := preload("res://assets/audio/one_shots/heartbeat_low_loop.ogg")
@@ -1219,6 +1221,21 @@ func _on_detect_body_exited(body: Node) -> void:
 			_track_contact(0.0)
 		_last_seen = Vector3.INF
 
+## Classify only a confirmed capsule hit against the posed head, not the
+## top of a generic capsule. A low crouched creature can have a low head.
+## This is presentation only: normal resistances and boss phases still apply.
+func receive_shot(amount: float, origin: Vector3, contact: Vector3) -> bool:
+	var head := _glint_anchor
+	var head_hit := false
+	if is_instance_valid(head) and head.mesh != null:
+		var end := contact + (contact - origin).normalized() * 1.2
+		head_hit = head.get_aabb().intersects_segment(head.to_local(origin), head.to_local(end)) != null
+	_shot_point = contact
+	take_damage(amount, origin, EnemyRosterData.DamageType.BULLET)
+	_shot_point = Vector3.INF
+	return head_hit
+
+
 func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BULLET) -> void:
 	# Paused is not a defence here: the controlled game test damages a monster while the
 	# tree is paused, and real combat never calls this from a paused tick anyway.
@@ -1237,7 +1254,7 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 		mult = float(res.get(int(type), 1.0))
 	var reduced: float = amount * mult * (1.0 - armor)
 	hp -= reduced
-	_hit_feedback(reduced, src_pos)
+	_hit_feedback(reduced, src_pos, type)
 
 	if player_ref and is_instance_valid(player_ref):
 		if ai_state in SEARCH_STATES:
@@ -1247,32 +1264,47 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 
 ## What a landed hit shows and plays: the damage number, the sound, the flash, the flinch, the stagger of a heavy hit, the hit-stop of a boss, the sparks and the blood, the hit marker of the crosshair. The Architect
 ## answers his own take_damage and called none of it (v10 N059: a bullet on the final boss gave one sound and took hit points off).
-func _hit_feedback(reduced: float, src_pos: Vector3) -> void:
+func _hit_feedback(reduced: float, src_pos: Vector3, type := EnemyRosterData.DamageType.BULLET) -> void:
 	EventBus.enemy_damaged.emit(self, reduced)
-	AudioManager.play_sound_3d(_HIT_SFX, global_position, -6.0)
+	if reduced <= 0.0:
+		return
+	# Keep every pellet's damage, but just one voice, pose and burst per target/tick.
+	var first := _feedback_frame != Engine.get_physics_frames()
+	_feedback_frame = Engine.get_physics_frames()
+	if first:
+		AudioManager.play_sound_3d(_HIT_SFX, global_position, -6.0)
 	# The locating visuals (flash, sparks, blood, crosshair hit) only show for a monster the player can actually see;
 	# blind fire and damage-over-time on a hidden target keep the sound and the physics but leak no position.
-	var seen := is_perceptible()
+	var seen := first and is_perceptible()
 	if seen and not bool(SettingsManager.get_setting("reduce_flash", false)):
 		_hit_flash()
 	if reduced > 0.0 and src_pos != Vector3.ZERO and src_pos.is_finite() and (_recoil_lock <= 0.0 or hp <= 0.0):
 		var away := global_position - src_pos
 		away.y = 0.0
-		var speed_kick := 3.8 if hp <= 0.0 else clampf(1.2 + reduced / maxf(1.0, max_hp) * 6.0, 1.2, 3.0)
+		var speed_kick := 3.8 if hp <= 0.0 else clampf(1.35 + reduced / maxf(1.0, max_hp) * 6.0, 1.35, 3.2)
+		if type == EnemyRosterData.DamageType.ELECTRIC and hp > 0.0:
+			# A short shudder. Sustained UV must not pin a target in place.
+			speed_kick = 1.65
 		_recoil = away.normalized() * speed_kick * (0.15 if is_in_group("boss") else 1.0)
-		_recoil_lock = 0.16
-	if _rig:
+		_recoil_lock = 0.35 if type == EnemyRosterData.DamageType.ELECTRIC else 0.15
+	if first and _rig:
 		_rig.flinch(src_pos)
 	if reduced >= max_hp * HEAVY_HIT:
 		_stagger_left = STAGGER_SEC
 		if _telegraph:
 			_telegraph.cancel_flash()
 		attack_timer = maxf(attack_timer, STAGGER_SEC)
-	if is_in_group("boss"):
+	# WeaponBase chooses the strongest visible pellet once, after the spread.
+	if seen and is_in_group("boss") and not _shot_point.is_finite():
 		WowDirector.hit_stop()
 	if seen:
-		_spawn_vfx(_VFX_HIT, global_position + Vector3(0, 1.0, 0))
-		_spawn_vfx(_VFX_BLOOD_HIT, global_position + Vector3(0, 1.0, 0), (global_position - src_pos).normalized() if src_pos != Vector3.ZERO else Vector3.ZERO)
+		var point := _shot_point if _shot_point.is_finite() else global_position + Vector3.UP * 0.25
+		var through := (point - src_pos).normalized() if src_pos != Vector3.ZERO else Vector3.ZERO
+		_spawn_vfx(_VFX_HIT, point, -through)
+		if type != EnemyRosterData.DamageType.ELECTRIC:
+			_spawn_vfx(_VFX_BLOOD_HIT, point, through)
+		if type == EnemyRosterData.DamageType.ELECTRIC and hp <= 0.0:
+			WowDirector.combat_impact(WowDirector.Impact.KILL, point)
 		EventBus.crosshair_state_changed.emit(&"hit")
 
 ## A short physical displacement, separate from AI velocity. Light hits
@@ -1323,6 +1355,8 @@ func stun(duration: float = 2.0) -> void:
 		return
 	_flee_timer = 0.0
 	_stun_timer = duration
+	if _rig != null and is_instance_valid(player_ref) and ai_state != State.STUN:
+		_rig.flinch(player_ref.global_position)
 	_change_state(State.STUN)
 
 
@@ -1403,10 +1437,12 @@ func floor_point() -> Vector3:
 	return global_position - Vector3(0.0, capsule.height * 0.5 if capsule != null else 0.0, 0.0)
 
 func _death_effect() -> void:
-	_spawn_vfx(_VFX_DEATH, global_position + Vector3(0, 1.0, 0))
+	if is_perceptible():
+		_spawn_vfx(_VFX_DEATH, global_position + Vector3.UP * 0.25)
 
 func _spawn_vfx(scene: PackedScene, pos: Vector3, direction: Vector3 = Vector3.ZERO) -> void:
-	preload("res://scripts/effects/vfx_pool.gd").spawn(scene, pos, get_tree(), direction)
+	if int(SettingsManager.get_setting("effects", 2)) > 0:
+		preload("res://scripts/effects/vfx_pool.gd").spawn(scene, pos, get_tree(), direction)
 
 func _trigger_death() -> void:
 	_die()
