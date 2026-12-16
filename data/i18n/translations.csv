@@ -1760,14 +1760,16 @@ SHOP_ITEM_TLS_SUPPLY_DROP_LARGE,Substation Reserve,Резерв подстанц
 SHOP_TAB_UPGRADES,UPGRADES,УЛУЧШЕНИЯ
 SHOP_TAB_PATRON,SUPPORT,ПОДДЕРЖКА
 SHOP_TAB_SUPPLY,RESERVES,ЗАПАСЫ
-SHOP_HONEST_NOTE,"Google Play verifies purchases. For permanent items, use Settings → Restore purchases.",Покупки проверяет Google Play. Для постоянных предметов выберите «Настройки» → «Восстановить покупки».
+SHOP_HONEST_NOTE,"Google Play verifies optional purchases. To recover permanent perks, select Restore purchases in Settings.","Покупки проверяет Google Play. Чтобы вернуть постоянные бонусы, нажмите «Восстановить покупки» в настройках."
 SHOP_RESTORE,Restore purchases,Восстановить покупки
-SHOP_RESTORE_STARTED,Google Play restores permanent purchases only.,Через Google Play можно восстановить только постоянные покупки.
-SHOP_PURCHASE_OK,Purchase complete. Thank you.,Покупка завершена. Спасибо.
+SHOP_RESTORE_STARTED,Checking purchases with Google Play…,Проверяем покупки в Google Play…
+SHOP_PURCHASE_OK,Purchase verified. Thank you!,Покупка подтверждена. Спасибо!
 SHOP_PURCHASE_FAILED,Purchase unconfirmed. Check your Google Play order history.,Покупка не подтверждена. Проверьте историю заказов в Google Play.
+SHOP_PLAY_UNAVAILABLE,Google Play is unavailable. Try again later.,Google Play недоступен. Повторите попытку позже.
+SHOP_WALLET_FULL,Wallet full. Spend some coins first.,Кошелёк полон. Сначала потратьте монеты.
 SHOP_OWNED_BADGE,OWNED,КУПЛЕНО
 SETTINGS_STORE_PRIVACY,Purchases and privacy,Покупки и конфиденциальность
-SETTINGS_STORE_HINT,"Purchases are optional. After reinstalling, you can restore permanent perks here.",Покупки необязательны. После переустановки здесь можно восстановить постоянные бонусы.
+SETTINGS_STORE_HINT,Google Play verifies optional purchases. Use Restore purchases in Settings to recover permanent perks with the same Google account. Coin packs and one-time bonuses are credited only once.,"Google Play проверяет добровольные покупки. Войдите в тот же аккаунт Google и нажмите «Восстановить покупки» в настройках, чтобы вернуть постоянные бонусы. Монеты из наборов и разовые бонусы повторно не начисляются."
 SETTINGS_RESTORE,Restore purchases,Восстановить покупки
 SETTINGS_AD_PRIVACY,Ad privacy,Настройки рекламы
 SETTINGS_AD_PRIVACY_HINT,"Where available, open Google’s form to change your ad consent choices.","Если форма Google доступна в вашем регионе, здесь можно изменить согласие на показ рекламы."
@@ -1775,9 +1777,9 @@ SHOP_BENEFIT_UPGRADE_FLASHLIGHT_BRIGHTNESS,Beam brightness +25%,Яркость �
 SHOP_BENEFIT_UPGRADE_FLASHLIGHT_BATTERY,Battery drain −40%,Расход заряда −40%
 SHOP_BENEFIT_UPGRADE_BACKPACK_CAPACITY,+10 kg carrying capacity,+10 кг грузоподъёмности
 SHOP_BENEFIT_UPGRADE_BACKPACK_SLOTS,+4 inventory slots,+4 слота инвентаря
-SHOP_BENEFIT_TLS_SUPPORTER_LANTERN,"Golden flashlight beam, Patron badge and no ad prompts. One-time bonus: 500 coins.",Золотой луч фонаря и знак покровителя. Без предложений рекламы. Разовый бонус: 500 монет.
-SHOP_BENEFIT_TLS_REMOVE_AD_PROMPTS,Removes optional ad prompts. Free supplies still arrive every 12 hours.,Убирает предложения посмотреть рекламу. Бесплатные припасы остаются каждые 12 часов.
-SHOP_RESERVE_BENEFIT,Coin pack: %d,Набор монет: %d
+SHOP_BENEFIT_TLS_SUPPORTER_LANTERN,"Golden flashlight beam, Patron badge and no optional ad prompts. Includes a one-time bonus of %d coins.",Золотой луч фонаря и знак покровителя. Никаких предложений посмотреть рекламу. Разовый бонус — %d монет.
+SHOP_BENEFIT_TLS_REMOVE_AD_PROMPTS,Removes optional ad prompts. You still get free supply drops every 12 hours.,Отключает предложения посмотреть рекламу. Бесплатные припасы по-прежнему доступны каждые 12 часов.
+SHOP_RESERVE_BENEFIT,Coin pack · %d coins,Набор монет · %d шт.
 SHOP_PATRON_BADGE,Patron,Покровитель
 SHOP_SHORT_FUNDS,not enough coins,мало монет
 MAP_NORTH_MARK,N,С

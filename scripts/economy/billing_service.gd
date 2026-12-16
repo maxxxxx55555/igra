@@ -314,14 +314,14 @@ func buy_sku(sku: String) -> void:
 	_bridge.call("launchPurchase", sku, EXPECTED_SKUS.get(sku) == CONSUMABLE)
 
 
-func restore_purchases() -> void:
+func restore_purchases() -> bool:
 	# Earned upgrades belong to the local profile, even when Play is offline.
-	# Refresh before querying so inventory signals cannot interrupt a vault write.
 	UpgradeSystem.sync_from_vault()
 	if not _bridge_has(&"queryOwnedPurchases") or not SecurityVault.grants_allowed():
 		purchase_failed.emit("", "STORE_UNAVAILABLE")
-		return
+		return false
 	_bridge.call("queryOwnedPurchases")
+	return true
 
 
 func has_entitlement(entitlement_id: String) -> bool:
@@ -420,6 +420,7 @@ func _on_purchase_completed(sku: Variant, purchase_token: Variant, order_id: Var
 		purchase_failed.emit("", "INVALID_PURCHASE")
 		return
 	if _settling:
+		_on_purchase_completed.call_deferred(sku, purchase_token, order_id)
 		return
 	if not _sdk_match(sku, purchase_token) or not SecurityVault.grants_allowed() or not SecurityVault.bonus_integrity_ok():
 		if sku == _pending_sku:
@@ -433,24 +434,31 @@ func _on_purchase_completed(sku: Variant, purchase_token: Variant, order_id: Var
 	_settling = false
 
 
+func _merge_rights(product: Dictionary, entitlements: Array[String]) -> void:
+	for right: String in product.get("entitlements", []):
+		if ALLOWED_ENTITLEMENTS.has(right) and not entitlements.has(right):
+			entitlements.append(right)
+
+
 func _settle_purchase(sku: String, purchase_token: String, order_id: String) -> void:
-	var token_hash := _sha256_hex(purchase_token)
+	var token_hash := purchase_token.sha256_text()
 	var product := _configured_product(sku)
 	if product.is_empty():
 		purchase_failed.emit(sku, "UNKNOWN_SKU")
 		return
 	var settings := _current_settings()
 	var raw_billing: Variant = settings.get(BILLING_SETTINGS_KEY, {})
-	var billing: Dictionary = {}
-	if raw_billing is Dictionary:
-		billing = raw_billing as Dictionary
+	if not raw_billing is Dictionary:
+		purchase_failed.emit(sku, "VAULT_UNAVAILABLE")
+		return
+	var billing := raw_billing as Dictionary
 	# Play can omit the order ID. Never share a deduplication key for empty IDs.
 	var orders: Variant = billing.get("order_skus", {})
 	if not orders is Dictionary:
 		purchase_failed.emit(sku, "VAULT_UNAVAILABLE")
 		return
-	var order_hash := _sha256_hex(order_id) if not order_id.is_empty() else ""
-	var known_order: bool = orders.has(order_hash)
+	var order_hash := order_id.sha256_text() if not order_id.is_empty() else ""
+	var known_order: bool = not order_hash.is_empty() and orders.has(order_hash)
 	if known_order and orders[order_hash] != sku:
 		purchase_failed.emit(sku, "INVALID_PURCHASE")
 		return
@@ -466,33 +474,27 @@ func _settle_purchase(sku: String, purchase_token: String, order_id: String) -> 
 		if OS.is_debug_build() and not _bridge_has(&"matchesPurchase"):
 			SecurityVault.tamper_detected.emit(&"iap_replay")
 			purchase_failed.emit(sku, "DUPLICATE_TOKEN")
-		if _bridge_has(&"acknowledgeOrConsume"):
+			return
+		if _sdk_match(sku, purchase_token):
 			_bridge.call("acknowledgeOrConsume", purchase_token, EXPECTED_SKUS.get(sku) == CONSUMABLE)
 		return
 	var grants: Array[String] = _string_array(billing.get("granted_once_skus", []))
 	var entitlements: Array[String] = _string_array(billing.get("entitlements", []))
-	var tokens: Array[String] = SecurityVault.claimed_iap_tokens()
-	if not tokens.has(token_hash):
-		tokens.append(token_hash)
-	if tokens.size() > MAX_TOKEN_HISTORY:
-		tokens = tokens.slice(tokens.size() - MAX_TOKEN_HISTORY)
+	var tokens := SecurityVault.claimed_iap_tokens()
+	tokens.append(token_hash)
+	# Claim replacement tokens too, even if the order has already paid out.
 	var grant_coins := 0
 	if product.get("type") == CONSUMABLE:
-		grant_coins = clampi(int(product.get("grants_coins", 0)), 0, CoinWallet.MAX_COINS)
+		if not known_order:
+			grant_coins = int(product.grants_coins)
 	else:
+		_merge_rights(product, entitlements)
 		if not grants.has(sku):
 			grants.append(sku)
-			grant_coins = clampi(int(product.get("grants_coins_once", 0)), 0, CoinWallet.MAX_COINS)
-		for entitlement: Variant in product.get("entitlements", []):
-			var id := String(entitlement)
-			if ALLOWED_ENTITLEMENTS.has(id) and not entitlements.has(id):
-				entitlements.append(id)
-	# A replacement token for an existing order still needs its own durable
-	# claim. Commit it with zero credit and retain the permanent rights.
-	if known_order:
-		grant_coins = 0
+			if not known_order:
+				grant_coins = int(product.grants_coins_once)
 	billing["entitlements"] = entitlements
-	billing["claimed_iap_tokens"] = tokens
+	billing["claimed_iap_tokens"] = tokens.slice(-MAX_TOKEN_HISTORY)
 	billing["granted_once_skus"] = grants
 	var pending := _pending_orders.duplicate()
 	pending.erase(sku)
@@ -508,25 +510,31 @@ func _settle_purchase(sku: String, purchase_token: String, order_id: String) -> 
 		purchase_failed.emit(sku, "DUPLICATE_TOKEN" if err == ERR_ALREADY_EXISTS else "VAULT_SAVE_FAILED")
 		return
 	_pending_orders = pending
-	CoinWallet.apply_saved_balance(expected)
-	if CoinWallet.get_coins() != expected:
-		purchase_failed.emit(sku, "WALLET_SAVE_FAILED")
-		return
+	var rights_changed := _entitlements != entitlements
 	_entitlements = entitlements
 	_guard_entitlements()
 	_claimed_tokens = SecurityVault.claimed_iap_tokens()
 	_granted_once = grants
-	entitlements_changed.emit()
+	if grant_coins > 0:
+		CoinWallet.apply_saved_balance(expected)
+	if CoinWallet.get_coins() != expected:
+		purchase_failed.emit(sku, "WALLET_SAVE_FAILED")
+		return
+	if rights_changed:
+		entitlements_changed.emit()
 	if not known_order:
 		purchase_succeeded.emit(sku)
 	# Never acknowledge before both the entitlement ledger and wallet are durable.
-	if _bridge_has(&"acknowledgeOrConsume"):
+	if _sdk_match(sku, purchase_token):
 		_bridge.call("acknowledgeOrConsume", purchase_token, product.get("type") == CONSUMABLE)
 
 
 func _on_purchases_restored(owned_skus_json: Variant) -> void:
-	if _settling or not SecurityVault.bridge_allowed(_bridge, BRIDGE_NAME) \
-			or not SecurityVault.grants_allowed() or not SecurityVault.bonus_integrity_ok():
+	if _settling:
+		_on_purchases_restored.call_deferred(owned_skus_json)
+		return
+	if not SecurityVault.bridge_allowed(_bridge, BRIDGE_NAME) or not SecurityVault.grants_allowed() \
+			or not SecurityVault.bonus_integrity_ok():
 		return
 	if not owned_skus_json is String or owned_skus_json.is_empty() or owned_skus_json.length() > 4096:
 		return
@@ -535,11 +543,12 @@ func _on_purchases_restored(owned_skus_json: Variant) -> void:
 		return
 	var settings := _current_settings()
 	var raw_billing: Variant = settings.get(BILLING_SETTINGS_KEY, {})
-	var billing: Dictionary = {}
-	if raw_billing is Dictionary:
-		billing = raw_billing as Dictionary
+	if not raw_billing is Dictionary:
+		purchase_failed.emit("", "VAULT_UNAVAILABLE")
+		return
+	var billing := raw_billing as Dictionary
 	var entitlements: Array[String] = _string_array(billing.get("entitlements", []))
-	var changed := false
+	var previous := entitlements.duplicate()
 	var pending: Array[String] = []
 	for entry: Variant in (raw as Array):
 		var sku: Variant = entry.get("sku") if entry is Dictionary else entry
@@ -558,38 +567,27 @@ func _on_purchases_restored(owned_skus_json: Variant) -> void:
 			continue
 		if sku == _pending_sku:
 			_release_flow()
-		var product := _configured_product(sku)
-		for entitlement: Variant in product.get("entitlements", []):
-			var id := String(entitlement)
-			if ALLOWED_ENTITLEMENTS.has(id) and not entitlements.has(id):
-				entitlements.append(id)
-				changed = true
+		# A snapshot contains both acknowledged and unsettled permanents.
+		# Only a verified receipt may credit coins or mark the bonus delivered.
+		_merge_rights(_configured_product(sku), entitlements)
 	# Only a successful full ownership snapshot may retire a cancelled order.
 	pending.sort()
-	if not changed and pending == _pending_orders:
-		return
-	billing["pending_skus"] = pending
-	billing["entitlements"] = entitlements
-	settings[BILLING_SETTINGS_KEY] = billing
-	if SecurityVault.save_game({"settings": settings}) != OK:
-		purchase_failed.emit("", "VAULT_SAVE_FAILED")
-		return
-	_pending_orders = pending
-	_entitlements = entitlements
-	_guard_entitlements()
-	if changed:
+	if entitlements != previous or pending != _pending_orders:
+		billing["pending_skus"] = pending
+		billing["entitlements"] = entitlements
+		settings[BILLING_SETTINGS_KEY] = billing
+		if SecurityVault.save_game({"settings": settings}) != OK:
+			purchase_failed.emit("", "VAULT_SAVE_FAILED")
+			return
+		_pending_orders = pending
+	if _entitlements != entitlements:
+		_entitlements = entitlements
+		_guard_entitlements()
 		entitlements_changed.emit()
 
 
 func _current_settings() -> Dictionary:
 	return SecurityVault.settings_snapshot()
-
-
-func _sha256_hex(text: String) -> String:
-	var context := HashingContext.new()
-	context.start(HashingContext.HASH_SHA256)
-	context.update(text.to_utf8_buffer())
-	return context.finish().hex_encode()
 
 
 func _string_array(raw: Variant) -> Array[String]:

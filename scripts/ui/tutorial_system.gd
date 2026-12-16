@@ -27,7 +27,7 @@ const STEPS: Array = [
 	{
 		"id": "pickup",
 		"trigger": "action",
-		"action": "interact",
+		"action": "relay_collected",
 		"text_key": "TUT_PICKUP",
 		"duration": 0.0
 	},
@@ -275,7 +275,7 @@ func _on_flashlight() -> void:
 	_check_action("flashlight_toggle")
 
 func _on_relay_collected() -> void:
-	_check_action("interact")
+	_check_action("relay_collected")
 
 func _on_screen_opened(screen_id: String) -> void:
 	if screen_id == "inventory" and UIManager._is_open(&"inventory") and UIManager.is_live_sheet(&"inventory"):
@@ -292,6 +292,8 @@ func _check_action(action: String) -> void:
 
 func _on_district_stage_changed(id: StringName, stage: int) -> void:
 	if not _tutorial_active or id != StringName(DistrictManager.current_district) or stage < DistrictData.Stage.PARTIAL:
+		return
+	if PowerGrid.get_stage(id) < DistrictData.Stage.PARTIAL:
 		return
 	if _current_step < STEPS.size() and STEPS[_current_step]["id"] in ["pickup", "generator"]:
 		_complete_step()

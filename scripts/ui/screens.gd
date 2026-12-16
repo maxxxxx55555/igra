@@ -958,6 +958,19 @@ const SHOP_FALLBACK_PRICE: Dictionary = {
 	"tls_supply_drop_small": "$0.99", "tls_supply_drop_large": "$2.49",
 }
 
+func _shop_benefit(it: ShopItem, owned: bool) -> String:
+	match it.sku:
+		"tls_supporter_lantern":
+			return LocalizationManager.tf("SHOP_BENEFIT_TLS_SUPPORTER_LANTERN", [it.coins_granted])
+		"tls_remove_ad_prompts":
+			return LocalizationManager.t("SHOP_BENEFIT_TLS_REMOVE_AD_PROMPTS")
+		"tls_supply_drop_small", "tls_supply_drop_large":
+			return LocalizationManager.tf("SHOP_RESERVE_BENEFIT", [it.coins_granted])
+	var benefit := LocalizationManager.name_for("SHOP_BENEFIT_", it.id, it.description)
+	if it.kind == ShopItem.Kind.UPGRADE and not owned:
+		benefit += _upgrade_preview(it.id)
+	return benefit
+
 func _upgrade_preview(id: StringName) -> String:
 	var spec: Dictionary = UpgradeSystem.UPGRADE_TABLE.get(id, {})
 	if spec.is_empty():
@@ -989,7 +1002,7 @@ func _upgrade_preview(id: StringName) -> String:
 				if mult > 0.0:
 					before /= mult
 				after = before * factor
-	return "\n%s → %s" % [String.num(before, 3), String.num(after, 3)]
+	return "\n%s -> %s" % [String.num(before, 3), String.num(after, 3)]
 
 func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	var header := Label.new()
@@ -1059,7 +1072,6 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var grid_container := GridContainer.new()
 	grid_container.name = "ShopGrid"
-	grid_container.columns = 2 if content.size.x >= 880.0 else 1
 	grid_container.add_theme_constant_override("h_separation", 14)
 	grid_container.add_theme_constant_override("v_separation", 12)
 	grid_container.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -1075,7 +1087,7 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	content.add_child(note)
 	var footer_y: float = content.size.y - _SHOP_LAYOUT.FOOTER_H + 8.0
 	note.position = Vector2(0, footer_y)
-	note.size = Vector2(content.size.x - _SHOP_LAYOUT.RESTORE_WIDTH - 16.0, 48.0)
+	note.size = Vector2(content.size.x * 0.4, _SHOP_LAYOUT.FOOTER_H - 16.0)
 	note.text = LocalizationManager.t("SHOP_HONEST_NOTE")
 	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var restore := _make_btn(LocalizationManager.t("SHOP_RESTORE"), Vector2.ZERO, Vector2(_SHOP_LAYOUT.RESTORE_WIDTH, 48))
@@ -1085,7 +1097,7 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	restore.add_theme_font_size_override("font_size", 16)
 	restore.pressed.connect(_on_restore_purchases)
 	content.add_child(restore)
-	restore.position = Vector2(content.size.x - restore.size.x, footer_y)
+	restore.position = Vector2(content.size.x - restore.size.x, footer_y + (note.size.y - restore.size.y) * 0.5)
 	_fill_shop_grid()
 	_wire_billing()
 
@@ -1126,12 +1138,13 @@ func _fill_shop_grid() -> void:
 		child.queue_free()
 	_shop_prices.clear()
 	var item_icons := preload("res://scripts/ui/item_icons.gd")
-	var columns: int = _shop_grid.columns
 	# The grid is measured a frame after the scroll lays out, so the row width is
 	# taken from the scroll it lives in, never from the still-empty grid.
 	var available: float = _shop_scroll.size.x
 	if available <= 1.0:
 		available = 720.0
+	var columns := _SHOP_LAYOUT.columns(available, _shop_tab == 1)
+	_shop_grid.columns = columns
 	var card_w: float = (available - 18.0 - 14.0 * (columns - 1)) / float(maxi(1, columns))
 	if card_w <= 0.0:
 		card_w = 320.0
@@ -1151,7 +1164,7 @@ func _fill_shop_grid() -> void:
 		var owned := BillingService.is_patron() if it.id == &"tls_supporter_lantern" else ShopService.is_owned(it.id)
 		var card_item := PanelContainer.new()
 		card_item.add_theme_stylebox_override("panel", card_style)
-		card_item.custom_minimum_size = Vector2(card_w, _SHOP_LAYOUT.SUPPORT_ROW if _shop_tab == 1 else SHOP_ROW)
+		card_item.custom_minimum_size = Vector2(card_w, SHOP_ROW)
 		card_item.mouse_filter = Control.MOUSE_FILTER_PASS
 		_shop_grid.add_child(card_item)
 		var row := HBoxContainer.new()
@@ -1198,17 +1211,7 @@ func _fill_shop_grid() -> void:
 		benefit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		benefit.add_theme_font_size_override("font_size", 15)
 		benefit.add_theme_color_override("font_color", SHOP_BONE)
-		match it.sku:
-			"tls_supporter_lantern":
-				benefit.text = LocalizationManager.t("SHOP_BENEFIT_TLS_SUPPORTER_LANTERN")
-			"tls_remove_ad_prompts":
-				benefit.text = LocalizationManager.t("SHOP_BENEFIT_TLS_REMOVE_AD_PROMPTS")
-			"tls_supply_drop_small", "tls_supply_drop_large":
-				benefit.text = LocalizationManager.tf("SHOP_RESERVE_BENEFIT", [it.coins_granted])
-			_:
-				benefit.text = LocalizationManager.name_for("SHOP_BENEFIT_", it.id, it.description)
-				if it.kind == ShopItem.Kind.UPGRADE and not owned:
-					benefit.text += _upgrade_preview(it.id)
+		benefit.text = _shop_benefit(it, owned)
 		info.add_child(benefit)
 		var pl := Label.new()
 		pl.add_theme_font_size_override("font_size", 16)
@@ -1288,17 +1291,23 @@ func _wire_billing() -> void:
 		BillingService.catalog_updated.connect(_on_billing_entitlements)
 
 func _on_restore_purchases() -> void:
-	BillingService.restore_purchases()
-	_show_toast(LocalizationManager.t("SHOP_RESTORE_STARTED"))
+	if BillingService.restore_purchases():
+		_show_toast(LocalizationManager.t("SHOP_RESTORE_STARTED"))
 
 func _on_billing_purchase_ok(_sku: String) -> void:
 	UISFX.achievement()
 	_show_toast(LocalizationManager.t("SHOP_PURCHASE_OK"))
 	_fill_shop_grid()
 
-func _on_billing_purchase_failed(_sku: String, _reason: String) -> void:
+func _on_billing_purchase_failed(_sku: String, reason: String) -> void:
 	UISFX.error()
-	_show_toast(LocalizationManager.t("SHOP_PURCHASE_FAILED"))
+	match reason:
+		"STORE_UNAVAILABLE":
+			_show_toast(LocalizationManager.t("SHOP_PLAY_UNAVAILABLE"))
+		"WALLET_FULL":
+			_show_toast(LocalizationManager.t("SHOP_WALLET_FULL"))
+		_:
+			_show_toast(LocalizationManager.t("SHOP_PURCHASE_FAILED"))
 
 func _on_billing_entitlements() -> void:
 	_on_wallet_changed(CoinWallet.get_coins())
@@ -1359,23 +1368,15 @@ func _show_toast(msg: String) -> void:
 		existing.queue_free()
 	var toast := Label.new()
 	toast.name = "Toast"
-	toast.text = msg
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast.size = Vector2(400, 30)
-	var vp := get_viewport().get_visible_rect().size
-	toast.position = Vector2((vp.x - toast.size.x) * 0.5, vp.y - 100.0)
 	if shop:
-		# Reserve a lane between the entitlement note and Restore on either tab.
-		var footer := host as Control
-		var left: float = _shop_note.size.x + 8.0
-		var right: float = _shop_restore.position.x - 8.0
 		toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		toast.position = Vector2(left, footer.size.y - _SHOP_LAYOUT.FOOTER_H + 8.0)
-		toast.size = Vector2(right - left, 48.0)
+	else:
+		toast.text = msg
 	toast.add_theme_color_override("font_color", BRASS)
 	toast.add_theme_font_size_override("font_size", 18)
-	if _active_screen == "Shop":
+	if shop:
 		var surface := StyleBoxFlat.new()
 		surface.bg_color = SHOP_PANEL_HI
 		surface.border_color = SHOP_BRASS
@@ -1390,6 +1391,17 @@ func _show_toast(msg: String) -> void:
 		_apply_outline(toast)
 	toast.modulate = Color(1, 1, 1, 0)
 	host.add_child(toast)
+	if shop:
+		# Set the wrap width before adding text so the label never grows from a zero-width line.
+		var left: float = _shop_note.size.x + 8.0
+		var right: float = _shop_restore.position.x - 8.0
+		toast.position = Vector2(left, _shop_note.position.y)
+		toast.size = Vector2(right - left, _shop_note.size.y)
+		toast.text = msg
+	else:
+		toast.size = Vector2(400, 30)
+		var vp := get_viewport().get_visible_rect().size
+		toast.position = Vector2((vp.x - toast.size.x) * 0.5, vp.y - 100.0)
 	var tween := toast.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tween.tween_property(toast, "modulate:a", 1.0, 0.2)
 	tween.tween_interval(1.5)
