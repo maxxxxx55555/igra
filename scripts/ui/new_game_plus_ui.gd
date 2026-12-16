@@ -21,6 +21,30 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	theme = CraftThemeBridge.build()
 	$Scroll.follow_focus = true
+	var art := TextureRect.new()
+	art.texture = preload("res://assets/textures/screens_v2/character_dim.webp")
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.modulate.a = 0.32
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	$Background.add_child(art)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column := ng_label.get_parent() as VBoxContainer
+	var frame := PanelContainer.new()
+	var steel := KIT.box(ThemeProvider.COLOR_BG_PANEL, ThemeProvider.COLOR_BORDER, 1, 2, 24)
+	steel.border_width_top = 2
+	steel.shadow_color = Color(ThemeProvider.COLOR_BG_DARK, 0.72)
+	steel.shadow_size = 12
+	frame.add_theme_stylebox_override("panel", steel)
+	$Scroll/Center.add_child(frame)
+	column.reparent(frame)
+	UnslopThemeStyler.glass_surface(frame, ThemeProvider.COLOR_BG_PANEL, 1.0)
+	$Scroll.offset_top = 16
+	$Scroll.offset_bottom = -16
+	ng_label.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
+	for action: Button in [activate_button, back_button]:
+		action.custom_minimum_size = Vector2(320, 52)
+		action.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	ng_label.add_theme_font_override("font", ThemeProvider.heading_font())
 	multiplier_label.add_theme_font_override("font", ThemeProvider.mono_font())
 	multiplier_label.add_theme_font_size_override("font_size", 16)
@@ -131,6 +155,10 @@ func _refresh_modifiers() -> void:
 		]
 		CraftThemeBridge.prepare_action(btn)
 		KIT.style_choice(btn)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.add_theme_stylebox_override("normal", KIT.box(KIT.PANEL, ThemeProvider.COLOR_BORDER, 1, 2, 14))
+		btn.add_theme_stylebox_override("disabled", KIT.box(ThemeProvider.COLOR_BG_DARK, ThemeProvider.COLOR_BORDER, 1, 2, 14))
 		if id in active:
 			btn.add_theme_stylebox_override("disabled", btn.get_theme_stylebox("pressed"))
 			btn.add_theme_color_override("font_disabled_color", KIT.AMBER)

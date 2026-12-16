@@ -92,6 +92,13 @@ func _ready() -> void:
 	_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_legend.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
 	_legend.add_theme_font_size_override("font_size", 16)
+	_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var strip := StyleBoxFlat.new()
+	strip.bg_color = ThemeProvider.COLOR_BG_PANEL
+	strip.border_color = ThemeProvider.COLOR_BORDER
+	strip.border_width_top = 1
+	strip.set_content_margin_all(6)
+	_legend.add_theme_stylebox_override("normal", strip)
 	root.add_child(_legend)
 	var controls := PanelContainer.new()
 	root.add_child(controls)
@@ -107,8 +114,9 @@ func _ready() -> void:
 		var btn := Button.new()
 		btn.text = LocalizationManager.t(spec[0])
 		CraftThemeBridge.prepare_action(btn, false)
-		btn.custom_minimum_size = Vector2(144.0, UiScale.min_touch())
-		btn.autowrap_mode = TextServer.AUTOWRAP_OFF
+		btn.custom_minimum_size = Vector2(80.0, maxf(48.0, UiScale.min_touch()))
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.pressed.connect(spec[1])
 		row.add_child(btn)
 		_captions[String(spec[0])] = btn
@@ -120,13 +128,15 @@ func _ready() -> void:
 	_scale_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(_scale_label)
 	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.custom_minimum_size.x = 8
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spacer)
 
 	var dist_btn := Button.new()
 	dist_btn.text = LocalizationManager.t("MAP_DISTRICTS")
-	dist_btn.custom_minimum_size = Vector2(156, 50)
+	dist_btn.custom_minimum_size = Vector2(120, 50)
+	dist_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dist_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	CraftThemeBridge.prepare_action(dist_btn, true)
 	dist_btn.pressed.connect(_open_travel)
 	row.add_child(dist_btn)
@@ -134,7 +144,9 @@ func _ready() -> void:
 
 	var close_btn := Button.new()
 	close_btn.text = LocalizationManager.t("BTN_CLOSE")
-	close_btn.custom_minimum_size = Vector2(124, 50)
+	close_btn.custom_minimum_size = Vector2(112, 50)
+	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	close_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	CraftThemeBridge.prepare_action(close_btn, false)
 	close_btn.pressed.connect(_close)
 	row.add_child(close_btn)
@@ -191,7 +203,7 @@ func _reset_view() -> void:
 	_update_sector_label()
 	if _blank != null:
 		_blank.visible = _cells().is_empty()
-		_legend.visible = not _blank.visible
+		_legend.visible = true
 	if _canvas != null:
 		_canvas.queue_redraw()
 

@@ -6,6 +6,11 @@ extends Control
 var _captions: Dictionary[Control, String] = {}
 var _modifiers: Label
 var _resume: Button
+var _telemetry: Label
+var _options: VBoxContainer
+var _guard: VBoxContainer
+var _cancel: Button
+var _restart_button: Button
 
 
 func _ready() -> void:
@@ -25,6 +30,8 @@ func _exit_tree() -> void:
 
 
 func _on_visibility() -> void:
+	_guard.hide()
+	_options.show()
 	if is_visible_in_tree() and _resume.is_inside_tree():
 		_refresh_modifiers()
 		_resume.grab_focus()
@@ -39,6 +46,19 @@ func _on_lang_changed(_lang: String) -> void:
 
 
 func _refresh_modifiers() -> void:
+	var district_id := StringName(DistrictManager.current_district)
+	var district := LocalizationManager.name_for("DISTRICT_NAME_", district_id, String(district_id))
+	var stage := LocalizationManager.t("MAP_STAGE_%d" % PowerGrid.get_stage(district_id))
+	var player := GameManager.player
+	var hp := "—"
+	var battery := "—"
+	if is_instance_valid(player):
+		if "hp" in player:
+			hp = str(ceili(player.get("hp")))
+		if "battery" in player and "battery_max" in player:
+			battery = "%d%%" % roundi(100.0 * player.get("battery") / maxf(1.0, player.get("battery_max")))
+	_telemetry.text = "%s\n%s\n\n%s   %s\n%s   %s" % [
+		district, stage, LocalizationManager.t("HUD_HP"), hp, LocalizationManager.t("HUD_BATTERY"), battery]
 	var names: Array[String] = []
 	for id in NewGamePlus.get_active_modifiers():
 		var keys: Dictionary = NewGamePlus.get_modifier(String(id)).get("i18n_keys", {})
@@ -75,10 +95,28 @@ func _build() -> void:
 	dock.name = "Panel"
 	add_child(dock)
 
+	_telemetry = Label.new()
+	_telemetry.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_telemetry.add_theme_font_override("font", ThemeProvider.mono_font())
+	_telemetry.add_theme_font_size_override("font_size", 18)
+	_telemetry.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+	_telemetry.add_theme_constant_override("line_spacing", 6)
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = ThemeProvider.COLOR_BG_PANEL
+	plate.border_color = ThemeProvider.COLOR_SODIUM
+	plate.border_width_left = 2
+	plate.set_content_margin_all(20)
+	_telemetry.add_theme_stylebox_override("normal", plate)
+	add_child(_telemetry)
+
 	var fit := func() -> void:
 		var edge: float = maxf(36.0, size.x * 0.06)
 		var dock_w: float = minf(560.0, size.x - edge * 2.0)
 		var dock_h: float = minf(620.0, size.y - 48.0)
+		var room := size.x - edge * 2.0 - dock_w - 32.0
+		_telemetry.visible = room >= 300.0
+		_telemetry.size = Vector2(clampf(room, 300.0, 380.0), 0)
+		_telemetry.position = Vector2(size.x - edge - _telemetry.size.x, (size.y - _telemetry.size.y) * 0.5)
 		dock.size = Vector2(dock_w, dock_h)
 		dock.position = Vector2(edge, maxf(24.0, (size.y - dock_h) * 0.5))
 	resized.connect(fit)
@@ -93,7 +131,29 @@ func _build() -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_options = vb
 	scroll.add_child(vb)
+	_guard = VBoxContainer.new()
+	_guard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_guard.add_theme_constant_override("separation", 12)
+	_guard.hide()
+	scroll.add_child(_guard)
+	var prompt := Label.new()
+	_captions[prompt] = "UI_RESTART"
+	prompt.text = LocalizationManager.t("UI_RESTART")
+	prompt.add_theme_font_override("font", ThemeProvider.heading_font())
+	prompt.add_theme_font_size_override("font_size", 24)
+	_guard.add_child(prompt)
+	_cancel = _ed_btn(_guard, "cancel", func() -> void:
+		_guard.hide()
+		_options.show()
+		_restart_button.grab_focus())
+	var confirm := _ed_btn(_guard, "confirm", func() -> void:
+		if _guard.is_visible_in_tree():
+			_guard.hide()
+			_options.show()
+			FadeTransition.fade_to(_restart))
+	confirm.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT)
 
 	var t := Label.new()
 	t.text = LocalizationManager.t("paused")
@@ -140,7 +200,11 @@ func _build() -> void:
 	system.add_theme_constant_override("separation", 28)
 	vb.add_child(system)
 	_ed_btn(system, "settings", func() -> void: UIManager.open(&"settings"))
-	_ed_btn(system, "restart", func() -> void: FadeTransition.fade_to(_restart))
+	_restart_button = _ed_btn(system, "restart", func() -> void:
+		_options.hide()
+		_guard.show()
+		scroll.scroll_vertical = 0
+		_cancel.grab_focus())
 
 	CraftThemeBridge.add_rule(vb)
 	var foot := HBoxContainer.new()

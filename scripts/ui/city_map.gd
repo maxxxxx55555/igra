@@ -170,6 +170,7 @@ func _build() -> void:
 	_close_button = close
 	close.text = LocalizationManager.t("BTN_CLOSE")
 	close.custom_minimum_size = Vector2(160, 48)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	close.pressed.connect(_close)
 	root.add_child(close)
 	_apply_map_layout()
@@ -182,7 +183,7 @@ func _apply_map_layout() -> void:
 		return
 	var vp := get_viewport().get_visible_rect().size
 	var column_w: float = clampf(vp.x * 0.36, 430.0, 640.0)
-	var panel_h: float = clampf(vp.y - 80.0, 480.0, 640.0)
+	var panel_h: float = minf(vp.y - 36.0, 640.0)
 	var margin: float = 18.0
 	_panel.anchor_left = 1.0
 	_panel.anchor_right = 1.0
@@ -223,15 +224,13 @@ func _refresh() -> void:
 	if _map_art != null and _map_art.has_method("refresh"):
 		_map_art.call("refresh", pg)
 
-	# district travel lists only the destinations the player already knows (the owner's map rules): no locked name
 	for id in CANON:
-		if pg == null or pg.is_unlocked(id) or id == current:
-			var row := _make_row(id, pg, current)
-			_list.add_child(row)
-			if id == destination:
-				var action := row.find_child("Travel", true, false) as Button
-				if action != null and not action.disabled:
-					action.grab_focus()
+		var row := _make_row(id, pg, current)
+		_list.add_child(row)
+		if id == destination:
+			var action := row.find_child("Travel", true, false) as Button
+			if action != null and not action.disabled:
+				action.grab_focus()
 
 func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 	var stage: int = pg.get_stage(id) if pg != null else 0
@@ -327,7 +326,10 @@ func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 		action.disabled = true
 	elif not unlocked:
 		var need: String = pg.missing_prerequisite_name(id) if pg != null else ""
-		action.text = LocalizationManager.tf("MAP_LOCKED_BY", [need])
+		stage_lbl.text = LocalizationManager.t("MAP_STATUS_LOCKED")
+		stage_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+		row.modulate.a = 0.84
+		action.text = LocalizationManager.tf("MAP_LOCKED_BY", [need]) if not need.is_empty() else LocalizationManager.t("SKILL_LOCKED")
 		action.disabled = true
 	else:
 		action.text = LocalizationManager.t("MAP_TRAVEL")

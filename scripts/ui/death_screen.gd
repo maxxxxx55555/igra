@@ -72,7 +72,7 @@ func _build() -> void:
 func _capture_summary() -> void:
 	_summary = {"killer": ProgressTracker.last_hit_by, "seconds": ProgressTracker.bounded_count(GameManager.play_time, 2147483647),
 		"districts": int(ProgressTracker.get_stats()["districts"]), "total": PowerGrid.all_districts().size(),
-		"docs": ProgressTracker.count_docs()}
+		"parts": Wave2Flow.parts_collected(), "docs": ProgressTracker.count_docs()}
 
 func _apply_localization() -> void:
 	_t.text = LocalizationManager.t("DEATH_TITLE")
@@ -83,6 +83,7 @@ func _apply_localization() -> void:
 	var total: int = _summary.get("total", 0)
 	_d.text = "\n".join([
 		LocalizationManager.tf("DEATH_TIME", ["%d:%02d" % [seconds / 60, seconds % 60]]),
+		LocalizationManager.t("OBJ_STEP1_PARTS").format({"have": _summary.get("parts", 0), "need": Wave2Flow.REQUIRED_PARTS_PER_DISTRICT}),
 		LocalizationManager.tf("DEATH_DISTRICTS", [districts, total, 100 * districts / maxi(total, 1)]),
 		LocalizationManager.tf("DEATH_DOCS", [_summary.get("docs", 0), Endings.get_total_documents()])])
 	_b.text = LocalizationManager.t("retry")

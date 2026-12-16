@@ -27,7 +27,6 @@ var _time_label: Label
 var _transcript_label: Label
 var _coords_label: Label
 var _stop: Button
-var _clear: Button
 var _tuning: AudioStreamPlayer
 var _reader: ScrollContainer
 var _reduce_motion: bool = false
@@ -167,7 +166,9 @@ func _build_ui() -> void:
 	actions.add_theme_constant_override("separation", 8)
 	receiver.add_child(actions)
 	_stop = _action(actions, _stop_playback)
-	_clear = _action(actions, _remove_channel)
+	_stop.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_stop.custom_minimum_size = Vector2(200, 48)
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
 
 	# Broadcasts supply transcripts, not recorded dialogue. The receiver
 	# owns only the short tuning cue, never another screen's voice bus.
@@ -184,14 +185,12 @@ func _on_language_changed(_language: String) -> void:
 	for i in _buttons.size():
 		_buttons[i].text = LocalizationManager.t(_channels[i].name_tr)
 	_stop.text = LocalizationManager.t("RADIO_STOP")
-	_clear.text = LocalizationManager.t("RADIO_REMOVE")
 	_refresh_receiver()
 
 func _refresh_receiver() -> void:
 	for i in _buttons.size():
 		_buttons[i].set_pressed_no_signal(i == _selected_idx)
 		ThemeProvider.style_control(_buttons[i], &"row", i == _selected_idx)
-	_clear.disabled = _selected_idx < 0
 	_stop.disabled = not _is_playing
 	_update_clock()
 	if _selected_idx < 0:
@@ -233,12 +232,6 @@ func _stop_playback() -> void:
 	for bar in _bars:
 		if is_instance_valid(bar):
 			bar.custom_minimum_size.y = 2.0
-
-func _remove_channel() -> void:
-	_stop_playback()
-	_selected_idx = -1
-	_duration = 0.0
-	_refresh_receiver()
 
 func _process(delta: float) -> void:
 	if not _is_playing or not is_finite(delta) or delta <= 0.0:

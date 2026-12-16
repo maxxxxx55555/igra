@@ -17,6 +17,7 @@ const LABELS: Dictionary = {
 }
 
 var _lamp: Tween
+var _saved_streets := false
 var _confirm: ConfirmationDialog
 
 func _ready() -> void:
@@ -68,6 +69,10 @@ func _ready() -> void:
 func _focus_primary() -> void:
 	if not is_visible_in_tree():
 		return
+	var column := get_node_or_null("VBox") as VBoxContainer
+	if column != null:
+		_refresh_daily_card(column)
+		_LAYOUT.fit(self, column)
 	var action := get_node_or_null("VBox/Continue") as Button
 	if action == null:
 		action = get_node_or_null("VBox/Play") as Button
@@ -162,6 +167,15 @@ func _ensure_continue(vb: VBoxContainer) -> void:
 		return
 	if not SaveSystem.has_method("has_save") or not SaveSystem.has_save():
 		return
+	# Cold start only adopts profile settings. Check the signed grid without loading a run.
+	var save := SaveSystem._read_envelope(SaveSystem.SAVE_PATH)
+	var power: Dictionary = save.get("power", {})
+	var stages: Variant = power.get("stages", {})
+	if stages is Dictionary:
+		for stage in stages.values():
+			if (stage is int or stage is float) and stage >= DistrictData.Stage.STREETS and stage <= DistrictData.Stage.FULL:
+				_saved_streets = true
+				break
 	var b := Button.new()
 	b.name = "Continue"
 	b.custom_minimum_size = Vector2(0, 52)  # same row height as the scene's buttons
@@ -226,7 +240,7 @@ func _refresh_daily_card(vb: VBoxContainer) -> void:
 	if t.is_empty() or not LocalizationManager.has_key("DAILY_CHALLENGE_TITLE"):
 		card.visible = false
 		return
-	card.visible = true
+	card.visible = _saved_streets or PowerGrid.powered_count() > 0 or DailyChallengeManager.get_progress() >= 1 or DailyChallengeManager.is_completed_today()
 	var text_key: String = _DAILY_TEXT_KEYS.get(String(t.get("type", "")), "")
 	(card.get_node("Title") as Label).text = LocalizationManager.t("DAILY_CHALLENGE_TITLE")
 	var target := int(t.get("target", 0))
