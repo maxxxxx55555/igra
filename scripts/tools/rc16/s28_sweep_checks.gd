@@ -6,7 +6,7 @@ extends RefCounted
 ##   PICK1  a pickup on a full pack stays in the world and the pack is as it was
 ##   SAVE1  a save written while the player is out of the world (the scene swap of a transition) reads back whole and loads, and a fade that a load interrupts still ends
 ##   V1A    the details of V1 batch A stand where they should (a check of the mechanism; the frames judge whether they are a gain): at the High tier the panes carry the window shader with their interiors on, every pane has
-##          a halo and every lamp a cone of light; the cone is hidden at DARK and shown with the power
+##          a halo and every lamp a cone of light; both are hidden at DARK and lit at FULL
 ##   V1B    the cones and the halos sort after the other transparent objects (the render priority of WindowHalos.RENDER_PRIORITY, above 0): at the default the flashlight turned the cones into cream pyramids and the halos into pale blocks
 ##   BURST1 every burst scene (scenes/vfx) keeps the scale of its particles: a billboard drops it unless the material keeps it, so each particle was the 1 m of its quad and the confetti of a find hid the screen
 ##   MOTE1  the dust motes in the beams of the lamps (scripts/effects/dust_motes.gd) keep the scale of their particles for the same reason: 2.5 to 6 cm, and not smudges of 1 m
@@ -120,7 +120,15 @@ static func _v1_nodes(r: Node) -> void:
 	var cones := props.find_child("LampCones", true, false) as MultiMeshInstance3D
 	var lamps := props.get_node("StreetlightLampsBatched") as MultiMeshInstance3D
 	var panes_ok: bool = windows != null and windows.material_override is ShaderMaterial and is_equal_approx(float((windows.material_override as ShaderMaterial).get_shader_parameter("interior")), 1.0)
-	var halos_ok: bool = halos != null and windows != null and halos.multimesh.instance_count == windows.multimesh.instance_count and halos.visible
+	var halos_ok: bool = halos != null and windows != null and halos.multimesh.instance_count == windows.multimesh.instance_count
+	if halos_ok:
+		var skyline := halos.get_parent()
+		var material := halos.material_override as ShaderMaterial
+		skyline.call("_apply_gain", 3)
+		var strength: Variant = material.get_shader_parameter("strength")
+		var lit: bool = halos.visible and strength is float and strength > 0.0
+		skyline.call("_apply_gain", 0)
+		halos_ok = lit and not halos.visible and material.get_shader_parameter("strength") == 0.0
 	var cones_ok: bool = cones != null and cones.multimesh.instance_count == lamps.multimesh.instance_count
 	var details: Node = props.find_child("LampDetails", true, false)
 	var stage_ok: bool = false
@@ -134,7 +142,7 @@ static func _v1_nodes(r: Node) -> void:
 		and (halos.material_override as ShaderMaterial).render_priority == _Halos.RENDER_PRIORITY
 	SettingsManager.set_setting("graphics_tier", tier0)
 	root.queue_free()
-	r._ok(panes_ok and halos_ok and cones_ok and stage_ok, "V1A the details of batch A stand: window shader %s, halos %s, light cones %s, the cone follows the power %s" % [panes_ok, halos_ok, cones_ok, stage_ok])
+	r._ok(panes_ok and halos_ok and cones_ok and stage_ok, "V1A the details of batch A stand: window shader %s, halos FULL/DARK %s, light cones %s, the cone follows the power %s" % [panes_ok, halos_ok, cones_ok, stage_ok])
 	r._ok(priority_ok, "V1B the cones and the halos sort after the other transparent objects (render priority %d): the flashlight turned them into cream pyramids and pale blocks at the default" % _Halos.RENDER_PRIORITY)
 
 ## WCAG contrast of two colours (the relative luminance of each from its linear channels).

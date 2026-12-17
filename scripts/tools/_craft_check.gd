@@ -96,6 +96,8 @@ func _run() -> void:
 		if not c[1]:
 			fails += 1
 	print("[craft-check] DONE fails=", fails)
+	# The ending checks trigger both first-light and cascade playback.
+	MusicManager._clear_cues()
 	# Flush the queued station and its mesh/material teardown before closing.
 	await get_tree().process_frame
 	await get_tree().process_frame
