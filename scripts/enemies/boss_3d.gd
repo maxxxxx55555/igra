@@ -27,6 +27,7 @@ var _exposure := 0.0
 var _exposed_left := 0.0
 var _exposure_cooldown := 0.0
 var _phase_rest := 0.0
+var _strike_ms := -1
 var _occluded_for := 0.0
 var _cover_scan := 0.0
 const PHASE_BREATH := 0.90
@@ -140,7 +141,7 @@ func _tick_exposure(delta: float) -> bool:
 	return true
 
 func _tick_p1(delta: float) -> void:
-	if ai_state == State.STUN:
+	if _phase_rest > 0.0 or ai_state == State.STUN:
 		return  # P2/P3 already stop here; P1 didn't, so the GDD's own
 		# documented weakness (§6.2 "стробоскоп") never punished P1 at all —
 		# the strobe stunned the model but the ranged spam kept firing anyway.
@@ -158,6 +159,7 @@ func _tick_p1(delta: float) -> void:
 		# warn() every other attack in the base class already goes through.
 		if is_instance_valid(_telegraph):
 			_telegraph.warn(_throw_energy_ball)
+			_strike_ms = _telegraph.last_cue_msec
 		var cd: float = attack_cooldown
 		if _is_in_light():
 			cd *= 1.5
@@ -165,7 +167,7 @@ func _tick_p1(delta: float) -> void:
 	_change_state(State.ATTACK)
 
 func _tick_p2(delta: float) -> void:
-	if ai_state == State.STUN:
+	if _phase_rest > 0.0 or ai_state == State.STUN:
 		return
 	if not _is_in_light():
 		visible = attack_timer > 0.25
@@ -176,6 +178,7 @@ func _tick_p2(delta: float) -> void:
 			if attack_timer <= 0.0 and global_position.distance_to(player_ref.global_position) <= attack_range:
 				attack_timer = attack_cooldown * 0.5
 				_telegraph.warn(_perform_melee)
+				_strike_ms = _telegraph.last_cue_msec
 				visible = true
 	else:
 		visible = true
@@ -186,7 +189,7 @@ func _tick_p2(delta: float) -> void:
 			_summon_minion()
 
 func _tick_p3(delta: float) -> void:
-	if ai_state == State.STUN:
+	if _phase_rest > 0.0 or ai_state == State.STUN:
 		return
 	_beam_timer += delta
 	# A falling column and a close swing never start on top of one another.
@@ -204,6 +207,7 @@ func _tick_p3(delta: float) -> void:
 		elif attack_timer <= 0.0:
 			attack_timer = attack_cooldown * 0.5  # a swing a second: the rate the old melee set for itself and this phase never read
 			_telegraph.warn(_perform_melee)
+			_strike_ms = _telegraph.last_cue_msec
 
 func _encounter_scene() -> Node:
 	if _encounter_ended or not is_inside_tree() or is_queued_for_deletion():
@@ -213,17 +217,46 @@ func _encounter_scene() -> Node:
 		return null
 	return tree.current_scene
 
+func _consume_strike(impact: Callable) -> bool:
+	# A boss has other, non-attack cues. Only the windup started for
+	# this phase may release a hit, and it may release exactly once.
+	if _strike_ms < 0 or _phase_rest > 0.0 or not is_instance_valid(_telegraph) or not is_instance_valid(_rig):
+		return false
+	var windup: Tween = _telegraph._attack_tween
+	if windup == null:
+		return false
+	if _telegraph.last_cue_msec != _strike_ms and (_telegraph.last_cue_msec >= 0 or not windup.is_running()):
+		return false
+	if not _Rig.warned(_strike_ms) and _rig.hold_strike(_telegraph, impact):
+		return false
+	_strike_ms = -1
+	return true
+
 func _throw_energy_ball() -> void:
-	var scene := _encounter_scene()
-	if scene == null or not _can_strike():
+	var scripted := _strike_ms < 0
+	if not scripted and (phase != Phase.P1 or not _consume_strike(_throw_energy_ball)):
 		return
+	var scene := _encounter_scene()
+	if scene == null or not _can_strike() or not is_instance_valid(_telegraph):
+		return
+	var charge_ms := -1
+	if scripted:
+		# A scripted volley has no preceding AI windup. Show the real orb
+		# at the muzzle with a fresh cue; it cannot move or hit while charging.
+		if has_attack_warning():
+			return
+		_telegraph.cue(_Rig.WINDUP)
+		charge_ms = _telegraph.last_cue_msec
+		if charge_ms < 0:
+			return
+		attack_timer = maxf(attack_timer, _phase_rest + 1.0)
 	# Aim from the actual launch height, not a horizontal line above the
 	# capsule. Keep this direction fixed after release so sidesteps work.
 	var origin := global_position + Vector3.UP * 1.8
 	var dir := origin.direction_to(player_ref.global_position + Vector3.UP * 0.15)
 	if dir.length_squared() < 0.001:
 		return
-	var ball := EnergyBall.new(dir, BALL_DAMAGE)
+	var ball := EnergyBall.new(dir, BALL_DAMAGE, charge_ms)
 	ball.add_to_group("boss_hazard")
 	_hazards.append(ball)
 	ball.tree_exiting.connect(_forget_hazard.bind(ball), CONNECT_ONE_SHOT)
@@ -348,6 +381,8 @@ func _spawn_falling_beam() -> void:
 	beam.tree_exited.connect(ring.queue_free)
 
 func _perform_melee() -> void:
+	if phase == Phase.P1 or not _consume_strike(_perform_melee):
+		return
 	if _encounter_scene() == null or not _can_strike():
 		return
 	if global_position.distance_to(player_ref.global_position) > attack_range + 0.5:
@@ -372,6 +407,8 @@ func _phase_break(next: Phase) -> void:
 	_reset_exposure()
 	velocity = Vector3.ZERO
 	_occluded_for = 0.0
+	if ai_state in [State.ATTACK, State.CHASE]:
+		_change_state(State.IDLE)
 	phase = next
 	_phase_rest = PHASE_BREATH
 	visible = true
@@ -448,6 +485,9 @@ func _forget_hazard(hazard: Area3D) -> void:
 	_hazards.erase(hazard)
 
 func _clear_hazards() -> void:
+	_strike_ms = -1
+	if is_instance_valid(_rig):
+		_rig.cancel_strike()
 	if is_instance_valid(_telegraph):
 		_telegraph.cancel_flash()
 	for hazard in _hazards:
@@ -462,6 +502,12 @@ func _clear_hazards() -> void:
 				hazard.queue_free()
 	for minion in _minions:
 		if is_instance_valid(minion):
+			if minion is BaseMonster:
+				minion.set_physics_process(false)
+				if is_instance_valid(minion._telegraph):
+					minion._telegraph.cancel_flash()
+				if is_instance_valid(minion._rig):
+					minion._rig.cancel_strike()
 			minion.queue_free()
 
 	_minions.clear()
@@ -487,7 +533,7 @@ class EnergyBall:
 	extends Area3D
 
 	var source: BaseMonster
-
+	var _charge_ms := -1
 	var _dir: Vector3
 	var _speed: float = 14.0
 	var _damage: float = 20.0
@@ -500,7 +546,9 @@ class EnergyBall:
 		if is_instance_valid(source):
 			_travel_ray.exclude = [source.get_rid()]
 
-	func _init(direction: Vector3, dmg: float) -> void:
+	func _init(direction: Vector3, dmg: float, charge_ms := -1) -> void:
+		_charge_ms = charge_ms
+		monitoring = charge_ms < 0
 		_dir = direction
 		_damage = dmg
 		collision_layer = 0
@@ -527,14 +575,22 @@ class EnergyBall:
 		body_entered.connect(_on_body_entered)
 
 	func _physics_process(delta: float) -> void:
+		if is_queued_for_deletion() or not is_instance_valid(source) or not source.is_inside_tree():
+			queue_free()
+			return
+		if _charge_ms >= 0:
+			if not is_instance_valid(source._telegraph) or source._telegraph.last_cue_msec != _charge_ms or not source._can_strike():
+				queue_free()
+				return
+			if float(source.get("_phase_rest")) > 0.0 or not _Rig.warned(_charge_ms):
+				return
+			_charge_ms = -1
+			monitoring = true
 		_life -= delta
 		if _life <= 0.0:
 			queue_free()
 			return
 		var next := global_position + _dir * _speed * delta
-		if not is_instance_valid(source) or not source.is_inside_tree():
-			queue_free()
-			return
 		_travel_ray.from = global_position
 		_travel_ray.to = next
 		var hit := get_world_3d().direct_space_state.intersect_ray(_travel_ray)
@@ -550,7 +606,7 @@ class EnergyBall:
 			look_at(global_position + _dir, Vector3.FORWARD if absf(_dir.normalized().y) > 0.99 else Vector3.UP)
 
 	func _on_body_entered(body: Node) -> void:
-		if body == source:
+		if _charge_ms >= 0 or body == source:
 			return
 		if not body.is_in_group("player"):
 			queue_free()
@@ -565,6 +621,7 @@ class FallingBeam:
 
 	var source: BaseMonster
 
+	var _warning_ms := Time.get_ticks_msec()
 	var _fall_y: float = 12.0
 	var _hit: bool = false
 	var _damage: float = 25.0
@@ -598,7 +655,7 @@ class FallingBeam:
 			return
 		_fall_y -= BossMonster.BEAM_FALL_SPEED * delta
 		global_position.y = maxf(0.8, _fall_y)
-		if _fall_y > 0.8:
+		if _fall_y > 0.8 or not _Rig.warned(_warning_ms):
 			return
 		_hit = true
 		if is_queued_for_deletion() or not is_instance_valid(source) or not source._can_deal_damage() or source._player_hiding:

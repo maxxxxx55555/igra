@@ -119,6 +119,10 @@ const FLINCH_PUSH_M: float = 0.06
 var _fall_t: float = -1.0
 var _fall_dir: float = 1.0
 var _alt_synced: bool = false
+var _held_cue: Node
+var _held_windup: Tween
+var _held_stamp := -1
+var _held_impact := Callable()
 
 
 static func _hash(v: Vector3) -> float:
@@ -601,25 +605,52 @@ static func warned(cue_ms: int) -> bool:
 	return cue_ms >= 0 and Time.get_ticks_msec() - cue_ms >= MIN_CUE_MS
 
 
+func _ready() -> void:
+	set_physics_process(false)
+
+
+func _exit_tree() -> void:
+	cancel_strike()
+
+
+func cancel_strike() -> void:
+	set_physics_process(false)
+	_held_cue = null
+	_held_windup = null
+	_held_stamp = -1
+	_held_impact = Callable()
+
+
 func hold_strike(cue: Node, impact: Callable) -> bool:
-	if not is_instance_valid(cue) or not is_inside_tree():
+	# A single pending impact per rig. No chained timers: fast catch-up
+	# ticks may advance the simulation but cannot advance this clock.
+	cancel_strike()
+	if not is_inside_tree() or is_queued_for_deletion() or not impact.is_valid():
 		return true
-	var stamp: int = cue.last_cue_msec
-	if stamp < 0:
+	if not is_instance_valid(cue) or not cue.is_inside_tree() or cue.is_queued_for_deletion() or cue.last_cue_msec < 0:
 		return true
-	var remaining := MIN_CUE_MS - (Time.get_ticks_msec() - stamp)
-	if remaining <= 0:
+	if warned(cue.last_cue_msec):
 		return false
-	var wait := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	wait.tween_interval(remaining * 0.001)
-	wait.tween_callback(_check_stamp.bind(cue, stamp, impact))
+	_held_cue = cue
+	_held_stamp = cue.last_cue_msec
+	_held_windup = cue._attack_tween
+	_held_impact = impact
+	set_physics_process(true)
 	return true
 
 
-func _check_stamp(cue: Node, stamp: int, impact: Callable) -> void:
-	# Interruption, a different attack or a district unload invalidates
-	# this retry. Re-enter the normal range and cover checks on impact.
-	if is_instance_valid(cue) and cue.last_cue_msec == stamp and impact.is_valid():
+func _physics_process(_delta: float) -> void:
+	if not is_instance_valid(_held_cue) or not _held_cue.is_inside_tree() or _held_cue.is_queued_for_deletion() or is_queued_for_deletion():
+		cancel_strike()
+		return
+	# Identity matters even when cancel and re-arm share a millisecond.
+	if _held_cue.last_cue_msec != _held_stamp or _held_cue._attack_tween != _held_windup or not _held_impact.is_valid():
+		cancel_strike()
+		return
+	if warned(_held_stamp):
+		var impact := _held_impact
+		cancel_strike()
+		# The attack callback repeats its own range, cover and state checks.
 		impact.call()
 
 

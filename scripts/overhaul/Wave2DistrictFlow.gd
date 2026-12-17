@@ -37,6 +37,9 @@ var _collected_parts: int:
 	get: return SecurityVault.get_guarded_int(StringName("runtime_flow_%d_collected_parts" % get_instance_id()), 0)
 	set(value): SecurityVault.set_guarded_int(StringName("runtime_flow_%d_collected_parts" % get_instance_id()), clampi(value, 0, REQUIRED_PARTS_PER_DISTRICT))
 var _consumed_tokens: Dictionary = {}
+# Per-district snapshot at the second pickup. Never use the Continue spawn or
+# the current camera to relocate pools a player already navigated by.
+var _lamp_focus: Dictionary = {}
 var _completed_districts: Dictionary = {}
 var _in_safe_zone: bool = false
 var _transition_lock: bool = false
@@ -79,9 +82,57 @@ func _part_count(idx: int) -> int:
 			count += 1
 	return count
 
+func relay_at(ordinal: int) -> String:
+	# The existing token array preserves acquisition order across save/load.
+	var prefix := "d%d_" % _district_index
+	for key: String in _consumed_tokens:
+		if key.begins_with(prefix):
+			ordinal -= 1
+			if ordinal == 0:
+				return key.trim_prefix(prefix)
+	return ""
+
+
+func _remember_focus() -> void:
+	var actor := GameManager.player as Node3D
+	if not is_instance_valid(actor) or not actor.is_inside_tree():
+		return
+	var eye := actor.get_viewport().get_camera_3d()
+	var point := actor.global_position
+	var yaw := eye.global_rotation.y if eye != null else actor.global_rotation.y
+	if not point.is_finite() or not is_finite(yaw):
+		return
+	# Integer centimetres and milliradians survive a JSON round trip exactly.
+	_lamp_focus[str(_district_index)] = [roundi(point.x * 100), roundi(point.z * 100), roundi(yaw * 1000)]
+
+
+# x, yaw in radians, z. No height is needed on the street grid.
+func restoration_focus() -> Vector3:
+	var v: Array = _lamp_focus.get(str(_district_index), [])
+	return Vector3(v[0] * 0.01, v[2] * 0.001, v[1] * 0.01) if v.size() == 3 else Vector3.INF
+
+
+func _restore_focus(raw: Variant) -> void:
+	_lamp_focus.clear()
+	if not raw is Dictionary or raw.size() > TOTAL_DISTRICTS:
+		return
+	for idx in TOTAL_DISTRICTS:
+		var v: Variant = raw.get(str(idx))
+		if not v is Array or v.size() != 3 or _part_count(idx) < 2:
+			continue
+		var values: Array[int] = []
+		for n: Variant in v:
+			if not (n is float or n is int) or not is_finite(n) or absf(n) > 8000.0 or int(n) != n:
+				break
+			values.append(int(n))
+		if values.size() == 3 and absi(values[2]) <= 3142:
+			_lamp_focus[str(idx)] = values
+
+
 func to_dict() -> Dictionary:
 	return {"district":_district_index, "parts":_collected_parts,
-		"tokens":_consumed_tokens.keys(), "completed":get_completed_districts()}
+		"tokens":_consumed_tokens.keys(), "completed":get_completed_districts(),
+		"lamp_focus":_lamp_focus.duplicate(true)}
 
 func restore(data: Dictionary) -> void:
 	_consumed_tokens.clear()
@@ -94,6 +145,7 @@ func restore(data: Dictionary) -> void:
 			var idx := prefix.substr(1).to_int()
 			if prefix == "d%d" % idx and idx >= 0 and idx < TOTAL_DISTRICTS and _part_count(idx) < REQUIRED_PARTS_PER_DISTRICT:
 				_consumed_tokens[token] = true
+	_restore_focus(data.get("lamp_focus"))
 	var completed: Variant = data.get("completed", [])
 	start_district(int(data.get("district", 0)), completed if completed is Array else [])
 
@@ -140,6 +192,8 @@ func try_collect_relay_part(unique_part_id: String) -> bool:
 		return false
 	_consumed_tokens[token_key] = Time.get_ticks_msec()
 	_collected_parts = clampi(_collected_parts + 1, 0, REQUIRED_PARTS_PER_DISTRICT)
+	if _collected_parts == 2:
+		_remember_focus()
 	relay_collected.emit()
 	relay_parts_changed.emit(_collected_parts, REQUIRED_PARTS_PER_DISTRICT)
 	if _collected_parts >= REQUIRED_PARTS_PER_DISTRICT:

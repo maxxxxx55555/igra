@@ -6,6 +6,8 @@ render_mode blend_mix, depth_draw_never, cull_back, fog_disabled;
 #include "res://assets/env/rain_film.gdshaderinc"
 
 uniform sampler2D puddle_mask : filter_linear_mipmap, repeat_enable;
+// Fail dark until the district has actually supplied power.
+uniform bool powered = false;
 uniform float wetness : hint_range(0.0, 1.0) = 0.7;
 uniform float reflection_strength : hint_range(0.0, 1.0) = 0.85;
 varying highp vec2 v_xz;
@@ -39,10 +41,12 @@ void fragment() {
 		ALBEDO += vec3(0.019, 0.023, 0.028) * pool;
 		ROUGHNESS = mix(0.48, 0.044, pool);
 		SPECULAR = mix(0.18, 0.92, pool);
-		EMISSION = water_sheen(v_xz, pool, fresnel, footprint, TIME, glint);
-		if (reflection_strength > 0.0) {
-			vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
-			EMISSION += night_reflection(ray, fresnel, footprint) * (reflection_strength * pool);
+		if (powered) {
+			EMISSION = water_sheen(v_xz, pool, fresnel, footprint, TIME, glint);
+			if (reflection_strength > 0.0) {
+				vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
+				EMISSION += night_reflection(ray, fresnel, footprint) * (reflection_strength * pool);
+			}
 		}
 	}
 	ALPHA = film_opacity(pool, soaked, fresnel) * wetness;

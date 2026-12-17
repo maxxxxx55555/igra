@@ -84,6 +84,7 @@ static func _nearest_heads(patches: MultiMeshInstance3D, lamps: MultiMeshInstanc
 func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id != _district:
 		return
+	_mat.set_shader_parameter(&"powered", stage > DistrictData.Stage.DARK)
 	if _pools != null:
 		var powered := stage >= DistrictData.Stage.STREETS
 		var sodium := 1.0 if stage >= DistrictData.Stage.FULL else 0.68

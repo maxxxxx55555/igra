@@ -51,6 +51,32 @@ func setup(player: Node3D, aim_source: Node3D = null) -> void:
 	_player = player
 	_aim = aim_source if aim_source != null else player
 
+func _enter_tree() -> void:
+	InputService.interact_requested.connect(_on_interact_requested)
+	EventBus.district_entered.connect(_on_district_entered)
+
+func _exit_tree() -> void:
+	InputService.interact_requested.disconnect(_on_interact_requested)
+	EventBus.district_entered.disconnect(_on_district_entered)
+	_clear_target()
+
+func _on_district_entered(_district: StringName) -> void:
+	_clear_target()
+	_scan_timer = 0.0
+
+func _release_target() -> void:
+	if is_instance_valid(_target) and _target.tree_exiting.is_connected(_clear_target):
+		_target.tree_exiting.disconnect(_clear_target)
+	_target = null
+	if is_instance_valid(_edge):
+		_edge.clear()
+
+func _clear_target() -> void:
+	_release_target()
+	if _last_available:
+		_last_available = false
+		EventBus.player_interact_available.emit(false)
+
 func _ready() -> void:
 	name = "Interactor"
 	if _player == null:
@@ -60,9 +86,6 @@ func _ready() -> void:
 	_edge = EdgeHighlight.new()
 	_edge.player = _player
 	add_child(_edge)
-	var isv := get_node_or_null("/root/InputService")
-	if isv != null and isv.has_signal("interact_requested"):
-		isv.interact_requested.connect(_on_interact_requested)
 
 func _process(delta: float) -> void:
 	_scan_timer -= delta
@@ -73,18 +96,24 @@ func _process(delta: float) -> void:
 
 ## Текущая цель — то, что вызовется по нажатию. null, если ничего рядом.
 func current_target() -> Node:
+	if not is_instance_valid(_target) or not _target.is_inside_tree() or _target.is_queued_for_deletion():
+		return null
 	return _target
 
 func _refresh_target(force_prompt: bool = false) -> void:
 	var found := _find_best()
 	var changed := found != _target
-	_target = found
+	if changed:
+		_release_target()
+		if is_instance_valid(found) and found.is_inside_tree() and not found.is_queued_for_deletion():
+			_target = found
+			_target.tree_exiting.connect(_clear_target)
 	_refresh_focus()
-	var available := is_instance_valid(_target)
+	var available := current_target() != null
 	if available != _last_available:
 		_last_available = available
 		EventBus.player_interact_available.emit(available)
-	if available and (changed or force_prompt):
+	if available and (changed or force_prompt) and current_target() != null:
 		EventBus.interact_prompt_changed.emit(_prompt_for(_target))
 
 func _refresh_focus() -> void:
@@ -93,7 +122,7 @@ func _refresh_focus() -> void:
 			_edge.focus(null)
 		return
 	# Do not narrow touch assist or change which action the prompt performs.
-	var aimed := _target as Node3D
+	var aimed := current_target() as Node3D
 	if not _edge.direct(aimed):
 		aimed = null
 		# Overlap pickups (including on desktop) need a rim, not a use prompt.
@@ -251,12 +280,13 @@ func _invoke(node: Node) -> void:
 		return
 	if not node.has_method("interact"):
 		return
+	var target_name := String(node.name)
 	var arg_count := _interact_arg_count(node)
 	if arg_count >= 1:
 		node.call("interact", _player)
 	else:
 		node.call("interact")
-	EventBus.interaction_done.emit(String(node.name))
+	EventBus.interaction_done.emit(target_name)
 
 func _interact_arg_count(node: Node) -> int:
 	for m in node.get_method_list():

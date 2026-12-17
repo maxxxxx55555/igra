@@ -46,8 +46,13 @@ var _before_heat := WARM_UP
 var _powered_frame := -1
 var _warm_time := WARM_UP
 var _slot := -1
+var _strike_delay := 0.0
+var _spill := Vector2.INF
+var _lane := false
 var _batches: Array[MultiMesh] = []
 var _poses: Array[Transform3D] = []
+var _pool_slot := -1
+var _pool_pose := Transform3D.IDENTITY
 var _head: ShaderMaterial
 @onready var _spot: SpotLight3D = $SpotLight
 @onready var _glow: OmniLight3D = $Glow
@@ -99,6 +104,7 @@ func _exit_tree() -> void:
 	_warm_time = WARM_UP
 	_batches.clear()
 	_poses.clear()
+	_pool_slot = -1
 	if is_instance_valid(_glow) and is_instance_valid(LightGrid):
 		LightGrid.unregister_light(_glow)
 	if EventBus.district_powered.is_connected(_on_powered):
@@ -153,9 +159,36 @@ func _bind_batches() -> void:
 			_tune_head()
 		if _slot == 0 and node.material_override is StandardMaterial3D:
 			node.material_override.billboard_keep_scale = true
+		if path == ^"StreetlightPoolsBatched":
+			_pool_slot = _batches.size()
 		_batches.append(node.multimesh)
 		_poses.append(node.multimesh.get_instance_transform(_slot))
+	if _pool_slot >= 0:
+		_pool_pose = _poses[_pool_slot]
+		_aim_pool()
 	_draw_wave(1.0 if _on else 0.0)
+
+
+# Shift only the additive pool toward the verge. Leave poles, collision
+# and light transforms anchored. No transforms to recompute during fade.
+func _aim_pool() -> void:
+	if _pool_slot < 0:
+		return
+	_poses[_pool_slot] = _pool_pose
+	if not _spill.is_finite():
+		return
+	var target := Vector3(_spill.x, global_position.y, _spill.y)
+	var offset := get_parent_node_3d().to_local(target) - _pool_pose.origin
+	offset.y = 0.0
+	offset = offset.limit_length(2.2)
+	if offset.length_squared() < 0.001:
+		return
+	var pose := _pool_pose
+	pose.origin += offset
+	pose.basis = Basis(Vector3.UP, atan2(-offset.z, offset.x)) * pose.basis
+	var reach := 1.0 + 2.0 * offset.length() / CityStreetProps.POOL_SIZE_M
+	pose.basis = pose.basis.scaled_local(Vector3(reach, 1.15, 1.0))
+	_poses[_pool_slot] = pose
 
 
 func _tune_head() -> void:
@@ -277,6 +310,10 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 	_before_stage = _on
 	_before_heat = _warm_time
 	_powered_frame = -1
+	_strike_delay = 0.0
+	_spill = Vector2.INF
+	_aim_pool()
+	_lane = false
 	_apply_stage(stage)
 
 
@@ -286,6 +323,19 @@ func _apply_stage(stage: int) -> void:
 
 func is_powered() -> bool:
 	return _on
+
+
+func set_restoration_route(stage: int, powered: bool, delay: float, spill: Vector2, lane: bool) -> void:
+	_strike_delay = clampf(delay, 0.05, 0.55) if stage == 1 else 0.0
+	var extended := lane and stage == 1
+	if _lane != extended or _spill != spill:
+		_lane = extended
+		_spill = spill
+		_aim_pool()
+		if powered and _on and _stage == stage:
+			_set_power(stage, true)
+			return
+	set_restoration_preview(stage, powered)
 
 
 func set_restoration_preview(stage: int, powered: bool) -> void:
@@ -318,7 +368,7 @@ func _ignite() -> void:
 	var actor := GameManager.player as Node3D
 	var distance := global_position.distance_to(actor.global_position) if is_instance_valid(actor) else 0.0
 	var delay := 0.05 + distance * 0.009 + float(maxi(_slot, 0) % 4) * 0.012
-	_warm_time = -minf(0.55, delay)
+	_warm_time = -_strike_delay if _strike_delay > 0.0 else -minf(0.55, delay)
 	_set_output(0.0)
 
 
@@ -340,7 +390,8 @@ func _set_power(stage: int, powered: bool) -> void:
 	if _on:
 		_spot.spot_attenuation = [1.45, 1.45, 1.15, 0.90][_stage]
 		_spot.spot_angle = [46.0, 46.0, 52.0, 56.0][_stage]
-		_glow.omni_range = [7.5, 7.5, 10.0, 12.0][_stage]
+		# Adjacent lit refuge cells overlap along the two longer detours.
+		_glow.omni_range = 11.5 if _lane else [7.5, 7.5, 10.0, 12.0][_stage]
 		_glow.light_energy = [1.2, 1.2, 2.0, 2.8][_stage] * _light_energy_mult
 		LightGrid.register_light(_glow)
 	else:

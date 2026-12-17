@@ -27,7 +27,21 @@ const DREAD_DIP_SEC := 0.65
 const OPENING_BEAT_SEC := 12.0
 const APPROACH_M := 18.0
 const CLOSE_PATROL_M := 12.0
-const BRANCH_SNAP := 3
+# Existing district foley, trimmed to a single transient. The substation
+# shares Industrial's vent, not a second copy of the park's branch.
+const RELAY_DETAILS := {
+	&"suburbs": ["suburbs_porch_creak", Vector2(17.21, 1.80)],
+	&"residential": ["residential_window_rattle", Vector2(8.93, 0.84)],
+	&"park": ["park_branch_snap", Vector2(18.90, 0.72)],
+	&"school": ["school_locker_slam", Vector2(5.89, 0.94)],
+	&"hospital": ["hospital_gurney_wheels", Vector2(14.93, 1.10)],
+	&"gas_station": ["gas_station_gravel_crunch", Vector2(13.99, 0.54)],
+	&"police": ["police_radio_static", Vector2(19.90, 0.78)],
+	&"warehouses": ["warehouses_chain_rattle", Vector2(23.90, 0.95)],
+	&"industrial": ["industrial_steam_vent", Vector2(21.0, 1.08)],
+	&"substation": ["industrial_vent_rattle", Vector2(18.15, 1.00)],
+	&"power_station": ["power_station_cooling_fan", Vector2(16.53, 1.10)],
+}
 const PORCH_CREAK := 1
 const WARNING_VOICES := &"monster_warning_voices"
 const RELAY_RETRY_SEC := 4.0
@@ -36,6 +50,12 @@ const PASS_MIN_M := 8.0
 const PASS_MAX_M := 14.0
 var _relay_seen := false
 var _relay_left := 0.0
+var _relay_point := Vector3.INF
+var _relay_loud := false
+var _responder: BaseMonster
+var _patrol_goal := Vector3.INF
+var _lane_origin := Vector3.INF
+var _lane_time := 0.0
 var _passing: BaseMonster
 var _closest_pass := INF
 var _release_left := 0.0
@@ -155,9 +175,49 @@ func _on_relay_collected() -> void:
 		return
 	if not GameManager.is_playing() or PowerGrid.get_stage(DistrictManager.current_district) != DistrictData.Stage.DARK:
 		return
+	var actor := GameManager.player as CharacterBody3D
+	if not is_instance_valid(actor) or not actor.is_inside_tree():
+		return
+	# Sample before the pickup leaves the tree. Noise never tracks a retreat.
+	_relay_point = actor.global_position
+	for node in get_tree().get_nodes_in_group(&"interactable"):
+		if node is Wave2Interactable and node.kind == &"relay" and node.district_index == _district_index and Wave2Flow.has_relay_part(node.part_id):
+			_relay_point = node.global_position
+			break
+	var quiet: bool = (actor.has_method("is_sneaking") and actor.is_sneaking()) or InputService.is_stealth_toggled()
+	_relay_loud = not quiet or actor.get("_last_motion_radius") == 8.0
 	_relay_seen = true
 	_relay_left = RELAY_RETRY_SEC
 	_dread_scan = 0.0
+
+
+func _investigate_relay(mob: BaseMonster) -> void:
+	_responder = mob
+	_patrol_goal = mob._nav_agent.target_position if is_instance_valid(mob._nav_agent) else Vector3.INF
+	_lane_origin = mob._lane_return
+	_lane_time = mob._patrol_left
+	mob._enter_investigate_at(_relay_point)
+	mob.velocity.x = 0.0
+	mob.velocity.z = 0.0
+	mob._stagger_left = maxf(mob._stagger_left, 0.32)
+	mob._impact_hold = 1.65
+	mob._investigate_timer = minf(mob._investigate_timer, 3.6)
+
+
+func _resume_patrol() -> void:
+	var mob := _responder
+	if not is_instance_valid(mob) or not mob.is_inside_tree() or mob.is_queued_for_deletion() or mob._search_center != _relay_point:
+		_responder = null
+		return
+	# Only restore the old lane on natural expiry. A fresh noise, sighting,
+	# stun or combat transition takes precedence over the opening beat.
+	if mob.ai_state == BaseMonster.State.INVESTIGATE:
+		return
+	_responder = null
+	if mob.ai_state == BaseMonster.State.PATROL and _patrol_goal.is_finite():
+		mob._lane_return = _lane_origin
+		mob._patrol_left = _lane_time
+		mob._set_nav_target(_patrol_goal)
 
 
 # Reserve D1's first cue for a closing patrol. An unrelated patrol outside
@@ -166,6 +226,8 @@ func _physics_process(delta: float) -> void:
 	if not GameManager.is_playing() or get_tree().paused or AudioManager.is_suspended():
 		_stop_dread()
 		return
+	if _responder != null:
+		_resume_patrol()
 	_dread_cooldown = maxf(0.0, _dread_cooldown - delta)
 	_relay_left = maxf(0.0, _relay_left - delta)
 	_release_left = maxf(0.0, _release_left - delta)
@@ -207,8 +269,14 @@ func _physics_process(delta: float) -> void:
 		return
 	if _relay_left > 0.0:
 		var patrol := _nearest_patrol(actor, CLOSE_PATROL_M, RELAY_RANGE_M)
-		if patrol != null and _play_opening(patrol.global_position, true):
+		if patrol != null:
 			_relay_left = 0.0
+			# A real, unobstructed beam can betray a quiet pull. Hearing
+			# is a gameplay event, independent of the audio voice budget.
+			if _relay_loud or (actor.get("flashlight_enabled") == true and patrol._seen_in_beam):
+				_investigate_relay(patrol)
+			if not _play_opening(patrol.global_position, true):
+				return
 			_first_threat_done = true
 			# Leave the Combat bus untouched, including for off-camera attacks.
 			var ducker := AudioManager.get_node_or_null("Ducker")
@@ -249,7 +317,7 @@ func _nearest_patrol(actor: CharacterBody3D, minimum: float, maximum: float) -> 
 	var best := maximum * maximum
 	for candidate in get_tree().get_nodes_in_group(&"monsters"):
 		var mob := candidate as BaseMonster
-		if not _is_patrolling(mob):
+		if not _is_patrolling(mob) or not mob.can_process() or mob._notice_left > 0.0 or mob._player_hiding:
 			continue
 		var offset := mob.global_position - actor.global_position
 		var d2 := offset.length_squared()
@@ -349,16 +417,27 @@ func _warning_active() -> bool:
 	return false
 
 
-# Use two isolated environmental details from the existing DARK bank:
-# a branch at the real patrol and, only in empty space, a quiet porch creak.
+# Anchor local foley at a real patrol; the softer idle creak stays in D1.
 # A fresh emitter owns each fade; a cancelled fade cannot stop a later cue.
 func _play_opening(at: Vector3, threat: bool) -> bool:
 	_stop_dread() # A true approach can take the slot occupied by the idle creak.
 	if not AudioManager.has_voice_room() or not at.is_finite():
 		return false
+	var stream: AudioStream = AtmosphereAudioRig.DREAD_CUES[PORCH_CREAK]
+	var slice: Vector2 = AtmosphereAudioRig.DREAD_SLICES[PORCH_CREAK]
+	if threat:
+		var detail: Array = RELAY_DETAILS.get(StringName(DistrictManager.current_district), [])
+		if detail.is_empty():
+			return false
+		var path := AudioManager.DETAIL_DIR + String(detail[0]) + ".ogg"
+		if not ResourceLoader.exists(path):
+			return false
+		stream = load(path) as AudioStream
+		slice = detail[1]
+		if stream == null:
+			return false
 	var voice := AudioStreamPlayer3D.new()
-	var pick := BRANCH_SNAP if threat else PORCH_CREAK
-	voice.stream = AtmosphereAudioRig.DREAD_CUES[pick]
+	voice.stream = stream
 	voice.bus = &"Environment"
 	voice.unit_size = 16.0 if threat else 6.0
 	voice.max_distance = 48.0 if threat else 36.0
@@ -366,7 +445,7 @@ func _play_opening(at: Vector3, threat: bool) -> bool:
 	voice.max_db = voice.volume_db
 	add_child(voice)
 	voice.global_position = at
-	AudioManager.play_foley_slice(voice, AtmosphereAudioRig.DREAD_SLICES[pick])
+	AudioManager.play_foley_slice(voice, slice)
 	return _watch_dread(voice)
 
 
@@ -429,6 +508,9 @@ func reset_district_state() -> void:
 	_dread_cooldown = 6.0
 	_relay_seen = false
 	_relay_left = 0.0
+	_responder = null
+	_relay_point = Vector3.INF
+	_relay_loud = false
 	_release_left = 0.0
 	_closest_pass = INF
 	_opening_elapsed = 0.0

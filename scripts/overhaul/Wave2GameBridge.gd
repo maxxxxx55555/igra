@@ -71,6 +71,22 @@ const FUSE_SITES := {
 	&"power_station": Vector3(-4, 0.0, 21.38),
 }
 
+# Follow actual west-ward entrances (x=-17, z=±24), not the district's
+# narrative name. The short north-south axis stays outside the safe loop.
+const WARD_BYPASS := [Vector2(-11, -32), Vector2(-35, -32), Vector2(-35, 32), Vector2(-11, 32)]
+const WARD_CUT := Rect2(-24, -18, 24, 36)
+# The yard carries the portable workbench blueprint, not a fixed station.
+# The spine between the stacked crates runs past the battery into cover
+# and south to the fusebox, with a spur to the eastern hiding spots.
+const YARD_LANE := [
+	Vector2(-0.62, -23.38), Vector2(0, -13), Vector2(-16, -13),
+	Vector2(-16, 12), Vector2(11, 12), Vector2(11, 4),
+]
+
+var _stage_pending := false
+var _last_focus := Vector3.INF
+var _wing_tween: Tween
+var _wing_originals := {}
 var _index: int = 0
 var _district_id: StringName = &""
 var _root: Node3D = null
@@ -109,6 +125,9 @@ func _ready() -> void:
 	call_deferred("_wire")
 
 func _exit_tree() -> void:
+	_end_wing_signal()
+	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_wing_comfort):
+		EventBus.settings_changed.disconnect(_wing_comfort)
 	if is_instance_valid(GameplayDirector) and GameplayDirector.safe_zone_step == _tick_safe_zone:
 		GameplayDirector.safe_zone_step = Callable()
 	if is_instance_valid(EventBus) and EventBus.enemy_spawned.is_connected(_on_enemy_spawned):
@@ -143,6 +162,8 @@ func _wire() -> void:
 			flow.game_victory_reached.connect(_on_victory)
 		if not flow.safe_zone_toggled.is_connected(_on_safe_zone):
 			flow.safe_zone_toggled.connect(_on_safe_zone)
+	if not EventBus.settings_changed.is_connected(_wing_comfort):
+		EventBus.settings_changed.connect(_wing_comfort)
 	if not EventBus.enemy_spawned.is_connected(_on_enemy_spawned):
 		EventBus.enemy_spawned.connect(_on_enemy_spawned)
 	if not EventBus.district_entered.is_connected(_on_district_entered):
@@ -176,6 +197,8 @@ func _on_district_entered(district_id: StringName) -> void:
 	var district := get_parent().get_node_or_null("WorldRuntime/district_" + String(district_id)) as Node3D
 	if district == null or district == _root:
 		return
+	_end_wing_signal()
+	_stage_pending = false
 	_root = district
 	_enemy_speed = -1.0
 	_enemy_refresh.clear()
@@ -473,6 +496,83 @@ func _on_relay_collected() -> void:
 		return
 	var stage := mini(Wave2Flow.parts_collected() / 2, DistrictData.Stage.STREETS)
 	_advance_grid(stage)
+	if _district_id == &"school":
+		_signal_school_wing(Wave2Flow.parts_collected())
+
+
+func _signal_school_wing(count: int) -> void:
+	if PowerGrid.get_stage(_district_id) not in [DistrictData.Stage.PARTIAL, DistrictData.Stage.STREETS]:
+		return
+	if SettingsManager.get_setting("reduce_flash", false) or SettingsManager.get_setting("reduce_ui_motion", false):
+		return
+	var rooms: Array = _root.get_meta(&"district_rooms", [])
+	# A classroom found first has no power yet. Read its spent token on
+	# the PARTIAL edge, including after Continue; never animate load itself.
+	var start := 1 if count == 2 else count
+	var sources: Array[int] = []
+	for ordinal in range(start, count + 1):
+		var part := Wave2Flow.relay_at(ordinal)
+		for source in rooms.size():
+			if part != "d%d_relay_%02d" % [_index, source + 2]:
+				continue
+			sources.append(source)
+	if sources.is_empty():
+		return
+	var target := rooms.size() - 1  # Exit wing faces the fusebox road.
+	for hop in range(1, rooms.size()):
+		var wing := (sources[-1] + hop) % rooms.size()
+		if not Wave2Flow.has_relay_part("d%d_relay_%02d" % [_index, wing + 2]):
+			target = wing
+			break
+	# Warm the existing desk/porches, then answer in the next wing's
+	# glass. Never modify the builder's shared material cache.
+	_end_wing_signal()
+	_wing_tween = _root.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+	for source in sources:
+		_pulse_room(rooms[source].root, false)
+	_pulse_room(rooms[target].root, true)
+	_wing_tween.tween_callback(_end_wing_signal)
+
+
+func _pulse_room(room: Node3D, window: bool) -> void:
+	# batch_visuals strips mesh names. The glass is the only flat, upright
+	# StandardMaterial3D batch; the other contains the desk and porch bulbs.
+	for node in room.get_children():
+		if not node is MeshInstance3D or node.is_queued_for_deletion():
+			continue
+		var material := node.material_override as StandardMaterial3D
+		if material == null:
+			continue
+		var bounds: Vector3 = node.get_aabb().size
+		if (bounds.z < 0.1 and bounds.y > 0.8) != window:
+			continue
+		var pulse := material.duplicate() as StandardMaterial3D
+		_wing_originals[node] = [material, node.visibility_range_end]
+		node.material_override = pulse
+		node.visibility_range_end = 48.0
+		pulse.emission_enabled = true
+		pulse.emission = COL_AMBER
+		pulse.emission_energy_multiplier = 0.0
+		_wing_tween.tween_property(pulse, ^"emission_energy_multiplier", 0.54 if window else 0.34, 0.48)
+		_wing_tween.tween_interval(1.7 if window else 0.12)
+		_wing_tween.tween_property(pulse, ^"emission_energy_multiplier", 0.0, 1.1 if window else 0.42)
+		return
+
+
+func _wing_comfort(key: String, value: Variant) -> void:
+	if key in ["reduce_flash", "reduce_ui_motion"] and bool(value):
+		_end_wing_signal()
+
+
+func _end_wing_signal() -> void:
+	if _wing_tween != null and _wing_tween.is_valid():
+		_wing_tween.kill()
+	_wing_tween = null
+	for pane: Variant in _wing_originals:
+		if is_instance_valid(pane):
+			pane.material_override = _wing_originals[pane][0]
+			pane.visibility_range_end = _wing_originals[pane][1]
+	_wing_originals.clear()
 
 func _advance_grid(target: int) -> void:
 	# Old saves can have parts but no matching grid. Catch up only on a
@@ -483,23 +583,52 @@ func _advance_grid(target: int) -> void:
 		if not PowerGrid.advance_district(_district_id, step):
 			break
 
-func _on_parts_changed(have: int, _need: int) -> void:
+func _on_parts_changed(_have: int, _need: int) -> void:
 	if not is_instance_valid(_root):
 		return
-	var stage := maxi(PowerGrid.get_stage(_district_id), mini(have / 2, 2))
+	if not _lamps.is_empty() and _last_focus == Wave2Flow.restoration_focus():
+		return
 	_lamps.clear()
 	_lamp_base_energy.clear()
 	for lamp in get_tree().get_nodes_in_group("streetlights"):
 		if _root.is_ancestor_of(lamp):
 			_lamps.append(lamp)
-	ShadowAndRestorationRig.apply_restoration_stage(stage, _lamps, null)
-	var props := _root.get_node_or_null("Props")
-	if props != null:
-		props.call("_apply_lamp_stage", stage)
+	_apply_lamp_route()
 	_settle_stage_lights()
 	_on_streetlights(_district_id)
 
+
+func _apply_lamp_route() -> void:
+	_stage_pending = false
+	if _lamps.is_empty() or not is_instance_valid(_root):
+		return
+	var stage := PowerGrid.get_stage(_district_id)
+	_last_focus = Wave2Flow.restoration_focus()
+	var focus := _last_focus
+	var ahead := Vector3.ZERO
+	if focus.is_finite():
+		ahead = Vector3.FORWARD.rotated(Vector3.UP, focus.y)
+		focus.y = 0.0
+	else:
+		# Older checkpoints have no orientation. Use a fixed approach
+		# landmark rather than lighting a new route at every load.
+		var anchor: Vector2 = STREET_FORKS[_district_id][1]
+		focus = _root.to_global(Vector3(anchor.x, 0.0, anchor.y))
+	var lane := PackedVector2Array()
+	var shade := Rect2()
+	if _district_id == &"hospital":
+		lane = PackedVector2Array(WARD_BYPASS)
+		shade = WARD_CUT
+	elif _district_id == &"warehouses":
+		lane = PackedVector2Array(YARD_LANE)
+	ShadowAndRestorationRig.apply_restoration_stage(stage, _lamps, null, focus, ahead, lane, shade)
+
+
 func _settle_stage_lights() -> void:
+	# All lamp stage listeners have now run. Rank once before district_powered
+	# starts the actual strikes, and also on silent PowerGrid.from_dict.
+	if _stage_pending:
+		_apply_lamp_route()
 	# Both a switch and a restored checkpoint can wake every lamp in a
 	# single signal dispatch. Settle the pending ranking before the map
 	# or a crossing listener samples it; the deferred flush then no-ops.
@@ -561,6 +690,8 @@ func _on_victory() -> void:
 
 func _on_light_stage(id: StringName, stage: int) -> void:
 	if id == _district_id:
+		_stage_pending = true
+		_end_wing_signal()
 		_lamp_base_energy.clear()
 		if stage == DistrictData.Stage.FULL:
 			Wave2Flow.sync_restored_grid()

@@ -125,7 +125,9 @@ func _on_quest(id: String) -> void:
 	_add_photo("quest_" + id)
 
 func _on_entered(id: StringName) -> void:
-	_add_photo("district_%s_entered" % id)
+	# Keep the album, signal and milestones. Only silence the automatic first toast.
+	var arrival := id == &"suburbs" and distance < 0.5 and items_picked == 0
+	_add_photo("district_%s_entered" % id, not arrival)
 
 func _on_item_picked_up(item_id: StringName, _amount: int = 1) -> void:
 	items_picked += 1
@@ -146,13 +148,14 @@ func _on_stage_photo(id: StringName, stage: int) -> void:
 ## One photo per id: stored in the save (SaveSystem.get_photos), its thumbnail beside it as a 128x72 snapshot of
 ## the view. A photo that counts towards a milestone unlocks the achievement (Photographer 50, Seeker 100,
 ## Collector 200).
-func _add_photo(id: String) -> void:
+func _add_photo(id: String, notify: bool = true) -> void:
 	if not SaveSystem.add_photo(id):
 		return
 	_snap_thumbnail(id)
 	var total: int = SaveSystem.get_photo_count()
 	EventBus.photo_added.emit(total)
-	EventBus.inventory_notice.emit(LocalizationManager.tf("PHOTO_ADDED", [total]))
+	if notify:
+		EventBus.inventory_notice.emit(LocalizationManager.tf("PHOTO_ADDED", [total]))
 	if PHOTO_MILESTONES.has(total):
 		AchievementManager.unlock(String(PHOTO_MILESTONES[total]))
 

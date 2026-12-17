@@ -19,26 +19,49 @@ var _focus: Node3D
 var _lit: Array[MeshInstance3D] = []
 
 
+func _enter_tree() -> void:
+	EventBus.district_entered.connect(_on_district_entered)
+
+
+func _on_district_entered(_district: StringName) -> void:
+	clear()
+
+
 func _ready() -> void:
 	set_process(false)
 
 
 func focus(target: Node3D) -> void:
-	if is_instance_valid(target) and target == _focus and not _lit.is_empty():
+	if not is_instance_valid(target) or not target.is_inside_tree() or target.is_queued_for_deletion():
+		clear()
 		return
-	_focus = target
+	if target != _focus:
+		clear()
+		_focus = target
+		_focus.tree_exiting.connect(clear)
+	elif not _lit.is_empty():
+		return
 	refresh()
 	set_process(not _lit.is_empty())
 
 
 func _process(_delta: float) -> void:
 	# Drop a rim immediately on turning away, even between interaction scans.
-	if not direct(_focus):
-		focus(null)
+	if _focus == null:
+		# FlashlightReveal also scans the beam without a reticle target.
+		refresh()
+	elif not _has_focus() or not direct(_focus):
+		clear()
+
+
+func _has_focus() -> bool:
+	return is_instance_valid(_focus) and _focus.is_inside_tree() and not _focus.is_queued_for_deletion()
 
 
 func direct(target: Node3D) -> bool:
-	if not is_instance_valid(player) or not is_instance_valid(target) or not target.is_visible_in_tree() or target.is_queued_for_deletion():
+	if not is_inside_tree() or not is_instance_valid(player) or not player.is_inside_tree():
+		return false
+	if not is_instance_valid(target) or not target.is_inside_tree() or not target.is_visible_in_tree() or target.is_queued_for_deletion():
 		return false
 	if player.global_position.distance_squared_to(target.global_position) > 4.0 * 4.0:
 		return false
@@ -64,7 +87,7 @@ func direct(target: Node3D) -> bool:
 
 func wanted() -> Array[MeshInstance3D]:
 	var out: Array[MeshInstance3D] = []
-	if not direct(_focus):
+	if not _has_focus() or not direct(_focus):
 		return out
 	for child: Node in _focus.find_children("*", "MeshInstance3D", true, false):
 		var mesh := child as MeshInstance3D
@@ -74,8 +97,11 @@ func wanted() -> Array[MeshInstance3D]:
 
 
 func refresh() -> void:
+	if not is_inside_tree() or (_focus != null and not _has_focus()):
+		clear()
+		return
 	var now := wanted()
-	for mesh: MeshInstance3D in _lit:
+	for mesh in _lit:
 		if is_instance_valid(mesh) and mesh.material_overlay == _rim and not now.has(mesh):
 			mesh.material_overlay = null
 	for mesh: MeshInstance3D in now:
@@ -84,7 +110,16 @@ func refresh() -> void:
 
 
 func _exit_tree() -> void:
-	for mesh: MeshInstance3D in _lit:
+	EventBus.district_entered.disconnect(_on_district_entered)
+	clear()
+
+
+func clear() -> void:
+	set_process(false)
+	if is_instance_valid(_focus) and _focus.tree_exiting.is_connected(clear):
+		_focus.tree_exiting.disconnect(clear)
+	_focus = null
+	for mesh in _lit:
 		if is_instance_valid(mesh) and mesh.material_overlay == _rim:
 			mesh.material_overlay = null
 	_lit.clear()

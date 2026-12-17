@@ -56,9 +56,11 @@ const DEFAULT_SPAWN_OFFSETS: Array[Vector3] = [
 # pair of walkable (x, z) intersections. Keep the whole leg outside the
 # spawn buffer; Park's eastern avenue is obstructed, so use the cross street.
 const LANE_ROAD_TOP := 0.06 # StreetBuilder: 0.10 m slab centred at Y = 0.01.
+# Residential's northern crawler starts within earshot of the relay
+# rather than at the far corner, still 18.5 m from spawn at closest.
 const OPENING_LANES := {
 	&"suburbs": [Vector4(-26.5, 8, -26.5, -4), Vector4(24, 8, 24, -20), Vector4(16, -26.5, -22, -26.5)],
-	&"residential": [Vector4(-26.5, 5, -26.5, 21), Vector4(24, 18, 24, -19), Vector4(-26, -26.5, 15, -26.5)],
+	&"residential": [Vector4(-26.5, 5, -26.5, 21), Vector4(24, 18, 24, -19), Vector4(-16, -26.5, 15, -26.5)],
 	&"park": [Vector4(-26.5, 10, -26.5, -4), Vector4(13, -8, 20, -8), Vector4(20, -26.5, -24, -26.5)],
 }
 
