@@ -8,6 +8,7 @@ const TOUCH_AAA_DIR: String = "res://assets/textures/ui_craft/touch_aaa"
 const SAFE_MARGIN_X: float = 24.0
 const SAFE_MARGIN_Y: float = 20.0
 const MIN_GAP_PX: float = 12.0
+const DOCK_HALF_WIDTH := 192.0
 
 const COL_BG := Color("#10151c")
 const COL_BG_DEEP := Color("#070a0f")
@@ -94,6 +95,9 @@ static func _style_touch_button(btn: Control, node_name: String, tier: String) -
 	if not (btn is BaseButton):
 		return
 	var b: BaseButton = btn as BaseButton
+	# Keep simultaneous thumbs from taking focus away from each other.
+	b.focus_mode = Control.FOCUS_ACCESSIBILITY
+	InputService.guard_button(b, true)
 	var is_primary: bool = (tier == "primary" or tier == "interact")
 	var pad_px: float = 10.0 if is_primary else 8.0
 
@@ -220,13 +224,18 @@ static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Ve
 
 	# Reserve the six-slot dock and joystick first. Bound the pitch once:
 	# independently clamping centres to the safe edge can stack two circles.
-	var edge := joystick_end + 16.0 if left else SAFE_MARGIN_X
-	var span := viewport_size.x * 0.5 - 174.0 - edge - MIN_GAP_PX
-	var limit := floorf(minf(span / 3.0, (viewport_size.y - 280.0) / 3.0))
+	var edge := maxf(SAFE_MARGIN_X, joystick_end + 16.0) if left else SAFE_MARGIN_X
+	var span := viewport_size.x * 0.5 - DOCK_HALF_WIDTH - edge - MIN_GAP_PX
 	var scale := clampf(minf(viewport_size.y / 720.0, viewport_size.x / 1280.0), 0.78, 1.25)
 	var minimum := maxf(56.0, UiScale.min_touch())
-	var floor_pitch := maxf(72.0, minimum) + MIN_GAP_PX
-	var pitch := clampf(roundf(84.0 * scale * button_scale), floor_pitch, maxf(floor_pitch, limit))
+	# Reflow the eight live slots if safe insets and the density floor
+	# leave too little width for three columns beside the joystick.
+	var floor_pitch := minimum + MIN_GAP_PX
+	var columns := 2 if span < 3.0 * floor_pitch else 3
+	var rows := 4.0 if columns == 2 else 3.0
+	var limit := floorf(minf(span / columns, (viewport_size.y - 280.0) / rows))
+	var wanted := maxf(84.0, roundf(84.0 * scale * button_scale))
+	var pitch := clampf(wanted, floor_pitch, maxf(floor_pitch, limit))
 	var dir := 1.0 if left else -1.0
 	var start := edge if left else viewport_size.x - edge
 	var placed_rects: Array[Rect2] = []
@@ -237,8 +246,8 @@ static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Ve
 	]
 	for i: int in slots.size():
 		var node_name: String = slots[i]
-		var col := i % 3
-		var row := floorf(i / 3.0)
+		var col := i % columns
+		var row := floorf(float(i) / columns)
 		var center := Vector2(start + dir * pitch * (col + 0.5), viewport_size.y - SAFE_MARGIN_Y - pitch * (row + 0.5))
 		# Lift the inner slot of each row to follow the thumb sweep.
 		center.y -= 6.0 * col

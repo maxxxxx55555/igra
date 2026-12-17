@@ -10,6 +10,7 @@ const Logic := preload("res://scripts/crafting/workbench_logic.gd")
 const _CRAFT_SFX := preload("res://assets/audio/sfx/interact/workbench_craft_success.ogg")
 const _FAIL_SFX := preload("res://assets/audio/sfx/interact/workbench_craft_fail.ogg")
 const RECIPES: Array[Dictionary] = Logic.RECIPES
+const RECIPE_HEIGHT := 59.0  # Eight rows and seven 6 px gaps in the 516 px rail.
 
 ## P2 (FINAL INTEGRATION wave): craft material icons -> ingredient chips
 ## only, result icons stay V1 per the brief. icons_v2/craft/ (delivered
@@ -37,6 +38,9 @@ var _active_tab: int = 0
 var _selected_recipe: int = -1
 var _craft_qty: int = 1
 var _recipe_btns: Array[Button] = []
+var _recipe_names: Array[Label] = []
+var _recipe_status: Array[Label] = []
+var _batch_limits: Array[int] = []
 var _tabs: Array[Button] = []
 var _ingredients: VBoxContainer
 var _detail_title: Label
@@ -134,6 +138,7 @@ func _reset_view() -> void:
 	_reset_selection()
 	if is_visible_in_tree() and not has_meta(&"fade_out"):
 		_switch_tab(0)
+		(_craft_panel.get_node("RecipeScroll") as ScrollContainer).scroll_vertical = 0
 		_recipe_btns[_selected_recipe].grab_focus()
 
 # UIManager can cancel a fading close without changing visible at all.
@@ -181,6 +186,7 @@ func _button(parent: Node, key: String, action: Callable) -> Button:
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.custom_minimum_size = Vector2(64, 48)
 	button.focus_mode = Control.FOCUS_ALL
+	InputService.guard_button(button)
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
@@ -248,14 +254,18 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 		labels.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		labels.offset_left = 18.0
 		labels.offset_right = -20.0
-		_label(labels, RECIPES[i]["name_key"]).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		row.custom_minimum_size.y = 56
+		var caption := _label(labels, RECIPES[i]["name_key"])
+		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_recipe_names.append(caption)
+		row.custom_minimum_size.y = RECIPE_HEIGHT
 		var status := CraftThemeBridge.status_pill(68.0)
 		status.name = "Status"
 		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		labels.minimum_size_changed.connect(_fit_recipe.bind(row, labels))
 		labels.add_child(status)
+		_recipe_status.append(status)
+		_batch_limits.append(0)
 		_recipe_btns.append(row)
 	var details := _details(_craft_panel)
 	_detail_title = _label(details, "")
@@ -300,7 +310,7 @@ func _clear_rows(parent: Node) -> void:
 func _update_detail() -> void:
 	_clear_rows(_ingredients)
 	var recipe := RECIPES[_selected_recipe]
-	var limit := _quantity_limit(recipe)
+	var limit := maxi(1, _batch_limits[_selected_recipe])
 	_craft_qty = clampi(_craft_qty, 1, limit)
 	_less.disabled = _craft_qty <= 1
 	_more.disabled = _craft_qty >= limit
@@ -332,23 +342,18 @@ func _update_detail() -> void:
 	_qty_label.text = str(_craft_qty)
 
 
-func _quantity_limit(recipe: Dictionary) -> int:
-	if recipe.has("flag"):
-		return 1
-	var limit := Logic.MAX_QTY
-	for part in recipe["components"]:
-		var have := InventoryManager.count_of(StringName(part[0]))
-		limit = mini(limit, floori(float(have) / float(part[1])))
-	return maxi(1, limit)
-
 func _change_qty(delta: int) -> void:
-	if _selected_recipe < 0 or not is_visible_in_tree():
+	if delta == 0 or _selected_recipe < 0 or _active_tab != 0 or not is_visible_in_tree() or has_meta(&"fade_out"):
 		return
-	_craft_qty += clampi(delta, -Logic.MAX_QTY, Logic.MAX_QTY)
+	var limit := maxi(1, _batch_limits[_selected_recipe])
+	var next := clampi(_craft_qty + clampi(delta, -Logic.MAX_QTY, Logic.MAX_QTY), 1, limit)
+	# Spending a complete stack can make the next feasible batch several taps away.
+	while next > 1 and next < limit and not _can_craft_qty(_selected_recipe, next):
+		next += signi(delta)
+	if next == _craft_qty:
+		return
+	_craft_qty = next
 	_update_detail()
-
-func _can_craft_recipe(idx: int) -> bool:
-	return idx >= 0 and idx < RECIPES.size() and Logic.can_craft(RECIPES[idx])
 
 func _can_craft_qty(idx: int, qty: int) -> bool:
 	return idx >= 0 and idx < RECIPES.size() and Logic.can_craft(RECIPES[idx], qty)
@@ -361,6 +366,7 @@ func _do_craft() -> void:
 	var r := RECIPES[_selected_recipe]
 	if not Logic.craft(r, qty):
 		AudioManager.play_sfx(_FAIL_SFX, -8.0, &"UI")
+		_on_inventory_changed()
 		return
 	AudioManager.play_sfx(_CRAFT_SFX, -6.0, &"UI")
 	# q_craft_items only advanced via crafting_manager.gd, which is never
@@ -373,7 +379,7 @@ func _do_craft() -> void:
 		EventBus.inventory_notice.emit(tr("CRAFT_CREATED") + ": " + tr(r["name_key"]) + " x" + str(qty))
 
 func _fit_recipe(row: Button, labels: HBoxContainer) -> void:
-	row.custom_minimum_size.y = maxf(56.0, labels.get_combined_minimum_size().y + 8.0)
+	row.custom_minimum_size.y = maxf(RECIPE_HEIGHT, labels.get_combined_minimum_size().y + 8.0)
 
 # Only move controls. Bindings, quantity and selection keep the immutable
 # recipe table index even during the synchronous exchange notification.
@@ -385,8 +391,11 @@ func _refresh_list() -> int:
 	for i in _recipe_btns.size():
 		var row := _recipe_btns[i]
 		var recipe := RECIPES[i]
-		var status := row.find_child("Status", true, false) as Label
+		var status := _recipe_status[i]
 		row.disabled = not Logic.is_available(recipe)
+		# Recompute once per inventory update. The commit always checks the live pack.
+		_batch_limits[i] = Logic.max_craftable(recipe)
+		_recipe_names[i].add_theme_color_override("font_color", KIT.TEXT_DIM if row.disabled else KIT.TEXT)
 		status.self_modulate = ThemeProvider.COLOR_TEXT_DIM
 		if row.disabled:
 			status.text = LocalizationManager.t("LOCKED")
@@ -395,9 +404,12 @@ func _refresh_list() -> int:
 			status.text = LocalizationManager.t("QUEST_STATUS_DONE")
 			status.self_modulate = ThemeProvider.COLOR_AMBER
 			later.append(i)
-		elif _can_craft_recipe(i):
+		elif _batch_limits[i] > 0:
 			status.text = LocalizationManager.t("WORKBENCH_CRAFTABLE")
+			if _batch_limits[i] > 1:
+				status.text += " ×%d" % _batch_limits[i]
 			status.self_modulate = STAMINA
+			_recipe_names[i].add_theme_color_override("font_color", STAMINA)
 			ready_now.append(i)
 		else:
 			var missing := PackedStringArray()
@@ -407,7 +419,13 @@ func _refresh_list() -> int:
 				if have < need:
 					var item := LocalizationManager.name_for("ITEM_", StringName(part[0]))
 					missing.append("%s  %d / %d  (−%d)" % [item, have, need, need - have])
-			status.text = "\n".join(missing) if not missing.is_empty() else LocalizationManager.t("LOCKED")
+			# Keep the rail to two lines. The detail card lists every shortage.
+			if missing.is_empty():
+				status.text = LocalizationManager.t("INV_NO_ROOM")
+			elif missing.size() > 2:
+				status.text = "%s\n+%d" % [missing[0], missing.size() - 1]
+			else:
+				status.text = "\n".join(missing)
 			if missing.size() == 1:
 				status.self_modulate = EMBER
 				near.append(i)
@@ -494,6 +512,7 @@ func _do_salvage() -> void:
 	var id := _selected_item
 	if not Logic.salvage(Logic.find(String(id)), _selected_salvage):
 		AudioManager.play_sfx(_FAIL_SFX, -8.0, &"UI")
+		_on_inventory_changed()
 		return
 	AudioManager.play_sfx(_CRAFT_SFX, -6.0, &"UI")
 	EventBus.inventory_notice.emit(LocalizationManager.tf("WORKBENCH_SALVAGED", [LocalizationManager.name_for("ITEM_", id)]))
