@@ -90,6 +90,9 @@ var _legend_lbl: Label = null
 var _info_lbl: Label = null
 var _district_buttons: Array[Button] = []
 var _map_card: PanelContainer
+var _choice_label: Label
+var _shop_button: Button
+var _shopping := false
 var _supply_button: Button
 var _ad_button: Button
 var _ad_privacy_button: Button
@@ -160,6 +163,8 @@ func _exit_tree() -> void:
 			EventBus.game_state_changed.disconnect(_on_game_state_changed)
 	if not is_instance_valid(UIManager) or not UIManager.is_inside_tree():
 		return
+	UIManager._open_blocking.erase(&"map_shop")
+	_shopping = false
 	UIManager._open_blocking.erase(&"progressive_map")
 	UIManager.sync_modal_cover()
 	if _is_full_open and is_instance_valid(GameManager) and GameManager.is_playing() and not UIManager.is_hud_blocked():
@@ -173,6 +178,8 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _shopping:
+		return
 	if event.is_action_pressed("toggle_map") or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_M):
 		toggle_full_map()
 		get_viewport().set_input_as_handled()
@@ -236,6 +243,8 @@ func register_lit_streetlight(lamp_world_pos: Vector3, light_radius_m: float = 9
 
 
 func toggle_full_map() -> void:
+	if _shopping:
+		return
 	if _is_full_open:
 		close_full_map()
 	else:
@@ -272,6 +281,8 @@ func close_full_map() -> void:
 	_hovered_district = -1
 	_bonus_poll.stop()
 	MapBonuses.cancel_unshown_ad()
+	UIManager._open_blocking.erase(&"map_shop")
+	_shopping = false
 	UIManager._open_blocking.erase(&"progressive_map")
 	UIManager.sync_modal_cover()
 	if not UIManager.is_hud_blocked():
@@ -473,6 +484,18 @@ func _build_bonus_controls(parent: VBoxContainer) -> void:
 	actions.alignment = BoxContainer.ALIGNMENT_END
 	strip.add_child(actions)
 
+	_choice_label = Label.new()
+	_choice_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_choice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_choice_label.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_BODY)
+	_choice_label.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+	_choice_label.hide()
+	actions.add_child(_choice_label)
+	_shop_button = _make_docked_supply_btn(128.0, 48.0)
+	_shop_button.pressed.connect(_open_upgrade_shop)
+	_shop_button.hide()
+	actions.add_child(_shop_button)
+
 	_supply_button = _make_docked_supply_btn(240.0, 48.0)
 	_supply_button.pressed.connect(_claim_supply)
 	actions.add_child(_supply_button)
@@ -540,9 +563,60 @@ func _on_language_changed(_language: String) -> void:
 	_refresh_bonus_controls()
 
 
+static func first_upgrade_choice() -> String:
+	var balance := CoinWallet.get_coins()
+	var cost := ShopService.get_item(&"upgrade_backpack_slots").final_price_coins()
+	if balance < cost:
+		return ""
+	for item: ShopItem in ShopService.catalog_by_kind(ShopItem.Kind.UPGRADE):
+		if ShopService.is_owned(item.id):
+			return ""
+	var beam := ShopService.get_item(&"upgrade_flashlight_brightness").final_price_coins()
+	if balance >= beam:
+		return LocalizationManager.tf("DAILY_SHOP_BOTH", [cost, beam])
+	return LocalizationManager.tf("DAILY_SHOP_CHOICE", [cost, beam - balance, beam])
+
+
+func _open_upgrade_shop() -> void:
+	var screens := get_parent().get_node_or_null("Screens")
+	if screens == null or _shopping or not _is_full_open or MapBonuses.ad_in_progress():
+		return
+	# Back prioritizes progressive_map over Screens. Keep the HUD blocked
+	# through hide_all(), but let Screens take Back until it closes.
+	_shopping = true
+	_touches.clear()
+	_overlay_root.hide()
+	_bonus_poll.stop()
+	UIManager._open_blocking.erase(&"progressive_map")
+	UIManager._open_blocking.append(&"map_shop")
+	UIManager.sync_modal_cover()
+	EventBus.ui_screen_closed.connect(_return_from_shop, CONNECT_ONE_SHOT)
+	screens.show_screen("Shop")
+	if _shopping:
+		screens._on_shop_tab(0)
+
+
+func _return_from_shop(_screen: String) -> void:
+	if not _shopping:
+		return
+	_shopping = false
+	UIManager._open_blocking.erase(&"map_shop")
+	UIManager._open_blocking.append(&"progressive_map")
+	_overlay_root.show()
+	UIManager.sync_modal_cover()
+	_refresh_bonus_controls()
+	_bonus_poll.start()
+
+
 func _refresh_bonus_controls() -> void:
 	if not _is_full_open:
 		return
+	var at_exit := _current_district_idx == 0 and _exit_gate_unlocked and _power_stage(0) == DistrictData.Stage.FULL
+	_choice_label.text = first_upgrade_choice() if at_exit else ""
+	_choice_label.visible = not _choice_label.text.is_empty()
+	_shop_button.visible = _choice_label.visible
+	_shop_button.text = LocalizationManager.t("SHOP_COINS")
+	_shop_button.disabled = MapBonuses.ad_in_progress()
 	var wait := MapBonuses.supply_wait()
 	_supply_button.disabled = wait != 0
 	if wait < 0:
@@ -778,7 +852,9 @@ func _on_map_input(event: InputEvent) -> void:
 
 
 func _draw_full_map() -> void:
-	if _full_canvas == null:
+	# Opening or restoring the overlay can draw before the footer is laid
+	# out. Wait for enough canvas to inset the blueprint walls.
+	if _full_canvas == null or _full_canvas.size.x <= 2.0 or _full_canvas.size.y <= 15.0:
 		return
 	var rect: Rect2 = Rect2(Vector2.ZERO, _full_canvas.size)
 	if _active_tab == 0:

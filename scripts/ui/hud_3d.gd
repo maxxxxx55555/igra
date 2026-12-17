@@ -100,6 +100,11 @@ var _bat_caption: Label
 @onready var ammo_val: Label = $AmmoCounter/AmmoVal
 @onready var prompt: Label = $PromptLabel
 var _notice_serial := 0
+var _upgrade_pending: StringName
+var _upgrade_serial := -1
+var _upgrade_district: StringName
+var _upgrade_delay := 0.0
+var _combat_until_ms := 0
 @onready var notice: Label = $NoticeLabel
 ## VignetteOverlay создаётся PostProcessOverlay уже после готовности HUD,
 ## поэтому @onready ловил null и виньетка урона не работала — ищем лениво.
@@ -1321,6 +1326,7 @@ func _combat_items() -> Array:
 
 ## The combat HUD shows on a shot, a hit, a change of ammunition or an enemy in the aim, and fades five seconds after the last of them.
 func _wake_combat() -> void:
+	_combat_until_ms = Time.get_ticks_msec() + int(_COMBAT_HOLD_SEC * 1000)
 	_FADE.show_for(_combat_items(), _COMBAT_HOLD_SEC, 0.0, false, "self_modulate:a")
 
 func _status_shadow(label: Label) -> void:
@@ -1447,7 +1453,60 @@ func _refresh_alarm_ink() -> void:
 	bat_fill.self_modulate.a = 1.0
 
 
+func queue_upgrade_notice(id: StringName) -> void:
+	_upgrade_pending = &""
+	if id == &"suburbs" and PowerGrid.get_stage(id) == DistrictData.Stage.FULL:
+		_upgrade_pending = id
+	elif id in [&"hospital", &"warehouses"] and (ShopService.is_owned(&"upgrade_flashlight_brightness") or ShopService.is_owned(&"upgrade_backpack_slots")):
+		_upgrade_pending = id
+	_upgrade_delay = 3.0
+
+
+func _upgrade_message(id: StringName) -> String:
+	if id == &"suburbs":
+		return Wave2ProgressionMap.first_upgrade_choice()
+	var beam := ShopService.is_owned(&"upgrade_flashlight_brightness")
+	var pack := ShopService.is_owned(&"upgrade_backpack_slots")
+	if id == &"hospital":
+		if beam:
+			return LocalizationManager.t("HUD_WARD_BEAM")
+		if pack:
+			return LocalizationManager.t("HUD_WARD_PACK")
+	elif id == &"warehouses":
+		if pack:
+			return LocalizationManager.t("HUD_DEPOT_PACK")
+		if beam:
+			return LocalizationManager.t("HUD_DEPOT_BEAM")
+	return ""
+
+
+func _tick_upgrade_notice(delta: float) -> void:
+	var district := StringName(DistrictManager.current_district)
+	var quiet := visible and not UIManager.is_hud_blocked() and not MusicManager.is_in_combat() \
+		and not _aiming_at_enemy and Time.get_ticks_msec() >= _combat_until_ms
+	if district == &"suburbs" and PowerGrid.get_stage(district) != DistrictData.Stage.FULL:
+		quiet = false
+		_upgrade_pending = &""
+	if _upgrade_serial == _notice_serial and (not quiet or district != _upgrade_district):
+		notice.text = ""
+		$Ref3NoticeCard.hide()
+		_upgrade_serial = -1
+	if _upgrade_pending == &"" or district != _upgrade_pending or not quiet:
+		return
+	_upgrade_delay -= delta
+	if _upgrade_delay > 0.0 or not notice.text.is_empty():
+		return
+	_upgrade_pending = &""
+	var msg := _upgrade_message(district)
+	if not msg.is_empty():
+		_show_notice(msg, true)
+		_upgrade_serial = _notice_serial
+		_upgrade_district = district
+
+
 func _process(delta: float) -> void:
+	if _upgrade_pending != &"" or _upgrade_serial == _notice_serial:
+		_tick_upgrade_notice(delta)
 	_fit_status_rows()
 	if is_instance_valid(_flash_cost) and _flash_wait != _cooldown_seconds():
 		_refresh_flash_cost()
@@ -2738,26 +2797,31 @@ func _show_first_pulse() -> void:
 	_pulse_cost = 0
 	SettingsManager.set_setting("overdrive_cost_seen", true)
 
-func _show_notice(msg: String) -> void:
+func _show_notice(msg: String, upgrade: bool = false) -> void:
 	# Scene replacement detaches the HUD before freeing it; autoload signals
 	# can still arrive in that interval, when there is no tree for a timer.
 	if not is_inside_tree() or is_queued_for_deletion() or not is_instance_valid(notice):
 		return
 	_notice_serial += 1
 	var serial := _notice_serial
+	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if upgrade else TextServer.AUTOWRAP_OFF
 	notice.text = msg
 	var card: PanelContainer = get_node_or_null("Ref3NoticeCard") as PanelContainer
 	if card != null:
+		if upgrade:
+			card.reset_size()
 		card.visible = true
 	notice.self_modulate.a = 1.0
-	_FADE.show_for([notice], 2.2, 0.0, false, "self_modulate:a")  # gone before the 3 s timer clears the text
-	await get_tree().create_timer(3.0).timeout
+	var duration := 4.0 if upgrade else 3.0
+	_FADE.show_for([notice], duration - 0.8, 0.0, false, "self_modulate:a")
+	await get_tree().create_timer(duration).timeout
 	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
 		return
-	# A repeated message owns a fresh three seconds, even when the text is identical.
+	# A repeated message owns a fresh timer, even when the text is identical.
 	if serial != _notice_serial or not is_instance_valid(notice) or not notice.is_inside_tree():
 		return
 	if notice.text == msg:
+		_upgrade_serial = -1
 		notice.text = ""
 		if is_instance_valid(card) and card.is_inside_tree():
 			card.visible = false

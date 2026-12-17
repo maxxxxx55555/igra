@@ -203,6 +203,7 @@ func _on_district_entered(district_id: StringName) -> void:
 	_enemy_speed = -1.0
 	_enemy_refresh.clear()
 	_district_id = district_id
+	_queue_upgrade_notice(district_id)
 	_index = maxi(0, DISTRICTS.find(district_id))
 	_first_coil = null
 	_gate_player = null
@@ -688,6 +689,11 @@ func _on_victory() -> void:
 	SaveSystem.autosave()
 	GameManager.trigger_win()
 
+func _queue_upgrade_notice(id: StringName) -> void:
+	var hud := get_parent().get_node_or_null("HUD")
+	if hud != null and hud.has_method("queue_upgrade_notice"):
+		hud.queue_upgrade_notice(id)
+
 func _on_light_stage(id: StringName, stage: int) -> void:
 	if id == _district_id:
 		_stage_pending = true
@@ -695,6 +701,8 @@ func _on_light_stage(id: StringName, stage: int) -> void:
 		_lamp_base_energy.clear()
 		if stage == DistrictData.Stage.FULL:
 			Wave2Flow.sync_restored_grid()
+			if id == &"suburbs":
+				_queue_upgrade_notice(id)
 		call_deferred("_on_streetlights", id)
 
 func _on_streetlights(_id: StringName) -> void:

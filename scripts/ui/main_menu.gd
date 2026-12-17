@@ -287,12 +287,9 @@ func _refresh_daily_card(vb: VBoxContainer) -> void:
 
 func _upgrade_hint() -> String:
 	var balance := CoinWallet.get_coins()
-	var slots := ShopService.get_item(&"upgrade_backpack_slots")
-	var beam := ShopService.get_item(&"upgrade_flashlight_brightness")
-	var cost := slots.final_price_coins()
-	var gap := beam.final_price_coins() - balance
-	if balance >= cost and not ShopService.is_owned(slots.id) and gap > 0 and not ShopService.is_owned(beam.id):
-		return LocalizationManager.tf("DAILY_SHOP_CHOICE", [cost, gap])
+	var choice := Wave2ProgressionMap.first_upgrade_choice()
+	if not choice.is_empty():
+		return choice
 	for item: ShopItem in ShopService.catalog_by_kind(ShopItem.Kind.UPGRADE):
 		if not ShopService.is_owned(item.id) and item.final_price_coins() <= balance:
 			var label := LocalizationManager.name_for("SHOP_ITEM_", item.id, item.display_name)
