@@ -35,6 +35,8 @@ static func _sign(body: String) -> String:
 
 ## Side saves use the same installation-bound counter and authenticated backups as Continue.
 static func write_signed(path: String, data: Variant) -> bool:
+	if not SecurityVault._plain_value(data, 0):
+		return false
 	return SecurityVault.write_checkpoint(path, JSON.stringify(data).to_utf8_buffer())
 
 ## The data of a signed side file, or null when it is missing, not an
@@ -56,13 +58,15 @@ static func read_signed(path: String) -> Variant:
 			if parsed == null:
 				continue
 			if rank > 0:
+				SecurityVault._log_recovery(path, "side backup")
 				push_warning("[SaveSystem] recovered side save from authenticated backup")
 			return parsed
 		return null
 	if not FileAccess.file_exists(path):
 		return null
 	var parser := JSON.new()
-	if parser.parse(FileAccess.get_file_as_string(path)) != OK:
+	var bytes := SecurityVault._read(path, SecurityVault.LIMIT)
+	if bytes.is_empty() or parser.parse(bytes.get_string_from_utf8()) != OK:
 		return null
 	var envelope: Variant = parser.data
 	if not (envelope is Dictionary) or not envelope.has("hmac") or not envelope.has("data_json"):
@@ -144,10 +148,22 @@ func export_save_to_file(src_path: String = SAVE_PATH, filename: String = EXPORT
 	file.flush()
 	var error := file.get_error()
 	file.close()
-	if stored and error == OK and DirAccess.rename_absolute(dst + ".tmp", dst) == OK:
+	if stored and error == OK and not _read_envelope(dst + ".tmp").is_empty() \
+			and _backup_export(dst) \
+			and DirAccess.rename_absolute(dst + ".tmp", dst) == OK:
 		return true
 	DirAccess.remove_absolute(dst + ".tmp")
 	return false
+
+func _backup_export(path: String) -> bool:
+	if not FileAccess.file_exists(path) or _read_envelope(path).is_empty():
+		return true
+	var previous := SecurityVault._read(path, SecurityVault.LIMIT)
+	var staged := path + ".bak.tmp"
+	if previous.is_empty() or SecurityVault._write(staged, previous) != OK or _read_envelope(staged).is_empty():
+		return false
+	return DirAccess.rename_absolute(staged, path + ".bak") == OK
+
 
 static func _path_allowed(path: String) -> bool:
 	return not path.is_empty() and not path.contains("..")
@@ -276,34 +292,64 @@ func _sign_progress(power: Dictionary, progress: Dictionary) -> String:
 	var canon: Variant = JSON.parse_string(JSON.stringify({"power": power, "progress": progress}))
 	return _sign(JSON.stringify(canon))
 
+func _bound_field(section: Dictionary, key: String, maximum: float, minimum: float = 0.0) -> bool:
+	if not section.has(key):
+		return true
+	var raw: Variant = section[key]
+	if not (raw is int or raw is float) or not is_finite(float(raw)):
+		return false
+	var bounded := clampf(float(raw), minimum, maximum)
+	if raw is int:
+		section[key] = int(bounded)
+	else:
+		section[key] = bounded
+	return true
+
+
 func _valid_checkpoint(data: Dictionary) -> bool:
 	if not SecurityVault._plain_value(data, 0):
 		return false
 	for key: String in ["wallet", "shop", "upgrades", "inventory", "power", "encyclopedia", "progress", "cartography", "settings", "run", "puzzles", "quests", "xp", "skill_tree", "flashlight", "speedrun"]:
 		if data.has(key) and not data[key] is Dictionary:
 			return false
-	var wallet: Dictionary = data.get("wallet", {})
-	if wallet.has("coins"):
-		var coins: Variant = wallet.coins
-		if not (coins is int or coins is float) or not is_finite(float(coins)):
+	if data.get("settings", {}).has("billing") or data.has("billing"):
+		return false
+	var progress: Dictionary = data.get("progress", {})
+	for key: String in ["ach", "docs", "secret_ids", "loot_taken", "weapons", "blueprints", "crafted"]:
+		if not progress.get(key, []) is Array:
 			return false
-		# Keep the numeric type the payload came with: a parsed save holds floats, and
-		# rewriting them as ints made every read-back differ from the live wallet.
-		var clamped_coins: float = clampf(float(coins), 0.0, float(IntegrityGuard.MAX_COINS))
-		if coins is int:
-			wallet.coins = int(clamped_coins)
-		else:
-			wallet.coins = clamped_coins
-	for key: String in ["daily_streak", "last_daily_time"]:
-		if data.has(key):
-			var stamp: Variant = data[key]
-			if not (stamp is int or stamp is float) or not is_finite(float(stamp)):
+		for item: Variant in progress.get(key, []):
+			if not (item is String or item is StringName):
 				return false
-			var clamped_stamp: float = clampf(float(stamp), 0.0, 253402300799.0)
-			if stamp is int:
-				data[key] = int(clamped_stamp)
-			else:
-				data[key] = clamped_stamp
+	for key: String in ["secrets", "kills", "shadow_kills", "puzzles", "deaths", "shots", "jumps", "distance", "items_picked", "crafted_items", "damage_taken"]:
+		if not _bound_field(progress, key, 2147483647):
+			return false
+	var kills_by: Variant = progress.get("kills_by", {})
+	if not kills_by is Dictionary:
+		return false
+	for enemy: String in kills_by:
+		if not _bound_field(kills_by, enemy, 2147483647):
+			return false
+	if not _bound_field(progress, "battery_bonus", ProgressTracker.MAX_BATTERY_BONUS):
+		return false
+	var xp: Dictionary = data.get("xp", {})
+	if not _bound_field(xp, "level", XpManager.MAX_LEVEL, 1.0):
+		return false
+	var level := int(xp.get("level", 1))
+	var threshold := maxi(1, int(XpManager.base_xp_per_level * pow(XpManager.xp_growth_factor, level - 1)))
+	if not _bound_field(xp, "current_xp", threshold - 1 if level < XpManager.MAX_LEVEL else 0) \
+			or not _bound_field(xp, "total_skill_points", level - 1):
+		return false
+	if xp.has("xp_to_next"):
+		xp.xp_to_next = threshold
+	if not _bound_field(data.get("wallet", {}), "coins", IntegrityGuard.MAX_COINS) \
+			or not _bound_field(data.get("skill_tree", {}), "skill_points", 9999) \
+			or not _bound_field(data.get("run", {}), "play_time", 315360000.0) \
+			or not _bound_field(data.get("progress", {}), "time_played", 315360000.0) \
+			or not _bound_field(data.get("progress", {}), "ammo", ProgressTracker.MAX_AMMO_RESERVE) \
+			or not _bound_field(data, "daily_streak", 999999) \
+			or not _bound_field(data, "last_daily_time", 253402300799.0):
+		return false
 	if data.has("timestamp"):
 		var ts: Variant = data["timestamp"]
 		if not (ts is int or ts is float) or not is_finite(float(ts)) or float(ts) < 0.0 or float(ts) > 253402300799.0:
@@ -312,8 +358,10 @@ func _valid_checkpoint(data: Dictionary) -> bool:
 		var sid: Variant = data["slot_id"]
 		if not (sid is int or sid is float) or not is_finite(float(sid)) or float(sid) < 0.0 or float(sid) > 99.0:
 			return false
-	if data.has("district") and not data.district is String:
+	if data.has("district") and not (data.district is String or data.district is StringName):
 		return false
+	if data.has("district") and not DistrictManager.DISTRICTS.has(String(data.district)):
+		data.district = ""
 	var version: Variant = data.get("version", 0)
 	if data.is_empty() or not (version is int or version is float) or not is_finite(float(version)) or int(version) != version or version < 0 or version > SAVE_VERSION:
 		return false
@@ -327,7 +375,7 @@ func _valid_checkpoint(data: Dictionary) -> bool:
 	var vitals: Variant = data.get("vitals", {})
 	if not vitals is Dictionary or vitals.is_empty():
 		return vitals is Dictionary
-	if _parse_vitals(vitals).is_empty():
+	if _parse_vitals(vitals).is_empty() or not _bound_field(vitals, "stamina", MAX_VITAL):
 		return false
 	for key in ["hp", "battery"]:
 		if float(vitals[key]) < 0.0 or float(vitals[key]) > 100.0:
@@ -348,12 +396,13 @@ func _write_atomic(path: String, payload: Dictionary) -> bool:
 ## by another autosave attempt before anyone notices). .bak = newest,
 ## .bak3 = oldest of the 3 kept.
 const BACKUP_DEPTH: int = 3
-func _rotate_backups(path: String) -> void:
-	for i in range(BACKUP_DEPTH, 1, -1):
-		var src: String = path + (".bak" if i == 2 else ".bak%d" % (i - 1))
-		if FileAccess.file_exists(src):
-			DirAccess.copy_absolute(src, path + ".bak%d" % i)
-	DirAccess.copy_absolute(path, path + ".bak")
+
+func _rotate_backups(path: String) -> bool:
+	if not SecurityVault.has_checkpoint(path) or path == SecurityVault.SAVE:
+		return false
+	var master := SecurityVault._master(false)
+	var state := SecurityVault._anchor(path, master)
+	return not state.is_empty() and SecurityVault._rotate_verified(path, master, state)
 
 ## Читает и проверяет конверт по указанному пути; {} если файла нет,
 ## JSON битый, чек-сумма не сошлась или версия сейва новее движка.
@@ -394,7 +443,9 @@ func _read_envelope(path: String, out_reason: Array = []) -> Dictionary:
 		if not out_reason.is_empty(): out_reason[0] = "битый JSON"
 		return {}
 	var envelope: Dictionary = outer.data
-	var body: String = String(envelope.get("data_json", ""))
+	if not envelope.get("data_json") is String or not envelope.get("hmac") is String:
+		return {}
+	var body: String = envelope.data_json
 	if body.is_empty():
 		if not out_reason.is_empty(): out_reason[0] = "не совпала чек-сумма"
 		return {}
@@ -415,6 +466,8 @@ func _read_envelope(path: String, out_reason: Array = []) -> Dictionary:
 		if not out_reason.is_empty(): out_reason[0] = "битый data_json"
 		return {}
 	var data: Dictionary = inner.data
+	if typeof(data.get("version", 0)) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(data.get("version", 0))):
+		return {}
 	if int(data.get("version", 0)) > SAVE_VERSION:
 		if not out_reason.is_empty(): out_reason[0] = "версия сейва новее билда"
 		return {}
@@ -470,6 +523,7 @@ func _read_validated(path: String) -> Dictionary:
 		var bak_reason := [""]
 		data = _read_envelope(path + suffix, bak_reason)
 		if not data.is_empty():
+			SecurityVault._log_recovery(path, suffix)
 			push_warning("[SaveSystem] восстановлено из ", suffix, ": ", path)
 			return data
 	if main_reason[0] != "" and FileAccess.file_exists(path):
@@ -494,6 +548,7 @@ func autosave() -> void:
 		_save()
 
 func _live_payload() -> Dictionary:
+	IntegrityGuard.check_progress()
 	return {
 		"version": SAVE_VERSION,
 		"wallet": CoinWallet.to_dict(),
@@ -637,6 +692,7 @@ func load_all() -> bool:
 	_last_daily_time = int(data.get("last_daily_time", 0))
 	SkillTreeManager.load_data(data.get("skill_tree", {}))
 	XpManager.load_data(data.get("xp", {}))
+	IntegrityGuard.sync_progress()
 	# Saves from before C8 round 3 lack the key: keep the cfg-loaded levels.
 	FlashlightUpgradeManager.from_dict(data.get("flashlight", FlashlightUpgradeManager.to_dict()))
 	_onboard_done = bool(data.get("onboard_done", false))
@@ -676,6 +732,7 @@ func reset_all(new_run: bool = true) -> void:
 	# load_all()), но reset_all() их не трогал — "новая игра" стартовала
 	# с уровнем/скиллами от прошлого забега на этом сейв-профиле.
 	XpManager.reset()
+	IntegrityGuard.sync_progress()
 	SkillTreeManager.reset()
 	FlashlightUpgradeManager.from_dict({})
 	# Тот же класс ошибки, что и TRUTH WAVE P0.2 выше, только про другую
@@ -922,6 +979,7 @@ func get_slot_info(slot: int) -> Dictionary:
 	}
 
 func save_slot(slot: int) -> bool:
+	IntegrityGuard.check_progress()
 	var payload: Dictionary = {
 		"version": SAVE_VERSION,
 		"wallet": CoinWallet.to_dict(),
@@ -1010,6 +1068,7 @@ func load_slot(slot: int) -> bool:
 	# Load XP
 	if XpManager:
 		XpManager.load_data(data.get("xp", {}))
+		IntegrityGuard.sync_progress()
 
 	return true
 
@@ -1019,7 +1078,7 @@ func delete_slot(slot: int) -> bool:
 ## G17: load step 4 falls back through .bak/.bak2/.bak3, so a delete that
 ## leaves any of them lets the "wiped" save come back.
 func _remove_with_backups(path: String) -> bool:
-	for suffix in [".tmp", ".bak", ".bak2", ".bak3"]:
+	for suffix in [".tmp", ".bak", ".bak2", ".bak3", ".bak.tmp", ".bak2.tmp", ".bak3.tmp"]:
 		if FileAccess.file_exists(path + suffix):
 			DirAccess.remove_absolute(path + suffix)
 	return FileAccess.file_exists(path) and DirAccess.remove_absolute(path) == OK

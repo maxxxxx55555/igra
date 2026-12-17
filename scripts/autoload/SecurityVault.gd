@@ -19,7 +19,7 @@ const IAP_RETIRED_KEY := "retired_iap_tokens"
 const PACKAGE_NAME := "com.maxsimkasky.laststreetlight"
 const SWEEP_INTERVAL_USEC := 3000000
 const GUARDED_ECONOMY := [
-	&"runtime_coin_wallet_balance", &"upgrade_owned_mask", &"runtime_lantern_tier",
+	&"skill_points", &"runtime_coin_wallet_balance", &"upgrade_owned_mask", &"runtime_lantern_tier",
 	&"runtime_battery_drain_mult", &"runtime_backpack_weight_bonus",
 	&"runtime_backpack_slot_bonus", &"runtime_patron_owned", &"runtime_ad_free_owned",
 ]
@@ -103,6 +103,8 @@ var last_load_error: Error = OK
 var save_rejected: bool = false
 var _crypto := Crypto.new()
 var _session: PackedByteArray
+# Bind both halves to the latest write so replaying a matching old pair fails.
+var _guard_revision: Dictionary[StringName, int] = {}
 var _primary: Dictionary[StringName, PackedByteArray] = {}
 var _shadow: Dictionary[StringName, PackedByteArray] = {}
 var _dynamic_int_keys: Dictionary[StringName, bool] = {}
@@ -206,7 +208,8 @@ func _notification(what: int) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _suspended:
+	if _suspended or get_tree().paused:
+		_speed.reset()
 		return
 	var now := Time.get_ticks_usec()
 	var previously_blocked := _speed.blocked
@@ -219,7 +222,7 @@ func _physics_process(delta: float) -> void:
 
 func reconcile_economy() -> void:
 	for key: StringName in GUARDED_ECONOMY:
-		if _primary.has(key) or _shadow.has(key):
+		if _guard_revision.has(key) or _primary.has(key) or _shadow.has(key):
 			var bits := _load_guard(key)
 			if bits.size() == 8:
 				_write_guard(key, bits)
@@ -234,15 +237,24 @@ func reconcile_economy() -> void:
 		billing.call("reconcile_entitlements")
 
 
-func _security_event(kind: StringName, detail: String) -> void:
+func _record_event(kind: StringName, detail: String) -> void:
 	var log_script := load("res://scripts/security/security_log.gd") as Script
 	if log_script != null:
 		log_script.call("record", String(kind), detail)
+
+
+func _security_event(kind: StringName, detail: String) -> void:
+	_record_event(kind, detail)
 	tamper_detected.emit(kind)
 
 
 func report_ram_tamper(key: StringName) -> void:
-	_security_event(&"ram_tamper", String(key))
+	# The wallet reports one desync per reconciliation. Preserve the same
+	# encrypted audit entry without counting that edit twice in listeners.
+	if key == &"coin_wallet_ram_desync":
+		_record_event(&"ram_tamper", String(key))
+	else:
+		_security_event(&"ram_tamper", String(key))
 	tamper_detected.emit(key)
 
 
@@ -372,17 +384,23 @@ func _plain_value(value: Variant, depth: int) -> bool:
 	if depth > 32:
 		return false
 	match typeof(value):
-		TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_STRING, TYPE_STRING_NAME:
+		TYPE_STRING, TYPE_STRING_NAME:
+			return String(value).length() <= 65536
+		TYPE_NIL, TYPE_BOOL, TYPE_INT:
 			return true
 		TYPE_FLOAT:
 			return is_finite(value)
 		TYPE_ARRAY:
+			if value.size() > MAX_IAP_RETIRED:
+				return false
 			for item: Variant in value:
 				if not _plain_value(item, depth + 1):
 					return false
 		TYPE_DICTIONARY:
+			if value.size() > 8192 or value.has("billing_entitlements"):
+				return false
 			for key: Variant in value:
-				if typeof(key) not in [TYPE_STRING, TYPE_STRING_NAME] or not _plain_value(value[key], depth + 1):
+				if typeof(key) not in [TYPE_STRING, TYPE_STRING_NAME] or String(key).length() > 512 or not _plain_value(value[key], depth + 1):
 					return false
 		_:
 			return false
@@ -404,6 +422,15 @@ func _valid_save(data: Dictionary) -> bool:
 			return false
 	if typeof(data.get("settings")) != TYPE_DICTIONARY:
 		return false
+	var billing: Variant = data.settings.get("billing", {})
+	if not billing is Dictionary:
+		return false
+	var rights: Variant = billing.get("entitlements", [])
+	if not rights is Array or rights.size() > 2:
+		return false
+	for right: Variant in rights:
+		if not right is String or right not in ["patron_badge", "remove_ad_prompts"]:
+			return false
 	if data.has("vault_ints") and typeof(data["vault_ints"]) != TYPE_DICTIONARY:
 		return false
 	if data.has("vault_floats") and typeof(data["vault_floats"]) != TYPE_DICTIONARY:
@@ -825,8 +852,8 @@ func set_guarded_int(key: StringName, val: int) -> void:
 	if not CORE_INT_KEYS.has(key) and not String(key).begins_with("runtime_"):
 		_dynamic_int_keys[key] = true
 	var safe_val: int = clampi(val, 0, 999999)
-	if key == &"coins" or key == &"skill_points":
-		safe_val = clampi(val, 0, 999)
+	if key == &"skill_points":
+		safe_val = clampi(val, 0, 9999)
 	elif key == UPGRADE_MASK_KEY:
 		safe_val = clampi(val, 0, 255)
 	var bits := PackedByteArray()
@@ -839,7 +866,7 @@ func get_guarded_int(key: StringName, default_val: int = 0) -> int:
 	if not _is_allowed_int_key(key):
 		push_error("Invalid guarded integer key: %s" % key)
 		return default_val
-	if not _primary.has(key) and not _shadow.has(key):
+	if not _guard_revision.has(key) and not _primary.has(key) and not _shadow.has(key):
 		return default_val
 	var bits := _load_guard(key)
 	return bits.decode_s64(0) if bits.size() == 8 else default_val
@@ -864,7 +891,7 @@ func get_guarded_float(key: StringName, default_val: float = 0.0) -> float:
 	if not _is_allowed_float_key(key):
 		push_error("Invalid guarded float key: %s" % key)
 		return default_val
-	if not _primary.has(key) and not _shadow.has(key):
+	if not _guard_revision.has(key) and not _primary.has(key) and not _shadow.has(key):
 		return default_val
 	var bits := _load_guard(key)
 	return bits.decode_double(0) if bits.size() == 8 else default_val
@@ -898,17 +925,20 @@ func _open_guard(slot: PackedByteArray, record: PackedByteArray) -> PackedByteAr
 func _store_guard(key: StringName, bits: PackedByteArray) -> void:
 	if _session.size() != 32:
 		return
-	if _primary.has(key) or _shadow.has(key):
+	if _guard_revision.has(key) or _primary.has(key) or _shadow.has(key):
 		if _load_guard(key) == bits:
 			return
 	_write_guard(key, bits)
 
 func _write_guard(key: StringName, bits: PackedByteArray) -> void:
-	var primary := _seal((String(key) + "/primary").to_ascii_buffer(), bits)
-	var shadow := _seal((String(key) + "/shadow").to_ascii_buffer(), bits)
+	var revision := int(_guard_revision.get(key, 0)) + 1
+	var slot := "%s/%d" % [key, revision]
+	var primary := _seal((slot + "/primary").to_utf8_buffer(), bits)
+	var shadow := _seal((slot + "/shadow").to_utf8_buffer(), bits)
 	if primary.size() != 56 or shadow.size() != 56:
 		push_error("SecurityVault could not update the guard.")
 		return
+	_guard_revision[key] = revision
 	_primary[key] = primary
 	_shadow[key] = shadow
 
@@ -916,12 +946,13 @@ func _write_guard(key: StringName, bits: PackedByteArray) -> void:
 func _load_guard(key: StringName) -> PackedByteArray:
 	if _session.size() != 32:
 		return PackedByteArray()
+	var slot := "%s/%d" % [key, _guard_revision.get(key, 0)]
 	var primary := _open_guard(
-		(String(key) + "/primary").to_ascii_buffer(),
+		(slot + "/primary").to_utf8_buffer(),
 		_primary.get(key, PackedByteArray())
 	)
 	var shadow := _open_guard(
-		(String(key) + "/shadow").to_ascii_buffer(),
+		(slot + "/shadow").to_utf8_buffer(),
 		_shadow.get(key, PackedByteArray())
 	)
 	if primary.size() == 8 and primary == shadow:
@@ -934,6 +965,8 @@ func _load_guard(key: StringName) -> PackedByteArray:
 			var mask: int = disk.get("vault_ints", {}).get(String(UPGRADE_MASK_KEY), 0)
 			if key == WALLET_BALANCE_KEY:
 				recovered.encode_s64(0, disk.get("coins", 0))
+			elif key == &"skill_points":
+				recovered.encode_s64(0, clampi(disk.get("skill_points", 0), 0, 9999))
 			elif key == UPGRADE_MASK_KEY:
 				recovered.encode_s64(0, mask)
 			elif key == &"runtime_patron_owned" or key == &"runtime_ad_free_owned":
@@ -1097,6 +1130,13 @@ func _verify_checkpoint_blob(path: String, master: PackedByteArray, raw: PackedB
 	return _crypto.constant_time_compare(_record_mac(path, master, body), raw.slice(body.size()))
 
 
+func _log_recovery(path: String, source: String) -> void:
+	# Logging uses this same checkpoint machinery. Never log its own recovery.
+	if path == "user://security.log":
+		return
+	_record_event(&"recovery", source)
+
+
 func _restore_latest(path: String, master: PackedByteArray, raw: PackedByteArray, state: Dictionary) -> PackedByteArray:
 	var head: String = state.heads[0]
 	# A kill after the anchor commit can leave the complete PREVIOUS primary
@@ -1104,6 +1144,7 @@ func _restore_latest(path: String, master: PackedByteArray, raw: PackedByteArray
 	var staged := _read(path + ".tmp", MAX_RECORD)
 	if _verify_checkpoint_blob(path, master, staged, state.count, head):
 		DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path))
+		_log_recovery(path, "committed staging file")
 		return staged
 	if path != SAVE:
 		return PackedByteArray()
@@ -1122,6 +1163,7 @@ func _restore_latest(path: String, master: PackedByteArray, raw: PackedByteArray
 			return PackedByteArray()
 		if _write(path + ".tmp", copy) == OK:
 			DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path))
+		_log_recovery(path, suffix)
 		return copy
 	return PackedByteArray()
 
@@ -1142,7 +1184,10 @@ func _checkpoint_bytes(path: String, rank: int) -> PackedByteArray:
 		var recovered := _restore_latest(path, master, raw, state)
 		if recovered.is_empty():
 			if path != SAVE and raw.size() <= 28 + TAG and heads.size() > 1:
-				return _checkpoint_bytes(path, 1)
+				var backup := _checkpoint_bytes(path, 1)
+				if not backup.is_empty():
+					_log_recovery(path, ".bak")
+				return backup
 			return PackedByteArray()
 		raw = recovered
 	var index := heads.find(_sha(raw))
@@ -1155,6 +1200,32 @@ func _checkpoint_bytes(path: String, rank: int) -> PackedByteArray:
 	if raw.slice(0, 4) == PROFILE_MAGIC.to_ascii_buffer():
 		return _decrypt_profile(encrypted, master, iv)
 	return _crypt_checkpoint(encrypted, master, iv)
+
+
+# Copy only authenticated generations. Leave each destination intact until
+# its replacement has survived flush, close and a second MAC verification.
+func _stage_record(path: String, target: String, master: PackedByteArray, raw: PackedByteArray, count: int, digest: String) -> bool:
+	if _write(target, raw) != OK:
+		return false
+	return _verify_checkpoint_blob(path, master, _read(target, MAX_RECORD), count, digest)
+
+
+func _rotate_verified(path: String, master: PackedByteArray, state: Dictionary) -> bool:
+	for i in range(CHECKPOINT_DEPTH, 0, -1):
+		var source := path if i == 1 else (path + ".bak" if i == 2 else path + ".bak%d" % (i - 1))
+		var destination := path + (".bak" if i == 1 else ".bak%d" % i)
+		var raw := _read(source, MAX_RECORD)
+		var index: int = state.heads.find(_sha(raw))
+		if index != i - 1:
+			continue
+		var count := int(state.count) - index
+		if not _verify_checkpoint_blob(path, master, raw, count, state.heads[index]):
+			continue
+		if not _stage_record(path, destination + ".tmp", master, raw, count, state.heads[index]):
+			return false
+		if DirAccess.rename_absolute(_abs(destination + ".tmp"), _abs(destination)) != OK:
+			return false
+	return true
 
 
 func write_checkpoint(path: String, data: PackedByteArray) -> bool:
@@ -1191,21 +1262,15 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 			if _sha(_read(target_path + ".tmp", MAX_RECORD)) == heads[0]:
 				if DirAccess.rename_absolute(_abs(target_path + ".tmp"), _abs(target_path)) != OK:
 					return false
-	if _write(path + ".tmp", body) != OK:
-		return false
 	var staged_digest := _sha(body)
-	if not _verify_checkpoint_blob(path, master, _read(path + ".tmp", MAX_RECORD), count, staged_digest):
+	if not _stage_record(path, path + ".tmp", master, body, count, staged_digest):
 		return false
 	if path == SAVE:
-		# Both copies of a ledger must include the SAME receipts and balance.
-		if _write(path + ".bak.tmp", body) != OK:
+		# A prior profile would roll back paid receipts. Mirror the committed head.
+		if not _stage_record(path, path + ".bak.tmp", master, body, count, staged_digest):
 			return false
-	elif not heads.is_empty() and FileAccess.file_exists(path) and _sha(_read(path, MAX_RECORD)) == heads[0]:
-		for i in range(CHECKPOINT_DEPTH, 0, -1):
-			var source := path if i == 1 else (path + ".bak" if i == 2 else path + ".bak%d" % (i - 1))
-			var destination := path + (".bak" if i == 1 else ".bak%d" % i)
-			if FileAccess.file_exists(source) and DirAccess.copy_absolute(_abs(source), _abs(destination)) != OK:
-				return false
+	elif not heads.is_empty() and not _rotate_verified(path, master, state):
+		return false
 	heads.push_front(staged_digest)
 	heads.resize(mini(heads.size(), CHECKPOINT_DEPTH + 1))
 	var record := var_to_bytes({"count":count, "heads":heads})
@@ -1224,5 +1289,6 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 
 func forget_runtime_guard(key: StringName) -> void:
 	if String(key).begins_with("runtime_"):
+		_guard_revision.erase(key)
 		_primary.erase(key)
 		_shadow.erase(key)
