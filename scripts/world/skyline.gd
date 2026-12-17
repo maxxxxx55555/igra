@@ -99,19 +99,19 @@ const BALCONIES := {&"suburbs": 0.30, &"residential": 0.35, &"hospital": 0.12, &
 ## Share of windows lit per power stage: DARK, PARTIAL, STREETS, FULL.
 ## A dark district has no grid power, so no window is lit (the owner's plan, Session 39e; it was 0.04).
 const STAGE_LIT: Array[float] = [0.0, 0.30, 0.48, 0.68]
-## Per district: [min height, max height, min width, max width, share of empty lots].
-const STYLE := {
-	&"suburbs": [6.0, 9.0, 8.0, 11.0, 0.25],
-	&"residential": [14.0, 22.0, 9.0, 12.0, 0.10],
-	&"park": [6.0, 10.0, 8.0, 11.0, 0.55],
-	&"school": [8.0, 12.0, 10.0, 14.0, 0.30],
-	&"hospital": [14.0, 24.0, 10.0, 14.0, 0.15],
-	&"gas_station": [5.0, 8.0, 8.0, 12.0, 0.45],
-	&"police": [10.0, 16.0, 9.0, 12.0, 0.20],
-	&"warehouses": [7.0, 10.0, 12.0, 18.0, 0.20],
-	&"industrial": [10.0, 18.0, 10.0, 16.0, 0.20],
-	&"substation": [6.0, 10.0, 8.0, 12.0, 0.40],
-	&"power_station": [16.0, 28.0, 10.0, 16.0, 0.20],
+## Original lot-width ledger. No roof decision consumes the lot RNG.
+const BAY_WIDTHS := {
+	&"suburbs": Vector2(8.0, 11.0),
+	&"residential": Vector2(9.0, 12.0),
+	&"park": Vector2(8.0, 11.0),
+	&"school": Vector2(10.0, 14.0),
+	&"hospital": Vector2(10.0, 14.0),
+	&"gas_station": Vector2(8.0, 12.0),
+	&"police": Vector2(9.0, 12.0),
+	&"warehouses": Vector2(12.0, 18.0),
+	&"industrial": Vector2(10.0, 16.0),
+	&"substation": Vector2(8.0, 12.0),
+	&"power_station": Vector2(10.0, 16.0),
 }
 
 var _district_id: StringName = &""
@@ -137,7 +137,7 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 	_district_id = district_id
 	_footprints.clear()
 	add_to_group(&"city_skyline")
-	var style: Array = STYLE.get(district_id, STYLE[&"suburbs"])
+	var widths: Vector2 = BAY_WIDTHS.get(district_id, BAY_WIDTHS[&"suburbs"])
 	var palette: Array = PALETTES.get(district_id, [FACADES, FACADE_GLOW])
 	var facades: Array = palette[0]
 	var rng := RandomNumberGenerator.new()
@@ -167,16 +167,16 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 		var edge := bounds.y if side % 2 == 0 else bounds.x
 		var span := bounds.x + 10.0 if side % 2 == 0 else bounds.y
 		var along := -span
+		var bay_index := 0
 		while along < span:
-			var w: float = rng.randf_range(style[2], style[3])
+			var w: float = rng.randf_range(widths.x, widths.y)
 			var d: float = rng.randf_range(8.0, 12.0)
-			var h: float = float(rng.randi_range(plan.building_stories_min, plan.building_stories_max)) * 2.7
-			var skip: bool = false
-			rng.randf()
+			var rolled := float(rng.randi_range(plan.building_stories_min, plan.building_stories_max)) * 2.7
+			rng.randf()  # Retired empty-lot roll; retain the next lot and map coordinates.
 			var cx := along + w * 0.5
 			along += w + rng.randf_range(1.0, 3.0)
-			if skip:
-				continue
+			var h := DistrictArchitect11.skyline_height(district_id, side, bay_index, cx, w, rolled)
+			bay_index += 1
 			blocks.append(Transform3D(turn * Basis.from_scale(Vector3(w, h, d)), turn * Vector3(cx, h * 0.5, -edge - d * 0.5 - SHELL_DEPTH)))
 			var centre := turn * Vector3(cx, 0.0, -edge - d * 0.5 - SHELL_DEPTH)
 			var hx: float = w * 0.5 if side % 2 == 0 else d * 0.5
@@ -191,17 +191,20 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 			var block_frame := Transform3D(turn, turn * Vector3(cx, 0.0, -edge))
 			var entry: Vector2 = _frontage.add_block(block_frame, Vector3(w, h, d))
 			_build_front_shell(blocks, tints, customs, block_frame, Vector3(w, h, d), tint, entry)
-			_dress_block(extra, block_frame, Vector3(w, h, d), tint, balconies if with_windows else 0.0, blocks, tints, customs, entry)
+			_dress_block(extra, block_frame, Vector3(w, h, d), tint, balconies if with_windows else 0.0, blocks, tints, customs, entry, rolled)
 			if with_windows:
 				var y := 2.6
-				while y < h - 1.4:
+				while y < rolled - 1.4:
+					var keep := y < h - 1.4
 					var x := cx - w * 0.5 + 1.2
 					while x < cx + w * 0.5 - 1.0:
 						if _entry_clear(x - cx, y, entry):
-							panes.append(Transform3D(turn, turn * Vector3(x, y, -edge - 0.09)))
-							_dress_window(extra, trim, sills, boards, acs, Transform3D(turn, turn * Vector3(x, y, -edge)))
+							if keep:
+								panes.append(Transform3D(turn, turn * Vector3(x, y, -edge - 0.09)))
+							_dress_window(extra, trim, sills, boards, acs, Transform3D(turn, turn * Vector3(x, y, -edge)), keep)
 						x += 2.2
-					trim.append(block_frame * Transform3D(Basis.from_scale(Vector3(w - 0.3, 0.09, 0.22)), Vector3(0.0, y - 1.32, 0.11)))
+					if keep:
+						trim.append(block_frame * Transform3D(Basis.from_scale(Vector3(w - 0.3, 0.09, 0.22)), Vector3(0.0, y - 1.32, 0.11)))
 					y += 2.6
 				_dress_front(trim, pipes, block_frame, Vector3(w, h, d))
 	_frontage.finish(float(SettingsManager.get_setting("graphics_tier", 2)))
@@ -305,33 +308,85 @@ func _build_front_shell(blocks: Array[Transform3D], tints: Array[Color], customs
 static func _entry_clear(x: float, y: float, entry: Vector2) -> bool:
 	return y > 3.5 or absf(x - entry.x) > entry.y * 0.5 + 0.7
 
-## The roof of a panel block, a stairwell and now and then a water tank and an aerial, a balcony slab under a share of its
-## windows and the rail of that balcony (`frame` is the front face of the block at the ground, x at its middle, z toward the street).
-func _dress_block(rng: RandomNumberGenerator, frame: Transform3D, size: Vector3, tint: Color, balconies: float, blocks: Array[Transform3D], tints: Array[Color], customs: Array[Color], entry: Vector2 = Vector2(INF, 0.0)) -> void:
+## Preserve the dressing stream even for rows above a lowered eave. A shifted
+## first-floor balcony would change the capsule pass under it in later lots.
+func _dress_block(rng: RandomNumberGenerator, frame: Transform3D, size: Vector3, tint: Color, balconies: float, blocks: Array[Transform3D], tints: Array[Color], customs: Array[Color], entry: Vector2 = Vector2(INF, 0.0), rolled: float = 0.0) -> void:
 	var lighter := tint.lightened(0.18)
-	var stair := Vector3(rng.randf_range(2.2, 3.4), 2.4, rng.randf_range(2.4, minf(4.0, size.z * 0.45)))
-	_put(blocks, tints, customs, frame, Vector3(rng.randf_range(-0.25, 0.25) * size.x, size.y + stair.y * 0.5, -size.z * rng.randf_range(0.3, 0.6)), stair, lighter, size)
+	# Use the existing opaque Blocks batch, not a second roof pass. Sloping
+	# solids sink into the body so neither end reveals a hollow triangle.
+	var w := size.x
+	var d := size.z
+	var h := size.y
+	var span := Vector3(w * rng.randf_range(0.42, 0.48), 2.92, d * rng.randf_range(0.50, 0.56))
+	var offset := rng.randf_range(-0.21, 0.21) * w
+	var deck := Vector3(offset, h, -d * rng.randf_range(0.46, 0.58))
 	if rng.randf() < 0.5:
-		_put(blocks, tints, customs, frame, Vector3(rng.randf_range(-0.4, 0.4) * size.x, size.y + 0.9, -size.z * 0.7), Vector3(1.6, 1.8, 1.6), tint, size)
-	if rng.randf() < 0.4:
-		_put(blocks, tints, customs, frame, Vector3(rng.randf_range(-0.4, 0.4) * size.x, size.y + 2.2, -size.z * 0.5), Vector3(0.12, 4.4, 0.12), tint, size)
+		rng.randf()  # Retired tank position.
+	var aerial := rng.randf() < 0.4
+	var mast_x := rng.randf_range(-0.16, 0.16) * w if aerial else 0.0
+	match _district_id:
+		&"suburbs", &"warehouses":
+			var gable := _district_id == &"suburbs"
+			var angle := deg_to_rad(20.0 if gable else 12.0)
+			var run := w * (0.495 if gable else 0.475)
+			var rise := run * tan(angle)
+			var depth := rise / cos(angle)
+			for side: float in [-1.0, 1.0]:
+				# A gable faces the street; the loading sheds repeat north lights.
+				var turn := -angle * side if gable else angle
+				var mid := Vector3(side * run * 0.5, h + rise * 0.5, -0.52 * d)
+				var normal := Vector3(-sin(turn), cos(turn), 0.0)
+				var roof_size := Vector3(run / cos(angle), depth, d * 0.90 + side * 0.04)
+				_put(blocks, tints, customs, frame, mid - normal * depth * 0.5, roof_size, tint, size, turn)
+		&"residential":
+			_put(blocks, tints, customs, frame, deck + Vector3.UP * 1.46, span, lighter, size)
+			_put(blocks, tints, customs, frame, deck + Vector3.UP * 3.02, Vector3(w * 0.5, 0.24, d * 0.6), tint, size)
+		&"park":
+			_put(blocks, tints, customs, frame, deck + Vector3.UP * 0.25, Vector3(2.4, 0.5, 2.2), tint, size)
+		&"school":
+			_put(blocks, tints, customs, frame, deck + Vector3.UP * 0.65, Vector3(w * 0.48, 1.3, d * 0.45), tint, size)
+		&"hospital":
+			_put(blocks, tints, customs, frame, Vector3(0, h + 0.54, -0.5 * d), Vector3(w * 0.84, 1.08, d * 0.68), lighter, size)
+			_put(blocks, tints, customs, frame, deck + Vector3.UP * 1.7, Vector3(w * 0.34, 1.3, d * 0.31), tint, size)
+		&"gas_station":
+			_put(blocks, tints, customs, frame, Vector3(0, h + 0.17, -0.93), Vector3(w, 0.34, 1.8), lighter, size)
+		&"police":
+			_put(blocks, tints, customs, frame, deck + Vector3.UP, Vector3(w * 0.51, 2.0, d * 0.58), tint, size)
+			if aerial:
+				_put(blocks, tints, customs, frame, deck + Vector3(mast_x, 3.14, 0), Vector3(0.23, 2.4, 0.23), lighter, size)
+		&"industrial":
+			for side: float in [-1.0, 1.0]:
+				var vent := Vector3(side * w * 0.24, h + 1.7, -d * 0.6)
+				_put(blocks, tints, customs, frame, vent, Vector3(1.5, 3.4, 1.5), tint, size)
+		&"substation":
+			_put(blocks, tints, customs, frame, deck + Vector3.UP * 0.78, Vector3(0.64, 1.56, 0.64), tint, size)
+			_put(blocks, tints, customs, frame, deck + Vector3.UP * 1.7, Vector3(w * 0.47, 0.32, 0.64), lighter, size)
+		&"power_station":
+			_put(blocks, tints, customs, frame, Vector3(0, h + 1.32, -0.53 * d), Vector3(w * 0.73, 2.64, d * 0.59), tint, size)
+			_put(blocks, tints, customs, frame, Vector3(0, h + 2.97, -0.53 * d), Vector3(w * 0.37, 0.68, d * 0.4), lighter, size)
 	if balconies <= 0.0:
 		return
 	var y := 2.6
-	while y < size.y - 1.4:
+	while y < maxf(size.y, rolled) - 1.4:
 		var x := 1.2 - size.x * 0.5
 		while x < size.x * 0.5 - 1.0:
 			if rng.randf() < balconies and _entry_clear(x, y, entry):
-				_put(blocks, tints, customs, frame, Vector3(x, y - 0.72, 0.375), Vector3(1.5, 0.14, 0.75), lighter, size)
-				if _frontage != null:
-					_frontage.add_balcony(frame, x, y)
-				if rng.randf() < 0.4:
-					_put(blocks, tints, customs, frame, Vector3(x + rng.randf_range(-0.4, 0.4), y - 0.16, 0.42), Vector3(0.5, 1.0, 0.45), lighter, size)
+				var has_case := rng.randf() < 0.4
+				var shift := rng.randf_range(-0.4, 0.4) if has_case else 0.0
+				if y < size.y - 1.4:
+					_put(blocks, tints, customs, frame, Vector3(x, y - 0.72, 0.375), Vector3(1.5, 0.14, 0.75), lighter, size)
+					if _frontage != null:
+						_frontage.add_balcony(frame, x, y)
+					if has_case:
+						_put(blocks, tints, customs, frame, Vector3(x + shift, y - 0.16, 0.42), Vector3(0.5, 1.0, 0.45), lighter, size)
 			x += 2.2
 		y += 2.6
 
-func _put(blocks: Array[Transform3D], tints: Array[Color], customs: Array[Color], frame: Transform3D, at: Vector3, size: Vector3, tint: Color, block: Vector3) -> void:
-	blocks.append(frame * Transform3D(Basis.from_scale(size), at))
+func _put(blocks: Array[Transform3D], tints: Array[Color], customs: Array[Color], frame: Transform3D, at: Vector3, size: Vector3, tint: Color, block: Vector3, turn: float = 0.0) -> void:
+	var axes := Basis.from_scale(size)
+	if turn != 0.0:
+		axes = Basis(Vector3.BACK, turn) * axes
+	blocks.append(frame * Transform3D(axes, at))
 	tints.append(tint)
 	# The piece carries its own block into the shader: the width the panel grid is measured against, where the piece sits along
 	# that width and up the storey, and the seed of the weathering. A pier, a lintel and the wall behind them then draw the same
@@ -342,24 +397,31 @@ func _put(blocks: Array[Transform3D], tints: Array[Color], customs: Array[Color]
 ## them, so the opening reads as a real recess from an oblique view instead of a lit sticker on a box.
 ## Some of them are boarded from the inside, some lost their glass and got shutters, and under a few a
 ## condenser unit hangs on two brackets — the three ways a flat facade ages.
-func _dress_window(rng: RandomNumberGenerator, trim: Array[Transform3D], sills: Array[Transform3D], boards: Array[Transform3D], acs: Array[Transform3D], frame: Transform3D) -> void:
-	for side in [-0.55, 0.55]:
-		trim.append(frame * Transform3D(Basis.from_scale(Vector3(0.08, 1.52, 0.20)), Vector3(side, 0.0, 0.10)))
-	trim.append(frame * Transform3D(Basis.from_scale(Vector3(1.28, 0.09, 0.20)), Vector3(0.0, 0.74, 0.10)))
-	trim.append(frame * Transform3D(Basis.from_scale(Vector3(1.36, 0.07, 0.26)), Vector3(0.0, -0.70, 0.13)))
-	sills.append(frame * Transform3D(Basis.from_scale(Vector3(1.34, 0.10, 0.36)), Vector3(0.0, -0.76, 0.16)))
-	sills.append(frame * Transform3D(Basis.from_scale(Vector3(1.16, 0.06, 0.52)), Vector3(0.0, -0.84, 0.23)))
+func _dress_window(rng: RandomNumberGenerator, trim: Array[Transform3D], sills: Array[Transform3D], boards: Array[Transform3D], acs: Array[Transform3D], frame: Transform3D, keep: bool = true) -> void:
+	if keep:
+		for side in [-0.55, 0.55]:
+			trim.append(frame * Transform3D(Basis.from_scale(Vector3(0.08, 1.52, 0.20)), Vector3(side, 0.0, 0.10)))
+		trim.append(frame * Transform3D(Basis.from_scale(Vector3(1.28, 0.09, 0.20)), Vector3(0.0, 0.74, 0.10)))
+		trim.append(frame * Transform3D(Basis.from_scale(Vector3(1.36, 0.07, 0.26)), Vector3(0.0, -0.70, 0.13)))
+		sills.append(frame * Transform3D(Basis.from_scale(Vector3(1.34, 0.10, 0.36)), Vector3(0.0, -0.76, 0.16)))
+		sills.append(frame * Transform3D(Basis.from_scale(Vector3(1.16, 0.06, 0.52)), Vector3(0.0, -0.84, 0.23)))
 	var roll := rng.randf()
 	if roll < 0.16:
 		for plank in 3:
 			var tilt := rng.randf_range(-0.14, 0.14)
-			boards.append(frame * Transform3D(Basis.from_euler(Vector3(0.0, 0.0, tilt)) * Basis.from_scale(Vector3(1.22, 0.22, 0.05)),
-					Vector3(rng.randf_range(-0.05, 0.05), -0.52 + plank * 0.52, -0.04)))
+			var shift := rng.randf_range(-0.05, 0.05)
+			if keep:
+				boards.append(frame * Transform3D(Basis.from_euler(Vector3(0.0, 0.0, tilt)) * Basis.from_scale(Vector3(1.22, 0.22, 0.05)),
+						Vector3(shift, -0.52 + plank * 0.52, -0.04)))
 	elif roll < 0.30:
+		if not keep:
+			return
 		for side in [-1.0, 1.0]:
 			trim.append(frame * Transform3D(Basis.from_scale(Vector3(0.56, 1.46, 0.05)), Vector3(side * 0.60, 0.0, 0.05)))
 	elif roll < 0.44:
 		var under := rng.randf_range(0.7, 1.3)
+		if not keep:
+			return
 		acs.append(frame * Transform3D(Basis.from_scale(Vector3(0.52, 0.36, 0.32)), Vector3(under - 0.75, -1.05, 0.20)))
 		acs.append(frame * Transform3D(Basis.from_scale(Vector3(0.06, 0.52, 0.06)), Vector3(under - 0.75, -0.80, 0.05)))
 

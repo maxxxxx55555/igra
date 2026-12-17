@@ -48,6 +48,22 @@ const THEMES := {
 		"wick": 2.28, "oxide": Color("#5d4b46"), "ambient": _AMBIENT_CANON, "weather": "fog", "display_name": "Станция"},
 }
 
+# Contribution of the district lamp tint, edge exponent and downward
+# extinction. Foggy yards get a soft foot; civic streets get a tighter beam.
+const LAMP_BEAMS := {
+	&"suburbs": Vector3(0.23, 2.45, 1.90),
+	&"residential": Vector3(0.37, 2.67, 2.05),
+	&"park": Vector3(0.29, 2.24, 1.82),
+	&"school": Vector3(0.38, 2.62, 1.95),
+	&"hospital": Vector3(0.43, 2.76, 2.10),
+	&"gas_station": Vector3(0.19, 2.49, 2.03),
+	&"police": Vector3(0.34, 2.72, 2.14),
+	&"warehouses": Vector3(0.31, 2.31, 1.86),
+	&"industrial": Vector3(0.21, 2.38, 1.83),
+	&"substation": Vector3(0.45, 2.41, 1.91),
+	&"power_station": Vector3(0.33, 2.28, 1.80),
+}
+
 func activate(district_id: StringName) -> void:
 	if not has(district_id) or district_id == current_id:
 		return
