@@ -31,10 +31,12 @@ const QUICK_TARGET := Vector2(56.0, 56.0)
 const QUICK_ICON: float = 36.0
 const QUICK_KEY_POS := Vector2(4.0, 0.0)
 const HINT_INK := ThemeProvider.COLOR_TEXT
+const USE_GUARD_MS := 280
 
 var _selected: int = -1
 var _filter: int = -1
 var _drop_armed: bool = false
+var _next_use_ms := 0
 var _stage: Control
 var _title: Label
 var _load: Label
@@ -120,6 +122,7 @@ func _reset_selection() -> void:
 	_selected = -1
 	_filter = -1
 	_drop_armed = false
+	_next_use_ms = 0
 	_scroll.scroll_vertical = 0
 
 # UIManager can cancel a fading close without changing visible at all.
@@ -284,6 +287,7 @@ func _build_footer() -> void:
 		var target: Button = QUICK_CELL.new()
 		target.name = "QuickSlot%d" % i
 		target.slot = i
+		InputService.guard_button(target)
 		target.gui_input.connect(_bind_selected.bind(i))
 		target.focus_mode = Control.FOCUS_ALL
 		target.custom_minimum_size = QUICK_TARGET
@@ -328,6 +332,7 @@ func _action(text: String, enabled: bool, reason: String, handler: Callable, kin
 	button.focus_mode = Control.FOCUS_ALL
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.add_theme_font_size_override("font_size", 18)
+	InputService.guard_button(button)
 	button.pressed.connect(handler)
 	if enabled and kind == &"action":
 		ThemeProvider.style_control(button, &"primary")
@@ -431,8 +436,10 @@ func _refresh() -> void:
 		_focus_selected()
 
 func _select(index: int) -> void:
-	if not is_visible_in_tree() or not _shown(index):
+	if not is_visible_in_tree() or has_meta(&"fade_out") or not _shown(index):
 		return
+	if index != _selected:
+		_next_use_ms = 0
 	_selected = index
 	_drop_armed = false
 	_mark_selection()
@@ -467,6 +474,7 @@ func _cell(index: int, data: ItemData, count: int) -> Button:
 	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	button.tooltip_text = _item_name(data)
 	button.set_meta(&"pack_index", index)
+	InputService.guard_button(button)
 	if count > 1:
 		var quantity := KIT.label("x%d" % count, 18, KIT.TEXT, true)
 		quantity.add_theme_stylebox_override("normal", KIT.badge(ThemeProvider.COLOR_BORDER))
@@ -522,19 +530,32 @@ func _effect_text(data: ItemData) -> String:
 			return LocalizationManager.tf("INV_EFFECT_CAPACITY", [int(data.effect_value)])
 	return LocalizationManager.t("INV_NO_EFFECT")
 
+func _can_act() -> bool:
+	if not is_visible_in_tree() or has_meta(&"fade_out") or not _shown(_selected):
+		return false
+	return UIManager._topmost_closable() in [&"", &"inventory"]
+
 func _on_use() -> void:
-	if _shown(_selected) and is_visible_in_tree() and not has_meta(&"fade_out") and InventoryManager.use_item(_selected):
+	# inventory_changed replaces the button and may auto-select a different
+	# consumable. Keep the guard on the sheet through that synchronous rebuild.
+	var now := Time.get_ticks_msec()
+	if now < _next_use_ms or not _can_act():
+		return
+	_next_use_ms = now + USE_GUARD_MS
+	if not InventoryManager.use_item(_selected):
+		_next_use_ms = 0
+		return
+	if is_visible_in_tree() and not has_meta(&"fade_out"):
 		_refresh_status()
-		EventBus.inventory_notice.emit(LocalizationManager.t("INV_ITEM_USED"))
+	EventBus.inventory_notice.emit(LocalizationManager.t("INV_ITEM_USED"))
 
 func _on_equip() -> void:
-	if _shown(_selected) and is_visible_in_tree() and not has_meta(&"fade_out"):
+	if _can_act():
 		InventoryManager.equip_item(_selected)
 
 ## The first press arms the drop (the button asks for confirmation), the second throws the stack away.
 func _on_drop() -> void:
-	var slot: Variant = InventoryManager.slots[_selected] if _selected >= 0 and _selected < InventoryManager.slots.size() else null
-	if slot == null or not is_visible_in_tree() or has_meta(&"fade_out"):
+	if not _can_act():
 		return
 	if not _drop_armed:
 		_drop_armed = true
@@ -544,6 +565,7 @@ func _on_drop() -> void:
 		confirm.grab_focus()
 		return
 	_drop_armed = false
+	var slot: Dictionary = InventoryManager.slots[_selected]
 	InventoryManager.remove(slot.item_id, slot.count, _selected)
 
 func _refresh_equipment() -> void:
@@ -568,14 +590,16 @@ func _refresh_quick_strip() -> void:
 	var bound: Array = QUICK_SLOTS.read()
 	for i in _quick_targets.size():
 		var icon_box := _quick_targets[i].get_node("IconBox") as Control
-		_clear(icon_box)
-		ITEM_ICONS.draw_icon(icon_box, bound[i], QUICK_ICON)
 		var id := StringName(bound[i])
+		if icon_box.get_meta(&"bound_id", &"") != id:
+			_clear(icon_box)
+			ITEM_ICONS.draw_icon(icon_box, id, QUICK_ICON)
+			icon_box.set_meta(&"bound_id", id)
 		_quick_targets[i].tooltip_text = LocalizationManager.t("HUD_FLASHLIGHT") if id == &"flashlight" else LocalizationManager.name_for("ITEM_", id)
 
 ## Keyboard alternative to dragging an item over the quick bar.
 func _bind_selected(event: InputEvent, index: int) -> void:
-	if not event is InputEventKey or not event.is_action_pressed(&"ui_accept") or not _shown(_selected):
+	if not event is InputEventKey or not event.is_action_pressed(&"ui_accept") or not _can_act():
 		return
 	var id := StringName(InventoryManager.slots[_selected].item_id)
 	if QUICK_SLOTS.can_bind(id):
