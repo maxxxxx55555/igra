@@ -20,15 +20,50 @@ var _moments: Array = []
 var _gallery: Array = []
 var _subscriptions: Dictionary[Signal, Callable] = {}
 var _seen: Dictionary = {}
+var _direction_ready_ms := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_data()
 	_load_state()
+	_subscribe(EventBus.player_detected, _direct_warning)
 	_subscribe(EventBus.achievement_unlocked, func(id: String) -> void: _fire("achievement", String(id)))
 	_subscribe(EventBus.document_unlocked, func(id: String) -> void: _fire("lore_note", String(id)))
 	_subscribe(NewGamePlus.ng_plus_activated, func(_level: int) -> void: _fire("system", "ng_plus_activated"))
 	_subscribe(EndingsManager.ending_reached, func(id: StringName) -> void: _fire("ending", String(id)))
+
+# Decorate the existing A9 bar only when its localized warning is visible.
+# Reuse its contrast, safe area and hold timer without a second toast or flash.
+func _direct_warning(id: StringName) -> void:
+	var now := Time.get_ticks_msec()
+	if now < _direction_ready_ms or not bool(SettingsManager.get_setting("sound_cues", false)):
+		return
+	var camera := get_viewport().get_camera_3d()
+	var bar := UIManager._subtitles
+	if camera == null or not is_instance_valid(bar):
+		return
+	var warning := LocalizationManager.t("SND_NOTICED")
+	if bar.shown_text() != warning:
+		return
+	var source: BaseMonster = null
+	for enemy in get_tree().get_nodes_in_group(&"enemies"):
+		if enemy is BaseMonster and enemy.monster_id == id and enemy.ai_state != BaseMonster.State.DEAD:
+			if source != null:
+				return
+			source = enemy
+	if source == null:
+		return
+	var offset := source.global_position - camera.global_position
+	var right := camera.global_basis.x.slide(Vector3.UP).normalized()
+	var side := offset.dot(right)
+	var forward := offset.dot(Vector3.UP.cross(right))
+	if side * side + forward * forward < 0.01:
+		return
+	var arrow := "↑" if forward > 0.0 else "↓"
+	if absf(side) > absf(forward):
+		arrow = "→" if side > 0.0 else "←"
+	_direction_ready_ms = now + 1500
+	bar._show(arrow + " " + warning)
 
 func _subscribe(source: Signal, callback: Callable) -> void:
 	source.connect(callback)

@@ -11,8 +11,8 @@ const MATERIALS := {
 	"metal":       {"volume": -6.0, "pitch_range": [0.95, 1.07], "sample": "footstep_metal"},
 	"puddle":      {"volume": -7.0, "pitch_range": [0.95, 1.05], "sample": "step_puddle"},
 	"glass":       {"volume": -6.0, "pitch_range": [0.96, 1.09], "sample": "step_glass"},
-	"grass":       {"volume": -8.0, "pitch_range": [0.94, 1.06], "sample": "footstep_concrete"},
-	"gravel":      {"volume": -6.5, "pitch_range": [0.94, 1.06], "sample": "footstep_concrete"},
+	"grass":       {"volume": -10.0, "pitch_range": [0.92, 1.02], "sample": "footstep_concrete"},
+	"gravel":      {"volume": -6.5, "pitch_range": [0.98, 1.08], "sample": "footstep_concrete"},
 	"tile":        {"volume": -8.0, "pitch_range": [0.94, 1.06], "sample": "footstep_concrete"},
 	"default":     {"volume": -8.0, "pitch_range": [0.94, 1.06], "sample": "footstep_concrete"},
 }
@@ -36,9 +36,9 @@ const STATE_RUN: int = 2
 const STATE_STEALTH: int = 3
 const STATE_CROUCH: int = 4
 const AUDIBLE_STATES: Array[int] = [STATE_STEALTH, STATE_WALK, STATE_RUN]
-const SPEED_FILE := {STATE_STEALTH: "walk", STATE_WALK: "jog", STATE_RUN: "sprint"}
-const SPEED_VOLUME := {STATE_STEALTH: 0.3, STATE_WALK: 1.0, STATE_RUN: 1.5}
-const SPEED_PITCH := {STATE_STEALTH: [0.95, 0.99], STATE_WALK: [0.96, 1.04], STATE_RUN: [1.0, 1.05]}
+const SPEED_FILE := {STATE_CROUCH: "walk", STATE_STEALTH: "walk", STATE_WALK: "jog", STATE_RUN: "sprint"}
+const SPEED_VOLUME := {STATE_CROUCH: 0.12, STATE_STEALTH: 0.3, STATE_WALK: 1.0, STATE_RUN: 1.5}
+const SPEED_PITCH := {STATE_CROUCH: [0.92, 0.96], STATE_STEALTH: [0.94, 0.99], STATE_WALK: [0.96, 1.04], STATE_RUN: [1.0, 1.05]}
 
 var _player: Node3D
 var _raycast: RayCast3D
@@ -100,16 +100,19 @@ func play_step(state: int, _speed: float, weight_kg: float) -> void:
 	if not is_instance_valid(_player) or not is_instance_valid(_raycast) or _step_stream == null:
 		return
 	# Crouch, idle, or paused states produce no surface step (S2.2)
-	if state == STATE_CROUCH or state == STATE_IDLE or AudioManager.is_suspended():
+	if state == STATE_IDLE or not AudioManager.is_unlocked() or AudioManager.is_suspended():
 		return
 	if not GameManager.is_playing() or not is_inside_tree() or get_tree().paused:
 		return
 
+	# Keep two slots for simultaneous detection and attack warnings.
+	if not AudioManager.has_voice_room(1 if _audio_player.playing else 2):
+		return
 	_raycast.force_raycast_update()
 	var surface := _detect_material()
 	_step_counter += 1
 
-	if weight_kg > WEIGHT_CLANK_THRESHOLD and _step_counter % 4 == 0:
+	if state in [STATE_WALK, STATE_RUN] and weight_kg > WEIGHT_CLANK_THRESHOLD and _step_counter % 4 == 0:
 		_play(_sample(CLANK_SAMPLE), CLANK_VOLUME, CLANK_PITCH_RANGE)
 		return
 
@@ -119,7 +122,7 @@ func play_step(state: int, _speed: float, weight_kg: float) -> void:
 
 # Each material exhausts its takes before a refill, including across speed changes.
 func _next_take(surface: String, state: int) -> AudioStream:
-	if surface not in SPEED_SURFACES:
+	if surface not in SPEED_SURFACES or state == STATE_CROUCH:
 		return _sample(_step_sample(surface, state))
 	var bag: Array = _bags.get(surface, [])
 	if bag.is_empty():
@@ -148,15 +151,12 @@ func _step_sample(surface: String, state: int) -> String:
 
 func _step_pitch(surface: String, state: int) -> Array:
 	var r: Array = MATERIALS.get(surface, MATERIALS["default"])["pitch_range"]
-	if surface in ["puddle", "metal", "gravel"]:
-		return SPEED_PITCH.get(state, SPEED_PITCH[STATE_WALK])
-	if surface not in SPEED_SURFACES:
-		var speed_range: Array = SPEED_PITCH.get(state, SPEED_PITCH[STATE_WALK])
-		return [speed_range[0], minf(r[1], speed_range[1])]
-	return [maxf(0.95, r[0]), minf(1.05, r[1])]
+	var speed: Array = SPEED_PITCH.get(state, SPEED_PITCH[STATE_WALK])
+	# Blend the surface resonance with the gait, keeping each take close to source pitch.
+	return [lerpf(speed[0], r[0], 0.35), lerpf(speed[1], r[1], 0.35)]
 
 func _play(stream: AudioStream, volume_db: float, pitch_range: Array) -> void:
-	if stream == null or (not _audio_player.playing and not AudioManager.has_voice_room()):
+	if stream == null:
 		return
 	_audio_player.stream = stream
 	_audio_player.volume_db = volume_db + _rng.randf_range(-1.5, 1.5)

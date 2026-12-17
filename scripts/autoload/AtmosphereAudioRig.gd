@@ -65,12 +65,23 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	_sync_director()
 	AudioManager.suspension_changed.connect(_on_suspension_changed)
+	EventBus.game_state_changed.connect(_on_state_changed)
+
+func _on_state_changed(state: int) -> void:
+	if state == GameManager.GameState.MENU:
+		_dread_ready_ms = 0
+		_drain()
 
 func _on_suspension_changed(suspended: bool) -> void:
 	if suspended:
-		_dread_voice.stop()
-		for emitter in _effects:
-			emitter.stop()
+		_drain()
+
+func _drain() -> void:
+	_dread_voice.stop()
+	_dread_voice.stream = null
+	for emitter in _effects:
+		emitter.stop()
+		emitter.stream = null
 
 func _exit_tree() -> void:
 	var tree := get_tree()
@@ -79,12 +90,7 @@ func _exit_tree() -> void:
 	if is_instance_valid(_director):
 		_connect_cues(_director, false)
 	_director = null
-	for player: AudioStreamPlayer3D in _effects:
-		if is_instance_valid(player):
-			player.stop()
-			player.stream = null
-	_dread_voice.stop()
-	_dread_voice.stream = null
+	_drain()
 	_sounds.clear()
 	_steps.clear()
 
@@ -137,10 +143,10 @@ func _new_emitter() -> AudioStreamPlayer3D:
 
 ## The director chooses darkness and placement. One reusable voice preserves the tail.
 func play_dark_dread_cue(world_pos: Vector3) -> void:
-	if not world_pos.is_finite() or not is_node_ready() or get_tree().paused or AudioManager.is_suspended():
+	if not world_pos.is_finite() or not is_node_ready() or get_tree().paused or not AudioManager.is_unlocked() or AudioManager.is_suspended():
 		return
 	var now := Time.get_ticks_msec()
-	if now < _dread_ready_ms or _dread_voice.playing or not AudioManager.has_voice_room():
+	if now < _dread_ready_ms or _dread_voice.playing or not AudioManager.has_voice_room(2):
 		return
 	var pick := _rng.randi_range(0, DREAD_CUES.size() - 1)
 	if pick == _last_dread:
@@ -186,13 +192,18 @@ func play_boss_telegraph(at: Vector3) -> void:
 	_play_at(&"surge", at, -3.0, 1.0, 3)
 
 func _play_at(cue: StringName, at: Vector3, gain_db: float, pitch: float, priority: int, stream_override: AudioStream = null) -> void:
-	if not at.is_finite() or AudioManager.is_suspended() or get_tree().paused:
+	if not at.is_finite() or not AudioManager.is_unlocked() or AudioManager.is_suspended() or get_tree().paused:
+		return
+	var room := AudioManager.has_voice_room(0 if priority == 3 else 2)
+	if not room and priority < 3:
 		return
 	var slot: int = -1
 	for i: int in range(_effects.size()):
 		if not _effects[i].playing:
-			slot = i
-			break
+			if room:
+				slot = i
+				break
+			continue
 		if _priorities[i] > priority:
 			continue
 		if slot < 0 or _priorities[i] < _priorities[slot] or (_priorities[i] == _priorities[slot] and _ages[i] < _ages[slot]):

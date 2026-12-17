@@ -34,6 +34,8 @@ func _ready() -> void:
 		var amp := AudioEffectAmplify.new()
 		AudioServer.add_bus_effect(index, amp)
 		_amps.append(amp)
+	EventBus.player_detected.connect(func(_id: StringName) -> void: duck(-7.0, 0.85))
+	EventBus.enemy_attack.connect(func(_damage: int) -> void: duck(-5.0, 0.45))
 	EventBus.boss_spawned.connect(duck)
 	EventBus.boss_phase_changed.connect(func(_phase: int) -> void: duck())
 	EventBus.final_night_started.connect(_sting)
@@ -54,6 +56,8 @@ func _ready() -> void:
 	EventBus.ui_screen_closed.connect(_on_screen_closed)
 
 func _on_state(state: int) -> void:
+	if state == GameManager.GameState.MENU:
+		reset_duck()
 	if state != GameManager.GameState.PAUSED:
 		_shop_open = false
 	_refresh_screen_mix()
@@ -74,10 +78,11 @@ func _refresh_screen_mix() -> void:
 	if target == _screen_target:
 		return
 	_screen_target = target
-	if _screen_fade != null and _screen_fade.is_valid():
+	if is_instance_valid(_screen_fade) and _screen_fade.is_running():
 		_screen_fade.kill()
 	# Sine easing interpolates power with cos²/sin² weights, even on reversal.
 	_screen_fade = create_tween().set_ignore_time_scale(true)
+	_screen_fade.finished.connect(func() -> void: _screen_fade = null, CONNECT_ONE_SHOT)
 	_screen_fade.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_screen_fade.tween_method(_set_screen_power, db_to_linear(2.0 * _screen_db),
 		db_to_linear(2.0 * target), 1.5)
@@ -93,12 +98,15 @@ func _on_pickup(id: StringName, _amount: int) -> void:
 
 func reset_duck() -> void:
 	_held_depth = 0.0
-	if _tween != null and _tween.is_valid():
+	if is_instance_valid(_tween) and _tween.is_running():
 		_tween.kill()
 	_tween = null
 	_set_db(0.0)
 
 func _exit_tree() -> void:
+	if is_instance_valid(_screen_fade) and _screen_fade.is_running():
+		_screen_fade.kill()
+	_screen_fade = null
 	reset_duck()
 	for bus: StringName in BUSES:
 		var idx: int = AudioServer.get_bus_index(bus)
@@ -116,7 +124,7 @@ func _sting(_a: Variant = null, _b: Variant = null) -> void:
 func duck(depth_db: float = DUCK_DB, hold_sec: float = HOLD_SEC) -> void:
 	if AudioManager.is_suspended():
 		return
-	if _tween != null and _tween.is_valid():
+	if is_instance_valid(_tween) and _tween.is_running():
 		# A weaker cue in the same frame must not cancel the attack of a
 		# stronger one. During release, start a fresh hold from the actual gain.
 		if _held_depth < depth_db:
@@ -124,6 +132,7 @@ func duck(depth_db: float = DUCK_DB, hold_sec: float = HOLD_SEC) -> void:
 		_tween.kill()
 	_held_depth = depth_db
 	_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_tween.finished.connect(func() -> void: _tween = null, CONNECT_ONE_SHOT)
 	_tween.tween_method(_set_db, _db, depth_db, DOWN_SEC)
 	_tween.tween_interval(hold_sec)
 	_tween.tween_callback(func() -> void: _held_depth = 0.0)

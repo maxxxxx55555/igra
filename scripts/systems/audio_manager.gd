@@ -58,7 +58,8 @@ var _rain: AudioStreamPlayer
 var _action: AudioStreamPlayer
 var _heartbeat: AudioStreamPlayer
 var _breath: AudioStreamPlayer
-var _pool: Array = []
+var _pool: Array[AudioStreamPlayer] = []
+var _envelopes: Dictionary[AudioStreamPlayer3D, Tween] = {}
 var _pool_3d: Array[AudioStreamPlayer3D] = []
 var _emitters: Array[Node] = []
 var _voice_limit: int = 24 if OS.has_feature("mobile") else 48
@@ -94,21 +95,27 @@ func _track_emitter(node: Node) -> void:
 func _forget_emitter(node: Node) -> void:
 	if node is AudioStreamPlayer or node is AudioStreamPlayer3D or node is AudioStreamPlayer2D:
 		_emitters.erase(node)
+		if node is AudioStreamPlayer3D:
+			_cancel_envelope(node)
 
 ## Count existing music, ambience and UI when admitting a new transient.
+func is_unlocked() -> bool:
+	return _unlocked
+
 func is_suspended() -> bool:
 	return _bg_muted
 
-func has_voice_room() -> bool:
+func has_voice_room(reserve: int = 0) -> bool:
 	if _bg_muted:
 		return false
-	if _emitters.size() < _voice_limit:
+	var limit := _voice_limit - maxi(reserve, 0)
+	if _emitters.size() < limit:
 		return true
 	var active := 0
 	for emitter in _emitters:
 		if emitter.playing:
 			active += 1
-			if active >= _voice_limit:
+			if active >= limit:
 				return false
 	return true
 
@@ -161,6 +168,7 @@ func _ready() -> void:
 	_breath.name = "BreathLayer"
 	_breath.stream = _force_loop(BREATH_SFX)
 	_breath.volume_db = -6.0
+	EventBus.game_state_changed.connect(_on_state_changed)
 	EventBus.weather_changed.connect(_on_weather)
 	EventBus.player_health_changed.connect(_on_player_health)
 	EventBus.flashlight_state_changed.connect(_on_flashlight_toggled)
@@ -227,26 +235,53 @@ func _notification(what: int) -> void:
 				_normal_gain = _limiter.pre_gain_db
 				_limiter.pre_gain_db = -60.0
 				_resume_fade = create_tween().set_ignore_time_scale(true)
+				_resume_fade.finished.connect(_finish_resume, CONNECT_ONE_SHOT)
 				_resume_fade.tween_property(_limiter, "pre_gain_db", _normal_gain, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		AudioServer.set_bus_mute(0, _pre_bg_master_mute)
 
 func _finish_resume() -> void:
-	if _resume_fade != null:
+	if is_instance_valid(_resume_fade) and _resume_fade.is_running():
 		_resume_fade.kill()
-		_resume_fade = null
+	_resume_fade = null
 	if _limiter != null:
 		_limiter.pre_gain_db = _normal_gain
 		_limiter = null
 
+func _on_state_changed(state: int) -> void:
+	if state == GameManager.GameState.MENU:
+		_drain_world()
+
+func _drain_world() -> void:
+	for player in _pool:
+		player.stop()
+		player.stream = null
+	for player in _pool_3d:
+		_release_voice(player)
+	for voice in _envelopes.keys():
+		if is_instance_valid(voice):
+			_release_voice(voice)
+	_envelopes.clear()
+	_recent_world_sfx.clear()
+	_impact_ready_ms.clear()
+	_low_hp = false
+	_heartbeat.stop()
+	_breath.stop()
+	_action.stop()
+
 func prepare_audio_shutdown() -> void:
+	_unlocked = false
+	_drain_world()
 	_finish_resume()
 	process_mode = Node.PROCESS_MODE_DISABLED
-	if _reverb_tween != null and _reverb_tween.is_valid():
+	if is_instance_valid(_reverb_tween) and _reverb_tween.is_running():
 		_reverb_tween.kill()
 	_reverb_tween = null
-	if _rain_fade != null:
+	if is_instance_valid(_rain_fade) and _rain_fade.is_running():
 		_rain_fade.kill()
 	_rain_fade = null
+	for bed: AudioStreamPlayer in [_wind, _rain, _action, _heartbeat, _breath]:
+		bed.stop()
+		bed.stream = null
 
 func _exit_tree() -> void:
 	var tree := get_tree()
@@ -268,10 +303,6 @@ func _exit_tree() -> void:
 			EventBus.flashlight_state_changed.disconnect(_on_flashlight_toggled)
 		if EventBus.player_damaged.is_connected(_on_player_damaged):
 			EventBus.player_damaged.disconnect(_on_player_damaged)
-	for voice in get_children():
-		if voice is AudioStreamPlayer or voice is AudioStreamPlayer3D:
-			voice.stop()
-			voice.stream = null
 	_pool.clear()
 	_pool_3d.clear()
 	_impacts.clear()
@@ -307,7 +338,7 @@ static func _force_loop(s: AudioStream) -> AudioStream:
 	return s
 
 func _on_player_health(ratio: float) -> void:
-	var low := ratio < LOW_HP_THRESHOLD
+	var low := _unlocked and ratio < LOW_HP_THRESHOLD
 	if low == _low_hp:
 		return
 	_low_hp = low
@@ -341,7 +372,7 @@ func play_physics_impact(world_pos: Vector3, material_kind: StringName, intensit
 	var now := Time.get_ticks_msec()
 	if now < _impact_ready_ms.get(material_kind, 0) or _impacts.size() >= IMPACT_LIMIT:
 		return
-	if not has_voice_room():
+	if not _unlocked or not has_voice_room(2):
 		return
 	var voice := _take_player_3d()
 	if voice == null:
@@ -364,17 +395,28 @@ func play_physics_impact(world_pos: Vector3, material_kind: StringName, intensit
 
 ## The span is (offset, duration) in source seconds. Fade both cut edges.
 func play_foley_slice(voice: AudioStreamPlayer3D, span: Vector2) -> void:
+	if not _unlocked or _bg_muted:
+		return
+	_cancel_envelope(voice)
 	var gain := voice.volume_db
 	var duration := span.y / voice.pitch_scale
 	voice.volume_db = -70.0
 	voice.play(span.x)
 	var envelope := voice.create_tween()
+	_envelopes[voice] = envelope
 	envelope.tween_property(voice, "volume_db", gain, 0.025)
 	envelope.tween_interval(duration * 0.65 - 0.025)
 	envelope.tween_property(voice, "volume_db", -70.0, duration * 0.35)
-	envelope.tween_callback(_release_voice.bind(voice))
+	envelope.finished.connect(_release_voice.bind(voice), CONNECT_ONE_SHOT)
+
+func _cancel_envelope(voice: AudioStreamPlayer3D) -> void:
+	var tw: Tween = _envelopes.get(voice)
+	_envelopes.erase(voice)
+	if is_instance_valid(tw) and tw.is_running():
+		tw.kill()
 
 func _release_voice(voice: AudioStreamPlayer3D) -> void:
+	_cancel_envelope(voice)
 	voice.stop()
 	voice.stream = null
 	if voice in _impacts:
@@ -384,19 +426,22 @@ func _release_voice(voice: AudioStreamPlayer3D) -> void:
 ## Positional one-shot. Every current caller is a combat sound (weapons, monster
 ## cues, hits, player hurt), so Combat is the default; pass &"Environment" for props. Returns the pooled player that took it.
 func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.0, bus: StringName = &"Combat", span := Vector2.ZERO) -> AudioStreamPlayer3D:
-	if stream == null or not is_inside_tree() or not has_voice_room():
+	if stream == null or not is_inside_tree() or not has_voice_room(0 if bus == &"Combat" else 2):
 		return null
 	bus = _resolve_sfx_bus(bus)
-	if _world_sfx_is_recent(stream, bus):
+	if _unlocked and _world_sfx_is_recent(stream, bus):
 		return null
 	var player := _take_player_3d()
 	if player == null:
 		return null
+	# Routing is available before unlock. Never queue a pre-input sound.
+	player.bus = bus
+	if not _unlocked:
+		return player
 	player.stream = stream
 	var foley := bus == &"Environment" or bus == &"Footsteps"
 	player.volume_db = volume_db + (_foley_rng.randf_range(-1.5, 1.5) if foley else 0.0)
 	player.pitch_scale = _foley_rng.randf_range(0.95, 1.05) if foley else 1.0
-	player.bus = bus
 	player.global_position = position
 	if span == Vector2.ZERO:
 		player.play()
@@ -408,6 +453,7 @@ func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.
 func _take_player_3d() -> AudioStreamPlayer3D:
 	for pooled in _pool_3d:
 		if not pooled.playing and not pooled.stream_paused:
+			_cancel_envelope(pooled)
 			return pooled
 	if _pool_3d.size() < _spatial_limit:
 		var fresh := AudioStreamPlayer3D.new()
@@ -475,9 +521,10 @@ func set_enclosure(amount: float) -> void:
 	if is_equal_approx(closed, _enclosure):
 		return
 	_enclosure = closed
-	if _reverb_tween != null and _reverb_tween.is_valid():
+	if is_instance_valid(_reverb_tween) and _reverb_tween.is_running():
 		_reverb_tween.kill()
 	_reverb_tween = create_tween().set_parallel(true)
+	_reverb_tween.finished.connect(func() -> void: _reverb_tween = null, CONNECT_ONE_SHOT)
 	for reverb in _reverbs:
 		_reverb_tween.tween_property(reverb, "wet", lerpf(REVERB_WET_OPEN, REVERB_WET_CLOSED, closed), REVERB_FADE_SEC)
 		_reverb_tween.tween_property(reverb, "room_size", lerpf(REVERB_ROOM_OPEN, REVERB_ROOM_CLOSED, closed), REVERB_FADE_SEC)
@@ -488,9 +535,10 @@ func enter_reverb_zone(preset: StringName) -> void:
 	if not ZONE_PRESETS.has(preset):
 		return
 	_zone = preset
-	if _reverb_tween != null and _reverb_tween.is_valid():
+	if is_instance_valid(_reverb_tween) and _reverb_tween.is_running():
 		_reverb_tween.kill()
 	_reverb_tween = create_tween().set_parallel(true)
+	_reverb_tween.finished.connect(func() -> void: _reverb_tween = null, CONNECT_ONE_SHOT)
 	var values: Dictionary = ZONE_PRESETS[preset]
 	for reverb in _reverbs:
 		for property: String in values:
@@ -521,10 +569,11 @@ func _set_shelter(inside: bool) -> void:
 		_morph_weather()
 
 func _morph_weather() -> void:
-	if _rain_fade != null and _rain_fade.is_valid():
+	if is_instance_valid(_rain_fade) and _rain_fade.is_running():
 		_rain_fade.kill()
 	var trim := -14.0 if _sheltered else 0.0
 	_rain_fade = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_rain_fade.finished.connect(func() -> void: _rain_fade = null, CONNECT_ONE_SHOT)
 	_rain_fade.tween_property(self, "weather_trim_db", trim, REVERB_FADE_SEC)
 	# MusicManager supplies outdoor rain. Bring up the roof texture only under cover.
 	var roof := _unlocked and _storm and _sheltered
@@ -551,13 +600,15 @@ func _one_shot(stream: AudioStream, vol: float, bus: StringName) -> void:
 	bus = _resolve_sfx_bus(bus)
 	for p in _pool:
 		if not p.playing:
-			if _world_sfx_is_recent(stream, bus):
+			if _unlocked and _world_sfx_is_recent(stream, bus):
+				return
+			p.bus = bus
+			if not _unlocked:
 				return
 			p.stream = stream
 			var foley := bus == &"Environment" or bus == &"Footsteps"
 			p.volume_db = vol + (_foley_rng.randf_range(-1.5, 1.5) if foley else 0.0)
 			p.pitch_scale = _foley_rng.randf_range(0.95, 1.05) if foley else 1.0
-			p.bus = bus
 			p.play()
 			return
 
