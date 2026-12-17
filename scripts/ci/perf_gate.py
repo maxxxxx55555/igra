@@ -66,9 +66,9 @@ def extract_capture(log):
     return capture
 
 
-def report_timing(label, fps, p95):
+def report_timing(label, fps, p95, resolution):
     floor = fps >= BUDGETS["mobile"]["fps"] and p95 <= BUDGETS["mobile"]["p95_ms"]
-    target = fps >= 60 and p95 <= 22
+    target = resolution == [1600, 720] and fps >= 60 and p95 <= 22
     print(f"{label} FLOOR_30={'PASS' if floor else 'FAIL'} TARGET_60={'PASS' if target else 'FAIL'} "
           f"fps={fps} p95_ms={p95} delta_fps={Decimal(str(fps)) - 60:+} "
           f"delta_p95_ms={Decimal(str(p95)) - 22:+}")
@@ -88,9 +88,10 @@ def check_report(report, profile, commit, *, budget=True, require_60=False):
     allowed_os = ("Android",) if profile == "mobile" else ("Windows", "Linux", "macOS")
     if report.get("os") not in allowed_os:
         failures.append(f"{profile}: capture must come from {' or '.join(allowed_os)}")
-    # Schema 1 calls the Android profile "mobile".
-    scope = ("android" if report.get("os") == "Android" and report.get("profile") == "mobile"
-             else "desktop_not_android PHYSICAL_ANDROID_60FPS_UNVERIFIED")
+    # Schema 1's mobile profile alone cannot attest to a physical Android run.
+    scope = "android" if report.get("os") == "Android" else "desktop_not_android"
+    if report.get("os") != "Android" or report.get("profile") != "android":
+        scope += " PHYSICAL_ANDROID_60FPS_UNVERIFIED"
     resolution = report.get("resolution")
     measured_size = "unknown"
     if isinstance(resolution, list) and len(resolution) == 2:
@@ -131,9 +132,9 @@ def check_report(report, profile, commit, *, budget=True, require_60=False):
                     bound = ">=" if minimum else "<="
                     failures.append(f"{label}: {metric}={value} requires {bound} {limit}")
         if timing_valid:
-            target = report_timing(label, measured["fps"], measured["p95_ms"])
+            target = report_timing(label, measured["fps"], measured["p95_ms"], resolution)
             if require_60 and not target:
-                failures.append(f"{label}: TARGET_60 requires fps >= 60 and p95_ms <= 22")
+                failures.append(f"{label}: TARGET_60 requires fps >= 60 and p95_ms <= 22 at 1600x720")
         else:
             print(f"{label} FLOOR_30=FAIL TARGET_60=FAIL invalid timing")
     return failures
@@ -147,7 +148,7 @@ def main():
     parser.add_argument("--desktop", type=Path, help="desktop iGPU report")
     parser.add_argument("--mobile", type=Path, help="Android device report")
     parser.add_argument("--require-60", "--target-60", action="store_true",
-                        help="also require 60 FPS and p95 <= 22 ms in every district")
+                        help="also require 60 FPS and p95 <= 22 ms at 1600x720 in every district")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{40}", args.commit):
         parser.error("--commit must be the full lowercase Git SHA")
