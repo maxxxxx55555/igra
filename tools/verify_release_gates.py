@@ -176,6 +176,18 @@ def check_play(repo: Path) -> List[str]:
     for folder in ("pbr_trillion", "screens_v2", "onboard_v2", "shop", "maps_v2"):
         protected.update(path.relative_to(repo).as_posix() for path in
                          (repo / "assets/textures" / folder).rglob("*") if path.is_file())
+    # Cycle 13 retained one card. Keep protecting any future additions.
+    active_card = "assets/textures/onboard_v2/onboard_02_light_256x144.webp"
+    if not (repo / active_card).is_file():
+        errors.append(f"missing runtime file {active_card}")
+    protected.difference_update({
+        "assets/textures/onboard_v2/onboard_01_spawn_256x144.webp",
+        "assets/textures/onboard_v2/onboard_03_streetlight_256x144.webp",
+        "assets/textures/onboard_v2/onboard_04_district_256x144.webp",
+        "assets/textures/onboard_v2/onboard_05_light_cone_1024x576.webp",
+        "assets/textures/onboard_v2/onboard_06_cable_box_1024x576.webp",
+        "assets/textures/onboard_v2/onboard_07_crouch_hunter_1024x576.webp",
+    })
     protected.update(path.relative_to(repo).as_posix() for path in (repo / "assets/licenses").glob("*.txt"))
     for key in presets:
         includes = set(cfg[key].get("include_filter", "").strip('"').split(","))

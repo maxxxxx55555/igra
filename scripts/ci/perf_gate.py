@@ -23,6 +23,7 @@ import sys
 import json
 import math
 import re
+from decimal import Decimal
 from pathlib import Path
 
 
@@ -65,7 +66,16 @@ def extract_capture(log):
     return capture
 
 
-def check_report(report, profile, commit, *, budget=True):
+def report_timing(label, fps, p95):
+    floor = fps >= BUDGETS["mobile"]["fps"] and p95 <= BUDGETS["mobile"]["p95_ms"]
+    target = fps >= 60 and p95 <= 22
+    print(f"{label} FLOOR_30={'PASS' if floor else 'FAIL'} TARGET_60={'PASS' if target else 'FAIL'} "
+          f"fps={fps} p95_ms={p95} delta_fps={Decimal(str(fps)) - 60:+} "
+          f"delta_p95_ms={Decimal(str(p95)) - 22:+}")
+    return target
+
+
+def check_report(report, profile, commit, *, budget=True, require_60=False):
     if not isinstance(report, dict):
         return [f"{profile}: report must be a JSON object"]
     failures = []
@@ -78,6 +88,15 @@ def check_report(report, profile, commit, *, budget=True):
     allowed_os = ("Android",) if profile == "mobile" else ("Windows", "Linux", "macOS")
     if report.get("os") not in allowed_os:
         failures.append(f"{profile}: capture must come from {' or '.join(allowed_os)}")
+    # Schema 1 calls the Android profile "mobile".
+    scope = ("android" if report.get("os") == "Android" and report.get("profile") == "mobile"
+             else "desktop_not_android PHYSICAL_ANDROID_60FPS_UNVERIFIED")
+    resolution = report.get("resolution")
+    measured_size = "unknown"
+    if isinstance(resolution, list) and len(resolution) == 2:
+        measured_size = f"{resolution[0]}x{resolution[1]}"
+    print(f"{profile} resolution={measured_size} target_resolution=1600x720 "
+          f"target_fps>=60 target_p95_ms<=22 device_scope={scope}")
     gpu = report.get("gpu")
     if not isinstance(gpu, str) or not gpu.strip() or SOFTWARE_GPU.search(gpu):
         failures.append(f"{profile}: capture requires a hardware GPU")
@@ -95,11 +114,14 @@ def check_report(report, profile, commit, *, budget=True):
         # complete windows and reject the dummy renderer's zero metrics.
         if type(count) is not int or count < 300:
             failures.append(f"{label}: at least 300 sampled frames are required")
+        timing_valid = True
         for metric, limit in BUDGETS[profile].items():
             value = measured.get(metric)
             valid_types = (int,) if metric in INTEGRAL else (int, float)
             if (type(value) not in valid_types or value <= 0 or
                     (type(value) is float and not math.isfinite(value))):
+                if metric in ("fps", "p95_ms"):
+                    timing_valid = False
                 failures.append(f"{label}: invalid or unavailable {metric}")
             elif budget:
                 # FPS is the minimum measured throughput. A device that can
@@ -108,6 +130,12 @@ def check_report(report, profile, commit, *, budget=True):
                 if (minimum and value < limit) or (not minimum and value > limit):
                     bound = ">=" if minimum else "<="
                     failures.append(f"{label}: {metric}={value} requires {bound} {limit}")
+        if timing_valid:
+            target = report_timing(label, measured["fps"], measured["p95_ms"])
+            if require_60 and not target:
+                failures.append(f"{label}: TARGET_60 requires fps >= 60 and p95_ms <= 22")
+        else:
+            print(f"{label} FLOOR_30=FAIL TARGET_60=FAIL invalid timing")
     return failures
 
 
@@ -118,6 +146,8 @@ def main():
     parser.add_argument("--out", type=Path, help="report JSON destination for --capture")
     parser.add_argument("--desktop", type=Path, help="desktop iGPU report")
     parser.add_argument("--mobile", type=Path, help="Android device report")
+    parser.add_argument("--require-60", "--target-60", action="store_true",
+                        help="also require 60 FPS and p95 <= 22 ms in every district")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{40}", args.commit):
         parser.error("--commit must be the full lowercase Git SHA")
@@ -129,7 +159,7 @@ def main():
         profile = capture.get("profile")
         if profile not in ("desktop_igpu", "mobile"):
             raise ValueError("capture has an unknown profile")
-        failures = check_report(capture, profile, args.commit, budget=False)
+        failures = check_report(capture, profile, args.commit, budget=False, require_60=args.require_60)
         if not failures:
             args.out.write_text(json.dumps(capture, allow_nan=False, indent=2) + "\n", encoding="utf-8")
     else:
@@ -138,7 +168,7 @@ def main():
         failures = []
         for path, profile in ((args.desktop, "desktop_igpu"), (args.mobile, "mobile")):
             capture = read_json(path.read_text(encoding="utf-8-sig"))
-            failures.extend(check_report(capture, profile, args.commit))
+            failures.extend(check_report(capture, profile, args.commit, require_60=args.require_60))
     for failure in failures:
         print(f"Block 11 FAIL: {failure}")
     if not failures:
