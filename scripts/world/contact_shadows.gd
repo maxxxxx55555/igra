@@ -25,10 +25,10 @@ const SPREAD: float = 2.6
 var _top: int = 0
 var _free: Array[int] = []
 var _tracked: Array[Dictionary] = []
+var _moving: Array[Dictionary] = []
 var _follow_clock := 0.0
 var _scan := SCAN_SEC / GROUPS.size()
 var _group_index := 0
-var _refresh_group := &""
 var _group_sizes: Dictionary[StringName, int] = {}
 var _pending: Array[Node] = []
 var _next := 0
@@ -109,9 +109,15 @@ func stamp_all(positions: Array[Vector3], radius: float) -> void:
 func _exit_tree() -> void:
 	# Persistent actors must be eligible for the next district's batch.
 	for entry in _tracked:
-		if is_instance_valid(entry["node"]):
-			entry["node"].remove_meta(&"contact_shadow")
+		if is_instance_valid(entry.node):
+			var owner_node := entry.node as Node3D
+			var callback := _drop.bind(entry)
+			if owner_node.tree_exiting.is_connected(callback):
+				owner_node.tree_exiting.disconnect(callback)
+			if int(owner_node.get_meta(&"contact_shadow", 0)) == get_instance_id():
+				owner_node.remove_meta(&"contact_shadow")
 	_tracked.clear()
+	_moving.clear()
 	_pickups.clear()
 	_pending.clear()
 
@@ -122,35 +128,57 @@ func _process(delta: float) -> void:
 		_glow_clock = GLOW_SEC
 		_update_glow()
 	elif _scan <= 0.0 or not _pending.is_empty():
-		_refresh_group = GROUPS[_group_index]
-		_collect(_refresh_group)
+		_collect(GROUPS[_group_index])
 	_follow_clock -= delta
-	if _follow_clock > 0.0:
+	if _follow_clock > 0.0 or _moving.is_empty():
 		return
 	_follow_clock = 1.0 / 30.0
-	var refresh := _refresh_group
-	_refresh_group = &""
-	for i in range(_tracked.size() - 1, -1, -1):
-		var entry: Dictionary = _tracked[i]
-		var node: Node3D = entry["node"] as Node3D if is_instance_valid(entry["node"]) else null
-		if node == null or not node.is_inside_tree():
-			_hide(int(entry["index"]))
-			_free.append(int(entry["index"]))
-			if node != null:
-				node.remove_meta(&"contact_shadow")
-			_group_sizes.erase(entry["group"])
-			if entry["pickup"]:
-				_pickups.erase(entry)
-			_tracked.remove_at(i)
-		elif not entry["static"] or refresh == entry["group"] or entry["last"] == Vector3.INF:
-			var at: Vector3 = to_local(node.global_position)
-			var height: float = maxf(GROUND_Y + LIFT_M, at.y + float(entry["lift"]))
-			if entry["pickup"]:
-				height = GROUND_Y + LIFT_M
-			at.y = height
-			if at != entry["last"]:
-				_write(int(entry["index"]), at, float(entry["radius"]))
-				entry["last"] = at
+	var camera := get_viewport().get_camera_3d()
+	for entry in _moving:
+		var node := entry.node as Node3D
+		if not node.is_visible_in_tree() or node.is_queued_for_deletion():
+			_conceal(entry)
+			continue
+		if node is RigidBody3D and node.sleeping and entry.asleep:
+			continue
+		var world_at := node.global_position
+		if camera != null and not camera.is_position_in_frustum(world_at):
+			# Do not leave a ghost at the last visible position. Re-entering
+			# the frustum republishes the current position in the same sample.
+			_conceal(entry)
+			continue
+		entry.asleep = node is RigidBody3D and node.sleeping
+		_position(entry, world_at)
+
+
+func _position(entry: Dictionary, world_at: Vector3) -> void:
+	var at := to_local(world_at)
+	at.y = GROUND_Y + LIFT_M if entry.pickup else maxf(GROUND_Y + LIFT_M, at.y + float(entry.lift))
+	if at != entry.last:
+		_write(entry.index, at, entry.radius)
+		entry.last = at
+
+
+func _conceal(entry: Dictionary) -> void:
+	if entry.last != Vector3.INF:
+		_hide(entry.index)
+		entry.last = Vector3.INF
+	entry.asleep = false
+
+
+func _drop(entry: Dictionary) -> void:
+	var node := entry.node as Node3D
+	_hide(entry.index)
+	_free.append(entry.index)
+	if int(node.get_meta(&"contact_shadow", 0)) == get_instance_id():
+		node.remove_meta(&"contact_shadow")
+	_group_sizes.erase(entry.group)
+	_tracked.erase(entry)
+	if entry.pickup:
+		_pickups.erase(entry)
+	if not entry.static:
+		_moving.erase(entry)
+
 
 # One count per slot; snapshot only changed membership. Removing a tracked
 # node invalidates its count even if a replacement arrived on the same tick.
@@ -164,8 +192,10 @@ func _collect(group: StringName) -> void:
 			_next = 0
 	var end := mini(_next + SCAN_BATCH, _pending.size())
 	while _next < end:
-		var member := _pending[_next]
 		_next += 1
+		if not is_instance_valid(_pending[_next - 1]):
+			continue
+		var member := _pending[_next - 1]
 		if is_instance_valid(member) and member.is_in_group(group):
 			_track(member as Node3D, group)
 	if _next >= _pending.size():
@@ -187,8 +217,15 @@ func _track(node: Node3D, group: StringName) -> void:
 	var foot := _measure(node)
 	var entry := {"node": node, "radius": foot.x, "lift": foot.y, "index": index, "group": group,
 		"pickup": node.is_in_group(&"pickup"), "static": group != &"monsters" and not node is RigidBody3D,
-		"last": Vector3.INF}
+		"last": Vector3.INF, "asleep": false}
+	node.tree_exiting.connect(_drop.bind(entry), CONNECT_ONE_SHOT)
 	_tracked.append(entry)
+	if not entry.static:
+		_moving.append(entry)
+	if node.is_visible_in_tree():
+		_position(entry, node.global_position)
+	else:
+		_hide(index)
 	if entry["pickup"]:
 		_pickups.append(entry)
 
@@ -243,12 +280,18 @@ func _update_glow() -> void:
 			if not is_instance_valid(entry["node"]):
 				continue
 			var node := entry["node"] as Node3D
-			if not node.is_inside_tree() or node.is_queued_for_deletion():
+			if not node.is_visible_in_tree() or node.is_queued_for_deletion():
+				_conceal(entry)
 				continue
+			var world_at := node.global_position
+			# A pickup can be placed after entry or moved by gameplay. Sample
+			# its ground blob with its existing glow survey, not at 30 Hz.
+			if entry.static:
+				_position(entry, world_at)
 			var tint: Color = node.get_meta(&"glow", Color.TRANSPARENT)
 			if tint.a <= 0.0:
 				continue
-			var d2 := node.global_position.distance_squared_to(eye)
+			var d2 := world_at.distance_squared_to(eye)
 			if d2 >= GLOW_FADE_TO_M * GLOW_FADE_TO_M or (count == GLOW_CAP and d2 >= _near_dist[count - 1]):
 				continue
 			var j := mini(count, GLOW_CAP - 1)
@@ -258,7 +301,7 @@ func _update_glow() -> void:
 				_near_colors[j] = _near_colors[j - 1]
 				j -= 1
 			_near_dist[j] = d2
-			_near_positions[j] = node.global_position
+			_near_positions[j] = world_at
 			_near_colors[j] = tint
 			count = mini(count + 1, GLOW_CAP)
 	var previous := glow_strengths.size()

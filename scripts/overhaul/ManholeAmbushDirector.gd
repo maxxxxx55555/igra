@@ -21,7 +21,14 @@ const LID_ANGLE := Vector3(0.0, 38.0, -181.0)
 const SFX_KNOCK: String = "res://assets/audio/sfx/interact/sfx_manhole_knock_metal.ogg"
 const SFX_BURST: String = "res://assets/audio/sfx/interact/sfx_manhole_burst_open.ogg"
 
-var _scan_timer: float = 0.0
+const WARNING_MIN_MS := 400
+const NEAR_RECHECK := 0.20
+var _near: Dictionary[int, bool] = {}
+var _wake: Timer
+var _range: SphereShape3D
+var _active := 0
+var _monsters: Array[BaseMonster] = []
+var _district := &""
 var _armed: Dictionary = {}  # instance_id -> {"state": int, "timer": float, "base_y": float, "key": String}
 var _opened_keys: Dictionary = {}  # persistent per-run manhole keys so burst manholes stay open
 var _jumping: Dictionary = {}
@@ -32,6 +39,21 @@ var _sfx_burst: AudioStream = null
 
 func _ready() -> void:
 	name = "ManholeAmbushDirector"
+	add_to_group(&"manhole_ambush_directors")
+	set_physics_process(false)
+	_range = SphereShape3D.new()
+	_range.radius = TRIGGER_RADIUS_M + 0.5
+	_wake = Timer.new()
+	_wake.wait_time = NEAR_RECHECK
+	_wake.process_callback = Timer.TIMER_PROCESS_PHYSICS
+	add_child(_wake)
+	_wake.timeout.connect(_check_near)
+	EventBus.game_state_changed.connect(_on_state_changed)
+	EventBus.district_entered.connect(_on_district_entered)
+	EventBus.enemy_spawned.connect(_remember_monster)
+	for mob in get_tree().get_nodes_in_group(&"monsters"):
+		_remember_monster(mob)
+	_discover_manholes()
 	_on_setting("reduce_flash", false)
 	EventBus.settings_changed.connect(_on_setting)
 	EventBus.player_died.connect(_cancel_attacks)
@@ -50,7 +72,45 @@ func _on_setting(key: String, _value: Variant) -> void:
 			_settle_lid(id, _armed[id])
 
 
+func _remember_monster(mob: Node3D) -> void:
+	if mob is BaseMonster and not _monsters.has(mob):
+		_monsters.append(mob)
+		mob.tree_exiting.connect(_forget_monster.bind(mob), CONNECT_ONE_SHOT)
+
+
+func _forget_monster(mob: BaseMonster) -> void:
+	_monsters.erase(mob)
+
+
+func _warning_active() -> bool:
+	if get_tree().has_group(HorrorTension.WARNING_VOICES):
+		return true
+	for mob in _monsters:
+		if mob.is_visible_in_tree() and not mob.is_queued_for_deletion() and mob.has_attack_warning():
+			return true
+	return false
+
+
+func _on_state_changed(_state: int) -> void:
+	if not GameManager.is_playing():
+		_cancel_attacks()
+		if GameManager.is_menu():
+			_opened_keys.clear()
+	_refresh_wake()
+
+
+func _on_district_entered(id: StringName) -> void:
+	if id != _district:
+		_district = id
+		_cancel_attacks()
+		_refresh_wake()
+
+
 func _cancel_attacks() -> void:
+	_active = 0
+	set_physics_process(false)
+	if is_instance_valid(_wake):
+		_wake.stop()
 	for id: int in _jumping.keys():
 		_end_jump(id)
 	for id: int in _armed:
@@ -68,7 +128,7 @@ func reset_run_state() -> void:
 	for id: int in _armed.keys():
 		_forget_well(id)
 	_opened_keys.clear()
-	_scan_timer = 0.0
+	_near.clear()
 
 
 ## Choose a service pocket beyond the outer road and sidewalk, but inside
@@ -123,7 +183,97 @@ func register_manhole(mh: Node3D) -> void:
 		_apply_already_open(mh, plate)
 		_armed[id] = {"state": 2, "timer": 0.0, "base_y": base_y, "key": key}
 		return
-	_armed[id] = {"state": 0, "timer": 0.0, "base_y": base_y, "key": key}
+	# An Area never participates in solid collisions or navigation. Its native
+	# overlap events replace a full-tree discovery and per-well scan every tick.
+	var sensor := Area3D.new()
+	sensor.collision_layer = 0
+	sensor.collision_mask = 1
+	sensor.monitorable = false
+	var shape := CollisionShape3D.new()
+	shape.shape = _range
+	sensor.add_child(shape)
+	var arrival := preload("res://scripts/world/world_runtime.gd").PLAYER_SPAWN_POS
+	var district := mh.get_parent_node_3d()
+	while district != null and not district.has_node(^"StreetBuilder"):
+		district = district.get_parent_node_3d()
+	if district != null:
+		var marker := district.get_node_or_null(^"PlayerSpawn") as Node3D
+		arrival = marker.global_position if marker != null else district.to_global(arrival)
+	_armed[id] = {"state": 0, "timer": 0.0, "base_y": base_y, "key": key,
+		"sensor": sensor, "spawn": arrival, "site": mh.global_position, "home": StringName(DistrictManager.current_district)}
+	sensor.body_entered.connect(_on_near.bind(id))
+	sensor.body_exited.connect(_on_far.bind(id))
+	mh.add_child(sensor)
+
+
+func _on_near(body: Node3D, id: int) -> void:
+	if body == GameManager.player and _armed.has(id) and _armed[id].state == 0:
+		_near[id] = true
+		_refresh_wake()
+
+
+func _on_far(body: Node3D, id: int) -> void:
+	if body == GameManager.player:
+		_near.erase(id)
+		_refresh_wake()
+
+
+func _refresh_wake() -> void:
+	if not is_instance_valid(_wake):
+		return
+	if _active != 0 or _near.is_empty() or not GameManager.is_playing():
+		_wake.stop()
+	elif _wake.is_stopped():
+		_wake.start()
+
+
+func _safe(actor: Node3D, entry: Dictionary) -> bool:
+	var spawn: Vector3 = entry.spawn
+	var site: Vector3 = entry.site
+	var at := actor.global_position
+	return _spawn_buffer(at, spawn) or _spawn_buffer(site, spawn) or actor.get_meta(&"inside_well", false) \
+		or actor.get("_in_hiding") == true or LightGrid.is_lit(at, 0.3) or LightGrid.is_lit(site, 0.3)
+
+
+func _spawn_buffer(at: Vector3, spawn: Vector3) -> bool:
+	var limit := Wave2DistrictFlow.MIN_MOB_SPAWN_DIST_M
+	return Vector2(at.x - spawn.x, at.z - spawn.z).length_squared() < limit * limit
+
+
+func _check_near() -> void:
+	var actor := GameManager.player as Node3D
+	if _active != 0 or not GameManager.is_playing() or not is_instance_valid(actor) or actor.is_queued_for_deletion():
+		return
+	for id: int in _near:
+		var entry: Dictionary = _armed[id]
+		var well := instance_from_id(id) as Node3D
+		if entry.state != 0 or not is_instance_valid(well) or well.is_queued_for_deletion():
+			continue
+		if bool(well.get("open_well")):
+			entry.state = 2
+			_opened_keys[entry.key] = true
+			_near.erase(id)
+			_refresh_wake()
+			return
+		if entry.home != StringName(DistrictManager.current_district) or _safe(actor, entry):
+			continue
+		if actor.global_position.distance_squared_to(well.global_position) > TRIGGER_RADIUS_M * TRIGGER_RADIUS_M or _warning_active():
+			continue
+		if not _play_3d(well, _sfx_knock, -4.0, entry):
+			continue
+		entry.evaded = false
+		entry.state = 1
+		entry.timer = KNOCK_DURATION_SEC
+		entry.warn_ms = Time.get_ticks_msec()
+		entry.start = actor.global_position
+		entry.actor = actor.get_instance_id()
+		entry.plate = _find_cover_mesh(well)
+		_pulse_steam(well, not _still)
+		_active = id
+		_wake.stop()
+		set_physics_process(true)
+		return
+
 
 
 func _settle_lid(id: int, entry: Dictionary) -> void:
@@ -154,7 +304,14 @@ func _forget_well(id: int) -> void:
 	var entry: Dictionary = _armed[id]
 	_settle_lid(id, entry)
 	_stop_voice(entry)
+	if is_instance_valid(entry.get("sensor")):
+		entry.sensor.queue_free()
+	_near.erase(id)
 	_armed.erase(id)
+	if _active == id:
+		_active = 0
+		set_physics_process(false)
+	_refresh_wake()
 	for instance: int in _jumping.keys():
 		if _jumping[instance].source == id:
 			_end_jump(instance)
@@ -171,78 +328,55 @@ func get_manhole_state(mh: Node3D) -> int:
 
 
 func _physics_process(delta: float) -> void:
-	if get_tree().paused or not GameManager.is_playing():
+	if _active == 0 or not _armed.has(_active):
+		set_physics_process(false)
 		return
-	var player := get_tree().get_first_node_in_group("player") as Node3D
-	if player == null or not is_instance_valid(player) or player.is_queued_for_deletion():
+	var entry: Dictionary = _armed[_active]
+	var mh := instance_from_id(_active) as Node3D
+	var player := GameManager.player as Node3D
+	if not GameManager.is_playing() or not is_instance_valid(mh) or mh.is_queued_for_deletion() \
+			or not is_instance_valid(player) or player.is_queued_for_deletion() or player.get_instance_id() != entry.actor \
+			or _safe(player, entry) or _warning_active():
+		_cancel_attacks()
+		_refresh_wake()
 		return
-
-	_scan_timer -= delta
-	if _scan_timer <= 0.0:
-		_scan_timer = 1.2
-		_discover_manholes()
-
-	for id: int in _armed.keys():
-		var mh := instance_from_id(id) as Node3D
-		if mh == null or not is_instance_valid(mh) or not mh.is_inside_tree():
-			_forget_well(id)
-			continue
-		var entry: Dictionary = _armed[id]
-		var state: int = int(entry.get("state", 0))
-		if state == 1 or entry.has("launch"):
-			# A completed dodge counts even if the player turns back to
-			# look at the hatch before the lid finishes clearing.
-			var step: Vector3 = player.global_position - entry.start
-			step.y = 0.0
-			if player.get_instance_id() != entry.actor or step.length_squared() >= STEP_CLEAR_M * STEP_CLEAR_M:
-				entry.evaded = true
-		if state == 2:
-			if entry.has("launch"):
-				entry.launch -= delta
-				if entry.launch <= 0.0:
-					entry.erase("launch")
-					if _still_exposed(player, mh, entry):
-						_launch_ambush_mob(mh.global_position, player.global_position, id)
-			continue
-		# Another restoration path may already have opened this registered lid.
-		# Do not recreate a cover over its ladder or disable its fall sensor.
-		if bool(mh.get("open_well")):
-			entry["state"] = 2
-			_settle_lid(id, entry)
-			_stop_voice(entry)
-			_opened_keys[String(entry["key"])] = true
-			continue
-		if state == 0:
-			if player.get_meta("inside_well", false) or player.get("_in_hiding") == true or LightGrid.is_lit(player.global_position, 0.3):
-				continue
-			if player.global_position.distance_squared_to(mh.global_position) <= TRIGGER_RADIUS_M * TRIGGER_RADIUS_M:
-				# Defer rather than silently ambush a player when voices are full.
-				if not _play_3d(mh, _sfx_knock, -4.0, entry):
-					continue
-				entry["evaded"] = false
-				entry["state"] = 1
-				entry["timer"] = KNOCK_DURATION_SEC
-				entry["start"] = player.global_position
-				entry["actor"] = player.get_instance_id()
-				entry["plate"] = _find_cover_mesh(mh)
-				_pulse_steam(mh, not _still)
-		elif state == 1:
-			entry["timer"] = float(entry["timer"]) - delta
-			if not _still and is_instance_valid(entry.get("plate")):
-				var plate := entry.plate as MeshInstance3D
-				# Match the three transients in the 1.35 s iron clip. Only
-				# the visible lid moves, never the collider under the player.
-				var elapsed := KNOCK_DURATION_SEC - float(entry["timer"])
-				var strike := clampi(int(elapsed / 0.40), 0, 2)
-				var age := elapsed - strike * 0.40
-				var lift := smoothstep(0.0, 0.06, age) * (1.0 - smoothstep(0.06, 0.30, age))
-				plate.position.y = float(entry["base_y"]) + lift * (0.044 + 0.024 * strike)
-				plate.rotation.z = lift * (-0.10 if strike == 1 else 0.12)
-			if float(entry["timer"]) <= 0.0:
-				entry["state"] = 2
-				_opened_keys[String(entry.get("key", ""))] = true
-				_burst_open_manhole(mh, entry)
-				entry["launch"] = LID_CLEAR_SEC
+	var step: Vector3 = player.global_position - entry.start
+	if Vector2(step.x, step.z).length_squared() >= STEP_CLEAR_M * STEP_CLEAR_M:
+		entry.evaded = true
+	if entry.state == 2:
+		entry.launch -= delta
+		if entry.launch <= 0.0:
+			var source := _active
+			entry.erase("launch")
+			_active = 0
+			set_physics_process(false)
+			_refresh_wake()
+			if _still_exposed(player, mh, entry):
+				_launch_ambush_mob(mh.global_position, player.global_position, source)
+		return
+	if bool(mh.get("open_well")):
+		entry.state = 2
+		_opened_keys[entry.key] = true
+		_near.erase(_active)
+		_cancel_attacks()
+		_refresh_wake()
+		return
+	entry.timer = maxf(0.0, float(entry.timer) - delta)
+	if not _still and is_instance_valid(entry.get("plate")):
+		var plate := entry.plate as MeshInstance3D
+		var elapsed := KNOCK_DURATION_SEC - float(entry.timer)
+		var strike := clampi(int(elapsed / 0.40), 0, 2)
+		var age := elapsed - strike * 0.40
+		var lift := smoothstep(0.0, 0.06, age) * (1.0 - smoothstep(0.06, 0.30, age))
+		plate.position.y = float(entry.base_y) + lift * (0.044 + 0.024 * strike)
+		plate.rotation.z = lift * (-0.10 if strike == 1 else 0.12)
+	# Fixed-physics catch-up after a stall cannot compress the warning.
+	if entry.timer <= 0.0 and Time.get_ticks_msec() - int(entry.warn_ms) >= WARNING_MIN_MS:
+		entry.state = 2
+		_opened_keys[entry.key] = true
+		_near.erase(_active)
+		_burst_open_manhole(mh, entry)
+		entry.launch = LID_CLEAR_SEC
 
 
 func _still_exposed(player: Node3D, mh: Node3D, entry: Dictionary) -> bool:
@@ -418,11 +552,25 @@ func _play_3d(well: Node3D, stream: AudioStream, db: float, entry: Dictionary) -
 
 
 func _exit_tree() -> void:
+	if EventBus.game_state_changed.is_connected(_on_state_changed):
+		EventBus.game_state_changed.disconnect(_on_state_changed)
+	if EventBus.district_entered.is_connected(_on_district_entered):
+		EventBus.district_entered.disconnect(_on_district_entered)
+	if EventBus.enemy_spawned.is_connected(_remember_monster):
+		EventBus.enemy_spawned.disconnect(_remember_monster)
+	for mob in _monsters:
+		var callback := _forget_monster.bind(mob)
+		if mob.tree_exiting.is_connected(callback):
+			mob.tree_exiting.disconnect(callback)
+	_monsters.clear()
 	if EventBus.settings_changed.is_connected(_on_setting):
 		EventBus.settings_changed.disconnect(_on_setting)
 	if EventBus.player_died.is_connected(_cancel_attacks):
 		EventBus.player_died.disconnect(_cancel_attacks)
 	reset_run_state()
+	if is_instance_valid(_wake):
+		_wake.queue_free()
+	_wake = null
 	_sfx_knock = null
 	_sfx_burst = null
 	request_ready()

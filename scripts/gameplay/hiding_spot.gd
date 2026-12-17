@@ -45,6 +45,11 @@ var _close := false
 var _breath: AudioStreamPlayer
 var _exhale_left := 0.0
 var _arrival := Vector3.ZERO
+var _watch: Array[BaseMonster] = []
+var _exit_at := Vector3.INF
+var _exit_blocked := false
+var _egress_actor: CharacterBody3D
+var _home := &""
 
 func _ready() -> void:
 	set_physics_process(false)
@@ -87,7 +92,14 @@ func can_enter() -> bool:
 func enter(player: Node3D) -> bool:
 	if not can_enter() or player != GameManager.player or player.get("_in_hiding") == true:
 		return false
+	_clear_egress()
 	_occupied = true
+	_exit_blocked = false
+	_home = StringName(DistrictManager.current_district)
+	for mob in get_tree().get_nodes_in_group(&"monsters"):
+		_watch_mob(mob)
+	EventBus.enemy_spawned.connect(_watch_mob)
+	EventBus.district_entered.connect(_on_district)
 	_occupant = player
 	_arrival = player.global_position
 	_entered_at = Time.get_ticks_msec()
@@ -119,6 +131,15 @@ func _quick_exit() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not _occupied:
+		# Only a forced release in a completely sealed shell uses free egress.
+		# Preserve collision with every wall; retire the shell-only exception
+		# once the actual standing capsule clears the shelter.
+		if not is_instance_valid(_egress_actor) or not _egress_actor.is_inside_tree() or _outside_shell(_egress_actor):
+			_clear_egress()
+		return
+	if GameManager.is_paused() or get_tree().paused:
+		return
 	if not is_instance_valid(_occupant) or _occupant.get("_hiding_spot") != self:
 		_release()
 		return
@@ -141,12 +162,22 @@ func _physics_process(delta: float) -> void:
 func _threat_near() -> bool:
 	# A wider release radius prevents another gasp at every patrol turn.
 	var radius := 5.5 if _close else 3.8
-	for mob in get_tree().get_nodes_in_group(&"monsters"):
-		if not mob is BaseMonster or mob.is_queued_for_deletion() or not mob.is_visible_in_tree():
+	for mob in _watch:
+		if mob.is_queued_for_deletion() or not mob.is_visible_in_tree():
 			continue
 		if mob.ai_state != BaseMonster.State.DEAD and mob.global_position.distance_squared_to(global_position) <= radius * radius:
 			return true
 	return false
+
+
+func _watch_mob(mob: Node3D) -> void:
+	if mob is BaseMonster and not _watch.has(mob):
+		_watch.append(mob)
+		mob.tree_exiting.connect(_unwatch_mob.bind(mob), CONNECT_ONE_SHOT)
+
+
+func _unwatch_mob(mob: BaseMonster) -> void:
+	_watch.erase(mob)
 
 
 func _exhale() -> void:
@@ -174,6 +205,15 @@ func _creak(stream: AudioStream) -> void:
 
 func exit(step_out: bool = true) -> void:
 	var player := _occupant
+	var destination := _exit_at
+	_exit_at = Vector3.INF
+	var centered := false
+	if is_instance_valid(player) and player.is_inside_tree() and is_inside_tree():
+		var offset := player.global_position - global_position
+		centered = Vector2(offset.x, offset.z).length_squared() < 0.01
+		# Never undo a teleport already applied by a district swap or respawn.
+		if not destination.is_finite() and (step_out or centered):
+			destination = _step_out(player)
 	_occupied = false
 	_occupant = null
 	set_physics_process(false)
@@ -184,59 +224,156 @@ func exit(step_out: bool = true) -> void:
 		EventBus.player_died.disconnect(_release)
 	if EventBus.game_state_changed.is_connected(_on_state_changed):
 		EventBus.game_state_changed.disconnect(_on_state_changed)
+	if EventBus.enemy_spawned.is_connected(_watch_mob):
+		EventBus.enemy_spawned.disconnect(_watch_mob)
+	if EventBus.district_entered.is_connected(_on_district):
+		EventBus.district_entered.disconnect(_on_district)
+	for mob in _watch:
+		var callback := _unwatch_mob.bind(mob)
+		if mob.tree_exiting.is_connected(callback):
+			mob.tree_exiting.disconnect(callback)
+	_watch.clear()
 	if not is_instance_valid(player):
 		return
 	if player.tree_exiting.is_connected(_release):
 		player.tree_exiting.disconnect(_release)
-	var body := get_node_or_null("Body") as CollisionObject3D
+	if destination.is_finite() and (step_out or centered):
+		player.global_position = destination
+		player.reset_physics_interpolation()
+		if player is CharacterBody3D:
+			player.velocity = Vector3.ZERO
+	if centered and not destination.is_finite() and player is CharacterBody3D:
+		_egress_actor = player
+		set_physics_process(true)
+	else:
+		_remove_exception(player)
+	if step_out and _Guard.live(self, player):
+		_creak(_CLOSE_SFX)
+		_Guard.pulse(player)
+
+
+func _remove_exception(player: Node3D) -> void:
+	var body := get_node_or_null(^"Body") as CollisionObject3D
 	if body != null and player is PhysicsBody3D:
-		(player as PhysicsBody3D).remove_collision_exception_with(body)
-	if not step_out or not _Guard.live(self, player):
-		return
-	_creak(_CLOSE_SFX)
-	_Guard.pulse(player)
-	player.global_position = _step_out(player)
-	player.reset_physics_interpolation()
-	if player is CharacterBody3D:
-		player.velocity = Vector3.ZERO
+		player.remove_collision_exception_with(body)
+
+
+func _clear_egress() -> void:
+	if is_instance_valid(_egress_actor):
+		_remove_exception(_egress_actor)
+	_egress_actor = null
+	if not _occupied:
+		set_physics_process(false)
+
+
+func _outside_shell(actor: CharacterBody3D) -> bool:
+	var local := to_local(actor.global_position).abs()
+	var half: Vector3 = TYPE_SIZES.get(spot_type, TYPE_SIZES["locker"]) * 0.5
+	var cs := actor.get_node_or_null(^"CollisionShape3D") as CollisionShape3D
+	var radius := (cs.shape as CapsuleShape3D).radius if cs != null and cs.shape is CapsuleShape3D else 0.4
+	return local.x > half.x + radius + actor.safe_margin or local.z > half.z + radius + actor.safe_margin
 
 
 func _step_out(player: Node3D) -> Vector3:
-	if not player is CharacterBody3D:
-		return _arrival
-	var space := get_world_3d().direct_space_state
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.33
-	capsule.height = 1.60
+	var cs := player.get_node_or_null(^"CollisionShape3D") as CollisionShape3D
+	if not player is CharacterBody3D or cs == null or not cs.shape is CapsuleShape3D:
+		return Vector3.INF
+	var my_body := get_node_or_null(^"Body") as CollisionObject3D
+	var without_player: Array[RID] = [player.get_rid()]
+	var through_shell: Array[RID] = [player.get_rid()]
+	if my_body != null:
+		through_shell.append(my_body.get_rid())
+	var capsule := cs.shape as CapsuleShape3D
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = capsule
-	query.exclude = [player.get_rid()]
-	query.collision_mask = 1
-	var ray := PhysicsRayQueryParameters3D.create(global_position, _arrival, 1, query.exclude)
+	query.margin = 0.015
+	query.collision_mask = player.collision_mask
+	var ray := PhysicsRayQueryParameters3D.create(global_position, _arrival, query.collision_mask, without_player)
 	var half: Vector3 = TYPE_SIZES.get(spot_type, TYPE_SIZES["locker"]) * 0.5
 	var forward := Vector3(exit_dir.x, 0.0, exit_dir.z).normalized()
 	if forward.is_zero_approx():
 		forward = Vector3.BACK
-	# Try the street, then the shoulders. A blocked doorway must not
-	# place the capsule in a wall, on a car roof, or above a shaft.
-	for angle: float in [0.0, 0.48, -0.48, PI * 0.5, -PI * 0.5]:
-		var dir := forward.rotated(Vector3.UP, angle)
-		var extent := (global_basis.inverse() * dir).abs().dot(half)
-		var at := global_position + dir * (extent + 0.82)
-		ray.from = at + Vector3.UP * 1.25
-		ray.to = at - Vector3.UP * 0.6
+	var space := get_world_3d().direct_space_state
+	var pose := cs.global_transform
+	var offset := cs.global_position - player.global_position
+	# Endpoints AND the swept capsule must be clear, including the original
+	# approach: a chaser or moving prop can take its place after entry.
+	for index in 13:
+		var at := _arrival
+		if index != 3:
+			var spoke := index if index < 3 else index - 1
+			var sign_x := 1.0 if spoke % 2 != 0 else -1.0
+			var angle := ceilf(spoke * 0.5) * TAU / 12.0 * sign_x
+			var dir := forward.rotated(Vector3.UP, angle)
+			var extent := (global_basis.inverse() * dir).abs().dot(half)
+			at = global_position + dir * (extent + 0.82)
+		if not at.is_finite():
+			continue
+		ray.from = Vector3(at.x, global_position.y + 1.25, at.z)
+		ray.to = Vector3(at.x, global_position.y - 0.6, at.z)
 		var floor_hit := space.intersect_ray(ray)
-		if floor_hit.is_empty() or floor_hit.collider.is_in_group(&"well_enemy_cap"):
+		if floor_hit.is_empty() or floor_hit.collider == my_body or floor_hit.collider.is_in_group(&"well_enemy_cap"):
 			continue
 		if floor_hit.normal.y < 0.75 or floor_hit.position.y > global_position.y + 0.35:
 			continue
-		at.y = floor_hit.position.y + 0.84
-		query.transform = Transform3D(Basis.IDENTITY, at)
+		at.y = floor_hit.position.y + capsule.height * 0.5 + player.safe_margin - offset.y
+		query.exclude = without_player
+		query.motion = Vector3.ZERO
+		pose.origin = at + offset
+		query.transform = pose
+		if not space.intersect_shape(query, 1).is_empty():
+			continue
+		query.exclude = through_shell
+		pose.origin = Vector3(global_position.x, at.y, global_position.z) + offset
+		query.transform = pose
+		if not space.intersect_shape(query, 1).is_empty():
+			continue
+		query.motion = at + offset - pose.origin
+		if space.cast_motion(query)[0] >= 0.9999:
+			return at
+	return Vector3.INF
+
+
+# If an obstruction permanently sealed every nearby route, a second deliberate
+# exit press can recover at the district arrival. Test the real capsule and
+# floor here too. Never use an unchecked saved coordinate or a shaft cover.
+func _recovery_step(actor: CharacterBody3D) -> Vector3:
+	var cs := actor.get_node_or_null(^"CollisionShape3D") as CollisionShape3D
+	if cs == null or not cs.shape is CapsuleShape3D:
+		return Vector3.INF
+	var spawn := preload("res://scripts/world/world_runtime.gd").PLAYER_SPAWN_POS
+	var district := get_parent_node_3d()
+	while district != null and not district.has_node(^"StreetBuilder"):
+		district = district.get_parent_node_3d()
+	if district != null:
+		var marker := district.get_node_or_null(^"PlayerSpawn") as Node3D
+		spawn = marker.global_position if marker != null else district.to_global(spawn)
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = cs.shape
+	query.collision_mask = actor.collision_mask
+	query.margin = 0.015
+	query.exclude = [actor.get_rid()]
+	var ray := PhysicsRayQueryParameters3D.create(spawn, spawn, query.collision_mask, query.exclude)
+	var capsule := cs.shape as CapsuleShape3D
+	var offset := cs.global_position - actor.global_position
+	for index in 5:
+		var at := spawn
+		if index > 0:
+			at += Vector3.BACK.rotated(Vector3.UP, PI * 0.5 * (index - 1)) * 1.4
+		ray.from = at + Vector3.UP * 0.2
+		ray.to = at - Vector3.UP * 1.8
+		var hit := space.intersect_ray(ray)
+		if hit.is_empty() or hit.normal.y < 0.75 or hit.collider.is_in_group(&"well_enemy_cap"):
+			continue
+		if hit.position.y > spawn.y - capsule.height * 0.5 + 0.20:
+			continue
+		at.y = hit.position.y + capsule.height * 0.5 + actor.safe_margin - offset.y
+		query.transform = Transform3D(cs.global_basis, at + offset)
 		if space.intersect_shape(query, 1).is_empty():
 			return at
-	# The entry was already reachable. Do not throw the player through
-	# the far side of the structure just to manufacture an exit.
-	return _arrival
+	return Vector3.INF
+
 
 func is_occupied() -> bool:
 	return _occupied
@@ -256,9 +393,24 @@ func interact(player: Node) -> void:
 	if _last_interaction == Engine.get_process_frames():
 		return
 	_last_interaction = Engine.get_process_frames()
+	if _occupied:
+		_exit_at = _step_out(_occupant)
+		if not _exit_at.is_finite() and _exit_blocked and _occupant is CharacterBody3D:
+			_exit_at = _recovery_step(_occupant)
+		if not _exit_at.is_finite():
+			_exit_blocked = true
+			_Guard.pulse(_occupant)
+			return
 	player.call("toggle_hiding", self)
 
+func _on_district(id: StringName) -> void:
+	if id != _home:
+		_release()
+
+
 func _on_state_changed(_state: int) -> void:
+	if GameManager.is_paused():
+		_silence()
 	if not GameManager.is_playing() and not GameManager.is_paused():
 		_release()
 
@@ -269,14 +421,8 @@ func _release() -> void:
 		exit(false)
 
 func _exit_tree() -> void:
-	# Removing and remounting an occupied prop must not put a solid box
-	# around the actor. Never undo a teleport to a different location.
-	if is_instance_valid(_occupant) and _occupant.is_inside_tree() and _occupant.get("_hiding_spot") == self:
-		var offset := _occupant.global_position - global_position
-		if Vector2(offset.x, offset.z).length_squared() < 0.01 and _arrival.is_finite():
-			_occupant.global_position = _arrival
-			_occupant.reset_physics_interpolation()
 	_release()
+	_clear_egress()
 	_last_interaction = -1
 
 func interact_prompt() -> String:

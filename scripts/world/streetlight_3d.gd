@@ -35,7 +35,7 @@ static var _next_strike_ms := 0
 static var _strike_voice: AudioStreamPlayer3D
 
 var _on := false
-var _t := -1.0
+var _t: float = -1.0
 var _energy_scale := 1.0
 var _light_energy_mult := 1.0
 var _reduce_flash := false
@@ -221,6 +221,13 @@ func _draw_wave(fraction: float) -> void:
 		_batches[i].set_instance_transform(_slot, pose)
 
 
+# A culled batched head is drawn by its MultiMesh, not by this callback.
+# Keep the real ignition clock alive even if the limiter takes both slots.
+func sync_process_state() -> void:
+	set_process(_on and (_warm_time < WARM_UP or mesh_visible
+		or (lamp_flicker and not _still() and (_spot.visible or _glow.visible))))
+
+
 func _process(delta: float) -> void:
 	if not _on:
 		return
@@ -232,6 +239,8 @@ func _process(delta: float) -> void:
 		if was_waiting:
 			_strike()
 		_set_output(_filament())
+		if _warm_time >= WARM_UP:
+			sync_process_state()
 		return
 	if _cone != null:
 		_cone_timer -= delta
@@ -302,6 +311,7 @@ func _on_setting_changed(key: String, value: Variant) -> void:
 	if _still() and _on:
 		_warm_time = WARM_UP
 		_set_output(1.0)
+	sync_process_state()
 
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
@@ -364,12 +374,14 @@ func _ignite() -> void:
 		if _before_heat < WARM_UP:
 			_warm_time = _before_heat
 			_set_output(_filament())
+			sync_process_state()
 		return
 	var actor := GameManager.player as Node3D
 	var distance := global_position.distance_to(actor.global_position) if is_instance_valid(actor) else 0.0
 	var delay := 0.05 + distance * 0.009 + float(maxi(_slot, 0) % 4) * 0.012
 	_warm_time = -_strike_delay if _strike_delay > 0.0 else -minf(0.55, delay)
 	_set_output(0.0)
+	sync_process_state()
 
 
 func _in_partial_set() -> bool:
@@ -380,7 +392,6 @@ func _in_partial_set() -> bool:
 func _set_power(stage: int, powered: bool) -> void:
 	_stage = clampi(stage, 0, 3)
 	_on = powered or force_on
-	set_process(_on)
 	_warm_time = WARM_UP
 	_energy_scale = 0.55 if _stage == 1 and not force_on else 1.0
 	_spot.visible = _on
@@ -397,5 +408,6 @@ func _set_power(stage: int, powered: bool) -> void:
 	else:
 		LightGrid.unregister_light(_glow)
 	_set_output(1.0 if _on else 0.0)
+	sync_process_state()
 	if _slot == 0:
 		_tune_head.call_deferred()

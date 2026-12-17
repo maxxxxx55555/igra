@@ -81,6 +81,7 @@ var _fog_plane: PlaneMesh
 var _applied_tier := -1
 var _rest_glow: StandardMaterial3D
 var _rest_powered := false
+var _shown_stage := -1
 var _inner: float = 3.5
 var _grid: float = 16.0
 var _walk: float = 4.25
@@ -571,6 +572,8 @@ func _add_manholes() -> void:
 		cover.well_materials = materials
 		cover.position = at
 		add_child(cover)
+		if cover.is_in_group(&"roadside_ambush_wells"):
+			get_tree().call_group(&"manhole_ambush_directors", &"register_manhole", cover)
 		# The ambush director can move a lid to its final roadside pocket in _ready.
 		get_parent().ground.avoid(cover.position, 1.5)
 		_clear_well_litter(cover.position)
@@ -616,6 +619,9 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 
 ## The landmark, the pools of the lamps and the ground fog follow the power of the district.
 func _apply_stage(stage: int) -> void:
+	if stage == _shown_stage:
+		return
+	_shown_stage = stage
 	_rest_powered = stage > 0
 	if _rest_glow != null:
 		_rest_glow.emission_energy_multiplier = 2.5 if _rest_powered else 0.0
