@@ -234,6 +234,15 @@ func is_billing_ready() -> bool:
 	return _bridge_has(&"launchPurchase") and _catalog_ready and SecurityVault.grants_allowed()
 
 
+func is_live_store_ready() -> bool:
+	return is_billing_ready() and _bridge.has_method(&"isAvailable") and _bridge.call(&"isAvailable") == true
+
+
+func has_live_price(sku: String) -> bool:
+	var display: Dictionary = _store_display.get(sku, {})
+	return display.has("price") and is_live_store_ready()
+
+
 func get_localized_price(sku: String, fallback: String) -> String:
 	var display: Dictionary = _store_display.get(sku, {})
 	var price: Variant = display.get("price", "")
@@ -304,7 +313,7 @@ func buy_sku(sku: String) -> void:
 	if nominal > CoinWallet.MAX_COINS - CoinWallet.guarded_balance():
 		purchase_failed.emit(sku, "WALLET_FULL")
 		return
-	if not OS.is_debug_build() and not _store_display.has(sku):
+	if (not OS.is_debug_build() or _bridge.has_method(&"isAvailable")) and not has_live_price(sku):
 		_query_store()
 		purchase_failed.emit(sku, "ITEM_UNAVAILABLE")
 		return

@@ -14,6 +14,7 @@ const _SaveStore := preload("res://scripts/core/save_system.gd")
 
 signal progress_changed(current: int, target: int)
 signal completed(reward: int)
+signal day_changed
 ## Серия пройденных дней перевалила за веху из streak_rewards.
 signal streak_milestone(days: int)
 
@@ -146,7 +147,16 @@ func _active_player(acted: bool) -> bool:
 		return true
 	return acted or InputService.attack_held or (Input.is_action_pressed("attack") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
 
+var _roll_check := 0.0
+
 func _process(delta: float) -> void:
+	_roll_check -= delta
+	if _roll_check <= 0.0:
+		_roll_check = 1.0
+		var day := _today_index()
+		if day > _day:
+			_roll_for_day(day)
+			day_changed.emit()
 	var acted := _action_pending
 	_action_pending = false
 	if _completed_today or _today.is_empty():
@@ -196,6 +206,49 @@ func _index_for_day(day: int) -> int:
 			return i
 	return day % _templates.size()
 
+func _starter_profile() -> bool:
+	if SaveSystem.get_daily_streak() > 1:
+		return false
+	var stages: Dictionary = PowerGrid.to_dict().stages
+	# SaveSystem adopts the profile deferred, after this autoload's first roll.
+	if PowerGrid.powered_count() == 0:
+		var save := SaveSystem._read_validated(SaveSystem.SAVE_PATH)
+		if int(save.get("daily_streak", 0)) > 1:
+			return false
+		var power: Dictionary = save.get("power", {})
+		var saved: Variant = power.get("stages", {})
+		if saved is Dictionary:
+			stages = saved
+	var restored := 0
+	for stage: Variant in stages.values():
+		if stage == DistrictData.Stage.FULL:
+			restored += 1
+	return restored <= 1
+
+
+func _starter_template() -> Dictionary:
+	for challenge: Dictionary in _templates:
+		if challenge.id == "restore_02":
+			return challenge
+	return {}
+
+
+func _select_today(day: int) -> Dictionary:
+	var same_day := _progress_day == day
+	var starter := not _completed_today and _starter_profile()
+	# Retain earned progress unless a single restoration can carry over directly.
+	var can_shorten := _today_id.begins_with("restore_") and _progress == 1
+	if same_day and (not starter or (_progress > 0 and not can_shorten)):
+		for challenge: Dictionary in _templates:
+			if challenge.id == _today_id:
+				return challenge
+	if starter:
+		var short_goal := _starter_template()
+		if not short_goal.is_empty():
+			return short_goal
+	return _templates[_index_for_day(day)]
+
+
 func _roll_for_day(day: int) -> void:
 	if day < 0 or _templates.is_empty():
 		return
@@ -206,19 +259,18 @@ func _roll_for_day(day: int) -> void:
 		# A blocked day must not replace the newer valid progress snapshot.
 		_today = _templates[_index_for_day(day)]
 		return
-	if _progress_day != day or _today_id != _id_for_day(day):
+	_today = _select_today(day)
+	# Keep the first district and its duplicate guard when shortening an old goal.
+	var shortened: bool = _today.id == "restore_02" and _today_id.begins_with("restore_") and _progress == 1
+	if _progress_day != day or (_today_id != _today.id and not shortened):
 		_progress = 0
 		_district_marks.clear()
 		_dark_seconds = 0.0
 	_progress_day = day
-	_today = _templates[_index_for_day(day)]
 	_today_id = String(_today.get("id", ""))
 	var target := int(_today.get("target", 0))
 	_progress = target if _completed_today else clampi(_progress, 0, target)
 	_play_seconds = _progress * 60.0 if _today.get("type") == "play_minutes" else 0.0
-
-func _id_for_day(day: int) -> String:
-	return String(_templates[_index_for_day(day)].get("id", "")) if not _templates.is_empty() else ""
 
 func _tick(type: String, amount: Variant, district: String = "") -> void:
 	if _completed_today or _day <= _last_completed_day or _today.get("type") != type:
@@ -260,6 +312,11 @@ func reward_days() -> int:
 
 func reward_for_days(days: int, tomorrow: bool = false) -> int:
 	var challenge: Dictionary = _templates[_index_for_day(_day + 1)] if tomorrow else _today
+	# A continuing streak assumes today's goal is finished before midnight.
+	if tomorrow and days <= 2 and _starter_profile() and (is_completed_today() or _today_id != "restore_02"):
+		var short_goal := _starter_template()
+		if not short_goal.is_empty():
+			challenge = short_goal
 	var reward := roundi(int(challenge.get("reward", 0)) * streak_multiplier(days))
 	for row in _streak_rewards:
 		if days == int(row.get("days", -1)):
