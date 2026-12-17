@@ -67,7 +67,6 @@ const FACADE_TEX_CANON := {
 	&"power_station": "res://assets/textures/menu_canon_pbr/menu_iron_albedo.webp",
 }
 const MENU_FACADE_NORMAL := preload("res://assets/textures/menu_canon_pbr/menu_facade_normal.webp")
-const MENU_FACADE_ROUGHNESS := preload("res://assets/textures/menu_canon_pbr/menu_facade_roughness.webp")
 const MENU_IRON_NORMAL := preload("res://assets/textures/menu_canon_pbr/menu_iron_normal.webp")
 const MENU_IRON_ROUGHNESS := preload("res://assets/textures/menu_canon_pbr/menu_iron_roughness.webp")
 ## Visual overhaul v2: weathered concrete with baked roughness in 0.72–0.98.
@@ -429,7 +428,7 @@ func _concrete_material() -> StandardMaterial3D:
 			_concrete_detail.roughness_texture = MENU_IRON_ROUGHNESS if ResourceLoader.exists("res://assets/textures/menu_canon_pbr/menu_iron_roughness.webp") else V2_FACADE_ROUGHNESS
 		else:
 			_concrete_detail.normal_texture = MENU_FACADE_NORMAL if ResourceLoader.exists("res://assets/textures/menu_canon_pbr/menu_facade_normal.webp") else V2_FACADE_NORMAL
-			_concrete_detail.roughness_texture = MENU_FACADE_ROUGHNESS if ResourceLoader.exists("res://assets/textures/menu_canon_pbr/menu_facade_roughness.webp") else V2_FACADE_ROUGHNESS
+			_concrete_detail.roughness_texture = V2_FACADE_ROUGHNESS
 		_concrete_detail.normal_scale = 0.46
 		_concrete_detail.metallic_specular = 0.20
 		# The maps are baked inside [0.72, 0.98]; multiply by 1.0 to keep them exact.
@@ -479,8 +478,11 @@ func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], t
 		var facade_tex_path: String = _facade_tex_path()
 		# The packed fallback stores occlusion in red; use the authored roughness
 		# texture when the facade has one, since this shader samples red.
-		var roughness_path := facade_tex_path.replace("_albedo", "_roughness")
-		var roughness: Texture2D = load(roughness_path) if ResourceLoader.exists(roughness_path) else V2_FACADE_ROUGHNESS
+		var roughness: Texture2D = V2_FACADE_ROUGHNESS
+		if facade_tex_path != FACADE_TEX_CANON[&"suburbs"]:
+			var roughness_path := facade_tex_path.replace("_albedo", "_roughness")
+			if ResourceLoader.exists(roughness_path):
+				roughness = load(roughness_path)
 		_facade_mat.set_shader_parameter("facade_roughness", roughness)
 		_facade_mat.set_shader_parameter("rust", Vector3(0.19, 0.14, 0.11))
 		if ResourceLoader.exists(facade_tex_path):

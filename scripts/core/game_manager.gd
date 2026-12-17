@@ -328,7 +328,12 @@ func return_to_menu() -> void:
 	checkpoint_run()
 	get_tree().paused = false
 	var was_menu := current_state == GameState.MENU
-	UIManager.close_all_blocking()
+	var scene := get_tree().current_scene
+	var leaving_world := is_instance_valid(scene) and scene.scene_file_path == Routes.GAME
+	UIManager.close_all_blocking(leaving_world)
+	# Detach Main3D before MENU listeners can build a second menu over it.
+	if leaving_world:
+		Routes.to_menu()
 	_change_state(GameState.MENU)
 	# Сплэш закрывается вызовом return_to_menu(), когда состояние УЖЕ MENU.
 	# _change_state в этом случае молчит, а close_all_blocking() выше успевает

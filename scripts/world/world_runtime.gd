@@ -39,6 +39,7 @@ func _exit_tree() -> void:
 	if EventBus.district_entered.is_connected(_on_district_entered):
 		EventBus.district_entered.disconnect(_on_district_entered)
 	district_preloader.clear()
+	NativePbrEnterableBuilder.clear_cache()
 
 func _load_initial() -> void:
 	if not is_inside_tree() or _requested_id != &"" or _current_id != &"":

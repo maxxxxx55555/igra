@@ -494,9 +494,9 @@ func _settle(scr: Control) -> void:
 		scr.position = slide[1]
 		scr.modulate.a = slide[2]
 
-func close_all_blocking() -> void:
+func close_all_blocking(immediate: bool = false) -> void:
 	for id in _open_blocking.duplicate():
-		close(id)
+		close(id, immediate)
 func _is_open(id: StringName) -> bool:
 	if id == &"pause" and _pause_covered:
 		return true

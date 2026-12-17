@@ -51,6 +51,10 @@ const DISTRICT_PROFILES: Array[Dictionary] = [
 static var _district_mat_cache: Dictionary = {}
 
 
+static func clear_cache() -> void:
+	_district_mat_cache.clear()
+
+
 class _MeshBatcher:
 	var buckets: Dictionary = {}
 
