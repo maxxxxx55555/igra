@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const ITEM_ICONS := preload("res://scripts/ui/item_icons.gd")
 const BAR_W: float = 190.0
 const BAR_H: float = 3.0
 const BAR_ROW_PITCH: float = 30.0
@@ -152,6 +153,7 @@ func _apply_patron_lantern() -> void:
 
 
 func _ready() -> void:
+	ITEM_ICONS.bind_inventory_icons()
 	call_deferred("_apply_borderless_style")
 	watch_lantern(_apply_patron_lantern)
 
@@ -1483,6 +1485,8 @@ func _upgrade_message(id: StringName) -> String:
 
 
 func _tick_upgrade_notice(delta: float) -> void:
+	if not is_instance_valid(notice):
+		return
 	var district := StringName(DistrictManager.current_district)
 	var quiet := visible and _hints_on() and not UIManager.is_hud_blocked() and not MusicManager.is_in_combat() \
 		and not _aiming_at_enemy and Time.get_ticks_msec() >= _combat_until_ms
@@ -2471,7 +2475,6 @@ func _setup_slot_placeholders() -> void:
 
 ## Draws every slot for the item it is bound to: the icon, the brass border of the special slot (the flashlight), the badge.
 func _apply_slot_bindings() -> void:
-	var item_icons := preload("res://scripts/ui/item_icons.gd")
 	for i in _slot_items.size():
 		var slot := get_node_or_null("BottomCenter/Slot" + str(i))
 		var icon_parent: Control = slot.get_node_or_null("IconParent") as Control if slot else null
@@ -2489,7 +2492,7 @@ func _apply_slot_bindings() -> void:
 			vector.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			icon_parent.add_child(vector)
 		else:
-			item_icons.draw_icon(icon_parent, item_id, 32.0)
+			ITEM_ICONS.draw_icon(icon_parent, item_id, 32.0)
 		var special: bool = item_id == &"flashlight"
 		var border := slot.get_node_or_null("Border")
 		if border is ColorRect:

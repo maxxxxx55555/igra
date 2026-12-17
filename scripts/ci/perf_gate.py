@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
-"""Block 11 budgets and hardware capture validation.
 
-Run scripts/ci/tools/perf_capture.tscn on the actual desktop iGPU and Android
-device with Godot 4.7 GL Compatibility. On desktop, pass the scene as the game
-argument to the windowed engine. On Android, run the current scene in the
-Godot Android editor from the same revision on a dedicated QA device. Capture
-the full engine log (the editor output or adb logcat on Android).
+# Run scripts/ci/tools/perf_capture.tscn on the actual desktop iGPU and Android
+# device with Godot 4.7 GL Compatibility. On desktop, pass the scene as the game
+# argument to the windowed engine. On Android, run the current scene in the
+# Godot Android editor from the same revision on a dedicated QA device. Capture
+# the full engine log (the editor output or adb logcat on Android).
 
-Convert each log into the JSON to provide to the release workflow:
-    python scripts/ci/perf_gate.py --capture ENGINE_LOG --commit SHA --out REPORT.json
-Validate both reports from the exact release revision:
-    python scripts/ci/perf_gate.py --desktop DESKTOP.json --mobile MOBILE.json --commit SHA
+# Convert each log into the JSON to provide to the release workflow:
+#     python scripts/ci/perf_gate.py --capture ENGINE_LOG --commit SHA --out REPORT.json
+# Validate both reports from the exact release revision:
+#     python scripts/ci/perf_gate.py --desktop DESKTOP.json --mobile MOBILE.json --commit SHA
 
-An operator supplies the measured source revision and identifies the desktop
-hardware as an iGPU. Godot's Compatibility backend only exposes an adapter
-name, so CI rejects known software adapters but relies on the operator for the
-desktop hardware classification and capture provenance.
-"""
+# An operator supplies the measured source revision and identifies the desktop
+# hardware as an iGPU. Godot's Compatibility backend only exposes an adapter
+# name, so CI rejects known software adapters but relies on the operator for the
+# desktop hardware classification and capture provenance.
+
 
 import argparse
 import sys
@@ -27,6 +26,7 @@ from decimal import Decimal
 from pathlib import Path
 
 
+DESCRIPTION = "Block 11 budgets and hardware capture validation."
 BUDGETS = {
     "desktop_igpu": {"fps": 60, "p95_ms": 20, "draw_calls": 250, "lights": 8,
                      "vram_mb": 512, "voices": 48},
@@ -37,7 +37,26 @@ DISTRICTS = {"suburbs", "power_station"}
 INTEGRAL = {"draw_calls", "lights", "voices"}
 REPORT_START = "[block11] "
 GODOT_ERROR = re.compile(r"\b(?:SCRIPT |USER )?ERROR:|Leaked instance:|ObjectDB.*leaked")
-SOFTWARE_GPU = re.compile(r"llvmpipe|softpipe|swiftshader|lavapipe|software|warp|microsoft basic", re.I)
+SOFTWARE_GPU = re.compile(r"llvmpipe|softpipe|swiftshader|lavapipe|software|warp|microsoft basic|emulator|goldfish|ranchu|gfxstream|virgl", re.I)
+ANDROID_GPU = re.compile(r"\b(?:adreno|mali|powervr|xclipse|immortalis)\b", re.I)
+
+
+def physical_android(report):
+    model = report.get("device_model", "")
+    if not isinstance(model, str) or SOFTWARE_GPU.search(model) or re.search(
+            r"generic|sdk[_ ]|virtual|simulator|x86", model, re.I):
+        return False
+    if not ANDROID_GPU.search(report["gpu"]):
+        return False
+    if "physical_device" in report:
+        return report["physical_device"] is True
+    if model.strip().lower() in ("", "unknown", "android", "n/a", "none", "null"):
+        return False
+    for field in ("fps_cap", "render_scale"):
+        value = report.get(field)
+        if type(value) not in (int, float) or not 0 < value < math.inf:
+            return False
+    return True
 
 
 def unique_keys(pairs):
@@ -88,19 +107,23 @@ def check_report(report, profile, commit, *, budget=True, require_60=False):
     allowed_os = ("Android",) if profile == "mobile" else ("Windows", "Linux", "macOS")
     if report.get("os") not in allowed_os:
         failures.append(f"{profile}: capture must come from {' or '.join(allowed_os)}")
-    # Schema 1's mobile profile alone cannot attest to a physical Android run.
+    gpu = report.get("gpu")
+    if not isinstance(gpu, str) or not gpu.strip() or SOFTWARE_GPU.search(gpu):
+        failures.append(f"{profile}: capture requires a hardware GPU")
     scope = "android" if report.get("os") == "Android" else "desktop_not_android"
-    if report.get("os") != "Android" or report.get("profile") != "android":
+    if not failures and profile == "mobile" and physical_android(report):
+        scope += " PHYSICAL_ANDROID_PROVENANCE=VERIFIED"
+    else:
         scope += " PHYSICAL_ANDROID_60FPS_UNVERIFIED"
+    for field in ("fps_cap", "render_scale"):
+        if field in report:
+            scope += f" {field}={json.dumps(report[field])}"
     resolution = report.get("resolution")
     measured_size = "unknown"
     if isinstance(resolution, list) and len(resolution) == 2:
         measured_size = f"{resolution[0]}x{resolution[1]}"
     print(f"{profile} resolution={measured_size} target_resolution=1600x720 "
           f"target_fps>=60 target_p95_ms<=22 device_scope={scope}")
-    gpu = report.get("gpu")
-    if not isinstance(gpu, str) or not gpu.strip() or SOFTWARE_GPU.search(gpu):
-        failures.append(f"{profile}: capture requires a hardware GPU")
 
     districts = report.get("districts")
     if not isinstance(districts, dict) or districts.keys() != DISTRICTS:
@@ -141,7 +164,7 @@ def check_report(report, profile, commit, *, budget=True, require_60=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument("--commit", required=True, help="full SHA of the measured revision")
     parser.add_argument("--capture", type=Path, help="engine log to convert to a report")
     parser.add_argument("--out", type=Path, help="report JSON destination for --capture")

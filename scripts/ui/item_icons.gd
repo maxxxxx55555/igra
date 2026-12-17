@@ -1,7 +1,29 @@
 extends Node
 
+# The database also supplies ItemData.icon directly to inventory and pickup UI.
+const TEXTURE_IDS := {
+	&"gear": &"metal",
+	&"enhanced_battery": &"battery_l2",
+	&"backpack_l1": &"backpack",
+}
+
+
+static func _texture_path(id: StringName) -> String:
+	var base: StringName = ItemDatabase.ICON_ALIASES.get(id, id)
+	return ItemDatabase.ICON_DIR + String(TEXTURE_IDS.get(base, base)) + ".webp"
+
+
+static func bind_inventory_icons() -> void:
+	for id: StringName in ItemDatabase.all_ids():
+		if not TEXTURE_IDS.has(ItemDatabase.ICON_ALIASES.get(id, id)):
+			continue
+		var item := ItemDatabase.get_item(id)
+		if item != null:
+			item.icon = load(_texture_path(id)) as Texture2D
+
+
 static func draw_icon(parent: Control, item_id: StringName, size: float) -> void:
-	var tex_path: String = ItemDatabase.icon_path(item_id)
+	var tex_path: String = _texture_path(item_id)
 	if item_id == &"fuse":
 		tex_path = "res://assets/textures/ui_craft/icon_fuse_64.png"
 	if ResourceLoader.exists(tex_path):
