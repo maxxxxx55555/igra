@@ -44,8 +44,9 @@ const RELAY_DETAILS := {
 }
 const PORCH_CREAK := 1
 const WARNING_VOICES := &"monster_warning_voices"
-const RELAY_RETRY_SEC := 4.0
-const RELAY_RANGE_M := 28.0
+const RELAY_RETRY_SEC := 6.0
+const RELAY_MIN_M := 10.0
+const RELAY_RANGE_M := 34.0
 const PASS_MIN_M := 8.0
 const PASS_MAX_M := 14.0
 var _relay_seen := false
@@ -268,7 +269,8 @@ func _physics_process(delta: float) -> void:
 		_passing = null
 		return
 	if _relay_left > 0.0:
-		var patrol := _nearest_patrol(actor, CLOSE_PATROL_M, RELAY_RANGE_M)
+		# Hearing also applies while a grounded patrol pauses or turns.
+		var patrol := _nearest_patrol(actor, RELAY_MIN_M, RELAY_RANGE_M)
 		if patrol != null:
 			_relay_left = 0.0
 			# A real, unobstructed beam can betray a quiet pull. Hearing
