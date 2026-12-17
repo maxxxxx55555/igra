@@ -1455,6 +1455,8 @@ func _refresh_alarm_ink() -> void:
 
 func queue_upgrade_notice(id: StringName) -> void:
 	_upgrade_pending = &""
+	if _hints_shown.has(id) or not _hints_on():
+		return
 	if id == &"suburbs" and PowerGrid.get_stage(id) == DistrictData.Stage.FULL:
 		_upgrade_pending = id
 	elif id in [&"hospital", &"warehouses"] and (ShopService.is_owned(&"upgrade_flashlight_brightness") or ShopService.is_owned(&"upgrade_backpack_slots")):
@@ -1482,7 +1484,7 @@ func _upgrade_message(id: StringName) -> String:
 
 func _tick_upgrade_notice(delta: float) -> void:
 	var district := StringName(DistrictManager.current_district)
-	var quiet := visible and not UIManager.is_hud_blocked() and not MusicManager.is_in_combat() \
+	var quiet := visible and _hints_on() and not UIManager.is_hud_blocked() and not MusicManager.is_in_combat() \
 		and not _aiming_at_enemy and Time.get_ticks_msec() >= _combat_until_ms
 	if district == &"suburbs" and PowerGrid.get_stage(district) != DistrictData.Stage.FULL:
 		quiet = false
@@ -1499,6 +1501,7 @@ func _tick_upgrade_notice(delta: float) -> void:
 	_upgrade_pending = &""
 	var msg := _upgrade_message(district)
 	if not msg.is_empty():
+		_hints_shown[district] = true
 		_show_notice(msg, true)
 		_upgrade_serial = _notice_serial
 		_upgrade_district = district

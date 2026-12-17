@@ -107,6 +107,7 @@ func _ready() -> void:
 	layer = 95
 	add_to_group(&"progressive_map")
 	_build_ui()
+	EventBus.ui_screen_closed.connect(_return_from_shop)
 	MapBonuses.changed.connect(_refresh_bonus_controls)
 	Wave2Flow.relay_parts_changed.connect(_on_parts_changed)
 	EventBus.district_stage_changed.connect(_on_stage_changed)
@@ -127,7 +128,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if not _is_full_open or _active_tab != 1 or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+	if _shopping or not _is_full_open or _active_tab != 1 or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
 		return
 	# The filament moves at survey-table speed; avoid rebuilding every label
 	# and survey feature at the gameplay frame rate for a subpixel phase change.
@@ -590,33 +591,39 @@ func _open_upgrade_shop() -> void:
 	UIManager._open_blocking.erase(&"progressive_map")
 	UIManager._open_blocking.append(&"map_shop")
 	UIManager.sync_modal_cover()
-	EventBus.ui_screen_closed.connect(_return_from_shop, CONNECT_ONE_SHOT)
 	screens.show_screen("Shop")
 	if _shopping:
 		screens._on_shop_tab(0)
 
 
-func _return_from_shop(_screen: String) -> void:
-	if not _shopping:
+func _return_from_shop(screen: String) -> void:
+	# Other UIManager sheets also emit this signal. Only Screens.hide_all
+	# releases the shop, including when Android Back closes it.
+	if not _shopping or screen != "all":
 		return
 	_shopping = false
 	UIManager._open_blocking.erase(&"map_shop")
 	UIManager._open_blocking.append(&"progressive_map")
 	_overlay_root.show()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	UIManager.sync_modal_cover()
 	_refresh_bonus_controls()
 	_bonus_poll.start()
 
 
-func _refresh_bonus_controls() -> void:
-	if not _is_full_open:
-		return
-	var at_exit := _current_district_idx == 0 and _exit_gate_unlocked and _power_stage(0) == DistrictData.Stage.FULL
+func _refresh_choice() -> void:
+	var at_exit := _current_district_idx == 0 and _power_stage(0) == DistrictData.Stage.FULL
 	_choice_label.text = first_upgrade_choice() if at_exit else ""
 	_choice_label.visible = not _choice_label.text.is_empty()
 	_shop_button.visible = _choice_label.visible
 	_shop_button.text = LocalizationManager.t("SHOP_COINS")
 	_shop_button.disabled = MapBonuses.ad_in_progress()
+
+
+func _refresh_bonus_controls() -> void:
+	if not _is_full_open:
+		return
+	_refresh_choice()
 	var wait := MapBonuses.supply_wait()
 	_supply_button.disabled = wait != 0
 	if wait < 0:
@@ -789,6 +796,8 @@ func _on_stage_changed(_id: StringName, _stage: int) -> void:
 
 
 func _refresh_selected_district_info() -> void:
+	if _is_full_open:
+		_refresh_choice()
 	if _info_lbl == null:
 		return
 	var d_num: int = _selected_district_idx + 1

@@ -217,12 +217,12 @@ DAILY_SECRET_10_FLAVOR,Ten secrets. A full page in the Keeper's log.,Десят�
 DAILY_SECRET_12_FLAVOR,Twelve secrets. It feels like reading a stranger’s diary.,Двенадцать секретов. Будто читаешь чужой дневник.
 DAILY_SECRET_16_FLAVOR,Sixteen. By now the city is telling you the truth.,Шестнадцать. К этому моменту город говорит тебе правду.
 DAILY_SECRET_24_FLAVOR,Twenty-four secrets. A whole night of looking behind locked doors.,Двадцать четыре секрета. Целая ночь за запертыми дверями.
-DAILY_SHOP_CHOICE,Shop: +4 slots now (%d) or save %d more for a brighter beam (%d),Магазин: +4 слота за %d или ещё %d на яркий луч (%d)
+DAILY_SHOP_CHOICE,Shop: +4 slots now (%d) or save %d more for a brighter beam (%d),Магазин: +4 слота сейчас (%d) или ещё %d до яркого луча (%d)
 DAILY_SHOP_BOTH,Shop: +4 slots (%d) or a brighter beam (%d),Магазин: +4 слота (%d) или яркий луч (%d)
 HUD_WARD_BEAM,Sweep the ward shortcut with your brighter beam.,Освети ярким лучом короткий путь через палату.
 HUD_WARD_PACK,Use your extra slots for serum and fabric.,В новые слоты поместятся сыворотка и ткань.
 HUD_DEPOT_BEAM,Use the brighter beam to check between crates.,Посвети ярким лучом между ящиками.
-HUD_DEPOT_PACK,Use the extra slots for planks and metal.,В новые слоты поместятся доски и металл.
+HUD_DEPOT_PACK,Pack planks and metal for the workbench in your extra slots.,В новые слоты поместятся доски и металл для верстака.
 DAILY_SHOP_READY,Shop: %s for %d coins,Магазин: %s за %d монет
 DAILY_TOMORROW,Tomorrow +%d,Завтра +%d
 DAILY_STREAK_LABEL,Days in a row: %d (x%.1f),Дней подряд: %d (x%.1f)

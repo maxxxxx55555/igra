@@ -227,7 +227,7 @@
   "HUD_WARD_BEAM": "Sweep the ward shortcut with your brighter beam.",
   "HUD_WARD_PACK": "Use your extra slots for serum and fabric.",
   "HUD_DEPOT_BEAM": "Use the brighter beam to check between crates.",
-  "HUD_DEPOT_PACK": "Use the extra slots for planks and metal.",
+  "HUD_DEPOT_PACK": "Pack planks and metal for the workbench in your extra slots.",
   "DAILY_SHOP_READY": "Shop: %s for %d coins",
   "DAILY_TOMORROW": "Tomorrow +%d",
   "DAILY_STREAK_LABEL": "Days in a row: %d (x%.1f)",
