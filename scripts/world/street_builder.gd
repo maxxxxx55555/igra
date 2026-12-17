@@ -35,6 +35,7 @@ var _curb_mm: MultiMeshInstance3D
 var _damage_mm: MultiMeshInstance3D
 var _collision: StaticBody3D
 var _surfaces: Array[ShaderMaterial] = []
+static var _pavement: ArrayMesh
 
 ## WAVE 6 P4: registers the item that fuels scripts/generator.gd
 ## (gas_station.tscn's GasGenerator instance) - previously no constant
@@ -73,7 +74,7 @@ func _ready() -> void:
 		mm.layers |= ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER | ShadowAndRestorationRig.MOON_RECEIVER_LAYER
 		mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_road_mm,     _make_road_mesh())
-	_init_mm(_sidewalk_mm, DETAIL.module(&"pavement"))
+	_init_mm(_sidewalk_mm, _pavement_mesh())
 	_sidewalk_mm.material_override = _paving(Color("#1b2024"), 0.085)
 	_sidewalk_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_marking_mm,  _make_marking_mesh())
@@ -88,6 +89,36 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_set_detail):
 		EventBus.settings_changed.disconnect(_set_detail)
+
+## Preserve the original crown, chamfer and four long skirts. The bottom
+## and the tiny lower corner joins are behind grade or the separate kerb.
+static func _pavement_mesh() -> ArrayMesh:
+	if _pavement != null:
+		return _pavement
+	var original := DETAIL.module(&"pavement")
+	var arrays := original.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(0, indices.size(), 3):
+		var normal := normals[indices[i]]
+		var broad_side := absf(normal.y) <= 0.001 and maxf(absf(normal.x), absf(normal.z)) >= 0.999
+		if normal.y <= 0.001 and not broad_side:
+			continue
+		for j in range(i, i + 3):
+			var at := indices[j]
+			st.set_normal(normals[at])
+			st.set_uv(uvs[at])
+			st.set_color(Color.WHITE)
+			st.add_vertex(vertices[at])
+	st.index()
+	st.generate_tangents()
+	_pavement = st.commit()
+	return _pavement
+
 
 func _make_road_mesh() -> BoxMesh:
 	var m := BoxMesh.new()
@@ -154,9 +185,10 @@ func _asphalt() -> ShaderMaterial:
 	var mist := Color(0.028, 0.040, 0.058)
 	if low:
 		mat.set_shader_parameter(&"ripple_strength", 0.008)
-		mat.set_shader_parameter(&"night_sky_reflect", mist)
+		mat.set_shader_parameter(&"night_sky_reflect", Vector3.ZERO)
 	else:
 		# Only the grazing lobe of standing water catches the warm lamp.
+		mat.set_shader_parameter(&"district_road", true)
 		mat.set_shader_parameter(&"world_puddle_scale", 0.048)
 		mat.set_shader_parameter(&"mist_sky_tint", mist)
 		mat.set_shader_parameter(&"sodium_bounce", Color("#f0a34a"))

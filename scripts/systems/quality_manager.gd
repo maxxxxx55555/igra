@@ -7,7 +7,7 @@ extends Node
 ## выбрал сам игрок в настройках (авто-подъём не должен превышать то,
 ## что игрок выставил вручную).
 ##
-## Session 23 (docs/CORRECTION_LOG.md 241): Low and Medium cap the frame rate at 30, where 45 FPS never comes, so a manager that had stepped down could not step up again, and the 29.x FPS
+## Low and Medium default to 30 FPS unless the player chose another cap. A tier holding 30 cannot reach 45 to step up, and the 29.x FPS
 ## of a machine that holds the cap counted as "under 30". Both limits are no higher than CAP_SHARE of the cap now; each drop doubles the wait before the next raise, so a machine that cannot
 ## hold a tier does not flip between two every 15 s; the tier the player chose is kept under `graphics_ceiling`, because the one the manager applies is saved with the settings.
 
@@ -65,6 +65,7 @@ func step(fps: float, delta: float) -> void:
 		_stable_timer = 0.0
 		return
 	var tier := int(SettingsManager.get_setting("graphics_tier", 2))
+	# Use the running cap, not the visual preset: Medium may run at 30, 60, or 120.
 	var effective_cap: float = float(Engine.max_fps) if Engine.max_fps > 0 else 60.0
 	var limit: float = effective_cap * CAP_SHARE
 	if fps < minf(LOW_FPS, limit):

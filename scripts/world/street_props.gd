@@ -10,6 +10,7 @@ const _Physics := preload("res://scripts/world/physics_props.gd")
 var ground: _Physics.Ground
 
 var _rng := RandomNumberGenerator.new()
+static var _compact_pole: ArrayMesh
 var _pole: Mesh
 var _lamp: CylinderMesh
 var _bench: Mesh
@@ -453,12 +454,53 @@ func _try_gap_lamp(at: Vector3, grid: float, counts: Array[int], keepouts: Array
 ## batched version is visually identical to the per-instance one it replaces.
 const _LAMP_HEAD_OFFSET := Vector3(1.16, 4.2, 0.0)
 
+## The batched version has the same rings, arm and head center as the
+## hero pole. Eight smooth-normal sides on thick vertical steel retain
+## the profile without doubling the batches or touching the mesh asset.
+static func _batched_pole_mesh() -> ArrayMesh:
+	if _compact_pole != null:
+		return _compact_pole
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steel: Color = _HARDWARE.STEEL
+	var rim: Color = _HARDWARE.STEEL_LIGHT
+	var rust: Color = _HARDWARE.RUST
+	_HARDWARE._frustum(st, Vector3.ZERO, Vector3.UP * 0.09, 0.235, 0.235, 12, _HARDWARE.CONCRETE, rim, true)
+	_HARDWARE._frustum(st, Vector3.UP * 0.09, Vector3.UP * 0.16, 0.235, 0.19, 12, rim, steel, false)
+	_HARDWARE._frustum(st, Vector3.UP * 0.16, Vector3.UP * 0.56, 0.19, 0.15, 12, steel, rim, false)
+	_HARDWARE._frustum(st, Vector3.UP * 0.56, Vector3.UP * 0.62, 0.17, 0.15, 12, rim, steel, true)
+	_HARDWARE._frustum(st, Vector3.UP * 0.62, Vector3.UP * 0.7, 0.12, 0.1, 8, rim, rim, true)
+	_HARDWARE._frustum(st, Vector3.UP * 0.7, Vector3.UP * 1.5, 0.072, 0.0647, 8, rust, steel, false)
+	_HARDWARE._frustum(st, Vector3.UP * 1.5, Vector3.UP * 4.0, 0.0647, 0.042, 8, steel, steel, false)
+	for collar: Vector3 in [Vector3(0.7, 0.09, 0.05), Vector3(2.4, 0.058, 0.04), Vector3(3.92, 0.056, 0.06)]:
+		_HARDWARE._frustum(st, Vector3.UP * collar.x, Vector3.UP * (collar.x + collar.z), collar.y, collar.y, 8, rim, rim, true)
+	for i in 8:
+		var angle := TAU * float(i) / 8.0
+		var rod := Vector3(cos(angle), 0.0, sin(angle)) * 0.13
+		_HARDWARE._frustum(st, rod + Vector3.UP * 2.55, rod + Vector3.UP * 3.05, 0.006, 0.006, 3, rust, steel, false)
+	for band: float in [2.55, 2.8, 3.05]:
+		_HARDWARE._frustum(st, Vector3.UP * (band - 0.006), Vector3.UP * (band + 0.006), 0.133, 0.133, 8, rim, rim, false)
+	var arm: Array[Vector3] = _HARDWARE.ARM
+	for i in arm.size() - 1:
+		var a := lerpf(0.036, 0.026, float(i) / float(arm.size() - 1))
+		var b := lerpf(0.036, 0.026, float(i + 1) / float(arm.size() - 1))
+		_HARDWARE._frustum(st, arm[i], arm[i + 1], a, b, 8, steel, steel, i == arm.size() - 2)
+	var head := _LAMP_HEAD_OFFSET.x
+	_HARDWARE._frustum(st, Vector3(head, 4.44, 0.0), Vector3(head, 4.36, 0.0), 0.03, 0.03, 8, steel, steel, true)
+	_HARDWARE._frustum(st, Vector3(head, 4.22, 0.0), Vector3(head, 4.38, 0.0), 0.28, 0.09, 8, rim, steel, true)
+	_HARDWARE._frustum(st, Vector3(head, 4.18, 0.0), Vector3(head, 4.22, 0.0), 0.27, 0.28, 8, Color("#0c0d0e"), steel, true)
+	st.index()
+	st.generate_tangents()
+	_compact_pole = st.commit()
+	return _compact_pole
+
+
 func _build_streetlight_multimesh() -> void:
 	if _lamp_local_positions.is_empty():
 		return
 	var pole_mm := MultiMesh.new()
 	pole_mm.transform_format = MultiMesh.TRANSFORM_3D
-	pole_mm.mesh = _HARDWARE.pole_mesh()
+	pole_mm.mesh = _batched_pole_mesh()
 	pole_mm.instance_count = _lamp_local_positions.size()
 	var lamp_mesh := _lamp
 	# W4 (docs/VISUAL_PASS.md section 8): the head is mat_lamp_flicker.tres, one copy per district because `lit` is

@@ -48,11 +48,12 @@ const DISTRICT_PROFILES: Array[Dictionary] = [
 	{"mat": "brick", "tint": Color(0.52, 0.50, 0.46), "parapet_h": 0.48},
 ]
 
-static var _district_mat_cache: Dictionary = {}
+const MATERIAL_CACHE: StringName = &"_native_room_materials"
 
 
-static func clear_cache() -> void:
-	_district_mat_cache.clear()
+static func clear_cache(owner: Node) -> void:
+	if is_instance_valid(owner) and owner.has_meta(MATERIAL_CACHE):
+		owner.remove_meta(MATERIAL_CACHE)
 
 
 class _MeshBatcher:
@@ -114,10 +115,13 @@ static func is_lot_clear(origin: Vector3, footprint: Vector2, existing_aabbs: Ar
 	return true
 
 
-static func _shared_mats(di: int, prof: Dictionary, gy: float) -> Dictionary:
+static func _shared_mats(owner: Node, di: int, prof: Dictionary, gy: float) -> Dictionary:
+	# One cache per district instance. Rooms still share material identities for batching,
+	# but a visit cannot keep an earlier district's shaders and textures alive.
+	var cache: Dictionary = owner.get_meta(MATERIAL_CACHE, {})
 	var cache_key: String = "%d_%d" % [di, int(roundf(gy * 10.0))]
-	if _district_mat_cache.has(cache_key):
-		return _district_mat_cache[cache_key] as Dictionary
+	if cache.has(cache_key):
+		return cache[cache_key] as Dictionary
 	var ext_kind: String = String(prof["mat"])
 	var district_tint: Color = prof["tint"] as Color
 	var ext_tint := district_tint.lerp(Color("#394644"), 0.65)
@@ -161,7 +165,8 @@ static func _shared_mats(di: int, prof: Dictionary, gy: float) -> Dictionary:
 		&"glass": win_glass_mat,
 		&"bulb": bulb_mat,
 	}
-	_district_mat_cache[cache_key] = pack
+	cache[cache_key] = pack
+	owner.set_meta(MATERIAL_CACHE, cache)
 	return pack
 
 
@@ -191,7 +196,7 @@ static func build(
 	var di: int = clampi(district_index_1_based - 1, 0, DISTRICT_PROFILES.size() - 1)
 	var prof: Dictionary = DISTRICT_PROFILES[di]
 	var parapet_h: float = float(prof["parapet_h"])
-	var mats: Dictionary = _shared_mats(di, prof, origin.y)
+	var mats: Dictionary = _shared_mats(parent, di, prof, origin.y)
 
 	var batch := _MeshBatcher.new()
 	var col_body := StaticBody3D.new()

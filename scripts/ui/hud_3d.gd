@@ -1491,7 +1491,9 @@ func _tick_upgrade_notice(delta: float) -> void:
 		_upgrade_pending = &""
 	if _upgrade_serial == _notice_serial and (not quiet or district != _upgrade_district):
 		notice.text = ""
-		$Ref3NoticeCard.hide()
+		var card: PanelContainer = get_node_or_null("Ref3NoticeCard") as PanelContainer
+		if card != null:
+			card.hide()
 		_upgrade_serial = -1
 	if _upgrade_pending == &"" or district != _upgrade_pending or not quiet:
 		return

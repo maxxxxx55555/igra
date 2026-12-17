@@ -7,7 +7,7 @@ const BUSES := ["Master", "SFX", "Music", "Voice", "Ambient"]
 const LANGUAGES := ["ru", "en"]
 const CFG_PATH := "user://settings.cfg"
 const _FLOAT_RANGES: Dictionary = {"brightness": Vector2(0.75, 1.65), "sensitivity": Vector2(0.05, 4.0), "deadzone": Vector2(0.0, 0.9), "hud_opacity": Vector2(0.0, 1.0), "button_size": Vector2(0.5, 2.0), "render_scale": Vector2(0.5, 1.0), "draw_distance": Vector2(10.0, 500.0), "touch_sensitivity": Vector2(0.5, 2.0)}
-const _INT_RANGES: Dictionary = {"crouch_input": Vector2i(0, 2), "colorblind": Vector2i(0, 3), "text_size": Vector2i(0, 2), "shadows": Vector2i(0, 2), "textures": Vector2i(0, 2), "effects": Vector2i(0, 2)}
+const _INT_RANGES: Dictionary = {"crouch_input": Vector2i(0, 2), "colorblind": Vector2i(0, 3), "text_size": Vector2i(0, 2), "shadows": Vector2i(0, 2), "textures": Vector2i(0, 2), "effects": Vector2i(0, 2), "fps_cap": Vector2i(0, 2), "graphics_tier": Vector2i(0, 3)}
 const _InputRemap := preload("res://scripts/systems/input_remap.gd")
 const _DynamicResolution := preload("res://scripts/systems/dynamic_resolution.gd")
 
@@ -71,7 +71,7 @@ func _ready() -> void:
 	# _load_defaults() только кладёт fps_cap в словарь. Без этого вызова
 	# Engine.max_fps оставался нулём на свежей установке: кадры не ограничивались
 	# ничем, телефон грелся и жёг батарею на меню.
-	set_fps_cap(int(_settings.get("fps_cap", 1)))
+	_apply_fps_cap(int(_settings.get("fps_cap", 1)))
 
 func _load_defaults() -> void:
 	_settings["difficulty"] = 1  # Normal
@@ -587,7 +587,9 @@ func set_graphics_tier(idx: int) -> void:
 	set_shadow_quality(preset["shadows"])
 	set_texture_quality(preset["textures"])
 	set_effects_quality(preset["effects"])
-	set_fps_cap(preset["fps"])
+	# An explicit device cap wins over both manual and adaptive visual presets.
+	if not _settings.get("fps_cap_explicit", false):
+		_apply_fps_cap(preset["fps"])
 	# Presets tune the renderer, not the OS window. Godot can consume
 	# --resolution before get_cmdline_args() on desktop and headless builds.
 	# Only an explicit Resolution selection is allowed to resize the window.
@@ -611,6 +613,10 @@ func set_resolution(idx: int) -> void:
 	EventBus.settings_changed.emit("resolution", idx)
 
 func set_fps_cap(idx: int) -> void:
+	_settings["fps_cap_explicit"] = true
+	_apply_fps_cap(idx)
+
+func _apply_fps_cap(idx: int) -> void:
 	idx = clampi(idx, 0, FPS_STEPS.size() - 1)
 	_settings["fps_cap"] = idx
 	Engine.max_fps = FPS_STEPS[idx]
@@ -767,6 +773,14 @@ func from_dict(d: Dictionary) -> void:
 				_settings[key] = before[key]
 			else:
 				_settings.erase(key)
+	if s.has("fps_cap") and _settings.has("fps_cap"):
+		# Older configs have no origin bit. A cap different from its preset is an explicit choice.
+		var tier: int = int(_settings.get("graphics_tier", 1))
+		var inferred: bool = int(_settings["fps_cap"]) != int(GRAPHICS_TIERS[tier]["fps"])
+		var explicit: Variant = s.get("fps_cap_explicit", inferred)
+		_settings["fps_cap_explicit"] = explicit if explicit is bool else inferred
+		if is_node_ready():
+			_apply_fps_cap(int(_settings["fps_cap"]))
 	# A settings file is the player's to edit: the two keys the game reads as a rule are put back into their range (a dictionary in `difficulty` raised an error on every hit).
 	# The button size also keeps the touch floor of its setter.
 	if _settings.has("button_size"):

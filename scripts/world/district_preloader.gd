@@ -60,13 +60,15 @@ func collect_ready() -> void:
 
 ## Scene teardown may precede the next poll; drain even requests still in flight before releasing the cache.
 func clear() -> void:
-	for path in _pending:
+	# Drop completed neighbours before the blocking drain. No result belongs
+	# to the departed window, and each outstanding request gets just one get.
+	_wanted.clear()
+	_cache.clear()
+	while not _pending.is_empty():
+		var path: String = _pending.pop_back()
 		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 			ResourceLoader.load_threaded_get(path)
-	_pending.clear()
-	_cache.clear()
-	_compiling.clear()
-	_wanted.clear()
+		_compiling.erase(path)
 
 ## Current requests and warm resources, excluding obsolete drains.
 func requested_paths() -> Array[String]:

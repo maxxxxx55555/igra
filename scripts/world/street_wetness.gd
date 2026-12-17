@@ -1,7 +1,9 @@
 extends Node
 ## One weather binding per StreetBuilder. Reuse the district's batches;
-## RoadMM's existing overlay still leaves the render list when it's dry.
+## Native asphalt shares its mask lookup with rain. Only legacy materials use an overlay.
 
+const _NATIVE := preload("res://shaders/menu_canon_wet_asphalt.gdshader")
+const _DISTANCE_CONE := preload("res://assets/shaders/lamp_cone.gdshader")
 const MATERIAL: String = "res://assets/env/mat_wet_asphalt.tres"
 const REFLECTION_BY_TIER: Array[float] = [0.0, 0.5, 0.85, 0.85]
 const MIN_RAIN: float = 0.05
@@ -10,6 +12,8 @@ const COMFORT_KEYS: Array[String] = ["reduce_camera_motion", "reduce_ui_motion",
 
 var _road: MultiMeshInstance3D
 var _mat: ShaderMaterial
+var _native: ShaderMaterial
+var _moon_direction := Vector3(0.0, 1.0, 0.0)
 var _pools: ShaderMaterial
 var _district: StringName
 var _rain: float
@@ -36,7 +40,7 @@ func _exit_tree() -> void:
 			EventBus.settings_changed.disconnect(_on_setting_changed)
 		if EventBus.district_stage_changed.is_connected(_on_stage_changed):
 			EventBus.district_stage_changed.disconnect(_on_stage_changed)
-	if is_instance_valid(_road) and _road.material_overlay == _mat:
+	if is_instance_valid(_road) and _mat != null and _road.material_overlay == _mat:
 		_road.material_overlay = null
 
 func _bind_district() -> void:
@@ -51,10 +55,9 @@ func _bind_district() -> void:
 	var scene := get_tree().current_scene
 	var moon := scene.get_node_or_null(^"Moon") as DirectionalLight3D if scene != null else null
 	if moon != null:
-		var direction := moon.global_basis.z.normalized()
-		_mat.set_shader_parameter(&"moon_direction", direction)
+		_moon_direction = moon.global_basis.z.normalized()
 		if _pools != null:
-			_pools.set_shader_parameter(&"moon_direction", direction)
+			_pools.set_shader_parameter(&"moon_direction", _moon_direction)
 	_on_stage_changed(_district, PowerGrid.get_stage(_district))
 	_apply()
 
@@ -81,10 +84,39 @@ static func _nearest_heads(patches: MultiMeshInstance3D, lamps: MultiMeshInstanc
 		result[i] = Vector4(nearest.x, nearest.y, nearest.z, 1.0 / (1.0 + best * 0.009))
 	return result
 
+## LampDetails still owns the material and writes the same stage uniforms.
+## Replace the shader once, keeping its sorting priority and initial values.
+func _bind_cones() -> void:
+	var batch := _road.get_node_or_null(^"../../Props/DistrictDressing/LampDetails/LampCones") as MultiMeshInstance3D
+	if batch == null or not batch.material_override is ShaderMaterial:
+		return
+	var material := batch.material_override as ShaderMaterial
+	if material.shader == _DISTANCE_CONE:
+		return
+	var values: Dictionary = {}
+	for key: StringName in [&"cone_color", &"intensity", &"fresnel_power", &"vertical_fade"]:
+		values[key] = material.get_shader_parameter(key)
+	material.shader = _DISTANCE_CONE
+	for key: StringName in values:
+		if values[key] != null:
+			material.set_shader_parameter(key, values[key])
+
+
+func _bind_road() -> void:
+	var base := _road.material_override as ShaderMaterial
+	if _road.material_override == null and _road.multimesh != null and _road.multimesh.mesh != null:
+		base = _road.multimesh.mesh.surface_get_material(0) as ShaderMaterial
+	_native = base if base != null and base.shader == _NATIVE else null
+
+
 func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id != _district:
 		return
-	_mat.set_shader_parameter(&"powered", stage > DistrictData.Stage.DARK)
+	var powered_road := stage > DistrictData.Stage.DARK
+	if _native != null:
+		_native.set_shader_parameter(&"road_powered", powered_road)
+	else:
+		_mat.set_shader_parameter(&"powered", powered_road)
 	if _pools != null:
 		var powered := stage >= DistrictData.Stage.STREETS
 		var sodium := 1.0 if stage >= DistrictData.Stage.FULL else 0.68
@@ -111,10 +143,16 @@ func _apply() -> void:
 			moving = false
 			break
 	var ripples := _rain if moving and _rain > MIN_RAIN else 0.0
-	_mat.set_shader_parameter(&"wetness", _rain)
-	_mat.set_shader_parameter(&"reflection_strength", REFLECTION_BY_TIER[tier])
-	_mat.set_shader_parameter(&"rain_motion", ripples if tier > 0 else 0.0)
-	_road.material_overlay = _mat if _rain > MIN_RAIN else null
+	_bind_road()
+	var wet := _rain if _rain > MIN_RAIN else 0.0
+	var target := _native if _native != null else _mat
+	target.set_shader_parameter(&"rain_amount" if _native != null else &"wetness", wet)
+	target.set_shader_parameter(&"reflection_strength", REFLECTION_BY_TIER[tier])
+	target.set_shader_parameter(&"rain_motion", ripples if tier > 0 else 0.0)
+	target.set_shader_parameter(&"moon_direction", _moon_direction)
+	_road.material_overlay = _mat if _native == null and wet > 0.0 else null
+	_on_stage_changed(_district, PowerGrid.get_stage(_district))
+	_bind_cones()
 	if _pools != null:
 		_pools.set_shader_parameter(&"rain_motion", ripples)
 	# All three fog cards share a single material.

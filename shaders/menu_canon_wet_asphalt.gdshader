@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
+#include "res://assets/env/rain_film.gdshaderinc"
+
 // Anti-Slop v2.0 Wet Cracked Charcoal Asphalt (Main-Menu matched, zero specular fireflies).
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -19,10 +21,19 @@ uniform vec3 mist_sky_tint : source_color = vec3(0.068, 0.090, 0.098);
 uniform vec3 sodium_bounce : source_color = vec3(0.831, 0.663, 0.306);
 uniform float sodium_bounce_energy : hint_range(0.0, 0.25) = 0.015;
 
-varying vec3 v_world_pos;
+// Menu users retain the original dry art direction. The district
+// binding gates emission and enables rain on the existing opaque surface.
+uniform bool district_road = false;
+uniform bool road_powered = false;
+uniform float rain_amount : hint_range(0.0, 1.0) = 0.0;
+uniform float reflection_strength : hint_range(0.0, 1.0) = 0.0;
+
+varying highp vec3 v_world_pos;
+varying flat float v_road_top;
 
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_road_top = step(0.9, NORMAL.y);
 }
 
 void fragment() {
@@ -63,5 +74,38 @@ void fragment() {
 	NORMAL_MAP_DEPTH = mix(normal_strength * 1.18, 0.05, puddle);
 	float grazing = smoothstep(0.35, 0.90, fresnel);
 	vec3 sodium_sheen = sodium_bounce * min(sodium_bounce_energy, 0.035) * grazing;
-	EMISSION = (mist_sky_tint * (0.04 + 0.16 * fresnel) + sodium_sheen) * puddle;
+	bool allow_emission = !district_road || road_powered;
+	EMISSION = allow_emission ? (mist_sky_tint * (0.04 + 0.16 * fresnel) + sodium_sheen) * puddle : vec3(0.0);
+
+	if (rain_amount > 0.05 && v_road_top > 0.5) {
+		float coverage = p_field * (0.70 + 0.44 * rain_amount);
+		float water = smoothstep(0.535, 0.695, coverage);
+		float soaked = smoothstep(0.44, 0.56, coverage);
+		float rim = 0.0;
+		float glint = 0.0;
+		float footprint = max(fwidth(v_world_pos.x), fwidth(v_world_pos.z));
+		if (water > 0.001) {
+			NORMAL = film_normal(NORMAL, v_world_pos.xz, water, footprint, TIME, mat3(VIEW_MATRIX), glint);
+			float view_edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+			rim = view_edge * view_edge;
+			rim *= rim;
+		}
+
+		// Mix surface response instead of drawing the same tiles a second time.
+		float film = film_opacity(water, soaked, rim) * rain_amount;
+		vec3 film_color = vec3(0.011, 0.013, 0.016) + vec3(0.019, 0.023, 0.028) * water;
+		ALBEDO = mix(ALBEDO, film_color, film);
+		ROUGHNESS = mix(ROUGHNESS, mix(0.48, 0.044, water), film);
+		SPECULAR = mix(SPECULAR, mix(0.18, 0.92, water), film);
+		METALLIC = 0.14 * water * film;
+		NORMAL_MAP_DEPTH *= 1.0 - film;
+		if (allow_emission && water > 0.001) {
+			vec3 sheen = water_sheen(v_world_pos.xz, water, rim, footprint, TIME, glint);
+			if (reflection_strength > 0.0) {
+				vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
+				sheen += night_reflection(ray, rim, footprint) * (reflection_strength * water);
+			}
+			EMISSION = mix(EMISSION, sheen, film);
+		}
+	}
 }

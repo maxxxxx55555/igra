@@ -39,14 +39,15 @@ float vnoise(vec2 p) {
 			mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
-vec4 triplanar_sample(sampler2D tex, vec3 p, vec2 middle_uv, vec3 blend) {
-	return texture(tex, p.zy) * blend.x + texture(tex, middle_uv) * blend.y + texture(tex, p.xy) * blend.z;
+vec4 triplanar_sample(sampler2D tex, vec3 p, vec2 middle_uv, vec3 blend, vec3 px, vec3 py, vec2 mx, vec2 my) {
+	return textureGrad(tex, p.zy, px.zy, py.zy) * blend.x + textureGrad(tex, middle_uv, mx, my) * blend.y
+		+ textureGrad(tex, p.xy, px.xy, py.xy) * blend.z;
 }
 
 // The texture's +Y points toward decreasing V. Project each slope into the
 // same world frame before blending; the batch's UV tangents vary by face.
-vec2 slope_at(vec2 uv) {
-	return (texture(normal_tex, uv).rg - 0.5) * vec2(2.0, -2.0);
+vec2 slope_at(vec2 uv, vec2 dx, vec2 dy) {
+	return (textureGrad(normal_tex, uv, dx, dy).rg - 0.5) * vec2(2.0, -2.0);
 }
 
 void vertex() {
@@ -56,6 +57,11 @@ void vertex() {
 
 void fragment() {
 	vec3 wn = normalize(v_world_norm);
+	vec3 abs_n = abs(wn);
+	vec3 primary = abs_n.x >= abs_n.y && abs_n.x >= abs_n.z ? vec3(1.0, 0.0, 0.0)
+		: (abs_n.y >= abs_n.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+	float depth_m = length(VERTEX);
+	float far_blend = smoothstep(24.0, 32.0, depth_m);
 	vec3 blend = wn * wn;
 	blend *= blend;
 	blend /= max(0.0001, blend.x + blend.y + blend.z);
@@ -75,21 +81,43 @@ void fragment() {
 		middle_uv = (across_z ? wp.zy : wp.xy) * 0.79 + vec2(0.37, 0.43);
 		blend = mix(blend, vec3(0.0, 1.0, 0.0), smoothstep(0.26, 0.73, wear));
 	}
-	vec2 sx = slope_at(wp.zy) * blend.x;
-	vec2 sy = slope_at(middle_uv) * blend.y;
-	vec2 sz = slope_at(wp.xy) * blend.z;
-	vec3 middle = vec3(sy.x, 0.0, sy.y);
-	if (side) {
-		middle = across_z ? vec3(0.0, sy.y, sy.x) : vec3(sy, 0.0);
+	// The 24–32m band converges to the exact single-axis result at the
+	// branch boundary. Nearby masonry keeps its original mixed plaster.
+	blend = mix(blend, primary, far_blend);
+	// Use footprint gradients computed before the divergent LOD branch.
+	vec3 px = dFdx(wp);
+	vec3 py = dFdy(wp);
+	vec2 mx = dFdx(middle_uv);
+	vec2 my = dFdy(middle_uv);
+	vec3 raw;
+	float rgh;
+	vec3 slope;
+	if (depth_m >= 32.0) {
+		vec2 uv = primary.x > 0.5 ? wp.zy : (primary.y > 0.5 ? wp.xz : wp.xy);
+		vec2 dx = primary.x > 0.5 ? px.zy : (primary.y > 0.5 ? px.xz : px.xy);
+		vec2 dy = primary.x > 0.5 ? py.zy : (primary.y > 0.5 ? py.xz : py.xy);
+		vec2 single = slope_at(uv, dx, dy);
+		slope = primary.x > 0.5 ? vec3(0.0, single.y, single.x)
+			: (primary.y > 0.5 ? vec3(single.x, 0.0, single.y) : vec3(single, 0.0));
+		raw = textureGrad(albedo_tex, uv, dx, dy).rgb;
+		rgh = textureGrad(roughness_tex, uv, dx, dy).r;
+	} else {
+		vec2 sx = slope_at(wp.zy, px.zy, py.zy) * blend.x;
+		vec2 sy = slope_at(middle_uv, mx, my) * blend.y;
+		vec2 sz = slope_at(wp.xy, px.xy, py.xy) * blend.z;
+		vec3 middle = vec3(sy.x, 0.0, sy.y);
+		if (side) {
+			middle = across_z ? vec3(0.0, sy.y, sy.x) : vec3(sy, 0.0);
+		}
+		slope = vec3(sz.x, sx.y + sz.y, sx.x) + middle;
+		raw = triplanar_sample(albedo_tex, wp, middle_uv, blend, px, py, mx, my).rgb;
+		rgh = triplanar_sample(roughness_tex, wp, middle_uv, blend, px, py, mx, my).r;
 	}
-	vec3 slope = vec3(sz.x, sx.y + sz.y, sx.x) + middle;
 	slope -= wn * dot(wn, slope);
 	NORMAL = mat3(VIEW_MATRIX) * normalize(wn + slope * normal_depth);
-
-	vec3 raw = triplanar_sample(albedo_tex, wp, middle_uv, blend).rgb;
+	rgh *= roughness_scale;
 	float lum = dot(raw, vec3(0.2126, 0.7152, 0.0722));
 	float cavity = 1.0 - (OUTPUT_IS_SRGB ? smoothstep(0.075, 0.205, lum) : smoothstep(0.007, 0.035, lum));
-	float rgh = triplanar_sample(roughness_tex, wp, middle_uv, blend).r * roughness_scale;
 
 	float hg = max(0.0, v_world_pos.y - ground_y);
 	float wet_line = 0.65 + 0.43 * wear + 0.32 * runoff;

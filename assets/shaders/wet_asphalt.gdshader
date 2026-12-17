@@ -1,5 +1,5 @@
-// Rain-only film on the existing RoadMM overlay. Share the two fields
-// used by the dry asphalt rather than add a second unrelated shoreline.
+// Legacy rain overlay for incompatible base materials. The native road
+// folds these same fields into its opaque surface instead.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back, fog_disabled;
 
