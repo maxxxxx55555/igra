@@ -138,12 +138,21 @@ func _batch(node_name: String, transforms: Array[Transform3D], texture_set: Stri
 	# Box instances stretch from thin posts to long rails. Anchor the grain in metres.
 	mat.uv1_world_triplanar = true
 	mat.albedo_color = tint.lightened(0.16)
-	if node_name == "Metalwork":
-		mat.roughness = 0.94
+	# The existing ORM maps modulate these responses. Glancing light
+	# catches worn rails and damp jambs but falls away inside the reveal.
+	if node_name == "EntryFrames":
+		mat.roughness = 0.86
+		mat.metallic_specular = 0.28
+		mat.normal_scale = 0.74
+	elif node_name == "Metalwork":
+		mat.roughness = 0.72
+		mat.metallic_specular = 0.36
 		mat.metallic = 0.24
 	elif node_name == "Recesses":
 		mat.albedo_color = tint
 		mat.normal_scale = 0.38
+		mat.metallic_specular = 0.12
+		mat.roughness = 0.98
 		mat.metallic = 0.06
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D

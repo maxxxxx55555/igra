@@ -10,7 +10,7 @@
 //              (`surface`) and chipped paint.
 //   surface  : 1 paving flags of 0.5 m in a running bond (each its own tone, joints, cracks), 2 asphalt (dark rectangles where it was repaired), 0 neither.
 //   paint    : 1 for the lane dashes (chips, never damp).
-//   damp     : how much of the road reads wet (darker, and smoother down to 0.48); from 0.25 up, the heart of a damp patch on the road or the
+//   damp     : how much of the road reads wet (darker, and smoother in the wheel paths); from 0.25 up, the heart of a damp patch on the road or the
 //              sidewalk holds standing water with a broad lamp reflection. Rain ripples belong only to the water materials.
 //   tint_b, mix_b : a second tint in large patches (the dead grass and bare earth of a courtyard, the ground plane of the skyline); 0 for the street.
 shader_type spatial;
@@ -101,6 +101,7 @@ void fragment() {
 	float g = clamp(grain, 0.35, 2.15) * (0.86 + 0.28 * (macro_var * 0.6 + micro_var * 0.4));
 	vec3 c = tint * g;
 	float wet = 0.0;
+	float tracks = 0.0;
 	float puddle = 0.0;
 	if (detail > 0.5) {
 		// Reuse the fine field; an independent broad field still controls grass.
@@ -137,7 +138,15 @@ void fragment() {
 	}
 	if (detail > 0.5 && damp > 0.0 && paint < 0.5) {
 		float sheet = vnoise(v_xz * 0.19 + vec2(11.0, 4.0)) * 0.65 + macro_var * 0.35;
-		wet = smoothstep(0.52, 0.72, sheet) * damp * (1.0 - paint);
+		// Follow the tile's lateral axis even where the street turns. Soften
+		// the two compacted wheel paths before they become subpixel.
+		if (surface > 1.5) {
+			float lane = abs(UV.y - 0.5) + (micro_var - 0.5) * 0.03;
+			float width = fwidth(UV.y);
+			tracks = (1.0 - smoothstep(0.026, 0.075 + width, abs(lane - 0.32)))
+					* (1.0 - smoothstep(0.03, 0.14, width)) * damp;
+		}
+		wet = max(smoothstep(0.48, 0.72, sheet) * damp * (1.0 - paint), tracks);
 		puddle = smoothstep(0.72, 0.80, sheet) * smoothstep(0.22, 0.52, damp) * (1.0 - paint) * step(0.5, surface);
 	}
 	float ndotv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
@@ -145,13 +154,18 @@ void fragment() {
 	float fres = rim * rim * rim;
 	vec3 slate = mix(vec3(0.022, 0.030, 0.042), vec3(0.013, 0.019, 0.029), puddle);
 	ALBEDO = min(mix(c * (1.0 - 0.34 * wet), slate, puddle * 0.70), vec3(mix(0.32, 0.28, paint)));
-	ROUGHNESS = mix(mix(0.92, 0.66, wet), 0.18, puddle);
-	EMISSION = vec3(0.029, 0.017, 0.006) * (puddle * fres);
-	SPECULAR = mix(0.15 + 0.06 * wet, 0.38 + 0.08 * fres, puddle);
+	float aggregate = clamp(0.5 + (g - 1.0) * 0.9, 0.0, 1.0);
+	float grit = mix(0.82, 0.96, aggregate);
+	float film = mix(0.32, 0.56, aggregate);
+	ROUGHNESS = mix(grit, film, wet);
+	EMISSION = vec3(0.0);
+	SPECULAR = mix(0.15 + 0.20 * wet + 0.10 * tracks, 0.67 + 0.17 * fres, puddle);
 	if (use_wave2_pbr > 0.5) {
 		vec2 pbr_uv = UV * 3.0;
 		vec3 n2 = texture(wave2_nrm, pbr_uv).rgb * 2.0 - 1.0;
-		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(n2.xy * (0.24 * (1.0 - 0.85 * puddle)), 0.0, 0.0)).xyz);
-		ROUGHNESS = mix(ROUGHNESS, clamp(texture(wave2_orm, pbr_uv).g, 0.58, 0.92), 0.55 * (1.0 - puddle));
+		vec3 tilt = mat3(VIEW_MATRIX) * vec3(n2.x, 0.0, n2.y);
+		NORMAL = normalize(NORMAL + tilt * (0.24 * (1.0 - 0.85 * puddle) * (1.0 - 0.42 * tracks)));
+		ROUGHNESS = mix(ROUGHNESS, clamp(texture(wave2_orm, pbr_uv).g, 0.58, 0.92), 0.55 * (1.0 - wet));
 	}
+	ROUGHNESS = mix(mix(ROUGHNESS, 0.21, tracks), 0.078, puddle);
 }

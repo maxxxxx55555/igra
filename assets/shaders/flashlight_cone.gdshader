@@ -19,17 +19,31 @@ varying flat float v_strength;
 
 void vertex() {
 	v_mist = 0.08 * mist_motion * cos(UV.x * 12.5663706 + TIME * 0.35);
-	v_strength = intensity * (1.0 + flicker * sin(TIME * 7.0) * sin(TIME * 4.3));
+	v_strength = intensity * (1.0 + mist_motion * flicker * sin(TIME * 7.0) * sin(TIME * 4.3));
+}
+
+// Two drifting, continuously interpolated density layers. No UV.x seam
+// or time-dependent texture; angular breakup is shared by both rings.
+float air(float p) {
+	float i = floor(p);
+	vec2 h = fract(vec2(i, i + 1.0) * 0.1031);
+	h *= h + 33.33;
+	h = fract(h * (h + h));
+	return mix(h.x, h.y, smoothstep(0.0, 1.0, fract(p))) - 0.5;
 }
 
 void fragment() {
-	float near_in = smoothstep(0.0, 0.13, UV.y);
+	float near_in = smoothstep(0.0, 0.14, UV.y) * smoothstep(0.0324, 0.2304, dot(VERTEX, VERTEX));
 	float far_out = 1.0 - smoothstep(0.32, 0.94, UV.y);
 	float axial = pow(clamp(1.0 - UV.y, 0.0, 1.0), axial_pow) * near_in * far_out;
-	float edge = smoothstep(0.04, 0.76, abs(dot(NORMAL, VIEW)));
-	float fresnel = edge * mix(1.0, sqrt(edge), edge_soft);
-	float mist = 0.92 + v_mist * sin(UV.y * 7.5 - TIME * 0.7);
-	float a = clamp(axial * fresnel * mist * v_strength, 0.0, 0.012);
+	// Fade both faces at the tangent, before a diagonal can reveal a mesh slice.
+	float incidence = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
+	float edge = smoothstep(0.025, mix(0.34, 0.61, edge_soft), incidence);
+	float fresnel = edge * mix(1.0, edge, 0.48 * edge_soft);
+	float drift = TIME * (0.16 * mist_motion);
+	float axis = UV.y * 5.2 + v_mist;
+	float mist = 0.94 + 0.22 * air(axis - drift) + 0.09 * air(axis * 2.73 - drift * 1.7);
 	ALBEDO = beam_color.rgb;
-	ALPHA = a;
+	EMISSION = vec3(0.0);
+	ALPHA = clamp(axial * fresnel * mist * v_strength, 0.0, 0.012);
 }

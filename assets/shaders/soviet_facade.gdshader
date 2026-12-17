@@ -59,10 +59,11 @@ void fragment() {
 	float pore = dot(grain, vec3(0.25, 0.60, 0.15));
 	float aa = fwidth(y) + fwidth(u) + 0.0001;
 	float calm = 1.0 / (1.0 + aa * 14.0);
-	float to_floor = abs(fract((y - 1.3) / 2.6 + 0.5) - 0.5) * 2.6;
-	float to_upright = abs(fract((u - 2.3) / 4.4 + 0.5) - 0.5) * 4.4;
-	float seam = 1.0 - smoothstep(0.012 + aa, 0.05 + aa * 1.5, min(to_floor, to_upright));
-	float keep = 1.0 - 0.44 * seam * (1.0 - roof) * calm;
+	vec2 joint = (fract(vec2((u - 2.3) / 4.4, (y - 1.3) / 2.6) + 0.5) - 0.5) * vec2(4.4, 2.6);
+	float gap = min(abs(joint.x), abs(joint.y));
+	float seam = 1.0 - smoothstep(0.009 + aa, 0.034 + aa * 1.5, gap);
+	float lip = (1.0 - seam) * (1.0 - smoothstep(0.035 + aa, 0.065 + aa, gap));
+	float keep = 1.0 + (0.075 * lip - 0.55 * seam) * (1.0 - roof) * calm;
 	// Derivatives must be evaluated before a non-uniform distance branch.
 	// Medium loses subpixel relief over 18..26 m, High over 30..38 m.
 	vec2 dx = dFdx(tuv);
@@ -93,7 +94,12 @@ void fragment() {
 	}
 	// A narrow contact toe, then an irregular rising band of absorbed rain.
 	float contact = smoothstep(0.025, 0.29, y);
-	float ground_damp = 1.0 - smoothstep(0.13, wick_height * (1.0 - 0.42 * pore), y);
+	// Capillary rise follows the same masonry grain as the roughness map.
+	// Use the building seed so neighbouring blocks do not share a tide mark.
+	float rise = wick_height * (0.62 + 0.22 * seed - 0.33 * pore + 0.06 * seam * calm);
+	float waterline = 1.0 - smoothstep(0.025, 0.095 + aa, abs(y - rise));
+	float ground_damp = (1.0 - smoothstep(0.11, rise + 0.20, y)) * (1.0 - roof);
+	keep *= 1.0 - 0.11 * waterline * relief * (1.0 - roof) * calm;
 	keep *= mix(0.43, 1.0, contact);
 	base *= grain * grain_gain;
 	base *= 1.0 - 0.3276 * ground_damp;
@@ -112,10 +118,14 @@ void fragment() {
 	ROUGHNESS = 0.94;
 	if (relief > 0.0) {
 		NORMAL_MAP = textureGrad(facade_nrm, tuv, dx, dy).rgb;
+		vec2 slope = clamp(joint * 25.0, vec2(-1.0), vec2(1.0));
+		slope *= 1.0 - smoothstep(vec2(0.018), vec2(0.058 + aa), abs(joint));
+		NORMAL_MAP.xy = clamp(NORMAL_MAP.xy - 0.12 * slope * calm * (1.0 - roof), vec2(0.0), vec2(1.0));
 		float r_tex = textureGrad(facade_roughness, tuv, dx, dy).r;
 		float dry = min(0.98, 0.69 + 0.31 * r_tex);
-		float stone = mix(dry, 0.66, ground_damp);
+		float stone = mix(dry, 0.48 + 0.16 * r_tex, ground_damp);
+		stone = clamp(stone + 0.13 * (pore - 0.5) + 0.09 * seam * calm, 0.42, 0.98);
 		ROUGHNESS = mix(0.94, stone, relief * (1.0 - flake));
 	}
-	SPECULAR = mix(0.09, 0.15, ground_damp) * (1.0 - flake) * relief;
+	SPECULAR = mix(0.09, 0.24, ground_damp) * (1.0 - flake) * relief;
 }

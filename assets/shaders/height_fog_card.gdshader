@@ -9,7 +9,7 @@
 // Usage (wiring spec W3): district_scene_factory / street_builder place
 // 2-6 cards per fog district; High and above (depth fog suffices).
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, fog_disabled;
+render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_lambert_wrap, specular_disabled, fog_disabled;
 
 uniform vec4 fog_color : source_color = vec4(0.102, 0.129, 0.2, 1.0);
 uniform float alpha : hint_range(0.0, 1.0) = 0.55;
@@ -41,13 +41,17 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 edge = min(UV, 1.0 - UV);
-	float ramp = smoothstep(0.0, edge_soft, min(edge.x, edge.y));
+	// Elliptical extinction, not a bevel along the four sides of a rectangle.
+	vec2 radius = 2.0 * UV - 1.0;
+	float core = 1.0 - clamp(3.0 * edge_soft, 0.25, 0.92);
+	float radial = 1.0 - smoothstep(core * core, 1.0, dot(radius, radius));
+	float incidence = smoothstep(0.01, 0.095, abs(dot(NORMAL, VIEW)));
 	float depth = -VERTEX.z;
 	float dfade = smoothstep(fade_near * 0.3, fade_near, depth)
 			* (1.0 - smoothstep(fade_far * 0.6, fade_far, depth));
-	float coverage = alpha * smoothstep(0.1, 0.33, alpha) * ramp * dfade;
+	float coverage = alpha * radial * incidence * dfade;
 	ALBEDO = fog_color.rgb;
+	EMISSION = vec3(0.0);
 	ALPHA = 0.0;
 	if (coverage > 0.001) {
 		float n = vnoise(v_noise_uv);
