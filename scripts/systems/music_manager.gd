@@ -61,19 +61,18 @@ const AMBIENCE_DARK_BY_DISTRICT: Dictionary = {
 	&"substation": "res://assets/audio/ambience/districts/substation_dark.ogg",
 	&"power_station": "res://assets/audio/ambience/districts/power_station_dark.ogg",
 }
-## The owner-selected human-composed recording accompanies restored calm exploration.
-## Keep the three signature beds and give the final station its own restoration theme.
+## Each restored district has its own bed. Moonlight also visits the suburbs.
 const AMBIENCE_LIT_BY_DISTRICT: Dictionary = {
-	&"suburbs": "res://assets/audio/music/scott_buckley_moonlight.ogg",
+	&"suburbs": "res://assets/audio/music/suburbs.ogg",
 	&"residential": "res://assets/audio/ambience/districts/residential_lit.ogg",
 	&"park": "res://assets/audio/ambience/districts/park_lit.ogg",
-	&"school": "res://assets/audio/music/scott_buckley_moonlight.ogg",
-	&"hospital": "res://assets/audio/music/scott_buckley_moonlight.ogg",
-	&"gas_station": "res://assets/audio/music/scott_buckley_moonlight.ogg",
+	&"school": "res://assets/audio/music/school.ogg",
+	&"hospital": "res://assets/audio/music/hospital.ogg",
+	&"gas_station": "res://assets/audio/music/gas_station.ogg",
 	&"police": "res://assets/audio/music/scott_buckley_moonlight.ogg",
-	&"warehouses": "res://assets/audio/music/scott_buckley_moonlight.ogg",
+	&"warehouses": "res://assets/audio/music/warehouses.ogg",
 	&"industrial": "res://assets/audio/ambience/districts/industrial_lit.ogg",
-	&"substation": "res://assets/audio/music/scott_buckley_moonlight.ogg",
+	&"substation": "res://assets/audio/music/substation.ogg",
 	&"power_station": "res://assets/audio/music/power_station.ogg",
 }
 
@@ -453,7 +452,7 @@ func _crossfade(prev: AudioStreamPlayer, next: AudioStreamPlayer, stream: AudioS
 	_start_bed(next, stream, kind)
 	_fade = _new_fade()
 	_fade.tween_method(_mix_beds.bind(prev, next, prev.volume_linear, next.volume_linear,
-		db_to_linear(_track_db(kind))), 0.0, 1.0, FADE_TIME)
+		db_to_linear(_track_db(kind))), 0.0, 1.0, 3.5 if kind == Mood.AMBIENT else FADE_TIME)
 	_fade.tween_callback(_retire.bind(prev))
 
 # Orthogonal gain curves preserve power, also when reversing midway:
@@ -597,11 +596,30 @@ func _refresh_district_ambience() -> void:
 func _turn_over_bed() -> void:
 	if mood != Mood.AMBIENT:
 		return
+	# Let environmental layers carry the gap. A mood or district change
+	# cancels this whole sequence through the normal deck fade handle.
+	if is_instance_valid(_fade) and _fade.is_running():
+		_fade.kill()
+	_fade = _new_fade()
+	_fade.tween_property(_active, "volume_linear", 0.0001, 2.0).set_trans(Tween.TRANS_SINE)
+	_fade.tween_interval(2.5)
+	_fade.tween_callback(_resume_calm_bed)
+
+func _resume_calm_bed() -> void:
+	_fade = null
+	_retire(_active)
 	_bed_turn += 1
 	set_mood(Mood.AMBIENT, false, true)
 
 ## The bed of a district for its n-th turn: the next of the variants that sit beside it (`<name>_b.ogg`, `<name>_c.ogg`), else the file itself.
 func _bed_variant(base: String, turn: int) -> String:
+	# Alternate the licensed theme with local arrangements on these two
+	# routes. The first return from the menu advances to turn one.
+	if turn % 2 == 1:
+		if base == AMBIENCE_LIT_BY_DISTRICT[&"suburbs"]:
+			return AMBIENCE_LIT_BY_DISTRICT[&"police"]
+		if base == AMBIENCE_LIT_BY_DISTRICT[&"police"]:
+			return "res://assets/audio/music/police.ogg"
 	var variants: Array[String] = [base]
 	for suffix: String in ["_b", "_c"]:
 		var alt: String = base.get_basename() + suffix + "." + base.get_extension()

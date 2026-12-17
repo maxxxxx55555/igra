@@ -123,10 +123,10 @@ func _exit_tree() -> void:
 
 func _play_warn_sfx() -> void:
 	var host := get_parent()
-	if host == null or not host.is_inside_tree() or not AudioManager.has_voice_room():
+	if host == null or not host.is_inside_tree():
 		return
 	var sfx: AudioStream = load(warn_sfx_path)
-	if sfx == null:
+	if sfx == null or not AudioManager.admit_warning(host):
 		return
 	var player := AudioStreamPlayer3D.new()
 	player.stream = sfx
@@ -136,6 +136,7 @@ func _play_warn_sfx() -> void:
 	player.pitch_scale = 1.14 if cue_range > 12.0 else 0.94
 	player.unit_size = 13.0 if cue_range > 12.0 else 8.0
 	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
+	player.add_to_group(&"attack_warnings")
 	host.add_child(player)
 	player.finished.connect(player.queue_free)
 	player.play()

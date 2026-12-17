@@ -121,7 +121,10 @@ func _exit_tree() -> void:
 func _sting(_a: Variant = null, _b: Variant = null) -> void:
 	duck(STING_DB, STING_HOLD_SEC)
 
-func duck(depth_db: float = DUCK_DB, hold_sec: float = HOLD_SEC) -> void:
+func duck_warning() -> void:
+	duck(-4.0, 0.36, 0.045)
+
+func duck(depth_db: float = DUCK_DB, hold_sec: float = HOLD_SEC, attack_sec: float = DOWN_SEC) -> void:
 	if AudioManager.is_suspended():
 		return
 	if is_instance_valid(_tween) and _tween.is_running():
@@ -133,7 +136,7 @@ func duck(depth_db: float = DUCK_DB, hold_sec: float = HOLD_SEC) -> void:
 	_held_depth = depth_db
 	_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_tween.finished.connect(func() -> void: _tween = null, CONNECT_ONE_SHOT)
-	_tween.tween_method(_set_db, _db, depth_db, DOWN_SEC)
+	_tween.tween_method(_set_db, _db, depth_db, attack_sec)
 	_tween.tween_interval(hold_sec)
 	_tween.tween_callback(func() -> void: _held_depth = 0.0)
 	_tween.tween_method(_set_db, depth_db, 0.0, UP_SEC)

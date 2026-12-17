@@ -119,6 +119,46 @@ func has_voice_room(reserve: int = 0) -> bool:
 				return false
 	return true
 
+func _is_pooled_voice(voice: Node) -> bool:
+	if voice is AudioStreamPlayer3D:
+		return voice in _pool_3d or _envelopes.has(voice)
+	return voice is AudioStreamPlayer and voice in _pool
+
+# A tell may displace a transient, never another attacker's tell. Prefer
+# pooled foley over combat and leave persistent music and loops until last.
+func admit_warning(host: Node) -> bool:
+	if not _unlocked or _bg_muted:
+		return false
+	var now := Time.get_ticks_msec()
+	if now - int(host.get_meta(&"last_warning_ms", -1000)) < 100:
+		return false
+	while not has_voice_room():
+		var victim: Node = null
+		var best_rank := 5
+		for voice in _emitters:
+			if not voice.playing or voice.is_in_group(&"attack_warnings"):
+				continue
+			var pooled := _is_pooled_voice(voice)
+			var rank := 0 if pooled else 2
+			if voice in [_wind, _rain, _action, _heartbeat, _breath] or MusicManager.is_ancestor_of(voice):
+				rank = 4
+			elif voice.bus in [&"Music", &"Combat", &"Ambient"]:
+				rank += 1
+			if rank < best_rank or (rank == best_rank and voice.volume_db < victim.volume_db):
+				best_rank = rank
+				victim = voice
+		if victim == null:
+			return false
+		if victim is AudioStreamPlayer3D and _is_pooled_voice(victim):
+			_release_voice(victim)
+		else:
+			victim.stop()
+			if victim is AudioStreamPlayer and victim in _pool:
+				victim.stream = null
+	host.set_meta(&"last_warning_ms", now)
+	$Ducker.duck_warning()
+	return true
+
 func _ready() -> void:
 	for kind in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
 		for emitter in get_tree().root.find_children("*", kind, true, false):
