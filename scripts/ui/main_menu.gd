@@ -199,6 +199,9 @@ func _install_daily_card(vb: VBoxContainer) -> void:
 	if vb.get_node_or_null("DailyCard") == null:
 		var card := VBoxContainer.new()
 		card.name = "DailyCard"
+		# Refit after previously hidden labels wrap to the menu column.
+		card.resized.connect(_layout_menu, CONNECT_DEFERRED)
+		DailyChallengeManager.day_changed.connect(_refresh_daily_card.bind(vb))
 		card.add_theme_constant_override("separation", 2)
 		card.draw.connect(func() -> void:
 			var width := card.size.x
@@ -233,7 +236,11 @@ func _install_daily_card(vb: VBoxContainer) -> void:
 		streak.add_theme_font_override("font", ThemeProvider.mono_font())
 		streak.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
 		card.add_child(streak)
-		for line: Label in [title, body, streak]:
+		var upgrade := Label.new()
+		upgrade.name = "Upgrade"
+		upgrade.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+		card.add_child(upgrade)
+		for line: Label in [title, body, streak, upgrade]:
 			_legible(line)
 			var inset := StyleBoxEmpty.new()
 			inset.content_margin_left = 0.0
@@ -271,11 +278,27 @@ func _refresh_daily_card(vb: VBoxContainer) -> void:
 		("  " + LocalizationManager.t("DAILY_COMPLETED_LABEL")) if done else ""]
 	var streak_label := card.get_node("Streak") as Label
 	streak_label.text = LocalizationManager.tf("DAILY_STREAK_LABEL", [days, _DAILY_CHALLENGE_SCRIPT.streak_multiplier(days)])
-	if done:
-		var next_reward := DailyChallengeManager.reward_for_days(days + 1, true)
-		streak_label.text += "  →  +%d %s (×%.1f)" % [next_reward, LocalizationManager.t("COINS"), _DAILY_CHALLENGE_SCRIPT.streak_multiplier(days + 1)]
-	else:
-		streak_label.text = "→  " + streak_label.text
+	var next_reward := DailyChallengeManager.reward_for_days(days + 1, true)
+	streak_label.text += "  ·  " + LocalizationManager.tf("DAILY_TOMORROW", [next_reward])
+	var upgrade := card.get_node("Upgrade") as Label
+	upgrade.text = _upgrade_hint()
+	upgrade.visible = not upgrade.text.is_empty()
+
+
+func _upgrade_hint() -> String:
+	var balance := CoinWallet.get_coins()
+	var slots := ShopService.get_item(&"upgrade_backpack_slots")
+	var beam := ShopService.get_item(&"upgrade_flashlight_brightness")
+	var cost := slots.final_price_coins()
+	var gap := beam.final_price_coins() - balance
+	if balance >= cost and not ShopService.is_owned(slots.id) and gap > 0 and not ShopService.is_owned(beam.id):
+		return LocalizationManager.tf("DAILY_SHOP_CHOICE", [cost, gap])
+	for item: ShopItem in ShopService.catalog_by_kind(ShopItem.Kind.UPGRADE):
+		if not ShopService.is_owned(item.id) and item.final_price_coins() <= balance:
+			var label := LocalizationManager.name_for("SHOP_ITEM_", item.id, item.display_name)
+			return LocalizationManager.tf("DAILY_SHOP_READY", [label, item.final_price_coins()])
+	return ""
+
 
 func _connect(vb: Node, node_name: String, cb: Callable) -> void:
 	var b := vb.get_node_or_null(node_name) as Button

@@ -951,12 +951,6 @@ const SHOP_ICON: Dictionary = {
 }
 const SHOP_PATRON_IDS: Array[StringName] = [&"tls_supporter_lantern", &"tls_remove_ad_prompts"]
 const SHOP_SUPPLY_IDS: Array[StringName] = [&"tls_supply_drop_small", &"tls_supply_drop_large"]
-## Play's own localized price wins; this is only the printed fallback before the
-## store answers, so a card never reads "0 coins" while the catalog loads.
-const SHOP_FALLBACK_PRICE: Dictionary = {
-	"tls_supporter_lantern": "$2.99", "tls_remove_ad_prompts": "$1.99",
-	"tls_supply_drop_small": "$0.99", "tls_supply_drop_large": "$2.49",
-}
 
 func _shop_benefit(it: ShopItem, owned: bool) -> String:
 	match it.sku:
@@ -1063,6 +1057,12 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	scroll.follow_focus = true
 	content.add_child(scroll)
 	_shop_scroll = scroll
+	# Play can disconnect without sending a new product list.
+	var monitor := Timer.new()
+	monitor.wait_time = 1.0
+	monitor.autostart = true
+	monitor.timeout.connect(_refresh_store_status)
+	scroll.add_child(monitor)
 	var fit_rows := func() -> void:
 		scroll.position = Vector2(0, _SHOP_LAYOUT.TAB_H + _SHOP_LAYOUT.SCROLL_PADDING)
 		scroll.size = Vector2(content.size.x, maxf(0.0, content.size.y - _SHOP_LAYOUT.TAB_H - _SHOP_LAYOUT.SCROLL_PADDING - _SHOP_LAYOUT.FOOTER_H))
@@ -1136,9 +1136,16 @@ func _on_shop_tab(tab: int) -> void:
 			old_toast.queue_free()
 	_fill_shop_grid()
 
+var _shop_live := false
+
+func _refresh_store_status() -> void:
+	if _active_screen == "Shop" and _shop_tab != 0 and _shop_live != BillingService.is_live_store_ready():
+		_fill_shop_grid()
+
 func _fill_shop_grid() -> void:
 	if not is_instance_valid(_shop_grid):
 		return
+	_shop_live = _shop_tab != 0 and BillingService.is_live_store_ready()
 	_shop_note.visible = _shop_tab != 0
 	_shop_restore.visible = _shop_tab != 0
 	for i in range(_shop_tab_buttons.size()):
@@ -1229,9 +1236,11 @@ func _fill_shop_grid() -> void:
 		pl.add_theme_font_size_override("font_size", 16)
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var unavailable := it.is_iap() and not BillingService.has_live_price(it.sku)
 		if it.is_iap():
-			var fallback: String = String(SHOP_FALLBACK_PRICE.get(String(it.sku), ""))
-			pl.text = BillingService.get_localized_price(it.sku, fallback)
+			pl.visible = not unavailable
+			if not unavailable:
+				pl.text = BillingService.get_localized_price(it.sku, "")
 			pl.add_theme_color_override("font_color", SHOP_BRASS_HI)
 		else:
 			pl.add_theme_color_override("font_color", SHOP_BRASS)
@@ -1280,7 +1289,15 @@ func _fill_shop_grid() -> void:
 			btn.add_theme_font_size_override("font_size", 18)
 			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			CraftThemeBridge.prepare_action(btn, true)
-			btn.pressed.connect(_on_buy.bind(it.id, btn))
+			if unavailable:
+				btn.text = LocalizationManager.t("SHOP_PLAY_OFFLINE")
+				btn.disabled = true
+				btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				btn.custom_minimum_size = Vector2(148, 64)
+				btn.add_theme_font_size_override("font_size", 16)
+				btn.add_theme_color_override("font_disabled_color", SHOP_STEEL)
+			else:
+				btn.pressed.connect(_on_buy.bind(it.id, btn))
 			if not it.is_iap():
 				var muted := StyleBoxFlat.new()
 				muted.bg_color = ThemeProvider.COLOR_IRON

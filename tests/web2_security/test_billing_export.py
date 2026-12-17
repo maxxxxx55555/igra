@@ -18,7 +18,9 @@ class BillingExportTest(unittest.TestCase):
             with ZipFile(source, "w") as template:
                 template.writestr("build.gradle", "plugins {}\n")
                 template.writestr("src/main/AndroidManifest.xml",
-                                  "<manifest>\n    <application>\n    </application>\n</manifest>\n")
+                                  '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+                                  'xmlns:tools="http://schemas.android.com/tools">\n'
+                                  "    <application>\n    </application>\n</manifest>\n")
             subprocess.run([sys.executable, str(ROOT / "tools/release/prepare_rewarded_android.py"),
                             str(source), "--output", str(output)], check=True)
             with ZipFile(output) as prepared:
