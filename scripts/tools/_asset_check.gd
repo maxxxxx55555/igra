@@ -111,6 +111,18 @@ func _check_icons() -> void:
 
 	# draw_icon отдаёт текстуру, а не векторную заглушку
 	var icons := preload("res://scripts/ui/item_icons.gd")
+	for id: StringName in ItemDatabase.ICON_ALIASES:
+		var item: ItemData = ItemDatabase.get_item(id)
+		var original := ItemDatabase.ICON_DIR + String(id) + ".webp"
+		var shared := ItemDatabase.icon_webp_path(id)
+		var digest := FileAccess.get_sha256(original)
+		var same_bytes := not digest.is_empty() and digest == FileAccess.get_sha256(shared)
+		var host := Control.new()
+		icons.draw_icon(host, id, 32.0)
+		var sprite := host.get_node_or_null("IconTex_" + String(id)) as TextureRect
+		var matches := item != null and item.id == id and item.icon != null and item.icon.resource_path == shared
+		_ok(same_bytes and matches and sprite != null and sprite.texture == item.icon, "Shared icon for %s" % id)
+		host.free()
 	for probe_id in ["battery", "gear", "serum", "blueprint_backpack_slots"]:
 		var host := Control.new()
 		add_child(host)

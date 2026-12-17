@@ -38,14 +38,14 @@ const PARTS := {
 	],
 	&"residential": [  # Offset lift shaft, set-back terrace and rooftop aerial.
 		["box", Vector3(12.0, 30.7, 9.0), Vector3(0.0, 15.35, 0.0), Vector3.ZERO, false],
-		["box", Vector3(3.2, 33.6, 5.0), Vector3(-7.5, 16.8, 0.8), Vector3.ZERO, false],
-		["box", Vector3(4.15, 0.58, 5.9), Vector3(-7.5, 33.7, 0.8), Vector3.ZERO, false],
-		["box", Vector3(5.0, 22.8, 6.0), Vector3(8.4, 11.4, -1.0), Vector3.ZERO, false],
+		["box", Vector3(3.2, 35.6, 5.0), Vector3(-7.5, 17.8, 0.8), Vector3.ZERO, false],
+		["box", Vector3(4.15, 0.58, 5.9), Vector3(-7.5, 35.7, 0.8), Vector3.ZERO, false],
+		["box", Vector3(5.0, 26.0, 6.0), Vector3(8.4, 13.0, -1.0), Vector3.ZERO, false],
 		["box", Vector3(5.4, 2.4, 6.0), Vector3(-1.7, 31.85, 0.0), Vector3.ZERO, false],
 		["box", Vector3(6.2, 0.4, 6.4), Vector3(-1.7, 33.15, 0.0), Vector3.ZERO, false],
 		["cyl", Vector3(0.18, 0.35, 6.4), Vector3(-1.65, 36.4, 0.0), Vector3.ZERO, false],
-		["box", Vector3(4.8, 0.28, 0.4), Vector3(-1.65, 37.5, 0.0), Vector3.ZERO, false],
-		["box", Vector3(2.7, 0.26, 0.4), Vector3(-1.65, 38.7, 0.0), Vector3.ZERO, false],
+		["box", Vector3(5.6, 0.38, 0.4), Vector3(-1.65, 37.5, 0.0), Vector3.ZERO, false],
+		["box", Vector3(3.0, 0.35, 0.4), Vector3(-1.65, 38.7, 0.0), Vector3.ZERO, false],
 		["cyl", Vector3(0.31, 0.45, 0.8), Vector3(-1.65, 39.95, 0.0), Vector3.ZERO, true],
 		["box", Vector3(10.65, 0.46, 0.18), Vector3(0.0, 23.0, 4.56), Vector3.ZERO, true],
 		["box", Vector3(10.65, 0.46, 0.18), Vector3(0.0, 28.0, 4.56), Vector3.ZERO, true],
@@ -216,6 +216,9 @@ static func build(district_id: StringName, at: Vector3) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Landmark"
 	root.position = at
+	# At the (-8, -8) crossroads, leave a strip of sky between the moon and the lift shaft.
+	if district_id == &"residential":
+		root.position.x -= 13.0
 	# The arrival tree and a school wing overlap the north-axis clock face.
 	if district_id == &"school":
 		root.position.x += 14.0
