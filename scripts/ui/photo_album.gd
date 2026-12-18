@@ -40,15 +40,25 @@ func _load_photos() -> void:
 		_grid.add_child(tex)
 	_counter.text = "%d/%d" % [collected.size(), _get_total()]
 
+const FALLBACK_PHOTOS := {
+	"abandoned_street": "res://assets/photos/abandoned_street.webp",
+	"dark_alley": "res://assets/photos/abandoned_street.webp",
+	"old_park": "res://assets/photos/old_park.webp",
+	"broken_lamp": "res://assets/photos/broken_lamp.webp",
+	"foggy_avenue": "res://assets/photos/foggy_avenue.webp",
+	"ruined_school": "res://assets/photos/ruined_school.webp",
+	"empty_hospital": "res://assets/photos/empty_hospital.webp",
+	"night_substation": "res://assets/photos/night_substation.webp",
+	"warehouse_shadow": "res://assets/photos/warehouse_shadow.webp",
+	"last_streetlight": "res://assets/photos/last_streetlight.webp",
+}
+
 func _show_fallback_photos() -> void:
-	var fallback := ["abandoned_street", "dark_alley", "old_park", "broken_lamp", "foggy_avenue", "ruined_school", "empty_hospital", "night_substation", "warehouse_shadow", "last_streetlight"]
-	for photo_name: String in fallback:
+	for photo_name: String in FALLBACK_PHOTOS:
 		var tex_rect := TextureRect.new()
 		tex_rect.custom_minimum_size = Vector2(64, 64)
 		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var path := "res://assets/photos/%s.webp" % photo_name
-		if ResourceLoader.exists(path):
-			tex_rect.texture = load(path)
+		tex_rect.texture = load(FALLBACK_PHOTOS[photo_name]) as Texture2D
 		_grid.add_child(tex_rect)
 	_counter.text = "0/%d" % _get_total()
 

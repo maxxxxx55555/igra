@@ -83,6 +83,15 @@ const YARD_LANE := [
 	Vector2(-16, 12), Vector2(11, 12), Vector2(11, 4),
 ]
 
+const LANE_SALVAGE := {
+	&"hospital": [&"fabric", &"alcohol"],
+	&"warehouses": [&"metal", &"gunpowder"],
+}
+const SCOUT_RANGE := 10.5
+var _lane_glints: Array[MeshInstance3D] = []
+var _scout_material: StandardMaterial3D
+var _scouting := false
+
 var _stage_pending := false
 var _last_focus := Vector3.INF
 var _wing_tween: Tween
@@ -200,6 +209,8 @@ func _on_district_entered(district_id: StringName) -> void:
 	_end_wing_signal()
 	_stage_pending = false
 	_root = district
+	_lane_glints.clear()
+	_scouting = LANE_SALVAGE.has(district_id) and ShopService.is_owned(&"upgrade_flashlight_brightness")
 	_enemy_speed = -1.0
 	_enemy_refresh.clear()
 	_district_id = district_id
@@ -243,6 +254,7 @@ func _build_content(expected_id: int) -> void:
 			_seat_case(street_slot, at)
 			_make_relay(i, at)
 			street_slot += 1
+	_make_lane_cache()
 	_make_fusebox()
 	_make_gate()
 	_disable_small_shadows()
@@ -349,6 +361,55 @@ func _make_relay(i: int, at: Vector3) -> void:
 	coil.material_override = _relay_glint
 	glint.material_override = _relay_glint
 	glint.visibility_range_end = 8.0
+	# The first two outdoor stands flank the shortcut. Leave room relays alone.
+	if _scouting and i < 2:
+		_lane_glints.append(glint)
+
+
+func _make_lane_cache() -> void:
+	if not LANE_SALVAGE.has(_district_id) or not ShopService.is_owned(&"upgrade_backpack_slots"):
+		return
+	var props := _root.get_node_or_null("Props") as CityStreetProps
+	if props == null or props.ground == null:
+		return
+	var center := Vector3(-20, 0, 2) if _district_id == &"hospital" else Vector3(-16, 0, -1)
+	var items: Array = LANE_SALVAGE[_district_id]
+	# Each half is saved only on successful pickup, including a partial haul.
+	for i in items.size():
+		var key := "%s:pack:%s" % [_district_id, items[i]]
+		if ProgressTracker.is_loot_taken(key):
+			continue
+		var at := center + Vector3(0, 0, i * 0.8 - 0.4)
+		at.y = props.ground.height(at)
+		props.ground.avoid(at, 1.0)
+		var pickup := DistrictLoot.PICKUP_SCENE.instantiate() as ItemPickup3D
+		pickup.loot_key = key
+		pickup.item_id = items[i]
+		pickup.position = at
+		_root.add_child(pickup)
+		_limit_loose_pickup(pickup)
+		if _scouting:
+			var lens := DETAIL.place(pickup, &"lens", "CacheGlint", Vector3(0, 0.1, 0), Vector3.ONE * 0.2)
+			lens.visible = false
+			_lane_glints.append(lens)
+
+
+func _scout_lane(flash: SpotLight3D) -> void:
+	if _lane_glints.is_empty():
+		return
+	if _scout_material == null:
+		_scout_material = _signal_material(Color(1.0, 0.78, 0.38), 1.6)
+	for lens in _lane_glints:
+		if not is_instance_valid(lens):
+			continue
+		var lit := false
+		if flash != null:
+			var offset := lens.global_position - flash.global_position
+			lit = offset.length() <= minf(SCOUT_RANGE, flash.spot_range) and \
+				offset.normalized().dot(-flash.global_basis.z) >= cos(deg_to_rad(flash.spot_angle))
+		lens.visible = lit or lens.name == &"GlintMesh"
+		lens.visibility_range_end = SCOUT_RANGE if lit else 8.0
+		lens.material_override = _scout_material if lit else _relay_glint
 
 func _dark_metal() -> StandardMaterial3D:
 	# The gate and cabinet use identical local triplanar UVs. Share the
@@ -801,8 +862,6 @@ func _process(delta: float) -> void:
 		var enemy: Variant = _enemy_refresh.pop_back()
 		if is_instance_valid(enemy) and enemy is BaseMonster:
 			_on_enemy_spawned(enemy)
-	if _map == null:
-		return
 	_lamp_poll -= delta
 	if _lamp_poll <= 0.0 and not tension_due:
 		_lamp_poll = 0.5
@@ -811,10 +870,13 @@ func _process(delta: float) -> void:
 	if _poll > 0.0:
 		return
 	_poll = 0.12
-	if _needs_map:
-		_configure_map()
 	var flash: SpotLight3D = player.get_node_or_null("ModelPivot/FlashlightPivot/Flashlight") as SpotLight3D
 	var on: bool = bool(player.get("flashlight_enabled")) and flash != null and flash.visible
+	_scout_lane(flash if on else null)
+	if _map == null:
+		return
+	if _needs_map:
+		_configure_map()
 	if on:
 		_map.call("update_player_illumination", player.global_position, flash.global_rotation.y,
 			true, flash.spot_range, flash.spot_angle, flash.global_position)
