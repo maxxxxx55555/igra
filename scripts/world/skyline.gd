@@ -176,8 +176,17 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 			var cx := along + w * 0.5
 			along += w + rng.randf_range(1.0, 3.0)
 			var h := DistrictArchitect11.skyline_height(district_id, side, bay_index, cx, w, rolled)
+			var open := DistrictArchitect11.in_north_opening(district_id, side, cx, w)
+			var frontage_scale := 1.0
+			if not open:
+				match district_id:
+					&"suburbs": frontage_scale = 0.64 if bay_index % 3 == 0 else 0.78
+					&"park": frontage_scale = 0.49 if bay_index % 2 == 0 else 0.68
 			bay_index += 1
-			blocks.append(Transform3D(turn * Basis.from_scale(Vector3(w, h, d)), turn * Vector3(cx, h * 0.5, -edge - d * 0.5 - SHELL_DEPTH)))
+			# Narrow the building above its low garden boundary while retaining
+			# the authored lot, footprint, road grid and stream of random draws.
+			var face := turn.scaled_local(Vector3(frontage_scale, 1, 1))
+			blocks.append(Transform3D(face * Basis.from_scale(Vector3(w, h, d)), turn * Vector3(cx, h * 0.5, -edge - d * 0.5 - SHELL_DEPTH)))
 			var centre := turn * Vector3(cx, 0.0, -edge - d * 0.5 - SHELL_DEPTH)
 			var hx: float = w * 0.5 if side % 2 == 0 else d * 0.5
 			var hz: float = d * 0.5 if side % 2 == 0 else w * 0.5
@@ -186,22 +195,29 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 			_cur_seed = rng.randf()
 			tints.append(tint)
 			customs.append(Color(w, h, 0.0, _cur_seed))
-			_fronts.append(Transform3D(turn, turn * Vector3(cx, 0.0, -edge)))
+			if frontage_scale < 1.0:
+				# Two low fences around the detached house, not phantom blocks.
+				var flank := w * (1.0 - frontage_scale) * 0.5
+				for hand: float in [-1.0, 1.0]:
+					var fence := Transform3D(turn, turn * Vector3(cx, 0, -edge - SHELL_DEPTH))
+					_put(blocks, tints, customs, fence, Vector3(hand * (w - flank) * 0.5, 0.38, -0.15), Vector3(flank, 0.76, 0.3), tint, Vector3(w, h, d))
+			_fronts.append(Transform3D(face, turn * Vector3(cx, 0.0, -edge)))
 			_widths.append(w)
-			var block_frame := Transform3D(turn, turn * Vector3(cx, 0.0, -edge))
+			var block_frame := _fronts.back() as Transform3D
 			var entry: Vector2 = _frontage.add_block(block_frame, Vector3(w, h, d))
 			_build_front_shell(blocks, tints, customs, block_frame, Vector3(w, h, d), tint, entry)
-			_dress_block(extra, block_frame, Vector3(w, h, d), tint, balconies if with_windows else 0.0, blocks, tints, customs, entry, rolled)
+			_dress_block(extra, block_frame, Vector3(w, h, d), tint, balconies if with_windows else 0.0, blocks, tints, customs, entry, rolled, open)
 			if with_windows:
 				var y := 2.6
-				while y < rolled - 1.4:
+				while y < maxf(h, rolled) - 1.4:
 					var keep := y < h - 1.4
 					var x := cx - w * 0.5 + 1.2
 					while x < cx + w * 0.5 - 1.0:
 						if _entry_clear(x - cx, y, entry):
 							if keep:
-								panes.append(Transform3D(turn, turn * Vector3(x, y, -edge - 0.09)))
-							_dress_window(extra, trim, sills, boards, acs, Transform3D(turn, turn * Vector3(x, y, -edge)), keep)
+								panes.append(block_frame.translated_local(Vector3(x - cx, y, -0.09)))
+							if y < rolled - 1.4:
+								_dress_window(extra, trim, sills, boards, acs, block_frame.translated_local(Vector3(x - cx, y, 0)), keep)
 						x += 2.2
 					if keep:
 						trim.append(block_frame * Transform3D(Basis.from_scale(Vector3(w - 0.3, 0.09, 0.22)), Vector3(0.0, y - 1.32, 0.11)))
@@ -310,7 +326,7 @@ static func _entry_clear(x: float, y: float, entry: Vector2) -> bool:
 
 ## Preserve the dressing stream even for rows above a lowered eave. A shifted
 ## first-floor balcony would change the capsule pass under it in later lots.
-func _dress_block(rng: RandomNumberGenerator, frame: Transform3D, size: Vector3, tint: Color, balconies: float, blocks: Array[Transform3D], tints: Array[Color], customs: Array[Color], entry: Vector2 = Vector2(INF, 0.0), rolled: float = 0.0) -> void:
+func _dress_block(rng: RandomNumberGenerator, frame: Transform3D, size: Vector3, tint: Color, balconies: float, blocks: Array[Transform3D], tints: Array[Color], customs: Array[Color], entry: Vector2 = Vector2(INF, 0.0), rolled: float = 0.0, opening := false) -> void:
 	var lighter := tint.lightened(0.18)
 	# Use the existing opaque Blocks batch, not a second roof pass. Sloping
 	# solids sink into the body so neither end reveals a hollow triangle.
@@ -327,7 +343,7 @@ func _dress_block(rng: RandomNumberGenerator, frame: Transform3D, size: Vector3,
 	match _district_id:
 		&"suburbs", &"warehouses":
 			var gable := _district_id == &"suburbs"
-			var angle := deg_to_rad(20.0 if gable else 12.0)
+			var angle := deg_to_rad(12.0 if opening and not gable else 20.0)
 			var run := w * (0.495 if gable else 0.475)
 			var rise := run * tan(angle)
 			var depth := rise / cos(angle)
@@ -367,18 +383,21 @@ func _dress_block(rng: RandomNumberGenerator, frame: Transform3D, size: Vector3,
 	if balconies <= 0.0:
 		return
 	var y := 2.6
-	while y < maxf(size.y, rolled) - 1.4:
+	while y < rolled - 1.4:
 		var x := 1.2 - size.x * 0.5
 		while x < size.x * 0.5 - 1.0:
 			if rng.randf() < balconies and _entry_clear(x, y, entry):
 				var has_case := rng.randf() < 0.4
 				var shift := rng.randf_range(-0.4, 0.4) if has_case else 0.0
 				if y < size.y - 1.4:
-					_put(blocks, tints, customs, frame, Vector3(x, y - 0.72, 0.375), Vector3(1.5, 0.14, 0.75), lighter, size)
+					# A cottage's projecting first-floor porch spans its garden
+					# frontage; the narrower room and roof sit behind it.
+					var porch := frame.orthonormalized() if _district_id == &"suburbs" and y < 3.0 else frame
+					_put(blocks, tints, customs, porch, Vector3(x, y - 0.72, 0.375), Vector3(1.5, 0.14, 0.75), lighter, size)
 					if _frontage != null:
-						_frontage.add_balcony(frame, x, y)
+						_frontage.add_balcony(porch, x, y)
 					if has_case:
-						_put(blocks, tints, customs, frame, Vector3(x + shift, y - 0.16, 0.42), Vector3(0.5, 1.0, 0.45), lighter, size)
+						_put(blocks, tints, customs, porch, Vector3(x + shift, y - 0.16, 0.42), Vector3(0.5, 1.0, 0.45), lighter, size)
 			x += 2.2
 		y += 2.6
 

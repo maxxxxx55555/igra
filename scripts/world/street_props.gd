@@ -11,6 +11,25 @@ var ground: _Physics.Ground
 
 var _rng := RandomNumberGenerator.new()
 static var _compact_pole: ArrayMesh
+static var _pole_family := -1
+enum Post { CURVED, GARDEN, CIVIC, MAST }
+# Each arm meets the same wire lug and light socket. Only the neck bends.
+const GARDEN_ARM: Array[Vector3] = [Vector3(0, 3.95, 0), Vector3(0, 4.3, 0), Vector3(0.22, 4.69, 0), Vector3(0.58, 4.84, 0), Vector3(0.94, 4.77, 0), Vector3(1.16, 4.44, 0)]
+const CIVIC_ARM: Array[Vector3] = [Vector3(0, 3.95, 0), Vector3(0, 4.3, 0), Vector3(0.18, 4.38, 0), Vector3(1.08, 4.38, 0), Vector3(1.16, 4.44, 0)]
+const YARD_ARM: Array[Vector3] = [Vector3(0, 3.95, 0), Vector3(0, 4.3, 0), Vector3(0, 5.12, 0), Vector3(1.16, 4.93, 0), Vector3(1.16, 4.44, 0)]
+
+class StreetGrade extends _Physics.Ground:
+	var crown := 0.21
+
+	func _init(streets: StreetBuilder) -> void:
+		super(streets)
+		_kerbs = streets.kerb_spans
+		crown = streets.kerb_top
+
+	func height(at: Vector3) -> float:
+		var sampled := super.height(at)
+		return crown if is_equal_approx(sampled, 0.21) else sampled
+
 var _pole: Mesh
 var _lamp: CylinderMesh
 var _bench: Mesh
@@ -146,7 +165,7 @@ func build() -> void:
 	_low_tier = int(SettingsManager.get_setting("graphics_tier", 2)) == 0
 	var district_id: StringName = sb.get("district_id") if "district_id" in sb else &""
 	_district_id = district_id
-	ground = _Physics.Ground.new(sb)
+	ground = StreetGrade.new(sb as StreetBuilder)
 	_build_skyline(sb, district_id)
 	_build_interiors(DistrictArchitect11.blueprint(district_id), sb)
 	ground.reserved.append_array(_room_keepouts)
@@ -458,8 +477,8 @@ const _LAMP_HEAD_OFFSET := Vector3(1.16, 4.2, 0.0)
 ## The batched version has the same rings, arm and head center as the
 ## hero pole. Eight smooth-normal sides on thick vertical steel retain
 ## the profile without doubling the batches or touching the mesh asset.
-static func _batched_pole_mesh() -> ArrayMesh:
-	if _compact_pole != null:
+static func _batched_pole_mesh(family: Post = Post.CURVED) -> ArrayMesh:
+	if _compact_pole != null and _pole_family == family:
 		return _compact_pole
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -482,6 +501,10 @@ static func _batched_pole_mesh() -> ArrayMesh:
 	for band: float in [2.55, 2.8, 3.05]:
 		_HARDWARE._frustum(st, Vector3.UP * (band - 0.006), Vector3.UP * (band + 0.006), 0.133, 0.133, 8, rim, rim, false)
 	var arm: Array[Vector3] = _HARDWARE.ARM
+	match family:
+		Post.GARDEN: arm = GARDEN_ARM
+		Post.CIVIC: arm = CIVIC_ARM
+		Post.MAST: arm = YARD_ARM
 	for i in arm.size() - 1:
 		var a := lerpf(0.036, 0.026, float(i) / float(arm.size() - 1))
 		var b := lerpf(0.036, 0.026, float(i + 1) / float(arm.size() - 1))
@@ -492,6 +515,7 @@ static func _batched_pole_mesh() -> ArrayMesh:
 	_HARDWARE._frustum(st, Vector3(head, 4.18, 0.0), Vector3(head, 4.22, 0.0), 0.27, 0.28, 8, Color("#0c0d0e"), steel, true)
 	st.index()
 	st.generate_tangents()
+	_pole_family = family
 	_compact_pole = st.commit()
 	return _compact_pole
 
@@ -501,7 +525,12 @@ func _build_streetlight_multimesh() -> void:
 		return
 	var pole_mm := MultiMesh.new()
 	pole_mm.transform_format = MultiMesh.TRANSFORM_3D
-	pole_mm.mesh = _batched_pole_mesh()
+	var family := Post.CURVED
+	match _district_id:
+		&"park", &"suburbs": family = Post.GARDEN
+		&"school", &"hospital", &"police", &"gas_station": family = Post.CIVIC
+		&"warehouses", &"industrial", &"substation", &"power_station": family = Post.MAST
+	pole_mm.mesh = _batched_pole_mesh(family)
 	pole_mm.instance_count = _lamp_local_positions.size()
 	var lamp_mesh := _lamp
 	# W4 (docs/VISUAL_PASS.md section 8): the head is mat_lamp_flicker.tres, one copy per district because `lit` is
@@ -772,30 +801,49 @@ func _plant_avenue(clear: Array[Vector2]) -> void:
 	var streets := get_node(street_builder_path) as StreetBuilder
 	# Search actual sidewalks only after every interactive and physics footprint is claimed.
 	var stride := 2 if _low_tier else 1
-	var rows := 0
 	for i in range(0, streets.roads.size(), stride):
 		var road: Dictionary = streets.roads[i]
-		var centre := streets.road_pos_at(road, float(road.length) * (0.36 if i % 2 == 0 else 0.64))
-		var across := _side_offset(road, streets.road_width * 0.5 + streets.sidewalk_width * 0.55)
-		for side: float in [-1.0, 1.0]:
-			var seat := side > 0.0 and rows % 2 == 0
-			var at := centre + across * side
-			var envelope := _bench.get_aabb() if seat else AABB(Vector3(-0.24, 0, -0.24), Vector3(0.48, 2.5, 0.48))
-			at = ground.furnish(at, Transform3D(Basis.IDENTITY, at) * envelope, clear)
-			if at != Vector3.INF:
-				if seat:
-					_bench_positions.append(at)
-				else:
-					_tree_positions.append(at)
-		rows += 1
+		var across := _side_offset(road, streets.road_width * 0.5 + streets.sidewalk_width * 0.52)
+		for station: float in [0.25, 0.50, 0.75]:
+			var centre := streets.road_pos_at(road, float(road.length) * station)
+			for side: float in [-1.0, 1.0]:
+				var at := centre + across * side
+				var trunk := AABB(at + Vector3(-0.32, 0, -0.32), Vector3(0.64, 3.8, 0.64))
+				var tree_at := ground.furnish(at, trunk, clear)
+				if tree_at != Vector3.INF:
+					_tree_positions.append(tree_at)
+				if station != 0.50 or side != (-1.0 if i % 2 else 1.0):
+					continue
+				var seat := at + _along(road)
+				seat = ground.furnish(seat, Transform3D(Basis.IDENTITY, seat) * _bench.get_aabb(), clear)
+				if seat != Vector3.INF:
+					_bench_positions.append(seat)
 
 func _build_prop_multimesh() -> void:
 	_build_one_multimesh(_bench_positions, _bench, DETAIL.weathered(Color("#3b3328")), "BenchesBatched")
 	if not _tree_positions.is_empty():
+		if _district_id == &"park":
+			_trunk.height = 3.8
+			_trunk.bottom_radius = 0.28
+			_trunk.top_radius = 0.20
+		elif _district_id == &"suburbs":
+			_trunk.height = 2.28
 		_leaf = _TreeMeshes.build()
-		_build_one_multimesh(_raised(_tree_positions, 1.25), _trunk,
-			_bark_material(), "TreeTrunksBatched")
-		_build_one_multimesh(_raised(_tree_positions, 3.4), _leaf, _leaf_material(), "TreeLeavesBatched")
+		if _district_id == &"park":
+			# The fork opens above the stem, not at the trunk seam.
+			var arrays := _leaf.surface_get_arrays(0)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for i in vertices.size():
+				var v := vertices[i]
+				var blend := smoothstep(0.0, 1.0, v.y - _TreeMeshes.TRUNK_TOP_Y)
+				var taper := lerpf(0.50, 1.0, blend)
+				vertices[i] = Vector3(v.x * taper, v.y, v.z * taper)
+			arrays[Mesh.ARRAY_VERTEX] = vertices
+			var crown := ArrayMesh.new()
+			crown.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			_leaf = crown
+		_build_one_multimesh(_tree_positions, _trunk, _bark_material(), "TreeTrunksBatched")
+		_build_one_multimesh(_tree_positions, _leaf, _leaf_material(), "TreeLeavesBatched")
 	if not _cone_positions.is_empty():
 		_build_one_multimesh(_cone_positions, _cone, DETAIL.weathered(_bollard_tint()), "ConesBatched")
 
@@ -833,25 +881,38 @@ func _bark_material() -> StandardMaterial3D:
 	grain.noise = noise
 	grain.width = 128
 	grain.height = 128
+	if _district_id == &"park":
+		# Preserve the grain without crushing it below the lit bare limbs.
+		var ramp := Gradient.new()
+		ramp.colors = PackedColorArray([Color(0.60, 0.60, 0.60), Color.WHITE])
+		grain.color_ramp = ramp
+		mat.albedo_color = LEAF_COLOR
 	mat.albedo_texture = grain
 	mat.roughness = 1.0
-	mat.metallic_specular = 0.08
+	mat.metallic_specular = 0.5 if _district_id == &"park" else 0.08
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3.ONE * 2.0
 	return mat
 
-## The prop meshes are centred on their origin: lift each so it rests on the ground.
-func _raised(positions: Array[Vector3], lift: float) -> Array[Vector3]:
-	var out: Array[Vector3] = []
-	for p in positions:
-		out.append(p + Vector3(0.0, lift, 0.0))
-	return out
+# Change the fixture's proportions, not its material batch.
+func _street_scale(node_name: String, index: int) -> Vector3:
+	if node_name == "TreeLeavesBatched":
+		if _district_id == &"park":
+			var breadth := 2.65 + 0.17 * (index % 4)
+			return Vector3(breadth, 1.55, breadth * 0.90)
+		if _district_id == &"suburbs":
+			return Vector3(1.35, 0.95, 1.18)
+	if node_name == "ConesBatched":
+		match _district_id:
+			&"gas_station": return Vector3(1.32, 0.90, 1.32)
+			&"police": return Vector3(0.86, 1.24, 0.86)
+			&"warehouses": return Vector3(1.55, 0.85, 1.55)
+			&"industrial": return Vector3(1.25, 1.34, 1.25)
+			&"substation": return Vector3(0.89, 1.44, 0.89)
+			&"power_station": return Vector3(1.48, 1.22, 1.48)
+	return Vector3.ONE
 
 func _build_one_multimesh(positions: Array[Vector3], mesh: Mesh, material: Material, node_name: String) -> void:
-	if node_name != "TreeLeavesBatched":
-		var base := mesh.get_aabb().position.y
-		for i in positions.size():
-			positions[i].y = ground.height(positions[i]) - base
 	_stamp_shadows(positions, node_name)
 	if positions.is_empty():
 		return
@@ -859,11 +920,22 @@ func _build_one_multimesh(positions: Array[Vector3], mesh: Mesh, material: Mater
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
 	mm.instance_count = positions.size()
+	var spots: Array[Transform3D] = []
 	for i in positions.size():
-		mm.set_instance_transform(i, Transform3D(Basis(), positions[i]))
+		var scale3 := _street_scale(node_name, i)
+		var at := positions[i]
+		at.y = ground.height(at) - mesh.get_aabb().position.y * scale3.y
+		var turn := 0.0
+		if node_name == "TreeLeavesBatched":
+			# Join the scaled fork root to the real top of its trunk.
+			at.y = ground.height(at) + _trunk.height - _TreeMeshes.TRUNK_TOP_Y * scale3.y
+			turn = i * 2.39996
+		var pose := Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(scale3), at)
+		mm.set_instance_transform(i, pose)
+		spots.append(pose)
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = node_name
-	mmi.set_meta("spots", positions)
+	mmi.set_meta("spots", spots)
 	mmi.multimesh = mm
 	mmi.material_override = material
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if node_name in ["BenchesBatched", "ConesBatched", "TreeLeavesBatched"] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON

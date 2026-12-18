@@ -230,6 +230,9 @@ func build(district_id: StringName, sb: Node) -> void:
 	urban.call("build", district_id, sb, interactions, _grid, _inner)
 	_add_landmark()
 	_compact_static_dressing()
+	# Do not feed these already batched, visual-only portals back into the
+	# furniture reservation pass; it also seats the district’s loose bodies.
+	get_node("B10Setpieces").build_corridors(district_id, get_parent().ground)
 	_apply_stage(PowerGrid.get_stage(_district_id))
 	_apply_graphics_tier(int(SettingsManager.get_setting("graphics_tier", 2)))
 	if not EventBus.district_stage_changed.is_connected(_on_stage_changed):

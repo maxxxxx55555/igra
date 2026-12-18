@@ -73,8 +73,11 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-			_unfocused = true
-			_release_touch_input()
+			# A windowed QA run keeps accepting synthetic test touch when the desktop holds focus.
+			var qa := get_node_or_null("/root/QaLaunchGuard")
+			if qa == null or not bool(qa.get("qa_launch")):
+				_unfocused = true
+				_release_touch_input()
 		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
 			_unfocused = false
 		NOTIFICATION_APPLICATION_PAUSED:

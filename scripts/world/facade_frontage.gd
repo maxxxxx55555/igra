@@ -11,12 +11,14 @@ var _metal: Array[Transform3D] = []
 var _roof: Array[Transform3D] = []
 var _rng := RandomNumberGenerator.new()
 var _service: bool = false
+var _block_index := 0
 var _district: StringName
 
 func begin(district_id: StringName) -> void:
 	_rng.seed = hash("frontage_" + String(district_id))
 	_service = district_id in SERVICE_DISTRICTS
 	_district = district_id
+	_block_index = 0
 
 ## Return the entry's horizontal interval so the caller can leave windows clear.
 func add_block(frame: Transform3D, size: Vector3) -> Vector2:
@@ -48,6 +50,9 @@ func add_block(frame: Transform3D, size: Vector3) -> Vector2:
 		_box(_recesses, frame, Vector3(display_x, 1.05, 0.24), Vector3(1.5, 1.34, 0.08))
 		for y: float in [0.42, 1.06, 1.69]:
 			_box(_metal, frame, Vector3(display_x, y, 0.34), Vector3(1.58, 0.08, 0.12))
+	if _block_index % 3 == 0:
+		_district_bay(frame, size, x, width)
+	_block_index += 1
 	_roofline(frame, size)
 	# A few district-specific silhouettes must survive mobile LOD.
 	# Use the existing frame batch, and leave some quiet roofs between.
@@ -82,6 +87,73 @@ func _profile(frame: Transform3D, size: Vector3) -> void:
 			var h := 3.8 if _district == &"police" else 2.2
 			_box(_frames, roof, Vector3(0.0, h * 0.5, 0.0), Vector3(0.19, h, 0.19))
 			_box(_frames, roof, Vector3(0.0, h - 0.48, 0.0), Vector3(2.6, 0.13, 0.13))
+
+# The ground-storey bay uses the same four instancing arrays as an ordinary
+# entry. Keep the relief inside the frontage apron and the door interval free.
+func _district_bay(frame: Transform3D, size: Vector3, door_x: float, door_w: float) -> void:
+	var dir := 1.0 if door_x <= 0.0 else -1.0
+	var free_span := size.x * 0.5 - dir * door_x - door_w * 0.5 - 0.56
+	if free_span < 2.0:
+		return
+	var w := minf(free_span - 0.29, 2.97)
+	var x := door_x + dir * (door_w * 0.5 + 0.42 + w * 0.5)
+	var bay := frame.translated_local(Vector3(x, 0.0, 0.34))
+	match _district:
+		&"suburbs":
+			for s: float in [-1, 1]:
+				_box(_frames, bay, Vector3(s * w * 0.40, 0.64, 0.06), Vector3(0.12, 1.28, 0.16))
+			for j in 3:
+				_box(_frames, bay, Vector3(0, 0.30 + j * 0.38, 0.13), Vector3(w, 0.10, 0.12))
+		&"residential":
+			for j in 6:
+				_box(_frames, bay, Vector3((j - 2.5) * w / 6.0, 1.43, 0.07), Vector3(0.14, 2.78, 0.35), Vector3(0, 22, 0))
+			_box(_frames, bay, Vector3(0, 2.82, 0.09), Vector3(w, 0.18, 0.40))
+		&"park":
+			for s: float in [-1, 1]:
+				_box(_frames, bay, Vector3(s * w * 0.43, 1.11, 0.09), Vector3(0.15, 2.22, 0.17))
+				_box(_frames, bay, Vector3(s * w * 0.25, 2.43, 0.1), Vector3(w * 0.59, 0.14, 0.32), Vector3(0, 0, -s * 19))
+			_box(_metal, bay, Vector3(0, 0.57, 0.18), Vector3(w, 0.19, 0.53))
+		&"school":
+			for s: float in [-1, 1]:
+				_box(_frames, bay, Vector3(s * w * 0.43, 1.18, 0), Vector3(0.27, 2.36, 0.36))
+			for j in 3:
+				_box(_frames, bay, Vector3(0, 2.30 + j * 0.16, 0), Vector3(w * (1.0 - j * 0.17), 0.16, 0.32))
+		&"hospital":
+			_box(_frames, bay, Vector3(0, 2.12, 0.13), Vector3(w, 0.14, 0.65))
+			_box(_frames, bay, Vector3(0, 2.55, 0), Vector3(0.23, 0.81, 0.23))
+			_box(_frames, bay, Vector3(0, 2.55, 0.04), Vector3(0.79, 0.23, 0.23))
+			for s: float in [-1, 1]:
+				_box(_metal, bay, Vector3(s * w * 0.43, 1.03, 0.22), Vector3(0.10, 2.06, 0.11))
+		&"gas_station":
+			_box(_frames, bay, Vector3(0, 1.09, 0.08), Vector3(w * 0.67, 2.18, 0.32))
+			for j in 4:
+				_box(_metal, bay, Vector3(0, 0.61 + j * 0.34, 0.26), Vector3(w * 0.53, 0.19, 0.11))
+			_box(_frames, bay, Vector3(0, 2.28, 0.1), Vector3(w, 0.20, 0.54))
+		&"police":
+			_box(_frames, bay, Vector3(0, 0.44, 0.07), Vector3(w, 0.88, 0.37))
+			for j in 5:
+				_box(_frames, bay, Vector3((j - 2) * w * 0.19, 1.49, 0.1), Vector3(0.085, 1.25, 0.13))
+			_box(_metal, bay, Vector3(0, 2.11, 0.09), Vector3(w, 0.12, 0.25))
+		&"warehouses":
+			for s: float in [-1, 1]:
+				_box(_frames, bay, Vector3(s * w * 0.36, 0.59, 0.10), Vector3(w * 0.21, 1.18, 0.37))
+			_box(_frames, bay, Vector3(0, 1.21, 0.17), Vector3(w, 0.19, 0.58))
+			for j in 6:
+				_box(_metal, bay, Vector3((j - 2.5) * w / 6.0, 1.93, 0.06), Vector3(0.09, 1.21, 0.15))
+		&"industrial":
+			for j in 3:
+				_box(_frames, bay, Vector3(0, 1.14 + j * 0.44, 0.15), Vector3(w, 0.19, 0.24))
+			for s: float in [-1, 1]:
+				_box(_metal, bay, Vector3(s * w * 0.36, 1.46, 0.23), Vector3(0.17, 1.57, 0.21))
+		&"substation":
+			for j in 7:
+				_box(_frames, bay, Vector3((j - 3) * w / 7.0, 1.18, 0.08), Vector3(0.10, 2.26, 0.43))
+			_box(_metal, bay, Vector3(0, 2.34, 0.08), Vector3(w, 0.16, 0.38))
+		&"power_station":
+			for s: float in [-1, 1]:
+				_box(_frames, bay, Vector3(s * w * 0.36, 1.34, 0.10), Vector3(0.27, 2.70, 0.45), Vector3(0, 0, s * 7))
+			for j in 4:
+				_box(_metal, bay, Vector3(0, 0.73 + j * 0.41, 0.02), Vector3(w * 0.54, 0.19, 0.20), Vector3(18, 0, 0))
 
 func add_balcony(frame: Transform3D, x: float, y: float) -> void:
 	var rail := frame.translated_local(Vector3(x, y - 0.65, 0.0))

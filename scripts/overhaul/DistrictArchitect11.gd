@@ -166,29 +166,38 @@ static func blueprint(district_id: StringName) -> Dictionary:
 	return DISTRICTS[maxi(0, index)]
 
 # Bay-height cadence in metres and the north opening (half span, eaves).
-# These cap the seeded block roll, never the walkable rectangle. The view
+# The opening caps the seeded roll; the remaining bays use their own eave heights. The view
 # widens towards the nearer north wall, especially for the two power sites.
 const SKYLINE := {
-	&"suburbs": [Vector4(5.4, 5.4, 8.1, 5.4), Vector2(10.0, 5.4)],
-	&"residential": [Vector4(13.5, 13.5, 10.8, 13.5), Vector2(7.5, 8.1)],
-	&"park": [Vector4(5.4, 8.1, 5.4, 8.1), Vector2(21.0, 4.3)],
-	&"school": [Vector4(10.8, 10.8, 13.5, 10.8), Vector2(17.0, 7.8)],
-	&"hospital": [Vector4(13.5, 8.1, 8.1, 13.5), Vector2(17.0, 8.1)],
+	&"suburbs": [Vector4(4.2, 5.2, 4.2, 4.6), Vector2(10.0, 5.4)],
+	&"residential": [Vector4(18.9, 21.6, 16.2, 21.6), Vector2(7.5, 8.1)],
+	&"park": [Vector4(4.2, 4.5, 4.2, 4.8), Vector2(21.0, 4.3)],
+	&"school": [Vector4(10.8, 8.1, 13.5, 8.1), Vector2(17.0, 7.8)],
+	&"hospital": [Vector4(14.6, 10.8, 10.8, 14.6), Vector2(17.0, 8.1)],
 	&"gas_station": [Vector4(5.4, 5.4, 5.4, 8.1), Vector2(19.0, 4.5)],
-	&"police": [Vector4(10.8, 8.1, 10.8, 10.8), Vector2(13.0, 5.9)],
-	&"warehouses": [Vector4(6.1, 6.1, 8.1, 8.1), Vector2(16.0, 5.4)],
-	&"industrial": [Vector4(18.9, 13.5, 16.2, 10.8), Vector2(12.0, 10.8)],
+	&"police": [Vector4(10.8, 13.5, 10.8, 13.5), Vector2(13.0, 5.9)],
+	&"warehouses": [Vector4(6.8, 6.8, 7.6, 6.8), Vector2(16.0, 5.4)],
+	&"industrial": [Vector4(21.6, 16.2, 24.3, 16.2), Vector2(12.0, 10.8)],
 	&"substation": [Vector4(8.1, 10.8, 8.1, 5.4), Vector2(21.0, 5.4)],
-	&"power_station": [Vector4(13.5, 18.9, 21.6, 16.2), Vector2(29.0, 7.8)],
+	&"power_station": [Vector4(21.6, 24.3, 21.6, 27.0), Vector2(29.0, 7.8)],
 }
+
+static func in_north_opening(id: StringName, side: int, centre: float, width: float) -> bool:
+	var profile: Array = SKYLINE.get(id, SKYLINE[&"suburbs"])
+	return side == 0 and absf(centre) - width * 0.5 <= Vector2(profile[1]).x
 
 static func skyline_height(id: StringName, side: int, bay: int, centre: float, width: float, rolled: float) -> float:
 	var profile: Array = SKYLINE.get(id, SKYLINE[&"suburbs"])
 	var beats: Vector4 = profile[0]
 	var opening: Vector2 = profile[1]
-	if side == 0 and absf(centre) - width * 0.5 <= opening.x:
+	if in_north_opening(id, side, centre, width):
 		return minf(rolled, opening.y)
-	return minf(rolled, beats[(bay + side) % 4])
+	var beat := beats[(bay + side) % 4]
+	# D2's aerial stands west of the optical axis. Keep the north-west
+	# sightline as well as the authored central opening.
+	if id == &"residential" and side == 0 and centre < 0.0:
+		return minf(rolled, 10.8 if (bay + side) % 4 == 2 else 13.5)
+	return beat
 
 static func half_size(plan: Dictionary) -> Vector2:
 	return Vector2(plan.width_m, plan.length_m) * 0.5

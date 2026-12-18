@@ -288,6 +288,7 @@ static func build(
 	batch.add_box(&"metal", Vector3(DOOR_W * 0.5 - 0.06, 0.18 + (DOOR_H - 0.18) * 0.5, front_z), Vector3(0.14, DOOR_H - 0.18, WALL_T + 0.14))
 	batch.add_box(&"metal", Vector3(0.0, DOOR_H - 0.05, front_z), Vector3(DOOR_W + 0.28, 0.14, WALL_T + 0.14))
 	_street_face(batch, DistrictSceneFactory.DISTRICTS[di], hw, hd)
+	_roof_crown(batch, DistrictSceneFactory.DISTRICTS[di], hw, hd)
 
 	batch.add_cyl(&"metal", Vector3(hw - 0.28, wy, hd + 0.10), 0.055, 0.055, wh)
 	batch.add_box(&"metal", Vector3(-(DOOR_W * 0.5 + 0.34), 1.48, hd + 0.09), Vector3(0.32, 0.44, 0.14))
@@ -506,6 +507,86 @@ static func _street_face(b: _MeshBatcher, district: StringName, hw: float, hd: f
 					b.add_box(&"metal", f + Vector3(s * px, 0.48, 0.23), Vector3(0.44, 0.96, 0.34))
 				for i in 5:
 					b.add_box(&"conc", f + Vector3(s * hw * 0.71, 1.07 + i * 0.40, 0.12), Vector3(hw * 0.36, 0.16, 0.40), Vector3(29, 0, 0))
+
+
+# Roof appendages stay inside the surveyed room lot. They go into the same
+# exterior buckets as the room; there are no new nodes, colliders or materials.
+static func _roof_crown(b: _MeshBatcher, id: StringName, hw: float, hd: float) -> void:
+	var sill := ROOM_H + 0.24
+	match id:
+		&"suburbs":
+			# A short, off-centre brick chimney breaks the long pitched ridge.
+			var at := Vector3(-hw * 0.36, 0, -hd * 0.37)
+			b.add_box(&"ext", at + Vector3.UP * 5.16, Vector3(0.64, 2.68, 0.81))
+			b.add_box(&"conc", at + Vector3.UP * 6.39, Vector3(0.85, 0.22, 1.02))
+		&"residential":
+			var core := Vector3(hw * 0.20, sill, -hd * 0.17)
+			b.add_box(&"ext", core + Vector3.UP * 1.12, Vector3(hw * 1.02, 2.24, 1.93))
+			b.add_box(&"conc", core + Vector3.UP * 2.31, Vector3(hw * 1.13, 0.19, 2.19))
+			for j in 5:
+				b.add_box(&"metal", core + Vector3(0, 0.57 + j * 0.29, 1.00), Vector3(hw * 0.78, 0.12, 0.16))
+		&"park":
+			var cap := Vector3(0, sill, hd * 0.17)
+			for x: float in [-0.85, 0.85]:
+				for z: float in [-0.54, 0.54]:
+					b.add_box(&"wood", cap + Vector3(x, 0.53, z), Vector3(0.16, 1.06, 0.17))
+			b.add_box(&"wood", cap + Vector3.UP * 1.05, Vector3(2.11, 0.19, 1.55))
+			_gable_slopes(b, cap + Vector3.UP * 1.36, 1.21, 0.61, 1.76)
+		&"school":
+			for j in 3:
+				var y := sill + 0.29 + 0.48 * j
+				b.add_box(&"ext", Vector3(0, y, hd - 0.19), Vector3(hw * (1.44 - j * 0.29), 0.57, 0.58))
+				b.add_box(&"conc", Vector3(0, y + 0.25, hd - 0.17), Vector3(hw * (1.49 - j * 0.29), 0.11, 0.65))
+		&"hospital":
+			var at := Vector3(0, sill + 1.01, hd - 0.25)
+			b.add_box(&"ext", at, Vector3(hw * 1.26, 2.02, 0.51))
+			b.enamel_box(at + Vector3.BACK * 0.295, Vector3(1.76, 1.68, 0.12), Color("#d4cbb3"))
+			b.enamel_box(at + Vector3.BACK * 0.39, Vector3(1.20, 0.34, 0.08), Color("#963e30"))
+			b.enamel_box(at + Vector3.BACK * 0.44, Vector3(0.34, 1.20, 0.061), Color("#963e30"))
+		&"gas_station":
+			var r := Vector3(0, sill, hd * 0.28)
+			b.add_box(&"metal", r + Vector3.UP * 0.58, Vector3(hw * 1.84, 1.16, 1.40))
+			b.add_box(&"conc", r + Vector3(0, 0.80, 0.72), Vector3(hw * 1.86, 0.19, 0.17))
+			b.add_box(&"metal", r + Vector3.UP * 1.18, Vector3(hw * 1.97, 0.12, 1.64))
+		&"police":
+			var cab := Vector3(-hw * 0.32, sill, hd * 0.33)
+			b.add_box(&"conc", cab + Vector3.UP * 0.76, Vector3(2.06, 1.52, 1.57))
+			b.add_box(&"metal", cab + Vector3(0, 1.01, 0.80), Vector3(1.65, 0.32, 0.10))
+			b.add_box(&"conc", cab + Vector3.UP * 1.60, Vector3(2.43, 0.20, 1.92))
+		&"warehouses":
+			# Sawtooth clerestory: each north-light has a tall pane and a
+			# separate shallow shed slope, not a painted corrugation.
+			for j in 2:
+				var x := (j - 0.5) * hw * 0.84
+				b.add_box(&"metal", Vector3(x - hw * 0.34, sill + 0.55, 0), Vector3(0.14, 1.10, hd * 1.64))
+				var angle := rad_to_deg(atan2(1.04, hw * 0.70))
+				b.add_box(&"metal", Vector3(x, sill + 0.58, 0), Vector3(Vector2(hw * 0.70, 1.04).length(), 0.17, hd * 1.71), Vector3(0, 0, -angle))
+				for k in 5:
+					b.add_box(&"metal", Vector3(x, sill + 0.69, (k - 2) * hd * 0.34), Vector3(Vector2(hw * 0.70, 1.04).length(), 0.07, 0.071), Vector3(0, 0, -angle))
+		&"industrial":
+			for j in 2:
+				var z := (j - 0.5) * 1.05
+				var y := sill + 1.11 + j * 0.62
+				b.add_cyl(&"metal", Vector3(0, y, z), 0.33, 0.33, hw * 1.65, Vector3(0, 0, 90))
+				for s: float in [-1, 1]:
+					b.add_box(&"metal", Vector3(s * hw * 0.68, (sill + y) * 0.5, z), Vector3(0.23, y - sill, 0.42))
+					b.add_cyl(&"metal", Vector3(s * hw * 0.68, y, z), 0.43, 0.43, 0.12, Vector3(0, 0, 90))
+		&"substation":
+			for s: float in [-1, 1]:
+				b.add_box(&"metal", Vector3(s * hw * 0.66, sill + 1.06, 0), Vector3(0.18, 2.12, 0.24))
+			b.add_box(&"metal", Vector3(0, sill + 2.08, 0), Vector3(hw * 1.50, 0.19, 0.29))
+			for j in 3:
+				var x := (j - 1) * hw * 0.48
+				b.add_cyl(&"metal", Vector3(x, sill + 1.48, 0), 0.06, 0.06, 1.10)
+				for k in 4:
+					b.add_cyl(&"conc", Vector3(x, sill + 1.11 + k * 0.19, 0), 0.18, 0.24, 0.13)
+			b.add_cyl(&"metal", Vector3(0, sill + 0.94, 0), 0.095, 0.095, hw * 1.38, Vector3(0, 0, 90))
+		&"power_station":
+			var at := Vector3(0, sill, -hd * 0.09)
+			b.add_box(&"ext", at + Vector3.UP * 0.96, Vector3(hw * 1.41, 1.92, hd * 0.87))
+			for j in 5:
+				b.add_box(&"conc", at + Vector3((j - 2) * hw * 0.28, 1.10, hd * 0.45), Vector3(0.19, 2.20, 0.52))
+			b.add_box(&"conc", at + Vector3.UP * 2.24, Vector3(hw * 1.58, 0.28, hd * 1.04))
 
 
 static func _gable_slopes(b: _MeshBatcher, ridge: Vector3, run: float, rise: float, depth: float) -> void:

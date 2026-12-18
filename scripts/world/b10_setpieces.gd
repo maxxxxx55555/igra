@@ -939,3 +939,401 @@ static func _clear_lot(ground: _Ground, bounds: Rect2, avoid: Array[Vector2], ga
 		if point.distance_squared_to(point.clamp(bounds.position, bounds.end)) < 1.8 * 1.8:
 			return false
 	return true
+
+
+# Each pier is a surveyed support, not an obstacle placement request. Coordinates
+# are X/Z in the district; site two turns through 90 degrees on a cross street.
+# Asymmetric bearings leave the existing clinics, school thresholds and north
+# junctions intact. The span follows those bearings; no paving is re-authored.
+const _CORRIDORS := {
+	&"suburbs": [Vector4(-15.0, -29.5, -1.80, -20.5), Vector4(-14, 3.30, -14, 16.50), Vector4(0.86, 3.35, 0.76, 0.76)],
+	&"residential": [Vector4(-1.04, -15.75, 12.16, -15.75), Vector4(10.5, 17, 10.5, 29), Vector4(1.18, 1.8, 1, 1)],
+	&"park": [Vector4(-21.84, -31.5, -8.64, -31.5), Vector4(8, -10.05, 8, 2.85), Vector4(0.99, 2.35, 1, 1)],
+	&"school": [Vector4(2.72, -21.75, 15.62, -13.0), Vector4(16.5, 3.76, 16.5, 16.66), Vector4(0.99, 2.30, 0.76, 0.40)],
+	&"hospital": [Vector4(-18.60, -38.25, -5.40, -27.50), Vector4(19, -1.12, 19, 12.08), Vector4(1.14, 2.05, 1, 1)],
+	&"gas_station": [Vector4(-26.67, -24.75, -13.47, -20.75), Vector4(11, 7.85, 11, 21.05), Vector4(1.28, 3.42, 1, 1)],
+	&"police": [Vector4(-6, -27.25, 7.20, -27.25), Vector4(12.5, -6.30, 12.5, 7.20), Vector4(1.16, 3.05, 1, 1)],
+	&"warehouses": [Vector4(9.96, -21.75, 23.46, -22.25), Vector4(23.5, 5.01, 23.5, 18.51), Vector4(2.12, 5.75, 1, 1)],
+	&"industrial": [Vector4(-13.52, -26.75, -0.32, -28.25), Vector4(8, -9.20, 8, 2.80), Vector4(1.57, 3.30, 0.55, 1)],
+	&"substation": [Vector4(-25.50, -39.25, -12.30, -39.25), Vector4(12, 3.36, 12, 17.76), Vector4(1.44, 3.16, 1, 1)],
+	&"power_station": [Vector4(20.89, -35.5, 34.09, -35.5), Vector4(12, 19.48, 12, 31.48), Vector4(1.65, 3.42, 1, 1)],
+}
+const LIMESTONE := Color("#cbc1a8")
+const MASONRY := Color("#ad6d51")
+const PORCELAIN := Color("#ded8c2")
+const PETROL := Color("#537478")
+const IRON := Color("#657078")
+const TAR := Color("#313b3f")
+
+# One array surface for BOTH crossings. Bake in district space; the render
+# thread never sees the ribs, flanges, slats or bolt collars as separate nodes.
+class _CorridorMesh extends _StreetMesh:
+	var pose := Transform3D.IDENTITY
+	var _cube := BoxMesh.new()
+	var _bar := CylinderMesh.new()
+
+	func _init() -> void:
+		super()
+		_bar.height = 1.0
+		_bar.top_radius = 0.5
+		_bar.bottom_radius = 0.5
+		_bar.radial_segments = 10
+		_bar.rings = 0
+
+	func slab(at: Vector3, size: Vector3, tint: Color) -> void:
+		_PARTS.append_surface_to_tool(st, _cube, 0, pose * Transform3D(Basis.from_scale(size), at), tint, true)
+
+	func spar(a: Vector3, b: Vector3, thick: float, deep: float, tint: Color) -> void:
+		var d := b - a
+		var turn := Basis(Quaternion(Vector3.UP, d.normalized()))
+		var xf := Transform3D(turn.scaled_local(Vector3(thick, d.length(), deep)), (a + b) * 0.5)
+		_PARTS.append_surface_to_tool(st, _cube, 0, pose * xf, tint, true)
+
+	func bar(a: Vector3, b: Vector3, diameter: float, tint: Color) -> void:
+		var d := b - a
+		var turn := Basis(Quaternion(Vector3.UP, d.normalized()))
+		var xf := Transform3D(turn.scaled_local(Vector3(diameter, d.length(), diameter)), (a + b) * 0.5)
+		_PARTS.append_surface_to_tool(st, _bar, 0, pose * xf, tint, true)
+
+	func plate(xs: Vector2, low: Vector2, high: Vector2, z: float, depth: float, tint: Color) -> void:
+		var p := Vector3(xs.x, low.x, z + depth * 0.5)
+		var q := Vector3(xs.x, high.x, p.z)
+		var r := Vector3(xs.y, high.y, p.z)
+		var s := Vector3(xs.y, low.y, p.z)
+		var back := Vector3.FORWARD * depth
+		_quad(p, q, r, s, tint)
+		_quad(s + back, r + back, q + back, p + back, tint)
+		_quad(q, q + back, r + back, r, tint)
+		_quad(s, s + back, p + back, p, tint)
+		_quad(p, p + back, q + back, q, tint)
+		_quad(r, r + back, s + back, s, tint)
+
+	func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, tint: Color) -> void:
+		var n := (pose.basis * (c - a)).cross(pose.basis * (b - a)).normalized()
+		var tangent := (pose.basis * (b - a)).normalized()
+		for p: Vector3 in [a, b, c, a, c, d]:
+			st.set_normal(n)
+			st.set_tangent(Plane(tangent, 1.0))
+			st.set_uv(Vector2(p.x + p.z, p.y))
+			st.set_color(tint)
+			st.add_vertex(pose * p)
+
+	func truss(h: float, low: float, high: float, z: float, thick: float, bays: int, tint: Color) -> void:
+		for y: float in [low, high]:
+			slab(Vector3(0, y, z), Vector3(h * 2.0 + thick, thick, thick * 1.6), tint)
+		for i in bays:
+			var a := Vector3(lerpf(-h, h, float(i) / bays), low if i % 2 == 0 else high, z)
+			var b := Vector3(lerpf(-h, h, float(i + 1) / bays), high if i % 2 == 0 else low, z)
+			spar(a, b, thick * 0.78, thick, tint)
+
+	func main_pipe(h: float, y: float, z: float, dia: float, paint: Color) -> void:
+		bar(Vector3(-h, y, z), Vector3(h, y, z), dia, paint)
+		for f: float in [-0.78, -0.28, 0.31, 0.80]:
+			var x := h * f
+			bar(Vector3(x - 0.075, y, z), Vector3(x + 0.075, y, z), dia * 1.23, IRON)
+
+
+func build_corridors(id: StringName, ground: _Ground) -> void:
+	if not _CORRIDORS.has(id) or ground == null:
+		return
+	var survey: Array = _CORRIDORS[id]
+	var kit := _CorridorMesh.new()
+	for crossing in 2:
+		var pair: Vector4 = survey[crossing]
+		var feet: Vector4 = survey[2]
+		var a := Vector3(pair.x, 0, pair.y)
+		var b := Vector3(pair.z, 0, pair.w)
+		a.y = ground.height(a)
+		b.y = ground.height(b)
+		var grade := maxf(a.y, b.y)
+		var across := Vector3.RIGHT if crossing == 0 else Vector3.BACK
+		var road := Basis(across, Vector3.UP, across.cross(Vector3.UP))
+		for side: float in [-1.0, 1.0]:
+			var p := a if side < 0 else b
+			var lot_scale := (feet.z if side < 0 else feet.w) if crossing == 0 else 1.0
+			kit.pose = Transform3D(road, Vector3(p.x, grade, p.z))
+			_corridor_foot(kit, id, side, feet.x * lot_scale, feet.y * lot_scale, p.y - grade)
+		var delta := b - a
+		delta.y = 0
+		var width := delta.dot(across)
+		var skew := Basis(delta / width, Vector3.UP, road.z)
+		var mid := (a + b) * 0.5
+		mid.y = grade
+		# The forecourt roof is truly rectangular, not a sheared approximation:
+		# the skewed column pair lands on opposing ends of its deep soffit.
+		kit.pose = Transform3D(road if id == &"gas_station" else skew, mid)
+		_corridor_span(kit, id, width * 0.5)
+	kit.st.index()
+	var texture_set := "rusted_metal"
+	if id == &"suburbs":
+		texture_set = "plywood"
+	elif id in [&"residential", &"school", &"hospital", &"power_station"]:
+		texture_set = "cracked_concrete"
+	var surface := _mat(texture_set, Color.WHITE, 0.76 if id == &"park" else 0.89)
+	surface.vertex_color_use_as_albedo = true
+	surface.emission_enabled = false
+	surface.uv1_world_triplanar = true
+	kit.build(self, "CorridorArchitecture", surface)
+
+
+# A common foundation detail and nothing else is shared between the silhouettes.
+# Work in local metres, with the as-surveyed width and depth of each shoulder.
+func _corridor_foot(m: _CorridorMesh, id: StringName, side: float, w: float, d: float, bottom: float) -> void:
+	var toe := 0.18
+	m.slab(Vector3(0, (toe + bottom) * 0.5, 0), Vector3(w, toe - bottom, d), CONCRETE)
+	match id:
+		&"suburbs":
+			m.slab(Vector3(0, 2.16, 0), Vector3(w * 0.57, 3.96, w * 0.65), WOOD)
+			for z: float in [-0.41, 0.41]:
+				m.slab(Vector3(0, 0.81, d * z), Vector3(w * 0.39, 1.26, 0.15), WOOD)
+			for y: float in [0.49, 0.99]:
+				m.slab(Vector3(side * w * 0.17, y, 0), Vector3(0.09, 0.14, d * 0.96), WOOD)
+			for i in 12:
+				var z := (float(i) / 11.0 - 0.5) * d * 0.9
+				var picket := 1.20 + 0.12 * cos(float(i) * 0.55)
+				m.slab(Vector3(side * w * 0.28, toe + picket * 0.5, z), Vector3(0.095, picket, d / 16.0), LIMESTONE)
+			if side > 0:
+				m.bar(Vector3(0, toe, -d * 0.36), Vector3(0, 5.75, -d * 0.36), w * 0.33, WOOD)
+				m.slab(Vector3(0, 5.53, -d * 0.36), Vector3(1.90, 0.19, 0.22), WOOD)
+				for x: float in [-0.62, 0.62]:
+					m.bar(Vector3(x, 5.61, -d * 0.36), Vector3(x, 5.93, -d * 0.36), 0.16, PORCELAIN)
+		&"residential":
+			m.slab(Vector3(0, 3.57, 0), Vector3(w * 0.82, 6.78, d * 0.86), CONCRETE)
+			m.slab(Vector3(0, 2.18, d * 0.44), Vector3(w * 0.82, 3.64, 0.07), TAR)
+			for i in 9:
+				m.slab(Vector3(0, 0.52 + i * 0.415, d * 0.46), Vector3(w * 0.9, 0.13, d * 0.076), LIMESTONE)
+			m.slab(Vector3(0, 6.96, 0), Vector3(w, 0.27, d), LIMESTONE)
+		&"park":
+			m.slab(Vector3(0, 1.70, 0), Vector3(w * 0.80, 3.04, w * 0.80), LIMESTONE)
+			for y: float in [0.41, 2.52, 3.23]:
+				m.slab(Vector3(0, y, 0), Vector3(w, 0.17, w), CONCRETE)
+			m.bar(Vector3(0, 3.27, 0), Vector3(0, 4.22, 0), w * 0.27, IRON)
+			for z: float in [-0.42, 0.42]:
+				m.slab(Vector3(0, 1.54, d * z), Vector3(0.14, 2.72, 0.15), WOOD)
+			m.slab(Vector3(0, 2.96, 0), Vector3(w, 0.19, d), WOOD)
+			m.spar(Vector3(-w * 0.47, 3.05, 0), Vector3(0, 3.33, 0), 0.12, d, PETROL)
+			m.spar(Vector3(0, 3.33, 0), Vector3(w * 0.47, 3.05, 0), 0.12, d, PETROL)
+		&"school":
+			m.slab(Vector3(0, 2.33, 0), Vector3(w * 0.82, 4.30, d * 0.43), MASONRY)
+			for j in 3:
+				var h := 1.76 - j * 0.38
+				m.slab(Vector3(0, toe + h * 0.5, (0.12 + j * 0.13) * d), Vector3(w * 0.64, h, d * 0.22), MASONRY)
+			for y: float in [1.13, 2.26, 3.39, 4.48]:
+				m.slab(Vector3(0, y, 0), Vector3(w, 0.12, d * 0.48), LIMESTONE)
+			if side < 0:
+				var stem := Vector3(0, 0, -d * 0.38)
+				m.bar(stem + Vector3.UP * toe, stem + Vector3.UP * 3.18, 0.095, IRON)
+				m.slab(stem + Vector3(0, 3.16, 0), Vector3(w * 0.96, 0.59, 0.066), PORCELAIN)
+				var rim := stem + Vector3(0, 2.97, 0.16)
+				for j in 10:
+					var a := TAU * j / 10.0
+					var b := TAU * (j + 1) / 10.0
+					m.bar(rim + Vector3(cos(a), 0, sin(a)) * 0.16, rim + Vector3(cos(b), 0, sin(b)) * 0.16, 0.033, OXIDE)
+		&"hospital":
+			m.slab(Vector3(0, 2.30, 0), Vector3(w * 0.86, 4.24, d * 0.86), LIMESTONE)
+			for z: float in [-0.32, 0.32]:
+				m.slab(Vector3(-side * w * 0.45, 2.22, d * z), Vector3(w * 0.09, 3.84, d * 0.16), PETROL)
+			m.slab(Vector3(0, 4.21, 0), Vector3(w, 0.34, d), CONCRETE)
+		&"gas_station":
+			m.slab(Vector3(0, 2.44, -d * 0.17), Vector3(w * 0.46, 4.53, d * 0.26), IRON)
+			m.slab(Vector3(-side * w * 0.20, 4.41, -d * 0.17), Vector3(w, 0.36, d * 0.31), IRON)
+			var pump := Vector3(0, 0, d * 0.27)
+			m.slab(pump + Vector3.UP * 0.75, Vector3(w * 0.61, 1.14, d * 0.24), PETROL)
+			m.slab(pump + Vector3.UP * 1.64, Vector3(w * 0.73, 0.64, d * 0.28), PORCELAIN)
+			m.slab(pump + Vector3(0, 1.76, d * 0.146), Vector3(w * 0.55, 0.21, 0.035), TAR)
+			if side > 0:
+				m.slab(Vector3(0, 2.56, -d * 0.41), Vector3(w * 0.68, 4.76, 0.15), MASONRY)
+				for j in 4:
+					m.slab(Vector3(0, 2.72 + j * 0.40, -d * 0.41 + 0.09), Vector3(w * 0.59, 0.23, 0.038), PORCELAIN)
+		&"police":
+			m.slab(Vector3(0, 0.73, 0), Vector3(w * 0.9, 1.10, d * 0.91), CONCRETE)
+			for z: float in [-0.32, 0.32]:
+				m.slab(Vector3(0, 2.85, d * z), Vector3(0.19, 3.16, 0.20), IRON)
+			for j in 3:
+				var y := 1.29 + j * 1.03
+				var start := -0.32 if j % 2 == 0 else 0.32
+				m.spar(Vector3(0, y, d * start), Vector3(0, y + 1.03, -d * start), 0.11, 0.12, IRON)
+			m.slab(Vector3(0, 4.39, 0), Vector3(w, 0.26, d), SHADE)
+			if side < 0:
+				var a := Vector3(-w * 0.30, 1.15, d * 0.36)
+				var b := a + Vector3(w * 0.62, 3.93, 0)
+				m.spar(a, b, 0.20, 0.21, PORCELAIN)
+				for j in 5:
+					m.spar(a.lerp(b, j * 0.20), a.lerp(b, j * 0.20 + 0.105), 0.211, 0.222, MASONRY)
+		&"warehouses":
+			for level in 2:
+				var y := toe + level * 2.51
+				var paint := (PETROL if side < 0 else MASONRY) if level == 0 else (OXIDE if side < 0 else IRON)
+				m.slab(Vector3(0, y + 1.23, 0), Vector3(w * 0.93, 2.46, d * 0.96), paint)
+				for cap: float in [0.08, 2.44]:
+					m.slab(Vector3(0, y + cap, 0), Vector3(w, 0.13, d), SHADE)
+				for j in 17:
+					m.slab(Vector3(-side * w * 0.471, y + 1.24, (float(j) / 16.0 - 0.5) * d * 0.9), Vector3(w * 0.051, 2.29, 0.088), paint)
+				for x: float in [-0.39, -0.24, 0.24, 0.39]:
+					m.slab(Vector3(w * x, y + 1.25, d * 0.488), Vector3(0.067, 2.24, 0.071), IRON)
+		&"industrial":
+			m.bar(Vector3(0, toe, d * 0.21), Vector3(0, 3.86, d * 0.21), w * 0.88, IRON)
+			for y: float in [0.47, 2.09, 3.69]:
+				m.bar(Vector3(0, y, d * 0.21), Vector3(0, y + 0.12, d * 0.21), w * 0.97, MASONRY)
+			for z: float in [-0.38, 0.39]:
+				m.slab(Vector3(side * w * 0.33, 3.29, d * z), Vector3(w * 0.20, 6.22, 0.18), IRON)
+			m.slab(Vector3(0, 4.37, 0), Vector3(w, 0.26, d * 0.94), OXIDE)
+			m.slab(Vector3(0, 6.41, 0), Vector3(w, 0.26, d * 0.94), IRON)
+		&"substation":
+			for x: float in [-0.30, 0.30]:
+				m.slab(Vector3(w * x, 3.98, -d * 0.12), Vector3(0.15, 7.60, 0.20), IRON)
+			for j in 7:
+				var x := w * (0.30 if j % 2 == 0 else -0.30)
+				m.spar(Vector3(x, 0.42 + j * 1.02, -d * 0.12), Vector3(-x, 1.44 + j * 1.02, -d * 0.12), 0.092, 0.10, IRON)
+			m.slab(Vector3(0, 1.10, d * 0.22), Vector3(w * 0.74, 1.84, d * 0.39), PETROL)
+			for j in 8:
+				m.slab(Vector3(0, 1.09, d * (0.04 + j * 0.05)), Vector3(w * 0.91, 1.46, 0.061), IRON)
+			for z: float in [-0.45, 0.45]:
+				m.slab(Vector3(-side * w * 0.46, 0.98, d * z), Vector3(0.075, 1.60, 0.075), IRON)
+			for y: float in [0.53, 1.13, 1.68]:
+				m.slab(Vector3(-side * w * 0.46, y, 0), Vector3(0.067, 0.056, d * 0.91), IRON)
+		&"power_station":
+			m.slab(Vector3(side * w * 0.20, 3.87, 0), Vector3(w * 0.53, 7.38, d * 0.69), CONCRETE)
+			for z: float in [-0.32, 0.32]:
+				m.spar(Vector3(-side * w * 0.35, toe, d * z), Vector3(side * w * 0.22, 7.48, d * z), w * 0.23, d * 0.21, LIMESTONE)
+			for y: float in [0.72, 4.54, 6.92]:
+				m.slab(Vector3(0, y, 0), Vector3(w, 0.19, d * 0.96), IRON)
+
+
+func _corridor_span(m: _CorridorMesh, id: StringName, h: float) -> void:
+	match id:
+		&"suburbs":
+			# Open king-post gable. The long roof slopes, not an advertising
+			# billboard, carry the silhouette and cast a dark reveal below.
+			for side: float in [-1.0, 1.0]:
+				var eave := Vector3(side * (h + 0.35), 4.24, 0)
+				m.spar(eave, Vector3(0, 6.14, 0), 0.24, 2.64, WOOD)
+				m.spar(eave + Vector3.BACK * 1.29, Vector3(0, 6.14, 1.29), 0.23, 0.14, LIMESTONE)
+				m.spar(Vector3(side * h, 4.06, 0.88), Vector3(side * h * 0.56, 4.98, 0.88), 0.17, 0.20, WOOD)
+			m.slab(Vector3(0, 4.18, 0.88), Vector3(h * 2.0, 0.24, 0.25), WOOD)
+			m.slab(Vector3(0, 5.10, 0.88), Vector3(0.24, 1.85, 0.23), WOOD)
+			m.slab(Vector3(0, 6.21, 0), Vector3(0.29, 0.11, 2.77), IRON)
+		&"residential":
+			# Precast spandrel. The actual curved soffit remains open; each
+			# narrow construction joint catches torchlight at a different angle.
+			for i in 12:
+				var a := float(i) / 12.0
+				var b := float(i + 1) / 12.0
+				var x := Vector2(lerpf(-h, h, a), lerpf(-h, h, b))
+				var y := Vector2(4.00 + 1.02 * sin(PI * a), 4.00 + 1.02 * sin(PI * b))
+				m.plate(x, y, Vector2(7.06, 7.06), 0.0, 2.65, LIMESTONE if i % 3 == 0 else CONCRETE)
+			for i in 7:
+				var x := (i - 3) * h * 0.257
+				m.slab(Vector3(x, 6.20, 1.34), Vector3(h * 0.20, 0.73, 0.06), SHADE)
+				m.slab(Vector3(x, 5.83, 1.39), Vector3(h * 0.226, 0.105, 0.18), LIMESTONE)
+				m.slab(Vector3(x, 6.20, 1.39), Vector3(0.089, 0.74, 0.10), CONCRETE)
+			m.slab(Vector3(0, 7.10, 0), Vector3(h * 2.0 + 0.29, 0.17, 2.84), LIMESTONE)
+		&"park":
+			# Concentric forged bows with open sky between them, leaves and
+			# curved double scrolls (no transparent metalwork textures).
+			for i in 16:
+				var t := float(i) / 16.0
+				var u := float(i + 1) / 16.0
+				var a := Vector3(lerpf(-h, h, t), 4.06 + 1.22 * sin(PI * t), 0)
+				var b := Vector3(lerpf(-h, h, u), 4.06 + 1.22 * sin(PI * u), 0)
+				m.bar(a, b, 0.21, IRON)
+				m.bar(a + Vector3.UP * 0.63, b + Vector3.UP * 0.63, 0.17, OCHRE)
+				var tip := (a + b) * 0.5 + Vector3(0, 0.60, 0.03)
+				m.bar(a, tip, 0.10, IRON)
+				m.bar(tip, b, 0.10, IRON)
+				if i % 2 == 0:
+					m.spar(tip - Vector3.UP * 0.035, tip + Vector3.UP * 0.17, 0.075, 0.075, OCHRE)
+			for s: float in [-1, 1]:
+				for j in 7:
+					var a := float(j) * PI * 1.60 / 7.0
+					var b := float(j + 1) * PI * 1.60 / 7.0
+					var p := Vector3(s * (0.53 + 0.43 * cos(a)), 5.64 + 0.31 * sin(a), 0.08)
+					var q := Vector3(s * (0.53 + 0.43 * cos(b)), 5.64 + 0.31 * sin(b), 0.08)
+					m.bar(p, q, 0.098, OCHRE)
+			m.plate(Vector2(-0.16, 0.16), Vector2(5.72, 5.72), Vector2(5.98, 6.19), 0, 0.19, OCHRE)
+		&"school":
+			for z: float in [-0.55, 0.55]:
+				m.truss(h, 4.34, 5.58, z, 0.165, 10, PETROL)
+			for i in 6:
+				m.slab(Vector3((i - 2.5) * h / 3.0, 5.57, 0), Vector3(0.12, 0.13, 1.19), IRON)
+			m.slab(Vector3(0, 4.99, 0.63), Vector3(h * 0.83, 1.09, 0.13), MASONRY)
+			for y: float in [4.47, 5.51]:
+				m.slab(Vector3(0, y, 0.72), Vector3(h * 0.85, 0.079, 0.08), LIMESTONE)
+			# Enamel open-book relief; nothing textual to localize.
+			for side: float in [-1.0, 1.0]:
+				m.spar(Vector3(0, 4.75, 0.73), Vector3(side * 0.80, 4.96, 0.73), 0.12, 0.14, PORCELAIN)
+				m.spar(Vector3(0, 4.97, 0.73), Vector3(side * 0.80, 5.18, 0.73), 0.12, 0.14, PORCELAIN)
+			m.slab(Vector3(0, 5.73, 0), Vector3(1.73, 0.26, 1.15), MASONRY)
+		&"hospital":
+			m.slab(Vector3(0, 4.32, 0), Vector3(2.0 * h + 0.40, 0.39, 3.37), LIMESTONE)
+			m.slab(Vector3(0, 5.29, 0), Vector3(h * 2.0, 1.60, 2.79), PETROL)
+			for z: float in [-1.42, 1.42]:
+				for i in 9:
+					var x := lerpf(-h, h, i / 8.0)
+					m.slab(Vector3(x, 5.29, z), Vector3(0.20, 1.64, 0.15), LIMESTONE)
+				m.slab(Vector3(0, 5.03, z), Vector3(h * 2.0, 0.13, 0.15), PORCELAIN)
+				m.slab(Vector3(0, 5.45, z * 1.047), Vector3(2.50, 2.15, 0.25), PORCELAIN)
+				m.slab(Vector3(0, 5.45, z * 1.16), Vector3(1.52, 0.47, 0.09), OXIDE)
+				m.slab(Vector3(0, 5.45, z * 1.20), Vector3(0.47, 1.54, 0.086), OXIDE)
+			m.slab(Vector3(0, 6.15, 0), Vector3(2.0 * h + 0.42, 0.20, 3.17), LIMESTONE)
+		&"gas_station":
+			m.slab(Vector3(0, 4.72, 0), Vector3(13, 0.69, 7), PORCELAIN)
+			for z: float in [-3.45, 3.45]:
+				m.slab(Vector3(0, 4.89, z), Vector3(13, 0.32, 0.115), MASONRY)
+			for x: float in [-6.44, 6.44]:
+				m.slab(Vector3(x, 4.89, 0), Vector3(0.12, 0.32, 6.79), MASONRY)
+			m.slab(Vector3(0, 5.17, 0), Vector3(12.92, 0.24, 6.91), IRON)
+			for i in 7:
+				m.slab(Vector3((i - 3) * 1.69, 4.358, 0), Vector3(0.12, 0.059, 6.73), IRON)
+		&"police":
+			m.truss(h, 4.25, 5.41, -0.30, 0.20, 8, IRON)
+			m.slab(Vector3(0, 4.23, 0), Vector3(h * 2.0, 0.27, 1.54), SHADE)
+			m.slab(Vector3(0, 5.41, 0.67), Vector3(2.0 * h, 0.14, 0.15), IRON)
+			for i in 9:
+				m.slab(Vector3((i - 4) * h / 4.0, 4.84, 0.67), Vector3(0.089, 1.06, 0.11), IRON)
+			m.slab(Vector3(h * 0.36, 4.95, 0.69), Vector3(h * 0.83, 0.90, 0.15), PETROL)
+			for i in 5:
+				m.slab(Vector3(-h * 0.54 + i * 0.40, 4.27, 0.79), Vector3(0.21, 0.22, 0.065), OCHRE)
+		&"warehouses":
+			for y: float in [5.17, 6.28]:
+				m.slab(Vector3(0, y, 0), Vector3(2.0 * h + 0.47, 0.22, 0.85), OCHRE)
+			m.slab(Vector3(0, 5.73, 0), Vector3(h * 2.0, 0.97, 0.23), OXIDE)
+			for i in 9:
+				m.slab(Vector3((i - 4) * h / 4.0, 5.74, 0), Vector3(0.14, 1.06, 0.71), OCHRE)
+			m.slab(Vector3(-h * 0.28, 5.11, 0), Vector3(1.73, 0.43, 1.04), IRON)
+			m.bar(Vector3(-h * 0.28, 4.84, 0), Vector3(-h * 0.28, 5.11, 0), 0.22, IRON)
+		&"industrial":
+			# Three distinct pipe diameters on one rack; a maintenance walk
+			# sits above them and its guard rail breaks the upper skyline.
+			m.main_pipe(h, 4.90, 0.75, 0.89, OXIDE)
+			m.main_pipe(h, 5.26, -0.77, 0.61, IRON)
+			m.main_pipe(h, 5.91, -0.04, 0.98, PETROL)
+			m.truss(h, 4.42, 6.37, -0.95, 0.20, 6, IRON)
+			m.slab(Vector3(0, 6.40, 0), Vector3(2 * h + 0.38, 0.19, 2.09), IRON)
+			m.slab(Vector3(0, 7.32, 1), Vector3(2 * h, 0.115, 0.13), IRON)
+			m.slab(Vector3(0, 6.87, 1), Vector3(2 * h, 0.088, 0.10), IRON)
+			for i in 9:
+				m.slab(Vector3((i - 4) * h / 4.0, 6.88, 1), Vector3(0.09, 0.97, 0.10), IRON)
+		&"substation":
+			for z: float in [-0.44, 0.44]:
+				m.truss(h, 7.24, 8.08, z, 0.16, 10, IRON)
+			for i in 3:
+				var x := (i - 1) * h * 0.68
+				m.slab(Vector3(x, 7.31, 0), Vector3(0.19, 0.18, 1.15), IRON)
+				m.bar(Vector3(x, 5.22, 0), Vector3(x, 7.30, 0), 0.15, IRON)
+				for j in 7:
+					var y := 5.63 + j * 0.217
+					m.bar(Vector3(x, y, 0), Vector3(x, y + 0.12, 0), 0.52, PORCELAIN)
+				m.slab(Vector3(x, 5.19, 0), Vector3(0.22, 0.20, 0.93), OCHRE)
+			for z: float in [-0.38, 0.38]:
+				m.bar(Vector3(-h, 5.11, z), Vector3(h, 5.11, z), 0.19, OCHRE)
+		&"power_station":
+			# Heavy haunches leave the centre of the twin mains exposed.
+			m.plate(Vector2(-h, -h * 0.47), Vector2(4.67, 7.40), Vector2(7.93, 7.93), -0.45, 2.63, LIMESTONE)
+			m.plate(Vector2(h * 0.47, h), Vector2(7.40, 4.67), Vector2(7.93, 7.93), -0.45, 2.63, LIMESTONE)
+			m.slab(Vector3(0, 7.69, -0.45), Vector3(h * 2.0 + 0.88, 0.58, 2.72), CONCRETE)
+			m.slab(Vector3(0, 8.18, -0.45), Vector3(h * 2.0 + 0.57, 0.42, 2.54), LIMESTONE)
+			m.main_pipe(h, 5.53, 0.61, 1.22, IRON)
+			m.main_pipe(h, 6.83, -0.24, 1.09, OXIDE)
+			for x: float in [-0.58, 0.58]:
+				m.slab(Vector3(h * x, 6.33, 0.58), Vector3(0.24, 2.67, 0.28), IRON)

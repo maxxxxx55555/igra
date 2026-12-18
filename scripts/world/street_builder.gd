@@ -35,6 +35,8 @@ var _curb_mm: MultiMeshInstance3D
 var _damage_mm: MultiMeshInstance3D
 var _collision: StaticBody3D
 var _surfaces: Array[ShaderMaterial] = []
+var kerb_spans: Array[Rect2] = []
+var kerb_top := 0.21
 static var _pavement: ArrayMesh
 
 ## WAVE 6 P4: registers the item that fuels scripts/generator.gd
@@ -67,9 +69,9 @@ enum Finish { ASPHALT, WALK, KERB, GRAIN, PAINT, STRIPES }
 enum Stripes { WORN, ALLEY, PATH, SCHOOL, WARD, FORECOURT, CIVIC, LOADING, WORKS, SERVICE, TURBINE }
 # GRAIN: dry roughness floor, puddle roughness, world-space puddle frequency.
 const FINISHES := {
-	&"suburbs": [Color("#566066"), Color("#303638"), Color("#69665a"), Vector3(0.94, 0.21, 0.044), Vector3(0.074, 0.076, 0.066), Stripes.WORN],
+	&"suburbs": [Color("#515957"), Color("#353931"), Color("#49483d"), Vector3(0.94, 0.21, 0.044), Vector3(0.074, 0.076, 0.066), Stripes.WORN],
 	&"residential": [Color("#4b535e"), Color("#343b40"), Color("#707275"), Vector3(0.90, 0.17, 0.066), Vector3(0.065, 0.071, 0.077), Stripes.ALLEY],
-	&"park": [Color("#766d50"), Color("#353a2c"), Color("#454b36"), Vector3(0.96, 0.29, 0.095), Vector3.ZERO, Stripes.PATH],
+	&"park": [Color("#59513e"), Color("#383e2e"), Color("#414735"), Vector3(0.96, 0.29, 0.095), Vector3.ZERO, Stripes.PATH],
 	&"school": [Color("#525963"), Color("#41413b"), Color("#81775d"), Vector3(0.92, 0.22, 0.061), Vector3(0.14, 0.125, 0.084), Stripes.SCHOOL],
 	&"hospital": [Color("#626970"), Color("#444a4d"), Color("#797e7c"), Vector3(0.87, 0.17, 0.052), Vector3(0.13, 0.14, 0.137), Stripes.WARD],
 	&"gas_station": [Color("#615a50"), Color("#44413c"), Color("#8b7446"), Vector3(0.82, 0.15, 0.097), Vector3(0.19, 0.143, 0.068), Stripes.FORECOURT],
@@ -94,7 +96,12 @@ func _ready() -> void:
 		mm.layers |= ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER | ShadowAndRestorationRig.MOON_RECEIVER_LAYER
 		mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_road_mm,     _make_road_mesh())
-	_init_mm(_sidewalk_mm, _pavement_mesh())
+	var walk: Mesh
+	if district_id == &"park":
+		walk = BoxMesh.new()
+	else:
+		walk = _pavement_mesh()
+	_init_mm(_sidewalk_mm, walk)
 	_sidewalk_mm.material_override = _paving(_finish[Finish.WALK], 0.085)
 	_sidewalk_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_marking_mm,  _make_marking_mesh())
@@ -316,6 +323,15 @@ func road_footprints() -> Array[Rect2]:
 		footprints.append(Rect2(Vector2(first.x, first.z) + along.position, along.size))
 	return footprints
 
+# Only visual tiles part at the sealed yard joints; physics and survey stay whole.
+func _joint_pitch() -> int:
+	match district_id:
+		&"warehouses": return 4
+		&"industrial": return 3
+		&"substation": return 5
+		&"power_station": return 6
+	return 0
+
 func _fill_roads() -> void:
 	# round, а не int: при road_width 6 м и плитке 4 м усечение давало одну
 	# полосу вместо двух, и проезжая часть выходила уже тротуара.
@@ -323,6 +339,7 @@ func _fill_roads() -> void:
 	var total := 0
 	for r in roads:
 		total += int(r.length / tile_size) * lanes
+	var pitch := _joint_pitch()
 	_road_mm.multimesh.instance_count = total
 	var idx := 0
 	for r in roads:
@@ -336,9 +353,18 @@ func _fill_roads() -> void:
 				t.origin = pos + (Vector3(0, 0, off) if r.dir == "h" else Vector3(off, 0, 0))
 				if r.dir == "v":
 					t.basis = t.basis.rotated(Vector3.UP, PI * 0.5)
-				_road_mm.multimesh.set_instance_transform(idx, t)
 				if s == 0:
 					_create_collision(t.origin, r, steps, &"asphalt_dry")
+				if district_id == &"suburbs" and w > 1 and (wi == 0 or wi == w - 1):
+					var across := Vector3.BACK if r.dir == "h" else Vector3.RIGHT
+					t.origin += across * (0.13 if wi == 0 else -0.13)
+					t.basis = t.basis.scaled_local(Vector3(1, 1, 1.0 - 0.26 / tile_size))
+				elif pitch > 0:
+					var left := 0.027 if s > 0 and s % pitch == 0 else 0.0
+					var right := 0.027 if s + 1 < steps and (s + 1) % pitch == 0 else 0.0
+					t.basis = t.basis.scaled_local(Vector3(1.0 - (left + right) / tile_size, 1, 1))
+					t.origin += (Vector3.RIGHT if r.dir == "h" else Vector3.BACK) * ((left - right) * 0.5)
+				_road_mm.multimesh.set_instance_transform(idx, t)
 				idx += 1
 
 func _fill_sidewalks() -> void:
@@ -367,6 +393,9 @@ func _fill_sidewalks() -> void:
 						_create_collision(t.origin, r, steps, &"concrete")
 					if _on_crossing(r, s):
 						continue
+					if district_id == &"suburbs":
+						t.origin -= (Vector3.BACK if r.dir == "h" else Vector3.RIGHT) * float(side) * 0.13
+						t.basis = t.basis.scaled_local(Vector3(1, 1, 1.0 + 0.26 / sidewalk_width))
 					_sidewalk_mm.multimesh.set_instance_transform(idx, t)
 					idx += 1
 	_sidewalk_mm.multimesh.visible_instance_count = idx
@@ -402,8 +431,8 @@ func _fill_markings() -> void:
 						if step % 2 != 0:
 							continue
 						pair = true
-						verge = 0.34
-						size.x = 1.55
+						verge = 0.72
+						size = Vector3(2.35, 1.0, 1.55)
 					_:
 						# A concrete service lane: edge ticks instead of centre paint.
 						var interval := 2 if style in [Stripes.LOADING, Stripes.TURBINE] else 3
@@ -417,6 +446,19 @@ func _fill_markings() -> void:
 				paint.append(Transform3D(frame, origin + axis.z * verge))
 				if pair:
 					paint.append(Transform3D(frame, origin - axis.z * verge))
+	# Stencilled kerb crowns use the existing weathered marking batch.
+	var pitch := _joint_pitch()
+	if pitch > 0 or style == Stripes.FORECOURT:
+		for r: Dictionary in roads:
+			var axis := Basis(Vector3.UP, PI * 0.5) if r.dir == "v" else Basis.IDENTITY
+			for step in range(0, int(r.length / tile_size), maxi(2, pitch - 1)):
+				if _on_crossing(r, step):
+					continue
+				var at := road_step_pos(r, step)
+				at.y = 0.214 - TILE_THICKNESS * 0.5
+				for side: float in [-1.0, 1.0]:
+					var band := axis * Basis.from_scale(Vector3(0.62, 1, 1.05))
+					paint.append(Transform3D(band, at + axis.z * (road_width * 0.5 + 0.17) * side))
 	_marking_mm.multimesh.instance_count = paint.size()
 	for i in paint.size():
 		_marking_mm.multimesh.set_instance_transform(i, paint[i])
@@ -441,20 +483,41 @@ func _on_crossing(road: Dictionary, step: int) -> bool:
 ## dropped kerbs and keep the old visual road grid from looking like one poured slab.
 func _fill_curbs() -> void:
 	var xforms: Array[Transform3D] = []
-	for r in roads:
+	kerb_spans.clear()
+	var style: int = _finish[Finish.STRIPES]
+	kerb_top = 0.125 if style == Stripes.WORN else 0.21
+	var width := 0.22
+	match style:
+		Stripes.PATH:
+			# Gravel and the moss shoulder meet at grade.
+			_curb_mm.multimesh.instance_count = 0
+			return
+		Stripes.FORECOURT: width = 0.38
+		Stripes.LOADING, Stripes.WORKS, Stripes.SERVICE, Stripes.TURBINE: width = 0.34
+	var rise := kerb_top - 0.035
+	for r: Dictionary in roads:
 		var steps := int(r.length / tile_size)
-		for s in range(steps):
-			if _on_crossing(r, s):
+		var axis := Basis(Vector3.UP, PI * 0.5) if r.dir == "v" else Basis.IDENTITY
+		var across := Vector3.BACK if r.dir == "h" else Vector3.RIGHT
+		for step in steps:
+			if _on_crossing(r, step):
 				continue
-			var pos: Vector3 = road_step_pos(r, s)
-			for side in [-1.0, 1.0]:
-				var off: float = (road_width * 0.5 + 0.11) * side
-				var t := Transform3D()
-				t.basis = Basis.from_scale(Vector3(tile_size,0.17,0.22))
-				t.origin = pos + (Vector3(0.0, 0.115, off) if r.dir == "h" else Vector3(off, 0.115, 0.0))
-				if r.dir == "v":
-					t.basis = t.basis.rotated(Vector3.UP, PI * 0.5)
-				xforms.append(t)
+			var pos := road_step_pos(r, step)
+			for side: float in [-1.0, 1.0]:
+				var along := tile_size
+				var inset := 0.0
+				if style == Stripes.WORN:
+					var beat := posmod(step * 13 + (7 if side < 0.0 else 0) + steps, 11)
+					if beat == 4:
+						continue
+					along *= 0.64 + beat * 0.03
+					inset = -0.26 + 0.015 * (beat % 3)
+				var off := road_width * 0.5 + width * 0.5 + inset
+				var base := pos + across * side * off
+				base.y = kerb_top - rise * 0.5
+				var span := Vector2(along, width) if r.dir == "h" else Vector2(width, along)
+				kerb_spans.append(Rect2(Vector2(base.x, base.z) - span * 0.5, span))
+				xforms.append(Transform3D(axis * Basis.from_scale(Vector3(along, rise, width)), base))
 	if DisplayServer.get_name() == "headless":
 		# Dummy rendering drops the transforms of these non-colliding kerbs.
 		_curb_mm.set_meta(&"spots", xforms)
