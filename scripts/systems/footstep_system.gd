@@ -1,7 +1,15 @@
 extends Node
 class_name FootstepSystem
 
-# S9.2 Footstep System
+# Only unmarked ground inherits district character. Tagged street strips win.
+const DISTRICT_GROUND := {
+	"suburbs": "asphalt_wet", "residential": "concrete",
+	"park": "grass", "gas_station": "gravel",
+	"school": "tile", "hospital": "tile", "police": "concrete",
+	"warehouses": "metal", "industrial": "concrete",
+	"substation": "metal", "power_station": "metal",
+}
+
 # Real surface OGGs with a recorded fallback for untagged ground.
 const MATERIALS := {
 	"asphalt_dry": {"volume": -6.0, "pitch_range": [0.94, 1.06], "sample": "step_asphalt_dry"},
@@ -99,7 +107,7 @@ func set_player(player: Node3D) -> void:
 func play_step(state: int, _speed: float, weight_kg: float) -> void:
 	if not is_instance_valid(_player) or not is_instance_valid(_raycast) or _step_stream == null:
 		return
-	# Crouch, idle, or paused states produce no surface step (S2.2)
+	# Crouch uses the quiet walk take. Idle stays silent.
 	if state == STATE_IDLE or not AudioManager.is_unlocked() or AudioManager.is_suspended():
 		return
 	if not GameManager.is_playing() or not is_inside_tree() or get_tree().paused:
@@ -171,14 +179,17 @@ func _play(stream: AudioStream, volume_db: float, pitch_range: Array) -> void:
 	_audio_player.global_position = _player.global_position
 	_audio_player.play()
 
+func _district_ground() -> String:
+	return _wetted(DISTRICT_GROUND.get(DistrictManager.current_district, "default"))
+
 func _detect_material() -> String:
 	if not _raycast.is_colliding():
-		return "default"
+		return _district_ground()
 	var collider := _raycast.get_collider()
 	if collider == null:
-		return "default"
+		return _district_ground()
 	var surface := _surface_tag(collider, _raycast.get_collider_shape())
-	if surface != "":
+	if surface in MATERIALS and surface != "default":
 		return _wetted(surface)
 	var n: String = String(collider.name).to_lower()
 	if "puddle" in n or "water" in n:
@@ -189,7 +200,7 @@ func _detect_material() -> String:
 		return "gravel"
 	if "asphalt" in n or "road" in n or "street" in n:
 		return _wetted("asphalt_dry")
-	if "concrete" in n or "floor" in n or "sidewalk" in n:
+	if "concrete" in n or "sidewalk" in n:
 		return "concrete"
 	if "wood" in n or "plank" in n:
 		return "wood"
@@ -199,7 +210,7 @@ func _detect_material() -> String:
 		return "grass"
 	if "tile" in n:
 		return "tile"
-	return "default"
+	return _district_ground()
 
 ## The surface a ray met: the metadata "surface" of the shape it hit (a street strip is one body of many shapes), then of the body, then the
 ## property surface_material. Empty when nothing is tagged; the names of the body are the last guess.
