@@ -70,7 +70,11 @@ func _run() -> void:
 	await _tree.process_frame
 	await _tree.process_frame
 	var baseline := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	# Skip expensive intermediate world draws during scene transitions.
+	var viewport := _tree.root.get_viewport_rid()
+	RenderingServer.viewport_set_update_mode(viewport, RenderingServer.VIEWPORT_UPDATE_DISABLED)
 	var complete := await _capture()
+	RenderingServer.viewport_set_update_mode(viewport, RenderingServer.VIEWPORT_UPDATE_ALWAYS)
 	GameManager.return_to_menu()
 	Routes.to_menu()
 	await _wait(Routes.MENU)
@@ -79,7 +83,7 @@ func _run() -> void:
 	var elapsed := Time.get_ticks_msec() - _start
 	OS.remove_logger(_spy)
 	print("GALLERY png=%d errors=%d orphan_delta=%d elapsed_ms=%d" % [_count, _spy.seen.size(), delta, elapsed])
-	var success := complete and _count == 17 and _spy.seen.is_empty() and delta == 0 and elapsed < LIMIT_MS
+	var success := complete and _count == 2 * VIEWS.size() + 6 and _spy.seen.is_empty() and delta == 0 and elapsed < LIMIT_MS
 	GameManager.quit_game(0 if success else 1)
 
 func _wait(path: String, id: StringName = &"") -> void:
@@ -130,7 +134,16 @@ func _capture() -> bool:
 		# The held torch is camera-relative. Omit its layer while retaining the world spotlight.
 		camera.set_cull_mask_value(2, false)
 		camera.reset_physics_interpolation()
-		if not player.get("flashlight_enabled") or not await _save("%02d_%s" % [i + 1, id], view):
+		var stem := "%02d_%s" % [i + 1, id]
+		if PowerGrid.get_stage(id) != DistrictData.Stage.DARK:
+			PowerGrid._set_stage_direct(id, DistrictData.Stage.DARK)
+		if not player.get("flashlight_enabled") or not await _save(stem, view):
+			return false
+		PowerGrid._set_stage_direct(id, DistrictData.Stage.STREETS)
+		var lit := await _save(stem + "_lit", view, 2)
+		var stage := PowerGrid.get_stage(id)
+		PowerGrid._set_stage_direct(id, DistrictData.Stage.DARK)
+		if not lit or stage != DistrictData.Stage.STREETS:
 			return false
 	SettingsManager.set_setting("trailer_mode", false)
 	for id in [&"inventory", &"workbench", &"journal", &"achievements"]:
@@ -158,10 +171,14 @@ func _capture() -> bool:
 	ending.call("show_ending", "win")
 	return await _save("sec_ending")
 
-func _save(stem: String, view := Vector4.ZERO) -> bool:
-	for frame in 3:
+func _save(stem: String, view := Vector4.ZERO, frames := 1) -> bool:
+	if frames == 1:
+		# Let the camera or UI settle before the single DARK or secondary draw.
 		await _tree.process_frame
-	await RenderingServer.frame_post_draw
+		await _tree.process_frame
+	for frame in frames:
+		RenderingServer.viewport_set_update_mode(_tree.root.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
+		await RenderingServer.frame_post_draw
 	if not is_inside_tree():
 		return false
 	if view != Vector4.ZERO:

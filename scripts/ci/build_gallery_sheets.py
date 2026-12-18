@@ -1,4 +1,4 @@
-"""Build two labeled contact sheets from a full_gallery_capture directory."""
+# Build labeled contact sheets from a full_gallery_capture directory.
 import argparse
 from pathlib import Path
 
@@ -11,7 +11,7 @@ DISTRICTS = (
 SCREENS = ("inventory", "workbench", "codex", "achievements", "death", "ending")
 
 
-def build(folder: Path, names: list[str], columns: int, target: str) -> None:
+def build(folder: Path, names: list[str], columns: int, target: str, *, lit: bool = False) -> None:
     width, height, label = 480, 270, 36
     rows = (len(names) + columns - 1) // columns
     sheet = Image.new("RGB", (columns * width, rows * (height + label)), "#17191e")
@@ -29,15 +29,27 @@ def build(folder: Path, names: list[str], columns: int, target: str) -> None:
         with Image.open(folder / name) as frame:
             if frame.size != (1280, 720) or not frame.convert("RGB").getbbox():
                 raise ValueError(f"Invalid gallery frame: {name}")
-            sheet.paste(frame.resize((width, height), Image.Resampling.LANCZOS), (x, y))
+            thumb = frame.resize((width, height), Image.Resampling.LANCZOS)
+            if lit:
+                # Use the same shadow lift for every district, preserving black and white.
+                thumb = thumb.convert("RGB").point(lambda value: round((255 * value) ** 0.5))
+            sheet.paste(thumb, (x, y))
         draw.text((x + 12, y + height + 8), name, font=font, fill="#f6efe0")
+    if lit:
+        # Use the spare twelfth cell to distinguish inspection thumbnails from raw captures.
+        origin = ((columns - 1) * width + 24, (rows - 1) * (height + label) + 100)
+        draw.multiline_text(origin, "STREETS  /  Stage 2\nThumbnail gamma 2.0\nOriginal PNGs retain in-game lighting.",
+                            font=font, fill="#f6efe0", spacing=10)
     sheet.save(folder / target)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description="Build gallery contact sheets")
     parser.add_argument("directory", type=Path)
     root = parser.parse_args().directory
-    build(root, [f"{i:02d}_{d}.png" for i, d in enumerate(DISTRICTS, 1)],
-          4, "sheet_11_districts.png")
+    stems = [f"{i:02d}_{d}" for i, d in enumerate(DISTRICTS, 1)]
+    build(root, [f"{stem}.png" for stem in stems], 4, "sheet_11_districts.png")
     build(root, [f"sec_{s}.png" for s in SCREENS], 3, "sheet_secondary_screens.png")
+    lit = [f"{stem}_lit.png" for stem in stems]
+    if any((root / name).exists() for name in lit):
+        build(root, lit, 4, "sheet_11_districts_lit.png", lit=True)

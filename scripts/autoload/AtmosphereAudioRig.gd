@@ -14,6 +14,26 @@ var _dread_voice: AudioStreamPlayer3D
 var _dread_ready_ms := 0
 var _last_dread := -1
 
+# Short spatial accents over the continuous district bed. Start and length in seconds.
+const DISTRICT_ACCENTS := {
+	"suburbs": [["suburbs_porch_creak", Vector2(17.21, 1.80)]],
+	"residential": [["residential_window_rattle", Vector2(8.93, 0.84)]],
+	"park": [["park_bare_trees_wind", Vector2(10.5, 2.4)], ["park_branch_snap", Vector2(18.90, 0.72)]],
+	"school": [["school_locker_slam", Vector2(5.89, 0.94)]],
+	"hospital": [["hospital_gurney_wheels", Vector2(14.93, 1.1)], ["hospital_monitor_beep", Vector2(6.9, 0.9)],
+		["hospital_elevator_distant", Vector2(27.0, 1.9)]],
+	"gas_station": [["gas_station_gravel_crunch", Vector2(13.99, 0.54)]],
+	"police": [["police_radio_static", Vector2(19.90, 0.78)], ["police_boots_concrete", Vector2(18.8, 1.4)]],
+	"warehouses": [["warehouses_chain_rattle", Vector2(23.90, 0.95)], ["warehouses_metal_creak", Vector2(3.1, 1.4)]],
+	"industrial": [["industrial_pipe_hiss", Vector2(20.3, 1.7)]],
+	"substation": [["industrial_vent_rattle", Vector2(18.15, 1.0)]],
+	"power_station": [["power_station_cooling_fan", Vector2(16.53, 1.1)], ["power_station_hv_whine", Vector2(9.4, 2.2)]],
+}
+var _accent_district := ""
+var _accent_delay := 0.0
+var _accent_index := 0
+var _accent_voice: AudioStreamPlayer3D
+
 const RATE: int = 11025
 const CUES: Array[StringName] = [&"asphalt", &"metal", &"gravel", &"spark", &"surge"]
 ## Wave 3: the wet night boot steps of the owner's reference.
@@ -56,6 +76,9 @@ func _ready() -> void:
 			if stream != null:
 				_steps.append(stream)
 	_rng.randomize()
+	_accent_voice = _new_emitter()
+	_accent_voice.bus = &"Environment"
+	_accent_voice.unit_size = 6.0
 	_dread_voice = _new_emitter()
 	_dread_voice.bus = &"Ambient"
 	for i: int in range(effect_voices):
@@ -67,6 +90,37 @@ func _ready() -> void:
 	AudioManager.suspension_changed.connect(_on_suspension_changed)
 	EventBus.game_state_changed.connect(_on_state_changed)
 
+func _process(delta: float) -> void:
+	if not GameManager.is_playing() or get_tree().paused or not AudioManager.is_unlocked() or AudioManager.is_suspended():
+		return
+	var district := DistrictManager.current_district
+	if district != _accent_district:
+		_accent_voice.stop()
+		_accent_voice.stream = null
+		_accent_district = district
+		_accent_index = 0
+		_accent_delay = _rng.randf_range(2.5, 4.5)
+	_accent_delay -= delta
+	if _accent_delay > 0.0 or not DISTRICT_ACCENTS.has(district):
+		return
+	_accent_delay = 2.0
+	if _dread_voice.playing or _accent_voice.playing or not AudioManager.has_voice_room(2):
+		return
+	var player := get_tree().get_first_node_in_group(&"player") as Node3D
+	if player == null:
+		return
+	var cues: Array = DISTRICT_ACCENTS[district]
+	var cue: Array = cues[_accent_index]
+	_accent_index = (_accent_index + 1) % cues.size()
+	_accent_delay = _rng.randf_range(19.0, 32.0) if cues.size() == 1 else _rng.randf_range(12.0, 22.0)
+	_accent_voice.stream = load(AudioManager.DETAIL_DIR + String(cue[0]) + ".ogg")
+	var offset := Vector3.FORWARD.rotated(Vector3.UP, _rng.randf_range(0.0, TAU))
+	_accent_voice.global_position = player.global_position + offset * _rng.randf_range(6.0, 10.0) + Vector3.UP
+	_accent_voice.volume_db = _rng.randf_range(-18.0, -15.0)
+	_accent_voice.max_db = _accent_voice.volume_db
+	_accent_voice.pitch_scale = _rng.randf_range(0.96, 1.04)
+	AudioManager.play_foley_slice(_accent_voice, cue[1])
+
 func _on_state_changed(state: int) -> void:
 	if state == GameManager.GameState.MENU:
 		_dread_ready_ms = 0
@@ -77,6 +131,9 @@ func _on_suspension_changed(suspended: bool) -> void:
 		_drain()
 
 func _drain() -> void:
+	_accent_district = ""
+	_accent_voice.stop()
+	_accent_voice.stream = null
 	_dread_voice.stop()
 	_dread_voice.stream = null
 	for emitter in _effects:
