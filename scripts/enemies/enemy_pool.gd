@@ -52,17 +52,13 @@ const DEFAULT_SPAWN_OFFSETS: Array[Vector3] = [
 	Vector3(20.0, 0.0, -18.0),
 ]
 
-# First-minute street beats, not targets on the player. Each row is a
-# pair of walkable (x, z) intersections. Keep the whole leg outside the
-# spawn buffer; Park's eastern avenue is obstructed, so use the cross street.
-const LANE_ROAD_TOP := 0.06 # StreetBuilder: 0.10 m slab centred at Y = 0.01.
-# Residential's northern crawler starts within earshot of the relay
-# rather than at the far corner, still 18.5 m from spawn at closest.
-const OPENING_LANES := {
-	&"suburbs": [Vector4(-26.5, 8, -26.5, -4), Vector4(24, 8, 24, -20), Vector4(16, -26.5, -22, -26.5)],
-	&"residential": [Vector4(-26.5, 5, -26.5, 21), Vector4(24, 18, 24, -19), Vector4(-16, -26.5, 15, -26.5)],
-	&"park": [Vector4(-26.5, 10, -26.5, -4), Vector4(13, -8, 20, -8), Vector4(20, -26.5, -24, -26.5)],
-}
+const LANE_ROAD_TOP := 0.06
+# Fractions along the road, measured from its centre in half-lengths.
+# Alternate outer routes and inner cross streets before doubling back.
+const PATROL_LEGS := [
+	Vector2(0.08, -0.33), Vector2(-0.55, 0.64), Vector2(0.48, -0.65),
+	Vector2(0.58, -0.5), Vector2(0.8, 0.23), Vector2(-0.85, -0.3),
+]
 
 @export var max_active: int = 8
 @export var enemy_scene: PackedScene = DEFAULT_ENEMY_SCENE
@@ -81,22 +77,15 @@ func spawn_for_district(parent: Node3D) -> Array[Node3D]:
 	if not player_start.is_finite():
 		var marker := parent.get_node_or_null("PlayerSpawn") as Node3D
 		player_start = marker.global_position if marker else parent.global_position + Vector3(-8.0, 0.0, -8.0)
-		# Continue, custom marker layouts and restored streets keep their
-		# original placement. Always pass the new starts through the same filter.
-		if marker == null and not parent.has_node("EnemySpawnPoints") and PowerGrid.get_stage(district_id) == DistrictData.Stage.DARK:
-			var starts: Array[Vector3] = []
-			for lane: Vector4 in OPENING_LANES.get(district_id, []):
-				var start := parent.global_position + Vector3(lane.x, 1.0, lane.y)
-				starts.append(start)
-				turns[start] = parent.global_position + Vector3(lane.z, 1.0, lane.w)
-			raw_points = starts + raw_points
+	var half := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(district_id))
+	var roads := DistrictLoot.street_strips(parent)
+	if not roads.is_empty():
+		var lanes := _patrol_starts(parent, roads, half, player_start, turns)
+		if parent.has_node("EnemySpawnPoints"):
+			raw_points.append_array(lanes)
+		else:
+			raw_points = lanes
 	var points := Wave2DistrictFlow.filter_safe_mob_spawns(raw_points, player_start, wanted)
-	if points.size() < wanted:
-		# Outer street intersections, never a fallback to rejected markers.
-		for x: float in [-24.0, 24.0]:
-			for z: float in [-24.0, 24.0]:
-				raw_points.append(parent.global_position + Vector3(x, 1.0, z))
-		points = Wave2DistrictFlow.filter_safe_mob_spawns(raw_points, player_start, wanted)
 	var spawned: Array[Node3D] = []
 	for i in points.size():
 		var scene: PackedScene = roster[i % roster.size()] if not roster.is_empty() else enemy_scene
@@ -109,6 +98,54 @@ func spawn_for_district(parent: Node3D) -> Array[Node3D]:
 				enemy.begin_patrol_lane(turns[points[i]])
 			spawned.append(enemy)
 	return spawned
+
+# The builder emits horizontal roads then vertical roads, in coordinate
+# order. Try west, south (exit), north and east before the interior roads.
+func _patrol_starts(parent: Node3D, roads: Array[Rect2], half: Vector2, player: Vector3, turns: Dictionary) -> Array[Vector3]:
+	var starts: Array[Vector3] = []
+	var local := player - parent.global_position
+	var arrival := Vector2(local.x, local.z)
+	var west := 0
+	while west < roads.size() and roads[west].size.x > roads[west].size.y:
+		west += 1
+	var order := [west, west - 1, 0, roads.size() - 1]
+	for i in roads.size():
+		if i not in order:
+			order.append(i)
+	for sweep in PATROL_LEGS.size():
+		for slot in order.size():
+			var i: int = order[slot]
+			var leg: Vector2 = PATROL_LEGS[(slot + sweep) % PATROL_LEGS.size()]
+			if i < 0 or i >= roads.size():
+				continue
+			var road := roads[i]
+			var axis := Vector2.RIGHT if road.size.x > road.size.y else Vector2.DOWN
+			var span := minf(road.size.dot(axis) * 0.5 - 2.0, half.dot(axis) * 0.85)
+			var center := road.get_center()
+			# Stay outside the spawn circle even on the smallest west road.
+			if i == west:
+				center.x -= 1.25
+			var start := center + axis * span * leg.x
+			var end := center + axis * span * leg.y
+			var closest := Geometry2D.get_closest_point_to_segment(arrival, start, end)
+			if closest.distance_to(arrival) < Wave2DistrictFlow.MIN_MOB_SPAWN_DIST_M:
+				continue
+			var at := parent.global_position + Vector3(start.x, 1.0, start.y)
+			if _near_start(at, starts):
+				continue
+			starts.append(at)
+			turns[at] = parent.global_position + Vector3(end.x, 1.0, end.y)
+			if starts.size() >= max_active:
+				return starts
+	return starts
+
+
+func _near_start(at: Vector3, starts: Array[Vector3]) -> bool:
+	for other in starts:
+		if at.distance_squared_to(other) < 36.0:
+			return true
+	return false
+
 
 ## Процедурный район зовётся "District_<id>" (DistrictSceneFactory), готовые
 ## сцены — "district_<id>" в нижнем регистре, плюс запасной вариант по имени
