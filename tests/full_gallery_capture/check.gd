@@ -9,17 +9,17 @@ const SIZE := Vector2i(1280, 720)
 const LIMIT_MS := 45000
 # Street x/z, yaw and upward pitch in degrees. Landmarks rise north of the grid.
 const VIEWS := {
-	&"suburbs": Vector4(-6.65, -15, 0, 5),
-	&"residential": Vector4(6.55, -5.75, 7, 8),
-	&"park": Vector4(-15.45, -17.55, -20, 8),
-	&"school": Vector4(9.6, -8.81, 11, 7),
-	&"hospital": Vector4(-12.32, -18.36, -18, 9),
-	&"gas_station": Vector4(-20.32, -15.4, -17, 7),
-	&"police": Vector4(0.35, -19.72, -3, 7),
-	&"warehouses": Vector4(17.51, -12.95, 21, 5),
-	&"industrial": Vector4(-7.17, -20.4, -7, 8),
-	&"substation": Vector4(-19.15, -29.48, -15, 8),
-	&"power_station": Vector4(31.35, -25.83, 22, 9),
+	&"suburbs": Vector4(-6.25, -13.8, 1, 4),
+	&"residential": Vector4(6.9, -4.1, 6, 7),
+	&"park": Vector4(-15.6, -17.4, -20, 6),
+	&"school": Vector4(9.6, -7.5, 9, 6),
+	&"hospital": Vector4(-12.32, -17.2, -16, 7),
+	&"gas_station": Vector4(-20.32, -13.6, -15, 6),
+	&"police": Vector4(0.35, -18.5, -3, 6),
+	&"warehouses": Vector4(17.51, -11.8, 19, 5),
+	&"industrial": Vector4(-7.17, -19.1, -6, 7),
+	&"substation": Vector4(-19.15, -29.5, -15, 7),
+	&"power_station": Vector4(31.35, -24.5, 21, 8),
 }
 var _spy := Checks.Spy.new()
 var _out := OS.get_environment("TLS_GALLERY_OUT_DIR").strip_edges().replace("\\", "/")
@@ -97,6 +97,47 @@ func _wait(path: String, id: StringName = &"") -> void:
 				return
 		await _tree.process_frame
 
+# Keep the authored landmark bearing. If a new block cuts across it, try
+# nearby camera positions before drawing either half of the DARK/LIT pair.
+func _street_view(id: StringName, player: Node3D) -> Vector4:
+	var view: Vector4 = VIEWS[id]
+	var half := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(id))
+	var space := player.get_world_3d().direct_space_state
+	var forward := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(view.z))
+	var right := forward.cross(Vector3.UP)
+	var origin := Vector3(view.x, 1.7, view.y)
+	var ray := PhysicsRayQueryParameters3D.create(origin, origin + forward, 1)
+	ray.exclude = [(player as CharacterBody3D).get_rid()]
+	ray.hit_from_inside = true
+	# Batched poles have no individual physics shapes.
+	var poles := _tree.current_scene.find_child("StreetlightPolesBatched", true, false) as Node3D
+	var spots: Array = poles.get_meta("spots", []) if poles else []
+	var best := -1.0
+	for shift: float in [0.0, -1.5, 1.5, -3.0, 3.0, -5.0, 5.0]:
+		var eye := origin + right * shift
+		if absf(eye.x) >= half.x or absf(eye.z) >= half.y:
+			continue
+		ray.from = eye
+		var depth := 16.0
+		for side: float in [0.0, -0.22, 0.22]:
+			ray.to = eye + (forward + right * side) * 16.0
+			var hit := space.intersect_ray(ray)
+			if not hit.is_empty():
+				depth = minf(depth, eye.distance_to(hit.position))
+		for spot: Vector3 in spots:
+			var delta := poles.to_global(spot) - eye
+			var along := delta.dot(forward)
+			if along > 0.0 and along < 9.0 and absf(delta.dot(right)) < maxf(0.9, along * 0.24):
+				depth = minf(depth, along)
+		if depth > best:
+			best = depth
+			view.x = eye.x
+			view.y = eye.z
+		if best >= 12.0:
+			break
+	return view
+
+
 func _capture() -> bool:
 	if not Shot.apply_locale("en"):
 		return false
@@ -120,7 +161,7 @@ func _capture() -> bool:
 			return false
 		if i == 0:
 			SettingsManager.set_setting("trailer_mode", true)
-		var view: Vector4 = VIEWS[id]
+		var view := _street_view(id, player)
 		# Use the normal spawn height so the capsule clears the road.
 		player.global_position = Vector3(view.x, 1.2, view.y)
 		player.call("mark_spawn_as_grounded", player.global_position)

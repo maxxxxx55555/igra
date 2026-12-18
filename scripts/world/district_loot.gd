@@ -137,8 +137,6 @@ const LORE_DOCS: Dictionary = {
 	&"power_station": ["power_station_note_01", "power_station_note_02", "power_station_note_03", "power_station_note_04", "power_station_note_05", "power_station_note_06", "power_station_note_07", "power_station_note_08"],
 }
 
-const RADIUS_MIN: float = 6.0
-const RADIUS_MAX: float = 22.0
 ## C4: where a pickup and a secret lie: on the street (the top of the street tiles).
 const PICKUP_Y: float = 0.05
 ## At most this many items, guns and boxes of rounds lie in one district (documents are not counted: they are notes on poles).
@@ -152,39 +150,39 @@ const MOUNT_OFFSET_M: float = 0.14
 ## The pickups and notes of the district being laid out, for MIN_SPACING_M.
 static var _placed: Array[Vector3] = []
 
-## street_builder.gd lays a 3x3 grid of 16 m blocks centred on the district; floor exists only on its
-## streets, each a band from axis - 3.75 to axis + 5 (road and sidewalk tiles). Loot scattered into the
-## blocks between them hung over the void and could not be walked to, required repair parts included
-## (11 districts, 2-4 pickups each: the root cause of the bot's pickup-orbit stall X21).
-const STREET_AXES: Array[float] = [-24.0, -8.0, 8.0, 24.0]
-const STREET_BAND_LO: float = -3.25
-const STREET_BAND_HI: float = 4.5
-const STREET_BAND_MID: float = 0.625
+# Population runs before the deferred mesh build. Use the same clipped road
+# strips as the room builder, including the short streets at pedestrian plazas.
+static func street_strips(root: Node3D) -> Array[Rect2]:
+	for child in root.get_children():
+		if child is StreetBuilder:
+			if child.roads.is_empty():
+				child._layout()
+			return child.road_footprints()
+	return []
 
-static func _on_street(v: float) -> bool:
-	for axis in STREET_AXES:
-		if v >= axis + STREET_BAND_LO and v <= axis + STREET_BAND_HI:
-			return true
-	return false
 
-static func _nearest_axis(v: float) -> float:
-	var best: float = STREET_AXES[0]
-	for axis in STREET_AXES:
-		if absf(v - axis) < absf(v - best):
-			best = axis
+static func on_road(strips: Array[Rect2], target: Vector2, inset := 1.0) -> Vector2:
+	var best := target
+	var distance := INF
+	for strip in strips:
+		var lane := strip.grow(-inset)
+		var point := target.clamp(lane.position, lane.end)
+		var cost := point.distance_squared_to(target)
+		if cost < distance:
+			best = point
+			distance = cost
 	return best
 
-## A point over a street stays; one over the void between streets moves onto the nearest street.
-static func _snap_to_street(local: Vector3) -> Vector3:
-	if _on_street(local.x) or _on_street(local.z):
-		return local
-	var to_x: float = _nearest_axis(local.x) + STREET_BAND_MID
-	var to_z: float = _nearest_axis(local.z) + STREET_BAND_MID
-	if absf(local.x - to_x) <= absf(local.z - to_z):
-		local.x = to_x
-	else:
-		local.z = to_z
-	return local
+
+# Like _placed, these are reset for each synchronous population pass.
+static var _strips: Array[Rect2]
+static var _half: Vector2
+
+
+static func _site(root: Node3D, target: Vector2) -> Vector3:
+	var point := on_road(_strips, target)
+	return root.global_position + Vector3(point.x, PICKUP_Y, point.y)
+
 
 ## Раскладывает лут внутри уже собранного района.
 static func populate(district_root: Node3D, district_id: StringName) -> int:
@@ -194,6 +192,8 @@ static func populate(district_root: Node3D, district_id: StringName) -> int:
 	rng.seed = hash(String(district_id))
 
 	_placed.clear()
+	_half = DistrictArchitect11.half_size(DistrictArchitect11.blueprint(district_id))
+	_strips = street_strips(district_root)
 	var themed: Array = BY_DISTRICT.get(district_id, [])
 	# C4, in the order of what matters: the repair parts (they open the next district), the blueprint, the key, the common items, the rest of the district's own,
 	# cut to the room MAX_PICKUPS leaves after the guns, boxes of rounds and workbench parts of _spawn_extras.
@@ -281,7 +281,6 @@ static func _spawn_spare_parts(root: Node3D, district_id: StringName) -> int:
 const HIDING_TYPES: Array[String] = ["locker", "dumpster", "car", "crate", "bush", "dark_corner"]
 const HIDING_PER_DISTRICT: int = 3
 const HIDING_SIDEWALK: float = 3.7
-const HIDING_ALONG: float = 20.0
 
 static func _spawn_hiding_spots(root: Node3D, district_id: StringName) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -289,6 +288,13 @@ static func _spawn_hiding_spots(root: Node3D, district_id: StringName) -> void:
 	var first: int = maxi(DistrictSceneFactory.DISTRICTS.find(district_id), 0) * HIDING_PER_DISTRICT
 	for i in HIDING_PER_DISTRICT:
 		var pose := _sidewalk_pose(rng)
+		# These three shelters also anchor the opening story scenes.
+		# Leave room for their 2.6 m offsets inside the story ring.
+		for attempt in SCATTER_TRIES * 2:
+			if maxf(absf(pose[0].x), absf(pose[0].z)) < 21.3 and _spaced(root.global_position + pose[0]):
+				break
+			pose = _sidewalk_pose(rng)
+		_placed.append(root.global_position + pose[0])
 		var spot := HidingSpot.new()
 		spot.spot_type = HIDING_TYPES[(first + i) % HIDING_TYPES.size()]
 		spot.exit_dir = pose[1]
@@ -298,11 +304,16 @@ static func _spawn_hiding_spots(root: Node3D, district_id: StringName) -> void:
 
 ## A spot on the outer edge of a sidewalk: x = the position, y = the direction toward the road.
 static func _sidewalk_pose(rng: RandomNumberGenerator) -> Array[Vector3]:
-	var axis: float = STREET_AXES[rng.randi() % STREET_AXES.size()]
-	var along: float = rng.randf_range(-HIDING_ALONG, HIDING_ALONG)
+	if _strips.is_empty():
+		return [Vector3.ZERO, Vector3.FORWARD]
+	var road := _strips[rng.randi() % _strips.size()]
+	var horizontal := road.size.x > road.size.y
+	var along := (Vector2.RIGHT if horizontal else Vector2.DOWN) * rng.randf_range(-0.4, 0.4)
+	var side := Vector2.DOWN if horizontal else Vector2.RIGHT
 	if rng.randf() < 0.5:
-		return [Vector3(along, 0.0, axis + HIDING_SIDEWALK), Vector3(0.0, 0.0, -1.0)]
-	return [Vector3(axis + HIDING_SIDEWALK, 0.0, along), Vector3(-1.0, 0.0, 0.0)]
+		side = -side
+	var point := road.get_center() + along * road.size + side * HIDING_SIDEWALK
+	return [Vector3(point.x, 0, point.y), Vector3(-side.x, 0, -side.y)]
 
 ## Секреты района из content/secrets.json.
 ##
@@ -325,15 +336,15 @@ static func _spawn_secrets(root: Node3D, district_id: StringName) -> int:
 		# а достижение «seeker» за 10 секретов закрывалось бы одним и тем же.
 		# Флаг _taken живёт на освобождённой ноде, так что помнить обязан
 		# ProgressTracker.
+		# Reserve claimed sites too so remaining caches stay put on reload.
+		var srng := RandomNumberGenerator.new()
+		srng.seed = hash(String(row.get("id", "")))
+		var cache := _scatter(root, srng, Vector2.INF, 0.8)
 		if pt != null and pt.is_secret_found(String(row.get("id", ""))):
 			continue
 		var node := SECRET_SCENE.instantiate() as Node3D
 		if node == null:
 			continue
-		var srng := RandomNumberGenerator.new()
-		srng.seed = hash(String(row.get("id", "")))
-		var ang := srng.randf_range(0.0, TAU)
-		var rad := srng.randf_range(RADIUS_MAX * 0.6, RADIUS_MAX)
 		# Same ordering bug class as BREAK_REPORT B2 (documents): add_child()
 		# runs _ready() immediately, and _ready()'s own _refresh_gate() reads
 		# home_district/min_stage to decide initial visibility - set after
@@ -351,7 +362,7 @@ static func _spawn_secrets(root: Node3D, district_id: StringName) -> int:
 		var keys: Dictionary = row.get("i18n_keys", {})
 		node.set("title_key", String(keys.get("title", "")))
 		root.add_child(node)
-		node.global_position = root.global_position + _snap_to_street(Vector3(cos(ang) * rad, PICKUP_Y, sin(ang) * rad))
+		node.global_position = cache
 		placed += 1
 	return placed
 
@@ -376,21 +387,30 @@ static func _load_secrets() -> void:
 ## A point on the street for a pickup, at least MIN_SPACING_M from every one laid out before it (the same seeded draws, so a layout does not move between visits).
 static func _supply_site(id: StringName, slot: int) -> Vector2:
 	var sites: Array = FORK_SUPPLIES.get(id, [])
-	return sites[slot] if slot >= 0 and slot < sites.size() else Vector2.INF
+	if slot < 0 or slot >= sites.size():
+		return Vector2.INF
+	var site: Vector2 = sites[slot]
+	# Leave the first battery on the approach. Push other supplies out
+	# along their authored bearing, with independent X and Z extents.
+	if slot == 0:
+		return site
+	return site / maxf(absf(site.x), absf(site.y)) * _half * 0.77
 
 
-static func _scatter(root: Node3D, rng: RandomNumberGenerator, fork := Vector2.INF) -> Vector3:
+static func _scatter(root: Node3D, rng: RandomNumberGenerator, fork := Vector2.INF, inner := 0.3) -> Vector3:
 	var pos := Vector3.ZERO
 	for attempt in SCATTER_TRIES:
-		var ang := rng.randf_range(0.0, TAU)
-		var rad := rng.randf_range(RADIUS_MIN, RADIUS_MAX)
-		pos = root.global_position + _snap_to_street(Vector3(cos(ang) * rad, PICKUP_Y, sin(ang) * rad))
+		# Rotate successive sites through different sectors, alternating
+		# inner links and perimeter trips. Re-roll only for spacing.
+		var angle := (_placed.size() + attempt) * 2.4 + rng.randf_range(-0.55, 0.55)
+		var direction := Vector2.from_angle(angle)
+		var radius := rng.randf_range(maxf(inner, 0.75) if _placed.size() % 2 else inner, 0.95)
+		var bearing := direction / maxf(absf(direction.x), absf(direction.y))
+		pos = _site(root, bearing * _half * radius)
 		if _spaced(pos):
 			break
-	# Still draw the seeded fallback for every slot, spent or not. A luck
-	# roll or a different set of known blueprints can occupy a fork.
 	if fork.is_finite():
-		var cache := root.global_position + Vector3(fork.x, PICKUP_Y, fork.y)
+		var cache := _site(root, fork)
 		if _spaced(cache):
 			pos = cache
 	_placed.append(pos)
@@ -416,13 +436,14 @@ static func _spawn_mounted_doc(root: Node3D, doc_id: String, rng: RandomNumberGe
 		return _spawn_document(root, doc_id, _scatter(root, rng))
 	var pole := Vector3.ZERO
 	for attempt in SCATTER_TRIES:
-		var spot: Vector3 = spots[rng.randi() % spots.size()]
-		pole = poles.global_transform * spot
+		var spot: Variant = spots[rng.randi() % spots.size()]
+		pole = poles.global_transform * (spot.origin if spot is Transform3D else spot)
 		if _spaced(pole):
 			break
 	var local: Vector3 = pole - root.global_position
-	var to_axis := Vector2(_nearest_axis(local.x) + STREET_BAND_MID - local.x, _nearest_axis(local.z) + STREET_BAND_MID - local.z)
-	var face := Vector3(signf(to_axis.x), 0.0, 0.0) if absf(to_axis.x) < absf(to_axis.y) else Vector3(0.0, 0.0, signf(to_axis.y))
+	var point := Vector2(local.x, local.z)
+	var to_axis := on_road(_strips, point, 2.9) - point
+	var face := Vector3(to_axis.x, 0, to_axis.y).normalized()
 	var at: Vector3 = Vector3(pole.x, root.global_position.y + MOUNT_Y, pole.z) + face * MOUNT_OFFSET_M
 	_placed.append(at)
 	var node := DOC_SCENE.instantiate() as Node3D

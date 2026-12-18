@@ -109,6 +109,9 @@ var _cabinet_metal: StandardMaterial3D
 var _first_coil: MeshInstance3D
 var _gate_player: CharacterBody3D
 var _gate_zone: Area3D
+var _half: Vector2
+var _roads: Array[Rect2]
+var _anchors: Array[Vector2] = []
 var _map: CanvasLayer = null
 var _poll: float = 0.0
 var _lamp_poll := 0.07
@@ -245,6 +248,9 @@ func _build_content(expected_id: int) -> void:
 	_content.name = "Wave2Content"
 	_root.add_child(_content)
 	var rooms: Array = _root.get_meta(&"district_rooms", [])
+	_half = DistrictArchitect11.half_size(DistrictArchitect11.blueprint(_district_id))
+	_roads = DistrictLoot.street_strips(_root)
+	_anchors.clear()
 	var street_slot := 0
 	for i in RELAY_OFFSETS.size():
 		if i >= 2 and i - 2 < rooms.size():
@@ -304,11 +310,36 @@ func _holder(kind: StringName, title: String, at: Vector3, part_id := "") -> Nod
 func _street_anchor(index: int, slot: int) -> Vector3:
 	var route: Array = STREET_FORKS.get(_district_id, [])
 	var at := RELAY_OFFSETS[index]
+	var point := Vector2(at.x, at.z)
 	if slot < route.size():
-		var point: Vector2 = route[slot]
-		at.x = point.x
-		at.z = point.y
-	return at
+		point = route[slot]
+	if index >= 2:
+		point = _outer_site(point, 0.86)
+	point = _reserve_anchor(point)
+	return Vector3(point.x, at.y, point.y)
+
+
+func _outer_site(point: Vector2, fraction: float) -> Vector2:
+	return point / maxf(absf(point.x), absf(point.y)) * _half * fraction
+
+
+# Room construction excludes asphalt. Keep a full approach on that surface
+# and slide along the road if two authored bearings converge at a crossing.
+func _reserve_anchor(target: Vector2) -> Vector2:
+	var point := DistrictLoot.on_road(_roads, target, 1.3)
+	for i in 17:
+		var offset := Vector2.from_angle(i * PI / 4.0) * ceilf(i / 8.0) * 4.0
+		var candidate := DistrictLoot.on_road(_roads, point + offset, 1.3)
+		var clear := true
+		for other in _anchors:
+			if candidate.distance_squared_to(other) < 12.25:
+				clear = false
+				break
+		if clear:
+			point = candidate
+			break
+	_anchors.append(point)
+	return point
 
 
 func _tabletop(room: Dictionary) -> Vector3:
@@ -372,7 +403,9 @@ func _make_lane_cache() -> void:
 	var props := _root.get_node_or_null("Props") as CityStreetProps
 	if props == null or props.ground == null:
 		return
-	var center := Vector3(-20, 0, 2) if _district_id == &"hospital" else Vector3(-16, 0, -1)
+	var bearing := Vector2(-1, 0.35) if _district_id == &"hospital" else Vector2(-1, -0.25)
+	var point := _reserve_anchor(_outer_site(bearing, 0.78))
+	var center := Vector3(point.x, 0, point.y)
 	var items: Array = LANE_SALVAGE[_district_id]
 	# Each half is saved only on successful pickup, including a partial haul.
 	for i in items.size():
@@ -422,7 +455,8 @@ func _dark_metal() -> StandardMaterial3D:
 
 func _make_fusebox() -> void:
 	var site: Vector3 = FUSE_SITES.get(_district_id, Vector3(FUSEBOX_POS.x, 0.0, FUSEBOX_POS.z))
-	var holder := _holder(&"fusebox", "DistrictFusebox", Vector3(site.x, FUSEBOX_POS.y, site.z))
+	var point := _reserve_anchor(_outer_site(Vector2(site.x, site.z), 0.72))
+	var holder := _holder(&"fusebox", "DistrictFusebox", Vector3(point.x, FUSEBOX_POS.y, point.y))
 	holder.rotation.y = site.y
 	DETAIL.place(holder, &"cabinet", "Cabinet", Vector3.ZERO).material_override = _dark_metal()
 	_indicator = MeshInstance3D.new()
@@ -433,7 +467,8 @@ func _make_fusebox() -> void:
 	holder.add_child(_indicator)
 
 func _make_gate() -> void:
-	var holder := _holder(&"gate", "Wave2ExitGate", GATE_POS)
+	var point := DistrictLoot.on_road(_roads, Vector2(0, _half.y * 0.9), 2.9)
+	var holder := _holder(&"gate", "Wave2ExitGate", Vector3(point.x, GATE_POS.y, point.y))
 	var pillar_x: float = GATE_CLEAR_WIDTH_M * 0.5 + 0.55
 	for side in [-1.0, 1.0]:
 		var px: float = side * pillar_x
@@ -674,7 +709,7 @@ func _apply_lamp_route() -> void:
 	else:
 		# Older checkpoints have no orientation. Use a fixed approach
 		# landmark rather than lighting a new route at every load.
-		var anchor: Vector2 = STREET_FORKS[_district_id][1]
+		var anchor: Vector2 = _anchors[1] if _anchors.size() > 1 else STREET_FORKS[_district_id][1]
 		focus = _root.to_global(Vector3(anchor.x, 0.0, anchor.y))
 	var lane := PackedVector2Array()
 	var shade := Rect2()
@@ -788,7 +823,7 @@ func _on_streetlights(_id: StringName) -> void:
 		_map.call("register_lit_streetlight", spot.global_position, maxf(0.0,radius))
 
 func _configure_map() -> void:
-	if _map == null or not is_instance_valid(_root):
+	if _map == null or not is_instance_valid(_root) or not is_instance_valid(_gate_zone):
 		return
 	var rects: Array[Rect2] = []
 	var skyline: Node = _root.find_child("Skyline", true, false)
@@ -807,8 +842,9 @@ func _configure_map() -> void:
 		var bounds: AABB = room.aabb
 		rects.append(Rect2(Vector2(bounds.position.x, bounds.position.z),
 			Vector2(bounds.size.x, bounds.size.z)))
+	var gate := _root.to_local(_gate_zone.global_position)
 	_map.call("configure_district", _index, -half, half,
-		rects, Vector2(GATE_POS.x, GATE_POS.z), true)
+		rects, Vector2(gate.x, gate.z), true)
 	var flow := get_node_or_null("/root/Wave2Flow")
 	if flow != null:
 		_map.call("set_progression_state", _index, _completed_indices(), flow.call("get_step_number"), flow.call("is_gate_unlocked"))
