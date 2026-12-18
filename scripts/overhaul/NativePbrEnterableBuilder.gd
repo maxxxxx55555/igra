@@ -3,6 +3,7 @@ extends RefCounted
 
 ## Anti-Slop v2.0 Batched Architectural Enterable Building Builder.
 ## - True world-rotated AABB eliminates overlapping buildings sealing doorways/windows.
+## - District frontage relief is render-only; every floor, door and lot stays at its authored position.
 ## - Shared per-district material cache lets EnterableBuildingBuilder.batch_visuals() merge
 ##   ALL buildings in a district into 1 draw call per material bucket (mobile DC_MAX <= 125).
 ## - Sets Layer 1 + LOCAL_RECEIVER_LAYER + MOON_RECEIVER_LAYER so exterior & interior always light properly.
@@ -57,14 +58,29 @@ static func clear_cache(owner: Node) -> void:
 
 
 class _MeshBatcher:
+	const _SURFACES := preload("res://scripts/art/prop_meshes.gd")
 	var buckets: Dictionary = {}
+	var clinic_paint := false
+
+	func enamel_box(pos: Vector3, size: Vector3, color: Color) -> void:
+		# The unlit fixture bucket already exists in every room. Give the
+		# hospital's own copy vertex colors, not another material/pass.
+		var box := BoxMesh.new()
+		box.size = size
+		_SURFACES.append_surface_to_tool(_get_st(&"bulb"), box, 0, Transform3D(Basis.IDENTITY, pos), color, true)
+
+	func _append(key: StringName, st: SurfaceTool, mesh: Mesh, xf: Transform3D) -> void:
+		if clinic_paint and key == &"bulb":
+			_SURFACES.append_surface_to_tool(st, mesh, 0, xf, Color(0.18, 0.16, 0.14), true)
+		else:
+			st.append_from(mesh, 0, xf)
 
 	func add_box(key: StringName, pos: Vector3, size: Vector3, rot_deg: Vector3 = Vector3.ZERO) -> void:
 		var st := _get_st(key)
 		var bm := BoxMesh.new()
 		bm.size = size
 		var basis := Basis.from_euler(Vector3(deg_to_rad(rot_deg.x), deg_to_rad(rot_deg.y), deg_to_rad(rot_deg.z)))
-		st.append_from(bm, 0, Transform3D(basis, pos))
+		_append(key, st, bm, Transform3D(basis, pos))
 
 	func add_cyl(key: StringName, pos: Vector3, r_top: float, r_bot: float, height: float, rot_deg: Vector3 = Vector3.ZERO) -> void:
 		var st := _get_st(key)
@@ -75,7 +91,7 @@ class _MeshBatcher:
 		cm.radial_segments = 10
 		cm.rings = 1
 		var basis := Basis.from_euler(Vector3(deg_to_rad(rot_deg.x), deg_to_rad(rot_deg.y), deg_to_rad(rot_deg.z)))
-		st.append_from(cm, 0, Transform3D(basis, pos))
+		_append(key, st, cm, Transform3D(basis, pos))
 
 	func _get_st(key: StringName) -> SurfaceTool:
 		if not buckets.has(key):
@@ -154,6 +170,11 @@ static func _shared_mats(owner: Node, di: int, prof: Dictionary, gy: float) -> D
 	bulb_mat.emission_enabled = false
 	bulb_mat.emission_energy_multiplier = 0.0
 
+	if DistrictSceneFactory.DISTRICTS[di] == &"hospital":
+		bulb_mat.vertex_color_use_as_albedo = true
+		bulb_mat.vertex_color_is_srgb = true
+		bulb_mat.albedo_color = Color.WHITE
+
 	var pack: Dictionary = {
 		&"ext": ext_mat,
 		&"int": int_mat,
@@ -199,6 +220,7 @@ static func build(
 	var mats: Dictionary = _shared_mats(parent, di, prof, origin.y)
 
 	var batch := _MeshBatcher.new()
+	batch.clinic_paint = DistrictSceneFactory.DISTRICTS[di] == &"hospital"
 	var col_body := StaticBody3D.new()
 	col_body.name = "BuildingColliders"
 	col_body.collision_layer = 1
@@ -265,10 +287,7 @@ static func build(
 	batch.add_box(&"metal", Vector3(-DOOR_W * 0.5 + 0.06, 0.18 + (DOOR_H - 0.18) * 0.5, front_z), Vector3(0.14, DOOR_H - 0.18, WALL_T + 0.14))
 	batch.add_box(&"metal", Vector3(DOOR_W * 0.5 - 0.06, 0.18 + (DOOR_H - 0.18) * 0.5, front_z), Vector3(0.14, DOOR_H - 0.18, WALL_T + 0.14))
 	batch.add_box(&"metal", Vector3(0.0, DOOR_H - 0.05, front_z), Vector3(DOOR_W + 0.28, 0.14, WALL_T + 0.14))
-	batch.add_box(&"metal", Vector3(0.0, DOOR_H + 0.24, hd + 0.50), Vector3(DOOR_W + 0.92, 0.08, 1.02), Vector3(8.0, 0.0, 0.0))
-	batch.add_box(&"metal", Vector3(0.0, DOOR_H + 0.16, hd + 0.98), Vector3(DOOR_W + 0.92, 0.12, 0.06))
-	for sx in [-1.0, 1.0]:
-		batch.add_box(&"metal", Vector3(sx * (DOOR_W * 0.5 + 0.28), DOOR_H - 0.06, hd + 0.36), Vector3(0.06, 0.06, 0.82), Vector3(-34.0, 0.0, 0.0))
+	_street_face(batch, DistrictSceneFactory.DISTRICTS[di], hw, hd)
 
 	batch.add_cyl(&"metal", Vector3(hw - 0.28, wy, hd + 0.10), 0.055, 0.055, wh)
 	batch.add_box(&"metal", Vector3(-(DOOR_W * 0.5 + 0.34), 1.48, hd + 0.09), Vector3(0.32, 0.44, 0.14))
@@ -366,6 +385,133 @@ static func build(
 		"loot_points": loot_world,
 		"aabb": AABB(origin - Vector3(world_hx, 0.0, world_hz), Vector3(world_hx * 2.0, ROOM_H + 0.6, world_hz * 2.0)),
 	}
+
+
+# Front faces local +Z. Keep ground-level relief outside the central
+# 1.72 m threshold and within the 0.65 m lot margin. Canopies clear it
+# overhead. Never extend a solid, room trigger or the reserved AABB.
+static func _street_face(b: _MeshBatcher, district: StringName, hw: float, hd: float) -> void:
+	var w := hw * 2.0
+	var f := Vector3(0, 0, hd + 0.09)
+	var edge := hw - 0.23
+	match district:
+		&"suburbs":
+			var gable := PrismMesh.new()
+			gable.size = Vector3(w + 0.38, 1.54, hd * 2.0 + 0.52)
+			b._get_st(&"wood").append_from(gable, 0, Transform3D(Basis.IDENTITY, Vector3(0, ROOM_H + 1.01, 0)))
+			_gable_slopes(b, Vector3(0, ROOM_H + 1.02, 0), hw + 0.28, 1.54, hd * 2.0 + 0.64)
+			_gable_slopes(b, f + Vector3(0, 2.96, 0.36), 1.40, 0.46, 1.12)
+			for s: float in [-1.0, 1.0]:
+				b.add_box(&"wood", f + Vector3(s * 1.23, 1.35, 0.34), Vector3(0.14, 2.70, 0.16))
+				b.add_box(&"conc", f + Vector3(s * 1.23, 0.145, 0.34), Vector3(0.21, 0.29, 0.23))
+		&"residential":
+			b.add_box(&"conc", f + Vector3(0, 2.87, 0.35), Vector3(3.42, 0.31, 1.22))
+			for s: float in [-1.0, 1.0]:
+				b.add_box(&"conc", f + Vector3(s * 1.68, 0.26, 0.29), Vector3(1.07, 0.52, 0.44))
+				b.add_box(&"metal", f + Vector3(s * 1.68, 0.535, 0.29), Vector3(0.90, 0.03, 0.31))
+			for i in 6:
+				b.add_box(&"conc", f + Vector3(-edge + i * 0.16, 2.03, 0.10), Vector3(0.065, 2.83, 0.24), Vector3(0, 24, 0))
+		&"park":
+			for s: float in [-1.0, 1.0]:
+				b.add_box(&"conc", f + Vector3(s * (hw + 1.04) * 0.5, 0.38, 0), Vector3(hw - 1.04, 0.75, 0.22))
+				b.add_box(&"wood", f + Vector3(s * 1.46, 1.59, 0.30), Vector3(0.18, 3.16, 0.18))
+				b.add_cyl(&"metal", f + Vector3(s * 1.13, 1.18, 0.35), 0.044, 0.066, 2.36)
+			for i in 8:
+				var a := float(i) * PI / 8.0
+				var a1 := float(i + 1) * PI / 8.0
+				var p := Vector2(1.13 * cos(a), 0.58 * sin(a))
+				var q := Vector2(1.13 * cos(a1), 0.58 * sin(a1))
+				var mid := (p + q) * 0.5
+				b.add_box(&"metal", f + Vector3(mid.x, 2.36 + mid.y, 0.35), Vector3(p.distance_to(q) + 0.02, 0.075, 0.075), Vector3(0, 0, rad_to_deg((q-p).angle())))
+			for z: float in [0.04, 0.70]:
+				b.add_box(&"wood", f + Vector3(0, 3.21, z), Vector3(w + 0.25, 0.20, 0.15))
+			for i in 9:
+				b.add_box(&"wood", f + Vector3((i - 4) * w / 9.0, 3.40, 0.30), Vector3(0.14, 0.20, 1.23))
+		&"school":
+			for i in 3:
+				b.add_box(&"conc", f + Vector3(0, 2.77 + i * 0.17, 0.24 + i * 0.10), Vector3(w * 0.71 + i * 0.39, 0.17, 0.81 + i * 0.16))
+			for s: float in [-1.0, 1.0]:
+				for off: float in [0, 0.27]:
+					b.add_box(&"conc", f + Vector3(s * (edge - off), 1.90, 0.09), Vector3(0.13, 3.75, 0.31))
+			b.add_box(&"conc", f + Vector3(0, 4.08, 0.05), Vector3(w + 0.44, 0.36, 0.35))
+			for i in 11:
+				b.add_box(&"metal", f + Vector3((i - 5) * w / 12.0, 4.08, 0.23), Vector3(0.10, 0.20, 0.043))
+		&"hospital":
+			b.add_box(&"conc", f + Vector3(0, 2.94, 0.41), Vector3(w * 0.88, 0.19, 1.36))
+			for s: float in [-1.0, 1.0]:
+				b.add_cyl(&"metal", f + Vector3(s * (edge - 0.26), 1.42, 0.44), 0.082, 0.098, 2.84)
+				b.add_box(&"metal", f + Vector3(s * 0.83, 2.66, 0), Vector3(0.05, 0.42, 0.09))
+				b.add_box(&"metal", f + Vector3(s * 0.70, 2.67, 0.02), Vector3(0.043, 0.26, 0.10))
+			for band: float in [2.55, 2.78, 2.88]:
+				b.add_box(&"metal", f + Vector3(0, band, 0.02), Vector3(1.68, 0.046, 0.09))
+			b.enamel_box(f + Vector3(0, 3.54, 0.18), Vector3(1.05, 0.95, 0.13), Color("#d4cbb3"))
+			b.enamel_box(f + Vector3(0, 3.54, 0.26), Vector3(0.71, 0.23, 0.039), Color("#963e30"))
+			b.enamel_box(f + Vector3(0, 3.54, 0.28), Vector3(0.23, 0.71, 0.036), Color("#963e30"))
+		&"gas_station":
+			b.add_box(&"metal", f + Vector3(0, 3.54, 0.44), Vector3(w + 0.54, 0.47, 1.44))
+			b.add_box(&"conc", f + Vector3(0, 3.36, 1.17), Vector3(w + 0.59, 0.084, 0.07))
+			for s: float in [-1.0, 1.0]:
+				var at := f + Vector3(s * (edge - 0.48), 0, 0.25)
+				b.add_box(&"conc", at + Vector3.UP * 0.09, Vector3(1.11, 0.18, 0.59))
+				b.add_box(&"metal", at + Vector3.UP * 0.75, Vector3(0.42, 1.14, 0.34))
+				b.add_box(&"conc", at + Vector3.UP * 1.38, Vector3(0.52, 0.26, 0.38))
+				b.add_cyl(&"metal", at + Vector3(s * 0.45, 0.50, 0), 0.059, 0.059, 0.88)
+		&"police":
+			b.add_box(&"conc", f + Vector3(0, 2.99, 0.35), Vector3(w * 0.82, 0.44, 1.22))
+			for i in 6:
+				b.add_box(&"metal", f + Vector3(-hw * 0.61, 1.21 + i * 0.24, 0.10), Vector3(1.34, 0.10, 0.20))
+			b.add_box(&"metal", Vector3(0, 4.61, -hd * 0.4), Vector3(2.66, 0.09, 0.12))
+			for s: float in [-1.0, 1.0]:
+				b.add_box(&"metal", Vector3(s * 1.13, 5.03, -hd * 0.4), Vector3(0.085, 2.42, 0.085), Vector3(0, 0, -s * 8))
+		&"warehouses":
+			b.add_box(&"metal", f + Vector3(0, 3.38, 0.38), Vector3(w + 0.38, 0.12, 1.21), Vector3(-5, 0, 0))
+			for i in 13:
+				b.add_box(&"metal", f + Vector3((i - 6) * w / 13.0, 3.46, 0.38), Vector3(0.07, 0.08, 1.23), Vector3(-5, 0, 0))
+			for y: float in [2.91, 3.19]:
+				b.add_box(&"metal", f + Vector3(0, y, 0.64), Vector3(w, 0.08, 0.30))
+			b.add_box(&"metal", f + Vector3(0, 3.05, 0.64), Vector3(w, 0.23, 0.08))
+			for j in 3:
+				b.add_box(&"metal", f + Vector3(0, 2.58 + j * 0.10, 0.01), Vector3(2.05, 0.065, 0.14))
+			for s: float in [-1.0, 1.0]:
+				b.add_box(&"metal", f + Vector3(s * hw * 0.65, 0.62, 0.04), Vector3(1.27, 0.27, 0.28))
+		&"industrial":
+			for row in 2:
+				var y := 2.91 + row * 0.47
+				b.add_cyl(&"metal", f + Vector3(0, y, 0.26), 0.15, 0.15, w, Vector3(0, 0, 90))
+				for i in 4:
+					b.add_cyl(&"metal", f + Vector3((i - 1.5) * w / 4.0, y, 0.26), 0.206, 0.206, 0.09, Vector3(0, 0, 90))
+			for s: float in [-1.0, 1.0]:
+				b.add_box(&"metal", f + Vector3(s * edge, 1.72, 0.09), Vector3(0.31, 3.41, 0.25))
+				for y: float in [0.63, 1.47, 2.31]:
+					b.add_cyl(&"metal", f + Vector3(s * edge, y, 0.23), 0.057, 0.057, 0.053, Vector3(90, 0, 0))
+			b.add_box(&"metal", Vector3(hw * 0.4, 4.19, -0.50), Vector3(1.11, 0.88, 0.78))
+			b.add_box(&"metal", Vector3(hw * 0.4, 4.66, -0.47), Vector3(1.52, 0.12, 1.04), Vector3(8, 0, 0))
+		&"substation":
+			for s: float in [-1.0, 1.0]:
+				b.add_box(&"metal", f + Vector3(s * edge, 2.38, 0.07), Vector3(0.20, 4.75, 0.22))
+			b.add_box(&"metal", f + Vector3(0, 4.56, 0.07), Vector3(w + 0.47, 0.24, 0.32))
+			for i in 4:
+				for n in 3:
+					b.add_cyl(&"conc", f + Vector3((i - 1.5) * w / 4.0, 4.78 + n * 0.15, 0.07), 0.12, 0.21, 0.12)
+			for side: float in [-1.0, 1.0]:
+				for i in 5:
+					b.add_box(&"metal", f + Vector3(side * hw * 0.61, 1.15 + i * 0.28, 0.12), Vector3(1.39, 0.12, 0.20), Vector3(22, 0, 0))
+				for i in 4:
+					b.add_box(&"metal", f + Vector3(side * hw * 0.61 + (i - 1.5) * 0.39, 1.74, 0.27), Vector3(0.045, 1.60, 0.05))
+		&"power_station":
+			b.add_box(&"conc", f + Vector3(0, 4.18, 0.11), Vector3(w + 0.57, 0.76, 0.74))
+			for s: float in [-1.0, 1.0]:
+				for px: float in [edge, hw * 0.49]:
+					b.add_box(&"conc", f + Vector3(s * px, 1.97, 0.12), Vector3(0.38, 3.94, 0.41))
+					b.add_box(&"metal", f + Vector3(s * px, 0.48, 0.23), Vector3(0.44, 0.96, 0.34))
+				for i in 5:
+					b.add_box(&"conc", f + Vector3(s * hw * 0.71, 1.07 + i * 0.40, 0.12), Vector3(hw * 0.36, 0.16, 0.40), Vector3(29, 0, 0))
+
+
+static func _gable_slopes(b: _MeshBatcher, ridge: Vector3, run: float, rise: float, depth: float) -> void:
+	var slope := rad_to_deg(atan2(rise, run))
+	for s: float in [-1.0, 1.0]:
+		b.add_box(&"metal", ridge + Vector3(s * run * 0.5, 0, 0), Vector3(Vector2(run, rise).length() + 0.04, 0.10, depth), Vector3(0, 0, -s * slope))
 
 
 static func _add_solid(batch: _MeshBatcher, col_body: StaticBody3D, mat_key: StringName, pos: Vector3, size: Vector3) -> void:

@@ -20,6 +20,7 @@ var _lamp_energy: float
 var _bulb_mat: StandardMaterial3D
 var _bulb_energy: float
 var _lens_mat: StandardMaterial3D
+var _totem_mat: StandardMaterial3D
 
 func build(district_id: StringName, clear: Array[Vector2], grid: float) -> void:
 	var limit: float = grid * 1.5 + 8.0 - 0.5
@@ -36,9 +37,8 @@ func build(district_id: StringName, clear: Array[Vector2], grid: float) -> void:
 			var at := _spot(Vector3(grid * 1.7, 0.0, 0.0), clear, Rect2(-1.6, -0.4, 3.2, 2.4), limit)
 			if at != Vector3.INF:
 				_workshop_b(at)
-		_:
-			_street_story(district_id, clear, limit)
-	if _lamp != null:
+	_street_story(district_id, clear, limit)
+	if _lamp != null or _totem_mat != null:
 		_district_id = district_id
 		_on_stage_changed(district_id, PowerGrid.get_stage(district_id))
 		if not EventBus.district_stage_changed.is_connected(_on_stage_changed):
@@ -52,8 +52,11 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id != _district_id:
 		return
 	var powered := stage > 0
-	_lamp.light_energy = _lamp_energy if powered else 0.0
-	_bulb_mat.emission_energy_multiplier = _bulb_energy if powered else 0.0
+	if _lamp != null:
+		_lamp.light_energy = _lamp_energy if powered else 0.0
+		_bulb_mat.emission_energy_multiplier = _bulb_energy if powered else 0.0
+	if _totem_mat != null:
+		_totem_mat.emission_energy_multiplier = 0.48 if powered else 0.0
 	if _lens_mat != null:
 		_lens_mat.emission_energy_multiplier = 1.4 if powered else 0.0
 
@@ -362,35 +365,144 @@ func _workshop_b(at: Vector3) -> void:
 
 
 const _Ground := preload("res://scripts/world/physics_props.gd").Ground
+const _PARTS := preload("res://scripts/art/prop_meshes.gd")
 const _STORIES := {
-	&"suburbs": "LastMail",
-	&"school": "NoticeAndBicycleStand",
-	&"hospital": "TriageGurney",
-	&"gas_station": "FuelIsland",
-	&"police": "CheckpointBarrier",
-	&"warehouses": "LoadingPallets",
-	&"substation": "InsulatorBank",
-	&"power_station": "TurbineValve",
+	&"suburbs": "LastMail", &"residential": "CourtyardRail", &"park": "ParkTurnstile",
+	&"school": "SchoolyardGate", &"hospital": "TriageGurney", &"gas_station": "FuelIsland",
+	&"police": "CheckpointBarrier", &"warehouses": "LoadingPallets", &"industrial": "WorksMusterPoint",
+	&"substation": "InsulatorBank", &"power_station": "SteamMain",
 }
+# Sightlines down the actual avenues (origin at the kerb, vector toward
+# the next block). An art anchor is a preference, never a placement.
+const _AVENUES := {
+	&"suburbs": Vector3(-6.65, -15.0, 0.0),
+	&"residential": Vector3(6.55, -5.75, 7.0),
+	&"park": Vector3(-15.45, -17.55, -20.0),
+	&"school": Vector3(9.60, -8.81, 11.0),
+	&"hospital": Vector3(-12.32, -18.36, -18.0),
+	&"gas_station": Vector3(-20.32, -15.4, -17.0),
+	&"police": Vector3(0.35, -19.72, -3.0),
+	&"warehouses": Vector3(17.51, -12.95, 21.0),
+	&"industrial": Vector3(-7.17, -20.4, -7.0),
+	&"substation": Vector3(-19.15, -29.48, -15.0),
+	&"power_station": Vector3(31.35, -25.83, 22.0),
+}
+const STEEL := Color("#465257")
+const CONCRETE := Color("#858880")
+const WOOD := Color("#806047")
+const OXIDE := Color("#90482e")
+const ENAMEL := Color("#b6af8d")
+const SHADE := Color("#293338")
+const OCHRE := Color("#aa813d")
 
 
-# A metre of turf behind a real pavement, facing the passing player.
-# Reserve the full rotated envelope, not just the posts touching ground.
+class _StreetMesh:
+	var st := SurfaceTool.new()
+
+	func _init() -> void:
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	func box(at: Vector3, size: Vector3, paint: Color, turn: Vector3 = Vector3.ZERO) -> void:
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		_PARTS.append_surface_to_tool(st, mesh, 0, Transform3D(Basis.from_euler(turn * (PI / 180.0)), at), paint, true)
+
+	func tube(at: Vector3, radius: float, length: float, paint: Color, axis: Vector3 = Vector3.UP, top: float = -1.0) -> void:
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = top if top >= 0.0 else radius
+		mesh.bottom_radius = radius
+		mesh.height = length
+		mesh.radial_segments = 8
+		mesh.rings = 1
+		var xf := Transform3D(Basis(Quaternion(Vector3.UP, axis.normalized())), at)
+		_PARTS.append_surface_to_tool(st, mesh, 0, xf, paint, true)
+
+	func ring(at: Vector3, radius: float, metal: Color) -> void:
+		var mesh := TorusMesh.new()
+		mesh.inner_radius = radius - 0.027
+		mesh.outer_radius = radius
+		mesh.rings = 12
+		mesh.ring_segments = 4
+		_PARTS.append_surface_to_tool(st, mesh, 0, Transform3D(Basis.IDENTITY, at), metal, true)
+
+	func build(host: Node3D, node_name: String, material: Material) -> void:
+		var m := MeshInstance3D.new()
+		m.name = node_name
+		m.mesh = st.commit()
+		m.material_override = material
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		host.add_child(m)
+
+
+# Keep the original arrival landmark/clearance for player routes. Add a
+# second reading of the kit on the avenue, using the same two surfaces.
 func _street_story(id: StringName, clear: Array[Vector2], limit: float) -> void:
-	if not _STORIES.has(id):
+	var props := get_node_or_null("../..") as CityStreetProps
+	if props == null or props.ground == null:
 		return
-	var props := get_node_or_null("../..")
-	if props == null or not ("ground" in props):
-		return
-	var ground: _Ground = props.ground
-	var streets := props.get_node_or_null("../StreetBuilder")
-	if ground == null or streets == null:
+	var ground := props.ground
+	var streets := props.get_node_or_null("../StreetBuilder") as StreetBuilder
+	if streets == null:
 		return
 	var avoid := clear.duplicate()
 	for point in Wave2GameBridge.RELAY_OFFSETS:
 		avoid.append(Vector2(point.x, point.z))
 	avoid.append(Vector2(Wave2GameBridge.FUSEBOX_POS.x, Wave2GameBridge.FUSEBOX_POS.z))
 	avoid.append(Vector2(Wave2GameBridge.GATE_POS.x, Wave2GameBridge.GATE_POS.z))
+
+	var story := Node3D.new()
+	story.name = _STORIES[id]
+	add_child(story)
+	var canon: bool = id in [&"residential", &"park", &"industrial"]
+	if not canon:
+		var arrival := _arrival_pose(id, avoid, limit, props, streets)
+		if arrival.origin == Vector3.INF:
+			story.queue_free()
+			return
+		story.transform = arrival
+		_arrival_detail(story, id)
+	var pose := _avenue_pose(id, ground, streets, avoid, limit)
+	if pose.origin == Vector3.INF:
+		pose = _pocket_pose(id, ground, avoid)
+	if pose.origin == Vector3.INF:
+		if canon:
+			story.queue_free()
+		return
+	if canon:
+		# Parent under the existing assembly, so the original canon plot,
+		# exclusion box and two powered work lamps are untouched.
+		var original := get_child(0) as Node3D
+		if original != story:
+			story.reparent(original, false)
+	var front := Node3D.new()
+	front.name = "Avenue"
+	story.add_child(front)
+	var world_from_story := story.transform
+	if canon:
+		world_from_story = story.get_parent().transform * story.transform
+	front.transform = world_from_story.affine_inverse() * pose
+	var kit := _StreetMesh.new()
+	if pose.basis.x.length() < 0.5 and id in [&"school", &"police"]:
+		_build_narrow(kit, front, id)
+	else:
+		_build_avenue(kit, front, id)
+	kit.build(front, "PaintedAssembly", _street_material(id))
+
+
+func _street_material(id: StringName) -> StandardMaterial3D:
+	# Match existing opaque street dressing signatures. The district's
+	# compactor preserves the vertex palette in its original material
+	# buckets; this does not start a render pass per part.
+	var surface := "plywood" if id in [&"suburbs", &"park"] else "rusted_metal"
+	var mat := _mat(surface, Color.WHITE, 1.0)
+	mat.vertex_color_use_as_albedo = true
+	return mat
+
+
+func _arrival_pose(id: StringName, avoid: Array[Vector2], limit: float, props: CityStreetProps, streets: StreetBuilder) -> Transform3D:
+	if props.frontage != Transform3D.IDENTITY:
+		return props.frontage
+	var ground := props.ground
 	var cover: Array[Vector3] = []
 	if id == &"warehouses":
 		for spot in get_tree().get_nodes_in_group(&"hiding_spot"):
@@ -399,18 +511,13 @@ func _street_story(id: StringName, clear: Array[Vector2], limit: float) -> void:
 	var closest := INF
 	var site := Vector3.INF
 	var yaw := 0.0
-	var roads: Array = streets.roads
-	if "frontage" in props and props.frontage != Transform3D.IDENTITY:
-		site = props.frontage.origin
-		yaw = props.frontage.basis.get_euler().y
-		roads = []
-	for road: Dictionary in roads:
+	for road: Dictionary in streets.roads:
 		var lateral: bool = road.dir == "h"
 		var across := Vector3.BACK if lateral else Vector3.RIGHT
 		var span := Vector2(2.8, 1.3) if lateral else Vector2(1.3, 2.8)
 		var offset: float = streets.road_width * 0.5 + streets.sidewalk_width + 1.28
 		for step in range(2, floori(road.length) - 1, 2):
-			var center: Vector3 = streets.road_pos_at(road, step)
+			var center := streets.road_pos_at(road, step)
 			for side: float in [-1.0, 1.0]:
 				var at := center - across * side * offset
 				var xz := Vector2(at.x, at.z)
@@ -421,113 +528,412 @@ func _street_story(id: StringName, clear: Array[Vector2], limit: float) -> void:
 					d = INF
 					for anchor in cover:
 						d = minf(d, xz.distance_squared_to(Vector2(anchor.x, anchor.z)))
-				if d >= closest:
-					continue
-				var bounds := Rect2(xz - span * 0.5, span)
-				if not _clear_lot(ground, bounds, avoid):
+				if d >= closest or not _clear_lot(ground, Rect2(xz - span * 0.5, span), avoid):
 					continue
 				site = at
 				closest = d
 				yaw = atan2(across.x * side, across.z * side)
-	if site == Vector3.INF:
-		return
-	var story := Node3D.new()
-	story.name = _STORIES[id]
-	site.y = ground.height(site)
-	story.position = site
-	story.rotation.y = yaw
-	add_child(story)
-	# Same opaque PBR signatures as the baked street furnishings.
-	var iron := _mat("rusted_metal", Color("#383b39"), 1.0)
-	var rust := _mat("rusted_metal", Color("#772e19"), 1.0)
-	var timber := _mat("plywood", Color("#695034"), 1.0)
-	var enamel := _mat("rusted_metal", Color("#909887"), 1.0)
+	if site != Vector3.INF:
+		site.y = ground.height(site)
+	return Transform3D(Basis(Vector3.UP, yaw), site)
+
+
+func _avenue_pose(id: StringName, ground: _Ground, streets: StreetBuilder, avoid: Array[Vector2], limit: float) -> Transform3D:
+	var axis: Vector3 = _AVENUES[id]
+	var eye := Vector2(axis.x, axis.y)
+	var forward := Vector2(-sin(deg_to_rad(axis.z)), -cos(deg_to_rad(axis.z)))
+	var right := Vector2(-forward.y, forward.x)
+	var half := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(id))
+	var extent := half.min(Vector2.ONE * limit) - Vector2.ONE * 0.6
+	var best := INF
+	var pose := Transform3D(Basis.IDENTITY, Vector3.INF)
+	# Roadside first, then short diagonal pockets on the same frontage.
+	# Score actual beam depth and angle. Allow a narrower footprint in
+	# tight lots, but retain the tall facade/profile.
+	for road: Dictionary in streets.roads:
+		var along_x: bool = road.dir == "h"
+		var across := Vector3.BACK if along_x else Vector3.RIGHT
+		var curb := streets.road_width * 0.5 + streets.sidewalk_width
+		for metre in range(1, floori(road.length)):
+			var center := streets.road_pos_at(road, metre)
+			for side: float in [-1.0, 1.0]:
+				for inset: float in [1.08, 1.55, 2.17, 2.80, 3.45]:
+					var a := center + across * side * (curb + inset)
+					var xz := Vector2(a.x, a.z)
+					if absf(a.x) > extent.x or absf(a.z) > extent.y:
+						continue
+					var ray := xz - eye
+					var depth := ray.dot(forward)
+					var lateral := absf(ray.dot(right))
+					if depth < 3.7 or depth > 19.0 or lateral > depth * 0.62:
+						continue
+					var score := absf(depth - 7.4) + lateral * 0.43 + 2.4 * lateral / depth + 0.16 * inset
+					if score >= best:
+						continue
+					for size: float in [1.0, 0.84, 0.68]:
+						var span := (Vector2(3.60, 1.68) if along_x else Vector2(1.68, 3.60)) * size
+						var cost := score + (1.0 - size) * 3.5
+						if cost >= best or not _clear_lot(ground, Rect2(xz - span * 0.5, span), avoid, 0.24):
+							continue
+						var toward := -across * side
+						if Vector2(toward.x, toward.z).dot(-ray) < 0.0:
+							toward = -toward
+						a.y = ground.height(a)
+						var orient := Basis(Vector3.UP, atan2(toward.x, toward.z))
+						pose = Transform3D(orient.scaled_local(Vector3(size, sqrt(size), size)), a)
+						best = cost
+						break
+	return pose
+
+
+# At irregular junctions a shoulder can terminate just before the
+# authored landmark. Probe the short gaps beyond the surveyed avenue,
+# against the same transformed footprint and all reserved interactions.
+func _pocket_pose(id: StringName, ground: _Ground, avoid: Array[Vector2]) -> Transform3D:
+	var axis: Vector3 = _AVENUES[id]
+	var eye := Vector2(axis.x, axis.y)
+	var forward := Vector2(-sin(deg_to_rad(axis.z)), -cos(deg_to_rad(axis.z)))
+	var right := Vector2(-forward.y, forward.x)
+	var extent := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(id)) - Vector2.ONE
+	var best := INF
+	var pose := Transform3D(Basis.IDENTITY, Vector3.INF)
+	for number in range(7, 39):
+		var depth := float(number) * 0.5
+		for side in range(-20, 21):
+			var lateral := float(side) * 0.35
+			if absf(lateral) > depth * 0.65:
+				continue
+			var at := eye + forward * depth + right * lateral
+			if absf(at.x) > extent.x or absf(at.y) > extent.y:
+				continue
+			var merit := absf(depth - 8.0) + absf(lateral) * 0.48
+			if merit >= best:
+				continue
+			for measure: Vector2 in [Vector2(3.30, 1.48), Vector2(2.19, 0.98), Vector2(1.15, 0.72)]:
+				var cost := merit + (3.30 - measure.x) * 2.7
+				if cost >= best:
+					continue
+				for turn in [false, true]:
+					var span := Vector2(measure.y, measure.x) if turn else measure
+					if not _clear_lot(ground, Rect2(at - span * 0.5, span), avoid, 0.18):
+						continue
+					var toward := Vector3.RIGHT if turn else Vector3.BACK
+					if Vector2(toward.x, toward.z).dot(eye - at) < 0.0:
+						toward = -toward
+					var width := Vector3(measure.x / 3.60, 0.95, measure.y / 1.68)
+					var orient := Basis(Vector3.UP, atan2(toward.x, toward.z)).scaled_local(width)
+					var site := Vector3(at.x, 0, at.y)
+					site.y = ground.height(site)
+					pose = Transform3D(orient, site)
+					best = cost
+					break
+	return pose
+
+
+func _build_narrow(m: _StreetMesh, host: Node3D, id: StringName) -> void:
+	if id == &"school":
+		# A deep brick pier with a weathered flag and hoop in the sliver
+		# between the wall and pavement, not a compressed wide gateway.
+		m.box(Vector3(-0.70, 0.94, 0), Vector3(1.30, 1.88, 1.40), OXIDE)
+		m.box(Vector3(-0.70, 1.93, 0), Vector3(1.52, 0.14, 1.60), CONCRETE)
+		for row in 7:
+			m.box(Vector3(-0.70, 0.21 + row * 0.235, 0.72), Vector3(1.31, 0.042, 0.028), SHADE)
+		m.box(Vector3(-0.70, 2.39, 0), Vector3(0.26, 0.82, 0.22), STEEL)
+		m.box(Vector3(0.22, 2.58, 0), Vector3(1.75, 0.36, 0.08), OXIDE, Vector3(0, 0, -5))
+		m.box(Vector3(0.95, 1.12, 0), Vector3(0.34, 2.24, 0.31), STEEL)
+		m.box(Vector3(0.95, 2.06, 0.10), Vector3(1.45, 0.44, 0.22), ENAMEL)
+		m.ring(Vector3(0.95, 1.86, 0.50), 0.31, OXIDE)
+		_sign_face(host, Vector3(-0.70, 1.35, 0.74), 1.28)
+	else:
+		# A guard's stop box: striping is paint on the prop, not a
+		# lamp, and the arm stays in the shoulder envelope.
+		m.box(Vector3(-0.57, 0.37, -0.14), Vector3(1.87, 0.74, 1.42), CONCRETE)
+		m.box(Vector3(0.91, 1.04, -0.21), Vector3(0.42, 2.08, 0.39), STEEL)
+		m.box(Vector3(0.51, 1.69, -0.09), Vector3(1.82, 0.61, 0.27), STEEL)
+		m.box(Vector3(0.51, 1.69, 0.065), Vector3(1.58, 0.47, 0.055), ENAMEL)
+		m.box(Vector3(-0.09, 1.08, 0.55), Vector3(3.0, 0.17, 0.16), ENAMEL)
+		for n in 5:
+			m.box(Vector3(-1.25 + n * 0.54, 1.08, 0.66), Vector3(0.22, 0.16, 0.067), OXIDE, Vector3(0, 0, -18))
+		_sign_face(host, Vector3(0.51, 1.69, 0.112), 1.52)
+
+
+func _arrival_detail(host: Node3D, id: StringName) -> void:
+	var m := _StreetMesh.new()
 	match id:
 		&"suburbs":
-			var face := 1.0 if story.basis.z.dot(ground.arrival - site) >= 0.0 else -1.0
-			for n in 3:
-				var post := Vector3((n - 1) * 0.77, 0, 0)
-				_box(story, "Post", Vector3(0.1, 1.04, 0.1), post + Vector3.UP * 0.52, timber)
-				_box(story, "LetterBox", Vector3(0.39, 0.32, 0.5), post + Vector3.UP * 1.2, iron)
-				_box(story, "Slot", Vector3(0.23, 0.036, 0.024), post + Vector3(0, 1.24, 0.26 * face), enamel)
-				if n == 2:
-					_box(story, "FlagStem", Vector3(0.035, 0.35, 0.035), post + Vector3(0.21, 1.36, 0.1), rust)
-					_box(story, "Flag", Vector3(0.036, 0.10, 0.15), post + Vector3(0.21, 1.49, 0.17), rust)
-			_box(story, "Crossbar", Vector3(2.4, 0.11, 0.1), Vector3(0, 0.76, -0.09), timber)
-		&"school":
-			for side: float in [-1.0, 1.0]:
-				_box(story, "Post", Vector3(0.075, 1.82, 0.08), Vector3(-0.59 + side * 0.56, 0.91, -0.24), timber)
-			_box(story, "Board", Vector3(1.36, 0.86, 0.075), Vector3(-0.59, 1.34, -0.17), timber)
-			_box(story, "Hood", Vector3(1.49, 0.06, 0.32), Vector3(-0.59, 1.85, -0.15), iron)
-			for n in 3:
-				_box(story, "Notice", Vector3(0.29, 0.41, 0.013), Vector3(-0.99 + 0.39 * n, 1.43 - n * 0.062, -0.128), enamel, Vector3(0, 0, (n - 1) * 0.12))
-			for x: float in [0.3, 0.75, 1.2]:
-				for z: float in [-0.32, 0.32]:
-					_tube(story, "BikeLeg", 0.028, 0.72, Vector3(x, 0.36, z), iron)
-				_box(story, "BikeRail", Vector3(0.06, 0.055, 0.70), Vector3(x, 0.72, 0), rust)
+			for i in 3:
+				var x := (i - 1) * 0.76
+				m.box(Vector3(x, 0.56, 0), Vector3(0.10, 1.12, 0.10), WOOD)
+				m.box(Vector3(x, 1.21, 0), Vector3(0.36, 0.28, 0.49), STEEL)
+				m.box(Vector3(x, 1.28, 0.256), Vector3(0.22, 0.04, 0.021), ENAMEL)
+			m.box(Vector3(0.97, 1.44, 0.13), Vector3(0.042, 0.30, 0.048), OXIDE)
+			m.box(Vector3(0.97, 1.55, 0.21), Vector3(0.044, 0.09, 0.17), OXIDE)
+			m.box(Vector3(0, 0.73, -0.10), Vector3(2.36, 0.09, 0.10), WOOD)
 		&"hospital":
-			for x: float in [-1.03, 0.37]:
-				for z: float in [-0.28, 0.28]:
-					_tube(story, "Caster", 0.09, 0.065, Vector3(x, 0.09, z), iron, Vector3(PI * 0.5, 0, 0))
-					_tube(story, "Leg", 0.033, 0.62, Vector3(x, 0.45, z), enamel)
-			_box(story, "Stretcher", Vector3(1.89, 0.1, 0.72), Vector3(-0.33, 0.78, 0), enamel)
-			for z: float in [-0.29, 0.29]:
-				for sign_x: float in [-1.0, 1.0]:
-					_box(story, "CrossBrace", Vector3(1.60, 0.036, 0.045), Vector3(-0.33, 0.43, z), iron, Vector3(0, 0, sign_x * 0.35))
-			_box(story, "BioCrate", Vector3(0.54, 0.50, 0.58), Vector3(0.99, 0.25, 0), rust)
-			_box(story, "Lid", Vector3(0.56, 0.06, 0.61), Vector3(0.99, 0.53, 0), iron)
-			_box(story, "Cross", Vector3(0.23, 0.07, 0.016), Vector3(0.99, 0.25, 0.29), enamel)
-			_box(story, "Cross", Vector3(0.07, 0.23, 0.016), Vector3(0.99, 0.25, 0.29), enamel)
-		&"gas_station":
-			_box(story, "Island", Vector3(2.6, 0.14, 1.1), Vector3(0, 0.07, 0), iron)
-			_box(story, "Pump", Vector3(0.73, 1.30, 0.53), Vector3(0, 0.79, 0), rust)
-			_box(story, "Meter", Vector3(0.82, 0.54, 0.59), Vector3(0, 1.55, 0), enamel)
-			_box(story, "Window", Vector3(0.56, 0.25, 0.035), Vector3(0, 1.56, 0.30), iron)
-			for side: float in [-1.0, 1.0]:
-				_tube(story, "Guard", 0.07, 0.79, Vector3(side * 1.09, 0.535, 0), rust)
-				_tube(story, "Pipe", 0.028, 0.95, Vector3(side * 0.61, 0.93, 0), iron)
-				for y: float in [0.46, 1.39]:
-					_box(story, "Bend", Vector3(0.29, 0.056, 0.056), Vector3(side * 0.48, y, 0), iron)
-		&"police":
-			_box(story, "Pivot", Vector3(0.37, 1.1, 0.40), Vector3(-1.05, 0.55, 0), iron)
-			_box(story, "Stop", Vector3(0.12, 0.86, 0.16), Vector3(1.10, 0.43, 0), iron)
-			_box(story, "Barrier", Vector3(2.48, 0.14, 0.09), Vector3(0, 0.93, 0.04), enamel)
-			for n in 6:
-				_box(story, "Stripe", Vector3(0.15, 0.14, 0.096), Vector3(-0.79 + n * 0.36, 0.93, 0.04), rust)
+			_stretcher(m, Vector3(0, 0, -0.02))
 		&"warehouses":
-			for y: float in [0.0, 0.18, 0.36]:
-				for x: float in [-1.11, 0.0, 1.11]:
-					_box(story, "Runner", Vector3(0.14, 0.12, 1.06), Vector3(x, y + 0.06, 0), timber)
-				for z: float in [-0.43, -0.14, 0.14, 0.43]:
-					_box(story, "Pallet", Vector3(2.52, 0.06, 0.2), Vector3(0, y + 0.15, z), timber)
-			_box(story, "Shipment", Vector3(1.04, 0.84, 0.94), Vector3(-0.48, 0.96, 0), timber)
-			for x: float in [-0.84, -0.12]:
-				_box(story, "Strap", Vector3(0.07, 0.85, 0.96), Vector3(x, 0.96, 0), iron)
+			_pallets(m, Vector3.ZERO)
+		_:
+			# A low version at the original approach; the larger silhouette
+			# belongs beyond the sidewalk rather than across the footway.
+			_build_kerb_detail(m, id)
+	m.build(host, "ArrivalAssembly", _street_material(id))
+
+
+func _build_kerb_detail(m: _StreetMesh, id: StringName) -> void:
+	match id:
+		&"school":
+			_board(m, Vector3(-0.52, 1.29, 0), 1.33, WOOD)
+			for x: float in [0.34, 0.76, 1.17]:
+				m.tube(Vector3(x, 0.35, 0), 0.028, 0.70, STEEL)
+				m.box(Vector3(x, 0.70, 0), Vector3(0.065, 0.053, 0.85), OXIDE)
+		&"gas_station":
+			_pump(m, Vector3.ZERO)
+			for s: float in [-1, 1]:
+				m.tube(Vector3(s, 0.42, 0), 0.078, 0.84, OCHRE)
+		&"police":
+			_roadblock(m, Vector3.ZERO, 2.42)
 		&"substation":
-			for side: float in [-1.0, 1.0]:
-				_box(story, "Stand", Vector3(0.14, 1.25, 0.38), Vector3(1.04 * side, 0.625, 0), iron)
-			_box(story, "Bus", Vector3(2.56, 0.14, 0.47), Vector3(0, 1.32, 0), iron)
-			for x: float in [-0.78, 0.0, 0.78]:
-				_tube(story, "Insulator", 0.085, 0.74, Vector3(x, 1.76, 0), rust)
-				for n in 4:
-					_tube(story, "Ceramic", 0.17, 0.07, Vector3(x, 1.48 + n * 0.16, 0), enamel)
+			m.box(Vector3(0, 0.48, 0), Vector3(2.39, 0.96, 0.49), STEEL)
+			for x: float in [-0.71, 0, 0.71]:
+				_insulator(m, Vector3(x, 0.97, 0))
 		&"power_station":
-			for x: float in [-0.93, 0.93]:
-				_tube(story, "Riser", 0.22, 1.04, Vector3(x, 0.52, -0.21), iron)
-			_tube(story, "Feed", 0.23, 2.23, Vector3(0, 0.99, -0.21), iron, Vector3(0, 0, PI * 0.5))
-			_tube(story, "ValveStem", 0.082, 0.45, Vector3(0, 0.99, 0.20), rust, Vector3(PI * 0.5, 0, 0))
+			_steam_main(m, 2.56, 0.88, -0.10)
+			for x: float in [-0.95, 0.95]:
+				m.box(Vector3(x, 0.37, -0.10), Vector3(0.16, 0.74, 0.44), CONCRETE)
+			m.tube(Vector3(0, 0.87, 0.18), 0.07, 0.33, OXIDE, Vector3.BACK)
 			for n in 8:
-				var a := n * PI * 0.25
-				_box(story, "Rim", Vector3(0.056, 0.315, 0.06), Vector3(cos(a) * 0.36, 0.99 + sin(a) * 0.36, 0.42), rust, Vector3(0, 0, a))
+				var a := float(n) * TAU / 8.0
+				m.box(Vector3(cos(a) * 0.28, 0.87 + sin(a) * 0.28, 0.38), Vector3(0.052, 0.25, 0.06), OXIDE, Vector3(0, 0, rad_to_deg(a)))
 			for n in 3:
-				_box(story, "Spoke", Vector3(0.72, 0.042, 0.047), Vector3(0, 0.99, 0.42), rust, Vector3(0, 0, PI * n / 3.0))
+				m.box(Vector3(0, 0.87, 0.38), Vector3(0.59, 0.042, 0.047), OXIDE, Vector3(0, 0, n * 60))
 
 
-static func _clear_lot(ground: _Ground, bounds: Rect2, avoid: Array[Vector2]) -> bool:
+func _build_avenue(m: _StreetMesh, host: Node3D, id: StringName) -> void:
+	match id:
+		&"suburbs":
+			for i in 11:
+				var x := -1.66 + i * 0.17
+				var h := 0.82 if i == 7 else 1.02
+				m.box(Vector3(x, h * 0.5, 0.63), Vector3(0.094, h, 0.07), ENAMEL.lerp(WOOD, 0.36 + 0.03 * (i % 3)), Vector3(0, 0, -3 if i == 7 else 0))
+			for y: float in [0.26, 0.75]:
+				m.box(Vector3(-0.79, y, 0.61), Vector3(1.82, 0.085, 0.11), WOOD)
+				m.box(Vector3(-1.66, y, 0.02), Vector3(0.095, 0.10, 1.26), WOOD)
+			m.box(Vector3(0.50, 0.60, 0.58), Vector3(0.13, 1.20, 0.13), WOOD)
+			m.box(Vector3(0.50, 1.30, 0.58), Vector3(0.41, 0.26, 0.49), OXIDE)
+			m.box(Vector3(0.50, 1.36, 0.831), Vector3(0.26, 0.04, 0.022), SHADE)
+			for i in 6:
+				m.box(Vector3(0.34 + i * 0.224, 0.75, -0.62), Vector3(0.217, 1.49, 0.11), WOOD.lerp(SHADE, 0.08 * (i % 3)))
+			m.box(Vector3(1.02, 1.52, -0.20), Vector3(1.49, 0.105, 1.26), STEEL, Vector3(-13, 0, 0))
+			m.box(Vector3(1.61, 0.75, 0.30), Vector3(0.12, 1.49, 0.12), WOOD)
+			_board(m, Vector3(1.12, 1.40, 0.26), 1.08, STEEL)
+			_sign_face(host, Vector3(1.12, 1.40, 0.316), 1.01)
+		&"residential":
+			# The tenement's exposed concrete stair core distinguishes
+			# this corner from a freestanding playground or a park bench.
+			m.box(Vector3(-0.72, 1.32, -0.50), Vector3(1.71, 2.64, 0.54), CONCRETE)
+			m.box(Vector3(-0.72, 2.69, -0.21), Vector3(1.88, 0.18, 0.79), CONCRETE)
+			m.box(Vector3(-0.72, 1.66, -0.214), Vector3(1.31, 1.55, 0.059), SHADE)
+			for row in 6:
+				m.box(Vector3(-0.72, 1.02 + row * 0.248, -0.12), Vector3(1.32, 0.075, 0.145), STEEL, Vector3(-19, 0, 0))
+			for x: float in [-1.39, -0.71, -0.053]:
+				m.box(Vector3(x, 1.67, -0.08), Vector3(0.076, 1.66, 0.072), ENAMEL)
+			for side: float in [-1, 1]:
+				m.box(Vector3(side * 1.57, 0.25, 0.23), Vector3(0.27, 0.50, 0.89), CONCRETE)
+				m.box(Vector3(0.93 + side * 0.54, 0.95, 0.08), Vector3(0.11, 1.91, 0.10), STEEL, Vector3(0, 0, side * 16))
+			m.box(Vector3(0.93, 1.89, 0.08), Vector3(1.13, 0.087, 0.15), OXIDE)
+			m.box(Vector3(0.93, 0.44, 0.08), Vector3(0.51, 0.071, 0.33), WOOD, Vector3(0, 0, -8))
+			for x: float in [0.74, 1.12]:
+				m.tube(Vector3(x, 1.16, 0.08), 0.019, 1.39, STEEL)
+			m.box(Vector3(-0.74, 0.67, 0.28), Vector3(1.76, 0.19, 0.28), CONCRETE)
+			_sign_face(host, Vector3(-0.74, 0.67, 0.434), 1.62)
+		&"park":
+			for x: float in [-1.32, 1.32]:
+				m.box(Vector3(x, 1.20, -0.34), Vector3(0.14, 2.40, 0.17), WOOD)
+			for i in 8:
+				var x := (float(i) - 3.5) * 0.42
+				m.box(Vector3(x, 2.39, -0.13), Vector3(0.105, 0.13, 1.35), WOOD)
+			m.box(Vector3(0, 2.24, -0.34), Vector3(3.16, 0.17, 0.20), WOOD)
+			m.box(Vector3(0, 0.43, -0.06), Vector3(2.29, 0.11, 0.58), WOOD)
+			m.box(Vector3(0, 0.76, -0.35), Vector3(2.32, 0.22, 0.08), WOOD, Vector3(11, 0, 0))
+			_board(m, Vector3(0, 1.68, -0.34), 2.19, OXIDE)
+			_sign_face(host, Vector3(0, 1.68, -0.286), 2.04)
+		&"school":
+			for s: float in [-1, 1]:
+				var x := s * 1.46
+				m.box(Vector3(x, 0.95, -0.40), Vector3(0.46, 1.90, 0.53), OXIDE)
+				m.box(Vector3(x, 1.95, -0.40), Vector3(0.58, 0.14, 0.61), CONCRETE)
+				for i in 6:
+					var y := 0.19 + i * 0.27
+					m.box(Vector3(x, y, -0.128), Vector3(0.47, 0.033, 0.019), SHADE)
+			m.box(Vector3(-0.85, 0.15, 0.40), Vector3(0.40, 0.30, 0.43), CONCRETE)
+			m.tube(Vector3(-0.85, 1.57, 0.40), 0.044, 2.88, STEEL)
+			m.box(Vector3(-0.53, 2.80, 0.40), Vector3(0.68, 0.30, 0.044), OXIDE, Vector3(0, 0, -8))
+			m.box(Vector3(0.83, 1.24, 0.36), Vector3(0.12, 2.48, 0.13), STEEL)
+			m.box(Vector3(0.83, 2.31, 0.43), Vector3(0.84, 0.44, 0.082), ENAMEL)
+			m.ring(Vector3(0.83, 2.09, 0.62), 0.19, OXIDE)
+			_board(m, Vector3(0, 1.35, -0.44), 1.77, ENAMEL)
+			_sign_face(host, Vector3(0, 1.35, -0.384), 1.64)
+		&"hospital":
+			_stretcher(m, Vector3(-0.61, 0, 0.16))
+			for x: float in [-1.39, 0.48]:
+				m.box(Vector3(x, 0.56, -0.59), Vector3(0.12, 1.11, 0.15), STEEL)
+			m.box(Vector3(-0.45, 0.94, -0.59), Vector3(1.92, 0.16, 0.10), ENAMEL)
+			for i in 5:
+				m.box(Vector3(-1.13 + i * 0.33, 0.94, -0.529), Vector3(0.12, 0.16, 0.04), OXIDE)
+			_board(m, Vector3(1.05, 1.50, 0.30), 1.13, ENAMEL)
+			m.box(Vector3(1.05, 1.90, 0.36), Vector3(0.44, 0.12, 0.045), OXIDE)
+			m.box(Vector3(1.05, 1.90, 0.36), Vector3(0.12, 0.43, 0.045), OXIDE)
+			_sign_face(host, Vector3(1.05, 1.49, 0.359), 1.03)
+		&"gas_station":
+			for x: float in [-0.62, 0.63]:
+				_pump(m, Vector3(x, 0, 0.10))
+				m.box(Vector3(x, 1.26, -0.62), Vector3(0.13, 2.52, 0.14), STEEL)
+			m.box(Vector3(0, 2.61, 0), Vector3(2.44, 0.24, 1.56), OXIDE)
+			m.box(Vector3(0, 2.55, 0.79), Vector3(2.42, 0.074, 0.026), ENAMEL)
+			_board(m, Vector3(1.43, 2.07, 0.08), 0.63, STEEL)
+			m.box(Vector3(1.43, 1.12, 0.08), Vector3(0.37, 2.25, 0.24), STEEL)
+			var prices := _StreetMesh.new()
+			for row in 3:
+				prices.box(Vector3(1.43, 1.97 - row * 0.17, 0.22), Vector3(0.47, 0.094, 0.038), Color("#d49945"))
+			_totem_mat = _plain(Color.WHITE, 0.74)
+			_totem_mat.vertex_color_use_as_albedo = true
+			_totem_mat.emission_enabled = true
+			_totem_mat.emission = Color("#b86b24")
+			_totem_mat.emission_energy_multiplier = 0.0
+			prices.build(host, "PoweredPriceRail", _totem_mat)
+			_sign_face(host, Vector3(1.43, 2.30, 0.22), 0.57)
+		&"police":
+			_roadblock(m, Vector3(-0.68, 0, 0.51), 2.19)
+			_roadblock(m, Vector3(-0.55, 0, -0.42), 1.96)
+			_board(m, Vector3(1.06, 1.43, -0.07), 1.22, STEEL)
+			_sign_face(host, Vector3(1.06, 1.43, -0.014), 1.13)
+		&"warehouses":
+			var end := Vector3(-0.57, 0, -0.17)
+			m.box(end + Vector3.UP * 1.30, Vector3(2.25, 2.56, 0.79), OXIDE)
+			for i in 11:
+				m.box(end + Vector3(-1.04 + 0.207 * i, 1.31, 0.405), Vector3(0.075, 2.43, 0.06), OXIDE.lerp(SHADE, 0.22 + (i % 2) * 0.09))
+			for y: float in [0.10, 2.49]:
+				m.box(end + Vector3(0, y, 0.45), Vector3(2.29, 0.12, 0.13), STEEL)
+			for x: float in [-0.68, 0.68]:
+				m.tube(end + Vector3(x, 1.29, 0.48), 0.037, 2.17, STEEL)
+				m.box(end + Vector3(x + 0.16, 1.12, 0.48), Vector3(0.34, 0.048, 0.15), STEEL)
+			_pallets(m, Vector3(0.98, 0, 0.11))
+			m.box(Vector3(-0.57, 1.80, 0.36), Vector3(1.16, 0.30, 0.042), ENAMEL)
+			_sign_face(host, Vector3(-0.57, 1.80, 0.387), 1.12)
+		&"industrial":
+			_steam_main(m, 3.25, 2.10, -0.37)
+			for x: float in [-1.42, 1.42]:
+				m.box(Vector3(x, 1.12, -0.37), Vector3(0.24, 2.24, 0.45), STEEL)
+				m.box(Vector3(x, 0.22, -0.37), Vector3(0.50, 0.44, 0.54), CONCRETE)
+			_board(m, Vector3(0.49, 1.38, 0.34), 1.76, STEEL)
+			_sign_face(host, Vector3(0.49, 1.38, 0.394), 1.65)
+		&"substation":
+			m.box(Vector3(0, 0.76, -0.15), Vector3(1.99, 1.42, 0.92), STEEL)
+			for x: float in [-0.79, -0.56, -0.33, -0.10, 0.13, 0.36, 0.59, 0.82]:
+				m.box(Vector3(x, 0.78, 0.37), Vector3(0.082, 1.17, 0.32), SHADE)
+			for x: float in [-0.68, 0, 0.68]:
+				_insulator(m, Vector3(x, 1.48, -0.23))
+			for x: float in [-1.63, 1.63]:
+				m.box(Vector3(x, 0.72, 0.70), Vector3(0.11, 1.44, 0.10), STEEL)
+			for i in 15:
+				m.box(Vector3(-1.46 + i * 0.21, 0.52, 0.70), Vector3(0.026, 1.02, 0.037), STEEL)
+			for y: float in [0.19, 0.61, 1.02]:
+				m.box(Vector3(0, y, 0.70), Vector3(3.26, 0.043, 0.072), STEEL)
+			m.box(Vector3(0.79, 1.10, 0.77), Vector3(0.99, 0.35, 0.058), OCHRE)
+			_sign_face(host, Vector3(0.79, 1.10, 0.805), 0.92)
+		&"power_station":
+			for y: float in [2.02, 2.73]:
+				_steam_main(m, 3.48, y, -0.36)
+			for x: float in [-1.53, 1.53]:
+				m.box(Vector3(x, 1.29, -0.38), Vector3(0.27, 2.58, 0.55), CONCRETE)
+				m.box(Vector3(x, 0.10, -0.38), Vector3(0.46, 0.20, 0.69), CONCRETE)
+			for x: float in [-0.85, 0, 0.85]:
+				m.box(Vector3(x, 0.70, 0.32), Vector3(0.81, 1.40, 0.59), STEEL)
+				m.box(Vector3(x, 1.23, 0.63), Vector3(0.63, 0.23, 0.046), SHADE)
+				m.box(Vector3(x + 0.25, 0.72, 0.68), Vector3(0.044, 0.22, 0.067), OCHRE)
+			m.box(Vector3(0, 1.67, 0.45), Vector3(2.53, 0.32, 0.105), ENAMEL)
+			_sign_face(host, Vector3(0, 1.67, 0.51), 2.42)
+
+
+func _sign_face(host: Node3D, at: Vector3, width: float) -> void:
+	var marker := Marker3D.new()
+	marker.position = at
+	marker.set_meta(&"civic_width", width)
+	marker.add_to_group(&"civic_sign_face")
+	host.add_child(marker)
+
+
+func _board(m: _StreetMesh, at: Vector3, width: float, paint: Color) -> void:
+	var h := at.y - 0.12
+	for s: float in [-1.0, 1.0]:
+		m.box(Vector3(at.x + s * width * 0.33, h * 0.5, at.z), Vector3(0.08, h, 0.09), STEEL)
+	m.box(at, Vector3(width, 0.55, 0.09), paint)
+	m.box(at + Vector3(0, 0.30, 0), Vector3(width + 0.08, 0.062, 0.17), STEEL, Vector3(-6, 0, 0))
+
+
+func _stretcher(m: _StreetMesh, at: Vector3) -> void:
+	for x: float in [-0.67, 0.67]:
+		for z: float in [-0.26, 0.26]:
+			m.tube(at + Vector3(x, 0.10, z), 0.093, 0.065, SHADE, Vector3.BACK)
+			m.tube(at + Vector3(x, 0.44, z), 0.036, 0.61, STEEL)
+	for z: float in [-0.28, 0.28]:
+		m.box(at + Vector3(0, 0.45, z), Vector3(1.60, 0.048, 0.05), STEEL, Vector3(0, 0, 17))
+		m.box(at + Vector3(0, 0.45, z), Vector3(1.60, 0.048, 0.05), STEEL, Vector3(0, 0, -17))
+	m.box(at + Vector3.UP * 0.78, Vector3(1.92, 0.11, 0.71), STEEL)
+	m.box(at + Vector3(-0.06, 0.865, 0), Vector3(1.63, 0.066, 0.58), ENAMEL)
+	m.box(at + Vector3(-0.37, 0.918, 0), Vector3(0.45, 0.085, 0.49), OXIDE, Vector3(0, 0, -10))
+
+
+func _pump(m: _StreetMesh, at: Vector3) -> void:
+	m.box(at + Vector3.UP * 0.08, Vector3(1.10, 0.16, 0.66), CONCRETE)
+	m.box(at + Vector3.UP * 0.70, Vector3(0.53, 1.09, 0.35), OXIDE)
+	m.box(at + Vector3.UP * 1.34, Vector3(0.65, 0.39, 0.43), ENAMEL)
+	m.box(at + Vector3(0, 1.37, 0.224), Vector3(0.46, 0.17, 0.04), SHADE)
+	m.tube(at + Vector3(0.37, 0.70, 0), 0.032, 0.80, STEEL)
+	m.box(at + Vector3(0.32, 1.10, 0), Vector3(0.15, 0.052, 0.072), STEEL)
+
+
+func _roadblock(m: _StreetMesh, at: Vector3, w: float) -> void:
+	m.box(at + Vector3.UP * 0.165, Vector3(w, 0.33, 0.57), CONCRETE)
+	m.box(at + Vector3.UP * 0.43, Vector3(w - 0.13, 0.38, 0.31), CONCRETE)
+	m.box(at + Vector3.UP * 0.78, Vector3(w, 0.15, 0.10), ENAMEL)
+	m.box(at + Vector3(-w * 0.45, 0.68, 0), Vector3(0.18, 0.26, 0.24), SHADE)
+	for n in 6:
+		m.box(at + Vector3((n - 2.5) * w / 7, 0.78, 0.056), Vector3(0.115, 0.14, 0.027), OXIDE, Vector3(0, 0, -24))
+
+
+func _pallets(m: _StreetMesh, at: Vector3) -> void:
+	for level in 3:
+		for x: float in [-0.52, 0.52]:
+			m.box(at + Vector3(x, 0.055 + level * 0.18, 0), Vector3(0.125, 0.11, 0.83), WOOD)
+		for z: float in [-0.34, -0.115, 0.115, 0.34]:
+			m.box(at + Vector3(0, 0.144 + level * 0.18, z), Vector3(1.20, 0.068, 0.161), WOOD)
+	m.box(at + Vector3(0, 0.77, -0.05), Vector3(0.97, 0.48, 0.67), WOOD)
+	for x: float in [-0.33, 0.33]:
+		m.box(at + Vector3(x, 0.77, -0.05), Vector3(0.069, 0.50, 0.68), STEEL)
+
+
+func _insulator(m: _StreetMesh, at: Vector3) -> void:
+	m.tube(at + Vector3.UP * 0.31, 0.076, 0.62, OXIDE, Vector3.UP, 0.058)
+	for n in 4:
+		m.tube(at + Vector3.UP * (0.1 + n * 0.13), 0.164, 0.058, ENAMEL, Vector3.UP, 0.117)
+
+
+func _steam_main(m: _StreetMesh, w: float, y: float, z: float) -> void:
+	m.tube(Vector3(0, y, z), 0.233, w, STEEL, Vector3.RIGHT)
+	for x: float in [-0.33, 0.33]:
+		m.tube(Vector3(w * x, y, z), 0.329, 0.137, OXIDE, Vector3.RIGHT)
+		for bolt in 5:
+			var a := bolt * TAU / 5.0
+			m.tube(Vector3(w * x + 0.079, y + 0.284 * sin(a), z + 0.284 * cos(a)), 0.034, 0.067, STEEL, Vector3.RIGHT)
+
+
+static func _clear_lot(ground: _Ground, bounds: Rect2, avoid: Array[Vector2], gap: float = _Ground.FURNITURE_GAP_M) -> bool:
 	for block in ground.reserved:
 		if bounds.intersects(block):
 			return false
-	if not ground.separated(bounds):
+	if not ground.separated(bounds, gap):
 		return false
 	for point in avoid:
 		if point.distance_squared_to(point.clamp(bounds.position, bounds.end)) < 1.8 * 1.8:

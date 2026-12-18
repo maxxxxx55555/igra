@@ -73,6 +73,7 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 		if shadows != null:
 			shadows.stamp_all(spots, 0.8 if kind in ["wreck", "pipes", "cabinet"] else 0.5)
 	_street_clutter(sb, clear, low, shadows)
+	_reface(district_id)
 	set_detail(float(clampi(int(SettingsManager.get_setting("graphics_tier", 2)), 0, 2)))
 
 func set_detail(detail: float) -> void:
@@ -196,6 +197,146 @@ func _add_batch(node_name: String, kind: String, xforms: Array) -> void:
 	if kind in ["sacks", "tyres"]:
 		mmi.visibility_range_end = 38.0 + mm.get_aabb().size.length() * 0.5
 	add_child(mmi)
+
+# Recut the silhouette, not the placement. Every variant is packed
+# inside the donor AABB after seating, so the seeded keepouts, yard
+# slots and loose-body population do not drift across rebuilds.
+func _reface(district_id: StringName) -> void:
+	var keys: Array[String] = []
+	match district_id:
+		&"suburbs": keys = ["pallets"]
+		&"residential": keys = ["cabinet"]
+		&"park": keys = ["pallets", "shrub"]
+		&"school": keys = ["barrier"]
+		&"hospital": keys = ["cabinet"]
+		&"gas_station": keys = ["tyres", "cabinet"]
+		&"police": keys = ["barrier"]
+		&"warehouses": keys = ["pallets"]
+		&"industrial": keys = ["pipes"]
+		&"substation", &"power_station": keys = ["pipes", "cabinet"]
+	for key in keys:
+		var batch := get_node_or_null("Urban_" + key.capitalize()) as MultiMeshInstance3D
+		if batch == null:
+			continue
+		var detail := _shape_identity(district_id, key)
+		if detail.is_empty():
+			continue
+		var donor: AABB = batch.multimesh.mesh.get_aabb()
+		var props := _Parts.build(detail.parts)
+		var raw: AABB = props.get_aabb()
+		var size: Vector3 = donor.size * detail.fill
+		var fit := Vector3(size.x / raw.size.x, size.y / raw.size.y, size.z / raw.size.z)
+		var at := donor.get_center() - raw.get_center() * fit
+		at.y = donor.position.y - raw.position.y * fit.y
+		var shape := _Parts.build(detail.parts, Transform3D(Basis.from_scale(fit), at))
+		batch.multimesh.mesh = shape
+		# Capacity and texture signature are unchanged. Only exterior paint
+		# inherits this restrained, district-specific tone.
+		var material := batch.material_override as StandardMaterial3D
+		if material != null:
+			material.albedo_color *= detail.get("tint", Color.WHITE)
+
+
+func _shape_identity(id: StringName, key: String) -> Dictionary:
+	var parts: Array = []
+	var fill := Vector3.ONE
+	var tint := Color.WHITE
+	match [id, key]:
+		[&"suburbs", "pallets"]:
+			parts = [
+				_Parts.part(&"box", Vector3(1.0, 0.26, 0.59), Vector3(0, 0.13, 0)),
+				_Parts.part(&"box", Vector3(1.12, 0.076, 0.64), Vector3(0, 0.28, 0)),
+			]
+			for x: float in [-0.39, 0.39]:
+				parts.append(_Parts.part(&"box", Vector3(0.065, 0.29, 0.064), Vector3(x, 0.147, 0.305)))
+			fill = Vector3(0.94, 0.66, 0.92)
+		[&"park", "pallets"]:
+			for z: float in [-0.16, 0, 0.16]:
+				parts.append(_Parts.part(&"box", Vector3(1.46, 0.080, 0.13), Vector3(0, 0.43, z)))
+			for x: float in [-0.61, 0.61]:
+				parts.append(_Parts.part(&"box", Vector3(0.11, 0.42, 0.36), Vector3(x, 0.21, 0)))
+				parts.append(_Parts.part(&"box", Vector3(0.07, 0.39, 0.065), Vector3(x, 0.62, -0.21), Vector3(-11, 0, 0)))
+			for y: float in [0.60, 0.77]:
+				parts.append(_Parts.part(&"box", Vector3(1.43, 0.10, 0.064), Vector3(0, y, -0.24), Vector3(-11, 0, 0)))
+			tint = Color(1.0, 0.90, 0.79)
+		[&"park", "shrub"]:
+			for i in 7:
+				var a := float(i) * 137.5
+				var tip := 0.46 + float(i % 3) * 0.12
+				var az := deg_to_rad(a)
+				parts.append(_Parts.part(&"cyl", Vector3(0.022, tip, 0.037), Vector3(cos(az) * 0.115, tip * 0.44, sin(az) * 0.115), Vector3(17 + (i % 3) * 9, a, 0)))
+			fill = Vector3(0.99, 0.76, 0.99)
+			tint = Color(0.82, 0.90, 0.76)
+		[&"school", "barrier"]:
+			for x: float in [-0.91, 0.91]:
+				parts.append(_Parts.part(&"box", Vector3(0.14, 1.21, 0.13), Vector3(x, 0.61, 0)))
+			for i in 11:
+				var h := 0.82 + 0.02 * (i % 4)
+				parts.append(_Parts.part(&"box", Vector3(0.058, h, 0.05), Vector3((i - 5) * 0.161, 0.61, 0)))
+			for y: float in [0.31, 0.91]:
+				parts.append(_Parts.part(&"box", Vector3(1.89, 0.073, 0.063), Vector3(0, y, 0)))
+			fill = Vector3(0.99, 0.74, 0.82)
+		[&"police", "barrier"]:
+			parts = [
+				_Parts.part(&"box", Vector3(1.94, 0.23, 0.52), Vector3(0, 0.115, 0)),
+				_Parts.part(&"box", Vector3(1.89, 0.33, 0.33), Vector3(0, 0.39, 0)),
+				_Parts.part(&"box", Vector3(1.87, 0.048, 0.36), Vector3(0, 0.58, 0)),
+			]
+			for x: float in [-0.65, 0.65]:
+				parts.append(_Parts.part(&"box", Vector3(0.23, 0.18, 0.065), Vector3(x, 0.09, 0.27)))
+			fill = Vector3(1.0, 0.56, 1.0)
+			tint = Color(0.72, 0.85, 0.86)
+		[&"gas_station", "tyres"]:
+			for i in 3:
+				parts.append(_Parts.part(&"tor", Vector3(0.25, 0.43, 0), Vector3(0.028 * (i % 2), 0.10 + 0.163 * i, -0.024 * (i % 2))))
+			tint = Color(0.96, 0.89, 0.85)
+		[&"warehouses", "pallets"]:
+			for y: float in [0.045, 0.53]:
+				for z: float in [-0.30, -0.10, 0.10, 0.30]:
+					parts.append(_Parts.part(&"box", Vector3(1.23, 0.071, 0.16), Vector3(0, y, z)))
+			for x: float in [-0.55, 0.55]:
+				for z: float in [-0.31, 0.31]:
+					parts.append(_Parts.part(&"box", Vector3(0.09, 0.54, 0.09), Vector3(x, 0.27, z)))
+			parts.append(_Parts.part(&"box", Vector3(0.53, 0.28, 0.58), Vector3(-0.24, 0.22, 0)))
+			fill = Vector3(0.99, 0.92, 0.97)
+		[&"industrial", "pipes"]:
+			for y: float in [0.21, 0.55]:
+				for z: float in [-0.19, 0.19]:
+					parts.append(_Parts.part(&"cyl", Vector3(0.123, 2.35, 0.123), Vector3(0, y, z), Vector3(0, 0, 90)))
+					for x: float in [-0.97, 0.97]:
+						parts.append(_Parts.part(&"cyl", Vector3(0.17, 0.09, 0.17), Vector3(x, y, z), Vector3(0, 0, 90)))
+			for x: float in [-0.73, 0.73]:
+				parts.append(_Parts.part(&"box", Vector3(0.15, 0.14, 0.82), Vector3(x, 0.07, 0)))
+		[&"substation", "pipes"], [&"power_station", "pipes"]:
+			var count := 2 if id == &"substation" else 3
+			for i in count:
+				var x := -0.66 + i * 0.67
+				parts.append(_Parts.part(&"cyl", Vector3(0.25, 0.27, 0.25), Vector3(x, 0.28, 0), Vector3(0, 0, 90)))
+				for side: float in [-1, 1]:
+					parts.append(_Parts.part(&"cyl", Vector3(0.35, 0.065, 0.35), Vector3(x + side * 0.15, 0.35, 0), Vector3(0, 0, 90)))
+			tint = Color(0.87, 0.89, 0.82)
+		_:
+			# Locker/first-aid cabinet, fuel drum or switchgear door.
+			if key == "cabinet":
+				fill = Vector3(0.94, 0.90, 0.94)
+				if id == &"gas_station":
+					for h: float in [0.05, 0.25, 0.73, 0.96]:
+						parts.append(_Parts.part(&"cyl", Vector3(0.27, 0.052, 0.27), Vector3(0, h, 0)))
+					parts.append(_Parts.part(&"cyl", Vector3(0.25, 0.95, 0.25), Vector3(0, 0.5, 0)))
+					fill.y = 0.66
+					tint = Color(1.0, 0.81, 0.64)
+				else:
+					parts.append(_Parts.part(&"box", Vector3(0.93, 1.40, 0.55), Vector3(0, 0.70, 0)))
+					for x: float in [-0.23, 0.23]:
+						parts.append(_Parts.part(&"box", Vector3(0.42, 1.28, 0.056), Vector3(x, 0.71, 0.29)))
+						parts.append(_Parts.part(&"box", Vector3(0.053, 0.162, 0.048), Vector3(x + 0.13, 0.69, 0.34)))
+					if id in [&"power_station", &"substation"]:
+						for y: float in [0.26, 0.38, 0.50, 1.12]:
+							parts.append(_Parts.part(&"box", Vector3(0.75, 0.05, 0.055), Vector3(0, y, 0.34)))
+					if id == &"hospital":
+						tint = Color(0.95, 1.17, 1.0)
+	return {"parts": parts, "fill": fill, "tint": tint} if not parts.is_empty() else {}
+
 
 func _material(kind: String) -> StandardMaterial3D:
 	if _mat_cache.has(kind):

@@ -37,12 +37,12 @@ const PARTS := {
 		["cyl", Vector3(0.4, 0.53, 1.0), Vector3(0.0, 26.45, 0.0), Vector3.ZERO, true],
 	],
 	&"residential": [  # Offset lift shaft, set-back terrace and rooftop aerial.
-		["box", Vector3(12.0, 30.7, 9.0), Vector3(0.0, 15.35, 0.0), Vector3.ZERO, false],
+		["box", Vector3(14.0, 30.7, 9.0), Vector3(0.8, 15.35, 0.0), Vector3.ZERO, false],
 		["box", Vector3(3.2, 35.0, 5.0), Vector3(-7.5, 17.5, 0.8), Vector3.ZERO, false],
-		["box", Vector3(4.15, 0.58, 5.9), Vector3(-7.5, 35.1, 0.8), Vector3.ZERO, false],
+		["box", Vector3(4.9, 0.72, 5.9), Vector3(-7.5, 35.1, 0.8), Vector3.ZERO, false],
 		["box", Vector3(5.0, 22.8, 6.0), Vector3(8.4, 11.4, -1.0), Vector3.ZERO, false],
-		["box", Vector3(5.4, 2.4, 6.0), Vector3(-1.7, 31.85, 0.0), Vector3.ZERO, false],
-		["box", Vector3(6.2, 0.4, 6.4), Vector3(-1.7, 33.15, 0.0), Vector3.ZERO, false],
+		["box", Vector3(6.1, 2.4, 6.0), Vector3(-1.7, 31.85, 0.0), Vector3.ZERO, false],
+		["box", Vector3(6.8, 0.4, 6.4), Vector3(-1.7, 33.15, 0.0), Vector3.ZERO, false],
 		["cyl", Vector3(0.18, 0.35, 6.4), Vector3(-1.65, 36.4, 0.0), Vector3.ZERO, false],
 		["box", Vector3(4.8, 0.28, 0.4), Vector3(-1.65, 37.5, 0.0), Vector3.ZERO, false],
 		["box", Vector3(2.7, 0.26, 0.4), Vector3(-1.65, 38.7, 0.0), Vector3.ZERO, false],
@@ -220,8 +220,9 @@ static func build(district_id: StringName, at: Vector3) -> Node3D:
 	if district_id == &"school":
 		root.position.x += 14.0
 	elif district_id == &"residential":
-		# Frame the shaft and aerial beside the moon in the westward gap at spawn.
-		root.position.x -= 12.0
+		# Frame the stepped crown against the brighter western sky, not the
+		# black roofline. The tower stays outside the north wall.
+		root.position += Vector3(-48.0, 0.0, -7.0)
 	var body_mat := StandardMaterial3D.new()
 	body_mat.albedo_color = BODY_COLOR
 	body_mat.roughness = 1.0

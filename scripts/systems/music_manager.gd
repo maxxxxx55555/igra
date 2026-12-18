@@ -452,7 +452,7 @@ func _crossfade(prev: AudioStreamPlayer, next: AudioStreamPlayer, stream: AudioS
 	_start_bed(next, stream, kind)
 	_fade = _new_fade()
 	_fade.tween_method(_mix_beds.bind(prev, next, prev.volume_linear, next.volume_linear,
-		db_to_linear(_track_db(kind))), 0.0, 1.0, 3.5 if kind == Mood.AMBIENT else FADE_TIME)
+		db_to_linear(_track_db(kind))), 0.0, 1.0, FADE_TIME)
 	_fade.tween_callback(_retire.bind(prev))
 
 # Orthogonal gain curves preserve power, also when reversing midway:

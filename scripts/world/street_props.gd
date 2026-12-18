@@ -115,7 +115,6 @@ func _init_meshes() -> void:
 	_trunk.height = 2.5
 	_trunk.radial_segments = POST_SEGMENTS
 	_trunk.rings = 1
-	_leaf = _TreeMeshes.build()
 	_cone = DETAIL.module(&"bollard")
 
 ## P2 (EMISSIVE FIX + PERF wave): D1 draw calls measured 234 with full
@@ -167,7 +166,7 @@ func build() -> void:
 				_spawn_cone(pos, road)
 	_fill_lamp_gaps(sb, district_id)
 	_build_streetlight_multimesh()
-	_build_prop_multimesh()
+	_reserve_street_slots()
 	var motes: Node = preload("res://scripts/effects/dust_motes.gd").new()
 	add_child(motes)
 	_tune_motes(motes)
@@ -245,6 +244,8 @@ func _finish_street() -> void:
 				var feet: float = collider.position.y - collider.shape.height * 0.5
 				actor.position.y = maxf(actor.position.y, ground.height(actor.position) - feet)
 	_Physics.populate(self, ground, _district_id)
+	_compose_street()
+	_build_prop_multimesh()
 	ground = null
 
 
@@ -703,14 +704,109 @@ func _on_setting_changed(key: String, _value: Variant) -> void:
 	if key == "reduce_camera_motion" or key == "reduce_ui_motion":
 		_apply_sway()
 
+# Gameplay places setpieces, manholes and sleeping bodies against these original
+# seeded slots. Keep the survey stable; only choose the visual kit afterwards.
+func _reserve_street_slots() -> void:
+	for at in _bench_positions:
+		ground.avoid(at, 1.05)
+	for at in _tree_positions:
+		ground.avoid(at, 0.36)
+	for at in _cone_positions:
+		ground.avoid(at, 0.36)
+	# Urban dressing stamps the same shadow board before the final batches.
+	_stamp_shadows([], "")
+
+static func _spaced(slots: Array[Vector3], every: int) -> Array[Vector3]:
+	var kept: Array[Vector3] = []
+	for i in range(0, slots.size(), every):
+		kept.append(slots[i])
+	return kept
+
+func _compose_street() -> void:
+	var clear: Array[Vector2] = []
+	for group: StringName in [&"pickup", &"interactable", &"hiding_spot"]:
+		for item in get_tree().get_nodes_in_group(group):
+			if item is Node3D and get_parent().is_ancestor_of(item):
+				var here := to_local(item.global_position)
+				clear.append(Vector2(here.x, here.z))
+	_bench_positions = _clear_slots(_bench_positions, clear, 2.15)
+	_tree_positions = _clear_slots(_tree_positions, clear, 1.9)
+	_cone_positions = _clear_slots(_cone_positions, clear, 1.9)
+	match _district_id:
+		&"park":
+			_cone_positions.clear()
+			_plant_avenue(clear)
+		&"suburbs", &"residential", &"school":
+			_cone_positions.clear()
+			_tree_positions = _spaced(_tree_positions, 3 if _district_id == &"school" else 2)
+			if _district_id == &"residential":
+				_bench_positions = _spaced(_bench_positions, 2)
+		&"hospital", &"police":
+			_bench_positions = _spaced(_bench_positions, 2)
+			_tree_positions = _spaced(_tree_positions, 2 if _district_id == &"hospital" else 3)
+			_cone_positions = _spaced(_cone_positions, 3)
+		&"gas_station", &"warehouses", &"industrial", &"substation", &"power_station":
+			var pitch := 2 if _district_id in [&"gas_station", &"warehouses"] else 3
+			_cone_positions.append_array(_spaced(_tree_positions, pitch))
+			_tree_positions.clear()
+			if _district_id in [&"substation", &"power_station"]:
+				_cone_positions.append_array(_spaced(_bench_positions, pitch))
+				_bench_positions.clear()
+			else:
+				_bench_positions = _spaced(_bench_positions, pitch)
+
+func _clear_slots(slots: Array[Vector3], clear: Array[Vector2], radius: float) -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	for at in slots:
+		var xz := Vector2(at.x, at.z)
+		var free := not is_room_reserved(at)
+		for point in clear:
+			if xz.distance_squared_to(point) < radius * radius:
+				free = false
+				break
+		if free:
+			result.append(at)
+	return result
+
+func _plant_avenue(clear: Array[Vector2]) -> void:
+	var streets := get_node(street_builder_path) as StreetBuilder
+	# Search actual sidewalks only after every interactive and physics footprint is claimed.
+	var stride := 2 if _low_tier else 1
+	var rows := 0
+	for i in range(0, streets.roads.size(), stride):
+		var road: Dictionary = streets.roads[i]
+		var centre := streets.road_pos_at(road, float(road.length) * (0.36 if i % 2 == 0 else 0.64))
+		var across := _side_offset(road, streets.road_width * 0.5 + streets.sidewalk_width * 0.55)
+		for side: float in [-1.0, 1.0]:
+			var seat := side > 0.0 and rows % 2 == 0
+			var at := centre + across * side
+			var envelope := _bench.get_aabb() if seat else AABB(Vector3(-0.24, 0, -0.24), Vector3(0.48, 2.5, 0.48))
+			at = ground.furnish(at, Transform3D(Basis.IDENTITY, at) * envelope, clear)
+			if at != Vector3.INF:
+				if seat:
+					_bench_positions.append(at)
+				else:
+					_tree_positions.append(at)
+		rows += 1
+
 func _build_prop_multimesh() -> void:
 	_build_one_multimesh(_bench_positions, _bench, DETAIL.weathered(Color("#3b3328")), "BenchesBatched")
 	if not _tree_positions.is_empty():
+		_leaf = _TreeMeshes.build()
 		_build_one_multimesh(_raised(_tree_positions, 1.25), _trunk,
 			_bark_material(), "TreeTrunksBatched")
 		_build_one_multimesh(_raised(_tree_positions, 3.4), _leaf, _leaf_material(), "TreeLeavesBatched")
 	if not _cone_positions.is_empty():
-		_build_one_multimesh(_cone_positions, _cone, DETAIL.weathered(Color("#252b2e")), "ConesBatched")
+		_build_one_multimesh(_cone_positions, _cone, DETAIL.weathered(_bollard_tint()), "ConesBatched")
+
+func _bollard_tint() -> Color:
+	match _district_id:
+		&"gas_station", &"substation":
+			return Color("#ad8c47")
+		&"industrial", &"power_station", &"warehouses":
+			return Color("#9a7745")
+		_:
+			return Color("#5d6264")
 
 ## Corroded cast iron from the main-menu canon: its normal/roughness maps break
 ## the flat cone silhouette and the dark tint keeps it from glowing beige.
@@ -756,7 +852,6 @@ func _build_one_multimesh(positions: Array[Vector3], mesh: Mesh, material: Mater
 		var base := mesh.get_aabb().position.y
 		for i in positions.size():
 			positions[i].y = ground.height(positions[i]) - base
-			ground.avoid(positions[i], 1.05 if node_name == "BenchesBatched" else 0.36)
 	_stamp_shadows(positions, node_name)
 	if positions.is_empty():
 		return

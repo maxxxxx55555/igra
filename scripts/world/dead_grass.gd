@@ -14,6 +14,14 @@ const SWAY_M: float = 0.08
 @export var district_id: StringName = &""
 var keepouts: Array[Rect2] = []
 var _mat: ShaderMaterial = null
+# Sixteen is the original courtyard budget. Broader, clustered tufts give
+# suburbs denser verges without increasing its triangle count.
+const COVER := {
+	&"suburbs": 16, &"residential": 6, &"park": 24, &"school": 7,
+	&"hospital": 4, &"gas_station": 3, &"police": 1, &"warehouses": 4,
+	&"industrial": 2, &"substation": 1, &"power_station": 1,
+}
+var _cover := 16
 
 func _ready() -> void:
 	name = "DeadGrass"
@@ -25,11 +33,23 @@ func _ready() -> void:
 	multimesh.mesh = _tuft_mesh()
 	var tufts: Array[Transform3D] = []
 	# round and round the courtyards, so that the first N tufts of the multimesh are the first N / 9 of every one
-	for i in 9 * PER_COURTYARD[-1]:
+	_cover = COVER.get(district_id, 16)
+	var lush := district_id in [&"park", &"suburbs"]
+	for i in 9 * _cover:
 		var cell: int = i % 9
 		var at := Vector3((cell % 3 - 1) * CELL_STEP + rng.randf_range(-CELL_REACH, CELL_REACH), 0.0, (cell / 3 - 1) * CELL_STEP + rng.randf_range(-CELL_REACH, CELL_REACH))
 		var width: float = rng.randf_range(0.8, 1.4)
-		var tuft_basis := Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(width, rng.randf_range(0.22, 0.46), width))
+		var height := rng.randf_range(0.22, 0.46)
+		if lush:
+			var edge := -1.0 if (cell + i / 9) % 2 == 0 else 1.0
+			var centre := float(cell / 3 - 1) * CELL_STEP
+			at.z = centre + edge * 2.45 + (at.z - centre) * 0.27
+			width *= 1.26
+			height *= 1.22
+		else:
+			width *= 0.71
+			height *= 0.76
+		var tuft_basis := Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(width, height, width))
 		var blocked := false
 		for lot: Rect2 in keepouts:
 			if lot.has_point(Vector2(at.x, at.z)):
@@ -76,7 +96,7 @@ static func _tuft_mesh() -> ArrayMesh:
 
 func _apply_tier() -> void:
 	var tier: int = clampi(int(SettingsManager.get_setting("graphics_tier", 2)), 0, PER_COURTYARD.size() - 1)
-	multimesh.visible_instance_count = mini(multimesh.instance_count, 9 * PER_COURTYARD[tier])
+	multimesh.visible_instance_count = mini(multimesh.instance_count, 9 * PER_COURTYARD[tier] * _cover / PER_COURTYARD[-1])
 	visible = tier > 0
 
 func _apply_sway() -> void:

@@ -124,6 +124,14 @@ func _is_pooled_voice(voice: Node) -> bool:
 		return voice in _pool_3d or _envelopes.has(voice)
 	return voice is AudioStreamPlayer and voice in _pool
 
+func _is_music_child(voice: Node) -> bool:
+	var p := voice.get_parent()
+	while p != null:
+		if p == MusicManager:
+			return true
+		p = p.get_parent()
+	return false
+
 # A tell may displace a transient, never another attacker's tell. Prefer
 # pooled foley over combat and leave persistent music and loops until last.
 func admit_warning(host: Node) -> bool:
@@ -140,7 +148,7 @@ func admit_warning(host: Node) -> bool:
 				continue
 			var pooled := _is_pooled_voice(voice)
 			var rank := 0 if pooled else 2
-			if voice in [_wind, _rain, _action, _heartbeat, _breath] or MusicManager.is_ancestor_of(voice):
+			if voice in [_wind, _rain, _action, _heartbeat, _breath] or _is_music_child(voice):
 				rank = 4
 			elif voice.bus in [&"Music", &"Combat", &"Ambient"]:
 				rank += 1

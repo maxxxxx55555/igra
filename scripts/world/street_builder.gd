@@ -54,7 +54,6 @@ const _DAMAGE_DECAL := preload("res://assets/shaders/road_damage_decal.gdshader"
 const _DAMAGE_ALBEDO := "res://assets/textures/pbr/wet_asphalt_albedo.webp"
 const _DAMAGE_NORMAL := "res://assets/textures/pbr/wet_asphalt_normal.webp"
 const _ROAD := preload("res://assets/shaders/soviet_road.gdshader")
-const _PUDDLES_V2 := preload("res://shaders/wet_asphalt_puddle_craft.gdshader")
 const _PUDDLES_CANON := preload("res://shaders/menu_canon_wet_asphalt.gdshader")
 const _CANON_PUDDLE_MASK := "res://assets/textures/menu_canon_pbr/menu_asphalt_puddle_mask.webp"
 const _V2_PUDDLE_MASK := "res://assets/textures/visual_v2/asphalt_puddle_mask_v2.webp"
@@ -62,8 +61,29 @@ const _V2_PUDDLE_MASK := "res://assets/textures/visual_v2/asphalt_puddle_mask_v2
 const MARK_LENGTH: float = 1.2
 const MARK_WIDTH: float = 0.16
 
+# District finishes use existing opaque materials. Only their compile-time
+# layout and build-time uniforms change; the road survey stays authoritative.
+enum Finish { ASPHALT, WALK, KERB, GRAIN, PAINT, STRIPES }
+enum Stripes { WORN, ALLEY, PATH, SCHOOL, WARD, FORECOURT, CIVIC, LOADING, WORKS, SERVICE, TURBINE }
+# GRAIN: dry roughness floor, puddle roughness, world-space puddle frequency.
+const FINISHES := {
+	&"suburbs": [Color("#566066"), Color("#303638"), Color("#69665a"), Vector3(0.94, 0.21, 0.044), Vector3(0.074, 0.076, 0.066), Stripes.WORN],
+	&"residential": [Color("#4b535e"), Color("#343b40"), Color("#707275"), Vector3(0.90, 0.17, 0.066), Vector3(0.065, 0.071, 0.077), Stripes.ALLEY],
+	&"park": [Color("#766d50"), Color("#353a2c"), Color("#454b36"), Vector3(0.96, 0.29, 0.095), Vector3.ZERO, Stripes.PATH],
+	&"school": [Color("#525963"), Color("#41413b"), Color("#81775d"), Vector3(0.92, 0.22, 0.061), Vector3(0.14, 0.125, 0.084), Stripes.SCHOOL],
+	&"hospital": [Color("#626970"), Color("#444a4d"), Color("#797e7c"), Vector3(0.87, 0.17, 0.052), Vector3(0.13, 0.14, 0.137), Stripes.WARD],
+	&"gas_station": [Color("#615a50"), Color("#44413c"), Color("#8b7446"), Vector3(0.82, 0.15, 0.097), Vector3(0.19, 0.143, 0.068), Stripes.FORECOURT],
+	&"police": [Color("#555f6c"), Color("#353e46"), Color("#707987"), Vector3(0.88, 0.19, 0.058), Vector3(0.10, 0.118, 0.134), Stripes.CIVIC],
+	&"warehouses": [Color("#817b69"), Color("#45443c"), Color("#806c43"), Vector3(0.95, 0.25, 0.035), Vector3(0.12, 0.101, 0.069), Stripes.LOADING],
+	&"industrial": [Color("#706960"), Color("#443f3a"), Color("#936d40"), Vector3(0.94, 0.24, 0.038), Vector3(0.155, 0.109, 0.061), Stripes.WORKS],
+	&"substation": [Color("#727875"), Color("#404641"), Color("#897d50"), Vector3(0.92, 0.20, 0.032), Vector3(0.14, 0.132, 0.082), Stripes.SERVICE],
+	&"power_station": [Color("#797c80"), Color("#46484b"), Color("#947c4d"), Vector3(0.93, 0.23, 0.028), Vector3(0.157, 0.132, 0.083), Stripes.TURBINE],
+}
+var _finish: Array = FINISHES[&"suburbs"]
+
 func _ready() -> void:
 	add_to_group(&"street_builder")  # Cartography uses this grid as the district-local origin
+	_finish = FINISHES.get(district_id, FINISHES[&"suburbs"])
 	_ensure_mm()
 	if prop_seed == 0:
 		prop_seed = hash(str(district_id))
@@ -75,11 +95,11 @@ func _ready() -> void:
 		mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_road_mm,     _make_road_mesh())
 	_init_mm(_sidewalk_mm, _pavement_mesh())
-	_sidewalk_mm.material_override = _paving(Color("#1b2024"), 0.085)
+	_sidewalk_mm.material_override = _paving(_finish[Finish.WALK], 0.085)
 	_sidewalk_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_marking_mm,  _make_marking_mesh())
 	_init_mm(_curb_mm, DETAIL.module(&"slab"))
-	_curb_mm.material_override = _paving(Color("#202529"), 0.15)
+	_curb_mm.material_override = _paving(_finish[Finish.KERB], 0.15)
 	_curb_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_damage_mm,   _make_damage_mesh())
 	_set_detail()
@@ -127,15 +147,16 @@ func _make_road_mesh() -> BoxMesh:
 	return m
 
 
-func _make_marking_mesh() -> BoxMesh:
-	var m := BoxMesh.new()
-	m.size = Vector3(MARK_LENGTH, TILE_THICKNESS, MARK_WIDTH)
+func _make_marking_mesh() -> PlaneMesh:
+	var m := PlaneMesh.new()
+	m.size = Vector2(MARK_LENGTH, MARK_WIDTH)
+	m.center_offset = Vector3.UP * (TILE_THICKNESS * 0.5)
 	# A pale beige dash read as a plastic block in the wet street; weathered
 	# grey road paint keeps the marking legible without catching the lamp.
 	var paint := ShaderMaterial.new()
 	paint.shader = _ROAD
 	paint.set_shader_parameter(&"paint", 1.0)
-	paint.set_shader_parameter(&"tint", Vector3(0.075, 0.080, 0.082))
+	paint.set_shader_parameter(&"tint", _finish[Finish.PAINT])
 	_surfaces.append(paint)
 	m.material = paint
 	return m
@@ -162,7 +183,8 @@ func _paving(tint: Color, height: float) -> ShaderMaterial:
 	mat.set_shader_parameter(&"contact_ao_height", height)
 	mat.set_shader_parameter(&"contact_ao_strength", 0.76)
 	mat.set_shader_parameter(&"edge_bevel_ao", 0.24)
-	mat.set_shader_parameter(&"base_roughness", 0.93)
+	var grain: Vector3 = _finish[Finish.GRAIN]
+	mat.set_shader_parameter(&"base_roughness", grain.x)
 	mat.set_shader_parameter(&"wet_roughness", 0.46)
 	return mat
 
@@ -170,7 +192,7 @@ func _paving(tint: Color, height: float) -> ShaderMaterial:
 func _asphalt() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	var low := int(SettingsManager.get_setting("graphics_tier", 2)) <= 0
-	mat.shader = _PUDDLES_V2 if low else _PUDDLES_CANON
+	mat.shader = _PUDDLES_CANON
 	var seamless := _PBR.asphalt(mat)
 	if not seamless:
 		mat.set_shader_parameter(&"albedo_tex", load(W2_ASPHALT_ALBEDO))
@@ -178,21 +200,20 @@ func _asphalt() -> ShaderMaterial:
 		mat.set_shader_parameter(&"roughness_tex", load(W2_ASPHALT_ORM))
 	mat.set_shader_parameter(&"puddle_mask_tex", load(_V2_PUDDLE_MASK if low else _CANON_PUDDLE_MASK))
 	mat.set_shader_parameter(&"wetness", 0.62 if low else 0.78)
-	mat.set_shader_parameter(&"puddle_roughness", 0.18)
-	mat.set_shader_parameter(&"dry_roughness_floor", 0.90)
+	var grain: Vector3 = _finish[Finish.GRAIN]
+	mat.set_shader_parameter(&"puddle_roughness", grain.y)
+	mat.set_shader_parameter(&"dry_roughness_floor", grain.x)
 	mat.set_shader_parameter(&"normal_strength", 0.74 if seamless else 0.58)
-	mat.set_shader_parameter(&"tint_color", Color(0.30, 0.33, 0.37) if seamless else Color(0.42, 0.45, 0.50))
+	var asphalt: Color = _finish[Finish.ASPHALT]
+	mat.set_shader_parameter(&"tint_color", asphalt if seamless else asphalt.lightened(0.10))
 	var mist := Color(0.028, 0.040, 0.058)
-	if low:
-		mat.set_shader_parameter(&"ripple_strength", 0.008)
-		mat.set_shader_parameter(&"night_sky_reflect", Vector3.ZERO)
-	else:
-		# Only the grazing lobe of standing water catches the warm lamp.
-		mat.set_shader_parameter(&"district_road", true)
-		mat.set_shader_parameter(&"world_puddle_scale", 0.048)
-		mat.set_shader_parameter(&"mist_sky_tint", mist)
-		mat.set_shader_parameter(&"sodium_bounce", Color("#f0a34a"))
-		mat.set_shader_parameter(&"sodium_bounce_energy", 0.031)
+	# Road wetness now binds the same single opaque surface even on Low.
+	# Keep the lower tier's cheaper mask, motion and reflected-light budget.
+	mat.set_shader_parameter(&"district_road", true)
+	mat.set_shader_parameter(&"world_puddle_scale", grain.z)
+	mat.set_shader_parameter(&"mist_sky_tint", mist)
+	mat.set_shader_parameter(&"sodium_bounce", Color("#f0a34a"))
+	mat.set_shader_parameter(&"sodium_bounce_energy", 0.0 if low else 0.031)
 	return mat
 
 
@@ -355,20 +376,50 @@ func marking_origin(road: Dictionary, step: int) -> Vector3:
 	return road_pos_at(road, float(step) * lane_mark_spacing) + Vector3(0.0, MARKING_LIFT, 0.0)
 
 func _fill_markings() -> void:
-	var total := 0
-	for r in roads:
-		total += int(r.length / lane_mark_spacing)
-	_marking_mm.multimesh.instance_count = total
-	var idx := 0
-	for r in roads:
-		var count := int(r.length / lane_mark_spacing)
-		for s in range(count):
-			var t := Transform3D()
-			t.origin = marking_origin(r, s)
-			if r.dir == "v":
-				t.basis = t.basis.rotated(Vector3.UP, PI * 0.5)
-			_marking_mm.multimesh.set_instance_transform(idx, t)
-			idx += 1
+	var style: int = _finish[Finish.STRIPES]
+	var paint: Array[Transform3D] = []
+	if style != Stripes.PATH:
+		for r: Dictionary in roads:
+			var count := int(r.length / lane_mark_spacing)
+			var axis := Basis(Vector3.UP, PI * 0.5) if r.dir == "v" else Basis.IDENTITY
+			for step in count:
+				var pair := false
+				var verge := 0.0
+				var size := Vector3.ONE
+				match style:
+					Stripes.WORN, Stripes.ALLEY:
+						if step % (3 if style == Stripes.ALLEY else 2) != 0:
+							continue
+						size.x = 0.68 if style == Stripes.WORN else 0.84
+					Stripes.SCHOOL, Stripes.WARD, Stripes.CIVIC:
+						# Transverse paint at real intersections; subdued dashes between.
+						var tile := roundi(float(step) * lane_mark_spacing / tile_size)
+						if _on_crossing(r, tile):
+							size = Vector3(0.28, 1.0, 17.0 if style == Stripes.SCHOOL else 13.0)
+						elif step % (4 if style == Stripes.WARD else 3) != 0:
+							continue
+					Stripes.FORECOURT:
+						if step % 2 != 0:
+							continue
+						pair = true
+						verge = 0.34
+						size.x = 1.55
+					_:
+						# A concrete service lane: edge ticks instead of centre paint.
+						var interval := 2 if style in [Stripes.LOADING, Stripes.TURBINE] else 3
+						if step % interval != 0:
+							continue
+						pair = style in [Stripes.SERVICE, Stripes.TURBINE]
+						verge = road_width * (0.39 if style == Stripes.WORKS else 0.42)
+						size = Vector3(0.72 if style == Stripes.LOADING else 1.18, 1.0, 1.4)
+				var origin := marking_origin(r, step)
+				var frame := axis * Basis.from_scale(size)
+				paint.append(Transform3D(frame, origin + axis.z * verge))
+				if pair:
+					paint.append(Transform3D(frame, origin - axis.z * verge))
+	_marking_mm.multimesh.instance_count = paint.size()
+	for i in paint.size():
+		_marking_mm.multimesh.set_instance_transform(i, paint[i])
 
 ## Whether the tile of step `s` lies on the carriageway of a cross street (one every grid_spacing along a road): the walk and the kerb stop there, so no tile lies flush on the asphalt of the crossing.
 func _on_crossing(road: Dictionary, step: int) -> bool:
