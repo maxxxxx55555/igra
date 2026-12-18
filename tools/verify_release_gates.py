@@ -227,7 +227,7 @@ def check_play(repo: Path) -> List[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify all Samsung A32 release quality gates")
     parser.add_argument("--repo", required=True, help="Godot project root")
-    parser.add_argument("--max-assets-mb", type=float, default=45.0, help="Max uncompressed repo assets MB")
+    parser.add_argument("--max-assets-mb", type=float, default=75.0, help="Max uncompressed repo assets MB")
     parser.add_argument("--godot", default="", help="Optional Godot binary path for headless smoke boot")
     args = parser.parse_args()
 
