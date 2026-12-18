@@ -9,6 +9,8 @@ class_name CityStreetProps
 const _Physics := preload("res://scripts/world/physics_props.gd")
 var ground: _Physics.Ground
 
+# Optional Web asset provider: district construction only; no disk checks per frame.
+var _models: Script
 var _rng := RandomNumberGenerator.new()
 static var _compact_pole: ArrayMesh
 static var _pole_family := -1
@@ -70,7 +72,7 @@ const _HALO_ALPHA: Array[float] = [0.0, 0.22, 0.36, 0.54]
 ## The pool of light on the ground under a lamp, by power stage: DARK, PARTIAL,
 ## STREETS, FULL. A dead district throws none - the lamps must read dead in
 ## the dark, that is the game's namesake beat.
-const _POOL_ALPHA: Array[float] = [0.0, 0.26, 0.44, 0.66]
+const _POOL_ALPHA: Array[float] = [0.0, 0.015, 0.045, 0.075]
 ## The diameter of the pool on the tarmac, in metres.
 const POOL_SIZE_M: float = 8.5
 ## The pool lies a hand's width above the tarmac: the road tiles are 0.1 m
@@ -110,6 +112,10 @@ static func _prop_material(tex_path: String, fallback_color: Color, roughness: f
 	return mat
 
 func _ready() -> void:
+	# Discover the sibling package only when installed.
+	var library_path := "res://scripts/world".path_join("glb_asset_library.gd")
+	if ResourceLoader.exists(library_path):
+		_models = load(library_path) as Script
 	_rng.seed = random_seed if random_seed != 0 else hash(str(global_position))
 	_init_meshes()
 	call_deferred("build")
@@ -210,6 +216,36 @@ func build() -> void:
 # turf. Claim the footprint before the seeded street furniture is seated.
 var frontage := Transform3D.IDENTITY
 
+# Fit an imported prop to its reserved lot without distorting its proportions,
+# changing collisions, touching the library cache or losing per-surface materials.
+static func fitted_model(provider: Script, key: StringName, slot: AABB) -> Mesh:
+	if provider == null or not provider.has_method(&"get_mesh"):
+		return null
+	var source := provider.call(&"get_mesh", key, null) as Mesh
+	if source == null or source.get_surface_count() == 0:
+		return null
+	var bounds := source.get_aabb()
+	if not bounds.is_finite() or minf(bounds.size.x, minf(bounds.size.y, bounds.size.z)) < 0.001:
+		return null
+	var ratio := slot.size / bounds.size
+	var factor := minf(ratio.x, minf(ratio.y, ratio.z))
+	var source_foot := Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z)
+	var target_foot := Vector3(slot.get_center().x, slot.position.y, slot.get_center().z)
+	var fit := Transform3D(Basis.from_scale(Vector3.ONE * factor), target_foot - source_foot * factor)
+	var mesh := ArrayMesh.new()
+	var fallback: Material
+	if provider.has_method(&"get_material_override"):
+		fallback = provider.call(&"get_material_override", key) as Material
+	for i in source.get_surface_count():
+		if source is ArrayMesh and (source as ArrayMesh).surface_get_primitive_type(i) != Mesh.PRIMITIVE_TRIANGLES:
+			continue
+		var st := SurfaceTool.new()
+		st.append_from(source, i, fit)
+		var original := source.surface_get_material(i)
+		st.set_material(original if original != null else fallback)
+		st.commit(mesh)
+	return mesh if mesh.get_surface_count() > 0 else null
+
 func _reserve_frontage() -> void:
 	if _district_id not in [&"suburbs", &"hospital"]:
 		return
@@ -265,6 +301,9 @@ func _finish_street() -> void:
 	_Physics.populate(self, ground, _district_id)
 	_compose_street()
 	_build_prop_multimesh()
+	var detail := get_node_or_null("DistrictDressing/B10Setpieces")
+	if detail != null and detail.has_method(&"build_pockets"):
+		detail.call(&"build_pockets", _district_id, self, ground)
 	ground = null
 
 
@@ -327,6 +366,20 @@ func _build_interiors(plan: Dictionary, streets: Node) -> void:
 			if visual != null and visual.mesh != null:
 				shell = shell.merge(local * visual.transform * visual.mesh.get_aabb())
 			ground.protect(shell)
+	for item in get_tree().get_nodes_in_group(&"interactable"):
+		if not (item is Node3D) or not get_parent().is_ancestor_of(item) or item is HidingSpot:
+			continue
+		var script_obj := item.get_script() as Script
+		if script_obj == null:
+			continue
+		var script_path := script_obj.resource_path
+		if not (script_path.ends_with("craft_station.gd") or script_path.ends_with("bed.gd")):
+			continue
+		var span: Vector3 = script_obj.get_script_constant_map().get("SIZE", Vector3(1.4, 1.0, 0.8))
+		var local: Transform3D = global_transform.affine_inverse() * (item as Node3D).global_transform
+		var shell := local * AABB(Vector3(-span.x * 0.5, 0.0, -span.z * 0.5), span)
+		occupied.append(shell.grow(0.4))
+		ground.protect(shell)
 	for i in int(plan.enterable_count):
 		var preferred_side := -1.0 if i % 2 == 0 else 1.0
 		var preferred_x := half.x * (-0.24 if i < 2 else 0.24)
@@ -390,7 +443,12 @@ func _spawn_pole_pair(center: Vector3, road: Dictionary, district_id: StringName
 		_spawn_pole_pair_legacy(center, road)
 		return
 	var perp: Vector3 = _side_offset(road, 3.5)
-	for side in [-1, 1]:
+	for side: int in [-1, 1]:
+		if maxf(absf(center.x), absf(center.z)) > 25.0:
+			var metre := center.x if road.dir == "h" else center.z
+			var which := -1 if posmod(floori(metre / POLE_SPACING_M), 2) == 0 else 1
+			if side != which:
+				continue
 		var lamp_at := center + perp * float(side)
 		if is_room_reserved(lamp_at):
 			var shift := _along(road) * 2.0
@@ -520,6 +578,39 @@ static func _batched_pole_mesh(family: Post = Post.CURVED) -> ArrayMesh:
 	return _compact_pole
 
 
+# A full lamp must meet the existing live lens, halo and power cable. Ground the
+# model at its real foot and align its uppermost outer head to the socket; keep
+# the native rig if a wide or sideways prop cannot stand in for a mast.
+static func _lamp_model(provider: Script, key: StringName) -> Mesh:
+	var socket := _LAMP_HEAD_OFFSET
+	var model := fitted_model(provider, key, AABB(Vector3(-1.3, 0, -1.3), Vector3(2.6, 4.52, 2.6)))
+	if model == null or model.get_aabb().end.y < socket.y:
+		return null
+	var head := Vector3.ZERO
+	var best := INF
+	for surface in model.get_surface_count():
+		var verts: PackedVector3Array = model.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for vert in verts:
+			if vert.y < socket.y - 0.26:
+				continue
+			var distance := vert.distance_squared_to(socket)
+			if distance < best:
+				best = distance
+				head = vert
+	if best > 0.94 * 0.94:
+		return null
+	# A socket-sized correction at the top is preferable to an unsupported
+	# glowing disc. Keep the importer pivot grounded; adjust horizontal only.
+	var shift := Vector3(socket.x - head.x, 0, socket.z - head.z)
+	var out := ArrayMesh.new()
+	for surface in model.get_surface_count():
+		var st := SurfaceTool.new()
+		st.append_from(model, surface, Transform3D(Basis.IDENTITY, shift))
+		st.set_material(model.surface_get_material(surface))
+		st.commit(out)
+	return out
+
+
 func _build_streetlight_multimesh() -> void:
 	if _lamp_local_positions.is_empty():
 		return
@@ -530,7 +621,10 @@ func _build_streetlight_multimesh() -> void:
 		&"park", &"suburbs": family = Post.GARDEN
 		&"school", &"hospital", &"police", &"gas_station": family = Post.CIVIC
 		&"warehouses", &"industrial", &"substation", &"power_station": family = Post.MAST
-	pole_mm.mesh = _batched_pole_mesh(family)
+	var native_pole := _batched_pole_mesh(family)
+	var key := &"lamp_park" if family == Post.GARDEN else &"lamp_industrial"
+	var replacement := _lamp_model(_models, key)
+	pole_mm.mesh = native_pole if replacement == null else replacement
 	pole_mm.instance_count = _lamp_local_positions.size()
 	var lamp_mesh := _lamp
 	# W4 (docs/VISUAL_PASS.md section 8): the head is mat_lamp_flicker.tres, one copy per district because `lit` is
@@ -555,7 +649,7 @@ func _build_streetlight_multimesh() -> void:
 	pole_mmi.set_meta("spots", _lamp_local_positions)
 	pole_mmi.multimesh = pole_mm
 	pole_mmi.layers |= ShadowAndRestorationRig.STREET_CASTER_LAYER | ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER | ShadowAndRestorationRig.MOON_RECEIVER_LAYER
-	pole_mmi.material_override = _HARDWARE.material()
+	pole_mmi.material_override = _HARDWARE.material() if replacement == null else null
 	add_child(pole_mmi)
 	var wires := MeshInstance3D.new()
 	wires.name = "StreetWires"
@@ -804,7 +898,7 @@ func _plant_avenue(clear: Array[Vector2]) -> void:
 	for i in range(0, streets.roads.size(), stride):
 		var road: Dictionary = streets.roads[i]
 		var across := _side_offset(road, streets.road_width * 0.5 + streets.sidewalk_width * 0.52)
-		for station: float in [0.25, 0.50, 0.75]:
+		for station: float in [0.19, 0.46, 0.76]:
 			var centre := streets.road_pos_at(road, float(road.length) * station)
 			for side: float in [-1.0, 1.0]:
 				var at := centre + across * side
@@ -812,7 +906,14 @@ func _plant_avenue(clear: Array[Vector2]) -> void:
 				var tree_at := ground.furnish(at, trunk, clear)
 				if tree_at != Vector3.INF:
 					_tree_positions.append(tree_at)
-				if station != 0.50 or side != (-1.0 if i % 2 else 1.0):
+				# A thicket has offsets, age classes and a clearing, not a row of forks.
+				if tree_at != Vector3.INF and i % 3 != 0 and not _low_tier:
+					var grove_at := tree_at + across.normalized() * side * (3.3 + station) + _along(road) * (0.8 - station)
+					var grove := AABB(grove_at + Vector3(-0.3, 0, -0.3), Vector3(0.6, 3.0, 0.6))
+					var sapling := ground.furnish(grove_at, grove, clear, _Physics.Ground.Site.YARD)
+					if sapling != Vector3.INF:
+						_tree_positions.append(sapling)
+				if station != 0.46 or side != (-1.0 if i % 2 else 1.0):
 					continue
 				var seat := at + _along(road)
 				seat = ground.furnish(seat, Transform3D(Basis.IDENTITY, seat) * _bench.get_aabb(), clear)
@@ -820,32 +921,143 @@ func _plant_avenue(clear: Array[Vector2]) -> void:
 					_bench_positions.append(seat)
 
 func _build_prop_multimesh() -> void:
-	_build_one_multimesh(_bench_positions, _bench, DETAIL.weathered(Color("#3b3328")), "BenchesBatched")
+	var bench_key := &"bench_park" if _district_id == &"park" else &"bench_wood"
+	var bench := fitted_model(_models, bench_key, _bench.get_aabb())
+	var bench_mat: Material = null if bench != null else DETAIL.weathered(Color("#3b3328"))
+	_build_one_multimesh(_bench_positions, _bench if bench == null else bench, bench_mat, "BenchesBatched")
+	if _district_id == &"park":
+		_build_groves()
+		return
 	if not _tree_positions.is_empty():
-		if _district_id == &"park":
-			_trunk.height = 3.8
-			_trunk.bottom_radius = 0.28
-			_trunk.top_radius = 0.20
-		elif _district_id == &"suburbs":
-			_trunk.height = 2.28
-		_leaf = _TreeMeshes.build()
-		if _district_id == &"park":
-			# The fork opens above the stem, not at the trunk seam.
-			var arrays := _leaf.surface_get_arrays(0)
-			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			for i in vertices.size():
-				var v := vertices[i]
-				var blend := smoothstep(0.0, 1.0, v.y - _TreeMeshes.TRUNK_TOP_Y)
-				var taper := lerpf(0.50, 1.0, blend)
-				vertices[i] = Vector3(v.x * taper, v.y, v.z * taper)
-			arrays[Mesh.ARRAY_VERTEX] = vertices
-			var crown := ArrayMesh.new()
-			crown.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-			_leaf = crown
-		_build_one_multimesh(_tree_positions, _trunk, _bark_material(), "TreeTrunksBatched")
-		_build_one_multimesh(_tree_positions, _leaf, _leaf_material(), "TreeLeavesBatched")
+		var dead := fitted_model(_models, &"tree_dead", AABB(Vector3(-1.8, 0, -1.8), Vector3(3.6, 5.8, 3.6)))
+		if dead != null:
+			_build_one_multimesh(_tree_positions, dead, null, "TreeTrunksBatched")
+		else:
+			_build_dead_trees()
 	if not _cone_positions.is_empty():
 		_build_one_multimesh(_cone_positions, _cone, DETAIL.weathered(_bollard_tint()), "ConesBatched")
+
+func _build_dead_trees() -> void:
+	if _district_id == &"suburbs":
+		_trunk.height = 2.28
+	_leaf = _TreeMeshes.build()
+	_build_one_multimesh(_tree_positions, _trunk, _bark_material(), "TreeTrunksBatched")
+	_build_one_multimesh(_tree_positions, _leaf, _leaf_material(), "TreeLeavesBatched")
+
+# Three distinct silhouettes and crown structures in shared opaque, distance-culled
+# batches: layered pine whorls, low spreading oak, and pale multi-stem birch.
+func _build_groves() -> void:
+	var paint := StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo = true
+	paint.vertex_color_is_srgb = true
+	# Real night foliage absorbs most of the beam. Broad specular highlights
+	# on tiny twigs otherwise clip them to white against the black park.
+	paint.albedo_color = Color(0.22, 0.24, 0.21)
+	paint.metallic_specular = 0.08
+	paint.roughness = 0.98
+	var groups: Array = [[], [], []]
+	var keys: Array[StringName] = [&"tree_pine", &"tree_oak", &"tree_dead"]
+	var names: Array[String] = ["TreeTrunksBatched", "ParkOak", "ParkBirch"]
+	for i in _tree_positions.size():
+		var index := posmod(i + floori(_tree_positions[i].x * 0.15), 3)
+		groups[index].append(_tree_positions[i])
+	for family in 3:
+		var tree := fitted_model(_models, keys[family], AABB(Vector3(-2.1, 0, -2.1), Vector3(4.2, 6.0, 4.2)))
+		var mat: Material = null if tree != null else paint
+		var positions: Array[Vector3] = []
+		positions.assign(groups[family])
+		_build_one_multimesh(positions, _grove_mesh(family) if tree == null else tree, mat, names[family])
+
+# Four staggered rings form a small spray of leaves, not a faceted
+# cone for an entire canopy. Smooth normals and overlapping off-axis sprays
+# retain shadow between the branches.
+static func _spray(st: SurfaceTool, at: Vector3, reach: Vector3, tint: Color, rng: RandomNumberGenerator) -> void:
+	const COUNT := 5
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var tones := PackedColorArray()
+	var turn := rng.randf() * TAU
+	for band in 4:
+		var angle_y := -1.38 + band * 0.92
+		for i in COUNT:
+			var angle := turn + (i + 0.32 * (band % 2)) * TAU / COUNT
+			var k := rng.randf_range(0.74, 1.12)
+			var dir := Vector3(cos(angle) * cos(angle_y), sin(angle_y), sin(angle) * cos(angle_y))
+			points.append(at + dir * reach * k)
+			normals.append((dir / reach).normalized())
+			tones.append(tint.darkened((1.0 - dir.y) * 0.19 + rng.randf_range(0.0, 0.12)))
+	for j in 3:
+		for i in COUNT:
+			var a := j * COUNT + i
+			var b := j * COUNT + (i + 1) % COUNT
+			for n: int in [a, b, a + COUNT, b, b + COUNT, a + COUNT]:
+				st.set_color(tones[n])
+				st.set_normal(normals[n])
+				st.add_vertex(points[n])
+
+
+static func _branch(st: SurfaceTool, a: Vector3, b: Vector3, root_r: float, tip_r: float, tint: Color) -> void:
+	var axis := (b - a).normalized()
+	var u := axis.cross(Vector3.FORWARD).normalized()
+	var v := u.cross(axis)
+	var sides := 4 if root_r < 0.10 else 6
+	for i in sides:
+		var n0 := u * cos(i * TAU / sides) + v * sin(i * TAU / sides)
+		var n1 := u * cos((i + 1) * TAU / sides) + v * sin((i + 1) * TAU / sides)
+		var normals := [n0, n1, n0, n1, n1, n0]
+		var verts := [a + n0 * root_r, a + n1 * root_r, b + n0 * tip_r, a + n1 * root_r, b + n1 * tip_r, b + n0 * tip_r]
+		for k in 6:
+			st.set_color(tint)
+			st.set_normal(normals[k])
+			st.add_vertex(verts[k])
+
+static func _grove_mesh(family: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8603 + 811 * family
+	var limb := Color("#52483b") if family < 2 else Color("#797467")
+	if family == 0:
+		# Drooping laterals around a bent leader. Air remains visible between
+		# sprays; alternate branch lengths avoid a stack of perfect skirts.
+		_branch(st, Vector3.ZERO, Vector3(0.12, 5.78, 0.09), 0.205, 0.020, limb)
+		for tier in 6:
+			var height := 1.45 + 0.66 * tier
+			var span := 1.59 - 0.21 * tier
+			var count := 8 - tier / 2
+			for i in count:
+				var angle := i * TAU / count + 1.93 * tier + rng.randf_range(-0.19, 0.19)
+				var dir := Vector3(cos(angle), 0, sin(angle))
+				var start := Vector3(0.017 * tier, height + rng.randf_range(-0.21, 0.21), 0)
+				var end := start + dir * span * rng.randf_range(0.73, 1.21) + Vector3.DOWN * 0.27
+				_branch(st, start, end, 0.065 - 0.005 * tier, 0.013, limb)
+				var k := 0.64 + 0.18 * span
+				_spray(st, start.lerp(end, 0.60) + Vector3.UP * 0.13, Vector3(0.62, 0.68, 0.57) * k, Color("#314637"), rng)
+				if tier < 3 or (i + tier) % 2 == 0:
+					_spray(st, end - Vector3.UP * 0.03, Vector3(0.41, 0.46, 0.39) * k, Color("#3c4f3f"), rng)
+	else:
+		var stems := 1 if family == 1 else 3
+		for k in stems:
+			var knee := Vector3(0.28 * k - 0.13, 2.04 - 0.17 * k, 0.17 * k)
+			var start := Vector3((k - 1.0) * 0.13, 0.0, 0.03 * k)
+			_branch(st, start, knee, 0.34 if family == 1 else 0.105, 0.20 if family == 1 else 0.068, limb)
+			var forks := 7 if family == 1 else 4
+			for i in forks:
+				var a := (i + rng.randf() * 0.69) * TAU / forks + k
+				var r := rng.randf_range(0.77, 1.77) if family == 1 else rng.randf_range(0.31, 0.94)
+				var split := knee + Vector3(cos(a) * r * 0.68, 0.49 + i * 0.10, sin(a) * r * 0.68)
+				var tip := knee + Vector3(cos(a) * r, rng.randf_range(1.16, 2.38) + 0.33 * k, sin(a) * r)
+				_branch(st, knee, split, 0.16 if family == 1 else 0.053, 0.087 if family == 1 else 0.024, limb)
+				_branch(st, split, tip, 0.089 if family == 1 else 0.025, 0.014, limb)
+				var crown := Vector3(0.77, 0.74, 0.81) if family == 1 else Vector3(0.46, 0.70, 0.50)
+				var green := Color("#42503a") if family == 1 else Color("#546344")
+				for tip_i in 3:
+					var az := a + tip_i * 2.06
+					var bud := tip + Vector3(cos(az) * crown.x, (tip_i - 1.0) * crown.y * 0.62, sin(az) * crown.z)
+					_branch(st, tip.lerp(split, 0.46), bud, 0.039, 0.009, limb)
+					_spray(st, bud, crown * rng.randf_range(0.77, 1.10), green, rng)
+	st.index()
+	return st.commit()
 
 func _bollard_tint() -> Color:
 	match _district_id:
@@ -896,12 +1108,12 @@ func _bark_material() -> StandardMaterial3D:
 
 # Change the fixture's proportions, not its material batch.
 func _street_scale(node_name: String, index: int) -> Vector3:
-	if node_name == "TreeLeavesBatched":
-		if _district_id == &"park":
-			var breadth := 2.65 + 0.17 * (index % 4)
-			return Vector3(breadth, 1.55, breadth * 0.90)
-		if _district_id == &"suburbs":
-			return Vector3(1.35, 0.95, 1.18)
+	if _district_id == &"park" and node_name in ["TreeTrunksBatched", "ParkOak", "ParkBirch"]:
+		var height := 0.64 + 0.11 * posmod(index * 17 + 1, 8)
+		var width := 0.74 + 0.087 * posmod(index * 13, 8)
+		return Vector3(width, height, width * (0.82 + 0.06 * (index % 4)))
+	if node_name == "TreeLeavesBatched" and _district_id == &"suburbs":
+		return Vector3(1.35, 0.95, 1.18)
 	if node_name == "ConesBatched":
 		match _district_id:
 			&"gas_station": return Vector3(1.32, 0.90, 1.32)
@@ -916,32 +1128,48 @@ func _build_one_multimesh(positions: Array[Vector3], mesh: Mesh, material: Mater
 	_stamp_shadows(positions, node_name)
 	if positions.is_empty():
 		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = positions.size()
-	var spots: Array[Transform3D] = []
+	var cells: Dictionary = {}
 	for i in positions.size():
+		var p := positions[i]
+		var cell := Vector2i(floori((p.x + 23.0) / 46.0), floori((p.z + 23.0) / 46.0))
+		if not cells.has(cell):
+			var new_spots: Array[Transform3D] = []
+			cells[cell] = new_spots
 		var scale3 := _street_scale(node_name, i)
 		var at := positions[i]
 		at.y = ground.height(at) - mesh.get_aabb().position.y * scale3.y
 		var turn := 0.0
+		if _district_id == &"park" and node_name in ["TreeTrunksBatched", "ParkOak", "ParkBirch"]:
+			turn = 2.39996 * i + at.z * 0.076
 		if node_name == "TreeLeavesBatched":
 			# Join the scaled fork root to the real top of its trunk.
 			at.y = ground.height(at) + _trunk.height - _TreeMeshes.TRUNK_TOP_Y * scale3.y
 			turn = i * 2.39996
 		var pose := Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(scale3), at)
-		mm.set_instance_transform(i, pose)
-		spots.append(pose)
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = node_name
-	mmi.set_meta("spots", spots)
-	mmi.multimesh = mm
-	mmi.material_override = material
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if node_name in ["BenchesBatched", "ConesBatched", "TreeLeavesBatched"] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	if node_name == "ConesBatched":
-		mmi.visibility_range_end = 38.0 + mm.get_aabb().size.length() * 0.5
-	add_child(mmi)
+		cells[cell].append(pose)
+	var chunk := 0
+	for cell: Vector2i in cells:
+		var poses: Array[Transform3D] = cells[cell]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = poses.size()
+		var box := poses[0] * mesh.get_aabb()
+		for i in poses.size():
+			mm.set_instance_transform(i, poses[i])
+			box = box.merge(poses[i] * mesh.get_aabb())
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = node_name if chunk == 0 else node_name + "_%d" % chunk
+		mmi.set_meta("spots", poses)
+		mmi.multimesh = mm
+		mmi.material_override = material
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if node_name in ["BenchesBatched", "ConesBatched", "TreeLeavesBatched"] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var far_limit := 43.0 if node_name in ["TreeTrunksBatched", "TreeLeavesBatched", "ParkOak", "ParkBirch"] else 27.0
+		mmi.custom_aabb = box
+		mmi.visibility_range_end = far_limit + 0.5 * maxf(box.size.x, box.size.z)
+		mmi.visibility_range_end_margin = 2.0
+		add_child(mmi)
+		chunk += 1
 
 ## Convenience: build a wall MeshInstance3D with brick or rusty_metal texture.
 ## Call from a building-spawner script: CityStreetProps.make_wall_mesh(...)

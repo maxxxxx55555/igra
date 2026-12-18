@@ -32,8 +32,8 @@ const LAMP_ENERGY: float = 2.8
 const POOL_M: float = 8.0
 const POOL_TOWARD_BLOCK_M: float = 1.6
 const POOL_Y: float = 0.095
-const POOL_BY_STAGE: Array[float] = [0.0, 0.24, 0.42, 0.60]
-const REST_POOL_ALPHA: float = 0.34
+const POOL_BY_STAGE: Array[float] = [0.0, 0.012, 0.032, 0.055]
+const REST_POOL_ALPHA: float = 0.04
 ## Ground fog in the four fog districts (the weather of DistrictThemes): three drifting cards over the blocks, High and above (the depth fog of the environment is enough there).
 const FOG_DISTRICTS: Array[StringName] = [&"warehouses", &"industrial", &"substation", &"power_station"]
 const FOG_SHADER := preload("res://assets/shaders/height_fog_card.gdshader")
@@ -71,7 +71,17 @@ const KIT := {
 	&"power_station": {"litter": 13, "leaves": 0, "puddles": 4, "crates": 5, "barrels": 5, "bins": 3},
 }
 
+## The original starter courtyard owns the pickup stands, well seeds and D8
+## cover colliders. Dress the remaining blueprint only after those are seated.
+const STARTER_HALF_M := 24.0
+const EXTRA_SHARE := 1.20
+const DETAIL_RANGE := {&"Litter": 42.0, &"Puddles": 46.0, &"Crates": 52.0, &"Barrels": 50.0, &"Bins": 48.0, &"Hydrants": 48.0}
+const VIEW_CELL := 12.0
+
 var _rng := RandomNumberGenerator.new()
+var _mesh_provider: Script
+var _detail_batches: Array[MultiMeshInstance3D] = []
+var _view_cell := Vector2i(2147483647, 2147483647)
 var _landmark: Node3D = null
 var _district_id: StringName = &""
 var _clear: Array[Vector2] = []
@@ -92,6 +102,9 @@ func build(district_id: StringName, sb: Node) -> void:
 	_district_id = district_id
 	_rng.seed = hash("dressing_" + String(district_id))
 	var kit: Dictionary = KIT.get(district_id, KIT[&"suburbs"])
+	var optional_models := (get_script() as Script).resource_path.get_base_dir().path_join("glb_asset_library.gd")
+	if ResourceLoader.exists(optional_models, "Script"):
+		_mesh_provider = ResourceLoader.load(optional_models, "Script") as Script
 	_grid = sb.grid_spacing
 	_inner = _grid * 0.5 - sb.road_width * 0.5 - sb.sidewalk_width
 	_walk = _grid * 0.5 - sb.road_width * 0.5 - sb.sidewalk_width * 0.5
@@ -123,8 +136,10 @@ func build(district_id: StringName, sb: Node) -> void:
 	var barrels: Array[Transform3D] = []
 	var barrel_colors: Array[Color] = []
 	var bins: Array[Transform3D] = []
-	for cx in [-1, 0, 1]:
-		for cz in [-1, 0, 1]:
+	var half := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(district_id))
+	var core := Vector2i((half.min(Vector2.ONE * STARTER_HALF_M) / _grid).floor())
+	for cx in range(-core.x, core.x + 1):
+		for cz in range(-core.y, core.y + 1):
 			var centre := Vector3(cx * _grid, 0.0, cz * _grid)
 			var pieces: int = int(kit["litter"]) + int(kit["leaves"])
 			for i in pieces:
@@ -230,9 +245,9 @@ func build(district_id: StringName, sb: Node) -> void:
 	urban.call("build", district_id, sb, interactions, _grid, _inner)
 	_add_landmark()
 	_compact_static_dressing()
-	# Do not feed these already batched, visual-only portals back into the
-	# furniture reservation pass; it also seats the district’s loose bodies.
-	get_node("B10Setpieces").build_corridors(district_id, get_parent().ground)
+	# StreetProps schedules its loot/loose-body pass immediately after build.
+	# Keep the surveyed sites and support tops ahead of visual-only scatter.
+	_after_build.call_deferred(get_parent().ground, half, sb.road_footprints())
 	_apply_stage(PowerGrid.get_stage(_district_id))
 	_apply_graphics_tier(int(SettingsManager.get_setting("graphics_tier", 2)))
 	if not EventBus.district_stage_changed.is_connected(_on_stage_changed):
@@ -287,6 +302,11 @@ func _add_production_props(sb: Node) -> void:
 	production.name = "ProductionProps"
 	add_child(production)
 	production.call("build", _district_id, sb, _clear, _grid)
+	var cars := production.get_node_or_null("B9Cars") as MultiMeshInstance3D
+	if cars != null:
+		var fallback := cars.multimesh.mesh
+		var vehicle := _imported_mesh(&"car_sedan", fallback)
+		cars.multimesh.mesh = _imported_mesh(&"car_van", fallback) if vehicle == fallback else vehicle
 
 ## B10: the content-plan zones (playground, keeper shed, workshop B) as visual-only set pieces, placed against the same keep-clear list.
 # Reuse double stacks, never a relay stand or authored story case. Put
@@ -364,17 +384,12 @@ func _lamp_pools() -> Array[Transform3D]:
 	var poles := get_parent().get_node_or_null("StreetlightPolesBatched") as MultiMeshInstance3D
 	if poles == null:
 		return out
+	var sites: Array = poles.get_meta(&"spots", [])
 	for i in poles.multimesh.instance_count:
-		var pole: Vector3 = poles.multimesh.get_instance_transform(i).origin
-		var best := Vector3.ZERO
-		var nearest: float = INF
-		for cx in [-1, 0, 1]:
-			for cz in [-1, 0, 1]:
-				var centre := Vector3(cx * _grid, 0.0, cz * _grid)
-				if centre.distance_to(pole) < nearest:
-					nearest = centre.distance_to(pole)
-					best = centre
-		var at: Vector3 = pole + (best - pole).normalized() * POOL_TOWARD_BLOCK_M
+		var pole: Vector3 = sites[i] if i < sites.size() else poles.multimesh.get_instance_transform(i).origin
+		# Aim into the nearest local block, even at the far edge of D11.
+		var centre := Vector3(roundf(pole.x / _grid) * _grid, pole.y, roundf(pole.z / _grid) * _grid)
+		var at := pole + pole.direction_to(centre) * POOL_TOWARD_BLOCK_M
 		out.append(Transform3D(Basis().scaled(Vector3(POOL_M, 1.0, POOL_M)), Vector3(at.x, POOL_Y, at.z)))
 	return out
 
@@ -499,7 +514,8 @@ func _batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: A
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = not colors.is_empty()
-	mm.mesh = mesh
+	var kinds := {"Crates": &"crate_wood", "Barrels": &"barrel_metal", "Bins": &"trash_bin", "Hydrants": &"hydrant"}
+	mm.mesh = _imported_mesh(kinds[node_name], mesh) if kinds.has(node_name) else mesh
 	mm.instance_count = xforms.size()
 	for i in xforms.size():
 		mm.set_instance_transform(i, xforms[i])
@@ -511,9 +527,10 @@ func _batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: A
 	mmi.multimesh = mm
 	mmi.material_override = material
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if node_name in ["Litter", "Puddles"]:
-		# Visibility is measured from the batch center. Allow for its full radius.
-		mmi.visibility_range_end = 38.0 + mm.get_aabb().size.length() * 0.5
+	if DETAIL_RANGE.has(StringName(node_name)):
+		mmi.visibility_range_end = DETAIL_RANGE[StringName(node_name)]
+		mmi.set_meta(&"tints", colors)
+		_detail_batches.append(mmi)
 	add_child(mmi)
 
 ## Keep street litter out of exposed well cutouts without changing the seeded draw order.
@@ -637,7 +654,7 @@ func _apply_stage(stage: int) -> void:
 	if _fog_mat != null:
 		_fog_mat.set_shader_parameter("alpha", FOG_BY_STAGE[clampi(stage, 0, FOG_BY_STAGE.size() - 1)])
 	var pool: float = POOL_BY_STAGE[clampi(stage, 0, POOL_BY_STAGE.size() - 1)]
-	_pool_mat.set_shader_parameter("strength", pool * 0.72)
+	_pool_mat.set_shader_parameter("strength", pool)
 	var pools := get_node_or_null("LampPools") as Node3D
 	if pools != null:
 		pools.visible = pool > 0.0  # a blended quad of opacity 0 still costs its fill
@@ -902,3 +919,249 @@ const _PropMeshes := preload("res://scripts/art/prop_meshes.gd")
 
 static func _dressing_mat_sig(mat: Material, cast_shadow: int, layers: int) -> Dictionary:
 	return _PropMeshes.std_material_signature(mat, cast_shadow, layers, false)
+
+## GlbAssetLibrary.get_mesh returns an imported model or the supplied fallback.
+## Fit the imported model once, not its instances: placed crates support relays,
+## and cars, bins and hydrants must fit their existing clearance boxes.
+func _imported_mesh(kind: StringName, fallback: Mesh) -> Mesh:
+	if _mesh_provider == null or not _mesh_provider.has_method(&"get_mesh"):
+		return fallback
+	var source := _mesh_provider.call(&"get_mesh", kind, fallback) as Mesh
+	if source == null or source == fallback or source.get_surface_count() == 0:
+		return fallback
+	var box := source.get_aabb()
+	var target := fallback.get_aabb()
+	if not box.is_finite() or box.size[box.size.min_axis_index()] <= 0.001:
+		return fallback
+	var axes := Basis.IDENTITY
+	# Imported vehicles can face down X or Z. Keep their proportions and seat
+	# the base on the original ground plane; only relay stands require exact height.
+	if kind in [&"car_sedan", &"car_van"] and (box.size.x > box.size.z) != (target.size.x > target.size.z):
+		axes = Basis(Vector3.UP, PI * 0.5)
+	var turned := Transform3D(axes, Vector3.ZERO) * box
+	var ratios := target.size / turned.size
+	var scale3 := Vector3.ONE * ratios[ratios.min_axis_index()]
+	if kind == &"crate_wood":
+		scale3.y = ratios.y
+	var resize := Basis.from_scale(scale3) * axes
+	var fitted := Transform3D(resize, Vector3.ZERO) * box
+	var shift := target.get_center() - fitted.get_center()
+	shift.y = target.position.y - fitted.position.y
+	var fit := Transform3D(resize, shift)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in source.get_surface_count():
+		if source is ArrayMesh and (source as ArrayMesh).surface_get_primitive_type(i) != Mesh.PRIMITIVE_TRIANGLES:
+			return fallback
+		if not _append_model_surface(surface, source.surface_get_arrays(i), fit):
+			return fallback
+	surface.index()
+	var mesh := surface.commit()
+	return mesh if mesh != null else fallback
+
+## A colour-only GLB can lack UVs or tangents entirely. Write a consistent
+## vertex layout before it ever enters the shared street/furniture batch.
+static func _append_model_surface(dest: SurfaceTool, data: Array, fit: Transform3D) -> bool:
+	if data.size() != Mesh.ARRAY_MAX or data[Mesh.ARRAY_VERTEX] == null:
+		return false
+	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var order: PackedInt32Array = data[Mesh.ARRAY_INDEX] if data[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	var count := vertices.size() if order.is_empty() else order.size()
+	if count < 3 or count % 3 != 0:
+		return false
+	var normal_axes := fit.basis.inverse().transposed()
+	for tri in range(0, count, 3):
+		var a := vertices[tri if order.is_empty() else order[tri]]
+		var b := vertices[tri + 1 if order.is_empty() else order[tri + 1]]
+		var c := vertices[tri + 2 if order.is_empty() else order[tri + 2]]
+		var face := (c - a).cross(b - a).normalized()
+		for step in 3:
+			var i := tri + step if order.is_empty() else order[tri + step]
+			var point := fit * vertices[i]
+			var direction: Vector3 = data[Mesh.ARRAY_NORMAL][i] if data[Mesh.ARRAY_NORMAL] != null else face
+			var normal := (normal_axes * direction).normalized()
+			var uv: Vector2
+			if data[Mesh.ARRAY_TEX_UV] != null:
+				uv = data[Mesh.ARRAY_TEX_UV][i]
+			elif absf(normal.y) > 0.65:
+				uv = Vector2(point.x, point.z)
+			else:
+				uv = Vector2(point.z if absf(normal.x) > absf(normal.z) else point.x, -point.y)
+			var tangent := normal.cross(Vector3.UP if absf(normal.y) < 0.95 else Vector3.BACK).normalized()
+			var sign_w := 1.0
+			if data[Mesh.ARRAY_TANGENT] != null:
+				var tans: PackedFloat32Array = data[Mesh.ARRAY_TANGENT]
+				tangent = (fit.basis * Vector3(tans[i * 4], tans[i * 4 + 1], tans[i * 4 + 2])).normalized()
+				sign_w = tans[i * 4 + 3]
+			dest.set_uv(uv)
+			dest.set_normal(normal)
+			dest.set_tangent(Plane(tangent, sign_w))
+			dest.set_color(data[Mesh.ARRAY_COLOR][i] if data[Mesh.ARRAY_COLOR] != null else Color.WHITE)
+			dest.add_vertex(point)
+	return true
+
+func _after_build(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
+	_extend_yards.call_deferred(ground, half, roads)
+
+## A fixed amount of detail per district, spread across its actual dimensions.
+## The board gives service groups a shared patch of yard, with litter collecting
+## in small drifts rather than a field of equally spaced points.
+func _extend_yards(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
+	if not is_inside_tree() or is_queued_for_deletion() or get_parent().is_queued_for_deletion() or get_parent().get_parent().is_queued_for_deletion():
+		return
+	if roads.is_empty():
+		return
+	_rng.seed = hash("district_yards/" + String(_district_id))
+	var inner := half - Vector2.ONE * 2.0
+	var tile := Vector2i((inner * 2.0 / _grid).ceil())
+	var blocks := PackedVector2Array()
+	for x in tile.x:
+		for z in tile.y:
+			blocks.append((Vector2(x + 0.5, z + 0.5) / Vector2(tile) * 2.0 - Vector2.ONE) * inner)
+	# A fixed stride misses rows when it shares a factor with the tile count.
+	# Shuffle with this district's private stream; even a short kit visits
+	# different parts of wide and square plans instead of filling one edge.
+	for i in range(blocks.size() - 1, 0, -1):
+		var j := _rng.randi_range(0, i)
+		var swap := blocks[i]
+		blocks[i] = blocks[j]
+		blocks[j] = swap
+	var clear := _keep_clear()
+	for child in get_children():
+		if child is Node3D and String(child.name).begins_with("Manhole"):
+			clear.append(Vector2(child.position.x, child.position.z))
+	var yards: Array[Vector2] = []
+	var stories: Array = get_meta(&"story_spots", [])
+	var group_count := maxi(2, stories.size())
+	# Seat the cases first. A barrel by a case, a bin by the kerb and a
+	# small debris trail make a service yard, without an extra story trigger.
+	var kind_order: Array[StringName] = [&"Crates", &"Hydrants", &"Bins", &"Barrels", &"Litter", &"Puddles"]
+	var surveyed_kit: Dictionary = KIT.get(_district_id, KIT[&"suburbs"])
+	for kind: StringName in kind_order:
+		var batch := get_node_or_null(NodePath(String(kind))) as MultiMeshInstance3D
+		if batch == null:
+			continue
+		var mm := batch.multimesh
+		var original: Array = batch.get_meta(&"spots")
+		var colors: Array = batch.get_meta(&"tints")
+		var before := original.size()
+		var want := roundi(before * EXTRA_SHARE)
+		var extra: Array[Transform3D] = []
+		var dyes: Array[Color] = []
+		var shape := mm.mesh.get_aabb()
+		var start := _rng.randi_range(0, blocks.size() - 1)
+		for attempt in range(want * 32):
+			if extra.size() == want:
+				break
+			var centre := blocks[(start + attempt) % blocks.size()]
+			var reach := inner / Vector2(tile)
+			var spot := centre + Vector2(_rng.randf_range(-0.91, 0.91), _rng.randf_range(-0.91, 0.91)) * reach
+			var rot := _rng.randf() * TAU
+			var scale3 := Vector3.ONE
+			var dye := Color.WHITE
+			var group_prop := not yards.is_empty() and extra.size() < yards.size() * 2 and attempt % 3 == 0
+			if group_prop and kind in [&"Barrels", &"Bins", &"Litter"]:
+				spot = yards[extra.size() % yards.size()] + Vector2.from_angle(rot) * _rng.randf_range(2.15, 4.3)
+			elif kind in [&"Hydrants", &"Bins", &"Puddles"]:
+				var road := roads[_rng.randi() % roads.size()]
+				var direction := Vector2.RIGHT if road.size.x > road.size.y else Vector2.DOWN
+				var side := direction.orthogonal()
+				var along := maxf(road.size.x, road.size.y) * _rng.randf_range(-0.46, 0.46)
+				var across := minf(road.size.x, road.size.y) * 0.5
+				across = _rng.randf_range(-0.68, 0.68) * across if kind == &"Puddles" else (across + 0.8) * (-1.0 if attempt % 2 else 1.0)
+				spot = road.get_center() + direction * along + side * across
+			if kind == &"Litter":
+				var size := _rng.randf_range(0.18, 0.34)
+				scale3 = Vector3(size, size * 0.68, size * _rng.randf_range(0.8, 1.18))
+				var leaf_share := float(surveyed_kit.leaves) / float(surveyed_kit.leaves + surveyed_kit.litter)
+				dye = _pick(LEAF_COLORS if _rng.randf() < leaf_share else LITTER_COLORS)
+			elif kind == &"Puddles":
+				var size := _rng.randf_range(0.85, 1.55)
+				scale3 = Vector3(size * _rng.randf_range(1.1, 1.55), 1, size)
+			elif kind == &"Crates":
+				scale3 = Vector3.ONE * _rng.randf_range(0.76, 1.08)
+			elif kind == &"Barrels":
+				dye = _pick(BARREL_COLORS)
+			var pose := Transform3D(Basis(Vector3.UP, rot).scaled_local(scale3), Vector3(spot.x, 0.0, spot.y))
+			if absf(spot.x) > inner.x or absf(spot.y) > inner.y or get_parent().is_room_reserved(pose.origin):
+				continue
+			var box := pose * shape
+			if kind == &"Puddles":
+				pose.origin.y = MARKING_TOP_Y + 0.01
+				pose.origin = ground.on_asphalt(pose)
+				if not pose.origin.is_finite():
+					continue
+			else:
+				var footprint := Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+				if kind == &"Litter":
+					var clear_patch := true
+					for p in clear:
+						if p.distance_squared_to(spot) < 1.4 * 1.4:
+							clear_patch = false
+							break
+					if not clear_patch:
+						continue
+				else:
+					var spawn := Vector2(ground.arrival.x, ground.arrival.z)
+					# Small grouped details can stand side by side, but never at the spawn or in an interaction lane.
+					if spot.distance_squared_to(spawn) < 16.0 or not ground._fits(footprint, spot, clear, _Ground.Site.DETAIL):
+						continue
+					ground.protect(box)
+					if kind == &"Crates" and yards.size() < group_count:
+						yards.append(spot)
+				pose.origin.y = ground.height(pose.origin) - box.position.y
+			extra.append(pose)
+			if mm.use_colors:
+				dyes.append(dye)
+		# Preserve the story tail and the ordering of all relay supports.
+		var story_start := int(batch.get_meta(&"story_from", before))
+		var poses: Array = original.slice(0, story_start) + extra + original.slice(story_start)
+		var tints: Array = colors.slice(0, story_start) + dyes + colors.slice(story_start) if mm.use_colors else []
+		if batch.has_meta(&"story_from"):
+			batch.set_meta(&"story_from", story_start + extra.size())
+		batch.set_meta(&"spots", poses)
+		batch.set_meta(&"tints", tints)
+		mm.instance_count = poses.size()
+		for i in poses.size():
+			mm.set_instance_transform(i, poses[i])
+			if mm.use_colors:
+				mm.set_instance_color(i, tints[i])
+	set_meta(&"yard_groups", yards)
+	# One batch per kit material. Native range is centre-based, so a single
+	# district-wide box would incorrectly drop nearby props at the far end.
+	# Refresh only on crossing a 12 m camera cell, never per prop per frame.
+	var timer := Timer.new()
+	timer.name = "DetailRange"
+	timer.wait_time = 0.25
+	timer.timeout.connect(_frame_yards)
+	add_child(timer)
+	timer.start()
+	_frame_yards()
+
+func _frame_yards() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if not is_instance_valid(camera):
+		return
+	var here := to_local(camera.global_position)
+	var cell := Vector2i((Vector2(here.x, here.z) / VIEW_CELL).floor())
+	if cell == _view_cell:
+		return
+	_view_cell = cell
+	var centre := (Vector2(cell) + Vector2(0.5, 0.5)) * VIEW_CELL
+	for batch: MultiMeshInstance3D in _detail_batches:
+		var poses: Array = batch.get_meta(&"spots")
+		var colors: Array = batch.get_meta(&"tints")
+		var mm := batch.multimesh
+		var radius := batch.visibility_range_end + VIEW_CELL * 0.71
+		var displayed := 0
+		for i in poses.size():
+			var pose: Transform3D = poses[i]
+			if centre.distance_squared_to(Vector2(pose.origin.x, pose.origin.z)) > radius * radius:
+				continue
+			mm.set_instance_transform(displayed, pose)
+			if mm.use_colors:
+				mm.set_instance_color(displayed, colors[i])
+			displayed += 1
+		mm.visible_instance_count = displayed
+		var bound := radius + 4.0
+		batch.custom_aabb = AABB(Vector3(centre.x - bound, -1, centre.y - bound), Vector3(2.0 * bound, 5.0, 2.0 * bound))

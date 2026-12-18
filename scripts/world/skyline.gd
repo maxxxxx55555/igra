@@ -31,6 +31,17 @@ const PALETTES := {
 	&"power_station": [[Color("#1c282a"), Color("#212d2f"), Color("#263234")], Color(0.10, 0.11, 0.13)],
 }
 const WIN_BRASS := Color("#d4a94e")
+## Kitchen casements, stairwell windows and workshop clerestories retain
+## their matching masonry reveals; the thin glass shares one existing batch.
+static func _window_profile(id: StringName) -> Vector3:
+	match id:
+		&"suburbs": return Vector3(0.92, 0.86, 1.0)
+		&"residential": return Vector3(1.10, 1.02, 1.0)
+		&"park": return Vector3(0.87, 0.72, 1.0)
+		&"warehouses", &"industrial": return Vector3(1.24, 0.58, 1.0)
+		&"substation", &"power_station": return Vector3(0.90, 1.16, 1.0)
+	return Vector3.ONE
+
 ## The front plate of a panel block stands this far in front of its body, so every window sits in a real reveal: the glass is
 ## OPEN_X by OPEN_Y, the plate is SHELL_DEPTH deep and the wall of the block behind it is the back of the recess.
 const SHELL_DEPTH := 0.30
@@ -132,7 +143,7 @@ var _footprints: Array[Rect2] = []
 var _cur_seed := 0.0
 var _frontage: Node3D
 
-## half_extent: half the street grid's size in metres (24 for the 3x3 grid of 16 m blocks).
+## The ring follows the full blueprint on both axes, not the shorter legacy square grid.
 func build(district_id: StringName, _half_extent: float, with_windows: bool) -> void:
 	_district_id = district_id
 	_footprints.clear()
@@ -152,6 +163,7 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 	var customs: Array[Color] = []
 	var panes: Array[Transform3D] = []
 	var no_tints: Array[Color] = []
+	var sash := _window_profile(district_id)
 	var trim: Array[Transform3D] = []
 	var sills: Array[Transform3D] = []
 	var pipes: Array[Transform3D] = []
@@ -215,9 +227,9 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 					while x < cx + w * 0.5 - 1.0:
 						if _entry_clear(x - cx, y, entry):
 							if keep:
-								panes.append(block_frame.translated_local(Vector3(x - cx, y, -0.09)))
+								panes.append(block_frame.translated_local(Vector3(x - cx, y, -0.09)).scaled_local(sash))
 							if y < rolled - 1.4:
-								_dress_window(extra, trim, sills, boards, acs, block_frame.translated_local(Vector3(x - cx, y, 0)), keep)
+								_dress_window(extra, trim, sills, boards, acs, block_frame.translated_local(Vector3(x - cx, y, 0)).scaled_local(sash), keep)
 						x += 2.2
 					if keep:
 						trim.append(block_frame * Transform3D(Basis.from_scale(Vector3(w - 0.3, 0.09, 0.22)), Vector3(0.0, y - 1.32, 0.11)))
@@ -285,6 +297,8 @@ func get_footprints() -> Array[Rect2]:
 ## of windows and a jamb at each end, all SHELL_DEPTH deep. The body of the block stands behind it, so every opening is a
 ## real recess with jamb, lintel and sill faces that catch the lamp, which is what a panel block actually is.
 func _build_front_shell(blocks: Array[Transform3D], tints: Array[Color], customs: Array[Color], frame: Transform3D, size: Vector3, tint: Color, entry: Vector2 = Vector2(INF, 0.0)) -> void:
+	var sash := _window_profile(_district_id)
+	var opening := Vector2(OPEN_X * sash.x, OPEN_Y * sash.y)
 	var cols: Array[float] = []
 	var x := 1.2 - size.x * 0.5
 	while x < size.x * 0.5 - 1.0:
@@ -298,19 +312,19 @@ func _build_front_shell(blocks: Array[Transform3D], tints: Array[Color], customs
 	if cols.is_empty() or rows.is_empty():
 		return
 	var z := -SHELL_DEPTH * 0.5
-	var sill := rows[0] - OPEN_Y * 0.5
-	var head := rows[rows.size() - 1] + OPEN_Y * 0.5
+	var sill := rows[0] - opening.y * 0.5
+	var head := rows[rows.size() - 1] + opening.y * 0.5
 	# the wall across the front, in bands: under the first sill, between the floors, and above the top lintel up to the parapet
 	for row in rows.size() + 1:
-		var bottom: float = 0.0 if row == 0 else rows[row - 1] + OPEN_Y * 0.5
-		var top: float = size.y if row == rows.size() else rows[row] - OPEN_Y * 0.5
+		var bottom: float = 0.0 if row == 0 else rows[row - 1] + opening.y * 0.5
+		var top: float = size.y if row == rows.size() else rows[row] - opening.y * 0.5
 		var height := top - bottom
 		if height > 0.02:
 			_put(blocks, tints, customs, frame, Vector3(0.0, bottom + height * 0.5, z), Vector3(size.x, height, SHELL_DEPTH), tint, size)
 	# and the piers that separate the openings, jamb to jamb across the window strip
 	for col in cols.size() + 1:
-		var left: float = -size.x * 0.5 if col == 0 else cols[col - 1] + OPEN_X * 0.5
-		var right: float = size.x * 0.5 if col == cols.size() else cols[col] - OPEN_X * 0.5
+		var left: float = -size.x * 0.5 if col == 0 else cols[col - 1] + opening.x * 0.5
+		var right: float = size.x * 0.5 if col == cols.size() else cols[col] - opening.x * 0.5
 		var width := right - left
 		if width > 0.02:
 			_put(blocks, tints, customs, frame, Vector3(left + width * 0.5, (sill + head) * 0.5, z), Vector3(width, head - sill, SHELL_DEPTH), tint, size)
@@ -319,7 +333,7 @@ func _build_front_shell(blocks: Array[Transform3D], tints: Array[Color], customs
 	# otherwise the blank backing wall appears as two stray holes above the canopy.
 	for column: float in cols:
 		if not _entry_clear(column, rows[0], entry):
-			_put(blocks, tints, customs, frame, Vector3(column, rows[0], z), Vector3(OPEN_X, OPEN_Y, SHELL_DEPTH), tint, size)
+			_put(blocks, tints, customs, frame, Vector3(column, rows[0], z), Vector3(opening.x, opening.y, SHELL_DEPTH), tint, size)
 
 static func _entry_clear(x: float, y: float, entry: Vector2) -> bool:
 	return y > 3.5 or absf(x - entry.x) > entry.y * 0.5 + 0.7
@@ -343,7 +357,11 @@ func _dress_block(rng: RandomNumberGenerator, frame: Transform3D, size: Vector3,
 	match _district_id:
 		&"suburbs", &"warehouses":
 			var gable := _district_id == &"suburbs"
-			var angle := deg_to_rad(12.0 if opening and not gable else 20.0)
+			var angle := deg_to_rad(20.0)
+			if not opening:
+				angle = deg_to_rad(24.0 + absf(offset) if gable else 18.0 + fmod(absf(offset) * 3.0, 5.0))
+			elif not gable:
+				angle = deg_to_rad(12.0)
 			var run := w * (0.495 if gable else 0.475)
 			var rise := run * tan(angle)
 			var depth := rise / cos(angle)
@@ -356,9 +374,9 @@ func _dress_block(rng: RandomNumberGenerator, frame: Transform3D, size: Vector3,
 				_put(blocks, tints, customs, frame, mid - normal * depth * 0.5, roof_size, tint, size, turn)
 		&"residential":
 			_put(blocks, tints, customs, frame, deck + Vector3.UP * 1.46, span, lighter, size)
-			_put(blocks, tints, customs, frame, deck + Vector3.UP * 3.02, Vector3(w * 0.5, 0.24, d * 0.6), tint, size)
+			_put(blocks, tints, customs, frame, deck + Vector3.UP * 2.97, span * Vector3(1.08, 0.055, 1.06), tint, size)
 		&"park":
-			_put(blocks, tints, customs, frame, deck + Vector3.UP * 0.25, Vector3(2.4, 0.5, 2.2), tint, size)
+			_put(blocks, tints, customs, frame, deck + Vector3.UP * 0.16, Vector3(w * 0.56, 0.32, d * 0.39), tint, size)
 		&"school":
 			_put(blocks, tints, customs, frame, deck + Vector3.UP * 0.65, Vector3(w * 0.48, 1.3, d * 0.45), tint, size)
 		&"hospital":
@@ -372,14 +390,14 @@ func _dress_block(rng: RandomNumberGenerator, frame: Transform3D, size: Vector3,
 				_put(blocks, tints, customs, frame, deck + Vector3(mast_x, 3.14, 0), Vector3(0.23, 2.4, 0.23), lighter, size)
 		&"industrial":
 			for side: float in [-1.0, 1.0]:
-				var vent := Vector3(side * w * 0.24, h + 1.7, -d * 0.6)
-				_put(blocks, tints, customs, frame, vent, Vector3(1.5, 3.4, 1.5), tint, size)
+				var vent := Vector3(side * w * 0.24, h + 1.5, -d * 0.6)
+				_put(blocks, tints, customs, frame, vent, Vector3(w * 0.12, 3.0, d * 0.32), tint, size)
 		&"substation":
 			_put(blocks, tints, customs, frame, deck + Vector3.UP * 0.78, Vector3(0.64, 1.56, 0.64), tint, size)
 			_put(blocks, tints, customs, frame, deck + Vector3.UP * 1.7, Vector3(w * 0.47, 0.32, 0.64), lighter, size)
 		&"power_station":
 			_put(blocks, tints, customs, frame, Vector3(0, h + 1.32, -0.53 * d), Vector3(w * 0.73, 2.64, d * 0.59), tint, size)
-			_put(blocks, tints, customs, frame, Vector3(0, h + 2.97, -0.53 * d), Vector3(w * 0.37, 0.68, d * 0.4), lighter, size)
+			_put(blocks, tints, customs, frame, Vector3(0, h + 2.97, -0.53 * d), Vector3(w * 0.64, 0.68, d * 0.24), lighter, size)
 	if balconies <= 0.0:
 		return
 	var y := 2.6
@@ -392,10 +410,17 @@ func _dress_block(rng: RandomNumberGenerator, frame: Transform3D, size: Vector3,
 				if y < size.y - 1.4:
 					# A cottage's projecting first-floor porch spans its garden
 					# frontage; the narrower room and roof sit behind it.
+					var loggia := _district_id == &"residential" and y > 3.0
+					var depth := 0.91 if loggia else 0.75
+					var balcony_width := 1.84 if loggia else 1.5
 					var porch := frame.orthonormalized() if _district_id == &"suburbs" and y < 3.0 else frame
-					_put(blocks, tints, customs, porch, Vector3(x, y - 0.72, 0.375), Vector3(1.5, 0.14, 0.75), lighter, size)
+					_put(blocks, tints, customs, porch, Vector3(x, y - 0.72, depth * 0.5), Vector3(balcony_width, 0.14, depth), lighter, size)
 					if _frontage != null:
-						_frontage.add_balcony(porch, x, y)
+						if loggia:
+							var guard := porch.translated_local(Vector3(x, 0, 0)).scaled_local(Vector3(balcony_width / 1.5, 1, depth / 0.75))
+							_frontage.add_balcony(guard, 0.0, y)
+						else:
+							_frontage.add_balcony(porch, x, y)
 					if has_case:
 						_put(blocks, tints, customs, porch, Vector3(x + shift, y - 0.16, 0.42), Vector3(0.5, 1.0, 0.45), lighter, size)
 			x += 2.2

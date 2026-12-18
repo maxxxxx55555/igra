@@ -283,7 +283,7 @@ func _build_grain() -> void:
 
 func set_shadow_toe(unpowered: bool) -> void:
 	if _vignette != null:
-		(_vignette.material as ShaderMaterial).set_shader_parameter(&"rim_gain", 1.78 if unpowered else 1.16)
+		(_vignette.material as ShaderMaterial).set_shader_parameter(&"rim_gain", 1.0 if unpowered else 0.90)
 
 func set_district_lut(palette: Texture2D) -> void:
 	if _grade == null:
@@ -333,7 +333,7 @@ func _grain_shader() -> Shader:
 func _build_vignette() -> void:
 	_vignette = ColorRect.new()
 	_vignette.name = "VignetteOverlay"
-	_vignette.color = Color(0.0, 0.0, 0.0, 0.46)
+	_vignette.color = Color(0.0, 0.0, 0.0, 0.08)
 	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_vignette)
@@ -341,25 +341,21 @@ func _build_vignette() -> void:
 	mat.shader = _vignette_shader()
 	_vignette.material = mat
 
-## A rounded rectangle in normalized screen space, not an aspect-dependent
-## circle. Keep the mid-field clear and reserve the deep fade for the rim.
-## HUD rewrites the tint every frame. Map its idle blue to true black, but
-## keep the ember noise cue and the separate low-health alpha transition.
+## Only the extreme corners lose a little light. The HUD independently owns
+## the noise tint and low-health beat; neither is an exposure setting.
 func _vignette_shader() -> Shader:
 	var s := Shader.new()
 	s.code = "shader_type canvas_item;\n" \
-		+ "uniform float rim_gain = 1.78;\n" \
+		+ "uniform float rim_gain = 1.0;\n" \
 		+ "uniform float noise_ember = 1.0;\n" \
 		+ "void fragment() {\n" \
-		+ "\tvec2 p = abs(UV * 2.0 - 1.0);\n" \
-		+ "\tvec2 p2 = p * p;\n" \
-		+ "\tfloat rim = dot(p2, p2);\n" \
-		+ "\tfloat shoulder = smoothstep(0.215, 1.05, rim);\n" \
-		+ "\tfloat edge = smoothstep(0.64, 1.03, rim);\n" \
-		+ "\tfloat ember = noise_ember * smoothstep(0.03, 0.38, COLOR.r);\n" \
-		+ "\tfloat gain = mix(rim_gain, 1.0, ember);\n" \
-		+ "\tCOLOR.rgb *= ember;\n" \
-		+ "\tCOLOR.a = min(0.96, COLOR.a * gain * (0.45 * shoulder + 0.55 * edge));\n" \
+		+ "    float radius = length((UV - 0.5) * vec2(1.25, 1.0));\n" \
+		+ "    float optical = smoothstep(0.68, 1.25, radius) * rim_gain;\n" \
+		+ "    float noise = noise_ember * smoothstep(0.03, 0.38, COLOR.r);\n" \
+		+ "    float health = smoothstep(0.20, 0.60, COLOR.a);\n" \
+		+ "    float cue = smoothstep(0.40, 0.85, radius);\n" \
+		+ "    COLOR.rgb *= noise;\n" \
+		+ "    COLOR.a = max(COLOR.a * mix(optical, cue, health), noise * cue * 0.30);\n" \
 		+ "}\n"
 	return s
 

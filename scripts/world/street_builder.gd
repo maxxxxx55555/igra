@@ -86,6 +86,9 @@ var _finish: Array = FINISHES[&"suburbs"]
 func _ready() -> void:
 	add_to_group(&"street_builder")  # Cartography uses this grid as the district-local origin
 	_finish = FINISHES.get(district_id, FINISHES[&"suburbs"])
+	if district_id in [&"suburbs", &"park"]:
+		road_width = 4.0
+		sidewalk_width = 1.5 if district_id == &"suburbs" else 2.0
 	_ensure_mm()
 	if prop_seed == 0:
 		prop_seed = hash(str(district_id))
@@ -103,9 +106,11 @@ func _ready() -> void:
 		walk = _pavement_mesh()
 	_init_mm(_sidewalk_mm, walk)
 	_sidewalk_mm.material_override = _paving(_finish[Finish.WALK], 0.085)
+	if district_id == &"park":
+		_sidewalk_mm.visible = false
 	_sidewalk_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_marking_mm,  _make_marking_mesh())
-	_init_mm(_curb_mm, DETAIL.module(&"slab"))
+	_init_mm(_curb_mm, _pavement_mesh())
 	_curb_mm.material_override = _paving(_finish[Finish.KERB], 0.15)
 	_curb_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_init_mm(_damage_mm,   _make_damage_mesh())
@@ -117,34 +122,42 @@ func _exit_tree() -> void:
 	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_set_detail):
 		EventBus.settings_changed.disconnect(_set_detail)
 
-## Preserve the original crown, chamfer and four long skirts. The bottom
-## and the tiny lower corner joins are behind grade or the separate kerb.
+## A cast slab has one crown, four chamfers and four vertical skirts. The
+## buried base and internal faces never contribute to the flashlight silhouette.
 static func _pavement_mesh() -> ArrayMesh:
 	if _pavement != null:
 		return _pavement
-	var original := DETAIL.module(&"pavement")
-	var arrays := original.surface_get_arrays(0)
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(0, indices.size(), 3):
-		var normal := normals[indices[i]]
-		var broad_side := absf(normal.y) <= 0.001 and maxf(absf(normal.x), absf(normal.z)) >= 0.999
-		if normal.y <= 0.001 and not broad_side:
-			continue
-		for j in range(i, i + 3):
-			var at := indices[j]
-			st.set_normal(normals[at])
-			st.set_uv(uvs[at])
-			st.set_color(Color.WHITE)
-			st.add_vertex(vertices[at])
+	var rim := [Vector2(-0.50, -0.50), Vector2(0.50, -0.50), Vector2(0.50, 0.50), Vector2(-0.50, 0.50)]
+	var top := PackedVector3Array()
+	for i in 4:
+		var a: Vector2 = rim[i]
+		var b: Vector2 = rim[(i + 1) % 4]
+		var lo := Vector3(a.x, -0.50, a.y)
+		var hi := Vector3(b.x, -0.50, b.y)
+		var lip := Vector3(a.x, 0.32, a.y)
+		var edge := Vector3(b.x, 0.32, b.y)
+		var cap := Vector3(a.x * 0.965, 0.50, a.y * 0.965)
+		var end := Vector3(b.x * 0.965, 0.50, b.y * 0.965)
+		_slab_quad(st, lo, hi, edge, lip)
+		_slab_quad(st, lip, edge, end, cap)
+		top.append(cap)
+	_slab_quad(st, top[0], top[1], top[2], top[3])
 	st.index()
 	st.generate_tangents()
 	_pavement = st.commit()
 	return _pavement
+
+static func _slab_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	var normal := (c - a).cross(b - a).normalized()
+	var corners := [a, b, c, a, c, d]
+	var uv := [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.ZERO, Vector2.ONE, Vector2.DOWN]
+	for i in 6:
+		st.set_color(Color.WHITE)
+		st.set_normal(normal)
+		st.set_uv(uv[i])
+		st.add_vertex(corners[i])
 
 
 func _make_road_mesh() -> BoxMesh:
@@ -221,6 +234,15 @@ func _asphalt() -> ShaderMaterial:
 	mat.set_shader_parameter(&"mist_sky_tint", mist)
 	mat.set_shader_parameter(&"sodium_bounce", Color("#f0a34a"))
 	mat.set_shader_parameter(&"sodium_bounce_energy", 0.0 if low else 0.031)
+	if district_id == &"park":
+		# Same rain binding, but exposed roots and grit over dark, saturated loam.
+		mat.set_shader_parameter(&"albedo_tex", preload("res://assets/textures/pbr/dead_grass_albedo.webp"))
+		mat.set_shader_parameter(&"normal_tex", preload("res://assets/textures/pbr/dead_grass_normal.webp"))
+		mat.set_shader_parameter(&"roughness_tex", preload("res://assets/textures/pbr/dead_grass_rough.webp"))
+		mat.set_shader_parameter(&"tint_color", Color("#8d7856"))
+		mat.set_shader_parameter(&"normal_strength", 0.56)
+		mat.set_shader_parameter(&"wetness", 0.32)
+		mat.set_shader_parameter(&"sodium_bounce_energy", 0.0)
 	return mat
 
 
@@ -230,7 +252,7 @@ func _set_detail(key: String = "graphics_tier", _value: Variant = null) -> void:
 		for mat: ShaderMaterial in _surfaces:
 			mat.set_shader_parameter("detail", detail)
 		if _damage_mm != null:
-			_damage_mm.visible = detail >= 2.0
+			_damage_mm.visible = detail >= 2.0 and district_id != &"park"
 
 func _init_mm(mm: MultiMeshInstance3D, mesh: Mesh) -> void:
 	mm.multimesh = MultiMesh.new()
@@ -262,24 +284,13 @@ func _layout() -> void:
 	var plan := DistrictArchitect11.blueprint(district_id)
 	var extent := DistrictArchitect11.half_size(plan) - Vector2(9, 9)
 	var axes: Array = DistrictArchitect11.AXES[int(plan.index) - 1]
-	var index := int(plan.index)
-	for row: float in axes[1]:
-		var west := -extent.x
-		var east := extent.x
-		# Alternate dead ends open a plaza or a pedestrian strip instead of
-		# laying asphalt through every block. The complete perimeter still links all streets.
-		if absf(row) < 0.8:
-			match index:
-				3, 7, 10:
-					east = float(axes[0][-2]) * extent.x
-				5:
-					west = float(axes[0][1]) * extent.x
-				8, 9:
-					if row > 0.0:
-						west = float(axes[0][1]) * extent.x
-		_add_road(Vector2(west, row * extent.y), Vector2(east, row * extent.y), "h")
-	for column: float in axes[0]:
-		_add_road(Vector2(column * extent.x, -extent.y), Vector2(column * extent.x, extent.y), "v")
+	for side: float in [-1.0, 1.0]:
+		_add_road(Vector2(-extent.x, side * extent.y), Vector2(extent.x, side * extent.y), "h")
+		_add_road(Vector2(side * extent.x, -extent.y), Vector2(side * extent.x, extent.y), "v")
+	for run: Vector3 in axes[0]:
+		_add_road(Vector2(run.y, run.x), Vector2(run.z, run.x), "h")
+	for run: Vector3 in axes[1]:
+		_add_road(Vector2(run.x, run.y), Vector2(run.x, run.z), "v")
 	_center = Vector2.ZERO
 
 
@@ -332,7 +343,50 @@ func _joint_pitch() -> int:
 		&"power_station": return 6
 	return 0
 
+# The park's walking line wanders within the graded shoulder. Both the local
+# centre and the width vary continuously, so consecutive quads share an edge.
+func _park_path() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var index := 0
+	for road in roads:
+		var h: bool = road.dir == "h"
+		var steps := int(road.length / tile_size)
+		var across := Vector3.BACK if h else Vector3.RIGHT
+		var along := Vector3.RIGHT if h else Vector3.BACK
+		var first := road_step_pos(road, 0)
+		for lane in 2:
+			_create_collision(first + across * (-1.0 + 2.0 * lane), road, steps, &"gravel")
+		var previous := PackedVector3Array()
+		for n in range(steps + 1):
+			var d := float(n) * tile_size
+			var wave := sin(d * 0.103 + index * 1.73) + 0.32 * sin(d * 0.21 - index)
+			var width := 1.37 + 0.20 * sin(d * 0.17 + index) + 0.08 * cos(d * 0.74)
+			var centre := first + along * (d - tile_size * 0.5) + across * (wave * 0.86)
+			centre.y = 0.060 + (0.002 if h else 0.0)
+			var edge := PackedVector3Array([centre - across * width, centre + across * width])
+			if not previous.is_empty():
+				var corners := PackedVector3Array([previous[0], previous[1], edge[0], edge[1]])
+				var order := [0, 2, 1, 2, 3, 1] if h else [0, 1, 2, 2, 1, 3]
+				for i: int in order:
+					var point := corners[i]
+					st.set_normal(Vector3.UP)
+					st.set_uv(Vector2(point.x, point.z))
+					st.add_vertex(point)
+			previous = edge
+		index += 1
+	st.index()
+	st.generate_tangents()
+	var gravel := st.commit()
+	gravel.surface_set_material(0, _road_mm.multimesh.mesh.surface_get_material(0))
+	_road_mm.multimesh.mesh = gravel
+	_road_mm.multimesh.instance_count = 1
+	_road_mm.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
+
 func _fill_roads() -> void:
+	if district_id == &"park":
+		_park_path()
+		return
 	# round, а не int: при road_width 6 м и плитке 4 м усечение давало одну
 	# полосу вместо двух, и проезжая часть выходила уже тротуара.
 	var lanes: int = maxi(1, int(round(road_width / tile_size)))
@@ -390,7 +444,7 @@ func _fill_sidewalks() -> void:
 					if r.dir == "v":
 						t.basis = t.basis.rotated(Vector3.UP, PI * 0.5)
 					if s == 0:
-						_create_collision(t.origin, r, steps, &"concrete")
+						_create_collision(t.origin, r, steps, &"grass" if district_id == &"park" else &"concrete")
 					if _on_crossing(r, s):
 						continue
 					if district_id == &"suburbs":
@@ -409,6 +463,8 @@ func _fill_markings() -> void:
 	var paint: Array[Transform3D] = []
 	if style != Stripes.PATH:
 		for r: Dictionary in roads:
+			if style == Stripes.WORN and r.length < 0.78 * DistrictArchitect11.blueprint(district_id).width_m:
+				continue
 			var count := int(r.length / lane_mark_spacing)
 			var axis := Basis(Vector3.UP, PI * 0.5) if r.dir == "v" else Basis.IDENTITY
 			for step in count:
@@ -527,6 +583,9 @@ func _fill_curbs() -> void:
 
 ## Dark, shallow patches break the tiling of the asphalt without changing its collision or wetness.
 func _fill_damage() -> void:
+	if district_id == &"park":
+		_damage_mm.multimesh.instance_count = 0
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(str(district_id) + "_road_damage")
 	var chance: float = [0.16, 0.26, 0.38][clampi(int(SettingsManager.get_setting("graphics_tier", 2)), 0, 2)]

@@ -22,7 +22,7 @@ const MOON_DARK: float = 0.299
 const MOON_LIT: float = MOON_DARK
 const MOON_FULL: float = 0.42
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.095, 0.105, 0.12]
-const FOG_LIGHT_BY_STAGE: Array[float] = [0.06, 0.08, 0.30, 0.32]
+const FOG_LIGHT_BY_STAGE: Array[float] = [0.06, 0.075, 0.22, 0.25]
 ## Only FULL pays for a directional shadow pass.
 const MOON_SHADOW_MIN: float = 0.30
 # Свечение вокруг игрока: в тёмном районе его нет, с восстановлением растёт.
@@ -265,7 +265,7 @@ func _apply_palette() -> void:
 	if _lighting_stage >= DistrictData.Stage.STREETS:
 		var base := AMBIENT_COLOR_FULL if _lighting_stage == DistrictData.Stage.FULL else AMBIENT_COLOR_LIT
 		ambient = base.lerp(ambient, 0.25)
-		mist = Color(0.18, 0.26, 0.29).lerp(mist, 0.5)
+		mist = Color(0.13, 0.20, 0.24).lerp(mist, 0.5)
 	_env.ambient_light_color = ambient
 	_mist = mist
 	_env.fog_light_color = mist
@@ -465,9 +465,9 @@ func _apply_postfx(district_id: StringName) -> void:
 	var overlay := _find_postfx_overlay()
 	if overlay == null or not is_inside_tree():
 		return
-	# Only the outermost rim reaches full strength; the spill stays unobscured.
+	# Preserve mid-field detail; the HUD owns the separate distress cue.
 	if overlay.has_method("set_vignette_strength"):
-		overlay.set_vignette_strength(0.46)
+		overlay.set_vignette_strength(0.06)
 	var chroma: Dictionary = preset.get("chroma", {})
 	if overlay.has_method("set_chroma_amount"):
 		overlay.set_chroma_amount(float(chroma.get("amount_px_1080p", 0.0)))
