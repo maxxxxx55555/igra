@@ -105,6 +105,8 @@ func _on_settings_changed(key: String, value: Variant) -> void:
 
 func _sync_comfort() -> void:
 	_still = bool(SettingsManager.get_setting("reduce_flash", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false)) or bool(SettingsManager.get_setting("reduce_ui_motion", false))
+	# The existing Medium+ grade separates cool shadows from sodium highlights.
+	(_grade.material as ShaderMaterial).set_shader_parameter(&"grade_strength", 0.20 if _still else 0.34)
 	(_grain.material as ShaderMaterial).set_shader_parameter(&"speed", 0.0 if _still else 0.8)
 	(_vignette.material as ShaderMaterial).set_shader_parameter(&"noise_ember", 0.0 if _still else 1.0)
 	if _still:
@@ -306,7 +308,6 @@ func _build_craft_grade() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://shaders/overhaul/film_style3_grade.gdshader")
 	material.set_shader_parameter("vignette_strength", 0.0)
-	material.set_shader_parameter("grade_strength", 0.16)
 	# The GrainOverlay owns the grain now (tier-gated); a second pass here grained the
 	# screen twice and could not be turned off at Low.
 	material.set_shader_parameter("grain_amount", 0.0)
@@ -341,8 +342,8 @@ func _build_vignette() -> void:
 	mat.shader = _vignette_shader()
 	_vignette.material = mat
 
-## Only the extreme corners lose a little light. The HUD independently owns
-## the noise tint and low-health beat; neither is an exposure setting.
+## Roll off the outer field gradually and leave the beam centre untouched.
+## The HUD owns the noise tint and low-health beat independently.
 func _vignette_shader() -> Shader:
 	var s := Shader.new()
 	s.code = "shader_type canvas_item;\n" \
@@ -350,7 +351,7 @@ func _vignette_shader() -> Shader:
 		+ "uniform float noise_ember = 1.0;\n" \
 		+ "void fragment() {\n" \
 		+ "    float radius = length((UV - 0.5) * vec2(1.25, 1.0));\n" \
-		+ "    float optical = smoothstep(0.68, 1.25, radius) * rim_gain;\n" \
+		+ "    float optical = smoothstep(0.32, 0.82, radius) * rim_gain;\n" \
 		+ "    float noise = noise_ember * smoothstep(0.03, 0.38, COLOR.r);\n" \
 		+ "    float health = smoothstep(0.20, 0.60, COLOR.a);\n" \
 		+ "    float cue = smoothstep(0.40, 0.85, radius);\n" \

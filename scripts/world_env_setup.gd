@@ -17,7 +17,7 @@ const ZENITH := Color("#030508")
 const HORIZON := Color("#0c131a")
 const BLEND_SECONDS := 0.85
 const SKY_MIST := 0.40
-const NIGHT_MIST := Color("#32415a")
+const POWERED_FOG_SCALE := 0.80
 const DARK_MIST := Color("#1c2733")
 const DARK_ZENITH := Color("#101315")
 const MOON_DARK: float = 0.085
@@ -25,11 +25,11 @@ const MOON_PARTIAL: float = 0.13
 const MOON_LIT: float = 0.299
 const MOON_FULL: float = 0.42
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.095, 0.105, 0.12]
-const FOG_LIGHT_BY_STAGE: Array[float] = [0.125, 0.19, 0.52, 0.59]
+const FOG_LIGHT_BY_STAGE: Array[float] = [0.116, 0.19, 0.34, 0.40]
 # Fixed camera metering for the real spot, not auto-exposure. Changing the
 # torch or the view never brings up the background or pumps the sodium lights.
 const CAMERA_GAIN_BY_STAGE: Array[float] = [11.8, 3.0, 3.5, 3.0]
-const SKY_GAIN_BY_STAGE: Array[float] = [0.50, 0.85, 1.32, 1.52]
+const SKY_GAIN_BY_STAGE: Array[float] = [0.46, 0.85, 1.08, 1.20]
 ## Only FULL pays for a directional shadow pass.
 const MOON_SHADOW_MIN: float = 0.30
 # Свечение вокруг игрока: в тёмном районе его нет, с восстановлением растёт.
@@ -101,11 +101,7 @@ func _ready() -> void:
 	ShadowAndRestorationRig.configure_mobile_shadows(null, _moon)
 	_moon.shadow_enabled = _moon_shadows_enabled(moon_energy_default)
 
-	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
-		_mount_night_dome()
-	elif _env.sky != null and _env.sky.sky_material is ShaderMaterial:
-		var dome := _env.sky.sky_material as ShaderMaterial
-		dome.set_shader_parameter("moon_direction", _moon.global_basis.z.normalized())
+	_mount_night_dome()
 
 	EventBus.settings_changed.connect(_on_settings_changed)
 	EventBus.district_stage_changed.connect(_on_district_stage_changed)
@@ -117,8 +113,7 @@ func _ready() -> void:
 	_boot_look()
 
 
-# The shipped shader hard-codes an almost black, flat background. Use
-# the existing Sky and moon in Compatibility: no overlay, light or pass.
+# Use the same moonless gradient on every renderer. The scene shader bakes in a corona.
 func _mount_night_dome() -> void:
 	if _env.sky == null:
 		_env.sky = Sky.new()
@@ -131,6 +126,7 @@ func _mount_night_dome() -> void:
 	_dome.sky_curve = 0.34
 	_dome.ground_curve = 0.16
 	# Keep directional lighting on geometry without the procedural solar disc.
+	_dome.sun_angle_max = 0.0
 	_moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	_env.sky.sky_material = _dome
 
@@ -179,7 +175,6 @@ func _apply_cinematic_night() -> void:
 	_VISUAL_THEME.apply_cinematic_night_env(_we)
 	_env.tonemap_exposure = _tier_exposure * CAMERA_GAIN_BY_STAGE[_lighting_stage]
 	_env.ambient_light_energy = CINEMATIC_AMBIENT_BY_STAGE[_lighting_stage]
-	var restored := _lighting_stage == DistrictData.Stage.FULL
 	var powered := _lighting_stage >= DistrictData.Stage.STREETS
 	_env.background_color = ZENITH
 	_env.ambient_light_sky_contribution = 0.0
@@ -191,7 +186,7 @@ func _apply_cinematic_night() -> void:
 	var _sm := get_node_or_null("/root/SettingsManager")
 	var _bright: float = float(_sm.get_setting("brightness", 1.0)) if _sm != null else 1.0
 	_env.adjustment_brightness = clampf(_bright, 0.75, 1.65)
-	_env.adjustment_contrast = 1.01 if restored else 1.0
+	_env.adjustment_contrast = 1.01 if powered else 1.0
 	_env.adjustment_saturation = 1.05
 	if is_inside_tree():
 		var overlay := _find_postfx_overlay()
@@ -223,6 +218,8 @@ func _boot_look() -> void:
 		_dark_rain = _rain.draw_pass_1.surface_get_material(0).duplicate() as StandardMaterial3D
 		_dark_rain.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 		_dark_rain.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		# Limit the streaks caught at the beam fringe under DARK exposure.
+		_dark_rain.albedo_color.a = 0.16
 		_rain.material_override = _dark_rain if _lighting_stage == DistrictData.Stage.DARK else null
 
 func _process(_delta: float) -> void:
@@ -281,18 +278,19 @@ func _apply_palette() -> void:
 	var theme := DistrictThemes.get_theme(_district)
 	var ambient: Color = theme.ambient
 	var mist := DARK_MIST.lerp(theme.dark_fog, 0.05)
+	var density := _tier_fog * float(theme.fog_density) / 0.014
 	if _lighting_stage == DistrictData.Stage.PARTIAL:
 		mist = mist.lerp(theme.fog, 0.24)
 	elif _lighting_stage >= DistrictData.Stage.STREETS:
 		var base := AMBIENT_COLOR_FULL if _lighting_stage == DistrictData.Stage.FULL else AMBIENT_COLOR_LIT
-		ambient = base.lerp(ambient, 0.25)
-		# Cool the air independently of the district tint on wet surfaces.
-		var night_fog := NIGHT_MIST.lerp(theme.fog, 0.28)
-		mist = theme.dark_fog.lerp(night_fog, 0.9 if _lighting_stage == DistrictData.Stage.FULL else 0.8)
+		ambient = base.lerp(ambient, 0.40)
+		# The district owns the hue. Stage energy controls how much airlight reaches the lens.
+		mist = theme.fog
+		density *= POWERED_FOG_SCALE
 	_env.ambient_light_color = ambient
 	_mist = mist
 	_env.fog_light_color = mist
-	_env.fog_density = _tier_fog * float(theme.fog_density) / 0.014
+	_env.fog_density = density
 	_env.fog_sky_affect = SKY_MIST if _dome != null else 0.0
 	if is_instance_valid(_moon):
 		_moon.light_color = theme.moon

@@ -12,13 +12,13 @@ const DOCUMENT := "doc_blackout_news"
 const VIEWS := {
 	&"suburbs": Vector4(-7.9, -15.0, 1, 4),
 	&"residential": Vector4(6.9, -4.1, 6, 7),
-	&"park": Vector4(-15.6, -17.4, -20, 6),
+	&"park": Vector4(-16.2, -15.75, -20, 6),
 	&"school": Vector4(13.1, -12.0, 6, 5),
 	&"hospital": Vector4(-18.0, -23.0, -12, 5),
 	&"gas_station": Vector4(-19.0, -20.5, -15, 6),
 	&"police": Vector4(-17.0, -24.0, -17, 6),
 	&"warehouses": Vector4(17.51, -11.8, 19, 5),
-	&"industrial": Vector4(-7.17, -30.5, -6, 7),
+	&"industrial": Vector4(-8.5, -32.5, -6, 7),
 	&"substation": Vector4(-19.15, -36.5, -15, 7),
 	&"power_station": Vector4(29.35, -31.5, 21, 8),
 }
