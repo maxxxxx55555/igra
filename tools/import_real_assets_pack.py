@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-# Offline pack importer. Authorship must be attested by the rights holder.
+# Real asset pack importer. Authorship must be attested by the rights holder.
 import argparse
 import difflib
 import hashlib
+import io
 import json
 import math
 import os
@@ -12,6 +13,10 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import zipfile
+from typing import NamedTuple
+from urllib.parse import quote, urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = Path("assets/models/world_glb")
@@ -278,11 +283,467 @@ SFX_ALIASES = {
 }
 
 
-def sfx_targets(comfort):
+# Only named members are read. The upstream ZIP names are versioned on Kenney's
+# asset pages. Pin individual CC0 mirrors for offline publisher outages.
+CC0_ARCHIVE = "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/"
+KENNEY = {
+    "impact-sounds": ("kenney_impactsounds", (
+        "footstep_concrete_000 footstep_concrete_001 footstep_concrete_002 footstep_concrete_003 "
+        "footstep_grass_000 footstep_grass_001 footstep_grass_002 "
+        "footstep_wood_000 footstep_wood_001 footstep_wood_002 impactPunch_heavy_000 "
+        "impactGlass_light_000 impactMetal_heavy_000 impactMetal_light_000 impactWood_heavy_000 "
+        "impactPlate_light_000 impactBell_heavy_000 impactSoft_heavy_000"
+    )),
+    "interface-sounds": ("kenney_interfacesounds", "click_001 scratch_001 switch_002"),
+    "rpg-audio": ("kenney_rpgaudio", (
+        "metalClick metalLatch beltHandle1 cloth1 clothBelt drawKnife1 dropLeather "
+        "doorOpen_1 doorClose_1 handleCoins creak1 bookClose"
+    )),
+    "sci-fi-sounds": ("sci-fi-sounds", "impactMetal_000"),
+    "ui-audio": ("kenney_uiaudio", "mouseclick1 switch1 switch2"),
+}
+FIREARMS = "https://raw.githubusercontent.com/petroulacl/fps-asset-kit/a19b7458a593598211c95ec46ef4eb4b6d1f94d7/sfx/firearm_sfx/Prepared%20SFX%20Library/"
+HORROR = "https://raw.githubusercontent.com/chunkymusk/nightfall-horror-pack/eb62e94f8d2606f780ae36dd8e095bfa3641f3ce/sources/sounds/raw/"
+
+
+def cc0_sources():
+    # Local names are stable recipe identifiers, independent of archive layout.
+    for slug, (directory, names) in KENNEY.items():
+        for name in names.split():
+            yield name, "Kenney", CC0_ARCHIVE + directory + "/Audio/" + name + ".ogg", slug
+    for folder, names in {
+        "warfork-cc0/sounds/world": "ft_step_met1 ft_step_met2 ft_step_met3",
+        "100-cc0-sfx-2": "sfx100v2_thunder_01 sfx100v2_footstep_wet_01 sfx100v2_footstep_wet_02 sfx100v2_footstep_wet_03",
+        "75-cc0-breaking-falling-hit-sfx": "bfh1_rock_falling_01 bfh1_rock_falling_02 bfh1_rock_falling_03",
+        "40-cc0-water-splash-slime-sfx": "splash_03 slime_04",
+        "80-CC0-creature-SFX": "breath howl grunt_01 roar_02 barking_01 hurt_01 bug_01",
+        "100-CC0-wood-metal-SFX": "metal_open_01 metal_close_01 metal_slam_01 hammer_01 wood_cracking_01",
+        "30-cc0-sfx-loops": "machine_02 rain",
+    }.items():
+        for name in names.split():
+            yield name, folder + " (CC0 archive)", CC0_ARCHIVE + folder + "/" + name + ".ogg", None
+    for name, path in {
+        "growl": "beast_or_animal/Growl 1.wav", "rasp": "beast_or_animal/Growl 2.wav",
+        "scrape": "Micro Pack - Kitchen Knives/Big Knife - Scrape 1.wav",
+        "pluck": "bb - Novice Cello (Nov 2021)/D3 - Pluck 1.wav",
+        "bow": "bb - Novice Cello (Nov 2021)/C2 - Sforzando 1.wav",
+    }.items():
+        yield name, path.split("/")[0] + " (CC0 archive)", CC0_ARCHIVE + quote(path), None
+    for name, path in {"pistol": "1911/A_34P.wav", "rifle": "AK-47/C_27P.wav", "shotgun": "Mossberg/N_26P.wav"}.items():
+        yield name, "The Free Firearm Sound Library", FIREARMS + path, None
+    yield "heartbeat", "bart (OpenGameArt)", HORROR + "oga_heartbeat.wav", None
+    yield "hinge", "Creaky Door Hinge Spooky (OpenGameArt)", HORROR + "oga_door_creak.wav", None
+    yield "scream", "Vinrax (OpenGameArt)", HORROR.replace("sources/sounds/raw/", "assets/nightfall/sounds/scare/") + "scream.ogg", None
+    yield "wind", "Red Eclipse ambience", "https://raw.githubusercontent.com/Robj1925/free-sfx-library/813cc8a0956de622a273504a2d173e1462894e3b/sounds/redeclipse-ambience/eerie_wind.ogg", None
+
+
+# SHA-256 over the ordered hex digests of the selected files (sorted by local
+# filename). Reject substitutions even when they decode or include new credits.
+PACK_DIGESTS = {
+    "impact-sounds": "f9d13111013935d0db0151d96bb8a69516a495d7012cad067f3001b3e5946417",
+    "interface-sounds": "601ca8683a1442df0412e83eec7aca083b9561ae6d01106179175aacab45769b",
+    "rpg-audio": "d01f65218e875ebec7552b8ad98a8c9bb1473d84ea837bc98722755a35b3facd",
+    "sci-fi-sounds": "9729206fea43bff8045fae0664136b218eed8946f34128e9995415ca5a9f5309",
+    "ui-audio": "fa810d82dfb661ede3d9060e685513c1fd4180eec07b03a1c1b52eeedf9c9fd6",
+    None: "d1d89583ecb778c52d38e8732aad5b477b1b737160cbfc74074dbcdeb1bd74bb",
+}
+
+
+def check_pack_digest(slug, hashes):
+    joined = "".join(hashes[k] for k in sorted(hashes))
+    if hashlib.sha256(joined.encode("ascii")).hexdigest() != PACK_DIGESTS[slug]:
+        raise ValueError(f"Unexpected CC0 recordings in {slug or 'supplemental pack'}")
+
+
+def check_pack_manifest(licenses):
+    groups = {slug: {} for slug in PACK_DIGESTS}
+    for key, _, url, slug in cc0_sources():
+        name = key + Path(url).suffix
+        groups[slug][name] = licenses[name]["source_sha256"]
+    if len(licenses) != sum(map(len, groups.values())):
+        raise ValueError("Unexpected CC0 pack entries")
+    for slug, hashes in groups.items():
+        check_pack_digest(slug, hashes)
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def download(url, limit, page=False):
+    if urlsplit(url).netloc not in {"kenney.nl", "www.kenney.nl", "raw.githubusercontent.com"} or not url.startswith("https://"):
+        raise ValueError(f"Unexpected CC0 source: {url}")
+    request = Request(url, headers={"User-Agent": "RealAssetsImporter/1.0"})
+    with build_opener(NoRedirect).open(request, timeout=35) as response:
+        mime = response.headers.get_content_type()
+        if response.status != 200 or (mime == "text/html") != page:
+            raise ValueError(f"Unexpected HTTP {response.status} {mime}: {url}")
+        data = response.read(limit + 1)
+        if not data or len(data) > limit or len(data) != int(response.headers.get("Content-Length", len(data))):
+            raise ValueError(f"Empty, oversized or truncated download: {url}")
+        return data
+
+
+def kenney_pack(slug):
+    page = "https://kenney.nl/assets/" + slug
+    html = download(page, 2 << 20, page=True).decode()
+    for link in re.findall(r"""(?:href|data-url)=["']([^"']+\.zip)["']""", html):
+        url = urljoin(page, link)
+        if f"/assets/{slug}/" not in url or urlsplit(url).hostname not in {"kenney.nl", "www.kenney.nl"}:
+            continue
+        with zipfile.ZipFile(io.BytesIO(download(url, 48 << 20))) as archive:
+            files = {}
+            for info in archive.infolist():
+                path = Path(info.filename.replace("\\", "/"))
+                if path.name == "License.txt" or (path.parent.name == "Audio" and path.suffix == ".ogg"):
+                    if path.name in files or info.file_size > 16 << 20 or info.file_size + sum(map(len, files.values())) > 64 << 20:
+                        raise ValueError(f"Unsafe pack member: {path}")
+                    if path.name == "License.txt" or path.stem in KENNEY[slug][1].split():
+                        files[path.name] = archive.read(info)
+            if b"creativecommons.org/publicdomain/zero/1.0" not in files.get("License.txt", b"").lower():
+                raise ValueError(f"No CC0 1.0 license in {url}")
+            files.pop("License.txt")
+            check_pack_digest(slug, {name: hashlib.sha256(blob).hexdigest() for name, blob in files.items()})
+            return url, files
+    raise ValueError(f"No direct ZIP link at {page}")
+
+
+def probe_sfx(path):
+    with path.open("rb") as file:
+        header = file.read(12)
+    ogg = path.suffix == ".ogg"
+    if not (header.startswith(b"OggS") if ogg else header[:4] == b"RIFF" and header[8:] == b"WAVE"):
+        raise ValueError(f"Invalid audio signature: {path}")
+    if ogg and vorbis_loop_frames(path) is None:
+        raise ValueError(f"Missing Vorbis header: {path}")
+    result = subprocess.run([
+        "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-f", path.suffix[1:],
+        "-show_entries", "stream=codec_name,channels,sample_rate,duration", "-of", "json", str(path)
+    ], capture_output=True, timeout=30)
+    if result.returncode or result.stderr:
+        raise ValueError(f"ffprobe rejected {path}")
+    stream, = json.loads(result.stdout)["streams"]
+    if (not stream["codec_name"].startswith("vorbis" if ogg else "pcm_")
+            or stream["channels"] not in (1, 2) or not 8000 <= int(stream["sample_rate"]) <= 192000
+            or not 0.01 <= float(stream["duration"]) <= 90):
+        raise ValueError(f"Unsupported audio: {path} {stream}")
+    # Probe alone can accept broken packets after an intact header.
+    log = ffmpeg(path, "-v", "error", "-f", "null", "-")
+    if log.strip():
+        raise ValueError(f"Decode error in {path}: {log[-300:]}")
+
+
+def fetch_cc0(folder):
+    folder = folder.resolve()
+    if folder.is_relative_to(ROOT / "assets") or (folder.exists() and any(folder.iterdir())):
+        raise ValueError("Use a new or empty CC0 download directory outside assets")
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder.parent, prefix=".cc0-") as temp:
+        stage = Path(temp)
+        packs = {}
+        for slug in KENNEY:
+            try:
+                packs[slug] = kenney_pack(slug)
+            except (OSError, ValueError, zipfile.BadZipFile) as exc:
+                print(f"{slug}: {exc}, using pinned CC0 mirror")
+        licenses = {}
+        for key, author, url, slug in cc0_sources():
+            name = Path(url).name
+            dst = stage / (key + Path(name).suffix)
+            if slug in packs and name in packs[slug][1]:
+                archive, files = packs[slug]
+                data = files[name]
+                url = archive + "#Audio/" + name
+            else:
+                data = download(url, 16 << 20)
+            dst.write_bytes(data)
+            probe_sfx(dst)
+            licenses[dst.name] = dict(author=author, source=url, license="CC0-1.0",
+                                      source_sha256=digest(dst), pack="cc0-foley-v1")
+        check_pack_manifest(licenses)
+        (stage / "licenses.json").write_text(json.dumps(licenses, indent=2) + "\n", encoding="utf-8")
+        if folder.exists():
+            folder.rmdir()
+        stage.rename(folder)
+        print(f"Verified {len(licenses)} CC0 sources in {folder}")
+
+
+# Body, accent, playback rate, maximum length (s), accent offset (ms), accent dB.
+# All layers come from recordings. Offsets are in the final output timebase.
+class Take(NamedTuple):
+    body: str
+    accent: str
+    rate: float
+    seconds: float
+    delay: int = 12
+    trim: float = -9
+
+
+THUD = "impactSoft_heavy_000"
+BONE = "wood_cracking_01"
+IRON = "impactMetal_heavy_000"
+TICK = "impactMetal_light_000"
+BELL = "impactBell_heavy_000"
+WET = "sfx100v2_footstep_wet_0"
+STONE = "footstep_concrete_00"
+GRIT = "bfh1_rock_falling_0"
+THUNDER = "sfx100v2_thunder_01"
+CREATURES = {
+    # Voice, texture, weight, formant shift.
+    "brute": ("growl", "impactPunch_heavy_000", THUD, .64),
+    "tvar": ("roar_02", BONE, THUD, .71),
+    "destroyer": ("growl", "impactMetal_000", THUD, .54),
+    "burner": ("rasp", "scrape", GRIT + "2", .91),
+    "hound": ("barking_01", "howl", "footstep_grass_002", .81),
+    "hunter": ("roar_02", "growl", IRON, .78),
+    "rotter": ("grunt_01", "slime_04", WET + "1", .76),
+    "sniper": ("rasp", "metalLatch", "ft_step_met2", 1.08),
+    "shadow": ("bug_01", "slime_04", WET + "2", 1.19),
+    "crawler": ("scrape", "slime_04", WET + "3", 1.13),
+    "watcher": ("scream", "scrape", TICK, 1.06),
+}
+EVENTS = {
+    "sfx_step": Take(STONE + "3", "cloth1", .97, .28),
+    "footstep_concrete": Take(STONE + "1", GRIT + "2", .91, .34),
+    "footstep_metal": Take("ft_step_met1", TICK, .96, .42),
+    "footstep_wood": Take("footstep_wood_002", "creak1", .93, .42),
+    "step_asphalt_dry": Take(STONE + "0", GRIT + "3", .95, .32, 21, -6),
+    "step_asphalt_wet": Take(WET + "2", STONE + "1", .91, .39, 4, -5),
+    "step_puddle": Take(WET + "3", "splash_03", .96, .54, 25, -5),
+    "step_concrete": Take(STONE + "2", THUD, .99, .28),
+    "step_clank": Take(IRON, "handleCoins", .82, .38),
+    "step_glass": Take("impactGlass_light_000", STONE + "0", .91, .27),
+    "sfx_lamp_relay_ignite": Take("metalLatch", "switch1", .82, .44, 86),
+    "cabinet_close": Take("bookClose", "metalLatch", .90, .51, 102),
+    "cabinet_open": Take("metalLatch", "creak1", 1.12, .62, 70),
+    "cable_connect": Take("metalClick", "switch_002", 1.09, .32, 53),
+    "door_close_metal": Take("metal_close_01", "metal_slam_01", .81, 1.23, 320),
+    "door_open_metal": Take("metal_open_01", "hinge", .86, 1.48, 90),
+    "door_close_wood": Take("doorClose_1", "impactWood_heavy_000", .89, .92, 190),
+    "door_open_wood": Take("doorOpen_1", "creak1", .95, 1.17, 103, -5),
+    "fuse_box_close": Take("metal_close_01", "metalClick", 1.11, .55, 170),
+    "fuse_insert": Take("metalLatch", "switch2", 1.04, .41, 65),
+    "generator_run_loop": Take("machine_02", "rain", .82, 6, 0, -18),
+    "generator_start": Take("metalLatch", "machine_02", .87, 1.1, 180, -3),
+    "generator_stop": Take("machine_02", "metal_close_01", .69, 1.2, 460),
+    "item_drop": Take("dropLeather", TICK, .92, .54),
+    "loot_pickup_generic": Take("beltHandle1", "cloth1", 1.03, .39),
+    "loot_pickup_rare": Take("handleCoins", "pluck", 1.12, .83, 60),
+    "save_fail": Take("switch2", "bookClose", .72, .48, 97),
+    "save_success": Take("bookClose", "pluck", 1.19, .62, 62),
+    "sfx_manhole_burst_open": Take("metal_slam_01", "impactMetal_000", .68, 1.3, 78, -4),
+    "sfx_manhole_knock_metal": Take("hammer_01", IRON, .76, .62),
+    "sfx_rag_wipe_glass": Take("cloth1", "scratch_001", .91, .68, 60, -16),
+    "sfx_well_climb_ladder": Take("ft_step_met3", "metalLatch", .95, .78, 295),
+    "sfx_well_splash_fall": Take("splash_03", THUD, .75, 1.12, 0),
+    "workbench_craft_fail": Take("hammer_01", "metal_close_01", .80, .76, 140),
+    "workbench_craft_success": Take("hammer_01", BELL, 1.06, 1.28, 205),
+    "workbench_open": Take("impactWood_heavy_000", "metalLatch", .92, .54, 81),
+    "sfx_flashlight_on": Take("switch1", "metalClick", 1.08, .24),
+    "sfx_flashlight_off": Take("switch2", "mouseclick1", .89, .21),
+    "sfx_hit": Take("impactPunch_heavy_000", BONE, .91, .55),
+    "sfx_hurt": Take("hurt_01", THUD, .95, .56),
+    "sfx_enemy_warn": Take("rasp", "scrape", .95, .93, 45),
+    "amb_wind": Take("wind", "rain", .96, 12, 0, -22),
+    "amb_sodium_hum_loop": Take("rain", "machine_02", .77, 5, 0, -13),
+    "rain_on_metal_loop": Take("rain", "impactPlate_light_000", 1, 4, 740, -16),
+    "heartbeat_low_loop": Take("heartbeat", "breath", .94, 1.92, 340, -19),
+    "breath_low_loop": Take("breath", "breath", .71, 2.25, 1110, -4),
+    "thunder_far": Take(THUNDER, "wind", .79, 5.6, 0, -14),
+    "thunder_near": Take(THUNDER, "metal_slam_01", 1.03, 4.7, 15, -7),
+    "ui_achievement": Take(BELL, "pluck", 1.21, 1.1, 120),
+    "ui_back": Take("switch2", "cloth1", .88, .17),
+    "ui_error": Take("metalLatch", "bookClose", .76, .32, 86, -5),
+    "ui_heal_soft": Take("pluck", "cloth1", 1.14, .30),
+    "ui_save": Take("bookClose", "metalClick", 1.10, .29, 82),
+    "ui_tab": Take("switch1", TICK, 1.09, .13),
+    "ui_xp_tick": Take("mouseclick1", TICK, 1.16, .06, 4),
+    "ui_click": Take("click_001", "metalClick", .92, .15),
+    "sfx_click": Take("mouseclick1", "metalClick", 1.04, .12),
+    "ui_hover": Take("mouseclick1", "cloth1", 1.14, .075),
+    "ui_menu_click": Take("metalClick", "click_001", .93, .16),
+    "sfx_ui_brass_click": Take("metalClick", "impactPlate_light_000", .85, .17, 8, -12),
+    "sfx_ui_brass_hover": Take("mouseclick1", TICK, .94, .08, 3, -13),
+    "sfx_ui_confirm_click": Take("switch1", TICK, .97, .18, 9, -12),
+    "sfx_ui_hover_tick": Take("mouseclick1", "metalClick", 1.18, .085, 5, -10),
+    "architect_sting": Take("bow", "impactMetal_000", .74, 1.6),
+    "tvar_sting": Take("growl", "bow", .81, 1.86),
+    "sfx_death_cue": Take("bow", THUD, .71, 4),
+    "sfx_district_restored_sting": Take("pluck", BELL, .80, 6, 476, -6),
+    "ach_unlock": Take("handleCoins", "pluck", 1.09, 1.4, 160, -3),
+    "ending_dark_sting": Take("bow", "wind", .64, 4.25),
+    "ending_hope_sting": Take("pluck", BELL, 1.13, 3.68, 504),
+    "ending_light_sting": Take(BELL, "pluck", 1.26, 3.45, 263, -3),
+    "ending_survivor_sting": Take("pluck", "breath", .97, 3.75, 208),
+    "ending_truth_sting": Take("bow", BELL, .98, 4.2, 475, -6),
+    "quest_complete": Take("bookClose", "pluck", 1.18, 1.65, 130, -3),
+    "skill_unlock": Take("metalLatch", BELL, 1.23, 1.24, 127),
+    "sfx_speedrun_medal_unlock": Take("handleCoins", BELL, 1.27, 1.4, 157, -4),
+    "ui_achievement_sting": Take("pluck", "handleCoins", 1.17, 1.67, 194),
+    "ui_boss_sting": Take("bow", "roar_02", .69, 2.4, 160),
+    "ui_daily_complete_sting": Take("pluck", "bookClose", 1.27, 1.35),
+    "ui_district_restored_sting": Take(BELL, "pluck", .94, 2.85, 332),
+    "ui_ending_sting": Take("bow", "pluck", .92, 2.49, 406, -4),
+    "ui_secret_discovery_sting": Take("pluck", "wind", .84, 2.25),
+    "ui_streak_milestone_sting": Take(BELL, "handleCoins", 1.14, 1.64, 78),
+}
+
+
+def recipe(rel):
+    key = rel.stem
+    if key in EVENTS:
+        return EVENTS[key]
+    if rel.parent.name == "footsteps":
+        surface, gait = key.split("_")
+        index = ("walk", "jog", "sprint").index(gait)
+        n = str(index + 1)
+        body, accent = {
+            "concrete": (STONE + str(index), THUD),
+            "grass": ("footstep_grass_00" + str(index), "cloth1"),
+            "gravel": (STONE + str(index), GRIT + n),
+            "metal": ("ft_step_met" + n, IRON),
+            "tile": (STONE + str(index), "impactPlate_light_000"),
+            "wood": ("footstep_wood_00" + str(index), "creak1"),
+        }[surface]
+        return Take(body, accent, (.94, 1, 1.08)[index], (.46, .35, .27)[index],
+                    16, -5 if surface == "gravel" else -12)
+    if key.startswith("sfx_step_wet_asphalt_"):
+        return Take(WET + key[-1], STONE + key[-1], .90 + int(key[-1]) * .05, .41, 6, -6)
+    if key.startswith(("mon_", "monster_")):
+        _, kind, action = key.split("_")
+        voice, texture, weight, rate = CREATURES[kind]
+        return {
+            "attack": Take(voice, texture, rate, 1.04, 36, -5),
+            "hit": Take("impactPunch_heavy_000", texture, rate * 1.14, .52, 27, -4),
+            "death": Take(voice, weight, rate * .83, 1.8, 379, -4),
+            "step": Take(weight, texture, rate, .55, 41, -6),
+            "roar": Take(voice, texture, rate, 2.1, 68, -5),
+            "scream": Take(voice, texture, rate, 1.85, 52, -4),
+            "breath": Take("breath", texture, .83, .84, 79, -14),
+            "click": Take(texture, voice, rate, .29, 54, -5),
+            "teleport": Take(voice, texture, rate * .77, .73, 99, -4),
+            "scrape": Take(voice, texture, rate, .8, 67, -4),
+            "hum": Take(voice, weight, rate, 2.5, 26, -2),
+        }[action]
+    gun, action = {"sfx_shoot": "rifle_fire", "sfx_reload": "rifle_reload",
+                   "shot_light": "pistol_fire", "shot_heavy": "shotgun_fire"}.get(key, key).split("_")
+    rate, rack = {"pistol": (1.06, "metalClick"), "rifle": (.96, "metalLatch"),
+                  "shotgun": (.84, "metal_open_01")}[gun]
+    if rel.parent.name != "weapons":
+        rate *= .94
+    return {
+        "fire": Take(gun, THUD, rate, 1.27, 8, -6),
+        "distant": Take(gun, THUNDER, rate * .92, 1.86, 64, -10),
+        "reload": Take(rack, "metal_close_01", rate, .97, 240, -4),
+        "draw": Take("drawKnife1" if gun == "rifle" else "beltHandle1", rack, rate, .48, 134, -4),
+        "empty": Take("mouseclick1", rack, rate, .15, 14, -6),
+        "holster": Take("clothBelt", rack, rate, .52, 203),
+    }[action]
+
+
+def load_take(path, scratch):
+    import numpy as np
+
+    raw = scratch / "take.f32le"
+    ffmpeg(path, "-ac", "1", "-ar", str(SFX_RATE), "-f", "f32le", "-y", str(raw))
+    samples = np.fromfile(raw, dtype="<f4")
+    peak = float(np.max(np.abs(samples)))
+    if not math.isfinite(peak) or peak < 1e-6:
+        raise ValueError(f"Invalid or silent take: {path}")
+    samples /= peak
+    # Remove pre-roll, retaining the attack even for near-instant transients.
+    if path.stem not in {"rain", "wind", "machine_02", "heartbeat"}:
+        first = int(np.argmax(np.abs(samples) >= .035))
+        samples = np.pad(samples[max(0, first - 96):], (336, 0))
+    return samples
+
+
+def mix_take(take, bank, rel, scratch):
+    import numpy as np
+
+    rate = round(SFX_RATE * take.rate)
+    size = round(rate * take.seconds)
+    pcm = np.zeros(size, dtype="<f4")
+    for name, delay, gain in [(take.body, 0, 1), (take.accent, take.delay, 10 ** (take.trim / 20))]:
+        offset = round(delay * rate / 1000)
+        layer = bank[name]
+        if name in {"rain", "machine_02"} and is_sfx_loop(rel):
+            # Overlap the loop ends before repeating a short motor/rain take.
+            n = min(round(.03 * rate), len(layer) // 4)
+            angle = np.linspace(0, math.pi / 2, n)
+            joint = layer[-n:] * np.cos(angle) + layer[:n] * np.sin(angle)
+            layer = np.resize(np.concatenate((joint, layer[n:-n])), size)
+        count = min(len(layer), size - offset)
+        pcm[offset:offset + count] += layer[:count] * gain
+    # Give sustained vocals a breath and let the pitched reward ring decay.
+    if rel.stem.startswith(("mon_", "monster_", "tvar_")) and take.seconds > 1.4:
+        pcm *= np.exp(-np.linspace(0, 2.7, size))
+    if rel.stem in {"ach_unlock", "quest_complete"} or ("ui" in rel.parts and take.seconds > 1.4):
+        pcm *= np.exp(-np.linspace(0, 3, size))
+    # A short release before the final click guard keeps truncated tails soft.
+    if not is_sfx_loop(rel):
+        n = min(size // 4, round(.095 * rate))
+        pcm[-n:] *= np.linspace(1, 0, n)
+    path = scratch / "layers.f32le"
+    pcm.tofile(path)
+    filters = f"asetrate={rate},aresample=48000"
+    key = rel.stem
+    if key.startswith(("mon_", "monster_")):
+        heavy = any(kind in key for kind in ("brute", "tvar", "destroyer"))
+        body = 88 if heavy else 215
+        filters += f",equalizer=f={body}:t=q:w=1:g=4,equalizer=f=970:t=q:w=1:g=1.5"
+        filters += ",aecho=0.74:0.82:37|83:0.18|0.09"
+    elif key in {"generator_run_loop", "amb_sodium_hum_loop"}:
+        # Suppress the motor's 100 Hz fundamental after transposition.
+        filters += f",equalizer=f={100 * take.rate}:t=q:w=3:g=-15,highpass=f=106"
+    elif key.endswith("_distant") or key == "thunder_far":
+        filters += ",lowpass=f=1850,aecho=0.78:0.8:85|176:0.28|0.12"
+    elif "ui_" in key or "click" in key:
+        filters += ",lowpass=f=8400"
+    elif "shot" in key or key.endswith("_fire"):
+        filters += ",equalizer=f=125:t=q:w=1:g=3"
+    return path, filters
+
+
+def cc0_bank(folder, licenses, scratch):
+    check_pack_manifest(licenses)
+    bank = {}
+    rows = {}
+    for key, author, url, slug in cc0_sources():
+        src = folder / (key + Path(url).suffix)
+        row = licenses[src.name]
+        validate_credit(row, False)
+        source = urlsplit(row["source"])
+        direct = (slug and source.scheme == "https" and source.netloc in {"kenney.nl", "www.kenney.nl"}
+                  and f"/assets/{slug}/" in source.path and source.fragment == "Audio/" + Path(url).name)
+        if (src.resolve() != src or row.get("pack") != "cc0-foley-v1" or row["author"] != author
+                or (row["source"] != url and not direct) or row["source_sha256"] != digest(src)):
+            raise ValueError(f"Invalid CC0 source or checksum: {src}")
+        bank[key] = load_take(src, scratch)
+        rows[key] = row
+    return bank, rows
+
+
+def audit_sfx(credits):
+    real = 0
+    targets = list(sfx_targets(True))
+    for rel in targets:
+        row = credits.get(rel.as_posix())
+        if row is not None:
+            validate_sfx_credit(row)
+            if row["sha256"] != digest(ROOT / rel):
+                raise ValueError(f"Changed SFX master: {rel}")
+            real += 1
+        print("REAL_SFX" if row else "SYNTH_SFX", rel.as_posix())
+    print(f"REAL_SFX={real} SYNTH_SFX={len(targets) - real} TOTAL_SFX={len(targets)}")
+
+
+def sfx_targets(include_menu):
     for folder in SFX_DIRS:
         for path in sorted((ROOT / AUDIO / folder).rglob("*.ogg")):
             yield path.relative_to(ROOT)
-    if comfort:
+    if include_menu:
         for path in sorted((ROOT / AUDIO / "menu_canon").glob("sfx_*.ogg")):
             yield path.relative_to(ROOT)
 
@@ -315,6 +776,12 @@ def match_sfx(src, mapping, targets):
 
 def validate_sfx_credit(row):
     validate_credit(row, False)
+    if row.get("pack") == "cc0-foley-v1" and "accent" in row:
+        validate_credit(row["accent"], False)
+        for layer in [row, row["accent"]]:
+            if not re.fullmatch("[0-9a-f]{64}", layer["source_sha256"]):
+                raise ValueError("Invalid CC0 source digest")
+        return
     if row.get("field_recording") is not True:
         raise ValueError("SFX require field_recording: true in licenses.json")
 
@@ -367,36 +834,46 @@ def check_sfx(src, scratch, *, correct_dc=False):
     if (len(header) != 44 or not header.startswith(b"OggS") or header[28:35] != b"\x01vorbis" or header[39] not in (1, 2)
             or int.from_bytes(header[40:44], "little") != SFX_RATE):
         raise ValueError(f"Expected mono/stereo 48 kHz Vorbis: {src}")
-    pcm, _, peak = sfx_pcm(src, scratch, "anull")
+    pcm, level, peak = sfx_pcm(src, scratch, "anull")
     dc = pcm.mean(axis=0, dtype=np.float64)
     seam = float(np.max(np.abs(pcm[0] - pcm[-1])))
     loop = is_sfx_loop(src)
     if not correct_dc and np.max(np.abs(dc)) >= 0.001:
         raise ValueError(f"SFX DC offset: {src} {dc}")
-    if (loop and seam > 0.037) or (not loop and np.max(np.abs(pcm[[0, -1]])) > 0.05):
+    if seam > 0.037 or (not loop and np.max(np.abs(pcm[[0, -1]])) > 0.05):
         raise ValueError(f"SFX boundary failure: {src} seam={seam:.6f}")
-    return peak, seam, dc
+    from qa_sim import hum_scan
+    if len(pcm) >= hum_scan.FFT and hum_scan.is_hum(*hum_scan.probe(pcm.mean(axis=1), SFX_RATE)):
+        raise ValueError(f"Steady hum in {src}")
+    return peak, seam, dc, level, 20 * math.log10(float(np.max(np.abs(pcm))))
 
 
 def sfx_target(rel):
+    if "one_shots" in rel.parts:
+        return -15.0
+    if is_sfx_loop(rel):
+        return -20.0 if rel.stem.startswith("amb_") else -18.5
     if rel.stem.startswith(("ui_", "sfx_ui_")) or "ui" in rel.parts:
         return -25.0
     if "footsteps" in rel.parts or "step" in rel.stem:
         return -23.0
-    if is_sfx_loop(rel):
-        return -24.0
     if "weapons" in rel.parts or rel.stem.startswith(("mon_", "monster_", "shot_")):
         return -20.0
     return -22.0
 
 
-def master_sfx(src, rel, scratch, ingest, comfort):
+def master_sfx(src, rel, scratch, ingest, comfort, profile=""):
     import numpy as np
 
     chain = "aresample=48000,highpass=f=35"
-    if comfort:
-        chain += ",equalizer=f=3800:t=q:w=1:g=-3,lowpass=f=11500"
     input_args = ()
+    if profile:
+        input_args = ("-ar", "48000", "-ac", "1")
+        chain = profile + ",highpass=f=35"
+    if ingest or comfort:
+        chain += ",highshelf=f=3800:g=-2.5"
+    if comfort:
+        chain += ",lowpass=f=11500"
     if is_sfx_loop(rel) and src.suffix.lower() == ".ogg":
         frames = vorbis_loop_frames(src)
         if frames is not None:
@@ -404,7 +881,7 @@ def master_sfx(src, rel, scratch, ingest, comfort):
             input_args = ("-flags2", "+skip_manual")
     pcm, level, peak = sfx_pcm(src, scratch, chain, input_args)
     # Keep every loop frame. Both ends meet at zero with zero slope.
-    n = SFX_RATE * 5 // 1000
+    n = SFX_RATE * (10 if is_sfx_loop(rel) else 5) // 1000
     if len(pcm) < 2 * n:
         raise ValueError(f"SFX too short: {src}")
     envelope = np.ones((len(pcm), 1), dtype=np.float32)
@@ -416,24 +893,46 @@ def master_sfx(src, rel, scratch, ingest, comfort):
     dst = scratch / rel
     dst.parent.mkdir(parents=True, exist_ok=True)
     gain = min(sfx_target(rel) - level if ingest else 0.0, SFX_CEILING - 0.5 - peak)
+    # The mobile optimizer measures loop loudness and short-clip sample peaks.
+    # Limit before encoding and correct against the decoded Vorbis, including
+    # the lower peak bound for short, quiet effects.
+    measured = is_sfx_loop(rel) or "one_shots" in rel.parts
+    target = sfx_target(rel)
+    if ingest:
+        gain = target - level if measured else max(gain, -5.5 - peak)
+        if measured and len(pcm) < SFX_RATE * .4:
+            raise ValueError(f"Too short for R128 measurement: {rel}")
+    ceiling = -3.5
     # Keep more than one audio page even for clicks. On a single-page
     # Vorbis stream FFmpeg may discard 128 tail frames on the next decode.
     page_us = min(1_000_000, len(pcm) * 250_000 // SFX_RATE)
     # Correct codec overshoot from the lossless master, never a previous encode.
-    for _ in range(4):
+    for _ in range(6):
         pcm.tofile(raw)
-        ffmpeg(raw, "-af", f"volume={gain:.6f}dB", "-c:a", "libvorbis", "-q:a", "4",
+        filters = f"volume={gain:.6f}dB"
+        if ingest:
+            filters += f",alimiter=limit={10 ** (ceiling / 20)}:level=false:latency=true"
+        ffmpeg(raw, "-af", filters, "-c:a", "libvorbis", "-q:a", "4",
                "-fflags", "+bitexact", "-map_metadata", "-1", "-page_duration", str(page_us), "-y", str(dst),
                input_args=("-ar", str(SFX_RATE), "-ac", str(pcm.shape[1])))
         if is_sfx_loop(rel) and vorbis_loop_frames(dst) != len(pcm):
             raise ValueError(f"Loop length changed during encoding: {rel}")
-        encoded_peak, seam, dc = check_sfx(dst, scratch, correct_dc=True)
-        if encoded_peak <= SFX_CEILING - 0.1 and np.max(np.abs(dc)) < 0.001:
-            print(f"{src.name} -> {rel.as_posix()} peak={encoded_peak:.1f} dBTP seam={seam:.6f}")
+        encoded_peak, seam, dc, loudness, sample_peak = check_sfx(dst, scratch, correct_dc=True)
+        correction = 0.0
+        if ingest and measured and abs(loudness - target) > 1.3:
+            correction = target - loudness
+        elif ingest and not is_sfx_loop(rel) and sample_peak < -7.3:
+            correction = -5.5 - sample_peak
+        if not correction and encoded_peak <= SFX_CEILING - 0.1 and np.max(np.abs(dc)) < 0.001:
+            print(f"{src.name} -> {rel.as_posix()} level={loudness:.1f} peak={encoded_peak:.1f} dBTP seam={seam:.6f}")
             return dst
         pcm -= envelope * dc / (envelope.mean() * 10 ** (gain / 20))
+        gain += correction
         if encoded_peak > SFX_CEILING - 0.1:
-            gain -= encoded_peak - SFX_CEILING + 0.5
+            if ingest:
+                ceiling -= encoded_peak - SFX_CEILING + 0.5
+            else:
+                gain -= encoded_peak - SFX_CEILING + 0.5
     raise ValueError(f"Encoded SFX outside peak/DC limits: {rel} {encoded_peak} dBTP {dc}")
 
 
@@ -441,6 +940,21 @@ def stage_sfx(folder, comfort, mapping, credits, pending, scratch):
     sources = {}
     if folder:
         licenses = read_json(folder / "licenses.json")
+        if any(isinstance(row, dict) and row.get("pack") == "cc0-foley-v1" for row in licenses.values()):
+            bank, rows = cc0_bank(folder.resolve(), licenses, scratch)
+            targets = list(sfx_targets(True))
+            if len(targets) != 157:
+                raise ValueError(f"Expected 157 installed SFX destinations, found {len(targets)}")
+            plans = {rel: recipe(rel) for rel in targets}
+            for rel, take in plans.items():
+                if (ROOT / rel).resolve() != ROOT / rel:
+                    raise ValueError(f"Redirected SFX target: {rel}")
+                src, profile = mix_take(take, bank, rel, scratch)
+                dst = master_sfx(src, rel, scratch, True, comfort, profile)
+                pending[rel] = dst
+                credits[rel.as_posix()] = dict(rows[take.body], accent=rows[take.accent], sha256=digest(dst))
+            print(f"Mapped {len(plans)}/{len(targets)} SFX targets")
+            return
         targets = list(sfx_targets(False))
         for src in sorted(folder.rglob("*")):
             if not src.is_file() or src.suffix.lower() not in (".wav", ".ogg", ".flac", ".mp3"):
@@ -522,7 +1036,7 @@ def inventory(credits, audit, verify):
 
 
 def verify_installed(credits, scratch):
-    sfx = set(sfx_targets(False))
+    sfx = set(sfx_targets(True))
     for rel, row in credits.items():
         path = ROOT / rel
         if path.is_symlink() or path.resolve() != path or not path.is_file():
@@ -717,7 +1231,8 @@ def license_report(credits):
     lines = ["# Real audio credits", "", "Edited, crossfaded and normalized to 48 kHz Vorbis.", ""]
     for rel, row in sorted(credits.items()):
         if rel.endswith(".ogg"):
-            lines.append(f"- `{rel}` — {row['author']} ({row['license']}) — {row['source']}")
+            for layer in [row] + ([row["accent"]] if "accent" in row else []):
+                lines.append(f"- `{rel}` — {layer['author']} ({layer['license']}) — {layer['source']}")
     return "\n".join(lines) + "\n"
 
 
@@ -771,7 +1286,9 @@ def main():
             'Music and ambience also accept CC-BY-4.0. For ambience replace human_composed with field_recording. Verify provenance and attribution manually. '
             'Example map: {"Pine A.glb":"tree_pine","Track.wav":"park_dark"}. '
             'Unmatched models are skipped. Music names must match synth stems or be mapped. '
-            'SFX require CC0 or CC0-1.0 and "field_recording":true. Match existing stems or '
+            'For all 157 effects, run --fetch-cc0-sfx ../foley then --sfx-dir ../foley --dry-run. '
+            'Remove --dry-run to install, including only the six menu_canon/sfx_* effects. '
+            'Custom SFX require CC0 or CC0-1.0 and "field_recording":true. Match existing stems or '
             'category names (e.g. monster/growl.wav, metal_door_open.wav), or map a filename '
             'to a stem or audio-relative path, e.g. {"take.wav":"sfx/weapons/rifle_fire.ogg"}.'
         ),
@@ -779,7 +1296,9 @@ def main():
     parser.add_argument("--models-dir", type=Path)
     parser.add_argument("--music-dir", type=Path)
     parser.add_argument("--ambience-dir", type=Path, help="District and weather recordings by target stem")
-    parser.add_argument("--sfx-dir", type=Path, help="Import CC0 field recordings (WAV, FLAC, OGG, MP3)")
+    parser.add_argument("--fetch-cc0-sfx", type=Path, help="Download validated CC0 takes into a new or empty folder for --sfx-dir")
+    parser.add_argument("--audit-all-sfx", action="store_true", help="Count credited and unverified SFX including menu sound effects")
+    parser.add_argument("--sfx-dir", type=Path, help="Map the fetched pack or import credited recordings (WAV, FLAC, OGG, MP3)")
     parser.add_argument("--comfort-master-sfx", action="store_true",
                         help="Soften existing SFX including only sfx_*.ogg in menu_canon")
     parser.add_argument("--textures-dir", type=Path, help="PNG/JPEG/WebP: " + ", ".join((*SURFACES, "night_sky")))
@@ -789,10 +1308,17 @@ def main():
     parser.add_argument("--verify-only", action="store_true", help="Check installed and supplied packs without writing")
     parser.add_argument("--audit-synth-audio", action="store_true", help="List release and imported masters without writing")
     args = parser.parse_args()
-    if not any((args.models_dir, args.music_dir, args.ambience_dir, args.sfx_dir, args.comfort_master_sfx,
+    if args.fetch_cc0_sfx:
+        if any(value for key, value in vars(args).items() if key != "fetch_cc0_sfx"):
+            parser.error("Run --fetch-cc0-sfx separately before importing")
+        fetch_cc0(args.fetch_cc0_sfx)
+        return
+    if not any((args.audit_all_sfx, args.models_dir, args.music_dir, args.ambience_dir, args.sfx_dir, args.comfort_master_sfx,
                 args.textures_dir, args.screens_dir, args.verify_only, args.audit_synth_audio, args.dry_run)):
         parser.error("Supply a pack directory or a read-only mode")
     credits = read_json(ROOT / CREDITS) if (ROOT / CREDITS).exists() else {}
+    if args.audit_all_sfx:
+        audit_sfx(credits)
     targets = inventory(credits, args.audit_synth_audio, args.verify_only)
     mapping = read_json(args.map) if args.map else {}
     pending = {}
@@ -821,7 +1347,7 @@ def main():
             if folder:
                 stage_images(folder, screens, pending, scratch)
         check_budget(pending)
-        if pending and not (args.verify_only or args.dry_run or args.audit_synth_audio):
+        if pending and not (args.verify_only or args.dry_run or args.audit_synth_audio or args.audit_all_sfx):
             install(pending, scratch)
             print(f"Installed {len(pending)} files")
 

@@ -104,6 +104,7 @@ const WOW_CUE_BY_KIND: Dictionary = {
 	"cascade": "res://assets/audio/music/cue_grid_cascade.ogg",
 	"ending": "res://assets/audio/music/cue_victory.ogg",
 	"death": "res://assets/audio/craft/sfx_death_cue.ogg",
+	"death_theme": "res://assets/audio/music/cue_death.ogg",
 }
 ## MUS6 (rc16 closeout) requires the meaningful stems to sit above -13 dB
 ## at the calm/tense/combat levels; the overall target is met at the Music
@@ -127,7 +128,7 @@ const MOOD_DB_TRIM: Dictionary = {
 	Mood.VICTORY: 0.0,
 }
 const MUTE_DB: float = -60.0
-## The felt-piano night bed of the owner's reference, under everything else.
+## The felt-piano night bed of the owner's reference, under the menu theme.
 const NOCTURNAL_PATH: String = "res://assets/audio/menu_canon/mus_nocturnal_lantern_loop.ogg"
 const NOCTURNAL_DB: float = -22.0
 ## How hunted the player is, 0 to 1: it rises 0 to 1 in under a second when a monster closes in or notices the player and falls back in four, and the stems of the three states (calm, tense, combat) follow it.
@@ -135,7 +136,7 @@ const THREAT_RISE: float = 1.2
 const THREAT_FALL: float = 0.25
 ## A district bed plays this many loops and then turns over: the next of its variants (`<name>_b.ogg`, `<name>_c.ogg` beside it, docs/MUSIC_RECIPE.md), else the same file from another point.
 const BED_LOOPS: int = 2
-const EVAL_INTERVAL: float = 0.5      ## Как часто пересчитываем настроение, с
+const EVAL_INTERVAL: float = 0.25      ## Как часто пересчитываем настроение, с
 const TENSION_RANGE: float = 22.0     ## Дистанция появления напряжения, м
 const BATTLE_RANGE: float = 9.0       ## Дистанция перехода в бой, м
 const CALM_DELAY: float = 6.0         ## Задержка возврата в спокойствие, с
@@ -255,9 +256,8 @@ func _ready() -> void:
 	EventBus.boss_defeated.connect(_on_boss_defeated)
 	EventBus.boss_phase_changed.connect(_on_boss_phase_changed)
 	EventBus.player_detected.connect(func(_id: StringName) -> void:
-		_combat_hold = CALM_DELAY
-		play_sting())
-	EventBus.enemy_attack.connect(func(_d: int) -> void: _combat_hold = CALM_DELAY)
+		_mark_combat(true))
+	EventBus.enemy_attack.connect(func(_d: int) -> void: _mark_combat(false))
 	EventBus.district_entered.connect(_on_district_entered)
 	EventBus.district_stage_changed.connect(_on_district_stage_changed)
 	EventBus.weather_changed.connect(func(w: int, _n: String, _fog: float, _rain: float) -> void: _weather_id = w)
@@ -282,10 +282,16 @@ func _unlock_audio() -> void:
 	_audio_unlocked = true
 	set_process_input(false)
 	audio_unlocked.emit()
-	if _nocturnal != null and not _nocturnal.playing:
-		_nocturnal.play(randf_range(0.0, 4.0))
 	_tick_layers(0.0)
 	set_mood(mood, false, true)
+
+func _mark_combat(detected: bool) -> void:
+	if _death_mix or mood == Mood.VICTORY or not GameManager.is_playing():
+		return
+	if detected and _combat_hold <= 0.0 and not _boss_active:
+		play_sting()
+	_combat_hold = CALM_DELAY
+	_eval_timer = 0.0
 
 func _reset_tension() -> void:
 	_threat = 0.0
@@ -307,11 +313,16 @@ func _on_game_started() -> void:
 	_first_light_cue_done = false
 
 func _on_game_won() -> void:
+	_reset_tension()
+	_combat_hold = 0.0
+	_leave_boss()
 	set_mood(Mood.VICTORY)
 	_play_wow_cue("ending")
 
 ## Fade both decks from their current gains, including a district switch in progress.
 func _on_game_over() -> void:
+	_reset_tension()
+	_combat_hold = 0.0
 	_death_mix = true
 	_play_wow_cue("death")
 	_bed_timer.stop()
@@ -324,7 +335,10 @@ func _on_game_over() -> void:
 		_fade.tween_property(p, "volume_linear", 0.0, FADE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	_fade.chain().tween_callback(func() -> void:
 		_a.stop()
-		_b.stop())
+		_b.stop()
+		# Let the impact resolve into the elegy only if still on the death screen.
+		if _death_mix and GameManager.is_dead():
+			_play_wow_cue("death_theme"))
 
 func _release_death_cue() -> void:
 	_death_mix = false
@@ -654,9 +668,12 @@ func _evaluate() -> void:
 		return
 	var nearest := _sample_distance()
 	var target: Mood = Mood.AMBIENT
-	if nearest <= BATTLE_RANGE or _combat_hold > 0.0:
+	# Hysteresis keeps a circling enemy from reversing the fade every sample.
+	var battle_exit := BATTLE_RANGE + (2.0 if mood == Mood.BATTLE else 0.0)
+	var tension_exit := TENSION_RANGE + (2.0 if mood == Mood.TENSION else 0.0)
+	if nearest <= battle_exit or _combat_hold > 0.0:
 		target = Mood.BATTLE
-	elif nearest <= TENSION_RANGE:
+	elif nearest <= tension_exit:
 		target = Mood.TENSION
 	if _death_mix or target != mood or not _active.playing:
 		set_mood(target)
@@ -681,6 +698,7 @@ func _nearest_enemy_distance() -> float:
 	return best
 
 func _on_boss_defeated() -> void:
+	_eval_timer = 0.0
 	_leave_boss()
 	_combat_hold = 0.0
 
@@ -692,6 +710,8 @@ func _leave_boss() -> void:
 
 ## The Architect enters its second or third phase: the theme of that phase takes over (a crossfade, like any mood change).
 func _on_boss_phase_changed(phase: int) -> void:
+	if phase == _boss_phase:
+		return
 	_boss_phase = clampi(phase, 1, BOSS_PHASES.size())
 	if _boss_active:
 		set_mood(Mood.BOSS, false, true)
@@ -699,7 +719,7 @@ func _on_boss_phase_changed(phase: int) -> void:
 
 ## ── Слои GDD §25.2 ──────────────────────────────────────────────────────────
 
-## Wave 3: the nocturnal lantern bed rides under the music of every mood.
+## The lantern belongs to the menu. Its release follows the music decks.
 func _build_nocturnal() -> void:
 	if not ResourceLoader.exists(NOCTURNAL_PATH):
 		return
@@ -711,7 +731,7 @@ func _build_nocturnal() -> void:
 	pl.name = "MusicNocturnal"
 	pl.bus = &"Music"
 	pl.stream = s
-	pl.volume_db = NOCTURNAL_DB
+	pl.volume_db = MUTE_DB
 	add_child(pl)
 	_nocturnal = pl
 
@@ -796,7 +816,21 @@ func _play_wow_cue(kind: String) -> void:
 	_wow_cue.stream = load(path) as AudioStream
 	_wow_cue.play()
 
+func _tick_lantern(delta: float) -> void:
+	if not _audio_unlocked or _nocturnal == null:
+		return
+	var in_menu := mood == Mood.MENU and not _death_mix
+	if in_menu and not _nocturnal.playing:
+		_nocturnal.play(randf_range(0.0, 4.0))
+	var gain := db_to_linear(NOCTURNAL_DB)
+	var floor_gain := db_to_linear(MUTE_DB)
+	_nocturnal.volume_linear = move_toward(_nocturnal.volume_linear,
+		gain if in_menu else floor_gain, delta * gain / FADE_TIME)
+	if not in_menu and _nocturnal.volume_db <= MUTE_DB + 0.1:
+		_nocturnal.stop()
+
 func _tick_layers(delta: float) -> void:
+	_tick_lantern(delta)
 	if _layers.is_empty():
 		return
 	_update_layer_targets(delta)
@@ -831,7 +865,7 @@ func _tick_layers(delta: float) -> void:
 ## Тёмный слой — когда район обесточен, светлый — когда свет вернулся;
 ## слои угрозы поднимаются по мере приближения монстров.
 func _update_layer_targets(delta: float) -> void:
-	if not GameManager.is_playing():
+	if not GameManager.is_playing() or _death_mix or mood == Mood.VICTORY:
 		_threat = 0.0
 		for key in _layer_target:
 			_layer_target[key] = 0.0

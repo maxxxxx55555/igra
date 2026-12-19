@@ -32,9 +32,9 @@ const DISTRICT_ACCENTS := {
 var _accent_district := ""
 var _accent_delay := 0.0
 var _accent_index := 0
+var _accent_bearing := 0.0
 var _accent_voice: AudioStreamPlayer3D
 
-const RATE: int = 11025
 const CUES: Array[StringName] = [&"asphalt", &"metal", &"gravel", &"spark", &"surge"]
 ## Wave 3: the wet night boot steps of the owner's reference.
 const CANON_DIR: String = "res://assets/audio/menu_canon/"
@@ -66,7 +66,6 @@ func _ready() -> void:
 			var index: int = AudioServer.bus_count - 1
 			AudioServer.set_bus_name(index, bus)
 			AudioServer.set_bus_send(index, &"Master")
-	_rng.seed = 916371
 	for cue: StringName in CUES:
 		_sounds[cue] = _load_sound(cue)
 	for file: String in STEP_FILES:
@@ -101,6 +100,7 @@ func _process(delta: float) -> void:
 		_accent_voice.stream = null
 		_accent_district = district
 		_accent_index = 0
+		_accent_bearing = _rng.randf_range(0.0, TAU)
 		_accent_delay = _rng.randf_range(2.5, 4.5)
 	_accent_delay -= delta
 	if _accent_delay > 0.0 or not DISTRICT_ACCENTS.has(district):
@@ -116,8 +116,16 @@ func _process(delta: float) -> void:
 	_accent_index = (_accent_index + 1) % cues.size()
 	_accent_delay = _rng.randf_range(19.0, 32.0) if cues.size() == 1 else _rng.randf_range(12.0, 22.0)
 	_accent_voice.stream = load(AudioManager.DETAIL_DIR + String(cue[0]) + ".ogg")
-	var offset := Vector3.FORWARD.rotated(Vector3.UP, _rng.randf_range(0.0, TAU))
-	_accent_voice.global_position = player.global_position + offset * _rng.randf_range(6.0, 10.0) + Vector3.UP
+	# Separate successive bearings. Place ground transients at street level
+	# and overhead sounds farther out so they read behind nearby threats.
+	_accent_bearing = wrapf(_accent_bearing + _rng.randf_range(1.4, 4.9), 0.0, TAU)
+	var offset := Vector3.FORWARD.rotated(Vector3.UP, _accent_bearing)
+	var detail := String(cue[0])
+	var ground := "boots" in detail or "gravel" in detail or "wheels" in detail
+	var high := "trees" in detail or "window" in detail or "vent" in detail or "distant" in detail
+	var height := 0.15 if ground else (_rng.randf_range(2.8, 4.5) if high else 1.4)
+	var radius := _rng.randf_range(10.0, 15.0) if high else _rng.randf_range(5.0, 9.0)
+	_accent_voice.global_position = player.global_position + offset * radius + Vector3.UP * height
 	_accent_voice.volume_db = _rng.randfn(-17.0, 0.8)
 	_accent_voice.volume_db = clampf(_accent_voice.volume_db, -19.0, -15.0)
 	_accent_voice.max_db = _accent_voice.volume_db
@@ -288,8 +296,16 @@ func _play_at(cue: StringName, at: Vector3, gain_db: float, pitch: float, priori
 
 func _load_sound(cue: StringName) -> AudioStream:
 	var path: String = ogg_paths.get(cue, "")
-	if path.is_empty() and cue in [&"metal", &"gravel"]:
-		path = "res://assets/audio/sfx/footsteps/%s_walk.ogg" % cue
+	if path.is_empty():
+		match cue:
+			&"metal", &"gravel":
+				path = "res://assets/audio/sfx/footsteps/%s_walk.ogg" % cue
+			&"spark":
+				path = "res://assets/audio/sfx/interact/cable_connect.ogg"
+			&"surge":
+				path = "res://assets/audio/sfx/architect_sting.ogg"
+			_:
+				path = "res://assets/audio/sfx/step_asphalt_dry.ogg"
 	if not path.is_empty() and ResourceLoader.exists(path):
 		var imported: AudioStreamOggVorbis = load(path) as AudioStreamOggVorbis
 		if imported != null:
@@ -297,35 +313,4 @@ func _load_sound(cue: StringName) -> AudioStream:
 			copy.loop = false
 			copy.set_meta(&"clip_path", path)
 			return copy
-	var length_s: float = 0.30
-	if cue == &"surge":
-		length_s = 0.86
-	var count: int = roundi(length_s * RATE)
-	var data: PackedByteArray = PackedByteArray()
-	data.resize(count * 2)
-	var smooth_noise: float = 0.0
-	for i: int in range(count):
-		var t: float = float(i) / RATE
-		var noise: float = _rng.randf_range(-1.0, 1.0)
-		smooth_noise += 0.18 * (noise - smooth_noise)
-		var s: float = 0.0
-		match cue:
-			&"metal":
-				s = exp(-18.0 * t) * (0.40 * sin(1900.0 * t) + 0.26 * sin(3120.0 * t)) + 0.33 * noise * exp(-70.0 * t)
-			&"gravel":
-				s = smooth_noise * exp(-13.0 * t) + noise * exp(-18.0 * t) * (0.31 + 0.26 * sin(170.0 * t))
-			&"spark":
-				s = (noise - smooth_noise) * exp(-17.0 * t) * pow(absf(cos(95.0 * t)), 7.0)
-			&"surge":
-				s = 0.55 * sin(TAU * (110.0 * t + 94.0 * t * t)) + 0.17 * sin(TAU * 221.0 * t)
-				s *= sin(PI * t / length_s)
-			_:
-				s = 0.55 * exp(-24.0 * t) * sin(TAU * (62.0 * t + 0.32 * (1.0 - exp(-30.0 * t))))
-				s += 0.75 * smooth_noise * exp(-21.0 * t)
-		s *= clampf(t * 500.0, 0.0, 1.0) * clampf((length_s - t) * 150.0, 0.0, 1.0)
-		data.encode_s16(i * 2, roundi(clampf(s, -1.0, 1.0) * 32767.0))
-	var wav: AudioStreamWAV = AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = RATE
-	wav.data = data
-	return wav
+	return preload("res://assets/audio/sfx/step_clank.ogg")

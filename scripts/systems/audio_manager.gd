@@ -232,27 +232,27 @@ func _ready() -> void:
 	EventBus.puzzle_solved.connect(func(_p: StringName, _d: StringName) -> void: _one_shot(PUZZLE_SOLVED_SFX, -6.0, &"UI"))
 	EventBus.district_restored.connect(func(_a: StringName, _b: int) -> void:
 		if not _has_ui_sting("district_restored_sting"):
-			_one_shot(_gen_powerup(), -4.0, &"UI"))
+			_one_shot(preload("res://assets/audio/craft/sfx_district_restored_sting.ogg"), -4.0, &"UI"))
 	# Пять событий теперь озвучивает UISFX настоящими стингерами на шине UI
 	# (docs/CERT_UIAUDIO.md §4). Процедурный вариант остаётся запасным и молчит,
 	# пока файл стингера на месте, иначе на событие звучали бы оба сразу.
 	EventBus.achievement_unlocked.connect(func(_id: StringName) -> void:
 		if not _has_ui_sting("achievement_sting"):
-			_one_shot(_gen_fanfare(), -6.0, &"UI"))
+			_one_shot(preload("res://assets/audio/jingles/ach_unlock.ogg"), -6.0, &"UI"))
 	EventBus.quest_completed.connect(func(_id: StringName) -> void:
 		if not _has_ui_sting("daily_complete_sting"):
-			_one_shot(_gen_fanfare(), -8.0, &"UI"))
+			_one_shot(PUZZLE_SOLVED_SFX, -8.0, &"UI"))
 	EventBus.secret_found.connect(func(_id: StringName) -> void:
 		if not _has_ui_sting("secret_discovery_sting"):
-			_one_shot(_gen_chime(), -8.0, &"UI"))
+			_one_shot(preload("res://assets/audio/jingles/skill_unlock.ogg"), -8.0, &"UI"))
 	EventBus.enemy_killed.connect(func(_id: StringName) -> void: _one_shot(ENEMY_KILLED_SFX, -11.0, &"Combat"))
 	EventBus.boss_defeated.connect(func() -> void:
 		if not _has_ui_sting("boss_sting"):
-			_one_shot(_gen_boom(), -3.0, &"UI"))
+			_one_shot(preload("res://assets/audio/sfx/architect_sting.ogg"), -3.0, &"UI"))
 	EventBus.player_damaged.connect(_on_player_damaged)
 	EventBus.ui_screen_opened.connect(func(_id: StringName) -> void:
 		if not _has_ui_sting("menu_click"):
-			_one_shot(_gen_click(), -16.0, &"UI"))
+			_one_shot(PURCHASE_SUCCESS_SFX, -16.0, &"UI"))
 
 # SFX is a dry summing bus. Shape its four inputs once on first use, after
 # bus setup, keeping reverb at slot zero and the limiter and music untouched.
@@ -448,6 +448,7 @@ func play_physics_impact(world_pos: Vector3, material_kind: StringName, intensit
 	if not admit_clip(clip, voice):
 		return
 	voice.stream = clip
+	_spatial_profile(voice, clip)
 	voice.global_position = world_pos
 	voice.volume_db = lerpf(-28.0, -11.0, sqrt(strength)) + _foley_rng.randf_range(-1.5, 0.5)
 	voice.max_db = voice.volume_db
@@ -492,7 +493,7 @@ func _release_voice(voice: AudioStreamPlayer3D) -> void:
 ## Positional one-shot. Every current caller is a combat sound (weapons, monster
 ## cues, hits, player hurt), so Combat is the default; pass &"Environment" for props. Returns the pooled player that took it.
 func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.0, bus: StringName = &"Combat", span := Vector2.ZERO) -> AudioStreamPlayer3D:
-	if stream == null or not is_inside_tree() or not has_voice_room(0 if bus == &"Combat" else 2):
+	if stream == null or not position.is_finite() or not is_inside_tree() or not has_voice_room(0 if bus == &"Combat" else 2):
 		return null
 	bus = _resolve_sfx_bus(bus)
 	var player := _take_player_3d()
@@ -505,6 +506,7 @@ func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.
 	if not admit_clip(stream, player):
 		return null
 	player.stream = stream
+	_spatial_profile(player, stream)
 	_mix_one_shot(player, bus, volume_db)
 	player.global_position = position
 	if span == Vector2.ZERO:
@@ -514,6 +516,24 @@ func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.
 	return player
 
 ## A free player of the pool (A3). It grows one player at a time to the platform limit. Busy voices finish their tails.
+# Set every distance control on reuse, including the close-field gain cap.
+func _spatial_profile(voice: AudioStreamPlayer3D, stream: AudioStream) -> void:
+	var path: String = stream.get_meta(&"clip_path", stream.resource_path)
+	var cue := path.get_file().get_basename()
+	var reach := Vector2(3.5, 36.0)
+	if cue.ends_with("_fire") or cue.ends_with("_distant") or cue.begins_with("shot_") or cue == "sfx_shoot":
+		reach = Vector2(8.0, 112.0)
+	elif cue.ends_with("_roar") or cue.ends_with("_scream") or cue.ends_with("_sting"):
+		reach = Vector2(6.5, 86.0)
+	elif cue.ends_with("_step") or voice.bus == &"Footsteps":
+		reach = Vector2(2.8, 24.0)
+	elif cue.begins_with("mon_") or cue.begins_with("monster_"):
+		reach = Vector2(4.5, 54.0)
+	voice.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	voice.unit_size = reach.x
+	voice.max_distance = reach.y
+	voice.max_db = 0.0
+
 func _take_player_3d() -> AudioStreamPlayer3D:
 	for pooled in _pool_3d:
 		if not pooled.playing and not pooled.stream_paused:
