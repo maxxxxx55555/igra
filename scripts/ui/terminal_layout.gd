@@ -95,11 +95,11 @@ static func build(screen: Control, loss: bool = false) -> VBoxContainer:
 ## Each ending stands on the Gemini art a screen already ships, so no picture ships twice (Session 39f; the files of
 ## assets/store/endings/ were flat procedural skylines and are no longer read).
 const ENDING_ART: Dictionary = {
-	"light": "res://assets/textures/screens_v2/menu_hero.webp",
-	"hope": "res://assets/textures/screens_v2/loading_street.webp",
-	"survivor": "res://assets/textures/screens_v2/character_dim.webp",
-	"dark": "res://assets/textures/screens_v2/death_loom.webp",
-	"truth": "res://assets/textures/screens_v2/journal_paper.webp",
+	"light": "res://assets/textures/screens/ending_light_bg.webp",
+	"hope": "res://assets/textures/screens/ending_light_bg.webp",
+	"survivor": "res://assets/textures/screens/ending_survivor_bg.webp",
+	"dark": "res://assets/textures/screens/ending_dark_bg.webp",
+	"truth": "res://assets/textures/screens/ending_survivor_bg.webp",
 }
 
 # Dawn mix, illuminated title and time between the art and the text.
@@ -128,9 +128,7 @@ static func reveal_ending(screen: Control, id: StringName, title: Label, body: L
 static func set_ending(screen: Control, id: StringName) -> void:
 	var art := screen.get_node_or_null("EndingArt") as TextureRect
 	if art != null and ENDING_ART.has(String(id)):
-		var variant: String = {"hope": "light", "truth": "survivor"}.get(String(id), String(id))
-		var path := "res://assets/textures/screens/ending_%s_bg.webp" % variant
-		art.texture = load(path if ResourceLoader.exists(path) else ENDING_ART[String(id)]) as Texture2D
+		art.texture = load(ENDING_ART[String(id)]) as Texture2D
 		(art.material as ShaderMaterial).set_shader_parameter(&"dawn", MOODS[String(id)][0])
 
 static func _fit(screen: Control, scroll: ScrollContainer, center: CenterContainer, panel: PanelContainer, content: VBoxContainer, style: StyleBoxFlat, loss: bool) -> void:

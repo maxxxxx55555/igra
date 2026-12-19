@@ -253,7 +253,8 @@ func _save(stem: String, view := Vector4.ZERO, frames := 1, beam: SpotLight3D = 
 		await _tree.process_frame
 	var original: Transform3D
 	if beam != null:
-		# Snap after camera follow and hand sway, for this draw only.
+		# Queue the draw before awaiting frame_pre_draw so UPDATE_ONCE cannot stall.
+		RenderingServer.viewport_set_update_mode(_tree.root.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
 		await RenderingServer.frame_pre_draw
 		if not is_inside_tree() or not is_instance_valid(_tree) or not is_instance_valid(beam):
 			return false
@@ -263,9 +264,14 @@ func _save(stem: String, view := Vector4.ZERO, frames := 1, beam: SpotLight3D = 
 		original = beam.transform
 		beam.global_transform = lens.global_transform
 		beam.reset_physics_interpolation()
-	for frame in frames:
-		RenderingServer.viewport_set_update_mode(_tree.root.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
 		await RenderingServer.frame_post_draw
+		for frame in range(1, frames):
+			RenderingServer.viewport_set_update_mode(_tree.root.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
+			await RenderingServer.frame_post_draw
+	else:
+		for frame in frames:
+			RenderingServer.viewport_set_update_mode(_tree.root.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
+			await RenderingServer.frame_post_draw
 	if is_instance_valid(beam):
 		beam.transform = original
 		beam.reset_physics_interpolation()

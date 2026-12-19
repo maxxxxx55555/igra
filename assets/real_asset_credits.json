@@ -1,0 +1,468 @@
+{
+  "assets/audio/ambience/districts/gas_station_dark.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "154e0ba029d227c6d46df7aa856f6b081155ab1ec0515c28567e897a367b37a3",
+    "source": "https://www.scottbuckley.com.au/library/tears-in-rain/",
+    "source_sha256": "e18c6da3d92ffca826fbf39ee044016a1837b9f4975864eb852b99f0f2a7e095",
+    "title": "Tears in Rain"
+  },
+  "assets/audio/ambience/districts/hospital_dark.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "47873df9c09149d220dcc7953d4b1e9e1a7c1b6b570f84e2496a601fc5e7cfdf",
+    "source": "https://www.scottbuckley.com.au/library/unraveling/",
+    "source_sha256": "b47e3fc1cc07737a337e4646a1b99c8c216be80ad785428b2d5d454b24043482",
+    "title": "Unraveling"
+  },
+  "assets/audio/ambience/districts/industrial_dark.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "d17c4c6466d45a4190d2f2c9a9e9286ab994c0b27316f51326f8cf9b6bbe2bab",
+    "source": "https://www.scottbuckley.com.au/library/katabasis-i/",
+    "source_sha256": "c5077b0b6d8e3ee38fb99cf352b090d93a79d8a5ed5f790ed68893327e6023ea",
+    "title": "The Weight of Air - Katabasis I"
+  },
+  "assets/audio/ambience/districts/industrial_lit.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "ce49d9c53a10e2cf524cd3384484af8f9a4fb6c0c1881aba9d604694acf04321",
+    "source": "https://www.scottbuckley.com.au/library/horizons/",
+    "source_sha256": "752a8e608c4a293da468628409c43777d1f7e76e078aaa74adc91e5805fe7647",
+    "title": "Horizons"
+  },
+  "assets/audio/ambience/districts/park_dark.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "5994703beafa4db55b819a29669fb4ccc4803031b70d5a2ff36ffc397a4e217a",
+    "source": "https://www.scottbuckley.com.au/library/shadows-and-dust/",
+    "source_sha256": "3e3d60a4269a18da94c058414c429ad621bc5453d5343d11552646b83c0db649",
+    "title": "Shadows and Dust"
+  },
+  "assets/audio/ambience/districts/park_lit.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "8f8e8a20fe11296b5a4c9010ba8f9637fc711c20616345f368615bb9905e6b6c",
+    "source": "https://www.scottbuckley.com.au/library/ephemera/",
+    "source_sha256": "8ddeec819a5602895f73bf8dd69641333cd45a9e424c07d054fd64a49eff8f34",
+    "title": "Ephemera"
+  },
+  "assets/audio/ambience/districts/police_dark.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "187c995eea3c120970ae89d651a0a3584063de5e35457d7455474080c0836f53",
+    "source": "https://www.scottbuckley.com.au/library/beyond-these-walls/",
+    "source_sha256": "b47e8eccf51f466c2d649548eac90dd92f22f03b1228dbb2cfb4ddcd9560d9c5",
+    "title": "Beyond These Walls"
+  },
+  "assets/audio/ambience/districts/power_station_dark.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "dfbac166a1ead03f1195d44d2ab7e735708ec53a10d4dd972312993f4ce1db93",
+    "source": "https://www.scottbuckley.com.au/library/incantation/",
+    "source_sha256": "5995b6bb5e3db20dbb63bce11bef55cab28593286739f87cc49b811540eda243",
+    "title": "Incantation"
+  },
+  "assets/audio/ambience/districts/residential_dark.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "bd770c67d797a5562bdce7e6d5d758af529761a94fa5f99c1ed98ac46d48459b",
+    "source": "https://www.scottbuckley.com.au/library/undertow/",
+    "source_sha256": "d1170387e858183970fcaac4189beee489aca4984c87ff93079d58e0074cc97f",
+    "title": "Undertow"
+  },
+  "assets/audio/ambience/districts/residential_lit.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "6f81767f325410b17d664fb807672f4cfbdb4346dc05abc566decd692be1ca87",
+    "source": "https://www.scottbuckley.com.au/library/amberlight/",
+    "source_sha256": "c1a9e936ab4548f11cf54f716555990db060701fadccce76a454195f4bb18dc9",
+    "title": "Amberlight"
+  },
+  "assets/audio/ambience/districts/school_dark.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "ee9b4f4b32aefe7ec89faecc3040268f39a0d482897791452b5247d3c161acd5",
+    "source": "https://www.scottbuckley.com.au/library/sleep/",
+    "source_sha256": "c17983fa7909390a81bd246541f36f3e4f79b9b16a642e6e2ddc2ea3580c8da5",
+    "title": "Sleep"
+  },
+  "assets/audio/ambience/districts/substation_dark.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "22db9764a06b77f62f846556a0a5e5072d131113fbc20c87ffadbc3ec38c6865",
+    "source": "https://www.scottbuckley.com.au/library/permafrost/",
+    "source_sha256": "7a0c4356eba1c741785b6f5470728a39cabce84e31dae9a34157771a20b31ae5",
+    "title": "Permafrost"
+  },
+  "assets/audio/ambience/districts/suburbs_dark.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "d456c2acde8d45a65dfea14ac3a4a336c6b070d82f6bf7c932b6d78bab61d989",
+    "source": "https://www.scottbuckley.com.au/library/a-dragons-lullaby-2023/",
+    "source_sha256": "714782d49732569bf599d232d7da210b129c09685f8a22657d2bb2525003a083",
+    "title": "A Dragon's Lullaby (2023 Remaster)"
+  },
+  "assets/audio/ambience/districts/warehouses_dark.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "89ca1c96e254946765ad70ddd489a10fab9a9a85094a361b6b99a38403988853",
+    "source": "https://www.scottbuckley.com.au/library/balefire/",
+    "source_sha256": "8cea3619fc1ab6530e15acba8dbbb87d16d5db88ce369c7839be7d3dcee9cec2",
+    "title": "Balefire"
+  },
+  "assets/audio/ambience/weather/rain_loop.ogg": {
+    "ai_generated": false,
+    "author": "https://freesound.org/people/kvgarlic/",
+    "field_recording": true,
+    "license": "CC0-1.0",
+    "sha256": "3be671c38f505a23da6e76a68d5df71cd5ce13d766f13e102d46cad30e6a6f1e",
+    "source": "https://commons.wikimedia.org/wiki/File:Light_Rain_Distant_Thunder_July_5th_2016.wav",
+    "source_sha256": "f692ef595cbf45fe4bfe380962e94a5d369b5cf642d29989060ae35d0629394c"
+  },
+  "assets/audio/ambience/weather/wind_loop.ogg": {
+    "ai_generated": false,
+    "author": "Tvabutzku1234",
+    "field_recording": true,
+    "license": "CC0-1.0",
+    "sha256": "b02e391c79492215a4d8a58dae9919ce1d805d25fc332d2f7cf50e8b7f756549",
+    "source": "https://commons.wikimedia.org/wiki/File:Howling_wind.ogg",
+    "source_sha256": "478b112731e7529626588d450403394b4ddffad0a789fbcb014f42c9909b2f37"
+  },
+  "assets/audio/ending_music/ending_dark_full.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "5abac205960d6744efc3e43ac188c5efe15d2decdf780da5a44194fd06dc7b02",
+    "source": "https://www.scottbuckley.com.au/library/the-long-dark/",
+    "source_sha256": "4627c211b4f987ad3471dee257fe5e8076f75435d23e7593bede8e3c1d082f69",
+    "title": "The Long Dark"
+  },
+  "assets/audio/ending_music/ending_light_full.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "fa6b9fb299f1f953afb3fd905bcb49a4eea4007b3153df703740147007c9665f",
+    "source": "https://www.scottbuckley.com.au/library/a-kind-of-hope/",
+    "source_sha256": "ae787736800ab0f7c3212257ef8884b22977de19c59d9ebca3027c3b797c9bf1",
+    "title": "A Kind Of Hope"
+  },
+  "assets/audio/music/cue_death.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "ede751390effce660320b27cf0088213cb88d9de5ac092baca7677f2fd7d35df",
+    "source": "https://www.scottbuckley.com.au/library/the-fall/",
+    "source_sha256": "0e3e8a7d841d624737bf9a326d7e1888d0dbc89f12b3fce1457ccfb49a6bf04d",
+    "title": "Monomyth - The Fall"
+  },
+  "assets/audio/music/cue_first_light.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "68fd184cfa262faac17bb12a5c0101a1d813d7182c602a4297aea29dea829189",
+    "source": "https://www.scottbuckley.com.au/library/first-snow/",
+    "source_sha256": "d76110d3aa48ea48d42a7b0cdf8d7e471edcb8765009c3ee78d53d3e0b1a6a8d",
+    "title": "First Snow"
+  },
+  "assets/audio/music/cue_grid_cascade.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "97b1e582d838a66e373aad5228d2c35709f2751adb071c171302a9459947c642",
+    "source": "https://www.scottbuckley.com.au/library/victor-lux/",
+    "source_sha256": "168ef1c5855b3a4fb82c23af325f6153d37dfd82f74f8cca986a04f5b059a37f",
+    "title": "Victor Lux"
+  },
+  "assets/audio/music/cue_victory.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "2e54c46ba2a8fd28e5b474b2264891166a36b62e3877e0b443bab4b9b44b4aa2",
+    "source": "https://www.scottbuckley.com.au/library/clarion/",
+    "source_sha256": "a398e4ca3a98857fe2192ce60cbcaf93fbe217005b5119818ff25b5203d6f574",
+    "title": "Clarion"
+  },
+  "assets/audio/music/gas_station.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "283e2890126e2fd9b49e6d7385705c4da818d586da10421ef770a0d61c3cd24d",
+    "source": "https://www.scottbuckley.com.au/library/petrichor/",
+    "source_sha256": "fe8eb5764410d5a3b636a71bc267777755546fdb4e7bf1dc78fdc2dca7e45498",
+    "title": "Petrichor"
+  },
+  "assets/audio/music/hospital.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "836459fd50d8874cd93b55bc5b77114a18c737472da88141e5baf4e86c030383",
+    "source": "https://www.scottbuckley.com.au/library/in-this-moment/",
+    "source_sha256": "ceae1202d40e75652af348cdcdec3dc7e9be9f4e36d64b27c95f5f79f25b3610",
+    "title": "In This Moment"
+  },
+  "assets/audio/music/layer_action.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "968bc6e66ae412488c6afb9dbdd42704258ed9bbfdc66dc18a225a77ed465d89",
+    "source": "https://www.scottbuckley.com.au/library/the-fury/",
+    "source_sha256": "21e7f445e500c977707582d7b9566f379d88c9f4134b60885d1fdd1bffeb79e5",
+    "title": "Monomyth - The Fury"
+  },
+  "assets/audio/music/layer_dark.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "e9fe077fb57dd2077d6c6b258ff9f8031e6956db39a4a9feb9d4bc7a5e37d3ad",
+    "source": "https://www.scottbuckley.com.au/library/decoherence/",
+    "source_sha256": "9b63003c7527ca968ebd01a7f65ec04664081da2e9ff55373068ac27bcaa55cb",
+    "title": "Decoherence"
+  },
+  "assets/audio/music/layer_lit.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "9e00c9628a022694271dff23a8e129b83d2006f34a00de4eca8a54909efd1610",
+    "source": "https://www.scottbuckley.com.au/library/aurora/",
+    "source_sha256": "201b4454af37c2df87ce3bfda85706a7970160ab27d4acd82191a3921db1d122",
+    "title": "Aurora"
+  },
+  "assets/audio/music/layer_threat_high.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "990725af3566b8f8454f820fd1576083034694709f643c18d415c08f4f4f7ec3",
+    "source": "https://www.scottbuckley.com.au/library/hour-of-the-witch/",
+    "source_sha256": "1d5683f194cd692239c63c82e199996b5d43dec9612c46608ca6df6c991b4ada",
+    "title": "Hour Of The Witch"
+  },
+  "assets/audio/music/layer_threat_low.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "607cd06198657206134da4ee066200e7509b874f5c54750cd3e3c74a01649dcf",
+    "source": "https://www.scottbuckley.com.au/library/sanctuary/",
+    "source_sha256": "d50deec8840856d19214be7fdb8ddadcbe55a83119ab2a3bf21284864c08f389",
+    "title": "Sanctuary"
+  },
+  "assets/audio/music/music_battle.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "3eb281e6b4b6a3093aa2569d3f66e5e3a73389346cc13d41db05b7cd763e6398",
+    "source": "https://www.scottbuckley.com.au/library/simulacra/",
+    "source_sha256": "1f18800cf7eeb80be62983b5744fb133a347ce49a475b78218af13d27e5bf677",
+    "title": "Simulacra"
+  },
+  "assets/audio/music/music_boss_dark_p1.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "028fdc08dca87646a24c0686be0d0fd5d2582b80453aeafbd5a424d94c03574a",
+    "source": "https://www.scottbuckley.com.au/library/juggernaut/",
+    "source_sha256": "0537122a2b1dc876d753428fcbeaa00b8f519b3fc99071d1ed2223028e4c5c86",
+    "title": "Juggernaut"
+  },
+  "assets/audio/music/music_boss_dark_p2.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "79164811df0ea343edf18f2012095cbe4cf9397a4e8a762cd704f96f8ac3f116",
+    "source": "https://www.scottbuckley.com.au/library/goliath/",
+    "source_sha256": "64d185d98886f7712ea84cbc58b47cd673d180047bdf83e67eb2098848ecb60e",
+    "title": "Goliath"
+  },
+  "assets/audio/music/music_boss_dark_p3.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "2a889a0ef1cf5149e889ff234c0dc20ea8b6a4a69f3f03422f14154b78be8fe0",
+    "source": "https://www.scottbuckley.com.au/library/march-of-midnight/",
+    "source_sha256": "2b69955a1cace18cef1b8dbe1712448bf7f62498f03e0e02aba40129316a5eec",
+    "title": "March of Midnight"
+  },
+  "assets/audio/music/music_combat.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "759f8db11d416638dc6276fe643208fca8b95db08872045a0fba12aaa3e71f6c",
+    "source": "https://www.scottbuckley.com.au/library/the-encounter/",
+    "source_sha256": "a816e82592706183655896f7a16b4d5071f01e3be50fc5522c7185aa9a61ba57",
+    "title": "Monomyth - The Encounter"
+  },
+  "assets/audio/music/music_tension.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "de74a37b440b74abe7221c10bd34fb98d11e4d5c618048ef09c0d1b2fb24fc23",
+    "source": "https://www.scottbuckley.com.au/library/eyes-in-the-void/",
+    "source_sha256": "0831a91d2ff6821eb23ec244c4ac5da0008326364a214c8f1782a71c10abe428",
+    "title": "Eyes In The Void"
+  },
+  "assets/audio/music/music_victory.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "3f5c6cf526c37ad27b73239bf4fd83985cf3bda01d817afb021c6fc58e01290e",
+    "source": "https://www.scottbuckley.com.au/library/bring-me-the-sky/",
+    "source_sha256": "c8aee3118a38d472f2d94721d772db1e74af067024b255f523e1e83d95e43366",
+    "title": "Bring Me The Sky"
+  },
+  "assets/audio/music/police.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "001e08953bc9fafbf974c96484b06a13a918c4022cf21a260af3f826fef1b789",
+    "source": "https://www.scottbuckley.com.au/library/signal-to-noise/",
+    "source_sha256": "b5c26d7e427788fc90ae028d6890cd686ca44b4b03ccf191a3151a08cb8bf918",
+    "title": "Signal to Noise"
+  },
+  "assets/audio/music/power_station.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "9e05eca7bacdf28f840ca4efb757cb05d68c7e9665de852eb59ed95fd0818c58",
+    "source": "https://www.scottbuckley.com.au/library/emergent/",
+    "source_sha256": "ed0df495894697d883b4a97cde14bd3bc5ab978d1c36d1b3a2d26776b0f4c62b",
+    "title": "Emergent"
+  },
+  "assets/audio/music/school.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "cbc9a9c3e37d0d64fb321cdd7229c3dd01d8d08df58ea6978f4219f4a5f7424a",
+    "source": "https://www.scottbuckley.com.au/library/midvinter/",
+    "source_sha256": "a00ded74657621a0dd4d735bdda4ee261be807d576460d1c5ccf4e7cefe68476",
+    "title": "Midvinter ❄️"
+  },
+  "assets/audio/music/substation.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "7793682c1d6f2a91a12ea34ac25acd7dce32446a1a33e9fea3d8c15905b3cd42",
+    "source": "https://www.scottbuckley.com.au/library/in-search-of-solitude/",
+    "source_sha256": "328ab5d3204ac93149c750307e1bb40af633e3e025b61dc90d64d672f6b78a47",
+    "title": "In Search Of Solitude"
+  },
+  "assets/audio/music/suburbs.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "82c88a88e68ab18be9a60133642f115aa5b35cd73179adf0ae528e1260aa23c6",
+    "source": "https://www.scottbuckley.com.au/library/the-long-way-home/",
+    "source_sha256": "a6c6bda3841942cad0ce1b5c959421d11e3357c7e783aa30255c035e15eb17a2",
+    "title": "The Long Way Home"
+  },
+  "assets/audio/music/warehouses.ogg": {
+    "ai_generated": false,
+    "author": "Scott Buckley",
+    "human_composed": true,
+    "license": "CC-BY-4.0",
+    "sha256": "fd87ebb182fe33e217eaa781faad3ec2cb6a0811ee0bf6c82b41b22f0aa90584",
+    "source": "https://www.scottbuckley.com.au/library/nightfall/",
+    "source_sha256": "0f34eae9ec59f4ee1cc9340bdda5e5c1bd582ba027c21a28df7ca0f97180a6cf",
+    "title": "Nightfall"
+  },
+  "assets/models/world_glb/barrel_metal.glb": {
+    "ai_generated": false,
+    "author": "Serhii Khromov",
+    "license": "CC0-1.0",
+    "sha256": "fba4765423f4858dcdc10d9122b61d766ce04dc2cbf696d283c8f300b336a7a7",
+    "source": "https://polyhaven.com/a/barrel_03",
+    "source_sha256": "fba4765423f4858dcdc10d9122b61d766ce04dc2cbf696d283c8f300b336a7a7"
+  },
+  "assets/models/world_glb/bench_wood.glb": {
+    "ai_generated": false,
+    "author": "Kirill Sannikov",
+    "license": "CC0-1.0",
+    "sha256": "3eac1b096fa8a2fc54d518479008b6f0b97101458b95e20b8b02c12b361dd55f",
+    "source": "https://polyhaven.com/a/painted_wooden_bench",
+    "source_sha256": "3eac1b096fa8a2fc54d518479008b6f0b97101458b95e20b8b02c12b361dd55f"
+  },
+  "assets/models/world_glb/car_sedan.glb": {
+    "ai_generated": false,
+    "author": "MP",
+    "license": "CC0-1.0",
+    "sha256": "44c885ea5ab9a785cebfd351fbbc8a58080809565e0715091cbedfae8efcab70",
+    "source": "https://polyhaven.com/a/covered_car",
+    "source_sha256": "86d1b594991175d329350d67a94f5b78811c9556d37670e2e7b574ca7b0755d7"
+  },
+  "assets/models/world_glb/crate_wood.glb": {
+    "ai_generated": false,
+    "author": "James Ray Cock, Jurita Burger",
+    "license": "CC0-1.0",
+    "sha256": "1b095275b8b5708f3852f3490461687c6776d735e770005ed9378e44a39b1c1b",
+    "source": "https://polyhaven.com/a/wooden_crate_02",
+    "source_sha256": "59d03af92615e4849882726b9597815005d5cfe59fa234e4b0841879e26ac8b2"
+  },
+  "assets/models/world_glb/transformer.glb": {
+    "ai_generated": false,
+    "author": "James Ray Cock",
+    "license": "CC0-1.0",
+    "sha256": "9a21085bcf1ff833bc930b14e38ec0b81dfbc404d5b736b3378ba85179b81cc9",
+    "source": "https://polyhaven.com/a/utility_box_01",
+    "source_sha256": "02d276a889d70ff8f067712964fcf7fec3d539344582a95becc74b2bf62db719"
+  },
+  "assets/models/world_glb/trash_bin.glb": {
+    "ai_generated": false,
+    "author": "GurJas Studios",
+    "license": "CC0-1.0",
+    "sha256": "fc4f8735568a2b3ee83d0ba81518dd01c95bc00a7322cc81cfa1c098025fa757",
+    "source": "https://polyhaven.com/a/metal_trash_can",
+    "source_sha256": "c4ea47fac37660850c2753d5192e78c4987c1155d0736ff96ce154399e4b9ced"
+  }
+}

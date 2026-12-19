@@ -1,0 +1,46 @@
+# Real audio credits
+
+Edited, crossfaded and normalized to 48 kHz Vorbis.
+
+- `assets/audio/ambience/districts/gas_station_dark.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/tears-in-rain/
+- `assets/audio/ambience/districts/hospital_dark.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/unraveling/
+- `assets/audio/ambience/districts/industrial_dark.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/katabasis-i/
+- `assets/audio/ambience/districts/industrial_lit.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/horizons/
+- `assets/audio/ambience/districts/park_dark.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/shadows-and-dust/
+- `assets/audio/ambience/districts/park_lit.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/ephemera/
+- `assets/audio/ambience/districts/police_dark.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/beyond-these-walls/
+- `assets/audio/ambience/districts/power_station_dark.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/incantation/
+- `assets/audio/ambience/districts/residential_dark.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/undertow/
+- `assets/audio/ambience/districts/residential_lit.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/amberlight/
+- `assets/audio/ambience/districts/school_dark.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/sleep/
+- `assets/audio/ambience/districts/substation_dark.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/permafrost/
+- `assets/audio/ambience/districts/suburbs_dark.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/a-dragons-lullaby-2023/
+- `assets/audio/ambience/districts/warehouses_dark.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/balefire/
+- `assets/audio/ambience/weather/rain_loop.ogg` — https://freesound.org/people/kvgarlic/ (CC0-1.0) — https://commons.wikimedia.org/wiki/File:Light_Rain_Distant_Thunder_July_5th_2016.wav
+- `assets/audio/ambience/weather/wind_loop.ogg` — Tvabutzku1234 (CC0-1.0) — https://commons.wikimedia.org/wiki/File:Howling_wind.ogg
+- `assets/audio/ending_music/ending_dark_full.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/the-long-dark/
+- `assets/audio/ending_music/ending_light_full.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/a-kind-of-hope/
+- `assets/audio/music/cue_death.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/the-fall/
+- `assets/audio/music/cue_first_light.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/first-snow/
+- `assets/audio/music/cue_grid_cascade.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/victor-lux/
+- `assets/audio/music/cue_victory.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/clarion/
+- `assets/audio/music/gas_station.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/petrichor/
+- `assets/audio/music/hospital.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/in-this-moment/
+- `assets/audio/music/layer_action.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/the-fury/
+- `assets/audio/music/layer_dark.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/decoherence/
+- `assets/audio/music/layer_lit.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/aurora/
+- `assets/audio/music/layer_threat_high.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/hour-of-the-witch/
+- `assets/audio/music/layer_threat_low.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/sanctuary/
+- `assets/audio/music/music_battle.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/simulacra/
+- `assets/audio/music/music_boss_dark_p1.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/juggernaut/
+- `assets/audio/music/music_boss_dark_p2.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/goliath/
+- `assets/audio/music/music_boss_dark_p3.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/march-of-midnight/
+- `assets/audio/music/music_combat.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/the-encounter/
+- `assets/audio/music/music_tension.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/eyes-in-the-void/
+- `assets/audio/music/music_victory.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/bring-me-the-sky/
+- `assets/audio/music/police.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/signal-to-noise/
+- `assets/audio/music/power_station.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/emergent/
+- `assets/audio/music/school.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/midvinter/
+- `assets/audio/music/substation.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/in-search-of-solitude/
+- `assets/audio/music/suburbs.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/the-long-way-home/
+- `assets/audio/music/warehouses.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/nightfall/

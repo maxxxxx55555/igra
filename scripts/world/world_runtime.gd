@@ -57,6 +57,8 @@ func _clear_district_materials() -> void:
 func _clear_run_caches() -> void:
 	StreetBuilder._pavement = null
 	CityStreetProps._compact_pole = null
+	CityStreetProps._fitted_cache.clear()
+	preload("res://scripts/world/district_dressing.gd")._fitted_cache.clear()
 	const Covers := preload("res://scripts/world/manhole.gd")
 	Covers._cover_mesh = null
 	Covers._warning_posts = null

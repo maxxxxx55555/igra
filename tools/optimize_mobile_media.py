@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Tuple
 
 STYLE_LOCK: Dict[str, Any] = {
     "target_device": "Samsung Galaxy A32 (4GB RAM, Mali-G52 MC2)",
-    "max_prop_tex_px": 512,
+    "max_prop_tex_px": 1024,
     "max_ui_or_trim_tex_px": 1024,
     "music_sample_rate": 48000,
     "music_bitrate": "96k",

@@ -829,6 +829,12 @@ func _merge_dressing_bucket(nodes: Array[Node], target_parent: Node, name_prefix
 			var count: int = mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count
 			if count <= 0:
 				continue
+			if mm.mesh is ArrayMesh:
+				var inst_verts := 0
+				for s_chk in mm.mesh.get_surface_count():
+					inst_verts += (mm.mesh as ArrayMesh).surface_get_array_len(s_chk)
+				if inst_verts > 600:
+					continue
 			var p_xform: Transform3D = _rel_xform_to(mmi, self)
 			for s in mm.mesh.get_surface_count():
 				if mm.mesh is ArrayMesh and (mm.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
@@ -839,6 +845,12 @@ func _merge_dressing_bucket(nodes: Array[Node], target_parent: Node, name_prefix
 			var mi := node as MeshInstance3D
 			if mi.mesh == null:
 				continue
+			if mi.mesh is ArrayMesh:
+				var mi_verts := 0
+				for s_chk in mi.mesh.get_surface_count():
+					mi_verts += (mi.mesh as ArrayMesh).surface_get_array_len(s_chk)
+				if mi_verts > 600:
+					continue
 			var p_xform: Transform3D = _rel_xform_to(mi, self)
 			for s in mi.mesh.get_surface_count():
 				if mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
@@ -925,6 +937,8 @@ const _PropMeshes := preload("res://scripts/art/prop_meshes.gd")
 static func _dressing_mat_sig(mat: Material, cast_shadow: int, layers: int) -> Dictionary:
 	return _PropMeshes.std_material_signature(mat, cast_shadow, layers, false)
 
+static var _fitted_cache: Dictionary = {}
+
 ## GlbAssetLibrary.get_mesh returns an imported model or the supplied fallback.
 ## Fit the imported model once, not its instances: placed crates support relays,
 ## and cars, bins and hydrants must fit their existing clearance boxes.
@@ -934,8 +948,11 @@ func _imported_mesh(kind: StringName, fallback: Mesh) -> Mesh:
 	var source := _mesh_provider.call(&"get_mesh", kind, fallback) as Mesh
 	if source == null or source == fallback or source.get_surface_count() == 0:
 		return fallback
-	var box := source.get_aabb()
 	var target := fallback.get_aabb()
+	var cache_key := "%s|%d|%s|%s" % [kind, source.get_instance_id(), target.position, target.size]
+	if _fitted_cache.has(cache_key):
+		return _fitted_cache[cache_key] as Mesh
+	var box := source.get_aabb()
 	if not box.is_finite() or box.size[box.size.min_axis_index()] <= 0.001:
 		return fallback
 	var axes := Basis.IDENTITY
@@ -962,7 +979,10 @@ func _imported_mesh(kind: StringName, fallback: Mesh) -> Mesh:
 			return fallback
 	surface.index()
 	var mesh := surface.commit()
-	return mesh if mesh != null else fallback
+	if mesh != null:
+		_fitted_cache[cache_key] = mesh
+		return mesh
+	return fallback
 
 ## A colour-only GLB can lack UVs or tangents entirely. Write a consistent
 ## vertex layout before it ever enters the shared street/furniture batch.

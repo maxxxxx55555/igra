@@ -216,6 +216,8 @@ func build() -> void:
 # turf. Claim the footprint before the seeded street furniture is seated.
 var frontage := Transform3D.IDENTITY
 
+static var _fitted_cache: Dictionary = {}
+
 # Fit an imported prop to its reserved lot without distorting its proportions,
 # changing collisions, touching the library cache or losing per-surface materials.
 static func fitted_model(provider: Script, key: StringName, slot: AABB) -> Mesh:
@@ -224,6 +226,9 @@ static func fitted_model(provider: Script, key: StringName, slot: AABB) -> Mesh:
 	var source := provider.call(&"get_mesh", key, null) as Mesh
 	if source == null or source.get_surface_count() == 0:
 		return null
+	var cache_key := "%s|%d|%s|%s" % [key, source.get_instance_id(), slot.position, slot.size]
+	if _fitted_cache.has(cache_key):
+		return _fitted_cache[cache_key] as Mesh
 	var bounds := source.get_aabb()
 	if not bounds.is_finite() or minf(bounds.size.x, minf(bounds.size.y, bounds.size.z)) < 0.001:
 		return null
@@ -244,7 +249,10 @@ static func fitted_model(provider: Script, key: StringName, slot: AABB) -> Mesh:
 		var original := source.surface_get_material(i)
 		st.set_material(original if original != null else fallback)
 		st.commit(mesh)
-	return mesh if mesh.get_surface_count() > 0 else null
+	if mesh.get_surface_count() > 0:
+		_fitted_cache[cache_key] = mesh
+		return mesh
+	return null
 
 func _reserve_frontage() -> void:
 	if _district_id not in [&"suburbs", &"hospital"]:
