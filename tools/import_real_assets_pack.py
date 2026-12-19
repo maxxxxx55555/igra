@@ -172,10 +172,10 @@ def validate_glb(path):
             raise ValueError(f"Incomplete triangle: {path}")
 
 
-def ffmpeg(src, *args):
+def ffmpeg(src, *args, input_args=()):
     result = subprocess.run(
         ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-xerror",
-         "-protocol_whitelist", "file,pipe", "-f", src.suffix[1:].lower(), "-i", str(src), "-map", "0:a:0", *args],
+         "-protocol_whitelist", "file,pipe", "-f", src.suffix[1:].lower(), *input_args, "-i", str(src), "-map", "0:a:0", *args],
         capture_output=True, timeout=600,
     )
     log = result.stderr.decode(errors="replace")
@@ -263,6 +263,218 @@ def normalize(src, dst, scratch):
     verify_audio(dst, scratch, stats)
 
 
+SFX_DIRS = ("sfx", "ui", "jingles", "one_shots", "craft")
+SFX_RATE = 48000
+SFX_CEILING = -2.5
+# Generic pack names only. Never spread one recording across monster variants.
+SFX_ALIASES = {
+    "monster_growl": "mon_hunter_roar", "monster_scream": "mon_watcher_scream",
+    "monster_hit": "sfx_hit", "footstep": "sfx_step", "gunshot": "sfx_shoot",
+    "metal_door": "door_open_metal", "wood_door": "door_open_wood",
+    "switch": "fuse_box_close", "switch_on": "sfx_flashlight_on",
+    "switch_off": "sfx_flashlight_off", "ui_mechanical_click": "sfx_ui_confirm_click",
+    "ui_mechanical_hover": "sfx_ui_hover_tick", "thunder": "thunder_far",
+    "heartbeat": "heartbeat_low_loop", "breath": "breath_low_loop",
+}
+
+
+def sfx_targets(comfort):
+    for folder in SFX_DIRS:
+        for path in sorted((ROOT / AUDIO / folder).rglob("*.ogg")):
+            yield path.relative_to(ROOT)
+    if comfort:
+        for path in sorted((ROOT / AUDIO / "menu_canon").glob("sfx_*.ogg")):
+            yield path.relative_to(ROOT)
+
+
+def sfx_key(name):
+    words = re.findall(r"[a-z]+|[0-9]+", name.lower())
+    aliases = {"mon": "monster", "monsters": "monster", "footsteps": "footstep",
+               "gunshots": "gunshot", "doors": "door", "switches": "switch"}
+    return sorted(aliases.get(w, w) for w in words if w != "sfx")
+
+
+def match_sfx(src, mapping, targets):
+    name = src.as_posix()
+    # Explicit mappings are exact and can only name an existing allowed target.
+    explicit = name in mapping
+    stem = mapping.pop(name, src.stem.lower())
+    matches = [p for p in targets if stem in (p.stem, p.relative_to(AUDIO).as_posix(), p.as_posix())]
+    if not matches and not explicit:
+        for key in (sfx_key(src.with_suffix("").as_posix()), sfx_key(stem)):
+            matches = [p for p in targets if sfx_key(p.stem) == key]
+            if not matches:
+                aliases = {v for k, v in SFX_ALIASES.items() if sfx_key(k) == key}
+                matches = [p for p in targets if p.stem in aliases]
+            if matches:
+                break
+    if len(matches) != 1:
+        raise ValueError(f"Unknown or ambiguous SFX destination for {name}, use --map")
+    return matches[0]
+
+
+def validate_sfx_credit(row):
+    validate_credit(row, False)
+    if row.get("field_recording") is not True:
+        raise ValueError("SFX require field_recording: true in licenses.json")
+
+
+def is_sfx_loop(path):
+    return path.stem.endswith("_loop") or path.stem == "amb_wind"
+
+
+def vorbis_loop_frames(src):
+    # Short, single-page Vorbis inputs can lose 128 frames to decoder
+    # padding. The final Ogg page's granule position gives the exact end.
+    with src.open("rb") as handle:
+        if handle.read(35)[28:] != b"\x01vorbis":
+            return None
+        handle.seek(max(0, src.stat().st_size - 65536))
+        tail = handle.read()
+    page = tail.rfind(b"OggS")
+    if page < 0 or len(tail) - page < 27 or not tail[page + 5] & 4:
+        raise ValueError(f"Missing final Vorbis page: {src}")
+    return struct.unpack_from("<Q", tail, page + 6)[0]
+
+
+def sfx_pcm(src, scratch, filters, input_args=()):
+    import numpy as np
+
+    raw = scratch / "decoded.f32le"
+    log = ffmpeg(src, "-af", filters + ",aformat=channel_layouts=mono|stereo,ebur128=peak=true",
+                 "-f", "f32le", "-y", str(raw), input_args=input_args)
+    layout = re.search(r"Audio: pcm_f32le, 48000 Hz, (mono|stereo)", log)
+    summary = log.rpartition("Summary:")[2]
+    peak = re.search(r"Peak:\s+(-?[\d.]+) dBFS", summary)
+    level = re.search(r"I:\s+(-?[\d.]+) LUFS", summary)
+    if not layout or not peak or not level:
+        raise ValueError(f"Cannot measure SFX: {src}")
+    pcm = np.fromfile(raw, dtype="<f4").reshape(-1, 1 if layout[1] == "mono" else 2)
+    if not len(pcm) or not np.isfinite(pcm).all() or np.max(np.abs(pcm)) < 1e-7:
+        raise ValueError(f"Empty or silent SFX: {src}")
+    # R128 gates clips shorter than 400 ms. Use their actual RMS instead.
+    loudness = float(level[1])
+    if loudness <= -70:
+        loudness = 10 * math.log10(float(np.mean(pcm ** 2, dtype=np.float64)))
+    return pcm, loudness, float(peak[1])
+
+
+def check_sfx(src, scratch, *, correct_dc=False):
+    import numpy as np
+
+    with src.open("rb") as handle:
+        header = handle.read(44)
+    if (len(header) != 44 or not header.startswith(b"OggS") or header[28:35] != b"\x01vorbis" or header[39] not in (1, 2)
+            or int.from_bytes(header[40:44], "little") != SFX_RATE):
+        raise ValueError(f"Expected mono/stereo 48 kHz Vorbis: {src}")
+    pcm, _, peak = sfx_pcm(src, scratch, "anull")
+    dc = pcm.mean(axis=0, dtype=np.float64)
+    seam = float(np.max(np.abs(pcm[0] - pcm[-1])))
+    loop = is_sfx_loop(src)
+    if not correct_dc and np.max(np.abs(dc)) >= 0.001:
+        raise ValueError(f"SFX DC offset: {src} {dc}")
+    if (loop and seam > 0.037) or (not loop and np.max(np.abs(pcm[[0, -1]])) > 0.05):
+        raise ValueError(f"SFX boundary failure: {src} seam={seam:.6f}")
+    return peak, seam, dc
+
+
+def sfx_target(rel):
+    if rel.stem.startswith(("ui_", "sfx_ui_")) or "ui" in rel.parts:
+        return -25.0
+    if "footsteps" in rel.parts or "step" in rel.stem:
+        return -23.0
+    if is_sfx_loop(rel):
+        return -24.0
+    if "weapons" in rel.parts or rel.stem.startswith(("mon_", "monster_", "shot_")):
+        return -20.0
+    return -22.0
+
+
+def master_sfx(src, rel, scratch, ingest, comfort):
+    import numpy as np
+
+    chain = "aresample=48000,highpass=f=35"
+    if comfort:
+        chain += ",equalizer=f=3800:t=q:w=1:g=-3,lowpass=f=11500"
+    input_args = ()
+    if is_sfx_loop(rel) and src.suffix.lower() == ".ogg":
+        frames = vorbis_loop_frames(src)
+        if frames is not None:
+            chain = f"atrim=end_sample={frames},asetpts=PTS-STARTPTS," + chain
+            input_args = ("-flags2", "+skip_manual")
+    pcm, level, peak = sfx_pcm(src, scratch, chain, input_args)
+    # Keep every loop frame. Both ends meet at zero with zero slope.
+    n = SFX_RATE * 5 // 1000
+    if len(pcm) < 2 * n:
+        raise ValueError(f"SFX too short: {src}")
+    envelope = np.ones((len(pcm), 1), dtype=np.float32)
+    ramp = np.sin(np.linspace(0, math.pi / 2, n)) ** 2
+    envelope[:n, 0], envelope[-n:, 0] = ramp, ramp[::-1]
+    pcm -= np.average(pcm, axis=0, weights=envelope[:, 0])
+    pcm *= envelope
+    raw = scratch / "master.f32le"
+    dst = scratch / rel
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    gain = min(sfx_target(rel) - level if ingest else 0.0, SFX_CEILING - 0.5 - peak)
+    # Keep more than one audio page even for clicks. On a single-page
+    # Vorbis stream FFmpeg may discard 128 tail frames on the next decode.
+    page_us = min(1_000_000, len(pcm) * 250_000 // SFX_RATE)
+    # Correct codec overshoot from the lossless master, never a previous encode.
+    for _ in range(4):
+        pcm.tofile(raw)
+        ffmpeg(raw, "-af", f"volume={gain:.6f}dB", "-c:a", "libvorbis", "-q:a", "4",
+               "-fflags", "+bitexact", "-map_metadata", "-1", "-page_duration", str(page_us), "-y", str(dst),
+               input_args=("-ar", str(SFX_RATE), "-ac", str(pcm.shape[1])))
+        if is_sfx_loop(rel) and vorbis_loop_frames(dst) != len(pcm):
+            raise ValueError(f"Loop length changed during encoding: {rel}")
+        encoded_peak, seam, dc = check_sfx(dst, scratch, correct_dc=True)
+        if encoded_peak <= SFX_CEILING - 0.1 and np.max(np.abs(dc)) < 0.001:
+            print(f"{src.name} -> {rel.as_posix()} peak={encoded_peak:.1f} dBTP seam={seam:.6f}")
+            return dst
+        pcm -= envelope * dc / (envelope.mean() * 10 ** (gain / 20))
+        if encoded_peak > SFX_CEILING - 0.1:
+            gain -= encoded_peak - SFX_CEILING + 0.5
+    raise ValueError(f"Encoded SFX outside peak/DC limits: {rel} {encoded_peak} dBTP {dc}")
+
+
+def stage_sfx(folder, comfort, mapping, credits, pending, scratch):
+    sources = {}
+    if folder:
+        licenses = read_json(folder / "licenses.json")
+        targets = list(sfx_targets(False))
+        for src in sorted(folder.rglob("*")):
+            if not src.is_file() or src.suffix.lower() not in (".wav", ".ogg", ".flac", ".mp3"):
+                continue
+            if not src.resolve().is_relative_to(folder.resolve()):
+                raise ValueError(f"Source outside pack: {src}")
+            name = src.relative_to(folder)
+            rel = match_sfx(name, mapping, targets)
+            if rel in sources:
+                raise ValueError(f"Multiple sources for {rel}")
+            row = licenses.get(name.as_posix(), licenses.get("*"))
+            validate_sfx_credit(row)
+            sources[rel] = src
+            credits[rel.as_posix()] = dict(row, source_sha256=digest(src))
+        if not sources:
+            raise ValueError(f"No SFX inputs in {folder}")
+    # Combined modes process each destination just once, including replacements.
+    destinations = sorted(sfx_targets(True) if comfort else sources)
+    if not destinations:
+        raise ValueError("No installed SFX found")
+    for rel in destinations:
+        installed = ROOT / rel
+        if installed.resolve() != installed or not installed.is_file():
+            raise ValueError(f"Invalid SFX path: {rel}")
+        row = credits.get(rel.as_posix())
+        if row is not None and rel not in sources:
+            validate_sfx_credit(row)
+            if row["sha256"] != digest(installed):
+                raise ValueError(f"Changed SFX master: {rel}")
+        pending[rel] = master_sfx(sources.get(rel, installed), rel, scratch, rel in sources, comfort)
+        if row is not None:
+            row["sha256"] = digest(pending[rel])
+
+
 def tokens(name):
     split = re.sub(r"([a-z])([A-Z])", r"\1 \2", name)
     return sorted(re.findall("[a-z]+", split.lower()))
@@ -310,11 +522,17 @@ def inventory(credits, audit, verify):
 
 
 def verify_installed(credits, scratch):
+    sfx = set(sfx_targets(False))
     for rel, row in credits.items():
         path = ROOT / rel
         if path.is_symlink() or path.resolve() != path or not path.is_file():
             raise ValueError(f"Invalid installed path: {rel}")
         model = path.parent == ROOT / MODELS and path.suffix == ".glb" and path.stem in KEYS
+        if path.relative_to(ROOT) in sfx:
+            validate_sfx_credit(row)
+            if digest(path) != row["sha256"] or check_sfx(path, scratch)[0] > SFX_CEILING:
+                raise ValueError(f"Invalid SFX master: {rel}")
+            continue
         if not model and (path.parent not in {ROOT / AUDIO / d for d in AUDIO_DIRS}
                           or path.suffix != ".ogg"):
             raise ValueError(f"Unexpected destination: {rel}")
@@ -523,7 +741,7 @@ def install(pending, scratch):
         for rel, staged in pending.items():
             path = ROOT / rel
             path.parent.mkdir(parents=True, exist_ok=True)
-            backup = scratch / (path.name + ".bak")
+            backup = scratch / f"{len(backups)}.bak"
             if path.exists():
                 shutil.copy2(path, backup)
             with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
@@ -550,14 +768,20 @@ def main():
             'Each model or audio pack needs licenses.json keyed by relative filename or "*", e.g. '
             '{"*":{"author":"Composer","source":"https://example.org/album",'
             '"license":"CC-BY-4.0","human_composed":true}}. Models require CC0 or CC0-1.0. '
-            'Audio also accepts CC-BY-4.0. For ambience replace human_composed with field_recording. Verify provenance and attribution manually. '
+            'Music and ambience also accept CC-BY-4.0. For ambience replace human_composed with field_recording. Verify provenance and attribution manually. '
             'Example map: {"Pine A.glb":"tree_pine","Track.wav":"park_dark"}. '
-            'Unmatched models are skipped. Audio names must match synth stems or be mapped.'
+            'Unmatched models are skipped. Music names must match synth stems or be mapped. '
+            'SFX require CC0 or CC0-1.0 and "field_recording":true. Match existing stems or '
+            'category names (e.g. monster/growl.wav, metal_door_open.wav), or map a filename '
+            'to a stem or audio-relative path, e.g. {"take.wav":"sfx/weapons/rifle_fire.ogg"}.'
         ),
     )
     parser.add_argument("--models-dir", type=Path)
     parser.add_argument("--music-dir", type=Path)
     parser.add_argument("--ambience-dir", type=Path, help="District and weather recordings by target stem")
+    parser.add_argument("--sfx-dir", type=Path, help="Import CC0 field recordings (WAV, FLAC, OGG, MP3)")
+    parser.add_argument("--comfort-master-sfx", action="store_true",
+                        help="Soften existing SFX including only sfx_*.ogg in menu_canon")
     parser.add_argument("--textures-dir", type=Path, help="PNG/JPEG/WebP: " + ", ".join((*SURFACES, "night_sky")))
     parser.add_argument("--screens-dir", type=Path, help="PNG/JPEG/WebP: " + ", ".join((*SCREENS, "app_icon_1024")))
     parser.add_argument("--map", type=Path, help="JSON mapping relative filenames to canonical stems")
@@ -565,7 +789,8 @@ def main():
     parser.add_argument("--verify-only", action="store_true", help="Check installed and supplied packs without writing")
     parser.add_argument("--audit-synth-audio", action="store_true", help="List release and imported masters without writing")
     args = parser.parse_args()
-    if not any((args.models_dir, args.music_dir, args.ambience_dir, args.textures_dir, args.screens_dir, args.verify_only, args.audit_synth_audio, args.dry_run)):
+    if not any((args.models_dir, args.music_dir, args.ambience_dir, args.sfx_dir, args.comfort_master_sfx,
+                args.textures_dir, args.screens_dir, args.verify_only, args.audit_synth_audio, args.dry_run)):
         parser.error("Supply a pack directory or a read-only mode")
     credits = read_json(ROOT / CREDITS) if (ROOT / CREDITS).exists() else {}
     targets = inventory(credits, args.audit_synth_audio, args.verify_only)
@@ -580,13 +805,15 @@ def main():
                 stage(folder, music, mapping, targets, credits, pending, scratch)
         if args.ambience_dir:
             stage(args.ambience_dir, True, mapping, targets, credits, pending, scratch, field=True)
+        if args.sfx_dir or args.comfort_master_sfx:
+            stage_sfx(args.sfx_dir, args.comfort_master_sfx, mapping, credits, pending, scratch)
         if mapping:
             raise ValueError(f"Unused mappings: {sorted(mapping)}")
-        if pending:
+        if any(rel.as_posix() in credits for rel in pending):
             manifest = scratch / CREDITS.name
             manifest.write_text(json.dumps(credits, sort_keys=True, indent=2) + "\n", encoding="utf-8")
             pending[CREDITS] = manifest
-        if args.music_dir or args.ambience_dir:
+        if args.music_dir or args.ambience_dir or args.sfx_dir:
             report = scratch / LICENSES.name
             report.write_text(license_report(credits), encoding="utf-8")
             pending[LICENSES] = report
