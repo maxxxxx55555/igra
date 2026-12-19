@@ -70,7 +70,7 @@ func _notification(what: int) -> void:
 				_app_paused = true
 			else:
 				_focus_lost = true
-			if not suspended:
+			if not suspended or (is_playing() and not _pause_on_arrival):
 				_suspend_run()
 		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
 			if what == NOTIFICATION_APPLICATION_RESUMED:

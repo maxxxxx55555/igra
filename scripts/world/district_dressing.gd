@@ -222,10 +222,11 @@ func build(district_id: StringName, sb: Node) -> void:
 	_batch("Barrels", _BARREL, barrels, barrel_colors, _plain(Color.WHITE, 0.75, 0.35, true, "rusted_metal"), false)
 	_batch("Bins", _BIN, bins, none, _plain(Color(0.20, 0.22, 0.25), 0.6, 0.5, false, "rusted_metal"), false)
 	_batch("Hydrants", _HYDRANT, hydrants, none, _plain(Color(0.34, 0.27, 0.13), 0.55, 0.4, false, "rusted_metal"), false)
-	_pool_mat = ShaderMaterial.new()
-	_pool_mat.shader = preload("res://shaders/overhaul/landmark_halo.gdshader")
-	_pool_mat.set_shader_parameter("tint", BRASS)
-	_batch("LampPools", _patch(), _lamp_pools(), none, _pool_mat, false)
+	if not DistrictThemes.uses_pbr_ground_spill(district_id):
+		_pool_mat = ShaderMaterial.new()
+		_pool_mat.shader = preload("res://shaders/overhaul/landmark_halo.gdshader")
+		_pool_mat.set_shader_parameter("tint", BRASS)
+		_batch("LampPools", _patch(), _lamp_pools(), none, _pool_mat, false)
 	var details: Node3D = _LAMP_DETAILS.new()
 	details.name = "LampDetails"
 	add_child(details)
@@ -648,16 +649,19 @@ func _apply_stage(stage: int) -> void:
 		var lantern := get_node("RestLantern")
 		(lantern.get_node("RestLight") as OmniLight3D).light_energy = LAMP_ENERGY if _rest_powered else 0.0
 		for sub: String in ["RestBloom", "RestPool"]:
-			(lantern.get_node(sub) as Node3D).visible = _rest_powered and _applied_tier >= 2
+			var element := lantern.get_node_or_null(sub) as Node3D
+			if element != null:
+				element.visible = _rest_powered and _applied_tier >= 2
 	if is_instance_valid(_landmark):
 		_LANDMARK.apply_stage(_landmark, stage)
 	if _fog_mat != null:
 		_fog_mat.set_shader_parameter("alpha", FOG_BY_STAGE[clampi(stage, 0, FOG_BY_STAGE.size() - 1)])
-	var pool: float = POOL_BY_STAGE[clampi(stage, 0, POOL_BY_STAGE.size() - 1)]
-	_pool_mat.set_shader_parameter("strength", pool)
-	var pools := get_node_or_null("LampPools") as Node3D
-	if pools != null:
-		pools.visible = pool > 0.0  # a blended quad of opacity 0 still costs its fill
+	if _pool_mat != null:
+		var pool: float = POOL_BY_STAGE[clampi(stage, 0, POOL_BY_STAGE.size() - 1)]
+		_pool_mat.set_shader_parameter("strength", pool)
+		var pools := get_node_or_null("LampPools") as Node3D
+		if pools != null:
+			pools.visible = pool > 0.0  # a blended quad of opacity 0 still costs its fill
 
 ## A bench under a lantern near the power switch, lit after the first repair: the place where the Keeper stops to restore a district.
 const _Parts := preload("res://scripts/art/part_mesh.gd")
@@ -745,15 +749,16 @@ func _add_rest_spot() -> void:
 	bloom.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bloom.visibility_range_end = 42.0
 	lantern.add_child(bloom)
-	var rest_pool := MeshInstance3D.new()
-	rest_pool.name = "RestPool"
-	rest_pool.mesh = _patch()
-	rest_pool.material_override = _soft(Color(BRASS, REST_POOL_ALPHA), true)
-	rest_pool.scale = Vector3(POOL_M, 1.0, POOL_M)
-	rest_pool.position = Vector3(0.0, POOL_Y - lantern.position.y, 0.0)
-	rest_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rest_pool.visibility_range_end = 42.0
-	lantern.add_child(rest_pool)
+	if not DistrictThemes.uses_pbr_ground_spill(_district_id):
+		var rest_pool := MeshInstance3D.new()
+		rest_pool.name = "RestPool"
+		rest_pool.mesh = _patch()
+		rest_pool.material_override = _soft(Color(BRASS, REST_POOL_ALPHA), true)
+		rest_pool.scale = Vector3(POOL_M, 1.0, POOL_M)
+		rest_pool.position = Vector3(0.0, POOL_Y - lantern.position.y, 0.0)
+		rest_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rest_pool.visibility_range_end = 42.0
+		lantern.add_child(rest_pool)
 	var lamp := OmniLight3D.new()
 	lamp.name = "RestLight"
 	lamp.light_color = SODIUM

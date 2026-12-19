@@ -9,12 +9,10 @@ const HEAVY_HIT: float = 0.3
 const STAGGER_SEC: float = 0.25
 ## What a dead body keeps lying there after it has fallen; the low tier frees it as soon as it is down.
 const CORPSE_LINGER: float = 1.5
-## A warm two-point catchlight that only shows while the flashlight actually
-## reaches the head: a silhouette in the beam reads as a creature, not a dark
-## cut-out. Unshaded + emissive so it survives the night grade without adding
-## a Light3D to the four-slot budget.
-const EYE_GLINT_COLOR: Color = Color("#c9b88a")
-const EYE_GLINT_ENERGY: float = 0.08
+## Contact and its status payload share one short recovery window per target.
+## No autoload, list of attackers or cross-scene timer survives a target.
+const PACK_GRACE_MS := 480
+const PACK_GRACE := &"enemy_contact_until_ms"
 
 enum State { IDLE, PATROL, INVESTIGATE, CHASE, ATTACK, FLEE, STUN, DEAD }
 
@@ -134,7 +132,7 @@ var _rig: Node = null
 var _pose_elapsed := 0.0
 var _eye_glints: MeshInstance3D
 var _glint_anchor: MeshInstance3D
-var _glint_mat: StandardMaterial3D = null
+var _glint_mat: StandardMaterial3D
 var _glint_was_seen: bool = false
 
 # --- status effects (P7-data2) ---
@@ -157,10 +155,17 @@ func apply_status(status: int, duration: float, dps: float = 0.0, power: float =
 
 ## Накладывает на цель статусы из поля inflicts ростера (если цель их поддерживает).
 func _inflict_statuses(target: Node) -> void:
-	if not is_instance_valid(target) or not target.has_method("apply_status") or not roster_entry.has("inflicts"):
+	if not is_instance_valid(target):
+		return
+	_mark_contact(target)
+	if not target.has_method("apply_status") or not roster_entry.has("inflicts"):
 		return
 	const DEFAULT_PARAMS := {"duration": 2.0}
 	for s in roster_entry["inflicts"]:
+		if int(s) == EnemyRosterData.Status.STUN:
+			var effects := target.get("status_fx") as StatusEffects
+			if effects != null and effects.is_active(EnemyRosterData.Status.STUN):
+				continue  # Let the active stun expire into its normal immunity.
 		var p: Dictionary = _STATUS_PARAMS.get(int(s), DEFAULT_PARAMS)
 		target.apply_status(int(s), float(p.get("duration", 2.0)), float(p.get("dps", 0.0)), float(p.get("power", 0.0)))
 
@@ -194,6 +199,18 @@ func _hearing_scale() -> float:
 	return clampf(tension_hearing_mult * SettingsManager.difficulty_scale("noise_reach"), 0.5, 1.9)
 
 
+func _enter_tree() -> void:
+	if not NoisePropagation.noise_detected.is_connected(_on_noise_emitted):
+		NoisePropagation.noise_detected.connect(_on_noise_emitted)
+	if not EventBus.player_hiding_changed.is_connected(_on_player_hiding_changed):
+		EventBus.player_hiding_changed.connect(_on_player_hiding_changed)
+
+func _exit_tree() -> void:
+	if is_instance_valid(NoisePropagation) and NoisePropagation.noise_detected.is_connected(_on_noise_emitted):
+		NoisePropagation.noise_detected.disconnect(_on_noise_emitted)
+	if is_instance_valid(EventBus) and EventBus.player_hiding_changed.is_connected(_on_player_hiding_changed):
+		EventBus.player_hiding_changed.disconnect(_on_player_hiding_changed)
+
 func _ready() -> void:
 	_sight_ray.exclude = [get_rid()]
 	_contact_ray.collision_mask = 1
@@ -203,7 +220,6 @@ func _ready() -> void:
 	_apply_roster_stats()
 	_apply_ng_scaling()
 	_ensure_hp()
-	NoisePropagation.noise_detected.connect(_on_noise_emitted)
 	_nav_agent = get_node_or_null("NavigationAgent3D")
 	if not _nav_agent:
 		_nav_agent = NavigationAgent3D.new()
@@ -224,7 +240,6 @@ func _ready() -> void:
 	_detect_area.body_entered.connect(_on_detect_body_entered)
 	_detect_area.body_exited.connect(_on_detect_body_exited)
 	# Capture entry before a pursuer can lose contact with the hidden body.
-	EventBus.player_hiding_changed.connect(_on_player_hiding_changed)
 	var hider: Node = get_tree().get_first_node_in_group("player")
 	_player_hiding = hider != null and hider.get("_in_hiding") == true
 	add_to_group("enemies")
@@ -253,33 +268,18 @@ func _build_visual() -> void:
 	_rig.build(self, monster_id)
 	_build_eye_glint()
 
-## One shared tiny sphere and one shared material per monster; hidden until the
-## beam reaches the head, so it costs no draw call in an empty frame.
+## The head's topology determines position and count. One shaded surface
+## follows the head even when the rest of the rig uses the distant pose.
 func _build_eye_glint() -> void:
-	var head: MeshInstance3D = _rig.get("_head") as MeshInstance3D
-	if head == null:
+	var head := _rig._head as MeshInstance3D
+	var lenses := _rig.eye_lenses() as Mesh
+	if head == null or lenses == null:
 		return
-	_glint_mat = StandardMaterial3D.new()
-	_glint_mat.albedo_color = EYE_GLINT_COLOR
-	_glint_mat.emission_enabled = true
-	_glint_mat.emission = EYE_GLINT_COLOR
-	_glint_mat.emission_energy_multiplier = EYE_GLINT_ENERGY
-	_glint_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.026
-	sphere.height = 0.052
-	sphere.radial_segments = 6
-	sphere.rings = 4
-	# Keep both reflections in one surface outside the full torso branch,
-	# so a distant lit patrol keeps its eye tell even in the one-draw pose.
-	var pair := SurfaceTool.new()
-	pair.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side in [-1.0, 1.0]:
-		pair.append_from(sphere, 0, Transform3D(Basis.IDENTITY, Vector3(side * 0.11, 0.04, -0.26)))
 	_glint_anchor = head
 	_eye_glints = MeshInstance3D.new()
 	_eye_glints.name = "EyeGlint"
-	_eye_glints.mesh = pair.commit()
+	_eye_glints.mesh = lenses
+	_glint_mat = _Rig.eye_finish()
 	_eye_glints.material_override = _glint_mat
 	_eye_glints.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_eye_glints.visible = false
@@ -296,8 +296,7 @@ func _set_eye_glint(on: bool) -> void:
 	if _rig != null:
 		var mat := _rig.get("_mat") as StandardMaterial3D
 		if mat != null:
-			mat.rim = 0.52 if on else 0.30
-			mat.rim_tint = 0.60 if on else 0.40
+			mat.rim = MonsterOrganicMaterialPass.BEAM_RIM if on else MonsterOrganicMaterialPass.REST_RIM
 
 ## Применяет канон-статы из data/balance/enemy_stats.tres по monster_id.
 ## Наследники задают monster_id (либо ai_id который мапится через
@@ -440,8 +439,12 @@ func _update_anim(delta: float) -> void:
 		return
 	var heading := Vector3.ZERO
 	var unaware: bool = ai_state == State.IDLE or ai_state == State.PATROL or ai_state == State.INVESTIGATE
-	if unaware and is_instance_valid(player_ref):
+	if ai_state == State.INVESTIGATE and _search_center.is_finite() and not _seen_in_beam:
+		heading = _search_center - global_position
+	elif (unaware or _seen_in_beam) and is_instance_valid(player_ref):
 		heading = player_ref.global_position - global_position
+	elif _seen_in_beam and is_instance_valid(_beam_holder):
+		heading = _beam_holder.global_position - global_position
 	# Pose LOD never throttles movement, combat, perception or the beam.
 	var observer := get_viewport().get_camera_3d()
 	var dist_sq := global_position.distance_squared_to(observer.global_position) if observer != null else 0.0
@@ -1072,7 +1075,21 @@ func _track_contact(delta: float) -> void:
 func _can_strike() -> bool:
 	# Re-test on impact: a wall or a hiding place reached during the cue
 	# buys safety, even if the next perception tick has not run yet.
-	return _can_deal_damage() and _target_clear()
+	return _can_deal_damage() and _target_clear() and _contact_open(player_ref)
+
+
+static func _contact_open(target: Node) -> bool:
+	if not is_instance_valid(target) or target.is_queued_for_deletion():
+		return false
+	if Time.get_ticks_msec() < int(target.get_meta(PACK_GRACE, 0)):
+		return false
+	# The live player can reject HP loss while dodging or in its longer
+	# mercy window. Do not deliver a bypassing status or hit notification.
+	return not (("_iframes" in target and float(target.get("_iframes")) > 0.0) or ("_damage_grace_timer" in target and float(target.get("_damage_grace_timer")) > 0.0))
+
+
+static func _mark_contact(target: Node) -> void:
+	target.set_meta(PACK_GRACE, Time.get_ticks_msec() + PACK_GRACE_MS)
 
 
 func _perform_attack() -> void:

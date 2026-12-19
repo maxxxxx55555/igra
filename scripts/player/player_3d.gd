@@ -25,9 +25,10 @@ const PATRON_FLASHLIGHT_COLOR: Color = Color("#f0c46c")
 const _LampResponse := preload("res://scripts/player/flashlight.gd")
 const FLASHLIGHT_ANGLE: float = 38.0
 const FLASHLIGHT_FOCUS_SCALE: float = 0.58
-const FLASHLIGHT_SPILL_DEG: float = 18.0
+const FLASHLIGHT_SPILL_DEG: float = 2.0
 const FLASHLIGHT_MAX_ANGLE: float = 88.0  # 38 + five 10-degree upgrades
-const FLASHLIGHT_RANGE: float = 28.0
+const FLASHLIGHT_RANGE: float = 32.0
+const FLASHLIGHT_ENERGY: float = 8.8
 
 var current_state: State = State.IDLE
 var hp: float:
@@ -241,9 +242,6 @@ func _setup_cone(force_off: bool) -> void:
 	if force_off:
 		cone_add_ok = false
 		cone_amber_ok = false
-
-
-
 		return
 	# Was an inline hand-rolled shader string (axial fade only); the art pass's
 	# flashlight_cone.gdshader is the same technique with added rim falloff
@@ -252,6 +250,8 @@ func _setup_cone(force_off: bool) -> void:
 	var code := shader_res.code
 	var sm := ShaderMaterial.new()
 	sm.shader = shader_res
+	if cone.mesh is CylinderMesh:
+		sm.set_shader_parameter(&"cylinder_height", (cone.mesh as CylinderMesh).height)
 	cone.set_surface_override_material(0, sm)
 	cone_add_ok = true
 	cone_amber_ok = code.contains("blend_add") and code.contains("unshaded") and not ("vec3(1,1,1)" in code or "vec3(1.0, 1.0, 1.0)" in code or "vec3(0.8" in code)
@@ -331,8 +331,6 @@ func _ready() -> void:
 	# battery_capacity, move_speed, inventory_space, light_radius) - every
 	# Continue silently reset them to unboosted base. Reapply here, once,
 	# before stats/hp/stamina/battery below read their now-correct values.
-	_scene_flashlight_energy = clampf(flashlight.light_energy, 3.6, 4.2)
-	_scene_flashlight_range = FLASHLIGHT_RANGE
 	flashlight.light_color = PATRON_FLASHLIGHT_COLOR if (BillingService != null and BillingService.is_patron()) else FLASHLIGHT_COLOR
 	_flashlight_color = flashlight.light_color
 	flashlight.spot_angle = FLASHLIGHT_ANGLE
@@ -362,6 +360,7 @@ func _ready() -> void:
 		add_child(_collision_guard)
 
 	ShadowAndRestorationRig.configure_mobile_shadows(flashlight, null)
+	refresh_flashlight_range()
 	_beam_core_angle = _normal_beam_angle
 	refresh_flashlight_optics()
 	_update_flashlight_shadows("shadows", SettingsManager.get_setting("shadows", 2))
@@ -1127,8 +1126,8 @@ func refresh_flashlight_optics() -> void:
 	var margin := clampf((FLASHLIGHT_MAX_ANGLE - _normal_beam_angle) / (FLASHLIGHT_MAX_ANGLE - FLASHLIGHT_ANGLE), 0.0, 1.0)
 	flashlight.spot_angle = _beam_core_angle + FLASHLIGHT_SPILL_DEG * margin * spread
 	# A softer shoulder around a brighter centre, no second fill light.
-	flashlight.spot_angle_attenuation = lerpf(0.88, 2.05, spread)
-	flashlight.spot_attenuation = lerpf(0.42, 0.48, spread)
+	flashlight.spot_angle_attenuation = lerpf(0.88, 3.6, spread)
+	flashlight.spot_attenuation = 1.65
 
 
 func is_beam_focused() -> bool:
@@ -1923,10 +1922,9 @@ func _exit_hiding(step_out: bool = true) -> void:
 ## caches the former so _refresh_flashlight_range() can recompute the sum
 ## whenever either one changes, instead of one call overwriting the other.
 var _upgrade_range_bonus: float = 0.0
-## Authored beam energy and the cinematic 26 m range are the base every upgrade
-## and skill scales; the formulas used to hard-code 1.0 / 8.0, so buying
-## Brightness dimmed the light ~20x and light_radius shortened it.
-var _scene_flashlight_energy: float = 1.0
+## The hand rig reads these nominal values to normalize its lens and dust.
+## Its legacy mount/reparent writes must not recalibrate the actual light.
+var _scene_flashlight_energy: float = FLASHLIGHT_ENERGY
 var _scene_flashlight_range: float = FLASHLIGHT_RANGE
 
 var _headroom_ray := PhysicsRayQueryParameters3D.new()
@@ -2021,6 +2019,7 @@ func _shop_flashlight_drain_mult() -> float:
 func refresh_shop_flashlight_upgrades() -> void:
 	if flashlight == null:
 		return
+	_scene_flashlight_energy = FLASHLIGHT_ENERGY
 	_base_flashlight_energy = _scene_flashlight_energy * (1.0 + _flashlight_brightness_bonus) * _shop_flashlight_brightness_mult()
 	refresh_flashlight_optics()
 	flashlight.light_energy = _base_flashlight_energy
@@ -2083,6 +2082,7 @@ func refresh_battery_max() -> void:
 ## changes last still sees the other's contribution.
 func refresh_flashlight_range() -> void:
 	var skill_lvl: int = SkillTreeManager.get_skill_level(&"light_radius") if SkillTreeManager else 0
+	_scene_flashlight_range = FLASHLIGHT_RANGE
 	flashlight.spot_range = _scene_flashlight_range * (1.0 + 0.2 * skill_lvl) + _upgrade_range_bonus
 
 ## The flash of the strobe flashlight and its sparks in front of the lens (scenes/vfx/vfx_strobe.tscn, W7); the sparks are not made with Reduce Flash.

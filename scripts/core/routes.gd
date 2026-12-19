@@ -18,6 +18,7 @@ const CREDITS: String = "res://scenes/ui/credits.tscn"
 signal route_changed(path: String)
 
 var pending_path := ""
+var _pending_new_run := false
 var _draining: Array[RefCounted] = []
 
 func _ready() -> void:
@@ -58,7 +59,9 @@ func exists(path: String) -> bool:
 ## Основной переход. Снимает паузу и возвращает курсор в корректный режим,
 ## иначе после смерти/паузы новая сцена стартовала замороженной.
 func goto(path: String) -> void:
-	_change_scene(path, false)
+	var new_run := _pending_new_run
+	_pending_new_run = false
+	_change_scene(path, new_run)
 
 func _change_scene(path: String, new_run: bool) -> void:
 	if is_changing() or GameManager.is_changing_run():
@@ -84,10 +87,13 @@ func _change_scene(path: String, new_run: bool) -> void:
 
 ## Старт новой игры: через экран загрузки в единственный игровой мир.
 func start_game() -> void:
+	if is_changing() or GameManager.is_changing_run():
+		return
 	var scene := get_tree().current_scene
 	if is_instance_valid(scene) and scene.scene_file_path == LOADING:
 		return
-	_change_scene(LOADING if exists(LOADING) else GAME, true)
+	_pending_new_run = true
+	goto(LOADING if exists(LOADING) else GAME)
 
 func to_menu() -> void:
 	goto(MENU)

@@ -1,7 +1,7 @@
 extends Node
 ## Sculpted wet-organic monster rig (Reference #2 "ВРАГИ" dark horror aesthetic).
 ## Dark charred flesh / tattered wet cloth hide (never pale origami!), smooth rim silhouette,
-## subtle recessed glowing eyes, and full animation/hitbox/telegraph/arachnophobia parity.
+## recessed beam-lit eyes, and full animation/hitbox/telegraph/arachnophobia parity.
 
 const _Looks := preload("res://scripts/enemies/monster_looks.gd")
 const _Shapes := preload("res://scripts/art/monster_meshes.gd")
@@ -12,57 +12,17 @@ const STRIKE: float = 0.1
 const RECOVER: float = 0.3
 const COLLAPSE_SEC: float = 0.75
 
-const _ORGANIC_ALBEDO := "res://assets/textures/pbr/organic_wet_albedo.webp"
-const _ORGANIC_NORMAL := "res://assets/textures/pbr/organic_wet_normal.webp"
-const _ORGANIC_ROUGH := "res://assets/textures/pbr/organic_wet_rough.webp"
-
-static var _skins: Array[NoiseTexture2D] = []
-static var _eye_mesh: CapsuleMesh = null
-static var _eye_mat: StandardMaterial3D = null
+static var _rig_users := 0
+static var _lens: StandardMaterial3D
 
 
-## Procedural fallback for missing organic albedo and normal textures.
-static func _skin(index: int) -> NoiseTexture2D:
-	if _skins.is_empty():
-		var noise := FastNoiseLite.new()
-		noise.noise_type = FastNoiseLite.TYPE_CELLULAR
-		noise.frequency = 0.032
-		noise.fractal_octaves = 4
-		var ramp := Gradient.new()
-		ramp.set_color(0, Color(0.04, 0.045, 0.055))
-		ramp.set_color(1, Color(0.15, 0.155, 0.165))
-		for as_normal: bool in [false, true]:
-			var tex := NoiseTexture2D.new()
-			tex.width = 256
-			tex.height = 256
-			tex.seamless = true
-			tex.as_normal_map = as_normal
-			tex.bump_strength = 5.5
-			tex.color_ramp = null if as_normal else ramp
-			tex.noise = noise
-			_skins.append(tex)
-	return _skins[index]
-
-
-static func _get_eye_mesh() -> CapsuleMesh:
-	if _eye_mesh == null:
-		_eye_mesh = CapsuleMesh.new()
-		_eye_mesh.radius = 0.028
-		_eye_mesh.height = 0.056
-		_eye_mesh.radial_segments = 8
-		_eye_mesh.rings = 4
-	return _eye_mesh
-
-
-static func _get_eye_mat() -> StandardMaterial3D:
-	if _eye_mat == null:
-		_eye_mat = StandardMaterial3D.new()
-		_eye_mat.albedo_color = Color(0.88, 0.72, 0.38)
-		_eye_mat.emission_enabled = true
-		_eye_mat.emission = Color(0.83, 0.64, 0.28)
-		_eye_mat.emission_energy_multiplier = 0.12
-		_eye_mat.roughness = 0.78
-	return _eye_mat
+static func eye_finish() -> StandardMaterial3D:
+	if _lens == null:
+		_lens = StandardMaterial3D.new()
+		_lens.albedo_color = Color("#a59d84")
+		_lens.roughness = 0.48
+		_lens.metallic_specular = 0.32
+	return _lens
 
 
 const FLINCH_OUT: float = 0.07
@@ -94,7 +54,6 @@ var _mat: StandardMaterial3D
 var _root: Node3D
 var _torso: Node3D
 var _head: MeshInstance3D
-var _eyes: MultiMeshInstance3D
 var _slump := 0.0
 var _legs: Array[Node3D] = []
 var _arms: Array[Node3D] = []
@@ -151,26 +110,9 @@ func build(monster: Node3D, id: StringName) -> void:
 	monster.add_child(_root)
 
 	_mat = StandardMaterial3D.new()
-	var base_tint: Color = _look.get("tint", Color(0.08, 0.09, 0.10)) as Color
-	# Deep wet nocturnal charcoal-flesh / tattered dark cloth (never turns chalky white!)
-	_mat.albedo_color = Color(clampf(base_tint.r * 2.2 + 0.06, 0.08, 0.28), clampf(base_tint.g * 2.2 + 0.06, 0.08, 0.28), clampf(base_tint.b * 2.2 + 0.07, 0.08, 0.28))
+	# The shell builder calls finish_rig before the near and far poses diverge.
 	_mat.vertex_color_use_as_albedo = true
-	_mat.roughness = 0.78
-	_mat.metallic = 0.0
-	_mat.metallic_specular = 0.14
-	_mat.albedo_texture = load(_ORGANIC_ALBEDO) as Texture2D if ResourceLoader.exists(_ORGANIC_ALBEDO) else _skin(0)
-	_mat.normal_enabled = true
-	_mat.normal_texture = load(_ORGANIC_NORMAL) as Texture2D if ResourceLoader.exists(_ORGANIC_NORMAL) else _skin(1)
-	_mat.normal_scale = 0.85
-	if ResourceLoader.exists(_ORGANIC_ROUGH):
-		_mat.roughness_texture = load(_ORGANIC_ROUGH) as Texture2D
-		_mat.roughness = 1.0
 	_mat.uv1_triplanar = true
-	_mat.uv1_scale = Vector3.ONE * 2.1
-	_mat.rim_enabled = true
-	_mat.rim = 0.24
-	_mat.rim_tint = 0.30
-	_mat.emission_enabled = false
 
 	var legs: Array = _look["legs"]
 	var body: Array = _look["body"]
@@ -183,10 +125,10 @@ func build(monster: Node3D, id: StringName) -> void:
 	_root.add_child(_torso)
 	_part("BodyMesh", body, _torso, -_hip_y, _mat).layers |= ShadowAndRestorationRig.WORLD_CASTER_LAYER | ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER
 	_head = _part("HeadMesh", _look["head"], _torso, -_hip_y, _mat, true)
-	_attach_eyes(_head, _look["head"], _look.get("form", {}))
 	_legs = _limbs(legs, _root, 0.0, "Leg")
 	_arms = _limbs(_look["arms"], _torso, -_hip_y, "Arm")
 	_B10.add_creature_shell(_torso, id, _look, _mat, _hip_y)
+	_fit_backplates(body)
 	if int(SettingsManager.get_setting("graphics_tier", 2)) <= 2 and id != &"boss":
 		_build_distant_pose(id)
 	if id == &"crawler":
@@ -271,23 +213,29 @@ func set_patrol_lod(background: bool, distance_sq: float) -> bool:
 	return true
 
 
-func _attach_eyes(head_mi: MeshInstance3D, head_spec: Array, form: Dictionary) -> void:
-	if head_mi == null or form.has("faceless"):
-		return
-	var r: float = float(head_spec[1]) if String(head_spec[0]) == "sph" else float(head_spec[1]) * 0.5
-	var z_front: float = -r * 0.88 if String(head_spec[0]) == "sph" else -float(head_spec[3]) * 0.48
-	var y_eye: float = r * 0.14
-	var offsets: Array[Vector3] = []
-	if form.has("eye"):
-		offsets.append(Vector3(0.0, y_eye, z_front))
-	else:
-		offsets.append(Vector3(-r * 0.34, y_eye, z_front))
-		offsets.append(Vector3(r * 0.34, y_eye, z_front))
-	var eyes := _batch(head_mi, "EyeGlints", _get_eye_mesh(), _get_eye_mat(), offsets.size())
-	_eyes = head_mi.get_node("EyeGlints") as MultiMeshInstance3D
-	_eyes.hide()
-	for idx in offsets.size():
-		eyes.set_instance_transform(idx, Transform3D(Basis.IDENTITY, offsets[idx]))
+## The modeled shell includes a rigid second skull. Reuse its plates and
+## ridged spine on the back; the moving, forward skull must own the face.
+func _fit_backplates(body: Array) -> void:
+	var barrel: bool = body[0] == "cyl"
+	var h := float(body[3] if barrel else body[2])
+	var depth := float(body[1]) * 1.4 if barrel else float(body[3])
+	var armor := _species in [&"destroyer", &"brute"]
+	for label: String in ["ModeledShell", "ModeledShellLOD"]:
+		var shell := _torso.get_node_or_null(NodePath(label)) as MeshInstance3D
+		if shell == null:
+			continue
+		shell.scale *= Vector3(0.77 if armor else 0.64, 0.58, 0.52)
+		shell.position = Vector3(0.0, float(body[4]) - _hip_y + h * 0.06, float(body[5]) + depth * 0.32)
+
+
+func eye_lenses() -> Mesh:
+	var form: Dictionary = _look["form"]
+	if form.has("faceless"):
+		return null
+	var key := "lenses:" + String(_species)
+	if not _meshes.has(key):
+		_meshes[key] = _Shapes.ocular_surface(_head.mesh, form.has("eye"))
+	return _meshes[key]
 
 
 static func _batch(parent: Node3D, tag: String, mesh: Mesh, mat: Material, count: int) -> MultiMesh:
@@ -365,8 +313,6 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 		else:
 			_aim(delta)
 	if dead:
-		if _eyes != null:
-			_eyes.hide()
 		_lie_down(delta)
 		return
 	_clock += delta
@@ -387,19 +333,17 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 	step += sin(_gait_phase) * float(_g["jit"])
 	var bob: float = sin(step * 2.0) * float(_g["bob"]) * _moving
 	var breath: float = sin(_clock * 1.9 + _seed * TAU) * 0.014 * (1.0 - _moving * 0.5)
-	_torso.position.y = _hip_y + bob + breath
+	# The ribcage settles over the planted foot before the other side unloads.
+	var planted := pow(absf(sin(step)), 7.0) * _moving
+	var load_dip := minf(0.085, _hip_y * 0.064) * planted
+	var inhale := breath * (0.8 if _species == &"shadow" else 1.0)
+	_torso.scale = Vector3(1.0 + inhale, 1.0 - inhale * 0.25, 1.0 + inhale * 1.45)
+	_torso.position.y = _hip_y + bob + breath - load_dip
 	_torso.rotation.x = float(_g["pitch"]) * (0.4 + 0.6 * _moving) + strike.x * 0.35 + _flinch(delta)
 	_torso.position.x = _flinch_dir.x * _flinch_push
 	_torso.position.z = _flinch_dir.z * _flinch_push
 	_torso.rotation.z = float(_g["list"]) + sin(_gait_phase) * float(_g["roll"]) * _moving
 	var host := get_parent() as BaseMonster
-	if _eyes != null:
-		# BaseMonster already supplies the separate in-beam reflection.
-		var camera := get_viewport().get_camera_3d()
-		var facing := false
-		if camera != null and host != null and not host._seen_in_beam and _torso.visible:
-			facing = -_head.global_basis.z.dot(_head.global_position.direction_to(camera.global_position)) > 0.72
-		_eyes.visible = facing
 	var recovering := host != null and (host._stagger_left > 0.0 or host.ai_state == BaseMonster.State.STUN)
 	_slump = move_toward(_slump, 1.0 if recovering else 0.0, 5.0 * delta)
 	_torso.position.y -= _hip_y * 0.16 * _slump
@@ -419,7 +363,10 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 	var sway := sin(step) * _moving
 	_head.rotation.z = -0.24 * _head_yaw
 	_torso.rotation.z -= _flinch_dir.x * _flinch_k * 0.38
-	_torso.position.z += 0.09 * coil * coil
+	_torso.rotation.x -= 0.19 * coil
+	_torso.rotation.z += 0.10 * coil
+	_torso.position.y -= minf(0.12, _hip_y * 0.11) * coil
+	_torso.position.z += 0.11 * coil * coil
 	_torso.rotation.y = 0.0
 	match _species:
 		&"hound", &"crawler":
@@ -609,8 +556,17 @@ func _ready() -> void:
 	set_physics_process(false)
 
 
+func _enter_tree() -> void:
+	_rig_users += 1
+
+
 func _exit_tree() -> void:
 	cancel_strike()
+	close_trace()
+	_rig_users -= 1
+	if _rig_users == 0:
+		_meshes.clear()
+		_lens = null
 
 
 func cancel_strike() -> void:
@@ -704,7 +660,7 @@ func on_mark(target: Node3D, radius: float) -> bool:
 
 func close_trace() -> void:
 	_trace_target = null
-	if _trace != null:
+	if is_instance_valid(_trace):
 		_trace.hide()
 
 

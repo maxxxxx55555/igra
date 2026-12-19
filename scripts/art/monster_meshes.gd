@@ -20,7 +20,9 @@ static func build(spec: Array, form: Dictionary, head: bool) -> ArrayMesh:
 		"sph":
 			return _skull(a * 0.92, a, a * 2.0, form, 0.0)
 		"cyl":
-			return _funnel(a, b, c, form) if form.has("cloak") else _torso(a, b, a * float(form.get("depth", 0.7)), b * float(form.get("depth", 0.7)), c, form)
+			if form.has("cloak") or form.has("faceless"):
+				return _funnel(a, b, c, form)
+			return _torso(a, b, a * float(form.get("depth", 0.7)), b * float(form.get("depth", 0.7)), c, form)
 	if head:
 		return _muzzle(a, b, c, form) if c > b * 1.15 and c > a else _skull(a * 0.5, c * 0.5, b, form, 1.0)
 	if c > b * 1.3 and c > a * 1.2:
@@ -60,7 +62,8 @@ static func _torso(tx: float, bx: float, tf: float, bf: float, h: float, form: D
 
 ## Sculpted draped tattered cloak for Shadow entity (organic vertical folds, dark hem, narrow cowl — never a flat cone!)
 static func _funnel(top: float, bottom: float, h: float, form: Dictionary) -> ArrayMesh:
-	var hem: float = form.get("hem", 0.18)
+	var mantle := form.has("faceless")
+	var hem: float = form.get("hem", 0.22)
 	var rings: Array = []
 	for i in 12:
 		var t: float = float(i) / 10.0
@@ -69,10 +72,13 @@ static func _funnel(top: float, bottom: float, h: float, form: Dictionary) -> Ar
 			continue
 		# Draped silhouette: flared tattered skirt -> cinched tattered waist -> hunched cloak shoulders
 		var r: float = lerpf(bottom * 0.94, top * 1.45, pow(t, 0.72)) + 0.14 * _bump(t, 0.84, 0.14) - 0.06 * _bump(t, 0.48, 0.18)
+		if mantle:
+			# Mantle over broad shoulders with a tucked belt, not the Shadow's cowl.
+			r *= 0.86 + 0.38 * _bump(t, 0.80, 0.17)
 		var drape_fold: float = hem * (1.0 - t * 1.45) if t < 0.65 else 0.04
 		var shade_val: float = lerpf(0.42, 0.88, t)
-		rings.append([Vector3(0.0, (t - 0.5) * h, -0.05 * t * t), r, r * 0.88, shade_val, drape_fold])
-	return _loft(rings, SIDES + 4, Callable(), 0.12, &"drape")
+		rings.append([Vector3(0.0, (t - 0.5) * h, -0.05 * t * t), r, r * (0.70 if mantle else 0.88), shade_val, drape_fold])
+	return _loft(rings, SIDES + 4, Callable(), 0.12, &"mantle" if mantle else &"drape")
 
 
 static func _skull(rx: float, rf: float, h: float, form: Dictionary, boxy: float) -> ArrayMesh:
@@ -94,7 +100,7 @@ static func _skull(rx: float, rf: float, h: float, form: Dictionary, boxy: float
 		var low: float = h * (-0.12 if one else 0.0)
 		var hole: bool = (absf(p.x) < rx * 0.34 and p.y > low and p.y < h * 0.32) if one else (absf(p.x) > rx * 0.16 and absf(p.x) < rx * 0.72 and p.y > -h * 0.02 and p.y < h * 0.24)
 		return SOCKET if hole or (p.y < -h * 0.18 and absf(p.x) < rx * 0.32) else 1.0
-	return _loft(rings, SIDES, shade, 0.03, &"socket")
+	return _loft(rings, SIDES, shade, 0.03, &"veil" if blind else (&"orbital" if one else &"socket"))
 
 
 static func _muzzle(w: float, h: float, d: float, form: Dictionary) -> ArrayMesh:
@@ -154,7 +160,23 @@ static func _limb(leg: bool, r: float, length: float, form: Dictionary) -> Array
 		foot.append(Vector3.DOWN)
 	else:
 		rings.append([Vector3(0.0, -length * 0.5 - claw * length * 0.42, -claw * length), r * 0.14, r * 0.14, 0.62, 0.0])
-	return _loft(rings, LIMB_SIDES, Callable(), 0.03, &"joint")
+	var palm := _loft(rings, LIMB_SIDES, Callable(), 0.03, &"joint")
+	if leg:
+		return palm
+	# Two curled, jointed outside digits share the hand's surface and pivot.
+	var hand := SurfaceTool.new()
+	hand.begin(Mesh.PRIMITIVE_TRIANGLES)
+	hand.append_from(palm, 0, Transform3D.IDENTITY)
+	for side: float in [-1.0, 1.0]:
+		var length_m := minf(length * 0.17, r * (1.12 + claw * 2.0)) * (0.83 if side < 0.0 else 1.0)
+		var fingers: Array = []
+		for j in 5:
+			var t := j * 0.25
+			var rad := r * lerpf(0.27, 0.027, t)
+			var offset := Vector3(side * r * (0.42 + 0.16 * sin(t * PI)), -length * 0.47 - length_m * t, -length_m * (0.22 * t + t * t * 0.72))
+			fingers.append([offset, rad, rad * 0.8, 0.76 - t * 0.19, 0.0])
+		hand.append_from(_loft(fingers, 6), 0, Transform3D.IDENTITY)
+	return hand.commit()
 
 
 ## Smooth weighted-normal loft with cylindrical UVs and subtle organic muscle/cloth folds.
@@ -181,11 +203,28 @@ static func _loft(rings: Array, sides: int, shade: Callable = Callable(), fold_a
 			var a: float = TAU * float(k) / float(sides)
 			# Smooth organic muscle/cloak drape harmonics + subtle raggedness (no sharp origami spikes)
 			var harmonic: float = sin(a * 3.0 + v_coord * 2.4) * 0.6 + cos(a * 5.0 - v_coord * 1.7) * 0.4
-			var jag: float = float(ring[4]) * harmonic + fold_amp * sin(a * 4.0) * sin(v_coord * PI)
+			# The shoulder blade fades into the oblique ribs. A narrow crest beside
+			# a hollow reads under moving side light, not just as painted stripes.
+			var rib := 0.0
+			if detail in [&"shoulder", &"carapace", &"haunch"]:
+				var sidewall := absf(cos(a))
+				var ribs := sin(v_coord * TAU * 3.2 + 1.45 * sin(a))
+				rib = 0.08 * ribs * sidewall * _bump(v_coord, 0.59, 0.24)
+				rib += 0.115 * _bump(v_coord, 0.76 + 0.07 * cos(a), 0.085) * sidewall
+			var jag: float = rib + float(ring[4]) * harmonic + fold_amp * sin(a * 4.0) * sin(v_coord * PI)
 			# Subtle spine ridge along +Z back
 			var spine_ridge: float = 0.07 * pow(maxf(0.0, sin(a)), 6.0) * sin(v_coord * PI)
 			var p: Vector3 = c + (s_vec * cos(a) * float(ring[1]) + f_vec * sin(a) * float(ring[2])) * (1.0 + jag + spine_ridge)
 			p.y += float(ring[4]) * 0.25 * cos(a * 3.0)
+			if detail == &"shoulder":
+				p.x += float(ring[1]) * 0.12 * sin(v_coord * PI) * sin(1.3 + v_coord * PI)
+				p.z += float(ring[2]) * 0.18 * sin(v_coord * PI * 1.8)
+			elif detail == &"drape" or detail == &"mantle":
+				var hem_weight := pow(1.0 - v_coord, 2.8)
+				var tear := pow(maxf(0.0, cos(a * 3.0 + 0.55 * sin(a * 2.0))), 3.0)
+				var h: float = absf((rings[n - 1][0] as Vector3).y - (rings[0][0] as Vector3).y)
+				p.y += h * hem_weight * (tear * 0.115 + 0.04 * sin(a))
+				p.x += float(ring[1]) * 0.10 * hem_weight
 			verts.append(p)
 			uvs.append(Vector2(float(k) / float(sides), v_coord))
 			var v_col: float = clampf(float(ring[3]) * (1.0 - 0.14 * maxf(0.0, -harmonic)) * (float(shade.call(p)) if shade.is_valid() else 1.0), 0.05, 1.0)
@@ -250,12 +289,29 @@ static func _loft(rings: Array, sides: int, shade: Callable = Callable(), fold_a
 						var hinge := _bump(v, 0.46, 0.11)
 						p.z += room.z * hinge * 0.22
 						occlusion -= 0.27 * hinge * maxf(0.0, -sin(angle))
-					&"drape":
+					&"drape", &"mantle":
 						occlusion -= 0.21 * maxf(0.0, -cos(angle * 5.0 - v * 2.0))
 						p.y += room.y * sin(angle * 3.0 + v) * (1.0 - v) * 0.48
 						p.z += room.z * sin(angle * 5.0 - v * 2.0) * 0.20
-					&"socket":
-						if shade.call(p) == SOCKET:
+					&"socket", &"orbital", &"veil":
+						var front := maxf(0.0, -sin(angle))
+						var jaw := _bump(v, 0.28, 0.16)
+						var cheek := _bump(v, 0.53, 0.11)
+						if detail == &"veil":
+							# The Architect's sealed face is a bowed, folded membrane,
+							# not a sphere with a pair of missing eyes.
+							var pleat := cos(angle * 5.0 + v * 2.2)
+							p.z -= room.z * front * (0.38 * pleat * _bump(v, 0.43, 0.32) + jaw * 0.25)
+							p.x += room.x * sin(v * TAU) * 0.16
+							occlusion -= front * maxf(0.0, -pleat) * 0.33
+						else:
+							# A broken orbital ridge and unequal zygomatic arches.
+							var brow := _bump(v, 0.70 + cos(angle) * 0.043, 0.085)
+							var nose := pow(front, 9.0) * _bump(v, 0.46, 0.23)
+							p.z -= room.z * (front * (brow * 0.75 + jaw * 0.28) + nose * (0.08 if detail == &"orbital" else 0.76))
+							p.x += signf(cos(angle)) * room.x * cheek * front * 0.30
+							occlusion -= front * _bump(v, 0.33, 0.08) * 0.29
+						if detail != &"veil" and shade.call(p) == SOCKET:
 							var center: Vector3 = rings[i][0]
 							p += (center - p).sign() * room * 0.30
 				verts[j] = p
@@ -277,7 +333,7 @@ static func _loft(rings: Array, sides: int, shade: Callable = Callable(), fold_a
 		norms[i1] += fn * e12.angle_to(-e01)
 		norms[i2] += fn * e20.angle_to(-e12)
 	for v_i in norms.size():
-		norms[v_i] = norms[v_i].normalized() if norms[v_i].length_squared() > 0.000001 else Vector3.UP
+		norms[v_i] = norms[v_i].normalized() if norms[v_i].length_squared() > 1e-18 else Vector3.UP
 
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -289,3 +345,41 @@ static func _loft(rings: Array, sides: int, shade: Callable = Callable(), fold_a
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+## Seat an almond-shaped lens on the actual sculpt instead of putting two
+## glowing balls at fixed world offsets. Watcher has one aperture; boss none.
+static func ocular_surface(head: Mesh, single: bool) -> ArrayMesh:
+	var bounds := head.get_aabb()
+	var faces := head.get_faces()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for side in ([0.0] if single else [-1.0, 1.0]):
+		var x := bounds.get_center().x + float(side) * bounds.size.x * 0.21
+		var y := bounds.get_center().y + bounds.size.y * 0.105
+		var width := minf(0.038, bounds.size.x * (0.13 if single else 0.088))
+		var height := width * (0.66 if single else 0.43)
+		var lens_center := _surface_point(x, y, bounds, faces) + Vector3.FORWARD * width * 0.29
+		var edge := PackedVector3Array()
+		for k in 8:
+			var a := TAU * k / 8.0
+			edge.append(_surface_point(x + width * cos(a), y + height * sin(a) + float(side) * width * 0.12 * cos(a), bounds, faces))
+		for k in 8:
+			st.add_vertex(lens_center)
+			st.add_vertex(edge[k])
+			st.add_vertex(edge[(k + 1) % 8])
+	st.generate_normals()
+	st.index()
+	return st.commit()
+
+
+static func _surface_point(x: float, y: float, bounds: AABB, faces: PackedVector3Array) -> Vector3:
+	var front := Vector3(x, y, bounds.position.z - 0.1)
+	var back := Vector3(x, y, bounds.end.z + 0.1)
+	var z := back.z
+	for i in range(0, faces.size(), 3):
+		var hit: Variant = Geometry3D.segment_intersects_triangle(front, back, faces[i], faces[i + 1], faces[i + 2])
+		if hit is Vector3:
+			z = minf(z, (hit as Vector3).z)
+	return Vector3(x, y, (z if z < back.z else bounds.position.z) - 0.001)

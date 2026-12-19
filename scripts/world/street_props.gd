@@ -685,7 +685,8 @@ func _build_streetlight_multimesh() -> void:
 	halo_mmi.material_override = _halo_mat
 	halo_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(halo_mmi)
-	_build_light_pools()
+	if not DistrictThemes.uses_pbr_ground_spill(_district_id):
+		_build_light_pools()
 	_apply_halo_stage(PowerGrid.get_stage(_district_id))
 
 ## The pool of light a sodium lamp throws on the wet tarmac under it. The

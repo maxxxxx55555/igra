@@ -3,9 +3,11 @@ extends Node
 
 ## MonsterRig owns each reactive skin. Finish it once at construction;
 ## only legacy meshes without a rig share the cached fallback below.
-const ORG_ALB := "res://assets/textures/pbr/organic_wet_albedo.webp"
-const ORG_NRM := "res://assets/textures/pbr/organic_wet_normal.webp"
-const ORG_RGH := "res://assets/textures/pbr/organic_wet_rough.webp"
+const HIDE_MAP := "res://assets/textures/pbr/monster_hide_%s.webp"
+const WET_MAP := "res://assets/textures/pbr/organic_wet_%s.webp"
+const REST_RIM := 0.035
+const BEAM_RIM := 0.15
+const ROUGH_MAX := 0.72
 
 # Pigment, normal strength, texel frequency. Damp cloth stays softer
 # than chipped plates. No part of a resting skin emits light.
@@ -25,8 +27,48 @@ const FINISH := {
 }
 const DEFAULT_FINISH := [Color("#403d3b"), 0.42, 1.50]
 
-static var _iris: StandardMaterial3D
+# Materials own the remap; no loaded district means no retained texture.
+static var _rough_cache: WeakRef
+static var _rough_key := ""
 var _shared_mats: Dictionary = {}
+
+
+static func _map(channel: String) -> Texture2D:
+	for pattern: String in [HIDE_MAP, WET_MAP]:
+		var path := pattern % channel
+		if ResourceLoader.exists(path, "Texture2D"):
+			var tex := ResourceLoader.load(path, "Texture2D") as Texture2D
+			if tex != null:
+				return tex
+	return null
+
+
+static func _bounded_roughness(src: Texture2D) -> Texture2D:
+	if src == null:
+		return null
+	if _rough_key == src.resource_path and _rough_cache != null:
+		var cached := _rough_cache.get_ref() as Texture2D
+		if cached != null:
+			return cached
+	var image := src.get_image()
+	if image == null or image.is_empty():
+		return null
+	if image.is_compressed() and image.decompress() != OK:
+		return null
+	# Composite a constant white veil once, not in every fragment:
+	# 0.72 * (149/255 + (106/255) * map) = 0.421..0.72.
+	image.clear_mipmaps()
+	image.convert(Image.FORMAT_RGBA8)
+	var veil := Image.create_empty(image.get_width(), image.get_height(), false, Image.FORMAT_RGBA8)
+	veil.fill(Color(1.0, 1.0, 1.0, 149.0 / 255.0))
+	image.blend_rect(veil, Rect2i(Vector2i.ZERO, image.get_size()), Vector2i.ZERO)
+	image.convert(Image.FORMAT_R8)
+	image.generate_mipmaps()
+	var texture := ImageTexture.create_from_image(image)
+	texture.resource_name = src.resource_path.get_file()
+	_rough_key = src.resource_path
+	_rough_cache = weakref(texture)
+	return texture
 
 
 static func _finish(mat: StandardMaterial3D, id: StringName) -> void:
@@ -38,35 +80,28 @@ static func _finish(mat: StandardMaterial3D, id: StringName) -> void:
 	mat.uv1_scale = Vector3.ONE * float(finish[2]) * 0.86
 	mat.metallic = 0.0
 	mat.metallic_specular = 0.24 if plated else 0.18
-	mat.roughness = 0.80
-	if mat.roughness_texture != null:
-		mat.roughness = 0.94 if plated else 1.0
+	mat.albedo_texture = _map("albedo")
+	mat.normal_texture = _map("normal")
+	mat.normal_enabled = mat.normal_texture != null
+	mat.roughness_texture = _bounded_roughness(_map("rough"))
+	mat.roughness = ROUGH_MAX if mat.roughness_texture != null else 0.63
+	mat.emission_enabled = false
 	mat.rim_enabled = true
-	mat.rim = 0.07
+	mat.rim = REST_RIM
 	mat.rim_tint = 0.38
 
 
-static func finish_rig(torso: Node3D, id: StringName, skin: StandardMaterial3D) -> void:
+static func finish_rig(_torso: Node3D, id: StringName, skin: StandardMaterial3D) -> void:
 	# The same object reaches the articulated mesh, shell, limbs and LOD.
 	# Replacing it would sever the rig's hit/fall feedback.
 	if skin != null:
 		_finish(skin, id)
-	# Only the always-present iris batch. The singular EyeGlint nodes
-	# that respond to the player's beam are a different effect.
-	var eyes := torso.get_node_or_null(^"HeadMesh/EyeGlints") as MultiMeshInstance3D
-	if eyes == null:
-		return
-	if _iris == null:
-		_iris = StandardMaterial3D.new()
-		_iris.albedo_color = Color("#966537")
-		_iris.roughness = 0.38
-		_iris.metallic_specular = 0.25
-	eyes.material_override = _iris
 
 
 func _ready() -> void:
 	name = "MonsterOrganicMaterialPass"
-	EventBus.enemy_spawned.connect(upgrade_monster)
+	if not EventBus.enemy_spawned.is_connected(upgrade_monster):
+		EventBus.enemy_spawned.connect(upgrade_monster)
 	for mob: Node in get_tree().get_nodes_in_group(&"monsters"):
 		if mob is Node3D:
 			upgrade_monster(mob as Node3D)
@@ -98,13 +133,6 @@ func _get_shared_material(key: StringName) -> StandardMaterial3D:
 		return _shared_mats[key] as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
-	if ResourceLoader.exists(ORG_ALB):
-		mat.albedo_texture = load(ORG_ALB) as Texture2D
-	if ResourceLoader.exists(ORG_NRM):
-		mat.normal_enabled = true
-		mat.normal_texture = load(ORG_NRM) as Texture2D
-	if ResourceLoader.exists(ORG_RGH):
-		mat.roughness_texture = load(ORG_RGH) as Texture2D
 	mat.uv1_triplanar = true
 	_finish(mat, key)
 	_shared_mats[key] = mat

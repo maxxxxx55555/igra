@@ -2,15 +2,15 @@ extends Node
 
 # Meter the dome separately from geometry: a visible lunar disc is not
 # diffuse skylight. The beam, not a blanket exposure lift, reveals detail.
-@export var ambient_energy_default: float = 0.085
-@export var moon_energy_default: float = 0.299
+@export var ambient_energy_default: float = AMBIENT_DARK
+@export var moon_energy_default: float = MOON_DARK
 @export var moon_rotation_deg: Vector3 = Vector3(-32.0, -160.0, 0.0)
 @export var fog_density: float = 0.012
 @export var glow_intensity: float = 0.08
 
 ## The samples of the 3D by tier (Low, Medium, High, Ultra): off, 2x, 2x, 4x. The 4x cost 5.5 to 9 ms of the 19 ms GPU frame of the High tier on the dev iGPU (docs/PERF_PASS.md, Session 23).
 const MSAA_BY_TIER: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
-const AMBIENT_DARK: float = 0.085
+const AMBIENT_DARK: float = 0.018
 const AMBIENT_COLOR_DARK: Color = Color(0.06, 0.08, 0.10)
 const AMBIENT_COLOR_LIT: Color = Color(0.25, 0.33, 0.37)  # stage-2 slate-teal lift
 const AMBIENT_COLOR_FULL: Color = Color(0.26, 0.34, 0.38)
@@ -18,11 +18,16 @@ const ZENITH := Color("#030508")
 const HORIZON := Color("#0c131a")
 const BLEND_SECONDS := 0.85
 const SKY_MIST := 0.40
-const MOON_DARK: float = 0.299
-const MOON_LIT: float = MOON_DARK
+const MOON_DARK: float = 0.045
+const MOON_PARTIAL: float = 0.13
+const MOON_LIT: float = 0.299
 const MOON_FULL: float = 0.42
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.095, 0.105, 0.12]
-const FOG_LIGHT_BY_STAGE: Array[float] = [0.06, 0.075, 0.22, 0.25]
+const FOG_LIGHT_BY_STAGE: Array[float] = [0.025, 0.075, 0.22, 0.25]
+# Fixed camera metering for the real spot, not auto-exposure. Changing the
+# torch or the view never brings up the background or pumps the sodium lights.
+const CAMERA_GAIN_BY_STAGE: Array[float] = [1.08, 1.94, 1.62, 1.48]
+const SKY_GAIN_BY_STAGE: Array[float] = [0.14, 0.32, 0.66, 0.80]
 ## Only FULL pays for a directional shadow pass.
 const MOON_SHADOW_MIN: float = 0.30
 # Свечение вокруг игрока: в тёмном районе его нет, с восстановлением растёт.
@@ -127,17 +132,14 @@ func _mount_night_dome() -> void:
 	_moon.light_angular_distance = 1.1
 	_env.sky.sky_material = _dome
 
-func _meter_night_dome(moon_energy: float) -> void:
-	if _dome == null:
-		return
-	# Directional energy also drives the procedural disc. Compensate in
-	# the background only, so restoring a street cannot flare the moon.
-	var gain := 0.70 / maxf(MOON_DARK, moon_energy)
+func _meter_night_dome() -> void:
+	# The backdrop is not an exposure compensation for the direction of the moon.
+	# In particular, a dimmer key must never turn up the sky or the wet road.
+	var gain := SKY_GAIN_BY_STAGE[_lighting_stage]
 	_env.background_energy_multiplier = gain
-	# The Compatibility pass applies ACES and 40% mist after the dome.
-	# Hold the slate gradient fixed independently of the light on meshes.
-	_dome.sky_energy_multiplier = 2.35 / gain
-	_dome.ground_energy_multiplier = _dome.sky_energy_multiplier
+	if _dome != null:
+		_dome.sky_energy_multiplier = gain
+		_dome.ground_energy_multiplier = gain
 
 func _exit_tree() -> void:
 	if not is_instance_valid(EventBus):
@@ -161,6 +163,7 @@ var _lighting_stage: int = DistrictData.Stage.DARK
 ## The fog density the current graphics tier asks for; the district's own density is
 ## scaled by it so the tier is visible in the mist without erasing the district look.
 var _tier_fog: float = 0.014
+var _tier_exposure: float = 1.0
 var _district: StringName = &"suburbs"
 var _blend: Tween
 var _mist: Color
@@ -169,9 +172,8 @@ var _mist: Color
 func _apply_cinematic_night() -> void:
 	if _we == null or _env == null:
 		return
-	var exposure := _env.tonemap_exposure
 	_VISUAL_THEME.apply_cinematic_night_env(_we)
-	_env.tonemap_exposure = exposure
+	_env.tonemap_exposure = _tier_exposure * CAMERA_GAIN_BY_STAGE[_lighting_stage]
 	_env.ambient_light_energy = CINEMATIC_AMBIENT_BY_STAGE[_lighting_stage]
 	var restored := _lighting_stage == DistrictData.Stage.FULL
 	var powered := _lighting_stage >= DistrictData.Stage.STREETS
@@ -230,8 +232,11 @@ func apply_for_stage(stage: int) -> void:
 	var moon_energy: float
 	var glow_energy: float
 	match _lighting_stage:
-		0, 1:
+		0:
 			moon_energy = MOON_DARK
+			glow_energy = GLOW_DARK
+		1:
+			moon_energy = MOON_PARTIAL
 			glow_energy = GLOW_DARK
 		2:
 			moon_energy = MOON_LIT
@@ -246,7 +251,7 @@ func apply_for_stage(stage: int) -> void:
 	# the same 0.06 and made a district look lit the same in DARK and FULL.
 	_env.ambient_light_energy = CINEMATIC_AMBIENT_BY_STAGE[clampi(stage, 0, CINEMATIC_AMBIENT_BY_STAGE.size() - 1)]
 	_env.fog_light_energy = FOG_LIGHT_BY_STAGE[clampi(stage, 0, FOG_LIGHT_BY_STAGE.size() - 1)]
-	_meter_night_dome(moon_energy)
+	_meter_night_dome()
 	if _moon:
 		_moon.light_energy = moon_energy
 		_moon.shadow_enabled = _moon_shadows_enabled(moon_energy)
@@ -261,11 +266,13 @@ func _apply_palette() -> void:
 		_blend.kill()
 	var theme := DistrictThemes.get_theme(_district)
 	var ambient: Color = theme.ambient
-	var mist: Color = theme.fog
-	if _lighting_stage >= DistrictData.Stage.STREETS:
+	var mist: Color = theme.dark_fog
+	if _lighting_stage == DistrictData.Stage.PARTIAL:
+		mist = mist.lerp(theme.fog, 0.24)
+	elif _lighting_stage >= DistrictData.Stage.STREETS:
 		var base := AMBIENT_COLOR_FULL if _lighting_stage == DistrictData.Stage.FULL else AMBIENT_COLOR_LIT
 		ambient = base.lerp(ambient, 0.25)
-		mist = Color(0.13, 0.20, 0.24).lerp(mist, 0.5)
+		mist = mist.lerp(theme.fog, 0.58 if _lighting_stage == DistrictData.Stage.FULL else 0.46)
 	_env.ambient_light_color = ambient
 	_mist = mist
 	_env.fog_light_color = mist
@@ -321,8 +328,9 @@ func _apply_stage_of(district_id: StringName) -> void:
 	_apply_moon_bias(district_id)
 	apply_for_stage(dm.get_stage(String(district_id)))
 	_blend = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_blend_from(self, ^"_mist", fog)
-	_env.fog_light_color = fog
+	if _lighting_stage != DistrictData.Stage.DARK:
+		_blend_from(self, ^"_mist", fog)
+		_env.fog_light_color = fog
 	_blend_from(_env, ^"fog_density", density)
 	_blend_from(_env, ^"ambient_light_color", ambient)
 	if is_instance_valid(_moon):
@@ -367,7 +375,8 @@ func _apply_graphics_tier(tier: int) -> void:
 	if p.is_empty():
 		return
 	_env.tonemap_mode = int(p.get("tonemap_mode", Environment.TONE_MAPPER_ACES)) as Environment.ToneMapper
-	_env.tonemap_exposure = float(p.get("tonemap_exposure", 1.0))
+	_tier_exposure = float(p.get("tonemap_exposure", 1.0))
+	_env.tonemap_exposure = _tier_exposure * CAMERA_GAIN_BY_STAGE[_lighting_stage]
 	_env.glow_enabled = bool(p.get("glow_enabled", true))
 	_env.glow_bloom = float(p.get("glow_bloom", _env.glow_bloom))
 	_env.glow_intensity = float(p.get("glow_intensity", _env.glow_intensity))

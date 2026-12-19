@@ -27,6 +27,7 @@ var _exposure := 0.0
 var _exposed_left := 0.0
 var _exposure_cooldown := 0.0
 var _phase_rest := 0.0
+var _ring_shader: Shader
 var _strike_ms := -1
 var _occluded_for := 0.0
 var _cover_scan := 0.0
@@ -35,6 +36,14 @@ const PHASE_BREATH := 0.90
 func _init() -> void:
 	monster_id = &"boss"
 	add_to_group(&"architect")
+
+func _enter_tree() -> void:
+	super._enter_tree()
+	EventBus.player_died.connect(_clear_hazards)
+	EventBus.game_state_changed.connect(_on_game_state)
+	# A fresh run clears the leftovers of the last one but the fight is on again:
+	# ending the encounter here retired every boss the moment the game started.
+	EventBus.game_started.connect(_clear_hazards)
 
 func _ready() -> void:
 	super._ready()
@@ -46,11 +55,6 @@ func _ready() -> void:
 	vision_angle = 360.0
 	add_to_group("boss")
 	_telegraph.set("cue_range", 24.0)
-	EventBus.player_died.connect(_clear_hazards)
-	EventBus.game_state_changed.connect(_on_game_state)
-	# A fresh run clears the leftovers of the last one but the fight is on again:
-	# ending the encounter here retired every boss the moment the game started.
-	EventBus.game_started.connect(_clear_hazards)
 
 func _on_game_state(state: int) -> void:
 	# A revive keeps this boss and phase, never a queued hit from before death.
@@ -354,30 +358,43 @@ func _spawn_falling_beam() -> void:
 		return
 	if not is_instance_valid(player_ref) or not player_ref.is_inside_tree() or player_ref.is_queued_for_deletion():
 		return
+	# Streets, kerbs and walkable slabs do not all lie on world y=0.
+	var center := player_ref.global_position
+	var floor_y := center.y - 0.8
+	_sync_contact_exclusions()
+	var support := PhysicsRayQueryParameters3D.create(center + Vector3.UP * 0.15, center + Vector3.DOWN * 4.0, 1, _contact_excluded)
+	var ground := get_world_3d().direct_space_state.intersect_ray(support)
+	if not ground.is_empty():
+		floor_y = float((ground.position as Vector3).y)
 	_telegraph.cue(0.8)
 	var beam := FallingBeam.new(BEAM_DAMAGE)
 	beam.add_to_group("boss_hazard")
 	_hazards.append(beam)
 	beam.tree_exiting.connect(_forget_hazard.bind(beam), CONNECT_ONE_SHOT)
 	beam.source = self
+	beam.floor_y = floor_y
 	scene.add_child(beam)
-	# Spawn above the warning ring, not at chest height for one frame.
-	var center := player_ref.global_position
-	beam.global_position = Vector3(center.x, beam._fall_y, center.z)
+	beam.global_position = Vector3(center.x, floor_y + beam._fall_y, center.z)
 	var ring := MeshInstance3D.new()
+	ring.name = "BeamLandingRing"
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var disc := CylinderMesh.new()
 	disc.top_radius = 1.0
 	disc.bottom_radius = 1.0
 	disc.height = 0.02
-	var glow := StandardMaterial3D.new()
-	glow.albedo_color = Color("#b4452f")
-	glow.emission_enabled = true
-	glow.emission = glow.albedo_color
-	glow.emission_energy_multiplier = 0.55 if SettingsManager.get_setting("reduce_flash", false) else 1.5
+	disc.radial_segments = 32
+	disc.rings = 0
+	disc.cap_bottom = false
+	if _ring_shader == null:
+		_ring_shader = Shader.new()
+		_ring_shader.code = "shader_type spatial; render_mode unshaded; uniform vec4 ink : source_color; varying vec2 mark; void vertex(){mark=VERTEX.xz;} void fragment(){if(dot(mark,mark)<0.63){discard;} ALBEDO=ink.rgb;}"
+	var glow := ShaderMaterial.new()
+	glow.shader = _ring_shader
+	glow.set_shader_parameter("ink", Color("#a85d44") if SettingsManager.get_setting("reduce_flash", false) else Color("#d88c58"))
 	disc.material = glow
 	ring.mesh = disc
 	scene.add_child(ring)
-	ring.global_position = Vector3(beam.global_position.x, 0.05, beam.global_position.z)
+	ring.global_position = Vector3(center.x, floor_y + 0.025, center.z)
 	beam.tree_exited.connect(ring.queue_free)
 
 func _perform_melee() -> void:
@@ -387,6 +404,7 @@ func _perform_melee() -> void:
 		return
 	if global_position.distance_to(player_ref.global_position) > attack_range + 0.5:
 		return
+	_mark_contact(player_ref)
 	player_ref.take_damage(attack_damage, global_position)
 	EventBus.enemy_attack.emit(attack_damage)
 
@@ -513,6 +531,7 @@ func _clear_hazards() -> void:
 	_minions.clear()
 
 func _exit_tree() -> void:
+	super._exit_tree()
 	if EventBus.game_state_changed.is_connected(_on_game_state):
 		EventBus.game_state_changed.disconnect(_on_game_state)
 	if EventBus.game_started.is_connected(_clear_hazards):
@@ -611,10 +630,11 @@ class EnergyBall:
 		if not body.is_in_group("player"):
 			queue_free()
 			return
-		if not is_queued_for_deletion() and is_instance_valid(source) and source._can_deal_damage() and not source._player_hiding and body.has_method("take_damage"):
+		if not is_queued_for_deletion() and is_instance_valid(source) and source._can_deal_damage() and not source._player_hiding and body.has_method("take_damage") and BaseMonster._contact_open(body):
+			BaseMonster._mark_contact(body)
 			body.take_damage(_damage)
 			EventBus.enemy_attack.emit(_damage)
-			queue_free()
+		queue_free()
 
 class FallingBeam:
 	extends Area3D
@@ -622,6 +642,7 @@ class FallingBeam:
 	var source: BaseMonster
 
 	var _warning_ms := Time.get_ticks_msec()
+	var floor_y := 0.0
 	var _fall_y: float = 12.0
 	var _hit: bool = false
 	var _damage: float = 25.0
@@ -654,8 +675,8 @@ class FallingBeam:
 				queue_free()
 			return
 		_fall_y -= BossMonster.BEAM_FALL_SPEED * delta
-		global_position.y = maxf(0.8, _fall_y)
-		if _fall_y > 0.8 or not _Rig.warned(_warning_ms):
+		global_position.y = floor_y + maxf(0.8, _fall_y)
+		if _fall_y > 0.8 or Time.get_ticks_msec() - _warning_ms < 800:
 			return
 		_hit = true
 		if is_queued_for_deletion() or not is_instance_valid(source) or not source._can_deal_damage() or source._player_hiding:
@@ -673,6 +694,7 @@ class FallingBeam:
 				continue
 			var ray := PhysicsRayQueryParameters3D.create(global_position, body.global_position, 1, [body.get_rid()])
 			ray.hit_from_inside = true
-			if space.intersect_ray(ray).is_empty():
+			if space.intersect_ray(ray).is_empty() and BaseMonster._contact_open(body):
+				BaseMonster._mark_contact(body)
 				body.take_damage(_damage)
 				EventBus.enemy_attack.emit(_damage)
