@@ -58,12 +58,19 @@ func collect_ready() -> void:
 		_compiling.erase(path)
 		_pending.remove_at(i)
 
-## Scene teardown may precede the next poll; drain even requests still in flight before releasing the cache.
-func clear() -> void:
-	# Drop completed neighbours before the blocking drain. No result belongs
-	# to the departed window, and each outstanding request gets just one get.
+## Drop packed scenes immediately. During a route change the next frame can
+## collect late results without ever installing them in the departed cache.
+func retire() -> void:
 	_wanted.clear()
 	_cache.clear()
+	collect_ready()
+
+func has_pending() -> bool:
+	return not _pending.is_empty()
+
+## At engine shutdown there may be no further process_frame to poll.
+func clear() -> void:
+	retire()
 	while not _pending.is_empty():
 		var path: String = _pending.pop_back()
 		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
