@@ -169,10 +169,10 @@ func _step_pitch(surface: String, state: int) -> Array:
 	return [center - 0.05, high]
 
 func _play(stream: AudioStream, volume_db: float, pitch_range: Array) -> void:
-	if stream == null:
+	if stream == null or not AudioManager.admit_clip(stream, _audio_player):
 		return
 	_audio_player.stream = stream
-	_audio_player.volume_db = volume_db + _rng.randf_range(-1.0, 1.0)
+	_audio_player.volume_db = volume_db + _rng.randf_range(-1.5, 0.5)
 	var lo: float = float(pitch_range[0])
 	var hi: float = float(pitch_range[1])
 	var next_pitch := _rng.randf_range(lo, hi)

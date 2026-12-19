@@ -11,7 +11,8 @@ const ATTEN_FILTER_DB: float = -14.0
 ## Positional one-shots share POOL_3D players instead of building one per sound.
 const POOL_3D: int = 12
 const WORLD_SFX_BUSES: Array[StringName] = [&"SFX", &"Footsteps", &"Combat", &"Environment"]
-const WORLD_SFX_INTERVAL_MS: int = 60
+const CLIP_INTERVAL_MS := 60
+const UI_CLIP_INTERVAL_MS := 45
 ## Reverb by place (A2): the buses that sound in the world share a room that grows with the walls round the head. The tier gate keeps
 ## Low dry; the four sides and the sky are sensed from the head height every REVERB_SENSE_SEC; REVERB_MASK is the world layer.
 const REVERB_BUSES: Array[StringName] = [&"Footsteps", &"Combat", &"Environment"]
@@ -64,7 +65,7 @@ var _pool_3d: Array[AudioStreamPlayer3D] = []
 var _emitters: Array[Node] = []
 var _voice_limit: int = 24 if OS.has_feature("mobile") else 48
 var _spatial_limit: int = spatial_voice_limit(OS.has_feature("mobile"))
-var _recent_world_sfx: Dictionary[String, int] = {}
+var _recent_clips: Dictionary[String, Dictionary] = {}
 var _reverbs: Array[AudioEffectReverb] = []
 var _reverb_tween: Tween
 var _enclosure: float = 0.0
@@ -202,6 +203,7 @@ func _ready() -> void:
 	_rain.volume_db = -80.0
 	# Wind and rain wait for the first input like the music: boot stays silent (X17).
 	MusicManager.audio_unlocked.connect(func() -> void:
+		_install_sfx_shelves()
 		_unlocked = true
 		_wind.play()
 		_morph_weather())
@@ -251,6 +253,18 @@ func _ready() -> void:
 	EventBus.ui_screen_opened.connect(func(_id: StringName) -> void:
 		if not _has_ui_sting("menu_click"):
 			_one_shot(_gen_click(), -16.0, &"UI"))
+
+# SFX is a dry summing bus. Shape its four inputs once on first use, after
+# bus setup, keeping reverb at slot zero and the limiter and music untouched.
+func _install_sfx_shelves() -> void:
+	for bus: StringName in [&"UI", &"Footsteps", &"Combat", &"Environment"]:
+		var index := AudioServer.get_bus_index(bus)
+		if index < 0:
+			continue
+		var shelf := AudioEffectHighShelfFilter.new()
+		shelf.cutoff_hz = 3800.0
+		shelf.gain = db_to_linear(-3.0 if bus == &"UI" else -2.0)
+		AudioServer.add_bus_effect(index, shelf)
 
 func _notification(what: int) -> void:
 	match what:
@@ -310,7 +324,7 @@ func _drain_world() -> void:
 		if is_instance_valid(voice):
 			_release_voice(voice)
 	_envelopes.clear()
-	_recent_world_sfx.clear()
+	_recent_clips.clear()
 	_impact_ready_ms.clear()
 	_low_hp = false
 	_heartbeat.stop()
@@ -429,12 +443,15 @@ func play_physics_impact(world_pos: Vector3, material_kind: StringName, intensit
 	var strength := minf(intensity, 1.0)
 	var takes: Array = IMPACT_SOUNDS[material_kind]
 	var hard := strength >= 0.55 and takes.size() > 1
-	voice.stream = takes[1] if hard else takes[0]
+	var clip: AudioStream = takes[1] if hard else takes[0]
 	voice.bus = &"Environment"
+	if not admit_clip(clip, voice):
+		return
+	voice.stream = clip
 	voice.global_position = world_pos
-	voice.volume_db = lerpf(-28.0, -11.0, sqrt(strength)) + _foley_rng.randf_range(-0.6, 0.6)
+	voice.volume_db = lerpf(-28.0, -11.0, sqrt(strength)) + _foley_rng.randf_range(-1.5, 0.5)
 	voice.max_db = voice.volume_db
-	voice.pitch_scale = lerpf(0.91, 1.06, strength) + _foley_rng.randf_range(-0.025, 0.025)
+	voice.pitch_scale = lerpf(0.99, 1.01, strength) + _foley_rng.randf_range(-0.05, 0.05)
 	_impacts.append(voice)
 	_impact_ready_ms[material_kind] = now + IMPACT_INTERVAL_MS
 	if not hard and IMPACT_SLICES.has(material_kind):
@@ -478,19 +495,17 @@ func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.
 	if stream == null or not is_inside_tree() or not has_voice_room(0 if bus == &"Combat" else 2):
 		return null
 	bus = _resolve_sfx_bus(bus)
-	if _unlocked and _world_sfx_is_recent(stream, bus):
-		return null
 	var player := _take_player_3d()
 	if player == null:
 		return null
 	# Routing is available before unlock. Never queue a pre-input sound.
-	player.bus = bus
+	player.bus = &"Environment" if bus == &"SFX" else bus
 	if not _unlocked:
 		return player
+	if not admit_clip(stream, player):
+		return null
 	player.stream = stream
-	var foley := bus == &"Environment" or bus == &"Footsteps"
-	player.volume_db = volume_db + (_foley_rng.randf_range(-1.5, 1.5) if foley else 0.0)
-	player.pitch_scale = _foley_rng.randf_range(0.95, 1.05) if foley else 1.0
+	_mix_one_shot(player, bus, volume_db)
 	player.global_position = position
 	if span == Vector2.ZERO:
 		player.play()
@@ -649,15 +664,12 @@ func _one_shot(stream: AudioStream, vol: float, bus: StringName) -> void:
 	bus = _resolve_sfx_bus(bus)
 	for p in _pool:
 		if not p.playing:
-			if _unlocked and _world_sfx_is_recent(stream, bus):
-				return
-			p.bus = bus
-			if not _unlocked:
+			# Non-spatial SFX share the dry, filtered UI send.
+			p.bus = &"UI" if bus == &"SFX" else bus
+			if not _unlocked or not admit_clip(stream, p):
 				return
 			p.stream = stream
-			var foley := bus == &"Environment" or bus == &"Footsteps"
-			p.volume_db = vol + (_foley_rng.randf_range(-1.5, 1.5) if foley else 0.0)
-			p.pitch_scale = _foley_rng.randf_range(0.95, 1.05) if foley else 1.0
+			_mix_one_shot(p, bus, vol)
 			p.play()
 			return
 
@@ -666,18 +678,29 @@ func _resolve_sfx_bus(bus: StringName) -> StringName:
 		return bus
 	return &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
 
-func _world_sfx_is_recent(stream: AudioStream, bus: StringName) -> bool:
-	if bus not in WORLD_SFX_BUSES:
-		return false
+func _mix_one_shot(voice: Node, bus: StringName, gain_db: float) -> void:
+	# Older callers still request a +9 dB boost for UI stingers.
+	voice.volume_db = minf(gain_db, 0.0) if bus == &"UI" else gain_db
+	voice.pitch_scale = 1.0
+	if bus in WORLD_SFX_BUSES or voice.stream.resource_path.begins_with(SFX_DIR + "interact/"):
+		voice.volume_db += _foley_rng.randf_range(-1.5, 0.5)
+		voice.pitch_scale = _foley_rng.randf_range(0.95, 1.05)
+
+# A pickup or hit may arrive through both a spatial voice and a UI signal.
+# Cancelled, freed voices have no tail. Pooled voices retain the full window.
+func admit_clip(stream: AudioStream, voice: Node) -> bool:
+	var key: String = stream.get_meta(&"clip_path", stream.resource_path)
+	if key.is_empty():
+		key = str(stream.get_instance_id())
 	var now := Time.get_ticks_msec()
-	var key := "%s:%d" % [bus, stream.get_instance_id()]
-	if _recent_world_sfx.get(key, 0) > now:
-		return true
-	for recent: String in _recent_world_sfx.keys():
-		if _recent_world_sfx[recent] <= now:
-			_recent_world_sfx.erase(recent)
-	_recent_world_sfx[key] = now + WORLD_SFX_INTERVAL_MS
-	return false
+	for recent: String in _recent_clips.keys():
+		if _recent_clips[recent].until_ms <= now:
+			_recent_clips.erase(recent)
+	if _recent_clips.has(key) and is_instance_valid(_recent_clips[key].voice):
+		return false
+	var interval := UI_CLIP_INTERVAL_MS if voice.bus == &"UI" else CLIP_INTERVAL_MS
+	_recent_clips[key] = {"until_ms": now + interval, "voice": voice}
+	return true
 
 func _buf(seconds: float) -> PackedByteArray:
 	var b := PackedByteArray()

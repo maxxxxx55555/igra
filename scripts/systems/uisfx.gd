@@ -16,22 +16,6 @@ var _last_gesture_ms: Dictionary[StringName, int] = {}
 ## короткий стингер не ныряет под музыку и не тянет за собой хвост.
 const _UI_DIR: String = "res://assets/audio/ui/"
 
-## Стингеры лежат на диске тише музыкальной подложки, а не громче: RMS
-## стингеров -22..-25 dB против -14..-15 dB у бедов, то есть на слух они
-## тонули под музыкой при unity gain. Поднимаем на шине UI.
-##
-## Заявленную в CERT_UIAUDIO цель «на 6-10 dB выше RMS бедов» этим путём не
-## взять: для неё нужно +15 dB, а пики файлов лежат на -11 dBFS, так что
-## сумма ушла бы в клиппинг. Берём столько, сколько есть до 0 dBFS с запасом:
-## стингер выходит примерно вровень с бедом и слышен за счёт транзиента и
-## другого спектра. Честно выше бедов можно сделать только перемастерингом
-## исходников или дакингом музыки — см. docs/KNOWN_ISSUES.md.
-const _UI_GAIN_DB: Dictionary = {
-	# пик -6.1 dBFS — этому нужен меньший подъём, иначе клиппинг
-	"menu_click": 4.0,
-}
-const _UI_GAIN_DEFAULT_DB: float = 9.0
-
 ## Sodium craft pack: deterministic mechanical UI clicks and district restoration.
 const _CRAFT_DIR: String = "res://assets/audio/craft/"
 
@@ -96,7 +80,8 @@ func _play_ui_sting(sound: String) -> void:
 	var path := _UI_DIR + "ui_" + sound + ".ogg"
 	if not ResourceLoader.exists(path):
 		return
-	_play_stream(load(path) as AudioStream, &"UI", float(_UI_GAIN_DB.get(sound, _UI_GAIN_DEFAULT_DB)))
+	# Current stingers peak near -3 dBTP. Leave headroom for simultaneous cues.
+	_play_stream(load(path) as AudioStream, &"UI")
 
 ## Every button answers a press with a click and pulse; hover feedback is visual, and a tab change clicks.
 ## A node is looked at one frame after it enters the tree, when its own screen has wired what it wants: a button that already has the click is left
@@ -234,7 +219,7 @@ func _play(file: String, fallback_freq: float, fallback_dur: float) -> void:
 		_beep(fallback_freq, fallback_dur)
 
 func _beep(freq: float, dur: float) -> void:
-	if not _can_play():
+	if not _admit_gesture(StringName("beep_%s" % freq)):
 		return
 	var sr := 22050
 	var n := int(sr * dur)
@@ -252,10 +237,13 @@ func _beep(freq: float, dur: float) -> void:
 	_play_stream(stream, &"UI")
 
 func _play_stream(stream: AudioStream, bus: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> void:
-	if stream == null or not is_inside_tree():
+	if stream == null or not is_inside_tree() or not _can_play():
 		return
 	var p := AudioStreamPlayer.new()
 	p.bus = bus
+	if not AudioManager.admit_clip(stream, p):
+		p.free()
+		return
 	p.volume_db = volume_db
 	p.pitch_scale = pitch
 	p.stream = stream

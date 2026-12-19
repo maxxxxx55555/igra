@@ -211,12 +211,14 @@ func play_dark_dread_cue(world_pos: Vector3) -> void:
 	var pick := _rng.randi_range(0, DREAD_CUES.size() - 1)
 	if pick == _last_dread:
 		pick = (pick + 1) % DREAD_CUES.size()
+	if not AudioManager.admit_clip(DREAD_CUES[pick], _dread_voice):
+		return
 	_last_dread = pick
 	_dread_voice.stream = DREAD_CUES[_last_dread]
 	_dread_voice.global_position = world_pos
-	_dread_voice.volume_db = _rng.randf_range(-18.0, -14.0)
+	_dread_voice.volume_db = -16.0 + _rng.randf_range(-1.5, 0.5)
 	_dread_voice.max_db = _dread_voice.volume_db
-	_dread_voice.pitch_scale = _rng.randf_range(0.93, 1.02)
+	_dread_voice.pitch_scale = _rng.randf_range(0.95, 1.05)
 	var span: Vector2 = DREAD_SLICES[pick]
 	if span == Vector2.ZERO:
 		_dread_voice.play()
@@ -270,10 +272,14 @@ func _play_at(cue: StringName, at: Vector3, gain_db: float, pitch: float, priori
 			slot = i
 	if slot >= 0:
 		var emitter: AudioStreamPlayer3D = _effects[slot]
+		var clip: AudioStream = stream_override if stream_override != null else _sounds[cue]
+		if not AudioManager.admit_clip(clip, emitter):
+			return
 		emitter.stop()
-		emitter.stream = stream_override if stream_override != null else _sounds[cue]
+		emitter.bus = &"Footsteps" if priority == 1 else (&"Environment" if priority == 2 else &"Combat")
+		emitter.stream = clip
 		emitter.global_position = at
-		emitter.volume_db = gain_db + (_rng.randf_range(-1.5, 1.5) if priority < 3 else 0.0)
+		emitter.volume_db = gain_db + (_rng.randf_range(-1.5, 0.5) if priority < 3 else 0.0)
 		emitter.pitch_scale = pitch
 		_priorities[slot] = priority
 		_serial += 1
@@ -289,6 +295,7 @@ func _load_sound(cue: StringName) -> AudioStream:
 		if imported != null:
 			var copy: AudioStreamOggVorbis = imported.duplicate() as AudioStreamOggVorbis
 			copy.loop = false
+			copy.set_meta(&"clip_path", path)
 			return copy
 	var length_s: float = 0.30
 	if cue == &"surge":

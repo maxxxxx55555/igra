@@ -20,13 +20,13 @@ ceiling_db = -1.5
 [sub_resource type="AudioEffectReverb" id="AudioEffectReverb_footsteps"]
 predelay_msec = 30.0
 room_size = 0.35
-damping = 0.6
+damping = 0.72
 wet = 0.04
 
 [sub_resource type="AudioEffectReverb" id="AudioEffectReverb_combat"]
 predelay_msec = 30.0
 room_size = 0.35
-damping = 0.6
+damping = 0.72
 wet = 0.04
 
 [sub_resource type="AudioEffectReverb" id="AudioEffectReverb_environment"]
@@ -73,13 +73,13 @@ bus/5/name = &"UI"
 bus/5/solo = false
 bus/5/mute = false
 bus/5/bypass_fx = false
-bus/5/volume_db = 0.0
+bus/5/volume_db = -1.5
 bus/5/send = &"SFX"
 bus/6/name = &"Footsteps"
 bus/6/solo = false
 bus/6/mute = false
 bus/6/bypass_fx = false
-bus/6/volume_db = 1.0
+bus/6/volume_db = 0.0
 bus/6/send = &"SFX"
 bus/6/effect/0/effect = SubResource("AudioEffectReverb_footsteps")
 bus/6/effect/0/enabled = true
