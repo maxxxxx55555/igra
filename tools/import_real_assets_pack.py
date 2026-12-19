@@ -66,6 +66,15 @@ BASELINE = {
     "suburbs_dark": "acca8a7f3fd3ab5ba1d6dcb059465d82d59ecd9432edbdf1c17ba87744e6e62a",
     "warehouses_dark": "ce0833103337ad3de747ab14decc25408dfb8b761996ef63cfa4fead65dfefdd",
 }
+# Additional release recordings outside the original 38-track synth audit.
+SUPPLEMENTAL = {
+    "ending_dark_full": "004b28d5f6b4b9bcdc973b0939e85de3fd16e73b3e38754cb0f2e5c79182d107",
+    "ending_light_full": "b16bdc426c580e96b52e6b88dfd6b302f04fbfa5d8fbeb34748bc909ace1bad2",
+    "rain_loop": "b0ec4d4d380d223020657a4e3a5c099a97c2afd83e665ce6c5d23339feea5c4f",
+    "wind_loop": "9b34799f97958e55e094c94724dcec8a1313bae5c9526166bb2a29cbd7a8d369",
+}
+AUDIO_DIRS = ("music", "ambience/districts", "ambience/weather", "ending_music")
+LICENSES = AUDIO / "LICENSES_REAL_AUDIO.md"
 CREDITS = Path("assets/real_asset_credits.json")
 
 
@@ -87,7 +96,7 @@ def read_json(path):
     return data
 
 
-def validate_credit(row, music):
+def validate_credit(row, music, field=False):
     if not isinstance(row, dict) or not all(
         isinstance(row.get(k), str) and row[k].strip() for k in ("author", "source", "license")
     ):
@@ -95,7 +104,10 @@ def validate_credit(row, music):
     allowed = {"CC0-1.0", "CC0"}
     if music:
         allowed.add("CC-BY-4.0")
-        if row.get("human_composed") is not True:
+        if field:
+            if row.get("field_recording") is not True:
+                raise ValueError("Missing explicit field_recording attestation")
+        elif row.get("human_composed") is not True:
             raise ValueError("Missing explicit human_composed attestation")
     if row["license"] not in allowed or row.get("ai_generated", False) is not False:
         raise ValueError("Unsupported license or AI-generated input")
@@ -173,7 +185,7 @@ def ffmpeg(src, *args):
 
 
 def measure(src):
-    log = ffmpeg(src, "-af", "loudnorm=I=-18:TP=-2:LRA=11:print_format=json", "-f", "null", "-")
+    log = ffmpeg(src, "-af", "loudnorm=I=-18.5:TP=-3:LRA=11:print_format=json", "-f", "null", "-")
     stats, _ = json.JSONDecoder().raw_decode(log[log.rindex("{"):])
     values = [float(stats[k]) for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")]
     if not all(map(math.isfinite, values)):
@@ -181,35 +193,74 @@ def measure(src):
     return values
 
 
-def verify_audio(src, scratch):
+def verify_audio(src, scratch, stats=None):
     with src.open("rb") as stream:
         header = stream.read(64)
     if (not header.startswith(b"OggS") or header[28:35] != b"\x01vorbis"
             or header[39] not in (1, 2) or int.from_bytes(header[40:44], "little") != 48000):
         raise ValueError(f"Expected mono/stereo 48 kHz Vorbis: {src}")
-    loudness, peak, *_ = measure(src)
+    loudness, peak, *_ = stats or measure(src)
     raw = scratch / "decoded.pcm"
     ffmpeg(src, "-f", "f32le", "-y", str(raw))
-    frame = struct.Struct("<" + "f" * header[39])
-    with raw.open("rb") as stream:
-        start = frame.unpack(stream.read(frame.size))
-        stream.seek(-frame.size, os.SEEK_END)
-        end = frame.unpack(stream.read(frame.size))
-    seam = max(abs(a - b) for a, b in zip(start, end))
+    import numpy as np
+    from qa_sim import hum_scan
+
+    samples = np.fromfile(raw, dtype="<f4").reshape(-1, header[39])
+    seam = float(np.max(np.abs(samples[0] - samples[-1])))
+    mono = samples.mean(axis=1)
+    if len(mono) < hum_scan.FFT:
+        mono = np.resize(mono, hum_scan.FFT)
+    if hum_scan.is_hum(*hum_scan.probe(mono, 48000)):
+        raise ValueError(f"Steady hum in {src}")
     print(f"{src.name} {loudness} LUFS {peak} dBTP seam={seam:.6f}")
-    if abs(loudness + 18) > 0.2 or peak > -1.5 or not seam <= 0.037:
+    if abs(loudness + 18.5) > 0.2 or peak > -1.8 or not seam <= 0.025:
         raise ValueError(f"Encoded audio outside delivery limits: {src}")
 
 
 def normalize(src, dst, scratch):
-    level, peak, spread, threshold, offset = measure(src)
+    import numpy as np
+    import wave
+
+    raw = scratch / "source.pcm"
+    ffmpeg(src, "-af", "highpass=f=35", "-ac", "2", "-ar", "48000", "-f", "f32le", "-y", str(raw))
+    pcm = np.fromfile(raw, dtype="<f4").reshape(-1, 2)
+    if len(pcm) < 24000:
+        raise ValueError(f"Need at least half a second: {src}")
+    # Overlap the tail with the head, then put the wrap inside that blend.
+    n = min(48000, len(pcm) // 8)
+    angle = np.linspace(0, np.pi / 2, n, dtype=np.float32)[:, None]
+    blend = pcm[-n:] * np.cos(angle) + pcm[:n] * np.sin(angle)
+    loop = np.concatenate((blend[n//2:], pcm[n:-n], blend[:n//2]))
+    # Short guards suppress Vorbis edge transients on the decoded wrap.
+    ramp = np.linspace(0, 1, 144)[:, None]
+    loop[:144] *= ramp
+    loop[-144:] *= ramp[::-1]
+    loop *= 30000 / max(1.0, float(np.abs(loop).max()))
+    master = scratch / "loop.wav"
+    with wave.open(str(master), "wb") as wav:
+        wav.setparams((2, 2, 48000, 0, "NONE", ""))
+        wav.writeframes(loop.round().astype("<i2").tobytes())
+    level, peak, spread, threshold, offset = measure(master)
     filters = (
-        f"loudnorm=I=-18:TP=-2:LRA=11:measured_I={level}:measured_TP={peak}:"
+        f"loudnorm=I=-18.5:TP=-3:LRA=11:measured_I={level}:measured_TP={peak}:"
         f"measured_LRA={spread}:measured_thresh={threshold}:offset={offset}:linear=true,"
-        "aresample=48000,afade=t=in:d=0.003,areverse,afade=t=in:d=0.003,areverse"
+        "aresample=48000"
     )
-    ffmpeg(src, "-af", filters, "-ar", "48000", "-c:a", "libvorbis", "-q:a", "4", str(dst))
-    verify_audio(dst, scratch)
+    # Lossy coding can shift integrated loudness. Correct against decoded
+    # measurements, always re-encoding from the lossless loop.
+    gain = 0.0
+    ceiling = -2.8
+    for _ in range(3):
+        limit = 10 ** (ceiling / 20)
+        chain = f"{filters},volume={gain}dB,alimiter=limit={limit}:level=false:latency=true"
+        ffmpeg(master, "-af", chain, "-ar", "48000", "-c:a", "libvorbis", "-q:a", "4",
+               "-fflags", "+bitexact", "-map_metadata", "-1", "-y", str(dst))
+        stats = measure(dst)
+        if abs(stats[0] + 18.5) <= 0.2 and stats[1] <= -1.8:
+            break
+        gain += -18.5 - stats[0]
+        ceiling -= max(0, stats[1] + 1.8)
+    verify_audio(dst, scratch, stats)
 
 
 def tokens(name):
@@ -234,24 +285,26 @@ def match_model(stem):
 
 def inventory(credits, audit, verify):
     targets = {}
-    for folder in ("music", "ambience/districts"):
+    for folder in AUDIO_DIRS:
         for path in sorted((ROOT / AUDIO / folder).glob("*.ogg")):
             rel = path.relative_to(ROOT)
             checksum = digest(path)
             row = credits.get(rel.as_posix())
             kind = "UNKNOWN"
             if row is not None:
-                validate_credit(row, True)
+                validate_credit(row, True, folder.startswith("ambience/") and "field_recording" in row)
                 if checksum != row["sha256"]:
                     raise ValueError(f"Changed master: {rel}")
                 kind = "HUMAN"
             elif BASELINE.get(path.stem) == checksum:
                 kind = "HUMAN" if path.stem.startswith("scott_buckley_") else "SYNTH"
+            elif SUPPLEMENTAL.get(path.stem) == checksum:
+                kind = "SUPPLEMENTAL"
             if verify and kind == "UNKNOWN":
                 raise ValueError(f"Missing or unverified audio credit: {rel}")
             if audit:
                 print(kind, rel.as_posix())
-            if kind == "SYNTH":
+            if kind in ("SYNTH", "SUPPLEMENTAL"):
                 targets[path.stem] = rel
     return targets
 
@@ -262,10 +315,10 @@ def verify_installed(credits, scratch):
         if path.is_symlink() or path.resolve() != path or not path.is_file():
             raise ValueError(f"Invalid installed path: {rel}")
         model = path.parent == ROOT / MODELS and path.suffix == ".glb" and path.stem in KEYS
-        if not model and (path.parent not in (ROOT / AUDIO / "music", ROOT / AUDIO / "ambience/districts")
+        if not model and (path.parent not in {ROOT / AUDIO / d for d in AUDIO_DIRS}
                           or path.suffix != ".ogg"):
             raise ValueError(f"Unexpected destination: {rel}")
-        validate_credit(row, not model)
+        validate_credit(row, not model, "ambience" in path.parts and "field_recording" in row)
         if digest(path) != row["sha256"]:
             raise ValueError(f"Checksum mismatch: {rel}")
         if model:
@@ -277,11 +330,11 @@ def verify_installed(credits, scratch):
             raise ValueError(f"Missing license record: {path}")
 
 
-def stage(folder, music, mapping, targets, credits, pending, scratch):
+def stage(folder, music, mapping, targets, credits, pending, scratch, field=False):
     if not folder.is_dir():
         raise ValueError(f"Missing pack directory: {folder}")
     licenses = read_json(folder / "licenses.json")
-    extensions = {".ogg", ".mp3", ".wav"} if music else {".glb"}
+    extensions = {".ogg", ".mp3", ".wav", ".flac"} if music else {".glb"}
     before = len(pending)
     for src in sorted(folder.rglob("*")):
         if not src.is_file() or src.suffix.lower() not in extensions:
@@ -292,7 +345,7 @@ def stage(folder, music, mapping, targets, credits, pending, scratch):
         if name in mapping:
             key = mapping.pop(name)
         elif music:
-            key = src.stem
+            key = src.stem.lower()
         else:
             key = match_model(src.stem)
             if not key:
@@ -302,6 +355,8 @@ def stage(folder, music, mapping, targets, credits, pending, scratch):
             if key not in targets:
                 raise ValueError(f"Expected an existing synth track stem for {name}: {key}")
             rel = targets[key]
+            if field and "ambience" not in rel.parts:
+                raise ValueError(f"Expected district or weather recording: {name}")
         else:
             if key not in KEYS:
                 raise ValueError(f"Unknown model key: {key}")
@@ -309,12 +364,12 @@ def stage(folder, music, mapping, targets, credits, pending, scratch):
         if rel in pending:
             raise ValueError(f"Multiple sources for {rel}")
         row = licenses.get(name, licenses.get("*"))
-        validate_credit(row, music)
+        validate_credit(row, music, field)
         dest = scratch / rel.name
         print(f"{src} -> {rel.as_posix()}")
         if music:
             checksum = digest(src)
-            if any(checksum == BASELINE.get(stem) for stem in targets):
+            if checksum in (BASELINE | SUPPLEMENTAL).values():
                 raise ValueError(f"Refusing known synth master: {src}")
             normalize(src, dest, scratch)
         else:
@@ -327,6 +382,125 @@ def stage(folder, music, mapping, targets, credits, pending, scratch):
         credits[rel.as_posix()] = dict(row, source_sha256=checksum, sha256=digest(dest))
     if len(pending) == before:
         raise ValueError(f"No matched inputs in {folder}")
+
+
+TEXTURES = Path("assets/textures")
+# Pack stem -> shipped PBR stem, mean roughness.
+SURFACES = {
+    "asphalt_wet": ("wet_asphalt", 0.33),
+    "facade_concrete": ("panel_facade", 0.79),
+    "brick_wall": ("painted_brick", 0.76),
+    "rusted_metal": ("rusted_metal", 0.63),
+    "park_ground": ("dead_grass", 0.91),
+    "monster_hide": ("organic_wet", 0.42),
+    "wood_planks": ("plywood", 0.69),
+    "ceramic_tile": ("ceramic_tile", 0.36),
+    "sidewalk_slabs": ("cracked_concrete", 0.84),
+}
+SCREENS = ("loading_bg", "death_bg", "ending_light_bg", "ending_dark_bg",
+           "ending_survivor_bg", "workbench_bg")
+ICON = Path("assets/store/play_icon_512.png")
+SKY = TEXTURES / "sky/night_sky_panorama_4096x2048.webp"
+
+
+def tile_edges(rgb, axes):
+    import numpy as np
+
+    # Feather opposite borders together with zero slope at both ends.
+    for axis in axes:
+        rows = rgb.swapaxes(axis, 0)
+        n = len(rows) // 12
+        weight = (0.25 * (1 + np.cos(np.linspace(0, np.pi, n))))[:, None, None]
+        left, right = rows[:n], rows[:-n-1:-1]
+        change = (right - left) * weight
+        left += change
+        right -= change
+
+
+def surface_maps(rgb, roughness):
+    import numpy as np
+    from PIL import Image
+
+    tile_edges(rgb, (0, 1))
+    height = rgb @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32) / 255
+
+    def sobel(axis):
+        smooth = 2 * height + np.roll(height, 1, 1-axis) + np.roll(height, -1, 1-axis)
+        return (np.roll(smooth, -1, axis) - np.roll(smooth, 1, axis)) / 8
+
+    # Image rows point down, OpenGL tangent +Y points up.
+    normal = np.stack((-3 * sobel(1), 3 * sobel(0), np.ones_like(height)), axis=-1)
+    normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
+    rough = np.clip(roughness + 0.38 * (height.mean() - height), 0.12, 0.98)
+    return {
+        "albedo": Image.fromarray(rgb.round().astype("uint8")),
+        "normal": Image.fromarray(((normal + 1) * 127.5).round().astype("uint8")),
+        "roughness": Image.fromarray((rough * 255).round().astype("uint8")),
+    }
+
+
+def stage_images(folder, screens, pending, scratch):
+    import numpy as np
+    from PIL import Image, ImageOps
+
+    def save(image, rel):
+        if rel in pending:
+            raise ValueError(f"Duplicate destination: {rel}")
+        dst = scratch / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        image.save(dst, quality=92, method=5)
+        pending[rel] = dst
+        print(f"{src} -> {rel.as_posix()}")
+
+    allowed = (*SCREENS, "app_icon_1024") if screens else (*SURFACES, "night_sky")
+    before = len(pending)
+    for src in sorted(folder.rglob("*")):
+        key = src.stem.lower()
+        if key not in allowed or src.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
+            continue
+        if not src.is_file() or not src.resolve().is_relative_to(folder.resolve()):
+            raise ValueError(f"Invalid image source: {src}")
+        size = (1280, 720) if screens else (1024, 1024)
+        if key == "app_icon_1024":
+            size = (512, 512)
+        elif key == "night_sky":
+            size = (2048, 1024)
+        with Image.open(src) as original:
+            image = ImageOps.fit(ImageOps.exif_transpose(original).convert("RGB"), size, Image.Resampling.LANCZOS)
+        if screens:
+            if key == "app_icon_1024":
+                for rel in (Path("icon.png"), ICON, ICON.with_suffix(".webp")):
+                    save(image, rel)
+            else:
+                save(image, TEXTURES / "screens" / (key + ".webp"))
+            continue
+        rgb = np.array(image, dtype=np.float32)
+        if key == "night_sky":
+            tile_edges(rgb, (1,))
+            mean = float(rgb.mean(axis=(0, 1)) @ [0.2126, 0.7152, 0.0722])
+            rgb *= 16 / max(mean, 16)
+            save(Image.fromarray(rgb.astype("uint8")), SKY)
+            with Image.open(pending[SKY]) as encoded:
+                if np.asarray(encoded.convert("L")).mean() > 18:
+                    raise ValueError("Encoded night sky too bright")
+            continue
+        stem, roughness = SURFACES[key]
+        for channel, layer in surface_maps(rgb, roughness).items():
+            suffix = "rough" if channel == "roughness" else channel
+            save(layer, TEXTURES / "pbr" / f"{stem}_{suffix}.webp")
+            if key in ("asphalt_wet", "facade_concrete"):
+                save(layer, TEXTURES / "visual_v2" / f"{key}_{channel}_v2.webp")
+                save(layer, TEXTURES / "world_craft" / f"{key}_{channel}.webp")
+    if len(pending) == before:
+        raise ValueError(f"No matched images in {folder}")
+
+
+def license_report(credits):
+    lines = ["# Real audio credits", "", "Edited, crossfaded and normalized to 48 kHz Vorbis.", ""]
+    for rel, row in sorted(credits.items()):
+        if rel.endswith(".ogg"):
+            lines.append(f"- `{rel}` — {row['author']} ({row['license']}) — {row['source']}")
+    return "\n".join(lines) + "\n"
 
 
 def check_budget(pending):
@@ -371,24 +545,27 @@ def install(pending, scratch):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Import static CC0 GLBs and attested human music. FFmpeg required for audio.",
+        description="Import GLBs, textures, screens and real audio. Images need Pillow and NumPy. Audio needs FFmpeg and NumPy.",
         epilog=(
-            'Each pack needs licenses.json keyed by relative filename or "*", e.g. '
+            'Each model or audio pack needs licenses.json keyed by relative filename or "*", e.g. '
             '{"*":{"author":"Composer","source":"https://example.org/album",'
             '"license":"CC-BY-4.0","human_composed":true}}. Models require CC0 or CC0-1.0. '
-            'Audio also accepts CC-BY-4.0. Verify provenance and attribution manually. '
+            'Audio also accepts CC-BY-4.0. For ambience replace human_composed with field_recording. Verify provenance and attribution manually. '
             'Example map: {"Pine A.glb":"tree_pine","Track.wav":"park_dark"}. '
             'Unmatched models are skipped. Audio names must match synth stems or be mapped.'
         ),
     )
     parser.add_argument("--models-dir", type=Path)
     parser.add_argument("--music-dir", type=Path)
+    parser.add_argument("--ambience-dir", type=Path, help="District and weather recordings by target stem")
+    parser.add_argument("--textures-dir", type=Path, help="PNG/JPEG/WebP: " + ", ".join((*SURFACES, "night_sky")))
+    parser.add_argument("--screens-dir", type=Path, help="PNG/JPEG/WebP: " + ", ".join((*SCREENS, "app_icon_1024")))
     parser.add_argument("--map", type=Path, help="JSON mapping relative filenames to canonical stems")
     parser.add_argument("--dry-run", action="store_true", help="Stage and validate without installing")
     parser.add_argument("--verify-only", action="store_true", help="Check installed and supplied packs without writing")
     parser.add_argument("--audit-synth-audio", action="store_true", help="List release and imported masters without writing")
     args = parser.parse_args()
-    if not any((args.models_dir, args.music_dir, args.verify_only, args.audit_synth_audio, args.dry_run)):
+    if not any((args.models_dir, args.music_dir, args.ambience_dir, args.textures_dir, args.screens_dir, args.verify_only, args.audit_synth_audio, args.dry_run)):
         parser.error("Supply a pack directory or a read-only mode")
     credits = read_json(ROOT / CREDITS) if (ROOT / CREDITS).exists() else {}
     targets = inventory(credits, args.audit_synth_audio, args.verify_only)
@@ -401,16 +578,25 @@ def main():
         for folder, music in ((args.models_dir, False), (args.music_dir, True)):
             if folder:
                 stage(folder, music, mapping, targets, credits, pending, scratch)
+        if args.ambience_dir:
+            stage(args.ambience_dir, True, mapping, targets, credits, pending, scratch, field=True)
         if mapping:
             raise ValueError(f"Unused mappings: {sorted(mapping)}")
         if pending:
             manifest = scratch / CREDITS.name
             manifest.write_text(json.dumps(credits, sort_keys=True, indent=2) + "\n", encoding="utf-8")
             pending[CREDITS] = manifest
+        if args.music_dir or args.ambience_dir:
+            report = scratch / LICENSES.name
+            report.write_text(license_report(credits), encoding="utf-8")
+            pending[LICENSES] = report
+        for folder, screens in ((args.textures_dir, False), (args.screens_dir, True)):
+            if folder:
+                stage_images(folder, screens, pending, scratch)
         check_budget(pending)
         if pending and not (args.verify_only or args.dry_run or args.audit_synth_audio):
             install(pending, scratch)
-            print(f"Installed {len(pending) - 1} assets and updated {CREDITS}")
+            print(f"Installed {len(pending)} files")
 
 
 if __name__ == "__main__":

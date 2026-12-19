@@ -143,5 +143,7 @@ func duck(depth_db: float = DUCK_DB, hold_sec: float = HOLD_SEC, attack_sec: flo
 
 func _set_db(value: float) -> void:
 	_db = value
+	# Follow the warning envelope on weather without ducking nearby SFX.
+	AudioManager.weather_duck_db = value * 0.6
 	for amp: AudioEffectAmplify in _amps:
 		amp.volume_db = value + _screen_db
