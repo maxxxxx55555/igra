@@ -14,6 +14,8 @@ uniform float frame_inset : hint_range(0.0, 8.0) = 2.0;
 uniform float bracket_strength : hint_range(0.0, 1.0) = 0.65;
 uniform float header_warmth : hint_range(0.0, 1.0) = 0.70;
 
+uniform float vignette = 0.0;
+uniform float paper_fiber = 0.0;
 uniform bool radar_glass = false;
 
 varying vec2 local_px;
@@ -60,22 +62,32 @@ void fragment() {
         float distance_px = depth / px;
         float metal = smoothstep(-0.5, 0.5, distance_px);
         float glass = smoothstep(-0.5, 0.5, distance_px - border_px);
-        float tooth = grain(floor(FRAGCOORD.xy));
+        float tooth = grain(floor(local_px));
         float slope = 1.0 - smoothstep(0.0, 1.0, uv.y);
         float sheen = 1.0 - smoothstep(0.0, 0.26, uv.y);
         float lamp = 1.0 - smoothstep(0.0, 0.56, abs(uv.x - 0.24));
         vec3 face = panel_color.rgb * (0.78 + 0.36 * slope);
         face += border_color.rgb * (0.12 * sheen * sheen);
         face += brass.rgb * (0.035 * header_warmth * sheen * lamp);
-        face += (tooth - 0.5) * grain_amount * 0.36;
+        // Break long machining marks into shorter fibres on archive stock.
+        vec2 pitch = mix(vec2(19.0, 1.0), vec2(4.0, 2.0), paper_fiber);
+        float brush = grain(floor(local_px / pitch + vec2(tooth, 0.0)));
+        float recess = 1.0 - smoothstep(0.0, 7.0, distance_px - border_px);
+        vec2 corners = uv * 2.0 - 1.0;
+        float falloff = smoothstep(0.35, 1.85, dot(corners, corners));
+        face += (tooth * 0.58 + brush * 0.42 - 0.5) * grain_amount;
+        face += brass.rgb * header_warmth * lamp * 0.08 * (1.0 - smoothstep(0.0, 34.0, edge.y));
+        face *= (1.0 - 0.46 * recess) * (1.0 - 0.30 * falloff);
         // A single edge catches the light; no duplicate inner frame.
         float lip = 1.0 - smoothstep(0.0, 2.0, (local_px.y - frame_inset) / px);
         float tip = 1.0 - smoothstep(4.0, 16.0, max(edge.x, edge.y));
         float warmth = lip * (0.08 + 0.44 * lamp) * header_warmth + tip * bracket_strength;
         vec3 wire = mix(border_color.rgb, brass.rgb, min(warmth, 1.0));
+        wire *= 0.76 + 0.34 * brush;
+        float opacity = mix(panel_color.a, 1.0, vignette * falloff);
         float shadow = (1.0 - metal) * smoothstep(-frame_inset - 1.0, 0.0, depth) * 0.40;
         vec3 surface = mix(wire, face, glass);
         COLOR = vec4(mix(panel_color.rgb * 0.24, surface, metal),
-                     (shadow + metal * mix(border_color.a, panel_color.a, glass)) * item_alpha);
+                     (shadow + metal * mix(border_color.a, opacity, glass)) * item_alpha);
     }
 }

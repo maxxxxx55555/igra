@@ -73,6 +73,8 @@ func _ready() -> void:
 	var frame := _put(_panel(KIT.box(Color(KIT.BG, 0.96), KIT.EDGE, 1, 2)), Rect2(24, 24, 1232, 672))
 	_title = _put(KIT.label("", 28, KIT.TEXT, true), Rect2(60, 52, 360, 40)) as Label
 	UnslopThemeStyler.UIWindowFrame.apply(frame, _title)
+	(frame.material as ShaderMaterial).set_shader_parameter(&"vignette", 0.95)
+	(frame.material as ShaderMaterial).set_shader_parameter(&"panel_color", Color(KIT.RAISED, 0.78))
 	_put(UIManager.make_live_warning(&"inventory", UIManager.close.bind(&"inventory", true)), Rect2(438, 42, 264, 52))
 	_load = _put(KIT.label("", 18, KIT.TEXT_DIM), Rect2(720, 58, 376, 30)) as Label
 	_load.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -266,6 +268,8 @@ func _build_items() -> void:
 func _build_inspector() -> void:
 	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(868, 138, 368, 424))
 	_put(_panel(KIT.box(KIT.BG, KIT.EDGE_DIM)), Rect2(884, 154, 336, 128))
+	_put(_bar(AntiSlopThemeDirector.COL_SODIUM_DIM), Rect2(884, 287, 336, 1))
+	_put(_bar(KIT.EDGE), Rect2(884, 445, 336, 1))
 	_preview = TextureRect.new()
 	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -447,7 +451,12 @@ func _select(index: int) -> void:
 func _mark_selection() -> void:
 	for cell in _grid.get_children():
 		if cell is Button:
-			KIT.style_button(cell, &"slot", cell.get_meta(&"pack_index") == _selected)
+			var selected: bool = cell.get_meta(&"pack_index") == _selected
+			KIT.style_button(cell, &"slot", selected)
+			if not selected:
+				var face := cell.get_theme_stylebox(&"normal") as StyleBoxFlat
+				face.border_color = cell.get_meta(&"rim")
+				face.border_width_bottom = 2
 	_refresh_detail()
 
 func _used_slots() -> int:
@@ -460,6 +469,8 @@ func _used_slots() -> int:
 ## A free slot of the pack, drawn as an empty cell, so a pack with little in it does not read as a blank panel.
 func _empty_cell() -> Panel:
 	var cell := _panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM))
+	cell.add_theme_stylebox_override("panel", UnslopThemeStyler.finish_box(
+		cell.get_theme_stylebox("panel"), UnslopThemeStyler.Finish.BAY))
 	cell.custom_minimum_size = SLOT
 	return cell
 
@@ -474,6 +485,8 @@ func _cell(index: int, data: ItemData, count: int) -> Button:
 	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	button.tooltip_text = _item_name(data)
 	button.set_meta(&"pack_index", index)
+	var grade := clampf(float(data.rarity) / maxf(1.0, RARITY_KEYS.size() - 1), 0.0, 1.0)
+	button.set_meta(&"rim", KIT.EDGE.lerp(AntiSlopThemeDirector.COL_SODIUM_DIM, grade))
 	InputService.guard_button(button)
 	if count > 1:
 		var quantity := KIT.label("x%d" % count, 18, KIT.TEXT, true)

@@ -128,6 +128,14 @@ static func _flat(bg: Color, border: Color, bw_l: int, bw_t: int, bw_r: int, bw_
 	return sb
 
 
+static func archive_surface(panel: Control, tint: Color) -> void:
+	UnslopThemeStyler.glass_surface(panel, tint, 0.75)
+	var mat := panel.material as ShaderMaterial
+	mat.set_shader_parameter(&"paper_fiber", 1.0)
+	mat.set_shader_parameter(&"grain_amount", 0.038)
+	mat.set_shader_parameter(&"border_color", AntiSlopThemeDirector.COL_SODIUM_DIM)
+
+
 static func build(quiet_actions: bool = false) -> Theme:
 	var theme := ThemeProvider.build_theme()
 	var iron_dark := AntiSlopThemeDirector.COL_IRON_DARK
@@ -151,6 +159,11 @@ static func build(quiet_actions: bool = false) -> Theme:
 	theme.set_font(&"font", &"PrimaryAction", ThemeProvider.heading_font())
 	if quiet_actions:
 		theme.set_stylebox(&"hover", &"Button", _flat(Color(iron_dark, 0.56), sodium, 2, 0, 0, 0, 0, 18.0, 10.0))
+	for family: StringName in [&"Button", &"PrimaryAction", &"EditorialLink"]:
+		for state: StringName in [&"hover", &"pressed", &"hover_pressed", &"disabled"]:
+			var skin := theme.get_stylebox(state, family) as StyleBoxFlat
+			if skin != null:
+				AntiSlopThemeDirector.field_finish(skin, state)
 	theme.set_color(&"font_color", &"Button", ThemeProvider.COLOR_TEXT_LIGHT)
 	theme.set_color(&"font_hover_color", &"Button", AntiSlopThemeDirector.COL_SODIUM_HOT)
 	theme.set_color(&"font_focus_color", &"Button", AntiSlopThemeDirector.COL_SODIUM_HOT)

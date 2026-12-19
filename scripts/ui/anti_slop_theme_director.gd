@@ -15,6 +15,25 @@ const COL_PARCHMENT := Color("#e8ecef")
 const COL_MUTED := Color("#8b97a6")
 
 
+static func field_finish(box: StyleBoxFlat, state: StringName) -> void:
+	match state:
+		&"hover":
+			box.border_color = COL_SODIUM_HOT
+			box.border_width_top = 1
+			box.shadow_color = Color(COL_SHADOW_DEEP, 0.65)
+			box.shadow_size = 3
+			box.shadow_offset = Vector2(0, 2)
+		&"pressed", &"hover_pressed":
+			box.bg_color = COL_SHADOW_DEEP
+			box.border_color = COL_SODIUM_DIM
+			box.border_width_bottom = 2
+			box.shadow_size = 0
+		&"disabled":
+			box.bg_color = Color(COL_SHADOW_MID, 0.92)
+			box.border_color = COL_IRON_EDGE
+			box.shadow_size = 0
+
+
 static func _make_box(tex_file: String, fallback_bg: Color, fallback_border: Color, left_accent: Color, pad_x: int, pad_y: int) -> StyleBox:
 	var full_path := TEX_ROOT + tex_file
 	if ResourceLoader.exists(full_path):
