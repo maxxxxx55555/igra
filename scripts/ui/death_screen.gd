@@ -29,10 +29,13 @@ func _build() -> void:
 	_t.add_theme_font_size_override("font_size", 28)
 	_t.add_theme_font_override("font", ThemeProvider.heading_font())
 	_t.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT)
+	_t.add_theme_color_override("font_outline_color", ThemeProvider.COLOR_BG_DARK)
+	_t.add_theme_constant_override("outline_size", 2)
 	_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	vb.add_child(_t)
 	_s = Label.new()
 	_s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_s.add_theme_constant_override("line_spacing", 3)
 	_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_s.add_theme_color_override("font_color", UnslopThemeStyler.INK)
 	vb.add_child(_s)
@@ -50,6 +53,7 @@ func _build() -> void:
 	var actions := BoxContainer.new()
 	actions.name = &"EndingActions"
 	actions.vertical = true
+	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_theme_constant_override("separation", 8)
 	vb.add_child(actions)
 	_b = Button.new()

@@ -1356,12 +1356,51 @@ func _apply_text_outlines() -> void:
 			lbl.add_theme_constant_override("outline_size", 2)
 	_outline_recursive(self, outline_col)
 	_style_interact_prompt()
+	_repair_meter = _RepairMeter.new()
+	add_child(_repair_meter)
+	_repair_meter.set_anchors_preset(Control.PRESET_CENTER)
+	_repair_meter.position = get_viewport().get_visible_rect().size * 0.5 + Vector2(-74.0, 36.0)
+	_repair_meter.size = Vector2(148.0, 10.0)
+	_repair_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_repair_meter.hide()
+	GameplayDirector.repair_changed.connect(_repair_meter.update_repair)
+
+var _repair_meter: _RepairMeter
+
+# The two gaps mark the spark checks. Let the meter expire if the player turns away.
+class _RepairMeter extends Control:
+	var progress := 0.0
+	var pending := false
+	var remaining := 0.0
+
+	func update_repair(value: float, spark: bool) -> void:
+		progress = clampf(value, 0.0, 1.0)
+		pending = spark
+		remaining = 1.2 if spark else 0.35
+		show()
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if visible:
+			remaining -= delta
+			if remaining <= 0.0:
+				hide()
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), ThemeProvider.COLOR_BG_DARK)
+		var ink := ThemeProvider.COLOR_DANGER_TEXT if pending else ThemeProvider.COLOR_SODIUM
+		for i in 3:
+			var x := 3.0 + 48.0 * i
+			draw_rect(Rect2(x, 2, 46, 6), ThemeProvider.COLOR_IRON)
+			var fraction := clampf(progress * 3.0 - i, 0.0, 1.0)
+			if fraction > 0.0:
+				draw_rect(Rect2(x, 2, 46.0 * fraction, 6), ink)
 
 func _style_interact_prompt() -> void:
 	# Keep the backing on the Label itself so the existing fade and hide
 	# animate the complete prompt together, including the keyboard binding.
 	var pill := StyleBoxFlat.new()
-	pill.bg_color = Color(ThemeProvider.COLOR_BG_DARK, 0.84)
+	pill.bg_color = Color(ThemeProvider.COLOR_BG_DARK, 0.93)
 	pill.border_color = Color(ThemeProvider.COLOR_SODIUM, 0.38)
 	pill.set_border_width_all(1)
 	pill.set_corner_radius_all(22)
@@ -1406,7 +1445,7 @@ var _vignette_player: Node = null
 var _reduce_motion := false
 var _quiet := false
 var _interact_active := false
-var _fills: Dictionary[TextureRect, Tween] = {}
+var _fill_targets: Dictionary[TextureRect, float] = {}
 
 
 func _refresh_motion() -> void:
@@ -1516,17 +1555,21 @@ func _tick_upgrade_notice(delta: float) -> void:
 func _process(delta: float) -> void:
 	if _upgrade_pending != &"" or _upgrade_serial == _notice_serial:
 		_tick_upgrade_notice(delta)
+	_step_fills(delta)
 	_fit_status_rows()
 	if is_instance_valid(_flash_cost) and _flash_wait != _cooldown_seconds():
 		_refresh_flash_cost()
 	# One slow, small luminance change on the existing fills. The reading
 	# stays fully legible, including when the battery has no lit segments.
 	if not _quiet and (_hp < _LOW_HP or _bat <= _BAT_LOW):
-		var weight := 0.92 + 0.08 * sin(Time.get_ticks_msec() * 0.0036)
+		var seconds := Time.get_ticks_msec() * 0.001
 		if _hp < _LOW_HP:
-			hp_fill.self_modulate.a = weight
+			var beat := fmod(seconds, 1.08)
+			var first := smoothstep(0.0, 0.12, absf(beat - 0.14))
+			var echo := smoothstep(0.0, 0.10, absf(beat - 0.36))
+			hp_fill.self_modulate.a = 1.0 - 0.16 * first * (0.4 + 0.6 * echo)
 		if _bat <= _BAT_LOW:
-			bat_fill.self_modulate.a = weight
+			bat_fill.self_modulate.a = 0.92 + 0.08 * sin(seconds * 3.6)
 	_process_noise_vignette(delta)
 	_process_enemy_bar(delta)
 	_process_bar_shake(delta)
@@ -2185,15 +2228,24 @@ func _apply_ammo_caption() -> void:
 
 func _tween_fill(cr: TextureRect, ratio: float) -> void:
 	var target: float = clampf(ratio, 0.0, 1.0) * BAR_W
-	var previous: Tween = _fills.get(cr)
-	if previous != null and previous.is_valid():
-		previous.kill()
-	if _reduce_motion or is_equal_approx(cr.offset_right, target):
+	if _reduce_motion or target <= 0.0 or is_equal_approx(cr.offset_right, target):
+		_fill_targets.erase(cr)
 		cr.offset_right = target
+	else:
+		_fill_targets[cr] = target
+
+# Continuous stamina changes retarget the same response without restarting a tween.
+func _step_fills(delta: float) -> void:
+	if _fill_targets.is_empty():
 		return
-	var tween := cr.create_tween()
-	_fills[cr] = tween
-	tween.tween_property(cr, "offset_right", target, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var blend := 1.0 - exp(-24.0 * delta)
+	for bar: TextureRect in _fill_targets.keys():
+		var target: float = _fill_targets[bar]
+		var edge := lerpf(bar.offset_right, target, blend)
+		if absf(edge - target) < 0.25:
+			edge = target
+			_fill_targets.erase(bar)
+		bar.offset_right = edge
 
 ## The touch Pause button pauses the way Escape does (ui_manager.gd _unhandled_input); it used to open the menu over a
 ## world that kept running while the player could not act.
@@ -2370,7 +2422,7 @@ func _style_touch_button(button: Button) -> void:
 	hover.bg_color = Color(ThemeProvider.COLOR_IRON, 0.92)
 	hover.border_color = ThemeProvider.COLOR_AMBER
 	var pressed := base.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(ThemeProvider.COLOR_SODIUM, 0.22)
+	pressed.bg_color = ThemeProvider.COLOR_BG_PANEL.lerp(ThemeProvider.COLOR_SODIUM, 0.18)
 	pressed.border_color = ThemeProvider.COLOR_SODIUM
 	for state: StringName in [&"normal", &"hover", &"focus", &"disabled"]:
 		button.add_theme_stylebox_override(state, hover if state == &"hover" or state == &"focus" else base)

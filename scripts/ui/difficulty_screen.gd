@@ -21,10 +21,12 @@ func _ready() -> void:
 		desc.name = pick + "Desc"
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		desc.add_theme_constant_override("line_spacing", 2)
 		desc.add_theme_font_size_override("font_size", 16)
 		desc.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT if pick == selected else ThemeProvider.COLOR_CAPTION_WHITE)
-		desc.position = Vector2(button.position.x + 18.0, button.position.y + button.size.y + 4.0)
-		desc.size = Vector2(button.size.x - 36.0, 52.0)
+		desc.position = Vector2(button.position.x + 10.0, button.position.y + button.size.y + 4.0)
+		desc.size = Vector2(button.size.x - 20.0, 52.0)
 		$Panel.add_child(desc)
 	_apply_localization()
 	if is_visible_in_tree():
