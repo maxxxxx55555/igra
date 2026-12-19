@@ -81,6 +81,8 @@ func _ready() -> void:
 	_accent_voice.unit_size = 6.0
 	_dread_voice = _new_emitter()
 	_dread_voice.bus = &"Ambient"
+	_dread_voice.attenuation_filter_cutoff_hz = 6200.0
+	_dread_voice.attenuation_filter_db = -9.0
 	for i: int in range(effect_voices):
 		_effects.append(_new_emitter())
 		_priorities.append(0)
@@ -116,9 +118,10 @@ func _process(delta: float) -> void:
 	_accent_voice.stream = load(AudioManager.DETAIL_DIR + String(cue[0]) + ".ogg")
 	var offset := Vector3.FORWARD.rotated(Vector3.UP, _rng.randf_range(0.0, TAU))
 	_accent_voice.global_position = player.global_position + offset * _rng.randf_range(6.0, 10.0) + Vector3.UP
-	_accent_voice.volume_db = _rng.randf_range(-18.0, -15.0)
+	_accent_voice.volume_db = _rng.randfn(-17.0, 0.8)
+	_accent_voice.volume_db = clampf(_accent_voice.volume_db, -19.0, -15.0)
 	_accent_voice.max_db = _accent_voice.volume_db
-	_accent_voice.pitch_scale = _rng.randf_range(0.96, 1.04)
+	_accent_voice.pitch_scale = _rng.randf_range(0.955, 1.045)
 	AudioManager.play_foley_slice(_accent_voice, cue[1])
 
 func _on_state_changed(state: int) -> void:

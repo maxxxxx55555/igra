@@ -160,14 +160,19 @@ func _step_sample(surface: String, state: int) -> String:
 func _step_pitch(surface: String, state: int) -> Array:
 	var r: Array = MATERIALS.get(surface, MATERIALS["default"])["pitch_range"]
 	var speed: Array = SPEED_PITCH.get(state, SPEED_PITCH[STATE_WALK])
-	# Blend the surface resonance with the gait, keeping each take close to source pitch.
-	return [lerpf(speed[0], r[0], 0.35), lerpf(speed[1], r[1], 0.35)]
+	# Keep distinct gait floors even for single-take surfaces. Wet contact
+	# softens the upper end without shifting the gait into the next band.
+	var center := clampf((speed[0] + speed[1]) * 0.5, 0.99, 1.01)
+	var high := minf(1.06, center + 0.05 + (float(r[1]) - 1.05) * 0.2)
+	if surface in ["asphalt_wet", "puddle"]:
+		high -= 0.01 * WeatherSystem.rain_strength()
+	return [center - 0.05, high]
 
 func _play(stream: AudioStream, volume_db: float, pitch_range: Array) -> void:
 	if stream == null:
 		return
 	_audio_player.stream = stream
-	_audio_player.volume_db = volume_db + _rng.randf_range(-1.5, 1.5)
+	_audio_player.volume_db = volume_db + _rng.randf_range(-1.0, 1.0)
 	var lo: float = float(pitch_range[0])
 	var hi: float = float(pitch_range[1])
 	var next_pitch := _rng.randf_range(lo, hi)

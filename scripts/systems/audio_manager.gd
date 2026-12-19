@@ -72,6 +72,7 @@ var _zone: StringName = &""
 var _rain_fade: Tween
 var _rain_base_db := -40.0
 var weather_trim_db := 0.0
+var weather_duck_db := 0.0
 var _sheltered := false
 var _environment_reverb: AudioEffectReverb
 var _storm := false
@@ -635,10 +636,10 @@ func _morph_weather() -> void:
 	if _environment_reverb != null:
 		# Pull the direct sound back as the darker room reflections take over.
 		_rain_fade.tween_property(_environment_reverb, "dry", 0.87 if _sheltered else 1.0, REVERB_FADE_SEC)
-		_rain_fade.tween_property(_environment_reverb, "damping", 0.94 if _sheltered else 0.6, REVERB_FADE_SEC)
+		_rain_fade.tween_property(_environment_reverb, "damping", 0.94 if _sheltered else 0.74, REVERB_FADE_SEC)
 
 func _on_weather(_w: int, _name: String, _fog: float, rain: float) -> void:
-	_rain_base_db = maxf(-80.0, linear_to_db(clampf(rain, 0.0001, 1.0)) - 12.0)
+	_rain_base_db = maxf(-80.0, linear_to_db(clampf(rain, 0.0001, 1.0)) - 15.0)
 	_storm = _w == WeatherSystem.Weather.STORM
 	_morph_weather()
 

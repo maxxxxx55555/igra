@@ -753,6 +753,8 @@ func _build_layers() -> void:
 ## Разовый акцент при обнаружении игрока.
 func play_sting() -> void:
 	if _audio_unlocked and not _backgrounded and _sting != null and not _sting.playing:
+		_sting.pitch_scale = randf_range(0.975, 1.025)
+		_sting.volume_db = LAYER_DB - 4.0 + randf_range(-0.75, 0.75)
 		_sting.play()
 
 ## Первая включённая лампа за забег — не путать с district_restored (тот же
@@ -814,7 +816,9 @@ func _tick_layers(delta: float) -> void:
 			want = (dark + lit) * (cos(angle) if key == "ambient_dark" else sin(angle))
 		var target := layer_gain * want
 		if key == "rain" or key == "wind":
-			target *= db_to_linear(AudioManager.weather_trim_db)
+			target *= db_to_linear(AudioManager.weather_trim_db + AudioManager.weather_duck_db)
+		if key == "rain":
+			target *= db_to_linear(-3.0)
 		var gain := lerpf(pl.volume_linear, target, blend)
 		pl.volume_linear = maxf(floor_gain, gain)
 		if not _audio_unlocked:
