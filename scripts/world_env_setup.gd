@@ -17,16 +17,19 @@ const ZENITH := Color("#030508")
 const HORIZON := Color("#0c131a")
 const BLEND_SECONDS := 0.85
 const SKY_MIST := 0.40
+const NIGHT_MIST := Color("#32415a")
+const DARK_MIST := Color("#1c2733")
+const DARK_ZENITH := Color("#101315")
 const MOON_DARK: float = 0.085
 const MOON_PARTIAL: float = 0.13
 const MOON_LIT: float = 0.299
 const MOON_FULL: float = 0.42
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.095, 0.105, 0.12]
-const FOG_LIGHT_BY_STAGE: Array[float] = [0.025, 0.075, 0.60, 0.65]
+const FOG_LIGHT_BY_STAGE: Array[float] = [0.125, 0.19, 0.52, 0.59]
 # Fixed camera metering for the real spot, not auto-exposure. Changing the
 # torch or the view never brings up the background or pumps the sodium lights.
 const CAMERA_GAIN_BY_STAGE: Array[float] = [11.8, 3.0, 3.5, 3.0]
-const SKY_GAIN_BY_STAGE: Array[float] = [0.14, 0.32, 1.55, 1.75]
+const SKY_GAIN_BY_STAGE: Array[float] = [0.50, 0.85, 1.32, 1.52]
 ## Only FULL pays for a directional shadow pass.
 const MOON_SHADOW_MIN: float = 0.30
 # Свечение вокруг игрока: в тёмном районе его нет, с восстановлением растёт.
@@ -47,6 +50,8 @@ var _we: WorldEnvironment = null
 var _env: Environment = null
 var _moon: DirectionalLight3D = null
 var _dome: ProceduralSkyMaterial
+var _rain: GPUParticles3D
+var _dark_rain: StandardMaterial3D
 var _player_glow: OmniLight3D = null
 var _override_frames: int = 5
 var _postfx: Dictionary = {}
@@ -211,6 +216,14 @@ func _boot_look() -> void:
 	_apply_cinematic_night()
 	if get_node_or_null("WeatherParticles") == null:
 		add_child(_Weather.new())
+	# Unshaded streaks would glow beyond the beam. Keep the emitter and
+	# billboard geometry, but let the real flashlight illuminate the drops.
+	_rain = get_node_or_null("WeatherParticles/Rain") as GPUParticles3D
+	if _rain != null and _rain.draw_pass_1 is QuadMesh:
+		_dark_rain = _rain.draw_pass_1.surface_get_material(0).duplicate() as StandardMaterial3D
+		_dark_rain.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		_dark_rain.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		_rain.material_override = _dark_rain if _lighting_stage == DistrictData.Stage.DARK else null
 
 func _process(_delta: float) -> void:
 	if _override_frames > 0:
@@ -228,6 +241,8 @@ func apply_for_stage(stage: int) -> void:
 	if _env == null:
 		return
 	_lighting_stage = clampi(stage, 0, CINEMATIC_AMBIENT_BY_STAGE.size() - 1)
+	if is_instance_valid(_rain):
+		_rain.material_override = _dark_rain if _lighting_stage == DistrictData.Stage.DARK else null
 	var moon_energy: float
 	var glow_energy: float
 	match _lighting_stage:
@@ -265,13 +280,15 @@ func _apply_palette() -> void:
 		_blend.kill()
 	var theme := DistrictThemes.get_theme(_district)
 	var ambient: Color = theme.ambient
-	var mist: Color = theme.dark_fog
+	var mist := DARK_MIST.lerp(theme.dark_fog, 0.05)
 	if _lighting_stage == DistrictData.Stage.PARTIAL:
 		mist = mist.lerp(theme.fog, 0.24)
 	elif _lighting_stage >= DistrictData.Stage.STREETS:
 		var base := AMBIENT_COLOR_FULL if _lighting_stage == DistrictData.Stage.FULL else AMBIENT_COLOR_LIT
 		ambient = base.lerp(ambient, 0.25)
-		mist = mist.lerp(theme.fog, 0.9 if _lighting_stage == DistrictData.Stage.FULL else 0.8)
+		# Cool the air independently of the district tint on wet surfaces.
+		var night_fog := NIGHT_MIST.lerp(theme.fog, 0.28)
+		mist = theme.dark_fog.lerp(night_fog, 0.9 if _lighting_stage == DistrictData.Stage.FULL else 0.8)
 	_env.ambient_light_color = ambient
 	_mist = mist
 	_env.fog_light_color = mist
@@ -280,8 +297,10 @@ func _apply_palette() -> void:
 	if is_instance_valid(_moon):
 		_moon.light_color = theme.moon
 	if _dome != null:
-		_dome.sky_top_color = theme.sky
-		_dome.ground_bottom_color = theme.sky
+		# A barely visible backdrop outlines unpowered roofs without lighting the street.
+		var top: Color = DARK_ZENITH if _lighting_stage == DistrictData.Stage.DARK else theme.sky
+		_dome.sky_top_color = top
+		_dome.ground_bottom_color = top
 
 
 ## Static audit 2026-09-08: this owns the ONE global WorldEnvironment/Moon/
@@ -410,7 +429,7 @@ func _on_settings_changed(key: String, value: Variant) -> void:
 		_apply_lut(district_id)
 		_apply_postfx(district_id)
 
-func _on_weather_changed(_weather: int, _name: String, _fog: float, _rain: float) -> void:
+func _on_weather_changed(_weather: int, _name: String, _fog: float, _rain_strength: float) -> void:
 	if not is_inside_tree():
 		return
 	var dm := get_node_or_null("/root/DistrictManager")
@@ -445,7 +464,7 @@ func _apply_lut(district_id: StringName) -> void:
 ## 2026-09-13 FINALE merge: cinematic post-fx presets per district
 ## (assets/textures/postfx/README.md). Bloom lands on this WorldEnvironment
 ## (already the one live Environment — see _apply_lut's comment above);
-## vignette/chroma/grain land on the PostProcessOverlay CanvasLayer, found
+## vignette and grain land on the PostProcessOverlay CanvasLayer, found
 ## lazily the same way hud_3d.gd finds its VignetteOverlay child. A missing
 ## file or a district with no preset row leaves everything at its already-
 ## shipped default — safe identity fallback, same policy as _apply_lut.
@@ -476,9 +495,7 @@ func _apply_postfx(district_id: StringName) -> void:
 	# Preserve mid-field detail; the HUD owns the separate distress cue.
 	if overlay.has_method("set_vignette_strength"):
 		overlay.set_vignette_strength(0.06)
-	var chroma: Dictionary = preset.get("chroma", {})
-	if overlay.has_method("set_chroma_amount"):
-		overlay.set_chroma_amount(float(chroma.get("amount_px_1080p", 0.0)))
+	# Leave colour separation to the brief damage pulse, never the district grade.
 	var grain: Dictionary = preset.get("grain", {})
 	if overlay.has_method("set_grain_intensity"):
 		overlay.set_grain_intensity(clampf(float(grain.get("intensity", 0.03)), 0.0, 0.05))

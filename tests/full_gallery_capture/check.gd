@@ -10,7 +10,7 @@ const LIMIT_MS := 42000
 const DOCUMENT := "doc_blackout_news"
 # Street x/z, yaw and upward pitch in degrees. Landmarks rise north of the grid.
 const VIEWS := {
-	&"suburbs": Vector4(-8.1, -13.8, 1, 4),
+	&"suburbs": Vector4(-7.9, -15.0, 1, 4),
 	&"residential": Vector4(6.9, -4.1, 6, 7),
 	&"park": Vector4(-15.6, -17.4, -20, 6),
 	&"school": Vector4(13.1, -12.0, 6, 5),
@@ -148,6 +148,7 @@ func _capture() -> bool:
 	SaveSystem.mark_onboard_done()
 	TutorialSystem.call("_skip_tutorial")
 	Routes.start_game()
+	var upgrades := FlashlightUpgradeManager.to_dict()
 	for i in DistrictManager.DISTRICTS.size():
 		var id := StringName(DistrictManager.DISTRICTS[i])
 		if i > 0:
@@ -163,9 +164,11 @@ func _capture() -> bool:
 			return false
 		if i == 0:
 			SettingsManager.set_setting("trailer_mode", true)
+			# Use the game's wider spill and full brightness for the longer eye-level throw.
+			FlashlightUpgradeManager.from_dict({"brightness": FlashlightUpgradeManager.get_max_level(), "angle": 1})
 		var view := _street_view(id, player)
-		var dark_pitch := deg_to_rad(-43.0)
-		# Start just above the pavement to frame the pool of light at street level.
+		# Keep the skyline above the flashlight pool in the same first-person view.
+		var dark_pitch := deg_to_rad(-16.0 if view.w >= 7.0 else -19.0)
 		player.global_position = Vector3(view.x, 0.55, view.y)
 		player.call("mark_spawn_as_grounded", player.global_position)
 		player.set("battery", 100.0)
@@ -194,6 +197,7 @@ func _capture() -> bool:
 		PowerGrid._set_stage_direct(id, DistrictData.Stage.DARK)
 		if not lit or stage != DistrictData.Stage.STREETS:
 			return false
+	FlashlightUpgradeManager.from_dict(upgrades)
 	SettingsManager.set_setting("trailer_mode", false)
 	for id in [&"inventory", &"workbench", &"journal", &"achievements"]:
 		if id == &"journal":
@@ -261,10 +265,24 @@ func _save(stem: String, view := Vector4.ZERO, frames := 1, beam: SpotLight3D = 
 		var lens := _tree.root.get_camera_3d()
 		if not is_instance_valid(lens):
 			return false
+		var pitch := lens.global_rotation_degrees.x
+		if pitch < -21.0 or pitch > -15.0:
+			printerr("GALLERY unexpected DARK pitch ", stem, " ", pitch)
+			return false
 		original = beam.transform
+		# Include the tops of the landmarks without aiming the beam above the road.
+		var original_fov := lens.fov
+		var original_position := lens.global_position
+		lens.fov = 108.0 if view.w >= 7.0 else 96.0
+		if view == VIEWS[&"hospital"] or view == VIEWS[&"police"]:
+			lens.fov = 106.0
+		lens.global_position.y = float(lens.get("fps_eye_height"))
 		beam.global_transform = lens.global_transform
 		beam.reset_physics_interpolation()
 		await RenderingServer.frame_post_draw
+		if is_inside_tree() and is_instance_valid(lens) and lens.is_inside_tree():
+			lens.fov = original_fov
+			lens.global_position = original_position
 		for frame in range(1, frames):
 			RenderingServer.viewport_set_update_mode(_tree.root.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
 			await RenderingServer.frame_post_draw
