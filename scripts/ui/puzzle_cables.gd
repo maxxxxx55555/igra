@@ -5,200 +5,174 @@ signal puzzle_failed
 
 @export var enable_cable_puzzle: bool = true
 
-const SOURCE_COLORS := {
-	"red": Color(0.8, 0.15, 0.15),
-	"blue": Color(0.15, 0.35, 0.8),
-	"green": Color(0.15, 0.7, 0.15),
-	"amber": Color(0.788, 0.635, 0.290)
-}
-const PANEL := ThemeProvider.COLOR_BG_PANEL
-const PANEL_EDGE := ThemeProvider.COLOR_BORDER
-const BRASS := ThemeProvider.COLOR_AMBER
-const BRASS_DIM := ThemeProvider.COLOR_AMBER_DIM
-const EMBER := ThemeProvider.COLOR_DANGER
-const STEEL_TEXT := ThemeProvider.COLOR_TEXT_DIM
-
-const LEVELS := [
-	{
-		"sources": [Vector2(0,1), Vector2(0,2)],
-		"targets": [Vector2(2,0), Vector2(3,2)],
-		"target_edges": {"red": Vector2(2,0), "blue": Vector2(3,2)}
-	},
-	{
-		"sources": [Vector2(0,0), Vector2(0,1), Vector2(0,2)],
-		"targets": [Vector2(3,0), Vector2(2,1), Vector2(3,2)],
-		"target_edges": {"red": Vector2(3,0), "green": Vector2(2,1), "blue": Vector2(3,2)}
-	}
+const SNAP := preload("res://assets/audio/sfx/interact/cable_connect.ogg")
+const RELAY := preload("res://assets/audio/menu_canon/sfx_lamp_relay_ignite.ogg")
+const SOURCE_COLORS := [
+	ThemeProvider.COLOR_DANGER, ThemeProvider.COLOR_TEXT,
+	ThemeProvider.COLOR_AMBER, ThemeProvider.COLOR_TEXT_DIM
 ]
+# Upper stud index -> lower socket index. Crossovers increase with each bank.
+const LEVELS := [[0, 1], [1, 0, 2], [2, 0, 1, 3], [2, 3, 1, 0]]
+const TERMINAL_RADIUS := UiScale.MIN_TOUCH * 0.5
+const SIDEBAR := 164.0
 
-const GRID_COLS := 4
-const GRID_ROWS := 3
-const GRID_SP := 48.0
-
-var _current_level: int = 0
-var _attempts: int = 5
+var _current_level := 0
+var _attempts := 5
 var _connections: Dictionary = {}
-var _selected_source: String = ""
-var _hint_active: bool = false
-var _grid_pos: Dictionary = {}
-var _src_colors: Dictionary = {}
-var _targets: Array = []
-var _sources: Array = []
+var _selected_source := -1
+var _hint_source := -1
 var _attempt_label: Label
-var _toast: Label
-var _solved: bool = false
-var _hint_tween: Tween
+var _reset_button: Button
+var _solved := false
+
 
 func _ready() -> void:
-	if not enable_cable_puzzle: return
-	_attempts = 5
-	_build_grid()
-	_load_level(0)
-	_build_ui()
-
-
-func _build_grid() -> void:
-	var rx := size.x - 16.0
-	var ty := (size.y - (GRID_ROWS - 1) * GRID_SP) * 0.5
-	for col in GRID_COLS:
-		for row in GRID_ROWS:
-			_grid_pos[Vector2(col, row)] = Vector2(rx - col * GRID_SP, ty + row * GRID_SP)
-
-func _build_ui() -> void:
+	if not enable_cable_puzzle:
+		return
 	_attempt_label = Label.new()
-	_attempt_label.text = tr("CABLE_ATTEMPTS") + ": " + str(_attempts)
-	_attempt_label.size = Vector2(100, 20)
-	_attempt_label.position = Vector2(6, size.y - 44)
-	_attempt_label.add_theme_color_override("font_color", STEEL_TEXT)
-	_attempt_label.add_theme_font_size_override("font_size", 11)
+	_attempt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_attempt_label.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
+	_attempt_label.add_theme_font_size_override("font_size", 16)
 	add_child(_attempt_label)
+	_reset_button = Button.new()
+	_reset_button.custom_minimum_size = Vector2(144, 48)
+	_reset_button.add_theme_font_size_override("font_size", 16)
+	_reset_button.pressed.connect(_reset)
+	add_child(_reset_button)
+	resized.connect(_layout)
+	LocalizationManager.language_changed.connect(_refresh)
+	_layout()
+	_reset()
 
-	var reset_btn := Button.new()
-	reset_btn.text = tr("CABLE_RESET")
-	reset_btn.size = Vector2(60, 22)
-	reset_btn.position = Vector2(size.x - 68, size.y - 44)
-	reset_btn.add_theme_font_size_override("font_size", 10)
-	add_child(reset_btn)
-	reset_btn.pressed.connect(_reset)
 
-func _load_level(idx: int) -> void:
-	var lv: Dictionary = LEVELS[idx]
-	_targets = lv["targets"].duplicate()
-	_sources = lv["sources"].duplicate()
-	_connections.clear()
-	_selected_source = ""
-	_solved = false
-	var ck: Array = lv["target_edges"].keys()
-	for i in _sources.size():
-		_src_colors[_sources[i]] = ck[i] if i < ck.size() else "amber"
+func _layout() -> void:
+	_attempt_label.size = Vector2(SIDEBAR, 48)
+	_attempt_label.position = Vector2(size.x - SIDEBAR, size.y * 0.5 - 54)
+	_reset_button.position = Vector2(size.x - SIDEBAR + 10, size.y * 0.5 + 4)
 	queue_redraw()
 
-func _draw() -> void:
-	for col_name in _connections:
-		var tpos: Vector2 = _connections[col_name]
-		var sgrid: Variant = _get_src_for_color(col_name)
-		if sgrid != null and _grid_pos.has(sgrid) and _grid_pos.has(tpos):
-			draw_line(_grid_pos[sgrid], _grid_pos[tpos], SOURCE_COLORS[col_name], 3.0)
 
-	for gpos in _grid_pos:
-		var spos: Vector2 = _grid_pos[gpos]
-		if gpos in _sources:
-			var cn: String = _src_colors[gpos]
-			draw_circle(spos, 8, SOURCE_COLORS[cn])
-			if _selected_source == cn:
-				draw_arc(spos, 13, 0, TAU, 32, BRASS, 2.0)
-		elif gpos in _targets:
-			var connected := false
-			for c in _connections.values():
-				if c == gpos: connected = true; break
-			draw_circle(spos, 8, PANEL_EDGE if connected else EMBER)
-		else:
-			draw_circle(spos, 5, PANEL_EDGE)
+func _refresh(_language: String = "") -> void:
+	_reset_button.text = LocalizationManager.t("CABLE_RESET")
+	var status := LocalizationManager.t("CABLE_ATTEMPTS") + ": " + str(_attempts)
+	if _attempts == 0:
+		status = LocalizationManager.t("CABLE_SHORT_CIRCUIT")
+	elif _solved:
+		status = LocalizationManager.t("CABLE_SUCCESS")
+	_attempt_label.text = "%d / %d\n%s" % [_current_level + 1, LEVELS.size(), status]
+	queue_redraw()
 
-func _get_src_for_color(col_name: String) -> Variant:
-	for gpos in _src_colors:
-		if _src_colors[gpos] == col_name:
-			return gpos
-	return null
-
-func _gui_input(event: InputEvent) -> void:
-	if _solved: return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var mp: Vector2 = event.position
-		if _selected_source == "":
-			for gpos in _sources:
-				var cn: String = _src_colors[gpos]
-				if _grid_pos[gpos].distance_to(mp) < 12:
-					_selected_source = cn
-					queue_redraw()
-					return
-		else:
-			for gpos in _targets:
-				if _grid_pos[gpos].distance_to(mp) < 12:
-					if _connections.values().has(gpos): return
-					var lv: Dictionary = LEVELS[_current_level]
-					if lv["target_edges"].get(_selected_source) == gpos:
-						_connections[_selected_source] = gpos
-						_selected_source = ""
-						if _connections.size() == _targets.size():
-							_solved = true
-							puzzle_solved.emit()
-						queue_redraw()
-					else:
-						_attempts -= 1
-						_attempt_label.text = tr("CABLE_ATTEMPTS") + ": " + str(_attempts)
-						_show_toast(tr("CABLE_FAIL"))
-						_selected_source = ""
-						queue_redraw()
-						if _attempts <= 0:
-							puzzle_failed.emit()
-							_show_toast(tr("CABLE_SHORT_CIRCUIT"))
-					return
-			_selected_source = ""
-			queue_redraw()
-
-func show_hint() -> void:
-	if _solved or _hint_active or _attempts <= 0: return
-	_attempts -= 1
-	_attempt_label.text = tr("CABLE_ATTEMPTS") + ": " + str(_attempts)
-	if _attempts <= 0:
-		puzzle_failed.emit()
-		_show_toast(tr("CABLE_SHORT_CIRCUIT"))
-		return
-	_hint_active = true
-	for gpos in _targets:
-		if not _connections.values().has(gpos):
-			if _hint_tween: _hint_tween.kill()
-			_hint_tween = create_tween()
-			var r := ColorRect.new()
-			r.size = Vector2(28, 28)
-			r.position = _grid_pos[gpos] - Vector2(14, 14)
-			r.color = BRASS
-			r.mouse_filter = Control.MOUSE_FILTER_PASS
-			add_child(r)
-			_hint_tween.tween_property(r, "modulate:a", 0.3, 0.5).set_trans(Tween.TRANS_SINE)
-			_hint_tween.tween_property(r, "modulate:a", 1.0, 0.5).set_trans(Tween.TRANS_SINE)
-			_hint_tween.tween_callback(func(): r.queue_free(); _hint_active = false)
-			return
 
 func _reset() -> void:
-	_load_level(_current_level)
 	_attempts = 5
-	_attempt_label.text = tr("CABLE_ATTEMPTS") + ": " + str(_attempts)
+	_connections.clear()
+	_selected_source = -1
+	_hint_source = -1
+	_refresh()
 
-func _show_toast(msg: String) -> void:
-	if _toast: _toast.queue_free()
-	_toast = Label.new()
-	_toast.text = msg
-	_toast.size = Vector2(300, 24)
-	_toast.position = Vector2(size.x * 0.5 - 150, size.y * 0.5 - 50)
-	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast.add_theme_color_override("font_color", EMBER)
-	_toast.add_theme_font_size_override("font_size", 14)
-	_toast.modulate = Color(1, 1, 1, 0)
-	add_child(_toast)
-	var tw := create_tween()
-	tw.tween_property(_toast, "modulate:a", 1.0, 0.15)
-	tw.tween_interval(1.2)
-	tw.tween_property(_toast, "modulate:a", 0.0, 0.3)
-	tw.tween_callback(func(): if _toast: _toast.queue_free(); _toast = null)
+
+func _point(index: int, socket: bool) -> Vector2:
+	var count: int = LEVELS[_current_level].size()
+	var spacing := minf(84.0, (size.x - SIDEBAR) / count)
+	var offset := minf(76.0, size.y * 0.5 - 28.0)
+	return Vector2((size.x - SIDEBAR) * 0.5 + (index - (count - 1) * 0.5) * spacing,
+			size.y * 0.5 + (offset if socket else -offset))
+
+
+func _draw() -> void:
+	if not enable_cable_puzzle:
+		return
+	var bank: Array = LEVELS[_current_level]
+	var face := Rect2(Vector2.ZERO, Vector2(size.x - SIDEBAR, size.y)).grow(-2)
+	draw_rect(face, ThemeProvider.COLOR_BG_PANEL)
+	draw_rect(face, ThemeProvider.COLOR_BORDER, false, 2.0)
+	for pin: int in _connections:
+		var start := _point(pin, false)
+		var end := _point(bank[pin], true)
+		draw_line(start, end, ThemeProvider.COLOR_BG_DARK, 9.0, true)
+		draw_line(start, end, SOURCE_COLORS[pin], 4.0, true)
+	for pin: int in bank.size():
+		for socket: bool in [false, true]:
+			var center := _point(bank[pin] if socket else pin, socket)
+			var ink: Color = SOURCE_COLORS[pin]
+			draw_circle(center, 20, ThemeProvider.COLOR_IRON)
+			draw_arc(center, 16, 0, TAU, 36, ink, 3.0, true)
+			draw_circle(center, 11, ThemeProvider.COLOR_BG_DARK if socket and not _connections.has(pin) else ink)
+			# Matching punch marks keep terminals readable without colour.
+			for mark in pin + 1:
+				var dot := center + Vector2((mark - pin * 0.5) * 4, 0)
+				draw_circle(dot, 1.5, ThemeProvider.COLOR_TEXT if socket and not _connections.has(pin) else ThemeProvider.COLOR_BG_DARK)
+			if pin == _hint_source or (not socket and pin == _selected_source):
+				draw_arc(center, 23, 0, TAU, 40, ThemeProvider.COLOR_AMBER, 2.0, true)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not enable_cable_puzzle or _solved or _attempts <= 0:
+		return
+	if event is InputEventScreenTouch:
+		if not event.pressed or event.canceled:
+			return
+	elif event is InputEventMouseButton:
+		if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT or event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+	else:
+		return
+	var bank: Array = LEVELS[_current_level]
+	for pin: int in bank.size():
+		if _connections.has(pin):
+			continue
+		if _point(pin, false).distance_to(event.position) <= TERMINAL_RADIUS:
+			accept_event()
+			_hint_source = -1
+			_selected_source = pin
+			queue_redraw()
+			return
+		if _selected_source >= 0 and _point(bank[pin], true).distance_to(event.position) <= TERMINAL_RADIUS:
+			accept_event()
+			_connect_socket(pin)
+			return
+
+
+func _connect_socket(pin: int) -> void:
+	var correct := pin == _selected_source
+	_selected_source = -1
+	_hint_source = -1
+	if not correct:
+		_spend_attempt()
+		return
+	_connections[pin] = true
+	AudioManager.play_sfx(SNAP, -5.0)
+	if _connections.size() == LEVELS[_current_level].size():
+		AudioManager.play_sfx(RELAY, -6.0)
+		if _current_level + 1 < LEVELS.size():
+			_current_level += 1
+			_reset()
+			return
+		_solved = true
+		_reset_button.disabled = true
+		_refresh()
+		puzzle_solved.emit()
+		return
+	queue_redraw()
+
+
+func _spend_attempt() -> void:
+	_attempts -= 1
+	_refresh()
+	if _attempts == 0:
+		puzzle_failed.emit()
+	else:
+		EventBus.toast_requested.emit(LocalizationManager.t("CABLE_FAIL"), "info")
+
+
+func show_hint() -> void:
+	if not enable_cable_puzzle or _solved or _hint_source >= 0 or _attempts <= 1:
+		return
+	if _selected_source < 0:
+		for pin in LEVELS[_current_level].size():
+			if not _connections.has(pin):
+				_selected_source = pin
+				break
+	_hint_source = _selected_source
+	_attempts -= 1
+	_refresh()

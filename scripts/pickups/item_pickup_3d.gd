@@ -19,6 +19,7 @@ class_name ItemPickup3D
 const _Meshes := preload("res://scripts/art/pickup_meshes.gd")
 
 var _picked_up: bool = false
+var _pickup_tween: Tween
 ## Where this pickup sits in its district's loot list (DistrictLoot): taken keys are not spawned again, the rest are.
 var loot_key: String = ""
 
@@ -71,11 +72,23 @@ func _on_body_entered(body: Node) -> void:
 	# квестов срабатывали дважды.
 
 	# Всплываем и гаснем: масштаб вместо несуществующего modulate.
-	var tween := create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(self, "global_position:y", global_position.y + 0.6, 0.28)
-	tween.tween_property(self, "scale", Vector3(0.05, 0.05, 0.05), 0.28)
-	tween.chain().tween_callback(queue_free)
+	if not is_inside_tree():
+		queue_free()
+		return
+	_pickup_tween = create_tween().set_parallel(true)
+	_pickup_tween.tween_property(self, "global_position:y", global_position.y + 0.6, 0.28)
+	_pickup_tween.tween_property(self, "scale", Vector3(0.05, 0.05, 0.05), 0.28)
+	_pickup_tween.chain().tween_callback(queue_free)
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_pickup_tween):
+		_pickup_tween.kill()
+	_pickup_tween = null
+	# A consumed pickup detached during its animation must never be reused.
+	if _picked_up and not is_queued_for_deletion():
+		queue_free()
+
 
 func set_item(item: StringName, qty: int) -> void:
 	item_id = item

@@ -8,16 +8,24 @@ const READY := &"BONUS_READY"
 const SAVE_FAILED := &"BONUS_SAVE_FAILED"
 const CLOCK_SLACK_SEC := 120
 const MAX_AD_CLAIMS := 3
+const MIN_WATCH_MS := 1000
+const MAX_SESSION_MS := 180000
+const SETTLEMENT_GRACE_MS := 30000
+const BRIDGE_NAME := &"MapRewardAds"
 
 var _config: Dictionary = {}
 var _bridge: Object
+var _trusted_at_start: int
 var _wall_at_start: int
 var _ticks_at_start: int
 var _boot_count := -1
 var _ad_token := ""
+var _requested_ms := -1
 var _ad_run := ""
 var _ad_earned := false
 var _retry_at := 0
+var _settle_until := 0
+var _committing := false
 
 
 func _ready() -> void:
@@ -27,11 +35,47 @@ func _ready() -> void:
 		_config = raw
 	if OS.get_name() == "Android" and Engine.has_singleton("MapRewardAds"):
 		_bridge = Engine.get_singleton("MapRewardAds")
-		_bridge.connect("completed", _on_ad_completed)
-		_bridge.connect("privacy_changed", changed.emit)
-		_boot_count = int(_bridge.call("bootCount"))
+		if is_instance_valid(_bridge) and _bridge.has_signal("completed"):
+			_bridge.connect("completed", _on_ad_completed)
+		if is_instance_valid(_bridge) and _bridge.has_signal("privacy_changed"):
+			_bridge.connect("privacy_changed", changed.emit)
+		if _bridge_has(&"bootCount"):
+			var count: Variant = _bridge.call("bootCount")
+			_boot_count = count if count is int and count >= 0 else -1
 	_wall_at_start = int(Time.get_unix_time_from_system())
 	_ticks_at_start = _ticks()
+	_trusted_at_start = SecurityVault.clock_watermark_utc()
+	set_process(false)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED and is_node_ready():
+		cancel_unshown_ad()
+	if what == NOTIFICATION_APPLICATION_RESUMED and is_node_ready() and SecurityVault.needs_resume_clock_reset():
+		# Without elapsedRealtime, suspend duration is unproved. Preserve the
+		# previously measured watermark, neither minting time nor flagging sleep.
+		_ticks_at_start = _ticks()
+		_wall_at_start = int(Time.get_unix_time_from_system())
+		_trusted_at_start = SecurityVault.clock_watermark_utc()
+		_boot_count = -1
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_bridge):
+		if _bridge.has_signal("completed") and _bridge.is_connected("completed", _on_ad_completed):
+			_bridge.disconnect("completed", _on_ad_completed)
+		if _bridge.has_signal("privacy_changed") and _bridge.is_connected("privacy_changed", changed.emit):
+			_bridge.disconnect("privacy_changed", changed.emit)
+		cancel_unshown_ad()
+		if _bridge_has(&"cancelPreload"):
+			_bridge.call("cancelPreload")
+	_bridge = null
+	_ad_token = ""
+	_requested_ms = -1
+	_ad_run = ""
+	_ad_earned = false
+	_retry_at = 0
+	_settle_until = 0
 	set_process(false)
 
 
@@ -39,33 +83,59 @@ func _valid_config(raw: Dictionary) -> bool:
 	if not (raw.get("test_mode") is bool):
 		return false
 	for key: String in ["android_app_id", "android_rewarded_unit_id"]:
-		if not (raw.get(key) is String) or raw[key].is_empty():
+		if not (raw.get(key) is String) or raw.get(key).strip_edges().is_empty():
 			return false
 	for key: String in ["supply_cooldown_sec", "supply_reward_coins", "ad_reward_coins", "max_ad_bonuses_per_12h"]:
 		var value: Variant = raw.get(key)
-		if not (value is float or value is int) or value < 1 or value > 86400 or value != floor(value):
+		if not (value is float or value is int) or not is_finite(float(value)) or value < 1 or value > 86400 or value != floor(value):
 			return false
-	return raw.max_ad_bonuses_per_12h <= MAX_AD_CLAIMS
+	return int(raw.get("max_ad_bonuses_per_12h", 0)) <= MAX_AD_CLAIMS
+
+
+func _bridge_has(method: StringName) -> bool:
+	return SecurityVault.bridge_allowed(_bridge, BRIDGE_NAME) and _bridge.has_method(method)
 
 
 func _ticks() -> int:
-	return int(_bridge.call("elapsedMillis")) if _bridge != null else Time.get_ticks_msec()
+	return SecurityVault.elapsed_msec()
 
 
 func _now(ledger: Dictionary) -> int:
 	var wall := int(Time.get_unix_time_from_system())
 	var ticks := _ticks()
-	var elapsed := maxi(0, (ticks - _ticks_at_start) / 1000)
-	var expected := _wall_at_start + elapsed
-	if _boot_count >= 0 and int(ledger.get("boot_count", -1)) == _boot_count:
-		var previous_ticks := int(ledger.boot_elapsed_ms)
-		if ticks < previous_ticks:
-			return 0
-		expected = mini(expected, int(ledger.max_seen_utc) + (ticks - previous_ticks) / 1000)
-	# Use the lower clock so a wall-clock jump cannot accelerate a live cooldown.
-	if abs(wall - expected) > CLOCK_SLACK_SEC or wall < int(ledger.get("max_seen_utc", 0)):
+	var eff := _effective_time(ledger, wall, ticks,
+		_boot_count, _wall_at_start, _ticks_at_start, _trusted_at_start)
+	if eff <= 0:
+		SecurityVault.tamper_detected.emit(&"clock_tamper")
 		return 0
-	return maxi(int(ledger.get("max_seen_utc", 0)), mini(wall, expected))
+	if not SecurityVault.check_clock(eff, ticks, wall):
+		return 0
+	return eff
+
+
+static func _effective_time(ledger: Dictionary, wall: int, ticks: int, boot_count: int,
+		wall_at_start: int, ticks_at_start: int, trusted_at_start: int) -> int:
+	var floor_value: Variant = ledger.get("max_seen_utc", 0)
+	if not floor_value is int or floor_value < 0 or floor_value > SecurityVault.MAX_WALL_CLOCK_UTC:
+		return 0
+	var floor_utc := int(floor_value)
+	if wall <= 0 or wall > SecurityVault.MAX_WALL_CLOCK_UTC or wall_at_start <= 0 or wall_at_start > SecurityVault.MAX_WALL_CLOCK_UTC:
+		return 0
+	if ticks_at_start < 0 or ticks < ticks_at_start or ticks > SecurityVault.MAX_WALL_CLOCK_UTC * 1000 or wall < floor_utc:
+		return 0
+	var elapsed := (ticks - ticks_at_start) / 1000
+	var expected := wall_at_start + elapsed
+	if absi(wall - expected) > CLOCK_SLACK_SEC:
+		return 0
+	if boot_count >= 0 and ledger.get("boot_count", -1) == boot_count:
+		var previous_ticks: Variant = ledger.get("boot_elapsed_ms")
+		if not previous_ticks is int or previous_ticks < 0 or ticks < previous_ticks:
+			return 0
+		expected = mini(expected, floor_utc + (ticks - previous_ticks) / 1000)
+	elif trusted_at_start > 0:
+		# An unknown boot or process restart proves only time observed since startup.
+		expected = mini(expected, trusted_at_start + elapsed)
+	return maxi(floor_utc, mini(wall, expected))
 
 
 func _ledger() -> Dictionary:
@@ -85,12 +155,13 @@ func _ledger() -> Dictionary:
 
 
 func _recent_ads(ledger: Dictionary, now: int) -> Array:
-	var cutoff := now - int(_config.supply_cooldown_sec)
-	return (ledger.ad_claim_times as Array).filter(func(stamp: int) -> bool: return stamp > cutoff)
+	var cutoff := now - int(_config.get("supply_cooldown_sec", 0))
+	var times: Array = ledger.get("ad_claim_times", [])
+	return times.filter(func(stamp: int) -> bool: return stamp > cutoff)
 
 
 func _available() -> bool:
-	return not _config.is_empty() and SecurityVault.integrity_ok and not SecurityVault.save_rejected and GameManager.is_playing()
+	return _valid_config(_config) and SecurityVault.grants_allowed() and GameManager.is_playing()
 
 
 func supply_coins() -> int:
@@ -109,11 +180,17 @@ func supply_wait() -> int:
 	var now := _now(ledger)
 	if now <= 0:
 		return -1
-	return maxi(0, ledger.last_supply_utc + int(_config.supply_cooldown_sec) - now)
+	return maxi(0, int(ledger.get("last_supply_utc", 0)) + int(_config.get("supply_cooldown_sec", 0)) - now)
+
+
+func _online() -> bool:
+	return _bridge_has(&"isOnline") and _bridge.call("isOnline") == true
 
 
 func online_offer() -> bool:
-	return _available() and _bridge != null and bool(_bridge.call("isOnline"))
+	if not _available() or not _online():
+		return false
+	return OS.is_debug_build() or _config.get("test_mode", true) == false
 
 
 func ad_slots() -> int:
@@ -121,7 +198,7 @@ func ad_slots() -> int:
 		return 0
 	var ledger := _ledger()
 	var now := _now(ledger)
-	return int(_config.max_ad_bonuses_per_12h) - _recent_ads(ledger, now).size() if now > 0 else 0
+	return maxi(0, int(_config.get("max_ad_bonuses_per_12h", 0)) - _recent_ads(ledger, now).size()) if now > 0 else 0
 
 
 func ad_in_progress() -> bool:
@@ -129,12 +206,38 @@ func ad_in_progress() -> bool:
 
 
 func privacy_options_available() -> bool:
-	return online_offer() and bool(_bridge.call("privacyOptionsRequired"))
+	return _online() and is_privacy_options_required()
 
 
 func show_privacy_options() -> void:
 	if privacy_options_available() and not ad_in_progress():
+		open_privacy_options()
+
+
+## Contract aliases for the UMP API exposed by the native Android bridge.
+func is_privacy_options_required() -> bool:
+	if _bridge_has(&"isPrivacyOptionsRequired"):
+		return _bridge.call("isPrivacyOptionsRequired") == true
+	return _bridge_has(&"privacyOptionsRequired") and _bridge.call("privacyOptionsRequired") == true
+
+
+func open_privacy_options() -> void:
+	if ad_in_progress():
+		return
+	if not privacy_options_available():
+		_ad_unavailable()
+		return
+	if _bridge_has(&"showPrivacyOptionsForm"):
+		_bridge.call("showPrivacyOptionsForm")
+	elif _bridge_has(&"showPrivacyOptions"):
 		_bridge.call("showPrivacyOptions")
+	else:
+		_ad_unavailable()
+
+
+## Ad-free owners claim the same 12h supply drop directly, never through an ad prompt.
+func supply_requires_ad() -> bool:
+	return online_offer() and not BillingService.is_ad_free()
 
 
 func claim_supply() -> bool:
@@ -142,74 +245,145 @@ func claim_supply() -> bool:
 		return false
 	var ledger := _ledger()
 	var now := _now(ledger)
-	if now <= 0 or now - ledger.last_supply_utc < int(_config.supply_cooldown_sec):
+	if now <= 0 or now - int(ledger.get("last_supply_utc", 0)) < int(_config.get("supply_cooldown_sec", 0)):
 		return false
-	ledger.last_supply_utc = now
+	ledger["last_supply_utc"] = now
 	return _commit(ledger, now, supply_coins(), _receipt())
 
 
+func _preloading() -> bool:
+	return _bridge_has(&"isPreloadPending") and _bridge.call("isPreloadPending") == true
+
+
+func _ad_unavailable() -> void:
+	if not _online():
+		EventBus.toast_requested.emit(LocalizationManager.t("MAP_AD_OFFLINE"), "info")
+	else:
+		EventBus.toast_requested.emit(LocalizationManager.t("MAP_AD_UNAVAILABLE"), "info")
+
+
 func watch_ad() -> bool:
-	if ad_in_progress() or ad_slots() <= 0 or not SecurityVault.bonus_integrity_ok():
+	if ad_in_progress() or _committing:
 		return false
-	if CoinWallet.guarded_balance() > CoinWallet.MAX_COINS - ad_coins():
+	if not _available() or not SecurityVault.bonus_integrity_ok():
+		_ad_unavailable()
+		return false
+	var unit := String(_config.get("android_rewarded_unit_id", ""))
+	var use_test_unit: bool = OS.is_debug_build() and _config.test_mode
+	if not OS.is_debug_build() and _config.test_mode:
+		_ad_unavailable()
+		return false
+	if not _online() or _preloading():
+		# A preload never owns a receipt or locks the claim button.
+		if not _preloading() and _bridge_has(&"requestPreload"):
+			_bridge.call("requestPreload", unit, use_test_unit)
+		_ad_unavailable()
+		return false
+	if not _bridge_has(&"requestReward") or not _bridge_has(&"takeEarnedReward"):
+		_ad_unavailable()
+		return false
+	var ledger := _ledger()
+	var now := _now(ledger)
+	if now <= 0 or CoinWallet.guarded_balance() > CoinWallet.MAX_COINS - ad_coins():
+		EventBus.toast_requested.emit(LocalizationManager.t("MAP_REWARD_BLOCKED"), "info")
+		return false
+	if _recent_ads(ledger, now).size() >= int(_config.max_ad_bonuses_per_12h):
+		EventBus.toast_requested.emit(LocalizationManager.t("MAP_AD_LIMIT"), "info")
 		return false
 	_ad_token = _receipt()
 	if _ad_token.is_empty():
+		_ad_unavailable()
 		return false
 	_ad_run = SaveSystem.get_run_id()
-	_bridge.call("requestReward", _ad_token, String(_config.android_rewarded_unit_id), bool(_config.test_mode))
+	_requested_ms = _ticks()
+	set_process(true)
+	_bridge.call("requestReward", _ad_token, unit, use_test_unit)
 	changed.emit()
 	return true
 
 
 func cancel_unshown_ad() -> void:
-	if _bridge != null and ad_in_progress() and not _ad_earned:
+	if _bridge_has(&"cancelUnshown") and ad_in_progress() and not _ad_earned:
 		_bridge.call("cancelUnshown", _ad_token)
 
 
-func _on_ad_completed(token: String, earned: bool) -> void:
-	if token != _ad_token or _ad_token.is_empty():
+static func _watch_window(elapsed: int, debug_fixture: bool) -> bool:
+	return elapsed >= 0 and elapsed <= MAX_SESSION_MS and (debug_fixture or elapsed >= MIN_WATCH_MS)
+
+
+func _on_ad_completed(token: Variant, earned: Variant) -> void:
+	if not token is String or token != _ad_token or _ad_token.is_empty() or _ad_earned:
 		return
-	if not earned or not bool(_bridge.call("takeEarnedReward", token)):
+	if _committing:
+		_on_ad_completed.call_deferred(token, earned)
+		return
+	var debug_fixture := OS.is_debug_build() and OS.get_name() != "Android"
+	var ticks := _ticks()
+	if not earned is bool or not earned or not _watch_window(ticks - _requested_ms, debug_fixture) \
+			or not _bridge_has(&"takeEarnedReward") or _bridge.call("takeEarnedReward", token) != true:
 		_clear_ad()
+		if _preloading() or not _online():
+			_ad_unavailable()
+		else:
+			# The bridge uses the same negative result for consent failure and dismissal.
+			EventBus.toast_requested.emit(LocalizationManager.t("MAP_AD_INCOMPLETE"), "info")
 		return
 	_ad_earned = true
+	_settle_until = ticks + SETTLEMENT_GRACE_MS
 	_process(0.0)
 
 
 func _process(_delta: float) -> void:
-	if not _ad_earned or Time.get_ticks_msec() < _retry_at:
+	if _committing or not ad_in_progress():
 		return
-	if SecurityVault.save_rejected or _ad_run != SaveSystem.get_run_id():
+	var ticks := _ticks()
+	var expired := ticks < _requested_ms or ticks > (_settle_until if _ad_earned else _requested_ms + MAX_SESSION_MS)
+	if expired or SecurityVault.save_rejected or _ad_run != SaveSystem.get_run_id() or (not _ad_earned and not is_instance_valid(_bridge)):
+		# Invalidate before cancellation, which may synchronously deliver a callback.
+		var cancelled := _ad_token
+		var earned := _ad_earned
 		_clear_ad()
+		if not earned and _bridge_has(&"cancelUnshown"):
+			_bridge.call("cancelUnshown", cancelled)
+		EventBus.toast_requested.emit(LocalizationManager.t("MAP_REWARD_BLOCKED"), "info")
+		return
+	if not _ad_earned or ticks < _retry_at:
 		return
 	var ledger := _ledger()
 	var now := _now(ledger)
 	if _available() and now > 0:
 		var recent := _recent_ads(ledger, now)
-		if recent.size() < int(_config.max_ad_bonuses_per_12h):
-			recent.append(now)
-			ledger.ad_claim_times = recent
-			if _commit(ledger, now, ad_coins(), _ad_token):
-				EventBus.toast_requested.emit(LocalizationManager.tf("MAP_BONUS_CREDITED", [ad_coins()]), "success")
-				_clear_ad()
-				return
-	# Retry a failed disk write using the same receipt and without replaying the ad.
-	_retry_at = Time.get_ticks_msec() + 1000
-	set_process(true)
+		if recent.size() >= int(_config.max_ad_bonuses_per_12h):
+			_clear_ad()
+			EventBus.toast_requested.emit(LocalizationManager.t("MAP_AD_LIMIT"), "info")
+			return
+		recent.append(now)
+		ledger.ad_claim_times = recent
+		if _commit(ledger, now, ad_coins(), _ad_token):
+			_clear_ad()
+			EventBus.toast_requested.emit(LocalizationManager.tf("MAP_BONUS_CREDITED", [ad_coins()]), "success")
+			return
+	# Bound disk retries to the settlement window, independent of watch duration.
+	var first_retry := _retry_at == 0
+	_retry_at = ticks + 1000
+	if first_retry:
+		EventBus.toast_requested.emit(LocalizationManager.t("MAP_AD_SAVING"), "info")
 
 
 func _clear_ad() -> void:
 	_ad_token = ""
+	_requested_ms = -1
 	_ad_run = ""
 	_ad_earned = false
 	_retry_at = 0
+	_settle_until = 0
 	set_process(false)
 	changed.emit()
 
 
 func _commit(ledger: Dictionary, now: int, amount: int, receipt: String) -> bool:
-	if receipt.is_empty() or receipt == ledger.last_claim_id or not SecurityVault.bonus_integrity_ok():
+	if _committing or not CoinWallet.valid_delta(amount) or receipt.is_empty() or receipt == ledger.get("last_claim_id", "") \
+			or not _available() or not SecurityVault.bonus_integrity_ok():
 		return false
 	ledger.max_seen_utc = now
 	ledger.last_claim_id = receipt
@@ -219,14 +393,22 @@ func _commit(ledger: Dictionary, now: int, amount: int, receipt: String) -> bool
 	var balance := CoinWallet.guarded_balance() + amount
 	if balance > CoinWallet.MAX_COINS:
 		return false
+	_committing = true
 	var result := SaveSystem.commit_bonus(ledger, {"coins": balance}, func() -> StringName:
 		return READY if _available() else SAVE_FAILED)
-	if result != READY:
-		return false
-	CoinWallet.apply_saved_balance(balance)
-	changed.emit()
-	return true
+	if result == READY:
+		# Publish the receipt only with the full balance committed to the wallet guard.
+		var stored_balance := SecurityVault.get_guarded_int(SecurityVault.WALLET_BALANCE_KEY, -1)
+		if stored_balance != balance:
+			_committing = false
+			SecurityVault.tamper_detected.emit(&"uncommitted_wallet_balance")
+			return false
+		CoinWallet.apply_saved_balance(stored_balance)
+		changed.emit()
+	_committing = false
+	return result == READY
 
 
 func _receipt() -> String:
-	return Crypto.new().generate_random_bytes(16).hex_encode()
+	var entropy := Crypto.new().generate_random_bytes(16)
+	return entropy.hex_encode() if entropy.size() == 16 else ""

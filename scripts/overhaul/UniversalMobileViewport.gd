@@ -1,11 +1,34 @@
 extends Node
 ## Screen roots and their decorative backdrops may stretch. Embedded widgets keep their own layout.
+signal insets_changed
+
+var _last_insets := Vector4.ZERO
+
 func _ready() -> void:
+	# Android can move system bars or reverse landscape without a size change.
+	if OS.has_feature("mobile"):
+		var timer := Timer.new()
+		timer.process_mode = Node.PROCESS_MODE_ALWAYS
+		timer.ignore_time_scale = true
+		timer.wait_time = 0.25
+		timer.timeout.connect(_check_insets)
+		add_child(timer)
+		timer.start()
+		_check_insets()
 	get_tree().node_added.connect(_on_node_added)
+
+func _check_insets() -> void:
+	var current := UiScale.insets(get_viewport().get_visible_rect().size)
+	if current != _last_insets:
+		_last_insets = current
+		insets_changed.emit()
 
 func _on_node_added(node: Node) -> void:
 	if not node is Control:
 		return
+	if node is ScrollContainer:
+		node.get_v_scroll_bar().custom_minimum_size.x = maxf(48.0, node.get_v_scroll_bar().custom_minimum_size.x)
+		node.get_h_scroll_bar().custom_minimum_size.y = maxf(48.0, node.get_h_scroll_bar().custom_minimum_size.y)
 	var parent := node.get_parent()
 	if node.scene_file_path.begins_with("res://scenes/ui/") and not parent is Container:
 		if parent is Window or parent is CanvasLayer or node.anchor_right == 1.0 and node.anchor_bottom == 1.0:

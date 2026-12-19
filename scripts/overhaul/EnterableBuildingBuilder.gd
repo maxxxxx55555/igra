@@ -60,7 +60,7 @@ static func build_enterable_room(
 		_add_visual_box(root, "SillBand", Vector3(x, 1.22, front_z + 0.15), Vector3(side_w, 0.08, 0.25), wall_mat, 0)
 	_add_visual_box(root, "DripCourse", Vector3(0, ROOM_HEIGHT - 0.08, front_z + 0.15), Vector3(w + 0.22, 0.15, 0.26), wall_mat, 0)
 
-	# 4. Architectural door frame & warm dim threshold beacon (emissive only -> 0 extra dynamic lights!)
+	# 4. Architectural door frame and unpowered fixtures.
 	var frame_mat: StandardMaterial3D = StandardMaterial3D.new()
 	frame_mat.albedo_color = Color(0.14, 0.16, 0.17, 1.0)
 	frame_mat.roughness = 0.72
@@ -69,7 +69,6 @@ static func build_enterable_room(
 	_add_visual_box(root, "FrameRight", Vector3(DOOR_WIDTH * 0.5, DOOR_HEIGHT * 0.5, front_z + 0.04), Vector3(0.10, DOOR_HEIGHT, 0.34), frame_mat, INTERIOR_CULL_DIST)
 	_add_visual_box(root, "FrameTop", Vector3(0.0, DOOR_HEIGHT, front_z + 0.04), Vector3(DOOR_WIDTH + 0.20, 0.12, 0.34), frame_mat, INTERIOR_CULL_DIST)
 
-	# Warm interior fixture (emissive bulb + gentle shade, zero dynamic light bloat)
 	var bulb_mat: StandardMaterial3D = _bulb()
 	_add_visual_box(root, "PorchLamp", Vector3(0.0, DOOR_HEIGHT + 0.22, front_z + 0.22), Vector3(0.24, 0.10, 0.14), bulb_mat, INTERIOR_CULL_DIST)
 	_add_visual_box(root, "InteriorCeilingFixture", Vector3(0.0, ROOM_HEIGHT - 0.18, -0.4), Vector3(0.45, 0.08, 0.18), bulb_mat, INTERIOR_CULL_DIST)
@@ -204,8 +203,9 @@ static var _shared_fixture: StandardMaterial3D
 static func _bulb() -> StandardMaterial3D:
 	if _shared_fixture == null:
 		_shared_fixture = StandardMaterial3D.new()
-		_shared_fixture.albedo_color = Color("#ad905f")
-		_shared_fixture.emission_enabled = true
-		_shared_fixture.emission = Color("#d4a94e")
-		_shared_fixture.emission_energy_multiplier = 0.18
+		_shared_fixture.albedo_color = Color(0.18, 0.16, 0.14)
+		_shared_fixture.roughness = 0.54
+		_shared_fixture.metallic = 0.25
+		_shared_fixture.emission_enabled = false
+		_shared_fixture.emission_energy_multiplier = 0.0
 	return _shared_fixture

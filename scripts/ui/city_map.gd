@@ -25,10 +25,10 @@ const DISTRICT_NAME_KEYS: Array[String] = [
 
 ## Цвет кружка по стадии восстановления.
 const STAGE_COLORS: Array[Color] = [
-	Color(0.30, 0.31, 0.35),  # DARK
-	Color(0.55, 0.42, 0.20),  # PARTIAL
-	Color(0.79, 0.64, 0.29),  # STREETS
-	Color(0.37, 0.54, 0.31),  # FULL
+	ThemeProvider.COLOR_TEXT_DIM,  # DARK
+	ThemeProvider.COLOR_CAPTION_WHITE,  # PARTIAL
+	ThemeProvider.COLOR_SODIUM,  # STREETS
+	UnslopThemeStyler.EMERALD,  # FULL
 ]
 
 ## V2 SKIN WIRING P1: hex_[color]_128.png per DistrictData.Stage, plus a
@@ -47,15 +47,11 @@ const STAGE_KEYS: Array[String] = [
 	"MAP_STAGE_0", "MAP_STAGE_1", "MAP_STAGE_2", "MAP_STAGE_3",
 ]
 
-## A row is the crest, the stage pip, the name, the stage and this button: 32 + 16 + 190 + 150 + 230 + 4 gaps of 12 = 666 px,
-## inside the 680 px list less its scroll bar. At 190 px for the button the longest lock text ("Закрыт: Жилые кварталы") ran
-## past the row and the list got a horizontal bar of its own.
-## Wave 2.5: the travel list shares the screen with the light-revealed city,
-## so its rows were compacted to fit a 34-38% right column without a horizontal bar.
-const NAME_WIDTH: float = 108.0
-const STAGE_WIDTH: float = 78.0
-const ACTION_SIZE := Vector2(140, 34)
+## Stack the name and stage so a long translated district never competes
+## with the travel button or forces a horizontal scrollbar.
+const ACTION_SIZE := Vector2(140, 48)
 
+var _map_viewport: Viewport
 var _list: VBoxContainer = null
 var _title: Label = null
 var _close_button: Button = null
@@ -82,7 +78,7 @@ class LightRevealArt:
 		var prog: Array[int] = []
 		var names: Array[String] = []
 		var cur_idx: int = 1
-		var cur_id: StringName = DistrictManager.current_district if DistrictManager != null else &"suburbs"
+		var cur_id: StringName = StringName(DistrictManager.current_district) if DistrictManager != null else &"suburbs"
 		for i: int in CANON.size():
 			var id: StringName = CANON[i]
 			if id == cur_id:
@@ -93,7 +89,7 @@ class LightRevealArt:
 			names.append(LocalizationManager.t(DISTRICT_NAME_KEYS[i]))
 		var map_w: float = maxf(0.0, size.x - clampf(size.x * 0.36, 430.0, 640.0) - 48.0)
 		var map_rect := Rect2(16.0, 16.0, map_w, maxf(0.0, size.y - 32.0))
-		Style3OrganicCityMap.draw_city_map(self, map_rect, cur_idx, prog, names, ThemeDB.fallback_font)
+		Style3OrganicCityMap.draw_city_map(self, map_rect, cur_idx, prog, names, ThemeProvider.heading_font())
 		draw_rect(map_rect, AntiSlopThemeDirector.COL_IRON_EDGE, false, 1.0)
 
 func _ready() -> void:
@@ -102,9 +98,9 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = CraftThemeBridge.build()
 	_build()
-	var viewport: Viewport = get_viewport()
-	if not viewport.size_changed.is_connected(_apply_map_layout):
-		viewport.size_changed.connect(_apply_map_layout)
+	_map_viewport = get_viewport()
+	if not _map_viewport.size_changed.is_connected(_apply_map_layout):
+		_map_viewport.size_changed.connect(_apply_map_layout)
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.connect(_on_language_changed)
 	if not EventBus.district_stage_changed.is_connected(_on_district_stage_changed):
@@ -116,14 +112,14 @@ func _ready() -> void:
 			_refresh())
 
 func _exit_tree() -> void:
-	var viewport: Viewport = get_viewport()
-	if viewport != null and viewport.size_changed.is_connected(_apply_map_layout):
-		viewport.size_changed.disconnect(_apply_map_layout)
-	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
+	if is_instance_valid(_map_viewport) and _map_viewport.size_changed.is_connected(_apply_map_layout):
+		_map_viewport.size_changed.disconnect(_apply_map_layout)
+	_map_viewport = null
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.disconnect(_on_language_changed)
-	if EventBus != null and EventBus.district_stage_changed.is_connected(_on_district_stage_changed):
+	if is_instance_valid(EventBus) and EventBus.district_stage_changed.is_connected(_on_district_stage_changed):
 		EventBus.district_stage_changed.disconnect(_on_district_stage_changed)
-	if EventBus != null and EventBus.district_entered.is_connected(_on_district_entered):
+	if is_instance_valid(EventBus) and EventBus.district_entered.is_connected(_on_district_entered):
 		EventBus.district_entered.disconnect(_on_district_entered)
 
 func _on_district_stage_changed(_district_id: StringName, _stage: int) -> void:
@@ -134,7 +130,7 @@ func _on_district_entered(_district_id: StringName) -> void:
 
 func _build() -> void:
 	var bg := ColorRect.new()
-	bg.color = Color(0.0235294, 0.0588235, 0.0745098, 1.0)  # keep the live player/enemies out of the charted city
+	bg.color = UnslopThemeStyler.COAL  # keep the live player/enemies out of the charted city
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
@@ -154,16 +150,19 @@ func _build() -> void:
 	_panel.add_child(root)
 
 	_title = Label.new()
-	_title.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE)
-	_title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_title)
+	UnslopThemeStyler.UIWindowFrame.apply(_panel, _title)
+	_title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI)
 
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.follow_focus = true
 	root.add_child(_scroll)
 
 	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 6)
+	_list.add_theme_constant_override("separation", 8)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_list)
 
@@ -171,6 +170,7 @@ func _build() -> void:
 	_close_button = close
 	close.text = LocalizationManager.t("BTN_CLOSE")
 	close.custom_minimum_size = Vector2(160, 48)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	close.pressed.connect(_close)
 	root.add_child(close)
 	_apply_map_layout()
@@ -183,7 +183,7 @@ func _apply_map_layout() -> void:
 		return
 	var vp := get_viewport().get_visible_rect().size
 	var column_w: float = clampf(vp.x * 0.36, 430.0, 640.0)
-	var panel_h: float = clampf(vp.y - 80.0, 480.0, 640.0)
+	var panel_h: float = minf(vp.y - 36.0, 640.0)
 	var margin: float = 18.0
 	_panel.anchor_left = 1.0
 	_panel.anchor_right = 1.0
@@ -194,7 +194,7 @@ func _apply_map_layout() -> void:
 	_panel.offset_top = -panel_h * 0.5
 	_panel.offset_bottom = panel_h * 0.5
 	_panel.custom_minimum_size = Vector2(column_w, panel_h)
-	_scroll.custom_minimum_size = Vector2(maxf(420.0, column_w - 20.0), maxf(360.0, panel_h - 180.0))
+	(_map_art as Control).queue_redraw()
 
 func _on_language_changed(_language: String) -> void:
 	_close_button.text = LocalizationManager.t("BTN_CLOSE")
@@ -203,7 +203,14 @@ func _on_language_changed(_language: String) -> void:
 func _refresh() -> void:
 	if _list == null:
 		return
+	# District progress and locale changes rebuild the travel list. Restore
+	# focus by destination rather than by row index when a district opens.
+	var focus := get_viewport().gui_get_focus_owner()
+	var destination: StringName = &""
+	if focus != null and _list.is_ancestor_of(focus):
+		destination = focus.get_meta(&"travel_to", &"")
 	for c in _list.get_children():
+		_list.remove_child(c)
 		c.queue_free()
 	var pg := get_node_or_null("/root/PowerGrid")
 	var dm := get_node_or_null("/root/DistrictManager")
@@ -217,10 +224,13 @@ func _refresh() -> void:
 	if _map_art != null and _map_art.has_method("refresh"):
 		_map_art.call("refresh", pg)
 
-	# district travel lists only the destinations the player already knows (the owner's map rules): no locked name
 	for id in CANON:
-		if pg == null or pg.is_unlocked(id) or id == current:
-			_list.add_child(_make_row(id, pg, current))
+		var row := _make_row(id, pg, current)
+		_list.add_child(row)
+		if id == destination:
+			var action := row.find_child("Travel", true, false) as Button
+			if action != null and not action.disabled:
+				action.grab_focus()
 
 func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 	var stage: int = pg.get_stage(id) if pg != null else 0
@@ -228,9 +238,19 @@ func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 	var is_here: bool = id == current
 
 	var row := PanelContainer.new()
+	var inset := StyleBoxFlat.new()
+	inset.set_content_margin_all(10.0)
+	var finish := UnslopThemeStyler.Finish.CARD_LIT if is_here else UnslopThemeStyler.Finish.CARD
+	row.add_theme_stylebox_override(&"panel", UnslopThemeStyler.finish_box(inset, finish))
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	row.add_child(hb)
+	if is_here:
+		var marker := ColorRect.new()
+		marker.color = ThemeProvider.COLOR_SODIUM
+		marker.custom_minimum_size.x = 4
+		marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(marker)
 
 	# Герб района — какой это район; отдельно от кружка ниже (тот про стадию сети).
 	var crest_path := "res://assets/textures/crests/crest_%s_96.png" % String(id)
@@ -263,33 +283,53 @@ func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hb.add_child(dot)
 
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	details.add_theme_constant_override(&"separation", 4)
+	hb.add_child(details)
 	var name_lbl := Label.new()
 	name_lbl.text = _display_name(id, pg)
-	name_lbl.custom_minimum_size = Vector2(NAME_WIDTH, 34)
-	name_lbl.clip_text = true
-	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_lbl.add_theme_font_override(&"font", ThemeProvider.heading_font())
+	name_lbl.add_theme_font_size_override(&"font_size", 18)
 	name_lbl.add_theme_color_override("font_color",
 		ThemeProvider.COLOR_TEXT if unlocked else ThemeProvider.COLOR_TEXT_DIM)
-	hb.add_child(name_lbl)
+	details.add_child(name_lbl)
 
 	var stage_lbl := Label.new()
 	stage_lbl.text = LocalizationManager.t(STAGE_KEYS[clampi(stage, 0, 3)])
-	stage_lbl.custom_minimum_size = Vector2(STAGE_WIDTH, 34)
-	stage_lbl.clip_text = true
-	stage_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	stage_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
-	hb.add_child(stage_lbl)
+	stage_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var badge := StyleBoxFlat.new()
+	badge.bg_color = ThemeProvider.COLOR_BG_DARK
+	badge.border_color = STAGE_COLORS[clampi(stage, 0, 3)]
+	badge.border_width_left = 4
+	badge.set_corner_radius_all(4)
+	badge.set_content_margin_all(4)
+	badge.content_margin_left = 10
+	stage_lbl.add_theme_stylebox_override("normal", badge)
+	stage_lbl.add_theme_font_size_override("font_size", 14)
+	stage_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT if stage == DistrictData.Stage.FULL else badge.border_color)
+	details.add_child(stage_lbl)
 
 	var action := Button.new()
-	action.custom_minimum_size = ACTION_SIZE
-	action.clip_text = true
-	action.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	action.name = "Travel"
+	CraftThemeBridge.prepare_action(action, unlocked and not is_here)
+	action.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	action.set_meta(&"travel_to", id)
+	action.custom_minimum_size = ACTION_SIZE.max(Vector2.ONE * UiScale.min_touch())
+	action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if is_here:
 		action.text = LocalizationManager.t("MAP_YOU_ARE_HERE")
+		action.add_theme_color_override("font_disabled_color", ThemeProvider.COLOR_SODIUM)
 		action.disabled = true
 	elif not unlocked:
 		var need: String = pg.missing_prerequisite_name(id) if pg != null else ""
-		action.text = LocalizationManager.tf("MAP_LOCKED_BY", [need])
+		stage_lbl.text = LocalizationManager.t("MAP_STATUS_LOCKED")
+		stage_lbl.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+		row.modulate.a = 0.84
+		action.text = LocalizationManager.tf("MAP_LOCKED_BY", [need]) if not need.is_empty() else LocalizationManager.t("SKILL_LOCKED")
 		action.disabled = true
 	else:
 		action.text = LocalizationManager.t("MAP_TRAVEL")

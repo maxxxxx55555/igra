@@ -8,6 +8,9 @@ extends Control
 @onready var _stats_list: VBoxContainer = $Panel/VBox/ScrollStats/StatsList
 
 func _ready() -> void:
+	theme = CraftThemeBridge.build()
+	UnslopThemeStyler.UIWindowFrame.apply($Panel, _title)
+	CraftThemeBridge.reveal_sheet($Panel)
 	_apply_localization()
 	_close_btn.pressed.connect(_on_close)
 	_build_stats()
@@ -18,9 +21,15 @@ func _apply_localization(_lang: Variant = null) -> void:
 	_close_btn.text = LocalizationManager.t("ui_close")
 
 func _build_stats() -> void:
+	if not is_inside_tree() or not is_instance_valid(_stats_list):
+		return
 	for c in _stats_list.get_children():
 		c.queue_free()
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
+	if not is_instance_valid(_stats_list) or not _stats_list.is_inside_tree():
+		return
 
 	var stats := _get_stats_data()
 	for key in stats:
@@ -35,7 +44,7 @@ func _build_stats() -> void:
 
 		var val := Label.new()
 		val.text = str(stats[key])
-		val.add_theme_color_override("font_color", Color("c9a24a"))
+		val.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(val)
 

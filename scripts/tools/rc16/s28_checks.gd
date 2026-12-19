@@ -1,5 +1,5 @@
 extends RefCounted
-## Session 28 (the masterpiece pass, docs/DIFFICULTY_INTENT.md). D1: TEL1 to TEL7, every attack that can hurt the player is announced by a cue (a flash and a sound) 0.35 s or more before the hit lands, from the Shadow
+## Session 28 (the masterpiece pass, docs/DIFFICULTY_INTENT.md). D1: TEL1 to TEL7, every attack that can hurt the player is announced by a cue (a flash and a sound) 0.40 s or more before the hit lands, from the Shadow
 ## and the Watcher that struck at once to the windups of the Crawler, the Hunter and the Brute and the third phase of the Architect (its melee and its falling beams), and no monster reaches further than it sees;
 ## DIF1 to DIF3, the most one hit takes follows the difficulty and the New Game+ level (12 at Normal, 15 at Hard, the enemy damage bonus of a level scales it: the 15 % a level had been cut away by the cap), and a
 ## monster's hit points and damage follow the difficulty, so Hard takes longer to kill and kills in fewer hits; ESC1, no spawn point of any district lies within 12 m of the arrival crossroads and each has a streetlight
@@ -10,9 +10,10 @@ const _Density := preload("res://scripts/tools/rc16/density_checks.gd")
 const _WorldRuntime := preload("res://scripts/world/world_runtime.gd")
 const State := BaseMonster.State
 const _FAR := Vector3(-600.0, 0.0, 600.0)
-## The cue lasts _Telegraph.WARN_DURATION of game time (TEL1 reads it); the wall time between the cue and the hit loses the share of a frame the tween is credited, up to 60 ms in the closeout (348 ms was read), so 300 ms is the floor of the measure.
-const MIN_CUE_MS: int = 300
-const MIN_WARN_SEC: float = 0.35
+## Require both game-time presentation and monotonic cue-to-impact time.
+## No frame allowance: catch-up ticks must not shorten the player's warning.
+const MIN_CUE_MS: int = 400
+const MIN_WARN_SEC: float = 0.40
 const _Telegraph := preload("res://scripts/enemies/monster_telegraph.gd")
 const MIN_WINDUP: float = 0.4
 const MIN_FALL_SEC: float = 0.7
@@ -57,7 +58,7 @@ static func _pair(r: Node, kind: String, at: Vector3, step: float) -> Array[Node
 	var pair: Array[Node3D] = [monster, victim]
 	return pair
 
-## TEL1: the attacks that go through the telegraph (the Shadow, the Watcher and the Destroyer used to hit at once) wait 0.35 s or more between the cue and the hit. TEL2: the windups of the Crawler, the Hunter and
+## TEL1: the attacks that go through the telegraph (the Shadow, the Watcher and the Destroyer used to hit at once) wait 0.40 s or more between the cue and the hit. TEL2: the windups of the Crawler, the Hunter and
 ## the Brute carry the cue at their start and last 0.4 s or more. TEL3 to TEL6: the third phase of the Architect swings after a cue and then cools down, sends a cue with every beam, marks the place a beam lands with a
 ## ring of ember, and lets the beam fall for 0.7 s or more. TEL7: the attack range of every monster is inside its sight (the Watcher struck from 18 m and saw 12).
 static func _telegraphs(r: Node) -> void:
@@ -69,16 +70,27 @@ static func _telegraphs(r: Node) -> void:
 		victims.append(pair[1])
 	var windups: Array[Node3D] = []
 	for kind: String in ["crawler_3d", "hunter_3d", "brute_3d"]:
-		windups.append(_pair(r, kind, _FAR + Vector3(float(windups.size()) * 40.0, 0.0, 80.0), 0.8)[0])
+		var pair := _pair(r, kind, _FAR + Vector3(float(windups.size()) * 40.0, 0.0, 80.0), 0.8)
+		windups.append(pair[0])
+		victims.append(pair[1])
 	var boss_pair: Array[Node3D] = _pair(r, "boss_architect_3d", _FAR + Vector3(0.0, 0.0, 160.0), 0.8)
 	var boss: Node3D = boss_pair[0]
 	var boss_victim: Node3D = boss_pair[1]
 	var boss_telegraph: Node = boss.get("_telegraph")
 	boss.set("_music_started", true)
 	boss.set("phase", 2)
+	# Independent P3 windups: the beam must issue its own cue without
+	# overwriting the swing's clock. Observe both for the full 0.8 s.
+	var beam_pair := _pair(r, "boss_architect_3d", _FAR + Vector3(40.0, 0.0, 160.0), 0.8)
+	var beam_boss := beam_pair[0]
+	beam_boss.set("_music_started", true)
+	beam_boss.set("phase", 2)
+	var beam_telegraph: Node = beam_boss.get("_telegraph")
 	# The tween of a cue is credited the whole frame it starts in: the attacks begin after the frames that built the scenes are over.
 	for _settle in 3:
 		await r.get_tree().process_frame
+		if not is_instance_valid(r) or not r.is_inside_tree():
+			return
 	for monster: Node3D in monsters:
 		monster.call("_state_attack", 0.0)
 	for monster: Node3D in windups:
@@ -87,10 +99,12 @@ static func _telegraphs(r: Node) -> void:
 	boss.call("_tick_p3", 0.016)
 	var cooling: bool = float(boss.get("attack_timer")) > 0.0
 	var melee_cue: int = int(boss_telegraph.get("last_cue_msec"))
-	boss_telegraph.set("last_cue_msec", -1)
-	boss.call("_spawn_falling_beam")
-	var beam_cue: int = int(boss_telegraph.get("last_cue_msec"))
+	beam_telegraph.set("last_cue_msec", -1)
+	beam_boss.call("_spawn_falling_beam")
+	var beam_cue: int = int(beam_telegraph.get("last_cue_msec"))
 	await r.get_tree().create_timer(0.8).timeout
+	if not is_instance_valid(r) or not r.is_inside_tree():
+		return
 	var gaps: Array[int] = []
 	var announced: int = 0
 	for i in monsters.size():
@@ -106,7 +120,11 @@ static func _telegraphs(r: Node) -> void:
 	var melee_hit: int = int(boss_victim.get("hit_msec"))
 	var melee_gap: int = melee_hit - melee_cue if melee_cue >= 0 and melee_hit >= 0 else -1
 	var rings: int = 0
-	for node: Node in r.get_tree().current_scene.get_children():
+	var scene := r.get_tree().current_scene
+	if not is_instance_valid(scene):
+		r._ok(false, "TEL4 beam ring: missing encounter scene")
+		return
+	for node: Node in scene.get_children():
 		var ring := node as MeshInstance3D
 		if ring != null and ring.mesh is CylinderMesh and is_equal_approx((ring.mesh as CylinderMesh).height, 0.02):
 			rings += 1
@@ -117,12 +135,18 @@ static func _telegraphs(r: Node) -> void:
 		if float(monster.get("attack_range")) > sight:
 			blind.append("%s %.0f of %.0f m" % [monster.get("monster_id"), float(monster.get("attack_range")), sight])
 	for node: Node in r.get_tree().get_nodes_in_group("boss_hazard"):
-		node.queue_free()
-	for group: Array[Node3D] in [monsters, windups]:
-		for node: Node3D in group:
+		if is_instance_valid(node):
 			node.queue_free()
-	boss.queue_free()
+	victims.append(boss_victim)
+	for group: Array[Node3D] in [monsters, windups, victims, beam_pair]:
+		for node: Node3D in group:
+			if is_instance_valid(node):
+				node.queue_free()
+	if is_instance_valid(boss):
+		boss.queue_free()
 	await r.get_tree().process_frame
+	if not is_instance_valid(r) or not r.is_inside_tree():
+		return
 	r._ok(announced == WARNED.size() and _Telegraph.WARN_DURATION >= MIN_WARN_SEC, "TEL1 telegraphs: %d of %d attacks wait %d ms or more after the cue (gaps %s ms) and the cue lasts %.2f s of game time (%.2f s at least)" % [announced, WARNED.size(), MIN_CUE_MS, gaps, _Telegraph.WARN_DURATION, MIN_WARN_SEC])
 	r._ok(windup_cues == 3 and windup_times.min() >= MIN_WINDUP, "TEL2 windups: %d of 3 (Crawler, Hunter, Brute) carry the cue at their start and last %s s (%.1f s at least)" % [windup_cues, windup_times, MIN_WINDUP])
 	r._ok(melee_gap >= MIN_CUE_MS and cooling, "TEL3 architect melee: the swing waits %d ms after its cue (%d ms at least) and starts a cooldown (%s)" % [melee_gap, MIN_CUE_MS, cooling])

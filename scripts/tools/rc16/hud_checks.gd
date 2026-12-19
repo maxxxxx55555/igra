@@ -1,4 +1,6 @@
 extends RefCounted
+
+const _CartographyScript := preload("res://scripts/systems/cartography.gd")
 ## Session 22 (the HUD pass, docs/HUD_PLAN.md): what the HUD shows and when. Wired into _closeout_check_runner.gd as `await Rc22Hud.run(self)`;
 ## CLOSEOUT_ONLY=s22 runs only these. Every state a check touches is put back. The layout check reads every HUD caption in both supported languages at the
 ## three Text Sizes (the game's UI scales) and holds the corner clusters inside the screen.
@@ -166,7 +168,7 @@ static func _map_charts_only_restored_light(r: Node) -> void:
 	var sb := StreetBuilder.new()
 	sb.grid_spacing = 40.0
 	var ring: float = 1.5 * sb.grid_spacing + CitySkyline.RING_GAP
-	var block: bool = map.is_block(sb, Cartography.cell_of(Vector3(ring + 3.0, 0.0, 0.0))) and not map.is_block(sb, Cartography.cell_of(Vector3(40.0, 0.0, 40.0)))
+	var block: bool = map.is_block(sb, _CartographyScript.cell_of(Vector3(ring + 3.0, 0.0, 0.0))) and not map.is_block(sb, _CartographyScript.cell_of(Vector3(40.0, 0.0, 40.0)))
 	sb.free()
 	Cartography.reset()
 	r._ok(fresh and unlit and kept and other_layout and forged and block,
@@ -206,8 +208,8 @@ static func _touch_only_buttons(r: Node, hud: Node) -> void:
 	var legacy := hud.get_node_or_null("MapButton") as Button
 	var pause := hud.get_node_or_null("BtnPause") as Button
 	var map := r.get_tree().get_first_node_in_group(&"progressive_map")
-	var mini := map.get("_mini_btn") as Button if map != null else null
-	var valid := legacy != null and not legacy.visible and pause != null and pause.visible and mini != null and mini.is_visible_in_tree()
+	var mini_button := map.get("_mini_btn") as Button if map != null else null
+	var valid := legacy != null and not legacy.visible and pause != null and pause.visible and mini_button != null and mini_button.is_visible_in_tree()
 	if not bool(hud.call("has_touch_ui")):
 		valid = valid and is_equal_approx(pause.self_modulate.a, 0.5)
 	r._ok(valid, "HUDP5 circular minimap supplies the map control and Pause stays reachable")

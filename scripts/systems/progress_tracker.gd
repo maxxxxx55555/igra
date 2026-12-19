@@ -50,19 +50,85 @@ var kills_by: Dictionary = {}
 var last_hit_by: StringName = &""
 const DOC_ON_DISTRICT := "doc_engineer_log"
 const DOC_ON_SECRET := "doc_family_letter"
+## Signed JSON still uses floats for numbers. Validate before converting, not after.
+func bounded_count(value: Variant, ceiling: int, fallback: int = 0) -> int:
+	if value is int:
+		return clampi(value, 0, ceiling)
+	if value is float and is_finite(value):
+		return int(clampf(value, 0.0, float(ceiling)))
+	return fallback
+
+func _metric(value: Variant) -> float:
+	if (value is float or value is int) and is_finite(float(value)):
+		return clampf(float(value), 0.0, 1.0e12)
+	return 0.0
+
+var _clock_anchor: int = 0
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	EventBus.secret_found.connect(_on_secret_found)
 	EventBus.enemy_killed.connect(_on_kill)
-	EventBus.puzzle_solved.connect(func(_a, _b): puzzles += 1)
-	EventBus.district_restored.connect(func(_a, _b): _unlock_doc(DOC_ON_DISTRICT))
+	EventBus.puzzle_solved.connect(_on_puzzle)
+	EventBus.district_restored.connect(_on_restored)
 	EventBus.item_picked_up.connect(_on_item_picked_up)
-	EventBus.game_over.connect(func() -> void: deaths += 1)
-	EventBus.game_started.connect(func() -> void: last_hit_by = &"")
-	EventBus.player_damaged.connect(func(amount: float) -> void: damage_taken += amount)
-	EventBus.quest_completed.connect(func(id: String) -> void: _add_photo("quest_" + id))
-	EventBus.district_entered.connect(func(id: StringName) -> void: _add_photo("district_%s_entered" % id))
+	EventBus.game_over.connect(_on_death)
+	EventBus.game_started.connect(_on_start)
+	EventBus.player_damaged.connect(_on_damage)
+	EventBus.quest_completed.connect(_on_quest)
+	EventBus.district_entered.connect(_on_entered)
 	EventBus.district_stage_changed.connect(_on_stage_photo)
+
+func _exit_tree() -> void:
+	request_ready()
+	if not is_instance_valid(EventBus):
+		return
+	if EventBus.secret_found.is_connected(_on_secret_found):
+		EventBus.secret_found.disconnect(_on_secret_found)
+	if EventBus.enemy_killed.is_connected(_on_kill):
+		EventBus.enemy_killed.disconnect(_on_kill)
+	if EventBus.puzzle_solved.is_connected(_on_puzzle):
+		EventBus.puzzle_solved.disconnect(_on_puzzle)
+	if EventBus.district_restored.is_connected(_on_restored):
+		EventBus.district_restored.disconnect(_on_restored)
+	if EventBus.item_picked_up.is_connected(_on_item_picked_up):
+		EventBus.item_picked_up.disconnect(_on_item_picked_up)
+	if EventBus.game_over.is_connected(_on_death):
+		EventBus.game_over.disconnect(_on_death)
+	if EventBus.game_started.is_connected(_on_start):
+		EventBus.game_started.disconnect(_on_start)
+	if EventBus.player_damaged.is_connected(_on_damage):
+		EventBus.player_damaged.disconnect(_on_damage)
+	if EventBus.quest_completed.is_connected(_on_quest):
+		EventBus.quest_completed.disconnect(_on_quest)
+	if EventBus.district_entered.is_connected(_on_entered):
+		EventBus.district_entered.disconnect(_on_entered)
+	if EventBus.district_stage_changed.is_connected(_on_stage_photo):
+		EventBus.district_stage_changed.disconnect(_on_stage_photo)
+
+func _on_puzzle(_puzzle: StringName, _district: StringName) -> void:
+	puzzles += 1
+
+func _on_restored(_district: StringName, _stage: int) -> void:
+	_unlock_doc(DOC_ON_DISTRICT)
+
+func _on_death() -> void:
+	deaths += 1
+
+func _on_start() -> void:
+	last_hit_by = &""
+
+func _on_damage(amount: float) -> void:
+	damage_taken += _metric(amount)
+
+func _on_quest(id: String) -> void:
+	_add_photo("quest_" + id)
+
+func _on_entered(id: StringName) -> void:
+	# Keep the album, signal and milestones. Only silence the automatic first toast.
+	var arrival := id == &"suburbs" and distance < 0.5 and items_picked == 0
+	_add_photo("district_%s_entered" % id, not arrival)
+
 func _on_item_picked_up(item_id: StringName, _amount: int = 1) -> void:
 	items_picked += 1
 	var id := String(item_id)
@@ -82,13 +148,14 @@ func _on_stage_photo(id: StringName, stage: int) -> void:
 ## One photo per id: stored in the save (SaveSystem.get_photos), its thumbnail beside it as a 128x72 snapshot of
 ## the view. A photo that counts towards a milestone unlocks the achievement (Photographer 50, Seeker 100,
 ## Collector 200).
-func _add_photo(id: String) -> void:
+func _add_photo(id: String, notify: bool = true) -> void:
 	if not SaveSystem.add_photo(id):
 		return
 	_snap_thumbnail(id)
 	var total: int = SaveSystem.get_photo_count()
 	EventBus.photo_added.emit(total)
-	EventBus.inventory_notice.emit(LocalizationManager.tf("PHOTO_ADDED", [total]))
+	if notify:
+		EventBus.inventory_notice.emit(LocalizationManager.tf("PHOTO_ADDED", [total]))
 	if PHOTO_MILESTONES.has(total):
 		AchievementManager.unlock(String(PHOTO_MILESTONES[total]))
 
@@ -147,9 +214,15 @@ func blueprints_known() -> int:
 func raise_battery_bonus(bonus: float) -> void:
 	battery_bonus = clampf(maxf(battery_bonus, bonus), 0.0, MAX_BATTERY_BONUS)
 
-func _process(delta: float) -> void:
-	if GameManager.is_playing():
-		time_played += delta
+func _process(_delta: float) -> void:
+	# Use the same active-play clock as district medals: it stops for menus,
+	# suspended apps and inactive players, independent of time scale.
+	var now := IntegrityGuard.gameplay_clock_usec
+	var elapsed := now - _clock_anchor
+	_clock_anchor = now
+	if elapsed > 0 and elapsed <= 50000 and not get_tree().paused and GameManager.is_playing():
+		time_played += float(elapsed) / 1000000.0
+
 ## Один и тот же секрет не должен считаться дважды: он queue_free()-ится
 ## при взятии, но сохранение/загрузка в том же сеансе могла бы повторить id.
 func _on_secret_found(id: StringName) -> void:
@@ -246,6 +319,7 @@ func to_dict() -> Dictionary:
 const MAX_SECRETS: int = 26
 
 func from_dict(d: Dictionary) -> void:
+	_clock_anchor = IntegrityGuard.gameplay_clock_usec
 	# SECURITY_PATCH_SPEC P-07: every field here used to be trusted raw off
 	# a signed-but-hand-editable save. secrets has a real fixed total to
 	# clamp against; kills/puzzles don't (see MAX_SECRETS comment), but
@@ -255,7 +329,7 @@ func from_dict(d: Dictionary) -> void:
 	kills = maxi(0, int(d.get("kills", 0)))
 	shadow_kills = clampi(int(d.get("shadow_kills", 0)), 0, kills)
 	puzzles = maxi(0, int(d.get("puzzles", 0)))
-	time_played = maxf(0.0, float(d.get("time_played", 0.0)))
+	time_played = _metric(d.get("time_played", 0.0))
 	_ach_done.clear()
 	for k in d.get("ach", []):
 		_ach_done[String(k)] = true
@@ -285,10 +359,10 @@ func from_dict(d: Dictionary) -> void:
 	deaths = maxi(0, int(d.get("deaths", 0)))
 	shots = maxi(0, int(d.get("shots", 0)))
 	jumps = maxi(0, int(d.get("jumps", 0)))
-	distance = maxf(0.0, float(d.get("distance", 0.0)))
+	distance = _metric(d.get("distance", 0.0))
 	items_picked = maxi(0, int(d.get("items_picked", 0)))
 	crafted = maxi(0, int(d.get("crafted_items", 0)))
-	damage_taken = maxf(0.0, float(d.get("damage_taken", 0.0)))
+	damage_taken = _metric(d.get("damage_taken", 0.0))
 	kills_by.clear()
 	var by: Variant = d.get("kills_by", {})
 	if by is Dictionary:

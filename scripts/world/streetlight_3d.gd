@@ -22,28 +22,49 @@ const CONE_RANGE: float = 34.0
 ## draw-call problem - see docs/SESSION_REPORT_FINAL_PERFECTION.md).
 @export var mesh_visible: bool = true
 
-var _on: bool = false
-## The flicker clock, negative until the first lit frame: it then starts at a phase of the lamp's own place, so the lamps of a street do not dip together (they all started at 0: the whole street pulsed by
-## 15 % and fell to a fifth of its light six times a second, and two frames of one view differed by up to 20 %, the "drift" of Session 28).
+const _HEAD := preload("res://scripts/world/lamp_head.gd")
+const _STRIKE := preload("res://assets/audio/menu_canon/sfx_lamp_relay_ignite.ogg")
+const WARM_UP := 0.65
+const STRIKE_GAP_MS := 260
+const _COLD_ARC := Color("#ac5220")
+const _BATCHES: Array[NodePath] = [
+	^"StreetlightLampsBatched", ^"StreetlightHalosBatched", ^"StreetlightPoolsBatched",
+	^"DistrictDressing/LampPools", ^"DistrictDressing/LampDetails/LampCones",
+]
+static var _next_strike_ms := 0
+static var _strike_voice: AudioStreamPlayer3D
+
+var _on := false
 var _t: float = -1.0
-## PARTIAL (stage 1) lamps run weaker; _process multiplies this into the
-## flicker so a stage-1 lamp reads dimmer than a STREETS lamp, not just
-## on/off. 1.0 at STREETS/FULL.
-var _energy_scale: float = 1.0
-## VISUAL_PASS.md W10/§3: per-district light punch (fog districts read
-## brighter through the murk, hospital/police stay dim per canon). 1.0 if
-## the district has no entry or the config resource is missing.
-var _light_energy_mult: float = 1.0
-## QA_SWARM_FINDINGS.md P1 (accessibility): every lit lamp in every district
-## dipped into a sharp ~6Hz flicker with no accessibility gate at all - only
-## a per-instance scene export existed, nothing player-facing. Read once
-## here, then kept live by the settings signal (also while paused).
-var _reduce_flash: bool = false
+var _energy_scale := 1.0
+var _light_energy_mult := 1.0
+var _reduce_flash := false
+var _reduce_motion := false
+var _stage := 0
+var _before_stage := false
+var _before_heat := WARM_UP
+var _powered_frame := -1
+var _warm_time := WARM_UP
+var _slot := -1
+var _strike_delay := 0.0
+var _spill := Vector2.INF
+var _lane := false
+var _batches: Array[MultiMesh] = []
+var _poses: Array[Transform3D] = []
+var _pool_slot := -1
+var _pool_pose := Transform3D.IDENTITY
+var _head: ShaderMaterial
+@onready var _spot: SpotLight3D = $SpotLight
+@onready var _glow: OmniLight3D = $Glow
 var _cone: MeshInstance3D = null
 var _cone_timer: float = 0.0
 
 func _ready() -> void:
 	add_to_group("streetlights")
+	# Finish the photometric envelope after the bridge samples its tension state.
+	process_priority = 2
+	_reduce_motion = bool(SettingsManager.get_setting("reduce_ui_motion", false))
+	EventBus.district_powered.connect(_on_powered)
 	_reduce_flash = SettingsManager != null and bool(SettingsManager.get_setting("reduce_flash", false))
 	EventBus.settings_changed.connect(_on_setting_changed)
 	var pole := get_node_or_null("Pole")
@@ -55,7 +76,14 @@ func _ready() -> void:
 	if lamp is MeshInstance3D:
 		lamp.mesh = DETAIL.module(&"lens")
 		lamp.visible = mesh_visible
-	if lamp is MeshInstance3D and mesh_visible: lamp.material_override = preload("res://scripts/world/lamp_head.gd").shared()  # W4: a head that stands alone flickers like the batched ones
+		if mesh_visible:
+			_head = _HEAD.make()
+			lamp.material_override = _head
+			_tune_head()
+	if not mesh_visible and get_parent() is CityStreetProps:
+		# The builder appends the anchor immediately after add_child returns.
+		_slot = get_parent()._lamp_local_positions.size()
+		_bind_batches.call_deferred()
 	if ResourceLoader.exists("res://assets/config/visual_quality.tres"):
 		var vq := load("res://assets/config/visual_quality.tres")
 		var district_lights: Dictionary = vq.get_meta("district_lights", {}) if vq else {}
@@ -64,12 +92,23 @@ func _ready() -> void:
 	EventBus.district_stage_changed.connect(_on_stage_changed)
 	var dm := get_node_or_null("/root/DistrictManager")
 	var st: int = dm.get_stage(district_id) if dm else -1
+	_spot.shadow_caster_mask = ShadowAndRestorationRig.ALL_CASTER_LAYERS
+	_glow.shadow_enabled = false
+	_glow.shadow_caster_mask = 0
 	# DistrictDressing already renders all the street cones as one MultiMesh.
 	if mesh_visible:
 		_build_cone()
 	_apply_stage(st)
 
 func _exit_tree() -> void:
+	_warm_time = WARM_UP
+	_batches.clear()
+	_poses.clear()
+	_pool_slot = -1
+	if is_instance_valid(_glow) and is_instance_valid(LightGrid):
+		LightGrid.unregister_light(_glow)
+	if EventBus.district_powered.is_connected(_on_powered):
+		EventBus.district_powered.disconnect(_on_powered)
 	if EventBus.settings_changed.is_connected(_on_setting_changed):
 		EventBus.settings_changed.disconnect(_on_setting_changed)
 	if EventBus.district_stage_changed.is_connected(_on_stage_changed):
@@ -106,90 +145,269 @@ func _player_near() -> bool:
 		return false
 	return global_position.distance_to(player.global_position) <= CONE_RANGE
 
+# Each rendered batch is laid out in pole order. Cache its original poses
+# once; expanding the existing discs and cones costs no material or draw.
+func _bind_batches() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	for path in _BATCHES:
+		var node := get_parent().get_node_or_null(path) as MultiMeshInstance3D
+		if node == null or node.multimesh == null or _slot >= node.multimesh.instance_count:
+			continue
+		if _slot == 0 and path == _BATCHES[0]:
+			_head = node.material_override as ShaderMaterial
+			_tune_head()
+		if _slot == 0 and node.material_override is StandardMaterial3D:
+			node.material_override.billboard_keep_scale = true
+		if path == ^"StreetlightPoolsBatched":
+			_pool_slot = _batches.size()
+		_batches.append(node.multimesh)
+		_poses.append(node.multimesh.get_instance_transform(_slot))
+	if _pool_slot >= 0:
+		_pool_pose = _poses[_pool_slot]
+		_aim_pool()
+	_draw_wave(1.0 if _on else 0.0)
+
+
+# Shift only the additive pool toward the verge. Leave poles, collision
+# and light transforms anchored. No transforms to recompute during fade.
+func _aim_pool() -> void:
+	if _pool_slot < 0:
+		return
+	_poses[_pool_slot] = _pool_pose
+	if not _spill.is_finite():
+		return
+	var target := Vector3(_spill.x, global_position.y, _spill.y)
+	var offset := get_parent_node_3d().to_local(target) - _pool_pose.origin
+	offset.y = 0.0
+	offset = offset.limit_length(2.2)
+	if offset.length_squared() < 0.001:
+		return
+	var pose := _pool_pose
+	pose.origin += offset
+	pose.basis = Basis(Vector3.UP, atan2(-offset.z, offset.x)) * pose.basis
+	var reach := 1.0 + 2.0 * offset.length() / CityStreetProps.POOL_SIZE_M
+	pose.basis = pose.basis.scaled_local(Vector3(reach, 1.15, 1.0))
+	_poses[_pool_slot] = pose
+
+
+func _tune_head() -> void:
+	if _head == null or not is_inside_tree():
+		return
+	# The authored shader also has a 37 rad/s dropout and a 97 rad/s hum.
+	# Disable both independently of the normal accessibility setting.
+	_head.set_shader_parameter(&"off_color", Color.BLACK)
+	_head.set_shader_parameter(&"dropout_threshold", 1.0)
+	_head.set_shader_parameter(&"hum_shimmer", 0.0)
+	_head.set_shader_parameter(&"flicker_depth", 0.0 if _still() else 0.025)
+	if _slot == 0:
+		# Per-pole poses now own ignition. The legacy shared ramp would
+		# replay on Continue and dim the first strike for a second.
+		var props := get_parent()
+		_HEAD.stop_ramp(props._lamp_ramp)
+		_head.set_shader_parameter(&"lit", _HEAD.LIT_BY_STAGE[clampi(props._lamp_stage, 0, 3)])
+
+
+func _draw_wave(fraction: float) -> void:
+	if mesh_visible and _head != null:
+		_head.set_shader_parameter(&"lit", fraction * _HEAD.LIT_BY_STAGE[_stage])
+		_head.set_shader_parameter(&"energy_mult", _HEAD.ENERGY_BY_STAGE[_stage])
+	# Keep a non-singular basis, including when a PARTIAL lamp is out.
+	var radius := maxf(0.001, sqrt(fraction))
+	for i in _batches.size():
+		var pose := _poses[i]
+		var scale_y := 1.0 if _batches[i].mesh is CylinderMesh else radius
+		pose.basis = pose.basis.scaled_local(Vector3(radius, scale_y, radius))
+		_batches[i].set_instance_transform(_slot, pose)
+
+
+# A culled batched head is drawn by its MultiMesh, not by this callback.
+# Keep the real ignition clock alive even if the limiter takes both slots.
+func sync_process_state() -> void:
+	set_process(_on and (_warm_time < WARM_UP or mesh_visible
+		or (lamp_flicker and not _still() and (_spot.visible or _glow.visible))))
+
+
 func _process(delta: float) -> void:
+	if not _on:
+		return
+	if _warm_time < WARM_UP:
+		var was_waiting := _warm_time < 0.0
+		_warm_time = minf(_warm_time + delta, WARM_UP)
+		if _warm_time < 0.0:
+			return
+		if was_waiting:
+			_strike()
+		_set_output(_filament())
+		if _warm_time >= WARM_UP:
+			sync_process_state()
+		return
 	if _cone != null:
 		_cone_timer -= delta
 		if _cone_timer <= 0.0:
 			_cone_timer = 0.5
-			_cone.visible = _on and _player_near()
-	if not _on or not lamp_flicker:
+			_cone.visible = _player_near() and int(SettingsManager.get_setting("graphics_tier", 2)) >= 2
+	if not lamp_flicker or (not mesh_visible and not _spot.visible and not _glow.visible):
 		return
-	if _t < 0.0:
-		_t = float(absi(hash(Vector2i(roundi(global_position.x), roundi(global_position.z)))) % 628) / 100.0
-	_t += delta
-	var spot: SpotLight3D = $SpotLight
-	var glow: OmniLight3D = $Glow
-	var base: float = (0.85 + sin(_t * 12.0) * 0.15) * _energy_scale
-	# v10 N065: a dip 2.4 times a second (it was 5.9: a strobe, and GAMEFEEL_SPEC bans more than three a second)
-	if not _reduce_flash and sin(_t * 15.0) > 0.95:
-		# 0.16, not 0.2: at 0.2 the dip landed on exactly 0.6 of the spot's energy, the
-		# value the LAMP3 gate counts a dip at, so a dip was invisible to it and to the eye.
-		base = 0.16 * _energy_scale
-	spot.light_energy = base * 3.0 * _light_energy_mult
-	glow.light_energy = base * 1.7 * _light_energy_mult
+	var base := _energy_scale
+	if not _still():
+		if _t < 0.0:
+			_t = float(absi(hash(position)) % 628) * 0.01
+		_t += delta
+		# Slow ballast drift and an occasional single sag, not a regular strobe.
+		base *= 0.98 + 0.02 * sin(_t * 3.0)
+		if sin(_t * 15.0) > 0.95 and sin(_t * 1.5) > 0.85:
+			base *= 0.16
+		if _spot.visible:
+			base *= HorrorTension.get_streetlamp_flicker_multiplier()
+	_spot.light_energy = base * 3.0 * _light_energy_mult
+	_glow.light_energy = base * 1.7 * _light_energy_mult
+
+
+func _filament() -> float:
+	if _warm_time < 0.0:
+		return 0.0
+	return lerpf(0.13, 1.0, smoothstep(0.0, WARM_UP, _warm_time))
+
+
+func _set_output(fraction: float) -> void:
+	var color := _COLD_ARC.lerp(MenuCanonAtmosphereDirector.SODIUM_KEY_COLOR, fraction)
+	var gain := fraction * _energy_scale * _light_energy_mult
+	_spot.light_color = color
+	_glow.light_color = color
+	_spot.light_energy = gain * 3.0
+	_glow.light_energy = gain * 1.7
+	_draw_wave(fraction)
+	if _cone != null:
+		_cone.visible = fraction > 0.0 and _player_near() and int(SettingsManager.get_setting("graphics_tier", 2)) >= 2
+		_cone.mesh.material.set_shader_parameter("intensity", 0.045 * fraction)
+
+
+func _strike() -> void:
+	var now := Time.get_ticks_msec()
+	if now < _next_strike_ms or not _player_near():
+		return
+	# Keep one short spatial strike even if the mixer is behind game time.
+	if is_instance_valid(_strike_voice) and _strike_voice.playing and _strike_voice.stream == _STRIKE:
+		return
+	_strike_voice = AudioManager.play_sound_3d(_STRIKE, _spot.global_position, -11.0, &"Environment", Vector2(0.0, 0.22))
+	if _strike_voice != null:
+		_next_strike_ms = now + STRIKE_GAP_MS
+
+
+func _still() -> bool:
+	return _reduce_flash or _reduce_motion
+
 
 func _on_setting_changed(key: String, value: Variant) -> void:
 	if key == "reduce_flash":
 		_reduce_flash = bool(value)
+	elif key == "reduce_ui_motion":
+		_reduce_motion = bool(value)
+	else:
+		return
+	if _head != null:
+		_tune_head.call_deferred()
+	if _still() and _on:
+		_warm_time = WARM_UP
+		_set_output(1.0)
+	sync_process_state()
+
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
-	if id == district_id:
-		_apply_stage(stage)
+	if id != district_id:
+		return
+	_before_stage = _on
+	_before_heat = _warm_time
+	_powered_frame = -1
+	_strike_delay = 0.0
+	_spill = Vector2.INF
+	_aim_pool()
+	_lane = false
+	_apply_stage(stage)
 
-## GDD §4.2: PARTIAL = "часть фонарей" — a deterministic ~40% subset of a
-## district's lamps lights at stage 1, dimmer and with a tighter pool than
-## STREETS, so PARTIAL is visually distinct from both DARK (all off) and
-## STREETS (all on).
+
 func _apply_stage(stage: int) -> void:
-	var partial_lit: bool = stage == 1 and _in_partial_set()
-	_on = stage >= 2 or partial_lit or force_on
-	_energy_scale = 0.55 if (partial_lit and stage < 2 and not force_on) else 1.0
-	_update_light(stage)
+	_set_power(stage, stage >= 2 or (stage == 1 and _in_partial_set()))
+
 
 func is_powered() -> bool:
 	return _on
 
+
+func set_restoration_route(stage: int, powered: bool, delay: float, spill: Vector2, lane: bool) -> void:
+	_strike_delay = clampf(delay, 0.05, 0.55) if stage == 1 else 0.0
+	var extended := lane and stage == 1
+	if _lane != extended or _spill != spill:
+		_lane = extended
+		_spill = spill
+		_aim_pool()
+		if powered and _on and _stage == stage:
+			_set_power(stage, true)
+			return
+	set_restoration_preview(stage, powered)
+
+
 func set_restoration_preview(stage: int, powered: bool) -> void:
-	_on = powered or force_on
-	_energy_scale = 0.55 if stage == 1 else 1.0
-	_update_light(stage)
+	# Relay collection publishes a second, ordered subset in the same frame.
+	# A repeat notification must neither restart nor truncate the warm-up.
+	if _stage == stage and _on == (powered or force_on):
+		return
+	_set_power(stage, powered)
+	if _powered_frame == Engine.get_process_frames():
+		_ignite()
+
+
+func _on_powered(id: StringName) -> void:
+	if id == district_id and _powered_frame < 0:
+		_powered_frame = Engine.get_process_frames()
+		_ignite()
+
+
+func _ignite() -> void:
+	# A save refresh only emits stage_changed; never replay a restore on load.
+	if not _on or _still() or not GameManager.is_playing():
+		return
+	if _before_stage:
+		# Consecutive fast repairs must not cut off the first wave or
+		# strike it again. A quiet checkpoint restore still settles.
+		if _before_heat < WARM_UP:
+			_warm_time = _before_heat
+			_set_output(_filament())
+			sync_process_state()
+		return
+	var actor := GameManager.player as Node3D
+	var distance := global_position.distance_to(actor.global_position) if is_instance_valid(actor) else 0.0
+	var delay := 0.05 + distance * 0.009 + float(maxi(_slot, 0) % 4) * 0.012
+	_warm_time = -_strike_delay if _strike_delay > 0.0 else -minf(0.55, delay)
+	_set_output(0.0)
+	sync_process_state()
 
 
 func _in_partial_set() -> bool:
 	var cell := Vector2i(int(round(global_position.x)), int(round(global_position.z)))
-	return abs(hash(cell)) % 5 < 2
+	return absi(hash(cell)) % 5 < 2
 
-func _update_light(stage: int = -1) -> void:
-	var spot: SpotLight3D = $SpotLight
-	var glow: OmniLight3D = $Glow
-	spot.visible = _on
-	glow.visible = _on
-	if _on and stage >= 3:
-		spot.light_energy = 4.4 * _light_energy_mult
-		spot.spot_attenuation = 1.0
-		glow.light_energy = 2.0 * _light_energy_mult
-		glow.omni_range = 10.0
-	elif _on and stage >= 2:
-		spot.light_energy = 3.2 * _light_energy_mult
-		spot.spot_attenuation = 1.5
-		glow.light_energy = 1.4 * _light_energy_mult
-		glow.omni_range = 8.0
-	elif _on:
-		# PARTIAL — tighter, weaker pool
-		spot.light_energy = 2.2 * _light_energy_mult
-		spot.spot_attenuation = 2.0
-		glow.light_energy = 0.8 * _light_energy_mult
-		glow.omni_range = 6.0
-	else:
-		spot.light_energy = 0.0  # a lamp that is out gives no light: the LightLimiter leaves such a light off, whatever slot it would hold
-		glow.light_energy = 0.0
-	# Wave 3: every lamp burns the owner's sodium #d4a94e, never a white bulb.
-	MenuCanonAtmosphereDirector.apply_streetlight_canon(spot, spot.light_energy)
-	MenuCanonAtmosphereDirector.apply_streetlight_canon(glow, glow.light_energy)
-	if _cone != null and not _on:
-		_cone.visible = false
-	# the stealth math asks the light grid whether the player stands in a lit pool (base_monster.gd _sight_ranges)
+
+func _set_power(stage: int, powered: bool) -> void:
+	_stage = clampi(stage, 0, 3)
+	_on = powered or force_on
+	_warm_time = WARM_UP
+	_energy_scale = 0.55 if _stage == 1 and not force_on else 1.0
+	_spot.visible = _on
+	_glow.visible = _on
+	# LightGrid takes a snapshot of the gameplay pool. The visual ramp must
+	# not weaken that safe zone or force a grid rebuild on every frame.
 	if _on:
-		LightGrid.register_light(glow)
+		_spot.spot_attenuation = [1.45, 1.45, 1.15, 0.90][_stage]
+		_spot.spot_angle = [46.0, 46.0, 52.0, 56.0][_stage]
+		# Adjacent lit refuge cells overlap along the two longer detours.
+		_glow.omni_range = 11.5 if _lane else [7.5, 7.5, 10.0, 12.0][_stage]
+		_glow.light_energy = [1.2, 1.2, 2.0, 2.8][_stage] * _light_energy_mult
+		LightGrid.register_light(_glow)
 	else:
-		LightGrid.unregister_light(glow)
+		LightGrid.unregister_light(_glow)
+	_set_output(1.0 if _on else 0.0)
+	sync_process_state()
+	if _slot == 0:
+		_tune_head.call_deferred()

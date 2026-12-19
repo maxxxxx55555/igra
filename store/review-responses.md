@@ -105,11 +105,11 @@ genuinely has no parts, treat as P0 and re-run the suite.
 
 **EN**
 ```
-Last Streetlight is fully playable offline, including every district and ending. There are no in-app purchases. On Android, rewarded ads are optional and available from the map when online.
+Last Streetlight is fully playable offline, including every district and ending. Android purchases through Google Play are optional. On Android, rewarded ads are optional and available from the map when online.
 ```
 **RU**
 ```
-В Last Streetlight можно играть полностью без интернета, включая все районы и концовки. Встроенных покупок нет. Реклама с наградой доступна по желанию на карте на Android при наличии интернета.
+В Last Streetlight можно играть полностью без интернета, включая все районы и концовки. На Android доступны необязательные покупки через Google Play. Реклама с наградой доступна по желанию на карте на Android при наличии интернета.
 ```
 **Escalation (owner):** If a player reports advertising, confirm the build and distribution channel.
 

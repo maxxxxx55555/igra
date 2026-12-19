@@ -32,7 +32,7 @@ func _ready() -> void:
 	MusicManager._collect_preloads(true)
 	await get_tree().process_frame
 	print("[audio-lifecycle] DONE fails=%d" % _fails)
-	get_tree().quit(0 if _fails == 0 else 1)
+	GameManager.quit_game(0 if _fails == 0 else 1)
 
 func _check_combat_retry() -> void:
 	GameManager._change_state(GameManager.GameState.PLAYING)

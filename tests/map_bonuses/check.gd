@@ -3,6 +3,9 @@ extends Node
 class TestBridge:
 	extends RefCounted
 
+	signal completed(token: String, earned_reward: bool)
+	signal privacy_changed
+
 	var online := true
 	var receipt := ""
 	var earned := ""
@@ -29,6 +32,8 @@ class TestBridge:
 		pass
 
 
+const FIXTURE_ARG := "--map-bonus-profile"
+
 var failures := 0
 
 func verify(condition: bool, description: String) -> void:
@@ -37,8 +42,52 @@ func verify(condition: bool, description: String) -> void:
 		failures += 1
 
 
+# Start the real autoloads on a fresh profile, even if another gate used this home.
+# All test saves go to the disposable directory; do not reset the player's ledger.
+func _run_in_fresh_profile() -> int:
+	var fixture := DirAccess.create_temp("tls-map-bonus")
+	if fixture == null:
+		printerr("FAIL could not create a map bonus test profile")
+		return 1
+	var home := fixture.get_current_dir()
+	var env_key := "XDG_DATA_HOME"
+	match OS.get_name():
+		"Windows":
+			env_key = "APPDATA"
+		"macOS":
+			env_key = "HOME"
+	var had_home := OS.has_environment(env_key)
+	var prior := OS.get_environment(env_key)
+	OS.set_environment(env_key, home)
+	var output: Array = []
+	var code := OS.execute(OS.get_executable_path(), PackedStringArray([
+		"--headless", "--path", ProjectSettings.globalize_path("res://"),
+		scene_file_path, "--", FIXTURE_ARG, home]), output, true)
+	if had_home:
+		OS.set_environment(env_key, prior)
+	else:
+		OS.unset_environment(env_key)
+	var log_text := "\n".join(output).replace("\r\n", "\n")
+	print(log_text.strip_edges())
+	return 0 if code == 0 and log_text.split("\n").has("MAP_BONUS_RUNTIME failures=0") else 1
+
+
 func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() != 2 or args[0] != FIXTURE_ARG:
+		get_tree().quit(_run_in_fresh_profile())
+		return
+	if not OS.get_user_data_dir().simplify_path().begins_with(args[1].simplify_path() + "/"):
+		printerr("FAIL map bonus profile was not isolated")
+		get_tree().quit(1)
+		return
 	await get_tree().process_frame
+	# Fail closed at the end of this frame if any synchronous assertion path aborts.
+	get_tree().quit(1)
+	_run_checks()
+
+
+func _run_checks() -> void:
 	GameManager.current_state = GameManager.GameState.PLAYING
 	UIManager._open_blocking.clear()
 	for modal in get_tree().get_nodes_in_group(&"modal_screens"):
@@ -57,14 +106,20 @@ func _ready() -> void:
 	verify(not MapBonuses.claim_supply(), "repeat claim refused")
 	verify(SaveSystem.load_all(), "Continue loads after the committed receipt")
 	verify(CoinWallet.get_coins() == 1150, "Continue restores full wallet over legacy cap")
-	SecurityVault.load_game()
-	verify(SecurityVault.get_guarded_int(SecurityVault.WALLET_BALANCE_KEY) == 1150, "vault restores full wallet")
+	var profile := SecurityVault.load_game()
+	verify(SecurityVault.last_load_error == OK and profile.get("coins", -1) == 1150, "profile persists full wallet")
+	verify(SecurityVault.get_guarded_int(SecurityVault.WALLET_BALANCE_KEY, -1) == 1150, "vault restores full wallet")
 	verify(not MapBonuses.claim_supply(), "cooldown survives vault reload")
 	var supply_ledger := SecurityVault.bonus_ledger()
-	verify(supply_ledger.last_supply_utc > 0 and supply_ledger.ad_claim_times.is_empty(), "independent supply receipt")
+	var supply_utc := int(supply_ledger.get("last_supply_utc", 0))
+	var supply_ads: Variant = supply_ledger.get("ad_claim_times")
+	verify(supply_ledger.get("version") == 2 and supply_utc > 0
+		and supply_ads is Array and supply_ads.is_empty(), "independent supply receipt")
 
 	var bridge := TestBridge.new()
 	MapBonuses._bridge = bridge
+	bridge.completed.connect(MapBonuses._on_ad_completed)
+	bridge.privacy_changed.connect(MapBonuses.changed.emit)
 	bridge.online = false
 	map._refresh_bonus_controls()
 	verify(not map._ad_button.visible and not MapBonuses.watch_ad(), "loss of internet hides and blocks ads")
@@ -72,20 +127,23 @@ func _ready() -> void:
 	map._refresh_bonus_controls()
 	verify(map._ad_button.visible and not map._ad_button.disabled, "online rewarded action is available")
 	verify(MapBonuses.watch_ad(), "explicit tap requests one ad")
-	MapBonuses._on_ad_completed(bridge.receipt, true)
+	bridge.completed.emit(bridge.receipt, true)
 	verify(CoinWallet.get_coins() == 1150, "completion without native earned receipt grants nothing")
 	for index in range(3):
 		verify(MapBonuses.watch_ad(), "eligible ad %d" % index)
 		var receipt := bridge.receipt
 		bridge.earned = receipt
-		MapBonuses._on_ad_completed(receipt, true)
-		MapBonuses._on_ad_completed(receipt, true)
+		bridge.completed.emit(receipt, true)
+		bridge.completed.emit(receipt, true)
 		verify(CoinWallet.get_coins() == 1150 + (index + 1) * 200, "grants exactly 200 once")
 	verify(MapBonuses.ad_slots() == 0 and not MapBonuses.watch_ad(), "rolling ad cap reached")
 	var final_ledger := SecurityVault.bonus_ledger()
-	verify(final_ledger.last_supply_utc == supply_ledger.last_supply_utc, "ad leaves supply cooldown intact")
-	verify(final_ledger.ad_claim_times.size() == 3 and SecurityVault.bonus_integrity_ok(), "persisted three valid ad receipts")
+	var final_ads: Variant = final_ledger.get("ad_claim_times")
+	verify(supply_utc > 0 and int(final_ledger.get("last_supply_utc", 0)) == supply_utc, "ad leaves supply cooldown intact")
+	verify(final_ads is Array and final_ads.size() == 3 and SecurityVault.bonus_integrity_ok(), "persisted three valid ad receipts")
 	MapBonuses._wall_at_start -= 3600
 	verify(MapBonuses.supply_wait() == -1, "live clock jump fails closed")
+	MapBonuses._exit_tree()
+	verify(bridge.completed.get_connections().is_empty() and bridge.privacy_changed.get_connections().is_empty(), "teardown disconnects the native bridge signals")
 	print("MAP_BONUS_RUNTIME failures=", failures)
-	get_tree().quit(failures)
+	get_tree().quit(0 if failures == 0 else 1)

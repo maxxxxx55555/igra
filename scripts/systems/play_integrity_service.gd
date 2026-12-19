@@ -12,17 +12,24 @@ extends Node
 
 signal integrity_checked(result: Dictionary)
 
+var _emitting := false
+
 ## Always returns a stub verdict — never a real attestation. A real
 ## integration replaces the body of this function with a call into the
 ## Play Integrity SDK plugin's requestIntegrityToken(nonce); everything
 ## else here (the signal, is_available()) stays the same shape.
 func request_integrity_token(nonce: String = "") -> void:
+	# Offline listeners can retry synchronously. Avoid recursive delivery.
+	if _emitting:
+		return
+	_emitting = true
 	integrity_checked.emit({
 		"verdict": "STUB_NO_SERVER",
 		"platform": OS.get_name(),
 		"has_real_attestation": false,
 		"nonce": nonce,
 	})
+	_emitting = false
 
 ## False until a real SDK plugin + backend exist. Callers should treat
 ## "unavailable" as the permanent, honest default for this build, not a

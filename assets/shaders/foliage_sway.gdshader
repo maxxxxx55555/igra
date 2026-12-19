@@ -1,15 +1,4 @@
-// foliage_sway.gdshader — GL Compatibility / mobile-safe, vertex wind.
-// Height-weighted wind sway for tree/bush leaves. Per-instance phase from
-// the model origin, so the batched TreeLeavesBatched MultiMesh and any
-// unbatched trees sway out of sync with zero code changes.
-// Uniforms:
-//   sway_strength : float — lateral sway amplitude in meters.
-//   sway_top      : float — local height at which sway reaches full
-//                   strength (tune to the leaf mesh; default fits the
-//                   ~1.2 m street-tree crowns).
-//   wind_speed/gust_strength : float — breeze + slow gust layer.
-// Usage (wiring spec W5): mat_foliage_sway.tres as TreeLeavesBatched
-// material_override (replaces the flat StandardMaterial3D).
+// Bending from the anchored trunk to the tips of the forked bare mesh.
 shader_type spatial;
 
 uniform vec4 leaf_color : source_color = vec4(0.15, 0.45, 0.18, 1.0);
@@ -19,15 +8,18 @@ uniform float sway_top : hint_range(0.1, 5.0) = 1.2;
 uniform float wind_speed : hint_range(0.0, 6.0) = 1.6;
 uniform float gust_strength : hint_range(0.0, 0.5) = 0.05;
 
+#include "res://assets/env/wind_front.gdshaderinc"
+
 void vertex() {
-	float phase = MODEL_MATRIX[3].x * 1.7 + MODEL_MATRIX[3].z * 2.3;
-	float w = clamp(VERTEX.y / sway_top, 0.0, 1.0);
-	w *= w;
-	float sway = sin(TIME * wind_speed + phase)
-			+ 0.5 * sin(TIME * wind_speed * 2.7 + phase * 1.3);
-	float gust = sin(TIME * 0.5 + phase * 0.5) * gust_strength;
-	VERTEX.x += (sway * sway_strength + gust) * w;
-	VERTEX.z += (sway * sway_strength * 0.7 + gust * 0.6) * w;
+	if (weather_motion && sway_strength > 0.0) {
+		float metres = dot(MODEL_MATRIX[3].xz, WIND_AXIS);
+		float front = gust_front(metres, TIME - 0.31);
+		float breath = sin(TIME * wind_speed - metres * 0.31);
+		// The existing bare mesh joins the trunk at local y = -0.9.
+		float height = clamp((VERTEX.y + 0.90) / (sway_top + 1.1), 0.0, 1.0);
+		float push = sway_strength * (0.24 + 0.32 * front) * breath + front * gust_strength;
+		VERTEX.xz += local_push(MODEL_MATRIX, push * height * height);
+	}
 }
 
 void fragment() {

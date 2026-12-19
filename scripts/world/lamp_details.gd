@@ -6,12 +6,14 @@ extends Node3D
 const _CONE := preload("res://shaders/overhaul/volumetric_lantern_cone.gdshader")
 const _HALOS := preload("res://scripts/world/window_halos.gd")
 ## The strength of the cone by power stage (DARK, PARTIAL, STREETS, FULL).
-const STRENGTH_BY_STAGE: Array[float] = [0.0, 0.14, 0.24, 0.36]
+const STRENGTH_BY_STAGE: Array[float] = [0.0, 0.20, 0.32, 0.44]
 ## The cone is a cylinder this wide at the ground and this wide at the lamp head.
-const CONE_FOOT_RADIUS_M: float = 1.35
-const CONE_HEAD_RADIUS_M: float = 0.033
+const CONE_FOOT_RADIUS_M: float = 1.75
+const CONE_HEAD_RADIUS_M: float = 0.045
 
 var _district_id: StringName = &""
+var _profile: Vector3
+var _lamp_tint: Color
 var _cone_mat: ShaderMaterial = null
 var _cones: MultiMeshInstance3D = null
 
@@ -40,21 +42,30 @@ func build(district_id: StringName, props: Node) -> void:
 		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(1.0, length, 1.0)), Vector3(head.x, head.y - length * 0.5, head.z)))
 	_cone_mat = ShaderMaterial.new()
 	_cone_mat.shader = _CONE
-	_cone_mat.set_shader_parameter("cone_color", Color(DistrictArchitect11.blueprint(district_id).lamp_hex))
+	_profile = DistrictThemes.LAMP_BEAMS.get(district_id, DistrictThemes.LAMP_BEAMS[&"suburbs"])
+	_lamp_tint = Color(DistrictArchitect11.blueprint(district_id).lamp_hex)
 	_cone_mat.render_priority = _HALOS.RENDER_PRIORITY  # sorted after the other transparent objects, as the halos are
 	_cones = MultiMeshInstance3D.new()
 	_cones.name = "LampCones"
 	_cones.multimesh = mm
 	_cones.material_override = _cone_mat
 	_cones.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_apply_stage(PowerGrid.get_stage(district_id))
 	add_child(_cones)
 	if not EventBus.district_stage_changed.is_connected(_on_stage_changed):
 		EventBus.district_stage_changed.connect(_on_stage_changed)
-	_apply_stage(PowerGrid.get_stage(district_id))
+	if not EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.connect(_on_settings_changed)
 
 func _exit_tree() -> void:
 	if is_instance_valid(EventBus) and EventBus.district_stage_changed.is_connected(_on_stage_changed):
 		EventBus.district_stage_changed.disconnect(_on_stage_changed)
+	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_on_settings_changed):
+		EventBus.settings_changed.disconnect(_on_settings_changed)
+
+func _on_settings_changed(key: String, _value: Variant) -> void:
+	if key == "graphics_tier":
+		_apply_stage(PowerGrid.get_stage(_district_id))
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id == _district_id:
@@ -63,6 +74,15 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 func _apply_stage(stage: int) -> void:
 	if _cones == null:
 		return
-	var strength: float = STRENGTH_BY_STAGE[clampi(stage, 0, STRENGTH_BY_STAGE.size() - 1)]
+	var index := stage if stage >= 0 and stage < STRENGTH_BY_STAGE.size() else 0
+	if int(SettingsManager.get_setting("graphics_tier", 2)) <= 0:
+		index = 0
+	var strength: float = STRENGTH_BY_STAGE[index]
+	# Open up the sodium falloff as the grid recovers, not the cone footprint.
+	var fade := 1.0 - strength / STRENGTH_BY_STAGE[3]
+	var amber := Color("#e1a33f").lerp(_lamp_tint, _profile.x + 0.12 * fade)
+	_cone_mat.set_shader_parameter("cone_color", amber)
+	_cone_mat.set_shader_parameter("fresnel_power", _profile.y + 0.42 * fade)
+	_cone_mat.set_shader_parameter("vertical_fade", _profile.z + 0.27 * fade)
 	_cone_mat.set_shader_parameter("intensity", strength)
 	_cones.visible = strength > 0.0  # a blended cone of strength 0 still costs its fill

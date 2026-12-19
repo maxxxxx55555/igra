@@ -38,16 +38,18 @@ func _ready() -> void:
 	_counter.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 	root.add_child(_counter)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 8)
 	root.add_child(row)
 	for category in CATEGORIES:
 		var button := Button.new()
-		button.focus_mode = Control.FOCUS_NONE
+		CraftThemeBridge.prepare_action(button)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_show_category.bind(category))
 		row.add_child(button)
 		_buttons.append(button)
 	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(scroll)
 	_grid = GridContainer.new()
@@ -55,8 +57,11 @@ func _ready() -> void:
 	_grid.add_theme_constant_override("h_separation", 8)
 	_grid.add_theme_constant_override("v_separation", 8)
 	scroll.add_child(_grid)
+	scroll.resized.connect(func() -> void:
+		var width := scroll.size.x - scroll.get_v_scroll_bar().get_combined_minimum_size().x
+		_grid.columns = clampi(floori((width + 8.0) / (CELL.x + 8.0)), 1, COLUMNS))
 	LocalizationManager.language_changed.connect(_on_language_changed)
-	EventBus.photo_added.connect(func(_total: int) -> void: _refresh())
+	EventBus.photo_added.connect(_on_photo_added)
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_refresh())
@@ -65,8 +70,14 @@ func _ready() -> void:
 func _on_language_changed(_language: String) -> void:
 	_refresh()
 
+func _on_photo_added(_total: int) -> void:
+	if is_visible_in_tree():
+		_refresh()
+
 func _exit_tree() -> void:
-	if LocalizationManager.language_changed.is_connected(_on_language_changed):
+	if is_instance_valid(EventBus) and EventBus.photo_added.is_connected(_on_photo_added):
+		EventBus.photo_added.disconnect(_on_photo_added)
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.disconnect(_on_language_changed)
 
 func _show_category(category: String) -> void:
@@ -81,6 +92,7 @@ func _refresh() -> void:
 		_buttons[i].text = LocalizationManager.t(String(CATEGORY_KEYS[CATEGORIES[i]]))
 		var col: Color = ThemeProvider.COLOR_AMBER if CATEGORIES[i] == _category else ThemeProvider.COLOR_TEXT_DIM
 		_buttons[i].add_theme_color_override("font_color", col)
+	CraftThemeBridge.follow_tab(_buttons[CATEGORIES.find(_category)])
 	for cell in _grid.get_children():
 		cell.queue_free()
 	for id in SaveSystem.get_photos():
@@ -88,18 +100,27 @@ func _refresh() -> void:
 			_grid.add_child(_cell(String(id)))
 
 func _cell(id: String) -> Control:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = CELL
+	var mount := StyleBoxFlat.new()
+	mount.bg_color = ThemeProvider.COLOR_BG_PANEL
+	mount.border_color = ThemeProvider.COLOR_AMBER_DIM
+	mount.set_border_width_all(1)
+	mount.set_content_margin_all(6)
+	frame.add_theme_stylebox_override("panel", mount)
 	var tex := _thumbnail(id)
 	if tex == null:
 		var blank := ColorRect.new()
 		blank.color = ThemeProvider.COLOR_BG_PANEL2
-		blank.custom_minimum_size = CELL
-		return blank
+		frame.add_child(blank)
+		return frame
 	var shot := TextureRect.new()
 	shot.texture = tex
-	shot.custom_minimum_size = CELL
+	shot.clip_contents = true
 	shot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	return shot
+	frame.add_child(shot)
+	return frame
 
 ## The snapshot taken when the photo was earned; none exists for photos earned headless or before the album.
 func _thumbnail(id: String) -> Texture2D:

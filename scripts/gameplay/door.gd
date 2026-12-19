@@ -13,11 +13,16 @@ var mesh: MeshInstance3D = $MeshInstance3D
 @onready
 var collision: CollisionShape3D = $CollisionShape3D
 
+var _movement: Tween
+var _angle := 0.0
+@onready var _closed := mesh.transform
+@onready var _hinge := Vector3(mesh.mesh.get_aabb().position.x, 0, 0)
+
 const _OPEN_SFX := preload("res://assets/audio/sfx/interact/door_open_wood.ogg")
 const _LOCKED_SFX := preload("res://assets/audio/sfx/interact/door_close_wood.ogg")
 
 func interact(player: Node3D) -> void:
-	if is_open:
+	if is_open or not is_instance_valid(player):
 		return
 
 	var inv := player.get_node_or_null("InventoryManager")
@@ -27,16 +32,41 @@ func interact(player: Node3D) -> void:
 		_show_locked()
 
 func _open() -> void:
+	if not is_instance_valid(mesh) or not is_instance_valid(collision):
+		return
 	is_open = true
 	AudioManager.play_sound_3d(_OPEN_SFX, global_position, -6.0, &"Environment")
 
-	var tween := create_tween()
-	tween.tween_property(mesh, "position:y", -2.0, 1.0).set_trans(Tween.TRANS_QUAD)
+	_stop_movement()
+	_movement = create_tween()
+	_movement.tween_method(_swing, _angle, 1.71, 0.57).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_movement.tween_method(_swing, 1.71, PI * 0.5, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	collision.disabled = true
 
 func _show_locked() -> void:
+	if not is_instance_valid(mesh):
+		return
 	AudioManager.play_sound_3d(_LOCKED_SFX, global_position, -8.0, &"Environment")
 
-	var tween := create_tween()
-	tween.tween_property(mesh, "position:z", 0.2, 0.1)
-	tween.tween_property(mesh, "position:z", 0.0, 0.1)
+	_stop_movement()
+	_movement = create_tween()
+	_movement.tween_method(_swing, _angle, 0.043, 0.07).set_trans(Tween.TRANS_SINE)
+	_movement.tween_method(_swing, 0.043, 0.0, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _swing(angle: float) -> void:
+	if not is_instance_valid(mesh):
+		return
+	_angle = angle
+	var turn := Basis(Vector3.UP, angle)
+	mesh.transform = _closed * Transform3D(turn, _hinge - turn * _hinge)
+
+
+func _stop_movement() -> void:
+	if _movement != null:
+		_movement.kill()
+		_movement = null
+
+
+func _exit_tree() -> void:
+	_stop_movement()

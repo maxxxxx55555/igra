@@ -1,0 +1,150 @@
+"""Exercise the release template and bundle checks without signing credentials."""
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+from zipfile import ZipFile
+
+from tools.release import OwnerReleaseConsole as console
+from tools.release import prepare_rewarded_android as android
+
+
+class AndroidSourceTests(TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.templates = Path(directory.name)
+        for mock in (patch.object(os, "environ", dict(os.environ, GODOT_ANDROID_SOURCE="")),
+                     patch.object(console, "_export_templates_dir", return_value=self.templates)):
+            mock.start()
+            self.addCleanup(mock.stop)
+        probe = patch.object(console.subprocess, "check_output", side_effect=FileNotFoundError)
+        self.version = probe.start()
+        self.addCleanup(probe.stop)
+
+    def install(self, version):
+        source = self.templates / version / "android_source.zip"
+        source.parent.mkdir()
+        source.touch()
+        return str(source)
+
+    def test_stable_priority(self):
+        self.install("4.7.10.stable")
+        patched = self.install("4.7.2.stable")
+        self.assertEqual(console._detect_android_source_zip(), patched)
+        stable = self.install("4.7.stable")
+        self.assertEqual(console.gradle_rebuild_command()[-1], stable)
+
+    def test_override(self):
+        stable = self.install("4.7.stable")
+        override = self.install("custom")
+        os.environ["GODOT_ANDROID_SOURCE"] = override
+        self.assertEqual(console._detect_android_source_zip(), override)
+        self.version.assert_not_called()
+        os.environ["GODOT_ANDROID_SOURCE"] = str(self.templates)
+        self.assertEqual(console._detect_android_source_zip(), stable)
+
+    def test_quoted_windows_paths(self):
+        key = r"C:\Owner Files\keys\my upload.jks"
+        self.assertEqual(console.clean_path(f'  "{key}"  '), key)
+        source = self.install("Owner Files")
+        os.environ["GODOT_ANDROID_SOURCE"] = f'"{source}"'
+        self.assertEqual(console.gradle_rebuild_command()[-1], source)
+
+    def test_active_version(self):
+        self.install("4.7.stable")
+        active = self.install("4.7.2.stable")
+        self.version.side_effect = None
+        self.version.return_value = "4.7.2.stable.official.ed1daf0bf\n"
+        self.assertEqual(console._detect_android_source_zip(), active)
+
+    def test_template_version_matches_active_binary(self):
+        self.version.side_effect = None
+        self.version.return_value = "4.7.stable.official.5b4e0cb0f"
+        binary = "C:/Program Files/Godot Engine/godot.exe"
+        self.assertEqual(console.godot_template_version(binary), "4.7.stable")
+        self.assertEqual(self.version.call_args.args[0], [binary, "--version"])
+
+    def test_newest_patch(self):
+        newest = self.install("4.7.10.stable")
+        self.install("4.7.9.stable")
+        (self.templates / "4.7.11.stable").mkdir()
+        self.assertEqual(console._detect_android_source_zip(), newest)
+
+    def test_fallback(self):
+        self.install("4.8.stable")
+        self.install("4.70.stable")
+        expected = self.templates / "4.7.stable/android_source.zip"
+        self.assertEqual(console._detect_android_source_zip(), str(expected))
+
+
+class AndroidReleaseTests(TestCase):
+    def test_billing_constraint(self):
+        pin = android.billing_dependencies()
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for invalid in (pin.replace(b"8.3.0", b"8.2.0", 1),
+                            pin.replace(b"strictly", b"prefer"),
+                            pin + pin, b"/*" + pin + b"*/"):
+                (folder / "dependencies.gradle").write_bytes(invalid)
+                with self.assertRaisesRegex(ValueError, "8.3.0"):
+                    android.billing_dependencies(folder)
+
+    def test_unsigned_apk_rejected_before_export(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "store").mkdir()
+            manifest = "store/release-manifest.json"
+            (root / manifest).write_bytes((console.ROOT / manifest).read_bytes())
+            cfg = (console.ROOT / "export_presets.cfg").read_text(encoding="utf-8")
+            before, apk = cfg.split('name="Release APK"')
+            (root / "export_presets.cfg").write_text(
+                before + 'name="Release APK"' + apk.replace("package/signed=true", "package/signed=false"),
+                encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "package/signed"):
+                console.release_code(root)
+
+    def test_template(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "source.zip"
+            output = Path(directory) / "output.zip"
+            with ZipFile(source, "w") as files:
+                files.writestr(android.GRADLE, "android {}")
+                files.writestr(android.MANIFEST, "<manifest xmlns:android='http://schemas.android.com/apk/res/android' "
+                               "xmlns:tools='http://schemas.android.com/tools'>\n    <application>\n    </application>\n</manifest>")
+                files.writestr("gradle.properties", "org.gradle.daemon = true\norg.gradle.jvmargs=-Xmx4g -Dfoo=bar")
+                files.writestr("gradlew", 'org.gradle.wrapper.GradleWrapperMain \\\n    "$@"')
+                files.writestr("gradlew.bat", 'java -jar "%APP_HOME%\\gradle\\wrapper\\gradle-wrapper.jar" %*\r\n')
+            android.prepare(source, output)
+            with ZipFile(output) as files:
+                self.assertEqual(files.read("gradle.properties").splitlines(),
+                                 [b"org.gradle.jvmargs=-Xmx2048m -Dfoo=bar", b"org.gradle.daemon=false"])
+                for name in ("gradlew", "gradlew.bat"):
+                    self.assertEqual(files.read(name).count(b"--no-daemon"), 1)
+                self.assertIn(android.config()["android_app_id"].encode(), files.read(android.MANIFEST))
+                self.assertNotIn(b"billingclient:", files.read("rewarded-dependencies.gradle"))
+                self.assertIn(b"billingclient:billing:8.3.0", files.read("billing-dependencies.gradle"))
+
+    def test_missing_properties(self):
+        self.assertEqual(android.release_properties(""), "org.gradle.jvmargs=-Xmx2048m\norg.gradle.daemon=false\n")
+
+    def test_manifest(self):
+        xml = """<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          package="com.maxsimkasky.laststreetlight" android:versionCode="21" android:versionName="2.0.0">
+          <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>
+          <uses-permission android:name="android.permission.INTERNET"/>
+          <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+          <uses-permission android:name="android.permission.VIBRATE"/>
+          <uses-permission android:name="com.android.vending.BILLING"/>
+          <application>
+            <meta-data android:name="com.google.android.play.billingclient.version" android:value="8.3.0"/>
+            <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="expected"/>
+          </application>
+        </manifest>"""
+        console.verify_manifest(xml, 21, "expected")
+        for old, new in (("36", "35"), ("29", "30"), ("21", "22"), ("8.3.0", "8.2.0"),
+                         ("VIBRATE", "CAMERA"), ("expected", "stale"), ("29", "28"),
+                         ("2.0.0", "1.0.0"), ("<application>", '<uses-permission-sdk-23 android:name="com.google.android.gms.permission.AD_ID"/><application>')):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                console.verify_manifest(xml.replace(old, new), 21, "expected")

@@ -10,13 +10,13 @@
 //              (`surface`) and chipped paint.
 //   surface  : 1 paving flags of 0.5 m in a running bond (each its own tone, joints, cracks), 2 asphalt (dark rectangles where it was repaired), 0 neither.
 //   paint    : 1 for the lane dashes (chips, never damp).
-//   damp     : how much of the road reads wet (darker, and smoother down to 0.48); from 0.25 up, the heart of a damp patch on the road or the
-//              sidewalk holds standing water with a broad lamp reflection and a slow ripple.
+//   damp     : how much of the road reads wet (darker, and smoother in the wheel paths); from 0.25 up, the heart of a damp patch on the road or the
+//              sidewalk holds standing water with a broad lamp reflection. Rain ripples belong only to the water materials.
 //   tint_b, mix_b : a second tint in large patches (the dead grass and bare earth of a courtyard, the ground plane of the skyline); 0 for the street.
 shader_type spatial;
 
 uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform vec3 tint = vec3(0.055, 0.057, 0.063);
+uniform vec3 tint = vec3(0.040, 0.043, 0.049);
 uniform float mean_lum = 0.04;
 uniform float detail : hint_range(0.0, 2.0) = 2.0;
 uniform float paint : hint_range(0.0, 1.0) = 0.0;
@@ -47,28 +47,36 @@ float vnoise(vec2 p) {
 // Sparse, interrupted fissures. Domain warp and a break mask keep the underlying
 // cell edges from reading as giant paving polygons under the player's flashlight.
 float crack_net(vec2 p, float aa) {
+	if (aa >= 0.12) {
+		return 0.0;
+	}
 	float warp = vnoise(p * 3.8 + vec2(5.0, 19.0)) - 0.5;
 	p += vec2(warp, warp * 0.61) * 0.18;
+	// Reject unbroken pavement before the 3x3 nearest-pair search. The
+	// caller already evaluated the derivatives used for edge filtering.
+	float crack_patch = smoothstep(0.58, 0.74, vnoise(p * 0.3 + vec2(3.0, 1.0)));
+	if (crack_patch <= 0.0) {
+		return 0.0;
+	}
+	float broken = smoothstep(0.36, 0.58, vnoise(p * 3.4 + vec2(7.0, 23.0)));
+	if (broken <= 0.0) {
+		return 0.0;
+	}
 	vec2 cell = floor(p * 1.7);
 	vec2 at = fract(p * 1.7);
-	float first = 8.0;
-	float second = 8.0;
+	float first = 64.0;
+	float second = 64.0;
 	for (int j = -1; j <= 1; j++) {
 		for (int i = -1; i <= 1; i++) {
 			vec2 g = vec2(float(i), float(j));
-			float d = length(g + vec2(hash12(cell + g), hash12(cell + g + 37.0)) - at);
-			if (d < first) {
-				second = first;
-				first = d;
-			} else if (d < second) {
-				second = d;
-			}
+			vec2 q = g + vec2(hash12(cell + g), hash12(cell + g + 37.0)) - at;
+			float d = dot(q, q);
+			second = min(second, max(first, d));
+			first = min(first, d);
 		}
 	}
-	float edge = second - first;
-	float crack_patch = smoothstep(0.58, 0.74, vnoise(p * 0.3 + vec2(3.0, 1.0)));
-	float broken = smoothstep(0.36, 0.58, vnoise(p * 3.4 + vec2(7.0, 23.0)));
-	return (1.0 - smoothstep(0.0, 0.014 + aa, edge)) * crack_patch * broken / (1.0 + aa * 10.0);
+	float edge = sqrt(second) - sqrt(first);
+	return (1.0 - smoothstep(0.0, 0.014 + aa, edge)) * crack_patch * broken * (1.0 - smoothstep(0.04, 0.12, aa)) / (1.0 + aa * 10.0);
 }
 
 void vertex() {
@@ -76,15 +84,32 @@ void vertex() {
 }
 
 void fragment() {
-	float grain = dot(texture(tex, UV).rgb, vec3(0.3333)) / max(mean_lum, 0.001);
-	float g = clamp(grain, 0.3, 2.2);
+	// Paint has no texture; earth has no puddles. Only evaluate the
+	// expensive surface branches for batches that can display them.
+	float grain = 1.0;
+	if (paint < 0.5 && (surface > 0.5 || mean_lum < 1.0)) {
+		grain = dot(texture(tex, UV).rgb, vec3(0.3333)) / max(mean_lum, 0.001);
+	}
+	// Lane dashes have no wet or masonry path. Keep their chipped edge
+	// but reuse the broad field on painted tiles and distant earth.
+	// Dual-scale noise breaks repeating tile frequency across road and sidewalk strips.
+	float macro_var = vnoise(v_xz * 0.085 + vec2(31.4, 14.2));
+	float micro_var = macro_var;
+	if (paint < 0.5 && detail > 0.5 && surface > 0.5) {
+		micro_var = vnoise(v_xz * 0.44 + vec2(7.1, 22.8));
+	}
+	float g = clamp(grain, 0.35, 2.15) * (0.86 + 0.28 * (macro_var * 0.6 + micro_var * 0.4));
 	vec3 c = tint * g;
 	float wet = 0.0;
+	float tracks = 0.0;
 	float puddle = 0.0;
 	if (detail > 0.5) {
-		float blotch = vnoise(v_xz * 0.35);
-		c *= 0.78 + 0.5 * blotch;
-		c = mix(c, tint_b * g, smoothstep(0.45, 0.62, vnoise(v_xz * 0.09 + vec2(21.0, 8.0))) * mix_b);
+		// Reuse the fine field; an independent broad field still controls grass.
+		float blotch = micro_var;
+		c *= 0.80 + 0.46 * (blotch * 0.6 + macro_var * 0.4);
+		if (mix_b > 0.0) {
+			c = mix(c, tint_b * g, smoothstep(0.45, 0.62, macro_var) * mix_b);
+		}
 		if (detail > 1.5) {
 			if (surface > 1.5) {
 				vec2 cell = floor(v_xz / vec2(3.2, 5.0));
@@ -103,29 +128,44 @@ void fragment() {
 				c *= 0.92 + 0.16 * hash12(cell + 17.0);
 				vec2 seam = min(inside, 1.0 - inside) * 0.5;
 				float aa = fwidth(v_xz.x) + fwidth(v_xz.y);
-				c *= 1.0 - 0.32 * (1.0 - smoothstep(0.003 + aa, 0.009 + aa * 1.5, min(seam.x, seam.y))) / (1.0 + aa * 10.0);
+				c *= 1.0 - 0.34 * (1.0 - smoothstep(0.003 + aa, 0.009 + aa * 1.5, min(seam.x, seam.y))) / (1.0 + aa * 10.0);
 				c *= 1.0 - 0.22 * crack_net(v_xz, aa);
 			}
-			c *= 1.0 - 0.5 * paint * smoothstep(0.52, 0.62, vnoise(v_xz * 6.0 + vec2(2.0, 5.0)));
-		}
-		float sheet = vnoise(v_xz * 0.21 + vec2(11.0, 4.0));
-		wet = smoothstep(0.58, 0.76, sheet) * damp * (1.0 - paint);
-		puddle = smoothstep(0.76, 0.82, sheet) * smoothstep(0.25, 0.55, damp) * (1.0 - paint) * step(0.5, surface);
-		if (puddle > 0.001) {
-			vec2 rp = v_xz * 2.6 + vec2(0.13, 0.09) * TIME;
-			float r0 = vnoise(rp);
-			vec3 tilt = vec3(vnoise(rp + vec2(0.4, 0.0)) - r0, 0.0, vnoise(rp + vec2(0.0, 0.4)) - r0) * 0.10 * puddle;
-			NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(tilt, 0.0)).xyz);
+			if (paint > 0.0) {
+				c *= 1.0 - 0.5 * paint * smoothstep(0.52, 0.62, vnoise(v_xz * 6.0 + vec2(2.0, 5.0)));
+			}
 		}
 	}
-	vec3 slate = mix(vec3(0.059, 0.075, 0.078), vec3(0.024, 0.059, 0.075), puddle);
-	ALBEDO = min(mix(c * (1.0 - 0.30 * wet), slate, puddle * 0.68), vec3(mix(0.42, 0.32, paint)));
-	ROUGHNESS = mix(mix(0.86, 0.56, wet), 0.24, puddle);
-	SPECULAR = mix(0.24 + 0.06 * wet, 0.43, puddle);
+	if (detail > 0.5 && damp > 0.0 && paint < 0.5) {
+		float sheet = vnoise(v_xz * 0.19 + vec2(11.0, 4.0)) * 0.65 + macro_var * 0.35;
+		// Follow the tile's lateral axis even where the street turns. Soften
+		// the two compacted wheel paths before they become subpixel.
+		if (surface > 1.5) {
+			float lane = abs(UV.y - 0.5) + (micro_var - 0.5) * 0.03;
+			float width = fwidth(UV.y);
+			tracks = (1.0 - smoothstep(0.026, 0.075 + width, abs(lane - 0.32)))
+					* (1.0 - smoothstep(0.03, 0.14, width)) * damp;
+		}
+		wet = max(smoothstep(0.48, 0.72, sheet) * damp * (1.0 - paint), tracks);
+		puddle = smoothstep(0.72, 0.80, sheet) * smoothstep(0.22, 0.52, damp) * (1.0 - paint) * step(0.5, surface);
+	}
+	float ndotv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float rim = 1.0 - ndotv;
+	float fres = rim * rim * rim;
+	vec3 slate = mix(vec3(0.022, 0.030, 0.042), vec3(0.013, 0.019, 0.029), puddle);
+	ALBEDO = min(mix(c * (1.0 - 0.34 * wet), slate, puddle * 0.70), vec3(mix(0.32, 0.28, paint)));
+	float aggregate = clamp(0.5 + (g - 1.0) * 0.9, 0.0, 1.0);
+	float grit = mix(0.82, 0.96, aggregate);
+	float film = mix(0.32, 0.56, aggregate);
+	ROUGHNESS = mix(grit, film, wet);
+	EMISSION = vec3(0.0);
+	SPECULAR = mix(0.15 + 0.20 * wet + 0.10 * tracks, 0.67 + 0.17 * fres, puddle);
 	if (use_wave2_pbr > 0.5) {
 		vec2 pbr_uv = UV * 3.0;
 		vec3 n2 = texture(wave2_nrm, pbr_uv).rgb * 2.0 - 1.0;
-		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(n2.xy * (0.22 * (1.0 - 0.80 * puddle)), 0.0, 0.0)).xyz);
-		ROUGHNESS = mix(ROUGHNESS, max(texture(wave2_orm, pbr_uv).g, 0.55), 0.55 * (1.0 - puddle));
+		vec3 tilt = mat3(VIEW_MATRIX) * vec3(n2.x, 0.0, n2.y);
+		NORMAL = normalize(NORMAL + tilt * (0.24 * (1.0 - 0.85 * puddle) * (1.0 - 0.42 * tracks)));
+		ROUGHNESS = mix(ROUGHNESS, clamp(texture(wave2_orm, pbr_uv).g, 0.58, 0.92), 0.55 * (1.0 - wet));
 	}
+	ROUGHNESS = mix(mix(ROUGHNESS, 0.21, tracks), 0.078, puddle);
 }

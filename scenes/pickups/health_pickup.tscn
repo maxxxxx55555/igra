@@ -1,13 +1,55 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/gameplay/health_pickup.gd" id="1_eeee"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_1"]
 radius = 0.4
 
-[sub_resource type="SphereMesh" id="SphereMesh_1"]
-radius = 0.4
-height = 0.8
+[sub_resource type="StandardMaterial3D" id="Enamel"]
+albedo_color = Color(0.19, 0.26, 0.21, 1)
+metallic = 0.6
+roughness = 0.41
+
+[sub_resource type="StandardMaterial3D" id="Trim"]
+albedo_color = Color(0.56, 0.48, 0.32, 1)
+metallic = 0.78
+roughness = 0.39
+
+[sub_resource type="StandardMaterial3D" id="Paint"]
+albedo_color = Color(0.86, 0.81, 0.67, 1)
+roughness = 0.62
+
+[sub_resource type="CylinderMesh" id="Case"]
+material = SubResource("Enamel")
+top_radius = 0.3
+bottom_radius = 0.28
+height = 0.145
+radial_segments = 8
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Rim"]
+material = SubResource("Trim")
+top_radius = 0.304
+bottom_radius = 0.304
+height = 0.018
+radial_segments = 8
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Lid"]
+material = SubResource("Enamel")
+top_radius = 0.274
+bottom_radius = 0.303
+height = 0.042
+radial_segments = 8
+rings = 1
+
+[sub_resource type="BoxMesh" id="Clasp"]
+material = SubResource("Trim")
+size = Vector3(0.08, 0.064, 0.024)
+
+[sub_resource type="BoxMesh" id="Cross"]
+material = SubResource("Paint")
+size = Vector3(0.18, 0.004, 0.054)
 
 [node name="HealthPickup" type="Area3D" groups=["pickup"]]
 script = ExtResource("1_eeee")
@@ -16,6 +58,29 @@ script = ExtResource("1_eeee")
 shape = SubResource("SphereShape3D_1")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
-mesh = SubResource("SphereMesh_1")
+position = Vector3(0, 0.0725, 0)
+scale = Vector3(1, 1, 0.66)
+mesh = SubResource("Case")
 
+[node name="Rim" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.154, 0)
+scale = Vector3(1, 1, 0.66)
+mesh = SubResource("Rim")
+
+[node name="Lid" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.184, 0)
+scale = Vector3(1, 1, 0.66)
+mesh = SubResource("Lid")
+
+[node name="Clasp" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.148, 0.193)
+mesh = SubResource("Clasp")
+
+[node name="CrossH" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.206, 0)
+mesh = SubResource("Cross")
+
+[node name="CrossV" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.2065, 0)
+rotation = Vector3(0, 1.5707964, 0)
+mesh = SubResource("Cross")

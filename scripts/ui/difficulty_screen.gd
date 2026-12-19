@@ -1,5 +1,3 @@
-
-
 extends Control
 ## The three picks (V.2 5.6): each says what it changes. The pick is the SettingsManager's difficulty, which scales
 ## every monster's health and damage (base_monster.gd).
@@ -8,23 +6,34 @@ const PICKS: Array[String] = ["Easy", "Normal", "Hard"]
 const DESC_KEYS: Array[String] = ["DIFF_EASY_DESC", "DIFF_NORMAL_DESC", "DIFF_HARD_DESC"]
 
 func _ready() -> void:
+	theme = CraftThemeBridge.build()
+	UnslopThemeStyler.UIWindowFrame.apply($Panel, $Panel/Title)
+	CraftThemeBridge.reveal_sheet($Panel)
+	CraftThemeBridge.prepare_editorial($Panel/Back)
+	var selected := PICKS[clampi(int(SettingsManager.get_setting("difficulty", 1)), 0, PICKS.size() - 1)]
 	for pick in PICKS:
 		var button := get_node("Panel/" + pick) as Button
+		CraftThemeBridge.prepare_editorial(button, pick == selected)
+		if pick == selected:
+			ThemeProvider.style_control(button, &"primary")
+			button.add_theme_font_override("font", ThemeProvider.heading_font())
 		var desc := Label.new()
 		desc.name = pick + "Desc"
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		desc.add_theme_font_size_override("font_size", 12)
-		desc.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
-		desc.position = Vector2(button.position.x, button.position.y + button.size.y + 2.0)
-		desc.size = Vector2(button.size.x, 24.0)
+		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		desc.add_theme_font_size_override("font_size", 16)
+		desc.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT if pick == selected else ThemeProvider.COLOR_CAPTION_WHITE)
+		desc.position = Vector2(button.position.x + 18.0, button.position.y + button.size.y + 4.0)
+		desc.size = Vector2(button.size.x - 36.0, 52.0)
 		$Panel.add_child(desc)
 	_apply_localization()
+	if is_visible_in_tree():
+		($Panel.get_node(selected) as Button).grab_focus()
 	if not LocalizationManager.language_changed.is_connected(_apply_localization):
 		LocalizationManager.language_changed.connect(_apply_localization)
 
 func _exit_tree() -> void:
-	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_apply_localization):
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_apply_localization):
 		LocalizationManager.language_changed.disconnect(_apply_localization)
 
 ## language_changed передаёт код языка — см. confirm_quit.gd: без параметра
@@ -34,7 +43,7 @@ func _apply_localization(_lang: Variant = null) -> void:
 	$Panel/Easy.text = LocalizationManager.t("diff_easy")
 	$Panel/Normal.text = LocalizationManager.t("diff_normal")
 	$Panel/Hard.text = LocalizationManager.t("diff_hard")
-	$Panel/Back.text = LocalizationManager.t("back_menu")
+	$Panel/Back.text = LocalizationManager.t("ui_close")
 	for i in PICKS.size():
 		($Panel.get_node(PICKS[i] + "Desc") as Label).text = LocalizationManager.t(DESC_KEYS[i])
 

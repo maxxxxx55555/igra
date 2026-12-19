@@ -354,8 +354,8 @@ static func _bob_rate(r: Node) -> void:
 	var stats: Resource = load("res://data/balance/player_stats.tres")
 	var per_m: float = float(consts["STEP_BOB_RAD_PER_M"])
 	var walk: float = per_m * float(stats.get("walk_speed")) / TAU
-	var run: float = per_m * float(stats.get("run_speed")) / TAU
-	r._ok(walk >= 1.5 and walk <= 2.5 and run <= 3.5, "BOB1 the eye bobs %.1f Hz walking and %.1f Hz sprinting (1.5 to 2.5 and 3.5 at most)" % [walk, run])
+	var sprint: float = per_m * float(stats.get("run_speed")) / TAU
+	r._ok(walk >= 1.5 and walk <= 2.5 and sprint <= 3.5, "BOB1 the eye bobs %.1f Hz walking and %.1f Hz sprinting (1.5 to 2.5 and 3.5 at most)" % [walk, sprint])
 
 ## LAMP3: a lit lamp dips at most three times a second (it dipped 5.9 times, a strobe): one lamp run for 4 s in steps of 1/240 s, the dips counted.
 static func _lamp_dips(r: Node) -> void:

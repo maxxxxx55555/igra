@@ -1,5 +1,5 @@
 extends RefCounted
-## Forked dead city tree with five-sided tapered limbs, 360 triangles and one MultiMesh draw call.
+## Forked dead city tree with five-sided tapered limbs, 400 triangles and one MultiMesh draw call.
 
 const SIDES: int = 5
 const FORKS: int = 3
@@ -17,14 +17,23 @@ static func build() -> ArrayMesh:
 
 
 static func _limb(tool: SurfaceTool, rng: RandomNumberGenerator, from: Vector3, dir: Vector3, radius: float, length: float, depth: int, azimuth: float) -> void:
-	var mid: Vector3 = from + dir * (length * 0.52) + Vector3(rng.randf_range(-0.06, 0.06), 0.0, rng.randf_range(-0.06, 0.06)) * (1.0 - float(depth) * 0.2)
+	var mid: Vector3 = from + dir * (length * 0.52)
 	var to: Vector3 = from + dir * length
-	_prism(tool, from, to, radius, radius * 0.58)
+	# Crook just the four primary limbs; every secondary fork starts
+	# on the actual centreline rather than hovering next to the bark.
+	if depth == 1:
+		mid += Vector3(0.055, -0.072, -0.025)
+		_prism(tool, from, mid, radius, radius * 0.78)
+		_prism(tool, mid, to, radius * 0.78, radius * 0.58)
+	else:
+		_prism(tool, from, to, radius, radius * 0.58)
 	if depth >= FORKS:
 		return
 	var forks: int = 4 if depth == 0 else 2
 	for i in forks:
-		_limb(tool, rng, to - dir * length * 0.08, _bend(rng, dir, azimuth + TAU * float(i) / float(forks) + rng.randf_range(-0.28, 0.28)), radius * 0.58, length * 0.74, depth + 1, rng.randf() * TAU)
+		var angle := azimuth + TAU * float(i) / float(forks) + rng.randf_range(-0.28, 0.28)
+		var reach := length * rng.randf_range(0.57, 0.84)
+		_limb(tool, rng, to.lerp(mid, 0.16), _bend(rng, dir, angle), radius * 0.58, reach, depth + 1, rng.randf() * TAU)
 	if depth < 2:
 		_limb(tool, rng, mid, _bend(rng, dir, azimuth + PI * 0.5), radius * 0.42, length * 0.52, depth + 2, rng.randf() * TAU)
 
@@ -39,12 +48,16 @@ static func _bend(rng: RandomNumberGenerator, dir: Vector3, azimuth: float) -> V
 static func _prism(tool: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float) -> void:
 	var dir: Vector3 = (b - a).normalized()
 	var u: Vector3 = dir.cross(Vector3.RIGHT if absf(dir.x) < 0.9 else Vector3.FORWARD).normalized()
-	var v: Vector3 = dir.cross(u)
+	# Godot fronts wind clockwise. Tilt the normal for the taper.
+	var v: Vector3 = u.cross(dir)
+	var slope := dir * ((r0 - r1) / a.distance_to(b))
 	for k in SIDES:
 		var n0: Vector3 = u * cos(TAU * float(k) / float(SIDES)) + v * sin(TAU * float(k) / float(SIDES))
 		var n1: Vector3 = u * cos(TAU * float(k + 1) / float(SIDES)) + v * sin(TAU * float(k + 1) / float(SIDES))
-		_tri(tool, a + n0 * r0, n0, a + n1 * r0, n1, b + n0 * r1, n0)
-		_tri(tool, a + n1 * r0, n1, b + n1 * r1, n1, b + n0 * r1, n0)
+		var normal0 := (n0 + slope).normalized()
+		var normal1 := (n1 + slope).normalized()
+		_tri(tool, a + n0 * r0, normal0, a + n1 * r0, normal1, b + n0 * r1, normal0)
+		_tri(tool, a + n1 * r0, normal1, b + n1 * r1, normal1, b + n0 * r1, normal0)
 
 
 static func _tri(tool: SurfaceTool, p0: Vector3, n0: Vector3, p1: Vector3, n1: Vector3, p2: Vector3, n2: Vector3) -> void:

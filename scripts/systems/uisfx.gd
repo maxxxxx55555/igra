@@ -8,6 +8,8 @@ extends Node
 ## already fire at the right moments project-wide.
 
 const _DIR: String = "res://assets/audio/sfx/"
+const GESTURE_DEBOUNCE_MS := 45
+var _last_gesture_ms: Dictionary[StringName, int] = {}
 
 ## Семь CC0-стингеров из пасса ui-audio. Все идут на шину UI одним выстрелом
 ## (docs/CERT_UIAUDIO.md §4): шина сухая, без компрессора и реверба, поэтому
@@ -83,18 +85,18 @@ func _wire_late_autoloads() -> void:
 ## Одиночный проигрыш стингера на шине UI. Имя — без префикса "ui_" и без
 ## расширения: play_ui("boss_sting") -> res://assets/audio/ui/ui_boss_sting.ogg
 func play_ui(sound: String) -> void:
+	if sound == "menu_click":
+		menu_click()
+		return
+	_play_ui_sting(sound)
+
+func _play_ui_sting(sound: String) -> void:
 	if not _can_play():
 		return
 	var path := _UI_DIR + "ui_" + sound + ".ogg"
 	if not ResourceLoader.exists(path):
 		return
-	var p := AudioStreamPlayer.new()
-	p.bus = &"UI"
-	p.volume_db = float(_UI_GAIN_DB.get(sound, _UI_GAIN_DEFAULT_DB))
-	p.stream = load(path)
-	add_child(p)
-	p.play()
-	p.finished.connect(p.queue_free)
+	_play_stream(load(path) as AudioStream, &"UI", float(_UI_GAIN_DB.get(sound, _UI_GAIN_DEFAULT_DB)))
 
 ## Every button answers a press with a click and pulse; hover feedback is visual, and a tab change clicks.
 ## A node is looked at one frame after it enters the tree, when its own screen has wired what it wants: a button that already has the click is left
@@ -128,26 +130,44 @@ func _in_hud(node: Node) -> bool:
 		up = up.get_parent()
 	return false
 
+# A button and the screen it opens may both request activation feedback.
+# Navigation shares one slot; hover has its own. Action/result cues stay independent.
+func _admit_gesture(cue: StringName) -> bool:
+	if not _can_play():
+		return false
+	var now := Time.get_ticks_msec()
+	if now - _last_gesture_ms.get(cue, -GESTURE_DEBOUNCE_MS) < GESTURE_DEBOUNCE_MS:
+		return false
+	_last_gesture_ms[cue] = now
+	return true
+
+func menu_click() -> void:
+	click()
+
 func click() -> void:
+	if not _admit_gesture(&"click"):
+		return
 	# Wave 3: the brass switch of the owner's reference replaces the craft tick.
-	if _can_play() and ResourceLoader.exists(_CANON_DIR + "sfx_ui_brass_click.ogg"):
+	if ResourceLoader.exists(_CANON_DIR + "sfx_ui_brass_click.ogg"):
 		_play_canon("sfx_ui_brass_click.ogg", -3.0, randf_range(0.96, 1.04))
 		return
-	if _can_play() and ResourceLoader.exists(_CRAFT_DIR + "sfx_ui_confirm_click.ogg"):
+	if ResourceLoader.exists(_CRAFT_DIR + "sfx_ui_confirm_click.ogg"):
 		play_craft("sfx_ui_confirm_click.ogg", &"UI", -2.0, randf_range(0.96, 1.04))
 		return
 	if ResourceLoader.exists(_UI_DIR + "ui_menu_click.ogg"):
-		play_ui("menu_click")
+		_play_ui_sting("menu_click")
 		return
 	_play("ui_click", 800.0, 0.05)
 
 func hover() -> void:
+	if not _admit_gesture(&"hover"):
+		return
 	# Pointer movement keeps visual feedback; the supplied craft hover tick is
 	# quiet enough to answer deliberate pointer focus without the old beep spam.
-	if _can_play() and ResourceLoader.exists(_CANON_DIR + "sfx_ui_brass_hover.ogg"):
+	if ResourceLoader.exists(_CANON_DIR + "sfx_ui_brass_hover.ogg"):
 		_play_canon("sfx_ui_brass_hover.ogg", -14.0, randf_range(0.96, 1.04))
 		return
-	if _can_play() and ResourceLoader.exists(_CRAFT_DIR + "sfx_ui_hover_tick.ogg"):
+	if ResourceLoader.exists(_CRAFT_DIR + "sfx_ui_hover_tick.ogg"):
 		play_craft("sfx_ui_hover_tick.ogg", &"UI", -12.0, randf_range(0.96, 1.04))
 
 
@@ -157,16 +177,7 @@ func _play_canon(file: String, volume_db: float, pitch: float) -> void:
 	if not ResourceLoader.exists(path):
 		return
 	var stream := load(path) as AudioStream
-	if stream == null:
-		return
-	var p := AudioStreamPlayer.new()
-	p.bus = &"UI"
-	p.volume_db = volume_db
-	p.pitch_scale = pitch
-	p.stream = stream
-	add_child(p)
-	p.play()
-	p.finished.connect(p.queue_free)
+	_play_stream(stream, &"UI", volume_db, pitch)
 
 func play_craft(file: String, bus: StringName, volume_db: float, pitch: float = 1.0) -> void:
 	if not _can_play():
@@ -175,16 +186,7 @@ func play_craft(file: String, bus: StringName, volume_db: float, pitch: float = 
 	if not ResourceLoader.exists(path):
 		return
 	var stream := load(path) as AudioStream
-	if stream == null:
-		return
-	var p := AudioStreamPlayer.new()
-	p.bus = bus
-	p.volume_db = volume_db
-	p.pitch_scale = pitch
-	p.stream = stream
-	add_child(p)
-	p.play()
-	p.finished.connect(p.queue_free)
+	_play_stream(stream, bus, volume_db, pitch)
 
 ## docs/GAMEFEEL_SPEC.md UI press micro-scale; _wire gives it to every button.
 const PRESS_SCALE: float = 0.95
@@ -210,7 +212,8 @@ func save_failed() -> void:
 	_play("interact/save_fail", 300.0, 0.12)
 
 func back() -> void:
-	_play("ui_back", 420.0, 0.06)
+	if _admit_gesture(&"click"):
+		_play("ui_back", 420.0, 0.06)
 
 func achievement() -> void:
 	if ResourceLoader.exists(_UI_DIR + "ui_achievement_sting.ogg"):
@@ -226,12 +229,7 @@ func _play(file: String, fallback_freq: float, fallback_dur: float) -> void:
 		return
 	var path := _DIR + file + ".ogg"
 	if ResourceLoader.exists(path):
-		var p := AudioStreamPlayer.new()
-		p.bus = &"UI"
-		p.stream = load(path)
-		add_child(p)
-		p.play()
-		p.finished.connect(p.queue_free)
+		_play_stream(load(path) as AudioStream, &"UI")
 	else:
 		_beep(fallback_freq, fallback_dur)
 
@@ -251,18 +249,28 @@ func _beep(freq: float, dur: float) -> void:
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = sr
 	stream.data = data
+	_play_stream(stream, &"UI")
+
+func _play_stream(stream: AudioStream, bus: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> void:
+	if stream == null or not is_inside_tree():
+		return
 	var p := AudioStreamPlayer.new()
-	p.bus = &"UI"
+	p.bus = bus
+	p.volume_db = volume_db
+	p.pitch_scale = pitch
 	p.stream = stream
 	add_child(p)
+	p.finished.connect(p.queue_free, CONNECT_ONE_SHOT)
 	p.play()
-	p.finished.connect(p.queue_free)
+	if not p.playing:
+		p.queue_free()
 
 func _can_play() -> bool:
 	var music := get_node_or_null("/root/MusicManager")
-	return music != null and bool(music.get("_audio_unlocked"))
+	return music != null and bool(music.get("_audio_unlocked")) and AudioManager.has_voice_room()
 
 func _exit_tree() -> void:
+	_last_gesture_ms.clear()
 	for voice in get_children():
 		if voice is AudioStreamPlayer:
 			voice.stop()

@@ -252,7 +252,7 @@ static func _damage_numbers(r: Node) -> void:
 	var shown: Array = _visible_numbers(pool)
 	await r.get_tree().create_timer(1.0).timeout
 	r._ok(pool != null and shown == [dealt] and _visible_numbers(pool).is_empty() and pool.get_child_count() == 12,
-		"UIFX4 a monster hit for %s shows that number and it is back in the pool of 12 after 1.0 s (shown %s, pool %s, signal %s)" % [dealt, shown, pool.get_child_count() if pool != null else "missing", EventBus.has_signal(&"enemy_damaged")])
+		"UIFX4 a monster hit for %s shows that number and it is back in the pool of 12 after 1.0 s (shown %s, pool %s, signal %s)" % [dealt, shown, str(pool.get_child_count()) if pool != null else "missing", EventBus.has_signal(&"enemy_damaged")])
 	if is_instance_valid(prev_cam):
 		prev_cam.make_current()
 	cam.queue_free()

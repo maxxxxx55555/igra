@@ -66,15 +66,18 @@ func _state_attack(delta: float) -> void:
 		return
 	var dist := global_position.distance_to(player_ref.global_position)
 	if dist > attack_range:
+		_telegraph.cancel_flash()
+		_rig.close_trace()
 		_change_state(State.CHASE)
 		return
 	if dist < RETREAT_RANGE:
 		_trigger_flee()
 		return
+	velocity = Vector3.ZERO
+	_look_at_smooth(player_ref.global_position - global_position)
 	if attack_timer <= 0.0:
 		_perform_attack()
 		attack_timer = attack_cooldown
-		_start_reposition()
 
 func _start_reposition() -> void:
 	if not player_ref or not is_instance_valid(player_ref):
@@ -86,3 +89,21 @@ func _start_reposition() -> void:
 	var dist := randf_range(REPOSITION_MIN, REPOSITION_MAX)
 	_reposition_point = global_position + (side - to_player * 0.3) * dist
 	_reposition_timer = REPOSITION_TIME
+
+
+func _perform_attack() -> void:
+	super._perform_attack()
+	if is_instance_valid(_telegraph) and _telegraph.last_cue_msec >= 0:
+		_rig.open_trace(player_ref, _telegraph.last_cue_windup)
+
+
+func _deal_damage() -> void:
+	if _rig.hold_strike(_telegraph, _deal_damage):
+		return
+	var aimed: bool = _rig.on_mark(player_ref, 0.62)
+	_rig.close_trace()
+	if aimed:
+		super._deal_damage()
+	_stagger_left = maxf(_stagger_left, 0.52)
+	if ai_state == State.ATTACK and is_instance_valid(player_ref):
+		_start_reposition()

@@ -1,8 +1,14 @@
 extends Node
+
+signal restored
+
+## Slot expansions and saved arrays share the same upper bound.
+const MAX_SAVED_SLOTS: int = 64
+
 @export var stats: InventoryStats
 var slots: Array = []
 var current_weight: float = 0.0
-var _net_active: bool = false
+var _using_item: bool = false
 
 ## GDD §V.5 9.5: слоты экипировки. Однослотовые, без мультистайлов.
 ## Значение — { "item_id": StringName, "count": int } или null.
@@ -27,7 +33,6 @@ func _is_networked() -> bool:
 	return peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
 func _ready() -> void:
-	_net_active = _is_networked()
 	if stats == null:
 		var loaded_stats := load("res://data/balance/inventory_stats.tres") as InventoryStats
 		if loaded_stats != null:
@@ -35,36 +40,26 @@ func _ready() -> void:
 		else:
 			stats = InventoryStats.new()
 	_init_empty_slots()
+	_recompute_weight()
+
 func _init_empty_slots() -> void:
 	slots.clear()
-	for i in stats.base_slots:
-		slots.append(null)
-	_recompute_weight()
+	ensure_slots(stats.base_slots)
+
 ## Навык "inventory_space" расширяет сумку. Существующие слоты не трогаем —
 ## только дописываем пустые в конец, иначе содержимое сместится.
 ## The pack has at least this many slots (never fewer, existing ones are not touched).
 func ensure_slots(count: int) -> void:
-	while slots.size() < count:
-		slots.append(null)
+	if count > slots.size():
+		slots.resize(mini(count, MAX_SAVED_SLOTS))
 
 func add_slots(amount: int) -> void:
-	if amount <= 0:
+	if amount <= 0 or slots.size() >= MAX_SAVED_SLOTS:
 		return
-	for i in amount:
-		slots.append(null)
+	ensure_slots(slots.size() + mini(amount, MAX_SAVED_SLOTS - slots.size()))
 	EventBus.inventory_changed.emit()
 
-## BREAK_REPORT B9: used to fill existing partial stacks first, THEN check
-## for a free slot for whatever didn't fit - failing at that point still
-## left the partial-stack portion committed and returned false. Callers
-## that don't special-case a partial success (secret.gd's interact() just
-## checked the bool) had no way to know part of the amount actually
-## landed; a caller that DOES respect the false and lets the player retry
-## would then re-request the FULL original amount, double-counting the
-## part that already landed. Now a dry run first: compute real capacity
-## (existing partial stacks + empty slots) before touching any state, so
-## a failure is always all-or-nothing.
-func _slot_capacity_for(item_id: StringName, data) -> int:
+func _slot_capacity_for(item_id: StringName, data: ItemData) -> int:
 	var capacity := 0
 	if data.stackable:
 		for s in slots:
@@ -82,27 +77,17 @@ func _slot_capacity_for(item_id: StringName, data) -> int:
 ## see try_add()'s own comment for why a post-hoc bool wasn't enough.
 func can_add(item_id: StringName, amount: int = 1) -> bool:
 	var data := ItemDatabase.get_item(item_id)
-	if data == null or amount <= 0:
+	if data == null or amount <= 0 or (data.stackable and data.max_stack <= 0):
 		return false
 	if current_weight + data.weight * amount > stats.capacity_kg + 0.0001:
 		return false
 	return _slot_capacity_for(item_id, data) >= amount
 
-## BREAK_REPORT B9: used to fill existing partial stacks first, THEN check
-## for a free slot for whatever didn't fit - failing at that point still
-## left the partial-stack portion committed and returned false. Callers
-## that don't special-case a partial success (secret.gd's interact() just
-## checked the bool) had no way to know part of the amount actually
-## landed; a caller that DOES respect the false and lets the player retry
-## would then re-request the FULL original amount, double-counting the
-## part that already landed. Now a dry run first: compute real capacity
-## (existing partial stacks + empty slots) before touching any state, so
-## a failure is always all-or-nothing.
-## E11: `announce` = false is for a refund (a craft that gives its parts back): the items return to the pack without
-## item_picked_up, so they are not counted a second time as found (collect quests, the items-picked stat, the blip).
+## Ordinary pickups use an allocation-free capacity pass. Refunds and moves
+## never count as newly found items for quests or statistics.
 func try_add(item_id: StringName, amount: int = 1, announce: bool = true) -> bool:
 	var data := ItemDatabase.get_item(item_id)
-	if data == null or amount <= 0:
+	if data == null or amount <= 0 or (data.stackable and data.max_stack <= 0):
 		return false
 	if current_weight + data.weight * amount > stats.capacity_kg + 0.0001:
 		EventBus.inventory_notice.emit(LocalizationManager.t("INV_OVERWEIGHT"))
@@ -110,54 +95,118 @@ func try_add(item_id: StringName, amount: int = 1, announce: bool = true) -> boo
 	if _slot_capacity_for(item_id, data) < amount:
 		EventBus.inventory_notice.emit(LocalizationManager.t("INV_NO_SLOTS"))
 		return false
-	var remaining := amount
-	if data.stackable:
-		for i in slots.size():
-			if remaining <= 0:
-				break
-			var s = slots[i]
-			if s != null and s["item_id"] == item_id and s["count"] < data.max_stack:
-				var fill := mini(data.max_stack - s["count"], remaining)
-				s["count"] += fill
-				remaining -= fill
-	while remaining > 0:
-		var free_idx := _first_empty_slot()
-		var put := mini(remaining, data.max_stack if data.stackable else 1)
-		slots[free_idx] = {"item_id": item_id, "count": put}
-		remaining -= put
-	_recompute_weight()
-	EventBus.inventory_changed.emit()
+	_fill(slots, data, amount)
+	_publish()
 	if announce:
 		EventBus.item_picked_up.emit(item_id, amount)
-	if _is_networked() and is_multiplayer_authority():
-		_sync_inventory.rpc(to_dict())
-	elif _is_networked():
+	if _is_networked() and not is_multiplayer_authority():
 		_request_add.rpc_id(1, item_id, amount)
 	return true
-## All or nothing, like try_add: asked for more than the pack holds it takes nothing (it used to take what there was and answer false).
-func remove(item_id: StringName, amount: int = 1) -> bool:
-	if amount <= 0 or not has(item_id, amount):  # v10 G-RED2: a negative amount used to answer true and take nothing
+
+## Fill partial stacks first. Every pass is bounded by the slot count even
+## for a weightless item, an invalid stack size or an enormous request.
+func _fill(pack: Array, data: ItemData, amount: int) -> bool:
+	if amount <= 0:
 		return false
-	var remaining := amount
-	for i in slots.size():
-		if remaining <= 0:
-			break
-		var s = slots[i]
-		if s != null and s["item_id"] == item_id:
-			var take := mini(s["count"], remaining)
-			s["count"] -= take
-			remaining -= take
-			if s["count"] <= 0:
-				slots[i] = null
+	var limit := data.max_stack if data.stackable else 1
+	if limit <= 0:
+		return false
+	if data.stackable:
+		for slot in pack:
+			if slot == null or slot.item_id != data.id or slot.count >= limit:
+				continue
+			var n := mini(limit - slot.count, amount)
+			slot.count += n
+			amount -= n
+			if amount == 0:
+				return true
+	for i in pack.size():
+		if pack[i] == null:
+			var n := mini(amount, limit)
+			pack[i] = {"item_id": data.id, "count": n}
+			amount -= n
+			if amount == 0:
+				return true
+	return false
+
+func _take(pack: Array, item_id: StringName, amount: int, index: int) -> bool:
+	if amount <= 0 or index < -1 or index >= pack.size():
+		return false
+	for i in pack.size():
+		if index >= 0 and i != index:
+			continue
+		var slot: Variant = pack[i]
+		if slot == null or slot.item_id != item_id:
+			continue
+		var n := mini(slot.count, amount)
+		slot.count -= n
+		amount -= n
+		if slot.count == 0:
+			pack[i] = null
+		if amount == 0:
+			return true
+	return false
+
+func remove(item_id: StringName, amount: int = 1, index: int = -1) -> bool:
+	if not has(item_id, amount) or index < -1 or index >= slots.size():
+		return false
+	if index >= 0 and (slots[index] == null or slots[index].item_id != item_id or slots[index].count < amount):
+		return false
+	_take(slots, item_id, amount, index)
+	_publish()
+	if _is_networked() and not is_multiplayer_authority():
+		_request_remove.rpc_id(1, item_id, amount)
+	return true
+
+## Stage multi-item exchanges in a private pack. Costs can free slots for the
+## result; a failed plan publishes neither intermediate slots nor quest events.
+func _plan(cost: Dictionary, gain: Dictionary, index: int, notify: bool) -> Array:
+	if cost.is_empty() and gain.is_empty():
+		return []
+	var pack := slots.duplicate(true)
+	for id in cost:
+		if not (id is StringName or id is String) or not cost[id] is int:
+			return []
+		if not _take(pack, id, cost[id], index):
+			return []
+	for id in gain:
+		var data := _known_item(id)
+		if data == null or not gain[id] is int or gain[id] <= 0:
+			return []
+		if not _fill(pack, data, gain[id]):
+			if notify:
+				EventBus.inventory_notice.emit(LocalizationManager.t("INV_NO_SLOTS"))
+			return []
+	if _weight_of(pack) > stats.capacity_kg + 0.0001:
+		if notify:
+			EventBus.inventory_notice.emit(LocalizationManager.t("INV_OVERWEIGHT"))
+		return []
+	return pack
+
+func can_exchange(cost: Dictionary, gain: Dictionary, index: int = -1) -> bool:
+	return not _plan(cost, gain, index, false).is_empty()
+
+func exchange(cost: Dictionary, gain: Dictionary, index: int = -1, announce: bool = true, committed: Callable = Callable()) -> bool:
+	var pack := _plan(cost, gain, index, true)
+	if pack.is_empty():
+		return false
+	slots = pack
+	if committed.is_valid():
+		committed.call()
+	_publish()
+	if announce:
+		for id in gain:
+			EventBus.item_picked_up.emit(id, gain[id])
+	return true
+
+func _publish() -> void:
 	_recompute_weight()
 	EventBus.inventory_changed.emit()
 	if _is_networked() and is_multiplayer_authority():
 		_sync_inventory.rpc(to_dict())
-	elif _is_networked():
-		_request_remove.rpc_id(1, item_id, amount)
-	return true
+
 func use_item(slot_index: int) -> bool:
-	if slot_index < 0 or slot_index >= slots.size():
+	if _using_item or slot_index < 0 or slot_index >= slots.size():
 		return false
 	var s = slots[slot_index]
 	if s == null:
@@ -166,25 +215,26 @@ func use_item(slot_index: int) -> bool:
 	if data == null or not data.consumable:
 		EventBus.inventory_notice.emit(LocalizationManager.t("INV_NOT_USABLE"))
 		return false
-	EventBus.item_consumed.emit(s["item_id"], _effect_name(data.effect), data.effect_value)
-	s["count"] -= 1
-	if s["count"] <= 0:
-		slots[slot_index] = null
-	_recompute_weight()
-	EventBus.inventory_changed.emit()
-	if _is_networked() and is_multiplayer_authority():
-		_sync_inventory.rpc(to_dict())
-	elif _is_networked():
+	if not _take(slots, data.id, 1, slot_index):
+		return false
+	_using_item = true
+	_publish()
+	EventBus.item_consumed.emit(data.id, _effect_name(data.effect), data.effect_value)
+	_using_item = false
+	if _is_networked() and not is_multiplayer_authority():
 		_request_use.rpc_id(1, slot_index)
 	return true
+
 func has(item_id: StringName, amount: int = 1) -> bool:
-	return count_of(item_id) >= amount
+	return amount > 0 and count_of(item_id) >= amount
+
 func count_of(item_id: StringName) -> int:
 	var total := 0
 	for s in slots:
 		if s != null and s["item_id"] == item_id:
 			total += s["count"]
 	return total
+
 func weight_ratio() -> float:
 	return clampf(current_weight / maxf(0.001, stats.capacity_kg), 0.0, 1.0)
 
@@ -204,7 +254,7 @@ func sort_slots(mode: String = "type") -> void:
 			"rarity":
 				key = (float(int(d.rarity if d else 0)) * 1000.0) + (0.0 - (d.weight if d else 0.0))
 			"recent":
-				pass # ponytail: пока не храним timestamp входа; сортировка по «новизне» запоминаем как возможность.
+				key = float(i)  # Legacy slots carry no acquisition timestamp.
 			_: # "type"
 				key = float(_type_priority(d))
 		keyed.append({"key": key, "slot_idx": i, "item": s})
@@ -245,43 +295,40 @@ func to_dict() -> Dictionary:
 			equip_ids[str(int(slot))] = String(equipment[slot]["item_id"])
 	return {"slots": data, "equipment": equip_ids}
 
-## A pack the inventory_space skill or the shop grew saves its extra slots; a file cannot ask for more than this many.
-const MAX_SAVED_SLOTS: int = 64
+func _known_item(raw: Variant) -> ItemData:
+	if not (raw is String or raw is StringName) or String(raw).length() > 128:
+		return null
+	return ItemDatabase.get_item(StringName(raw))
 
 func from_dict(d: Dictionary) -> void:
 	_init_empty_slots()
+	var saved: Variant = d.get("slots")
+	if saved is Array:
+		ensure_slots(saved.size())
+		for i in mini(saved.size(), slots.size()):
+			var entry: Variant = saved[i]
+			if not entry is Dictionary:
+				continue
+			var data := _known_item(entry.get("item_id"))
+			var raw: Variant = entry.get("count")
+			if data == null or not (raw is int or raw is float):
+				continue
+			if not is_finite(raw) or raw < 1 or floorf(raw) != raw:
+				continue
+			var cap := data.max_stack if data.stackable else 1
+			if cap > 0:
+				slots[i] = {"item_id": data.id, "count": int(minf(raw, cap))}
+	var gear: Variant = d.get("equipment")
 	for slot in equipment:
 		equipment[slot] = null
-	var saved: Array = d.get("slots", []) as Array
-	ensure_slots(mini(saved.size(), MAX_SAVED_SLOTS))
-	for i in mini(saved.size(), slots.size()):
-		var s = saved[i]
-		if s == null:
-			slots[i] = null
-		elif s is Dictionary:
-			# Static audit 2026-09-08: a renamed/removed item id used to
-			# restore as a permanent blank "ghost" slot (equipment slots
-			# below already guard the same way) - skip it instead.
-			var item_id := StringName(s.get("item_id", ""))
-			var item_data: ItemData = ItemDatabase.get_item(item_id)
-			if item_data:
-				# SECURITY_PATCH_SPEC P-07: count was trusted raw - a
-				# signed-but-hand-edited save could set an absurd count for
-				# a stackable item, or any nonzero count for a non-stackable
-				# one (max_stack=1 in that case still bounds it correctly).
-				var cap: int = item_data.max_stack if item_data.stackable else 1
-				var count := clampi(int(s.get("count", 0)), 0, cap)
-				if count > 0:
-					slots[i] = {"item_id": item_id, "count": count}
-	# Восстановление экипировки
-	for k in d.get("equipment", {}).keys():
-		for slot in equipment:
-			if str(int(slot)) == str(k):
-				var item_id: StringName = StringName(String(d["equipment"][k]))
-				if ItemDatabase.get_item(item_id):
-					equipment[slot] = {"item_id": item_id, "count": 1}
+		if gear is Dictionary:
+			var data := _known_item(gear.get(str(slot), gear.get(slot)))
+			if data != null and data.equip_slot == slot:
+				equipment[slot] = {"item_id": data.id, "count": 1}
 	_recompute_weight()
+	restored.emit()
 	EventBus.inventory_changed.emit()
+
 func equip_item(slot_index: int) -> bool:
 	if slot_index < 0 or slot_index >= slots.size():
 		return false
@@ -292,23 +339,20 @@ func equip_item(slot_index: int) -> bool:
 	if data == null or data.equip_slot == ItemData.EquipSlot.NONE:
 		EventBus.inventory_notice.emit(LocalizationManager.t("ITEM_NOT_EQUIPPABLE"))
 		return false
-	# Если в слоте что-то есть — убрать в инвентарь.
-	var cur = equipment.get(data.equip_slot)
-	if cur != null and cur is Dictionary:
-		var cur_id: StringName = cur.get("item_id", &"")
-		var cur_data := ItemDatabase.get_item(cur_id)
-		if cur_data != null:
-			var ok := try_add(cur_id, int(cur.get("count", 1)))
-			if not ok:
-				EventBus.inventory_notice.emit(LocalizationManager.t("INV_NO_ROOM_UNEQUIP"))
-				return false
-	equipment[data.equip_slot] = {"item_id": s["item_id"], "count": s["count"]}
-	slots[slot_index] = null
-	_recompute_weight()
-	EventBus.inventory_changed.emit()
-	if _is_networked() and is_multiplayer_authority():
-		_sync_inventory.rpc(to_dict())
-	elif _is_networked():
+	# A swap can reuse the selected slot, even in a full pack.
+	var pack := slots.duplicate(true)
+	if not _take(pack, data.id, 1, slot_index):
+		return false
+	var old: Variant = equipment.get(data.equip_slot)
+	if old != null:
+		var previous := ItemDatabase.get_item(old.item_id)
+		if previous == null or not _fill(pack, previous, 1) or _weight_of(pack) > stats.capacity_kg + 0.0001:
+			EventBus.inventory_notice.emit(LocalizationManager.t("INV_NO_ROOM_UNEQUIP"))
+			return false
+	slots = pack
+	equipment[data.equip_slot] = {"item_id": data.id, "count": 1}
+	_publish()
+	if _is_networked() and not is_multiplayer_authority():
 		_request_equip.rpc_id(1, slot_index)
 	return true
 
@@ -317,16 +361,13 @@ func unequip_item(slot: ItemData.EquipSlot) -> bool:
 	if cur == null:
 		return false
 	var cur_id: StringName = cur.get("item_id", &"")
-	var ok := try_add(cur_id, int(cur.get("count", 1)))
-	if not ok:
+	if not can_add(cur_id, 1):
 		EventBus.inventory_notice.emit(LocalizationManager.t("INV_NO_ROOM"))
 		return false
 	equipment[slot] = null
-	_recompute_weight()
-	EventBus.inventory_changed.emit()
-	if _is_networked() and is_multiplayer_authority():
-		_sync_inventory.rpc(to_dict())
-	elif _is_networked():
+	_fill(slots, ItemDatabase.get_item(cur_id), 1)
+	_publish()
+	if _is_networked() and not is_multiplayer_authority():
 		_request_unequip.rpc_id(1, int(slot))
 	return true
 
@@ -334,21 +375,20 @@ func get_equipped(slot: ItemData.EquipSlot) -> Dictionary:
 	var cur = equipment.get(slot)
 	return (cur as Dictionary) if cur is Dictionary else {}
 
-func _first_empty_slot() -> int:
-	for i in slots.size():
-		if slots[i] == null:
-			return i
-	return -1
-func _recompute_weight() -> void:
-	var w := 0.0
-	for s in slots:
-		if s == null:
+func _weight_of(pack: Array) -> float:
+	var weight := 0.0
+	for slot in pack:
+		if slot == null:
 			continue
-		var data := ItemDatabase.get_item(s["item_id"])
+		var data := ItemDatabase.get_item(slot.item_id)
 		if data != null:
-			w += data.weight * s["count"]
-	current_weight = w
+			weight += data.weight * slot.count
+	return weight
+
+func _recompute_weight() -> void:
+	current_weight = _weight_of(slots)
 	EventBus.inventory_weight_changed.emit(weight_ratio())
+
 func _effect_name(e: int) -> StringName:
 	match e:
 		ItemData.Effect.HEAL: return &"HEAL"

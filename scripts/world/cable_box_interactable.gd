@@ -10,10 +10,14 @@ extends Node3D
 ## reused it instead of building a second, redundant interaction
 ## paradigm from scratch.
 
+const _Guard := preload("res://scripts/inventory/interaction_guard.gd")
 const PUZZLE_ID: String = "fuse_substation"
 const _Props := preload("res://scripts/art/prop_meshes.gd")
 const _SNAP_SFX := preload("res://assets/audio/sfx/interact/cable_connect.ogg")
 
+const _OPEN_SFX := preload("res://assets/audio/sfx/interact/cabinet_open.ogg")
+var _solved := false
+var _lamps: StandardMaterial3D
 var _body: StaticBody3D
 var _interacting: bool = false
 
@@ -21,7 +25,12 @@ func _ready() -> void:
 	add_to_group("interactable")
 	EventBus.puzzle_solved.connect(_on_puzzle_solved)
 	var mesh := MeshInstance3D.new()
-	_Props.dress(mesh, "cable_box")
+	var accent := _Props.dress(mesh, "cable_box")
+	if accent != null:
+		# Only the three terminal lamps change. The cached prop mesh is shared.
+		_lamps = accent.duplicate() as StandardMaterial3D
+		mesh.set_surface_override_material(1, _lamps)
+	_sync_lamps()
 	add_child(mesh)
 	_body = StaticBody3D.new()
 	var cs := CollisionShape3D.new()
@@ -32,27 +41,39 @@ func _ready() -> void:
 	_body.add_child(cs)
 	add_child(_body)
 
+func _sync_lamps() -> void:
+	_solved = PuzzleSystem.is_solved(PUZZLE_ID)
+	if _lamps != null:
+		_lamps.albedo_color = Color("62c99b") if _solved else Color("bc863b")
+		_lamps.emission = _lamps.albedo_color
+		_lamps.emission_energy_multiplier = 0.45
+		_lamps.emission_enabled = _solved
+
 ## The box itself answers its solved puzzle with the snap of the joined cables.
-func _on_puzzle_solved(id: StringName, _district: StringName) -> void:
-	if String(id) == PUZZLE_ID:
+func _on_puzzle_solved(id: StringName, district: StringName) -> void:
+	if String(id) != PUZZLE_ID or district != &"substation" or _solved or not is_inside_tree() or is_queued_for_deletion():
+		return
+	_sync_lamps()
+	if _solved:
+		_Guard.pulse(GameManager.player, 24)
 		AudioManager.play_sound_3d(_SNAP_SFX, global_position, -6.0, &"Environment")
 
 func can_interact() -> bool:
-	var ps := get_node_or_null("/root/PuzzleSystem")
-	var player := GameManager.player
-	return is_inside_tree() and not _interacting and GameManager.is_playing() and not get_tree().paused and is_instance_valid(player) and not bool(player.get_meta("inside_well", false)) and ps != null and not ps.is_solved(PUZZLE_ID)
+	if _solved != PuzzleSystem.is_solved(PUZZLE_ID):
+		_sync_lamps()
+	return not _interacting and _Guard.live(self, GameManager.player) and not UIManager.is_hud_blocked() and not _solved and not get_tree().has_group(&"onboarding_open")
 
 func interact_prompt() -> String:
-	return LocalizationManager.t("CABLE_PUZZLE")
+	return LocalizationManager.t("CABLE_PUZZLE") if can_interact() else ""
 
-func interact(_player: Node = null) -> void:
-	if not can_interact():
+func interact(player: Node = null) -> void:
+	if not can_interact() or (player != null and player != GameManager.player):
 		return
-	var ps := get_node_or_null("/root/PuzzleSystem")
-	if ps != null and ps.has_method("start_puzzle"):
-		_interacting = true
-		ps.start_puzzle(PUZZLE_ID)
-		call_deferred("_release_interaction")
+	_interacting = true
+	if PuzzleSystem.start_puzzle(PUZZLE_ID):
+		_Guard.pulse(GameManager.player)
+		AudioManager.play_sound_3d(_OPEN_SFX, global_position, -10.0, &"Environment")
+	call_deferred("_release_interaction")
 
 func _release_interaction() -> void:
 	_interacting = false

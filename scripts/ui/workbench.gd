@@ -2,19 +2,15 @@ extends Control
 
 @export var enable_workbench: bool = true
 
-const PANEL := ThemeProvider.COLOR_BG_PANEL
-const INSET_FILL := ThemeProvider.COLOR_BG_PANEL2
-const BRASS := ThemeProvider.COLOR_AMBER
-const BRASS_DIM := ThemeProvider.COLOR_AMBER_DIM
-const EMBER := ThemeProvider.COLOR_DANGER
-const STEEL_TEXT := ThemeProvider.COLOR_TEXT_DIM
-const BONE_TEXT := ThemeProvider.COLOR_TEXT
-const STAMINA := Color("#5f8a4e")
+const KIT := preload("res://scripts/ui/inv_kit.gd")
+const STAMINA := ThemeProvider.COLOR_AMBER_HI
+const EMBER := ThemeProvider.COLOR_DANGER_TEXT
 
 const Logic := preload("res://scripts/crafting/workbench_logic.gd")
 const _CRAFT_SFX := preload("res://assets/audio/sfx/interact/workbench_craft_success.ogg")
 const _FAIL_SFX := preload("res://assets/audio/sfx/interact/workbench_craft_fail.ogg")
 const RECIPES: Array[Dictionary] = Logic.RECIPES
+const RECIPE_HEIGHT := 59.0  # Eight rows and seven 6 px gaps in the 516 px rail.
 
 ## P2 (FINAL INTEGRATION wave): craft material icons -> ingredient chips
 ## only, result icons stay V1 per the brief. icons_v2/craft/ (delivered
@@ -36,14 +32,21 @@ const _INGREDIENT_ICON: Dictionary = {
 	"bottle": "res://assets/textures/icons_v2/craft/bottle_64.png",
 }
 
+var _frame: PanelContainer
+var _selected_item: StringName = &""
 var _active_tab: int = 0
 var _selected_recipe: int = -1
 var _craft_qty: int = 1
-var _recipe_btns: Array = []
-var _comp_labels: Array = []
-var _detail_frame: ColorRect
+var _recipe_btns: Array[Button] = []
+var _recipe_names: Array[Label] = []
+var _recipe_status: Array[Label] = []
+var _batch_limits: Array[int] = []
+var _tabs: Array[Button] = []
+var _ingredients: VBoxContainer
 var _detail_title: Label
 var _qty_label: Label
+var _less: Button
+var _more: Button
 var _create_btn: Button
 var _craft_panel: Control
 var _salvage_panel: Control
@@ -52,364 +55,464 @@ var _salvage_info: Label
 var _salvage_btn: Button
 var _selected_salvage: int = -1
 
+var _reopen_pending: bool = false
+
 func _ready() -> void:
+	if not enable_workbench:
+		return
 	theme = CraftThemeBridge.build()
-	if not enable_workbench: return
-	# the screen had no backdrop: the recipe names were 11 px text straight over the street
 	var bg := ColorRect.new()
-	bg.color = Color(0.04, 0.05, 0.07, 0.94)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = ThemeProvider.COLOR_BG_DARK
 	add_child(bg)
-	_build_tabs()
-	_build_craft_panel()
-	_build_salvage_panel()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_frame = PanelContainer.new()
+	add_child(_frame)
+	_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fit()
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 16)
+	_frame.add_child(body)
+	var heading := _row(body)
+	var title := _label(heading, "WORKBENCH_TITLE")
+	var close := _button(heading, "ui_close", UIManager.close.bind(&"workbench"))
+	close.autowrap_mode = TextServer.AUTOWRAP_OFF
+	close.custom_minimum_size = Vector2(144, 48)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var tabs := _row(body)
+	var group := ButtonGroup.new()
+	for key: String in ["WORKBENCH_CRAFT", "WORKBENCH_SALVAGE"]:
+		var tab := _button(tabs, key, _switch_tab.bind(_tabs.size()))
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.toggle_mode = true
+		tab.button_group = group
+		_tabs.append(tab)
+	_build_craft_panel(body)
+	_build_salvage_panel(body)
+	UnslopThemeStyler.UIWindowFrame.apply(_frame, title)
 	_switch_tab(0)
-	visibility_changed.connect(func() -> void:
-		if visible:
-			_refresh_list())
+	_connect_signals()
 
-func _build_tabs() -> void:
-	# The old "Upgrade" tab only ever showed a "coming soon" placeholder —
-	# flashlight upgrades have a real screen (screens.gd's 5-branch
-	# FlashlightUpgradeManager UI), so this tab was misleading. Removed.
-	var tw := size.x / 2.0
-	var names := [tr("WORKBENCH_CRAFT"), tr("WORKBENCH_SALVAGE")]
-	for i in 2:
-		var btn := Button.new()
-		btn.text = names[i]
-		btn.size = Vector2(tw - 4, 26)
-		btn.position = Vector2(i * tw + 2, 2)
-		btn.add_theme_font_size_override("font_size", 11)
-		btn.toggle_mode = true
-		btn.button_pressed = i == 0
-		add_child(btn)
-		btn.pressed.connect(func(idx := i): _on_tab_pressed(idx))
+func _enter_tree() -> void:
+	if is_instance_valid(_frame):
+		_connect_signals()
 
-func _on_tab_pressed(idx: int) -> void:
-	_active_tab = idx
-	_switch_tab(idx)
+func _connect_signals() -> void:
+	resized.connect(_fit)
+	visibility_changed.connect(_on_visibility)
+	EventBus.ui_screen_opened.connect(_on_opened)
+	EventBus.ui_screen_closed.connect(_on_closed)
+	LocalizationManager.language_changed.connect(_on_language_changed)
+	EventBus.inventory_changed.connect(_on_inventory_changed)
+	InventoryManager.restored.connect(_reset_view)
+	EventBus.game_started.connect(_reset_view)
+
+func _exit_tree() -> void:
+	if not resized.is_connected(_fit):
+		return
+	resized.disconnect(_fit)
+	visibility_changed.disconnect(_on_visibility)
+	EventBus.ui_screen_opened.disconnect(_on_opened)
+	EventBus.ui_screen_closed.disconnect(_on_closed)
+	LocalizationManager.language_changed.disconnect(_on_language_changed)
+	EventBus.inventory_changed.disconnect(_on_inventory_changed)
+	InventoryManager.restored.disconnect(_reset_view)
+	EventBus.game_started.disconnect(_reset_view)
+	_reset_selection()
+
+func _fit() -> void:
+	var inset := UiScale.insets(get_viewport_rect().size)
+	var gutter := maxf(24.0, (size.x - 1160.0) * 0.5)
+	_frame.offset_left = gutter + inset.x
+	_frame.offset_top = 24.0 + inset.y
+	_frame.offset_right = -gutter - inset.z
+	_frame.offset_bottom = -24.0 - inset.w
+
+func _reset_selection() -> void:
+	_selected_recipe = -1
+	_selected_salvage = -1
+	_selected_item = &""
+	_craft_qty = 1
+	_active_tab = 0
+
+func _reset_view() -> void:
+	_reset_selection()
+	if is_visible_in_tree() and not has_meta(&"fade_out"):
+		_switch_tab(0)
+		(_craft_panel.get_node("RecipeScroll") as ScrollContainer).scroll_vertical = 0
+		_recipe_btns[_selected_recipe].grab_focus()
+
+# UIManager can cancel a fading close without changing visible at all.
+func _on_closed(id: String) -> void:
+	if id == "workbench":
+		_reopen_pending = has_meta(&"fade_out")
+		_reset_selection()
+
+func _on_opened(id: String) -> void:
+	if id == "workbench" and _reopen_pending:
+		_on_visibility()
+
+func _on_visibility() -> void:
+	_reopen_pending = false
+	if is_inside_tree():
+		_reset_view()
+
+func _on_language_changed(_locale: String) -> void:
+	_on_inventory_changed()
+
+func _on_inventory_changed() -> void:
+	if is_visible_in_tree() and not has_meta(&"fade_out"):
+		_refresh_view()
+
+func _row(parent: Node) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	parent.add_child(row)
+	return row
+
+
+func _label(parent: Node, key: String) -> Label:
+	var label := Label.new()
+	label.text = key
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(label)
+	return label
+
+
+func _button(parent: Node, key: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = key
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	button.custom_minimum_size = Vector2(64, 48)
+	button.focus_mode = Control.FOCUS_ALL
+	InputService.guard_button(button)
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+
+func _list(parent: Control, panel_name: String) -> VBoxContainer:
+	parent.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_theme_constant_override("separation", 24)
+	var scroll := ScrollContainer.new()
+	scroll.name = panel_name
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.follow_focus = true
+	parent.add_child(scroll)
+	return CraftThemeBridge.rail_list(scroll)
+
+
+func _details(parent: Control) -> VBoxContainer:
+	var plate := PanelContainer.new()
+	plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(plate)
+	var style := StyleBoxFlat.new()
+	style.set_content_margin_all(20.0)
+	plate.add_theme_stylebox_override("panel", UnslopThemeStyler.finish_box(style, UnslopThemeStyler.Finish.CARD))
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 16)
+	plate.add_child(column)
+	return column
+
 
 func _switch_tab(idx: int) -> void:
-	if _craft_panel: _craft_panel.visible = idx == 0
-	if _salvage_panel: _salvage_panel.visible = idx == 1
-	if idx == 1: _refresh_salvage()
+	if idx < 0 or idx >= _tabs.size():
+		return
+	_active_tab = idx
+	_tabs[idx].set_pressed_no_signal(true)
+	CraftThemeBridge.follow_tab(_tabs[idx])
+	_craft_panel.visible = idx == 0
+	_salvage_panel.visible = idx == 1
+	_refresh_view()
 
-func _build_craft_panel() -> void:
-	_craft_panel = Control.new()
-	_craft_panel.size = Vector2(size.x, size.y - 32)
-	_craft_panel.position = Vector2(0, 32)
-	add_child(_craft_panel)
 
-	var list_w := size.x * 0.42
-	var list_scroll := ScrollContainer.new()
-	list_scroll.size = Vector2(list_w, _craft_panel.size.y - 10)
-	list_scroll.position = Vector2(0, 0)
-	_craft_panel.add_child(list_scroll)
-	var list_vbox := VBoxContainer.new()
-	list_vbox.size = Vector2(list_w, RECIPES.size() * 38)
-	list_scroll.add_child(list_vbox)
+func _refresh_view() -> void:
+	if _active_tab == 1:
+		_refresh_salvage()
+		return
+	var first := _refresh_list()
+	if _selected_recipe < 0 or not Logic.is_available(RECIPES[_selected_recipe]):
+		_select_recipe(first)
+	else:
+		_update_detail()
 
+
+func _build_craft_panel(body: VBoxContainer) -> void:
+	_craft_panel = _row(body)
+	var recipes := _list(_craft_panel, "RecipeScroll")
+	recipes.add_theme_constant_override("separation", 6)
+	recipes.get_parent().add_theme_constant_override("margin_bottom", 12)
+	var group := ButtonGroup.new()
 	for i in RECIPES.size():
-		var r := RECIPES[i]
-		var row = ColorRect.new()
-		row.color = INSET_FILL
-		row.custom_minimum_size = Vector2(list_w - 6, 34)
-		row.size = Vector2(list_w - 6, 34)
-		row.visible = Logic.is_available(r)
-		list_vbox.add_child(row)
-		var lbl := Label.new()
-		lbl.text = tr(r["name_key"])
-		lbl.size = Vector2(row.size.x - 36, 30)
-		lbl.position = Vector2(4, 2)
-		lbl.add_theme_color_override("font_color", STEEL_TEXT)
-		lbl.add_theme_font_size_override("font_size", 11)
-		row.add_child(lbl)
-		var stlbl := Label.new()
-		stlbl.name = "Status"
-		stlbl.text = tr("WORKBENCH_CRAFTABLE") if _can_craft_recipe(i) else "--"
-		stlbl.size = Vector2(24, 20)
-		stlbl.position = Vector2(row.size.x - 28, 7)
-		stlbl.add_theme_color_override("font_color", STAMINA if _can_craft_recipe(i) else EMBER)
-		stlbl.add_theme_font_size_override("font_size", 10)
-		row.add_child(stlbl)
+		var row := _button(recipes, "", _select_recipe.bind(i))
+		KIT.style_choice(row)
+		row.toggle_mode = true
+		row.button_group = group
+		var labels := _row(row)
+		labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		labels.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		labels.offset_left = 18.0
+		labels.offset_right = -20.0
+		var caption := _label(labels, RECIPES[i]["name_key"])
+		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_recipe_names.append(caption)
+		row.custom_minimum_size.y = RECIPE_HEIGHT
+		var status := CraftThemeBridge.status_pill(68.0)
+		status.name = "Status"
+		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		labels.minimum_size_changed.connect(_fit_recipe.bind(row, labels))
+		labels.add_child(status)
+		_recipe_status.append(status)
+		_batch_limits.append(0)
 		_recipe_btns.append(row)
-		var idx := i
-		row.gui_input.connect(func(ev: InputEvent):
-			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-				_select_recipe(idx)
-		)
-
-	var detail_x := list_w + 10
-	_detail_frame = ColorRect.new()
-	_detail_frame.color = PANEL
-	_detail_frame.size = Vector2(size.x - detail_x - 10, _craft_panel.size.y - 10)
-	_detail_frame.position = Vector2(detail_x, 0)
-	_craft_panel.add_child(_detail_frame)
-
-	_detail_title = Label.new()
-	_detail_title.size = Vector2(_detail_frame.size.x - 20, 22)
-	_detail_title.position = Vector2(10, 6)
-	_detail_title.add_theme_color_override("font_color", BONE_TEXT)
-	_detail_title.add_theme_font_size_override("font_size", 14)
-	_detail_frame.add_child(_detail_title)
-
-	var req_lbl := Label.new()
-	req_lbl.text = tr("CRAFT_REQUIRES")
-	req_lbl.size = Vector2(_detail_frame.size.x - 20, 18)
-	req_lbl.position = Vector2(10, 32)
-	req_lbl.add_theme_color_override("font_color", STEEL_TEXT)
-	req_lbl.add_theme_font_size_override("font_size", 11)
-	_detail_frame.add_child(req_lbl)
-
-	var qty_y := _detail_frame.size.y - 70
-	var minus := Button.new()
-	minus.text = "-1"
-	minus.size = Vector2(36, 26)
-	minus.position = Vector2(10, qty_y)
-	minus.add_theme_font_size_override("font_size", 10)
-	_detail_frame.add_child(minus)
-	minus.pressed.connect(func(): _change_qty(-1))
-
-	_qty_label = Label.new()
-	_qty_label.text = "1"
-	_qty_label.size = Vector2(40, 26)
-	_qty_label.position = Vector2(50, qty_y)
+	var details := _details(_craft_panel)
+	_detail_title = _label(details, "")
+	_detail_title.add_theme_font_override("font", ThemeProvider.heading_font())
+	_detail_title.add_theme_font_size_override("font_size", 24)
+	_detail_title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI)
+	_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label(details, "CRAFT_REQUIRES").add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	_ingredients = VBoxContainer.new()
+	_ingredients.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_ingredients.add_theme_constant_override("separation", 8)
+	details.add_child(_ingredients)
+	var controls := _row(details)
+	_less = _button(controls, "−", _change_qty.bind(-1))
+	_qty_label = _label(controls, "1")
+	_qty_label.custom_minimum_size.x = 48.0
+	_qty_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_qty_label.add_theme_font_override("font", ThemeProvider.mono_font())
+	_qty_label.add_theme_font_size_override("font_size", 20)
 	_qty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_qty_label.add_theme_color_override("font_color", BONE_TEXT)
-	_qty_label.add_theme_font_size_override("font_size", 14)
-	_detail_frame.add_child(_qty_label)
+	_more = _button(controls, "+", _change_qty.bind(1))
+	_create_btn = _button(controls, "WORKBENCH_CREATE_BTN", _do_craft)
+	_create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	CraftThemeBridge.prepare_action(_create_btn, true)
 
-	var plus := Button.new()
-	plus.text = "+1"
-	plus.size = Vector2(36, 26)
-	plus.position = Vector2(94, qty_y)
-	plus.add_theme_font_size_override("font_size", 10)
-	_detail_frame.add_child(plus)
-	plus.pressed.connect(func(): _change_qty(1))
-
-	_create_btn = Button.new()
-	_create_btn.text = tr("WORKBENCH_CREATE_BTN")
-	_create_btn.size = Vector2(110, 30)
-	_create_btn.position = Vector2(_detail_frame.size.x * 0.5 - 55, qty_y)
-	_create_btn.add_theme_font_size_override("font_size", 11)
-	_create_btn.disabled = true
-	_detail_frame.add_child(_create_btn)
-	_create_btn.pressed.connect(_do_craft)
-
-	_select_recipe(0)
 
 func _select_recipe(idx: int) -> void:
+	if idx < 0 or idx >= RECIPES.size() or not Logic.is_available(RECIPES[idx]):
+		return
 	_selected_recipe = idx
 	_craft_qty = 1
+	_recipe_btns[idx].set_pressed_no_signal(true)
 	_update_detail()
+
+
+func _clear_rows(parent: Node) -> void:
+	for child in parent.get_children():
+		parent.remove_child(child)
+		child.queue_free()
+
 
 func _update_detail() -> void:
-	for l in _comp_labels: l.queue_free()
-	_comp_labels.clear()
-	if _selected_recipe < 0 or _selected_recipe >= RECIPES.size():
-		_detail_title.text = ""
-		_create_btn.disabled = true
-		return
-	var r := RECIPES[_selected_recipe]
-	_detail_title.text = tr(r["name_key"])
-	var cy := 54.0
-	for comp in r["components"]:
-		var item_id = comp[0] as String
-		var needed = comp[1] * _craft_qty
-		var have := InventoryManager.count_of(item_id) if InventoryManager else 0
-		var key := "ITEM_" + item_id.to_upper()
-		var label_x := 10.0
-		var icon_path: String = _INGREDIENT_ICON.get(item_id, "")
-		if icon_path != "" and ResourceLoader.exists(icon_path):
-			var icon := TextureRect.new()
-			icon.position = Vector2(10, cy)
-			icon.size = Vector2(18, 18)
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon.texture = load(icon_path)
-			_detail_frame.add_child(icon)
-			_comp_labels.append(icon)
-			label_x = 32.0
-		var clbl := Label.new()
-		clbl.text = tr(key) + ": " + str(needed) + " / " + str(have)
-		clbl.size = Vector2(_detail_frame.size.x - 10 - label_x, 18)
-		clbl.position = Vector2(label_x, cy)
-		clbl.add_theme_color_override("font_color", STAMINA if have >= needed else EMBER)
-		clbl.add_theme_font_size_override("font_size", 11)
-		_detail_frame.add_child(clbl)
-		_comp_labels.append(clbl)
-		cy += 22
-	var can := _can_craft_qty(_selected_recipe, _craft_qty)
-	_create_btn.disabled = not can
+	_clear_rows(_ingredients)
+	var recipe := RECIPES[_selected_recipe]
+	var limit := maxi(1, _batch_limits[_selected_recipe])
+	_craft_qty = clampi(_craft_qty, 1, limit)
+	_less.disabled = _craft_qty <= 1
+	_more.disabled = _craft_qty >= limit
+	_detail_title.text = recipe["name_key"]
+	for component: Array in recipe["components"]:
+		var item_id := String(component[0])
+		var needed := int(component[1]) * _craft_qty
+		var have := InventoryManager.count_of(item_id)
+		var row := _row(_ingredients)
+		var icon := TextureRect.new()
+		icon.custom_minimum_size = Vector2(40, 40)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var path: String = _INGREDIENT_ICON.get(item_id, "")
+		if not path.is_empty() and ResourceLoader.exists(path):
+			icon.texture = load(path)
+		row.add_child(icon)
+		_label(row, "ITEM_" + item_id.to_upper()).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var ratio := _label(row, "%d / %d" % [have, needed])
+		if have < needed:
+			ratio.text += "  (−%d)" % (needed - have)
+		ratio.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		ratio.custom_minimum_size.x = 112
+		ratio.add_theme_stylebox_override("normal", KIT.badge(STAMINA if have >= needed else EMBER))
+		ratio.size_flags_horizontal = Control.SIZE_SHRINK_END
+		ratio.add_theme_font_override("font", ThemeProvider.mono_font())
+		ratio.add_theme_color_override("font_color", STAMINA if have >= needed else EMBER)
+	_create_btn.disabled = not _can_craft_qty(_selected_recipe, _craft_qty)
 	_qty_label.text = str(_craft_qty)
-	_refresh_list()
+
 
 func _change_qty(delta: int) -> void:
-	if _selected_recipe < 0: return
-	var max_qty := 1 if RECIPES[_selected_recipe].has("flag") else 99
-	var r := RECIPES[_selected_recipe]
-	for comp in r["components"]:
-		var item_id = comp[0] as String
-		var have := InventoryManager.count_of(item_id) if InventoryManager else 0
-		var per = comp[1]
-		if per > 0:
-			max_qty = mini(max_qty, floori(have / per))
-	_craft_qty = clampi(_craft_qty + delta, 1, maxi(1, max_qty))
+	if delta == 0 or _selected_recipe < 0 or _active_tab != 0 or not is_visible_in_tree() or has_meta(&"fade_out"):
+		return
+	var limit := maxi(1, _batch_limits[_selected_recipe])
+	var next := clampi(_craft_qty + clampi(delta, -Logic.MAX_QTY, Logic.MAX_QTY), 1, limit)
+	# Spending a complete stack can make the next feasible batch several taps away.
+	while next > 1 and next < limit and not _can_craft_qty(_selected_recipe, next):
+		next += signi(delta)
+	if next == _craft_qty:
+		return
+	_craft_qty = next
 	_update_detail()
-
-func _can_craft_recipe(idx: int) -> bool:
-	return idx >= 0 and idx < RECIPES.size() and Logic.can_craft(RECIPES[idx])
 
 func _can_craft_qty(idx: int, qty: int) -> bool:
 	return idx >= 0 and idx < RECIPES.size() and Logic.can_craft(RECIPES[idx], qty)
 
 func _do_craft() -> void:
-	if _selected_recipe < 0:
+	if _selected_recipe < 0 or _active_tab != 0 or not is_visible_in_tree() or has_meta(&"fade_out"):
 		return
-	if not Logic.craft(RECIPES[_selected_recipe], _craft_qty):
+	# Craft publishes inventory_changed synchronously, which can clamp the spinner.
+	var qty := _craft_qty
+	var r := RECIPES[_selected_recipe]
+	if not Logic.craft(r, qty):
 		AudioManager.play_sfx(_FAIL_SFX, -8.0, &"UI")
+		_on_inventory_changed()
 		return
 	AudioManager.play_sfx(_CRAFT_SFX, -6.0, &"UI")
-	var r := RECIPES[_selected_recipe]
 	# q_craft_items only advanced via crafting_manager.gd, which is never
 	# autoloaded/instantiated anywhere - the real crafting path (here)
 	# never satisfied it, so the quest was permanently uncompletable.
 	var qm := get_node_or_null("/root/QuestManager")
 	if qm != null and qm.has_method("complete_objective"):
-		qm.complete_objective(&"q_craft_items", &"", _craft_qty)
+		qm.complete_objective(&"q_craft_items", &"", qty)
 	if EventBus and EventBus.has_signal("inventory_notice"):
-		EventBus.inventory_notice.emit(tr("CRAFT_CREATED") + ": " + tr(r["name_key"]) + " x" + str(_craft_qty))
-	_update_detail()
-	_refresh_list()
+		EventBus.inventory_notice.emit(tr("CRAFT_CREATED") + ": " + tr(r["name_key"]) + " x" + str(qty))
 
-func _refresh_list() -> void:
+func _fit_recipe(row: Button, labels: HBoxContainer) -> void:
+	row.custom_minimum_size.y = maxf(RECIPE_HEIGHT, labels.get_combined_minimum_size().y + 8.0)
+
+# Only move controls. Bindings, quantity and selection keep the immutable
+# recipe table index even during the synchronous exchange notification.
+func _refresh_list() -> int:
+	var ready_now: Array[int] = []
+	var near: Array[int] = []
+	var later: Array[int] = []
+	var locked: Array[int] = []
 	for i in _recipe_btns.size():
-		var row = _recipe_btns[i]
-		if not is_instance_valid(row): continue
-		row.visible = Logic.is_available(RECIPES[i])
-		var stlbl := row.get_node_or_null("Status") as Label
-		if stlbl:
-			var can := _can_craft_recipe(i)
-			stlbl.text = tr("WORKBENCH_CRAFTABLE") if can else "--"
-			stlbl.add_theme_color_override("font_color", STAMINA if can else EMBER)
+		var row := _recipe_btns[i]
+		var recipe := RECIPES[i]
+		var status := _recipe_status[i]
+		row.disabled = not Logic.is_available(recipe)
+		# Recompute once per inventory update. The commit always checks the live pack.
+		_batch_limits[i] = Logic.max_craftable(recipe)
+		_recipe_names[i].add_theme_color_override("font_color", KIT.TEXT_DIM if row.disabled else KIT.TEXT)
+		status.self_modulate = ThemeProvider.COLOR_TEXT_DIM
+		if row.disabled:
+			status.text = LocalizationManager.t("LOCKED")
+			locked.append(i)
+		elif Logic.is_done(recipe):
+			status.text = LocalizationManager.t("QUEST_STATUS_DONE")
+			status.self_modulate = ThemeProvider.COLOR_AMBER
+			later.append(i)
+		elif _batch_limits[i] > 0:
+			status.text = LocalizationManager.t("WORKBENCH_CRAFTABLE")
+			if _batch_limits[i] > 1:
+				status.text += " ×%d" % _batch_limits[i]
+			status.self_modulate = STAMINA
+			_recipe_names[i].add_theme_color_override("font_color", STAMINA)
+			ready_now.append(i)
+		else:
+			var missing := PackedStringArray()
+			for part: Array in recipe.components:
+				var have := InventoryManager.count_of(StringName(part[0]))
+				var need := int(part[1])
+				if have < need:
+					var item := LocalizationManager.name_for("ITEM_", StringName(part[0]))
+					missing.append("%s  %d / %d  (−%d)" % [item, have, need, need - have])
+			# Keep the rail to two lines. The detail card lists every shortage.
+			if missing.is_empty():
+				status.text = LocalizationManager.t("INV_NO_ROOM")
+			elif missing.size() > 2:
+				status.text = "%s\n+%d" % [missing[0], missing.size() - 1]
+			else:
+				status.text = "\n".join(missing)
+			if missing.size() == 1:
+				status.self_modulate = EMBER
+				near.append(i)
+			else:
+				later.append(i)
+	var order := ready_now + near + later + locked
+	for pos in order.size():
+		var row := _recipe_btns[order[pos]]
+		if row.get_index() != pos:
+			row.get_parent().move_child(row, pos)
+	return order[0]
 
-func _build_salvage_panel() -> void:
-	_salvage_panel = Control.new()
-	_salvage_panel.size = Vector2(size.x, size.y - 32)
-	_salvage_panel.position = Vector2(0, 32)
-	_salvage_panel.visible = false
-	add_child(_salvage_panel)
-	var title := Label.new()
-	title.text = tr("WORKBENCH_SALVAGE")
-	title.size = Vector2(size.x - 20, 24)
-	title.position = Vector2(10, 10)
-	title.add_theme_color_override("font_color", BONE_TEXT)
-	title.add_theme_font_size_override("font_size", 14)
-	_salvage_panel.add_child(title)
-	title.add_theme_color_override("font_outline_color", Color(0.0235294, 0.0588235, 0.0745098, 1.0))
-	title.add_theme_constant_override("outline_size", 2)
+func _build_salvage_panel(body: VBoxContainer) -> void:
+	_salvage_panel = _row(body)
+	_salvage_vbox = _list(_salvage_panel, "SalvageScroll")
+	var details := _details(_salvage_panel)
+	_salvage_info = _label(details, "")
+	_salvage_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_salvage_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_salvage_info.add_theme_font_size_override("font_size", 18)
+	_salvage_info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_salvage_btn = _button(details, "WORKBENCH_SALVAGE", _do_salvage)
+	CraftThemeBridge.prepare_action(_salvage_btn, true)
 
-	var scroll := ScrollContainer.new()
-	scroll.name = "SalvageScroll"
-	scroll.size = Vector2(size.x * 0.55, _salvage_panel.size.y - 50)
-	scroll.position = Vector2(10, 36)
-	_salvage_panel.add_child(scroll)
-	_salvage_vbox = VBoxContainer.new()
-	_salvage_vbox.size = Vector2(scroll.size.x, 0)
-	scroll.add_child(_salvage_vbox)
-
-	_salvage_info = Label.new()
-	_salvage_info.text = ""
-	_salvage_info.size = Vector2(size.x * 0.35, 80)
-	_salvage_info.position = Vector2(size.x * 0.55 + 20, 36)
-	_salvage_info.add_theme_color_override("font_color", STEEL_TEXT)
-	_salvage_info.add_theme_font_size_override("font_size", 11)
-	_salvage_panel.add_child(_salvage_info)
-
-	_salvage_btn = Button.new()
-	_salvage_btn.text = tr("WORKBENCH_CREATE_BTN")
-	_salvage_btn.size = Vector2(110, 30)
-	_salvage_btn.position = Vector2(size.x * 0.55 + 20, 120)
-	_salvage_btn.add_theme_font_size_override("font_size", 11)
-	_salvage_btn.disabled = true
-	_salvage_panel.add_child(_salvage_btn)
-	_salvage_btn.pressed.connect(_do_salvage)
 
 func _refresh_salvage() -> void:
-	if not _salvage_vbox: return
-	for c in _salvage_vbox.get_children(): c.queue_free()
-	_selected_salvage = -1
-	_salvage_info.text = ""
+	var focus := get_viewport().gui_get_focus_owner()
+	var had_focus := focus != null and _salvage_vbox.is_ancestor_of(focus)
+	_clear_rows(_salvage_vbox)
+	_salvage_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_salvage_info.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+	_salvage_info.text = LocalizationManager.t("INV_SELECT")
 	_salvage_btn.disabled = true
-	var idx := 0
-	for slot in InventoryManager.slots:
-		if slot == null: idx += 1; continue
-		var item_id = slot["item_id"]
-		var cnt = slot["count"]
-		var row = ColorRect.new()
-		row.color = INSET_FILL
-		row.custom_minimum_size = Vector2(_salvage_vbox.size.x - 6, 30)
-		row.size = Vector2(_salvage_vbox.size.x - 6, 30)
-		_salvage_vbox.add_child(row)
-		var key := "ITEM_" + String(item_id).to_upper()
-		var lbl := Label.new()
-		lbl.text = tr(key) + " x" + str(cnt)
-		lbl.size = Vector2(row.size.x - 8, 26)
-		lbl.position = Vector2(4, 2)
-		lbl.add_theme_color_override("font_color", STEEL_TEXT)
-		lbl.add_theme_font_size_override("font_size", 11)
-		row.add_child(lbl)
-		var sidx := idx
-		var click := ColorRect.new()
-		click.color = Color(1, 1, 1, 0.01)
-		click.size = row.size
-		click.mouse_filter = Control.MOUSE_FILTER_STOP
-		row.add_child(click)
-		click.gui_input.connect(func(ev: InputEvent):
-			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-				_select_salvage(sidx)
-		)
-		idx += 1
+	var group := ButtonGroup.new()
+	var current: Button
+	for idx in InventoryManager.slots.size():
+		var slot: Variant = InventoryManager.slots[idx]
+		if slot == null:
+			continue
+		var title := LocalizationManager.name_for("ITEM_", slot.item_id)
+		var row := _button(_salvage_vbox, "%s × %d" % [title, slot.count], _select_salvage.bind(idx))
+		KIT.style_choice(row)
+		row.toggle_mode = true
+		row.button_group = group
+		if idx == _selected_salvage and slot.item_id == _selected_item:
+			current = row
+			row.set_pressed_no_signal(true)
+			_select_salvage(idx)
+	if current == null:
+		_selected_salvage = -1
+		_selected_item = &""
+	if _salvage_vbox.get_child_count() == 0:
+		_salvage_info.text = LocalizationManager.t("INV_PACK_EMPTY")
+		if had_focus:
+			_tabs[1].grab_focus()
+	elif had_focus:
+		var target := current if current != null else _salvage_vbox.get_child(0) as Button
+		target.grab_focus()
 
 func _select_salvage(idx: int) -> void:
+	if idx < 0 or idx >= InventoryManager.slots.size() or InventoryManager.slots[idx] == null:
+		return
 	_selected_salvage = idx
-	var sidx := 0
-	for slot in InventoryManager.slots:
-		if slot == null: sidx += 1; continue
-		if sidx == idx:
-			var key := "ITEM_" + String(slot["item_id"]).to_upper()
-			var parts := []
-			for r in RECIPES:
-				if r["result"] == String(slot["item_id"]):
-					for comp in r["components"]:
-						var ckey = "ITEM_" + comp[0].to_upper()
-						parts.append(tr(ckey) + " x" + str(maxi(1, comp[1] / 2)))
-					break
-			var extra := ""
-			if parts.size() > 0:
-				extra = "\n" + tr("CRAFT_REQUIRES") + ": " + ", ".join(parts)
-			_salvage_info.text = tr(key) + extra
-			_salvage_btn.disabled = false
-			return
-		sidx += 1
-	_salvage_info.text = ""
-	_salvage_btn.disabled = true
+	_selected_item = InventoryManager.slots[idx].item_id
+	var recipe := Logic.find(String(_selected_item))
+	var title := LocalizationManager.name_for("ITEM_", _selected_item)
+	_salvage_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_salvage_info.add_theme_color_override("font_color", KIT.TEXT)
+	_salvage_info.text = title
+	_salvage_btn.disabled = not Logic.can_salvage(recipe, idx)
+	if recipe.is_empty() or recipe.has("flag"):
+		return
+	var parts := PackedStringArray()
+	for part in recipe["components"]:
+		var label := LocalizationManager.name_for("ITEM_", StringName(part[0]))
+		parts.append("%s × %d" % [label, maxi(1, int(part[1]) >> 1)])
+	if _salvage_btn.disabled:
+		parts.append(LocalizationManager.t("INV_NO_ROOM"))
+	_salvage_info.text = title + "\n\n" + "\n".join(parts)
 
 func _do_salvage() -> void:
-	var sidx := 0
-	for slot in InventoryManager.slots:
-		if slot == null: sidx += 1; continue
-		if sidx == _selected_salvage:
-			var item_id = slot["item_id"]
-			for r in RECIPES:
-				if r["result"] == String(item_id):
-					if not Logic.salvage(r):
-						return
-					if EventBus and EventBus.has_signal("inventory_notice"):
-						var key := "ITEM_" + String(item_id).to_upper()
-						EventBus.inventory_notice.emit(tr("WORKBENCH_SALVAGED") % tr(key))
-					_selected_salvage = -1
-					_refresh_salvage()
-					return
-			return
-		sidx += 1
+	if _selected_salvage < 0 or not is_visible_in_tree() or has_meta(&"fade_out"):
+		return
+	var id := _selected_item
+	if not Logic.salvage(Logic.find(String(id)), _selected_salvage):
+		AudioManager.play_sfx(_FAIL_SFX, -8.0, &"UI")
+		_on_inventory_changed()
+		return
+	AudioManager.play_sfx(_CRAFT_SFX, -6.0, &"UI")
+	EventBus.inventory_notice.emit(LocalizationManager.tf("WORKBENCH_SALVAGED", [LocalizationManager.name_for("ITEM_", id)]))

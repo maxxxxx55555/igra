@@ -29,6 +29,7 @@ var _suspended: bool = false
 
 var _economy_timer: float = ECONOMY_INTERVAL
 var _watchdog_timer: float = WATCHDOG_INTERVAL
+var _before_reward := {}
 var _last_coins: int = 0
 var _last_position: Vector3 = Vector3.ZERO
 var _position_anchor: Vector3 = Vector3.INF
@@ -60,6 +61,10 @@ func _ready() -> void:
 			EventBus.game_started.connect(_capture_snapshot)
 		EventBus.district_entered.connect(func(_district: StringName) -> void: _reset_position_anchor())
 	SecurityVault.tamper_detected.connect(_on_vault_tamper)
+	EventBus.player_died.connect(_reset_position_anchor)
+	XpManager.xp_gained.connect(_on_reward)
+	EventBus.settings_changed.connect(_on_setting_changed)
+	sync_progress()
 	_capture_snapshot()
 	_window_ticks = Time.get_ticks_usec()
 	_window_wall = Time.get_unix_time_from_system()
@@ -70,6 +75,13 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var player := GameManager.player
 	var running := not _suspended and GameManager.is_playing() and not get_tree().paused and not UIManager.is_hud_blocked() and is_instance_valid(player) and bool(player.get("gameplay_active"))
+	if now - _gameplay_last_usec > 1000000 or running != _gameplay_running:
+		_reset_position_anchor()
+		_window_ticks = now
+		_window_wall = Time.get_unix_time_from_system()
+		_off_windows = 0
+	if not _suspended and not get_tree().paused and GameManager.is_playing():
+		_watch_time_scale(true)
 	if running and _gameplay_running and _gameplay_last_usec > 0:
 		gameplay_clock_usec += clampi(now - _gameplay_last_usec, 0, 50000)
 	_gameplay_last_usec = now
@@ -77,6 +89,10 @@ func _process(delta: float) -> void:
 	if not is_finite(delta):
 		return
 	var elapsed: float = clampf(delta, 0.0, 0.05)
+	if _suspended or get_tree().paused:
+		_reset_position_anchor()
+		_watch_clocks()
+		return
 	_check_player_position()
 	_economy_timer -= elapsed
 	_watchdog_timer -= elapsed
@@ -104,7 +120,7 @@ func _check_player_position() -> void:
 		_reset_position_anchor()
 		return
 	var player := get_tree().get_first_node_in_group(&"player") as Node3D
-	if player == null:
+	if player == null or player.get_meta(&"inside_well", false) or player.get("gameplay_active") == false:
 		_reset_position_anchor()
 		return
 	var player_id := player.get_instance_id()
@@ -112,7 +128,8 @@ func _check_player_position() -> void:
 		_position_anchor = Vector3.INF
 		_position_player_id = player_id
 	var position := player.global_position
-	if not position.is_finite():
+	if not position.is_finite() or absf(position.x) > SaveSystem.MAX_PLAYER_COORD or absf(position.z) > SaveSystem.MAX_PLAYER_COORD:
+		flag("position", "invalid world coordinates")
 		player.global_position = _position_anchor if _position_anchor.is_finite() else Vector3.ZERO
 		return
 	if _position_anchor.is_finite() and not OS.is_debug_build():
@@ -122,6 +139,7 @@ func _check_player_position() -> void:
 			player.global_position = _position_anchor
 			return
 	if position.y < MIN_PLAYER_Y or position.y > MAX_PLAYER_Y:
+		flag("position", "vertical bounds", position.y > MAX_PLAYER_Y)
 		position.y = clampf(position.y, MIN_PLAYER_Y, MAX_PLAYER_Y)
 		player.global_position = position
 	_position_anchor = position
@@ -134,6 +152,8 @@ func flag(kind: String, detail: String, taints: bool = true) -> void:
 		tampered = true
 
 static func window_is_off(ticks_sec: float, wall_sec: float) -> bool:
+	if not is_finite(ticks_sec) or not is_finite(wall_sec) or ticks_sec <= 0.0:
+		return true
 	return absf(ticks_sec - wall_sec) > CLOCK_TOLERANCE * ticks_sec
 
 func _notification(what: int) -> void:
@@ -143,6 +163,7 @@ func _notification(what: int) -> void:
 		_suspended = false
 	else:
 		return
+	_reset_position_anchor()
 	_gameplay_running = false
 	_gameplay_last_usec = Time.get_ticks_usec()
 	_window_ticks = _gameplay_last_usec
@@ -183,10 +204,13 @@ func _android_checks() -> void:
 	if OS.get_name() != "Android":
 		return
 	if looks_like_emulator(OS.get_model_name()):
-		flag("emulator", OS.get_model_name(), false)
-	if not Engine.has_singleton("JavaClassWrapper"):
+		flag("emulator", "virtual device", false)
+	if OS.is_debug_build() or not Engine.has_singleton("JavaClassWrapper"):
 		return
-	var debug: Object = (Engine.get_singleton("JavaClassWrapper") as Object).call("wrap", "android.os.Debug")
+	var wrapper := Engine.get_singleton("JavaClassWrapper")
+	if not is_instance_valid(wrapper) or not wrapper.has_method("wrap"):
+		return
+	var debug: Object = wrapper.call("wrap", "android.os.Debug")
 	if debug != null and bool(debug.call("isDebuggerConnected")):
 		flag("debugger", "a debugger is attached")
 		if not OS.is_debug_build():
@@ -203,13 +227,72 @@ func _capture_snapshot() -> void:
 	_last_battery = _read_float(player, "battery", _last_battery)
 	_last_stamina = _read_float(player, "stamina", _last_stamina)
 
+func _expected_xp() -> Dictionary:
+	var expected := {}
+	for key: String in XpManager.save_data():
+		expected[key] = int(SecurityVault.get_guarded_float(StringName("runtime_xp_" + key)))
+	return expected
+
+
+# xp_gained fires after addition but before the level-up loop. Verify the
+# starting balance here so a real pickup cannot legitimize an edited balance.
+func _on_reward(amount: int) -> void:
+	var expected := _expected_xp()
+	var initial := XpManager.save_data()
+	initial.current_xp -= amount
+	var fresh := {"level": 1, "current_xp": 0, "xp_to_next": XpManager.base_xp_per_level, "total_skill_points": 0}
+	var simulation := OS.is_debug_build() and (initial == fresh or initial == _before_reward)
+	if initial != expected and not simulation:
+		XpManager.load_data(expected)
+		XpManager._current_xp += amount
+		flag("economy", "XP before reward")
+	_before_reward = expected
+
+
+func _on_setting_changed(key: String, _value: Variant) -> void:
+	if key == "xp":
+		_store_progress()
+
+
+func sync_progress() -> void:
+	_before_reward.clear()
+	_store_progress()
+
+
+func _store_progress() -> void:
+	var snapshot := XpManager.save_data()
+	for key: String in snapshot:
+		# The late-level XP curve exceeds the wallet integer cap.
+		SecurityVault.set_guarded_float(StringName("runtime_xp_" + key), float(snapshot[key]))
+
+
+func check_progress() -> void:
+	var reserve := clampi(ProgressTracker.ammo, 0, ProgressTracker.MAX_AMMO_RESERVE)
+	if reserve != ProgressTracker.ammo:
+		ProgressTracker.ammo = reserve
+		flag("ammo", "reserve outside bounds")
+	var points := SecurityVault.get_guarded_int(&"skill_points")
+	if SkillTreeManager.get_skill_points() != points:
+		SkillTreeManager._skill_points = points
+		flag("economy", "skill point mismatch")
+	var current := XpManager.save_data()
+	var expected := _expected_xp()
+	if current == expected:
+		return
+	# A temporary reward simulation can restore its exact pre-award snapshot.
+	if OS.is_debug_build() and current == _before_reward and int(current.level) < int(expected.level):
+		sync_progress()
+		return
+	XpManager.load_data(expected)
+	sync_progress()
+	flag("economy", "XP mismatch")
+
+
 func _check_economy() -> void:
+	check_progress()
 	if not is_instance_valid(CoinWallet):
 		return
-	var current: int = clampi(CoinWallet.get_coins(), 0, MAX_COINS)
-	if current != CoinWallet.get_coins():
-		flag("economy", "wallet %d outside 0..%d" % [CoinWallet.get_coins(), MAX_COINS])
-		CoinWallet.from_dict({"coins": current})
+	var current: int = CoinWallet.guarded_balance()
 	if is_instance_valid(NewGamePlus) and NewGamePlus.enforce_bounds():
 		flag("ngplus", "the level or the modifiers were over what a run earns")
 	if current != _last_coins:
@@ -242,14 +325,25 @@ func _watchdog() -> void:
 		push_warning("IntegrityGuard: player position restored")
 	else:
 		_last_position = player.global_position
+	var manager := player.get_node_or_null("WeaponManager") as WeaponManager
+	if manager != null:
+		var weapon := manager.get_current_weapon()
+		if is_instance_valid(weapon) and (weapon.current_ammo < 0 or weapon.current_ammo > weapon.max_ammo):
+			weapon.current_ammo = clampi(weapon.current_ammo, 0, maxi(0, weapon.max_ammo))
+			flag("ammo", "magazine outside bounds")
+	_validate_float(GameplayDirector, "warmth", 0.0, 100.0, 0.0)
 	var stats: Object = player.get("stats")
 	_validate_float(player, "hp", 0.0, _read_float(stats, "max_hp", 1000.0) if stats != null else 1000.0, _last_hp)
 	_validate_float(player, "battery", 0.0, _read_float(player, "battery_max", 1000.0), _last_battery)
 	_validate_float(player, "stamina", 0.0, _read_float(stats, "stamina_max", 1000.0) if stats != null else 1000.0, _last_stamina)
 	_capture_snapshot()
 
+static func time_scale_is_invalid(scale: float) -> bool:
+	return not is_finite(scale) or scale <= 0.0 or scale > MAX_TIME_SCALE
+
+
 func _watch_time_scale(enforce: bool = not OS.is_debug_build()) -> void:
-	if enforce and Engine.time_scale > MAX_TIME_SCALE:
+	if enforce and time_scale_is_invalid(Engine.time_scale):
 		flag("speed", "time scale %.2f" % Engine.time_scale)
 		Engine.time_scale = 1.0
 
@@ -265,7 +359,8 @@ func _validate_float(target: Object, property_name: String, minimum: float, maxi
 		return
 	var number: float = float(value)
 	if not is_finite(number):
-		target.set(property_name, fallback)
+		flag("vitals", property_name + " nonfinite")
+		target.set(property_name, clampf(fallback, minimum, maximum))
 		return
 	if number > maximum * VITALS_SLACK:
 		flag("vitals", "%s %.0f over its maximum %.0f" % [property_name, number, maximum])

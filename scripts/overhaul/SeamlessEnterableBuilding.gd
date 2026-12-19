@@ -19,6 +19,19 @@ const CULL_DIST: float = 38.0
 static var _bulb_mat: StandardMaterial3D
 
 
+## Runs as the two relay room roots enter Props, before the native builder
+## bakes world-space loot anchors, porch geometry and shared shadow meshes.
+static func face_relay_room_inward(child: Node) -> void:
+	if not child is Node3D or not child.is_in_group(&"enterable_buildings"):
+		return
+	if child.name != &"Enterable_1" and child.name != &"Enterable_2":
+		return
+	var room := child as Node3D
+	# The front (door, apron and lantern) is local +Z; flip only outward lots.
+	if room.position.x * room.transform.basis.z.x > 0.0:
+		room.rotation.y += PI
+
+
 static func is_lot_clear(origin: Vector3, footprint: Vector2, existing_aabbs: Array, road_half_width: float = 4.6) -> bool:
 	# Check the finished footprint plus clearance against all reserved lots.
 	var half_x: float = footprint.x * 0.5 + 0.32
@@ -100,7 +113,7 @@ static func build(
 	_visual_box(root, "PlinthFrontL", Vector3(-(DOOR_W * 0.5 + side_w * 0.5), 0.24, half_d + 0.03), Vector3(side_w + 0.04, 0.48, 0.06), plinth_mat, CULL_DIST, false)
 	_visual_box(root, "PlinthFrontR", Vector3(DOOR_W * 0.5 + side_w * 0.5, 0.24, half_d + 0.03), Vector3(side_w + 0.04, 0.48, 0.06), plinth_mat, CULL_DIST, false)
 
-	# 5. Recessed metal door frame, rain canopy & warm threshold sconce (zero dynamic light bloat)
+	# 5. Recessed metal door frame, rain canopy and unpowered sconce.
 	_visual_box(root, "FrameL", Vector3(-DOOR_W * 0.5 + 0.05, 0.16 + (DOOR_H - 0.16) * 0.5, front_z), Vector3(0.10, DOOR_H - 0.16, WALL_T + 0.07), metal_mat, CULL_DIST, false)
 	_visual_box(root, "FrameR", Vector3(DOOR_W * 0.5 - 0.05, 0.16 + (DOOR_H - 0.16) * 0.5, front_z), Vector3(0.10, DOOR_H - 0.16, WALL_T + 0.07), metal_mat, CULL_DIST, false)
 	_visual_box(root, "FrameTop", Vector3(0.0, DOOR_H - 0.05, front_z), Vector3(DOOR_W + 0.16, 0.10, WALL_T + 0.07), metal_mat, CULL_DIST, false)
@@ -108,10 +121,11 @@ static func build(
 
 	if _bulb_mat == null:
 		_bulb_mat = StandardMaterial3D.new()
-		_bulb_mat.albedo_color = Color(0.92, 0.76, 0.42, 1.0)
-		_bulb_mat.emission_enabled = true
-		_bulb_mat.emission = Color(0.83, 0.64, 0.29, 1.0)
-		_bulb_mat.emission_energy_multiplier = 0.24
+		_bulb_mat.albedo_color = Color(0.18, 0.16, 0.14)
+		_bulb_mat.roughness = 0.54
+		_bulb_mat.metallic = 0.25
+		_bulb_mat.emission_enabled = false
+		_bulb_mat.emission_energy_multiplier = 0.0
 	_visual_box(root, "PorchLampBulb", Vector3(0.0, DOOR_H + 0.14, half_d + 0.24), Vector3(0.22, 0.06, 0.14), _bulb_mat, CULL_DIST, false)
 	_visual_box(root, "CeilingBulb", Vector3(0.0, ROOM_H - 0.06, -0.35), Vector3(0.42, 0.06, 0.16), _bulb_mat, CULL_DIST, false)
 

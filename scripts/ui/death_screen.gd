@@ -23,30 +23,33 @@ var _b2: Button
 func _build() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var vb: VBoxContainer = _LAYOUT.build(self)
+	var vb: VBoxContainer = _LAYOUT.build(self, true)
 	_t = Label.new()
 	_t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_t.add_theme_font_size_override("font_size", 28)
-	_t.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_PARCHMENT)
-	_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_t.add_theme_font_override("font", ThemeProvider.heading_font())
+	_t.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT)
+	_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	vb.add_child(_t)
 	_s = Label.new()
 	_s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_s.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_MUTED)
+	_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_s.add_theme_color_override("font_color", UnslopThemeStyler.INK)
 	vb.add_child(_s)
 	_d = Label.new()
-	_d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_d.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_MUTED)
+	_LAYOUT.style_stats(_d)
+	_d.add_theme_font_override("font", ThemeProvider.mono_font())
 	vb.add_child(_d)
 	# The screen is built once and shown on every death: the figures are read when it appears.
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_capture_summary()
-			_apply_localization())
-	CraftThemeBridge.add_rule(vb)
-	var actions := VBoxContainer.new()
+			_apply_localization()
+			if is_instance_valid(_b) and _b.is_inside_tree():
+				_b.grab_focus())
+	var actions := BoxContainer.new()
+	actions.name = &"EndingActions"
+	actions.vertical = true
 	actions.add_theme_constant_override("separation", 8)
 	vb.add_child(actions)
 	_b = Button.new()
@@ -60,16 +63,27 @@ func _build() -> void:
 	actions.add_child(_b)
 	_b2 = Button.new()
 	CraftThemeBridge.prepare_action(_b2)
+	_b2.theme_type_variation = &"EditorialLink"
 	_b2.pressed.connect(func() -> void: GameManager.return_to_menu())
 	actions.add_child(_b2)
 	_capture_summary()
 	_apply_localization()
 
 func _capture_summary() -> void:
-	_summary = {"killer": ProgressTracker.last_hit_by, "seconds": int(GameManager.play_time),
+	# A standalone menu recap has only saved run data. Live deaths always
+	# use the attempt clock, including a death before the first frame.
+	var seconds := GameManager.play_time if GameManager.is_menu() else GameManager.attempt_time
+	var player := GameManager.player
+	var hint := "TUT_DODGE"
+	if player != null and player.has_method("get_battery") and player.get_battery() < SettingsManager.difficulty_scale("overdrive_cost") + 2.0:
+		hint = "HUD_BATTERY_LOW"
+	elif ProgressTracker.last_hit_by == &"shadow":
+		hint = "TUT_FIRST_SHADOW"
+	elif Wave2Flow.get_state() == Wave2Flow.STATE_FUSEBOX:
+		hint = "OBJ_STEP2_FUSEBOX"
+	_summary = {"hint": hint, "killer": ProgressTracker.last_hit_by, "seconds": ProgressTracker.bounded_count(seconds, 2147483647),
 		"districts": int(ProgressTracker.get_stats()["districts"]), "total": PowerGrid.all_districts().size(),
-		"docs": ProgressTracker.count_docs()}
-	_LAYOUT.set_ending(self, EndingsManager.get_ending())
+		"parts": Wave2Flow.parts_collected(), "docs": ProgressTracker.count_docs()}
 
 func _apply_localization() -> void:
 	_t.text = LocalizationManager.t("DEATH_TITLE")
@@ -80,7 +94,9 @@ func _apply_localization() -> void:
 	var total: int = _summary.get("total", 0)
 	_d.text = "\n".join([
 		LocalizationManager.tf("DEATH_TIME", ["%d:%02d" % [seconds / 60, seconds % 60]]),
+		I18nSync.t("OBJ_STEP1_PARTS", {"have": _summary.get("parts", 0), "need": Wave2Flow.REQUIRED_PARTS_PER_DISTRICT}),
 		LocalizationManager.tf("DEATH_DISTRICTS", [districts, total, 100 * districts / maxi(total, 1)]),
-		LocalizationManager.tf("DEATH_DOCS", [_summary.get("docs", 0), Endings.get_total_documents()])])
+		LocalizationManager.tf("DEATH_DOCS", [_summary.get("docs", 0), Endings.get_total_documents()]),
+		LocalizationManager.t(_summary.hint)])
 	_b.text = LocalizationManager.t("retry")
 	_b2.text = LocalizationManager.t("back_menu")

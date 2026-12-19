@@ -6,6 +6,8 @@ const LAMP_HEAD := preload("res://scripts/world/lamp_head.gd")
 var _fails: int = 0
 
 func _ready() -> void:
+	var motion := bool(SettingsManager.get_setting("reduce_ui_motion", false))
+	SettingsManager.set_setting("reduce_ui_motion", false)
 	var original: bool = bool(SettingsManager.get_setting("reduce_flash", false))
 	SettingsManager.set_setting("reduce_flash", false)
 	var lamp := LAMP_SCENE.instantiate() as Node3D
@@ -39,13 +41,15 @@ func _ready() -> void:
 		"Blackout stays dark after processing")
 	lamp.queue_free()
 	SettingsManager.set_setting("reduce_flash", original)
+	SettingsManager.set_setting("reduce_ui_motion", motion)
 	print("[streetlight-regression] DONE fails=", _fails)
 	get_tree().quit(1 if _fails > 0 else 0)
 
-## The lowest spot energy over two seconds of flicker.
+## The slow 1.5 rad/s gate and its 15 rad/s harmonic repeat together.
+## Sample one whole cycle from the lamp's own phase, including the wrap.
 func _lowest(lamp: Node3D, spot: SpotLight3D) -> float:
 	var low: float = INF
-	for step: int in 240:
+	for step: int in ceili(TAU / 1.5 * 120.0) + 1:
 		lamp.call("_process", 1.0 / 120.0)
 		low = minf(low, spot.light_energy)
 	return low

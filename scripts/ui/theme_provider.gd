@@ -3,20 +3,25 @@ class_name ThemeProvider
 extends RefCounted
 
 # One palette (owner canon 2026-10-29): inventory, shop, menus and HUD read these tokens; InvKit takes them too.
-const COLOR_BG_DARK   := Color("#060f13")   # bg-deep (owner canon 2026-10-29, docs/STYLE_GUIDE.md section 8)
-const COLOR_BG_PANEL  := Color("#0f1314")   # panel
-const COLOR_BG_PANEL2 := Color("#1c1e1d")   # panel-hover (чуть светлее)
-const COLOR_BORDER    := Color("#5a4a2a")   # panel-edge: the 1 px bronze of the canon
-const COLOR_AMBER     := Color("#c9a24a")   # brass — акцент, активное
+const COLOR_BG_DARK   := Color("#070a0f")   # bg-deep (owner canon 2026-10-29, docs/STYLE_GUIDE.md section 8)
+const COLOR_BG_PANEL  := Color("#060f13")   # panel
+const COLOR_BG_PANEL2 := Color("#18202a")   # panel-hover (чуть светлее)
+const COLOR_BORDER    := Color("#26313e")   # cold steel frame; brass is reserved for active edges
+const COLOR_AMBER     := Color("#f0c46c")   # brass — акцент, активное
 const COLOR_AMBER_DIM := Color("#9e8645")   # brass-dim — неактивное; doubles as the essential focus-edge token
-const COLOR_AMBER_HI  := Color("#d8d5cc")   # bone — заголовки
-const COLOR_TEXT      := Color("#d8d5cc")   # bone-text
-const COLOR_TEXT_DIM  := Color("#8a8a85")   # steel-text
-const COLOR_DANGER    := Color("#c0392b")   # ember (fills only)
-const COLOR_DANGER_TEXT := Color("#e8695a") # ember lifted for small danger/requirement text on dark fills: #c0392b fails 3:1 there
-const COLOR_IRON      := Color("#161e22")   # Wave 2: dark-iron action fill, never a flat amber slab
-const COLOR_SODIUM    := Color("#d4a94e")   # Wave 2: sodium key for the 3-4 px left accent and press glow
-const COLOR_TEXT_LIGHT := Color("#e6dfd1")  # Wave 2: legible parchment on iron
+# Accessibility settings preserve the existing bone subtitle preset and
+# the two-pixel keyboard focus tone independently of the active button fill.
+const COLOR_CAPTION_WHITE := Color("#d8d5cc")
+const COLOR_FOCUS := Color("#c9a24a")
+const COLOR_PATRON := Color("#f0c46c")
+const COLOR_AMBER_HI  := Color("#f2c977")   # bone — заголовки
+const COLOR_TEXT      := Color("#e8ecef")   # bone-text
+const COLOR_TEXT_DIM  := Color("#8b97a6")   # steel-text
+const COLOR_DANGER    := Color("#c24848")   # ember (fills only)
+const COLOR_DANGER_TEXT := Color("#e8695a") # ember lifted for small danger/requirement text on dark fills: #c24848 fails 3:1 there
+const COLOR_IRON      := Color("#18202a")   # Wave 2: dark-iron action fill, never a flat amber slab
+const COLOR_SODIUM    := Color("#f0c46c")   # Wave 2: sodium key for the 3-4 px left accent and press glow
+const COLOR_TEXT_LIGHT := Color("#e8ecef")  # Wave 2: legible parchment on iron
 
 const FONT_SIZE_BODY: int = 16
 const SCROLLBAR_MARGIN: float = 5.0
@@ -26,6 +31,18 @@ const FULL_BODY_FONT: String = "res://assets/fonts/RobotoCondensed-Full-VF.ttf"
 
 ## The owner reserves Bebas for the menu wordmark; controls use bundled medium Roboto.
 const HEADING_EMBOLDEN: float = 0.35
+
+## Snap responsive sizes to the same steps as the authored scenes.
+const SIZE_LADDER := [8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 30, 32, 36, 44, 64]
+
+static func size_step(px: float) -> int:
+	var best: int = SIZE_LADDER[0]
+	for candidate: int in SIZE_LADDER:
+		if absf(candidate - px) > absf(best - px):
+			break
+		best = candidate
+	return best
+
 
 static func _bold(base: Font) -> Font:
 	var f := FontVariation.new()
@@ -72,66 +89,55 @@ static func _font_set() -> Dictionary:
 static func button_style(state: StringName = &"normal", kind: StringName = &"ghost", active: bool = false) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color.TRANSPARENT
-	box.set_content_margin_all(12.0)
+	# Insets never change between states: a press must not move the caption.
 	box.content_margin_left = 18.0
 	box.content_margin_right = 18.0
-	if kind == &"primary":
-		# Keep the primary action quiet, with sodium only on its left edge.
+	box.content_margin_top = 10.0
+	box.content_margin_bottom = 10.0
+	var raised := kind == &"primary"
+	var accent := COLOR_DANGER_TEXT if kind == &"danger" else COLOR_SODIUM
+	if raised:
 		box.bg_color = COLOR_IRON
-		box.border_width_left = 3
-		box.border_color = COLOR_AMBER
-		# The primary action keeps its sodium left edge and a soft corner: the release
-		# chrome reads as a bordered action, not as an ornamental frame.
-		box.set_corner_radius_all(2)
-	elif kind == &"secondary":
-		box.bg_color = COLOR_BG_PANEL2
+		box.shadow_color = Color(COLOR_BG_DARK, 0.52)
+		box.shadow_size = 4
+		box.shadow_offset = Vector2(0, 2)
 	elif kind == &"row":
 		box.border_width_bottom = 1
 		box.border_color = Color(COLOR_TEXT_DIM, 0.2)
-	if active and kind != &"primary":
-		box.border_width_left = 2
-		box.border_color = COLOR_AMBER
+	if raised or active:
+		box.border_width_left = 3
+		box.border_color = accent
 	if state == &"hover":
-		box.bg_color = COLOR_BG_PANEL2 if kind != &"primary" else COLOR_IRON.lightened(0.07)
+		box.bg_color = COLOR_BORDER if raised else COLOR_BG_PANEL2
+		box.border_width_left = 4 if raised else 2
+		box.border_color = accent
 	elif state in [&"pressed", &"hover_pressed"]:
-		box.bg_color = COLOR_BG_PANEL if kind != &"primary" else COLOR_IRON.darkened(0.10)
+		box.shadow_size = 0
+		box.bg_color = COLOR_BG_DARK
+		box.border_width_left = 4
+		box.border_color = accent
 	elif state == &"focus":
 		box.draw_center = false
+		box.shadow_size = 0
 		box.set_border_width_all(2)
-		box.border_color = COLOR_AMBER
-		box.expand_margin_left = 4.0
-		box.expand_margin_right = 4.0
-		box.expand_margin_top = 4.0
-		box.expand_margin_bottom = 4.0
+		box.border_color = COLOR_FOCUS
 	elif state == &"disabled":
 		box.bg_color = Color.TRANSPARENT
+		box.shadow_size = 0
+		box.set_border_width_all(0)
 	return box
 
 static func style_control(button: Button, kind: StringName = &"ghost", active: bool = false) -> void:
 	for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled", &"focus"]:
 		button.add_theme_stylebox_override(state, button_style(state, kind, active))
-	if kind == &"primary":
-		button.add_theme_color_override("font_color", COLOR_TEXT_LIGHT)
-		button.add_theme_color_override("font_hover_color", COLOR_TEXT_LIGHT)
-		button.add_theme_color_override("font_pressed_color", COLOR_SODIUM)
-		var accent := button.get_node_or_null("SodiumAccent") as ColorRect
-		if accent == null:
-			accent = ColorRect.new()
-			accent.name = "SodiumAccent"
-			accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			button.add_child(accent)
-		accent.color = COLOR_SODIUM
-		accent.anchor_left = 0.0
-		accent.anchor_right = 0.0
-		accent.anchor_top = 0.0
-		accent.anchor_bottom = 1.0
-		accent.offset_left = 0.0
-		accent.offset_right = 3.0
-		accent.offset_top = 0.0
-		accent.offset_bottom = 0.0
-	else:
-		button.add_theme_color_override("font_color", COLOR_AMBER if active else COLOR_TEXT)
-		button.add_theme_color_override("font_hover_color", COLOR_TEXT)
+	var ink := COLOR_AMBER if active else COLOR_TEXT_LIGHT
+	var hot := COLOR_DANGER_TEXT if kind == &"danger" else COLOR_AMBER_HI
+	button.add_theme_color_override("font_color", hot if kind == &"danger" else ink)
+	button.add_theme_color_override("font_hover_color", hot)
+	button.add_theme_color_override("font_focus_color", hot)
+	button.add_theme_color_override("font_pressed_color", hot)
+	button.add_theme_color_override("font_hover_pressed_color", hot)
+	AntiSlopThemeDirector.apply_button_micro_feel(button)
 	button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, 48.0)
 	button.focus_mode = Control.FOCUS_ALL
 
@@ -170,7 +176,10 @@ static func build_theme() -> Theme:
 	var panel_sb := StyleBoxFlat.new()
 	panel_sb.bg_color = COLOR_BG_PANEL
 	panel_sb.border_color = COLOR_BORDER
-	panel_sb.set_border_width_all(0)
+	panel_sb.set_border_width_all(1)
+	panel_sb.shadow_color = Color(COLOR_BG_DARK, 0.56)
+	panel_sb.shadow_size = 8
+	panel_sb.shadow_offset = Vector2(0, 4)
 	panel_sb.set_corner_radius_all(0)
 	panel_sb.set_content_margin_all(12)
 	theme.set_stylebox("panel", "Panel", panel_sb)
@@ -201,31 +210,40 @@ static func build_theme() -> Theme:
 	theme.set_color("font_pressed_color", "Button", COLOR_TEXT)
 	theme.set_font_size("font_size", "Button", FONT_SIZE_BUTTON)
 
+	# Keep the native popups and knob icons, then set geometry for our own rails.
+	UnslopThemeStyler.apply_instrument_skin(theme)
 	# Functional progress retains its status colour.
 	var pb_bg := StyleBoxFlat.new()
 	pb_bg.bg_color = COLOR_BG_DARK
 	pb_bg.border_color = COLOR_BORDER
 	pb_bg.set_border_width_all(1)
-	pb_bg.set_corner_radius_all(0)
+	pb_bg.set_corner_radius_all(2)
 	var pb_fill := StyleBoxFlat.new()
 	pb_fill.bg_color = COLOR_AMBER
-	pb_fill.set_corner_radius_all(0)
+	pb_fill.set_corner_radius_all(2)
 	theme.set_stylebox("background", "ProgressBar", pb_bg)
 	theme.set_stylebox("fill", "ProgressBar", pb_fill)
 
-	# A flat stylebox has no size of its own and a bar is as wide as its two styleboxes, so the
-	# bars were 0 px wide: a list longer than its window (the city map, 11 rows) showed no scroll bar at all.
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = COLOR_AMBER_DIM
-	sb.set_corner_radius_all(0)
-	sb.set_content_margin_all(SCROLLBAR_MARGIN)
-	theme.set_stylebox("grabber", "VScrollBar", sb)
-	theme.set_stylebox("grabber", "HScrollBar", sb)
-	var sb_bg := StyleBoxFlat.new()
-	sb_bg.bg_color = COLOR_BG_DARK
-	sb_bg.set_content_margin_all(SCROLLBAR_MARGIN)
-	theme.set_stylebox("scroll", "VScrollBar", sb_bg)
-	theme.set_stylebox("scroll", "HScrollBar", sb_bg)
+	# The drag lane remains 48 px. Only its centered, rounded 6 px spine is painted.
+	for axis: StringName in [&"VScrollBar", &"HScrollBar"]:
+		var ink := {&"scroll": COLOR_IRON, &"scroll_focus": COLOR_BORDER, &"grabber": COLOR_AMBER_DIM,
+			&"grabber_highlight": COLOR_SODIUM, &"grabber_pressed": COLOR_AMBER_HI}
+		for state: StringName in ink:
+			var rail := StyleBoxFlat.new()
+			rail.bg_color = ink[state]
+			rail.set_corner_radius_all(3)
+			rail.set_content_margin_all(SCROLLBAR_MARGIN)
+			for side: int in ([SIDE_LEFT, SIDE_RIGHT] if axis == &"VScrollBar" else [SIDE_TOP, SIDE_BOTTOM]):
+				rail.set_content_margin(side, 24.0)
+				rail.set_expand_margin(side, -21.0)
+			theme.set_stylebox(state, axis, rail)
+	for state: StringName in [&"slider", &"grabber_area", &"grabber_area_highlight"]:
+		var track := StyleBoxFlat.new()
+		track.bg_color = COLOR_BORDER if state == &"slider" else (COLOR_SODIUM if state == &"grabber_area" else COLOR_AMBER_HI)
+		track.set_corner_radius_all(2)
+		track.content_margin_top = 2.0
+		track.content_margin_bottom = 2.0
+		theme.set_stylebox(state, &"HSlider", track)
 	return _scale(theme, font_heading, font_mono)
 
 ## W9 of docs/VISUAL_PASS.md section 8: the type scale (Display 44, Huge 30, Title 22, Body 16, Small 13, Mono 15) as label variations that a screen picks by name (theme_type_variation), the titles on the heading face, and the
@@ -252,11 +270,11 @@ static func _scale(theme: Theme, heading: Font, mono: Font) -> Theme:
 	tab.bg_color = Color.TRANSPARENT
 	tab.border_color = COLOR_BORDER
 	tab.border_width_bottom = 0
-	tab.set_content_margin_all(10)
+	tab.set_content_margin_all(14)
 	var tab_hover := tab.duplicate() as StyleBoxFlat
 	tab_hover.border_color = COLOR_AMBER_DIM
 	var tab_on := tab.duplicate() as StyleBoxFlat
-	tab_on.bg_color = COLOR_BG_PANEL
+	tab_on.bg_color = Color.TRANSPARENT
 	tab_on.border_color = COLOR_AMBER
 	tab_on.border_width_bottom = 2
 	for type: StringName in [&"TabBar", &"TabContainer"]:

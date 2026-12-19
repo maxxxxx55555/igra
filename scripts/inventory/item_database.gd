@@ -55,14 +55,32 @@ const _ITEMS: Array = [
 	preload("res://data/items/blueprint_battery_l2.tres"),
 ]
 const ICON_DIR: String = "res://assets/textures/items/"
+# Only texture names are shared. Inventory and saves use the original item IDs.
+const ICON_ALIASES := {
+	&"blueprint_backpack_capacity": &"blueprint",
+	&"blueprint_backpack_slots": &"blueprint",
+	&"blueprint_battery_l2": &"blueprint",
+	&"blueprint_enhanced_battery": &"blueprint",
+	&"blueprint_flashlight_battery": &"blueprint",
+	&"blueprint_flashlight_brightness": &"blueprint",
+	&"blueprint_portable_workbench": &"blueprint",
+	&"blueprint_strobe_flashlight": &"blueprint",
+	&"blueprint_uv_flashlight": &"blueprint",
+	&"backpack": &"backpack_l1",
+	&"backpack_l2": &"backpack_l1",
+}
 var _by_id: Dictionary = {}
+
+func icon_path(id: StringName) -> String:
+	return ICON_DIR + String(ICON_ALIASES.get(id, id)) + ".webp"
+
 func _ready() -> void:
 	for data in _ITEMS:
 		if data is ItemData:
 			var item: ItemData = data as ItemData
 			_by_id[item.id] = item
 			if item.icon == null:
-				var p: String = ICON_DIR + String(item.id) + ".webp"
+				var p: String = icon_path(item.id)
 				if not ResourceLoader.exists(p):
 					p = ICON_DIR + String(item.id) + ".png"
 				if ResourceLoader.exists(p):

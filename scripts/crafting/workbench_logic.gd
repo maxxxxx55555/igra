@@ -30,47 +30,78 @@ static func is_available(recipe: Dictionary) -> bool:
 static func is_done(recipe: Dictionary) -> bool:
 	return recipe.has("flag") and ProgressTracker.has_crafted(String(recipe["flag"]))
 
-static func can_craft(recipe: Dictionary, qty: int = 1) -> bool:
-	if qty <= 0 or qty > MAX_QTY or not is_available(recipe) or is_done(recipe) or (recipe.has("flag") and qty > 1):
+static var _busy: bool = false
+
+static func _parts(recipe: Dictionary, qty: int, reclaim: bool = false) -> Dictionary:
+	var materials := {}
+	for part in recipe["components"]:
+		var count := int(part[1])
+		materials[StringName(part[0])] = maxi(1, count >> 1) if reclaim else count * qty
+	return materials
+
+static func _output(recipe: Dictionary, qty: int) -> Dictionary:
+	if recipe.has("flag"):
+		return {}
+	return {StringName(recipe["result"]): int(recipe["count"]) * qty}
+
+static func _allowed(recipe: Dictionary, qty: int) -> bool:
+	if qty < 1 or qty > MAX_QTY or recipe not in RECIPES:
 		return false
-	for comp in recipe["components"]:
-		if InventoryManager.count_of(StringName(comp[0])) < int(comp[1]) * qty:
+	if not is_available(recipe) or is_done(recipe) or (recipe.has("flag") and qty > 1):
+		return false
+	for part in recipe["components"]:
+		if not InventoryManager.has(StringName(part[0]), int(part[1]) * qty):
 			return false
 	return true
 
-## Spends the materials and gives the result; a pack with no room for it gets the materials back.
-static func craft(recipe: Dictionary, qty: int = 1) -> bool:
-	if not can_craft(recipe, qty):
-		return false
-	for comp in recipe["components"]:
-		InventoryManager.remove(StringName(comp[0]), int(comp[1]) * qty)
-	if recipe.has("flag"):
-		ProgressTracker.mark_crafted(String(recipe["flag"]))
-		ProgressTracker.crafted += 1
-		return true
-	if InventoryManager.try_add(StringName(recipe["result"]), int(recipe["count"]) * qty):
-		ProgressTracker.crafted += 1
-		return true
-	for comp in recipe["components"]:
-		InventoryManager.try_add(StringName(comp[0]), int(comp[1]) * qty, false)
-	return false
+static func can_craft(recipe: Dictionary, qty: int = 1) -> bool:
+	return _allowed(recipe, qty) and InventoryManager.can_exchange(_parts(recipe, qty), _output(recipe, qty))
 
-## Salvage spends one item for half of each component (at least one). The parts go in first and the item leaves last: a pack with
-## no room for a part keeps the item and the parts already given go back, so nothing is lost (it used to ignore the refusals).
-static func salvage(recipe: Dictionary) -> bool:
-	var item := StringName(recipe["result"])
-	if not InventoryManager.has(item, 1):
+## A larger batch can free a whole ingredient slot that a smaller one cannot.
+## Check the exact post-exchange pack, starting at the material ceiling.
+static func max_craftable(recipe: Dictionary) -> int:
+	if not _allowed(recipe, 1):
+		return 0
+	var limit := 1 if recipe.has("flag") else MAX_QTY
+	for part in recipe["components"]:
+		var have := InventoryManager.count_of(StringName(part[0]))
+		limit = mini(limit, floori(float(have) / float(part[1])))
+	for qty in range(limit, 0, -1):
+		if InventoryManager.can_exchange(_parts(recipe, qty), _output(recipe, qty)):
+			return qty
+	return 0
+
+static func _record(flag: String) -> void:
+	if not flag.is_empty():
+		ProgressTracker.mark_crafted(flag)
+	ProgressTracker.crafted += 1
+
+## InventoryManager stages both sides on a private copy of the live pack.
+## Keep the guard through synchronous quest, pickup and inventory callbacks.
+static func _exchange(cost: Dictionary, gain: Dictionary, index: int, announce: bool, committed := Callable()) -> bool:
+	if _busy:
 		return false
-	var given: Array = []
-	for comp in recipe["components"]:
-		var part := StringName(comp[0])
-		var n: int = maxi(1, int(comp[1]) / 2)
-		if not InventoryManager.try_add(part, n, false):
-			for g in given:
-				InventoryManager.remove(g[0], g[1])
-			return false
-		given.append([part, n])
-	return InventoryManager.remove(item, 1)
+	_busy = true
+	var success := InventoryManager.exchange(cost, gain, index, announce, committed)
+	_busy = false
+	return success
+
+static func craft(recipe: Dictionary, qty: int = 1) -> bool:
+	if not _allowed(recipe, qty):
+		return false
+	var record := _record.bind(String(recipe.get("flag", "")))
+	return _exchange(_parts(recipe, qty), _output(recipe, qty), -1, true, record)
+
+## Spend the selected copy only. Returned parts are not a new pickup.
+static func can_salvage(recipe: Dictionary, index: int = -1) -> bool:
+	if recipe not in RECIPES or recipe.has("flag"):
+		return false
+	return InventoryManager.can_exchange(_output(recipe, 1), _parts(recipe, 1, true), index)
+
+static func salvage(recipe: Dictionary, index: int = -1) -> bool:
+	if recipe not in RECIPES or recipe.has("flag"):
+		return false
+	return _exchange(_output(recipe, 1), _parts(recipe, 1, true), index, false)
 
 static func find(id: String) -> Dictionary:
 	for recipe in RECIPES:

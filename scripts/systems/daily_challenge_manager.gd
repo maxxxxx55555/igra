@@ -1,4 +1,6 @@
 extends Node
+
+const _SaveStore := preload("res://scripts/core/save_system.gd")
 ## Daily challenge (GOLD MASTER v5 hooks pass): one challenge per calendar
 ## day, deterministically picked from data/daily_challenges.json (30
 ## templates) by day-of-year so every player worldwide gets the same
@@ -12,6 +14,7 @@ extends Node
 
 signal progress_changed(current: int, target: int)
 signal completed(reward: int)
+signal day_changed
 ## Серия пройденных дней перевалила за веху из streak_rewards.
 signal streak_milestone(days: int)
 
@@ -41,6 +44,9 @@ var _completed_today: bool = false
 var _last_completed_day: int = -1
 ## The calendar day the saved progress belongs to: two days can select the same template (the selector below walks past an unwinnable one), so the id says nothing about the day.
 var _progress_day: int = -1
+# District completions are one-shot per run. Persist at most the day's
+# target count so Retry and slot switches cannot recount the same lights.
+var _district_marks: Dictionary = {}
 var _play_seconds: float = 0.0
 ## no_flashlight_segment: отрезок — SEGMENT_SECONDS подряд с выключенным
 ## фонарём. Любое включение обнуляет накопленное, иначе «отрезок» набирался бы
@@ -55,25 +61,111 @@ func _ready() -> void:
 	_load_templates()
 	_load_state()
 	_roll_for_day(_today_index())
-	EventBus.enemy_killed.connect(func(_id): _tick("kill_enemies", 1))
+	InputService.interact_requested.connect(_note_action)
+	InputService.attack_requested.connect(_note_action)
+	InputService.jump_requested.connect(_note_action)
+	EventBus.enemy_killed.connect(_on_kill)
 	# "find_secrets" считает и документы, и собственно секреты. Раньше секреты
 	# было физически не найти (secret.gd был 2D-нодой и не попадал в
 	# интерактивы), поэтому счёт шёл только по документам; теперь настоящая
 	# находка тоже обязана двигать ежедневку. Документы при этом остаются:
 	# их в игре около сотни против 26 секретов, а цели доходят до 24 в день.
-	EventBus.document_unlocked.connect(func(_id): _tick("find_secrets", 1))
-	EventBus.secret_found.connect(func(_id): _tick("find_secrets", 1))
-	EventBus.streetlight_activated.connect(func(_id): _tick("light_streets", 1))
-	EventBus.district_restored.connect(func(_id, _stage): _tick("restore_districts", 1))
-	EventBus.photo_captured.connect(func(_path): _tick("photo_subject", 1))
-	EventBus.flashlight_state_changed.connect(func(on: bool) -> void:
-		_flashlight_on = on
-		_dark_seconds = 0.0)
+	EventBus.document_unlocked.connect(_on_found)
+	EventBus.secret_found.connect(_on_found)
+	EventBus.streetlight_activated.connect(_on_light)
+	EventBus.district_restored.connect(_on_restored)
+	EventBus.photo_captured.connect(_on_photo)
+	EventBus.flashlight_state_changed.connect(_on_flashlight)
+
+func _exit_tree() -> void:
+	request_ready()
+	if is_instance_valid(InputService):
+		for action: Signal in [InputService.interact_requested, InputService.attack_requested, InputService.jump_requested]:
+			if action.is_connected(_note_action):
+				action.disconnect(_note_action)
+	if not is_instance_valid(EventBus):
+		return
+	if EventBus.enemy_killed.is_connected(_on_kill):
+		EventBus.enemy_killed.disconnect(_on_kill)
+	if EventBus.document_unlocked.is_connected(_on_found):
+		EventBus.document_unlocked.disconnect(_on_found)
+	if EventBus.secret_found.is_connected(_on_found):
+		EventBus.secret_found.disconnect(_on_found)
+	if EventBus.streetlight_activated.is_connected(_on_light):
+		EventBus.streetlight_activated.disconnect(_on_light)
+	if EventBus.district_restored.is_connected(_on_restored):
+		EventBus.district_restored.disconnect(_on_restored)
+	if EventBus.photo_captured.is_connected(_on_photo):
+		EventBus.photo_captured.disconnect(_on_photo)
+	if EventBus.flashlight_state_changed.is_connected(_on_flashlight):
+		EventBus.flashlight_state_changed.disconnect(_on_flashlight)
+
+func _on_kill(_id: StringName) -> void:
+	_tick("kill_enemies", 1)
+
+func _on_found(_id: String) -> void:
+	_tick("find_secrets", 1)
+
+func _on_light(id: String) -> void:
+	if not id.is_empty():
+		_tick("light_streets", 1, id)
+
+func _on_restored(id: StringName, stage: int) -> void:
+	if id != &"" and stage >= DistrictData.Stage.FULL:
+		_tick("restore_districts", 1, String(id))
+
+func _on_photo(_path: String) -> void:
+	_tick("photo_subject", 1)
+
+func _on_flashlight(on: bool) -> void:
+	_flashlight_on = on
+	_dark_seconds = 0.0
+
+var _suspended: bool = false
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_suspended = true
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_suspended = false
+
+
+var _action_pending := false
+
+func _note_action() -> void:
+	_action_pending = GameManager.is_playing() and not get_tree().paused and not UIManager.is_hud_blocked()
+
+func _active_player(acted: bool) -> bool:
+	var player := GameManager.player as CharacterBody3D
+	if not is_instance_valid(player) or not player.is_inside_tree():
+		return false
+	if "gameplay_active" in player and not player.get("gameplay_active"):
+		return false
+	# Require actual travel as well as intent, so pushing into a wall cannot farm time.
+	var motion := player.get_real_velocity()
+	if not InputService.get_move_dir().is_zero_approx() and Vector2(motion.x, motion.z).length_squared() > 0.0001:
+		return true
+	return acted or InputService.attack_held or (Input.is_action_pressed("attack") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
+
+var _roll_check := 0.0
 
 func _process(delta: float) -> void:
+	_roll_check -= delta
+	if _roll_check <= 0.0:
+		_roll_check = 1.0
+		var day := _today_index()
+		if day > _day:
+			_roll_for_day(day)
+			day_changed.emit()
+	var acted := _action_pending
+	_action_pending = false
 	if _completed_today or _today.is_empty():
 		return
-	if not GameManager.is_playing():
+	if not is_finite(delta) or delta <= 0.0 or _suspended or get_tree().paused:
+		return
+	if not GameManager.is_playing() or UIManager.is_hud_blocked():
+		return
+	if _today.get("type") not in ["play_minutes", "no_flashlight_segment"] or not _active_player(acted):
 		return
 	var step := minf(delta, MAX_FRAME_DELTA)
 	if String(_today.get("type", "")) == "play_minutes":
@@ -114,35 +206,91 @@ func _index_for_day(day: int) -> int:
 			return i
 	return day % _templates.size()
 
+func _starter_profile() -> bool:
+	if SaveSystem.get_daily_streak() > 1:
+		return false
+	var stages: Dictionary = PowerGrid.to_dict().stages
+	# SaveSystem adopts the profile deferred, after this autoload's first roll.
+	if PowerGrid.powered_count() == 0:
+		var save := SaveSystem._read_validated(SaveSystem.SAVE_PATH)
+		if int(save.get("daily_streak", 0)) > 1:
+			return false
+		var power: Dictionary = save.get("power", {})
+		var saved: Variant = power.get("stages", {})
+		if saved is Dictionary:
+			stages = saved
+	var restored := 0
+	for stage: Variant in stages.values():
+		if stage == DistrictData.Stage.FULL:
+			restored += 1
+	return restored <= 1
+
+
+func _starter_template() -> Dictionary:
+	for challenge: Dictionary in _templates:
+		if challenge.id == "restore_02":
+			return challenge
+	return {}
+
+
+func _select_today(day: int) -> Dictionary:
+	var same_day := _progress_day == day
+	var starter := not _completed_today and _starter_profile()
+	# Retain earned progress unless a single restoration can carry over directly.
+	var can_shorten := _today_id.begins_with("restore_") and _progress == 1
+	if same_day and (not starter or (_progress > 0 and not can_shorten)):
+		for challenge: Dictionary in _templates:
+			if challenge.id == _today_id:
+				return challenge
+	if starter:
+		var short_goal := _starter_template()
+		if not short_goal.is_empty():
+			return short_goal
+	return _templates[_index_for_day(day)]
+
+
 func _roll_for_day(day: int) -> void:
-	if _templates.is_empty():
+	if day < 0 or _templates.is_empty():
 		return
+	_action_pending = false
 	_day = day
-	if day <= _last_completed_day:
-		_completed_today = true
-	elif _progress_day == day and _today_id == _id_for_day(day):
-		pass  # already rolled today, progress carries within the same day
-	else:
-		_completed_today = false
+	_completed_today = day <= _last_completed_day
+	if day < _last_completed_day:
+		# A blocked day must not replace the newer valid progress snapshot.
+		_today = _templates[_index_for_day(day)]
+		return
+	_today = _select_today(day)
+	# Keep the first district and its duplicate guard when shortening an old goal.
+	var shortened: bool = _today.id == "restore_02" and _today_id.begins_with("restore_") and _progress == 1
+	if _progress_day != day or (_today_id != _today.id and not shortened):
 		_progress = 0
-		_play_seconds = 0.0
+		_district_marks.clear()
+		_dark_seconds = 0.0
 	_progress_day = day
-	_today = _templates[_index_for_day(day)]
 	_today_id = String(_today.get("id", ""))
+	var target := int(_today.get("target", 0))
+	_progress = target if _completed_today else clampi(_progress, 0, target)
+	_play_seconds = _progress * 60.0 if _today.get("type") == "play_minutes" else 0.0
 
-func _id_for_day(day: int) -> String:
-	return String(_templates[_index_for_day(day)].get("id", "")) if not _templates.is_empty() else ""
-
-func _tick(type: String, amount: int) -> void:
-	if _completed_today or _today.is_empty():
+func _tick(type: String, amount: Variant, district: String = "") -> void:
+	if _completed_today or _day <= _last_completed_day or _today.get("type") != type:
 		return
-	if String(_today.get("type", "")) != type:
+	var target := int(_today.get("target", 0))
+	var gained := ProgressTracker.bounded_count(amount, target)
+	if gained == 0:
 		return
-	_progress = mini(_progress + amount, int(_today.get("target", 0)))
-	progress_changed.emit(_progress, int(_today.get("target", 0)))
-	_save_state()
-	if _progress >= int(_today.get("target", 1)):
+	if type in PER_RUN_TYPES and not district.is_empty():
+		var mark := SaveSystem.get_run_id() + ":" + district
+		if district.length() > 64 or _district_marks.has(mark):
+			return
+		_district_marks[mark] = true
+	_progress = mini(_progress + gained, target)
+	# Seal the claim before progress listeners can re-enter this method.
+	if _progress == target:
 		_complete()
+	else:
+		_save_state()
+	progress_changed.emit(_progress, target)
 
 ## GDD 24.3: [days in a row, multiplier on the daily reward], longest streak first.
 const STREAK_MULTIPLIERS: Array = [[7, 3.0], [5, 2.0], [3, 1.5]]
@@ -153,7 +301,32 @@ static func streak_multiplier(days: int) -> float:
 			return float(row[1])
 	return 1.0
 
+# Mirror SaveSystem.increment_daily_streak without claiming or changing the profile.
+func reward_days() -> int:
+	var days := SaveSystem.get_daily_streak()
+	if is_completed_today():
+		return days
+	if Time.get_unix_time_from_system() - SaveSystem._last_daily_time > SECONDS_PER_DAY * 2:
+		return 1
+	return days + 1
+
+func reward_for_days(days: int, tomorrow: bool = false) -> int:
+	var challenge: Dictionary = _templates[_index_for_day(_day + 1)] if tomorrow else _today
+	# A continuing streak assumes today's goal is finished before midnight.
+	if tomorrow and days <= 2 and _starter_profile() and (is_completed_today() or _today_id != "restore_02"):
+		var short_goal := _starter_template()
+		if not short_goal.is_empty():
+			challenge = short_goal
+	var reward := roundi(int(challenge.get("reward", 0)) * streak_multiplier(days))
+	for row in _streak_rewards:
+		if days == int(row.get("days", -1)):
+			reward += int(row.get("reward", 0))
+	return reward
+
 func _complete() -> void:
+	if _completed_today or _day <= _last_completed_day or _today.is_empty():
+		return
+	_progress = int(_today.get("target", 0))
 	_completed_today = true
 	_last_completed_day = _day
 	if SaveSystem.daily_counted_today():
@@ -163,30 +336,24 @@ func _complete() -> void:
 	if SaveSystem != null and SaveSystem.has_method("increment_daily_streak"):
 		SaveSystem.increment_daily_streak(false)
 		streak = SaveSystem.get_daily_streak()
-	var reward := roundi(int(_today.get("reward", 0)) * streak_multiplier(streak))
+	var reward := reward_for_days(streak)
 	var wallet := get_node_or_null("/root/CoinWallet")
 	if wallet != null and wallet.has_method("add"):
 		wallet.add(reward)
-	reward += _streak_bonus(streak)
+	for row in _streak_rewards:
+		if streak == int(row.get("days", -1)):
+			streak_milestone.emit(streak)
 	SaveSystem.save_all()
 	_save_state()
 	EventBus.inventory_notice.emit(LocalizationManager.tf("DAILY_DONE_NOTICE", [reward]))
 	completed.emit(reward)
 
-func _streak_bonus(streak: int) -> int:
-	var bonus := 0
-	for row in _streak_rewards:
-		if streak == int(row.get("days", -1)):
-			bonus += int(row.get("reward", 0))
-			var wallet := get_node_or_null("/root/CoinWallet")
-			if wallet != null and wallet.has_method("add"):
-				wallet.add(int(row.get("reward", 0)))
-			streak_milestone.emit(streak)
-	return bonus
-
 ## Public read for the main-menu card and any future UI.
 func get_today() -> Dictionary:
-	return _today
+	var day := _today_index()
+	if day > _day:
+		_roll_for_day(day)
+	return _today.duplicate()
 func get_progress() -> int:
 	return _progress
 func is_completed_today() -> bool:
@@ -208,15 +375,22 @@ func is_completed_today() -> bool:
 ## mode as a first launch - unlike the main save (B4), there's no case
 ## here where rejecting outright is a real cost worth a compat exception.
 func _save_state() -> void:
-	SaveSystem.write_signed(SAVE_PATH, {
+	_SaveStore.write_signed(SAVE_PATH, {
 		"today_id": _today_id, "progress": _progress,
 		"last_completed_day": _last_completed_day, "progress_day": _progress_day,
+		"district_marks": _district_marks.keys(),
 	})
 
 func _load_state() -> void:
-	var parsed: Variant = SaveSystem.read_signed(SAVE_PATH)
+	var parsed: Variant = _SaveStore.read_signed(SAVE_PATH)
 	if parsed is Dictionary:
 		_today_id = String(parsed.get("today_id", ""))
-		_progress = int(parsed.get("progress", 0))
-		_last_completed_day = int(parsed.get("last_completed_day", -1))
-		_progress_day = int(parsed.get("progress_day", -1))
+		_progress = ProgressTracker.bounded_count(parsed.get("progress"), 1000000)
+		_last_completed_day = ProgressTracker.bounded_count(parsed.get("last_completed_day"), 2147483647, -1)
+		_progress_day = ProgressTracker.bounded_count(parsed.get("progress_day"), 2147483647, -1)
+		_district_marks.clear()
+		var marks: Variant = parsed.get("district_marks")
+		if marks is Array and marks.size() <= mini(_progress, DistrictManager.DISTRICTS.size()):
+			for mark: Variant in marks:
+				if mark is String and mark.length() <= 81:
+					_district_marks[mark] = true

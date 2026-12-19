@@ -1,11 +1,14 @@
 extends Node
 
+const _GRADE := preload("res://scripts/world/district_grading.gd")
+var _front := WeatherVFX.Front.new()
+const _RAIN_SCATTER := Color("#98b9d2")
+const _FOG_RESPONSE := 2.5
+
 var _env: Environment = null
-var _target_fog: Color = Color.BLACK
-var _target_sky: Color = Color.BLACK
-var _target_ambient: Color = Color.BLACK
-var _current_fog: Color = Color.BLACK
-var _lerp_speed: float = 0.8
+var _target_fog: Color = _RAIN_SCATTER
+var _current_fog: Color = _RAIN_SCATTER
+var _district_id: StringName = &""
 
 ## BUGS_FOR_CLAUDE #4: docs/REPORT_AUDIO_DETAIL.md T2 delivered 40 per-district
 ## detail beds (30s seamless loops) documenting this script as the consumer,
@@ -37,13 +40,18 @@ const WET_NIGHT_DB: float = -26.0
 var _wet_night: AudioStreamPlayer = null
 
 func _ready() -> void:
+	# Resolve the local tint after WorldEnvSetup meters stage energy.
+	process_priority = 51
 	_detail_player = AudioStreamPlayer.new()
 	_detail_player.name = "DistrictDetailBed"
 	_detail_player.bus = "Ambient" if AudioServer.get_bus_index("Ambient") >= 0 else "Master"
 	add_child(_detail_player)
 	_build_wet_night()
 	EventBus.weather_changed.connect(_on_weather)
+	EventBus.district_stage_changed.connect(_on_power)
+	EventBus.settings_changed.connect(_on_setting)
 	EventBus.district_entered.connect(_on_district)
+	EventBus.game_state_changed.connect(_on_state_changed)
 	call_deferred("_bind_environment")
 
 func _bind_environment() -> void:
@@ -51,15 +59,18 @@ func _bind_environment() -> void:
 		return
 	var we := get_tree().root.get_node_or_null("Main3D/WorldEnvironment") as WorldEnvironment
 	if we == null:
+		if _env != null:
+			_front.clear()
 		_env = null
 		return
 	if we.environment != _env:
 		_env = we.environment
-		if _env != null:
-			_current_fog = _env.fog_light_color
-			_target_sky = _env.background_color
-			_target_ambient = _env.ambient_light_color
-			_on_weather(0, "", 0.0, WeatherSystem.rain_strength())
+		if _env == null:
+			_front.clear()
+		else:
+			_front.bind(we)
+			# Continue can mount the environment after the travel signal.
+			_set_palette(StringName(DistrictManager.current_district))
 
 ## The wet-night bed: one loop, one player, on the Ambient bus under the
 ## district detail accents. It is silent until the first input, like the music.
@@ -82,45 +93,74 @@ func _build_wet_night() -> void:
 
 
 func _on_district(id: StringName) -> void:
+	_front.settle()
+	_set_palette(id)
 	_update_detail_bed(id)
-	if _env == null:
-		return
-	if not DistrictThemes.has(id):
-		return
+
+func _set_palette(id: StringName) -> void:
+	_district_id = id
+	DistrictThemes.activate(id)
 	_on_weather(0, "", 0.0, WeatherSystem.rain_strength())
-	_target_sky = Color(0.012, 0.018, 0.024)
-	_target_ambient = Color(0.032, 0.048, 0.060)
+	_apply_airlight(1.0)
 
 func _update_detail_bed(id: StringName) -> void:
 	if id == _detail_district:
 		return
 	_detail_district = id
+	# In particular the substation has no detail bed. Never restart the
+	# previous district's track there on the next _sync_detail_bed.
+	_detail_player.stop()
+	_detail_player.stream = null
 	var beds: Dictionary = DETAIL_BEDS.get(id, {})
 	if beds.is_empty():
-		_detail_player.stop()
 		return
 	var files: Array = beds.keys()
 	var file: String = files[randi() % files.size()]
 	var path: String = "res://assets/audio/ambience/district_details/%s.ogg" % file
 	if not ResourceLoader.exists(path):
-		_detail_player.stop()
 		return
 	var stream := load(path) as AudioStream
 	if stream == null:
-		_detail_player.stop()
 		return
 	if stream is AudioStreamOggVorbis:
 		(stream as AudioStreamOggVorbis).loop = true
 	_detail_player.stream = stream
 	_detail_player.volume_db = DETAIL_BASE_DB + float(beds[file])
-	_detail_player.play()
-	_detail_player.stream_paused = not GameManager.is_playing() or get_tree().paused
+	_sync_detail_bed()
+
+func _sync_detail_bed() -> void:
+	# Loading a checkpoint can emit district_entered from the menu, before
+	# the first input. Do not create a paused mixer voice with no owner.
+	if _detail_player.stream == null or not MusicManager._audio_unlocked:
+		return
+	var active := GameManager.is_playing() and not get_tree().paused
+	if active and not _detail_player.playing:
+		_detail_player.play()
+	if _detail_player.stream_paused == active:
+		_detail_player.stream_paused = not active
+
+func _on_state_changed(state: int) -> void:
+	if not GameManager.is_playing():
+		_front.settle()
+	if state == GameManager.GameState.MENU:
+		_detail_player.stop()
+		_detail_player.stream = null
+		_detail_district = &""
+		if is_instance_valid(_wet_night):
+			_wet_night.stop()
 
 func _exit_tree() -> void:
+	_front.clear()
+	if EventBus.settings_changed.is_connected(_on_setting):
+		EventBus.settings_changed.disconnect(_on_setting)
+	if EventBus.district_stage_changed.is_connected(_on_power):
+		EventBus.district_stage_changed.disconnect(_on_power)
 	if EventBus.weather_changed.is_connected(_on_weather):
 		EventBus.weather_changed.disconnect(_on_weather)
 	if EventBus.district_entered.is_connected(_on_district):
 		EventBus.district_entered.disconnect(_on_district)
+	if EventBus.game_state_changed.is_connected(_on_state_changed):
+		EventBus.game_state_changed.disconnect(_on_state_changed)
 	_env = null
 	for player: AudioStreamPlayer in [_wet_night, _detail_player]:
 		if is_instance_valid(player):
@@ -128,13 +168,36 @@ func _exit_tree() -> void:
 			player.stream = null
 
 func _on_weather(_id: int, _name: String, _fog: float, rain: float) -> void:
-	_target_fog = Color(0.025, 0.040, 0.052).lerp(Color(0.032, 0.045, 0.055), clampf(rain, 0.0, 1.0))
+	if WeatherSystem.current != WeatherSystem.Weather.STORM:
+		_front.settle()
+	_front.configure()
+	_target_air(PowerGrid.get_stage(_district_id), rain)
+	if is_instance_valid(_wet_night):
+		_wet_night.volume_db = WET_NIGHT_DB + (rain - 0.7) * 8.0
 	_sync_wet_night()
+
+
+func _on_setting(key: String, _value: Variant) -> void:
+	if key in ["reduce_flash", "reduce_ui_motion", "graphics_tier"]:
+		_front.configure()
+
+
+func _on_power(id: StringName, stage: int) -> void:
+	if id == _district_id:
+		_target_air(stage, WeatherSystem.rain_strength())
+
+
+func _target_air(stage: int, rain: float) -> void:
+	var local := _GRADE.scattered_light(_district_id, stage)
+	_target_fog = local.lerp(_RAIN_SCATTER, 0.13 * clampf(rain, 0.0, 1.0))
+	if stage == DistrictData.Stage.DARK:
+		_current_fog = _target_fog
+
 
 func _sync_wet_night() -> void:
 	if not is_instance_valid(_wet_night):
 		return
-	if WeatherSystem.rain_strength() == 0.0:
+	if not MusicManager._audio_unlocked or WeatherSystem.rain_strength() == 0.0:
 		_wet_night.stop()
 		return
 	var active := GameManager.is_playing() and not get_tree().paused
@@ -142,15 +205,25 @@ func _sync_wet_night() -> void:
 	if active and not _wet_night.playing:
 		_wet_night.play()
 
+## Keep the district hue, not its daytime brightness. The lower stage
+## energies must darken the air too, not be compensated by auto-exposure.
+func _apply_airlight(k: float) -> void:
+	if _env == null:
+		return
+	_current_fog = _current_fog.lerp(_target_fog, k)
+	var lit := smoothstep(0.008, 0.30, _env.fog_light_energy)
+	var scale := lerpf(0.10, 0.43, lit)
+	var fog := Color(_current_fog.r * scale, _current_fog.g * scale, _current_fog.b * scale)
+	if not _env.fog_light_color.is_equal_approx(fog):
+		_env.fog_light_color = fog
+
 func _process(delta: float) -> void:
 	_bind_environment()
 	_sync_wet_night()
 	var active := GameManager.is_playing() and not get_tree().paused
-	_detail_player.stream_paused = not active
+	_sync_detail_bed()
 	if _env == null or not active:
 		return
-	var k: float = 1.0 - exp(-maxf(delta, 0.0) * _lerp_speed)
-	_current_fog = _current_fog.lerp(_target_fog, k)
-	_env.fog_light_color = _current_fog
-	_env.background_color = _env.background_color.lerp(_target_sky, k)
-	_env.ambient_light_color = _env.ambient_light_color.lerp(_target_ambient, k)
+	_front.advance(delta)
+	var k: float = 1.0 - exp(-maxf(delta, 0.0) * _FOG_RESPONSE)
+	_apply_airlight(k)

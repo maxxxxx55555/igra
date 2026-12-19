@@ -15,6 +15,11 @@ static func apply(env: Environment) -> int:
 	var preset := load("res://assets/env/night_environment_%s.tres" % profile()) as Environment
 	if preset == null:
 		return 0
+	# Clear inherited effects without copying unsupported preset properties.
+	env.ssao_enabled = false
+	env.ssil_enabled = false
+	env.ssr_enabled = false
+	env.volumetric_fog_enabled = false
 	var copied: int = 0
 	for prop: Dictionary in preset.get_property_list():
 		var key: String = prop["name"]

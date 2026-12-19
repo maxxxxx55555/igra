@@ -1,25 +1,29 @@
 extends RefCounted
-## What the guards saw (docs/SECURITY_HARDENING.md): a kind and a detail per violation, in an encrypted file for later analysis. Godot's encrypted FileAccess
-## (AES-256) holds the last MAX_ENTRIES. The key ships in the game, so this keeps the log from a casual reader; it is not secrecy against the owner of the device.
+## Local diagnostic history. The installation key and path-specific authentication
+## isolate this log from the profile. No shared log password or store identifiers.
 
 const PATH := "user://security.log"
-const KEY := "TLS-seclog-v1-7c3e91b04d5a28f6"
 const MAX_ENTRIES: int = 50
+const MAX_BYTES := 32768
 
 static func record(kind: String, detail: String, path: String = PATH) -> void:
 	var entries: Array = read(path)
-	entries.append({"t": Time.get_unix_time_from_system(), "kind": kind, "detail": detail})
+	entries.append({"t": Time.get_unix_time_from_system(), "kind": kind.left(64), "detail": detail.left(256)})
 	if entries.size() > MAX_ENTRIES:
 		entries = entries.slice(entries.size() - MAX_ENTRIES)
-	var file := FileAccess.open_encrypted_with_pass(path, FileAccess.WRITE, KEY)
-	if file != null:
-		file.store_string(JSON.stringify(entries))
+	var bytes := JSON.stringify(entries).to_utf8_buffer()
+	while bytes.size() > MAX_BYTES and entries.size() > 1:
+		entries.pop_front()
+		bytes = JSON.stringify(entries).to_utf8_buffer()
+	if bytes.size() <= MAX_BYTES:
+		SecurityVault.write_checkpoint(path, bytes)
+
 
 static func read(path: String = PATH) -> Array:
-	if not FileAccess.file_exists(path):
+	if not SecurityVault.has_checkpoint(path):
 		return []
-	var file := FileAccess.open_encrypted_with_pass(path, FileAccess.READ, KEY)
-	if file == null:
+	var raw := SecurityVault._checkpoint_bytes(path, 0)
+	if raw.is_empty() or raw.size() > MAX_BYTES:
 		return []
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	return parsed as Array if parsed is Array else []
+	var parsed: Variant = JSON.parse_string(raw.get_string_from_utf8())
+	return parsed as Array if parsed is Array and parsed.size() <= MAX_ENTRIES else []

@@ -5,13 +5,15 @@ const _Parts := preload("res://scripts/art/part_mesh.gd")
 const _PBR := preload("res://scripts/world/pbr_sets.gd")
 
 const LOOK: Dictionary = {
-	"secret": [Vector3(0.2, 0.15, 0.2), Color(0.20, 0.22, 0.23), Color(0.541, 0.62, 0.639), 0.45],
+	"secret": [Vector3(0.2, 0.15, 0.2), Color(0.20, 0.22, 0.23), Color(0.44, 0.48, 0.50), -1.0],
 	"workbench": [Vector3(1.4, 1.0, 0.8), Color(0.24, 0.19, 0.14), Color(0.34, 0.35, 0.36), -1.0],
 	"bed": [Vector3(2.0, 0.5, 1.0), Color(0.20, 0.16, 0.14), Color(0.34, 0.32, 0.28), -1.0],
-	"switch": [Vector3(0.8, 1.6, 0.2), Color(0.14, 0.15, 0.16), Color(0.831, 0.643, 0.265), 0.35],
-	"cable_box": [Vector3(0.6, 1.0, 0.4), Color(0.14, 0.15, 0.16), Color(0.788, 0.635, 0.29), 0.40],
-	"generator": [Vector3(1.0, 1.2, 0.8), Color(0.16, 0.15, 0.14), Color(0.706, 0.271, 0.184), 0.0],
+	"switch": [Vector3(0.8, 1.6, 0.2), Color(0.14, 0.15, 0.16), Color(0.62, 0.46, 0.22), 0.0],
+	"cable_box": [Vector3(0.6, 1.0, 0.4), Color(0.14, 0.15, 0.16), Color(0.56, 0.42, 0.23), -1.0],
+	"generator": [Vector3(1.0, 1.2, 0.8), Color(0.16, 0.15, 0.14), Color(0.54, 0.26, 0.16), 0.0],
 }
+
+const SHARED_SURFACE_KINDS := ["workbench", "bed", "secret", "cable_box"]
 
 static var _meshes: Dictionary = {}
 
@@ -29,25 +31,77 @@ static func mesh_for(kind: String) -> ArrayMesh:
 static func dress(piece: MeshInstance3D, kind: String) -> StandardMaterial3D:
 	var look: Array = LOOK[kind]
 	var mesh := mesh_for(kind)
-	piece.mesh = mesh
+	var shared := kind in SHARED_SURFACE_KINDS
 	var accent: StandardMaterial3D = null
-	var pbr_set: String = "plywood" if kind in ["workbench", "bed"] else "rusted_metal"
-	for s in mesh.get_surface_count():
-		var mat := StandardMaterial3D.new()
-		if s == 0:
-			mat = _PBR.apply(mat, pbr_set)
-			mat.albedo_color = (look[1] as Color) * 2.2 if mat.albedo_texture != null else (look[1] as Color)
-			mat.metallic = 0.35 if pbr_set == "rusted_metal" else 0.04
-		else:
-			mat.albedo_color = look[2]
-		mat.roughness = 0.82
-		if s == 1:
-			mat.emission_enabled = float(look[3]) >= 0.0
-			mat.emission = look[2]
-			mat.emission_energy_multiplier = maxf(float(look[3]), 0.0)
-			accent = mat
-		piece.set_surface_override_material(s, mat)
+	# Static props own their materials on the cached mesh. This keeps the
+	# material RIDs alive if a district disappears before the render update.
+	if shared:
+		var pbr_set := "plywood" if kind in ["workbench", "bed"] else "rusted_metal"
+		for surface in mesh.get_surface_count():
+			if mesh.surface_get_material(surface) == null:
+				mesh.surface_set_material(surface, _surface_material(look, surface, pbr_set, kind != "bed"))
+		piece.mesh = mesh
+		if mesh.get_surface_count() > 1:
+			accent = mesh.surface_get_material(1) as StandardMaterial3D
+	else:
+		piece.mesh = mesh
+		for surface in mesh.get_surface_count():
+			var mat := _surface_material(look, surface, "rusted_metal")
+			piece.set_surface_override_material(surface, mat)
+			if surface == 1:
+				accent = mat
+		# Controllers set energy only. The switch even keeps a 0.2 floor at stage zero.
+		piece.tree_entered.connect(_bind_power.bind(piece, accent, kind), CONNECT_ONE_SHOT if kind == "generator" else 0)
+	if kind == "secret":
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piece.visibility_range_end = 34.0
+	elif kind in ["workbench", "bed"]:
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piece.visibility_range_end = 22.0
+	elif kind == "cable_box":
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piece.visibility_range_end = 48.0
 	return accent
+
+
+static func _bind_power(piece: MeshInstance3D, accent: StandardMaterial3D, kind: String) -> void:
+	var controller := piece.get_parent()
+	if kind == "generator" and controller.has_signal(&"generator_activated"):
+		accent.emission_enabled = bool(controller.get("is_active"))
+		controller.connect(&"generator_activated", accent.set.bind(&"emission_enabled", true))
+		controller.connect(&"generator_deactivated", accent.set.bind(&"emission_enabled", false))
+	elif kind == "switch" and "district_id" in controller:
+		var district: StringName = controller.get("district_id")
+		accent.emission_enabled = PowerGrid.get_stage(district) >= 1
+		var refresh := func(id: StringName, stage: int) -> void:
+			if id == district:
+				accent.emission_enabled = stage >= 1
+		EventBus.district_stage_changed.connect(refresh)
+		piece.tree_exiting.connect(EventBus.district_stage_changed.disconnect.bind(refresh), CONNECT_ONE_SHOT)
+
+
+static func _surface_material(look: Array, surface: int, pbr_set: String, metal_trim: bool = true) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	if surface == 0:
+		mat = _PBR.apply(mat, pbr_set)
+		var pigment: Color = look[1]
+		var gain := 1.92 if mat.albedo_texture != null else 1.0
+		mat.albedo_color = Color(pigment.r * gain, pigment.g * gain, pigment.b * gain)
+		mat.metallic = 0.21 if pbr_set == "rusted_metal" else 0.0
+	else:
+		mat.albedo_color = look[2]
+	mat.roughness = 1.0 if mat.roughness_texture != null else 0.82
+	if surface == 1:
+		if metal_trim:
+			mat.metallic = 0.72
+			mat.roughness = 0.24
+			mat.metallic_specular = 0.85
+		else:
+			mat.metallic_specular = 0.14
+		mat.emission_enabled = float(look[3]) > 0.0
+		mat.emission = look[2]
+		mat.emission_energy_multiplier = maxf(float(look[3]), 0.0)
+	return mat
 
 
 static func _parts(kind: String) -> Array:
@@ -89,3 +143,76 @@ static func _parts(kind: String) -> Array:
 			for i in 5:
 				out.append(_p(&"box", Vector3(0.03, 0.4, 0.62), Vector3(-0.4 + 0.1 * i, 0.4, 0)))
 	return out
+
+
+## Stable cache key for textures (distinguishes procedural RID-only textures from null).
+static func tex_key(tex: Texture2D) -> String:
+	if tex == null:
+		return ""
+	return tex.resource_path if not tex.resource_path.is_empty() else ("RID:%d" % tex.get_rid().get_id())
+
+
+## Build a material grouping signature; set `include_albedo` false when caller bakes vertex tint.
+static func std_material_signature(mat: Material, cast_shadow: int, layers: int, include_albedo: bool) -> Dictionary:
+	if mat is StandardMaterial3D:
+		var sm := mat as StandardMaterial3D
+		if not sm.emission_enabled and sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not sm.uv1_world_triplanar:
+			var m_q: float = sm.metallic if include_albedo else (roundf(sm.metallic * 2.0) * 0.5)
+			var r_q: float = sm.roughness if include_albedo else (roundf(sm.roughness * 4.0) * 0.25)
+			var u_q: float = sm.uv1_scale.x if include_albedo else roundf(sm.uv1_scale.x)
+			var sig: String = "STD|%s|%s|%s|%.2f|%.2f|%s|%d|%d|%.2f|%d|%d" % [
+				tex_key(sm.albedo_texture), tex_key(sm.normal_texture), tex_key(sm.roughness_texture),
+				m_q, r_q, str(sm.uv1_triplanar), sm.cull_mode, sm.shading_mode,
+				u_q, cast_shadow, layers
+			]
+			if include_albedo:
+				sig += "|%.2f|%.2f|%.2f" % [sm.albedo_color.r, sm.albedo_color.g, sm.albedo_color.b]
+			return {"key": sig, "bake_vcol": not include_albedo}
+	var mat_id: String = str(mat.get_rid().get_id()) if mat != null else "null"
+	return {"key": "%s|%d|%d" % [mat_id, cast_shadow, layers], "bake_vcol": false}
+
+
+## Append one triangle surface from `mesh` into `st` with `xform` and optional vertex tint baked cleanly.
+static func append_surface_to_tool(st: SurfaceTool, mesh: Mesh, surface_idx: int, xform: Transform3D, tint: Color, force_color: bool) -> void:
+	if absf(xform.basis.determinant()) < 1e-6:
+		return
+	var arrays: Array = mesh.surface_get_arrays(surface_idx)
+	if arrays.is_empty():
+		return
+	var v_raw: Variant = arrays[Mesh.ARRAY_VERTEX]
+	if v_raw == null:
+		return
+	var verts: PackedVector3Array = v_raw
+	if verts.is_empty():
+		return
+	var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+	var cols: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	var tans: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT] if arrays[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	var has_norm: bool = norms.size() == verts.size()
+	var has_uv: bool = uvs.size() == verts.size()
+	var has_col: bool = cols.size() == verts.size()
+	var has_tan: bool = tans.size() == verts.size() * 4
+	var norm_basis := xform.basis.inverse().transposed()
+	var flip_winding: bool = xform.basis.determinant() < 0.0
+	var o1: int = 2 if flip_winding else 1
+	var o2: int = 1 if flip_winding else 2
+	var count: int = indices.size() if not indices.is_empty() else verts.size()
+	var tri_count: int = count / 3
+	for t in tri_count:
+		for pass_i in 3:
+			var o: int = 0 if pass_i == 0 else (o1 if pass_i == 1 else o2)
+			var k: int = t * 3 + o
+			var vi: int = indices[k] if not indices.is_empty() else k
+			if has_norm:
+				st.set_normal((norm_basis * norms[vi]).normalized())
+			if has_tan:
+				var tbase: int = vi * 4
+				var tv := (xform.basis * Vector3(tans[tbase], tans[tbase + 1], tans[tbase + 2])).normalized()
+				st.set_tangent(Plane(tv.x, tv.y, tv.z, tans[tbase + 3]))
+			if has_uv:
+				st.set_uv(uvs[vi])
+			if has_col or force_color:
+				st.set_color((cols[vi] if has_col else Color.WHITE) * tint)
+			st.add_vertex(xform * verts[vi])

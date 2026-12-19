@@ -59,7 +59,7 @@ func _run() -> void:
 		Routes.goto(Routes.MENU)
 	var menu_ok := await _wait_until(func() -> bool: return _menu_reachable(), 12.0)
 	if not menu_ok:
-		_fail("меню не появилось за 12с естественной загрузки (current_scene=%s)" % [get_tree().current_scene.name if get_tree().current_scene else "<null>"])
+		_fail("меню не появилось за 12с естественной загрузки (current_scene=%s)" % [String(get_tree().current_scene.name) if get_tree().current_scene else "<null>"])
 		_finish()
 		return
 	_log("phase1 menu reachable")

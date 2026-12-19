@@ -4,13 +4,13 @@ extends Control
 ## arrows, and dark recessed thumb knob with warm sodium ring on deflection.
 ## Preserves radial deadzone, exponential curve, double-tap dodge, and 100ms press-scale feel.
 
-const BASE_COLOR := Color("#0f1314")
-const BASE_INNER := Color("#161e22")
-const BASE_RIM := Color("#c9a24a")
-const KNOB_COLOR := Color("#1c1e1d")
-const KNOB_RIM := Color("#c9a24a")
-const SODIUM_RING := Color("#d4a94e")
-const ARROW_MUTED := Color("#e6dfd1")
+const BASE_COLOR := Color("#10151c")
+const BASE_INNER := Color("#18202a")
+const BASE_RIM := Color("#d99b38")
+const KNOB_COLOR := Color("#18202a")
+const KNOB_RIM := Color("#f2c977")
+const SODIUM_RING := Color("#d99b38")
+const ARROW_MUTED := Color("#e8ecef")
 const KNOB_RADIUS: float = 25.0
 const PRESS_SCALE: float = 1.15
 const REST_ALPHA: float = 0.65
@@ -24,6 +24,10 @@ var _press_anim: float = 0.0
 var _last_tap_time: float = -1.0
 
 
+func _enter_tree() -> void:
+	InputService.touch_released.connect(_release_touch)
+
+
 func _ready() -> void:
 	var pad_material := ShaderMaterial.new()
 	pad_material.shader = preload("res://assets/shaders/ui_joystick.gdshader")
@@ -34,10 +38,10 @@ func _ready() -> void:
 	material = pad_material
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_process(true)
-	InputService.set_joy_active(false)
-	InputService.set_joy_move_dir(Vector2.ZERO)
 
 func _exit_tree() -> void:
+	if is_instance_valid(InputService) and InputService.touch_released.is_connected(_release_touch):
+		InputService.touch_released.disconnect(_release_touch)
 	_release_touch()
 
 func _notification(what: int) -> void:
@@ -51,13 +55,16 @@ func _notification(what: int) -> void:
 
 func _release_touch() -> void:
 	_last_tap_time = -1.0
+	_lift()
+
+
+func _lift() -> void:
 	if _touch_index == -1:
 		return
 	_touch_index = -1
 	_knob_offset = Vector2.ZERO
 	if is_instance_valid(InputService):
 		InputService.set_joy_active(false)
-		InputService.set_joy_move_dir(Vector2.ZERO)
 	queue_redraw()
 
 
@@ -71,23 +78,39 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
+# A drag can finish outside the pad or over a control that consumes the release.
+func _input(event: InputEvent) -> void:
+	if _touch_index >= 0 and event is InputEventScreenTouch:
+		_finish_touch(event)
+
+
+func _finish_touch(event: InputEventScreenTouch) -> void:
+	if event.index != _touch_index:
+		return
+	if event.canceled:
+		_release_touch()
+	elif not event.pressed:
+		_lift()
+
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if event.canceled:
-			if event.index == _touch_index:
-				_release_touch()
+		if event.canceled or not event.pressed:
+			_finish_touch(event)
 			return
-		if event.pressed and _touch_index == -1:
-			_touch_index = event.index
+		if _touch_index >= 0 or event.index < 0 or not event.position.is_finite():
+			return
+		if not is_visible_in_tree() or not InputService.can_accept_touch():
+			return
+		_touch_index = event.index
+		_update_knob(event.position)
+		if _touch_index == event.index:
 			_check_double_tap()
-			_update_knob(event.position)
 			_haptic(15)
-		elif not event.pressed and event.index == _touch_index:
-			_touch_index = -1
-			_knob_offset = Vector2.ZERO
-			_emit_dir()
-			queue_redraw()
-	elif event is InputEventScreenDrag and event.index == _touch_index:
+	elif event is InputEventScreenDrag and _touch_index >= 0 and event.index == _touch_index:
+		if not event.position.is_finite() or not InputService.can_accept_touch():
+			_release_touch()
+			return
 		_update_knob(event.position)
 
 

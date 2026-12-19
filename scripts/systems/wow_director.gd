@@ -27,27 +27,112 @@ const _PRESETS: Dictionary = {
 	"explosion":   {"trauma": 0.35, "flash": Color(1.00, 0.82, 0.45), "flash_a": 0.0, "flash_t": 0.1, "slowmo": 1.0, "fov": 0.0},
 }
 
+# Ordered by salience; a spread shot can claim only its strongest contact.
+enum Impact { NONE, STAGGER, HEAD, KILL }
+const IMPACT_MS := [0.0, 26.0, 40.0, 56.0]
+const IMPACT_WEIGHT := [0.0, 0.19, 0.26, 0.34]
+var _next_impact_ms := 0
 var _first_light_done: bool = false
 var _flash_layer: CanvasLayer = null
 var _flash: ColorRect = null
-var _hitstop_active: bool = false
+var _hitstop_active := false
+var _time_tween: Tween
+var _time_scale_before := 1.0
+var _time_scale_owned := 1.0
+var _camera: Camera3D
+var _base_fov: float
+var _fov_tween: Tween
+var _flash_tween: Tween
+var _scene: Node
+var _subscriptions: Dictionary[Signal, Callable] = {}
 var _bursts: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	EventBus.streetlight_activated.connect(_on_streetlight)
-	EventBus.district_restored.connect(_on_district_restored)
-	EventBus.game_won.connect(func() -> void: wow("ending"))
-	EventBus.game_started.connect(func() -> void: _first_light_done = false)
-	EventBus.secret_found.connect(func(_id: String) -> void: burst(SPARKLE))
-	EventBus.quest_completed.connect(func(_id: String) -> void: burst(CONFETTI))
-	call_deferred("_wire_late")
+	set_process(false)
+	_listen(EventBus.streetlight_activated, _on_streetlight)
+	_listen(EventBus.district_restored, _on_district_restored)
+	_listen(EventBus.game_won, wow.bind("ending"))
+	_listen(EventBus.game_started, _start_run)
+	_listen(EventBus.secret_found, burst.bind(SPARKLE).unbind(1))
+	_listen(EventBus.quest_completed, burst.bind(CONFETTI).unbind(1))
+	_listen(EventBus.player_died, _cancel_effects)
+	_listen(EventBus.game_over, _cancel_effects)
+	_listen(EventBus.game_state_changed, _cancel_effects.unbind(1))
+	_listen(EventBus.settings_changed, _on_setting)
+	_wire_late.call_deferred()
 
-## The daily challenge is a later autoload than this one.
+func _listen(source: Signal, callback: Callable) -> void:
+	source.connect(callback)
+	_subscriptions[source] = callback
+
+func _start_run() -> void:
+	_cancel_effects()
+	_first_light_done = false
+
 func _wire_late() -> void:
+	if not is_inside_tree():
+		return
 	var daily := get_node_or_null("/root/DailyChallengeManager")
 	if daily != null:
-		daily.completed.connect(func(_reward: int) -> void: burst(CONFETTI))
+		_listen(daily.completed, burst.bind(CONFETTI).unbind(1))
+
+func _on_setting(key: String, value: Variant) -> void:
+	if key == "trailer_mode" and not value:
+		_cancel_effects()
+	elif key == "reduce_time_fx" and value:
+		_restore_time_effect(true)
+	elif key == "reduce_camera_motion" and value:
+		_reset_camera()
+	elif key == "reduce_flash" and value:
+		_clear_flash()
+
+func _watch_scene() -> void:
+	var current := get_tree().current_scene
+	if current != _scene and is_instance_valid(_scene) and _scene.tree_exiting.is_connected(_cancel_effects):
+		_scene.tree_exiting.disconnect(_cancel_effects)
+		_scene = null
+	if current != null and current != _scene:
+		_scene = current
+		_scene.tree_exiting.connect(_cancel_effects, CONNECT_ONE_SHOT)
+	set_process(true)
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_PAUSED, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		_cancel_effects()
+
+func _process(_delta: float) -> void:
+	if not _can_dip() or get_tree().current_scene != _scene:
+		_cancel_effects()
+	elif _time_tween != null and _setting("reduce_time_fx", false):
+		_restore_time_effect(true)
+	elif _time_tween == null and _fov_tween == null and _flash_tween == null:
+		set_process(false)
+
+func _cancel_effects() -> void:
+	_next_impact_ms = 0
+	_restore_time_effect(true)
+	_reset_camera()
+	_clear_flash()
+	set_process(false)
+	if is_instance_valid(_scene) and _scene.tree_exiting.is_connected(_cancel_effects):
+		_scene.tree_exiting.disconnect(_cancel_effects)
+	_scene = null
+
+func _reset_camera() -> void:
+	if _fov_tween != null:
+		_fov_tween.kill()
+		_fov_tween = null
+	if is_instance_valid(_camera):
+		_camera.fov = _base_fov
+	_camera = null
+
+func _clear_flash() -> void:
+	if _flash_tween != null:
+		_flash_tween.kill()
+		_flash_tween = null
+	if is_instance_valid(_flash):
+		_flash.hide()
 
 ## Plays `scene` in front of the player: the first time it is made, after that it is played again.
 func burst(scene: PackedScene) -> void:
@@ -85,7 +170,7 @@ func wow(kind: String) -> void:
 	if p.is_empty():
 		return
 	var ss := _screen_shake()
-	if ss != null and ss.has_method("add_trauma"):
+	if ss != null and ss.has_method("add_trauma") and not _setting("reduce_camera_motion", false):
 		ss.add_trauma(float(p["trauma"]))
 	if float(p["flash_a"]) > 0.0 and not _setting("reduce_flash", false):
 		_flash_screen(p["flash"], float(p["flash_a"]), float(p["flash_t"]))
@@ -99,40 +184,92 @@ func _trailer_on() -> bool:
 func _setting(key: String, default: bool) -> bool:
 	return bool(SettingsManager.get_setting(key, default))
 
+## Physical direction and time are independent accessibility channels.
+## Only confirmed, visible contacts reach here; no tells for blind fire.
+func combat_impact(kind: Impact, point: Vector3) -> void:
+	if kind <= Impact.NONE or kind > Impact.KILL or not point.is_finite() or not _can_dip() or not GameManager.is_playing():
+		return
+	var now := Time.get_ticks_msec()
+	if now < _next_impact_ms:
+		return
+	_next_impact_ms = now + 170
+	if not _setting("reduce_time_fx", false):
+		hit_stop(IMPACT_MS[kind], 0.32)
+	if not _setting("reduce_camera_motion", false) and not _setting("reduce_ui_motion", false):
+		var shake := _screen_shake()
+		if shake != null and shake.has_method("impact_from"):
+			shake.impact_from(point, IMPACT_WEIGHT[kind])
+
+
 ## docs/GAMEFEEL_SPEC.md hit-stop: brief real-time Engine.time_scale dip,
-## capped at 80ms wall-clock (checked each frame against Time.get_ticks_msec:
-## a timer that ignores the time scale ran short, CORRECTION_LOG 218) so it can't be
-## stretched by its own dip. Guarded against re-entry — two boss hits in
+## capped at 80ms on an unscaled tween. Guarded against re-entry — two boss hits in
 ## the same beat must not stack multiplicatively (GAMEFEEL_SPEC's own rule).
 ## It gives back the scale it found only if the scale is still its own dip: the end of a cinematic's slow-motion writes 1.0 meanwhile, and the old
 ## scale put back over it left the game at half speed (CORRECTION_LOG 246).
 func hit_stop(ms: float = 80.0, scale: float = 0.25) -> void:
-	if _hitstop_active or _setting("reduce_time_fx", false):
+	if not _can_dip() or _time_tween != null or _setting("reduce_time_fx", false):
 		return
+	if not is_finite(ms) or not is_finite(scale) or ms <= 0.0 or scale <= 0.0 or scale >= 1.0:
+		return
+	_set_time_effect(Engine.time_scale * scale, minf(ms, 80.0) / 1000.0)
 	_hitstop_active = true
-	var before: float = Engine.time_scale
-	var dip: float = before * scale
-	Engine.time_scale = dip
-	var until: int = Time.get_ticks_msec() + int(minf(ms, 80.0))
-	while Time.get_ticks_msec() < until:
-		await get_tree().process_frame
-	if is_equal_approx(Engine.time_scale, dip):
-		Engine.time_scale = before
+
+
+func _can_dip() -> bool:
+	return is_inside_tree() and not get_tree().paused and not GameManager.is_dead() and not GameManager.is_paused()
+
+func _set_time_effect(scale: float, seconds: float) -> void:
+	if not _can_dip():
+		return
+	_restore_time_effect()
+	_watch_scene()
+	_time_scale_before = Engine.time_scale
+	_time_scale_owned = scale
+	Engine.time_scale = scale
+	_time_tween = create_tween().set_ignore_time_scale(true)
+	_time_tween.tween_interval(seconds)
+	_time_tween.tween_callback(_restore_time_effect)
+
+
+func _restore_time_effect(interrupted: bool = false) -> void:
 	_hitstop_active = false
+	if _time_tween == null:
+		return
+	_time_tween.kill()
+	_time_tween = null
+	# An interrupted run must never inherit a cinematic or impact scale.
+	# On natural expiry, still respect a newer time owner.
+	if interrupted or is_equal_approx(Engine.time_scale, _time_scale_owned):
+		Engine.time_scale = 1.0 if interrupted else _time_scale_before
+
+
+func _exit_tree() -> void:
+	_cancel_effects()
+	for source: Signal in _subscriptions:
+		if is_instance_valid(source.get_object()) and source.is_connected(_subscriptions[source]):
+			source.disconnect(_subscriptions[source])
+	_subscriptions.clear()
+	for fx in _bursts.values():
+		if is_instance_valid(fx):
+			fx.queue_free()
+	_bursts.clear()
+
 
 func _cinematic(p: Dictionary) -> void:
 	var slow: float = float(p.get("slowmo", 1.0))
 	var cam := get_viewport().get_camera_3d()
 	var fov_add: float = float(p.get("fov", 0.0))
 	if cam != null and fov_add > 0.0 and not _setting("reduce_camera_motion", false):
-		var base: float = cam.fov
-		var tw := create_tween()
-		tw.tween_property(cam, "fov", base - fov_add, 0.25)
-		tw.tween_property(cam, "fov", base, 0.9)
+		_reset_camera()
+		_watch_scene()
+		_camera = cam
+		_base_fov = cam.fov
+		_fov_tween = cam.create_tween().set_ignore_time_scale(true)
+		_fov_tween.tween_property(cam, "fov", _base_fov - fov_add, 0.25)
+		_fov_tween.tween_property(cam, "fov", _base_fov, 0.9)
+		_fov_tween.tween_callback(_reset_camera)
 	if slow < 1.0 and not _setting("reduce_time_fx", false):
-		Engine.time_scale = slow
-		await get_tree().create_timer(0.9 * slow).timeout
-		Engine.time_scale = 1.0
+		_set_time_effect(slow, 0.9)
 
 func _flash_screen(col: Color, alpha: float, dur: float) -> void:
 	if not is_instance_valid(_flash):
@@ -144,14 +281,14 @@ func _flash_screen(col: Color, alpha: float, dur: float) -> void:
 		_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 		_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_flash_layer.add_child(_flash)
-	_flash.color = Color(col.r, col.g, col.b, 0.0)
+	_clear_flash()
+	_watch_scene()
+	_flash.color = Color(col, 0.0)
 	_flash.visible = true
-	var tw := create_tween()
-	tw.tween_property(_flash, "color:a", alpha, dur * 0.25)
-	tw.tween_property(_flash, "color:a", 0.0, dur * 0.75)
-	tw.tween_callback(func() -> void:
-		if is_instance_valid(_flash):
-			_flash.visible = false)
+	_flash_tween = create_tween().set_ignore_time_scale(true)
+	_flash_tween.tween_property(_flash, "color:a", alpha, dur * 0.25)
+	_flash_tween.tween_property(_flash, "color:a", 0.0, dur * 0.75)
+	_flash_tween.tween_callback(_clear_flash)
 
 func _screen_shake() -> Node:
 	var cs := get_tree().current_scene

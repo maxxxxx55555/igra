@@ -31,7 +31,7 @@ func _load_puzzle_data() -> void:
 	}
 
 func start_puzzle(id: String) -> bool:
-	if _solved.get(id, false):
+	if not _puzzle_data.has(id) or _solved.get(id, false):
 		return false
 	_active_puzzle = id
 	EventBus.puzzle_started.emit(StringName(id))
@@ -50,6 +50,8 @@ func get_active_puzzle() -> String:
 	return _active_puzzle
 
 func mark_solved(id: String) -> void:
+	if not _puzzle_data.has(id) or is_solved(id):
+		return
 	_solved[id] = true
 	_active_puzzle = ""
 	EventBus.puzzle_solved.emit(StringName(id), _district_of(id))
@@ -107,9 +109,12 @@ func to_dict() -> Dictionary:
 	return {"solved": _solved.keys().map(func(k): return String(k))}
 
 func from_dict(d: Dictionary) -> void:
-	_solved.clear()
-	for id in d.get("solved", []):
-		if _puzzle_data.has(String(id)):
+	reset()
+	var solved: Variant = d.get("solved", [])
+	if not solved is Array:
+		return
+	for id: Variant in solved:
+		if (id is String or id is StringName) and _puzzle_data.has(String(id)):
 			_solved[String(id)] = true
 
 func reset() -> void:

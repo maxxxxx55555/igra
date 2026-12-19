@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "products": [
+    {
+      "sku": "tls_supporter_lantern",
+      "type": "inapp_non_consumable",
+      "fallback_price": "$2.99",
+      "en_title": "Patron of the Grid",
+      "ru_title": "Хранитель Фонаря",
+      "description": "Supports solo development. Patron brass seal, no optional ad prompts, 500 reserve coins.",
+      "entitlements": ["patron_badge", "remove_ad_prompts"],
+      "grants_coins_once": 500
+    },
+    {
+      "sku": "tls_remove_ad_prompts",
+      "type": "inapp_non_consumable",
+      "fallback_price": "$1.99",
+      "en_title": "Quiet City Pass",
+      "ru_title": "Тихий город (Без рекламы)",
+      "description": "Removes optional rewarded-ad prompts. The game stays fully playable without it.",
+      "entitlements": ["remove_ad_prompts"],
+      "grants_coins_once": 0
+    },
+    {
+      "sku": "tls_supply_drop_small",
+      "type": "inapp_consumable",
+      "fallback_price": "$0.99",
+      "en_title": "Emergency Cell Cache",
+      "ru_title": "Аварийный запас (+400)",
+      "description": "Optional reserve coins. Not required for any upgrade, district or ending.",
+      "entitlements": [],
+      "grants_coins": 400
+    },
+    {
+      "sku": "tls_supply_drop_large",
+      "type": "inapp_consumable",
+      "fallback_price": "$2.49",
+      "en_title": "Substation Reserve",
+      "ru_title": "Резерв подстанции (+1200)",
+      "description": "Optional reserve coins. Not required for any upgrade, district or ending.",
+      "entitlements": [],
+      "grants_coins": 1200
+    }
+  ]
+}

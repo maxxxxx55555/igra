@@ -7,9 +7,8 @@ extends RefCounted
 ##   * creature     -> MonsterRig "ModeledShell" / "ModeledShellLOD" children
 ##   * hands        -> WeaponManager "FirstPersonHands" / "FirstPersonHandsLOD"
 ##
-## Materials: the facade bays carry the sodium-window facade shader (the lit
-## windows and rain streaks are driven in world space); the creature shell shares
-## rim, emission); the hands are untextured PBR with authored vertex colours.
+## Materials: the facade bays use passive masonry with world-space rain streaks.
+## The creature shell shares the rig material; the hands use vertex colours.
 ## Collision comes from the world's existing GroundBody perimeter walls / the
 ## monster capsule, so no new physics bodies or navigation changes are
 ## introduced. LOD uses GeometryInstance3D visibility ranges with a margin,
@@ -77,8 +76,7 @@ static func add_facade_bays(sky: Node3D, district_id: StringName, fronts: Array,
 	var mat := ShaderMaterial.new()
 	mat.shader = _SODIUM_FACADE
 	mat.set_shader_parameter("wall_tint", Color(0.252, 0.260, 0.272, 1.0))
-	mat.set_shader_parameter("amber_glow", Color("#d99b38"))
-	mat.set_shader_parameter("lit_ratio", 0.25)
+	mat.set_shader_parameter("lit_ratio", 0.0)
 	mat.set_shader_parameter("rain_streaks", 0.55)
 	var directions: Array = near_xf.keys()
 	for i in directions.size():
@@ -114,7 +112,11 @@ static func _multimesh(node_name: String, mesh: Mesh, xf: Array[Transform3D], ma
 const SHELL_IDS: Array[StringName] = [&"rotter", &"hunter", &"brute", &"burner", &"sharpshooter", &"tvar", &"destroyer"]
 
 static func add_creature_shell(torso: Node3D, id: StringName, look: Dictionary, mat: StandardMaterial3D, hip_y: float) -> void:
-	if torso == null or not SHELL_IDS.has(id):
+	if torso == null:
+		return
+	# This hook runs on all twelve rigs, before the optional shell and LOD.
+	MonsterOrganicMaterialPass.finish_rig(torso, id, mat)
+	if not SHELL_IDS.has(id):
 		return
 	var body: Array = look["body"]
 	var head: Array = look["head"]

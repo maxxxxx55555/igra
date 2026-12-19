@@ -24,16 +24,23 @@ func _ready() -> void:
 	_build()
 	visibility_changed.connect(func() -> void:
 		if visible:
-			_refresh())
+			_refresh()
+			if _more_btn.is_inside_tree():
+				_more_btn.grab_focus())
 	# the screen opens on the state change, a moment before the ending is worked out: it showed the one left from before
-	var endings := get_node_or_null("/root/EndingsManager")
-	if endings != null:
-		endings.ending_reached.connect(func(_id: StringName) -> void: _refresh())
+	EndingsManager.ending_reached.connect(_on_ending)
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.connect(_on_language_changed)
 	_refresh()
 
+func _on_ending(id: StringName) -> void:
+	_refresh()
+	if is_visible_in_tree():
+		_LAYOUT.reveal_ending(self, id, _title, _subtitle)
+
 func _exit_tree() -> void:
+	if is_instance_valid(EndingsManager) and EndingsManager.ending_reached.is_connected(_on_ending):
+		EndingsManager.ending_reached.disconnect(_on_ending)
 	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.disconnect(_on_language_changed)
 
@@ -50,27 +57,28 @@ func _build() -> void:
 	_title.add_theme_font_size_override("font_size", 28)
 	_title.add_theme_font_override("font", ThemeProvider.heading_font())
 	_title.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_PARCHMENT)
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	vb.add_child(_title)
 
 	_subtitle = Label.new()
 	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_MUTED)
+	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_subtitle.add_theme_color_override("font_color", UnslopThemeStyler.INK)
 	vb.add_child(_subtitle)
 
 	_stats = Label.new()
-	_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_stats.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_MUTED)
+	_LAYOUT.style_stats(_stats)
+	_stats.add_theme_font_override("font", ThemeProvider.mono_font())
 	vb.add_child(_stats)
+	vb.add_child(_medal)
 
 	# GOLD MASTER v5 hooks pass: "One More Run" — the ending is the exact
 	# moment a player is most likely to want another go. Opens the existing
 	# NG+ confirm screen (multipliers shown there) rather than jumping
 	# straight into a harder run unannounced.
-	CraftThemeBridge.add_rule(vb)
-	var actions := VBoxContainer.new()
+	var actions := BoxContainer.new()
+	actions.name = &"EndingActions"
+	actions.vertical = true
 	actions.add_theme_constant_override("separation", 8)
 	vb.add_child(actions)
 	_more_btn = Button.new()
@@ -87,12 +95,14 @@ func _build() -> void:
 	# Intent.ACTION_SEND (that needs a small plugin — see GAP_TO_IDEAL.md).
 	_share_btn = Button.new()
 	CraftThemeBridge.prepare_action(_share_btn)
+	_share_btn.theme_type_variation = &"EditorialLink"
 	_share_btn.custom_minimum_size = Vector2(0, 48)
 	_share_btn.pressed.connect(_on_share_pressed)
 	actions.add_child(_share_btn)
 
 	_menu_btn = Button.new()
 	CraftThemeBridge.prepare_action(_menu_btn)
+	_menu_btn.theme_type_variation = &"EditorialLink"
 	_menu_btn.custom_minimum_size = Vector2(0, 48)
 	_menu_btn.pressed.connect(func() -> void: GameManager.return_to_menu())
 	actions.add_child(_menu_btn)
@@ -116,8 +126,8 @@ func _refresh() -> void:
 		_LAYOUT.set_ending(self, em.get_ending())
 	_title.text = String(data.get("title", LocalizationManager.t("VICTORY_TITLE")))
 	_subtitle.text = String(data.get("description", ""))
-	if data.has("color"):
-		_title.add_theme_color_override("font_color", data["color"])
+	if em != null and _LAYOUT.MOODS.has(String(em.get_ending())):
+		_title.add_theme_color_override("font_color", _LAYOUT.MOODS[String(em.get_ending())][1])
 
 	var pt := get_node_or_null("/root/ProgressTracker")
 	var pg := get_node_or_null("/root/PowerGrid")
@@ -128,11 +138,20 @@ func _refresh() -> void:
 		for d in pg.all_districts():
 			if d.stage >= DistrictData.Stage.FULL:
 				districts += 1
-	if _medal.get_parent() == null:
-		_stats.get_parent().add_child(_medal)
 	_medal.show_scope("city")
 	_stats.text = LocalizationManager.tf("WIN_SUMMARY",
-		[districts, Endings.TOTAL_DISTRICTS, docs, total_docs])
+		[districts, Endings.TOTAL_DISTRICTS, docs, total_docs]).replace("   ", "\n")
+
+	var goal: String
+	if districts < Endings.TOTAL_DISTRICTS:
+		goal = LocalizationManager.tf("DAILY_RESTORE_DISTRICTS", [Endings.TOTAL_DISTRICTS - districts])
+	elif docs < total_docs:
+		goal = "%s · %s +%d" % [LocalizationManager.t("END_TRUTH_TITLE"), LocalizationManager.t("JOURNAL_TAB_DOCUMENTS"), total_docs - docs]
+	elif NewGamePlus.get_current_ng_plus() < NewGamePlus.MAX_NG_PLUS:
+		goal = LocalizationManager.tf("NGP_ACTIVATE_ACTION", [NewGamePlus.get_current_ng_plus() + 1])
+	else:
+		goal = LocalizationManager.t("NGP_SETUP_ACTION")
+	_stats.text += "\n→ " + goal
 
 ## Split from _on_share_pressed() so a headless probe can assert on the
 ## built text directly — DisplayServer.clipboard_set/get is a real OS

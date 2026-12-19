@@ -27,16 +27,36 @@ func _ready() -> void:
 	EventBus.secret_found.connect(_on_secret_found)
 	EventBus.inventory_changed.connect(_on_inventory_changed, CONNECT_DEFERRED)
 
+func _exit_tree() -> void:
+	request_ready()
+	if not is_instance_valid(EventBus):
+		return
+	if EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.disconnect(_on_enemy_killed)
+	if EventBus.item_picked_up.is_connected(_on_item_picked):
+		EventBus.item_picked_up.disconnect(_on_item_picked)
+	if EventBus.district_restored.is_connected(_on_district_restored):
+		EventBus.district_restored.disconnect(_on_district_restored)
+	if EventBus.interaction_done.is_connected(_on_interaction_done):
+		EventBus.interaction_done.disconnect(_on_interaction_done)
+	if EventBus.zone_reached.is_connected(_on_zone_reached):
+		EventBus.zone_reached.disconnect(_on_zone_reached)
+	if EventBus.secret_found.is_connected(_on_secret_found):
+		EventBus.secret_found.disconnect(_on_secret_found)
+	if EventBus.inventory_changed.is_connected(_on_inventory_changed):
+		EventBus.inventory_changed.disconnect(_on_inventory_changed)
+
+
 func _init_quests() -> void:
 	var quest_data := [
 		# v10 N043: the objective list shows the first three, and the third was the cable box of the tenth district. The first seven are what the first district works on (its power switch, its fuses, scrap, cells, a supply, the Shadows of the suburbs, a secret: a street holds two or three of an item, so most are finished over the next districts); the rest wait for a later district.
-		["q_repair_district1", "Q_REPAIR_DISTRICT1_TITLE", "Q_REPAIR_DISTRICT1_DESC", "REPAIR", "suburbs", 1, 100, []],
+		["q_repair_district1", "Q_REPAIR_DISTRICT1_TITLE", "Q_REPAIR_DISTRICT1_DESC", "REPAIR", "suburbs", 1, RewardsManager.FIRST_REPAIR_COINS, []],
 		["q_find_fuses", "Q_FIND_FUSES_TITLE", "Q_FIND_FUSES_DESC", "COLLECT", "fuse", 3, 50, []],
 		["q_collect_scrap", "Q_COLLECT_SCRAP_TITLE", "Q_COLLECT_SCRAP_DESC", "COLLECT", "scrap", 10, 40, []],
 		["q_collect_battery", "Q_COLLECT_BATTERY_TITLE", "Q_COLLECT_BATTERY_DESC", "COLLECT", "battery", 4, 45, []],
 		["q_collect_medkit", "Q_COLLECT_MEDKIT_TITLE", "Q_COLLECT_MEDKIT_DESC", "COLLECT", "medkit", 3, 55, []],
 		["q_kill_shadow", "Q_KILL_SHADOW_TITLE", "Q_KILL_SHADOW_DESC", "KILL", "shadow", 7, 70, []],
-		["q_secrets_1", "Q_SECRETS_1_TITLE", "Q_SECRETS_1_DESC", "SECRET", "secret", 1, 30, []],
+		["q_secrets_1", "Q_SECRETS_1_TITLE", "Q_SECRETS_1_DESC", "SECRET", "secret", 1, RewardsManager.FIRST_SECRET_COINS, []],
 		# --- the others, in the order of the districts they are met in ---
 		["q_connect_cables", "Q_CONNECT_CABLES_TITLE", "Q_CONNECT_CABLES_DESC", "INTERACT", "cable_node", 1, 75, [["scrap", 4]]],
 		["q_find_engineers", "Q_FIND_ENGINEERS_TITLE", "Q_FIND_ENGINEERS_DESC", "EXPLORE", "engineer_camp", 1, 120, [["medkit", 1]]],
@@ -106,8 +126,19 @@ func _on_secret_found(secret_id: StringName) -> void:
 		if q.type == "SECRET" and not q.done:
 			_tick(q, 1)
 
-func _tick(q: Dictionary, n: int) -> void:
-	q.progress = mini(int(q.progress) + n, int(q.target_count))  # a crate of three on the ninth of ten scrap
+func _tick(q: Dictionary, n: Variant) -> void:
+	if q.done:
+		return
+	var target := int(q.target_count)
+	var amount := ProgressTracker.bounded_count(n, target)
+	if amount == 0:
+		return
+	var current := ProgressTracker.bounded_count(q.progress, target)
+	if current == target:
+		if _reward_fits(q):
+			_complete(q)
+		return
+	q.progress = mini(current + amount, target)
 	quest_updated.emit()
 	quest_progress.emit(String(q.id), int(q.progress), int(q.target_count))
 	if q.progress >= q.target_count:
@@ -121,6 +152,9 @@ func _tick(q: Dictionary, n: int) -> void:
 ## atomicity fix as B9) before touching any state; if any won't fit, leave
 ## the quest open and tell the player why, instead of completing it short.
 func _complete(q: Dictionary) -> void:
+	# Progress listeners may have completed the same objective synchronously.
+	if q.done or (q.has("target_count") and ProgressTracker.bounded_count(q.get("progress"), q.target_count) < q.target_count):
+		return
 	if not _reward_fits(q):
 		EventBus.inventory_notice.emit(LocalizationManager.t("INV_NO_SLOTS"))
 		return
@@ -131,6 +165,8 @@ func _complete(q: Dictionary) -> void:
 	# и монеты за квест молча не начислялись.
 	if int(q.reward_coins) > 0:
 		CoinWallet.add(int(q.reward_coins))
+	if q.id == "q_repair_district1" and SecurityVault.grants_allowed():
+		XpManager.add_xp(RewardsManager.FIRST_REPAIR_XP)
 	if inv and inv.has_method("try_add"):
 		for ri in q.reward_items:
 			inv.try_add(StringName(ri[0]), int(ri[1]))
@@ -152,7 +188,7 @@ func _reward_fits(q: Dictionary) -> bool:
 ## district), so it pays when the pack has room, not when the event repeats. Only in play: a load fills the pack first. Connected
 ## deferred, so a craft's remove and add finish before a payout can take the slot (CORRECTION_LOG 204, B5).
 func _on_inventory_changed() -> void:
-	if not GameManager.is_playing():
+	if not is_inside_tree() or not GameManager.is_playing():
 		return
 	for qid in quests:
 		var q = quests[qid]
@@ -167,24 +203,22 @@ func serialize() -> Dictionary:
 	return out
 
 func from_dict(d: Dictionary) -> void:
-	if d.is_empty():
-		return
-	for qid in d:
-		if quests.has(qid):
-			var q = quests[qid]
-			# SECURITY_PATCH_SPEC P-07: progress/done were trusted raw off a
-			# signed-but-hand-editable save - progress could exceed the
-			# quest's own target, and done could be set true with zero
-			# progress, faking completion (and the coin/item reward it
-			# implies elsewhere) without ever doing the objective.
-			q.progress = clampi(int(d[qid].get("progress", 0)), 0, int(q.target_count))
-			q.done = bool(d[qid].get("done", false)) and q.progress >= q.target_count
+	# Replace all rows on slot change. A full backpack can leave a quest at
+	# its target but legitimately unpaid; never infer payment from progress.
+	_completed_count = 0
+	for qid in quests:
+		var q: Dictionary = quests[qid]
+		var row: Variant = d.get(qid)
+		var data: Dictionary = row if row is Dictionary else {}
+		q.progress = ProgressTracker.bounded_count(data.get("progress"), q.target_count)
+		var paid: Variant = data.get("done")
+		q.done = paid is bool and paid and q.progress >= q.target_count
+		if q.done:
+			_completed_count += 1
+	quest_updated.emit()
 
 func reset() -> void:
-	for q in quests.values():
-		q.progress = 0
-		q.done = false
-	_completed_count = 0
+	from_dict({})
 
 ## Совместимость с внешними вызовами: NPC-выдача квестов и крафт обращались
 ## к API прежнего (пустого) менеджера — get_quest_status/start_quest/
@@ -202,7 +236,7 @@ func start_quest(quest_id: StringName) -> void:
 	quest_started.emit(String(quest_id))
 	quest_updated.emit()
 
-func complete_objective(quest_id: StringName, _objective_id: StringName, amount: int = 1) -> void:
+func complete_objective(quest_id: StringName, _objective_id: StringName, amount: Variant = 1) -> void:
 	var q: Dictionary = quests.get(String(quest_id), {})
 	if q.is_empty() or bool(q.get("done", false)):
 		return

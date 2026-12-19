@@ -1,0 +1,6 @@
+// The AAR contributes com.google.android.play.billingclient.version to the merged manifest.
+dependencies {
+    implementation('com.android.billingclient:billing:8.3.0') {
+        version { strictly '8.3.0' }
+    }
+}

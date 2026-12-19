@@ -1,59 +1,53 @@
-// wet_asphalt.gdshader — GL Compatibility / mobile-safe, single pass.
-// Wet-road surface: procedural puddle mask (no new textures), roughness
-// variation, wet darkening, and a cheap screen-space reflection that is
-// the Compatibility substitute for SSR (SSR is Forward+ only).
-// The screen tap uses filter_linear WITHOUT mipmaps: mipmap blur reads
-// show renderer-specific artifacts on Compatibility.
-// Uniforms:
-//   reflection_strength : float — 0 disables the screen tap entirely
-//                         (mobile-low), mask + roughness still read wet.
-//   wetness             : float — 0 dry .. 1 soaked (drive from weather).
-// Usage (wiring spec W5): scripts/world/street_wetness.gd lays mat_wet_asphalt.tres over the road tiles
-// as a blended overlay in rain, so the puddles (alpha) sit on the textured soviet_road and the dry
-// road shows between them; the overlay stands a hair above the road so that the two never fight.
+// Legacy rain overlay for incompatible base materials. The native road
+// folds these same fields into its opaque surface instead.
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_back;
+render_mode blend_mix, depth_draw_never, cull_back, fog_disabled;
 
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
-uniform vec4 puddle_color : source_color = vec4(0.03, 0.038, 0.055, 1.0);
+#include "res://assets/env/rain_film.gdshaderinc"
+
+uniform sampler2D puddle_mask : filter_linear_mipmap, repeat_enable;
+// Fail dark until the district has actually supplied power.
+uniform bool powered = false;
 uniform float wetness : hint_range(0.0, 1.0) = 0.7;
-uniform float puddle_scale : hint_range(0.05, 2.0) = 0.35;
 uniform float reflection_strength : hint_range(0.0, 1.0) = 0.85;
-uniform float distort : hint_range(0.0, 0.2) = 0.06;
-
-float hash12(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
-
-float vnoise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
-			mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
-}
+varying highp vec2 v_xz;
+varying flat float v_top;
 
 void vertex() {
+	v_xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	v_top = step(0.9, NORMAL.y);
 	VERTEX += NORMAL * 0.004;
 }
 
 void fragment() {
-	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec2 p = wp.xz * puddle_scale;
-	float n = vnoise(p) * 0.65 + vnoise(p * 2.7 + 13.7) * 0.35;
-	float puddle = smoothstep(0.75 - wetness * 0.55, 0.85 - wetness * 0.55, n);
-	float ripple = vnoise(wp.xz * 3.0 + vec2(TIME * 0.03, TIME * 0.017));
-	vec3 N = normalize(NORMAL);
-	vec3 V = normalize(VIEW);
-	float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.0);
-	ALBEDO = puddle_color.rgb;
-	ROUGHNESS = 0.06;
-	ALPHA = puddle * 0.9;
-	if (reflection_strength > 0.001 && puddle > 0.001) {
-		vec2 suv = SCREEN_UV + (vec2(ripple, vnoise(wp.xz * 3.0 - TIME * 0.021)) - 0.5) * distort * puddle;
-		vec3 refl = texture(screen_tex, clamp(suv, vec2(0.001), vec2(0.999))).rgb;
-		EMISSION = refl * puddle * reflection_strength * (0.35 + 0.65 * fres);
+	vec2 uv = v_xz * 0.048;
+	float field = texture(puddle_mask, uv).r * 0.65
+			+ texture(puddle_mask, uv * 0.43 + vec2(0.37, 0.19)).r * 0.35;
+	float coverage = field * (0.70 + 0.44 * wetness);
+	float pool = smoothstep(0.535, 0.695, coverage) * v_top;
+	float soaked = smoothstep(0.44, 0.56, coverage) * v_top;
+	float footprint = max(fwidth(v_xz.x), fwidth(v_xz.y));
+	ALBEDO = vec3(0.011, 0.013, 0.016);
+	ROUGHNESS = 0.48;
+	SPECULAR = 0.18;
+	METALLIC = mix(0.0, 0.14, pool);
+	EMISSION = vec3(0.0);
+	float fresnel = 0.0;
+	if (pool > 0.001) {
+		float glint;
+		NORMAL = film_normal(NORMAL, v_xz, pool, footprint, TIME, mat3(VIEW_MATRIX), glint);
+		float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		fresnel = rim * rim * rim * rim;
+		ALBEDO += vec3(0.019, 0.023, 0.028) * pool;
+		ROUGHNESS = mix(0.48, 0.044, pool);
+		SPECULAR = mix(0.18, 0.92, pool);
+		if (powered) {
+			EMISSION = water_sheen(v_xz, pool, fresnel, footprint, TIME, glint);
+			if (reflection_strength > 0.0) {
+				vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
+				EMISSION += night_reflection(ray, fresnel, footprint) * (reflection_strength * pool);
+			}
+		}
 	}
+	ALPHA = film_opacity(pool, soaked, fresnel) * wetness;
 }

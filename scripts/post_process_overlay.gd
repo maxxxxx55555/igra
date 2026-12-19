@@ -23,6 +23,7 @@ var _visibility_overlay: ColorRect = null
 var _visibility_detected: bool = false
 var _visibility_timer: float = 0.0
 var _tier: int = 2
+var _still: bool = false
 var _chroma_base: float = 0.0
 var _chroma_pulse: float = 0.0
 var _pulse_tween: Tween = null
@@ -48,6 +49,7 @@ func _ready() -> void:
 	visible = true
 	call_deferred("_warm_shaders")
 	_tier = int(SettingsManager.get_setting("graphics_tier", 2))
+	_sync_comfort()
 	_apply_tier()
 	EventBus.settings_changed.connect(_on_settings_changed)
 	EventBus.player_detected.connect(_on_player_detected)
@@ -71,15 +73,22 @@ func _exit_tree() -> void:
 ## The first draw of a screen shader compiles it, which shows as a hitch at the first sprint, hit or shower. Each is drawn for two frames at the start, at
 ## strength 0 (an identity: the frame is copied as it is), and put back as it was.
 func _warm_shaders() -> void:
-	var layers: Array[CanvasItem] = [_blur, _chroma, _grade, get_node("RainLens") as CanvasItem]
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	var layers: Array[CanvasItem] = [_blur, _chroma, _grade, get_node_or_null("RainLens") as CanvasItem]
 	var was: Array[bool] = []
-	for layer: CanvasItem in layers:
-		was.append(layer.visible)
-		layer.visible = true
-	await get_tree().process_frame
-	await get_tree().process_frame
+	for effect: CanvasItem in layers:
+		var live := is_instance_valid(effect) and effect.is_inside_tree() and not effect.is_queued_for_deletion()
+		was.append(live and effect.visible)
+		if live:
+			effect.visible = true
+	for frame in 2:
+		await get_tree().process_frame
+		if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+			return
 	for i in layers.size():
-		layers[i].visible = was[i]
+		if is_instance_valid(layers[i]) and layers[i].is_inside_tree() and not layers[i].is_queued_for_deletion():
+			layers[i].visible = was[i]
 
 ## A paused tree stops _process, which would leave a half-faded blur over the menu: any state but PLAYING clears it now.
 func _on_game_state(state: int) -> void:
@@ -91,11 +100,25 @@ func _on_settings_changed(key: String, value: Variant) -> void:
 	if key == "graphics_tier":
 		_tier = int(value)
 		_apply_tier()
+	elif key in ["reduce_ui_motion", "reduce_camera_motion", "reduce_flash", "reduce_time_fx"]:
+		_sync_comfort()
+
+func _sync_comfort() -> void:
+	_still = bool(SettingsManager.get_setting("reduce_flash", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false)) or bool(SettingsManager.get_setting("reduce_ui_motion", false))
+	(_grain.material as ShaderMaterial).set_shader_parameter(&"speed", 0.0 if _still else 0.8)
+	(_vignette.material as ShaderMaterial).set_shader_parameter(&"noise_ember", 0.0 if _still else 1.0)
+	if _still:
+		if _pulse_tween != null and _pulse_tween.is_valid():
+			_pulse_tween.kill()
+		_set_chroma_pulse(0.0)
+	if _still or bool(SettingsManager.get_setting("reduce_time_fx", false)):
+		_blur_strength = 0.0
+		_blur.visible = false
 
 ## A hit smears the colour channels for a quarter of a second. It is a flash, so Reduce Flash turns it off. A tween that
 ## runs through the pause: a paused tree would freeze a half-decayed pulse on screen for as long as the menu stays open.
 func _on_player_damaged(_amount: float) -> void:
-	if _tier < TIER_CHROMA or bool(SettingsManager.get_setting("reduce_flash", false)):
+	if _tier < TIER_CHROMA or _still:
 		return
 	if _pulse_tween != null and _pulse_tween.is_valid():
 		_pulse_tween.kill()
@@ -154,7 +177,7 @@ func _process_blur(delta: float) -> void:
 	(_blur.material as ShaderMaterial).set_shader_parameter("strength", _blur_strength)
 
 func _wants_blur() -> bool:
-	if _tier < TIER_BLUR or UIManager.is_hud_blocked() or bool(SettingsManager.get_setting("reduce_time_fx", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false)):
+	if _still or _tier < TIER_BLUR or UIManager.is_hud_blocked() or bool(SettingsManager.get_setting("reduce_time_fx", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false)):
 		return false
 	if not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player")
@@ -259,8 +282,8 @@ func _build_grain() -> void:
 	_grain.material = mat
 
 func set_shadow_toe(unpowered: bool) -> void:
-	if _grade != null:
-		(_grade.material as ShaderMaterial).set_shader_parameter("shadow_toe", 0.50 if unpowered else 0.65)
+	if _vignette != null:
+		(_vignette.material as ShaderMaterial).set_shader_parameter(&"rim_gain", 1.0 if unpowered else 0.90)
 
 func set_district_lut(palette: Texture2D) -> void:
 	if _grade == null:
@@ -303,14 +326,14 @@ func _grain_shader() -> Shader:
 		+ "float hash(vec2 p){ vec3 p3 = fract(p.xyx * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\n" \
 		+ "void fragment(){\n" \
 		+ "  float g = hash(floor(FRAGCOORD.xy) + TIME * speed * vec2(61.7, 37.3));\n" \
-		+ "  COLOR = vec4(vec3(g), (g - 0.5) * intensity + intensity * 0.5);\n" \
+		+ "  COLOR = vec4(0.0, 0.0, 0.0, g * intensity);\n" \
 		+ "}"
 	return s
 
 func _build_vignette() -> void:
 	_vignette = ColorRect.new()
 	_vignette.name = "VignetteOverlay"
-	_vignette.color = Color(0.047, 0.062, 0.086, 0.55)
+	_vignette.color = Color(0.0, 0.0, 0.0, 0.08)
 	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_vignette)
@@ -318,16 +341,22 @@ func _build_vignette() -> void:
 	mat.shader = _vignette_shader()
 	_vignette.material = mat
 
-## Виньетка уходит в #0c1016 (bg-deep, цвет ColorRect по умолчанию), а не в чистый
-## чёрный — канон GDD §11.2. RGB берётся из COLOR, чтобы S03 мог тонировать край в ember.
+## Only the extreme corners lose a little light. The HUD independently owns
+## the noise tint and low-health beat; neither is an exposure setting.
 func _vignette_shader() -> Shader:
 	var s := Shader.new()
 	s.code = "shader_type canvas_item;\n" \
-		+ "void fragment(){\n" \
-		+ "  vec2 d = (UV - 0.5) * vec2(1.7, 1.0);\n" \
-		+ "  float v = smoothstep(0.3, 1.0, length(d));\n" \
-		+ "  COLOR = vec4(COLOR.rgb, COLOR.a * v);\n" \
-		+ "}"
+		+ "uniform float rim_gain = 1.0;\n" \
+		+ "uniform float noise_ember = 1.0;\n" \
+		+ "void fragment() {\n" \
+		+ "    float radius = length((UV - 0.5) * vec2(1.25, 1.0));\n" \
+		+ "    float optical = smoothstep(0.68, 1.25, radius) * rim_gain;\n" \
+		+ "    float noise = noise_ember * smoothstep(0.03, 0.38, COLOR.r);\n" \
+		+ "    float health = smoothstep(0.20, 0.60, COLOR.a);\n" \
+		+ "    float cue = smoothstep(0.40, 0.85, radius);\n" \
+		+ "    COLOR.rgb *= noise;\n" \
+		+ "    COLOR.a = max(COLOR.a * mix(optical, cue, health), noise * cue * 0.30);\n" \
+		+ "}\n"
 	return s
 
 func set_grain_intensity(v: float) -> void:

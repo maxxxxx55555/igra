@@ -4,20 +4,20 @@ extends RefCounted
 ## Aligns WorldEnvironment fog, ACES exposure, streetlight color/cones, and facade
 ## window density to the moody wet-night main menu reference for Last Streetlight.
 
-const FOG_MIST_DEFAULT := Color(0.078, 0.129, 0.149, 1.0)  # #142126 cold slate-teal mist
-const SODIUM_KEY_COLOR := Color(0.831, 0.663, 0.306, 1.0)  # #d4a94e
-const WINDOW_DIM_COLOR := Color(0.68, 0.52, 0.25, 1.0)
+const FOG_MIST_DEFAULT := Color("#0a1018")  # deep twilight dusk mist
+const SODIUM_KEY_COLOR := Color(0.882, 0.663, 0.286, 1.0)  # warm 2200K sodium (#d99b38 -> #f0c46c)
+const WINDOW_DIM_COLOR := Color(0.851, 0.608, 0.220, 1.0)
 
 const STAGE_AMBIENT: Dictionary = {
-	"DARK": 0.22,
-	"PARTIAL": 0.30,
-	"STREETS": 0.40,
-	"FULL": 0.52,
+	"DARK": 0.045,
+	"PARTIAL": 0.052,
+	"STREETS": 0.078,
+	"FULL": 0.115,
 }
 
 const STAGE_FOG_DENSITY: Dictionary = {
-	"DARK": 0.020,
-	"PARTIAL": 0.018,
+	"DARK": 0.018,
+	"PARTIAL": 0.017,
 	"STREETS": 0.016,
 	"FULL": 0.015,
 }
@@ -43,17 +43,21 @@ static func apply_environment_canon(
 	var fog_dens: float = float(STAGE_FOG_DENSITY.get(key, 0.016))
 
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.04
+	env.tonemap_exposure = 0.96
+	env.tonemap_white = 4.2
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.02
+	env.adjustment_saturation = 0.90
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = district_fog_tint.lerp(FOG_MIST_DEFAULT, 0.55)
+	env.ambient_light_color = Color("#0b111a")
 	env.ambient_light_energy = amb_energy
 
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = district_fog_tint.lerp(FOG_MIST_DEFAULT, 0.65)
-	env.fog_light_energy = 0.72 if key == "DARK" else 0.92
+	env.fog_light_color = district_fog_tint.lerp(FOG_MIST_DEFAULT, 0.75)
+	env.fog_light_energy = 0.95 if key == "DARK" else 1.20
 	env.fog_density = fog_dens
-	env.fog_sky_affect = 0.85
+	env.fog_sky_affect = 0.42
 
 	env.glow_enabled = false
 	env.ssao_enabled = false
@@ -65,7 +69,7 @@ static func apply_streetlight_canon(light: Light3D, energy: float = 2.6) -> bool
 	if not is_instance_valid(light):
 		return false
 	light.light_color = SODIUM_KEY_COLOR
-	light.light_energy = clampf(energy, 0.0, 4.5)
+	light.light_energy = clampf(energy, 0.0, 14.0)
 	return true
 
 

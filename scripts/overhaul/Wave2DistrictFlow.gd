@@ -8,6 +8,7 @@ extends Node
 
 signal state_changed(new_state: StringName, district_index: int)
 signal relay_parts_changed(collected: int, required: int)
+signal relay_collected  # Acquisition only: restoring a checkpoint must stay silent.
 signal fusebox_repaired(district_index: int)
 signal exit_gate_unlocked(district_index: int)
 signal district_transition_requested(next_district_index: int)
@@ -27,6 +28,8 @@ const SAFE_ZONE_WARMTH_RATE_PER_SEC: float = 18.0
 const MAX_SAFE_DELTA_SEC: float = 0.05
 const MIN_MOB_SPAWN_DIST_M: float = 18.0
 const INTERACT_DEBOUNCE_MSEC: int = 200
+const ENDINGS_PATH := "user://tls_endings.json"
+const SAVE_STORE := preload("res://scripts/core/save_system.gd")
 
 var _state: StringName = STATE_SCAVENGE
 var _district_index: int:
@@ -36,14 +39,62 @@ var _collected_parts: int:
 	get: return SecurityVault.get_guarded_int(StringName("runtime_flow_%d_collected_parts" % get_instance_id()), 0)
 	set(value): SecurityVault.set_guarded_int(StringName("runtime_flow_%d_collected_parts" % get_instance_id()), clampi(value, 0, REQUIRED_PARTS_PER_DISTRICT))
 var _consumed_tokens: Dictionary = {}
+# Per-district snapshot at the second pickup. Never use the Continue spawn or
+# the current camera to relocate pools a player already navigated by.
+var _lamp_focus: Dictionary = {}
 var _completed_districts: Dictionary = {}
 var _in_safe_zone: bool = false
 var _transition_lock: bool = false
+var _resume_at_entry := false
 var _last_interact_msec: int = -INTERACT_DEBOUNCE_MSEC
 
 
-func start_district(district_index: int, completed_list: Array = []) -> void:
+func _ready() -> void:
+	EventBus.game_state_changed.connect(_on_game_state_changed)
+	EventBus.game_started.connect(_on_game_started)
+
+
+func _on_game_started() -> void:
+	# The victory autosave was made inside the live exit trigger. Keep its
+	# vitals and district progress, but use the normal D11 entry on Continue.
+	if _resume_at_entry:
+		_resume_at_entry = false
+		SaveSystem.consume_pending_player_pos()
+
+
+# Death is evaluated before DEAD. Victory is evaluated immediately after WIN.
+# Keep the profile independent of the last playable checkpoint and NG+ resets.
+func _on_game_state_changed(state: int) -> void:
+	if EndingsManager.ending_reached.is_connected(_record_ending):
+		EndingsManager.ending_reached.disconnect(_record_ending)
+	if state == GameManager.GameState.DEAD:
+		_record_ending(EndingsManager.get_ending())
+	elif state == GameManager.GameState.WIN:
+		EndingsManager.ending_reached.connect(_record_ending, CONNECT_ONE_SHOT)
+
+
+func get_unlocked_endings() -> Array[String]:
+	var saved: Variant = SAVE_STORE.read_signed(ENDINGS_PATH)
+	var unlocked: Array[String] = []
+	if saved is Array:
+		for id: String in EndingsManager.ENDING_DATA:
+			if saved.has(id):
+				unlocked.append(id)
+	return unlocked
+
+
+func _record_ending(id: StringName) -> void:
+	var unlocked := get_unlocked_endings()
+	if not EndingsManager.ENDING_DATA.has(String(id)) or unlocked.has(String(id)):
+		return
+	unlocked.append(String(id))
+	if not SAVE_STORE.write_signed(ENDINGS_PATH, unlocked):
+		EventBus.toast_requested.emit(LocalizationManager.t("SAVE_FAILED_STORAGE"), "danger")
+
+
+func start_district(district_index: int, completed_list: Array = [], sync_grid: bool = true) -> void:
 	_transition_lock = false
+	_last_interact_msec = -INTERACT_DEBOUNCE_MSEC
 	_district_index = clampi(district_index, 0, TOTAL_DISTRICTS - 1)
 	_collected_parts = _part_count(_district_index)
 	_state = STATE_FUSEBOX if _collected_parts == REQUIRED_PARTS_PER_DISTRICT else STATE_SCAVENGE
@@ -51,6 +102,11 @@ func start_district(district_index: int, completed_list: Array = []) -> void:
 	for idx in completed_list:
 		if typeof(idx) in [TYPE_INT, TYPE_FLOAT] and float(idx) == int(idx) and int(idx) >= 0 and int(idx) < TOTAL_DISTRICTS:
 			_completed_districts[int(idx)] = true
+	# Old/partial saves can have a restored physical grid without a Wave 2 token.
+	if sync_grid:
+		for idx in TOTAL_DISTRICTS:
+			if PowerGrid.get_stage(DistrictSceneFactory.DISTRICTS[idx]) == DistrictData.Stage.FULL:
+				_completed_districts[idx] = true
 	if _completed_districts.has(_district_index):
 		_state = STATE_GATE
 	state_changed.emit(_state, _district_index)
@@ -58,6 +114,8 @@ func start_district(district_index: int, completed_list: Array = []) -> void:
 
 
 func _exit_tree() -> void:
+	if not is_instance_valid(SecurityVault):
+		return
 	for key in ["district_index", "collected_parts"]:
 		SecurityVault.forget_runtime_guard(StringName("runtime_flow_%d_%s" % [get_instance_id(), key]))
 
@@ -72,9 +130,57 @@ func _part_count(idx: int) -> int:
 			count += 1
 	return count
 
+func relay_at(ordinal: int) -> String:
+	# The existing token array preserves acquisition order across save/load.
+	var prefix := "d%d_" % _district_index
+	for key: String in _consumed_tokens:
+		if key.begins_with(prefix):
+			ordinal -= 1
+			if ordinal == 0:
+				return key.trim_prefix(prefix)
+	return ""
+
+
+func _remember_focus() -> void:
+	var actor := GameManager.player as Node3D
+	if not is_instance_valid(actor) or not actor.is_inside_tree():
+		return
+	var eye := actor.get_viewport().get_camera_3d()
+	var point := actor.global_position
+	var yaw := eye.global_rotation.y if eye != null else actor.global_rotation.y
+	if not point.is_finite() or not is_finite(yaw):
+		return
+	# Integer centimetres and milliradians survive a JSON round trip exactly.
+	_lamp_focus[str(_district_index)] = [roundi(point.x * 100), roundi(point.z * 100), roundi(yaw * 1000)]
+
+
+# x, yaw in radians, z. No height is needed on the street grid.
+func restoration_focus() -> Vector3:
+	var v: Array = _lamp_focus.get(str(_district_index), [])
+	return Vector3(v[0] * 0.01, v[2] * 0.001, v[1] * 0.01) if v.size() == 3 else Vector3.INF
+
+
+func _restore_focus(raw: Variant) -> void:
+	_lamp_focus.clear()
+	if not raw is Dictionary or raw.size() > TOTAL_DISTRICTS:
+		return
+	for idx in TOTAL_DISTRICTS:
+		var v: Variant = raw.get(str(idx))
+		if not v is Array or v.size() != 3 or _part_count(idx) < 2:
+			continue
+		var values: Array[int] = []
+		for n: Variant in v:
+			if not (n is float or n is int) or not is_finite(n) or absf(n) > 8000.0 or int(n) != n:
+				break
+			values.append(int(n))
+		if values.size() == 3 and absi(values[2]) <= 3142:
+			_lamp_focus[str(idx)] = values
+
+
 func to_dict() -> Dictionary:
 	return {"district":_district_index, "parts":_collected_parts,
-		"tokens":_consumed_tokens.keys(), "completed":get_completed_districts()}
+		"tokens":_consumed_tokens.keys(), "completed":get_completed_districts(),
+		"lamp_focus":_lamp_focus.duplicate(true), "victory": _state == STATE_VICTORY}
 
 func restore(data: Dictionary) -> void:
 	_consumed_tokens.clear()
@@ -87,9 +193,16 @@ func restore(data: Dictionary) -> void:
 			var idx := prefix.substr(1).to_int()
 			if prefix == "d%d" % idx and idx >= 0 and idx < TOTAL_DISTRICTS and _part_count(idx) < REQUIRED_PARTS_PER_DISTRICT:
 				_consumed_tokens[token] = true
+	_restore_focus(data.get("lamp_focus"))
 	var completed: Variant = data.get("completed", [])
-	_last_interact_msec = -INTERACT_DEBOUNCE_MSEC
-	start_district(int(data.get("district", 0)), completed if completed is Array else [])
+	# reset_all() clears the flow before the old grid. The new world's
+	# start_district will reconcile legacy checkpoints after the grid is ready.
+	start_district(int(data.get("district", 0)), completed if completed is Array else [], not data.is_empty())
+	_resume_at_entry = data.get("victory") is bool and data.victory and _district_index == TOTAL_DISTRICTS - 1 and _state == STATE_GATE
+
+func parts_collected() -> int:
+	return _collected_parts
+
 
 func get_state() -> StringName:
 	return _state
@@ -122,16 +235,17 @@ func is_gate_unlocked() -> bool:
 func try_collect_relay_part(unique_part_id: String) -> bool:
 	if _state != STATE_SCAVENGE:
 		return false
-	if not _allow_interact():
-		return false
 	var clean_id: String = unique_part_id.strip_edges()
 	if clean_id.is_empty() or clean_id.length() > 80:
 		return false
 	var token_key: String = "d%d_%s" % [_district_index, clean_id]
-	if _consumed_tokens.has(token_key):
+	if _consumed_tokens.has(token_key) or not _allow_interact():
 		return false
 	_consumed_tokens[token_key] = Time.get_ticks_msec()
 	_collected_parts = clampi(_collected_parts + 1, 0, REQUIRED_PARTS_PER_DISTRICT)
+	if _collected_parts == 2:
+		_remember_focus()
+	relay_collected.emit()
 	relay_parts_changed.emit(_collected_parts, REQUIRED_PARTS_PER_DISTRICT)
 	if _collected_parts >= REQUIRED_PARTS_PER_DISTRICT:
 		_state = STATE_FUSEBOX
@@ -152,10 +266,27 @@ func try_repair_fusebox() -> bool:
 	return true
 
 
+func _grid_is_restored() -> bool:
+	return PowerGrid.get_stage(DistrictSceneFactory.DISTRICTS[_district_index]) == DistrictData.Stage.FULL
+
+
+## The street power switch is a second legitimate path to restoring a district.
+## Mirror completion without replaying the fusebox rewards or surge.
+func sync_restored_grid() -> void:
+	if _state not in [STATE_SCAVENGE, STATE_FUSEBOX] or not _grid_is_restored():
+		return
+	_completed_districts[_district_index] = true
+	_state = STATE_GATE
+	exit_gate_unlocked.emit(_district_index)
+	state_changed.emit(_state, _district_index)
+
+
 func try_enter_exit_gate() -> bool:
+	# A physical crossing is one-shot via the state and lock, not a repeated
+	# button press. Never drop it in the fusebox interaction's debounce window.
 	if _state != STATE_GATE or _transition_lock:
 		return false
-	if not _allow_interact():
+	if is_inside_tree() and (not GameManager.is_playing() or get_tree().paused or UIManager.is_hud_blocked()):
 		return false
 	_transition_lock = true
 	if _district_index + 1 >= TOTAL_DISTRICTS:
@@ -169,7 +300,22 @@ func try_enter_exit_gate() -> bool:
 	return true
 
 
+func cancel_pending_transition() -> void:
+	# A death or pause can interrupt a deferred gate crossing. Keep the
+	# restored grid but unlock the crossing so a revive can try it again.
+	if _state == STATE_TRANSITION:
+		_transition_lock = false
+		_state = STATE_GATE
+		state_changed.emit(_state, _district_index)
+
+
 func tick_offline_safe_zone(delta: float, is_inside_lit_lamp: bool, battery_pct: float, warmth_pct: float) -> Dictionary:
+	var meters := tick_safe_zone_meters(delta, is_inside_lit_lamp, battery_pct, warmth_pct)
+	return {"battery_pct": meters.x, "warmth_pct": meters.y, "in_safe_zone": _in_safe_zone}
+
+
+## Value type on the live frame path; retain the dictionary API for independent callers.
+func tick_safe_zone_meters(delta: float, is_inside_lit_lamp: bool, battery_pct: float, warmth_pct: float) -> Vector2:
 	var dt: float = 0.0 if (is_nan(delta) or is_inf(delta)) else clampf(delta, 0.0, MAX_SAFE_DELTA_SEC)
 	var b: float = 0.0 if (is_nan(battery_pct) or is_inf(battery_pct)) else clampf(battery_pct, 0.0, 100.0)
 	var w: float = 0.0 if (is_nan(warmth_pct) or is_inf(warmth_pct)) else clampf(warmth_pct, 0.0, 100.0)
@@ -181,7 +327,7 @@ func tick_offline_safe_zone(delta: float, is_inside_lit_lamp: bool, battery_pct:
 	if _in_safe_zone and dt > 0.0:
 		b = clampf(b + SAFE_ZONE_BATTERY_RATE_PER_SEC * dt, 0.0, 100.0)
 		w = clampf(w + SAFE_ZONE_WARMTH_RATE_PER_SEC * dt, 0.0, 100.0)
-	return {"battery_pct": b, "warmth_pct": w, "in_safe_zone": _in_safe_zone}
+	return Vector2(b, w)
 
 
 func get_objective_key_and_args() -> Dictionary:
@@ -189,8 +335,10 @@ func get_objective_key_and_args() -> Dictionary:
 		return {"key": "OBJ_STEP1_PARTS", "args": {"have": _collected_parts, "need": REQUIRED_PARTS_PER_DISTRICT}}
 	if _state == STATE_FUSEBOX:
 		return {"key": "OBJ_STEP2_FUSEBOX", "args": {}}
-	if _state == STATE_GATE:
-		return {"key": "OBJ_STEP3_GATE", "args": {"next": mini(_district_index + 2, TOTAL_DISTRICTS)}}
+	if _state in [STATE_GATE, STATE_TRANSITION]:
+		if _district_index == TOTAL_DISTRICTS - 1:
+			return {"key": "PROMPT_GATE_FINAL", "args": {}}
+		return {"key": "OBJ_STEP3_GATE", "args": {"next": _district_index + 2}}
 	return {"key": "OBJ_VICTORY", "args": {}}
 
 
@@ -198,7 +346,10 @@ static func filter_safe_mob_spawns(candidates: Array[Vector3], player_start: Vec
 	var valid: Array[Vector3] = []
 	var min_d2: float = MIN_MOB_SPAWN_DIST_M * MIN_MOB_SPAWN_DIST_M
 	for p in candidates:
-		if p.distance_squared_to(player_start) >= min_d2:
+		if not p.is_finite() or p in valid:
+			continue
+		var offset := p - player_start
+		if Vector2(offset.x, offset.z).length_squared() >= min_d2:
 			valid.append(p)
 		if valid.size() >= maxi(2, desired_count):
 			break

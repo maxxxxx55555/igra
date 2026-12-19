@@ -16,14 +16,17 @@ func _ready() -> void:
 	call_deferred("_wire_all")
 
 func _wire_all() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	var districts: Array[Node] = []
 	for d in get_tree().get_nodes_in_group(&"district"):
 		districts.append(d)
 	var root: Node = get_tree().current_scene
-	if root != null:
+	if root != null and not root.is_queued_for_deletion():
 		_collect(root, districts)
 	for d in districts:
-		_wire(d)
+		if is_instance_valid(d) and d.is_inside_tree() and not d.is_queued_for_deletion():
+			_wire(d)
 
 func _collect(n: Node, out: Array[Node]) -> void:
 	if n.is_in_group(&"district") or String(n.name).begins_with("district_"):

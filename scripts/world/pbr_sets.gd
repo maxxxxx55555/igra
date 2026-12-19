@@ -1,10 +1,21 @@
 extends RefCounted
-## The texture hook of the material factory (queue item B6): district_dressing.gd _plain() builds the material
-## of every prop the dressing places, and names a texture set for it. Supports both .webp (compressed mobile build)
-## and .png fallbacks so all 24 shipped PBR textures in assets/textures/pbr/ load reliably.
+## Shared triplanar material setup for district props.
 
 const DIR: String = "res://assets/textures/pbr/"
-const TRIPLANAR_SCALE: float = 0.5
+# Repeats per metre, then relief strength. Keep aggregate finer than panel joints.
+const SURFACE_SCALE := {
+	"wet_asphalt": Vector2(0.56, 0.66),
+	"cracked_concrete": Vector2(0.48, 0.66),
+	"panel_facade": Vector2(0.32, 0.54),
+	"painted_brick": Vector2(0.58, 0.61),
+	"well_brick": Vector2(0.68, 0.58),
+	"ceramic_tile": Vector2(0.80, 0.48),
+	"dead_grass": Vector2(0.67, 0.64),
+	"plywood": Vector2(0.73, 0.52),
+	"rusted_metal": Vector2(0.82, 0.59),
+	"manhole_cast_iron": Vector2(1.0, 0.69),
+	"organic_wet": Vector2(1.24, 0.55),
+}
 
 static func _resolve_tex(base_no_ext: String) -> String:
 	var wp: String = base_no_ext + ".webp"
@@ -21,17 +32,28 @@ static func apply(mat: StandardMaterial3D, set_name: String) -> StandardMaterial
 	var alb_path: String = _resolve_tex(DIR + set_name + "_albedo")
 	if alb_path.is_empty():
 		return mat
+	var profile: Vector2 = SURFACE_SCALE.get(set_name, Vector2(0.5, 0.5))
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.metallic = 0.0
+	mat.metallic_specular = 0.21
+	if set_name == "manhole_cast_iron":
+		mat.metallic = 0.58
+		mat.metallic_specular = 0.32
+	elif set_name == "rusted_metal":
+		mat.metallic = 0.17
+		mat.metallic_specular = 0.26
 	mat.albedo_texture = load(alb_path)
 	if not mat.vertex_color_use_as_albedo:
 		mat.albedo_color = Color.WHITE
 	var nrm_path: String = _resolve_tex(DIR + set_name + "_normal")
 	if not nrm_path.is_empty():
 		mat.normal_enabled = true
+		mat.normal_scale = minf(mat.normal_scale, profile.y)
 		mat.normal_texture = load(nrm_path)
 	var rgh_path: String = _resolve_tex(DIR + set_name + "_rough")
 	if not rgh_path.is_empty():
 		mat.roughness = 1.0
 		mat.roughness_texture = load(rgh_path)
 	mat.uv1_triplanar = true
-	mat.uv1_scale = Vector3.ONE * TRIPLANAR_SCALE
+	mat.uv1_scale = Vector3.ONE * profile.x
 	return mat

@@ -1,4 +1,6 @@
 extends Node
+
+const _DailyChallenges := preload("res://scripts/systems/daily_challenge_manager.gd")
 ## Runner of the rc15 closeout gate (see _closeout_check.gd). Prints one line per check and
 ## "[closeout] DONE checks=N fails=M"; exits 1 when anything failed.
 
@@ -1087,7 +1089,8 @@ func _check_noise_and_pack() -> void:
 func _check_settings_effects() -> void:
 	_playing()
 	var coins_before: int = CoinWallet.get_coins()
-	CoinWallet.coins = 424242
+	CoinWallet.from_dict({"coins": 424242})
+	_ok(CoinWallet.get_coins() == 424242, "Auto-save uses a guarded wallet balance")
 	SettingsManager.set_setting("autosave", false)
 	SaveSystem.autosave()
 	var saved: Dictionary = SaveSystem._read_validated(SaveSystem.SAVE_PATH)
@@ -1096,7 +1099,7 @@ func _check_settings_effects() -> void:
 	SaveSystem.autosave()
 	saved = SaveSystem._read_validated(SaveSystem.SAVE_PATH)
 	_ok(JSON.stringify(saved.get("wallet", {})).contains("424242"), "Auto-save on: the autosave writes")
-	CoinWallet.coins = coins_before
+	CoinWallet.from_dict({"coins": coins_before})
 	var hud := _main.get_node_or_null("HUD")
 	SettingsManager.set_setting("button_size", 1.4)
 	hud._apply_button_size()
@@ -1207,7 +1210,7 @@ func _check_daily() -> void:
 	var table := {1: 1.0, 2: 1.0, 3: 1.5, 4: 1.5, 5: 2.0, 6: 2.0, 7: 3.0, 30: 3.0}
 	var ok := true
 	for days in table:
-		ok = ok and m.streak_multiplier(days) == table[days]
+		ok = ok and _DailyChallenges.streak_multiplier(days) == table[days]
 	_ok(ok, "DL2 the streak multiplier is x1.5 / x2 / x3 at 3 / 5 / 7 days")
 	var streak_before: int = SaveSystem._daily_streak
 	var last_before: int = SaveSystem._last_daily_time
@@ -1351,13 +1354,22 @@ func _check_shop() -> void:
 	CoinWallet.spend_clamped(CoinWallet.get_coins())
 	screens.show_screen("Shop")
 	await get_tree().process_frame
-	var grid := screens.find_child("ShopGrid", true, false) as GridContainer
+	var tabs := screens.find_child("ShopTabs", true, false) as Control
+	_ok(tabs != null and tabs.get_child_count() == 3, "SH1 the Shop carries three tabs (%s)" % ("none" if tabs == null else str(tabs.get_child_count())))
 	var want := 0
 	for kind in [ShopItem.Kind.UPGRADE, ShopItem.Kind.SKIN, ShopItem.Kind.BUNDLE]:
 		want += ShopService.catalog_by_kind(kind).size()
-	var cards := grid.get_child_count() if grid != null else -1
-	_ok(want > 0 and cards == want, "SH1 the Shop card shows every catalog item (%d cards of %d)" % [cards, want])
-	if cards <= 0:
+	var cards := 0
+	for tab_index in range(3):
+		screens.call("_on_shop_tab", tab_index)
+		await get_tree().process_frame
+		var tab_grid := screens.find_child("ShopGrid", true, false) as GridContainer
+		cards += tab_grid.get_child_count() if tab_grid != null else 0
+	_ok(want > 0 and cards == want, "SH1 the three tabs show every catalog item (%d cards of %d)" % [cards, want])
+	screens.call("_on_shop_tab", 0)
+	await get_tree().process_frame
+	var grid := screens.find_child("ShopGrid", true, false) as GridContainer
+	if grid == null or grid.get_child_count() == 0:
 		return
 	await get_tree().process_frame
 	var close_button := ((screens.get("_screen_data") as Dictionary)["Shop"] as Dictionary)["close_btn"] as Button
@@ -1501,7 +1513,10 @@ func _check_vitals_are_saved() -> void:
 	_player.set("hp", 61.0)
 	_player.set("stamina", 42.0)
 	_player.set("battery", 33.0)
+	var pose: Dictionary = _player.call("checkpoint_pose")
 	SaveSystem.save_all()
+	_player.rotation.y += 0.4
+	_player.set("flashlight_enabled", not pose.beam_on)
 	_player.set("hp", 100.0)
 	_player.set("stamina", 100.0)
 	_player.set("battery", 100.0)
@@ -1511,6 +1526,11 @@ func _check_vitals_are_saved() -> void:
 		"SV2 health, stamina and battery come back from the save (%.0f / %.0f / %.0f)" % [_player.get("hp"), _player.get("stamina"), _player.get("battery")])
 	_ok(SaveSystem._parse_vitals({"hp": NAN, "stamina": 1.0, "battery": 1.0}).is_empty() and SaveSystem._parse_vitals({"hp": "full", "stamina": 1.0, "battery": 1.0}).is_empty() and SaveSystem._parse_vitals(null).is_empty(),
 		"SV2 a block with a non-number, a NaN or no dictionary is dropped")
+	var loaded: Dictionary = _player.call("checkpoint_pose")
+	_ok(absf(angle_difference(float(pose.yaw), float(loaded.yaw))) < 0.001 and is_equal_approx(float(pose.pitch), float(loaded.pitch)) and loaded.beam_on == pose.beam_on and loaded.crouched == pose.crouched,
+		"SV2 Continue restores the camera, flashlight and stance")
+	_ok(SaveSystem._parse_vitals({"hp": 1, "battery": 1, "stamina": 1, "yaw": INF}).is_empty() and SaveSystem._parse_vitals({"hp": 1, "battery": 1, "stamina": 1, "beam_on": "false"}).is_empty(),
+		"SV2 invalid angles and non-boolean switches cannot be applied")
 	var forged: Dictionary = SaveSystem._parse_vitals({"hp": 1e9, "stamina": -4.0, "battery": 5.0})
 	_ok(forged == {"hp": SaveSystem.MAX_VITAL, "stamina": 0.0, "battery": 5.0}, "SV2 a forged number is clamped (%s)" % str(forged))
 	_player.set("hp", 0.0)
@@ -1529,12 +1549,18 @@ func _check_regeneration_waits_for_peace() -> void:
 	_player.set("_iframes", 0.0)
 	_player.set("hp", 50.0)
 	_player.set("_since_hurt", 99.0)
-	await get_tree().create_timer(1.0).timeout
+	# A rendering hitch can consume a whole idle timer but Godot caps
+	# physics catch-up. Measure the same game seconds as the regen ticks.
+	await get_tree().create_timer(1.0, false, true).timeout
+	if not is_inside_tree() or not is_instance_valid(_player):
+		return
 	var resting := float(_player.get("hp"))
 	_ok(resting > 50.5 and resting < 55.0, "HP1 in peace health comes back slowly (%.1f after a second at 50, not 68)" % resting)
 	_player.set("hp", 50.0)
 	_player.take_damage(10.0, Vector3.ZERO)
-	await get_tree().create_timer(2.0).timeout
+	await get_tree().create_timer(2.0, false, true).timeout
+	if not is_inside_tree() or not is_instance_valid(_player):
+		return
 	var fighting := float(_player.get("hp"))
 	_ok(fighting <= 40.0, "HP1 two seconds after a hit nothing has come back (%.1f)" % fighting)
 	_player.set("hp", 100.0)

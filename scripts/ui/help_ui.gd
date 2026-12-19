@@ -11,6 +11,7 @@ extends Control
 const _InputRemap := preload("res://scripts/systems/input_remap.gd")
 
 var embedded: bool = false
+var _page: ScrollContainer
 
 ## action name -> display label key, and the touch HUD control that does
 ## the same thing (fixed reference text — InputMap has no touch mapping
@@ -41,12 +42,15 @@ func _ready() -> void:
 	LocalizationManager.language_changed.connect(_on_language_changed)
 
 func _on_language_changed(_language: String) -> void:
+	var position_before := _page.scroll_vertical if is_instance_valid(_page) else 0
 	for child in get_children():
+		remove_child(child)
 		child.queue_free()
 	_build()
+	_page.set_deferred("scroll_vertical", position_before)
 
 func _exit_tree() -> void:
-	if LocalizationManager.language_changed.is_connected(_on_language_changed):
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.disconnect(_on_language_changed)
 
 func _build() -> void:
@@ -60,8 +64,15 @@ func _build() -> void:
 		add_child(bg)
 
 	var scroll := ScrollContainer.new()
+	_page = scroll
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(scroll)
+	scroll.offset_left = 24
+	scroll.offset_right = -24
+	scroll.offset_top = 12
+	scroll.offset_bottom = -12
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 14)
@@ -88,12 +99,13 @@ func _build() -> void:
 	if not embedded:
 		var close_btn := Button.new()
 		close_btn.text = LocalizationManager.t("ui_close")
-		close_btn.focus_mode = Control.FOCUS_NONE
+		CraftThemeBridge.prepare_action(close_btn)
 		close_btn.pressed.connect(func() -> void: UIManager.close(&"help"))
 		col.add_child(close_btn)
 
 func _section_header(parent: Node, key: String, icon_id: String) -> void:
 	var row := HBoxContainer.new()
+	row.focus_mode = Control.FOCUS_ALL
 	row.add_theme_constant_override("separation", 8)
 	parent.add_child(row)
 	_icon(row, icon_id, 20)
@@ -102,6 +114,7 @@ func _section_header(parent: Node, key: String, icon_id: String) -> void:
 	l.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE - 4)
 	l.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 	row.add_child(l)
+	CraftThemeBridge.add_rule(parent as Container)
 
 ## One control row: action label, then its keyboard keycap and its touch
 ## HUD equivalent side by side — a player on either input method finds
@@ -117,6 +130,8 @@ func _control_row(parent: Node, label: String, keycap: String, touch: String) ->
 	row.add_child(lk)
 	var lkey := Label.new()
 	lkey.text = keycap
+	lkey.add_theme_font_override("font", ThemeProvider.mono_font())
+	lkey.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lkey.custom_minimum_size.x = 110
 	lkey.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 	row.add_child(lkey)
@@ -142,7 +157,8 @@ func _glossary_entry(parent: Node, title: String, desc: String, icon_id: String)
 	var d := Label.new()
 	d.text = desc
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	d.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	d.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+	d.add_theme_constant_override("line_spacing", 4)
 	vb.add_child(d)
 
 func _icon(parent: Node, icon_id: String, px: int) -> void:
@@ -151,12 +167,12 @@ func _icon(parent: Node, icon_id: String, px: int) -> void:
 	var path := "res://assets/textures/touch/help_%s_96.png" % icon_id
 	if not ResourceLoader.exists(path):
 		return
-	var tr := TextureRect.new()
-	tr.custom_minimum_size = Vector2(px, px)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.texture = load(path)
-	parent.add_child(tr)
+	var icon_rect := TextureRect.new()
+	icon_rect.custom_minimum_size = Vector2(px, px)
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.texture = load(path)
+	parent.add_child(icon_rect)
 
 ## First bound key/button for an action, as display text ("E", "Space" ...).
 ## Falls back to the action name if nothing is bound (still readable, never
@@ -166,13 +182,19 @@ func _icon(parent: Node, icon_id: String, px: int) -> void:
 ## mouse action shows a localized button name instead of an English "Mouse 1". The
 ## movement row is the one action drawn as one hint ("WASD", or each key after a remap).
 func _keycap_for(action: String) -> String:
+	var physical_only := DisplayServer.get_name() == "headless"
 	if action == "move_up":
+		if physical_only:
+			var directions := PackedStringArray()
+			for direction: StringName in [&"move_up", &"move_left", &"move_down", &"move_right"]:
+				directions.append(OS.get_keycode_string(_InputRemap.key_of(direction) as Key))
+			return "/".join(directions)
 		return _InputRemap.move_text()
 	for ev in InputMap.action_get_events(action):
 		if ev is InputEventKey:
 			var k := ev as InputEventKey
 			var code: int = k.physical_keycode if k.physical_keycode != 0 else k.keycode
-			var label := _InputRemap.key_text(code)
+			var label := OS.get_keycode_string(code as Key) if physical_only else _InputRemap.key_text(code)
 			if label != "":
 				return label
 		elif ev is InputEventMouseButton:

@@ -11,15 +11,18 @@ const DEFAULTS: Array = [&"pistol", &"rifle", &"battery", &"medkit", &"molotov",
 ## The two weapon slots and the guns each one cycles through (GDD 18: pistol, rifle, shotgun); hud_3d.gd keeps the same list as _WEAPON_SLOTS.
 const GUN_GROUPS: Array = [[&"pistol"], [&"rifle", &"shotgun"]]
 
-## The six ids in force: the saved ones when there are six and each is blank or a known item, else the defaults.
+## Stateless: the inventory screen owns the settings signal and disconnects on
+## exit. Keep no session snapshot here; every read validates the six bindings.
 static func read() -> Array:
 	var saved: Variant = SettingsManager.get_setting(KEY, null)
 	if typeof(saved) != TYPE_ARRAY or (saved as Array).size() != SLOTS:
 		return DEFAULTS.duplicate()
 	var bound: Array = []
 	for entry in (saved as Array):
-		var item_id := StringName(str(entry))
-		if item_id != &"" and not DEFAULTS.has(item_id) and not ItemDatabase.has_item(item_id):
+		if not (entry is String or entry is StringName):
+			return DEFAULTS.duplicate()
+		var item_id := StringName(entry)
+		if item_id != DEFAULTS[bound.size()] and not can_bind(item_id):
 			return DEFAULTS.duplicate()
 		bound.append(item_id)
 	return bound
@@ -30,9 +33,11 @@ static func can_bind(item_id: StringName) -> bool:
 	return data != null and data.consumable
 
 static func bind(index: int, item_id: StringName) -> void:
-	if index < 0 or index >= SLOTS:
+	if index < 0 or index >= SLOTS or (item_id != DEFAULTS[index] and not can_bind(item_id)):
 		return
 	var bound: Array = read()
+	if bound[index] == item_id:
+		return
 	bound[index] = item_id
 	SettingsManager.set_setting(KEY, bound)
 

@@ -24,7 +24,7 @@ func _ready() -> void:
 	theme = CraftThemeBridge.build()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var background := ColorRect.new()
-	background.color = ThemeProvider.COLOR_BG_DARK
+	background.color = UnslopThemeStyler.COAL
 	add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -35,44 +35,48 @@ func _ready() -> void:
 	root.offset_right = -48
 	root.offset_top = 32
 	root.offset_bottom = -32
-	root.add_theme_constant_override("separation", 18)
+	root.add_theme_constant_override("separation", 12)
 
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 12)
 	root.add_child(header)
 
-	var tick := ColorRect.new()
-	tick.color = ThemeProvider.COLOR_SODIUM
-	tick.custom_minimum_size = Vector2(4.0, 32.0)
-	tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(tick)
-
 	_title_label = Label.new()
-	_title_label.add_theme_font_override("font", ThemeProvider.wordmark_font())
-	_title_label.add_theme_font_size_override("font_size", 36)
-	_title_label.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
+	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title_label)
+	var frame := Control.new()
+	background.add_child(frame)
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frame.offset_left = 24
+	frame.offset_right = -24
+	frame.offset_top = 16
+	frame.offset_bottom = -16
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UnslopThemeStyler.UIWindowFrame.apply(frame, _title_label)
 
 	_close_btn = Button.new()
 	_close_btn.text = LocalizationManager.t("ui_close")
-	_close_btn.custom_minimum_size = Vector2(120.0, 48.0)
 	CraftThemeBridge.prepare_action(_close_btn, false)
+	ThemeProvider.style_control(_close_btn, &"secondary")
+	_close_btn.custom_minimum_size = Vector2(144.0, maxf(48.0, UiScale.min_touch()))
+	_close_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_close_btn.pressed.connect(_close)
 	header.add_child(_close_btn)
 
 	# Top editorial underline tab bar directly under the header.
 	var nav := HFlowContainer.new()
-	nav.add_theme_constant_override("h_separation", 6)
-	nav.add_theme_constant_override("v_separation", 4)
+	nav.add_theme_constant_override("h_separation", 8)
+	nav.add_theme_constant_override("v_separation", 8)
 	root.add_child(nav)
 	CraftThemeBridge.add_rule(root)
 
 	for i: int in TABS.size():
 		var button := Button.new()
 		button.text = LocalizationManager.t(String(TABS[i]["label"]))
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.custom_minimum_size = Vector2(0, 48)
+		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.add_theme_font_size_override("font_size", 16)
+		button.custom_minimum_size = Vector2(56.0, maxf(48.0, UiScale.min_touch()))
 		button.pressed.connect(_show_tab.bind(i))
 		nav.add_child(button)
 		_buttons.append(button)
@@ -88,6 +92,7 @@ func _ready() -> void:
 	body.add_child(_content)
 
 	_show_tab(0)
+	EventBus.ui_screen_opened.connect(_on_screen_opened)
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.connect(_on_language_changed)
 
@@ -109,23 +114,55 @@ func _on_language_changed(_language: String) -> void:
 
 func _style_tab_button(btn: Button, active: bool) -> void:
 	var norm := StyleBoxFlat.new()
-	norm.bg_color = Color(AntiSlopThemeDirector.COL_IRON_DARK, 0.52) if active else Color.TRANSPARENT
-	norm.border_color = ThemeProvider.COLOR_SODIUM if active else Color(AntiSlopThemeDirector.COL_IRON_EDGE, 0.0)
-	norm.border_width_bottom = 2 if active else 0
-	norm.content_margin_left = 14.0
-	norm.content_margin_right = 14.0
+	norm.bg_color = ThemeProvider.COLOR_IRON if active else UnslopThemeStyler.COAL
+	norm.border_color = ThemeProvider.COLOR_SODIUM if active else ThemeProvider.COLOR_BORDER
+	norm.border_width_bottom = 3 if active else 1
+	norm.content_margin_left = 10.0
+	norm.content_margin_right = 10.0
 	norm.content_margin_top = 8.0
 	norm.content_margin_bottom = 8.0
 	var hov := norm.duplicate() as StyleBoxFlat
-	hov.bg_color = Color(AntiSlopThemeDirector.COL_IRON_DARK, 0.72)
+	hov.bg_color = ThemeProvider.COLOR_IRON
 	hov.border_color = ThemeProvider.COLOR_AMBER
-	hov.border_width_bottom = 2
+	hov.border_width_bottom = 3 if active else 2
 	btn.add_theme_stylebox_override(&"normal", norm)
 	btn.add_theme_stylebox_override(&"hover", hov)
 	btn.add_theme_stylebox_override(&"pressed", hov)
 	btn.add_theme_stylebox_override(&"focus", hov)
-	btn.add_theme_color_override(&"font_color", ThemeProvider.COLOR_SODIUM if active else ThemeProvider.COLOR_TEXT_DIM)
+	btn.add_theme_color_override(&"font_color", ThemeProvider.COLOR_TEXT_LIGHT if active else ThemeProvider.COLOR_TEXT_DIM)
 	btn.add_theme_color_override(&"font_hover_color", ThemeProvider.COLOR_TEXT_LIGHT)
+
+
+func _on_screen_opened(screen: String) -> void:
+	if screen == "codex":
+		_refresh_journal()
+
+
+func _refresh_journal() -> void:
+	if not is_visible_in_tree() or current_tab() != &"journal":
+		return
+	# A slot load can replace the document set without emitting an unlock.
+	# Let the journal choose the first catalogued entry, or its own empty state.
+	var journal: Control = _pages[&"journal"]
+	var rows := journal.get("_list") as VBoxContainer
+	var current: Array[String] = []
+	for row: Button in rows.get_children():
+		if not row.is_queued_for_deletion():
+			current.append(row.get_meta(&"document_id"))
+	var unlocked: Array[String] = []
+	for id: String in journal.get("_catalog"):
+		if ProgressTracker.is_doc_unlocked(id):
+			unlocked.append(id)
+	unlocked.sort()
+	if current != unlocked:
+		for row: Button in rows.get_children():
+			row.hide()
+		journal.set("_selected", "")
+		journal.call("_refresh")
+	elif not unlocked.is_empty():
+		journal.call("_open", unlocked.front())
+	var scroll := rows.get_parent() as ScrollContainer
+	scroll.scroll_vertical = 0
 
 
 func _show_tab(index: int) -> void:
@@ -144,19 +181,19 @@ func _show_tab(index: int) -> void:
 		_content.add_child(page)
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_fit_pages()
-		for label: Node in page.find_children("*", "Label", true, false):
-			if (label as Label).text == _title_label.text and (label as Label).get_theme_font_size("font_size") >= 22:
-				(label as Label).hide()
-				break
+	elif id == &"journal":
+		_refresh_journal()
 	page.show()
 	for i: int in _buttons.size():
 		_style_tab_button(_buttons[i], i == index)
+	CraftThemeBridge.follow_tab(_buttons[index])
 
 
 func _fit_pages() -> void:
 	for id: StringName in _pages:
 		var page: Control = _pages[id]
-		var margin: float = 0.0 if id == &"journal" else maxf((_content.size.x - 1080.0) * 0.5, 0.0)
+		var full_width := id == &"journal" or id == &"achievements"
+		var margin: float = 0.0 if full_width else maxf((_content.size.x - 1080.0) * 0.5, 0.0)
 		page.offset_left = margin
 		page.offset_right = -margin
 

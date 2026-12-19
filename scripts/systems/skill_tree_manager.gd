@@ -191,8 +191,14 @@ func _guard_points() -> void:
 	SecurityVault.set_guarded_int(&"skill_points", _skill_points)
 	SecurityVault.save_game()
 
-func add_skill_points(amount: int) -> void:
-	_skill_points += amount
+func add_skill_points(amount: Variant) -> void:
+	if not (amount is int or amount is float) or not is_finite(float(amount)):
+		return
+	# Signed adjustments are used for refunds and reversals; never underflow.
+	var next := clampi(_skill_points + int(clampf(float(amount), -9999.0, 9999.0)), 0, 9999)
+	if next == _skill_points:
+		return
+	_skill_points = next
 	_guard_points()
 	EventBus.settings_changed.emit("skill_points", _skill_points)
 
@@ -256,15 +262,9 @@ func _apply_skill_effect(skill_id: StringName, level: int, is_replay: bool = fal
 		return
 
 	match skill_id:
-		"damage_boost_1", "damage_boost_2", "crit_chance", "fire_rate", "reload_speed":
-			# Read live by weapon_base.gd at the point each stat is used.
-			pass
 		"max_health":
 			if player.stats:
 				player.stats.max_hp += 20
-		"health_regen":
-			# Read live each frame by player_3d.gd's _physics_process.
-			pass
 		"stamina_boost":
 			if player.stats:
 				player.stats.stamina_max += 30
@@ -285,24 +285,6 @@ func _apply_skill_effect(skill_id: StringName, level: int, is_replay: bool = fal
 			if player.stats:
 				player.stats.walk_speed *= 1.1
 				player.stats.run_speed *= 1.1
-		"xp_boost":
-			# Multiplier applied in XP gain
-			pass
-		"loot_luck":
-			# Read live by district_loot.gd at roll time.
-			pass
-		"silent_steps":
-			# Read directly each frame by player_3d.gd's noise_radius calc
-			pass
-		"cold_trail":
-			# Read directly by base_monster.gd when setting _investigate_timer
-			pass
-		"low_profile":
-			# Read directly by base_monster.gd._can_see_player() at acquire time
-			pass
-		"quiet_pace":
-			# Read directly by player_3d.gd._speed_for(State.STEALTH)
-			pass
 
 ## Static audit 2026-09-08: load_data() below used to call
 ## _apply_skill_effect() itself, at a moment (SaveSystem's data-parse phase)
@@ -336,7 +318,7 @@ func reset() -> void:
 
 func save_data() -> Dictionary:
 	return {
-		"unlocked_skills": _unlocked_skills,
+		"unlocked_skills": _unlocked_skills.duplicate(),
 		"skill_points": _skill_points
 	}
 
@@ -355,11 +337,13 @@ func load_data(data: Dictionary) -> void:
 	# already uses, and drop ids that aren't in SKILL_TREES at all.
 	_unlocked_skills = {}
 	for skill_id in raw:
-		var lvl: int = int(raw[skill_id]) if (raw[skill_id] is int or raw[skill_id] is float) else 0
+		if not (skill_id is String or skill_id is StringName):
+			continue
 		var cap := _max_level_for(StringName(skill_id))
-		if cap > 0 and lvl > 0:
-			_unlocked_skills[skill_id] = clampi(lvl, 0, cap)
-	_skill_points = clampi(int(data.get("skill_points", 0)), 0, 9999)
+		var lvl := ProgressTracker.bounded_count(raw[skill_id], cap)
+		if lvl > 0:
+			_unlocked_skills[skill_id] = lvl
+	_skill_points = ProgressTracker.bounded_count(data.get("skill_points"), 9999)
 	_guard_points()
 	# Effects are NOT reapplied here - this runs before the player node
 	# exists (see reapply_all_effects()'s comment). player_3d.gd calls

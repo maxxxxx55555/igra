@@ -2,10 +2,7 @@ extends Control
 
 @export var enable_character_screen: bool = true
 
-const PANEL := ThemeProvider.COLOR_BG_PANEL
-const INSET_FILL := ThemeProvider.COLOR_BG_PANEL2
 const BRASS := ThemeProvider.COLOR_AMBER
-const BRASS_DIM := ThemeProvider.COLOR_AMBER_DIM
 const EMBER := ThemeProvider.COLOR_DANGER
 const STEEL_TEXT := ThemeProvider.COLOR_TEXT_DIM
 const BONE_TEXT := ThemeProvider.COLOR_TEXT
@@ -43,8 +40,25 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	var left_x := 5.0
-	var stat_y := 5.0
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	add_child(scroll)
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 14)
+	panel.add_child(column)
+	var columns := HFlowContainer.new()
+	columns.add_theme_constant_override("h_separation", 24)
+	column.add_child(columns)
+	var gauges := VBoxContainer.new()
+	gauges.custom_minimum_size.x = 208
+	gauges.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gauges.add_theme_constant_override("separation", 10)
+	columns.add_child(gauges)
 	var stats := [
 		{"key": "CHAR_HEALTH", "color": EMBER},
 		{"key": "CHAR_STAMINA", "color": STAMINA},
@@ -53,141 +67,68 @@ func _build_ui() -> void:
 	]
 	for i in stats.size():
 		var s = stats[i]
-		var y := stat_y + i * 50
+		var row := HBoxContainer.new()
+		gauges.add_child(row)
 		var lbl := Label.new()
-		lbl.text = tr(s.key)
-		lbl.size = Vector2(80, 18)
-		lbl.position = Vector2(left_x, y)
-		lbl.add_theme_color_override("font_color", STEEL_TEXT)
-		lbl.add_theme_font_size_override("font_size", 10)
-		add_child(lbl)
-		var bar_bg := ColorRect.new()
-		bar_bg.color = INSET_FILL
-		bar_bg.size = Vector2(100, 8)
-		bar_bg.position = Vector2(left_x, y + 20)
-		add_child(bar_bg)
-		var bar_fill := ColorRect.new()
-		bar_fill.color = s.color
-		bar_fill.size = Vector2(100, 8)
-		bar_fill.position = Vector2(left_x, y + 20)
-		add_child(bar_fill)
-		_bar_fills.append(bar_fill)
+		lbl.text = s.key
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(lbl)
 		var val := Label.new()
 		val.name = "StatVal" + str(i)
-		val.size = Vector2(60, 18)
-		val.position = Vector2(left_x + 108, y)
-		val.add_theme_color_override("font_color", s.color)
-		val.add_theme_font_size_override("font_size", 10)
-		add_child(val)
+		val.add_theme_color_override("font_color", BONE_TEXT)
+		row.add_child(val)
 		_bar_values.append(val)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size.y = 8
+		bar.show_percentage = false
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = s.color
+		bar.add_theme_stylebox_override("fill", fill)
+		gauges.add_child(bar)
+		_bar_fills.append(bar)
 
-	var center_x := size.x * 0.35
-	var center_y := 10.0
-	var silhouette := ColorRect.new()
-	silhouette.color = INSET_FILL
-	silhouette.size = Vector2(80, 120)
-	silhouette.position = Vector2(center_x, center_y)
-	add_child(silhouette)
-	var head := ColorRect.new()
-	head.color = INSET_FILL
-	head.size = Vector2(24, 24)
-	head.position = Vector2(28, 4)
-	silhouette.add_child(head)
-	var body := ColorRect.new()
-	body.color = INSET_FILL
-	body.size = Vector2(40, 40)
-	body.position = Vector2(20, 32)
-	silhouette.add_child(body)
-	var hood := ColorRect.new()
-	hood.color = INSET_FILL
-	hood.size = Vector2(30, 12)
-	hood.position = Vector2(25, 0)
-	silhouette.add_child(hood)
-	var backpack := ColorRect.new()
-	backpack.color = INSET_FILL
-	backpack.size = Vector2(16, 30)
-	backpack.position = Vector2(8, 34)
-	silhouette.add_child(backpack)
+	var equipment := VBoxContainer.new()
+	equipment.custom_minimum_size.x = 176
+	equipment.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	equipment.add_theme_constant_override("separation", 8)
+	columns.add_child(equipment)
+	for eq_slot: int in _EQUIP_ORDER:
+		var slot := Button.new()
+		slot.text = _EQUIP_KEYS[eq_slot]
+		slot.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		CraftThemeBridge.prepare_action(slot)
+		equipment.add_child(slot)
+		var icon_parent := _slot_icon(slot, 28)
+		slot.pressed.connect(func() -> void:
+			if _inv and _inv.has_method("unequip_item") and not _inv.get_equipped(eq_slot).is_empty():
+				_inv.unequip_item(eq_slot))
+		_equip_slots.append({"box": slot, "icon": icon_parent, "slot": eq_slot})
 
-	var slot_x := size.x - 105.0
-	var slot_y := 5.0
-	for i in _EQUIP_ORDER.size():
-		var eq_slot: int = _EQUIP_ORDER[i]
-		var y := slot_y + i * 50
-		var slot := ColorRect.new()
-		slot.color = PANEL
-		slot.size = Vector2(90, 42)
-		slot.position = Vector2(slot_x, y)
-		add_child(slot)
-		var border := ColorRect.new()
-		border.color = BRASS_DIM
-		border.size = Vector2(92, 44)
-		border.position = Vector2(-1, -1)
-		border.mouse_filter = Control.MOUSE_FILTER_PASS
-		slot.add_child(border)
-		var icon_parent := Control.new()
-		icon_parent.name = "Icon"
-		icon_parent.size = Vector2(28, 28)
-		icon_parent.position = Vector2(4, 7)
-		icon_parent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(icon_parent)
-		var lbl := Label.new()
-		lbl.name = "Label"
-		lbl.text = tr(_EQUIP_KEYS[eq_slot])
-		lbl.size = Vector2(56, 32)
-		lbl.position = Vector2(34, 5)
-		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.add_theme_color_override("font_color", BRASS_DIM)
-		lbl.add_theme_font_size_override("font_size", 8)
-		slot.add_child(lbl)
-		slot.gui_input.connect(func(event: InputEvent):
-			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-				if _inv and _inv.has_method("unequip_item") and _inv.get_equipped(eq_slot).size() > 0:
-					_inv.unequip_item(eq_slot)
-			)
-		_equip_slots.append({"box": slot, "icon": icon_parent, "label": lbl, "slot": eq_slot})
-
-	var grid_y := slot_y + _EQUIP_ORDER.size() * 50 + 10
+	CraftThemeBridge.add_rule(column)
 	var grid_label := Label.new()
 	grid_label.text = tr("INV_QUICK_ACCESS")
-	grid_label.size = Vector2(size.x, 18)
-	grid_label.position = Vector2(0, grid_y)
-	grid_label.add_theme_color_override("font_color", BONE_TEXT)
-	grid_label.add_theme_font_size_override("font_size", 10)
-	add_child(grid_label)
-	var cols := 4
-	var rows := 2
-	var slot_sz := 44
-	var gap := 4
-	var grid_start_x := (size.x - (slot_sz * cols + gap * (cols - 1))) * 0.5
-	var grid_start_y := grid_y + 22
-	for i in cols * rows:
-		var col := i % cols
-		var row = i / cols
-		var slot := ColorRect.new()
-		slot.color = PANEL
-		slot.size = Vector2(slot_sz, slot_sz)
-		slot.position = Vector2(grid_start_x + col * (slot_sz + gap), grid_start_y + row * (slot_sz + gap))
-		add_child(slot)
-		var border := ColorRect.new()
-		border.color = BRASS_DIM
-		border.size = Vector2(slot_sz + 2, slot_sz + 2)
-		border.position = Vector2(-1, -1)
-		slot.add_child(border)
-		var icon_parent := Control.new()
-		icon_parent.name = "Icon"
-		icon_parent.size = Vector2(slot_sz - 8, slot_sz - 8)
-		icon_parent.position = Vector2(4, 4)
-		icon_parent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(icon_parent)
-		var si := i
-		slot.mouse_filter = Control.MOUSE_FILTER_STOP
-		slot.gui_input.connect(func(event: InputEvent):
-			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-				_on_quick_slot_clicked(si)
-			)
-		_quick_slots.append({"box": slot, "icon": icon_parent})
+	grid_label.add_theme_color_override("font_color", BRASS)
+	column.add_child(grid_label)
+	var grid := HFlowContainer.new()
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	column.add_child(grid)
+	for i in _GRID_COUNT:
+		var slot := Button.new()
+		slot.custom_minimum_size = Vector2(56, 56)
+		grid.add_child(slot)
+		slot.pressed.connect(_on_quick_slot_clicked.bind(i))
+		_quick_slots.append({"box": slot, "icon": _slot_icon(slot, 36)})
+
+func _slot_icon(slot: Button, edge: int) -> Control:
+	var icon := Control.new()
+	icon.name = "Icon"
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.size = Vector2(edge, edge)
+	icon.position = Vector2(10, 10)
+	slot.add_child(icon)
+	return icon
 
 func _process(delta: float) -> void:
 	if not enable_character_screen: return
@@ -215,7 +156,7 @@ func _update_stats() -> void:
 
 	for i in 4:
 		if i < _bar_fills.size():
-			_bar_fills[i].size.x = 100.0 * ratios[i]
+			_bar_fills[i].value = 100.0 * ratios[i]
 		if i < _bar_values.size():
 			_bar_values[i].text = vals[i]
 

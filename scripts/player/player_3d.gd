@@ -18,12 +18,17 @@ enum State { IDLE, WALK, RUN, STEALTH, CROUCH }
 @export var mouse_sens: float = 0.003
 @export var fps_eye_height: float = 1.7
 
-## Anti-slop night beam: warm tungsten key, a 54 deg cone and a 26 m reach.
-## The scene's authored colour/angle/range are overridden here so the look is
-## owned by code and survives every respawn/upgrade reapply.
-const FLASHLIGHT_COLOR: Color = Color(1.0, 0.902, 0.722, 1.0)  # #ffe6b8
-const FLASHLIGHT_ANGLE: float = 54.0
-const FLASHLIGHT_RANGE: float = 26.0
+## One real spot and shadow map. Normal visibility follows its soft footprint;
+## UV and overdrive use only the original, upgradeable core.
+const FLASHLIGHT_COLOR: Color = Color(1.0, 0.886, 0.69, 1.0)  # warm tungsten #ffe2b0 core
+const PATRON_FLASHLIGHT_COLOR: Color = Color("#f0c46c")
+const _LampResponse := preload("res://scripts/player/flashlight.gd")
+const FLASHLIGHT_ANGLE: float = 38.0
+const FLASHLIGHT_FOCUS_SCALE: float = 0.58
+const FLASHLIGHT_SPILL_DEG: float = 2.0
+const FLASHLIGHT_MAX_ANGLE: float = 88.0  # 38 + five 10-degree upgrades
+const FLASHLIGHT_RANGE: float = 32.0
+const FLASHLIGHT_ENERGY: float = 8.8
 
 var current_state: State = State.IDLE
 var hp: float:
@@ -45,13 +50,35 @@ var battery: float:
 			SecurityVault.set_guarded_float(&"runtime_player_battery_%d" % get_instance_id(), clampf(value, 0.0, maxf(0.001, battery_max)))
 var _collision_guard: AntiTunnelCollisionGuard = null
 var look_dir: Vector3 = Vector3.FORWARD
+var _beam_ramp: float = 1.0
+var _beam_trail := Vector2.ZERO
+var _beam_sway := Vector2.ZERO
+# Net input, not camera bob, recoil, checkpoint pose or wrist sway.
+var _sweep_look := Vector2.ZERO
+var _sweep_walk := 0.0
+var _swept_beam := false
+var _breath_phase := 0.0
+var _normal_beam_angle: float = FLASHLIGHT_ANGLE
+var _beam_core_angle: float = FLASHLIGHT_ANGLE
 var flashlight_enabled: bool = true
 var gameplay_active: bool = false
 var noise_level: float = 0.0
 var can_move: bool = false
 var _walk_t: float = 0.0
 var _footstep_dust_node: GPUParticles3D = null
-var _step_timer: float = 0.0
+# One audible contact per camera bob cycle (4 radians per metre).
+const STRIDE_M := TAU / 4.0
+var _step_distance := 0.0
+var _braking_speed := 0.0
+const PULSE_COOLDOWN_MS := 45
+const FULL_FIRST_MS := 18
+const FULL_GAP_MS := 110
+const FULL_SECOND_MS := 28
+
+var _last_pulse_frame := -1
+var _next_pulse_us := 0
+var _pending_pulse_ms := 0
+var _full_tail_pending := false
 var cone_add_ok: bool = false
 var cone_amber_ok: bool = false
 var visibility: float = 1.0
@@ -90,6 +117,9 @@ var _crouch_held: bool = false
 var _crouch_timer: float = 0.0
 var _hiding_spot: Node3D = null
 var _in_hiding: bool = false
+var _before_hiding := Vector3.ZERO
+var _motion_noise_left := 0.0
+var _last_motion_radius := 0.0
 var _footstep_system: Node = null
 const INTERACTOR_SCRIPT: Script = preload("res://scripts/player/interactor.gd")
 var _interactor: Node = null
@@ -132,6 +162,7 @@ const SWIPE_CROUCH_MIN_PX: float = 160.0
 const SWIPE_CROUCH_MAX_MS: int = 300
 const SWIPE_CROUCH_SLANT: float = 0.5
 var _crouch_toggled: bool = false
+var _resume_crouch := false
 var _swipe_start: Dictionary = {}
 var _stand_eye_height: float = 1.7
 ## GDD §7 / S02, relative to walking with the flashlight on (the shipped baseline, 1.0): the light off halves
@@ -167,6 +198,7 @@ var _was_on_floor: bool = true
 ## same exposure; this was never a test-only gap.
 var _last_grounded_pos: Vector3 = Vector3.ZERO
 var _airborne_sec: float = 0.0
+var _landing_drop := 0.0
 ## A real jump/fall off a ledge is well under this; only a hole with
 ## nothing to land on keeps is_on_floor() false this long. Time-based
 ## rather than an absolute Y threshold - it catches a hole at ANY depth
@@ -180,6 +212,7 @@ var _remote_pos: Vector3 = Vector3.ZERO
 var _remote_rot: float = 0.0
 
 @onready var pivot: Node3D = $ModelPivot
+@onready var backpack_node := $ModelPivot.get_node_or_null("Backpack") as Node3D
 @onready var flashlight_pivot: Node3D = $ModelPivot/FlashlightPivot
 @onready var flashlight: SpotLight3D = $ModelPivot/FlashlightPivot/Flashlight
 @onready var cone: MeshInstance3D = $ModelPivot/FlashlightPivot/ConeMesh
@@ -199,16 +232,16 @@ func _is_fps_view() -> bool:
 	var cam: Camera3D = vp.get_camera_3d() if vp else null
 	if cam == null:
 		return false
-	return cam.global_position.distance_to(global_position) < 2.5
+	var flag: Variant = cam.get("fps_mode")
+	if flag is bool and bool(flag):
+		return true
+	return cam.global_position.distance_to(global_position) < 2.8
 
 func _setup_cone(force_off: bool) -> void:
 	cone.visible = not force_off
 	if force_off:
 		cone_add_ok = false
 		cone_amber_ok = false
-
-
-
 		return
 	# Was an inline hand-rolled shader string (axial fade only); the art pass's
 	# flashlight_cone.gdshader is the same technique with added rim falloff
@@ -217,6 +250,8 @@ func _setup_cone(force_off: bool) -> void:
 	var code := shader_res.code
 	var sm := ShaderMaterial.new()
 	sm.shader = shader_res
+	if cone.mesh is CylinderMesh:
+		sm.set_shader_parameter(&"cylinder_height", (cone.mesh as CylinderMesh).height)
 	cone.set_surface_override_material(0, sm)
 	cone_add_ok = true
 	cone_amber_ok = code.contains("blend_add") and code.contains("unshaded") and not ("vec3(1,1,1)" in code or "vec3(1.0, 1.0, 1.0)" in code or "vec3(0.8" in code)
@@ -257,6 +292,7 @@ func _setup_cone(force_off: bool) -> void:
 
 
 func _ready() -> void:
+	set_process(false) # The unscaled haptic clock only runs between beats.
 	process_mode = Node.PROCESS_MODE_INHERIT
 	can_move = true
 
@@ -265,6 +301,7 @@ func _ready() -> void:
 	# The scene's capsule is a shared sub-resource: crouching edits this player's own copy.
 	var body_shape := $CollisionShape3D as CollisionShape3D
 	body_shape.shape = body_shape.shape.duplicate()
+	_headroom_ray.exclude = [get_rid()]
 	# FINAL HARDENING PASS (2026-09-12): using a medkit/battery from any
 	# inventory UI (character_screen.gd, hud_3d.gd quickbar, inventory_ui.gd,
 	# quick_wheel_ui.gd) has always routed through InventoryManager.use_item()
@@ -294,11 +331,12 @@ func _ready() -> void:
 	# battery_capacity, move_speed, inventory_space, light_radius) - every
 	# Continue silently reset them to unboosted base. Reapply here, once,
 	# before stats/hp/stamina/battery below read their now-correct values.
-	_scene_flashlight_energy = flashlight.light_energy
-	_scene_flashlight_range = FLASHLIGHT_RANGE
-	flashlight.light_color = FLASHLIGHT_COLOR
+	flashlight.light_color = PATRON_FLASHLIGHT_COLOR if (BillingService != null and BillingService.is_patron()) else FLASHLIGHT_COLOR
+	_flashlight_color = flashlight.light_color
 	flashlight.spot_angle = FLASHLIGHT_ANGLE
 	flashlight.spot_range = FLASHLIGHT_RANGE
+	if BillingService != null and not BillingService.entitlements_changed.is_connected(refresh_shop_flashlight_upgrades):
+		BillingService.entitlements_changed.connect(refresh_shop_flashlight_upgrades)
 	if SkillTreeManager:
 		SkillTreeManager.reapply_all_effects()
 	# Flashlight upgrades were only applied at purchase, so every respawn or
@@ -322,6 +360,9 @@ func _ready() -> void:
 		add_child(_collision_guard)
 
 	ShadowAndRestorationRig.configure_mobile_shadows(flashlight, null)
+	refresh_flashlight_range()
+	_beam_core_angle = _normal_beam_angle
+	refresh_flashlight_optics()
 	_update_flashlight_shadows("shadows", SettingsManager.get_setting("shadows", 2))
 	EventBus.settings_changed.connect(_update_flashlight_shadows)
 	dust.emitting = enable_dust
@@ -378,7 +419,19 @@ func _ready() -> void:
 	EventBus.player_battery_changed.emit(1.0)
 	# listeners (the daily "dark segment") assumed the light started off; it starts on
 	EventBus.flashlight_state_changed.emit(flashlight_enabled)
+	_reset_beam_sweep()
 	EventBus.game_started.connect(_on_game_started)
+	EventBus.district_entered.connect(_reset_beam_sweep.unbind(1))
+	EventBus.game_state_changed.connect(_cancel_pulses.unbind(1))
+	EventBus.district_entered.connect(_cancel_pulses.unbind(1))
+	EventBus.player_died.connect(_cancel_pulses)
+	EventBus.game_over.connect(_cancel_pulses)
+	EventBus.settings_changed.connect(_on_haptics_setting)
+	EventBus.item_picked_up.connect(_pickup_pulse)
+	EventBus.streetlight_activated.connect(_lamp_pulse)
+	EventBus.puzzle_solved.connect(_switch_pulse)
+	Wave2Flow.relay_collected.connect(_relay_pulse)
+	Wave2Flow.fusebox_repaired.connect(_fusebox_pulse)
 	var weapons := WeaponManager.new()
 	weapons.name = "WeaponManager"
 	add_child(weapons)
@@ -401,10 +454,14 @@ func _ready() -> void:
 		call_deferred("_on_game_started")
 
 func _update_flashlight_shadows(key: String, value: Variant) -> void:
-	if key == "shadows":
-		var quality := int(value)
-		flashlight.shadow_enabled = enable_shadows and quality > 0
-		flashlight.shadow_caster_mask = ShadowAndRestorationRig.ALL_CASTER_LAYERS if quality >= 2 else ShadowAndRestorationRig.WORLD_CASTER_LAYER
+	if key != "shadows" and key != "graphics_tier":
+		return
+	var quality := int(value) if key == "shadows" else int(SettingsManager.get_setting("shadows", 2))
+	var tier := int(value) if key == "graphics_tier" else int(SettingsManager.get_setting("graphics_tier", 2))
+	flashlight.shadow_enabled = enable_shadows and quality > 0
+	# Keep solid architecture and actors. A second pass over the entire
+	# skyline and pole batches is reserved for desktop Ultra.
+	flashlight.shadow_caster_mask = ShadowAndRestorationRig.ALL_CASTER_LAYERS if quality >= 2 and tier > 2 else ShadowAndRestorationRig.WORLD_CASTER_LAYER
 
 
 func _buffer_jump() -> void:
@@ -415,6 +472,18 @@ func _buffer_jump() -> void:
 ## fling) - no legitimate district floor sits anywhere near this deep.
 ## Zero cost when nothing is wrong (one float compare per physics frame).
 func _check_fall_recovery() -> void:
+	# A legacy checkpoint may be at the bottom of a now-relocated shaft.
+	# Legitimate exploration is explicitly owned by the well; an orphaned
+	# underground floor must never become its own recovery target.
+	if global_position.y < -2.0 and not bool(get_meta(&"inside_well", false)):
+		var target := _last_grounded_pos
+		if not target.is_finite() or target == Vector3.ZERO or target.y < 0.0:
+			target = preload("res://scripts/world/world_runtime.gd").PLAYER_SPAWN_POS
+		global_position = target
+		velocity = Vector3.ZERO
+		reset_physics_interpolation()
+		mark_spawn_as_grounded(target)
+		return
 	if _airborne_sec < MAX_AIRBORNE_SEC:
 		return
 	if _last_grounded_pos == Vector3.ZERO:
@@ -431,28 +500,70 @@ func _check_fall_recovery() -> void:
 ## safety net - exactly the frame(s) most exposed to falling through floor
 ## that doesn't exist yet.
 func mark_spawn_as_grounded(pos: Vector3) -> void:
+	if _in_hiding:
+		_exit_hiding(false)
+	_stun_timer = 0.0
 	_last_grounded_pos = pos
 	_airborne_sec = 0.0
+	_landing_drop = 0.0
+	velocity = Vector3.ZERO
+	_dash_timer = 0.0
+	_jump_buffer_timer = 0.0
+	_sync_beam_aim()
+	reset_physics_interpolation()
+
+func checkpoint_position() -> Vector3:
+	# The collision exception only exists while the locker is occupied.
+	return _before_hiding if _in_hiding else global_position
+
+func checkpoint_pose() -> Dictionary:
+	return {"yaw": rotation.y, "pitch": _pitch, "beam_on": flashlight_enabled,
+		"depleted": _light_died, "crouched": _crouching, "winded": _winded}
+
+func restore_checkpoint_pose(pose: Dictionary) -> void:
+	rotation.y = float(pose.get("yaw", rotation.y))
+	_pitch = float(pose.get("pitch", _pitch))
+	_reset_beam_sweep()
+	_winded = bool(pose.get("winded", false)) and stamina < stats.stamina_max * RUN_RESUME_FRACTION
+	# Resume the posture, never the held input. A fresh movement command
+	# can stand us up only if there is room for the full capsule.
+	_resume_crouch = bool(pose.get("crouched", false))
+	_crouch_toggled = false
+	_clear_touch_state()
+	_update_crouch_body(1.0)
+	var requested := bool(pose.get("beam_on", true))
+	flashlight_enabled = requested and battery > 0.0
+	_light_died = battery <= 0.0 and (requested or bool(pose.get("depleted", false)))
+	_beam_ramp = 1.0 if flashlight_enabled else 0.0
+	flashlight.visible = flashlight_enabled
+	dust.emitting = flashlight_enabled
+	EventBus.flashlight_state_changed.emit(flashlight_enabled)
+	reset_physics_interpolation()
 
 ## Камера ищется отдельно от старта игры: направление движения считается от её
 ## базиса, поэтому до первого game_started ссылка тоже обязана быть валидной.
 func _resolve_camera() -> void:
-	if is_instance_valid(_fps_cam):
+	if not is_inside_tree() or is_queued_for_deletion():
 		return
-	var cam: Camera3D = get_viewport().get_camera_3d() if get_viewport() != null else null
-	if cam == null and get_tree() != null:
-		cam = get_tree().root.get_node_or_null("Main3D/Camera3D") as Camera3D
-	if cam == null and get_tree() != null and get_tree().current_scene != null:
-		cam = get_tree().current_scene.find_child("Camera3D", true, false) as Camera3D
+	if is_instance_valid(_fps_cam) and _fps_cam.is_inside_tree() and not _fps_cam.is_queued_for_deletion():
+		return
+	var tree := get_tree()
+	var cam := get_viewport().get_camera_3d()
+	if cam == null and tree.root != null:
+		cam = tree.root.get_node_or_null("Main3D/Camera3D") as Camera3D
+	if cam == null and tree.current_scene != null and not tree.current_scene.is_queued_for_deletion():
+		cam = tree.current_scene.find_child("Camera3D", true, false) as Camera3D
 	_fps_cam = cam
 	if _fps_cam != null and _fps_cam.has_method("set_fps"):
 		_fps_cam.set_fps(true)
 
 func _on_game_started() -> void:
+	_cancel_pulses()
 	if _net_active and not is_multiplayer_authority():
 		return
 	gameplay_active = true
 	_resolve_camera()
+	_reset_beam_sweep()
 	# Режимом курсора владеет InputService (он же вернёт захват после паузы).
 	InputService.refresh_mouse_mode()
 
@@ -473,7 +584,7 @@ var _pinch_dist: float = 0.0
 var _look_touch_index: int = -1
 
 func _input(event: InputEvent) -> void:
-	if not gameplay_active:
+	if not gameplay_active or UIManager.is_hud_blocked():
 		_clear_touch_state()
 		return
 	if _net_active and not is_multiplayer_authority():
@@ -484,6 +595,10 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMagnifyGesture:
 		_zoom_camera((event as InputEventMagnifyGesture).factor)
 	elif event is InputEventScreenTouch:
+		# One hit test per press for all three trackers. Always deliver releases,
+		# including a finger that ends on a button or outside the viewport.
+		if event.pressed and not event.canceled and not _world_gesture_finger(event):
+			return
 		_track_look_ownership(event)
 		_track_swipe(event)
 		_track_pinch(event)
@@ -502,13 +617,8 @@ func _track_look_ownership(event: InputEventScreenTouch) -> void:
 		if event.index == _look_touch_index:
 			_look_touch_index = -1
 		return
-	if _look_touch_index != -1 or UIManager.is_hud_blocked():
-		return
-	if event.position.x < get_viewport().get_visible_rect().size.x * JOY_ZONE_RATIO:
-		return
-	if _touch_on_control(event.position):
-		return
-	_look_touch_index = event.index
+	if _look_touch_index == -1:
+		_look_touch_index = event.index
 
 ## Whether a visible, touch-handling Control sits under the point: buttons, scrollers, and anything with a gui_input
 ## handler (the joystick, the quick slots). Plain backdrops that merely stop the mouse are not touch controls.
@@ -517,9 +627,9 @@ func _touch_on_control(pos: Vector2) -> bool:
 		var c := node as Control
 		if not c.is_visible_in_tree() or c.mouse_filter != Control.MOUSE_FILTER_STOP:
 			continue
-		if not (c is BaseButton or c is ScrollContainer or c.has_method("_gui_input") or not c.gui_input.get_connections().is_empty()):
+		if not c.get_global_rect().has_point(pos):
 			continue
-		if c.get_global_rect().has_point(pos):
+		if c is BaseButton or c is ScrollContainer or c.has_method("_gui_input") or c.gui_input.has_connections():
 			return true
 	return false
 
@@ -529,8 +639,6 @@ func _touch_on_control(pos: Vector2) -> bool:
 ## presses out of swipe/pinch, so they can no longer form a look-zone pinch or a
 ## crouch toggle. (GAMEPLAY_AUDIT P1: HUD touches still entered pinch/swipe.)
 func _world_gesture_finger(event: InputEventScreenTouch) -> bool:
-	if UIManager.is_hud_blocked():
-		return false
 	if event.position.x < get_viewport().get_visible_rect().size.x * JOY_ZONE_RATIO:
 		return false
 	return not _touch_on_control(event.position)
@@ -544,20 +652,23 @@ func _clear_touch_state() -> void:
 	_swipe_start.clear()
 	_look_touch_index = -1
 	_pinch_dist = 0.0
+	_tap_age = 99.0
+	_tap_held = false
+	_jump_buffer_timer = 0.0
+	_crouch_held = false
+	_crouch_timer = 0.0
 
 func _track_swipe(event: InputEventScreenTouch) -> void:
 	if event.canceled:
 		_swipe_start.erase(event.index)
 		return
 	if event.pressed:
-		if not _world_gesture_finger(event):
-			return
 		_swipe_start[event.index] = {"pos": event.position, "ms": Time.get_ticks_msec()}
 		return
-	var start: Dictionary = _swipe_start.get(event.index, {})
-	_swipe_start.erase(event.index)
-	if start.is_empty():
+	if not _swipe_start.has(event.index):
 		return
+	var start: Dictionary = _swipe_start[event.index]
+	_swipe_start.erase(event.index)
 	var swipe: Vector2 = event.position - start["pos"]
 	if swipe.y >= SWIPE_CROUCH_MIN_PX and absf(swipe.x) <= swipe.y * SWIPE_CROUCH_SLANT \
 			and Time.get_ticks_msec() - int(start["ms"]) <= SWIPE_CROUCH_MAX_MS:
@@ -566,44 +677,40 @@ func _track_swipe(event: InputEventScreenTouch) -> void:
 ## Follows every finger down in the look zone; the moment the second one lands together with the first, the pair
 ## is a pinch and neither of them is a crouch swipe any more.
 func _track_pinch(event: InputEventScreenTouch) -> void:
-	if not event.pressed:
+	if not event.pressed or event.canceled:
 		if _touch_pos.erase(event.index):
 			_pinch_dist = 0.0
 		return
-	if not _world_gesture_finger(event):
-		return
-	if _touch_pos.has(event.index):
-		_touch_pos.clear()
 	_pinch_dist = 0.0
-	_touch_pos[event.index] = {"pos": event.position, "ms": Time.get_ticks_msec()}
+	_touch_pos[event.index] = event.position
 	if _touch_pos.size() != 2:
 		return
-	var first: Dictionary = _touch_pos.values()[0]
-	var second: Dictionary = _touch_pos.values()[1]
-	if absi(int(first["ms"]) - int(second["ms"])) > PINCH_PAIR_MS:
-		return
-	var pos_a: Vector2 = first["pos"]
-	var pos_b: Vector2 = second["pos"]
-	_pinch_dist = pos_a.distance_to(pos_b)
-	for finger in _touch_pos:
+	for finger: int in _touch_pos:
+		if finger == event.index or not _swipe_start.has(finger):
+			continue
+		if Time.get_ticks_msec() - int(_swipe_start[finger]["ms"]) > PINCH_PAIR_MS:
+			return
+		_pinch_dist = event.position.distance_to(_touch_pos[finger])
 		_swipe_start.erase(finger)
+		_swipe_start.erase(event.index)
+		return
 
 ## Moves a finger of the look zone and, in a pinch, zooms by how much the pair spread or closed since the last
 ## drag; true while the drag belongs to a pinch, so the look does not turn with it.
 func _pinch_drag(event: InputEventScreenDrag) -> bool:
 	if not _touch_pos.has(event.index):
 		return false
-	_touch_pos[event.index]["pos"] = event.position
+	_touch_pos[event.index] = event.position
 	if _pinch_dist <= 0.0:
 		return false
-	var fingers: Array = _touch_pos.values()
-	var pos_a: Vector2 = fingers[0]["pos"]
-	var pos_b: Vector2 = fingers[1]["pos"]
-	var dist: float = pos_a.distance_to(pos_b)
-	if dist > 0.0:
-		_zoom_camera(dist / _pinch_dist)
-		_pinch_dist = dist
-	return true
+	for finger: int in _touch_pos:
+		if finger != event.index:
+			var dist := event.position.distance_to(_touch_pos[finger])
+			if dist > 0.0:
+				_zoom_camera(dist / _pinch_dist)
+				_pinch_dist = dist
+			return true
+	return false
 
 func _zoom_camera(mult: float) -> void:
 	if GameManager.is_playing() and is_instance_valid(_fps_cam) and _fps_cam.has_method("zoom_by"):
@@ -611,11 +718,52 @@ func _zoom_camera(mult: float) -> void:
 
 ## GOLD MASTER v4: Invert Look flips only the vertical (pitch) axis — the
 ## conventional meaning of "invert look", not left/right.
+func has_swept_beam() -> bool:
+	return _swept_beam
+
+
+func _reset_beam_sweep() -> void:
+	_sweep_look = Vector2.ZERO
+	_sweep_walk = 0.0
+	_swept_beam = false
+	_beam_trail = Vector2.ZERO
+	_beam_sway = Vector2.ZERO
+	flashlight.rotation = Vector3.ZERO
+	_sync_beam_aim()
+
+
+func _sync_beam_aim() -> void:
+	if is_instance_valid(_fps_cam) and _fps_cam.has_method("set_pitch"):
+		_fps_cam.set_pitch(_pitch)
+	if is_instance_valid(flashlight_pivot) and flashlight_pivot.is_inside_tree():
+		flashlight_pivot.global_rotation = Vector3(_pitch, global_rotation.y, 0.0)
+
+
 func _apply_look(yaw_delta: float, pitch_delta: float) -> void:
 	rotation.y += yaw_delta
 	if SettingsManager != null and SettingsManager.is_look_inverted():
 		pitch_delta = -pitch_delta
+	var old_pitch := _pitch
 	_pitch = clampf(_pitch + pitch_delta, -1.5, 1.5)
+	if not _swept_beam and GameManager.is_playing() and not get_tree().paused:
+		_sweep_look += Vector2(yaw_delta, _pitch - old_pitch)
+		_swept_beam = _sweep_look.length_squared() >= Vector2(0.08, 0.0).length_squared()
+	# Aim and interaction stay exact. Only the projected spot trails the wrist.
+	if flashlight_enabled and not _ViewMotion.calm():
+		_beam_trail = (_beam_trail - Vector2(pitch_delta, yaw_delta) * 0.16).limit_length(0.021)
+	_sync_beam_aim()
+
+# Use the speed at release for braking. A run used to coast longer than a walk;
+# a direct stick reversal now spends the first part of its turn braking, too.
+func _ease_stride(current: Vector2, target: Vector2, delta: float) -> Vector2:
+	var speed := current.length()
+	var desired := target.length()
+	if desired < speed or current.dot(target) < 0.0:
+		_braking_speed = maxf(_braking_speed, speed)
+		return current.move_toward(target, _braking_speed * delta / DECEL_SEC)
+	_braking_speed = 0.0
+	return current.move_toward(target, desired * delta / ACCEL_SEC)
+
 
 func _physics_process(delta: float) -> void:
 	delta = clampf(delta, 0.0, 0.05) if is_finite(delta) else 0.0
@@ -636,19 +784,36 @@ func _physics_process(delta: float) -> void:
 		# Static audit 2026-09-08: "health_regen" skill was purchasable but
 		# nothing ever read it - buying it did nothing. Gated on is_playing()
 		# so it stops on death/menu like the FPS sampling above.
-		var regen_lvl: int = SkillTreeManager.get_skill_level(&"health_regen") if SkillTreeManager else 0
 		_since_hurt += delta
-		if regen_lvl > 0 and hp > 0.0:
-			heal(2.0 * regen_lvl * delta)
-		elif hp > 0.0 and _since_hurt >= _REGEN_DELAY_SEC:
-			heal(_BASE_HP_REGEN_PER_SEC * delta)
+		var health := hp
+		if health > 0.0 and health < stats.max_hp:
+			var regen_lvl: int = SkillTreeManager.get_skill_level(&"health_regen") if SkillTreeManager else 0
+			if regen_lvl > 0:
+				heal(2.0 * regen_lvl * delta)
+			elif _since_hurt >= _REGEN_DELAY_SEC:
+				heal(_BASE_HP_REGEN_PER_SEC * delta)
+	# A stun must count down even on frames where movement is blocked.
+	# Keep it independent of the locker / scripted movement lock.
+	if _in_hiding and (not is_instance_valid(_hiding_spot) or not _hiding_spot.is_inside_tree() or _hiding_spot.is_queued_for_deletion()):
+		_exit_hiding(false)
+	if _dodge_cooldown > 0.0:
+		_dodge_cooldown -= delta
+	if _strobe_cooldown > 0.0:
+		_strobe_cooldown -= delta
+	if _iframes > 0.0:
+		_iframes -= delta
+	if _damage_grace_timer > 0.0:
+		_damage_grace_timer -= delta
+	_stun_timer = maxf(0.0, _stun_timer - delta)
 	visibility = get_visibility_scale()
 	# the held mouse button fires only while the mouse is captured (a touch never captures it, and the first finger's touches are
 	# emulated clicks); on a phone the attack button's own hold fires (InputService.attack_held)
 	if gameplay_active and ((Input.is_action_pressed("attack") and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED) or InputService.attack_held):
 		_hold_fire()
 	_tick_uv(delta)
-	if not can_move:
+	if not can_move or _stun_timer > 0.0:
+		noise_level = 0.0
+		_last_motion_radius = 0.0
 		velocity = Vector3.ZERO
 		_safe_move(delta)
 		return
@@ -660,7 +825,10 @@ func _physics_process(delta: float) -> void:
 	var desired: State = State.IDLE
 
 	# Handle crouch input (long press on stealth key)
+	if moving:
+		_resume_crouch = false
 	if InputService.is_stealth_just_pressed():
+		_resume_crouch = false
 		_crouch_held = true
 		_crouch_timer = 0.0
 	if InputService.is_stealth_held():
@@ -673,7 +841,7 @@ func _physics_process(delta: float) -> void:
 	if moving:
 		if _in_hiding:
 			desired = State.CROUCH
-		elif _crouch_wanted():
+		elif _crouching:
 			desired = State.CROUCH
 		elif InputService.is_stealth_toggled():
 			desired = State.STEALTH
@@ -718,25 +886,31 @@ func _physics_process(delta: float) -> void:
 		State.RUN: noise_radius = 8.0
 		State.CROUCH: noise_radius = 0.5
 		_: noise_radius = 0.0
-	if moving and noise_radius > 0.0:
+	# Hearing still samples noise_level continuously. Broadcast motion only
+	# on onset, louder transitions and at most every 100 ms during a stride.
+	_motion_noise_left -= delta
+	if moving and noise_radius > 0.0 and (_motion_noise_left <= 0.0 or noise_radius > _last_motion_radius):
+		_motion_noise_left = 0.1
 		EventBus.noise_emitted.emit(Vector2(global_position.x, global_position.z), noise_radius)
+	_last_motion_radius = noise_radius if moving else 0.0
 	var weight_speed_mult := 1.0 - weight_ratio * 0.5
 	var crouch_speed_mult := CROUCH_SPEED_MULT if current_state == State.CROUCH else 1.0
 	var final_speed: float = speed * weight_speed_mult * crouch_speed_mult
-	var planar := dir.normalized() * final_speed if moving else Vector3.ZERO
+	# Preserve the virtual stick's throw: feathering it should not snap to a full walk.
+	var planar := dir.normalized() * final_speed * minf(1.0, dir_2d.length()) if moving else Vector3.ZERO
 	if _dash_timer > 0.0:
 		_dash_timer -= delta
 		planar = _dash_dir * DODGE_DASH_SPEED
 	if _dash_timer <= 0.0 and is_on_floor():
-		var rate: float = maxf(final_speed, stats.walk_speed) / (ACCEL_SEC if moving else DECEL_SEC)
-		var eased := Vector2(velocity.x, velocity.z).move_toward(Vector2(planar.x, planar.z), rate * delta)
+		var eased := _ease_stride(Vector2(velocity.x, velocity.z), Vector2(planar.x, planar.z), delta)
 		velocity = Vector3(eased.x, velocity.y, eased.y)
 	else:
 		velocity = Vector3(planar.x, velocity.y, planar.z)
 	if is_on_floor():
 		_coyote_timer = coyote_time
 		_was_on_floor = true
-		_last_grounded_pos = global_position
+		if global_position.y >= 0.0 and not bool(get_meta(&"inside_well", false)):
+			_last_grounded_pos = global_position
 		_airborne_sec = 0.0
 	else:
 		_coyote_timer -= delta
@@ -752,9 +926,19 @@ func _physics_process(delta: float) -> void:
 		_coyote_timer = 0.0
 		_jump_buffer_timer = 0.0
 	velocity += get_gravity() * delta
+	var stride_start := global_position
+	var intended_travel := Vector2(velocity.x, velocity.z).length() * delta
 	_safe_move(delta)
+	var travel := 0.0
 	if is_on_floor():
-		ProgressTracker.distance += Vector2(velocity.x, velocity.z).length() * delta
+		# The guard can call move_and_slide several times. Count the full
+		# stride, but never a recovery teleport or a push from a wall.
+		var displacement := global_position - stride_start
+		travel = minf(intended_travel, Vector2(displacement.x, displacement.z).length())
+		if not _swept_beam and moving and GameManager.is_playing() and not UIManager.is_hud_blocked():
+			_sweep_walk += clampf(displacement.dot(dir.normalized()), 0.0, travel)
+			_swept_beam = _sweep_walk >= 0.5
+		ProgressTracker.distance += travel
 	_check_fall_recovery()
 
 	if moving:
@@ -768,7 +952,7 @@ func _physics_process(delta: float) -> void:
 			rotation.y = lerp_angle(rotation.y, target_angle, 2.0 * delta)
 		pivot.rotation.y = 0.0
 		look_dir = Vector3(dir.x, 0, dir.z).normalized()
-		_walk_t += delta * speed * 0.5
+		_walk_t += travel * 0.5
 		if enable_walk_sway:
 			var sway := sin(_walk_t * 8.0) * 0.04
 			torso.rotation.z = sway
@@ -793,11 +977,19 @@ func _physics_process(delta: float) -> void:
 	flashlight_pivot.global_rotation = Vector3(_pitch, global_rotation.y, 0.0)
 	var in_fps: bool = _is_fps_view()
 	human_body.visible = enable_human_body and not in_fps
-	var backpack_node := pivot.get_node_or_null("Backpack") as Node3D
 	if backpack_node != null:
 		backpack_node.visible = false
 
-	flashlight.visible = flashlight_enabled
+	# A hidden, switched-off beam must not flash back into existence during
+	# the last frames of its fade (or reveal unlit cells on the map).
+	_beam_ramp = move_toward(_beam_ramp, 1.0 if flashlight_enabled else 0.0, delta * 14.0)
+	flashlight.visible = _beam_ramp > 0.0 and (flashlight_enabled or flashlight.visible)
+	var beam_target := _normal_beam_angle * (FLASHLIGHT_FOCUS_SCALE if is_beam_focused() else 1.0)
+	if not is_equal_approx(_beam_core_angle, beam_target):
+		var angle := lerpf(_beam_core_angle, beam_target, 1.0 - exp(-22.0 * delta))
+		_beam_core_angle = beam_target if is_equal_approx(angle, beam_target) else angle
+		refresh_flashlight_optics()
+	_settle_beam(delta, travel, in_fps)
 	_update_flashlight_near_field(delta)
 	_update_low_battery_flicker()
 	# Конус — вид от третьего лица; из глаз он превращается в засвет во весь экран.
@@ -810,30 +1002,17 @@ func _physics_process(delta: float) -> void:
 	elif _footstep_dust_node:
 		_footstep_dust_node.emitting = false
 
-	if moving and enable_step_sound:
-		_step_timer += delta * speed * 0.5
-		if _step_timer >= 1.5:
-			_step_timer = 0.0
+	if moving and enable_step_sound and is_on_floor():
+		_step_distance += travel
+		if _step_distance >= STRIDE_M:
+			_step_distance = fmod(_step_distance, STRIDE_M)
 			_emit_footstep(weight_ratio)
 	else:
-		_step_timer = 0.0
+		_step_distance = STRIDE_M * 0.5
 
 	_update_stamina(delta)
 	_update_battery(delta)
 
-	if _dodge_cooldown > 0.0:
-		_dodge_cooldown -= delta
-	if _strobe_cooldown > 0.0:
-		_strobe_cooldown -= delta
-	if _iframes > 0.0:
-		_iframes -= delta
-	if _damage_grace_timer > 0.0:
-		_damage_grace_timer -= delta
-	if _stun_timer > 0.0:
-		_stun_timer -= delta
-		can_move = false
-	else:
-		can_move = true
 	_tick_attack(delta)
 	if _combo_timer > 0.0:
 		_combo_timer -= delta
@@ -855,7 +1034,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		if _footstep_dust_node and is_instance_valid(_footstep_dust_node):
 			_footstep_dust_node.queue_free()
-	elif what == NOTIFICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST:
+	elif what in [NOTIFICATION_PAUSED, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
+		_cancel_pulses()
 		_clear_touch_state()
 
 func _speed_for(state: State) -> float:
@@ -876,14 +1056,14 @@ func _speed_for(state: State) -> float:
 ## docs/DESIGN_AUDIT_ARENA.md P2 low_profile: base_monster.gd reads this to
 ## gate the sight-range reduction (sneaking + flashlight off only).
 func is_sneaking() -> bool:
-	return current_state == State.STEALTH or current_state == State.CROUCH
+	return _crouching or current_state == State.STEALTH or current_state == State.CROUCH
 
 ## Settings > Crouch Input: Long Press (hold the key), Button (crouch while it is down), Disabled; a swipe down also toggles it.
 func _crouch_wanted() -> bool:
 	var mode := int(SettingsManager.get_setting("crouch_input", 0))
 	if mode == CROUCH_INPUT_DISABLED:
 		return false
-	return _crouch_toggled or (_crouch_held and (mode == CROUCH_INPUT_BUTTON or _crouch_timer > CROUCH_HOLD_SEC))
+	return _resume_crouch or _crouch_toggled or (_crouch_held and (mode == CROUCH_INPUT_BUTTON or _crouch_timer > CROUCH_HOLD_SEC))
 
 ## The body follows the crouch key: the capsule shrinks with its feet on the ground, the eye lowers smoothly, and
 ## a low ceiling keeps the player crouched until there is room to stand.
@@ -897,27 +1077,74 @@ func _update_crouch_body(delta: float) -> void:
 		shape.position.y = -(STAND_CAPSULE_HEIGHT - height) * 0.5
 	_resolve_camera()
 	if _fps_cam != null and "fps_eye_height" in _fps_cam:
-		var eye := _stand_eye_height - (CROUCH_EYE_DROP if _crouching else 0.0)
+		if _landing_drop > 0.0:
+			_landing_drop = move_toward(_landing_drop, 0.0, delta * 0.55)
+			if _ViewMotion.calm():
+				_landing_drop = 0.0
+		var eye := _stand_eye_height - (CROUCH_EYE_DROP if _crouching else 0.0) - _landing_drop
 		_fps_cam.fps_eye_height = lerpf(_fps_cam.fps_eye_height, eye, clampf(EYE_LERP_SPEED * delta, 0.0, 1.0))
 
 ## Room to stand: nothing between the crouched head and the standing head.
 func _has_headroom() -> bool:
 	var crouched_top := CROUCH_CAPSULE_HEIGHT * 0.5 - (STAND_CAPSULE_HEIGHT - CROUCH_CAPSULE_HEIGHT) * 0.5
-	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3(0.0, crouched_top, 0.0),
-		global_position + Vector3(0.0, STAND_CAPSULE_HEIGHT * 0.5 + STAND_CLEARANCE, 0.0))
-	query.exclude = [get_rid()]
-	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	_headroom_ray.from = global_position + Vector3.UP * crouched_top
+	_headroom_ray.to = global_position + Vector3.UP * (STAND_CAPSULE_HEIGHT * 0.5 + STAND_CLEARANCE)
+	return get_world_3d().direct_space_state.intersect_ray(_headroom_ray).is_empty()
 
-## How visible the player is to monsters, 0 (hidden) to VISIBILITY_RUN; the HUD bar and base_monster.gd read it.
+# The model and beam follow the same feet. Blocking against a wall adds no sway.
+func view_stride() -> Vector3:
+	var speed := Vector2(velocity.x, velocity.z).length() if is_on_floor() else 0.0
+	return Vector3(_walk_t * 8.0, clampf(speed / 4.0, 0.0, 1.0), 1.0 if current_state == State.RUN else 0.0)
+
+
+func _settle_beam(delta: float, travel: float, first_person: bool) -> void:
+	if not first_person or not flashlight_enabled or _ViewMotion.calm() or _uv_on:
+		_beam_trail = Vector2.ZERO
+		_beam_sway = Vector2.ZERO
+		flashlight.rotation = Vector3.ZERO
+		return
+	# One stride every 4 radians/metre, breathing at the camera's 1.6 rad/s.
+	# Use real ground travel so pressing against a wall does not pump the light.
+	_breath_phase = fmod(_breath_phase + delta * 1.6, TAU)
+	var step := _walk_t * 8.0
+	var weight := clampf(travel / maxf(0.001, delta * 4.0), 0.0, 1.0)
+	var sway := Vector2(sin(step) * 0.0045, sin(step * 0.5) * 0.0055) * weight
+	sway.x += sin(_breath_phase) * 0.0022
+	_beam_sway = _beam_sway.lerp(sway, 1.0 - exp(-delta * 19.0))
+	_beam_trail *= exp(-delta * 17.0)
+	var offset := (_beam_sway + _beam_trail) * (0.35 if is_beam_focused() else 1.0)
+	flashlight.rotation = Vector3(offset.x, offset.y, 0.0)
+
+
+## Reapply on mode/angle changes only. During focus, fade the spill
+## continuously with the same easing as the core instead of snapping.
+func refresh_flashlight_optics() -> void:
+	var focus := _normal_beam_angle * FLASHLIGHT_FOCUS_SCALE
+	var spread := 0.0 if _uv_on else smoothstep(focus, _normal_beam_angle, _beam_core_angle)
+	# Compress the remaining margin as the core is upgraded. Every rank
+	# remains visibly wider without crossing the spot shadow projection limit.
+	var margin := clampf((FLASHLIGHT_MAX_ANGLE - _normal_beam_angle) / (FLASHLIGHT_MAX_ANGLE - FLASHLIGHT_ANGLE), 0.0, 1.0)
+	flashlight.spot_angle = _beam_core_angle + FLASHLIGHT_SPILL_DEG * margin * spread
+	# A softer shoulder around a brighter centre, no second fill light.
+	flashlight.spot_angle_attenuation = lerpf(0.88, 3.6, spread)
+	flashlight.spot_attenuation = 1.65
+
+
+func is_beam_focused() -> bool:
+	return flashlight_enabled and HorrorTension.get_flashlight_beam_multiplier() > 1.0
+
+## The HUD and enemy sight sensors use the same signature.
 func get_visibility_scale() -> float:
 	if _in_hiding:
 		return 0.0
 	var v: float = 1.0
 	if not flashlight_enabled:
 		v *= VISIBILITY_FLASHLIGHT_OFF
+	elif is_beam_focused():
+		v *= 1.4
 	if current_state == State.RUN:
 		v *= VISIBILITY_RUN
-	elif current_state == State.CROUCH:
+	elif _crouching or current_state == State.CROUCH:
 		v *= CROUCH_VISIBILITY_MULT
 	return v
 
@@ -963,24 +1190,34 @@ func _update_stamina(delta: float) -> void:
 		_winded = true
 	elif _winded and stamina >= stats.stamina_max * RUN_RESUME_FRACTION:
 		_winded = false
-	if absf(stamina - prev) > 0.01:
-		EventBus.player_stamina_changed.emit(stamina / stats.stamina_max)
+	if stamina != prev and (absf(stamina - prev) > 0.01 or stamina == 0.0 or stamina == stats.stamina_max):
+		EventBus.player_stamina_changed.emit(stamina / maxf(stats.stamina_max, 0.001))
 
+
+var _last_battery_ratio: float = -1.0
+
+func _report_battery_drain(charge: float) -> void:
+	var ratio := charge / maxf(battery_max, 0.001)
+	if absf(ratio - _last_battery_ratio) >= 0.001 or (ratio != _last_battery_ratio and (ratio == 0.0 or ratio == 1.0)):
+		_last_battery_ratio = ratio
+		EventBus.player_battery_changed.emit(ratio)
 
 func _update_battery(delta: float) -> void:
 	# E13: a screen over the world (inventory, map, journal, workbench) does not stop it, so the light keeps burning
 	# behind it; only a state that stops the world (menu, pause, death, victory) holds the battery.
-	if not flashlight_enabled or not gameplay_active or get_tree().paused or not GameManager.is_playing():
+	if not gameplay_active or get_tree().paused or not GameManager.is_playing():
 		return
-	var prev := battery
 	if LightGrid.is_lit(global_position, 0.3):
-		battery = clampf(battery + OFFLINE_RECHARGE_PER_SEC * delta, 0.0, battery_max)
+		var old_charge := battery
+		var new_charge := clampf(old_charge + OFFLINE_RECHARGE_PER_SEC * delta, 0.0, battery_max)
+		if new_charge != old_charge:
+			battery = new_charge
 		if GameplayDirector != null:
 			GameplayDirector.warmth = clampf(GameplayDirector.warmth + OFFLINE_WARMTH_PER_SEC * delta, 0.0, 100.0)
-		if absf(battery - prev) > 0.01:
-			EventBus.player_battery_changed.emit(battery / battery_max)
-		if _light_died and battery > 0.0:
-			toggle_flashlight()
+		_report_battery_drain(new_charge)
+		_sync_battery_power(new_charge)
+		return
+	if not flashlight_enabled:
 		return
 	# Модификатор NG+ "long_night": battery 0.8 = на 20% меньше света с
 	# элемента, то есть ручка делит запас, а значит умножает расход.
@@ -988,39 +1225,135 @@ func _update_battery(delta: float) -> void:
 	var drain: float = BATTERY_DRAIN_PER_SEC / batt_mult if batt_mult > 0.0 else BATTERY_DRAIN_PER_SEC
 	drain *= 1.0 - _flashlight_drain_cut
 	drain *= _shop_flashlight_drain_mult()
+	if is_beam_focused():
+		drain *= 2.0
 	if _uv_on:
 		drain *= UV_BATTERY_DRAIN_MULT
-	battery = clampf(battery - drain * delta, 0.0, battery_max)
-	if absf(battery - prev) > 0.01:
-		EventBus.player_battery_changed.emit(battery / battery_max)
-	if battery <= 0.0 and flashlight_enabled:
+	var remaining := clampf(battery - drain * delta, 0.0, battery_max)
+	battery = remaining
+	_report_battery_drain(remaining)
+	_sync_battery_power(remaining)
+
+func _sync_battery_power(charge: float = battery) -> void:
+	# A recharge is not a tap: it must never arm Overdrive, vibrate the
+	# phone or override an intentional switch-off.
+	if _light_died and charge > 0.0:
+		_light_died = false
+		flashlight_enabled = true
+		EventBus.flashlight_state_changed.emit(true)
+	elif charge <= 0.0 and flashlight_enabled:
 		flashlight_enabled = false
 		_light_died = true
 		EventBus.flashlight_state_changed.emit(false)
-		flashlight.visible = false
-		dust.emitting = false
+		if is_instance_valid(flashlight):
+			flashlight.visible = false
+		if is_instance_valid(dust):
+			dust.emitting = false
+
+# One shared motor. Incidental feedback yields to a pending network signature.
+func _can_pulse() -> bool:
+	return OS.has_feature("mobile") and SettingsManager.haptics_enabled() \
+		and self == GameManager.player and gameplay_active and GameManager.is_playing() \
+		and is_inside_tree() and not is_queued_for_deletion() and not get_tree().paused
+
+
+func _pulse(milliseconds: int) -> void:
+	if _pending_pulse_ms == 0 and _can_pulse():
+		_try_pulse(milliseconds)
+
+
+func _try_pulse(milliseconds: int, gap_ms: int = 0) -> bool:
+	var frame := Engine.get_process_frames()
+	if frame == _last_pulse_frame or Time.get_ticks_usec() < _next_pulse_us:
+		return false
+	_last_pulse_frame = frame
+	Input.vibrate_handheld(milliseconds)
+	_next_pulse_us = Time.get_ticks_usec() + 1000 * maxi(PULSE_COOLDOWN_MS, milliseconds + gap_ms)
+	return true
+
+
+func _network_pulse(milliseconds: int, full: bool = false) -> void:
+	if _pending_pulse_ms > 0 or not _can_pulse():
+		return
+	_pending_pulse_ms = milliseconds
+	_full_tail_pending = full
+	set_process(true)
+	_advance_pulses()
+
+
+func _process(_delta: float) -> void:
+	_advance_pulses()
+
+
+# Retry a busy first slot. FULL's 110 ms of silence start AFTER its first
+# 18 ms pulse, independent of hit-stop, slow motion and render frame rate.
+func _advance_pulses() -> void:
+	if not _can_pulse() or _pending_pulse_ms == 0:
+		_cancel_pulses()
+	elif _try_pulse(_pending_pulse_ms, FULL_GAP_MS if _full_tail_pending else 0):
+		if _full_tail_pending:
+			_pending_pulse_ms = FULL_SECOND_MS
+			_full_tail_pending = false
+		else:
+			_cancel_pulses()
+
+
+func _on_haptics_setting(key: String, value: Variant) -> void:
+	if key == "haptics" and not value:
+		_cancel_pulses()
+
+
+func _cancel_pulses() -> void:
+	set_process(false)
+	_pending_pulse_ms = 0
+	_full_tail_pending = false
+
+
+func _pickup_pulse(_id: StringName, _amount: int) -> void:
+	if not UIManager.is_hud_blocked():
+		_pulse(14)
+
+
+func _relay_pulse() -> void:
+	# The fourth coil also ignites the street. Reserve that beat for the lamp.
+	if Wave2Flow.parts_collected() != 4:
+		_network_pulse(18)
+
+
+func _lamp_pulse(_id: String) -> void:
+	_network_pulse(38)
+
+
+func _switch_pulse(_id: StringName, _district: StringName) -> void:
+	_pulse(28)
+
+
+func _fusebox_pulse(_district_index: int) -> void:
+	_network_pulse(FULL_FIRST_MS, true)
+
 
 func toggle_flashlight() -> void:
 	if battery <= 0.0:
 		return
 	_light_died = false
 	flashlight_enabled = not flashlight_enabled
-	EventBus.flashlight_state_changed.emit(flashlight_enabled)
+	var tactile_ms := 12
 	## Same physical button, double tap: Overdrive Pulse. No new HUD control,
 	## real 18% battery cost + 4 s dim, so the risk/reward dilemma is live.
 	var tension := get_node_or_null("/root/HorrorTension")
 	if tension != null:
 		var result: Dictionary = tension.call("register_flashlight_tap", global_position, battery)
 		if bool(result.get("triggered", false)):
+			flashlight_enabled = true
+			tactile_ms = 32
 			consume_battery(float(result.get("battery_cost", 0.0)))
 			EventBus.inventory_notice.emit(LocalizationManager.t("HUD_OVERDRIVE_READY"))
 
+	EventBus.flashlight_state_changed.emit(flashlight_enabled)
+	_pulse(tactile_ms)
+
 func get_noise_level() -> float:
-	var weather_mod := 0.0
-	var ws = get_tree().root.get_node_or_null("/root/WeatherSystem")
-	if ws and ws.has_method("get_noise_modifier"):
-		weather_mod = ws.get_noise_modifier()
-	return noise_level + weather_mod
+	return noise_level
 
 func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, _type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BLUNT) -> void:
 	if _net_active and not is_multiplayer_authority():
@@ -1056,8 +1389,7 @@ func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, _type: EnemyRo
 	if _src_pos != Vector3.ZERO:
 		EventBus.player_damage_direction.emit(amount, _src_pos)  # 3.15 — индикатор направления урона
 	EventBus.player_damaged.emit(amount)
-	if OS.has_feature("mobile"):
-		Input.vibrate_handheld(60)
+	_pulse(55)
 
 	if hp <= 0.0:
 		gameplay_active = false
@@ -1091,7 +1423,11 @@ func heal(amount: float) -> void:
 	hp = clampf(hp + amount, 0.0, stats.max_hp)
 	EventBus.player_health_changed.emit(hp / stats.max_hp)
 
+const _EffectPool := preload("res://scripts/effects/vfx_pool.gd")
+const _ViewMotion := preload("res://scripts/weapons/viewmodel_motion.gd")
+
 func _safe_move(delta: float) -> void:
+	var incoming := velocity
 	safe_margin = maxf(safe_margin, 0.045)
 	if (collision_mask & 1) == 0:
 		collision_mask |= 1
@@ -1099,6 +1435,20 @@ func _safe_move(delta: float) -> void:
 		_collision_guard.move_guarded(self, velocity, delta)
 	else:
 		move_and_slide()
+	if _airborne_sec > 0.10 and incoming.y < -2.5 and is_on_floor() and not _ViewMotion.calm():
+		_landing_drop = clampf((-incoming.y - 2.5) * 0.012, 0.0, 0.085)
+	incoming.y = 0.0
+	if incoming.length_squared() < 0.25:
+		return
+	for i in get_slide_collision_count():
+		var slide := get_slide_collision(i)
+		var other := slide.get_collider() as RigidBody3D
+		if other != null and other.is_in_group(&"physics_props"):
+			var normal := slide.get_normal()
+			normal.y = 0.0
+			if normal.length_squared() > 0.25:
+				normal = normal.normalized()
+				other.nudge(-normal * maxf(0.0, -incoming.dot(normal)))
 
 func get_battery() -> float:
 	return battery
@@ -1106,12 +1456,12 @@ func get_battery() -> float:
 func consume_battery(amount: float) -> void:
 	battery = clampf(battery - amount, 0.0, battery_max)
 	EventBus.player_battery_changed.emit(battery / battery_max)
+	_sync_battery_power()
 
 func add_battery(amount: float) -> void:
 	battery = clampf(battery + amount, 0.0, battery_max)
 	EventBus.player_battery_changed.emit(battery / battery_max)
-	if _light_died and battery > 0.0:
-		toggle_flashlight()
+	_sync_battery_power()
 
 ## Ported from the dead scripts/player/player.gd - same match, same two
 ## effects (ItemData.Effect only defines HEAL/RECHARGE today; anything
@@ -1132,11 +1482,24 @@ func _on_item_consumed(id: StringName, effect: StringName, value: float) -> void
 const NOISE_BOMB := preload("res://scripts/gameplay/noise_bomb.gd")
 
 func _throw_noise_bomb() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	# No orphan during a scene swap: allocate only after validating the owner.
+	var tree := get_tree()
+	if tree == null or tree.current_scene == null or tree.current_scene.is_queued_for_deletion():
+		return
+	var scene := tree.current_scene
 	var camera := get_viewport().get_camera_3d()
 	var aim: Vector3 = -camera.global_transform.basis.z if camera != null else -global_transform.basis.z
 	var bomb: RigidBody3D = NOISE_BOMB.new()
-	get_tree().current_scene.add_child(bomb)
-	bomb.call("launch", global_position + Vector3.UP * 1.5 + aim * 0.6, aim)
+	var start := global_position + Vector3.UP * 1.5 + aim * 0.6
+	scene.add_child(bomb)
+	if not is_instance_valid(bomb):
+		return
+	if not bomb.is_inside_tree() or tree.current_scene != scene or scene.is_queued_for_deletion():
+		bomb.queue_free()
+		return
+	bomb.call("launch", start, aim)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _net_active and not is_multiplayer_authority():
@@ -1204,7 +1567,7 @@ func _monsters_in_cone(range_m: float, min_dot: float) -> Array[Node3D]:
 		if not (m is Node3D) or not is_instance_valid(m):
 			continue
 		var to_target: Vector3 = (m as Node3D).global_position - origin
-		if to_target.length() <= range_m and forward.normalized().dot(to_target.normalized()) >= min_dot:
+		if to_target.length_squared() <= range_m * range_m and forward.normalized().dot(to_target.normalized()) >= min_dot and _action_clear(m):
 			out.append(m as Node3D)
 	return out
 
@@ -1218,6 +1581,7 @@ const UV_LIGHT_COLOR := Color(0.62, 0.56, 0.82)
 var _uv_on: bool = false
 var _uv_tick: float = 0.0
 var _flashlight_color: Color = Color.WHITE
+var _default_flashlight_color := FLASHLIGHT_COLOR
 
 func toggle_uv() -> void:
 	if not ProgressTracker.has_crafted("uv_flashlight"):
@@ -1230,6 +1594,7 @@ func _set_uv(on: bool) -> void:
 	if on == _uv_on:
 		return
 	_uv_on = on
+	refresh_flashlight_optics()
 	if on:
 		_flashlight_color = flashlight.light_color
 	flashlight.light_color = UV_LIGHT_COLOR if on else _flashlight_color
@@ -1244,7 +1609,7 @@ func _tick_uv(delta: float) -> void:
 	if _uv_tick > 0.0:
 		return
 	_uv_tick = UV_TICK_SEC
-	for m in _monsters_in_cone(UV_RANGE, cos(deg_to_rad(flashlight.spot_angle))):
+	for m in _monsters_in_cone(UV_RANGE, cos(deg_to_rad(_beam_core_angle))):
 		if m.has_method("take_damage"):
 			m.call("take_damage", UV_DPS * UV_TICK_SEC, global_position, EnemyRosterData.DamageType.ELECTRIC)
 
@@ -1311,8 +1676,7 @@ func _handle_attack() -> void:
 	_attack_phase = "windup"
 	_attack_timer = cd["windup"]
 	_combo_timer = COMBO_WINDOW
-	if OS.has_feature("mobile"):
-		Input.vibrate_handheld(25)
+	_pulse(25)
 
 
 func _tick_attack(delta: float) -> void:
@@ -1346,6 +1710,20 @@ const MELEE_REACH: float = 2.7
 const MELEE_MASK: int = 1 | 2
 const MELEE_MAX_RESULTS: int = 64
 
+var _action_ray := PhysicsRayQueryParameters3D.new()
+
+func _action_clear(target: Node3D) -> bool:
+	if not target.is_inside_tree() or target.is_queued_for_deletion() or target.get_world_3d() != get_world_3d():
+		return false
+	if not _action_ray.hit_from_inside:
+		_action_ray.collision_mask = 1
+		_action_ray.hit_from_inside = true
+		_action_ray.exclude = [get_rid()]
+	_action_ray.from = global_position + Vector3.UP * 0.3
+	_action_ray.to = target.global_position + Vector3.UP * 0.15
+	var hit := get_world_3d().direct_space_state.intersect_ray(_action_ray)
+	return hit.is_empty() or hit.collider == target
+
 func _swing_hits() -> void:
 	if _melee_query == null:
 		var reach := SphereShape3D.new()
@@ -1356,16 +1734,27 @@ func _swing_hits() -> void:
 		_melee_query.exclude = [get_rid()]
 	_melee_query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0.0, 0.2, 0.0))
 	var nearest: Node3D = null
+	var prop: RigidBody3D
+	var closest := INF
 	for hit in get_world_3d().direct_space_state.intersect_shape(_melee_query, MELEE_MAX_RESULTS):
 		var body := hit["collider"] as Node3D
-		if body != null and body.has_method("take_damage") and (nearest == null or body.global_position.distance_squared_to(global_position) < nearest.global_position.distance_squared_to(global_position)):
+		if body is RigidBody3D and body.is_in_group(&"physics_props"):
+			var to_prop := body.global_position - global_position
+			if to_prop.length_squared() < closest and -global_basis.z.dot(to_prop.normalized()) > 0.35 and _action_clear(body):
+				prop = body
+				closest = to_prop.length_squared()
+			continue
+		if body != null and body.has_method("take_damage") and (nearest == null or body.global_position.distance_squared_to(global_position) < nearest.global_position.distance_squared_to(global_position)) and _action_clear(body):
 			nearest = body
 	if nearest != null:
 		_on_attack_hit(nearest)
-
-## The freeze of a landed melee hit, and of the last hit of a combo (WowDirector caps it at 80 ms).
-const MELEE_HIT_STOP_MS: float = 50.0
-const MELEE_FINISHER_STOP_MS: float = 80.0
+	elif prop != null and _attack_phase == "active" and not _hit_registered:
+		_hit_registered = true
+		var push := prop.global_position - global_position
+		push.y = 0.0
+		prop.strike((push.normalized() + Vector3.UP * 0.15) * 32.0, prop.global_position + Vector3.UP * 0.24)
+		_EffectPool.contact(prop, -1, prop.global_position + Vector3.UP * 0.24, -push.normalized())
+		_pulse(16)
 
 func _on_attack_hit(body: Node) -> void:
 	if _attack_phase != "active":
@@ -1389,7 +1778,6 @@ func _on_attack_hit(body: Node) -> void:
 			from_behind = 1.5
 	var final_dmg: float = cd3["dmg"] * (1.0 + bonus) * from_behind * NewGamePlus.get_player_damage_multiplier()
 	body.take_damage(final_dmg, global_position, EnemyRosterData.DamageType.BLUNT)
-	WowDirector.hit_stop(MELEE_FINISHER_STOP_MS if _chain_landed else MELEE_HIT_STOP_MS)
 	if cd3["knockback"] > 0.0 and body is Node3D:
 		var kb_dir: Vector3 = (body.global_position - global_position).normalized()
 		kb_dir.y = 0.0
@@ -1397,9 +1785,12 @@ func _on_attack_hit(body: Node) -> void:
 			body.apply_knockback(kb_dir * cd3["knockback"])
 
 
-## The weapon's recoil (WeaponBase.fire) kicks the first-person view; the shot itself has gone along the aim already (camera_follow_3d.gd).
+func confirm_weapon_hit(milliseconds: int) -> void:
+	_pulse(milliseconds)
+
+## Camera kick follows the shot, without changing the aim used by the ray.
 func apply_recoil(amount: float) -> void:
-	if _fps_cam and is_instance_valid(_fps_cam) and _fps_cam.has_method("kick"):
+	if not _ViewMotion.calm() and _fps_cam and is_instance_valid(_fps_cam) and _fps_cam.has_method("kick"):
 		_fps_cam.kick(amount)
 
 func grant_iframes(duration: float) -> void:
@@ -1410,7 +1801,8 @@ func apply_stun(duration: float = 0.3) -> void:
 		_combo_break = true
 		_attack_phase = "none"
 		_attack_timer = 0.0
-	_stun_timer = duration
+	if is_finite(duration):
+		_stun_timer = maxf(_stun_timer, duration)
 
 
 ## Keys or stick (x right, y back) turned into a world direction relative to where the view looks.
@@ -1504,6 +1896,7 @@ func _enter_hiding(spot: Node3D) -> void:
 		return
 	if spot.has_method("enter") and not spot.call("enter", self):
 		return
+	_before_hiding = global_position
 	_hiding_spot = spot
 	_in_hiding = true
 	can_move = false
@@ -1512,28 +1905,36 @@ func _enter_hiding(spot: Node3D) -> void:
 	visibility = 0.0
 	EventBus.player_hiding_changed.emit(true)
 
-func _exit_hiding() -> void:
-	if _hiding_spot:
-		if is_instance_valid(_hiding_spot) and _hiding_spot.has_method("exit"):
+func _exit_hiding(step_out: bool = true) -> void:
+	if is_instance_valid(_hiding_spot):
+		if _hiding_spot is HidingSpot:
+			_hiding_spot.exit(step_out and _hiding_spot.is_inside_tree())
+		elif step_out and _hiding_spot.is_inside_tree() and _hiding_spot.has_method("exit"):
 			_hiding_spot.call("exit")
-		_in_hiding = false
-		can_move = true
-		visibility = 1.0
-		EventBus.player_hiding_changed.emit(false)
-		_hiding_spot = null
+	_in_hiding = false
+	can_move = true
+	visibility = 1.0
+	EventBus.player_hiding_changed.emit(false)
+	_hiding_spot = null
 
 ## Range comes from two independent sources (blueprint-bought flashlight
 ## upgrades here, the skill-tree's "light_radius" skill) - _upgrade_range_bonus
 ## caches the former so _refresh_flashlight_range() can recompute the sum
 ## whenever either one changes, instead of one call overwriting the other.
 var _upgrade_range_bonus: float = 0.0
-## Authored beam energy and the cinematic 26 m range are the base every upgrade
-## and skill scales; the formulas used to hard-code 1.0 / 8.0, so buying
-## Brightness dimmed the light ~20x and light_radius shortened it.
-var _scene_flashlight_energy: float = 1.0
+## The hand rig reads these nominal values to normalize its lens and dust.
+## Its legacy mount/reparent writes must not recalibrate the actual light.
+var _scene_flashlight_energy: float = FLASHLIGHT_ENERGY
 var _scene_flashlight_range: float = FLASHLIGHT_RANGE
 
+var _headroom_ray := PhysicsRayQueryParameters3D.new()
+var _near_ray := PhysicsRayQueryParameters3D.new()
+var _near_excluded: Array[RID] = []
+var _near_exclusions_left: float = 0.0
 var _near_field_scale: float = 1.0
+var _near_target := 1.0
+var _near_direction := Vector3.ZERO
+var _near_left := 0.0
 var _held_flicker_scale: float = 1.0
 
 static func near_field_multiplier(distance_m: float) -> float:
@@ -1542,32 +1943,55 @@ static func near_field_multiplier(distance_m: float) -> float:
 
 func _update_flashlight_near_field(delta: float) -> void:
 	if not flashlight_enabled:
+		_near_left = 0.0
 		return
 	var camera := get_viewport().get_camera_3d()
 	var origin := camera.global_position if camera != null else flashlight.global_position
 	var forward := -camera.global_basis.z if camera != null else -flashlight.global_basis.z
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + forward * 2.2, 1, [get_rid()])
-	for cap: CollisionObject3D in get_tree().get_nodes_in_group(&"well_enemy_cap"):
-		query.exclude = query.exclude + [cap.get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	var distance_m: float = origin.distance_to(hit.position) if not hit.is_empty() else 2.2
-	var target := near_field_multiplier(distance_m)
-	# Fast attack protects a newly approached wall. Release stays smooth when turning away.
-	_near_field_scale = lerpf(_near_field_scale, target, 1.0 - exp(-delta * (32.0 if target < _near_field_scale else 8.0)))
+	_near_left -= delta
+	_near_exclusions_left -= delta
+	if _near_exclusions_left <= 0.0:
+		_near_exclusions_left = 0.25
+		_near_excluded.clear()
+		_near_excluded.append(get_rid())
+		if get_tree().has_group(&"well_enemy_cap"):
+			for cap: CollisionObject3D in get_tree().get_nodes_in_group(&"well_enemy_cap"):
+				_near_excluded.append(cap.get_rid())
+		_near_ray.collision_mask = 1
+		_near_ray.exclude = _near_excluded
+	# Keep turns and approaches responsive, but do not re-query a still
+	# camera 60 times a second. Smooth the exposure every physics frame.
+	if _near_left <= 0.0 or _near_ray.from.distance_squared_to(origin) > 0.06 * 0.06 or forward.dot(_near_direction) < 0.999:
+		_near_left = 0.05
+		_near_direction = forward
+		_near_ray.from = origin
+		_near_ray.to = origin + forward * 2.2
+		var hit := get_world_3d().direct_space_state.intersect_ray(_near_ray)
+		_near_target = near_field_multiplier(origin.distance_to(hit.position) if not hit.is_empty() else 2.2)
+	_near_field_scale = lerpf(_near_field_scale, _near_target, 1.0 - exp(-delta * (32.0 if _near_target < _near_field_scale else 8.0)))
 
 func _update_low_battery_flicker() -> void:
 	if flashlight_stats == null:
 		return
 	if _base_flashlight_energy < 0.0:
 		_base_flashlight_energy = flashlight.light_energy
-	var ratio_pct: float = battery / maxf(battery_max, 0.001) * 100.0
-	var low: bool = flashlight_enabled and ratio_pct < flashlight_stats.flicker_battery_threshold
+	# A hidden spot has no rendered reach. Retain its nominal energy, just
+	# like a culled lamp, so restoring visibility never exposes a black beam.
+	if not flashlight_enabled and not flashlight.visible:
+		_flicker_next_msec = 0
+		_flickering = false
+		_held_flicker_scale = 1.0
+		if flashlight.light_energy != _base_flashlight_energy:
+			flashlight.light_energy = _base_flashlight_energy
+		return
+	var fraction := battery / maxf(battery_max, 0.001)
+	var low := flashlight_enabled and fraction < _LampResponse.WARNING_FRACTION
 	if low and not _low_battery_warned:
 		AudioManager.play_sfx(preload("res://assets/audio/sfx/ui_error.ogg"), -8.0)
-	_low_battery_warned = low
-	var tension := get_node_or_null("/root/HorrorTension")
-	var beam: float = 1.0 if tension == null else clampf(float(tension.call("get_flashlight_beam_multiplier")), 0.3, 2.5)
-	var flicker: bool = flashlight_enabled and ratio_pct < flashlight_stats.flicker_battery_threshold \
+	# Don't replay the warning every time a nearly empty torch is toggled.
+	_low_battery_warned = low or (_low_battery_warned and fraction < _LampResponse.WARNING_FRACTION)
+	var beam := HorrorTension.get_flashlight_beam_multiplier()
+	var flicker: bool = low \
 		and not _flashlight_stability_maxed \
 		and not bool(SettingsManager.get_setting("reduce_flash", false))
 	if flicker:
@@ -1575,11 +1999,12 @@ func _update_low_battery_flicker() -> void:
 		var now: int = Time.get_ticks_msec()
 		if now >= _flicker_next_msec:
 			_flicker_next_msec = now + FLICKER_HOLD_MSEC
-			_held_flicker_scale = 1.0 + (randf() * 2.0 - 1.0) * flashlight_stats.flicker_intensity
+			_held_flicker_scale = _LampResponse.warning_scale(fraction, now)
 	else:
+		_flicker_next_msec = 0
 		_flickering = false
 		_held_flicker_scale = 1.0
-	flashlight.light_energy = _base_flashlight_energy * beam * _held_flicker_scale * _near_field_scale * _strobe_scale
+	flashlight.light_energy = _base_flashlight_energy * beam * _beam_ramp * _held_flicker_scale * _near_field_scale * _strobe_scale
 
 func _shop_flashlight_brightness_mult() -> float:
 	if UpgradeSystem != null and UpgradeSystem.is_applied(&"upgrade_flashlight_brightness"):
@@ -1588,14 +2013,21 @@ func _shop_flashlight_brightness_mult() -> float:
 
 func _shop_flashlight_drain_mult() -> float:
 	if UpgradeSystem != null and UpgradeSystem.is_applied(&"upgrade_flashlight_battery"):
-		return 0.78
+		return 0.60
 	return 1.0
 
 func refresh_shop_flashlight_upgrades() -> void:
 	if flashlight == null:
 		return
+	_scene_flashlight_energy = FLASHLIGHT_ENERGY
 	_base_flashlight_energy = _scene_flashlight_energy * (1.0 + _flashlight_brightness_bonus) * _shop_flashlight_brightness_mult()
+	refresh_flashlight_optics()
 	flashlight.light_energy = _base_flashlight_energy
+	# Entitlement changes and optics initialization both come through here.
+	# Keep the return colour current even while UV is active.
+	_flashlight_color = PATRON_FLASHLIGHT_COLOR if BillingService != null and BillingService.is_patron() else _default_flashlight_color
+	if not _uv_on:
+		flashlight.light_color = _flashlight_color
 
 func apply_flashlight_upgrades(levels: Dictionary) -> void:
 	if not levels:
@@ -1608,7 +2040,9 @@ func apply_flashlight_upgrades(levels: Dictionary) -> void:
 	var a_bonus: float = fl_up.get_bonus("angle")
 	var bat_bonus: float = fl_up.get_bonus("battery")
 	_upgrade_range_bonus = fl_up.get_bonus("range")
-	flashlight.spot_angle = FLASHLIGHT_ANGLE + a_bonus
+	_normal_beam_angle = FLASHLIGHT_ANGLE + a_bonus
+	_beam_core_angle = _normal_beam_angle
+	refresh_flashlight_optics()
 	_flashlight_battery_bonus = bat_bonus
 	_flashlight_drain_cut = s_bonus
 	_flashlight_stability_maxed = fl_up.get_level("stability") >= fl_up.get_max_level()
@@ -1632,7 +2066,7 @@ var _base_flashlight_energy: float = -1.0
 var _flickering: bool = false
 var _low_battery_warned: bool = false
 ## v10 N034: the swing of the low-battery light was drawn on every physics frame (60 a second on the default settings); the light now changes at most three times a second (WCAG 2.3.1, docs/GAMEFEEL_SPEC.md).
-const FLICKER_HOLD_MSEC: int = 340
+const FLICKER_HOLD_MSEC: int = _LampResponse.HOLD_MS
 var _flicker_next_msec: int = 0
 const BATTERY_PER_SKILL_LVL: float = 25.0
 
@@ -1648,13 +2082,14 @@ func refresh_battery_max() -> void:
 ## changes last still sees the other's contribution.
 func refresh_flashlight_range() -> void:
 	var skill_lvl: int = SkillTreeManager.get_skill_level(&"light_radius") if SkillTreeManager else 0
+	_scene_flashlight_range = FLASHLIGHT_RANGE
 	flashlight.spot_range = _scene_flashlight_range * (1.0 + 0.2 * skill_lvl) + _upgrade_range_bonus
 
 ## The flash of the strobe flashlight and its sparks in front of the lens (scenes/vfx/vfx_strobe.tscn, W7); the sparks are not made with Reduce Flash.
 func _strobe_effects() -> void:
 	_strobe_flash()
 	if not bool(SettingsManager.get_setting("reduce_flash", false)):
-		preload("res://scripts/effects/vfx_pool.gd").spawn(preload("res://scenes/vfx/vfx_strobe.tscn"), flashlight.global_position - flashlight.global_transform.basis.z * 0.6, get_tree())
+		_EffectPool.spawn(preload("res://scenes/vfx/vfx_strobe.tscn"), flashlight.global_position - flashlight.global_transform.basis.z * 0.6, get_tree())
 
 ## N037: a damage-over-time tick is not a monster hit: it takes its health without
 ## the hurt sound, the direction indicator, the phone vibration, the regen reset or
@@ -1673,5 +2108,10 @@ func apply_dot(amount: float, _type: EnemyRosterData.DamageType = EnemyRosterDat
 
 
 func _exit_tree() -> void:
+	_cancel_pulses()
+	if is_instance_valid(BillingService) and BillingService.entitlements_changed.is_connected(refresh_shop_flashlight_upgrades):
+		BillingService.entitlements_changed.disconnect(refresh_shop_flashlight_upgrades)
+	if not is_instance_valid(SecurityVault):
+		return
 	for key in ["hp", "battery"]:
 		SecurityVault.forget_runtime_guard(StringName("runtime_player_%s_%d" % [key, get_instance_id()]))

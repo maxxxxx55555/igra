@@ -1,4 +1,6 @@
 extends Node
+
+const _SaveStore := preload("res://scripts/core/save_system.gd")
 ## Gate: adversarial attack simulation, headless.
 ## Scene: scenes/tools/attack_sim_scene.tscn
 ##
@@ -89,11 +91,11 @@ func _check_achievements_forgery_rejected() -> void:
 	# A validly re-signed body (the honest path: real grant, real _save())
 	# must still load correctly - the fix isn't a one-way brick.
 	AchievementManager._unlocked.clear()
-	AchievementManager._unlock(&"ach_01")
-	var was_unlocked: bool = AchievementManager.is_unlocked(&"ach_01")
+	AchievementManager._unlock(&"ach_02")
+	var was_unlocked: bool = AchievementManager.is_unlocked(&"ach_02")
 	AchievementManager._unlocked.clear()
 	AchievementManager._load()
-	_ok(was_unlocked and AchievementManager.is_unlocked(&"ach_01"),
+	_ok(was_unlocked and AchievementManager.is_unlocked(&"ach_02"),
 		"honestly-signed achievements.cfg still round-trips")
 
 func _check_achievements_legacy_migrates() -> void:
@@ -108,7 +110,7 @@ func _check_achievements_legacy_migrates() -> void:
 	AchievementManager._load()
 	_ok(AchievementManager.is_unlocked(&"ach_01"),
 		"legacy unsigned achievements.cfg is trusted once (compat, not a wipe)")
-	var migrated: Variant = SaveSystem.read_signed(path)
+	var migrated: Variant = _SaveStore.read_signed(path)
 	_ok(SecurityVault.has_checkpoint(path) and migrated is Dictionary and migrated.get("unlocked", {}).get("ach_01", false),
 		"legacy file is re-signed on load, not left plain forever")
 	AchievementManager._unlocked.clear()
@@ -356,7 +358,7 @@ func _check_main_authority_schema() -> void:
 	var scrap_data: ItemData = ItemDatabase.get_item(&"scrap")
 	_ok(scrap_data != null and scrap_count <= scrap_data.max_stack,
 		"forged scrap count 999999 clamps to max_stack (%s), got %d" % [
-			scrap_data.max_stack if scrap_data else "?", scrap_count])
+			str(scrap_data.max_stack) if scrap_data else "?", scrap_count])
 	InventoryManager.from_dict({})
 	# ProgressTracker: secrets beyond the real 26-secret total clamps down;
 	# shadow_kills can never exceed kills.
@@ -649,7 +651,7 @@ func _check_leaderboard_signed_and_validated() -> void:
 	f.close()
 	LocalLeaderboard._runs = []
 	LocalLeaderboard._load()
-	var migrated: Variant = SaveSystem.read_signed(path)
+	var migrated: Variant = _SaveStore.read_signed(path)
 	_ok(LocalLeaderboard._runs.size() == 1 and migrated is Array and migrated.size() == 1 and SecurityVault.has_checkpoint(path),
 		"legacy leaderboard keeps only well-formed entries and is re-saved signed (%d kept)" % LocalLeaderboard._runs.size())
 	f = FileAccess.open(path, FileAccess.WRITE)

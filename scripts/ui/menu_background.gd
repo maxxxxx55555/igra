@@ -49,10 +49,10 @@ func _ready() -> void:
 	_containers[0].modulate.a = 1.0
 	_timer = CYCLE_TIME
 
-func _build_theme(container_idx: int, theme: int) -> void:
+func _build_theme(container_idx: int, bg_theme: int) -> void:
 	var c := _containers[container_idx]
-	var far_tex := _make_skyline(theme, 11, 0.35, 0.6)
-	var near_tex := _make_skyline(theme, 6, 0.6, 1.0)
+	var far_tex := _make_skyline(bg_theme, 11, 0.35, 0.6)
+	var near_tex := _make_skyline(bg_theme, 6, 0.6, 1.0)
 	_layers[container_idx]["far"] = _make_scroll_pair(c, far_tex, 0.45)
 	_layers[container_idx]["near"] = _make_scroll_pair(c, near_tex, 0.85)
 
@@ -78,20 +78,20 @@ func _make_scroll_pair(parent: Control, tex: ImageTexture, y_scale: float) -> Ar
 
 ## Силуэт зданий со случайными окнами; seed привязан к теме+слою, чтобы
 ## два слоя параллакса не выглядели одинаково.
-func _make_skyline(theme: int, building_count: int, min_h: float, max_h: float) -> ImageTexture:
+func _make_skyline(bg_theme: int, building_count: int, min_h: float, max_h: float) -> ImageTexture:
 	var img := Image.create(TEX_W, TEX_H, false, Image.FORMAT_RGBA8)
-	img.fill(_SKY[theme])
+	img.fill(_SKY[bg_theme])
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(str(theme) + "_" + str(building_count))
+	rng.seed = hash(str(bg_theme) + "_" + str(building_count))
 	var x := 0
-	var win_color: Color = _WINDOW[theme]
-	var lit_chance: float = _LIT_CHANCE[theme]
+	var win_color: Color = _WINDOW[bg_theme]
+	var lit_chance: float = _LIT_CHANCE[bg_theme]
 	while x < TEX_W:
 		var bw: int = rng.randi_range(28, 60)
 		var bh: int = int(TEX_H * rng.randf_range(min_h, max_h))
 		var top: int = TEX_H - bh
 		_fill_rect(img, x, top, bw, bh, Color(0.06, 0.055, 0.05))
-		if theme == BgTheme.GENERATOR and rng.randf() < 0.2:
+		if bg_theme == BgTheme.GENERATOR and rng.randf() < 0.2:
 			_fill_rect(img, x, top, bw, 4, _WINDOW[BgTheme.GENERATOR])
 		var wx := x + 4
 		while wx < x + bw - 6:

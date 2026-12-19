@@ -1,16 +1,30 @@
 extends Area2D
-@export var text: String = ""  # пусто = EXAMINE_DEFAULT из локализации
-var _interacting: bool = false
+
+const _Guard := preload("res://scripts/inventory/interaction_guard.gd")
+const REPEAT_MS := 450
+@export var text: String = ""
+var _next_inspect := 0
+
 func _ready() -> void:
 	add_to_group("interactable")
 	monitorable = true
+
+func can_interact() -> bool:
+	return _Guard.live(self, GameManager.player) and not UIManager.is_hud_blocked() and not get_tree().has_group(&"onboarding_open")
+
+func interact_prompt() -> String:
+	return LocalizationManager.t("PROMPT_INTERACT") if can_interact() else ""
+
 func interact(player: Node) -> void:
-	if _interacting or not is_inside_tree() or not GameManager.is_playing() or get_tree().paused:
+	var now := Time.get_ticks_msec()
+	if player != GameManager.player or now < _next_inspect or not can_interact():
 		return
-	if not is_instance_valid(player) or bool(player.get_meta("inside_well", false)):
-		return
-	_interacting = true
-	call_deferred("_release_interaction")
-	EventBus.examine_text.emit(text if not text.is_empty() else LocalizationManager.t("EXAMINE_DEFAULT"))
-func _release_interaction() -> void:
-	_interacting = false
+	# Arm before dispatch: a synchronous listener can reenter or remove us.
+	_next_inspect = now + REPEAT_MS
+	var line := text.strip_edges()
+	if line.is_empty():
+		line = LocalizationManager.t("EXAMINE_DEFAULT")
+	if AudioManager.has_voice_room():
+		UISFX.click()
+	_Guard.pulse(player, 8)
+	EventBus.examine_text.emit(line)

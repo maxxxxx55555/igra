@@ -1,4 +1,5 @@
 shader_type canvas_item;
+render_mode unshaded;
 
 uniform vec2 pad_size = vec2(200.0);
 uniform vec2 knob_offset = vec2(0.0);
@@ -38,7 +39,12 @@ void fragment() {
 	vec4 pad = vec4(0.0);
 	pad = over(pad, base_color.rgb, 0.56 * disc(point, radius));
 	pad = over(pad, base_inner.rgb, 0.42 * disc(point, radius * 0.84));
-	pad = over(pad, base_rim.rgb, 0.42 * ring(point, radius - 1.0, 1.5));
+	// One glass disc. The top lip catches the lamp even when idle;
+	// the inner halo responds to a stationary thumb as well as a drag.
+	float top = smoothstep(0.15, 0.96, -point.y / max(radius, 1.0));
+	float halo = smoothstep(0.68, 1.0, length(point) / max(radius, 1.0));
+	pad = over(pad, sodium.rgb, press_amount * 0.24 * halo * disc(point, radius));
+	pad = over(pad, mix(base_rim.rgb, knob_rim.rgb, top), (0.38 + top * 0.40) * ring(point, radius - 1.0, 1.5));
 	pad = over(pad, base_rim.rgb, 0.16 * ring(point, radius * 0.84, 1.0));
 	for (int index = 0; index < 4; index++) {
 		float angle = float(index) * 1.570796327;
@@ -47,14 +53,15 @@ void fragment() {
 		float behind_tip = radius * 0.74 + 4.0 - dot(point, direction);
 		float triangle_edge = max(-behind_tip, max(behind_tip - 5.175, abs(dot(point, perpendicular)) - behind_tip * 0.869565));
 		float arrow = 1.0 - smoothstep(-0.6, 0.6, triangle_edge);
-		float active = step(0.15, deflection) * step(0.65, dot(knob_offset / max(length(knob_offset), 0.0001), direction));
-		pad = over(pad, mix(arrow_color.rgb, sodium.rgb, active), mix(0.42, 0.85, active) * arrow);
+		float lit_arrow = step(0.15, deflection) * step(0.65, dot(knob_offset / max(length(knob_offset), 0.0001), direction));
+		pad = over(pad, mix(arrow_color.rgb, sodium.rgb, lit_arrow), mix(0.42, 0.85, lit_arrow) * arrow);
 	}
 	float glow = step(0.02, deflection) * (0.25 + 0.55 * clamp(deflection, 0.0, 1.0));
 	pad = over(pad, sodium.rgb, glow * ring(point, max(2.0, radius - 3.5), 2.0));
 	vec2 knob = point - knob_offset;
 	pad = over(pad, base_color.rgb, 0.60 * disc(knob - vec2(0.0, 2.0), knob_radius));
-	pad = over(pad, knob_color.rgb, 0.94 * disc(knob, knob_radius));
+	float sheen = 1.0 - smoothstep(0.0, 1.3, length(knob / knob_radius + vec2(0.30, 0.64)));
+	pad = over(pad, knob_color.rgb + knob_rim.rgb * sheen * 0.14, 0.94 * disc(knob, knob_radius));
 	pad = over(pad, knob_rim.rgb, mix(0.46, 0.92, step(0.05, deflection)) * ring(knob, knob_radius - 1.0, 1.6));
 	pad = over(pad, sodium.rgb, (0.22 + 0.35 * press_amount) * disc(knob, knob_radius * 0.32));
 	COLOR *= pad;

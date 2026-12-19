@@ -19,6 +19,7 @@ func setup(tree_id: StringName, tree_data: Dictionary) -> void:
 	var header_path := "res://assets/textures/icons_v2/branches/%s_header_256x64.png" % String(tree_id)
 	if ResourceLoader.exists(header_path):
 		var header := TextureRect.new()
+		header.texture = load(header_path) as Texture2D
 		header.custom_minimum_size = Vector2(0, 48)
 		header.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		header.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

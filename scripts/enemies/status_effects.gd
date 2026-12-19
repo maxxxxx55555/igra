@@ -12,6 +12,9 @@ const IMMUNITY: float = 2.0
 ## {int: {"t": float, "dps": float, "power": float}}
 var active: Dictionary = {}
 var _immune: Dictionary = {}
+var _expired: Array[int] = []
+var _recovered: Array[int] = []
+const DOT_TYPES: Array[int] = [Status.BLEED, Status.BURN, Status.POISON]
 var _tick_timer: float = 0.0
 var mob: CharacterBody3D = null
 
@@ -54,14 +57,14 @@ func _physics_process(delta: float) -> void:
 	if active.is_empty():
 		return
 	_tick_timer += delta
-	var expired: Array = []
-	for s in active.keys():
+	_expired.clear()
+	for s: int in active:
 		active[s]["t"] = float(active[s]["t"]) - delta
 		if float(active[s]["t"]) <= 0.0:
-			expired.append(s)
+			_expired.append(s)
 	if _tick_timer >= TICK:
 		_tick_timer -= TICK
-		for s in [Status.BLEED, Status.BURN, Status.POISON]:
+		for s in DOT_TYPES:
 			if _is_dead():
 				return
 			if active.has(s):
@@ -73,14 +76,21 @@ func _physics_process(delta: float) -> void:
 						mob.apply_dot(dmg, _dot_damage_type(s))
 					else:
 						mob.take_damage(dmg, Vector3.ZERO, _dot_damage_type(s))
-	for s in expired:
-		_expire(s)
+	for s in _expired:
+		# A damage callback can refresh or remove a status on this tick.
+		if active.has(s) and float(active[s]["t"]) <= 0.0:
+			_expire(s)
 
 func _process(delta: float) -> void:
-	for s in _immune.keys():
+	if _immune.is_empty():
+		return
+	_recovered.clear()
+	for s: int in _immune:
 		_immune[s] = float(_immune[s]) - delta
 		if float(_immune[s]) <= 0.0:
-			_immune.erase(s)
+			_recovered.append(s)
+	for s in _recovered:
+		_immune.erase(s)
 
 func _dot_damage_type(s: int) -> int:
 	match s:

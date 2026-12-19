@@ -2,6 +2,8 @@ extends Node
 ## E41: Fotorezhim - kadr, filtry, ramki, sohranenie
 
 var _active: bool = false
+var _filtered_environment: Environment
+var _environment_snapshot: Dictionary = {}
 var _filter_index: int = 0
 var _filters: Array = ["none", "noir", "sepia", "cold", "warm", "vhs"]
 
@@ -22,12 +24,15 @@ func toggle() -> void:
 	_toggle()
 
 func _apply_filter() -> void:
-	var cam = get_viewport().get_camera_3d()
-	if not cam:
+	var viewport := get_viewport()
+	var cam := viewport.get_camera_3d() if is_instance_valid(viewport) else null
+	var world := cam.get_world_3d() if is_instance_valid(cam) else null
+	var env := world.environment if is_instance_valid(world) else null
+	if not is_instance_valid(env):
 		return
-	var env = cam.get_world_3d().environment if cam.get_world_3d() else null
-	if not env:
-		return
+	_filtered_environment = env
+	for key: String in ["adjustment_saturation", "adjustment_contrast", "fog_light_color", "glow_intensity"]:
+		_environment_snapshot[key] = env.get(key)
 	match _filters[_filter_index]:
 		"noir":
 			env.adjustment_saturation = 0.0
@@ -42,11 +47,26 @@ func _apply_filter() -> void:
 			env.glow_intensity = 1.5
 
 func _remove_filter() -> void:
-	pass
+	if is_instance_valid(_filtered_environment):
+		for key: String in _environment_snapshot:
+			_filtered_environment.set(key, _environment_snapshot[key])
+	_filtered_environment = null
+	_environment_snapshot.clear()
+
+
+func _exit_tree() -> void:
+	_remove_filter()
+	if _active and is_instance_valid(InputService) and InputService.is_inside_tree():
+		InputService.refresh_mouse_mode()
+	_active = false
+
 
 func take_photo() -> void:
-	var img = get_viewport().get_texture().get_image()
-	var path = "user://screenshots/photo_%d.png" % Time.get_unix_time_from_system()
-	DirAccess.make_dir_recursive_absolute("user://screenshots")
-	img.save_png(path)
-	EventBus.photo_captured.emit(path)
+	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	var img := get_viewport().get_texture().get_image()
+	var path := "user://screenshots/photo_%d.png" % Time.get_unix_time_from_system()
+	if img == null or img.is_empty() or DirAccess.make_dir_recursive_absolute("user://screenshots") != OK:
+		return
+	if img.save_png(path) == OK:
+		EventBus.photo_captured.emit(path)

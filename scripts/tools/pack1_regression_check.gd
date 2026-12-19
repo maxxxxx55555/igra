@@ -1,4 +1,8 @@
 extends Node3D
+
+const _Achievements := preload("res://scripts/systems/achievements_manager.gd")
+
+const _SaveStore := preload("res://scripts/core/save_system.gd")
 ## Focused integration regressions using the real generated world, player and signed saves.
 var _fails: int = 0
 var _main: Node
@@ -188,11 +192,11 @@ func _timing_checks() -> void:
 	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", float(held.elapsed_usec) + 100.0)
 	_ok(not bool(AchievementManager.speedrun_to_dict().eligible), "runtime counter mismatch rejects medals")
 	AchievementManager.speedrun_from_dict(held)
-	_ok(AchievementManager.speedrun_tier(150000000) == "gold" and AchievementManager.speedrun_tier(150000001) == "silver" and AchievementManager.speedrun_tier(240000001) == "bronze" and AchievementManager.speedrun_tier(360000001).is_empty(), "district medal boundaries are inclusive and bounded")
-	_ok(AchievementManager.speedrun_tier(2100000000, true) == "gold" and AchievementManager.speedrun_tier(2100000001, true) == "silver" and AchievementManager.speedrun_tier(4200000001, true).is_empty(), "city medal boundaries match the complete run")
+	_ok(_Achievements.speedrun_tier(150000000) == "gold" and _Achievements.speedrun_tier(150000001) == "silver" and _Achievements.speedrun_tier(240000001) == "bronze" and _Achievements.speedrun_tier(360000001).is_empty(), "district medal boundaries are inclusive and bounded")
+	_ok(_Achievements.speedrun_tier(2100000000, true) == "gold" and _Achievements.speedrun_tier(2100000001, true) == "silver" and _Achievements.speedrun_tier(4200000001, true).is_empty(), "city medal boundaries match the complete run")
 	_ok(SaveSystem._live_payload().has("speedrun"), "authenticated checkpoint carries elapsed time and splits")
 	AchievementManager._finish_speedrun_district("suburbs")
-	var saved: Variant = SaveSystem.read_signed(AchievementManager._pref_path)
+	var saved: Variant = _SaveStore.read_signed(AchievementManager._pref_path)
 	_ok(saved is Dictionary and saved.get("speedrun_bests", {}).has("suburbs"), "earned medal persists through the authenticated side save")
 	var best := int(AchievementManager._speedrun_bests.get("suburbs", 0))
 	AchievementManager._finish_speedrun_district("suburbs")

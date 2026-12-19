@@ -1,8 +1,7 @@
-# AudioManager — autoload 18. Смесь процедурного звука (шаги/щелчки/рык/
-# события) и реальных сэмплов там, где они есть (ветер, дождь по металлу,
-# гром, фонарик, урон, низкое HP). Громкость через бусы SFX/Master.
-# Every sound is routed to a child of SFX (A01): Footsteps, Combat, UI, Environment.
+# AudioManager — pooled gameplay cues, ambience and UI sting fallbacks.
 extends Node
+
+signal suspension_changed(suspended: bool)
 
 const MIX: int = 22050
 const POOL: int = 4
@@ -35,27 +34,145 @@ const ZONE_PRESETS: Dictionary = {
 }
 const _DUCKER := preload("res://scripts/systems/audio_ducker.gd")
 
+const IMPACT_INTERVAL_MS := 160
+const IMPACT_LIMIT := 3
+const DETAIL_DIR := "res://assets/audio/ambience/district_details/"
+# Low-energy contact first, hard strike second.
+const IMPACT_SOUNDS := {
+	&"metal": [preload(DETAIL_DIR + "warehouses_metal_creak.ogg"), preload("res://assets/audio/sfx/step_clank.ogg")],
+	&"wood": [preload(DETAIL_DIR + "school_desk_scrape.ogg"), preload("res://assets/audio/sfx/interact/item_drop.ogg")],
+	&"debris": [preload(DETAIL_DIR + "gas_station_gravel_crunch.ogg"), preload("res://assets/audio/sfx/step_concrete.ogg")],
+	&"puddle": [preload("res://assets/audio/sfx/step_puddle.ogg")],
+}
+# Start just before each transient in the 30-second district recordings.
+const IMPACT_SLICES := {
+	&"metal": Vector2(20.91, 0.98),
+	&"wood": Vector2(9.26, 0.44),
+	&"debris": Vector2(13.99, 0.54),
+}
+var _impact_ready_ms: Dictionary[StringName, int] = {}
+var _impacts: Array[AudioStreamPlayer3D] = []
+var _foley_rng := RandomNumberGenerator.new()
 var _wind: AudioStreamPlayer
 var _rain: AudioStreamPlayer
 var _action: AudioStreamPlayer
 var _heartbeat: AudioStreamPlayer
 var _breath: AudioStreamPlayer
-var _pool: Array = []
+var _pool: Array[AudioStreamPlayer] = []
+var _envelopes: Dictionary[AudioStreamPlayer3D, Tween] = {}
 var _pool_3d: Array[AudioStreamPlayer3D] = []
-var _next_3d: int = 0
+var _emitters: Array[Node] = []
+var _voice_limit: int = 24 if OS.has_feature("mobile") else 48
+var _spatial_limit: int = spatial_voice_limit(OS.has_feature("mobile"))
 var _recent_world_sfx: Dictionary[String, int] = {}
 var _reverbs: Array[AudioEffectReverb] = []
 var _reverb_tween: Tween
 var _enclosure: float = 0.0
 var _zone: StringName = &""
-var _last_state: int = 0
-var _step_timer: float = 0.0
-var _thunder_timer: float = 0.0
+var _rain_fade: Tween
+var _rain_base_db := -40.0
+var weather_trim_db := 0.0
+var _sheltered := false
+var _environment_reverb: AudioEffectReverb
+var _storm := false
+var _unlocked := false
+var _app_paused := false
+var _focus_lost := false
+var _resume_fade: Tween
+var _limiter: AudioEffectHardLimiter
+var _normal_gain := 0.0
 var _low_hp: bool = false
 var _bg_muted: bool = false
 var _pre_bg_master_mute: bool = false
 
+static func spatial_voice_limit(mobile: bool) -> int:
+	return 6 if mobile else POOL_3D
+
+func _track_emitter(node: Node) -> void:
+	if node is AudioStreamPlayer or node is AudioStreamPlayer3D or node is AudioStreamPlayer2D:
+		_emitters.append(node)
+
+func _forget_emitter(node: Node) -> void:
+	if node is AudioStreamPlayer or node is AudioStreamPlayer3D or node is AudioStreamPlayer2D:
+		_emitters.erase(node)
+		if node is AudioStreamPlayer3D:
+			_cancel_envelope(node)
+
+## Count existing music, ambience and UI when admitting a new transient.
+func is_unlocked() -> bool:
+	return _unlocked
+
+func is_suspended() -> bool:
+	return _bg_muted
+
+func has_voice_room(reserve: int = 0) -> bool:
+	if _bg_muted:
+		return false
+	var limit := _voice_limit - maxi(reserve, 0)
+	if _emitters.size() < limit:
+		return true
+	var active := 0
+	for emitter in _emitters:
+		if emitter.playing:
+			active += 1
+			if active >= limit:
+				return false
+	return true
+
+func _is_pooled_voice(voice: Node) -> bool:
+	if voice is AudioStreamPlayer3D:
+		return voice in _pool_3d or _envelopes.has(voice)
+	return voice is AudioStreamPlayer and voice in _pool
+
+func _is_music_child(voice: Node) -> bool:
+	var p := voice.get_parent()
+	while p != null:
+		if p == MusicManager:
+			return true
+		p = p.get_parent()
+	return false
+
+# A tell may displace a transient, never another attacker's tell. Prefer
+# pooled foley over combat and leave persistent music and loops until last.
+func admit_warning(host: Node) -> bool:
+	if not _unlocked or _bg_muted:
+		return false
+	var now := Time.get_ticks_msec()
+	if now - int(host.get_meta(&"last_warning_ms", -1000)) < 100:
+		return false
+	while not has_voice_room():
+		var victim: Node = null
+		var best_rank := 5
+		for voice in _emitters:
+			if not voice.playing or voice.is_in_group(&"attack_warnings"):
+				continue
+			var pooled := _is_pooled_voice(voice)
+			var rank := 0 if pooled else 2
+			if voice in [_wind, _rain, _action, _heartbeat, _breath] or _is_music_child(voice):
+				rank = 4
+			elif voice.bus in [&"Music", &"Combat", &"Ambient"]:
+				rank += 1
+			if rank < best_rank or (rank == best_rank and voice.volume_db < victim.volume_db):
+				best_rank = rank
+				victim = voice
+		if victim == null:
+			return false
+		if victim is AudioStreamPlayer3D and _is_pooled_voice(victim):
+			_release_voice(victim)
+		else:
+			victim.stop()
+			if victim is AudioStreamPlayer and victim in _pool:
+				victim.stream = null
+	host.set_meta(&"last_warning_ms", now)
+	$Ducker.duck_warning()
+	return true
+
 func _ready() -> void:
+	for kind in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
+		for emitter in get_tree().root.find_children("*", kind, true, false):
+			_track_emitter(emitter)
+	get_tree().node_added.connect(_track_emitter)
+	get_tree().node_removed.connect(_forget_emitter)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# The layout includes an unused legacy spelling alongside Ambient.
 	var legacy_bus := AudioServer.get_bus_index(&"Ambience")
@@ -81,11 +198,12 @@ func _ready() -> void:
 	# CONTENT UX / FINAL INTEGRATION wave: real mastered rain over metal
 	# roofs/cars replaces the procedural white-noise placeholder.
 	_rain.stream = _force_loop(RAIN_SFX)
-	_rain.volume_db = -40.0
+	_rain.volume_db = -80.0
 	# Wind and rain wait for the first input like the music: boot stays silent (X17).
 	MusicManager.audio_unlocked.connect(func() -> void:
+		_unlocked = true
 		_wind.play()
-		_rain.play())
+		_morph_weather())
 	_action.volume_db = -80.0
 	# Player-state loops (GDD low-HP tension cue): silent until HP<30%,
 	# started/stopped once on threshold cross in _on_player_health, not
@@ -98,58 +216,132 @@ func _ready() -> void:
 	_breath.name = "BreathLayer"
 	_breath.stream = _force_loop(BREATH_SFX)
 	_breath.volume_db = -6.0
+	EventBus.game_state_changed.connect(_on_state_changed)
 	EventBus.weather_changed.connect(_on_weather)
 	EventBus.player_health_changed.connect(_on_player_health)
-	EventBus.player_state_changed.connect(func(s: int) -> void: _last_state = s)
 	EventBus.flashlight_state_changed.connect(_on_flashlight_toggled)
-	EventBus.light_disrupted.connect(func() -> void: _one_shot(_gen_glitch(), -8.0, &"Environment"))
-	EventBus.player_detected.connect(func(_id: StringName) -> void: _one_shot(_gen_growl(), -12.0, &"Combat"))
-	EventBus.enemy_attack.connect(func(_dmg: int) -> void: _one_shot(_gen_growl(), -8.0, &"Combat"))
+	EventBus.player_detected.connect(func(_id: StringName) -> void: _one_shot(PLAYER_DETECTED_SFX, -12.0, &"Combat"))
+	EventBus.enemy_attack.connect(func(_dmg: int) -> void: _one_shot(ENEMY_ATTACK_SFX, -10.0, &"Combat"))
 	# Озвучка игровых событий (раньше были немыми).
 	# Physical pickups already play their object-specific clip in ItemPickup3D.
-	EventBus.purchase_success.connect(func(_id: StringName) -> void: _one_shot(_gen_coin(), -8.0, &"UI"))
+	EventBus.purchase_success.connect(func(_id: StringName) -> void: _one_shot(PURCHASE_SUCCESS_SFX, -5.0, &"UI"))
 	# Explicit purchase rejection belongs to UISFX; a second tone masks its meaning.
-	EventBus.puzzle_solved.connect(func(_p: StringName, _d: StringName) -> void: _one_shot(_gen_success(), -6.0, &"UI"))
+	EventBus.puzzle_solved.connect(func(_p: StringName, _d: StringName) -> void: _one_shot(PUZZLE_SOLVED_SFX, -6.0, &"UI"))
 	EventBus.district_restored.connect(func(_a: StringName, _b: int) -> void:
-		if not _has_ui_sting("district_restored_sting"): _one_shot(_gen_powerup(), -4.0, &"UI"))
+		if not _has_ui_sting("district_restored_sting"):
+			_one_shot(_gen_powerup(), -4.0, &"UI"))
 	# Пять событий теперь озвучивает UISFX настоящими стингерами на шине UI
 	# (docs/CERT_UIAUDIO.md §4). Процедурный вариант остаётся запасным и молчит,
 	# пока файл стингера на месте, иначе на событие звучали бы оба сразу.
 	EventBus.achievement_unlocked.connect(func(_id: StringName) -> void:
-		if not _has_ui_sting("achievement_sting"): _one_shot(_gen_fanfare(), -6.0, &"UI"))
+		if not _has_ui_sting("achievement_sting"):
+			_one_shot(_gen_fanfare(), -6.0, &"UI"))
 	EventBus.quest_completed.connect(func(_id: StringName) -> void:
-		if not _has_ui_sting("daily_complete_sting"): _one_shot(_gen_fanfare(), -8.0, &"UI"))
+		if not _has_ui_sting("daily_complete_sting"):
+			_one_shot(_gen_fanfare(), -8.0, &"UI"))
 	EventBus.secret_found.connect(func(_id: StringName) -> void:
-		if not _has_ui_sting("secret_discovery_sting"): _one_shot(_gen_chime(), -8.0, &"UI"))
-	EventBus.enemy_killed.connect(func(_id: StringName) -> void: _one_shot(_gen_thud(), -10.0, &"Combat"))
+		if not _has_ui_sting("secret_discovery_sting"):
+			_one_shot(_gen_chime(), -8.0, &"UI"))
+	EventBus.enemy_killed.connect(func(_id: StringName) -> void: _one_shot(ENEMY_KILLED_SFX, -11.0, &"Combat"))
 	EventBus.boss_defeated.connect(func() -> void:
-		if not _has_ui_sting("boss_sting"): _one_shot(_gen_boom(), -3.0, &"UI"))
+		if not _has_ui_sting("boss_sting"):
+			_one_shot(_gen_boom(), -3.0, &"UI"))
 	EventBus.player_damaged.connect(_on_player_damaged)
 	EventBus.ui_screen_opened.connect(func(_id: StringName) -> void:
-		if not _has_ui_sting("menu_click"): _one_shot(_gen_click(), -16.0, &"UI"))
+		if not _has_ui_sting("menu_click"):
+			_one_shot(_gen_click(), -16.0, &"UI"))
 
 func _notification(what: int) -> void:
-	var backgrounding: bool = what == NOTIFICATION_APPLICATION_PAUSED
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and OS.has_feature("mobile") and is_inside_tree():
-		var qa: Node = get_tree().root.get_node_or_null("QaLaunchGuard")
-		backgrounding = qa == null or not bool(qa.get("qa_launch"))
-	if backgrounding:
-		if not _bg_muted:
-			_pre_bg_master_mute = AudioServer.is_bus_mute(0)
-			AudioServer.set_bus_mute(0, true)
-			_bg_muted = true
-	elif what == NOTIFICATION_APPLICATION_RESUMED or (what == NOTIFICATION_APPLICATION_FOCUS_IN and _bg_muted):
-		if _bg_muted:
-			AudioServer.set_bus_mute(0, _pre_bg_master_mute)
-			_bg_muted = false
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED:
+			_app_paused = true
+		NOTIFICATION_APPLICATION_RESUMED:
+			_app_paused = false
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_focus_lost = true
+		NOTIFICATION_APPLICATION_FOCUS_IN:
+			_focus_lost = false
+		_:
+			return
+	var suspended := _app_paused or _focus_lost
+	if suspended == _bg_muted or not is_inside_tree():
+		return
+	_bg_muted = suspended
+	if suspended:
+		_pre_bg_master_mute = AudioServer.is_bus_mute(0)
+		AudioServer.set_bus_mute(0, true)
+		_finish_resume()
+	for bed: AudioStreamPlayer in [_wind, _rain, _action, _heartbeat, _breath]:
+		if is_instance_valid(bed) and (bed.playing or bed.stream_paused):
+			bed.stream_paused = suspended
+	suspension_changed.emit(suspended)
+	if not suspended:
+		# Fade before the existing limiter, leaving every user slider untouched.
+		if not _pre_bg_master_mute and AudioServer.get_bus_effect_count(0) > 0:
+			_limiter = AudioServer.get_bus_effect(0, 0) as AudioEffectHardLimiter
+			if _limiter != null:
+				_normal_gain = _limiter.pre_gain_db
+				_limiter.pre_gain_db = -60.0
+				_resume_fade = create_tween().set_ignore_time_scale(true)
+				_resume_fade.finished.connect(_finish_resume, CONNECT_ONE_SHOT)
+				_resume_fade.tween_property(_limiter, "pre_gain_db", _normal_gain, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		AudioServer.set_bus_mute(0, _pre_bg_master_mute)
+
+func _finish_resume() -> void:
+	if is_instance_valid(_resume_fade) and _resume_fade.is_running():
+		_resume_fade.kill()
+	_resume_fade = null
+	if _limiter != null:
+		_limiter.pre_gain_db = _normal_gain
+		_limiter = null
+
+func _on_state_changed(state: int) -> void:
+	if state == GameManager.GameState.MENU:
+		_drain_world()
+
+func _drain_world() -> void:
+	for player in _pool:
+		player.stop()
+		player.stream = null
+	for player in _pool_3d:
+		_release_voice(player)
+	for voice in _envelopes.keys():
+		if is_instance_valid(voice):
+			_release_voice(voice)
+	_envelopes.clear()
+	_recent_world_sfx.clear()
+	_impact_ready_ms.clear()
+	_low_hp = false
+	_heartbeat.stop()
+	_breath.stop()
+	_action.stop()
+
+func prepare_audio_shutdown() -> void:
+	_unlocked = false
+	_drain_world()
+	_finish_resume()
+	process_mode = Node.PROCESS_MODE_DISABLED
+	if is_instance_valid(_reverb_tween) and _reverb_tween.is_running():
+		_reverb_tween.kill()
+	_reverb_tween = null
+	if is_instance_valid(_rain_fade) and _rain_fade.is_running():
+		_rain_fade.kill()
+	_rain_fade = null
+	for bed: AudioStreamPlayer in [_wind, _rain, _action, _heartbeat, _breath]:
+		bed.stop()
+		bed.stream = null
 
 func _exit_tree() -> void:
+	var tree := get_tree()
+	if tree != null and tree.node_added.is_connected(_track_emitter):
+		tree.node_added.disconnect(_track_emitter)
+	if tree != null and tree.node_removed.is_connected(_forget_emitter):
+		tree.node_removed.disconnect(_forget_emitter)
+	_emitters.clear()
+	prepare_audio_shutdown()
 	if _bg_muted:
 		AudioServer.set_bus_mute(0, _pre_bg_master_mute)
 		_bg_muted = false
-	if _reverb_tween != null and _reverb_tween.is_valid():
-		_reverb_tween.kill()
-	_reverb_tween = null
 	if EventBus != null:
 		if EventBus.weather_changed.is_connected(_on_weather):
 			EventBus.weather_changed.disconnect(_on_weather)
@@ -159,16 +351,20 @@ func _exit_tree() -> void:
 			EventBus.flashlight_state_changed.disconnect(_on_flashlight_toggled)
 		if EventBus.player_damaged.is_connected(_on_player_damaged):
 			EventBus.player_damaged.disconnect(_on_player_damaged)
-	for voice in get_children():
-		if voice is AudioStreamPlayer or voice is AudioStreamPlayer3D:
-			voice.stop()
-			voice.stream = null
 	_pool.clear()
 	_pool_3d.clear()
+	_impacts.clear()
+	_impact_ready_ms.clear()
 
-static func _has_ui_sting(name: String) -> bool:
-	return ResourceLoader.exists("res://assets/audio/ui/ui_" + name + ".ogg")
+static func _has_ui_sting(sting_name: String) -> bool:
+	return ResourceLoader.exists("res://assets/audio/ui/ui_" + sting_name + ".ogg")
 
+const LIGHT_DISRUPTED_SFX := preload("res://assets/audio/sfx/interact/fuse_box_close.ogg")
+const PLAYER_DETECTED_SFX := preload("res://assets/audio/sfx/sfx_enemy_warn.ogg")
+const ENEMY_ATTACK_SFX := preload("res://assets/audio/sfx/mon_tvar_attack.ogg")
+const PURCHASE_SUCCESS_SFX := preload("res://assets/audio/craft/sfx_ui_confirm_click.ogg")
+const PUZZLE_SOLVED_SFX := preload("res://assets/audio/jingles/quest_complete.ogg")
+const ENEMY_KILLED_SFX := preload("res://assets/audio/sfx/mon_tvar_death.ogg")
 const HURT_SFX := preload("res://assets/audio/sfx/sfx_hurt.ogg")
 const WIND_SFX := preload("res://assets/audio/sfx/amb_wind.ogg")
 const FLASHLIGHT_ON_SFX := preload("res://assets/audio/sfx/sfx_flashlight_on.ogg")
@@ -190,7 +386,7 @@ static func _force_loop(s: AudioStream) -> AudioStream:
 	return s
 
 func _on_player_health(ratio: float) -> void:
-	var low := ratio < LOW_HP_THRESHOLD
+	var low := _unlocked and ratio < LOW_HP_THRESHOLD
 	if low == _low_hp:
 		return
 	_low_hp = low
@@ -215,39 +411,110 @@ func play_sfx(stream: AudioStream, volume_db: float = 0.0, bus: StringName = &"S
 	if stream:
 		_one_shot(stream, volume_db, bus)
 
+## Intensity is normalized contact speed. Share the spatial budget with combat.
+func play_physics_impact(world_pos: Vector3, material_kind: StringName, intensity: float) -> void:
+	if not world_pos.is_finite() or not is_finite(intensity) or intensity <= 0.0:
+		return
+	if not is_inside_tree() or get_tree().paused or not IMPACT_SOUNDS.has(material_kind):
+		return
+	var now := Time.get_ticks_msec()
+	if now < _impact_ready_ms.get(material_kind, 0) or _impacts.size() >= IMPACT_LIMIT:
+		return
+	if not _unlocked or not has_voice_room(2):
+		return
+	var voice := _take_player_3d()
+	if voice == null:
+		return
+	var strength := minf(intensity, 1.0)
+	var takes: Array = IMPACT_SOUNDS[material_kind]
+	var hard := strength >= 0.55 and takes.size() > 1
+	voice.stream = takes[1] if hard else takes[0]
+	voice.bus = &"Environment"
+	voice.global_position = world_pos
+	voice.volume_db = lerpf(-28.0, -11.0, sqrt(strength)) + _foley_rng.randf_range(-0.6, 0.6)
+	voice.max_db = voice.volume_db
+	voice.pitch_scale = lerpf(0.91, 1.06, strength) + _foley_rng.randf_range(-0.025, 0.025)
+	_impacts.append(voice)
+	_impact_ready_ms[material_kind] = now + IMPACT_INTERVAL_MS
+	if not hard and IMPACT_SLICES.has(material_kind):
+		play_foley_slice(voice, IMPACT_SLICES[material_kind])
+	else:
+		voice.play()
+
+## The span is (offset, duration) in source seconds. Fade both cut edges.
+func play_foley_slice(voice: AudioStreamPlayer3D, span: Vector2) -> void:
+	if not _unlocked or _bg_muted:
+		return
+	_cancel_envelope(voice)
+	var gain := voice.volume_db
+	var duration := span.y / voice.pitch_scale
+	voice.volume_db = -70.0
+	voice.play(span.x)
+	var envelope := voice.create_tween()
+	_envelopes[voice] = envelope
+	envelope.tween_property(voice, "volume_db", gain, 0.025)
+	envelope.tween_interval(duration * 0.65 - 0.025)
+	envelope.tween_property(voice, "volume_db", -70.0, duration * 0.35)
+	envelope.finished.connect(_release_voice.bind(voice), CONNECT_ONE_SHOT)
+
+func _cancel_envelope(voice: AudioStreamPlayer3D) -> void:
+	var tw: Tween = _envelopes.get(voice)
+	_envelopes.erase(voice)
+	if is_instance_valid(tw) and tw.is_running():
+		tw.kill()
+
+func _release_voice(voice: AudioStreamPlayer3D) -> void:
+	_cancel_envelope(voice)
+	voice.stop()
+	voice.stream = null
+	if voice in _impacts:
+		_impacts.erase(voice)
+		voice.max_db = 3.0
+
 ## Positional one-shot. Every current caller is a combat sound (weapons, monster
 ## cues, hits, player hurt), so Combat is the default; pass &"Environment" for props. Returns the pooled player that took it.
-func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.0, bus: StringName = &"Combat") -> AudioStreamPlayer3D:
-	if stream == null or not is_inside_tree():
+func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.0, bus: StringName = &"Combat", span := Vector2.ZERO) -> AudioStreamPlayer3D:
+	if stream == null or not is_inside_tree() or not has_voice_room(0 if bus == &"Combat" else 2):
 		return null
 	bus = _resolve_sfx_bus(bus)
-	if _world_sfx_is_recent(stream, bus):
+	if _unlocked and _world_sfx_is_recent(stream, bus):
 		return null
 	var player := _take_player_3d()
-	player.stream = stream
-	player.volume_db = volume_db
+	if player == null:
+		return null
+	# Routing is available before unlock. Never queue a pre-input sound.
 	player.bus = bus
+	if not _unlocked:
+		return player
+	player.stream = stream
+	var foley := bus == &"Environment" or bus == &"Footsteps"
+	player.volume_db = volume_db + (_foley_rng.randf_range(-1.5, 1.5) if foley else 0.0)
+	player.pitch_scale = _foley_rng.randf_range(0.95, 1.05) if foley else 1.0
 	player.global_position = position
-	player.play()
+	if span == Vector2.ZERO:
+		player.play()
+	else:
+		play_foley_slice(player, span)
 	return player
 
-## A free player of the pool (A3). It grows one player at a time up to POOL_3D; with every one busy the next in turn is cut off.
+## A free player of the pool (A3). It grows one player at a time to the platform limit. Busy voices finish their tails.
 func _take_player_3d() -> AudioStreamPlayer3D:
 	for pooled in _pool_3d:
-		if not pooled.playing:
+		if not pooled.playing and not pooled.stream_paused:
+			_cancel_envelope(pooled)
 			return pooled
-	if _pool_3d.size() < POOL_3D:
+	if _pool_3d.size() < _spatial_limit:
 		var fresh := AudioStreamPlayer3D.new()
+		fresh.process_mode = Node.PROCESS_MODE_PAUSABLE
+		fresh.max_distance = 52.0
+		fresh.unit_size = 5.0
 		fresh.attenuation_filter_cutoff_hz = ATTEN_CUTOFF_HZ
 		fresh.attenuation_filter_db = ATTEN_FILTER_DB
 		add_child(fresh)
-		fresh.finished.connect(func() -> void:
-			if not fresh.playing:
-				fresh.stream = null)
+		fresh.finished.connect(_release_voice.bind(fresh))
 		_pool_3d.append(fresh)
 		return fresh
-	_next_3d = (_next_3d + 1) % POOL_3D
-	return _pool_3d[_next_3d]
+	return null
 
 func _setup_reverb() -> void:
 	for bus in REVERB_BUSES:
@@ -256,6 +523,8 @@ func _setup_reverb() -> void:
 			var reverb := AudioServer.get_bus_effect(index, 0) as AudioEffectReverb
 			if reverb != null:
 				_reverbs.append(reverb)
+				if bus == &"Environment":
+					_environment_reverb = reverb
 	_apply_reverb_tier(int(SettingsManager.get_setting("graphics_tier", 2)))
 	EventBus.settings_changed.connect(func(key: String, value: Variant) -> void:
 		if key == "graphics_tier":
@@ -276,12 +545,14 @@ func _apply_reverb_tier(tier: int) -> void:
 ## The share of the five rays (sky and four sides, REVERB_RAY_M long) that meet the world from the player's head. The query needs the
 ## physics step, hence the physics timer.
 func _sense_reverb() -> void:
-	if _zone != &"":
-		return
 	var player := get_tree().get_first_node_in_group("player") as CollisionObject3D
 	if player == null:
+		_set_shelter(false)
 		return
 	var head: Vector3 = player.global_position + Vector3.UP * REVERB_HEAD_M
+	_set_shelter(_zone in [&"room", &"tunnel"] or (_zone == &"" and DistrictArchitect11.interior_at(self, head)))
+	if _zone != &"":
+		return
 	var space := player.get_world_3d().direct_space_state
 	var hits: int = 0
 	for direction in REVERB_DIRECTIONS:
@@ -298,9 +569,10 @@ func set_enclosure(amount: float) -> void:
 	if is_equal_approx(closed, _enclosure):
 		return
 	_enclosure = closed
-	if _reverb_tween != null and _reverb_tween.is_valid():
+	if is_instance_valid(_reverb_tween) and _reverb_tween.is_running():
 		_reverb_tween.kill()
 	_reverb_tween = create_tween().set_parallel(true)
+	_reverb_tween.finished.connect(func() -> void: _reverb_tween = null, CONNECT_ONE_SHOT)
 	for reverb in _reverbs:
 		_reverb_tween.tween_property(reverb, "wet", lerpf(REVERB_WET_OPEN, REVERB_WET_CLOSED, closed), REVERB_FADE_SEC)
 		_reverb_tween.tween_property(reverb, "room_size", lerpf(REVERB_ROOM_OPEN, REVERB_ROOM_CLOSED, closed), REVERB_FADE_SEC)
@@ -311,12 +583,15 @@ func enter_reverb_zone(preset: StringName) -> void:
 	if not ZONE_PRESETS.has(preset):
 		return
 	_zone = preset
-	if _reverb_tween != null and _reverb_tween.is_valid():
+	if is_instance_valid(_reverb_tween) and _reverb_tween.is_running():
 		_reverb_tween.kill()
 	_reverb_tween = create_tween().set_parallel(true)
+	_reverb_tween.finished.connect(func() -> void: _reverb_tween = null, CONNECT_ONE_SHOT)
 	var values: Dictionary = ZONE_PRESETS[preset]
 	for reverb in _reverbs:
 		for property: String in values:
+			if reverb == _environment_reverb and property == "damping":
+				continue
 			_reverb_tween.tween_property(reverb, property, float(values[property]), REVERB_FADE_SEC)
 
 func exit_reverb_zone(preset: StringName) -> void:
@@ -330,42 +605,58 @@ func _make_player(bus: StringName = &"SFX") -> AudioStreamPlayer:
 	add_child(p)
 	return p
 
-func _process(delta: float) -> void:
-	if not GameManager.is_playing():
+func play_thunder() -> void:
+	if not _unlocked or not _storm or get_tree().paused or not GameManager.is_playing():
 		return
-	var moving := (_last_state == 1 or _last_state == 2)
-	if moving:
-		_step_timer -= delta
-		if _step_timer <= 0.0:
-			_step_timer = 0.32 if _last_state == 1 else 0.22
-			_one_shot(_gen_step(), -14.0, &"Footsteps")
-	if _thunder_timer > 0.0:
-		_thunder_timer -= delta
-		if _thunder_timer <= 0.0:
-			# ~40% near / 60% far - a storm reads as mostly distant rolls
-			# with the occasional close crack, not every strike overhead.
-			var clap: AudioStream = THUNDER_NEAR_SFX if randf() < 0.4 else THUNDER_FAR_SFX
-			_one_shot(clap, -6.0, &"Environment")
-			_thunder_timer = randf_range(6.0, 14.0)
+	var clap: AudioStream = THUNDER_NEAR_SFX if _foley_rng.randf() < 0.4 else THUNDER_FAR_SFX
+	_one_shot(clap, -6.0 + weather_trim_db, &"Environment")
+
+func _set_shelter(inside: bool) -> void:
+	if inside != _sheltered:
+		_sheltered = inside
+		_morph_weather()
+
+func _morph_weather() -> void:
+	if is_instance_valid(_rain_fade) and _rain_fade.is_running():
+		_rain_fade.kill()
+	var trim := -14.0 if _sheltered else 0.0
+	_rain_fade = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_rain_fade.finished.connect(func() -> void: _rain_fade = null, CONNECT_ONE_SHOT)
+	_rain_fade.tween_property(self, "weather_trim_db", trim, REVERB_FADE_SEC)
+	# MusicManager supplies outdoor rain. Bring up the roof texture only under cover.
+	var roof := _unlocked and _storm and _sheltered
+	if roof and not _rain.playing and not _rain.stream_paused:
+		_rain.play()
+		_rain.stream_paused = _bg_muted
+	_rain_fade.tween_property(_rain, "volume_db", _rain_base_db if roof else -80.0, REVERB_FADE_SEC)
+	if not roof:
+		_rain_fade.tween_callback(_rain.stop).set_delay(REVERB_FADE_SEC)
+	_rain_fade.tween_property(_wind, "volume_db", -26.0 + trim, REVERB_FADE_SEC)
+	if _environment_reverb != null:
+		# Pull the direct sound back as the darker room reflections take over.
+		_rain_fade.tween_property(_environment_reverb, "dry", 0.87 if _sheltered else 1.0, REVERB_FADE_SEC)
+		_rain_fade.tween_property(_environment_reverb, "damping", 0.94 if _sheltered else 0.6, REVERB_FADE_SEC)
 
 func _on_weather(_w: int, _name: String, _fog: float, rain: float) -> void:
-	_rain.volume_db = linear_to_db(clampf(rain, 0.0, 1.0)) - 12.0
-	if _w == 3:
-		_thunder_timer = randf_range(2.0, 6.0)
-	else:
-		_thunder_timer = 0.0
+	_rain_base_db = maxf(-80.0, linear_to_db(clampf(rain, 0.0001, 1.0)) - 12.0)
+	_storm = _w == WeatherSystem.Weather.STORM
+	_morph_weather()
 
 func _one_shot(stream: AudioStream, vol: float, bus: StringName) -> void:
-	if stream == null:
+	if stream == null or not has_voice_room():
 		return
 	bus = _resolve_sfx_bus(bus)
 	for p in _pool:
 		if not p.playing:
-			if _world_sfx_is_recent(stream, bus):
+			if _unlocked and _world_sfx_is_recent(stream, bus):
+				return
+			p.bus = bus
+			if not _unlocked:
 				return
 			p.stream = stream
-			p.volume_db = vol
-			p.bus = bus
+			var foley := bus == &"Environment" or bus == &"Footsteps"
+			p.volume_db = vol + (_foley_rng.randf_range(-1.5, 1.5) if foley else 0.0)
+			p.pitch_scale = _foley_rng.randf_range(0.95, 1.05) if foley else 1.0
 			p.play()
 			return
 
@@ -417,23 +708,6 @@ func _gen_click() -> AudioStreamWAV:
 		b[i] = clampi(int(128.0 + v * 120.0), 0, 255)
 	return _wrap(b)
 
-func _gen_growl() -> AudioStreamWAV:
-	var b := _buf(0.5)
-	for i in b.size():
-		var t := float(i) / float(MIX)
-		var env := 1.0 - float(i) / float(b.size())
-		var v := sin(t * (70.0 + sin(t * 8.0) * 20.0) * TAU) * env
-		v += (float(randi() % 100) / 100.0 - 0.5) * 0.3 * env
-		b[i] = clampi(int(128.0 + v * 120.0), 0, 255)
-	return _wrap(b)
-
-func _gen_glitch() -> AudioStreamWAV:
-	var b := _buf(0.15)
-	for i in b.size():
-		var v := float(randi() % 256) / 255.0 - 0.5
-		b[i] = clampi(int(128.0 + v * 160.0), 0, 255)
-	return _wrap(b)
-
 ## Последовательность тонов с затуханием каждой ноты (для UI/событий).
 func _gen_notes(freqs: Array, note_dur: float = 0.09, amp: float = 110.0) -> AudioStreamWAV:
 	var per: int = int(note_dur * MIX)
@@ -453,12 +727,6 @@ func _gen_notes(freqs: Array, note_dur: float = 0.09, amp: float = 110.0) -> Aud
 func _gen_pickup() -> AudioStreamWAV:
 	return _gen_notes([880.0, 1320.0], 0.06)
 
-func _gen_coin() -> AudioStreamWAV:
-	return _gen_notes([1568.0, 2093.0], 0.07)
-
-func _gen_success() -> AudioStreamWAV:
-	return _gen_notes([523.0, 659.0, 784.0], 0.10)
-
 func _gen_fanfare() -> AudioStreamWAV:
 	return _gen_notes([523.0, 659.0, 784.0, 1047.0], 0.12)
 
@@ -470,16 +738,6 @@ func _gen_powerup() -> AudioStreamWAV:
 
 func _gen_error() -> AudioStreamWAV:
 	return _gen_notes([196.0, 165.0], 0.13, 95.0)
-
-func _gen_thud() -> AudioStreamWAV:
-	var b := _buf(0.22)
-	for i in b.size():
-		var t := float(i) / float(MIX)
-		var env := exp(-t * 18.0)
-		var v := sin(t * 90.0 * TAU) * env
-		v += (float(randi() % 100) / 100.0 - 0.5) * 0.45 * env
-		b[i] = clampi(int(128.0 + v * 130.0), 0, 255)
-	return _wrap(b)
 
 func _gen_boom() -> AudioStreamWAV:
 	var b := _buf(1.4)

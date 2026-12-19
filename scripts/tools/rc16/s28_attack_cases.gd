@@ -88,16 +88,18 @@ static func _vitals(sim: Node, guard: Node) -> void:
 
 static func _economy(sim: Node, guard: Node) -> void:
 	var wallet0: Dictionary = CoinWallet.to_dict()
-	guard.tampered = false
+	var detections: Array[StringName] = []
+	var listener := func(key: StringName) -> void: detections.append(key)
+	SecurityVault.tamper_detected.connect(listener)
 	CoinWallet.coins = 123456789
 	guard._check_economy()
-	var kind: String = _last_kind()
-	sim._ok(CoinWallet.get_coins() == guard.MAX_COINS and guard.tampered and kind == "economy", "ECO1 a wallet of 123,456,789 is clamped to %d and logged as '%s'" % [CoinWallet.get_coins(), kind])
-	guard.tampered = false
+	sim._ok(CoinWallet.get_coins() == wallet0.coins and detections.size() == 1,
+		"ECO1 an inflated wallet restores the authenticated balance")
 	CoinWallet.coins = -50
 	guard._check_economy()
-	sim._ok(CoinWallet.get_coins() == 0 and guard.tampered, "ECO1 a negative wallet is clamped to %d and flagged" % CoinWallet.get_coins())
-	CoinWallet.from_dict(wallet0)
+	sim._ok(CoinWallet.get_coins() == wallet0.coins and detections.count(&"coin_wallet_ram_desync") == 2,
+		"ECO1 a negative wallet restores the authenticated balance")
+	SecurityVault.tamper_detected.disconnect(listener)
 
 static func _new_game_plus(sim: Node, guard: Node) -> void:
 	var level0: int = NewGamePlus.get_current_ng_plus()
@@ -117,6 +119,7 @@ static func _absurd_save(sim: Node) -> void:
 	for suffix: String in SUFFIXES:
 		paths.append(MAIN_PATH + suffix)
 	var saved: Dictionary = _read_all(paths)
+	var paid_before: Array = CoinWallet.to_dict().paid
 	var fixture := {
 		"version": SaveSystem.SAVE_VERSION,
 		"xp": {"level": 9999, "current_xp": -5, "xp_to_next": 0, "total_skill_points": 9999},
@@ -134,7 +137,7 @@ static func _absurd_save(sim: Node) -> void:
 	var level: int = XpManager.get_level()
 	var paid: Variant = CoinWallet.to_dict().get("paid", null)
 	var skill_cap: int = SkillTreeManager._max_level_for(&"move_speed")
-	sim._ok(loaded and level <= XpManager.MAX_LEVEL and XpManager.get_total_skill_points() <= level - 1 and CoinWallet.get_coins() <= CoinWallet.MAX_COINS and paid is Array and (paid as Array).is_empty()
+	sim._ok(loaded and level <= XpManager.MAX_LEVEL and XpManager.get_total_skill_points() <= level - 1 and CoinWallet.get_coins() <= CoinWallet.MAX_COINS and paid is Array and paid == paid_before
 			and SkillTreeManager.get_skill_level(&"move_speed") <= skill_cap and SkillTreeManager.get_skill_level(&"not_a_skill") == 0 and SkillTreeManager.get_skill_points() <= 9999 and vitals_ok,
 		"SAV2 an accepted checkpoint clamps progression, stamina and wallet independently: level %d (cap %d), points %d, coins %d, move_speed %d of %d, vitals %s" % [
 			level, XpManager.MAX_LEVEL, XpManager.get_total_skill_points(), CoinWallet.get_coins(), SkillTreeManager.get_skill_level(&"move_speed"), skill_cap, vitals])
