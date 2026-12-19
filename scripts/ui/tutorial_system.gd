@@ -104,11 +104,13 @@ func _ready() -> void:
 		_place_hint())
 
 	EventBus.game_started.connect(_on_game_started)
+	EventBus.game_state_changed.connect(_on_game_state_changed)
 	EventBus.district_stage_changed.connect(_on_district_stage_changed)
 	InputService.attack_requested.connect(_on_attack)
 	InputService.dodge_requested.connect(_on_dodge)
 	InputService.flashlight_requested.connect(_on_flashlight)
 	Wave2Flow.relay_collected.connect(_on_relay_collected)
+	EventBus.item_picked_up.connect(func(_id: StringName, _n: int) -> void: _check_action("interact"))
 	EventBus.ui_screen_opened.connect(_on_screen_opened)
 	UniversalMobileViewport.insets_changed.connect(_place_hint)
 
@@ -146,6 +148,7 @@ func _build_ui() -> void:
 
 	var lbl := Label.new()
 	lbl.name = "HintText"
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.add_theme_color_override("font_color", UnslopThemeStyler.INK)
 	lbl.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -160,10 +163,15 @@ func _build_ui() -> void:
 	_skip_btn.text = LocalizationManager.t("UI_SKIP")
 	_skip_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_skip_btn.custom_minimum_size = Vector2(116.0, ceilf(UiScale.min_touch() / UISFX.PRESS_SCALE))
+	InputService.guard_button(_skip_btn)
 	_skip_btn.pressed.connect(_skip_tutorial)
 	box.add_child(_skip_btn)
 
-	add_child(_hint_panel)
+	# Above the HUD (20), with only the Skip button eligible for touch.
+	var layer := CanvasLayer.new()
+	layer.layer = 21
+	add_child(layer)
+	layer.add_child(_hint_panel)
 	_place_hint()
 	if not get_viewport().size_changed.is_connected(_place_hint):
 		get_viewport().size_changed.connect(_place_hint)
@@ -175,7 +183,7 @@ func _place_hint() -> void:
 	var box := _hint_panel.get_node("HintBox") as Control
 	var vp := get_viewport().get_visible_rect().size
 	var inset := UiScale.insets(vp)
-	var width := clampf(vp.x - inset.x - inset.z - 568.0, 320.0, 636.0)
+	var width := prompt_width(vp, inset)
 	var center := (inset.x - inset.z) * 0.5
 	var label := box.find_child("HintText", true, false) as Label
 	label.custom_minimum_size.x = width - 180.0
@@ -185,14 +193,20 @@ func _place_hint() -> void:
 	box.offset_top = inset.y + 12.0
 	box.offset_bottom = box.offset_top + 60.0
 
+func prompt_width(view: Vector2, inset: Vector4) -> float:
+	# Keep the vitals and the minimap / Pause corners free on both layouts.
+	return clampf(view.x - inset.x - inset.z - 568.0, 320.0, 636.0)
+
 func _load_progress() -> void:
 	if not FileAccess.file_exists("user://tutorial.cfg"):
 		return
 	var f = FileAccess.open("user://tutorial.cfg", FileAccess.READ)
 	if f:
-		var data = JSON.parse_string(f.get_as_text())
-		if data:
-			_completed_steps = data.get("completed", [])
+		var data: Variant = JSON.parse_string(f.get_as_text())
+		if data is Dictionary and data.get("completed") is Array:
+			for step: Dictionary in STEPS:
+				if step.id in data.completed:
+					_completed_steps.append(step.id)
 
 func _save_progress() -> void:
 	var f = FileAccess.open("user://tutorial.cfg", FileAccess.WRITE)
@@ -202,15 +216,23 @@ func _save_progress() -> void:
 func _can_present() -> bool:
 	# Onboarding owns the pause while its cards are visible. The menu also
 	# starts a run before the new scene (and its touch controls) exists.
-	return not get_tree().paused and not get_tree().has_group(&"onboarding_open") and not UIManager.is_hud_blocked() \
-		and get_tree().get_first_node_in_group(&"player") != null
+	return GameManager.is_playing() and not get_tree().has_group(&"onboarding_open") \
+		and InputService.can_accept_touch() and is_instance_valid(GameManager.player)
+
+func _on_game_state_changed(state: int) -> void:
+	if state != GameManager.GameState.PLAYING:
+		_hint_panel.hide()
+	if state in [GameManager.GameState.MENU, GameManager.GameState.DEAD, GameManager.GameState.WIN]:
+		_tutorial_active = false
+		_waiting_for_action = false
+		_step_timer = 0.0
 
 func _on_game_started() -> void:
 	_tutorial_active = false
 	_hint_panel.hide()
 	_step_timer = 0.0
 	_waiting_for_action = false
-	if resuming or _is_tutorial_complete():
+	if resuming or GameManager.restored_run or _is_tutorial_complete():
 		return
 	_tutorial_active = true
 	_current_step = 0
@@ -220,7 +242,7 @@ func _on_game_started() -> void:
 func _set_hint_text() -> void:
 	var lbl := _hint_panel.find_child("HintText", true, false) as Label
 	if lbl and _current_step < STEPS.size():
-		lbl.text = tr(STEPS[_current_step]["text_key"])
+		lbl.text = LocalizationManager.t(STEPS[_current_step]["text_key"])
 
 func _show_step() -> void:
 	if not _tutorial_active:
@@ -269,15 +291,18 @@ func _on_attack() -> void:
 ## InputService.dodge_requested передаёт направление (dir: Vector2) — параметр
 ## обязателен, иначе связь падает в рантайме при первом же рывке игрока.
 func _on_dodge(_dir: Vector2) -> void:
-	_check_action("dodge")
+	if _can_present():
+		_check_action("dodge")
 
 func _on_flashlight() -> void:
-	_check_action("flashlight_toggle")
+	if _can_present():
+		_check_action("flashlight_toggle")
 
 func _on_relay_collected() -> void:
 	_check_action("relay_collected")
 
 func _on_screen_opened(screen_id: String) -> void:
+	_hint_panel.hide()
 	if screen_id == "inventory" and UIManager._is_open(&"inventory") and UIManager.is_live_sheet(&"inventory"):
 		_check_action("inventory_toggle")
 
@@ -286,8 +311,12 @@ func _check_action(action: String) -> void:
 		return
 	if _current_step >= STEPS.size():
 		return
-	var step = STEPS[_current_step]
-	if step["trigger"] == "action" and step["action"] == action:
+	var step: Dictionary = STEPS[_current_step]
+	# A real walk-over pickup also teaches collection. A bare Interact
+	# button press never reaches this branch.
+	if step.id == "pickup" and action == "interact" and _can_present():
+		_complete_step()
+	elif step["trigger"] == "action" and step["action"] == action:
 		_complete_step()
 
 func _on_district_stage_changed(id: StringName, stage: int) -> void:
@@ -318,14 +347,14 @@ func _process(delta: float) -> void:
 		_hint_panel.visible = can_present
 		if can_present:
 			_place_hint.call_deferred()
-	if get_tree().paused or not GameManager.is_playing():
+	if not can_present:
 		return
 	var step = STEPS[_current_step]
-	if can_present and step["trigger"] == "auto" and _step_timer > 0.0:
+	if step["trigger"] == "auto" and _step_timer > 0.0:
 		_step_timer -= delta
 		if _step_timer <= 0.0:
 			_complete_step()
-	elif can_present and _waiting_for_action and step["trigger"] == "action" and _real_input_done(String(step["action"])):
+	elif _waiting_for_action and step["trigger"] == "action" and _real_input_done(String(step["action"])):
 		_check_action(String(step["action"]))
 
 ## Poll sustained states only. Requests and actual sheet openings use their signals.

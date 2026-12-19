@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## One decision before play; the live guide owns subsequent hints.
 const TRANSITION_SECONDS := 0.18
+const _TOUCH_LAYOUT := preload("res://scripts/ui/hud_touch_layout.gd")
 const PANELS: Array[Dictionary] = [
 	{"img": "res://assets/textures/onboard_v2/onboard_02_light_256x144.webp", "caption": "ONBOARD_01_CAPTION"}
 ]
@@ -8,6 +9,8 @@ const AUTO_HIDE_DISTRICT: StringName = &"suburbs"
 const AUTO_HIDE_STAGE: int = 2  ## DistrictData.Stage.STREETS
 
 var _root: Control
+var _card: PanelContainer
+var _touch_layout: bool
 var _art: TextureRect
 var _caption: Label
 var _heading: Label
@@ -18,13 +21,15 @@ var _next: Button
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_process(false)
 	layer = 95
 	LocalizationManager.language_changed.connect(_on_language_changed)
-	EventBus.game_started.connect(_on_game_started)
+	UniversalMobileViewport.insets_changed.connect(_fit_plate)
+	EventBus.game_started.connect(_request_intro)
 	EventBus.district_stage_changed.connect(_on_district_stage_changed)
 	# game_started fires before the game scene exists (Routes.start_game), so a new game's first frame is this call.
-	if GameManager.is_playing():
-		call_deferred("_on_game_started")
+	if GameManager.is_playing() or GameManager.is_paused():
+		_request_intro.call_deferred()
 
 func _exit_tree() -> void:
 	if is_instance_valid(_transition):
@@ -36,36 +41,51 @@ func _exit_tree() -> void:
 			tree.paused = false
 
 func _input(event: InputEvent) -> void:
-	if _showing and event.is_action_pressed(&"ui_pause"):
+	if not _showing or event.device == InputEvent.DEVICE_ID_EMULATION or event.is_echo():
+		return
+	if event.is_action_pressed(&"ui_pause") or event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_finish()
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _showing:
-		_finish_back.call_deferred()
-
-func _finish_back() -> void:
-	if not _showing:
 		return
-	# Android also sends Back to GameManager, which may have opened Pause.
-	if GameManager.is_paused() and UIManager._is_open(&"pause"):
-		UIManager.close(&"pause")
-		GameManager.resume_game()
+	# Protect an idle reader. GUI dispatch still reaches the joystick after
+	# unpausing, but Godot already excluded the paused player from _input.
+	if event is InputEventScreenTouch and event.pressed and not event.canceled:
+		if not _skip.get_global_rect().has_point(event.position) and not _next.get_global_rect().has_point(event.position):
+			var player := GameManager.player
+			var missed_press := is_instance_valid(player) and player.is_processing_input() and not player.can_process()
+			_finish(false)
+			if missed_press and is_instance_valid(player) and player.can_process() and InputService.can_accept_touch():
+				player._input(event)
+	elif event.is_action_pressed(&"move_left") or event.is_action_pressed(&"move_right") \
+			or event.is_action_pressed(&"move_up") or event.is_action_pressed(&"move_down") \
+			or event.is_action_pressed(&"flashlight_toggle") or event.is_action_pressed(&"interact"):
+		_finish(false)
+
+func finish_back() -> void:
 	_finish()
 
+func _request_intro() -> void:
+	set_process(false)
+	if is_inside_tree() and not GameManager.restored_run:
+		_on_game_started()
+
 func _on_game_started() -> void:
-	if SaveSystem.is_onboard_done() or _showing:
+	if SaveSystem.is_onboard_done() or _showing or not ResourceLoader.exists(PANELS[0]["img"]):
 		return
-	if not ResourceLoader.exists(PANELS[0]["img"]):
+	_try_show()
+
+func _process(_delta: float) -> void:
+	_try_show()
+
+func _try_show() -> void:
+	# One pending decision per scene, including when a call interrupts Start.
+	if SaveSystem.is_onboard_done() or _showing or not (GameManager.is_playing() or GameManager.is_paused()):
+		set_process(false)
 		return
-	# A card never stacks over the Shop, Pause, Settings or Map: it waits for the
-	# HUD to be the topmost thing, then takes the screen for itself.
-	while is_inside_tree() and UIManager.is_hud_blocked():
-		await get_tree().create_timer(0.4).timeout
-		if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
-			return
-	if not is_inside_tree() or SaveSystem.is_onboard_done() or _showing:
+	if UIManager.is_hud_blocked() or get_tree().paused:
+		set_process(true)
 		return
+	set_process(false)
 	_build()
 	_show_panel()
 
@@ -89,29 +109,41 @@ func _build() -> void:
 		return
 	_set_showing(true)
 	get_tree().paused = true
-	_root = ColorRect.new()
-	(_root as ColorRect).color = UnslopThemeStyler.COAL
+	_root = Control.new()
 	_root.theme = CraftThemeBridge.build()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 
 	_root.resized.connect(_fit_plate)
 	var card := PanelContainer.new()
+	_card = card
 	card.name = &"OnboardingFrame"
-	card.set_anchors_preset(Control.PRESET_CENTER)
-	card.grow_horizontal = Control.GROW_DIRECTION_BOTH  # a centre anchor alone hangs the card from the middle of the screen
-	card.grow_vertical = Control.GROW_DIRECTION_BOTH
-	card.custom_minimum_size = Vector2(320, 260)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# A mouse user still needs the centred choice and a free cursor.
+	_touch_layout = _TOUCH_LAYOUT.is_mobile() or InputService.is_touch_device() or Input.emulate_touch_from_mouse
+	if not _touch_layout:
+		card.grow_vertical = Control.GROW_DIRECTION_BOTH
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_root.add_child(card)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 14)
+	card.add_child(row)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	card.add_child(vb)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 3)
+	row.add_child(vb)
 
 	_heading = Label.new()
 	_heading.name = "IntroTitle"
 	vb.add_child(_heading)
 	UnslopThemeStyler.UIWindowFrame.apply(card, _heading)
+	# Leave the district banner below the card visible at 720p.
+	var face := card.get_theme_stylebox(&"panel")
+	face.content_margin_top = 9.0
+	face.content_margin_bottom = 9.0
 	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_heading.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
 	_heading.add_theme_font_size_override("font_size", 18)
@@ -120,17 +152,20 @@ func _build() -> void:
 	# Thin inset inside the glass frame: never crop a tutorial cue.
 	var frame := PanelContainer.new()
 	frame.name = "ArtFrame"
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var frame_style := StyleBoxFlat.new()
 	frame_style.bg_color = UnslopThemeStyler.COAL
 	frame_style.border_color = UnslopThemeStyler.AMBER.darkened(0.2)
 	frame_style.set_border_width_all(1)
 	frame_style.set_content_margin_all(6.0)
 	frame.add_theme_stylebox_override("panel", frame_style)
-	frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	vb.add_child(frame)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(frame)
+	row.move_child(frame, 0)
 
 	_art = TextureRect.new()
-	_fit_plate()
+	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_art.custom_minimum_size = Vector2(144.0, 81.0)
 	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -141,12 +176,13 @@ func _build() -> void:
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_caption.add_theme_color_override("font_color", UnslopThemeStyler.INK)
-	_caption.add_theme_font_size_override("font_size", 20)
+	_caption.add_theme_font_size_override("font_size", 18)
 	_caption.custom_minimum_size.y = 48.0
 	_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	vb.add_child(_caption)
 
 	var btn_row := HBoxContainer.new()
+	btn_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	btn_row.add_theme_constant_override("separation", 12)
 	vb.add_child(btn_row)
@@ -155,7 +191,9 @@ func _build() -> void:
 	_skip.name = &"SkipBtn"
 	CraftThemeBridge.prepare_action(_skip)
 	# Even the lowest frame of the shared press pulse retains a full touch target.
-	_skip.custom_minimum_size = Vector2(216.0, ceilf(UiScale.min_touch() / UISFX.PRESS_SCALE))
+	_skip.custom_minimum_size = Vector2(116.0, ceilf(UiScale.min_touch() / UISFX.PRESS_SCALE))
+	_skip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	InputService.guard_button(_skip)
 	_skip.pressed.connect(_finish)
 	btn_row.add_child(_skip)
 
@@ -163,16 +201,23 @@ func _build() -> void:
 	_next.name = &"NextBtn"
 	CraftThemeBridge.prepare_action(_next, true)
 	_next.custom_minimum_size = _skip.custom_minimum_size
+	_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	InputService.guard_button(_next)
 	_next.pressed.connect(_on_next)
 	btn_row.add_child(_next)
+	_fit_plate()
 
 
 func _fit_plate() -> void:
-	if not is_instance_valid(_art):
+	if not _showing or not is_instance_valid(_card) or not is_instance_valid(_art) or not _art.is_inside_tree():
 		return
 	var view := get_viewport().get_visible_rect().size
-	var width := minf(768.0, minf(view.x - 104.0, (view.y - 248.0) * 16.0 / 9.0))
-	_art.custom_minimum_size = Vector2(16, 9) * maxf(16.0, floorf(width / 16.0))
+	var inset := UiScale.insets(view)
+	var width := TutorialSystem.prompt_width(view, inset)
+	_art.get_parent().visible = width >= 604.0
+	_card.size = Vector2(width, 0.0)
+	var top := inset.y + 4.0 if _touch_layout else (view.y + inset.y - inset.w - _card.size.y) * 0.5
+	_card.position = Vector2((view.x + inset.x - inset.z - width) * 0.5, top)
 
 
 func _on_language_changed(_language: String) -> void:
@@ -206,13 +251,15 @@ func _on_next() -> void:
 func _finish(skip: bool = true) -> void:
 	if not _showing:
 		return
-	TutorialSystem.finish_intro(skip)
 	_set_showing(false)
+	_root.hide()
+	TutorialSystem.finish_intro(skip)
 	if _transition != null and _transition.is_valid():
 		_transition.kill()
 	InputService.release_touch_input()
 	if not GameManager.is_paused():
 		get_tree().paused = false
+		InputService.refresh_mouse_mode()
 	SaveSystem.mark_onboard_done()
 	if _root != null:
 		_root.queue_free()

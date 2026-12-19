@@ -17,6 +17,7 @@ var _requested_id: StringName = &""
 ## DistrictSceneFactory.build. get_last_load_stats() adds the street and prop phases, which finish a frame later.
 var last_load_stats: Dictionary = {}
 const _PRELOADER_SCRIPT := preload("res://scripts/world/district_preloader.gd")
+const _GLB_LIBRARY := "res://scripts/world/glb_asset_library.gd"
 ## Background-loads what the neighbouring districts will need; requested_paths() lists what it asked the loader for.
 var district_preloader: RefCounted = _PRELOADER_SCRIPT.new()
 ## Точка появления по умолчанию — перекрёсток (-8, -8): сетка улиц идёт по
@@ -38,9 +39,52 @@ func _process(_delta: float) -> void:
 func _exit_tree() -> void:
 	if EventBus.district_entered.is_connected(_on_district_entered):
 		EventBus.district_entered.disconnect(_on_district_entered)
-	district_preloader.clear()
+	_requested_id = &""
+	_clear_district_materials()
+	if Routes.is_changing():
+		Routes.retire_preloader(district_preloader)
+	else:
+		district_preloader.clear()
+	if Routes.pending_path == Routes.MENU or GameManager.is_menu():
+		_clear_run_caches()
+
+func _clear_district_materials() -> void:
 	if is_instance_valid(_district_root):
 		NativePbrEnterableBuilder.clear_cache(_district_root.get_node_or_null("Props"))
+
+## Static mesh surfaces keep their PBR textures alive after the last instance
+## leaves the tree. Drop the factory references only at the end of a run.
+func _clear_run_caches() -> void:
+	StreetBuilder._pavement = null
+	CityStreetProps._compact_pole = null
+	const Covers := preload("res://scripts/world/manhole.gd")
+	Covers._cover_mesh = null
+	Covers._warning_posts = null
+	preload("res://scripts/world/secret.gd")._calmed_mats.clear()
+	preload("res://scripts/art/prop_meshes.gd")._meshes.clear()
+	for factory: Script in [preload("res://scripts/art/hiding_meshes.gd"), preload("res://scripts/art/pickup_meshes.gd")]:
+		factory._materials.clear()
+		factory._meshes.clear()
+	if ResourceLoader.exists(_GLB_LIBRARY):
+		var library := load(_GLB_LIBRARY) as Script
+		if library != null and library.has_method(&"clear_cache"):
+			library.call(&"clear_cache")
+
+func has_placed_player() -> bool:
+	return not _loading and is_instance_valid(_district_root) and is_instance_valid(GameManager.player)
+
+func checkpoint_player() -> void:
+	# The local player can be reparented under MultiplayerManager. In that
+	# case SaveSystem cannot find its sibling WorldRuntime and falls back to
+	# the manager, which already points at the *next* street before teleport.
+	if _requested_id == &"":
+		SaveSystem.autosave()
+		return
+	var destination := DistrictManager.current_district
+	DistrictManager.current_district = String(_current_id)
+	SaveSystem.autosave()
+	if DistrictManager.current_district == String(_current_id):
+		DistrictManager.current_district = destination
 
 func _load_initial() -> void:
 	if not is_inside_tree() or _requested_id != &"" or _current_id != &"":
@@ -80,13 +124,14 @@ func _flush_district() -> void:
 func load_district(district_id: StringName) -> void:
 	# A deferred call can land after a scene swap (Routes.restart_game) took
 	# this WorldRuntime out of the tree but before it was freed.
-	if not is_inside_tree() or _loading or district_id == _current_id:
+	if not is_inside_tree() or is_queued_for_deletion() or _loading or district_id == _current_id:
 		return
 	_loading = true
 	var started: int = Time.get_ticks_usec()
 	if is_instance_valid(_district_root):
 		# Out of the tree at once: queue_free alone keeps its bodies, lights and MultiMeshes alive next to the new
 		# district's until the end of the frame.
+		_clear_district_materials()
 		remove_child(_district_root)
 		_district_root.queue_free()
 		_district_root = null
@@ -109,8 +154,8 @@ func load_district(district_id: StringName) -> void:
 	# save_all() captured the pre-teleport position every time, whichever
 	# of the two emits triggered it. Moved the save to here, after the
 	# district pointer and player position are both actually correct.
-	if GameManager.is_playing():
-		SaveSystem.autosave()
+	if is_inside_tree() and not is_queued_for_deletion():
+		GameManager.district_ready()
 	stats["district"] = String(district_id)
 	stats["total_ms"] = float(Time.get_ticks_usec() - started) / 1000.0
 	last_load_stats = stats
