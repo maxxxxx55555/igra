@@ -230,12 +230,24 @@ const _CARD_BG_V2: Dictionary = {
 	"PowerGrid": "res://assets/textures/maps_v2/grid_panel_512.webp",
 }
 
+const _SCREEN_ART := {
+	"Death": "death_bg.webp",
+	"Loading": "loading_bg.webp",
+}
+
+static func screen_art(screen_name: String, fallback: String) -> String:
+	var path := "res://assets/textures/screens/%s" % _SCREEN_ART[screen_name]
+	return path if ResourceLoader.exists(path) else fallback
+
 func _apply_card_bg_v2(inner: ColorRect, screen_name: String, w: float, h: float) -> void:
 	var path: String = _CARD_BG_V2.get(screen_name, "")
+	if _SCREEN_ART.has(screen_name):
+		path = screen_art(screen_name, path)
 	if path == "" or not ResourceLoader.exists(path):
 		return
 	var bg := TextureRect.new()
 	bg.texture = load(path)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.size = Vector2(w, h)
 	bg.stretch_mode = TextureRect.STRETCH_SCALE
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE

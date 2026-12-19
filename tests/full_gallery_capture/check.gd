@@ -10,17 +10,17 @@ const LIMIT_MS := 42000
 const DOCUMENT := "doc_blackout_news"
 # Street x/z, yaw and upward pitch in degrees. Landmarks rise north of the grid.
 const VIEWS := {
-	&"suburbs": Vector4(-6.25, -13.8, 1, 4),
+	&"suburbs": Vector4(-8.1, -13.8, 1, 4),
 	&"residential": Vector4(6.9, -4.1, 6, 7),
 	&"park": Vector4(-15.6, -17.4, -20, 6),
-	&"school": Vector4(11.6, -12.0, 6, 5),
+	&"school": Vector4(13.1, -12.0, 6, 5),
 	&"hospital": Vector4(-18.0, -23.0, -12, 5),
-	&"gas_station": Vector4(-20.32, -13.6, -15, 6),
+	&"gas_station": Vector4(-19.0, -20.5, -15, 6),
 	&"police": Vector4(-17.0, -24.0, -17, 6),
 	&"warehouses": Vector4(17.51, -11.8, 19, 5),
-	&"industrial": Vector4(-7.17, -19.1, -6, 7),
-	&"substation": Vector4(-19.15, -29.5, -15, 7),
-	&"power_station": Vector4(31.35, -24.5, 21, 8),
+	&"industrial": Vector4(-7.17, -30.5, -6, 7),
+	&"substation": Vector4(-19.15, -36.5, -15, 7),
+	&"power_station": Vector4(29.35, -31.5, 21, 8),
 }
 var _spy := Checks.Spy.new()
 var _out := OS.get_environment("TLS_GALLERY_OUT_DIR").strip_edges().replace("\\", "/")
@@ -164,25 +164,31 @@ func _capture() -> bool:
 		if i == 0:
 			SettingsManager.set_setting("trailer_mode", true)
 		var view := _street_view(id, player)
-		# Use the normal spawn height so the capsule clears the road.
-		player.global_position = Vector3(view.x, 1.2, view.y)
+		var dark_pitch := deg_to_rad(-43.0)
+		# Start just above the pavement to frame the pool of light at street level.
+		player.global_position = Vector3(view.x, 0.55, view.y)
 		player.call("mark_spawn_as_grounded", player.global_position)
 		player.set("battery", 100.0)
 		player.call("restore_checkpoint_pose", {
-			"yaw": deg_to_rad(view.z), "pitch": deg_to_rad(view.w), "beam_on": true,
+			"yaw": deg_to_rad(view.z), "pitch": dark_pitch, "beam_on": true,
 		})
 		# Snap the independent follow camera before its smoothing crosses other blocks.
 		camera.global_position = player.global_position + Vector3.UP * float(camera.get("fps_eye_height"))
-		camera.call("set_pitch", deg_to_rad(view.w))
+		camera.call("set_pitch", dark_pitch)
 		# The held torch is camera-relative. Omit its layer while retaining the world spotlight.
 		camera.set_cull_mask_value(2, false)
 		camera.reset_physics_interpolation()
 		var stem := "%02d_%s" % [i + 1, id]
 		if PowerGrid.get_stage(id) != DistrictData.Stage.DARK:
 			PowerGrid._set_stage_direct(id, DistrictData.Stage.DARK)
-		if not player.get("flashlight_enabled") or not await _save(stem, view):
+		var beam := player.get("flashlight") as SpotLight3D
+		if not player.get("flashlight_enabled") or beam == null or not await _save(stem, view, 1, beam):
+			return false
+		if not is_instance_valid(player) or not is_instance_valid(camera):
 			return false
 		PowerGrid._set_stage_direct(id, DistrictData.Stage.STREETS)
+		player.call("restore_checkpoint_pose", {"yaw": deg_to_rad(view.z), "pitch": deg_to_rad(view.w), "beam_on": false})
+		camera.call("set_pitch", deg_to_rad(view.w))
 		var lit := await _save(stem + "_lit", view, 2)
 		var stage := PowerGrid.get_stage(id)
 		PowerGrid._set_stage_direct(id, DistrictData.Stage.DARK)
@@ -240,14 +246,29 @@ func _capture_journal() -> bool:
 	await _tree.process_frame
 	return saved and readable
 
-func _save(stem: String, view := Vector4.ZERO, frames := 1) -> bool:
+func _save(stem: String, view := Vector4.ZERO, frames := 1, beam: SpotLight3D = null) -> bool:
 	if frames == 1:
 		# Let the camera or UI settle before the single DARK or secondary draw.
 		await _tree.process_frame
 		await _tree.process_frame
+	var original: Transform3D
+	if beam != null:
+		# Snap after camera follow and hand sway, for this draw only.
+		await RenderingServer.frame_pre_draw
+		if not is_inside_tree() or not is_instance_valid(_tree) or not is_instance_valid(beam):
+			return false
+		var lens := _tree.root.get_camera_3d()
+		if not is_instance_valid(lens):
+			return false
+		original = beam.transform
+		beam.global_transform = lens.global_transform
+		beam.reset_physics_interpolation()
 	for frame in frames:
 		RenderingServer.viewport_set_update_mode(_tree.root.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
 		await RenderingServer.frame_post_draw
+	if is_instance_valid(beam):
+		beam.transform = original
+		beam.reset_physics_interpolation()
 	if not is_inside_tree():
 		return false
 	if view != Vector4.ZERO:

@@ -1,7 +1,6 @@
 extends Node
 
-# Meter the dome separately from geometry: a visible lunar disc is not
-# diffuse skylight. The beam, not a blanket exposure lift, reveals detail.
+# Meter the gradient independently of the directional light on wet streets.
 @export var ambient_energy_default: float = AMBIENT_DARK
 @export var moon_energy_default: float = MOON_DARK
 @export var moon_rotation_deg: Vector3 = Vector3(-32.0, -160.0, 0.0)
@@ -10,7 +9,7 @@ extends Node
 
 ## The samples of the 3D by tier (Low, Medium, High, Ultra): off, 2x, 2x, 4x. The 4x cost 5.5 to 9 ms of the 19 ms GPU frame of the High tier on the dev iGPU (docs/PERF_PASS.md, Session 23).
 const MSAA_BY_TIER: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
-const AMBIENT_DARK: float = 0.018
+const AMBIENT_DARK: float = 0.035
 const AMBIENT_COLOR_DARK: Color = Color(0.06, 0.08, 0.10)
 const AMBIENT_COLOR_LIT: Color = Color(0.25, 0.33, 0.37)  # stage-2 slate-teal lift
 const AMBIENT_COLOR_FULL: Color = Color(0.26, 0.34, 0.38)
@@ -18,16 +17,16 @@ const ZENITH := Color("#030508")
 const HORIZON := Color("#0c131a")
 const BLEND_SECONDS := 0.85
 const SKY_MIST := 0.40
-const MOON_DARK: float = 0.045
+const MOON_DARK: float = 0.085
 const MOON_PARTIAL: float = 0.13
 const MOON_LIT: float = 0.299
 const MOON_FULL: float = 0.42
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.095, 0.105, 0.12]
-const FOG_LIGHT_BY_STAGE: Array[float] = [0.025, 0.075, 0.22, 0.25]
+const FOG_LIGHT_BY_STAGE: Array[float] = [0.025, 0.075, 0.60, 0.65]
 # Fixed camera metering for the real spot, not auto-exposure. Changing the
 # torch or the view never brings up the background or pumps the sodium lights.
-const CAMERA_GAIN_BY_STAGE: Array[float] = [1.08, 1.94, 1.62, 1.48]
-const SKY_GAIN_BY_STAGE: Array[float] = [0.14, 0.32, 0.66, 0.80]
+const CAMERA_GAIN_BY_STAGE: Array[float] = [11.8, 3.0, 3.5, 3.0]
+const SKY_GAIN_BY_STAGE: Array[float] = [0.14, 0.32, 1.55, 1.75]
 ## Only FULL pays for a directional shadow pass.
 const MOON_SHADOW_MIN: float = 0.30
 # Свечение вокруг игрока: в тёмном районе его нет, с восстановлением растёт.
@@ -97,7 +96,6 @@ func _ready() -> void:
 	ShadowAndRestorationRig.configure_mobile_shadows(null, _moon)
 	_moon.shadow_enabled = _moon_shadows_enabled(moon_energy_default)
 
-	# A directional light emits along -Z. The disc belongs at its source, +Z.
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		_mount_night_dome()
 	elif _env.sky != null and _env.sky.sky_material is ShaderMaterial:
@@ -127,16 +125,17 @@ func _mount_night_dome() -> void:
 	_dome.ground_horizon_color = HORIZON
 	_dome.sky_curve = 0.34
 	_dome.ground_curve = 0.16
-	_dome.sun_angle_max = 12.0
-	_dome.sun_curve = 0.12
-	_moon.light_angular_distance = 1.1
+	# Keep directional lighting on geometry without the procedural solar disc.
+	_moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	_env.sky.sky_material = _dome
 
 func _meter_night_dome() -> void:
 	# The backdrop is not an exposure compensation for the direction of the moon.
 	# In particular, a dimmer key must never turn up the sky or the wet road.
 	var gain := SKY_GAIN_BY_STAGE[_lighting_stage]
-	_env.background_energy_multiplier = gain
+	_env.fog_sun_scatter = 0.0
+	_env.fog_aerial_perspective = 0.0
+	_env.background_energy_multiplier = 1.0 if _dome != null else gain
 	if _dome != null:
 		_dome.sky_energy_multiplier = gain
 		_dome.ground_energy_multiplier = gain
@@ -272,7 +271,7 @@ func _apply_palette() -> void:
 	elif _lighting_stage >= DistrictData.Stage.STREETS:
 		var base := AMBIENT_COLOR_FULL if _lighting_stage == DistrictData.Stage.FULL else AMBIENT_COLOR_LIT
 		ambient = base.lerp(ambient, 0.25)
-		mist = mist.lerp(theme.fog, 0.58 if _lighting_stage == DistrictData.Stage.FULL else 0.46)
+		mist = mist.lerp(theme.fog, 0.9 if _lighting_stage == DistrictData.Stage.FULL else 0.8)
 	_env.ambient_light_color = ambient
 	_mist = mist
 	_env.fog_light_color = mist

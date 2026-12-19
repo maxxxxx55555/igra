@@ -25,16 +25,6 @@ void vertex() {
 	v_strength = intensity * (1.0 + mist_motion * flicker * sin(TIME * 7.0) * sin(TIME * 4.3));
 }
 
-// Two drifting, continuously interpolated density layers. No UV.x seam
-// or time-dependent texture; angular breakup is shared by both rings.
-float air(float p) {
-	float i = floor(p);
-	vec2 h = fract(vec2(i, i + 1.0) * 0.1031);
-	h *= h + 33.33;
-	h = fract(h * (h + h));
-	return mix(h.x, h.y, smoothstep(0.0, 1.0, fract(p))) - 0.5;
-}
-
 void fragment() {
 	float near_in = smoothstep(0.0, 0.14, v_along) * smoothstep(0.0324, 0.2304, dot(VERTEX, VERTEX));
 	// Start the tail before the mesh's far ring; the end cap must not print.
@@ -42,12 +32,10 @@ void fragment() {
 	float axial = pow(clamp(1.0 - v_along, 0.0, 1.0), axial_pow) * near_in * far_out;
 	// Projected thickness: the centre ray crosses the full mist column,
 	// the silhouette only grazes it. No opaque rim or flat clipped centre.
-	float incidence = clamp(abs(dot(normalize(NORMAL), VIEW)), 0.0, 1.0);
+	float incidence = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
 	float shoulder = smoothstep(0.03, mix(0.58, 0.88, edge_soft), incidence);
 	float column = incidence * shoulder;
-	float drift = TIME * (0.16 * mist_motion);
-	float axis = v_along * 5.2 + v_mist;
-	float mist = 0.94 + 0.22 * air(axis - drift) + 0.09 * air(axis * 2.73 - drift * 1.7);
+	float mist = 0.94 + v_mist;
 	ALBEDO = beam_color.rgb;
 	EMISSION = vec3(0.0);
 	float density = max(0.0, axial * column * mist * v_strength);

@@ -51,7 +51,8 @@ static func build(screen: Control, loss: bool = false) -> VBoxContainer:
 	art.material = grade
 	screen.add_child(art)
 	if loss:
-		art.texture = load(FLASHLIGHT if ResourceLoader.exists(FLASHLIGHT) else ENDING_ART["dark"]) as Texture2D
+		var fallback: String = FLASHLIGHT if ResourceLoader.exists(FLASHLIGHT) else ENDING_ART["dark"]
+		art.texture = load(preload("res://scripts/ui/screens.gd").screen_art("Death", fallback)) as Texture2D
 	else:
 		set_ending(screen, &"light")
 	var scroll := ScrollContainer.new()
@@ -127,7 +128,9 @@ static func reveal_ending(screen: Control, id: StringName, title: Label, body: L
 static func set_ending(screen: Control, id: StringName) -> void:
 	var art := screen.get_node_or_null("EndingArt") as TextureRect
 	if art != null and ENDING_ART.has(String(id)):
-		art.texture = load(ENDING_ART[String(id)]) as Texture2D
+		var variant: String = {"hope": "light", "truth": "survivor"}.get(String(id), String(id))
+		var path := "res://assets/textures/screens/ending_%s_bg.webp" % variant
+		art.texture = load(path if ResourceLoader.exists(path) else ENDING_ART[String(id)]) as Texture2D
 		(art.material as ShaderMaterial).set_shader_parameter(&"dawn", MOODS[String(id)][0])
 
 static func _fit(screen: Control, scroll: ScrollContainer, center: CenterContainer, panel: PanelContainer, content: VBoxContainer, style: StyleBoxFlat, loss: bool) -> void:

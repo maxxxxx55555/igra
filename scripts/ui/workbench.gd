@@ -63,6 +63,16 @@ func _ready() -> void:
 	theme = CraftThemeBridge.build()
 	var bg := ColorRect.new()
 	bg.color = ThemeProvider.COLOR_BG_DARK
+	var path := "res://assets/textures/screens/%s" % "workbench_bg.webp"
+	if ResourceLoader.exists(path):
+		var art := TextureRect.new()
+		art.texture = load(path) as Texture2D
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(art)
+		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bg.color.a = 0.72
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_frame = PanelContainer.new()

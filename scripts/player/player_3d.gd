@@ -25,10 +25,10 @@ const PATRON_FLASHLIGHT_COLOR: Color = Color("#f0c46c")
 const _LampResponse := preload("res://scripts/player/flashlight.gd")
 const FLASHLIGHT_ANGLE: float = 38.0
 const FLASHLIGHT_FOCUS_SCALE: float = 0.58
-const FLASHLIGHT_SPILL_DEG: float = 2.0
+const FLASHLIGHT_SPILL_DEG: float = 8.0
 const FLASHLIGHT_MAX_ANGLE: float = 88.0  # 38 + five 10-degree upgrades
 const FLASHLIGHT_RANGE: float = 32.0
-const FLASHLIGHT_ENERGY: float = 8.8
+const FLASHLIGHT_ENERGY: float = 10.8
 
 var current_state: State = State.IDLE
 var hp: float:
@@ -1126,8 +1126,8 @@ func refresh_flashlight_optics() -> void:
 	var margin := clampf((FLASHLIGHT_MAX_ANGLE - _normal_beam_angle) / (FLASHLIGHT_MAX_ANGLE - FLASHLIGHT_ANGLE), 0.0, 1.0)
 	flashlight.spot_angle = _beam_core_angle + FLASHLIGHT_SPILL_DEG * margin * spread
 	# A softer shoulder around a brighter centre, no second fill light.
-	flashlight.spot_angle_attenuation = lerpf(0.88, 3.6, spread)
-	flashlight.spot_attenuation = 1.65
+	flashlight.spot_angle_attenuation = lerpf(0.88, 2.45, spread)
+	flashlight.spot_attenuation = 1.35
 
 
 func is_beam_focused() -> bool:
