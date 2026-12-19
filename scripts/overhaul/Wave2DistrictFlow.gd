@@ -28,6 +28,8 @@ const SAFE_ZONE_WARMTH_RATE_PER_SEC: float = 18.0
 const MAX_SAFE_DELTA_SEC: float = 0.05
 const MIN_MOB_SPAWN_DIST_M: float = 18.0
 const INTERACT_DEBOUNCE_MSEC: int = 200
+const ENDINGS_PATH := "user://tls_endings.json"
+const SAVE_STORE := preload("res://scripts/core/save_system.gd")
 
 var _state: StringName = STATE_SCAVENGE
 var _district_index: int:
@@ -43,10 +45,54 @@ var _lamp_focus: Dictionary = {}
 var _completed_districts: Dictionary = {}
 var _in_safe_zone: bool = false
 var _transition_lock: bool = false
+var _resume_at_entry := false
 var _last_interact_msec: int = -INTERACT_DEBOUNCE_MSEC
 
 
-func start_district(district_index: int, completed_list: Array = []) -> void:
+func _ready() -> void:
+	EventBus.game_state_changed.connect(_on_game_state_changed)
+	EventBus.game_started.connect(_on_game_started)
+
+
+func _on_game_started() -> void:
+	# The victory autosave was made inside the live exit trigger. Keep its
+	# vitals and district progress, but use the normal D11 entry on Continue.
+	if _resume_at_entry:
+		_resume_at_entry = false
+		SaveSystem.consume_pending_player_pos()
+
+
+# Death is evaluated before DEAD. Victory is evaluated immediately after WIN.
+# Keep the profile independent of the last playable checkpoint and NG+ resets.
+func _on_game_state_changed(state: int) -> void:
+	if EndingsManager.ending_reached.is_connected(_record_ending):
+		EndingsManager.ending_reached.disconnect(_record_ending)
+	if state == GameManager.GameState.DEAD:
+		_record_ending(EndingsManager.get_ending())
+	elif state == GameManager.GameState.WIN:
+		EndingsManager.ending_reached.connect(_record_ending, CONNECT_ONE_SHOT)
+
+
+func get_unlocked_endings() -> Array[String]:
+	var saved: Variant = SAVE_STORE.read_signed(ENDINGS_PATH)
+	var unlocked: Array[String] = []
+	if saved is Array:
+		for id: String in EndingsManager.ENDING_DATA:
+			if saved.has(id):
+				unlocked.append(id)
+	return unlocked
+
+
+func _record_ending(id: StringName) -> void:
+	var unlocked := get_unlocked_endings()
+	if not EndingsManager.ENDING_DATA.has(String(id)) or unlocked.has(String(id)):
+		return
+	unlocked.append(String(id))
+	if not SAVE_STORE.write_signed(ENDINGS_PATH, unlocked):
+		EventBus.toast_requested.emit(LocalizationManager.t("SAVE_FAILED_STORAGE"), "danger")
+
+
+func start_district(district_index: int, completed_list: Array = [], sync_grid: bool = true) -> void:
 	_transition_lock = false
 	_last_interact_msec = -INTERACT_DEBOUNCE_MSEC
 	_district_index = clampi(district_index, 0, TOTAL_DISTRICTS - 1)
@@ -57,8 +103,10 @@ func start_district(district_index: int, completed_list: Array = []) -> void:
 		if typeof(idx) in [TYPE_INT, TYPE_FLOAT] and float(idx) == int(idx) and int(idx) >= 0 and int(idx) < TOTAL_DISTRICTS:
 			_completed_districts[int(idx)] = true
 	# Old/partial saves can have a restored physical grid without a Wave 2 token.
-	if _grid_is_restored():
-		_completed_districts[_district_index] = true
+	if sync_grid:
+		for idx in TOTAL_DISTRICTS:
+			if PowerGrid.get_stage(DistrictSceneFactory.DISTRICTS[idx]) == DistrictData.Stage.FULL:
+				_completed_districts[idx] = true
 	if _completed_districts.has(_district_index):
 		_state = STATE_GATE
 	state_changed.emit(_state, _district_index)
@@ -132,7 +180,7 @@ func _restore_focus(raw: Variant) -> void:
 func to_dict() -> Dictionary:
 	return {"district":_district_index, "parts":_collected_parts,
 		"tokens":_consumed_tokens.keys(), "completed":get_completed_districts(),
-		"lamp_focus":_lamp_focus.duplicate(true)}
+		"lamp_focus":_lamp_focus.duplicate(true), "victory": _state == STATE_VICTORY}
 
 func restore(data: Dictionary) -> void:
 	_consumed_tokens.clear()
@@ -147,7 +195,10 @@ func restore(data: Dictionary) -> void:
 				_consumed_tokens[token] = true
 	_restore_focus(data.get("lamp_focus"))
 	var completed: Variant = data.get("completed", [])
-	start_district(int(data.get("district", 0)), completed if completed is Array else [])
+	# reset_all() clears the flow before the old grid. The new world's
+	# start_district will reconcile legacy checkpoints after the grid is ready.
+	start_district(int(data.get("district", 0)), completed if completed is Array else [], not data.is_empty())
+	_resume_at_entry = data.get("victory") is bool and data.victory and _district_index == TOTAL_DISTRICTS - 1 and _state == STATE_GATE
 
 func parts_collected() -> int:
 	return _collected_parts
@@ -235,6 +286,8 @@ func try_enter_exit_gate() -> bool:
 	# button press. Never drop it in the fusebox interaction's debounce window.
 	if _state != STATE_GATE or _transition_lock:
 		return false
+	if is_inside_tree() and (not GameManager.is_playing() or get_tree().paused or UIManager.is_hud_blocked()):
+		return false
 	_transition_lock = true
 	if _district_index + 1 >= TOTAL_DISTRICTS:
 		_state = STATE_VICTORY
@@ -282,8 +335,10 @@ func get_objective_key_and_args() -> Dictionary:
 		return {"key": "OBJ_STEP1_PARTS", "args": {"have": _collected_parts, "need": REQUIRED_PARTS_PER_DISTRICT}}
 	if _state == STATE_FUSEBOX:
 		return {"key": "OBJ_STEP2_FUSEBOX", "args": {}}
-	if _state == STATE_GATE:
-		return {"key": "OBJ_STEP3_GATE", "args": {"next": mini(_district_index + 2, TOTAL_DISTRICTS)}}
+	if _state in [STATE_GATE, STATE_TRANSITION]:
+		if _district_index == TOTAL_DISTRICTS - 1:
+			return {"key": "PROMPT_GATE_FINAL", "args": {}}
+		return {"key": "OBJ_STEP3_GATE", "args": {"next": _district_index + 2}}
 	return {"key": "OBJ_VICTORY", "args": {}}
 
 

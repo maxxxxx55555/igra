@@ -253,7 +253,7 @@ func toggle_full_map() -> void:
 
 
 func open_full_map(default_tab: int = 0) -> void:
-	if not GameManager.is_playing() or UIManager.is_hud_blocked() or get_tree().has_group(&"onboarding_open"):
+	if _is_full_open or UIManager.is_hud_blocked() or get_tree().has_group(&"onboarding_open"):
 		return
 	_is_full_open = true
 	_selected_district_idx = _current_district_idx
@@ -278,12 +278,18 @@ func open_full_map(default_tab: int = 0) -> void:
 
 
 func close_full_map() -> void:
+	if not _is_full_open:
+		return
 	_is_full_open = false
 	_hovered_district = -1
 	_bonus_poll.stop()
 	MapBonuses.cancel_unshown_ad()
 	UIManager._open_blocking.erase(&"map_shop")
-	_shopping = false
+	if _shopping:
+		_shopping = false
+		var screens := get_parent().get_node_or_null("Screens")
+		if screens != null and screens.is_in_group(&"modal_screens"):
+			screens.hide_all()
 	UIManager._open_blocking.erase(&"progressive_map")
 	UIManager.sync_modal_cover()
 	if not UIManager.is_hud_blocked():
@@ -452,11 +458,13 @@ func _build_ui() -> void:
 	vbox.add_child(footer)
 
 	_info_lbl = Label.new()
+	_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info_lbl.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_BODY)
 	_info_lbl.add_theme_color_override("font_color", COL_TEXT_MAIN)
 	footer.add_child(_info_lbl)
 
 	_legend_lbl = Label.new()
+	_legend_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_legend_lbl.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_SMALL)
 	_legend_lbl.add_theme_color_override("font_color", COL_TEXT_MUTED)
 	footer.add_child(_legend_lbl)
@@ -519,7 +527,7 @@ func _build_bonus_controls(parent: VBoxContainer) -> void:
 
 func _make_docked_supply_btn(min_w: float, min_h: float) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(min_w, maxf(44.0, min_h))
+	b.custom_minimum_size = Vector2(min_w, maxf(48.0, min_h))
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_override("font", ThemeProvider.heading_font())
 	b.add_theme_font_size_override("font_size", 15)
@@ -600,6 +608,9 @@ func _return_from_shop(screen: String) -> void:
 	# Other UIManager sheets also emit this signal. Only Screens.hide_all
 	# releases the shop, including when Android Back closes it.
 	if not _shopping or screen != "all":
+		return
+	if not GameManager.is_playing():
+		close_full_map()
 		return
 	_shopping = false
 	UIManager._open_blocking.erase(&"map_shop")
@@ -806,9 +817,9 @@ func _refresh_selected_district_info() -> void:
 	if _selected_district_idx == _current_district_idx:
 		status_str = I18nSync.t(STAGE_KEYS[_power_stage(_current_district_idx)])
 		if Wave2Flow.get_district_index() == _current_district_idx:
-			status_str += "   ·   " + I18nSync.t("MAP_RELAY_PARTS", {
-				"have": Wave2Flow.parts_collected(), "need": Wave2Flow.REQUIRED_PARTS_PER_DISTRICT
-			})
+			var objective := Wave2Flow.get_objective_key_and_args()
+			var key := "MAP_RELAY_PARTS" if Wave2Flow.get_step_number() == 1 else String(objective.key)
+			status_str += "   ·   " + I18nSync.t(key, objective.args)
 	elif _completed_districts.has(_selected_district_idx):
 		status_str = I18nSync.t("MAP_STATUS_RESTORED")
 	elif _selected_district_idx == _current_district_idx + 1 and _exit_gate_unlocked:

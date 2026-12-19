@@ -76,7 +76,7 @@ func _ready() -> void:
 		button.text = LocalizationManager.t(String(TABS[i]["label"]))
 		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.add_theme_font_size_override("font_size", 16)
-		button.custom_minimum_size = Vector2(0, maxf(48.0, UiScale.min_touch()))
+		button.custom_minimum_size = Vector2(56.0, maxf(48.0, UiScale.min_touch()))
 		button.pressed.connect(_show_tab.bind(i))
 		nav.add_child(button)
 		_buttons.append(button)
@@ -92,6 +92,7 @@ func _ready() -> void:
 	body.add_child(_content)
 
 	_show_tab(0)
+	EventBus.ui_screen_opened.connect(_on_screen_opened)
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.connect(_on_language_changed)
 
@@ -132,6 +133,38 @@ func _style_tab_button(btn: Button, active: bool) -> void:
 	btn.add_theme_color_override(&"font_hover_color", ThemeProvider.COLOR_TEXT_LIGHT)
 
 
+func _on_screen_opened(screen: String) -> void:
+	if screen == "codex":
+		_refresh_journal()
+
+
+func _refresh_journal() -> void:
+	if not is_visible_in_tree() or current_tab() != &"journal":
+		return
+	# A slot load can replace the document set without emitting an unlock.
+	# Let the journal choose the first catalogued entry, or its own empty state.
+	var journal: Control = _pages[&"journal"]
+	var rows := journal.get("_list") as VBoxContainer
+	var current: Array[String] = []
+	for row: Button in rows.get_children():
+		if not row.is_queued_for_deletion():
+			current.append(row.get_meta(&"document_id"))
+	var unlocked: Array[String] = []
+	for id: String in journal.get("_catalog"):
+		if ProgressTracker.is_doc_unlocked(id):
+			unlocked.append(id)
+	unlocked.sort()
+	if current != unlocked:
+		for row: Button in rows.get_children():
+			row.hide()
+		journal.set("_selected", "")
+		journal.call("_refresh")
+	elif not unlocked.is_empty():
+		journal.call("_open", unlocked.front())
+	var scroll := rows.get_parent() as ScrollContainer
+	scroll.scroll_vertical = 0
+
+
 func _show_tab(index: int) -> void:
 	if index < 0 or index >= TABS.size() or index == _current:
 		return
@@ -148,6 +181,8 @@ func _show_tab(index: int) -> void:
 		_content.add_child(page)
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_fit_pages()
+	elif id == &"journal":
+		_refresh_journal()
 	page.show()
 	for i: int in _buttons.size():
 		_style_tab_button(_buttons[i], i == index)

@@ -6,16 +6,17 @@ const Checks := preload("res://scripts/tools/rc16/engine_checks.gd")
 const GAME := preload("res://scenes/main_3d.tscn")
 const MENU := preload("res://scenes/ui/main_menu.tscn")
 const SIZE := Vector2i(1280, 720)
-const LIMIT_MS := 45000
+const LIMIT_MS := 42000
+const DOCUMENT := "doc_blackout_news"
 # Street x/z, yaw and upward pitch in degrees. Landmarks rise north of the grid.
 const VIEWS := {
 	&"suburbs": Vector4(-6.25, -13.8, 1, 4),
 	&"residential": Vector4(6.9, -4.1, 6, 7),
 	&"park": Vector4(-15.6, -17.4, -20, 6),
-	&"school": Vector4(9.6, -7.5, 9, 6),
-	&"hospital": Vector4(-12.32, -17.2, -16, 7),
+	&"school": Vector4(11.6, -12.0, 6, 5),
+	&"hospital": Vector4(-18.0, -23.0, -12, 5),
 	&"gas_station": Vector4(-20.32, -13.6, -15, 6),
-	&"police": Vector4(0.35, -18.5, -3, 6),
+	&"police": Vector4(-17.0, -24.0, -17, 6),
 	&"warehouses": Vector4(17.51, -11.8, 19, 5),
 	&"industrial": Vector4(-7.17, -19.1, -6, 7),
 	&"substation": Vector4(-19.15, -29.5, -15, 7),
@@ -76,7 +77,8 @@ func _run() -> void:
 	var complete := await _capture()
 	RenderingServer.viewport_set_update_mode(viewport, RenderingServer.VIEWPORT_UPDATE_ALWAYS)
 	GameManager.return_to_menu()
-	Routes.to_menu()
+	if _tree.current_scene != null and _tree.current_scene.scene_file_path != Routes.MENU:
+		Routes.to_menu()
 	await _wait(Routes.MENU)
 	await _tree.process_frame
 	var delta := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) - baseline
@@ -188,14 +190,25 @@ func _capture() -> bool:
 			return false
 	SettingsManager.set_setting("trailer_mode", false)
 	for id in [&"inventory", &"workbench", &"journal", &"achievements"]:
+		if id == &"journal":
+			# Load a one-document profile without unlock toasts or album captures.
+			var original := ProgressTracker.to_dict()
+			var sample := original.duplicate(true)
+			sample.docs = [DOCUMENT]
+			ProgressTracker.from_dict(sample)
+			var captured := await _capture_journal()
+			ProgressTracker.from_dict(original)
+			if not captured:
+				return false
+			continue
 		UIManager.open(id)
-		var key: StringName = &"codex" if id in [&"journal", &"achievements"] else id
+		var key: StringName = &"codex" if id == &"achievements" else id
 		var screen := UIManager._cache.get(key) as Control
 		if screen == null or not screen.is_visible_in_tree():
 			return false
 		if key == &"codex" and screen.call("current_tab") != id:
 			return false
-		if not await _save("sec_codex" if id == &"journal" else "sec_" + String(id)):
+		if not await _save("sec_" + String(id)):
 			return false
 		UIManager.back()
 		await _tree.process_frame
@@ -211,6 +224,21 @@ func _capture() -> bool:
 	var ending := scene.get_node("EndingScreen")
 	ending.call("show_ending", "win")
 	return await _save("sec_ending")
+
+func _capture_journal() -> bool:
+	UIManager.open(&"journal")
+	var codex := UIManager._cache.get(&"codex") as Control
+	if codex == null or not codex.is_visible_in_tree() or codex.call("current_tab") != &"journal":
+		return false
+	var journal: Control = codex.get("_pages")[&"journal"]
+	var reader := journal.get("_reader_text") as RichTextLabel
+	if journal.get("_selected") != DOCUMENT or reader.text != LocalizationManager.t("DOC_BLACKOUT_NEWS_TEXT"):
+		return false
+	var saved := await _save("sec_codex")
+	var readable := reader.is_visible_in_tree() and reader.get_content_height() <= reader.size.y
+	UIManager.back()
+	await _tree.process_frame
+	return saved and readable
 
 func _save(stem: String, view := Vector4.ZERO, frames := 1) -> bool:
 	if frames == 1:

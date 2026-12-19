@@ -19,6 +19,7 @@ const LABELS: Dictionary = {
 var _lamp: Tween
 var _saved_streets := false
 var _confirm: ConfirmationDialog
+var _leaving := false
 
 func _ready() -> void:
 	# THEME UNIFICATION P0: was the only screen with no local theme override
@@ -40,19 +41,12 @@ func _ready() -> void:
 	_LAYOUT.install(self, vb as VBoxContainer)
 	resized.connect(_layout_menu)
 	visibility_changed.connect(_focus_primary)
-	_connect(vb, "Continue", func() -> void:
-		# continue_game() поднимает состояние автолоадов; сцену открываем сами.
-		# game_started is synchronous and also fires for a zero-second save.
-		TutorialSystem.resuming = true
-		GameManager.continue_game()
-		TutorialSystem.resuming = false
-		if GameManager.is_playing():
-			Routes.goto(Routes.GAME))
+	_connect(vb, "Continue", _continue_saved)
 	_connect(vb, "Play", _on_play_pressed)
-	_connect(vb, "Settings", func() -> void: Routes.goto(Routes.SETTINGS))
-	_connect(vb, "Difficulty", func() -> void: Routes.goto(Routes.DIFFICULTY))
-	_connect(vb, "Credits", func() -> void: Routes.goto(Routes.CREDITS))
-	_connect(vb, "Quit", func() -> void: Routes.goto("res://scenes/ui/confirm_quit.tscn"))
+	_connect(vb, "Settings", _leave_menu.bind(Routes.SETTINGS))
+	_connect(vb, "Difficulty", _leave_menu.bind(Routes.DIFFICULTY))
+	_connect(vb, "Credits", _leave_menu.bind(Routes.CREDITS))
+	_connect(vb, "Quit", _leave_menu.bind("res://scenes/ui/confirm_quit.tscn"))
 	_apply_localization()
 	if not LocalizationManager.language_changed.is_connected(_apply_localization):
 		LocalizationManager.language_changed.connect(_apply_localization)
@@ -311,32 +305,74 @@ func _connect(vb: Node, node_name: String, cb: Callable) -> void:
 	if not b.mouse_entered.is_connected(UISFX.hover):
 		b.mouse_entered.connect(UISFX.hover)
 
+func _leave_menu(path: String) -> void:
+	if _leaving or not is_visible_in_tree() or is_instance_valid(_confirm):
+		return
+	_leaving = true
+	Routes.goto(path)
+
+
+func _continue_saved() -> void:
+	if _leaving or not is_visible_in_tree() or is_instance_valid(_confirm):
+		return
+	_leaving = true
+	# game_started is synchronous, even for a zero-second save.
+	TutorialSystem.resuming = true
+	GameManager.continue_game()
+	TutorialSystem.resuming = false
+	if GameManager.is_playing():
+		Routes.goto(Routes.GAME)
+	else:
+		_leaving = false
+		_focus_primary()
+
+
+func _start_new_run() -> void:
+	if _leaving or not is_visible_in_tree():
+		return
+	_leaving = true
+	Routes.start_game()
+
+
 ## arena design audit P3: "Play" reset run progress with zero warning, and
 ## with no indication a just-activated NG+ level was about to start. Confirm
 ## before the irreversible reset (only when there's a save to lose); the NG+
 ## suffix on the button itself is handled in _apply_localization() below.
 func _on_play_pressed() -> void:
-	if not SaveSystem.has_save():
-		Routes.start_game()
+	if _leaving or not is_visible_in_tree() or is_instance_valid(_confirm):
 		return
-	if is_instance_valid(_confirm):
+	if not SaveSystem.has_save():
+		_start_new_run()
 		return
 	_confirm = ConfirmationDialog.new()
 	_confirm.exclusive = true
-	_confirm.get_ok_button().custom_minimum_size.y = UiScale.min_touch()
-	_confirm.get_cancel_button().custom_minimum_size.y = UiScale.min_touch()
-	_confirm.confirmed.connect(Routes.start_game)
+	_confirm.borderless = true
+	_confirm.dialog_autowrap = true
+	# AcceptDialog reapplies its theme minimum to both buttons on popup.
+	_confirm.theme = theme.duplicate()
+	_confirm.theme.set_constant(&"buttons_min_height", &"AcceptDialog", ceili(maxf(52.0, UiScale.min_touch())))
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = ThemeProvider.COLOR_BG_PANEL
+	panel.border_color = ThemeProvider.COLOR_SODIUM
+	panel.border_width_top = 2
+	panel.set_content_margin_all(24)
+	_confirm.theme.set_stylebox(&"panel", &"AcceptDialog", panel)
+	_confirm.get_cancel_button().theme_type_variation = &"PrimaryAction"
+	_confirm.get_label().add_theme_font_size_override("font_size", 18)
+	_confirm.confirmed.connect(_start_new_run)
 	_confirm.confirmed.connect(_confirm.queue_free)
 	_confirm.canceled.connect(_confirm.queue_free)
+	_confirm.canceled.connect(_focus_primary, CONNECT_DEFERRED)
 	add_child(_confirm)
 	_translate_confirm()
-	_confirm.popup_centered()
+	_confirm.popup_centered(Vector2i(612, 196))
 	_confirm.get_cancel_button().grab_focus()
 
 func _translate_confirm() -> void:
 	if not is_instance_valid(_confirm):
 		return
 	var ng := NewGamePlus.get_current_ng_plus()
+	_confirm.title = LocalizationManager.t("new_game")
 	_confirm.dialog_text = LocalizationManager.tf("NGP_NEW_GAME_CONFIRM_BODY", [ng]) if ng > 0 else LocalizationManager.t("NGP_NEW_GAME_CONFIRM_BODY_BASE")
 	_confirm.get_ok_button().text = LocalizationManager.t("NGP_NEW_GAME_CONFIRM_START")
 	_confirm.get_cancel_button().text = LocalizationManager.t("NGP_NEW_GAME_CONFIRM_KEEP")
@@ -402,6 +438,6 @@ func _apply_ngp_status(vb: Node) -> void:
 		status.queue_free()
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and not is_instance_valid(_confirm):
+	if is_visible_in_tree() and event.is_action_pressed("ui_cancel") and not is_instance_valid(_confirm):
 		get_viewport().set_input_as_handled()
-		Routes.goto("res://scenes/ui/confirm_quit.tscn")
+		_leave_menu("res://scenes/ui/confirm_quit.tscn")

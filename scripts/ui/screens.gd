@@ -2,7 +2,12 @@ extends CanvasLayer
 
 const _SHOP_LAYOUT := preload("res://scripts/ui/shop_layout.gd")
 
-const UI_MANAGER_IDS: Dictionary = {"Death": &"death", "Victory": &"win"}
+const UI_MANAGER_IDS: Dictionary = {
+	"MainMenu": &"main_menu", "Pause": &"pause", "Settings": &"settings",
+	"Death": &"death", "Victory": &"win", "Journal": &"journal",
+	"QuestJournal": &"quest_journal", "Achievements": &"achievements",
+	"Stats": &"stats", "Workbench": &"workbench", "Inventory": &"inventory",
+}
 
 signal panel_ready(name: String)
 ## Экраны, которыми владеет UIManager (главное меню, пауза, настройки, смерть,
@@ -12,14 +17,14 @@ signal panel_ready(name: String)
 const OWNED_BY_UI_MANAGER: Array[String] = [
 	"MainMenu", "Pause", "Settings", "Death", "Victory",
 	"CityMap", "Journal", "QuestJournal", "Achievements", "Stats", "Workbench",
-	"Tutorial", "Inventory", "Character",
+	"Tutorial", "Inventory", "Character", "PhotoMode",
 ]
 
 ## За Screens остаётся то, чего в UIManager нет вовсе: головоломки, радио,
 ## сюжетные сцены, финальная ночь, погода, щиток, события, магазин и т.п.
 const SCREEN_LIST: Array[String] = [
 	"Loading", "Shop", "Saves", "Bestiary",
-	"FlashlightUpgrade", "PhotoMode", "ControlsTouch",
+	"FlashlightUpgrade", "ControlsTouch",
 	"Weather", "PuzzleCables", "Radio",
 	"StoryScene", "FinalNight", "PowerGrid", "Events",
 ]
@@ -48,6 +53,8 @@ func _ready() -> void:
 	_build_menu_bg()
 	_build_all_screens()
 	get_viewport().size_changed.connect(_on_viewport_resized)
+	EventBus.game_state_changed.connect(_on_game_state_changed)
+	EventBus.game_won.connect(_fit_win_summary)
 	CoinWallet.coins_changed.connect(_on_wallet_changed)
 	# Static audit 2026-09-08: every screen's shared "Close" button was
 	# built once in _build_screen() and never retranslated (screens
@@ -60,8 +67,63 @@ func _ready() -> void:
 			var btn: Button = d.get("close_btn")
 			if btn:
 				btn.text = LocalizationManager.t("BTN_CLOSE")
+		if GameManager.is_dead():
+			_show_death_outcome()
+		elif GameManager.is_win():
+			_fit_win_summary.call_deferred()
 		if _active_screen in ["Shop", "Saves"]:
 			_populate_screen(_active_screen))
+
+func _on_game_state_changed(state: int) -> void:
+	if state not in [GameManager.GameState.DEAD, GameManager.GameState.WIN]:
+		return
+	# A live shop or journal can still be open when the player dies.
+	if is_any_open():
+		hide_all()
+	for id: StringName in UIManager._open_blocking.duplicate():
+		if id != &"death" and id != &"win" and UIManager.SCREENS.has(id):
+			UIManager.close(id, true)
+	if state == GameManager.GameState.DEAD:
+		_show_death_outcome()
+
+
+func _fit_win_summary() -> void:
+	var win := UIManager._cache.get(&"win") as Control
+	if not is_instance_valid(win) or not win.is_visible_in_tree():
+		return
+	# The terminal layout wraps nested labels. A shrink-to-content medal
+	# would therefore put each letter on its own line and bury the actions.
+	var badge := win.get("_medal") as SpeedrunBadge
+	badge._label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# The bundled mono face has a chevron, but lacks the right arrow.
+	var stats := win.get("_stats") as Label
+	stats.text = stats.text.replace("→", "›")
+
+
+# Both loss endings use the retry screen. Keep the cause, run summary and
+# buttons together with the resolved outcome instead of opening a second modal.
+func _show_death_outcome() -> void:
+	var death := UIManager._cache.get(&"death") as Control
+	if not is_instance_valid(death) or not death.is_visible_in_tree():
+		return
+	var actions := death.find_child("EndingActions", true, false) as BoxContainer
+	if actions == null:
+		return
+	var column := actions.get_parent_control()
+	var outcome := column.get_node_or_null("DeathOutcome") as Label
+	if outcome == null:
+		outcome = Label.new()
+		outcome.name = &"DeathOutcome"
+		outcome.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		outcome.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI)
+		outcome.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_BODY)
+		column.add_child(outcome)
+		column.move_child(outcome, actions.get_index())
+	var entry := EndingsManager.get_ending_data()
+	outcome.visible = not entry.is_empty()
+	if outcome.visible:
+		outcome.text = "%s  ·  %s" % [entry.title, entry.description]
+
 
 func _build_menu_bg() -> void:
 	var bg_full := ColorRect.new()
@@ -201,10 +263,23 @@ func _make_btn(text: String, pos: Vector2, sz: Vector2) -> Button:
 	return btn
 
 func show_screen(screen_name: String, from_pause: bool = false) -> void:
+	if screen_name == _active_screen:
+		return
 	# Экраны, отданные UIManager, открываем у него, а не строим второй раз.
 	if OWNED_BY_UI_MANAGER.has(screen_name):
+		if screen_name == "PhotoMode":
+			if not UIManager.is_hud_blocked() and not UIManager._photo.active:
+				UIManager.toggle_photo()
+			return
+		if screen_name == "CityMap":
+			var progression := get_tree().get_first_node_in_group(&"progressive_map")
+			if progression != null:
+				progression.open_full_map(1)
+			return
 		var id: StringName = UI_MANAGER_IDS.get(screen_name, &"")
-		if id != &"" and UIManager != null:
+		if id == &"pause" and GameManager.is_playing():
+			GameManager.pause_game()
+		if id != &"" and not UIManager._is_open(id):
 			UIManager.open(id)
 		return
 	if not _screen_data.has(screen_name):
@@ -246,22 +321,27 @@ func show_screen(screen_name: String, from_pause: bool = false) -> void:
 	EventBus.ui_screen_opened.emit(screen_name)
 
 func _on_viewport_resized() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	for d: Dictionary in _screen_data.values():
+		d.underlay.size = vp
+		d.card.position = ((vp - d.card.size) * 0.5).round()
 	if _screen_data.has("Shop"):
-		_SHOP_LAYOUT.fit(_screen_data["Shop"], get_viewport().get_visible_rect().size)
+		_SHOP_LAYOUT.fit(_screen_data["Shop"], vp)
 		if _active_screen == "Shop":
 			_populate_screen("Shop")
 
 func hide_all() -> void:
-	var was_open: bool = is_any_open()
+	if not is_any_open():
+		return
 	_hide_cards()
 	_active_screen = ""
-	if was_open:
-		remove_from_group(&"modal_screens")
-		if _return_to_pause and GameManager.is_paused():
-			UIManager.open(&"pause")
-		else:
-			UIManager.restore_hud()
+	remove_from_group(&"modal_screens")
+	var reopen_pause := _return_to_pause and GameManager.is_paused()
 	_return_to_pause = false
+	if reopen_pause:
+		UIManager.open(&"pause")
+	else:
+		UIManager.restore_hud()
 	EventBus.ui_screen_closed.emit("all")
 
 func _stop_motion() -> void:
@@ -314,8 +394,6 @@ func _populate_screen(screen_name: String) -> void:
 			build_Bestiary(content, card, cw, ch)
 		"FlashlightUpgrade":
 			build_FlashlightUpgrade(content, card, cw, ch)
-		"PhotoMode":
-			build_PhotoMode(content, card, cw, ch, d)
 		"ControlsTouch":
 			build_ControlsTouch(content, card, cw, ch)
 		"Weather":
@@ -339,7 +417,7 @@ func _title_for(screen_name: String) -> String:
 		"Stats": tr("STATS_TITLE"), "Shop": tr("SHOP_COINS"), "Death": "",
 		"Victory": tr("VICTORY_TITLE"), "Saves": tr("SAVE_SLOT"), "Loading": "",
 		"MainMenu": "", "Bestiary": tr("BESTIARY_TITLE"), "Character": tr("CHAR_STATS"),
-		"FlashlightUpgrade": tr("CRAFT_UPGRADE"), "PhotoMode": tr("PHOTO_MODE"),
+		"FlashlightUpgrade": tr("CRAFT_UPGRADE"),
 		"ControlsTouch": tr("SETTINGS_CONTROLS"), "Weather": tr("WEATHER_RAIN"), "Workbench": tr("WORKBENCH_TITLE"),
 		"PuzzleCables": tr("CABLE_PUZZLE"), "Radio": tr("RADIO_CHANNELS"), "StoryScene": tr("DIALOG_SKIP"),
 		"FinalNight": tr("FINAL_NIGHT_TITLE"), "PowerGrid": tr("POWER_GRID_TITLE"), "Events": tr("EVENTS_TITLE"),
@@ -578,21 +656,6 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 	hint.add_theme_font_size_override("font_size", 16)
 	_apply_outline(hint)
 	content.add_child(hint)
-
-func build_PhotoMode(content: ColorRect, card: ColorRect, cw: float, ch: float, d: Dictionary) -> void:
-	var photo := get_node_or_null("PhotoModeOverlay")
-	if not photo:
-		var photo_script := load("res://scripts/systems/photo_mode.gd")
-		if not photo_script:
-			_show_toast(LocalizationManager.t("LOAD_FAILED"))
-			return
-		photo = Control.new()
-		photo.name = "PhotoModeOverlay"
-		photo.set_script(photo_script)
-		photo.size = get_viewport().get_visible_rect().size
-		add_child(photo)
-	if photo.has_method("toggle"):
-		photo.toggle()
 
 func build_ControlsTouch(content: ColorRect, card: ColorRect, cw: float, ch: float) -> void:
 	var phone_frame := ColorRect.new()
