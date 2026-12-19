@@ -56,7 +56,6 @@ const _DAMAGE_DECAL := preload("res://assets/shaders/road_damage_decal.gdshader"
 const _DAMAGE_ALBEDO := "res://assets/textures/pbr/wet_asphalt_albedo.webp"
 const _DAMAGE_NORMAL := "res://assets/textures/pbr/wet_asphalt_normal.webp"
 const _ROAD := preload("res://assets/shaders/soviet_road.gdshader")
-const _PUDDLES_CANON := preload("res://shaders/menu_canon_wet_asphalt.gdshader")
 const _CANON_PUDDLE_MASK := "res://assets/textures/menu_canon_pbr/menu_asphalt_puddle_mask.webp"
 const _V2_PUDDLE_MASK := "res://assets/textures/visual_v2/asphalt_puddle_mask_v2.webp"
 ## A lane dash: 1.2 m of paint every 2 m (lane_mark_spacing), 16 cm wide.
@@ -194,25 +193,26 @@ func _make_damage_mesh() -> PlaneMesh:
 	mesh.material = mat
 	return mesh
 
-## One surface of the street: its texture (none for the paint), its mean albedo in linear light, the texture's mean luminance and the kind of wear it carries (`surface` of the road shader: 1 slabs, 2 asphalt); `detail` follows the graphics tier.
-## The contact shader uses metres. Its default 42 cm skirt submerges a
-## whole 17 cm kerb in grime. Keep the shoulder dry and the toe recessed.
+## A sealed slab and its kerb are porous concrete, not the district's water film.
 func _paving(tint: Color, height: float) -> ShaderMaterial:
-	var mat := DETAIL.weathered(tint, 0.0)
-	mat.set_shader_parameter(&"ground_y", 0.018)
-	mat.set_shader_parameter(&"contact_ao_height", height)
-	mat.set_shader_parameter(&"contact_ao_strength", 0.76)
-	mat.set_shader_parameter(&"edge_bevel_ao", 0.24)
-	var grain: Vector3 = _finish[Finish.GRAIN]
-	mat.set_shader_parameter(&"base_roughness", grain.x)
-	mat.set_shader_parameter(&"wet_roughness", 0.46)
+	var mat := ShaderMaterial.new()
+	mat.shader = _ROAD
+	mat.set_shader_parameter(&"surface", 1.0)
+	mat.set_shader_parameter(&"tex", preload("res://assets/textures/pbr/cracked_concrete_albedo.webp"))
+	mat.set_shader_parameter(&"mean_lum", 0.44)
+	mat.set_shader_parameter(&"tint", Vector3(tint.r, tint.g, tint.b))
+	mat.set_shader_parameter(&"damp", 0.32)
+	mat.set_shader_parameter(&"concrete_roughness", 0.86 if height > 0.1 else 0.82)
+	mat.set_shader_parameter(&"concrete_specular", 0.16 if height > 0.1 else 0.20)
+	_surfaces.append(mat)
 	return mat
 
 
 func _asphalt() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	var low := int(SettingsManager.get_setting("graphics_tier", 2)) <= 0
-	mat.shader = _PUDDLES_CANON
+	mat.shader = _ROAD
+	mat.set_shader_parameter(&"district_road", true)
 	var seamless := _PBR.asphalt(mat)
 	if not seamless:
 		mat.set_shader_parameter(&"albedo_tex", load(W2_ASPHALT_ALBEDO))
@@ -221,15 +221,14 @@ func _asphalt() -> ShaderMaterial:
 	mat.set_shader_parameter(&"puddle_mask_tex", load(_V2_PUDDLE_MASK if low else _CANON_PUDDLE_MASK))
 	mat.set_shader_parameter(&"wetness", 0.62 if low else 0.78)
 	var grain: Vector3 = _finish[Finish.GRAIN]
-	mat.set_shader_parameter(&"puddle_roughness", grain.y)
-	mat.set_shader_parameter(&"dry_roughness_floor", grain.x)
+	mat.set_shader_parameter(&"puddle_roughness", clampf(grain.y, 0.18, 0.22))
+	mat.set_shader_parameter(&"dry_roughness_floor", clampf(grain.x - 0.10, 0.68, 0.86))
 	mat.set_shader_parameter(&"normal_strength", 0.74 if seamless else 0.58)
 	var asphalt: Color = _finish[Finish.ASPHALT]
 	mat.set_shader_parameter(&"tint_color", asphalt if seamless else asphalt.lightened(0.10))
 	var mist := Color(0.028, 0.040, 0.058)
 	# Road wetness now binds the same single opaque surface even on Low.
 	# Keep the lower tier's cheaper mask, motion and reflected-light budget.
-	mat.set_shader_parameter(&"district_road", true)
 	mat.set_shader_parameter(&"world_puddle_scale", grain.z)
 	mat.set_shader_parameter(&"mist_sky_tint", mist)
 	mat.set_shader_parameter(&"sodium_bounce", Color("#f0a34a"))

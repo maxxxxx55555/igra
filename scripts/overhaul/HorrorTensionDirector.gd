@@ -120,6 +120,7 @@ var _overdrive_cooldown_sec: float = 0.0
 var _last_flashlight_tap_msec: int = -10000
 var _grid_surge_active: bool = false
 var _grid_surge_time: float = 0.0
+var _surge_spent := false
 var _flicker_phase: float = 0.0
 
 var _cd_salt: int = 0x5A3C
@@ -167,6 +168,8 @@ func _process(delta: float) -> void:
 
 	if _grid_surge_active:
 		_grid_surge_time += dt
+		if _grid_surge_time >= 8.0 + float(_district_index) * 0.8:
+			_grid_surge_active = false
 
 
 # Acquisition only. Restoring a checkpoint also emits relay_parts_changed.
@@ -524,6 +527,7 @@ func reset_district_state() -> void:
 	_overdrive_cooldown_sec = 0.0
 	_store_cooldown_shadow(0.0)
 	_grid_surge_active = false
+	_surge_spent = false
 	_grid_surge_time = 0.0
 
 
@@ -590,12 +594,24 @@ func trigger_flashlight_overdrive(player_pos: Vector3, current_battery: float) -
 
 
 func trigger_grid_surge_climax(district_index: int) -> void:
-	if _grid_surge_active:
+	if _surge_spent or district_index != _district_index:
 		return
+	_surge_spent = true
 	_grid_surge_active = true
 	_grid_surge_time = 0.0
 	var intensity: float = clampf(0.55 + float(clampi(district_index, 0, 10)) * 0.045, 0.55, 1.0)
 	grid_surge_started.emit(clampi(district_index, 0, 10), intensity)
+	# The cabinet rings once, not the player retreating from it. The shared
+	# hearing field chooses nearby responders without spawning new enemies.
+	if GameManager.is_playing() and not get_tree().paused:
+		for node: Node in get_tree().get_nodes_in_group(&"substation"):
+			var box := node as Wave2Interactable
+			if box != null and box.district_index == district_index and box.kind == &"fusebox" and not box.is_queued_for_deletion():
+				var at := box.global_position
+				if not get_tree().has_group(WARNING_VOICES):
+					AudioManager.play_sound_3d(AudioManager.LIGHT_DISRUPTED_SFX, at, -7.0, &"Environment")
+				EventBus.noise_emitted.emit(Vector2(at.x, at.z), lerpf(17.0, 32.0, float(district_index) / 10.0))
+				break
 
 
 func is_grid_surge_active() -> bool:
@@ -615,7 +631,7 @@ func get_streetlamp_flicker_multiplier() -> float:
 	if bool(SettingsManager.get_setting("reduce_flash", false)):
 		return 1.0
 	var base_flicker: float = float(_active_mutator.get("lamp_flicker", 0.1))
-	var surge_boost: float = 0.35 if _grid_surge_active else 0.0
+	var surge_boost: float = 0.25 + 0.018 * _district_index if _grid_surge_active else 0.0
 	var amp: float = clampf(base_flicker + surge_boost, 0.05, 0.72)
 	var wave: float = 0.5 + 0.5 * sin(_flicker_phase + 0.5 * sin(_flicker_phase * 2.3))
 	return clampf(1.0 - amp * 0.52 * (1.0 - wave), 0.42, 1.0) * _dread_multiplier()
@@ -628,7 +644,9 @@ func get_enemy_speed_multiplier() -> float:
 
 func get_enemy_hearing_multiplier() -> float:
 	var base_hear: float = float(_active_mutator.get("hearing_mult", 1.0))
-	return base_hear * 1.12 * (1.20 if _grid_surge_active else 1.0)
+	var stage := PowerGrid.get_stage(StringName(DistrictManager.current_district))
+	var echo := 0.009 if stage == DistrictData.Stage.DARK else 0.004 if stage == DistrictData.Stage.PARTIAL else 0.0
+	return base_hear * (1.0 + _district_index * echo) * 1.12 * (1.20 if _grid_surge_active else 1.0)
 
 
 func _stagger_nearby_enemies(origin: Vector3) -> void:

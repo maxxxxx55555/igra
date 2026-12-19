@@ -950,123 +950,24 @@ func _build_dead_trees() -> void:
 	if _district_id == &"suburbs":
 		_trunk.height = 2.28
 	_leaf = _TreeMeshes.build()
-	_build_one_multimesh(_tree_positions, _trunk, _bark_material(), "TreeTrunksBatched")
+	_build_one_multimesh(_tree_positions, _TreeMeshes.trunk(_trunk.height), _bark_material(), "TreeTrunksBatched")
 	_build_one_multimesh(_tree_positions, _leaf, _leaf_material(), "TreeLeavesBatched")
 
-# Three distinct silhouettes and crown structures in shared opaque, distance-culled
-# batches: layered pine whorls, low spreading oak, and pale multi-stem birch.
+# Two shared one-surface meshes for the whole avenue. Variation comes from
+# silhouette, age, yaw and height, not an extra batch per crown or twig.
 func _build_groves() -> void:
-	var paint := StandardMaterial3D.new()
-	paint.vertex_color_use_as_albedo = true
-	paint.vertex_color_is_srgb = true
-	# Real night foliage absorbs most of the beam. Broad specular highlights
-	# on tiny twigs otherwise clip them to white against the black park.
-	paint.albedo_color = Color(0.22, 0.24, 0.21)
-	paint.metallic_specular = 0.08
-	paint.roughness = 0.98
-	var groups: Array = [[], [], []]
-	var keys: Array[StringName] = [&"tree_pine", &"tree_oak", &"tree_dead"]
-	var names: Array[String] = ["TreeTrunksBatched", "ParkOak", "ParkBirch"]
+	var windward: Array[Vector3] = []
+	var leeward: Array[Vector3] = []
 	for i in _tree_positions.size():
-		var index := posmod(i + floori(_tree_positions[i].x * 0.15), 3)
-		groups[index].append(_tree_positions[i])
-	for family in 3:
-		var tree := fitted_model(_models, keys[family], AABB(Vector3(-2.1, 0, -2.1), Vector3(4.2, 6.0, 4.2)))
-		var mat: Material = null if tree != null else paint
-		var positions: Array[Vector3] = []
-		positions.assign(groups[family])
-		_build_one_multimesh(positions, _grove_mesh(family) if tree == null else tree, mat, names[family])
+		var at := _tree_positions[i]
+		if posmod(i + floori(at.x * 0.15), 2) == 0:
+			windward.append(at)
+		else:
+			leeward.append(at)
+	var material := _bark_material()
+	_build_one_multimesh(windward, _TreeMeshes.grove(0), material, "TreeTrunksBatched")
+	_build_one_multimesh(leeward, _TreeMeshes.grove(1), material, "ParkOak")
 
-# Four staggered rings form a small spray of leaves, not a faceted
-# cone for an entire canopy. Smooth normals and overlapping off-axis sprays
-# retain shadow between the branches.
-static func _spray(st: SurfaceTool, at: Vector3, reach: Vector3, tint: Color, rng: RandomNumberGenerator) -> void:
-	const COUNT := 5
-	var points := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var tones := PackedColorArray()
-	var turn := rng.randf() * TAU
-	for band in 4:
-		var angle_y := -1.38 + band * 0.92
-		for i in COUNT:
-			var angle := turn + (i + 0.32 * (band % 2)) * TAU / COUNT
-			var k := rng.randf_range(0.74, 1.12)
-			var dir := Vector3(cos(angle) * cos(angle_y), sin(angle_y), sin(angle) * cos(angle_y))
-			points.append(at + dir * reach * k)
-			normals.append((dir / reach).normalized())
-			tones.append(tint.darkened((1.0 - dir.y) * 0.19 + rng.randf_range(0.0, 0.12)))
-	for j in 3:
-		for i in COUNT:
-			var a := j * COUNT + i
-			var b := j * COUNT + (i + 1) % COUNT
-			for n: int in [a, b, a + COUNT, b, b + COUNT, a + COUNT]:
-				st.set_color(tones[n])
-				st.set_normal(normals[n])
-				st.add_vertex(points[n])
-
-
-static func _branch(st: SurfaceTool, a: Vector3, b: Vector3, root_r: float, tip_r: float, tint: Color) -> void:
-	var axis := (b - a).normalized()
-	var u := axis.cross(Vector3.FORWARD).normalized()
-	var v := u.cross(axis)
-	var sides := 4 if root_r < 0.10 else 6
-	for i in sides:
-		var n0 := u * cos(i * TAU / sides) + v * sin(i * TAU / sides)
-		var n1 := u * cos((i + 1) * TAU / sides) + v * sin((i + 1) * TAU / sides)
-		var normals := [n0, n1, n0, n1, n1, n0]
-		var verts := [a + n0 * root_r, a + n1 * root_r, b + n0 * tip_r, a + n1 * root_r, b + n1 * tip_r, b + n0 * tip_r]
-		for k in 6:
-			st.set_color(tint)
-			st.set_normal(normals[k])
-			st.add_vertex(verts[k])
-
-static func _grove_mesh(family: int) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 8603 + 811 * family
-	var limb := Color("#52483b") if family < 2 else Color("#797467")
-	if family == 0:
-		# Drooping laterals around a bent leader. Air remains visible between
-		# sprays; alternate branch lengths avoid a stack of perfect skirts.
-		_branch(st, Vector3.ZERO, Vector3(0.12, 5.78, 0.09), 0.205, 0.020, limb)
-		for tier in 6:
-			var height := 1.45 + 0.66 * tier
-			var span := 1.59 - 0.21 * tier
-			var count := 8 - tier / 2
-			for i in count:
-				var angle := i * TAU / count + 1.93 * tier + rng.randf_range(-0.19, 0.19)
-				var dir := Vector3(cos(angle), 0, sin(angle))
-				var start := Vector3(0.017 * tier, height + rng.randf_range(-0.21, 0.21), 0)
-				var end := start + dir * span * rng.randf_range(0.73, 1.21) + Vector3.DOWN * 0.27
-				_branch(st, start, end, 0.065 - 0.005 * tier, 0.013, limb)
-				var k := 0.64 + 0.18 * span
-				_spray(st, start.lerp(end, 0.60) + Vector3.UP * 0.13, Vector3(0.62, 0.68, 0.57) * k, Color("#314637"), rng)
-				if tier < 3 or (i + tier) % 2 == 0:
-					_spray(st, end - Vector3.UP * 0.03, Vector3(0.41, 0.46, 0.39) * k, Color("#3c4f3f"), rng)
-	else:
-		var stems := 1 if family == 1 else 3
-		for k in stems:
-			var knee := Vector3(0.28 * k - 0.13, 2.04 - 0.17 * k, 0.17 * k)
-			var start := Vector3((k - 1.0) * 0.13, 0.0, 0.03 * k)
-			_branch(st, start, knee, 0.34 if family == 1 else 0.105, 0.20 if family == 1 else 0.068, limb)
-			var forks := 7 if family == 1 else 4
-			for i in forks:
-				var a := (i + rng.randf() * 0.69) * TAU / forks + k
-				var r := rng.randf_range(0.77, 1.77) if family == 1 else rng.randf_range(0.31, 0.94)
-				var split := knee + Vector3(cos(a) * r * 0.68, 0.49 + i * 0.10, sin(a) * r * 0.68)
-				var tip := knee + Vector3(cos(a) * r, rng.randf_range(1.16, 2.38) + 0.33 * k, sin(a) * r)
-				_branch(st, knee, split, 0.16 if family == 1 else 0.053, 0.087 if family == 1 else 0.024, limb)
-				_branch(st, split, tip, 0.089 if family == 1 else 0.025, 0.014, limb)
-				var crown := Vector3(0.77, 0.74, 0.81) if family == 1 else Vector3(0.46, 0.70, 0.50)
-				var green := Color("#42503a") if family == 1 else Color("#546344")
-				for tip_i in 3:
-					var az := a + tip_i * 2.06
-					var bud := tip + Vector3(cos(az) * crown.x, (tip_i - 1.0) * crown.y * 0.62, sin(az) * crown.z)
-					_branch(st, tip.lerp(split, 0.46), bud, 0.039, 0.009, limb)
-					_spray(st, bud, crown * rng.randf_range(0.77, 1.10), green, rng)
-	st.index()
-	return st.commit()
 
 func _bollard_tint() -> Color:
 	match _district_id:
@@ -1092,27 +993,15 @@ static func _iron_material() -> StandardMaterial3D:
 	mat.uv1_scale = Vector3.ONE * 2.0
 	return mat
 
-## Dead bark, not a smooth brown pipe: a mottled grain over a dark trunk colour, triplanar so the cylinder carries it round, rough enough to catch no sheen.
+## Cylindrical UVs follow every joint; grain and open tips share one opaque pass.
 func _bark_material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.055, 0.048, 0.042)
-	var grain := NoiseTexture2D.new()
-	var noise := FastNoiseLite.new()
-	noise.frequency = 0.35
-	grain.noise = noise
-	grain.width = 128
-	grain.height = 128
-	if _district_id == &"park":
-		# Preserve the grain without crushing it below the lit bare limbs.
-		var ramp := Gradient.new()
-		ramp.colors = PackedColorArray([Color(0.60, 0.60, 0.60), Color.WHITE])
-		grain.color_ramp = ramp
-		mat.albedo_color = LEAF_COLOR
-	mat.albedo_texture = grain
-	mat.roughness = 1.0
-	mat.metallic_specular = 0.5 if _district_id == &"park" else 0.08
-	mat.uv1_triplanar = true
-	mat.uv1_scale = Vector3.ONE * 2.0
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.albedo_texture = preload("res://assets/textures/pbr/plywood_albedo.webp")
+	mat.albedo_color = Color("#bcad96")
+	mat.roughness = 0.92
+	mat.metallic_specular = 0.09
 	return mat
 
 # Change the fixture's proportions, not its material batch.
@@ -1141,6 +1030,8 @@ func _build_one_multimesh(positions: Array[Vector3], mesh: Mesh, material: Mater
 	for i in positions.size():
 		var p := positions[i]
 		var cell := Vector2i(floori((p.x + 23.0) / 46.0), floori((p.z + 23.0) / 46.0))
+		if _district_id == &"park" and node_name in ["TreeTrunksBatched", "ParkOak"]:
+			cell = Vector2i.ZERO
 		if not cells.has(cell):
 			var new_spots: Array[Transform3D] = []
 			cells[cell] = new_spots

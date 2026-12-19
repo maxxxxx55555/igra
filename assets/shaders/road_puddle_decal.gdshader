@@ -8,6 +8,8 @@ render_mode blend_mix, depth_draw_never, cull_back, fog_disabled;
 uniform vec4 lamp_heads[36];
 uniform float sodium_power : hint_range(0.0, 1.0) = 0.0;
 
+uniform float film_density : hint_range(0.0, 1.0) = 0.52;
+
 varying highp vec3 v_world;
 varying flat vec4 v_lamp;
 
@@ -28,8 +30,9 @@ void vertex() {
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float footprint = max(fwidth(v_world.x), fwidth(v_world.z));
-	float bank = dot(p, p);
-	bank += 0.40 * (bank_noise(v_world.xz * 2.45) - 0.5);
+	float seep = bank_noise(v_world.xz * 2.45) - 0.5;
+	p.x += 0.38 * seep + 0.15 * p.y;
+	float bank = dot(p * vec2(0.82, 1.25), p) + 0.42 * seep;
 	float grain = bank_noise(v_world.zx * 8.3) - 0.5;
 	bank += 0.14 * grain;
 	float water = 1.0 - smoothstep(0.355, 0.485, bank);
@@ -55,7 +58,7 @@ void fragment() {
 				* (0.62 * activity * (1.0 - meniscus)));
 	}
 	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float fresnel = rim * rim * rim * rim;
+	float fresnel = min(rim * rim * rim * rim, 0.55);
 	// Shape the BRDF only. The lamp assignment must never synthesize
 	// radiance when the physical bulb is off, culled or occluded.
 	float trail = 0.0;
@@ -66,11 +69,11 @@ void fragment() {
 		trail = (1.0 - smoothstep(0.001, 0.044, across * across))
 				* max(0.0, dot(lamp, reflected)) * sodium_power * v_lamp.w;
 	}
-	float slick = clamp(0.085 - 0.055 * meniscus - 0.025 * trail + 0.023 * glint, 0.03, 0.12);
-	ALBEDO = vec3(0.030, 0.036, 0.044) * (1.0 - wick * (0.48 + 0.24 * grain));
+	float slick = clamp(0.22 - 0.022 * meniscus - 0.019 * trail + 0.015 * glint, 0.18, 0.24) + 0.10 * fresnel;
+	ALBEDO = vec3(0.060, 0.065, 0.071) * (1.0 - 0.16 * wick + 0.12 * grain);
 	EMISSION = vec3(0.0);
-	ROUGHNESS = mix(0.53 + 0.21 * grain - 0.23 * tyre, slick, water);
-	SPECULAR = mix(0.19 + 0.22 * tyre, 0.72 + 0.16 * fresnel + 0.08 * meniscus, water);
+	ROUGHNESS = mix(0.76 + 0.10 * grain - 0.11 * tyre, slick, water);
+	SPECULAR = mix(0.16 + 0.08 * tyre, 0.30 + 0.05 * fresnel + 0.04 * trail, water);
 	METALLIC = 0.0;
-	ALPHA = film_opacity(water, damp, fresnel);
+	ALPHA = film_density * film_opacity(water, damp, fresnel);
 }

@@ -13,11 +13,25 @@ const CATALOG: Array = [
 ]
 var _by_id: Dictionary = {}
 var _owned: Dictionary = {}
+var _upgrade_prices: Dictionary[StringName, int] = {}
 var _purchase_in_progress := false
 func _ready() -> void:
-	for it in CATALOG:
-		if it is ShopItem:
-			_by_id[(it as ShopItem).id] = it
+	for item: ShopItem in CATALOG:
+		if item == null or item.id == &"" or _by_id.has(item.id):
+			continue
+		_by_id[item.id] = item
+		if item.kind == ShopItem.Kind.UPGRADE and not item.is_iap():
+			_upgrade_prices[item.id] = item.final_price_coins()
+
+
+func upgrade_price(id: StringName) -> int:
+	var item := get_item(id)
+	if item == null or item.id != id or item.is_iap() or item.kind != ShopItem.Kind.UPGRADE:
+		return 0
+	var quote: int = _upgrade_prices.get(id, 0)
+	return quote if quote == item.final_price_coins() and CoinWallet.valid_delta(quote) else 0
+
+
 func get_item(id: StringName) -> ShopItem:
 	return _by_id.get(id, null)
 func catalog_by_kind(kind: int) -> Array:
@@ -43,8 +57,14 @@ func restore_purchases() -> void:
 	BillingService.restore_purchases()
 func buy(id: StringName) -> void:
 	var item := get_item(id)
-	if item == null or _purchase_in_progress:
+	if item == null or item.id != id or _purchase_in_progress:
 		return
+	_purchase_in_progress = true
+	_buy_catalog_item(id, item)
+	_purchase_in_progress = false
+
+
+func _buy_catalog_item(id: StringName, item: ShopItem) -> void:
 	if item.is_iap():
 		BillingService.buy_sku(item.sku)
 		return
@@ -59,8 +79,11 @@ func buy(id: StringName) -> void:
 		_:
 			_spend_and_grant(item)
 func _spend_and_grant(item: ShopItem) -> void:
-	var price := item.final_price_coins()
-	_purchase_in_progress = true
+	if item == null or get_item(item.id) != item or not _purchase_in_progress:
+		return
+	var price := upgrade_price(item.id) if item.kind == ShopItem.Kind.UPGRADE else item.final_price_coins()
+	if not CoinWallet.valid_delta(price):
+		return
 	if item.kind == ShopItem.Kind.UPGRADE:
 		if UpgradeSystem.purchase(item.id, price):
 			_owned[item.id] = true
@@ -69,7 +92,7 @@ func _spend_and_grant(item: ShopItem) -> void:
 	elif CoinWallet.try_spend(price):
 		_grant(item)
 		EventBus.purchase_success.emit(item.id)
-	_purchase_in_progress = false
+
 func _notify_upgrade(item: ShopItem) -> void:
 	var title := LocalizationManager.name_for("SHOP_ITEM_", item.id, item.display_name)
 	EventBus.inventory_notice.emit(LocalizationManager.tf("SHOP_UPGRADE_APPLIED", [title]))
@@ -92,6 +115,8 @@ func _grant(item: ShopItem) -> void:
 func to_dict() -> Dictionary:
 	return {"owned": _owned.keys().map(func(k): return String(k))}
 func from_dict(d: Dictionary) -> void:
+	if _purchase_in_progress:
+		return
 	_owned.clear()
 	var owned: Variant = d.get("owned", [])
 	if not owned is Array:

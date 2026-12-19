@@ -173,9 +173,13 @@ func _roster_for(district_id: StringName) -> Array:
 ## полностью освещённый район заметно спокойнее.
 func _target_count(district_id: StringName) -> int:
 	var stage := int(PowerGrid.get_stage(district_id))
-	var stage_factor: Array[float] = [1.0, 0.84, 0.67, 0.50]
+	var stage_factor: Array[float] = [1.20, 1.0, 0.67, 0.50]
 	var authored := int(DistrictArchitect11.blueprint(district_id).enemy_count)
-	return clampi(roundi(authored * stage_factor[clampi(stage, 0, 3)]), MIN_ENEMIES_PER_DISTRICT, max_active)
+	# The first two yards keep the introductory roster, even in darkness.
+	var count := roundi(authored * stage_factor[clampi(stage, 0, 3)])
+	if district_id == &"suburbs" or district_id == &"residential":
+		count = mini(count, MIN_ENEMIES_PER_DISTRICT)
+	return mini(maxi(0, max_active), maxi(MIN_ENEMIES_PER_DISTRICT, count))
 
 func try_spawn(scene: PackedScene, pos: Vector3, parent: Node) -> Node3D:
 	if scene == null or parent == null or _active >= max_active:

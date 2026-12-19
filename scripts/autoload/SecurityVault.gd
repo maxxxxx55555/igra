@@ -9,6 +9,10 @@ const SAVE := "user://last_streetlight.vault"
 const KEY_DIR := "user://last_streetlight.keys"
 const KEY_FILE := KEY_DIR + "/master"
 const MANIFEST := "res://data/integrity_manifest.json"
+const _Scan := preload("res://scripts/security/integrity_scan.gd")
+const _Districts := preload("res://scripts/world/power_grid.gd")
+const MAX_SKILL_POINTS := 9999
+const MAX_UPGRADE_MASK := 15
 const _PEPPER_MASKED: Array[int] = [14, 1, 39, 64, 52, 25, 226, 205, 189, 219, 253, 248, 29, 62, 92, 74, 127, 144, 155, 174, 196, 250, 255, 114, 52, 86, 77, 0, 157, 240, 173]
 const MAX_WALLET_RECEIPTS := 64
 const MAX_IAP_TOKEN_HISTORY := 64
@@ -19,6 +23,7 @@ const IAP_RETIRED_KEY := "retired_iap_tokens"
 const PACKAGE_NAME := "com.maxsimkasky.laststreetlight"
 const SWEEP_INTERVAL_USEC := 3000000
 const GUARDED_ECONOMY := [
+	&"coins", &"health", &"battery", &"warmth", &"runtime_survival_warmth", &"runtime_survival_battery",
 	&"skill_points", &"runtime_coin_wallet_balance", &"upgrade_owned_mask", &"runtime_lantern_tier",
 	&"runtime_battery_drain_mult", &"runtime_backpack_weight_bonus",
 	&"runtime_backpack_slot_bonus", &"runtime_patron_owned", &"runtime_ad_free_owned",
@@ -222,10 +227,13 @@ func _physics_process(delta: float) -> void:
 
 func reconcile_economy() -> void:
 	for key: StringName in GUARDED_ECONOMY:
-		if _guard_revision.has(key) or _primary.has(key) or _shadow.has(key):
-			var bits := _load_guard(key)
-			if bits.size() == 8:
-				_write_guard(key, bits)
+		_refresh_guard(key)
+	# Player nodes already release these instance-bound guards on teardown.
+	var player: Node = get_tree().get_first_node_in_group(&"player")
+	if is_instance_valid(player):
+		var id := player.get_instance_id()
+		_refresh_guard(StringName("runtime_player_hp_%d" % id))
+		_refresh_guard(StringName("runtime_player_battery_%d" % id))
 	var wallet := get_node_or_null("/root/CoinWallet")
 	var upgrades := get_node_or_null("/root/UpgradeSystem")
 	var billing := get_node_or_null("/root/BillingService")
@@ -235,6 +243,13 @@ func reconcile_economy() -> void:
 		upgrades.call("reconcile_runtime")
 	if is_instance_valid(billing):
 		billing.call("reconcile_entitlements")
+
+
+func _refresh_guard(key: StringName) -> void:
+	if _guard_revision.has(key) or _primary.has(key) or _shadow.has(key):
+		var bits := _load_guard(key)
+		if bits.size() == 8:
+			_write_guard(key, bits)
 
 
 func _record_event(kind: StringName, detail: String) -> void:
@@ -407,6 +422,39 @@ func _plain_value(value: Variant, depth: int) -> bool:
 	return true
 
 
+# Follow the actual district resource graph, not a linear D1..D11 prefix.
+# Both legacy set maps and zero-based Wave2 lists are accepted.
+func _valid_completed(raw: Variant) -> bool:
+	if not (raw is Array or raw is Dictionary) or raw.size() > _Districts._DISTRICTS.size():
+		return false
+	var completed := {}
+	for entry: Variant in raw:
+		var id: StringName
+		if entry is int and entry >= 0 and entry < _Districts._DISTRICTS.size():
+			var indexed: DistrictData = _Districts._DISTRICTS[entry]
+			id = indexed.id
+		elif entry is String or entry is StringName:
+			id = StringName(entry)
+		else:
+			return false
+		var found := false
+		for district: DistrictData in _Districts._DISTRICTS:
+			if district.id == id:
+				found = true
+				break
+		if not found or completed.has(id):
+			return false
+		if raw is Dictionary and not (raw[entry] is bool or (raw[entry] is int and raw[entry] in [0, 1])):
+			return false
+		completed[id] = bool(raw[entry]) if raw is Dictionary else true
+	for district: DistrictData in _Districts._DISTRICTS:
+		if completed.get(district.id, false):
+			for parent: StringName in district.powered_by:
+				if not completed.get(parent, false):
+					return false
+	return true
+
+
 func _valid_save(data: Dictionary) -> bool:
 	var schema: Variant = data.get("schema")
 	if not schema is int or schema != PROFILE_SCHEMA:
@@ -417,9 +465,10 @@ func _valid_save(data: Dictionary) -> bool:
 	for key: String in ["coins", "skill_points", "streak_days"]:
 		if typeof(data.get(key)) != TYPE_INT or data[key] < 0 or data[key] > 999999:
 			return false
-	for key: String in ["unlocked_skills", "completed_districts"]:
-		if typeof(data.get(key)) not in [TYPE_ARRAY, TYPE_DICTIONARY]:
-			return false
+	if data.skill_points > MAX_SKILL_POINTS or not _valid_completed(data.get("completed_districts")):
+		return false
+	if typeof(data.get("unlocked_skills")) not in [TYPE_ARRAY, TYPE_DICTIONARY]:
+		return false
 	if typeof(data.get("settings")) != TYPE_DICTIONARY:
 		return false
 	var billing: Variant = data.settings.get("billing", {})
@@ -439,10 +488,26 @@ func _valid_save(data: Dictionary) -> bool:
 		if not key is String or not _is_allowed_int_key(StringName(key)) or not data.vault_ints[key] is int:
 			return false
 		var ival: int = int(data.vault_ints[key])
-		if key == String(UPGRADE_MASK_KEY) and (ival < 0 or ival > 255):
+		if key == String(UPGRADE_MASK_KEY) and ival > MAX_UPGRADE_MASK:
+			return false
+		# Session-only or duplicate primary fields do not belong in persistent extras.
+		if String(key).begins_with("runtime_") or CORE_INT_KEYS.has(StringName(key)):
 			return false
 		if ival < 0 or ival > 999999:
 			return false
+		match String(key):
+			"district_version":
+				if ival > 1:
+					return false
+			"district_stage":
+				if ival > 4:
+					return false
+			"district_fuses":
+				if ival > 7:
+					return false
+			"district_hope":
+				if ival > 99:
+					return false
 	for key: Variant in data.get("vault_floats", {}):
 		if not key is String or not _is_allowed_float_key(StringName(key)):
 			return false
@@ -450,9 +515,12 @@ func _valid_save(data: Dictionary) -> bool:
 		if not (value is float or value is int) or not is_finite(float(value)):
 			return false
 		var fval: float = float(value)
-		if absf(fval) > 1.0e9:
+		if String(key).begins_with("runtime_") or absf(fval) > 1.0e9:
 			return false
-		if CORE_FLOAT_KEYS.has(StringName(key)) and (fval < 0.0 or fval > 100.0):
+		if CORE_FLOAT_KEYS.has(StringName(key)) or key in ["district_battery", "district_warmth", "district_core"]:
+			if fval < 0.0 or fval > 100.0:
+				return false
+		if key == "district_repair" and (fval < 0.0 or fval > 1.0):
 			return false
 	if data.has("bonus_ledger") and not _valid_bonus_ledger(data.bonus_ledger):
 		return false
@@ -581,7 +649,34 @@ func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
 	return _commit_profile(data, vitals)
 
 
-func _commit_profile(data: Dictionary, vitals: Dictionary) -> Error:
+# Commit the fixed-price debit and ownership together. Free grants are the existing
+# blueprint path and never flow through the public paid purchase API.
+func _save_catalog_upgrade(id: StringName, charge: int, from_blueprint: bool) -> Error:
+	var shop := get_node_or_null("/root/ShopService")
+	var upgrades := get_node_or_null("/root/UpgradeSystem")
+	if not grants_allowed() or shop == null or upgrades == null:
+		return ERR_UNAUTHORIZED
+	var quote: int = int(shop.call(&"upgrade_price", id))
+	var bit: int = int(upgrades.call(&"upgrade_bit", id))
+	if bit <= 0:
+		return ERR_INVALID_DATA
+	if quote <= 0 or (from_blueprint and charge != 0) or (not from_blueprint and charge != quote):
+		return ERR_INVALID_DATA
+	var owned := get_guarded_int(UPGRADE_MASK_KEY)
+	var balance := get_guarded_int(WALLET_BALANCE_KEY)
+	if owned & bit or balance < charge:
+		return ERR_UNAVAILABLE
+	return _commit_profile({"coins": balance - charge}, {}, owned | bit)
+
+
+func confirmed_wallet_balance() -> int:
+	var data := _read_save()
+	if last_load_error != OK or save_rejected:
+		return -1
+	return int(data.coins)
+
+
+func _commit_profile(data: Dictionary, vitals: Dictionary, upgrade_mask: int = -1) -> Error:
 	if save_rejected or ((has_checkpoint(SAVE) or FileAccess.file_exists(SAVE)) and not _ledger_matches_disk()):
 		return ERR_FILE_CORRUPT
 	var payload := _cached_save.duplicate(true)
@@ -594,6 +689,8 @@ func _commit_profile(data: Dictionary, vitals: Dictionary) -> Error:
 	var v_ints: Dictionary = {}
 	for k: StringName in _dynamic_int_keys:
 		v_ints[String(k)] = get_guarded_int(k)
+	if upgrade_mask >= 0:
+		v_ints[String(UPGRADE_MASK_KEY)] = upgrade_mask
 	var v_floats: Dictionary = {}
 	for k: Variant in vitals:
 		var fk := StringName(String(k))
@@ -630,6 +727,8 @@ func _commit_profile(data: Dictionary, vitals: Dictionary) -> Error:
 	if error == OK:
 		_cached_save = payload.duplicate(true)
 		_clock_watermark_utc = wm
+		if upgrade_mask >= 0:
+			set_guarded_int(UPGRADE_MASK_KEY, upgrade_mask)
 		if payload.has(IAP_TOKENS_KEY) and _valid_iap_tokens(payload[IAP_TOKENS_KEY]):
 			_sync_iap_token_cache(payload[IAP_TOKENS_KEY])
 		if data.has("coins"):
@@ -751,7 +850,7 @@ func _reject_save() -> Dictionary:
 	return default_save()
 
 
-func _decode_profile(plain: PackedByteArray) -> Dictionary:
+func _decode_profile(plain: PackedByteArray, legacy: bool = false) -> Dictionary:
 	# The payload is decoded only after authenticating the enclosing record.
 	if plain.size() < 8 or plain.decode_u32(0) != TYPE_DICTIONARY:
 		return {}
@@ -760,7 +859,17 @@ func _decode_profile(plain: PackedByteArray) -> Dictionary:
 		return {}
 	# Profiles written before the schema field are migrated only after MAC verification.
 	if not decoded.has("schema"):
+		if not legacy:
+			return {}
 		decoded["schema"] = PROFILE_SCHEMA
+		# Older writers may have serialized runtime mirrors. Rebuild transient
+		# values at boot; the authenticated primary fields remain authoritative.
+		for field: String in ["vault_ints", "vault_floats"]:
+			var slots: Variant = decoded.get(field)
+			if slots is Dictionary:
+				for key: Variant in slots.keys():
+					if key is String and (key.begins_with("runtime_") or (field == "vault_ints" and CORE_INT_KEYS.has(StringName(key)))):
+						slots.erase(key)
 	return decoded if _valid_save(decoded) else {}
 
 
@@ -768,7 +877,9 @@ func _read_save() -> Dictionary:
 	last_load_error = OK
 	if has_checkpoint(SAVE):
 		# Only the current profile can establish which receipts were already paid.
-		var current := _decode_profile(_checkpoint_bytes(SAVE, 0))
+		var format := {}
+		var checkpoint_plain := _checkpoint_bytes(SAVE, 0, format)
+		var current := _decode_profile(checkpoint_plain, bool(format.get("legacy", false)))
 		return _reject_save() if current.is_empty() else current
 	if not FileAccess.file_exists(SAVE):
 		if FileAccess.file_exists(SAVE + ".bak") or FileAccess.file_exists(SAVE + ".mirror"):
@@ -802,7 +913,7 @@ func _read_save() -> Dictionary:
 		if plain[index] != padding:
 			return _reject_save()
 	plain.resize(count - padding)
-	var decoded := _decode_profile(plain)
+	var decoded := _decode_profile(plain, true)
 	return _reject_save() if decoded.is_empty() else decoded
 
 
@@ -853,9 +964,9 @@ func set_guarded_int(key: StringName, val: int) -> void:
 		_dynamic_int_keys[key] = true
 	var safe_val: int = clampi(val, 0, 999999)
 	if key == &"skill_points":
-		safe_val = clampi(val, 0, 9999)
+		safe_val = clampi(val, 0, MAX_SKILL_POINTS)
 	elif key == UPGRADE_MASK_KEY:
-		safe_val = clampi(val, 0, 255)
+		safe_val = clampi(val, 0, MAX_UPGRADE_MASK)
 	var bits := PackedByteArray()
 	bits.resize(8)
 	bits.encode_s64(0, safe_val)
@@ -963,12 +1074,14 @@ func _load_guard(key: StringName) -> PackedByteArray:
 		if key in GUARDED_ECONOMY:
 			var disk := _read_save()
 			var mask: int = disk.get("vault_ints", {}).get(String(UPGRADE_MASK_KEY), 0)
-			if key == WALLET_BALANCE_KEY:
+			if key == WALLET_BALANCE_KEY or key == &"coins":
 				recovered.encode_s64(0, disk.get("coins", 0))
 			elif key == &"skill_points":
 				recovered.encode_s64(0, clampi(disk.get("skill_points", 0), 0, 9999))
 			elif key == UPGRADE_MASK_KEY:
 				recovered.encode_s64(0, mask)
+			elif key in CORE_FLOAT_KEYS:
+				recovered.encode_double(0, float(disk.get("vault_floats", {}).get(String(key), 0.0)))
 			elif key == &"runtime_patron_owned" or key == &"runtime_ad_free_owned":
 				var billing: Variant = disk.get("settings", {}).get("billing", {})
 				var rights: Variant = billing.get("entitlements", []) if billing is Dictionary else []
@@ -980,43 +1093,12 @@ func _load_guard(key: StringName) -> PackedByteArray:
 
 
 func verify_integrity() -> bool:
-	integrity_ok = false
-	if not FileAccess.file_exists(MANIFEST):
-		_warn(&"integrity_manifest")
-		return false
-	var bytes := _read(MANIFEST, LIMIT)
-	var parsed: Variant = JSON.parse_string(bytes.get_string_from_utf8())
-	if typeof(parsed) != TYPE_DICTIONARY:
-		_warn(&"integrity_manifest")
-		return false
-	var manifest: Dictionary = parsed
-	var files: Variant = manifest.get("files", manifest)
-	if typeof(files) != TYPE_DICTIONARY or files.is_empty():
-		_warn(&"integrity_manifest")
-		return false
-	for raw_path: Variant in files:
-		var path_str := String(raw_path)
-		if path_str == "schema_version" or path_str == "generated_at":
-			continue
-		var res_path := path_str if path_str.begins_with("res://") else "res://" + path_str
-		if res_path.ends_with(".gd") and not FileAccess.file_exists(res_path) and FileAccess.file_exists(res_path + "c"):
-			continue
-		if not FileAccess.file_exists(res_path):
-			_warn(StringName(res_path))
-			return false
-		var actual_sha := FileAccess.get_sha256(res_path).to_lower()
-		var entry: Variant = files[raw_path]
-		var expected_sha := ""
-		if typeof(entry) == TYPE_DICTIONARY:
-			var entry_dict: Dictionary = entry
-			expected_sha = String(entry_dict.get("sha256", entry_dict.get("hash", ""))).to_lower()
-		else:
-			expected_sha = String(entry).to_lower()
-		if actual_sha.is_empty() or expected_sha.is_empty() or actual_sha != expected_sha:
-			_warn(StringName(res_path))
-			return false
-	integrity_ok = true
-	return true
+	var failures := _Scan.mismatches()
+	integrity_ok = failures.is_empty()
+	if not integrity_ok:
+		_warn(StringName(failures[0]))
+	return integrity_ok
+
 
 # The installation keeps an authenticated high-water mark outside each rotating save.
 # Only its current digest may occupy the live slot. Older digests belong to backups.
@@ -1168,7 +1250,7 @@ func _restore_latest(path: String, master: PackedByteArray, raw: PackedByteArray
 	return PackedByteArray()
 
 
-func _checkpoint_bytes(path: String, rank: int) -> PackedByteArray:
+func _checkpoint_bytes(path: String, rank: int, format: Dictionary = {}) -> PackedByteArray:
 	if not _checkpoint_path_ok(path) or rank < 0 or rank > CHECKPOINT_DEPTH or (path == SAVE and rank != 0):
 		return PackedByteArray()
 	var master := _master(false)
@@ -1195,6 +1277,7 @@ func _checkpoint_bytes(path: String, rank: int) -> PackedByteArray:
 		return PackedByteArray()
 	if not _verify_checkpoint_blob(path, master, raw, int(state.count) - index):
 		return PackedByteArray()
+	format["legacy"] = raw.slice(0, 4) != PROFILE_MAGIC.to_ascii_buffer()
 	var encrypted := raw.slice(28, raw.size() - TAG)
 	var iv := raw.slice(12, 28)
 	if raw.slice(0, 4) == PROFILE_MAGIC.to_ascii_buffer():

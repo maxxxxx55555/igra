@@ -338,7 +338,9 @@ const DIFFICULTY_PRESETS: Dictionary = {
 	"search": [0.7, 1.0, 1.3],
 	"reaction_sec": [0.5, 0.0, 0.0],
 	"noise_reach": [0.90, 1.06, 1.18],
-	"pursuit": [0.95, 1.04, 1.12],
+	# Conspicuous noise in an unpowered district; quiet feet receive no bonus.
+	"alarm_response": [1.0, 1.22, 1.40],
+	"pursuit": [0.95, 1.06, 1.15],
 	"flush_sec": [1.65, 1.30, 1.05],
 	"overdrive_cost": [16.0, 18.0, 21.0],
 }

@@ -94,8 +94,38 @@ var _impact_sources: Dictionary = {}
 func _ready() -> void:
 	add_to_group(&"gameplay_director")
 	get_tree().node_added.connect(_watch_prop)
+	Wave2Flow.relay_collected.connect(_on_relay_pair)
 	# Resolve after sibling autoloads have completed their ready callbacks.
 	_initialize_district.call_deferred()
+
+
+# Each completed pair closes a circuit. A careful pull is audible only
+# nearby; a rushed pull later in the campaign draws distant patrols.
+# Listen to acquisition, never the signal that also restores checkpoints.
+func _on_relay_pair() -> void:
+	if not GameManager.is_playing() or get_tree().paused:
+		return
+	var count := Wave2Flow.parts_collected()
+	if count <= 0 or count % 2 != 0:
+		return
+	var actor := GameManager.player as Node3D
+	if not _live_anchor(actor) or actor.get("_in_hiding") == true or actor.get_meta(&"inside_well", false):
+		return
+	var idx := Wave2Flow.get_district_index()
+	if DistrictSceneFactory.DISTRICTS[idx] != StringName(DistrictManager.current_district):
+		return
+	var token := Wave2Flow.relay_at(count)
+	for node: Node in get_tree().get_nodes_in_group(&"interactable"):
+		var relay := node as Wave2Interactable
+		if relay == null or relay.kind != &"relay" or relay.district_index != idx or relay.part_id != token or not _live_anchor(relay):
+			continue
+		var at := relay.global_position
+		var careful := (actor.has_method(&"is_sneaking") and bool(actor.call(&"is_sneaking"))) or InputService.is_stealth_toggled()
+		var radius := 4.5 if careful else 11.0 + 0.9 * float(idx) + float(count)
+		if AudioManager.has_voice_room():
+			AudioManager.play_sound_3d(Wave2GameBridge.RELAY_TICK, at, -17.0 if careful else -8.0, &"Environment")
+		EventBus.noise_emitted.emit(Vector2(at.x, at.z), radius)
+		return
 
 
 func _watch_prop(node: Node) -> void:
@@ -165,6 +195,8 @@ func _exit_tree() -> void:
 	if tree != null and tree.node_added.is_connected(_watch_prop):
 		tree.node_added.disconnect(_watch_prop)
 	_impact_sources.clear()
+	if is_instance_valid(Wave2Flow) and Wave2Flow.relay_collected.is_connected(_on_relay_pair):
+		Wave2Flow.relay_collected.disconnect(_on_relay_pair)
 
 
 func _initialize_district() -> void:

@@ -116,7 +116,7 @@ func build(district_id: StringName, sb: Node) -> void:
 		var asphalt := road.multimesh.mesh.surface_get_material(0) as ShaderMaterial
 		if asphalt != null:
 			asphalt.set_shader_parameter(&"wetness", 0.08)
-			asphalt.set_shader_parameter(&"puddle_roughness", 0.30)
+			asphalt.set_shader_parameter(&"puddle_roughness", 0.22)
 	var litter: Array[Transform3D] = []
 	var litter_colors: Array[Color] = []
 	var puddles: Array[Transform3D] = []
@@ -220,7 +220,7 @@ func build(district_id: StringName, sb: Node) -> void:
 	barrel_colors.append_array(story_colors)
 	bins.append_array(story_bins)
 	_batch("Barrels", _BARREL, barrels, barrel_colors, _plain(Color.WHITE, 0.75, 0.35, true, "rusted_metal"), false)
-	_batch("Bins", _BIN, bins, none, _plain(Color(0.20, 0.22, 0.25), 0.6, 0.5, false, "rusted_metal"), false)
+	_batch("Bins", _BIN, bins, none, _plain(Color("#3d3a35"), 0.82, 0.12, false, "rusted_metal"), false)
 	_batch("Hydrants", _HYDRANT, hydrants, none, _plain(Color(0.34, 0.27, 0.13), 0.55, 0.4, false, "rusted_metal"), false)
 	if not DistrictThemes.uses_pbr_ground_spill(district_id):
 		_pool_mat = ShaderMaterial.new()
@@ -244,6 +244,8 @@ func build(district_id: StringName, sb: Node) -> void:
 	urban.name = "UrbanSetDressing"
 	add_child(urban)
 	urban.call("build", district_id, sb, interactions, _grid, _inner)
+	if district_id == &"industrial":
+		_stock_works_frontage(urban, interactions)
 	_add_landmark()
 	_compact_static_dressing()
 	# StreetProps schedules its loot/loose-body pass immediately after build.
@@ -298,6 +300,40 @@ func _apply_graphics_tier(tier: int) -> void:
 
 ## Last of the placements, and a seeded stream of its own: adding the B9 set
 ## pieces cannot move a single prop, pickup or hiding spot that came before.
+## Two short flanged pipe racks flank the works lane. Use the existing pipe
+## mesh/material, not extra draw calls, and reserve only fully supported lots.
+func _stock_works_frontage(urban: Node3D, clear: Array[Vector2]) -> void:
+	var batch := urban.get_node_or_null(^"Urban_Pipes") as MultiMeshInstance3D
+	if batch == null or batch.multimesh == null:
+		return
+	var ground: _Ground = get_parent().ground
+	var slots: Array[Transform3D] = []
+	var foot := batch.multimesh.mesh.get_aabb()
+	for side: float in [-1.0, 1.0]:
+		for station in 32:
+			# The cart lane stays empty; vary distance along the shoulder first.
+			var x := -6.2 + side * (4.1 + 0.88 * floorf(station / 8.0))
+			var z := -35.5 - 1.24 * (station % 8)
+			var pose := Transform3D(Basis(Vector3.UP, side * 0.19 + PI * 0.5), Vector3(x, 0, z))
+			var box := pose * foot
+			var area := Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+			if get_parent().is_room_reserved(pose.origin) or not ground._fits(area, Vector2(x, z), clear, _Ground.Site.DETAIL):
+				continue
+			var level := ground.height(pose.origin)
+			var flat := true
+			for corner: Vector2 in [area.position, area.end, Vector2(area.position.x, area.end.y), Vector2(area.end.x, area.position.y)]:
+				if not is_equal_approx(ground.height(Vector3(corner.x, 0.0, corner.y)), level):
+					flat = false
+					break
+			if flat:
+				ground.protect(box)
+				slots.append(pose)
+				break
+	if not slots.is_empty():
+		urban.call("_merge_into", "Urban_Pipes", "pipes", slots)
+		set_meta(&"works_pipe_racks", slots)
+
+
 func _add_production_props(sb: Node) -> void:
 	var production: Node3D = _PRODUCTION.new()
 	production.name = "ProductionProps"
@@ -516,7 +552,12 @@ func _batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: A
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = not colors.is_empty()
 	var kinds := {"Crates": &"crate_wood", "Barrels": &"barrel_metal", "Bins": &"trash_bin", "Hydrants": &"hydrant"}
-	mm.mesh = _imported_mesh(kinds[node_name], mesh) if kinds.has(node_name) else mesh
+	if node_name == "Bins":
+		mm.mesh = _bin_mesh(mesh)
+		if mm.mesh != mesh:
+			material = null
+	else:
+		mm.mesh = _imported_mesh(kinds[node_name], mesh) if kinds.has(node_name) else mesh
 	mm.instance_count = xforms.size()
 	for i in xforms.size():
 		mm.set_instance_transform(i, xforms[i])
@@ -533,6 +574,61 @@ func _batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: A
 		mmi.set_meta(&"tints", colors)
 		_detail_batches.append(mmi)
 	add_child(mmi)
+
+## The installed scan presents two complete exemplars side by side. Use one
+## can per reserved footprint, including its lid and both handles, in one draw.
+## Other model packs keep their own surface boundaries.
+func _bin_mesh(fallback: Mesh) -> Mesh:
+	if _mesh_provider == null or not _mesh_provider.has_method(&"get_mesh"):
+		return fallback
+	var source := _mesh_provider.call(&"get_mesh", &"trash_bin", null) as ArrayMesh
+	if source == null:
+		return fallback
+	var slot := fallback.get_aabb()
+	var cache_key := "oxidized_bin|%d|%s" % [source.get_instance_id(), slot]
+	if _fitted_cache.has(cache_key):
+		return _fitted_cache[cache_key] as Mesh
+	var parts: Array[int] = []
+	var finish: StandardMaterial3D = null
+	var low := Vector3.INF
+	var high := -Vector3.INF
+	for i in source.get_surface_count():
+		var skin := source.surface_get_material(i) as StandardMaterial3D
+		if skin == null or skin.albedo_texture == null:
+			continue
+		if skin.albedo_texture.resource_path.get_file() != "trash_bin_metal_trash_can_rust_diff.jpg":
+			continue
+		if source.surface_get_primitive_type(i) != Mesh.PRIMITIVE_TRIANGLES:
+			continue
+		if finish != null and (finish.normal_texture != skin.normal_texture or finish.roughness_texture != skin.roughness_texture or finish.metallic_texture != skin.metallic_texture):
+			continue
+		finish = skin
+		parts.append(i)
+		var points: PackedVector3Array = source.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+		for v in points:
+			low = low.min(v)
+			high = high.max(v)
+	if source.get_surface_count() != 8 or parts.size() != 4 or not low.is_finite():
+		var generic := CityStreetProps.fitted_model(_mesh_provider, &"trash_bin", slot)
+		return generic if generic != null else fallback
+	var size := high - low
+	if size[size.min_axis_index()] < 0.001:
+		return fallback
+	var ratios := slot.size / size
+	var scale3 := Vector3.ONE * ratios[ratios.min_axis_index()]
+	var foot := low + size * Vector3(0.5, 0.0, 0.5)
+	var target := slot.position + slot.size * Vector3(0.5, 0.0, 0.5)
+	var fit := Transform3D(Basis.from_scale(scale3), target - foot * scale3)
+	var st := SurfaceTool.new()
+	for part in parts:
+		st.append_from(source, part, fit)
+	st.set_material(finish)
+	var fitted := st.commit()
+	if fitted == null:
+		return fallback
+	_fitted_cache[cache_key] = fitted
+	return fitted
+
 
 ## Keep street litter out of exposed well cutouts without changing the seeded draw order.
 func _clear_well_litter(at: Vector3) -> void:
@@ -1107,6 +1203,11 @@ func _extend_yards(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
 				scale3 = Vector3.ONE * _rng.randf_range(0.76, 1.08)
 			elif kind == &"Barrels":
 				dye = _pick(BARREL_COLORS)
+			# Reassign, do not add, two ordinary yard instances per stock batch.
+			if _district_id == &"industrial" and kind in [&"Crates", &"Barrels"] and extra.size() < 2 and attempt < 24:
+				var side := -1.0 if extra.size() == 0 else 1.0
+				spot = Vector2(-6.2 + side * (4.7 + 0.9 * floorf(attempt / 6.0)), -37.1 - 1.32 * (attempt % 6))
+				rot = side * 0.16 if kind == &"Crates" else rot
 			var pose := Transform3D(Basis(Vector3.UP, rot).scaled_local(scale3), Vector3(spot.x, 0.0, spot.y))
 			if absf(spot.x) > inner.x or absf(spot.y) > inner.y or get_parent().is_room_reserved(pose.origin):
 				continue

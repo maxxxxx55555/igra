@@ -31,9 +31,15 @@ var _economy_timer: float = ECONOMY_INTERVAL
 var _watchdog_timer: float = WATCHDOG_INTERVAL
 var _before_reward := {}
 var _last_coins: int = 0
-var _last_position: Vector3 = Vector3.ZERO
+var _last_position: Vector3 = Vector3.INF
+var _pending_district: StringName = &""
+var _vitals_sample_usec := 0
+var _vitals_player_id := 0
+var _announced_hp := -1.0
+var _announced_battery := -1.0
 var _position_anchor: Vector3 = Vector3.INF
 var _position_player_id: int = 0
+var _last_grounded_anchor: Vector3 = Vector3.INF
 var _vault_flagged: bool = false
 var _last_hp: float = 100.0
 var _last_battery: float = 100.0
@@ -59,7 +65,11 @@ func _ready() -> void:
 	if is_instance_valid(EventBus):
 		if EventBus.has_signal("game_started"):
 			EventBus.game_started.connect(_capture_snapshot)
-		EventBus.district_entered.connect(func(_district: StringName) -> void: _reset_position_anchor())
+		EventBus.district_entered.connect(_on_district_entered)
+		EventBus.game_loaded.connect(_reset_position_anchor)
+		EventBus.player_health_changed.connect(_on_announced_hp)
+		EventBus.player_battery_changed.connect(_on_announced_battery)
+	CoinWallet.coins_changed.connect(_on_wallet_committed)
 	SecurityVault.tamper_detected.connect(_on_vault_tamper)
 	EventBus.player_died.connect(_reset_position_anchor)
 	XpManager.xp_gained.connect(_on_reward)
@@ -75,20 +85,22 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var player := GameManager.player
 	var running := not _suspended and GameManager.is_playing() and not get_tree().paused and not UIManager.is_hud_blocked() and is_instance_valid(player) and bool(player.get("gameplay_active"))
-	if now - _gameplay_last_usec > 1000000 or running != _gameplay_running:
+	var frame_usec := now - _gameplay_last_usec
+	if frame_usec < 0 or frame_usec > 1000000 or running != _gameplay_running:
 		_reset_position_anchor()
 		_window_ticks = now
 		_window_wall = Time.get_unix_time_from_system()
 		_off_windows = 0
 	if not _suspended and not get_tree().paused and GameManager.is_playing():
-		_watch_time_scale(true)
+		_watch_time_scale(not (OS.is_debug_build() and QaLaunchGuard.qa_launch))
 	if running and _gameplay_running and _gameplay_last_usec > 0:
 		gameplay_clock_usec += clampi(now - _gameplay_last_usec, 0, 50000)
 	_gameplay_last_usec = now
 	_gameplay_running = running
 	if not is_finite(delta):
 		return
-	var elapsed: float = clampf(delta, 0.0, 0.05)
+	# Slow motion and varying display FPS must not change watchdog frequency.
+	var elapsed := float(clampi(frame_usec, 0, 250000)) / 1000000.0
 	if _suspended or get_tree().paused:
 		_reset_position_anchor()
 		_watch_clocks()
@@ -114,35 +126,78 @@ func _on_vault_tamper(key: StringName) -> void:
 func _reset_position_anchor() -> void:
 	_position_anchor = Vector3.INF
 	_position_player_id = 0
+	_last_position = Vector3.INF
+	_vitals_sample_usec = 0
+	_last_grounded_anchor = Vector3.INF
+	_vitals_player_id = 0
+	_announced_hp = -1.0
+	_announced_battery = -1.0
+
+
+func _on_district_entered(id: StringName) -> void:
+	_pending_district = id
+	_reset_position_anchor()
+
+
+func _on_announced_hp(ratio: float) -> void:
+	if is_finite(ratio) and ratio >= 0.0 and ratio <= 1.0:
+		_announced_hp = ratio
+
+
+func _on_announced_battery(ratio: float) -> void:
+	if is_finite(ratio) and ratio >= 0.0 and ratio <= 1.0:
+		_announced_battery = ratio
+
+
+func _on_wallet_committed(amount: int) -> void:
+	if amount == SecurityVault.get_guarded_int(SecurityVault.WALLET_BALANCE_KEY, -1):
+		_last_coins = amount
+
 
 func _check_player_position() -> void:
 	if not GameManager.is_playing():
 		_reset_position_anchor()
 		return
-	var player := get_tree().get_first_node_in_group(&"player") as Node3D
-	if player == null or player.get_meta(&"inside_well", false) or player.get("gameplay_active") == false:
+	var player := GameManager.player as Node3D
+	if not is_instance_valid(player) or player.is_queued_for_deletion() or Routes.is_changing() \
+			or player.get_meta(&"inside_well", false) or player.get("gameplay_active") == false:
 		_reset_position_anchor()
 		return
+	if _pending_district != &"":
+		# district_entered precedes the deferred placement on the next frame.
+		var scene := get_tree().current_scene
+		var world := scene.get_node_or_null("WorldRuntime") if scene != null else null
+		if world != null and world.has_method("has_placed_player"):
+			if not world.call("has_placed_player") or world.call("current_district") != _pending_district:
+				return
+		_pending_district = &""
+		_reset_position_anchor()
 	var player_id := player.get_instance_id()
 	if _position_player_id != player_id:
-		_position_anchor = Vector3.INF
+		_reset_position_anchor()
 		_position_player_id = player_id
 	var position := player.global_position
 	if not position.is_finite() or absf(position.x) > SaveSystem.MAX_PLAYER_COORD or absf(position.z) > SaveSystem.MAX_PLAYER_COORD:
 		flag("position", "invalid world coordinates")
 		player.global_position = _position_anchor if _position_anchor.is_finite() else Vector3.ZERO
 		return
-	if _position_anchor.is_finite() and not OS.is_debug_build():
+	if _position_anchor.is_finite() and not (OS.is_debug_build() and QaLaunchGuard.qa_launch):
 		var offset := Vector2(position.x - _position_anchor.x, position.z - _position_anchor.z)
-		if offset.length_squared() > MAX_TICK_DISPLACEMENT_M * MAX_TICK_DISPLACEMENT_M:
+		var returned_to_floor := _last_grounded_anchor.is_finite() and position.distance_squared_to(_last_grounded_anchor) <= 1.0
+		if offset.length_squared() > MAX_TICK_DISPLACEMENT_M * MAX_TICK_DISPLACEMENT_M and not returned_to_floor:
 			flag("position", "horizontal tick displacement exceeded the limit")
 			player.global_position = _position_anchor
 			return
 	if position.y < MIN_PLAYER_Y or position.y > MAX_PLAYER_Y:
 		flag("position", "vertical bounds", position.y > MAX_PLAYER_Y)
-		position.y = clampf(position.y, MIN_PLAYER_Y, MAX_PLAYER_Y)
+		if _position_anchor.is_finite():
+			position = _position_anchor
+		else:
+			position.y = clampf(position.y, MIN_PLAYER_Y + 1.0, MAX_PLAYER_Y)
 		player.global_position = position
 	_position_anchor = position
+	if player is CharacterBody3D and player.is_on_floor():
+		_last_grounded_anchor = position
 
 ## One violation: a line in the encrypted log (scripts/security/security_log.gd) and, unless `taints` is false, the tampered flag.
 func flag(kind: String, detail: String, taints: bool = true) -> void:
@@ -171,7 +226,7 @@ func _notification(what: int) -> void:
 	_off_windows = 0
 
 func _watch_clocks() -> void:
-	if _suspended or get_tree().paused or not GameManager.is_playing():
+	if _suspended or get_tree().paused or not _gameplay_running:
 		_window_ticks = Time.get_ticks_usec()
 		_window_wall = Time.get_unix_time_from_system()
 		_off_windows = 0
@@ -216,8 +271,8 @@ func _android_checks() -> void:
 		if not OS.is_debug_build():
 			get_tree().quit()
 
-func _capture_snapshot() -> void:
-	if is_instance_valid(CoinWallet):
+func _capture_snapshot(reset_wallet: bool = true) -> void:
+	if reset_wallet and is_instance_valid(CoinWallet):
 		_last_coins = clampi(CoinWallet.get_coins(), 0, MAX_COINS)
 	var player := get_tree().get_first_node_in_group("player")
 	if not is_instance_valid(player):
@@ -296,7 +351,16 @@ func _check_economy() -> void:
 	if is_instance_valid(NewGamePlus) and NewGamePlus.enforce_bounds():
 		flag("ngplus", "the level or the modifiers were over what a run earns")
 	if current != _last_coins:
-		_last_coins = current
+		# Authenticate an unannounced jump rather than penalizing a legitimate
+		# instant Play settlement, district reward or checkpoint restore.
+		var confirmed := SecurityVault.confirmed_wallet_balance()
+		if confirmed >= 0 and current != confirmed:
+			SecurityVault.set_guarded_int(SecurityVault.WALLET_BALANCE_KEY, confirmed)
+			SecurityVault.set_guarded_int(&"coins", confirmed)
+			CoinWallet.apply_saved_balance(confirmed)
+			flag("economy", "balance differs from last committed transaction")
+		elif confirmed >= 0:
+			_last_coins = confirmed
 
 func _watchdog() -> void:
 	_watch_time_scale()
@@ -320,9 +384,11 @@ func _watchdog() -> void:
 			GameManager._change_state(GameManager.GameState.MENU)
 		return
 	_missing_player_ticks = 0
+	if _position_player_id != player.get_instance_id() or _pending_district != &"" or not _gameplay_running:
+		return
 	if not player.global_position.is_finite() or player.global_position.y <= MIN_PLAYER_Y:
-		player.global_position = _last_position
-		push_warning("IntegrityGuard: player position restored")
+		if _last_position.is_finite():
+			player.global_position = _last_position
 	else:
 		_last_position = player.global_position
 	var manager := player.get_node_or_null("WeaponManager") as WeaponManager
@@ -333,10 +399,40 @@ func _watchdog() -> void:
 			flag("ammo", "magazine outside bounds")
 	_validate_float(GameplayDirector, "warmth", 0.0, 100.0, 0.0)
 	var stats: Object = player.get("stats")
-	_validate_float(player, "hp", 0.0, _read_float(stats, "max_hp", 1000.0) if stats != null else 1000.0, _last_hp)
-	_validate_float(player, "battery", 0.0, _read_float(player, "battery_max", 1000.0), _last_battery)
-	_validate_float(player, "stamina", 0.0, _read_float(stats, "stamina_max", 1000.0) if stats != null else 1000.0, _last_stamina)
-	_capture_snapshot()
+	var max_hp := _vital_limit(stats, "max_hp")
+	var max_battery := _vital_limit(player, "battery_max")
+	var max_stamina := _vital_limit(stats, "stamina_max")
+	_validate_float(player, "hp", 0.0, max_hp, _last_hp)
+	_validate_float(player, "battery", 0.0, max_battery, _last_battery)
+	_validate_float(player, "stamina", 0.0, max_stamina, _last_stamina)
+	var now := Time.get_ticks_usec()
+	if _vitals_player_id == player.get_instance_id() and _vitals_sample_usec > 0 \
+			and not (OS.is_debug_build() and QaLaunchGuard.qa_launch) and player.is_multiplayer_authority():
+		var elapsed := float(now - _vitals_sample_usec) / 1000000.0
+		if elapsed > 0.0 and elapsed <= 2.0:
+			# Explicit heals, battery pickups and checkpoint restore publish their
+			# own normalized values. Stamina's only gradual source is PlayerStats.
+			var stamina_rate := maxf(0.0, _read_float(stats, "stamina_regen_per_sec", 14.0))
+			_limit_gain(player, "hp", maxf(_last_hp, _announced_hp * max_hp) + 1.0)
+			_limit_gain(player, "battery", maxf(_last_battery, _announced_battery * max_battery) + 1.0)
+			_limit_gain(player, "stamina", _last_stamina + stamina_rate * (elapsed + 0.1) * MAX_TIME_SCALE + 1.0)
+	_vitals_sample_usec = now
+	_vitals_player_id = player.get_instance_id()
+	_announced_hp = -1.0
+	_announced_battery = -1.0
+	_capture_snapshot(false)
+
+
+func _vital_limit(target: Object, property_name: String) -> float:
+	var limit := _read_float(target, property_name, 100.0)
+	return clampf(limit, 1.0, SaveSystem.MAX_VITAL)
+
+
+func _limit_gain(player: Object, field: String, allowed: float) -> void:
+	if _read_float(player, field, 0.0) > allowed:
+		player.set(field, allowed)
+		SecurityVault.report_ram_tamper(StringName("unexpected_gain_" + field))
+
 
 static func time_scale_is_invalid(scale: float) -> bool:
 	return not is_finite(scale) or scale <= 0.0 or scale > MAX_TIME_SCALE
@@ -348,20 +444,26 @@ func _watch_time_scale(enforce: bool = not OS.is_debug_build()) -> void:
 		Engine.time_scale = 1.0
 
 func _read_float(target: Object, property_name: String, fallback: float) -> float:
+	if not is_instance_valid(target):
+		return fallback
 	var value: Variant = target.get(property_name)
-	if value == null or not is_finite(float(value)):
+	if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)):
 		return fallback
 	return float(value)
 
 func _validate_float(target: Object, property_name: String, minimum: float, maximum: float, fallback: float) -> void:
+	if not is_instance_valid(target):
+		return
 	var value: Variant = target.get(property_name)
 	if value == null:
 		return
-	var number: float = float(value)
-	if not is_finite(number):
-		flag("vitals", property_name + " nonfinite")
+	if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)):
 		target.set(property_name, clampf(fallback, minimum, maximum))
+		SecurityVault.report_ram_tamper(StringName("nonfinite_" + property_name))
 		return
+	var number := float(value)
 	if number > maximum * VITALS_SLACK:
-		flag("vitals", "%s %.0f over its maximum %.0f" % [property_name, number, maximum])
-	target.set(property_name, clampf(number, minimum, maximum))
+		target.set(property_name, clampf(fallback, minimum, maximum))
+		SecurityVault.report_ram_tamper(StringName("above_max_" + property_name))
+	elif number > maximum or number < minimum:
+		target.set(property_name, clampf(number, minimum, maximum))

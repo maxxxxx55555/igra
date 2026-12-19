@@ -4,8 +4,8 @@ signal purchase_failed(reason: String)
 @export var start_coins: int = 0
 var coins: int = 0
 var _writing := false
-# The legacy vault key caps coins at 999. Guard the full live wallet separately
-# so ordinary balances above 999 remain spendable without changing the vault format.
+# The durable profile is authoritative; neither the presentation balance nor
+# a caller-provided transaction price can grant credit.
 const WALLET_BALANCE_KEY: StringName = SecurityVault.WALLET_BALANCE_KEY
 func _ready() -> void:
 	var profile := SecurityVault.load_game()
@@ -22,22 +22,35 @@ func _ready() -> void:
 		coins_changed.emit(coins)
 
 func _reconcile_ram_with_vault() -> void:
+	var locked := _writing
+	_writing = true
 	var vault_coins: int = clampi(SecurityVault.get_guarded_int(&"coins", 0), 0, MAX_COINS)
 	vault_coins = clampi(SecurityVault.get_guarded_int(WALLET_BALANCE_KEY, vault_coins), 0, MAX_COINS)
 	if coins != vault_coins:
 		coins = vault_coins
 		SecurityVault.report_ram_tamper(&"coin_wallet_ram_desync")
+	_writing = locked
 
 func _store_balance(balance: int, receipts: Array[String]) -> bool:
 	if _writing or balance < 0 or balance > MAX_COINS:
 		return false
 	_writing = true
-	var committed := SecurityVault.save_game({"coins": balance, "wallet_paid": receipts}) == OK
-	if committed:
-		_paid = receipts
-		apply_saved_balance(balance)
+	var committed := _persist_locked(balance, receipts)
 	_writing = false
 	return committed
+
+
+func _persist_locked(balance: int, receipts: Array[String]) -> bool:
+	if SecurityVault.save_game({"coins": balance, "wallet_paid": receipts}) != OK:
+		return false
+	_paid = receipts
+	apply_saved_balance(balance)
+	return true
+
+
+func _not_enough() -> void:
+	purchase_failed.emit("not_enough_coins")
+	EventBus.inventory_notice.emit(LocalizationManager.t("NOT_ENOUGH_COINS"))
 
 
 func valid_delta(amount: Variant) -> bool:
@@ -51,21 +64,49 @@ func valid_delta(amount: Variant) -> bool:
 func add(amount: Variant) -> void:
 	if _writing or not valid_delta(amount) or not SecurityVault.grants_allowed():
 		return
+	_writing = true
 	var balance := guarded_balance()
-	_store_balance(balance + mini(int(amount), MAX_COINS - balance), _paid)
+	if int(amount) <= MAX_COINS - balance:
+		_persist_locked(balance + int(amount), _paid)
+	_writing = false
 
 
 func try_spend(amount: Variant) -> bool:
 	if _writing or not valid_delta(amount):
 		return false
+	_writing = true
 	var balance := guarded_balance()
-	if balance < int(amount):
-		_writing = true
-		purchase_failed.emit("not_enough_coins")
-		EventBus.inventory_notice.emit(LocalizationManager.t("NOT_ENOUGH_COINS"))
-		_writing = false
+	var committed := false
+	if balance >= int(amount):
+		committed = _persist_locked(balance - int(amount), _paid)
+	else:
+		_not_enough()
+	_writing = false
+	return committed
+
+
+func _settle_upgrade(id: StringName, charge: int, from_blueprint: bool) -> bool:
+	var shop := get_node_or_null("/root/ShopService")
+	var upgrades := get_node_or_null("/root/UpgradeSystem")
+	if _writing or shop == null or upgrades == null:
 		return false
-	return _store_balance(balance - int(amount), _paid)
+	var quote := int(shop.call(&"upgrade_price", id))
+	if not valid_delta(quote) or (from_blueprint and charge != 0) or (not from_blueprint and charge != quote):
+		return false
+	_writing = true
+	var balance := guarded_balance()
+	var committed := false
+	if charge > balance:
+		_not_enough()
+	elif SecurityVault._save_catalog_upgrade(id, charge, from_blueprint) == OK:
+		# Publish both views before inventory/coin observers can read either one.
+		coins = balance - charge
+		upgrades.call(&"sync_from_vault")
+		if charge > 0:
+			coins_changed.emit(coins)
+		committed = true
+	_writing = false
+	return committed
 
 
 func guarded_balance() -> int:
@@ -86,8 +127,11 @@ func apply_saved_balance(balance: int) -> void:
 
 
 func spend_clamped(amount: Variant) -> void:
-	if not _writing and valid_delta(amount):
-		_store_balance(maxi(0, guarded_balance() - int(amount)), _paid)
+	if _writing or not valid_delta(amount):
+		return
+	_writing = true
+	_persist_locked(maxi(0, guarded_balance() - int(amount)), _paid)
+	_writing = false
 
 
 func get_coins() -> int:
@@ -103,12 +147,15 @@ func add_once(key: String, amount: Variant) -> bool:
 		return false
 	if key.is_empty() or key.length() > 40 or _paid.has(key) or _paid.size() >= MAX_PAID:
 		return false
+	_writing = true
 	var balance := guarded_balance()
-	if int(amount) > MAX_COINS - balance:
-		return false
-	var receipts := _paid.duplicate()
-	receipts.append(key)
-	return _store_balance(balance + int(amount), receipts)
+	var committed := false
+	if int(amount) <= MAX_COINS - balance:
+		var receipts := _paid.duplicate()
+		receipts.append(key)
+		committed = _persist_locked(balance + int(amount), receipts)
+	_writing = false
+	return committed
 
 func to_dict() -> Dictionary:
 	_reconcile_ram_with_vault()

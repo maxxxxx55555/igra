@@ -65,6 +65,7 @@ func _search_time() -> float:
 var _search_center: Vector3 = Vector3.INF
 var _sweep_index := 0
 var _sweep_turn := 0.0
+var _rounding_corner := false
 var _impact_hold := 0.0
 var _flush_spot: HidingSpot
 var _flush_left := 0.0
@@ -184,15 +185,30 @@ func _on_noise_emitted(pos: Vector2, radius: float, _intensity := 1.0, source_ty
 	if not pos.is_finite() or not is_finite(radius) or radius <= 0.0 or not is_inside_tree() or is_queued_for_deletion():
 		return
 	# The shared field has already applied the NG+ hearing modifier.
-	var heard := radius * _hearing_scale()
+	var stride := source_type == "stride"
+	var alarm := _alarm_response(radius, stride)
+	var heard := radius * _hearing_scale() * alarm
 	if Vector2(global_position.x, global_position.z).distance_squared_to(pos) <= heard * heard:
 		# A footstep should not overwrite the metallic impact two frames
 		# later. Fresh loud events and confirmed sight can still supersede it.
-		var stride := source_type == "stride"
 		if _impact_hold > 0.0 and (stride or radius <= 8.0):
 			return
-		_enter_investigate_at(Vector3(pos.x, global_position.y, pos.y))
+		var impact := Vector3(pos.x, global_position.y, pos.y)
+		if stride and ai_state == State.INVESTIGATE and _search_center.distance_squared_to(impact) < 0.8 * 0.8:
+			return
+		_enter_investigate_at(impact, alarm)
 		_impact_hold = 1.65 if not stride and radius > 8.0 else 0.0
+
+
+# Boost a sprint or metal report, not quiet feet or the hidden body.
+func _alarm_response(radius: float, stride: bool) -> float:
+	if radius < (9.0 if stride else 17.0):
+		return 1.0
+	var stage := PowerGrid.get_stage(StringName(DistrictManager.current_district))
+	if stage >= DistrictData.Stage.STREETS:
+		return 1.0
+	var extra := SettingsManager.difficulty_scale("alarm_response") - 1.0
+	return 1.0 + extra * (1.0 if stage == DistrictData.Stage.DARK else 0.5)
 
 
 func _hearing_scale() -> float:
@@ -714,7 +730,17 @@ func _state_investigate(delta: float) -> void:
 	gap.y = 0.0
 	_sweep_turn -= delta
 	if _sweep_turn > 0.0 and gap.length_squared() > 1.55 * 1.55:
-		_move_to(_base_speed * (0.80 if _sweep_index == 0 else 0.60))
+		# Follow a blocking wall toward the last sound, never the unseen player.
+		if not _rounding_corner and is_on_wall() and _sweep_index == 0:
+			var side := Vector3.UP.cross(get_wall_normal()).normalized()
+			if not side.is_zero_approx():
+				if side.dot(gap) < 0.0:
+					side = -side
+				_rounding_corner = true
+				_investigate_point = global_position + side * 3.6
+				_sweep_turn = 2.6
+				_set_nav_target(_investigate_point)
+		_move_to(_base_speed * (0.80 if _sweep_index == 0 else 0.60), _rounding_corner)
 		return
 	velocity.x = 0.0
 	velocity.z = 0.0
@@ -724,6 +750,11 @@ func _state_investigate(delta: float) -> void:
 		_sweep_turn = 0.25
 	if _sweep_turn > 0.0:
 		_look_at_smooth(gap)
+		return
+	if _rounding_corner:
+		_rounding_corner = false
+		_investigate_point = _search_center
+		_sweep_turn = _investigate_timer
 		return
 	_sweep_index += 1
 	var angle := float(get_instance_id() % 32) * TAU / 32.0 + float(_sweep_index) * 2.40
@@ -857,9 +888,11 @@ func _detect_ambient(immediate: bool = false) -> void:
 		# Never follow the current body between footsteps or past a decoy.
 		if ai_state != State.INVESTIGATE and _impact_hold <= 0.0 and noise_val * hearing > noise_threshold and noise_val > 0.0:
 			var sprinting: bool = player_ref.get("_last_motion_radius") == 8.0
-			var sound_reach := NoisePropagation.stride_radius(player_ref, noise_val, sprinting) * hearing
+			var stride_reach := NoisePropagation.stride_radius(player_ref, noise_val, sprinting)
+			var alarm := _alarm_response(stride_reach, true)
+			var sound_reach := stride_reach * hearing * alarm
 			if global_position.distance_squared_to(player_ref.global_position) <= sound_reach * sound_reach:
-				_enter_investigate_at(player_ref.global_position)
+				_enter_investigate_at(player_ref.global_position, alarm)
 		if _can_see_player():
 			_last_seen = player_ref.global_position
 			if is_in_group("boss"):
@@ -871,12 +904,13 @@ func _detect_ambient(immediate: bool = false) -> void:
 
 ## Shared by "heard a noise" (_detect_ambient) and "lost the hidden player"
 ## (_state_chase): go search the last known point instead of tracking blind.
-func _enter_investigate_at(pos: Vector3) -> void:
+func _enter_investigate_at(pos: Vector3, alarm: float = 1.0) -> void:
 	_investigate_point = pos
 	# PLAN.md Stage 3: Stealth skill "cold_trail" (0.2/level, max 2) -
 	# shortens how long enemies keep searching after losing the player.
 	var cold_trail_lvl: int = SkillTreeManager.get_skill_level(&"cold_trail") if SkillTreeManager else 0
-	_investigate_timer = _search_time() * (1.0 - 0.2 * cold_trail_lvl)
+	_investigate_timer = _search_time() * alarm * (1.0 - 0.2 * cold_trail_lvl)
+	_rounding_corner = false
 	_search_center = pos
 	_sweep_index = 0
 	_sweep_turn = _investigate_timer
@@ -1075,7 +1109,11 @@ func _track_contact(delta: float) -> void:
 func _can_strike() -> bool:
 	# Re-test on impact: a wall or a hiding place reached during the cue
 	# buys safety, even if the next perception tick has not run yet.
-	return _can_deal_damage() and _target_clear() and _contact_open(player_ref)
+	if not _can_deal_damage() or not _contact_open(player_ref):
+		return false
+	if player_ref == GameManager.player and not is_in_group(&"boss") and LightGrid.is_lit(player_ref.global_position, 0.3):
+		return false
+	return _target_clear()
 
 
 static func _contact_open(target: Node) -> bool:
@@ -1127,6 +1165,12 @@ func _can_see_player() -> bool:
 	var dist := global_position.distance_to(player_ref.global_position)
 	if dist > vrange and (prange <= 0.0 or dist > prange):
 		return false
+	# Only a direct, unobstructed shaft gives its source away from the side.
+	# Wide spill is not a detector; retain regular range and the notice cue.
+	if _seen_in_beam and is_instance_valid(_beam_light) and _beam_light.is_visible_in_tree() and _beam_light.light_energy > 0.1:
+		var beam_to := global_position + Vector3.UP - _beam_light.global_position
+		if -_beam_light.global_basis.z.dot(beam_to.normalized()) >= 0.966 and PowerGrid.get_stage(StringName(DistrictManager.current_district)) < DistrictData.Stage.STREETS:
+			return _check_line_of_sight()
 	var dir_to := (player_ref.global_position - global_position).normalized()
 	var forward := -global_transform.basis.z.normalized()
 	var angle := acos(clampf(dir_to.dot(forward), -1.0, 1.0))

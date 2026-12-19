@@ -150,36 +150,31 @@ func apply(upgrade_id: StringName) -> bool:
 	return _commit_upgrade(upgrade_id, 0)
 
 
+func upgrade_bit(upgrade_id: StringName) -> int:
+	return int(UPGRADE_BITS.get(upgrade_id, 0))
+
+
 func purchase(upgrade_id: StringName, price: int) -> bool:
-	return CoinWallet.valid_delta(price) and _commit_upgrade(upgrade_id, price)
+	if not CoinWallet.valid_delta(price):
+		return false
+	return _commit_upgrade(upgrade_id, price)
 
 
 func _commit_upgrade(upgrade_id: StringName, price: int) -> bool:
 	if _buying or not SecurityVault.grants_allowed() or not UPGRADE_TABLE.has(upgrade_id):
 		return false
-	reconcile_with_vault()
-	if _applied.has(upgrade_id):
-		return false
 	_buying = true
-	if price > CoinWallet.guarded_balance():
-		CoinWallet.try_spend(price) # Standard insufficient-balance feedback, no staged upgrade.
-		_buying = false
-		return false
-	# The wallet write snapshots this mask in the same authenticated profile.
-	# Do not expose upgraded resources until the debit has actually committed.
-	_applied[upgrade_id] = true
-	_sync_to_vault()
-	var committed := CoinWallet.try_spend(price) if price > 0 else SecurityVault.save_game() == OK
-	if committed:
-		_refresh_stats()
-	else:
-		_applied.erase(upgrade_id)
-		_sync_to_vault()
+	reconcile_with_vault()
+	var committed := false
+	if not _applied.has(upgrade_id):
+		committed = CoinWallet._settle_upgrade(upgrade_id, price, price == 0)
 	_buying = false
 	return committed
 
 
 func reset() -> void:
+	if _buying:
+		return
 	_applied.clear()
 	_sync_to_vault()
 	apply_all()
@@ -197,6 +192,8 @@ func to_dict() -> Dictionary:
 	reconcile_with_vault()
 	return {"applied": _applied.keys().map(func(k): return String(k))}
 func from_dict(d: Dictionary) -> void:
+	if _buying:
+		return
 	_applied.clear()
 	var applied: Variant = d.get("applied", [])
 	if applied is Array:

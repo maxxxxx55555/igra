@@ -65,6 +65,7 @@ func _check(ok: bool, label: String) -> void:
 
 func _run(route: String) -> void:
 	seed(42173)
+	QaLaunchGuard.qa_launch = true
 	SaveSystem.mark_onboard_done()
 	if route == "relays":
 		_check_audio()

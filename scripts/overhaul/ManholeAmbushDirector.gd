@@ -21,7 +21,8 @@ const LID_ANGLE := Vector3(0.0, 38.0, -181.0)
 const SFX_KNOCK: String = "res://assets/audio/sfx/interact/sfx_manhole_knock_metal.ogg"
 const SFX_BURST: String = "res://assets/audio/sfx/interact/sfx_manhole_burst_open.ogg"
 
-const WARNING_MIN_MS := 400
+# Include the third recorded strike (0.86 s), even on catch-up frames.
+const WARNING_MIN_MS := 950
 const NEAR_RECHECK := 0.20
 var _near: Dictionary[int, bool] = {}
 var _wake: Timer
@@ -257,13 +258,20 @@ func _check_near() -> void:
 			return
 		if entry.home != StringName(DistrictManager.current_district) or _safe(actor, entry):
 			continue
-		if actor.global_position.distance_squared_to(well.global_position) > TRIGGER_RADIUS_M * TRIGGER_RADIUS_M or _warning_active():
+		var idx := DistrictSceneFactory.DISTRICTS.find(StringName(entry.home))
+		var dark_yard := idx >= 2 and PowerGrid.get_stage(entry.home) < DistrictData.Stage.STREETS
+		var trigger := TRIGGER_RADIUS_M
+		if dark_yard and actor.get("flashlight_enabled") == false and actor.has_method(&"is_sneaking") and actor.call(&"is_sneaking"):
+			trigger = 5.0
+		if actor.global_position.distance_squared_to(well.global_position) > trigger * trigger or _warning_active():
 			continue
 		if not _play_3d(well, _sfx_knock, -4.0, entry):
 			continue
 		entry.evaded = false
 		entry.state = 1
-		entry.timer = KNOCK_DURATION_SEC
+		# Shorten only the silence after the three metal knocks.
+		entry.windup = lerpf(1.48, 1.16, float(idx - 2) / 8.0) if dark_yard else KNOCK_DURATION_SEC
+		entry.timer = entry.windup
 		entry.warn_ms = Time.get_ticks_msec()
 		entry.start = actor.global_position
 		entry.actor = actor.get_instance_id()
@@ -364,7 +372,7 @@ func _physics_process(delta: float) -> void:
 	entry.timer = maxf(0.0, float(entry.timer) - delta)
 	if not _still and is_instance_valid(entry.get("plate")):
 		var plate := entry.plate as MeshInstance3D
-		var elapsed := KNOCK_DURATION_SEC - float(entry.timer)
+		var elapsed := float(entry.windup) - float(entry.timer)
 		var strike := clampi(int(elapsed / 0.40), 0, 2)
 		var age := elapsed - strike * 0.40
 		var lift := smoothstep(0.0, 0.06, age) * (1.0 - smoothstep(0.06, 0.30, age))
@@ -548,6 +556,9 @@ func _play_3d(well: Node3D, stream: AudioStream, db: float, entry: Dictionary) -
 	p.finished.connect(p.queue_free)
 	entry["voice"] = p
 	p.play()
+	if not p.playing:
+		_stop_voice(entry)
+		return false
 	return true
 
 

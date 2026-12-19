@@ -2,10 +2,10 @@ extends Node
 ## One weather binding per StreetBuilder. Reuse the district's batches;
 ## Native asphalt shares its mask lookup with rain. Only legacy materials use an overlay.
 
-const _NATIVE := preload("res://shaders/menu_canon_wet_asphalt.gdshader")
+const _NATIVE := preload("res://assets/shaders/soviet_road.gdshader")
 const _DISTANCE_CONE := preload("res://assets/shaders/lamp_cone.gdshader")
 const MATERIAL: String = "res://assets/env/mat_wet_asphalt.tres"
-const REFLECTION_BY_TIER: Array[float] = [0.0, 0.5, 0.85, 0.85]
+const REFLECTION_BY_TIER: Array[float] = [0.0, 0.28, 0.44, 0.44]
 const MIN_RAIN: float = 0.05
 const MAX_PATCHES: int = 36
 const COMFORT_KEYS: Array[String] = ["reduce_camera_motion", "reduce_ui_motion", "reduce_flash"]
@@ -106,7 +106,7 @@ func _bind_road() -> void:
 	var base := _road.material_override as ShaderMaterial
 	if _road.material_override == null and _road.multimesh != null and _road.multimesh.mesh != null:
 		base = _road.multimesh.mesh.surface_get_material(0) as ShaderMaterial
-	_native = base if base != null and base.shader == _NATIVE else null
+	_native = base if base != null and base.shader == _NATIVE and base.get_shader_parameter(&"district_road") == true else null
 
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
@@ -155,6 +155,7 @@ func _apply() -> void:
 	_bind_cones()
 	if _pools != null:
 		_pools.set_shader_parameter(&"rain_motion", ripples)
+		_pools.set_shader_parameter(&"film_density", (0.29 if _district == &"park" else 0.52) + wet * 0.12)
 	# All three fog cards share a single material.
 	for path: NodePath in [^"../../Props/DistrictDressing/FogCard0", ^"../../Props/TreeLeavesBatched", ^"../../Props/Skyline/DeadGrass"]:
 		var batch := _road.get_node_or_null(path) as GeometryInstance3D
