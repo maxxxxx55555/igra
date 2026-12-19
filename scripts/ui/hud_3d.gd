@@ -1356,6 +1356,45 @@ func _apply_text_outlines() -> void:
 			lbl.add_theme_constant_override("outline_size", 2)
 	_outline_recursive(self, outline_col)
 	_style_interact_prompt()
+	_repair_meter = _RepairMeter.new()
+	add_child(_repair_meter)
+	_repair_meter.set_anchors_preset(Control.PRESET_CENTER)
+	_repair_meter.position = get_viewport().get_visible_rect().size * 0.5 + Vector2(-74.0, 36.0)
+	_repair_meter.size = Vector2(148.0, 10.0)
+	_repair_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_repair_meter.hide()
+	GameplayDirector.repair_changed.connect(_repair_meter.update_repair)
+
+var _repair_meter: _RepairMeter
+
+# The two gaps mark the spark checks. Let the meter expire if the player turns away.
+class _RepairMeter extends Control:
+	var progress := 0.0
+	var pending := false
+	var remaining := 0.0
+
+	func update_repair(value: float, spark: bool) -> void:
+		progress = clampf(value, 0.0, 1.0)
+		pending = spark
+		remaining = 1.2 if spark else 0.35
+		show()
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if visible:
+			remaining -= delta
+			if remaining <= 0.0:
+				hide()
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), ThemeProvider.COLOR_BG_DARK)
+		var ink := ThemeProvider.COLOR_DANGER_TEXT if pending else ThemeProvider.COLOR_SODIUM
+		for i in 3:
+			var x := 3.0 + 48.0 * i
+			draw_rect(Rect2(x, 2, 46, 6), ThemeProvider.COLOR_IRON)
+			var fraction := clampf(progress * 3.0 - i, 0.0, 1.0)
+			if fraction > 0.0:
+				draw_rect(Rect2(x, 2, 46.0 * fraction, 6), ink)
 
 func _style_interact_prompt() -> void:
 	# Keep the backing on the Label itself so the existing fade and hide

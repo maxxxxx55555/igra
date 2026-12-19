@@ -31,6 +31,7 @@ const _PRESETS: Dictionary = {
 enum Impact { NONE, STAGGER, HEAD, KILL }
 const IMPACT_MS := [0.0, 22.0, 34.0, 48.0]
 const IMPACT_WEIGHT := [0.0, 0.14, 0.21, 0.28]
+var _core: Area3D
 var _next_impact_ms := 0
 var _first_light_done: bool = false
 var _flash_layer: CanvasLayer = null
@@ -50,6 +51,11 @@ var _bursts: Dictionary = {}
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process(false)
+	_listen(GameplayDirector.core_registered, _on_core_registered)
+	_listen(GameplayDirector.repair_changed, _on_repair_changed)
+	_listen(GameplayDirector.repair_spark, _directional_impulse.bind(0.12))
+	_listen(GameplayDirector.camera_impulse_requested, _on_architect_impact)
+	_listen(GameplayDirector.hit_stop_requested, _on_core_hit)
 	_listen(InputService.dodge_requested, _on_dodge)
 	_listen(EventBus.player_damage_direction, _on_damage_source)
 	_listen(EventBus.streetlight_activated, _on_streetlight)
@@ -156,6 +162,28 @@ func burst(scene: PackedScene) -> void:
 	get_tree().root.add_child(fx)
 	_bursts[scene] = fx
 
+func _directional_impulse(point: Vector3, weight: float) -> void:
+	if not GameManager.is_playing() or not _can_dip():
+		return
+	var shake := _screen_shake()
+	if shake != null and shake.has_method("impact_from"):
+		shake.impact_from(point, weight)
+
+func _on_core_registered(core: Area3D) -> void:
+	_core = core
+
+func _on_repair_changed(progress: float, _pending: bool) -> void:
+	if progress >= 1.0:
+		_relay_pulse()
+
+func _on_architect_impact(strength: float) -> void:
+	if is_instance_valid(_core) and _core.is_inside_tree():
+		_directional_impulse(_core.global_position, clampf(strength * 0.5, 0.0, 0.3))
+
+func _on_core_hit(seconds: float) -> void:
+	if GameManager.is_playing():
+		hit_stop(seconds * 1000.0, 0.38)
+
 func _on_damage_source(amount: float, point: Vector3) -> void:
 	if amount <= 0.0 or not GameManager.is_playing():
 		return
@@ -177,10 +205,8 @@ func _confirm_dodge(player: Node3D) -> void:
 		return
 	if float(player.get("_dash_timer")) <= 0.0 or not GameManager.is_playing():
 		return
-	var shake := _screen_shake()
-	if shake != null and shake.has_method("impact_from"):
-		var direction: Vector3 = player.get("_dash_dir")
-		shake.impact_from(player.global_position + direction * 3.0, 0.13)
+	var direction: Vector3 = player.get("_dash_dir")
+	_directional_impulse(player.global_position + direction * 3.0, 0.13)
 
 func _on_streetlight(_id: Variant) -> void:
 	if _first_light_done:
@@ -192,7 +218,11 @@ func _on_district_restored(_id: Variant, _stage: Variant) -> void:
 	var pg := get_node_or_null("/root/PowerGrid")
 	if pg != null and pg.has_method("all_restored") and pg.all_restored():
 		wow("cascade")
-	elif GameManager.is_playing() and _can_dip():
+	else:
+		_relay_pulse()
+
+func _relay_pulse() -> void:
+	if GameManager.is_playing() and _can_dip():
 		var preset: Dictionary = _PRESETS["first_light"]
 		if not _setting("reduce_flash", false) and _flash_tween == null:
 			_flash_screen(preset["flash"], 0.14, 0.44)
