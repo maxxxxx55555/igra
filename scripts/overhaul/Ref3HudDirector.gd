@@ -136,7 +136,7 @@ static func apply_circular_radar_style(mini_btn: Control, mini_canvas: Control, 
 static func make_objective_card_style() -> StyleBoxFlat:
 	# Borderless dark translucent editorial strip with 2px left amber accent ONLY
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(COL_BG_DEEP, 0.56)
+	sb.bg_color = Color(COL_BG_DEEP, 0.82)
 	sb.border_color = Color(COL_AMBER, 0.65)
 	sb.border_width_left = 2
 	sb.border_width_top = 0
@@ -148,13 +148,13 @@ static func make_objective_card_style() -> StyleBoxFlat:
 	sb.content_margin_top = 7.0
 	sb.content_margin_bottom = 7.0
 	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
-	sb.shadow_size = 10
+	sb.shadow_size = 5
 	return sb
 
 
 static func make_ref3_touch_button_style(pressed: bool, primary: bool = false) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(COL_BG_DEEP, 0.86) if pressed else Color(COL_BG, 0.58)
+	sb.bg_color = Color(COL_BG_DEEP, 0.86) if pressed else Color(COL_BG, 0.72)
 	sb.border_color = Color(COL_AMBER, 0.85) if (pressed or primary) else Color(COL_BRONZE, 0.52)
 	sb.set_border_width_all(2 if (pressed or primary) else 1)
 	sb.set_corner_radius_all(48)

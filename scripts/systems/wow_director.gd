@@ -18,8 +18,8 @@ const BURST_AHEAD_M: float = 2.2  # at 0.9 m the particles that flew toward the 
 const BURST_HEIGHT_M: float = 1.3
 
 const _PRESETS: Dictionary = {
-	"first_light": {"trauma": 0.30, "flash": Color(1.00, 0.82, 0.45), "flash_a": 0.20, "flash_t": 0.5, "slowmo": 1.0, "fov": 0.0},
-	"cascade":     {"trauma": 0.55, "flash": Color(1.00, 0.95, 0.80), "flash_a": 0.28, "flash_t": 0.8, "slowmo": 0.5, "fov": 4.0},
+	"first_light": {"trauma": 0.18, "flash": Color(1.00, 0.82, 0.45), "flash_a": 0.13, "flash_t": 0.42, "slowmo": 1.0, "fov": 0.0},
+	"cascade":     {"trauma": 0.34, "flash": Color(1.00, 0.95, 0.80), "flash_a": 0.19, "flash_t": 0.64, "slowmo": 0.5, "fov": 4.0},
 	"ending":      {"trauma": 0.45, "flash": Color(0.92, 0.62, 0.32), "flash_a": 0.26, "flash_t": 1.0, "slowmo": 0.4, "fov": 3.0},
 	# docs/GAMEFEEL_SPEC.md - explosions: shake only, no flash/slowmo (flash_a=0
 	# means this never draws). Token itself kept off pure white anyway
@@ -29,8 +29,8 @@ const _PRESETS: Dictionary = {
 
 # Ordered by salience; a spread shot can claim only its strongest contact.
 enum Impact { NONE, STAGGER, HEAD, KILL }
-const IMPACT_MS := [0.0, 26.0, 40.0, 56.0]
-const IMPACT_WEIGHT := [0.0, 0.19, 0.26, 0.34]
+const IMPACT_MS := [0.0, 22.0, 34.0, 48.0]
+const IMPACT_WEIGHT := [0.0, 0.14, 0.21, 0.28]
 var _next_impact_ms := 0
 var _first_light_done: bool = false
 var _flash_layer: CanvasLayer = null
@@ -50,6 +50,8 @@ var _bursts: Dictionary = {}
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process(false)
+	_listen(InputService.dodge_requested, _on_dodge)
+	_listen(EventBus.player_damage_direction, _on_damage_source)
 	_listen(EventBus.streetlight_activated, _on_streetlight)
 	_listen(EventBus.district_restored, _on_district_restored)
 	_listen(EventBus.game_won, wow.bind("ending"))
@@ -154,6 +156,32 @@ func burst(scene: PackedScene) -> void:
 	get_tree().root.add_child(fx)
 	_bursts[scene] = fx
 
+func _on_damage_source(amount: float, point: Vector3) -> void:
+	if amount <= 0.0 or not GameManager.is_playing():
+		return
+	# ScreenShake already supplies the directional kick for incoming hits.
+	var boss := get_tree().get_first_node_in_group("boss") as Node3D
+	if is_instance_valid(boss) and boss.global_position.is_equal_approx(point):
+		hit_stop(38.0, 0.48)
+
+func _on_dodge(_dir: Vector2) -> void:
+	var player := GameManager.player as Node3D
+	if not is_instance_valid(player) or not GameManager.is_playing():
+		return
+	# InputService dispatches before the player validates stamina and stun.
+	if "_dodge_cooldown" in player and float(player.get("_dodge_cooldown")) <= 0.0:
+		_confirm_dodge.call_deferred(player)
+
+func _confirm_dodge(player: Node3D) -> void:
+	if not is_instance_valid(player) or player != GameManager.player or not _can_dip():
+		return
+	if float(player.get("_dash_timer")) <= 0.0 or not GameManager.is_playing():
+		return
+	var shake := _screen_shake()
+	if shake != null and shake.has_method("impact_from"):
+		var direction: Vector3 = player.get("_dash_dir")
+		shake.impact_from(player.global_position + direction * 3.0, 0.13)
+
 func _on_streetlight(_id: Variant) -> void:
 	if _first_light_done:
 		return
@@ -164,6 +192,13 @@ func _on_district_restored(_id: Variant, _stage: Variant) -> void:
 	var pg := get_node_or_null("/root/PowerGrid")
 	if pg != null and pg.has_method("all_restored") and pg.all_restored():
 		wow("cascade")
+	elif GameManager.is_playing() and _can_dip():
+		var preset: Dictionary = _PRESETS["first_light"]
+		if not _setting("reduce_flash", false) and _flash_tween == null:
+			_flash_screen(preset["flash"], 0.14, 0.44)
+		var shake := _screen_shake()
+		if shake != null and shake.has_method("add_trauma"):
+			shake.add_trauma(0.14)
 
 func wow(kind: String) -> void:
 	var p: Dictionary = _PRESETS.get(kind, {})
@@ -219,11 +254,11 @@ func _can_dip() -> bool:
 	return is_inside_tree() and not get_tree().paused and not GameManager.is_dead() and not GameManager.is_paused()
 
 func _set_time_effect(scale: float, seconds: float) -> void:
-	if not _can_dip():
+	if not _can_dip() or not is_finite(scale) or scale <= 0.0 or scale >= 1.0:
 		return
 	_restore_time_effect()
 	_watch_scene()
-	_time_scale_before = Engine.time_scale
+	_time_scale_before = minf(Engine.time_scale, 1.0)
 	_time_scale_owned = scale
 	Engine.time_scale = scale
 	_time_tween = create_tween().set_ignore_time_scale(true)
@@ -286,10 +321,12 @@ func _flash_screen(col: Color, alpha: float, dur: float) -> void:
 	_flash.color = Color(col, 0.0)
 	_flash.visible = true
 	_flash_tween = create_tween().set_ignore_time_scale(true)
-	_flash_tween.tween_property(_flash, "color:a", alpha, dur * 0.25)
-	_flash_tween.tween_property(_flash, "color:a", 0.0, dur * 0.75)
+	_flash_tween.tween_property(_flash, "color:a", alpha, dur * 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_flash_tween.tween_property(_flash, "color:a", 0.0, dur * 0.82).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_flash_tween.tween_callback(_clear_flash)
 
 func _screen_shake() -> Node:
+	if _setting("reduce_screen_shake", false) or _setting("reduce_flash", false):
+		return null
 	var cs := get_tree().current_scene
 	return cs.get_node_or_null("ScreenShake") if cs != null else null

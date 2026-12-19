@@ -81,13 +81,13 @@ func _build() -> void:
 	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	photo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	photo.modulate.a = 0.24
+	photo.modulate.a = 0.36
 	photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(photo)
 	photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var bg := TextureRect.new()
-	bg.texture = CraftThemeBridge.rail_scrim(0.44, 0.36)
+	bg.texture = CraftThemeBridge.rail_scrim(0.54, 0.28)
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.name = "BG"
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -143,6 +143,7 @@ func _build() -> void:
 	scroll.add_child(_guard)
 	var prompt := Label.new()
 	_captions[prompt] = "UI_RESTART"
+	prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	prompt.text = LocalizationManager.t("UI_RESTART")
 	prompt.add_theme_font_override("font", ThemeProvider.heading_font())
 	prompt.add_theme_font_size_override("font_size", 24)
@@ -244,6 +245,8 @@ func _ed_btn(parent: Container, key: String, cb: Callable) -> Button:
 	b.text = LocalizationManager.t(key)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	CraftThemeBridge.prepare_editorial(b, false)
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.custom_minimum_size.y = maxf(48.0, UiScale.min_touch())
 	b.add_theme_font_size_override("font_size", 18)
 	b.pressed.connect(cb)
 	parent.add_child(b)

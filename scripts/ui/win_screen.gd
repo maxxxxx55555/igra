@@ -24,6 +24,8 @@ func _ready() -> void:
 	_build()
 	visibility_changed.connect(func() -> void:
 		if visible:
+			_title.modulate.a = 1.0
+			_subtitle.modulate.a = 1.0
 			_refresh()
 			if _more_btn.is_inside_tree():
 				_more_btn.grab_focus())
@@ -57,11 +59,14 @@ func _build() -> void:
 	_title.add_theme_font_size_override("font_size", 28)
 	_title.add_theme_font_override("font", ThemeProvider.heading_font())
 	_title.add_theme_color_override("font_color", AntiSlopThemeDirector.COL_PARCHMENT)
+	_title.add_theme_color_override("font_outline_color", ThemeProvider.COLOR_BG_DARK)
+	_title.add_theme_constant_override("outline_size", 2)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	vb.add_child(_title)
 
 	_subtitle = Label.new()
 	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_subtitle.add_theme_constant_override("line_spacing", 3)
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_subtitle.add_theme_color_override("font_color", UnslopThemeStyler.INK)
 	vb.add_child(_subtitle)
@@ -79,6 +84,7 @@ func _build() -> void:
 	var actions := BoxContainer.new()
 	actions.name = &"EndingActions"
 	actions.vertical = true
+	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_theme_constant_override("separation", 8)
 	vb.add_child(actions)
 	_more_btn = Button.new()
