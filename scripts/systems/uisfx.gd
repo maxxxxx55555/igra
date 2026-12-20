@@ -1,8 +1,5 @@
 extends Node
-## Shared UI-sound helper. Prefers the real assets/audio/sfx/ui_*.wav files
-## from the art pass; falls back to a procedural beep if a file is missing
-## (keeps this autoload usable even on a fresh/partial asset checkout).
-##
+## Shared UI feedback uses the supplied mechanical clips, including fallbacks.
 ## Every button gets click(), hover() and press_pulse() from _wire below. error()/save()/achievement() need
 ## no per-caller wiring at all — they listen on EventBus signals that
 ## already fire at the right moments project-wide.
@@ -207,7 +204,7 @@ func achievement() -> void:
 	_play("ui_achievement", 1400.0, 0.15)
 
 func pickup() -> void:
-	_beep(1200.0, 0.09)
+	_play("interact/loot_pickup_generic", 1200.0, 0.09)
 
 func _play(file: String, fallback_freq: float, fallback_dur: float) -> void:
 	if not _can_play():
@@ -218,23 +215,10 @@ func _play(file: String, fallback_freq: float, fallback_dur: float) -> void:
 	else:
 		_beep(fallback_freq, fallback_dur)
 
-func _beep(freq: float, dur: float) -> void:
-	if not _admit_gesture(StringName("beep_%s" % freq)):
-		return
-	var sr := 22050
-	var n := int(sr * dur)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	for i in n:
-		var t := float(i) / sr
-		var env := 1.0 - t / dur
-		var v := int(sin(t * freq * TAU) * env * 12000.0)
-		data.encode_s16(i * 2, v)
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = sr
-	stream.data = data
-	_play_stream(stream, &"UI")
+# Keep the legacy entry point for callers with missing optional UI sounds.
+func _beep(_freq: float, _dur: float) -> void:
+	if _admit_gesture(&"click"):
+		play_craft("sfx_ui_confirm_click.ogg", &"UI", -6.0)
 
 func _play_stream(stream: AudioStream, bus: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if stream == null or not is_inside_tree() or not _can_play():

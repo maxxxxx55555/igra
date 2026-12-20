@@ -51,6 +51,8 @@ const SPEED_PITCH := {STATE_CROUCH: [0.92, 0.96], STATE_STEALTH: [0.94, 0.99], S
 var _player: Node3D
 var _raycast: RayCast3D
 var _step_counter: int = 0
+var _wet_stride := 0.0
+var _road_water := false
 var _audio_player: AudioStreamPlayer3D
 var _step_stream: AudioStream = null
 var _streams: Dictionary = {}
@@ -104,7 +106,7 @@ func set_player(player: Node3D) -> void:
 		_raycast.enabled = true
 		_player.add_child(_raycast)
 
-func play_step(state: int, _speed: float, weight_kg: float) -> void:
+func play_step(state: int, speed: float, weight_kg: float) -> void:
 	if not is_instance_valid(_player) or not is_instance_valid(_raycast) or _step_stream == null:
 		return
 	# Crouch uses the quiet walk take. Idle stays silent.
@@ -117,6 +119,7 @@ func play_step(state: int, _speed: float, weight_kg: float) -> void:
 	if not AudioManager.has_voice_room(1 if _audio_player.playing else 2):
 		return
 	_raycast.force_raycast_update()
+	_road_water = false
 	var surface := _detect_material()
 	_step_counter += 1
 
@@ -124,6 +127,17 @@ func play_step(state: int, _speed: float, weight_kg: float) -> void:
 		_play(_sample(CLANK_SAMPLE), CLANK_VOLUME, CLANK_PITCH_RANGE)
 		return
 
+	# The player owns stride timing. Accumulate splash accents only on wet
+	# roads, leaving explicit puddles and the fourth-step load clank intact.
+	if surface == "asphalt_wet" or _road_water:
+		surface = "asphalt_wet"
+		var rain := clampf(WeatherSystem.rain_strength(), 0.0, 1.0)
+		_wet_stride += smoothstep(0.35, 1.0, rain) * lerpf(0.22, 0.48, clampf(speed / 6.0, 0.0, 1.0))
+		if _wet_stride >= 1.0:
+			_wet_stride -= 1.0
+			surface = "puddle"
+	else:
+		_wet_stride = 0.0
 	var mat: Dictionary = MATERIALS.get(surface, MATERIALS["default"])
 	_play(_next_take(surface, state), float(mat["volume"]) + linear_to_db(float(SPEED_VOLUME.get(state, 1.0))),
 		_step_pitch(surface, state))
@@ -238,6 +252,7 @@ func _wetted(surface: String) -> String:
 	var weather := get_node_or_null("/root/WeatherSystem")
 	var rain: float = float(weather.call("rain_strength")) if weather != null else 0.0
 	if surface in ["asphalt_dry", "asphalt_wet"] and rain >= PUDDLE_RAIN:
+		_road_water = true
 		return "puddle"
 	if surface == "asphalt_dry" and rain >= WET_RAIN:
 		return "asphalt_wet"
