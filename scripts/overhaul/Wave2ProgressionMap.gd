@@ -28,19 +28,7 @@ const TOTAL_DISTRICTS: int = 11
 const STAGE_KEYS: Array[String] = ["MAP_STAGE_0", "MAP_STAGE_1", "MAP_STAGE_2", "MAP_STAGE_3"]
 const FOG_GRID_RES: int = 256
 
-const CITY_NODE_UV: Array[Vector2] = [
-	Vector2(0.11, 0.22),
-	Vector2(0.24, 0.42),
-	Vector2(0.15, 0.72),
-	Vector2(0.41, 0.18),
-	Vector2(0.44, 0.50),
-	Vector2(0.35, 0.76),
-	Vector2(0.58, 0.67),
-	Vector2(0.64, 0.24),
-	Vector2(0.77, 0.39),
-	Vector2(0.73, 0.76),
-	Vector2(0.88, 0.56),
-]
+const CITY_NODE_UV := Style3OrganicCityMap.COORDS
 
 var _world_min: Vector2 = Vector2(-60.0, -60.0)
 var _world_max: Vector2 = Vector2(60.0, 60.0)
@@ -85,6 +73,7 @@ var _title_lbl: Label = null
 var _tab_district_btn: Button = null
 var _tab_city_btn: Button = null
 var _close_btn: Button = null
+var _live_warning: Button
 var _full_canvas: Control = null
 var _legend_lbl: Label = null
 var _info_lbl: Label = null
@@ -143,6 +132,8 @@ func _exit_tree() -> void:
 		Wave2Flow.relay_parts_changed.disconnect(_on_parts_changed)
 	if is_instance_valid(EventBus) and EventBus.district_stage_changed.is_connected(_on_stage_changed):
 		EventBus.district_stage_changed.disconnect(_on_stage_changed)
+	if is_instance_valid(EventBus) and EventBus.ui_screen_closed.is_connected(_return_from_shop):
+		EventBus.ui_screen_closed.disconnect(_return_from_shop)
 	_fog_texture = null
 	_fog_cells = {}
 	if is_instance_valid(_map_viewport) and _map_viewport.size_changed.is_connected(_layout_safe_area):
@@ -194,6 +185,8 @@ func configure_district(district_index: int, world_min_xz: Vector2, world_max_xz
 	_selected_district_idx = _current_district_idx
 	_world_min = world_min_xz
 	_world_max = Vector2(maxf(world_min_xz.x + 8.0, world_max_xz.x), maxf(world_min_xz.y + 8.0, world_max_xz.y))
+	_has_player_pose = false
+	_touches.clear()
 	_buildings = building_rects.duplicate()
 	_lit_lamps.clear()
 	_exit_gate_pos = gate_xz
@@ -335,7 +328,7 @@ func _build_ui() -> void:
 	_mini_btn.focus_mode = Control.FOCUS_NONE
 	_mini_btn.flat = true
 	var empty_sb := StyleBoxEmpty.new()
-	for st: StringName in [&"normal", &"hover", &"pressed", &"focus", &"disabled"]:
+	for st: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"focus", &"disabled"]:
 		_mini_btn.add_theme_stylebox_override(st, empty_sb)
 	_mini_btn.pressed.connect(func() -> void: open_full_map(0))
 	add_child(_mini_btn)
@@ -409,7 +402,8 @@ func _build_ui() -> void:
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title_lbl)
 	UnslopThemeStyler.UIWindowFrame.apply(card, _title_lbl)
-	header.add_child(UIManager.make_live_warning(&"progressive_map", close_full_map))
+	_live_warning = UIManager.make_live_warning(&"progressive_map", close_full_map)
+	header.add_child(_live_warning)
 
 	_tab_city_btn = _make_action_btn(160.0, 56.0)
 	_tab_city_btn.pressed.connect(func() -> void: _set_tab(1))
@@ -683,6 +677,17 @@ func _layout_safe_area() -> void:
 
 func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 	if _map_card != null:
+		var target := OrganicCityMapRenderer.touch_extent(get_viewport())
+		for button: Button in [_tab_city_btn, _tab_district_btn, _close_btn, _live_warning]:
+			button.custom_minimum_size.y = maxf(56.0, target)
+		for button: Button in [_supply_button, _shop_button, _ad_button, _ad_privacy_button]:
+			button.custom_minimum_size.y = target
+		var compact := target > 64.0
+		for button: Button in [_tab_city_btn, _tab_district_btn, _close_btn, _supply_button, _shop_button, _ad_button, _ad_privacy_button]:
+			button.add_theme_font_size_override("font_size", 20 if compact else 16)
+		_info_lbl.add_theme_font_size_override("font_size", 21 if compact else ThemeProvider.FONT_SIZE_BODY)
+		_legend_lbl.add_theme_font_size_override("font_size", 18 if compact else ThemeProvider.FONT_SIZE_SMALL)
+		_position_city_buttons()
 		_map_card.offset_left = maxf(26.0, inset.x + 12.0)
 		_map_card.offset_top = maxf(24.0, inset.y + 12.0)
 		_map_card.offset_right = -maxf(26.0, inset.z + 12.0)
@@ -695,8 +700,8 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 	if _mini_btn != null:
 		_mini_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		_mini_btn.position = Vector2(x0, y0)
-		_mini_btn.size = Vector2(d, d)
 		_mini_btn.custom_minimum_size = Vector2(d, d)
+		_mini_btn.size = Vector2(d, d)
 	if _mini_title != null:
 		_mini_title.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		_mini_title.position = Vector2(x0 - 12.0, y0 + d + 3.0)
@@ -763,10 +768,11 @@ func _position_city_buttons() -> void:
 	if _full_canvas == null:
 		return
 	var sz: Vector2 = _full_canvas.size
+	var hit := Vector2.ONE * maxf(56.0, OrganicCityMapRenderer.touch_extent(get_viewport()))
 	for i in range(mini(_district_buttons.size(), CITY_NODE_UV.size())):
 		var pt: Vector2 = Vector2(CITY_NODE_UV[i].x * sz.x, CITY_NODE_UV[i].y * sz.y)
-		_district_buttons[i].position = pt - Vector2(28.0, 28.0)
-		_district_buttons[i].size = Vector2(56.0, 56.0)
+		_district_buttons[i].size = hit
+		_district_buttons[i].position = (pt - hit * 0.5).clamp(Vector2.ZERO, (sz - hit).max(Vector2.ZERO))
 
 
 func _hover_district(idx: int) -> void:
@@ -840,15 +846,22 @@ func _draw_minimap() -> void:
 	if _mini_canvas != null:
 		_draw_district_fog_view(_mini_canvas, Rect2(Vector2.ZERO, _mini_canvas.size), true)
 
+func _zoom_at(factor: float, anchor: Vector2) -> void:
+	var next := clampf(_zoom * factor, 0.6, 3.5)
+	var focus_delta := anchor - _full_canvas.size * 0.5
+	_pan = focus_delta + (_pan - focus_delta) * (next / _zoom)
+	_zoom = next
+
+
 func _on_map_input(event: InputEvent) -> void:
 	if _active_tab != 0:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_zoom = clampf(_zoom * 1.12, 0.6, 3.5)
+			_zoom_at(1.12, event.position)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_zoom = clampf(_zoom / 1.12, 0.6, 3.5)
-	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			_zoom_at(1.0 / 1.12, event.position)
+	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_pan += event.relative
 	elif event is InputEventScreenTouch:
 		if event.pressed:
@@ -858,17 +871,25 @@ func _on_map_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		if _touches.size() == 2 and _touches.has(event.index):
 			var keys := _touches.keys()
+			var previous: Vector2 = _touches[event.index]
 			var before: float = Vector2(_touches[keys[0]]).distance_to(_touches[keys[1]])
 			_touches[event.index] = event.position
 			var after: float = Vector2(_touches[keys[0]]).distance_to(_touches[keys[1]])
 			if before > 1.0:
-				_zoom = clampf(_zoom * after / before, 0.6, 3.5)
+				var shift: Vector2 = (event.position - previous) * 0.5
+				var midpoint: Vector2 = (_touches[keys[0]] + _touches[keys[1]]) * 0.5
+				_zoom_at(after / before, midpoint - shift)
+				_pan += shift
 		else:
 			_touches[event.index] = event.position
 			_pan += event.relative
 	elif event is InputEventMagnifyGesture:
-		_zoom = clampf(_zoom * event.factor, 0.6, 3.5)
-	_redraw_all()
+		_zoom_at(event.factor, event.position)
+	else:
+		return
+	var limit := _full_canvas.size * (0.45 * _zoom)
+	_pan = _pan.clamp(-limit, limit)
+	_full_canvas.queue_redraw()
 
 
 func _draw_full_map() -> void:
@@ -901,7 +922,10 @@ func _draw_district_fog_view(canvas: Control, rect: Rect2, is_mini: bool) -> voi
 			bounds = Rect2(ctr - Vector2.ONE * (span * 0.5), Vector2.ONE * span)
 	var pose := Vector3(position_xz.x, _player_yaw, position_xz.y) if _has_player_pose else Vector3.INF
 	if is_mini:
+		if not rect.has_area():
+			return
 		_blueprint.draw(canvas, rect, bounds, 1.0, Vector2.ZERO, pose)
+		Style3OrganicCityMap.draw_compass_minimap_chrome(canvas, rect.get_center(), rect.size.x * 0.5 - 3.0, null)
 		return
 	_draw_architectural_district_blueprint(canvas, rect, bounds, position_xz, origin)
 
@@ -1010,7 +1034,7 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 			continue
 		canvas.draw_rect(sr, Color("#14202a", 0.96), true)
 		_draw_crosshatch_rect(canvas, sr, Color("#273e4f", 0.68), clampf(minf(sr.size.x, sr.size.y) * 0.22, 6.0, 12.0))
-		canvas.draw_rect(sr, Color("#344652", 0.92), false, 1.3, true)
+		canvas.draw_rect(sr, COL_BLDG_EDGE, false, 1.5, true)
 		if sr.size.x >= 6.0 and sr.size.y >= 6.0:
 			var roof := sr.grow(-1.7)
 			canvas.draw_polyline(PackedVector2Array([Vector2(roof.position.x, roof.end.y),
@@ -1018,12 +1042,16 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 
 	# 4. Soft radial warm amber halos for lit streetlamps (strictly 0 enemy / 0 item markers)
 	for lamp_world: Vector2 in _lit_lamps:
-		var lp: Vector2 = to_px.call(lamp_world - Vector2(origin.x, origin.z))
+		var local_lamp := lamp_world - Vector2(origin.x, origin.z)
+		var tile := Vector2i((local_lamp / Cartography.CELL).floor())
+		if not cells.has(tile):
+			continue
+		var lp: Vector2 = to_px.call(local_lamp)
 		var r_outer: float = clampf(9.0 * base_scale, 16.0, 68.0)
 		if not rect.grow(r_outer).has_point(lp):
 			continue
-		OrganicCityMapRenderer.radial_wash(canvas, lp, r_outer, Color("#c88737", 0.47))
-		OrganicCityMapRenderer.radial_wash(canvas, lp, r_outer * 0.43, Color("#ebba63", 0.62))
+		OrganicCityMapRenderer.radial_wash(canvas, lp, r_outer, Color(ThemeProvider.COLOR_SODIUM, 0.35))
+		OrganicCityMapRenderer.radial_wash(canvas, lp, r_outer * 0.43, Color(COL_AMBER, 0.56))
 		canvas.draw_circle(lp, 2.6, Color("#ffe2aa", 0.95))
 
 	# 5. Player vision cone wedge + crisp directional chevron
@@ -1033,21 +1061,28 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 		if _beam_on:
 			var beam_len := clampf(_beam_range * base_scale, 28.0, 96.0)
 			_draw_beam_wash(canvas, p_px, fwd.angle(), deg_to_rad(_beam_angle), beam_len)
-		var left_v := fwd.rotated(-2.35) * 7.5
-		var right_v := fwd.rotated(2.35) * 7.5
-		var chevron := PackedVector2Array([p_px + fwd * 10.0, p_px + right_v, p_px + fwd * 2.5, p_px + left_v])
-		canvas.draw_colored_polygon(chevron, Color("#f0c46c"))
+		var left_v := fwd.rotated(-2.35) * 10.0
+		var right_v := fwd.rotated(2.35) * 10.0
+		var chevron := PackedVector2Array([p_px + fwd * 13.0, p_px + right_v, p_px - fwd * 2.5, p_px + left_v])
+		canvas.draw_colored_polygon(chevron, ThemeProvider.COLOR_SODIUM)
+		canvas.draw_colored_polygon(PackedVector2Array([chevron[0], chevron[2], chevron[3]]), COL_TEXT_MAIN)
 		canvas.draw_polyline(PackedVector2Array([chevron[0], chevron[1], chevron[2], chevron[3], chevron[0]]), Color("#091017"), 1.2, true)
 
 	# Compass and distance are printed above the fog, never through a wall.
 	Style3OrganicCityMap.draw_compass_rose(canvas, Vector2(rect.end.x - 42.0, rect.position.y + 46.0), 17.0, mono)
 	var bar_m: float = 10.0
-	var bar_px: float = clampf(bar_m * base_scale, 28.0, 110.0)
+	OrganicCityMapRenderer.drafting_ticks(canvas, rect)
+	var bar_px: float = bar_m * base_scale
+	if bar_px > rect.size.x - 90.0:
+		return
 	var bar_p := Vector2(rect.position.x + 18.0, rect.end.y - 16.0)
 	canvas.draw_rect(Rect2(bar_p - Vector2(6, 10), Vector2(bar_px + 60, 20)), Color("#10161e"))
 	canvas.draw_line(bar_p, bar_p + Vector2(bar_px, 0.0), Color("#6a8394"), 1.5, true)
 	canvas.draw_line(bar_p + Vector2(0.0, -4.0), bar_p + Vector2(0.0, 4.0), Color("#6a8394"), 1.5, true)
 	canvas.draw_line(bar_p + Vector2(bar_px, -4.0), bar_p + Vector2(bar_px, 4.0), Color("#6a8394"), 1.5, true)
+	for division in range(1, 10):
+		var at := bar_p + Vector2.RIGHT * bar_px * division / 10.0
+		canvas.draw_line(at, at + Vector2.UP * (5 if division == 5 else 2), COL_TEXT_MUTED)
 	if mono != null:
 		canvas.draw_string(mono, bar_p + Vector2(bar_px + 6.0, 4.0), I18nSync.t("MAP_SCALE_10M"), HORIZONTAL_ALIGNMENT_LEFT, 48.0, 10, Color("#748694"))
 	canvas.draw_rect(rect, Color("#2e353f", 0.85), false, 1.0)

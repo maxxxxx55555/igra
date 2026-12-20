@@ -158,7 +158,17 @@ func _ready() -> void:
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_reset_view())
+	get_viewport().size_changed.connect(_resize_actions)
+	_resize_actions()
 	_reset_view()
+
+
+func _resize_actions() -> void:
+	var target := OrganicCityMapRenderer.touch_extent(get_viewport())
+	for control: Control in _captions.values():
+		if control is Button:
+			control.custom_minimum_size = Vector2(maxf(target, control.custom_minimum_size.x), target)
+	_canvas.queue_redraw()
 
 
 func _on_district_entered(_district: StringName) -> void:
@@ -208,8 +218,11 @@ func _reset_view() -> void:
 		_canvas.queue_redraw()
 
 
-func _zoom_by(factor: float) -> void:
+func _zoom_by(factor: float, anchor := Vector2.INF) -> void:
+	var previous := _zoom
 	_zoom = clampf(_zoom * factor, ZOOM_MIN, ZOOM_MAX)
+	var offset := anchor - _canvas.size * 0.5 if anchor.is_finite() else Vector2.ZERO
+	_pan = offset + (_pan - offset) * (_zoom / previous)
 	_scale_label.text = "%d%%" % roundi(_zoom * 100)
 	_canvas.queue_redraw()
 
@@ -224,12 +237,16 @@ func _on_canvas_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		match (event as InputEventMouseButton).button_index:
 			MOUSE_BUTTON_WHEEL_UP:
-				_zoom_by(1.1)
+				_zoom_by(1.1, event.position)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				_zoom_by(0.9)
+				_zoom_by(1.0 / 1.1, event.position)
 
 
 func _draw_canvas() -> void:
+	if _canvas.size.x <= 0 or _canvas.size.y <= 0:
+		return
+	var limit := _canvas.size * (_zoom * 0.45)
+	_pan = _pan.clamp(-limit, limit)
 	var cells := _cells()
 	var player := GameManager.player as Node3D
 	var pose := Vector3.INF
@@ -245,7 +262,9 @@ func _draw_canvas() -> void:
 			for road: Rect2 in sb.road_footprints():
 				bounds = bounds.merge(road)
 	bounds = ProgressiveBlueprint.survey_bounds(cells, bounds, pose)
-	_blueprint.draw(_canvas, Rect2(Vector2.ZERO, _canvas.size), bounds, _zoom, _pan, pose)
+	var sheet := Rect2(Vector2.ZERO, _canvas.size)
+	_blueprint.draw(_canvas, sheet, bounds, _zoom, _pan, pose)
+	OrganicCityMapRenderer.drafting_ticks(_canvas, sheet)
 
 
 static func is_block(sb: Node, cell: Vector2i) -> bool:
