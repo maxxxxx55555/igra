@@ -54,6 +54,9 @@ func _ready() -> void:
 	frame.offset_bottom = -16
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UnslopThemeStyler.UIWindowFrame.apply(frame, _title_label)
+	var binding := frame.material as ShaderMaterial
+	binding.set_shader_parameter(&"panel_color", UnslopThemeStyler.SLATE.lerp(ThemeProvider.COLOR_AMBER, 0.045))
+	binding.set_shader_parameter(&"paper_fiber", 0.8)
 
 	_close_btn = Button.new()
 	_close_btn.text = LocalizationManager.t("ui_close")
@@ -127,7 +130,10 @@ func _style_tab_button(btn: Button, active: bool) -> void:
 	hov.border_width_bottom = 3 if active else 2
 	btn.add_theme_stylebox_override(&"normal", norm)
 	btn.add_theme_stylebox_override(&"hover", hov)
-	btn.add_theme_stylebox_override(&"pressed", hov)
+	var pressed := hov.duplicate() as StyleBoxFlat
+	AntiSlopThemeDirector.field_finish(pressed, &"pressed")
+	btn.add_theme_stylebox_override(&"pressed", pressed)
+	btn.add_theme_stylebox_override(&"hover_pressed", pressed)
 	btn.add_theme_stylebox_override(&"focus", hov)
 	btn.add_theme_color_override(&"font_color", ThemeProvider.COLOR_TEXT_LIGHT if active else ThemeProvider.COLOR_TEXT_DIM)
 	btn.add_theme_color_override(&"font_hover_color", ThemeProvider.COLOR_TEXT_LIGHT)

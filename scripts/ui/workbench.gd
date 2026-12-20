@@ -72,7 +72,7 @@ func _ready() -> void:
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(art)
 		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bg.color.a = 0.72
+		bg.color.a = 0.70
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_frame = PanelContainer.new()
@@ -99,6 +99,10 @@ func _ready() -> void:
 	_build_craft_panel(body)
 	_build_salvage_panel(body)
 	UnslopThemeStyler.UIWindowFrame.apply(_frame, title)
+	# Let the desk show through the frame as well as the outer scrim.
+	var metal := _frame.material as ShaderMaterial
+	metal.set_shader_parameter(&"panel_color", Color(UnslopThemeStyler.SLATE, 0.18))
+	metal.set_shader_parameter(&"vignette", 0.72)
 	_switch_tab(0)
 	_connect_signals()
 

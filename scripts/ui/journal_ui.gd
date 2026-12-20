@@ -160,6 +160,7 @@ func _build() -> void:
 	reading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reading.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	spread.add_child(reading)
+	CraftThemeBridge.archive_surface(reading, READER_SURFACE.lerp(READER_ACCENT, 0.085))
 
 	var copy := VBoxContainer.new()
 	copy.add_theme_constant_override("separation", 16)
