@@ -7,6 +7,9 @@ const CRITICAL_SCRIPTS: Array[String] = [
 	"res://scripts/autoload/SecurityVault" + ".gd", "res://scripts/systems/integrity_guard.gd",
 	"res://scripts/security/integrity_scan.gd", "res://scripts/economy/coin_wallet.gd",
 	"res://scripts/economy/shop_service.gd", "res://scripts/economy/upgrade_system.gd",
+	"res://scripts/world/finale_director.gd", "res://scripts/enemies/boss_3d.gd",
+	"res://scripts/overhaul/Wave2DistrictFlow.gd", "res://scripts/inventory/inventory_manager.gd",
+	"res://scripts/player/player_3d.gd", "res://scripts/systems/endings_manager.gd",
 ]
 
 

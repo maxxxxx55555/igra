@@ -8,7 +8,7 @@ render_mode blend_mix, depth_draw_never, cull_back, fog_disabled;
 uniform vec4 lamp_heads[36];
 uniform float sodium_power : hint_range(0.0, 1.0) = 0.0;
 
-uniform float film_density : hint_range(0.0, 1.0) = 0.52;
+uniform float film_density : hint_range(0.0, 1.0) = 0.38;
 
 varying highp vec3 v_world;
 varying flat vec4 v_lamp;
@@ -31,12 +31,13 @@ void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float footprint = max(fwidth(v_world.x), fwidth(v_world.z));
 	float seep = bank_noise(v_world.xz * 2.45) - 0.5;
-	p.x += 0.38 * seep + 0.15 * p.y;
-	float bank = dot(p * vec2(0.82, 1.25), p) + 0.42 * seep;
+	p.x += 0.40 * seep + 0.23 * p.y;
+	float runnel = max(abs(p.x) * 0.83, abs(p.y) * 1.14);
+	float bank = mix(dot(p * vec2(0.88, 1.35), p), runnel * runnel, 0.46) + 0.47 * seep;
 	float grain = bank_noise(v_world.zx * 8.3) - 0.5;
 	bank += 0.14 * grain;
-	float water = 1.0 - smoothstep(0.355, 0.485, bank);
-	float damp = 1.0 - smoothstep(0.40, 0.69, bank);
+	float water = 1.0 - smoothstep(0.22, 0.53, bank);
+	float damp = 1.0 - smoothstep(0.33, 0.76, bank);
 	float wick = max(0.0, damp - water);
 	// DistrictDressing centres its lanes on half-block boundaries (16 m
 	// blocks, 6 m roads). Keep compressed tyre marks aligned across
@@ -69,11 +70,13 @@ void fragment() {
 		trail = (1.0 - smoothstep(0.001, 0.044, across * across))
 				* max(0.0, dot(lamp, reflected)) * sodium_power * v_lamp.w;
 	}
-	float slick = clamp(0.22 - 0.022 * meniscus - 0.019 * trail + 0.015 * glint, 0.18, 0.24) + 0.10 * fresnel;
+	float slick = mix(0.36, 0.24, trail) + 0.075 * meniscus + 0.055 * fresnel + 0.014 * glint;
 	ALBEDO = vec3(0.060, 0.065, 0.071) * (1.0 - 0.16 * wick + 0.12 * grain);
 	EMISSION = vec3(0.0);
 	ROUGHNESS = mix(0.76 + 0.10 * grain - 0.11 * tyre, slick, water);
-	SPECULAR = mix(0.16 + 0.08 * tyre, 0.30 + 0.05 * fresnel + 0.04 * trail, water);
+	SPECULAR = mix(0.15 + 0.04 * tyre, 0.175 + 0.12 * trail, water);
 	METALLIC = 0.0;
-	ALPHA = film_density * film_opacity(water, damp, fresnel);
+	vec2 border = max(vec2(0.0), 1.0 - abs(UV * 2.0 - 1.0));
+	float edge_fade = smoothstep(0.0, 0.24, min(border.x, border.y));
+	ALPHA = film_density * edge_fade * film_opacity(water, damp, fresnel * 0.48);
 }

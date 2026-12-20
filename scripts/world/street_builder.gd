@@ -137,8 +137,8 @@ static func _pavement_mesh() -> ArrayMesh:
 		var hi := Vector3(b.x, -0.50, b.y)
 		var lip := Vector3(a.x, 0.32, a.y)
 		var edge := Vector3(b.x, 0.32, b.y)
-		var cap := Vector3(a.x * 0.965, 0.50, a.y * 0.965)
-		var end := Vector3(b.x * 0.965, 0.50, b.y * 0.965)
+		var cap := Vector3(a.x * 0.987, 0.50, a.y * 0.987)
+		var end := Vector3(b.x * 0.987, 0.50, b.y * 0.987)
 		_slab_quad(st, lo, hi, edge, lip)
 		_slab_quad(st, lip, edge, end, cap)
 		top.append(cap)
@@ -200,6 +200,7 @@ func _paving(tint: Color, height: float) -> ShaderMaterial:
 	mat.set_shader_parameter(&"surface", 1.0)
 	mat.set_shader_parameter(&"tex", preload("res://assets/textures/pbr/cracked_concrete_albedo.webp"))
 	mat.set_shader_parameter(&"normal_tex", preload("res://assets/textures/pbr/cracked_concrete_normal.webp"))
+	mat.set_shader_parameter(&"fine_aggregate", preload("res://assets/textures/pbr/wet_asphalt_albedo.webp"))
 	# Keep individual districts and raised kerbs distinct inside a charcoal
 	# pigment range. source_color handles the renderer-specific conversion.
 	var tone := clampf(inverse_lerp(0.18, 0.49, tint.get_luminance()), 0.0, 1.0)

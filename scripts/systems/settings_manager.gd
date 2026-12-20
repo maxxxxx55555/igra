@@ -48,6 +48,7 @@ static func _difficulty_index(value: Variant) -> int:
 var _volumes: Dictionary = {}
 var _language: String = "en"
 var _settings: Dictionary = {}
+var _draw_distance_camera_id: int = 0
 ## The grade the district had before the high-contrast override, put back when it is off.
 var _hc_grade_saved: Dictionary = {}
 
@@ -178,6 +179,10 @@ func get_setting(key: String, default: Variant = null) -> Variant:
 func set_setting(key: String, value: Variant) -> void:
 	if key == "brightness":
 		set_brightness(float(value))
+		return
+	if key == "draw_distance":
+		if value is int or value is float:
+			set_draw_distance(float(value))
 		return
 	_settings[key] = value
 	# The Settings screen's generic toggles/dropdowns route through here and
@@ -581,6 +586,24 @@ func _on_node_added(n: Node) -> void:
 		_scale_emitter(n, _particle_ratio())
 	elif n is WorldEnvironment:
 		_schedule_high_contrast.call_deferred()
+	elif n is Camera3D:
+		_sync_gameplay_draw_distance.call_deferred()
+
+func _process(_delta: float) -> void:
+	# Camera3D.make_current() can switch to an existing camera without adding a node.
+	_sync_gameplay_draw_distance()
+
+func _sync_gameplay_draw_distance() -> void:
+	if not is_inside_tree() or not is_instance_valid(GameManager):
+		return
+	if not GameManager.is_playing() and not GameManager.is_paused():
+		_draw_distance_camera_id = 0
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		_draw_distance_camera_id = 0
+	elif cam.get_instance_id() != _draw_distance_camera_id:
+		_apply_draw_distance(cam)
 
 func set_graphics_tier(idx: int) -> void:
 	idx = clampi(idx, 0, GRAPHICS_TIERS.size() - 1)
@@ -669,11 +692,20 @@ func set_effects_quality(idx: int) -> void:
 	EventBus.settings_changed.emit("effects", idx)
 
 func set_draw_distance(v: float) -> void:
-	_settings["draw_distance"] = clampf(v, 10.0, 500.0)
-	var cam := get_viewport().get_camera_3d() if get_viewport() != null else null
-	if cam != null:
-		cam.far = maxf(_settings["draw_distance"], cam.near + 1.0)
-	EventBus.settings_changed.emit("draw_distance", _settings["draw_distance"])
+	if not is_finite(v):
+		return
+	var clip := clampf(v, 10.0, 500.0)
+	if clip == _settings.get("draw_distance"):
+		_sync_gameplay_draw_distance()
+		return
+	_settings["draw_distance"] = clip
+	_draw_distance_camera_id = 0
+	_sync_gameplay_draw_distance()
+	EventBus.settings_changed.emit("draw_distance", clip)
+
+func _apply_draw_distance(cam: Camera3D) -> void:
+	cam.far = maxf(float(_settings.get("draw_distance", 70.0)), cam.near + 1.0)
+	_draw_distance_camera_id = cam.get_instance_id()
 
 ## FINAL HARDENING PASS (BLOCKER 3): one-tap touch feel, data-driven -
 ## each preset is just the 3 knobs already wired live (sensitivity,
@@ -765,6 +797,8 @@ func from_dict(d: Dictionary) -> void:
 				_settings[key] = before[key]
 			else:
 				_settings.erase(key)
+	# A config reload may change the preference without replacing the live camera.
+	_draw_distance_camera_id = 0
 	for key: String in _INT_RANGES:
 		if _settings.has(key):
 			var num: Variant = _settings[key]

@@ -170,8 +170,6 @@ func _wire() -> void:
 			flow.exit_gate_unlocked.connect(_on_gate_unlocked)
 		if not flow.district_transition_requested.is_connected(_on_transition):
 			flow.district_transition_requested.connect(_on_transition)
-		if not flow.game_victory_reached.is_connected(_on_victory):
-			flow.game_victory_reached.connect(_on_victory)
 		if not flow.safe_zone_toggled.is_connected(_on_safe_zone):
 			flow.safe_zone_toggled.connect(_on_safe_zone)
 	if not EventBus.settings_changed.is_connected(_wing_comfort):
@@ -780,10 +778,6 @@ func _enter_next_district(next_index: int, source_id: int) -> void:
 		dm.set("current_district", String(next_id))
 	# WorldRuntime saves after the player actually arrives at the new spawn.
 	EventBus.district_entered.emit(next_id)
-
-func _on_victory() -> void:
-	SaveSystem.autosave()
-	GameManager.trigger_win()
 
 func _queue_upgrade_notice(id: StringName) -> void:
 	var hud := get_parent().get_node_or_null("HUD")

@@ -14,7 +14,7 @@ const BEAM_BOX := Vector3(0.72, 1.2, 0.72)  # half sizes
 ## so a lamp beam no longer shows the square edge of the old dust sprite.
 ## EMITTERS * EMITTER_AMOUNT = 24 particles, far below the VFX 500 budget.
 const MOTE_TEXTURE := preload("res://assets/textures/visual_v2/fx_sodium_mote_soft_128.webp")
-const MOTE_COLOR := Color(0.95, 0.86, 0.62, 0.3)
+const MOTE_COLOR := Color(0.95, 0.86, 0.62, 0.21)
 
 const TORCH_AMOUNT: int = 16
 const TORCH_DEPTH: float = 2.35
@@ -87,6 +87,9 @@ func _build_pool() -> void:
 		quad_mat.vertex_color_use_as_albedo = true
 		quad_mat.albedo_texture = MOTE_TEXTURE
 		quad_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		quad_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		quad_mat.distance_fade_min_distance = 0.35
+		quad_mat.distance_fade_max_distance = 1.45
 		quad_mat.billboard_keep_scale = true  # a billboard drops the scale of a particle unless it keeps it: the motes were the 1 m of their quad, smudges about a lamp
 		quad.material = quad_mat
 		emitter.draw_pass_1 = quad
@@ -119,9 +122,9 @@ func _bind_torch() -> void:
 	process.spread = 140.0
 	process.initial_velocity_min = 0.018
 	process.initial_velocity_max = TORCH_DRIFT
-	process.scale_min = 0.08
-	process.scale_max = 0.17
-	process.color = Color(1.0, 0.89, 0.72, 0.26)
+	process.scale_min = 0.052
+	process.scale_max = 0.100
+	process.color = Color(1.0, 0.89, 0.72, 0.20)
 	var surface := quad.material as StandardMaterial3D
 	surface.albedo_color = Color.WHITE
 	surface.albedo_texture = MOTE_TEXTURE

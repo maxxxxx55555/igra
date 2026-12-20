@@ -306,17 +306,6 @@ func _ready() -> void:
 	var body_shape := $CollisionShape3D as CollisionShape3D
 	body_shape.shape = body_shape.shape.duplicate()
 	_headroom_ray.exclude = [get_rid()]
-	# FINAL HARDENING PASS (2026-09-12): using a medkit/battery from any
-	# inventory UI (character_screen.gd, hud_3d.gd quickbar, inventory_ui.gd,
-	# quick_wheel_ui.gd) has always routed through InventoryManager.use_item()
-	# -> EventBus.item_consumed, but the only listener that applied the
-	# actual effect lived on scripts/player/player.gd - a legacy script
-	# never instanced by player_3d.tscn (the real 3D player). Consuming a
-	# medkit or battery removed it from inventory and did nothing else in
-	# the shipped game. Found while investigating why the autoplay bot's
-	# flashlight went dead mid-boss-fight despite carrying batteries.
-	if not EventBus.item_consumed.is_connected(_on_item_consumed):
-		EventBus.item_consumed.connect(_on_item_consumed)
 	status_fx = load("res://scripts/enemies/status_effects.gd").new()
 	status_fx.mob = self
 	add_child(status_fx)
@@ -426,6 +415,7 @@ func _ready() -> void:
 	_reset_beam_sweep()
 	EventBus.game_started.connect(_on_game_started)
 	EventBus.district_entered.connect(_reset_beam_sweep.unbind(1))
+	EventBus.district_entered.connect(_queue_supply_cache)
 	EventBus.game_state_changed.connect(_cancel_pulses.unbind(1))
 	EventBus.district_entered.connect(_cancel_pulses.unbind(1))
 	EventBus.player_died.connect(_cancel_pulses)
@@ -1492,43 +1482,423 @@ func add_battery(amount: float) -> void:
 	EventBus.player_battery_changed.emit(battery / battery_max)
 	_sync_battery_power()
 
-## Ported from the dead scripts/player/player.gd - same match, same two
-## effects (ItemData.Effect only defines HEAL/RECHARGE today; anything
-## else already emits &"NONE" from inventory_manager.gd's _effect_name()
-## and is intentionally a no-op here, not a missing case).
-func _on_item_consumed(id: StringName, effect: StringName, value: float) -> void:
-	if id == &"noise_bomb":
-		_throw_noise_bomb()
-	match effect:
-		&"HEAL": heal(value)
-		&"RECHARGE": add_battery(value)
-		&"CAPACITY":
-			ProgressTracker.raise_battery_bonus(value / 100.0)
-			refresh_battery_max()
-			EventBus.inventory_notice.emit(LocalizationManager.tf("CAPACITY_UP", [int(value)]))
+## Use is dispatched once by the inventory, before it releases the reserved
+## copy. The post-commit signal is feedback, not a second gameplay handler.
+func try_use_inventory_item(data: ItemData) -> bool:
+	if not gameplay_active or not is_inside_tree() or is_queued_for_deletion() or not GameManager.is_playing() or get_tree().paused:
+		return false
+	if _net_active and not is_multiplayer_authority():
+		return false
+	match data.id:
+		&"lockpick":
+			return not _in_hiding and not get_meta(&"inside_well", false) and _pick_supply_lock()
+		&"noise_bomb":
+			return not _in_hiding and not get_meta(&"inside_well", false) and _throw_noise_bomb()
+		&"firework", &"molotov":
+			return not _in_hiding and not get_meta(&"inside_well", false) and _throw_tactical_item(data.id)
+	if not is_finite(data.effect_value) or data.effect_value <= 0.0:
+		return false
+	match data.effect:
+		ItemData.Effect.HEAL:
+			var before := hp
+			if stats == null or before <= 0.0 or before >= float(stats.max_hp):
+				return false
+			hp = before + data.effect_value
+			return hp > before
+		ItemData.Effect.RECHARGE:
+			var before := battery
+			if before >= battery_max:
+				return false
+			battery = before + data.effect_value
+			return battery > before
+		ItemData.Effect.CAPACITY:
+			var before := ProgressTracker.battery_bonus
+			ProgressTracker.raise_battery_bonus(data.effect_value / 100.0)
+			return ProgressTracker.battery_bonus > before
+	return false
 
-## The noise bomb (a consumable) leaves the hand along the aim and pops where it lands (scripts/gameplay/noise_bomb.gd).
+
+func publish_inventory_item_use(data: ItemData) -> void:
+	# The HUD has just received item_consumed, allowing it to compare its
+	# displayed pre-heal HP before the normal meter change.
+	match data.effect:
+		ItemData.Effect.HEAL:
+			EventBus.player_health_changed.emit(hp / stats.max_hp)
+		ItemData.Effect.RECHARGE:
+			EventBus.player_battery_changed.emit(battery / battery_max)
+			_sync_battery_power()
+		ItemData.Effect.CAPACITY:
+			refresh_battery_max()
+			EventBus.inventory_notice.emit(LocalizationManager.tf("CAPACITY_UP", [int(data.effect_value)]))
+
+
+const _LOCK_DOOR := preload("res://scripts/gameplay/door.gd")
+const _LOCK_RANGE: float = 3.2
+const _CACHE_SITES := {
+	&"suburbs": Vector2(-12.0, -5.4),
+	&"police": Vector2(-3.2, -5.4),
+	&"industrial": Vector2(-13.5, -5.4),
+}
+
+
+## Optional caches sit off the route and never gate relays, plot locks or
+## exits. Opening and collecting are separate; a full pack can return later.
+class LockedSupply extends Node3D:
+	const GROUP := &"pickable_supply_lock"
+	const REWARD_SCENE := preload("res://scenes/pickups/item_pickup_3d.tscn")
+	const OPEN_SOUND := preload("res://assets/audio/sfx/interact/door_open_metal.ogg")
+
+	var district_key := ""
+	var opened := false
+	var _lid: MeshInstance3D
+
+	func _ready() -> void:
+		add_to_group(GROUP)
+		var case_material := StandardMaterial3D.new()
+		case_material.albedo_color = Color("#334654")
+		case_material.metallic = 0.55
+		case_material.roughness = 0.55
+		_box(Vector3(0.65, 0.25, 0.43), Vector3.UP * 0.125, case_material)
+		_lid = _box(Vector3(0.68, 0.065, 0.46), Vector3.UP * 0.28, case_material)
+		var brass := StandardMaterial3D.new()
+		brass.albedo_color = Color("#b99659")
+		brass.metallic = 0.65
+		_box(Vector3(0.11, 0.065, 0.035), Vector3(0.0, 0.235, 0.231), brass)
+		if ProgressTracker.is_loot_taken(district_key + ":open"):
+			_open(false)
+		else:
+			add_to_group(&"interactable")
+
+	func _box(size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
+		var box := BoxMesh.new()
+		box.size = size
+		var piece := MeshInstance3D.new()
+		piece.mesh = box
+		piece.material_override = material
+		piece.position = at
+		add_child(piece)
+		return piece
+
+	func can_interact() -> bool:
+		return not opened and not is_queued_for_deletion() and GameManager.is_playing()
+
+	func interact_prompt() -> String:
+		return LocalizationManager.tf("NEED_ITEM", [LocalizationManager.t("ITEM_LOCKPICK")])
+
+	func interact(_actor: Node = null) -> void:
+		if can_interact():
+			EventBus.inventory_notice.emit(interact_prompt())
+
+	func pick() -> bool:
+		if not can_interact():
+			return false
+		ProgressTracker.mark_loot_taken(district_key + ":open")
+		_open(true)
+		return true
+
+	func _open(feedback: bool) -> void:
+		opened = true
+		if is_in_group(&"interactable"):
+			remove_from_group(&"interactable")
+		# Raised lid makes the cache state legible even with Reduce Motion.
+		_lid.position = Vector3(0.0, 0.43, -0.13)
+		_lid.rotation.x = 0.92
+		if not ProgressTracker.is_loot_taken(district_key + ":loot"):
+			var loot := REWARD_SCENE.instantiate() as ItemPickup3D
+			loot.item_id = &"battery"
+			loot.amount = 1
+			loot.loot_key = district_key + ":loot"
+			loot.position = Vector3(0.0, 0.39, 0.10)
+			add_child(loot)
+		if feedback:
+			AudioManager.play_sound_3d(OPEN_SOUND, global_position, -5.0, &"Environment")
+			EventBus.inventory_notice.emit(LocalizationManager.tf("TOAST_UNLOCKED", [LocalizationManager.t("ITEM_BATTERY")]))
+
+
+func _queue_supply_cache(id: StringName) -> void:
+	if _CACHE_SITES.has(id):
+		_place_supply_cache.call_deferred(id)
+
+
+func _place_supply_cache(id: StringName) -> void:
+	if not is_inside_tree() or is_queued_for_deletion() or String(id) != DistrictManager.current_district:
+		return
+	var tree := get_tree()
+	if not is_instance_valid(tree):
+		return
+	await tree.physics_frame
+	if not is_instance_valid(tree) or not is_inside_tree() or is_queued_for_deletion():
+		return
+	await tree.physics_frame
+	if not is_instance_valid(tree) or not is_inside_tree() or is_queued_for_deletion() or String(id) != DistrictManager.current_district or GameManager.player != self:
+		return
+	var district := _action_district()
+	if district == null or district.has_node(^"LockpickSupplyCache"):
+		return
+	var site: Vector2 = _CACHE_SITES[id]
+	for drift: float in [0.0, 0.7, -0.7, 1.4]:
+		var at := district.to_global(Vector3(site.x + drift, 0.0, site.y))
+		var ground := _item_ground(at + 1.0 * Vector3.UP, at - 0.3 * Vector3.UP)
+		if not ground.is_finite() or ground.y - district.global_position.y > 0.32:
+			continue
+		var cache := LockedSupply.new()
+		cache.name = "LockpickSupplyCache"
+		cache.district_key = "%s:lockpick_cache" % id
+		cache.position = district.to_local(ground + 0.025 * Vector3.UP)
+		district.add_child(cache)
+		return
+
+
+func _pick_supply_lock() -> bool:
+	var nearest: LockedSupply
+	var best := _LOCK_RANGE * _LOCK_RANGE
+	for node in get_tree().get_nodes_in_group(LockedSupply.GROUP):
+		var cache := node as LockedSupply
+		if cache == null or not cache.can_interact() or cache.get_world_3d() != get_world_3d():
+			continue
+		var distance := global_position.distance_squared_to(cache.global_position)
+		if distance <= best and _action_clear(cache):
+			nearest = cache
+			best = distance
+	if nearest != null:
+		return nearest.pick()
+	# Ordinary keyed doors use their existing hinge, sound and open state.
+	# Never treat a fusebox, district gate or visibility-gated secret as a lock.
+	var eye := get_viewport().get_camera_3d()
+	if eye == null:
+		return false
+	var forward := -eye.global_basis.z
+	var ray := PhysicsRayQueryParameters3D.create(eye.global_position, eye.global_position + forward * _LOCK_RANGE, 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	var door: Node3D = hit.get("collider")
+	if not is_instance_valid(door) or door.is_queued_for_deletion() or door.get_script() != _LOCK_DOOR:
+		return false
+	if global_position.distance_squared_to(door.global_position) > _LOCK_RANGE * _LOCK_RANGE:
+		return false
+	if bool(door.get("is_open")) or String(door.get("required_key")).is_empty():
+		return false
+	door.call(&"_open")
+	return bool(door.get("is_open"))
+
+
 const NOISE_BOMB := preload("res://scripts/gameplay/noise_bomb.gd")
 
-func _throw_noise_bomb() -> void:
-	if not is_inside_tree() or is_queued_for_deletion():
-		return
-	# No orphan during a scene swap: allocate only after validating the owner.
-	var tree := get_tree()
-	if tree == null or tree.current_scene == null or tree.current_scene.is_queued_for_deletion():
-		return
-	var scene := tree.current_scene
+
+func _throw_noise_bomb() -> bool:
+	var scene := get_tree().current_scene
+	if not is_instance_valid(scene) or scene.is_queued_for_deletion():
+		return false
 	var camera := get_viewport().get_camera_3d()
-	var aim: Vector3 = -camera.global_transform.basis.z if camera != null else -global_transform.basis.z
+	var aim := -camera.global_basis.z if camera != null else -global_basis.z
 	var bomb: RigidBody3D = NOISE_BOMB.new()
 	var start := global_position + Vector3.UP * 1.5 + aim * 0.6
 	scene.add_child(bomb)
-	if not is_instance_valid(bomb):
-		return
-	if not bomb.is_inside_tree() or tree.current_scene != scene or scene.is_queued_for_deletion():
-		bomb.queue_free()
-		return
-	bomb.call("launch", start, aim)
+	if not is_instance_valid(bomb) or not bomb.is_inside_tree() or scene.is_queued_for_deletion() or bomb.is_queued_for_deletion():
+		if is_instance_valid(bomb):
+			bomb.queue_free()
+		return false
+	bomb.call(&"launch", start, aim)
+	return true
+
+
+func _action_district() -> Node3D:
+	# The local player can be under MultiplayerManager/Players even in the
+	# offline build. Find its own world's runtime, not an arbitrary scene.
+	var branch := get_parent()
+	while branch != null:
+		var runtime := branch.get_node_or_null(^"WorldRuntime")
+		if is_instance_valid(runtime):
+			var district := runtime.get("_district_root") as Node3D
+			if is_instance_valid(district) and district.is_inside_tree() and not district.is_queued_for_deletion():
+				return district
+			return null
+		branch = branch.get_parent()
+	return null
+
+
+func _item_ground(from: Vector3, to: Vector3) -> Vector3:
+	var ray := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty() or (hit.normal as Vector3).y < 0.75:
+		return Vector3.INF
+	return hit.position
+
+
+func _throw_tactical_item(id: StringName) -> bool:
+	var district := _action_district()
+	var eye := get_viewport().get_camera_3d()
+	if district == null or eye == null:
+		return false
+	var effect_name: StringName = &"FireworkThrow" if id == &"firework" else &"MolotovThrow"
+	if district.has_node(NodePath(effect_name)) or not SecurityVault.throw_ready(id):
+		return false
+	var forward := -eye.global_basis.z
+	forward.y = 0.0
+	if forward.length_squared() < 0.001:
+		forward = -global_basis.z
+	forward = forward.normalized()
+	var from := global_position + 0.25 * Vector3.UP + 0.42 * forward
+	var landing := Vector3.INF
+	for distance: float in [5.5, 5.0, 4.5, 4.0]:
+		var xz := global_position + distance * forward
+		var floor_at := _item_ground(xz + 0.25 * Vector3.UP, xz - 1.8 * Vector3.UP)
+		if not floor_at.is_finite():
+			continue
+		var trace := PhysicsRayQueryParameters3D.create(from, floor_at + 0.20 * Vector3.UP, 1, [get_rid()])
+		trace.hit_from_inside = true
+		if get_world_3d().direct_space_state.intersect_ray(trace).is_empty():
+			landing = floor_at + 0.055 * Vector3.UP
+			break
+	if not landing.is_finite() or not SecurityVault.begin_throw_cooldown(id):
+		return false
+	# All failure paths precede the durable cooldown reservation. No awaits
+	# between reserve and launch; the already-live district owns the effect.
+	var effect := TacticalThrow.new()
+	effect.name = effect_name
+	effect.configure(id, from, landing, bool(SettingsManager.get_setting("reduce_flash", false)))
+	district.add_child(effect)
+	return true
+
+
+class TacticalThrow extends Node3D:
+	const FLIGHT_SEC := 0.34
+	const POOL_SEC := 5.0
+	const POOL_RADIUS := 3.2
+	const POOL_TICK := 0.50
+	const POOL_HIT := 6.0
+	const FLARE_SEC := 1.2
+	const LURE_M := 24.0
+	const _CRACK := preload("res://assets/audio/sfx/shot_heavy.ogg")
+	const _SIZZLE := _UV_DISCHARGE
+	const _EMBER := preload("res://assets/textures/fx/ember.webp")
+
+	var _from: Vector3
+	var _landing: Vector3
+	var _flare := false
+	var _calm := false
+	var _age := 0.0
+	var _landed := false
+	var _pulse := 0
+	var _light: OmniLight3D
+	var _casing: MeshInstance3D
+	var _ember_material: StandardMaterial3D
+
+	func configure(id: StringName, origin: Vector3, target: Vector3, calm: bool) -> void:
+		_from = origin
+		_landing = target
+		_flare = id == &"firework"
+		_calm = calm
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_PAUSABLE
+		global_position = _from
+		var shell := CylinderMesh.new()
+		shell.top_radius = 0.055
+		shell.bottom_radius = 0.075
+		shell.height = 0.23
+		shell.radial_segments = 8
+		var coat := StandardMaterial3D.new()
+		coat.albedo_color = Color("#a88856") if _flare else Color("#547964")
+		coat.metallic = 0.45
+		shell.material = coat
+		_casing = MeshInstance3D.new()
+		_casing.mesh = shell
+		_casing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_casing)
+		EventBus.game_state_changed.connect(_on_game_state)
+		EventBus.game_loaded.connect(queue_free)
+
+	func _on_game_state(_state: int) -> void:
+		if GameManager.is_dead() or GameManager.is_win() or GameManager.is_menu():
+			queue_free()
+
+	func _physics_process(delta: float) -> void:
+		if not GameManager.is_playing() or is_queued_for_deletion():
+			return
+		_age += delta
+		if not _landed:
+			var t := minf(_age / FLIGHT_SEC, 1.0)
+			global_position = _from.lerp(_landing, t) + Vector3.UP * sin(PI * t) * 0.72
+			_casing.rotation.x = 8.2 * t
+			if t >= 1.0:
+				_age -= FLIGHT_SEC
+				_burst()
+			return
+		var duration := FLARE_SEC if _flare else POOL_SEC
+		var fade := 1.0 - smoothstep(duration * 0.62, duration, _age)
+		_light.light_energy = (0.52 if _calm else 1.25) * fade
+		_ember_material.albedo_color.a = (0.52 if _calm else 0.76) * fade
+		if _flare:
+			if _pulse == 0 and _age >= 0.22:
+				_pulse = 1
+				AudioManager.play_sound_3d(_SIZZLE, _landing, -12.0, &"Environment")
+		else:
+			var due := mini(int(floorf((_age + 0.0001) / POOL_TICK)), int(POOL_SEC / POOL_TICK))
+			while _pulse < due and not is_queued_for_deletion():
+				_pulse += 1
+				_burn()
+		if _age >= duration:
+			queue_free()
+
+	func _burst() -> void:
+		_landed = true
+		_casing.hide()
+		_casing.queue_free()
+		_light = OmniLight3D.new()
+		_light.position.y = 0.38
+		_light.omni_range = 3.7 if _flare else POOL_RADIUS + 0.35
+		_light.omni_attenuation = 1.5
+		_light.light_color = Color("#e8b77a") if _flare else Color("#ec8649")
+		_light.light_energy = 0.52 if _calm else 1.25
+		_light.light_indirect_energy = 0.0
+		_light.shadow_enabled = false
+		add_child(_light)
+		_embers()
+		AudioManager.play_sound_3d(_CRACK if _flare else _SIZZLE, _landing, -8.0, &"Environment")
+		if _flare:
+			EventBus.noise_emitted.emit(Vector2(_landing.x, _landing.z), LURE_M)
+
+	func _embers() -> void:
+		_ember_material = StandardMaterial3D.new()
+		_ember_material.albedo_texture = _EMBER
+		_ember_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_ember_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_ember_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		_ember_material.albedo_color = Color(1.0, 0.68, 0.37, 0.52 if _calm else 0.76)
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE * (0.20 if _flare else 0.65)
+		quad.material = _ember_material
+		var sparks := MultiMesh.new()
+		sparks.transform_format = MultiMesh.TRANSFORM_3D
+		sparks.mesh = quad
+		sparks.instance_count = 10
+		for i in sparks.instance_count:
+			var angle := float(i) * 2.39996
+			var r := sqrt(float(i) / 9.0) * (0.72 if _flare else POOL_RADIUS * 0.87)
+			var y := (0.4 + 0.15 * float(i % 4)) if _flare else (0.26 + 0.08 * float(i % 4))
+			sparks.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(cos(angle) * r, y, sin(angle) * r)))
+		var batch := MultiMeshInstance3D.new()
+		batch.multimesh = sparks
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(batch)
+
+	func _burn() -> void:
+		var space := get_world_3d().direct_space_state
+		for actor in get_tree().get_nodes_in_group(&"monsters"):
+			var mob := actor as BaseMonster
+			if not is_instance_valid(mob) or not mob.is_inside_tree() or mob.is_queued_for_deletion() or mob.ai_state == BaseMonster.State.DEAD:
+				continue
+			if mob.get_world_3d() != get_world_3d():
+				continue
+			var offset := mob.global_position - _landing
+			if absf(offset.y) > 1.65 or Vector2(offset.x, offset.z).length_squared() > POOL_RADIUS * POOL_RADIUS:
+				continue
+			var ray := PhysicsRayQueryParameters3D.create(_landing + Vector3.UP * 0.3, mob.global_position, 1)
+			ray.hit_from_inside = true
+			var wall := space.intersect_ray(ray)
+			if wall.is_empty() or wall.collider == mob:
+				mob.take_damage(POOL_HIT, _landing, EnemyRosterData.DamageType.FIRE)
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _net_active and not is_multiplayer_authority():

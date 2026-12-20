@@ -39,6 +39,24 @@ var _wave_tween: Tween
 var _accent: AudioStreamPlayer3D
 var _land: AudioStreamPlayer3D
 
+# The Architect pins one marked lane, not the player. Even at low FPS the
+# mark lasts a full real warning window; stepping out or behind cover wins.
+const P2_FRACTION := 0.66
+const P3_FRACTION := 0.33
+const BRACE_SEC := 4.0
+const LANE_WARN_MS := 900
+const LANE_HALF := 0.85
+var _brace_left := 0.0
+var _brace_dir := Vector3.ZERO
+var _brace_origin := Vector3.ZERO
+var _brace_length := 0.0
+var _lane_stamp := -1
+var _planted_at := Vector3.INF
+var _planted_sec := 0.0
+var _brace_plate: MeshInstance3D
+var _floor_lane: MeshInstance3D
+var _melee_wait: Tween
+
 func _init() -> void:
 	monster_id = &"boss"
 	add_to_group(&"architect")
@@ -82,8 +100,12 @@ func _tick_ai(delta: float) -> void:
 	velocity.x = 0.0
 	velocity.z = 0.0
 	if _encounter_ended or not _can_deal_damage() or _player_hiding:
+		if _brace_left > 0.0:
+			_drop_brace()
 		return
 	if not is_instance_valid(player_ref) or not player_ref.is_inside_tree() or player_ref.get_meta("inside_well", false):
+		if _brace_left > 0.0:
+			_drop_brace()
 		return
 	# The distance rescue in BaseMonster misses the case where both actors
 	# are close but stranded on opposite sides of an impassable wall.
@@ -104,14 +126,16 @@ func _tick_ai(delta: float) -> void:
 			md.enter_boss()
 			_accent = _play_accent(_accent, "res://assets/audio/sfx/architect_sting.ogg", global_position, -3.0)
 	var ratio: float = hp / max_hp
-	# GDD.md:190-192 (G20): P1 100-70%, P2 70-30%, P3 30-0%.
-	if phase == Phase.P1 and ratio <= 0.70:
+	# One phase per health band; a hit may never skip the middle encounter.
+	if phase == Phase.P1 and ratio <= P2_FRACTION:
 		_switch_to_p2()
-	elif phase == Phase.P2 and ratio <= 0.30:
+	elif phase == Phase.P2 and ratio <= P3_FRACTION:
 		_switch_to_p3()
 	if _phase_rest > 0.0:
 		_phase_rest = maxf(0.0, _phase_rest - delta)
 		_look_at_smooth(player_ref.global_position - global_position)
+		return
+	if _tick_brace(delta):
 		return
 	_look_at_smooth(player_ref.global_position - global_position)
 	if _tick_exposure(delta):
@@ -123,6 +147,101 @@ func _tick_ai(delta: float) -> void:
 			_tick_p2(delta)
 		Phase.P3:
 			_tick_p3(delta)
+
+func _tick_brace(delta: float) -> bool:
+	if _brace_left > 0.0:
+		_brace_left = maxf(0.0, _brace_left - delta)
+		if _lane_stamp >= 0 and BRACE_SEC - _brace_left >= 0.9 and Time.get_ticks_msec() - _lane_stamp >= LANE_WARN_MS:
+			_resolve_lane()
+		if _brace_left <= 0.0:
+			_drop_brace()
+		return true
+	if phase == Phase.P1 or hp > max_hp * P2_FRACTION or _phase_rest > 0.0 or not GameManager.is_playing():
+		return false
+	var at := player_ref.global_position
+	var planar := Vector3(at.x, 0.0, at.z)
+	if not _planted_at.is_finite() or planar.distance_squared_to(_planted_at) > 0.85 * 0.85:
+		_planted_at = planar
+		_planted_sec = 0.0
+		return false
+	_planted_sec += delta
+	if _planted_sec < 0.85 or not _hazards.is_empty() or not _target_clear() or not _can_deal_damage():
+		return false
+	if is_instance_valid(_telegraph._attack_tween) and _telegraph._attack_tween.is_running():
+		return false
+	var heading := Vector3(at.x - global_position.x, 0.0, at.z - global_position.z)
+	if heading.length_squared() < 0.04 or heading.length_squared() > 24.0 * 24.0:
+		return false
+	_brace_dir = heading.normalized()
+	_brace_left = BRACE_SEC
+	_brace_origin = global_position
+	_brace_length = heading.length() + 1.2
+	rotation.y = atan2(-_brace_dir.x, -_brace_dir.z)
+	visible = true
+	var support := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.15, at + Vector3.DOWN * 4.0, 1, [get_rid(), player_ref.get_rid()] if player_ref is CollisionObject3D else [get_rid()])
+	var ground := get_world_3d().direct_space_state.intersect_ray(support)
+	var height := (ground.position as Vector3).y if not ground.is_empty() else at.y - 0.85
+	var mark := Color("#8c623f") if SettingsManager.get_setting("reduce_flash", false) else Color("#cb8855")
+	_floor_lane = _brace_mesh("MarkedFault", Vector3(LANE_HALF * 2.0, 0.025, _brace_length), mark)
+	_floor_lane.top_level = true
+	_floor_lane.global_rotation = Vector3(0.0, rotation.y, 0.0)
+	_floor_lane.global_position = Vector3(_brace_origin.x, height + 0.035, _brace_origin.z) + _brace_dir * (_brace_length * 0.5)
+	_brace_plate = _brace_mesh("ArchitectShutter", Vector3(1.45, 1.24, 0.10), Color("#926e48"))
+	_brace_plate.position = Vector3(0.0, 1.02, -0.52)
+	# The lane and raised shutter are steady shapes, including Reduce Flash.
+	_telegraph.warn(_resolve_lane)
+	_lane_stamp = _telegraph.last_cue_msec
+	return true
+
+func _brace_mesh(label: String, size: Vector3, color: Color) -> MeshInstance3D:
+	var box := BoxMesh.new()
+	box.size = size
+	var ink := StandardMaterial3D.new()
+	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink.albedo_color = color
+	box.material = ink
+	var part := MeshInstance3D.new()
+	part.name = label
+	part.mesh = box
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(part)
+	return part
+
+func _resolve_lane() -> void:
+	# The shared warning opens the mark; its standard callback may arrive
+	# early. The floor owns a longer 900 ms minimum on both clocks.
+	if _lane_stamp < 0 or Time.get_ticks_msec() - _lane_stamp < LANE_WARN_MS or BRACE_SEC - _brace_left < 0.9:
+		return
+	var still_warned: bool = _telegraph.last_cue_msec == _lane_stamp
+	_lane_stamp = -1
+	if is_instance_valid(_floor_lane):
+		_floor_lane.queue_free()
+		_floor_lane = null
+	if not still_warned or not _can_strike() or not player_ref.has_method(&"take_damage"):
+		return
+	var offset := player_ref.global_position - _brace_origin
+	offset.y = 0.0
+	var forward := offset.dot(_brace_dir)
+	if forward < 0.0 or forward > _brace_length or absf(offset.cross(_brace_dir).y) > LANE_HALF:
+		return
+	_mark_contact(player_ref)
+	player_ref.take_damage(BEAM_DAMAGE, global_position)
+	EventBus.enemy_attack.emit(int(BEAM_DAMAGE))
+
+func _drop_brace() -> void:
+	for part: MeshInstance3D in [_floor_lane, _brace_plate]:
+		if is_instance_valid(part):
+			part.queue_free()
+	_floor_lane = null
+	_brace_plate = null
+	_lane_stamp = -1
+	_brace_left = 0.0
+	_planted_at = Vector3.INF
+	_planted_sec = 0.0
+
+func stun(duration: float = 2.0) -> void:
+	_drop_brace()
+	super.stun(duration)
 
 func _reset_exposure() -> void:
 	if _rig != null:
@@ -205,7 +324,7 @@ func _tick_p3(delta: float) -> void:
 		return
 	_beam_timer += delta
 	# A falling column and a close swing never start on top of one another.
-	var interval := lerpf(2.6, BEAM_INTERVAL, clampf(hp / (0.3 * max_hp), 0.0, 1.0))
+	var interval := lerpf(2.6, BEAM_INTERVAL, clampf(hp / (P3_FRACTION * max_hp), 0.0, 1.0))
 	if _beam_timer >= interval and attack_timer <= 0.0:
 		_beam_timer = 0.0
 		_spawn_falling_beam()
@@ -417,6 +536,15 @@ func _spawn_falling_beam() -> void:
 	beam.tree_exited.connect(ring.queue_free)
 
 func _perform_melee() -> void:
+	if _strike_ms >= 0 and is_instance_valid(_telegraph) and _telegraph.last_cue_msec == _strike_ms:
+		var left := 450 - (Time.get_ticks_msec() - _strike_ms)
+		if left > 0:
+			if is_instance_valid(_melee_wait):
+				_melee_wait.kill()
+			_melee_wait = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+			_melee_wait.tween_interval(maxf(0.016, float(left) / 1000.0))
+			_melee_wait.tween_callback(_perform_melee)
+			return
 	if phase == Phase.P1 or not _consume_strike(_perform_melee):
 		return
 	if _encounter_scene() == null or not _can_strike():
@@ -555,6 +683,16 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 	if roster_entry.has("resistances"):
 		var res: Dictionary = roster_entry["resistances"]
 		mult = float(res.get(int(type), 1.0))
+	if _brace_left > 0.0:
+		if type == EnemyRosterData.DamageType.ELECTRIC and _is_in_light():
+			_drop_brace()
+		elif type == EnemyRosterData.DamageType.BULLET:
+			var origin := src_pos
+			if origin.is_zero_approx() and is_instance_valid(player_ref):
+				origin = player_ref.global_position
+			var incoming := Vector3(origin.x - global_position.x, 0.0, origin.z - global_position.z)
+			if _brace_dir.dot(incoming.normalized()) > 0.35:
+				mult *= 0.05
 	if type == EnemyRosterData.DamageType.ELECTRIC and _is_in_light() and _exposure_cooldown <= 0.0:
 		_exposure += 0.22
 	if type == EnemyRosterData.DamageType.BULLET and _exposed_left > 0.0:
@@ -564,9 +702,9 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 	# bypass the blackout puzzle or kill before the final phase is announced.
 	var boundary := 0.0
 	if phase == Phase.P1:
-		boundary = max_hp * 0.70
+		boundary = max_hp * P2_FRACTION
 	elif phase == Phase.P2:
-		boundary = max_hp * 0.30
+		boundary = max_hp * P3_FRACTION
 	var before := hp
 	hp = maxf(minf(hp, boundary), hp - final_dmg)
 	_hit_feedback(before - hp, src_pos, type)
@@ -589,6 +727,10 @@ func _forget_hazard(hazard: Area3D) -> void:
 	_hazards.erase(hazard)
 
 func _clear_hazards() -> void:
+	_drop_brace()
+	if is_instance_valid(_melee_wait):
+		_melee_wait.kill()
+	_melee_wait = null
 	_stop_accents()
 	if is_instance_valid(_wave_tween):
 		_wave_tween.kill()

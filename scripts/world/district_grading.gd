@@ -8,20 +8,20 @@ extends Node
 # through the sodium spill as power returns. Never raise the dark exposure.
 const AIR := {
 	&"suburbs": Color("#8996aa"),
-	&"residential": Color("#a49294"),
+	&"residential": Color("#979e9e"),
 	&"park": Color("#79967d"),
 	&"school": Color("#948ca5"),
 	&"hospital": Color("#9cb5a8"),
 	&"gas_station": Color("#aa9383"),
-	&"police": Color("#788aa5"),
+	&"police": Color("#86969d"),
 	&"warehouses": Color("#889693"),
-	&"industrial": Color("#6585a4"),
+	&"industrial": Color("#959b96"),
 	&"substation": Color("#739bbc"),
 	&"power_station": Color("#8b839a"),
 }
 const SODIUM := Color("#edb562")
-const SPILL: Array[float] = [0.0, 0.055, 0.34, 0.46]
-const BOUNCE: Array[float] = [0.0, 0.009, 0.032, 0.035]
+const SPILL: Array[float] = [0.0, 0.15, 0.39, 0.51]
+const BOUNCE: Array[float] = [0.0, 0.005, 0.010, 0.012]
 
 @export var district_root_path: NodePath
 
@@ -104,12 +104,11 @@ static func grade_asphalt(street: Node, stage: int, district_id: StringName = &"
 	if asphalt != null and asphalt.get_shader_parameter(&"sodium_bounce_energy") != null:
 		# The shader adds the mist term to EMISSION, even at zero bounce.
 		var mist := Vector3.ZERO
-		if stage == DistrictData.Stage.PARTIAL:
-			mist = Vector3(0.004, 0.006, 0.009)
-		elif stage >= DistrictData.Stage.STREETS:
+		if stage > DistrictData.Stage.DARK:
 			var id := district_id if district_id != &"" else DistrictThemes.current_id
 			var air := scattered_light(id, stage)
-			mist = Vector3(air.r, air.g, air.b) * 0.125
+			var share := 0.075 if stage == DistrictData.Stage.PARTIAL else 0.16
+			mist = Vector3(air.r, air.g, air.b) * share
 		asphalt.set_shader_parameter(&"sodium_bounce_energy", BOUNCE[clampi(stage, 0, 3)])
 		asphalt.set_shader_parameter(&"mist_sky_tint", mist)
 

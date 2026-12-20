@@ -328,6 +328,9 @@ func _build_skyline(sb: Node, district_id: StringName) -> void:
 	# Match the earth plane to GroundBody, just below the tile tops.
 	skyline.get_node("DarkGround").position.y = CitySkyline.GROUND_TOP
 	_compact_facade_bays(skyline)
+	_update_facade_range(skyline, int(SettingsManager.get_setting("graphics_tier", 2)))
+	if not EventBus.settings_changed.is_connected(_on_setting_changed):
+		EventBus.settings_changed.connect(_on_setting_changed)
 	_bound_ring_detail(skyline, DistrictArchitect11.half_size(DistrictArchitect11.blueprint(district_id)))
 	var floating_windows := get_node_or_null("../EmissiveWindows")
 	if floating_windows != null and not _low_tier:
@@ -458,6 +461,13 @@ func _spawn_pole_pair(center: Vector3, road: Dictionary, district_id: StringName
 			if side != which:
 				continue
 		var lamp_at := center + perp * float(side)
+		if district_id == &"park" and Vector2(lamp_at.x, lamp_at.z).distance_squared_to(Vector2(-16.2, -15.75)) < 9.0:
+			var along := _along(road)
+			var outward := -1.0 if center.dot(along) < 0.0 else 1.0
+			# Keep the pole outside the entry-to-wheel sightline, not just behind the kerb.
+			var verge := lamp_at + perp.normalized() * float(side) * 1.15 + along * outward * 2.30
+			if not is_room_reserved(verge):
+				lamp_at = verge
 		if is_room_reserved(lamp_at):
 			var shift := _along(road) * 2.0
 			lamp_at += shift
@@ -832,9 +842,28 @@ func _apply_sway() -> void:
 	_leaf_mat.set_shader_parameter("sway_strength", 0.0 if calm else SWAY_M)
 	_leaf_mat.set_shader_parameter("gust_strength", 0.0 if calm else GUST_M)
 
-func _on_setting_changed(key: String, _value: Variant) -> void:
-	if key == "reduce_camera_motion" or key == "reduce_ui_motion":
+func _on_setting_changed(key: String, value: Variant) -> void:
+	if key == "graphics_tier":
+		_update_facade_range(get_node_or_null("Skyline"), int(value))
+	elif _leaf_mat != null and (key == "reduce_camera_motion" or key == "reduce_ui_motion"):
 		_apply_sway()
+
+
+func _update_facade_range(skyline: Node, tier: int) -> void:
+	if skyline == null:
+		return
+	var distance := _FacadeAssets.facade_range(tier)
+	for child in skyline.get_children():
+		if not child is GeometryInstance3D:
+			continue
+		var name_text := String(child.name)
+		var fade := minf(4.0, distance * 0.1) if child.visibility_range_fade_mode == GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF else 0.0
+		if name_text.begins_with("FacadeBaysLOD"):
+			child.visibility_range_begin = distance
+			child.visibility_range_begin_margin = fade
+		elif name_text.begins_with("FacadeBays"):
+			child.visibility_range_end = distance
+			child.visibility_range_end_margin = fade
 
 # Gameplay places setpieces, manholes and sleeping bodies against these original
 # seeded slots. Keep the survey stable; only choose the visual kit afterwards.
@@ -1254,6 +1283,7 @@ func _merge_exact_nodes(nodes: Array[Node], target_parent: Node, name_prefix: St
 
 
 const _PropMeshes := preload("res://scripts/art/prop_meshes.gd")
+const _FacadeAssets := preload("res://scripts/art/b10_assets.gd")
 
 static func _exact_group_key(mat: Material, cast_shadow: int, layers: int, vb: float, ve: float) -> String:
 	var info: Dictionary = _PropMeshes.std_material_signature(mat, cast_shadow, layers, true)

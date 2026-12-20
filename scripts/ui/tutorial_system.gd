@@ -90,6 +90,7 @@ var _step_timer: float = 0.0
 var _completed_steps: Array = []
 var _tutorial_active: bool = false
 var _waiting_for_action: bool = false
+var _relay_picked_this_run: bool = false
 var _skip_btn: Button
 
 func _ready() -> void:
@@ -110,7 +111,6 @@ func _ready() -> void:
 	InputService.dodge_requested.connect(_on_dodge)
 	InputService.flashlight_requested.connect(_on_flashlight)
 	Wave2Flow.relay_collected.connect(_on_relay_collected)
-	EventBus.item_picked_up.connect(func(_id: StringName, _n: int) -> void: _check_action("interact"))
 	EventBus.ui_screen_opened.connect(_on_screen_opened)
 	UniversalMobileViewport.insets_changed.connect(_place_hint)
 
@@ -228,6 +228,7 @@ func _on_game_state_changed(state: int) -> void:
 		_step_timer = 0.0
 
 func _on_game_started() -> void:
+	_relay_picked_this_run = false
 	_tutorial_active = false
 	_hint_panel.hide()
 	_step_timer = 0.0
@@ -252,10 +253,15 @@ func _show_step() -> void:
 		return
 
 	var step: Dictionary = STEPS[_current_step]
-	# A pickup can arrive between hints; a switch can restore power directly.
-	var powered := PowerGrid.get_stage(StringName(DistrictManager.current_district)) >= DistrictData.Stage.PARTIAL
-	var pickup_done: bool = step["id"] == "pickup" and (Wave2Flow.parts_collected() > 0 or powered)
-	var stage_done: bool = step["id"] == "generator" and powered
+	# Accept an actual early relay acquisition, not a generic pickup or a power change.
+	var stage: int = PowerGrid.get_stage(StringName(DistrictManager.current_district))
+	var pickup_done: bool = step["id"] == "pickup" and _relay_picked_this_run
+	var stage_done: bool = step["id"] == "generator" and stage >= DistrictData.Stage.PARTIAL
+	if step["id"] == "pickup" and not pickup_done and stage == DistrictData.Stage.FULL:
+		# The alternate street switch can close relay collection. Retire the optional
+		# tutorial rather than certify a pickup or keep an impossible prompt active.
+		_complete_tutorial()
+		return
 	if step["id"] in _completed_steps or pickup_done or stage_done:
 		_current_step += 1
 		_show_step()
@@ -299,6 +305,7 @@ func _on_flashlight() -> void:
 		_check_action("flashlight_toggle")
 
 func _on_relay_collected() -> void:
+	_relay_picked_this_run = true
 	_check_action("relay_collected")
 
 func _on_screen_opened(screen_id: String) -> void:
@@ -312,11 +319,7 @@ func _check_action(action: String) -> void:
 	if _current_step >= STEPS.size():
 		return
 	var step: Dictionary = STEPS[_current_step]
-	# A real walk-over pickup also teaches collection. A bare Interact
-	# button press never reaches this branch.
-	if step.id == "pickup" and action == "interact" and _can_present():
-		_complete_step()
-	elif step["trigger"] == "action" and step["action"] == action:
+	if step["trigger"] == "action" and step["action"] == action:
 		_complete_step()
 
 func _on_district_stage_changed(id: StringName, stage: int) -> void:
@@ -324,8 +327,13 @@ func _on_district_stage_changed(id: StringName, stage: int) -> void:
 		return
 	if PowerGrid.get_stage(id) < DistrictData.Stage.PARTIAL:
 		return
-	if _current_step < STEPS.size() and STEPS[_current_step]["id"] in ["pickup", "generator"]:
+	if _current_step >= STEPS.size():
+		return
+	var id_now: String = STEPS[_current_step]["id"]
+	if id_now == "generator":
 		_complete_step()
+	elif id_now == "pickup" and stage == DistrictData.Stage.FULL and not _relay_picked_this_run:
+		_complete_tutorial()
 
 func _complete_step() -> void:
 	if _current_step >= STEPS.size():

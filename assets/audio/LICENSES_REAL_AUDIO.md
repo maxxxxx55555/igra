@@ -79,6 +79,8 @@ Edited, crossfaded and normalized to 48 kHz Vorbis.
 - `assets/audio/music/police.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/signal-to-noise/
 - `assets/audio/music/power_station.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/emergent/
 - `assets/audio/music/school.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/midvinter/
+- `assets/audio/music/scott_buckley_hymn.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/hymn/
+- `assets/audio/music/scott_buckley_moonlight.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/moonlight/
 - `assets/audio/music/substation.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/in-search-of-solitude/
 - `assets/audio/music/suburbs.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/the-long-way-home/
 - `assets/audio/music/warehouses.ogg` — Scott Buckley (CC-BY-4.0) — https://www.scottbuckley.com.au/library/nightfall/
@@ -170,8 +172,8 @@ Edited, crossfaded and normalized to 48 kHz Vorbis.
 - `assets/audio/sfx/interact/loot_pickup_rare.ogg` — bb - Novice Cello (Nov 2021) (CC0 archive) (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav
 - `assets/audio/sfx/interact/save_fail.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch2.ogg
 - `assets/audio/sfx/interact/save_fail.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/bookClose.ogg
-- `assets/audio/sfx/interact/save_success.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/bookClose.ogg
 - `assets/audio/sfx/interact/save_success.ogg` — bb - Novice Cello (Nov 2021) (CC0 archive) (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav
+- `assets/audio/sfx/interact/save_success.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/cloth1.ogg
 - `assets/audio/sfx/interact/sfx_manhole_burst_open.ogg` — 100-CC0-wood-metal-SFX (CC0 archive) (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_slam_01.ogg
 - `assets/audio/sfx/interact/sfx_manhole_burst_open.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/sci-fi-sounds/Audio/impactMetal_000.ogg
 - `assets/audio/sfx/interact/sfx_manhole_knock_metal.ogg` — 100-CC0-wood-metal-SFX (CC0 archive) (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/hammer_01.ogg
@@ -260,8 +262,8 @@ Edited, crossfaded and normalized to 48 kHz Vorbis.
 - `assets/audio/sfx/sfx_flashlight_on.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg
 - `assets/audio/sfx/sfx_hit.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg
 - `assets/audio/sfx/sfx_hit.ogg` — 100-CC0-wood-metal-SFX (CC0 archive) (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/wood_cracking_01.ogg
-- `assets/audio/sfx/sfx_hurt.ogg` — 80-CC0-creature-SFX (CC0 archive) (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/hurt_01.ogg
 - `assets/audio/sfx/sfx_hurt.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg
+- `assets/audio/sfx/sfx_hurt.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/cloth1.ogg
 - `assets/audio/sfx/sfx_reload.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg
 - `assets/audio/sfx/sfx_reload.ogg` — 100-CC0-wood-metal-SFX (CC0 archive) (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_close_01.ogg
 - `assets/audio/sfx/sfx_shoot.ogg` — The Free Firearm Sound Library (CC0-1.0) — https://raw.githubusercontent.com/petroulacl/fps-asset-kit/a19b7458a593598211c95ec46ef4eb4b6d1f94d7/sfx/firearm_sfx/Prepared%20SFX%20Library/AK-47/C_27P.wav
@@ -330,7 +332,7 @@ Edited, crossfaded and normalized to 48 kHz Vorbis.
 - `assets/audio/sfx/weapons/rifle_reload.ogg` — 100-CC0-wood-metal-SFX (CC0 archive) (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_close_01.ogg
 - `assets/audio/sfx/weapons/shotgun_distant.ogg` — The Free Firearm Sound Library (CC0-1.0) — https://raw.githubusercontent.com/petroulacl/fps-asset-kit/a19b7458a593598211c95ec46ef4eb4b6d1f94d7/sfx/firearm_sfx/Prepared%20SFX%20Library/Mossberg/N_26P.wav
 - `assets/audio/sfx/weapons/shotgun_distant.ogg` — 100-cc0-sfx-2 (CC0 archive) (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-cc0-sfx-2/sfx100v2_thunder_01.ogg
-- `assets/audio/sfx/weapons/shotgun_draw.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/beltHandle1.ogg
+- `assets/audio/sfx/weapons/shotgun_draw.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/clothBelt.ogg
 - `assets/audio/sfx/weapons/shotgun_draw.ogg` — 100-CC0-wood-metal-SFX (CC0 archive) (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_open_01.ogg
 - `assets/audio/sfx/weapons/shotgun_empty.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/mouseclick1.ogg
 - `assets/audio/sfx/weapons/shotgun_empty.ogg` — 100-CC0-wood-metal-SFX (CC0 archive) (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_open_01.ogg

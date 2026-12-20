@@ -6,7 +6,7 @@ extends RefCounted
 
 const KEY: String = "quick_slots"
 const SLOTS: int = 6
-## Weapon x2, battery, medkit, grenade, special item (the flashlight). hud_3d.gd keeps the same list as _SLOT_ITEMS.
+## Weapon x2, battery, medkit, area-denial throw, flashlight. Preserve established bindings.
 const DEFAULTS: Array = [&"pistol", &"rifle", &"battery", &"medkit", &"molotov", &"flashlight"]
 ## The two weapon slots and the guns each one cycles through (GDD 18: pistol, rifle, shotgun); hud_3d.gd keeps the same list as _WEAPON_SLOTS.
 const GUN_GROUPS: Array = [[&"pistol"], [&"rifle", &"shotgun"]]
@@ -27,10 +27,10 @@ static func read() -> Array:
 		bound.append(item_id)
 	return bound
 
-## What a key can use: a consumable. The guns and the light keep to their own slots.
+## Do not bind a material or a nominal consumable without a Use action.
 static func can_bind(item_id: StringName) -> bool:
 	var data := ItemDatabase.get_item(item_id)
-	return data != null and data.consumable
+	return InventoryManager.supports_use(data)
 
 static func bind(index: int, item_id: StringName) -> void:
 	if index < 0 or index >= SLOTS or (item_id != DEFAULTS[index] and not can_bind(item_id)):

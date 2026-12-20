@@ -159,8 +159,7 @@ func _check_player_position() -> void:
 		_reset_position_anchor()
 		return
 	var player := GameManager.player as Node3D
-	if not is_instance_valid(player) or player.is_queued_for_deletion() or Routes.is_changing() \
-			or player.get_meta(&"inside_well", false) or player.get("gameplay_active") == false:
+	if not is_instance_valid(player) or not player.is_inside_tree() or player.is_queued_for_deletion() or Routes.is_changing() or player.get("gameplay_active") == false:
 		_reset_position_anchor()
 		return
 	if _pending_district != &"":
@@ -181,7 +180,13 @@ func _check_player_position() -> void:
 		flag("position", "invalid world coordinates")
 		player.global_position = _position_anchor if _position_anchor.is_finite() else Vector3.ZERO
 		return
-	if _position_anchor.is_finite() and not (OS.is_debug_build() and QaLaunchGuard.qa_launch):
+	# A manhole owns the descent and ladder re-entry. Keep world bounds checked
+	# even there, but never compare its exit to a pre-shaft horizontal anchor.
+	var in_shaft := bool(player.get_meta(&"inside_well", false))
+	if in_shaft:
+		_position_anchor = Vector3.INF
+		_last_grounded_anchor = Vector3.INF
+	if not in_shaft and _position_anchor.is_finite() and not (OS.is_debug_build() and QaLaunchGuard.qa_launch):
 		var offset := Vector2(position.x - _position_anchor.x, position.z - _position_anchor.z)
 		var returned_to_floor := _last_grounded_anchor.is_finite() and position.distance_squared_to(_last_grounded_anchor) <= 1.0
 		if offset.length_squared() > MAX_TICK_DISPLACEMENT_M * MAX_TICK_DISPLACEMENT_M and not returned_to_floor:
@@ -195,6 +200,8 @@ func _check_player_position() -> void:
 		else:
 			position.y = clampf(position.y, MIN_PLAYER_Y + 1.0, MAX_PLAYER_Y)
 		player.global_position = position
+	if in_shaft:
+		return
 	_position_anchor = position
 	if player is CharacterBody3D and player.is_on_floor():
 		_last_grounded_anchor = position

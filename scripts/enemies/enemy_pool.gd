@@ -20,6 +20,7 @@ const BRUTE: PackedScene = preload("res://scenes/enemies/brute_3d.tscn")
 const BURNER: PackedScene = preload("res://scenes/enemies/burner_3d.tscn")
 const ROTTER: PackedScene = preload("res://scenes/enemies/rotter_3d.tscn")
 const HOUND: PackedScene = preload("res://scenes/enemies/hound_3d.tscn")
+const TVAR: PackedScene = preload("res://scenes/enemies/tvar_3d.tscn")
 const DEFAULT_ENEMY_SCENE: PackedScene = SHADOW
 
 ## Состав по районам. Порядок = порядок появления на точках спавна, поэтому
@@ -37,6 +38,14 @@ const ROSTER_BY_DISTRICT: Dictionary = {
 	&"substation":    [DESTROYER, WATCHER, HUNTER, SHARPSHOOTER, BURNER],
 	&"power_station": [DESTROYER, DESTROYER, WATCHER, BRUTE, SHARPSHOOTER, BURNER],
 }
+
+# One authored Tvar patrol replaces one Destroyer in each late district.
+# These are absolute spawn indices (not roster modulo) and survive every light
+# stage. The standalone mini-boss is still 1200 HP; the patrol uses the
+# displaced Destroyer's 200 HP x 25 damage budget without adding any bodies.
+const DISTRICT_TVAR_SLOT: Dictionary = {&"substation": 0, &"power_station": 1}
+const TVAR_PATROL_HP: float = 200.0
+const TVAR_PATROL_DAMAGE: float = 25.0
 
 ## Смещения точек спавна вокруг центра района — используются, когда в сцене
 ## района нет узла EnemySpawnPoints. Шесть позиций: до трёх «базовых» и до
@@ -87,9 +96,13 @@ func spawn_for_district(parent: Node3D) -> Array[Node3D]:
 			raw_points = lanes
 	var points := Wave2DistrictFlow.filter_safe_mob_spawns(raw_points, player_start, wanted)
 	var spawned: Array[Node3D] = []
+	var tvar_slot: int = DISTRICT_TVAR_SLOT.get(district_id, -1)
 	for i in points.size():
+		var tvar_patrol := i == tvar_slot
 		var scene: PackedScene = roster[i % roster.size()] if not roster.is_empty() else enemy_scene
-		var enemy: Node3D = try_spawn(scene, points[i], parent)
+		if tvar_patrol:
+			scene = TVAR
+		var enemy: Node3D = try_spawn(scene, points[i], parent, tvar_patrol)
 		if enemy != null:
 			if enemy is BaseMonster and turns.has(points[i]):
 				# Place each capsule on the actual deck before off-screen
@@ -181,7 +194,7 @@ func _target_count(district_id: StringName) -> int:
 		count = mini(count, MIN_ENEMIES_PER_DISTRICT)
 	return mini(maxi(0, max_active), maxi(MIN_ENEMIES_PER_DISTRICT, count))
 
-func try_spawn(scene: PackedScene, pos: Vector3, parent: Node) -> Node3D:
+func try_spawn(scene: PackedScene, pos: Vector3, parent: Node, tvar_patrol: bool = false) -> Node3D:
 	if scene == null or parent == null or _active >= max_active:
 		return null
 	var enemy: Node3D = scene.instantiate() as Node3D
@@ -189,6 +202,15 @@ func try_spawn(scene: PackedScene, pos: Vector3, parent: Node) -> Node3D:
 		return null
 	parent.add_child(enemy)
 	enemy.global_position = pos
+	if tvar_patrol and enemy is TvarMonster:
+		var tvar := enemy as TvarMonster
+		# _ready() already applied the selected difficulty and NG+ multipliers.
+		# Preserve both when scaling this local encounter, before enemy_spawned.
+		var base_hp := float(tvar.roster_entry.get("hp", TVAR_PATROL_HP))
+		var base_damage := float(tvar.roster_entry.get("damage", TVAR_PATROL_DAMAGE))
+		tvar.max_hp *= TVAR_PATROL_HP / maxf(TVAR_PATROL_HP, base_hp)
+		tvar.hp = tvar.max_hp
+		tvar.attack_damage *= TVAR_PATROL_DAMAGE / maxf(TVAR_PATROL_DAMAGE, base_damage)
 	_active += 1
 	enemy.tree_exited.connect(_on_dead, CONNECT_ONE_SHOT)
 	EventBus.enemy_spawned.emit(enemy)

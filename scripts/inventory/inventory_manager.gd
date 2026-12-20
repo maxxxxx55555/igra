@@ -9,6 +9,8 @@ const MAX_SAVED_SLOTS: int = 64
 var slots: Array = []
 var current_weight: float = 0.0
 var _using_item: bool = false
+var _applying_item: bool = false
+const _ACTIVE_ITEM_IDS: Array[StringName] = [&"noise_bomb", &"lockpick", &"firework", &"molotov"]
 
 ## GDD §V.5 9.5: слоты экипировки. Однослотовые, без мультистайлов.
 ## Значение — { "item_id": StringName, "count": int } или null.
@@ -54,6 +56,8 @@ func ensure_slots(count: int) -> void:
 		slots.resize(mini(count, MAX_SAVED_SLOTS))
 
 func add_slots(amount: int) -> void:
+	if _applying_item:
+		return
 	if amount <= 0 or slots.size() >= MAX_SAVED_SLOTS:
 		return
 	ensure_slots(slots.size() + mini(amount, MAX_SAVED_SLOTS - slots.size()))
@@ -86,6 +90,8 @@ func can_add(item_id: StringName, amount: int = 1) -> bool:
 ## Ordinary pickups use an allocation-free capacity pass. Refunds and moves
 ## never count as newly found items for quests or statistics.
 func try_add(item_id: StringName, amount: int = 1, announce: bool = true) -> bool:
+	if _applying_item:
+		return false
 	var data := ItemDatabase.get_item(item_id)
 	if data == null or amount <= 0 or (data.stackable and data.max_stack <= 0):
 		return false
@@ -148,6 +154,8 @@ func _take(pack: Array, item_id: StringName, amount: int, index: int) -> bool:
 	return false
 
 func remove(item_id: StringName, amount: int = 1, index: int = -1) -> bool:
+	if _applying_item:
+		return false
 	if not has(item_id, amount) or index < -1 or index >= slots.size():
 		return false
 	if index >= 0 and (slots[index] == null or slots[index].item_id != item_id or slots[index].count < amount):
@@ -187,6 +195,8 @@ func can_exchange(cost: Dictionary, gain: Dictionary, index: int = -1) -> bool:
 	return not _plan(cost, gain, index, false).is_empty()
 
 func exchange(cost: Dictionary, gain: Dictionary, index: int = -1, announce: bool = true, committed: Callable = Callable()) -> bool:
+	if _applying_item:
+		return false
 	var pack := _plan(cost, gain, index, true)
 	if pack.is_empty():
 		return false
@@ -205,24 +215,41 @@ func _publish() -> void:
 	if _is_networked() and is_multiplayer_authority():
 		_sync_inventory.rpc(to_dict())
 
+func supports_use(data: ItemData) -> bool:
+	if data == null or not data.consumable:
+		return false
+	return data.id in _ACTIVE_ITEM_IDS or data.effect != ItemData.Effect.NONE
+
 func use_item(slot_index: int) -> bool:
 	if _using_item or slot_index < 0 or slot_index >= slots.size():
 		return false
-	var s = slots[slot_index]
-	if s == null:
+	var slot: Variant = slots[slot_index]
+	if slot == null or int(slot.count) < 1:
 		return false
-	var data := ItemDatabase.get_item(s["item_id"])
-	if data == null or not data.consumable:
+	var data := ItemDatabase.get_item(slot.item_id)
+	var actor := GameManager.player
+	if not supports_use(data) or not is_instance_valid(actor) or not actor.has_method(&"try_use_inventory_item"):
 		EventBus.inventory_notice.emit(LocalizationManager.t("INV_NOT_USABLE"))
 		return false
-	if not _take(slots, data.id, 1, slot_index):
-		return false
+	# Reserve this exact stack during world-action dispatch. The action may
+	# synchronously notify listeners; none can spend or relocate the reserved
+	# copy before the result, and no nested Use may run until publication ends.
 	_using_item = true
+	_applying_item = true
+	var accepted: bool = actor.call(&"try_use_inventory_item", data)
+	_applying_item = false
+	if not accepted:
+		EventBus.inventory_notice.emit(LocalizationManager.t("INV_NOT_USABLE"))
+		_using_item = false
+		return false
+	_take(slots, data.id, 1, slot_index)
 	_publish()
 	EventBus.item_consumed.emit(data.id, _effect_name(data.effect), data.effect_value)
-	_using_item = false
+	if is_instance_valid(actor) and actor.is_inside_tree():
+		actor.call(&"publish_inventory_item_use", data)
 	if _is_networked() and not is_multiplayer_authority():
 		_request_use.rpc_id(1, slot_index)
+	_using_item = false
 	return true
 
 func has(item_id: StringName, amount: int = 1) -> bool:
@@ -241,6 +268,8 @@ func weight_ratio() -> float:
 ## GDD §V.5 9.8 — сортировка предметов.
 ## mode: "type" | "weight" | "rarity" | "recent"
 func sort_slots(mode: String = "type") -> void:
+	if _applying_item:
+		return
 	var keyed: Array = []
 	for i in slots.size():
 		var s = slots[i]
@@ -301,6 +330,8 @@ func _known_item(raw: Variant) -> ItemData:
 	return ItemDatabase.get_item(StringName(raw))
 
 func from_dict(d: Dictionary) -> void:
+	if _applying_item:
+		return
 	_init_empty_slots()
 	var saved: Variant = d.get("slots")
 	if saved is Array:
@@ -330,6 +361,8 @@ func from_dict(d: Dictionary) -> void:
 	EventBus.inventory_changed.emit()
 
 func equip_item(slot_index: int) -> bool:
+	if _applying_item:
+		return false
 	if slot_index < 0 or slot_index >= slots.size():
 		return false
 	var s = slots[slot_index]
@@ -357,6 +390,8 @@ func equip_item(slot_index: int) -> bool:
 	return true
 
 func unequip_item(slot: ItemData.EquipSlot) -> bool:
+	if _applying_item:
+		return false
 	var cur = equipment.get(slot)
 	if cur == null:
 		return false

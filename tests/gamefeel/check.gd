@@ -7,6 +7,7 @@ const Mood := MusicDirector.Mood
 const SECRET := preload("res://scripts/world/secret.gd")
 const WELL := preload("res://scripts/world/manhole.gd")
 var failures := 0
+var wins := 0
 var doors := 0
 var wells := 0
 var secrets := 0
@@ -68,7 +69,9 @@ func _run(route: String) -> void:
 	QaLaunchGuard.qa_launch = true
 	SaveSystem.mark_onboard_done()
 	if route == "relays":
-		_check_audio()
+		await _check_audio()
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	GameManager._change_state(GameManager.GameState.PLAYING)
 	var world := preload("res://scenes/main_3d.tscn").instantiate()
 	add_child(world)
@@ -79,6 +82,7 @@ func _run(route: String) -> void:
 	player.set_physics_process(false)
 	space = player.get_world_3d().direct_space_state
 	_check(DISTRICTS.size() == 11 and DISTRICTS == Wave2GameBridge.DISTRICTS, "route definition")
+	EventBus.game_won.connect(func() -> void: wins += 1)
 	var finished := 0
 	for i in DISTRICTS.size():
 		district_id = DISTRICTS[i]
@@ -107,18 +111,61 @@ func _run(route: String) -> void:
 		_check(PowerGrid.get_stage(district_id) == 3 and Wave2Flow.is_gate_unlocked(), "stage three opens gate")
 		_check_secrets()
 		var gate := district.get_node("Wave2Content/Wave2ExitGate") as Node3D
-		player.global_position = gate.global_position + Vector3.UP * 0.94
-		for tick in 45:
-			await get_tree().physics_frame
-			if runtime._current_id != district_id or GameManager.is_win():
-				break
-		_check(runtime._current_id != district_id or GameManager.is_win(), "physical exit gate")
+		if i == DISTRICTS.size() - 1:
+			await _check_final_gate(gate)
+		else:
+			player.global_position = gate.global_position + Vector3.UP * 0.94
+			for tick in 45:
+				await get_tree().physics_frame
+				if runtime._current_id != district_id or GameManager.is_win():
+					break
+			_check(runtime._current_id != district_id and not GameManager.is_win(), "physical exit gate")
 		finished += 1
 		print("[route] ", district_id, " ", route, " doors=", doors, " wells=", wells, " secrets=", secrets, " targets=", targets)
 	_check(PowerGrid.all_restored() and Wave2Flow.get_state() == Wave2Flow.STATE_VICTORY and GameManager.is_win(), "victory")
 	_check(Wave2Flow.get_completed_districts().size() == 11, "all districts persisted")
 	print("GAMEFEEL %s districts=%d failures=%d" % [route, finished, failures])
 	GameManager.quit_game(0 if failures == 0 else 1)
+
+# The playable final gate and real boss death callback, not a synthetic win.
+func _check_final_gate(gate: Node3D) -> void:
+	var body: BossMonster
+	for tick in 210:
+		await get_tree().physics_frame
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
+		body = FinaleDirector._boss as BossMonster
+		if is_instance_valid(body):
+			break
+	if not is_inside_tree():
+		return
+	_check(is_instance_valid(body) and body.get_parent() == district, "Architect in the final district")
+	if not is_instance_valid(body) or not is_instance_valid(gate) or not gate.is_inside_tree() or not is_instance_valid(player) or not player.is_inside_tree():
+		_check(false, "live boss/gate/player lifetime")
+		return
+	body.set_physics_process(false)
+	var initial := body.hp
+	player.global_position = gate.global_position + Vector3.UP * 0.94
+	var zone := gate.get_node("GateZone") as Area3D
+	for tick in 12:
+		await get_tree().physics_frame
+	if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(zone) or not zone.is_inside_tree() or not is_instance_valid(gate) or not is_instance_valid(body) or not is_instance_valid(player) or not player.is_inside_tree():
+		_check(false, "gate overlap actors remain live")
+		return
+	_check(zone.overlaps_body(player) and Wave2Flow.get_state() == Wave2Flow.STATE_GATE and is_equal_approx(initial, 800.0) and is_equal_approx(body.hp, initial) and GameManager.is_playing() and wins == 0, "physical final gate: live 800 HP, zero wins")
+	gate.call(&"interact", player)
+	_check(not GameManager.is_win() and wins == 0 and FinaleDirector._boss == body, "manual final gate reuses live Architect")
+	# Isolate ending authority from aiming: turn on this target's beam input,
+	# but deliver all three hits through production phase/HP/death handling.
+	for expected in [BossMonster.Phase.P2, BossMonster.Phase.P3, BossMonster.Phase.P3]:
+		body._is_in_flashlight = true
+		body.take_damage(100000.0, player.global_position)
+		_check(body.phase == expected, "real Architect phase")
+	_check(GameManager.is_win() and wins == 1 and body.hp == 0.0, "Architect defeat: exactly one victory")
+	FinaleDirector._on_boss_defeated()
+	_check(wins == 1 and not Wave2Flow.try_enter_exit_gate(), "victory stays idempotent")
+	print("[finale] overlap=", zone.overlaps_body(player), " alive_hp=", initial, " alive_wins=0 dead_hp=", body.hp, " wins=", wins)
+
 
 func _check_controls() -> void:
 	for speed: float in [0.6, 3.0, 4.8]:
@@ -348,10 +395,26 @@ func _check_reload() -> void:
 	_check(Wave2Flow.to_dict() == flow_before and PowerGrid.to_dict() == power_before, "checkpoint relay and grid state")
 	_check(StringName(DistrictManager.current_district) == district_id, "checkpoint district")
 
+# The fade assertions run on a manually stepped mixer so the mathematical
+# midpoint remains exact. Pump its normal idle collector for any pending bed.
+func _settle_audio_request() -> bool:
+	for frame in 120:
+		if MusicManager._wanted_path.is_empty():
+			return true
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return false
+		MusicManager._collect_preloads()
+	_check(false, "requested recording did not become ready")
+	return false
+
+
 func _check_audio() -> void:
 	MusicManager.set_process(false)
 	MusicManager._unlock_audio()
 	MusicManager.set_mood(Mood.MENU, true, true)
+	if not await _settle_audio_request():
+		return
 	_check(MusicManager.FADE_TIME >= 1.2 and MusicManager.FADE_TIME <= 2.2, "fade duration")
 	var grid := PowerGrid.get_district(&"suburbs")
 	var saved_stage := grid.stage
@@ -359,15 +422,22 @@ func _check_audio() -> void:
 	for kind: int in [Mood.AMBIENT, Mood.AMBIENT, Mood.TENSION, Mood.BATTLE, Mood.MENU]:
 		var outgoing := MusicManager._active
 		var start_gain := outgoing.volume_linear
-		if kind == Mood.AMBIENT and MusicManager.mood == Mood.AMBIENT:
+		var lit_swap := kind == Mood.AMBIENT and MusicManager.mood == Mood.AMBIENT
+		if lit_swap:
 			grid.stage = DistrictData.Stage.STREETS
 			MusicManager._on_district_stage_changed(&"suburbs", grid.stage)
-			_check(MusicManager._active.stream.resource_path == MusicManager.AMBIENCE_LIT_BY_DISTRICT[&"suburbs"], "lit recording")
 		else:
 			MusicManager.set_mood(kind)
+		if not await _settle_audio_request():
+			return
+		if lit_swap:
+			_check(MusicManager._active.stream.resource_path == MusicManager.AMBIENCE_LIT_BY_DISTRICT[&"suburbs"], "lit recording")
 		var incoming := MusicManager._active
 		var target_gain := db_to_linear(MusicManager._track_db(kind))
 		var tween := MusicManager._fade
+		if not is_instance_valid(tween):
+			_check(false, "recording crossfade missing: %d" % kind)
+			return
 		tween.custom_step(MusicManager.FADE_TIME * 0.5)
 		_check(absf(outgoing.volume_linear / start_gain - sqrt(0.5)) < 0.001, "cosine fade")
 		_check(absf(incoming.volume_linear / target_gain - sqrt(0.5)) < 0.001, "sine fade")
@@ -376,10 +446,14 @@ func _check_audio() -> void:
 	grid.stage = saved_stage
 	MusicManager._on_district_stage_changed(&"suburbs", grid.stage)
 	MusicManager.set_mood(Mood.AMBIENT)
+	if not await _settle_audio_request():
+		return
 	MusicManager._fade.custom_step(0.8)
 	var former := MusicManager._active
 	var before := former.volume_linear
 	MusicManager.set_mood(Mood.MENU)
+	if not await _settle_audio_request():
+		return
 	_check(is_equal_approx(former.volume_linear, before), "reversal continuity")
 	MusicManager._fade.custom_step(2.1)
 	_check(not former.playing, "reversal retired")
@@ -389,6 +463,9 @@ func _check_audio() -> void:
 	UISFX.menu_click()
 	UISFX.hover()
 	_check(UISFX.get_child_count() - voices == 2, "one click and one distinct hover")
+	if not is_inside_tree() or not is_instance_valid(AudioManager) or not AudioManager.is_inside_tree():
+		_check(false, "audio manager still live after deck changes")
+		return
 	var ducker := AudioManager.get_node("Ducker")
 	ducker.duck(-6.0, 1.0)
 	ducker.duck(-4.0, 1.0)

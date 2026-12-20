@@ -114,6 +114,8 @@ void vertex() {
 
 // One world-space albedo tap preserves actual worn aggregate, even on Low.
 // Compatibility samples sRGB; Forward+/Mobile decode the same source to linear.
+uniform sampler2D fine_aggregate : source_color, filter_linear_mipmap, repeat_enable;
+
 float paving_grain(vec2 uv, bool srgb) {
 	float lum = dot(texture(tex, uv).rgb, vec3(0.2126, 0.7152, 0.0722));
 	return clamp(lum / (srgb ? 0.47 : 0.19), 0.62, 1.38);
@@ -130,7 +132,8 @@ void fragment() {
 			vec3 aggregate = texture(albedo_tex, v_xz * 0.42).rgb;
 			ALBEDO = clamp(aggregate * tint_color, vec3(0.048), vec3(0.25));
 		} else if (walk) {
-			ALBEDO = paving_tint * paving_grain(slab_uv, OUTPUT_IS_SRGB);
+			float grain = dot(texture(fine_aggregate, v_xz * 1.6).rgb, vec3(0.2126, 0.7152, 0.0722));
+			ALBEDO = paving_tint * mix(0.96, 1.04, smoothstep(0.07, 0.53, grain));
 		} else if (paint < 0.5 && mean_lum < 1.0) {
 			float grain = dot(texture(tex, UV).rgb, vec3(0.3333)) / max(mean_lum, 0.001);
 			ALBEDO = tint * clamp(grain, 0.55, 1.55);
@@ -149,7 +152,7 @@ void fragment() {
 			vec2 seam = (0.5 - abs(fract(flags) - 0.5)) * 0.5;
 			float aa = max(fwidth(v_xz.x), fwidth(v_xz.y));
 			float mortar = (1.0 - smoothstep(0.002, 0.009 + aa, min(seam.x, seam.y))) / (1.0 + 22.0 * aa);
-			stone *= 1.0 - 0.15 * mortar * smoothstep(0.62, 1.13, grain);
+			stone *= 1.0 - 0.09 * mortar * smoothstep(0.62, 1.13, grain);
 		}
 		// GLES3 decodes ALBEDO after fragment(); sRGB 0.41002 = linear 0.14.
 		ALBEDO = min(stone, vec3(OUTPUT_IS_SRGB ? 0.41002 : 0.14));

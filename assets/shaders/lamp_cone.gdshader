@@ -19,7 +19,9 @@ void vertex() {
 	v_along = clamp(0.5 - VERTEX.y / mesh_height, 0.0, 1.0);
 	vec3 centre = MODELVIEW_MATRIX[3].xyz;
 	float d2 = dot(centre, centre);
-	v_distance_gain = 1.0 - smoothstep(1444.0, 2304.0, d2);
+	// A cone touching the camera is a sheet of triangles, not a distant shaft.
+	// Extinguish that shell before its near plane can cut diagonally across the sky.
+	v_distance_gain = smoothstep(9.0, 56.25, d2) * (1.0 - smoothstep(1444.0, 2304.0, d2));
 	if (d2 >= 2304.0) {
 		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
 	} else {
@@ -31,8 +33,8 @@ void fragment() {
 	float head = smoothstep(0.012, 0.15, v_along);
 	float tail = (1.0 - smoothstep(0.65, 0.96, v_along)) * pow(1.0 - v_along, vertical_fade * 0.55);
 	float mu = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
-	float edge = smoothstep(0.035 + min(fwidth(mu), 0.05), 0.68, mu) * pow(mu, fresnel_power * 0.48);
+	float edge = smoothstep(0.15 + min(fwidth(mu), 0.07), 0.78, mu) * pow(mu, fresnel_power * 0.65);
 	ALBEDO = mix(sodium_color, cone_color, 0.10);
 	// Additive blend multiplies by alpha once; no squared density or lit DARK stage.
-	ALPHA = 0.72 * intensity * head * tail * edge * v_distance_gain;
+	ALPHA = 0.63 * intensity * head * tail * edge * v_distance_gain * smoothstep(1.2, 3.5, -VERTEX.z);
 }

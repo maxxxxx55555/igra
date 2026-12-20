@@ -90,6 +90,19 @@ func _on_state_changed(state: int) -> void:
 			Endings.reset()
 
 func _evaluate_ending(is_death: bool = false) -> void:
+	_set_ending(_choose_current_ending(is_death))
+	ending_reached.emit(_achieved_ending)
+
+## FinaleDirector can checkpoint the canonical result before emitting game_won.
+func preview_victory_ending() -> StringName:
+	return _choose_current_ending(false)
+
+## A completed campaign reopens its saved screen, not another ending event.
+func restore_victory_ending(id: StringName) -> void:
+	if id in [&"truth", &"light", &"hope"]:
+		_set_ending(id)
+
+func _choose_current_ending(is_death: bool) -> StringName:
 	var dm: Node = get_node_or_null("/root/DistrictManager")
 	var pt: Node = get_node_or_null("/root/ProgressTracker")
 	var dm_districts: int = 0
@@ -119,10 +132,11 @@ func _evaluate_ending(is_death: bool = false) -> void:
 		has_all_photos = pt.has_all_photos() if pt.has_method("has_all_photos") else false
 		has_bunker = pt.is_bunker_accessed() if pt.has_method("is_bunker_accessed") else false
 
-	var ending: StringName = _determine_ending(dm_full, dm_districts, has_all_docs, has_bunker, has_all_audio, has_all_photos, is_death, power_station_full)
-	_achieved_ending = ending
-	_ending_data = ENDING_DATA.get(String(ending), {})
-	ending_reached.emit(ending)
+	return _determine_ending(dm_full, dm_districts, has_all_docs, has_bunker, has_all_audio, has_all_photos, is_death, power_station_full)
+
+func _set_ending(id: StringName) -> void:
+	_achieved_ending = id
+	_ending_data = ENDING_DATA.get(String(id), {})
 
 func _determine_ending(full: int, total: int, all_docs: bool, bunker: bool, all_audio: bool, all_photos: bool, is_death: bool, power_station_full: bool) -> StringName:
 	# GDD §12.4 death outcomes — evaluated from GameManager.trigger_death().
@@ -169,8 +183,7 @@ func _localized(entry: Dictionary) -> Dictionary:
 	}
 
 func force_ending(ending_id: StringName) -> void:
-	_achieved_ending = ending_id
-	_ending_data = ENDING_DATA.get(String(ending_id), {})
+	_set_ending(ending_id)
 	ending_reached.emit(ending_id)
 
 func _play_sting(ending_id: StringName) -> void:

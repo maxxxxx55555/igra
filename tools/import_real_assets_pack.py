@@ -1526,10 +1526,10 @@ def budget_audio(rel, scratch, *, compact_stereo=False):
         if channels != 2 or not 15 <= seconds <= 95:
             raise ValueError(f"Expected a short stereo master: {rel}")
         # Preserve every frame, both channels and the original playback rate.
-        # Taper only the outer 4 ms to protect the decoded Vorbis wrap.
+        # Taper only the outer 8 ms with quarter-sine ramps to protect the decoded Vorbis wrap.
         args = ()
         rate = ("-b:a", "80k")
-        edges = f"afade=t=in:d=0.004,afade=t=out:st={seconds - .004}:d=0.004,"
+        edges = "areverse,afade=t=in:d=0.008:curve=qsin,areverse,afade=t=in:d=0.008:curve=qsin,"
     else:
         if seconds <= 95 or channels != 1:
             raise ValueError(f"Expected a legacy mono loop longer than 95 s: {rel}")

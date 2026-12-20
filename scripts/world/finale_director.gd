@@ -27,6 +27,7 @@ var _triggered: bool = false
 var _spawn_retries: int = 0
 var _spawn_pending: bool = false
 var _resolved := false
+const DEFEAT_PENDING: StringName = &"runtime_architect_defeat_pending"
 var _retry_left := 0.0
 ## BREAK_REPORT B1: district_entered fires once from DistrictManager.transition_to
 ## (before WorldRuntime's own deferred load_district swaps in the new district)
@@ -62,6 +63,7 @@ func _on_game_started() -> void:
 	_arrival_left = 0.0
 	_triggered = false
 	_resolved = false
+	SecurityVault.set_guarded_int(DEFEAT_PENDING, 0)
 	_retry_left = 0.0
 	_spawn_retries = 0
 	_spawn_pending = false
@@ -79,6 +81,9 @@ func _begin_final_night() -> void:
 	if pg == null or not pg.all_restored():
 		return
 	_triggered = true
+	if not SecurityVault.campaign_ending().is_empty():
+		_resolved = true
+		return
 	EventBus.final_night_started.emit()
 	EventBus.toast_requested.emit(LocalizationManager.t("FINAL_NIGHT_BEGINS"), "objective")
 	EventBus.inventory_notice.emit(LocalizationManager.t("FINAL_NIGHT_GOTO_STATION"))
@@ -100,6 +105,38 @@ func _on_district_entered(district_id: StringName) -> void:
 	# on the next physics tick, after WorldRuntime swaps its district.
 	_spawn_retries = 0
 	_spawn_pending = true
+
+# Crossing the final gate requests the encounter. It never manufactures a death
+# signal. After a completed save, the same gate can reopen the earned ending
+# without emitting game_won or paying its listeners a second time.
+func request_encounter() -> bool:
+	if not GameManager.is_playing() or DistrictManager.current_district != "power_station" or not PowerGrid.all_restored():
+		return false
+	var district := _district_root()
+	if not is_instance_valid(district) or district.is_queued_for_deletion() or district.scene_file_path != POWER_STATION_SCENE_PATH:
+		return false
+	_begin_final_night()
+	var ending := SecurityVault.campaign_ending()
+	if not ending.is_empty():
+		_resolved = true
+		Wave2Flow.mirror_architect_victory()
+		Endings.mark_ended()
+		EndingsManager.restore_victory_ending(ending)
+		var player := GameManager.player
+		if is_instance_valid(player):
+			player.set("gameplay_active", false)
+		GameManager._change_state(GameManager.GameState.WIN)
+		return true
+	if has_verified_defeat():
+		return _publish_defeat()
+	_spawn_pending = true
+	_spawn_retries = 0
+	return true
+
+
+func has_verified_defeat() -> bool:
+	return _triggered and not _resolved and GameManager.is_playing() and PowerGrid.all_restored() and DistrictManager.current_district == "power_station" and SecurityVault.get_guarded_int(DEFEAT_PENDING) == 1
+
 
 func _physics_process(delta: float) -> void:
 	if not _triggered or _resolved or not GameManager.is_playing() or get_tree().paused:
@@ -127,7 +164,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _spawn_boss() -> void:
-	if not _triggered or _resolved or DistrictManager.current_district != "power_station" or not PowerGrid.all_restored():
+	if not _triggered or _resolved or DistrictManager.current_district != "power_station" or not PowerGrid.all_restored() or has_verified_defeat():
 		return
 	var parent: Node = _district_root()
 	if is_instance_valid(_boss) and _boss.is_inside_tree() and not _boss.is_queued_for_deletion() and _boss.get_parent() == parent:
@@ -192,18 +229,31 @@ func _spawn_position(parent: Node) -> Vector3:
 func _on_boss_defeated() -> void:
 	if not _triggered or _resolved or not GameManager.is_playing() or DistrictManager.current_district != "power_station":
 		return
-	if not is_instance_valid(_boss) or not _boss.is_inside_tree() or _boss.get_parent() != _district_root() or _boss.get("hp") > 0.0:
+	var actor := _boss as BossMonster
+	if not is_instance_valid(actor) or not actor.is_inside_tree() or actor.get_parent() != _district_root():
 		return
+	if actor.hp > 0.0 or actor.phase != BossMonster.Phase.P3 or not actor._encounter_ended or not PowerGrid.all_restored():
+		return
+	SecurityVault.set_guarded_int(DEFEAT_PENDING, 1)
+	_publish_defeat()
+
+func _publish_defeat() -> bool:
+	if not has_verified_defeat():
+		return false
+	if not SecurityVault.record_architect_defeat(EndingsManager.preview_victory_ending()):
+		EventBus.toast_requested.emit(LocalizationManager.t("SAVE_FAILED_STORAGE"), "danger")
+		return false
 	_resolved = true
+	SecurityVault.set_guarded_int(DEFEAT_PENDING, 0)
 	_spawn_pending = false
 	_boss = null
 	_arrival_left = 0.0
-	# WIN owns input and the victory mix. Never wait for a tween or a sound.
+	Wave2Flow.mirror_architect_victory()
+	SaveSystem.autosave()
 	if UIManager.is_hud_blocked():
 		UIManager.close_all_blocking()
-	var gm := get_node_or_null("/root/GameManager")
-	if gm != null and gm.has_method("trigger_win"):
-		gm.trigger_win()
+	GameManager.trigger_win()
+	return true
 
 func _exit_tree() -> void:
 	for pair: Array in [[EventBus.district_restored, _on_district_restored], [EventBus.district_entered, _on_district_entered], [EventBus.boss_defeated, _on_boss_defeated], [EventBus.game_started, _on_game_started]]:

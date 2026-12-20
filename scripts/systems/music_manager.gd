@@ -122,9 +122,9 @@ const FULL_DB: float = -13.0          ## Рабочая громкость тр�
 const MOOD_DB_TRIM: Dictionary = {
 	Mood.MENU: 6.0,
 	Mood.AMBIENT: 6.0,
-	Mood.TENSION: -3.0,
-	Mood.BATTLE: -3.0,
-	Mood.BOSS: -2.0,
+	Mood.TENSION: 2.0,
+	Mood.BATTLE: 3.0,
+	Mood.BOSS: 3.0,
 	Mood.VICTORY: 0.0,
 }
 const MUTE_DB: float = -60.0
@@ -156,7 +156,12 @@ var _combat_hold: float = 0.0
 var _boss_active: bool = false
 var _boss_phase: int = 1
 var _cache: Dictionary = {}
-var _pending_preloads: Array[String] = []
+# One loader handle per path, tagged with the latest interested playback generation.
+var _pending_preloads: Dictionary = {}
+var _generation: int = 0
+var _wanted_path: String = ""
+var _wanted_instant := false
+var _shutting_down := false
 var _preload_keep: Array[String] = []
 var _ambient_path: String = TRACKS[Mood.AMBIENT]
 var _current_district: StringName = &""
@@ -321,6 +326,8 @@ func _on_game_won() -> void:
 
 ## Fade both decks from their current gains, including a district switch in progress.
 func _on_game_over() -> void:
+	_generation += 1
+	_wanted_path = ""
 	_reset_tension()
 	_combat_hold = 0.0
 	_death_mix = true
@@ -375,6 +382,9 @@ func _process(delta: float) -> void:
 	_evaluate()
 
 func prepare_audio_shutdown() -> void:
+	_shutting_down = true
+	_generation += 1
+	_wanted_path = ""
 	process_mode = Node.PROCESS_MODE_DISABLED
 	_clear_cues()
 	if is_instance_valid(_fade) and _fade.is_running():
@@ -405,16 +415,35 @@ func set_mood(new_mood: Mood, instant: bool = false, force: bool = false) -> voi
 			return
 		_release_death_cue()
 		force = true
-	if new_mood == mood and _active.playing and not force:
+	if _shutting_down or (new_mood == mood and (_active.playing or not _wanted_path.is_empty()) and not force):
 		return
 	if new_mood == Mood.AMBIENT and mood != Mood.AMBIENT:
 		_bed_turn += 1  # the bed comes back after a fight or a boss: a turn further, so it does not start where it started before
 	mood = new_mood
 	if not _audio_unlocked:
 		return
-	var stream := _load(new_mood)
-	if stream == null:
+	_generation += 1
+	_wanted_path = _path_for_mood(new_mood)
+	_wanted_instant = instant
+	if _wanted_path.is_empty() or not ResourceLoader.exists(_wanted_path):
+		_wanted_path = ""
 		return
+	if _pending_preloads.has(_wanted_path) or (Engine.is_in_physics_frame() and not _cache.has(_wanted_path)):
+		if not _request_track(_wanted_path, _generation):
+			_wanted_path = ""
+		return
+	var stream := _cache.get(_wanted_path) as AudioStream
+	if stream == null:
+		stream = load(_wanted_path) as AudioStream
+		if stream != null:
+			_cache[_wanted_path] = stream
+	_wanted_path = ""
+	if stream != null:
+		_play_track(stream, new_mood, instant)
+
+func _play_track(stream: AudioStream, new_mood: Mood, instant: bool) -> void:
+	if new_mood != Mood.VICTORY:
+		_force_loop(stream)
 	if is_instance_valid(_fade) and _fade.is_running():
 		_fade.kill()
 	_fade = null
@@ -503,29 +532,23 @@ static func _force_loop(s: AudioStream) -> void:
 	elif s is AudioStreamOggVorbis or s is AudioStreamMP3:
 		s.set("loop", true)
 
-func _load(m: Mood) -> AudioStream:
+func _path_for_mood(m: Mood) -> String:
 	var path: String = _bed_variant(_ambient_path, _bed_turn) if m == Mood.AMBIENT else TRACKS.get(m, "")
 	if m == Mood.BOSS and ResourceLoader.exists(BOSS_PHASES[_boss_phase - 1]):
 		path = BOSS_PHASES[_boss_phase - 1]
 	if m == Mood.BATTLE:
 		path = BATTLE_VARIANTS[randi() % BATTLE_VARIANTS.size()]
-	if path == "" or not ResourceLoader.exists(path):
-		return null
-	if _cache.has(path):
-		return _cache[path]
-	var s: AudioStream
+	return path
+
+func _request_track(path: String, generation: int) -> bool:
 	if _pending_preloads.has(path):
-		s = ResourceLoader.load_threaded_get(path) as AudioStream
-		_pending_preloads.erase(path)
-	else:
-		s = load(path) as AudioStream
-	# AUDIO_MIX_AUDIT.md b: music_victory.wav is a 14.5s figure, not a bed -
-	# _force_loop looped it forever under the 120s win-screen arc. Every
-	# other Mood is a genuine bed/ambient track meant to loop; VICTORY isn't.
-	if m != Mood.VICTORY:
-		_force_loop(s)
-	_cache[path] = s
-	return s
+		if generation > 0:
+			_pending_preloads[path] = generation
+		return true
+	if ResourceLoader.load_threaded_request(path, "AudioStream") != OK:
+		return false
+	_pending_preloads[path] = generation
+	return true
 
 ## Смена района: подменяем эмбиент-слой и перезапускаем, если он играет.
 func _on_district_entered(district_id: StringName) -> void:
@@ -554,30 +577,53 @@ func _preload_around(district_id: StringName) -> void:
 		if idx >= 0 and idx < ids.size():
 			keep.append(_ambience_path_for(ids[idx]))
 	_preload_keep = keep
-	_collect_preloads()
+	# Only speculate on neighbours. A synchronous first menu/input response
+	# never competes with a speculative request for the active district bed.
 	for path in keep:
-		if path != "" and not _cache.has(path) and not _pending_preloads.has(path) and ResourceLoader.exists(path):
-			if ResourceLoader.load_threaded_request(path) == OK:
-				_pending_preloads.append(path)
+		if path != "" and path != keep[0] and not _cache.has(path) and ResourceLoader.exists(path):
+			_request_track(path, 0)
 	for table in [AMBIENCE_DARK_BY_DISTRICT, AMBIENCE_LIT_BY_DISTRICT]:
 		for path in table.values():
 			if not keep.has(path) and path != _ambient_path:
 				_cache.erase(path)
 
-func _collect_preloads(wait_for_pending: bool = false) -> void:
+func _collect_preloads(drain: bool = false) -> void:
 	if _pending_preloads.is_empty():
 		return
-	for index in range(_pending_preloads.size() - 1, -1, -1):
-		var path := _pending_preloads[index]
-		var status := ResourceLoader.load_threaded_get_status(path)
-		if not wait_for_pending and status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+	if Engine.is_in_physics_frame():
+		# A quit requested by a physics callback still gives us idle frames.
+		# Never join the loader inside an overlap, even during shutdown.
+		if drain and is_inside_tree():
+			var idle := get_tree().process_frame
+			var finish := _collect_preloads.bind(true)
+			if not idle.is_connected(finish):
+				idle.connect(finish, CONNECT_ONE_SHOT)
+		return
+	# Only the idle loop consumes handles during play. Shutdown has no next
+	# idle frame; let outstanding workers finish before the audio server exits.
+	for path: String in _pending_preloads.keys():
+		if not _pending_preloads.has(path):
 			continue
-		if status != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			var stream := ResourceLoader.load_threaded_get(path) as AudioStream
-			if stream != null and _preload_keep.has(path):
-				_force_loop(stream)
-				_cache[path] = stream
+		var status := ResourceLoader.load_threaded_get_status(path)
+		while drain and status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			OS.delay_usec(500)
+			status = ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		var generation: int = _pending_preloads[path]
 		_pending_preloads.erase(path)
+		var wanted := generation == _generation and path == _wanted_path and not _shutting_down
+		if wanted:
+			_wanted_path = ""
+		if status != ResourceLoader.THREAD_LOAD_LOADED:
+			continue
+		var stream := ResourceLoader.load_threaded_get(path) as AudioStream
+		if stream == null or _shutting_down:
+			continue
+		if wanted or _preload_keep.has(path):
+			_cache[path] = stream
+		if wanted:
+			_play_track(stream, mood, _wanted_instant)
 
 ## Восстановление питания района, в котором сейчас находится игрок,
 ## должно быть слышно, а не только видно (GDD §11.1 — свет и звук вместе).

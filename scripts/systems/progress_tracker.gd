@@ -7,6 +7,14 @@ var time_played: float = 0.0
 ## Legacy short-id marks remain readable in older run saves.
 var _ach_done: Dictionary = {}
 var _docs: Dictionary = {}
+# The journal still indexes every readable item. Truth checks the actual authored
+# media collections, not arbitrary journal entries or the auto-snapshot count.
+const LORE_MEDIA_PATH := "res://content/districts/%s/lore_notes.json"
+var _lore_media_ready: bool = false
+var _required_audio_logs: Dictionary = {}
+var _required_lore_photos: Dictionary = {}
+var _audio_logs: Dictionary = {}
+var _lore_photos: Dictionary = {}
 ## Какие именно секреты найдены. Счётчика `secrets` хватало достижениям, но
 ## не экрану коллекции: чтобы показать найденный секрет текстом, нужен id.
 var _secrets_found: Dictionary = {}
@@ -34,7 +42,7 @@ var _crafted: Dictionary = {}
 ## kill of a monster kind, artifact, and for each district entered, lit and saved: photo_total() >= 200 in all.
 const PHOTO_DIR: String = "user://photos/"
 const PHOTO_SIZE := Vector2i(128, 72)
-const CREATURE_IDS: Array[String] = ["shadow", "crawler", "watcher", "hunter", "destroyer", "sharpshooter", "brute", "burner", "rotter", "hound", "boss"]
+const CREATURE_IDS: Array[String] = ["shadow", "crawler", "watcher", "hunter", "destroyer", "sharpshooter", "brute", "burner", "rotter", "hound", "tvar", "boss"]
 const ARTIFACT_ITEMS: Array[String] = ["ancient_key", "scope_lens", "serum", "radio_part"]
 const PHOTO_MILESTONES: Dictionary = {50: "ach_09", 100: "ach_10", 200: "ach_17"}
 ## GDD 24.6, the statistics screen: counters beside kills and time. Saved with the run.
@@ -67,6 +75,7 @@ var _clock_anchor: int = 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load_lore_media_catalog()
 	EventBus.secret_found.connect(_on_secret_found)
 	EventBus.enemy_killed.connect(_on_kill)
 	EventBus.puzzle_solved.connect(_on_puzzle)
@@ -252,10 +261,45 @@ func _on_kill(id: StringName) -> void:
 	if id == &"shadow":
 		shadow_kills += 1
 
+func _load_lore_media_catalog() -> void:
+	_lore_media_ready = false
+	var audio: Dictionary = {}
+	var photos: Dictionary = {}
+	for district: StringName in DistrictLoot.LORE_DOCS:
+		var path := LORE_MEDIA_PATH % district
+		if not FileAccess.file_exists(path):
+			return
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if not parsed is Dictionary or not parsed.get("notes") is Array:
+			return
+		var placed: Array = DistrictLoot.LORE_DOCS[district]
+		var seen: Dictionary = {}
+		for entry: Variant in parsed["notes"]:
+			if not entry is Dictionary:
+				continue
+			var id: Variant = entry.get("id")
+			if not id is String or not placed.has(id) or seen.has(id):
+				continue
+			match entry.get("item_type"):
+				"audio_log": audio[id] = true
+				"photo": photos[id] = true
+				"document": pass
+				_: return
+			seen[id] = true
+		if seen.size() != placed.size():
+			return
+	_required_audio_logs = audio
+	_required_lore_photos = photos
+	_lore_media_ready = not audio.is_empty() and not photos.is_empty()
+
 func _unlock_doc(id: String) -> void:
 	if _docs.get(id, false):
 		return
 	_docs[id] = true
+	if _required_audio_logs.has(id):
+		_audio_logs[id] = true
+	elif _required_lore_photos.has(id):
+		_lore_photos[id] = true
 	_add_photo("doc_" + id)
 	EventBus.document_unlocked.emit(StringName(id))
 ## Публичная обёртка: документы поднимаются ещё и руками с земли,
@@ -284,13 +328,23 @@ func get_total_documents() -> int:
 func get_found_documents() -> int:
 	return count_docs()
 
-## Аудиологи и фото — часть коллекции документов: отдельных счётчиков
-## в игре нет, поэтому «все аудиологи» = все документы найдены.
+func get_found_audio_logs() -> int:
+	return _audio_logs.size()
+
+func get_total_audio_logs() -> int:
+	return _required_audio_logs.size()
+
+func get_found_lore_photos() -> int:
+	return _lore_photos.size()
+
+func get_total_lore_photos() -> int:
+	return _required_lore_photos.size()
+
 func has_all_audio_logs() -> bool:
-	return count_docs() >= Endings.get_total_documents()
+	return _lore_media_ready and get_found_audio_logs() == get_total_audio_logs()
 
 func has_all_photos() -> bool:
-	return count_docs() >= Endings.get_total_documents()
+	return _lore_media_ready and get_found_lore_photos() == get_total_lore_photos()
 
 ## GDD.md:350 (G34) "бункер D11": the bunker is real content - secret
 ## secret_power_station_02 (content/secrets.json, zone z_bunker, spawned by
@@ -306,6 +360,7 @@ func to_dict() -> Dictionary:
 	return {"secrets": secrets, "kills": kills, "shadow_kills": shadow_kills, "puzzles": puzzles, "time_played": time_played,
 		"ach": _ach_done.keys().map(func(k): return String(k)),
 		"docs": _docs.keys().filter(func(k): return _docs[k]).map(func(k): return String(k)),
+		"audio_logs": _audio_logs.keys(), "lore_photos": _lore_photos.keys(),
 		"secret_ids": _secrets_found.keys().map(func(k): return String(k)),
 		"loot_taken": _loot_taken.keys().map(func(k): return String(k)),
 		"weapons": _weapons.keys(), "ammo": ammo, "blueprints": _blueprints.keys(), "crafted": _crafted.keys(),
@@ -317,6 +372,17 @@ func to_dict() -> Dictionary:
 ## indefinitely across a playthrough; inventing a puzzle total without a
 ## documented source would risk a wrong cap breaking a legitimate save).
 const MAX_SECRETS: int = 26
+
+func _restore_media_ids(raw: Variant, required: Dictionary) -> Dictionary:
+	var found: Dictionary = {}
+	if not raw is Array:
+		return found
+	for id: Variant in raw:
+		if id is String and required.has(id) and _docs.has(id):
+			found[id] = true
+			if found.size() == required.size():
+				break
+	return found
 
 func from_dict(d: Dictionary) -> void:
 	_clock_anchor = IntegrityGuard.gameplay_clock_usec
@@ -336,6 +402,11 @@ func from_dict(d: Dictionary) -> void:
 	_docs.clear()
 	for k in d.get("docs", []):
 		_docs[String(k)] = true
+	# Older v3 saves have only the journal IDs. Backfill only a media item's
+	# own collected ID, never infer completion from the number of entries.
+	var legacy_ids: Array = _docs.keys()
+	_audio_logs = _restore_media_ids(d.get("audio_logs", legacy_ids), _required_audio_logs)
+	_lore_photos = _restore_media_ids(d.get("lore_photos", legacy_ids), _required_lore_photos)
 	_secrets_found.clear()
 	for k in d.get("secret_ids", []):
 		_secrets_found[String(k)] = true

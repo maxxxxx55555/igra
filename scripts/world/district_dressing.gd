@@ -80,6 +80,7 @@ const VIEW_CELL := 12.0
 
 var _rng := RandomNumberGenerator.new()
 var _mesh_provider: Script
+const LOW_DETAIL_RANGE := {&"Crates": 32.0, &"Barrels": 30.0, &"Bins": 28.0}
 var _detail_batches: Array[MultiMeshInstance3D] = []
 var _view_cell := Vector2i(2147483647, 2147483647)
 var _landmark: Node3D = null
@@ -152,8 +153,11 @@ func build(district_id: StringName, sb: Node) -> void:
 				litter_colors.append(_pick(LEAF_COLORS if i >= int(kit["litter"]) else LITTER_COLORS))
 			for i in int(kit["puddles"]):
 				var on_road: Vector3 = centre + _road_spot(_rng.randi_range(0, 3), _grid * 0.5, _rng.randf_range(-6.0, 6.0), _rng.randf_range(-2.2, 2.2))
-				var size: float = _rng.randf_range(1.0, 2.2)
-				var spread := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(size * _rng.randf_range(1.0, 1.6), 1.0, size))
+				var size: float = _rng.randf_range(0.85, 1.95)
+				var turn := lerpf(-0.55, 0.55, _rng.randf())
+				var long_axis := size * _rng.randf_range(1.1, 1.75)
+				var camber := PI * 0.5 if absf(on_road.x - centre.x) > absf(on_road.z - centre.z) else 0.0
+				var spread := Basis(Vector3.UP, camber + turn).scaled(Vector3(long_axis, 1.0, size * 0.77))
 				puddles.append(Transform3D(spread, Vector3(on_road.x, MARKING_TOP_Y + 0.01, on_road.z)))
 			for i in int(kit["crates"]):
 				var at: Vector3 = _solid_spot(centre + _edge_spot())
@@ -272,6 +276,11 @@ func _apply_graphics_tier(tier: int) -> void:
 	if _applied_tier == tier:
 		return
 	_applied_tier = tier
+	for batch: MultiMeshInstance3D in _detail_batches:
+		batch.visibility_range_end = _detail_range(batch.name, tier)
+	_view_cell = Vector2i(2147483647, 2147483647)
+	if is_instance_valid(get_node_or_null("DetailRange")):
+		_frame_yards()
 	var high: bool = tier >= 2
 	if high and _fog_mat == null and FOG_DISTRICTS.has(_district_id):
 		_add_fog()
@@ -543,6 +552,12 @@ func _soft(color: Color, add: bool) -> StandardMaterial3D:
 	mat.albedo_color = color
 	return mat
 
+static func _detail_range(node_name: StringName, tier: int) -> float:
+	if tier == 0 and LOW_DETAIL_RANGE.has(node_name):
+		return float(LOW_DETAIL_RANGE[node_name])
+	return float(DETAIL_RANGE.get(node_name, 0.0))
+
+
 func _batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: Array[Color], material: Material, shadows: bool) -> void:
 	if xforms.is_empty():
 		return
@@ -570,7 +585,7 @@ func _batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: A
 	mmi.material_override = material
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if DETAIL_RANGE.has(StringName(node_name)):
-		mmi.visibility_range_end = DETAIL_RANGE[StringName(node_name)]
+		mmi.visibility_range_end = _detail_range(StringName(node_name), int(SettingsManager.get_setting("graphics_tier", 2)))
 		mmi.set_meta(&"tints", colors)
 		_detail_batches.append(mmi)
 	add_child(mmi)

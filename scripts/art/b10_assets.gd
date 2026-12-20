@@ -24,6 +24,7 @@ const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const _SODIUM_FACADE := preload("res://shaders/building_facade_sodium.gdshader")
 
 const FACADE_RANGE_M: float = 46.0
+const FACADE_LOW_RANGE_M: float = 28.0
 const CREATURE_RANGE_M: float = 26.0
 const HANDS_RANGE_M: float = 2.0
 const LOD_MARGIN_M: float = 4.0
@@ -37,6 +38,10 @@ static func _material(set_name: String, tint: Color, rough: float) -> StandardMa
 	mat.metallic = 0.0
 	mat.uv1_triplanar = false   # the B10 meshes carry authored UVs
 	return mat
+
+static func facade_range(tier: int) -> float:
+	return FACADE_LOW_RANGE_M if tier == 0 else FACADE_RANGE_M
+
 
 static func _lod(node: GeometryInstance3D, near: float, far: bool) -> void:
 	node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
@@ -78,15 +83,16 @@ static func add_facade_bays(sky: Node3D, district_id: StringName, fronts: Array,
 	mat.set_shader_parameter("wall_tint", Color(0.252, 0.260, 0.272, 1.0))
 	mat.set_shader_parameter("lit_ratio", 0.0)
 	mat.set_shader_parameter("rain_streaks", 0.55)
+	var near := facade_range(int(SettingsManager.get_setting("graphics_tier", 2)))
 	var directions: Array = near_xf.keys()
 	for i in directions.size():
 		var group: Array[Transform3D] = near_xf[directions[i]]
 		var hi := _multimesh("FacadeBays_%d" % i, FACADE, group, mat, sky)
 		var lo := _multimesh("FacadeBaysLOD_%d" % i, FACADE_LOD, group, mat, sky)
 		if hi != null:
-			_lod(hi, FACADE_RANGE_M, false)
+			_lod(hi, near, false)
 		if lo != null:
-			_lod(lo, FACADE_RANGE_M, true)
+			_lod(lo, near, true)
 
 static func _multimesh(node_name: String, mesh: Mesh, xf: Array[Transform3D], mat: Material, parent: Node3D) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()

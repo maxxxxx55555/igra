@@ -4,7 +4,7 @@ extends Node
 ## Deterministic 3-Step District Loop & Safe-Zone Director across all 11 districts.
 ## Step 1: Collect 6 relay parts (anti-dupe tokens).
 ## Step 2: Repair the main district fusebox (lights warm sodium safe zone).
-## Step 3: Pass through the physical illuminated exit gate to the next district (or Victory on District 11).
+## Step 3: Pass through the physical illuminated exit gate to the next district (or the Architect on District 11).
 
 signal state_changed(new_state: StringName, district_index: int)
 signal relay_parts_changed(collected: int, required: int)
@@ -288,16 +288,22 @@ func try_enter_exit_gate() -> bool:
 		return false
 	if is_inside_tree() and (not GameManager.is_playing() or get_tree().paused or UIManager.is_hud_blocked()):
 		return false
-	_transition_lock = true
 	if _district_index + 1 >= TOTAL_DISTRICTS:
-		_state = STATE_VICTORY
-		state_changed.emit(_state, _district_index)
-		game_victory_reached.emit()
-		return true
+		return FinaleDirector.request_encounter()
+	_transition_lock = true
 	_state = STATE_TRANSITION
 	state_changed.emit(_state, _district_index)
 	district_transition_requested.emit(_district_index + 1)
 	return true
+
+
+func mirror_architect_victory() -> void:
+	if _district_index != TOTAL_DISTRICTS - 1 or _state == STATE_VICTORY or SecurityVault.campaign_ending().is_empty():
+		return
+	_transition_lock = true
+	_state = STATE_VICTORY
+	state_changed.emit(_state, _district_index)
+	game_victory_reached.emit()
 
 
 func cancel_pending_transition() -> void:

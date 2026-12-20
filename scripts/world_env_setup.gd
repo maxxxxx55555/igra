@@ -21,14 +21,14 @@ const POWERED_FOG_SCALE := 0.80
 const DARK_MIST := Color("#1c2733")
 const DARK_ZENITH := Color("#101315")
 const MOON_DARK: float = 0.085
-const MOON_PARTIAL: float = 0.13
+const MOON_PARTIAL: float = 0.17
 const MOON_LIT: float = 0.299
 const MOON_FULL: float = 0.42
-const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.095, 0.105, 0.12]
+const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.12, 0.19, 0.24]
 const FOG_LIGHT_BY_STAGE: Array[float] = [0.116, 0.19, 0.34, 0.40]
 # Fixed camera metering for the real spot, not auto-exposure. Changing the
 # torch or the view never brings up the background or pumps the sodium lights.
-const CAMERA_GAIN_BY_STAGE: Array[float] = [11.8, 3.0, 3.5, 3.0]
+const CAMERA_GAIN_BY_STAGE: Array[float] = [11.8, 8.0, 8.0, 8.0]
 const SKY_GAIN_BY_STAGE: Array[float] = [0.46, 0.85, 1.08, 1.20]
 ## Only FULL pays for a directional shadow pass.
 const MOON_SHADOW_MIN: float = 0.30
@@ -52,6 +52,9 @@ var _moon: DirectionalLight3D = null
 var _dome: ProceduralSkyMaterial
 var _rain: GPUParticles3D
 var _dark_rain: StandardMaterial3D
+var _low_rain: StandardMaterial3D
+var _rain_layers: int = 1
+var _tier: int = 2
 var _player_glow: OmniLight3D = null
 var _override_frames: int = 5
 var _postfx: Dictionary = {}
@@ -187,7 +190,7 @@ func _apply_cinematic_night() -> void:
 	var _bright: float = float(_sm.get_setting("brightness", 1.0)) if _sm != null else 1.0
 	_env.adjustment_brightness = clampf(_bright, 0.75, 1.65)
 	_env.adjustment_contrast = 1.01 if powered else 1.0
-	_env.adjustment_saturation = 1.05
+	_env.adjustment_saturation = 1.05 if _lighting_stage == DistrictData.Stage.DARK else 0.93
 	if is_inside_tree():
 		var overlay := _find_postfx_overlay()
 		if overlay != null:
@@ -211,16 +214,56 @@ func _boot_look() -> void:
 	_apply_cinematic_night()
 	if get_node_or_null("WeatherParticles") == null:
 		add_child(_Weather.new())
-	# Unshaded streaks would glow beyond the beam. Keep the emitter and
-	# billboard geometry, but let the real flashlight illuminate the drops.
+	# The weather scenes are reused elsewhere; never mutate their shared meshes/materials.
 	_rain = get_node_or_null("WeatherParticles/Rain") as GPUParticles3D
 	if _rain != null and _rain.draw_pass_1 is QuadMesh:
-		_dark_rain = _rain.draw_pass_1.surface_get_material(0).duplicate() as StandardMaterial3D
-		_dark_rain.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-		_dark_rain.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-		# Limit the streaks caught at the beam fringe under DARK exposure.
-		_dark_rain.albedo_color.a = 0.16
-		_rain.material_override = _dark_rain if _lighting_stage == DistrictData.Stage.DARK else null
+		_rain_layers = _rain.layers
+		var original := _rain.draw_pass_1.surface_get_material(0) as StandardMaterial3D
+		_low_rain = original.duplicate() as StandardMaterial3D
+		_low_rain.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_low_rain.albedo_color = Color(0.22, 0.25, 0.28, 0.012)
+		_low_rain.disable_fog = true
+		_low_rain.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_sync_dark_rain()
+	var drops := get_node_or_null("WeatherParticles/FogDrops") as GPUParticles3D
+	if drops != null and drops.draw_pass_1 is QuadMesh:
+		var wisps := drops.draw_pass_1.surface_get_material(0).duplicate() as StandardMaterial3D
+		wisps.billboard_keep_scale = true
+		wisps.albedo_color = Color(0.74, 0.79, 0.83, 0.28)
+		wisps.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		wisps.distance_fade_min_distance = 1.2
+		wisps.distance_fade_max_distance = 2.8
+		drops.material_override = wisps
+
+
+func _sync_dark_rain() -> void:
+	if not is_instance_valid(_rain):
+		return
+	if _lighting_stage == DistrictData.Stage.DARK:
+		_rain.layers = ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER
+		if _tier == 0:
+			_rain.material_override = _low_rain
+		else:
+			if _dark_rain == null:
+				_build_lit_rain()
+			_rain.material_override = _dark_rain
+	else:
+		_rain.layers = _rain_layers
+		_rain.material_override = null
+
+
+## Low never constructs a lit particle material, including on a cold boot.
+func _build_lit_rain() -> void:
+	_dark_rain = _rain.draw_pass_1.surface_get_material(0).duplicate() as StandardMaterial3D
+	_dark_rain.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	_dark_rain.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_dark_rain.albedo_color.a = 0.16
+	# Droplets scatter a direct beam; without one they neither add light
+	# nor lay a black alpha streak over the distant industrial skyline.
+	_dark_rain.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_dark_rain.disable_ambient_light = true
+	_dark_rain.disable_fog = true
+
 
 func _process(_delta: float) -> void:
 	if _override_frames > 0:
@@ -238,8 +281,7 @@ func apply_for_stage(stage: int) -> void:
 	if _env == null:
 		return
 	_lighting_stage = clampi(stage, 0, CINEMATIC_AMBIENT_BY_STAGE.size() - 1)
-	if is_instance_valid(_rain):
-		_rain.material_override = _dark_rain if _lighting_stage == DistrictData.Stage.DARK else null
+	_sync_dark_rain()
 	var moon_energy: float
 	var glow_energy: float
 	match _lighting_stage:
@@ -299,6 +341,10 @@ func _apply_palette() -> void:
 		var top: Color = DARK_ZENITH if _lighting_stage == DistrictData.Stage.DARK else theme.sky
 		_dome.sky_top_color = top
 		_dome.ground_bottom_color = top
+		# A little industrial exhaust at infinity; the yards, street fog and zenith stay slate.
+		var horizon: Color = theme.get("horizon", HORIZON) if _lighting_stage > DistrictData.Stage.DARK else HORIZON
+		_dome.sky_horizon_color = horizon
+		_dome.ground_horizon_color = HORIZON
 
 
 ## Static audit 2026-09-08: this owns the ONE global WorldEnvironment/Moon/
@@ -324,7 +370,7 @@ func _on_district_stage_changed(_id: StringName, stage: int) -> void:
 	for street: Node in get_tree().get_nodes_in_group(&"street_builder"):
 		if not street.is_queued_for_deletion() and street.get("district_id") == _id:
 			preload("res://scripts/art/pbr_sets.gd").dress_street(street, stage)
-			preload("res://scripts/world/district_grading.gd").grade_asphalt(street, stage)
+			preload("res://scripts/world/district_grading.gd").grade_asphalt(street, stage, _id)
 
 ## A district entered is lit by its own stage at once. Only a stage change of the current district, the shadows setting and the weather's tick (every 45 s) applied the stage's ambient, moon and glow, so a
 ## travel or a step over a boundary kept the lighting of the district left for up to 45 s (CORRECTION_LOG 252). The id comes with the signal: the manager's current district may not be set yet.
@@ -368,6 +414,8 @@ func _blend_from(target: Object, property: NodePath, previous: Variant) -> void:
 ## before the district stage/LUT/postfx application below, which refine
 ## rather than replace this base — matches the wiring spec's stated order.
 func _apply_graphics_tier(tier: int) -> void:
+	_tier = tier
+	_sync_dark_rain()
 	## G-MSAA (RELEASE_GAP_FINAL §3): the tier is applied from SettingsManager's
 	## settings_changed signal, and the headless suite drives that signal on an
 	## instance that is not inside a tree yet - get_viewport() is null there and the

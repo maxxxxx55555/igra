@@ -11,7 +11,7 @@ const COVER_LIFT: float = 0.01
 const IRON := Color("#2a3340")
 const STEAM_TEXTURE := preload("res://assets/textures/fx/smoke_puff.webp")
 const STEAM_AMOUNT: int = 14
-const STEAM_COLOR := Color(0.72, 0.76, 0.80, 0.30)
+const STEAM_COLOR := Color(0.72, 0.76, 0.80, 0.15)
 
 @export var open_well: bool = false
 var well_materials: Dictionary = {}
@@ -163,29 +163,34 @@ func _steam() -> GPUParticles3D:
 	steam.visibility_aabb = AABB(Vector3(-2.0, 0.0, -2.0), Vector3(4.0, 5.0, 4.0))
 	var mat := ParticleProcessMaterial.new()
 	mat.direction = Vector3.UP
-	mat.spread = 10.0
+	mat.spread = 7.0
 	mat.initial_velocity_min = 0.5
 	mat.initial_velocity_max = 0.9
 	mat.gravity = Vector3(0.0, 0.05, 0.0)
-	mat.scale_min = 0.45
-	mat.scale_max = 0.9
+	mat.scale_min = 0.25
+	mat.scale_max = 0.6
 	mat.color = STEAM_COLOR
 	var fade := Gradient.new()
 	fade.set_color(0, Color(1.0, 1.0, 1.0, 0.0))
 	fade.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
-	fade.add_point(0.25, Color(1.0, 1.0, 1.0, 1.0))
+	fade.add_point(0.27, Color(1.0, 1.0, 1.0, 0.82))
+	fade.add_point(0.63, Color(1.0, 1.0, 1.0, 0.35))
 	var ramp := GradientTexture1D.new()
 	ramp.gradient = fade
 	mat.color_ramp = ramp
 	steam.process_material = mat
 	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE
+	quad.size = Vector2(0.72, 1.45)
 	var quad_mat := StandardMaterial3D.new()
 	quad_mat.roughness = 1.0
 	quad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	quad_mat.vertex_color_use_as_albedo = true
 	quad_mat.albedo_texture = STEAM_TEXTURE
 	quad_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	quad_mat.billboard_keep_scale = true
+	quad_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	quad_mat.distance_fade_min_distance = 0.95
+	quad_mat.distance_fade_max_distance = 2.8
 	quad.material = quad_mat
 	steam.draw_pass_1 = quad
 	return steam

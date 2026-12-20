@@ -33,11 +33,21 @@ const CLOCK_JUMP_SLACK_SEC: int = 120
 const UPGRADE_MASK_KEY: StringName = &"upgrade_owned_mask"
 const CLOCK_WATERMARK_KEY := "clock_watermark_utc"
 const IAP_TOKENS_KEY := "claimed_iap_tokens"
+const CAMPAIGN_KEY := "campaign_endings"
+const THROW_KEY := "throw_deadlines"
+const THROW_IDS := [&"firework", &"molotov"]
+const WIN_IDS := [&"", &"hope", &"light", &"truth"]
+const THROW_MS: int = 6000
+const MAX_CAMPAIGNS := 4096
+# Real elapsed time within this process; the signed civil deadline bridges restarts.
+var _throw_wall_base_ms := int(Time.get_unix_time_from_system() * 1000.0)
+var _throw_tick_base_ms := Time.get_ticks_msec()
+var _bound_run := ""
 const PROFILE_SCHEMA: int = 1
 const PROFILE_FIELDS := [
 	"schema", "coins", "skill_points", "streak_days", "unlocked_skills",
 	"completed_districts", "settings", "vault_ints", "vault_floats", "bonus_ledger",
-	"wallet_paid", "claimed_iap_tokens", "retired_iap_tokens", "clock_watermark_utc",
+	"wallet_paid", "claimed_iap_tokens", "retired_iap_tokens", "clock_watermark_utc", CAMPAIGN_KEY, THROW_KEY,
 ]
 const LIMIT := 4 * 1024 * 1024
 const HEADER := 36 # LSV1, 16-byte salt, 16-byte IV
@@ -465,6 +475,8 @@ func _valid_save(data: Dictionary) -> bool:
 	for key: String in ["coins", "skill_points", "streak_days"]:
 		if typeof(data.get(key)) != TYPE_INT or data[key] < 0 or data[key] > 999999:
 			return false
+	if not _valid_play_receipts(data):
+		return false
 	if data.skill_points > MAX_SKILL_POINTS or not _valid_completed(data.get("completed_districts")):
 		return false
 	if typeof(data.get("unlocked_skills")) not in [TYPE_ARRAY, TYPE_DICTIONARY]:
@@ -615,6 +627,105 @@ func bonus_ledger() -> Dictionary:
 	return ledger.duplicate(true) if _valid_bonus_ledger(ledger) else {}
 
 
+func _valid_play_receipts(data: Dictionary) -> bool:
+	var wins: Variant = data.get(CAMPAIGN_KEY, {})
+	var throws: Variant = data.get(THROW_KEY, {})
+	if not wins is Dictionary or wins.size() > MAX_CAMPAIGNS or not throws is Dictionary or throws.size() > 64:
+		return false
+	for run: Variant in wins:
+		if not _is_hex_id(run, 16) or not wins[run] is int or wins[run] < 1 or wins[run] >= WIN_IDS.size():
+			return false
+	for run: Variant in throws:
+		if not _is_hex_id(run, 16) or not throws[run] is Dictionary or throws[run].size() > THROW_IDS.size():
+			return false
+		for item: Variant in throws[run]:
+			var deadline: Variant = throws[run][item]
+			if not item is String or item not in THROW_IDS or not deadline is int or deadline <= 0 or deadline > MAX_WALL_CLOCK_UTC * 1000:
+				return false
+	return true
+
+
+func _throw_wall_ms() -> int:
+	return _throw_wall_base_ms + (Time.get_ticks_msec() - _throw_tick_base_ms)
+
+
+# Each slot supplies its own run ID. Never hydrate a victory receipt from the
+# ordinary Continue payload; it may be a legitimate older manual checkpoint.
+func _bind_play_receipts() -> bool:
+	# This vault boots before the save singleton and the shop catalog's resources.
+	var saves := get_node_or_null("/root/SaveSystem")
+	if saves == null:
+		return false
+	var run := String(saves.call(&"get_run_id"))
+	if not _is_hex_id(run, 16) or save_rejected:
+		return false
+	if _bound_run == run:
+		return true
+	if not _ledger_matches_disk():
+		return false
+	_bound_run = run
+	var wins: Dictionary = _cached_save.get(CAMPAIGN_KEY, {})
+	set_guarded_int(&"runtime_campaign_ending", int(wins.get(run, 0)))
+	var due: Dictionary = _cached_save.get(THROW_KEY, {}).get(run, {})
+	for item: StringName in THROW_IDS:
+		var remaining := clampi(int(due.get(String(item), 0)) - _throw_wall_ms(), 0, THROW_MS)
+		set_guarded_float(StringName("runtime_throw_" + String(item)), float(Time.get_ticks_msec() + remaining))
+	return true
+
+
+func campaign_ending() -> StringName:
+	if not _bind_play_receipts():
+		return &""
+	var index := get_guarded_int(&"runtime_campaign_ending")
+	return WIN_IDS[index] if index > 0 and index < WIN_IDS.size() else &""
+
+
+func record_architect_defeat(ending: StringName) -> bool:
+	var index := WIN_IDS.find(ending)
+	var director := get_node_or_null("/root/FinaleDirector")
+	if index <= 0 or director == null or director.call(&"has_verified_defeat") != true or not _bind_play_receipts():
+		return false
+	if not campaign_ending().is_empty():
+		return false
+	var wins: Dictionary = _cached_save.get(CAMPAIGN_KEY, {}).duplicate()
+	if wins.size() >= MAX_CAMPAIGNS or wins.has(_bound_run):
+		return false
+	wins[_bound_run] = index
+	if _commit_profile({CAMPAIGN_KEY: wins}, {}) != OK:
+		return false
+	set_guarded_int(&"runtime_campaign_ending", index)
+	return true
+
+
+func throw_ready(item: StringName) -> bool:
+	if item not in THROW_IDS or not _bind_play_receipts():
+		return false
+	return Time.get_ticks_msec() >= get_guarded_float(StringName("runtime_throw_" + String(item)))
+
+
+func begin_throw_cooldown(item: StringName) -> bool:
+	if not throw_ready(item):
+		return false
+	var now := _throw_wall_ms()
+	var retained: Dictionary = {}
+	var previous: Dictionary = _cached_save.get(THROW_KEY, {})
+	for run: String in previous:
+		var recent: Dictionary = {}
+		for id: String in previous[run]:
+			var due: int = previous[run][id]
+			if due > now:
+				recent[id] = due
+		if not recent.is_empty():
+			retained[run] = recent
+	var deadlines: Dictionary = retained.get(_bound_run, {})
+	deadlines[String(item)] = now + THROW_MS
+	retained[_bound_run] = deadlines
+	if _commit_profile({THROW_KEY: retained}, {}) != OK:
+		return false
+	set_guarded_float(StringName("runtime_throw_" + String(item)), float(Time.get_ticks_msec() + THROW_MS))
+	return true
+
+
 func settings_snapshot() -> Dictionary:
 	var settings: Variant = _cached_save.get("settings", {})
 	return settings.duplicate(true) if settings is Dictionary else {}
@@ -630,6 +741,8 @@ func _ledger_matches_disk() -> bool:
 	if save_rejected:
 		return false
 	if verified.get("bonus_ledger", {}) != _cached_save.get("bonus_ledger", {}) \
+		or verified.get(CAMPAIGN_KEY, {}) != _cached_save.get(CAMPAIGN_KEY, {}) \
+		or verified.get(THROW_KEY, {}) != _cached_save.get(THROW_KEY, {}) \
 		or verified.get("wallet_paid", []) != _cached_save.get("wallet_paid", []) \
 		or verified.get(IAP_RETIRED_KEY, []) != _cached_save.get(IAP_RETIRED_KEY, []) \
 		or verified.get("settings", {}) != _cached_save.get("settings", {}) \
@@ -641,7 +754,7 @@ func _ledger_matches_disk() -> bool:
 
 
 func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
-	if data.has(IAP_TOKENS_KEY) or data.has(IAP_RETIRED_KEY):
+	if data.has(IAP_TOKENS_KEY) or data.has(IAP_RETIRED_KEY) or data.has(CAMPAIGN_KEY) or data.has(THROW_KEY):
 		return ERR_INVALID_DATA
 	var requested: Variant = data.get("coins")
 	if requested is int and requested > get_guarded_int(WALLET_BALANCE_KEY, 0) and not grants_allowed():
@@ -922,7 +1035,7 @@ func load_game() -> Dictionary:
 	if save_rejected:
 		return default_save()
 	if last_load_error != OK:
-		if _cached_save.has("bonus_ledger") or _cached_save.has(IAP_TOKENS_KEY) or _cached_save.has(IAP_RETIRED_KEY):
+		if _cached_save.has(CAMPAIGN_KEY) or _cached_save.has(THROW_KEY) or _cached_save.has("bonus_ledger") or _cached_save.has(IAP_TOKENS_KEY) or _cached_save.has(IAP_RETIRED_KEY):
 			return _reject_save()
 		_cached_save = loaded.duplicate(true)
 		return loaded
