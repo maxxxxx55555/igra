@@ -31,7 +31,7 @@ const DISTRICT_ACCENTS := {
 }
 var _accent_district := ""
 var _accent_delay := 0.0
-var _accent_index := 0
+var _accent_indices: Dictionary[String, int] = {}
 var _accent_bearing := 0.0
 var _accent_voice: AudioStreamPlayer3D
 
@@ -96,10 +96,9 @@ func _process(delta: float) -> void:
 		return
 	var district := DistrictManager.current_district
 	if district != _accent_district:
-		_accent_voice.stop()
-		_accent_voice.stream = null
+		# Let the outgoing slice fade under the new bed. Its envelope releases
+		# the voice before the first detail in the next district is due.
 		_accent_district = district
-		_accent_index = 0
 		_accent_bearing = _rng.randf_range(0.0, TAU)
 		_accent_delay = _rng.randf_range(6.0, 13.0)
 	_accent_delay -= delta
@@ -112,13 +111,15 @@ func _process(delta: float) -> void:
 	if player == null:
 		return
 	var cues: Array = DISTRICT_ACCENTS[district]
-	var cue: Array = cues[_accent_index]
-	_accent_index = (_accent_index + 1) % cues.size()
+	var index: int = _accent_indices.get(district, 0)
+	var cue: Array = cues[index]
+	_accent_indices[district] = (index + 1) % cues.size()
 	# Leave quiet space after the slice, with longer rests after tonal machinery.
 	var detail := String(cue[0])
-	var machinery := detail in ["industrial_pipe_hiss", "power_station_hv_whine"]
+	var sharp := detail in ["industrial_pipe_hiss", "power_station_hv_whine", "hospital_monitor_beep",
+		"school_bell_echo", "police_radio_static", "school_locker_slam"]
 	var span: Vector2 = cue[1]
-	_accent_delay = span.y + (_rng.randf_range(42.0, 68.0) if machinery else _rng.randf_range(24.0, 47.0))
+	_accent_delay = span.y + (_rng.randf_range(42.0, 68.0) if sharp else _rng.randf_range(24.0, 47.0))
 	_accent_voice.stream = load(AudioManager.DETAIL_DIR + detail + ".ogg")
 	# Separate successive bearings. Place ground transients at street level
 	# and overhead sounds farther out so they read behind nearby threats.
@@ -129,14 +130,15 @@ func _process(delta: float) -> void:
 	var height := 0.15 if ground else (_rng.randf_range(2.8, 4.5) if high else 1.4)
 	var radius := _rng.randf_range(10.0, 15.0) if high else _rng.randf_range(5.0, 9.0)
 	_accent_voice.global_position = player.global_position + offset * radius + Vector3.UP * height
-	_accent_voice.volume_db = _rng.randf_range(-26.0, -23.0) if machinery else _rng.randf_range(-21.0, -17.0)
+	_accent_voice.volume_db = _rng.randf_range(-26.0, -23.0) if sharp else _rng.randf_range(-21.0, -17.0)
 	_accent_voice.max_db = _accent_voice.volume_db
-	_accent_voice.pitch_scale = _rng.randf_range(0.955, 1.045)
+	_accent_voice.pitch_scale = _rng.randf_range(0.93, 0.98) if sharp else _rng.randf_range(0.955, 1.025)
 	AudioManager.play_foley_slice(_accent_voice, span)
 
 func _on_state_changed(state: int) -> void:
 	if state == GameManager.GameState.MENU:
 		_dread_ready_ms = 0
+		_accent_indices.clear()
 		_drain()
 
 func _on_suspension_changed(suspended: bool) -> void:

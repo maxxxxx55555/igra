@@ -136,15 +136,15 @@ static func apply_circular_radar_style(mini_btn: Control, mini_canvas: Control, 
 static func make_objective_card_style() -> StyleBoxFlat:
 	# Borderless dark translucent editorial strip with 2px left amber accent ONLY
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(COL_BG_DEEP, 0.82)
+	sb.bg_color = Color(COL_BG_DEEP, 0.96)
 	sb.border_color = Color(COL_AMBER, 0.65)
 	sb.border_width_left = 2
 	sb.border_width_top = 0
 	sb.border_width_right = 0
 	sb.border_width_bottom = 0
 	sb.set_corner_radius_all(1)
-	sb.content_margin_left = 12.0
-	sb.content_margin_right = 12.0
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
 	sb.content_margin_top = 7.0
 	sb.content_margin_bottom = 7.0
 	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)

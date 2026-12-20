@@ -134,12 +134,19 @@ func duck(depth_db: float = DUCK_DB, hold_sec: float = HOLD_SEC, attack_sec: flo
 			return
 		_tween.kill()
 	_held_depth = depth_db
-	_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_tween = create_tween().set_ignore_time_scale(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_tween.finished.connect(func() -> void: _tween = null, CONNECT_ONE_SHOT)
-	_tween.tween_method(_set_db, _db, depth_db, attack_sec)
+	# A softer cue arriving during recovery should never hurry the gain back up.
+	var ramp := UP_SEC if _db < depth_db else attack_sec
+	var target_gain := db_to_linear(depth_db)
+	_tween.tween_method(_set_gain, db_to_linear(_db), target_gain, ramp)
 	_tween.tween_interval(hold_sec)
 	_tween.tween_callback(func() -> void: _held_depth = 0.0)
-	_tween.tween_method(_set_db, depth_db, 0.0, UP_SEC)
+	_tween.tween_method(_set_gain, target_gain, 1.0, UP_SEC)
+
+# Ease the actual amplitude so the loud end of a deep fade stays gentle.
+func _set_gain(gain: float) -> void:
+	_set_db(linear_to_db(gain))
 
 func _set_db(value: float) -> void:
 	_db = value

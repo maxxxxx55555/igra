@@ -2179,6 +2179,7 @@ func _poll_weapon_state() -> void:
 	# The same attack request drives an unarmed strike. Equipment changes
 	# only the ammo readout and release a held attack when unequipping.
 	_sync_flash_actions()
+	_refresh_action_labels(player)
 	if present != _weapon_present:
 		if not present:
 			InputService.attack_held = false
@@ -2340,23 +2341,14 @@ func _add_side_buttons(isv: Node, force: bool = false) -> void:
 	var flash := mk.call("BtnFlash", "", func() -> void: isv.request_flashlight()) as Button
 	flash.icon = preload("res://assets/ui/ui_flashlight.svg")
 	anchored.call(flash, 124.0, 232.0)
-	_flash_cost = Label.new()
-	_flash_cost.name = "OverdriveCost"
-	_flash_cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_flash_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_flash_cost.add_theme_font_size_override("font_size", 12)
-	_flash_cost.add_theme_font_override("font", ThemeProvider.mono_font())
-	_flash_cost.add_theme_color_override("font_outline_color", ThemeProvider.COLOR_BG_PANEL)
-	_flash_cost.add_theme_constant_override("outline_size", 4)
-	flash.add_child(_flash_cost)
-	_flash_cost.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_flash_cost.offset_top = -18
+	_flash_cost = _action_label(flash, &"OverdriveCost")
 	_refresh_flash_cost()
 	# Стробоскоп (GDD §3.1) — отдельная кнопка, на ПК это клавиша C.
 	# Приседание уже висит на BtnStealth в сцене — второй кнопки не нужно.
 	var strobe := mk.call("BtnStrobe", LocalizationManager.t("TOUCH_STROBE"), func() -> void: _request_strobe()) as Button
 	strobe.add_theme_font_size_override("font_size", 16)
 	anchored.call(strobe, 200.0, 232.0)
+	_strobe_cost = _action_label(strobe, &"StrobeCost")
 	# T15: колесо быстрых слотов — держать, вести пальцем, отпустить.
 	var wheel := mk.call("BtnWheel", "", _on_touch_wheel_pressed) as Button
 	wheel.icon = preload("res://assets/textures/ui/btn_special_hold_128.png")
@@ -2379,6 +2371,7 @@ func _add_side_buttons(isv: Node, force: bool = false) -> void:
 	anchored.call(melee, 124.0, 308.0)
 	var uv := mk.call("BtnUV", LocalizationManager.t("TOUCH_UV"), send.call(&"uv_toggle")) as Button
 	anchored.call(uv, 200.0, 308.0)
+	_uv_cost = _action_label(uv, &"UVDrain")
 	var dodge := mk.call("BtnDodge", "", func() -> void: isv.request_dodge(isv.get_move_dir())) as Button
 	dodge.icon = preload("res://assets/textures/ui/btn_dodge_128.png")
 	anchored.call(dodge, 276.0, 308.0)
@@ -2519,6 +2512,9 @@ func _setup_slot_placeholders() -> void:
 
 ## Draws every slot for the item it is bound to: the icon, the brass border of the special slot (the flashlight), the badge.
 func _apply_slot_bindings() -> void:
+	_throw_labels.clear()
+	if not has_touch_ui():
+		_flash_cost = null
 	for i in _slot_items.size():
 		var slot := get_node_or_null("BottomCenter/Slot" + str(i))
 		var icon_parent: Control = slot.get_node_or_null("IconParent") as Control if slot else null
@@ -2537,6 +2533,14 @@ func _apply_slot_bindings() -> void:
 			icon_parent.add_child(vector)
 		else:
 			ITEM_ICONS.draw_icon(icon_parent, item_id, 32.0)
+		if item_id in [&"molotov", &"firework"]:
+			var timer := _action_label(icon_parent, &"ThrowCooldown")
+			timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			timer.offset_left = 3
+			_throw_labels[timer] = item_id
+		elif item_id == &"flashlight" and not has_touch_ui():
+			_flash_cost = _action_label(icon_parent, &"OverdriveCost")
+			_refresh_flash_cost()
 		var special: bool = item_id == &"flashlight"
 		var border := slot.get_node_or_null("Border")
 		if border is ColorRect:
@@ -2795,8 +2799,64 @@ func _style_ref3_notice_card() -> void:
 		notice.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 
 
+var _throw_labels: Dictionary[Label, StringName] = {}
+var _strobe_cost: Label
+var _uv_cost: Label
 var _flash_cost: Label
 var _flash_wait := 0
+
+func _action_label(parent: Control, id: StringName) -> Label:
+	var label := Label.new()
+	label.name = id
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 12)
+	label.add_theme_font_override("font", ThemeProvider.mono_font())
+	label.add_theme_color_override("font_outline_color", ThemeProvider.COLOR_BG_PANEL)
+	label.add_theme_constant_override("outline_size", 2)
+	parent.add_child(label)
+	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	label.offset_top = -18
+	return label
+
+
+func _paint_action(label: Label, caption: String, ink: Color) -> void:
+	if label.text != caption:
+		label.text = caption
+	if label.get_theme_color("font_color") != ink:
+		label.add_theme_color_override("font_color", ink)
+
+
+# A clock replaces the cost while recharging, keeping even a 48 px control readable.
+func _refresh_action_labels(player: Node) -> void:
+	for label: Label in _throw_labels:
+		if not label.is_visible_in_tree():
+			continue
+		var item := _throw_labels[label]
+		var stocked := InventoryManager.count_of(item) > 0
+		if not stocked or SecurityVault.throw_ready(item):
+			_paint_action(label, "" if not stocked else "•", ThemeProvider.COLOR_SODIUM)
+			continue
+		# Read the same monotonic deadline as throw_ready, including restored runs.
+		var due := SecurityVault.get_guarded_float(StringName("runtime_throw_" + String(item)))
+		var left := ceili((due - Time.get_ticks_msec()) * 0.001)
+		_paint_action(label, "0:%02d" % left if left > 0 else "×", ThemeProvider.COLOR_TEXT_LIGHT)
+	if player == null or not is_instance_valid(_strobe_cost) or not player.has_method("trigger_strobe"):
+		return
+	var lit := bool(player.flashlight_enabled)
+	if _strobe_cost.is_visible_in_tree():
+		var cost := int(player.STROBE_BATTERY_COST)
+		var left := ceili(float(player._strobe_cooldown))
+		var is_ready := lit and float(player.battery) >= cost
+		var caption := ("−%d" if is_ready else "× −%d") % cost
+		var ink := ThemeProvider.COLOR_TEXT_LIGHT if is_ready else ThemeProvider.COLOR_DANGER_TEXT
+		_paint_action(_strobe_cost, "0:%02d" % left if left > 0 else caption, ThemeProvider.COLOR_SODIUM if left > 0 else ink)
+	if _uv_cost.is_visible_in_tree():
+		var active := bool(player._uv_on)
+		var rate := "×%.1f" % float(player.UV_BATTERY_DRAIN_MULT)
+		var ink := ThemeProvider.COLOR_SODIUM if active else ThemeProvider.COLOR_TEXT_LIGHT
+		_paint_action(_uv_cost, rate if lit else "×", ink if lit else ThemeProvider.COLOR_DANGER_TEXT)
+
 
 func _cooldown_seconds() -> int:
 	var left := HorrorTension._overdrive_cooldown_sec
@@ -2815,16 +2875,13 @@ func _refresh_flash_cost() -> void:
 	_flash_wait = _cooldown_seconds()
 	var prefix := "2×"
 	var ink := ThemeProvider.COLOR_SODIUM if _bat <= _BAT_LOW else ThemeProvider.COLOR_TEXT_LIGHT
+	if _flash_wait > 0:
+		_paint_action(_flash_cost, "0:%02d" % _flash_wait, ThemeProvider.COLOR_SODIUM)
+		return
 	if blocked:
 		prefix = "×"
 		ink = ThemeProvider.COLOR_DANGER_TEXT
-	elif _flash_wait > 0:
-		prefix = str(_flash_wait) + "›"
-		ink = ThemeProvider.COLOR_TEXT_DIM
-	var caption := "%s −%d" % [prefix, cost]
-	if caption != _flash_cost.text or _flash_cost.get_theme_color("font_color") != ink:
-		_flash_cost.text = caption
-		_flash_cost.add_theme_color_override("font_color", ink)
+	_paint_action(_flash_cost, "%s −%d" % [prefix, cost], ink)
 
 var _pulse_cost := 0
 

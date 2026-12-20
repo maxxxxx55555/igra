@@ -191,14 +191,14 @@ func _capture() -> bool:
 		if PowerGrid.get_stage(id) != DistrictData.Stage.DARK:
 			PowerGrid._set_stage_direct(id, DistrictData.Stage.DARK)
 		var beam := player.get("flashlight") as SpotLight3D
-		if not player.get("flashlight_enabled") or beam == null or not await _save(stem, view, 1, beam):
+		if not player.get("flashlight_enabled") or beam == null or not await _save(stem, view, beam):
 			return false
 		if not is_instance_valid(player) or not is_instance_valid(camera):
 			return false
 		PowerGrid._set_stage_direct(id, DistrictData.Stage.STREETS)
 		player.call("restore_checkpoint_pose", {"yaw": deg_to_rad(view.z), "pitch": deg_to_rad(view.w), "beam_on": false})
 		camera.call("set_pitch", deg_to_rad(view.w))
-		var lit := await _save(stem + "_lit", view, 2)
+		var lit := await _save(stem + "_lit", view)
 		var stage := PowerGrid.get_stage(id)
 		PowerGrid._set_stage_direct(id, DistrictData.Stage.DARK)
 		if not lit or stage != DistrictData.Stage.STREETS:
@@ -256,11 +256,9 @@ func _capture_journal() -> bool:
 	await _tree.process_frame
 	return saved and readable
 
-func _save(stem: String, view := Vector4.ZERO, frames := 1, beam: SpotLight3D = null) -> bool:
-	if frames == 1:
-		# Let the camera or UI settle before the single DARK or secondary draw.
-		await _tree.process_frame
-		await _tree.process_frame
+func _save(stem: String, view := Vector4.ZERO, beam: SpotLight3D = null) -> bool:
+	# One process pass settles the pose or layout with world rendering disabled.
+	await _tree.process_frame
 	var original: Transform3D
 	if beam != null:
 		# Queue the draw before awaiting frame_pre_draw so UPDATE_ONCE cannot stall.
@@ -289,13 +287,9 @@ func _save(stem: String, view := Vector4.ZERO, frames := 1, beam: SpotLight3D = 
 		if is_inside_tree() and is_instance_valid(lens) and lens.is_inside_tree():
 			lens.fov = original_fov
 			lens.global_position = original_position
-		for frame in range(1, frames):
-			RenderingServer.viewport_set_update_mode(_tree.root.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
-			await RenderingServer.frame_post_draw
 	else:
-		for frame in frames:
-			RenderingServer.viewport_set_update_mode(_tree.root.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
-			await RenderingServer.frame_post_draw
+		RenderingServer.viewport_set_update_mode(_tree.root.get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
+		await RenderingServer.frame_post_draw
 	if is_instance_valid(beam):
 		beam.transform = original
 		beam.reset_physics_interpolation()
@@ -318,7 +312,6 @@ func _save(stem: String, view := Vector4.ZERO, frames := 1, beam: SpotLight3D = 
 	if _writer.start(_write_png.bind(image, _out.path_join(stem + ".png"))) != OK:
 		return false
 	print("GALLERY ", stem, " ", Time.get_ticks_msec() - _start)
-	await _tree.process_frame
 	return true
 
 static func _write_png(image: Image, path: String) -> Error:

@@ -6,7 +6,7 @@ extends Node
 
 const _DIR: String = "res://assets/audio/sfx/"
 const GESTURE_DEBOUNCE_MS := 45
-const HOVER_INTERVAL_MS := 160
+const HOVER_INTERVAL_MS := 235
 const QUEST_COMPLETE := preload("res://assets/audio/jingles/quest_complete.ogg")
 const LEVEL_COMPLETE := preload("res://assets/audio/jingles/ach_unlock.ogg")
 const BOSS_VICTORY := preload("res://assets/audio/sfx/ui_achievement.ogg")
@@ -77,7 +77,7 @@ func _play_ui_sting(sound: String) -> void:
 	# Current stingers peak near -3 dBTP. Leave headroom for simultaneous cues.
 	_play_stream(load(path) as AudioStream, &"UI", -6.0)
 
-## Every button answers a press with a click and pulse; hover feedback is visual, and a tab change clicks.
+## Every button answers a press with a click and pulse; hover feedback is quiet, and a tab change clicks.
 ## A node is looked at one frame after it enters the tree, when its own screen has wired what it wants: a button that already has the click is left
 ## alone, and so is every control of the HUD (the touch buttons have their own press).
 func _on_node_added(node: Node) -> void:
@@ -99,7 +99,11 @@ func _wire(id: int) -> void:
 		return
 	button.pressed.connect(click)
 	button.pressed.connect(press_pulse.bind(button))
-	button.mouse_entered.connect(hover)
+	button.mouse_entered.connect(_on_button_hover.bind(button))
+
+func _on_button_hover(button: BaseButton) -> void:
+	if not button.disabled and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		hover()
 
 func _in_hud(node: Node) -> bool:
 	var up: Node = node
@@ -129,10 +133,10 @@ func click() -> void:
 		return
 	# Wave 3: the brass switch of the owner's reference replaces the craft tick.
 	if ResourceLoader.exists(_CANON_DIR + "sfx_ui_brass_click.ogg"):
-		_play_canon("sfx_ui_brass_click.ogg", -3.0, randf_range(0.96, 1.04))
+		_play_canon("sfx_ui_brass_click.ogg", -5.0, randf_range(0.95, 1.0))
 		return
 	if ResourceLoader.exists(_CRAFT_DIR + "sfx_ui_confirm_click.ogg"):
-		play_craft("sfx_ui_confirm_click.ogg", &"UI", -2.0, randf_range(0.96, 1.04))
+		play_craft("sfx_ui_confirm_click.ogg", &"UI", -5.0, randf_range(0.95, 1.0))
 		return
 	if ResourceLoader.exists(_UI_DIR + "ui_menu_click.ogg"):
 		_play_ui_sting("menu_click")
@@ -145,10 +149,10 @@ func hover() -> void:
 	# Pointer movement keeps visual feedback; the supplied craft hover tick is
 	# quiet enough to answer deliberate pointer focus without the old beep spam.
 	if ResourceLoader.exists(_CANON_DIR + "sfx_ui_brass_hover.ogg"):
-		_play_canon("sfx_ui_brass_hover.ogg", -19.0, randf_range(0.94, 0.99))
+		_play_canon("sfx_ui_brass_hover.ogg", -22.0, randf_range(0.93, 0.98))
 		return
 	if ResourceLoader.exists(_CRAFT_DIR + "sfx_ui_hover_tick.ogg"):
-		play_craft("sfx_ui_hover_tick.ogg", &"UI", -18.0, randf_range(0.94, 0.99))
+		play_craft("sfx_ui_hover_tick.ogg", &"UI", -21.0, randf_range(0.93, 0.98))
 
 
 ## One menu-canon one-shot on the UI bus.
@@ -209,7 +213,7 @@ func _play(file: String, fallback_freq: float, fallback_dur: float) -> void:
 		return
 	var path := _DIR + file + ".ogg"
 	if ResourceLoader.exists(path):
-		_play_stream(load(path) as AudioStream, &"UI")
+		_play_stream(load(path) as AudioStream, &"UI", -4.0)
 	else:
 		_beep(fallback_freq, fallback_dur)
 

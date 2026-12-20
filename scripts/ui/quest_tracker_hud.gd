@@ -26,6 +26,8 @@ func _ready() -> void:
 		I18nSync.locale_changed.connect(_on_language_changed)
 	EventBus.settings_changed.connect(_on_setting_changed)
 	EventBus.district_stage_changed.connect(_on_stage)
+	EventBus.boss_spawned.connect(_refresh)
+	EventBus.boss_defeated.connect(_refresh)
 	Wave2Flow.state_changed.connect(_on_flow)
 	Wave2Flow.relay_parts_changed.connect(_on_parts)
 	_refresh()
@@ -62,6 +64,10 @@ func _exit_tree() -> void:
 		EventBus.settings_changed.disconnect(_on_setting_changed)
 	if is_instance_valid(EventBus) and EventBus.district_stage_changed.is_connected(_on_stage):
 		EventBus.district_stage_changed.disconnect(_on_stage)
+	if is_instance_valid(EventBus) and EventBus.boss_spawned.is_connected(_refresh):
+		EventBus.boss_spawned.disconnect(_refresh)
+	if is_instance_valid(EventBus) and EventBus.boss_defeated.is_connected(_refresh):
+		EventBus.boss_defeated.disconnect(_refresh)
 	if is_instance_valid(Wave2Flow) and Wave2Flow.state_changed.is_connected(_on_flow):
 		Wave2Flow.state_changed.disconnect(_on_flow)
 	if is_instance_valid(Wave2Flow) and Wave2Flow.relay_parts_changed.is_connected(_on_parts):
@@ -78,7 +84,7 @@ func _build_line() -> void:
 	card.border_width_left = 3
 	card.border_color = ThemeProvider.COLOR_SODIUM
 	_panel.add_theme_stylebox_override("panel", card)
-	UnslopThemeStyler.glass_surface(_panel, Color(UnslopThemeStyler.SLATE, 0.90), 0.22)
+	UnslopThemeStyler.glass_surface(_panel, card.bg_color, 0.22)
 	add_child(_panel)
 	_label = Label.new()
 	_label.name = "ObjectiveText"
@@ -121,7 +127,7 @@ func _draw_milestones() -> void:
 	var cell := _label.size.x / 3.0
 	for i in 3:
 		var at := Vector2(roundf(cell * (i + 0.5)) - 14.0, 2)
-		var ink := ThemeProvider.COLOR_SODIUM if stage >= i else ThemeProvider.COLOR_TEXT
+		var ink := ThemeProvider.COLOR_SODIUM if stage == i else ThemeProvider.COLOR_TEXT
 		_label.draw_string(font, at + Vector2(0, 12), str(2 * (i + 1)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
 		if stage == i:
 			_label.draw_line(at + Vector2(0, 15), at + Vector2(28, 15), ink, 2.0)
@@ -145,13 +151,28 @@ func _refresh() -> void:
 	var args: Dictionary = info.get("args", {})
 	var marker := "› " if SettingsManager.get_setting("objective_markers", false) else ""
 	var header: String = I18nSync.t("HUD_OBJECTIVES")
-	var objective := marker + I18nSync.t(key, args)
+	# Keep the full instruction for narration. The visual line shares the radar width.
+	var instruction := I18nSync.t(key, args)
+	var objective := instruction
+	match key:
+		"OBJ_STEP1_PARTS":
+			header = ""
+			objective = I18nSync.t("MAP_RELAY_PARTS", args)
+		"OBJ_STEP2_FUSEBOX":
+			objective = I18nSync.t("PROMPT_REPAIR_FUSEBOX")
+		"OBJ_STEP3_GATE":
+			objective = I18nSync.t("MAP_STATUS_UNLOCKED") + " → " + str(args["next"])
+		"PROMPT_GATE_FINAL":
+			var boss := get_tree().get_first_node_in_group(&"architect") as BossMonster
+			if is_instance_valid(boss) and not boss.is_queued_for_deletion() and boss.hp > 0.0:
+				header = I18nSync.t("BOSS_APPEARS")
+				objective = I18nSync.t("ACH_13_DESC")
+				instruction = header + ". " + objective
 	if key == "OBJ_STEP1_PARTS":
-		header = ""
-		_label.accessibility_name = objective + ". 2: " + I18nSync.t("MAP_STAGE_1") + ". 4: " + I18nSync.t("MAP_STAGE_2") + ". 6: " + I18nSync.t("PROMPT_REPAIR_FUSEBOX")
+		_label.accessibility_name = instruction + ". 2: " + I18nSync.t("MAP_STAGE_1") + ". 4: " + I18nSync.t("MAP_STAGE_2") + ". 6: " + I18nSync.t("PROMPT_REPAIR_FUSEBOX")
 	else:
-		_label.accessibility_name = objective
-	_label.text = header + "\n" + objective
+		_label.accessibility_name = instruction
+	_label.text = header + "\n" + marker + objective
 	_label.queue_redraw()
 	_layout_line()
 	_FADE.show_for([_container], _SHOW_SEC)
