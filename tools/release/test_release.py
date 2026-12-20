@@ -319,9 +319,7 @@ sys.exit(19)
     def run_script(self, branch="release/test", text=None, **env):
         script = self.root / "fixture.ps1"
         script.write_text(text or self.text, encoding="utf-8-sig")
-        if os.name != "nt":
-            runner = Path(os.environ["IGRA_TEST_PWSH"])
-            runner.chmod(runner.stat().st_mode | 0o100)
+        # The host owns PowerShell. Only the disposable git/gh wrappers need chmod.
         result = subprocess.run([os.environ["IGRA_TEST_PWSH"], "-NoLogo", "-NoProfile", "-File", str(script),
                                  "-Repository", "fixture/igra", "-Branch", branch, "-WorkRoot", str(self.root / "work"), "-SourceOnly"],
                                 env=dict(self.env, **env), capture_output=True, text=True, timeout=120)

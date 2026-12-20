@@ -1,8 +1,8 @@
 [gd_resource type="AudioBusLayout" format=3 uid="uid://udiobuses00"]
 
 [sub_resource type="AudioEffectHardLimiter" id="AudioEffectHardLimiter_master"]
-ceiling_db = -1.0
-release = 0.12
+ceiling_db = -1.8
+release = 0.16
 
 [sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_music"]
 threshold = -16.0
@@ -73,7 +73,7 @@ bus/5/name = &"UI"
 bus/5/solo = false
 bus/5/mute = false
 bus/5/bypass_fx = false
-bus/5/volume_db = -1.5
+bus/5/volume_db = -2.5
 bus/5/send = &"SFX"
 bus/6/name = &"Footsteps"
 bus/6/solo = false
@@ -87,7 +87,7 @@ bus/7/name = &"Combat"
 bus/7/solo = false
 bus/7/mute = false
 bus/7/bypass_fx = false
-bus/7/volume_db = 0.0
+bus/7/volume_db = -1.0
 bus/7/send = &"SFX"
 bus/7/effect/0/effect = SubResource("AudioEffectReverb_combat")
 bus/7/effect/0/enabled = true
@@ -95,7 +95,7 @@ bus/8/name = &"Environment"
 bus/8/solo = false
 bus/8/mute = false
 bus/8/bypass_fx = false
-bus/8/volume_db = 0.0
+bus/8/volume_db = -1.5
 bus/8/send = &"SFX"
 bus/8/effect/0/effect = SubResource("AudioEffectReverb_environment")
 bus/8/effect/0/enabled = true

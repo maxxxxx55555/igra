@@ -6,6 +6,11 @@ extends Node
 
 const _DIR: String = "res://assets/audio/sfx/"
 const GESTURE_DEBOUNCE_MS := 45
+const HOVER_INTERVAL_MS := 160
+const QUEST_COMPLETE := preload("res://assets/audio/jingles/quest_complete.ogg")
+const LEVEL_COMPLETE := preload("res://assets/audio/jingles/ach_unlock.ogg")
+const BOSS_VICTORY := preload("res://assets/audio/sfx/ui_achievement.ogg")
+const SAVE_SUCCESS := preload("res://assets/audio/sfx/interact/save_success.ogg")
 var _last_gesture_ms: Dictionary[StringName, int] = {}
 
 ## Семь CC0-стингеров из пасса ui-audio. Все идут на шину UI одним выстрелом
@@ -25,10 +30,10 @@ func _ready() -> void:
 	EventBus.purchase_failed.connect(func(_item_id: String, _reason: String) -> void: error())
 	EventBus.game_saved.connect(func() -> void: save())
 	EventBus.secret_found.connect(func(_id: String) -> void: play_ui("secret_discovery_sting"))
-	EventBus.quest_completed.connect(func(_id: String) -> void: play_ui("daily_complete_sting"))
-	EventBus.level_completed.connect(func(_id: String) -> void: play_ui("daily_complete_sting"))
+	EventBus.quest_completed.connect(func(_id: String) -> void: _play_stream(QUEST_COMPLETE, &"UI", -6.0))
+	EventBus.level_completed.connect(func(_id: String) -> void: _play_stream(LEVEL_COMPLETE, &"UI", -7.0))
 	EventBus.boss_spawned.connect(func() -> void: play_ui("boss_sting"))
-	EventBus.boss_defeated.connect(func() -> void: play_ui("boss_sting"))
+	EventBus.boss_defeated.connect(func() -> void: _play_stream(BOSS_VICTORY, &"UI", -6.0, 0.92))
 	# v10 M6: the sting of a restored district, a tick for XP and a soft note when a healing consumable is used (the files of the music recipe that no take supplied: tools/gen_one_shots.py)
 	EventBus.district_restored.connect(func(_id: StringName, _stage: int) -> void: play_craft("sfx_district_restored_sting.ogg", &"UI", -8.0))
 	EventBus.xp_gained.connect(func(_amount: int) -> void: _play("ui_xp_tick", 1800.0, 0.03))
@@ -42,22 +47,12 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	call_deferred("_wire_late_autoloads")
 
-## UISFX объявлен в project.godot раньше (строка 68), чем EndingsManager (107)
-## и DailyChallengeManager (109): на момент нашего _ready() этих синглтонов
-## в дереве ещё нет, и прямое обращение дало бы Nil. Поэтому подписки на них
-## откладываются на кадр, когда автолоады уже подняты.
+## Wait for autoloads that enter the tree after UISFX.
 func _wire_late_autoloads() -> void:
 	var wallet := get_node_or_null("/root/CoinWallet")
 	if wallet != null:
 		wallet.purchase_failed.connect(func(_reason: String) -> void: error())
-	var endings := get_node_or_null("/root/EndingsManager")
-	if endings != null:
-		# Не на game_won: там MusicDirector уже запускает music_victory и
-		# cue_victory разом, и стингер под ними не слышно вовсе.
-		# ending_reached приходит и на концовках после смерти
-		# (dark/survivor), где музыки победы нет и стингер — единственная
-		# звуковая точка.
-		endings.ending_reached.connect(func(_id: StringName) -> void: play_ui("ending_sting"))
+	# EndingsManager owns ending_reached for all five endings.
 	var daily := get_node_or_null("/root/DailyChallengeManager")
 	if daily != null:
 		daily.completed.connect(func(_reward: int) -> void: play_ui("daily_complete_sting"))
@@ -74,11 +69,13 @@ func play_ui(sound: String) -> void:
 func _play_ui_sting(sound: String) -> void:
 	if not _can_play():
 		return
+	if sound == "ending_sting" and EndingsManager.get_ending() != &"":
+		return
 	var path := _UI_DIR + "ui_" + sound + ".ogg"
 	if not ResourceLoader.exists(path):
 		return
 	# Current stingers peak near -3 dBTP. Leave headroom for simultaneous cues.
-	_play_stream(load(path) as AudioStream, &"UI")
+	_play_stream(load(path) as AudioStream, &"UI", -6.0)
 
 ## Every button answers a press with a click and pulse; hover feedback is visual, and a tab change clicks.
 ## A node is looked at one frame after it enters the tree, when its own screen has wired what it wants: a button that already has the click is left
@@ -118,7 +115,8 @@ func _admit_gesture(cue: StringName) -> bool:
 	if not _can_play():
 		return false
 	var now := Time.get_ticks_msec()
-	if now - _last_gesture_ms.get(cue, -GESTURE_DEBOUNCE_MS) < GESTURE_DEBOUNCE_MS:
+	var interval := HOVER_INTERVAL_MS if cue == &"hover" else GESTURE_DEBOUNCE_MS
+	if now - _last_gesture_ms.get(cue, -interval) < interval:
 		return false
 	_last_gesture_ms[cue] = now
 	return true
@@ -147,10 +145,10 @@ func hover() -> void:
 	# Pointer movement keeps visual feedback; the supplied craft hover tick is
 	# quiet enough to answer deliberate pointer focus without the old beep spam.
 	if ResourceLoader.exists(_CANON_DIR + "sfx_ui_brass_hover.ogg"):
-		_play_canon("sfx_ui_brass_hover.ogg", -14.0, randf_range(0.96, 1.04))
+		_play_canon("sfx_ui_brass_hover.ogg", -19.0, randf_range(0.94, 0.99))
 		return
 	if ResourceLoader.exists(_CRAFT_DIR + "sfx_ui_hover_tick.ogg"):
-		play_craft("sfx_ui_hover_tick.ogg", &"UI", -12.0, randf_range(0.96, 1.04))
+		play_craft("sfx_ui_hover_tick.ogg", &"UI", -18.0, randf_range(0.94, 0.99))
 
 
 ## One menu-canon one-shot on the UI bus.
@@ -188,7 +186,7 @@ func error() -> void:
 	_play("ui_error", 260.0, 0.12)
 
 func save() -> void:
-	_play("ui_save", 950.0, 0.08)
+	_play_stream(SAVE_SUCCESS, &"UI", -8.0)
 
 func save_failed() -> void:
 	_play("interact/save_fail", 300.0, 0.12)

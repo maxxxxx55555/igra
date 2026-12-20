@@ -27,12 +27,16 @@ const MATERIALS := {
 
 ## GDD A03 (6 surfaces x 3 speeds): the three audible player states
 ## STEALTH/WALK/RUN map onto the delivered footsteps/<surface>_{walk,jog,
-## sprint}.ogg sets. Surfaces with a single sample (asphalt, puddle, glass)
+## sprint}.ogg sets. Surfaces with a single sample (puddle, glass)
 ## carry speed in volume + pitch instead (TZ_DECISIONS A03, DR-5).
 const SPEED_SURFACES: Array[String] = ["concrete", "metal", "wood", "grass", "gravel", "tile"]
 
-const CLANK_VOLUME: float = 0.0
-const CLANK_PITCH_RANGE := [0.95, 1.05]
+# The dry road and both hard-sole alternates use separate stone recordings.
+const ASPHALT_TAKES := {
+	"asphalt_dry": ["step_asphalt_dry", "footstep_concrete", "sfx_step"],
+	"asphalt_wet": ["wet_01", "wet_02", "wet_03"],
+}
+const CLANK_VOLUME: float = -19.0
 const CLANK_SAMPLE: String = "step_clank"
 const WEIGHT_CLANK_THRESHOLD: float = 35.0
 const SFX_DIR: String = "res://assets/audio/sfx/"
@@ -76,7 +80,10 @@ func _ready() -> void:
 
 ## Per-surface OGGs cached once; missing files silently fall back to _step_stream.
 func _load_samples() -> void:
-	var names: Array = [CLANK_SAMPLE]
+	_streams["wet_01"] = preload("res://assets/audio/menu_canon/sfx_step_wet_asphalt_01.ogg")
+	_streams["wet_02"] = preload("res://assets/audio/menu_canon/sfx_step_wet_asphalt_02.ogg")
+	_streams["wet_03"] = preload("res://assets/audio/menu_canon/sfx_step_wet_asphalt_03.ogg")
+	var names: Array = [CLANK_SAMPLE, "sfx_step"]
 	for key in MATERIALS:
 		names.append(String(MATERIALS[key]["sample"]))
 	for surface in SPEED_SURFACES:
@@ -123,10 +130,6 @@ func play_step(state: int, speed: float, weight_kg: float) -> void:
 	var surface := _detect_material()
 	_step_counter += 1
 
-	if state in [STATE_WALK, STATE_RUN] and weight_kg > WEIGHT_CLANK_THRESHOLD and _step_counter % 4 == 0:
-		_play(_sample(CLANK_SAMPLE), CLANK_VOLUME, CLANK_PITCH_RANGE)
-		return
-
 	# The player owns stride timing. Accumulate splash accents only on wet
 	# roads, leaving explicit puddles and the fourth-step load clank intact.
 	if surface == "asphalt_wet" or _road_water:
@@ -139,23 +142,31 @@ func play_step(state: int, speed: float, weight_kg: float) -> void:
 	else:
 		_wet_stride = 0.0
 	var mat: Dictionary = MATERIALS.get(surface, MATERIALS["default"])
-	_play(_next_take(surface, state), float(mat["volume"]) + linear_to_db(float(SPEED_VOLUME.get(state, 1.0))),
-		_step_pitch(surface, state))
+	var volume := float(mat["volume"]) + linear_to_db(float(SPEED_VOLUME.get(state, 1.0)))
+	if not _play(_next_take(surface, state), volume, _step_pitch(surface, state)):
+		return
+	# The optional pack sound borrows a pooled voice and never cuts off the sole.
+	if state in [STATE_WALK, STATE_RUN] and weight_kg > WEIGHT_CLANK_THRESHOLD and _step_counter % 4 == 0:
+		if _streams.has(CLANK_SAMPLE):
+			AudioManager.play_sound_3d(_streams[CLANK_SAMPLE], _player.global_position, CLANK_VOLUME, &"Footsteps")
 
 # Each material exhausts its takes before a refill, including across speed changes.
 func _next_take(surface: String, state: int) -> AudioStream:
-	if surface not in SPEED_SURFACES or state == STATE_CROUCH:
+	if not ASPHALT_TAKES.has(surface) and (surface not in SPEED_SURFACES or state == STATE_CROUCH):
 		return _sample(_step_sample(surface, state))
 	var bag: Array = _bags.get(surface, [])
 	if bag.is_empty():
-		for speed: int in AUDIBLE_STATES:
-			var take := _step_sample(surface, speed)
-			if _streams.has(take):
-				bag.append(take)
+		if ASPHALT_TAKES.has(surface):
+			bag.append_array(ASPHALT_TAKES[surface])
+		else:
+			for speed: int in AUDIBLE_STATES:
+				var take := _step_sample(surface, speed)
+				if _streams.has(take):
+					bag.append(take)
 		if bag.is_empty():
 			return _step_stream
 		bag.shuffle()
-		var preferred := bag.find(_step_sample(surface, state))
+		var preferred := bag.find(_step_sample(surface, state)) if surface in SPEED_SURFACES else -1
 		if preferred >= 0:
 			var first: String = bag.pop_at(preferred)
 			bag.append(first)
@@ -182,9 +193,9 @@ func _step_pitch(surface: String, state: int) -> Array:
 		high -= 0.01 * WeatherSystem.rain_strength()
 	return [center - 0.05, high]
 
-func _play(stream: AudioStream, volume_db: float, pitch_range: Array) -> void:
+func _play(stream: AudioStream, volume_db: float, pitch_range: Array) -> bool:
 	if stream == null or not AudioManager.admit_clip(stream, _audio_player):
-		return
+		return false
 	_audio_player.stream = stream
 	_audio_player.volume_db = volume_db + _rng.randf_range(-1.5, 0.5)
 	var lo: float = float(pitch_range[0])
@@ -197,6 +208,7 @@ func _play(stream: AudioStream, volume_db: float, pitch_range: Array) -> void:
 	_audio_player.pitch_scale = next_pitch
 	_audio_player.global_position = _player.global_position
 	_audio_player.play()
+	return true
 
 func _district_ground() -> String:
 	return _wetted(DISTRICT_GROUND.get(DistrictManager.current_district, "default"))
