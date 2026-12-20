@@ -220,6 +220,9 @@ def verify_audio(src, scratch, stats=None):
     print(f"{src.name} {loudness} LUFS {peak} dBTP seam={seam:.6f}")
     if abs(loudness + 18.5) > 0.2 or peak > -1.8 or not seam <= 0.025:
         raise ValueError(f"Encoded audio outside delivery limits: {src}")
+    return dict(ok=True, lufs=loudness, true_peak_dbtp=peak, seam_delta=round(seam, 6),
+                sample_peak_dbfs=round(20 * math.log10(float(abs(samples).max())), 2),
+                dc_offset=round(float(abs(samples.mean(axis=0)).max()), 7))
 
 
 def normalize(src, dst, scratch):
@@ -531,7 +534,7 @@ EVENTS = {
     "loot_pickup_generic": Take("beltHandle1", "cloth1", 1.03, .39),
     "loot_pickup_rare": Take("handleCoins", "pluck", 1.12, .83, 60),
     "save_fail": Take("switch2", "bookClose", .72, .48, 97),
-    "save_success": Take("bookClose", "pluck", 1.19, .62, 62),
+    "save_success": Take("pluck", "cloth1", 1.19, .62, 62),
     "sfx_manhole_burst_open": Take("metal_slam_01", "impactMetal_000", .68, 1.3, 78, -4),
     "sfx_manhole_knock_metal": Take("hammer_01", IRON, .76, .62),
     "sfx_rag_wipe_glass": Take("cloth1", "scratch_001", .91, .68, 60, -16),
@@ -543,7 +546,7 @@ EVENTS = {
     "sfx_flashlight_on": Take("switch1", "metalClick", 1.08, .24),
     "sfx_flashlight_off": Take("switch2", "mouseclick1", .89, .21),
     "sfx_hit": Take("impactPunch_heavy_000", BONE, .91, .55),
-    "sfx_hurt": Take("hurt_01", THUD, .95, .56),
+    "sfx_hurt": Take(THUD, "cloth1", .95, .56),
     "sfx_enemy_warn": Take("rasp", "scrape", .95, .93, 45),
     "amb_wind": Take("wind", "rain", .96, 12, 0, -22),
     "amb_sodium_hum_loop": Take("rain", "machine_02", .77, 5, 0, -13),
@@ -636,7 +639,11 @@ def recipe(rel):
         "fire": Take(gun, THUD, rate, 1.27, 8, -6),
         "distant": Take(gun, THUNDER, rate * .92, 1.86, 64, -10),
         "reload": Take(rack, "metal_close_01", rate, .97, 240, -4),
-        "draw": Take("drawKnife1" if gun == "rifle" else "beltHandle1", rack, rate, .48, 134, -4),
+        "draw": {
+            "pistol": Take("beltHandle1", rack, rate, .38, 88, -8),
+            "rifle": Take("drawKnife1", rack, rate, .51, 163, -6),
+            "shotgun": Take("clothBelt", rack, rate, .62, 242, -4),
+        }[gun],
         "empty": Take("mouseclick1", rack, rate, .15, 14, -6),
         "holster": Take("clothBelt", rack, rate, .52, 203),
     }[action]
@@ -786,8 +793,15 @@ def validate_sfx_credit(row):
         raise ValueError("SFX require field_recording: true in licenses.json")
 
 
+MACHINERY = {"industrial_pipe_hiss", "power_station_hv_whine"}
+DETAILS = {AUDIO / "ambience/district_details" / f"{name}.ogg" for name in MACHINERY}
+DRAWS = {"pistol_draw", "rifle_draw", "shotgun_draw"}
+VOICE_PRESENCE = {"mon_tvar_attack": 1150, "mon_tvar_death": 900, "mon_hunter_roar": 1390,
+                  "mon_burner_death": 1720, "mon_sniper_death": 1950}
+
+
 def is_sfx_loop(path):
-    return path.stem.endswith("_loop") or path.stem == "amb_wind"
+    return path.stem.endswith("_loop") or path.stem == "amb_wind" or path.stem in MACHINERY
 
 
 def vorbis_loop_frames(src):
@@ -845,10 +859,20 @@ def check_sfx(src, scratch, *, correct_dc=False):
     from qa_sim import hum_scan
     if len(pcm) >= hum_scan.FFT and hum_scan.is_hum(*hum_scan.probe(pcm.mean(axis=1), SFX_RATE)):
         raise ValueError(f"Steady hum in {src}")
+    if src.stem in MACHINERY | DRAWS:
+        power = (abs(np.fft.rfft(pcm, axis=0)) ** 2).sum(axis=1)
+        freq = np.fft.rfftfreq(len(pcm), 1 / SFX_RATE)
+        harsh = power[(freq >= 2800) & (freq <= 6500)].sum() / power.sum()
+        if harsh > .30:
+            raise ValueError(f"Excess 2.8–6.5 kHz energy in {src}: {harsh:.1%}")
     return peak, seam, dc, level, 20 * math.log10(float(np.max(np.abs(pcm))))
 
 
 def sfx_target(rel):
+    if rel.stem in MACHINERY:
+        # Match optimize_mobile_media.py district_details (-20.0 +/- 1.5 LUFS);
+        # AtmosphereAudioRig already ducks tonal machinery to -26..-23 dB at runtime.
+        return -20.0
     if "one_shots" in rel.parts:
         return -15.0
     if is_sfx_loop(rel):
@@ -860,6 +884,35 @@ def sfx_target(rel):
     if "weapons" in rel.parts or rel.stem.startswith(("mon_", "monster_", "shot_")):
         return -20.0
     return -22.0
+
+
+def shape_foley(pcm, key):
+    import numpy as np
+
+    if key in VOICE_PRESENCE:
+        # Lift the actual growl's formants, retaining the low fundamental.
+        # Smooth band edges avoid the ringing of a rectangular FFT boost.
+        freq = np.fft.rfftfreq(len(pcm), 1 / SFX_RATE)
+        curve = np.exp(-.5 * ((freq - VOICE_PRESENCE[key]) / 470) ** 2)
+        curve *= np.clip((freq - 420) / 350, 0, 1)
+        mids = np.fft.irfft(np.fft.rfft(pcm, axis=0) * curve[:, None], n=len(pcm), axis=0)
+        ratio = np.std(pcm) / max(np.std(mids), 1e-9)
+        pcm += mids * np.clip(.38 * ratio - 1, 0, 60)
+    # A rising fifth for hope, descending fourth for survivor. Draws get a
+    # single quieter mechanical follow-through at weapon-specific intervals.
+    contours = {
+        "ending_hope_sting": (.48, 1.5, .34), "ending_survivor_sting": (.78, .75, .28),
+        "pistol_draw": (.063, 1.08, .16), "rifle_draw": (.13, .93, .23),
+        "shotgun_draw": (.21, .79, .32),
+    }
+    if key in contours:
+        delay, rate, gain = contours[key]
+        offset = round(delay * SFX_RATE)
+        time = np.arange(max(0, len(pcm) - offset)) * rate
+        for channel in pcm.T:
+            echo = np.interp(time, np.arange(len(channel)), channel, right=0)
+            edge = np.minimum(time, len(channel) - time)
+            channel[offset:] += gain * echo * np.clip(edge / 480, 0, 1)
 
 
 def master_sfx(src, rel, scratch, ingest, comfort, profile=""):
@@ -874,12 +927,19 @@ def master_sfx(src, rel, scratch, ingest, comfort, profile=""):
         chain += ",highshelf=f=3800:g=-2.5"
     if comfort:
         chain += ",lowpass=f=11500"
-    if is_sfx_loop(rel) and src.suffix.lower() == ".ogg":
+    if rel.stem in MACHINERY | DRAWS:
+        chain += ",highshelf=f=2400:g=-10,lowpass=f=2600,lowpass=f=3200"
+    if rel.stem in VOICE_PRESENCE:
+        chain += ",lowshelf=f=280:g=-5"
+    if is_sfx_loop(rel) and src.suffix.lower() == ".ogg" and rel.stem not in MACHINERY:
         frames = vorbis_loop_frames(src)
         if frames is not None:
             chain = f"atrim=end_sample={frames},asetpts=PTS-STARTPTS," + chain
             input_args = ("-flags2", "+skip_manual")
     pcm, level, peak = sfx_pcm(src, scratch, chain, input_args)
+    shape_foley(pcm, rel.stem)
+    if rel.stem in VOICE_PRESENCE or rel.stem in MACHINERY | DRAWS:
+        ingest = True
     # Keep every loop frame. Both ends meet at zero with zero slope.
     n = SFX_RATE * (10 if is_sfx_loop(rel) else 5) // 1000
     if len(pcm) < 2 * n:
@@ -954,8 +1014,10 @@ def stage_sfx(folder, comfort, mapping, credits, pending, scratch):
                 pending[rel] = dst
                 credits[rel.as_posix()] = dict(rows[take.body], accent=rows[take.accent], sha256=digest(dst))
             print(f"Mapped {len(plans)}/{len(targets)} SFX targets")
+            for rel in sorted(DETAILS):
+                pending[rel] = master_sfx(ROOT / rel, rel, scratch, False, comfort)
             return
-        targets = list(sfx_targets(False))
+        targets = [*sfx_targets(False), *sorted(DETAILS)]
         for src in sorted(folder.rglob("*")):
             if not src.is_file() or src.suffix.lower() not in (".wav", ".ogg", ".flac", ".mp3"):
                 continue
@@ -972,7 +1034,7 @@ def stage_sfx(folder, comfort, mapping, credits, pending, scratch):
         if not sources:
             raise ValueError(f"No SFX inputs in {folder}")
     # Combined modes process each destination just once, including replacements.
-    destinations = sorted(sfx_targets(True) if comfort else sources)
+    destinations = sorted(set(sfx_targets(True)) | DETAILS if comfort else sources)
     if not destinations:
         raise ValueError("No installed SFX found")
     for rel in destinations:
@@ -1036,7 +1098,7 @@ def inventory(credits, audit, verify):
 
 
 def verify_installed(credits, scratch):
-    sfx = set(sfx_targets(True))
+    sfx = set(sfx_targets(True)) | DETAILS
     for rel, row in credits.items():
         path = ROOT / rel
         if path.is_symlink() or path.resolve() != path or not path.is_file():
@@ -1236,10 +1298,518 @@ def license_report(credits):
     return "\n".join(lines) + "\n"
 
 
-def check_budget(pending):
+MEDIA_MANIFEST = Path("MEDIA_OPTIMIZATION_MANIFEST.json")
+SOURCE_TARGET = int(43.5 * 1024**2)
+SOURCE_ACCEPTANCE = 44 * 1024**2
+SOURCE_LIMIT = 45 * 1024**2
+SACRED_MENU_FILES = frozenset({
+    "scenes/ui/main_menu.tscn",
+    "scripts/ui/main_menu.gd",
+    "scripts/ui/theme_provider.gd",
+    "assets/ui/menu_city.png",
+    "assets/ui/boot_splash_1920x1080.png",
+    "assets/ui/menu_city.svg",
+})
+LEGACY_SCOTT_BUCKLEY = {
+    "assets/audio/music/scott_buckley_hymn.ogg": (
+        "Hymn", "https://www.scottbuckley.com.au/library/hymn/"
+    ),
+    "assets/audio/music/scott_buckley_moonlight.ogg": (
+        "Moonlight", "https://www.scottbuckley.com.au/library/moonlight/"
+    ),
+}
+CHECKER_SCRIPTS = (
+    "tools/qa_sim/export_refs_check.py",
+    "tools/qa_sim/b10_asset_check.py",
+    "tools/qa_sim/production_asset_check.py",
+)
+IMAGE_EXTS = {".webp", ".png", ".jpg", ".jpeg"}
+TEXT_REF_EXTS = {".gd", ".tscn", ".tres", ".gdshader", ".cfg", ".godot", ".json"}
+EXCLUDED_REF_FILES = frozenset({
+    MEDIA_MANIFEST.as_posix(),
+    CREDITS.as_posix(),
+    "export_presets.cfg",
+    "RELEASE_GATE_REPORT.json",
+    "MOBILE_AUDIT_REPORT.json",
+    "WAVE2_GATE_REPORT.json",
+    "tools/import_real_assets_pack.py",
+})
+LEGACY_EXCLUDED_TEXTURE_DIRS = (
+    Path("assets/textures/surfaces"),
+    Path("assets/textures/tiles"),
+    Path("assets/textures/overlays_v2"),
+    Path("assets/textures/maps"),
+    Path("assets/textures/docs_v2"),
+    Path("assets/textures/loading"),
+)
+FORMAT_RES_RE = re.compile(r'res://([^"\'\s)\]},]*%[-+0-9.]*[sdif][^"\'\s)\]},]*)')
+
+
+def source_paths():
+    # Match project_gate.source_paths, including non-ignored new files on Windows.
+    output = subprocess.check_output(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT)
+    return {Path(p) for p in output.decode().split("\0") if p and (ROOT / p).is_file()}
+
+
+def _build_reference_corpus(tracked):
+    text_files = {}
+    corpus_parts = []
+    checker_parts = []
+    format_patterns = []
+    for rel in sorted(tracked):
+        posix = rel.as_posix()
+        if posix in EXCLUDED_REF_FILES or posix.startswith(("docs/", "reports/")):
+            continue
+        is_checker = posix in CHECKER_SCRIPTS
+        is_sacred = posix in SACRED_MENU_FILES
+        if not is_checker and rel.suffix.lower() not in TEXT_REF_EXTS:
+            continue
+        if posix.startswith("tools/") and not is_checker:
+            continue
+        text = (ROOT / rel).read_text(encoding="utf-8", errors="replace")
+        if is_checker:
+            checker_parts.append(text)
+            continue
+        text_files[rel] = text
+        if is_sacred or not posix.startswith("assets/textures/") or rel.suffix.lower() in (".tres", ".tscn", ".gdshader"):
+            corpus_parts.append(text)
+        if rel.suffix.lower() == ".gd" and not posix.startswith("tests/"):
+            for match in FORMAT_RES_RE.finditer(text):
+                format_patterns.append(re.sub(r"%[-+0-9.]*[sdif]", "*", match.group(1)))
+    return text_files, "\n".join(corpus_parts), "\n".join(checker_parts), format_patterns
+
+
+def _glb_dir_is_self_contained(glb_dir):
+    glbs = sorted(glb_dir.glob("*.glb"))
+    if not glbs:
+        return False, ""
+    import_text_parts = []
+    for glb in glbs:
+        validate_glb(glb)
+        imp = glb.with_name(glb.name + ".import")
+        if imp.is_file():
+            import_text_parts.append(imp.read_text(encoding="utf-8", errors="replace"))
+    return True, "\n".join(import_text_parts)
+
+
+def referenced_uid(rel, corpus):
+    sidecar = ROOT / (rel.as_posix() + ".import")
+    if not sidecar.is_file():
+        return False
+    match = re.search(r'(?m)^uid="([^"]+)"', sidecar.read_text(encoding="utf-8"))
+    return bool(match and match[1] in corpus)
+
+
+def plan_texture_dedup(tracked, text_files, checker_text, format_patterns=()):
+    import fnmatch
+
+    corpus = "\n".join(text_files.values())
+    pbr_dir = ROOT / "assets/textures/pbr"
+    if not pbr_dir.is_dir():
+        return {}, set(), {}
+    canon_by_hash = {}
+    for rel in sorted(tracked):
+        if rel.parent == Path("assets/textures/pbr") and rel.suffix.lower() in IMAGE_EXTS:
+            canon_by_hash[digest(ROOT / rel)] = rel
+    dedup_map = {}
+    deletes = set()
+    rewrites = {}
+    for folder in (Path("assets/textures/visual_v2"), Path("assets/textures/world_craft")):
+        for rel in sorted(tracked):
+            if rel.parent != folder or rel.suffix.lower() not in IMAGE_EXTS:
+                continue
+            posix = rel.as_posix()
+            if posix in SACRED_MENU_FILES or posix.startswith(("assets/audio/menu_canon/", "assets/textures/menu_canon_pbr/", "assets/ui/", "assets/textures/screens/")):
+                continue
+            canon = canon_by_hash.get(digest(ROOT / rel))
+            if canon is None:
+                continue
+            if (posix in checker_text or rel.name in checker_text or referenced_uid(rel, corpus)
+                    or any(fnmatch.fnmatchcase(posix, pattern) for pattern in format_patterns)):
+                continue
+            sacred_hit = any(
+                (src_rel.as_posix() in SACRED_MENU_FILES) and (posix in body or rel.name in body)
+                for src_rel, body in text_files.items()
+            )
+            if sacred_hit:
+                continue
+            dedup_map[rel] = canon
+            deletes.add(rel)
+            imp = rel.with_name(rel.name + ".import")
+            if imp in tracked:
+                deletes.add(imp)
+    for src_rel, original in text_files.items():
+        updated = original
+        for dup_rel, canon_rel in sorted(dedup_map.items()):
+            dup_posix = dup_rel.as_posix()
+            canon_posix = canon_rel.as_posix()
+            updated = updated.replace(f"res://{dup_posix}", f"res://{canon_posix}")
+            updated = updated.replace(dup_posix, canon_posix)
+            if src_rel.suffix.lower() == ".json" and dup_rel.parent == src_rel.parent:
+                updated = updated.replace(f'"{dup_rel.name}"', f'"../pbr/{canon_rel.name}"')
+        if updated != original:
+            rewrites[src_rel] = updated
+    # Confirm no non-manifest code/scene file still names a deleted duplicate.
+    for dup_rel in sorted(dedup_map):
+        for src_rel, body in text_files.items():
+            if src_rel.suffix.lower() == ".json":
+                continue
+            check_body = rewrites.get(src_rel, body)
+            if dup_rel.as_posix() in check_body or dup_rel.name in check_body:
+                raise ValueError(f"Unrewired duplicate reference remains in {src_rel}: {dup_rel}")
+    return dedup_map, deletes, rewrites
+
+
+def _android_exclude_patterns():
+    cfg = ROOT / "export_presets.cfg"
+    if not cfg.is_file():
+        return []
+    text = cfg.read_text(encoding="utf-8", errors="replace")
+    for section in re.split(r"(?m)^\[preset\.\d+\]\s*$", text):
+        if re.search(r'(?m)^name="Android"$', section):
+            match = re.search(r'(?m)^exclude_filter="([^"]*)"', section)
+            return [p.strip() for p in match.group(1).split(",") if p.strip()] if match else []
+    return []
+
+
+def plan_legacy_prune(tracked, already_deleted, credits, corpus, checker_text, format_patterns):
+    import fnmatch
+
+    pruned = set()
+    glb_rel_dir = Path("assets/models/world_glb")
+    glb_ok, glb_import_text = _glb_dir_is_self_contained(ROOT / glb_rel_dir)
+    exclude_pats = _android_exclude_patterns()
+    for rel in sorted(tracked):
+        if rel in already_deleted or rel.suffix.lower() not in IMAGE_EXTS:
+            continue
+        posix = rel.as_posix()
+        if posix in credits or posix in SACRED_MENU_FILES or posix.startswith(("assets/audio/menu_canon/", "assets/textures/menu_canon_pbr/", "assets/ui/", "assets/textures/screens/")):
+            continue
+        is_glb_orphan = (glb_ok and rel.parent == glb_rel_dir and rel.name not in glb_import_text)
+        is_excluded_legacy = (
+            rel.parent in LEGACY_EXCLUDED_TEXTURE_DIRS
+            and any(fnmatch.fnmatchcase(posix, pat) for pat in exclude_pats)
+        )
+        if not (is_glb_orphan or is_excluded_legacy):
+            continue
+        if posix in checker_text or rel.name in checker_text or rel.stem in checker_text:
+            continue
+        if posix in corpus or rel.name in corpus or rel.stem in corpus or referenced_uid(rel, corpus):
+            continue
+        if any(fnmatch.fnmatchcase(posix, pat) for pat in format_patterns):
+            continue
+        pruned.add(rel)
+        imp = rel.with_name(rel.name + ".import")
+        if imp in tracked:
+            pruned.add(imp)
+    return pruned
+
+
+def _ogg_duration_seconds(src):
+    info = src.read_bytes()[:44]
+    if len(info) < 44 or not info.startswith(b"OggS") or info[28:35] != b"\x01vorbis":
+        raise ValueError(f"Expected Ogg Vorbis audio: {src}")
+    return vorbis_loop_frames(src) / int.from_bytes(info[40:44], "little"), info[39]
+
+
+def budget_audio(rel, scratch, *, compact_stereo=False):
+    from qa_sim import music_post
+
+    src = ROOT / rel
+    dst = scratch / rel
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    folder = scratch / rel.parent / rel.stem
+    folder.mkdir(parents=True, exist_ok=True)
+    seconds, channels = _ogg_duration_seconds(src)
+    if compact_stereo:
+        if channels != 2 or not 15 <= seconds <= 95:
+            raise ValueError(f"Expected a short stereo master: {rel}")
+        # Preserve every frame, both channels and the original playback rate.
+        # Taper only the outer 4 ms to protect the decoded Vorbis wrap.
+        args = ()
+        rate = ("-b:a", "80k")
+        edges = f"afade=t=in:d=0.004,afade=t=out:st={seconds - .004}:d=0.004,"
+    else:
+        if seconds <= 95 or channels != 1:
+            raise ValueError(f"Expected a legacy mono loop longer than 95 s: {rel}")
+        pcm = music_post.decode(src)
+        seconds = 76
+        start = music_post.steadiest_start(pcm, seconds, False)
+        loop = music_post.edge_fade(music_post.cut(pcm, start, seconds, False), 4)
+        src = folder / "cut.f32le"
+        loop.tofile(src)
+        args = ("-ar", str(music_post.SR), "-ac", "1")
+        rate = ("-b:a", "86k", "-minrate:a", "80k", "-maxrate:a", "94k")
+        edges = ""
+    gain, ceiling = 0.0, -2.9
+    for _ in range(4):
+        filters = f"{edges}aresample=48000,volume={gain}dB,alimiter=limit={10 ** (ceiling / 20)}:level=false:latency=true"
+        ffmpeg(src, "-af", filters, "-c:a", "libvorbis", *rate, "-fflags", "+bitexact",
+               "-map_metadata", "-1", "-y", str(dst), input_args=args)
+        stats = measure(dst)
+        if abs(stats[0] + 18.5) <= .2 and stats[1] <= -1.8:
+            break
+        gain += -18.5 - stats[0]
+        ceiling -= max(0, stats[1] + 2)
+    duration = vorbis_loop_frames(dst) / 48000
+    kbps = dst.stat().st_size * .008 / duration
+    if not compact_stereo and (abs(duration - seconds) > .01 or not 80 <= kbps <= 96):
+        raise ValueError(f"Unexpected delivery format: {rel} {duration}s {kbps} kbps")
+    metrics = verify_audio(dst, folder, stats)
+    if compact_stereo:
+        # Vorbis granules can include encoder priming. Measure decoded frames.
+        duration = (folder / "decoded.pcm").stat().st_size / (channels * 4 * 48000)
+        if _ogg_duration_seconds(dst)[1] != channels or abs(duration - seconds) > .003:
+            raise ValueError(f"Stereo duration or channel count changed: {rel}")
+        kbps = dst.stat().st_size * .008 / duration
+    metrics.update(seconds=round(duration, 3), kbps=round(kbps, 2))
+    return rel, dst, metrics
+
+
+def compact_material(rel, scratch):
+    """Keep native resolution and reject large decoded RGB changes."""
+    import numpy as np
+    from PIL import Image
+
+    src = ROOT / rel
+    dst = scratch / rel
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(src) as original:
+        if original.mode != "RGB" or original.size != (1024, 1024):
+            return None
+        original.save(dst, quality=81, method=5)
+        if dst.stat().st_size >= src.stat().st_size:
+            return None
+        with Image.open(dst) as decoded:
+            if decoded.size != original.size or decoded.mode != original.mode:
+                raise ValueError(f"Texture format changed: {rel}")
+            delta = np.asarray(original, dtype=np.float32) - np.asarray(decoded)
+            # Require >= 33 dB PSNR. Normal maps with large angular errors
+            # or high-frequency chroma are better left as supplied.
+            if np.mean(delta ** 2) > 255**2 * 10**(-3.3):
+                return None
+    return dst
+
+
+def compact_delivery(tracked, credits, pending, audio_metrics, scratch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    stereo = []
+    materials = []
+    for rel in sorted(tracked):
+        if rel in pending or rel.as_posix() in SACRED_MENU_FILES:
+            continue
+        if rel.parent in (TEXTURES / "pbr", TEXTURES / "pbr_trillion") and rel.suffix == ".webp":
+            materials.append(rel)
+        row = credits.get(rel.as_posix(), {})
+        if (rel.suffix == ".ogg" and rel.parent in {AUDIO / folder for folder in AUDIO_DIRS}
+                and row.get("author") == "Scott Buckley" and row.get("human_composed")):
+            duration, channels = _ogg_duration_seconds(ROOT / rel)
+            if channels == 2 and 15 <= duration <= 95 and (ROOT / rel).stat().st_size > duration * 12000:
+                stereo.append(rel)
+
+    def encode(rel):
+        return budget_audio(rel, scratch, compact_stereo=True)
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for rel, dst, metrics in pool.map(encode, stereo):
+            pending[rel] = dst
+            audio_metrics[rel] = metrics
+            credits[rel.as_posix()]["sha256"] = digest(dst)
+        for rel, dst in zip(materials, pool.map(lambda p: compact_material(p, scratch), materials)):
+            if dst:
+                pending[rel] = dst
+    for label, files in (("full-length stereo", stereo), ("native-size WebP", materials)):
+        changed = [p for p in files if p in pending]
+        saved = sum((ROOT / p).stat().st_size - pending[p].stat().st_size for p in changed)
+        print(f"  {label}: {len(changed)} files, saved {saved:,} B")
+
+
+def update_media_manifest(manifest_path, deletes, pending, audio_metrics, refs_updated):
+    if not manifest_path.is_file():
+        return None
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    deleted_posix = {rel.as_posix() for rel in deletes}
+    audio_rows = []
+    for row in manifest.get("audio", []):
+        posix = row.get("file", "")
+        if posix in deleted_posix:
+            continue
+        rel = Path(posix)
+        if rel in pending:
+            metrics = dict(audio_metrics[rel])
+            seconds = metrics.pop("seconds", None)
+            kbps = metrics.pop("kbps", None)
+            row = dict(row, after_kb=round(pending[rel].stat().st_size / 1024.0, 1),
+                       metrics=metrics, sha256=digest(pending[rel]))
+            row["pass"] = True
+            row["errors"] = []
+            if seconds is not None:
+                row["seconds"] = seconds
+            if kbps is not None:
+                row["kbps"] = kbps
+        audio_rows.append(row)
+    tex_rows = []
+    for row in manifest.get("textures", []):
+        posix = row.get("file", "")
+        if posix in deleted_posix:
+            continue
+        rel = Path(posix)
+        if rel in pending:
+            row = dict(row, after_kb=round(pending[rel].stat().st_size / 1024.0, 1),
+                       sha256=digest(pending[rel]), errors=[])
+            row["pass"] = True
+        tex_rows.append(row)
+    manifest["audio"] = audio_rows
+    manifest["textures"] = tex_rows
+    failed_audio = sum(1 for r in audio_rows if not r.get("pass"))
+    failed_tex = sum(1 for r in tex_rows if not r.get("pass"))
+    total_kb = sum(float(r.get("after_kb", 0.0)) for r in audio_rows) + sum(float(r.get("after_kb", 0.0)) for r in tex_rows)
+    manifest["gate_pass"] = (failed_audio == 0 and failed_tex == 0)
+    manifest["summary"] = dict(
+        audio_total=len(audio_rows),
+        audio_failed=failed_audio,
+        audio_refs_updated_files=refs_updated,
+        textures_total=len(tex_rows),
+        textures_failed=failed_tex,
+        total_media_mb=round(total_kb / 1024.0, 2),
+    )
+    return json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+
+
+def stage_source_budget_45mb(credits, pending, deletes, scratch, *, preview=False, compact=False):
+    tracked = source_paths()
+    baseline_bytes = sum((ROOT / rel).stat().st_size for rel in tracked)
+    text_files, corpus, checker_text, format_patterns = _build_reference_corpus(tracked)
+    # Count untracked files and scan them for consumers, but never select
+    # untracked or locally modified media as a cleanup candidate.
+    status = subprocess.check_output(
+        ["git", "ls-files", "-z", "--others", "--modified", "--exclude-standard"], cwd=ROOT)
+    protected = {Path(p) for p in status.decode().split("\0") if p}
+    protected.update(p.with_suffix("") for p in list(protected) if p.suffix == ".import")
+    eligible = tracked - protected
+
+    # (a) Hash & rewire byte-identical duplicates in visual_v2/ and world_craft/.
+    dedup_map, dedup_deletes, rewrites = plan_texture_dedup(eligible, text_files, checker_text, format_patterns)
+    dedup_saved = sum((ROOT / rel).stat().st_size for rel in dedup_deletes)
+    deletes.update(dedup_deletes)
+    for rel, body in rewrites.items():
+        if rel in protected:
+            raise ValueError(f"Cannot safely update local references in {rel}")
+        staged = scratch / "rewrites" / rel
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        staged.write_text(body, encoding="utf-8", newline="\n")
+        pending[rel] = staged
+
+    # (b) Prune strictly verified unreferenced legacy media.
+    pruned = plan_legacy_prune(eligible, deletes, credits, corpus, checker_text, format_patterns)
+    prune_saved = sum((ROOT / rel).stat().st_size for rel in pruned)
+    deletes.update(pruned)
+
+    # (c) Only the long legacy masters are shortened.
+    audio_metrics = {}
+    music_long_saved = 0
+    long_candidates = []
+    candidate_pool = sorted(
+        {Path(p) for p in LEGACY_SCOTT_BUCKLEY}
+        | {
+            Path(p) for p, row in credits.items()
+            if isinstance(row, dict) and row.get("author") == "Scott Buckley"
+            and Path(p).suffix.lower() == ".ogg"
+        }
+    )
+    for rel in candidate_pool:
+        if rel not in eligible or rel in deletes or rel.parent not in {AUDIO / d for d in AUDIO_DIRS}:
+            continue
+        seconds, _ = _ogg_duration_seconds(ROOT / rel)
+        if seconds > 95:
+            long_candidates.append(rel)
+    for rel in long_candidates:
+        old_size = (ROOT / rel).stat().st_size
+        old_sha = digest(ROOT / rel)
+        _, dst, metrics = budget_audio(rel, scratch / "budget_audio")
+        new_size = dst.stat().st_size
+        pending[rel] = dst
+        audio_metrics[rel] = metrics
+        music_long_saved += old_size - new_size
+        posix = rel.as_posix()
+        existing = dict(credits.get(posix, {}))
+        if posix in LEGACY_SCOTT_BUCKLEY:
+            title, url = LEGACY_SCOTT_BUCKLEY[posix]
+            credits[posix] = dict(
+                existing,
+                ai_generated=False,
+                author="Scott Buckley",
+                human_composed=True,
+                license="CC-BY-4.0",
+                source=url,
+                source_sha256=existing.get("source_sha256", old_sha),
+                sha256=digest(dst),
+                title=title,
+            )
+        else:
+            credits[posix]["sha256"] = digest(dst)
+
+    remaining = baseline_bytes - dedup_saved - prune_saved - music_long_saved
+    if remaining > SOURCE_TARGET and (preview or compact):
+        print(f"After deduplication, pruning and loop edits: {remaining / 1024**2:.3f} MiB before metadata.")
+        print("Additional lossy compression (apply with --compact-delivery):")
+        compact_delivery(eligible, credits, pending, audio_metrics, scratch / "delivery")
+    # Stage updated credits, license report, and media manifest before final byte accounting.
+    if audio_metrics:
+        credits_staged = scratch / CREDITS.name
+        credits_staged.write_text(json.dumps(credits, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        pending[CREDITS] = credits_staged
+        report_staged = scratch / LICENSES.name
+        report_staged.write_text(license_report(credits), encoding="utf-8")
+        pending[LICENSES] = report_staged
+    manifest_text = update_media_manifest(ROOT / MEDIA_MANIFEST, deletes, pending, audio_metrics, len(rewrites))
+    if manifest_text is not None:
+        manifest_staged = scratch / MEDIA_MANIFEST.name
+        manifest_staged.write_text(manifest_text, encoding="utf-8")
+        pending[MEDIA_MANIFEST] = manifest_staged
+
+    projected = baseline_bytes - sum((ROOT / rel).stat().st_size for rel in deletes)
+    for rel, staged in pending.items():
+        old = (ROOT / rel).stat().st_size if rel in tracked else 0
+        projected += staged.stat().st_size - old
+
+    print(
+        f"Budget breakdown:\n"
+        f"  baseline tracked:      {baseline_bytes:>10,} B ({baseline_bytes / 1024**2:.3f} MiB)\n"
+        f"  (a) dedup textures:   -{dedup_saved:>10,} B ({dedup_saved / 1024**2:.3f} MiB) "
+        f"[{len(dedup_map)} images / {len(dedup_deletes)} files incl. .import, {len(rewrites)} rewrites]\n"
+        f"  (b) pruned orphans:   -{prune_saved:>10,} B ({prune_saved / 1024**2:.3f} MiB) [{len(pruned)} files incl. .import]\n"
+        f"  (c) >95s SB loops:    {-music_long_saved:>+11,} B ({-music_long_saved / 1024**2:+.3f} MiB) "
+        f"[{len(long_candidates)} shortened]\n"
+        f"  projected tracked:     {projected:>10,} B ({projected / 1024**2:.3f} MiB) "
+        f"/ target {SOURCE_TARGET / 1024**2:.1f} MiB / acceptance {SOURCE_ACCEPTANCE / 1024**2:.1f} MiB "
+        f"/ project_gate {SOURCE_LIMIT / 1024**2:.1f} MiB\n"
+        f"  gap vs 44 MiB gate:    {projected - SOURCE_ACCEPTANCE:>+10,} B ({(projected - SOURCE_ACCEPTANCE) / 1024**2:+.3f} MiB)\n"
+        f"  gap vs 45 MiB gate:    {projected - SOURCE_LIMIT:>+10,} B ({(projected - SOURCE_LIMIT) / 1024**2:+.3f} MiB)"
+    )
+    if projected > SOURCE_ACCEPTANCE:
+        raise ValueError(
+            f"Projected source tree exceeds 44.0 MiB acceptance gate: {projected:,} > {SOURCE_ACCEPTANCE:,} B. "
+            f"Use --compact-delivery to include the additional stereo and texture compression. "
+            f"(+{((projected - SOURCE_ACCEPTANCE) / 1024**2):.3f} MiB over 44.0 MiB acceptance gate; "
+            f"+{((projected - SOURCE_LIMIT) / 1024**2):.3f} MiB over 45.0 MiB project_gate; "
+            f"+{((projected - SOURCE_TARGET) / 1024**2):.3f} MiB over 43.5 MiB target)"
+        )
+    return projected
+
+
+def check_budget(pending, deletes=()):
     excluded = {".git", ".godot", "_backup_raw_media", "build"}
     size = sum(p.stat().st_size for p in ROOT.rglob("*")
                if not excluded.intersection(p.relative_to(ROOT).parts) and p.is_file())
+    for rel in deletes:
+        path = ROOT / rel
+        if path.resolve() != path or path.is_symlink():
+            raise ValueError(f"Refusing redirected deletion: {path}")
+        if path.is_file():
+            size -= path.stat().st_size
     for rel, src in pending.items():
         path = ROOT / rel
         if path.resolve() != path or path.is_symlink():
@@ -1250,7 +1820,7 @@ def check_budget(pending):
         raise ValueError("Active repo exceeds 75 MiB")
 
 
-def install(pending, scratch):
+def install(pending, scratch, deletes=()):
     backups = {}
     try:
         for rel, staged in pending.items():
@@ -1267,6 +1837,16 @@ def install(pending, scratch):
                 backups[path] = backup
             finally:
                 local.unlink(missing_ok=True)
+        for rel in sorted(deletes):
+            path = ROOT / rel
+            if rel in pending or not path.exists():
+                continue
+            if path.resolve() != path or path.is_symlink():
+                raise ValueError(f"Refusing redirected deletion: {path}")
+            backup = scratch / f"{len(backups)}.bak"
+            shutil.copy2(path, backup)
+            path.unlink()
+            backups[path] = backup
     except BaseException:
         for path, backup in backups.items():
             if backup.exists():
@@ -1301,6 +1881,10 @@ def main():
     parser.add_argument("--sfx-dir", type=Path, help="Map the fetched pack or import credited recordings (WAV, FLAC, OGG, MP3)")
     parser.add_argument("--comfort-master-sfx", action="store_true",
                         help="Soften existing SFX including only sfx_*.ogg in menu_canon")
+    parser.add_argument("--fit-source-budget-45mb", action="store_true",
+                        help="Deduplicate textures, prune orphans and shorten >95s Buckley loops. Dry-run also previews compact delivery if needed.")
+    parser.add_argument("--compact-delivery", action="store_true",
+                        help="Permit additional lossy stereo Vorbis and native-resolution WebP compression to meet the source budget")
     parser.add_argument("--textures-dir", type=Path, help="PNG/JPEG/WebP: " + ", ".join((*SURFACES, "night_sky")))
     parser.add_argument("--screens-dir", type=Path, help="PNG/JPEG/WebP: " + ", ".join((*SCREENS, "app_icon_1024")))
     parser.add_argument("--map", type=Path, help="JSON mapping relative filenames to canonical stems")
@@ -1308,13 +1892,19 @@ def main():
     parser.add_argument("--verify-only", action="store_true", help="Check installed and supplied packs without writing")
     parser.add_argument("--audit-synth-audio", action="store_true", help="List release and imported masters without writing")
     args = parser.parse_args()
+    if args.compact_delivery and not args.fit_source_budget_45mb:
+        parser.error("--compact-delivery requires --fit-source-budget-45mb")
+    if args.fit_source_budget_45mb and any((args.sfx_dir, args.music_dir, args.ambience_dir, args.models_dir,
+                                          args.textures_dir, args.screens_dir, args.comfort_master_sfx)):
+        parser.error("Run --fit-source-budget-45mb separately after importing assets")
     if args.fetch_cc0_sfx:
         if any(value for key, value in vars(args).items() if key != "fetch_cc0_sfx"):
             parser.error("Run --fetch-cc0-sfx separately before importing")
         fetch_cc0(args.fetch_cc0_sfx)
         return
-    if not any((args.audit_all_sfx, args.models_dir, args.music_dir, args.ambience_dir, args.sfx_dir, args.comfort_master_sfx,
-                args.textures_dir, args.screens_dir, args.verify_only, args.audit_synth_audio, args.dry_run)):
+    if not any((args.audit_all_sfx, args.models_dir, args.music_dir, args.ambience_dir, args.sfx_dir,
+                args.comfort_master_sfx, args.fit_source_budget_45mb, args.textures_dir, args.screens_dir,
+                args.verify_only, args.audit_synth_audio, args.dry_run)):
         parser.error("Supply a pack directory or a read-only mode")
     credits = read_json(ROOT / CREDITS) if (ROOT / CREDITS).exists() else {}
     if args.audit_all_sfx:
@@ -1322,6 +1912,7 @@ def main():
     targets = inventory(credits, args.audit_synth_audio, args.verify_only)
     mapping = read_json(args.map) if args.map else {}
     pending = {}
+    deletes = set()
     with tempfile.TemporaryDirectory(prefix="real-assets-") as temp:
         scratch = Path(temp)
         if args.verify_only:
@@ -1346,10 +1937,12 @@ def main():
         for folder, screens in ((args.textures_dir, False), (args.screens_dir, True)):
             if folder:
                 stage_images(folder, screens, pending, scratch)
-        check_budget(pending)
-        if pending and not (args.verify_only or args.dry_run or args.audit_synth_audio or args.audit_all_sfx):
-            install(pending, scratch)
-            print(f"Installed {len(pending)} files")
+        if args.fit_source_budget_45mb:
+            stage_source_budget_45mb(credits, pending, deletes, scratch, preview=args.dry_run, compact=args.compact_delivery)
+        check_budget(pending, deletes)
+        if (pending or deletes) and not (args.verify_only or args.dry_run or args.audit_synth_audio or args.audit_all_sfx):
+            install(pending, scratch, deletes)
+            print(f"Installed {len(pending)} files, removed {len(deletes)} files")
 
 
 if __name__ == "__main__":

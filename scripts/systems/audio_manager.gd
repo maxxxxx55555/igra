@@ -224,7 +224,7 @@ func _ready() -> void:
 	EventBus.player_health_changed.connect(_on_player_health)
 	EventBus.flashlight_state_changed.connect(_on_flashlight_toggled)
 	EventBus.player_detected.connect(func(_id: StringName) -> void: _one_shot(PLAYER_DETECTED_SFX, -12.0, &"Combat"))
-	EventBus.enemy_attack.connect(func(_dmg: int) -> void: _one_shot(ENEMY_ATTACK_SFX, -10.0, &"Combat"))
+	# BaseMonster owns attack and death vocals at the source position.
 	# Озвучка игровых событий (раньше были немыми).
 	# Physical pickups already play their object-specific clip in ItemPickup3D.
 	EventBus.purchase_success.connect(func(_id: StringName) -> void: _one_shot(PURCHASE_SUCCESS_SFX, -5.0, &"UI"))
@@ -233,22 +233,13 @@ func _ready() -> void:
 	EventBus.district_restored.connect(func(_a: StringName, _b: int) -> void:
 		if not _has_ui_sting("district_restored_sting"):
 			_one_shot(preload("res://assets/audio/craft/sfx_district_restored_sting.ogg"), -4.0, &"UI"))
-	# Пять событий теперь озвучивает UISFX настоящими стингерами на шине UI
-	# (docs/CERT_UIAUDIO.md §4). Процедурный вариант остаётся запасным и молчит,
-	# пока файл стингера на месте, иначе на событие звучали бы оба сразу.
+	# UISFX owns quest and boss feedback. Keep fallbacks only for optional stings.
 	EventBus.achievement_unlocked.connect(func(_id: StringName) -> void:
 		if not _has_ui_sting("achievement_sting"):
 			_one_shot(preload("res://assets/audio/jingles/ach_unlock.ogg"), -6.0, &"UI"))
-	EventBus.quest_completed.connect(func(_id: StringName) -> void:
-		if not _has_ui_sting("daily_complete_sting"):
-			_one_shot(PUZZLE_SOLVED_SFX, -8.0, &"UI"))
 	EventBus.secret_found.connect(func(_id: StringName) -> void:
 		if not _has_ui_sting("secret_discovery_sting"):
 			_one_shot(preload("res://assets/audio/jingles/skill_unlock.ogg"), -8.0, &"UI"))
-	EventBus.enemy_killed.connect(func(_id: StringName) -> void: _one_shot(ENEMY_KILLED_SFX, -11.0, &"Combat"))
-	EventBus.boss_defeated.connect(func() -> void:
-		if not _has_ui_sting("boss_sting"):
-			_one_shot(preload("res://assets/audio/sfx/architect_sting.ogg"), -3.0, &"UI"))
 	EventBus.player_damaged.connect(_on_player_damaged)
 	EventBus.ui_screen_opened.connect(func(_id: StringName) -> void:
 		if not _has_ui_sting("menu_click"):
@@ -262,8 +253,9 @@ func _install_sfx_shelves() -> void:
 		if index < 0:
 			continue
 		var shelf := AudioEffectHighShelfFilter.new()
-		shelf.cutoff_hz = 3800.0
-		shelf.gain = db_to_linear(-3.0 if bus == &"UI" else -2.0)
+		# Ease the 3.2–6.5 kHz edge most on UI clicks and environmental hiss.
+		shelf.cutoff_hz = 3200.0
+		shelf.gain = db_to_linear(-4.0 if bus in [&"UI", &"Environment"] else -3.0)
 		AudioServer.add_bus_effect(index, shelf)
 
 func _notification(what: int) -> void:
@@ -376,10 +368,9 @@ static func _has_ui_sting(sting_name: String) -> bool:
 
 const LIGHT_DISRUPTED_SFX := preload("res://assets/audio/sfx/interact/fuse_box_close.ogg")
 const PLAYER_DETECTED_SFX := preload("res://assets/audio/sfx/sfx_enemy_warn.ogg")
-const ENEMY_ATTACK_SFX := preload("res://assets/audio/sfx/mon_tvar_attack.ogg")
 const PURCHASE_SUCCESS_SFX := preload("res://assets/audio/craft/sfx_ui_confirm_click.ogg")
 const PUZZLE_SOLVED_SFX := preload("res://assets/audio/jingles/quest_complete.ogg")
-const ENEMY_KILLED_SFX := preload("res://assets/audio/sfx/mon_tvar_death.ogg")
+const PLAYER_IMPACT_SFX := preload("res://assets/audio/sfx/sfx_hit.ogg")
 const HURT_SFX := preload("res://assets/audio/sfx/sfx_hurt.ogg")
 const WIND_SFX := preload("res://assets/audio/sfx/amb_wind.ogg")
 const FLASHLIGHT_ON_SFX := preload("res://assets/audio/sfx/sfx_flashlight_on.ogg")
@@ -416,8 +407,9 @@ func _on_player_health(ratio: float) -> void:
 func _on_flashlight_toggled(enabled: bool) -> void:
 	_one_shot(FLASHLIGHT_ON_SFX if enabled else FLASHLIGHT_OFF_SFX, -10.0, &"Environment")
 
-func _on_player_damaged(_amount: int) -> void:
-	_one_shot(HURT_SFX, -8.0, &"Combat")
+func _on_player_damaged(amount: float) -> void:
+	if amount > 0.0 and is_finite(amount):
+		_one_shot(PLAYER_IMPACT_SFX, -9.0, &"Combat")
 
 const SFX_DIR := "res://assets/audio/sfx/"
 
@@ -493,6 +485,10 @@ func _release_voice(voice: AudioStreamPlayer3D) -> void:
 ## Positional one-shot. Every current caller is a combat sound (weapons, monster
 ## cues, hits, player hurt), so Combat is the default; pass &"Environment" for props. Returns the pooled player that took it.
 func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.0, bus: StringName = &"Combat", span := Vector2.ZERO) -> AudioStreamPlayer3D:
+	# Player3D requests the legacy creature grunt just before player_damaged.
+	# Wait for confirmed damage and play only the dry impact above.
+	if bus == &"Combat" and stream == HURT_SFX:
+		return null
 	if stream == null or not position.is_finite() or not is_inside_tree() or not has_voice_room(0 if bus == &"Combat" else 2):
 		return null
 	bus = _resolve_sfx_bus(bus)

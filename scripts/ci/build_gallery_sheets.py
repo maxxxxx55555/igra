@@ -11,8 +11,12 @@ DISTRICTS = (
 SCREENS = ("inventory", "workbench", "codex", "achievements", "death", "ending")
 
 
-def build(folder: Path, names: list[str], columns: int, target: str, *, lit: bool = False) -> None:
-    width, height, label = 480, 270, 36
+def build(folder: Path, names: list[str], columns: int, target: str, *,
+          raw: bool = False, lift: bool = False) -> None:
+    if raw and lift:
+        raise ValueError("Raw captures cannot be lifted")
+    width, height = (1280, 720) if raw else (480, 270)
+    label = 36
     rows = (len(names) + columns - 1) // columns
     sheet = Image.new("RGB", (columns * width, rows * (height + label)), "#17191e")
     draw = ImageDraw.Draw(sheet)
@@ -29,13 +33,15 @@ def build(folder: Path, names: list[str], columns: int, target: str, *, lit: boo
         with Image.open(folder / name) as frame:
             if frame.size != (1280, 720) or not frame.convert("RGB").getbbox():
                 raise ValueError(f"Invalid gallery frame: {name}")
-            thumb = frame.resize((width, height), Image.Resampling.LANCZOS)
-            if lit:
+            # Keep raw RGB pixels at native resolution, with labels outside the image.
+            thumb = frame if raw else frame.resize((width, height), Image.Resampling.LANCZOS)
+            if lift:
                 # Use the same shadow lift for every district, preserving black and white.
                 thumb = thumb.convert("RGB").point(lambda value: round((255 * value) ** 0.5))
             sheet.paste(thumb, (x, y))
-        draw.text((x + 12, y + height + 8), name, font=font, fill="#f6efe0")
-    if lit:
+        caption = name + ("  /  LIFTED (gamma 2.0)" if lift else "")
+        draw.text((x + 12, y + height + 8), caption, font=font, fill="#f6efe0")
+    if lift:
         # Use the spare twelfth cell to distinguish inspection thumbnails from raw captures.
         origin = ((columns - 1) * width + 24, (rows - 1) * (height + label) + 100)
         draw.multiline_text(origin, "STREETS  /  Stage 2\nThumbnail gamma 2.0\nOriginal PNGs retain in-game lighting.",
@@ -52,4 +58,5 @@ if __name__ == "__main__":
     build(root, [f"sec_{s}.png" for s in SCREENS], 3, "sheet_secondary_screens.png")
     lit = [f"{stem}_lit.png" for stem in stems]
     if any((root / name).exists() for name in lit):
-        build(root, lit, 4, "sheet_11_districts_lit.png", lit=True)
+        build(root, lit, 4, "sheet_11_districts_lit_raw.png", raw=True)
+        build(root, lit, 4, "sheet_11_districts_lit.png", lift=True)

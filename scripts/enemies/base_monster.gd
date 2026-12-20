@@ -1364,11 +1364,10 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 	hp -= reduced
 	_hit_feedback(reduced, src_pos, type)
 
-	if player_ref and is_instance_valid(player_ref):
-		if ai_state in SEARCH_STATES:
-			_change_state(State.CHASE)
 	if hp <= 0.0:
 		_die()
+	elif is_instance_valid(player_ref) and ai_state in SEARCH_STATES:
+		_change_state(State.CHASE)
 
 ## What a landed hit shows and plays: the damage number, the sound, the flash, the flinch, the stagger of a heavy hit, the accent of a visible heavy hit or kill, the sparks and the blood, the hit marker of the crosshair. The Architect
 ## answers his own take_damage and called none of it (v10 N059: a bullet on the final boss gave one sound and took hit points off).
@@ -1498,6 +1497,8 @@ func _trigger_flee() -> void:
 func _die() -> void:
 	if ai_state == State.DEAD:
 		return
+	# Play the species cue once while this life still owns its position.
+	play_cue(&"death", 0.0)
 	_change_state(State.DEAD)
 	_death_timer = _Rig.COLLAPSE_SEC + (0.0 if int(SettingsManager.get_setting("graphics_tier", 2)) == 0 else CORPSE_LINGER)
 	EventBus.enemy_killed.emit(monster_id)
@@ -1630,16 +1631,20 @@ func play_cue(cue: StringName, min_interval: float = 2.0) -> void:
 	var am := get_node_or_null("/root/AudioManager")
 	if am == null or not am.has_method("play_sound_3d"):
 		return
-	# play_sound_3d() frees its player on AudioStreamPlayer3D.finished — a
-	# looping stream never fires that signal, so a couple of the cue WAVs
-	# (baked with loop_mode=LOOP_FORWARD for use elsewhere) were leaking a
-	# never-freed, forever-looping player every re-trigger. Cues here are
-	# always one-shot stingers re-triggered by game logic, not stream loops.
-	var stream: AudioStream = load(path)
-	if stream is AudioStreamWAV and (stream as AudioStreamWAV).loop_mode != AudioStreamWAV.LOOP_DISABLED:
-		stream = (stream as AudioStreamWAV).duplicate()
+	# A loop never releases its pooled voice. Preserve the source for other users.
+	var stream := load(path) as AudioStream
+	if stream == null:
+		return
+	if stream is AudioStreamOggVorbis and stream.loop:
+		stream = stream.duplicate()
+		(stream as AudioStreamOggVorbis).loop = false
+		stream.set_meta(&"clip_path", path)
+	elif stream is AudioStreamWAV and stream.loop_mode != AudioStreamWAV.LOOP_DISABLED:
+		stream = stream.duplicate()
 		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_DISABLED
-	var voice := am.play_sound_3d(stream, global_position, float(data.get("db", -6.0))) as AudioStreamPlayer3D
+		stream.set_meta(&"clip_path", path)
+	var gain := minf(float(data.get("db", -6.0)), -6.0)
+	var voice := am.play_sound_3d(stream, global_position, gain, &"Combat") as AudioStreamPlayer3D
 	if is_instance_valid(voice) and cue == &"growl":
 		# Distinguish this low, distant warning from the actual attack.
 		# AudioManager resets pitch on each checkout of a pooled voice.

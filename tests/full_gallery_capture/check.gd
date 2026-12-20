@@ -6,7 +6,7 @@ const Checks := preload("res://scripts/tools/rc16/engine_checks.gd")
 const GAME := preload("res://scenes/main_3d.tscn")
 const MENU := preload("res://scenes/ui/main_menu.tscn")
 const SIZE := Vector2i(1280, 720)
-const LIMIT_MS := 42000
+const LIMIT_MS := 40000
 const DOCUMENT := "doc_blackout_news"
 # Street x/z, yaw and upward pitch in degrees. Landmarks rise north of the grid.
 const VIEWS := {
@@ -27,6 +27,7 @@ var _out := OS.get_environment("TLS_GALLERY_OUT_DIR").strip_edges().replace("\\"
 var _tree: SceneTree
 var _start: int
 var _count := 0
+var _writer := Thread.new()
 
 func _ready() -> void:
 	if not scene_file_path.is_empty():
@@ -66,6 +67,9 @@ func _run() -> void:
 	_tree.root.size = SIZE
 	_tree.root.content_scale_size = SIZE
 	QualityManager.enabled = false
+	# Building each district stalls the main thread. Avoid simulating a burst
+	# of catch-up ticks before the next deliberately posed screenshot.
+	Engine.max_physics_steps_per_frame = 1
 	SettingsManager.set_graphics_tier(0)
 	SettingsManager.set_setting("reduce_ui_motion", true)
 	await _tree.process_frame
@@ -75,6 +79,8 @@ func _run() -> void:
 	var viewport := _tree.root.get_viewport_rid()
 	RenderingServer.viewport_set_update_mode(viewport, RenderingServer.VIEWPORT_UPDATE_DISABLED)
 	var complete := await _capture()
+	if not _finish_write():
+		complete = false
 	RenderingServer.viewport_set_update_mode(viewport, RenderingServer.VIEWPORT_UPDATE_ALWAYS)
 	GameManager.return_to_menu()
 	if _tree.current_scene != null and _tree.current_scene.scene_file_path != Routes.MENU:
@@ -304,10 +310,24 @@ func _save(stem: String, view := Vector4.ZERO, frames := 1, beam: SpotLight3D = 
 			printerr("GALLERY displaced camera ", stem, " ", pos)
 			return false
 	var image := _tree.root.get_texture().get_image()
-	if image == null or image.get_size() != SIZE or image.save_png(_out.path_join(stem + ".png")) != OK:
+	if image == null or image.get_size() != SIZE or not _finish_write():
 		printerr("GALLERY failed ", stem)
 		return false
-	_count += 1
+	# Encode the detached readback while the next screen loads. Only one
+	# writer can be active and the final join is inside the timed interval.
+	if _writer.start(_write_png.bind(image, _out.path_join(stem + ".png"))) != OK:
+		return false
 	print("GALLERY ", stem, " ", Time.get_ticks_msec() - _start)
 	await _tree.process_frame
+	return true
+
+static func _write_png(image: Image, path: String) -> Error:
+	return image.save_png(path)
+
+func _finish_write() -> bool:
+	if not _writer.is_started():
+		return true
+	if _writer.wait_to_finish() != OK:
+		return false
+	_count += 1
 	return true
