@@ -119,10 +119,15 @@ func _build() -> void:
 	var spread := HBoxContainer.new()
 	desk.add_child(spread)
 	spread.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	spread.offset_left = 48
-	spread.offset_right = -48
-	spread.offset_top = 32
-	spread.offset_bottom = -32
+	var fit := func() -> void:
+		var compact := size.y < 360.0
+		spread.offset_left = 12 if compact else 48
+		spread.offset_right = -spread.offset_left
+		spread.offset_top = 8 if compact else 32
+		spread.offset_bottom = -spread.offset_top
+		root.add_theme_constant_override("separation", 6 if compact else 18)
+	resized.connect(fit)
+	fit.call()
 	spread.add_theme_constant_override("separation", 28)
 
 	_index_box = VBoxContainer.new()
@@ -293,7 +298,7 @@ func _refresh() -> void:
 		_open(_selected)
 	elif found == 0:
 		_reader_title.text = LocalizationManager.t("JOURNAL_TAB_DOCUMENTS")
-		_reader_text.text = LocalizationManager.t("TUT_JOURNAL")
+		_reader_text.text = LocalizationManager.t("JOURNAL_EMPTY_DOCUMENTS")
 		_reader_text.scroll_to_line(0)
 		_sync_continuation()
 

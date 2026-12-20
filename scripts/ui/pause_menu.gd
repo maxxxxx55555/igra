@@ -113,17 +113,21 @@ func _build() -> void:
 	add_child(_telemetry)
 
 	var fit := func() -> void:
-		var edge: float = maxf(36.0, size.x * 0.06)
-		var dock_w: float = minf(560.0, size.x - edge * 2.0)
-		var dock_h: float = minf(620.0, size.y - 48.0)
-		var room := size.x - edge * 2.0 - dock_w - 32.0
+		var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+		var available := size / unit
+		dock.scale = Vector2.ONE * unit
+		_telemetry.scale = dock.scale
+		var edge: float = maxf(24.0, available.x * 0.06)
+		var dock_w: float = minf(560.0, available.x - edge * 2.0)
+		var dock_h: float = minf(620.0, available.y - 32.0)
+		var room := available.x - edge * 2.0 - dock_w - 32.0
 		_telemetry.visible = room >= 300.0
 		_telemetry.size = Vector2(clampf(room, 300.0, 380.0), 0)
-		_telemetry.position = Vector2(size.x - edge - _telemetry.size.x, (size.y - _telemetry.size.y) * 0.5)
+		_telemetry.position = Vector2(available.x - edge - _telemetry.size.x, (available.y - _telemetry.size.y) * 0.5) * unit
 		dock.size = Vector2(dock_w, dock_h)
-		dock.position = Vector2(edge, maxf(24.0, (size.y - dock_h) * 0.5))
-	resized.connect(fit)
-	dock.tree_exiting.connect(func() -> void: resized.disconnect(fit), CONNECT_ONE_SHOT)
+		dock.position = Vector2(edge, (available.y - dock_h) * 0.5) * unit
+	get_viewport().size_changed.connect(fit)
+	dock.tree_exiting.connect(get_viewport().size_changed.disconnect.bind(fit), CONNECT_ONE_SHOT)
 	fit.call()
 
 	var scroll := ScrollContainer.new()

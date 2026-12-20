@@ -17,6 +17,7 @@ var _pages: Dictionary = {}
 var _current: int = -1
 var _title_label: Label
 var _close_btn: Button
+var _nav_scroll: ScrollContainer
 
 
 func _ready() -> void:
@@ -30,13 +31,6 @@ func _ready() -> void:
 
 	var root := VBoxContainer.new()
 	add_child(root)
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.offset_left = 48
-	root.offset_right = -48
-	root.offset_top = 32
-	root.offset_bottom = -32
-	root.add_theme_constant_override("separation", 12)
-
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 12)
 	root.add_child(header)
@@ -67,11 +61,16 @@ func _ready() -> void:
 	_close_btn.pressed.connect(_close)
 	header.add_child(_close_btn)
 
-	# Top editorial underline tab bar directly under the header.
-	var nav := HFlowContainer.new()
-	nav.add_theme_constant_override("h_separation", 8)
-	nav.add_theme_constant_override("v_separation", 8)
-	root.add_child(nav)
+	# Keep one swipeable row even when the translated tabs exceed the window.
+	_nav_scroll = ScrollContainer.new()
+	_nav_scroll.follow_focus = true
+	_nav_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_nav_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_nav_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.add_child(_nav_scroll)
+	var nav := HBoxContainer.new()
+	nav.add_theme_constant_override("separation", 8)
+	_nav_scroll.add_child(nav)
 	CraftThemeBridge.add_rule(root)
 
 	for i: int in TABS.size():
@@ -94,10 +93,32 @@ func _ready() -> void:
 	_content.resized.connect(_fit_pages)
 	body.add_child(_content)
 
+	var fit := _fit_chrome.bind(root, header)
+	get_viewport().size_changed.connect(fit)
+	root.tree_exiting.connect(get_viewport().size_changed.disconnect.bind(fit), CONNECT_ONE_SHOT)
+	fit.call()
 	_show_tab(0)
 	EventBus.ui_screen_opened.connect(_on_screen_opened)
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.connect(_on_language_changed)
+
+
+func _fit_chrome(root: VBoxContainer, header: HBoxContainer) -> void:
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	var available := get_viewport_rect().size / unit
+	var compact := available.y <= 440.0
+	var margin := Vector2(18, 10) if compact else Vector2(48, 32)
+	root.scale = Vector2.ONE * unit
+	root.position = margin * unit
+	root.size = available - 2.0 * margin
+	root.add_theme_constant_override("separation", 4 if compact else 12)
+	_title_label.visible = not compact
+	var host: Container = header as Container if compact else root as Container
+	if _nav_scroll.get_parent() != host:
+		_nav_scroll.reparent(host, false)
+		host.move_child(_nav_scroll, 1)
+	_close_btn.custom_minimum_size.x = 104.0 if compact else 144.0
+	_nav_scroll.custom_minimum_size.y = maxf(48.0, UiScale.min_touch())
 
 
 func _exit_tree() -> void:
@@ -184,6 +205,8 @@ func _show_tab(index: int) -> void:
 		page = load(String(TABS[index]["script"])).new()
 		page.set("embedded", true)
 		_pages[id] = page
+		if id in [&"stats", &"bestiary", &"achievements"]:
+			page.child_entered_tree.connect(_fit_embedded_panel, CONNECT_DEFERRED)
 		_content.add_child(page)
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_fit_pages()
@@ -193,6 +216,20 @@ func _show_tab(index: int) -> void:
 	for i: int in _buttons.size():
 		_style_tab_button(_buttons[i], i == index)
 	CraftThemeBridge.follow_tab(_buttons[index])
+	_nav_scroll.ensure_control_visible.call_deferred(_buttons[index])
+
+
+# These pages recreate their standalone panel on a language change. Let the
+# embedded scroll area shrink to the remaining space below the Codex tabs.
+func _fit_embedded_panel(panel: Node) -> void:
+	if not is_instance_valid(panel) or not panel is PanelContainer:
+		return
+	panel.custom_minimum_size = Vector2.ZERO
+	for scroll: ScrollContainer in panel.find_children("*", "ScrollContainer", true, false):
+		scroll.custom_minimum_size = Vector2.ZERO
+		if scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED:
+			scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 func _fit_pages() -> void:

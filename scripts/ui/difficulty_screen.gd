@@ -25,9 +25,11 @@ func _ready() -> void:
 		desc.add_theme_constant_override("line_spacing", 2)
 		desc.add_theme_font_size_override("font_size", 16)
 		desc.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT if pick == selected else ThemeProvider.COLOR_CAPTION_WHITE)
-		desc.position = Vector2(button.position.x + 10.0, button.position.y + button.size.y + 4.0)
-		desc.size = Vector2(button.size.x - 20.0, 52.0)
+		desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		$Panel.add_child(desc)
+	get_viewport().size_changed.connect(_fit)
+	# Give wrapped descriptions a width before Godot measures translated text.
+	_fit()
 	_apply_localization()
 	if is_visible_in_tree():
 		($Panel.get_node(selected) as Button).grab_focus()
@@ -48,6 +50,32 @@ func _apply_localization(_lang: Variant = null) -> void:
 	$Panel/Back.text = LocalizationManager.t("ui_close")
 	for i in PICKS.size():
 		($Panel.get_node(PICKS[i] + "Desc") as Label).text = LocalizationManager.t(DESC_KEYS[i])
+	_fit()
+
+
+func _fit() -> void:
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	var available := get_viewport_rect().size / unit
+	var compact := available.y < 520.0
+	var panel := $Panel as Panel
+	panel.size = (available - Vector2(32, 16)).min(Vector2(720, 496))
+	panel.pivot_offset = panel.size * 0.5
+	panel.scale = Vector2.ONE * unit
+	panel.position = (get_viewport_rect().size - panel.size) * 0.5
+	var width := panel.size.x
+	$Panel/Title.position = Vector2(16, 8)
+	$Panel/Title.size = Vector2(width - 32, 36)
+	$Panel/Back.size = Vector2(208, 48)
+	$Panel/Back.position = Vector2((width - 208) * 0.5, panel.size.y - 60)
+	var step := (panel.size.y - 116.0) / PICKS.size()
+	for i in PICKS.size():
+		var button := panel.get_node(PICKS[i]) as Button
+		var desc := panel.get_node(PICKS[i] + "Desc") as Label
+		var y := 48.0 + i * step
+		button.position = Vector2(20, y + (step - 48) * 0.5 if compact else y)
+		button.size = Vector2(168.0 if compact else width - 40, 48)
+		desc.position = Vector2(204, y) if compact else Vector2(30, y + 48)
+		desc.size = Vector2(width - 224, step) if compact else Vector2(width - 60, step - 48)
 
 ## A pick is a setting: it used to start a new game, which wiped the save with no question (only Play asks).
 func _pick(level: int = 0) -> void:

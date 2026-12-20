@@ -4,6 +4,7 @@ const PANEL_COLOR := Color(UnslopThemeStyler.SLATE, 0.96)
 const FLASHLIGHT := "res://assets/textures/screens_v2/gameover_flashlight.webp"
 const GRADE := preload("res://assets/shaders/terminal_art.gdshader")
 const REVEAL_SECONDS := 0.18
+const TOUCH_LAYOUT := preload("res://scripts/ui/hud_touch_layout.gd")
 
 
 static func _kill_reveal(screen: Control) -> void:
@@ -92,14 +93,12 @@ static func build(screen: Control, loss: bool = false) -> VBoxContainer:
 	fit.call_deferred()
 	return content
 
-## Each ending stands on the Gemini art a screen already ships, so no picture ships twice (Session 39f; the files of
-## assets/store/endings/ were flat procedural skylines and are no longer read).
 const ENDING_ART: Dictionary = {
 	"light": "res://assets/textures/screens/ending_light_bg.webp",
-	"hope": "res://assets/textures/screens/ending_light_bg.webp",
+	"hope": "res://assets/textures/screens/ending_hope_bg.webp",
 	"survivor": "res://assets/textures/screens/ending_survivor_bg.webp",
 	"dark": "res://assets/textures/screens/ending_dark_bg.webp",
-	"truth": "res://assets/textures/screens/ending_survivor_bg.webp",
+	"truth": "res://assets/textures/screens/ending_truth_bg.webp",
 }
 
 # Dawn mix, illuminated title and time between the art and the text.
@@ -131,13 +130,18 @@ static func set_ending(screen: Control, id: StringName) -> void:
 		art.texture = load(ENDING_ART[String(id)]) as Texture2D
 		(art.material as ShaderMaterial).set_shader_parameter(&"dawn", MOODS[String(id)][0])
 
+## Lay out a sheet in device pixels when the expanded canvas would shrink it.
+static func sheet_scale(viewport: Viewport) -> float:
+	return 1.0 / minf(1.0, TOUCH_LAYOUT.pixel_ratio(viewport))
+
+
 static func _fit(screen: Control, scroll: ScrollContainer, center: CenterContainer, panel: PanelContainer, content: VBoxContainer, style: StyleBoxFlat, loss: bool) -> void:
 	if not is_instance_valid(screen) or not screen.is_inside_tree():
 		return
-	var ratio := preload("res://scripts/ui/hud_touch_layout.gd").pixel_ratio(screen.get_viewport())
+	var ratio := TOUCH_LAYOUT.pixel_ratio(screen.get_viewport())
+	var unit := sheet_scale(screen.get_viewport())
 	var text_scale: float = SettingsManager.TEXT_SCALE[clampi(int(SettingsManager.get_setting("text_size", 1)), 0, 2)]
 	var compact := screen.size.y * ratio <= 440.0
-	var unit := 1.0 / minf(1.0, ratio)
 	var margin := (8.0 if compact else 16.0) * unit
 	var inset := UiScale.insets(screen.size)
 	# Reserve the fallen flashlight on the left only when the remaining
@@ -171,7 +175,7 @@ static func _fit(screen: Control, scroll: ScrollContainer, center: CenterContain
 			var font_px: float = 16.0 if compact else 18.0
 			if child == content.get_child(0):
 				font_px = 24.0 if compact else 36.0
-			control.add_theme_font_size_override("font_size", ThemeProvider.size_step(font_px * text_scale / minf(1.0, ratio)))
+			control.add_theme_font_size_override("font_size", ThemeProvider.size_step(font_px * text_scale * unit))
 			control.custom_minimum_size.x = 0.0
 		if control is Label:
 			(control as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

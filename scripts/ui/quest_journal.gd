@@ -176,7 +176,7 @@ func _refresh_list() -> void:
 	for quest_id in QuestManager.quests:
 		var quest: Dictionary = QuestManager.quests[quest_id]
 		var status := QuestManager.get_status(quest)
-		if filter_active and status == QuestManager.STATUS_COMPLETED:
+		if filter_active and status != QuestManager.STATUS_ACTIVE:
 			continue
 		if filter_completed and status != QuestManager.STATUS_COMPLETED:
 			continue
@@ -219,6 +219,11 @@ func _show_quest_detail(quest_id: StringName) -> void:
 
 	var quest: Dictionary = QuestManager.quests.get(String(quest_id), {})
 	if quest.is_empty():
+		if _current_tab == 0:
+			var empty := Label.new()
+			empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			empty.text = LocalizationManager.t("QUEST_NONE_ACTIVE")
+			_detail_panel.add_child(empty)
 		return
 
 	var title := Label.new()

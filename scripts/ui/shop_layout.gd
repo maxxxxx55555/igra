@@ -1,12 +1,14 @@
 extends RefCounted
 ## Quartermaster supply manifest layout: a three-tab terminal with compact
-## horizontal rows, a docked restore footer and the close button below the card.
+## horizontal rows. Short windows dock Close in the header to leave room for purchases.
 
 const ROW := 154.0
 const RESTORE_WIDTH := 240.0
 const SCROLL_PADDING := 10
 const GAP := 12.0
 ## Header bar + tab strip + restore footer: rows never scroll under either.
+const COMPACT_HEIGHT := 440.0
+const COMPACT_CLOSE_WIDTH := 128.0
 const TAB_H := 52.0
 const FOOTER_H := 84.0
 const CHROME := 144.0 + TAB_H + FOOTER_H
@@ -28,19 +30,28 @@ static func extent(viewport: Vector2) -> Vector2:
 
 
 static func fit(data: Dictionary, viewport: Vector2) -> void:
-	var size: Vector2 = extent(viewport)
 	var card: ColorRect = data.card
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(card.get_viewport())
+	var available := viewport / unit
+	var compact := available.y <= COMPACT_HEIGHT
+	var size := available - Vector2(32, 16) if compact else extent(available)
+	card.scale = Vector2.ONE * unit
 	data.underlay.size = viewport
 	card.size = size
+	data.border.size = size + Vector2(4, 4)
+	data.inner.size = size
 	card.pivot_offset = size * 0.5
 	card.position = (viewport - size) * 0.5
 	data.title_lbl.position = Vector2(24.0, 12.0)
 	data.title_lbl.size = Vector2(size.x * 0.52, 36.0)
 	data.content.position = Vector2(24.0, 64.0)
-	data.content.size = Vector2(size.x - 48.0, size.y - 132.0)
+	data.content.size = Vector2(size.x - 48.0, size.y - (72.0 if compact else 132.0))
 	var close_button: Button = data.close_btn
-	close_button.size = Vector2(200.0, 48.0)
-	close_button.position = Vector2((size.x - close_button.size.x) * 0.5, size.y - 58.0)
+	close_button.size = Vector2(COMPACT_CLOSE_WIDTH if compact else 200.0, 48.0)
+	if compact:
+		close_button.position = Vector2(size.x - close_button.size.x - 16, 6)
+	else:
+		close_button.position = Vector2((size.x - close_button.size.x) * 0.5, size.y - 58.0)
 	close_button.add_theme_font_size_override("font_size", 18)
 
 

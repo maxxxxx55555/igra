@@ -1,6 +1,7 @@
 extends Control
 
 const _RemapPanel := preload("res://scripts/ui/remap_panel.gd")
+const _LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
 
 var _tabs: TabContainer
 var _back: Button
@@ -68,11 +69,6 @@ func _build() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH  # centre anchor + grow both = centred
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if get_viewport() != null else Vector2(1280, 720)
-	panel.custom_minimum_size = Vector2(clampf(vp_sz.x - 48.0, 560.0, 996.0), clampf(vp_sz.y - 36.0, 420.0, 632.0))
 	add_child(panel)
 
 	var vb := VBoxContainer.new()
@@ -132,6 +128,18 @@ func _build() -> void:
 		else:
 			UIManager.close(&"settings"))
 	vb.add_child(b)
+	_fit_panel(panel)
+	var fit := _fit_panel.bind(panel)
+	get_viewport().size_changed.connect(fit)
+	panel.tree_exiting.connect(get_viewport().size_changed.disconnect.bind(fit), CONNECT_ONE_SHOT)
+
+
+func _fit_panel(panel: PanelContainer) -> void:
+	var unit := _LAYOUT.sheet_scale(get_viewport())
+	var available := get_viewport_rect().size / unit
+	panel.scale = Vector2.ONE * unit
+	panel.size = (available - Vector2(32, 24)).min(Vector2(996, 632))
+	panel.position = (available - panel.size) * (0.5 * unit)
 
 ## A tab whose rows scroll: the Controls and Accessibility tabs outgrow the panel with their rows, and sooner in a long language.
 func _scroll_tab(tabs: TabContainer, tab_name: String) -> VBoxContainer:
@@ -306,7 +314,7 @@ func _build_graphics_tab(parent: VBoxContainer) -> void:
 		[LocalizationManager.t("opt_low"), LocalizationManager.t("opt_medium"), LocalizationManager.t("opt_high")],
 		func(idx: int) -> void: SettingsManager.set_effects_quality(idx))
 
-	_slider(parent, LocalizationManager.t("Draw Distance"), "draw_distance", 0.0, 100.0, 5.0,
+	_slider(parent, LocalizationManager.t("Draw Distance"), "draw_distance", 10.0, 100.0, 5.0,
 		func(v: float) -> void: SettingsManager.set_draw_distance(v))
 
 func _build_audio_tab(parent: VBoxContainer) -> void:
@@ -459,10 +467,12 @@ func _slider(parent: Node, label: String, key: String, min_v: float, max_v: floa
 	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	readout.add_theme_font_override("font", ThemeProvider.mono_font())
 	readout.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
-	var fmt := "%.0f" if step >= 1 else "%.2f"
-	readout.text = fmt % s.value
+	var volume := key in ["master", "music", "sfx", "voice", "ambient"]
+	var fmt := "%.0f%%" if volume else ("%.0f" if step >= 1 else "%.2f")
+	var multiplier := 100.0 if volume else 1.0
+	readout.text = fmt % (s.value * multiplier)
 	s.value_changed.connect(func(v: float) -> void:
-		readout.text = fmt % v
+		readout.text = fmt % (v * multiplier)
 		if key != "brightness":
 			SettingsManager.set_setting(key, v)
 		callback.call(v)
@@ -511,8 +521,11 @@ func _confirm_reset_progress() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH  # centre anchor + grow both = centred
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(420, 0)
+	panel.custom_minimum_size = Vector2(520, 0)
 	dim.add_child(panel)
+	var unit := _LAYOUT.sheet_scale(get_viewport())
+	panel.scale = Vector2.ONE * unit
+	panel.resized.connect(func() -> void: panel.pivot_offset = panel.size * 0.5)
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)

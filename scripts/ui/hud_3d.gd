@@ -162,7 +162,6 @@ func _ready() -> void:
 	_apply_canonical_theme()
 	_add_status_backing()
 	_apply_safe_area()
-	_remove_dup_leftbottom()
 	_apply_touch_visibility()
 	InputService.quick_slot_requested.connect(_on_quick_slot_key)
 	hp_fill.texture = preload("res://assets/textures/ui_craft/hud_bar_fill_rust.webp")
@@ -262,6 +261,7 @@ func _ready() -> void:
 	_add_log_button()
 	if has_touch_ui():
 		_apply_button_size()
+	# Only the director identifies joystick nodes. The hotbar can occupy the same corner.
 	Ref3HudDirector.deduplicate_joystick(self, get_viewport().get_visible_rect().size, _safe_area_inset)
 	_layout_status()
 	_style_ref3_notice_card()
@@ -1157,14 +1157,6 @@ func _inset_controls(inset: Vector4) -> void:
 	var backing := get_node_or_null("StatusBacking") as Control
 	if backing != null:
 		backing.position += Vector2(inset.x, inset.y)
-
-func _remove_dup_leftbottom() -> void:
-	var vp := get_viewport().get_visible_rect().size
-	for c in get_children():
-		if c is Control and c.visible and c.name != "BottomLeft":
-			var cr: Rect2 = c.get_global_rect()
-			if cr.position.x < vp.x * 0.25 and cr.position.y + cr.size.y > vp.y * 0.75:
-				c.queue_free()
 
 ## Noise/visibility/ammo captions and the sprint/stealth touch
 ## buttons were hardcoded raw text (mixed Russian/English) in the .tscn

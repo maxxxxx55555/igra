@@ -122,6 +122,7 @@ func _show_death_outcome() -> void:
 	var entry := EndingsManager.get_ending_data()
 	outcome.visible = not entry.is_empty()
 	if outcome.visible:
+		preload("res://scripts/ui/terminal_layout.gd").set_ending(death, EndingsManager.get_ending())
 		outcome.text = "%s  ·  %s" % [entry.title, entry.description]
 
 
@@ -316,13 +317,14 @@ func show_screen(screen_name: String, from_pause: bool = false) -> void:
 	d.card.visible = true
 	d.underlay.modulate = Color.WHITE
 	d.card.modulate = Color.WHITE
-	d.card.scale = Vector2.ONE
+	if screen_name != "Shop":
+		d.card.scale = Vector2.ONE
 	if not SettingsManager.get_setting("reduce_ui_motion", false):
 		_opening = create_tween().set_parallel().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		_opening.set_ignore_time_scale(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_opening.tween_property(d.underlay, "modulate:a", 1.0, 0.16).from(0.0)
 		_opening.tween_property(d.card, "modulate:a", 1.0, 0.16).from(0.0)
-		_opening.tween_property(d.card, "scale", Vector2.ONE, 0.16).from(Vector2(0.98, 0.98))
+		_opening.tween_property(d.card, "scale", d.card.scale, 0.16).from(d.card.scale * 0.98)
 	_populate_screen(screen_name)
 	if screen_name == "Shop" and not d.card.has_meta(&"_sodium_styled"):
 		d.card.set_meta(&"_sodium_styled", true)
@@ -1045,33 +1047,29 @@ func _upgrade_preview(id: StringName) -> String:
 	if spec.is_empty():
 		return ""
 	var delta := float(spec.delta)
-	var before: float
-	var after: float
 	if spec.target == "inventory":
-		before = float(InventoryManager.stats.get(spec.field))
-		after = before + delta
+		var before := float(InventoryManager.stats.get(spec.field))
+		var after := before + delta
 		if spec.field == "base_slots":
-			# UpgradeSystem raises the slot floor, preserving skill slots.
+			# Preserve any additional slots already granted by skills.
 			before = InventoryManager.slots.size()
-			after = maxf(before, after)
-	else:
-		var flash := preload("res://data/balance/flashlight_stats.tres")
-		before = float(flash.get(spec.field))
-		after = before + delta
-		var player := get_tree().get_first_node_in_group("player")
-		if player != null and player.has_method("refresh_shop_flashlight_upgrades"):
-			# Player3D applies multipliers to beam energy and normal drain.
-			if spec.field == "energy_on":
-				before = float(player.get("_scene_flashlight_energy")) * (1.0 + float(player.get("_flashlight_brightness_bonus")))
-				after = before * (1.0 + delta)
-			else:
-				var mult := NewGamePlus.get_modifier_multiplier("battery")
-				var factor := after / before
-				before = player.BATTERY_DRAIN_PER_SEC * (1.0 - float(player.get("_flashlight_drain_cut")))
-				if mult > 0.0:
-					before /= mult
-				after = before * factor
-	return "\n%s -> %s" % [String.num(before, 3), String.num(after, 3)]
+			return "\n" + LocalizationManager.tf("SHOP_PREVIEW_SLOTS", [before, maxf(before, after)])
+		return "\n" + LocalizationManager.tf("SHOP_PREVIEW_WEIGHT", [before, after])
+
+	# Show beam strength and drain relative to the unmodified flashlight.
+	var player := get_tree().get_first_node_in_group("player")
+	var live := player != null and player.has_method("refresh_shop_flashlight_upgrades")
+	if spec.field == "energy_on":
+		var beam := 1.0 + float(player.get("_flashlight_brightness_bonus")) if live else 1.0
+		return "\n%d%% › %d%%" % [roundi(100 * beam), roundi(100 * beam * (1.0 + delta))]
+	var flash := preload("res://data/balance/flashlight_stats.tres")
+	var drain := 1.0 - float(player.get("_flashlight_drain_cut")) if live else 1.0
+	var battery_mult := NewGamePlus.get_modifier_multiplier("battery")
+	if live and battery_mult > 0.0:
+		drain /= battery_mult
+	var factor := (flash.drain_per_sec + delta) / flash.drain_per_sec
+	return "\n%d%% › %d%%" % [roundi(100 * drain), roundi(100 * drain * factor)]
+
 
 func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	var header := Label.new()
@@ -1081,6 +1079,8 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	content.add_child(header)
 	header.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	header.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	if _screen_data.Shop.close_btn.position.y < content.position.y:
+		header.offset_right = -_SHOP_LAYOUT.COMPACT_CLOSE_WIDTH - 16.0
 	header.offset_top = 10.0 - content.position.y
 	header.offset_bottom = 48.0 - content.position.y
 	header.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1138,12 +1138,8 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	monitor.autostart = true
 	monitor.timeout.connect(_refresh_store_status)
 	scroll.add_child(monitor)
-	var fit_rows := func() -> void:
-		scroll.position = Vector2(0, _SHOP_LAYOUT.TAB_H + _SHOP_LAYOUT.SCROLL_PADDING)
-		scroll.size = Vector2(content.size.x, maxf(0.0, content.size.y - _SHOP_LAYOUT.TAB_H - _SHOP_LAYOUT.SCROLL_PADDING - _SHOP_LAYOUT.FOOTER_H))
-	content.resized.connect(fit_rows)
-	scroll.tree_exiting.connect(func() -> void: content.resized.disconnect(fit_rows), CONNECT_ONE_SHOT)
-	fit_rows.call()
+	content.resized.connect(_fit_shop_rows)
+	scroll.tree_exiting.connect(content.resized.disconnect.bind(_fit_shop_rows), CONNECT_ONE_SHOT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var grid_container := GridContainer.new()
 	grid_container.name = "ShopGrid"
@@ -1173,7 +1169,7 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	var fit_footer := func() -> void:
 		var footer_y: float = content.size.y - _SHOP_LAYOUT.FOOTER_H + 8.0
 		note.position = Vector2(0, footer_y)
-		note.size = Vector2(content.size.x * 0.4, _SHOP_LAYOUT.FOOTER_H - 16.0)
+		note.size = Vector2(content.size.x - restore.size.x - 16, _SHOP_LAYOUT.FOOTER_H - 16.0)
 		restore.position = Vector2(content.size.x - restore.size.x, footer_y + (note.size.y - restore.size.y) * 0.5)
 	content.resized.connect(fit_footer)
 	restore.tree_exiting.connect(func() -> void: content.resized.disconnect(fit_footer), CONNECT_ONE_SHOT)
@@ -1217,10 +1213,18 @@ func _refresh_store_status() -> void:
 	if _active_screen == "Shop" and _shop_tab != 0 and _shop_live != BillingService.is_live_store_ready():
 		_fill_shop_grid()
 
+func _fit_shop_rows() -> void:
+	var size := _shop_scroll.get_parent_control().size
+	var footer := _SHOP_LAYOUT.FOOTER_H if _shop_tab != 0 else 0.0
+	_shop_scroll.position = Vector2(0, _SHOP_LAYOUT.TAB_H + _SHOP_LAYOUT.SCROLL_PADDING)
+	_shop_scroll.size = Vector2(size.x, maxf(0.0, size.y - _shop_scroll.position.y - footer))
+
+
 func _fill_shop_grid() -> void:
 	if not is_instance_valid(_shop_grid):
 		return
 	_shop_live = _shop_tab != 0 and BillingService.is_live_store_ready()
+	_fit_shop_rows()
 	_shop_note.visible = _shop_tab != 0
 	_shop_restore.visible = _shop_tab != 0
 	for i in range(_shop_tab_buttons.size()):
