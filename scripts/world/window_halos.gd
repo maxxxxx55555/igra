@@ -4,11 +4,11 @@ extends RefCounted
 
 const _SHADER := preload("res://assets/shaders/window_halo.gdshader")
 ## The quad is this many times the pane. It is never drawn without power.
-const SCALE: float = 2.2
+const SCALE: float = 1.78
 ## The render priority of both additive shaders of V1 (the halos and the lamp cones: scripts/world/lamp_details.gd): at the default they were sorted before something that the flashlight draws, and with it on a cone was a cream pyramid that
 ## hid what stood behind it and a halo a pale block (launches 9 to 12 of Session 28, V1B); sorted after every other transparent object they are what they were with it off.
 const RENDER_PRIORITY: int = 5
-const BY_STAGE: Array[float] = [0.0, 0.9, 1.8, 2.6]
+const BY_STAGE: Array[float] = [0.0, 0.38, 0.76, 1.12]
 
 static func build(parent: Node3D, panes: Array[Transform3D], pane_size: Vector2) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()

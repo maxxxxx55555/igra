@@ -3,14 +3,20 @@
 shader_type spatial;
 render_mode blend_add, depth_draw_never, cull_disabled, unshaded, fog_disabled;
 
-uniform vec3 cone_color : source_color = vec3(0.831, 0.663, 0.306);
+// LampDetails writes its district tint at every stage. Anchor the spectrum
+// to sodium without discarding that small district-to-district variation.
+uniform vec3 sodium_color : source_color = vec3(0.90980, 0.65882, 0.27451); // #e8a846
+uniform vec3 cone_color : source_color = vec3(0.90980, 0.65882, 0.27451);
+uniform float mesh_height = 1.0;
 uniform float intensity : hint_range(0.0, 0.45) = 0.13;
 uniform float fresnel_power : hint_range(1.0, 5.0) = 2.5;
 uniform float vertical_fade : hint_range(0.5, 4.0) = 1.9;
 
 varying flat float v_distance_gain;
+varying float v_along;
 
 void vertex() {
+	v_along = clamp(0.5 - VERTEX.y / mesh_height, 0.0, 1.0);
 	vec3 centre = MODELVIEW_MATRIX[3].xyz;
 	float d2 = dot(centre, centre);
 	v_distance_gain = 1.0 - smoothstep(1444.0, 2304.0, d2);
@@ -22,10 +28,11 @@ void vertex() {
 }
 
 void fragment() {
-	float top_soft = smoothstep(0.0, 0.14, UV.y);
-	float bot_fade = pow(clamp(1.0 - UV.y, 0.0, 1.0), vertical_fade);
-	float edge = pow(clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), fresnel_power);
-	float density = clamp(top_soft * bot_fade * edge, 0.0, 1.0);
-	ALBEDO = cone_color * density * intensity;
-	ALPHA = density * v_distance_gain;
+	float head = smoothstep(0.012, 0.15, v_along);
+	float tail = (1.0 - smoothstep(0.65, 0.96, v_along)) * pow(1.0 - v_along, vertical_fade * 0.55);
+	float mu = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
+	float edge = smoothstep(0.035 + min(fwidth(mu), 0.05), 0.68, mu) * pow(mu, fresnel_power * 0.48);
+	ALBEDO = mix(sodium_color, cone_color, 0.10);
+	// Additive blend multiplies by alpha once; no squared density or lit DARK stage.
+	ALPHA = 0.72 * intensity * head * tail * edge * v_distance_gain;
 }

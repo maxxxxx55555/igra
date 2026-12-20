@@ -49,7 +49,17 @@ var _g: Dictionary
 var _arm_batch: MultiMesh
 var _leg_batch: MultiMesh
 var _far_rig: Skeleton3D
-var _far_legs: MultiMeshInstance3D
+var _pose: MeshInstance3D
+var _near_skin: Mesh
+var _far_skin: Mesh
+var _distant := false
+var _jaw_angle := 0.0
+var _phase_kick := 0.0
+var _last_step_ms := -1000
+var _step_clip: AudioStream
+var _step_owner: AudioStreamPlayer3D
+var _stance_index := -1
+var _borrowed := false
 var _mat: StandardMaterial3D
 var _root: Node3D
 var _torso: Node3D
@@ -88,10 +98,10 @@ static func _hash(v: Vector3) -> float:
 	return fposmod(sin(v.dot(Vector3(12.9898, 78.233, 37.719))) * 43758.5453, 1.0)
 
 
-static func _mesh(spec: Array, form: Dictionary, head: bool) -> Mesh:
-	var key: String = str(spec.slice(0, 4)) + str(form) + str(head)
+static func _mesh(spec: Array, form: Dictionary, head: bool, distant := false) -> Mesh:
+	var key: String = str(spec.slice(0, 4)) + str(form) + str(head) + str(distant)
 	if not _meshes.has(key):
-		_meshes[key] = _Shapes.build(spec, form, head)
+		_meshes[key] = _Shapes.build(spec, form, head, distant)
 	return _meshes[key]
 
 
@@ -129,63 +139,214 @@ func build(monster: Node3D, id: StringName) -> void:
 	_arms = _limbs(_look["arms"], _torso, -_hip_y, "Arm")
 	_B10.add_creature_shell(_torso, id, _look, _mat, _hip_y)
 	_fit_backplates(body)
-	if int(SettingsManager.get_setting("graphics_tier", 2)) <= 2 and id != &"boss":
-		_build_distant_pose(id)
+	_bind_skin(monster, id)
+	_step_clip = _load_step(id)
 	if id == &"crawler":
 		_alt(monster)
 
 
-## Mobile-tier background patrols: bind each rigid piece to one pose bone so the
-## original animated silhouette and PBR maps share a single draw. The interactive
-## rig remains authoritative for proximity, light, reactions and telegraphs.
-func _build_distant_pose(id: StringName) -> void:
-	var key := "patrol:" + String(id)
-	if not _meshes.has(key):
-		var tool := SurfaceTool.new()
-		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var bones := PackedInt32Array()
-		var weights := PackedFloat32Array()
-		var body := _torso.get_node("BodyMesh") as MeshInstance3D
-		var shell := _torso.get_node_or_null("ModeledShellLOD") as MeshInstance3D
-		_append_part(tool, bones, weights, body.mesh, 0, body.transform)
-		if shell != null:
-			_append_part(tool, bones, weights, shell.mesh, 0, shell.transform)
-		_append_part(tool, bones, weights, _head.mesh, 1, Transform3D.IDENTITY)
-		for i in _arms.size():
-			_append_part(tool, bones, weights, _arm_batch.mesh, 2 + i, Transform3D.IDENTITY)
-		for i in _legs.size():
-			_append_part(tool, bones, weights, _leg_batch.mesh, 2 + _arms.size() + i, Transform3D.IDENTITY)
-		var arrays := tool.commit_to_arrays()
-		arrays[Mesh.ARRAY_BONES] = bones
-		arrays[Mesh.ARRAY_WEIGHTS] = weights
-		var merged := ArrayMesh.new()
-		merged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		_meshes[key] = merged
-	_far_legs = _root.get_node_or_null("LegMeshes") as MultiMeshInstance3D
+# One draw for all moving anatomy, one optional eye reflection. Source nodes
+# retain the gameplay pivots (head tracking, aim, gait, cues, arachnophobia).
+# Vertices are bound in their *standing* coordinates, not all at the origin.
+func _bind_skin(host: Node3D, id: StringName) -> void:
+	var body := _torso.get_node("BodyMesh") as MeshInstance3D
+	var binds: Array[Transform3D] = [_torso.transform, _torso.transform * _head.transform]
+	for arm in _arms:
+		binds.append(_torso.transform * arm.transform.translated_local(Vector3.DOWN * float(_look["arms"][2]) * 0.5))
+	for leg in _legs:
+		binds.append(leg.transform.translated_local(Vector3.DOWN * _leg_len * 0.5))
+	binds.append(binds[1])
+	var near_key := "sculpt:" + String(id)
+	var far_key := "patrol:" + String(id)
+	if not _meshes.has(near_key):
+		_meshes[near_key] = _bake_skin(body, binds, false)
+		_meshes[far_key] = _bake_skin(body, binds, true)
+	_near_skin = _meshes[near_key]
+	_far_skin = _meshes[far_key]
+	var graft_key := "graft:" + String(id)
+	var path := "res://assets/models/monsters_glb/%s.glb" % id
+	if ResourceLoader.exists(path, "PackedScene"):
+		if not _meshes.has(graft_key):
+			var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
+			var graft := _graft(packed, _near_skin.get_aabb(), binds)
+			if graft != null:
+				_meshes[graft_key] = graft
+		if _meshes.has(graft_key):
+			_near_skin = _meshes[graft_key]
+			_borrowed = true
 	_far_rig = Skeleton3D.new()
-	_far_rig.name = "PatrolLOD"
-	_far_rig.visible = false
+	_far_rig.name = "SculptSkeleton"
 	_root.add_child(_far_rig)
 	var skin := Skin.new()
-	for i in 2 + _arms.size() + _legs.size():
+	for i in binds.size():
 		_far_rig.add_bone("Part%d" % i)
-		skin.add_bind(i, Transform3D.IDENTITY)
-	var pose := MeshInstance3D.new()
-	pose.mesh = _meshes[key]
-	# The raw arrays overlap at the bind origin. Bound the posed head,
-	# shoulders and hips plus a full limb swing, including the gait bob.
-	var envelope := pose.mesh.get_aabb().merge(_head.transform * _head.mesh.get_aabb())
-	envelope.position += _torso.position
-	for arm in _arms:
-		envelope = envelope.expand(_torso.position + arm.position)
-	for leg in _legs:
-		envelope = envelope.expand(leg.position)
-	pose.custom_aabb = envelope.grow(maxf(_leg_len, float(_look["arms"][2])) + 0.25)
-	pose.material_override = _mat
-	pose.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	pose.skeleton = NodePath("..")
-	pose.skin = skin
-	_far_rig.add_child(pose)
+		_far_rig.set_bone_rest(i, binds[i])
+		_far_rig.set_bone_pose(i, binds[i])
+		skin.add_bind(i, binds[i].affine_inverse())
+	_pose = MeshInstance3D.new()
+	_pose.name = "Sculpt"
+	_pose.skeleton = NodePath("..")
+	_pose.skin = skin
+	_pose.mesh = _near_skin
+	_pose.custom_aabb = _near_skin.get_aabb().merge(_far_skin.get_aabb()).grow(maxf(_leg_len, float(_look["arms"][2])) * 0.8)
+	_pose.material_override = _mat
+	_pose.layers = body.layers
+	_far_rig.add_child(_pose)
+	_torso.hide()
+	var legs := _root.get_node_or_null("LegMeshes") as MultiMeshInstance3D
+	if legs != null:
+		legs.hide()
+	var telegraph := host.get_node_or_null("MonsterTelegraph")
+	if telegraph != null:
+		telegraph.set("_mesh_owner", _pose)
+
+
+func _bake_skin(body: MeshInstance3D, binds: Array[Transform3D], far: bool) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var form: Dictionary = _look["form"]
+	_append_part(tool, bones, weights, _mesh(_look["body"], form, false, far), 0, binds[0] * body.transform)
+	var shell := _torso.get_node_or_null("ModeledShellLOD" if far else "ModeledShell") as MeshInstance3D
+	if shell != null and shell.mesh != null:
+		_append_part(tool, bones, weights, shell.mesh, 0, binds[0] * shell.transform)
+	_append_part(tool, bones, weights, _mesh(_look["head"], form, true, far), 1, binds[1])
+	var bone := 2
+	for tag in ["arms", "legs"]:
+		var limb: Array = _look[tag]
+		if int(limb[0]) == 0:
+			continue
+		var spec := ["arm" if tag == "arms" else "leg", limb[1], limb[2], 0.0, -float(limb[2]) * 0.5, 0.0]
+		var shape := _mesh(spec, form, false, far)
+		for i in int(limb[0]):
+			_append_part(tool, bones, weights, shape, bone, binds[bone])
+			bone += 1
+	if not far:
+		# Use the cranial envelope, not the extra crown height, to place teeth.
+		var bare := _mesh(_look["head"], form, true, true)
+		_append_part(tool, bones, weights, _Shapes.mandible(bare.get_aabb(), form), bone, binds[bone])
+	# Preserve the original vertex/bone order: derive an orthonormal tangent
+	# frame per normal rather than re-indexing seams in an already bound skin.
+	var arrays := tool.commit_to_arrays()
+	_tangent_frame(arrays)
+	arrays[Mesh.ARRAY_BONES] = bones
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+# Import the render surfaces only. Never attach GLB lights, collisions, cameras
+# or emission materials. Fit the authored silhouette to the original foot
+# plane; blend the two nearest gameplay joints so arbitrary node names work.
+static func _graft(packed: PackedScene, target: AABB, binds: Array[Transform3D]) -> ArrayMesh:
+	if packed == null:
+		return null
+	var source := packed.instantiate()
+	if source == null:
+		return null
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_gather_surfaces(source, Transform3D.IDENTITY, tool)
+	source.free()
+	var arrays := tool.commit_to_arrays()
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX] if arrays.size() == Mesh.ARRAY_MAX and arrays[Mesh.ARRAY_VERTEX] != null else PackedVector3Array()
+	if vertices.size() < 3:
+		return null
+	var box := AABB(vertices[0], Vector3.ZERO)
+	for v in vertices:
+		box = box.expand(v)
+	if box.size.y <= 0.0001:
+		return null
+	var ratio := target.size.y / box.size.y
+	var offset := target.get_center() - box.get_center() * ratio
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	bones.resize(vertices.size() * 4)
+	weights.resize(bones.size())
+	for i in vertices.size():
+		var v := vertices[i] * ratio + offset
+		vertices[i] = v
+		var first := INF
+		var second := INF
+		var a := 0
+		var b := 0
+		for j in binds.size() - 1:
+			var d := v.distance_squared_to(binds[j].origin)
+			if d < first:
+				second = first
+				b = a
+				first = d
+				a = j
+			elif d < second:
+				second = d
+				b = j
+		var w := clampf(first / maxf(first + second, 0.000001), 0.0, 0.5)
+		bones[i * 4] = a
+		bones[i * 4 + 1] = b
+		weights[i * 4] = 1.0 - w
+		weights[i * 4 + 1] = w
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	_tangent_frame(arrays)
+	arrays[Mesh.ARRAY_BONES] = bones
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+# StandardMaterial's local-space triplanar normal map needs a stable frame,
+# including on imported triangle lists with missing or degenerate UVs.
+static func _tangent_frame(arrays: Array) -> void:
+	var ns: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var ts := PackedFloat32Array()
+	ts.resize(ns.size() * 4)
+	for i in ns.size():
+		var n := ns[i]
+		var t := Vector3.UP.cross(n) if absf(n.y) < 0.96 else Vector3.RIGHT.cross(n)
+		t = t.normalized()
+		ts[i * 4] = t.x
+		ts[i * 4 + 1] = t.y
+		ts[i * 4 + 2] = t.z
+		ts[i * 4 + 3] = 1.0
+	arrays[Mesh.ARRAY_TANGENT] = ts
+
+
+static func _gather_surfaces(node: Node, parent_xf: Transform3D, tool: SurfaceTool) -> void:
+	var xf := parent_xf
+	if node is Node3D:
+		if not node.visible:
+			return
+		xf *= node.transform
+	var mi := node as MeshInstance3D
+	if mi != null and mi.mesh != null:
+		for surface in mi.mesh.get_surface_count():
+			if mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).surface_get_primitive_type(surface) != Mesh.PRIMITIVE_TRIANGLES:
+				continue
+			# GLB surfaces may mix colour, skin and texture attributes. Write
+			# a consistent format before the procedural rig takes ownership.
+			var a := mi.mesh.surface_get_arrays(surface)
+			var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var ix := PackedInt32Array()
+			if a[Mesh.ARRAY_INDEX] != null:
+				ix = a[Mesh.ARRAY_INDEX]
+			else:
+				for i in pos.size():
+					ix.append(i)
+			var normal_xf := xf.basis.inverse().transposed()
+			var mirrored := xf.basis.determinant() < 0.0
+			for i in range(0, ix.size() - 2, 3):
+				var face := (pos[ix[i + 2]] - pos[ix[i]]).cross(pos[ix[i + 1]] - pos[ix[i]]).normalized()
+				for k in 3:
+					var j: int = ix[i + (3 - k if mirrored and k != 0 else k)]
+					var n: Vector3 = a[Mesh.ARRAY_NORMAL][j] if a[Mesh.ARRAY_NORMAL] != null else face
+					tool.set_normal((normal_xf * n).normalized())
+					tool.set_color(a[Mesh.ARRAY_COLOR][j] if a[Mesh.ARRAY_COLOR] != null else Color.WHITE)
+					tool.set_uv(a[Mesh.ARRAY_TEX_UV][j] if a[Mesh.ARRAY_TEX_UV] != null else Vector2.ZERO)
+					tool.add_vertex(xf * pos[j])
+	for child in node.get_children():
+		_gather_surfaces(child, xf, tool)
 
 
 static func _append_part(tool: SurfaceTool, bones: PackedInt32Array, weights: PackedFloat32Array, mesh: Mesh, index: int, xf: Transform3D) -> void:
@@ -202,14 +363,12 @@ static func _append_part(tool: SurfaceTool, bones: PackedInt32Array, weights: Pa
 func set_patrol_lod(background: bool, distance_sq: float) -> bool:
 	if _far_rig == null:
 		return false
-	var cutoff := 15.0 if _far_rig.visible else 17.0
+	var cutoff := 15.0 if _distant else 17.0
 	var far := background and distance_sq > cutoff * cutoff and _flinch_t < 0.0
-	if far == _far_rig.visible:
+	if far == _distant:
 		return false
-	_far_rig.visible = far
-	_torso.visible = not far
-	if _far_legs != null:
-		_far_legs.visible = not far
+	_distant = far
+	_pose.mesh = _far_skin if far else _near_skin
 	return true
 
 
@@ -230,7 +389,7 @@ func _fit_backplates(body: Array) -> void:
 
 func eye_lenses() -> Mesh:
 	var form: Dictionary = _look["form"]
-	if form.has("faceless"):
+	if form.has("faceless") or _borrowed:
 		return null
 	var key := "lenses:" + String(_species)
 	if not _meshes.has(key):
@@ -313,7 +472,10 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 		else:
 			_aim(delta)
 	if dead:
+		if is_instance_valid(_step_owner) and _step_owner.playing:
+			_step_owner.stop()
 		_lie_down(delta)
+		_sync_bones()
 		return
 	_clock += delta
 	if cue_msec < 0:
@@ -325,12 +487,14 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 		_windup = maxf(WINDUP, windup - STRIKE)
 	var strike: Vector2 = _attack(delta)
 	_moving = move_toward(_moving, smoothstep(0.12, 0.6, speed), 6.0 * delta)
+	var previous := _gait_phase
 	var gait_step: float = speed / maxf(0.25, float(_g["s"])) * TAU
 	_gait_phase = fposmod(_gait_phase + delta * gait_step * _moving, TAU)
 	# Warp each stride without changing its distance or skipping footfalls.
 	var beat := sin(_gait_phase * 2.0)
 	var step := _gait_phase + beat * float(_g["hold"]) * 0.65
 	step += sin(_gait_phase) * float(_g["jit"])
+	_stride_sound(previous, step)
 	var bob: float = sin(step * 2.0) * float(_g["bob"]) * _moving
 	var breath: float = sin(_clock * 1.9 + _seed * TAU) * 0.014 * (1.0 - _moving * 0.5)
 	# The ribcage settles over the planted foot before the other side unloads.
@@ -361,6 +525,10 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 	var coil := clampf(-strike.x / 0.55, 0.0, 1.0)
 	var brace := 0.0
 	var sway := sin(step) * _moving
+	# Slow breath plus one narrow involuntary jaw tic, never camera motion.
+	var tic := pow(maxf(0.0, sin(_clock * 2.76 + _seed * TAU)), 18.0)
+	_jaw_angle = -0.09 - 0.065 * sin(_clock * 1.9 + _seed * TAU) - 0.12 * tic - 0.21 * coil
+	_head.rotation.x += 0.035 * tic + inhale * 1.8
 	_head.rotation.z = -0.24 * _head_yaw
 	_torso.rotation.z -= _flinch_dir.x * _flinch_k * 0.38
 	_torso.rotation.x -= 0.19 * coil
@@ -443,16 +611,87 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 		if i == 0 or _species != &"rotter":
 			sw += brace
 		_pose_limb(_arms[i], _arm_batch, i, sw, float(_look["arms"][2]))
-	if _far_rig != null and _far_rig.visible:
-		var torso := _torso.transform
-		_far_rig.set_bone_pose(0, torso)
-		_far_rig.set_bone_pose(1, torso * _head.transform)
-		for i in _arms.size():
-			var wrist := _arms[i].transform.translated_local(Vector3.DOWN * float(_look["arms"][2]) * 0.5)
-			_far_rig.set_bone_pose(2 + i, torso * wrist)
-		for i in _legs.size():
-			var ankle := _legs[i].transform.translated_local(Vector3.DOWN * _leg_len * 0.5)
-			_far_rig.set_bone_pose(2 + _arms.size() + i, ankle)
+	if _phase_kick > 0.0:
+		_phase_kick = maxf(0.0, _phase_kick - delta / 0.72)
+		var recoil := sin((1.0 - _phase_kick) * PI) * _phase_kick
+		_torso.rotation.x -= recoil * 0.66
+		_torso.rotation.z += recoil * 0.21
+		_torso.position.y -= recoil * 0.23
+	_sync_bones()
+
+
+func phase_recoil() -> void:
+	_phase_kick = 1.0
+
+
+func _sync_bones() -> void:
+	var torso := _torso.transform
+	_far_rig.set_bone_pose(0, torso)
+	_far_rig.set_bone_pose(1, torso * _head.transform)
+	for i in _arms.size():
+		var wrist := _arms[i].transform.translated_local(Vector3.DOWN * float(_look["arms"][2]) * 0.5)
+		_far_rig.set_bone_pose(2 + i, torso * wrist)
+	for i in _legs.size():
+		var ankle := _legs[i].transform.translated_local(Vector3.DOWN * _leg_len * 0.5)
+		_far_rig.set_bone_pose(2 + _arms.size() + i, ankle)
+	var jaw := torso * _head.transform * Transform3D(Basis(Vector3.RIGHT, _jaw_angle), Vector3.ZERO)
+	_far_rig.set_bone_pose(2 + _arms.size() + _legs.size(), jaw)
+
+
+static func _load_step(id: StringName) -> AudioStream:
+	var clip := "mon_%s_step" % id
+	match id:
+		&"crawler", &"hunter":
+			clip = "monster_crawler_scrape"
+		&"shadow", &"watcher":
+			clip = "monster_shadow_click"
+		&"sharpshooter":
+			clip = "mon_sniper_step"
+		&"destroyer", &"boss":
+			clip = "mon_brute_step"
+	var path := "res://assets/audio/sfx/%s.ogg" % clip
+	return ResourceLoader.load(path, "AudioStream") as AudioStream if ResourceLoader.exists(path, "AudioStream") else null
+
+
+func _stride_sound(previous: float, step: float) -> void:
+	if _step_clip == null or _moving < 0.48 or previous == _gait_phase:
+		_stance_index = -1
+		return
+	# |sin(step)| peaks once per half cycle. Gate on entry into the loaded
+	# side, rather than a free-running footstep timer.
+	var stance := posmod(floori((step + PI * 0.5) / PI), 2)
+	if _stance_index == stance:
+		return
+	var first := _stance_index < 0
+	_stance_index = stance
+	var now := Time.get_ticks_msec()
+	if first or now - _last_step_ms < 450 or not GameManager.is_playing() or not AudioManager.is_unlocked() or not AudioManager.has_voice_room(2):
+		return
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or _root.global_position.distance_squared_to(camera.global_position) > 484.0:
+		return
+	var foot := _legs[stance] if _legs.size() >= 2 else _root
+	var source := foot.global_transform * (Vector3.DOWN * _leg_len) if foot != _root else foot.global_position
+	if _step_owner == null:
+		_step_owner = AudioStreamPlayer3D.new()
+		_step_owner.name = "StanceFoley"
+		_step_owner.bus = &"Environment"
+		_step_owner.max_distance = 22.0
+		_step_owner.unit_size = 4.0
+		_step_owner.volume_db = -16.0
+		_root.add_child(_step_owner)
+		EventBus.game_state_changed.connect(_on_foley_state)
+	if not AudioManager.admit_clip(_step_clip, _step_owner):
+		return
+	_step_owner.global_position = source
+	_step_owner.stream = _step_clip
+	_step_owner.play()
+	_last_step_ms = now
+
+
+func _on_foley_state(_state: int) -> void:
+	if is_instance_valid(_step_owner) and not GameManager.is_playing():
+		_step_owner.stop()
 
 
 static func _pose_limb(pivot: Node3D, batch: MultiMesh, index: int, angle: float, length: float) -> void:
@@ -561,6 +800,11 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	if EventBus.game_state_changed.is_connected(_on_foley_state):
+		EventBus.game_state_changed.disconnect(_on_foley_state)
+	if is_instance_valid(_step_owner):
+		_step_owner.stop()
+	_step_owner = null
 	cancel_strike()
 	close_trace()
 	_rig_users -= 1

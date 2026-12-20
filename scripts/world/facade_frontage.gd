@@ -13,18 +13,22 @@ var _rng := RandomNumberGenerator.new()
 var _service: bool = false
 var _block_index := 0
 var _district: StringName
+var _bay_index := 0
 
 func begin(district_id: StringName) -> void:
 	_rng.seed = hash("frontage_" + String(district_id))
 	_service = district_id in SERVICE_DISTRICTS
 	_district = district_id
 	_block_index = 0
+	_bay_index = 0
 
 ## Return the entry's horizontal interval so the caller can leave windows clear.
 func add_block(frame: Transform3D, size: Vector3) -> Vector2:
 	var width: float = 3.4 if _service else 1.22
 	var height: float = 2.8 if _service else 2.25
 	var x: float = -size.x * 0.5 + 2.3 if not _service else 0.0
+	# Outer reveals shade the actual door plane. Kickplates and the two
+	# pressed jambs share the existing recess and frame batches.
 	var door := frame.translated_local(Vector3(x, 0.0, 0.0))
 	# Sit ahead of the existing base course (0.18 m) but behind the entry jambs.
 	_box(_recesses, door, Vector3(0.0, height * 0.5, 0.24), Vector3(width, height, 0.08))
@@ -50,6 +54,9 @@ func add_block(frame: Transform3D, size: Vector3) -> Vector2:
 		_box(_recesses, frame, Vector3(display_x, 1.05, 0.24), Vector3(1.5, 1.34, 0.08))
 		for y: float in [0.42, 1.06, 1.69]:
 			_box(_metal, frame, Vector3(display_x, y, 0.34), Vector3(1.58, 0.08, 0.12))
+	if not _service:
+		_box(_frames, door, Vector3(0.0, height + 0.21, 0.32), Vector3(width + 0.65, 0.07, 0.51))
+		_box(_metal, door, Vector3(0.0, 0.49, 0.30), Vector3(width - 0.16, 0.39, 0.025))
 	if _block_index % 3 == 0:
 		_district_bay(frame, size, x, width)
 	_block_index += 1
@@ -156,9 +163,16 @@ func _district_bay(frame: Transform3D, size: Vector3, door_x: float, door_w: flo
 				_box(_metal, bay, Vector3(0, 0.73 + j * 0.41, 0.02), Vector3(w * 0.54, 0.19, 0.20), Vector3(18, 0, 0))
 
 func add_balcony(frame: Transform3D, x: float, y: float) -> void:
+	_bay_index += 1
 	var rail := frame.translated_local(Vector3(x, y - 0.65, 0.0))
 	_box(_metal, rail, Vector3(0.0, 0.88, 0.73), Vector3(1.5, 0.06, 0.06))
 	_box(_metal, rail, Vector3(0.0, 0.10, 0.73), Vector3(1.5, 0.045, 0.045))
+	# Alternate cast panels and open iron rails, with visible end returns.
+	# The cast apron survives Medium in the existing masonry frame batch.
+	if _district == &"residential" and _bay_index % 3 != 0:
+		_box(_frames, rail, Vector3(0.0, 0.35, 0.71), Vector3(1.49, 0.65, 0.085))
+		for side: float in [-0.73, 0.73]:
+			_box(_frames, rail, Vector3(side, 0.35, 0.39), Vector3(0.058, 0.65, 0.68))
 	for post: int in 6:
 		_box(_metal, rail, Vector3(-0.73 + post * 0.292, 0.47, 0.73), Vector3(0.035, 0.88, 0.035))
 	for side: float in [-0.73, 0.73]:
@@ -177,6 +191,13 @@ func _roofline(frame: Transform3D, size: Vector3) -> void:
 	_box(_metal, mast, Vector3(0.0, 2.6, 0.0), Vector3(1.8, 0.045, 0.045))
 	for crossbar: int in 4:
 		_box(_metal, mast, Vector3(-0.7 + crossbar * 0.45, 2.6, 0.0), Vector3(0.035, 0.035, 0.42 + crossbar * 0.13))
+	# Thin copings cast a shadow over the face; machine-room louvers sit
+	# against the flue and do not float on a taller district's roof.
+	if _block_index % 3 == 1:
+		_box(_frames, frame, Vector3(0, size.y - 0.07, 0.08), Vector3(size.x + 0.26, 0.18, 0.44))
+		if _service or _district == &"residential":
+			for slot in 3:
+				_box(_metal, roof, Vector3(0, chimney_height * (0.35 + 0.16 * slot), 0.46), Vector3(0.55, 0.052, 0.065))
 	# Interrupted parapets add a second roof edge instead of another plain cube.
 	for side: float in [-1.0, 1.0]:
 		_box(_roof, frame, Vector3(side * size.x * 0.5, size.y + 0.18, -size.z * 0.5), Vector3(0.20, 0.36, size.z))

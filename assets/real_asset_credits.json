@@ -157,6 +157,81 @@
     "source": "https://commons.wikimedia.org/wiki/File:Howling_wind.ogg",
     "source_sha256": "478b112731e7529626588d450403394b4ddffad0a789fbcb014f42c9909b2f37"
   },
+  "assets/audio/craft/amb_sodium_hum_loop.ogg": {
+    "accent": {
+      "author": "30-cc0-sfx-loops (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/30-cc0-sfx-loops/machine_02.ogg",
+      "source_sha256": "8cade134b4dc17b2037933f74a85c4e1fe25b56465dd472fece68ecb2509a78d"
+    },
+    "author": "30-cc0-sfx-loops (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "84492b41d2b100493c9cbb1ea7398b4c0e34095a1319860642f2cbc38e266da9",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/30-cc0-sfx-loops/rain.ogg",
+    "source_sha256": "8d153f3f6ee266484f679d7149c80a1afcf4dcfeb9f2c1b6206ed780a12273fb"
+  },
+  "assets/audio/craft/sfx_death_cue.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "f71d1a8bf7a8cab0fac9958249fd45bf1d920e815f3879eadb653fe38ce706a2",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/C2%20-%20Sforzando%201.wav",
+    "source_sha256": "9262b69c9412c7e2c0d25a90680d83d59740fb1797a9cdadc43b66f65975116e"
+  },
+  "assets/audio/craft/sfx_district_restored_sting.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactBell_heavy_000.ogg",
+      "source_sha256": "94b8bb5f2d43ab65e4bcc32b28562416e9bc2c51d9fd4be1e333660ee52f977f"
+    },
+    "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "48aea14845c3098a8cbd6f579e099772a5ff23db967f6d40cbabaa687a750265",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+    "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+  },
+  "assets/audio/craft/sfx_ui_confirm_click.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactMetal_light_000.ogg",
+      "source_sha256": "33b5e6e37c6e9d54e07bf5a89b12c76e879f40c1ea83cdd82714df1d6f9fec6d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "4cf34acf02acaf0f58568cdae7003e2a12c0698bba1772f723b57b47063b69f8",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch1.ogg",
+    "source_sha256": "efdd1d1e2904fb2d81259cd96bb80101caceae94be02baa4b5310714a6708b19"
+  },
+  "assets/audio/craft/sfx_ui_hover_tick.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg",
+      "source_sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "bde5eeae10c9c9c285a9987c6dba9a570c96fbaa04e4bc16c67c51a7700607ef",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/mouseclick1.ogg",
+    "source_sha256": "ece1210c62ccae6c9ea4f4c59466d9d453d6b357c7d4b1a6c31196e5e6fea1bf"
+  },
   "assets/audio/ending_music/ending_dark_full.ogg": {
     "ai_generated": false,
     "author": "Scott Buckley",
@@ -176,6 +251,216 @@
     "source": "https://www.scottbuckley.com.au/library/a-kind-of-hope/",
     "source_sha256": "ae787736800ab0f7c3212257ef8884b22977de19c59d9ebca3027c3b797c9bf1",
     "title": "A Kind Of Hope"
+  },
+  "assets/audio/jingles/ach_unlock.ogg": {
+    "accent": {
+      "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+      "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "d320d25b3024687f9da56a133718ccbbe13d960b5017d6e02b737ae26545f2fd",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/handleCoins.ogg",
+    "source_sha256": "8a91f969e932df709df80ee124d86a51389eed9b67f22e5e716bc2bbf60d8dab"
+  },
+  "assets/audio/jingles/ending_dark_sting.ogg": {
+    "accent": {
+      "author": "Red Eclipse ambience",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/Robj1925/free-sfx-library/813cc8a0956de622a273504a2d173e1462894e3b/sounds/redeclipse-ambience/eerie_wind.ogg",
+      "source_sha256": "7c4f53872a17b0d3ef950e62ae8feeb790f17ab79b7096696db553642c9573ff"
+    },
+    "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "dc8337a97a1fdf9e44e9a752c6761a071953eb841b441c3806d3a85de654fc96",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/C2%20-%20Sforzando%201.wav",
+    "source_sha256": "9262b69c9412c7e2c0d25a90680d83d59740fb1797a9cdadc43b66f65975116e"
+  },
+  "assets/audio/jingles/ending_hope_sting.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactBell_heavy_000.ogg",
+      "source_sha256": "94b8bb5f2d43ab65e4bcc32b28562416e9bc2c51d9fd4be1e333660ee52f977f"
+    },
+    "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "10a3e2fb98fe85bffa6d0246f5c46d53e47ec4f6c3c39b81ab00207d19d8d709",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+    "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+  },
+  "assets/audio/jingles/ending_light_sting.ogg": {
+    "accent": {
+      "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+      "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "d0f6695a9ab92e000c607e9a53166a826c1b8a5a60ba74818a7fd39a1ba57c5c",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactBell_heavy_000.ogg",
+    "source_sha256": "94b8bb5f2d43ab65e4bcc32b28562416e9bc2c51d9fd4be1e333660ee52f977f"
+  },
+  "assets/audio/jingles/ending_survivor_sting.ogg": {
+    "accent": {
+      "author": "80-CC0-creature-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/breath.ogg",
+      "source_sha256": "d6ecfd092c261059701fe81581957ce6e67c1737978449bbd98ec6d4f30abb7f"
+    },
+    "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "01714706a22b0abc49b1770dc10b70c04411824d518788e39ff87be0d9d357d4",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+    "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+  },
+  "assets/audio/jingles/ending_truth_sting.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactBell_heavy_000.ogg",
+      "source_sha256": "94b8bb5f2d43ab65e4bcc32b28562416e9bc2c51d9fd4be1e333660ee52f977f"
+    },
+    "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "9bffa616fb9fa3147c9ec6614d6843204f6d61c31012b3c97dd1385b0a3bca83",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/C2%20-%20Sforzando%201.wav",
+    "source_sha256": "9262b69c9412c7e2c0d25a90680d83d59740fb1797a9cdadc43b66f65975116e"
+  },
+  "assets/audio/jingles/quest_complete.ogg": {
+    "accent": {
+      "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+      "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "4cbd36aec55e16710f47f26e7e09af8dd767990752c2496c9b74ebc1a2c2c813",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/bookClose.ogg",
+    "source_sha256": "81e976532565f4372abd14e83d2684195fa548d0a28d345de221e56052454f32"
+  },
+  "assets/audio/jingles/skill_unlock.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactBell_heavy_000.ogg",
+      "source_sha256": "94b8bb5f2d43ab65e4bcc32b28562416e9bc2c51d9fd4be1e333660ee52f977f"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "726237317211764fb92bbed866f59ccfcd813a347748ea261b1d6dc742d50be8",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+    "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+  },
+  "assets/audio/menu_canon/sfx_lamp_relay_ignite.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch1.ogg",
+      "source_sha256": "efdd1d1e2904fb2d81259cd96bb80101caceae94be02baa4b5310714a6708b19"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "01b6976fd98acb5bbcd74500aab57b7520e1e5c8c66ccf45eb46d27ea24a54da",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+    "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+  },
+  "assets/audio/menu_canon/sfx_step_wet_asphalt_01.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_001.ogg",
+      "source_sha256": "507a75eb19b897087855a3be3cf11a12d7fa37d143ad535eeebe0b8031c7325d"
+    },
+    "author": "100-cc0-sfx-2 (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "e8f782b293a135e6a3b4aabd3665d0588ef8f156d02ac4784d79f5ff603636bc",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-cc0-sfx-2/sfx100v2_footstep_wet_01.ogg",
+    "source_sha256": "c2663b62fc7239972c044719b95daec4004976fc9bd0a1678c06170d99a3d408"
+  },
+  "assets/audio/menu_canon/sfx_step_wet_asphalt_02.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_002.ogg",
+      "source_sha256": "b21fa546d74941196b25da8a20b7010abd8c05c4fcf93545d1f344e66a664e13"
+    },
+    "author": "100-cc0-sfx-2 (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "01b86cfd327fcc6aa40c76d0a921229753a349eec5b5f7b4beb3aafa1fc5bc6d",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-cc0-sfx-2/sfx100v2_footstep_wet_02.ogg",
+    "source_sha256": "b2cfbdd75ee970dcb68cc157fec818eda2f5802989b0da684aa67817cb914b52"
+  },
+  "assets/audio/menu_canon/sfx_step_wet_asphalt_03.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_003.ogg",
+      "source_sha256": "8b513c2f0316324060b9174b8f28df6c2147418c506e6a53b77f18e149a5547b"
+    },
+    "author": "100-cc0-sfx-2 (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "d958fdb9159a86a7df350708e7158471c8d2691f5fac1f3f21955df861d6267b",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-cc0-sfx-2/sfx100v2_footstep_wet_03.ogg",
+    "source_sha256": "4d475dd54d72a862cb72fcff4d1970161e619352f500f8b75755a2f5e987513e"
+  },
+  "assets/audio/menu_canon/sfx_ui_brass_click.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPlate_light_000.ogg",
+      "source_sha256": "6e797cf8a5bfc52d7ed5eb47c227974c1cf2a674954fec5b539cea7d62c7282c"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "7e47a890c0bf2fabf9e619acbb6bb2e4825c7ccc6f55fff1272f9a2731040cb8",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg",
+    "source_sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+  },
+  "assets/audio/menu_canon/sfx_ui_brass_hover.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactMetal_light_000.ogg",
+      "source_sha256": "33b5e6e37c6e9d54e07bf5a89b12c76e879f40c1ea83cdd82714df1d6f9fec6d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "702cbdd4aa2213d0d150e66bb37b18208188356bead076ae47cda42c9d4c4cd1",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/mouseclick1.ogg",
+    "source_sha256": "ece1210c62ccae6c9ea4f4c59466d9d453d6b357c7d4b1a6c31196e5e6fea1bf"
   },
   "assets/audio/music/cue_death.ogg": {
     "ai_generated": false,
@@ -385,7 +670,7 @@
     "sha256": "cbc9a9c3e37d0d64fb321cdd7229c3dd01d8d08df58ea6978f4219f4a5f7424a",
     "source": "https://www.scottbuckley.com.au/library/midvinter/",
     "source_sha256": "a00ded74657621a0dd4d735bdda4ee261be807d576460d1c5ccf4e7cefe68476",
-    "title": "Midvinter ❄️"
+    "title": "Midvinter \u2744\ufe0f"
   },
   "assets/audio/music/substation.ogg": {
     "ai_generated": false,
@@ -416,6 +701,2076 @@
     "source": "https://www.scottbuckley.com.au/library/nightfall/",
     "source_sha256": "0f34eae9ec59f4ee1cc9340bdda5e5c1bd582ba027c21a28df7ca0f97180a6cf",
     "title": "Nightfall"
+  },
+  "assets/audio/one_shots/breath_low_loop.ogg": {
+    "accent": {
+      "author": "80-CC0-creature-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/breath.ogg",
+      "source_sha256": "d6ecfd092c261059701fe81581957ce6e67c1737978449bbd98ec6d4f30abb7f"
+    },
+    "author": "80-CC0-creature-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "56182525c53e02ec85121172e3dcfbcc477b1b68f91866867ee22cb2c0d52b3d",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/breath.ogg",
+    "source_sha256": "d6ecfd092c261059701fe81581957ce6e67c1737978449bbd98ec6d4f30abb7f"
+  },
+  "assets/audio/one_shots/heartbeat_low_loop.ogg": {
+    "accent": {
+      "author": "80-CC0-creature-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/breath.ogg",
+      "source_sha256": "d6ecfd092c261059701fe81581957ce6e67c1737978449bbd98ec6d4f30abb7f"
+    },
+    "author": "bart (OpenGameArt)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "dda1f8edd482b32e2c3c096aa090240c8f823b0e330e1f27051a690d436fb220",
+    "source": "https://raw.githubusercontent.com/chunkymusk/nightfall-horror-pack/eb62e94f8d2606f780ae36dd8e095bfa3641f3ce/sources/sounds/raw/oga_heartbeat.wav",
+    "source_sha256": "91c6d6a0be7bbeff048b8f8a3175a4eac973b7caebf260a797ef6327945878f5"
+  },
+  "assets/audio/one_shots/rain_on_metal_loop.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPlate_light_000.ogg",
+      "source_sha256": "6e797cf8a5bfc52d7ed5eb47c227974c1cf2a674954fec5b539cea7d62c7282c"
+    },
+    "author": "30-cc0-sfx-loops (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "f5b533d6d21b2c3a3877d72a7cd176a4dbf8aa8cd1d491c13f8f4334627a16d6",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/30-cc0-sfx-loops/rain.ogg",
+    "source_sha256": "8d153f3f6ee266484f679d7149c80a1afcf4dcfeb9f2c1b6206ed780a12273fb"
+  },
+  "assets/audio/one_shots/thunder_far.ogg": {
+    "accent": {
+      "author": "Red Eclipse ambience",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/Robj1925/free-sfx-library/813cc8a0956de622a273504a2d173e1462894e3b/sounds/redeclipse-ambience/eerie_wind.ogg",
+      "source_sha256": "7c4f53872a17b0d3ef950e62ae8feeb790f17ab79b7096696db553642c9573ff"
+    },
+    "author": "100-cc0-sfx-2 (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "e7e571d1c70ee7e9fd9293ff5fc69dbf327a5183f640a244edc72062df887571",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-cc0-sfx-2/sfx100v2_thunder_01.ogg",
+    "source_sha256": "8a4f1dee999546b363f989eff92174375eeae7c241dc9beaa0892fb131ef12a9"
+  },
+  "assets/audio/one_shots/thunder_near.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_slam_01.ogg",
+      "source_sha256": "a335ccf202578bd740f930f0648a4dcbbbce3ebb2519335be023532578f56176"
+    },
+    "author": "100-cc0-sfx-2 (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "7adfb8f2de37ef466d7c6a506b40200dcacefd890700bc99960ed195196ab8e8",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-cc0-sfx-2/sfx100v2_thunder_01.ogg",
+    "source_sha256": "8a4f1dee999546b363f989eff92174375eeae7c241dc9beaa0892fb131ef12a9"
+  },
+  "assets/audio/sfx/amb_wind.ogg": {
+    "accent": {
+      "author": "30-cc0-sfx-loops (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/30-cc0-sfx-loops/rain.ogg",
+      "source_sha256": "8d153f3f6ee266484f679d7149c80a1afcf4dcfeb9f2c1b6206ed780a12273fb"
+    },
+    "author": "Red Eclipse ambience",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "1563d1b106a7d60a6554b2269333018e91a5b0aa39a69c1aec0b95e44d9520c4",
+    "source": "https://raw.githubusercontent.com/Robj1925/free-sfx-library/813cc8a0956de622a273504a2d173e1462894e3b/sounds/redeclipse-ambience/eerie_wind.ogg",
+    "source_sha256": "7c4f53872a17b0d3ef950e62ae8feeb790f17ab79b7096696db553642c9573ff"
+  },
+  "assets/audio/sfx/architect_sting.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/sci-fi-sounds/Audio/impactMetal_000.ogg",
+      "source_sha256": "956c6612a256aa1a67a2327fffe2454f6b1d82e4c1c2be28fd66916335d5b1d6"
+    },
+    "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "73757c1bbe13c69de194b6d5b1d69caf670ecf7dc055dd5a12639278beaaf032",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/C2%20-%20Sforzando%201.wav",
+    "source_sha256": "9262b69c9412c7e2c0d25a90680d83d59740fb1797a9cdadc43b66f65975116e"
+  },
+  "assets/audio/sfx/footstep_concrete.ogg": {
+    "accent": {
+      "author": "75-cc0-breaking-falling-hit-sfx (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_02.ogg",
+      "source_sha256": "c8421825c5e08e4bf4ed290232963aeffcf4e179c28d33a6714c5fb9704f799f"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "ba004a34d082b7664ebff31cda00590643f3c28942892497aa9bae0c9054b308",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_001.ogg",
+    "source_sha256": "507a75eb19b897087855a3be3cf11a12d7fa37d143ad535eeebe0b8031c7325d"
+  },
+  "assets/audio/sfx/footstep_metal.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactMetal_light_000.ogg",
+      "source_sha256": "33b5e6e37c6e9d54e07bf5a89b12c76e879f40c1ea83cdd82714df1d6f9fec6d"
+    },
+    "author": "warfork-cc0/sounds/world (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "52740167068b8df143d8104093e7ba0a33e2827ecb0a52ea57e7a418ad89c71e",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/warfork-cc0/sounds/world/ft_step_met1.ogg",
+    "source_sha256": "d1a20e5e21bef337a0bfe0ace911f8e76e539bb55e4a4883f76f4806846306e6"
+  },
+  "assets/audio/sfx/footstep_wood.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/creak1.ogg",
+      "source_sha256": "8a346186fd297254248cab8e8117060a52a5cf2a84f603153a762108550ea95e"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "3e85ecbde11a7ee52c3647538b62fa96c9afa562990132f1d19593dc0a67bca7",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_wood_002.ogg",
+    "source_sha256": "9ff095b05cee5eec40b081defe3f0eef7232bb16d4865ce03b9f6dbab875cfdd"
+  },
+  "assets/audio/sfx/footsteps/concrete_jog.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "c79f18c3e435ae3f6ce9a40dbbab4dfa9155c8cd618ce92b1d5151fc9d5c96c4",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_001.ogg",
+    "source_sha256": "507a75eb19b897087855a3be3cf11a12d7fa37d143ad535eeebe0b8031c7325d"
+  },
+  "assets/audio/sfx/footsteps/concrete_sprint.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "b751f55e7b92c3afe2a873df83257053c8cf7740b1adece145581259703b422c",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_002.ogg",
+    "source_sha256": "b21fa546d74941196b25da8a20b7010abd8c05c4fcf93545d1f344e66a664e13"
+  },
+  "assets/audio/sfx/footsteps/concrete_walk.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "9ff2056ff65e731ceb8ccfbe7159012c7a916278ba0b35ff13b6928e709b8474",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_000.ogg",
+    "source_sha256": "d7267e183067757c92c169de2a379abea592cfca6b39bb2e8feea15221ad79fe"
+  },
+  "assets/audio/sfx/footsteps/grass_jog.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/cloth1.ogg",
+      "source_sha256": "ddb93a3671233f95da0e0b10367f082f7eb42fa6caaddcf776410aa8833c747d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "28069541e370777d2a04efa5196979fe9c1dc153cff9b72a1f3980093d7f26b9",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_grass_001.ogg",
+    "source_sha256": "fb28781bd22b2eefdc14077f1adf5c94d7fe9c3a130194633b55f3e0d39d9f04"
+  },
+  "assets/audio/sfx/footsteps/grass_sprint.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/cloth1.ogg",
+      "source_sha256": "ddb93a3671233f95da0e0b10367f082f7eb42fa6caaddcf776410aa8833c747d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "170822ad67472a259a2a7f63f77b40fdace6214e4a89e6cbfa87e8d170a41132",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_grass_002.ogg",
+    "source_sha256": "73a520139f5be716a403bfe9c80e0e94d1e61d8e9de04a354b336392164b53dc"
+  },
+  "assets/audio/sfx/footsteps/grass_walk.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/cloth1.ogg",
+      "source_sha256": "ddb93a3671233f95da0e0b10367f082f7eb42fa6caaddcf776410aa8833c747d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "da6e9993023deefce89a252d4b5863ba8a2ad51126b5b6627043063f473c39b1",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_grass_000.ogg",
+    "source_sha256": "9d49497777405d78d7cf7f2888e28277f3a23192300cfd1d79d54876b20f479f"
+  },
+  "assets/audio/sfx/footsteps/gravel_jog.ogg": {
+    "accent": {
+      "author": "75-cc0-breaking-falling-hit-sfx (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_02.ogg",
+      "source_sha256": "c8421825c5e08e4bf4ed290232963aeffcf4e179c28d33a6714c5fb9704f799f"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "da5bdd64889b862bc02375c071d99cf16d015ce2904d35325d9aca563069061c",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_001.ogg",
+    "source_sha256": "507a75eb19b897087855a3be3cf11a12d7fa37d143ad535eeebe0b8031c7325d"
+  },
+  "assets/audio/sfx/footsteps/gravel_sprint.ogg": {
+    "accent": {
+      "author": "75-cc0-breaking-falling-hit-sfx (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_03.ogg",
+      "source_sha256": "16080f9bc90924b0e4ede52922529e30e34e72af32a505b39bdfc5ebcbb9248c"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "75495ca8f6b660b917f1ab85d393f58fffb60dbb87328bd2b0c55efebf17e19f",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_002.ogg",
+    "source_sha256": "b21fa546d74941196b25da8a20b7010abd8c05c4fcf93545d1f344e66a664e13"
+  },
+  "assets/audio/sfx/footsteps/gravel_walk.ogg": {
+    "accent": {
+      "author": "75-cc0-breaking-falling-hit-sfx (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_01.ogg",
+      "source_sha256": "9e58d2d3302c1bad27267cef6a2b3b47bb636f49f77d8e4b986ac81a26e80d7b"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "2df57c29f0cd4b29eb77f98e00826fd96a7f544e6189947de083a999b2825e82",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_000.ogg",
+    "source_sha256": "d7267e183067757c92c169de2a379abea592cfca6b39bb2e8feea15221ad79fe"
+  },
+  "assets/audio/sfx/footsteps/metal_jog.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactMetal_heavy_000.ogg",
+      "source_sha256": "e07045693e4a2b3d165c424e3dab4c781d9ff8880a386880ac89a51315d7f831"
+    },
+    "author": "warfork-cc0/sounds/world (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "89e0648b17e32771933df8116d9a382295ccc32e84580cf35069b346fe21824d",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/warfork-cc0/sounds/world/ft_step_met2.ogg",
+    "source_sha256": "d693e087cdf560b97a5679d93dd1c693de47eb5ea244095a80d68e96e4045ad9"
+  },
+  "assets/audio/sfx/footsteps/metal_sprint.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactMetal_heavy_000.ogg",
+      "source_sha256": "e07045693e4a2b3d165c424e3dab4c781d9ff8880a386880ac89a51315d7f831"
+    },
+    "author": "warfork-cc0/sounds/world (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "7332b2febb8c3c2763028e4611403408c72586412b197b0bf21eb73cbb2f11ab",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/warfork-cc0/sounds/world/ft_step_met3.ogg",
+    "source_sha256": "4e615013221af9de8d198ba0424a98da5d14bfe94c138f8fade0c7d9c4859117"
+  },
+  "assets/audio/sfx/footsteps/metal_walk.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactMetal_heavy_000.ogg",
+      "source_sha256": "e07045693e4a2b3d165c424e3dab4c781d9ff8880a386880ac89a51315d7f831"
+    },
+    "author": "warfork-cc0/sounds/world (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "a99512e8c2f2bfa7579273df57467f13db4828c0ade32e08e70bcb7a8b3daef1",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/warfork-cc0/sounds/world/ft_step_met1.ogg",
+    "source_sha256": "d1a20e5e21bef337a0bfe0ace911f8e76e539bb55e4a4883f76f4806846306e6"
+  },
+  "assets/audio/sfx/footsteps/tile_jog.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPlate_light_000.ogg",
+      "source_sha256": "6e797cf8a5bfc52d7ed5eb47c227974c1cf2a674954fec5b539cea7d62c7282c"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "57e56f7f859b0b0f906dc39011b7f3e85738a50a6eedffd5ec4b724f27559f10",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_001.ogg",
+    "source_sha256": "507a75eb19b897087855a3be3cf11a12d7fa37d143ad535eeebe0b8031c7325d"
+  },
+  "assets/audio/sfx/footsteps/tile_sprint.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPlate_light_000.ogg",
+      "source_sha256": "6e797cf8a5bfc52d7ed5eb47c227974c1cf2a674954fec5b539cea7d62c7282c"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "2b2b8d9ec40d24bdb605dd81442b6621f82ea77b0bde664c1acd92928bc1c6bf",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_002.ogg",
+    "source_sha256": "b21fa546d74941196b25da8a20b7010abd8c05c4fcf93545d1f344e66a664e13"
+  },
+  "assets/audio/sfx/footsteps/tile_walk.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPlate_light_000.ogg",
+      "source_sha256": "6e797cf8a5bfc52d7ed5eb47c227974c1cf2a674954fec5b539cea7d62c7282c"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "09fbd2a00eba3b3150805099840b21454fb5d9652a8c424aa7c69b33c5da804d",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_000.ogg",
+    "source_sha256": "d7267e183067757c92c169de2a379abea592cfca6b39bb2e8feea15221ad79fe"
+  },
+  "assets/audio/sfx/footsteps/wood_jog.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/creak1.ogg",
+      "source_sha256": "8a346186fd297254248cab8e8117060a52a5cf2a84f603153a762108550ea95e"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "d2e1f19552ff314dd3be722bced38b74841b34a0c07bc381e9889c1a038d4a66",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_wood_001.ogg",
+    "source_sha256": "e4f68e1c9fd55b4dc8ca89ed2bbab6f200171bc54bdc18aa96b80d8e7336f462"
+  },
+  "assets/audio/sfx/footsteps/wood_sprint.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/creak1.ogg",
+      "source_sha256": "8a346186fd297254248cab8e8117060a52a5cf2a84f603153a762108550ea95e"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "a91c01ea46df18d36fd7d29c2d97f02e997a448910d6308a1528c280df446a76",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_wood_002.ogg",
+    "source_sha256": "9ff095b05cee5eec40b081defe3f0eef7232bb16d4865ce03b9f6dbab875cfdd"
+  },
+  "assets/audio/sfx/footsteps/wood_walk.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/creak1.ogg",
+      "source_sha256": "8a346186fd297254248cab8e8117060a52a5cf2a84f603153a762108550ea95e"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "5d87b0e17e5eeb54b5564815f88e0c61edf4fb1c1b408d9e3e3b8dae7f914f70",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_wood_000.ogg",
+    "source_sha256": "5f1c252942a220d658121bd9417448cd19649ded9fff2ff15f6e50899373ce8e"
+  },
+  "assets/audio/sfx/interact/cabinet_close.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+      "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "19b797032a79fd03a65bce1e90aad70248a046bfcb690734660a1a7e550ac798",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/bookClose.ogg",
+    "source_sha256": "81e976532565f4372abd14e83d2684195fa548d0a28d345de221e56052454f32"
+  },
+  "assets/audio/sfx/interact/cabinet_open.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/creak1.ogg",
+      "source_sha256": "8a346186fd297254248cab8e8117060a52a5cf2a84f603153a762108550ea95e"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "cc38b00ba42de958cfa75aeace412f92e74d220b777c48821d92f35d720cab55",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+    "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+  },
+  "assets/audio/sfx/interact/cable_connect.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_interfacesounds/Audio/switch_002.ogg",
+      "source_sha256": "6fc395be2ad1f99ce318a5d28f98fb76dbeb676d83a0b28239d8c1fb90736180"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "99bca04b11899204726f6c314a297bb62e612b117babdbbbdb89ab8a3000e7e7",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg",
+    "source_sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+  },
+  "assets/audio/sfx/interact/door_close_metal.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_slam_01.ogg",
+      "source_sha256": "a335ccf202578bd740f930f0648a4dcbbbce3ebb2519335be023532578f56176"
+    },
+    "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "9ca875a558c6b8b23dd867d9125b469693e6207ba73dfc4aa7c892baed946fbc",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_close_01.ogg",
+    "source_sha256": "f504b912782760ff3ec25814db6c27bd2d884a94cda2a94d0ffbec921ab478b6"
+  },
+  "assets/audio/sfx/interact/door_close_wood.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactWood_heavy_000.ogg",
+      "source_sha256": "15ff82332f342c30e469215539e1cc57e11b221aa2cf7e11e811d313a9927f3d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "1e9fc6f68f112627b4b73a84238f0f19e7cafff0bd0309594ff239b3b9a6c46e",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/doorClose_1.ogg",
+    "source_sha256": "834d29c60a8a8bfb50b158cdb6b7dfa8f02812a408a1ee9703d038dfab0b1aeb"
+  },
+  "assets/audio/sfx/interact/door_open_metal.ogg": {
+    "accent": {
+      "author": "Creaky Door Hinge Spooky (OpenGameArt)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/chunkymusk/nightfall-horror-pack/eb62e94f8d2606f780ae36dd8e095bfa3641f3ce/sources/sounds/raw/oga_door_creak.wav",
+      "source_sha256": "8322ae01dd97c6cbb96fe3536a38ba736205b0bf3e6aa3c714236bf9fdb1db81"
+    },
+    "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "30fbefdab4897fb877198215e74d0b115a9dd805a710ec98ec70c5c50f8a5030",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_open_01.ogg",
+    "source_sha256": "b68844e779fd0d4234bd2511d91db1c72cbf10fa9bc0bbd49f3be6bdb311eb6d"
+  },
+  "assets/audio/sfx/interact/door_open_wood.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/creak1.ogg",
+      "source_sha256": "8a346186fd297254248cab8e8117060a52a5cf2a84f603153a762108550ea95e"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "b98ddafa708c5a035bc165b85e6b4b727b3e7e40b91c2385b3ac80fee25a267d",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/doorOpen_1.ogg",
+    "source_sha256": "4ab93bab96522d8eb109ff96dc57cb6765deb02448fe14c10472084be5bb2a0b"
+  },
+  "assets/audio/sfx/interact/fuse_box_close.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg",
+      "source_sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+    },
+    "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "cc973bbc4796d8c5820de3f7cde1ebd2745ded5f743117f2055c1a1c0f86cf9d",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_close_01.ogg",
+    "source_sha256": "f504b912782760ff3ec25814db6c27bd2d884a94cda2a94d0ffbec921ab478b6"
+  },
+  "assets/audio/sfx/interact/fuse_insert.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch2.ogg",
+      "source_sha256": "aa8ad6e4745e87c84c24a0335e0e0f8629ccbbc474ccfd544fe07d7f3a1b2280"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "f17b7db4725d5e5c2fdffa5dfd30851b804d7732a5a62d4d9f3e15cd20e17d71",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+    "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+  },
+  "assets/audio/sfx/interact/generator_run_loop.ogg": {
+    "accent": {
+      "author": "30-cc0-sfx-loops (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/30-cc0-sfx-loops/rain.ogg",
+      "source_sha256": "8d153f3f6ee266484f679d7149c80a1afcf4dcfeb9f2c1b6206ed780a12273fb"
+    },
+    "author": "30-cc0-sfx-loops (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "21545579464667d49601a2b099291ee6af41e075e59806e4da225fae9c429e51",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/30-cc0-sfx-loops/machine_02.ogg",
+    "source_sha256": "8cade134b4dc17b2037933f74a85c4e1fe25b56465dd472fece68ecb2509a78d"
+  },
+  "assets/audio/sfx/interact/generator_start.ogg": {
+    "accent": {
+      "author": "30-cc0-sfx-loops (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/30-cc0-sfx-loops/machine_02.ogg",
+      "source_sha256": "8cade134b4dc17b2037933f74a85c4e1fe25b56465dd472fece68ecb2509a78d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "fc1d3f3e5e8bbcc8927710d0eff296d2035c8e54f70762c537e741ad2df50f0f",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+    "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+  },
+  "assets/audio/sfx/interact/generator_stop.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_close_01.ogg",
+      "source_sha256": "f504b912782760ff3ec25814db6c27bd2d884a94cda2a94d0ffbec921ab478b6"
+    },
+    "author": "30-cc0-sfx-loops (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "272cc2573cd0e699c827864eb3b6552c28042aa77215e38a38eff729005a07ae",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/30-cc0-sfx-loops/machine_02.ogg",
+    "source_sha256": "8cade134b4dc17b2037933f74a85c4e1fe25b56465dd472fece68ecb2509a78d"
+  },
+  "assets/audio/sfx/interact/item_drop.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactMetal_light_000.ogg",
+      "source_sha256": "33b5e6e37c6e9d54e07bf5a89b12c76e879f40c1ea83cdd82714df1d6f9fec6d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "3e4edcb66faf981934b556ee3ba187bac62cd53f0802bfe62ce7b4fa0b15afa7",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/dropLeather.ogg",
+    "source_sha256": "097e1d3b74949b0145fda0519d40b7e0773ab82ec4858727f95be830927e1a45"
+  },
+  "assets/audio/sfx/interact/loot_pickup_generic.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/cloth1.ogg",
+      "source_sha256": "ddb93a3671233f95da0e0b10367f082f7eb42fa6caaddcf776410aa8833c747d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "cfc478b0b69cfd7ec2359a4f893de60f385f4c23a536127018f57298bfe5644b",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/beltHandle1.ogg",
+    "source_sha256": "2ef665bd8b65dbe669f4560be38a6d8f04a162e618b15a49e3e71b58e558aab0"
+  },
+  "assets/audio/sfx/interact/loot_pickup_rare.ogg": {
+    "accent": {
+      "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+      "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "fa001e9d6d90086666d582f256efbd975dcdce5db403caea179f56721711c498",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/handleCoins.ogg",
+    "source_sha256": "8a91f969e932df709df80ee124d86a51389eed9b67f22e5e716bc2bbf60d8dab"
+  },
+  "assets/audio/sfx/interact/save_fail.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/bookClose.ogg",
+      "source_sha256": "81e976532565f4372abd14e83d2684195fa548d0a28d345de221e56052454f32"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "182e5ba93f8f376c275b28332877f054dd286d485ec2cfb9eaf9f71088ff8d70",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch2.ogg",
+    "source_sha256": "aa8ad6e4745e87c84c24a0335e0e0f8629ccbbc474ccfd544fe07d7f3a1b2280"
+  },
+  "assets/audio/sfx/interact/save_success.ogg": {
+    "accent": {
+      "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+      "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "2265cddcd7db9d12cbb9d3883f148679c2a8f22913bf98be0785265f3e809211",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/bookClose.ogg",
+    "source_sha256": "81e976532565f4372abd14e83d2684195fa548d0a28d345de221e56052454f32"
+  },
+  "assets/audio/sfx/interact/sfx_manhole_burst_open.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/sci-fi-sounds/Audio/impactMetal_000.ogg",
+      "source_sha256": "956c6612a256aa1a67a2327fffe2454f6b1d82e4c1c2be28fd66916335d5b1d6"
+    },
+    "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "8692e5f2856dec7739681f6a6cdc0ed90cf098d77396d73cf29938fa15ef2ba8",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_slam_01.ogg",
+    "source_sha256": "a335ccf202578bd740f930f0648a4dcbbbce3ebb2519335be023532578f56176"
+  },
+  "assets/audio/sfx/interact/sfx_manhole_knock_metal.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactMetal_heavy_000.ogg",
+      "source_sha256": "e07045693e4a2b3d165c424e3dab4c781d9ff8880a386880ac89a51315d7f831"
+    },
+    "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "14078bdbe70f162273ff0cb156191d808803db250d1520643dcabc37cc2329d4",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/hammer_01.ogg",
+    "source_sha256": "ebbeac7365b2b4f4eaa6829a3c09e0be46e20950f8322eb5c72a616679d6c482"
+  },
+  "assets/audio/sfx/interact/sfx_rag_wipe_glass.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_interfacesounds/Audio/scratch_001.ogg",
+      "source_sha256": "5c294d2e1a6b6d07ee2d75b17105a55ad3527e5482dd60652dc49c2ea4c70096"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "39f3c80a9e4a2b90c9509883d71f602ec05e884c67099e24688501d13fea38e0",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/cloth1.ogg",
+    "source_sha256": "ddb93a3671233f95da0e0b10367f082f7eb42fa6caaddcf776410aa8833c747d"
+  },
+  "assets/audio/sfx/interact/sfx_well_climb_ladder.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+      "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+    },
+    "author": "warfork-cc0/sounds/world (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "be6f48bbed83f523798bfd24ffbd6b3e994673485e8142216371dc4f05cb2591",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/warfork-cc0/sounds/world/ft_step_met3.ogg",
+    "source_sha256": "4e615013221af9de8d198ba0424a98da5d14bfe94c138f8fade0c7d9c4859117"
+  },
+  "assets/audio/sfx/interact/sfx_well_splash_fall.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "40-cc0-water-splash-slime-sfx (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "4b4b8917d2ba4370870a5d5869f9d5192b00faf29af3aee605447c6535e1f0b4",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/40-cc0-water-splash-slime-sfx/splash_03.ogg",
+    "source_sha256": "ae2cff9a47934ece590dda45ff18acf89c5c98cb5497ce71c50b3a315b225a94"
+  },
+  "assets/audio/sfx/interact/workbench_craft_fail.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_close_01.ogg",
+      "source_sha256": "f504b912782760ff3ec25814db6c27bd2d884a94cda2a94d0ffbec921ab478b6"
+    },
+    "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "fd7592ddfeb789823ab65e918e5dfd11f2c96385b2bae444246c332a4f8abed8",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/hammer_01.ogg",
+    "source_sha256": "ebbeac7365b2b4f4eaa6829a3c09e0be46e20950f8322eb5c72a616679d6c482"
+  },
+  "assets/audio/sfx/interact/workbench_craft_success.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactBell_heavy_000.ogg",
+      "source_sha256": "94b8bb5f2d43ab65e4bcc32b28562416e9bc2c51d9fd4be1e333660ee52f977f"
+    },
+    "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "b920e7070440490a5a63e07d83f75e13b36f429e3494cf9bfc719fa4935fc715",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/hammer_01.ogg",
+    "source_sha256": "ebbeac7365b2b4f4eaa6829a3c09e0be46e20950f8322eb5c72a616679d6c482"
+  },
+  "assets/audio/sfx/interact/workbench_open.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+      "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "8f6912592d35de5a9e21fefccb228217bc8b1b6cd9fb054e896c514ff347586c",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactWood_heavy_000.ogg",
+    "source_sha256": "15ff82332f342c30e469215539e1cc57e11b221aa2cf7e11e811d313a9927f3d"
+  },
+  "assets/audio/sfx/mon_brute_attack.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+      "source_sha256": "b33a8f14068aec24ec69ba85e5e87fdc41228975f6a1a3e44a6e7d6fc3d9f8d8"
+    },
+    "author": "beast_or_animal (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "39ab2ddf2ec8b89925479c559a021d7f0658bbf4e203758978fc24f9bee3f710",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/beast_or_animal/Growl%201.wav",
+    "source_sha256": "ef1d862eaa7d6e64d64aaa7970a9f9c0c01d5fa82479bcc4b419fd620d2b6947"
+  },
+  "assets/audio/sfx/mon_brute_death.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "beast_or_animal (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "d64d78164f7519161ddf89d1dff50086ee365158ab178d863db43b7280a42532",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/beast_or_animal/Growl%201.wav",
+    "source_sha256": "ef1d862eaa7d6e64d64aaa7970a9f9c0c01d5fa82479bcc4b419fd620d2b6947"
+  },
+  "assets/audio/sfx/mon_brute_hit.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+      "source_sha256": "b33a8f14068aec24ec69ba85e5e87fdc41228975f6a1a3e44a6e7d6fc3d9f8d8"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "a18d845072357d41b4e8f9cf92074f98e48f2e21642483f05027a155a4d22b14",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+    "source_sha256": "b33a8f14068aec24ec69ba85e5e87fdc41228975f6a1a3e44a6e7d6fc3d9f8d8"
+  },
+  "assets/audio/sfx/mon_brute_step.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+      "source_sha256": "b33a8f14068aec24ec69ba85e5e87fdc41228975f6a1a3e44a6e7d6fc3d9f8d8"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "4fd6ce0a4bfedf51115650524345c304e8d4853478f68a1c77fc0ea409e75cd5",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+    "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+  },
+  "assets/audio/sfx/mon_burner_attack.ogg": {
+    "accent": {
+      "author": "Micro Pack - Kitchen Knives (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/Micro%20Pack%20-%20Kitchen%20Knives/Big%20Knife%20-%20Scrape%201.wav",
+      "source_sha256": "5a68f7c06a71c50690b2d161ba35acf6a7affd2c0c3986cec4c25a9caf384a7f"
+    },
+    "author": "beast_or_animal (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "39ebcc81fd1451fb726a95a5f0c28385bf60cfabbd30bb2e829c123d45cea7f9",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/beast_or_animal/Growl%202.wav",
+    "source_sha256": "0795080c568020b79585fedf8301ec8a764dfa773a692b2fd71b677a5f13375b"
+  },
+  "assets/audio/sfx/mon_burner_death.ogg": {
+    "accent": {
+      "author": "75-cc0-breaking-falling-hit-sfx (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_02.ogg",
+      "source_sha256": "c8421825c5e08e4bf4ed290232963aeffcf4e179c28d33a6714c5fb9704f799f"
+    },
+    "author": "beast_or_animal (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "91be92b6014d133c8b22711cbe8d5a5177c080637eb83964d9ffb9073ddb895d",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/beast_or_animal/Growl%202.wav",
+    "source_sha256": "0795080c568020b79585fedf8301ec8a764dfa773a692b2fd71b677a5f13375b"
+  },
+  "assets/audio/sfx/mon_burner_hit.ogg": {
+    "accent": {
+      "author": "Micro Pack - Kitchen Knives (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/Micro%20Pack%20-%20Kitchen%20Knives/Big%20Knife%20-%20Scrape%201.wav",
+      "source_sha256": "5a68f7c06a71c50690b2d161ba35acf6a7affd2c0c3986cec4c25a9caf384a7f"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "b348a43b4fad7dc9a22c61bacce1878134b32bc3db1d7967cd9913be23a49a80",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+    "source_sha256": "b33a8f14068aec24ec69ba85e5e87fdc41228975f6a1a3e44a6e7d6fc3d9f8d8"
+  },
+  "assets/audio/sfx/mon_burner_step.ogg": {
+    "accent": {
+      "author": "Micro Pack - Kitchen Knives (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/Micro%20Pack%20-%20Kitchen%20Knives/Big%20Knife%20-%20Scrape%201.wav",
+      "source_sha256": "5a68f7c06a71c50690b2d161ba35acf6a7affd2c0c3986cec4c25a9caf384a7f"
+    },
+    "author": "75-cc0-breaking-falling-hit-sfx (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "322149b9c06a5d514786b2b72c23ba31f246a37ed5f14e188c9f69075c306914",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_02.ogg",
+    "source_sha256": "c8421825c5e08e4bf4ed290232963aeffcf4e179c28d33a6714c5fb9704f799f"
+  },
+  "assets/audio/sfx/mon_hound_attack.ogg": {
+    "accent": {
+      "author": "80-CC0-creature-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/howl.ogg",
+      "source_sha256": "e63e29a219dfbe64724525600f36db7aab6017145650ffbc92763f87181c7825"
+    },
+    "author": "80-CC0-creature-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "95e3d2465d4cc0788199c0eabe43c33884693bfcca8286bb230452dc1984360f",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/barking_01.ogg",
+    "source_sha256": "f9b32cc139f0b8e7ae1f3b2409c08f374faa3d3a0935beb85b13e822d84bbb3d"
+  },
+  "assets/audio/sfx/mon_hound_death.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_grass_002.ogg",
+      "source_sha256": "73a520139f5be716a403bfe9c80e0e94d1e61d8e9de04a354b336392164b53dc"
+    },
+    "author": "80-CC0-creature-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "4dc5e07089566862023dec29abf2a6c3eeccb5111e40ef8784138d209c17d547",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/barking_01.ogg",
+    "source_sha256": "f9b32cc139f0b8e7ae1f3b2409c08f374faa3d3a0935beb85b13e822d84bbb3d"
+  },
+  "assets/audio/sfx/mon_hound_hit.ogg": {
+    "accent": {
+      "author": "80-CC0-creature-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/howl.ogg",
+      "source_sha256": "e63e29a219dfbe64724525600f36db7aab6017145650ffbc92763f87181c7825"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "bac207a9507aceb92521c925e0fc47151a7e119b3194f8962f12fbac7e18a914",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+    "source_sha256": "b33a8f14068aec24ec69ba85e5e87fdc41228975f6a1a3e44a6e7d6fc3d9f8d8"
+  },
+  "assets/audio/sfx/mon_hound_step.ogg": {
+    "accent": {
+      "author": "80-CC0-creature-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/howl.ogg",
+      "source_sha256": "e63e29a219dfbe64724525600f36db7aab6017145650ffbc92763f87181c7825"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "b3ea44578f4d13c62491ffbbb2cb41b1b5d8a626f2fd85fafb5ad109bf5b952b",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_grass_002.ogg",
+    "source_sha256": "73a520139f5be716a403bfe9c80e0e94d1e61d8e9de04a354b336392164b53dc"
+  },
+  "assets/audio/sfx/mon_hunter_roar.ogg": {
+    "accent": {
+      "author": "beast_or_animal (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/beast_or_animal/Growl%201.wav",
+      "source_sha256": "ef1d862eaa7d6e64d64aaa7970a9f9c0c01d5fa82479bcc4b419fd620d2b6947"
+    },
+    "author": "80-CC0-creature-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "769ea2f981ef79a7ae5e7f8f1903ce8ee1b6cb27113eff0a4ccabbb84da9bff5",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/roar_02.ogg",
+    "source_sha256": "ceb532ee0fe775d6f86a821099b75f1790ab8022b963cb837c8c1fa4fffee5c2"
+  },
+  "assets/audio/sfx/mon_rotter_attack.ogg": {
+    "accent": {
+      "author": "40-cc0-water-splash-slime-sfx (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/40-cc0-water-splash-slime-sfx/slime_04.ogg",
+      "source_sha256": "56f914928bf8f81662a1c4f354ef690600abd5172bb1cf259f55cb38ed7e4a1d"
+    },
+    "author": "80-CC0-creature-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "07598dae7d3a9aa89c6fe7c04816afb43735d719193aaf37f4609ffb34131345",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/grunt_01.ogg",
+    "source_sha256": "73ee84f2bb3e1b371a72dd66a09f150c98c9000bcb735c3bdd7f607e59385206"
+  },
+  "assets/audio/sfx/mon_rotter_death.ogg": {
+    "accent": {
+      "author": "100-cc0-sfx-2 (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-cc0-sfx-2/sfx100v2_footstep_wet_01.ogg",
+      "source_sha256": "c2663b62fc7239972c044719b95daec4004976fc9bd0a1678c06170d99a3d408"
+    },
+    "author": "80-CC0-creature-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "6723f226416a88184e3e73a9417a8dd11da6000e2422a617113fd583e48b1233",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/grunt_01.ogg",
+    "source_sha256": "73ee84f2bb3e1b371a72dd66a09f150c98c9000bcb735c3bdd7f607e59385206"
+  },
+  "assets/audio/sfx/mon_rotter_hit.ogg": {
+    "accent": {
+      "author": "40-cc0-water-splash-slime-sfx (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/40-cc0-water-splash-slime-sfx/slime_04.ogg",
+      "source_sha256": "56f914928bf8f81662a1c4f354ef690600abd5172bb1cf259f55cb38ed7e4a1d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "edb06b638f02fd0050813bdf2f3b6fc9cfe0323b91ff57e21ca1d3e0e3a20fff",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+    "source_sha256": "b33a8f14068aec24ec69ba85e5e87fdc41228975f6a1a3e44a6e7d6fc3d9f8d8"
+  },
+  "assets/audio/sfx/mon_rotter_step.ogg": {
+    "accent": {
+      "author": "40-cc0-water-splash-slime-sfx (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/40-cc0-water-splash-slime-sfx/slime_04.ogg",
+      "source_sha256": "56f914928bf8f81662a1c4f354ef690600abd5172bb1cf259f55cb38ed7e4a1d"
+    },
+    "author": "100-cc0-sfx-2 (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "4b1a6dfc8aa427ab17467a077970a3fecd67c71fed01ed16fc9e58839cc32994",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-cc0-sfx-2/sfx100v2_footstep_wet_01.ogg",
+    "source_sha256": "c2663b62fc7239972c044719b95daec4004976fc9bd0a1678c06170d99a3d408"
+  },
+  "assets/audio/sfx/mon_shadow_teleport.ogg": {
+    "accent": {
+      "author": "40-cc0-water-splash-slime-sfx (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/40-cc0-water-splash-slime-sfx/slime_04.ogg",
+      "source_sha256": "56f914928bf8f81662a1c4f354ef690600abd5172bb1cf259f55cb38ed7e4a1d"
+    },
+    "author": "80-CC0-creature-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "46640ce6d114da926f8cc6e32a940f273fb11a59ea1a3fb4659a6394eb446b1b",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/bug_01.ogg",
+    "source_sha256": "a7afae8bd3b448184e92bbb6162702e86322e5df58045715176c450ba4bbea3a"
+  },
+  "assets/audio/sfx/mon_sniper_attack.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+      "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+    },
+    "author": "beast_or_animal (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "478db8060bcc36300883f5be81c0554af74efa58ef36afb0260f5e0593b13253",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/beast_or_animal/Growl%202.wav",
+    "source_sha256": "0795080c568020b79585fedf8301ec8a764dfa773a692b2fd71b677a5f13375b"
+  },
+  "assets/audio/sfx/mon_sniper_death.ogg": {
+    "accent": {
+      "author": "warfork-cc0/sounds/world (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/warfork-cc0/sounds/world/ft_step_met2.ogg",
+      "source_sha256": "d693e087cdf560b97a5679d93dd1c693de47eb5ea244095a80d68e96e4045ad9"
+    },
+    "author": "beast_or_animal (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "f9b0a02b4a42b7fe00f51ab4c87ab8a08fcba5701771cad5835e63918d99cbec",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/beast_or_animal/Growl%202.wav",
+    "source_sha256": "0795080c568020b79585fedf8301ec8a764dfa773a692b2fd71b677a5f13375b"
+  },
+  "assets/audio/sfx/mon_sniper_hit.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+      "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "32f6d9f97ac8b66d1c81e314d1fd404a55a0f8be4e014ff7e210880539cfc461",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+    "source_sha256": "b33a8f14068aec24ec69ba85e5e87fdc41228975f6a1a3e44a6e7d6fc3d9f8d8"
+  },
+  "assets/audio/sfx/mon_sniper_step.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+      "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+    },
+    "author": "warfork-cc0/sounds/world (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "86110301a273af97d9d3db68d3f299bd576cae0f962d395ad49bc82f5c0d527b",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/warfork-cc0/sounds/world/ft_step_met2.ogg",
+    "source_sha256": "d693e087cdf560b97a5679d93dd1c693de47eb5ea244095a80d68e96e4045ad9"
+  },
+  "assets/audio/sfx/mon_tvar_attack.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/wood_cracking_01.ogg",
+      "source_sha256": "ee00fa26ec72a2bd05adc71a4edf6627db2adedc6f0416ef6788c4790c1d2724"
+    },
+    "author": "80-CC0-creature-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "02fc1fd2b6c8c3b290c4632f5a8fac8b6896ad5e79db8cb9d52151714524f21d",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/roar_02.ogg",
+    "source_sha256": "ceb532ee0fe775d6f86a821099b75f1790ab8022b963cb837c8c1fa4fffee5c2"
+  },
+  "assets/audio/sfx/mon_tvar_death.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "80-CC0-creature-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "7932e4b4042665b8bebd0fc685ceeee63192ce37bfad18add1211cf7c2ae276f",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/roar_02.ogg",
+    "source_sha256": "ceb532ee0fe775d6f86a821099b75f1790ab8022b963cb837c8c1fa4fffee5c2"
+  },
+  "assets/audio/sfx/mon_tvar_hit.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/wood_cracking_01.ogg",
+      "source_sha256": "ee00fa26ec72a2bd05adc71a4edf6627db2adedc6f0416ef6788c4790c1d2724"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "eea7fcc4a51c753347ab888b94564ea079c1dea659cd3cc417131d2fc5ac8cbe",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+    "source_sha256": "b33a8f14068aec24ec69ba85e5e87fdc41228975f6a1a3e44a6e7d6fc3d9f8d8"
+  },
+  "assets/audio/sfx/mon_tvar_step.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/wood_cracking_01.ogg",
+      "source_sha256": "ee00fa26ec72a2bd05adc71a4edf6627db2adedc6f0416ef6788c4790c1d2724"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "2e0634ab1589a418dcff8ca09aad774433ce0f98ed3fb282a30eae8d4e521750",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+    "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+  },
+  "assets/audio/sfx/mon_watcher_scream.ogg": {
+    "accent": {
+      "author": "Micro Pack - Kitchen Knives (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/Micro%20Pack%20-%20Kitchen%20Knives/Big%20Knife%20-%20Scrape%201.wav",
+      "source_sha256": "5a68f7c06a71c50690b2d161ba35acf6a7affd2c0c3986cec4c25a9caf384a7f"
+    },
+    "author": "Vinrax (OpenGameArt)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "ba46744e707471ccb52c938796fae1f33f82f45986a65e85407923fe7d1fe810",
+    "source": "https://raw.githubusercontent.com/chunkymusk/nightfall-horror-pack/eb62e94f8d2606f780ae36dd8e095bfa3641f3ce/assets/nightfall/sounds/scare/scream.ogg",
+    "source_sha256": "91fb6c2b4991ea7cbe75dda05b493b9d1b73cb619f8053d3910b19adcdf07841"
+  },
+  "assets/audio/sfx/monster_crawler_scrape.ogg": {
+    "accent": {
+      "author": "40-cc0-water-splash-slime-sfx (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/40-cc0-water-splash-slime-sfx/slime_04.ogg",
+      "source_sha256": "56f914928bf8f81662a1c4f354ef690600abd5172bb1cf259f55cb38ed7e4a1d"
+    },
+    "author": "Micro Pack - Kitchen Knives (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "e7f605de1c12df2a819f25e51ac5439a1a0d06fc17a07a8e45dfa1fa8282223a",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/Micro%20Pack%20-%20Kitchen%20Knives/Big%20Knife%20-%20Scrape%201.wav",
+    "source_sha256": "5a68f7c06a71c50690b2d161ba35acf6a7affd2c0c3986cec4c25a9caf384a7f"
+  },
+  "assets/audio/sfx/monster_destroyer_hum.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "beast_or_animal (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "5fc6cb53b095c6e3699a3e69d2c7d3e6b7c8a50191a2acca2f71a5294b39a6bc",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/beast_or_animal/Growl%201.wav",
+    "source_sha256": "ef1d862eaa7d6e64d64aaa7970a9f9c0c01d5fa82479bcc4b419fd620d2b6947"
+  },
+  "assets/audio/sfx/monster_shadow_click.ogg": {
+    "accent": {
+      "author": "80-CC0-creature-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/bug_01.ogg",
+      "source_sha256": "a7afae8bd3b448184e92bbb6162702e86322e5df58045715176c450ba4bbea3a"
+    },
+    "author": "40-cc0-water-splash-slime-sfx (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "c6d96158828bfab42f239e519413722c70022a7a7f0d4f3967b116c085a2940d",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/40-cc0-water-splash-slime-sfx/slime_04.ogg",
+    "source_sha256": "56f914928bf8f81662a1c4f354ef690600abd5172bb1cf259f55cb38ed7e4a1d"
+  },
+  "assets/audio/sfx/monster_watcher_breath.ogg": {
+    "accent": {
+      "author": "Micro Pack - Kitchen Knives (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/Micro%20Pack%20-%20Kitchen%20Knives/Big%20Knife%20-%20Scrape%201.wav",
+      "source_sha256": "5a68f7c06a71c50690b2d161ba35acf6a7affd2c0c3986cec4c25a9caf384a7f"
+    },
+    "author": "80-CC0-creature-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "675ead984f69c1a6951d866ee1fb0b73f42bdb5ae28a4ed8f5581412574faaa3",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/breath.ogg",
+    "source_sha256": "d6ecfd092c261059701fe81581957ce6e67c1737978449bbd98ec6d4f30abb7f"
+  },
+  "assets/audio/sfx/sfx_click.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg",
+      "source_sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "2219692fd78395bb04bc22205de0eaee062319256f762392605481019b915db1",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/mouseclick1.ogg",
+    "source_sha256": "ece1210c62ccae6c9ea4f4c59466d9d453d6b357c7d4b1a6c31196e5e6fea1bf"
+  },
+  "assets/audio/sfx/sfx_enemy_warn.ogg": {
+    "accent": {
+      "author": "Micro Pack - Kitchen Knives (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/Micro%20Pack%20-%20Kitchen%20Knives/Big%20Knife%20-%20Scrape%201.wav",
+      "source_sha256": "5a68f7c06a71c50690b2d161ba35acf6a7affd2c0c3986cec4c25a9caf384a7f"
+    },
+    "author": "beast_or_animal (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "39b96f727a6a30953b574cc432ed578709b71b2a97fe8311d8b14949aad6ab21",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/beast_or_animal/Growl%202.wav",
+    "source_sha256": "0795080c568020b79585fedf8301ec8a764dfa773a692b2fd71b677a5f13375b"
+  },
+  "assets/audio/sfx/sfx_flashlight_off.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/mouseclick1.ogg",
+      "source_sha256": "ece1210c62ccae6c9ea4f4c59466d9d453d6b357c7d4b1a6c31196e5e6fea1bf"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "919b577110f841ca60d911ce4c9a0742b3545063e5d9fb492c5f741e68613059",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch2.ogg",
+    "source_sha256": "aa8ad6e4745e87c84c24a0335e0e0f8629ccbbc474ccfd544fe07d7f3a1b2280"
+  },
+  "assets/audio/sfx/sfx_flashlight_on.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg",
+      "source_sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "14626fe171cd59fd814f2cc748f55bdf597ffcabc3683e17948a2744e9bc540f",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch1.ogg",
+    "source_sha256": "efdd1d1e2904fb2d81259cd96bb80101caceae94be02baa4b5310714a6708b19"
+  },
+  "assets/audio/sfx/sfx_hit.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/wood_cracking_01.ogg",
+      "source_sha256": "ee00fa26ec72a2bd05adc71a4edf6627db2adedc6f0416ef6788c4790c1d2724"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "9e8bf04beec57ed9a116b5e2d79078457170284d04a6059300aa00149fea1faa",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+    "source_sha256": "b33a8f14068aec24ec69ba85e5e87fdc41228975f6a1a3e44a6e7d6fc3d9f8d8"
+  },
+  "assets/audio/sfx/sfx_hurt.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "80-CC0-creature-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "dc0fd5ba21bc76cf79a5808778a66b63b8dfb5042ad12be82292d86ff48f7d20",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/hurt_01.ogg",
+    "source_sha256": "619f9f2b4bc6cb013b4a62d0ef515a11e4be3a73c9d78c7c12ec5669b166d2cd"
+  },
+  "assets/audio/sfx/sfx_reload.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_close_01.ogg",
+      "source_sha256": "f504b912782760ff3ec25814db6c27bd2d884a94cda2a94d0ffbec921ab478b6"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "a515b2c78fe401ea71569b672c68e848aa8b344650741631a7bbb267b21f2de1",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+    "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+  },
+  "assets/audio/sfx/sfx_shoot.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "The Free Firearm Sound Library",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "bb906dab1f92ba3c0958d2451e721fa72c906e8c3c8edaa3551f0c2283354b1b",
+    "source": "https://raw.githubusercontent.com/petroulacl/fps-asset-kit/a19b7458a593598211c95ec46ef4eb4b6d1f94d7/sfx/firearm_sfx/Prepared%20SFX%20Library/AK-47/C_27P.wav",
+    "source_sha256": "c61948fe17d7c0e4f4146dff52a70943686fe901da58d14bfe2f097e3a12d70f"
+  },
+  "assets/audio/sfx/sfx_step.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/cloth1.ogg",
+      "source_sha256": "ddb93a3671233f95da0e0b10367f082f7eb42fa6caaddcf776410aa8833c747d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "59ca8e3cacebf00737a54665920b60d89000c64817238704a0fb1448b5514e77",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_003.ogg",
+    "source_sha256": "8b513c2f0316324060b9174b8f28df6c2147418c506e6a53b77f18e149a5547b"
+  },
+  "assets/audio/sfx/shot_heavy.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "The Free Firearm Sound Library",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "1f82ab8a7ea59f1aa15d525474df4dfc5c4130864381225def11dd8a50493747",
+    "source": "https://raw.githubusercontent.com/petroulacl/fps-asset-kit/a19b7458a593598211c95ec46ef4eb4b6d1f94d7/sfx/firearm_sfx/Prepared%20SFX%20Library/Mossberg/N_26P.wav",
+    "source_sha256": "311a5b016bebc21e7d812ef0756174fbdc77454229512bd5a64101ec055e8807"
+  },
+  "assets/audio/sfx/shot_light.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "The Free Firearm Sound Library",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "b7526f98404c50576ac83d6ed6e0dcb527fbb400e77cedfba0c551e28be3cc7c",
+    "source": "https://raw.githubusercontent.com/petroulacl/fps-asset-kit/a19b7458a593598211c95ec46ef4eb4b6d1f94d7/sfx/firearm_sfx/Prepared%20SFX%20Library/1911/A_34P.wav",
+    "source_sha256": "df95fc52049f3d1e4cf0a8c018fc0f0b4abded12de1d615a279422206c415935"
+  },
+  "assets/audio/sfx/step_asphalt_dry.ogg": {
+    "accent": {
+      "author": "75-cc0-breaking-falling-hit-sfx (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/75-cc0-breaking-falling-hit-sfx/bfh1_rock_falling_03.ogg",
+      "source_sha256": "16080f9bc90924b0e4ede52922529e30e34e72af32a505b39bdfc5ebcbb9248c"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "cf8e654a7f9fbd383339b04a8ccea178442e33117a96ea0435f8d2127bbdb2cd",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_000.ogg",
+    "source_sha256": "d7267e183067757c92c169de2a379abea592cfca6b39bb2e8feea15221ad79fe"
+  },
+  "assets/audio/sfx/step_asphalt_wet.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_001.ogg",
+      "source_sha256": "507a75eb19b897087855a3be3cf11a12d7fa37d143ad535eeebe0b8031c7325d"
+    },
+    "author": "100-cc0-sfx-2 (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "cd16bc36470db3e6cb6a1c45b5aa4d4760e55636182fd9302f036a83a83d1fee",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-cc0-sfx-2/sfx100v2_footstep_wet_02.ogg",
+    "source_sha256": "b2cfbdd75ee970dcb68cc157fec818eda2f5802989b0da684aa67817cb914b52"
+  },
+  "assets/audio/sfx/step_clank.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/handleCoins.ogg",
+      "source_sha256": "8a91f969e932df709df80ee124d86a51389eed9b67f22e5e716bc2bbf60d8dab"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "09706c30cb734dc88075f226ae9ac6ea670f2e80a6287c9d407a554487fc44a1",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactMetal_heavy_000.ogg",
+    "source_sha256": "e07045693e4a2b3d165c424e3dab4c781d9ff8880a386880ac89a51315d7f831"
+  },
+  "assets/audio/sfx/step_concrete.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "fd81c11a03f8b4efe889a3ce70343b3ddd79f227d2878546ccce0921ab684a4c",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_002.ogg",
+    "source_sha256": "b21fa546d74941196b25da8a20b7010abd8c05c4fcf93545d1f344e66a664e13"
+  },
+  "assets/audio/sfx/step_glass.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_000.ogg",
+      "source_sha256": "d7267e183067757c92c169de2a379abea592cfca6b39bb2e8feea15221ad79fe"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "18cbd9ee76fee23bb3e91b59e04674d5e61b34b7a2cdde13acce26610698e7e1",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactGlass_light_000.ogg",
+    "source_sha256": "d750cf88097d0c3e69920e6e14496e1444e1a9da01aa4cca8f5ec8cb44c57b4f"
+  },
+  "assets/audio/sfx/step_puddle.ogg": {
+    "accent": {
+      "author": "40-cc0-water-splash-slime-sfx (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/40-cc0-water-splash-slime-sfx/splash_03.ogg",
+      "source_sha256": "ae2cff9a47934ece590dda45ff18acf89c5c98cb5497ce71c50b3a315b225a94"
+    },
+    "author": "100-cc0-sfx-2 (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "c6eeb79d599f26f41999cc9475285ac9659097db8a383f26ca608363bce876b6",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-cc0-sfx-2/sfx100v2_footstep_wet_03.ogg",
+    "source_sha256": "4d475dd54d72a862cb72fcff4d1970161e619352f500f8b75755a2f5e987513e"
+  },
+  "assets/audio/sfx/tvar_sting.ogg": {
+    "accent": {
+      "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/C2%20-%20Sforzando%201.wav",
+      "source_sha256": "9262b69c9412c7e2c0d25a90680d83d59740fb1797a9cdadc43b66f65975116e"
+    },
+    "author": "beast_or_animal (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "418324352b8106bd10b4c874b9fa2388ba52f58dbbf2bbce3ebe49de58a90ffb",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/beast_or_animal/Growl%201.wav",
+    "source_sha256": "ef1d862eaa7d6e64d64aaa7970a9f9c0c01d5fa82479bcc4b419fd620d2b6947"
+  },
+  "assets/audio/sfx/ui_achievement.ogg": {
+    "accent": {
+      "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+      "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "24eeb12d1e51731158e94963903c8ccd0fdb5e1ad69ddc58ae528ca394800e24",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactBell_heavy_000.ogg",
+    "source_sha256": "94b8bb5f2d43ab65e4bcc32b28562416e9bc2c51d9fd4be1e333660ee52f977f"
+  },
+  "assets/audio/sfx/ui_back.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/cloth1.ogg",
+      "source_sha256": "ddb93a3671233f95da0e0b10367f082f7eb42fa6caaddcf776410aa8833c747d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "9eb14a8d7c1ef08fbfed5feead7424bf5d3fe8eed6a09934118cb5dc3097dfed",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch2.ogg",
+    "source_sha256": "aa8ad6e4745e87c84c24a0335e0e0f8629ccbbc474ccfd544fe07d7f3a1b2280"
+  },
+  "assets/audio/sfx/ui_click.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg",
+      "source_sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "bbba3dda398507d77c27b449e697824f958a99932b6bd9997f4d3890a371881c",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_interfacesounds/Audio/click_001.ogg",
+    "source_sha256": "ccfb7fa0cccdd9faec0eb16033c732b1e308d139d80f799161495d58f7adcdb9"
+  },
+  "assets/audio/sfx/ui_error.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/bookClose.ogg",
+      "source_sha256": "81e976532565f4372abd14e83d2684195fa548d0a28d345de221e56052454f32"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "059c8aa06f1dd443ec038b86d59e9f9bf49c2597170d80c7bd67b8d99bf77c2a",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+    "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+  },
+  "assets/audio/sfx/ui_heal_soft.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/cloth1.ogg",
+      "source_sha256": "ddb93a3671233f95da0e0b10367f082f7eb42fa6caaddcf776410aa8833c747d"
+    },
+    "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "498b3030185694a1f382528dbdb005b1dbd9eaff6c7eb31d183d2c177bf416a7",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+    "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+  },
+  "assets/audio/sfx/ui_hover.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/cloth1.ogg",
+      "source_sha256": "ddb93a3671233f95da0e0b10367f082f7eb42fa6caaddcf776410aa8833c747d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "6f39958dd24977075e278ac30fc227be82d363f82fa6c8db2747faa8443b678d",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/mouseclick1.ogg",
+    "source_sha256": "ece1210c62ccae6c9ea4f4c59466d9d453d6b357c7d4b1a6c31196e5e6fea1bf"
+  },
+  "assets/audio/sfx/ui_save.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg",
+      "source_sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "8295a9157d304c8a77b64e96ffc3e7c45de1c95f6eaf217d75fd8e986e1e16ff",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/bookClose.ogg",
+    "source_sha256": "81e976532565f4372abd14e83d2684195fa548d0a28d345de221e56052454f32"
+  },
+  "assets/audio/sfx/ui_tab.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactMetal_light_000.ogg",
+      "source_sha256": "33b5e6e37c6e9d54e07bf5a89b12c76e879f40c1ea83cdd82714df1d6f9fec6d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "c3530190e403510edd57423534095441364da3ebe5c91052f640b3f6c6ee1731",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch1.ogg",
+    "source_sha256": "efdd1d1e2904fb2d81259cd96bb80101caceae94be02baa4b5310714a6708b19"
+  },
+  "assets/audio/sfx/ui_xp_tick.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactMetal_light_000.ogg",
+      "source_sha256": "33b5e6e37c6e9d54e07bf5a89b12c76e879f40c1ea83cdd82714df1d6f9fec6d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "f89607e127a72c5083226034d43830f8c0f608b1ea4bb52db3fbb0d1d5db83c3",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/mouseclick1.ogg",
+    "source_sha256": "ece1210c62ccae6c9ea4f4c59466d9d453d6b357c7d4b1a6c31196e5e6fea1bf"
+  },
+  "assets/audio/sfx/weapons/pistol_distant.ogg": {
+    "accent": {
+      "author": "100-cc0-sfx-2 (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-cc0-sfx-2/sfx100v2_thunder_01.ogg",
+      "source_sha256": "8a4f1dee999546b363f989eff92174375eeae7c241dc9beaa0892fb131ef12a9"
+    },
+    "author": "The Free Firearm Sound Library",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "e457ad8bfee21baaed6b46ddf06e862587dfdf775d1f4bfdbc0dcb5d29cc4794",
+    "source": "https://raw.githubusercontent.com/petroulacl/fps-asset-kit/a19b7458a593598211c95ec46ef4eb4b6d1f94d7/sfx/firearm_sfx/Prepared%20SFX%20Library/1911/A_34P.wav",
+    "source_sha256": "df95fc52049f3d1e4cf0a8c018fc0f0b4abded12de1d615a279422206c415935"
+  },
+  "assets/audio/sfx/weapons/pistol_draw.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg",
+      "source_sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "5e50d3d4f1cce83383837dbf00be5833d980e41188387fbc99e10011595175fe",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/beltHandle1.ogg",
+    "source_sha256": "2ef665bd8b65dbe669f4560be38a6d8f04a162e618b15a49e3e71b58e558aab0"
+  },
+  "assets/audio/sfx/weapons/pistol_empty.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg",
+      "source_sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "7ab9ce7c1bb6aaab49df87525d8763d24d0ce3ac43e7e5e2737c2340ae43d95d",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/mouseclick1.ogg",
+    "source_sha256": "ece1210c62ccae6c9ea4f4c59466d9d453d6b357c7d4b1a6c31196e5e6fea1bf"
+  },
+  "assets/audio/sfx/weapons/pistol_fire.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "The Free Firearm Sound Library",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "94a5fcee215dd1d59aa92ffbc994c6f7e02812db3467dc197ada428742028648",
+    "source": "https://raw.githubusercontent.com/petroulacl/fps-asset-kit/a19b7458a593598211c95ec46ef4eb4b6d1f94d7/sfx/firearm_sfx/Prepared%20SFX%20Library/1911/A_34P.wav",
+    "source_sha256": "df95fc52049f3d1e4cf0a8c018fc0f0b4abded12de1d615a279422206c415935"
+  },
+  "assets/audio/sfx/weapons/pistol_holster.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg",
+      "source_sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "1c8674346f741d50208cf4c4dfe904cf161f3d51400608ab06934f1645bc302c",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/clothBelt.ogg",
+    "source_sha256": "f29560a2aea95bbfeb643e1e8f56ec2b6f7e32f32ce4e140645a36db81de3253"
+  },
+  "assets/audio/sfx/weapons/pistol_reload.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_close_01.ogg",
+      "source_sha256": "f504b912782760ff3ec25814db6c27bd2d884a94cda2a94d0ffbec921ab478b6"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "a8dc20590aef07ac89614d6329401e3a3c9331ac8e2d07332965887eeb799b72",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg",
+    "source_sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+  },
+  "assets/audio/sfx/weapons/rifle_distant.ogg": {
+    "accent": {
+      "author": "100-cc0-sfx-2 (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-cc0-sfx-2/sfx100v2_thunder_01.ogg",
+      "source_sha256": "8a4f1dee999546b363f989eff92174375eeae7c241dc9beaa0892fb131ef12a9"
+    },
+    "author": "The Free Firearm Sound Library",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "de873d1770d14ee22dfae952d5fc9735919bab44477d3640412396121136e7a3",
+    "source": "https://raw.githubusercontent.com/petroulacl/fps-asset-kit/a19b7458a593598211c95ec46ef4eb4b6d1f94d7/sfx/firearm_sfx/Prepared%20SFX%20Library/AK-47/C_27P.wav",
+    "source_sha256": "c61948fe17d7c0e4f4146dff52a70943686fe901da58d14bfe2f097e3a12d70f"
+  },
+  "assets/audio/sfx/weapons/rifle_draw.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+      "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "6b4ee30f9547a5e8a280b743df3a6b46adf6f2267cfabf036242928fdc47cd8a",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/drawKnife1.ogg",
+    "source_sha256": "276403e72c3b71c47bc24db3083970c23f8e5551ffa78f436f83483c56f3f0bb"
+  },
+  "assets/audio/sfx/weapons/rifle_empty.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+      "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "0052200887db5d5300d77377260a3c2e77e932de84b9fba67211743194f9b850",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/mouseclick1.ogg",
+    "source_sha256": "ece1210c62ccae6c9ea4f4c59466d9d453d6b357c7d4b1a6c31196e5e6fea1bf"
+  },
+  "assets/audio/sfx/weapons/rifle_fire.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "The Free Firearm Sound Library",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "f9b20257183501912e5882da6c2a7f8baedb37ba3b59662a94e571c5b28d31ee",
+    "source": "https://raw.githubusercontent.com/petroulacl/fps-asset-kit/a19b7458a593598211c95ec46ef4eb4b6d1f94d7/sfx/firearm_sfx/Prepared%20SFX%20Library/AK-47/C_27P.wav",
+    "source_sha256": "c61948fe17d7c0e4f4146dff52a70943686fe901da58d14bfe2f097e3a12d70f"
+  },
+  "assets/audio/sfx/weapons/rifle_holster.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+      "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "33567dc2178790d79c138b8851ef2af83bd84512ac65d3eae718275514d367d5",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/clothBelt.ogg",
+    "source_sha256": "f29560a2aea95bbfeb643e1e8f56ec2b6f7e32f32ce4e140645a36db81de3253"
+  },
+  "assets/audio/sfx/weapons/rifle_reload.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_close_01.ogg",
+      "source_sha256": "f504b912782760ff3ec25814db6c27bd2d884a94cda2a94d0ffbec921ab478b6"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "bfcbd56cd471e62eed6e54f0ae4e8ea61ac94c729d4b33bfe0f499c676d9d761",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
+    "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+  },
+  "assets/audio/sfx/weapons/shotgun_distant.ogg": {
+    "accent": {
+      "author": "100-cc0-sfx-2 (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-cc0-sfx-2/sfx100v2_thunder_01.ogg",
+      "source_sha256": "8a4f1dee999546b363f989eff92174375eeae7c241dc9beaa0892fb131ef12a9"
+    },
+    "author": "The Free Firearm Sound Library",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "35801f550725c3ede4f5fc18b11687f14ba352fc315a28f87cfdcb5c131257ce",
+    "source": "https://raw.githubusercontent.com/petroulacl/fps-asset-kit/a19b7458a593598211c95ec46ef4eb4b6d1f94d7/sfx/firearm_sfx/Prepared%20SFX%20Library/Mossberg/N_26P.wav",
+    "source_sha256": "311a5b016bebc21e7d812ef0756174fbdc77454229512bd5a64101ec055e8807"
+  },
+  "assets/audio/sfx/weapons/shotgun_draw.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_open_01.ogg",
+      "source_sha256": "b68844e779fd0d4234bd2511d91db1c72cbf10fa9bc0bbd49f3be6bdb311eb6d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "4c68a86c3823aae61d407dcb9c795456d7c78939db1874f492759f038005e918",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/beltHandle1.ogg",
+    "source_sha256": "2ef665bd8b65dbe669f4560be38a6d8f04a162e618b15a49e3e71b58e558aab0"
+  },
+  "assets/audio/sfx/weapons/shotgun_empty.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_open_01.ogg",
+      "source_sha256": "b68844e779fd0d4234bd2511d91db1c72cbf10fa9bc0bbd49f3be6bdb311eb6d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "a39a5bbe9c33d6a8fbfefd71cd945994bbe9dd414d4e5bd67fe90a9a759856ac",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/mouseclick1.ogg",
+    "source_sha256": "ece1210c62ccae6c9ea4f4c59466d9d453d6b357c7d4b1a6c31196e5e6fea1bf"
+  },
+  "assets/audio/sfx/weapons/shotgun_fire.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+      "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+    },
+    "author": "The Free Firearm Sound Library",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "64f0d813c32541062538cdf9146a525c024be1225529d966a0f6f6b27583e4e2",
+    "source": "https://raw.githubusercontent.com/petroulacl/fps-asset-kit/a19b7458a593598211c95ec46ef4eb4b6d1f94d7/sfx/firearm_sfx/Prepared%20SFX%20Library/Mossberg/N_26P.wav",
+    "source_sha256": "311a5b016bebc21e7d812ef0756174fbdc77454229512bd5a64101ec055e8807"
+  },
+  "assets/audio/sfx/weapons/shotgun_holster.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_open_01.ogg",
+      "source_sha256": "b68844e779fd0d4234bd2511d91db1c72cbf10fa9bc0bbd49f3be6bdb311eb6d"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "6e63115c62118b21b53e8d850974bc375d2468120d8162eeab14ecb5a8194d77",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/clothBelt.ogg",
+    "source_sha256": "f29560a2aea95bbfeb643e1e8f56ec2b6f7e32f32ce4e140645a36db81de3253"
+  },
+  "assets/audio/sfx/weapons/shotgun_reload.ogg": {
+    "accent": {
+      "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_close_01.ogg",
+      "source_sha256": "f504b912782760ff3ec25814db6c27bd2d884a94cda2a94d0ffbec921ab478b6"
+    },
+    "author": "100-CC0-wood-metal-SFX (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "c487faaa7c5bb7739974bf811f0ca4b579a17492effdd0cb53c0d72b6082c374",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/metal_open_01.ogg",
+    "source_sha256": "b68844e779fd0d4234bd2511d91db1c72cbf10fa9bc0bbd49f3be6bdb311eb6d"
+  },
+  "assets/audio/ui/sfx_speedrun_medal_unlock.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactBell_heavy_000.ogg",
+      "source_sha256": "94b8bb5f2d43ab65e4bcc32b28562416e9bc2c51d9fd4be1e333660ee52f977f"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "9afc693d71af83c118bc14041bf912ba4284d4a9364e04c8cbb358f13a2100a5",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/handleCoins.ogg",
+    "source_sha256": "8a91f969e932df709df80ee124d86a51389eed9b67f22e5e716bc2bbf60d8dab"
+  },
+  "assets/audio/ui/ui_achievement_sting.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/handleCoins.ogg",
+      "source_sha256": "8a91f969e932df709df80ee124d86a51389eed9b67f22e5e716bc2bbf60d8dab"
+    },
+    "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "0ac5c69df44ba8d80f1268156470cd318d3f054fd03ad2679c8fff57703c8a49",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+    "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+  },
+  "assets/audio/ui/ui_boss_sting.ogg": {
+    "accent": {
+      "author": "80-CC0-creature-SFX (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/roar_02.ogg",
+      "source_sha256": "ceb532ee0fe775d6f86a821099b75f1790ab8022b963cb837c8c1fa4fffee5c2"
+    },
+    "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "182cd6df354fd4691dd468968ad4bf072fae3aeeea667ea513fa6120b5d6bae3",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/C2%20-%20Sforzando%201.wav",
+    "source_sha256": "9262b69c9412c7e2c0d25a90680d83d59740fb1797a9cdadc43b66f65975116e"
+  },
+  "assets/audio/ui/ui_daily_complete_sting.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/bookClose.ogg",
+      "source_sha256": "81e976532565f4372abd14e83d2684195fa548d0a28d345de221e56052454f32"
+    },
+    "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "85059a744d752f11e86df37ced6074157c574761629baccf4cef8c7ae0c4d4e5",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+    "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+  },
+  "assets/audio/ui/ui_district_restored_sting.ogg": {
+    "accent": {
+      "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+      "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "c112db31cc4181a37f645bdde917d4c019c1273ff75074bf2c64c6946e6f2883",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactBell_heavy_000.ogg",
+    "source_sha256": "94b8bb5f2d43ab65e4bcc32b28562416e9bc2c51d9fd4be1e333660ee52f977f"
+  },
+  "assets/audio/ui/ui_ending_sting.ogg": {
+    "accent": {
+      "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+      "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+    },
+    "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "fc7183c3588e41484dbabd003a70871208632c00d42465308dd9621ccdd175f3",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/C2%20-%20Sforzando%201.wav",
+    "source_sha256": "9262b69c9412c7e2c0d25a90680d83d59740fb1797a9cdadc43b66f65975116e"
+  },
+  "assets/audio/ui/ui_menu_click.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_interfacesounds/Audio/click_001.ogg",
+      "source_sha256": "ccfb7fa0cccdd9faec0eb16033c732b1e308d139d80f799161495d58f7adcdb9"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "0313b6455bc27ead99d203da700d9aba8c6175d66d55e74d7da85fdb4716ee7d",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg",
+    "source_sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+  },
+  "assets/audio/ui/ui_secret_discovery_sting.ogg": {
+    "accent": {
+      "author": "Red Eclipse ambience",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/Robj1925/free-sfx-library/813cc8a0956de622a273504a2d173e1462894e3b/sounds/redeclipse-ambience/eerie_wind.ogg",
+      "source_sha256": "7c4f53872a17b0d3ef950e62ae8feeb790f17ab79b7096696db553642c9573ff"
+    },
+    "author": "bb - Novice Cello (Nov 2021) (CC0 archive)",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "188889e24cced72ed6160427dfcabd96bba43ad653de356fed9b89eb5080acc8",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/bb%20-%20Novice%20Cello%20%28Nov%202021%29/D3%20-%20Pluck%201.wav",
+    "source_sha256": "86c901147954315072a2defe18ebed9eda508280793383748a60519958b89a38"
+  },
+  "assets/audio/ui/ui_streak_milestone_sting.ogg": {
+    "accent": {
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "pack": "cc0-foley-v1",
+      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/handleCoins.ogg",
+      "source_sha256": "8a91f969e932df709df80ee124d86a51389eed9b67f22e5e716bc2bbf60d8dab"
+    },
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "pack": "cc0-foley-v1",
+    "sha256": "cec225467e928f12710701020d81e573bff7794f9db11b892e8d1f8c2f58b447",
+    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactBell_heavy_000.ogg",
+    "source_sha256": "94b8bb5f2d43ab65e4bcc32b28562416e9bc2c51d9fd4be1e333660ee52f977f"
   },
   "assets/models/world_glb/barrel_metal.glb": {
     "ai_generated": false,

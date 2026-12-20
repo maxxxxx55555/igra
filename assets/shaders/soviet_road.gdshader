@@ -51,6 +51,8 @@ uniform float world_puddle_scale = 0.048;
 uniform float wetness = 0.18;
 uniform float rain_amount = 0.0;
 uniform float reflection_strength = 0.0;
+// The renderer supplies this pigment in its native input color space.
+uniform vec3 paving_tint : source_color = vec3(0.118, 0.129, 0.137);
 uniform float concrete_roughness = 0.84;
 uniform float concrete_specular = 0.20;
 varying flat float v_top;
@@ -110,8 +112,52 @@ void vertex() {
 	v_top = step(0.9, NORMAL.y);
 }
 
+// One world-space albedo tap preserves actual worn aggregate, even on Low.
+// Compatibility samples sRGB; Forward+/Mobile decode the same source to linear.
+float paving_grain(vec2 uv, bool srgb) {
+	float lum = dot(texture(tex, uv).rgb, vec3(0.2126, 0.7152, 0.0722));
+	return clamp(lum / (srgb ? 0.47 : 0.19), 0.62, 1.38);
+}
+
 void fragment() {
-	if (district_road) {
+	bool walk = surface > 0.5 && surface < 1.5;
+	vec2 slab_uv = v_xz * 0.48;
+	if (detail < 0.5) {
+		// No noise, mask, normal map, rain film or derivative on min-spec.
+		ROUGHNESS = 0.84;
+		SPECULAR = 0.10;
+		if (district_road) {
+			vec3 aggregate = texture(albedo_tex, v_xz * 0.42).rgb;
+			ALBEDO = clamp(aggregate * tint_color, vec3(0.048), vec3(0.25));
+		} else if (walk) {
+			ALBEDO = paving_tint * paving_grain(slab_uv, OUTPUT_IS_SRGB);
+		} else if (paint < 0.5 && mean_lum < 1.0) {
+			float grain = dot(texture(tex, UV).rgb, vec3(0.3333)) / max(mean_lum, 0.001);
+			ALBEDO = tint * clamp(grain, 0.55, 1.55);
+		} else {
+			ALBEDO = tint;
+		}
+	} else if (walk) {
+		float grain = paving_grain(slab_uv, OUTPUT_IS_SRGB);
+		float grime = vnoise(v_xz * 0.33 + vec2(13.1, 7.4));
+		vec3 stone = paving_tint * grain * mix(0.78, 1.04, grime);
+		if (detail > 1.5) {
+			// Irregular recessed mortar. Break and fray the joint with the
+			// actual aggregate; its deepest visible part is only 15% darker.
+			vec2 flags = (v_xz + (grime - 0.5) * vec2(0.030, 0.019)) * 2.0;
+			flags.x += 0.5 * mod(floor(flags.y), 2.0);
+			vec2 seam = (0.5 - abs(fract(flags) - 0.5)) * 0.5;
+			float aa = max(fwidth(v_xz.x), fwidth(v_xz.y));
+			float mortar = (1.0 - smoothstep(0.002, 0.009 + aa, min(seam.x, seam.y))) / (1.0 + 22.0 * aa);
+			stone *= 1.0 - 0.15 * mortar * smoothstep(0.62, 1.13, grain);
+		}
+		// GLES3 decodes ALBEDO after fragment(); sRGB 0.41002 = linear 0.14.
+		ALBEDO = min(stone, vec3(OUTPUT_IS_SRGB ? 0.41002 : 0.14));
+		ROUGHNESS = clamp(concrete_roughness + 0.055 * (grain - 1.0) - 0.045 * grime, 0.76, 0.90);
+		SPECULAR = concrete_specular;
+		vec2 relief = texture(normal_tex, slab_uv).rg * 2.0 - 1.0;
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(relief.x, 0.0, relief.y) * (0.13 * v_top));
+	} else if (district_road) {
 		vec2 uv = v_xz * 0.42;
 		vec2 macro = v_xz * world_puddle_scale;
 		float field = 0.65 * texture(puddle_mask_tex, macro).r
@@ -184,18 +230,6 @@ void fragment() {
 					float repaired = step(max(reach.x, reach.y), 0.0) * step(0.86, hash12(cell));
 					c *= 1.0 - 0.28 * repaired - 0.2 * repaired * step(-0.012, max(reach.x, reach.y));
 					c *= 1.0 - 0.24 * crack_net(v_xz + vec2(40.0, 17.0), fwidth(v_xz.x) + fwidth(v_xz.y));
-				} else if (surface > 0.5) {
-					// paving flags of 0.5 m laid in a running bond, each with its own tone and its own joints (the recovery brief: no oversized uniform tile grid), and cracks that run through patches of the pavement
-					vec2 flag = v_xz / 0.5;
-					float course = floor(flag.y);
-					float shift = 0.5 * mod(course, 2.0);
-					vec2 inside = vec2(fract(flag.x + shift), fract(flag.y));
-					vec2 cell = vec2(floor(flag.x + shift), course);
-					c *= 0.92 + 0.16 * hash12(cell + 17.0);
-					vec2 seam = min(inside, 1.0 - inside) * 0.5;
-					float aa = fwidth(v_xz.x) + fwidth(v_xz.y);
-					c *= 1.0 - 0.34 * (1.0 - smoothstep(0.003 + aa, 0.009 + aa * 1.5, min(seam.x, seam.y))) / (1.0 + aa * 10.0);
-					c *= 1.0 - 0.22 * crack_net(v_xz, aa);
 				}
 				if (paint > 0.0) {
 					c *= 1.0 - 0.5 * paint * smoothstep(0.52, 0.62, vnoise(v_xz * 6.0 + vec2(2.0, 5.0)));
@@ -235,9 +269,5 @@ void fragment() {
 			ROUGHNESS = mix(ROUGHNESS, clamp(texture(wave2_orm, pbr_uv).g, 0.58, 0.92), 0.55 * (1.0 - wet));
 		}
 		ROUGHNESS = mix(mix(ROUGHNESS, 0.27, tracks), 0.20, puddle);
-		if (surface > 0.5 && surface < 1.5) {
-			ROUGHNESS = clamp(concrete_roughness + 0.045 * (aggregate - 0.5) - 0.06 * wet, 0.72, 0.88);
-			SPECULAR = min(concrete_specular + 0.025 * wet, 0.24);
-		}
 	}
 }

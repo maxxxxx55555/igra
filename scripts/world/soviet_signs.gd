@@ -14,8 +14,9 @@ const SIGNS: int = 5
 ## The clear space between two signs on one face, and the tries a sign has to find it.
 const GAP: float = 0.4
 const PLACE_TRIES: int = 24
-## Street glow on paint (DARK, PARTIAL, STREETS, FULL).
-const LIT_BY_STAGE: Array[float] = [0.0, 0.25, 0.55, 0.85]
+## Enamel is passive at every grid stage. Actual street/flashlight lighting
+## reveals it; restoring power cannot light lettering on an unlit wall.
+const LIT_BY_STAGE: Array[float] = [0.0, 0.0, 0.0, 0.0]
 const HAZARD: Array[String] = ["ОПАСНО", "ВЫСОКОЕ НАПРЯЖЕНИЕ", "ВХОД ВОСПРЕЩЁН", "ПРОХОД ЗАПРЕЩЁН", "НЕ ВХОДИТЬ"]
 const YELLOW: Array[String] = ["АЗС", "БЕНЗИН", "ХЛЕБ"]
 const WORDS := {
@@ -153,7 +154,69 @@ static func build(parent: Node3D, district_id: StringName, fronts: Array[Transfo
 	signs.material_override = mat
 	signs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	set_stage(signs, PowerGrid.get_stage(district_id))
+	# The front face of the steel blank is 4 mm behind the original stencil.
+	# Six dissimilar widths still use a single batch for all blanks and bolts.
+	_backplates(signs)
 	parent.add_child(signs)
+
+## All plate detail is opaque and lit. A pressed bevel, rubbed border, rusty
+## corners and dark fasteners share one vertex-coloured mesh and one material.
+static func _backplates(signs: MultiMeshInstance3D) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var outer := Vector2(0.50, 0.50)
+	var inner := Vector2(0.487, 0.451)
+	var face := Color("#31454a")
+	var rim := Color("#928b72")
+	var edge := Color("#544337")
+	for k in 4:
+		var a := _plate_corner(k)
+		var b := _plate_corner((k + 1) % 4)
+		_tile(st, a * outer, b * outer, b * inner, a * inner, -0.010, edge if k == 2 else rim)
+	_tile(st, Vector2(-inner.x, inner.y), Vector2(inner.x, inner.y),
+			Vector2(inner.x, -inner.y), Vector2(-inner.x, -inner.y), -0.010, face)
+	for k in 4:
+		var hand := _plate_corner(k)
+		var center := hand * Vector2(0.458, 0.365)
+		# Water runs from the screw, feathering into the surviving enamel.
+		_tile(st, center + Vector2(-0.008, 0.0), center + Vector2(0.009, 0.0),
+				center + Vector2(0.006, -0.063), center + Vector2(-0.002, -0.076), -0.009, Color("#875f43"))
+		var rad := Vector2(0.008, 0.027)
+		_tile(st, center + Vector2(-rad.x, 0), center + Vector2(0, rad.y),
+				center + Vector2(rad.x, 0), center + Vector2(0, -rad.y), -0.006, Color("#aa9c80"))
+	st.index()
+	var plate_mesh := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.metallic = 0.20
+	mat.roughness = 0.64
+	mat.metallic_specular = 0.38
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = plate_mesh
+	mm.instance_count = signs.multimesh.instance_count
+	for i in mm.instance_count:
+		mm.set_instance_transform(i, signs.multimesh.get_instance_transform(i))
+	var blanks := MultiMeshInstance3D.new()
+	blanks.name = "EnamelBlanks"
+	blanks.multimesh = mm
+	blanks.material_override = mat
+	blanks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	signs.add_child(blanks)
+
+static func _plate_corner(index: int) -> Vector2:
+	match index:
+		0: return Vector2(-1, 1)
+		1: return Vector2(1, 1)
+		2: return Vector2(1, -1)
+	return Vector2(-1, -1)
+
+static func _tile(st: SurfaceTool, a: Vector2, b: Vector2, c: Vector2, d: Vector2, z: float, ink: Color) -> void:
+	for p: Vector2 in [a, b, c, a, c, d]:
+		st.set_normal(Vector3.BACK)
+		st.set_color(ink)
+		st.add_vertex(Vector3(p.x, p.y, z))
 
 static func _plaque_faces(parent: Node3D) -> Array[Dictionary]:
 	var plaques: Array[Dictionary] = []

@@ -47,51 +47,26 @@ static func _window_profile(id: StringName) -> Vector3:
 const SHELL_DEPTH := 0.30
 const OPEN_X := 1.16
 const OPEN_Y := 1.52
-const FACADE_TEX_LOW := {
-	&"suburbs": "res://assets/textures/pbr/painted_brick_albedo.webp",
-	&"residential": "res://assets/textures/pbr/painted_brick_albedo.webp",
-	&"park": "res://assets/textures/pbr/cracked_concrete_albedo.webp",
-	&"school": "res://assets/textures/pbr/panel_facade_albedo.webp",
-	&"hospital": "res://assets/textures/pbr/panel_facade_albedo.webp",
-	&"gas_station": "res://assets/textures/pbr/cracked_concrete_albedo.webp",
-	&"police": "res://assets/textures/pbr/panel_facade_albedo.webp",
-	&"warehouses": "res://assets/textures/pbr/cracked_concrete_albedo.webp",
-	&"industrial": "res://assets/textures/visual_v2/facade_concrete_albedo_v2.webp",
-	&"substation": "res://assets/textures/visual_v2/facade_concrete_albedo_v2.webp",
-	&"power_station": "res://assets/textures/visual_v2/facade_concrete_albedo_v2.webp",
+## One coherent 1K triplet per district, not three material passes per wall.
+## Profile: set, repeats per metre, mortar strength, institutional limewash.
+const FABRIC := {
+	&"suburbs": ["painted_brick", 0.44, 0.17, 0.12],
+	&"residential": ["panel_facade", 0.31, 1.0, 0.25],
+	&"park": ["painted_brick", 0.46, 0.12, 0.31],
+	&"school": ["painted_brick", 0.49, 0.15, 0.63],
+	&"hospital": ["panel_facade", 0.30, 0.76, 0.84],
+	&"gas_station": ["cracked_concrete", 0.43, 0.63, 0.26],
+	&"police": ["panel_facade", 0.34, 0.87, 0.62],
+	&"warehouses": ["painted_brick", 0.42, 0.13, 0.05],
+	&"industrial": ["cracked_concrete", 0.38, 0.58, 0.05],
+	&"substation": ["panel_facade", 0.33, 0.92, 0.14],
+	&"power_station": ["cracked_concrete", 0.37, 0.80, 0.09],
 }
-## Wave 3: the menu-canon peeling plaster for the city districts and the
-## corroded cast iron for the industrial ones - the reference's raw, damp
-## surfaces. The old pbr/v2 maps stay as the Low-tier fallback, so no shipped
-## texture is orphaned.
-const FACADE_TEX_CANON := {
-	&"suburbs": "res://assets/textures/menu_canon_pbr/menu_facade_albedo.webp",
-	&"residential": "res://assets/textures/menu_canon_pbr/menu_facade_albedo.webp",
-	&"park": "res://assets/textures/menu_canon_pbr/menu_facade_albedo.webp",
-	&"school": "res://assets/textures/menu_canon_pbr/menu_facade_albedo.webp",
-	&"hospital": "res://assets/textures/menu_canon_pbr/menu_facade_albedo.webp",
-	&"gas_station": "res://assets/textures/menu_canon_pbr/menu_facade_albedo.webp",
-	&"police": "res://assets/textures/menu_canon_pbr/menu_facade_albedo.webp",
-	&"warehouses": "res://assets/textures/menu_canon_pbr/menu_iron_albedo.webp",
-	&"industrial": "res://assets/textures/menu_canon_pbr/menu_iron_albedo.webp",
-	&"substation": "res://assets/textures/menu_canon_pbr/menu_iron_albedo.webp",
-	&"power_station": "res://assets/textures/menu_canon_pbr/menu_iron_albedo.webp",
-}
-const MENU_FACADE_NORMAL := preload("res://assets/textures/menu_canon_pbr/menu_facade_normal.webp")
-const MENU_IRON_NORMAL := preload("res://assets/textures/menu_canon_pbr/menu_iron_normal.webp")
-const MENU_IRON_ROUGHNESS := preload("res://assets/textures/menu_canon_pbr/menu_iron_roughness.webp")
-## Visual overhaul v2: weathered concrete with baked roughness in 0.72–0.98.
-## The world_craft pair stays as the Low-tier fallback so the craft set is not orphaned.
-const V2_FACADE_ALBEDO := "res://assets/textures/visual_v2/facade_concrete_albedo_v2.webp"
-const V2_FACADE_NORMAL := preload("res://assets/textures/visual_v2/facade_concrete_normal_v2.webp")
-const V2_FACADE_ROUGHNESS := preload("res://assets/textures/visual_v2/facade_concrete_roughness_v2.webp")
-const CONCRETE_NORMAL := preload("res://assets/textures/world_craft/facade_concrete_normal.webp")
-const CONCRETE_ROUGHNESS := preload("res://assets/textures/world_craft/facade_concrete_roughness.webp")
+const WALL_DIR := "res://assets/textures/pbr/"
+const _PANE_PROFILE := preload("res://scripts/visual/emissive_windows.gd")
 const _WINDOW := preload("res://assets/shaders/soviet_window.gdshader")
 const _HALOS := preload("res://scripts/world/window_halos.gd")
 const _FACADE := preload("res://assets/shaders/soviet_facade.gdshader")
-## Wave 2 seamless PBR set (Albedo / Normal / ORM) for panel facades.
-const W2_FACADE_ALBEDO := "res://assets/textures/wave2/panel_facade_albedo.png"
 const _ROAD := preload("res://assets/shaders/soviet_road.gdshader")
 const _SIGNS := preload("res://scripts/world/soviet_signs.gd")
 const _GRASS := preload("res://scripts/world/dead_grass.gd")
@@ -130,6 +105,7 @@ var _stage: int = 0
 var _windows: MultiMeshInstance3D
 var _rolls := PackedFloat32Array()
 var _tones := PackedFloat32Array()
+var _boarded := PackedByteArray()
 var _concrete_detail: StandardMaterial3D
 var _facade_mat: ShaderMaterial = null
 var _window_mat: ShaderMaterial = null
@@ -228,8 +204,11 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 						if _entry_clear(x - cx, y, entry):
 							if keep:
 								panes.append(block_frame.translated_local(Vector3(x - cx, y, -0.09)).scaled_local(sash))
+								_boarded.append(0)
 							if y < rolled - 1.4:
-								_dress_window(extra, trim, sills, boards, acs, block_frame.translated_local(Vector3(x - cx, y, 0)).scaled_local(sash), keep)
+								var boarded := _dress_window(extra, trim, sills, boards, acs, block_frame.translated_local(Vector3(x - cx, y, 0)).scaled_local(sash), keep)
+								if keep and boarded:
+									_boarded[panes.size() - 1] = 1
 						x += 2.2
 					if keep:
 						trim.append(block_frame * Transform3D(Basis.from_scale(Vector3(w - 0.3, 0.09, 0.22)), Vector3(0.0, y - 1.32, 0.11)))
@@ -266,11 +245,13 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 		for i in panes.size():
 			_rolls.append(rng.randf())
 			_tones.append(rng.randf())
+			_windows.multimesh.set_instance_custom_data(i, Color(_tones[i], float(_boarded[i]), 0.0, 1.0))
 		_SIGNS.build(self, district_id, _fronts, _widths)
 	_apply_gain(PowerGrid.get_stage(district_id))
 	EventBus.district_stage_changed.connect(_on_stage_changed)
 	_add_ground()
 	_add_solid_ground(bounds)
+	get_tree().process_frame.connect(_release_unused_fabric, CONNECT_ONE_SHOT)
 
 
 func dress_courtyards(keepouts: Array[Rect2]) -> void:
@@ -441,7 +422,7 @@ func _put(blocks: Array[Transform3D], tints: Array[Color], customs: Array[Color]
 ## them, so the opening reads as a real recess from an oblique view instead of a lit sticker on a box.
 ## Some of them are boarded from the inside, some lost their glass and got shutters, and under a few a
 ## condenser unit hangs on two brackets — the three ways a flat facade ages.
-func _dress_window(rng: RandomNumberGenerator, trim: Array[Transform3D], sills: Array[Transform3D], boards: Array[Transform3D], acs: Array[Transform3D], frame: Transform3D, keep: bool = true) -> void:
+func _dress_window(rng: RandomNumberGenerator, trim: Array[Transform3D], sills: Array[Transform3D], boards: Array[Transform3D], acs: Array[Transform3D], frame: Transform3D, keep: bool = true) -> bool:
 	if keep:
 		for side in [-0.55, 0.55]:
 			trim.append(frame * Transform3D(Basis.from_scale(Vector3(0.08, 1.52, 0.20)), Vector3(side, 0.0, 0.10)))
@@ -459,15 +440,16 @@ func _dress_window(rng: RandomNumberGenerator, trim: Array[Transform3D], sills: 
 						Vector3(shift, -0.52 + plank * 0.52, -0.04)))
 	elif roll < 0.30:
 		if not keep:
-			return
+			return false
 		for side in [-1.0, 1.0]:
 			trim.append(frame * Transform3D(Basis.from_scale(Vector3(0.56, 1.46, 0.05)), Vector3(side * 0.60, 0.0, 0.05)))
 	elif roll < 0.44:
 		var under := rng.randf_range(0.7, 1.3)
 		if not keep:
-			return
+			return false
 		acs.append(frame * Transform3D(Basis.from_scale(Vector3(0.52, 0.36, 0.32)), Vector3(under - 0.75, -1.05, 0.20)))
 		acs.append(frame * Transform3D(Basis.from_scale(Vector3(0.06, 0.52, 0.06)), Vector3(under - 0.75, -0.80, 0.05)))
+	return roll < 0.16
 
 ## Base course, cornice, parapet and a rain pipe with brackets give the block a hand-built silhouette.
 func _dress_front(trim: Array[Transform3D], pipes: Array[Transform3D], frame: Transform3D, size: Vector3) -> void:
@@ -500,47 +482,23 @@ func _add_detail_batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D]
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
 
-## The facade map of this district: the menu-canon plaster (city) or the
-## corroded cast iron (industrial) from the owner's reference, and the old
-## pbr/v2 maps on the Low tier.
-func _facade_tex_path() -> String:
-	var canon_first: String = String(FACADE_TEX_CANON.get(_district_id, FACADE_TEX_CANON[&"suburbs"]))
-	if ResourceLoader.exists(canon_first):
-		return canon_first
-	if int(SettingsManager.get_setting("graphics_tier", 2)) > 0 and ResourceLoader.exists(W2_FACADE_ALBEDO):
-		return W2_FACADE_ALBEDO
-	if int(SettingsManager.get_setting("graphics_tier", 2)) <= 0:
-		return String(FACADE_TEX_LOW.get(_district_id, FACADE_TEX_LOW[&"suburbs"]))
-	var canon: String = String(FACADE_TEX_CANON.get(_district_id, FACADE_TEX_CANON[&"suburbs"]))
-	if ResourceLoader.exists(canon):
-		return canon
-	return String(FACADE_TEX_LOW.get(_district_id, V2_FACADE_ALBEDO))
-
-
-## Sills and trim use the same poured concrete and retain their existing instance batches.
+## The coping and sill are poured concrete, even on a brick house.
 func _concrete_material() -> StandardMaterial3D:
 	if _concrete_detail == null:
-		_concrete_detail = _detail_material("panel_facade", Color("#283436"))
-		_concrete_detail.normal_enabled = true
-		# Low tier keeps the world_craft maps; the menu-canon plaster (city) or
-		# the corroded cast iron (industrial) otherwise.
-		var low_tier: bool = int(SettingsManager.get_setting("graphics_tier", 2)) <= 0
-		var industrial: bool = FACADE_TEX_CANON.get(_district_id, "") == "res://assets/textures/menu_canon_pbr/menu_iron_albedo.webp"
-		if low_tier:
-			_concrete_detail.normal_texture = CONCRETE_NORMAL
-			_concrete_detail.roughness_texture = CONCRETE_ROUGHNESS
-		elif industrial:
-			_concrete_detail.normal_texture = MENU_IRON_NORMAL if ResourceLoader.exists("res://assets/textures/menu_canon_pbr/menu_iron_normal.webp") else V2_FACADE_NORMAL
-			_concrete_detail.roughness_texture = MENU_IRON_ROUGHNESS if ResourceLoader.exists("res://assets/textures/menu_canon_pbr/menu_iron_roughness.webp") else V2_FACADE_ROUGHNESS
-		else:
-			_concrete_detail.normal_texture = MENU_FACADE_NORMAL if ResourceLoader.exists("res://assets/textures/menu_canon_pbr/menu_facade_normal.webp") else V2_FACADE_NORMAL
-			_concrete_detail.roughness_texture = V2_FACADE_ROUGHNESS
+		_concrete_detail = _detail_material("panel_facade", Color("#817d70"))
+		_concrete_detail.uv1_world_triplanar = true
 		_concrete_detail.normal_scale = 0.46
 		_concrete_detail.metallic_specular = 0.20
-		# The maps are baked inside [0.72, 0.98]; multiply by 1.0 to keep them exact.
-		_concrete_detail.roughness = 1.0
-		_concrete_detail.metallic = 0.0
 	return _concrete_detail
+
+## The generic street decorator may still submit its old texture triplet
+## after both builders finish. Its district oxide and damp grade are useful;
+## its obsolete map handles must not keep a second set resident on a phone.
+func _release_unused_fabric() -> void:
+	if _facade_mat == null:
+		return
+	for key: StringName in [&"facade_tex", &"facade_nrm", &"facade_roughness"]:
+		_facade_mat.set_shader_parameter(key, null)
 
 func _exit_tree() -> void:
 	_concrete_detail = null
@@ -559,7 +517,7 @@ func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], t
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	if not customs.is_empty():
+	if is_window or not customs.is_empty():
 		# four floats per instance: the block the piece belongs to. The flag only turns on while the mesh is still empty.
 		mm.use_custom_data = true
 	mm.mesh = mesh
@@ -581,21 +539,16 @@ func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], t
 		_facade_mat.shader = _FACADE
 		var hue := Vector3.ONE.lerp(Vector3(glow.r, glow.g, glow.b) / maxf(glow.r, maxf(glow.g, glow.b)), _glow_hue(glow))
 		_facade_mat.set_shader_parameter("glow", hue / ((hue.x + hue.y + hue.z) / 3.0))
-		var facade_tex_path: String = _facade_tex_path()
-		# The packed fallback stores occlusion in red; use the authored roughness
-		# texture when the facade has one, since this shader samples red.
-		var roughness: Texture2D = V2_FACADE_ROUGHNESS
-		if facade_tex_path != FACADE_TEX_CANON[&"suburbs"]:
-			var roughness_path := facade_tex_path.replace("_albedo", "_roughness")
-			if ResourceLoader.exists(roughness_path):
-				roughness = load(roughness_path)
-		_facade_mat.set_shader_parameter("facade_roughness", roughness)
-		_facade_mat.set_shader_parameter("rust", Vector3(0.19, 0.14, 0.11))
-		if ResourceLoader.exists(facade_tex_path):
-			_facade_mat.set_shader_parameter("facade_tex", load(facade_tex_path))
-		var facade_nrm_path: String = facade_tex_path.replace("_albedo", "_normal")
-		if ResourceLoader.exists(facade_nrm_path):
-			_facade_mat.set_shader_parameter("facade_nrm", load(facade_nrm_path))
+		var fabric: Array = FABRIC.get(_district_id, FABRIC[&"residential"])
+		var path := WALL_DIR + String(fabric[0])
+		_facade_mat.set_shader_parameter("masonry_albedo", load(path + "_albedo.webp"))
+		_facade_mat.set_shader_parameter("masonry_normal", load(path + "_normal.webp"))
+		_facade_mat.set_shader_parameter("masonry_roughness", load(path + "_rough.webp"))
+		_facade_mat.set_shader_parameter("masonry_repeat", float(fabric[1]))
+		_facade_mat.set_shader_parameter("panel_joint", float(fabric[2]))
+		_facade_mat.set_shader_parameter("limewash", float(fabric[3]))
+		var soot := 0.66 if _district_id in [&"industrial", &"power_station"] else 0.18
+		_facade_mat.set_shader_parameter("soot", soot)
 		_set_detail()
 		EventBus.settings_changed.connect(_set_detail)
 		mat = _facade_mat
@@ -719,9 +672,9 @@ func _light_windows(stage: int) -> void:
 	for i in mm.instance_count:
 		var color := WIN_DARK
 		var glow := Color.BLACK
-		if _rolls[i] < lit_share:
-			color = WIN_BRASS.darkened(0.30 * (1.0 - _tones[i]))
-			glow = color
+		if _rolls[i] < lit_share and _boarded[i] == 0 and _tones[i] >= _PANE_PROFILE.BROKEN_SHARE:
+			color = _PANE_PROFILE.lamp_color(_tones[i])
+			glow = color.darkened(0.35) if _tones[i] > _PANE_PROFILE.COOL_START else color.lerp(WIN_BRASS, 0.14).darkened(0.14)
 		mm.set_instance_color(i, color)
 		if _halos != null:
 			_halos.multimesh.set_instance_color(i, glow)

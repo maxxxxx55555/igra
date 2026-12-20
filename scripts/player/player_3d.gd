@@ -25,10 +25,14 @@ const PATRON_FLASHLIGHT_COLOR: Color = Color("#f0c46c")
 const _LampResponse := preload("res://scripts/player/flashlight.gd")
 const FLASHLIGHT_ANGLE: float = 38.0
 const FLASHLIGHT_FOCUS_SCALE: float = 0.58
-const FLASHLIGHT_SPILL_DEG: float = 8.0
+const FLASHLIGHT_SPILL_DEG: float = 16.0
 const FLASHLIGHT_MAX_ANGLE: float = 88.0  # 38 + five 10-degree upgrades
-const FLASHLIGHT_RANGE: float = 32.0
-const FLASHLIGHT_ENERGY: float = 10.8
+const FLASHLIGHT_RANGE: float = 34.0
+const FLASHLIGHT_ENERGY: float = 9.4
+const _CONTACT_TICK := preload("res://assets/audio/craft/sfx_ui_hover_tick.ogg")
+const _UV_DISCHARGE := preload("res://assets/audio/sfx/interact/cable_connect.ogg")
+const _STROBE_DISCHARGE := preload("res://assets/audio/sfx/interact/fuse_insert.ogg")
+const _CONTACT_GAP_MS := 1400
 
 var current_state: State = State.IDLE
 var hp: float:
@@ -418,7 +422,7 @@ func _ready() -> void:
 	EventBus.player_stamina_changed.emit(1.0)
 	EventBus.player_battery_changed.emit(1.0)
 	# listeners (the daily "dark segment") assumed the light started off; it starts on
-	EventBus.flashlight_state_changed.emit(flashlight_enabled)
+	_publish_flashlight_state()
 	_reset_beam_sweep()
 	EventBus.game_started.connect(_on_game_started)
 	EventBus.district_entered.connect(_reset_beam_sweep.unbind(1))
@@ -537,7 +541,7 @@ func restore_checkpoint_pose(pose: Dictionary) -> void:
 	_beam_ramp = 1.0 if flashlight_enabled else 0.0
 	flashlight.visible = flashlight_enabled
 	dust.emitting = flashlight_enabled
-	EventBus.flashlight_state_changed.emit(flashlight_enabled)
+	_publish_flashlight_state()
 	reset_physics_interpolation()
 
 ## Камера ищется отдельно от старта игры: направление движения считается от её
@@ -558,6 +562,7 @@ func _resolve_camera() -> void:
 		_fps_cam.set_fps(true)
 
 func _on_game_started() -> void:
+	_light_input_seen = false
 	_cancel_pulses()
 	if _net_active and not is_multiplayer_authority():
 		return
@@ -589,6 +594,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if _net_active and not is_multiplayer_authority():
 		return
+	# GUI buttons can consume a real first press before InputService's
+	# _unhandled_input sees it. Never treat an automatic state sync as a tap.
+	if not _light_input_seen and event.is_pressed() and not event.is_echo() and GameManager.is_playing():
+		_light_input_seen = true
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		var sens: float = mouse_sens * float(SettingsManager.get_setting("sensitivity", 1.0))
 		_apply_look(-event.relative.x * sens, -event.relative.y * sens)
@@ -1126,8 +1135,8 @@ func refresh_flashlight_optics() -> void:
 	var margin := clampf((FLASHLIGHT_MAX_ANGLE - _normal_beam_angle) / (FLASHLIGHT_MAX_ANGLE - FLASHLIGHT_ANGLE), 0.0, 1.0)
 	flashlight.spot_angle = _beam_core_angle + FLASHLIGHT_SPILL_DEG * margin * spread
 	# A softer shoulder around a brighter centre, no second fill light.
-	flashlight.spot_angle_attenuation = lerpf(0.88, 2.45, spread)
-	flashlight.spot_attenuation = 1.35
+	flashlight.spot_angle_attenuation = lerpf(0.88, 3.15, spread)
+	flashlight.spot_attenuation = 1.45
 
 
 func is_beam_focused() -> bool:
@@ -1240,11 +1249,11 @@ func _sync_battery_power(charge: float = battery) -> void:
 	if _light_died and charge > 0.0:
 		_light_died = false
 		flashlight_enabled = true
-		EventBus.flashlight_state_changed.emit(true)
+		_publish_flashlight_state()
 	elif charge <= 0.0 and flashlight_enabled:
 		flashlight_enabled = false
 		_light_died = true
-		EventBus.flashlight_state_changed.emit(false)
+		_publish_flashlight_state()
 		if is_instance_valid(flashlight):
 			flashlight.visible = false
 		if is_instance_valid(dust):
@@ -1332,6 +1341,26 @@ func _fusebox_pulse(_district_index: int) -> void:
 	_network_pulse(FULL_FIRST_MS, true)
 
 
+func _light_audio_ready() -> bool:
+	return gameplay_active and GameManager.is_playing() and not get_tree().paused \
+		and (_light_input_seen or InputService.has_player_acted()) \
+		and AudioManager.is_unlocked() and AudioManager.has_voice_room()
+
+
+func _publish_flashlight_state(switch_pressed: bool = false) -> void:
+	# Keep the HUD, hand rig and challenges synchronized on spawn, restore and
+	# battery changes. Only a real switch press belongs to the shared click
+	# listener; it already owns both shipped samples and the capped SFX pool.
+	var state := EventBus.flashlight_state_changed
+	var click := AudioManager._on_flashlight_toggled
+	var quiet := (not switch_pressed or not _light_audio_ready()) and state.is_connected(click)
+	if quiet:
+		state.disconnect(click)
+	state.emit(flashlight_enabled)
+	if quiet and not state.is_connected(click) and AudioManager.is_inside_tree():
+		state.connect(click)
+
+
 func toggle_flashlight() -> void:
 	if battery <= 0.0:
 		return
@@ -1349,7 +1378,7 @@ func toggle_flashlight() -> void:
 			consume_battery(float(result.get("battery_cost", 0.0)))
 			EventBus.inventory_notice.emit(LocalizationManager.t("HUD_OVERDRIVE_READY"))
 
-	EventBus.flashlight_state_changed.emit(flashlight_enabled)
+	_publish_flashlight_state(true)
 	_pulse(tactile_ms)
 
 func get_noise_level() -> float:
@@ -1542,6 +1571,8 @@ func trigger_strobe() -> bool:
 		return false
 	_strobe_cooldown = STROBE_COOLDOWN
 	consume_battery(STROBE_BATTERY_COST)
+	if _light_audio_ready():
+		AudioManager.play_sfx(_STROBE_DISCHARGE, -9.0, &"Environment")
 	var hits: int = 0
 	for m in _monsters_in_cone(STROBE_RANGE, cos(STROBE_HALF_ANGLE)):
 		if m.has_method("stun"):
@@ -1597,6 +1628,8 @@ func _set_uv(on: bool) -> void:
 	refresh_flashlight_optics()
 	if on:
 		_flashlight_color = flashlight.light_color
+		if _light_audio_ready():
+			AudioManager.play_sfx(_UV_DISCHARGE, -11.0, &"Environment")
 	flashlight.light_color = UV_LIGHT_COLOR if on else _flashlight_color
 
 func _tick_uv(delta: float) -> void:
@@ -1936,6 +1969,8 @@ var _near_target := 1.0
 var _near_direction := Vector3.ZERO
 var _near_left := 0.0
 var _held_flicker_scale: float = 1.0
+var _contact_ready_ms := 0
+var _light_input_seen := false
 
 static func near_field_multiplier(distance_m: float) -> float:
 	# 0.38 at contact: the beam must not blow a wall 10 cm from the lens to white.
@@ -1986,7 +2021,7 @@ func _update_low_battery_flicker() -> void:
 		return
 	var fraction := battery / maxf(battery_max, 0.001)
 	var low := flashlight_enabled and fraction < _LampResponse.WARNING_FRACTION
-	if low and not _low_battery_warned:
+	if low and not _low_battery_warned and _light_audio_ready():
 		AudioManager.play_sfx(preload("res://assets/audio/sfx/ui_error.ogg"), -8.0)
 	# Don't replay the warning every time a nearly empty torch is toggled.
 	_low_battery_warned = low or (_low_battery_warned and fraction < _LampResponse.WARNING_FRACTION)
@@ -1999,7 +2034,11 @@ func _update_low_battery_flicker() -> void:
 		var now: int = Time.get_ticks_msec()
 		if now >= _flicker_next_msec:
 			_flicker_next_msec = now + FLICKER_HOLD_MSEC
+			var previous := _held_flicker_scale
 			_held_flicker_scale = _LampResponse.warning_scale(fraction, now)
+			if previous - _held_flicker_scale > 0.016 and now >= _contact_ready_ms and _light_audio_ready():
+				_contact_ready_ms = now + _CONTACT_GAP_MS
+				AudioManager.play_sfx(_CONTACT_TICK, -24.0, &"Environment")
 	else:
 		_flicker_next_msec = 0
 		_flickering = false

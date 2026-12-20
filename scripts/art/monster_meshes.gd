@@ -1,14 +1,31 @@
 extends RefCounted
-## High-detail sculpted organic monster meshes (smooth weighted normals + UVs + 18-side rings).
+## Anatomical ridges carry the silhouette; unbroken hide spends fewer triangles.
 ## Preserves exact primitive envelopes, pivots, and vertex-color skull sockets so hitboxes,
 ## rigs, animations, and hit-flash checks remain 100% compatible.
 
-const SIDES: int = 18
-const LIMB_SIDES: int = 12
+const SIDES: int = 10
+const LIMB_SIDES: int = 6
 const SOCKET: float = 0.08
 
 
-static func build(spec: Array, form: Dictionary, head: bool) -> ArrayMesh:
+static func build(spec: Array, form: Dictionary, head: bool, distant := false) -> ArrayMesh:
+	var base := _base(spec, form, head)
+	if distant:
+		return base
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.append_from(base, 0, Transform3D.IDENTITY)
+	var kind := String(spec[0])
+	if kind in ["leg", "arm"]:
+		_extremity(st, kind, float(spec[1]), float(spec[2]), form)
+	elif head:
+		_cranium(st, base.get_aabb(), form)
+	else:
+		_thorax(st, base, form)
+	return st.commit()
+
+
+static func _base(spec: Array, form: Dictionary, head: bool) -> ArrayMesh:
 	var a: float = spec[1]
 	var b: float = spec[2]
 	var c: float = spec[3]
@@ -45,18 +62,25 @@ static func _torso(tx: float, bx: float, tf: float, bf: float, h: float, form: D
 	for i in 13:
 		var t: float = float(i) / 11.0
 		var pinch: float = 1.0 - (1.0 - waist) * _bump(t, 0.30, 0.20)
-		var rib_swell: float = 1.0 + 0.09 * _bump(t, 0.64, 0.14)
+		var rib_swell: float = 0.86 + 0.24 * _bump(t, 0.66, 0.24)
 		var fat: float = 1.0 + belly * _bump(t, 0.38, 0.22)
 		var plate_ridge: float = 1.0 + 0.20 * plates * _bump(t, 0.86, 0.09)
 		var wx: float = lerpf(bx, tx, minf(t, 1.0)) * (1.0 + (shoulder - 1.0) * pow(minf(t, 1.0), 2.2)) * pinch * fat * rib_swell * plate_ridge
 		var wf: float = lerpf(bf, tf, minf(t, 1.0)) * (1.0 - (1.0 - waist) * 0.45 * _bump(t, 0.30, 0.20)) * fat * rib_swell
-		var shade_val: float = lerpf(0.62, 1.0, clampf(t, 0.0, 1.0))
+		# Pinch the waist, narrow into the trapezius, and pull one side of
+		# the sternum forward: an actual pear/rib volume, not a capped barrel.
+		wx *= 0.83 + 0.19 * _bump(t, 0.73, 0.23) - 0.24 * _bump(t, 0.30, 0.15)
+		wf *= 0.85 + 0.19 * _bump(t, 0.62, 0.25)
+		if t > 0.86:
+			wx *= lerpf(1.0, 0.45, clampf((t - 0.86) / 0.18, 0.0, 1.0))
+			wf *= lerpf(1.0, 0.61, clampf((t - 0.86) / 0.18, 0.0, 1.0))
+		var shade_val: float = lerpf(0.48, 1.0, clampf(t, 0.0, 1.0))
 		if i == 12:
 			t = 1.07
-			wx = tx * 0.42
-			wf = tf * 0.48
+			wx = tx * 0.29
+			wf = tf * 0.38
 			shade_val = 0.72
-		rings.append([Vector3(0.0, (t - 0.5) * h, -hunch * t * t), wx, wf, shade_val, 0.035 if (t > 0.35 and t < 0.85) else 0.0])
+		rings.append([Vector3(float(form.get("cant", 0.0)) * tx * sin(t * PI) * 0.77, (t - 0.5) * h, -hunch * t * t), wx, wf, shade_val, 0.035 if (t > 0.35 and t < 0.85) else 0.0])
 	return _loft(rings, SIDES, Callable(), 0.06, &"shoulder")
 
 
@@ -71,7 +95,7 @@ static func _funnel(top: float, bottom: float, h: float, form: Dictionary) -> Ar
 			rings.append([Vector3(0.0, 0.57 * h, -0.02), top * 1.25, top * 1.15, 0.58, 0.0])
 			continue
 		# Draped silhouette: flared tattered skirt -> cinched tattered waist -> hunched cloak shoulders
-		var r: float = lerpf(bottom * 0.94, top * 1.45, pow(t, 0.72)) + 0.14 * _bump(t, 0.84, 0.14) - 0.06 * _bump(t, 0.48, 0.18)
+		var r: float = lerpf(bottom * 0.87, top * 1.19, pow(t, 0.72)) + 0.14 * _bump(t, 0.84, 0.14) - 0.06 * _bump(t, 0.48, 0.18)
 		if mantle:
 			# Mantle over broad shoulders with a tucked belt, not the Shadow's cowl.
 			r *= 0.86 + 0.38 * _bump(t, 0.80, 0.17)
@@ -87,11 +111,11 @@ static func _skull(rx: float, rf: float, h: float, form: Dictionary, boxy: float
 	for i in 11:
 		var t: float = float(i) / 10.0
 		var u: float = t * 2.0 - 1.0
-		var s: float = maxf(pow(maxf(1.0 - u * u, 0.0), 0.5 - 0.28 * boxy), 0.28)
+		var s: float = maxf(pow(maxf(1.0 - u * u, 0.0), 0.61 - 0.20 * boxy), 0.17)
 		var chin: float = clampf((0.44 - t) / 0.44, 0.0, 1.0)
 		var brow: float = 1.0 + 0.14 * _bump(t, 0.64, 0.12)
 		var cheek: float = 1.0 + 0.08 * _bump(t, 0.46, 0.10)
-		rings.append([Vector3(0.0, (t - 0.5) * h, -jaw * rf * chin), rx * s * cheek * (1.0 - 0.26 * chin), rf * s * brow, lerpf(0.70, 1.0, t), 0.0])
+		rings.append([Vector3(0.0, (t - 0.5) * h, -jaw * rf * chin), rx * s * cheek * (1.0 - 0.43 * chin), rf * s * brow * (1.0 - 0.34 * chin), lerpf(0.70, 1.0, t), 0.0])
 	var one: bool = form.has("eye")
 	var blind: bool = form.has("faceless")
 	var shade := func(p: Vector3) -> float:
@@ -151,36 +175,194 @@ static func _limb(leg: bool, r: float, length: float, form: Dictionary) -> Array
 	var rings: Array = []
 	for row in rows:
 		var s: float = row[0]
-		rings.append([Vector3(0.0, length * (0.5 - s), length * row[2] * 0.5), r * row[1], r * row[1] * (1.12 if not leg else 1.0), lerpf(0.95, 0.68, s), 0.0])
+		rings.append([Vector3(0.0, length * (0.5 - s), length * row[2] * 0.5), r * row[1], r * row[1] * (1.23 if not leg else 1.0), lerpf(0.95, 0.68, s), 0.0])
 	if leg:
 		var foot: Array = rings[rings.size() - 1]
 		foot[1] = r * 0.82
-		foot[2] = r * 2.05
+		foot[2] = r * 1.61
 		foot[0] = Vector3(0.0, -length * 0.5, -r * 1.0)
 		foot.append(Vector3.DOWN)
 	else:
 		rings.append([Vector3(0.0, -length * 0.5 - claw * length * 0.42, -claw * length), r * 0.14, r * 0.14, 0.62, 0.0])
-	var palm := _loft(rings, LIMB_SIDES, Callable(), 0.03, &"joint")
-	if leg:
-		return palm
-	# Two curled, jointed outside digits share the hand's surface and pivot.
-	var hand := SurfaceTool.new()
-	hand.begin(Mesh.PRIMITIVE_TRIANGLES)
-	hand.append_from(palm, 0, Transform3D.IDENTITY)
+	return _loft(rings, LIMB_SIDES, Callable(), 0.03, &"joint")
+
+
+# A curved three- or four-sided cross-section. The dark root and bright outer
+# lip are vertex colours in the same opaque skin, never extra light sources.
+static func _stroke(st: SurfaceTool, points: Array, radii: Array, width: float, thick: float, sides: int, value := 0.93) -> void:
+	var rings: Array = []
+	for j in points.size():
+		var r := maxf(float(radii[j]), 0.014)
+		rings.append([points[j], width * r, thick * r, value * (0.48 if j == 0 else (0.78 if j == points.size() - 1 else 1.0)), 0.0])
+	st.append_from(_loft(rings, sides, Callable(), 0.0), 0, Transform3D.IDENTITY)
+
+
+# Trace from outside toward the torso, rather than suspending strips in
+# the air above a concave waist or a quadruped's tucked abdomen.
+static func _hide_point(origin: Vector3, radial: Vector3, faces: PackedVector3Array, lift: float) -> Vector3:
+	var start := origin + radial * 2.8
+	var chosen := origin + radial
+	var best := INF
+	for j in range(0, faces.size(), 3):
+		var hit: Variant = Geometry3D.segment_intersects_triangle(start, origin - radial * 0.15, faces[j], faces[j + 1], faces[j + 2])
+		if hit != null:
+			var gap := start.distance_squared_to(hit)
+			if gap < best:
+				best = gap
+				chosen = hit
+	return chosen + radial.normalized() * lift
+
+
+static func _thorax(st: SurfaceTool, base: ArrayMesh, form: Dictionary) -> void:
+	var box := base.get_aabb()
+	var faces := base.get_faces()
+	var c := box.get_center()
+	var e := box.size * 0.5
+	var cut: StringName = form["cut"]
+	var count: int = form["ribs"]
+	var low := cut in [&"molt", &"hackles"]
+	var cant: float = form["cant"]
+	for i in count:
+		var t := float(i) / maxf(1.0, count - 1.0)
+		var taper := 0.73 + 0.22 * sin(t * 2.3)
+		for sign_x: float in [-1.0, 1.0]:
+			var a := -0.42 + 1.03 * t
+			var curve: Array = []
+			for v: Vector3 in [Vector3(0.24, a + 0.18, 0.61), Vector3(0.78, a + 0.05, 0.60), Vector3(0.99, a - 0.17, -0.05), Vector3(0.67, a - 0.22, -0.79), Vector3(0.21, a - 0.03, -0.86)]:
+				var q := Vector3(v.x * sign_x * taper, v.y + sign_x * cant * 0.27, v.z)
+				if low:
+					q = Vector3(q.x, v.z * 0.78 + 0.08, -v.y)
+				var slice := Vector3(0.0, 0.0, q.z) if low else Vector3(0.0, q.y, 0.0)
+				curve.append(_hide_point(c + slice * e, (q - slice) * e, faces, minf(e.x, e.z) * 0.025))
+			_stroke(st, curve, [0.40, 1.0, 1.1, 0.76, 0.16], e.x * 0.113, minf(e.y, e.z) * 0.152, 3)
+	if low:
+		# Bulging haunch and shoulder slip forward independently of the
+		# ventral ribs. Four separate roots meet the four gait pivots.
+		for s: float in [-1.0, 1.0]:
+			for d: float in [-1.0, 1.0]:
+				var hip := c + Vector3(s * 0.56, 0.40, d * 0.58) * e
+				var knee := c + Vector3(s * 0.87, -0.84, d * 0.57) * e
+				_stroke(st, [hip, hip + Vector3(s * 0.24, 0.03, -0.08 * d) * e, knee.lerp(hip, 0.34), knee], [0.43, 1.0, 0.79, 0.33], e.x * 0.29, e.z * 0.15, 5)
+	var spines: int = form["vertebrae"]
+	for i in spines:
+		var t := (i + 0.5) / spines
+		var seat := Vector3(cant * cos(t * PI), -0.76 + 1.54 * t, 0.70)
+		var tip := seat + Vector3(cant * 0.41, 0.24, 0.40 + t * 0.25)
+		if low:
+			seat = Vector3(cant * sin(PI * t), 0.70, -0.91 + 1.71 * t)
+			tip = seat + Vector3(0.10, 0.58 if cut == &"hackles" else 0.33, 0.24)
+		_stroke(st, [c + seat * e, c + (seat.lerp(tip, 0.47) + Vector3(0.10, 0.0, 0.0)) * e, c + tip * e], [0.94, 0.72, 0.06], e.x * 0.14, minf(e.y, e.z) * 0.18, 3, 0.84)
+	if cut in [&"streamers", &"collar", &"crown"]:
+		var panels := 7 if cut == &"crown" else (6 if cut == &"streamers" else 4)
+		for i in panels:
+			var angle := TAU * (i + 0.16) / panels
+			var height := 1.98 if cut == &"crown" else (1.88 if cut == &"streamers" else 1.20)
+			_lappet(st, c, e, angle, height - 0.33 * fposmod(i * 0.618, 1.0), (0.69 if cut == &"crown" else 0.83), i)
+	elif cut in [&"pauldrons", &"scutes", &"cinder"]:
+		for i in (7 if cut == &"cinder" else 4):
+			var angle := i * 2.39 + (0.36 if cut == &"pauldrons" else 0.0)
+			var outward := Vector3(cos(angle), 0.0, sin(angle))
+			var seat := c + (outward * (0.72 + 0.12 * sin(i)) + Vector3.UP * (0.56 - 0.26 * (i % 3))) * e
+			var end := seat + (outward * (0.50 if cut == &"pauldrons" else 0.34) + Vector3.DOWN * 0.47) * e
+			_stroke(st, [seat, seat + outward * e * 0.34 + Vector3.UP * e.y * 0.09, end], [0.72, 1.0, 0.26], e.x * 0.34, e.z * 0.23, 4, 0.63 if cut == &"cinder" else 1.0)
+			if cut != &"cinder":
+				var stud := seat + outward * e * 0.35
+				_stroke(st, [stud, stud + outward * e * 0.13], [1.0, 0.50], e.x * 0.08, e.z * 0.08, 3)
+	elif not low:
+		# A crossed tendon pulls the left clavicle off line; the torn side
+		# on the Hunter and the distended right flank on Tvar read in profile.
+		_stroke(st, [c + Vector3(-0.90, 0.64, 0.05) * e, c + Vector3(-0.64, 0.87, -0.38) * e, c + Vector3(cant, 0.29, -1.02) * e, c + Vector3(0.49, -0.19, -0.77) * e], [0.18, 1.0, 0.66, 0.11], e.x * 0.16, e.z * 0.15, 4)
+
+
+# Three fluted columns with unequal endings: real notches and negative space
+# between skirt panels, instead of alpha cards or a painted hem.
+static func _lappet(st: SurfaceTool, center: Vector3, ext: Vector3, angle: float, drop: float, spread: float, panel: int) -> void:
+	var cloth := SurfaceTool.new()
+	cloth.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in 4:
+		var t := row / 3.0
+		for col in 3:
+			var u := col - 1.0
+			var twist := angle + u * spread * (0.46 - t * 0.19) + t * (0.18 + 0.13 * sin(panel * 2.1))
+			var radius := 0.72 + t * (0.33 + 0.19 * sin(panel * 2.7)) + (0.17 if col == 1 else 0.0) + 0.15 * sin(t * PI)
+			var y := 0.66 - t * drop + 0.14 * sin(2.0 * angle)
+			if row == 3:
+				y += 0.56 if col == (panel % 3) else -0.12
+			cloth.set_color(Color.WHITE * (0.83 if col == 1 else 0.38) * (1.0 - 0.2 * t))
+			cloth.set_uv(Vector2(col * 0.5, t))
+			cloth.add_vertex(center + Vector3(cos(twist) * radius, y, sin(twist) * radius) * ext)
+	for row in 3:
+		for col in 2:
+			var j := row * 3 + col
+			for v: int in [j, j + 3, j + 1, j + 1, j + 3, j + 4]:
+				cloth.add_index(v)
+	cloth.generate_normals()
+	st.append_from(cloth.commit(), 0, Transform3D.IDENTITY)
+
+
+static func _cranium(st: SurfaceTool, box: AABB, form: Dictionary) -> void:
+	var c := box.get_center()
+	var e := box.size * 0.5
+	var cut: StringName = form["cut"]
+	var cant: float = form["cant"]
 	for side: float in [-1.0, 1.0]:
-		var length_m := minf(length * 0.17, r * (1.12 + claw * 2.0)) * (0.83 if side < 0.0 else 1.0)
-		var fingers: Array = []
-		for j in 5:
-			var t := j * 0.25
-			var rad := r * lerpf(0.27, 0.027, t)
-			var offset := Vector3(side * r * (0.42 + 0.16 * sin(t * PI)), -length * 0.47 - length_m * t, -length_m * (0.22 * t + t * t * 0.72))
-			fingers.append([offset, rad, rad * 0.8, 0.76 - t * 0.19, 0.0])
-		hand.append_from(_loft(fingers, 6), 0, Transform3D.IDENTITY)
-	return hand.commit()
+		var low := cant * side
+		var eye := 0.30 if cut == &"collar" else 0.51
+		_stroke(st, [c + Vector3(side * 0.15, eye, -0.77) * e, c + Vector3(side * 0.69, 0.51 + low, -0.86) * e, c + Vector3(side * 0.98, 0.22, -0.54) * e, c + Vector3(side * 0.75, -0.26, -0.81) * e], [0.30, 1.0, 0.91, 0.20], e.x * 0.21, e.y * 0.15, 4)
+		if cut in [&"crown", &"hackles", &"visor", &"sickle"]:
+			var length := 1.06 if cut == &"crown" else (0.64 if cut == &"hackles" else 0.43 + side * cant)
+			_stroke(st, [c + Vector3(side * 0.65, 0.48, 0.12) * e, c + Vector3(side * 0.85, 0.78, 0.23) * e, c + Vector3(side * 1.16, 0.89 + length, 0.48) * e, c + Vector3(side * 0.94, 1.06 + length, 0.51) * e], [1.0, 0.84, 0.42, 0.03], e.x * 0.20, e.z * 0.19, 4)
+	if cut == &"crown":
+		for i in 3:
+			var x := (i - 1.0) * 0.43
+			_stroke(st,[c + Vector3(x, 0.72, 0.38) * e, c + Vector3(x * 1.5 - 0.11, 1.19, 0.52) * e, c + Vector3(x * 1.62 + 0.11, 1.86 - absf(x), 0.84) * e], [0.94, 0.54, 0.02], e.x * 0.12, e.z * 0.12, 3)
+
+
+static func mandible(box: AABB, form: Dictionary) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var e := box.size * 0.5
+	var c := box.get_center()
+	var cut: StringName = form["cut"]
+	var snout := cut in [&"molt", &"hackles"]
+	for side: float in [-1.0, 1.0]:
+		var skew: float = side * float(form["cant"])
+		var end := Vector3(side * 0.23 + skew, -1.21 - skew, -1.43 if snout else -1.22)
+		_stroke(st, [c + Vector3(side * 0.76, -0.07, -0.05) * e, c + Vector3(side * 0.88, -0.65, -0.43) * e, c + Vector3(side * 0.64, -1.18 - skew, -0.97) * e, c + end * e], [0.72, 1.0, 0.74, 0.52], e.x * 0.25, e.y * 0.18, 4)
+		for k in 3:
+			var t := k / 3.0
+			var p := c + Vector3(side * (0.74 - t * 0.38), -1.02 - skew, -0.83 - 0.42 * t) * e
+			_stroke(st, [p, p + Vector3(-side * 0.05, 0.36 + 0.17 * sin(k + side), -0.13) * e], [1.0, 0.03], e.x * 0.09, e.z * 0.09, 3)
+	return st.commit()
+
+
+static func _extremity(st: SurfaceTool, kind: String, r: float, h: float, form: Dictionary) -> void:
+	if kind == "leg":
+		if form["cut"] in [&"hackles", &"molt"]:
+			# Independent hooked toes. Tips stay on the inherited sole plane.
+			for k in 3:
+				var u := k - 1.0
+				var root := Vector3(u * r * 0.41, -h * 0.5 + r * 0.27, -r * 1.32)
+				_stroke(st, [root, root + Vector3(u * r * 0.18, r * 0.03, -r * 0.86), root + Vector3(u * r * 0.27, -r * 0.24, -r * (1.80 - 0.22 * absf(u)))], [1.0, 0.86, 0.06], r * 0.31, r * 0.19, 3)
+		return
+	var bend: float = form.get("arm_bend", 0.0)
+	_stroke(st, [Vector3(-r * 0.50, h * 0.42, 0.0), Vector3(-r * 0.88, h * 0.24, -r * 0.65), Vector3(-r * 0.31, -h * 0.05, -r * (0.58 + bend)), Vector3(r * 0.11, -h * 0.39, -r * 0.49)], [0.20, 1.0, 0.73, 0.13], r * 0.23, r * 0.20, 3)
+	for k in 4:
+		var u := (k - 1.5) / 1.5
+		var extent := minf(h * 0.29, r * (1.7 + float(form.get("claw", 0.12)) * 4.2)) * (1.0 - 0.23 * absf(u))
+		var root := Vector3(u * r * 0.68, -h * 0.45, -r * 0.16)
+		_stroke(st, [root, root + Vector3(u * r * 0.40, -extent * 0.45, -extent * 0.28), root + Vector3(u * r * 0.45, -extent * 0.80, -extent * 0.63), root + Vector3(u * r * 0.36, -extent * 0.71, -extent * 0.96)], [0.94, 0.81, 0.58, 0.03], r * 0.18, r * 0.21, 3)
 
 
 ## Smooth weighted-normal loft with cylindrical UVs and subtle organic muscle/cloth folds.
 static func _loft(rings: Array, sides: int, shade: Callable = Callable(), fold_amp: float = 0.05, detail: StringName = &"") -> ArrayMesh:
+	# Reserve topology for an actual rib, finger or strip, not extra circles.
+	if rings.size() > 8:
+		var sparse: Array = []
+		for i in rings.size():
+			if i % 2 == 0 or i == rings.size() - 1:
+				sparse.append(rings[i])
+		rings = sparse
 	var n: int = rings.size()
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -228,7 +410,13 @@ static func _loft(rings: Array, sides: int, shade: Callable = Callable(), fold_a
 			verts.append(p)
 			uvs.append(Vector2(float(k) / float(sides), v_coord))
 			var v_col: float = clampf(float(ring[3]) * (1.0 - 0.14 * maxf(0.0, -harmonic)) * (float(shade.call(p)) if shade.is_valid() else 1.0), 0.05, 1.0)
-			cols.append(Color(v_col, v_col, v_col))
+			# The organic atlas supplies pore structure. These larger, fixed
+			# bruises and oil-dark recesses follow muscle, not UV seams.
+			var stain := _bump(v_coord, 0.46 + 0.20 * cos(a + 1.1), 0.16) * clampf(0.45 + 0.55 * sin(a * 2.0 - v_coord * 3.4), 0.0, 1.0)
+			var colour := Color(v_col, v_col, v_col)
+			if detail in [&"shoulder", &"haunch", &"joint", &"carapace", &"socket"]:
+				colour *= Color(1.0 - 0.19 * stain, 1.0 - 0.68 * stain, 1.0 - 0.48 * stain)
+			cols.append(colour)
 
 	for i in n - 1:
 		for k in sides:
@@ -309,8 +497,8 @@ static func _loft(rings: Array, sides: int, shade: Callable = Callable(), fold_a
 							var brow := _bump(v, 0.70 + cos(angle) * 0.043, 0.085)
 							var nose := pow(front, 9.0) * _bump(v, 0.46, 0.23)
 							p.z -= room.z * (front * (brow * 0.75 + jaw * 0.28) + nose * (0.08 if detail == &"orbital" else 0.76))
-							p.x += signf(cos(angle)) * room.x * cheek * front * 0.30
-							occlusion -= front * _bump(v, 0.33, 0.08) * 0.29
+							p.x += signf(cos(angle)) * room.x * cheek * front * 0.67
+							occlusion -= front * _bump(v, 0.33, 0.11) * 0.52
 						if detail != &"veil" and shade.call(p) == SOCKET:
 							var center: Vector3 = rings[i][0]
 							p += (center - p).sign() * room * 0.30

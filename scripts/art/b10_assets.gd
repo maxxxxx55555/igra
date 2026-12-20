@@ -102,13 +102,43 @@ static func _multimesh(node_name: String, mesh: Mesh, xf: Array[Transform3D], ma
 	parent.add_child(node)
 	return node
 
-## Attach the modeled shell to the existing animated rig, fitted to the look:
-## the carapace spans the body from its bottom to the neck and the skull dome
-## caps the primitive head (which stays as the face/jaw below it). It inherits
-## the gait, windup, flinch and collapse transforms of Torso unchanged, and
-## shares the rig material so the hide, rim, emission and hit flash read as
-## one creature. Quadrupeds (crawler, hound) and the special silhouettes
-## (shadow cloak, watcher eye, faceless boss) keep their own bodies.
+static var _shoulder_cache: Dictionary = {}
+
+## Keep the authored shoulder slab, not the shell's second static head and
+## hands. The rig bakes this little armor patch into the animated skin.
+static func _shoulder_patch(source: Mesh) -> ArrayMesh:
+	var cached := _shoulder_cache.get(source.resource_path) as WeakRef
+	if cached != null and cached.get_ref() != null:
+		return cached.get_ref() as ArrayMesh
+	var arrays := source.surface_get_arrays(0)
+	var pts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var tris: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	if tris.is_empty():
+		for i in pts.size():
+			tris.append(i)
+	var src_norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var src_uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var src_color: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(0, tris.size(), 3):
+		var a := pts[tris[i]]
+		var b := pts[tris[i + 1]]
+		var c := pts[tris[i + 2]]
+		if minf(a.y, minf(b.y, c.y)) < 0.17 or maxf(a.y, maxf(b.y, c.y)) > 0.43 or maxf(a.z, maxf(b.z, c.z)) > 0.04:
+			continue
+		for j in 3:
+			var v := tris[i + j]
+			st.set_normal(src_norms[v])
+			st.set_uv(src_uv[v])
+			st.set_color(src_color[v])
+			st.add_vertex(pts[v])
+	st.index()
+	var result := st.commit()
+	_shoulder_cache[source.resource_path] = weakref(result)
+	return result
+
+
 const SHELL_IDS: Array[StringName] = [&"rotter", &"hunter", &"brute", &"burner", &"sharpshooter", &"tvar", &"destroyer"]
 
 static func add_creature_shell(torso: Node3D, id: StringName, look: Dictionary, mat: StandardMaterial3D, hip_y: float) -> void:
@@ -133,7 +163,7 @@ static func add_creature_shell(torso: Node3D, id: StringName, look: Dictionary, 
 	var at := Vector3(0.0, bottom - hip_y + 0.52 * sy + hr * 0.10, hz * 0.5 - 0.02 * sz)
 	var hi := MeshInstance3D.new()
 	hi.name = "ModeledShell"
-	hi.mesh = CREATURE
+	hi.mesh = _shoulder_patch(CREATURE)
 	hi.material_override = mat
 	hi.position = at
 	hi.scale = Vector3(sx, sy, sz)
@@ -141,7 +171,7 @@ static func add_creature_shell(torso: Node3D, id: StringName, look: Dictionary, 
 	torso.add_child(hi)
 	var lo := MeshInstance3D.new()
 	lo.name = "ModeledShellLOD"
-	lo.mesh = CREATURE_LOD
+	lo.mesh = _shoulder_patch(CREATURE_LOD)
 	lo.material_override = mat
 	lo.position = at
 	lo.scale = Vector3(sx, sy, sz)

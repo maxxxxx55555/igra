@@ -32,6 +32,12 @@ var _strike_ms := -1
 var _occluded_for := 0.0
 var _cover_scan := 0.0
 const PHASE_BREATH := 0.90
+const BEAM_KNOCK := "res://assets/audio/sfx/interact/sfx_manhole_knock_metal.ogg"
+const FLOOR_THUD := "res://assets/audio/sfx/mon_brute_hit.ogg"
+var _phase_wave: MeshInstance3D
+var _wave_tween: Tween
+var _accent: AudioStreamPlayer3D
+var _land: AudioStreamPlayer3D
 
 func _init() -> void:
 	monster_id = &"boss"
@@ -58,6 +64,8 @@ func _ready() -> void:
 
 func _on_game_state(state: int) -> void:
 	# A revive keeps this boss and phase, never a queued hit from before death.
+	if not GameManager.is_playing():
+		_stop_accents()
 	if state == GameManager.GameState.DEAD or state == GameManager.GameState.WIN:
 		_clear_hazards()
 		_reset_exposure()
@@ -94,7 +102,7 @@ func _tick_ai(delta: float) -> void:
 		var md := get_node_or_null("/root/MusicManager")
 		if md != null and md.has_method("enter_boss"):
 			md.enter_boss()
-			_play_intro_sting("res://assets/audio/sfx/architect_sting.ogg")
+			_accent = _play_accent(_accent, "res://assets/audio/sfx/architect_sting.ogg", global_position, -3.0)
 	var ratio: float = hp / max_hp
 	# GDD.md:190-192 (G20): P1 100-70%, P2 70-30%, P3 30-0%.
 	if phase == Phase.P1 and ratio <= 0.70:
@@ -366,7 +374,18 @@ func _spawn_falling_beam() -> void:
 	var ground := get_world_3d().direct_space_state.intersect_ray(support)
 	if not ground.is_empty():
 		floor_y = float((ground.position as Vector3).y)
+	# Let the original priority warning own the voice. Relocate this single
+	# strike to the marked floor rather than playing two simultaneous cues.
+	var prior_path: String = _telegraph.warn_sfx_path
+	var children_before := get_child_count()
+	_telegraph.warn_sfx_path = BEAM_KNOCK
 	_telegraph.cue(0.8)
+	_telegraph.warn_sfx_path = prior_path
+	for i in range(children_before, get_child_count()):
+		var warning := get_child(i) as AudioStreamPlayer3D
+		if warning != null and warning.is_in_group(&"attack_warnings"):
+			warning.top_level = true
+			warning.global_position = Vector3(center.x, floor_y + 0.1, center.z)
 	var beam := FallingBeam.new(BEAM_DAMAGE)
 	beam.add_to_group("boss_hazard")
 	_hazards.append(beam)
@@ -436,12 +455,79 @@ func _phase_break(next: Phase) -> void:
 	attack_timer = 0.0
 	EventBus.boss_phase_changed.emit(int(next) + 1)
 	if is_inside_tree():
-		_rig.flinch()
-		AtmosphereAudioRig.play_boss_telegraph(global_position)
+		_rig.phase_recoil()
+		_phase_ripple()
+		var clip := "res://assets/audio/sfx/mon_hunter_roar.ogg" if next == Phase.P2 else "res://assets/audio/sfx/mon_brute_attack.ogg"
+		_accent = _play_accent(_accent, clip, global_position, -4.0)
 		if next == Phase.P2:
 			_hint_beam()
 		else:
 			EventBus.toast_requested.emit(LocalizationManager.t("BOSS_APPEARS") + " · III", "danger")
+
+
+# The shared MusicManager owns phase-track crossfades via boss_phase_changed;
+# the boss owns the short foreground accents, including their exact lifetime.
+func _play_accent(voice: AudioStreamPlayer3D, path: String, point: Vector3, db: float) -> AudioStreamPlayer3D:
+	if not GameManager.is_playing() or not AudioManager.is_unlocked() or AudioManager.is_suspended() or _encounter_ended or is_queued_for_deletion():
+		return voice
+	var stream := load(path) as AudioStream if ResourceLoader.exists(path, "AudioStream") else null
+	if stream == null:
+		return voice
+	if voice == null:
+		voice = AudioStreamPlayer3D.new()
+		voice.bus = &"Combat"
+		voice.unit_size = 10.0
+		voice.max_distance = 30.0
+		voice.top_level = true
+		add_child(voice)
+	# An existing accent may replace itself. Under a full mix the shared
+	# arbiter can yield a low-priority transient, never another attack tell.
+	if not voice.playing and not AudioManager.has_voice_room() and not AudioManager.admit_warning(voice):
+		return voice
+	if AudioManager.admit_clip(stream, voice):
+		voice.global_position = point
+		voice.volume_db = db
+		voice.stream = stream
+		voice.play()
+	return voice
+
+
+func _stop_accents() -> void:
+	for voice: AudioStreamPlayer3D in [_accent, _land]:
+		if is_instance_valid(voice):
+			voice.stop()
+	if is_inside_tree():
+		for child in get_children():
+			if child is AudioStreamPlayer3D and child.is_in_group(&"attack_warnings"):
+				child.stop()
+				child.queue_free()
+
+
+func _phase_ripple() -> void:
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.87
+	ring.outer_radius = 1.0
+	ring.rings = 28
+	ring.ring_segments = 4
+	var pigment := StandardMaterial3D.new()
+	pigment.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pigment.albedo_color = Color("#a57452") if SettingsManager.get_setting("reduce_flash", false) else Color("#bd8559")
+	_phase_wave = MeshInstance3D.new()
+	_phase_wave.name = "PhaseShock"
+	_phase_wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_phase_wave.material_override = pigment
+	_phase_wave.mesh = ring
+	_phase_wave.top_level = true
+	add_child(_phase_wave)
+	_phase_wave.global_position = global_position + Vector3.UP * (_rig._feet_y + 0.045)
+	_phase_wave.scale = Vector3(0.65, 0.08, 0.65)
+	_wave_tween = create_tween()
+	if SettingsManager.get_setting("reduce_ui_motion", false):
+		_phase_wave.scale = Vector3(1.55, 0.08, 1.55)
+		_wave_tween.tween_interval(0.48)
+	else:
+		_wave_tween.tween_property(_phase_wave, "scale", Vector3(2.8, 0.08, 2.8), 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_wave_tween.tween_callback(_phase_wave.queue_free)
 
 
 func _switch_to_p2() -> void:
@@ -503,6 +589,13 @@ func _forget_hazard(hazard: Area3D) -> void:
 	_hazards.erase(hazard)
 
 func _clear_hazards() -> void:
+	_stop_accents()
+	if is_instance_valid(_wave_tween):
+		_wave_tween.kill()
+	_wave_tween = null
+	if is_instance_valid(_phase_wave):
+		_phase_wave.queue_free()
+	_phase_wave = null
 	_strike_ms = -1
 	if is_instance_valid(_rig):
 		_rig.cancel_strike()
@@ -681,6 +774,9 @@ class FallingBeam:
 		_hit = true
 		if is_queued_for_deletion() or not is_instance_valid(source) or not source._can_deal_damage() or source._player_hiding:
 			return
+		var boss := source as BossMonster
+		if boss != null:
+			boss._land = boss._play_accent(boss._land, FLOOR_THUD, Vector3(global_position.x, floor_y, global_position.z), -3.5)
 		# Area overlaps describe the preceding physics tick. Resolve against
 		# the landing pose, even after a long frame, and respect solid cover.
 		var space := get_world_3d().direct_space_state

@@ -12,20 +12,20 @@ const ROUGH_MAX := 0.72
 # Pigment, normal strength, texel frequency. Damp cloth stays softer
 # than chipped plates. No part of a resting skin emits light.
 const FINISH := {
-	&"rotter": [Color("#584e37"), 0.52, 1.30],
-	&"crawler": [Color("#374944"), 0.56, 1.75],
-	&"hound": [Color("#524236"), 0.39, 1.80],
-	&"hunter": [Color("#38424e"), 0.37, 1.56],
-	&"brute": [Color("#574338"), 0.54, 1.15],
-	&"shadow": [Color("#212935"), 0.27, 1.20],
-	&"watcher": [Color("#49504a"), 0.36, 1.44],
-	&"burner": [Color("#633c2f"), 0.57, 1.38],
-	&"sharpshooter": [Color("#3c483f"), 0.33, 1.66],
-	&"tvar": [Color("#57393d"), 0.47, 1.05],
-	&"destroyer": [Color("#3b4149"), 0.63, 1.22],
-	&"boss": [Color("#423747"), 0.51, 0.96],
+	&"rotter": [Color("#c6ab78"), 1.22, 1.30],
+	&"crawler": [Color("#91b8a4"), 1.31, 1.75],
+	&"hound": [Color("#c78265"), 1.24, 1.80],
+	&"hunter": [Color("#85a5b4"), 1.29, 1.56],
+	&"brute": [Color("#bba58e"), 1.27, 1.15],
+	&"shadow": [Color("#67748d"), 1.15, 1.20],
+	&"watcher": [Color("#bac3a6"), 1.17, 1.44],
+	&"burner": [Color("#ae7153"), 1.35, 1.38],
+	&"sharpshooter": [Color("#96af87"), 1.19, 1.66],
+	&"tvar": [Color("#bc8096"), 1.32, 1.05],
+	&"destroyer": [Color("#91a0ac"), 1.34, 1.22],
+	&"boss": [Color("#a095ad"), 1.26, 0.96],
 }
-const DEFAULT_FINISH := [Color("#403d3b"), 0.42, 1.50]
+const DEFAULT_FINISH := [Color("#403d3b"), 1.20, 1.50]
 
 # Materials own the remap; no loaded district means no retained texture.
 static var _rough_cache: WeakRef
@@ -76,10 +76,10 @@ static func _finish(mat: StandardMaterial3D, id: StringName) -> void:
 	mat.albedo_color = finish[0]
 	var plated := id in [&"brute", &"destroyer", &"tvar"]
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	mat.normal_scale = float(finish[1]) + (0.10 if plated else 0.04)
+	mat.normal_scale = float(finish[1])
 	mat.uv1_scale = Vector3.ONE * float(finish[2]) * 0.86
 	mat.metallic = 0.0
-	mat.metallic_specular = 0.24 if plated else 0.18
+	mat.metallic_specular = 0.39 if plated else 0.32
 	mat.albedo_texture = _map("albedo")
 	mat.normal_texture = _map("normal")
 	mat.normal_enabled = mat.normal_texture != null

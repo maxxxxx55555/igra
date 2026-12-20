@@ -199,11 +199,13 @@ func _paving(tint: Color, height: float) -> ShaderMaterial:
 	mat.shader = _ROAD
 	mat.set_shader_parameter(&"surface", 1.0)
 	mat.set_shader_parameter(&"tex", preload("res://assets/textures/pbr/cracked_concrete_albedo.webp"))
-	mat.set_shader_parameter(&"mean_lum", 0.44)
-	mat.set_shader_parameter(&"tint", Vector3(tint.r, tint.g, tint.b))
-	mat.set_shader_parameter(&"damp", 0.32)
-	mat.set_shader_parameter(&"concrete_roughness", 0.86 if height > 0.1 else 0.82)
-	mat.set_shader_parameter(&"concrete_specular", 0.16 if height > 0.1 else 0.20)
+	mat.set_shader_parameter(&"normal_tex", preload("res://assets/textures/pbr/cracked_concrete_normal.webp"))
+	# Keep individual districts and raised kerbs distinct inside a charcoal
+	# pigment range. source_color handles the renderer-specific conversion.
+	var tone := clampf(inverse_lerp(0.18, 0.49, tint.get_luminance()), 0.0, 1.0)
+	mat.set_shader_parameter(&"paving_tint", Color("#1a1d1f").lerp(Color("#26292b"), tone))
+	mat.set_shader_parameter(&"concrete_roughness", 0.88 if height > 0.1 else 0.85)
+	mat.set_shader_parameter(&"concrete_specular", 0.10 if height > 0.1 else 0.085)
 	_surfaces.append(mat)
 	return mat
 
@@ -242,6 +244,7 @@ func _asphalt() -> ShaderMaterial:
 		mat.set_shader_parameter(&"normal_strength", 0.56)
 		mat.set_shader_parameter(&"wetness", 0.32)
 		mat.set_shader_parameter(&"sodium_bounce_energy", 0.0)
+	_surfaces.append(mat)
 	return mat
 
 

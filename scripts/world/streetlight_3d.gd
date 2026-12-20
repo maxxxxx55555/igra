@@ -3,7 +3,7 @@ extends Node3D
 const DETAIL := preload("res://scripts/overhaul/ProceduralDetailMeshes.gd")
 const _HARDWARE := preload("res://scripts/world/lamp_hardware.gd")
 ## Wave 3: the soft dusty sodium cone of the owner's main-menu reference.
-const _CONE := preload("res://shaders/streetlight_cone_craft.gdshader")
+const _CONE := preload("res://assets/shaders/lamp_cone.gdshader")
 const CONE_HEIGHT: float = 5.2
 const CONE_TOP_R: float = 0.087
 const CONE_BOTTOM_R: float = 1.033
@@ -26,7 +26,12 @@ const _HEAD := preload("res://scripts/world/lamp_head.gd")
 const _STRIKE := preload("res://assets/audio/menu_canon/sfx_lamp_relay_ignite.ogg")
 const WARM_UP := 0.65
 const STRIKE_GAP_MS := 260
+const STRIKE_RANGE_SQ := 28.0 * 28.0
 const _COLD_ARC := Color("#ac5220")
+const _SODIUM := Color("#e8a846")
+const _STAGE_GAIN := [0.0, 0.66, 0.92, 1.14]
+const _SPOT_GAIN := 3.8
+const _GLOW_GAIN := 1.85
 const _BATCHES: Array[NodePath] = [
 	^"StreetlightLampsBatched", ^"StreetlightHalosBatched", ^"StreetlightPoolsBatched",
 	^"DistrictDressing/LampPools", ^"DistrictDressing/LampDetails/LampCones",
@@ -42,6 +47,7 @@ var _reduce_flash := false
 var _reduce_motion := false
 var _stage := 0
 var _before_stage := false
+var _from_dark := false
 var _before_heat := WARM_UP
 var _powered_frame := -1
 var _warm_time := WARM_UP
@@ -119,21 +125,25 @@ func _exit_tree() -> void:
 func _build_cone() -> void:
 	if _cone != null or int(SettingsManager.get_setting("graphics_tier", 2)) <= 0:
 		return
+	var height := clampf(_spot.position.y - 0.08, 0.5, CONE_HEIGHT)
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = CONE_TOP_R
 	mesh.bottom_radius = CONE_BOTTOM_R
-	mesh.height = CONE_HEIGHT
+	mesh.height = height
 	mesh.radial_segments = 12
 	mesh.rings = 1
+	mesh.cap_top = false
+	mesh.cap_bottom = false
 	var mat := ShaderMaterial.new()
 	mat.shader = _CONE
-	mat.set_shader_parameter("cone_color", MenuCanonAtmosphereDirector.SODIUM_KEY_COLOR)
-	mat.set_shader_parameter("intensity", 0.045)
+	mat.set_shader_parameter("cone_color", _SODIUM)
+	mat.set_shader_parameter("mesh_height", height)
+	mat.set_shader_parameter("intensity", 0.0)
 	mesh.material = mat
 	_cone = MeshInstance3D.new()
 	_cone.name = "LightCone"
 	_cone.mesh = mesh
-	_cone.position = Vector3(0.0, -CONE_HEIGHT * 0.5 + 0.35, 0.0)
+	_cone.position = _spot.position - Vector3.UP * (0.02 + height * 0.5)
 	_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_cone.visible = false
 	add_child(_cone)
@@ -238,6 +248,8 @@ func _process(delta: float) -> void:
 			return
 		if was_waiting:
 			_strike()
+		if _still():
+			_warm_time = WARM_UP
 		_set_output(_filament())
 		if _warm_time >= WARM_UP:
 			sync_process_state()
@@ -260,8 +272,8 @@ func _process(delta: float) -> void:
 			base *= 0.16
 		if _spot.visible:
 			base *= HorrorTension.get_streetlamp_flicker_multiplier()
-	_spot.light_energy = base * 3.0 * _light_energy_mult
-	_glow.light_energy = base * 1.7 * _light_energy_mult
+	_spot.light_energy = base * _SPOT_GAIN * _light_energy_mult
+	_glow.light_energy = base * _GLOW_GAIN * _light_energy_mult
 
 
 func _filament() -> float:
@@ -271,21 +283,26 @@ func _filament() -> float:
 
 
 func _set_output(fraction: float) -> void:
-	var color := _COLD_ARC.lerp(MenuCanonAtmosphereDirector.SODIUM_KEY_COLOR, fraction)
+	var color := _COLD_ARC.lerp(_SODIUM, fraction)
 	var gain := fraction * _energy_scale * _light_energy_mult
 	_spot.light_color = color
 	_glow.light_color = color
-	_spot.light_energy = gain * 3.0
-	_glow.light_energy = gain * 1.7
+	_spot.light_energy = gain * _SPOT_GAIN
+	_glow.light_energy = gain * _GLOW_GAIN
 	_draw_wave(fraction)
 	if _cone != null:
 		_cone.visible = fraction > 0.0 and _player_near() and int(SettingsManager.get_setting("graphics_tier", 2)) >= 2
-		_cone.mesh.material.set_shader_parameter("intensity", 0.045 * fraction)
+		_cone.mesh.material.set_shader_parameter("intensity", [0.0, 0.20, 0.32, 0.44][_stage] * fraction)
 
 
 func _strike() -> void:
 	var now := Time.get_ticks_msec()
-	if now < _next_strike_ms or not _player_near():
+	if not _from_dark or now < _next_strike_ms or not GameManager.is_playing() or get_tree().paused:
+		return
+	if not InputService.has_player_acted() or not AudioManager.is_unlocked() or not AudioManager.has_voice_room(2):
+		return
+	var listener := GameManager.player as Node3D
+	if not is_instance_valid(listener) or _spot.global_position.distance_squared_to(listener.global_position) > STRIKE_RANGE_SQ:
 		return
 	# Keep one short spatial strike even if the mixer is behind game time.
 	if is_instance_valid(_strike_voice) and _strike_voice.playing and _strike_voice.stream == _STRIKE:
@@ -317,6 +334,7 @@ func _on_setting_changed(key: String, value: Variant) -> void:
 func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id != district_id:
 		return
+	_from_dark = _stage == 0 and stage > 0
 	_before_stage = _on
 	_before_heat = _warm_time
 	_powered_frame = -1
@@ -366,21 +384,23 @@ func _on_powered(id: StringName) -> void:
 
 func _ignite() -> void:
 	# A save refresh only emits stage_changed; never replay a restore on load.
-	if not _on or _still() or not GameManager.is_playing():
+	if not _on or not GameManager.is_playing():
 		return
 	if _before_stage:
 		# Consecutive fast repairs must not cut off the first wave or
 		# strike it again. A quiet checkpoint restore still settles.
 		if _before_heat < WARM_UP:
 			_warm_time = _before_heat
-			_set_output(_filament())
+			_set_output(1.0 if _still() else _filament())
 			sync_process_state()
 		return
 	var actor := GameManager.player as Node3D
 	var distance := global_position.distance_to(actor.global_position) if is_instance_valid(actor) else 0.0
 	var delay := 0.05 + distance * 0.009 + float(maxi(_slot, 0) % 4) * 0.012
 	_warm_time = -_strike_delay if _strike_delay > 0.0 else -minf(0.55, delay)
-	_set_output(0.0)
+	# A still lamp shares the staggered relay clock but never dips visually.
+	if not _still():
+		_set_output(0.0)
 	sync_process_state()
 
 
@@ -393,13 +413,13 @@ func _set_power(stage: int, powered: bool) -> void:
 	_stage = clampi(stage, 0, 3)
 	_on = powered or force_on
 	_warm_time = WARM_UP
-	_energy_scale = 0.55 if _stage == 1 and not force_on else 1.0
+	_energy_scale = 1.0 if force_on and _stage == 0 else float(_STAGE_GAIN[_stage])
 	_spot.visible = _on
 	_glow.visible = _on
 	# LightGrid takes a snapshot of the gameplay pool. The visual ramp must
 	# not weaken that safe zone or force a grid rebuild on every frame.
 	if _on:
-		_spot.spot_attenuation = [1.45, 1.45, 1.15, 0.90][_stage]
+		_spot.spot_attenuation = [1.38, 1.38, 1.10, 0.90][_stage]
 		_spot.spot_angle = [46.0, 46.0, 52.0, 56.0][_stage]
 		# Adjacent lit refuge cells overlap along the two longer detours.
 		_glow.omni_range = 11.5 if _lane else [7.5, 7.5, 10.0, 12.0][_stage]

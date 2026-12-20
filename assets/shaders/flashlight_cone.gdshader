@@ -28,16 +28,19 @@ void vertex() {
 void fragment() {
 	float near_in = smoothstep(0.0, 0.14, v_along) * smoothstep(0.0324, 0.2304, dot(VERTEX, VERTEX));
 	// Start the tail before the mesh's far ring; the end cap must not print.
-	float far_out = 1.0 - smoothstep(0.20, 0.92, v_along);
+	float far_out = 1.0 - smoothstep(0.18, 0.86, v_along);
 	float axial = pow(clamp(1.0 - v_along, 0.0, 1.0), axial_pow) * near_in * far_out;
 	// Projected thickness: the centre ray crosses the full mist column,
 	// the silhouette only grazes it. No opaque rim or flat clipped centre.
 	float incidence = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
-	float shoulder = smoothstep(0.03, mix(0.58, 0.88, edge_soft), incidence);
-	float column = incidence * shoulder;
+	// Filter the grazing shoulder over its projected pixel footprint;
+	// give it a transparent band before either polygon silhouette.
+	float band = 0.045 + min(fwidth(incidence), 0.065);
+	float shoulder = smoothstep(band, mix(0.44, 0.76, edge_soft), incidence);
+	float column = incidence * shoulder * (0.82 + 0.18 * shoulder);
 	float mist = 0.94 + v_mist;
-	ALBEDO = beam_color.rgb;
+	ALBEDO = beam_color.rgb * vec3(1.0, 0.96, 0.86);
 	EMISSION = vec3(0.0);
 	float density = max(0.0, axial * column * mist * v_strength);
-	ALPHA = density / (1.0 + 48.0 * density);
+	ALPHA = density / (1.0 + 34.0 * density);
 }

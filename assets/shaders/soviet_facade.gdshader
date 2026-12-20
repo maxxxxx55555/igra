@@ -4,14 +4,18 @@ shader_type spatial;
 uniform vec3 glow = vec3(1.0);
 uniform float gain : hint_range(0.0, 3.0) = 0.0;
 uniform float detail : hint_range(0.0, 2.0) = 2.0;
-uniform sampler2D facade_tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D facade_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D facade_roughness : hint_default_white, filter_linear_mipmap, repeat_enable;
-uniform float tex_scale = 0.34;
-uniform float grain_gain = 1.15;
+// Owned by the architectural lot. The legacy palette decorator writes
+// different keys and cannot replace this triplet a frame after district entry.
+uniform sampler2D masonry_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D masonry_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D masonry_roughness : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform float masonry_repeat = 0.34;
+uniform float panel_joint : hint_range(0.0, 1.0) = 0.85;
+uniform float limewash : hint_range(0.0, 1.0) = 0.28;
+uniform float soot : hint_range(0.0, 1.0) = 0.18;
 uniform vec3 rust = vec3(0.28, 0.16, 0.09);
 
-uniform float wick_height : hint_range(0.8, 2.4) = 1.53;
+uniform float wick_height : hint_range(0.8, 2.4) = 1.40;
 
 varying vec2 v_course;
 varying vec2 v_tex;
@@ -41,11 +45,11 @@ void vertex() {
 	float u = mix(local.x + INSTANCE_CUSTOM.z, local.z, step(0.5, abs(NORMAL.x))) + 0.5 * span.x;
 	float y = MODEL_MATRIX[3].y + local.y;
 	v_course = vec2(u, y);
-	v_tex = vec2(u, mix(y, local.z, step(0.5, abs(NORMAL.y)))) * tex_scale;
+	v_tex = vec2(u, mix(y, local.z, step(0.5, abs(NORMAL.y)))) * masonry_repeat;
 }
 
 void fragment() {
-	vec3 base = v_tint;
+	vec3 base;
 	float flake = 0.0;
 	float roof = v_face.x;
 	float front = v_face.y;
@@ -55,31 +59,46 @@ void fragment() {
 	float u = v_course.x;
 	float y = v_course.y;
 	vec2 tuv = v_tex;
-	vec3 grain = texture(facade_tex, tuv).rgb;
+	vec3 grain = texture(masonry_albedo, tuv).rgb;
 	float pore = dot(grain, vec3(0.25, 0.60, 0.15));
 	float aa = fwidth(y) + fwidth(u) + 0.0001;
 	float calm = 1.0 / (1.0 + aa * 14.0);
 	vec2 joint = (fract(vec2((u - 2.3) / 4.4, (y - 1.3) / 2.6) + 0.5) - 0.5) * vec2(4.4, 2.6);
 	float gap = min(abs(joint.x), abs(joint.y));
-	float seam = 1.0 - smoothstep(0.009 + aa, 0.034 + aa * 1.5, gap);
-	float lip = (1.0 - seam) * (1.0 - smoothstep(0.035 + aa, 0.065 + aa, gap));
+	float footprint = max(0.006, aa * 0.45);
+	float seam = (1.0 - smoothstep(0.009, 0.031 + footprint, gap)) * panel_joint;
+	float lip = panel_joint * (1.0 - seam) * (1.0 - smoothstep(0.035 + aa, 0.065 + aa, gap));
 	float keep = 1.0 + (0.075 * lip - 0.55 * seam) * (1.0 - roof) * calm;
 	// Derivatives must be evaluated before a non-uniform distance branch.
 	// Medium loses subpixel relief over 18..26 m, High over 30..38 m.
+	// Coat failure is broad enough to read from a street. The same sampled
+	// albedo drives the mortar, exposed aggregate and grain of the patch.
+	float lot = hash12(vec2(seed * 17.0, 5.9));
+	float belt = smoothstep(0.45, 0.82, y / max(block_h, 1.0));
+	float plaster = limewash * (0.58 + 0.40 * lot);
+	vec3 render_coat = mix(vec3(0.62, 0.57, 0.46), vec3(0.42, 0.54, 0.49), lot);
+	float peel = smoothstep(0.08, 0.36, pore + 0.075 * (lot - 0.5));
+	base = mix(grain, render_coat * (0.45 + 1.25 * pore), plaster * peel);
+	base *= (0.62 + 0.30 * lot) * (vec3(0.88) + 0.58 * v_tint);
+	base *= 1.0 - soot * (0.18 + 0.46 * belt * (1.0 - roof));
 	vec2 dx = dFdx(tuv);
 	vec2 dy = dFdy(tuv);
 	float limit = mix(26.0, 38.0, step(1.5, detail));
 	float relief = step(0.5, detail) * (1.0 - smoothstep(limit - 8.0, limit, -VERTEX.z));
 	if (relief > 0.0) {
 		float col = floor((u - 1.2) / 2.2 + 0.5);
-		float to_col = abs(u - (1.2 + col * 2.2));
+		float from_axis = u - (1.2 + col * 2.2);
+		// Water drips off the two sill ends, not the middle of the glass.
+		float drip_edge = abs(abs(from_axis) - 0.46);
 		float win = ceil((y - 1.95) / 2.6);
 		float fall = 1.95 + 2.6 * win - y;
 		float exists = step(0.0, col) * step(1.2 + col * 2.2, face_w - 1.0) * step(0.0, win) * step(2.6 * (win + 1.0), block_h - 1.4);
 		float reach = 0.7 + 1.5 * hash12(vec2(col, win) + seed * 91.0);
-		float stain = front * exists * (1.0 - smoothstep(0.0, reach, fall)) * (1.0 - smoothstep(0.10, 0.34, to_col));
-		float drip_col = floor(u * 1.7);
-		float drip = (1.0 - roof) * step(0.58, hash12(vec2(drip_col, seed * 53.0))) * (1.0 - smoothstep(0.0, 1.2 + 1.6 * hash12(vec2(drip_col, 7.0)), block_h - y));
+		float stain = front * exists * (1.0 - smoothstep(0.0, reach, fall)) * (1.0 - smoothstep(0.035, 0.21 + aa, drip_edge));
+		float drip_coord = (u + 0.19 * seed) * 1.7;
+		float drip_col = floor(drip_coord);
+		float rivulet = 1.0 - smoothstep(0.035, 0.20 + aa, abs(fract(drip_coord) - 0.42));
+		float drip = rivulet * (1.0 - roof) * step(0.58, hash12(vec2(drip_col, seed * 53.0))) * (1.0 - smoothstep(0.0, 1.2 + 1.6 * hash12(vec2(drip_col, 7.0)), block_h - y));
 		float mottle = 1.0;
 		if (detail > 1.5) {
 			mottle = 0.65 + 0.35 * smoothstep(0.10, 0.56, pore);
@@ -90,21 +109,21 @@ void fragment() {
 		flake *= relief;
 		keep *= (1.0 - 0.50 * stain * mottle) * (1.0 - 0.26 * drip);
 		base += vec3(0.036, 0.038, 0.035) * flake;
-		base += rust * drip * 0.09 * (0.5 + 0.5 * mottle);
+		base = mix(base, rust * (0.32 + 0.58 * pore), clamp(0.31 * drip + 0.21 * stain, 0.0, 0.47) * mottle);
 	}
 	// A narrow contact toe, then an irregular rising band of absorbed rain.
 	float contact = smoothstep(0.025, 0.29, y);
 	// Capillary rise follows the same masonry grain as the roughness map.
 	// Use the building seed so neighbouring blocks do not share a tide mark.
-	float rise = wick_height * (0.62 + 0.22 * seed - 0.33 * pore + 0.06 * seam * calm);
+	float rise = min(1.40, wick_height * (0.74 + 0.28 * seed - 0.24 * pore + 0.06 * seam * calm));
 	float waterline = 1.0 - smoothstep(0.025, 0.095 + aa, abs(y - rise));
-	float ground_damp = (1.0 - smoothstep(0.11, rise + 0.20, y)) * (1.0 - roof);
+	float ground_damp = (1.0 - smoothstep(0.11, min(rise + 0.12, 1.40), y)) * (1.0 - roof);
 	keep *= 1.0 - 0.11 * waterline * relief * (1.0 - roof) * calm;
 	keep *= mix(0.43, 1.0, contact);
-	base *= grain * grain_gain;
 	base *= 1.0 - 0.3276 * ground_damp;
 
-	ALBEDO = min(base * keep, vec3(0.36));
+	ALBEDO = clamp(base * keep, vec3(0.0), vec3(0.56));
+	AO = clamp(mix(0.56, 1.0, contact) - 0.16 * seam * calm - 0.08 * ground_damp, 0.32, 1.0);
 	// Absorbed street bounce stays below the windows, even at FULL.
 	EMISSION = vec3(0.0);
 	if (gain > 0.0) {
@@ -117,11 +136,11 @@ void fragment() {
 	NORMAL_MAP_DEPTH = 0.63 * relief;
 	ROUGHNESS = 0.94;
 	if (relief > 0.0) {
-		NORMAL_MAP = textureGrad(facade_nrm, tuv, dx, dy).rgb;
+		NORMAL_MAP = textureGrad(masonry_normal, tuv, dx, dy).rgb;
 		vec2 slope = clamp(joint * 25.0, vec2(-1.0), vec2(1.0));
 		slope *= 1.0 - smoothstep(vec2(0.018), vec2(0.058 + aa), abs(joint));
-		NORMAL_MAP.xy = clamp(NORMAL_MAP.xy - 0.12 * slope * calm * (1.0 - roof), vec2(0.0), vec2(1.0));
-		float r_tex = textureGrad(facade_roughness, tuv, dx, dy).r;
+		NORMAL_MAP.xy = clamp(NORMAL_MAP.xy - 0.12 * slope * calm * panel_joint * (1.0 - roof), vec2(0.0), vec2(1.0));
+		float r_tex = textureGrad(masonry_roughness, tuv, dx, dy).r;
 		float dry = min(0.98, 0.69 + 0.31 * r_tex);
 		float stone = mix(dry, 0.48 + 0.16 * r_tex, ground_damp);
 		stone = clamp(stone + 0.13 * (pore - 0.5) + 0.09 * seam * calm, 0.42, 0.98);
