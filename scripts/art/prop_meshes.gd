@@ -2,6 +2,7 @@ extends RefCounted
 ## Interactive world props with native triplanar PBR textures (zero bright untextured boxes).
 
 const _Parts := preload("res://scripts/art/part_mesh.gd")
+const _Profiles := preload("res://scripts/overhaul/ProceduralDetailMeshes.gd")
 const _PBR := preload("res://scripts/world/pbr_sets.gd")
 
 const LOOK: Dictionary = {
@@ -24,8 +25,58 @@ static func _p(kind: StringName, size: Vector3, at: Vector3, rot: Vector3 = Vect
 
 static func mesh_for(kind: String) -> ArrayMesh:
 	if not _meshes.has(kind):
-		_meshes[kind] = _Parts.build(_parts(kind))
+		_meshes[kind] = fabricate(_parts(kind))
 	return _meshes[kind]
+
+
+## Cast, rolled and bent sections share two surfaces, independent of how many
+## parts an assembly contains. No scene nodes or textures are made per fastener.
+static func fabricate(parts: Array, ground_level := 0.0) -> ArrayMesh:
+	var strips: Array[SurfaceTool] = [SurfaceTool.new(), SurfaceTool.new()]
+	var used := PackedByteArray([0, 0])
+	var stock := {}
+	for tool in strips:
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for piece: Array in parts:
+		var size: Vector3 = piece[1]
+		var kind: StringName = piece[0]
+		var key := "%s:%s" % [kind, size]
+		if not stock.has(key):
+			stock[key] = _section(kind, size)
+		var mesh := stock[key] as Mesh
+		var rot: Vector3 = piece[3]
+		var xf := Transform3D(Basis.from_euler(rot * (PI / 180.0)), piece[2])
+		var slot: int = piece[4]
+		var paint: Color = piece[5] if piece.size() > 5 else Color.WHITE
+		append_surface_to_tool(strips[slot], mesh, 0, xf, paint, true, ground_level)
+		used[slot] = 1
+	var result := ArrayMesh.new()
+	for i in strips.size():
+		if used[i] == 1:
+			strips[i].index()
+			strips[i].commit(result)
+	return result
+
+
+static func _section(kind: StringName, size: Vector3) -> Mesh:
+	# Small laths are square-sawn. Visible edges on cast and folded stock
+	# receive a true bevel, not a third bright outline material.
+	if kind != &"box" and kind != &"cyl":
+		return _Parts._primitive(kind, size)
+	if kind == &"box" and size[size.min_axis_index()] < 0.065:
+		return _Parts._primitive(kind, size)
+	var profile := _Profiles.new()
+	profile._surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if kind == &"box":
+		profile._piece(Vector3.ZERO, size, Color.WHITE)
+	else:
+		var h := size.y * 0.5
+		var lip := minf(h * 0.28, minf(size.x, size.z) * 0.11)
+		profile._profile(Vector3.ZERO, Vector2.ONE, [Vector2(-h, size.z * 0.92),
+			Vector2(-h + lip, size.z), Vector2(h - lip, size.x), Vector2(h, size.x * 0.91)], Color.WHITE)
+	profile._surface.index()
+	profile._surface.generate_tangents()
+	return profile._surface.commit()
 
 
 static func dress(piece: MeshInstance3D, kind: String) -> StandardMaterial3D:
@@ -82,6 +133,8 @@ static func _bind_power(piece: MeshInstance3D, accent: StandardMaterial3D, kind:
 
 static func _surface_material(look: Array, surface: int, pbr_set: String, metal_trim: bool = true) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
 	if surface == 0:
 		mat = _PBR.apply(mat, pbr_set)
 		var pigment: Color = look[1]
@@ -108,23 +161,41 @@ static func _parts(kind: String) -> Array:
 	var out: Array = []
 	match kind:
 		"secret":
-			out = [_p(&"cyl", Vector3(0.085, 0.10, 0.09), Vector3(0, 0.05, 0)), _p(&"cyl", Vector3(0.09, 0.03, 0.09), Vector3(0, 0.115, 0), Vector3.ZERO, true), _p(&"tor", Vector3(0.088, 0.098, 0), Vector3(0, 0.06, 0), Vector3.ZERO, true),
-				_p(&"box", Vector3(0.03, 0.05, 0.02), Vector3(0.09, 0.085, 0), Vector3.ZERO, true)]
+			# Seamed field tin. Its hinged lid lifts at the front; two
+			# knuckles and the bright lip catch incident light only.
+			out = [_p(&"box", Vector3(0.199, 0.050, 0.15), Vector3(0, 0.025, 0)),
+				_p(&"box", Vector3(0.197, 0.023, 0.016), Vector3(0, 0.061, -0.066)),
+				_p(&"box", Vector3(0.191, 0.029, 0.016), Vector3(0, 0.063, 0.067)),
+				_p(&"box", Vector3(0.202, 0.012, 0.155), Vector3(0, 0.092, -0.006), Vector3(-18, 0, 0)),
+				_p(&"box", Vector3(0.039, 0.024, 0.009), Vector3(0.012, 0.063, 0.079), Vector3.ZERO, true)]
+			for side: float in [-1.0, 1.0]:
+				out.append(_p(&"box", Vector3(0.014, 0.022, 0.13), Vector3(side * 0.091, 0.061, 0)))
+				out.append(_p(&"cyl", Vector3(0.006, 0.027, 0.006), Vector3(side * 0.061, 0.070, -0.074), Vector3(0, 0, 90), true))
 		"workbench":
 			out = [_p(&"box", Vector3(1.4, 0.08, 0.8), Vector3(0, 0.96, 0)), _p(&"box", Vector3(1.2, 0.05, 0.6), Vector3(0, 0.25, 0)), _p(&"box", Vector3(1.3, 0.4, 0.03), Vector3(0, 0.75, -0.37)),
 				_p(&"box", Vector3(0.16, 0.12, 0.14), Vector3(0.5, 1.06, 0.1), Vector3.ZERO, true), _p(&"cyl", Vector3(0.015, 0.3, 0.015), Vector3(-0.3, 1.01, 0.15), Vector3(0, 0, 90), true), _p(&"box", Vector3(0.07, 0.05, 0.05), Vector3(-0.42, 1.03, 0.15), Vector3.ZERO, true)]
+			# The vise has two unequal jaws and a cross-slide, not a solid cube.
+			for side: float in [-1.0, 1.0]:
+				out.append(_p(&"box", Vector3(0.12, 0.063, 0.035), Vector3(0.50, 1.145, 0.10 + side * 0.085), Vector3.ZERO, true))
+			out.append(_p(&"cyl", Vector3(0.019, 0.24, 0.019), Vector3(0.5, 1.03, 0.17), Vector3(90, 0, 0), true))
 			for x in [-0.62, 0.62]:
 				for z in [-0.32, 0.32]:
 					out.append(_p(&"box", Vector3(0.08, 0.92, 0.08), Vector3(x, 0.46, z)))
 		"bed":
 			out = [_p(&"box", Vector3(2.0, 0.12, 1.0), Vector3(0, 0.2, 0)), _p(&"box", Vector3(0.06, 0.55, 1.0), Vector3(-0.97, 0.38, 0)), _p(&"box", Vector3(1.9, 0.14, 0.92), Vector3(0.0, 0.33, 0), Vector3.ZERO, true),
 				_p(&"box", Vector3(0.45, 0.1, 0.6), Vector3(-0.7, 0.45, 0), Vector3.ZERO, true), _p(&"box", Vector3(1.0, 0.05, 0.95), Vector3(0.45, 0.42, 0))]
+			# A turned-in blanket and iron end rail break the mattress silhouette.
+			for seam in 3:
+				out.append(_p(&"box", Vector3(0.031, 0.019, 0.89), Vector3(0.18 + seam * 0.064, 0.45, 0), Vector3(0, 1.0, 0)))
+			for z: float in [-0.45, 0.45]:
+				out.append(_p(&"cyl", Vector3(0.029, 0.39, 0.035), Vector3(0.94, 0.34, z)))
+			out.append(_p(&"cyl", Vector3(0.029, 0.91, 0.029), Vector3(0.94, 0.53, 0), Vector3(90, 0, 0)))
 			for x in [-0.93, 0.93]:
 				for z in [-0.43, 0.43]:
 					out.append(_p(&"box", Vector3(0.08, 0.14, 0.08), Vector3(x, 0.07, z)))
 		"switch":
 			out = [_p(&"box", Vector3(0.8, 0.1, 0.2), Vector3(0, 0.05, 0)), _p(&"box", Vector3(0.8, 1.45, 0.18), Vector3(0, 0.825, -0.01)), _p(&"box", Vector3(0.7, 1.2, 0.02), Vector3(0, 0.8, 0.09)),
-				_p(&"box", Vector3(0.14, 0.2, 0.03), Vector3(0, 0.85, 0.115)), _p(&"cyl", Vector3(0.02, 0.3, 0.02), Vector3(0.0, 0.95, 0.16), Vector3(35, 0, 0)), _p(&"sph", Vector3(0.08, 0.08, 0.08), Vector3(0.0, 1.08, 0.23), Vector3.ZERO, true),
+				_p(&"box", Vector3(0.14, 0.2, 0.03), Vector3(0, 0.85, 0.115)), _p(&"cyl", Vector3(0.02, 0.3, 0.02), Vector3(0.0, 0.95, 0.16), Vector3(35, 0, 0)), _p(&"cyl", Vector3(0.035, 0.114, 0.042), Vector3(0.0, 1.08, 0.23), Vector3(0, 0, 90), true),
 				_p(&"box", Vector3(0.5, 0.12, 0.012), Vector3(0, 1.15, 0.106), Vector3.ZERO, true)]
 			for x in [-0.22, 0.0, 0.22]:
 				out.append(_p(&"box", Vector3(0.07, 0.07, 0.03), Vector3(x, 1.4, 0.105), Vector3.ZERO, true))
@@ -133,6 +204,10 @@ static func _parts(kind: String) -> Array:
 		"cable_box":
 			out = [_p(&"box", Vector3(0.62, 0.05, 0.4), Vector3(0, 0.025, 0)), _p(&"box", Vector3(0.6, 0.9, 0.36), Vector3(0, 0.5, 0)), _p(&"box", Vector3(0.5, 0.75, 0.03), Vector3(0, 0.52, 0.195)),
 				_p(&"box", Vector3(0.14, 0.2, 0.03), Vector3(0.2, 0.5, 0.215))]
+			# Hinges on one side, an overhanging rain lip above the face.
+			out.append(_p(&"box", Vector3(0.62, 0.038, 0.40), Vector3(0, 0.966, 0.017), Vector3(-3, 0, 0)))
+			for y: float in [0.27, 0.73]:
+				out.append(_p(&"cyl", Vector3(0.019, 0.102, 0.019), Vector3(-0.26, y, 0.198), Vector3.ZERO, true))
 			for x in [-0.15, 0.15]:
 				out.append(_p(&"cyl", Vector3(0.035, 0.3, 0.035), Vector3(x, 1.1, 0)))
 			for x in [-0.15, 0.0, 0.15]:
@@ -140,6 +215,11 @@ static func _parts(kind: String) -> Array:
 		"generator":
 			out = [_p(&"box", Vector3(1.0, 0.1, 0.8), Vector3(0, 0.05, 0)), _p(&"box", Vector3(0.8, 0.55, 0.6), Vector3(-0.05, 0.4, 0)), _p(&"cyl", Vector3(0.2, 0.7, 0.2), Vector3(-0.05, 0.9, 0), Vector3(0, 0, 90)),
 				_p(&"cyl", Vector3(0.04, 0.5, 0.04), Vector3(0.38, 1.0, -0.2)), _p(&"box", Vector3(0.34, 0.26, 0.04), Vector3(0.0, 0.45, 0.31), Vector3.ZERO, true)]
+			# Isolation skids, rolled exhaust flange and alternator end bell.
+			for z: float in [-0.30, 0.30]:
+				out.append(_p(&"box", Vector3(1.06, 0.055, 0.09), Vector3(0, 0.033, z)))
+			out.append(_p(&"cyl", Vector3(0.065, 0.034, 0.065), Vector3(0.38, 1.20, -0.20)))
+			out.append(_p(&"cyl", Vector3(0.22, 0.058, 0.22), Vector3(-0.36, 0.90, 0), Vector3(0, 0, 90), true))
 			for i in 5:
 				out.append(_p(&"box", Vector3(0.03, 0.4, 0.62), Vector3(-0.4 + 0.1 * i, 0.4, 0)))
 	return out
@@ -173,7 +253,7 @@ static func std_material_signature(mat: Material, cast_shadow: int, layers: int,
 
 
 ## Append one triangle surface from `mesh` into `st` with `xform` and optional vertex tint baked cleanly.
-static func append_surface_to_tool(st: SurfaceTool, mesh: Mesh, surface_idx: int, xform: Transform3D, tint: Color, force_color: bool) -> void:
+static func append_surface_to_tool(st: SurfaceTool, mesh: Mesh, surface_idx: int, xform: Transform3D, tint: Color, force_color: bool, ao_floor := -INF) -> void:
 	if absf(xform.basis.determinant()) < 1e-6:
 		return
 	var arrays: Array = mesh.surface_get_arrays(surface_idx)
@@ -213,6 +293,14 @@ static func append_surface_to_tool(st: SurfaceTool, mesh: Mesh, surface_idx: int
 				st.set_tangent(Plane(tv.x, tv.y, tv.z, tans[tbase + 3]))
 			if has_uv:
 				st.set_uv(uvs[vi])
+			var at := xform * verts[vi]
 			if has_col or force_color:
-				st.set_color((cols[vi] if has_col else Color.WHITE) * tint)
-			st.add_vertex(xform * verts[vi])
+				var color := (cols[vi] if has_col else Color.WHITE) * tint
+				if is_finite(ao_floor):
+					var near_floor := smoothstep(0.0, 0.46, at.y - ao_floor)
+					var occlusion := lerpf(0.66, 1.0, near_floor)
+					if has_norm and (norm_basis * norms[vi]).normalized().y < -0.45:
+						occlusion *= 0.84
+					color = Color(color.r * occlusion, color.g * occlusion, color.b * occlusion, color.a)
+				st.set_color(color)
+			st.add_vertex(at)

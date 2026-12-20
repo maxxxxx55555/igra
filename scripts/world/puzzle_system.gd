@@ -8,10 +8,15 @@ signal all_puzzles_solved()
 
 var _solved: Dictionary = {}
 var _active_puzzle: String = ""
+var _puzzle_scene_id: int = 0
 var _puzzle_data: Dictionary = {}
 
 func _ready() -> void:
 	_load_puzzle_data()
+	EventBus.district_entered.connect(_on_district_entered)
+	EventBus.game_state_changed.connect(_on_state_changed)
+	EventBus.ui_screen_opened.connect(_on_screen_opened)
+	EventBus.ui_screen_closed.connect(_on_screen_closed)
 
 ## STATIC_AUDIT #31: this table used to carry one entry per district and
 ## every content pack's item_spawns.json cited its row as "puzzle canon" —
@@ -31,14 +36,57 @@ func _load_puzzle_data() -> void:
 	}
 
 func start_puzzle(id: String) -> bool:
-	if not _puzzle_data.has(id) or _solved.get(id, false):
+	if not _active_puzzle.is_empty() or not _puzzle_data.has(id) or is_solved(id) or not _is_live_district(id):
+		return false
+	var scene := get_tree().current_scene
+	if scene == null:
+		return false
+	var screens := scene.find_child("Screens", true, false)
+	if not is_instance_valid(screens) or not screens.has_method("show_screen"):
 		return false
 	_active_puzzle = id
+	_puzzle_scene_id = scene.get_instance_id()
+	screens.show_screen("PuzzleCables")
+	if _active_puzzle != id or screens.get("_active_screen") != "PuzzleCables":
+		_cancel_active_puzzle()
+		return false
 	EventBus.puzzle_started.emit(StringName(id))
-	var screens := get_tree().root.find_child("Screens", true, false)
-	if screens and screens.has_method("show_screen"):
-		screens.show_screen("PuzzleCables")
 	return true
+
+
+func _is_live_district(id: String) -> bool:
+	return GameManager.is_playing() and not get_tree().paused and _district_of(id) == StringName(DistrictManager.current_district)
+
+
+func _on_district_entered(district_id: StringName) -> void:
+	if not _active_puzzle.is_empty() and district_id != _district_of(_active_puzzle):
+		_cancel_active_puzzle()
+
+
+func _on_state_changed(state: int) -> void:
+	if state in [GameManager.GameState.MENU, GameManager.GameState.DEAD, GameManager.GameState.WIN]:
+		_cancel_active_puzzle()
+
+
+func _on_screen_opened(screen_id: String) -> void:
+	if screen_id != "PuzzleCables":
+		_cancel_active_puzzle()
+
+
+func _on_screen_closed(screen_id: String) -> void:
+	if screen_id == "PuzzleCables" or screen_id == "all":
+		_cancel_active_puzzle()
+
+
+func _cancel_active_puzzle() -> void:
+	_active_puzzle = ""
+	_puzzle_scene_id = 0
+
+
+# The authored D10 cable bypass is optional. It diverts repeat arcs without
+# changing whether any route can restore power or open the exit.
+func is_grid_shunted(district_id: StringName) -> bool:
+	return district_id == &"substation" and is_solved("fuse_substation")
 
 func is_solved(id: String) -> bool:
 	return _solved.get(id, false)
@@ -50,10 +98,14 @@ func get_active_puzzle() -> String:
 	return _active_puzzle
 
 func mark_solved(id: String) -> void:
-	if not _puzzle_data.has(id) or is_solved(id):
+	if id != _active_puzzle or not _puzzle_data.has(id) or is_solved(id) or not _is_live_district(id):
+		return
+	var scene := get_tree().current_scene
+	if scene == null or scene.get_instance_id() != _puzzle_scene_id:
+		_cancel_active_puzzle()
 		return
 	_solved[id] = true
-	_active_puzzle = ""
+	_cancel_active_puzzle()
 	EventBus.puzzle_solved.emit(StringName(id), _district_of(id))
 	_grant_reward(id)
 	_check_all_solved()
@@ -119,4 +171,4 @@ func from_dict(d: Dictionary) -> void:
 
 func reset() -> void:
 	_solved.clear()
-	_active_puzzle = ""
+	_cancel_active_puzzle()

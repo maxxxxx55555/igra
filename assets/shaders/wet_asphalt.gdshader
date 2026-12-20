@@ -23,10 +23,12 @@ void fragment() {
 	vec2 uv = v_xz * 0.048;
 	float field = texture(puddle_mask, uv).r * 0.65
 			+ texture(puddle_mask, uv * 0.43 + vec2(0.37, 0.19)).r * 0.35;
+	// Frayed edges rather than perfect pond borders; local calm at grazing scale.
 	float coverage = field * (0.70 + 0.44 * wetness);
 	float pool = smoothstep(0.535, 0.695, coverage) * v_top;
 	float soaked = smoothstep(0.44, 0.56, coverage) * v_top;
 	float footprint = max(fwidth(v_xz.x), fwidth(v_xz.y));
+	float near_film = 1.0 - smoothstep(0.045, 0.18, footprint);
 	ALBEDO = vec3(0.048, 0.052, 0.057);
 	ROUGHNESS = 0.74;
 	SPECULAR = 0.18;
@@ -39,16 +41,16 @@ void fragment() {
 		float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		fresnel = min(rim * rim * rim * rim, 0.55);
 		ALBEDO += vec3(0.019, 0.023, 0.028) * pool;
-		ROUGHNESS = mix(0.74, 0.20, pool);
-		SPECULAR = mix(0.18, 0.40, pool);
+		ROUGHNESS = mix(0.77, 0.28, pool * mix(0.72, 1.0, near_film));
+		SPECULAR = mix(0.16, 0.35, pool);
 		if (powered) {
-			EMISSION = 0.32 * water_sheen(v_xz, pool, fresnel, footprint, TIME, glint);
+			EMISSION = 0.26 * vec3(1.0, 0.87, 0.68) * water_sheen(v_xz, pool, fresnel, footprint, TIME, glint);
 			if (reflection_strength > 0.0) {
 				vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
 				EMISSION += min(night_reflection(ray, fresnel, footprint), vec3(0.04)) * (reflection_strength * pool);
 			}
 		}
 	}
-	EMISSION = min(EMISSION, vec3(0.025));
+	EMISSION = min(EMISSION, vec3(0.022));
 	ALPHA = 0.62 * film_opacity(pool, soaked, fresnel) * wetness;
 }

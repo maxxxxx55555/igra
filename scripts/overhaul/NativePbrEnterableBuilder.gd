@@ -170,10 +170,11 @@ static func _shared_mats(owner: Node, di: int, prof: Dictionary, gy: float) -> D
 	bulb_mat.emission_enabled = false
 	bulb_mat.emission_energy_multiplier = 0.0
 
-	if DistrictSceneFactory.DISTRICTS[di] == &"hospital":
-		bulb_mat.vertex_color_use_as_albedo = true
-		bulb_mat.vertex_color_is_srgb = true
-		bulb_mat.albedo_color = Color.WHITE
+	# Hand-painted hardware and the dark lamp glass share this non-emitting
+	# pass. Every vertex is tinted, including existing bulb stock.
+	bulb_mat.vertex_color_use_as_albedo = true
+	bulb_mat.vertex_color_is_srgb = true
+	bulb_mat.albedo_color = Color.WHITE
 
 	var pack: Dictionary = {
 		&"ext": ext_mat,
@@ -220,7 +221,7 @@ static func build(
 	var mats: Dictionary = _shared_mats(parent, di, prof, origin.y)
 
 	var batch := _MeshBatcher.new()
-	batch.clinic_paint = DistrictSceneFactory.DISTRICTS[di] == &"hospital"
+	batch.clinic_paint = true
 	var col_body := StaticBody3D.new()
 	col_body.name = "BuildingColliders"
 	col_body.collision_layer = 1
@@ -341,6 +342,14 @@ static func build(
 		crate_pos.x = -1.20
 	_add_solid(batch, col_body, &"wood", crate_pos, Vector3(0.84, 0.76, 0.78))
 	batch.add_box(&"metal", crate_pos, Vector3(0.87, 0.12, 0.81))
+
+	# Furniture, repaired flooring and wall services go into existing shared
+	# buckets. No new pass, collision proxy, overlap trigger or loot anchor.
+	var fitout := SeamlessEnterableBuilding.finish_parts(district, room_name.to_int(), theme_id, w, d, 0.18)
+	for key: StringName in fitout:
+		var joinery := _MeshBatcher._SURFACES.fabricate(fitout[key], 0.18)
+		batch._get_st(key).append_from(joinery, 0, Transform3D.IDENTITY)
+	root.set_meta(&"fitout_theme", theme_id)
 
 	var shadow_keys: Array[StringName] = [&"ext"]
 	var cull_map: Dictionary = {

@@ -221,6 +221,8 @@ static func build(district_id: StringName, at: Vector3) -> Node3D:
 		root.position += Vector3(-48.0, 0.0, -7.0)
 	var iron := district_id in [&"suburbs", &"park", &"gas_station", &"police", &"warehouses", &"substation"]
 	var body_mat := _finish("rusted_metal" if iron else "cracked_concrete", BODY_COLOR)
+	body_mat.roughness = 0.78 if iron else 0.91
+	body_mat.metallic_specular = 0.26 if iron else 0.18
 	body_mat.emission_enabled = true
 	body_mat.emission = BODY_SELF_GLOW
 	var trim_set := "ceramic_tile" if district_id == &"substation" else "rusted_metal"
@@ -371,6 +373,7 @@ static func _meter_uv(mesh: ArrayMesh) -> ArrayMesh:
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var count := indices.size() if not indices.is_empty() else vertices.size()
+	var foot := mesh.get_aabb().position.y
 	var out := SurfaceTool.new()
 	out.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for tri in range(0, count, 3):
@@ -390,6 +393,9 @@ static func _meter_uv(mesh: ArrayMesh) -> ArrayMesh:
 			var pos := vertices[i]
 			out.set_uv(Vector2(pos.dot(u), pos.dot(v)))
 			out.set_normal(normals[i])
+			var base := smoothstep(0.0, 2.8, pos.y - foot)
+			var value := lerpf(0.69, 1.0, base)
+			out.set_color(Color(value, value, value))
 			out.add_vertex(pos)
 	out.index()
 	out.generate_tangents()
@@ -399,6 +405,7 @@ static func _finish(set_name: String, tint: Color) -> StandardMaterial3D:
 	var mat := PBR.apply(StandardMaterial3D.new(), set_name)
 	mat.uv1_triplanar = false
 	mat.albedo_color = tint
+	mat.vertex_color_use_as_albedo = true
 	mat.normal_scale = 0.31
 	return mat
 

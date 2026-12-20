@@ -23,6 +23,8 @@ const OVERDRIVE_STUN_SEC: float = 2.6
 const DOUBLE_TAP_WINDOW_MSEC: int = 340
 const MAX_SAFE_DT: float = 0.05
 const DREAD_INTERVAL := 27.0
+const _FIRST_LIGHT_RELIEF_SEC := 6.5
+const _PATCHY_LIGHT_EXTRA_REST := 11.0
 const DREAD_DIP_SEC := 0.65
 const OPENING_BEAT_SEC := 12.0
 const APPROACH_M := 18.0
@@ -69,6 +71,8 @@ var _dread_voice: AudioStreamPlayer3D
 var _dread_cooldown := 6.0
 var _dread_scan := 0.0
 var _dread_dip := 0.0
+var _relief_left := 0.0
+var _light_stage_seen := DistrictData.Stage.DARK
 
 const DISTRICT_MUTATORS: Array[Dictionary] = [
 	{"id": "d01_dusk", "key": "MUT_D01", "fog_mult": 0.90, "cold_mult": 0.85, "lamp_flicker": 0.08, "hearing_mult": 0.90, "speed_mult": 0.95},
@@ -131,6 +135,7 @@ func _ready() -> void:
 	process_physics_priority = 100 # Read this tick's AI states, including a silent windup.
 	apply_district_mutator(0)
 	Wave2Flow.relay_collected.connect(_on_relay_collected)
+	EventBus.district_stage_changed.connect(_on_dread_light_changed)
 	EventBus.game_state_changed.connect(_stop_dread.unbind(1))
 	AudioManager.suspension_changed.connect(_stop_dread.unbind(1))
 	if EventBus != null and EventBus.has_signal("game_started") and not EventBus.game_started.is_connected(reset_district_state):
@@ -140,8 +145,11 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if is_instance_valid(Wave2Flow) and Wave2Flow.relay_collected.is_connected(_on_relay_collected):
 		Wave2Flow.relay_collected.disconnect(_on_relay_collected)
-	if is_instance_valid(EventBus) and EventBus.game_state_changed.is_connected(_stop_dread.unbind(1)):
-		EventBus.game_state_changed.disconnect(_stop_dread.unbind(1))
+	if is_instance_valid(EventBus):
+		if EventBus.district_stage_changed.is_connected(_on_dread_light_changed):
+			EventBus.district_stage_changed.disconnect(_on_dread_light_changed)
+		if EventBus.game_state_changed.is_connected(_stop_dread.unbind(1)):
+			EventBus.game_state_changed.disconnect(_stop_dread.unbind(1))
 	if is_instance_valid(AudioManager) and AudioManager.suspension_changed.is_connected(_stop_dread.unbind(1)):
 		AudioManager.suspension_changed.disconnect(_stop_dread.unbind(1))
 	if EventBus != null and EventBus.has_signal("game_started") and EventBus.game_started.is_connected(reset_district_state):
@@ -170,6 +178,19 @@ func _process(delta: float) -> void:
 		_grid_surge_time += dt
 		if _grid_surge_time >= 8.0 + float(_district_index) * 0.8:
 			_grid_surge_active = false
+
+
+# The first live restoration buys a real pocket of quiet. Loading an
+# already powered district does not replay the beat or fake an acquisition.
+func _on_dread_light_changed(id: StringName, stage: int) -> void:
+	if id != StringName(DistrictManager.current_district) or stage == _light_stage_seen:
+		return
+	var recovered := stage > _light_stage_seen and stage >= DistrictData.Stage.PARTIAL
+	_light_stage_seen = stage as DistrictData.Stage
+	if recovered and GameManager.is_playing():
+		_stop_dread()
+		_relief_left = _FIRST_LIGHT_RELIEF_SEC if stage == DistrictData.Stage.PARTIAL else 9.0
+		_dread_cooldown = maxf(_dread_cooldown, _relief_left)
 
 
 # Acquisition only. Restoring a checkpoint also emits relay_parts_changed.
@@ -236,15 +257,20 @@ func _physics_process(delta: float) -> void:
 	_relay_left = maxf(0.0, _relay_left - delta)
 	_release_left = maxf(0.0, _release_left - delta)
 	_dread_scan -= delta
-	var opening := not _first_threat_done and DistrictManager.current_district == &"suburbs"
+	_relief_left = maxf(0.0, _relief_left - delta)
+	var stage := PowerGrid.get_stage(StringName(DistrictManager.current_district))
+	var opening := stage == DistrictData.Stage.DARK and not _first_threat_done and DistrictManager.current_district == &"suburbs"
 	if not opening and _dread_voice == null and _dread_scan > 0.0:
 		return
 	var actor := GameManager.player as CharacterBody3D
 	if not is_instance_valid(actor) or not actor.is_inside_tree() or actor.is_queued_for_deletion() or not actor.get("gameplay_active"):
 		_stop_dread()
 		return
-	if actor.get("_in_hiding") == true or actor.get_meta("inside_well", false) or PowerGrid.get_stage(StringName(DistrictManager.current_district)) != DistrictData.Stage.DARK:
+	if actor.get("_in_hiding") == true or actor.get_meta("inside_well", false) or stage >= DistrictData.Stage.STREETS:
 		_relay_left = 0.0
+		_stop_dread()
+		return
+	if _relief_left > 0.0 or LightGrid.is_lit(actor.global_position, 0.3):
 		_stop_dread()
 		return
 	var loud: bool = actor.get("_last_motion_radius") == 8.0 or (actor.has_method("get_noise_level") and actor.get_noise_level() >= 0.7)
@@ -266,11 +292,8 @@ func _physics_process(delta: float) -> void:
 	if _dread_scan > 0.0:
 		return
 	_dread_scan = 0.125 if loud else 0.25
-	if loud:
-		_dread_cooldown = maxf(0.0, _dread_cooldown - _dread_scan * 2.0)
-	if LightGrid.is_lit(actor.global_position, 0.3):
-		_passing = null
-		return
+	if loud and stage == DistrictData.Stage.DARK:
+		_dread_cooldown = maxf(0.0, _dread_cooldown - _dread_scan * 1.35)
 	if _relay_left > 0.0:
 		# Hearing also applies while a grounded patrol pauses or turns.
 		var patrol := _nearest_patrol(actor, RELAY_MIN_M, RELAY_RANGE_M)
@@ -460,7 +483,9 @@ func _watch_dread(voice: AudioStreamPlayer3D) -> bool:
 	if not voice.playing or not AudioManager.has_voice_room():
 		_stop_dread()
 		return false
-	_dread_cooldown = DREAD_INTERVAL
+	var stage := PowerGrid.get_stage(StringName(DistrictManager.current_district))
+	var repeat_rest := lerpf(DREAD_INTERVAL, 20.0, float(_district_index) / 10.0)
+	_dread_cooldown = repeat_rest + (_PATCHY_LIGHT_EXTRA_REST if stage == DistrictData.Stage.PARTIAL else 0.0)
 	return true
 
 
@@ -511,6 +536,7 @@ func reset_district_state() -> void:
 	_stop_dread()
 	_dread_scan = 0.0
 	_dread_cooldown = 6.0
+	_relief_left = 0.0
 	_relay_seen = false
 	_relay_left = 0.0
 	_responder = null
@@ -534,6 +560,7 @@ func reset_district_state() -> void:
 func apply_district_mutator(district_index: int) -> Dictionary:
 	reset_district_state()
 	_district_index = clampi(district_index, 0, DISTRICT_MUTATORS.size() - 1)
+	_light_stage_seen = PowerGrid.get_stage(DistrictSceneFactory.DISTRICTS[_district_index]) as DistrictData.Stage
 	_active_mutator = DISTRICT_MUTATORS[_district_index].duplicate()
 	district_mutator_applied.emit(_district_index, _active_mutator.duplicate())
 	return _active_mutator.duplicate()

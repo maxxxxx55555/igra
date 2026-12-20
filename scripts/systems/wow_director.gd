@@ -18,9 +18,9 @@ const BURST_AHEAD_M: float = 2.2  # at 0.9 m the particles that flew toward the 
 const BURST_HEIGHT_M: float = 1.3
 
 const _PRESETS: Dictionary = {
-	"first_light": {"trauma": 0.18, "flash": Color(1.00, 0.82, 0.45), "flash_a": 0.13, "flash_t": 0.42, "slowmo": 1.0, "fov": 0.0},
-	"cascade":     {"trauma": 0.34, "flash": Color(1.00, 0.95, 0.80), "flash_a": 0.19, "flash_t": 0.64, "slowmo": 0.5, "fov": 4.0},
-	"ending":      {"trauma": 0.45, "flash": Color(0.92, 0.62, 0.32), "flash_a": 0.26, "flash_t": 1.0, "slowmo": 0.4, "fov": 3.0},
+	"first_light": {"trauma": 0.16, "flash": Color("#e0b777"), "flash_a": 0.10, "flash_t": 0.38, "slowmo": 1.0, "fov": 0.0},
+	"cascade":     {"trauma": 0.26, "flash": Color("#e5c796"), "flash_a": 0.12, "flash_t": 0.59, "slowmo": 0.5, "fov": 3.0},
+	"ending":      {"trauma": 0.36, "flash": Color("#c7a26e"), "flash_a": 0.17, "flash_t": 0.84, "slowmo": 0.4, "fov": 3.0},
 	# docs/GAMEFEEL_SPEC.md - explosions: shake only, no flash/slowmo (flash_a=0
 	# means this never draws). Token itself kept off pure white anyway
 	# (GDD.md:280 V02 bans #fff) using the same warm palette as the others.
@@ -34,6 +34,9 @@ const IMPACT_WEIGHT := [0.0, 0.14, 0.21, 0.28]
 var _core: Area3D
 var _next_impact_ms := 0
 var _first_light_done: bool = false
+var _cascade_done := false
+var _repair_feedback_high := false
+var _trailer_hud_hidden := false
 var _flash_layer: CanvasLayer = null
 var _flash: ColorRect = null
 var _hitstop_active := false
@@ -60,6 +63,8 @@ func _ready() -> void:
 	_listen(EventBus.player_damage_direction, _on_damage_source)
 	_listen(EventBus.streetlight_activated, _on_streetlight)
 	_listen(EventBus.district_restored, _on_district_restored)
+	_listen(EventBus.district_entered, _on_fx_district_entered)
+	_listen(EventBus.boss_phase_changed, _on_boss_phase_feedback)
 	_listen(EventBus.game_won, wow.bind("ending"))
 	_listen(EventBus.game_started, _start_run)
 	_listen(EventBus.secret_found, burst.bind(SPARKLE).unbind(1))
@@ -77,6 +82,16 @@ func _listen(source: Signal, callback: Callable) -> void:
 func _start_run() -> void:
 	_cancel_effects()
 	_first_light_done = false
+	_cascade_done = false
+	_repair_feedback_high = false
+
+
+func _on_fx_district_entered(_id: StringName) -> void:
+	if not is_instance_valid(_core) or not _core.is_inside_tree() or _core.is_queued_for_deletion():
+		_core = null
+	_repair_feedback_high = false
+	_cancel_effects()
+
 
 func _wire_late() -> void:
 	if not is_inside_tree():
@@ -90,7 +105,7 @@ func _on_setting(key: String, value: Variant) -> void:
 		_cancel_effects()
 	elif key == "reduce_time_fx" and value:
 		_restore_time_effect(true)
-	elif key == "reduce_camera_motion" and value:
+	elif key in ["reduce_camera_motion", "reduce_ui_motion"] and value:
 		_reset_camera()
 	elif key == "reduce_flash" and value:
 		_clear_flash()
@@ -115,6 +130,7 @@ func _process(_delta: float) -> void:
 	elif _time_tween != null and _setting("reduce_time_fx", false):
 		_restore_time_effect(true)
 	elif _time_tween == null and _fov_tween == null and _flash_tween == null:
+		_release_trailer_hud()
 		set_process(false)
 
 func _cancel_effects() -> void:
@@ -122,10 +138,23 @@ func _cancel_effects() -> void:
 	_restore_time_effect(true)
 	_reset_camera()
 	_clear_flash()
+	_release_trailer_hud()
+	for fx in _bursts.values():
+		if is_instance_valid(fx):
+			fx.hide()
+			fx.emitting = false
 	set_process(false)
 	if is_instance_valid(_scene) and _scene.tree_exiting.is_connected(_cancel_effects):
 		_scene.tree_exiting.disconnect(_cancel_effects)
 	_scene = null
+
+func _release_trailer_hud() -> void:
+	if not _trailer_hud_hidden:
+		return
+	_trailer_hud_hidden = false
+	if GameManager.is_playing() and not Routes.is_changing() and not UIManager.is_hud_blocked():
+		EventBus.hud_visibility_changed.emit(true)
+
 
 func _reset_camera() -> void:
 	if _fov_tween != null:
@@ -145,7 +174,9 @@ func _clear_flash() -> void:
 ## Plays `scene` in front of the player: the first time it is made, after that it is played again.
 func burst(scene: PackedScene) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
-	if player == null or int(SettingsManager.get_setting("effects", 2)) < 1:
+	if not is_instance_valid(player) or not player.is_inside_tree() or player.is_queued_for_deletion() or not GameManager.is_playing():
+		return
+	if int(SettingsManager.get_setting("effects", 2)) < 1 or _setting("reduce_flash", false) or _setting("reduce_camera_motion", false):
 		return
 	var camera := get_viewport().get_camera_3d()
 	var ahead: Vector3 = -camera.global_transform.basis.z if camera != null else -player.global_transform.basis.z
@@ -154,6 +185,7 @@ func burst(scene: PackedScene) -> void:
 	var fx: VFXBurst = cached as VFXBurst if is_instance_valid(cached) else null
 	if fx != null:
 		fx.global_position = at
+		fx.show()
 		fx.replay()
 		return
 	fx = scene.instantiate() as VFXBurst
@@ -173,12 +205,24 @@ func _on_core_registered(core: Area3D) -> void:
 	_core = core
 
 func _on_repair_changed(progress: float, _pending: bool) -> void:
-	if progress >= 1.0:
+	var complete: bool = is_finite(progress) and progress >= 1.0
+	if complete and not _repair_feedback_high:
 		_relay_pulse()
+	_repair_feedback_high = complete
 
 func _on_architect_impact(strength: float) -> void:
 	if is_instance_valid(_core) and _core.is_inside_tree():
 		_directional_impulse(_core.global_position, clampf(strength * 0.5, 0.0, 0.3))
+
+func _on_boss_phase_feedback(phase: int) -> void:
+	if phase not in [2, 3] or not GameManager.is_playing() or not _can_dip():
+		return
+	var boss := get_tree().get_first_node_in_group(&"boss") as Node3D
+	if not is_instance_valid(boss) or not boss.is_inside_tree() or boss.is_queued_for_deletion():
+		return
+	_directional_impulse(boss.global_position, 0.18 if phase == 2 else 0.24)
+	_soft_accent(Color("#aa7651"), 0.055, 0.34)
+
 
 func _on_core_hit(seconds: float) -> void:
 	if GameManager.is_playing():
@@ -206,29 +250,40 @@ func _confirm_dodge(player: Node3D) -> void:
 	if float(player.get("_dash_timer")) <= 0.0 or not GameManager.is_playing():
 		return
 	var direction: Vector3 = player.get("_dash_dir")
-	_directional_impulse(player.global_position + direction * 3.0, 0.13)
+	_directional_impulse(player.global_position + direction * 3.0, 0.10)
+	_soft_accent(Color("#9ea8a6"), 0.028, 0.20)
 
 func _on_streetlight(_id: Variant) -> void:
-	if _first_light_done:
+	if _first_light_done or not GameManager.is_playing() or not _can_dip():
 		return
 	_first_light_done = true
-	wow("first_light")
+	if not GameManager.restored_run:
+		wow("first_light")
 
 func _on_district_restored(_id: Variant, _stage: Variant) -> void:
+	if not GameManager.is_playing() or not _can_dip():
+		return
 	var pg := get_node_or_null("/root/PowerGrid")
 	if pg != null and pg.has_method("all_restored") and pg.all_restored():
-		wow("cascade")
+		if not _cascade_done:
+			_cascade_done = true
+			wow("cascade")
 	else:
 		_relay_pulse()
 
 func _relay_pulse() -> void:
 	if GameManager.is_playing() and _can_dip():
 		var preset: Dictionary = _PRESETS["first_light"]
-		if not _setting("reduce_flash", false) and _flash_tween == null:
-			_flash_screen(preset["flash"], 0.14, 0.44)
+		_soft_accent(preset["flash"], 0.075, 0.39)
 		var shake := _screen_shake()
 		if shake != null and shake.has_method("add_trauma"):
-			shake.add_trauma(0.14)
+			shake.add_trauma(0.11)
+
+
+func _soft_accent(color: Color, alpha: float, duration: float) -> void:
+	if _flash_tween == null and not _setting("reduce_flash", false):
+		_flash_screen(color, alpha, duration)
+
 
 func wow(kind: String) -> void:
 	var p: Dictionary = _PRESETS.get(kind, {})
@@ -240,7 +295,10 @@ func wow(kind: String) -> void:
 	if float(p["flash_a"]) > 0.0 and not _setting("reduce_flash", false):
 		_flash_screen(p["flash"], float(p["flash_a"]), float(p["flash_t"]))
 	if _trailer_on():
-		EventBus.hud_visibility_changed.emit(false)
+		if not _setting("reduce_ui_motion", false) and GameManager.is_playing() and not UIManager.is_hud_blocked():
+			_trailer_hud_hidden = true
+			EventBus.hud_visibility_changed.emit(false)
+			_watch_scene()
 		_cinematic(p)
 
 func _trailer_on() -> bool:
@@ -260,6 +318,8 @@ func combat_impact(kind: Impact, point: Vector3) -> void:
 	_next_impact_ms = now + 170
 	if not _setting("reduce_time_fx", false):
 		hit_stop(IMPACT_MS[kind], 0.32)
+	if kind >= Impact.HEAD:
+		_soft_accent(Color("#a18465"), 0.042 if kind == Impact.KILL else 0.031, 0.21)
 	if not _setting("reduce_camera_motion", false) and not _setting("reduce_ui_motion", false):
 		var shake := _screen_shake()
 		if shake != null and shake.has_method("impact_from"):
@@ -356,7 +416,7 @@ func _flash_screen(col: Color, alpha: float, dur: float) -> void:
 	_flash_tween.tween_callback(_clear_flash)
 
 func _screen_shake() -> Node:
-	if _setting("reduce_screen_shake", false) or _setting("reduce_flash", false):
+	if _setting("reduce_screen_shake", false) or _setting("reduce_flash", false) or _setting("reduce_camera_motion", false) or _setting("reduce_ui_motion", false):
 		return null
 	var cs := get_tree().current_scene
 	return cs.get_node_or_null("ScreenShake") if cs != null else null

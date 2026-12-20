@@ -115,11 +115,13 @@ func guarded_balance() -> int:
 
 
 ## The vault already committed this value with the matching bonus receipt.
-func apply_saved_balance(balance: int) -> void:
+func apply_saved_balance(balance: int, announce: bool = true) -> void:
 	if balance < 0 or balance > MAX_COINS or balance != SecurityVault.get_guarded_int(WALLET_BALANCE_KEY, -1):
 		SecurityVault.tamper_detected.emit(&"uncommitted_wallet_balance")
 		return
 	coins = balance
+	if not announce:
+		return
 	var was_writing := _writing
 	_writing = true
 	coins_changed.emit(coins)
@@ -168,8 +170,27 @@ func to_dict() -> Dictionary:
 ## design cap.
 const MAX_COINS: int = 999999
 
+func settle_daily(day: int, id: String, streak: int, reward: int) -> bool:
+	if _writing or not valid_delta(reward):
+		return false
+	_writing = true
+	var balance := guarded_balance()
+	var done := SecurityVault.settle_daily(day, id, streak, balance, reward)
+	if done:
+		apply_saved_balance(balance + reward)
+	_writing = false
+	return done
+
+
+func sync_committed(announce: bool = true) -> void:
+	apply_saved_balance(SecurityVault.get_guarded_int(WALLET_BALANCE_KEY), announce)
+
+
 func from_dict(d: Dictionary) -> void:
 	if _writing:
+		return
+	if not SecurityVault.run_economy().is_empty():
+		sync_committed()
 		return
 	# Empty data is the explicit New Game path. Ordinary signed checkpoints
 	# from before the last Play settlement must not erase paid currency.

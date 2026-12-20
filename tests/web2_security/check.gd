@@ -326,7 +326,7 @@ func _test_upgrades_live_and_persist() -> void:
 
 	# Save -> wipe runtime -> reload -> verify all 4 persist and reapply
 	SaveSystem.save_all()
-	UpgradeSystem.reset()
+	SaveSystem.reset_all()
 	InventoryManager.from_dict({})
 	_expect(is_equal_approx(inv_stats.capacity_kg, base_cap) and InventoryManager.slots.size() == base_slots, "runtime reset clears stats before load")
 	_expect(SaveSystem.load_all(), "SaveSystem loads saved upgrades")
@@ -415,7 +415,7 @@ func _test_iap_effects_and_replay() -> void:
 	await get_tree().process_frame
 
 func _test_ram_tampering() -> void:
-	UpgradeSystem.reset()
+	SaveSystem.reset_all()
 	_tamper_events.clear()
 	var base_cap := float(INVENTORY_STATS.capacity_kg)
 	UpgradeSystem._applied[&"upgrade_backpack_capacity"] = true

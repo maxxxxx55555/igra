@@ -41,6 +41,7 @@ var _today_id: String = ""
 var _today: Dictionary = {}
 var _progress: int = 0
 var _completed_today: bool = false
+var _pending_claim := false
 var _last_completed_day: int = -1
 ## The calendar day the saved progress belongs to: two days can select the same template (the selector below walks past an unwinnable one), so the id says nothing about the day.
 var _progress_day: int = -1
@@ -60,6 +61,9 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_templates()
 	_load_state()
+	var receipt := SecurityVault.daily_receipt()
+	if not receipt.is_empty():
+		_last_completed_day = maxi(_last_completed_day, floori(float(receipt.utc) / SECONDS_PER_DAY))
 	_roll_for_day(_today_index())
 	InputService.interact_requested.connect(_note_action)
 	InputService.attack_requested.connect(_note_action)
@@ -157,6 +161,8 @@ func _process(delta: float) -> void:
 		if day > _day:
 			_roll_for_day(day)
 			day_changed.emit()
+		elif GameManager.is_playing() and not _suspended and not get_tree().paused and not _completed_today and not _today.is_empty() and _progress == int(_today.get("target", -1)):
+			_complete()
 	var acted := _action_pending
 	_action_pending = false
 	if _completed_today or _today.is_empty():
@@ -240,7 +246,7 @@ func _select_today(day: int) -> Dictionary:
 	var can_shorten := _today_id.begins_with("restore_") and _progress == 1
 	if same_day and (not starter or (_progress > 0 and not can_shorten)):
 		for challenge: Dictionary in _templates:
-			if challenge.id == _today_id:
+			if challenge.id == _today_id and not (String(challenge.get("type", "")) in PER_RUN_TYPES and int(challenge.get("target", 0)) > DistrictManager.DISTRICTS.size()):
 				return challenge
 	if starter:
 		var short_goal := _starter_template()
@@ -273,7 +279,7 @@ func _roll_for_day(day: int) -> void:
 	_play_seconds = _progress * 60.0 if _today.get("type") == "play_minutes" else 0.0
 
 func _tick(type: String, amount: Variant, district: String = "") -> void:
-	if _completed_today or _day <= _last_completed_day or _today.get("type") != type:
+	if _pending_claim or _completed_today or _day <= _last_completed_day or _today.get("type") != type:
 		return
 	var target := int(_today.get("target", 0))
 	var gained := ProgressTracker.bounded_count(amount, target)
@@ -323,28 +329,37 @@ func reward_for_days(days: int, tomorrow: bool = false) -> int:
 			reward += int(row.get("reward", 0))
 	return reward
 
+func matches_pending_claim(day: int, id: String, streak: int, reward: int) -> bool:
+	return _pending_claim and day == _day and id == _today_id and not _completed_today and _progress == int(_today.get("target", -1)) and streak == reward_days() and reward == reward_for_days(streak)
+
+
 func _complete() -> void:
-	if _completed_today or _day <= _last_completed_day or _today.is_empty():
+	if _pending_claim or _completed_today or _day <= _last_completed_day or _today.is_empty():
 		return
-	_progress = int(_today.get("target", 0))
+	SaveSystem.apply_daily_receipt()
+	if SaveSystem.daily_counted_today():
+		_completed_today = true
+		_last_completed_day = _day
+		_save_state()
+		return
+	var streak := clampi(reward_days(), 1, 999999)
+	var reward := reward_for_days(streak)
+	_pending_claim = true
+	var committed := CoinWallet.settle_daily(_day, _today_id, streak, reward)
+	_pending_claim = false
+	if not committed:
+		# Keep the earned target. A storage failure can retry without another
+		# district (its one-shot mark was already recorded).
+		_save_state()
+		return
 	_completed_today = true
 	_last_completed_day = _day
-	if SaveSystem.daily_counted_today():
-		_save_state()
-		return  # the profile counted today's claim already: this is a restored file, and it pays nothing twice
-	var streak := 0
-	if SaveSystem != null and SaveSystem.has_method("increment_daily_streak"):
-		SaveSystem.increment_daily_streak(false)
-		streak = SaveSystem.get_daily_streak()
-	var reward := reward_for_days(streak)
-	var wallet := get_node_or_null("/root/CoinWallet")
-	if wallet != null and wallet.has_method("add"):
-		wallet.add(reward)
+	SaveSystem.apply_daily_receipt()
+	_save_state()
+	SaveSystem.save_all()
 	for row in _streak_rewards:
 		if streak == int(row.get("days", -1)):
 			streak_milestone.emit(streak)
-	SaveSystem.save_all()
-	_save_state()
 	EventBus.inventory_notice.emit(LocalizationManager.tf("DAILY_DONE_NOTICE", [reward]))
 	completed.emit(reward)
 
@@ -353,7 +368,7 @@ func get_today() -> Dictionary:
 	var day := _today_index()
 	if day > _day:
 		_roll_for_day(day)
-	return _today.duplicate()
+	return _today.duplicate(true)
 func get_progress() -> int:
 	return _progress
 func is_completed_today() -> bool:

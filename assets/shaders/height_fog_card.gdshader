@@ -13,6 +13,8 @@ render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_lambert_wrap, sp
 
 uniform vec4 fog_color : source_color = vec4(0.102, 0.129, 0.2, 1.0);
 uniform float alpha : hint_range(0.0, 1.0) = 0.55;
+uniform float air_light : hint_range(0.0, 1.0) = 0.0;
+uniform float wet_air : hint_range(0.0, 1.0) = 0.0;
 uniform float noise_scale : hint_range(0.5, 12.0) = 3.0;
 uniform bool weather_motion = false;
 uniform vec2 drift = vec2(0.02, 0.01);
@@ -34,10 +36,11 @@ float vnoise(vec2 p) {
 			mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
-varying vec2 v_noise_uv;
+varying highp vec2 v_noise_uv;
 
 void vertex() {
-	v_noise_uv = UV * noise_scale + (weather_motion ? TIME * drift : vec2(0.0));
+	v_noise_uv = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz * (0.12 * noise_scale);
+	v_noise_uv += weather_motion ? TIME * drift : vec2(0.0);
 }
 
 void fragment() {
@@ -49,12 +52,13 @@ void fragment() {
 	float depth = -VERTEX.z;
 	float dfade = smoothstep(fade_near * 0.3, fade_near, depth)
 			* (1.0 - smoothstep(fade_far * 0.6, fade_far, depth));
-	float coverage = alpha * radial * incidence * dfade;
+	float coverage = alpha * radial * incidence * dfade * air_light * mix(0.75, 1.0, wet_air);
 	ALBEDO = fog_color.rgb;
 	EMISSION = vec3(0.0);
 	ALPHA = 0.0;
 	if (coverage > 0.001) {
-		float n = vnoise(v_noise_uv);
-		ALPHA = coverage * (0.35 + 0.65 * n);
+		float n = vnoise(v_noise_uv * vec2(0.54, 1.2));
+		float braid = vnoise(v_noise_uv * 1.43 + vec2(3.4, -2.2));
+		ALPHA = coverage * smoothstep(0.13, 0.83, n * 0.71 + braid * 0.29);
 	}
 }

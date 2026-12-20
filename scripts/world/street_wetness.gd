@@ -17,6 +17,9 @@ var _moon_direction := Vector3(0.0, 1.0, 0.0)
 var _pools: ShaderMaterial
 var _district: StringName
 var _rain: float
+var _fog_material: ShaderMaterial
+var _legacy_weather: CanvasItem
+var _legacy_weather_alpha := 1.0
 
 func _ready() -> void:
 	_road = get_parent() as MultiMeshInstance3D
@@ -33,6 +36,7 @@ func _ready() -> void:
 	_apply()
 
 func _exit_tree() -> void:
+	_restore_weather_overlay()
 	if is_instance_valid(EventBus):
 		if EventBus.weather_changed.is_connected(_on_weather_changed):
 			EventBus.weather_changed.disconnect(_on_weather_changed)
@@ -113,6 +117,9 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id != _district:
 		return
 	var powered_road := stage > DistrictData.Stage.DARK
+	_sync_weather_overlay(powered_road)
+	if _fog_material != null:
+		_fog_material.set_shader_parameter(&"air_light", [0.0, 0.0, 0.45, 0.70][clampi(stage, 0, 3)])
 	if _native != null:
 		_native.set_shader_parameter(&"road_powered", powered_road)
 	else:
@@ -121,6 +128,32 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 		var powered := stage >= DistrictData.Stage.STREETS
 		var sodium := 1.0 if stage >= DistrictData.Stage.FULL else 0.68
 		_pools.set_shader_parameter(&"sodium_power", sodium if powered else 0.0)
+
+## Legacy screen-space streaks cannot receive scene lighting. In DARK,
+## leave weather/audio and the beam-lit world particles alone; only mute
+## this dedicated visual layer. Canvas self modulation keeps UI/tier
+## visibility ownership with WeatherOverlay and restores it on travel.
+func _sync_weather_overlay(powered: bool) -> void:
+	if powered:
+		_restore_weather_overlay()
+		return
+	var scene := get_tree().current_scene
+	if _district != StringName(DistrictManager.current_district) or scene == null or scene.scene_file_path != Routes.GAME or not scene.is_ancestor_of(self):
+		return
+	if not is_instance_valid(_legacy_weather):
+		var found_weather := UIManager.find_children("WeatherOverlay", "CanvasItem", true, false)
+		_legacy_weather = found_weather[0] as CanvasItem if not found_weather.is_empty() else null
+		if _legacy_weather == null:
+			return
+		_legacy_weather_alpha = _legacy_weather.self_modulate.a
+	_legacy_weather.self_modulate.a = 0.0
+
+
+func _restore_weather_overlay() -> void:
+	if is_instance_valid(_legacy_weather):
+		_legacy_weather.self_modulate.a = _legacy_weather_alpha
+	_legacy_weather = null
+
 
 func _on_weather_changed(_weather: int, _name: String, _fog: float, rain: float) -> void:
 	_rain = clampf(rain, 0.0, 1.0)
@@ -142,22 +175,28 @@ func _apply() -> void:
 		if bool(SettingsManager.get_setting(key, false)):
 			moving = false
 			break
-	var ripples := _rain if moving and _rain > MIN_RAIN else 0.0
+	var ripples := _rain if tier > 0 and moving and _rain > MIN_RAIN else 0.0
 	_bind_road()
 	var wet := _rain if _rain > MIN_RAIN else 0.0
 	var target := _native if _native != null else _mat
 	target.set_shader_parameter(&"rain_amount" if _native != null else &"wetness", wet)
 	target.set_shader_parameter(&"reflection_strength", REFLECTION_BY_TIER[tier])
-	target.set_shader_parameter(&"rain_motion", ripples if tier > 0 else 0.0)
+	target.set_shader_parameter(&"rain_motion", ripples)
 	target.set_shader_parameter(&"moon_direction", _moon_direction)
 	_road.material_overlay = _mat if _native == null and wet > 0.0 else null
 	_on_stage_changed(_district, PowerGrid.get_stage(_district))
 	_bind_cones()
 	if _pools != null:
 		_pools.set_shader_parameter(&"rain_motion", ripples)
-		_pools.set_shader_parameter(&"film_density", (0.29 if _district == &"park" else 0.52) + wet * 0.12)
-	# All three fog cards share a single material.
-	for path: NodePath in [^"../../Props/DistrictDressing/FogCard0", ^"../../Props/TreeLeavesBatched", ^"../../Props/Skyline/DeadGrass"]:
+		_pools.set_shader_parameter(&"film_density", (0.29 if _district == &"park" else 0.48) + wet * 0.16)
+	# All three fog cards share a material. Weather alone cannot reveal it.
+	var fog := _road.get_node_or_null(^"../../Props/DistrictDressing/FogCard0") as GeometryInstance3D
+	_fog_material = fog.material_override as ShaderMaterial if fog != null else null
+	if _fog_material != null:
+		_fog_material.set_shader_parameter(&"weather_motion", moving)
+		_fog_material.set_shader_parameter(&"wet_air", wet)
+		_fog_material.set_shader_parameter(&"air_light", [0.0, 0.0, 0.45, 0.70][clampi(PowerGrid.get_stage(_district), 0, 3)])
+	for path: NodePath in [^"../../Props/TreeLeavesBatched", ^"../../Props/Skyline/DeadGrass"]:
 		var batch := _road.get_node_or_null(path) as GeometryInstance3D
 		if batch != null and batch.material_override is ShaderMaterial:
 			(batch.material_override as ShaderMaterial).set_shader_parameter(&"weather_motion", moving)

@@ -30,6 +30,7 @@ var _suspended: bool = false
 var _economy_timer: float = ECONOMY_INTERVAL
 var _watchdog_timer: float = WATCHDOG_INTERVAL
 var _before_reward := {}
+var awarding_xp := false
 var _last_coins: int = 0
 var _last_position: Vector3 = Vector3.INF
 var _pending_district: StringName = &""
@@ -299,6 +300,7 @@ func _expected_xp() -> Dictionary:
 # xp_gained fires after addition but before the level-up loop. Verify the
 # starting balance here so a real pickup cannot legitimize an edited balance.
 func _on_reward(amount: int) -> void:
+	awarding_xp = true
 	var expected := _expected_xp()
 	var initial := XpManager.save_data()
 	initial.current_xp -= amount
@@ -313,10 +315,12 @@ func _on_reward(amount: int) -> void:
 
 func _on_setting_changed(key: String, _value: Variant) -> void:
 	if key == "xp":
+		awarding_xp = false
 		_store_progress()
 
 
 func sync_progress() -> void:
+	awarding_xp = false
 	_before_reward.clear()
 	_store_progress()
 
@@ -333,10 +337,8 @@ func check_progress() -> void:
 	if reserve != ProgressTracker.ammo:
 		ProgressTracker.ammo = reserve
 		flag("ammo", "reserve outside bounds")
-	var points := SecurityVault.get_guarded_int(&"skill_points")
-	if SkillTreeManager.get_skill_points() != points:
-		SkillTreeManager._skill_points = points
-		flag("economy", "skill point mismatch")
+	if not SkillTreeManager.reconcile_ranks():
+		flag("economy", "skill state differs from last committed transaction")
 	var current := XpManager.save_data()
 	var expected := _expected_xp()
 	if current == expected:

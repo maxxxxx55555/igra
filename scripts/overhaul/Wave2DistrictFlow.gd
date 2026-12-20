@@ -9,6 +9,7 @@ extends Node
 signal state_changed(new_state: StringName, district_index: int)
 signal relay_parts_changed(collected: int, required: int)
 signal relay_collected  # Acquisition only: restoring a checkpoint must stay silent.
+signal district_cycle_started(district_index: int)
 signal fusebox_repaired(district_index: int)
 signal exit_gate_unlocked(district_index: int)
 signal district_transition_requested(next_district_index: int)
@@ -30,6 +31,22 @@ const MIN_MOB_SPAWN_DIST_M: float = 18.0
 const INTERACT_DEBOUNCE_MSEC: int = 200
 const ENDINGS_PATH := "user://tls_endings.json"
 const SAVE_STORE := preload("res://scripts/core/save_system.gd")
+
+# Lead-in seconds, hearing radius, echo spacing, optional beam-load units.
+# This is a route overlay, never a required wait or an extra payment.
+const GRID_LOAD_BY_DISTRICT: Array[Vector4] = [
+	Vector4.ZERO, Vector4.ZERO, Vector4.ZERO,
+	Vector4(0.92, 14.0, 0.0, 0.0),
+	Vector4(1.12, 16.5, 0.0, 0.0),
+	Vector4(0.78, 18.5, 0.74, 0.0),
+	Vector4(0.85, 21.0, 0.67, 0.0),
+	Vector4(0.90, 18.0, 0.72, 2.0),
+	Vector4(1.08, 23.0, 0.0, 3.5),
+	Vector4(0.96, 19.0, 0.64, 4.0),
+	Vector4(1.23, 25.0, 1.26, 4.5),
+]
+# Bitmask for pairs at 2/6, 4/6, and 6/6. Unselected pairs make a local snap only.
+const GRID_LOAD_PAIR_MASKS: Array[int] = [0, 0, 0, 5, 6, 5, 7, 5, 6, 7, 5]
 
 var _state: StringName = STATE_SCAVENGE
 var _district_index: int:
@@ -109,6 +126,7 @@ func start_district(district_index: int, completed_list: Array = [], sync_grid: 
 				_completed_districts[idx] = true
 	if _completed_districts.has(_district_index):
 		_state = STATE_GATE
+	district_cycle_started.emit(_district_index)
 	state_changed.emit(_state, _district_index)
 	relay_parts_changed.emit(_collected_parts, REQUIRED_PARTS_PER_DISTRICT)
 
@@ -199,6 +217,30 @@ func restore(data: Dictionary) -> void:
 	# start_district will reconcile legacy checkpoints after the grid is ready.
 	start_district(int(data.get("district", 0)), completed if completed is Array else [], not data.is_empty())
 	_resume_at_entry = data.get("victory") is bool and data.victory and _district_index == TOTAL_DISTRICTS - 1 and _state == STATE_GATE
+
+func grid_load_profile(ordinal: int, street_switch: bool = false) -> Vector4:
+	var district := _district_index
+	var load_profile := GRID_LOAD_BY_DISTRICT[district]
+	if load_profile == Vector4.ZERO:
+		return Vector4.ZERO
+	if street_switch:
+		if ordinal < DistrictData.Stage.PARTIAL or ordinal > DistrictData.Stage.FULL:
+			return Vector4.ZERO
+		# A partial repair makes a shorter, milder report than closing the full bus.
+		if ordinal < DistrictData.Stage.FULL:
+			load_profile.x += 0.12
+			load_profile.y *= 0.8
+			load_profile.z = 0.0
+			load_profile.w *= 0.65
+	elif ordinal < 2 or ordinal > REQUIRED_PARTS_PER_DISTRICT or ordinal % 2 != 0:
+		return Vector4.ZERO
+	else:
+		@warning_ignore("integer_division")
+		var pair_bit := 1 << (ordinal / 2 - 1)
+		if (GRID_LOAD_PAIR_MASKS[district] & pair_bit) == 0:
+			return Vector4.ZERO
+	return load_profile
+
 
 func parts_collected() -> int:
 	return _collected_parts

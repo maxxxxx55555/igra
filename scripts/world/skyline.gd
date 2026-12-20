@@ -113,6 +113,7 @@ var _halos: MultiMeshInstance3D = null
 var _ground_mat: ShaderMaterial = null
 var _fronts: Array[Transform3D] = []
 var _widths: Array[float] = []
+var _entries: Array[Vector2] = []
 ## Real building footprints in skyline-local XZ, recorded as the ring is built: the map draws its edges from these,
 ## not from a guess at the outer ring, so the alleys between blocks and the actual front widths read correctly.
 var _footprints: Array[Rect2] = []
@@ -193,6 +194,7 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 			_widths.append(w)
 			var block_frame := _fronts.back() as Transform3D
 			var entry: Vector2 = _frontage.add_block(block_frame, Vector3(w, h, d))
+			_entries.append(entry)
 			_build_front_shell(blocks, tints, customs, block_frame, Vector3(w, h, d), tint, entry)
 			_dress_block(extra, block_frame, Vector3(w, h, d), tint, balconies if with_windows else 0.0, blocks, tints, customs, entry, rolled, open)
 			if with_windows:
@@ -246,7 +248,7 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 			_rolls.append(rng.randf())
 			_tones.append(rng.randf())
 			_windows.multimesh.set_instance_custom_data(i, Color(_tones[i], float(_boarded[i]), 0.0, 1.0))
-		_SIGNS.build(self, district_id, _fronts, _widths)
+		_SIGNS.build(self, district_id, _fronts, _widths, _entries)
 	_apply_gain(PowerGrid.get_stage(district_id))
 	EventBus.district_stage_changed.connect(_on_stage_changed)
 	_add_ground()
@@ -640,7 +642,7 @@ func _set_detail(key: String = "graphics_tier", _value: Variant = null) -> void:
 	if _ground_mat != null:
 		_ground_mat.set_shader_parameter("detail", minf(detail, 1.0))  # the earth between the streets has no cracks or damp, and it fills a third of the screen
 	if _window_mat != null:
-		_window_mat.set_shader_parameter("interior", 1.0)
+		_window_mat.set_shader_parameter("interior", 1.0 if detail >= 1.0 else 0.0)
 	if _halos != null:
 		_HALOS.set_stage(_halos, _stage, detail)
 	if _frontage != null:
@@ -658,7 +660,7 @@ func _apply_gain(stage: int) -> void:
 	_stage = stage if stage >= 0 and stage < FACADE_GAIN.size() else 0
 	_facade_mat.set_shader_parameter("gain", FACADE_GAIN[_stage])
 	if _windows != null:
-		_window_mat.set_shader_parameter("powered", 1.0 if _stage > 0 else 0.0)
+		_window_mat.set_shader_parameter("powered", [0.0, 0.57, 0.82, 1.0][_stage])
 		_light_windows(_stage)
 	if _halos != null:
 		_HALOS.set_stage(_halos, _stage, float(SettingsManager.get_setting("graphics_tier", 2)))

@@ -51,17 +51,34 @@ static func width_of(fill: float) -> float:
 	return fill * ATLAS_W / ROW_PX * SIGN_H
 
 ## Where each sign goes, as (face, x): a face wide enough for it and clear of the signs already on it by GAP (v10 N013: the word of the power station and its hazard word were drawn over each other).
-## ponytail: 24 tries per sign, the last one stands when none is clear (a district with a single narrow block face), a packing search when that ever shows in a frame.
-static func place(widths: Array[float], sign_w: Array[float], rng: RandomNumberGenerator) -> Array[Vector2]:
+## Try deterministic edge slots if the initial sample misses; skip impossible placements.
+static func place(widths: Array[float], sign_w: Array[float], rng: RandomNumberGenerator, entries: Array[Vector2] = []) -> Array[Vector2]:
 	var spots: Array[Vector2] = []
 	for i in sign_w.size():
-		var spot := Vector2.ZERO
+		var spot := Vector2(-1, 0)
 		for _try in PLACE_TRIES:
 			var k: int = rng.randi() % widths.size()
 			var span: float = maxf(0.0, widths[k] * 0.5 - sign_w[i] * 0.5 - 0.6)
-			spot = Vector2(k, rng.randf_range(-span, span))
-			if widths[k] >= sign_w[i] + 1.4 and _clear(spots, sign_w, spot, sign_w[i]):
+			var pick := Vector2(k, rng.randf_range(-span, span))
+			if k < entries.size() and absf(pick.y - entries[k].x) < (sign_w[i] + entries[k].y) * 0.5 + 0.58:
+				continue
+			if widths[k] >= sign_w[i] + 1.4 and _clear(spots, sign_w, pick, sign_w[i]):
+				spot = pick
 				break
+		if spot.x < 0:
+			for k in widths.size():
+				var end := (widths[k] - sign_w[i]) * 0.5 - 0.7
+				if end < 0.0:
+					continue
+				for x in [-end, 0.0, end]:
+					var pick := Vector2(k, x)
+					if k < entries.size() and absf(pick.y - entries[k].x) < (sign_w[i] + entries[k].y) * 0.5 + 0.58:
+						continue
+					if _clear(spots, sign_w, pick, sign_w[i]):
+						spot = pick
+						break
+				if spot.x >= 0:
+					break
 		spots.append(spot)
 	return spots
 
@@ -72,7 +89,7 @@ static func _clear(spots: Array[Vector2], sign_w: Array[float], at: Vector2, w: 
 	return true
 
 ## `fronts` are the front faces of the skyline's blocks at the ground (z toward the street) and `widths` their widths; the signs are laid on them from a stream of the district's own.
-static func build(parent: Node3D, district_id: StringName, fronts: Array[Transform3D], widths: Array[float]) -> void:
+static func build(parent: Node3D, district_id: StringName, fronts: Array[Transform3D], widths: Array[float], entries: Array[Vector2] = []) -> void:
 	if DisplayServer.get_name() == "headless" or fronts.is_empty() or not is_instance_valid(parent) or not parent.is_inside_tree():
 		return
 	var words: Array[String] = words_of(district_id)
@@ -122,17 +139,24 @@ static func build(parent: Node3D, district_id: StringName, fronts: Array[Transfo
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.mesh = QuadMesh.new()
-	mm.instance_count = SIGNS + plaques.size()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("signs_" + String(district_id))
 	var sign_w: Array[float] = []
 	for i in SIGNS:
 		sign_w.append(width_of(fills[i % words.size()]))
-	var spots: Array[Vector2] = place(widths, sign_w, rng)
+	var spots: Array[Vector2] = place(widths, sign_w, rng, entries)
+	var count := 0
+	for spot in spots:
+		count += int(spot.x >= 0)
+	mm.instance_count = count + plaques.size()
+	var placed := 0
 	for i in SIGNS:
+		if spots[i].x < 0:
+			continue
 		var row: int = i % words.size()
-		mm.set_instance_transform(i, fronts[int(spots[i].x)] * Transform3D(Basis.from_scale(Vector3(sign_w[i], SIGN_H, 1.0)), Vector3(spots[i].y, SIGN_Y, 0.07)))
-		mm.set_instance_custom_data(i, Color(float(row), fills[row], rng.randf(), _paint(words[row])))
+		mm.set_instance_transform(placed, fronts[int(spots[i].x)] * Transform3D(Basis.from_scale(Vector3(sign_w[i], SIGN_H, 1.0)), Vector3(spots[i].y, SIGN_Y, 0.07)))
+		mm.set_instance_custom_data(placed, Color(float(row), fills[row], rng.randf(), _paint(words[row])))
+		placed += 1
 	# The main district name reads on the closest prop; short alternate
 	# civic words remain on the larger perimeter building faces.
 	for i in plaques.size():
@@ -141,8 +165,8 @@ static func build(parent: Node3D, district_id: StringName, fronts: Array[Transfo
 		var scale := minf(0.50, float(plaque.width) / maxf(width, 0.001))
 		var face: Transform3D = plaque.transform
 		face.basis = face.basis.scaled_local(Vector3(width * scale, SIGN_H * scale, 1.0))
-		mm.set_instance_transform(SIGNS + i, face)
-		mm.set_instance_custom_data(SIGNS + i, Color(0.0, fills[0], rng.randf(), _paint(words[0])))
+		mm.set_instance_transform(count + i, face)
+		mm.set_instance_custom_data(count + i, Color(0.0, fills[0], rng.randf(), _paint(words[0])))
 	var mat := ShaderMaterial.new()
 	mat.shader = _SHADER
 	mat.set_shader_parameter("atlas", ImageTexture.create_from_image(image))

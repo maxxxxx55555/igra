@@ -14,6 +14,15 @@ var _service: bool = false
 var _block_index := 0
 var _district: StringName
 var _bay_index := 0
+# Run, depth, pitch: the same shared iron/concrete meshes, distinct civic eaves.
+const EAVES := {
+	&"suburbs": Vector3(0.64, 0.94, 24.0), &"residential": Vector3(0.89, 0.78, 0.0),
+	&"park": Vector3(0.66, 0.80, 37.0), &"school": Vector3(1.17, 0.97, 14.0),
+	&"hospital": Vector3(1.48, 1.16, 0.0), &"gas_station": Vector3(1.27, 1.17, 0.0),
+	&"police": Vector3(1.02, 0.79, 0.0), &"warehouses": Vector3(0.50, 1.09, -10.0),
+	&"industrial": Vector3(0.69, 0.94, -8.0), &"substation": Vector3(0.41, 0.68, 18.0),
+	&"power_station": Vector3(0.60, 0.90, 0.0),
+}
 
 func begin(district_id: StringName) -> void:
 	_rng.seed = hash("frontage_" + String(district_id))
@@ -36,11 +45,20 @@ func add_block(frame: Transform3D, size: Vector3) -> Vector2:
 		_box(_frames, door, Vector3(side * (width * 0.5 + 0.16), height * 0.5, 0.20), Vector3(0.26, height, 0.38))
 	_box(_frames, door, Vector3(0.0, height + 0.13, 0.20), Vector3(width + 0.58, 0.26, 0.38))
 	_box(_frames, door, Vector3(0.0, 0.09, 0.30), Vector3(width + 0.6, 0.18, 0.58))
-	# The shallow canopy and its brackets break the flat wall from an oblique view.
-	_box(_metal, door, Vector3(0.0, height + 0.40, 0.57), Vector3(width + 0.9, 0.12, 1.18))
-	_box(_metal, door, Vector3(0.0, height + 0.29, 1.13), Vector3(width + 0.9, 0.22, 0.06))
+	var spec: Vector3 = EAVES.get(_district, Vector3(0.9, 1.0, 0.0))
+	var run := width + spec.x
+	var canopy_y := height + 0.42
+	var pitch := deg_to_rad(spec.z)
+	var front := spec.y * cos(pitch)
+	var lip_y := canopy_y - spec.y * sin(pitch)
+	_box(_metal, door, Vector3(0, (lip_y + canopy_y) * 0.5, front * 0.5), Vector3(run, 0.105, spec.y), Vector3(spec.z, 0, 0))
+	_box(_frames, door, Vector3(0, lip_y - 0.045, front), Vector3(run, 0.14, 0.075))
 	for side: float in [-1.0, 1.0]:
-		_box(_metal, door, Vector3(side * (width * 0.5 + 0.22), height + 0.10, 0.54), Vector3(0.055, 0.055, 0.9), Vector3(-27.0, 0.0, 0.0))
+		var x_brace := side * (run * 0.5 - 0.10)
+		var wall_y := height + 0.04
+		var dz := maxf(front - 0.14, 0.1)
+		var dy := lip_y - 0.10 - wall_y
+		_box(_metal, door, Vector3(x_brace, wall_y + dy * 0.5, 0.14 + dz * 0.5), Vector3(0.060, 0.060, Vector2(dz, dy).length()), Vector3(-rad_to_deg(atan2(dy, dz)), 0, 0))
 	if _service:
 		# Broad shutter slats, side guides and a central latch read as a service bay.
 		for row: int in 13:
@@ -57,7 +75,7 @@ func add_block(frame: Transform3D, size: Vector3) -> Vector2:
 	if not _service:
 		_box(_frames, door, Vector3(0.0, height + 0.21, 0.32), Vector3(width + 0.65, 0.07, 0.51))
 		_box(_metal, door, Vector3(0.0, 0.49, 0.30), Vector3(width - 0.16, 0.39, 0.025))
-	if _block_index % 3 == 0:
+	if _block_index % 3 == 0 or _block_index == 1:
 		_district_bay(frame, size, x, width)
 	_block_index += 1
 	_roofline(frame, size)
@@ -230,7 +248,7 @@ func _batch(node_name: String, transforms: Array[Transform3D], texture_set: Stri
 	mat.emission_enabled = false
 	# Box instances stretch from thin posts to long rails. Anchor the grain in metres.
 	mat.uv1_world_triplanar = true
-	mat.albedo_color = tint.lightened(0.16)
+	mat.albedo_color = tint.lightened(0.12)
 	# The existing ORM maps modulate these responses. Glancing light
 	# catches worn rails and damp jambs but falls away inside the reveal.
 	if node_name == "EntryFrames":

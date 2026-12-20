@@ -175,6 +175,9 @@ func _commit_upgrade(upgrade_id: StringName, price: int) -> bool:
 func reset() -> void:
 	if _buying:
 		return
+	if not SecurityVault.run_economy().is_empty():
+		sync_from_vault()
+		return
 	_applied.clear()
 	_sync_to_vault()
 	apply_all()
@@ -193,6 +196,9 @@ func to_dict() -> Dictionary:
 	return {"applied": _applied.keys().map(func(k): return String(k))}
 func from_dict(d: Dictionary) -> void:
 	if _buying:
+		return
+	if not SecurityVault.run_economy().is_empty():
+		sync_from_vault()
 		return
 	_applied.clear()
 	var applied: Variant = d.get("applied", [])

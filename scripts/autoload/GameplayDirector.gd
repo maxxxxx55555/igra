@@ -90,18 +90,39 @@ const HEAVY_IMPACT_RADIUS := 14.0
 const DOOR_SLAM_RADIUS := 12.0
 var _impact_sources: Dictionary = {}
 
+const GRID_LOAD_WARNING := preload("res://assets/audio/sfx/interact/fuse_insert.ogg")
+const GRID_LOAD_IMPACT := preload("res://assets/audio/sfx/interact/fuse_box_close.ogg")
+const RELAY_LISTEN_SFX: Array[AudioStream] = [
+	GRID_LOAD_WARNING,
+	GRID_LOAD_IMPACT,
+	preload("res://assets/audio/sfx/interact/cabinet_open.ogg"),
+]
+const RELAY_LISTEN_DISTANCE: Array[float] = [11.0, 14.0, 17.0]
+const GRID_BATTERY_FLOOR := 10.0
+const GRID_BEAM_RADIUS_SQUARED := 7.0 * 7.0
+
+var _pacing_district: int = -1
+var _relay_listened: Dictionary = {}
+var _relay_listen_left: float = 0.0
+var _grid_load_profile := Vector4.ZERO
+var _grid_load_origin := Vector3.INF
+var _grid_load_left: float = 0.0
+var _grid_load_district: int = -1
+var _grid_load_actor: int = 0
+var _grid_load_suspended: bool = false
+
 
 func _ready() -> void:
 	add_to_group(&"gameplay_director")
 	get_tree().node_added.connect(_watch_prop)
 	Wave2Flow.relay_collected.connect(_on_relay_pair)
+	Wave2Flow.district_cycle_started.connect(_on_district_cycle_started)
+	EventBus.game_state_changed.connect(_on_pacing_state_changed)
 	# Resolve after sibling autoloads have completed their ready callbacks.
 	_initialize_district.call_deferred()
 
 
-# Each completed pair closes a circuit. A careful pull is audible only
-# nearby; a rushed pull later in the campaign draws distant patrols.
-# Listen to acquisition, never the signal that also restores checkpoints.
+# Acquisition only; loading a checkpoint does not replay a warning or its noise.
 func _on_relay_pair() -> void:
 	if not GameManager.is_playing() or get_tree().paused:
 		return
@@ -109,7 +130,7 @@ func _on_relay_pair() -> void:
 	if count <= 0 or count % 2 != 0:
 		return
 	var actor := GameManager.player as Node3D
-	if not _live_anchor(actor) or actor.get("_in_hiding") == true or actor.get_meta(&"inside_well", false):
+	if not _live_anchor(actor) or _is_concealed(actor):
 		return
 	var idx := Wave2Flow.get_district_index()
 	if DistrictSceneFactory.DISTRICTS[idx] != StringName(DistrictManager.current_district):
@@ -120,12 +141,188 @@ func _on_relay_pair() -> void:
 		if relay == null or relay.kind != &"relay" or relay.district_index != idx or relay.part_id != token or not _live_anchor(relay):
 			continue
 		var at := relay.global_position
-		var careful := (actor.has_method(&"is_sneaking") and bool(actor.call(&"is_sneaking"))) or InputService.is_stealth_toggled()
-		var radius := 4.5 if careful else 11.0 + 0.9 * float(idx) + float(count)
-		if AudioManager.has_voice_room():
-			AudioManager.play_sound_3d(Wave2GameBridge.RELAY_TICK, at, -17.0 if careful else -8.0, &"Environment")
-		EventBus.noise_emitted.emit(Vector2(at.x, at.z), radius)
+		var careful := _careful(actor)
+		if idx < 3:
+			_play_pacing_sound(Wave2GameBridge.RELAY_TICK, at, -17.0 if careful else -8.0)
+			var radius := 4.5 if careful else 11.0 + 0.9 * float(idx) + float(count)
+			EventBus.noise_emitted.emit(Vector2(at.x, at.z), radius)
+		elif not _queue_grid_load(idx, Wave2Flow.grid_load_profile(count), at, actor):
+			_play_pacing_sound(Wave2GameBridge.RELAY_TICK, at, -17.0)
 		return
+
+
+func _careful(actor: Node3D) -> bool:
+	return (actor.has_method(&"is_sneaking") and bool(actor.call(&"is_sneaking"))) or InputService.is_stealth_toggled()
+
+
+func _is_concealed(actor: Node3D) -> bool:
+	return actor.get("_in_hiding") == true or bool(actor.get_meta(&"inside_well", false))
+
+
+func _play_pacing_sound(clip: AudioStream, at: Vector3, volume: float) -> bool:
+	# Use the same spatial pool and reserve warning voices for actual attacks.
+	if get_tree().has_group(&"monster_warning_voices") or not AudioManager.has_voice_room(3):
+		return false
+	return AudioManager.play_sound_3d(clip, at, volume, &"Environment") != null
+
+
+func _on_district_cycle_started(idx: int) -> void:
+	_pacing_district = idx
+	_clear_grid_load()
+	_relay_listen_left = 0.45
+	_relay_listened.clear()
+
+
+func _on_pacing_state_changed(state: int) -> void:
+	if state in [GameManager.GameState.MENU, GameManager.GameState.DEAD, GameManager.GameState.WIN]:
+		_on_district_cycle_started(-1)
+	elif state == GameManager.GameState.PAUSED and _grid_load_district >= 0:
+		_grid_load_suspended = true
+
+
+func report_switch_repair(district_id: StringName, stage: int, at: Vector3) -> void:
+	if StringName(DistrictManager.current_district) != district_id:
+		return
+	var idx := Wave2Flow.get_district_index()
+	if DistrictSceneFactory.DISTRICTS[idx] == district_id:
+		_queue_grid_load(idx, Wave2Flow.grid_load_profile(stage, true), at, GameManager.player as Node3D)
+
+
+func _queue_grid_load(idx: int, pacing: Vector4, at: Vector3, actor: Node3D) -> bool:
+	if pacing == Vector4.ZERO or _grid_load_district >= 0 or not at.is_finite():
+		return false
+	if not GameManager.is_playing() or get_tree().paused or UIManager.is_hud_blocked() or not _live_anchor(actor):
+		return false
+	if PuzzleSystem.is_grid_shunted(StringName(DistrictManager.current_district)):
+		# Routing the real D10 cable box kills both the aftershock and local beam load.
+		pacing = Vector4(pacing.x, pacing.y * 0.40, 0.0, 0.0)
+	_grid_load_profile = pacing
+	_grid_load_district = idx
+	_grid_load_actor = actor.get_instance_id()
+	_grid_load_origin = at
+	_grid_load_left = pacing.x
+	_grid_load_suspended = false
+	_show_grid_warning()
+	return true
+
+
+func _show_grid_warning() -> void:
+	_play_pacing_sound(GRID_LOAD_WARNING, _grid_load_origin, -11.0)
+	var hint_key := "HINT_FLASHLIGHT" if _grid_load_profile.w > 0.0 else "HUD_HINT_NOISE"
+	var hint := LocalizationManager.t(hint_key)
+	EventBus.toast_requested.emit("%s %s" % [LocalizationManager.t("CABLE_SHORT_CIRCUIT"), hint], "danger")
+
+
+func _clear_grid_load() -> void:
+	_grid_load_district = -1
+	_grid_load_actor = 0
+	_grid_load_left = 0.0
+	_grid_load_profile = Vector4.ZERO
+	_grid_load_origin = Vector3.INF
+	_grid_load_suspended = false
+
+
+func _tick_grid_load(actor: Node3D, delta: float) -> void:
+	if _grid_load_district < 0:
+		return
+	if (not _live_anchor(actor) or actor.get_instance_id() != _grid_load_actor
+			or _grid_load_district != _pacing_district
+			or DistrictSceneFactory.DISTRICTS[_grid_load_district] != StringName(DistrictManager.current_district)):
+		_clear_grid_load()
+		return
+	if not GameManager.is_playing() or get_tree().paused or UIManager.is_hud_blocked():
+		_grid_load_suspended = true
+		return
+	if _grid_load_suspended:
+		_grid_load_suspended = false
+		_grid_load_left = maxf(_grid_load_left, _grid_load_profile.x)
+		_show_grid_warning()
+		return
+	_grid_load_left -= delta
+	if _grid_load_left > 0.0:
+		return
+	var at := _grid_load_origin
+	var pacing := _grid_load_profile
+	var concealed := _is_concealed(actor)
+	var careful := concealed or _careful(actor)
+	var radius := pacing.y * (0.38 if careful else 1.0)
+	# A recent report holds a real position; it never reveals the player's new path.
+	_play_pacing_sound(GRID_LOAD_IMPACT, at, -13.0 if careful else -6.0)
+	if pacing.z > 0.0:
+		_grid_load_profile = Vector4(pacing.z, pacing.y * 0.66, 0.0, 0.0)
+		_grid_load_left = pacing.z
+	else:
+		_clear_grid_load()
+	EventBus.noise_emitted.emit(Vector2(at.x, at.z), radius)
+	if (pacing.w > 0.0 and not concealed and _live_anchor(actor) and GameManager.is_playing()
+			and actor.get("flashlight_enabled") == true and actor.global_position.distance_squared_to(at) <= GRID_BEAM_RADIUS_SQUARED
+			and not LightGrid.is_lit(actor.global_position, 0.3) and actor.has_method(&"consume_battery") and actor.has_method(&"get_battery")):
+		var charge := float(actor.call(&"get_battery"))
+		var cost := minf(pacing.w, maxf(charge - GRID_BATTERY_FLOOR, 0.0))
+		if is_finite(cost) and cost > 0.0:
+			actor.call(&"consume_battery", cost)
+
+
+func _listening_relay(node: Node, idx: int) -> Wave2Interactable:
+	var relay := node as Wave2Interactable
+	if not _live_anchor(relay) or relay.kind != &"relay" or not relay.can_interact() or relay.district_index != idx:
+		return null
+	if (idx == 0 and relay.name == &"RelayPart_01") or _relay_listened.has(relay.part_id):
+		return null
+	return relay
+
+
+func _tick_relay_listen(actor: Node3D, delta: float) -> void:
+	var idx := _pacing_district
+	if idx < 0 or idx >= RELAY_LISTEN_DISTANCE.size() or Wave2Flow.get_state() != Wave2Flow.STATE_SCAVENGE:
+		return
+	_relay_listen_left -= delta
+	if _relay_listen_left > 0.0:
+		return
+	_relay_listen_left = 0.38
+	if idx == 0 and Wave2Flow.parts_collected() == 0:
+		return  # D1's first deliberate sweep is owned exclusively by Wave2GameBridge.
+	if (not GameManager.is_playing() or get_tree().paused or UIManager.is_hud_blocked()
+			or not _live_anchor(actor) or _is_concealed(actor) or not MusicManager._audio_unlocked
+			or DistrictSceneFactory.DISTRICTS[idx] != StringName(DistrictManager.current_district)):
+		return
+	var eye := actor.get_viewport().get_camera_3d()
+	var lights_on: bool = actor.get("flashlight_enabled") == true
+	if eye == null:
+		return
+	if lights_on:
+		if not actor.has_method(&"has_swept_beam") or not actor.call(&"has_swept_beam"):
+			return
+	elif not _careful(actor):
+		return
+	var limit := RELAY_LISTEN_DISTANCE[idx] if lights_on else 5.5
+	var nearest: Wave2Interactable
+	var target := Vector3.INF
+	var best := limit * limit
+	# There are at most eight relays and this search runs only during D1–D3,
+	# at most once every 0.38 s. No scans or rays in the warning hot path.
+	for node: Node in get_tree().get_nodes_in_group(&"interactable"):
+		var relay := _listening_relay(node, idx)
+		if relay == null:
+			continue
+		var at := relay.global_position + Vector3.UP * 0.30
+		var offset := at - eye.global_position
+		var d2 := offset.length_squared()
+		if d2 >= best or d2 <= 0.01:
+			continue
+		if lights_on and (not eye.is_position_in_frustum(at) or -eye.global_basis.z.dot(offset.normalized()) < 0.72):
+			continue
+		nearest = relay
+		target = at
+		best = d2
+	if nearest == null or not actor is CollisionObject3D:
+		return
+	var ray := PhysicsRayQueryParameters3D.create(eye.global_position, target, 1, [(actor as CollisionObject3D).get_rid()])
+	if not actor.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+		return
+	if _play_pacing_sound(RELAY_LISTEN_SFX[idx], target, -17.5 if lights_on else -21.0):
+		_relay_listened[nearest.part_id] = true
+		_relay_listen_left = 2.20
 
 
 func _watch_prop(node: Node) -> void:
@@ -195,8 +392,13 @@ func _exit_tree() -> void:
 	if tree != null and tree.node_added.is_connected(_watch_prop):
 		tree.node_added.disconnect(_watch_prop)
 	_impact_sources.clear()
-	if is_instance_valid(Wave2Flow) and Wave2Flow.relay_collected.is_connected(_on_relay_pair):
-		Wave2Flow.relay_collected.disconnect(_on_relay_pair)
+	if is_instance_valid(Wave2Flow):
+		if Wave2Flow.relay_collected.is_connected(_on_relay_pair):
+			Wave2Flow.relay_collected.disconnect(_on_relay_pair)
+		if Wave2Flow.district_cycle_started.is_connected(_on_district_cycle_started):
+			Wave2Flow.district_cycle_started.disconnect(_on_district_cycle_started)
+	if is_instance_valid(EventBus) and EventBus.game_state_changed.is_connected(_on_pacing_state_changed):
+		EventBus.game_state_changed.disconnect(_on_pacing_state_changed)
 
 
 func _initialize_district() -> void:
@@ -233,8 +435,13 @@ func _physics_process(delta: float) -> void:
 		return
 	var actor: Node3D = _player()
 	if actor == null:
+		if _grid_load_district >= 0:
+			_clear_grid_load()
 		_fog_tick(delta)
 		return
+	_tick_grid_load(actor, delta)
+	if actor == GameManager.player:
+		_tick_relay_listen(actor, delta)
 	if not _impact_sources.is_empty() and GameManager.is_playing() and not get_tree().paused:
 		_listen_for_impacts(delta)
 	var scene := get_tree().current_scene

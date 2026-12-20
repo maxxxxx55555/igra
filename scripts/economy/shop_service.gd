@@ -122,5 +122,8 @@ func from_dict(d: Dictionary) -> void:
 	if not owned is Array:
 		return
 	for id: Variant in owned:
-		if (id is String or id is StringName) and _by_id.has(StringName(id)):
-			_owned[StringName(id)] = true
+		if id is String or id is StringName:
+			var item := get_item(StringName(id))
+			# Paid and upgrade ownership come from their durable owners, not a historical slot.
+			if item != null and not item.is_iap() and (item.kind != ShopItem.Kind.UPGRADE or UpgradeSystem.is_applied(item.id)):
+				_owned[StringName(id)] = true

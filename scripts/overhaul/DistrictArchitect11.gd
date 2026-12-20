@@ -10,7 +10,7 @@ const DISTRICTS: Array[Dictionary] = [
 	{
 		"index": 1, "id": "d01_outskirts_yard",
 		"name_ru": "Окраинный двор", "name_en": "Outskirts Yard",
-		"width_m": 96.0, "length_m": 96.0, "layout": "courtyard_loop",
+		"width_m": 120.0, "length_m": 120.0, "layout": "courtyard_loop",
 		"building_stories_min": 2, "building_stories_max": 4,
 		"enterable_count": 2, "enterable_themes": ["guardhouse", "stairwell"],
 		"ambient_hex": "#162632", "fog_hex": "#0c171f", "lamp_hex": "#d4a94e",
@@ -21,7 +21,7 @@ const DISTRICTS: Array[Dictionary] = [
 	{
 		"index": 2, "id": "d02_wet_alleys",
 		"name_ru": "Сырые переулки", "name_en": "Wet Alleys",
-		"width_m": 104.0, "length_m": 92.0, "layout": "tight_alleys",
+		"width_m": 130.0, "length_m": 114.0, "layout": "tight_alleys",
 		"building_stories_min": 3, "building_stories_max": 5,
 		"enterable_count": 2, "enterable_themes": ["corner_shop", "passage"],
 		"ambient_hex": "#13242e", "fog_hex": "#0b161c", "lamp_hex": "#cfa24a",
@@ -32,7 +32,7 @@ const DISTRICTS: Array[Dictionary] = [
 	{
 		"index": 3, "id": "d03_flicker_depot",
 		"name_ru": "Трамвайное депо", "name_en": "Tram Depot",
-		"width_m": 116.0, "length_m": 104.0, "layout": "depot_lanes",
+		"width_m": 144.0, "length_m": 130.0, "layout": "depot_lanes",
 		"building_stories_min": 2, "building_stories_max": 4,
 		"enterable_count": 3, "enterable_themes": ["dispatcher", "workshop", "shelter"],
 		"ambient_hex": "#15232b", "fog_hex": "#0d161b", "lamp_hex": "#d9a246",
@@ -43,7 +43,7 @@ const DISTRICTS: Array[Dictionary] = [
 	{
 		"index": 4, "id": "d04_frost_promenade",
 		"name_ru": "Морозный бульвар", "name_en": "Frost Promenade",
-		"width_m": 130.0, "length_m": 100.0, "layout": "wide_avenue",
+		"width_m": 162.0, "length_m": 124.0, "layout": "wide_avenue",
 		"building_stories_min": 4, "building_stories_max": 6,
 		"enterable_count": 3, "enterable_themes": ["pharmacy", "foyer", "kiosk"],
 		"ambient_hex": "#152b3b", "fog_hex": "#0d1d29", "lamp_hex": "#c9ad68",
@@ -54,7 +54,7 @@ const DISTRICTS: Array[Dictionary] = [
 	{
 		"index": 5, "id": "d05_canal_fog",
 		"name_ru": "Туманный канал", "name_en": "Foggy Canal",
-		"width_m": 124.0, "length_m": 118.0, "layout": "split_canal",
+		"width_m": 154.0, "length_m": 146.0, "layout": "split_canal",
 		"building_stories_min": 3, "building_stories_max": 5,
 		"enterable_count": 2, "enterable_themes": ["boathouse", "warehouse"],
 		"ambient_hex": "#12262d", "fog_hex": "#0c1b20", "lamp_hex": "#c99f4c",
@@ -65,7 +65,7 @@ const DISTRICTS: Array[Dictionary] = [
 	{
 		"index": 6, "id": "d06_old_market",
 		"name_ru": "Старый рынок", "name_en": "Old Market",
-		"width_m": 136.0, "length_m": 124.0, "layout": "market_plaza",
+		"width_m": 170.0, "length_m": 154.0, "layout": "market_plaza",
 		"building_stories_min": 2, "building_stories_max": 5,
 		"enterable_count": 3, "enterable_themes": ["pavilion", "bakery", "storage"],
 		"ambient_hex": "#18242a", "fog_hex": "#10171b", "lamp_hex": "#d9a64c",
@@ -76,7 +76,7 @@ const DISTRICTS: Array[Dictionary] = [
 	{
 		"index": 7, "id": "d07_industrial_substation",
 		"name_ru": "Подстанция-7", "name_en": "Substation 7",
-		"width_m": 142.0, "length_m": 122.0, "layout": "industrial_grid",
+		"width_m": 176.0, "length_m": 152.0, "layout": "industrial_grid",
 		"building_stories_min": 2, "building_stories_max": 4,
 		"enterable_count": 3, "enterable_themes": ["control_room", "turbine_hall", "guardhouse"],
 		"ambient_hex": "#142228", "fog_hex": "#0b1418", "lamp_hex": "#d4983e",
@@ -87,7 +87,7 @@ const DISTRICTS: Array[Dictionary] = [
 	{
 		"index": 8, "id": "d08_frozen_clinic",
 		"name_ru": "Тихая лечебница", "name_en": "Silent Clinic",
-		"width_m": 148.0, "length_m": 130.0, "layout": "hospital_campus",
+		"width_m": 184.0, "length_m": 162.0, "layout": "hospital_campus",
 		"building_stories_min": 4, "building_stories_max": 6,
 		"enterable_count": 3, "enterable_themes": ["reception", "archive", "boiler_room"],
 		"ambient_hex": "#132938", "fog_hex": "#0c1b26", "lamp_hex": "#c8ae74",
@@ -98,7 +98,7 @@ const DISTRICTS: Array[Dictionary] = [
 	{
 		"index": 9, "id": "d09_tenement_blocks",
 		"name_ru": "Панельный массив", "name_en": "Tenement Blocks",
-		"width_m": 156.0, "length_m": 138.0, "layout": "staggered_towers",
+		"width_m": 194.0, "length_m": 172.0, "layout": "staggered_towers",
 		"building_stories_min": 5, "building_stories_max": 8,
 		"enterable_count": 4, "enterable_themes": ["entrance_hall", "laundry", "grocery", "shelter"],
 		"ambient_hex": "#12212b", "fog_hex": "#0a1319", "lamp_hex": "#d4a448",
@@ -109,7 +109,7 @@ const DISTRICTS: Array[Dictionary] = [
 	{
 		"index": 10, "id": "d10_blackout_station",
 		"name_ru": "Вокзальный узел", "name_en": "Blackout Station",
-		"width_m": 162.0, "length_m": 148.0, "layout": "station_concourse",
+		"width_m": 202.0, "length_m": 184.0, "layout": "station_concourse",
 		"building_stories_min": 3, "building_stories_max": 6,
 		"enterable_count": 4, "enterable_themes": ["ticket_hall", "waiting_room", "luggage", "signal_box"],
 		"ambient_hex": "#101e28", "fog_hex": "#081016", "lamp_hex": "#cf9c42",
@@ -120,7 +120,7 @@ const DISTRICTS: Array[Dictionary] = [
 	{
 		"index": 11, "id": "d11_last_streetlight_plaza",
 		"name_ru": "Площадь Последнего Фонаря", "name_en": "Last Streetlight Plaza",
-		"width_m": 164.0, "length_m": 152.0, "layout": "radial_finale_plaza",
+		"width_m": 204.0, "length_m": 190.0, "layout": "radial_finale_plaza",
 		"building_stories_min": 5, "building_stories_max": 9,
 		"enterable_count": 4, "enterable_themes": ["city_hall_foyer", "clock_base", "archive", "sanctuary_vestibule"],
 		"ambient_hex": "#132330", "fog_hex": "#09131b", "lamp_hex": "#e0b052",
@@ -146,51 +146,52 @@ static func get_all_summaries() -> Array[Dictionary]:
 
 # Authored interior runs in metres, not a Cartesian product: XZ cross coordinate,
 # start and end. A feeder can span two blocks, turn at a T, or stop in a yard.
-# Each district also has an outer walk joining its perimeter streets.
+# Outer feeders reach the four perimeter walks (9 m inside the wall).
+# Interior T-junctions, yard turns, approach widths and interaction coordinates stay fixed.
 const AXES := [
 	[ # Suburban cul-de-sacs
-		[Vector3(-10.5, -39, 39), Vector3(10.5, -26, 25), Vector3(28, 9, 39), Vector3(-27, -39, -9)],
-		[Vector3(-9, -39, 10.5), Vector3(9, -10.5, 39), Vector3(-26, -10.5, 29), Vector3(25, -33, 10.5)],
+		[Vector3(-10.5, -51, 51), Vector3(10.5, -26, 25), Vector3(28, 9, 51), Vector3(-27, -51, -9)],
+		[Vector3(-9, -51, 10.5), Vector3(9, -10.5, 51), Vector3(-26, -10.5, 29), Vector3(25, -33, 10.5)],
 	],
 	[ # Tenement back courts
-		[Vector3(-17, -43, 29), Vector3(8, -26, 43), Vector3(23, -43, 9), Vector3(-29, 10, 43)],
-		[Vector3(-26, -37, 23), Vector3(-9, -17, 37), Vector3(10, -37, 8), Vector3(29, -17, 28)],
+		[Vector3(-17, -56, 29), Vector3(8, -26, 56), Vector3(23, -56, 9), Vector3(-29, 10, 56)],
+		[Vector3(-26, -48, 23), Vector3(-9, -17, 48), Vector3(10, -48, 8), Vector3(29, -17, 28)],
 	],
 	[ # Keeper's walk, grove and pond
-		[Vector3(-21, -49, 14), Vector3(-6, -16, 49), Vector3(14, -49, 31), Vector3(31, 14, 49)],
-		[Vector3(-32, -21, 14), Vector3(-16, -43, 4), Vector3(14, -21, 31), Vector3(31, -6, 43)],
+		[Vector3(-21, -63, 14), Vector3(-6, -16, 63), Vector3(14, -63, 31), Vector3(31, 14, 63)],
+		[Vector3(-32, -21, 14), Vector3(-16, -56, 4), Vector3(14, -21, 31), Vector3(31, -6, 56)],
 	],
 	[ # School assembly court
-		[Vector3(-20, -56, 34), Vector3(0, -23, 56), Vector3(17, -56, 12), Vector3(30, 12, 56)],
-		[Vector3(-37, -20, 41), Vector3(-23, -41, 0), Vector3(12, -25, 30), Vector3(34, -41, 0)],
+		[Vector3(-20, -72, 34), Vector3(0, -23, 72), Vector3(17, -72, 12), Vector3(30, 12, 72)],
+		[Vector3(-37, -20, 53), Vector3(-23, -53, 0), Vector3(12, -25, 30), Vector3(34, -53, 0)],
 	],
 	[ # Clinic ward and ambulance court
-		[Vector3(-26, -53, 36), Vector3(-7, -18, 53), Vector3(22, -53, 16), Vector3(37, -18, 53)],
-		[Vector3(-34, -26, 22), Vector3(-18, -50, 37), Vector3(16, -7, 50), Vector3(36, -26, 15)],
+		[Vector3(-26, -68, 36), Vector3(-7, -18, 68), Vector3(22, -68, 16), Vector3(37, -18, 68)],
+		[Vector3(-34, -26, 22), Vector3(-18, -64, 37), Vector3(16, -7, 64), Vector3(36, -26, 15)],
 	],
 	[ # Forecourt, service return and loading spur
-		[Vector3(-24, -59, 37), Vector3(6, -35, 59), Vector3(26, -59, 8), Vector3(39, 8, 59)],
-		[Vector3(-35, -24, 26), Vector3(-13, -53, 6), Vector3(8, 6, 39), Vector3(37, -53, 22)],
+		[Vector3(-24, -76, 37), Vector3(6, -35, 76), Vector3(26, -76, 8), Vector3(39, 8, 76)],
+		[Vector3(-35, -24, 26), Vector3(-13, -68, 6), Vector3(8, 6, 39), Vector3(37, -68, 22)],
 	],
 	[ # Station perimeter and impound
-		[Vector3(-30, -62, 39), Vector3(-9, -17, 62), Vector3(15, -62, 15), Vector3(34, -17, 39)],
-		[Vector3(-41, -30, 15), Vector3(-17, -52, 34), Vector3(15, -9, 52), Vector3(39, -30, 34)],
+		[Vector3(-30, -79, 39), Vector3(-9, -17, 79), Vector3(15, -79, 15), Vector3(34, -17, 39)],
+		[Vector3(-41, -30, 15), Vector3(-17, -67, 34), Vector3(15, -9, 67), Vector3(39, -30, 34)],
 	],
 	[ # Loading bays and rail head
-		[Vector3(-30, -65, 19), Vector3(-9, -37, 65), Vector3(16, -65, 42), Vector3(37, -12, 65)],
-		[Vector3(-37, -30, 16), Vector3(-12, -56, 37), Vector3(19, -30, -9), Vector3(42, -9, 56)],
+		[Vector3(-30, -83, 19), Vector3(-9, -37, 83), Vector3(16, -83, 42), Vector3(37, -12, 83)],
+		[Vector3(-37, -30, 16), Vector3(-12, -72, 37), Vector3(19, -30, -9), Vector3(42, -9, 72)],
 	],
 	[ # Factory shift yards
-		[Vector3(-35, -69, 42), Vector3(-13, -39, 69), Vector3(9, -69, 16), Vector3(31, -15, 69), Vector3(45, -39, -15)],
-		[Vector3(-39, -60, 45), Vector3(-15, 9, 45), Vector3(16, -35, 31), Vector3(42, -35, 60)],
+		[Vector3(-35, -88, 42), Vector3(-13, -39, 88), Vector3(9, -88, 16), Vector3(31, -15, 88), Vector3(45, -39, -15)],
+		[Vector3(-39, -77, 45), Vector3(-15, 9, 45), Vector3(16, -35, 31), Vector3(42, -35, 77)],
 	],
 	[ # Substation switch courts
-		[Vector3(-42, -72, 40), Vector3(-18, -39, 72), Vector3(5, -72, 13), Vector3(26, -13, 72), Vector3(44, -39, 13)],
-		[Vector3(-39, -42, 44), Vector3(-13, 5, 65), Vector3(13, -65, 44), Vector3(40, -42, 26)],
+		[Vector3(-42, -92, 40), Vector3(-18, -39, 92), Vector3(5, -92, 13), Vector3(26, -13, 92), Vector3(44, -39, 13)],
+		[Vector3(-39, -42, 44), Vector3(-13, 5, 83), Vector3(13, -83, 44), Vector3(40, -42, 26)],
 	],
 	[ # Turbine hall service loop
-		[Vector3(-37, -73, 42), Vector3(-13, -43, 73), Vector3(15, -73, 13), Vector3(36, -17, 73), Vector3(49, -43, -17)],
-		[Vector3(-43, -37, 49), Vector3(-17, -67, 36), Vector3(13, -13, 67), Vector3(42, -37, 36)],
+		[Vector3(-37, -93, 42), Vector3(-13, -43, 93), Vector3(15, -93, 13), Vector3(36, -17, 93), Vector3(49, -43, -17)],
+		[Vector3(-43, -37, 49), Vector3(-17, -86, 36), Vector3(13, -13, 86), Vector3(42, -37, 36)],
 	],
 ]
 

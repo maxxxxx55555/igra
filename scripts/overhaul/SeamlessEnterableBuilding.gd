@@ -9,6 +9,8 @@ extends RefCounted
 ##     roof parapet cornice, metal doorway awning, interior baseboards, multi-part furniture
 ##     with legs/shelves instead of giant beige cubes, real shadow casting enabled).
 
+const _Joinery := preload("res://scripts/art/prop_meshes.gd")
+
 const WALL_T: float = 0.28
 const DOOR_W: float = 1.68
 const DOOR_H: float = 2.42
@@ -79,7 +81,7 @@ static func build(
 	var metal_mat: Material = _make_pbr_mat(pbr_shader, Color(0.17, 0.20, 0.21), Color(0.073, 0.085, 0.095), 0.56, 0.42, origin.y + 0.14, 0.0)
 
 	# 1. Raised concrete floor slab (strictly above asphalt y=0 to kill road z-fighting)
-	_solid_box(root, "FloorSlab", Vector3(0.0, -0.074, 0.0), Vector3(w - 0.04, 0.16, d - 0.04), floor_mat, 0.0, true)
+	_solid_box(root, "FloorSlab", Vector3(0.0, 0.08, 0.0), Vector3(w - 0.04, 0.16, d - 0.04), floor_mat, 0.0, true)
 	# Entry threshold apron (smooth beveled step from street y=0.02 up to y=0.14)
 	_visual_box(root, "EntryApron", Vector3(0.0, 0.003, d * 0.5 + 0.24), Vector3(DOOR_W + 0.52, 0.012, 0.46), plinth_mat, CULL_DIST, false)
 
@@ -149,6 +151,20 @@ static func build(
 	# Low wooden crate + metal locker for stealth cover without blocking the camera
 	_solid_box(root, "CrateCover", Vector3(1.58, 0.16 + 0.42, 0.55), Vector3(0.88, 0.84, 0.82), wood_mat, CULL_DIST, true)
 
+	# The fallback room uses the same hand-built fittings and finished floor
+	# datum as its native counterpart. None of this trim narrows the door.
+	var district := StringName(parent.get("_district_id"))
+	var surfaces := {&"wood": wood_mat, &"conc": floor_mat, &"interior_metal": metal_mat, &"bulb": _bulb_mat}
+	var features := finish_parts(district, room_name.to_int(), theme_id, w, d, 0.16)
+	for bucket: StringName in features:
+		var mi := MeshInstance3D.new()
+		mi.name = "Joinery_" + String(bucket)
+		mi.mesh = _Joinery.fabricate(features[bucket], 0.16)
+		mi.material_override = surfaces[bucket]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 20.0
+		root.add_child(mi)
+
 	# 8. Interior Zone Area3D
 	var fixture := OmniLight3D.new()
 	fixture.name = "InteriorFixture"
@@ -201,6 +217,88 @@ static func build(
 		"footprint_size": Vector2(w, d),
 		"aabb": root.transform * AABB(Vector3(-half_w, 0.0, -half_d), Vector3(w, ROOM_H + 0.5, d)),
 	}
+
+
+# Callable by both room builders. All positions are in the room's local frame.
+# Profiles live on the BACK wall. The patch is 9 mm proud of the finish floor,
+# so the original standing-capsule aisle and every relay/loot anchor stay clear.
+static func finish_parts(district: StringName, room: int, theme: String, w: float, d: float, floor_y: float) -> Dictionary:
+	var sets := {}
+	var rear := -d * 0.5 + 0.385
+	var side := -1.0 if room % 2 == 0 else 1.0
+	var offset := float(posmod(theme.hash(), 5) - 2) * 0.07
+	var civic := district in [&"school", &"hospital", &"police", &"gas_station"]
+	var works := district in [&"warehouses", &"industrial", &"substation", &"power_station"]
+	var iron := &"interior_metal"
+	var tile := &"conc"
+	var timber := &"wood"
+	var enamel := &"bulb"
+	var wall := Vector3(offset, floor_y, rear)
+	# One worn strip at the entry, with a missing corner and a flush repair.
+	# A tile/plank top stays under a centimetre above the single slab collider.
+	for row in 2:
+		for col in 4:
+			var x := (col - 1.5) * 0.35
+			var z := d * 0.5 - 0.46 - row * 0.32
+			var chipped := row == 1 and col == posmod(room, 4)
+			var width := 0.27 if chipped else 0.344
+			_put_fit(sets, tile if (civic or works or chipped) else timber, &"box", Vector3(width, 0.009, 0.31), Vector3(x, floor_y + 0.0045, z))
+	# Rolled skirting and a little old paint show behind the rear furniture.
+	var inside_w := w - 0.78
+	_put_fit(sets, enamel, &"box", Vector3(inside_w, 0.14, 0.032), Vector3(0, floor_y + 0.081, rear),
+		Vector3.ZERO, Color("#454940"))
+	for s: float in [-1.0, 1.0]:
+		var x := s * (w * 0.5 - 0.385)
+		_put_fit(sets, timber, &"box", Vector3(0.039, 0.048, d - 0.86), Vector3(x, floor_y + 0.16, 0))
+	if works:
+		# Drop board under the overhead raceway; isolators sit on a backplate
+		# and the partly-open cover reads from the door without a glowing LED.
+		var plate := wall + Vector3(-side * 0.69, 1.47, 0.06)
+		_put_fit(sets, iron, &"box", Vector3(0.66, 0.88, 0.18), plate)
+		_put_fit(sets, enamel, &"box", Vector3(0.58, 0.74, 0.036), plate + Vector3(0, 0.01, 0.10), Vector3.ZERO, Color("#42493f"))
+		_put_fit(sets, iron, &"box", Vector3(0.51, 0.78, 0.035), plate + Vector3(-0.46, 0, 0.28), Vector3(0, 57, 0))
+		for i in 3:
+			_put_fit(sets, tile, &"cyl", Vector3(0.047, 0.105, 0.067), plate + Vector3((i - 1) * 0.16, 0.08, 0.16), Vector3(90, 0, 0))
+		for y: float in [2.30, 2.48]:
+			_put_fit(sets, iron, &"cyl", Vector3(0.05, inside_w - 0.18, 0.05), wall + Vector3(-offset, y, 0.092), Vector3(0, 0, 90))
+			for x: float in [-1.77, 0.18, 2.01]:
+				_put_fit(sets, iron, &"cyl", Vector3(0.070, 0.065, 0.070), wall + Vector3(x, y, 0.092), Vector3(0, 0, 90))
+	elif civic:
+		# Reception pigeonholes, not texture decals: missing divisions and
+		# a leaning ledger create distinct occupancy in each entrance.
+		var origin := wall + Vector3(side * 0.57, 1.25, 0.1)
+		_put_fit(sets, timber, &"box", Vector3(1.50, 0.80, 0.065), origin)
+		for j in 3:
+			_put_fit(sets, timber, &"box", Vector3(1.52, 0.045, 0.29), origin + Vector3(0, (j - 1) * 0.39, 0.115))
+		for j in 4:
+			var x := (j - 1.5) * 0.47
+			_put_fit(sets, timber, &"box", Vector3(0.032, 0.76, 0.26), origin + Vector3(x, 0, 0.12))
+		_put_fit(sets, enamel, &"box", Vector3(0.08, 0.30, 0.20), origin + Vector3(-0.40 + offset, -0.21, 0.12), Vector3(0, 0, -12), Color("#7b6657"))
+		_put_fit(sets, iron, &"box", Vector3(1.86, 0.045, 0.27), origin + Vector3(0.02, -0.63, 0.13))
+	else:
+		# Cast-iron radiator sections stand off the wall; a broken shelf
+		# bracket, sparse hooks and the exposed supply elbow tell its age.
+		var radiator := wall + Vector3(side * 0.64, 0.44, 0.20)
+		for j in 2:
+			_put_fit(sets, iron, &"cyl", Vector3(0.057, 1.40, 0.057), radiator + Vector3(0, -0.20 + j * 0.40, 0.005), Vector3(0, 0, 90))
+		for j in range(7 + room % 3):
+			_put_fit(sets, enamel, &"box", Vector3(0.078, 0.56, 0.18), radiator + Vector3((j - 3.5) * 0.13, 0, 0), Vector3.ZERO, Color("#666f64"))
+		_put_fit(sets, iron, &"cyl", Vector3(0.030, 0.43, 0.030), radiator + Vector3(-0.78, -0.22, 0.004))
+		var rail := wall + Vector3(-side * 1.03, 1.75, 0.05)
+		_put_fit(sets, timber, &"box", Vector3(1.12, 0.12, 0.074), rail)
+		for i in 3:
+			_put_fit(sets, iron, &"box", Vector3(0.032, 0.11, 0.043), rail + Vector3((i - 1) * 0.37, 0.028, 0.070), Vector3(25, 0, 0))
+	# A split board/chipped tile lies flush in a BACK corner, not under loot.
+	var scraps := wall + Vector3(side * (w * 0.5 - 0.82), 0.012, 0.48)
+	_put_fit(sets, tile if civic else timber, &"box", Vector3(0.31, 0.024, 0.11), scraps, Vector3(0, 19 * side, 0))
+	_put_fit(sets, tile, &"box", Vector3(0.11, 0.014, 0.086), scraps + Vector3(0.19, -0.005, 0.18), Vector3(0, -17, 0))
+	return sets
+
+
+static func _put_fit(sets: Dictionary, bucket: StringName, kind: StringName, size: Vector3, at: Vector3, rot := Vector3.ZERO, paint := Color.WHITE) -> void:
+	if not sets.has(bucket):
+		sets[bucket] = []
+	(sets[bucket] as Array).append([kind, size, at, rot, 0, paint])
 
 
 static func _update_fixture(fixture: OmniLight3D, stage: int) -> void:

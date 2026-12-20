@@ -363,6 +363,14 @@ static func _spawn_secrets(root: Node3D, district_id: StringName) -> int:
 		node.set("title_key", String(keys.get("title", "")))
 		root.add_child(node)
 		node.global_position = cache
+		# Face the clipped lane, with a small deterministic hand-placed skew.
+		# Only the visual orientation changes; reservation and pickup reach do not.
+		var local := root.to_local(cache)
+		var plane := Vector2(local.x, local.z)
+		var approach := on_road(_strips, plane, 2.8) - plane
+		node.rotation.y = srng.randf_range(-0.26, 0.26)
+		if approach.length_squared() > 0.001:
+			node.rotation.y += atan2(approach.x, approach.y)
 		placed += 1
 	return placed
 

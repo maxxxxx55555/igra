@@ -177,17 +177,55 @@ func import_save_from_file(dest_path: String = SAVE_PATH, filename: String = EXP
 	if not _path_allowed(filename) or not SecurityVault._checkpoint_path_ok(dest_path):
 		return false
 	var exported := _read_envelope(_export_path(filename))
-	if exported.is_empty() or not _write_atomic(dest_path, exported):
+	if dest_path != SAVE_PATH:
+		var slot := int(exported.get("slot_id", -1))
+		if slot < 1 or slot > MAX_SLOTS or dest_path != _get_slot_path(slot):
+			return false
+	elif exported.has("slot_id"):
 		return false
-	# BREAK_REPORT B13: this used to only overwrite the file on disk. The
-	# live session's in-memory state never changed, so the next
-	# district-enter/secret/puzzle/purchase autosave (_save(), below)
-	# immediately clobbered the import with the stale pre-import state.
-	if dest_path == SAVE_PATH:
-		load_all()
-	return true
+	if exported.is_empty() or _saving:
+		return false
+	exported.erase("import_receipt")
+	if dest_path != SAVE_PATH:
+		return _write_atomic(dest_path, exported)
+	_saving = true
+	var restored := _import_main_checkpoint(exported)
+	_saving = false
+	return restored
+
+
+func _import_main_checkpoint(exported: Dictionary) -> bool:
+	if not _recover_pending_checkpoints():
+		return false
+	var run := clean_run_id(exported.get("run_id"))
+	if run.is_empty():
+		# A legacy portable export without a run ID must still identify the
+		# same run each time this exact authenticated snapshot is selected.
+		run = JSON.stringify(exported).sha256_text().substr(0, RUN_ID_BYTES * 2)
+	exported["run_id"] = run
+	var receipt := _new_run_id()
+	exported["import_receipt"] = receipt
+	if not _write_atomic(IMPORT_STAGE, exported):
+		return false
+	if not _bind_economy(exported, run, receipt):
+		_remove_with_backups(IMPORT_STAGE)
+		return false
+	# The vault is authoritative once committed. A failure promoting the
+	# stage leaves a recoverable checkpoint and cannot let autosave erase it.
+	var promoted := _recover_import()
+	return _hydrate_checkpoint(exported) and promoted
+
+
+func prepared_import(run: String, receipt: String) -> Dictionary:
+	if not _saving or not FileAccess.file_exists(IMPORT_STAGE):
+		return {}
+	var staged := _read_envelope(IMPORT_STAGE)
+	if staged.get("run_id") != run or staged.get("import_receipt") != receipt:
+		return {}
+	return staged
 
 var _pending_player_pos: Vector3 = Vector3.INF
+var _saving := false
 var _autosave_timer: float = AUTOSAVE_INTERVAL
 var _quest_data: Dictionary = {}
 var _photos: Array = []
@@ -216,7 +254,7 @@ func get_run_id() -> String:
 
 ## The name a file claims, or "" when it is not one this game could have written (5000 characters, a dictionary, a number).
 static func clean_run_id(raw: Variant) -> String:
-	if raw is String and RUN_ID_PATTERN.search(raw) != null:
+	if raw is String and raw.length() == RUN_ID_BYTES * 2 and RUN_ID_PATTERN.search(raw) != null:
 		return String(raw)
 	return ""
 
@@ -227,6 +265,50 @@ func _adopt_run_id(raw: Variant) -> void:
 		saved = clean_run_id(SecurityVault.bonus_ledger().get("run_id", ""))
 	if not saved.is_empty():
 		_run_id = saved
+
+func ensure_live_economy() -> bool:
+	return SecurityVault.bind_existing_economy(_run_id)
+
+
+func _bind_economy(data: Dictionary, run: String, import_id: String = "") -> bool:
+	var skills: Dictionary = data.get("skill_tree", {})
+	var wallet: Dictionary = data.get("wallet", {})
+	var mask := 0
+	for item: Variant in data.get("upgrades", {}).get("applied", []):
+		if item is String or item is StringName:
+			mask |= UpgradeSystem.upgrade_bit(StringName(item))
+	var balance := ProgressTracker.bounded_count(wallet.get("coins"), CoinWallet.MAX_COINS)
+	if not wallet.is_empty() and wallet.get("purchase_marker", "") != SecurityVault.purchase_marker():
+		balance = CoinWallet.guarded_balance()
+	var initial_economy: Dictionary = {"coins": balance, "mask": mask, "points": ProgressTracker.bounded_count(skills.get("skill_points"), 9999),
+		"ranks": SkillTreeManager.clean_skills(skills.get("unlocked_skills", {})), "level": maxi(1, ProgressTracker.bounded_count(data.get("xp", {}).get("level"), 60))}
+	# Detect a real previous balance mismatch before deliberately replacing it.
+	CoinWallet.guarded_balance()
+	if not SecurityVault.bind_run_economy(run, initial_economy, import_id):
+		return false
+	CoinWallet.sync_committed(false)
+	SkillTreeManager.sync_from_vault()
+	return true
+
+
+# Only reached during compaction after thousands of runs; no per-frame slot reads.
+func retained_economy_runs() -> Array[String]:
+	var kept: Array[String] = [_run_id]
+	for slot in range(0, MAX_SLOTS + 1):
+		var path := SAVE_PATH if slot == 0 else _get_slot_path(slot)
+		var data := _read_envelope(path)
+		var run := clean_run_id(data.get("run_id"))
+		if not run.is_empty() and not kept.has(run):
+			kept.append(run)
+	return kept
+
+
+func apply_daily_receipt() -> void:
+	var claim := SecurityVault.daily_receipt()
+	if not claim.is_empty() and int(claim.utc) >= _last_daily_time:
+		_daily_streak = int(claim.streak)
+		_last_daily_time = int(claim.utc)
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -253,17 +335,18 @@ func _process(delta: float) -> void:
 ## The profile fields of the main save (the daily streak, the day of the last claim, the onboarding flag) are read at launch: a New Game after a relaunch used to start them at zero
 ## and the next save wrote the zeros over the file. A file that does not read is left alone here; Continue still goes through _read_validated.
 func _adopt_profile() -> void:
-	_recover_bonus()
+	if not _recover_pending_checkpoints():
+		return
 	var data := _read_validated(SAVE_PATH)
 	if data.is_empty():
 		return
 	_daily_streak = int(data.get("daily_streak", 0))
 	_last_daily_time = int(data.get("last_daily_time", 0))
 	_onboard_done = bool(data.get("onboard_done", false))
+	apply_daily_receipt()
 
 func has_save() -> bool:
-	_recover_bonus()
-	return not _read_validated(SAVE_PATH).is_empty()
+	return _recover_pending_checkpoints() and not _read_validated(SAVE_PATH).is_empty()
 
 ## T16: сейв-целостность. Раньше JSON писался напрямую в целевой файл —
 ## обрыв игры/питания посреди записи оставлял битый .save без возможности
@@ -312,6 +395,13 @@ func _valid_checkpoint(data: Dictionary) -> bool:
 	for key: String in ["wallet", "shop", "upgrades", "inventory", "power", "encyclopedia", "progress", "cartography", "settings", "run", "puzzles", "quests", "xp", "skill_tree", "flashlight", "speedrun"]:
 		if data.has(key) and not data[key] is Dictionary:
 			return false
+	if data.has("run_id") and clean_run_id(data.run_id).is_empty():
+		return false
+	if data.has("import_receipt") and clean_run_id(data.import_receipt).is_empty():
+		return false
+	var skill: Dictionary = data.get("skill_tree", {})
+	if not skill.get("unlocked_skills", {}) is Dictionary or not data.get("upgrades", {}).get("applied", []) is Array:
+		return false
 	if data.get("settings", {}).has("billing") or data.has("billing"):
 		return false
 	var progress: Dictionary = data.get("progress", {})
@@ -356,7 +446,7 @@ func _valid_checkpoint(data: Dictionary) -> bool:
 			return false
 	if data.has("slot_id"):
 		var sid: Variant = data["slot_id"]
-		if not (sid is int or sid is float) or not is_finite(float(sid)) or float(sid) < 0.0 or float(sid) > 99.0:
+		if not (sid is int or sid is float) or not is_finite(float(sid)) or float(sid) != floorf(float(sid)) or float(sid) < 1.0 or float(sid) > MAX_SLOTS:
 			return false
 	if data.has("district") and not (data.district is String or data.district is StringName):
 		return false
@@ -581,6 +671,30 @@ func _live_payload() -> Dictionary:
 ## The vault receipt commits a prepared, signed Continue checkpoint. After a
 ## crash between the two renames the same receipt promotes it on next launch.
 const BONUS_STAGE := SAVE_PATH + ".bonus"
+const IMPORT_STAGE := SAVE_PATH + ".import"
+
+
+func _recover_pending_checkpoints() -> bool:
+	return _recover_bonus() and _recover_import()
+
+
+func _recover_import() -> bool:
+	if not FileAccess.file_exists(IMPORT_STAGE):
+		return true
+	if SecurityVault.save_rejected:
+		return false
+	var staged := _read_envelope(IMPORT_STAGE)
+	if staged.is_empty():
+		return false
+	var receipt := SecurityVault.import_receipt()
+	if receipt.is_empty() or staged.get("import_receipt") != receipt:
+		return _remove_with_backups(IMPORT_STAGE)
+	staged.erase("import_receipt")
+	var wallet: Dictionary = staged.get("wallet", {})
+	wallet["coins"] = SecurityVault.get_guarded_int(SecurityVault.WALLET_BALANCE_KEY)
+	wallet["purchase_marker"] = SecurityVault.purchase_marker()
+	staged["wallet"] = wallet
+	return _write_atomic(SAVE_PATH, staged) and _remove_with_backups(IMPORT_STAGE)
 
 func _recover_bonus() -> bool:
 	if not FileAccess.file_exists(BONUS_STAGE):
@@ -602,7 +716,7 @@ func commit_bonus(ledger: Dictionary, target: Dictionary, connection: Callable) 
 	var current := SecurityVault.bonus_ledger()
 	if ledger.last_claim_id.is_empty() or ledger.last_claim_id == current.get("last_claim_id", "") \
 		or int(ledger.max_seen_utc) < int(current.get("max_seen_utc", 0)) or not SecurityVault.bonus_integrity_ok() \
-		or not _recover_bonus():
+		or not _recover_pending_checkpoints():
 		return &"BONUS_SAVE_FAILED"
 	var payload := _live_payload()
 	var vault_data := {"bonus_ledger": ledger}
@@ -633,10 +747,18 @@ func commit_bonus(ledger: Dictionary, target: Dictionary, connection: Callable) 
 	return &"BONUS_READY"
 
 func _save() -> void:
-	var payload := _live_payload()
-	if not _recover_bonus():
+	if _saving:
+		return
+	_saving = true
+	_save_now()
+	_saving = false
+
+
+func _save_now() -> void:
+	if not _recover_pending_checkpoints():
 		EventBus.toast_requested.emit(LocalizationManager.t("SAVE_FAILED_STORAGE"), "danger")
 		return
+	var payload := _live_payload()
 	# Guarded mirror: the vault carries the same five core values the owner
 	# asked to protect (coins/skill points are written by their own autoloads).
 	# Continue retains the full checkpoint; the vault also serves its own consumers.
@@ -645,22 +767,28 @@ func _save() -> void:
 		SecurityVault.set_guarded_float(&"health", float(vitals.get("hp", 0.0)))
 		SecurityVault.set_guarded_float(&"battery", float(vitals.get("battery", 0.0)))
 	SecurityVault.set_guarded_float(&"warmth", GameplayDirector.warmth)
-	SecurityVault.save_game()
+	var vault_result := SecurityVault.save_game()
 	# A full disk fails the write without a word: the player must know the run is not saved.
-	if not _write_atomic(SAVE_PATH, payload):
+	if vault_result != OK or not _write_atomic(SAVE_PATH, payload):
 		EventBus.toast_requested.emit(LocalizationManager.t("SAVE_FAILED_STORAGE"), "danger")
 		UISFX.save_failed()
 
 func load_all() -> bool:
-	if not _recover_bonus():
+	if _saving or not _recover_pending_checkpoints():
 		return false
 	var data := _read_validated(SAVE_PATH)
-	if data.is_empty():
+	return not data.is_empty() and _hydrate_checkpoint(data)
+
+
+func _hydrate_checkpoint(data: Dictionary) -> bool:
+	var previous := _run_id
+	_adopt_run_id(data.get("run_id", ""))
+	if not _bind_economy(data, _run_id):
+		_run_id = previous
 		return false
-	PowerGrid.from_dict(data.get("power", {}))
-	CoinWallet.from_dict(data.get("wallet", {}))
-	ShopService.from_dict(data.get("shop", {}))
 	UpgradeSystem.from_dict(data.get("upgrades", {}))
+	ShopService.from_dict(data.get("shop", {}))
+	PowerGrid.from_dict(data.get("power", {}))
 	InventoryManager.from_dict(data.get("inventory", {}))
 	Encyclopedia.from_dict(data.get("encyclopedia", {}))
 	ProgressTracker.from_dict(data.get("progress", {}))
@@ -696,8 +824,9 @@ func load_all() -> bool:
 	# Saves from before C8 round 3 lack the key: keep the cfg-loaded levels.
 	FlashlightUpgradeManager.from_dict(data.get("flashlight", FlashlightUpgradeManager.to_dict()))
 	_onboard_done = bool(data.get("onboard_done", false))
-	_adopt_run_id(data.get("run_id", ""))
+	apply_daily_receipt()
 	AchievementManager.speedrun_from_dict(data.get("speedrun", {}))
+	CoinWallet.sync_committed()
 	return true
 
 func is_onboard_done() -> bool:
@@ -710,15 +839,19 @@ func mark_onboard_done() -> void:
 	_save()
 
 func reset_all(new_run: bool = true) -> void:
-	if new_run:
-		_run_id = _new_run_id()
+	# Retry without a checkpoint starts a fresh world as well. Never rebind a clean
+	# wallet to a completed/crashed run's upgrade and completion receipts.
+	var candidate := _new_run_id() if new_run or not SecurityVault.run_economy().is_empty() else _run_id
+	if not _recover_pending_checkpoints() or not _bind_economy({}, candidate):
+		EventBus.toast_requested.emit(LocalizationManager.t("SAVE_FAILED_STORAGE"), "danger")
+		return
+	_run_id = candidate
+	UpgradeSystem.reset()
+	ShopService.from_dict({})
 	GameManager.reset_run()
 	Wave2Flow.restore({})
 	PowerGrid.reset()
 	Cartography.reset()
-	UpgradeSystem.reset()
-	CoinWallet.from_dict({})
-	ShopService.from_dict({})
 	InventoryManager.from_dict({})
 	Encyclopedia.from_dict({})
 	_pending_player_pos = Vector3.INF
@@ -752,6 +885,7 @@ func reset_all(new_run: bool = true) -> void:
 	var dm := get_node_or_null("/root/DistrictManager")
 	if dm != null:
 		dm.current_district = dm.START_DISTRICT
+	CoinWallet.sync_committed()
 	# GAME_AUDIT P1: NewGamePlus.reset_for_new_game() deliberately NOT called
 	# here, unlike the systems above. victory_screen.gd's NG+ button calls
 	# NewGamePlus.activate_ng_plus() then routes straight to the main menu;
@@ -914,10 +1048,12 @@ func get_photo_count() -> int:
 	return _photos.size()
 
 func get_daily_streak() -> int:
+	apply_daily_receipt()
 	return _daily_streak
 
 ## True when a daily reward was counted today: the profile's own record of the claim, which a restored or deleted tls_daily.json cannot reopen.
 func daily_counted_today() -> bool:
+	apply_daily_receipt()
 	return _last_daily_time > 0 and floori(Time.get_unix_time_from_system() / 86400.0) == floori(float(_last_daily_time) / 86400.0)
 
 func increment_daily_streak(save_now: bool = true) -> void:
@@ -960,6 +1096,8 @@ func _get_slot_path(slot: int) -> String:
 	return "user://tls_savegame_slot%d.save" % slot
 
 func get_slot_info(slot: int) -> Dictionary:
+	if slot < 1 or slot > MAX_SLOTS:
+		return {"exists": false}
 	var data := _read_validated(_get_slot_path(slot))
 	if data.is_empty() or int(data.get("slot_id", -1)) != slot:
 		return {"exists": false}
@@ -979,100 +1117,27 @@ func get_slot_info(slot: int) -> Dictionary:
 	}
 
 func save_slot(slot: int) -> bool:
-	IntegrityGuard.check_progress()
-	var payload: Dictionary = {
-		"version": SAVE_VERSION,
-		"wallet": CoinWallet.to_dict(),
-		"shop": ShopService.to_dict(),
-		"upgrades": UpgradeSystem.to_dict(),
-		"inventory": InventoryManager.to_dict(),
-		"power": PowerGrid.to_dict(),
-		"encyclopedia": Encyclopedia.to_dict(),
-		"progress": ProgressTracker.to_dict(),
-		"cartography": Cartography.to_dict(),
-		"settings": SettingsManager.to_dict(),
-		"player_pos": _read_player_pos(),
-		"vitals": _read_player_vitals(),
-		"wave2": Wave2Flow.to_dict(),
-		"puzzles": PuzzleSystem.to_dict(),
-		"district": _current_district(),
-		"quests": QuestManager.serialize(),
-		"xp": XpManager.save_data(),
-		"skill_tree": SkillTreeManager.save_data(),
-		"flashlight": FlashlightUpgradeManager.to_dict(),
-		"photos": _photos,
-		"daily_streak": _daily_streak,
-		"last_daily_time": _last_daily_time,
-		"onboard_done": _onboard_done,
-		"run_id": _run_id,
-		"run": GameManager.run_data(),
-		"speedrun": AchievementManager.speedrun_to_dict(),
-		"timestamp": Time.get_unix_time_from_system(),
-		"slot_id": slot,
-	}
-	return _write_atomic(_get_slot_path(slot), payload)
+	if _saving or slot < 1 or slot > MAX_SLOTS or not _recover_pending_checkpoints():
+		return false
+	_saving = true
+	var payload := _live_payload()
+	payload["timestamp"] = Time.get_unix_time_from_system()
+	payload["slot_id"] = slot
+	var done := _write_atomic(_get_slot_path(slot), payload)
+	_saving = false
+	return done
 
-## SECURITY_PATCH_SPEC P-06: every slot shares the same HMAC key with no
-## slot identity in the signed body, so a validly-signed save from slot B
-## copied over slot A's file loaded cleanly as if it were A's own data -
-## not corruption, but a silent profile-swap with no signal to the player.
-## slot_id is now part of the signed payload; a file whose slot_id doesn't
-## match the slot being loaded is rejected the same as a bad HMAC.
+
 func load_slot(slot: int) -> bool:
+	if _saving or slot < 1 or slot > MAX_SLOTS or not _recover_pending_checkpoints():
+		return false
 	var data := _read_validated(_get_slot_path(slot))
-	if data.is_empty():
-		return false
-	if int(data.get("slot_id", -1)) != slot:
-		return false
-	PowerGrid.from_dict(data.get("power", {}))
-	CoinWallet.from_dict(data.get("wallet", {}))
-	ShopService.from_dict(data.get("shop", {}))
-	UpgradeSystem.from_dict(data.get("upgrades", {}))
-	InventoryManager.from_dict(data.get("inventory", {}))
-	Encyclopedia.from_dict(data.get("encyclopedia", {}))
-	ProgressTracker.from_dict(data.get("progress", {}))
-	# a save from before the map rules has no memory of restored light: it starts uncharted, nothing else changes
-	Cartography.from_dict(data.get("cartography", {}))
-	SettingsManager.apply_run_settings(data.get("settings", {}))
-	GameManager.restore_run(data.get("run", {}))
-	Wave2Flow.restore(data.get("wave2", {}))
-	PuzzleSystem.from_dict(data.get("puzzles", {}))
-	_pending_player_pos = _parse_player_pos(data.get("player_pos", null))
-	_pending_vitals = _parse_vitals(data.get("vitals", null))
-	_quest_data = data.get("quests", {})
-	QuestManager.from_dict(_quest_data)
-	# Mirror load_all(): restore current district so a slot load returns
-	# the player to the district they saved in (previously hardcoded
-	# suburbs the same way the main save was before TRUTH WAVE P0.2).
-	var dm := get_node_or_null("/root/DistrictManager")
-	var did: String = String(data.get("district", ""))
-	# SECURITY_PATCH_SPEC R-03/R-05: a forged/corrupt district id used to be
-	# written straight to DistrictManager.current_district with no check -
-	# DistrictSceneFactory.build() already falls back safely so this never
-	# crashed, but the tainted string persisted as "current district" for
-	# every OTHER reader (UI, minimap, achievement/quest conditions).
-	if dm != null and not did.is_empty() and dm.DISTRICTS.has(did):
-		dm.current_district = did
-	_photos = _clean_photos(data.get("photos", []))
-	_daily_streak = int(data.get("daily_streak", 0))
-	_last_daily_time = int(data.get("last_daily_time", 0))
-	_onboard_done = bool(data.get("onboard_done", false))
-	_adopt_run_id(data.get("run_id", ""))
-	AchievementManager.speedrun_from_dict(data.get("speedrun", {}))
+	return not data.is_empty() and int(data.get("slot_id", -1)) == slot and _hydrate_checkpoint(data)
 
-	# Load skill tree
-	if SkillTreeManager:
-		SkillTreeManager.load_data(data.get("skill_tree", {}))
-	FlashlightUpgradeManager.from_dict(data.get("flashlight", FlashlightUpgradeManager.to_dict()))
-
-	# Load XP
-	if XpManager:
-		XpManager.load_data(data.get("xp", {}))
-		IntegrityGuard.sync_progress()
-
-	return true
 
 func delete_slot(slot: int) -> bool:
+	if slot < 1 or slot > MAX_SLOTS:
+		return false
 	return _remove_with_backups(_get_slot_path(slot))
 
 ## G17: load step 4 falls back through .bak/.bak2/.bak3, so a delete that
@@ -1088,6 +1153,7 @@ func _remove_with_backups(path: String) -> bool:
 ## alone only clears autoload state in memory, it never touched the actual
 ## save files, so a restart would resurrect the old progress via Continue.
 func wipe_all_saves() -> void:
+	_remove_with_backups(IMPORT_STAGE)
 	_remove_with_backups(BONUS_STAGE)
 	_remove_with_backups(SAVE_PATH)
 	for i in range(1, MAX_SLOTS + 1):

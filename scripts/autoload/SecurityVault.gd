@@ -35,6 +35,12 @@ const CLOCK_WATERMARK_KEY := "clock_watermark_utc"
 const IAP_TOKENS_KEY := "claimed_iap_tokens"
 const CAMPAIGN_KEY := "campaign_endings"
 const THROW_KEY := "throw_deadlines"
+const RUN_ECONOMIES := "run_economies"
+const DAILY_RECEIPT := "daily_claim"
+const ACTIVE_ECONOMY := "active_economy_run"
+const IMPORT_RECEIPT := "save_import_receipt"
+const NG_RECEIPT := "banked_campaigns"
+var _economy_run := ""
 const THROW_IDS := [&"firework", &"molotov"]
 const WIN_IDS := [&"", &"hope", &"light", &"truth"]
 const THROW_MS: int = 6000
@@ -47,7 +53,7 @@ const PROFILE_SCHEMA: int = 1
 const PROFILE_FIELDS := [
 	"schema", "coins", "skill_points", "streak_days", "unlocked_skills",
 	"completed_districts", "settings", "vault_ints", "vault_floats", "bonus_ledger",
-	"wallet_paid", "claimed_iap_tokens", "retired_iap_tokens", "clock_watermark_utc", CAMPAIGN_KEY, THROW_KEY,
+	"wallet_paid", "claimed_iap_tokens", "retired_iap_tokens", "clock_watermark_utc", CAMPAIGN_KEY, THROW_KEY, RUN_ECONOMIES, ACTIVE_ECONOMY, DAILY_RECEIPT, NG_RECEIPT, IMPORT_RECEIPT,
 ]
 const LIMIT := 4 * 1024 * 1024
 const HEADER := 36 # LSV1, 16-byte salt, 16-byte IV
@@ -475,7 +481,7 @@ func _valid_save(data: Dictionary) -> bool:
 	for key: String in ["coins", "skill_points", "streak_days"]:
 		if typeof(data.get(key)) != TYPE_INT or data[key] < 0 or data[key] > 999999:
 			return false
-	if not _valid_play_receipts(data):
+	if not _valid_play_receipts(data) or not _valid_progress_records(data):
 		return false
 	if data.skill_points > MAX_SKILL_POINTS or not _valid_completed(data.get("completed_districts")):
 		return false
@@ -645,6 +651,219 @@ func _valid_play_receipts(data: Dictionary) -> bool:
 	return true
 
 
+
+# These records join economy operations which formerly lived in independent files.
+# An old slot can restore its world, not an older price, reward or skill balance.
+func _valid_progress_records(data: Dictionary) -> bool:
+	if data.has(IMPORT_RECEIPT) and not _is_hex_id(data[IMPORT_RECEIPT], 16):
+		return false
+	var runs: Variant = data.get(RUN_ECONOMIES, {})
+	if not runs is Dictionary or runs.size() > MAX_CAMPAIGNS:
+		return false
+	if data.has(ACTIVE_ECONOMY) and (not _is_hex_id(data[ACTIVE_ECONOMY], 16) or not runs.has(data[ACTIVE_ECONOMY])):
+		return false
+	for run: Variant in runs:
+		var row: Variant = runs[run]
+		if not _is_hex_id(run, 16) or not row is Dictionary or row.size() != 5:
+			return false
+		for key: String in ["coins", "mask", "points", "level"]:
+			if not row.get(key) is int or row[key] < 0:
+				return false
+		if row.coins > 999999 or row.mask > MAX_UPGRADE_MASK or row.points > MAX_SKILL_POINTS or row.level > 60:
+			return false
+		if not row.get("ranks") is Dictionary or row.ranks.size() > 32:
+			return false
+		for id: Variant in row.ranks:
+			if not id is String or id.length() > 64 or not row.ranks[id] is int or row.ranks[id] < 1 or row.ranks[id] > 3:
+				return false
+	var claim: Variant = data.get(DAILY_RECEIPT, {})
+	if not claim is Dictionary:
+		return false
+	if not claim.is_empty():
+		if claim.size() != 3 or not claim.get("utc") is int or claim.utc <= 0 or claim.utc > MAX_WALL_CLOCK_UTC:
+			return false
+		if not claim.get("streak") is int or claim.streak <= 0 or claim.streak > 999999 or not claim.get("id") is String or claim.id.length() > 64:
+			return false
+	var ng: Variant = data.get(NG_RECEIPT, {"runs": [], "mods": []})
+	if not ng is Dictionary or not ng.get("runs") is Array or not ng.get("mods") is Array:
+		return false
+	if ng.runs.size() > 3 or ng.mods.size() > ng.runs.size():
+		return false
+	var seen := {}
+	for run: Variant in ng.runs:
+		if not _is_hex_id(run, 16) or seen.has(run) or not data.get(CAMPAIGN_KEY, {}).has(run):
+			return false
+		seen[run] = true
+	for id: Variant in ng.mods:
+		if not id is String or id.is_empty() or id.length() > 64 or seen.has(id):
+			return false
+		seen[id] = true
+	return true
+
+
+func run_economy() -> Dictionary:
+	return _cached_save.get(RUN_ECONOMIES, {}).get(_economy_run, {}).duplicate(true)
+
+
+# A live run may have earned currency before its first skill transaction.
+# Adopt that authenticated economy as-is, rather than reseeding it as New Game.
+func bind_existing_economy(run: String) -> bool:
+	if not _economy_run.is_empty():
+		return _economy_run == run and not save_rejected
+	var skill_store := get_node_or_null("/root/SkillTreeManager")
+	if skill_store == null:
+		return false
+	var existing_ranks: Dictionary = skill_store.call(&"clean_skills", _cached_save.get("unlocked_skills", {}))
+	var current: Dictionary = {
+		"coins": int(_cached_save.get("coins", 0)),
+		"mask": int(_cached_save.get("vault_ints", {}).get(String(UPGRADE_MASK_KEY), 0)),
+		"points": int(_cached_save.get("skill_points", 0)),
+		"ranks": existing_ranks,
+		"level": 1,
+	}
+	return bind_run_economy(run, current)
+
+
+func import_receipt() -> String:
+	return String(_cached_save.get(IMPORT_RECEIPT, ""))
+
+
+func bind_run_economy(run: String, initial_economy: Dictionary, import_id: String = "") -> bool:
+	if not _is_hex_id(run, 16) or save_rejected:
+		return false
+	var rows: Dictionary = _cached_save.get(RUN_ECONOMIES, {})
+	var row: Dictionary = rows.get(run, initial_economy).duplicate()
+	if row.is_empty():
+		return false
+	if run == _economy_run and rows.has(run) and import_id.is_empty():
+		return true
+	var update := {}
+	if not import_id.is_empty():
+		var saves := get_node_or_null("/root/SaveSystem")
+		if not _is_hex_id(import_id, 16) or saves == null:
+			return false
+		var staged: Dictionary = saves.call(&"prepared_import", run, import_id)
+		if staged.is_empty():
+			return false
+		var wallet: Dictionary = staged.get("wallet", {})
+		# Restoring an authored export can accept a lower balance, not re-credit
+		# a known run or roll back a more recent acknowledged purchase.
+		if rows.has(run) and wallet.has("coins") and wallet.get("purchase_marker", "") == purchase_marker():
+			row.coins = mini(int(row.coins), int(wallet.coins))
+		update[IMPORT_RECEIPT] = import_id
+	var previous := _economy_run
+	_economy_run = run
+	update["coins"] = row.coins
+	update["skill_points"] = row.points
+	update["unlocked_skills"] = row.ranks
+	if not rows.has(run) and rows.size() >= MAX_CAMPAIGNS:
+		# Keep all live save slots when compacting the historical index.
+		var saves := get_node_or_null("/root/SaveSystem")
+		if saves == null:
+			_economy_run = previous
+			return false
+		var retained := {}
+		for id: String in saves.call(&"retained_economy_runs"):
+			if rows.has(id):
+				retained[id] = rows[id]
+		update[RUN_ECONOMIES] = retained
+	if _commit_profile(update, {}, int(row.mask), int(row.level)) == OK:
+		return true
+	_economy_run = previous
+	return false
+
+
+# Point awards cannot change ranks. The only rank writer pays the canonical cost
+# from the same persisted snapshot as the prerequisites and the next rank.
+func adjust_skill_points(delta: int, previous: int, paid_level: int = -1) -> bool:
+	var row := run_economy()
+	if row.is_empty() or delta == 0 or delta < -MAX_SKILL_POINTS or delta > MAX_SKILL_POINTS or previous != int(row.points):
+		return false
+	var next := clampi(previous + delta, 0, MAX_SKILL_POINTS)
+	if previous == next or (delta > 0 and not grants_allowed()):
+		return false
+	if paid_level >= 0:
+		var xp := get_node_or_null("/root/XpManager")
+		var guard := get_node_or_null("/root/IntegrityGuard")
+		if xp == null or guard == null or guard.get("awarding_xp") != true or delta != 1 or paid_level != int(xp.call(&"get_level")) or paid_level <= int(row.level):
+			return false
+	return _commit_profile({"skill_points": next}, {}, -1, paid_level) == OK
+
+
+func purchase_skill(id: StringName) -> bool:
+	var row := run_economy()
+	var skills := get_node_or_null("/root/SkillTreeManager")
+	if row.is_empty() or skills == null or not grants_allowed():
+		return false
+	var fee := int(skills.call(&"price_for_rank", id, row.ranks, int(row.points)))
+	if fee <= 0 or fee > int(row.points):
+		return false
+	var next: Dictionary = row.ranks.duplicate()
+	next[String(id)] = int(next.get(id, 0)) + 1
+	return _commit_profile({"skill_points": int(row.points) - fee, "unlocked_skills": next}, {}) == OK
+
+
+func daily_receipt() -> Dictionary:
+	return _cached_save.get(DAILY_RECEIPT, {}).duplicate()
+
+
+func settle_daily(day: int, id: String, streak: int, coins: int, reward: int) -> bool:
+	var now := int(Time.get_unix_time_from_system())
+	var previous := daily_receipt()
+	if not grants_allowed() or reward <= 0 or coins < 0 or reward > 999999 - coins or coins != get_guarded_int(WALLET_BALANCE_KEY):
+		return false
+	if day != floori(float(now) / 86400.0) or (not previous.is_empty() and day <= floori(float(previous.utc) / 86400.0)):
+		return false
+	var daily_manager: Node = get_node_or_null("/root/DailyChallengeManager")
+	if daily_manager == null or daily_manager.call(&"matches_pending_claim", day, id, streak, reward) != true or not check_clock(now):
+		return false
+	var record := {"utc": now, "id": id, "streak": streak}
+	return _commit_profile({DAILY_RECEIPT: record, "streak_days": streak, "coins": coins + reward}, {}) == OK
+
+
+func ng_snapshot() -> Dictionary:
+	return _cached_save.get(NG_RECEIPT, {}).duplicate(true)
+
+
+func verified_campaign(run: String) -> bool:
+	return _is_hex_id(run, 16) and _cached_save.get(CAMPAIGN_KEY, {}).has(run)
+
+
+func bank_ng(run: String) -> bool:
+	if not grants_allowed() or campaign_ending().is_empty() or run != _bound_run or not verified_campaign(run):
+		return false
+	var state := ng_snapshot()
+	var runs: Array = state.get("runs", [])
+	if runs.has(run) or runs.size() >= 3:
+		return false
+	runs.append(run)
+	return _commit_profile({NG_RECEIPT: {"runs": runs, "mods": state.get("mods", [])}}, {}) == OK
+
+
+func select_ng_modifier(id: String) -> bool:
+	var state := ng_snapshot()
+	var runs: Array = state.get("runs", [])
+	var mods: Array = state.get("mods", [])
+	var ng := get_node_or_null("/root/NewGamePlus")
+	if not grants_allowed() or ng == null or mods.size() >= runs.size() or mods.has(id) or ng.call(&"can_select", id) != true:
+		return false
+	mods.append(id)
+	return _commit_profile({NG_RECEIPT: {"runs": runs, "mods": mods}}, {}) == OK
+
+
+func import_ng_once(runs: Array, mods: Array) -> bool:
+	if _cached_save.has(NG_RECEIPT) or runs.is_empty() or runs.size() > 3:
+		return false
+	for run: String in runs:
+		if not verified_campaign(run):
+			return false
+	return _commit_profile({NG_RECEIPT: {"runs": runs, "mods": mods}}, {}) == OK
+
+
+func reset_ng_progress() -> bool:
+	return _commit_profile({NG_RECEIPT: {"runs": [], "mods": []}}, {}) == OK
+
+
 func _throw_wall_ms() -> int:
 	return _throw_wall_base_ms + (Time.get_ticks_msec() - _throw_tick_base_ms)
 
@@ -740,6 +959,10 @@ func _ledger_matches_disk() -> bool:
 	var verified := _read_save()
 	if save_rejected:
 		return false
+	for key: String in [RUN_ECONOMIES, ACTIVE_ECONOMY, DAILY_RECEIPT, NG_RECEIPT, IMPORT_RECEIPT]:
+		if verified.get(key, {}) != _cached_save.get(key, {}):
+			_reject_save()
+			return false
 	if verified.get("bonus_ledger", {}) != _cached_save.get("bonus_ledger", {}) \
 		or verified.get(CAMPAIGN_KEY, {}) != _cached_save.get(CAMPAIGN_KEY, {}) \
 		or verified.get(THROW_KEY, {}) != _cached_save.get(THROW_KEY, {}) \
@@ -754,6 +977,9 @@ func _ledger_matches_disk() -> bool:
 
 
 func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
+	for key: String in [RUN_ECONOMIES, ACTIVE_ECONOMY, DAILY_RECEIPT, NG_RECEIPT, IMPORT_RECEIPT, "skill_points", "unlocked_skills"]:
+		if data.has(key):
+			return ERR_INVALID_DATA
 	if data.has(IAP_TOKENS_KEY) or data.has(IAP_RETIRED_KEY) or data.has(CAMPAIGN_KEY) or data.has(THROW_KEY):
 		return ERR_INVALID_DATA
 	var requested: Variant = data.get("coins")
@@ -789,7 +1015,7 @@ func confirmed_wallet_balance() -> int:
 	return int(data.coins)
 
 
-func _commit_profile(data: Dictionary, vitals: Dictionary, upgrade_mask: int = -1) -> Error:
+func _commit_profile(data: Dictionary, vitals: Dictionary, upgrade_mask: int = -1, paid_level: int = -1) -> Error:
 	if save_rejected or ((has_checkpoint(SAVE) or FileAccess.file_exists(SAVE)) and not _ledger_matches_disk()):
 		return ERR_FILE_CORRUPT
 	var payload := _cached_save.duplicate(true)
@@ -831,6 +1057,15 @@ func _commit_profile(data: Dictionary, vitals: Dictionary, upgrade_mask: int = -
 			return ERR_INVALID_DATA
 		wm = maxi(wm, int(bl.get("max_seen_utc", 0)))
 	payload[CLOCK_WATERMARK_KEY] = wm
+	if not _economy_run.is_empty():
+		var rows: Dictionary = payload.get(RUN_ECONOMIES, {})
+		var old: Dictionary = rows.get(_economy_run, {})
+		rows[_economy_run] = {"coins": payload.coins, "points": payload.skill_points,
+			"ranks": payload.unlocked_skills.duplicate() if payload.unlocked_skills is Dictionary else {},
+			"mask": int(v_ints.get(String(UPGRADE_MASK_KEY), 0)),
+			"level": paid_level if paid_level >= 0 else int(old.get("level", 1))}
+		payload[RUN_ECONOMIES] = rows
+		payload[ACTIVE_ECONOMY] = _economy_run
 	if not _valid_save(payload):
 		return ERR_INVALID_DATA
 	var plain := var_to_bytes(payload)
@@ -1035,7 +1270,7 @@ func load_game() -> Dictionary:
 	if save_rejected:
 		return default_save()
 	if last_load_error != OK:
-		if _cached_save.has(CAMPAIGN_KEY) or _cached_save.has(THROW_KEY) or _cached_save.has("bonus_ledger") or _cached_save.has(IAP_TOKENS_KEY) or _cached_save.has(IAP_RETIRED_KEY):
+		if _cached_save.has(RUN_ECONOMIES) or _cached_save.has(DAILY_RECEIPT) or _cached_save.has(NG_RECEIPT) or _cached_save.has(CAMPAIGN_KEY) or _cached_save.has(THROW_KEY) or _cached_save.has("bonus_ledger") or _cached_save.has(IAP_TOKENS_KEY) or _cached_save.has(IAP_RETIRED_KEY):
 			return _reject_save()
 		_cached_save = loaded.duplicate(true)
 		return loaded
@@ -1055,6 +1290,7 @@ func load_game() -> Dictionary:
 			if _is_allowed_float_key(key_sn) and (typeof(v_floats[k]) == TYPE_FLOAT or typeof(v_floats[k]) == TYPE_INT):
 				set_guarded_float(key_sn, float(v_floats[k]))
 	_cached_save = loaded.duplicate(true)
+	_economy_run = String(loaded.get(ACTIVE_ECONOMY, ""))
 	if loaded.has(IAP_TOKENS_KEY):
 		_sync_iap_token_cache(loaded[IAP_TOKENS_KEY])
 	else:

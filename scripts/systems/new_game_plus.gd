@@ -48,7 +48,7 @@ func _load_modifiers() -> void:
 		_modifiers = parsed.get("modifiers", [])
 
 func get_modifiers() -> Array:
-	return _modifiers
+	return _modifiers.duplicate(true)
 
 func get_active_modifiers() -> Array:
 	return _active_modifiers.duplicate()
@@ -56,7 +56,7 @@ func get_active_modifiers() -> Array:
 func get_modifier(id: String) -> Dictionary:
 	for m in _modifiers:
 		if String(m.get("id", "")) == id:
-			return m
+			return m.duplicate(true)
 	return {}
 
 ## Взять можно, пока выборов меньше, чем уровней NG+, и пока модификатор не
@@ -80,9 +80,9 @@ func can_select(id: String) -> bool:
 	return true
 
 func select_modifier(id: String) -> bool:
-	if not can_select(id):
+	if not can_select(id) or not SecurityVault.select_ng_modifier(id):
 		return false
-	_active_modifiers.append(id)
+	_apply_receipt(SecurityVault.ng_snapshot())
 	modifier_selected.emit(id)
 	_save_save()
 	return true
@@ -110,11 +110,20 @@ func get_current_ng_plus() -> int:
 
 ## The level and the chosen modifiers never exceed what a run can earn (a memory edit or a forged file puts them over): corrected here, true when it had to be.
 func enforce_bounds() -> bool:
-	var fixed: bool = _current_ng_plus < 0 or _current_ng_plus > MAX_NG_PLUS or _active_modifiers.size() > maxi(_current_ng_plus, 0)
-	_current_ng_plus = clampi(_current_ng_plus, 0, MAX_NG_PLUS)
-	if _active_modifiers.size() > _current_ng_plus:
-		_active_modifiers = _active_modifiers.slice(0, _current_ng_plus)
+	var receipt := SecurityVault.ng_snapshot()
+	var fixed: bool = _banked_runs != receipt.get("runs", []) or _active_modifiers != receipt.get("mods", [])
+	fixed = fixed or _current_ng_plus != _banked_runs.size() or _is_ng_plus_active != (_current_ng_plus > 0)
+	if fixed:
+		_apply_receipt(receipt)
 	return fixed
+
+
+func _apply_receipt(receipt: Dictionary) -> void:
+	_banked_runs = receipt.get("runs", []).duplicate()
+	_active_modifiers = receipt.get("mods", []).duplicate()
+	_current_ng_plus = _banked_runs.size()
+	_is_ng_plus_active = _current_ng_plus > 0
+
 
 func get_max_ng_plus() -> int:
 	return MAX_NG_PLUS
@@ -132,11 +141,9 @@ func activate_ng_plus() -> bool:
 	if run_id in _banked_runs:
 		EventBus.inventory_notice.emit(LocalizationManager.t("NGP_RUN_ALREADY_COUNTED"))
 		return false
-	_banked_runs.append(run_id)
-	if _banked_runs.size() > MAX_BANKED_RUNS:
-		_banked_runs.pop_front()
-	_current_ng_plus += 1
-	_is_ng_plus_active = true
+	if not SecurityVault.bank_ng(run_id):
+		return false
+	_apply_receipt(SecurityVault.ng_snapshot())
 	_save_save()
 	ng_plus_activated.emit(_current_ng_plus)
 	difficulty_scaled.emit(get_difficulty_multiplier())
@@ -204,48 +211,37 @@ func get_extra_dark_districts() -> int:
 	return get_modifier_additive("extra_dark_districts")
 
 func reset_for_new_game() -> void:
-	_current_ng_plus = 0
-	_is_ng_plus_active = false
-	_active_modifiers.clear()
-	_banked_runs.clear()
-	_save_save()
+	if SecurityVault.reset_ng_progress():
+		_apply_receipt(SecurityVault.ng_snapshot())
+		_save_save()
+
 
 func _load_save() -> void:
-	# SECURITY_PATCH_SPEC P-03: this file was entirely unsigned plain JSON -
-	# ng_plus/active/modifiers control real difficulty, rewards, battery and
-	# time-pressure scaling (get_*_multiplier() below), so a hand edit could
-	# set ng_plus=3 and active=true with zero real playthroughs. Same clean
-	# policy as daily_challenge_manager.gd's own B6 fix: reject outright, no
-	# legacy-plain-JSON trust-once compat (no real installed base to
-	# protect). Doesn't prove the level was legitimately earned - only that
-	# the file wasn't hand-edited after this game itself last wrote it.
-	var signed: Variant = _SaveStore.read_signed("user://ng_plus_data.json")
-	if not (signed is Dictionary):
+	var receipt := SecurityVault.ng_snapshot()
+	_apply_receipt(receipt)
+	if not receipt.is_empty():
 		return
-	var data: Dictionary = signed
-	# QA_SWARM_FINDINGS.md P2 (cheater): a hand-edited/forged ng_plus_data.json
-	# with an absurd level had nothing clamping it back down - every
-	# get_*_multiplier() below scales off this value, so an unclamped level
-	# well past MAX_NG_PLUS turns into runaway enemy HP/damage scaling.
-	_current_ng_plus = ProgressTracker.bounded_count(data.get("ng_plus"), MAX_NG_PLUS)
-	_is_ng_plus_active = _current_ng_plus > 0 and data.get("active") is bool and data.active
-	# BREAK_REPORT B5: a hand-edited modifiers array bypassed can_select()
-	# entirely - a forged file could list more modifiers than levels
-	# unlocked, or two mutually-exclusive ones together. Re-validate through
-	# the same gate a real pick uses, one at a time so each check sees only
-	# the ids already accepted (matches how select_modifier() builds the
-	# list normally - exclusivity/count checks are meaningless against an
-	# empty-then-growing list if seeded with the whole forged array at once).
-	var raw: Variant = data.get("modifiers")
-	var loaded: Array = raw if raw is Array else []
-	_active_modifiers.clear()
-	for id in loaded:
-		if not id is String:
-			continue
-		var sid := String(id)
-		if can_select(sid):
-			_active_modifiers.append(sid)
-	_banked_runs = _clean_banked_runs(data.get("banked_runs", []))
+	# Migrate authentic profiles only. The former side file recorded selected
+	# runs; a defeated Architect's independent per-run receipt supplies proof.
+	var signed: Variant = _SaveStore.read_signed("user://ng_plus_data.json")
+	if not signed is Dictionary:
+		return
+	var cap := ProgressTracker.bounded_count(signed.get("ng_plus"), MAX_NG_PLUS)
+	var verified: Array = []
+	for run: String in _clean_banked_runs(signed.get("banked_runs")):
+		if verified.size() < cap and SecurityVault.verified_campaign(run):
+			verified.append(run)
+	if verified.is_empty():
+		return
+	_apply_receipt({"runs": verified, "mods": []})
+	var ids: Variant = signed.get("modifiers", [])
+	if ids is Array:
+		for id: Variant in ids:
+			if id is String and can_select(id):
+				_active_modifiers.append(id)
+	SecurityVault.import_ng_once(verified, _active_modifiers)
+	_apply_receipt(SecurityVault.ng_snapshot())
+
 
 ## A forged ledger shrinks to the names this game could have written (SaveSystem.clean_run_id), each once, the newest MAX_BANKED_RUNS kept.
 func _clean_banked_runs(raw: Variant) -> Array:

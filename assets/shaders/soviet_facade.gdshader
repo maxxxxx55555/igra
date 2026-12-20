@@ -119,7 +119,9 @@ void fragment() {
 	float waterline = 1.0 - smoothstep(0.025, 0.095 + aa, abs(y - rise));
 	float ground_damp = (1.0 - smoothstep(0.11, min(rise + 0.12, 1.40), y)) * (1.0 - roof);
 	keep *= 1.0 - 0.11 * waterline * relief * (1.0 - roof) * calm;
-	keep *= mix(0.43, 1.0, contact);
+	float kicked = smoothstep(0.055, 0.31 + aa, y + 0.055 * (pore - 0.5));
+	float render_edge = (1.0 - smoothstep(0.02, 0.083 + aa, abs(y - (0.27 + 0.065 * (lot - 0.5))))) * front;
+	keep *= mix(0.36, 1.0, kicked) * (1.0 - render_edge * 0.19 * calm);
 	base *= 1.0 - 0.3276 * ground_damp;
 
 	ALBEDO = clamp(base * keep, vec3(0.0), vec3(0.56));
@@ -130,7 +132,7 @@ void fragment() {
 		float lamp = min(gain, 0.30) * (1.0 - smoothstep(1.0, 5.5, y)) * contact;
 		float lift = 0.78 + 0.44 * pore;
 		vec3 sodium_lift = vec3(0.315, 0.192, 0.061) * glow;
-		EMISSION = sodium_lift * keep * lift * lamp;
+		EMISSION = sodium_lift * min(keep * lift * lamp, 0.18);
 	}
 	NORMAL_MAP = vec3(0.5, 0.5, 1.0);
 	NORMAL_MAP_DEPTH = 0.63 * relief;

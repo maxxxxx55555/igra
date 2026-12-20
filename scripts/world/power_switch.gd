@@ -303,6 +303,8 @@ func interact(_player: Node = null) -> void:
 
 	if pg.advance_district(district_id, target):
 		_on_repaired(target)
+		if is_inside_tree() and not is_queued_for_deletion():
+			GameplayDirector.report_switch_repair(district_id, target, global_position)
 	_throwing = false
 
 func _on_repaired(stage: int) -> void:

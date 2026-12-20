@@ -13,6 +13,9 @@ const CORPSE_LINGER: float = 1.5
 ## No autoload, list of attackers or cross-scene timer survives a target.
 const PACK_GRACE_MS := 480
 const PACK_GRACE := &"enemy_contact_until_ms"
+const _HEAVY_APPROACH := {&"brute": Vector3(0.82, 0.33, 5.8), &"destroyer": Vector3(0.70, 0.29, 5.5), &"tvar": Vector3(0.92, 0.36, 6.1)}
+const _WATCHER_STARE_SEC := 0.74
+const _WATCHER_ALERT_M := 14.0
 
 enum State { IDLE, PATROL, INVESTIGATE, CHASE, ATTACK, FLEE, STUN, DEAD }
 
@@ -87,6 +90,7 @@ var _player_hiding: bool = false
 var _last_seen := Vector3.INF
 var _contact_left := 0.0
 var _patrol_left := 0.0
+var _pending_curb_turn := Vector3.INF
 var _lane_return := Vector3.INF
 var _death_timer: float = 0.0
 var _rage_active: bool = false
@@ -110,6 +114,15 @@ var _beam_owner := RID()
 var _contact_ray := PhysicsRayQueryParameters3D.new()
 var _contact_owner := RID()
 var _contact_excluded: Array[RID] = []
+var _route_ray := PhysicsRayQueryParameters3D.new()
+var _heavy_windup := 0.0
+var _heavy_step := 0.0
+var _heavy_ready := 0.0
+var _heavy_heading := Vector3.ZERO
+var _heavy_cue_ms := -1
+var _watcher_stare := 0.0
+var _watcher_release := 0.0
+var _watcher_alerted := false
 ## In the player's beam at any distance (the HUD may name it); _is_in_flashlight is the same inside the detect radius only.
 var _seen_in_beam: bool = false
 var _net_active: bool = false
@@ -170,8 +183,8 @@ func _inflict_statuses(target: Node) -> void:
 		var p: Dictionary = _STATUS_PARAMS.get(int(s), DEFAULT_PARAMS)
 		target.apply_status(int(s), float(p.get("duration", 2.0)), float(p.get("dps", 0.0)), float(p.get("power", 0.0)))
 
-## GDD 6.2 group behaviour: Hounds and Hunters shout when they first see the player; the allies inside the radius
-## come to the spot, each from wherever it stands (no scripted pincer).
+## Hounds and Hunters signal contact. Pack search targets still derive from the
+## heard source, not from the live position of an unseen player.
 const PACK_CALLERS: Array[StringName] = [&"hound", &"hunter"]
 const PACK_CALL_RANGE: float = 15.0
 ## Every other monster (the boss excepted) calls its neighbours too, from a shorter distance: they come to the spot as they would to a noise.
@@ -180,7 +193,7 @@ var _react_timer: float = 0.0
 
 ## Store the impact, never the current position of whoever made the sound.
 func _on_noise_emitted(pos: Vector2, radius: float, _intensity := 1.0, source_type := "generic") -> void:
-	if ai_state not in SEARCH_STATES or is_instance_valid(_flush_spot) or _notice_left > 0.0:
+	if ai_state not in SEARCH_STATES or is_instance_valid(_flush_spot) or _notice_left > 0.0 or ambush_airborne:
 		return
 	if not pos.is_finite() or not is_finite(radius) or radius <= 0.0 or not is_inside_tree() or is_queued_for_deletion():
 		return
@@ -229,6 +242,8 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	_sight_ray.exclude = [get_rid()]
+	_route_ray.collision_mask = 1
+	_route_ray.hit_from_inside = true
 	_contact_ray.collision_mask = 1
 	_contact_ray.hit_from_inside = true
 	_contact_excluded.append(get_rid())
@@ -409,7 +424,7 @@ func _physics_process(delta: float) -> void:
 	# VisibilityEnabler may wake a body mid-flight; the director owns its arc.
 	if ambush_airborne:
 		return
-	delta = clampf(delta, 0.0, 0.05)
+	delta = clampf(delta, 0.0, 0.05) if is_finite(delta) else 0.0
 	_boss_keep_near_player(delta)
 	_update_anim(delta)
 	if _net_active:
@@ -431,18 +446,25 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 	_update_timers(delta)
+	if ai_state == State.PATROL and _pending_curb_turn.is_finite() and is_on_floor():
+		_set_nav_target(_curb_turn(_pending_curb_turn))
+		_pending_curb_turn = Vector3.INF
+	_watch_the_lens(delta)
+	_heavy_ready = maxf(0.0, _heavy_ready - delta)
 	# Subclasses implement their own pursuit. Check cover before dispatch,
 	# not just in the default monster's chase handler.
 	if ai_state in COMBAT_STATES and not is_in_group("boss"):
 		_track_contact(delta)
 	if not _tick_notice(delta) and not _tick_flush(delta):
 		if _stagger_left > 0.0:
+			_finish_heavy_step()
 			velocity.x = 0.0
 			velocity.z = 0.0
 		elif ai_state == State.CHASE and _react_timer > 0.0:
 			_react_timer = maxf(0.0, _react_timer - delta)
 			velocity = Vector3.ZERO
-		else:
+		elif not _heavy_pressure(delta):
+			_space_pack_warnings()
 			_tick_ai(delta)
 	_push_wound(delta)
 	_apply_knockback(delta)
@@ -528,8 +550,10 @@ func _update_timers(delta: float) -> void:
 		_stun_timer -= delta
 		if _stun_timer <= 0.0:
 			_stun_timer = 0.0
-			if player_ref and is_instance_valid(player_ref):
+			if _present_target() and (is_in_group(&"boss") or _can_see_player()):
 				_change_state(State.CHASE)
+			elif _last_seen.is_finite() and not is_in_group(&"boss"):
+				_enter_investigate_at(_last_seen)
 			else:
 				_change_state(State.PATROL)
 		return
@@ -570,7 +594,7 @@ var _beam_holder: Node3D
 var _beam_light: SpotLight3D
 
 func _update_light_exposure(delta: float) -> void:
-	var near: bool = player_ref != null and is_instance_valid(player_ref)
+	var near: bool = _present_target()
 	var p := player_ref if near else _beam_holder
 	if not is_instance_valid(p):
 		if ((Engine.get_physics_frames() + get_instance_id()) & 7) != 0:
@@ -697,6 +721,7 @@ func begin_patrol_lane(turn: Vector3) -> void:
 	_change_state(State.PATROL)
 	_lane_return = global_position
 	_patrol_left = 60.0
+	_pending_curb_turn = turn if monster_id == &"crawler" else Vector3.INF
 	_set_nav_target(turn)
 
 
@@ -763,23 +788,184 @@ func _state_investigate(delta: float) -> void:
 	_sweep_turn = 2.6
 
 
-## Bias just the approach. The target and the eventual attack remain subject
-## to real sight, movement collisions and the normal windup.
+## A Shadow skirts the real cone instead of circling the player blindly.
+## The same helper leaves the Watcher's straight gaze approach unchanged.
 func _stalk_target() -> Vector3:
 	var goal := player_ref.global_position
-	var away := global_position - goal
-	away.y = 0.0
-	if away.length_squared() < pow(attack_range + 1.5, 2) or not is_instance_valid(_beam_light) or not _beam_light.visible:
+	if monster_id != &"shadow" or not _present_target():
+		return goal
+	var offset := (global_position - goal).slide(Vector3.UP)
+	if offset.length_squared() <= pow(attack_range + 1.3, 2):
 		return goal
 	if _edge_left <= 0.0:
-		_edge_left = 0.45
-		var side := _beam_light.global_basis.x
-		side.y = 0.0
-		if side.dot(away) < 0.0:
-			side = -side
-		var candidate := goal + side.normalized() * minf(2.6, away.length() * 0.42)
-		_edge_dest = candidate if not LightGrid.is_lit(candidate, LIT_POOL) else goal
-	return _edge_dest if _edge_dest.is_finite() else goal
+		_edge_left = 0.40
+		_edge_dest = goal
+		var lateral := player_ref.global_basis.x.slide(Vector3.UP).normalized()
+		if is_instance_valid(_beam_light) and _beam_light.is_visible_in_tree() and _beam_light.light_energy > 0.1:
+			lateral = _beam_light.global_basis.x.slide(Vector3.UP).normalized()
+		if lateral.dot(offset) < 0.0:
+			lateral = -lateral
+		var away := offset.normalized() * minf(1.25, offset.length() * 0.22)
+		for side: float in [1.0, -1.0]:
+			var point := goal + lateral * side * minf(3.10, offset.length() * 0.55) + away
+			if _usable_dark_step(point) and _outside_core(point):
+				_edge_dest = point
+				break
+	return _edge_dest
+
+
+func _outside_core(point: Vector3) -> bool:
+	if not is_instance_valid(_beam_light) or not _beam_light.is_visible_in_tree() or _beam_light.light_energy <= 0.1:
+		return true
+	var to_point := point + Vector3.UP * 0.4 - _beam_light.global_position
+	# Reserve the bright inner lane; the peripheral spill is a usable flank.
+	return -_beam_light.global_basis.z.dot(to_point.normalized()) < 0.966
+
+
+func _usable_dark_step(point: Vector3) -> bool:
+	if not point.is_finite() or get_world_3d() == null or LightGrid.is_lit(point, 0.3):
+		return false
+	_sync_contact_exclusions()
+	_route_ray.exclude = _contact_excluded
+	var space := get_world_3d().direct_space_state
+	_route_ray.from = global_position + Vector3.UP * 0.3
+	_route_ray.to = point + Vector3.UP * 0.3
+	if not space.intersect_ray(_route_ray).is_empty():
+		return false
+	_route_ray.from = point + Vector3.UP * 0.55
+	_route_ray.to = point + Vector3.DOWN * 2.05
+	var floor_hit := space.intersect_ray(_route_ray)
+	return not floor_hit.is_empty() and (floor_hit.normal as Vector3).y >= 0.7
+
+
+func _curb_turn(turn: Vector3) -> Vector3:
+	if not is_inside_tree() or not turn.is_finite():
+		return turn
+	var away := (turn - global_position).slide(Vector3.UP)
+	if away.length_squared() < 16.0:
+		return turn
+	var curb := Vector3.UP.cross(away.normalized()) * 1.25
+	var actor := GameManager.player as Node3D
+	for side: float in [1.0, -1.0]:
+		var point := turn + side * curb
+		if is_instance_valid(actor) and actor.is_inside_tree():
+			var clear := Geometry3D.get_closest_point_to_segment(actor.global_position, global_position, point)
+			if clear.distance_squared_to(actor.global_position) < 19.5 * 19.5:
+				continue
+		if _usable_dark_step(point):
+			return point
+	return turn
+
+
+func _pack_approach(source: Vector3) -> Vector3:
+	var to_source := (source - global_position).slide(Vector3.UP)
+	if monster_id not in PACK_CALLERS or to_source.length_squared() < 4.8 * 4.8:
+		return Vector3.INF
+	var heading := to_source.normalized()
+	# Hunter goes wider. Hound cuts the opposite corner from the same sound.
+	var wide := monster_id == &"hunter"
+	var side := Vector3.UP.cross(heading) * (2.9 if wide else -1.8)
+	var front := heading * minf(to_source.length() * 0.52, 5.0 if wide else 3.4)
+	for point: Vector3 in [global_position + front + side, global_position + front * 0.30 + side, global_position + front - side]:
+		if _usable_dark_step(point):
+			return point
+	return Vector3.INF
+
+
+func _space_pack_warnings() -> void:
+	if monster_id not in PACK_CALLERS or ai_state != State.CHASE or attack_timer > 0.15 or not _present_target():
+		return
+	if global_position.distance_squared_to(player_ref.global_position) > 7.2 * 7.2 or _running_windup():
+		return
+	for node in get_tree().get_nodes_in_group(&"monsters"):
+		var peer := node as BaseMonster
+		if not is_instance_valid(peer) or peer == self or peer.monster_id not in PACK_CALLERS or peer.player_ref != player_ref:
+			continue
+		if peer.ai_state in COMBAT_STATES and peer.is_inside_tree() and peer.is_physics_processing() and peer._running_windup() \
+				and peer.global_position.distance_squared_to(global_position) <= 11.0 * 11.0:
+			# Do not cut short a cue already issued; let this runner close distance
+			# without starting another warning on top of its partner's windup.
+			attack_timer = maxf(attack_timer, 0.32)
+			return
+
+
+func _running_windup() -> bool:
+	if not is_instance_valid(_telegraph) or _telegraph.last_cue_msec < 0:
+		return false
+	return (_telegraph._attack_tween != null and _telegraph._attack_tween.is_running()) \
+		or Time.get_ticks_msec() - _telegraph.last_cue_msec < 1000.0 * _telegraph.last_cue_windup
+
+
+func _watch_the_lens(delta: float) -> void:
+	if monster_id != &"watcher":
+		return
+	if not GameManager.is_playing() or ai_state == State.DEAD or not _present_target() or not _is_in_flashlight or _outside_core(global_position):
+		_watcher_stare = 0.0
+		_watcher_release += delta
+		if _watcher_release >= 0.6:
+			_watcher_alerted = false
+		return
+	_watcher_release = 0.0
+	if _watcher_alerted:
+		return
+	_watcher_stare += delta
+	if _watcher_stare >= _WATCHER_STARE_SEC:
+		_watcher_alerted = true
+		# The frozen body can call to its neighbours, but cannot skip its
+		# existing warned gaze attack or deal contact damage here.
+		play_cue(&"scream", 3.0)
+		EventBus.noise_emitted.emit(Vector2(global_position.x, global_position.z), _WATCHER_ALERT_M)
+
+
+func _heavy_pressure(delta: float) -> bool:
+	if not _HEAVY_APPROACH.has(monster_id) or ai_state != State.CHASE:
+		return false
+	var profile: Vector3 = _HEAVY_APPROACH[monster_id]
+	if _heavy_cue_ms >= 0:
+		if not _target_clear() or not is_instance_valid(_telegraph) or _telegraph.last_cue_msec != _heavy_cue_ms:
+			_finish_heavy_step()
+			return false
+		velocity.x = 0.0
+		velocity.z = 0.0
+		_look_at_smooth(_heavy_heading)
+		_heavy_windup = maxf(0.0, _heavy_windup - delta)
+		if _heavy_windup > 0.0 or not _Rig.warned(_heavy_cue_ms):
+			return true
+		if _heavy_step <= 0.0 or is_on_wall():
+			_finish_heavy_step()
+			return true
+		_heavy_step -= delta
+		velocity.x = _heavy_heading.x * profile.z
+		velocity.z = _heavy_heading.z * profile.z
+		velocity.y = 0.0 if is_on_floor() else velocity.y + get_gravity().y * delta
+		return true
+	if _heavy_ready > 0.0 or attack_timer > 0.0 or not _present_target() or not is_on_floor() or not is_instance_valid(_telegraph):
+		return false
+	var gap := (player_ref.global_position - global_position).slide(Vector3.UP)
+	if gap.length_squared() < pow(attack_range + 0.75, 2) or gap.length_squared() > pow(attack_range + 3.2, 2) or not _can_strike():
+		return false
+	_heavy_heading = gap.normalized()
+	_heavy_windup = profile.x
+	_heavy_step = profile.y
+	_heavy_ready = 5.4
+	velocity.x = 0.0
+	velocity.z = 0.0
+	_telegraph.cue(profile.x)
+	_heavy_cue_ms = _telegraph.last_cue_msec
+	return true
+
+
+func _finish_heavy_step() -> void:
+	if _heavy_cue_ms < 0:
+		return
+	if is_instance_valid(_telegraph) and _telegraph.last_cue_msec == _heavy_cue_ms:
+		_telegraph.cancel_flash()
+	_heavy_cue_ms = -1
+	_heavy_step = 0.0
+	_heavy_windup = 0.0
+	attack_timer = maxf(attack_timer, 0.22)
+	velocity.x = 0.0
+	velocity.z = 0.0
 
 
 ## Light holds a brute back. On losing the beam it spends the pressure
@@ -874,7 +1060,7 @@ func _tick_notice(delta: float) -> bool:
 func _detect_ambient(immediate: bool = false) -> void:
 	if ambush_airborne or _player_hiding or _notice_left > 0.0:
 		return
-	if player_ref and is_instance_valid(player_ref):
+	if _present_target():
 		if not immediate:
 			var distance_sq := global_position.distance_squared_to(player_ref.global_position)
 			var mask := 3 if distance_sq > 100.0 else (1 if distance_sq > 9.0 else 0)
@@ -915,7 +1101,12 @@ func _enter_investigate_at(pos: Vector3, alarm: float = 1.0) -> void:
 	_sweep_index = 0
 	_sweep_turn = _investigate_timer
 	_change_state(State.INVESTIGATE)
-	_set_nav_target(pos)
+	var waypoint := _pack_approach(pos)
+	if waypoint.is_finite():
+		_rounding_corner = true
+		_investigate_point = waypoint
+		_sweep_turn = minf(_sweep_turn, 2.6)
+	_set_nav_target(_investigate_point)
 
 func _on_player_hiding_changed(hiding: bool) -> void:
 	_player_hiding = hiding
@@ -1075,12 +1266,14 @@ func _sync_contact_exclusions() -> void:
 	_contact_ray.exclude = _contact_excluded
 
 
+func _present_target() -> bool:
+	return not _player_hiding and is_inside_tree() and is_instance_valid(player_ref) \
+		and player_ref.is_inside_tree() and not player_ref.is_queued_for_deletion() \
+		and not player_ref.get_meta(&"inside_well", false) and player_ref.get_world_3d() == get_world_3d()
+
+
 func _target_clear() -> bool:
-	if _player_hiding or not is_inside_tree() or not is_instance_valid(player_ref):
-		return false
-	if not player_ref.is_inside_tree() or player_ref.is_queued_for_deletion():
-		return false
-	if get_world_3d() == null or player_ref.get_world_3d() != get_world_3d():
+	if not _present_target() or get_world_3d() == null:
 		return false
 	_sync_contact_exclusions()
 	_contact_ray.from = global_position + Vector3.UP * 0.3
@@ -1154,7 +1347,7 @@ func _deal_damage() -> void:
 
 
 func _can_see_player() -> bool:
-	if not player_ref or not is_instance_valid(player_ref):
+	if not _present_target():
 		return false
 	# Модификатор NG+ "ghost": Crawlers полностью игнорируют игрока.
 	if monster_id == &"crawler" and NewGamePlus.get_modifier_toggle("crawlers_ignore"):
@@ -1564,9 +1757,14 @@ func _change_state(new_state: State) -> void:
 		_notice_left = 0.0
 	if prev != new_state:
 		_lane_return = Vector3.INF
+		_pending_curb_turn = Vector3.INF
 		_tension_stuck_sec = 0.0
 		_tension_last_pos = global_position if is_inside_tree() else Vector3.INF
 		_sidestep_left = 0.0
+		_edge_left = 0.0
+		_edge_dest = Vector3.INF
+		if new_state != State.CHASE:
+			_finish_heavy_step()
 		if prev == State.INVESTIGATE:
 			_impact_hold = 0.0
 			_release_flush()

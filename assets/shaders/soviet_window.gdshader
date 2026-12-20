@@ -42,12 +42,13 @@ void fragment() {
 	float bar = abs(fract((UV.y + 0.17 * (UV.x - 0.5)) * 2.8 + v_room.x) - 0.5);
 	float board = v_room.w * (1.0 - smoothstep(0.19, 0.24 + fringe, bar));
 	vec3 casing = mix(vec3(0.100, 0.068, 0.045), vec3(0.054, 0.066, 0.064), steel);
-	vec3 glass = mix(vec3(0.016, 0.024, 0.029), vec3(0.008), missing);
+	float sill = smoothstep(0.0, 0.27, UV.y);
+	vec3 glass = mix(vec3(0.013, 0.020, 0.025), vec3(0.007), missing) * mix(0.79, 1.0, sill);
 	ALBEDO = mix(mix(glass, casing, frame) + vec3(0.055) * crack, vec3(0.121, 0.077, 0.041), board);
 	float solid = max(board, max(missing, frame));
 	ROUGHNESS = mix(0.20 + 0.12 * v_room.x, 0.83, solid);
 	METALLIC = 0.34 * steel * frame * (1.0 - board);
-	SPECULAR = mix(0.64, 0.21, solid);
+	SPECULAR = mix(0.48, 0.19, solid);
 	EMISSION = vec3(0.0);
 
 	float lit = powered * smoothstep(0.095, 0.19, dot(v_lamp, vec3(0.27, 0.59, 0.14)));
@@ -64,6 +65,8 @@ void fragment() {
 			float pool = 1.0 - 0.45 * smoothstep(0.06, 0.67, length(UV - vec2(stile_x, 0.32)));
 			transmission = mix(0.64, fabric * pool, fine);
 		}
-		EMISSION = v_lamp * ((0.33 + 0.25 * v_room.y) * transmission * v_tv * lit * (1.0 - frame));
+		vec3 tungsten = vec3(0.98, 0.70, 0.43);
+		vec3 shade = mix(tungsten * max(max(v_lamp.r, v_lamp.g), v_lamp.b), v_lamp, 0.59);
+		EMISSION = min(vec3(0.25, 0.19, 0.12), shade * ((0.31 + 0.22 * v_room.y) * transmission * v_tv * lit * (1.0 - frame)));
 	}
 }

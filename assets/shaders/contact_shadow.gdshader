@@ -20,5 +20,6 @@ void fragment() {
 	float toe = 1.0 - smoothstep(0.0, 0.14 + 0.25 * softness, r2);
 	float veil = max(0.0, 1.0 - r2);
 	ALBEDO = shadow_color.rgb;
-	ALPHA = strength * (0.32 * toe + 0.52 * veil * veil);
+	float depth_fade = 1.0 - smoothstep(17.0, 39.0, -VERTEX.z);
+	ALPHA = strength * depth_fade * (0.49 * toe + 0.43 * veil * veil);
 }

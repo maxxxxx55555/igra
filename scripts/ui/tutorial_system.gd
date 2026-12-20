@@ -92,6 +92,11 @@ var _tutorial_active: bool = false
 var _waiting_for_action: bool = false
 var _relay_picked_this_run: bool = false
 var _skip_btn: Button
+var _hint_text: Label
+var _hint_box: PanelContainer
+var _step_ticket := 0
+var _step_pending := false
+var _shots_at_step := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -111,6 +116,7 @@ func _ready() -> void:
 	InputService.dodge_requested.connect(_on_dodge)
 	InputService.flashlight_requested.connect(_on_flashlight)
 	Wave2Flow.relay_collected.connect(_on_relay_collected)
+	Wave2Flow.relay_parts_changed.connect(_refresh_relay_hint)
 	EventBus.ui_screen_opened.connect(_on_screen_opened)
 	UniversalMobileViewport.insets_changed.connect(_place_hint)
 
@@ -140,6 +146,7 @@ func _build_ui() -> void:
 	strip.content_margin_bottom = 4.0
 	bg.add_theme_stylebox_override("panel", strip)
 	_hint_panel.add_child(bg)
+	_hint_box = bg
 
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
@@ -157,6 +164,7 @@ func _build_ui() -> void:
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_size_override("font_size", 18)
 	box.add_child(lbl)
+	_hint_text = lbl
 
 	_skip_btn = Button.new()
 	_skip_btn.name = "SkipButton"
@@ -178,15 +186,17 @@ func _build_ui() -> void:
 
 ## Safe top strip. The beam, relay and entire look surface below it stay clear.
 func _place_hint() -> void:
-	if not is_instance_valid(_hint_panel):
+	if not is_instance_valid(_hint_box) or not is_instance_valid(_hint_text) or not is_inside_tree():
 		return
-	var box := _hint_panel.get_node("HintBox") as Control
-	var vp := get_viewport().get_visible_rect().size
+	var viewport := get_viewport()
+	if viewport == null:
+		return
+	var box := _hint_box
+	var vp := viewport.get_visible_rect().size
 	var inset := UiScale.insets(vp)
 	var width := prompt_width(vp, inset)
 	var center := (inset.x - inset.z) * 0.5
-	var label := box.find_child("HintText", true, false) as Label
-	label.custom_minimum_size.x = width - 180.0
+	_hint_text.custom_minimum_size.x = maxf(0.0, width - 180.0)
 	box.custom_minimum_size = Vector2(width, 0.0)
 	box.offset_left = center - width * 0.5
 	box.offset_right = center + width * 0.5
@@ -195,7 +205,8 @@ func _place_hint() -> void:
 
 func prompt_width(view: Vector2, inset: Vector4) -> float:
 	# Keep the vitals and the minimap / Pause corners free on both layouts.
-	return clampf(view.x - inset.x - inset.z - 568.0, 320.0, 636.0)
+	var safe_width := maxf(1.0, view.x - inset.x - inset.z)
+	return minf(clampf(safe_width - 568.0, 320.0, 636.0), maxf(1.0, safe_width - 24.0))
 
 func _load_progress() -> void:
 	if not FileAccess.file_exists("user://tutorial.cfg"):
@@ -216,8 +227,9 @@ func _save_progress() -> void:
 func _can_present() -> bool:
 	# Onboarding owns the pause while its cards are visible. The menu also
 	# starts a run before the new scene (and its touch controls) exists.
-	return GameManager.is_playing() and not get_tree().has_group(&"onboarding_open") \
-		and InputService.can_accept_touch() and is_instance_valid(GameManager.player)
+	var actor := GameManager.player
+	return is_inside_tree() and GameManager.is_playing() and not get_tree().has_group(&"onboarding_open") \
+		and InputService.can_accept_touch() and is_instance_valid(actor) and actor.is_inside_tree() and not actor.is_queued_for_deletion()
 
 func _on_game_state_changed(state: int) -> void:
 	if state != GameManager.GameState.PLAYING:
@@ -225,9 +237,13 @@ func _on_game_state_changed(state: int) -> void:
 	if state in [GameManager.GameState.MENU, GameManager.GameState.DEAD, GameManager.GameState.WIN]:
 		_tutorial_active = false
 		_waiting_for_action = false
+		_step_pending = false
+		_step_ticket += 1
 		_step_timer = 0.0
 
 func _on_game_started() -> void:
+	_step_ticket += 1
+	_step_pending = false
 	_relay_picked_this_run = false
 	_tutorial_active = false
 	_hint_panel.hide()
@@ -241,9 +257,18 @@ func _on_game_started() -> void:
 
 ## Set when a step shows and again on a language switch: the hint kept the old language until the next step.
 func _set_hint_text() -> void:
-	var lbl := _hint_panel.find_child("HintText", true, false) as Label
-	if lbl and _current_step < STEPS.size():
-		lbl.text = LocalizationManager.t(STEPS[_current_step]["text_key"])
+	if not is_instance_valid(_hint_text) or _current_step < 0 or _current_step >= STEPS.size():
+		return
+	var step: Dictionary = STEPS[_current_step]
+	_hint_text.text = LocalizationManager.t(step["text_key"])
+	if step.id == "generator":
+		_hint_text.text += "  ·  %d/2" % mini(Wave2Flow.parts_collected(), 2)
+
+
+func _refresh_relay_hint(_collected: int, _required: int) -> void:
+	if _tutorial_active and not _step_pending:
+		_set_hint_text()
+
 
 func _show_step() -> void:
 	if not _tutorial_active:
@@ -274,6 +299,7 @@ func _show_step() -> void:
 		_current_step += 1
 		_show_step()
 		return
+	_shots_at_step = ProgressTracker.shots
 	_set_hint_text()
 
 	_place_hint()
@@ -291,14 +317,33 @@ func _unhandled_input(event: InputEvent) -> void:
 		_on_attack()
 
 func _on_attack() -> void:
-	if _tutorial_active and _can_present():
+	if _waiting_at("attack") and _can_present():
+		_confirm_attack.call_deferred(GameManager.player, _step_ticket)
+
+
+func _confirm_attack(actor: Node, ticket: int) -> void:
+	if ticket != _step_ticket or not _waiting_at("attack") or not _can_present():
+		return
+	if not is_instance_valid(actor) or actor != GameManager.player:
+		return
+	var phase: Variant = actor.get("_attack_phase")
+	if ProgressTracker.shots > _shots_at_step or phase in ["windup", "active"]:
 		_check_action("attack")
 
-## InputService.dodge_requested передаёт направление (dir: Vector2) — параметр
-## обязателен, иначе связь падает в рантайме при первом же рывке игрока.
+
 func _on_dodge(_dir: Vector2) -> void:
-	if _can_present():
+	if _waiting_at("dodge") and _can_present():
+		var actor := GameManager.player
+		if float(actor.get("_dodge_cooldown")) <= 0.0:
+			_confirm_tutorial_dodge.call_deferred(actor, _step_ticket)
+
+
+func _confirm_tutorial_dodge(actor: Node, ticket: int) -> void:
+	if ticket != _step_ticket or not _waiting_at("dodge") or not _can_present():
+		return
+	if is_instance_valid(actor) and actor == GameManager.player and float(actor.get("_dash_timer")) > 0.0:
 		_check_action("dodge")
+
 
 func _on_flashlight() -> void:
 	if _can_present():
@@ -313,14 +358,17 @@ func _on_screen_opened(screen_id: String) -> void:
 	if screen_id == "inventory" and UIManager._is_open(&"inventory") and UIManager.is_live_sheet(&"inventory"):
 		_check_action("inventory_toggle")
 
-func _check_action(action: String) -> void:
-	if not _tutorial_active or not _waiting_for_action:
-		return
-	if _current_step >= STEPS.size():
-		return
+func _waiting_at(action: String) -> bool:
+	if not _tutorial_active or not _waiting_for_action or _step_pending or _current_step < 0 or _current_step >= STEPS.size():
+		return false
 	var step: Dictionary = STEPS[_current_step]
-	if step["trigger"] == "action" and step["action"] == action:
+	return step["trigger"] == "action" and step["action"] == action
+
+
+func _check_action(action: String) -> void:
+	if _waiting_at(action):
 		_complete_step()
+
 
 func _on_district_stage_changed(id: StringName, stage: int) -> void:
 	if not _tutorial_active or id != StringName(DistrictManager.current_district) or stage < DistrictData.Stage.PARTIAL:
@@ -336,19 +384,28 @@ func _on_district_stage_changed(id: StringName, stage: int) -> void:
 		_complete_tutorial()
 
 func _complete_step() -> void:
-	if _current_step >= STEPS.size():
+	if not _tutorial_active or _step_pending or _current_step < 0 or _current_step >= STEPS.size():
 		return
-	var step = STEPS[_current_step]
+	var step: Dictionary = STEPS[_current_step]
 	_completed_steps.append(step["id"])
 	_waiting_for_action = false
 	_step_timer = 0.0
-	_hint_panel.visible = false
-	step_completed.emit(step["id"])
+	_hint_panel.hide()
 	_current_step += 1
-	call_deferred("_show_step")
+	_step_pending = true
+	_step_ticket += 1
+	_show_next_step.call_deferred(_step_ticket)
+	step_completed.emit(step["id"])
+
+
+func _show_next_step(ticket: int) -> void:
+	if ticket == _step_ticket and _tutorial_active:
+		_step_pending = false
+		_show_step()
+
 
 func _process(delta: float) -> void:
-	if not _tutorial_active or _current_step >= STEPS.size():
+	if not _tutorial_active or _step_pending or _current_step >= STEPS.size():
 		return
 	var can_present := _can_present()
 	if can_present != _hint_panel.visible:
@@ -359,7 +416,7 @@ func _process(delta: float) -> void:
 		return
 	var step = STEPS[_current_step]
 	if step["trigger"] == "auto" and _step_timer > 0.0:
-		_step_timer -= delta
+		_step_timer -= clampf(delta, 0.0, 0.10) if is_finite(delta) else 0.0
 		if _step_timer <= 0.0:
 			_complete_step()
 	elif _waiting_for_action and step["trigger"] == "action" and _real_input_done(String(step["action"])):
@@ -383,6 +440,8 @@ func _skip_tutorial() -> void:
 	_complete_tutorial()
 
 func _complete_tutorial() -> void:
+	_step_ticket += 1
+	_step_pending = false
 	_waiting_for_action = false
 	_step_timer = 0.0
 	_tutorial_active = false

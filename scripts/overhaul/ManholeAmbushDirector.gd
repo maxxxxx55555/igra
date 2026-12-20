@@ -23,6 +23,8 @@ const SFX_BURST: String = "res://assets/audio/sfx/interact/sfx_manhole_burst_ope
 
 # Include the third recorded strike (0.86 s), even on catch-up frames.
 const WARNING_MIN_MS := 950
+const _AMBUSH_RECRUIT_M := 36.0
+const _AMBUSH_LANDING_COOLDOWN := 0.95
 const NEAR_RECHECK := 0.20
 var _near: Dictionary[int, bool] = {}
 var _wake: Timer
@@ -87,7 +89,7 @@ func _warning_active() -> bool:
 	if get_tree().has_group(HorrorTension.WARNING_VOICES):
 		return true
 	for mob in _monsters:
-		if mob.is_visible_in_tree() and not mob.is_queued_for_deletion() and mob.has_attack_warning():
+		if is_instance_valid(mob) and mob.is_inside_tree() and mob.is_visible_in_tree() and not mob.is_queued_for_deletion() and mob.has_attack_warning():
 			return true
 	return false
 
@@ -243,9 +245,12 @@ func _spawn_buffer(at: Vector3, spawn: Vector3) -> bool:
 
 func _check_near() -> void:
 	var actor := GameManager.player as Node3D
-	if _active != 0 or not GameManager.is_playing() or not is_instance_valid(actor) or actor.is_queued_for_deletion():
+	if _active != 0 or not GameManager.is_playing() or not is_instance_valid(actor) or not actor.is_inside_tree() or actor.is_queued_for_deletion():
 		return
-	for id: int in _near:
+	for id: int in _near.keys():
+		if not _armed.has(id):
+			_near.erase(id)
+			continue
 		var entry: Dictionary = _armed[id]
 		var well := instance_from_id(id) as Node3D
 		if entry.state != 0 or not is_instance_valid(well) or well.is_queued_for_deletion():
@@ -460,37 +465,59 @@ func _burst_open_manhole(mh: Node3D, entry: Dictionary) -> void:
 
 
 func _launch_ambush_mob(origin: Vector3, player_pos: Vector3, source: int = 0) -> void:
-	var dir := player_pos - origin
-	dir.y = 0.0
+	if not is_inside_tree() or not origin.is_finite() or not player_pos.is_finite():
+		return
+	var dir := (player_pos - origin).slide(Vector3.UP)
 	dir = Vector3.FORWARD if dir.length_squared() < 0.01 else dir.normalized()
-	var landing := origin + dir * 2.15
-	landing.y = origin.y + 0.08
-	var mob: Node3D = null
-	var best_d2: float = 99999.0
-	for m: Node in get_tree().get_nodes_in_group("monsters"):
-		if not is_instance_valid(m) or m.is_queued_for_deletion() or _jumping.has(m.get_instance_id()):
+	var mob: Node3D
+	var landing := Vector3.INF
+	var best_score := INF
+	var world := get_viewport().find_world_3d()
+	if world == null:
+		return
+	for node: Node in get_tree().get_nodes_in_group(&"monsters"):
+		var candidate := node as Node3D
+		if not is_instance_valid(candidate) or not candidate.is_inside_tree() or candidate.is_queued_for_deletion() or not candidate.is_visible_in_tree():
 			continue
-		if m is BaseMonster:
-			if m.ai_state not in BaseMonster.SEARCH_STATES or m.is_in_group(&"boss") or m.ambush_airborne or m._notice_left > 0.0 or is_instance_valid(m._flush_spot):
+		if candidate.get_world_3d() != world or _jumping.has(candidate.get_instance_id()):
+			continue
+		var d2 := candidate.global_position.distance_squared_to(origin)
+		if d2 <= 49.0 or d2 > _AMBUSH_RECRUIT_M * _AMBUSH_RECRUIT_M:
+			continue
+		var score := d2
+		var proposed := Vector3.INF
+		if candidate is BaseMonster:
+			if candidate.ai_state not in BaseMonster.SEARCH_STATES or candidate.ambush_airborne or candidate.has_attack_warning() or is_instance_valid(candidate._flush_spot):
 				continue
-			var camera := get_viewport().get_camera_3d()
-			if camera != null and camera.is_position_in_frustum(m.global_position) and m.is_perceptible():
+			# Keep a nearby viable ambush in late rosters; heavies stay above ground.
+			if candidate.is_in_group(&"boss") or candidate.monster_id in [&"brute", &"destroyer", &"tvar"] or candidate.is_perceptible():
 				continue
-		if m is Node3D and (m as Node3D).is_visible_in_tree():
-			var d2: float = (m as Node3D).global_position.distance_squared_to(origin)
-			if d2 > 49.0 and d2 < best_d2:
-				best_d2 = d2
-				mob = m as Node3D
-	if mob == null:
+			score *= 0.62 if candidate.monster_id == &"crawler" else 1.0
+			if score >= best_score:
+				continue
+			proposed = _clear_landing(candidate, origin, dir, player_pos)
+		else:
+			# Motion-only actors can use a clear authored arc. Physical bodies
+			# need the monster capsule's checked landing above.
+			if candidate is CollisionObject3D or candidate.is_in_group(&"boss") or score >= best_score:
+				continue
+			proposed = origin + dir * 2.15 + Vector3.UP * 0.08
+			var ray := PhysicsRayQueryParameters3D.create(origin + Vector3.UP, proposed + Vector3.UP, 1)
+			if not world.direct_space_state.intersect_ray(ray).is_empty():
+				continue
+		if not proposed.is_finite() or score >= best_score:
+			continue
+		landing = proposed
+		best_score = score
+		mob = candidate
+	if not is_instance_valid(mob):
 		return
 	if mob is BaseMonster:
-		landing = _clear_landing(mob, origin, dir, player_pos)
-		if not landing.is_finite():
-			return
 		mob.ambush_airborne = true
 		mob.velocity = Vector3.ZERO
-		mob._telegraph.cancel_flash()
-		mob.attack_timer = maxf(mob.attack_timer, 0.85)
+		if is_instance_valid(mob._telegraph):
+			mob._telegraph.cancel_flash()
+		mob.attack_timer = maxf(mob.attack_timer, _AMBUSH_LANDING_COOLDOWN)
 	var instance := mob.get_instance_id()
 	var tw := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	_jumping[instance] = {"source": source, "was_active": mob.is_physics_processing(), "from": mob.global_position, "tween": tw, "goal": player_pos}
@@ -528,13 +555,14 @@ func _end_jump(instance: int, landed: bool = false) -> void:
 	var jump: Dictionary = _jumping[instance]
 	_jumping.erase(instance)
 	var tween: Tween = jump.tween
-	if tween.is_valid():
+	if is_instance_valid(tween) and tween.is_valid():
 		tween.kill()
 	var mob := instance_from_id(instance) as Node3D
 	if is_instance_valid(mob):
 		if mob is BaseMonster:
 			mob.ambush_airborne = false
-			if landed and mob.ai_state in BaseMonster.SEARCH_STATES and mob.is_inside_tree():
+			if landed and mob.ai_state in BaseMonster.SEARCH_STATES and mob.is_inside_tree() and not mob.is_queued_for_deletion():
+				mob.attack_timer = maxf(mob.attack_timer, _AMBUSH_LANDING_COOLDOWN)
 				mob._enter_investigate_at(jump.goal)
 		if not landed and mob.is_inside_tree() and not mob.is_queued_for_deletion():
 			mob.global_position = jump.from
