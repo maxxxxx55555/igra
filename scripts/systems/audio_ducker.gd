@@ -88,7 +88,7 @@ func _refresh_screen_mix() -> void:
 		db_to_linear(2.0 * target), 1.5)
 
 func _set_screen_power(power: float) -> void:
-	_screen_db = linear_to_db(power) * 0.5
+	_screen_db = linear_to_db(maxf(power, 0.00000001)) * 0.5
 	_set_db(_db)
 
 func _on_pickup(id: StringName, _amount: int) -> void:
@@ -146,7 +146,7 @@ func duck(depth_db: float = DUCK_DB, hold_sec: float = HOLD_SEC, attack_sec: flo
 
 # Ease the actual amplitude so the loud end of a deep fade stays gentle.
 func _set_gain(gain: float) -> void:
-	_set_db(linear_to_db(gain))
+	_set_db(linear_to_db(maxf(gain, 0.0001)))
 
 func _set_db(value: float) -> void:
 	_db = value

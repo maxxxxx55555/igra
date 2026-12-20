@@ -2830,7 +2830,7 @@ func _paint_action(label: Label, caption: String, ink: Color) -> void:
 # A clock replaces the cost while recharging, keeping even a 48 px control readable.
 func _refresh_action_labels(player: Node) -> void:
 	for label: Label in _throw_labels:
-		if not label.is_visible_in_tree():
+		if not is_instance_valid(label) or not label.is_visible_in_tree():
 			continue
 		var item := _throw_labels[label]
 		var stocked := InventoryManager.count_of(item) > 0
@@ -2841,17 +2841,17 @@ func _refresh_action_labels(player: Node) -> void:
 		var due := SecurityVault.get_guarded_float(StringName("runtime_throw_" + String(item)))
 		var left := ceili((due - Time.get_ticks_msec()) * 0.001)
 		_paint_action(label, "0:%02d" % left if left > 0 else "×", ThemeProvider.COLOR_TEXT_LIGHT)
-	if player == null or not is_instance_valid(_strobe_cost) or not player.has_method("trigger_strobe"):
+	if not is_instance_valid(player) or not player.has_method("trigger_strobe"):
 		return
 	var lit := bool(player.flashlight_enabled)
-	if _strobe_cost.is_visible_in_tree():
+	if is_instance_valid(_strobe_cost) and _strobe_cost.is_visible_in_tree():
 		var cost := int(player.STROBE_BATTERY_COST)
 		var left := ceili(float(player._strobe_cooldown))
 		var is_ready := lit and float(player.battery) >= cost
 		var caption := ("−%d" if is_ready else "× −%d") % cost
 		var ink := ThemeProvider.COLOR_TEXT_LIGHT if is_ready else ThemeProvider.COLOR_DANGER_TEXT
 		_paint_action(_strobe_cost, "0:%02d" % left if left > 0 else caption, ThemeProvider.COLOR_SODIUM if left > 0 else ink)
-	if _uv_cost.is_visible_in_tree():
+	if is_instance_valid(_uv_cost) and _uv_cost.is_visible_in_tree():
 		var active := bool(player._uv_on)
 		var rate := "×%.1f" % float(player.UV_BATTERY_DRAIN_MULT)
 		var ink := ThemeProvider.COLOR_SODIUM if active else ThemeProvider.COLOR_TEXT_LIGHT

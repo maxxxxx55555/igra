@@ -25,6 +25,7 @@ const _CRAFT_DIR: String = "res://assets/audio/craft/"
 const _CANON_DIR: String = "res://assets/audio/menu_canon/"
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	EventBus.achievement_unlocked.connect(func(_id: String) -> void: achievement())
 	# Text notices have no sound; dedicated action signals own their feedback.
 	EventBus.purchase_failed.connect(func(_item_id: String, _reason: String) -> void: error())
@@ -98,11 +99,17 @@ func _wire(id: int) -> void:
 	if button.pressed.is_connected(click):
 		return
 	button.pressed.connect(click)
-	button.pressed.connect(press_pulse.bind(button))
-	button.mouse_entered.connect(_on_button_hover.bind(button))
+	button.pressed.connect(_on_button_pulse.bind(id))
+	button.mouse_entered.connect(_on_button_hover.bind(id))
 
-func _on_button_hover(button: BaseButton) -> void:
-	if not button.disabled and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+func _on_button_pulse(id: int) -> void:
+	var button := instance_from_id(id) as BaseButton
+	if button != null:
+		press_pulse(button)
+
+func _on_button_hover(id: int) -> void:
+	var button := instance_from_id(id) as BaseButton
+	if button != null and not button.disabled and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		hover()
 
 func _in_hud(node: Node) -> bool:
@@ -183,7 +190,7 @@ func press_pulse(control: Control) -> void:
 		return
 	control.pivot_offset = control.size / 2.0
 	control.scale = Vector2(PRESS_SCALE, PRESS_SCALE)
-	var tw := create_tween()
+	var tw := create_tween().set_ignore_time_scale(true)
 	tw.tween_property(control, "scale", Vector2.ONE, PRESS_SEC).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func error() -> void:

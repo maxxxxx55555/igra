@@ -161,7 +161,7 @@ func _refresh() -> void:
 		"OBJ_STEP2_FUSEBOX":
 			objective = I18nSync.t("PROMPT_REPAIR_FUSEBOX")
 		"OBJ_STEP3_GATE":
-			objective = I18nSync.t("MAP_STATUS_UNLOCKED") + " → " + str(args["next"])
+			objective = I18nSync.t("MAP_STATUS_UNLOCKED") + " → " + str(args.get("next", ""))
 		"PROMPT_GATE_FINAL":
 			var boss := get_tree().get_first_node_in_group(&"architect") as BossMonster
 			if is_instance_valid(boss) and not boss.is_queued_for_deletion() and boss.hp > 0.0:
