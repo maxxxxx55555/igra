@@ -26,9 +26,9 @@ const DISTRICT_NAME_KEYS: Array[String] = [
 ## Цвет кружка по стадии восстановления.
 const STAGE_COLORS: Array[Color] = [
 	ThemeProvider.COLOR_TEXT_DIM,  # DARK
-	ThemeProvider.COLOR_CAPTION_WHITE,  # PARTIAL
+	ThemeProvider.COLOR_AMBER,  # PARTIAL
 	ThemeProvider.COLOR_SODIUM,  # STREETS
-	UnslopThemeStyler.EMERALD,  # FULL
+	ThemeProvider.COLOR_AMBER_HI,  # FULL
 ]
 
 ## V2 SKIN WIRING P1: hex_[color]_128.png per DistrictData.Stage, plus a
@@ -98,6 +98,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = CraftThemeBridge.build()
 	_build()
+	_refresh()
 	_map_viewport = get_viewport()
 	if not _map_viewport.size_changed.is_connected(_apply_map_layout):
 		_map_viewport.size_changed.connect(_apply_map_layout)
@@ -194,6 +195,12 @@ func _apply_map_layout() -> void:
 	_panel.offset_top = -panel_h * 0.5
 	_panel.offset_bottom = panel_h * 0.5
 	_panel.custom_minimum_size = Vector2(column_w, panel_h)
+	var target := OrganicCityMapRenderer.touch_extent(get_viewport())
+	_close_button.custom_minimum_size.y = target
+	for row in _list.get_children():
+		var travel := row.find_child("Travel", true, false) as Button
+		if travel != null:
+			travel.custom_minimum_size.y = target
 	(_map_art as Control).queue_redraw()
 
 func _on_language_changed(_language: String) -> void:
@@ -317,7 +324,7 @@ func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 	CraftThemeBridge.prepare_action(action, unlocked and not is_here)
 	action.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	action.set_meta(&"travel_to", id)
-	action.custom_minimum_size = ACTION_SIZE.max(Vector2.ONE * UiScale.min_touch())
+	action.custom_minimum_size = ACTION_SIZE.max(Vector2.ONE * OrganicCityMapRenderer.touch_extent(get_viewport()))
 	action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if is_here:

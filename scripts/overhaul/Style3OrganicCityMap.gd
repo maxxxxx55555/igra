@@ -1,10 +1,7 @@
 class_name Style3OrganicCityMap
 extends RefCounted
 
-## Municipal Power-Grid Cartographic City Atlas (Tab 0 Visual / Tab 1 Engine ID)
-## Zero repeated Г-stamps; real river + bridges, dashed railway, arterial roads,
-## unique per-district silhouettes, dual-pass glowing #d99b38 restored feeders,
-## dashed #4d5a63 locked cables, 3-state nodes, dark-slate plates with ShareTechMono %.
+## Municipal atlas. District indices also drive the transparent inspection buttons.
 
 const COL_BG: Color = Color("#091017")
 const COL_RIVER: Color = Color("#0d1e2b")
@@ -26,17 +23,17 @@ const COL_IVORY: Color = Color("#e6dfd1")
 
 # Synchronized 1:1 with Wave2ProgressionMap.CITY_NODE_UV
 const COORDS: Array[Vector2] = [
-	Vector2(0.11, 0.22), # 0: Outskirts Courtyard
-	Vector2(0.24, 0.42), # 1: Old Depot Lane
-	Vector2(0.15, 0.72), # 2: Quiet Panel Blocks
-	Vector2(0.41, 0.18), # 3: Abandoned Clinic
-	Vector2(0.44, 0.50), # 4: Canal Embankment
-	Vector2(0.35, 0.76), # 5: Railway Overpass
-	Vector2(0.58, 0.67), # 6: Closed Market Square
-	Vector2(0.64, 0.24), # 7: Factory Quarters
-	Vector2(0.77, 0.39), # 8: Substation Approach
-	Vector2(0.73, 0.76), # 9: Central Avenue
-	Vector2(0.88, 0.56), # 10: Last Streetlight Square
+	Vector2(0.10, 0.19),
+	Vector2(0.22, 0.43),
+	Vector2(0.105, 0.73),
+	Vector2(0.36, 0.16),
+	Vector2(0.425, 0.46),
+	Vector2(0.315, 0.77),
+	Vector2(0.53, 0.69),
+	Vector2(0.605, 0.19),
+	Vector2(0.735, 0.38),
+	Vector2(0.735, 0.76),
+	Vector2(0.90, 0.55),
 ]
 
 # Municipal feeder graph across the 11 districts
@@ -58,23 +55,18 @@ static func get_legend(is_city_tab: bool) -> String:
 	return I18nSync.t("MAP_LEGEND_CITY" if is_city_tab else "MAP_LEGEND_DISTRICT")
 
 
-static func draw_compass_minimap_chrome(canvas: CanvasItem, center: Vector2, radius: float, font: Font) -> void:
+static func draw_compass_minimap_chrome(canvas: CanvasItem, center: Vector2, radius: float, _font: Font) -> void:
 	if canvas == null or radius < 16.0:
 		return
-	canvas.draw_arc(center, radius + 1.5, 0.0, TAU, 48, Color(COL_BG, 0.78), 3.0, true)
-	canvas.draw_arc(center, radius, 0.0, TAU, 48, Color(COL_CABLE_LOCKED, 0.65), 1.3, true)
-	for deg in [0, 90, 180, 270]:
-		var rad: float = deg_to_rad(float(deg))
-		var dir: Vector2 = Vector2(sin(rad), -cos(rad))
-		canvas.draw_line(
-			center + dir * (radius - 4.0),
-			center + dir * (radius + 1.0),
-			Color(COL_GOLD_CORE, 0.92) if deg == 0 else Color(COL_CABLE_LOCKED, 0.55),
-			1.5,
-			true
-		)
-	if font != null:
-		canvas.draw_string(font, center + Vector2(-4.0, -(radius + 5.0)), I18nSync.t("MAP_NORTH_MARK"), HORIZONTAL_ALIGNMENT_LEFT, 16.0, 11, COL_GOLD_CORE)
+	var brass := ThemeProvider.COLOR_SODIUM
+	canvas.draw_arc(center, radius - 2, 0, TAU, 80, Color(COL_BG, 0.68), 5.0, true)
+	canvas.draw_arc(center, radius, 0, TAU, 80, Color(brass, 0.56), 1.2, true)
+	canvas.draw_arc(center, radius - 1, PI, TAU * 0.82, 32, Color(COL_IVORY, 0.4), 1.0, true)
+	for step in 36:
+		var unit := Vector2.UP.rotated(step * TAU / 36.0)
+		var major := step % 9 == 0
+		canvas.draw_line(center + unit * (radius - (6 if major else 3)), center + unit * radius,
+			brass if major else Color(COL_IVORY, 0.42), 1.6 if major else 1.0, true)
 
 
 static var _lamp_glass: GradientTexture2D
@@ -180,7 +172,7 @@ static func draw_city_map(
 
 	# 1. Cartographic sector survey sheet + alphanumeric margin coordinates
 	OrganicCityMapRenderer.survey_sheet(canvas, rect, mono)
-	OrganicCityMapRenderer.city_underlay(canvas, rect)
+	OrganicCityMapRenderer.drafting_ticks(canvas, rect)
 	_table_glass(canvas, rect)
 	var moving := not bool(SettingsManager.get_setting("reduce_ui_motion", false))
 	var seconds := float(Time.get_ticks_msec()) * 0.001 if moving else 0.0
@@ -219,17 +211,17 @@ static func draw_city_map(
 		var pa: int = progress[a_idx] if a_idx < progress.size() else 0
 		var pb: int = progress[b_idx] if b_idx < progress.size() else 0
 		var cable := feeders[edge_index].points
-		if maxi(pa, pb) >= 66 and mini(pa, pb) > 0:
+		if mini(pa, pb) >= 66:
 			# Active / restored dual-pass glowing feeder line
 			wires.path(cable, Color(COL_CABLE_AMBER, 0.20), 8.0)
 			wires.path(cable, COL_CABLE_AMBER, 3.0)
 			wires.path(cable, COL_CABLE_CORE, 1.3)
 			if moving:
 				wires.current(feeders[edge_index], seconds, edge_index * 0.381966, pb > pa)
-		elif pa > 0 or pb > 0:
+		elif mini(pa, pb) > 0:
 			# Partially energized feeder line (amber + dashed core)
 			wires.path(cable, Color(COL_CABLE_AMBER, 0.36), 2.2)
-			OrganicCityMapRenderer.draw_dashed_polyline(wires, cable, Color(COL_CABLE_GOLD_SAFE(), 0.72), 1.4, 9.0, 5.0)
+			OrganicCityMapRenderer.draw_dashed_polyline(wires, cable, Color(COL_CABLE_AMBER, 0.64), 1.4, 9.0, 5.0)
 		else:
 			# Unpowered locked feeder (#4d5a63 dashed)
 			OrganicCityMapRenderer.draw_dashed_polyline(wires, cable, Color(COL_CABLE_LOCKED, 0.88), 1.8, 7.0, 5.0)
@@ -239,6 +231,7 @@ static func draw_city_map(
 	# 7. Classical Cartographic Compass Rose (top-right inside sheet)
 	var compass := Vector2(rect.end.x - 42.0, rect.position.y + 46.0)
 	draw_compass_rose(canvas, compass, 17.0, mono)
+	var compact := rect.size.x >= 1200 and rect.size.y < 400
 	var occupied: Array[Rect2] = [Rect2(compass - Vector2(26, 36), Vector2(52, 62))]
 	for uv: Vector2 in COORDS:
 		occupied.append(Rect2(_pt(rect, uv.x, uv.y) - Vector2(21, 21), Vector2(42, 42)))
@@ -250,45 +243,24 @@ static func draw_city_map(
 		var pct: int = progress[i]
 		var is_cleared: bool = pct == 100
 		var is_cur: bool = idx == current_district_1_based
-		var is_partial: bool = pct > 0 and not is_cleared
-
-		if i == hovered or (i == selected and not is_cur):
-			var accent := Color("#fff0c4") if i == hovered else COL_GOLD_CORE
-			pins.disc(c, 23.0, Color(accent, 0.28), true)
-			for quadrant in 4:
-				var start := PI * 0.5 * quadrant + 0.26
-				pins.arc(c, 20.0 if is_cur else 15.5, start, start + 1.05, 10, accent, 2.0)
+		var rim := COL_PERCENT
+		if pct >= 66:
+			rim = COL_GOLD_CORE
+		elif pct > 0:
+			rim = COL_AMBER.lerp(COL_CABLE_LOCKED, 0.32)
+		var inspected := i == hovered or i == selected
+		if inspected or is_cur:
+			pins.disc(c, 27, Color(COL_AMBER, 0.32), true)
 		if is_cur:
-			pins.arc(c, 16.5, 0.0, TAU, 48, Color(COL_GOLD_CORE, 0.87), 1.1)
+			pins.arc(c, 19, 0, TAU, 48, COL_GOLD_CORE, 1.6)
+		if inspected:
 			for quarter in 4:
-				var angle := quarter * PI * 0.5 + seconds * TAU / 24.0
-				var u := Vector2.from_angle(angle)
-				pins.line(c + u * 13.8, c + u * 19.5, COL_GOLD_CORE, 1.45)
-				pins.arc(c, 19.0, angle + 0.12, angle + 0.36, 5, COL_AMBER, 1.0)
-		elif not is_partial and not is_cleared:
-			pins.arc(c, 11.2, 0.10, PI - 0.12, 16, Color("#63717a", 0.72), 1.25)
-
-		var node_r: float = 9.0
-		var fill_c: Color
-		var rim_c: Color
-		if is_cleared:
-			fill_c = COL_AMBER
-			rim_c = COL_GOLD_CORE
-		elif is_cur or is_partial:
-			fill_c = Color("#182734")
-			rim_c = COL_GOLD_CORE if is_cur else COL_AMBER
-		else:
-			fill_c = Color("#0e1720")
-			rim_c = COL_CABLE_LOCKED
-
-		pins.disc(c, node_r + 2.0, COL_BG)
-		pins.disc(c, node_r, fill_c)
-		pins.arc(c, node_r, 0.0, TAU, 24, rim_c, 1.8 if (is_cleared or is_cur) else 1.5)
-		if is_cleared:
-			pins.disc(c, 3.0, COL_BG)
-		elif is_cur or is_partial:
-			pins.disc(c, 3.5, COL_GOLD_CORE if is_cur else COL_AMBER)
-
+				var angle := quarter * PI * 0.5
+				pins.arc(c, 22, angle - 0.30, angle + 0.30, 8, COL_IVORY, 2.2)
+		pins.disc(c, 16.0, COL_BG)
+		pins.disc(c, 14.5, COL_GOLD_CORE if is_cleared else COL_PLATE_BG)
+		pins.arc(c, 14.5, 0, TAU, 36, rim, 1.6)
+		OrganicCityMapRenderer.landmark(pins, i, c, COL_BG if is_cleared else rim)
 	pins.paint(canvas)
 	if font == null:
 		return
@@ -302,21 +274,24 @@ static func draw_city_map(
 		if rect.size.x < 520.0:
 			label = "%02d" % idx
 		var wide := rect.size.x >= 1050.0 and rect.size.y >= 320.0
-		var max_w := clampf(rect.size.x * 0.18, 110.0, 195.0) if rect.size.x >= 520.0 else 42.0
-		var font_size := 14 if wide else 12
+		var max_w := clampf(rect.size.x * 0.18, 110.0, 255.0 if compact else 195.0) if rect.size.x >= 520.0 else 42.0
+		var font_size := 21 if compact else (17 if wide else 13)
 		var text_w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		while font_size > 10 and text_w > max_w - 16.0:
 			font_size -= 1
 			text_w = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var plate_w := minf(ceilf(maxf(text_w + 20.0, 64.0)), max_w)
-		var plate_h := 38.0 if wide else 34.0
+		var plate_h := 48.0 if compact else (41.0 if wide else 35.0)
 		var plate_x := clampf(c.x - plate_w * 0.5, rect.position.x + 8.0, rect.end.x - plate_w - 8.0)
-		var plate_y := clampf(c.y + 24.0, rect.position.y + 8.0, rect.end.y - plate_h - 8.0)
+		var plate_y := clampf(c.y + 26.0, rect.position.y + 8.0, rect.end.y - plate_h - 8.0)
 		var plate := Rect2(Vector2(plate_x, plate_y).round(), Vector2(plate_w, plate_h))
 		plate = _place_plate(plate, rect.grow(-6.0), occupied)
 		if not plate.has_area():
 			continue
 		occupied.append(plate.grow(3.0))
+		var anchor := c.clamp(plate.position, plate.end)
+		var leader := (anchor - c).normalized()
+		canvas.draw_line(c + leader * 22, anchor, COL_PERCENT, 1.0, true)
 		var inspected := i == hovered or i == selected
 		canvas.draw_rect(plate, Color("#192632") if inspected else COL_PLATE_BG)
 		var border_col := COL_GOLD_CORE if is_cur or inspected else (Color(COL_AMBER, 0.72) if pct > 0 else COL_PLATE_BORDER)
@@ -325,7 +300,7 @@ static func draw_city_map(
 			canvas.draw_rect(Rect2(plate.position, Vector2(3.0, plate_h)), COL_GOLD_CORE)
 		var name_color := COL_IVORY if inspected or is_cur or pct > 0 else Color(COL_IVORY, 0.82)
 		canvas.draw_string(font, plate.position + Vector2(0, font_size + 2), label, HORIZONTAL_ALIGNMENT_CENTER, plate_w, font_size, name_color)
-		canvas.draw_string(mono if mono != null else font, plate.position + Vector2(0, plate_h - 6), sub, HORIZONTAL_ALIGNMENT_CENTER, plate_w, 11, COL_GOLD_CORE if pct > 0 else COL_PERCENT)
+		canvas.draw_string(mono if mono != null else font, plate.position + Vector2(0, plate_h - 6), sub, HORIZONTAL_ALIGNMENT_CENTER, plate_w, 17 if compact else 13, COL_GOLD_CORE if pct > 0 else COL_PERCENT)
 
 
 static func _place_plate(preferred: Rect2, bounds: Rect2, occupied: Array[Rect2]) -> Rect2:
@@ -345,10 +320,6 @@ static func _place_plate(preferred: Rect2, bounds: Rect2, occupied: Array[Rect2]
 				if clear:
 					return candidate
 	return Rect2()
-
-
-static func COL_CABLE_GOLD_SAFE() -> Color:
-	return COL_CABLE_AMBER
 
 
 static func _draw_railway_ties(canvas: OrganicCityMapRenderer.Ink, line: PackedVector2Array, col: Color, spacing: float, half_len: float) -> void:
@@ -413,6 +384,10 @@ static func _round_corners(points: PackedVector2Array) -> PackedVector2Array:
 
 static func _draft_streets(canvas: OrganicCityMapRenderer.Ink, rect: Rect2, district_count: int) -> void:
 	# 2. Municipal River & Bridges
+	if rect.size.x > 600:
+		for index in district_count:
+			var center := rect.position + COORDS[index] * rect.size
+			OrganicCityMapRenderer.draw_parcels(canvas, center, index, rect)
 	var river_raw := PackedVector2Array([
 		_pt(rect, -0.02, 0.60),
 		_pt(rect, 0.22, 0.57),
@@ -423,6 +398,15 @@ static func _draft_streets(canvas: OrganicCityMapRenderer.Ink, rect: Rect2, dist
 	])
 	var river := _round_corners(river_raw)
 	var river_w: float = clampf(minf(rect.size.x, rect.size.y) * 0.055, 14.0, 26.0)
+	# Survey terraces follow the bank, widening along the floodplain.
+	for bank: float in [-1.0, 1.0]:
+		for band in 4:
+			var terrace := PackedVector2Array()
+			for j in river.size():
+				var tangent := river[mini(j + 1, river.size() - 1)] - river[maxi(j - 1, 0)]
+				var spread := 5.0 + band * (7.0 + 3.0 * sin(j * 0.31 + bank))
+				terrace.append(river[j] + tangent.normalized().orthogonal() * bank * (river_w * 0.5 + spread))
+			canvas.path(terrace, Color(COL_BRIDGE, 0.38 - band * 0.065), 1.0)
 	canvas.path(river, COL_RIVER_EDGE, river_w + 2.5)
 	canvas.path(river, COL_RIVER, river_w)
 	# Subtle river centerline current hint
@@ -431,14 +415,15 @@ static func _draft_streets(canvas: OrganicCityMapRenderer.Ink, rect: Rect2, dist
 	# 3. Freight Railway Corridor passing Railway Overpass (5) & Factory Quarters (7)
 	var rail_raw := PackedVector2Array([
 		_pt(rect, 0.04, 0.96),
-		_pt(rect, 0.35, 0.76),
+		_pt(rect, 0.315, 0.77),
 		_pt(rect, 0.52, 0.48),
-		_pt(rect, 0.64, 0.24),
+		_pt(rect, 0.605, 0.19),
 		_pt(rect, 0.99, 0.18),
 	])
 	var rail := _round_corners(rail_raw)
-	canvas.path(rail, Color(COL_RAIL, 0.72), 1.6)
-	_draw_railway_ties(canvas, rail, Color(COL_RAIL, 0.82), 15.0, 4.0)
+	canvas.path(rail, COL_RAIL, 5.0)
+	canvas.path(rail, COL_BG, 2.6)
+	_draw_railway_ties(canvas, rail, Color(COL_RAIL, 0.82), 9.0, 4.5)
 
 	# 4. Subtle Secondary Arterial Boulevard Ring
 	for art: PackedVector2Array in [
@@ -449,14 +434,14 @@ static func _draft_streets(canvas: OrganicCityMapRenderer.Ink, rect: Rect2, dist
 
 	# Bridges across the river at main avenue crossings
 	for bridge_pt: Array in [
-		[_pt(rect, 0.20, 0.57), 0.18],
-		[_pt(rect, 0.50, 0.60), -0.32],
+		[_pt(rect, 0.20, 0.58), 1.55],
+		[_pt(rect, 0.50, 0.59), 1.08],
 		[_pt(rect, 0.80, 0.32), 0.72],
 	]:
-		_draw_bridge(canvas, bridge_pt[0] as Vector2, river_w + 8.0, float(bridge_pt[1]))
+		_draw_bridge(canvas, bridge_pt[0] as Vector2, river_w + 18.0, float(bridge_pt[1]))
 
 	# 5. Unique Subtle District Silhouettes per District Archetype (NO Г-stamps)
-	var sil_r: float = clampf(minf(rect.size.x, rect.size.y) * 0.046, 12.0, 26.0)
+	var sil_r: float = clampf(minf(rect.size.x, rect.size.y) * 0.125, 24.0, 68.0)
 	for i in mini(COORDS.size(), district_count):
 		var c: Vector2 = _pt(rect, COORDS[i].x, COORDS[i].y)
 		# Fit the ink, not the anchor: hit regions and feeders stay registered.

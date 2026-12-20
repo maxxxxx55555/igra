@@ -132,7 +132,7 @@ class Ink extends RefCounted:
 
 
 static var _radial: GradientTexture2D
-static var _underlay: Texture2D
+
 
 static func radial_wash(canvas: CanvasItem, center: Vector2, radius: float, tint: Color) -> void:
 	if _radial == null:
@@ -152,17 +152,55 @@ static func radial_wash(canvas: CanvasItem, center: Vector2, radius: float, tint
 	canvas.draw_texture_rect(_radial, Rect2(center - extent, 2 * extent), false, tint)
 
 
-static func city_underlay(canvas: CanvasItem, rect: Rect2) -> void:
-	if _underlay == null:
-		var path := "res://assets/textures/maps_v2/city_luxury_underlay_2048.webp"
-		if not ResourceLoader.exists(path):
-			path = "res://assets/textures/maps_v2/city_iso_2048.webp"
-		if ResourceLoader.exists(path):
-			_underlay = load(path) as Texture2D
-	if _underlay != null:
-		var tex_size := _underlay.get_size()
-		var crop := rect.size / maxf(rect.size.x / tex_size.x, rect.size.y / tex_size.y)
-		canvas.draw_texture_rect_region(_underlay, rect, Rect2((tex_size - crop) / 2, crop), Color(0.89, 0.81, 0.67, 0.44))
+# Local engraving coordinates, in a 20-unit square. Each stroke lifts the pen.
+const LANDMARKS := [
+	[[-5,9,-3,0,-6,-3,-6,-7,0,-10,6,-7,6,-3,3,0,5,9],[-6,-6,6,-6],[-3,0,3,0],[-4,7,3,1]],
+	[[-9,8,-9,-4,0,-9,9,-4,9,8,-9,8],[-5,8,-5,-1,5,-1,5,8],[0,-1,0,8],[-2,-5,2,-5]],
+	[[-9,8,-9,-4,-3,-4,-3,-9,4,-9,4,-2,9,-2,9,8,-9,8],[-3,-4,-3,8],[4,-2,4,8],[0,-6,0,4]],
+	[[-3,-9,3,-9,3,-3,9,-3,9,3,3,3,3,9,-3,9,-3,3,-9,3,-9,-3,-3,-3,-3,-9]],
+	[[-9,1,-9,-5,-3,-9,3,-9,9,-5,9,1],[-9,5,-4,3,0,5,5,3,9,5],[-9,9,-4,7,0,9,5,7,9,9]],
+	[[-10,3,10,3],[-8,9,-8,-6,0,2,8,-6,8,9],[-8,-6,8,-6],[0,-6,0,2]],
+	[[-6,9,0,-1,6,9],[-8,9,8,9]],
+	[[-9,8,-9,-2,-2,-6,-2,-2,4,-6,4,-9,8,-9,9,8,-9,8],[-6,3,5,3]],
+	[[-6,9,0,-10,6,9],[-8,-4,8,-4],[-10,0,10,0],[-5,7,3,1],[-3,1,5,7]],
+	[[-5,9,-5,-3,0,-10,5,-3,5,9,-5,9],[-6,-3,6,-3],[0,-1,0,2,2,3]],
+	[[-10,8,-8,0,-9,-7,-2,-7,-3,0,-1,8,-10,8],[1,8,3,2,2,-4,9,-4,8,2,10,8,1,8],[-9,-4,-2,-4],[2,-1,9,-1]],
+]
+
+
+static func landmark(ink: Ink, index: int, center: Vector2, tint: Color) -> void:
+	for stroke: Array in LANDMARKS[index]:
+		var points := PackedVector2Array()
+		for j in range(0, stroke.size(), 2):
+			points.append(center + Vector2(stroke[j], stroke[j + 1]))
+		ink.path(points, tint, 1.65)
+	if index == 6:
+		var hub := center + Vector2.UP
+		ink.arc(hub, 8, 0, TAU, 32, tint, 1.4)
+		for spoke in 8:
+			var end := hub + Vector2.from_angle(spoke * TAU / 8) * 8
+			ink.line(hub, end, Color(tint, 0.7), 1.0)
+			ink.disc(end, 1.5, tint)
+	elif index == 9:
+		ink.arc(center + Vector2.DOWN * 2, 3.4, 0, TAU, 20, tint, 1.0)
+
+
+static func touch_extent(viewport: Viewport) -> float:
+	var scale_px := viewport.get_screen_transform().get_scale().abs()
+	return maxf(UiScale.min_touch(), ceilf(48.0 / maxf(0.5, minf(scale_px.x, scale_px.y))))
+
+
+static func drafting_ticks(canvas: CanvasItem, rect: Rect2) -> void:
+	var ticks := PackedVector2Array()
+	for axis in [Vector2.RIGHT, Vector2.DOWN]:
+		var inward := Vector2(axis.y, axis.x)
+		for i in range(1, 40):
+			var offset: Vector2 = axis * rect.size * (i / 40.0)
+			var mark: Vector2 = inward * (7.0 if i % 5 == 0 else 3.0)
+			var start := rect.position + offset
+			var end := rect.end - offset
+			ticks.append_array(PackedVector2Array([start, start + mark, end, end - mark]))
+	canvas.draw_multiline(ticks, Color(ThemeProvider.COLOR_SODIUM, 0.55), 1.0)
 
 
 static func survey_sheet(canvas: CanvasItem, rect: Rect2, mono_font: Font = null) -> void:
@@ -234,6 +272,30 @@ static func draw_dashed_polyline(canvas: Ink, points: PackedVector2Array, color:
 			else:
 				pos += maxf(0.0001, cycle - phase)
 		accum += seg_len
+
+
+# Local street grids change bearing at district boundaries. Leave courtyards
+# open and keep the cadastral ink underneath waterways and transport routes.
+static func draw_parcels(ink: Ink, center: Vector2, index: int, rect: Rect2) -> void:
+	var angle: float = [-0.28, -0.16, -0.18, 0.06, -0.14, 0.14, 0.08, 0.18, 0.0, -0.08, -0.10][index]
+	var unit := minf(rect.size.x / 1500.0, rect.size.y / 430.0)
+	var edge := Color(WALL, 0.45)
+	var fill := Color(ROOF, 0.65)
+	for row in range(-3, 4):
+		for col in range(-4, 5):
+			var lot := absi(index * 71 + row * 23 + col * 37)
+			if col * col + row * row * 2 > 19 or lot % 5 == 0:
+				continue
+			if absi(col) <= 1 and absi(row) <= 1:
+				continue
+			var at := center + Vector2(col * 33, row * 21).rotated(angle) * unit
+			if not rect.grow(-22).has_point(at):
+				continue
+			var span := Vector2(18 + lot % 11, 7 + lot % 6) * unit
+			_draw_rot_box(ink, at, span, angle, fill, edge)
+			if lot % 3 == 0:
+				var wing := at + Vector2(-span.x * 0.4, span.y * 0.7).rotated(angle)
+				_draw_rot_box(ink, wing, Vector2(5, 8) * unit, angle, fill, edge)
 
 
 static func draw_district_silhouette(canvas: Ink, idx: int, center: Vector2, scale_r: float) -> void:
