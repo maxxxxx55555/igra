@@ -51,6 +51,57 @@ const GRID_EDGES: Array[Array] = [
 ]
 
 
+## Font sizes are local canvas units. The window stretch and the item's
+## accumulated canvas transform both contribute to the final pixel height.
+static func _paint_scale(canvas: CanvasItem) -> float:
+	var stretch := preload("res://scripts/ui/hud_touch_layout.gd").pixel_ratio(canvas.get_viewport())
+	var physical := stretch * canvas.get_global_transform_with_canvas().y.length()
+	var button := canvas as BaseButton
+	if button == null:
+		button = canvas.get_parent() as BaseButton
+	if button != null:
+		# The shared focus/press animation replaces local scale. Measure from
+		# rest, then reserve its smallest real painted frame, even mid-hover.
+		physical *= UISFX.PRESS_SCALE / maxf(absf(button.scale.y), 0.01)
+	return maxf(physical, 0.01)
+
+
+static func font_px(canvas: CanvasItem, design_px: int) -> int:
+	return maxi(design_px, ceili(10.0 / _paint_scale(canvas)))
+
+
+static func touch_px(button: BaseButton) -> float:
+	return maxf(UiScale.min_touch(), ceilf(48.0 / _paint_scale(button)))
+
+
+static func fit_font(control: Control, design_px: int) -> void:
+	var pixels := font_px(control, design_px)
+	if control.get_theme_font_size(&"font_size") != pixels:
+		control.add_theme_font_size_override(&"font_size", pixels)
+
+
+## Draw the shared survey in print units: its 10-unit margin coordinates
+## stay readable, but the grid still occupies exactly the same canvas area.
+static func draw_survey(canvas: CanvasItem, rect: Rect2, mono: Font) -> void:
+	var unit := font_px(canvas, 10) / 10.0
+	if unit != 1.0:
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * unit)
+	OrganicCityMapRenderer.survey_sheet(canvas, Rect2(rect.position / unit, rect.size / unit), mono)
+	if unit != 1.0:
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The shared blueprint prints its north glyph at 13 units. Normalize its
+## drawing space and pan together so the player/world projection is unchanged.
+static func draw_blueprint(chart: ProgressiveBlueprint, canvas: Control, rect: Rect2, bounds: Rect2, zoom: float, pan: Vector2, pose: Vector3) -> void:
+	var unit := font_px(canvas, 13) / 13.0
+	if unit != 1.0:
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * unit)
+	chart.draw(canvas, Rect2(rect.position / unit, rect.size / unit), bounds, zoom, pan / unit, pose)
+	if unit != 1.0:
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 static func get_legend(is_city_tab: bool) -> String:
 	return I18nSync.t("MAP_LEGEND_CITY" if is_city_tab else "MAP_LEGEND_DISTRICT")
 
@@ -171,7 +222,7 @@ static func draw_city_map(
 	var mono: Font = ThemeProvider.mono_font() if ThemeProvider != null else font
 
 	# 1. Cartographic sector survey sheet + alphanumeric margin coordinates
-	OrganicCityMapRenderer.survey_sheet(canvas, rect, mono)
+	draw_survey(canvas, rect, mono)
 	OrganicCityMapRenderer.drafting_ticks(canvas, rect)
 	_table_glass(canvas, rect)
 	var moving := not bool(SettingsManager.get_setting("reduce_ui_motion", false))
@@ -232,7 +283,8 @@ static func draw_city_map(
 	var compass := Vector2(rect.end.x - 42.0, rect.position.y + 46.0)
 	draw_compass_rose(canvas, compass, 17.0, mono)
 	var compact := OrganicCityMapRenderer.touch_extent(canvas.get_viewport()) > 64.0
-	var min_size := 20 if compact else 10
+	var min_size := font_px(canvas, 10)
+	var percent_px := font_px(canvas, 20 if compact else 13)
 	var occupied: Array[Rect2] = [Rect2(compass - Vector2(26, 36), Vector2(52, 62))]
 	for uv: Vector2 in COORDS:
 		occupied.append(Rect2(_pt(rect, uv.x, uv.y) - Vector2(21, 21), Vector2(42, 42)))
@@ -272,20 +324,16 @@ static func draw_city_map(
 		var is_cur := idx == current_district_1_based
 		var label: String = district_names[i] if i < district_names.size() else ("D%02d" % idx)
 		var sub: String = "%d%%" % pct
-		if rect.size.x < 520.0:
-			label = "%02d" % idx
 		var wide := rect.size.x >= 1050.0 and rect.size.y >= 320.0
-		var max_w := clampf(rect.size.x * 0.18, 110.0, 195.0) if rect.size.x >= 520.0 else 42.0
-		var font_size := 21 if compact else (17 if wide else 13)
+		var max_w := clampf(rect.size.x * 0.18, 110.0, 195.0)
+		var font_size := maxi(min_size, 21 if compact else (17 if wide else 13))
 		var text_w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		while font_size > min_size and text_w > max_w - 16.0:
 			font_size -= 1
 			text_w = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		if compact and text_w > max_w - 16.0:
-			label = "D%02d" % idx
-			text_w = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		var plate_w := minf(ceilf(maxf(text_w + 20.0, 64.0)), max_w)
-		var plate_h := 48.0 if compact else (41.0 if wide else 35.0)
+		# Grow the plate before ever abbreviating the district to a number.
+		var plate_w := minf(ceilf(maxf(text_w + 16.0, 64.0)), rect.size.x - 16.0)
+		var plate_h := maxf(48.0 if compact else (41.0 if wide else 35.0), font_size + percent_px + 5.0)
 		var plate_x := clampf(c.x - plate_w * 0.5, rect.position.x + 8.0, rect.end.x - plate_w - 8.0)
 		var plate_y := clampf(c.y + 26.0, rect.position.y + 8.0, rect.end.y - plate_h - 8.0)
 		var plate := Rect2(Vector2(plate_x, plate_y).round(), Vector2(plate_w, plate_h))
@@ -304,7 +352,7 @@ static func draw_city_map(
 			canvas.draw_rect(Rect2(plate.position, Vector2(3.0, plate_h)), COL_GOLD_CORE)
 		var name_color := COL_IVORY if inspected or is_cur or pct > 0 else Color(COL_IVORY, 0.82)
 		canvas.draw_string(font, plate.position + Vector2(0, font_size + 2), label, HORIZONTAL_ALIGNMENT_CENTER, plate_w, font_size, name_color)
-		canvas.draw_string(mono if mono != null else font, plate.position + Vector2(0, plate_h - 6), sub, HORIZONTAL_ALIGNMENT_CENTER, plate_w, 20 if compact else 13, COL_GOLD_CORE if pct > 0 else COL_PERCENT)
+		canvas.draw_string(mono if mono != null else font, plate.position + Vector2(0, plate_h - 6), sub, HORIZONTAL_ALIGNMENT_CENTER, plate_w, percent_px, COL_GOLD_CORE if pct > 0 else COL_PERCENT)
 
 
 static func _place_plate(preferred: Rect2, bounds: Rect2, occupied: Array[Rect2]) -> Rect2:
@@ -368,7 +416,7 @@ static func draw_compass_rose(canvas: CanvasItem, center: Vector2, radius: float
 		var dim_tri := PackedVector2Array([center, tip, center - perp])
 		canvas.draw_colored_polygon(dim_tri, Color(COL_AMBER, 0.45) if i == 0 else Color(COL_CABLE_LOCKED, 0.45))
 	if mono != null:
-		var north_size := 20 if OrganicCityMapRenderer.touch_extent(canvas.get_viewport()) > 64.0 else 12
+		var north_size := font_px(canvas, 20 if OrganicCityMapRenderer.touch_extent(canvas.get_viewport()) > 64.0 else 12)
 		canvas.draw_string(mono, center + Vector2(-10.0, -(radius + 5.0)), I18nSync.t("MAP_NORTH_MARK"), HORIZONTAL_ALIGNMENT_CENTER, 20.0, north_size, COL_GOLD_CORE)
 
 

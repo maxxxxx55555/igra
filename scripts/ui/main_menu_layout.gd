@@ -76,25 +76,77 @@ static func install(screen: Control, column: VBoxContainer) -> void:
 		column.add_child(rule_wrap)
 		column.move_child(rule_wrap, title.get_index() + 1)
 
+	column.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	var viewport := screen.get_viewport()
+	var on_window := func() -> void:
+		fit(screen, column)
+	viewport.size_changed.connect(on_window)
+	screen.tree_exiting.connect(viewport.size_changed.disconnect.bind(on_window), CONNECT_ONE_SHOT)
 	fit(screen, column)
 
 
 static func fit(screen: Control, column: VBoxContainer) -> void:
-	if not screen.is_inside_tree() or screen.is_queued_for_deletion():
+	if not screen.is_inside_tree() or screen.is_queued_for_deletion() or column.has_meta(&"_fitting_menu"):
 		return
-	var viewport: Vector2 = screen.get_viewport_rect().size
-	var scale: float = clampf(viewport.y / 900.0, 0.68, 1.15)
+	column.set_meta(&"_fitting_menu", true)
+	_arrange(screen, column)
+	column.remove_meta(&"_fitting_menu")
+
+
+static func _arrange(screen: Control, column: VBoxContainer) -> void:
+	var viewport := screen.get_viewport_rect().size
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(screen.get_viewport())
+	var inset := UiScale.insets(viewport)
+	var space := (viewport - Vector2(inset.x + inset.z, inset.y + inset.w)) / unit
 	var text_scale: float = SettingsManager.TEXT_SCALE[clampi(int(SettingsManager.get_setting("text_size", 1)), 0, 2)]
-	var inset: Vector4 = UiScale.insets(viewport)
-	var edge: float = maxf(32.0, viewport.x * 0.050)
-	var margin: float = edge + inset.x
-	var usable_width: float = viewport.x - margin - edge - inset.z
-	var usable_height: float = viewport.y - inset.y - inset.w - 40.0
-	# Give the two-line title and the longest RU daily task room to settle
-	# before considering any scaling of the 48 px action rail.
-	var width := minf(clampf(viewport.x * 0.28, 360.0, 440.0), usable_width)
-	column.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	var packed := column.has_node("NGPStatus") or text_scale > 1.0
+	var compact := space.x >= 520.0 and (unit > 1.0 or (packed and space.y < 760.0))
+	var edge := 16.0 if compact else maxf(32.0, space.x * 0.05)
+	var top := 8.0 if compact else 20.0
+	var usable := space - Vector2(edge * 2.0, top * 2.0)
+	var width := (usable.x - 24.0) * 0.5 if compact else minf(clampf(space.x * 0.28, 360.0, 440.0), usable.x)
+	var scale_y := clampf(space.y / 900.0, 0.68, 1.15)
+	var actions: Array[Button] = []
+	var changed_owner := false
+	for child in column.get_children():
+		if child is Button:
+			var button := child as Button
+			if button.top_level != compact:
+				button.top_level = compact
+				button.scale = Vector2.ONE
+				changed_owner = true
+			if button.visible:
+				actions.append(button)
+	if changed_owner:
+		column.update_minimum_size()
+	var primary: Button = actions.front() if not actions.is_empty() else null
+	var button_unit := unit if compact else 1.0
+	var style_key := [width >= 420.0, text_scale, scale_y, button_unit, column.get_child_count(), primary, LocalizationManager.current_lang, packed]
+	if column.get_meta(&"_menu_style", []) != style_key:
+		column.set_meta(&"_menu_style", style_key)
+		_style(column, width, text_scale, scale_y, button_unit, packed, primary)
+	# Native VBox is the only writer of DailyCard's width. Compact actions
+	# keep their original paths and input callbacks, outside native sorting.
+	column.scale = Vector2.ONE * unit
+	var origin := Vector2(inset.x, inset.y) + Vector2(edge, top) * unit
+	var height := column.get_combined_minimum_size().y
+	column.size = Vector2(width, height)
+	column.position = (origin + Vector2.DOWN * maxf(0.0, (usable.y - column.size.y) * 0.5) * unit).round()
+	if not compact:
+		return
+	var total := 0.0
+	# Hover/focus/press owns each Button.scale. Express the finger target
+	# and type in local units so that those effects cannot shrink it back.
+	for button in actions:
+		button.size = Vector2(width * unit, button.get_combined_minimum_size().y)
+		total += button.size.y / unit + 4.0
+	var y := maxf(0.0, (usable.y - total + 4.0) * 0.5)
+	for button in actions:
+		button.position = (screen.get_global_transform() * (origin + Vector2(width + 24.0, y) * unit)).round()
+		y += button.size.y / unit + 4.0
+
+
+static func _style(column: VBoxContainer, width: float, text_scale: float, scale_y: float, button_unit: float, packed: bool, primary: Button) -> void:
 	column.add_theme_constant_override("separation", 6 if packed else 10)
 
 	# The final district shares the translated wordmark. Do not repeat the English title.
@@ -109,20 +161,18 @@ static func fit(screen: Control, column: VBoxContainer) -> void:
 		var filament := column.get_node("MenuTitleRule/Filament") as ColorRect
 		filament.size_flags_horizontal = Control.SIZE_FILL if subtitle.visible else Control.SIZE_EXPAND_FILL
 
-	var first_action_styled: bool = false
 	for child: Node in column.get_children():
 		if child is Button:
 			var button := child as Button
-			if button.visible and not first_action_styled:
+			if button == primary:
 				CraftThemeBridge.prepare_editorial(button, true)
-				button.custom_minimum_size.y = maxf(56.0, 56.0 * scale)
-				button.add_theme_font_size_override("font_size", ThemeProvider.size_step(24.0 * text_scale))
+				button.custom_minimum_size.y = ceilf(maxf(56.0, 56.0 * scale_y) * button_unit)
+				button.add_theme_font_size_override("font_size", ceili(ThemeProvider.size_step(24.0 * text_scale) * button_unit))
 				button.add_theme_font_override("font", ThemeProvider.heading_font())
-				first_action_styled = true
 			else:
 				CraftThemeBridge.prepare_editorial(button, false)
-				button.custom_minimum_size.y = maxf(48.0, 48.0 * scale)
-				button.add_theme_font_size_override("font_size", ThemeProvider.size_step(18.0 * text_scale))
+				button.custom_minimum_size.y = ceilf(maxf(51.0, 48.0 * scale_y) * button_unit)
+				button.add_theme_font_size_override("font_size", ceili(ThemeProvider.size_step(18.0 * text_scale) * button_unit))
 		elif child is Label:
 			var label := child as Label
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -144,8 +194,3 @@ static func fit(screen: Control, column: VBoxContainer) -> void:
 				label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				var step := 16.0 if label.name == &"Body" else 14.0
 				label.add_theme_font_size_override("font_size", ThemeProvider.size_step(step * text_scale))
-
-	column.size = Vector2(width, column.get_combined_minimum_size().y)
-	var fit_scale: float = minf(1.0, maxf(usable_height, 1.0) / maxf(column.size.y, 1.0))
-	column.scale = Vector2.ONE * fit_scale
-	column.position = Vector2(margin, inset.y + 20.0 + maxf(0.0, (usable_height - column.size.y * fit_scale) * 0.5)).round()

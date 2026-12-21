@@ -8,11 +8,6 @@ const BUILDING_EDGE := AntiSlopThemeDirector.COL_SODIUM_KEY
 const CANVAS_BG := ThemeProvider.COLOR_BG_DARK
 const ZOOM_MIN: float = 0.55
 const ZOOM_MAX: float = 3.5
-const DISTRICT_KEYS: Array[String] = [
-	"DISTRICT_NAME_01", "DISTRICT_NAME_02", "DISTRICT_NAME_03", "DISTRICT_NAME_04",
-	"DISTRICT_NAME_05", "DISTRICT_NAME_06", "DISTRICT_NAME_07", "DISTRICT_NAME_08",
-	"DISTRICT_NAME_09", "DISTRICT_NAME_10", "DISTRICT_NAME_11",
-]
 const DISTRICT_IDS: Array[String] = [
 	"suburbs", "residential", "park", "school", "hospital", "gas_station",
 	"police", "warehouses", "industrial", "substation", "power_station",
@@ -164,10 +159,14 @@ func _ready() -> void:
 
 
 func _resize_actions() -> void:
-	var target := OrganicCityMapRenderer.touch_extent(get_viewport())
+	var target := Style3OrganicCityMap.touch_px(_captions["BTN_CLOSE"])
 	for control: Control in _captions.values():
 		if control is Button:
 			control.custom_minimum_size = Vector2(maxf(target, control.custom_minimum_size.x), target)
+			Style3OrganicCityMap.fit_font(control, ThemeProvider.FONT_SIZE_BUTTON)
+	for label: Label in [_sector_lbl, _blank, _legend, _scale_label]:
+		Style3OrganicCityMap.fit_font(label, ThemeProvider.FONT_SIZE_BODY)
+	Style3OrganicCityMap.fit_font(_captions["MAP_TITLE"], ThemeProvider.FONT_SIZE_HUGE)
 	_canvas.queue_redraw()
 
 
@@ -202,7 +201,7 @@ func _update_sector_label() -> void:
 	var idx: int = DISTRICT_IDS.find(dist_id)
 	if idx < 0:
 		idx = 0
-	var dist_name: String = LocalizationManager.t(DISTRICT_KEYS[idx])
+	var dist_name := LocalizationManager.name_for("DISTRICT_NAME_", DISTRICT_IDS[idx])
 	_sector_lbl.text = "%s  |  %02d/11" % [dist_name, idx + 1]
 
 
@@ -263,7 +262,7 @@ func _draw_canvas() -> void:
 				bounds = bounds.merge(road)
 	bounds = ProgressiveBlueprint.survey_bounds(cells, bounds, pose)
 	var sheet := Rect2(Vector2.ZERO, _canvas.size)
-	_blueprint.draw(_canvas, sheet, bounds, _zoom, _pan, pose)
+	Style3OrganicCityMap.draw_blueprint(_blueprint, _canvas, sheet, bounds, _zoom, _pan, pose)
 	OrganicCityMapRenderer.drafting_ticks(_canvas, sheet)
 
 

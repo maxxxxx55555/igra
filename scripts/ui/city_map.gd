@@ -16,13 +16,6 @@ const CANON: Array[StringName] = [
 	&"police", &"warehouses", &"industrial", &"substation", &"power_station",
 ]
 
-## Static literal keys so the i18n truth gates can audit every lookup at parse time.
-const DISTRICT_NAME_KEYS: Array[String] = [
-	"DISTRICT_NAME_01", "DISTRICT_NAME_02", "DISTRICT_NAME_03", "DISTRICT_NAME_04",
-	"DISTRICT_NAME_05", "DISTRICT_NAME_06", "DISTRICT_NAME_07", "DISTRICT_NAME_08",
-	"DISTRICT_NAME_09", "DISTRICT_NAME_10", "DISTRICT_NAME_11",
-]
-
 ## Цвет кружка по стадии восстановления.
 const STAGE_COLORS: Array[Color] = [
 	ThemeProvider.COLOR_TEXT_DIM,  # DARK
@@ -86,7 +79,7 @@ class LightRevealArt:
 			var st: int = int(_stages.get(id, 0))
 			var pct: int = 100 if st >= DistrictData.Stage.FULL else (66 if st >= DistrictData.Stage.STREETS else (33 if st == DistrictData.Stage.PARTIAL else 0))
 			prog.append(pct)
-			names.append(LocalizationManager.t(DISTRICT_NAME_KEYS[i]))
+			names.append(LocalizationManager.name_for("DISTRICT_NAME_", id))
 		var map_w: float = maxf(0.0, size.x - clampf(size.x * 0.36, 430.0, 640.0) - 48.0)
 		var map_rect := Rect2(16.0, 16.0, map_w, maxf(0.0, size.y - 32.0))
 		Style3OrganicCityMap.draw_city_map(self, map_rect, cur_idx, prog, names, ThemeProvider.heading_font())
@@ -195,13 +188,21 @@ func _apply_map_layout() -> void:
 	_panel.offset_top = -panel_h * 0.5
 	_panel.offset_bottom = panel_h * 0.5
 	_panel.custom_minimum_size = Vector2(column_w, panel_h)
-	var target := OrganicCityMapRenderer.touch_extent(get_viewport())
+	var target := Style3OrganicCityMap.touch_px(_close_button)
 	_close_button.custom_minimum_size.y = target
 	for row in _list.get_children():
-		var travel := row.find_child("Travel", true, false) as Button
-		if travel != null:
-			travel.custom_minimum_size.y = target
+		_fit_row(row, target)
+	Style3OrganicCityMap.fit_font(_title, 24)
+	Style3OrganicCityMap.fit_font(_close_button, ThemeProvider.FONT_SIZE_BUTTON)
 	(_map_art as Control).queue_redraw()
+
+func _fit_row(row: Node, target: float) -> void:
+	var action := row.find_child("Travel", true, false) as Button
+	action.custom_minimum_size.y = target
+	Style3OrganicCityMap.fit_font(action, ThemeProvider.FONT_SIZE_BUTTON)
+	for label: Label in row.find_children("*", "Label", true, false):
+		Style3OrganicCityMap.fit_font(label, 18 if label.name == &"DistrictName" else 14)
+
 
 func _on_language_changed(_language: String) -> void:
 	_close_button.text = LocalizationManager.t("BTN_CLOSE")
@@ -231,9 +232,11 @@ func _refresh() -> void:
 	if _map_art != null and _map_art.has_method("refresh"):
 		_map_art.call("refresh", pg)
 
+	var target := Style3OrganicCityMap.touch_px(_close_button)
 	for id in CANON:
 		var row := _make_row(id, pg, current)
 		_list.add_child(row)
+		_fit_row(row, target)
 		if id == destination:
 			var action := row.find_child("Travel", true, false) as Button
 			if action != null and not action.disabled:
@@ -296,6 +299,7 @@ func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 	details.add_theme_constant_override(&"separation", 4)
 	hb.add_child(details)
 	var name_lbl := Label.new()
+	name_lbl.name = &"DistrictName"
 	name_lbl.text = _display_name(id, pg)
 	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_lbl.add_theme_font_override(&"font", ThemeProvider.heading_font())

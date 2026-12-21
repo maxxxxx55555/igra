@@ -1,46 +1,6 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1"]
-
-[sub_resource type="GDScript" id="CompactRails"]
-script/source = "extends VBoxContainer
-
-func _ready() -> void:
-	sort_children.connect(_fit_rails)
-	get_viewport().size_changed.connect(_on_window_size)
-	get_parent().visibility_changed.connect(queue_sort)
-
-func _on_window_size() -> void:
-	get_parent()._layout_menu()
-	queue_sort()
-
-func _fit_rails() -> void:
-	if not is_inside_tree():
-		return
-	var vp := get_viewport_rect().size
-	var unit := preload('res://scripts/ui/terminal_layout.gd').sheet_scale(get_viewport())
-	var inset := UiScale.insets(vp)
-	var space := (vp - Vector2(inset.x + inset.z, inset.y + inset.w)) / unit - Vector2(32, 16)
-	if unit <= 1.0 or space.x < 520.0:
-		return
-	scale = Vector2.ONE * unit
-	position = Vector2(inset.x, inset.y) + Vector2(16, 8) * unit
-	var width := (space.x - 24.0) * 0.5
-	for actions: bool in [false, true]:
-		var rail: Array[Control] = []
-		var height := 0.0
-		for child in get_children():
-			if child is Control and child.visible and (child is Button) == actions:
-				var item := child as Control
-				item.size.x = width
-				height += item.get_combined_minimum_size().y + 4.0
-				rail.append(item)
-		var y := maxf(0.0, (space.y - height + 4.0) * 0.5)
-		for item in rail:
-			var h := item.get_combined_minimum_size().y
-			fit_child_in_rect(item, Rect2(width + 24.0 if actions else 0.0, y, width, h))
-			y += h + 4.0
-"
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -64,7 +24,6 @@ anchor_bottom = 1.0
 color = Color(0.8509804, 0.6078431, 0.2196078, 0.1500)
 
 [node name="VBox" type="VBoxContainer" parent="."]
-script = SubResource("CompactRails")
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5

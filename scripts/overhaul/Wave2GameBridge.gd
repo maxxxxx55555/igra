@@ -405,6 +405,8 @@ func _make_lane_cache() -> void:
 	var point := _reserve_anchor(_outer_site(bearing, 0.78))
 	var center := Vector3(point.x, 0, point.y)
 	var items: Array = LANE_SALVAGE[_district_id]
+	# Resolve after startup: this bridge can be loaded while the pickup scene is still being parsed.
+	var pickup_scene := load("res://scenes/pickups/item_pickup_3d.tscn") as PackedScene
 	# Each half is saved only on successful pickup, including a partial haul.
 	for i in items.size():
 		var key := "%s:pack:%s" % [_district_id, items[i]]
@@ -413,7 +415,7 @@ func _make_lane_cache() -> void:
 		var at := center + Vector3(0, 0, i * 0.8 - 0.4)
 		at.y = props.ground.height(at)
 		props.ground.avoid(at, 1.0)
-		var pickup := DistrictLoot.PICKUP_SCENE.instantiate() as ItemPickup3D
+		var pickup := pickup_scene.instantiate() as ItemPickup3D
 		pickup.loot_key = key
 		pickup.item_id = items[i]
 		pickup.position = at

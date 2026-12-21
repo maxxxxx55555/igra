@@ -64,6 +64,7 @@ const DEFAULT_SPAWN_OFFSETS: Array[Vector3] = [
 const LANE_ROAD_TOP := 0.06
 const MIN_PATROL_SPACING_M := 14.0
 const APPROACH_PATROL_M := 26.0
+const OBJECTIVE_CLEARANCE := {^"PowerSwitch": 2.5, ^"Wave2Content/DistrictFusebox": 2.5, ^"Wave2Content/Wave2ExitGate": 5.0}
 # Fractions along the road, measured from its centre in half-lengths.
 # Alternate outer routes and inner cross streets before doubling back.
 const PATROL_LEGS := [
@@ -76,18 +77,29 @@ const PATROL_LEGS := [
 
 var _active: int = 0
 
-func spawn_for_district(parent: Node3D) -> Array[Node3D]:
-	var district_id: StringName = _district_of(parent)
-	var roster: Array = _roster_for(district_id)
-	var wanted: int = _target_count(district_id)
-	var raw_points: Array[Vector3] = _district_spawn_points(parent, max_active)
-	# The factory spawns enemies before WorldRuntime places the player.
-	# Reserve the actual Continue point, not the empty start intersection.
+func spawn_for_district(parent: Node3D) -> void:
+	# Capture Continue before WorldRuntime consumes it; deferred street and gate
+	# colliders must be published before choosing any actor's initial position.
 	var player_start := SaveSystem.pending_player_pos()
-	var turns := {}
 	if not player_start.is_finite():
 		var marker := parent.get_node_or_null("PlayerSpawn") as Node3D
 		player_start = marker.global_position if marker else parent.global_position + Vector3(-8.0, 0.0, -8.0)
+	_arm_patrols.call_deferred(parent, player_start)
+
+
+func _arm_patrols(parent: Node3D, player_start: Vector3) -> void:
+	if is_inside_tree() and not parent.is_queued_for_deletion():
+		get_tree().physics_frame.connect(_spawn_patrols.bind(parent, player_start), CONNECT_ONE_SHOT)
+
+
+func _spawn_patrols(parent: Node3D, player_start: Vector3) -> void:
+	if parent.is_queued_for_deletion():
+		return
+	var district_id := _district_of(parent)
+	var roster := _roster_for(district_id)
+	var wanted := _target_count(district_id)
+	var raw_points := _district_spawn_points(parent, max_active)
+	var turns := {}
 	var half := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(district_id))
 	var roads := DistrictLoot.street_strips(parent)
 	if not roads.is_empty():
@@ -96,23 +108,21 @@ func spawn_for_district(parent: Node3D) -> Array[Node3D]:
 			raw_points.append_array(lanes)
 		else:
 			raw_points = lanes
-	var points := Wave2DistrictFlow.filter_safe_mob_spawns(raw_points, player_start, wanted)
-	var spawned: Array[Node3D] = []
+	var points := Wave2DistrictFlow.filter_safe_mob_spawns(raw_points, player_start, raw_points.size())
+	var placed: Array[Vector3] = []
 	var tvar_slot: int = DISTRICT_TVAR_SLOT.get(district_id, -1)
-	for i in points.size():
-		var tvar_patrol := i == tvar_slot
-		var scene: PackedScene = roster[i % roster.size()] if not roster.is_empty() else enemy_scene
+	for point in points:
+		var slot := placed.size()
+		if slot >= wanted:
+			break
+		var tvar_patrol := slot == tvar_slot
+		var scene: PackedScene = roster[slot % roster.size()] if not roster.is_empty() else enemy_scene
 		if tvar_patrol:
 			scene = TVAR
-		var enemy: Node3D = try_spawn(scene, points[i], parent, tvar_patrol)
+		var enemy := try_spawn(scene, point, parent, tvar_patrol, turns.get(point, Vector3.INF), placed)
 		if enemy != null:
-			if enemy is BaseMonster and turns.has(points[i]):
-				# Place each capsule on the actual deck before off-screen
-				# culling can suspend gravity (notably Park's Hunter).
-				enemy.global_position.y += parent.global_position.y + LANE_ROAD_TOP - enemy.floor_point().y
-				enemy.begin_patrol_lane(turns[points[i]])
-			spawned.append(enemy)
-	return spawned
+			placed.append(enemy.global_position)
+
 
 # The builder emits two perimeter corners (horizontal/vertical), then interior links.
 # Keep the early approach patrol; fill the remaining slots across distinct streets.
@@ -180,12 +190,14 @@ func _patrol_starts(parent: Node3D, roads: Array[Rect2], half: Vector2, player: 
 				best = i
 		selected.append(starts[best])
 		starts.remove_at(best)
+	# If an authored position is obstructed, retain the other legal lanes in reserve.
+	selected.append_array(starts)
 	return selected
 
 
 func _near_start(at: Vector3, starts: Array[Vector3]) -> bool:
 	for other in starts:
-		if at.distance_squared_to(other) < MIN_PATROL_SPACING_M * MIN_PATROL_SPACING_M:
+		if Vector2(at.x - other.x, at.z - other.z).length_squared() < MIN_PATROL_SPACING_M * MIN_PATROL_SPACING_M:
 			return true
 	return false
 
@@ -223,14 +235,56 @@ func _target_count(district_id: StringName) -> int:
 	var count := roundi(authored * stage_factor[clampi(stage, 0, 3)] * SettingsManager.difficulty_scale("enemy_count"))
 	return mini(maxi(0, max_active), clampi(count, bounds.x, bounds.y))
 
-func try_spawn(scene: PackedScene, pos: Vector3, parent: Node, tvar_patrol: bool = false) -> Node3D:
+# Test the actual actor capsule on its deck. A blocked start may move only
+# along its own previously arrival-cleared leg, never toward the player.
+func _clear_start(enemy: Node3D, at: Vector3, turn: Vector3, parent: Node3D, placed: Array[Vector3]) -> Vector3:
+	var col := enemy.get_node("CollisionShape3D") as CollisionShape3D
+	var capsule := col.shape as CapsuleShape3D
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = capsule
+	q.collision_mask = 1
+	var leg := Vector3.ZERO
+	if turn.is_finite():
+		leg = turn - at
+		at.y = parent.global_position.y + LANE_ROAD_TOP + capsule.height * 0.5 - col.position.y + 0.005
+	var space := parent.get_world_3d().direct_space_state
+	for i in 6:
+		var shift := 2.0 * i
+		if i > 0 and shift + 1.0 >= leg.length():
+			break
+		var p := at + leg.normalized() * shift
+		if _near_start(p, placed) or not _clear_of_objectives(parent, p):
+			continue
+		q.transform = Transform3D(parent.global_basis * enemy.basis, p) * col.transform
+		if space.intersect_shape(q, 1).is_empty():
+			return p
+	return Vector3.INF
+
+
+func _clear_of_objectives(parent: Node3D, pos: Vector3) -> bool:
+	for path: NodePath in OBJECTIVE_CLEARANCE:
+		var objective := parent.get_node_or_null(path) as Node3D
+		if objective != null:
+			var d := pos - objective.global_position
+			if Vector2(d.x, d.z).length() < float(OBJECTIVE_CLEARANCE[path]):
+				return false
+	return true
+
+
+func try_spawn(scene: PackedScene, pos: Vector3, parent: Node3D, tvar_patrol: bool, turn: Vector3, placed: Array[Vector3]) -> Node3D:
 	if scene == null or parent == null or _active >= max_active:
 		return null
-	var enemy: Node3D = scene.instantiate() as Node3D
+	var enemy := scene.instantiate() as Node3D
 	if enemy == null:
 		return null
+	pos = _clear_start(enemy, pos, turn, parent, placed)
+	if not pos.is_finite():
+		enemy.free()
+		return null
+	enemy.position = parent.to_local(pos)
 	parent.add_child(enemy)
-	enemy.global_position = pos
+	if turn.is_finite() and enemy is BaseMonster:
+		enemy.begin_patrol_lane(turn)
 	if tvar_patrol and enemy is TvarMonster:
 		var tvar := enemy as TvarMonster
 		# _ready() already applied the selected difficulty and NG+ multipliers.

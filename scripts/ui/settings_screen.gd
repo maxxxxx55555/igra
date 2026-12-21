@@ -5,6 +5,7 @@ const _LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
 const _DIFFICULTY_SCREEN := preload("res://scripts/ui/difficulty_screen.gd")
 
 var _tabs: TabContainer
+var _tab_strip: GridContainer
 var _back: Button
 var _difficulty_choices: Array[Button] = []
 var _difficulty_hint: Label
@@ -34,7 +35,7 @@ func _on_lang_changed(_lang: String) -> void:
 	var page := _tabs.get_current_tab_control() as ScrollContainer
 	var offset := page.scroll_vertical
 	var focus := get_viewport().gui_get_focus_owner()
-	var on_tab := focus == _tabs.get_tab_bar()
+	var on_tab := focus == _tabs.get_tab_bar() or (focus != null and _tab_strip.is_ancestor_of(focus))
 	var on_back := focus == _back
 	var field: StringName = focus.name if focus != null and page.is_ancestor_of(focus) else &""
 	for c in get_children():
@@ -47,7 +48,7 @@ func _on_lang_changed(_lang: String) -> void:
 	if not is_visible_in_tree():
 		return
 	if on_tab:
-		_tabs.get_tab_bar().grab_focus()
+		_focus_current_tab()
 	elif on_back:
 		_back.grab_focus()
 	elif field != &"":
@@ -118,7 +119,31 @@ func _build() -> void:
 	# --- STORE & PRIVACY TAB ---
 	_build_store_tab(_scroll_tab(tab_container, LocalizationManager.t("SETTINGS_STORE_PRIVACY")))
 
+	_tab_strip = GridContainer.new()
+	_tab_strip.name = &"CompactTabs"
+	_tab_strip.columns = 3
+	_tab_strip.hide()
+	_tab_strip.add_theme_constant_override(&"h_separation", 16)
+	_tab_strip.add_theme_constant_override(&"v_separation", 4)
+	vb.add_child(_tab_strip)
+	vb.move_child(_tab_strip, tab_container.get_index())
+	var tab_group := ButtonGroup.new()
+	for i in tab_container.get_tab_count():
+		var tab := Button.new()
+		tab.name = "Tab%d" % i
+		CraftThemeBridge.prepare_editorial(tab)
+		tab.text = tab_container.get_tab_title(i)
+		tab.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tab.toggle_mode = true
+		tab.button_group = tab_group
+		tab.custom_minimum_size = Vector2(51, 51)
+		tab.add_theme_font_size_override(&"font_size", 16)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(tab_container.set_current_tab.bind(i))
+		_tab_strip.add_child(tab)
+	tab_container.tab_changed.connect(_sync_tab_strip)
 	CraftThemeBridge.follow_native_tabs(tab_container)
+	_sync_tab_strip(tab_container.current_tab)
 
 	# Back button
 	var b := Button.new()
@@ -150,6 +175,42 @@ func _fit_panel(panel: PanelContainer) -> void:
 	panel.scale = Vector2.ONE * unit
 	panel.size = (available - Vector2(32, 24)).min(Vector2(996, 632))
 	panel.position = Vector2(inset.x, inset.y) + (available - panel.size) * (0.5 * unit)
+	# Use the actual translated captions and theme padding, not a locale or
+	# handset breakpoint. The sheet already compensates for canvas stretch.
+	var bar := _tabs.get_tab_bar()
+	var font := bar.get_theme_font(&"font")
+	var px := bar.get_theme_font_size(&"font_size")
+	var margins := bar.get_theme_stylebox(&"tab_selected").get_minimum_size().max(bar.get_theme_stylebox(&"tab_unselected").get_minimum_size())
+	var fits := font.get_height(px) + margins.y >= 48.0
+	var span := 0.0
+	for i in _tabs.get_tab_count():
+		var w := ceilf(font.get_string_size(_tabs.get_tab_title(i), HORIZONTAL_ALIGNMENT_LEFT, -1.0, px).x) + margins.x
+		span += w + 1.0
+		fits = fits and w >= 48.0
+	fits = fits and span <= panel.size.x - panel.get_theme_stylebox(&"panel").get_minimum_size().x
+	var focus := get_viewport().gui_get_focus_owner()
+	var restore := _tabs.tabs_visible != fits and (bar.has_focus() or (focus != null and _tab_strip.is_ancestor_of(focus)))
+	_tabs.tabs_visible = fits
+	_tab_strip.visible = not fits
+	if restore:
+		_focus_current_tab()
+
+
+func _sync_tab_strip(index: int) -> void:
+	for node in _tab_strip.get_children():
+		var tab := node as Button
+		var active := tab.get_index() == index
+		tab.set_pressed_no_signal(active)
+		tab.theme_type_variation = &"PrimaryAction" if active else &"EditorialLink"
+		if active:
+			CraftThemeBridge.follow_tab(tab, _tab_strip)
+
+
+func _focus_current_tab() -> void:
+	if _tabs.tabs_visible:
+		_tabs.get_tab_bar().grab_focus()
+	elif _tabs.current_tab >= 0:
+		(_tab_strip.get_child(_tabs.current_tab) as Button).grab_focus()
 
 ## A tab whose rows scroll: the Controls and Accessibility tabs outgrow the panel with their rows, and sooner in a long language.
 func _scroll_tab(tabs: TabContainer, tab_name: String) -> VBoxContainer:

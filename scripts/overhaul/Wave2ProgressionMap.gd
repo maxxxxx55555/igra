@@ -677,16 +677,21 @@ func _layout_safe_area() -> void:
 
 func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 	if _map_card != null:
-		var target := OrganicCityMapRenderer.touch_extent(get_viewport())
+		var target := Style3OrganicCityMap.touch_px(_close_btn)
 		for button: Button in [_tab_city_btn, _tab_district_btn, _close_btn, _live_warning]:
 			button.custom_minimum_size.y = maxf(56.0, target)
 		for button: Button in [_supply_button, _shop_button, _ad_button, _ad_privacy_button]:
 			button.custom_minimum_size.y = target
 		var compact := target > 64.0
+		# Reclaim the taller pressed targets from the gaps, not the city pins.
+		_full_canvas.get_parent_control().add_theme_constant_override(&"separation", 6 if compact else 10)
 		for button: Button in [_tab_city_btn, _tab_district_btn, _close_btn, _supply_button, _shop_button, _ad_button, _ad_privacy_button]:
-			button.add_theme_font_size_override("font_size", 20 if compact else 16)
-		_info_lbl.add_theme_font_size_override("font_size", 21 if compact else ThemeProvider.FONT_SIZE_BODY)
-		_legend_lbl.add_theme_font_size_override("font_size", 18 if compact else ThemeProvider.FONT_SIZE_SMALL)
+			Style3OrganicCityMap.fit_font(button, 20 if compact else 16)
+		Style3OrganicCityMap.fit_font(_live_warning, 16)
+		Style3OrganicCityMap.fit_font(_info_lbl, 21 if compact else ThemeProvider.FONT_SIZE_BODY)
+		Style3OrganicCityMap.fit_font(_legend_lbl, 18 if compact else ThemeProvider.FONT_SIZE_SMALL)
+		Style3OrganicCityMap.fit_font(_choice_label, ThemeProvider.FONT_SIZE_BODY)
+		Style3OrganicCityMap.fit_font(_title_lbl, 24)
 		_position_city_buttons()
 		_map_card.offset_left = maxf(26.0, inset.x + 12.0)
 		_map_card.offset_top = maxf(24.0, inset.y + 12.0)
@@ -702,13 +707,17 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 		_mini_btn.position = Vector2(x0, y0)
 		_mini_btn.custom_minimum_size = Vector2(d, d)
 		_mini_btn.size = Vector2(d, d)
+	var caption_bottom := y0 + d + 27.0
 	if _mini_title != null:
+		Style3OrganicCityMap.fit_font(_mini_title, 11)
 		_mini_title.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		_mini_title.position = Vector2(x0 - 12.0, y0 + d + 3.0)
-		_mini_title.size = Vector2(d + 24.0, 18.0)
+		var caption_w := maxf(d + 24.0, _mini_title.get_combined_minimum_size().x)
+		_mini_title.position = Vector2(clampf(x0 + (d - caption_w) * 0.5, inset.x, vp_size.x - inset.z - caption_w), y0 + d + 3.0)
+		_mini_title.size = Vector2(caption_w, maxf(18.0, _mini_title.get_combined_minimum_size().y))
+		caption_bottom = maxf(caption_bottom, _mini_title.position.y + _mini_title.size.y + 6.0)
 	# Reference #3: the ЗАДАНИЕ card docks directly under the circular radar,
 	# never floating over the street and never as an empty top-centre box.
-	_dock_objective_card(x0, y0 + d + 27.0)
+	_dock_objective_card(x0, caption_bottom)
 	_redraw_all()
 
 
@@ -765,10 +774,10 @@ func _update_tab_visuals() -> void:
 
 
 func _position_city_buttons() -> void:
-	if _full_canvas == null:
+	if _full_canvas == null or _district_buttons.is_empty():
 		return
 	var sz: Vector2 = _full_canvas.size
-	var hit := Vector2.ONE * maxf(56.0, OrganicCityMapRenderer.touch_extent(get_viewport()))
+	var hit := Vector2.ONE * maxf(56.0, Style3OrganicCityMap.touch_px(_district_buttons[0]))
 	for i in range(mini(_district_buttons.size(), CITY_NODE_UV.size())):
 		var pt: Vector2 = Vector2(CITY_NODE_UV[i].x * sz.x, CITY_NODE_UV[i].y * sz.y)
 		_district_buttons[i].size = hit
@@ -924,7 +933,7 @@ func _draw_district_fog_view(canvas: Control, rect: Rect2, is_mini: bool) -> voi
 	if is_mini:
 		if not rect.has_area():
 			return
-		_blueprint.draw(canvas, rect, bounds, 1.0, Vector2.ZERO, pose)
+		Style3OrganicCityMap.draw_blueprint(_blueprint, canvas, rect, bounds, 1.0, Vector2.ZERO, pose)
 		Style3OrganicCityMap.draw_compass_minimap_chrome(canvas, rect.get_center(), rect.size.x * 0.5 - 3.0, null)
 		return
 	_draw_architectural_district_blueprint(canvas, rect, bounds, position_xz, origin)
@@ -967,7 +976,7 @@ func _update_district_fog(cells: Dictionary) -> void:
 
 func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds: Rect2, player_local_xz: Vector2, origin: Vector3) -> void:
 	var mono: Font = ThemeProvider.mono_font() if ThemeProvider != null else ThemeProvider.heading_font()
-	OrganicCityMapRenderer.survey_sheet(canvas, rect, mono)
+	Style3OrganicCityMap.draw_survey(canvas, rect, mono)
 	if bounds.size.x <= 0.1 or bounds.size.y <= 0.1:
 		return
 
@@ -1084,7 +1093,7 @@ func _draw_architectural_district_blueprint(canvas: Control, rect: Rect2, bounds
 		var at := bar_p + Vector2.RIGHT * bar_px * division / 10.0
 		canvas.draw_line(at, at + Vector2.UP * (5 if division == 5 else 2), COL_TEXT_MUTED)
 	if mono != null:
-		canvas.draw_string(mono, bar_p + Vector2(bar_px + 6.0, 4.0), I18nSync.t("MAP_SCALE_10M"), HORIZONTAL_ALIGNMENT_LEFT, 48.0, 10, Color("#748694"))
+		canvas.draw_string(mono, bar_p + Vector2(bar_px + 6.0, 4.0), I18nSync.t("MAP_SCALE_10M"), HORIZONTAL_ALIGNMENT_LEFT, -1.0, Style3OrganicCityMap.font_px(canvas, 10), Color("#748694"))
 	canvas.draw_rect(rect, Color("#2e353f", 0.85), false, 1.0)
 
 
