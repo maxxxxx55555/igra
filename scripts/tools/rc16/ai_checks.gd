@@ -98,7 +98,10 @@ static func _difficulty_hooks(r: Node) -> void:
 		reacts.append(float(monster.get("_react_timer")))
 		if level == 0:
 			monster.set("velocity", Vector3(3.0, 0.0, 0.0))
-			monster.call("_state_chase", 0.1)
+			# Keep contact for both ticks despite the distant fixture's obstructed sightline.
+			monster.set("_contact_left", 0.12)
+			for step in 2:
+				monster.call("_physics_process", 0.05)
 			held = (monster.get("velocity") as Vector3) == Vector3.ZERO and is_equal_approx(float(monster.get("_react_timer")), 0.4)
 		monster.call("_change_state", State.IDLE)
 		monster.call("_enter_investigate_at", Vector3(-300.0, 0.0, -400.0))
