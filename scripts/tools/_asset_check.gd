@@ -35,7 +35,7 @@ func _check_sfx_bank() -> void:
 
 	# monster_id -> cue file, mirrors each monster script's _set_cues() call.
 	var cues := ["monster_shadow_click", "monster_crawler_scrape", "monster_watcher_breath",
-		"mon_watcher_scream", "mon_hunter_roar", "monster_destroyer_hum"]
+		"mon_watcher_scream", "mon_hunter_roar", "monster_destroyer_hum", "mon_tvar_death"]
 	var cue_missing: Array = []
 	for c in cues:
 		if BaseMonster.cue_path(c).is_empty():
@@ -123,10 +123,12 @@ func _check_icons() -> void:
 		host.queue_free()
 
 func _check_audio() -> void:
-	var gens: Array = ["_gen_pickup", "_gen_coin", "_gen_success", "_gen_fanfare",
-		"_gen_chime", "_gen_powerup", "_gen_error", "_gen_thud", "_gen_boom"]
+	var gens: Array = ["_gen_pickup", "_gen_fanfare",
+		"_gen_chime", "_gen_powerup", "_gen_error", "_gen_boom"]
 	for g in gens:
 		_ok(AudioManager.has_method(g), "AudioManager.%s есть" % g)
+	for clip: AudioStream in [AudioManager.PURCHASE_SUCCESS_SFX, AudioManager.PUZZLE_SOLVED_SFX, AudioManager.PLAYER_IMPACT_SFX]:
+		_ok(clip != null and clip.get_length() > 0.0, "AudioManager %s" % clip)
 	var s: AudioStream = AudioManager.call("_gen_pickup")
 	_ok(s != null and (s as AudioStreamWAV).data.size() > 0, "_gen_pickup даёт непустой WAV")
 
@@ -299,7 +301,9 @@ func _rewarded_export_wired() -> bool:
 		and billing.contains("com.android.billingclient.api.BillingClient") \
 		and manifest.contains("com.android.vending.BILLING") \
 		and manifest.contains("org.godotengine.plugin.v2.PlayStoreBilling") \
-		and billing_service.contains('Engine.has_singleton("PlayStoreBilling")')
+		and (billing_service.contains('Engine.has_singleton("PlayStoreBilling")') or (
+			billing_service.contains('const BRIDGE_NAME := "PlayStoreBilling"')
+			and billing_service.contains("Engine.has_singleton(BRIDGE_NAME)")))
 	return wired and _manifest_only_removes_permissions(manifest)
 
 
@@ -307,14 +311,15 @@ func _manifest_only_removes_permissions(manifest: String) -> bool:
 	var parser := XMLParser.new()
 	if parser.open_buffer(manifest.to_utf8_buffer()) != OK:
 		return false
+	var has_billing := false
 	var result := parser.read()
 	while result == OK:
 		if parser.get_node_type() == XMLParser.NODE_ELEMENT and parser.get_node_name().begins_with("uses-permission"):
 			var permission_name := parser.get_named_attribute_value_safe("android:name")
 			# Google Play Billing is the one deliberately declared permission.
 			if permission_name == "com.android.vending.BILLING":
-				continue
-			if not parser.has_attribute("tools:node") or parser.get_named_attribute_value("tools:node") != "remove":
+				has_billing = not parser.has_attribute("tools:node")
+			elif parser.get_named_attribute_value_safe("tools:node") != "remove":
 				return false
 		result = parser.read()
-	return result == ERR_FILE_EOF
+	return result == ERR_FILE_EOF and has_billing
