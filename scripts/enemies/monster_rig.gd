@@ -220,7 +220,8 @@ func _bake_skin(body: MeshInstance3D, binds: Array[Transform3D], far: bool) -> A
 		var spec := ["arm" if tag == "arms" else "leg", limb[1], limb[2], 0.0, -float(limb[2]) * 0.5, 0.0]
 		var shape := _mesh(spec, form, false, far)
 		for i in int(limb[0]):
-			_append_part(tool, bones, weights, shape, bone, binds[bone])
+			var hip_blend := float(limb[2]) if tag == "legs" and _species in [&"brute", &"tvar", &"boss"] else 0.0
+			_append_part(tool, bones, weights, shape, bone, binds[bone], hip_blend)
 			bone += 1
 	if not far:
 		# Use the cranial envelope, not the extra crown height, to place teeth.
@@ -349,15 +350,23 @@ static func _gather_surfaces(node: Node, parent_xf: Transform3D, tool: SurfaceTo
 		_gather_surfaces(child, xf, tool)
 
 
-static func _append_part(tool: SurfaceTool, bones: PackedInt32Array, weights: PackedFloat32Array, mesh: Mesh, index: int, xf: Transform3D) -> void:
+static func _append_part(tool: SurfaceTool, bones: PackedInt32Array, weights: PackedFloat32Array, mesh: Mesh, index: int, xf: Transform3D, hip_blend := 0.0) -> void:
 	tool.append_from(mesh, 0, xf)
 	var base := bones.size()
-	var count: int = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size()
+	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var count := vertices.size()
 	bones.resize(base + 4 * count)
 	weights.resize(base + 4 * count)
 	for i in range(base, bones.size(), 4):
 		bones[i] = index
 		weights[i] = 1.0
+		if hip_blend > 0.0:
+			# Anchor only the proximal thigh to the torso; the knee and
+			# sole still follow the original leg bone exactly.
+			var w := smoothstep(0.24 * hip_blend, 0.55 * hip_blend, vertices[(i - base) >> 2].y)
+			weights[i] = 1.0 - w
+			bones[i + 1] = 0
+			weights[i + 1] = w
 
 
 func set_patrol_lod(background: bool, distance_sq: float) -> bool:

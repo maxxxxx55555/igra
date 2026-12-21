@@ -66,8 +66,11 @@ const ICON_ALIASES := {
 	&"blueprint_portable_workbench": &"blueprint",
 	&"blueprint_strobe_flashlight": &"blueprint",
 	&"blueprint_uv_flashlight": &"blueprint",
-	&"backpack": &"backpack_l1",
-	&"backpack_l2": &"backpack_l1",
+	&"backpack_l1": &"backpack",
+	&"backpack_l2": &"backpack",
+	&"enhanced_battery": &"battery_l2",
+	&"gear": &"metal",
+	&"transformer": &"motor",
 }
 var _by_id: Dictionary = {}
 

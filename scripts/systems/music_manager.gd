@@ -104,7 +104,6 @@ const WOW_CUE_BY_KIND: Dictionary = {
 	"cascade": "res://assets/audio/music/cue_grid_cascade.ogg",
 	"ending": "res://assets/audio/music/cue_victory.ogg",
 	"death": "res://assets/audio/craft/sfx_death_cue.ogg",
-	"death_theme": "res://assets/audio/music/cue_death.ogg",
 }
 ## MUS6 (rc16 closeout) requires the meaningful stems to sit above -13 dB
 ## at the calm/tense/combat levels; the overall target is met at the Music
@@ -317,35 +316,35 @@ func _on_game_started() -> void:
 	set_mood(Mood.AMBIENT)
 	_first_light_cue_done = false
 
+# A terminal event without a resolved score still gets one fallback, never a
+# second theme. GameManager resolves the ending before broadcasting victory.
 func _on_game_won() -> void:
-	_reset_tension()
-	_combat_hold = 0.0
-	_leave_boss()
-	set_mood(Mood.VICTORY)
-	_play_wow_cue("ending")
+	if not EndingsManager.has_ending_score() and not GameManager.is_dead():
+		fade_for_ending(false)
+		_play_wow_cue("ending")
 
-## Fade both decks from their current gains, including a district switch in progress.
 func _on_game_over() -> void:
+	if not EndingsManager.has_ending_score() and not GameManager.is_win():
+		fade_for_ending(true)
+		_play_wow_cue("death")
+
+func fade_for_ending(is_death: bool) -> void:
 	_generation += 1
 	_wanted_path = ""
 	_reset_tension()
 	_combat_hold = 0.0
-	_death_mix = true
-	_play_wow_cue("death")
+	_leave_boss()
+	_clear_cues()
+	_death_mix = is_death
+	if not is_death:
+		mood = Mood.VICTORY
 	_bed_timer.stop()
-	if is_instance_valid(_fade) and _fade.is_running():
+	if is_instance_valid(_fade):
 		_fade.kill()
 	_fade = _new_fade().set_parallel(true)
-	if _wow_cue.playing:
-		_fade.tween_property(_wow_cue, "volume_linear", db_to_linear(FULL_DB), FADE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	for p: AudioStreamPlayer in [_a, _b]:
-		_fade.tween_property(p, "volume_linear", 0.0, FADE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	_fade.chain().tween_callback(func() -> void:
-		_a.stop()
-		_b.stop()
-		# Let the impact resolve into the elegy only if still on the death screen.
-		if _death_mix and GameManager.is_dead():
-			_play_wow_cue("death_theme"))
+	for deck: AudioStreamPlayer in [_a, _b]:
+		_fade.tween_property(deck, "volume_linear", 0.0, FADE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		_fade.tween_callback(_retire.bind(deck)).set_delay(FADE_TIME)
 
 func _release_death_cue() -> void:
 	_death_mix = false
@@ -410,6 +409,8 @@ func _exit_tree() -> void:
 ## Переключить настроение. instant=true — без кроссфейда (старт игры).
 ## force=true — перезапустить даже то же настроение (смена района).
 func set_mood(new_mood: Mood, instant: bool = false, force: bool = false) -> void:
+	if GameManager.is_win() and EndingsManager.get_ending() != &"":
+		return
 	if _death_mix:
 		if GameManager.is_dead():
 			return
@@ -858,7 +859,7 @@ func _play_wow_cue(kind: String) -> void:
 		_cue_release = _new_fade(true)
 		_cue_release.tween_property(outgoing, "volume_linear", 0.0, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		_cue_release.tween_callback(_retire.bind(outgoing))
-	_wow_cue.volume_db = MUTE_DB if kind == "death" else FULL_DB
+	_wow_cue.volume_db = FULL_DB
 	_wow_cue.stream = load(path) as AudioStream
 	_wow_cue.play()
 

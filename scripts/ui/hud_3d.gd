@@ -19,6 +19,7 @@ const _BAT_LOW: float = 0.3
 @onready var _stam_row: Control = $TopLeft/Stam
 var _thermal_badge: Label
 var _active_rows := -1
+var _stat_top := BAR_ROW_TOP
 var _hp_hurt: bool = false
 var _stam_low: bool = false
 var _noise_loud: bool = false
@@ -260,7 +261,7 @@ func _ready() -> void:
 	_add_map_button()
 	_add_log_button()
 	if has_touch_ui():
-		_apply_button_size()
+		_apply_mobile_metrics()
 	# Only the director identifies joystick nodes. The hotbar can occupy the same corner.
 	Ref3HudDirector.deduplicate_joystick(self, get_viewport().get_visible_rect().size, _safe_area_inset)
 	_layout_status()
@@ -381,23 +382,35 @@ func _fit_status_rows() -> void:
 			meter.visible = seen
 	# The battery is permanent. The smaller eye/noise/warmth lines sit
 	# above the full-size health and stamina meters, only while visible.
-	var y := 26.0 + (20.0 if seen else 0.0)
+	var extra := _stat_top - BAR_ROW_TOP
+	var y := 26.0 + extra
+	($TopLeft/Bat as Control).position.y = _stat_top
+	if vis_caption != null and _vis_gauge != null:
+		vis_caption.position.y = y + 1.0
+		_vis_gauge.position.y = vis_caption.position.y
+		if seen:
+			var line := maxf(20.0, vis_caption.get_combined_minimum_size().y + 2.0) if extra > 0.0 else 20.0
+			if extra > 0.0 and vis_caption.get_combined_minimum_size().x > _vis_gauge.position.x:
+				_vis_gauge.position.y += line
+				y += _vis_gauge.size.y
+			y += line
 	if noise:
 		noise_caption.position.y = y
+		var line := maxf(19.0, noise_caption.get_combined_minimum_size().y + 2.0) if extra > 0.0 else 19.0
 		for bar: ColorRect in [get_node_or_null("TopLeft/NoiseT"), noise_fill]:
 			if bar != null:
-				bar.position.y = y + 19.0
-		y += 24.0
+				bar.position.y = y + line
+		y += line + 5.0
 	if thermal:
-		_thermal_badge.position.y = y + 1.0 - BAR_ROW_TOP
-		y += 20.0
-	_hp_row.position.y = y + BAR_ROW_TOP
+		_thermal_badge.position.y = y + 1.0 - _stat_top
+		y += maxf(20.0, _thermal_badge.get_combined_minimum_size().y + 2.0) if extra > 0.0 else 20.0
+	_hp_row.position.y = y + _stat_top
 	_bar_rest.y = _hp_row.position.y
 	if hp:
-		y += BAR_ROW_PITCH
-	_stam_row.position.y = y + BAR_ROW_TOP
+		y += BAR_ROW_PITCH + extra
+	_stam_row.position.y = y + _stat_top
 	if stamina:
-		y += BAR_ROW_PITCH
+		y += BAR_ROW_PITCH + extra
 	stack.size = Vector2(BAR_W, y)
 	var backing := get_node_or_null("StatusBacking") as Control
 	if backing != null:
@@ -595,8 +608,10 @@ func _setup_weight_bar() -> void:
 func _poll_noise_visibility() -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null:
-		if noise_fill: noise_fill.visible = false
-		if vis_fill: vis_fill.visible = false
+		if noise_fill:
+			noise_fill.visible = false
+		if vis_fill:
+			vis_fill.visible = false
 		return
 	var noise: float = 0.0
 	if player.has_method("get_noise_level"):
@@ -939,10 +954,7 @@ func _apply_touch_visibility() -> void:
 	_apply_button_size()
 	EventBus.settings_changed.connect(func(key: String, _value: Variant) -> void:
 		if key == "button_size" or key == "one_handed":
-			if _TOUCH_LAYOUT.is_mobile():
-				_apply_mobile_metrics()
-			else:
-				_apply_button_size())
+			_apply_mobile_metrics())
 	_install_joystick()
 
 const _TOUCH_LAYOUT := preload("res://scripts/ui/hud_touch_layout.gd")
@@ -958,10 +970,8 @@ func _apply_button_size() -> void:
 func _on_viewport_resized() -> void:
 	_apply_safe_area()
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	if _TOUCH_LAYOUT.is_mobile():
+	if has_touch_ui():
 		_apply_mobile_metrics()
-	elif has_touch_ui():
-		_apply_button_size()
 	Ref3HudDirector.deduplicate_joystick(self, vp, _safe_area_inset)
 	_layout_status()
 
@@ -973,9 +983,22 @@ func _apply_mobile_metrics() -> void:
 		if not (control is Button or control is Label):
 			continue
 		var factor: float = $BottomRight.scale.x if $BottomRight.is_ancestor_of(control) else 1.0
+		if $BottomCenter.is_ancestor_of(control):
+			factor = 1.0 / minf(1.0, ratio)
 		var baseline: int = control.get_meta(&"hud_font_base", control.get_theme_font_size("font_size"))
 		control.set_meta(&"hud_font_base", baseline)
 		control.add_theme_font_size_override("font_size", maxi(baseline, ceili(12.0 / (ratio * factor))))
+	_stat_top = BAR_ROW_TOP
+	for caption: Label in [_bat_caption, _hp_caption, _stam_caption]:
+		if caption != null:
+			_fit_stat_caption(caption)
+			if ratio < 1.0:
+				_stat_top = maxf(_stat_top, -caption.position.y)
+	for value: Label in [bat_val, hp_val, stam_val]:
+		var height := maxf(18.0, value.get_combined_minimum_size().y) if ratio < 1.0 else 18.0
+		value.size.y = height
+		value.position.y = minf(-BAR_ROW_TOP, -height - 2.0) if ratio < 1.0 else -BAR_ROW_TOP
+		_stat_top = maxf(_stat_top, -value.position.y)
 	var target := Vector2.ONE * _TOUCH_LAYOUT.pause_extent(get_viewport())
 	var pause_button := $BtnPause as Button
 	pause_button.custom_minimum_size = target
@@ -1008,10 +1031,7 @@ func _place_action_cluster(factor: float) -> void:
 	Ref3HudDirector.deduplicate_joystick(self, vp, _safe_area_inset)
 	var joystick_end := ($BottomLeft as Control).get_global_rect().end.x - usable.position.x
 	_pubg_layout_report = _PUBG_TOUCH.apply_layout(touch_cluster, usable.size, usable.position, factor, _one_handed(), joystick_end)
-	var dock := get_node_or_null("BottomCenter") as HBoxContainer
-	if dock != null:
-		dock.add_theme_constant_override("separation", 8)
-		dock.global_position.x = usable.position.x + (usable.size.x - dock.size.x) * 0.5
+	Wave2ComfortableHud.fit_hotbar(self, vp, _safe_area_inset)
 	# The module styles every control it places. Mark them so the older Wave 2
 	# skin does not overwrite the new tactical boxes on the next rest pass.
 	for button_name: String in ["BtnAttack", "BtnSprint", "BtnStealth", "BtnInteract", "BtnJump", "BtnFlash",
@@ -1203,6 +1223,12 @@ func _localize_static_labels() -> void:
 		attack.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_apply_button_size()
 
+func _fit_stat_caption(label: Label) -> void:
+	var height := maxf(label.get_combined_minimum_size().y, 16.0)
+	label.size = Vector2(BAR_W - 48.0, height)
+	label.position = Vector2(0, -height - 2.0)
+
+
 func _add_captions() -> void:
 	var data := [
 		[LocalizationManager.t("HUD_BATTERY"), $TopLeft/Bat, 0],
@@ -1220,9 +1246,7 @@ func _add_captions() -> void:
 		lbl.add_theme_color_override("font_outline_color", outline_col)
 		lbl.add_theme_constant_override("outline_size", 2)
 		d[1].add_child(lbl)
-		var cap_h: float = maxf(lbl.get_combined_minimum_size().y, 16.0)
-		lbl.size = Vector2(BAR_W - 48.0, cap_h)
-		lbl.position = Vector2(0, -cap_h - 2.0)
+		_fit_stat_caption(lbl)
 		var bar: Control = d[1]
 		bar.position.y = float(row) * (BAR_ROW_PITCH)
 		bar.offset_top = float(row) * BAR_ROW_PITCH + BAR_ROW_TOP
@@ -2646,7 +2670,7 @@ func _refresh_slot_badges() -> void:
 		badge.text = str(inv.count_of(item_id))
 		badge.visible = item_id != &"flashlight"
 
-## C8: only the slots of QuickSlots.visible_slots() are on the bar. One that appears does so with a scale and a fade of _SLOT_REVEAL_SEC (not with Reduce Flash); the first call, the bar being built, is silent.
+## C8: only the slots of QuickSlots.visible_slots() are on the bar. The glyph grows and fades in over _SLOT_REVEAL_SEC (not with Reduce Flash); the first call, the bar being built, is silent.
 const _SLOT_REVEAL_SEC: float = 0.25
 var _slots_shown: bool = false
 
@@ -2659,13 +2683,16 @@ func _show_slots() -> void:
 			continue
 		var now: bool = shown.has(i)
 		if now and not slot.visible and _slots_shown and not calm:
-			slot.pivot_offset = slot.size / 2.0
 			slot.modulate.a = 0.0
-			slot.scale = Vector2(0.6, 0.6)
 			var tw := slot.create_tween().set_parallel(true)
 			tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 			tw.tween_property(slot, "modulate:a", 1.0, _SLOT_REVEAL_SEC)
-			tw.tween_property(slot, "scale", Vector2.ONE, _SLOT_REVEAL_SEC)
+			for path: String in ["IconParent", "Border"]:
+				var art := slot.get_node_or_null(path) as Control
+				if art != null:
+					art.pivot_offset = art.size * 0.5
+					art.scale = Vector2.ONE * 0.6
+					tw.tween_property(art, "scale", Vector2.ONE, _SLOT_REVEAL_SEC)
 		slot.visible = now
 	_slots_shown = true
 
@@ -2747,6 +2774,8 @@ func _place_log_button() -> void:
 	if btn == null:
 		return
 	var backing := get_node_or_null("StatusBacking") as Control
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	btn.size = Vector2(1.5, 1.0) * maxf(UiScale.min_touch(), ceilf(48.0 * unit))
 	btn.position = UiScale.log_map_row(get_viewport().get_visible_rect().size)
 	if backing != null:
 		btn.position = Vector2(backing.position.x + 6.0, backing.position.y + backing.size.y + 10.0)

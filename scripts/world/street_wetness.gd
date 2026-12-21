@@ -13,6 +13,10 @@ const COMFORT_KEYS: Array[String] = ["reduce_camera_motion", "reduce_ui_motion",
 var _road: MultiMeshInstance3D
 var _mat: ShaderMaterial
 var _native: ShaderMaterial
+var _road_wetness := -1.0
+var _road_relief := 0.0
+var _route_paving: Dictionary[ShaderMaterial, Color] = {}
+var _route_kerb: ShaderMaterial
 var _moon_direction := Vector3(0.0, 1.0, 0.0)
 var _pools: ShaderMaterial
 var _district: StringName
@@ -62,7 +66,20 @@ func _bind_district() -> void:
 		_moon_direction = moon.global_basis.z.normalized()
 		if _pools != null:
 			_pools.set_shader_parameter(&"moon_direction", _moon_direction)
-	_on_stage_changed(_district, PowerGrid.get_stage(_district))
+	if _district == &"suburbs":
+		# DistrictDressing sets the finished opaque film after the road mesh is made.
+		_bind_road()
+		if _native != null:
+			_road_wetness = float(_native.get_shader_parameter(&"wetness"))
+			_road_relief = float(_native.get_shader_parameter(&"normal_strength"))
+	elif _district == &"power_station":
+		for path: NodePath in [^"../SidewalkMM", ^"../CurbMM"]:
+			var paving := _road.get_node_or_null(path) as MultiMeshInstance3D
+			if paving != null and paving.material_override is ShaderMaterial:
+				var mat := paving.material_override as ShaderMaterial
+				_route_paving[mat] = mat.get_shader_parameter(&"paving_tint")
+				if paving.name == &"CurbMM":
+					_route_kerb = mat
 	_apply()
 
 ## Project one real lamp per pool, once at assembly. Freeze in world
@@ -120,8 +137,20 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 	_sync_weather_overlay(powered_road)
 	if _fog_material != null:
 		_fog_material.set_shader_parameter(&"air_light", [0.0, 0.0, 0.45, 0.70][clampi(stage, 0, 3)])
+	for mat in _route_paving:
+		var pigment := _route_paving[mat]
+		if stage >= DistrictData.Stage.STREETS:
+			# Pale precast kerb against coarser paving; both still require
+			# real incident light. Leave the road, sky and DARK grade alone.
+			pigment = pigment.lerp(Color("#72786c"), 0.68 if mat == _route_kerb else 0.32)
+		mat.set_shader_parameter(&"paving_tint", pigment)
 	if _native != null:
 		_native.set_shader_parameter(&"road_powered", powered_road)
+		if _district == &"suburbs" and _road_wetness >= 0.0:
+			# The dark arrival has damp aggregate, not a polished coat.
+			# After restoration use the authored film and its normal map.
+			_native.set_shader_parameter(&"wetness", _road_wetness if powered_road else 0.0)
+			_native.set_shader_parameter(&"normal_strength", _road_relief if powered_road else _road_relief * 0.59)
 	else:
 		_mat.set_shader_parameter(&"powered", powered_road)
 	if _pools != null:

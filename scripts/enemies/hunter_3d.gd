@@ -24,6 +24,7 @@ func _ready() -> void:
 	_set_cues({
 		&"roar": {"file": "mon_hunter_roar", "db": -3.0},
 		&"growl": {"file": "mon_hunter_roar", "db": -10.0},
+		&"death": {"file": "mon_hunter_roar", "db": -6.0, "span": Vector2(0.39, 0.88)},
 	})
 
 func _tick_ai(delta: float) -> void:

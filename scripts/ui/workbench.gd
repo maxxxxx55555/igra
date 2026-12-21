@@ -32,6 +32,57 @@ const _INGREDIENT_ICON: Dictionary = {
 	"bottle": "res://assets/textures/icons_v2/craft/bottle_64.png",
 }
 
+# Guarded rows ignore a touch's duplicate mouse events. Native rails use
+# that mouse stream to scroll; handle the original finger only if it was blocked.
+class ItemRail extends ScrollContainer:
+	var _finger := -1
+	var _origin := Vector2.ZERO
+	var _initial := 0
+	var _native_mouse := false
+	var _dragged := false
+
+	func _ready() -> void:
+		InputService.touch_released.connect(_end_touch)
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			if event.device == InputEvent.DEVICE_ID_EMULATION and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+				_native_mouse = true
+			return
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		if event is InputEventScreenTouch:
+			if event.pressed and _finger == -1:
+				_finger = event.index
+				_origin = event.position
+				_initial = scroll_vertical
+				_native_mouse = false
+			elif not event.pressed and event.index == _finger:
+				_end_touch()
+		elif event is InputEventScreenDrag and event.index == _finger and not _native_mouse:
+			var delta: Vector2 = event.position - _origin
+			if not _dragged:
+				var bar := get_v_scroll_bar()
+				if absf(delta.y) < maxf(8.0, scroll_deadzone) or absf(delta.x) > absf(delta.y) or bar.max_value <= bar.page:
+					return
+				_dragged = true
+				propagate_notification(Control.NOTIFICATION_SCROLL_BEGIN)
+				scroll_started.emit()
+			scroll_vertical = _initial - roundi(delta.y)
+			accept_event()
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_EXIT_TREE or (what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):
+			_end_touch()
+
+	func _end_touch() -> void:
+		_finger = -1
+		if _dragged:
+			_dragged = false
+			scroll_ended.emit()
+			propagate_notification(Control.NOTIFICATION_SCROLL_END)
+
+var _layout_viewport: Viewport
 var _frame: PanelContainer
 var _selected_item: StringName = &""
 var _active_tab: int = 0
@@ -77,7 +128,7 @@ func _ready() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_frame = PanelContainer.new()
 	add_child(_frame)
-	_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_frame.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	_fit()
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 16)
@@ -112,6 +163,8 @@ func _enter_tree() -> void:
 
 func _connect_signals() -> void:
 	resized.connect(_fit)
+	_layout_viewport = get_viewport()
+	_layout_viewport.size_changed.connect(_fit)
 	visibility_changed.connect(_on_visibility)
 	EventBus.ui_screen_opened.connect(_on_opened)
 	EventBus.ui_screen_closed.connect(_on_closed)
@@ -124,6 +177,9 @@ func _exit_tree() -> void:
 	if not resized.is_connected(_fit):
 		return
 	resized.disconnect(_fit)
+	if is_instance_valid(_layout_viewport) and _layout_viewport.size_changed.is_connected(_fit):
+		_layout_viewport.size_changed.disconnect(_fit)
+	_layout_viewport = null
 	visibility_changed.disconnect(_on_visibility)
 	EventBus.ui_screen_opened.disconnect(_on_opened)
 	EventBus.ui_screen_closed.disconnect(_on_closed)
@@ -135,11 +191,13 @@ func _exit_tree() -> void:
 
 func _fit() -> void:
 	var inset := UiScale.insets(get_viewport_rect().size)
-	var gutter := maxf(24.0, (size.x - 1160.0) * 0.5)
-	_frame.offset_left = gutter + inset.x
-	_frame.offset_top = 24.0 + inset.y
-	_frame.offset_right = -gutter - inset.z
-	_frame.offset_bottom = -24.0 - inset.w
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	var available := (size - Vector2(inset.x + inset.z, inset.y + inset.w)) / unit
+	var margin := 8.0 if available.y <= 440.0 else 24.0
+	var width := minf(1160.0, available.x - 2.0 * margin)
+	_frame.scale = Vector2.ONE * unit
+	_frame.size = Vector2(width, available.y - 2.0 * margin)
+	_frame.position = Vector2(inset.x, inset.y) + Vector2((available.x - width) * 0.5, margin) * unit
 
 func _reset_selection() -> void:
 	_selected_recipe = -1
@@ -200,6 +258,7 @@ func _button(parent: Node, key: String, action: Callable) -> Button:
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.custom_minimum_size = Vector2(64, 48)
 	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_filter = Control.MOUSE_FILTER_PASS
 	InputService.guard_button(button)
 	button.pressed.connect(action)
 	parent.add_child(button)
@@ -209,7 +268,7 @@ func _button(parent: Node, key: String, action: Callable) -> Button:
 func _list(parent: Control, panel_name: String) -> VBoxContainer:
 	parent.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	parent.add_theme_constant_override("separation", 24)
-	var scroll := ScrollContainer.new()
+	var scroll := ItemRail.new()
 	scroll.name = panel_name
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.follow_focus = true
@@ -224,9 +283,15 @@ func _details(parent: Control) -> VBoxContainer:
 	var style := StyleBoxFlat.new()
 	style.set_content_margin_all(20.0)
 	plate.add_theme_stylebox_override("panel", UnslopThemeStyler.finish_box(style, UnslopThemeStyler.Finish.CARD))
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	plate.add_child(scroll)
 	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 16)
-	plate.add_child(column)
+	scroll.add_child(column)
 	return column
 
 

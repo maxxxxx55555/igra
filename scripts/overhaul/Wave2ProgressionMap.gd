@@ -794,7 +794,7 @@ func _select_district(idx: int) -> void:
 
 
 func _district_name(idx: int) -> String:
-	return I18nSync.t("DISTRICT_NAME_SUBURBS" if idx == 0 else "DISTRICT_NAME_%02d" % (idx + 1))
+	return LocalizationManager.name_for("DISTRICT_NAME_", DistrictSceneFactory.DISTRICTS[idx])
 
 
 func _power_stage(idx: int) -> int:

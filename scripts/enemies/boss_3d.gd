@@ -32,8 +32,9 @@ var _strike_ms := -1
 var _occluded_for := 0.0
 var _cover_scan := 0.0
 const PHASE_BREATH := 0.90
+const ARCHITECT_VOICE := "res://assets/audio/sfx/architect_sting.ogg"
 const BEAM_KNOCK := "res://assets/audio/sfx/interact/sfx_manhole_knock_metal.ogg"
-const FLOOR_THUD := "res://assets/audio/sfx/mon_brute_hit.ogg"
+const FLOOR_THUD := "res://assets/audio/sfx/step_clank.ogg"
 var _phase_wave: MeshInstance3D
 var _wave_tween: Tween
 var _accent: AudioStreamPlayer3D
@@ -124,7 +125,7 @@ func _tick_ai(delta: float) -> void:
 		var md := get_node_or_null("/root/MusicManager")
 		if md != null and md.has_method("enter_boss"):
 			md.enter_boss()
-			_accent = _play_accent(_accent, "res://assets/audio/sfx/architect_sting.ogg", global_position, -3.0)
+			_accent = _play_accent(_accent, ARCHITECT_VOICE, global_position, -3.0)
 	var ratio: float = hp / max_hp
 	# One phase per health band; a hit may never skip the middle encounter.
 	if phase == Phase.P1 and ratio <= P2_FRACTION:
@@ -585,8 +586,10 @@ func _phase_break(next: Phase) -> void:
 	if is_inside_tree():
 		_rig.phase_recoil()
 		_phase_ripple()
-		var clip := "res://assets/audio/sfx/mon_hunter_roar.ogg" if next == Phase.P2 else "res://assets/audio/sfx/mon_brute_attack.ogg"
-		_accent = _play_accent(_accent, clip, global_position, -4.0)
+		# P2 stretches the resonant body; P3 cuts in on the metallic attack.
+		var span := Vector2(0.14, 1.22) if next == Phase.P2 else Vector2(0.04, 0.76)
+		var pitch := 0.78 if next == Phase.P2 else 1.18
+		_accent = _play_accent(_accent, ARCHITECT_VOICE, global_position, -4.0, pitch, span)
 		if next == Phase.P2:
 			_hint_beam()
 		else:
@@ -595,7 +598,7 @@ func _phase_break(next: Phase) -> void:
 
 # The shared MusicManager owns phase-track crossfades via boss_phase_changed;
 # the boss owns the short foreground accents, including their exact lifetime.
-func _play_accent(voice: AudioStreamPlayer3D, path: String, point: Vector3, db: float) -> AudioStreamPlayer3D:
+func _play_accent(voice: AudioStreamPlayer3D, path: String, point: Vector3, db: float, pitch := 1.0, span := Vector2.ZERO) -> AudioStreamPlayer3D:
 	if not GameManager.is_playing() or not AudioManager.is_unlocked() or AudioManager.is_suspended() or _encounter_ended or is_queued_for_deletion():
 		return voice
 	var stream := load(path) as AudioStream if ResourceLoader.exists(path, "AudioStream") else null
@@ -612,11 +615,17 @@ func _play_accent(voice: AudioStreamPlayer3D, path: String, point: Vector3, db: 
 	# arbiter can yield a low-priority transient, never another attack tell.
 	if not voice.playing and not AudioManager.has_voice_room() and not AudioManager.admit_warning(voice):
 		return voice
-	if AudioManager.admit_clip(stream, voice):
+	# Adjacent phase boundaries can arrive in one tick. They replace the same
+	# authored voice; no additional mixer slot or concurrent onset is needed.
+	if (span != Vector2.ZERO and voice.stream == stream) or AudioManager.admit_clip(stream, voice):
 		voice.global_position = point
 		voice.volume_db = db
+		voice.pitch_scale = pitch
 		voice.stream = stream
-		voice.play()
+		if span == Vector2.ZERO:
+			voice.play()
+		else:
+			AudioManager.play_foley_slice(voice, span)
 	return voice
 
 
@@ -918,7 +927,7 @@ class FallingBeam:
 			return
 		var boss := source as BossMonster
 		if boss != null:
-			boss._land = boss._play_accent(boss._land, FLOOR_THUD, Vector3(global_position.x, floor_y, global_position.z), -3.5)
+			boss._land = boss._play_accent(boss._land, FLOOR_THUD, Vector3(global_position.x, floor_y, global_position.z), -3.5, 0.84)
 		# Area overlaps describe the preceding physics tick. Resolve against
 		# the landing pose, even after a long frame, and respect solid cover.
 		var space := get_world_3d().direct_space_state

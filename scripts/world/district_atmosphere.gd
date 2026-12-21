@@ -10,14 +10,9 @@ var _target_fog: Color = _RAIN_SCATTER
 var _current_fog: Color = _RAIN_SCATTER
 var _district_id: StringName = &""
 
-## BUGS_FOR_CLAUDE #4: docs/REPORT_AUDIO_DETAIL.md T2 delivered 40 per-district
-## detail beds (30s seamless loops) documenting this script as the consumer,
-## but nothing here ever loaded them. Layered under the main
-## `<district>_dark.ogg` bed (owned by MusicManager) as a second, quieter
-## accent loop; one random file per district switch, at DETAIL_BASE_DB plus
-## that file's LUFS offset from the report (compensates files recorded
-## quieter than the -18 LUFS ambience canon back toward it). v10 N027: the nine loops that were one steady low tone or rumble (the owner's rule is no hum beds;
-## tools/qa_sim/hum_scan.py measures it) are not listed and their files are gone; the substation keeps none.
+## Local details sit below the district bed. Each file keeps its mastering
+## trim; the substation is deliberately absent from this rotation.
+const DETAIL_FADE_SEC := 0.75
 const DETAIL_BASE_DB: float = -20.0
 const DETAIL_BEDS: Dictionary = {
 	&"suburbs": {"suburbs_dog_bark": 2.8, "suburbs_porch_creak": 0.0, "suburbs_wind_leaves": 0.0},
@@ -32,6 +27,12 @@ const DETAIL_BEDS: Dictionary = {
 	&"power_station": {"power_station_hv_whine": 0.0, "power_station_cooling_fan": 0.0},
 }
 var _detail_player: AudioStreamPlayer
+var _detail_tail: AudioStreamPlayer
+var _detail_bag: Array = []
+var _last_detail: String = ""
+var _detail_gain := 0.0
+var _tail_gain := 0.0
+var _detail_started := false
 var _detail_district: StringName = &""
 ## Wave 3: the damp night air of the owner's reference (drizzle on the roofs
 ## and the gutter) rides under every district bed on the Ambient bus.
@@ -42,10 +43,8 @@ var _wet_night: AudioStreamPlayer = null
 func _ready() -> void:
 	# Resolve the local tint after WorldEnvSetup meters stage energy.
 	process_priority = 51
-	_detail_player = AudioStreamPlayer.new()
-	_detail_player.name = "DistrictDetailBed"
-	_detail_player.bus = "Ambient" if AudioServer.get_bus_index("Ambient") >= 0 else "Master"
-	add_child(_detail_player)
+	_detail_player = _make_detail_deck("DistrictDetailBed")
+	_detail_tail = _make_detail_deck("DistrictDetailTail")
 	_build_wet_night()
 	EventBus.weather_changed.connect(_on_weather)
 	EventBus.district_stage_changed.connect(_on_power)
@@ -103,49 +102,85 @@ func _set_palette(id: StringName) -> void:
 	_on_weather(0, "", 0.0, WeatherSystem.rain_strength())
 	_apply_airlight(1.0)
 
+func _make_detail_deck(deck_name: String) -> AudioStreamPlayer:
+	var deck := AudioStreamPlayer.new()
+	deck.name = deck_name
+	deck.bus = &"Ambient" if AudioServer.get_bus_index(&"Ambient") >= 0 else &"Master"
+	add_child(deck)
+	return deck
+
 func _update_detail_bed(id: StringName) -> void:
 	if id == _detail_district:
 		return
 	_detail_district = id
-	# In particular the substation has no detail bed. Never restart the
-	# previous district's track there on the next _sync_detail_bed.
-	_detail_player.stop()
-	_detail_player.stream = null
-	var beds: Dictionary = DETAIL_BEDS.get(id, {})
+	_detail_bag.clear()
+	_last_detail = ""
+	_detail_started = false
+	for deck: AudioStreamPlayer in [_detail_player, _detail_tail]:
+		deck.stop()
+		deck.stream = null
+	if _load_next_detail(_detail_player):
+		_sync_detail_bed()
+
+func _load_next_detail(deck: AudioStreamPlayer) -> bool:
+	var beds: Dictionary = DETAIL_BEDS.get(_detail_district, {})
 	if beds.is_empty():
-		return
-	var files: Array = beds.keys()
-	var file: String = files[randi() % files.size()]
-	var path: String = "res://assets/audio/ambience/district_details/%s.ogg" % file
-	if not ResourceLoader.exists(path):
-		return
-	var stream := load(path) as AudioStream
-	if stream == null:
-		return
-	if stream is AudioStreamOggVorbis:
-		(stream as AudioStreamOggVorbis).loop = true
-	_detail_player.stream = stream
-	_detail_player.volume_db = DETAIL_BASE_DB + float(beds[file])
-	_sync_detail_bed()
+		return false
+	if _detail_bag.is_empty():
+		_detail_bag = beds.keys()
+		_detail_bag.shuffle()
+		if _detail_bag.size() > 1 and _detail_bag.back() == _last_detail:
+			_detail_bag[-1] = _detail_bag[0]
+			_detail_bag[0] = _last_detail
+	_last_detail = _detail_bag.pop_back()
+	var path := "res://assets/audio/ambience/district_details/%s.ogg" % _last_detail
+	deck.stream = load(path) as AudioStream if ResourceLoader.exists(path) else null
+	deck.volume_db = DETAIL_BASE_DB + float(beds[_last_detail])
+	return deck.stream != null
 
 func _sync_detail_bed() -> void:
-	# Loading a checkpoint can emit district_entered from the menu, before
-	# the first input. Do not create a paused mixer voice with no owner.
 	if _detail_player.stream == null or not MusicManager._audio_unlocked:
 		return
-	var active := GameManager.is_playing() and not get_tree().paused
-	if active and not _detail_player.playing:
+	var active := GameManager.is_playing() and not get_tree().paused and not AudioManager.is_suspended()
+	_detail_player.stream_paused = not active
+	if _detail_tail.stream != null:
+		_detail_tail.stream_paused = not active
+	if not active:
+		return
+	if not _detail_player.playing:
+		# Advance at natural EOF in idle, not inside the mixer's finished signal.
+		if not AudioManager.has_voice_room():
+			return
+		if _detail_started and not _load_next_detail(_detail_player):
+			return
 		_detail_player.play()
-	if _detail_player.stream_paused == active:
-		_detail_player.stream_paused = not active
+		_detail_started = true
+	var position := _detail_player.get_playback_position()
+	if _detail_tail.stream != null:
+		# The incoming playback cursor freezes on pause, unlike a wall timer.
+		var angle := clampf(position / DETAIL_FADE_SEC, 0.0, 1.0) * PI * 0.5
+		_detail_player.volume_linear = _detail_gain * sin(angle)
+		_detail_tail.volume_linear = _tail_gain * cos(angle)
+		if position >= DETAIL_FADE_SEC or not _detail_tail.playing:
+			_detail_tail.stop()
+			_detail_tail.stream = null
+			_detail_player.volume_linear = _detail_gain
+	elif position >= _detail_player.stream.get_length() - DETAIL_FADE_SEC and AudioManager.has_voice_room():
+		if not _load_next_detail(_detail_tail):
+			return
+		var outgoing := _detail_player
+		_detail_player = _detail_tail
+		_detail_tail = outgoing
+		_tail_gain = outgoing.volume_linear
+		_detail_gain = _detail_player.volume_linear
+		_detail_player.volume_linear = 0.0
+		_detail_player.play()
 
 func _on_state_changed(state: int) -> void:
 	if not GameManager.is_playing():
 		_front.settle()
 	if state == GameManager.GameState.MENU:
-		_detail_player.stop()
-		_detail_player.stream = null
-		_detail_district = &""
+		_update_detail_bed(&"")
 		if is_instance_valid(_wet_night):
 			_wet_night.stop()
 
@@ -162,7 +197,7 @@ func _exit_tree() -> void:
 	if EventBus.game_state_changed.is_connected(_on_state_changed):
 		EventBus.game_state_changed.disconnect(_on_state_changed)
 	_env = null
-	for player: AudioStreamPlayer in [_wet_night, _detail_player]:
+	for player: AudioStreamPlayer in [_wet_night, _detail_player, _detail_tail]:
 		if is_instance_valid(player):
 			player.stop()
 			player.stream = null

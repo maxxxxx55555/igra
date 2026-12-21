@@ -49,9 +49,14 @@ var _motion := _Motion.new()
 var _part: Node3D
 var _pump_grip: ShaderMaterial
 var _rack_age := -1.0
+var _fill_district: StringName
 
 
 func _enter_tree() -> void:
+	_fill_district = StringName(DistrictManager.current_district)
+	_update_fill()
+	EventBus.flashlight_state_changed.connect(_update_fill.unbind(1))
+	EventBus.district_stage_changed.connect(_update_fill.unbind(2))
 	if not EventBus.district_entered.is_connected(_district_changed):
 		EventBus.district_entered.connect(_district_changed)
 	if not EventBus.settings_changed.is_connected(_comfort_changed):
@@ -122,7 +127,16 @@ func _reset_pose() -> void:
 		weapon.cancel_case()
 
 
-func _district_changed(_id: StringName) -> void:
+func _update_fill() -> void:
+	var lit: bool = get_parent().get("flashlight_enabled") == true or PowerGrid.get_stage(_fill_district) > DistrictData.Stage.DARK
+	for weapon: WeaponBase in _weapons.values():
+		(weapon.get_node("ViewmodelLight") as OmniLight3D).visible = lit
+
+
+func _district_changed(id: StringName) -> void:
+	_fill_district = id
+	if id != &"":
+		_update_fill()
 	_reset_pose()
 	_Effects.clear()
 	_Cases.clear()
@@ -172,6 +186,7 @@ func _spawn(id: StringName) -> void:
 	viewmodel_light.position = Vector3(-0.16, 0.16, 0.08)
 	weapon.add_child(viewmodel_light)
 	_weapons[id] = weapon
+	_update_fill()
 
 ## A weapon found in the world: kept for the run (and the save) and announced.
 func unlock(id: StringName) -> bool:
@@ -290,6 +305,8 @@ func _display_name(id: StringName) -> String:
 
 func _exit_tree() -> void:
 	if is_instance_valid(EventBus):
+		EventBus.flashlight_state_changed.disconnect(_update_fill.unbind(1))
+		EventBus.district_stage_changed.disconnect(_update_fill.unbind(2))
 		if EventBus.district_entered.is_connected(_district_changed):
 			EventBus.district_entered.disconnect(_district_changed)
 		if EventBus.settings_changed.is_connected(_comfort_changed):

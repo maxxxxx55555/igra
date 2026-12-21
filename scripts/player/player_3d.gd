@@ -1222,6 +1222,7 @@ func _update_battery(delta: float) -> void:
 	# элемента, то есть ручка делит запас, а значит умножает расход.
 	var batt_mult: float = NewGamePlus.get_modifier_multiplier("battery")
 	var drain: float = BATTERY_DRAIN_PER_SEC / batt_mult if batt_mult > 0.0 else BATTERY_DRAIN_PER_SEC
+	drain *= SettingsManager.difficulty_scale("battery_drain")
 	drain *= 1.0 - _flashlight_drain_cut
 	drain *= _shop_flashlight_drain_mult()
 	if is_beam_focused():

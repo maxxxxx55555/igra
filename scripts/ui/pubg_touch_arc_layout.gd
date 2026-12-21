@@ -199,6 +199,10 @@ static func _place_named(
 	report["placed"] = int(report["placed"]) + 1
 
 
+static func hotbar_shift(unit: float, left: bool, joystick_end: float) -> float:
+	return maxf(0.0, joystick_end - SAFE_MARGIN_X) * 0.5 if left and unit > 1.0 else 0.0
+
+
 static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Vector2.ZERO, button_scale: float = 1.0, left: bool = false, joystick_end: float = 0.0) -> Dictionary:
 	var report: Dictionary = {
 		"origin": origin,
@@ -225,9 +229,11 @@ static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Ve
 	# Reserve the six-slot dock and joystick first. Bound the pitch once:
 	# independently clamping centres to the safe edge can stack two circles.
 	var edge := maxf(SAFE_MARGIN_X, joystick_end + 16.0) if left else SAFE_MARGIN_X
-	var span := viewport_size.x * 0.5 - DOCK_HALF_WIDTH - edge - MIN_GAP_PX
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(hud_root.get_viewport()) if hud_root.is_inside_tree() else 1.0
+	var dock_half := maxf(DOCK_HALF_WIDTH, (6.0 * 48.0 + 5.0 * 8.0) * unit * 0.5)
+	var span := viewport_size.x * 0.5 + hotbar_shift(unit, left, joystick_end) - dock_half - edge - MIN_GAP_PX
 	var scale := clampf(minf(viewport_size.y / 720.0, viewport_size.x / 1280.0), 0.78, 1.25)
-	var minimum := maxf(56.0, UiScale.min_touch())
+	var minimum := maxf(56.0, ceilf(maxf(48.0 * unit, UiScale.min_touch())))
 	# Reflow the eight live slots if safe insets and the density floor
 	# leave too little width for three columns beside the joystick.
 	var floor_pitch := minimum + MIN_GAP_PX

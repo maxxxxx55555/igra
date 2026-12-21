@@ -1802,17 +1802,15 @@ func _change_state(new_state: State) -> void:
 ## Each entry: cue name -> {"file": String, "db": float, "range": float}
 var _cues: Dictionary = {}
 var _cue_cooldown: Dictionary = {}
+var _vocal: AudioStreamPlayer3D
 
 func _set_cues(cues: Dictionary) -> void:
 	_cues = cues
 
-## The file of a cue: the OGG when the conversion shipped it, the WAV of a clip under half a second otherwise, "" when neither is there (the monster stays silent, as before).
+## All shipped species cues use the Ogg bank.
 static func cue_path(file: String) -> String:
-	for ext: String in [".ogg", ".ogg"]:
-		var path: String = "res://assets/audio/sfx/%s%s" % [file, ext]
-		if ResourceLoader.exists(path):
-			return path
-	return ""
+	var path := "res://assets/audio/sfx/%s.ogg" % file
+	return path if ResourceLoader.exists(path) else ""
 
 ## Plays a positional cue if defined; throttled so chase re-entry cannot spam.
 func play_cue(cue: StringName, min_interval: float = 2.0) -> void:
@@ -1842,11 +1840,31 @@ func play_cue(cue: StringName, min_interval: float = 2.0) -> void:
 		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_DISABLED
 		stream.set_meta(&"clip_path", path)
 	var gain := minf(float(data.get("db", -6.0)), -6.0)
-	var voice := am.play_sound_3d(stream, global_position, gain, &"Combat") as AudioStreamPlayer3D
+	var span: Vector2 = data.get("span", Vector2.ZERO)
+	if cue == &"death" and span != Vector2.ZERO and is_instance_valid(_vocal) and _vocal.playing \
+			and _vocal.stream == stream and _vocal.get_meta(&"vocal_owner", 0) == get_instance_id() and not AudioManager.is_suspended():
+		_vocal.stop()
+		_vocal.global_position = global_position
+		_vocal.volume_db = gain
+		_vocal.pitch_scale = 1.0
+		AudioManager.play_foley_slice(_vocal, span)
+		return
+	var voice := am.play_sound_3d(stream, global_position, gain, &"Combat", span) as AudioStreamPlayer3D
+	if is_instance_valid(voice) and voice.playing:
+		_vocal = voice
+		voice.set_meta(&"vocal_owner", get_instance_id())
+	# A kill can land inside the mixer's 60 ms duplicate window for a charge
+	# or scream. Give its distinct release one more pooled slot after that edge.
+	if voice == null and cue == &"death" and span != Vector2.ZERO and AudioManager.is_unlocked() and not AudioManager.is_suspended():
+		get_tree().create_timer(0.08, false).timeout.connect(_release_death_tail.bind(stream, global_position, gain, span), CONNECT_ONE_SHOT)
 	if is_instance_valid(voice) and cue == &"growl":
 		# Distinguish this low, distant warning from the actual attack.
 		# AudioManager resets pitch on each checkout of a pooled voice.
 		voice.pitch_scale = 0.76
+
+func _release_death_tail(stream: AudioStream, point: Vector3, gain: float, span: Vector2) -> void:
+	if ai_state == State.DEAD and not is_queued_for_deletion() and GameManager.is_playing() and not AudioManager.is_suspended():
+		AudioManager.play_sound_3d(stream, point, gain, &"Combat", span)
 
 ## RESCUE WAVE P2.5: boss/mini-boss encounter-start one-shot (architect/
 ## tvar stings) — separate from play_cue() above since those are

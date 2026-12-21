@@ -37,7 +37,16 @@ var _selected: int = -1
 var _filter: int = -1
 var _drop_armed: bool = false
 var _next_use_ms := 0
+var _layout_viewport: Viewport
+var _page: ScrollContainer
+var _page_content: Control
 var _stage: Control
+var _section: Control
+var _sections: Array[Control] = []
+var _frame: Control
+var _warning: Control
+var _footer_trim: Control
+var _pack_surface: Control
 var _title: Label
 var _load: Label
 var _equip_title: Label
@@ -67,22 +76,34 @@ func _ready() -> void:
 	dim.color = ThemeProvider.COLOR_BG_DARK
 	add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_page = ScrollContainer.new()
+	_page.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_page.follow_focus = true
+	add_child(_page)
+	_page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_page_content = Control.new()
+	_page_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_page_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_page_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_page.add_child(_page_content)
 	_stage = Control.new()
+	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.size = CANVAS
-	add_child(_stage)
-	var frame := _put(_panel(KIT.box(Color(KIT.BG, 0.96), KIT.EDGE, 1, 2)), Rect2(24, 24, 1232, 672))
+	_page_content.add_child(_stage)
+	_frame = _put(_panel(KIT.box(Color(KIT.BG, 0.96), KIT.EDGE, 1, 2)), Rect2(24, 24, 1232, 672))
 	_title = _put(KIT.label("", 28, KIT.TEXT, true), Rect2(60, 52, 360, 40)) as Label
-	UnslopThemeStyler.UIWindowFrame.apply(frame, _title)
-	(frame.material as ShaderMaterial).set_shader_parameter(&"vignette", 0.95)
-	(frame.material as ShaderMaterial).set_shader_parameter(&"panel_color", Color(KIT.RAISED, 0.78))
-	_put(UIManager.make_live_warning(&"inventory", UIManager.close.bind(&"inventory", true)), Rect2(438, 42, 264, 52))
+	UnslopThemeStyler.UIWindowFrame.apply(_frame, _title)
+	(_frame.material as ShaderMaterial).set_shader_parameter(&"vignette", 0.95)
+	(_frame.material as ShaderMaterial).set_shader_parameter(&"panel_color", Color(KIT.RAISED, 0.78))
+	_warning = _put(UIManager.make_live_warning(&"inventory", UIManager.close.bind(&"inventory", true)), Rect2(438, 42, 264, 52))
 	_load = _put(KIT.label("", 18, KIT.TEXT_DIM), Rect2(720, 58, 376, 30)) as Label
 	_load.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_close = _put(_action("", true, "", UIManager.close.bind(&"inventory"), &"ghost"), Rect2(1112, 44, 112, 48)) as Button
-	_build_equipment()
 	_build_items()
 	_build_inspector()
+	_build_equipment()
 	_build_footer()
+	_grid.minimum_size_changed.connect(_fit)
 	_wire()
 
 func _enter_tree() -> void:
@@ -91,6 +112,8 @@ func _enter_tree() -> void:
 
 func _wire() -> void:
 	resized.connect(_fit)
+	_layout_viewport = get_viewport()
+	_layout_viewport.size_changed.connect(_fit)
 	visibility_changed.connect(_on_visibility)
 	EventBus.ui_screen_opened.connect(_on_opened)
 	EventBus.ui_screen_closed.connect(_on_closed)
@@ -108,6 +131,9 @@ func _exit_tree() -> void:
 	if not resized.is_connected(_fit):
 		return
 	resized.disconnect(_fit)
+	if is_instance_valid(_layout_viewport) and _layout_viewport.size_changed.is_connected(_fit):
+		_layout_viewport.size_changed.disconnect(_fit)
+	_layout_viewport = null
 	visibility_changed.disconnect(_on_visibility)
 	EventBus.ui_screen_opened.disconnect(_on_opened)
 	EventBus.ui_screen_closed.disconnect(_on_closed)
@@ -125,6 +151,7 @@ func _reset_selection() -> void:
 	_filter = -1
 	_drop_armed = false
 	_next_use_ms = 0
+	_page.scroll_vertical = 0
 	_scroll.scroll_vertical = 0
 
 # UIManager can cancel a fading close without changing visible at all.
@@ -177,15 +204,77 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_on_drop()
 		get_viewport().set_input_as_handled()
 
-## The design canvas is scaled to the screen and centred; the text keeps its design size relative to it.
+## The full plate stays as authored. When that would shrink its actions,
+## wrap its cards in device pixels and scroll the complete sheet vertically.
 func _fit() -> void:
+	if not is_inside_tree():
+		return
 	var factor := minf(size.x / CANVAS.x, size.y / CANVAS.y)
-	_stage.scale = Vector2.ONE * factor
-	_stage.position = (size - CANVAS * factor) * 0.5
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	var compact := factor < unit - 0.001
+	_page.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if compact else ScrollContainer.SCROLL_MODE_DISABLED
+	_footer_trim.visible = not compact
+	# A swipe beginning on a pack cell has one owner, even after capacity grows.
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if compact else ScrollContainer.SCROLL_MODE_AUTO
+	_scroll.mouse_filter = Control.MOUSE_FILTER_PASS if compact else Control.MOUSE_FILTER_STOP
+	_scroll.size.y = maxf(304.0, _grid.get_combined_minimum_size().y) if compact else 304.0
+	_pack_surface.size.y = 424.0 + _scroll.size.y - 304.0
+	(_pack_surface.get_parent() as Control).size.y = _pack_surface.size.y
+	if not compact:
+		_page_content.custom_minimum_size.y = 0.0
+		_stage.scale = Vector2.ONE * factor
+		_stage.position = (size - CANVAS * factor) * 0.5
+		for section in _sections:
+			section.position = section.get_meta(&"plate_origin")
+		for control: Control in [_frame, _title, _warning, _load, _close]:
+			var plate: Rect2 = control.get_meta(&"plate_rect")
+			control.position = plate.position
+			control.size = plate.size
+		return
+	var safe := UiScale.insets(size)
+	var scroll_width := _page.get_v_scroll_bar().get_combined_minimum_size().x
+	var width := (size.x - safe.x - safe.z - scroll_width) / unit
+	_stage.scale = Vector2.ONE * unit
+	_stage.position = Vector2(safe.x, safe.y)
+	_title.position = Vector2(12, 8)
+	_title.size.x = width - _close.size.x - 36.0
+	_close.position = Vector2(width - _close.size.x - 12.0, 8)
+	_warning.position = Vector2(12, 64)
+	_load.position = Vector2(_warning.position.x + _warning.size.x + 8.0, 72)
+	_load.size.x = width - _load.position.x - 12.0
+	var cursor := Vector2(12, 128)
+	var row_height := 0.0
+	for card in _sections:
+		if card == _footer_trim:
+			continue
+		if cursor.x > 12.0 and cursor.x + card.size.x > width - 12.0:
+			cursor = Vector2(12.0, cursor.y + row_height + 12.0)
+			row_height = 0.0
+		card.position = cursor
+		cursor.x += card.size.x + 12.0
+		row_height = maxf(row_height, card.size.y)
+	_frame.position = Vector2.ZERO
+	_frame.size = Vector2(width, cursor.y + row_height + 12.0)
+	_page_content.custom_minimum_size.y = safe.y + _frame.size.y * unit + safe.w
+
+func _start_card(rect: Rect2) -> Control:
+	_section = Control.new()
+	_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_section.set_meta(&"plate_origin", rect.position)
+	_section.position = rect.position
+	_section.size = rect.size
+	_stage.add_child(_section)
+	_sections.append(_section)
+	return _section
 
 func _put(node: Control, rect: Rect2) -> Control:
-	_stage.add_child(node)
-	node.position = rect.position
+	if _section == null:
+		_stage.add_child(node)
+		node.set_meta(&"plate_rect", rect)
+		node.position = rect.position
+	else:
+		_section.add_child(node)
+		node.position = rect.position - _section.position
 	node.size = rect.size
 	return node
 
@@ -215,6 +304,7 @@ func _draw_schematic(plate: Control) -> void:
 			plate.draw_line(Vector2(center + side * 30, y), Vector2(center + side * 72, y), Color(ink, 0.45))
 
 func _build_equipment() -> void:
+	_start_card(Rect2(44, 138, 330, 424))
 	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(44, 138, 330, 424))
 	_equip_title = _put(KIT.label("", 18, KIT.AMBER, true), Rect2(56, 152, 306, 30)) as Label
 	_put(_bar(ThemeProvider.COLOR_BORDER), Rect2(56, 188, 306, 1))
@@ -236,7 +326,8 @@ func _build_equipment() -> void:
 
 
 func _build_items() -> void:
-	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(388, 138, 466, 424))
+	_start_card(Rect2(388, 138, 466, 424))
+	_pack_surface = _put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(388, 138, 466, 424))
 	var filters := _put(HBoxContainer.new(), Rect2(396, 140, 450, 48)) as HBoxContainer
 	filters.add_theme_constant_override("separation", GAP)
 	for i in RARITY_KEYS.size() + 1:
@@ -258,6 +349,7 @@ func _build_items() -> void:
 	_scroll.follow_focus = true
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_grid = GridContainer.new()
+	_grid.mouse_filter = Control.MOUSE_FILTER_PASS
 	_grid.columns = COLUMNS
 	_grid.add_theme_constant_override("h_separation", GAP)
 	_grid.add_theme_constant_override("v_separation", GAP)
@@ -266,6 +358,7 @@ func _build_items() -> void:
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _build_inspector() -> void:
+	_start_card(Rect2(868, 138, 368, 424))
 	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(868, 138, 368, 424))
 	_put(_panel(KIT.box(KIT.BG, KIT.EDGE_DIM)), Rect2(884, 154, 336, 128))
 	_put(_bar(AntiSlopThemeDirector.COL_SODIUM_DIM), Rect2(884, 287, 336, 1))
@@ -281,9 +374,11 @@ func _build_inspector() -> void:
 	_actions.add_theme_constant_override("separation", GAP)
 
 func _build_footer() -> void:
+	_footer_trim = _start_card(Rect2(44, 584, 1192, 88))
 	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(44, 584, 1192, 88))
 	for x in [448, 828]:
 		_put(_bar(ThemeProvider.COLOR_BORDER), Rect2(x, 596, 1, 64))
+	_start_card(Rect2(56, 588, 376, 78))
 	_quick_title = _put(KIT.label("", 14, KIT.TEXT_DIM, true), Rect2(56, 588, 240, 20)) as Label
 	var strip := _put(HBoxContainer.new(), Rect2(56, 610, 376, 56)) as HBoxContainer
 	strip.add_theme_constant_override("separation", GAP)
@@ -294,6 +389,7 @@ func _build_footer() -> void:
 		InputService.guard_button(target)
 		target.gui_input.connect(_bind_selected.bind(i))
 		target.focus_mode = Control.FOCUS_ALL
+		target.mouse_filter = Control.MOUSE_FILTER_PASS
 		target.custom_minimum_size = QUICK_TARGET
 		KIT.style_button(target, &"slot")
 		var key := KIT.label(str(i + 1), 14, KIT.AMBER, true)
@@ -308,9 +404,11 @@ func _build_footer() -> void:
 		strip.add_child(target)
 		_quick_targets.append(target)
 	# Stack both input hints together, leaving the vitals a separate column.
+	_start_card(Rect2(466, 590, 344, 76))
 	_quick_hint = _put(KIT.label("", 16, HINT_INK), Rect2(466, 590, 344, 40)) as Label
-	_vitals = _put(KIT.label("", 14, KIT.TEXT), Rect2(846, 590, 374, 76)) as Label
 	_hints = _put(KIT.label("", 14, KIT.TEXT_DIM), Rect2(466, 632, 344, 34)) as Label
+	_start_card(Rect2(846, 590, 374, 76))
+	_vitals = _put(KIT.label("", 14, KIT.TEXT), Rect2(846, 590, 374, 76)) as Label
 	_vitals.add_theme_constant_override("line_spacing", 2)
 	for column: Label in [_quick_hint, _vitals, _hints]:
 		column.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -319,6 +417,7 @@ func _build_footer() -> void:
 func _tab(handler: Callable) -> Button:
 	var tab := Button.new()
 	tab.focus_mode = Control.FOCUS_ALL
+	tab.mouse_filter = Control.MOUSE_FILTER_PASS
 	tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tab.custom_minimum_size.y = 48.0
 	tab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -334,6 +433,7 @@ func _action(text: String, enabled: bool, reason: String, handler: Callable, kin
 	button.disabled = not enabled
 	button.tooltip_text = "" if enabled else reason
 	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_filter = Control.MOUSE_FILTER_PASS
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.add_theme_font_size_override("font_size", 18)
 	InputService.guard_button(button)
@@ -478,6 +578,7 @@ func _cell(index: int, data: ItemData, count: int) -> Button:
 	var button: Button = QUICK_CELL.new()
 	button.item_id = data.id
 	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_filter = Control.MOUSE_FILTER_PASS
 	button.custom_minimum_size = SLOT
 	button.icon = data.icon
 	button.expand_icon = true

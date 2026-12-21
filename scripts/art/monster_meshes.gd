@@ -259,7 +259,12 @@ static func _socket_sleeves(st: SurfaceTool, base: ArrayMesh, form: Dictionary) 
 			arch += r * absf(shape.x) * (1.55 if cut == &"scutes" else 0.80)
 			mass += absf(shape.x) * (0.60 if cut == &"scutes" else 0.24)
 		var ridge := start.lerp(end, 0.49) + Vector3(0.0, arch, r * (0.22 if low else 0.0))
-		_stroke(st, [start, ridge, end + Vector3(0, 0.13 * r, 0), end - Vector3.UP * r * 0.38], [0.75, mass, 0.90, 0.43], r * 1.02, r * 1.10, 8, 0.90)
+		if not arm and cut in [&"scutes", &"cleft", &"crown"]:
+			# A folded hip, not an exposed ball: the skirt turns under the
+			# moving thigh and buries its last ring inside the muscle.
+			_stroke(st, [start, ridge, end, end - Vector3.UP * r * 0.82], [0.74, 1.14, 1.03, 0.47], r * 1.07, r * 1.13, 8, 0.90)
+		else:
+			_stroke(st, [start, ridge, end + Vector3(0, 0.13 * r, 0), end - Vector3.UP * r * 0.38], [0.75, mass, 0.90, 0.43], r * 1.02, r * 1.10, 8, 0.90)
 	if not form.has("neck_target"):
 		return
 	var neck: Vector3 = form["neck_target"]
@@ -299,7 +304,7 @@ static func _thorax(st: SurfaceTool, base: ArrayMesh, form: Dictionary) -> void:
 		# The garment itself is the folded, notched mantle. No floating ribbons
 		# or ribs over the cloth. The Architect's oxide gorget lies at its neck.
 		if cut == &"crown":
-			_gorget(st, c, e)
+			_gorget(st, c, e, faces)
 		return
 	for i in count:
 		var t := float(i) / maxf(1.0, count - 1.0)
@@ -341,21 +346,36 @@ static func _thorax(st: SurfaceTool, base: ArrayMesh, form: Dictionary) -> void:
 			var outward := Vector3(cos(angle), 0.0, sin(angle))
 			var seat := c + (outward * (0.72 + 0.12 * sin(i)) + Vector3.UP * (0.56 - 0.26 * (i % 3))) * e
 			var end := seat + (outward * (0.50 if cut == &"pauldrons" else 0.34) + Vector3.DOWN * 0.47) * e
-			_stroke(st, [seat, seat + outward * e * 0.34 + Vector3.UP * e.y * 0.09, end], [0.72, 1.0, 0.26], e.x * 0.34, e.z * 0.23, 4, 0.63 if cut == &"cinder" else 1.0)
+			if cut == &"scutes":
+				# Seat the shoulder plate on the actual asymmetric hide. Its
+				# trailing lip overlaps the skin instead of ending in mid-air.
+				seat = _hide_point(Vector3(c.x, seat.y, c.z), outward * e, faces, -e.z * 0.09)
+				end = _hide_point(Vector3(c.x, end.y, c.z), outward * e, faces, -e.z * 0.025)
+			_stroke(st, [seat, seat + outward * e * (0.23 if cut == &"scutes" else 0.34) + Vector3.UP * e.y * 0.09, end], [0.72, 1.0, 0.26], e.x * 0.34, e.z * 0.23, 4, 0.63 if cut == &"cinder" else 1.0)
 			if cut != &"cinder":
-				var stud := seat + outward * e * 0.35
+				var stud := seat + outward * e * (0.22 if cut == &"scutes" else 0.35)
 				_stroke(st, [stud, stud + outward * e * 0.13], [1.0, 0.50], e.x * 0.08, e.z * 0.08, 3)
 	elif not low:
 		# A crossed tendon pulls the left clavicle off line; the torn side
 		# on the Hunter and the distended right flank on Tvar read in profile.
-		_stroke(st, [c + Vector3(-0.90, 0.64, 0.05) * e, c + Vector3(-0.64, 0.87, -0.38) * e, c + Vector3(cant, 0.29, -1.02) * e, c + Vector3(0.49, -0.19, -0.77) * e], [0.18, 1.0, 0.66, 0.11], e.x * 0.16, e.z * 0.15, 4)
+		var tendon: Array = []
+		for uv: Vector3 in [Vector3(-0.90, 0.64, 0.05), Vector3(-0.64, 0.87, -0.38), Vector3(cant, 0.29, -1.02), Vector3(0.49, -0.19, -0.77)]:
+			var pt := c + uv * e
+			if cut == &"cleft":
+				pt = _hide_point(Vector3(c.x, pt.y, c.z), Vector3(uv.x * e.x, 0, uv.z * e.z), faces, -0.02 * e.z)
+			tendon.append(pt)
+		_stroke(st, tendon, [0.18, 1.0, 0.66, 0.11], e.x * 0.16, e.z * 0.15, 4)
 
 
 # Oxidised collar: overlapping facets over a cloth ground, not floating
 # panels. Front makes a definite V, separate from the pale ossified face.
-static func _gorget(st: SurfaceTool, c: Vector3, e: Vector3) -> void:
+static func _gorget(st: SurfaceTool, c: Vector3, e: Vector3, faces: PackedVector3Array) -> void:
 	for side: float in [-1.0, 1.0]:
-		_stroke(st, [c + Vector3(side * 0.70, 0.59, 0.05) * e, c + Vector3(side * 0.66, 0.65, -0.54) * e, c + Vector3(side * 0.33, 0.35, -0.78) * e, c + Vector3(side * 0.04, 0.18, -0.76) * e], [0.47, 1.0, 0.75, 0.17], e.x * 0.26, e.z * 0.21, 6, 0.88, false, Color(0.56, 0.68, 0.57))
+		var lap: Array = []
+		for uv: Vector3 in [Vector3(side * 0.70, 0.59, 0.05), Vector3(side * 0.66, 0.65, -0.54), Vector3(side * 0.33, 0.35, -0.78), Vector3(-side * 0.025, 0.18, -0.76)]:
+			var under := 0.055 if side < 0.0 else 0.015
+			lap.append(_hide_point(c + Vector3.UP * uv.y * e.y, Vector3(uv.x * e.x, 0, uv.z * e.z), faces, -e.z * under))
+		_stroke(st, lap, [0.47, 1.0, 0.75, 0.22], e.x * 0.26, e.z * 0.21, 6, 0.88, false, Color(0.56, 0.68, 0.57))
 
 
 # Relief patches have a buried skirt and a lifted, beveled face. Cast the

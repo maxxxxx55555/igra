@@ -24,6 +24,7 @@ func _ready() -> void:
 	_set_cues({
 		&"chase": {"file": "monster_watcher_breath", "db": -10.0},
 		&"scream": {"file": "mon_watcher_scream", "db": -2.0},
+		&"death": {"file": "mon_watcher_scream", "db": -6.0, "span": Vector2(0.80, 0.86)},
 	})
 
 func _handle_light_reaction(_delta: float) -> void:

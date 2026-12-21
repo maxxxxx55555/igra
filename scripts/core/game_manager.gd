@@ -458,6 +458,7 @@ func trigger_win() -> void:
 		winner.set("gameplay_active", false)
 	get_tree().paused = false
 	_change_state(GameState.WIN)
+	EndingsManager.evaluate_victory_ending()
 	EventBus.game_won.emit()
 
 func return_to_menu() -> void:

@@ -45,8 +45,8 @@ const COURTS := {
 	&"park": ["arch", "fallen"], &"school": ["goals", "board"],
 	&"hospital": ["ambulance", "stretcher"], &"gas_station": ["island", "tyre_shop"],
 	&"police": ["roadblock", "radio"], &"warehouses": ["dock", "gantry"],
-	&"industrial": ["valves", "drum"], &"substation": ["cage", "drum"],
-	&"power_station": ["valves", "cage"],
+	&"industrial": ["valves", "drum"], &"substation": ["cage", "isolators"],
+	&"power_station": ["turbine", "intake"],
 }
 const COURT_STATIONS := [
 	Vector2(0.27, 0.64), Vector2(0.65, 0.36), Vector2(0.31, 0.59),
@@ -523,7 +523,7 @@ func _place_courts(id: StringName, streets: Node, clear: Array[Vector2], ground:
 	var half := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(id))
 	for j in 2:
 		var kind: String = COURTS[id][j]
-		var kit := _court_kit(kind, di)
+		var kit := _court_kit(kind)
 		var mesh := _Casting.fabricate(kit.parts)
 		var box := mesh.get_aabb()
 		if kit.hero != &"":
@@ -606,7 +606,7 @@ func _place_courts(id: StringName, streets: Node, clear: Array[Vector2], ground:
 				cluster.add_child(original)
 
 
-func _court_kit(kind: String, district_index: int) -> _CourtKit:
+func _court_kit(kind: String) -> _CourtKit:
 	var k := _CourtKit.new()
 	var iron := _CourtKit.METAL
 	var wood := _CourtKit.TIMBER
@@ -754,7 +754,7 @@ func _court_kit(kind: String, district_index: int) -> _CourtKit:
 				for angle in [0, 60, 120]:
 					k.board(Vector3(x, 1.06, 0.32), Vector3(0.38, 0.034, 0.031), iron, Vector3(0, angle, 0))
 		"cage":
-			var width := 1.5 if district_index == 9 else 1.77
+			var width := 1.50
 			for x: float in [-width, width]:
 				for z: float in [-0.92, 0.92]:
 					k.board(Vector3(x, 1.15, z), Vector3(0.12, 2.30, 0.12), iron, Vector3.ZERO, true)
@@ -764,4 +764,34 @@ func _court_kit(kind: String, district_index: int) -> _CourtKit:
 			for h: float in [0.27, 2.18]:
 				k.board(Vector3(0, h, -0.92), Vector3(width * 2.0, 0.09, 0.094), iron)
 			k.stock(&"transformer", Vector2(0.12, -0.06), Vector3(1.39, 1.75, 1.21))
+		"isolators":
+			k.board(Vector3(0, 0.11, 0), Vector3(3.03, 0.22, 0.74), concrete, Vector3.ZERO, true)
+			var porcelain := Color("#969c91")
+			for i in 3:
+				var x := (i - 1) * 0.89
+				var tilt := float(i - 1) * 7.0
+				k.board(Vector3(x, 0.43, 0), Vector3(0.37, 0.46, 0.40), iron, Vector3.ZERO, true)
+				var stem := Transform3D(Basis(Vector3.BACK, deg_to_rad(tilt)), Vector3(x, 0.64, 0))
+				k.pipe(stem * Vector3(0, 0.81, 0), 0.10, 1.63, Vector3(0, 0, tilt), rust)
+				for j in 6:
+					k.pipe(stem * Vector3(0, 0.25 + j * 0.22, 0), 0.22 - j * 0.013, 0.06, Vector3(0, 0, tilt), porcelain)
+		"turbine":
+			k.board(Vector3(0, 0.15, 0), Vector3(3.48, 0.30, 1.53), concrete, Vector3.ZERO, true)
+			for x: float in [-1.07, 1.07]:
+				k.board(Vector3(x, 0.55, 0), Vector3(0.28, 0.52, 0.94), iron, Vector3.ZERO, true)
+			k.pipe(Vector3(0, 1.00, 0), 0.53, 2.91, Vector3(0, 0, 90), rust)
+			for x: float in [-1.40, -0.86, 0.86, 1.40]:
+				k.pipe(Vector3(x, 1.00, 0), 0.61, 0.11, Vector3(0, 0, 90), iron)
+			k.pipe(Vector3(0.72, 1.91, 0), 0.17, 0.82, Vector3(0, 0, -8), rust)
+			k.pipe(Vector3(0.77, 2.30, 0), 0.23, 0.09, Vector3(0, 0, -8), paint)
+		"intake":
+			# Raked river intake grate. Its bars land on two continuous beams.
+			for x: float in [-1.09, 1.09]:
+				k.board(Vector3(x, 0.13, 0), Vector3(0.32, 0.26, 1.74), concrete, Vector3.ZERO, true)
+				k.brace(Vector3(x, 0.24, -0.74), Vector3(x, 1.96, 0.44), 0.14, iron)
+			k.board(Vector3(0, 0.22, -0.72), Vector3(2.46, 0.22, 0.21), iron, Vector3.ZERO, true)
+			k.board(Vector3(0, 1.96, 0.44), Vector3(2.46, 0.18, 0.23), iron, Vector3.ZERO, true)
+			for i in 13:
+				var x := (i - 6) * 0.174
+				k.brace(Vector3(x, 0.27, -0.72), Vector3(x, 1.98, 0.44), 0.056, rust)
 	return k

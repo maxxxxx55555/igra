@@ -49,7 +49,6 @@ func _ready() -> void:
 		_sting_player = AudioStreamPlayer.new()
 		_sting_player.bus = "Music" if AudioServer.get_bus_index("Music") >= 0 else "Master"
 		add_child(_sting_player)
-	EventBus.game_won.connect(_on_game_won)
 	EventBus.game_state_changed.connect(_on_state_changed)
 	if not ending_reached.is_connected(_play_sting):
 		ending_reached.connect(_play_sting)
@@ -62,12 +61,10 @@ func _exit_tree() -> void:
 		ending_reached.disconnect(_play_sting)
 	if not is_instance_valid(EventBus):
 		return
-	if EventBus.game_won.is_connected(_on_game_won):
-		EventBus.game_won.disconnect(_on_game_won)
 	if EventBus.game_state_changed.is_connected(_on_state_changed):
 		EventBus.game_state_changed.disconnect(_on_state_changed)
 
-func _on_game_won() -> void:
+func evaluate_victory_ending() -> void:
 	_evaluate_ending(false)
 
 ## GDD §12.4: a run that ends in death resolves to Dark ("сеть не починена")
@@ -82,8 +79,8 @@ func evaluate_death_ending() -> void:
 ## sting (the Dark full track loops, so it must be stopped explicitly).
 func _on_state_changed(state: int) -> void:
 	if state in [GameManager.GameState.PLAYING, GameManager.GameState.MENU]:
-		if _sting_player.playing:
-			_sting_player.stop()
+		_sting_player.stop()
+		_sting_player.stream = null
 		if _achieved_ending != &"":
 			_achieved_ending = &""
 			_ending_data = {}
@@ -91,6 +88,7 @@ func _on_state_changed(state: int) -> void:
 
 func _evaluate_ending(is_death: bool = false) -> void:
 	_set_ending(_choose_current_ending(is_death))
+	MusicManager.fade_for_ending(is_death)
 	ending_reached.emit(_achieved_ending)
 
 ## FinaleDirector can checkpoint the canonical result before emitting game_won.
@@ -101,6 +99,7 @@ func preview_victory_ending() -> StringName:
 func restore_victory_ending(id: StringName) -> void:
 	if id in [&"truth", &"light", &"hope"]:
 		_set_ending(id)
+		MusicManager.fade_for_ending(false)
 
 func _choose_current_ending(is_death: bool) -> StringName:
 	var dm: Node = get_node_or_null("/root/DistrictManager")
@@ -186,7 +185,12 @@ func force_ending(ending_id: StringName) -> void:
 	_set_ending(ending_id)
 	ending_reached.emit(ending_id)
 
+func has_ending_score() -> bool:
+	return _achieved_ending != &"" and is_instance_valid(_sting_player) and _sting_player.stream != null
+
 func _play_sting(ending_id: StringName) -> void:
+	_sting_player.stop()
+	_sting_player.stream = null
 	var full_path: String = _FULL_TRACK_PATH.get(String(ending_id), "")
 	if full_path != "" and ResourceLoader.exists(full_path):
 		var track: AudioStream = load(full_path)

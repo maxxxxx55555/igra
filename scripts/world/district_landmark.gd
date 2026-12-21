@@ -96,7 +96,7 @@ const PARTS := {
 		["box", Vector3(4.81, 0.52, 0.52), Vector3(12.1, 19.85, 1.9), Vector3(0.0, 0.0, 46.685), false],
 	],
 	&"gas_station": [  # Open price slats above a cantilevered highway canopy.
-		["box", Vector3(1.12, 17.4, 1.12), Vector3(3.8, 8.7, 0.0), Vector3.ZERO, false],
+		["box", Vector3(1.38, 17.4, 1.38), Vector3(3.8, 8.7, 0.0), Vector3.ZERO, false],
 		["box", Vector3(0.6, 9.65, 0.9), Vector3(0.35, 21.1, 0.0), Vector3.ZERO, false],
 		["box", Vector3(0.6, 9.65, 0.9), Vector3(7.25, 21.1, 0.0), Vector3.ZERO, false],
 		["box", Vector3(7.9, 0.9, 1.24), Vector3(3.8, 16.98, 0.0), Vector3.ZERO, false],
@@ -106,9 +106,8 @@ const PARTS := {
 		["box", Vector3(9.6, 1.08, 1.96), Vector3(3.8, 25.68, 0.0), Vector3.ZERO, false],
 		["box", Vector3(18.3, 1.06, 6.2), Vector3(-8.65, 13.35, 0.0), Vector3.ZERO, false],
 		["box", Vector3(18.3, 0.54, 0.18), Vector3(-8.65, 13.54, 3.15), Vector3.ZERO, true],
-		["box", Vector3(0.78, 12.9, 0.78), Vector3(-14.25, 6.45, 1.9), Vector3.ZERO, false],
-		["box", Vector3(0.78, 12.9, 0.78), Vector3(-3.45, 6.45, 1.9), Vector3.ZERO, false],
-		["box", Vector3(4.09, 0.4, 0.4), Vector3(-1.95, 11.59, 1.9), Vector3(0.0, 0.0, 42.82), false],
+		["box", Vector3(1.36, 12.94, 1.28), Vector3(-14.25, 6.47, 1.9), Vector3.ZERO, false],
+		["box", Vector3(1.36, 12.94, 1.28), Vector3(-3.45, 6.47, 1.9), Vector3.ZERO, false],
 	],
 	&"police": [  # Headquarters, twin staggered microwave dishes and a forked radio mast.
 		["box", Vector3(15.0, 15.2, 9.0), Vector3(-6.4, 7.6, 0.0), Vector3.ZERO, false],
@@ -313,9 +312,13 @@ static func _structure(id: StringName, body: SurfaceTool, trim: SurfaceTool) -> 
 			_strut(body, Vector3(-7.25, 24.94, 4.00), Vector3(4.69, 24.94, 4.00), 0.43, 1.05)
 		&"gas_station":
 			_strut(body, Vector3(-17.6, 13.99, 2.95), Vector3(0.38, 13.99, 2.95), 0.22, 0.45)
+			# Pair the forecourt piers with a raked rear leg: the canopy load
+			# now reaches the pump islands in front, profile and three-quarter views.
 			for x: float in [-14.25, -3.45]:
+				_strut(body, Vector3(x, 0.0, 0.10), Vector3(x, 0.65, 0.10), 2.08, 5.10)
+				_strut(body, Vector3(x, 0.42, -1.80), Vector3(x, 12.95, -0.36), 1.05, 1.12)
 				for side: float in [-1.0, 1.0]:
-					_strut(body, Vector3(x, 10.90, 1.9), Vector3(x + side * 2.38, 12.92, 1.9), 0.29)
+					_strut(body, Vector3(x, 9.15, 1.9), Vector3(x + side * 3.05, 12.96, 1.9), 0.63, 0.87)
 		&"police":
 			var center := Vector3(2.05, 0, 0)
 			for level in 6:
