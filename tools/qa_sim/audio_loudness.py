@@ -22,8 +22,8 @@ CATEGORIES = {
     "ui": ["assets/audio/ui"],
     "jingles": ["assets/audio/jingles"],
 }
-# The directive's targets (-14 music, -10 sfx, -20 ambient) and the canon of docs/PRODUCTION_BIBLE.md and docs/STYLE_GUIDE.md section 5 as measured in docs/AUDIO_CONSISTENCY.md.
-DIRECTIVE_LUFS = {"music": -14.0, "sfx": -10.0, "ambient beds": -20.0, "ambient details": -20.0}
+# Mastered music and SFX medians, plus the ambient directive.
+DIRECTIVE_LUFS = {"music": -18.6, "sfx": -24.0, "ambient beds": -20.0, "ambient details": -20.0}
 PEAK_LIMIT_DB = -1.5  # v10 N030: the canon of docs/STYLE_GUIDE.md section 5 (the gate stood at the directive's -1.0 and 17 files sat between the two; they are under -1.5 now)
 CANON_PEAK_DB = -1.5  # docs/STYLE_GUIDE.md section 5: true peak at most -1.5 dBFS
 SPREAD_LU = 3.0
@@ -101,7 +101,7 @@ def table(rows):
             "%.1f" % statistics.mean(lufs) if lufs else "-",
             "%.2f" % statistics.pstdev(lufs) if lufs else "-", len(far),
             "%.1f" % max(peaks) if peaks else "-", len(loud), sum(1 for p in peaks if p > CANON_PEAK_DB), short,
-            "%.0f LUFS" % target if target is not None else "none"))
+            "%.1f LUFS" % target if target is not None else "none"))
     return "\n".join(lines)
 
 

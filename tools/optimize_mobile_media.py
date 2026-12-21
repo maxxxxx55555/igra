@@ -400,7 +400,7 @@ def main() -> int:
         "textures": tex_results,
     }
 
-    if args.check:
+    if args.check or os.getenv("TLS_NO_TRACKED_REPORT_WRITE") == "1":
         for result in failed_audio + failed_tex:
             print(json.dumps(result))
         print(json.dumps(manifest["summary"], indent=2))

@@ -10,6 +10,7 @@ import zipfile
 import ast
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -310,6 +311,10 @@ def main() -> int:
         "failures": failures,
         "gates": gates,
     }
+    if os.getenv("TLS_NO_TRACKED_REPORT_WRITE") == "1":
+        print(json.dumps(report, indent=2))
+        return 0 if gate_pass else 1
+
     out_path = repo / "RELEASE_GATE_REPORT.json"
     out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({

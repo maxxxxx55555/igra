@@ -173,6 +173,7 @@ if [[ $STATIC_ONLY -eq 1 ]]; then
   head_ "Активные RC-гейты (fail-fast, без архивных фикстур)"
   rc_gate() { local label="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$label"; else bad "$label"; fi; }
 
+  export TLS_NO_TRACKED_REPORT_WRITE=1
   # Three release verifiers (wave-2 content, mobile/A32 style, release gates).
   rc_gate "verify_wave2_all_gates.py" "$PY" tools/verify_wave2_all_gates.py --repo .
   rc_gate "audit_and_patch_mobile.py" "$PY" tools/audit_and_patch_mobile.py --repo .
