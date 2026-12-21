@@ -15,7 +15,7 @@ const DISTRICTS: Array[Dictionary] = [
 		"enterable_count": 2, "enterable_themes": ["guardhouse", "stairwell"],
 		"ambient_hex": "#162632", "fog_hex": "#0c171f", "lamp_hex": "#d4a94e",
 		"fog_density": 0.014, "rain_intensity": 0.25, "cold_mult": 0.85,
-		"enemy_count": 2, "parts_required": 6,
+		"enemy_count": 3, "parts_required": 6,
 		"landmark_ru": "Старая будка охраны и дворовая арка", "landmark_en": "Old guardhouse and yard archway",
 	},
 	{
@@ -26,7 +26,7 @@ const DISTRICTS: Array[Dictionary] = [
 		"enterable_count": 2, "enterable_themes": ["corner_shop", "passage"],
 		"ambient_hex": "#13242e", "fog_hex": "#0b161c", "lamp_hex": "#cfa24a",
 		"fog_density": 0.017, "rain_intensity": 0.45, "cold_mult": 0.92,
-		"enemy_count": 3, "parts_required": 6,
+		"enemy_count": 4, "parts_required": 6,
 		"landmark_ru": "Узкие проходные дворы и лавка", "landmark_en": "Tight through-alleys and corner shop",
 	},
 	{
@@ -37,7 +37,7 @@ const DISTRICTS: Array[Dictionary] = [
 		"enterable_count": 3, "enterable_themes": ["dispatcher", "workshop", "shelter"],
 		"ambient_hex": "#15232b", "fog_hex": "#0d161b", "lamp_hex": "#d9a246",
 		"fog_density": 0.018, "rain_intensity": 0.35, "cold_mult": 0.96,
-		"enemy_count": 3, "parts_required": 6,
+		"enemy_count": 4, "parts_required": 6,
 		"landmark_ru": "Диспетчерская и ремонтный ангар", "landmark_en": "Dispatcher cabin and repair bay",
 	},
 	{
@@ -48,7 +48,7 @@ const DISTRICTS: Array[Dictionary] = [
 		"enterable_count": 3, "enterable_themes": ["pharmacy", "foyer", "kiosk"],
 		"ambient_hex": "#152b3b", "fog_hex": "#0d1d29", "lamp_hex": "#c9ad68",
 		"fog_density": 0.019, "rain_intensity": 0.20, "cold_mult": 1.22,
-		"enemy_count": 4, "parts_required": 6,
+		"enemy_count": 5, "parts_required": 6,
 		"landmark_ru": "Широкая аллея с открытой аптекой", "landmark_en": "Wide icy boulevard with open pharmacy",
 	},
 	{
@@ -59,7 +59,7 @@ const DISTRICTS: Array[Dictionary] = [
 		"enterable_count": 2, "enterable_themes": ["boathouse", "warehouse"],
 		"ambient_hex": "#12262d", "fog_hex": "#0c1b20", "lamp_hex": "#c99f4c",
 		"fog_density": 0.025, "rain_intensity": 0.55, "cold_mult": 1.06,
-		"enemy_count": 4, "parts_required": 6,
+		"enemy_count": 5, "parts_required": 6,
 		"landmark_ru": "Набережная и складские ворота", "landmark_en": "Embankment and canal warehouse",
 	},
 	{
@@ -70,7 +70,7 @@ const DISTRICTS: Array[Dictionary] = [
 		"enterable_count": 3, "enterable_themes": ["pavilion", "bakery", "storage"],
 		"ambient_hex": "#18242a", "fog_hex": "#10171b", "lamp_hex": "#d9a64c",
 		"fog_density": 0.020, "rain_intensity": 0.40, "cold_mult": 1.10,
-		"enemy_count": 5, "parts_required": 6,
+		"enemy_count": 6, "parts_required": 6,
 		"landmark_ru": "Крытый павильон и торговые ряды", "landmark_en": "Covered market pavilion and stalls",
 	},
 	{
@@ -81,7 +81,7 @@ const DISTRICTS: Array[Dictionary] = [
 		"enterable_count": 3, "enterable_themes": ["control_room", "turbine_hall", "guardhouse"],
 		"ambient_hex": "#142228", "fog_hex": "#0b1418", "lamp_hex": "#d4983e",
 		"fog_density": 0.021, "rain_intensity": 0.50, "cold_mult": 1.15,
-		"enemy_count": 5, "parts_required": 6,
+		"enemy_count": 6, "parts_required": 6,
 		"landmark_ru": "Пультовая подстанции и трансформаторы", "landmark_en": "Substation control room and transformers",
 	},
 	{
@@ -92,7 +92,7 @@ const DISTRICTS: Array[Dictionary] = [
 		"enterable_count": 3, "enterable_themes": ["reception", "archive", "boiler_room"],
 		"ambient_hex": "#132938", "fog_hex": "#0c1b26", "lamp_hex": "#c8ae74",
 		"fog_density": 0.023, "rain_intensity": 0.65, "cold_mult": 1.34,
-		"enemy_count": 6, "parts_required": 6,
+		"enemy_count": 7, "parts_required": 6,
 		"landmark_ru": "Приёмный покой и внутренний сквер", "landmark_en": "Clinic reception hall and courtyard",
 	},
 	{
@@ -103,7 +103,7 @@ const DISTRICTS: Array[Dictionary] = [
 		"enterable_count": 4, "enterable_themes": ["entrance_hall", "laundry", "grocery", "shelter"],
 		"ambient_hex": "#12212b", "fog_hex": "#0a1319", "lamp_hex": "#d4a448",
 		"fog_density": 0.024, "rain_intensity": 0.60, "cold_mult": 1.25,
-		"enemy_count": 6, "parts_required": 6,
+		"enemy_count": 7, "parts_required": 6,
 		"landmark_ru": "Высокие подъезды и сквозные арки", "landmark_en": "Tall residential lobbies and archways",
 	},
 	{
@@ -114,7 +114,7 @@ const DISTRICTS: Array[Dictionary] = [
 		"enterable_count": 4, "enterable_themes": ["ticket_hall", "waiting_room", "luggage", "signal_box"],
 		"ambient_hex": "#101e28", "fog_hex": "#081016", "lamp_hex": "#cf9c42",
 		"fog_density": 0.026, "rain_intensity": 0.75, "cold_mult": 1.32,
-		"enemy_count": 7, "parts_required": 6,
+		"enemy_count": 8, "parts_required": 6,
 		"landmark_ru": "Кассовый зал и пустые перроны", "landmark_en": "Ticket concourse and empty platforms",
 	},
 	{
@@ -125,7 +125,7 @@ const DISTRICTS: Array[Dictionary] = [
 		"enterable_count": 4, "enterable_themes": ["city_hall_foyer", "clock_base", "archive", "sanctuary_vestibule"],
 		"ambient_hex": "#132330", "fog_hex": "#09131b", "lamp_hex": "#e0b052",
 		"fog_density": 0.022, "rain_intensity": 0.80, "cold_mult": 1.38,
-		"enemy_count": 7, "parts_required": 6,
+		"enemy_count": 8, "parts_required": 6,
 		"landmark_ru": "Центральный монумент и ратуша", "landmark_en": "Central monument and city hall foyer",
 	},
 ]

@@ -1,87 +1,123 @@
 extends Control
-## The three picks (V.2 5.6): each says what it changes. The pick is the SettingsManager's difficulty, which scales
-## every monster's health and damage (base_monster.gd).
+## Both selectors use one preset catalogue; choosing a level never starts or clears a run.
 
-const PICKS: Array[String] = ["Easy", "Normal", "Hard"]
-const DESC_KEYS: Array[String] = ["DIFF_EASY_DESC", "DIFF_NORMAL_DESC", "DIFF_HARD_DESC"]
+const _LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
+const _PICK_NODES: Array[NodePath] = [^"Easy", ^"Normal", ^"Hard"]
+const TOUCH_HEIGHT: float = 52.0
+
+var _picks: Array[Button] = []
+var _descriptions: Array[Label] = []
+
+
+static func selected_level() -> int:
+	return clampi(int(SettingsManager.get_setting("difficulty", 1)), 0, SettingsManager.DIFFICULTY_NAME_KEYS.size() - 1)
+
+
+static func preset_details(level: int) -> String:
+	var limits: Vector2i = SettingsManager.DIFFICULTY_ENEMY_LIMITS[level]
+	var count := "%s %d–%d" % [LocalizationManager.t("PHOTO_CAT_CREATURES"), limits.x, limits.y]
+	return LocalizationManager.t(SettingsManager.DIFFICULTY_DESC_KEYS[level]) + "\n" + count
+
 
 func _ready() -> void:
 	theme = CraftThemeBridge.build()
 	UnslopThemeStyler.UIWindowFrame.apply($Panel, $Panel/Title)
+	($Panel as Panel).set_anchors_preset(Control.PRESET_TOP_LEFT)
 	CraftThemeBridge.reveal_sheet($Panel)
 	CraftThemeBridge.prepare_editorial($Panel/Back)
-	var selected := PICKS[clampi(int(SettingsManager.get_setting("difficulty", 1)), 0, PICKS.size() - 1)]
-	for pick in PICKS:
-		var button := get_node("Panel/" + pick) as Button
-		CraftThemeBridge.prepare_editorial(button, pick == selected)
-		if pick == selected:
-			ThemeProvider.style_control(button, &"primary")
-			button.add_theme_font_override("font", ThemeProvider.heading_font())
+	$Panel/Back.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for path in _PICK_NODES:
+		var button := $Panel.get_node(path) as Button
+		CraftThemeBridge.prepare_editorial(button)
+		button.custom_minimum_size.y = TOUCH_HEIGHT
+		_picks.append(button)
 		var desc := Label.new()
-		desc.name = pick + "Desc"
+		desc.name = button.name + "Desc"
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		desc.add_theme_constant_override("line_spacing", 2)
-		desc.add_theme_font_size_override("font_size", 16)
-		desc.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT if pick == selected else ThemeProvider.COLOR_CAPTION_WHITE)
+		desc.add_theme_constant_override(&"line_spacing", 2)
+		desc.add_theme_font_size_override(&"font_size", 16)
 		desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		$Panel.add_child(desc)
+		_descriptions.append(desc)
 	get_viewport().size_changed.connect(_fit)
-	# Give wrapped descriptions a width before Godot measures translated text.
-	_fit()
 	_apply_localization()
+	_sync_selection()
 	if is_visible_in_tree():
-		($Panel.get_node(selected) as Button).grab_focus()
-	if not LocalizationManager.language_changed.is_connected(_apply_localization):
-		LocalizationManager.language_changed.connect(_apply_localization)
+		_picks[selected_level()].grab_focus()
+	LocalizationManager.language_changed.connect(_apply_localization)
+	EventBus.settings_changed.connect(_on_setting_changed)
+
 
 func _exit_tree() -> void:
 	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_apply_localization):
 		LocalizationManager.language_changed.disconnect(_apply_localization)
+	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_on_setting_changed):
+		EventBus.settings_changed.disconnect(_on_setting_changed)
 
-## language_changed передаёт код языка — см. confirm_quit.gd: без параметра
-## обработчик не вызывается вообще.
-func _apply_localization(_lang: Variant = null) -> void:
+
+func _apply_localization(_lang: String = "") -> void:
 	$Panel/Title.text = LocalizationManager.t("difficulty")
-	$Panel/Easy.text = LocalizationManager.t("diff_easy")
-	$Panel/Normal.text = LocalizationManager.t("diff_normal")
-	$Panel/Hard.text = LocalizationManager.t("diff_hard")
 	$Panel/Back.text = LocalizationManager.t("ui_close")
-	for i in PICKS.size():
-		($Panel.get_node(PICKS[i] + "Desc") as Label).text = LocalizationManager.t(DESC_KEYS[i])
+	for i in _picks.size():
+		_picks[i].text = LocalizationManager.t(SettingsManager.DIFFICULTY_NAME_KEYS[i])
+		_descriptions[i].text = preset_details(i)
 	_fit()
 
 
+func _on_setting_changed(key: String, _value: Variant) -> void:
+	if key == "difficulty":
+		_sync_selection()
+
+
+func _sync_selection() -> void:
+	var selected := selected_level()
+	for i in _picks.size():
+		var active := i == selected
+		_picks[i].theme_type_variation = &"PrimaryAction" if active else &"EditorialLink"
+		_descriptions[i].add_theme_color_override(&"font_color",
+			ThemeProvider.COLOR_TEXT if active else ThemeProvider.COLOR_CAPTION_WHITE)
+
+
 func _fit() -> void:
-	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
-	var available := get_viewport_rect().size / unit
-	var compact := available.y < 520.0
+	var unit := _LAYOUT.sheet_scale(get_viewport())
+	var screen := get_viewport_rect().size
+	var inset := UiScale.insets(screen)
+	var available := (screen - Vector2(inset.x + inset.z, inset.y + inset.w)) / unit
 	var panel := $Panel as Panel
 	panel.size = (available - Vector2(32, 16)).min(Vector2(720, 496))
-	panel.pivot_offset = panel.size * 0.5
 	panel.scale = Vector2.ONE * unit
-	panel.position = (get_viewport_rect().size - panel.size) * 0.5
+	panel.position = Vector2(inset.x, inset.y) + (available - panel.size) * (0.5 * unit)
 	var width := panel.size.x
+	var compact := panel.size.y < 460.0
+	var back_top := panel.size.y - TOUCH_HEIGHT - 12.0
+	var step := (back_top - 56.0) / float(_picks.size())
+	var button_width := minf(168.0, width * 0.32) if compact else width - 40.0
 	$Panel/Title.position = Vector2(16, 8)
 	$Panel/Title.size = Vector2(width - 32, 36)
-	$Panel/Back.size = Vector2(208, 48)
-	$Panel/Back.position = Vector2((width - 208) * 0.5, panel.size.y - 60)
-	var step := (panel.size.y - 116.0) / PICKS.size()
-	for i in PICKS.size():
-		var button := panel.get_node(PICKS[i]) as Button
-		var desc := panel.get_node(PICKS[i] + "Desc") as Label
+	$Panel/Back.size = Vector2(208, TOUCH_HEIGHT)
+	$Panel/Back.position = Vector2((width - 208) * 0.5, back_top)
+	for i in _picks.size():
+		var button := _picks[i]
+		var desc := _descriptions[i]
+		var row_height := step - 8.0
 		var y := 48.0 + i * step
-		button.position = Vector2(20, y + (step - 48) * 0.5 if compact else y)
-		button.size = Vector2(168.0 if compact else width - 40, 48)
-		desc.position = Vector2(204, y) if compact else Vector2(30, y + 48)
-		desc.size = Vector2(width - 224, step) if compact else Vector2(width - 60, step - 48)
+		button.position = Vector2(20.0, y + (row_height - TOUCH_HEIGHT) * 0.5 if compact else y)
+		button.size = Vector2(button_width, TOUCH_HEIGHT)
+		if compact:
+			desc.position = Vector2(button_width + 36.0, y)
+			desc.size = Vector2(width - button_width - 56.0, row_height)
+		else:
+			desc.position = Vector2(30, y + TOUCH_HEIGHT + 4.0)
+			desc.size = Vector2(width - 60.0, row_height - TOUCH_HEIGHT - 4.0)
 
-## A pick is a setting: it used to start a new game, which wiped the save with no question (only Play asks).
+
 func _pick(level: int = 0) -> void:
-	SettingsManager.set_difficulty(level)
-	SettingsManager.save_to_cfg()
+	SettingsManager.set_difficulty(level, true)
+	SettingsManager.flush_pending_settings()
 	Routes.to_menu()
+
 
 func _on_back() -> void:
 	Routes.to_menu()

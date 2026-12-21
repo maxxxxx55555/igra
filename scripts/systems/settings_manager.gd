@@ -31,6 +31,9 @@ const TIER_LABELS := {
 	"Низкие": 0, "Средние": 1, "Высокие": 2,
 	"Low": 0, "Medium": 1, "High": 2,
 }
+const DIFFICULTY_NAME_KEYS: Array[String] = ["diff_easy", "diff_normal", "diff_hard"]
+const DIFFICULTY_DESC_KEYS: Array[String] = ["DIFF_EASY_DESC", "DIFF_NORMAL_DESC", "DIFF_HARD_DESC"]
+const DIFFICULTY_ENEMY_LIMITS: Array[Vector2i] = [Vector2i(3, 7), Vector2i(4, 10), Vector2i(5, 12)]
 const DIFFICULTY_LABELS := {"Легко": 0, "Нормально": 1, "Сложно": 2, "Easy": 0, "Normal": 1, "Hard": 2}
 
 ## Значение из UI или из .cfg → индекс. Числа проходят как есть.
@@ -48,6 +51,8 @@ static func _difficulty_index(value: Variant) -> int:
 var _volumes: Dictionary = {}
 var _language: String = "en"
 var _settings: Dictionary = {}
+# Device preference, not a run rule. Old saves remain authoritative until the player picks a preset here.
+var _difficulty_chosen: bool = false
 var _draw_distance_camera_id: int = 0
 ## The grade the district had before the high-contrast override, put back when it is off.
 var _hc_grade_saved: Dictionary = {}
@@ -177,6 +182,9 @@ func get_setting(key: String, default: Variant = null) -> Variant:
 	return default
 
 func set_setting(key: String, value: Variant) -> void:
+	if key == "difficulty":
+		set_difficulty(_difficulty_index(value), true)
+		return
 	if key == "brightness":
 		set_brightness(float(value))
 		return
@@ -280,7 +288,7 @@ func _on_any_setting_changed(_key: String, _value: Variant) -> void:
 ## and a Continue or a Retry used to overwrite them with the values from the day of the save.
 func apply_run_settings(d: Dictionary) -> void:
 	var s: Dictionary = d.get("settings", {}) as Dictionary
-	if s.has("difficulty"):
+	if not _difficulty_chosen and s.has("difficulty"):
 		set_difficulty(_difficulty_index(s["difficulty"]))
 	if s.has("hardcore"):
 		_settings["hardcore"] = bool(s["hardcore"])
@@ -295,6 +303,7 @@ func save_to_cfg() -> void:
 	cfg.set_value("audio", "volumes", _volumes)
 	cfg.set_value("game", "language", get_language())
 	cfg.set_value("game", "settings", _settings)
+	cfg.set_value("game", "difficulty_chosen", _difficulty_chosen)
 	var err := cfg.save(CFG_PATH)
 	if err != OK:
 		push_warning("SettingsManager: cannot save %s (err %d)" % [CFG_PATH, err])
@@ -303,6 +312,8 @@ func load_from_cfg() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(CFG_PATH) != OK:
 		return false
+	var choice: Variant = cfg.get_value("game", "difficulty_chosen", false)
+	_difficulty_chosen = choice is bool and choice
 	from_dict({
 		"volumes": cfg.get_value("audio", "volumes", {}),
 		"language": cfg.get_value("game", "language", _language),
@@ -326,14 +337,17 @@ const GRAPHICS_TIERS := [
 	{"shadows": 2, "textures": 2, "effects": 2, "fps": 1, "resolution": 2},
 ]
 
-func set_difficulty(idx: int) -> void:
-	_settings["difficulty"] = clampi(idx, 0, 2)
+func set_difficulty(idx: int, remember_choice: bool = false) -> void:
+	_difficulty_chosen = _difficulty_chosen or remember_choice
+	_settings["difficulty"] = clampi(idx, 0, DIFFICULTY_ENEMY_LIMITS.size() - 1)
 	EventBus.settings_changed.emit("difficulty", _settings["difficulty"])
 
 ## What each difficulty (Easy, Normal, Hard) scales; Normal is the game as tuned. Readers: base_monster.gd (monster_hp, monster_damage),
 ## player_3d.gd (player_hp, damage_cap: the most one hit takes, 12 HP at Normal, scaled again by the New Game+ level), district_loot.gd (extra_parts: spare repair parts per district),
 ## base_monster.gd (search: the share of the search time; reaction_sec: seconds a monster stands noticing before it chases).
 const DIFFICULTY_PRESETS: Dictionary = {
+	"enemy_count": [0.72, 1.0, 1.25],
+	"battery_drain": [0.82, 1.0, 1.18],
 	"monster_hp": [0.7, 1.0, 1.3],
 	"monster_damage": [0.75, 1.0, 1.25],
 	"player_hp": [1.5, 1.0, 1.0],

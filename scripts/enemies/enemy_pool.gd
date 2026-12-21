@@ -62,6 +62,8 @@ const DEFAULT_SPAWN_OFFSETS: Array[Vector3] = [
 ]
 
 const LANE_ROAD_TOP := 0.06
+const MIN_PATROL_SPACING_M := 14.0
+const APPROACH_PATROL_M := 26.0
 # Fractions along the road, measured from its centre in half-lengths.
 # Alternate outer routes and inner cross streets before doubling back.
 const PATROL_LEGS := [
@@ -69,7 +71,7 @@ const PATROL_LEGS := [
 	Vector2(0.58, -0.5), Vector2(0.8, 0.23), Vector2(-0.85, -0.3),
 ]
 
-@export var max_active: int = 8
+@export_range(0, 12) var max_active: int = 12
 @export var enemy_scene: PackedScene = DEFAULT_ENEMY_SCENE
 
 var _active: int = 0
@@ -112,16 +114,14 @@ func spawn_for_district(parent: Node3D) -> Array[Node3D]:
 			spawned.append(enemy)
 	return spawned
 
-# The builder emits horizontal roads then vertical roads, in coordinate
-# order. Try west, south (exit), north and east before the interior roads.
+# The builder emits two perimeter corners (horizontal/vertical), then interior links.
+# Keep the early approach patrol; fill the remaining slots across distinct streets.
 func _patrol_starts(parent: Node3D, roads: Array[Rect2], half: Vector2, player: Vector3, turns: Dictionary) -> Array[Vector3]:
 	var starts: Array[Vector3] = []
 	var local := player - parent.global_position
 	var arrival := Vector2(local.x, local.z)
-	var west := 0
-	while west < roads.size() and roads[west].size.x > roads[west].size.y:
-		west += 1
-	var order := [west, west - 1, 0, roads.size() - 1]
+	var west := 1
+	var order := [west, 2, 0, 3]
 	for i in roads.size():
 		if i not in order:
 			order.append(i)
@@ -148,14 +148,44 @@ func _patrol_starts(parent: Node3D, roads: Array[Rect2], half: Vector2, player: 
 				continue
 			starts.append(at)
 			turns[at] = parent.global_position + Vector3(end.x, 1.0, end.y)
-			if starts.size() >= max_active:
-				return starts
-	return starts
+			if starts.size() >= max_active * 3:
+				break
+		if starts.size() >= max_active * 3:
+			break
+	# An early patrol belongs within earshot, not on a perimeter 60 m away.
+	# Only lanes already outside the entire protected arrival circle qualify.
+	var selected: Array[Vector3] = []
+	if starts.is_empty():
+		return selected
+	var near := 0
+	var error := INF
+	for i in starts.size():
+		var offset := starts[i] - player
+		var miss := absf(Vector2(offset.x, offset.z).length() - APPROACH_PATROL_M)
+		if miss < error:
+			error = miss
+			near = i
+	selected.append(starts[near])
+	starts.remove_at(near)
+	# Distribute the remaining bodies over the whole grid; no per-frame search.
+	while selected.size() < max_active and not starts.is_empty():
+		var best := 0
+		var widest := -1.0
+		for i in starts.size():
+			var gap := INF
+			for other in selected:
+				gap = minf(gap, starts[i].distance_squared_to(other))
+			if gap > widest:
+				widest = gap
+				best = i
+		selected.append(starts[best])
+		starts.remove_at(best)
+	return selected
 
 
 func _near_start(at: Vector3, starts: Array[Vector3]) -> bool:
 	for other in starts:
-		if at.distance_squared_to(other) < 36.0:
+		if at.distance_squared_to(other) < MIN_PATROL_SPACING_M * MIN_PATROL_SPACING_M:
 			return true
 	return false
 
@@ -188,11 +218,10 @@ func _target_count(district_id: StringName) -> int:
 	var stage := int(PowerGrid.get_stage(district_id))
 	var stage_factor: Array[float] = [1.20, 1.0, 0.67, 0.50]
 	var authored := int(DistrictArchitect11.blueprint(district_id).enemy_count)
-	# The first two yards keep the introductory roster, even in darkness.
-	var count := roundi(authored * stage_factor[clampi(stage, 0, 3)])
-	if district_id == &"suburbs" or district_id == &"residential":
-		count = mini(count, MIN_ENEMIES_PER_DISTRICT)
-	return mini(maxi(0, max_active), maxi(MIN_ENEMIES_PER_DISTRICT, count))
+	var level := clampi(int(SettingsManager.get_setting("difficulty", 1)), 0, 2)
+	var bounds := SettingsManager.DIFFICULTY_ENEMY_LIMITS[level]
+	var count := roundi(authored * stage_factor[clampi(stage, 0, 3)] * SettingsManager.difficulty_scale("enemy_count"))
+	return mini(maxi(0, max_active), clampi(count, bounds.x, bounds.y))
 
 func try_spawn(scene: PackedScene, pos: Vector3, parent: Node, tvar_patrol: bool = false) -> Node3D:
 	if scene == null or parent == null or _active >= max_active:

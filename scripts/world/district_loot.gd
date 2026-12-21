@@ -402,6 +402,11 @@ static func _supply_site(id: StringName, slot: int) -> Vector2:
 	# along their authored bearing, with independent X and Z extents.
 	if slot == 0:
 		return site
+	if slot == 2:
+		# One box on the approach once firearms unlock. The second, where
+		# present, remains a reward for crossing to the opposite flank.
+		var arrival := Vector2(-8.0, -8.0)
+		return arrival + (site - arrival).limit_length(15.0)
 	return site / maxf(absf(site.x), absf(site.y)) * _half * 0.77
 
 
@@ -418,9 +423,13 @@ static func _scatter(root: Node3D, rng: RandomNumberGenerator, fork := Vector2.I
 		if _spaced(pos):
 			break
 	if fork.is_finite():
-		var cache := _site(root, fork)
-		if _spaced(cache):
-			pos = cache
+		# If the exact authored spot is occupied, try neighbours on the
+		# same connected road network before falling back to the wider scatter.
+		for offset in [Vector2.ZERO, Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1)]:
+			var cache := _site(root, fork + Vector2(offset) * (MIN_SPACING_M + 1.0))
+			if _spaced(cache):
+				pos = cache
+				break
 	_placed.append(pos)
 	return pos
 
@@ -557,11 +566,14 @@ static func _spawn_extras(root: Node3D, district_id: StringName) -> void:
 			_spawn_item(root, part, part_pos, int(PICKUP_AMOUNT.get(part, 1)), part_key)
 	var index: int = DistrictSceneFactory.DISTRICTS.find(district_id)
 	var ammo_count: int = 0 if index <= 0 else (1 if index < AMMO_DOUBLE_FROM else 2)
+	# Hard brings more bodies. Increase rounds inside the existing keyed
+	# boxes, not their number: no extra draw calls or repeat rewards on Continue.
+	var rounds := roundi(AMMO_PER_PICKUP * maxf(1.0, SettingsManager.difficulty_scale("enemy_count")))
 	for i in ammo_count:
 		var ammo_pos := _scatter(root, rng, _supply_site(district_id, 2 + i))
 		var ammo_key := "%s:a%d" % [district_id, i]
 		if not ProgressTracker.is_loot_taken(ammo_key):
-			_spawn_pickup(root, AMMO_PICKUP_SCENE, ammo_pos, "", AMMO_PER_PICKUP, ammo_key)
+			_spawn_pickup(root, AMMO_PICKUP_SCENE, ammo_pos, "", rounds, ammo_key)
 
 ## A weapon or ammo pickup (Area3D scenes in scenes/pickups); `weapon` names the gun, "" is plain ammo.
 static func _spawn_pickup(root: Node3D, scene: PackedScene, pos: Vector3, weapon: String, ammo: int = 0, key: String = "") -> void:

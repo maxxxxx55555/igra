@@ -2,20 +2,28 @@ extends Control
 
 const _RemapPanel := preload("res://scripts/ui/remap_panel.gd")
 const _LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
+const _DIFFICULTY_SCREEN := preload("res://scripts/ui/difficulty_screen.gd")
 
 var _tabs: TabContainer
 var _back: Button
+var _difficulty_choices: Array[Button] = []
+var _difficulty_hint: Label
 
 func _ready() -> void:
 	visibility_changed.connect(func() -> void:
-		if not visible:
+		if is_visible_in_tree():
+			_sync_difficulty()
+		else:
 			SettingsManager.flush_pending_settings()
 	)
 	_build()
+	EventBus.settings_changed.connect(_on_setting_changed)
 	if not LocalizationManager.language_changed.is_connected(_on_lang_changed):
 		LocalizationManager.language_changed.connect(_on_lang_changed)
 
 func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_on_setting_changed):
+		EventBus.settings_changed.disconnect(_on_setting_changed)
 	if is_instance_valid(SettingsManager):
 		SettingsManager.flush_pending_settings()
 	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_lang_changed):
@@ -136,10 +144,12 @@ func _build() -> void:
 
 func _fit_panel(panel: PanelContainer) -> void:
 	var unit := _LAYOUT.sheet_scale(get_viewport())
-	var available := get_viewport_rect().size / unit
+	var screen := get_viewport_rect().size
+	var inset := UiScale.insets(screen)
+	var available := (screen - Vector2(inset.x + inset.z, inset.y + inset.w)) / unit
 	panel.scale = Vector2.ONE * unit
 	panel.size = (available - Vector2(32, 24)).min(Vector2(996, 632))
-	panel.position = (available - panel.size) * (0.5 * unit)
+	panel.position = Vector2(inset.x, inset.y) + (available - panel.size) * (0.5 * unit)
 
 ## A tab whose rows scroll: the Controls and Accessibility tabs outgrow the panel with their rows, and sooner in a long language.
 func _scroll_tab(tabs: TabContainer, tab_name: String) -> VBoxContainer:
@@ -160,9 +170,34 @@ func _scroll_tab(tabs: TabContainer, tab_name: String) -> VBoxContainer:
 func _build_game_tab(parent: VBoxContainer) -> void:
 	parent.add_theme_constant_override("separation", 14)
 
-	# Difficulty
-	_dropdown(parent, LocalizationManager.t("Difficulty"), "difficulty", [LocalizationManager.t("diff_easy"), LocalizationManager.t("diff_normal"), LocalizationManager.t("diff_hard")],
-		func(idx: int) -> void: SettingsManager.set_difficulty(idx))
+	_difficulty_choices.clear()
+	var difficulty_row := _setting_row(parent, LocalizationManager.t("Difficulty"))
+	var choices := HBoxContainer.new()
+	choices.name = &"DifficultyChoices"
+	choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	choices.add_theme_constant_override(&"separation", 8)
+	difficulty_row.add_child(choices)
+	for level in SettingsManager.DIFFICULTY_NAME_KEYS.size():
+		var pick := Button.new()
+		var key: String = SettingsManager.DIFFICULTY_NAME_KEYS[level]
+		pick.name = key.to_pascal_case()
+		pick.text = LocalizationManager.t(key)
+		pick.toggle_mode = true
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pick.custom_minimum_size = Vector2.ONE * _DIFFICULTY_SCREEN.TOUCH_HEIGHT
+		CraftThemeBridge.prepare_editorial(pick)
+		pick.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pick.add_theme_font_size_override(&"font_size", 18)
+		pick.pressed.connect(SettingsManager.set_difficulty.bind(level, true))
+		choices.add_child(pick)
+		_difficulty_choices.append(pick)
+	_difficulty_hint = Label.new()
+	_difficulty_hint.name = &"DifficultyPresetDetails"
+	_difficulty_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_difficulty_hint.add_theme_font_size_override(&"font_size", 16)
+	_difficulty_hint.add_theme_color_override(&"font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+	parent.add_child(_difficulty_hint)
+	_sync_difficulty()
 
 	# Auto-save
 	_toggle(parent, LocalizationManager.t("Auto-save"), "autosave")
@@ -229,6 +264,23 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 		func(idx: int) -> void:
 			SettingsManager.set_language(lang_codes[idx])
 	)
+
+func _on_setting_changed(key: String, _value: Variant) -> void:
+	if key == "difficulty":
+		_sync_difficulty()
+
+
+func _sync_difficulty() -> void:
+	if not is_instance_valid(_difficulty_hint):
+		return
+	var selected := _DIFFICULTY_SCREEN.selected_level()
+	for i in _difficulty_choices.size():
+		var active := i == selected
+		var pick := _difficulty_choices[i]
+		pick.set_pressed_no_signal(active)
+		pick.theme_type_variation = &"PrimaryAction" if active else &"EditorialLink"
+	_difficulty_hint.text = _DIFFICULTY_SCREEN.preset_details(selected)
+
 
 func _build_controls_tab(parent: VBoxContainer) -> void:
 	parent.add_theme_constant_override("separation", 14)
