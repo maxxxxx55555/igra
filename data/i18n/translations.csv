@@ -128,8 +128,14 @@ CRAFT_CREATED,Crafted,Создано
 CRAFT_REQUIRES,Requires,Требуется
 CRAFT_UPGRADE,Upgrade,Улучшение
 CREDITS,Credits,Авторы
-CREDITS_ART,Art and UI (partly AI): TLS Team,Графика и интерфейс (частично ИИ): TLS Team
-CREDITS_COMBAT_TRACKS,"TLS Team · music_battle.ogg and music_tension.ogg (in-house synthesized score), music_combat.ogg (project recording). Edited and mastered for looping.","TLS Team · music_battle.ogg и music_tension.ogg (внутриигровой синтезированный саундтрек), music_combat.ogg (запись проекта). Треки обработаны и зациклены."
+CREDITS_ART,"Art and UI · TLS Team (partly AI-assisted)
+3D models and PBR textures · Poly Haven, CC0","Графика и интерфейс · TLS Team (частично с помощью ИИ)
+3D-модели и PBR-текстуры · Poly Haven, CC0"
+CREDITS_COMBAT_TRACKS,"Battle · Simulacra
+Tension · Eyes In The Void
+Combat · Monomyth - The Encounter","Битва · Simulacra
+Напряжение · Eyes In The Void
+Бой · Monomyth - The Encounter"
 CREDITS_DESIGN,Game Design and Code: TLS Team,Геймдизайн и код: TLS Team
 CREDITS_HYMN,"Hymn — Scott Buckley · CC BY 4.0
 https://www.scottbuckley.com.au/library/hymn/","«Hymn» — композитор Scott Buckley · лицензия CC BY 4.0
@@ -137,10 +143,16 @@ https://www.scottbuckley.com.au/library/hymn/"
 CREDITS_MOONLIGHT,"Moonlight — Scott Buckley · CC BY 4.0
 https://www.scottbuckley.com.au/library/moonlight/","«Moonlight» — композитор Scott Buckley · лицензия CC BY 4.0
 https://www.scottbuckley.com.au/library/moonlight/"
-CREDITS_MUSIC,"Music (partly AI, Google Lyria) and SFX: TLS Team","Музыка (частично ИИ, Google Lyria) и звуки: TLS Team"
-CREDITS_MUSIC_CHANGES,"License: https://creativecommons.org/licenses/by/4.0/
-Changes: mono conversion, two-second loop crossfade, level matching and OGG encoding. Original pitch and tempo retained.","Лицензия: https://creativecommons.org/licenses/by/4.0/
-Обработка: сведение в моно, двухсекундный кроссфейд петли, выравнивание громкости и кодирование в OGG. Исходные темп и высота тона сохранены."
+CREDITS_MUSIC,"Music and stems · Scott Buckley, CC BY 4.0
+https://www.scottbuckley.com.au/library/","Музыка и отдельные партии · Scott Buckley, CC BY 4.0
+https://www.scottbuckley.com.au/library/"
+CREDITS_MUSIC_CHANGES,"Edited, looped and converted to OGG for the game.
+https://creativecommons.org/licenses/by/4.0/","Для игры записи смонтировали, зациклили и перевели в формат OGG.
+https://creativecommons.org/licenses/by/4.0/"
+CREDITS_SFX,"Foley and sound effects · CC0 packs from Kenney, The Free Firearm Sound Library and other contributors","Шумы и звуковые эффекты · наборы CC0 от Kenney, The Free Firearm Sound Library и других авторов"
+CREDITS_ENGINE,"Godot Engine · MIT license
+https://godotengine.org/license/","Godot Engine · лицензия MIT
+https://godotengine.org/license/"
 CREDITS_THANKS,Special thanks to the players,Особая благодарность игрокам
 CRITICAL STRIKE,Critical Strike,Крит. удар
 Cable Puzzle,Cable Puzzle,Кабельный пазл
@@ -381,7 +393,7 @@ ENC_STAT_STATUS,Status,Статус
 ENC_STAT_WEAKNESS,Weakness,Уязвимость
 ENDING_DARK_DESC,"The grid stays dead. In the dark, footsteps fall in time with yours. The Shadows have taken you in.",Сеть так и не заработала. В темноте слышны шаги. Тени идут с вами в ногу. Теперь вы один из них.
 ENDING_DARK_TITLE,Darkness,Тьма
-ENDING_DISMISS,Tap anywhere or press Esc,Коснитесь экрана или нажмите Esc
+ENDING_DISMISS,Tap anywhere or press Esc,Коснись экрана или нажми Esc
 ENDING_HOPE_DESC,The streetlights come back on. You can read the street signs again. You still can’t say what happened here.,"Фонари снова горят. Теперь можно прочесть название каждой улицы. А что здесь случилось, вы так и не узнали."
 ENDING_HOPE_TITLE,Hope,Надежда
 ENDING_LIGHT_DESC,"All 11 districts light up. You set the last document down beside the radio. Through the hum of the generators, two words come through. “Thank you.”",Свет есть во всех 11 районах. Вы кладёте последний документ рядом с рацией. Сквозь гул генераторов слышно одно слово. «Спасибо».
@@ -714,7 +726,7 @@ LORE_POWER_STATION_02_TITLE,"Photo: Hall 1, Dark","Фото: зал 1, тьма"
 LORE_POWER_STATION_03_TEXT,"A tape from the signal loft's big receiver, labelled in the night operator's hand: ANSWER — SAME VOICE, NEW WORDS. The calm voice that spent two months looping the call is looping it no longer. It answers: ""You are restoring what I am taking apart, and we are both right. Every lamp you light feeds the city. Every lamp I carry out starves the thing in the center. Light the districts. I will meet you at the last one with everything I have kept. Forty years of light, engineer. Bring a strong back."" The operator's note under the tape: ""It knows the districts are lit. It is counting with us.""","Плёнка с большого приёмника радиорубки, подписана рукой ночного оператора: ОТВЕТ — ТОТ ЖЕ ГОЛОС, НОВЫЕ СЛОВА. Спокойный голос, два месяца повторявший призыв по кругу, больше его не повторяет. Он отвечает: «Ты восстанавливаешь то, что я разбираю, и мы оба правы. Каждый фонарь, который ты зажигаешь, питает город. Каждый фонарь, который я уношу, морит голодом то, что в центре. Освещай районы. Я встречу тебя у последнего со всем, что сохранил. Сорок лет света, инженер. Возьми крепкую спину». Заметка оператора под плёнкой: «Он знает, что районы освещены. Он считает вместе с нами»."
 LORE_POWER_STATION_03_TITLE,Signal Loft — The Keeper Answers,Радиорубка — Хранитель отвечает
 LORE_POWER_STATION_04_TEXT,"The operations duty file holds the station's own passport copy — 800 megawatts, three generators in reserve, and the standing order stamped by the security department: DO NOT START AFTER 23:00, reason not stated, seal of City Power. The pencil line in the margin is what the whole file is now about, and the duty roster finally names its author: the night engineer, last shift before the blackout, who wrote it and dated it and signed his name to it like a man filing a weather report: ""The generators no longer produce current. They produce voices."" His supervisor's reply, same pencil, below: ""Noted. Keep the order. Start nothing after 23:00.""","Дежурный файл операций хранит собственную паспортную копию станции — 800 мегаватт, три генератора в резерве, и постоянный приказ, проштампованный отделом режима: НЕ ЗАПУСКАТЬ ПОСЛЕ 23:00, причина не указана, печать Городской энергокомпании. Карандашная строка на полях — вот о чём теперь весь файл, и дежурный список наконец называет её автора: ночной инженер, последняя смена перед отключением, который написал это, датировал и подписал своим именем, как человек, подающий сводку погоды: «Генераторы больше не производят ток. Они производят голоса». Ответ его руководителя, тем же карандашом, ниже: «Принято к сведению. Приказ сохраняется. Ничего не запускать после 23:00»."
-LORE_POWER_STATION_04_TITLE,Control Room — A Line in Pencil,Диспетчерская — приписка карандашом
+LORE_POWER_STATION_04_TITLE,Operations — The Pencil Line,Диспетчерская — приписка карандашом
 LORE_POWER_STATION_05_TEXT,"The last memo in the archive. All the others were typed. This one is handwritten, with no addressee. The signature is the name the council disowned in the papers. “We wanted to keep a record of everything the lamps saw. I thought I could keep a city like a ledger. A line for every street. Nothing lost. The lamps learned to remember. The first thing they remembered was the dark between one flicker and the next. That’s where they learned to drink. Somewhere tonight, every drum we wound is drinking. I want you to take a reading. Put me on the meter. I’ll be at the centre, where the lines meet. I’ll account for every last unit.”","Последняя служебная записка в архиве. Все остальные отпечатаны на машинке. Эта написана от руки. Адресата нет. Подпись — то самое имя, от которого горсовет открестился в газетах. «Мы хотели сохранить всё, что видят фонари. Я думал, город можно вести как бухгалтерскую книгу. Каждой улице по строчке. Ничего не пропадёт. Фонари научились запоминать. Первым делом запомнили темноту между двумя вспышками. Там они и научились пить. Сегодня ночью каждый барабан, что мы намотали, где-то пьёт. Подключите меня к счётчику. Снимите показания. Я буду в центре, где сходятся линии. За каждый киловатт-час отвечу»."
 LORE_POWER_STATION_05_TITLE,Memorandum — The Architect's Hand,Меморандум — почерк Архитектора
 LORE_POWER_STATION_06_TEXT,"A photograph taken by hand-lamp in the station bunker: floor-to-ceiling racks of streetlight housings, cleaned and tagged, brass shells racked apart from iron, every tag naming a street. The tally board at the rack's end is in a hand like a ruled line — the same hand that logged the grid's first order forty years ago, and the same hand that wrote the dismantling order weeks after the blackout. Two hundred and nineteen from the suburbs, and then the later rows, and then rows with no count yet. On the back: ""Forty years of light, racked and ready. He kept his half of the answer.""","Фотография, снятая ручным фонарём в бункере станции: стеллажи от пола до потолка с корпусами уличных фонарей, очищенными и помеченными, латунные корпуса на отдельных полках от железных, каждая бирка называет улицу. Доска подсчёта в конце стеллажа сделана почерком, похожим на линованную линию — тем же почерком, что записал первый заказ сети сорок лет назад, и тем же почерком, что написал приказ о демонтаже спустя недели после отключения. Двести девятнадцать из пригородов, а затем более поздние ряды, а затем ряды, ещё не подсчитанные. На обороте: «Сорок лет света, разложены по стеллажам и готовы. Он сдержал свою половину ответа»."
@@ -817,9 +829,9 @@ Level: %d\nPlaytime: %s\n%s,Level: %d\nPlaytime: %s\n%s,Уровень: %d\nВ �
 Load,Load,Загрузить
 Locked,Locked,Заблокировано
 MAIN_SETTINGS,Settings,Настройки
-MAP_BLANK,Shine your flashlight or turn on a streetlight to reveal the map.,"Посветите фонариком или включите уличный фонарь, чтобы открыть часть карты."
+MAP_BLANK,Shine your flashlight or turn on a streetlight to reveal the map.,"Посвети фонариком или включи уличный фонарь, чтобы открыть часть карты."
 MAP_DISTRICTS,Districts,Районы
-MAP_LEGEND_CITY,Amber — restored  |  Ring — current district  |  Dark — locked,Янтарный — пройден  |  Кольцо — вы здесь  |  Тёмный — закрыт
+MAP_LEGEND_CITY,Amber — restored  |  Ring — current district  |  Dark — locked,Янтарный — пройден  |  Кольцо — текущий район  |  Тёмный — закрыт
 MAP_LEGEND_DISTRICT,The map shows streets and buildings you’ve lit up. Enemies and supplies stay hidden.,На карте видны только освещённые улицы и здания. Врагов и припасы придётся искать самим.
 MAP_LOCKED_BY,Locked by: %s,Закрыт: %s
 MAP_MINI_HEADER,DISTRICT {cur}/{total},РАЙОН {cur}/{total}
@@ -840,7 +852,7 @@ MAP_TAB_DISTRICT,Current District,Текущий район
 MAP_TITLE,Map,Карта
 MAP_TITLE_FULL,CITY MAP,КАРТА ГОРОДА
 MAP_TRAVEL,Travel,Отправиться
-MAP_YOU_ARE_HERE,You are here,Вы здесь
+MAP_YOU_ARE_HERE,You are here,Текущий район
 MAP_ZOOM_IN,Zoom in,Приблизить
 MAP_ZOOM_OUT,Zoom out,Отдалить
 MASTER VOLUME,Master Volume,Общая громкость
@@ -1356,7 +1368,7 @@ SKILL_DAMAGE_BOOST_2_DESC,+10% weapon damage,+10% урона оружием
 SKILL_DAMAGE_BOOST_2_NAME,Damage Boost II,Усиление урона II
 SKILL_FIRE_RATE_DESC,+15% fire rate,+15% скорострельности
 SKILL_FIRE_RATE_NAME,Rapid Fire,Скорострельность
-SKILL_HEALTH_REGEN_DESC,+2 HP/sec regeneration,+2 ОЗ/сек регенерации
+SKILL_HEALTH_REGEN_DESC,+2 HP/sec regeneration,Восстановление: 2 ОЗ/с
 SKILL_HEALTH_REGEN_NAME,Regeneration,Регенерация
 SKILL_INVENTORY_SPACE_DESC,+5 inventory slots,+5 ячеек инвентаря
 SKILL_INVENTORY_SPACE_NAME,Pack Rat,Барахольщик
@@ -1754,7 +1766,7 @@ MAP_AD_LIMIT,12 h limit reached,Лимит за 12 ч
 MAP_AD_WATCH,Watch ad · +%d (%d left),Реклама · +%d (ещё %d)
 MAP_AD_PRIVACY,Ad privacy,Настройки рекламы
 MAP_AD_OFFLINE,Connect to the internet to watch an ad.,Для просмотра рекламы нужен интернет.
-MAP_AD_UNAVAILABLE,Ad unavailable. Try again later.,Реклама недоступна. Попробуйте позже.
+MAP_AD_UNAVAILABLE,Ad unavailable. Try again later.,Реклама недоступна. Попробуй позже.
 MAP_AD_INCOMPLETE,Ad not completed. No coins added.,Просмотр не завершён. Монеты не начислены.
 MAP_AD_SAVING,Saving your reward…,Сохраняем награду…
 MAP_REWARD_BLOCKED,Couldn’t credit the reward. Check your wallet and save.,Не удалось начислить награду. Проверьте кошелёк и сохранение.

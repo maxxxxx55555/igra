@@ -91,7 +91,6 @@ func _build_line() -> void:
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label.add_theme_font_size_override("font_size", 16)
 	_label.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.draw.connect(_draw_milestones)
@@ -113,6 +112,8 @@ func _layout_line() -> void:
 		var inset := UiScale.insets(vp)
 		size.x = minf(212.0, vp.x - inset.x - inset.z - 32.0)
 		position = Vector2(vp.x - inset.z - size.x - 16.0, inset.y + 180.0)
+	var ratio := preload("res://scripts/ui/hud_touch_layout.gd").pixel_ratio(get_viewport())
+	_label.add_theme_font_size_override("font_size", maxi(16, ceili(10.0 / maxf(0.5, ratio))))
 	_panel.size = Vector2(size.x, 0.0)
 	_panel.queue_sort()
 
@@ -128,7 +129,7 @@ func _draw_milestones() -> void:
 	for i in 3:
 		var at := Vector2(roundf(cell * (i + 0.5)) - 14.0, 2)
 		var ink := ThemeProvider.COLOR_SODIUM if stage == i else ThemeProvider.COLOR_TEXT
-		_label.draw_string(font, at + Vector2(0, 12), str(2 * (i + 1)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
+		_label.draw_string(font, at + Vector2(0, 12), str(2 * (i + 1)), HORIZONTAL_ALIGNMENT_LEFT, -1, _label.get_theme_font_size("font_size"), ink)
 		if stage == i:
 			_label.draw_line(at + Vector2(0, 15), at + Vector2(28, 15), ink, 2.0)
 		var p := at + Vector2(15, 1)

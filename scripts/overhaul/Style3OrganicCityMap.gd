@@ -231,7 +231,8 @@ static func draw_city_map(
 	# 7. Classical Cartographic Compass Rose (top-right inside sheet)
 	var compass := Vector2(rect.end.x - 42.0, rect.position.y + 46.0)
 	draw_compass_rose(canvas, compass, 17.0, mono)
-	var compact := rect.size.x >= 1200 and rect.size.y < 400
+	var compact := OrganicCityMapRenderer.touch_extent(canvas.get_viewport()) > 64.0
+	var min_size := 20 if compact else 10
 	var occupied: Array[Rect2] = [Rect2(compass - Vector2(26, 36), Vector2(52, 62))]
 	for uv: Vector2 in COORDS:
 		occupied.append(Rect2(_pt(rect, uv.x, uv.y) - Vector2(21, 21), Vector2(42, 42)))
@@ -274,11 +275,14 @@ static func draw_city_map(
 		if rect.size.x < 520.0:
 			label = "%02d" % idx
 		var wide := rect.size.x >= 1050.0 and rect.size.y >= 320.0
-		var max_w := clampf(rect.size.x * 0.18, 110.0, 255.0 if compact else 195.0) if rect.size.x >= 520.0 else 42.0
+		var max_w := clampf(rect.size.x * 0.18, 110.0, 195.0) if rect.size.x >= 520.0 else 42.0
 		var font_size := 21 if compact else (17 if wide else 13)
 		var text_w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		while font_size > 10 and text_w > max_w - 16.0:
+		while font_size > min_size and text_w > max_w - 16.0:
 			font_size -= 1
+			text_w = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		if compact and text_w > max_w - 16.0:
+			label = "D%02d" % idx
 			text_w = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var plate_w := minf(ceilf(maxf(text_w + 20.0, 64.0)), max_w)
 		var plate_h := 48.0 if compact else (41.0 if wide else 35.0)
@@ -300,7 +304,7 @@ static func draw_city_map(
 			canvas.draw_rect(Rect2(plate.position, Vector2(3.0, plate_h)), COL_GOLD_CORE)
 		var name_color := COL_IVORY if inspected or is_cur or pct > 0 else Color(COL_IVORY, 0.82)
 		canvas.draw_string(font, plate.position + Vector2(0, font_size + 2), label, HORIZONTAL_ALIGNMENT_CENTER, plate_w, font_size, name_color)
-		canvas.draw_string(mono if mono != null else font, plate.position + Vector2(0, plate_h - 6), sub, HORIZONTAL_ALIGNMENT_CENTER, plate_w, 17 if compact else 13, COL_GOLD_CORE if pct > 0 else COL_PERCENT)
+		canvas.draw_string(mono if mono != null else font, plate.position + Vector2(0, plate_h - 6), sub, HORIZONTAL_ALIGNMENT_CENTER, plate_w, 20 if compact else 13, COL_GOLD_CORE if pct > 0 else COL_PERCENT)
 
 
 static func _place_plate(preferred: Rect2, bounds: Rect2, occupied: Array[Rect2]) -> Rect2:
@@ -364,7 +368,8 @@ static func draw_compass_rose(canvas: CanvasItem, center: Vector2, radius: float
 		var dim_tri := PackedVector2Array([center, tip, center - perp])
 		canvas.draw_colored_polygon(dim_tri, Color(COL_AMBER, 0.45) if i == 0 else Color(COL_CABLE_LOCKED, 0.45))
 	if mono != null:
-		canvas.draw_string(mono, center + Vector2(-10.0, -(radius + 5.0)), I18nSync.t("MAP_NORTH_MARK"), HORIZONTAL_ALIGNMENT_CENTER, 20.0, 12, COL_GOLD_CORE)
+		var north_size := 20 if OrganicCityMapRenderer.touch_extent(canvas.get_viewport()) > 64.0 else 12
+		canvas.draw_string(mono, center + Vector2(-10.0, -(radius + 5.0)), I18nSync.t("MAP_NORTH_MARK"), HORIZONTAL_ALIGNMENT_CENTER, 20.0, north_size, COL_GOLD_CORE)
 
 
 static func _pt(r: Rect2, nx: float, ny: float) -> Vector2:
