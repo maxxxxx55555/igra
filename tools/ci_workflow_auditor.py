@@ -38,7 +38,10 @@ LOAD_START = r"\b(?:preload|load)\s*\(\s*\(*\s*"
 LITERAL_LOAD_RE = re.compile(LOAD_START + r"$")
 LOAD_VARIABLE_RE = re.compile(LOAD_START + r"([A-Za-z_]\w*)\s*[),]")
 VARIABLE_ASSIGNMENT_RE = re.compile(r"\b([A-Za-z_]\w*)\s*(?::\s*String\s*)?:?=\s*$")
-CONCAT_RE = re.compile(r"""\s*\+\s*(?:"([^"\r\n]*)"|'([^'\r\n]*)')""")
+PATH_TAIL = re.compile(
+    r"""\s*(?:\+|(?P<join>\.path_join\s*\())\s*(?:"([^"\r\n]*)"|'([^'\r\n]*)')(?(join)\s*\))"""
+)
+PATH_TOKEN = re.compile(GDSCRIPT_TOKEN.pattern + r"|(?P<base>\b[A-Za-z_]\w*)(?=" + PATH_TAIL.pattern + ")")
 GODOT_VER_RE = re.compile(r"\b4\.(\d+)\b")
 RESOURCE_SOURCES = {".gd", ".tscn", ".tres", ".gdshader", ".gdshaderinc", ".godot"}
 
@@ -170,23 +173,30 @@ def resource_targets(source: str, is_script: bool):
             lambda token: " " * len(token[0]) if token["comment"] else token[0], source
         )
         loaded_names = set(LOAD_VARIABLE_RE.findall(source))
+        # Resolve named bases in source order as the candidate generator advances.
+        bases = {}
         candidates = (
-            (token, token[0][1:-1])
-            for token in GDSCRIPT_TOKEN.finditer(source)
-            if token["string"] and token[0][1:-1].startswith("res://")
+            (token, bases[token["base"]] if token["base"] else token[0][1:-1])
+            for token in PATH_TOKEN.finditer(source)
+            if token["base"] in bases or token[0][1:-1].startswith("res://")
         )
     else:
         candidates = ((match, match[1]) for match in RES_REF_RE.finditer(source))
     for match, uri in candidates:
         end = match.end()
-        while is_script and (tail := CONCAT_RE.match(source, end)):
-            uri += tail[1] if tail[1] is not None else tail[2]
+        while is_script and (tail := PATH_TAIL.match(source, end)):
+            part = tail[2] if tail[2] is not None else tail[3]
+            if tail["join"] and not uri.endswith("/") and not part.startswith("/"):
+                uri += "/"
+            uri += part
             end = tail.end()
         if not uri[6:] or any(char in uri for char in "*{%") or (is_script and source[end:].lstrip().startswith("+")):
             continue
         if is_script:
             prefix = source[max(0, match.start() - 160):match.start()]
             assignment = VARIABLE_ASSIGNMENT_RE.search(prefix)
+            if assignment:
+                bases[assignment[1]] = uri
             # GDScript also names output files and negative QA fixtures. A
             # literal is an input here if it is loaded directly or via a name.
             if not LITERAL_LOAD_RE.search(prefix) and not (assignment and assignment[1] in loaded_names):
