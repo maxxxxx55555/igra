@@ -133,18 +133,19 @@ func _transition_checks() -> void:
 
 ## A phone below 20 fps is timed in full, a hitch adds a second at most, and neither a stopped timer nor a raised maximum goes unseen.
 func _slow_frame_checks() -> void:
-	await get_tree().process_frame
+	var tree := get_tree()
+	await tree.process_frame
 	var from: Array = [Time.get_ticks_usec(), IntegrityGuard.gameplay_clock_usec, ProgressTracker.time_played]
 	for frame in 10:
 		OS.delay_msec(120)
-		await get_tree().process_frame
+		await tree.process_frame
 	var wall: int = Time.get_ticks_usec() - int(from[0])
 	_ok(wall > 1200000 and absi(IntegrityGuard.gameplay_clock_usec - int(from[1]) - wall) < 250000 and absf(ProgressTracker.time_played - float(from[2]) - wall / 1000000.0) < 0.25,
 		"frames of 120 ms count in full on the medal and leaderboard clocks")
 	from = [0, IntegrityGuard.gameplay_clock_usec, ProgressTracker.time_played]
 	OS.delay_msec(1600)
-	await get_tree().process_frame
-	await get_tree().process_frame
+	await tree.process_frame
+	await tree.process_frame
 	var hitch: Array = [float(IntegrityGuard.gameplay_clock_usec - int(from[1])) / 1000000.0, ProgressTracker.time_played - float(from[2])]
 	_ok(hitch.min() > 0.95 and hitch.max() < 1.3, "a hitch adds one second at most to both clocks %s" % [hitch])
 	_ok(bool(AchievementManager.speedrun_to_dict().eligible), "slow frames keep the run eligible")
@@ -184,6 +185,8 @@ func _timing_checks() -> void:
 	var before: Dictionary = AchievementManager.speedrun_to_dict()
 	_ok(bool(before.eligible) and int(before.elapsed_usec) > 1000000, "guarded active timer survives beyond one second")
 	await _slow_frame_checks()
+	if not is_inside_tree():
+		return
 	before = AchievementManager.speedrun_to_dict()
 	GameManager.pause_game()
 	await get_tree().create_timer(0.25, true).timeout
