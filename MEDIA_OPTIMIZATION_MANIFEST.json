@@ -23,9 +23,9 @@
     "audio_total": 235,
     "audio_failed": 0,
     "audio_refs_updated_files": 0,
-    "textures_total": 613,
+    "textures_total": 601,
     "textures_failed": 0,
-    "total_media_mb": 31.77
+    "total_media_mb": 31.66
   },
   "audio": [
     {
@@ -167,17 +167,17 @@
     {
       "file": "assets/audio/ambience/district_details/industrial_steam_vent.ogg",
       "type": "music",
-      "before_kb": 142.6,
-      "after_kb": 142.6,
+      "before_kb": 144.8,
+      "after_kb": 144.8,
       "metrics": {
         "ok": true,
-        "lufs": -19.2,
-        "true_peak_dbtp": -6.5,
-        "sample_peak_dbfs": -6.49,
+        "lufs": -19.3,
+        "true_peak_dbtp": -5.8,
+        "sample_peak_dbfs": -5.82,
         "dc_offset": 0.0,
-        "seam_delta": 0.0016
+        "seam_delta": 0.0116
       },
-      "sha256": "3a8c1d7d552254a55dfd323777ca48b2adc3169cb54d0b64a172c746f0223ecb",
+      "sha256": "902d71be4a4785bb57d7e0873e898a37e1e87f83cc65ad2e2fa16faa3a411be4",
       "pass": true,
       "errors": []
     },
@@ -903,12 +903,12 @@
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -3.7,
-        "sample_peak_dbfs": -3.74,
-        "dc_offset": 4e-06,
+        "true_peak_dbtp": -2.8,
+        "sample_peak_dbfs": -2.9,
+        "dc_offset": 7e-06,
         "seam_delta": 0.0
       },
-      "sha256": "ec611e0144a1bc876f9ec7bd781e427ecd22961c2d46b4ba694e398944c5d4d0",
+      "sha256": "fe64d7b5ac0339ef3bf41708e0ac1a59433c40425affe27c4562770aaf00e5a4",
       "pass": true,
       "errors": []
     },
@@ -1136,17 +1136,17 @@
     {
       "file": "assets/audio/menu_canon/sfx_lamp_relay_ignite.ogg",
       "type": "sfx",
-      "before_kb": 6.7,
-      "after_kb": 6.7,
+      "before_kb": 6.6,
+      "after_kb": 6.6,
       "metrics": {
         "ok": true,
         "lufs": -24.0,
-        "true_peak_dbtp": -3.4,
-        "sample_peak_dbfs": -3.59,
-        "dc_offset": 3.2e-05,
+        "true_peak_dbtp": -4.0,
+        "sample_peak_dbfs": -4.07,
+        "dc_offset": 3.7e-05,
         "seam_delta": 0.0
       },
-      "sha256": "824877d04c841401da54c8e03e51ff1d866c86a0a3d460e74850b30e1ace3e3b",
+      "sha256": "1e7bfc2cfed8a638506bb725fb1b21dc120158ffa7c168205301c06608061256",
       "pass": true,
       "errors": []
     },
@@ -1226,12 +1226,12 @@
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -5.4,
-        "sample_peak_dbfs": -6.08,
-        "dc_offset": 2.1e-05,
+        "true_peak_dbtp": -5.3,
+        "sample_peak_dbfs": -5.99,
+        "dc_offset": 4e-06,
         "seam_delta": 0.0
       },
-      "sha256": "87e9067bbf2c24495a6a7b16808e1b193bccaeb496459e99a70b86737487d91b",
+      "sha256": "71a667041bb79efdb5fc0d377dc5323ce76b7722b152e493d08233444d1f04f3",
       "pass": true,
       "errors": []
     },
@@ -2296,13 +2296,13 @@
       "after_kb": 6.3,
       "metrics": {
         "ok": true,
-        "lufs": -24.8,
-        "true_peak_dbtp": -3.3,
-        "sample_peak_dbfs": -3.84,
-        "dc_offset": 1.5e-05,
+        "lufs": -24.9,
+        "true_peak_dbtp": -2.7,
+        "sample_peak_dbfs": -2.83,
+        "dc_offset": 0.0,
         "seam_delta": 0.0
       },
-      "sha256": "31c545322b9a5fa532e179dac411253c4196ba8ff3aa7e8a89dfad8c005bfaff",
+      "sha256": "2f2f094abf55b06f0279950967e9b39cde6e1486d0afbafd2065d0090a28e35e",
       "pass": true,
       "errors": []
     },
@@ -2466,13 +2466,13 @@
       "after_kb": 6.4,
       "metrics": {
         "ok": true,
-        "lufs": -25.2,
-        "true_peak_dbtp": -4.3,
-        "sample_peak_dbfs": -4.34,
-        "dc_offset": 9e-06,
+        "lufs": -25.1,
+        "true_peak_dbtp": -3.0,
+        "sample_peak_dbfs": -3.12,
+        "dc_offset": 5.3e-05,
         "seam_delta": 0.0
       },
-      "sha256": "c84eec07aa537dee3b8b453eaba90ff3e2c5e48190d2543d3793f725b376ed2b",
+      "sha256": "942f9cb38f058d76e5bd10635c6cb7cbdc6b17c39dc91ee546519981cc7b0b1b",
       "pass": true,
       "errors": []
     },
@@ -2530,17 +2530,17 @@
     {
       "file": "assets/audio/sfx/interact/workbench_craft_fail.ogg",
       "type": "sfx",
-      "before_kb": 9.1,
-      "after_kb": 9.1,
+      "before_kb": 9.0,
+      "after_kb": 9.0,
       "metrics": {
         "ok": true,
-        "lufs": -24.6,
+        "lufs": -24.7,
         "true_peak_dbtp": -2.9,
-        "sample_peak_dbfs": -2.95,
-        "dc_offset": 1e-05,
+        "sample_peak_dbfs": -2.99,
+        "dc_offset": 1.9e-05,
         "seam_delta": 0.0
       },
-      "sha256": "41b062da95db0ef50560aaa0d774eb81200e54ecb1a38e70d068c72e7c9d4de3",
+      "sha256": "f0ff4047ca9204795048c2ae2ac3ebe017eeceac6af215883c8c32fd64cf9cb7",
       "pass": true,
       "errors": []
     },
@@ -3147,12 +3147,12 @@
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -3.9,
-        "sample_peak_dbfs": -3.88,
-        "dc_offset": 1e-06,
+        "true_peak_dbtp": -4.7,
+        "sample_peak_dbfs": -4.66,
+        "dc_offset": 0.0,
         "seam_delta": 0.0
       },
-      "sha256": "784f88c5d8a95467e61d4528f2ef25c35a2fda338a3789bd905470f1d9be6c4d",
+      "sha256": "45efa1e4ddf74c6d94783e9fe52156d2cdb9790c44fb08e020d7e042a5ad18e4",
       "pass": true,
       "errors": []
     },
@@ -3164,12 +3164,12 @@
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -3.9,
-        "sample_peak_dbfs": -3.88,
-        "dc_offset": 8e-06,
+        "true_peak_dbtp": -3.5,
+        "sample_peak_dbfs": -3.74,
+        "dc_offset": 6e-06,
         "seam_delta": 0.0
       },
-      "sha256": "2ea217e4f275bb11d340c548670420ffb5739dcb537f1ab06bf399f041a75236",
+      "sha256": "f4bcb6cbb7e2070b937d53d2b5d0480466b33433e722797009117018def07d0d",
       "pass": true,
       "errors": []
     },
@@ -3538,29 +3538,29 @@
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -4.9,
-        "sample_peak_dbfs": -4.88,
-        "dc_offset": 1.2e-05,
+        "true_peak_dbtp": -3.4,
+        "sample_peak_dbfs": -3.4,
+        "dc_offset": 4.4e-05,
         "seam_delta": 0.0
       },
-      "sha256": "952ae357f718f4889e1a14d90c88a33ac264d1d2b98097833cadd7981dba04a0",
+      "sha256": "9ac19f226f177f697f32fce60e9ddbe0c06c410111e4826fda49a0f4c570fdb0",
       "pass": true,
       "errors": []
     },
     {
       "file": "assets/audio/sfx/ui_xp_tick.ogg",
       "type": "sfx",
-      "before_kb": 4.4,
-      "after_kb": 4.4,
+      "before_kb": 4.5,
+      "after_kb": 4.5,
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -6.1,
-        "sample_peak_dbfs": -6.18,
-        "dc_offset": 3.6e-05,
-        "seam_delta": 0.0
+        "true_peak_dbtp": -5.4,
+        "sample_peak_dbfs": -5.89,
+        "dc_offset": 7e-05,
+        "seam_delta": 0.0001
       },
-      "sha256": "e36e74199147b5126fe082ee58253ed57c4a7cbf4357a544b10dc71918264f2d",
+      "sha256": "b27a0c65eeb4c0f050074e034a63277f442b60bec4837643e81c27d9c0c018e8",
       "pass": true,
       "errors": []
     },
@@ -3639,13 +3639,13 @@
       "after_kb": 9.7,
       "metrics": {
         "ok": true,
-        "lufs": -24.3,
-        "true_peak_dbtp": -4.3,
-        "sample_peak_dbfs": -4.3,
-        "dc_offset": 2.1e-05,
-        "seam_delta": 0.0001
+        "lufs": -24.5,
+        "true_peak_dbtp": -3.1,
+        "sample_peak_dbfs": -3.17,
+        "dc_offset": 3e-06,
+        "seam_delta": 0.0012
       },
-      "sha256": "c2eda088a42e869d9c9296796086c6c1e038ecec3fb1d266f6b1c40fca0e4174",
+      "sha256": "48a7f362a18d35c40034b79eb0da4b56c14b69e1484a6e199a5a412fbc6c1ba1",
       "pass": true,
       "errors": []
     },
@@ -3742,29 +3742,29 @@
       "metrics": {
         "ok": true,
         "lufs": -23.1,
-        "true_peak_dbtp": -3.5,
-        "sample_peak_dbfs": -3.58,
-        "dc_offset": 3e-06,
+        "true_peak_dbtp": -3.6,
+        "sample_peak_dbfs": -3.57,
+        "dc_offset": 1.4e-05,
         "seam_delta": 0.0
       },
-      "sha256": "b5d96a55b42b2210832e98aeb1b330d321f1e0d3f667f89f4089c67560a09d76",
+      "sha256": "47c51b178ace8f9efc491ef4ff226867a11733806ed1193575565d2cef455ed8",
       "pass": true,
       "errors": []
     },
     {
       "file": "assets/audio/sfx/weapons/rifle_reload.ogg",
       "type": "sfx",
-      "before_kb": 10.7,
-      "after_kb": 10.7,
+      "before_kb": 10.8,
+      "after_kb": 10.8,
       "metrics": {
         "ok": true,
-        "lufs": -24.4,
-        "true_peak_dbtp": -3.8,
-        "sample_peak_dbfs": -3.9,
-        "dc_offset": 1e-05,
+        "lufs": -24.3,
+        "true_peak_dbtp": -3.4,
+        "sample_peak_dbfs": -3.44,
+        "dc_offset": 7e-06,
         "seam_delta": 0.0
       },
-      "sha256": "6ac4e00e8dc90aabf94b09334c3ecb8f3ba8bb605a772e2471393284075180ff",
+      "sha256": "e7593f0fad9acddd2001cbfff86ad8c071004e0882b8797a7183c2e259eed73f",
       "pass": true,
       "errors": []
     },
@@ -3810,12 +3810,12 @@
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -3.3,
-        "sample_peak_dbfs": -3.37,
-        "dc_offset": 7.9e-05,
-        "seam_delta": 0.0014
+        "true_peak_dbtp": -3.7,
+        "sample_peak_dbfs": -4.14,
+        "dc_offset": 9.4e-05,
+        "seam_delta": 0.0002
       },
-      "sha256": "234c2ee3e35f0d82dc444ad1ed93c668406707f98bea1e398b7b1f3a62c845cb",
+      "sha256": "dd49e9128f0bbb60970d3e5818d8cebbe22ffea5455bced822cd2903bb90b7b5",
       "pass": true,
       "errors": []
     },
@@ -4302,16 +4302,6 @@
       "before_kb": 3.0,
       "after_kb": 3.0,
       "sha256": "bca99405a655482aa6684864e7367524488e41c0cf9f8a427c222bdbf55cf7ad",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/photos/dark_alley.webp",
-      "dimensions": "256x256",
-      "max_edge": 1024,
-      "before_kb": 9.5,
-      "after_kb": 9.5,
-      "sha256": "e4a9321779861fe6914ae230033f5c2eb6e2c3105e4c18cdd090ad50cf2984cb",
       "pass": true,
       "errors": []
     },
@@ -5242,16 +5232,6 @@
       "before_kb": 8.9,
       "after_kb": 8.9,
       "sha256": "0bfc8dbbc1b305a2a159efec42e175ca17e00330035306b599d90fd051fa8a58",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/fx/loot_glint_64.webp",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "fac47054cf105af6fb13a39f349d16593f02c0148d6b9b82e6611ca4c543aad8",
       "pass": true,
       "errors": []
     },
@@ -6299,9 +6279,9 @@
       "file": "assets/textures/items/alcohol.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 1.1,
-      "after_kb": 1.1,
-      "sha256": "5bc0169b575795ebcbe00f9596d59a8396251c45fbc933e82eb491a70c6aaeae",
+      "before_kb": 4.5,
+      "after_kb": 4.5,
+      "sha256": "c2145d6f4067be3bb8d7bea64140a7f030bdc4e49fb80771a181b01fa6bdb3f8",
       "pass": true,
       "errors": []
     },
@@ -6529,9 +6509,9 @@
       "file": "assets/textures/items/case.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 1.4,
-      "after_kb": 1.4,
-      "sha256": "a640130385ae6a868851483ac34af38b794b5061bc41d0f5b31a237ad2e99b5a",
+      "before_kb": 4.8,
+      "after_kb": 4.8,
+      "sha256": "d1a7500bd79ba357bc13bc99fad09e09160e589657cb140cdb35617f82f6dbf4",
       "pass": true,
       "errors": []
     },
@@ -6539,9 +6519,9 @@
       "file": "assets/textures/items/circuit.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 1.2,
-      "after_kb": 1.2,
-      "sha256": "6d7820653304423bbf8f73e6998364b901c6d31d3602ae546b2df31b05c4dfb3",
+      "before_kb": 6.2,
+      "after_kb": 6.2,
+      "sha256": "a4af65d7b4ff5c271f07e03f3d1ba217a47b027d019cf81e3dd64b6d5f6e03dd",
       "pass": true,
       "errors": []
     },
@@ -6549,9 +6529,9 @@
       "file": "assets/textures/items/coin.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 3.3,
-      "after_kb": 3.3,
-      "sha256": "d6ff7507743e4e21cd53d4c5b606e336c179646e8f6deb7c70ad283ab1f4693a",
+      "before_kb": 7.5,
+      "after_kb": 7.5,
+      "sha256": "b46ceac3d70d7dbd077c8cf77d3a07a8b0610a4335880a2a98cfbed410adfad1",
       "pass": true,
       "errors": []
     },
@@ -6599,9 +6579,9 @@
       "file": "assets/textures/items/firework.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 1.2,
-      "after_kb": 1.2,
-      "sha256": "e4afc35015cb1a06afe6c6671b160b7661934354736662883ec1831045859556",
+      "before_kb": 4.6,
+      "after_kb": 4.6,
+      "sha256": "ee8e2408d511ae3e3bada63ba5474e568098296d21361915f4e4edb9c4106b15",
       "pass": true,
       "errors": []
     },
@@ -6649,9 +6629,9 @@
       "file": "assets/textures/items/gunpowder.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 1.4,
-      "after_kb": 1.4,
-      "sha256": "8a4ebc480c6983d9d3d6eb3bfc62ded4731773ae79499b483b4a3d867764b221",
+      "before_kb": 5.4,
+      "after_kb": 5.4,
+      "sha256": "e53ed5b0c2f1afe25648f71cedfbf3b628fd6ae8fb4247373217c3aa154cbe47",
       "pass": true,
       "errors": []
     },
@@ -6719,9 +6699,9 @@
       "file": "assets/textures/items/makeshift_lamp.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 2.9,
-      "after_kb": 2.9,
-      "sha256": "40c7fbf68fcd5bafa0da4f17c19ff617b033d842cbd9ba0d802d5af263b03918",
+      "before_kb": 5.9,
+      "after_kb": 5.9,
+      "sha256": "4676d98d99e88958f8575daeb49b2cf2f085aea97006c0a4919529d719361adb",
       "pass": true,
       "errors": []
     },
@@ -6749,9 +6729,9 @@
       "file": "assets/textures/items/molotov.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 1.9,
-      "after_kb": 1.9,
-      "sha256": "a34d962d3fb1953599297a782bebcdcda47bebe1d1d80f7920b75a5cdfacb5c6",
+      "before_kb": 4.1,
+      "after_kb": 4.1,
+      "sha256": "bccaacb50de4949c775c384d51d0bc57a93c15120301664262a33398e9ed7cd1",
       "pass": true,
       "errors": []
     },
@@ -6759,9 +6739,9 @@
       "file": "assets/textures/items/motor.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 1.6,
-      "after_kb": 1.6,
-      "sha256": "97b63bb56da5cbb32c5d7e3a86e2d2314d161c3aa054158b56e954d7ccc4a264",
+      "before_kb": 6.1,
+      "after_kb": 6.1,
+      "sha256": "76c8ab7326bff87100c69ef22a1077859979b59f6c2b10aee2b39427e0c5c6da",
       "pass": true,
       "errors": []
     },
@@ -6769,9 +6749,9 @@
       "file": "assets/textures/items/noise_bomb.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 2.5,
-      "after_kb": 2.5,
-      "sha256": "58b52d49a7eede9f29f0a9bfede2a54f5b9a372a9953424a3d26ee37a8d39ee6",
+      "before_kb": 5.6,
+      "after_kb": 5.6,
+      "sha256": "715c6607a93b367827e3541b791dd6ffacfdae62c2983927c2ca598a1a6c11f0",
       "pass": true,
       "errors": []
     },
@@ -6809,9 +6789,9 @@
       "file": "assets/textures/items/plank.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 2.1,
-      "after_kb": 2.1,
-      "sha256": "f918e3c011ea2de6bc0ec7f8cd8b72d8acc3c98751830aa569283c01b440e6bd",
+      "before_kb": 4.9,
+      "after_kb": 4.9,
+      "sha256": "bdb59205269716da1cdfc04765e1f85649b0ab0af39678aec1dad9d922e414fe",
       "pass": true,
       "errors": []
     },
@@ -6819,9 +6799,9 @@
       "file": "assets/textures/items/radio_part.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 1.7,
-      "after_kb": 1.7,
-      "sha256": "b34851b4186750288135813ae8327cf08094156ff9c83e7cc0db0db0b5c47b4e",
+      "before_kb": 5.6,
+      "after_kb": 5.6,
+      "sha256": "480bbc883d981294943e2bb49005755ea046c62b0da8fa5228f267eb64c84b40",
       "pass": true,
       "errors": []
     },
@@ -6859,9 +6839,9 @@
       "file": "assets/textures/items/scope_lens.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 3.8,
-      "after_kb": 3.8,
-      "sha256": "bf7fff410b445513492896ce0c2fa7b83431dcf79012837d0347d78dd86a12fd",
+      "before_kb": 6.4,
+      "after_kb": 6.4,
+      "sha256": "ec9899d6f84a5e3420457358ed5de4e1546e0fdc5a1b879843762a495de05e74",
       "pass": true,
       "errors": []
     },
@@ -6929,9 +6909,9 @@
       "file": "assets/textures/items/transistor.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 1.5,
-      "after_kb": 1.5,
-      "sha256": "3400e6ca8d9def3f290c53dba15c01f09321360faa843f9baa848e5f093ae555",
+      "before_kb": 5.1,
+      "after_kb": 5.1,
+      "sha256": "33a1416b88a530b4b0666024577f02d6505c561c78c9711e657b3a9cab0e599a",
       "pass": true,
       "errors": []
     },
@@ -7082,16 +7062,6 @@
       "before_kb": 27.7,
       "after_kb": 27.7,
       "sha256": "8e725466279bb4e1137479388ed6a3fbaba74ccab9698e2d29f84207f4df3a49",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/maps_v2/city_luxury_underlay_2048.webp",
-      "dimensions": "512x288",
-      "max_edge": 1024,
-      "before_kb": 4.5,
-      "after_kb": 4.5,
-      "sha256": "9a59d74fb9813de122507e3e99997958118b5ade26bcad0046e325d0695f03d3",
       "pass": true,
       "errors": []
     },
@@ -8376,16 +8346,6 @@
       "errors": []
     },
     {
-      "file": "assets/textures/surfaces/wood_512.webp",
-      "dimensions": "512x512",
-      "max_edge": 1024,
-      "before_kb": 138.3,
-      "after_kb": 138.3,
-      "sha256": "d9a4dbfbf4ebeafa6e72ad18c835095780f91c91c424ac2de299c27bc684f0ce",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/textures/tiles/gas_station_floor.webp",
       "dimensions": "256x256",
       "max_edge": 1024,
@@ -8806,46 +8766,6 @@
       "errors": []
     },
     {
-      "file": "assets/textures/ui/btn_tex_disabled.png",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "fb95c050bfcddccf3ffb494515c1b533b4ed72f42643a7e371f9cf6ca4b981f5",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/btn_tex_hover.png",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "e2b8413549b8153b96cb69789ae81732cb0715aeff1c8e591ec61e88b9b50208",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/btn_tex_normal.png",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "47de422e578ce743681c8b906b3aa9343da3e502008ff3ebb988fdf63be09c85",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/btn_tex_pressed.png",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "bcd33563de84e853bcd185a0c6ebff90571db8c21fe17003f8baaad95aaa80e5",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/textures/ui/crosshair_64.png",
       "dimensions": "64x64",
       "max_edge": 1024,
@@ -8902,26 +8822,6 @@
       "before_kb": 0.2,
       "after_kb": 0.2,
       "sha256": "8b5657c0c3a47c2b0452c405a63952480eb838242a6dcf227eafcb5189194994",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/minimap_frame_256.png",
-      "dimensions": "256x256",
-      "max_edge": 1024,
-      "before_kb": 2.8,
-      "after_kb": 2.8,
-      "sha256": "72eb64783b4796e14f04529ccba6221c9c1168bb8f0927b2656ebe9f8f3ec0c7",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/minimap_player_arrow_32.png",
-      "dimensions": "32x32",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "7f5b56f3650e67a175d1f8391a0aa0aa3214e93794c485e0cf8ea2193bc9ed6e",
       "pass": true,
       "errors": []
     },
@@ -9506,16 +9406,6 @@
       "errors": []
     },
     {
-      "file": "assets/textures/ui_v2/bar_track_256x8.png",
-      "dimensions": "256x8",
-      "max_edge": 1024,
-      "before_kb": 0.1,
-      "after_kb": 0.1,
-      "sha256": "e929c6fef5d9b79334c08f1e53c9ab5dabfe5fec5393439bdbf2a0bf59e1428c",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/textures/ui_v2/btn_primary_disabled_256x64.webp",
       "dimensions": "256x64",
       "max_edge": 1024,
@@ -9702,16 +9592,6 @@
       "before_kb": 0.6,
       "after_kb": 0.6,
       "sha256": "ee4e5845da158f13e8005d9d18533bf99ae07cd81521057457e40ceee7d33f49",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/logo_grunge_512.webp",
-      "dimensions": "512x512",
-      "max_edge": 1024,
-      "before_kb": 11.7,
-      "after_kb": 11.7,
-      "sha256": "eda6ca2b0f33be64e8839c35f2c67dca2327055141fd9f081e23ef1d51994842",
       "pass": true,
       "errors": []
     },
