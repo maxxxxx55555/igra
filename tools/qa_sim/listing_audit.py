@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Store listing audit (Session 23, S1): the listing of store/listing.md in all 13 locales against the limits of the store and against the code.
+"""Store listing audit (Session 23, S1): the listing of store/listing.md in English and Russian against the limits of the store and against the code.
 
   L1 title of at most 30 characters; L2 short description of at most 80 and the length the listing declares; L3 full description of at most 4000.
   L4 the set of whole numbers of a locale's texts is the English set (the same claims in every language; 1 is left out: it is "first person" in Korean); L5 the English numbers are what the code holds
@@ -87,9 +87,14 @@ def truth():
     per_run = re.findall(r'"(\w+)"', re.search(r"const PER_RUN_TYPES: Array\[String\] = \[(.*?)\]", read("scripts/systems/daily_challenge_manager.gd")).group(1))
     # the manager's selector walks past a once-per-district template whose target is over the districts a run can light: those are authored and never offered
     daily = [t for t in templates if not (t["type"] in per_run and int(t["target"]) > districts)]
-    # the enemy kinds a player can meet: those of the districts' rosters and the final boss (data/monsters holds twelve; the Tvar mini-boss is defined and never spawned: N048 of docs/NITPICK_v1.0.md)
-    roster = re.search(r"const ROSTER_BY_DISTRICT: Dictionary = \{(.*?)\n\}", read("scripts/enemies/enemy_pool.gd"), re.S).group(1)
-    kinds = set(re.findall(r"\b[A-Z][A-Z_]+\b", roster)) | ({"BOSS"} if "boss_architect_3d.tscn" in read("scripts/world/finale_director.gd") else set())
+    # Tvar replaces a roster slot in late districts. The finale spawns the Architect separately.
+    pool = read("scripts/enemies/enemy_pool.gd")
+    roster = re.search(r"const ROSTER_BY_DISTRICT: Dictionary = \{(.*?)\n\}", pool, re.S).group(1)
+    kinds = set(re.findall(r"\b[A-Z][A-Z_]+\b", roster))
+    if re.search(r'const DISTRICT_TVAR_SLOT: Dictionary = \{\s*&"\w+":\s*\d+', pool) and re.search(r"^\s*scene = TVAR\b", pool, re.M):
+        kinds.add("TVAR")
+    if "boss_architect_3d.tscn" in read("scripts/world/finale_director.gd"):
+        kinds.add("ARCHITECT")
     music = read("scripts/systems/music_manager.gd")
     layers = re.findall(r'^\t"(\w+)":', music[music.index("const LAYERS"):music.index("}", music.index("const LAYERS"))], re.M)
     return {"districts": districts, "monsters": len(kinds), "endings": endings, "languages": len(list((ROOT / "data" / "i18n").glob("*.json"))),

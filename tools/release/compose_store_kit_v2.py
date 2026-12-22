@@ -66,8 +66,8 @@ SLIDE_COPY = {
         "en": ("Daily challenges & streaks", "5 endings, New Game+, and curated daily objectives."),
     },
     "settings_graphics": {
-        "ru": ("Гибкая настройка и 60 FPS", "Профили графики, масштаб рендера и настройки доступности."),
-        "en": ("Tuned for mobile 60 FPS", "Graphics tiers, render scale, and full accessibility options."),
+        "ru": ("Настройки графики и ограничение частоты кадров", "Профили графики, масштаб рендера и настройки доступности."),
+        "en": ("Adjustable graphics and frame-rate cap", "Graphics tiers, render scale, and full accessibility options."),
     },
 }
 
@@ -176,8 +176,12 @@ def main(argv=None):
         parser.add_argument(f"--shots-{lang}", type=Path, required=True)
     parser.add_argument("--icon-master", type=Path, default=ART / "play_icon_master.jpg")
     parser.add_argument("--feature-master", type=Path, default=ART / "feature_graphic_master.jpg")
-    parser.add_argument("--out", type=Path, default=DESKTOP / "marketing_kit_v2")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--out-dir", type=Path, help="Play upload kit (2–8 matching capture pairs)")
+    output.add_argument("--out", type=Path, default=DESKTOP / "marketing_kit_v2")
     args = parser.parse_args(argv)
+    if args.out_dir is not None:
+        args.out = args.out_dir
     sources = {args.shots_ru.resolve(), args.shots_en.resolve()}
     if args.out.resolve() in sources:
         parser.error("Output must be separate from input captures")
@@ -190,6 +194,11 @@ def main(argv=None):
     ru, en = captures(args.shots_ru, "ru"), captures(args.shots_en, "en")
     if len(ru) != len(en):
         parser.error("RU and EN capture counts must match")
+    if args.out_dir is not None:
+        if not 2 <= len(ru) <= 8:
+            parser.error("Play requires 2–8 capture pairs")
+        if any(a.stem.casefold() != b.stem.casefold() for a, b in zip(ru, en)):
+            parser.error("Use matching capture names in the RU and EN folders")
     font = font_path()
     ffmpeg = shutil.which("ffmpeg")
     args.out.mkdir(parents=True, exist_ok=True)
@@ -202,6 +211,8 @@ def main(argv=None):
         if webp.stat().st_size > 60_000:
             raise ValueError("play_icon_512.webp exceeds 60,000 bytes at quality 90")
         master = read(args.feature_master)
+        if master.width < 1024 or master.height < 500:
+            parser.error("Feature master must be at least 1024×500")
         for lang in COPY:
             (stage / f"screenshots_{lang}").mkdir()
             feature(master, lang, font).save(stage / f"feature_graphic_{lang}_1024x500.png")
@@ -231,7 +242,7 @@ def main(argv=None):
                 target = args.out / path.relative_to(stage)
                 target.parent.mkdir(exist_ok=True)
                 path.replace(target)
-    print(f"{args.out} | {font} | {len(ru)} pairs | " +
+    print(f"{args.out} | {font} | 1024×500 RGB | {len(ru)} pairs at 1920×1080 | " +
           ("2 trailers" if ffmpeg else "trailers skipped (ffmpeg missing)"))
 
 
