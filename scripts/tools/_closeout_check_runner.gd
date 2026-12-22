@@ -1185,8 +1185,11 @@ func _check_hints_and_log() -> void:
 	hud._hints_shown.clear()
 	hud._bat = 0.1
 	hud._flashlight_on = true
+	var bound: Array = hud._slot_items
+	hud._slot_items = [&"battery"] + bound.filter(func(id: StringName) -> bool: return id != &"battery")
 	hud._poll_context_hints()
-	_ok(hud.notice.text == LocalizationManager.t("HUD_HINT_BATTERY"), "H3.8 a fading light shows the battery hint")
+	_ok(hud.notice.text == (LocalizationManager.t("HUD_HINT_BATTERY_TOUCH") if hud.has_touch_ui() else LocalizationManager.tf("HUD_HINT_BATTERY", [1])), "H3.8 a fading light shows the battery hint with the slot the player bound")
+	hud._slot_items = bound
 	hud.notice.text = ""
 	hud._hints_shown.clear()
 	SettingsManager.set_setting("hints", false)

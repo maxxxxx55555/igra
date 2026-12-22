@@ -2021,17 +2021,22 @@ func _poll_context_hints() -> void:
 		return
 	var player := get_tree().get_first_node_in_group("player")
 	if _bat < _HINT_BATTERY and _flashlight_on:
-		_hint_once("battery", "HUD_HINT_BATTERY")
+		_hint_once("battery", "HUD_HINT_BATTERY", &"battery")
 	elif _hp < _LOW_HP:
-		_hint_once("hp", "HUD_HINT_HP")
+		_hint_once("hp", "HUD_HINT_HP", &"medkit")
 	elif player != null and float(player.get_noise_level()) > _HINT_NOISE:
 		_hint_once("noise", "HUD_HINT_NOISE")
 
-func _hint_once(id: String, key: String) -> void:
-	if _hints_shown.has(id):
+## The player rewires the six slots, so a key hint names the live one; a phone has no number keys and is told to tap.
+func _hint_once(id: String, key: String, item: StringName = &"") -> void:
+	var slot := _slot_items.find(item) + 1
+	if _hints_shown.has(id) or (item != &"" and slot == 0):
 		return
 	_hints_shown[id] = true
-	_show_notice(LocalizationManager.t(key))
+	if item == &"":
+		_show_notice(LocalizationManager.t(key))
+	else:
+		_show_notice(LocalizationManager.t(key + "_TOUCH") if has_touch_ui() else LocalizationManager.tf(key, [slot]))
 
 func _hint_light_source() -> void:
 	if not _hints_on():
