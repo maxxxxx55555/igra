@@ -25,4 +25,5 @@ void vertex() {
 void fragment() {
 	ALBEDO = leaf_color.rgb;
 	ROUGHNESS = roughness;
+	SPECULAR = 0.09;  // the trunk's bark value; the default 0.5 outshines this dark albedo
 }
