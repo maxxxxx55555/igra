@@ -276,7 +276,7 @@ func _outside_shell(actor: CharacterBody3D) -> bool:
 
 func _step_out(player: Node3D) -> Vector3:
 	var cs := player.get_node_or_null(^"CollisionShape3D") as CollisionShape3D
-	if not player is CharacterBody3D or cs == null or not cs.shape is CapsuleShape3D:
+	if not player is CharacterBody3D or cs == null or not cs.is_inside_tree() or not cs.shape is CapsuleShape3D:
 		return Vector3.INF
 	var my_body := get_node_or_null(^"Body") as CollisionObject3D
 	var without_player: Array[RID] = [player.get_rid()]
