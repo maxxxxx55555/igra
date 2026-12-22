@@ -1,7 +1,7 @@
 [gd_resource type="Theme" load_steps=15 format=3]
 
 [ext_resource type="FontFile" path="res://assets/fonts/BebasNeue-Regular.ttf" id="1_bebas"]
-[ext_resource type="FontFile" path="res://assets/fonts/RobotoCondensed-Regular.ttf" id="2_roboto"]
+[ext_resource type="FontFile" path="res://assets/fonts/RobotoCondensed-Full-VF.ttf" id="2_roboto"]
 [ext_resource type="FontFile" path="res://assets/fonts/ShareTechMono-Regular.ttf" id="3_mono"]
 
 [sub_resource type="FontVariation" id="font_bebas_bold"]
