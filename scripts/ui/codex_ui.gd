@@ -78,7 +78,7 @@ func _ready() -> void:
 		button.text = LocalizationManager.t(String(TABS[i]["label"]))
 		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.add_theme_font_size_override("font_size", 16)
-		button.custom_minimum_size = Vector2(56.0, maxf(48.0, UiScale.min_touch()))
+		button.custom_minimum_size = Vector2(56.0, UISFX.pulse_touch_height())
 		button.pressed.connect(_show_tab.bind(i))
 		nav.add_child(button)
 		_buttons.append(button)
@@ -118,7 +118,7 @@ func _fit_chrome(root: VBoxContainer, header: HBoxContainer) -> void:
 		_nav_scroll.reparent(host, false)
 		host.move_child(_nav_scroll, 1)
 	_close_btn.custom_minimum_size.x = 104.0 if compact else 144.0
-	_nav_scroll.custom_minimum_size.y = maxf(48.0, UiScale.min_touch())
+	_nav_scroll.custom_minimum_size.y = UISFX.pulse_touch_height()
 
 
 func _exit_tree() -> void:

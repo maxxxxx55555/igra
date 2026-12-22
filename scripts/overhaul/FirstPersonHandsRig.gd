@@ -36,6 +36,7 @@ var _wall_ray := PhysicsRayQueryParameters3D.new()
 var _beam_ramp: float = 1.0
 var _rendered_ramp := -1.0
 var _rendered_beam := -1.0
+var _rendered_district_fill := -1.0
 var _rendered_color := Color.TRANSPARENT
 var _lamp: SpotLight3D
 var _weapons: WeaponManager
@@ -65,6 +66,7 @@ const _MOON_RIM_OFF: Vector3 = Vector3(0.032, 0.048, 0.072)
 func setup(player_node: Node3D) -> void:
 	_player = player_node
 	_rendered_beam = -1.0
+	_rendered_district_fill = -1.0
 	_rendered_ramp = -1.0
 	var excluded: Array[RID] = []
 	if _player is CollisionObject3D:
@@ -82,6 +84,7 @@ func setup(player_node: Node3D) -> void:
 		_build_torch()
 	if _rag_node == null:
 		_build_rag()
+	_sync_district_fill()
 	_apply_viewmodel_brightness(_beam_ramp)
 	call_deferred("_attach_to_camera")
 	call_deferred("_sync_flashlight_optics")
@@ -271,7 +274,7 @@ func _build_torch() -> void:
 		+ "render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley, specular_schlick_ggx;\n" \
 		+ "uniform vec3 tint_color : source_color = vec3(0.56, 0.68, 0.76);\n" \
 		+ "uniform vec3 core_color : source_color = vec3(0.941, 0.769, 0.424);\n" \
-		+ "uniform float beam_intensity : hint_range(0.0, 2.0) = 1.0;\n" \
+		+ "uniform float district_fill = 0.0;\nuniform float beam_intensity : hint_range(0.0, 2.0) = 1.0;\n" \
 		+ "void fragment() {\n" \
 		+ "  float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);\n" \
 		+ "  float fres = pow(1.0 - ndotv, 3.0);\n" \
@@ -279,7 +282,7 @@ func _build_torch() -> void:
 		+ "  ALBEDO = tint_color;\n" \
 		+ "  ROUGHNESS = 0.06;\n" \
 		+ "  SPECULAR = 0.92;\n" \
-		+ "  EMISSION = core_color * center * 0.45 * beam_intensity + tint_color * fres * mix(0.015, 0.14, clamp(beam_intensity, 0.0, 1.0));\n" \
+		+ "  EMISSION = core_color * center * 0.45 * beam_intensity + tint_color * fres * mix(0.015 * district_fill, 0.14, clamp(beam_intensity, 0.0, 1.0));\n" \
 		+ "  ALPHA = clamp(0.16 + fres * 0.42, 0.0, 0.65);\n" \
 		+ "}"
 	_lens_mat.shader = lens_shader
@@ -534,7 +537,19 @@ func _process(delta: float) -> void:
 			_rag_node.visible = false
 
 
+func _sync_district_fill() -> void:
+	var fill := 1.0 if PowerGrid.get_stage(StringName(DistrictManager.current_district)) > DistrictData.Stage.DARK else 0.0
+	if fill == _rendered_district_fill:
+		return
+	_rendered_district_fill = fill
+	if _body_mat != null:
+		_body_mat.set_shader_parameter(&"district_fill", fill)
+	if _lens_mat != null:
+		_lens_mat.set_shader_parameter(&"district_fill", fill)
+
+
 func _update_bezel(on: bool, steady: bool, calm: bool, delta: float) -> void:
+	_sync_district_fill()
 	# Mirror the real spot, including its charge ramp, stability upgrades,
 	# power upgrades, UV/Patron tint and post-Overdrive recovery. No second
 	# random flicker oscillator running out of phase with the world light.

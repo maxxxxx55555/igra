@@ -111,6 +111,10 @@ func set_detail(detail: float) -> void:
 		for piece in courts.get_children():
 			if piece is GeometryInstance3D:
 				piece.visibility_range_end = 29.0 if detail < 1.0 else 49.0
+				# Only a sub-metre stock prop has the shorter range;
+				# keep the surrounding gate, stop or machine at full distance.
+				if piece is MeshInstance3D and piece.mesh != null and piece.mesh.get_aabb().size.length() < 1.0:
+					piece.visibility_range_end = minf(piece.visibility_range_end, 36.0)
 				piece.visibility_range_end_margin = 1.4
 	for micro_name: String in ["Urban_Sacks", "Urban_Tyres", "Urban_Pallets", "Urban_Bollards", "Urban_Shrub"]:
 		var m := get_node_or_null(micro_name) as Node3D
@@ -600,10 +604,68 @@ func _place_courts(id: StringName, streets: Node, clear: Array[Vector2], ground:
 				var original := MeshInstance3D.new()
 				original.name = "Stock_" + kind
 				original.transform = pose
-				original.mesh = shared
+				original.mesh = batch_stock_surfaces(shared)
 				original.layers = model.layers
 				original.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				cluster.add_child(original)
+
+
+static var _stock_mat_props: Array[StringName] = []
+const _BATCHED_META := &"_tls_batched_stock_mesh"
+
+
+# Fitted static GLBs retain one material clone per scanned part. Rejoin only
+# triangle surfaces with identical opaque render state and vertex layout.
+# The resulting mesh keeps the same local coordinates, UVs and colliders.
+static func batch_stock_surfaces(source: Mesh) -> Mesh:
+	if source == null:
+		return source
+	if source.has_meta(_BATCHED_META):
+		var cached: Variant = source.get_meta(_BATCHED_META)
+		return cached as Mesh if cached is Mesh else source
+	var mesh := source as ArrayMesh
+	if mesh == null or mesh.get_surface_count() < 2 or mesh.get_blend_shape_count() > 0:
+		source.set_meta(_BATCHED_META, false)
+		return source
+	var groups: Array[Dictionary] = []
+	for index in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(index) as StandardMaterial3D
+		if mat == null or mesh.surface_get_primitive_type(index) != Mesh.PRIMITIVE_TRIANGLES:
+			source.set_meta(_BATCHED_META, false)
+			return source
+		if mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or mat.next_pass != null:
+			source.set_meta(_BATCHED_META, false)
+			return source
+		if _stock_mat_props.is_empty():
+			for prop in mat.get_property_list():
+				var prop_name: StringName = prop.name
+				if (int(prop.usage) & PROPERTY_USAGE_STORAGE) != 0 and not String(prop_name).begins_with("resource_"):
+					_stock_mat_props.append(prop_name)
+		var props: Dictionary = {}
+		for key: StringName in _stock_mat_props:
+			props[key] = mat.get(key)
+		var layout := mesh.surface_get_format(index)
+		var match_group: Dictionary = {}
+		for group in groups:
+			if group.layout == layout and group.props == props:
+				match_group = group
+				break
+		if match_group.is_empty():
+			match_group = {"props": props, "layout": layout, "material": mat, "indices": []}
+			groups.append(match_group)
+		match_group.indices.append(index)
+	if groups.size() == mesh.get_surface_count():
+		source.set_meta(_BATCHED_META, false)
+		return source
+	var packed := ArrayMesh.new()
+	for group in groups:
+		var st := SurfaceTool.new()
+		for index: int in group.indices:
+			st.append_from(mesh, index, Transform3D.IDENTITY)
+		st.set_material(group.material)
+		st.commit(packed)
+	source.set_meta(_BATCHED_META, packed)
+	return packed
 
 
 func _court_kit(kind: String) -> _CourtKit:

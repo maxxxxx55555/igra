@@ -183,6 +183,10 @@ func play_craft(file: String, bus: StringName, volume_db: float, pitch: float = 
 const PRESS_SCALE: float = 0.95
 const PRESS_SEC: float = 0.1
 
+## Rest height for sheets already laid out in device pixels.
+func pulse_touch_height() -> float:
+	return ceilf(UiScale.min_touch() / PRESS_SCALE)
+
 func press_pulse(control: Control) -> void:
 	if not is_instance_valid(control):
 		return
@@ -207,6 +211,8 @@ func back() -> void:
 		_play("ui_back", 420.0, 0.06)
 
 func achievement() -> void:
+	if EndingsManager.has_ending_score():
+		return
 	if ResourceLoader.exists(_UI_DIR + "ui_achievement_sting.ogg"):
 		play_ui("achievement_sting")
 		return

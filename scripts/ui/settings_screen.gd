@@ -192,6 +192,10 @@ func _fit_panel(panel: PanelContainer) -> void:
 	var restore := _tabs.tabs_visible != fits and (bar.has_focus() or (focus != null and _tab_strip.is_ancestor_of(focus)))
 	_tabs.tabs_visible = fits
 	_tab_strip.visible = not fits
+	# Two translated tab rows cost an extra 51 px. Tighten chrome gaps,
+	# not the targets, so a whole settings row fits in the scroll window.
+	var body := _tab_strip.get_parent() as VBoxContainer
+	body.add_theme_constant_override(&"separation", 4 if not fits and available.y <= 440.0 else 10)
 	if restore:
 		_focus_current_tab()
 
@@ -288,7 +292,7 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 	# first, so an accidental import is recoverable the same way a
 	# corrupt autosave already is (see save_system.gd, _save_integrity_check.gd).
 	var export_btn := Button.new()
-	export_btn.custom_minimum_size.y = 48.0
+	export_btn.custom_minimum_size.y = UISFX.pulse_touch_height()
 	export_btn.text = LocalizationManager.t("Export Save")
 	export_btn.pressed.connect(func() -> void:
 		var key := "SAVE_EXPORTED" if SaveSystem.export_save_to_file() else "SAVE_EXPORT_FAILED"
@@ -296,7 +300,7 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 	parent.add_child(export_btn)
 
 	var import_btn := Button.new()
-	import_btn.custom_minimum_size.y = 48.0
+	import_btn.custom_minimum_size.y = UISFX.pulse_touch_height()
 	import_btn.text = LocalizationManager.t("Import Save")
 	import_btn.pressed.connect(func() -> void:
 		var key := "SAVE_IMPORTED" if SaveSystem.import_save_from_file() else "SAVE_IMPORT_FAILED"
@@ -308,7 +312,7 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 	# TRUTH WAVE P0.3: раньше единственный способ стереть прогресс —
 	# руками удалить файлы user:// на диске. Кнопка с подтверждением.
 	var reset_btn := Button.new()
-	reset_btn.custom_minimum_size.y = 48.0
+	reset_btn.custom_minimum_size.y = UISFX.pulse_touch_height()
 	reset_btn.text = LocalizationManager.t("Reset Progress")
 	ThemeProvider.style_control(reset_btn, &"danger")
 	reset_btn.pressed.connect(_confirm_reset_progress)
@@ -380,7 +384,7 @@ func _build_controls_tab(parent: VBoxContainer) -> void:
 
 	# Session 23: the keyboard keys of the actions (scripts/systems/input_remap.gd), in a dialog of their own.
 	var keys_button := Button.new()
-	keys_button.custom_minimum_size.y = 48.0
+	keys_button.custom_minimum_size.y = UISFX.pulse_touch_height()
 	keys_button.text = LocalizationManager.t("Key Bindings")
 	keys_button.pressed.connect(func() -> void: add_child(_RemapPanel.new()))
 	parent.add_child(keys_button)
@@ -518,7 +522,7 @@ func _build_store_tab(parent: VBoxContainer) -> void:
 	var restore := Button.new()
 	restore.name = "RestorePurchases"
 	restore.text = LocalizationManager.t("SETTINGS_RESTORE")
-	restore.custom_minimum_size = Vector2(0, 48)
+	restore.custom_minimum_size = Vector2(0, UISFX.pulse_touch_height())
 	restore.focus_mode = Control.FOCUS_ALL
 	restore.pressed.connect(func() -> void:
 		UISFX.click()
@@ -529,7 +533,7 @@ func _build_store_tab(parent: VBoxContainer) -> void:
 	var privacy := Button.new()
 	privacy.name = "AdPrivacy"
 	privacy.text = LocalizationManager.t("SETTINGS_AD_PRIVACY")
-	privacy.custom_minimum_size = Vector2(0, 48)
+	privacy.custom_minimum_size = Vector2(0, UISFX.pulse_touch_height())
 	privacy.focus_mode = Control.FOCUS_ALL
 	privacy.pressed.connect(func() -> void:
 		UISFX.click()
@@ -546,9 +550,11 @@ func _build_store_tab(parent: VBoxContainer) -> void:
 
 # One baseline for the label, value and control. Draw the divider inside the
 # existing row rather than adding another child to a scrolling list.
+# A fractional viewport can round the visible edge of a scrolled row in by
+# one pixel. The same rest-height allowance protects both scroll and press.
 func _setting_row(parent: Node, label: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = 48.0
+	row.custom_minimum_size.y = UISFX.pulse_touch_height()
 	row.add_theme_constant_override("separation", 16)
 	row.draw.connect(func() -> void:
 		row.draw_rect(Rect2(0.0, row.size.y - 1.0, row.size.x, 1.0), Color(ThemeProvider.COLOR_TEXT_DIM, 0.18)))
@@ -566,7 +572,7 @@ func _slider(parent: Node, label: String, key: String, min_v: float, max_v: floa
 	var row := _setting_row(parent, label)
 	var s := HSlider.new()
 	s.name = key.to_pascal_case() + "Slider"
-	s.custom_minimum_size = Vector2(128, 48)
+	s.custom_minimum_size = Vector2(128, UISFX.pulse_touch_height())
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.min_value = min_v
 	s.max_value = max_v
@@ -597,7 +603,7 @@ func _toggle(parent: Node, label: String, key: String) -> void:
 	var row := _setting_row(parent, label)
 	var cb := CheckBox.new()
 	cb.name = key.to_pascal_case() + "Toggle"
-	cb.custom_minimum_size.y = 48.0
+	cb.custom_minimum_size.y = UISFX.pulse_touch_height()
 	cb.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cb.button_pressed = SettingsManager.get_setting(key, false)
 	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -678,7 +684,7 @@ func _dropdown(parent: Node, label: String, key: String, options: Array, callbac
 	var row := _setting_row(parent, label)
 	var ob := OptionButton.new()
 	ob.name = key.to_pascal_case() + "Select"
-	ob.custom_minimum_size.y = 48.0
+	ob.custom_minimum_size.y = UISFX.pulse_touch_height()
 	ob.add_theme_font_size_override("font_size", 18)
 	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for opt in options:

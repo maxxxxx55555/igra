@@ -1572,7 +1572,10 @@ func _hit_feedback(reduced: float, src_pos: Vector3, type := EnemyRosterData.Dam
 	var first := _feedback_frame != Engine.get_physics_frames()
 	_feedback_frame = Engine.get_physics_frames()
 	if first:
-		AudioManager.play_sound_3d(_HIT_SFX, global_position, -6.0)
+		if hp > 0.0 and _has_hit_bank:
+			play_cue(&"hit", 0.0)
+		else:
+			AudioManager.play_sound_3d(_HIT_SFX, global_position, -6.0)
 	# The locating visuals (flash, sparks, blood, crosshair hit) only show for a monster the player can actually see;
 	# blind fire and damage-over-time on a hidden target keep the sound and the physics but leak no position.
 	var seen := first and is_perceptible()
@@ -1801,11 +1804,14 @@ func _change_state(new_state: State) -> void:
 ## S9.3 monster audio cues. Subclasses set CUES via _set_cues() in _ready().
 ## Each entry: cue name -> {"file": String, "db": float, "range": float}
 var _cues: Dictionary = {}
+var _has_hit_bank := false
 var _cue_cooldown: Dictionary = {}
 var _vocal: AudioStreamPlayer3D
 
 func _set_cues(cues: Dictionary) -> void:
 	_cues = cues
+	var hit: Dictionary = cues.get(&"hit", {})
+	_has_hit_bank = not hit.is_empty() and not cue_path(String(hit.get("file", ""))).is_empty()
 
 ## All shipped species cues use the Ogg bank.
 static func cue_path(file: String) -> String:

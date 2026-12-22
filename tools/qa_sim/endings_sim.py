@@ -98,9 +98,11 @@ def main():
     # (power_grid.gd::_check_victory early-returns unless all_restored();
     #  finale_director spawns the boss only when pg.all_restored())
     for all_docs in (True, False):
+        # All audio logs and photos are themselves documents in the shipped catalog.
+        media_states = (True,) if all_docs else (True, False)
         for bunker in (True, False):
-            for all_audio in (True, False):
-                for all_photos in (True, False):
+            for all_audio in media_states:
+                for all_photos in media_states:
                     e = determine_ending(total, total, all_docs, bunker,
                                          all_audio, all_photos,
                                          is_death=False, power_station_full=True)

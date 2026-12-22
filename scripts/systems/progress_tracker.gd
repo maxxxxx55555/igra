@@ -71,6 +71,8 @@ func _metric(value: Variant) -> float:
 		return clampf(float(value), 0.0, 1.0e12)
 	return 0.0
 
+## As with the active-player lifecycle, a gap over a second starts a new sample.
+const MAX_ACTIVE_FRAME_USEC := 1000000
 var _clock_anchor: int = 0
 
 func _ready() -> void:
@@ -223,14 +225,25 @@ func blueprints_known() -> int:
 func raise_battery_bonus(bonus: float) -> void:
 	battery_bonus = clampf(maxf(battery_bonus, bonus), 0.0, MAX_BATTERY_BONUS)
 
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		_clock_anchor = 0
+
 func _process(_delta: float) -> void:
-	# Use the same active-play clock as district medals: it stops for menus,
-	# suspended apps and inactive players, independent of time scale.
-	var now := IntegrityGuard.gameplay_clock_usec
+	# Statistics use foreground elapsed time, not simulation delta or the
+	# separately guarded medal clock. Discard the first frame after any gap.
+	if not GameManager.is_playing() or get_tree().paused or AudioManager.is_suspended() or UIManager.is_hud_blocked():
+		_clock_anchor = 0
+		return
+	var player := GameManager.player
+	if not is_instance_valid(player) or not bool(player.get("gameplay_active")):
+		_clock_anchor = 0
+		return
+	var now := Time.get_ticks_usec()
 	var elapsed := now - _clock_anchor
-	_clock_anchor = now
-	if elapsed > 0 and elapsed <= 50000 and not get_tree().paused and GameManager.is_playing():
+	if _clock_anchor > 0 and elapsed > 0 and elapsed <= MAX_ACTIVE_FRAME_USEC:
 		time_played += float(elapsed) / 1000000.0
+	_clock_anchor = now
 
 ## Один и тот же секрет не должен считаться дважды: он queue_free()-ится
 ## при взятии, но сохранение/загрузка в том же сеансе могла бы повторить id.
@@ -385,7 +398,7 @@ func _restore_media_ids(raw: Variant, required: Dictionary) -> Dictionary:
 	return found
 
 func from_dict(d: Dictionary) -> void:
-	_clock_anchor = IntegrityGuard.gameplay_clock_usec
+	_clock_anchor = 0
 	# SECURITY_PATCH_SPEC P-07: every field here used to be trusted raw off
 	# a signed-but-hand-editable save. secrets has a real fixed total to
 	# clamp against; kills/puzzles don't (see MAX_SECRETS comment), but

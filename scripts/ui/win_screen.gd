@@ -86,6 +86,7 @@ func _build() -> void:
 	actions.vertical = true
 	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_theme_constant_override("separation", 8)
+	ThemeSetup.reserve_focus_gap(actions)
 	vb.add_child(actions)
 	_more_btn = Button.new()
 	CraftThemeBridge.prepare_action(_more_btn, true)

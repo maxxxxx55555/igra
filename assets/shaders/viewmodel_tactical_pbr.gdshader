@@ -15,6 +15,7 @@ uniform vec3 brass_color : source_color = vec3(0.788, 0.573, 0.212);  // #c99236
 uniform vec3 brass_tarnish : source_color = vec3(0.24, 0.165, 0.055);
 uniform vec3 tungsten_color : source_color = vec3(1.0, 0.886, 0.690); // #ffe2b0
 uniform vec3 moon_rim_color : source_color = vec3(0.16, 0.24, 0.35);
+uniform float district_fill : hint_range(0.0, 1.0) = 0.0;
 uniform float beam_intensity : hint_range(0.0, 2.0) = 1.0;
 
 varying vec2 v_edge;
@@ -111,7 +112,8 @@ void fragment() {
 	float spec_warm = pow(max(dot(N, H_bounce), 0.0), spec_exp * 0.85);
 	float top_crescent = clamp(v_edge.y, 0.0, 1.0);
 
-	// Metallic response: deep twilight silhouette when off + crisp moonlight crest + warm tungsten bounce when on
+	// Authored highlights supplement a powered district or active lamp. The
+	// standard PBR response to real lights remains independent of this fill.
 	vec3 base_ambient = albedo * (0.085 + 0.13 * ndotl_moon) * (0.55 + 0.45 * detail_g);
 	vec3 metallic_spec = mix(moon_rim_color, brass_color * 0.85, step(0.52, zone) * step(zone, 0.85)) * spec_moon * mix(0.36, 0.58, metallic);
 	vec3 warm_bounce_spec = tungsten_color * spec_warm * 0.26 * beam_intensity * mix(0.38, 1.0, step(0.50, zone));
@@ -121,5 +123,6 @@ void fragment() {
 	METALLIC = metallic;
 	ROUGHNESS = roughness;
 	SPECULAR = spec;
-	EMISSION = emission + base_ambient + metallic_spec + warm_bounce_spec + rim_edge;
+	float has_fill = max(district_fill, step(0.0001, beam_intensity));
+	EMISSION = emission + warm_bounce_spec + (base_ambient + metallic_spec + rim_edge) * has_fill;
 }

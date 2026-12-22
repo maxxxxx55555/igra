@@ -208,6 +208,14 @@ static func _limb(leg: bool, r: float, length: float, form: Dictionary) -> Array
 		[0.30, 0.91], [0.42, 0.68], [0.49, 0.70], [0.55, 0.72],
 		[0.63, 0.85], [0.73, 0.76], [0.84, 0.49], [0.92, 0.43], [1.0, 0.54],
 	]
+	# Broader hips taper along a longer thigh, rather than two lobes joined
+	# by a narrow pinch. Do not move the knee, gait pivot or sole plane.
+	if leg and form.get("cut") in [&"scutes", &"cleft"]:
+		rows = [
+			[-0.065, 0.42], [-0.02, 0.80], [0.06, 0.96], [0.16, 1.00],
+			[0.30, 0.93], [0.42, 0.79], [0.49, 0.73], [0.55, 0.71],
+			[0.63, 0.79], [0.73, 0.73], [0.84, 0.49], [0.92, 0.43], [1.0, 0.54],
+		]
 	var rings: Array = []
 	for row: Array in rows:
 		var t: float = row[0]
@@ -262,7 +270,10 @@ static func _socket_sleeves(st: SurfaceTool, base: ArrayMesh, form: Dictionary) 
 		if not arm and cut in [&"scutes", &"cleft", &"crown"]:
 			# A folded hip, not an exposed ball: the skirt turns under the
 			# moving thigh and buries its last ring inside the muscle.
-			_stroke(st, [start, ridge, end, end - Vector3.UP * r * 0.82], [0.74, 1.14, 1.03, 0.47], r * 1.07, r * 1.13, 8, 0.90)
+			var side_seam := end + Vector3(-side * r * 0.12, -r * 0.26, 0)
+			var lining := Color(0.34, 0.36, 0.43) if cut == &"crown" else Color(0.91, 0.86, 0.85)
+			_stroke(st, [start, ridge, end, side_seam, end - Vector3.UP * r * 0.91],
+					[0.63, 0.93, 0.87, 0.72, 0.36], r, r * 1.03, 8, 0.86, false, lining)
 		else:
 			_stroke(st, [start, ridge, end + Vector3(0, 0.13 * r, 0), end - Vector3.UP * r * 0.38], [0.75, mass, 0.90, 0.43], r * 1.02, r * 1.10, 8, 0.90)
 	if not form.has("neck_target"):
@@ -317,8 +328,14 @@ static func _thorax(st: SurfaceTool, base: ArrayMesh, form: Dictionary) -> void:
 				if low:
 					q = Vector3(q.x, v.z * 0.78 + 0.08, -v.y)
 				var slice := Vector3(0.0, 0.0, q.z) if low else Vector3(0.0, q.y, 0.0)
-				curve.append(_hide_point(c + slice * e, (q - slice) * e, faces, minf(e.x, e.z) * 0.025))
-			_stroke(st, curve, [0.40, 1.0, 1.1, 0.76, 0.16], e.x * 0.113, minf(e.y, e.z) * 0.152, 4, 0.87, cut in [&"ribs", &"cleft"], Color(0.96, 0.78, 0.70))
+				var relief := -0.018 if cut == &"cleft" else 0.025
+				curve.append(_hide_point(c + slice * e, (q - slice) * e, faces, minf(e.x, e.z) * relief))
+			if cut == &"cleft":
+				# Keep the distended flank, but let each rib sink into the
+				# sternum before the diagonal clavicle tendon crosses it.
+				_stroke(st, curve, [0.27, 0.82, 0.91, 0.53, 0.06], e.x * 0.086, minf(e.y, e.z) * 0.096, 5, 0.84, true, Color(0.92, 0.77, 0.73))
+			else:
+				_stroke(st, curve, [0.40, 1.0, 1.1, 0.76, 0.16], e.x * 0.113, minf(e.y, e.z) * 0.152, 4, 0.87, cut == &"ribs", Color(0.96, 0.78, 0.70))
 	if low:
 		# Bulging haunch and shoulder slip forward independently of the
 		# ventral ribs. Four separate roots meet the four gait pivots.
@@ -362,9 +379,12 @@ static func _thorax(st: SurfaceTool, base: ArrayMesh, form: Dictionary) -> void:
 		for uv: Vector3 in [Vector3(-0.90, 0.64, 0.05), Vector3(-0.64, 0.87, -0.38), Vector3(cant, 0.29, -1.02), Vector3(0.49, -0.19, -0.77)]:
 			var pt := c + uv * e
 			if cut == &"cleft":
-				pt = _hide_point(Vector3(c.x, pt.y, c.z), Vector3(uv.x * e.x, 0, uv.z * e.z), faces, -0.02 * e.z)
+				pt = _hide_point(Vector3(c.x, pt.y, c.z), Vector3(uv.x * e.x, 0, uv.z * e.z), faces, -0.042 * e.z)
 			tendon.append(pt)
-		_stroke(st, tendon, [0.18, 1.0, 0.66, 0.11], e.x * 0.16, e.z * 0.15, 4)
+		if cut == &"cleft":
+			_stroke(st, tendon, [0.14, 0.88, 0.53, 0.06], e.x * 0.115, e.z * 0.093, 5)
+		else:
+			_stroke(st, tendon, [0.18, 1.0, 0.66, 0.11], e.x * 0.16, e.z * 0.15, 4)
 
 
 # Oxidised collar: overlapping facets over a cloth ground, not floating

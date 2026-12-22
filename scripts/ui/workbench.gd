@@ -140,6 +140,7 @@ func _ready() -> void:
 	close.custom_minimum_size = Vector2(144, 48)
 	close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var tabs := _row(body)
+	ThemeSetup.reserve_focus_gap(tabs)
 	var group := ButtonGroup.new()
 	for key: String in ["WORKBENCH_CRAFT", "WORKBENCH_SALVAGE"]:
 		var tab := _button(tabs, key, _switch_tab.bind(_tabs.size()))
@@ -256,7 +257,7 @@ func _button(parent: Node, key: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = key
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	button.custom_minimum_size = Vector2(64, 48)
+	button.custom_minimum_size = Vector2(64, UISFX.pulse_touch_height())
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_filter = Control.MOUSE_FILTER_PASS
 	InputService.guard_button(button)

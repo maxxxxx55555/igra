@@ -79,6 +79,16 @@ SUPPLEMENTAL = {
     "wind_loop": "9b34799f97958e55e094c94724dcec8a1313bae5c9526166bb2a29cbd7a8d369",
 }
 AUDIO_DIRS = ("music", "ambience/districts", "ambience/weather", "ending_music")
+PROJECT_AUDIO_DIRS = frozenset({
+    AUDIO / "ambience",
+    AUDIO / "ambience/district_details",
+    AUDIO / "menu_canon",
+})
+PROJECT_AUDIO_LICENSES = frozenset({
+    "Project original (no separate license documented)",
+    "Project arrangement with CC-BY-4.0 excerpts (Hymn / Moonlight)",
+})
+PROJECT_AUDIO_RATES = frozenset({16000, 22050, 32000, 44100, 48000})
 LICENSES = AUDIO / "LICENSES_REAL_AUDIO.md"
 CREDITS = Path("assets/real_asset_credits.json")
 
@@ -1097,6 +1107,26 @@ def inventory(credits, audit, verify):
     return targets
 
 
+def validate_project_audio(path, row):
+    if path.parent not in {ROOT / d for d in PROJECT_AUDIO_DIRS} or path.suffix != ".ogg":
+        raise ValueError(f"Unexpected project audio path: {path}")
+    if (row.get("author") != "Last Streetlight project"
+            or not (isinstance(row.get("source"), str) and row["source"].strip())
+            or row.get("license") not in PROJECT_AUDIO_LICENSES
+            or row.get("ai_generated", False) is not False):
+        raise ValueError(f"Invalid project audio credit: {path}")
+    if not isinstance(row.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", row["sha256"]):
+        raise ValueError(f"Invalid project audio digest: {path}")
+    if digest(path) != row["sha256"]:
+        raise ValueError(f"Checksum mismatch: {path}")
+    with path.open("rb") as stream:
+        header = stream.read(64)
+    if (len(header) < 44 or not header.startswith(b"OggS") or header[28:35] != b"\x01vorbis"
+            or header[39] not in (1, 2)
+            or int.from_bytes(header[40:44], "little") not in PROJECT_AUDIO_RATES):
+        raise ValueError(f"Expected mono/stereo Vorbis at standard rate: {path}")
+
+
 def verify_installed(credits, scratch):
     sfx = set(sfx_targets(True)) | DETAILS
     for rel, row in credits.items():
@@ -1105,9 +1135,18 @@ def verify_installed(credits, scratch):
             raise ValueError(f"Invalid installed path: {rel}")
         model = path.parent == ROOT / MODELS and path.suffix == ".glb" and path.stem in KEYS
         if path.relative_to(ROOT) in sfx:
+            if path.relative_to(ROOT) in DETAILS and row.get("license") in PROJECT_AUDIO_LICENSES:
+                validate_project_audio(path, row)
+                if check_sfx(path, scratch)[0] > SFX_CEILING:
+                    raise ValueError(f"Invalid SFX master: {rel}")
+                continue
             validate_sfx_credit(row)
             if digest(path) != row["sha256"] or check_sfx(path, scratch)[0] > SFX_CEILING:
                 raise ValueError(f"Invalid SFX master: {rel}")
+            continue
+        if (not model and path.parent in {ROOT / d for d in PROJECT_AUDIO_DIRS}
+                and row.get("license") in PROJECT_AUDIO_LICENSES):
+            validate_project_audio(path, row)
             continue
         if not model and (path.parent not in {ROOT / AUDIO / d for d in AUDIO_DIRS}
                           or path.suffix != ".ogg"):

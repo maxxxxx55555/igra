@@ -221,7 +221,8 @@ def difficulty_table(presets, stats, cap, player_hp, mercy, search):
             return presets.get(key, [1.0, 1.0, 1.0])[level]
         hit_cap = cap * scale("damage_cap")
         hits = {kind: player_hp / (min(dmg * scale("monster_damage"), hit_cap) / scale("player_hp")) for kind, (hp, dmg) in stats.items()}
-        rows.append({"cap": hit_cap, "hits": hits, "per_second": hit_cap / scale("player_hp") / mercy, "monster_hp": scale("monster_hp"), "search": search * scale("search"),
+        applied_cap = hit_cap / scale("player_hp")
+        rows.append({"cap": applied_cap, "hits": hits, "per_second": applied_cap / mercy, "monster_hp": scale("monster_hp"), "search": search * scale("search"),
                      "parts": scale("extra_parts"), "revive": scale("revive")})
     return rows
 

@@ -1139,6 +1139,26 @@ static func _append_model_surface(dest: SurfaceTool, data: Array, fit: Transform
 func _after_build(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
 	_extend_yards.call_deferred(ground, half, roads)
 
+# The parked cars are added in StreetProps' deferred pocket pass. Keep their
+# silhouettes, physics, range settings and transforms: only combine submeshes.
+func _pack_vehicle_surfaces() -> void:
+	var packed: Dictionary = {}
+	var cars := get_node_or_null(^"ProductionProps/B9Cars") as MultiMeshInstance3D
+	if cars != null and cars.multimesh != null and cars.material_override == null:
+		var source := cars.multimesh.mesh
+		packed[source] = _URBAN.batch_stock_surfaces(source)
+		cars.multimesh.mesh = packed[source]
+	var lots := get_node_or_null(^"B10Setpieces")
+	if lots != null:
+		for parked: MeshInstance3D in lots.find_children("ParkedVehicle", "MeshInstance3D", true, false):
+			if parked.material_override != null or parked.mesh == null:
+				continue
+			var source := parked.mesh
+			if not packed.has(source):
+				packed[source] = _URBAN.batch_stock_surfaces(source)
+			parked.mesh = packed[source]
+
+
 ## A fixed amount of detail per district, spread across its actual dimensions.
 ## The board gives service groups a shared patch of yard, with litter collecting
 ## in small drifts rather than a field of equally spaced points.
@@ -1147,6 +1167,7 @@ func _extend_yards(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
 		return
 	if roads.is_empty():
 		return
+	_pack_vehicle_surfaces()
 	_rng.seed = hash("district_yards/" + String(_district_id))
 	var inner := half - Vector2.ONE * 2.0
 	var tile := Vector2i((inner * 2.0 / _grid).ceil())

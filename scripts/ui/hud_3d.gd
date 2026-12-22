@@ -974,6 +974,7 @@ func _on_viewport_resized() -> void:
 		_apply_mobile_metrics()
 	Ref3HudDirector.deduplicate_joystick(self, vp, _safe_area_inset)
 	_layout_status()
+	Style3OrganicCityMap.fit_font(notice, 15)
 
 
 ## Convert screen pixels to HUD units after viewport stretch and the player's touch-size setting.
@@ -2822,7 +2823,8 @@ func _style_ref3_notice_card() -> void:
 	card.visible = false
 	if is_instance_valid(notice):
 		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		notice.add_theme_font_size_override("font_size", 15)
+		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		Style3OrganicCityMap.fit_font(notice, 15)
 		notice.add_theme_color_override("font_color", Ref3HudDirector.COL_AMBER)
 		notice.add_theme_constant_override("outline_size", 0)
 		notice.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
@@ -2942,12 +2944,10 @@ func _show_notice(msg: String, upgrade: bool = false) -> void:
 		return
 	_notice_serial += 1
 	var serial := _notice_serial
-	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if upgrade else TextServer.AUTOWRAP_OFF
 	notice.text = msg
 	var card: PanelContainer = get_node_or_null("Ref3NoticeCard") as PanelContainer
 	if card != null:
-		if upgrade:
-			card.reset_size()
+		card.reset_size()
 		card.visible = true
 	notice.self_modulate.a = 1.0
 	var duration := 4.0 if upgrade else 3.0
