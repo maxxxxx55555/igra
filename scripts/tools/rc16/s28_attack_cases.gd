@@ -77,9 +77,10 @@ static func _vitals(sim: Node, guard: Node) -> void:
 	var vitals := _Vitals.new()
 	vitals.hp = 9999.0
 	guard.tampered = false
+	guard._vault_flagged = false
 	guard._validate_float(vitals, "hp", 0.0, 100.0, 100.0)
 	var kind: String = _last_kind()
-	sim._ok(is_equal_approx(vitals.hp, 100.0) and guard.tampered and kind == "vitals", "VIT1 a health of 9999 against a maximum of 100 is clamped to %.0f and logged as '%s'" % [vitals.hp, kind])
+	sim._ok(is_equal_approx(vitals.hp, 100.0) and guard.tampered and kind == "vault", "VIT1 a health of 9999 against a maximum of 100 is clamped to %.0f and logged as '%s'" % [vitals.hp, kind])
 	vitals.hp = 104.0
 	guard.tampered = false
 	guard._validate_float(vitals, "hp", 0.0, 100.0, 100.0)
@@ -109,7 +110,7 @@ static func _new_game_plus(sim: Node, guard: Node) -> void:
 	guard.tampered = false
 	guard._check_economy()
 	var kind: String = _last_kind()
-	sim._ok(NewGamePlus.get_current_ng_plus() == NewGamePlus.MAX_NG_PLUS and NewGamePlus.get_active_modifiers().size() <= NewGamePlus.MAX_NG_PLUS and guard.tampered and kind == "ngplus",
+	sim._ok(NewGamePlus.get_current_ng_plus() == level0 and NewGamePlus.get_active_modifiers() == modifiers0 and guard.tampered and kind == "ngplus",
 		"NGB1 a New Game+ level of 99 with five modifiers is corrected to level %d with %d and logged as '%s'" % [NewGamePlus.get_current_ng_plus(), NewGamePlus.get_active_modifiers().size(), kind])
 	NewGamePlus.set("_current_ng_plus", level0)
 	NewGamePlus.set("_active_modifiers", modifiers0)
@@ -181,12 +182,14 @@ static func _daily_replay(sim: Node) -> void:
 	daily._save_state()
 	var unclaimed: String = FileAccess.get_file_as_string(path)
 	var coins0: int = CoinWallet.get_coins()
+	daily._progress = int(daily._today.target)
 	daily._complete()
 	var paid: int = CoinWallet.get_coins() - coins0
 	var streak1: int = SaveSystem.get_daily_streak()
 	_write_text(path, unclaimed)
 	_reset_daily_state(daily, today)
 	daily._completed_today = false
+	daily._progress = int(daily._today.target)
 	daily._complete()
 	var paid_again: int = CoinWallet.get_coins() - coins0 - paid
 	sim._ok(paid > 0 and paid_again == 0 and SaveSystem.get_daily_streak() == streak1,
