@@ -263,10 +263,17 @@ static func _screen_slide(r: Node) -> void:
 	SettingsManager.set_setting("reduce_ui_motion", false)
 	var screen: Control = UIManager._get_screen(&"city_map")
 	var rest: Vector2 = screen.position
+	var tree := r.get_tree()
+	for _i in 3:  # the frame that builds the screen is long enough to swallow the whole rise
+		await tree.process_frame
+	if not is_instance_valid(tree):
+		return
 	UIManager.open(&"city_map")
-	await r.get_tree().create_timer(0.1).timeout
+	await tree.create_timer(0.1).timeout
+	if not is_instance_valid(tree):
+		return
 	var rising: bool = screen.position.y > rest.y and screen.modulate.a < 1.0
-	await r.get_tree().create_timer(0.4).timeout
+	await tree.create_timer(0.4).timeout
 	var home: bool = screen.position == rest and screen.modulate.a == 1.0
 	UIManager.close(&"city_map")
 	SettingsManager.set_setting("reduce_ui_motion", still0)

@@ -77,6 +77,8 @@ func _weather_checks() -> void:
 	add_child(particles)
 	var lens := load("res://scripts/effects/rain_lens.gd").new() as ColorRect
 	add_child(lens)
+	var unlocked: bool = MusicManager._audio_unlocked
+	MusicManager._audio_unlocked = true  # the beds are silent until the first touch
 	for index in 11:
 		var district: String = DistrictManager.DISTRICTS[index]
 		DistrictManager.current_district = district
@@ -96,6 +98,7 @@ func _weather_checks() -> void:
 		_ok(lens.visible == (index >= 5 and not comfort), district + " unchanged lens follows the weather signal")
 		var wet_bed := DistrictAtmosphere.get_node_or_null("WetNightAmbience") as AudioStreamPlayer
 		_ok(wet_bed == null or wet_bed.playing == (index >= 5), district + " wet-night audio follows the gameplay phase")
+	MusicManager._audio_unlocked = unlocked
 	DistrictManager.current_district = "gas_station"
 	EventBus.district_entered.emit(&"gas_station")
 	var held_weather: int = WeatherSystem.current

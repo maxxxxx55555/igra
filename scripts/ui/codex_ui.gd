@@ -5,7 +5,7 @@ const TABS: Array[Dictionary] = [
 	{"id": &"quests", "label": "CODEX_TAB_QUESTS", "script": "res://scripts/ui/quest_journal.gd"},
 	{"id": &"achievements", "label": "ACHIEVEMENTS_TITLE", "script": "res://scripts/ui/achievements_ui.gd"},
 	{"id": &"stats", "label": "STATS_TITLE", "script": "res://scripts/ui/stats_ui.gd"},
-	{"id": &"bestiary", "label": "enc_title", "script": "res://scripts/ui/encyclopedia_ui.gd"},
+	{"id": &"bestiary", "label": "BESTIARY_TITLE", "script": "res://scripts/ui/encyclopedia_ui.gd"},
 	{"id": &"help", "label": "Help", "script": "res://scripts/ui/help_ui.gd"},
 	{"id": &"collection", "label": "COLLECTION_TITLE", "script": "res://scripts/ui/collection_ui.gd"},
 	{"id": &"photos", "label": "PHOTO_ALBUM_TITLE", "script": "res://scripts/ui/photo_album_ui.gd"},
@@ -18,6 +18,8 @@ var _current: int = -1
 var _title_label: Label
 var _close_btn: Button
 var _nav_scroll: ScrollContainer
+var _nav: HFlowContainer
+var _compact := false
 
 
 func _ready() -> void:
@@ -61,26 +63,24 @@ func _ready() -> void:
 	_close_btn.pressed.connect(_close)
 	header.add_child(_close_btn)
 
-	# Keep one swipeable row even when the translated tabs exceed the window.
+	# Every tab stays readable: a row that is too long for the window wraps instead of running under Close.
 	_nav_scroll = ScrollContainer.new()
-	_nav_scroll.follow_focus = true
 	_nav_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_nav_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_nav_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_nav_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(_nav_scroll)
-	var nav := HBoxContainer.new()
-	nav.add_theme_constant_override("separation", 8)
-	_nav_scroll.add_child(nav)
+	_nav = HFlowContainer.new()
+	_nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_nav_scroll.add_child(_nav)
 	CraftThemeBridge.add_rule(root)
 
 	for i: int in TABS.size():
 		var button := Button.new()
 		button.text = LocalizationManager.t(String(TABS[i]["label"]))
 		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		button.add_theme_font_size_override("font_size", 16)
-		button.custom_minimum_size = Vector2(56.0, UISFX.pulse_touch_height())
+		button.custom_minimum_size = Vector2(48.0, UISFX.pulse_touch_height())
 		button.pressed.connect(_show_tab.bind(i))
-		nav.add_child(button)
+		_nav.add_child(button)
 		_buttons.append(button)
 
 	var body := HBoxContainer.new()
@@ -107,6 +107,13 @@ func _fit_chrome(root: VBoxContainer, header: HBoxContainer) -> void:
 	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
 	var available := get_viewport_rect().size / unit
 	var compact := available.y <= 440.0
+	_compact = compact
+	for axis: StringName in [&"h_separation", &"v_separation"]:
+		_nav.add_theme_constant_override(axis, 4 if compact else 8)
+	for i: int in _buttons.size():
+		_buttons[i].add_theme_font_size_override("font_size", 14 if compact else 16)
+		_buttons[i].size_flags_horizontal = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_FILL
+		_style_tab_button(_buttons[i], i == _current)
 	var margin := Vector2(18, 10) if compact else Vector2(48, 32)
 	root.scale = Vector2.ONE * unit
 	root.position = margin * unit
@@ -117,7 +124,8 @@ func _fit_chrome(root: VBoxContainer, header: HBoxContainer) -> void:
 	if _nav_scroll.get_parent() != host:
 		_nav_scroll.reparent(host, false)
 		host.move_child(_nav_scroll, 1)
-	_close_btn.custom_minimum_size.x = 104.0 if compact else 144.0
+	_close_btn.custom_minimum_size.x = 88.0 if compact else 144.0
+	header.add_theme_constant_override("separation", 16 if compact else 12)
 	_nav_scroll.custom_minimum_size.y = UISFX.pulse_touch_height()
 
 
@@ -141,8 +149,8 @@ func _style_tab_button(btn: Button, active: bool) -> void:
 	norm.bg_color = ThemeProvider.COLOR_IRON if active else UnslopThemeStyler.COAL
 	norm.border_color = ThemeProvider.COLOR_SODIUM if active else ThemeProvider.COLOR_BORDER
 	norm.border_width_bottom = 3 if active else 1
-	norm.content_margin_left = 10.0
-	norm.content_margin_right = 10.0
+	norm.content_margin_left = 5.0 if _compact else 10.0
+	norm.content_margin_right = norm.content_margin_left
 	norm.content_margin_top = 8.0
 	norm.content_margin_bottom = 8.0
 	var hov := norm.duplicate() as StyleBoxFlat
@@ -216,7 +224,6 @@ func _show_tab(index: int) -> void:
 	for i: int in _buttons.size():
 		_style_tab_button(_buttons[i], i == index)
 	CraftThemeBridge.follow_tab(_buttons[index])
-	_nav_scroll.ensure_control_visible.call_deferred(_buttons[index])
 
 
 # These pages recreate their standalone panel on a language change. Let the

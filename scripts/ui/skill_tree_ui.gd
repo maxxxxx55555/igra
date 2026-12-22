@@ -19,7 +19,7 @@ func _ready() -> void:
 	pill.bg_color = ThemeProvider.COLOR_IRON
 	pill.border_color = ThemeProvider.COLOR_AMBER_DIM
 	pill.set_border_width_all(1)
-	pill.set_corner_radius_all(20)
+	pill.set_corner_radius_all(3)
 	pill.set_content_margin_all(6)
 	pill.content_margin_left = 20
 	pill.content_margin_right = 20

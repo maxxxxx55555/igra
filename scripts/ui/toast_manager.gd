@@ -289,11 +289,11 @@ func _build_log_panel() -> void:
 func _panel_style(kind: String = "") -> StyleBoxFlat:
 	var panel := UnslopVisualTheme.make_toast_panel()
 	panel.bg_color = UnslopThemeStyler.UIWindowFrame.BACKDROP
-	panel.set_corner_radius_all(10)
+	panel.set_corner_radius_all(4)
 	panel.border_color = ThemeProvider.COLOR_SODIUM
 	if kind in _MILESTONES:
 		panel.bg_color = Color(ThemeProvider.COLOR_BG_DARK, 0.98)
-		panel.set_corner_radius_all(24)
+		panel.set_corner_radius_all(4)
 		panel.set_border_width_all(1)
 		panel.content_margin_left = 16
 		panel.content_margin_right = 16

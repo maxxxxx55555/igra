@@ -3,7 +3,7 @@
 // Vertex COLOR.r selects zone:
 //   0.00 = Anodized gunmetal barrel (#161a1e) with subtle diamond micro-knurl
 //   0.35 = Machined cooling fins (#1d2228)
-//   0.70 = Milled tarnished brushed-brass bezel (#c99236, metallic 0.80, rough 0.36)
+//   0.70 = Milled tarnished brushed-brass bezel (#7d6336, metallic 0.80, rough 0.56)
 //   1.00 = Recessed parabolic reflector & warm tungsten core (#f0c46c)
 // Vertex COLOR.g = radial/crevice factor (0 = core/recess, 1 = outer lip/flat).
 shader_type spatial;
@@ -11,8 +11,8 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 
 uniform vec3 barrel_color : source_color = vec3(0.086, 0.102, 0.118); // #161a1e
 uniform vec3 fin_color : source_color = vec3(0.114, 0.133, 0.157);    // #1d2228
-uniform vec3 brass_color : source_color = vec3(0.788, 0.573, 0.212);  // #c99236
-uniform vec3 brass_tarnish : source_color = vec3(0.24, 0.165, 0.055);
+uniform vec3 brass_color : source_color = vec3(0.490, 0.388, 0.212);  // #7d6336
+uniform vec3 brass_tarnish : source_color = vec3(0.150, 0.116, 0.066);
 uniform vec3 tungsten_color : source_color = vec3(1.0, 0.886, 0.690); // #ffe2b0
 uniform vec3 moon_rim_color : source_color = vec3(0.16, 0.24, 0.35);
 uniform float district_fill : hint_range(0.0, 1.0) = 0.0;
@@ -85,12 +85,12 @@ void fragment() {
 		spec = 0.47;
 		spec_exp = 38.0;
 	} else if (zone < 0.85) {
-		// Zone 2: Milled tarnished brushed-brass bezel (#c99236, metallic 0.80, rough 0.36)
+		// Zone 2: Milled tarnished brushed-brass bezel (#7d6336, metallic 0.80, rough 0.56)
 		float ring_patina = 0.45 + 0.55 * detail_g;
 		vec3 brushed = mix(brass_tarnish, brass_color, ring_patina);
 		albedo = brushed * (0.94 + 0.08 * lathe_ring + 0.03 * bead);
 		metallic = 0.80;
-		roughness = clamp(0.36 + (1.0 - detail_g) * 0.14 + (lathe_ring - 0.5) * 0.04, 0.24, 0.58);
+		roughness = clamp(0.56 + (1.0 - detail_g) * 0.14 + (lathe_ring - 0.5) * 0.06, 0.48, 0.74);
 		spec = 0.56;
 		spec_exp = 26.0;
 		float inner_lip = (1.0 - smoothstep(0.0, 0.28, detail_g)) * step(v_edge.x, -0.115);

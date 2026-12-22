@@ -278,7 +278,7 @@ static func status_pill(min_width: float) -> Label:
 	pill.add_theme_color_override("font_color", Color.WHITE)
 	pill.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	pill.add_theme_stylebox_override("normal", _flat(Color(Color.WHITE, 0.08),
-		Color(Color.WHITE, 0.38), 1, 1, 1, 1, 15, 12.0, 4.0))
+		Color(Color.WHITE, 0.38), 1, 1, 1, 1, 2, 12.0, 4.0))
 	return pill
 
 
@@ -291,9 +291,17 @@ static func prepare_editorial(button: Button, primary: bool = false) -> void:
 	button.theme_type_variation = &"PrimaryAction" if primary else &"EditorialLink"
 
 
-static func add_rule(parent: Container) -> void:
+## `lead` is the length of the worn-brass strip that opens the rule under a heading.
+static func add_rule(parent: Container, lead := 0.0) -> void:
 	var line := ColorRect.new()
 	line.color = Color(AntiSlopThemeDirector.COL_IRON_EDGE, 0.72)
 	line.custom_minimum_size.y = 1
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if lead > 0.0:
+		var strip := ColorRect.new()
+		strip.color = ThemeProvider.COLOR_AMBER_DIM
+		strip.position.y = -1.0
+		strip.size = Vector2(lead, 3.0)
+		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_child(strip)
 	parent.add_child(line)

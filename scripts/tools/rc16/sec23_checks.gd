@@ -21,6 +21,8 @@ static func _clocks(r: Node) -> void:
 	var steady: bool = not _IntegrityGuardScript.window_is_off(10.0, 10.0) and not _IntegrityGuardScript.window_is_off(10.0, 10.2)
 	var hacked: bool = _IntegrityGuardScript.window_is_off(10.0, 20.0) and _IntegrityGuardScript.window_is_off(10.0, 5.0)
 	var tampered0: bool = guard.tampered
+	var running0: bool = guard.get("_gameplay_running")
+	guard.set("_gameplay_running", true)  # the windows are only compared while the game runs
 	guard.set("_off_windows", 0)
 	var now_ticks: int = Time.get_ticks_usec()
 	var now_wall: float = Time.get_unix_time_from_system()
@@ -41,6 +43,7 @@ static func _clocks(r: Node) -> void:
 	guard.set("_window_ticks", Time.get_ticks_usec())
 	guard.set("_window_wall", Time.get_unix_time_from_system())
 	guard.set("_off_windows", 0)
+	guard.set("_gameplay_running", running0)
 	r._ok(steady and hacked and after_one and reset and flagged, "SEC1 speed clocks: in step %s, parted %s; one off window is not a verdict (%s), a normal window after it clears it (%s), two in a row flag a speed hack (%s)" % [steady, hacked, after_one, reset, flagged])
 
 ## SEC2: a violation is a line in the encrypted log (the file does not hold the text in the clear) and, when it taints, stops the leaderboard.
@@ -74,8 +77,8 @@ static func _log_and_leaderboard(r: Node) -> void:
 ## SEC3: the data scan finds a changed hash, a missing file and a missing manifest, and finds nothing wrong with the shipped files.
 static func _scan(r: Node) -> void:
 	var clean: bool = _Scan.mismatches().is_empty()
-	var changed: Array[String] = _Scan.mismatches({"files": {"res://content/captions.json": "0000"}})
-	var gone: Array[String] = _Scan.mismatches({"files": {("res://" + "content/not_there.json"): "0000"}})
+	var changed: Array[String] = _Scan.mismatches({"files": {"res://content/captions.json": "0".repeat(64)}})
+	var gone: Array[String] = _Scan.mismatches({"files": {("res://" + "content/not_there.json"): "0".repeat(64)}})
 	var none: Array[String] = _Scan.mismatches({"version": 1})
 	var crlf: bool = "a\r\nb".replace("\r\n", "\n").sha256_text() == "a\nb".sha256_text()
 	r._ok(clean and changed == ["res://content/captions.json"] and gone == [("res://" + "content/not_there.json")] and none == ["manifest"] and crlf, "SEC3 data scan: every file of the manifest is in the game and hashes as listed (%s), a changed hash (%s), a missing file (%s) and a missing manifest (%s) are named, line ends do not matter (%s)" % [clean, changed.size() == 1, gone.size() == 1, none == ["manifest"], crlf])

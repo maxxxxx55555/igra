@@ -41,6 +41,8 @@ static func get_mesh(key: StringName, fallback: Mesh = null) -> Mesh:
 		root.free()
 		var result := _merge(parts, SPAN[key])
 		if result != null:
+			if key in [&"bench_wood", &"bench_park"]:
+				_weather_timber(result)
 			_meshes[key] = result
 			_materials[key] = result.surface_get_material(0)
 			return result
@@ -68,6 +70,16 @@ static func _night(source: Material) -> StandardMaterial3D:
 	mat.roughness = clampf(mat.roughness * 0.82, 0.38, 0.78)
 	mat.metallic = minf(mat.metallic, 0.65)
 	return mat
+
+
+## The scan is a red painted bench, salmon under a lamp: here it is bare grey timber, dark with rain.
+static func _weather_timber(mesh: ArrayMesh) -> void:
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i) as StandardMaterial3D
+		mat.albedo_texture = preload("res://assets/textures/pbr/plywood_albedo.webp")
+		mat.albedo_color = Color("#625c53")
+		mat.roughness = 0.62
+		mat.metallic = 0.0
 
 
 static func _collect(node: Node, parent: Transform3D, parts: Array[Dictionary]) -> void:

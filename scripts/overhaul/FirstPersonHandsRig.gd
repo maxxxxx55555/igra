@@ -55,11 +55,12 @@ const _BODY_BARREL_ON: Vector3 = Vector3(0.086, 0.102, 0.118)
 const _BODY_BARREL_OFF: Vector3 = Vector3(0.012, 0.015, 0.020)
 const _BODY_FIN_ON: Vector3 = Vector3(0.114, 0.133, 0.157)
 const _BODY_FIN_OFF: Vector3 = Vector3(0.016, 0.020, 0.026)
-const _BODY_BRASS_ON: Vector3 = Vector3(0.788, 0.573, 0.212)
-const _BODY_BRASS_OFF: Vector3 = Vector3(0.048, 0.036, 0.016)
-const _BODY_TARNISH_ON: Vector3 = Vector3(0.24, 0.165, 0.055)
+# Linear values (a Vector3 is not converted): tarnished brass, #7d6336 with the shine gone.
+const _BODY_BRASS_ON: Vector3 = Vector3(0.200, 0.148, 0.072)
+const _BODY_BRASS_OFF: Vector3 = Vector3(0.026, 0.020, 0.011)
+const _BODY_TARNISH_ON: Vector3 = Vector3(0.064, 0.050, 0.030)
 const _BODY_TARNISH_OFF: Vector3 = Vector3(0.018, 0.013, 0.006)
-const _MOON_RIM_ON: Vector3 = Vector3(0.16, 0.24, 0.35)
+const _MOON_RIM_ON: Vector3 = Vector3(0.095, 0.120, 0.150)
 const _MOON_RIM_OFF: Vector3 = Vector3(0.032, 0.048, 0.072)
 
 
@@ -171,10 +172,10 @@ func _build_torch() -> void:
 		[-0.116, 0.0356, 0.70, 0.88, 0.87],
 		# A recessed light pipe between raised lips is visible from the side,
 		# unlike the glass disc facing away from a first-person camera.
-		[-0.118, 0.0346, 0.70, 0.30, 0.88],
-		[-0.119, 0.0346, 1.00, 0.41, 0.89],
-		[-0.125, 0.0346, 1.00, 0.41, 0.90],
-		[-0.126, 0.0346, 0.70, 0.32, 0.91],
+		[-0.120, 0.0346, 0.70, 0.30, 0.88],
+		[-0.121, 0.0346, 1.00, 0.92, 0.89],
+		[-0.1225, 0.0346, 1.00, 0.92, 0.90],
+		[-0.1235, 0.0346, 0.70, 0.32, 0.91],
 		[-0.128, 0.0362, 0.70, 1.00, 0.92],
 		[-0.136, 0.0362, 0.70, 0.81, 0.94],
 		[-0.140, 0.0334, 0.70, 0.98, 0.96],

@@ -11,6 +11,7 @@ const COLOR_AMBER     := Color("#f0c46c")   # brass — акцент, актив
 const COLOR_AMBER_DIM := Color("#9e8645")   # brass-dim — неактивное; doubles as the essential focus-edge token
 # Accessibility settings preserve the existing bone subtitle preset and
 # the two-pixel keyboard focus tone independently of the active button fill.
+const COLOR_BRASS_WORN := Color("#7d6336")   # tarnished brass: scroll grabbers, the held flashlight
 const COLOR_CAPTION_WHITE := Color("#d8d5cc")
 const COLOR_FOCUS := Color("#c9a24a")
 const COLOR_PATRON := Color("#f0c46c")
@@ -224,18 +225,18 @@ static func build_theme() -> Theme:
 	theme.set_stylebox("background", "ProgressBar", pb_bg)
 	theme.set_stylebox("fill", "ProgressBar", pb_fill)
 
-	# The drag lane remains 48 px. Only its centered, rounded 6 px spine is painted.
+	# The drag lane remains 48 px. Only its centered 4 px spine of worn brass is painted.
 	for axis: StringName in [&"VScrollBar", &"HScrollBar"]:
-		var ink := {&"scroll": COLOR_IRON, &"scroll_focus": COLOR_BORDER, &"grabber": COLOR_AMBER_DIM,
-			&"grabber_highlight": COLOR_SODIUM, &"grabber_pressed": COLOR_AMBER_HI}
+		var ink := {&"scroll": COLOR_IRON, &"scroll_focus": COLOR_BORDER, &"grabber": COLOR_BRASS_WORN,
+			&"grabber_highlight": COLOR_AMBER_DIM, &"grabber_pressed": COLOR_AMBER}
 		for state: StringName in ink:
 			var rail := StyleBoxFlat.new()
 			rail.bg_color = ink[state]
-			rail.set_corner_radius_all(3)
+			rail.set_corner_radius_all(2)
 			rail.set_content_margin_all(SCROLLBAR_MARGIN)
 			for side: int in ([SIDE_LEFT, SIDE_RIGHT] if axis == &"VScrollBar" else [SIDE_TOP, SIDE_BOTTOM]):
 				rail.set_content_margin(side, 24.0)
-				rail.set_expand_margin(side, -21.0)
+				rail.set_expand_margin(side, -22.0)
 			theme.set_stylebox(state, axis, rail)
 	for state: StringName in [&"slider", &"grabber_area", &"grabber_area_highlight"]:
 		var track := StyleBoxFlat.new()

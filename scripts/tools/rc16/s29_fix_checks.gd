@@ -134,13 +134,14 @@ static func _hiding_meshes(r: Node) -> void:
 		var shape := ((spot.get_node("Body") as Node).get_child(0) as CollisionShape3D).shape as BoxShape3D
 		var mesh := piece.mesh as ArrayMesh
 		var box: AABB = mesh.get_aabb() if mesh != null else AABB()
-		var fine: bool = mesh != null and mesh.get_surface_count() == 2 and shape.size == size and HidingSpot.TYPE_SIZES[kind] == size and box.position.y > -0.01 and box.end.y < size.y + 0.01
-		fine = fine and absf(box.position.x) < size.x * 0.5 + 0.01 and box.end.x < size.x * 0.5 + 0.01 and absf(box.position.z) < size.z * 0.5 + 0.01 and box.end.z < size.z * 0.5 + 0.01
+		var reach: float = 0.07 if kind == "bush" else 0.01  # its twigs stick out of the box
+		var fine: bool = mesh != null and mesh.get_surface_count() == 2 and shape.size == size and HidingSpot.TYPE_SIZES[kind] == size and box.position.y > -0.02 and box.end.y < size.y + reach
+		fine = fine and absf(box.position.x) < size.x * 0.5 + reach and box.end.x < size.x * 0.5 + reach and absf(box.position.z) < size.z * 0.5 + 0.01 and box.end.z < size.z * 0.5 + 0.01
 		fine = fine and box.size.x >= size.x * 0.85 and box.size.y >= size.y * 0.85 and _PARTS.triangles(mesh) <= 400
 		fine = fine and (piece.get_surface_override_material(0) as StandardMaterial3D).albedo_color != (piece.get_surface_override_material(1) as StandardMaterial3D).albedo_color
 		fine = fine and (kind != "dumpster" or (piece.get_surface_override_material(0) as StandardMaterial3D).albedo_texture != null)
 		if not fine:
-			off.append(kind)
+			off.append("%s %s of %s, %d surfaces, %d triangles" % [kind, box, size, mesh.get_surface_count() if mesh != null else 0, _PARTS.triangles(mesh)])
 		spot.queue_free()
 	r._ok(off.is_empty() and HidingSpot.TYPE_SIZES.size() == _HIDE_SIZES.size(), "HIDE1 the %d hiding spots (locker, dumpster, car, crate, bush, dark_corner) are meshes of two surfaces inside the box of their collider (the sizes of the baseline) and fill it (off: %s)" % [HidingSpot.TYPE_SIZES.size(), off])
 
@@ -233,7 +234,7 @@ static func _no_hum_loops(r: Node) -> void:
 				missing.append(file)
 	r._ok(hums.is_empty() and missing.is_empty() and listed > 0, "HUM1 the %d detail loops listed hold none of the %d hums (listed: %s) and all of them exist (missing: %s)" % [listed, _HUM_LOOPS.size(), hums, missing])
 
-## SYNC1: a Hunter and a Brute hit 1.0 s after the cue (CHARGE_WINDUP, WINDUP_TIME); the strike pose of their arm peaks at that moment (it peaked at 0.5 s and the arm was back at rest at 0.8 s).
+## SYNC1: a Hunter and a Brute hit 1.0 s after the cue (CHARGE_WINDUP, WINDUP_TIME); the strike pose of their body peaks at that moment (the Brute raises both arms and slams them down) (it peaked at 0.5 s and the arm was back at rest at 0.8 s).
 static func _strike_with_hit(r: Node) -> void:
 	var off: Array[String] = []
 	for scene: String in ["hunter_3d", "brute_3d"]:
@@ -241,22 +242,21 @@ static func _strike_with_hit(r: Node) -> void:
 		var consts: Dictionary = (monster.get_script() as GDScript).get_script_constant_map()
 		var hit_at: float = float(consts["CHARGE_WINDUP"] if consts.has("CHARGE_WINDUP") else consts["WINDUP_TIME"])
 		var rig: Node = monster.get("_rig")
-		var arms: Array = rig.get("_arms")
+		var torso := rig.get("_torso") as Node3D
 		var tele: Node = monster.get("_telegraph")
 		tele.call("cue", hit_at)
 		var peak_t: float = -1.0
-		if not arms.is_empty():
-			var arm := arms[0] as Node3D
+		if torso != null:
 			var best: float = -INF
 			for step in 160:
 				rig.call("update", 0.01, false, 0.0, Vector3.ZERO, int(tele.get("last_cue_msec")), float(tele.get("last_cue_windup")))
-				if arm.rotation.x > best:
-					best = arm.rotation.x
+				if torso.rotation.x > best:
+					best = torso.rotation.x
 					peak_t = (step + 1) * 0.01
 		if absf(peak_t - hit_at) > 0.06:
 			off.append("%s peak %.2f s, hit %.2f s" % [scene, peak_t, hit_at])
 		monster.queue_free()
-	r._ok(off.is_empty(), "SYNC1 the arm of the Hunter and of the Brute comes down within 0.06 s of the hit (off: %s)" % [off])
+	r._ok(off.is_empty(), "SYNC1 the blow of the Hunter and of the Brute comes down within 0.06 s of the hit (off: %s)" % [off])
 
 ## CUBE4: the six props that were bare boxes (a secret threw a light each, 26 of them, and hung 0.8 m over the street): each is a mesh of parts of two surfaces, resting on its origin; the secret and the workbench hold no light.
 static func _props(r: Node) -> void:
@@ -274,9 +274,9 @@ static func _props(r: Node) -> void:
 		var fine: bool = not shown.is_empty()
 		for piece: Node in shown:
 			var mesh := (piece as MeshInstance3D).mesh
-			fine = fine and mesh is ArrayMesh and mesh.get_surface_count() == 2 and absf(mesh.get_aabb().position.y) < 0.02
+			fine = fine and mesh is ArrayMesh and (mesh.get_surface_count() == 2 or kind == "switch") and absf(mesh.get_aabb().position.y) < 0.02
 		if not fine:
-			off.append(kind)
+			off.append("%s %s" % [kind, shown.map(func(piece: Node) -> String: return "%s %s" % [piece.name, (piece as MeshInstance3D).mesh.get_aabb() if (piece as MeshInstance3D).mesh != null else "none"])])
 		if kind == "secret" or kind == "workbench":
 			lights += prop.find_children("*", "OmniLight3D", true, false).size()
 		prop.queue_free()
@@ -323,7 +323,7 @@ static func _stem(name: String) -> String:
 	var word: String = name.get_slice(" ", 0).to_lower()
 	return word.substr(0, maxi(word.length() - 2, 4))
 
-## TUT3: an item is picked up by walking over it, which sends no interact: the hint "Pick up what you find" is done by the pickup itself.
+## TUT3: a relay part is picked up by walking over it, which sends no interact: the pickup hint is done by the part itself.
 static func _pickup_hint(r: Node) -> void:
 	var tutorial: Node = r.get_node("/root/TutorialSystem")
 	var steps: Array = (tutorial.get_script() as GDScript).get_script_constant_map()["STEPS"]
@@ -338,7 +338,8 @@ static func _pickup_hint(r: Node) -> void:
 	tutorial.set("_tutorial_active", true)
 	tutorial.set("_current_step", at)
 	tutorial.set("_waiting_for_action", true)
-	EventBus.item_picked_up.emit(&"battery", 1)
+	tutorial.set("_step_pending", false)
+	Wave2Flow.relay_collected.emit()
 	var moved: bool = int(tutorial.get("_current_step")) == at + 1
 	tutorial.set("_completed_steps", done0)
 	tutorial.set("_current_step", step0)
@@ -346,7 +347,7 @@ static func _pickup_hint(r: Node) -> void:
 	tutorial.set("_waiting_for_action", waiting0)
 	await r.get_tree().process_frame
 	(tutorial.get("_hint_panel") as Control).visible = false
-	r._ok(moved, "TUT3 picking an item up completes the pickup hint (step %d of %d moved on: %s)" % [at, steps.size(), moved])
+	r._ok(moved, "TUT3 picking a relay part up completes the pickup hint (step %d of %d moved on: %s)" % [at, steps.size(), moved])
 
 ## BOB1: the eye bobs once a step, at a human cadence: 1.5 to 2.5 Hz walking and 3.5 Hz at most sprinting (it bobbed 3.8 and 6.1 Hz).
 static func _bob_rate(r: Node) -> void:

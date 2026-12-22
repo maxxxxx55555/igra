@@ -49,7 +49,10 @@ static func _visibility(r: Node) -> void:
 	r.add_child(pool)
 	pool.global_position = base + Vector3(0.0, 3.0, 0.0)
 	LightGrid.register_light(pool)
-	await r.get_tree().physics_frame
+	for _i in 60:  # the light budget surveys over several frames before it lets a new light burn
+		await r.get_tree().physics_frame
+		if _i > 0 and pool.visible:
+			break
 	var listed: bool = LightGrid.visible_lights_at(base, BaseMonster.LIT_POOL).has(pool)
 	var lit: bool = monster.is_perceptible()
 	r._ok(listed and lit, "VIS2 a monster in an unoccluded lit pool within the frustum is perceptible and the pool light is listed (listed %s, perceptible %s)" % [listed, lit])
@@ -310,17 +313,21 @@ static func _weather_tier(r: Node) -> void:
 	r._ok(low_hidden and low_still and high_shown,
 		"WX1 the rain overlay is hidden and still on Low, live on the tier change, and draws again above Low (hidden %s, still %s, shown %s)" % [low_hidden, low_still, high_shown])
 
-## CFG1..CFG3: the export refuses the internet permission, the boot splash points at a real file, and the rain guard is in the source.
+## CFG1..CFG3: every Android preset asks for the network the optional ads and Google Play need and for no other personal permission, the boot splash points at a real file, and the rain guard is in the source.
 static func _config_static(r: Node) -> void:
 	var presets := ConfigFile.new()
 	var net_ok: bool = presets.load("res://export_presets.cfg") == OK
 	var has_key := false
+	var extra: Array[String] = []
 	if net_ok:
 		for section: String in presets.get_sections():
 			if presets.has_section_key(section, "permissions/internet"):
 				has_key = true
-				net_ok = net_ok and presets.get_value(section, "permissions/internet") == false
-	r._ok(net_ok and has_key, "CFG1 every export preset that carries the internet permission refuses it (permissions/internet=false)")
+				net_ok = net_ok and presets.get_value(section, "permissions/internet") == true
+				for key: String in presets.get_section_keys(section):
+					if key.begins_with("permissions/") and presets.get_value(section, key) is bool and presets.get_value(section, key) and key.trim_prefix("permissions/") not in ["access_network_state", "internet", "vibrate"]:
+						extra.append(key)
+	r._ok(net_ok and has_key and extra.is_empty(), "CFG1 the Android presets ask for the network, its state and the vibration and for nothing else (extra: %s)" % [extra])
 	var project := ConfigFile.new()
 	var splash: String = str(project.get_value("application", "boot_splash/image", "")) if project.load("res://project.godot") == OK else ""
 	r._ok(splash != "" and FileAccess.file_exists(splash), "CFG2 the boot splash image is set to an existing file (%s)" % splash)

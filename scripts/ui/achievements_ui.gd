@@ -171,7 +171,7 @@ static func make_card(entry: Dictionary) -> PanelContainer:
 	pill.bg_color = ThemeProvider.COLOR_BG_DARK if unlocked else ThemeProvider.COLOR_IRON
 	pill.border_color = ThemeProvider.COLOR_AMBER if unlocked else UnslopThemeStyler.CHECK_EDGE
 	pill.set_border_width_all(1)
-	pill.set_corner_radius_all(16)
+	pill.set_corner_radius_all(2)
 	pill.content_margin_left = 12
 	pill.content_margin_right = 12
 	badge.add_theme_stylebox_override("normal", pill)

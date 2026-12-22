@@ -23,9 +23,9 @@
     "audio_total": 235,
     "audio_failed": 0,
     "audio_refs_updated_files": 0,
-    "textures_total": 601,
+    "textures_total": 590,
     "textures_failed": 0,
-    "total_media_mb": 31.66
+    "total_media_mb": 31.65
   },
   "audio": [
     {
@@ -5816,106 +5816,6 @@
       "errors": []
     },
     {
-      "file": "assets/textures/icons_v2/craft/alcohol_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "e6a88187974f0c6b52886c81e3acaa004561c0b49a997dd9a5c9490c46d55e75",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/craft/battery_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "a54ee754ad8bf65885f472c452e6784efff4a7dd02979fc310e2c225cc0b76a3",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/craft/bottle_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "6b5b3ba1bfc9167014da105e6fc76abfa8176e34637e9fe87188cf6f2105cb5d",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/craft/cable_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "489afe396b209df5bd379fe802ddf51cd31483b8c10d448e8976d64ffc0ec67e",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/craft/case_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "394f08d5f7bd3737dfc9d7cd2a92bcbfdee66549c46a1e0b259de66ac9412961",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/craft/fabric_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "acfc4c71e959a4cf2f9ea883f1719f1e11ee39e359be5045674158a32c3cb82e",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/craft/fuse_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "71eae8f4dfa1193282a9d9202fb3fe6acd738bec850d8d0299d6146d27cb45b5",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/craft/gunpowder_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "cf475853afe369b72ea56731ae5676176db56e68c7d9bd764349333c49209bd8",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/craft/metal_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "9a38d09d85f4dc8081c3cd7594b5bd3e69a0fafe5565574eff12782ebd51912b",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/craft/paper_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "5febb8e91d4870da93688f4c48e2725be8c8ca9bfa7f572dbffe7e6a1bbe2d9b",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/textures/icons_v2/cycle/cable_64.png",
       "dimensions": "64x64",
       "max_edge": 1024,
@@ -6262,16 +6162,6 @@
       "before_kb": 0.4,
       "after_kb": 0.4,
       "sha256": "1a2a9c1ffcb0026d8f4e0416a4775dd5814bd287272b8f7c5bab5f46b9895a6c",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/tools_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "b2a869e86c096319e8e0e04c7f81ec8d555b1b7a6b6798a8593c98c75980195e",
       "pass": true,
       "errors": []
     },
@@ -6809,9 +6699,9 @@
       "file": "assets/textures/items/rag_cloth.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 2.6,
-      "after_kb": 2.6,
-      "sha256": "16cb82700bd0cbf462d6f15f04cdf158aef51253dfe5e24acd646403360761b4",
+      "before_kb": 3.0,
+      "after_kb": 3.0,
+      "sha256": "ba1cd9127128fbe933cd201ebd210047bc03ba6b35e65a07f5d6f089f85abfb5",
       "pass": true,
       "errors": []
     },

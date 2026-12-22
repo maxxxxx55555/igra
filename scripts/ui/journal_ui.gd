@@ -18,6 +18,7 @@ var _reader_title: Label
 var _reader_text: RichTextLabel
 var _continuation: Control
 var _line_pitch := 0.0
+var _page: Control
 var _selected: String = ""
 
 
@@ -176,15 +177,27 @@ func _build() -> void:
 	_reader_title.add_theme_font_size_override("font_size", 28)
 	_reader_title.add_theme_font_override("font", ThemeProvider.heading_font())
 	_reader_title.add_theme_color_override("font_color", READER_HEADING)
-	copy.add_child(_reader_title)
+	_reader_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 16)
+	copy.add_child(heading)
+	heading.add_child(_reader_title)
+	var sheet := TextureRect.new()
+	sheet.texture = ItemDatabase.get_item(&"document").icon
+	sheet.custom_minimum_size = Vector2(40.0, 40.0)
+	sheet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sheet.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	heading.add_child(sheet)
 
-	CraftThemeBridge.add_rule(copy)
+	CraftThemeBridge.add_rule(copy, 64.0)
 
 	# Reserve the available space, then fit a whole number of lines inside
 	# it. The title can wrap, and the Codex navigation can take a second row.
 	var page := Control.new()
 	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.draw.connect(_draw_blank_form)
+	_page = page
 	copy.add_child(page)
 	_reader_text = RichTextLabel.new()
 	_reader_text.scroll_active = true
@@ -226,6 +239,18 @@ func _fit_reader() -> void:
 		_reader_text.offset_bottom = -20.0 - fmod(available - 20.0, pitch) if available >= pitch + 20.0 else 0.0
 		_line_pitch = pitch
 	_sync_continuation()
+	_page.queue_redraw()
+
+
+## Before the first find the page is a ruled form waiting to be filled in, not an empty card.
+func _draw_blank_form() -> void:
+	if not _selected.is_empty() or _line_pitch <= 0.0:
+		return
+	var y := _reader_text.get_content_height() + _line_pitch
+	while y < _page.size.y - 4.0:
+		_page.draw_line(Vector2(0.0, y), Vector2(_page.size.x, y), Color(READER_ACCENT, 0.16))
+		_page.draw_line(Vector2(0.0, y), Vector2(6.0, y), Color(READER_ACCENT, 0.55))
+		y += _line_pitch
 
 
 ## Static by design, including Reduce UI Motion. No timer, pulse or input
@@ -288,6 +313,7 @@ func _refresh() -> void:
 	# Keep the full page available before the first document is found.
 	if _index_box != null:
 		_index_box.visible = found > 0
+	_page.queue_redraw()
 	_status.text = LocalizationManager.tf("JOURNAL_FOUND", [found, Endings.get_total_documents()])
 	_locked.visible = found > 0 and found < Endings.get_total_documents()
 	_locked.text = "%s · %d" % [LocalizationManager.t("SKILL_LOCKED"), maxi(Endings.get_total_documents() - found, 0)]

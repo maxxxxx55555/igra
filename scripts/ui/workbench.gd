@@ -4,33 +4,12 @@ extends Control
 
 const KIT := preload("res://scripts/ui/inv_kit.gd")
 const STAMINA := ThemeProvider.COLOR_AMBER_HI
-const EMBER := ThemeProvider.COLOR_DANGER_TEXT
 
 const Logic := preload("res://scripts/crafting/workbench_logic.gd")
 const _CRAFT_SFX := preload("res://assets/audio/sfx/interact/workbench_craft_success.ogg")
 const _FAIL_SFX := preload("res://assets/audio/sfx/interact/workbench_craft_fail.ogg")
 const RECIPES: Array[Dictionary] = Logic.RECIPES
 const RECIPE_HEIGHT := 59.0  # Eight rows and seven 6 px gaps in the 516 px rail.
-
-## P2 (FINAL INTEGRATION wave): craft material icons -> ingredient chips
-## only, result icons stay V1 per the brief. icons_v2/craft/ (delivered
-## mid-session via REPORT_UNBLOCK_V2.md, grep-locked to the union of
-## RECIPES components + recipes.json "needs") covers every RECIPES
-## component id except "tool" - falls back to the older generic
-## icons_v2/tools_128.png for that one so coverage is still 9/9, not 8/9.
-const _INGREDIENT_ICON: Dictionary = {
-	"tool": "res://assets/textures/icons_v2/tools_128.png",
-	"battery": "res://assets/textures/icons_v2/craft/battery_64.png",
-	"fabric": "res://assets/textures/icons_v2/craft/fabric_64.png",
-	"alcohol": "res://assets/textures/icons_v2/craft/alcohol_64.png",
-	"cable": "res://assets/textures/icons_v2/craft/cable_64.png",
-	"fuse": "res://assets/textures/icons_v2/craft/fuse_64.png",
-	"gunpowder": "res://assets/textures/icons_v2/craft/gunpowder_64.png",
-	"case": "res://assets/textures/icons_v2/craft/case_64.png",
-	"metal": "res://assets/textures/icons_v2/craft/metal_64.png",
-	"paper": "res://assets/textures/icons_v2/craft/paper_64.png",
-	"bottle": "res://assets/textures/icons_v2/craft/bottle_64.png",
-}
 
 # Guarded rows ignore a touch's duplicate mouse events. Native rails use
 # that mouse stream to scroll; handle the original finger only if it was blocked.
@@ -95,6 +74,7 @@ var _batch_limits: Array[int] = []
 var _tabs: Array[Button] = []
 var _ingredients: VBoxContainer
 var _detail_title: Label
+var _requires: Label
 var _qty_label: Label
 var _less: Button
 var _more: Button
@@ -129,7 +109,6 @@ func _ready() -> void:
 	_frame = PanelContainer.new()
 	add_child(_frame)
 	_frame.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_fit()
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 16)
 	_frame.add_child(body)
@@ -150,6 +129,7 @@ func _ready() -> void:
 		_tabs.append(tab)
 	_build_craft_panel(body)
 	_build_salvage_panel(body)
+	_fit()
 	UnslopThemeStyler.UIWindowFrame.apply(_frame, title)
 	# Let the desk show through the frame as well as the outer scrim.
 	var metal := _frame.material as ShaderMaterial
@@ -194,7 +174,10 @@ func _fit() -> void:
 	var inset := UiScale.insets(get_viewport_rect().size)
 	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
 	var available := (size - Vector2(inset.x + inset.z, inset.y + inset.w)) / unit
-	var margin := 8.0 if available.y <= 440.0 else 24.0
+	var compact := available.y <= 440.0
+	var margin := 8.0 if compact else 24.0
+	_requires.visible = not compact
+	_frame.get_child(0).add_theme_constant_override("separation", 8 if compact else 16)
 	var width := minf(1160.0, available.x - 2.0 * margin)
 	_frame.scale = Vector2.ONE * unit
 	_frame.size = Vector2(width, available.y - 2.0 * margin)
@@ -256,7 +239,7 @@ func _label(parent: Node, key: String) -> Label:
 func _button(parent: Node, key: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = key
-	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD
 	button.custom_minimum_size = Vector2(64, UISFX.pulse_touch_height())
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -264,6 +247,19 @@ func _button(parent: Node, key: String, action: Callable) -> Button:
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
+
+
+## The icon of the pack itself; a recipe that unlocks a tool shows its blueprint.
+func _icon(parent: Node, item_id: String, side: float) -> void:
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(side, side)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var item := ItemDatabase.get_item(StringName(item_id))
+	if item != null:
+		icon.texture = item.icon
+	parent.add_child(icon)
 
 
 func _list(parent: Control, panel_name: String) -> VBoxContainer:
@@ -277,21 +273,30 @@ func _list(parent: Control, panel_name: String) -> VBoxContainer:
 	return CraftThemeBridge.rail_list(scroll)
 
 
+## The plate of a selection: the text scrolls, its actions stay in view below it.
 func _details(parent: Control) -> VBoxContainer:
 	var plate := PanelContainer.new()
 	plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(plate)
 	var style := StyleBoxFlat.new()
-	style.set_content_margin_all(20.0)
+	style.set_content_margin_all(16.0)
 	plate.add_theme_stylebox_override("panel", UnslopThemeStyler.finish_box(style, UnslopThemeStyler.Finish.CARD))
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 12)
+	plate.add_child(outer)
+	return outer
+
+
+func _copy(outer: Control) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	plate.add_child(scroll)
+	outer.add_child(scroll)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation", 16)
+	column.add_theme_constant_override("separation", 8)
 	scroll.add_child(column)
 	return column
 
@@ -334,34 +339,44 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 		labels.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		labels.offset_left = 18.0
 		labels.offset_right = -20.0
-		var caption := _label(labels, RECIPES[i]["name_key"])
-		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var result := String(RECIPES[i]["result"])
+		_icon(labels, result if not result.is_empty() else "blueprint_" + String(RECIPES[i]["id"]), 40.0)
+		var copy := VBoxContainer.new()
+		copy.alignment = BoxContainer.ALIGNMENT_CENTER
+		copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		copy.add_theme_constant_override("separation", 1)
+		labels.add_child(copy)
+		var caption := _label(copy, RECIPES[i]["name_key"])
+		caption.autowrap_mode = TextServer.AUTOWRAP_WORD
 		_recipe_names.append(caption)
 		row.custom_minimum_size.y = RECIPE_HEIGHT
-		var status := CraftThemeBridge.status_pill(68.0)
+		var status := _label(copy, "")
 		status.name = "Status"
-		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		status.autowrap_mode = TextServer.AUTOWRAP_WORD
+		status.add_theme_font_size_override("font_size", 14)
 		labels.minimum_size_changed.connect(_fit_recipe.bind(row, labels))
-		labels.add_child(status)
 		_recipe_status.append(status)
 		_batch_limits.append(0)
 		_recipe_btns.append(row)
-	var details := _details(_craft_panel)
+	var plate := _details(_craft_panel)
+	var details := _copy(plate)
 	_detail_title = _label(details, "")
 	_detail_title.add_theme_font_override("font", ThemeProvider.heading_font())
 	_detail_title.add_theme_font_size_override("font_size", 24)
 	_detail_title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI)
-	_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label(details, "CRAFT_REQUIRES").add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_requires = _label(details, "CRAFT_REQUIRES")
+	_requires.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
 	_ingredients = VBoxContainer.new()
 	_ingredients.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_ingredients.add_theme_constant_override("separation", 8)
+	_ingredients.add_theme_constant_override("separation", 5)
 	details.add_child(_ingredients)
-	var controls := _row(details)
+	var controls := _row(plate)
+	controls.add_theme_constant_override("separation", 8)
 	_less = _button(controls, "−", _change_qty.bind(-1))
 	_qty_label = _label(controls, "1")
-	_qty_label.custom_minimum_size.x = 48.0
+	_qty_label.custom_minimum_size.x = 36.0
 	_qty_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_qty_label.add_theme_font_override("font", ThemeProvider.mono_font())
 	_qty_label.add_theme_font_size_override("font_size", 20)
@@ -370,6 +385,9 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 	_create_btn = _button(controls, "WORKBENCH_CREATE_BTN", _do_craft)
 	_create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	CraftThemeBridge.prepare_action(_create_btn, true)
+	_create_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
+	for step: Button in [_less, _more]:
+		step.custom_minimum_size.x = 48.0
 
 
 func _select_recipe(idx: int) -> void:
@@ -400,24 +418,16 @@ func _update_detail() -> void:
 		var needed := int(component[1]) * _craft_qty
 		var have := InventoryManager.count_of(item_id)
 		var row := _row(_ingredients)
-		var icon := TextureRect.new()
-		icon.custom_minimum_size = Vector2(40, 40)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var path: String = _INGREDIENT_ICON.get(item_id, "")
-		if not path.is_empty() and ResourceLoader.exists(path):
-			icon.texture = load(path)
-		row.add_child(icon)
-		_label(row, "ITEM_" + item_id.to_upper()).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_icon(row, item_id, 32.0 if not _requires.visible else 40.0)
+		_label(row, "ITEM_" + item_id.to_upper()).autowrap_mode = TextServer.AUTOWRAP_WORD
 		var ratio := _label(row, "%d / %d" % [have, needed])
-		if have < needed:
-			ratio.text += "  (−%d)" % (needed - have)
 		ratio.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		ratio.custom_minimum_size.x = 112
-		ratio.add_theme_stylebox_override("normal", KIT.badge(STAMINA if have >= needed else EMBER))
+		ratio.custom_minimum_size.x = 64
 		ratio.size_flags_horizontal = Control.SIZE_SHRINK_END
 		ratio.add_theme_font_override("font", ThemeProvider.mono_font())
-		ratio.add_theme_color_override("font_color", STAMINA if have >= needed else EMBER)
+		ratio.add_theme_font_size_override("font_size", 18)
+		ratio.add_theme_color_override("font_color", STAMINA if have >= needed else ThemeProvider.COLOR_DANGER_TEXT)
+		CraftThemeBridge.add_rule(_ingredients)
 	_create_btn.disabled = not _can_craft_qty(_selected_recipe, _craft_qty)
 	_qty_label.text = str(_craft_qty)
 
@@ -498,16 +508,13 @@ func _refresh_list() -> int:
 				var need := int(part[1])
 				if have < need:
 					var item := LocalizationManager.name_for("ITEM_", StringName(part[0]))
-					missing.append("%s  %d / %d  (−%d)" % [item, have, need, need - have])
-			# Keep the rail to two lines. The detail card lists every shortage.
+					missing.append("%s\u00a0%d/%d" % [item, have, need])
 			if missing.is_empty():
 				status.text = LocalizationManager.t("INV_NO_ROOM")
-			elif missing.size() > 2:
-				status.text = "%s\n+%d" % [missing[0], missing.size() - 1]
 			else:
-				status.text = "\n".join(missing)
+				status.text = "    ".join(missing)
+				status.self_modulate = ThemeProvider.COLOR_DANGER_TEXT
 			if missing.size() == 1:
-				status.self_modulate = EMBER
 				near.append(i)
 			else:
 				later.append(i)
@@ -521,13 +528,14 @@ func _refresh_list() -> int:
 func _build_salvage_panel(body: VBoxContainer) -> void:
 	_salvage_panel = _row(body)
 	_salvage_vbox = _list(_salvage_panel, "SalvageScroll")
-	var details := _details(_salvage_panel)
+	var plate := _details(_salvage_panel)
+	var details := _copy(plate)
 	_salvage_info = _label(details, "")
-	_salvage_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_salvage_info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_salvage_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_salvage_info.add_theme_font_size_override("font_size", 18)
 	_salvage_info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_salvage_btn = _button(details, "WORKBENCH_SALVAGE", _do_salvage)
+	_salvage_btn = _button(plate, "WORKBENCH_SALVAGE", _do_salvage)
 	CraftThemeBridge.prepare_action(_salvage_btn, true)
 
 

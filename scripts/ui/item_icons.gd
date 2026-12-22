@@ -24,8 +24,6 @@ static func bind_inventory_icons() -> void:
 
 static func draw_icon(parent: Control, item_id: StringName, size: float) -> void:
 	var tex_path: String = _texture_path(item_id)
-	if item_id == &"fuse":
-		tex_path = "res://assets/textures/ui_craft/icon_fuse_64.png"
 	if ResourceLoader.exists(tex_path):
 		var tex: Texture2D = load(tex_path) as Texture2D
 		if tex != null:

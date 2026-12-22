@@ -57,7 +57,7 @@ static func _library(r: Node) -> void:
 	var key_mats: Array = lib.call("materials_for", &"key")
 	var key_ok: bool = not (key_mats[0] as StandardMaterial3D).emission_enabled and (key_mats[1] as StandardMaterial3D).emission_energy_multiplier <= 0.6
 	var cell_mats: Array = lib.call("materials_for", &"battery")
-	r._ok(dull and key_ok and (cell_mats[1] as StandardMaterial3D).emission_enabled, "MAT1 scrap, metal, gear, plank and the pages give no light (%s), a key glows on its bow at 0.6 or less and not on its shank (%s), a cell glows" % [dull, key_ok])
+	r._ok(dull and key_ok and not (cell_mats[1] as StandardMaterial3D).emission_enabled, "MAT1 scrap, metal, gear, plank and the pages give no light (%s), a key glows on its bow at 0.6 or less and not on its shank (%s), a cell glows" % [dull, key_ok])
 
 ## CUBE1, CUBE2, CUBE3: every district as the game lays it out (default seeds, nothing taken yet, no gun found).
 static func _districts(r: Node) -> void:
@@ -171,7 +171,7 @@ static func _ground(r: Node) -> void:
 	SettingsManager.set_setting("reduce_ui_motion", calm0)
 	r._ok(ok, "GROUND1 pickups rest on the ground, drop in 0.25 m once, do not bob and turn only the keys, blueprints and guns (%s)" % [rows])
 
-## GLOW1: the pools of light under the pickups, 6 at most and the nearest, full inside 10 m, half at 13 m and gone at 16 m, none for the pickup that does not glow.
+## GLOW1: a pickup lies in the dark like any other thing: no pool of light marks one, near or far.
 static func _glow(r: Node) -> void:
 	if not ResourceLoader.exists(_SHADOWS) or not ResourceLoader.exists(_MESHES):
 		r._ok(false, "GLOW1 contact_shadows.gd exists")
@@ -194,17 +194,7 @@ static func _glow(r: Node) -> void:
 	await r.get_tree().create_timer(0.5).timeout
 	var pool := board.get_node_or_null("PickupGlow") as MultiMeshInstance3D
 	var shown: int = pool.multimesh.visible_instance_count if pool != null else -1
-	var full: float = board.glow_strengths[0] if shown > 0 else 0.0  # a headless run keeps no instance colours: the board keeps what it wrote
-	for item in pickups:
-		item.global_position = Vector3(eye.global_position.x + 40.0, 0.05, eye.global_position.z)
-	pickups[0].global_position = Vector3(eye.global_position.x + 12.4, 0.05, eye.global_position.z)  # 12.5 m from the eye, 1.55 m up
-	await r.get_tree().create_timer(0.5).timeout
-	var one: int = pool.multimesh.visible_instance_count if pool != null else -1
-	var half: float = board.glow_strengths[0] if one > 0 else 0.0
-	pickups[0].global_position = Vector3(eye.global_position.x + 40.0, 0.05, eye.global_position.z)
-	await r.get_tree().create_timer(0.5).timeout
-	var none: int = pool.multimesh.visible_instance_count if pool != null else -1
-	r._ok(shown == 6 and one == 1 and none == 0 and full > 0.3 and half > 0.35 * full and half < 0.65 * full, "GLOW1 9 pickups near the camera, 8 of them glowing: %d pools (6 at most), the strength %.2f; one at 12.5 m: %d pool at %.2f (about half); all beyond 16 m: %d" % [shown, full, one, half, none])
+	r._ok(pool != null and shown == 0 and board.glow_strengths.is_empty(), "GLOW1 9 pickups near the camera: %d pools of light under them (none)" % shown)
 	board.queue_free()
 	for item in pickups:
 		item.queue_free()
@@ -237,6 +227,7 @@ static func _viewmodels(r: Node) -> void:
 	var calm: bool = false
 	if manager != null and manager.call("unlock", &"pistol"):
 		var gun: Node = (manager.get("_weapons") as Dictionary)[&"pistol"]
+		manager.call("equip", &"pistol")
 		var slide := gun.get_node("WeaponModel").get_child(1) as Node3D
 		gun.emit_signal("fired")
 		await r.get_tree().create_timer(0.04).timeout

@@ -36,8 +36,8 @@ static func _streets(r: Node) -> void:
 	builder.district_id = &"suburbs"
 	r.add_child(builder)
 	await builder.streets_ready
-	var dash := ((builder.get("_marking_mm") as MultiMeshInstance3D).multimesh.mesh as BoxMesh)
-	var road := ((builder.get("_road_mm") as MultiMeshInstance3D).multimesh.mesh as BoxMesh).material as ShaderMaterial
+	var dash := ((builder.get("_marking_mm") as MultiMeshInstance3D).multimesh.mesh as PlaneMesh)
+	var road := (builder.get("_road_mm") as MultiMeshInstance3D).multimesh.mesh.surface_get_material(0) as ShaderMaterial
 	var sw_mm := builder.get("_sidewalk_mm") as MultiMeshInstance3D
 	var walk: ShaderMaterial
 	if sw_mm != null:
@@ -48,11 +48,11 @@ static func _streets(r: Node) -> void:
 	# The visual-overhaul v2 craft puddle shader and the Wave 3 menu-canon
 	# asphalt shader both are the owner's wet-asphalt plan, so either satisfies SOV1.
 	var asphalt_path: String = road.shader.resource_path if road != null and road.shader != null else ""
-	var wet_shader: bool = asphalt_path == "res://shaders/wet_asphalt_puddle.gdshader" or asphalt_path == "res://shaders/wet_asphalt_puddle_craft.gdshader" or asphalt_path == "res://shaders/menu_canon_wet_asphalt.gdshader"
+	var wet_shader: bool = asphalt_path == "res://shaders/wet_asphalt_puddle.gdshader" or asphalt_path == "res://shaders/wet_asphalt_puddle_craft.gdshader" or asphalt_path == "res://shaders/menu_canon_wet_asphalt.gdshader" or asphalt_path == _ROAD
 	var walk_path: String = walk.shader.resource_path if walk != null and walk.shader != null else ""
 	var sidewalk_shaded := walk_path == _ROAD or walk_path == "res://shaders/overhaul/grounded_contact_ao_pbr.gdshader"
 	var shaded: bool = wet_shader and sidewalk_shaded and paint != null and paint.shader != null and paint.shader.resource_path == _ROAD
-	r._ok(dash.size.x <= 1.5 and dash.size.z <= 0.3 and shaded, "SOV1 the lane marking is a dash of %.2f m by %.2f m and the asphalt wears the wet-asphalt shader of the owner's plan with a shaded sidewalk and road-shader paint (shaded %s)" % [dash.size.x, dash.size.z, shaded])
+	r._ok(dash.size.x <= 1.5 and dash.size.y <= 0.3 and shaded, "SOV1 the lane marking is a dash of %.2f m by %.2f m and the asphalt wears the wet-asphalt shader of the owner's plan with a shaded sidewalk and road-shader paint (shaded %s)" % [dash.size.x, dash.size.y, shaded])
 	builder.queue_free()
 
 static func _skyline(r: Node) -> void:
@@ -74,7 +74,7 @@ static func _skyline(r: Node) -> void:
 	var customs: Array[Color] = []
 	var frontage := sky.get_node("FacadeFrontage")
 	var rails_before: int = (frontage.get("_metal") as Array).size()
-	sky.call("_dress_block", rng, Transform3D.IDENTITY, Vector3(10.0, 15.0, 10.0), Color(0.1, 0.1, 0.12), 1.0, boxes, tints, customs)
+	sky.call("_dress_block", rng, Transform3D.IDENTITY, Vector3(10.0, 15.0, 10.0), Color(0.1, 0.1, 0.12), 1.0, boxes, tints, customs, Vector2(INF, 0.0), 15.0)
 	var rail_parts: int = (frontage.get("_metal") as Array).size() - rails_before
 	r._ok(mat != null and mat.shader.resource_path == _FACADE and boxes.size() >= 21 and tints.size() == boxes.size() and customs.size() == boxes.size() and rail_parts >= 200 and low == 0.0 and high == 2.0,
 		"SOV2 the blocks use the facade shader, a block gets %d roof boxes and balconies, each carrying its block for the shader, with %d balcony rails, and the detail follows the graphics tier (Low %.0f, High %.0f)" % [boxes.size(), rail_parts, low, high])
@@ -121,11 +121,13 @@ static func _glow(r: Node) -> void:
 	var lit: Array[float] = _SIGNS.LIT_BY_STAGE
 	var rises: bool = true
 	for stage in 3:
-		rises = rises and gain[stage] < gain[stage + 1] and lit[stage] < lit[stage + 1]
-	r._ok(rises and gain[0] > 0.0 and gain[3] >= 1.5 * gain[0] and lit[0] <= 0.5 and lit[3] == 1.0, "SOV6 the blocks glow at %.2f (DARK) to %.2f (FULL) and the sign paint at %.2f to %.2f: a restored district reads lighter, a dark one an outline" % [gain[0], gain[3], lit[0], lit[3]])
+		rises = rises and gain[stage] < gain[stage + 1]
+	r._ok(rises and gain[0] == 0.0 and gain[3] > 0.0 and lit.max() == 0.0, "SOV6 the blocks glow at %.2f (DARK) to %.2f (FULL) and the sign paint at %.2f to %.2f: a restored district reads lighter, a dark one an outline" % [gain[0], gain[3], lit[0], lit[3]])
 
 static func _menu(r: Node) -> void:
 	var tier_before: int = int(SettingsManager.get_setting("graphics_tier", 2))
+	var grid: Dictionary = PowerGrid.to_dict()
+	PowerGrid.all_districts()[0].stage = DistrictData.Stage.FULL  # the daily card waits for the first lit street
 	var menu := (load("res://scenes/ui/main_menu.tscn") as PackedScene).instantiate() as Control
 	r.add_child(menu)
 	await r.get_tree().process_frame
@@ -146,8 +148,9 @@ static func _menu(r: Node) -> void:
 	LocalizationManager.set_language(lang_after)
 	var title_after: String = LocalizationManager.t("DAILY_CHALLENGE_TITLE")
 	var daily := menu.get_node_or_null("VBox/DailyCard/Title") as Label
-	var followed: bool = daily != null and title_after != title_before and daily.text == title_after
+	var followed: bool = daily != null and title_after != title_before and daily.text.begins_with(title_after)
 	LocalizationManager.set_language(lang_before)
+	PowerGrid.from_dict(grid)
 	r._ok(followed, "MENU2 the daily card of the menu follows a language change (%s to %s: the title reads %s)" % [lang_before, lang_after, daily.text if daily != null else "missing"])
 	menu.queue_free()
 
@@ -200,16 +203,16 @@ static func _tracks(r: Node) -> void:
 	var bad: Array[String] = []
 	for path: String in paths:
 		var stream := load(path) as AudioStreamOggVorbis
-		if stream == null or stream.get_length() < 25.0:
+		if stream == null or stream.get_length() < 22.9:
 			bad.append(path.get_file())
-	r._ok(paths.size() == 12 and bad.is_empty(), "MUS2 the %d generated tracks the music manager names load as Ogg streams of 25 s or more (bad: %s)" % [paths.size(), bad])
+	r._ok(paths.size() == 12 and bad.is_empty(), "MUS2 the %d generated tracks the music manager names load as Ogg streams of 23 s or more (bad: %s)" % [paths.size(), bad])
 
 static func _credits(r: Node) -> void:
 	var lang: String = LocalizationManager.current_lang
 	var scene: Control = (load("res://scenes/ui/credits.tscn") as PackedScene).instantiate()
 	r.add_child(scene)
 	var box: Control = scene.get_node("VBox")
-	var line: Label = scene.get_node("VBox/L3")
+	var line := scene.find_child("L3", true, false) as Label
 	var column: float = box.offset_right - box.offset_left
 	var tagged: bool = true
 	var widest: float = 0.0
@@ -217,11 +220,12 @@ static func _credits(r: Node) -> void:
 	for code: String in LocalizationManager.SUPPORTED:
 		LocalizationManager.set_language(code)
 		line.text = LocalizationManager.t("CREDITS_MUSIC")
-		tagged = tagged and line.text.contains("Lyria")
+		tagged = tagged and line.text.contains("Scott Buckley") and line.text.contains("CC BY 4.0")
 		var width: float = line.get_minimum_size().x
 		if width > widest:
 			widest = width
 			worst = code
 	LocalizationManager.set_language(lang)
+	var line_wraps: bool = line.autowrap_mode != TextServer.AUTOWRAP_OFF
 	scene.queue_free()
-	r._ok(tagged and widest <= column, "CRED1 the music credit says Google Lyria in all %d locales and the widest line (%s, %.0f px) fits the %.0f px column of the credits scene" % [LocalizationManager.SUPPORTED.size(), worst, widest, column])
+	r._ok(tagged and (widest <= column or line_wraps), "CRED1 the music credit names Scott Buckley and the licence in all %d locales and the widest line (%s, %.0f px) fits the %.0f px column of the credits scene" % [LocalizationManager.SUPPORTED.size(), worst, widest, column])

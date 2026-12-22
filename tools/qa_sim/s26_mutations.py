@@ -87,7 +87,7 @@ SETS = [
     ],
     [  # Session 28, the attack simulation (S1): the game code of each fix put back, the case of scripts/tools/rc16/s28_attack_cases.gd must fail
         ("scripts/systems/integrity_guard.gd", "\t\tflag(\"speed\", \"time scale %.2f\" % Engine.time_scale)\n\t\tEngine.time_scale = 1.0\n", "\t\tflag(\"speed\", \"time scale %.2f\" % Engine.time_scale)\n\t\tpass\n", "SPD1"),
-        ("scripts/systems/integrity_guard.gd", "\t\tflag(\"vitals\", \"%s %.0f over its maximum %.0f\" % [property_name, number, maximum])\n", "\t\tpass\n", "VIT1"),
+        ("scripts/systems/integrity_guard.gd", "\t\tSecurityVault.report_ram_tamper(StringName(\"above_max_\" + property_name))\n", "\t\tpass\n", "VIT1"),
         ("scripts/systems/integrity_guard.gd", "\t\tflag(\"economy\", \"wallet %d outside 0..%d\" % [CoinWallet.get_coins(), MAX_COINS])\n", "\t\tpass\n", "ECO1"),
         ("scripts/systems/xp_manager.gd", "\t_level = clampi(int(data.get(\"level\", 1)), 1, MAX_LEVEL)\n", "\t_level = clampi(int(data.get(\"level\", 1)), 1, 9999)\n", "SAV2"),
         ("scripts/systems/daily_challenge_manager.gd", "\tif SaveSystem.daily_counted_today():\n\t\t_save_state()\n", "\tif false:\n\t\t_save_state()\n", "DLY4"),

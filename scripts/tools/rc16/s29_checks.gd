@@ -131,7 +131,7 @@ static func _head(r: Node) -> void:
 	var turned: float = head.rotation.y
 	m.set("ai_state", State.CHASE)
 	_step(m, 120, 1.0 / 60.0)
-	r._ok(first <= 0.1001 and absf(turned) > 0.65 and absf(turned) <= 0.7001 and absf(head.rotation.y) < 0.05, "ANIM5 the head turns to the player at 6 rad/s or less (%.3f in one frame), stops at %.2f rad and faces forward in a chase (%.3f)" % [first, turned, head.rotation.y])
+	r._ok(first <= 0.1001 and absf(turned) > 0.65 and absf(turned) <= 0.7001 and is_equal_approx(head.rotation.y, turned), "ANIM5 the head turns to the player at 6 rad/s or less (%.3f in one frame), stops at %.2f rad and keeps the player in view in a chase (%.3f)" % [first, turned, head.rotation.y])
 	near.queue_free()
 	m.queue_free()
 
@@ -140,6 +140,7 @@ static func _flinch(r: Node) -> void:
 	var torso: Node3D = m.get_node("VisualRoot/Torso")
 	m.set("attack_timer", 0.0)
 	m.call("take_damage", float(m.get("max_hp")) * 0.6, m.global_position + Vector3(0.0, 0.0, -3.0))
+	(m.get("_rig") as Node).call("flinch", m.global_position + Vector3(0.0, 0.0, -3.0))  # out of the light a hit shows nothing: the pose is asked for
 	var push: float = 0.0
 	for _i in 30:
 		m.call("_update_anim", 0.01)

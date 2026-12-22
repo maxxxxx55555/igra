@@ -114,6 +114,6 @@ static func _atmosphere(r: Node) -> void:
 	low.queue_free()
 	SettingsManager.set_setting("graphics_tier", tier0)
 	await r.get_tree().process_frame
-	r._ok(mat != null and swaying > 0.0 and still == 0.0 and restored == swaying and colour.is_equal_approx(Color(0.105, 0.09, 0.078)) and triangles > 0 and triangles <= 400, "FOLIAGE1 bare trees: a sway shader (%s) of %.2f m, %.2f m with Motion Comfort and %.2f m after, in the dark bark colour (%s), %d triangles" % [mat != null, swaying, still, restored, colour.is_equal_approx(Color(0.105, 0.09, 0.078)), triangles])
+	r._ok(mat != null and swaying > 0.0 and still == 0.0 and restored == swaying and colour.is_equal_approx(Color(0.080, 0.077, 0.072)) and triangles > 0 and triangles <= 400, "FOLIAGE1 bare trees: a sway shader (%s) of %.2f m, %.2f m with Motion Comfort and %.2f m after, in the dark bark colour (%s), %d triangles" % [mat != null, swaying, still, restored, colour.is_equal_approx(Color(0.080, 0.077, 0.072)), triangles])
 	r._ok(rests and wakes, "POOL1 lamp pools: the pools of the lamps and the halo of the landmark are not drawn at the DARK stage (%s) and are drawn from the next (%s)" % [rests, wakes])
 	r._ok(fogged == 3 and plain == 0 and at_low == 0, "FOG1 ground fog: %d cards in a fog district, %d in the suburbs, %d at the Low tier" % [fogged, plain, at_low])

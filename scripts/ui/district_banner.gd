@@ -9,6 +9,7 @@ var _t: float = 0.0
 var _district: StringName
 
 func _ready() -> void:
+	add_to_group(&"district_banner")
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -30,19 +31,16 @@ func _ready() -> void:
 	_label.add_theme_font_override("font", ThemeProvider.heading_font())
 	add_child(_label)
 	_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_label.offset_bottom = -26
 	_stage = Label.new()
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_stage.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_stage.add_theme_font_size_override("font_size", 16)
-	_stage.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+	_stage.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI)
 	var backing := StyleBoxFlat.new()
-	backing.bg_color = ThemeProvider.COLOR_BG_PANEL
+	backing.bg_color = strip.bg_color
 	_stage.add_theme_stylebox_override("normal", backing)
 	add_child(_stage)
 	_stage.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_stage.offset_top = -26
 	EventBus.district_entered.connect(_on_district)
 	EventBus.district_restored.connect(_on_restored)
 	EventBus.hud_visibility_changed.connect(_on_hud_visibility)
@@ -100,12 +98,24 @@ func _layout(_lang: Variant = null) -> void:
 	offset_left = (inset.x - inset.z - width) * 0.5
 	offset_right = offset_left + width
 	# Enemy readouts end at 144 and the toast stack starts at 240.
-	offset_top = inset.y + 154.0
-	offset_bottom = offset_top + 78.0
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	var line := roundi(15.0 * unit)
+	_stage.add_theme_font_size_override("font_size", line)
+	_stage.offset_top = -line - 10.0
+	_label.offset_bottom = _stage.offset_top
+	offset_top = inset.y + 150.0
+	offset_bottom = offset_top + 50.0 + line + 10.0
 
 func _process(delta: float) -> void:
+	# One message at a time in this corner of the eye: a notice hides the name, and the name comes back after it.
+	if get_tree().get_nodes_in_group(&"hud_notice").any(func(card: Control) -> bool: return card.is_visible_in_tree()):
+		modulate.a = 0.0
+		_t = 0.0 if _t < 1.2 else 3.5
+		return
 	_t += delta
-	if not _reduced:
+	if _reduced:
+		modulate.a = 1.0
+	else:
 		_stage.modulate.a = smoothstep(0.24, 0.58, _t)
 		modulate.a = smoothstep(0.0, 0.32, _t) * (1.0 - smoothstep(2.9, 3.5, _t))
 	if _t >= 3.5:

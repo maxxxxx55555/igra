@@ -10,7 +10,10 @@ uniform float gust_strength : hint_range(0.0, 0.5) = 0.05;
 
 #include "res://assets/env/wind_front.gdshaderinc"
 
+varying vec3 bark_at;
+
 void vertex() {
+	bark_at = VERTEX;
 	if (weather_motion && sway_strength > 0.0) {
 		float metres = dot(MODEL_MATRIX[3].xz, WIND_AXIS);
 		float front = gust_front(metres, TIME - 0.31);
@@ -23,7 +26,9 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = leaf_color.rgb;
+	// Long wet ridges along the limbs, so the crown carries on the trunk's bark.
+	float ridge = sin(bark_at.x * 71.0 + sin(bark_at.y * 9.0) * 1.7) * sin(bark_at.z * 83.0 + sin(bark_at.y * 6.0) * 2.3);
+	ALBEDO = leaf_color.rgb * (0.93 + 0.20 * ridge);
 	ROUGHNESS = roughness;
 	SPECULAR = 0.09;  // the trunk's bark value; the default 0.5 outshines this dark albedo
 }

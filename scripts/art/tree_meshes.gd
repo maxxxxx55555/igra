@@ -3,7 +3,7 @@ extends RefCounted
 ## the crown is open space between connected forks, not intersecting hulls.
 
 const TRUNK_TOP_Y := -0.9
-const BARK := Color("#7a6e60")
+const BARK := Color("#6a665f")
 const PALE := Color("#a39a84")
 const TWIG := Color("#716558")
 const LEAF := Color("#897344")
@@ -65,24 +65,30 @@ static func _bud(st: SurfaceTool, at: Vector3, dir: Vector3, reach: float) -> vo
 
 static func _finish(st: SurfaceTool) -> ArrayMesh:
 	st.index()
+	st.generate_tangents()
 	return st.commit()
 
 
+## Family 2 is the crown of a street tree: the limbs of family 0 on a slimmer spine, so its root sits inside the trunk.
 static func _tree(family: int) -> ArrayMesh:
 	if _wood.has(family):
 		return _wood[family] as ArrayMesh
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 3601 + 811 * family
-	var bark := BARK if family == 0 else PALE
+	rng.seed = 3601 + 811 * (family % 2)
+	var bark := PALE if family == 1 else BARK
+	var girth := 0.64 if family == 2 else 1.0
 	var spine := PackedVector3Array([Vector3.ZERO, Vector3(0.19, 1.18, -0.09), Vector3(-0.08, 2.38, 0.13), Vector3(0.33, 3.39, 0.24), Vector3(0.21, 4.47, 0.48), Vector3(0.64, 5.27, 0.41)])
 	if family == 1:
 		spine[2] += Vector3(0.31, -0.16, -0.15)
 		spine[3] += Vector3(0.39, 0.07, -0.23)
 		spine[4] += Vector3(0.74, 0.20, -0.42)
 		spine[5] += Vector3(0.90, 0.48, -0.56)
-	_tube(st, spine, PackedFloat32Array([0.26, 0.20, 0.145, 0.096, 0.054, 0.014]), 7, bark)
+	var radii := PackedFloat32Array([0.26, 0.20, 0.145, 0.096, 0.054, 0.014])
+	for i in radii.size():
+		radii[i] *= girth
+	_tube(st, spine, radii, 7, bark)
 	for i in 10:
 		var j := 1 + i / 3
 		var start := spine[j].lerp(spine[j + 1], 0.10 + 0.27 * (i % 3))
@@ -96,14 +102,14 @@ static func _tree(family: int) -> ArrayMesh:
 		var elbow := start + radial * (0.52 * span) + Vector3.UP * rng.randf_range(0.12, 0.56)
 		var fork := elbow + (radial + side * 0.36) * (0.43 * span) + Vector3.UP * 0.42
 		var tip := fork + radial * (0.29 * span) + gust + Vector3.UP * rng.randf_range(0.22, 0.67)
-		_tube(st, PackedVector3Array([start, elbow, fork, tip]), PackedFloat32Array([0.108 - 0.005 * i, 0.065, 0.032, 0.006]), 5, bark)
+		_tube(st, PackedVector3Array([start, elbow, fork, tip]), PackedFloat32Array([(0.108 - 0.005 * i) * girth, 0.065 * girth, 0.032 * girth, 0.006]), 5, bark)
 		for k in 2:
 			var joint := elbow.lerp(fork, 0.23 if k == 0 else 0.76)
 			var split := (radial * 0.43 + side * (-0.70 if k == 0 else 0.76)).normalized()
 			var bend := joint + (split * 0.42 + gust) * span + Vector3.UP * rng.randf_range(0.15, 0.40)
 			var end := bend + split * span * 0.32 + Vector3.UP * rng.randf_range(0.32, 0.59)
 			_tube(st, PackedVector3Array([joint, bend, end]), PackedFloat32Array([0.035, 0.018, 0.004]), 3, TWIG)
-			if (i + k + family) % 3 == 0:
+			if (i + k + family % 2) % 3 == 0:
 				_bud(st, bend.lerp(end, 0.70), split + Vector3.DOWN * 0.30, 0.23)
 				_bud(st, end, radial + gust, 0.19)
 	_wood[family] = _finish(st)
@@ -116,12 +122,12 @@ static func grove(family: int) -> ArrayMesh:
 
 ## Crown root matches the two-piece street-tree placement contract.
 static func build() -> ArrayMesh:
-	if not _wood.has(2):
+	if not _wood.has(3):
 		var st := SurfaceTool.new()
 		var pose := Transform3D(Basis.from_scale(Vector3(0.78, 0.49, 0.78)), Vector3.UP * TRUNK_TOP_Y)
-		st.append_from(grove(0), 0, pose)
-		_wood[2] = st.commit()
-	return _wood[2] as ArrayMesh
+		st.append_from(_tree(2), 0, pose)
+		_wood[3] = st.commit()
+	return _wood[3] as ArrayMesh
 
 
 static func trunk(height: float) -> ArrayMesh:
@@ -129,7 +135,7 @@ static func trunk(height: float) -> ArrayMesh:
 	if not _wood.has(key):
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var points := PackedVector3Array([Vector3.ZERO, Vector3(-0.06, height * 0.32, 0.05), Vector3(0.08, height * 0.69, -0.04), Vector3.UP * height])
-		_tube(st, points, PackedFloat32Array([0.215, 0.174, 0.15, 0.132]), 7, BARK)
+		var points := PackedVector3Array([Vector3.ZERO, Vector3(-0.01, height * 0.07, 0.01), Vector3(-0.06, height * 0.32, 0.05), Vector3(0.08, height * 0.69, -0.04), Vector3.UP * height])
+		_tube(st, points, PackedFloat32Array([0.29, 0.205, 0.18, 0.165, 0.152]), 9, BARK)
 		_wood[key] = _finish(st)
 	return _wood[key] as ArrayMesh

@@ -21,7 +21,7 @@ class LiveWarning extends Button:
 		quiet.bg_color = Color(ThemeProvider.COLOR_SODIUM, 0.08)
 		quiet.border_color = Color(ThemeProvider.COLOR_SODIUM, 0.46)
 		quiet.set_border_width_all(1)
-		quiet.set_corner_radius_all(26)
+		quiet.set_corner_radius_all(3)
 		add_theme_stylebox_override("disabled", quiet)
 		add_theme_color_override("font_disabled_color", UnslopThemeStyler.GOLD_HOT)
 		var alert := quiet.duplicate() as StyleBoxFlat

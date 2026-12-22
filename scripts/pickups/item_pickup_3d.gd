@@ -51,6 +51,8 @@ func _on_body_entered(body: Node) -> void:
 		return
 	if not inventory.try_add(item_id, amount):
 		# Рюкзак перегружен — предмет остаётся лежать, уведомление шлёт инвентарь.
+		if not EventBus.inventory_changed.is_connected(_on_room_made):
+			EventBus.inventory_changed.connect(_on_room_made, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 		return
 	_picked_up = true
 	if loot_key != "":
@@ -79,6 +81,14 @@ func _on_body_entered(body: Node) -> void:
 	_pickup_tween.tween_property(self, "global_position:y", global_position.y + 0.6, 0.28)
 	_pickup_tween.tween_property(self, "scale", Vector3(0.05, 0.05, 0.05), 0.28)
 	_pickup_tween.chain().tween_callback(queue_free)
+
+
+## The bag changed while the player may still be standing here: try again without stepping off.
+func _on_room_made() -> void:
+	if not is_inside_tree() or not monitoring:
+		return
+	for body: Node3D in get_overlapping_bodies():
+		_on_body_entered(body)
 
 
 func _exit_tree() -> void:

@@ -103,6 +103,10 @@ static func _style_touch_button(btn: Control, node_name: String, tier: String) -
 
 	var normal_box: StyleBox = _make_circle_plate(false, is_primary, pad_px)
 	var pressed_box: StyleBox = _make_circle_plate(true, true, pad_px)
+	if node_name in ["BtnFlash", "BtnStrobe", "BtnUV"]:  # their cost is written under the glyph
+		for plate: StyleBox in [normal_box, pressed_box]:
+			plate.content_margin_top = 8.0
+			plate.content_margin_bottom = 26.0
 
 	b.add_theme_stylebox_override("normal", normal_box)
 	b.add_theme_stylebox_override("hover", normal_box)

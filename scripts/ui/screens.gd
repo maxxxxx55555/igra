@@ -364,6 +364,12 @@ func _stop_motion() -> void:
 
 func _exit_tree() -> void:
 	_stop_motion()
+	if is_any_open():
+		# The scene went away under an open card: the autoloads still hold the HUD hidden and the mix ducked.
+		_active_screen = ""
+		if is_instance_valid(EventBus) and is_instance_valid(UIManager):
+			EventBus.ui_screen_closed.emit("all")
+			UIManager.call_deferred(&"restore_hud")
 
 func _hide_cards() -> void:
 	_stop_motion()
@@ -1082,7 +1088,7 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	pill.bg_color = ThemeProvider.COLOR_IRON
 	pill.border_color = ThemeProvider.COLOR_AMBER_DIM
 	pill.set_border_width_all(1)
-	pill.set_corner_radius_all(18)
+	pill.set_corner_radius_all(3)
 	pill.content_margin_left = 16
 	pill.content_margin_right = 16
 	header.add_theme_stylebox_override("normal", pill)
@@ -1347,7 +1353,7 @@ func _fill_shop_grid() -> void:
 			badge_style.bg_color = SHOP_EMERALD
 			badge_style.border_color = SHOP_BRASS
 			badge_style.set_border_width_all(1)
-			badge_style.set_corner_radius_all(17)
+			badge_style.set_corner_radius_all(3)
 			badge_style.content_margin_left = 10.0
 			badge_style.content_margin_right = 10.0
 			badge_style.content_margin_top = 3.0

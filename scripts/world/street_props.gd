@@ -809,7 +809,7 @@ func _spawn_cone(center: Vector3, road: Dictionary) -> void:
 const _LEAVES := preload("res://assets/env/mat_foliage_sway.tres")
 const _TreeMeshes := preload("res://scripts/art/tree_meshes.gd")
 ## The city is dead: the trees are bare, and their limbs are the dark bark of the trunk, not a canopy.
-const LEAF_COLOR := Color(0.105, 0.09, 0.078)
+const LEAF_COLOR := Color(0.080, 0.077, 0.072)
 const SWAY_M: float = 0.08
 const GUST_M: float = 0.05
 var _leaf_mat: ShaderMaterial = null
@@ -1007,9 +1007,11 @@ func _bark_material() -> StandardMaterial3D:
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
 	mat.albedo_texture = preload("res://assets/textures/pbr/plywood_albedo.webp")
-	mat.albedo_color = Color("#bcad96")
-	mat.roughness = 0.92
-	mat.metallic_specular = 0.09
+	mat.albedo_color = Color("#a39f97")
+	mat.normal_enabled = true
+	mat.normal_texture = preload("res://assets/textures/pbr/plywood_normal.webp")
+	mat.roughness = 0.82
+	mat.metallic_specular = 0.12
 	return mat
 
 # Change the fixture's proportions, not its material batch.
@@ -1019,7 +1021,7 @@ func _street_scale(node_name: String, index: int) -> Vector3:
 		var width := 0.74 + 0.087 * posmod(index * 13, 8)
 		return Vector3(width, height, width * (0.82 + 0.06 * (index % 4)))
 	if node_name == "TreeLeavesBatched" and _district_id == &"suburbs":
-		return Vector3(1.35, 0.95, 1.18)
+		return Vector3(1.20, 0.95, 1.12)
 	if node_name == "ConesBatched":
 		match _district_id:
 			&"gas_station": return Vector3(1.32, 0.90, 1.32)

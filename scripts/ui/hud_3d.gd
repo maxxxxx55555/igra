@@ -11,6 +11,7 @@ const _PIPS: int = 8
 ## ring in virtual_joystick.gd rests at the same one) and wake to full on a press.
 const _COMBAT_HOLD_SEC: float = 5.0
 const _TOUCH_REST: float = 0.88
+const _Sheet := preload("res://scripts/ui/terminal_layout.gd")
 const _FADE := preload("res://scripts/ui/hud_fade.gd")
 const _NOISE_SHOWN: float = 0.34
 const _VIS_SHOWN: float = 0.15
@@ -48,27 +49,6 @@ class _EyeGauge extends Control:
 		draw_rect(Rect2(30.0, mid - 1.5, w, 3.0), track)
 		draw_rect(Rect2(30.0, mid - 1.5, w * clampf(ratio, 0.0, 1.0), 3.0),
 			UnslopVisualTheme.visibility_bar_color(ratio))
-
-## Unslop: theme vector replacements for the old MS-Paint red-cross fallback.
-class _VectorSlotIcon extends Control:
-	var kind: StringName = &""
-	var _icon: ImageTexture
-	func _ready() -> void:
-		# Rasterize the same theme geometry once, keeping a slot to one draw.
-		var shape: String
-		var color := UnslopVisualTheme.COL_AMBER.to_html(false)
-		if kind == &"medkit":
-			color = UnslopVisualTheme.COL_BRASS.to_html(false)
-			shape = '<rect x="7.68" y="11.27" width="32.64" height="25.46" stroke-width="1.6"/><rect x="17.15" y="6.86" width="13.70" height="4.41" stroke-width="1.4"/><path d="M16.82 24H31.18 M24 16.82V31.18" stroke-width="2"/>'
-		else:
-			shape = '<path d="M19.43 8.99 A4.57 4.57 0 0 1 28.57 8.99" stroke-width="1.5"/><rect x="16.17" y="14.53" width="15.67" height="19.26" stroke-width="1.6"/><circle cx="24" cy="24.65" r="3.59" fill="#%s" fill-opacity="0.85" stroke="none"/><path d="M13.88 34.77H34.12" stroke-width="1.8"/>' % color
-		var svg := '<svg width="48" height="48" viewBox="0 0 48 48"><g fill="none" stroke="#%s">%s</g></svg>' % [color, shape]
-		var image := Image.new()
-		if image.load_svg_from_string(svg, 2.0) == OK:
-			_icon = ImageTexture.create_from_image(image)
-	func _draw() -> void:
-		if _icon != null:
-			draw_texture_rect(_icon, Rect2(Vector2.ZERO, size), false)
 
 var _vis_gauge: _EyeGauge
 ## Modal isolation: a single dim layer behind UIManager's screens (layer 10).
@@ -1410,7 +1390,7 @@ func _style_interact_prompt() -> void:
 	pill.bg_color = Color(ThemeProvider.COLOR_BG_DARK, 0.93)
 	pill.border_color = Color(ThemeProvider.COLOR_SODIUM, 0.38)
 	pill.set_border_width_all(1)
-	pill.set_corner_radius_all(22)
+	pill.set_corner_radius_all(3)
 	pill.content_margin_left = 20.0
 	pill.content_margin_right = 20.0
 	pill.content_margin_top = 10.0
@@ -2019,6 +1999,9 @@ func _hints_on() -> bool:
 func _poll_context_hints() -> void:
 	if not _hints_on() or UIManager.is_hud_blocked():
 		return
+	var banner := get_tree().get_first_node_in_group(&"district_banner") as Control
+	if banner != null and banner.visible:  # a tip waits until the name of the district is gone
+		return
 	var player := get_tree().get_first_node_in_group("player")
 	if _bat < _HINT_BATTERY and _flashlight_on:
 		_hint_once("battery", "HUD_HINT_BATTERY", &"battery")
@@ -2543,16 +2526,11 @@ func _apply_slot_bindings() -> void:
 		for child in icon_parent.get_children():
 			child.queue_free()
 		var item_id: StringName = _slot_items[i]
-		# Unslop: item_icons' .png fallback paints an MS-Paint red cross for
-		# medkit and a blocky flashlight. Draw the theme's vector kit instead.
-		if item_id == &"medkit" or item_id == &"flashlight":
-			var vector := _VectorSlotIcon.new()
-			vector.kind = item_id
-			vector.size = Vector2(48.0, 48.0)
-			vector.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			icon_parent.add_child(vector)
-		else:
-			ITEM_ICONS.draw_icon(icon_parent, item_id, 32.0)
+		var art := Control.new()
+		art.position = Vector2(5.0, 3.0)
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon_parent.add_child(art)
+		ITEM_ICONS.draw_icon(art, item_id, 38.0)
 		if item_id in [&"molotov", &"firework"]:
 			var timer := _action_label(icon_parent, &"ThrowCooldown")
 			timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -2754,9 +2732,8 @@ func _place_map_button() -> void:
 func _add_log_button() -> void:
 	var btn := Button.new()
 	btn.name = "LogToggle"
-	btn.size = Vector2(UiScale.min_touch() * 1.5, UiScale.min_touch())
-	btn.add_theme_color_override("font_color", Color(0.788, 0.635, 0.290))
-	btn.add_theme_font_size_override("font_size", 16)
+	btn.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+	btn.add_theme_font_override("font", ThemeProvider.mono_font())
 	btn.text = LocalizationManager.t("HUD_LOG_TOGGLE")
 	btn.pressed.connect(_on_log_btn)
 	btn.pressed.connect(_on_btn_pressed.bind(btn))
@@ -2770,8 +2747,19 @@ func _place_log_button() -> void:
 	if btn == null:
 		return
 	var backing := get_node_or_null("StatusBacking") as Control
-	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
-	btn.size = Vector2(1.5, 1.0) * maxf(UiScale.min_touch(), ceilf(48.0 * unit))
+	var unit := _Sheet.sheet_scale(get_viewport())
+	btn.add_theme_font_size_override("font_size", roundi(13.0 * unit))
+	btn.size = Vector2.ONE * maxf(UiScale.min_touch(), ceilf(48.0 * unit))
+	# The whole square takes the finger; only a narrow tag of it is painted.
+	for state: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
+		var tag := StyleBoxFlat.new()
+		tag.bg_color = ThemeProvider.COLOR_IRON if state == &"pressed" else Color(ThemeProvider.COLOR_BG_DARK, 0.82)
+		tag.border_color = ThemeProvider.COLOR_AMBER if state == &"focus" else ThemeProvider.COLOR_BRASS_WORN
+		tag.set_border_width_all(1)
+		tag.border_width_left = roundi(2.0 * unit)
+		tag.expand_margin_top = -12.0 * unit
+		tag.expand_margin_bottom = -12.0 * unit
+		btn.add_theme_stylebox_override(state, tag)
 	btn.position = UiScale.log_map_row(get_viewport().get_visible_rect().size)
 	if backing != null:
 		btn.position = Vector2(backing.position.x + 6.0, backing.position.y + backing.size.y + 10.0)
@@ -2806,6 +2794,7 @@ func _style_ref3_notice_card() -> void:
 	if card == null:
 		card = PanelContainer.new()
 		card.name = "Ref3NoticeCard"
+		card.add_to_group(&"hud_notice")
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(card)
 		if is_instance_valid(notice):
@@ -2813,13 +2802,15 @@ func _style_ref3_notice_card() -> void:
 	card.add_theme_stylebox_override("panel", Ref3HudDirector.make_objective_card_style())
 	card.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	card.position = Vector2(vp.x * 0.5 - 170.0, 118.0)
-	card.custom_minimum_size = Vector2(340.0, 0.0)
+	var unit := _Sheet.sheet_scale(get_viewport())
+	var width := 340.0 * minf(unit, 1.6)
+	card.position = Vector2((vp.x - width) * 0.5, 118.0)
+	card.custom_minimum_size = Vector2(width, 0.0)
 	card.visible = false
 	if is_instance_valid(notice):
 		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		Style3OrganicCityMap.fit_font(notice, 15)
+		Style3OrganicCityMap.fit_font(notice, roundi(14.0 * unit))
 		notice.add_theme_color_override("font_color", Ref3HudDirector.COL_AMBER)
 		notice.add_theme_constant_override("outline_size", 0)
 		notice.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
@@ -2843,6 +2834,14 @@ func _action_label(parent: Control, id: StringName) -> Label:
 	parent.add_child(label)
 	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	label.offset_top = -18
+	if not parent is Button:  # a slot is backed by glass already
+		label.add_theme_constant_override("outline_size", 0)
+		label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+	else:  # a round key: the glyph moves up, the cost sits clear of it inside the rim
+		label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		label.anchor_top = 0.86
+		label.anchor_bottom = 0.86
+		label.offset_top = 0.0
 	return label
 
 
@@ -2874,7 +2873,7 @@ func _refresh_action_labels(player: Node) -> void:
 		var cost := int(player.STROBE_BATTERY_COST)
 		var left := ceili(float(player._strobe_cooldown))
 		var is_ready := lit and float(player.battery) >= cost
-		var caption := ("−%d" if is_ready else "× −%d") % cost
+		var caption := ("−%d" if is_ready else "×%d") % cost
 		var ink := ThemeProvider.COLOR_TEXT_LIGHT if is_ready else ThemeProvider.COLOR_DANGER_TEXT
 		_paint_action(_strobe_cost, "0:%02d" % left if left > 0 else caption, ThemeProvider.COLOR_SODIUM if left > 0 else ink)
 	if is_instance_valid(_uv_cost) and _uv_cost.is_visible_in_tree():
@@ -2899,7 +2898,7 @@ func _refresh_flash_cost() -> void:
 	# Match HorrorTension's two-unit reserve. A single tap still toggles the lamp.
 	var blocked := charge < cost + 2.0
 	_flash_wait = _cooldown_seconds()
-	var prefix := "2×"
+	var prefix := "−"
 	var ink := ThemeProvider.COLOR_SODIUM if _bat <= _BAT_LOW else ThemeProvider.COLOR_TEXT_LIGHT
 	if _flash_wait > 0:
 		_paint_action(_flash_cost, "0:%02d" % _flash_wait, ThemeProvider.COLOR_SODIUM)
@@ -2907,7 +2906,7 @@ func _refresh_flash_cost() -> void:
 	if blocked:
 		prefix = "×"
 		ink = ThemeProvider.COLOR_DANGER_TEXT
-	_paint_action(_flash_cost, "%s −%d" % [prefix, cost], ink)
+	_paint_action(_flash_cost, "%s%d" % [prefix, cost], ink)
 
 var _pulse_cost := 0
 
@@ -2976,7 +2975,7 @@ func _apply_borderless_style() -> void:
 				control.add_theme_stylebox_override(state, style)
 	for label: Label in $BottomCenter.find_children("*", "Label", true, false):
 		label.add_theme_constant_override("outline_size", 0)
-		_status_shadow(label)
+		label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	_idle_slot = MinimalNoSlopHud.make_hotbar_slot(false)
 	_idle_slot.bg_color = ThemeProvider.COLOR_BG_PANEL
 	_active_slot = MinimalNoSlopHud.make_hotbar_slot(true)

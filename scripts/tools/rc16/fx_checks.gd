@@ -242,11 +242,13 @@ static func _manhole(r: Node) -> void:
 	cover.queue_free()
 	r._ok(String(shape.get_meta(&"surface", "")) == "metal" and steam.amount == 14 and steam.process_material != null and flush, "VFX4 manhole: surface %s, steam %d particles, cover top %.3f against road top %.3f (+%.2f lift: %s)" % [shape.get_meta(&"surface", ""), steam.amount, cover_top, road_top, _Manhole.COVER_LIFT, flush])
 
-## VFX5: rain droplets remain visible at every tier and respect Motion Comfort.
+## VFX5: rain droplets show above Low (Low draws no lens) and respect Motion Comfort. The wipe director's own wetness is let go so that the weather drives the lens.
 static func _rain_lens(r: Node) -> void:
 	var lens: ColorRect = r._main.get_node("PostProcessOverlay/RainLens") as ColorRect
 	var tier0: Variant = SettingsManager.get_setting("graphics_tier", 2)
 	var results: Array[bool] = []
+	var held: float = lens.get("_wetness_override")
+	lens.set("_wetness_override", -1.0)
 	SettingsManager.set_setting("graphics_tier", 3)
 	EventBus.weather_changed.emit(1, "rain", 0.2, 0.7)
 	results.append(lens.visible)
@@ -256,16 +258,17 @@ static func _rain_lens(r: Node) -> void:
 	SettingsManager.set_setting("graphics_tier", 2)
 	results.append(lens.visible)
 	SettingsManager.set_setting("graphics_tier", 0)
-	results.append(lens.visible)
+	results.append(not lens.visible)
 	SettingsManager.set_setting("graphics_tier", 3)
 	results.append(lens.visible)
 	SettingsManager.set_setting("reduce_camera_motion", true)
 	results.append(not lens.visible)
 	SettingsManager.set_setting("reduce_camera_motion", false)
 	SettingsManager.set_setting("graphics_tier", tier0)
+	lens.set("_wetness_override", held)
 	r.get_node("/root/WeatherSystem").call("_emit")
 	await r.get_tree().process_frame
-	r._ok(results == [true, true, true, true, true, true], "VFX5 rain lens: wet at Ultra, High and Low, dry in clear weather, hidden with Motion Comfort (%s)" % [results])
+	r._ok(results == [true, true, true, true, true, true], "VFX5 rain lens: wet at Ultra and High, dry at Low and in clear weather, hidden with Motion Comfort (%s)" % [results])
 
 ## VFX6: the particles alive at once stay under the budget, in a shower with the pooled bursts all in flight, and the pool's worst case does too.
 static func _particle_budget(r: Node) -> void:
