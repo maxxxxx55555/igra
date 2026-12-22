@@ -94,9 +94,6 @@ func _fit_win_summary() -> void:
 	# would therefore put each letter on its own line and bury the actions.
 	var badge := win.get("_medal") as SpeedrunBadge
 	badge._label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# The bundled mono face has a chevron, but lacks the right arrow.
-	var stats := win.get("_stats") as Label
-	stats.text = stats.text.replace("→", "›")
 
 
 # Both loss endings use the retry screen. Keep the cause, run summary and

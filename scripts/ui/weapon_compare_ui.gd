@@ -154,7 +154,7 @@ func _fill_rows(from_w: WeaponBase, to_w: WeaponBase) -> void:
 	_rows_box.add_child(title_row)
 	_add_weapon_icon(title_row, from_w)
 	var title := Label.new()
-	title.text = _title(from_w) + "  →  " + _title(to_w)
+	title.text = _title(from_w) + "  ›  " + _title(to_w)
 	title.add_theme_color_override("font_color", BONE_TEXT)
 	title.add_theme_font_size_override("font_size", 16)
 	title.add_theme_font_override("font", ThemeProvider.heading_font())
@@ -178,7 +178,7 @@ func _make_row(key: String, from_v: float, to_v: float, lower_is_better: bool) -
 	if from_v != to_v:
 		ink = GOOD if (to_v < from_v) == lower_is_better else BAD
 	hb.add_child(_value(_fmt(from_v), BONE_TEXT))
-	var arrow := _value("→", BRASS_DIM)
+	var arrow := _value("›", BRASS_DIM)
 	arrow.custom_minimum_size.x = 24
 	arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	arrow.add_theme_font_override("font", ThemeProvider.heading_font())

@@ -158,7 +158,7 @@ func _refresh() -> void:
 		goal = LocalizationManager.tf("NGP_ACTIVATE_ACTION", [NewGamePlus.get_current_ng_plus() + 1])
 	else:
 		goal = LocalizationManager.t("NGP_SETUP_ACTION")
-	_stats.text += "\n→ " + goal
+	_stats.text += "\n› " + goal
 
 ## Split from _on_share_pressed() so a headless probe can assert on the
 ## built text directly — DisplayServer.clipboard_set/get is a real OS
