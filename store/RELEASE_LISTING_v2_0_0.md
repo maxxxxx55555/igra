@@ -24,7 +24,7 @@ Last Streetlight — хоррор от первого лица. В одинна�
 
 Зажгите фонари, и на мини-карте и плане района проступят очертания улиц. Врагов и припасы придётся искать самим. Собирайте материалы и улучшайте фонарь на верстаке. Музыка складывается из пяти слоёв и меняется с приближением опасности.
 
-В городе вас ждут 11 типов врагов, включая Архитектора. Проходите районы на время и зарабатывайте бронзовые, серебряные и золотые медали. Откройте 5 концовок и вернитесь в режиме «Новая игра+». В игре 31 достижение и 58 ежедневных испытаний.
+В городе вас ждут 12 типов врагов, включая Архитектора. Проходите районы на время и зарабатывайте бронзовые, серебряные и золотые медали. Откройте 5 концовок и вернитесь в режиме «Новая игра+». В игре 31 достижение и 58 ежедневных испытаний.
 
 Одиночная игра работает без интернета. На выбор 2 языка — русский и английский. Игра шифрует сохранения и хранит их на устройстве. Раз в 12 часов на карте можно забрать припасы. На Android можно получить монеты за просмотр рекламы Google AdMob. Для рекламы и покупок нужен интернет. Через Google Play Billing по желанию можно купить монеты, отключить предложения рекламы или приобрести набор покровителя. Все районы и концовки доступны бесплатно.
 
@@ -56,7 +56,7 @@ The first five districts stay dry. Storms begin in the sixth district. Wipe the 
 
 As you restore power, streets appear on both the minimap and the district blueprint. You’ll have to spot enemies and supplies yourself. Scavenge materials and upgrade your flashlight at the workbench. A 5-layer adaptive score shifts as danger draws near.
 
-Face 11 enemy types, including the Architect. Race for bronze, silver or gold, uncover 5 endings and return in New Game+. There are 31 achievements and 58 daily challenges.
+Face 12 enemy types, including the Architect. Race for bronze, silver or gold, uncover 5 endings and return in New Game+. There are 31 achievements and 58 daily challenges.
 
 Play solo offline in 2 fully localized languages: English and Russian. Saves stay encrypted on your device. Collect supplies on the map every 12 hours. On Android, you can earn coins by watching optional Google AdMob ads. Ads and purchases require an internet connection. Optional purchases through Google Play Billing include coin packs, ad prompt removal and supporter perks. Every district and ending is available for free.
 
