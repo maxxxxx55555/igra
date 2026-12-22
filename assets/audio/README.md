@@ -11,6 +11,13 @@ cues also use excerpts filtered to isolate instrumental harmonics, retuned,
 enveloped and mixed with the existing recordings. The light motif uses D, A
 and E. The dark reply descends through A and E.
 
+[The central ledger](../real_asset_credits.json) records SHA-256 hashes for all
+235 shipped OGGs. The 31 district detail loops come from the project's
+`gen_audio_detail.ps1` pass (see `1092f658:docs/ERROR_LOG.md`, Session 2).
+The menu loops began in `tools/gen_and_master_nocturnal_audio.py`. The action
+sting began as a generated WAV (`1092f658:docs/ASSET_MANIFEST.md`). The
+Buckley credits above apply to the action sting and lantern arrangements.
+
 The craft and menu manifests report the decoded delivery rates per file.
 Run `python3 tools/qa_sim/audio_loudness.py --tonal-report` to locate sustained
 bass notes for listening review. This complements the peak, DC and seam tests

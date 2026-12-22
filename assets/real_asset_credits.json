@@ -1,4 +1,228 @@
 {
+  "assets/audio/ambience/action_sting_loop.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project arrangement with CC-BY-4.0 excerpts (Hymn / Moonlight)",
+    "modifications": "Mono Vorbis conversion, mixed with filtered, retuned Scott Buckley excerpts (assets/audio/README.md). Last audio revision 712782b7.",
+    "sha256": "35109dac43b98f66062f281ca623491b75bf118bf9943ea2e526e46699e6dfdb",
+    "source": "Generated action_sting_loop.wav (655a4441:docs/AUDIO_CONVERT.md)"
+  },
+  "assets/audio/ambience/district_details/gas_station_car_pass.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "8d25d293a5602f27633189603f01b5b41244306aa72442253bbc88fd62c1836f",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/gas_station_gravel_crunch.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "3cada585ac197b3745d7c968ace800c520addedae2a32f01a4816113634f5a41",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/hospital_elevator_distant.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision d4f4794c.",
+    "sha256": "d7e27a483b47cbc769eaa5a44a7cb23e8cd953c3c3e6fe16e6ecb8ce3407456d",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/hospital_gurney_wheels.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "1b28badc071bac02857ff83db65936b2a97a05b0b8ebe2c8e7270bd92115c00c",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/hospital_monitor_beep.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 712782b7.",
+    "sha256": "d24b18dd88284ba26b0afac0d1810e083fe0426833b63b77721d57d50d918388",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/hospital_pa_mumble.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 712782b7.",
+    "sha256": "79dd538bc8b5d659c65eada810df27b51451e3af97f71014985d9b58741b1b52",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/industrial_pipe_hiss.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision f5e9274b.",
+    "sha256": "31a7f9ce8ef4ced785b8f5bd816a8049e2e8d428cb6254d8f6054dcad3767f23",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/industrial_steam_vent.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "3a8c1d7d552254a55dfd323777ca48b2adc3169cb54d0b64a172c746f0223ecb",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/industrial_vent_rattle.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "1718b2edf8e8a2d0da50aac37eb54336b24d4533827647f027d21fac17db8a9d",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/park_bare_trees_wind.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "ce9e17738ae6c1d24e0f724ba58cdec202951190a7cba7d2a139043193f7c17c",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/park_branch_snap.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "021a32a5ff1c8a17f9a858aea81aa11ff495db9678d45168868e0b48bf3368eb",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/park_leaves_skitter.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "1fe58ac388b026869431b2b949741f85a580a59f5ff6c1813b7cb323c4eb2c1e",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/police_boots_concrete.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision d4f4794c.",
+    "sha256": "fec9491211f0b3591ef8c5ca305540f9937ca49d2379ffc8a1f31baca93ad7ad",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/police_radio_static.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 712782b7.",
+    "sha256": "c2029286cfbd3f022345be76e094ff6fb346ad223d444ae5d612bba7b76a665a",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/police_siren_tail.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "6e4d993114af2eb2f513a148b5b5fe7395e131f1fb61a5ee6c49d008ffe66015",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/power_station_cooling_fan.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 712782b7.",
+    "sha256": "ac47336f3dd7f6319cf4a1a7a31c337c26fde32af9cb276f875fd020eda1a5fe",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/power_station_hv_whine.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision f5e9274b.",
+    "sha256": "7f6523e57f4d8de5652034033f327fd3184f5e292bbc70a6264afe43dcd3e44f",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/residential_pipe_creak.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 712782b7.",
+    "sha256": "32e5fa0c1a1db521a0a5f5f74747cd61575d55cb300c4af854a6be5f39ad8518",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/residential_tv_murmur.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "4b6068bf19d2cd04f3eb43a0160cdc27bb1063244433803cc6447f4ae6ff84a5",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/residential_window_rattle.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "8801e50623a9448e2cd69bc67b33ebc1db2a14d7c1109a4a282aac8829a74ddd",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/school_bell_echo.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "e2dee37e2127170c6cc42903fbca0cb6dfdac5b957344a65236c17966d962f73",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/school_chalk_scratch.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 712782b7.",
+    "sha256": "708c748a7fada702501ee25e7ba37897921289623eee002ac09c81c25ceb5091",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/school_desk_scrape.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "1f2e34217305bc9905dd0d674afc9264b52f45d715291a475f7bed6651bf76f3",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/school_locker_slam.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision d4f4794c.",
+    "sha256": "eacceedd9c403aae3253db2557842f419fac0d0f2a12df97645eda8e6f8ce106",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/suburbs_dog_bark.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "f4c85c5eda231caa23c490f17ddcf59590a28483bebcd442c46e09c165ca1e10",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/suburbs_porch_creak.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision d4f4794c.",
+    "sha256": "0d399e43152594c1b53cabb820690904b8cb7dd77fdfcff3e05eb38044b8dee8",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/suburbs_wind_leaves.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "a2802c47fe64a8f4d99437ea0482f55c96871e8dbe3ccc9641706dfa483c01af",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/warehouses_cargo_impact.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision d4f4794c.",
+    "sha256": "277360dbb0fcefbd135d38467318535b825fbbb97d2eb793c9804a44888820ad",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/warehouses_chain_rattle.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
+    "sha256": "320024dba17a7084092a017f48aaa0e54407fd7e13992823bfb13a669bbc245a",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/warehouses_forklift_distant.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision d4f4794c.",
+    "sha256": "c6538dcdbb949b4f3fc6e8773b97d02abd23e293ae94c522df025653b6bb73ef",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
+  "assets/audio/ambience/district_details/warehouses_metal_creak.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 712782b7.",
+    "sha256": "7746e34aca54763dc9ea98b5d64664e78f8ee79a5259ceb3426c3d722ea58444",
+    "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
+  },
   "assets/audio/ambience/districts/gas_station_dark.ogg": {
     "ai_generated": false,
     "author": "Scott Buckley",
@@ -371,6 +595,20 @@
     "sha256": "078148d74696e0fc4ebd33dc1cc3e67323e7f1893fa989510325812d2a0cd80c",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
     "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+  },
+  "assets/audio/menu_canon/amb_wet_night_rain_loop.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Procedural loop mastered for delivery. Last audio revision 7644f697.",
+    "sha256": "71e52fd1c5d52905e25cddc99d47e941f59a3e82d4beead37716e9d4eec4760c",
+    "source": "tools/gen_and_master_nocturnal_audio.py: gen_wet_night_rain_ambience (12456afa)"
+  },
+  "assets/audio/menu_canon/mus_nocturnal_lantern_loop.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project arrangement with CC-BY-4.0 excerpts (Hymn / Moonlight)",
+    "modifications": "Procedural loop mastered for delivery, mixed with filtered, retuned Scott Buckley excerpts (assets/audio/README.md). Last audio revision 712782b7.",
+    "sha256": "59266af958de1381d1b39897ffc2ddb9aa74430fe1fafcef7a8e96d1c97ae2a1",
+    "source": "tools/gen_and_master_nocturnal_audio.py: gen_nocturnal_music_loop (12456afa)"
   },
   "assets/audio/menu_canon/sfx_lamp_relay_ignite.ogg": {
     "accent": {

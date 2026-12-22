@@ -45,7 +45,7 @@
       "rms_dbfs": -19.85,
       "dc_offset": 0.0002091,
       "loop_seam": null,
-      "sha256": "333d2e41c09466363cbf2029c327134c643640efcaef7b8af52310881560ac72",
+      "sha256": "bf98e1010f73af9e9853e59708252b4d1556f1bda4ea177537ba6abe5e4117e3",
       "sample_rate_hz": 44100,
       "lufs": null,
       "true_peak_dbtp": -3.0
@@ -58,7 +58,7 @@
       "rms_dbfs": -19.47,
       "dc_offset": 1.94e-05,
       "loop_seam": null,
-      "sha256": "ba7b71eeebee95b9155325c89ac69abcfb82602c3b84de287fc2ef184718f904",
+      "sha256": "30e12a43c541c50e8f06c8d2fb4d4ee9b3918e0ccc1765419f4ae9bbc12b47c6",
       "sample_rate_hz": 44100,
       "lufs": null,
       "true_peak_dbtp": -2.6
@@ -71,7 +71,7 @@
       "rms_dbfs": -20.79,
       "dc_offset": 0.000375,
       "loop_seam": null,
-      "sha256": "36a63b0b3cba935bb1e964b36d9f4755fbfeff58716e879c6f64e706fbca2bdb",
+      "sha256": "d91e0a0321f40f73724d72f3936174a762335d325294411488c099425e53c6c6",
       "sample_rate_hz": 44100,
       "lufs": null,
       "true_peak_dbtp": -3.3
@@ -84,7 +84,7 @@
       "rms_dbfs": -20.4,
       "dc_offset": 6e-07,
       "loop_seam": null,
-      "sha256": "6ae7f8529a642e2ba416917b53982b781a6195bb4ce5446579261823f6e062d5",
+      "sha256": "824877d04c841401da54c8e03e51ff1d866c86a0a3d460e74850b30e1ace3e3b",
       "sample_rate_hz": 44100,
       "lufs": -21.8,
       "true_peak_dbtp": -3.2
@@ -97,7 +97,7 @@
       "rms_dbfs": -21.1,
       "dc_offset": 6.72e-05,
       "loop_seam": null,
-      "sha256": "f3810f7618fb9696ffcbf5998d226a399335a22ec7468e8cf5b12ff930d64fa6",
+      "sha256": "f5d27f2cc1c2d81533ba3cf876996d24390844700dfa5a79e1e4af95d4414734",
       "sample_rate_hz": 44100,
       "lufs": null,
       "true_peak_dbtp": -4.4
@@ -110,7 +110,7 @@
       "rms_dbfs": -20.1,
       "dc_offset": 7.26e-05,
       "loop_seam": null,
-      "sha256": "9a59ecbb8bb93a3a675e4e24f5bed36be79d6cb9330a1d392755d5e675287947",
+      "sha256": "87e9067bbf2c24495a6a7b16808e1b193bccaeb496459e99a70b86737487d91b",
       "sample_rate_hz": 44100,
       "lufs": null,
       "true_peak_dbtp": -5.6

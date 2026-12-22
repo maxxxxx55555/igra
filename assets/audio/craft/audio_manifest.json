@@ -16,7 +16,7 @@
       "rms_dbfs": -19.43,
       "true_peak_dbtp": -5.7,
       "loop_seam": null,
-      "sha256": "0bc053cda8b5f6e944ae5e1353f53e3c475909e2d013f753ff3bd4acef1c6192",
+      "sha256": "9b9cd18cbd77fb07fb80968c6e70d253c1bde592521aa6e6c2293ba109775e55",
       "sample_rate_hz": 44100,
       "peak_dbfs": -5.72,
       "lufs": null
@@ -29,7 +29,7 @@
       "rms_dbfs": -20.71,
       "true_peak_dbtp": -3.6,
       "loop_seam": null,
-      "sha256": "d37c59bd6910cffe60f9cdbf95249732183b7c3aafddeb5a6d5e8761367cf56e",
+      "sha256": "ec611e0144a1bc876f9ec7bd781e427ecd22961c2d46b4ba694e398944c5d4d0",
       "sample_rate_hz": 44100,
       "peak_dbfs": -3.65,
       "lufs": null
@@ -42,7 +42,7 @@
       "rms_dbfs": -17.58,
       "true_peak_dbtp": -3.2,
       "loop_seam": null,
-      "sha256": "ced13a3d1674220071fe174c80fc2c22ff4096a94eb1c5e1264ffbdc3f4f7de3",
+      "sha256": "3472706b8710410a4bc4193c4041ee16135aa4846c3fdc9366575981e25aca12",
       "sample_peak_dbfs": -3.88,
       "sample_rate_hz": 44100,
       "peak_dbfs": -3.24,
@@ -56,7 +56,7 @@
       "rms_dbfs": -15.74,
       "true_peak_dbtp": -2.9,
       "loop_seam": null,
-      "sha256": "55572cc3da7f20fe207a5a8f348d19e981411b61e2a416c36b7e852db097a008",
+      "sha256": "0bb9fb1068656048bcd0ddd9cb9f3763491a818920ee64ed1a119bd442743977",
       "sample_rate_hz": 44100,
       "peak_dbfs": -2.88,
       "lufs": -17.0
@@ -70,7 +70,7 @@
       "rms_dbfs": -19.09,
       "true_peak_dbtp": -7.5,
       "loop_seam": 0.003448,
-      "sha256": "9eb3e6827cce144bc91b8841b4bd726bcb04c15fe551ceaf9ded9dda5c283d26",
+      "sha256": "b237b2a6c292cc3d9c6331a3c8c7037a638e7aefec5b9104014dfb600c4583f7",
       "sample_rate_hz": 22050,
       "peak_dbfs": -7.59,
       "lufs": -19.8
