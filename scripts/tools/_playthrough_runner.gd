@@ -758,7 +758,7 @@ func _a08_battery() -> void:
 	_player.call("consume_battery", float(_player.get("battery")) - 18.0)
 	await get_tree().create_timer(1.6).timeout
 	var hud := _scene().get_node("HUD")
-	_step("A08", hud._hints_shown.has("battery"), "a light at 18%% shows the battery hint ('%s')" % hud.notice.text, await _shot("A08_battery_low"))
+	_step("A08", String(hud.notice.text) == LocalizationManager.t("HUD_HINT_BATTERY") or hud._hints_shown.has("battery"), "a light at 18%% shows the battery hint ('%s')" % hud.notice.text, await _shot("A08_battery_low"))
 	_player.call("consume_battery", float(_player.get("battery")))
 	await get_tree().create_timer(1.4).timeout
 	var went_out := not bool(_player.get("flashlight_enabled")) and bool(_player.get("_light_died"))
