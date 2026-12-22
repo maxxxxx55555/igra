@@ -58,8 +58,8 @@
   "assets/audio/ambience/district_details/industrial_steam_vent.ogg": {
     "author": "Last Streetlight project",
     "license": "Project original (no separate license documented)",
-    "modifications": "Crossfaded procedural loop, loudness processed. Last audio revision 4236ee4d.",
-    "sha256": "3a8c1d7d552254a55dfd323777ca48b2adc3169cb54d0b64a172c746f0223ecb",
+    "modifications": "Crossfaded procedural loop, loudness processed. Remastered from the 44.1 kHz revision 87ed28ac with a wide 4.2 kHz cut and a 900 Hz lift.",
+    "sha256": "902d71be4a4785bb57d7e0873e898a37e1e87f83cc65ad2e2fa16faa3a411be4",
     "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
   },
   "assets/audio/ambience/district_details/industrial_vent_rattle.ogg": {
@@ -437,7 +437,7 @@
     "author": "Kenney",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "ec611e0144a1bc876f9ec7bd781e427ecd22961c2d46b4ba694e398944c5d4d0",
+    "sha256": "fe64d7b5ac0339ef3bf41708e0ac1a59433c40425affe27c4562770aaf00e5a4",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch1.ogg",
     "source_sha256": "efdd1d1e2904fb2d81259cd96bb80101caceae94be02baa4b5310714a6708b19"
   },
@@ -621,7 +621,7 @@
     "author": "Kenney",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "824877d04c841401da54c8e03e51ff1d866c86a0a3d460e74850b30e1ace3e3b",
+    "sha256": "1e7bfc2cfed8a638506bb725fb1b21dc120158ffa7c168205301c06608061256",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
     "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
   },
@@ -696,7 +696,7 @@
     "author": "Kenney",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "87e9067bbf2c24495a6a7b16808e1b193bccaeb496459e99a70b86737487d91b",
+    "sha256": "71a667041bb79efdb5fc0d377dc5323ce76b7722b152e493d08233444d1f04f3",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/mouseclick1.ogg",
     "source_sha256": "ece1210c62ccae6c9ea4f4c59466d9d453d6b357c7d4b1a6c31196e5e6fea1bf"
   },
@@ -1511,7 +1511,7 @@
     "author": "Kenney",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "31c545322b9a5fa532e179dac411253c4196ba8ff3aa7e8a89dfad8c005bfaff",
+    "sha256": "2f2f094abf55b06f0279950967e9b39cde6e1486d0afbafd2065d0090a28e35e",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
     "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
   },
@@ -1661,7 +1661,7 @@
     "author": "100-CC0-wood-metal-SFX (CC0 archive)",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "c84eec07aa537dee3b8b453eaba90ff3e2c5e48190d2543d3793f725b376ed2b",
+    "sha256": "942f9cb38f058d76e5bd10635c6cb7cbdc6b17c39dc91ee546519981cc7b0b1b",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/hammer_01.ogg",
     "source_sha256": "ebbeac7365b2b4f4eaa6829a3c09e0be46e20950f8322eb5c72a616679d6c482"
   },
@@ -1721,7 +1721,7 @@
     "author": "100-CC0-wood-metal-SFX (CC0 archive)",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "41b062da95db0ef50560aaa0d774eb81200e54ecb1a38e70d068c72e7c9d4de3",
+    "sha256": "f0ff4047ca9204795048c2ae2ac3ebe017eeceac6af215883c8c32fd64cf9cb7",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/100-CC0-wood-metal-SFX/hammer_01.ogg",
     "source_sha256": "ebbeac7365b2b4f4eaa6829a3c09e0be46e20950f8322eb5c72a616679d6c482"
   },
@@ -2261,7 +2261,7 @@
     "author": "Kenney",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "784f88c5d8a95467e61d4528f2ef25c35a2fda338a3789bd905470f1d9be6c4d",
+    "sha256": "45efa1e4ddf74c6d94783e9fe52156d2cdb9790c44fb08e020d7e042a5ad18e4",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch2.ogg",
     "source_sha256": "aa8ad6e4745e87c84c24a0335e0e0f8629ccbbc474ccfd544fe07d7f3a1b2280"
   },
@@ -2276,7 +2276,7 @@
     "author": "Kenney",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "2ea217e4f275bb11d340c548670420ffb5739dcb537f1ab06bf399f041a75236",
+    "sha256": "f4bcb6cbb7e2070b937d53d2b5d0480466b33433e722797009117018def07d0d",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch1.ogg",
     "source_sha256": "efdd1d1e2904fb2d81259cd96bb80101caceae94be02baa4b5310714a6708b19"
   },
@@ -2606,7 +2606,7 @@
     "author": "Kenney",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "952ae357f718f4889e1a14d90c88a33ac264d1d2b98097833cadd7981dba04a0",
+    "sha256": "9ac19f226f177f697f32fce60e9ddbe0c06c410111e4826fda49a0f4c570fdb0",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch1.ogg",
     "source_sha256": "efdd1d1e2904fb2d81259cd96bb80101caceae94be02baa4b5310714a6708b19"
   },
@@ -2621,7 +2621,7 @@
     "author": "Kenney",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "e36e74199147b5126fe082ee58253ed57c4a7cbf4357a544b10dc71918264f2d",
+    "sha256": "b27a0c65eeb4c0f050074e034a63277f442b60bec4837643e81c27d9c0c018e8",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/mouseclick1.ogg",
     "source_sha256": "ece1210c62ccae6c9ea4f4c59466d9d453d6b357c7d4b1a6c31196e5e6fea1bf"
   },
@@ -2696,7 +2696,7 @@
     "author": "Kenney",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "c2eda088a42e869d9c9296796086c6c1e038ecec3fb1d266f6b1c40fca0e4174",
+    "sha256": "48a7f362a18d35c40034b79eb0da4b56c14b69e1484a6e199a5a412fbc6c1ba1",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/clothBelt.ogg",
     "source_sha256": "f29560a2aea95bbfeb643e1e8f56ec2b6f7e32f32ce4e140645a36db81de3253"
   },
@@ -2786,7 +2786,7 @@
     "author": "Kenney",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "b5d96a55b42b2210832e98aeb1b330d321f1e0d3f667f89f4089c67560a09d76",
+    "sha256": "47c51b178ace8f9efc491ef4ff226867a11733806ed1193575565d2cef455ed8",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/clothBelt.ogg",
     "source_sha256": "f29560a2aea95bbfeb643e1e8f56ec2b6f7e32f32ce4e140645a36db81de3253"
   },
@@ -2801,7 +2801,7 @@
     "author": "Kenney",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "6ac4e00e8dc90aabf94b09334c3ecb8f3ba8bb605a772e2471393284075180ff",
+    "sha256": "e7593f0fad9acddd2001cbfff86ad8c071004e0882b8797a7183c2e259eed73f",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalLatch.ogg",
     "source_sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
   },
@@ -2846,7 +2846,7 @@
     "author": "Kenney",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "234c2ee3e35f0d82dc444ad1ed93c668406707f98bea1e398b7b1f3a62c845cb",
+    "sha256": "dd49e9128f0bbb60970d3e5818d8cebbe22ffea5455bced822cd2903bb90b7b5",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/mouseclick1.ogg",
     "source_sha256": "ece1210c62ccae6c9ea4f4c59466d9d453d6b357c7d4b1a6c31196e5e6fea1bf"
   },

@@ -24,14 +24,14 @@
     {
       "path": "assets/audio/craft/sfx_ui_confirm_click.ogg",
       "channels": 1,
-      "duration_s": 0.15342,
-      "dc_offset": 2.23e-05,
-      "rms_dbfs": -20.71,
-      "true_peak_dbtp": -3.6,
+      "duration_s": 0.18002,
+      "dc_offset": 7.08e-06,
+      "rms_dbfs": -25.41,
+      "true_peak_dbtp": -2.8,
       "loop_seam": null,
-      "sha256": "ec611e0144a1bc876f9ec7bd781e427ecd22961c2d46b4ba694e398944c5d4d0",
-      "sample_rate_hz": 44100,
-      "peak_dbfs": -3.65,
+      "sha256": "fe64d7b5ac0339ef3bf41708e0ac1a59433c40425affe27c4562770aaf00e5a4",
+      "sample_rate_hz": 48000,
+      "peak_dbfs": -2.9,
       "lufs": null
     },
     {

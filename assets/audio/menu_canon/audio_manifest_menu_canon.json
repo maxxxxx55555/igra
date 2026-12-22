@@ -79,15 +79,15 @@
     {
       "file": "sfx_lamp_relay_ignite.ogg",
       "channels": 1,
-      "duration_s": 2.2,
-      "peak_dbfs": -3.21,
-      "rms_dbfs": -20.4,
-      "dc_offset": 6e-07,
+      "duration_s": 0.44,
+      "peak_dbfs": -4.07,
+      "rms_dbfs": -26.81,
+      "dc_offset": 3.71e-05,
       "loop_seam": null,
-      "sha256": "824877d04c841401da54c8e03e51ff1d866c86a0a3d460e74850b30e1ace3e3b",
-      "sample_rate_hz": 44100,
-      "lufs": -21.8,
-      "true_peak_dbtp": -3.2
+      "sha256": "1e7bfc2cfed8a638506bb725fb1b21dc120158ffa7c168205301c06608061256",
+      "sample_rate_hz": 48000,
+      "lufs": -24.0,
+      "true_peak_dbtp": -4.0
     },
     {
       "file": "sfx_ui_brass_click.ogg",
@@ -105,15 +105,15 @@
     {
       "file": "sfx_ui_brass_hover.ogg",
       "channels": 1,
-      "duration_s": 0.07499,
-      "peak_dbfs": -5.6,
-      "rms_dbfs": -20.1,
-      "dc_offset": 7.26e-05,
+      "duration_s": 0.08002,
+      "peak_dbfs": -5.99,
+      "rms_dbfs": -24.47,
+      "dc_offset": 4.47e-06,
       "loop_seam": null,
-      "sha256": "87e9067bbf2c24495a6a7b16808e1b193bccaeb496459e99a70b86737487d91b",
-      "sample_rate_hz": 44100,
+      "sha256": "71a667041bb79efdb5fc0d377dc5323ce76b7722b152e493d08233444d1f04f3",
+      "sample_rate_hz": 48000,
       "lufs": null,
-      "true_peak_dbtp": -5.6
+      "true_peak_dbtp": -5.3
     }
   ],
   "errors": []
