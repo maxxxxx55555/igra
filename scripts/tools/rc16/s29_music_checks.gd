@@ -142,6 +142,8 @@ static func _swap(r: Node, mm: Node) -> void:
 	var was: bool = mm.get("_audio_unlocked")
 	mm.set("_audio_unlocked", true)
 	var tree := r.get_tree()
+	for deck: AudioStreamPlayer in [mm.get("_a"), mm.get("_b")]:
+		deck.stop()  # with both decks sounding a third request keeps the louder one by design
 	var decks: Array[Object] = [mm.get("_active")]
 	for mood: int in [MusicDirector.Mood.TENSION, MusicDirector.Mood.BATTLE]:
 		mm.call("set_mood", mood, false, true)
