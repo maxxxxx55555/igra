@@ -593,9 +593,10 @@ func _cell(index: int, data: ItemData, count: int) -> Button:
 		var quantity := KIT.label("x%d" % count, 18, KIT.TEXT, true)
 		quantity.add_theme_stylebox_override("normal", KIT.badge(ThemeProvider.COLOR_BORDER))
 		quantity.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		quantity.size = quantity.get_combined_minimum_size()
-		quantity.position = SLOT - quantity.size - Vector2(4, 4)
+		quantity.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		quantity.grow_vertical = Control.GROW_DIRECTION_BEGIN
 		button.add_child(quantity)
+		quantity.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 4)
 	button.pressed.connect(_select.bind(index))
 	return button
 
