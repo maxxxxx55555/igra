@@ -720,6 +720,8 @@ def mix_take(take, bank, rel, scratch):
         filters += ",lowpass=f=8400"
     elif "shot" in key or key.endswith("_fire"):
         filters += ",equalizer=f=125:t=q:w=1:g=3"
+    if key in PRESENCE_CUT:
+        filters += f",equalizer=f=4200:t=q:w=.8:g={PRESENCE_CUT[key][0]},equalizer=f=900:t=q:w=.7:g=2.5"
     return path, filters
 
 
@@ -808,6 +810,23 @@ DETAILS = {AUDIO / "ambience/district_details" / f"{name}.ogg" for name in MACHI
 DRAWS = {"pistol_draw", "rifle_draw", "shotgun_draw"}
 VOICE_PRESENCE = {"mon_tvar_attack": 1150, "mon_tvar_death": 900, "mon_hunter_roar": 1390,
                   "mon_burner_death": 1720, "mon_sniper_death": 1950}
+# Wide 4.2 kHz cut and make-up gain (dB) for repeated cues above 45% at 2.8-6.5 kHz.
+PRESENCE_CUT = {
+    "ui_tab": (-5.5, 0.8),
+    "sfx_lamp_relay_ignite": (-5, 0.5),
+    "ui_xp_tick": (-2.5, 0.7),
+    "sfx_flashlight_off": (-2, -1.1),
+    "sfx_flashlight_on": (-5, 3.4),
+    "sfx_ui_brass_hover": (-1.5, 0.4),
+    "sfx_ui_confirm_click": (-2.5, 0.6),
+    "fuse_insert": (-4.5, 0.0),
+    "sfx_manhole_knock_metal": (-5.5, 0.0),
+    "workbench_craft_fail": (-4, 0.4),
+    "rifle_reload": (-2.5, 0.0),
+    "shotgun_empty": (-3, 0.0),
+    "pistol_holster": (-1, 1.1),
+    "rifle_holster": (-1, 1.3),
+}
 
 
 def is_sfx_loop(path):
@@ -970,9 +989,10 @@ def master_sfx(src, rel, scratch, ingest, comfort, profile=""):
     target = sfx_target(rel)
     if ingest:
         gain = target - level if measured else max(gain, -5.5 - peak)
+        gain += PRESENCE_CUT.get(rel.stem, (0, 0))[1]
         if measured and len(pcm) < SFX_RATE * .4:
             raise ValueError(f"Too short for R128 measurement: {rel}")
-    ceiling = -3.5
+    ceiling = -2.8 if rel.stem in PRESENCE_CUT else -3.5
     # Keep more than one audio page even for clicks. On a single-page
     # Vorbis stream FFmpeg may discard 128 tail frames on the next decode.
     page_us = min(1_000_000, len(pcm) * 250_000 // SFX_RATE)
@@ -982,6 +1002,8 @@ def master_sfx(src, rel, scratch, ingest, comfort, profile=""):
         filters = f"volume={gain:.6f}dB"
         if ingest:
             filters += f",alimiter=limit={10 ** (ceiling / 20)}:level=false:latency=true"
+            if rel.stem in PRESENCE_CUT:
+                filters += ":attack=.1:release=5"
         ffmpeg(raw, "-af", filters, "-c:a", "libvorbis", "-q:a", "4",
                "-fflags", "+bitexact", "-map_metadata", "-1", "-page_duration", str(page_us), "-y", str(dst),
                input_args=("-ar", str(SFX_RATE), "-ac", str(pcm.shape[1])))
