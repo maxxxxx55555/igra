@@ -392,9 +392,24 @@ func _bound_field(section: Dictionary, key: String, maximum: float, minimum: flo
 func _valid_checkpoint(data: Dictionary) -> bool:
 	if not SecurityVault._plain_value(data, 0):
 		return false
-	for key: String in ["wallet", "shop", "upgrades", "inventory", "power", "encyclopedia", "progress", "cartography", "settings", "run", "puzzles", "quests", "xp", "skill_tree", "flashlight", "speedrun"]:
+	for key: String in ["wallet", "shop", "upgrades", "inventory", "power", "encyclopedia", "progress", "cartography", "settings", "run", "puzzles", "quests", "xp", "skill_tree", "flashlight", "speedrun", "vitals"]:
 		if data.has(key) and not data[key] is Dictionary:
 			return false
+	# The loaders cast these unchecked: a wrong type stopped a load halfway, with one run's wallet and another run's world.
+	for rule: Array in [["power", "stages", TYPE_DICTIONARY], ["encyclopedia", "unlocked", TYPE_ARRAY], ["settings", "settings", TYPE_DICTIONARY],
+			["speedrun", "run_id", TYPE_STRING], ["vitals", "unit", TYPE_STRING], ["wallet", "purchase_marker", TYPE_STRING]]:
+		var section: Dictionary = data.get(rule[0], {})
+		if section.has(rule[1]) and typeof(section[rule[1]]) != rule[2]:
+			return false
+	var stages: Dictionary = data.get("power", {}).get("stages", {})
+	for id: Variant in stages:
+		if not _bound_field(stages, id, DistrictData.Stage.FULL):
+			return false
+	for id: Variant in data.get("encyclopedia", {}).get("unlocked", []):
+		if not (id is String or id is StringName):
+			return false
+	if not data.get("onboard_done", false) is bool or not data.get("settings", {}).get("settings", {}).get("hardcore", false) is bool:
+		return false
 	if data.has("run_id") and clean_run_id(data.run_id).is_empty():
 		return false
 	if data.has("import_receipt") and clean_run_id(data.import_receipt).is_empty():

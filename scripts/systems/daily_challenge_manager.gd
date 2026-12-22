@@ -399,7 +399,7 @@ func _save_state() -> void:
 func _load_state() -> void:
 	var parsed: Variant = _SaveStore.read_signed(SAVE_PATH)
 	if parsed is Dictionary:
-		_today_id = String(parsed.get("today_id", ""))
+		_today_id = str(parsed.get("today_id", ""))
 		_progress = ProgressTracker.bounded_count(parsed.get("progress"), 1000000)
 		_last_completed_day = ProgressTracker.bounded_count(parsed.get("last_completed_day"), 2147483647, -1)
 		_progress_day = ProgressTracker.bounded_count(parsed.get("progress_day"), 2147483647, -1)
