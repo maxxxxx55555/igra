@@ -34,7 +34,7 @@ const LOOK: Dictionary = {
 	&"bottle": [Color(0.16, 0.34, 0.20), _STEEL, 0.0, 0.0], &"flask": [Color(0.42, 0.28, 0.12), _STEEL, 0.0, 0.0], &"canister": [Color(0.62, 0.22, 0.14), _GOLD, 0.0, 0.0],
 	&"cloth": [Color(0.62, 0.58, 0.50), Color(0.62, 0.58, 0.50), 0.0, 0.0], &"molotov": [Color(0.16, 0.34, 0.20), Color(1.0, 0.55, 0.15), 0.0, 0.0], &"rocket": [Color(0.62, 0.16, 0.12), _GOLD, 0.0, 0.0],
 	&"blueprint": [Color(0.20, 0.34, 0.60), Color(0.55, 0.70, 0.95), 0.0, 0.0], &"pack": [Color(0.24, 0.26, 0.20), Color(0.16, 0.17, 0.14), 0.0, 0.0],
-	&"case": [Color(0.30, 0.24, 0.18), _STEEL, 0.0, 0.0], &"coin": [_GOLD, _GOLD, 0.0, 0.0], &"motor": [Color(0.30, 0.32, 0.34), _STEEL, 0.0, 0.0], &"wrench": _JUNK,
+	&"case": [Color(0.50, 0.38, 0.18), _GOLD, 0.0, 0.0], &"coin": [_GOLD, _GOLD, 0.0, 0.0], &"motor": [Color(0.30, 0.32, 0.34), _STEEL, 0.0, 0.0], &"wrench": _JUNK,
 	&"lens": [Color(0.20, 0.21, 0.24), Color(0.60, 0.78, 0.90), 0.0, 0.0], &"radio": [Color(0.26, 0.28, 0.24), _GOLD, 0.0, 0.0], &"toolbox": [Color(0.62, 0.22, 0.14), _STEEL, 0.0, 0.0],
 	&"bomb": [Color(0.22, 0.23, 0.25), Color(0.80, 0.30, 0.18), 0.0, 0.0], &"sack": [Color(0.46, 0.38, 0.26), Color(0.30, 0.24, 0.16), 0.0, 0.0], &"lantern": [Color(0.28, 0.27, 0.25), Color(1.0, 0.75, 0.35), 0.0, 0.0],
 	&"ammo": [Color(0.30, 0.34, 0.24), _GOLD, 0.0, 0.0], &"gun": [Color(0.20, 0.21, 0.23), Color(0.45, 0.30, 0.18), 0.0, 0.0], &"crate": [Color(0.36, 0.28, 0.20), Color(0.24, 0.19, 0.14), 0.0, 0.0],
@@ -120,11 +120,11 @@ static func _pbr_material(family: StringName, accent: bool) -> StandardMaterial3
 	var roughness: float
 	var metallic: float
 	match family:
-		&"key", &"pick", &"cog", &"plate", &"shard", &"wrench", &"ammo", &"gun", &"motor", &"toolbox", &"radio", &"transformer", &"fuse", &"canister", &"coin", &"bomb", &"lantern":
+		&"key", &"pick", &"cog", &"plate", &"shard", &"wrench", &"ammo", &"gun", &"motor", &"toolbox", &"radio", &"transformer", &"fuse", &"canister", &"coin", &"bomb", &"lantern", &"case":
 			set_name = "rusted_metal"
 			roughness = 0.97
 			metallic = 0.35 if accent else 0.23
-		&"plank", &"crate", &"cloth", &"sack", &"pack", &"case":
+		&"plank", &"crate", &"cloth", &"sack", &"pack":
 			set_name = "plywood"
 			roughness = 0.88
 			metallic = 0.0
@@ -240,8 +240,10 @@ static func _parts(family: StringName, id: StringName) -> Array:
 			out = [_p(&"box", Vector3(0.20, 0.26, 0.11) * k, Vector3(0, 0.13 * k, 0)), _p(&"box", Vector3(0.20, 0.09, 0.12) * k, Vector3(0, 0.215 * k, 0)), _p(&"box", Vector3(0.14, 0.12, 0.05) * k, Vector3(0, 0.07 * k, 0.075 * k)), _p(&"box", Vector3(0.025, 0.2, 0.004) * k, Vector3(0.05 * k, 0.14 * k, -0.057 * k), Vector3.ZERO, true), _p(&"box", Vector3(0.025, 0.2, 0.004) * k, Vector3(-0.05 * k, 0.14 * k, -0.057 * k), Vector3.ZERO, true)]
 			if id == &"backpack_l2":
 				out.append(_p(&"box", Vector3(0.05, 0.16, 0.09) * k, Vector3(0.12 * k, 0.1 * k, 0)))
-		&"case":
-			out = [_p(&"box", Vector3(0.28, 0.17, 0.07), Vector3(0, 0.085, 0)), _p(&"tor", Vector3(0.03, 0.05, 0), Vector3(0, 0.19, 0), Vector3(90, 0, 0), true), _p(&"box", Vector3(0.03, 0.03, 0.01), Vector3(-0.08, 0.14, 0.04), Vector3.ZERO, true), _p(&"box", Vector3(0.03, 0.03, 0.01), Vector3(0.08, 0.14, 0.04), Vector3.ZERO, true)]
+		&"case":  # spent brass: one standing, two on their sides
+			for c: Array in [[Vector3(-0.045, 0.05, 0), Vector3.ZERO], [Vector3(0.035, 0.022, 0.03), Vector3(0, 25, 90)], [Vector3(0.05, 0.022, -0.08), Vector3(0, -60, 90)]]:
+				var neck: Vector3 = c[0] + Basis.from_euler(c[1] * (PI / 180.0)).y * 0.0675
+				out.append_array([_p(&"cyl", Vector3(0.019, 0.10, 0.022), c[0], c[1], true), _p(&"cyl", Vector3(0.014, 0.035, 0.014), neck, c[1])])
 		&"coin":
 			out = [_p(&"cyl", Vector3(0.03, 0.006, 0.03), Vector3(0, 0.003, 0)), _p(&"cyl", Vector3(0.03, 0.006, 0.03), Vector3(0.012, 0.009, 0.005), Vector3(0, 0, 4)), _p(&"cyl", Vector3(0.03, 0.006, 0.03), Vector3(0.06, 0.003, -0.03))]
 		&"motor":
