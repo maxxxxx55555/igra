@@ -177,7 +177,7 @@ func _preview(level: int) -> String:
 				_:
 					before += 1.0
 			return _percent_delta(before, before + step)
-	return "%s → %s" % [String.num(before, 2), String.num(before + step, 2)]
+	return "%s › %s" % [String.num(before, 2), String.num(before + step, 2)]
 
 func _percent_delta(before: float, after: float) -> String:
-	return "%s%% → %s%%" % [String.num(before * 100.0, 1), String.num(after * 100.0, 1)]
+	return "%s%% › %s%%" % [String.num(before * 100.0, 1), String.num(after * 100.0, 1)]

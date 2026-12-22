@@ -163,7 +163,7 @@ func _refresh_modifiers() -> void:
 			btn.add_theme_stylebox_override("disabled", btn.get_theme_stylebox("pressed"))
 			btn.add_theme_color_override("font_disabled_color", KIT.AMBER)
 			btn.disabled = true
-			btn.text = "[✓] " + btn.text
+			btn.text = "[•] " + btn.text
 		elif not NewGamePlus.can_select(id):
 			btn.disabled = true
 		else:

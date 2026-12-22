@@ -59,9 +59,9 @@ func _direct_warning(id: StringName) -> void:
 	var forward := offset.dot(Vector3.UP.cross(right))
 	if side * side + forward * forward < 0.01:
 		return
-	var arrow := "↑" if forward > 0.0 else "↓"
+	var arrow := "^" if forward > 0.0 else "v"
 	if absf(side) > absf(forward):
-		arrow = "→" if side > 0.0 else "←"
+		arrow = "›" if side > 0.0 else "‹"
 	_direction_ready_ms = now + 1500
 	bar._show(arrow + " " + warning)
 
