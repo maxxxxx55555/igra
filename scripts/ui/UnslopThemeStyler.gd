@@ -14,7 +14,6 @@ const GOLD_HOT := Color("#f2c977")
 const INK := Color("#e8ecef")
 const MUTED := Color("#8b97a6")
 const EMERALD := Color("#4e8c6f")
-const CRIMSON := Color("#c24848")
 const WARMTH := Color("#d96b38")
 const PANEL := SLATE
 const PANEL_EDGE := EDGE

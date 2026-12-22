@@ -27,7 +27,6 @@ static func eye_finish() -> StandardMaterial3D:
 
 const FLINCH_OUT: float = 0.07
 const FLINCH_BACK: float = 0.12
-const FLINCH_M: float = 0.08
 const HEAD_RATE: float = 6.0
 const HEAD_CLAMP: float = 0.7
 

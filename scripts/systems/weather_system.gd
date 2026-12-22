@@ -1,6 +1,5 @@
 extends Node
 enum Weather { CLEAR, RAIN, FOG, STORM, WIND }
-const WEATHER_COUNT: int = 5
 ## Названия погоды уходят в сигнал weather_changed и показываются игроку —
 ## поэтому используются ключи локализации для en и ru.
 const NAME_KEYS := ["WEATHER_CLEAR", "WEATHER_RAIN", "WEATHER_FOG", "WEATHER_STORM", "WEATHER_WIND"]

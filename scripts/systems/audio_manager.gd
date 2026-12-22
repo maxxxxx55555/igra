@@ -731,14 +731,6 @@ func _wrap(b: PackedByteArray) -> AudioStreamWAV:
 	s.data = b
 	return s
 
-func _gen_step() -> AudioStreamWAV:
-	var b := _buf(0.08)
-	for i in b.size():
-		var env := 1.0 - float(i) / float(b.size())
-		var v := (float(randi() % 256) / 255.0 - 0.5) * env
-		b[i] = clampi(int(128.0 + v * 140.0), 0, 255)
-	return _wrap(b)
-
 func _gen_click() -> AudioStreamWAV:
 	var b := _buf(0.05)
 	for i in b.size():

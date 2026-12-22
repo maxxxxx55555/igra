@@ -22,7 +22,6 @@ var _exit_at := Vector3.ZERO
 var _in_tunnel := false
 var _spent: bool = false
 var _opened_dynamically: bool = false
-const WELL_RADIUS := 1.0
 const RESCUE_SECONDS := 6.0
 var _stash_frame := -1
 var _rescue_remaining: float = 0.0

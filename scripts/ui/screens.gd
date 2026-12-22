@@ -9,7 +9,6 @@ const UI_MANAGER_IDS: Dictionary = {
 	"Stats": &"stats", "Workbench": &"workbench", "Inventory": &"inventory",
 }
 
-signal panel_ready(name: String)
 ## Экраны, которыми владеет UIManager (главное меню, пауза, настройки, смерть,
 ## победа, карта, журналы, достижения, статистика, верстак, туториал). Раньше
 ## Screens строил СВОИ копии всех этих экранов поверх экранов UIManager —
@@ -1008,8 +1007,6 @@ func build_Events(content: ColorRect, card: ColorRect, cw: float, ch: float) -> 
 
 ## The Quartermaster terminal: three tabs over the supply manifest, a docked
 ## restore footer, and the close button below the card.
-const SHOP_TOP := 8.0
-const SHOP_CLOSE_ZONE := 12.0
 const SHOP_ROW := _SHOP_LAYOUT.ROW
 ## Owner canon 2026-12-10: gunmetal terminal chrome, brass edges, emerald owned.
 const SHOP_VOID := UnslopThemeStyler.COAL

@@ -314,16 +314,6 @@ func road_pos_at(road: Dictionary, distance_m: float) -> Vector3:
 	var p: Vector2 = Vector2(road.start) * grid_spacing + dir * distance_m - _center
 	return Vector3(p.x, 0.01, p.y)
 
-## Половина габарита квартальной сетки — сдвиг, центрирующий район на нуле.
-## Считается один раз в _layout(): road_pos_at вызывается на каждую плитку.
-func _update_center() -> void:
-	var mx := 0.0
-	var mz := 0.0
-	for r in roads:
-		mx = maxf(mx, float(r.end.x) * grid_spacing)
-		mz = maxf(mz, float(r.end.y) * grid_spacing)
-	_center = Vector2(mx, mz) * 0.5
-
 ## The asphalt bounds in district-local XZ, using the same tile origins and lane count as the mesh.
 func road_footprints() -> Array[Rect2]:
 	var footprints: Array[Rect2] = []

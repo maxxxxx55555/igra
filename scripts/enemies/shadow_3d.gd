@@ -3,7 +3,6 @@ extends "res://scripts/enemies/base_monster.gd"
 
 const CHASE_SPEED: float = 4.0
 const PATROL_SPEED: float = 1.5
-const TELEPORT_RANGE: float = 6.0
 const TELEPORT_COOLDOWN: float = 3.0
 
 var _teleport_cooldown: float = 0.0

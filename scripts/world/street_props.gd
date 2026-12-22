@@ -85,12 +85,6 @@ const _TEX_BRICK       := "res://assets/textures/environment/brick.webp"
 const _TEX_RUSTY_METAL := "res://assets/textures/environment/rusty_metal.webp"
 const _TEX_STREETLIGHT := "res://assets/textures/surfaces/streetlight_metal_512.webp"
 const _TEX_BENCH       := "res://assets/textures/surfaces/bench_wood_512.webp"
-## Wave 4: the traffic cone by the pole was an untextured tan primitive that
-## read as a beige plastic stump under a sodium lamp. Use the menu-canon
-## corroded iron maps with a dark tint so it belongs to the wet street.
-const _MENU_IRON_ALBEDO := "res://assets/textures/menu_canon_pbr/menu_iron_albedo.webp"
-const _MENU_IRON_NORMAL := "res://assets/textures/menu_canon_pbr/menu_iron_normal.webp"
-const _MENU_IRON_ROUGHNESS := "res://assets/textures/menu_canon_pbr/menu_iron_roughness.webp"
 
 ## Returns a StandardMaterial3D with albedo_texture loaded from path.
 ## Falls back to albedo_color if the texture file is missing.
@@ -1006,21 +1000,6 @@ func _bollard_tint() -> Color:
 			return Color("#9a7745")
 		_:
 			return Color("#5d6264")
-
-## Corroded cast iron from the main-menu canon: its normal/roughness maps break
-## the flat cone silhouette and the dark tint keeps it from glowing beige.
-static func _iron_material() -> StandardMaterial3D:
-	var mat := _prop_material(_MENU_IRON_ALBEDO, Color(0.13, 0.12, 0.11), 0.92, 0.28)
-	if ResourceLoader.exists(_MENU_IRON_NORMAL):
-		mat.normal_enabled = true
-		mat.normal_texture = load(_MENU_IRON_NORMAL)
-		mat.normal_scale = 0.45
-	if ResourceLoader.exists(_MENU_IRON_ROUGHNESS):
-		mat.roughness_texture = load(_MENU_IRON_ROUGHNESS)
-		mat.roughness = 1.0
-	mat.uv1_triplanar = true
-	mat.uv1_scale = Vector3.ONE * 2.0
-	return mat
 
 ## Cylindrical UVs follow every joint; grain and open tips share one opaque pass.
 func _bark_material() -> StandardMaterial3D:

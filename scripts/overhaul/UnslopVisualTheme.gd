@@ -10,13 +10,8 @@ const COL_SLATE: Color = Color(0.086, 0.133, 0.161, 1.0)
 const COL_BRASS: Color = Color(0.788, 0.635, 0.290, 1.0)
 const COL_BRASS_EDGE: Color = Color(0.788, 0.635, 0.290, 0.28)
 const COL_AMBER: Color = Color(0.831, 0.663, 0.306, 1.0)
-const COL_MOON: Color = Color(0.427, 0.553, 0.651, 1.0)
 const COL_STEALTH_CALM: Color = Color(0.322, 0.427, 0.478, 1.0)
 const COL_STEALTH_CHASE: Color = Color(0.651, 0.227, 0.212, 1.0)
-const COL_MAP_BG: Color = Color(0.027, 0.055, 0.071, 1.0)
-const COL_MAP_STREET: Color = Color(0.090, 0.141, 0.173, 1.0)
-const COL_MAP_BLDG_FILL: Color = Color(0.051, 0.082, 0.102, 1.0)
-const COL_MAP_BLDG_EDGE: Color = Color(0.333, 0.451, 0.510, 1.0)
 
 const LEGEND_DISTRICT_RU: String = "Свет — разведано | Контуры — здания | Стрелка — вы (враги и предметы скрыты)"
 const LEGEND_DISTRICT_EN: String = "Light — explored | Outlines — buildings | Arrow — you (enemies & items hidden)"

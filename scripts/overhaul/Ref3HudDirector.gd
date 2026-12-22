@@ -10,7 +10,6 @@ const COL_BG_DEEP: Color = Color("#060f13")
 const COL_BRONZE: Color = Color("#5a4a2a")
 const COL_AMBER: Color = Color("#d4a94e")
 const COL_IVORY: Color = Color("#e6dfd1")
-const COL_ASH: Color = Color("#8a8a85")
 const RADAR_MASK_SHADER: String = "res://shaders/overhaul/circular_radar_mask.gdshader"
 
 

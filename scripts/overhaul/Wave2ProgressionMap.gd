@@ -12,17 +12,13 @@ signal map_opened
 signal map_closed
 signal district_inspected(district_index: int)
 
-const COL_BG_DARK: Color = Color(0.0588, 0.0745, 0.0784, 0.96)      # #0f1314
 const COL_BG_DEEP: Color = Color(0.0235, 0.0588, 0.0745, 0.98)      # #060f13
 const COL_BRASS: Color = Color(0.7882, 0.6353, 0.2902, 1.0)         # #c9a24a
 const COL_BRONZE: Color = Color(0.3529, 0.2902, 0.1647, 0.92)       # #5a4a2a
 const COL_AMBER: Color = Color(0.8314, 0.6627, 0.3059, 1.0)         # #d4a94e
 const COL_TEXT_MAIN: Color = Color(0.902, 0.871, 0.784, 1.0)        # #e6dec8
 const COL_TEXT_MUTED: Color = Color(0.569, 0.620, 0.643, 1.0)       # #919ea4
-const COL_BLDG_REVEALED: Color = Color(0.086, 0.118, 0.137, 0.96)
 const COL_BLDG_EDGE: Color = Color(0.333, 0.451, 0.510, 0.92)
-const COL_FOG_UNSEEN: Color = Color(0.024, 0.039, 0.047, 0.96)
-const COL_LIT_GROUND: Color = Color(0.110, 0.153, 0.176, 1.0)
 
 const TOTAL_DISTRICTS: int = 11
 const STAGE_KEYS: Array[String] = ["MAP_STAGE_0", "MAP_STAGE_1", "MAP_STAGE_2", "MAP_STAGE_3"]
@@ -1160,24 +1156,6 @@ func _make_action_btn(min_w: float, min_h: float) -> Button:
 	b.add_theme_stylebox_override("pressed", _make_editorial_tab_box(true))
 	return b
 
-
-func _make_panel_box(bg: Color, border: Color, border_w: int, radius: int) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.border_width_left = border_w
-	sb.border_width_top = border_w
-	sb.border_width_right = border_w
-	sb.border_width_bottom = border_w
-	sb.corner_radius_top_left = radius
-	sb.corner_radius_top_right = radius
-	sb.corner_radius_bottom_left = radius
-	sb.corner_radius_bottom_right = radius
-	sb.content_margin_left = 12.0
-	sb.content_margin_right = 12.0
-	sb.content_margin_top = 8.0
-	sb.content_margin_bottom = 8.0
-	return sb
 
 func _on_hud_vis_changed(shown: bool) -> void:
 	_hud_shown = shown

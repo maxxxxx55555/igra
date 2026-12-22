@@ -1046,16 +1046,6 @@ func _place_action_cluster(factor: float) -> void:
 	_tidy_touch_captions()
 	_layout_status()
 
-## Wave 3: the AAA plates and icons replace the flat style boxes, so the
-## buttons have one border, one icon and no text stub (the localized .text
-## stays on the button for HUDP15, it is simply not painted).
-func _style_aaa_touch_button(button: Button, node_name: String, tier: String) -> void:
-	if button == null:
-		return
-	_PUBG_TOUCH._style_touch_button(button, node_name, tier)
-	button.set_meta("_wave2_touch_style", true)
-
-
 ## Wave 3: the shared plate/icon cache must not keep textures alive after the
 ## HUD is gone (the touch audit swaps the HUD on every aspect change).
 func _exit_tree() -> void:

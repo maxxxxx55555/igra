@@ -4,8 +4,6 @@ extends Control
 ## Unknown space stays opaque. The only moving glyph is the player heading.
 
 const STONE := AntiSlopThemeDirector.COL_IRON_EDGE
-const BUILDING_EDGE := AntiSlopThemeDirector.COL_SODIUM_KEY
-const CANVAS_BG := ThemeProvider.COLOR_BG_DARK
 const ZOOM_MIN: float = 0.55
 const ZOOM_MAX: float = 3.5
 const DISTRICT_IDS: Array[String] = [
