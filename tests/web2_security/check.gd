@@ -428,6 +428,13 @@ func _test_ram_tampering() -> void:
 	var c := CoinWallet.get_coins()
 	CoinWallet.coins = c + 5000
 	_expect(CoinWallet.get_coins() == c and _tamper_events.has(&"coin_wallet_ram_desync"), "CoinWallet RAM edit caught and reverted")
+	ProgressTracker.ammo = 30
+	_tamper_events.clear()
+	SecurityVault._primary[&"runtime_ammo"] = PackedByteArray([99])
+	_expect(ProgressTracker.ammo == 30 and _tamper_events.has(&"runtime_ammo"), "RAM-edited ammo reserve is caught and restored")
+	ProgressTracker.ammo = 99999
+	_expect(ProgressTracker.ammo == ProgressTracker.MAX_AMMO_RESERVE, "ammo reserve stays within its limit")
+	ProgressTracker.ammo = 0
 	var prior_drain: float = FLASHLIGHT_STATS.drain_per_sec
 	var prior_slots: int = INVENTORY_STATS.base_slots
 	var prior_guard: PackedByteArray = SecurityVault._shadow.get(SecurityVault.WALLET_BALANCE_KEY)
@@ -468,6 +475,12 @@ func _test_atomic_backup_and_sanitization() -> void:
 		_expect(not SaveSystem._valid_checkpoint({"version": SaveSystem.SAVE_VERSION, "vitals": {"hp": bad, "stamina": 10, "battery": 50}}), "SaveSystem rejects out-of-bounds/nonfinite hp %s" % str(bad))
 	_expect(SecurityVault.save_game({"coins": -5}) == ERR_INVALID_DATA, "vault rejects negative coins")
 	_expect(not SaveSystem._valid_checkpoint({"version": SaveSystem.SAVE_VERSION, "wallet": {"coins": NAN}}), "SaveSystem rejects NaN coins")
+	for wrong: Dictionary in [{"power": {"stages": 1}}, {"power": {"stages": {"suburbs": null}}}, {"encyclopedia": {"unlocked": null}}, {"encyclopedia": {"unlocked": [1.5]}},
+			{"settings": {"settings": []}}, {"settings": {"settings": {"hardcore": "x"}}}, {"speedrun": {"run_id": 1}}, {"wallet": {"purchase_marker": []}}, {"vitals": 1},
+			{"vitals": {"unit": true}}, {"onboard_done": null}]:
+		wrong["version"] = SaveSystem.SAVE_VERSION
+		_expect(not SaveSystem._valid_checkpoint(wrong), "SaveSystem rejects a wrong type before loading %s" % [wrong])
+	_expect(SaveSystem._valid_checkpoint(SaveSystem._live_payload()), "SaveSystem accepts its own checkpoint")
 
 	# Atomic rotating .bak crash recovery vs HMAC rejection on edited primary
 	_expect(SecurityVault.save_game({"coins": 321}) == OK, "vault saves gen 1 (321)")

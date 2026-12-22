@@ -20,6 +20,9 @@ const MAX_PLAYER_Y: float = 120.0
 const MAX_TIME_SCALE: float = 1.05
 ## A vital over its own maximum by more than this share is a memory edit and not a rounding.
 const VITALS_SLACK: float = 1.05
+## The longest gap one frame may add to the play clock. A phone at 8 fps is timed in full, a hitch costs at most this second (the world simulates
+## four physics steps in it), and a paused or suspended app adds nothing.
+const MAX_FRAME_USEC: int = 1000000
 
 ## Unscaled monotonic active time is independent of Engine.time_scale and frame delta.
 var gameplay_clock_usec: int = 0
@@ -42,6 +45,9 @@ var _position_anchor: Vector3 = Vector3.INF
 var _position_player_id: int = 0
 var _last_grounded_anchor: Vector3 = Vector3.INF
 var _vault_flagged: bool = false
+## The run the current player body was made for: a loaded slot changes the run a moment before the scene is rebuilt.
+var _body_id: int = 0
+var _body_run: String = ""
 var _last_hp: float = 100.0
 var _last_battery: float = 100.0
 var _last_stamina: float = 100.0
@@ -86,16 +92,17 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var player := GameManager.player
 	var running := not _suspended and GameManager.is_playing() and not get_tree().paused and not UIManager.is_hud_blocked() and is_instance_valid(player) and bool(player.get("gameplay_active"))
+	if is_instance_valid(player) and player.get_instance_id() != _body_id:
+		_body_id = player.get_instance_id()
+		_body_run = SaveSystem.get_run_id()
 	var frame_usec := now - _gameplay_last_usec
-	if frame_usec < 0 or frame_usec > 1000000 or running != _gameplay_running:
+	# The clock window is not restarted here: a timer stepped back, or over a second ahead, would hide its own drift.
+	if frame_usec < 0 or frame_usec > MAX_FRAME_USEC or running != _gameplay_running:
 		_reset_position_anchor()
-		_window_ticks = now
-		_window_wall = Time.get_unix_time_from_system()
-		_off_windows = 0
 	if not _suspended and not get_tree().paused and GameManager.is_playing():
 		_watch_time_scale(not (OS.is_debug_build() and QaLaunchGuard.qa_launch))
 	if running and _gameplay_running and _gameplay_last_usec > 0:
-		gameplay_clock_usec += clampi(now - _gameplay_last_usec, 0, 50000)
+		gameplay_clock_usec += clampi(frame_usec, 0, MAX_FRAME_USEC)
 	_gameplay_last_usec = now
 	_gameplay_running = running
 	if not is_finite(delta):
@@ -240,9 +247,10 @@ func _watch_clocks() -> void:
 		_off_windows = 0
 		return
 	var ticks_sec: float = float(Time.get_ticks_usec() - _window_ticks) / 1000000.0
-	if ticks_sec < CLOCK_WINDOW_SEC:
-		return
 	var wall_sec: float = Time.get_unix_time_from_system() - _window_wall
+	# Either clock closes the window, so a timer that is stopped or set back cannot hold it open.
+	if maxf(ticks_sec, wall_sec) < CLOCK_WINDOW_SEC:
+		return
 	_off_windows = _off_windows + 1 if window_is_off(ticks_sec, wall_sec) else 0
 	_window_ticks = Time.get_ticks_usec()
 	_window_wall = Time.get_unix_time_from_system()
@@ -333,10 +341,6 @@ func _store_progress() -> void:
 
 
 func check_progress() -> void:
-	var reserve := clampi(ProgressTracker.ammo, 0, ProgressTracker.MAX_AMMO_RESERVE)
-	if reserve != ProgressTracker.ammo:
-		ProgressTracker.ammo = reserve
-		flag("ammo", "reserve outside bounds")
 	if not SkillTreeManager.reconcile_ranks():
 		flag("economy", "skill state differs from last committed transaction")
 	var current := XpManager.save_data()
@@ -408,9 +412,9 @@ func _watchdog() -> void:
 			flag("ammo", "magazine outside bounds")
 	_validate_float(GameplayDirector, "warmth", 0.0, 100.0, 0.0)
 	var stats: Object = player.get("stats")
-	var max_hp := _vital_limit(stats, "max_hp")
-	var max_battery := _vital_limit(player, "battery_max")
-	var max_stamina := _vital_limit(stats, "stamina_max")
+	var max_hp := _vital_limit(stats, "max_hp", 100.0 + _skill_gain("max_health"))
+	var max_battery := _vital_limit(player, "battery_max", 100.0 * (1.0 + float(FlashlightUpgradeManager.LEVEL_BONUSES.battery.back()) + ProgressTracker.MAX_BATTERY_BONUS) + _skill_gain("battery_capacity"))
+	var max_stamina := _vital_limit(stats, "stamina_max", 100.0 + _skill_gain("stamina_boost"))
 	_validate_float(player, "hp", 0.0, max_hp, _last_hp)
 	_validate_float(player, "battery", 0.0, max_battery, _last_battery)
 	_validate_float(player, "stamina", 0.0, max_stamina, _last_stamina)
@@ -432,9 +436,13 @@ func _watchdog() -> void:
 	_capture_snapshot(false)
 
 
-func _vital_limit(target: Object, property_name: String) -> float:
-	var limit := _read_float(target, property_name, 100.0)
-	return clampf(limit, 1.0, SaveSystem.MAX_VITAL)
+func _skill_gain(id: String) -> float:
+	return float(SkillTreeManager.SKILL_TREES.survival.skills[id].effect_per_level) * SkillTreeManager.get_skill_level(id)
+
+
+## The maximum lives in plain memory beside its guarded vital: it counts only up to what the skills of the body's own run and the upgrades give.
+func _vital_limit(target: Object, property_name: String, earned: float) -> float:
+	return clampf(_read_float(target, property_name, 100.0), 1.0, earned if _body_run == SaveSystem.get_run_id() else SaveSystem.MAX_VITAL)
 
 
 func _limit_gain(player: Object, field: String, allowed: float) -> void:

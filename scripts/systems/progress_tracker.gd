@@ -28,7 +28,9 @@ var _loot_taken: Dictionary = {}
 ## G25 (GDD §18): firearms found in the world and the one ammo reserve they share.
 const WEAPON_IDS: Array[String] = ["pistol", "rifle", "shotgun"]
 const MAX_AMMO_RESERVE: int = 240
-var ammo: int = 0
+var ammo: int:
+	get: return SecurityVault.get_guarded_int(&"runtime_ammo")
+	set(value): SecurityVault.set_guarded_int(&"runtime_ammo", clampi(value, 0, MAX_AMMO_RESERVE))
 var _weapons: Dictionary = {}
 ## G21 (GDD §9): workbench blueprints learned (the pickup is spent on learning) and what was crafted from them.
 const BLUEPRINT_IDS: Array[String] = ["enhanced_battery", "uv_flashlight", "strobe_flashlight", "portable_workbench", "battery_l2"]
@@ -71,8 +73,6 @@ func _metric(value: Variant) -> float:
 		return clampf(float(value), 0.0, 1.0e12)
 	return 0.0
 
-## As with the active-player lifecycle, a gap over a second starts a new sample.
-const MAX_ACTIVE_FRAME_USEC := 1000000
 var _clock_anchor: int = 0
 
 func _ready() -> void:
@@ -200,7 +200,7 @@ func get_weapons() -> Array:
 	return _weapons.keys()
 
 func add_ammo(count: int) -> void:
-	ammo = clampi(ammo + count, 0, MAX_AMMO_RESERVE)
+	ammo += count
 
 func learn_blueprint(id: String) -> bool:
 	if not BLUEPRINT_IDS.has(id) or _blueprints.has(id):
@@ -231,7 +231,8 @@ func _notification(what: int) -> void:
 
 func _process(_delta: float) -> void:
 	# Statistics use foreground elapsed time, not simulation delta or the
-	# separately guarded medal clock. Discard the first frame after any gap.
+	# separately guarded medal clock. The leaderboard ranks by it, so a hitch
+	# counts up to the same limit; only a pause or lost focus starts afresh.
 	if not GameManager.is_playing() or get_tree().paused or AudioManager.is_suspended() or UIManager.is_hud_blocked():
 		_clock_anchor = 0
 		return
@@ -240,9 +241,8 @@ func _process(_delta: float) -> void:
 		_clock_anchor = 0
 		return
 	var now := Time.get_ticks_usec()
-	var elapsed := now - _clock_anchor
-	if _clock_anchor > 0 and elapsed > 0 and elapsed <= MAX_ACTIVE_FRAME_USEC:
-		time_played += float(elapsed) / 1000000.0
+	if _clock_anchor > 0:
+		time_played += float(clampi(now - _clock_anchor, 0, IntegrityGuard.MAX_FRAME_USEC)) / 1000000.0
 	_clock_anchor = now
 
 ## Один и тот же секрет не должен считаться дважды: он queue_free()-ится
@@ -430,7 +430,7 @@ func from_dict(d: Dictionary) -> void:
 	for k in d.get("weapons", []):
 		if WEAPON_IDS.has(String(k)):
 			_weapons[String(k)] = true
-	ammo = clampi(int(d.get("ammo", 0)), 0, MAX_AMMO_RESERVE)
+	ammo = int(d.get("ammo", 0))
 	_blueprints.clear()
 	for k in d.get("blueprints", []):
 		if BLUEPRINT_IDS.has(String(k)):

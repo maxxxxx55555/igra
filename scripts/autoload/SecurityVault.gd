@@ -26,7 +26,7 @@ const GUARDED_ECONOMY := [
 	&"coins", &"health", &"battery", &"warmth", &"runtime_survival_warmth", &"runtime_survival_battery",
 	&"skill_points", &"runtime_coin_wallet_balance", &"upgrade_owned_mask", &"runtime_lantern_tier",
 	&"runtime_battery_drain_mult", &"runtime_backpack_weight_bonus",
-	&"runtime_backpack_slot_bonus", &"runtime_patron_owned", &"runtime_ad_free_owned",
+	&"runtime_backpack_slot_bonus", &"runtime_patron_owned", &"runtime_ad_free_owned", &"runtime_ammo",
 ]
 const MAX_WALL_CLOCK_UTC: int = 253402300799
 const CLOCK_JUMP_SLACK_SEC: int = 120

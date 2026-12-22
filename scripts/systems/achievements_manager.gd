@@ -514,7 +514,11 @@ func reset_speedrun() -> void:
 	_speedrun_completed.clear()
 	_speedrun_eligible = true
 	_speedrun_clock_anchor = IntegrityGuard.gameplay_clock_usec
-	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", 0)
+	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", _speedrun_seal())
+
+## The guard covers the splits and the finished districts as well as the total: each of them decides a medal.
+func _speedrun_seal() -> float:
+	return float(hash([_speedrun_elapsed_usec, _speedrun_district_usec, _speedrun_completed]))
 
 var _suspended: bool = false
 
@@ -527,16 +531,15 @@ func _notification(what: int) -> void:
 
 func _sync_speedrun_clock() -> void:
 	var clock: int = IntegrityGuard.gameplay_clock_usec
-	# IntegrityGuard advances at most 50 ms per active frame. Never turn
+	# IntegrityGuard adds at most MAX_FRAME_USEC per active frame. Never turn
 	# background time or a discontinuity into a fast, valid split.
 	var elapsed := clock - _speedrun_clock_anchor
 	_speedrun_clock_anchor = clock
-	if elapsed < 0 or elapsed > 50000:
+	if elapsed < 0 or elapsed > IntegrityGuard.MAX_FRAME_USEC:
 		_speedrun_eligible = false
 	if not _speedrun_eligible:
 		return
-	var guarded := SecurityVault.get_guarded_float(&"runtime_speedrun_usec", float(_speedrun_elapsed_usec))
-	if not is_finite(guarded) or guarded != float(_speedrun_elapsed_usec) or IntegrityGuard.tampered:
+	if SecurityVault.get_guarded_float(&"runtime_speedrun_usec", -1.0) != _speedrun_seal() or IntegrityGuard.tampered:
 		_speedrun_eligible = false
 		return
 	if elapsed == 0 or _suspended or get_tree().paused:
@@ -548,7 +551,7 @@ func _sync_speedrun_clock() -> void:
 	var district := String(DistrictManager.current_district)
 	if DistrictManager.DISTRICTS.has(district) and not _speedrun_completed.has(district):
 		_speedrun_district_usec[district] = int(_speedrun_district_usec.get(district, 0)) + elapsed
-	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", _speedrun_elapsed_usec)
+	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", _speedrun_seal())
 
 func speedrun_to_dict() -> Dictionary:
 	_sync_speedrun_clock()
@@ -562,7 +565,7 @@ func speedrun_from_dict(raw: Variant) -> void:
 	_speedrun_district_usec.clear()
 	_speedrun_completed.clear()
 	_speedrun_clock_anchor = IntegrityGuard.gameplay_clock_usec
-	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", 0.0)
+	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", _speedrun_seal())
 	if not raw is Dictionary or raw.get("run_id") != SaveSystem.get_run_id():
 		return
 	var revision: Variant = raw.get("rev")
@@ -593,7 +596,7 @@ func speedrun_from_dict(raw: Variant) -> void:
 	_speedrun_completed.assign(finished)
 	var eligible: Variant = raw.get("eligible")
 	_speedrun_eligible = eligible is bool and eligible and not IntegrityGuard.tampered
-	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", _speedrun_elapsed_usec)
+	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", _speedrun_seal())
 
 func _valid_usec(value: Variant) -> bool:
 	if not (value is int or value is float):
@@ -625,6 +628,7 @@ func _finish_speedrun_district(district: String) -> void:
 	if not _speedrun_eligible or _speedrun_completed.has(district) or not _speedrun_district_usec.has(district):
 		return
 	_speedrun_completed.append(district)
+	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", _speedrun_seal())
 	_record_speedrun(district, int(_speedrun_district_usec[district]))
 
 func _record_speedrun(scope: String, elapsed_usec: int) -> void:
