@@ -242,6 +242,7 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 	choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	choices.add_theme_constant_override(&"separation", 8)
 	difficulty_row.add_child(choices)
+	(difficulty_row.get_child(0) as Control).custom_minimum_size.x = 200.0  # leaves room for three whole words
 	for level in SettingsManager.DIFFICULTY_NAME_KEYS.size():
 		var pick := Button.new()
 		var key: String = SettingsManager.DIFFICULTY_NAME_KEYS[level]
@@ -251,6 +252,7 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pick.custom_minimum_size = Vector2.ONE * _DIFFICULTY_SCREEN.TOUCH_HEIGHT
 		CraftThemeBridge.prepare_editorial(pick)
+		pick.autowrap_mode = TextServer.AUTOWRAP_OFF
 		pick.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pick.add_theme_font_size_override(&"font_size", 18)
 		pick.pressed.connect(SettingsManager.set_difficulty.bind(level, true))
