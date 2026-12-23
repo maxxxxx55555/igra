@@ -46,6 +46,11 @@ var attack_held: bool = false:
 		# An attack listener can open a sheet before button_down returns.
 		attack_held = held and can_accept_touch()
 
+# Measure raw travel before sensitivity/response curves. The two thresholds
+# give a walking band and prevent alternating run/walk at the rim.
+const SPRINT_ENGAGE := 0.94
+const SPRINT_RELEASE := 0.79
+var _rim_sprint := false
 var _joy_run_held: bool = false
 var _joy_stealth_toggled: bool = false
 var _stealth_pressed: bool = false
@@ -121,6 +126,7 @@ func can_accept_touch() -> bool:
 
 func _release_touch_input() -> void:
 	_joy_active = false
+	_rim_sprint = false
 	_joy_dir = Vector2.ZERO
 	_joy_run_held = false
 	_joy_stealth_toggled = false
@@ -210,14 +216,17 @@ func request_dodge(dir: Vector2) -> void:
 func request_strobe() -> void:
 	strobe_requested.emit()
 
-func set_joy_move_dir(dir: Vector2) -> void:
+func set_joy_move_dir(dir: Vector2, raw_throw: float = 0.0) -> void:
 	_joy_dir = dir.limit_length(1.0) if dir.is_finite() and can_accept_touch() else Vector2.ZERO
+	var threshold := SPRINT_RELEASE if _rim_sprint else SPRINT_ENGAGE
+	_rim_sprint = _joy_active and not _joy_dir.is_zero_approx() and is_finite(raw_throw) and raw_throw >= threshold
 	if _joy_dir.length_squared() > 0.01:
 		_mark_player_acted()
 
 func set_joy_active(active: bool) -> void:
 	_joy_active = active and can_accept_touch()
 	if not _joy_active:
+		_rim_sprint = false
 		_joy_dir = Vector2.ZERO
 
 func set_joy_run_held(held: bool) -> void:
@@ -237,7 +246,9 @@ func is_joy_run_held() -> bool:
 	return _joy_run_held
 
 func is_run_held() -> bool:
-	return _joy_run_held or Input.is_action_pressed("run")
+	if _joy_run_held or Input.is_action_pressed("run"):
+		return true
+	return _rim_sprint and not _joy_stealth_toggled and not _stealth_held and bool(SettingsManager.get_setting("auto_sprint", true))
 
 func is_stealth_toggled() -> bool:
 	return _joy_stealth_toggled

@@ -5,11 +5,18 @@
 [Hymn](https://www.scottbuckley.com.au/library/hymn/) and
 [Moonlight](https://www.scottbuckley.com.au/library/moonlight/) by Scott Buckley
 are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-Both credited master files retain their release audio. Arrangements in the
+Both credited tracks retain their full 76-second release loops. Arrangements in the
 music, ending music, jingles, action sting, lantern bed, relay, death and UI
 cues also use excerpts filtered to isolate instrumental harmonics, retuned,
 enveloped and mixed with the existing recordings. The light motif uses D, A
 and E. The dark reply descends through A and E.
+
+For Cycle 37, `python tools/compact_mobile_audio.py --apply` converted
+the 22 music beds, 14 district beds and wind loop to 48 kHz mono Vorbis
+with a 12 kHz cutoff. Each source kept its exact sample count. The four
+`cue_*` stings, both endings and the rain loop retain stereo. See the
+[recording credits](LICENSES_REAL_AUDIO.md) for authors and source links.
+Run `python tests/test_mobile_audio.py` to check delivery and file hashes.
 
 [The central ledger](../real_asset_credits.json) records SHA-256 hashes for all
 235 shipped OGGs. The 31 district detail loops come from the project's

@@ -2,7 +2,7 @@ extends CanvasLayer
 
 const ITEM_ICONS := preload("res://scripts/ui/item_icons.gd")
 const BAR_W: float = 190.0
-const BAR_H: float = 3.0
+const BAR_H: float = 5.0
 const BAR_ROW_PITCH: float = 30.0
 const BAR_ROW_TOP: float = 21.0
 ## The flashlight charge is eight segments (ART_UI_STYLE: "segmented scale"); the other rows are slim bars that show while they matter.
@@ -16,6 +16,9 @@ const _FADE := preload("res://scripts/ui/hud_fade.gd")
 const _NOISE_SHOWN: float = 0.34
 const _VIS_SHOWN: float = 0.15
 const _BAT_LOW: float = 0.3
+const _STAM_LOW := 0.2
+var _fps: Label
+var _next_sample := 0
 @onready var _hp_row: Control = $TopLeft/HP
 @onready var _stam_row: Control = $TopLeft/Stam
 var _thermal_badge: Label
@@ -34,7 +37,7 @@ const _WEAPON_SLOTS: Array = [[&"pistol"], [&"rifle", &"shotgun"]]
 const _QUICK_SLOTS := preload("res://scripts/ui/quick_slots.gd")
 const _SLOT_SPECIAL_COLOR := Color(0.788, 0.635, 0.290)
 const _SLOT_FALLBACK_COLOR := Color(0.352941, 0.290196, 0.164706)
-## Unslop: the wide visibility bar becomes a small vector eye + a 3 px line,
+## The visibility bar is a vector eye and a track,
 ## both painted by the installed theme toolkit. No new assets.
 const _VIS_GAUGE_W: float = 112.0
 
@@ -46,8 +49,8 @@ class _EyeGauge extends Control:
 		var w: float = maxf(1.0, size.x - 30.0)
 		var track: Color = UnslopVisualTheme.COL_SLATE
 		track.a = 0.55
-		draw_rect(Rect2(30.0, mid - 1.5, w, 3.0), track)
-		draw_rect(Rect2(30.0, mid - 1.5, w * clampf(ratio, 0.0, 1.0), 3.0),
+		draw_rect(Rect2(30.0, mid - BAR_H * 0.5, w, BAR_H), track)
+		draw_rect(Rect2(30.0, mid - BAR_H * 0.5, w * clampf(ratio, 0.0, 1.0), BAR_H),
 			UnslopVisualTheme.visibility_bar_color(ratio))
 
 var _vis_gauge: _EyeGauge
@@ -181,6 +184,16 @@ func _ready() -> void:
 	call_deferred("_cache_vignette_default")
 	_add_captions()
 	_setup_visibility_gauge()
+	_setup_fps()
+	_crosshair.pivot_offset = _crosshair.size * 0.5
+	_hit_marker.pivot_offset = _hit_marker.size * 0.5
+	_reload_ring = Control.new()
+	_reload_ring.name = "ReloadRing"
+	_reload_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_reload_ring)
+	_reload_ring.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_reload_ring.draw.connect(_draw_reload_arc)
+	_reload_ring.hide()
 	call_deferred("_setup_modal_backdrop")
 	_localize_static_labels()
 	LocalizationManager.language_changed.connect(_on_language_changed)
@@ -287,6 +300,23 @@ func _apply_hud_opacity(v: float) -> void:
 		if child is Control and child != _hit_marker:
 			(child as Control).modulate.a = a
 
+func _setup_fps() -> void:
+	_fps = Label.new()
+	_fps.name = "FrameRate"
+	_fps.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fps.add_theme_font_size_override("font_size", 14)
+	_fps.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
+	$TopLeft.add_child(_fps)
+	_fps.visible = bool(SettingsManager.get_setting("show_fps", false))
+	_sample_fps()
+
+
+func _sample_fps() -> void:
+	if _fps.visible and Time.get_ticks_msec() >= _next_sample:
+		_fps.text = "%d %s" % [Engine.get_frames_per_second(), tr(&"HUD_FPS")]
+		_next_sample = Time.get_ticks_msec() + 1000
+
+
 func _setup_nv_poll() -> void:
 	var nv_poll := Timer.new()
 	nv_poll.name = "NVPollTimer"
@@ -295,6 +325,7 @@ func _setup_nv_poll() -> void:
 	nv_poll.timeout.connect(_poll_noise_visibility)
 	nv_poll.timeout.connect(_poll_status_effects)
 	nv_poll.timeout.connect(_poll_aim_target)
+	nv_poll.timeout.connect(_sample_fps)
 	nv_poll.timeout.connect(_poll_weapon_state)
 	add_child(nv_poll)
 
@@ -391,6 +422,9 @@ func _fit_status_rows() -> void:
 	_stam_row.position.y = y + _stat_top
 	if stamina:
 		y += BAR_ROW_PITCH + extra
+	if is_instance_valid(_fps) and _fps.visible:
+		_fps.position.y = y + 2.0
+		y += _fps.get_combined_minimum_size().y + 4.0
 	stack.size = Vector2(BAR_W, y)
 	var backing := get_node_or_null("StatusBacking") as Control
 	if backing != null:
@@ -517,28 +551,55 @@ func _setup_weapon_compare() -> void:
 	ui.placed.connect(_dock_notice)
 
 var _compare: CanvasLayer
-const _NOTICE_TOP: float = 118.0
-## Physical pixels between the notice and the compare card, and between the notice and the glass edge.
-const _NOTICE_GAP: float = 10.0
-const _NOTICE_EDGE: float = 4.0
+const _NOTICE_GAP := 8.0
+const _NOTICE_EDGE := 12.0
+var _notice_fade: Tween
 
-## The notice and the weapon comparison share the top third. While both are up the notice sits above the
-## comparison; one that is too tall to fit there goes under it. A "Ready" line the comparison already
-## spells out is dropped.
+
+## A short, measured strip. Reserve both upper corners and the centre of the
+## sight even at 360 px. A full copy of long notices remains in the event log.
+func _fit_notice(card: PanelContainer) -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var safe := _TOUCH_LAYOUT.safe_rect(vp, _safe_area_inset)
+	var unit := clampf(_Sheet.sheet_scale(get_viewport()), 1.0, 1.5)
+	var font_size := maxi(roundi(16.0 * unit), ceili(12.0 / _TOUCH_LAYOUT.pixel_ratio(get_viewport())))
+	notice.add_theme_font_size_override("font_size", font_size)
+	var line := notice.get_theme_font("font").get_string_size(notice.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var width := minf(388.0 * unit, maxf(150.0, safe.size.x - 528.0))
+	card.custom_minimum_size = Vector2(minf(width, ceilf(line.x + 42.0)), 0.0)
+	card.reset_size()
+	_dock_notice()
+
+
 func _dock_notice() -> void:
 	var card := get_node_or_null("Ref3NoticeCard") as PanelContainer
-	if card == null or not is_instance_valid(notice):
+	if card == null or not is_instance_valid(notice) or not is_inside_tree():
 		return
 	var other: Rect2 = _compare.card_rect() if is_instance_valid(_compare) else Rect2()
-	if not other.has_area():
-		return  # a notice in flight stays where it is read
-	if card.visible and _compare.says(notice.text):
+	if card.visible and other.has_area() and _compare.says(notice.text):
 		notice.text = ""
 		card.hide()
 		return
-	var unit := _Sheet.sheet_scale(get_viewport())
-	var above := other.position.y - _NOTICE_GAP * unit - card.size.y
-	card.position.y = above if above >= _NOTICE_EDGE * unit else other.end.y + _NOTICE_GAP * unit
+	var vp := get_viewport().get_visible_rect().size
+	var safe := _TOUCH_LAYOUT.safe_rect(vp, _safe_area_inset)
+	var hint := TutorialSystem.hint_rect()
+	var top := safe.position.y + _NOTICE_EDGE
+	if hint.has_area():
+		top = maxf(top, hint.end.y + _NOTICE_GAP)
+	var limit := vp.y * 0.5 - 40.0
+	if other.has_area():
+		limit = minf(limit, other.position.y - _NOTICE_GAP)
+	card.position = Vector2(safe.get_center().x - card.size.x * 0.5, top).round()
+	# If another panel occupies both lanes, let it finish first. The original
+	# timer still retires the message, so stale notices never play back.
+	card.visible = not notice.text.is_empty() and top + card.size.y <= limit
+
+
+func _draw_notice_tick(card: PanelContainer) -> void:
+	var c := Vector2(14.0, roundf(card.size.y * 0.5))
+	card.draw_colored_polygon(PackedVector2Array([c + Vector2.UP * 5, c + Vector2.RIGHT * 4,
+		c + Vector2.DOWN * 5, c + Vector2.LEFT * 4]), ThemeProvider.COLOR_SODIUM)
+
 
 ## 3.15: damage direction indicator. `scripts/effects/damage_indicator.gd` and
 ## `scenes/effects/damage_indicator.tscn` were both committed and complete
@@ -673,27 +734,65 @@ const _CROSSHAIR_NAMES: Dictionary = {
 	"disabled": Color(0.352941, 0.290196, 0.164706, 0.6),    # panel-edge (недоступно/прицел-вне-врага)
 }
 
+var _reticle_weapon: WeaponBase
+var _reload_progress := -1.0
+var _reload_ring: Control
+var _base_scale := 1.0
+
+
+## Use the same clock as the chamber, including tactical reloads and interruptions.
+func _track_reticle(weapon: WeaponBase) -> void:
+	var loading := is_instance_valid(weapon) and weapon.is_reloading()
+	var progress := clampf(weapon.get_reload_progress(), 0.0, 1.0) if loading else -1.0
+	if progress != _reload_progress:
+		if progress >= 0.0 and _reload_progress < 0.0:
+			_wake_combat()
+		_reload_progress = progress
+		_reload_ring.visible = loading
+		_reload_ring.queue_redraw()
+	var scale_up := 0.0
+	if not _quiet and not loading and is_instance_valid(weapon):
+		scale_up = (0.62 if weapon.pellets > 1 else 0.38) * weapon._bloom * weapon._bloom
+	_crosshair.scale = Vector2.ONE * (_base_scale + scale_up)
+
+
+func _draw_reload_arc() -> void:
+	if _reload_progress < 0.0:
+		return
+	var radius := maxf(22.0, _crosshair.size.x * 0.45)
+	_reload_ring.draw_arc(Vector2.ZERO, radius, 0.0, TAU, 48, Color(ThemeProvider.COLOR_BG_DARK, 0.87), 5.0, true)
+	_reload_ring.draw_arc(Vector2.ZERO, radius, -PI * 0.5, TAU * _reload_progress - PI * 0.5, 48, ThemeProvider.COLOR_SODIUM, 3.0, true)
+
+
 func _update_crosshair(state: StringName) -> void:
-	if state == &"hit":
-		_flash_hit_marker()
+	if state in [&"hit", &"critical"]:
+		_flash_hit_marker(state == &"critical")
 		return
 	if _crosshair == null:
 		return
 	if _CROSSHAIR_NAMES.has(state):
 		_crosshair.modulate = _CROSSHAIR_NAMES[state]
-	_crosshair.scale = Vector2(0.7, 0.7) if state == &"aim" else Vector2.ONE
+	_base_scale = 0.7 if state == &"aim" else 1.0
+	_track_reticle(_reticle_weapon)
 
-func _flash_hit_marker() -> void:
-	if _hit_marker == null:
-		return
+
+func _clear_marker() -> void:
 	if _hit_tween != null and _hit_tween.is_valid():
 		_hit_tween.kill()
-	if _quiet:
-		_hit_marker.modulate.a = 0.0
+	_hit_marker.modulate.a = 0.0
+
+
+func _flash_hit_marker(critical: bool = false) -> void:
+	if _hit_marker == null:
 		return
-	_hit_marker.modulate.a = 1.0
+	_clear_marker()
+	if _quiet or not bool(SettingsManager.get_setting("hitmarkers", true)):
+		return
+	_hit_marker.modulate = ThemeProvider.COLOR_SODIUM if critical else ThemeProvider.COLOR_TEXT_LIGHT
+	_hit_marker.scale = Vector2.ONE * (1.32 if critical else 1.0)
 	_hit_tween = create_tween()
-	_hit_tween.tween_property(_hit_marker, "modulate:a", 0.0, 0.25)
+	_hit_tween.tween_property(_hit_marker, "modulate:a", 0.0, 0.30 if critical else 0.19)
+
 
 ## Last state the bus reported, so the empty-magazine override below can be
 ## lifted again the moment ammo comes back.
@@ -707,7 +806,7 @@ func _on_crosshair_state(state: StringName) -> void:
 	_wake_combat()
 	# "hit" is a one-shot marker flash, not a persistent colour state - it must
 	# keep working even with an empty magazine.
-	if state == &"hit":
+	if state in [&"hit", &"critical"]:
 		_update_crosshair(state)
 		return
 	_crosshair_state = state
@@ -981,7 +1080,9 @@ func _on_viewport_resized() -> void:
 		_apply_mobile_metrics()
 	Ref3HudDirector.deduplicate_joystick(self, vp, _safe_area_inset)
 	_layout_status()
-	Style3OrganicCityMap.fit_font(notice, 15)
+	var card := get_node_or_null("Ref3NoticeCard") as PanelContainer
+	if card != null:
+		_fit_notice(card)
 
 
 ## Convert screen pixels to HUD units after viewport stretch and the player's touch-size setting.
@@ -1261,9 +1362,16 @@ func _add_captions() -> void:
 				control.scale = Vector2.ONE
 				control.size = Vector2(width, BAR_H)
 		var icon := bar.get_node_or_null("Icon") as Control
+		if icon == null and bar == _stam_row:
+			icon = Control.new()
+			icon.name = "Icon"
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bar.add_child(icon)
+			icon.draw.connect(_draw_stamina.bind(icon))
 		if icon != null:
-			icon.offset_top = (BAR_H - 16.0) * 0.5
-			icon.offset_bottom = icon.offset_top + 16.0
+			icon.size = Vector2(22, 22)
+			icon.position = Vector2(-26, -18)
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		match row:
 			0: _bat_caption = lbl
 			3: _hp_caption = lbl
@@ -1275,6 +1383,13 @@ func _add_captions() -> void:
 		val.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		val.add_theme_font_size_override("font_size", 16)
 	_layout_extra_rows()
+
+
+func _draw_stamina(icon: Control) -> void:
+	icon.draw_colored_polygon(PackedVector2Array([
+		Vector2(13, 1), Vector2(4, 13), Vector2(10, 13),
+		Vector2(8, 21), Vector2(18, 9), Vector2(12, 9)
+	]), ThemeProvider.COLOR_SODIUM)
 
 
 func _layout_extra_rows() -> void:
@@ -1472,6 +1587,14 @@ func _refresh_motion() -> void:
 
 
 func _on_comfort(key: String, _value: Variant) -> void:
+	if key == "show_fps":
+		_fps.visible = bool(_value)
+		_next_sample = 0
+		_sample_fps()
+		_active_rows = -1
+		_fit_status_rows()
+	if key == "hitmarkers" and not bool(_value):
+		_clear_marker()
 	if key == "difficulty":
 		_refresh_flash_cost()
 		_localize_static_labels()
@@ -1509,6 +1632,8 @@ func _refresh_alarm_ink() -> void:
 	bat_val.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM if _bat <= _BAT_LOW else ThemeProvider.COLOR_TEXT_LIGHT)
 	hp_fill.self_modulate.a = 1.0
 	bat_fill.self_modulate.a = 1.0
+	stam_fill.self_modulate.a = 1.0
+	_stam_caption.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM if _stam <= _STAM_LOW else ThemeProvider.COLOR_CAPTION_WHITE)
 
 
 func queue_upgrade_notice(id: StringName) -> void:
@@ -1572,13 +1697,15 @@ func _tick_upgrade_notice(delta: float) -> void:
 func _process(delta: float) -> void:
 	if _upgrade_pending != &"" or _upgrade_serial == _notice_serial:
 		_tick_upgrade_notice(delta)
+	if is_instance_valid(_reticle_weapon) or _reload_progress >= 0.0 or _crosshair.scale.x != _base_scale:
+		_track_reticle(_reticle_weapon)
 	_step_fills(delta)
 	_fit_status_rows()
 	if is_instance_valid(_flash_cost) and _flash_wait != _cooldown_seconds():
 		_refresh_flash_cost()
 	# One slow, small luminance change on the existing fills. The reading
 	# stays fully legible, including when the battery has no lit segments.
-	if not _quiet and (_hp < _LOW_HP or _bat <= _BAT_LOW):
+	if not _quiet and (_hp < _LOW_HP or _bat <= _BAT_LOW or _stam <= _STAM_LOW):
 		var seconds := Time.get_ticks_msec() * 0.001
 		if _hp < _LOW_HP:
 			var beat := fmod(seconds, 1.08)
@@ -1587,6 +1714,8 @@ func _process(delta: float) -> void:
 			hp_fill.self_modulate.a = 1.0 - 0.16 * first * (0.4 + 0.6 * echo)
 		if _bat <= _BAT_LOW:
 			bat_fill.self_modulate.a = 0.92 + 0.08 * sin(seconds * 3.6)
+		if _stam <= _STAM_LOW:
+			stam_fill.self_modulate.a = 0.90 + 0.10 * sin(seconds * 3.6)
 	_process_noise_vignette(delta)
 	_process_enemy_bar(delta)
 	_process_bar_shake(delta)
@@ -2128,7 +2257,10 @@ const ATTACK_MIN_STAMINA: float = 0.05
 const ATTACK_GREY := Color(0.5, 0.5, 0.5, 1.0)
 
 func _on_stam(ratio: float) -> void:
+	var crossed := (_stam <= _STAM_LOW) != (ratio <= _STAM_LOW)
 	_stam = ratio
+	if crossed:
+		_refresh_alarm_ink()
 	_tween_fill(stam_fill, ratio)
 	stam_val.text = str(int(ratio * 100))
 	var low := ratio < 0.999
@@ -2207,6 +2339,7 @@ var _weapon_present: bool = false
 func _poll_weapon_state() -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	var weapon: Node = _find_player_weapon(player)
+	_reticle_weapon = weapon as WeaponBase
 	var present: bool = weapon != null and is_instance_valid(weapon)
 	var weapons := _weapon_manager()
 	if weapons != null and not weapons.weapon_switched.is_connected(_refresh_hands):
@@ -2427,6 +2560,8 @@ func _wire_action_buttons() -> void:
 
 func _on_btn_pressed(btn: Button) -> void:
 	UISFX.press_pulse(btn)
+	if btn.name in [&"BtnAttack", &"BtnInteract", &"BtnReload"]:
+		return  # Their confirmed actions own the tactile feedback.
 	if OS.has_feature("mobile") and SettingsManager != null and SettingsManager.haptics_enabled():
 		Input.vibrate_handheld(15)
 
@@ -2705,6 +2840,9 @@ var _active_slot: StyleBoxFlat
 ## The picture, the count and the lit frame of the bar follow the hands in the same frame.
 func _refresh_hands(_change: Variant = null) -> void:
 	if is_inside_tree():
+		if _change == null or _change is WeaponBase:
+			_reticle_weapon = _change as WeaponBase
+			_track_reticle(_reticle_weapon)
 		_refresh_slot_badges()
 		_mark_equipped(_QUICK_SLOTS.held_item(get_tree().get_first_node_in_group("player")))
 
@@ -2977,21 +3115,30 @@ func _style_ref3_notice_card() -> void:
 		add_child(card)
 		if is_instance_valid(notice):
 			notice.reparent(card)
-	card.add_theme_stylebox_override("panel", Ref3HudDirector.make_objective_card_style())
-	card.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	var vp: Vector2 = get_viewport().get_visible_rect().size
-	var unit := _Sheet.sheet_scale(get_viewport())
-	var width := 340.0 * minf(unit, 1.6)
-	card.position = Vector2((vp.x - width) * 0.5, _NOTICE_TOP)
-	card.custom_minimum_size = Vector2(width, 0.0)
+	var glass := Ref3HudDirector.make_objective_card_style()
+	glass.bg_color = Color(ThemeProvider.COLOR_BG_PANEL, 0.89)
+	glass.border_color = ThemeProvider.COLOR_SODIUM
+	glass.border_width_left = 2
+	glass.content_margin_left = 27.0
+	glass.content_margin_right = 12.0
+	glass.content_margin_top = 5.0
+	glass.content_margin_bottom = 5.0
+	glass.set_corner_radius_all(5)
+	card.add_theme_stylebox_override("panel", glass)
+	card.draw.connect(_draw_notice_tick.bind(card))
+	TutorialSystem.hint_moved.connect(_dock_notice)
+	card.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	card.visible = false
-	if is_instance_valid(notice):
-		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		Style3OrganicCityMap.fit_font(notice, roundi(14.0 * unit))
-		notice.add_theme_color_override("font_color", Ref3HudDirector.COL_AMBER)
-		notice.add_theme_constant_override("outline_size", 0)
-		notice.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+	notice.text = ""
+	notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	notice.max_lines_visible = 2
+	notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	notice.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
+	notice.add_theme_constant_override("outline_size", 0)
+	notice.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+	_fit_notice(card)
 
 
 var _throw_labels: Dictionary[Label, StringName] = {}
@@ -3120,14 +3267,18 @@ func _show_notice(msg: String, upgrade: bool = false) -> void:
 	var serial := _notice_serial
 	notice.text = msg
 	var card: PanelContainer = get_node_or_null("Ref3NoticeCard") as PanelContainer
+	var duration := 4.0 if upgrade else 2.25
 	if card != null:
-		card.reset_size()
-		card.position.y = _NOTICE_TOP
-		card.visible = true
-		_dock_notice()
+		_fit_notice(card)
+		if _notice_fade != null and _notice_fade.is_valid():
+			_notice_fade.kill()
+		var alpha := clampf(float(SettingsManager.get_setting("hud_opacity", 1.0)), 0.0, 1.0)
+		card.modulate.a = alpha
+		if not _reduce_motion:
+			_notice_fade = create_tween()
+			_notice_fade.tween_interval(duration - 0.32)
+			_notice_fade.tween_property(card, "modulate:a", 0.0, 0.32)
 	notice.self_modulate.a = 1.0
-	var duration := 4.0 if upgrade else 3.0
-	_FADE.show_for([notice], duration - 0.8, 0.0, false, "self_modulate:a")
 	await get_tree().create_timer(duration).timeout
 	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
 		return

@@ -44,7 +44,11 @@ var _reload_duration: float = 0.0
 var _owner: Node3D = null
 var prop_impulse := 19.0
 var hit_pulse_ms := 16
+const HIT_TICK := preload("res://assets/audio/craft/sfx_ui_hover_tick.ogg")
+const CRITICAL_TICK := preload("res://assets/audio/craft/sfx_ui_confirm_click.ogg")
 var _confirmed := false
+var _critical := false
+var _pellet_crit := false
 var _impact := WowDirector.Impact.NONE
 var _contact := Vector3.ZERO
 
@@ -101,6 +105,7 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 	current_ammo -= 1
 	ammo_changed.emit(current_ammo, max_ammo)
 	_confirmed = false
+	_critical = false
 	_impact = WowDirector.Impact.NONE
 	direction = _apply_auto_aim(from_pos, direction)
 	# Only the artwork starts at the visible tip. The existing camera query
@@ -122,11 +127,16 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 		_eject_case()
 	else:
 		_case_delay = PUMP_EJECT_SEC
+	if is_instance_valid(_owner) and _owner == GameManager.player:
 		var world := get_tree().current_scene
-		if world != null and is_instance_valid(_owner) and _owner == GameManager.player:
-			var shake := world.get_node_or_null("ScreenShake")
-			if shake != null and shake.has_method("blast"):
+		var shake := world.get_node_or_null("ScreenShake") if world != null else null
+		if shake != null:
+			if pellets > 1 and shake.has_method("blast"):
 				shake.blast()
+			elif shake.has_method("add_trauma"):
+				shake.add_trauma(0.08 if automatic else 0.13)
+		if _owner.has_method("weapon_fired"):
+			_owner.weapon_fired(22 if pellets > 1 else (9 if automatic else 13))
 
 	# Sound
 	if fire_sound:
@@ -140,8 +150,14 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 
 	if _confirmed and is_instance_valid(_owner) and _owner.has_method("confirm_weapon_hit"):
 		_owner.confirm_weapon_hit(hit_pulse_ms)
-		if _impact != WowDirector.Impact.NONE and _owner == GameManager.player:
-			WowDirector.combat_impact(_impact, _contact)
+		if _owner == GameManager.player:
+			# One quiet, centred transient over the target's positional reaction,
+			# regardless of pellet count. Hidden contacts never reach this path.
+			AudioManager.play_sfx(CRITICAL_TICK if _critical else HIT_TICK, -13.0 if _critical else -18.0, &"Combat")
+			if _critical:
+				EventBus.crosshair_state_changed.emit(&"critical")
+			if _impact != WowDirector.Impact.NONE:
+				WowDirector.combat_impact(_impact, _contact)
 	fired.emit()
 	# A hit is a one-shot flash. Restore the normal aim state after firing.
 	if EventBus.has_signal(&"crosshair_state_changed"):
@@ -181,6 +197,7 @@ func _hitscan(from_pos: Vector3, dir: Vector3, dmg: float, tip: Vector3) -> void
 		if not visible_hit or before <= after:
 			return
 		_confirmed = true
+		_critical = _critical or head or _pellet_crit
 		var accent := WowDirector.Impact.NONE
 		if after <= 0.0:
 			accent = WowDirector.Impact.KILL
@@ -259,7 +276,10 @@ func _physics_process(delta: float) -> void:
 		if _reload_timer <= 0.0:
 			_reloading = false
 			var need := max_ammo - current_ammo
-			current_ammo += need if manager == null else int(manager.call("take_ammo", need))
+			var rounds := need if manager == null else int(manager.call("take_ammo", need))
+			current_ammo += rounds
+			if rounds > 0 and is_visible_in_tree() and is_instance_valid(_owner) and _owner.has_method("weapon_reloaded"):
+				_owner.weapon_reloaded()
 			ammo_changed.emit(current_ammo, max_ammo)
 
 func get_ammo_ratio() -> float:
@@ -273,49 +293,72 @@ func get_reload_progress() -> float:
 		return 1.0
 	return 1.0 - (_reload_timer / _reload_duration)
 
-## Static audit 2026-09-08: damage_boost_1/2, crit_chance, fire_rate and
-## reload_speed were purchasable (real skill-point cost, shown as unlocked
-## in the UI) but nothing in the game ever read them - buying them did
-## nothing. Wired at the point each stat is actually used; only applies to
-## the player's own weapon (an enemy could theoretically hold a WeaponBase
-## too, and skills are player-only).
-## GDD.md:378 (C03): auto-aim accessibility toggle. Off by default (only
-## the player fires through this shared path - enemies don't use
-## WeaponBase). Biases toward the nearest living enemy within a narrow
-## cone rather than a hard snap, so it reads as assistance, not an aimbot.
-const _AUTO_AIM_CONE_DEG: float = 12.0
-## Aim at the middle of the monster's collider, not at the feet its origin stands on.
-const _AIM_FALLBACK_HEIGHT: float = 1.0
-func _apply_auto_aim(from_pos: Vector3, direction: Vector3) -> Vector3:
-	if _owner == null or not _owner.is_in_group("player"):
-		return direction
+## Filter by cone and range before doing the rendered-light and line-of-sight
+## work in is_perceptible(). Neither friction nor shot bias tracks a hidden foe.
+const _AUTO_AIM_CONE_DEG := 12.0
+const _AIM_FALLBACK_HEIGHT := 1.0
+
+func _assist_level() -> int:
+	if not is_instance_valid(_owner) or not _owner.is_inside_tree() or not _owner.is_in_group("player"):
+		return 0
 	if not bool(SettingsManager.get_setting("auto_aim", false)):
-		return direction
-	var best: Node3D = null
-	var best_dot: float = cos(deg_to_rad(_AUTO_AIM_CONE_DEG))
+		return 0
+	return clampi(int(SettingsManager.get_setting("aim_assist", 2)), 0, 2)
+
+
+func _assist_direction(from_pos: Vector3, forward: Vector3) -> Vector3:
+	var best := Vector3.ZERO
+	var best_dot := cos(deg_to_rad(_AUTO_AIM_CONE_DEG))
 	for e in _owner.get_tree().get_nodes_in_group("enemies"):
-		if not (e is Node3D) or not is_instance_valid(e):
+		if not e is Node3D or e.is_queued_for_deletion() or not e.is_visible_in_tree():
 			continue
 		if "ai_state" in e and int(e.ai_state) == BaseMonster.State.DEAD:
 			continue
-		if e.has_method("is_perceptible") and not e.is_perceptible():
-			continue  # the aim does not bend toward a monster the dark hides
-		var to_e: Vector3 = _aim_point(e as Node3D) - from_pos
-		if to_e.length() > shot_range or to_e.length() < 0.01:
+		var to_e := _aim_point(e) - from_pos
+		var distance_sq := to_e.length_squared()
+		if distance_sq > shot_range * shot_range or distance_sq < 0.0001:
 			continue
-		var dot := direction.normalized().dot(to_e.normalized())
-		if dot > best_dot:
-			best_dot = dot
-			best = e
-	if best == null:
+		var toward := to_e.normalized()
+		var alignment := forward.dot(toward)
+		if alignment <= best_dot or (e.has_method("is_perceptible") and not e.is_perceptible()):
+			continue
+		best = toward
+		best_dot = alignment
+	return best
+
+
+func touch_look_scale(from_pos: Vector3, forward: Vector3) -> float:
+	var level := _assist_level()
+	if level == 0:
+		return 1.0
+	var toward := _assist_direction(from_pos, forward)
+	if toward.is_zero_approx():
+		return 1.0
+	var friction := 0.16 if level == 1 else 0.30
+	return 1.0 - friction * (1.0 - smoothstep(1.0, 8.0, rad_to_deg(forward.angle_to(toward))))
+
+
+func _apply_auto_aim(from_pos: Vector3, direction: Vector3) -> Vector3:
+	var level := _assist_level()
+	if level == 0:
 		return direction
-	return (_aim_point(best) - from_pos).normalized()
+	var forward := direction.normalized()
+	var toward := _assist_direction(from_pos, forward)
+	if toward.is_zero_approx():
+		return direction
+	# Preserve fine aim near centre. Fade out at the cone boundary to avoid a snap.
+	var angle := rad_to_deg(forward.angle_to(toward))
+	var pull := (0.20 if level == 1 else 0.38) * smoothstep(0.6, 2.5, angle)
+	pull *= 1.0 - smoothstep(6.0, _AUTO_AIM_CONE_DEG, angle)
+	return forward.slerp(toward, pull).normalized()
+
 
 func _aim_point(monster: Node3D) -> Vector3:
 	var body := monster.get_node_or_null("CollisionShape3D") as Node3D
 	return body.global_position if body != null else monster.global_position + Vector3.UP * _AIM_FALLBACK_HEIGHT
 
 func _effective_damage() -> float:
+	_pellet_crit = false
 	if _owner == null or not _owner.is_in_group("player"):
 		return damage
 	var mult := 1.0
@@ -325,6 +368,7 @@ func _effective_damage() -> float:
 	# Design decision (not in GDD): crit multiplier x2, since SKILL_TREES
 	# only defines the per-level chance (5%/level, up to 15% at max).
 	if randf() < 0.05 * SkillTreeManager.get_skill_level(&"crit_chance"):
+		_pellet_crit = true
 		dmg *= 2.0
 	return dmg
 

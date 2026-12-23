@@ -186,7 +186,7 @@ func _emit_dir() -> void:
 		mag *= SettingsManager.get_touch_sensitivity()
 		dir = _knob_offset.normalized() * clampf(mag, 0.0, 1.0)
 	InputService.set_joy_active(_touch_index != -1)
-	InputService.set_joy_move_dir(dir)
+	InputService.set_joy_move_dir(dir, raw)
 
 
 func _radius() -> float:
