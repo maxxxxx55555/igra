@@ -16,7 +16,6 @@ extends Control
 const FRAME_NAME := "TacticalFrame"
 const RULE_NAME := "HeaderRule"
 const VIGNETTE_NAME := "EdgeVignette"
-const PATHS_NAME := "UnlockPaths"
 ## The shop uses this same dim street as its screen art; reusing it makes the
 ## skill tree read as the same game instead of a flat black wall. Project-owned
 ## Gemini art, documented in docs/ASSET_LICENSES.md.
@@ -39,12 +38,12 @@ func _build() -> void:
 		scrim.color = Color(ThemeProvider.COLOR_BG_DARK, 0.26)
 	var bg := root.get_node_or_null("Background") as ColorRect
 	if bg:
-		bg.color = Color(ThemeProvider.COLOR_BG_PANEL, 0.18)
+		bg.color = Color(ThemeProvider.COLOR_BG_PANEL, 0.42)
 	var art := root.get_node_or_null("Art") as TextureRect
 	if art and ResourceLoader.exists(BACKDROP):
 		# Same street art as the shop, dimmed further so the cards own the focus.
 		art.texture = load(BACKDROP) as Texture2D
-		art.modulate = Color(0.62, 0.64, 0.66, 1.0)
+		art.modulate = ThemeProvider.COLOR_TEXT_DIM
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_add_vignette(root)
 	_add_frame(root)
@@ -64,14 +63,13 @@ func _add_vignette(root: Node) -> void:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.color = Color(ThemeProvider.COLOR_BG_DARK, 1.0)
 	var sh := Shader.new()
-	sh.code = """
-shader_type canvas_item;
-void fragment() {
-	vec2 d = abs(UV - vec2(0.5)) * 2.0;
-	float edge = smoothstep(0.62, 1.0, max(d.x, d.y));
-	COLOR.a = edge * 0.55;
-}
-"""
+	sh.code = (
+		"shader_type canvas_item;\n"
+		+ "void fragment() {\n"
+		+ "	vec2 d = abs(UV - vec2(0.5)) * 2.0;\n"
+		+ "	COLOR.a = smoothstep(0.62, 1.0, max(d.x, d.y)) * 0.55;\n"
+		+ "}"
+	)
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
 	v.material = mat
@@ -84,10 +82,10 @@ func _add_frame(root: Node) -> void:
 	var box := PanelContainer.new()
 	box.name = FRAME_NAME
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	box.offset_left = 360.0
+	box.offset_left = 20.0
 	box.offset_top = 118.0
-	box.offset_right = -360.0
-	box.offset_bottom = -142.0
+	box.offset_right = -20.0
+	box.offset_bottom = -80.0
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := _solid(Color(ThemeProvider.COLOR_BG_PANEL, 0.20))
 	style.border_color = ThemeProvider.COLOR_BORDER
@@ -101,22 +99,17 @@ func _add_frame(root: Node) -> void:
 	rule.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	rule.offset_top = 114.0
 	rule.offset_bottom = 116.0
+	rule.offset_left = 20
+	rule.offset_right = -20
 	rule.color = ThemeProvider.COLOR_AMBER
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(rule)
 	root.move_child(rule, 4)
 
 func _add_paths(root: Node) -> void:
-	if root.get_node_or_null(PATHS_NAME):
+	var tabs := root.get_node_or_null("MarginContainer/VBoxContainer/TreeTabs") as TabContainer
+	if tabs == null:
 		return
-	var tab := root.get_node_or_null("MarginContainer/VBoxContainer/TreeTabs") as TabContainer
-	if tab == null:
-		return
-	var paths := Control.new()
-	paths.name = PATHS_NAME
-	paths.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	paths.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	paths.set_script(preload("res://scripts/ui/skill_paths.gd"))
-	root.add_child(paths)
-	root.move_child(paths, 5)
-	paths.call("attach", tab)
+	for tab in tabs.get_children():
+		if tab is SkillTreeTab:
+			preload("res://scripts/ui/skill_paths.gd").attach(tab.skill_grid)

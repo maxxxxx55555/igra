@@ -6,6 +6,7 @@
 [node name="VFXHitSpark" type="GPUParticles3D"]
 script = ExtResource("1_script")
 emitting = false
+fixed_fps = 0
 amount = 10
 one_shot = true
 explosiveness = 1.0

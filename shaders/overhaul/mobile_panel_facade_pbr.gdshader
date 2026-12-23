@@ -4,10 +4,10 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 uniform vec3 concrete_color : source_color = vec3(0.20, 0.23, 0.26);
 uniform vec3 seam_color : source_color = vec3(0.09, 0.11, 0.13);
 uniform vec3 damp_base_color : source_color = vec3(0.08, 0.10, 0.12);
-uniform vec3 warm_window_color : source_color = vec3(0.92, 0.66, 0.34);
 uniform float panel_width_m : hint_range(1.5, 6.0) = 3.2;
 uniform float floor_height_m : hint_range(2.2, 4.5) = 2.9;
-uniform float lit_window_chance : hint_range(0.0, 0.35) = 0.11;
+// Legacy material key only. This surface has no connection to district power.
+uniform float lit_window_chance : hint_range(0.0, 0.35) = 0.0;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -30,21 +30,20 @@ void fragment() {
 	vec2 cell_f = fract(wall_uv);
 
 	float seam = max(
-		smoothstep(0.04, 0.0, min(cell_f.x, 1.0 - cell_f.x)),
-		smoothstep(0.05, 0.0, min(cell_f.y, 1.0 - cell_f.y))
+		1.0 - smoothstep(0.0, 0.04, min(cell_f.x, 1.0 - cell_f.x)),
+		1.0 - smoothstep(0.0, 0.05, min(cell_f.y, 1.0 - cell_f.y))
 	);
 	float in_win = step(0.24, cell_f.x) * step(cell_f.x, 0.76) * step(0.30, cell_f.y) * step(cell_f.y, 0.80) * step(1.0, cell_id.y);
-	float is_lit = in_win * step(1.0 - lit_window_chance, hash21(cell_id));
-	float damp = smoothstep(2.2, 0.0, v_world_pos.y);
+	float damp = 1.0 - smoothstep(0.0, 2.2, v_world_pos.y);
 
 	vec3 col = concrete_color + vec3((hash21(cell_id + 11.3) - 0.5) * 0.04);
 	col = mix(col, seam_color, seam * 0.85);
 	col = mix(col, damp_base_color, damp * 0.55);
-	col = mix(col, vec3(0.05, 0.07, 0.09), in_win * (1.0 - is_lit));
+	col = mix(col, vec3(0.012, 0.016, 0.020), in_win);
 
 	ALBEDO = col;
-	EMISSION = warm_window_color * (is_lit * 0.65);
-	ROUGHNESS = mix(0.88, 0.18, in_win);
-	SPECULAR = mix(0.28, 0.70, in_win);
-	METALLIC = 0.0;
+	EMISSION = vec3(0.0);
+	ROUGHNESS = mix(mix(0.90, 0.28, damp), 0.14, in_win);
+	SPECULAR = mix(0.28, 0.85, in_win);
+	METALLIC = 0.18 * in_win;
 }

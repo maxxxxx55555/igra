@@ -70,7 +70,7 @@ func _process(delta: float) -> void:
 					var fwd: Vector3 = -_target.global_transform.basis.z
 					_target.rotation.y = yaw0
 					_check(fwd.dot(Vector3.RIGHT) > 0.95, "monster faces where it moves (forward %s for +X)" % fwd.snappedf(0.01))
-				_phase = 1; _sub = 0.0; _log("phase1 combat: damage " + (_target.name if _target else "NONE"))
+				_phase = 1; _sub = 0.0; _log("phase1 combat: damage " + (String(_target.name) if _target else "NONE"))
 		1:
 			_sub += delta
 			if not _dmg_done:

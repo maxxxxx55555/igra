@@ -6,8 +6,8 @@ const BUSES := ["Master", "SFX", "Music", "Voice", "Ambient"]
 ## порядке сохранённый индекс указывал на чужой язык.
 const LANGUAGES := ["ru", "en"]
 const CFG_PATH := "user://settings.cfg"
-const _FLOAT_RANGES: Dictionary = {"sensitivity": Vector2(0.05, 4.0), "deadzone": Vector2(0.0, 0.9), "hud_opacity": Vector2(0.0, 1.0), "button_size": Vector2(0.5, 2.0), "render_scale": Vector2(0.5, 1.0), "draw_distance": Vector2(10.0, 500.0), "touch_sensitivity": Vector2(0.5, 2.0)}
-const _INT_RANGES: Dictionary = {"crouch_input": Vector2i(0, 2), "colorblind": Vector2i(0, 3), "text_size": Vector2i(0, 2), "shadows": Vector2i(0, 2), "textures": Vector2i(0, 2), "effects": Vector2i(0, 2)}
+const _FLOAT_RANGES: Dictionary = {"brightness": Vector2(0.75, 1.65), "sensitivity": Vector2(0.05, 4.0), "deadzone": Vector2(0.0, 0.9), "hud_opacity": Vector2(0.0, 1.0), "button_size": Vector2(0.5, 2.0), "render_scale": Vector2(0.5, 1.0), "draw_distance": Vector2(10.0, 500.0), "touch_sensitivity": Vector2(0.5, 2.0)}
+const _INT_RANGES: Dictionary = {"crouch_input": Vector2i(0, 2), "colorblind": Vector2i(0, 3), "text_size": Vector2i(0, 2), "shadows": Vector2i(0, 2), "textures": Vector2i(0, 2), "effects": Vector2i(0, 2), "fps_cap": Vector2i(0, 2), "graphics_tier": Vector2i(0, 3)}
 const _InputRemap := preload("res://scripts/systems/input_remap.gd")
 const _DynamicResolution := preload("res://scripts/systems/dynamic_resolution.gd")
 
@@ -31,6 +31,9 @@ const TIER_LABELS := {
 	"Низкие": 0, "Средние": 1, "Высокие": 2,
 	"Low": 0, "Medium": 1, "High": 2,
 }
+const DIFFICULTY_NAME_KEYS: Array[String] = ["diff_easy", "diff_normal", "diff_hard"]
+const DIFFICULTY_DESC_KEYS: Array[String] = ["DIFF_EASY_DESC", "DIFF_NORMAL_DESC", "DIFF_HARD_DESC"]
+const DIFFICULTY_ENEMY_LIMITS: Array[Vector2i] = [Vector2i(3, 7), Vector2i(4, 10), Vector2i(5, 12)]
 const DIFFICULTY_LABELS := {"Легко": 0, "Нормально": 1, "Сложно": 2, "Easy": 0, "Normal": 1, "Hard": 2}
 
 ## Значение из UI или из .cfg → индекс. Числа проходят как есть.
@@ -48,6 +51,9 @@ static func _difficulty_index(value: Variant) -> int:
 var _volumes: Dictionary = {}
 var _language: String = "en"
 var _settings: Dictionary = {}
+# Device preference, not a run rule. Old saves remain authoritative until the player picks a preset here.
+var _difficulty_chosen: bool = false
+var _draw_distance_camera_id: int = 0
 ## The grade the district had before the high-contrast override, put back when it is off.
 var _hc_grade_saved: Dictionary = {}
 
@@ -71,7 +77,7 @@ func _ready() -> void:
 	# _load_defaults() только кладёт fps_cap в словарь. Без этого вызова
 	# Engine.max_fps оставался нулём на свежей установке: кадры не ограничивались
 	# ничем, телефон грелся и жёг батарею на меню.
-	set_fps_cap(int(_settings.get("fps_cap", 1)))
+	_apply_fps_cap(int(_settings.get("fps_cap", 1)))
 
 func _load_defaults() -> void:
 	_settings["difficulty"] = 1  # Normal
@@ -111,6 +117,7 @@ func _load_defaults() -> void:
 	_settings["haptics"] = true
 	_settings["invert_look"] = false
 	_settings["render_scale"] = 1.0
+	_settings["brightness"] = 1.0  # daylight/gamma correction, 0.75..1.65
 	_settings["share_enabled"] = true
 	# Session 23 accessibility (docs/A11Y_PLAN.md): each has a row on the Accessibility or Controls tab and readers named there.
 	_settings["subtitles"] = false
@@ -175,6 +182,16 @@ func get_setting(key: String, default: Variant = null) -> Variant:
 	return default
 
 func set_setting(key: String, value: Variant) -> void:
+	if key == "difficulty":
+		set_difficulty(_difficulty_index(value), true)
+		return
+	if key == "brightness":
+		set_brightness(float(value))
+		return
+	if key == "draw_distance":
+		if value is int or value is float:
+			set_draw_distance(float(value))
+		return
 	_settings[key] = value
 	# The Settings screen's generic toggles/dropdowns route through here and
 	# never called the real appliers — so High Contrast / Arachnophobia /
@@ -192,6 +209,7 @@ func set_setting(key: String, value: Variant) -> void:
 ## Re-apply every accessibility effect from _settings — called after a config
 ## load and once on boot (deferred so the scene tree / root theme exist).
 func apply_all_accessibility() -> void:
+	_apply_brightness()
 	_apply_high_contrast()
 	_apply_arachnophobia()
 	_apply_colorblind()
@@ -232,7 +250,29 @@ func _tier(value: Variant) -> int:
 ## Every change is written to the config file half a second later (a burst of slider moves is one write). Nothing but the
 ## Difficulty screen wrote it before, so a relaunch lost whatever the Settings screen had changed.
 const SAVE_DELAY_SEC: float = 0.5
-var _save_timer: Timer = null
+var _save_timer: Timer
+var _high_contrast_timer: Timer
+
+
+func _exit_tree() -> void:
+	if is_inside_tree() and get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.disconnect(_on_node_added)
+	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_on_any_setting_changed):
+		EventBus.settings_changed.disconnect(_on_any_setting_changed)
+	flush_pending_settings()
+	if is_instance_valid(_high_contrast_timer):
+		_high_contrast_timer.stop()
+
+
+func _schedule_high_contrast() -> void:
+	if not is_inside_tree():
+		return
+	if not is_instance_valid(_high_contrast_timer):
+		_high_contrast_timer = Timer.new()
+		_high_contrast_timer.one_shot = true
+		_high_contrast_timer.timeout.connect(_apply_high_contrast)
+		add_child(_high_contrast_timer)
+	_high_contrast_timer.start(HIGH_CONTRAST_DELAY)
 
 func _on_any_setting_changed(_key: String, _value: Variant) -> void:
 	if _save_timer == null:
@@ -248,16 +288,22 @@ func _on_any_setting_changed(_key: String, _value: Variant) -> void:
 ## and a Continue or a Retry used to overwrite them with the values from the day of the save.
 func apply_run_settings(d: Dictionary) -> void:
 	var s: Dictionary = d.get("settings", {}) as Dictionary
-	if s.has("difficulty"):
+	if not _difficulty_chosen and s.has("difficulty"):
 		set_difficulty(_difficulty_index(s["difficulty"]))
 	if s.has("hardcore"):
 		_settings["hardcore"] = bool(s["hardcore"])
+
+func flush_pending_settings() -> void:
+	if is_instance_valid(_save_timer) and not _save_timer.is_stopped():
+		_save_timer.stop()
+		save_to_cfg()
 
 func save_to_cfg() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "volumes", _volumes)
 	cfg.set_value("game", "language", get_language())
 	cfg.set_value("game", "settings", _settings)
+	cfg.set_value("game", "difficulty_chosen", _difficulty_chosen)
 	var err := cfg.save(CFG_PATH)
 	if err != OK:
 		push_warning("SettingsManager: cannot save %s (err %d)" % [CFG_PATH, err])
@@ -266,6 +312,8 @@ func load_from_cfg() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(CFG_PATH) != OK:
 		return false
+	var choice: Variant = cfg.get_value("game", "difficulty_chosen", false)
+	_difficulty_chosen = choice is bool and choice
 	from_dict({
 		"volumes": cfg.get_value("audio", "volumes", {}),
 		"language": cfg.get_value("game", "language", _language),
@@ -289,14 +337,17 @@ const GRAPHICS_TIERS := [
 	{"shadows": 2, "textures": 2, "effects": 2, "fps": 1, "resolution": 2},
 ]
 
-func set_difficulty(idx: int) -> void:
-	_settings["difficulty"] = clampi(idx, 0, 2)
+func set_difficulty(idx: int, remember_choice: bool = false) -> void:
+	_difficulty_chosen = _difficulty_chosen or remember_choice
+	_settings["difficulty"] = clampi(idx, 0, DIFFICULTY_ENEMY_LIMITS.size() - 1)
 	EventBus.settings_changed.emit("difficulty", _settings["difficulty"])
 
 ## What each difficulty (Easy, Normal, Hard) scales; Normal is the game as tuned. Readers: base_monster.gd (monster_hp, monster_damage),
 ## player_3d.gd (player_hp, damage_cap: the most one hit takes, 12 HP at Normal, scaled again by the New Game+ level), district_loot.gd (extra_parts: spare repair parts per district),
 ## base_monster.gd (search: the share of the search time; reaction_sec: seconds a monster stands noticing before it chases).
 const DIFFICULTY_PRESETS: Dictionary = {
+	"enemy_count": [0.72, 1.0, 1.25],
+	"battery_drain": [0.82, 1.0, 1.18],
 	"monster_hp": [0.7, 1.0, 1.3],
 	"monster_damage": [0.75, 1.0, 1.25],
 	"player_hp": [1.5, 1.0, 1.0],
@@ -305,6 +356,12 @@ const DIFFICULTY_PRESETS: Dictionary = {
 	"revive": [1.0, 1.0, 0.0],
 	"search": [0.7, 1.0, 1.3],
 	"reaction_sec": [0.5, 0.0, 0.0],
+	"noise_reach": [0.90, 1.06, 1.18],
+	# Conspicuous noise in an unpowered district; quiet feet receive no bonus.
+	"alarm_response": [1.0, 1.22, 1.40],
+	"pursuit": [0.95, 1.06, 1.15],
+	"flush_sec": [1.65, 1.30, 1.05],
+	"overdrive_cost": [16.0, 18.0, 21.0],
 }
 
 func difficulty_scale(kind: String) -> float:
@@ -439,6 +496,21 @@ func _apply_vsync() -> void:
 	DisplayServer.window_set_vsync_mode(
 		DisplayServer.VSYNC_ENABLED if bool(_settings.get("vsync", true)) else DisplayServer.VSYNC_DISABLED)
 
+## Daylight readability for phones: an eye-friendly exposure trim that never
+## changes the twilight lighting law. Persisted by the normal settings save.
+func set_brightness(val: float) -> void:
+	var v: float = clampf(val, 0.75, 1.65) if is_finite(val) else 1.0
+	_settings["brightness"] = v
+	_apply_brightness()
+	EventBus.settings_changed.emit("brightness", v)
+
+func _apply_brightness() -> void:
+	var env: Environment = _find_environment()
+	if env == null:
+		return
+	env.adjustment_enabled = true
+	env.adjustment_brightness = clampf(float(_settings.get("brightness", 1.0)), 0.75, 1.65)
+
 func set_high_contrast(enabled: bool) -> void:
 	_settings["high_contrast"] = enabled
 	_apply_high_contrast()
@@ -453,7 +525,10 @@ func _apply_high_contrast() -> void:
 		# the district LUT OFF 0.5 s after every graphics-tier change -- the
 		# HIGH_CONTRAST_DELAY timer in set_graphics_tier() / _on_node_added() re-runs
 		# this with hc=false, so frames 06-07 came out LUT-off (hue 35/45).
-		env.adjustment_enabled = hc or (env.adjustment_color_correction != null)
+		# The district installs its Environment after the config is loaded.
+		env.adjustment_brightness = float(_settings.get("brightness", 1.0))
+		var brightness_active: bool = not is_equal_approx(float(_settings.get("brightness", 1.0)), 1.0)
+		env.adjustment_enabled = hc or brightness_active or (env.adjustment_color_correction != null)
 		if hc:
 			# Remember the grade the district set before the override, so turning the
 			# option off restores that grade and not a fixed tier value.
@@ -524,7 +599,25 @@ func _on_node_added(n: Node) -> void:
 	if n is GPUParticles3D:
 		_scale_emitter(n, _particle_ratio())
 	elif n is WorldEnvironment:
-		get_tree().create_timer(HIGH_CONTRAST_DELAY).timeout.connect(_apply_high_contrast)
+		_schedule_high_contrast.call_deferred()
+	elif n is Camera3D:
+		_sync_gameplay_draw_distance.call_deferred()
+
+func _process(_delta: float) -> void:
+	# Camera3D.make_current() can switch to an existing camera without adding a node.
+	_sync_gameplay_draw_distance()
+
+func _sync_gameplay_draw_distance() -> void:
+	if not is_inside_tree() or not is_instance_valid(GameManager):
+		return
+	if not GameManager.is_playing() and not GameManager.is_paused():
+		_draw_distance_camera_id = 0
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		_draw_distance_camera_id = 0
+	elif cam.get_instance_id() != _draw_distance_camera_id:
+		_apply_draw_distance(cam)
 
 func set_graphics_tier(idx: int) -> void:
 	idx = clampi(idx, 0, GRAPHICS_TIERS.size() - 1)
@@ -533,22 +626,36 @@ func set_graphics_tier(idx: int) -> void:
 	set_shadow_quality(preset["shadows"])
 	set_texture_quality(preset["textures"])
 	set_effects_quality(preset["effects"])
-	set_fps_cap(preset["fps"])
-	set_resolution(preset["resolution"])
+	# An explicit device cap wins over both manual and adaptive visual presets.
+	if not _settings.get("fps_cap_explicit", false):
+		_apply_fps_cap(preset["fps"])
+	# Presets tune the renderer, not the OS window. Godot can consume
+	# --resolution before get_cmdline_args() on desktop and headless builds.
+	# Only an explicit Resolution selection is allowed to resize the window.
 	_apply_particle_ratio()
 	EventBus.settings_changed.emit("graphics_tier", idx)
-	get_tree().create_timer(HIGH_CONTRAST_DELAY).timeout.connect(_apply_high_contrast)
+	_schedule_high_contrast()
+
+func _resolution_locked() -> bool:
+	for arg in OS.get_cmdline_args():
+		if arg == "--resolution" or arg.begins_with("--resolution="):
+			return true
+	return false
 
 func set_resolution(idx: int) -> void:
 	idx = clampi(idx, 0, RESOLUTIONS.size() - 1)
 	_settings["resolution"] = idx
 	# В полноэкранном режиме менять размер окна нельзя — там разрешение задаёт ОС.
 	var win := get_window()
-	if win != null and win.mode == Window.MODE_WINDOWED:
+	if win != null and win.mode == Window.MODE_WINDOWED and not _resolution_locked():
 		win.size = RESOLUTIONS[idx]
 	EventBus.settings_changed.emit("resolution", idx)
 
 func set_fps_cap(idx: int) -> void:
+	_settings["fps_cap_explicit"] = true
+	_apply_fps_cap(idx)
+
+func _apply_fps_cap(idx: int) -> void:
 	idx = clampi(idx, 0, FPS_STEPS.size() - 1)
 	_settings["fps_cap"] = idx
 	Engine.max_fps = FPS_STEPS[idx]
@@ -599,11 +706,20 @@ func set_effects_quality(idx: int) -> void:
 	EventBus.settings_changed.emit("effects", idx)
 
 func set_draw_distance(v: float) -> void:
-	_settings["draw_distance"] = clampf(v, 10.0, 500.0)
-	var cam := get_viewport().get_camera_3d() if get_viewport() != null else null
-	if cam != null:
-		cam.far = maxf(_settings["draw_distance"], cam.near + 1.0)
-	EventBus.settings_changed.emit("draw_distance", _settings["draw_distance"])
+	if not is_finite(v):
+		return
+	var clip := clampf(v, 10.0, 500.0)
+	if clip == _settings.get("draw_distance"):
+		_sync_gameplay_draw_distance()
+		return
+	_settings["draw_distance"] = clip
+	_draw_distance_camera_id = 0
+	_sync_gameplay_draw_distance()
+	EventBus.settings_changed.emit("draw_distance", clip)
+
+func _apply_draw_distance(cam: Camera3D) -> void:
+	cam.far = maxf(float(_settings.get("draw_distance", 70.0)), cam.near + 1.0)
+	_draw_distance_camera_id = cam.get_instance_id()
 
 ## FINAL HARDENING PASS (BLOCKER 3): one-tap touch feel, data-driven -
 ## each preset is just the 3 knobs already wired live (sensitivity,
@@ -695,6 +811,8 @@ func from_dict(d: Dictionary) -> void:
 				_settings[key] = before[key]
 			else:
 				_settings.erase(key)
+	# A config reload may change the preference without replacing the live camera.
+	_draw_distance_camera_id = 0
 	for key: String in _INT_RANGES:
 		if _settings.has(key):
 			var num: Variant = _settings[key]
@@ -705,6 +823,14 @@ func from_dict(d: Dictionary) -> void:
 				_settings[key] = before[key]
 			else:
 				_settings.erase(key)
+	if s.has("fps_cap") and _settings.has("fps_cap"):
+		# Older configs have no origin bit. A cap different from its preset is an explicit choice.
+		var tier: int = int(_settings.get("graphics_tier", 1))
+		var inferred: bool = int(_settings["fps_cap"]) != int(GRAPHICS_TIERS[tier]["fps"])
+		var explicit: Variant = s.get("fps_cap_explicit", inferred)
+		_settings["fps_cap_explicit"] = explicit if explicit is bool else inferred
+		if is_node_ready():
+			_apply_fps_cap(int(_settings["fps_cap"]))
 	# A settings file is the player's to edit: the two keys the game reads as a rule are put back into their range (a dictionary in `difficulty` raised an error on every hit).
 	# The button size also keeps the touch floor of its setter.
 	if _settings.has("button_size"):

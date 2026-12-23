@@ -11,54 +11,69 @@
     {
       "path": "assets/audio/craft/sfx_ui_hover_tick.ogg",
       "channels": 1,
-      "duration_s": 0.065,
-      "dc_offset": 9e-06,
-      "rms_dbfs": -21.55,
-      "true_peak_dbtp": -7.0,
+      "duration_s": 0.06803,
+      "dc_offset": 1.91e-05,
+      "rms_dbfs": -19.43,
+      "true_peak_dbtp": -5.7,
       "loop_seam": null,
-      "sha256": "e3cdfb31dcf37c2747faa07b8d1b8bbe7a0098eb77b3959dc54ef1bb0a5c8135"
+      "sha256": "9b9cd18cbd77fb07fb80968c6e70d253c1bde592521aa6e6c2293ba109775e55",
+      "sample_rate_hz": 44100,
+      "peak_dbfs": -5.72,
+      "lufs": null
     },
     {
       "path": "assets/audio/craft/sfx_ui_confirm_click.ogg",
       "channels": 1,
-      "duration_s": 0.12,
-      "dc_offset": 0.000289,
-      "rms_dbfs": -17.51,
-      "true_peak_dbtp": -4.46,
+      "duration_s": 0.18002,
+      "dc_offset": 7.08e-06,
+      "rms_dbfs": -25.41,
+      "true_peak_dbtp": -2.8,
       "loop_seam": null,
-      "sha256": "0ad57ba22e9541315ac01190ef4236f2422734ff03d2fc4e6190464ce3c81c96"
+      "sha256": "fe64d7b5ac0339ef3bf41708e0ac1a59433c40425affe27c4562770aaf00e5a4",
+      "sample_rate_hz": 48000,
+      "peak_dbfs": -2.9,
+      "lufs": null
     },
     {
       "path": "assets/audio/craft/sfx_district_restored_sting.ogg",
-      "channels": 2,
+      "channels": 1,
       "duration_s": 6.0,
-      "dc_offset": 0.000273,
-      "rms_dbfs": -15.59,
-      "true_peak_dbtp": -6.3,
+      "dc_offset": 2.2e-06,
+      "rms_dbfs": -17.58,
+      "true_peak_dbtp": -3.2,
       "loop_seam": null,
-      "sha256": "e5e20e8ce1ed364b79c5fee09ac1f3f73f2228bea909a5f9ae747e30316872cf",
-      "sample_peak_dbfs": -3.88
+      "sha256": "3472706b8710410a4bc4193c4041ee16135aa4846c3fdc9366575981e25aca12",
+      "sample_peak_dbfs": -3.88,
+      "sample_rate_hz": 44100,
+      "peak_dbfs": -3.24,
+      "lufs": -16.4
     },
     {
       "path": "assets/audio/craft/sfx_death_cue.ogg",
-      "channels": 2,
+      "channels": 1,
       "duration_s": 4.0,
-      "dc_offset": 0.000154,
-      "rms_dbfs": -14.4,
-      "true_peak_dbtp": -2.5,
+      "dc_offset": 2.98e-05,
+      "rms_dbfs": -15.74,
+      "true_peak_dbtp": -2.9,
       "loop_seam": null,
-      "sha256": "5871002e30844c885c3bd6f2a26a3b35e9da76de4948fe5b6644968a720964de"
+      "sha256": "0bb9fb1068656048bcd0ddd9cb9f3763491a818920ee64ed1a119bd442743977",
+      "sample_rate_hz": 44100,
+      "peak_dbfs": -2.88,
+      "lufs": -17.0
     },
     {
       "path": "assets/audio/craft/amb_sodium_hum_loop.ogg",
       "runtime_status": "reserved",
-      "channels": 2,
-      "duration_s": 10.0,
-      "dc_offset": 7.5e-05,
-      "rms_dbfs": -15.54,
-      "true_peak_dbtp": -6.0,
-      "loop_seam": 0.0,
-      "sha256": "8b205a6e92be4bc1b9a32529a0b163d902b5eac2038d6e54a199b035827081eb"
+      "channels": 1,
+      "duration_s": 9.94,
+      "dc_offset": 7.04e-05,
+      "rms_dbfs": -19.09,
+      "true_peak_dbtp": -7.5,
+      "loop_seam": 0.003448,
+      "sha256": "b237b2a6c292cc3d9c6331a3c8c7037a638e7aefec5b9104014dfb600c4583f7",
+      "sample_rate_hz": 22050,
+      "peak_dbfs": -7.59,
+      "lufs": -19.8
     }
   ]
 }

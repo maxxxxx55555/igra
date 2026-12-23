@@ -1,36 +1,39 @@
 extends Node
 
-# Ночной город: темно, но геометрия обязана читаться.
-#
-# Раньше здесь стояли ambient 0.01 и moon 0.03 — «абсолютная тьма вне источников
-# света». На практике это давало почти чёрный кадр: ни домов, ни дороги, ни
-# силуэта монстра, играть было невозможно. Держим низкую, но ненулевую засветку,
-# а разницу между стадиями восстановления города показываем контрастом.
-
-@export var ambient_energy_default: float = 0.06  # = AMBIENT_DARK until the stage applies
-@export var moon_energy_default: float = 0.12  # = MOON_DARK
-@export var moon_rotation_deg: Vector3 = Vector3(-55.0, -35.0, 0.0)
+# Meter the gradient independently of the directional light on wet streets.
+@export var ambient_energy_default: float = AMBIENT_DARK
+@export var moon_energy_default: float = MOON_DARK
+@export var moon_rotation_deg: Vector3 = Vector3(-32.0, -160.0, 0.0)
 @export var fog_density: float = 0.012
 @export var glow_intensity: float = 0.08
 
-# Стадия района: DARK — только фонарик и луна, FULL — восстановленный свет.
-# Энергии ambient/луны — канон GDD.md:108-111 (DARK 0.03/0.12, STREETS 0.11/0.25,
-# FULL 0.16/0.40); PARTIAL в GDD чисел не имеет и берёт DARK.
 ## The samples of the 3D by tier (Low, Medium, High, Ultra): off, 2x, 2x, 4x. The 4x cost 5.5 to 9 ms of the 19 ms GPU frame of the High tier on the dev iGPU (docs/PERF_PASS.md, Session 23).
 const MSAA_BY_TIER: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
-const AMBIENT_DARK: float = 0.06
-const AMBIENT_COLOR_DARK: Color = Color(0.24, 0.32, 0.36)  # readable menu-canon slate-teal lift
+const AMBIENT_DARK: float = 0.035
+const AMBIENT_COLOR_DARK: Color = Color(0.06, 0.08, 0.10)
 const AMBIENT_COLOR_LIT: Color = Color(0.25, 0.33, 0.37)  # stage-2 slate-teal lift
 const AMBIENT_COLOR_FULL: Color = Color(0.26, 0.34, 0.38)
-const MOON_DARK: float = 0.24
-const MOON_LIT: float = 0.25
-const MOON_FULL: float = 0.55
-const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [0.06, 0.06, 0.09, 0.14]
-## Rain retains the same restrained fog illumination at every restoration stage.
-const FOG_LIGHT_BY_STAGE: Array[float] = [0.28, 0.28, 0.30, 0.32]
-## The moon casts a shadow only where it is bright enough to show one: the dark and the
-## lit stages sit at 0.24 and 0.25, where the shadow is invisible and cost a quarter of the
-## first district's draw calls (66 of 235, windowed perf_check_scene). Only FULL (0.55) pays.
+const ZENITH := Color("#030508")
+const HORIZON := Color("#0c131a")
+const BLEND_SECONDS := 0.85
+const SKY_MIST := 0.40
+const POWERED_FOG_SCALE := 0.80
+const DARK_MIST := Color("#1c2733")
+const DARK_ZENITH := Color("#101315")
+const MOON_DARK: float = 0.085
+const MOON_PARTIAL: float = 0.17
+const MOON_LIT: float = 0.299
+const MOON_FULL: float = 0.42
+## A full mirror of the moon at an exposure of 8 painted the puddles chalk white. Overcast
+## night keeps only a trace; the sheen on wet asphalt comes from the lamps that stand over it.
+const MOON_SHEEN: float = 0.01
+const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.12, 0.19, 0.24]
+const FOG_LIGHT_BY_STAGE: Array[float] = [0.116, 0.19, 0.34, 0.40]
+# Fixed camera metering for the real spot, not auto-exposure. Changing the
+# torch or the view never brings up the background or pumps the sodium lights.
+const CAMERA_GAIN_BY_STAGE: Array[float] = [11.8, 8.0, 8.0, 8.0]
+const SKY_GAIN_BY_STAGE: Array[float] = [0.46, 0.85, 1.08, 1.20]
+## Only FULL pays for a directional shadow pass.
 const MOON_SHADOW_MIN: float = 0.30
 # Свечение вокруг игрока: в тёмном районе его нет, с восстановлением растёт.
 const GLOW_DARK: float = 0.0
@@ -49,14 +52,27 @@ const VISUAL_QUALITY: String = "res://assets/config/visual_quality.tres"
 var _we: WorldEnvironment = null
 var _env: Environment = null
 var _moon: DirectionalLight3D = null
+var _dome: ProceduralSkyMaterial
+var _rain: GPUParticles3D
+var _dark_rain: StandardMaterial3D
+var _low_rain: StandardMaterial3D
+var _rain_layers: int = 1
+var _tier: int = 2
 var _player_glow: OmniLight3D = null
 var _override_frames: int = 5
 var _postfx: Dictionary = {}
 var _postfx_overlay: Node = null
 
 func _ready() -> void:
-	var root = get_tree().current_scene
-	if root == null: root = get_tree().root
+	# Allow the first five frames for the district rig to finish mounting.
+	process_priority = 52
+	set_process(true)
+	var root := get_tree().current_scene
+	if not is_instance_valid(root) or root.is_queued_for_deletion():
+		# A scene swap can briefly clear current_scene. Keep the rig with its world.
+		root = get_parent()
+	if not is_instance_valid(root) or root.is_queued_for_deletion():
+		return
 
 	var we: WorldEnvironment = _find_we(root)
 	if we == null:
@@ -88,11 +104,11 @@ func _ready() -> void:
 	_moon.light_energy = moon_energy_default
 	_moon.light_color = Color("#536f84")
 	_moon.rotation_degrees = moon_rotation_deg
+	_moon.light_specular = MOON_SHEEN
 	ShadowAndRestorationRig.configure_mobile_shadows(null, _moon)
 	_moon.shadow_enabled = _moon_shadows_enabled(moon_energy_default)
 
-	# Flashlight defaults (set on player scene)
-	# - spot_range = 8.0, spot_angle = 45, light_energy = 1.0, color = #c9a24a
+	_mount_night_dome()
 
 	EventBus.settings_changed.connect(_on_settings_changed)
 	EventBus.district_stage_changed.connect(_on_district_stage_changed)
@@ -103,6 +119,34 @@ func _ready() -> void:
 	_player_glow = _find_player_glow()
 	_boot_look()
 
+
+# Use the same moonless gradient on every renderer. The scene shader bakes in a corona.
+func _mount_night_dome() -> void:
+	if _env.sky == null:
+		_env.sky = Sky.new()
+	_env.background_mode = Environment.BG_SKY
+	_dome = ProceduralSkyMaterial.new()
+	_dome.sky_top_color = ZENITH
+	_dome.ground_bottom_color = ZENITH
+	_dome.sky_horizon_color = HORIZON
+	_dome.ground_horizon_color = HORIZON
+	_dome.sky_curve = 0.34
+	_dome.ground_curve = 0.16
+	# Keep directional lighting on geometry without the procedural solar disc.
+	_dome.sun_angle_max = 0.0
+	_moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	_env.sky.sky_material = _dome
+
+func _meter_night_dome() -> void:
+	# The backdrop is not an exposure compensation for the direction of the moon.
+	# In particular, a dimmer key must never turn up the sky or the wet road.
+	var gain := SKY_GAIN_BY_STAGE[_lighting_stage]
+	_env.fog_sun_scatter = 0.0
+	_env.fog_aerial_perspective = 0.0
+	_env.background_energy_multiplier = 1.0 if _dome != null else gain
+	if _dome != null:
+		_dome.sky_energy_multiplier = gain
+		_dome.ground_energy_multiplier = gain
 
 func _exit_tree() -> void:
 	if not is_instance_valid(EventBus):
@@ -126,43 +170,35 @@ var _lighting_stage: int = DistrictData.Stage.DARK
 ## The fog density the current graphics tier asks for; the district's own density is
 ## scaled by it so the tier is visible in the mist without erasing the district look.
 var _tier_fog: float = 0.014
+var _tier_exposure: float = 1.0
+var _district: StringName = &"suburbs"
+var _blend: Tween
+var _mist: Color
 
 
 func _apply_cinematic_night() -> void:
 	if _we == null or _env == null:
 		return
 	_VISUAL_THEME.apply_cinematic_night_env(_we)
+	_env.tonemap_exposure = _tier_exposure * CAMERA_GAIN_BY_STAGE[_lighting_stage]
 	_env.ambient_light_energy = CINEMATIC_AMBIENT_BY_STAGE[_lighting_stage]
-	var restored := _lighting_stage == DistrictData.Stage.FULL
-	if restored:
-		_env.ambient_light_color = AMBIENT_COLOR_FULL
-		_env.ambient_light_sky_contribution = 0.0
+	var powered := _lighting_stage >= DistrictData.Stage.STREETS
+	_env.background_color = ZENITH
+	_env.ambient_light_sky_contribution = 0.0
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_BG if powered else Environment.REFLECTION_SOURCE_DISABLED
 	_env.fog_light_energy = FOG_LIGHT_BY_STAGE[_lighting_stage]
+	_apply_palette()
 	_env.adjustment_enabled = true
-	_env.adjustment_brightness = 1.0
-	_env.adjustment_contrast = 1.01 if restored else 1.04
-	_env.adjustment_saturation = 1.05
+	# The owner's daylight brightness slider is persisted; never reset it here.
+	var _sm := get_node_or_null("/root/SettingsManager")
+	var _bright: float = float(_sm.get_setting("brightness", 1.0)) if _sm != null else 1.0
+	_env.adjustment_brightness = clampf(_bright, 0.75, 1.65)
+	_env.adjustment_contrast = 1.01 if powered else 1.0
+	_env.adjustment_saturation = 1.05 if _lighting_stage == DistrictData.Stage.DARK else 0.93
 	if is_inside_tree():
 		var overlay := _find_postfx_overlay()
 		if overlay != null:
-			overlay.set_shadow_toe(_lighting_stage < DistrictData.Stage.STREETS)
-
-## The menu-canon grade blended 46% of a near-black tint over the frame and added a
-## 0.22 vignette: flat gray mud that crushed the street's dark end. Keep the split tone
-## and the sodium halation, drop the lift so the wet asphalt and the lamps read clean.
-func _de_mud_grade(overlay: Node) -> void:
-	if overlay == null or not is_instance_valid(overlay):
-		return
-	var grade := overlay.find_child("CraftSodiumGradeOverlay", true, false) as ColorRect
-	if grade == null or not (grade.material is ShaderMaterial):
-		return
-	var mat := grade.material as ShaderMaterial
-	mat.set_shader_parameter("grade_strength", 0.16)
-	mat.set_shader_parameter("shadow_tint", Color(0.055, 0.094, 0.129, 1.0))
-	mat.set_shader_parameter("vignette_strength", 0.0)
-	mat.set_shader_parameter("halation_strength", 0.20)
-	mat.set_shader_parameter("contrast_lift", 1.02 if _lighting_stage == DistrictData.Stage.FULL else 1.10)
-	mat.set_shader_parameter("mid_pivot", 0.22)
+			overlay.set_shadow_toe(not powered)
 
 ## The order the look boots in (docs/VISUAL_PASS.md section 8, W1 to W7), in one place so that it cannot be scrambled: the preset of the profile, the camera attributes, the numbers of the
 ## graphics tier, the colours of the stage, then the LUT and the post-fx LAST, because they refine the preset and do not replace it. The materials of the lamps and the roads (W4, W5) follow with each
@@ -174,6 +210,7 @@ func _boot_look() -> void:
 	_postfx = _load_postfx_presets()
 	var dm := get_node_or_null("/root/DistrictManager")
 	if dm != null:
+		_district = StringName(dm.current_district)
 		apply_for_stage(dm.get_stage(dm.current_district))
 		_apply_lut(dm.current_district)
 		_apply_postfx(dm.current_district)
@@ -181,41 +218,97 @@ func _boot_look() -> void:
 	_apply_cinematic_night()
 	if get_node_or_null("WeatherParticles") == null:
 		add_child(_Weather.new())
+	# The weather scenes are reused elsewhere; never mutate their shared meshes/materials.
+	_rain = get_node_or_null("WeatherParticles/Rain") as GPUParticles3D
+	if _rain != null and _rain.draw_pass_1 is QuadMesh:
+		_rain_layers = _rain.layers
+		var original := _rain.draw_pass_1.surface_get_material(0) as StandardMaterial3D
+		_low_rain = original.duplicate() as StandardMaterial3D
+		_low_rain.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_low_rain.albedo_color = Color(0.22, 0.25, 0.28, 0.012)
+		_low_rain.disable_fog = true
+		_low_rain.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_sync_dark_rain()
+	var drops := get_node_or_null("WeatherParticles/FogDrops") as GPUParticles3D
+	if drops != null and drops.draw_pass_1 is QuadMesh:
+		var wisps := drops.draw_pass_1.surface_get_material(0).duplicate() as StandardMaterial3D
+		wisps.billboard_keep_scale = true
+		wisps.albedo_color = Color(0.74, 0.79, 0.83, 0.28)
+		wisps.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		wisps.distance_fade_min_distance = 1.2
+		wisps.distance_fade_max_distance = 2.8
+		drops.material_override = wisps
 
-func _process(delta: float) -> void:
+
+func _sync_dark_rain() -> void:
+	if not is_instance_valid(_rain):
+		return
+	if _lighting_stage == DistrictData.Stage.DARK:
+		_rain.layers = ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER
+		if _tier == 0:
+			_rain.material_override = _low_rain
+		else:
+			if _dark_rain == null:
+				_build_lit_rain()
+			_rain.material_override = _dark_rain
+	else:
+		_rain.layers = _rain_layers
+		_rain.material_override = null
+
+
+## Low never constructs a lit particle material, including on a cold boot.
+func _build_lit_rain() -> void:
+	_dark_rain = _rain.draw_pass_1.surface_get_material(0).duplicate() as StandardMaterial3D
+	_dark_rain.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	_dark_rain.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_dark_rain.albedo_color.a = 0.16
+	# Droplets scatter a direct beam; without one they neither add light
+	# nor lay a black alpha streak over the distant industrial skyline.
+	_dark_rain.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_dark_rain.disable_ambient_light = true
+	_dark_rain.disable_fog = true
+
+
+func _process(_delta: float) -> void:
 	if _override_frames > 0:
 		_override_frames -= 1
 		var dm := get_node_or_null("/root/DistrictManager")
 		if dm:
 			apply_for_stage(dm.get_stage(dm.current_district))
+	# DistrictAtmosphere writes its legacy airlight at priority 51 each frame.
+	# Finish the grade after it, including during interrupted transitions.
+	if _env != null and not _env.fog_light_color.is_equal_approx(_mist):
+		_env.fog_light_color = _mist
+
 
 func apply_for_stage(stage: int) -> void:
 	if _env == null:
 		return
 	_lighting_stage = clampi(stage, 0, CINEMATIC_AMBIENT_BY_STAGE.size() - 1)
-	var ambient_color: Color
+	_sync_dark_rain()
 	var moon_energy: float
 	var glow_energy: float
-	match stage:
-		0, 1:
-			ambient_color = AMBIENT_COLOR_DARK
+	match _lighting_stage:
+		0:
 			moon_energy = MOON_DARK
 			glow_energy = GLOW_DARK
+		1:
+			moon_energy = MOON_PARTIAL
+			glow_energy = GLOW_DARK
 		2:
-			ambient_color = AMBIENT_COLOR_LIT
 			moon_energy = MOON_LIT
 			glow_energy = GLOW_LIT
 		_:
-			ambient_color = AMBIENT_COLOR_FULL
 			moon_energy = MOON_FULL
 			glow_energy = GLOW_FULL
-	_env.ambient_light_color = ambient_color
+	if _we == null:
+		_apply_palette()
 	# The ambient energy follows the stage here, not only in _apply_cinematic_night: that
 	# one returns early when the WorldEnvironment node is absent, which left every stage at
 	# the same 0.06 and made a district look lit the same in DARK and FULL.
 	_env.ambient_light_energy = CINEMATIC_AMBIENT_BY_STAGE[clampi(stage, 0, CINEMATIC_AMBIENT_BY_STAGE.size() - 1)]
 	_env.fog_light_energy = FOG_LIGHT_BY_STAGE[clampi(stage, 0, FOG_LIGHT_BY_STAGE.size() - 1)]
-	_apply_menu_canon_fog(stage)
+	_meter_night_dome()
 	if _moon:
 		_moon.light_energy = moon_energy
 		_moon.shadow_enabled = _moon_shadows_enabled(moon_energy)
@@ -224,41 +317,38 @@ func apply_for_stage(stage: int) -> void:
 	_apply_cinematic_night()
 
 
-## Wave 3: the cold slate-teal mist of the owner's main-menu reference
-## (#142126) and its per-stage density. The stage table above still owns the
-## ambient energy and the fog light, so the lighting gates keep their numbers.
-func _apply_menu_canon_fog(_stage: int) -> void:
-	_apply_menu_canon_fog_color()
-	if _env == null:
-		return
-	var id := StringName(DistrictManager.current_district)
-	var plan := DistrictArchitect11.blueprint(id)
-	# The tier owns the density (settings-persist and the dropdown read it); the district
-	# keeps its signature through the fog colour and the lighting plan below.
-	_env.fog_density = _tier_fog
-	_env.fog_light_color = Color(0.18, 0.26, 0.29)
-	# The moon can already be gone when a stage change lands after a scene
-	# swap; the fog tint still applies, the light colour simply has no target.
-	if _moon != null and is_instance_valid(_moon):
-		var raw_moon: Color = Color(plan.ambient_hex).lightened(0.32)
-		_moon.light_color = Color(0.72 * 0.78 + raw_moon.r * 0.22, 0.77 * 0.78 + raw_moon.g * 0.22, 0.80 * 0.78 + raw_moon.b * 0.22, 1.0)
-
-
-## The mist's colour and sky contribution are safe to reapply at any time;
-## the density floor is not. A graphics-tier switch must keep the table's
-## own density (0.012 Low, 0.015 Ultra): settings-persist and LOOK1 prove
-## that the dropdown really reaches the live Environment. The stage floor
-## is applied at boot and on stage/district changes instead, so the menu
-## canon still owns the look whenever the world actually changes.
-func _apply_menu_canon_fog_color() -> void:
-	if _env == null:
-		return
-	_env.fog_light_color = Color(0.18, 0.26, 0.29)
-	# The Low tier keeps its own thin sky (the preset's 0.1); above it the mist
-	# carries the whole sky, which is what makes the reference read as night air.
-	if int(SettingsManager.get_setting("graphics_tier", 2)) > 0:
-		_env.fog_sky_affect = 0.85
-
+## Stage energy changes immediately. Blend only the district colours and mist.
+func _apply_palette() -> void:
+	if _blend != null and _blend.is_valid():
+		_blend.kill()
+	var theme := DistrictThemes.get_theme(_district)
+	var ambient: Color = theme.ambient
+	var mist := DARK_MIST.lerp(theme.dark_fog, 0.05)
+	var density := _tier_fog * float(theme.fog_density) / 0.014
+	if _lighting_stage == DistrictData.Stage.PARTIAL:
+		mist = mist.lerp(theme.fog, 0.24)
+	elif _lighting_stage >= DistrictData.Stage.STREETS:
+		var base := AMBIENT_COLOR_FULL if _lighting_stage == DistrictData.Stage.FULL else AMBIENT_COLOR_LIT
+		ambient = base.lerp(ambient, 0.40)
+		# The district owns the hue. Stage energy controls how much airlight reaches the lens.
+		mist = theme.fog
+		density *= POWERED_FOG_SCALE
+	_env.ambient_light_color = ambient
+	_mist = mist
+	_env.fog_light_color = mist
+	_env.fog_density = density
+	_env.fog_sky_affect = SKY_MIST if _dome != null else 0.0
+	if is_instance_valid(_moon):
+		_moon.light_color = theme.moon
+	if _dome != null:
+		# A barely visible backdrop outlines unpowered roofs without lighting the street.
+		var top: Color = DARK_ZENITH if _lighting_stage == DistrictData.Stage.DARK else theme.sky
+		_dome.sky_top_color = top
+		_dome.ground_bottom_color = top
+		# A little industrial exhaust at infinity; the yards, street fog and zenith stay slate.
+		var horizon: Color = theme.get("horizon", HORIZON) if _lighting_stage > DistrictData.Stage.DARK else HORIZON
+		_dome.sky_horizon_color = horizon
+		_dome.ground_horizon_color = HORIZON
 
 
 ## Static audit 2026-09-08: this owns the ONE global WorldEnvironment/Moon/
@@ -280,6 +370,11 @@ func _on_district_stage_changed(_id: StringName, stage: int) -> void:
 	if dm != null and _id != dm.current_district:
 		return
 	apply_for_stage(stage)
+	# The curb and asphalt share a single light cue with the restored lamps.
+	for street: Node in get_tree().get_nodes_in_group(&"street_builder"):
+		if not street.is_queued_for_deletion() and street.get("district_id") == _id:
+			preload("res://scripts/art/pbr_sets.gd").dress_street(street, stage)
+			preload("res://scripts/world/district_grading.gd").grade_asphalt(street, stage, _id)
 
 ## A district entered is lit by its own stage at once. Only a stage change of the current district, the shadows setting and the weather's tick (every 45 s) applied the stage's ambient, moon and glow, so a
 ## travel or a step over a boundary kept the lighting of the district left for up to 45 s (CORRECTION_LOG 252). The id comes with the signal: the manager's current district may not be set yet.
@@ -287,9 +382,35 @@ func _apply_stage_of(district_id: StringName) -> void:
 	if not is_inside_tree():
 		return
 	var dm := get_node_or_null("/root/DistrictManager")
+	if dm == null or _env == null:
+		return
+	_override_frames = 0
+	_district = district_id
+	var fog := _mist
+	var density := _env.fog_density
+	var ambient := _env.ambient_light_color
+	var moon := _moon.light_color if is_instance_valid(_moon) else Color.BLACK
+	var sky := _dome.sky_top_color if _dome != null else ZENITH
 	_apply_moon_bias(district_id)
-	if dm != null:
-		apply_for_stage(dm.get_stage(String(district_id)))
+	apply_for_stage(dm.get_stage(String(district_id)))
+	_blend = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if _lighting_stage != DistrictData.Stage.DARK:
+		_blend_from(self, ^"_mist", fog)
+		_env.fog_light_color = fog
+	_blend_from(_env, ^"fog_density", density)
+	_blend_from(_env, ^"ambient_light_color", ambient)
+	if is_instance_valid(_moon):
+		_blend_from(_moon, ^"light_color", moon)
+	if _dome != null:
+		_blend_from(_dome, ^"sky_top_color", sky)
+		_blend_from(_dome, ^"ground_bottom_color", sky)
+
+
+func _blend_from(target: Object, property: NodePath, previous: Variant) -> void:
+	var destination: Variant = target.get_indexed(property)
+	target.set_indexed(property, previous)
+	_blend.tween_property(target, property, destination, BLEND_SECONDS)
+
 
 ## VISUAL_PASS W1: graphics_tier (SettingsManager, 0..3) selects a preset
 ## dict from visual_quality.tres (each tier, Ultra included, has its own
@@ -297,6 +418,8 @@ func _apply_stage_of(district_id: StringName) -> void:
 ## before the district stage/LUT/postfx application below, which refine
 ## rather than replace this base — matches the wiring spec's stated order.
 func _apply_graphics_tier(tier: int) -> void:
+	_tier = tier
+	_sync_dark_rain()
 	## G-MSAA (RELEASE_GAP_FINAL §3): the tier is applied from SettingsManager's
 	## settings_changed signal, and the headless suite drives that signal on an
 	## instance that is not inside a tree yet - get_viewport() is null there and the
@@ -315,12 +438,13 @@ func _apply_graphics_tier(tier: int) -> void:
 	if vq == null:
 		return
 	var names := ["low", "medium", "high", "ultra"]  # C06: ultra is its own preset (fog 0.015, particles 150%)
-	var name: String = names[clampi(tier, 0, names.size() - 1)]
-	var p: Dictionary = vq.get_meta(name, {})
+	var quality_name: String = names[clampi(tier, 0, names.size() - 1)]
+	var p: Dictionary = vq.get_meta(quality_name, {})
 	if p.is_empty():
 		return
-	_env.tonemap_mode = int(p.get("tonemap_mode", Environment.TONE_MAPPER_ACES))
-	_env.tonemap_exposure = float(p.get("tonemap_exposure", 1.0))
+	_env.tonemap_mode = int(p.get("tonemap_mode", Environment.TONE_MAPPER_ACES)) as Environment.ToneMapper
+	_tier_exposure = float(p.get("tonemap_exposure", 1.0))
+	_env.tonemap_exposure = _tier_exposure * CAMERA_GAIN_BY_STAGE[_lighting_stage]
 	_env.glow_enabled = bool(p.get("glow_enabled", true))
 	_env.glow_bloom = float(p.get("glow_bloom", _env.glow_bloom))
 	_env.glow_intensity = float(p.get("glow_intensity", _env.glow_intensity))
@@ -328,20 +452,13 @@ func _apply_graphics_tier(tier: int) -> void:
 	_env.glow_hdr_threshold = float(p.get("glow_hdr_threshold", _env.glow_hdr_threshold))
 	_env.fog_density = float(p.get("fog_density", _env.fog_density))
 	_tier_fog = _env.fog_density
-	_env.fog_sky_affect = float(p.get("fog_sky_affect", _env.fog_sky_affect))
-	# The tier table owns fog_density on a switch (settings-persist / LOOK1
-	# read the exact numbers); the menu-canon stage floor is applied by
-	# apply_for_stage() at boot and on world changes. Only the mist's colour
-	# is refreshed here so it survives a settings change.
-	_apply_menu_canon_fog_color()
-	_env.ssao_enabled = bool(p.get("ssao_enabled", false)) and RenderingServer.get_current_rendering_method() == "forward_plus"
+	if _env.sky != null:
+		_env.sky.radiance_size = Sky.RADIANCE_SIZE_32
+	_env.ssao_enabled = false
 	_env.adjustment_enabled = true
 	_env.adjustment_contrast = float(p.get("contrast", 1.0))
 	_env.adjustment_saturation = float(p.get("saturation", 1.0))
 	_apply_cinematic_night()
-	# The cinematic theme writes its own flat mist; the tier's density is the one the
-	# settings gate and the dropdown read, so it is restored after the theme.
-	_env.fog_density = _tier_fog
 
 func _on_settings_changed(key: String, value: Variant) -> void:
 	if key == "shadows":
@@ -362,7 +479,7 @@ func _on_settings_changed(key: String, value: Variant) -> void:
 		_apply_lut(district_id)
 		_apply_postfx(district_id)
 
-func _on_weather_changed(_weather: int, _name: String, _fog: float, _rain: float) -> void:
+func _on_weather_changed(_weather: int, _name: String, _fog: float, _rain_strength: float) -> void:
 	if not is_inside_tree():
 		return
 	var dm := get_node_or_null("/root/DistrictManager")
@@ -397,7 +514,7 @@ func _apply_lut(district_id: StringName) -> void:
 ## 2026-09-13 FINALE merge: cinematic post-fx presets per district
 ## (assets/textures/postfx/README.md). Bloom lands on this WorldEnvironment
 ## (already the one live Environment — see _apply_lut's comment above);
-## vignette/chroma/grain land on the PostProcessOverlay CanvasLayer, found
+## vignette and grain land on the PostProcessOverlay CanvasLayer, found
 ## lazily the same way hud_3d.gd finds its VignetteOverlay child. A missing
 ## file or a district with no preset row leaves everything at its already-
 ## shipped default — safe identity fallback, same policy as _apply_lut.
@@ -425,13 +542,10 @@ func _apply_postfx(district_id: StringName) -> void:
 	var overlay := _find_postfx_overlay()
 	if overlay == null or not is_inside_tree():
 		return
-	# A restrained screen-edge vignette: 0.0 was the flat gray frame that buried the
-	# street, 0.55 was too heavy; 0.18 keeps the edges and the street both readable.
+	# Preserve mid-field detail; the HUD owns the separate distress cue.
 	if overlay.has_method("set_vignette_strength"):
-		overlay.set_vignette_strength(0.18)
-	var chroma: Dictionary = preset.get("chroma", {})
-	if overlay.has_method("set_chroma_amount"):
-		overlay.set_chroma_amount(float(chroma.get("amount_px_1080p", 0.0)))
+		overlay.set_vignette_strength(0.06)
+	# Leave colour separation to the brief damage pulse, never the district grade.
 	var grain: Dictionary = preset.get("grain", {})
 	if overlay.has_method("set_grain_intensity"):
 		overlay.set_grain_intensity(clampf(float(grain.get("intensity", 0.03)), 0.0, 0.05))

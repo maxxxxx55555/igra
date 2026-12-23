@@ -25,25 +25,31 @@ static func run(r: Node) -> void:
 	await _tutorial(r)
 	r._playing()
 
-## JUICE1: a hit-stop freezes time (a quarter speed) for 80 ms at most of real time, gives back the time scale it found (a run at 2x comes back to 2x),
+## JUICE1: a hit-stop freezes time (a quarter speed) for 80 ms at most of real time, gives back the time scale it found but never one over 1x (a run forced to 2x comes back to 1x),
 ## and does nothing with Reduce Time Effects.
 static func _hit_stop(r: Node) -> void:
 	var scale0: float = Engine.time_scale
 	SettingsManager.set_setting("reduce_time_fx", false)
+	await r.get_tree().process_frame  # a stalled frame must not swallow the dip
+	if not is_instance_valid(r):
+		return
+	var started: int = Time.get_ticks_msec()  # a timer counts from the frame it was made in
+	await r.get_tree().process_frame
+	if not is_instance_valid(r):
+		return
 	Engine.time_scale = 2.0
-	var started: int = Time.get_ticks_msec()
 	WowDirector.hit_stop(80.0)
 	var dipped: float = Engine.time_scale
-	while not is_equal_approx(Engine.time_scale, 2.0) and Time.get_ticks_msec() - started < 400:
+	while not is_equal_approx(Engine.time_scale, 1.0) and Time.get_ticks_msec() - started < 400:
 		await r.get_tree().process_frame
 	var elapsed: int = Time.get_ticks_msec() - started
 	var back: float = Engine.time_scale
 	SettingsManager.set_setting("reduce_time_fx", true)
 	WowDirector.hit_stop(80.0)
-	var gated: bool = is_equal_approx(Engine.time_scale, 2.0)
+	var gated: bool = is_equal_approx(Engine.time_scale, 1.0)
 	SettingsManager.set_setting("reduce_time_fx", false)
 	Engine.time_scale = scale0
-	r._ok(is_equal_approx(dipped, 0.5) and elapsed >= 75 and elapsed <= 140 and is_equal_approx(back, 2.0) and gated, "JUICE1 hit-stop: a run at 2x dips to %.2fx, is back at %.1fx after %d ms of real time (80 ms asked), and does nothing with Reduce Time Effects (%s)" % [dipped, back, elapsed, gated])
+	r._ok(is_equal_approx(dipped, 0.5) and elapsed >= 75 and elapsed <= 140 and is_equal_approx(back, 1.0) and gated, "JUICE1 hit-stop: a run at 2x dips to %.2fx, is back at %.1fx after %d ms of real time (80 ms asked), and does nothing with Reduce Time Effects (%s)" % [dipped, back, elapsed, gated])
 
 ## JUICE5 (CORRECTION_LOG 246): a hit-stop that starts inside a cinematic's slow-motion (a run at 0.5x) while the cinematic ends (it writes 1.0) leaves the 1.0: it gives back the scale it found only if the scale is still its own dip.
 static func _hit_stop_at_the_end_of_a_slow_motion(r: Node) -> void:
@@ -59,26 +65,35 @@ static func _hit_stop_at_the_end_of_a_slow_motion(r: Node) -> void:
 	Engine.time_scale = scale0
 	r._ok(is_equal_approx(after, 1.0), "JUICE5 hit-stop at the end of a slow-motion: the cinematic wrote 1.0 during the dip of a run at 0.5x and the time scale reads %.2fx 200 ms later (0.50x is the scale the dip found)" % after)
 
-## JUICE2: a melee hit that lands stops time for 50 ms (80 ms for the last hit of a combo).
+## JUICE2: a heavy blow the player sees (30 % of the target's health, or its last) dips the time to 0.32x; a graze leaves it alone (WowDirector.combat_impact).
 static func _melee_stops_time(r: Node) -> void:
 	var player: Node3D = r._player
-	var monster: Node3D = r._monster("crawler_3d", FAR)
+	var cam: Camera3D = r.get_viewport().get_camera_3d()
+	var monster: Node3D = r._monster("crawler_3d", cam.global_position - cam.global_basis.z * 1.5 - Vector3.UP)
+	monster.set("_seen_in_beam", true)
 	var phase0: Variant = player.get("_attack_phase")
 	var stops: Array[float] = []
-	for finisher: bool in [false, true]:
+	var tree := r.get_tree()
+	await tree.physics_frame
+	if not is_instance_valid(tree):
+		return
+	for heavy: bool in [false, true]:
 		player.set("_attack_phase", "active")
 		player.set("_hit_registered", false)
 		player.set("_attack_idx", 0)
-		player.set("_chain_landed", finisher)
+		player.set("_chain_landed", false)
+		monster.set("_beam_light", null)
+		monster.set("max_hp", 20.0 if heavy else 1000.0)
 		monster.set("hp", 1000.0)
 		monster.set("ai_state", BaseMonster.State.IDLE)
 		player.call("_on_attack_hit", monster)
 		stops.append(Engine.time_scale)
-		await r.get_tree().create_timer(0.3).timeout
+		await tree.create_timer(0.3).timeout
 	player.set("_attack_phase", phase0)
 	player.set("_chain_landed", false)
-	monster.queue_free()
-	r._ok(is_equal_approx(stops[0], 0.25) and is_equal_approx(stops[1], 0.25) and is_equal_approx(Engine.time_scale, 1.0), "JUICE2 melee hit-stop: time slows to %.2fx on a landed hit and %.2fx on a combo's last hit, and is back at %.1fx 0.3 s later" % [stops[0], stops[1], Engine.time_scale])
+	if is_instance_valid(monster):
+		monster.queue_free()
+	r._ok(is_equal_approx(stops[0], 1.0) and is_equal_approx(stops[1], 0.32) and is_equal_approx(Engine.time_scale, 1.0), "JUICE2 melee hit-stop: time runs at %.2fx on a graze and %.2fx on a heavy blow, and is back at %.1fx 0.3 s later" % [stops[0], stops[1], Engine.time_scale])
 
 ## JUICE3: the shake is in proportion to the trauma; at full trauma a point 5 m ahead moves 4 px or less of a 1080p frame in the narrowest view the camera uses (an interior's), and a damage
 ## hit (0.3) still moves it by half a pixel or more.
@@ -297,7 +312,7 @@ static func _ui_feedback(r: Node) -> void:
 	var still: bool = is_equal_approx(button.scale.x, 1.0)
 	SettingsManager.set_setting("reduce_ui_motion", false)
 	holder.queue_free()
-	r._ok(wired and left and is_equal_approx(pressed, 0.95) and settled and absf(grown - ThemeSetup.HOVER_SCALE.x) < 0.005 and button.mouse_entered.is_connected(UISFX.hover) and shrunk and still, "POL1 ui feedback: button, check box and tabs wired (%s), the HUD's button and a screen's own click left alone (%s), press %.2f then back (%s), hover %.3f (ThemeSetup's swell) with the tick wired, then back (%s), still with Reduce UI Motion (%s)" % [wired, left, pressed, settled, grown, shrunk, still])
+	r._ok(wired and left and is_equal_approx(pressed, 0.95) and settled and absf(grown - ThemeSetup.HOVER_SCALE.x) < 0.005 and button.mouse_entered.get_connections().any(func(c: Dictionary) -> bool: return (c["callable"] as Callable).get_object() == UISFX) and shrunk and still, "POL1 ui feedback: button, check box and tabs wired (%s), the HUD's button and a screen's own click left alone (%s), press %.2f then back (%s), hover %.3f (ThemeSetup's swell) with the tick wired, then back (%s), still with Reduce UI Motion (%s)" % [wired, left, pressed, settled, grown, shrunk, still])
 
 ## POL2: a screen built from a script slides in (0.3 s) and fades out (0.15 s): after a close it is closed for the logic at once and still on screen, then hidden with
 ## its alpha back; opened again while it fades it stays; with Reduce UI Motion it hides at once.
@@ -335,10 +350,18 @@ static func _tutorial(r: Node) -> void:
 	var tutorial: Node = r.get_node("/root/TutorialSystem")
 	var done0: Array = (tutorial.get("_completed_steps") as Array).duplicate()
 	var active0: Variant = tutorial.get("_tutorial_active")
+	var restored0: bool = GameManager.restored_run
+	GameManager.restored_run = false  # an earlier case loads a save, and a loaded run has no first hint
 	tutorial.set("_completed_steps", [])
 	tutorial.set("_tutorial_active", false)
+	r._playing()
+	UIManager.close_all_blocking()
+	EventBus.hud_visibility_changed.emit(true)
 	tutorial.call("_on_game_started")
+	await r.get_tree().process_frame
 	var panel := tutorial.get("_hint_panel") as Control
+	if not is_instance_valid(r) or not is_instance_valid(panel):
+		return
 	var label := panel.find_child("HintText", true, false) as Label
 	var shown: bool = panel.visible
 	var lang0: String = LocalizationManager.current_lang
@@ -346,14 +369,18 @@ static func _tutorial(r: Node) -> void:
 	var english: String = label.text
 	LocalizationManager.set_language("ru")
 	await r.get_tree().process_frame
+	if not is_instance_valid(r):
+		return
 	var german: String = label.text
 	LocalizationManager.set_language(lang0)
 	panel.visible = false
 	tutorial.call("_on_game_started")  # a new run after a death starts the tutorial's step again
+	await r.get_tree().process_frame
 	var back: bool = panel.visible and label.text != ""
 	var panels: int = tutorial.find_children("TutorialHint", "Control", true, false).size()
 	tutorial.set("_completed_steps", done0)
 	tutorial.set("_tutorial_active", active0)
+	GameManager.restored_run = restored0
 	panel.visible = false
 	r._ok(shown and english != "" and german != english and back and panels == 1, "TUT1 hints: the first hint shows (%s), changes language with a switch (%s to %s), is back with a new run (%s), one hint panel only (%d)" % [shown, english, german, back, panels])
 	var overlay: CanvasLayer = ONBOARDING.new()

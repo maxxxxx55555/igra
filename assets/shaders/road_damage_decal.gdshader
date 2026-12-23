@@ -30,14 +30,20 @@ void fragment() {
 	float r = length(UV * 2.0 - 1.0);
 	float n = (value_noise(v_world_pos.xz * 7.0) - 0.5) * 0.20;
 	float alpha = (1.0 - smoothstep(0.38, 0.88, r + n)) * 0.82;
-	if (alpha < 0.015) {
-		discard;
-	}
 	vec2 world_uv = v_world_pos.xz * 0.35;
-	ALBEDO = texture(albedo_tex, world_uv).rgb * vec3(0.68, 0.70, 0.73);
-	NORMAL_MAP = texture(normal_tex, world_uv).rgb;
+	// Derivatives must be uniform across the quad, not under the coverage branch.
+	vec2 dx = dFdx(world_uv);
+	vec2 dy = dFdy(world_uv);
+	ALPHA = 0.0;
+	ALBEDO = vec3(0.0);
+	NORMAL_MAP = vec3(0.5, 0.5, 1.0);
+	if (alpha >= 0.015) {
+		ALPHA = alpha;
+		// Broken tar soaks up more light than the wet road around it.
+		ALBEDO = textureGrad(albedo_tex, world_uv, dx, dy).rgb * vec3(0.34, 0.35, 0.37);
+		NORMAL_MAP = textureGrad(normal_tex, world_uv, dx, dy).rgb;
+	}
 	ROUGHNESS = 0.88;
 	METALLIC = 0.0;
 	SPECULAR = 0.18;
-	ALPHA = alpha;
 }

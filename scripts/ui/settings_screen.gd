@@ -1,20 +1,60 @@
 extends Control
 
 const _RemapPanel := preload("res://scripts/ui/remap_panel.gd")
+const _LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
+const _DIFFICULTY_SCREEN := preload("res://scripts/ui/difficulty_screen.gd")
+
+var _tabs: TabContainer
+var _tab_strip: GridContainer
+var _back: Button
+var _difficulty_choices: Array[Button] = []
+var _difficulty_hint: Label
 
 func _ready() -> void:
+	visibility_changed.connect(func() -> void:
+		if is_visible_in_tree():
+			_sync_difficulty()
+		else:
+			SettingsManager.flush_pending_settings()
+	)
 	_build()
+	EventBus.settings_changed.connect(_on_setting_changed)
 	if not LocalizationManager.language_changed.is_connected(_on_lang_changed):
 		LocalizationManager.language_changed.connect(_on_lang_changed)
 
 func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_on_setting_changed):
+		EventBus.settings_changed.disconnect(_on_setting_changed)
+	if is_instance_valid(SettingsManager):
+		SettingsManager.flush_pending_settings()
 	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_on_lang_changed):
 		LocalizationManager.language_changed.disconnect(_on_lang_changed)
 
 func _on_lang_changed(_lang: String) -> void:
+	var selected := _tabs.current_tab
+	var page := _tabs.get_current_tab_control() as ScrollContainer
+	var offset := page.scroll_vertical
+	var focus := get_viewport().gui_get_focus_owner()
+	var on_tab := focus == _tabs.get_tab_bar() or (focus != null and _tab_strip.is_ancestor_of(focus))
+	var on_back := focus == _back
+	var field: StringName = focus.name if focus != null and page.is_ancestor_of(focus) else &""
 	for c in get_children():
+		remove_child(c)
 		c.queue_free()
 	_build()
+	_tabs.current_tab = selected
+	var next := _tabs.get_current_tab_control() as ScrollContainer
+	next.set_deferred("scroll_vertical", offset)
+	if not is_visible_in_tree():
+		return
+	if on_tab:
+		_focus_current_tab()
+	elif on_back:
+		_back.grab_focus()
+	elif field != &"":
+		var target := next.find_child(field, true, false) as Control
+		if target != null and target.focus_mode != Control.FOCUS_NONE:
+			target.grab_focus()
 
 func _build() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -26,24 +66,18 @@ func _build() -> void:
 	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	photo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	photo.modulate = Color(1, 1, 1, 0.32)
+	photo.modulate.a = 0.32
 	photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(photo)
 	photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var bg := ColorRect.new()
-	bg.color = Color(ThemeProvider.COLOR_BG_DARK, 0.64)
+	bg.color = Color(ThemeProvider.COLOR_BG_DARK, 0.78)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH  # centre anchor + grow both = centred
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if get_viewport() != null else Vector2(1280, 720)
-	panel.custom_minimum_size = Vector2(clampf(vp_sz.x - 48.0, 560.0, 740.0), clampf(vp_sz.y - 36.0, 420.0, 540.0))
-	panel.add_theme_stylebox_override("panel", MinimalNoSlopHud.make_modal_card())
 	add_child(panel)
 
 	var vb := VBoxContainer.new()
@@ -52,13 +86,18 @@ func _build() -> void:
 
 	var t := Label.new()
 	t.text = LocalizationManager.t("SETTINGS")
-	t.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE)
-	t.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(t)
+	UnslopThemeStyler.glass_surface(panel, UnslopThemeStyler.SLATE, 1.0)
+	t.add_theme_font_override("font", ThemeProvider.heading_font())
+	t.add_theme_font_size_override("font_size", 30)
+	if get_tree().current_scene == self:
+		CraftThemeBridge.reveal_sheet(panel)
 
 	# ===== TAB CONTAINER =====
 	var tab_container := TabContainer.new()
+	_tabs = tab_container
+	tab_container.add_theme_font_size_override("font_size", 16)
+	tab_container.get_tab_bar().add_theme_font_size_override("font_size", 16)
 	tab_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(tab_container)
 
@@ -77,35 +116,155 @@ func _build() -> void:
 	# --- ACCESSIBILITY TAB ---
 	_build_accessibility_tab(_scroll_tab(tab_container, LocalizationManager.t("SETTINGS_ACCESSIBILITY")))
 
+	# --- STORE & PRIVACY TAB ---
+	_build_store_tab(_scroll_tab(tab_container, LocalizationManager.t("SETTINGS_STORE_PRIVACY")))
+
+	_tab_strip = GridContainer.new()
+	_tab_strip.name = &"CompactTabs"
+	_tab_strip.columns = 3
+	_tab_strip.hide()
+	_tab_strip.add_theme_constant_override(&"h_separation", 16)
+	_tab_strip.add_theme_constant_override(&"v_separation", 4)
+	vb.add_child(_tab_strip)
+	vb.move_child(_tab_strip, tab_container.get_index())
+	var tab_group := ButtonGroup.new()
+	for i in tab_container.get_tab_count():
+		var tab := Button.new()
+		tab.name = "Tab%d" % i
+		CraftThemeBridge.prepare_editorial(tab)
+		tab.text = tab_container.get_tab_title(i)
+		tab.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tab.toggle_mode = true
+		tab.button_group = tab_group
+		tab.custom_minimum_size = Vector2(51, 51)
+		tab.add_theme_font_size_override(&"font_size", 16)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(tab_container.set_current_tab.bind(i))
+		_tab_strip.add_child(tab)
+	tab_container.tab_changed.connect(_sync_tab_strip)
+	CraftThemeBridge.follow_native_tabs(tab_container)
+	_sync_tab_strip(tab_container.current_tab)
+
 	# Back button
 	var b := Button.new()
+	_back = b
+	CraftThemeBridge.prepare_editorial(b)
+	b.custom_minimum_size.y = UISFX.pulse_touch_height()
 	b.text = LocalizationManager.t("Back")
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
 	b.pressed.connect(func() -> void:
 		# From the main menu this screen is the scene itself: Back returns to the menu. As a pause overlay it just closes.
+		if not is_inside_tree():
+			return
 		if get_tree().current_scene == self:
 			Routes.to_menu()
 		else:
 			UIManager.close(&"settings"))
 	vb.add_child(b)
+	_fit_panel(panel)
+	var fit := _fit_panel.bind(panel)
+	get_viewport().size_changed.connect(fit)
+	panel.tree_exiting.connect(get_viewport().size_changed.disconnect.bind(fit), CONNECT_ONE_SHOT)
+
+
+func _fit_panel(panel: PanelContainer) -> void:
+	var unit := _LAYOUT.sheet_scale(get_viewport())
+	var screen := get_viewport_rect().size
+	var inset := UiScale.insets(screen)
+	var available := (screen - Vector2(inset.x + inset.z, inset.y + inset.w)) / unit
+	panel.scale = Vector2.ONE * unit
+	panel.size = (available - Vector2(32, 24)).min(Vector2(996, 632))
+	panel.position = Vector2(inset.x, inset.y) + (available - panel.size) * (0.5 * unit)
+	# Use the actual translated captions and theme padding, not a locale or
+	# handset breakpoint. The sheet already compensates for canvas stretch.
+	var bar := _tabs.get_tab_bar()
+	var font := bar.get_theme_font(&"font")
+	var px := bar.get_theme_font_size(&"font_size")
+	var margins := bar.get_theme_stylebox(&"tab_selected").get_minimum_size().max(bar.get_theme_stylebox(&"tab_unselected").get_minimum_size())
+	var fits := font.get_height(px) + margins.y >= 48.0
+	var span := 0.0
+	for i in _tabs.get_tab_count():
+		var w := ceilf(font.get_string_size(_tabs.get_tab_title(i), HORIZONTAL_ALIGNMENT_LEFT, -1.0, px).x) + margins.x
+		span += w + 1.0
+		fits = fits and w >= 48.0
+	fits = fits and span <= panel.size.x - panel.get_theme_stylebox(&"panel").get_minimum_size().x
+	var focus := get_viewport().gui_get_focus_owner()
+	var restore := _tabs.tabs_visible != fits and (bar.has_focus() or (focus != null and _tab_strip.is_ancestor_of(focus)))
+	_tabs.tabs_visible = fits
+	_tab_strip.visible = not fits
+	# Two translated tab rows cost an extra 51 px. Tighten chrome gaps,
+	# not the targets, so a whole settings row fits in the scroll window.
+	var body := _tab_strip.get_parent() as VBoxContainer
+	body.add_theme_constant_override(&"separation", 4 if not fits and available.y <= 440.0 else 10)
+	if restore:
+		_focus_current_tab()
+
+
+func _sync_tab_strip(index: int) -> void:
+	for node in _tab_strip.get_children():
+		var tab := node as Button
+		var active := tab.get_index() == index
+		tab.set_pressed_no_signal(active)
+		tab.theme_type_variation = &"PrimaryAction" if active else &"EditorialLink"
+		if active:
+			CraftThemeBridge.follow_tab(tab, _tab_strip)
+
+
+func _focus_current_tab() -> void:
+	if _tabs.tabs_visible:
+		_tabs.get_tab_bar().grab_focus()
+	elif _tabs.current_tab >= 0:
+		(_tab_strip.get_child(_tabs.current_tab) as Button).grab_focus()
 
 ## A tab whose rows scroll: the Controls and Accessibility tabs outgrow the panel with their rows, and sooner in a long language.
 func _scroll_tab(tabs: TabContainer, tab_name: String) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
 	scroll.name = tab_name
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	tabs.add_child(scroll)
+	# Keep numerical readouts clear of the scrollbar without shrinking row heights.
+	var inset := MarginContainer.new()
+	inset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inset.add_theme_constant_override("margin_right", 18)
+	scroll.add_child(inset)
 	var rows := VBoxContainer.new()
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(rows)
+	inset.add_child(rows)
 	return rows
 
 func _build_game_tab(parent: VBoxContainer) -> void:
 	parent.add_theme_constant_override("separation", 14)
 
-	# Difficulty
-	_dropdown(parent, LocalizationManager.t("Difficulty"), "difficulty", [LocalizationManager.t("diff_easy"), LocalizationManager.t("diff_normal"), LocalizationManager.t("diff_hard")],
-		func(idx: int) -> void: SettingsManager.set_difficulty(idx))
+	_difficulty_choices.clear()
+	var difficulty_row := _setting_row(parent, LocalizationManager.t("Difficulty"))
+	var choices := HBoxContainer.new()
+	choices.name = &"DifficultyChoices"
+	choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	choices.add_theme_constant_override(&"separation", 8)
+	difficulty_row.add_child(choices)
+	(difficulty_row.get_child(0) as Control).custom_minimum_size.x = 200.0  # leaves room for three whole words
+	for level in SettingsManager.DIFFICULTY_NAME_KEYS.size():
+		var pick := Button.new()
+		var key: String = SettingsManager.DIFFICULTY_NAME_KEYS[level]
+		pick.name = key.to_pascal_case()
+		pick.text = LocalizationManager.t(key)
+		pick.toggle_mode = true
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pick.custom_minimum_size = Vector2.ONE * _DIFFICULTY_SCREEN.TOUCH_HEIGHT
+		CraftThemeBridge.prepare_editorial(pick)
+		pick.autowrap_mode = TextServer.AUTOWRAP_OFF
+		pick.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pick.add_theme_font_size_override(&"font_size", 18)
+		pick.pressed.connect(SettingsManager.set_difficulty.bind(level, true))
+		choices.add_child(pick)
+		_difficulty_choices.append(pick)
+	_difficulty_hint = Label.new()
+	_difficulty_hint.name = &"DifficultyPresetDetails"
+	_difficulty_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_difficulty_hint.add_theme_font_size_override(&"font_size", 16)
+	_difficulty_hint.add_theme_color_override(&"font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+	parent.add_child(_difficulty_hint)
+	_sync_difficulty()
 
 	# Auto-save
 	_toggle(parent, LocalizationManager.t("Auto-save"), "autosave")
@@ -135,6 +294,7 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 	# first, so an accidental import is recoverable the same way a
 	# corrupt autosave already is (see save_system.gd, _save_integrity_check.gd).
 	var export_btn := Button.new()
+	export_btn.custom_minimum_size.y = UISFX.pulse_touch_height()
 	export_btn.text = LocalizationManager.t("Export Save")
 	export_btn.pressed.connect(func() -> void:
 		var key := "SAVE_EXPORTED" if SaveSystem.export_save_to_file() else "SAVE_EXPORT_FAILED"
@@ -142,6 +302,7 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 	parent.add_child(export_btn)
 
 	var import_btn := Button.new()
+	import_btn.custom_minimum_size.y = UISFX.pulse_touch_height()
 	import_btn.text = LocalizationManager.t("Import Save")
 	import_btn.pressed.connect(func() -> void:
 		var key := "SAVE_IMPORTED" if SaveSystem.import_save_from_file() else "SAVE_IMPORT_FAILED"
@@ -153,8 +314,9 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 	# TRUTH WAVE P0.3: раньше единственный способ стереть прогресс —
 	# руками удалить файлы user:// на диске. Кнопка с подтверждением.
 	var reset_btn := Button.new()
+	reset_btn.custom_minimum_size.y = UISFX.pulse_touch_height()
 	reset_btn.text = LocalizationManager.t("Reset Progress")
-	reset_btn.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER)
+	ThemeProvider.style_control(reset_btn, &"danger")
 	reset_btn.pressed.connect(_confirm_reset_progress)
 	parent.add_child(reset_btn)
 
@@ -169,6 +331,23 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 		func(idx: int) -> void:
 			SettingsManager.set_language(lang_codes[idx])
 	)
+
+func _on_setting_changed(key: String, _value: Variant) -> void:
+	if key == "difficulty":
+		_sync_difficulty()
+
+
+func _sync_difficulty() -> void:
+	if not is_instance_valid(_difficulty_hint):
+		return
+	var selected := _DIFFICULTY_SCREEN.selected_level()
+	for i in _difficulty_choices.size():
+		var active := i == selected
+		var pick := _difficulty_choices[i]
+		pick.set_pressed_no_signal(active)
+		pick.theme_type_variation = &"PrimaryAction" if active else &"EditorialLink"
+	_difficulty_hint.text = _DIFFICULTY_SCREEN.preset_details(selected)
+
 
 func _build_controls_tab(parent: VBoxContainer) -> void:
 	parent.add_theme_constant_override("separation", 14)
@@ -207,6 +386,7 @@ func _build_controls_tab(parent: VBoxContainer) -> void:
 
 	# Session 23: the keyboard keys of the actions (scripts/systems/input_remap.gd), in a dialog of their own.
 	var keys_button := Button.new()
+	keys_button.custom_minimum_size.y = UISFX.pulse_touch_height()
 	keys_button.text = LocalizationManager.t("Key Bindings")
 	keys_button.pressed.connect(func() -> void: add_child(_RemapPanel.new()))
 	parent.add_child(keys_button)
@@ -230,6 +410,10 @@ func _build_graphics_tab(parent: VBoxContainer) -> void:
 	_slider(parent, LocalizationManager.t("Render Scale"), "render_scale", 0.5, 1.0, 0.05,
 		func(v: float) -> void: SettingsManager.set_render_scale(v))
 
+	# Daylight phone readability: persists through tier changes and reloads.
+	_slider(parent, LocalizationManager.t("SETTINGS_BRIGHTNESS"), "brightness", 0.75, 1.65, 0.05,
+		func(v: float) -> void: SettingsManager.set_brightness(v))
+
 	_toggle(parent, LocalizationManager.t("VSync"), "vsync")
 
 	# Under 30 FPS for 2 s the 3D scale drops to 70 %; over 45 FPS for 4 s it comes back (scripts/systems/dynamic_resolution.gd)
@@ -249,7 +433,7 @@ func _build_graphics_tab(parent: VBoxContainer) -> void:
 		[LocalizationManager.t("opt_low"), LocalizationManager.t("opt_medium"), LocalizationManager.t("opt_high")],
 		func(idx: int) -> void: SettingsManager.set_effects_quality(idx))
 
-	_slider(parent, LocalizationManager.t("Draw Distance"), "draw_distance", 0.0, 100.0, 5.0,
+	_slider(parent, LocalizationManager.t("Draw Distance"), "draw_distance", 10.0, 100.0, 5.0,
 		func(v: float) -> void: SettingsManager.set_draw_distance(v))
 
 func _build_audio_tab(parent: VBoxContainer) -> void:
@@ -325,36 +509,101 @@ func _build_accessibility_tab(parent: VBoxContainer) -> void:
 	_toggle(parent, LocalizationManager.t("One-Handed Mode"), "one_handed")
 	_toggle(parent, LocalizationManager.t("Clear Objectives"), "clear_objectives")
 
-# Helper functions
-func _slider(parent: Node, label: String, key: String, min_v: float, max_v: float, step: float, callback) -> void:
+## Store & Privacy: the two Play-mandated doors (restore + consent) live next to
+## the purchase history they belong to, not buried in the gameplay tab.
+func _build_store_tab(parent: VBoxContainer) -> void:
+	parent.add_theme_constant_override("separation", 14)
+
+	var hint := Label.new()
+	hint.text = LocalizationManager.t("SETTINGS_STORE_HINT")
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	hint.add_theme_font_size_override("font_size", 15)
+	parent.add_child(hint)
+
+	var restore := Button.new()
+	restore.name = "RestorePurchases"
+	restore.text = LocalizationManager.t("SETTINGS_RESTORE")
+	restore.custom_minimum_size = Vector2(0, UISFX.pulse_touch_height())
+	restore.focus_mode = Control.FOCUS_ALL
+	restore.pressed.connect(func() -> void:
+		var started := BillingService.restore_purchases()
+		var key := "SHOP_RESTORE_STARTED" if started else "SHOP_PLAY_UNAVAILABLE"
+		EventBus.toast_requested.emit(LocalizationManager.t(key), "info"))
+	parent.add_child(restore)
+
+	var privacy := Button.new()
+	privacy.name = "AdPrivacy"
+	privacy.text = LocalizationManager.t("SETTINGS_AD_PRIVACY")
+	privacy.custom_minimum_size = Vector2(0, UISFX.pulse_touch_height())
+	privacy.focus_mode = Control.FOCUS_ALL
+	privacy.pressed.connect(MapBonuses.open_privacy_options)
+	parent.add_child(privacy)
+
+	var note := Label.new()
+	note.text = LocalizationManager.t("SETTINGS_AD_PRIVACY_HINT")
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	note.add_theme_font_size_override("font_size", 14)
+	parent.add_child(note)
+
+# One baseline for the label, value and control. Draw the divider inside the
+# existing row rather than adding another child to a scrolling list.
+# A fractional viewport can round the visible edge of a scrolled row in by
+# one pixel. The same rest-height allowance protects both scroll and press.
+func _setting_row(parent: Node, label: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = UISFX.pulse_touch_height()
+	row.add_theme_constant_override("separation", 16)
+	row.draw.connect(func() -> void:
+		row.draw_rect(Rect2(0.0, row.size.y - 1.0, row.size.x, 1.0), Color(ThemeProvider.COLOR_TEXT_DIM, 0.18)))
 	parent.add_child(row)
-	var l := Label.new()
-	l.text = label
-	l.custom_minimum_size.x = 200
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row.add_child(l)
+	var caption := Label.new()
+	caption.text = label
+	caption.custom_minimum_size = Vector2(264, 48)
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	caption.add_theme_font_size_override("font_size", 18)
+	row.add_child(caption)
+	return row
+
+func _slider(parent: Node, label: String, key: String, min_v: float, max_v: float, step: float, callback) -> void:
+	var row := _setting_row(parent, label)
 	var s := HSlider.new()
+	s.name = key.to_pascal_case() + "Slider"
+	s.custom_minimum_size = Vector2(128, UISFX.pulse_touch_height())
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.min_value = min_v
 	s.max_value = max_v
 	s.step = step
 	s.value = SettingsManager.get_setting(key, (min_v + max_v) / 2)
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var readout := Label.new()
+	readout.name = "Value"
+	readout.custom_minimum_size = Vector2(80, 48)
+	readout.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	readout.add_theme_font_override("font", ThemeProvider.mono_font())
+	readout.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
+	var volume := key in ["master", "music", "sfx", "voice", "ambient"]
+	var fmt := "%.0f%%" if volume else ("%.0f" if step >= 1 else "%.2f")
+	var multiplier := 100.0 if volume else 1.0
+	readout.text = fmt % (s.value * multiplier)
 	s.value_changed.connect(func(v: float) -> void:
-		SettingsManager.set_setting(key, v)
+		readout.text = fmt % (v * multiplier)
+		if key != "brightness":
+			SettingsManager.set_setting(key, v)
 		callback.call(v)
 	)
 	row.add_child(s)
+	row.add_child(readout)
 
 func _toggle(parent: Node, label: String, key: String) -> void:
-	var row := HBoxContainer.new()
-	parent.add_child(row)
-	var l := Label.new()
-	l.text = label
-	l.custom_minimum_size.x = 200
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row.add_child(l)
+	var row := _setting_row(parent, label)
 	var cb := CheckBox.new()
+	cb.name = key.to_pascal_case() + "Toggle"
+	cb.custom_minimum_size.y = UISFX.pulse_touch_height()
+	cb.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cb.button_pressed = SettingsManager.get_setting(key, false)
 	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cb.toggled.connect(func(pressed: bool) -> void:
@@ -362,6 +611,14 @@ func _toggle(parent: Node, label: String, key: String) -> void:
 	)
 	# Hardcore is chosen before a run: in a running game the box is shown but cannot be changed
 	cb.disabled = key == "hardcore" and not GameManager.is_menu()
+	# The modal theme owns the checkbox labels, but these three toggles sit on
+	# dark slate (#14181e): give every state an explicit steel (#52606b) rim.
+	cb.add_theme_icon_override(&"unchecked", UnslopThemeStyler.checkbox_icon(false))
+	cb.add_theme_icon_override(&"checked", UnslopThemeStyler.checkbox_icon(true))
+	cb.add_theme_icon_override(&"unchecked_disabled", UnslopThemeStyler.checkbox_icon(false, true))
+	cb.add_theme_icon_override(&"checked_disabled", UnslopThemeStyler.checkbox_icon(true, true))
+	cb.add_theme_color_override(&"checkbox_unchecked_color", Color.WHITE)
+	cb.add_theme_color_override(&"checkbox_checked_color", Color.WHITE)
 	row.add_child(cb)
 
 ## Процедурное окно подтверждения (как confirm_quit.gd) —
@@ -372,7 +629,8 @@ func _confirm_reset_progress() -> void:
 	add_child(layer)
 
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.72)
+	dim.color = Color(ThemeProvider.COLOR_BG_DARK, 0.78)
+	dim.theme = theme
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	layer.add_child(dim)
@@ -381,8 +639,11 @@ func _confirm_reset_progress() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH  # centre anchor + grow both = centred
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(420, 0)
+	panel.custom_minimum_size = Vector2(520, 0)
 	dim.add_child(panel)
+	var unit := _LAYOUT.sheet_scale(get_viewport())
+	panel.scale = Vector2.ONE * unit
+	panel.resized.connect(func() -> void: panel.pivot_offset = panel.size * 0.5)
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
@@ -390,9 +651,8 @@ func _confirm_reset_progress() -> void:
 
 	var title := Label.new()
 	title.text = LocalizationManager.t("Reset Progress")
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER)
 	box.add_child(title)
+	UnslopThemeStyler.UIWindowFrame.apply(panel, title)
 
 	var body := Label.new()
 	body.text = LocalizationManager.t("Reset Progress Warning")
@@ -401,6 +661,8 @@ func _confirm_reset_progress() -> void:
 	box.add_child(body)
 
 	var yes := Button.new()
+	yes.custom_minimum_size.y = UISFX.pulse_touch_height()
+	ThemeProvider.style_control(yes, &"danger")
 	yes.text = LocalizationManager.t("yes")
 	yes.pressed.connect(func() -> void:
 		SaveSystem.wipe_all_saves()
@@ -410,19 +672,19 @@ func _confirm_reset_progress() -> void:
 	box.add_child(yes)
 
 	var no := Button.new()
+	no.custom_minimum_size.y = UISFX.pulse_touch_height()
+	CraftThemeBridge.prepare_action(no, true)
 	no.text = LocalizationManager.t("no")
 	no.pressed.connect(func() -> void: layer.queue_free())
 	box.add_child(no)
+	no.grab_focus()
 
 func _dropdown(parent: Node, label: String, key: String, options: Array, callback: Callable = Callable()) -> void:
-	var row := HBoxContainer.new()
-	parent.add_child(row)
-	var l := Label.new()
-	l.text = label
-	l.custom_minimum_size.x = 200
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row.add_child(l)
+	var row := _setting_row(parent, label)
 	var ob := OptionButton.new()
+	ob.name = key.to_pascal_case() + "Select"
+	ob.custom_minimum_size.y = UISFX.pulse_touch_height()
+	ob.add_theme_font_size_override("font_size", 18)
 	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for opt in options:
 		ob.add_item(opt)
@@ -434,4 +696,3 @@ func _dropdown(parent: Node, label: String, key: String, options: Array, callbac
 			callback.call(idx)
 	)
 	row.add_child(ob)
-	MinimalNoSlopHud.strip_yellow_boxes_recursive(ob)

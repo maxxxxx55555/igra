@@ -252,7 +252,7 @@ static func _damage_numbers(r: Node) -> void:
 	var shown: Array = _visible_numbers(pool)
 	await r.get_tree().create_timer(1.0).timeout
 	r._ok(pool != null and shown == [dealt] and _visible_numbers(pool).is_empty() and pool.get_child_count() == 12,
-		"UIFX4 a monster hit for %s shows that number and it is back in the pool of 12 after 1.0 s (shown %s, pool %s, signal %s)" % [dealt, shown, pool.get_child_count() if pool != null else "missing", EventBus.has_signal(&"enemy_damaged")])
+		"UIFX4 a monster hit for %s shows that number and it is back in the pool of 12 after 1.0 s (shown %s, pool %s, signal %s)" % [dealt, shown, str(pool.get_child_count()) if pool != null else "missing", EventBus.has_signal(&"enemy_damaged")])
 	if is_instance_valid(prev_cam):
 		prev_cam.make_current()
 	cam.queue_free()
@@ -263,10 +263,17 @@ static func _screen_slide(r: Node) -> void:
 	SettingsManager.set_setting("reduce_ui_motion", false)
 	var screen: Control = UIManager._get_screen(&"city_map")
 	var rest: Vector2 = screen.position
+	var tree := r.get_tree()
+	for _i in 3:  # the frame that builds the screen is long enough to swallow the whole rise
+		await tree.process_frame
+	if not is_instance_valid(tree):
+		return
 	UIManager.open(&"city_map")
-	await r.get_tree().create_timer(0.1).timeout
+	await tree.create_timer(0.1).timeout
+	if not is_instance_valid(tree):
+		return
 	var rising: bool = screen.position.y > rest.y and screen.modulate.a < 1.0
-	await r.get_tree().create_timer(0.4).timeout
+	await tree.create_timer(0.4).timeout
 	var home: bool = screen.position == rest and screen.modulate.a == 1.0
 	UIManager.close(&"city_map")
 	SettingsManager.set_setting("reduce_ui_motion", still0)

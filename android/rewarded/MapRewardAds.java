@@ -5,6 +5,9 @@ import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.content.pm.ApplicationInfo;
 import android.os.SystemClock;
 import android.provider.Settings;
 
@@ -25,7 +28,9 @@ import org.godotengine.godot.plugin.GodotPlugin;
 import org.godotengine.godot.plugin.SignalInfo;
 import org.godotengine.godot.plugin.UsedByGodot;
 
+import java.lang.ref.WeakReference;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class MapRewardAds extends GodotPlugin {
@@ -38,17 +43,59 @@ public final class MapRewardAds extends GodotPlugin {
 
     private final AtomicReference<String> earnedReceipt = new AtomicReference<>();
     private volatile boolean privacyRequired;
+    private volatile boolean destroyed;
+    private final Handler ui = new Handler(Looper.getMainLooper());
     // Accessed on Android's UI thread.
     private Request pending;
-    private boolean privacyFormOpen;
+    private Session privacySession;
     private boolean consentUpdated;
     private boolean adsInitialized;
+    private boolean foreground;
+    private final Backoff backoff = new Backoff();
+    private String retryUnit;
+    private volatile boolean retryPending;
+    private RewardedAd cached;
+    private String cachedUnit;
+    private long cachedAt;
+    private static final long MAX_CACHE_MS = 45 * 60_000;
+    private static final long LOAD_TIMEOUT_MS = 20_000;
 
-    private static final class Request {
+    // Bound both the delay and total background work from one user tap.
+    static final class Backoff {
+        private static final long[] DELAYS = {5_000, 15_000, 45_000, 45_000};
+        private int failures;
+        long nextDelay() { return failures < DELAYS.length ? DELAYS[failures++] : 0; }
+        void reset() { failures = 0; }
+    }
+
+    static final class Request {
+        static final long MIN_WATCH_MS = 1_000;
+        static final long MAX_SESSION_MS = 180_000;
         final String receipt;
         final String unit;
         boolean showing;
         boolean earned;
+        long shownAt = -1;
+        boolean finished;
+        long dismissedAt = -1;
+        static final long CALLBACK_GRACE_MS = 1_000;
+
+        boolean preload() { return receipt == null; }
+
+        void reward(long now) {
+            if (finished || preload() || !showing || shownAt < 0 || now < shownAt) return;
+            // A mediated ad can deliver its reward after dismissal. Callback
+            // latency must never count towards the time actually watched.
+            if (dismissedAt >= 0 && now - dismissedAt > CALLBACK_GRACE_MS) return;
+            long elapsed = (dismissedAt >= 0 ? Math.min(now, dismissedAt) : now) - shownAt;
+            if (elapsed >= MIN_WATCH_MS && elapsed <= MAX_SESSION_MS) earned = true;
+        }
+
+        boolean finish(boolean dismissed) {
+            if (finished) return false;
+            finished = true;
+            return !preload() && dismissed && showing && earned;
+        }
 
         Request(String receipt, String unit) {
             this.receipt = receipt;
@@ -58,10 +105,82 @@ public final class MapRewardAds extends GodotPlugin {
 
     public MapRewardAds(Godot godot) {
         super(godot);
+        try {
+            Activity activity = liveActivity();
+            if (activity != null) {
+                privacyRequired = activity.getSharedPreferences(PRIVACY_PREFS, Context.MODE_PRIVATE)
+                        .getBoolean(PRIVACY_REQUIRED, false);
+            }
+        } catch (RuntimeException unavailable) {
+            privacyRequired = false;
+        }
+    }
+
+    private Activity liveActivity() {
         Activity activity = getActivity();
-        if (activity != null) {
-            privacyRequired = activity.getSharedPreferences(PRIVACY_PREFS, Context.MODE_PRIVATE)
-                    .getBoolean(PRIVACY_REQUIRED, false);
+        return !destroyed && activity != null && !activity.isDestroyed() && !activity.isFinishing()
+                ? activity : null;
+    }
+
+    @Override public void onMainDestroy() {
+        destroyed = true;
+        ui.removeCallbacksAndMessages(null);
+        earnedReceipt.set(null);
+        pending = null;
+        clearPreload();
+        closePrivacy();
+        super.onMainDestroy();
+    }
+
+    @Override public void onMainPause() {
+        foreground = false;
+        // Fullscreen playback itself pauses Godot. Keep its dismissal/reward callbacks.
+        closePrivacy();
+        clearPreload();
+        if (pending != null && !pending.showing) complete(pending, false);
+        super.onMainPause();
+    }
+
+    @Override public void onMainResume() {
+        super.onMainResume();
+        foreground = true;
+        if (retryUnit != null && pending == null && !ui.hasCallbacks(retryLoad)) schedulePreload(retryUnit);
+    }
+
+    // SDK callbacks may outlive the Activity. Never capture a strong reference
+    // to it (or the Godot plugin) in a load, consent or fullscreen callback.
+    private static final class Session {
+        final WeakReference<MapRewardAds> plugin;
+        final WeakReference<Activity> owner;
+        final Request request;
+
+        Session(MapRewardAds plugin, Activity activity, Request request) {
+            this.plugin = new WeakReference<>(plugin);
+            this.owner = new WeakReference<>(activity);
+            this.request = request;
+        }
+
+        void run(BiConsumer<MapRewardAds, Activity> action) {
+            MapRewardAds bridge = plugin.get();
+            if (bridge == null || bridge.destroyed) return;
+            if (Looper.myLooper() != Looper.getMainLooper()) {
+                bridge.ui.post(() -> run(action));
+                return;
+            }
+            if (bridge.pending != request || (request == null && bridge.privacySession != this)) return;
+            Activity activity = owner.get();
+            try {
+                if (activity != null && bridge.liveActivity() == activity
+                        && (bridge.foreground || (request != null && request.showing))) {
+                    action.accept(bridge, activity);
+                    return;
+                }
+            } catch (RuntimeException | LinkageError unavailable) {
+                // A rotated window or unavailable SDK must release the UI lock.
+            }
+            if (request == null) bridge.closePrivacy();
+            else if (request.preload()) bridge.clearPreload();
+            else bridge.complete(request, false);
         }
     }
 
@@ -74,15 +193,19 @@ public final class MapRewardAds extends GodotPlugin {
     }
 
     @UsedByGodot public boolean isOnline() {
-        Activity activity = getActivity();
-        if (activity == null) return false;
-        ConnectivityManager manager =
-                (ConnectivityManager) activity.getSystemService(Context.CONNECTIVITY_SERVICE);
-        if (manager == null) return false;
-        NetworkCapabilities capabilities = manager.getNetworkCapabilities(manager.getActiveNetwork());
-        return capabilities != null
-                && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        try {
+            Activity activity = liveActivity();
+            if (activity == null) return false;
+            ConnectivityManager manager =
+                    (ConnectivityManager) activity.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (manager == null || manager.getActiveNetwork() == null) return false;
+            NetworkCapabilities capabilities = manager.getNetworkCapabilities(manager.getActiveNetwork());
+            return capabilities != null
+                    && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
     }
 
     @UsedByGodot public long elapsedMillis() {
@@ -90,116 +213,316 @@ public final class MapRewardAds extends GodotPlugin {
     }
 
     @UsedByGodot public int bootCount() {
-        Activity activity = getActivity();
-        return activity == null ? -1 :
-                Settings.Global.getInt(activity.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        try {
+            Activity activity = liveActivity();
+            return activity == null ? -1 :
+                    Settings.Global.getInt(activity.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        } catch (RuntimeException unavailable) {
+            return -1;
+        }
     }
 
     @UsedByGodot public boolean privacyOptionsRequired() {
         return privacyRequired;
     }
 
+    /** Contract UMP alias used by the map bonus panel. */
+    @UsedByGodot public boolean isPrivacyOptionsRequired() {
+        return privacyRequired;
+    }
+
+    /** Contract name; test mode is derived from the Google demo unit ID. */
+    @UsedByGodot public void showRewarded(String receipt, String unitId) {
+        requestReward(receipt, unitId, TEST_UNIT.equals(unitId));
+    }
+
+    private static boolean validUnit(String unit, boolean testMode, Activity activity) {
+        if (activity == null || unit == null || !unit.matches("ca-app-pub-[0-9]{16}/[0-9]{10}")
+                || testMode != TEST_UNIT.equals(unit)) return false;
+        ApplicationInfo info = activity.getApplicationInfo();
+        return !testMode || (info != null && (info.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
+    }
+
     @UsedByGodot public void requestReward(String receipt, String unit, boolean testMode) {
-        Activity activity = getActivity();
-        if (activity == null) {
-            emitSignal(COMPLETED, receipt, false);
-            return;
-        }
-        activity.runOnUiThread(() -> {
-            if (pending != null || privacyFormOpen || !isOnline()
-                    || !receipt.matches("[0-9a-f]{32}") || testMode != TEST_UNIT.equals(unit)) {
+        if (destroyed || receipt == null || !receipt.matches("[0-9a-f]{32}")) return;
+        ui.post(() -> {
+            if (destroyed) return;
+            if (pending != null && receipt.equals(pending.receipt)) return;
+            if (unit == null || unit.trim().isEmpty() || pending != null
+                    || privacySession != null || retryPending || !foreground) {
                 emitSignal(COMPLETED, receipt, false);
                 return;
             }
             Request request = new Request(receipt, unit);
             pending = request;
-            ConsentInformation consent = UserMessagingPlatform.getConsentInformation(activity);
-            if (consentUpdated) {
-                startAd(activity, request, consent);
-                return;
-            }
-            consent.requestConsentInfoUpdate(
-                    activity, new ConsentRequestParameters.Builder().build(),
-                    () -> {
-                        updatePrivacy(activity, consent);
-                        if (pending != request) return;
-                        UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, error -> {
-                            updatePrivacy(activity, consent);
-                            consentUpdated = error == null;
-                            startAd(activity, request, consent);
-                        });
-                    },
-                    error -> {
-                        updatePrivacy(activity, consent);
-                        startAd(activity, request, consent);
-                    });
+            earnedReceipt.set(null);
+            watchLoad(request);
+            ui.postDelayed(() -> complete(request, false), request, Request.MAX_SESSION_MS);
+            Session session = new Session(this, liveActivity(), request);
+            session.run((bridge, activity) -> {
+                if (!validUnit(unit, testMode, activity)) {
+                    bridge.complete(request, false);
+                    return;
+                }
+                if (!bridge.isOnline()) {
+                    bridge.loadFailed(request);
+                    return;
+                }
+                requestConsent(session, activity);
+            });
         });
     }
 
-    private void startAd(Activity activity, Request request, ConsentInformation consent) {
-        if (pending != request) return;
-        if (!consent.canRequestAds() || !isOnline()) {
+    private static void requestConsent(Session session, Activity activity) {
+        ConsentInformation consent = UserMessagingPlatform.getConsentInformation(activity);
+        session.run((bridge, owner) -> {
+            if (bridge.consentUpdated) {
+                bridge.startAd(session, owner, consent);
+                return;
+            }
+            consent.requestConsentInfoUpdate(
+                    owner, new ConsentRequestParameters.Builder().build(),
+                    () -> session.run((current, window) -> {
+                        current.updatePrivacy(window, consent);
+                        UserMessagingPlatform.loadAndShowConsentFormIfRequired(window, error ->
+                                session.run((live, host) -> {
+                                    live.updatePrivacy(host, consent);
+                                    live.consentUpdated = error == null;
+                                    live.startAd(session, host, consent);
+                                }));
+                    }),
+                    error -> session.run((current, window) -> {
+                        current.updatePrivacy(window, consent);
+                        current.startAd(session, window, consent);
+                    }));
+        });
+    }
+
+    private void startAd(Session session, Activity activity, ConsentInformation consent) {
+        Request request = session.request;
+        if (!consent.canRequestAds()) {
+            clearPreload();
             complete(request, false);
+            return;
+        }
+        if (!isOnline()) {
+            loadFailed(request);
             return;
         }
         if (adsInitialized) {
-            loadAd(activity, request);
+            loadOrShow(session, activity);
         } else {
-            MobileAds.initialize(activity, status -> activity.runOnUiThread(() -> {
-                adsInitialized = true;
-                loadAd(activity, request);
-            }));
+            MobileAds.initialize(activity.getApplicationContext(), status ->
+                    session.run((bridge, host) -> {
+                        bridge.adsInitialized = status != null;
+                        if (bridge.adsInitialized) bridge.loadOrShow(session, host);
+                        else bridge.complete(request, false);
+                    }));
         }
     }
 
-    private void loadAd(Activity activity, Request request) {
-        if (pending != request) return;
-        if (!isOnline()) {
-            complete(request, false);
+    private void loadOrShow(Session session, Activity activity) {
+        Request request = session.request;
+        if (!foreground || !isOnline()) {
+            loadFailed(request);
             return;
         }
+        if (!request.preload() && cached != null && request.unit.equals(cachedUnit)
+                && SystemClock.elapsedRealtime() - cachedAt < MAX_CACHE_MS) {
+            RewardedAd ad = cached;
+            clearPreload();
+            show(session, ad);
+            return;
+        }
+        cached = null;
+        load(session, activity.getApplicationContext());
+    }
+
+    private static void load(Session session, Context context) {
         Bundle extras = new Bundle();
         extras.putString("npa", "1");
         AdRequest adRequest = new AdRequest.Builder()
                 .addNetworkExtrasBundle(AdMobAdapter.class, extras).build();
-        RewardedAd.load(activity, request.unit, adRequest, new RewardedAdLoadCallback() {
+        RewardedAd.load(context, session.request.unit, adRequest, new RewardedAdLoadCallback() {
             @Override public void onAdLoaded(RewardedAd ad) {
-                if (pending != request) return;
-                if (!isOnline() || !activity.hasWindowFocus()) {
-                    complete(request, false);
-                    return;
-                }
-                ad.setFullScreenContentCallback(new FullScreenContentCallback() {
-                    @Override public void onAdFailedToShowFullScreenContent(AdError error) {
-                        complete(request, false);
-                    }
-                    @Override public void onAdDismissedFullScreenContent() {
-                        complete(request, request.earned);
+                session.run((bridge, activity) -> {
+                    Request request = session.request;
+                    if (request.showing) return;
+                    if (ad == null || !bridge.isOnline()) {
+                        bridge.loadFailed(request);
+                    } else if (request.preload()) {
+                        // No receipt, no automatic display and no reward on a retry.
+                        bridge.cached = ad;
+                        bridge.cachedUnit = request.unit;
+                        bridge.cachedAt = SystemClock.elapsedRealtime();
+                        bridge.backoff.reset();
+                        bridge.retryUnit = null;
+                        bridge.retryPending = false;
+                        bridge.complete(request, false);
+                    } else {
+                        show(session, ad);
                     }
                 });
-                request.showing = true;
-                ad.show(activity, reward -> request.earned = true);
             }
 
             @Override public void onAdFailedToLoad(LoadAdError error) {
-                complete(request, false);
+                session.run((bridge, activity) -> {
+                    if (error == null || error.getCode() != AdRequest.ERROR_CODE_INVALID_REQUEST) {
+                        bridge.loadFailed(session.request);
+                    } else {
+                        bridge.clearPreload();
+                        bridge.complete(session.request, false);
+                    }
+                });
             }
         });
     }
 
+    private static void show(Session session, RewardedAd ad) {
+        Request request = session.request;
+        session.run((bridge, window) -> {
+            if (!bridge.foreground || !window.hasWindowFocus() || !bridge.isOnline()) {
+                bridge.complete(request, false);
+                return;
+            }
+            ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                @Override public void onAdShowedFullScreenContent() {
+                    session.run((current, owner) -> {
+                        if (request.shownAt < 0) request.shownAt = SystemClock.elapsedRealtime();
+                    });
+                }
+                @Override public void onAdFailedToShowFullScreenContent(AdError error) {
+                    session.run((current, owner) -> current.complete(request, false));
+                }
+                @Override public void onAdDismissedFullScreenContent() {
+                    session.run((current, owner) -> {
+                        if (request.dismissedAt >= 0) return;
+                        request.dismissedAt = SystemClock.elapsedRealtime();
+                        if (request.earned) current.complete(request, true);
+                        else current.ui.postDelayed(() -> session.run((live, host) ->
+                                live.complete(request, true)), request, Request.CALLBACK_GRACE_MS);
+                    });
+                }
+            });
+            request.showing = true;
+            ad.show(window, reward -> session.run((current, owner) -> {
+                if (reward == null || reward.getAmount() <= 0) return;
+                request.reward(SystemClock.elapsedRealtime());
+                if (request.earned && request.dismissedAt >= 0) current.complete(request, true);
+            }));
+        });
+    }
+
+    // Start the deadline before UMP and SDK initialization, including cold retries.
+    private void watchLoad(Request request) {
+        ui.postDelayed(() -> {
+            if (pending == request && !request.showing) loadFailed(request);
+        }, request, LOAD_TIMEOUT_MS);
+    }
+
+    private void loadFailed(Request request) {
+        if (destroyed || request != pending || request.showing) return;
+        schedulePreload(request.unit);
+        complete(request, false);
+    }
+
+    // A tap can arrive after the network disappeared but before a UI refresh.
+    // Queue only a preload, never an ad display or a consent dialog.
+    @UsedByGodot public void requestPreload(String unit, boolean testMode) {
+        if (destroyed) return;
+        ui.post(() -> {
+            if (destroyed || pending != null || retryPending || privacySession != null) return;
+            try {
+                if (validUnit(unit, testMode, liveActivity())) schedulePreload(unit);
+            } catch (RuntimeException | LinkageError unavailable) {
+                clearPreload();
+            }
+        });
+    }
+
+    private void schedulePreload(String unit) {
+        if (destroyed || privacySession != null || ui.hasCallbacks(retryLoad)) return;
+        retryUnit = unit;
+        retryPending = true;
+        if (!foreground) return;
+        long delay = backoff.nextDelay();
+        if (delay == 0) clearPreload();
+        else ui.postDelayed(retryLoad, delay);
+    }
+
+    private final Runnable retryLoad = this::retryLoad;
+
+    private void retryLoad() {
+        if (destroyed || retryUnit == null || !foreground) return;
+        if (privacySession != null || pending != null) {
+            clearPreload();
+            return;
+        }
+        if (!isOnline()) {
+            schedulePreload(retryUnit);
+            return;
+        }
+        Request preload = new Request(null, retryUnit);
+        pending = preload;
+        Session session = new Session(this, liveActivity(), preload);
+        watchLoad(preload);
+        session.run((bridge, activity) -> {
+            ConsentInformation consent = UserMessagingPlatform.getConsentInformation(activity);
+            if (bridge.consentUpdated) {
+                bridge.startAd(session, activity, consent);
+                return;
+            }
+            // Cold-offline retries refresh eligibility only. If a form is
+            // required, leave it for a fresh, explicit foreground tap.
+            consent.requestConsentInfoUpdate(activity, new ConsentRequestParameters.Builder().build(),
+                    () -> session.run((current, host) -> {
+                        current.updatePrivacy(host, consent);
+                        if (!current.foreground || !consent.canRequestAds()) {
+                            current.clearPreload();
+                            return;
+                        }
+                        current.startAd(session, host, consent);
+                    }),
+                    error -> session.run((current, host) -> current.loadFailed(preload)));
+        });
+    }
+
+    @UsedByGodot public boolean isPreloadPending() {
+        return !destroyed && retryPending;
+    }
+
+    @UsedByGodot public void cancelPreload() {
+        if (!destroyed) ui.post(this::clearPreload);
+    }
+
+    private void clearPreload() {
+        ui.removeCallbacks(retryLoad);
+        retryUnit = null;
+        retryPending = false;
+        backoff.reset();
+        cached = null;
+        cachedUnit = null;
+        if (pending != null && pending.preload()) complete(pending, false);
+    }
+
     @UsedByGodot public void cancelUnshown(String receipt) {
-        Activity activity = getActivity();
-        if (activity == null) return;
-        activity.runOnUiThread(() -> {
-            if (pending != null && pending.receipt.equals(receipt) && !pending.showing) {
+        if (destroyed || receipt == null) return;
+        ui.post(() -> {
+            if (pending != null && receipt.equals(pending.receipt) && !pending.showing) {
                 complete(pending, false);
             }
         });
     }
 
-    private void complete(Request request, boolean earned) {
-        if (pending != request) return;
+    private void complete(Request request, boolean dismissed) {
+        if (destroyed || request == null || pending != request) return;
         pending = null;
+        ui.removeCallbacksAndMessages(request);
+        boolean earned = request.finish(dismissed);
+        if (request.preload()) {
+            if (!ui.hasCallbacks(retryLoad) && foreground && retryPending) clearPreload();
+            return;
+        }
         if (earned) earnedReceipt.set(request.receipt);
         emitSignal(COMPLETED, request.receipt, earned);
     }
@@ -209,37 +532,52 @@ public final class MapRewardAds extends GodotPlugin {
         return current != null && current.equals(receipt) && earnedReceipt.compareAndSet(current, null);
     }
 
+    /** Contract name used by MapBonuses.open_privacy_options(). */
+    @UsedByGodot public void showPrivacyOptionsForm() {
+        showPrivacyOptions();
+    }
+
     @UsedByGodot public void showPrivacyOptions() {
-        Activity activity = getActivity();
-        if (activity == null) return;
-        activity.runOnUiThread(() -> {
-            if (!privacyRequired || pending != null || privacyFormOpen || !isOnline()) return;
-            privacyFormOpen = true;
-            ConsentInformation consent = UserMessagingPlatform.getConsentInformation(activity);
-            if (consentUpdated) {
-                openPrivacyForm(activity, consent);
-                return;
-            }
-            consent.requestConsentInfoUpdate(
-                    activity, new ConsentRequestParameters.Builder().build(),
-                    () -> {
-                        updatePrivacy(activity, consent);
-                        consentUpdated = true;
-                        if (privacyRequired) {
-                            openPrivacyForm(activity, consent);
-                        } else {
-                            privacyFormOpen = false;
-                        }
-                    },
-                    error -> privacyFormOpen = false);
+        if (destroyed) return;
+        ui.post(() -> {
+            if (destroyed || !foreground || !privacyRequired || privacySession != null || !isOnline()) return;
+            clearPreload();
+            if (pending != null) return;
+            Session session = new Session(this, liveActivity(), null);
+            privacySession = session;
+            ui.postDelayed(this::closePrivacy, session, LOAD_TIMEOUT_MS);
+            session.run((bridge, activity) -> {
+                ConsentInformation consent = UserMessagingPlatform.getConsentInformation(activity);
+                if (bridge.consentUpdated) {
+                    bridge.openPrivacyForm(session, activity, consent);
+                    return;
+                }
+                consent.requestConsentInfoUpdate(
+                        activity, new ConsentRequestParameters.Builder().build(),
+                        () -> session.run((current, window) -> {
+                            current.updatePrivacy(window, consent);
+                            current.consentUpdated = true;
+                            if (current.privacyRequired) current.openPrivacyForm(session, window, consent);
+                            else current.closePrivacy();
+                        }),
+                        error -> session.run((current, window) -> current.closePrivacy()));
+            });
         });
     }
 
-    private void openPrivacyForm(Activity activity, ConsentInformation consent) {
-        UserMessagingPlatform.showPrivacyOptionsForm(activity, error -> {
-            privacyFormOpen = false;
-            updatePrivacy(activity, consent);
-        });
+    private void closePrivacy() {
+        if (privacySession != null) ui.removeCallbacksAndMessages(privacySession);
+        privacySession = null;
+    }
+
+    private void openPrivacyForm(Session session, Activity activity, ConsentInformation consent) {
+        // A visible form can legitimately take longer than the load timeout.
+        ui.removeCallbacksAndMessages(session);
+        ui.postDelayed(this::closePrivacy, session, Request.MAX_SESSION_MS);
+        UserMessagingPlatform.showPrivacyOptionsForm(activity, error -> session.run((bridge, owner) -> {
+            bridge.closePrivacy();
+            bridge.updatePrivacy(owner, consent);
+        }));
     }
 
     private void updatePrivacy(Activity activity, ConsentInformation consent) {

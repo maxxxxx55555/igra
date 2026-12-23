@@ -7,6 +7,8 @@ class_name NewGamePlusUI
 @onready var activate_button: Button = $Scroll/Center/VBoxContainer/ActivateButton
 @onready var back_button: Button = $Scroll/Center/VBoxContainer/BackButton
 
+const KIT := preload("res://scripts/ui/inv_kit.gd")
+
 var _mod_box: VBoxContainer = null
 var _help_label: Label = null
 ## arena design audit P3: cleared on every screen open (_ready()/whenever
@@ -18,6 +20,38 @@ var _activated_this_visit: bool = false
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	theme = CraftThemeBridge.build()
+	$Scroll.follow_focus = true
+	var art := TextureRect.new()
+	art.texture = preload("res://assets/textures/screens_v2/character_dim.webp")
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.modulate.a = 0.32
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	$Background.add_child(art)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column := ng_label.get_parent() as VBoxContainer
+	var frame := PanelContainer.new()
+	var steel := KIT.box(ThemeProvider.COLOR_BG_PANEL, ThemeProvider.COLOR_BORDER, 1, 2, 24)
+	steel.border_width_top = 2
+	steel.shadow_color = Color(ThemeProvider.COLOR_BG_DARK, 0.72)
+	steel.shadow_size = 12
+	frame.add_theme_stylebox_override("panel", steel)
+	$Scroll/Center.add_child(frame)
+	column.reparent(frame)
+	UnslopThemeStyler.glass_surface(frame, ThemeProvider.COLOR_BG_PANEL, 1.0)
+	$Scroll.offset_top = 16
+	$Scroll.offset_bottom = -16
+	ng_label.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
+	for action: Button in [activate_button, back_button]:
+		action.custom_minimum_size = Vector2(320, 52)
+		action.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ng_label.add_theme_font_override("font", ThemeProvider.heading_font())
+	multiplier_label.add_theme_font_override("font", ThemeProvider.mono_font())
+	multiplier_label.add_theme_font_size_override("font_size", 16)
+	multiplier_label.add_theme_constant_override("line_spacing", 4)
+	multiplier_label.add_theme_stylebox_override("normal", KIT.box(KIT.PANEL, ThemeProvider.COLOR_BORDER, 1, 2, 12))
+	CraftThemeBridge.prepare_action(activate_button, true)
+	CraftThemeBridge.prepare_action(back_button)
 	_activated_this_visit = false
 	_refresh()
 	activate_button.pressed.connect(_on_activate)
@@ -56,19 +90,14 @@ func _refresh() -> void:
 		LocalizationManager.tf("NG_PLUS_STAT_LOOT", [mult.loot_chance_multiplier])
 	)
 
-	# BREAK_REPORT B5: nothing stopped pressing Activate repeatedly in one
-	# screen visit - the button stayed enabled until the real NG+ cap, so
-	# one win could bank all 3 levels without ever playing NG+1/NG+2. This
-	# screen only ever opens from a real win (win_screen.gd's "One More
-	# Run"), so one activation per visit is the actual cap; _activated_
-	# this_visit already exists to gate _on_back()'s routing, reused here.
-	# Reuses NGP_AT_LIMIT's copy for both cases (imprecise when ng < max_ng
-	# but "already activated this visit" - not worth a new 13-locale key
-	# for one word of accuracy on a disabled button).
-	var at_cap: bool = ng >= max_ng or _activated_this_visit
-	activate_button.disabled = at_cap
-	activate_button.text = LocalizationManager.t("NGP_AT_LIMIT") if at_cap \
-		else LocalizationManager.tf("NGP_ACTIVATE_ACTION", [ng + 1])
+	var counted := _activated_this_visit or NewGamePlus.get_banked_runs().has(SaveSystem.get_run_id())
+	activate_button.disabled = ng >= max_ng or counted
+	if ng >= max_ng:
+		activate_button.text = LocalizationManager.t("NGP_AT_LIMIT")
+	elif counted:
+		activate_button.text = LocalizationManager.t("NGP_RUN_ALREADY_COUNTED")
+	else:
+		activate_button.text = LocalizationManager.tf("NGP_ACTIVATE_ACTION", [ng + 1])
 	back_button.text = LocalizationManager.t("NGP_BACK_CONTINUE") if _activated_this_visit \
 		else LocalizationManager.t("NGP_BACK_RETURN")
 	if _help_label == null:
@@ -87,6 +116,7 @@ func _refresh() -> void:
 func _refresh_modifiers() -> void:
 	if _mod_box == null:
 		_mod_box = VBoxContainer.new()
+		_mod_box.add_theme_constant_override("separation", 8)
 		ng_label.get_parent().add_child(_mod_box)
 		ng_label.get_parent().move_child(_mod_box, back_button.get_index())
 	for child in _mod_box.get_children():
@@ -97,6 +127,8 @@ func _refresh_modifiers() -> void:
 	var active: Array = NewGamePlus.get_active_modifiers()
 	var title := Label.new()
 	title.text = LocalizationManager.tf("NGP_PICK_TITLE", [active.size(), NewGamePlus.get_current_ng_plus()])
+	title.add_theme_font_override("font", ThemeProvider.heading_font())
+	title.add_theme_color_override("font_color", KIT.AMBER)
 	_mod_box.add_child(title)
 	# Сводка по «не-множительным» ручкам модификаторов: значения идут через
 	# потреблённые геттеры NewGamePlus (hints/cycle/time_pressure/
@@ -110,7 +142,8 @@ func _refresh_modifiers() -> void:
 		on if NewGamePlus.is_time_pressure_enabled() else off,
 		NewGamePlus.get_extra_dark_districts(),
 	])
-	knobs.modulate.a = 0.7
+	knobs.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+	knobs.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_mod_box.add_child(knobs)
 	for m in mods:
 		var id := String(m.get("id", ""))
@@ -120,10 +153,17 @@ func _refresh_modifiers() -> void:
 			LocalizationManager.t(String(keys.get("name", id))),
 			LocalizationManager.t(String(keys.get("desc", ""))),
 		]
+		CraftThemeBridge.prepare_action(btn)
+		KIT.style_choice(btn)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.add_theme_stylebox_override("normal", KIT.box(KIT.PANEL, ThemeProvider.COLOR_BORDER, 1, 2, 14))
+		btn.add_theme_stylebox_override("disabled", KIT.box(ThemeProvider.COLOR_BG_DARK, ThemeProvider.COLOR_BORDER, 1, 2, 14))
 		if id in active:
+			btn.add_theme_stylebox_override("disabled", btn.get_theme_stylebox("pressed"))
+			btn.add_theme_color_override("font_disabled_color", KIT.AMBER)
 			btn.disabled = true
-			btn.text = "[✓] " + btn.text
+			btn.text = "[•] " + btn.text
 		elif not NewGamePlus.can_select(id):
 			btn.disabled = true
 		else:
@@ -134,6 +174,8 @@ func _refresh_modifiers() -> void:
 		_mod_box.add_child(btn)
 
 func _on_activate() -> void:
+	if _activated_this_visit or activate_button.disabled:
+		return
 	if NewGamePlus.activate_ng_plus():
 		_activated_this_visit = true
 		_refresh()

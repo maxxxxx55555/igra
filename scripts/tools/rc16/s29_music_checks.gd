@@ -26,7 +26,7 @@ static func run(r: Node) -> void:
 	_rise_fall(r, mm, player)
 	_boss(r, mm)
 	_hold(r, mm)
-	_swap(r, mm)
+	await _swap(r, mm)
 	_weather(r, mm)
 	_one_shots(r, mm)
 	for monster in hunters:
@@ -116,8 +116,7 @@ static func _boss(r: Node, mm: Node) -> void:
 	mm.call("enter_boss")
 	for phase in [1, 2, 3]:
 		mm.call("_on_boss_phase_changed", phase)
-		var stream: AudioStream = mm.call("_load", mm.get("mood"))
-		paths.append(stream.resource_path if stream != null else "none")
+		paths.append(mm.call("_path_for_mood", mm.get("mood")))
 	mm.call("_leave_boss")
 	r._ok(paths.size() == 3 and paths[0] == phases[0] and paths[1] == phases[1] and paths[2] == phases[2] and paths[0] != paths[1] and paths[1] != paths[2], "LAY3 the three phases of the Architect play three themes (%s)" % ", ".join(PackedStringArray(paths)))
 
@@ -136,13 +135,27 @@ static func _hold(r: Node, mm: Node) -> void:
 
 ## With the audio unlocked a new mood goes to the other of the two players and the crossfade makes it the active one; the unlock is put back.
 static func _swap(r: Node, mm: Node) -> void:
+	await r.get_tree().process_frame  # in a physics frame a track loads in the background and swaps later
+	if not is_instance_valid(r):
+		return
+	r._playing()  # an ending or a death holds its own music
 	var was: bool = mm.get("_audio_unlocked")
 	mm.set("_audio_unlocked", true)
-	var before: Object = mm.get("_active")
-	mm.call("set_mood", MusicDirector.Mood.TENSION, false, true)
-	var after: Object = mm.get("_active")
-	mm.call("set_mood", MusicDirector.Mood.BATTLE, false, true)
-	var back: Object = mm.get("_active")
+	var tree := r.get_tree()
+	for deck: AudioStreamPlayer in [mm.get("_a"), mm.get("_b")]:
+		deck.stop()  # with both decks sounding a third request keeps the louder one by design
+	var decks: Array[Object] = [mm.get("_active")]
+	for mood: int in [MusicDirector.Mood.TENSION, MusicDirector.Mood.BATTLE]:
+		mm.call("set_mood", mood, false, true)
+		for _i in 120:  # a track the loader is still fetching swaps when it arrives
+			if mm.get("_active") != decks[-1] or not is_instance_valid(tree):
+				break
+			await tree.process_frame
+			mm.call("_collect_preloads")  # its own _process is off during these checks
+		decks.append(mm.get("_active"))
+	var before: Object = decks[0]
+	var after: Object = decks[1]
+	var back: Object = decks[2]
 	var swapped: bool = before != after and after != back and back == before and (after as AudioStreamPlayer).stream != null
 	var fade: Variant = mm.get("_fade")
 	if fade != null and (fade as Tween).is_valid():
@@ -205,10 +218,10 @@ static func _one_shots(r: Node, mm: Node) -> void:
 	var quiet: bool = not _listen(ui, before, {})
 	_trigger(EventBus.item_consumed, ui, [&"medkit", "HEAL", 25.0])
 	_listen(ui, before, heard)
-	mm.set("_audio_unlocked", was_unlocked)
 	var cue: AudioStreamPlayer = mm.get("_wow_cue")
 	cue.stream = null
 	_trigger(EventBus.game_over, mm, [])
+	mm.set("_audio_unlocked", was_unlocked)
 	var cue_file: String = cue.stream.resource_path.get_file() if cue.stream != null else "none"
 	var cue_bus: String = String(cue.bus)
 	cue.stop()

@@ -1,0 +1,48 @@
+{
+  "tool": "ci_workflow_auditor.py",
+  "style_lock": {
+    "project": "The Last Streetlight",
+    "target_version": "2.0.0",
+    "godot_version": "4.7",
+    "renderer": "gl_compatibility",
+    "perf_budgets": {
+      "desktop_igpu": {
+        "fps": 60,
+        "p95_ms": 20,
+        "draw_calls": 250,
+        "lights": 8,
+        "vram_mb": 512,
+        "voices": 48
+      },
+      "mobile": {
+        "fps": 30,
+        "p95_ms": 33,
+        "draw_calls": 150,
+        "lights": 4,
+        "vram_mb": 256,
+        "voices": 24
+      }
+    },
+    "protected_names": [
+      ".git",
+      "keys",
+      ".signing",
+      "app_userdata"
+    ]
+  },
+  "target_version": "2.0.0",
+  "status": "PASS",
+  "score_min_block": 100,
+  "metrics": {
+    "workflow_files": 5,
+    "export_presets_found": true,
+    "aab_preset_detected": true,
+    "apk_preset_detected": true,
+    "arm64_enabled": true,
+    "res_refs_checked": 1084,
+    "broken_res_refs": 0
+  },
+  "error_count": 0,
+  "warn_count": 0,
+  "findings": []
+}

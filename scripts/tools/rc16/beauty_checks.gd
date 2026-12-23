@@ -55,12 +55,13 @@ static func _damage_flash(r: Node) -> void:
 	var indicator: Node = (load(INDICATOR_PATH) as PackedScene).instantiate()
 	r.add_child(indicator)
 	var mat: ShaderMaterial = (indicator.get_node("Vignette") as ColorRect).material as ShaderMaterial
+	indicator.set_process(false)  # the fade is stepped by hand: a slow frame would age the hit past it
 	indicator.call("_on_damaged", 5)
 	var age: Variant = mat.get_shader_parameter("age")
 	var first: Variant = mat.get_shader_parameter("strength")
-	await r.get_tree().create_timer(FLASH_MID_SEC).timeout
+	indicator.call("_process", FLASH_MID_SEC)
 	var mid: float = float(mat.get_shader_parameter("strength"))
-	await r.get_tree().create_timer(FLASH_REST_SEC).timeout
+	indicator.call("_process", FLASH_REST_SEC)
 	var last: float = float(mat.get_shader_parameter("strength"))
 	var on_age: bool = beat_line.contains("age") and not beat_line.contains("TIME")
 	var peak: bool = age is float and is_zero_approx(float(age)) and first is float and is_equal_approx(float(first), 1.0)

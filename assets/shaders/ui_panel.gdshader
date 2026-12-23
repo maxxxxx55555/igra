@@ -1,47 +1,95 @@
-// ui_panel.gdshader — GL Compatibility / mobile-safe, single pass.
-// Chamfered panel with brass-family border and baked-in film grain.
-// Matches assets/textures/ui tooltip_panel / inventory_slot language.
-// Uniforms:
-//   panel_color  : vec4 source_color — fill (#141b24)
-//   border_color : vec4 source_color — frame (#2a3340 or brass accent)
-//   rect_px      : vec2 — control size in pixels (set from code/theme once)
-//   chamfer_px   : float — corner cut size (8.0)
-//   border_px    : float — frame thickness (2.0)
-//   grain_amount : float — subtle texture (0.03)
-// Usage: Panel/ColorRect -> ShaderMaterial;
-//        material.set_shader_parameter("rect_px", size) on resize.
+// All glass, edge work and grain share one mobile Compatibility canvas pass.
+// Local coordinates also work on native Panel styleboxes, which do not promise quad UVs.
 shader_type canvas_item;
+render_mode unshaded;
 
-uniform vec4 panel_color : source_color = vec4(0.078, 0.106, 0.141, 0.93);
-uniform vec4 border_color : source_color = vec4(0.165, 0.200, 0.251, 1.0);
+uniform vec4 panel_color : source_color = vec4(0.063, 0.086, 0.118, 0.96);
+uniform vec4 border_color : source_color = vec4(0.149, 0.192, 0.243, 1.0);
+uniform vec4 brass : source_color = vec4(0.851, 0.608, 0.220, 1.0);
 uniform vec2 rect_px = vec2(256.0, 128.0);
-uniform float chamfer_px : hint_range(0.0, 32.0) = 8.0;
-uniform float border_px : hint_range(0.0, 8.0) = 2.0;
-uniform float grain_amount : hint_range(0.0, 0.12) = 0.03;
+uniform float chamfer_px : hint_range(0.0, 32.0) = 5.0;
+uniform float border_px : hint_range(0.0, 8.0) = 1.0;
+uniform float grain_amount : hint_range(0.0, 0.12) = 0.024;
+uniform float frame_inset : hint_range(0.0, 8.0) = 2.0;
+uniform float bracket_strength : hint_range(0.0, 1.0) = 0.65;
+uniform float header_warmth : hint_range(0.0, 1.0) = 0.70;
 
-float sdf_chamfer_box(vec2 p, vec2 b, float c) {
-    vec2 d = abs(p) - b;
-    float box = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
-    float diag = (abs(p.x) + abs(p.y) - (b.x + b.y - c)) * 0.70710678;
-    return max(box, diag);
+uniform float vignette = 0.0;
+uniform float paper_fiber = 0.0;
+uniform bool radar_glass = false;
+
+varying vec2 local_px;
+varying float item_alpha;
+
+void vertex() {
+    // The radar chart is printed through draw_set_transform on small windows, and
+    // VERTEX is read before that scale: without it the bezel lands off the canvas.
+    local_px = VERTEX * (radar_glass ? max(1.0, length(MODEL_MATRIX[0].xy)) : 1.0);
+    item_alpha = COLOR.a;
 }
 
-float hash(vec2 p) {
-    p = fract(p * vec2(127.1, 311.7));
-    p += dot(p, p + 34.23);
-    return fract(p.x * p.y);
+float grain(vec2 p) {
+    vec3 k = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    k += dot(k, k.yzx + 33.33);
+    return fract((k.x + k.y) * k.z);
 }
 
 void fragment() {
-    vec2 p = (UV - 0.5) * rect_px;
-    vec2 b = rect_px * 0.5 - 1.0;
-    float d_outer = sdf_chamfer_box(p, b, chamfer_px);
-    float d_inner = sdf_chamfer_box(p, b - vec2(border_px), max(chamfer_px - border_px, 0.0));
-    float aa = fwidth(d_outer) + 0.0001;
-    float inside = 1.0 - smoothstep(-aa, aa, d_inner);
-    float frame = (1.0 - smoothstep(-aa, aa, d_outer)) - inside;
-    float g = (hash(floor(FRAGCOORD.xy)) - 0.5) * grain_amount;
-    vec3 col = panel_color.rgb * (1.0 + g) * inside + border_color.rgb * frame;
-    float a = clamp(frame + inside * panel_color.a, 0.0, 1.0);
-    COLOR = vec4(col, a);
+    vec2 size_px = max(rect_px, vec2(1.0));
+    vec2 uv = local_px / size_px;
+    if (radar_glass) {
+        // Same draw and texture as the surveyed terrain. Do not tint chart ink
+        // outside the bezel or introduce a square quad on the HUD.
+        vec2 disc = uv - vec2(0.5);
+        float radius = length(disc);
+        // Keep the entire coverage ramp inside the clipped HUD quad, even
+        // at the four tangencies. Derivatives follow Android stretch scale.
+        float edge_px = (0.5 - radius) * min(size_px.x, size_px.y);
+        float aa = max(0.55, 0.72 * fwidth(edge_px));
+        edge_px -= aa;
+        float rim = 1.0 - smoothstep(1.35 - aa, 1.35 + aa, edge_px);
+        float light = clamp(0.70 - disc.x * 0.43 - disc.y * 0.70, 0.28, 1.0);
+        float glass_gain = mix(1.08, 0.88, uv.y) * (1.0 - 0.26 * smoothstep(0.25, 0.48, radius));
+        vec3 ink = COLOR.rgb * glass_gain;
+        float distance_px = abs(radius - 0.25) * min(size_px.x, size_px.y);
+        float range_ring = 1.0 - smoothstep(0.0, 0.5 + aa, distance_px);
+        ink = mix(ink, brass.rgb, range_ring * 0.14);
+        COLOR = vec4(mix(ink, brass.rgb * light, rim * 0.90), COLOR.a * smoothstep(-aa, aa, edge_px));
+    } else {
+        vec2 edge = min(local_px, size_px - local_px) - frame_inset;
+        float depth = min(min(edge.x, edge.y), (edge.x + edge.y - chamfer_px) * 0.7071);
+        // Normalized signed distance in device pixels keeps the bevel and
+        // straight runs equally fine under a non-integer canvas transform.
+        float px = max(length(vec2(dFdx(depth), dFdy(depth))), 0.0001);
+        float distance_px = depth / px;
+        float metal = smoothstep(-0.5, 0.5, distance_px);
+        float glass = smoothstep(-0.5, 0.5, distance_px - border_px);
+        float tooth = grain(floor(local_px));
+        float slope = 1.0 - smoothstep(0.0, 1.0, uv.y);
+        float sheen = 1.0 - smoothstep(0.0, 0.26, uv.y);
+        float lamp = 1.0 - smoothstep(0.0, 0.56, abs(uv.x - 0.24));
+        vec3 face = panel_color.rgb * (0.78 + 0.36 * slope);
+        face += border_color.rgb * (0.12 * sheen * sheen);
+        face += brass.rgb * (0.035 * header_warmth * sheen * lamp);
+        // Break long machining marks into shorter fibres on archive stock.
+        vec2 pitch = mix(vec2(19.0, 1.0), vec2(4.0, 2.0), paper_fiber);
+        float brush = grain(floor(local_px / pitch + vec2(tooth, 0.0)));
+        float recess = 1.0 - smoothstep(0.0, 7.0, distance_px - border_px);
+        vec2 corners = uv * 2.0 - 1.0;
+        float falloff = smoothstep(0.35, 1.85, dot(corners, corners));
+        face += (tooth * 0.58 + brush * 0.42 - 0.5) * grain_amount;
+        face += brass.rgb * header_warmth * lamp * 0.08 * (1.0 - smoothstep(0.0, 34.0, edge.y));
+        face *= (1.0 - 0.46 * recess) * (1.0 - 0.30 * falloff);
+        // A single edge catches the light; no duplicate inner frame.
+        float lip = 1.0 - smoothstep(0.0, 2.0, (local_px.y - frame_inset) / px);
+        float tip = 1.0 - smoothstep(4.0, 16.0, max(edge.x, edge.y));
+        float warmth = lip * (0.08 + 0.44 * lamp) * header_warmth + tip * bracket_strength;
+        vec3 wire = mix(border_color.rgb, brass.rgb, min(warmth, 1.0));
+        wire *= 0.76 + 0.34 * brush;
+        float opacity = mix(panel_color.a, 1.0, vignette * falloff);
+        float shadow = (1.0 - metal) * smoothstep(-frame_inset - 1.0, 0.0, depth) * 0.40;
+        vec3 surface = mix(wire, face, glass);
+        COLOR = vec4(mix(panel_color.rgb * 0.24, surface, metal),
+                     (shadow + metal * mix(border_color.a, opacity, glass)) * item_alpha);
+    }
 }

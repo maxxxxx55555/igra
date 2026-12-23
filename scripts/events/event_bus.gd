@@ -3,13 +3,9 @@ extends Node
 
 signal district_entered(district_id: StringName)
 signal district_powered(district_id: StringName)
-signal coin_changed(amount: int)
-signal lives_changed(amount: int)
 signal flashlight_toggled(on: bool)
-signal player_caught
 signal game_saved
 signal game_loaded
-signal shop_purchased(item: StringName)
 signal remote_player_state(peer_id: int, pos: Vector3, yaw: float, district: StringName)
 signal remote_power_changed(district: StringName, powered: bool)
 signal lan_hosted(port: int)
@@ -57,14 +53,12 @@ signal interact_prompt_changed(text: String)
 signal interaction_done(object_id: String)
 signal inventory_changed
 signal inventory_notice(message: String)
-signal inventory_toggle_requested
 signal inventory_weight_changed(weight: float)
 signal item_consumed(item_id: StringName, effect: String, value: float)
 signal level_completed(level_id: String)
 signal light_disrupted
 signal light_level_changed(level: float)
 signal crosshair_state_changed(state: StringName)  # default | enemy | disabled
-signal monster_spotted(monster_id: StringName)
 signal noise_emitted(position: Vector2, radius: float)
 signal player_battery_changed(level: float)
 signal player_damage_direction(amount: float, src_pos: Vector3)  # 3.15 — индикатор откуда удар
@@ -77,7 +71,6 @@ signal player_stamina_changed(stamina: float)
 signal player_state_changed(state: int)
 signal player_stealth_changed(stealth: float)
 signal power_grid_updated
-signal purchase_done(item_id: String, ok: bool)
 signal purchase_failed(item_id: String, reason: String)
 signal purchase_success(item_id: String)
 signal puzzle_solved(puzzle_id: StringName, district_id: StringName)
@@ -95,12 +88,10 @@ signal combo_chain_broken
 signal slept
 signal hallucination_heard
 signal settings_changed(key: String, value: Variant)
-signal shop_toggle_requested
 signal skin_unlocked(skin_id: String)
 signal streetlight_activated(streetlight_id: String)
 signal ui_screen_closed(screen_id: String)
 signal ui_screen_opened(screen_id: String)
-signal wave_completed(wave_number: int)
 signal weather_changed(weather_id: int, weather_name: String, fog: float, rain: float)
 signal xp_gained(amount: int)
 signal zone_reached(zone_id: String)

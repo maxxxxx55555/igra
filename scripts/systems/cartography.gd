@@ -32,6 +32,8 @@ var _next_lamp: int = 0
 var _cell_cursor: Dictionary = {}  # lamp instance id (int) -> next linear cell index (int)
 
 func _process(delta: float) -> void:
+	if not is_finite(delta) or delta <= 0.0:
+		return
 	_timer -= delta
 	if _timer > 0.0:
 		return
@@ -74,7 +76,7 @@ func survey() -> void:
 		var spot_on := spot != null and spot.is_visible_in_tree() and spot.light_energy > 0.01
 		if not glow_on and not spot_on:
 			continue
-		var head: Vector3 = (glow if glow_on else spot).global_position
+		var head := glow.global_position if glow_on else spot.global_position
 		var reach := _ground_reach(glow if glow_on else null, spot if spot_on else null, head.y - origin.y)
 		if reach <= 0.0:
 			continue
@@ -158,6 +160,9 @@ func charted_cells(district: String) -> Dictionary:
 
 func reset() -> void:
 	_charted.clear()
+	_cell_cursor.clear()
+	_next_lamp = 0
+	_timer = 0.0
 
 func to_dict() -> Dictionary:
 	var out := {}
@@ -172,9 +177,9 @@ func to_dict() -> Dictionary:
 ## A save is a trust boundary: a memory of another layout, a bad shape or a cell out of bounds charts nothing, and
 ## only the map's memory is dropped (never the inventory, progression or quests).
 func from_dict(data: Variant) -> void:
-	_charted.clear()
+	reset()
 	var rev: Variant = data.get("rev") if data is Dictionary else null
-	if not (rev is int or rev is float) or int(rev) != LAYOUT_REV or not (data.get("districts") is Dictionary):
+	if not (rev is int or rev is float) or rev != LAYOUT_REV or not (data.get("districts") is Dictionary):
 		return
 	var pg := get_node_or_null("/root/PowerGrid")
 	for district: Variant in data["districts"]:
@@ -190,6 +195,9 @@ func from_dict(data: Variant) -> void:
 			if typeof(x) not in [TYPE_INT, TYPE_FLOAT] or typeof(z) not in [TYPE_INT, TYPE_FLOAT]:
 				cells = {}
 				break
-			if absi(int(x)) <= CELL_LIMIT and absi(int(z)) <= CELL_LIMIT:
+			if not is_finite(float(x)) or not is_finite(float(z)) or x != floorf(float(x)) or z != floorf(float(z)):
+				cells.clear()
+				break
+			if absf(float(x)) <= CELL_LIMIT and absf(float(z)) <= CELL_LIMIT:
 				cells[Vector2i(int(x), int(z))] = true
 		_charted[district] = cells

@@ -21,7 +21,7 @@ static func run(r: Node) -> void:
 	r._playing()
 
 ## LOOK1 (B1, B2, B12): ONE WorldEnvironment in the main scene (the factory's per-district one is gone with DistrictThemes' old apply_to_environment); world_env_setup.gd boots the look in ONE function, and that
-## function, run on a fresh environment, copies the keys of the preset of the profile (fog_height 2.0, fog_sun_scatter 0.1 on both), assigns the night camera attributes and leaves the ACES tone mapper; a
+## function, run on a fresh environment, copies the keys of the preset of the profile (fog_height 1.25 on both; the cinematic night then takes the sun scatter to 0), assigns the night camera attributes and leaves the ACES tone mapper; a
 ## change of the graphics tier applies its table again. (The closeout scene has a harness environment of its own, which the setup finds first there, and the earlier groups may free nodes: the check does not
 ## rely on the environment the setup manages, it hands it a new one.)
 static func _look(r: Node) -> void:
@@ -46,7 +46,7 @@ static func _look(r: Node) -> void:
 		setup.set("_we", keep_we if is_instance_valid(keep_we) else null)
 		setup.set("_env", keep_env)
 	var env: Environment = scratch.environment
-	var preset: bool = is_equal_approx(env.fog_height, 2.0) and is_equal_approx(env.fog_sun_scatter, 0.1)
+	var preset: bool = is_equal_approx(env.fog_height, 1.25) and is_zero_approx(env.fog_sun_scatter)
 	var attrs: bool = scratch.camera_attributes != null and scratch.camera_attributes.resource_path.ends_with("camera_attributes_night.tres")
 	var aces: bool = env.tonemap_mode == Environment.TONE_MAPPER_ACES
 	var themes_clean: bool = not DistrictThemes.has_method("apply_to_environment")
@@ -64,7 +64,7 @@ static func _look(r: Node) -> void:
 	SettingsManager.set_graphics_tier(tier0)
 	r._ok(is_equal_approx(density[0], 0.012) and is_equal_approx(density[1], 0.015), "LOOK1 the table of the graphics tier is applied again on a change (fog density %.3f at Low, %.3f at Ultra)" % [density[0], density[1]])
 
-## WET1 (B3): the road tiles of a district wear the wet overlay only in rain (the clear and the fog keep none), with the wetness of the rain (0.7) and the reflection of the tier (0.85 at High, none at Low).
+## WET1 (B3): the road is one opaque surface with no overlay: its own material takes the rain (none in the clear, 0.7 in rain, 1.0 in a storm) and the reflection of the tier (0.44 at High, none at Low).
 static func _wet(r: Node) -> void:
 	var tier0: int = int(SettingsManager.get_setting("graphics_tier", 2))
 	var weather0: int = WeatherSystem.current
@@ -75,24 +75,28 @@ static func _wet(r: Node) -> void:
 	var wet: bool = false
 	var low: bool = false
 	var storm: bool = false
+	var film: ShaderMaterial = null
 	if road != null:
+		for child: Node in road.get_children():
+			if child.get("_native") is ShaderMaterial:
+				film = child.get("_native")
+	if film != null:
 		WeatherSystem.current = WeatherSystem.Weather.CLEAR
 		WeatherSystem.call("_emit")
-		clear = road.material_overlay == null
+		clear = road.material_overlay == null and is_zero_approx(float(film.get_shader_parameter("rain_amount")))
 		WeatherSystem.current = WeatherSystem.Weather.RAIN
 		WeatherSystem.call("_emit")
-		var overlay := road.material_overlay as ShaderMaterial
-		wet = overlay != null and overlay.shader.resource_path.ends_with("wet_asphalt.gdshader") and is_equal_approx(float(overlay.get_shader_parameter("wetness")), 0.7) and is_equal_approx(float(overlay.get_shader_parameter("reflection_strength")), 0.85)
+		wet = road.material_overlay == null and is_equal_approx(float(film.get_shader_parameter("rain_amount")), 0.7) and is_equal_approx(float(film.get_shader_parameter("reflection_strength")), 0.44)
 		SettingsManager.set_graphics_tier(0)
-		low = overlay != null and is_equal_approx(float(overlay.get_shader_parameter("reflection_strength")), 0.0)
+		low = is_zero_approx(float(film.get_shader_parameter("reflection_strength")))
 		WeatherSystem.current = WeatherSystem.Weather.STORM
 		WeatherSystem.call("_emit")
-		storm = road.material_overlay != null and is_equal_approx(float((road.material_overlay as ShaderMaterial).get_shader_parameter("wetness")), 1.0)
+		storm = road.material_overlay == null and is_equal_approx(float(film.get_shader_parameter("rain_amount")), 1.0)
 	WeatherSystem.current = weather0
 	WeatherSystem.call("_emit")
 	SettingsManager.set_graphics_tier(tier0)
 	root.queue_free()
-	r._ok(clear and wet and low and storm, "WET1 the road tiles carry no overlay in the clear (%s), the wet overlay with the rain's wetness 0.7 and the reflection 0.85 at High (%s), no reflection at Low (%s), wetness 1.0 in a storm (%s)" % [clear, wet, low, storm])
+	r._ok(clear and wet and low and storm, "WET1 the road takes no rain in the clear (%s), the rain's 0.7 and the reflection 0.44 at High with no overlay (%s), no reflection at Low (%s), wetness 1.0 in a storm (%s)" % [clear, wet, low, storm])
 
 ## LAMP1 (B4): the batched heads wear mat_lamp_flicker.tres; `lit` follows the power stage (0 dark, 0.45 partial, 1 streets) and a restore ramps it (not 1 at once, 1 after 1.5 s); the head is hotter at full
 ## (energy 2.0); Reduce Flash gives the head no shimmer and no dropout.

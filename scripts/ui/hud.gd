@@ -2,6 +2,7 @@ extends Control
 ## HUD: HP / Ammo / Battery / Flashlight — TextureRect icons + ProgressBar values.
 ## Values animate via Tween. Listens to EventBus signals.
 
+const _LANTERN := preload("res://scripts/ui/hud_3d.gd")
 const _TEX_HEALTH     := "res://assets/ui/ui_health.svg"
 const _TEX_AMMO       := "res://assets/ui/ui_ammo.svg"
 const _TEX_BATTERY    := "res://assets/ui/ui_battery.svg"
@@ -12,7 +13,6 @@ const _CRAFT_LANTERN := "res://assets/textures/ui_craft/icon_lantern_64.webp"
 @onready var _hp_bar:    ProgressBar = $Bars/HPRow/Bar
 @onready var _ammo_bar:  ProgressBar = $Bars/AmmoRow/Bar
 @onready var _bat_bar:   ProgressBar = $Bars/BatRow/Bar
-@onready var _fl_bar:    ProgressBar = $Bars/FlRow/Bar
 
 @onready var _hp_icon:   TextureRect = $Bars/HPRow/Icon
 @onready var _ammo_icon: TextureRect = $Bars/AmmoRow/Icon
@@ -23,6 +23,7 @@ var _tween: Tween
 
 func _ready() -> void:
 	_load_icons()
+	_LANTERN.watch_lantern(_refresh_lantern)
 	EventBus.player_health_changed.connect(_on_health)
 	EventBus.ammo_changed.connect(_on_ammo)
 	EventBus.player_battery_changed.connect(_on_battery)
@@ -36,10 +37,10 @@ func _load_icons() -> void:
 	_set_icon(_bat_icon, _CRAFT_BATTERY if ResourceLoader.exists(_CRAFT_BATTERY) else _TEX_BATTERY)
 	_set_icon(_fl_icon, _CRAFT_LANTERN if ResourceLoader.exists(_CRAFT_LANTERN) else _TEX_FLASHLIGHT)
 
-func _set_icon(tr: TextureRect, path: String) -> void:
+func _set_icon(icon_rect: TextureRect, path: String) -> void:
 	var tex: Texture2D = load(path)
 	if tex:
-		tr.texture = tex
+		icon_rect.texture = tex
 
 func _tween_bar(bar: ProgressBar, target: float) -> void:
 	if _tween:
@@ -56,6 +57,10 @@ func _on_ammo(current: int, max_ammo: int) -> void:
 
 func _on_battery(ratio: float) -> void:
 	_tween_bar(_bat_bar, ratio)
+
+func _refresh_lantern() -> void:
+	# The on/off signal only sets opacity; never clear the supporter's tint.
+	_fl_icon.self_modulate = _LANTERN.lantern_tint()
 
 func _on_flashlight(enabled: bool) -> void:
 	_fl_icon.modulate = Color(1, 1, 1, 1.0) if enabled else Color(1, 1, 1, 0.35)

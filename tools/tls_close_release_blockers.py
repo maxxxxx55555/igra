@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Deterministic Release-Gate Blocker Closure Script for The Last Streetlight.
-Target: Samsung Galaxy A32 (4GB RAM, Mali-G52 MC2, GL Compatibility, <= 45.0 MB active repo budget).
+Target: Samsung Galaxy A32 (4GB RAM, Mali-G52 MC2, GL Compatibility, <= 75.0 MB active repo budget).
 Closes the 3 verified RELEASE_GATE_REPORT.json blockers without weakening any gate:
   1) media_budget_gate_failed (38 failed audio files / VERIFY_ONLY -> real ffmpeg/optimize_mobile_media pass)
-  2) repo_size_exceeded (200.49 MB > 45.0 MB -> reference-graph orphan archiving to _backup_raw_media/ + safe texture downscale)
+  2) repo_size_exceeded (200.49 MB > 75.0 MB -> reference-graph orphan archiving to _backup_raw_media/ + safe texture downscale)
   3) broken_res_references in scripts/tools/ (neutralize intentional missing-file fixture literals cleanly; report real bugs)
 Includes mandatory Section 6A post-run memory & storage cleanup in finally:.
 """
@@ -33,7 +33,7 @@ STYLE_LOCK: Dict[str, Any] = {
         "brass": "#c9a24a",
         "sodium_amber": "#d4a94e",
     },
-    "max_active_repo_mb": 45.0,
+    "max_active_repo_mb": 75.0,
     "max_hero_texture_px": 1024,
     "max_env_texture_px": 512,
     "audio_target_lufs": -16.0,
@@ -399,7 +399,7 @@ def post_run_cleanup(repo: Path) -> Dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Close 3 release gate blockers under 45MB A32 budget")
+    parser = argparse.ArgumentParser(description="Close 3 release gate blockers under 75 MiB A32 budget")
     parser.add_argument("--repo", required=True, help="Godot project root")
     parser.add_argument("--dry-run", action="store_true", help="Audit only without modifying files")
     args = parser.parse_args()

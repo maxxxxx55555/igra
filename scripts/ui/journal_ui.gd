@@ -1,6 +1,12 @@
 extends Control
 ## Physical evidence and its transcription, without a wall of locked placeholders or empty voids.
 const CATALOG_PATH: String = "res://data/documents/documents_catalog.json"
+const DESK := "res://assets/textures/screens_v2/journal_paper.webp"
+const READER_SURFACE := ThemeProvider.COLOR_BG_DARK
+const READER_ACCENT := ThemeProvider.COLOR_AMBER
+const READER_HEADING := ThemeProvider.COLOR_AMBER_HI
+const READER_TEXT := ThemeProvider.COLOR_TEXT
+
 var embedded: bool = false
 var _catalog: Dictionary = {}
 var _list: VBoxContainer
@@ -10,6 +16,9 @@ var _status: Label
 var _locked: Label
 var _reader_title: Label
 var _reader_text: RichTextLabel
+var _continuation: Control
+var _line_pitch := 0.0
+var _page: Control
 var _selected: String = ""
 
 
@@ -18,6 +27,8 @@ func _ready() -> void:
 	_build()
 	_load_catalog()
 	_refresh()
+	if not EventBus.game_started.is_connected(_refresh):
+		EventBus.game_started.connect(_refresh)
 	if not EventBus.document_unlocked.is_connected(_on_document_unlocked):
 		EventBus.document_unlocked.connect(_on_document_unlocked)
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
@@ -25,6 +36,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if EventBus != null and EventBus.game_started.is_connected(_refresh):
+		EventBus.game_started.disconnect(_refresh)
 	if EventBus != null and EventBus.document_unlocked.is_connected(_on_document_unlocked):
 		EventBus.document_unlocked.disconnect(_on_document_unlocked)
 	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
@@ -89,78 +102,71 @@ func _build() -> void:
 	_locked.add_theme_font_override("font", ThemeProvider.mono_font())
 	_locked.add_theme_font_size_override("font_size", 15)
 	_locked.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
-	_locked.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_locked.autowrap_mode = TextServer.AUTOWRAP_OFF
 	status_row.add_child(_locked)
 
+	# The desk is the full work surface, not a blank picture beside a
+	# cramped column. The index and scrolling page share its available height.
+	var desk := TextureRect.new()
+	desk.name = &"ArchiveDesk"
+	if ResourceLoader.exists(DESK):
+		desk.texture = load(DESK) as Texture2D
+	desk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	desk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	desk.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	desk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(desk)
+
 	var spread := HBoxContainer.new()
+	desk.add_child(spread)
+	spread.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var fit := func() -> void:
+		var compact := size.y < 360.0
+		spread.offset_left = 12 if compact else 48
+		spread.offset_right = -spread.offset_left
+		spread.offset_top = 8 if compact else 32
+		spread.offset_bottom = -spread.offset_top
+		root.add_theme_constant_override("separation", 6 if compact else 18)
+	resized.connect(fit)
+	fit.call()
 	spread.add_theme_constant_override("separation", 28)
-	spread.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(spread)
-
-	# Left hero desk frame with subtle iron/bronze mat (no floating letterboxed cutout).
-	var art_frame := PanelContainer.new()
-	var mat := StyleBoxFlat.new()
-	mat.bg_color = Color(ThemeProvider.COLOR_BG_DARK, 0.96)
-	mat.border_color = Color(ThemeProvider.COLOR_BORDER, 0.65)
-	mat.set_border_width_all(1)
-	mat.border_width_left = 2
-	mat.set_corner_radius_all(2)
-	mat.set_content_margin_all(8.0)
-	art_frame.add_theme_stylebox_override("panel", mat)
-	art_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	art_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	art_frame.size_flags_stretch_ratio = 1.35
-	spread.add_child(art_frame)
-
-	var art := TextureRect.new()
-	art.texture = load("res://assets/textures/screens_v2/journal_paper.webp")
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	art.clip_contents = true
-	art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	art_frame.add_child(art)
-
-	var editorial := VBoxContainer.new()
-	editorial.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	editorial.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	editorial.size_flags_stretch_ratio = 1.0
-	editorial.custom_minimum_size.x = 420
-	editorial.add_theme_constant_override("separation", 16)
-	spread.add_child(editorial)
 
 	_index_box = VBoxContainer.new()
-	_index_box.custom_minimum_size.y = 180
-	_index_box.add_theme_constant_override("separation", 8)
+	_index_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_index_box.size_flags_stretch_ratio = 0.56
+	spread.add_child(_index_box)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
 	_index_box.add_child(scroll)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 6)
+	_list.add_theme_constant_override("separation", 8)
 	scroll.add_child(_list)
-	editorial.add_child(_index_box)
 
 	var reading := PanelContainer.new()
 	var paper := StyleBoxFlat.new()
-	paper.bg_color = Color(AntiSlopThemeDirector.COL_IRON_DARK, 0.86)
-	paper.border_color = ThemeProvider.COLOR_SODIUM
+	paper.bg_color = READER_SURFACE
+	paper.border_color = READER_ACCENT
 	paper.border_width_left = 3
-	paper.border_width_top = 0
-	paper.border_width_right = 0
+	paper.border_width_top = 1
+	paper.border_width_right = 1
+	paper.shadow_color = Color(READER_SURFACE, 0.76)
+	paper.shadow_size = 8
+	paper.shadow_offset = Vector2(0, 4)
 	paper.border_width_bottom = 1
 	paper.set_corner_radius_all(2)
-	paper.content_margin_left = 24.0
-	paper.content_margin_right = 24.0
+	paper.content_margin_left = 32.0
+	paper.content_margin_right = 32.0
 	paper.content_margin_top = 22.0
-	paper.content_margin_bottom = 22.0
+	paper.content_margin_bottom = 28.0
 	reading.add_theme_stylebox_override("panel", paper)
 	reading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reading.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	editorial.add_child(reading)
+	spread.add_child(reading)
+	CraftThemeBridge.archive_surface(reading, READER_SURFACE.lerp(READER_ACCENT, 0.085))
 
 	var copy := VBoxContainer.new()
 	copy.add_theme_constant_override("separation", 16)
@@ -170,17 +176,51 @@ func _build() -> void:
 	_reader_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_reader_title.add_theme_font_size_override("font_size", 28)
 	_reader_title.add_theme_font_override("font", ThemeProvider.heading_font())
-	_reader_title.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
-	copy.add_child(_reader_title)
+	_reader_title.add_theme_color_override("font_color", READER_HEADING)
+	_reader_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 16)
+	copy.add_child(heading)
+	heading.add_child(_reader_title)
+	var sheet := TextureRect.new()
+	sheet.texture = ItemDatabase.get_item(&"document").icon
+	sheet.custom_minimum_size = Vector2(40.0, 40.0)
+	sheet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sheet.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	heading.add_child(sheet)
 
-	CraftThemeBridge.add_rule(copy)
+	CraftThemeBridge.add_rule(copy, 64.0)
 
+	# Reserve the available space, then fit a whole number of lines inside
+	# it. The title can wrap, and the Codex navigation can take a second row.
+	var page := Control.new()
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.draw.connect(_draw_blank_form)
+	_page = page
+	copy.add_child(page)
 	_reader_text = RichTextLabel.new()
-	_reader_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_reader_text.scroll_active = true
+	_reader_text.scroll_following = false
+	_reader_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_reader_text.add_theme_constant_override("line_separation", 6)
+	_reader_text.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	_reader_text.add_theme_font_size_override("normal_font_size", 20)
-	_reader_text.add_theme_color_override("default_color", ThemeProvider.COLOR_TEXT_LIGHT)
-	copy.add_child(_reader_text)
+	_reader_text.add_theme_color_override("default_color", READER_TEXT)
+	page.add_child(_reader_text)
+	_reader_text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_continuation = Control.new()
+	_continuation.name = &"ReaderContinuation"
+	_continuation.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_continuation.visible = false
+	page.add_child(_continuation)
+	_continuation.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_continuation.draw.connect(_draw_continuation)
+	var bar := _reader_text.get_v_scroll_bar()
+	bar.value_changed.connect(_sync_continuation)
+	bar.changed.connect(_sync_continuation)
+	_reader_text.finished.connect(_fit_reader, CONNECT_DEFERRED)
+	page.resized.connect(_fit_reader, CONNECT_DEFERRED)
 
 	if not embedded:
 		var close := Button.new()
@@ -188,6 +228,64 @@ func _build() -> void:
 		CraftThemeBridge.prepare_action(close, false)
 		close.pressed.connect(func() -> void: UIManager.close(&"journal"))
 		root.add_child(close)
+
+
+func _fit_reader() -> void:
+	# Plain, single-font text: Godot includes the themed line separation
+	# in the measured pitch. Snap both the viewport and the scroll stride.
+	var pitch := _reader_text.get_line_height(0)
+	if pitch > 0:
+		var available := _reader_text.get_parent_control().size.y
+		_reader_text.offset_bottom = -20.0 - fmod(available - 20.0, pitch) if available >= pitch + 20.0 else 0.0
+		_line_pitch = pitch
+	_sync_continuation()
+	_page.queue_redraw()
+
+
+## Before the first find the page is a ruled form waiting to be filled in, not an empty card.
+func _draw_blank_form() -> void:
+	if not _selected.is_empty() or _line_pitch <= 0.0:
+		return
+	var y := _reader_text.get_content_height() + _line_pitch
+	while y < _page.size.y - 4.0:
+		_page.draw_line(Vector2(0.0, y), Vector2(_page.size.x, y), Color(READER_ACCENT, 0.16))
+		_page.draw_line(Vector2(0.0, y), Vector2(6.0, y), Color(READER_ACCENT, 0.55))
+		y += _line_pitch
+
+
+## Static by design, including Reduce UI Motion. No timer, pulse or input
+## surface. Follow the native range even when a font or language reflows.
+func _sync_continuation(_value: float = 0.0) -> void:
+	if not is_instance_valid(_continuation) or not is_inside_tree():
+		return
+	var bar := _reader_text.get_v_scroll_bar()
+	# A final paragraph or different glyph metrics can leave a partial line.
+	# A fixed stride would strand the thumb just above the true bottom.
+	var end := bar.max_value - bar.page
+	var stride := _line_pitch if _line_pitch > 0.0 and is_zero_approx(fmod(end, _line_pitch)) else 0.0
+	if not is_equal_approx(bar.step, stride):
+		bar.step = stride
+	_continuation.visible = bar.page > 0.0 and end - bar.value > 0.5
+	if _continuation.visible:
+		_continuation.offset_top = _reader_text.offset_bottom
+		_continuation.offset_bottom = _reader_text.offset_bottom + 28.0
+		_continuation.offset_right = -bar.size.x
+
+
+func _draw_continuation() -> void:
+	var width := _continuation.size.x
+	if width < 24.0:
+		return
+	# Keep both the veil and chevron below the last full line.
+	var clear := Color(READER_SURFACE, 0.0)
+	var shade := Color(READER_SURFACE, 0.22)
+	_continuation.draw_polygon(PackedVector2Array([
+		Vector2.ZERO, Vector2(width, 0), Vector2(width, 12), Vector2(0, 12)
+	]), PackedColorArray([clear, clear, shade, shade]))
+	var x := width * 0.5
+	_continuation.draw_polyline(PackedVector2Array([
+		Vector2(x - 8, 18), Vector2(x, 23), Vector2(x + 8, 18)
+	]), READER_ACCENT, 2.0, true)
 
 
 func _refresh() -> void:
@@ -206,23 +304,29 @@ func _refresh() -> void:
 			first_unlocked = String(id)
 		var row := Button.new()
 		row.text = String(_catalog[id]["title"])
+		row.custom_minimum_size.y = maxf(48.0, UiScale.min_touch())
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ThemeProvider.style_control(row, &"row", String(id) == _selected)
+		row.set_meta(&"document_id", String(id))
 		row.pressed.connect(_open.bind(String(id)))
 		_list.add_child(row)
-	# Collapse empty index list when 0 documents are unlocked (eliminates 180px empty black void).
+	# Keep the full page available before the first document is found.
 	if _index_box != null:
 		_index_box.visible = found > 0
+	_page.queue_redraw()
 	_status.text = LocalizationManager.tf("JOURNAL_FOUND", [found, Endings.get_total_documents()])
+	_locked.visible = found > 0 and found < Endings.get_total_documents()
 	_locked.text = "%s · %d" % [LocalizationManager.t("SKILL_LOCKED"), maxi(Endings.get_total_documents() - found, 0)]
-	if _selected.is_empty():
+	# The cached Codex can survive a retry, a different slot or a new run.
+	if not _catalog.has(_selected) or not ProgressTracker.is_doc_unlocked(_selected):
 		_selected = first_unlocked
 	if not _selected.is_empty():
 		_open(_selected)
 	elif found == 0:
 		_reader_title.text = LocalizationManager.t("JOURNAL_TAB_DOCUMENTS")
-		_reader_text.text = LocalizationManager.t("TUT_JOURNAL")
+		_reader_text.text = LocalizationManager.t("JOURNAL_EMPTY_DOCUMENTS")
+		_reader_text.scroll_to_line(0)
+		_sync_continuation()
 
 
 func _open(doc_id: String) -> void:
@@ -230,9 +334,11 @@ func _open(doc_id: String) -> void:
 	var entry: Dictionary = _catalog.get(doc_id, {})
 	_reader_title.text = String(entry.get("title", ""))
 	_reader_text.text = String(entry.get("text", "")) + _related_line(entry.get("world_refs", []))
+	_reader_text.scroll_to_line(0)
+	_sync_continuation()
 	for child: Node in _list.get_children():
 		if child is Button:
-			ThemeProvider.style_control(child as Button, &"row", (child as Button).text == _reader_title.text)
+			ThemeProvider.style_control(child as Button, &"row", child.get_meta(&"document_id") == doc_id)
 
 
 func _related_line(world_refs: Array) -> String:

@@ -1,6 +1,4 @@
-## ARCHIVED (PLAN.md Stage 1): multi-slot save picker screen, not
-## registered in UIManager, no reachable entry point. Decision: keep
-## as-is, do not wire or delete.
+## Standalone four-slot picker. Screens uses the same rows in its three-slot modal.
 extends Control
 class_name SaveSlotsUI
 
@@ -11,19 +9,31 @@ const MAX_SLOTS = 4
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	set_anchors_preset(Control.PRESET_CENTER)
-	custom_minimum_size = Vector2(600, 400)
-	
+	theme = CraftThemeBridge.build()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	slot_container.add_theme_constant_override("v_separation", 12)
+	slot_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	CraftThemeBridge.prepare_action(back_button)
+	LocalizationManager.language_changed.connect(_on_language_changed)
 	back_button.pressed.connect(_close)
 	_refresh_slots()
+
+func _exit_tree() -> void:
+	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
+		LocalizationManager.language_changed.disconnect(_on_language_changed)
+
+func _on_language_changed(_locale: String) -> void:
+	for slot: SaveSlotEntry in slot_container.get_children():
+		slot.setup(slot.get_index() + 1)
 
 func _refresh_slots() -> void:
 	# Clear old
 	for child in slot_container.get_children():
 		child.queue_free()
-	
+
 	for i in range(MAX_SLOTS):
 		var slot = SaveSlotEntry.new()
+		slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		slot_container.add_child(slot)
 		slot.setup(i + 1)
 

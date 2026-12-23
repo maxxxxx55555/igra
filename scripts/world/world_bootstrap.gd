@@ -12,18 +12,180 @@ extends Node
 ## emissive_windows.gd, which builds a self-contained lit/dark window grid
 ## in _ready() with no dependency on wall geometry. Deleted the dead
 ## duplicate instead of inventing wall-tagging for meshes that don't exist.
+const _LOADER := preload("res://scripts/world/district_preloader.gd")
+var _warm: RefCounted
+var _curtain: Control
+var _bar: ProgressBar
+var _held := false
+var _deadline_ms := 0
+var _warm_view: SubViewport
+var _warmed := false
+var _quest: QuestTrackerHUD
+
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_priority = -32
+	set_process(false)
 	call_deferred("_wire_all")
+	call_deferred("_bind_bootstrap")
+
+func _bind_bootstrap() -> void:
+	if not is_inside_tree():
+		return
+	var quest_hits := UIManager.find_children("QuestHUD", "", true, false)
+	_quest = quest_hits[0] as QuestTrackerHUD if not quest_hits.is_empty() else null
+	if is_instance_valid(_quest):
+		_quest.visibility_changed.connect(_guard_quest)
+	Routes.route_changed.connect(_route_changing)
+	get_tree().scene_changed.connect(_scene_ready)
+	_scene_ready()
+
+## The objective is an autoload overlay: it can outlive the map between
+## start_new_game() and the first frame of the 3D scene.
+func hud_can_draw() -> bool:
+	var tree := get_tree()
+	if tree == null or tree.paused or not GameManager.is_playing() or Routes.is_changing():
+		return false
+	var scene := tree.current_scene
+	return is_instance_valid(scene) and not scene.scene_file_path.begins_with("res://scenes/ui/") \
+		and not UIManager.is_hud_blocked() and not tree.has_group(&"onboarding_open")
+
+func _guard_quest() -> void:
+	if is_instance_valid(_quest) and _quest.visible and not hud_can_draw():
+		_quest.hide()
+
+func _route_changing(_path: String) -> void:
+	_guard_quest()
+
+func _scene_ready() -> void:
+	_guard_quest()
+	var scene := get_tree().current_scene
+	if scene == null:
+		return
+	if scene.scene_file_path == Routes.GAME:
+		# The world's _ready/deferred builders now own their textures. Never
+		# carry a second district cache into gameplay or back to the menu.
+		_release_samples()
+	elif not _warmed and _warm == null and scene.scene_file_path in [Routes.BOOT, Routes.LOADING]:
+		if DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+			_curtain = scene as Control
+			_bar = scene.get_node_or_null(^"BootCurtain/Panel/VBox/Bar") as ProgressBar
+			_deadline_ms = Time.get_ticks_msec() + 4000
+			_warm = _LOADER.new()
+			_warm.request_material_samples()
+			set_process(true)
+
+func _process(delta: float) -> void:
+	# Reduced motion can finish the authored loading scene on its first tick.
+	# Let its bar advance normally; only hold the tick which would change
+	# the route. A minimized window or failed upload must never trap input.
+	if Time.get_ticks_msec() >= _deadline_ms:
+		_release_samples()
+		return
+	if not _held and is_instance_valid(_curtain) and is_instance_valid(_bar) and _curtain.is_processing():
+		var duration := maxf(0.001, float(_curtain.get("duration")))
+		if SettingsManager.get_setting("reduce_ui_motion", false) or _bar.value + _bar.max_value * delta / duration >= _bar.max_value:
+			_held = true
+			_curtain.set_process(false)
+	if is_instance_valid(_warm_view):
+		return
+	_warm.collect_ready()
+	if _warm.has_pending():
+		return
+	var materials: Array[ShaderMaterial] = _warm.material_samples()
+	if materials.is_empty():
+		_release_samples()
+		return
+	# Loading artwork stays in the main viewport. UPDATE_ONCE submits real
+	# surfaces in a separate world even though nobody samples its output.
+	_warm_view = SubViewport.new()
+	_warm_view.name = "MaterialWarmup"
+	_warm_view.size = Vector2i(96, 64)
+	_warm_view.world_3d = World3D.new()
+	_warm_view.positional_shadow_atlas_size = 0
+	_warm_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 4.0
+	_warm_view.add_child(camera)
+	var key := DirectionalLight3D.new()
+	_warm_view.add_child(key)
+	var spot := SpotLight3D.new()
+	spot.spot_range = 14.0
+	_warm_view.add_child(spot)
+	var cube := BoxMesh.new()
+	for i in materials.size():
+		var item: GeometryInstance3D
+		if i < 4:
+			var batch := MultiMesh.new()
+			batch.transform_format = MultiMesh.TRANSFORM_3D
+			batch.use_colors = true
+			batch.use_custom_data = true
+			batch.mesh = cube
+			batch.instance_count = 1
+			batch.set_instance_transform(0, Transform3D.IDENTITY)
+			batch.set_instance_color(0, Color.WHITE)
+			batch.set_instance_custom_data(0, Color(1, 1, 0, 0.5))
+			var instanced := MultiMeshInstance3D.new()
+			instanced.multimesh = batch
+			item = instanced
+		else:
+			var single := MeshInstance3D.new()
+			single.mesh = cube
+			item = single
+		item.material_override = materials[i]
+		item.position = Vector3(float(i % 4) * 1.25 - 1.875, 0.77 if i < 4 else -0.77, -9.0)
+		item.rotation.x = 0.2
+		_warm_view.add_child(item)
+	add_child(_warm_view)
+	RenderingServer.frame_post_draw.connect(_finish_draw, CONNECT_ONE_SHOT)
+
+func _finish_draw() -> void:
+	if is_instance_valid(_warm_view):
+		_warm_view.queue_free()
+		_warm_view = null
+		_warmed = true
+		set_process(false)
+		_release_curtain()
+
+func _release_curtain() -> void:
+	if _held and is_instance_valid(_curtain) and _curtain.is_inside_tree() and not _curtain.is_queued_for_deletion():
+		_curtain.set_process(true)
+	_held = false
+	_curtain = null
+	_bar = null
+
+func _release_samples() -> void:
+	set_process(false)
+	_release_curtain()
+	if is_instance_valid(_warm_view):
+		_warm_view.queue_free()
+		_warm_view = null
+	if _warm != null:
+		Routes.retire_preloader(_warm)
+		_warm = null
+
+func _exit_tree() -> void:
+	if RenderingServer.frame_post_draw.is_connected(_finish_draw):
+		RenderingServer.frame_post_draw.disconnect(_finish_draw)
+	if _warm != null:
+		_warm.clear()
+		_warm = null
+	_quest = null
+
 
 func _wire_all() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
 	var districts: Array[Node] = []
 	for d in get_tree().get_nodes_in_group(&"district"):
 		districts.append(d)
 	var root: Node = get_tree().current_scene
-	if root != null:
+	if root != null and not root.is_queued_for_deletion():
 		_collect(root, districts)
 	for d in districts:
-		_wire(d)
+		if is_instance_valid(d) and d.is_inside_tree() and not d.is_queued_for_deletion():
+			_wire(d)
 
 func _collect(n: Node, out: Array[Node]) -> void:
 	if n.is_in_group(&"district") or String(n.name).begins_with("district_"):

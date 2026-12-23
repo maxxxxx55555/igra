@@ -62,7 +62,7 @@
       "i18n_keys": { "title": "LORE_POWER_STATION_05_TITLE", "text": "LORE_POWER_STATION_05_TEXT" },
       "en": {
         "title": "Memorandum — The Architect's Hand",
-        "text": "The last memorandum in the archive, handwritten where every earlier one was typed, and signed with the name the council denied in print. It is not addressed to anyone. \"The program was to store what the lamps have seen. I believed a city could be kept the way a ledger is kept — every street accounted for, nothing lost. The lamps learned to remember, and what they remembered first was the dark between lightings, and it taught them to drink. Every drum we wound is drinking somewhere tonight. I am not asking to be stopped. I am asking to be metered. I will be at the center, where the feeders meet, and I will answer for the current the way a meterman answers: to the unit.\""
+        "text": "The last memo in the archive. All the others were typed. This one is handwritten, with no addressee. The signature is the name the council disowned in the papers. “We wanted to keep a record of everything the lamps saw. I thought I could keep a city like a ledger. A line for every street. Nothing lost. The lamps learned to remember. The first thing they remembered was the dark between one flicker and the next. That’s where they learned to drink. Somewhere tonight, every drum we wound is drinking. I want you to take a reading. Put me on the meter. I’ll be at the centre, where the lines meet. I’ll account for every last unit.”"
       },
       "location_hint": "Last memorandum in the archive file (z_archive)",
       "min_stage": 2,

@@ -1,8 +1,10 @@
 extends Node
+
+const _SaveStore := preload("res://scripts/core/save_system.gd")
 ## Гейт T16: сейв переживает обрыв записи и битые байты.
 ## Сцена: scenes/tools/save_integrity_check_scene.tscn
 
-const _SLOT: int = 97  # заведомо вне MAX_SLOTS, чтобы не задеть реальные сейвы
+const _SLOT: int = _SaveStore.MAX_SLOTS  # valid slot boundary; isolated by QaLaunchGuard / APPDATA
 
 var _fails: int = 0
 
@@ -34,33 +36,33 @@ func _path() -> String:
 
 func _check_signed_fields() -> void:
 	var path: String = "user://_qa_signed_probe.save"
-	SaveSystem.write_signed(path, {"value": 7})
-	var restored: Variant = SaveSystem.read_signed(path)
+	_SaveStore.write_signed(path, {"value": 7})
+	var restored: Variant = _SaveStore.read_signed(path)
 	_ok(restored is Dictionary and int(restored.get("value", -1)) == 7, "signed side file round trip")
-	for content: String in ["{broken", JSON.stringify({"hmac": [], "data_json": {}}), JSON.stringify({"hmac": SaveSystem._sign("{broken"), "data_json": "{broken"})]:
+	for content: String in ["{broken", JSON.stringify({"hmac": [], "data_json": {}}), JSON.stringify({"hmac": _SaveStore._sign("{broken"), "data_json": "{broken"})]:
 		var file := FileAccess.open(path, FileAccess.WRITE)
 		file.store_string(content)
 		file.close()
-		_ok(SaveSystem.read_signed(path) == null, "malformed signed data rejected quietly")
+		_ok(_SaveStore.read_signed(path) == null, "malformed signed data rejected quietly")
 	DirAccess.remove_absolute(path)
 
 func _check_round_trip() -> void:
-	CoinWallet.from_dict({})
+	SaveSystem.reset_all()
 	CoinWallet.add(777)
 	var wrote: bool = SaveSystem.save_slot(_SLOT)
 	_ok(wrote, "save_slot пишет файл")
 	_ok(FileAccess.file_exists(_path()), "файл слота существует")
-	CoinWallet.from_dict({})
+	SaveSystem.reset_all()
 	var loaded: bool = SaveSystem.load_slot(_SLOT)
 	_ok(loaded, "load_slot читает файл")
 	_ok(CoinWallet.get_coins() == 777, "данные пережили save->load (%d)" % CoinWallet.get_coins())
 
 func _check_bak_recovery() -> void:
 	# .bak появляется только при повторной записи поверх существующего файла.
-	CoinWallet.from_dict({})
+	SaveSystem.reset_all()
 	CoinWallet.add(111)
 	SaveSystem.save_slot(_SLOT)
-	CoinWallet.from_dict({})
+	SaveSystem.reset_all()
 	CoinWallet.add(222)
 	SaveSystem.save_slot(_SLOT)
 	_ok(FileAccess.file_exists(_path() + ".bak"), ".bak создаётся при перезаписи")
@@ -68,7 +70,7 @@ func _check_bak_recovery() -> void:
 	var f := FileAccess.open(_path(), FileAccess.WRITE)
 	f.store_string("не json{{{")
 	f.close()
-	CoinWallet.from_dict({})
+	SaveSystem.reset_all()
 	var recovered: bool = SaveSystem.load_slot(_SLOT)
 	_ok(recovered, "битый основной файл -> восстановление из .bak")
 	_ok(CoinWallet.get_coins() == 111, ".bak содержит предыдущее валидное состояние (%d)" % CoinWallet.get_coins())
@@ -88,12 +90,12 @@ func _check_corrupt_rejected() -> void:
 func _check_backup_rotation() -> void:
 	_remove_all_backups()
 	for coins in [10, 20, 30, 40]:
-		CoinWallet.from_dict({})
+		SaveSystem.reset_all()
 		CoinWallet.add(coins)
 		SaveSystem.save_slot(_SLOT)
 	_ok(FileAccess.file_exists(_path() + ".bak") and FileAccess.file_exists(_path() + ".bak2")
 		and FileAccess.file_exists(_path() + ".bak3"), "3 резервные копии существуют после 4 записей")
-	CoinWallet.from_dict({})
+	SaveSystem.reset_all()
 	SaveSystem.load_slot(_SLOT)
 	var main_coins: int = CoinWallet.get_coins()
 	# The newest bak holds the write immediately before the current main
@@ -102,7 +104,7 @@ func _check_backup_rotation() -> void:
 	var f2 := FileAccess.open(_path(), FileAccess.WRITE)
 	f2.store_string("не json{{{")
 	f2.close()
-	CoinWallet.from_dict({})
+	SaveSystem.reset_all()
 	SaveSystem.load_slot(_SLOT)
 	_ok(main_coins == 40 and CoinWallet.get_coins() == 30,
 		"ротация хранит 3 последних состояния по порядку (было %d, .bak дал %d)" % [main_coins, CoinWallet.get_coins()])
@@ -111,7 +113,7 @@ func _check_backup_rotation() -> void:
 	f3.store_string("не json{{{"); f3.close()
 	var f4 := FileAccess.open(_path() + ".bak", FileAccess.WRITE)
 	f4.store_string("не json{{{"); f4.close()
-	CoinWallet.from_dict({})
+	SaveSystem.reset_all()
 	SaveSystem.load_slot(_SLOT)
 	_ok(CoinWallet.get_coins() == 20, ".bak2 достижим, когда основной и .bak оба биты (%d)" % CoinWallet.get_coins())
 	_remove_all_backups()
@@ -211,7 +213,7 @@ func _check_missing_progress_hmac_rejected() -> void:
 ## from_dict — [0, MAX_COINS]). It does not claim to detect every possible
 ## exploit, only that corrupt bytes can't crash or desync the game state.
 func _check_fuzz_50_mutants() -> void:
-	CoinWallet.from_dict({})
+	SaveSystem.reset_all()
 	CoinWallet.add(555)
 	SaveSystem.save_slot(_SLOT)
 	_remove_all_backups()  # isolate: no fallback crutch for this pass
@@ -273,19 +275,19 @@ func _check_export_import() -> void:
 
 	# A real signed save (built via the normal slot machinery, then copied
 	# to the scratch path) must round-trip through export -> import cleanly.
-	CoinWallet.from_dict({})
+	SaveSystem.reset_all()
 	CoinWallet.add(333)
 	SaveSystem.save_slot(_SLOT)
 	SaveSystem._write_atomic(_SCRATCH_SAVE, SaveSystem._read_validated(_path()))
 	_ok(SaveSystem.export_save_to_file(_SCRATCH_SAVE, _SCRATCH_EXPORT), "export writes the chosen scratch destination")
 
-	CoinWallet.from_dict({})
+	SaveSystem.reset_all()
 	CoinWallet.add(999)
 	SaveSystem.save_slot(_SLOT)
 	SaveSystem._write_atomic(_SCRATCH_SAVE, SaveSystem._read_validated(_path()))  # scratch now holds 999, export still holds 333
-	_ok(SaveSystem.import_save_from_file(_SCRATCH_SAVE, _SCRATCH_EXPORT), "import reads the chosen scratch destination")
-	SaveSystem._write_atomic(_path(), SaveSystem._read_validated(_SCRATCH_SAVE))
-	CoinWallet.from_dict({})
+	_ok(not SaveSystem.import_save_from_file(_SCRATCH_SAVE, _SCRATCH_EXPORT), "import rejects non-canonical destination path")
+	_ok(SaveSystem.import_save_from_file(_path(), _SCRATCH_EXPORT), "import reads the chosen scratch destination")
+	SaveSystem.reset_all()
 	SaveSystem.load_slot(_SLOT)
 	_ok(CoinWallet.get_coins() == 333, "импорт вернул исходные (333) данные, не последние (999) — было %d" % CoinWallet.get_coins())
 
@@ -294,12 +296,12 @@ func _check_export_import() -> void:
 	var gf := FileAccess.open(dl_path, FileAccess.WRITE)
 	gf.store_string("не json{{{")
 	gf.close()
-	_ok(not SaveSystem.import_save_from_file(_SCRATCH_SAVE, _SCRATCH_EXPORT), "импорт отказывает на битом файле экспорта")
+	_ok(not SaveSystem.import_save_from_file(_path(), _SCRATCH_EXPORT), "импорт отказывает на битом файле экспорта")
 
 	for p: String in [_SCRATCH_SAVE, _SCRATCH_SAVE + ".bak", dl_path]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(p)
-	CoinWallet.from_dict({})
+	SaveSystem.reset_all()
 
 func _cleanup() -> void:
 	for suffix: String in ["", ".bak", ".bak2", ".bak3", ".tmp"]:

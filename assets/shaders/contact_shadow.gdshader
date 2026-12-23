@@ -14,12 +14,12 @@ uniform float strength : hint_range(0.0, 1.0) = 0.55;
 uniform float softness : hint_range(0.1, 1.0) = 0.45;
 
 void fragment() {
-	float d = length((UV - 0.5) * 2.0);
-	float mask = 1.0 - smoothstep(1.0 - softness - 0.35, 1.0, d);
-	float alpha = mask * mask * strength;
-	if (alpha < 0.004) {
-		discard;
-	}
+	vec2 p = UV * 2.0 - 1.0;
+	float r2 = dot(p, p);
+	// Tight contact heel and a broad penumbra; no flat core or cutoff.
+	float toe = 1.0 - smoothstep(0.0, 0.14 + 0.25 * softness, r2);
+	float veil = max(0.0, 1.0 - r2);
 	ALBEDO = shadow_color.rgb;
-	ALPHA = alpha;
+	float depth_fade = 1.0 - smoothstep(17.0, 39.0, -VERTEX.z);
+	ALPHA = strength * depth_fade * (0.49 * toe + 0.43 * veil * veil);
 }

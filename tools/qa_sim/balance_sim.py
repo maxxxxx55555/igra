@@ -56,11 +56,10 @@ def parts_economy():
 
 
 # ── hunter pressure (source of truth: enemy_pool.gd) ────────────────────
-# _target_count() bonuses over MIN_ENEMIES_PER_DISTRICT, in stage order
-# DARK/PARTIAL/STREETS/FULL, are the four "return base + N" literals in
-# that exact order — parsed positionally instead of copied so a future
-# tuning pass can't silently desync this sim from the real scaling.
-def hunter_pressure():
+STAGES = ("DARK", "PARTIAL", "STREETS", "FULL")
+
+
+def hunter_populations():
     txt = read("scripts/enemies/enemy_pool.gd")
     m = re.search(r"ROSTER_BY_DISTRICT:.*?=\s*\{(.*?)\n\}", txt, re.S)
     body = m.group(1) if m else ""
@@ -79,17 +78,32 @@ def hunter_pressure():
     factors = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", fm.group(1))]
     if len(factors) != 4:
         raise ValueError("stage_factor must hold DARK/PARTIAL/STREETS/FULL")
-    authored_match = re.search(r"enemy_count:\s*int\s*=\s*(\d+)", read("scripts/world/district_data.gd"))
-    authored = int(authored_match.group(1)) if authored_match else base
-    max_active_match = re.search(r"max_active:\s*int\s*=\s*(\d+)", txt)
-    max_active = int(max_active_match.group(1)) if max_active_match else 8
+    architect = read("scripts/overhaul/DistrictArchitect11.gd")
+    ids = re.findall(r'&"(\w+)"', re.search(r"var ids := \[([^\]]+)\]", architect).group(1))
+    authored = [int(n) for n in re.findall(r'"enemy_count":\s*(\d+)', architect)]
+    settings = read("scripts/systems/settings_manager.gd")
+    limits = re.search(r"const DIFFICULTY_ENEMY_LIMITS:.*?=\s*\[([^\]]+)\]", settings).group(1)
+    bounds = re.findall(r"Vector2i\((\d+),\s*(\d+)\)", limits)
+    scales = difficulty_presets()["enemy_count"]
+    cap = int(re.search(r"max_active:\s*int\s*=\s*(\d+)", txt).group(1))
+    if ids != SPINE or len(authored) != len(ids) or len(bounds) != 3 or len(scales) != 3:
+        raise ValueError("expected one population per spine district and three difficulty presets")
 
-    def scaled(factor: float) -> int:
-        return max(base, min(max_active, int(round(authored * factor))))
+    populations = {}
+    for name, scale, (lo, hi) in zip(("Easy", "Normal", "Hard"), scales, bounds):
+        # Godot roundi rounds positive half ties up.
+        populations[name] = {
+            district: [min(cap, int(hi), max(int(lo), int(n * factor * scale + 0.5))) for factor in factors]
+            for district, n in zip(ids, authored)
+        }
+    return roster, base, populations
 
-    counts = {"DARK": scaled(factors[0]), "PARTIAL": scaled(factors[1]),
-              "STREETS": scaled(factors[2]), "FULL": scaled(factors[3])}
-    return roster, base, counts
+
+def hunter_pressure():
+    # difficulty_curve compares rosters at a common load. Use the live peak for each stage.
+    roster, base, populations = hunter_populations()
+    rows = [counts for districts in populations.values() for counts in districts.values()]
+    return roster, base, dict(zip(STAGES, map(max, zip(*rows))))
 
 
 # ── battery economy ──────────────────────────────────────────────────
@@ -207,7 +221,8 @@ def difficulty_table(presets, stats, cap, player_hp, mercy, search):
             return presets.get(key, [1.0, 1.0, 1.0])[level]
         hit_cap = cap * scale("damage_cap")
         hits = {kind: player_hp / (min(dmg * scale("monster_damage"), hit_cap) / scale("player_hp")) for kind, (hp, dmg) in stats.items()}
-        rows.append({"cap": hit_cap, "hits": hits, "per_second": hit_cap / scale("player_hp") / mercy, "monster_hp": scale("monster_hp"), "search": search * scale("search"),
+        applied_cap = hit_cap / scale("player_hp")
+        rows.append({"cap": applied_cap, "hits": hits, "per_second": applied_cap / mercy, "monster_hp": scale("monster_hp"), "search": search * scale("search"),
                      "parts": scale("extra_parts"), "revive": scale("revive")})
     return rows
 
@@ -281,17 +296,18 @@ def main():
         print("    OK — every spine district carries its own full 2x2x2 repair-part set")
 
     # 3. hunter pressure — DARK vs PARTIAL (the two styles TASK 3 asks for)
-    roster, base, stage_counts = hunter_pressure()
-    print(f"\n[3] Hunter pressure (base roster = {base} distinct types/district; "
-          f"stage scaling from enemy_pool.gd _target_count())")
-    print(f"    by stage: DARK={stage_counts['DARK']}  PARTIAL={stage_counts['PARTIAL']}  "
-          f"STREETS={stage_counts['STREETS']}  FULL={stage_counts['FULL']}")
-    for d in SPINE:
-        print(f"    {d:<14} composition={roster.get(d, [])}")
+    roster, base, populations = hunter_populations()
+    print(f"\n[3] Hunter pressure (minimum spawn points = {base}, stages: {'/'.join(STAGES)})")
     if len(roster) != len(SPINE):
         fails.append(f"expected {len(SPINE)} district rosters, found {len(roster)}")
-    if stage_counts["DARK"] <= stage_counts["FULL"]:
-        fails.append("DARK should spawn strictly more hunters than FULL (tension should ease as the district is restored)")
+    for d in SPINE:
+        counts = "  ".join(f"{name}={'/'.join(map(str, rows[d]))}" for name, rows in populations.items())
+        print(f"    {d:<14} {counts}  composition={roster.get(d, [])}")
+    for name, rows in populations.items():
+        if any(counts != sorted(counts, reverse=True) for counts in rows.values()):
+            fails.append(f"{name}: hunter pressure should never increase during restoration")
+        if sum(row[0] for row in rows.values()) <= sum(row[-1] for row in rows.values()):
+            fails.append(f"{name}: DARK should spawn strictly more hunters than FULL across the spine")
 
     # 4. battery economy — measured against ACTUAL flashlight-on time, not
     #    the whole district-clear clock: DARK-style play keeps the light

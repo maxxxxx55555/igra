@@ -22,6 +22,7 @@ func _ready() -> void:
 	add_to_group("tvars")
 	EventBus.player_detected.connect(_on_any_player_detected)
 	_set_cues({
+		&"growl": {"file": "mon_tvar_attack", "db": -9.0},
 		&"attack": {"file": "mon_tvar_attack", "db": -4.0},
 		&"hit": {"file": "mon_tvar_hit", "db": -6.0},
 		&"death": {"file": "mon_tvar_death", "db": -2.0},
@@ -36,10 +37,9 @@ func _on_any_player_detected(id: StringName) -> void:
 		_sting_played = true
 		_play_intro_sting("res://assets/audio/sfx/tvar_sting.ogg")
 
-func _handle_light_reaction(_delta: float) -> void:
-	if not _is_in_flashlight:
-		return
-	_slow_active = true
+func _handle_light_reaction(delta: float) -> void:
+	_press_beam(delta)
+
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)

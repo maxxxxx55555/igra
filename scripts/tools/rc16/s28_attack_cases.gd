@@ -77,9 +77,10 @@ static func _vitals(sim: Node, guard: Node) -> void:
 	var vitals := _Vitals.new()
 	vitals.hp = 9999.0
 	guard.tampered = false
+	guard._vault_flagged = false
 	guard._validate_float(vitals, "hp", 0.0, 100.0, 100.0)
 	var kind: String = _last_kind()
-	sim._ok(is_equal_approx(vitals.hp, 100.0) and guard.tampered and kind == "vitals", "VIT1 a health of 9999 against a maximum of 100 is clamped to %.0f and logged as '%s'" % [vitals.hp, kind])
+	sim._ok(is_equal_approx(vitals.hp, 100.0) and guard.tampered and kind == "vault", "VIT1 a health of 9999 against a maximum of 100 is clamped to %.0f and logged as '%s'" % [vitals.hp, kind])
 	vitals.hp = 104.0
 	guard.tampered = false
 	guard._validate_float(vitals, "hp", 0.0, 100.0, 100.0)
@@ -88,16 +89,18 @@ static func _vitals(sim: Node, guard: Node) -> void:
 
 static func _economy(sim: Node, guard: Node) -> void:
 	var wallet0: Dictionary = CoinWallet.to_dict()
-	guard.tampered = false
+	var detections: Array[StringName] = []
+	var listener := func(key: StringName) -> void: detections.append(key)
+	SecurityVault.tamper_detected.connect(listener)
 	CoinWallet.coins = 123456789
 	guard._check_economy()
-	var kind: String = _last_kind()
-	sim._ok(CoinWallet.get_coins() == guard.MAX_COINS and guard.tampered and kind == "economy", "ECO1 a wallet of 123,456,789 is clamped to %d and logged as '%s'" % [CoinWallet.get_coins(), kind])
-	guard.tampered = false
+	sim._ok(CoinWallet.get_coins() == wallet0.coins and detections.size() == 1,
+		"ECO1 an inflated wallet restores the authenticated balance")
 	CoinWallet.coins = -50
 	guard._check_economy()
-	sim._ok(CoinWallet.get_coins() == 0 and guard.tampered, "ECO1 a negative wallet is clamped to %d and flagged" % CoinWallet.get_coins())
-	CoinWallet.from_dict(wallet0)
+	sim._ok(CoinWallet.get_coins() == wallet0.coins and detections.count(&"coin_wallet_ram_desync") == 2,
+		"ECO1 a negative wallet restores the authenticated balance")
+	SecurityVault.tamper_detected.disconnect(listener)
 
 static func _new_game_plus(sim: Node, guard: Node) -> void:
 	var level0: int = NewGamePlus.get_current_ng_plus()
@@ -107,7 +110,7 @@ static func _new_game_plus(sim: Node, guard: Node) -> void:
 	guard.tampered = false
 	guard._check_economy()
 	var kind: String = _last_kind()
-	sim._ok(NewGamePlus.get_current_ng_plus() == NewGamePlus.MAX_NG_PLUS and NewGamePlus.get_active_modifiers().size() <= NewGamePlus.MAX_NG_PLUS and guard.tampered and kind == "ngplus",
+	sim._ok(NewGamePlus.get_current_ng_plus() == level0 and NewGamePlus.get_active_modifiers() == modifiers0 and guard.tampered and kind == "ngplus",
 		"NGB1 a New Game+ level of 99 with five modifiers is corrected to level %d with %d and logged as '%s'" % [NewGamePlus.get_current_ng_plus(), NewGamePlus.get_active_modifiers().size(), kind])
 	NewGamePlus.set("_current_ng_plus", level0)
 	NewGamePlus.set("_active_modifiers", modifiers0)
@@ -117,6 +120,7 @@ static func _absurd_save(sim: Node) -> void:
 	for suffix: String in SUFFIXES:
 		paths.append(MAIN_PATH + suffix)
 	var saved: Dictionary = _read_all(paths)
+	var paid_before: Array = CoinWallet.to_dict().paid
 	var fixture := {
 		"version": SaveSystem.SAVE_VERSION,
 		"xp": {"level": 9999, "current_xp": -5, "xp_to_next": 0, "total_skill_points": 9999},
@@ -134,7 +138,7 @@ static func _absurd_save(sim: Node) -> void:
 	var level: int = XpManager.get_level()
 	var paid: Variant = CoinWallet.to_dict().get("paid", null)
 	var skill_cap: int = SkillTreeManager._max_level_for(&"move_speed")
-	sim._ok(loaded and level <= XpManager.MAX_LEVEL and XpManager.get_total_skill_points() <= level - 1 and CoinWallet.get_coins() <= CoinWallet.MAX_COINS and paid is Array and (paid as Array).is_empty()
+	sim._ok(loaded and level <= XpManager.MAX_LEVEL and XpManager.get_total_skill_points() <= level - 1 and CoinWallet.get_coins() <= CoinWallet.MAX_COINS and paid is Array and paid == paid_before
 			and SkillTreeManager.get_skill_level(&"move_speed") <= skill_cap and SkillTreeManager.get_skill_level(&"not_a_skill") == 0 and SkillTreeManager.get_skill_points() <= 9999 and vitals_ok,
 		"SAV2 an accepted checkpoint clamps progression, stamina and wallet independently: level %d (cap %d), points %d, coins %d, move_speed %d of %d, vitals %s" % [
 			level, XpManager.MAX_LEVEL, XpManager.get_total_skill_points(), CoinWallet.get_coins(), SkillTreeManager.get_skill_level(&"move_speed"), skill_cap, vitals])
@@ -178,12 +182,14 @@ static func _daily_replay(sim: Node) -> void:
 	daily._save_state()
 	var unclaimed: String = FileAccess.get_file_as_string(path)
 	var coins0: int = CoinWallet.get_coins()
+	daily._progress = int(daily._today.target)
 	daily._complete()
 	var paid: int = CoinWallet.get_coins() - coins0
 	var streak1: int = SaveSystem.get_daily_streak()
 	_write_text(path, unclaimed)
 	_reset_daily_state(daily, today)
 	daily._completed_today = false
+	daily._progress = int(daily._today.target)
 	daily._complete()
 	var paid_again: int = CoinWallet.get_coins() - coins0 - paid
 	sim._ok(paid > 0 and paid_again == 0 and SaveSystem.get_daily_streak() == streak1,

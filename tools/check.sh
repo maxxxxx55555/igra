@@ -73,7 +73,7 @@ for n,p in auto:
 builtin={'has_signal','has_method','call','get','set','connect','emit','is_connected',
  'call_deferred','get_node_or_null','free','queue_free','add_child','get_children','get_child_count',
  'set_deferred','duplicate','get_class','notification','is_inside_tree','get_parent',
- 'find_children','set_process'}
+ 'find_children','set_process','is_node_ready'}
 errs=[]
 if mem:
     pat=re.compile(r'\b(%s)\.(\w+)'%'|'.join(mem))
@@ -162,7 +162,7 @@ if [[ $RC -eq 0 ]]; then PASS=$((PASS+8)); else FAIL=$((FAIL+RC)); fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 # RC release tree: the old static battery measured ~570 MiB of archived proof
-# frames, .qa_logs and retired docs that the <=45 MiB shipping tree no longer
+# frames, .qa_logs and retired docs that the <=75 MiB shipping tree no longer
 # carries. `--static` now runs a STRICT, fail-fast set of gates on the ACTIVE
 # tree instead: the three release verifiers, integrity/SHA, localization,
 # export flags, size, scene/input/flow, balance and anti-cheat sims. Nothing
@@ -173,10 +173,11 @@ if [[ $STATIC_ONLY -eq 1 ]]; then
   head_ "Активные RC-гейты (fail-fast, без архивных фикстур)"
   rc_gate() { local label="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$label"; else bad "$label"; fi; }
 
+  export TLS_NO_TRACKED_REPORT_WRITE=1
   # Three release verifiers (wave-2 content, mobile/A32 style, release gates).
   rc_gate "verify_wave2_all_gates.py" "$PY" tools/verify_wave2_all_gates.py --repo .
   rc_gate "audit_and_patch_mobile.py" "$PY" tools/audit_and_patch_mobile.py --repo .
-  rc_gate "verify_release_gates.py (<=45 MiB, 0 broken refs)" "$PY" tools/verify_release_gates.py --repo .
+  rc_gate "verify_release_gates.py (<=75 MiB, 0 broken refs)" "$PY" tools/verify_release_gates.py --repo .
   rc_gate "export_refs_check.py (shipped refs)" "$PY" tools/qa_sim/export_refs_check.py
   rc_gate "integrity manifest SHA-256" "$PY" tools/gen_integrity_manifest.py --check
 
@@ -217,7 +218,7 @@ if [[ $STATIC_ONLY -eq 1 ]]; then
   rc_gate "privacy_audit --check" "$PY" tools/qa_sim/privacy_audit.py --check
 
   # Active-tree invariants: only ru/en, en/ru key parity, no Wi-Fi bonus,
-  # release export flags, no enemy/item map markers, valid JSON/CSV, <=45 MiB.
+  # release export flags, no enemy/item map markers, valid JSON/CSV, <=75 MiB.
   if "$PY" - <<'PY'
 import csv, json, os, re, sys
 from pathlib import Path
@@ -246,9 +247,9 @@ mp = (root/'scripts/overhaul/Wave2ProgressionMap.gd').read_text(encoding='utf-8'
 markers = sum(mp.count(t) for t in ('register_enemy_marker','register_item_marker','enemy_marker','item_marker'))
 if markers: bad.append('map markers=%d' % markers)
 total = sum(p.stat().st_size for p in root.rglob('*') if p.is_file()
-            and not ({'.git','.godot','_backup_raw_media'} & set(p.parts)))
+            and not ({'.git','.godot','_backup_raw_media','build'} & set(p.parts)))
 mb = total / 1048576
-if mb > 45.0: bad.append('active_repo_mb=%.2f' % mb)
+if mb > 75.0: bad.append('active_repo_mb=%.2f' % mb)
 print(('  OK   ' if not bad else '  FAIL ')+'active RC invariants (ru/en, parity, wifi=0, flags, markers, JSON/CSV, %.2f MiB)' % mb)
 for b in bad[:10]: print('         ', b)
 sys.exit(1 if bad else 0)

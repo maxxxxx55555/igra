@@ -700,7 +700,9 @@ func _p2p_fall_recovery_armed_on_spawn() -> void:
 ## API contract values). State touched here is snapshotted and restored.
 func _p2q_autoload_behaviour() -> void:
 	var ps := PackedScene.new()
-	ps.pack(Node3D.new())
+	var fixture := Node3D.new()
+	ps.pack(fixture)
+	fixture.free()
 	ObjectPool.register(&"qa_pool", ps, 2)
 	var inst = ObjectPool.get_instance(&"qa_pool")
 	if inst == null or ObjectPool.active_count(&"qa_pool") != 1:
@@ -836,8 +838,8 @@ func _p2r_respawn_keeps_progress() -> void:
 	GameManager.respawn_after_death()
 	Routes.restart_game()
 	var back := func() -> bool:
-		var q := get_tree().get_first_node_in_group("player")
-		return GameManager.is_playing() and q != null and q.get_instance_id() != old_id and q.is_inside_tree()
+		var restarted_player := get_tree().get_first_node_in_group("player")
+		return GameManager.is_playing() and restarted_player != null and restarted_player.get_instance_id() != old_id and restarted_player.is_inside_tree()
 	if not await _wait_until(back, 15.0):
 		_fail("P2r never came back to PLAYING with a fresh player")
 		return
@@ -1222,4 +1224,4 @@ func _finish() -> void:
 	for f in _fails:
 		print("[qa] FAIL ", f)
 	print("[qa] DONE fails=", _fails.size())
-	get_tree().quit(mini(_fails.size(), 250))
+	GameManager.quit_game(mini(_fails.size(), 250))

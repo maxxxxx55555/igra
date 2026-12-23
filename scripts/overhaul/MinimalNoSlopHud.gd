@@ -9,7 +9,6 @@ const COL_INK_VEIL: Color = Color(0.024, 0.043, 0.055, 0.56)
 const COL_INK_MODAL: Color = Color(0.020, 0.036, 0.048, 0.90)
 const COL_HAIRLINE_SLATE: Color = Color(0.32, 0.43, 0.50, 0.24)
 const COL_HAIRLINE_BRASS: Color = Color(0.788, 0.635, 0.290, 0.26)
-const COL_TEXT_WARM: Color = Color(0.86, 0.81, 0.70, 0.94)
 const COL_TEXT_MUTED: Color = Color(0.62, 0.69, 0.74, 0.85)
 
 

@@ -128,16 +128,29 @@ static func _salvage_keeps_the_item(r: Node) -> void:
 static func _restart_goes_back_to_the_save(r: Node) -> void:
 	r._playing()
 	var wallet: Dictionary = CoinWallet.to_dict()
-	CoinWallet.from_dict({"coins": 700})
+	var pack: Dictionary = InventoryManager.to_dict()
+	InventoryManager.from_dict({})
+	InventoryManager.try_add(&"battery", 2)
+	var autosave: Variant = SettingsManager.get_setting("autosave", true)
+	SettingsManager.set_setting("autosave", false)  # a quest that pays saves the run
 	SaveSystem.save_all()
-	CoinWallet.from_dict({"coins": 1200})
+	SaveSystem.load_all()  # as Continue does: the economy is bound to the run
+	InventoryManager.try_add(&"battery", 3)
+	CoinWallet.add(500)
+	var purse: int = CoinWallet.get_coins()
 	GameManager.pause_game()
 	var back: bool = GameManager.has_method("restart_from_save") and bool(GameManager.call("restart_from_save"))
 	await r.get_tree().process_frame
+	if not is_instance_valid(r):
+		return
 	await r.get_tree().process_frame
-	r._ok(back and GameManager.is_playing() and not r.get_tree().paused and CoinWallet.get_coins() == 700,
-		"RST1 Restart goes back to the last save and leaves the game playing (answered %s, state %d, tree paused %s, coins %d of 700, 1200 before)" % [
-			back, GameManager.current_state, r.get_tree().paused, CoinWallet.get_coins()])
+	if not is_instance_valid(r):
+		return
+	r._ok(back and GameManager.is_playing() and not r.get_tree().paused and InventoryManager.count_of(&"battery") == 2 and CoinWallet.get_coins() == purse,
+		"RST1 Restart goes back to the last save and leaves the game playing (answered %s, state %d, tree paused %s, batteries %d of 2, 5 before; the settled coins stay %d of %d)" % [
+			back, GameManager.current_state, r.get_tree().paused, InventoryManager.count_of(&"battery"), CoinWallet.get_coins(), purse])
+	InventoryManager.from_dict(pack)
+	SettingsManager.set_setting("autosave", autosave)
 	var source: String = FileAccess.get_file_as_string("res://scripts/ui/pause_menu.gd")
 	r._ok(source.contains("GameManager.restart_from_save()") and not source.contains("fade_to(func() -> void: Routes.restart_game())"),
 		"RST1b the pause menu's Restart button goes through GameManager.restart_from_save (source of scripts/ui/pause_menu.gd)")

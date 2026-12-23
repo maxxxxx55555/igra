@@ -1,40 +1,65 @@
 extends Control
 
-const MUSIC_CREDITS := ["CREDITS_COMBAT_TRACKS", "CREDITS_HYMN", "CREDITS_MOONLIGHT", "CREDITS_MUSIC_CHANGES"]
+const ASSETS := preload("res://assets/real_asset_credits.json")
+const LICENCES := [
+	"CREDITS_COMBAT_TRACKS", "CREDITS_HYMN", "CREDITS_MOONLIGHT",
+	"CREDITS_MUSIC_CHANGES", "CREDITS_SFX", "CREDITS_ENGINE",
+]
+
 
 func _ready() -> void:
 	add_to_group("ui_root")
 	theme = ThemeProvider.build_theme()
 	var scroll := ScrollContainer.new()
 	scroll.name = "MusicLicences"
-	scroll.custom_minimum_size.y = 220.0
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	$VBox.add_child(scroll)
-	$VBox.move_child(scroll, $VBox/L3.get_index() + 1)
+	$VBox.move_child(scroll, 1)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation", 16)
+	column.add_theme_constant_override("separation", 12)
 	scroll.add_child(column)
-	for credit: String in MUSIC_CREDITS:
+	for label: Label in [$VBox/L1, $VBox/L2, $VBox/L4, $VBox/L3]:
+		label.reparent(column, false)
+	for key: String in LICENCES:
 		var label := Label.new()
-		label.text = LocalizationManager.t(credit)
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.add_theme_font_size_override("font_size", 20)
+		label.text = key
 		column.add_child(label)
+		if key == "CREDITS_MUSIC_CHANGES":
+			var tracks := Label.new()
+			tracks.text = _music_titles()
+			column.add_child(tracks)
+	$VBox/L5.reparent(column, false)
 	for label: Label in $VBox.find_children("*", "Label", true, false):
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		# The scene stores the localization keys as the label text; the credits screen
-		# showed "CREDITS_HYMN" instead of the licence until they were translated here.
+		label.add_theme_font_size_override("font_size", 18)
 		if LocalizationManager.has_key(label.text):
 			label.text = LocalizationManager.t(label.text)
+	$VBox/Title.add_theme_font_size_override("font_size", 28)
+	$VBox/Back.text = LocalizationManager.t("UI_BACK")
 	$VBox/Back.custom_minimum_size.y = 48.0
-	resized.connect(_fit_column)
-	_fit_column()
 	$VBox/Back.pressed.connect(func(): Routes.to_menu())
+	get_viewport().size_changed.connect(_fit_column)
+	_fit_column()
+
+
+# Keep the list in sync with the tracks and stems in the asset manifest.
+func _music_titles() -> String:
+	var titles: Array[String] = []
+	for entry: Dictionary in ASSETS.data.values():
+		if entry.author == "Scott Buckley" and not titles.has(entry.title):
+			titles.append(entry.title)
+	titles.sort()
+	return "  ·  ".join(titles)
+
 
 func _fit_column() -> void:
-	var half: float = minf(540.0, maxf(120.0, (size.x - 64.0) * 0.5))
-	$VBox.offset_left = -half
-	$VBox.offset_right = half
-	$VBox.offset_top = -minf(320.0, (size.y - 64.0) * 0.5)
-	$VBox.offset_bottom = minf(320.0, (size.y - 64.0) * 0.5)
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	var available := get_viewport_rect().size / unit
+	var extent := (available - Vector2(64, 32)).min(Vector2(860, 640))
+	$VBox.size = extent
+	$VBox.pivot_offset = extent * 0.5
+	$VBox.scale = Vector2.ONE * unit
+	$VBox.position = (get_viewport_rect().size - extent) * 0.5

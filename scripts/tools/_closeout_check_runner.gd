@@ -1,4 +1,6 @@
 extends Node
+
+const _DailyChallenges := preload("res://scripts/systems/daily_challenge_manager.gd")
 ## Runner of the rc15 closeout gate (see _closeout_check.gd). Prints one line per check and
 ## "[closeout] DONE checks=N fails=M"; exits 1 when anything failed.
 
@@ -179,7 +181,7 @@ func _run() -> void:
 		await Rc29Pick.run(self)
 		await Rc29Bar.run(self)
 		await Rc29Leak.run(self)
-		Rc29Music.run(self)
+		await Rc29Music.run(self)
 		Rc29Sfx.run(self)
 		Rc29Atk.run(self)
 		await Rc29Play.run(self)
@@ -307,7 +309,7 @@ func _rc16_checks() -> void:
 	await Rc29Pick.run(self)
 	await Rc29Bar.run(self)
 	await Rc29Leak.run(self)
-	Rc29Music.run(self)
+	await Rc29Music.run(self)
 	Rc29Sfx.run(self)
 	Rc29Atk.run(self)
 	await Rc29Play.run(self)
@@ -556,7 +558,19 @@ func _check_visibility_and_hiding() -> void:
 	spot.spot_type = "bush"
 	spot.exit_dir = Vector3(0.0, 0.0, 1.0)
 	add_child(spot)
-	spot.global_position = _player.global_position + Vector3(0.0, 0.0, -2.0)
+	# An open floor of its own: with no ground beside the spot the player stays in it and walks out later.
+	var home: Vector3 = _player.global_position
+	_player.global_position = home + Vector3(0.0, 8.0, 0.0)  # over the street: the monster keeps its target
+	var capsule := _player.get_node("CollisionShape3D") as CollisionShape3D
+	var feet: float = capsule.global_position.y - (capsule.shape as CapsuleShape3D).height * 0.5
+	spot.global_position = Vector3(_player.global_position.x, feet, _player.global_position.z - 2.0)
+	var slab := CollisionShape3D.new()
+	slab.shape = BoxShape3D.new()
+	(slab.shape as BoxShape3D).size = Vector3(12.0, 0.2, 12.0)
+	var ground := StaticBody3D.new()
+	ground.position.y = -0.1
+	ground.add_child(slab)
+	spot.add_child(ground)
 	await get_tree().physics_frame
 	var heard: Array[bool] = []
 	var conn := func(hiding: bool) -> void: heard.append(hiding)
@@ -575,7 +589,14 @@ func _check_visibility_and_hiding() -> void:
 	EventBus.player_hiding_changed.disconnect(conn)
 	_ok(heard == [true, false] and float(_player.visibility) > 0.0, "S04 leaving a spot restores visibility")
 	_ok(not hud._hide_overlay.visible, "S04 the dimming ends")
+	if not is_inside_tree():
+		return
+	for _i in 60:
+		if _player.get_collision_exceptions().is_empty():
+			break
+		await get_tree().physics_frame  # the exception is held until the capsule is clear of the shell
 	_ok(_player.global_position.distance_to(spot.global_position) > 1.0 and _player.get_collision_exceptions().is_empty(), "S04 the player steps out on the street side with the collider solid again")
+	_player.global_position = home
 	spot.queue_free()
 	monster.queue_free()
 
@@ -605,12 +626,18 @@ func _check_workbench() -> void:
 	var aim: Vector3 = -_player.flashlight_pivot.global_transform.basis.z
 	aim.y = 0.0
 	aim = aim.normalized()
+	var street: Vector3 = _player.global_position
+	_player.global_position = FAR  # open ground: the strobe needs a clear line to its target
 	var in_cone := _monster("crawler_3d", _player.global_position + aim.rotated(Vector3.UP, deg_to_rad(12.0)) * 6.0)
 	var off_cone := _monster("crawler_3d", _player.global_position + aim.rotated(Vector3.UP, deg_to_rad(50.0)) * 6.0)
+	await get_tree().physics_frame
+	if not is_inside_tree():
+		return
 	_player.trigger_strobe()
 	_ok(int(in_cone.ai_state) == 6 and int(off_cone.ai_state) != 6, "STROBE1 a monster 12 degrees off the aim is stunned, one 50 degrees off is not (%d / %d)" % [in_cone.ai_state, off_cone.ai_state])
 	in_cone.queue_free()
 	off_cone.queue_free()
+	_player.global_position = street
 	_player.set("_strobe_cooldown", 0.0)
 	# capacity: enhanced battery +20%, level 2 +40%
 	InventoryManager.try_add(&"blueprint_enhanced_battery", 1)
@@ -721,6 +748,11 @@ func _check_photos() -> void:
 	SaveSystem._photos.clear()
 	ProgressTracker.from_dict({})
 
+## One frame counts for a quarter of a second at most, so a long time is many frames.
+func _run_achievement_clock(seconds: float) -> void:
+	for _i in ceili(seconds / 0.25):
+		AchievementManager._process(0.25)
+
 # ── the achievements that had no trigger ────────────────────────────────────
 func _check_achievements() -> void:
 	_playing()
@@ -739,10 +771,10 @@ func _check_achievements() -> void:
 	EventBus.combo_chain_landed.emit()
 	_ok(AchievementManager.is_unlocked(&"ach_07"), "ach_07 ten combo-3 chains in a row unlock Combo Master")
 	CoinWallet.add(5000)
-	AchievementManager._process(1.5)
+	_run_achievement_clock(1.5)
 	_ok(AchievementManager.is_unlocked(&"ach_11"), "ach_11 5000 coins unlock Economist")
 	InventoryManager.set("current_weight", 39.5)
-	AchievementManager._process(301.0)
+	_run_achievement_clock(301.0)
 	_ok(AchievementManager.is_unlocked(&"ach_08"), "ach_08 five minutes over 39 kg unlock Overloaded")
 	InventoryManager.call("_recompute_weight")
 	DistrictManager.current_district = "park"
@@ -905,6 +937,22 @@ func _check_settings_back() -> void:
 			returned = true
 			break
 	_ok(returned, "Back returns from Settings to the main menu")
+	if returned:
+		_release_stray_menu()
+
+## Swap out any stray UI current_scene left by menu-navigation checks so
+## subsequent gameplay checks run under a non-UI scene (matching real play).
+func _release_stray_menu() -> void:
+	if not is_inside_tree():
+		return
+	var tree := get_tree()
+	var menu_node := tree.current_scene
+	var host := Node.new()
+	host.name = "CloseoutCheckHost"
+	tree.root.add_child(host)
+	tree.current_scene = host
+	if is_instance_valid(menu_node) and menu_node != host:
+		menu_node.queue_free()
 
 # ── batch 2: the GDD roster table ───────────────────────────────────────────
 ## GDD 6.2: scene -> [health, damage] at Normal difficulty.
@@ -1087,7 +1135,8 @@ func _check_noise_and_pack() -> void:
 func _check_settings_effects() -> void:
 	_playing()
 	var coins_before: int = CoinWallet.get_coins()
-	CoinWallet.coins = 424242
+	CoinWallet.from_dict({"coins": 424242})
+	_ok(CoinWallet.get_coins() == 424242, "Auto-save uses a guarded wallet balance")
 	SettingsManager.set_setting("autosave", false)
 	SaveSystem.autosave()
 	var saved: Dictionary = SaveSystem._read_validated(SaveSystem.SAVE_PATH)
@@ -1096,7 +1145,7 @@ func _check_settings_effects() -> void:
 	SaveSystem.autosave()
 	saved = SaveSystem._read_validated(SaveSystem.SAVE_PATH)
 	_ok(JSON.stringify(saved.get("wallet", {})).contains("424242"), "Auto-save on: the autosave writes")
-	CoinWallet.coins = coins_before
+	CoinWallet.from_dict({"coins": coins_before})
 	var hud := _main.get_node_or_null("HUD")
 	SettingsManager.set_setting("button_size", 1.4)
 	hud._apply_button_size()
@@ -1182,8 +1231,14 @@ func _check_hints_and_log() -> void:
 	hud._hints_shown.clear()
 	hud._bat = 0.1
 	hud._flashlight_on = true
+	var bound: Array = hud._slot_items
+	hud._slot_items = [&"battery"] + bound.filter(func(id: StringName) -> bool: return id != &"battery")
+	var banner := get_tree().get_first_node_in_group(&"district_banner") as Control
+	if banner != null:
+		banner.visible = false  # a tip waits for the name of the district to go
 	hud._poll_context_hints()
-	_ok(hud.notice.text == LocalizationManager.t("HUD_HINT_BATTERY"), "H3.8 a fading light shows the battery hint")
+	_ok(hud.notice.text == (LocalizationManager.t("HUD_HINT_BATTERY_TOUCH") if hud.has_touch_ui() else LocalizationManager.tf("HUD_HINT_BATTERY", [1])), "H3.8 a fading light shows the battery hint with the slot the player bound")
+	hud._slot_items = bound
 	hud.notice.text = ""
 	hud._hints_shown.clear()
 	SettingsManager.set_setting("hints", false)
@@ -1207,17 +1262,24 @@ func _check_daily() -> void:
 	var table := {1: 1.0, 2: 1.0, 3: 1.5, 4: 1.5, 5: 2.0, 6: 2.0, 7: 3.0, 30: 3.0}
 	var ok := true
 	for days in table:
-		ok = ok and m.streak_multiplier(days) == table[days]
+		ok = ok and _DailyChallenges.streak_multiplier(days) == table[days]
 	_ok(ok, "DL2 the streak multiplier is x1.5 / x2 / x3 at 3 / 5 / 7 days")
 	var streak_before: int = SaveSystem._daily_streak
 	var last_before: int = SaveSystem._last_daily_time
 	var done_before: bool = m._completed_today
 	var day_before: int = m._last_completed_day
+	var claim_before: Dictionary = SecurityVault.daily_receipt()
+	SecurityVault._commit_profile({SecurityVault.DAILY_RECEIPT: {}}, {})  # no claim yet: the vault settles one a day
+	m._completed_today = false
+	m._last_completed_day = m._day - 1
 	SaveSystem._daily_streak = 4
 	SaveSystem._last_daily_time = int(Time.get_unix_time_from_system()) - 86400  # yesterday's claim: a claim of today would block this one (DLY4)
 	var base: int = int(m.get_today().get("reward", 0))
 	var coins: int = CoinWallet.get_coins()
+	var progress_before: int = m._progress
+	m._progress = int(m._today.get("target", 0))  # the vault pays a finished task only
 	m._complete()
+	m._progress = progress_before
 	var bonus := 0
 	for row in m._streak_rewards:
 		if int(row.get("days", -1)) == 5:
@@ -1230,6 +1292,7 @@ func _check_daily() -> void:
 	_ok(CoinWallet.to_dict() == paid_wallet, "DAILYSAVE2 an already claimed reward cannot pay twice")
 	SaveSystem._daily_streak = streak_before
 	SaveSystem._last_daily_time = last_before
+	SecurityVault._commit_profile({SecurityVault.DAILY_RECEIPT: claim_before}, {})
 	# _complete() also wrote "done today" with the progress it had; a later gate on the same profile reads that file
 	m._completed_today = done_before
 	m._last_completed_day = day_before
@@ -1351,13 +1414,22 @@ func _check_shop() -> void:
 	CoinWallet.spend_clamped(CoinWallet.get_coins())
 	screens.show_screen("Shop")
 	await get_tree().process_frame
-	var grid := screens.find_child("ShopGrid", true, false) as GridContainer
+	var tabs := screens.find_child("ShopTabs", true, false) as Control
+	_ok(tabs != null and tabs.get_child_count() == 3, "SH1 the Shop carries three tabs (%s)" % ("none" if tabs == null else str(tabs.get_child_count())))
 	var want := 0
-	for kind in [ShopItem.Kind.UPGRADE, ShopItem.Kind.SKIN, ShopItem.Kind.BUNDLE]:
-		want += ShopService.catalog_by_kind(kind).size()
-	var cards := grid.get_child_count() if grid != null else -1
-	_ok(want > 0 and cards == want, "SH1 the Shop card shows every catalog item (%d cards of %d)" % [cards, want])
-	if cards <= 0:
+	for tab_index in range(3):
+		want += (screens.call("_shop_tab_items", tab_index) as Array).size()
+	var cards := 0
+	for tab_index in range(3):
+		screens.call("_on_shop_tab", tab_index)
+		await get_tree().process_frame
+		var tab_grid := screens.find_child("ShopGrid", true, false) as GridContainer
+		cards += tab_grid.get_child_count() if tab_grid != null else 0
+	_ok(want > 0 and cards == want, "SH1 the three tabs show every catalog item (%d cards of %d)" % [cards, want])
+	screens.call("_on_shop_tab", 0)
+	await get_tree().process_frame
+	var grid := screens.find_child("ShopGrid", true, false) as GridContainer
+	if grid == null or grid.get_child_count() == 0:
 		return
 	await get_tree().process_frame
 	var close_button := ((screens.get("_screen_data") as Dictionary)["Shop"] as Dictionary)["close_btn"] as Button
@@ -1373,13 +1445,13 @@ func _check_shop() -> void:
 	_ok(view_end <= close_button.get_global_rect().position.y, "SH1 the rows scroll in an area that ends above the Close button (%.0f <= %.0f)" % [view_end, close_button.get_global_rect().position.y])
 	_ok(reach + 0.5 >= lowest - view_end, "SH1 the scroll reaches the last row (range %.0f px, rows end %.0f px below the area)" % [reach, lowest - view_end])
 	var biggest := 0.0
-	for icon in grid.find_children("IconTex_*", "TextureRect", true, false):
+	for icon in grid.find_children("*", "TextureRect", true, false):
 		biggest = maxf(biggest, (icon as Control).size.x)
-	_ok(biggest > 0.0 and biggest <= 44.0, "SH1 the pack icons are the size they were asked for (%.0f px of 42, 128 when the size was lost)" % biggest)
+	_ok(biggest > 0.0 and biggest <= 112.0, "SH1 the pack icons fit their 112 px bay (%.0f px, 128 when the size was lost)" % biggest)
 	var buy := grid.get_child(0).find_children("*", "Button", true, false)[0] as Button
 	var owned_before := _shop_owned_count()
 	buy.pressed.emit()
-	_ok(_shop_owned_count() == owned_before and not buy.disabled, "SH1 Buy with an empty wallet buys nothing")
+	_ok(_shop_owned_count() == owned_before and buy.disabled and CoinWallet.get_coins() == 0, "SH1 Buy with an empty wallet is off and buys nothing")
 	CoinWallet.add(5000)
 	var coins_before := CoinWallet.get_coins()
 	buy.pressed.emit()
@@ -1501,7 +1573,10 @@ func _check_vitals_are_saved() -> void:
 	_player.set("hp", 61.0)
 	_player.set("stamina", 42.0)
 	_player.set("battery", 33.0)
+	var pose: Dictionary = _player.call("checkpoint_pose")
 	SaveSystem.save_all()
+	_player.rotation.y += 0.4
+	_player.set("flashlight_enabled", not pose.beam_on)
 	_player.set("hp", 100.0)
 	_player.set("stamina", 100.0)
 	_player.set("battery", 100.0)
@@ -1511,6 +1586,11 @@ func _check_vitals_are_saved() -> void:
 		"SV2 health, stamina and battery come back from the save (%.0f / %.0f / %.0f)" % [_player.get("hp"), _player.get("stamina"), _player.get("battery")])
 	_ok(SaveSystem._parse_vitals({"hp": NAN, "stamina": 1.0, "battery": 1.0}).is_empty() and SaveSystem._parse_vitals({"hp": "full", "stamina": 1.0, "battery": 1.0}).is_empty() and SaveSystem._parse_vitals(null).is_empty(),
 		"SV2 a block with a non-number, a NaN or no dictionary is dropped")
+	var loaded: Dictionary = _player.call("checkpoint_pose")
+	_ok(absf(angle_difference(float(pose.yaw), float(loaded.yaw))) < 0.001 and is_equal_approx(float(pose.pitch), float(loaded.pitch)) and loaded.beam_on == pose.beam_on and loaded.crouched == pose.crouched,
+		"SV2 Continue restores the camera, flashlight and stance")
+	_ok(SaveSystem._parse_vitals({"hp": 1, "battery": 1, "stamina": 1, "yaw": INF}).is_empty() and SaveSystem._parse_vitals({"hp": 1, "battery": 1, "stamina": 1, "beam_on": "false"}).is_empty(),
+		"SV2 invalid angles and non-boolean switches cannot be applied")
 	var forged: Dictionary = SaveSystem._parse_vitals({"hp": 1e9, "stamina": -4.0, "battery": 5.0})
 	_ok(forged == {"hp": SaveSystem.MAX_VITAL, "stamina": 0.0, "battery": 5.0}, "SV2 a forged number is clamped (%s)" % str(forged))
 	_player.set("hp", 0.0)
@@ -1529,12 +1609,18 @@ func _check_regeneration_waits_for_peace() -> void:
 	_player.set("_iframes", 0.0)
 	_player.set("hp", 50.0)
 	_player.set("_since_hurt", 99.0)
-	await get_tree().create_timer(1.0).timeout
+	# A rendering hitch can consume a whole idle timer but Godot caps
+	# physics catch-up. Measure the same game seconds as the regen ticks.
+	await get_tree().create_timer(1.0, false, true).timeout
+	if not is_inside_tree() or not is_instance_valid(_player):
+		return
 	var resting := float(_player.get("hp"))
 	_ok(resting > 50.5 and resting < 55.0, "HP1 in peace health comes back slowly (%.1f after a second at 50, not 68)" % resting)
 	_player.set("hp", 50.0)
 	_player.take_damage(10.0, Vector3.ZERO)
-	await get_tree().create_timer(2.0).timeout
+	await get_tree().create_timer(2.0, false, true).timeout
+	if not is_inside_tree() or not is_instance_valid(_player):
+		return
 	var fighting := float(_player.get("hp"))
 	_ok(fighting <= 40.0, "HP1 two seconds after a hit nothing has come back (%.1f)" % fighting)
 	_player.set("hp", 100.0)
@@ -1677,6 +1763,9 @@ func _check_difficulty_pick_is_a_setting() -> void:
 	_ok(CoinWallet.get_coins() == coins and not GameManager.is_playing(), "DIFF1 and starts nothing: the wallet is kept (%d of %d) and the game is not running" % [CoinWallet.get_coins(), coins])
 	SettingsManager.set_difficulty(1)
 	screen.queue_free()
+	if is_inside_tree() and Routes.is_changing():
+		await get_tree().process_frame
+	_release_stray_menu()
 
 # ── the breaker's B4: the slots the skill added vanished on every load, and so did the items in them ──
 func _check_bigger_pack_survives_a_load() -> void:
@@ -1859,8 +1948,8 @@ func _check_crawler_idles_and_investigates() -> void:
 	crawler.velocity = Vector3(4.0, 0.0, 3.0)
 	crawler.call("_tick_ai", 0.016)
 	_ok(crawler.velocity.length() < 0.01, "CRAWL1 an idle crawler stands still instead of running on at its last velocity (%s)" % crawler.velocity)
-	crawler.set("_investigate_point", crawler.global_position + Vector3(10.0, 0.0, 0.0))
-	crawler.set("ai_state", 2)
+	crawler.call("_enter_investigate_at", crawler.global_position + Vector3(10.0, 0.0, 0.0))
+	crawler.set("_notice_left", 0.0)
 	crawler.velocity = Vector3.ZERO
 	crawler.call("_tick_ai", 0.016)
 	_ok(crawler.velocity.length() > 0.5, "CRAWL1 an investigating crawler goes to the spot it heard instead of standing (velocity %s)" % crawler.velocity)
@@ -1896,18 +1985,36 @@ func _check_tutorial_follows_the_real_input() -> void:
 		tut.set("_completed_steps", [])
 		tut.set("_current_step", _tutorial_index(pair[0]))
 		tut.set("_waiting_for_action", true)
+		tut.set("_step_pending", false)
+		UIManager.close_all_blocking()
+		_playing()
+		_player.set("gameplay_active", true)
+		_player.set("stamina", 100.0)
 		await get_tree().process_frame  # a press made at the start of a frame is seen by that frame's _process
-		Input.action_press(pair[1])
-		await get_tree().process_frame
-		Input.action_release(pair[1])
-		await get_tree().process_frame
+		for down: bool in [true, false]:
+			var press: InputEvent = InputEventAction.new()
+			press.set("action", pair[1])
+			for bound: InputEvent in InputMap.action_get_events(pair[1]):
+				if bound is InputEventKey:  # UIManager opens the pack for a key only
+					press = bound.duplicate()
+			press.set("pressed", down)
+			Input.parse_input_event(press)
+			if not is_inside_tree():
+				return
+			for _i in 4:
+				await get_tree().physics_frame
+		UIManager.close_all_blocking()
 		_ok(pair[0] in (tut.get("_completed_steps") as Array), "TUT2 the %s key completes the %s hint" % [pair[1], pair[0]])
 	tut.set("_completed_steps", [])
 	tut.set("_current_step", _tutorial_index("move"))
 	tut.set("_waiting_for_action", true)
 	InputService.set_joy_active(true)
 	InputService.set_joy_move_dir(Vector2(0.0, -1.0))
+	if not is_inside_tree():
+		return
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	await get_tree().process_frame
 	InputService.set_joy_active(false)
 	InputService.set_joy_move_dir(Vector2.ZERO)
@@ -1916,15 +2023,26 @@ func _check_tutorial_follows_the_real_input() -> void:
 	tut.set("_completed_steps", [])
 	tut.set("_current_step", _tutorial_index("generator"))
 	tut.set("_waiting_for_action", true)
-	EventBus.district_stage_changed.emit(&"suburbs", 1)
+	tut.set("_step_pending", false)
+	var here := StringName(DistrictManager.current_district)
+	var grid_before: Dictionary = PowerGrid.to_dict()
+	for district in PowerGrid.all_districts():
+		if district.id == here:
+			district.stage = DistrictData.Stage.PARTIAL
+	EventBus.district_stage_changed.emit(here, DistrictData.Stage.PARTIAL)
+	PowerGrid.from_dict(grid_before)
 	_ok("generator" in (tut.get("_completed_steps") as Array), "TUT2 repairing a district completes the generator hint")
 	# the double tap of a move key is the dodge the hint asks for
 	tut.set("_completed_steps", [])
 	tut.set("_current_step", _tutorial_index("dodge"))
 	tut.set("_waiting_for_action", true)
+	tut.set("_step_pending", false)
+	_player.set("stamina", 100.0)
+	_player.set("_dodge_cooldown", 0.0)
 	_player.call("_track_dodge_tap", Vector2(0.0, -1.0), 0.01)
 	_player.call("_track_dodge_tap", Vector2.ZERO, 0.01)
 	_player.call("_track_dodge_tap", Vector2(0.0, -1.0), 0.01)
+	await get_tree().process_frame
 	_ok("dodge" in (tut.get("_completed_steps") as Array), "TUT2 a double tap completes the dodge hint")
 	_player.call("_track_dodge_tap", Vector2.ZERO, 0.01)
 	tut.set("_tutorial_active", false)
@@ -1987,10 +2105,16 @@ func _check_victory_screen_shows_this_ending() -> void:
 	GameManager._change_state(GameManager.GameState.PLAYING)
 	UIManager.close(&"win")
 	ProgressTracker._secrets_found[ProgressTracker.BUNKER_SECRET_ID] = true
+	var tapes: Dictionary = ProgressTracker._audio_logs
+	var pictures: Dictionary = ProgressTracker._lore_photos
+	ProgressTracker._audio_logs = ProgressTracker._required_audio_logs.duplicate()
+	ProgressTracker._lore_photos = ProgressTracker._required_lore_photos.duplicate()
 	GameManager.trigger_win()
 	await get_tree().process_frame
 	_ok(EndingsManager.get_ending() == &"truth" and AchievementManager.is_unlocked(&"ach_14"), "TRUTH2 the real bunker unlocks Truth and its achievement")
 	ProgressTracker._secrets_found = secret_ids_before
+	ProgressTracker._audio_logs = tapes
+	ProgressTracker._lore_photos = pictures
 	if not truth_before:
 		AchievementManager._unlocked.erase(&"ach_14")
 	ProgressTracker._docs = docs_before

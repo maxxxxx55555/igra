@@ -4,24 +4,37 @@ extends Control
 ## arrows, and dark recessed thumb knob with warm sodium ring on deflection.
 ## Preserves radial deadzone, exponential curve, double-tap dodge, and 100ms press-scale feel.
 
-const BASE_COLOR := Color("#0f1314")
-const BASE_INNER := Color("#161e22")
-const BASE_RIM := Color("#c9a24a")
-const KNOB_COLOR := Color("#1c1e1d")
-const KNOB_RIM := Color("#c9a24a")
-const SODIUM_RING := Color("#d4a94e")
-const ARROW_MUTED := Color("#e6dfd1")
+const BASE_COLOR := Color("#10151c")
+const BASE_INNER := Color("#18202a")
+const BASE_RIM := Color("#d99b38")
+const KNOB_COLOR := Color("#18202a")
+const KNOB_RIM := Color("#f2c977")
+const SODIUM_RING := Color("#d99b38")
+const ARROW_MUTED := Color("#e8ecef")
 const KNOB_RADIUS: float = 25.0
 const PRESS_SCALE: float = 1.15
 const REST_ALPHA: float = 0.65
 const RESPONSE_CURVE: float = 1.6
 const DOUBLE_TAP_WINDOW: float = 0.3
 const PRESS_ANIM_RATE: float = 10.0
+## The look only; the input is always the raw thumb. The rim glow follows the push, a lifted knob
+## springs home, and the glass leans toward the thumb. Reduce UI Motion draws the raw state.
+const GLOW_RATE: float = 14.0
+const RETURN_RATE: float = 20.0
+const TILT_SQUASH: float = 0.045
+const TILT_SHIFT_PX: float = 2.0
 
 var _touch_index: int = -1
 var _knob_offset: Vector2 = Vector2.ZERO
 var _press_anim: float = 0.0
+var _drawn_knob: Vector2 = Vector2.ZERO
+var _tilt: Vector2 = Vector2.ZERO
+var _glow: float = 0.0
 var _last_tap_time: float = -1.0
+
+
+func _enter_tree() -> void:
+	InputService.touch_released.connect(_release_touch)
 
 
 func _ready() -> void:
@@ -34,10 +47,10 @@ func _ready() -> void:
 	material = pad_material
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_process(true)
-	InputService.set_joy_active(false)
-	InputService.set_joy_move_dir(Vector2.ZERO)
 
 func _exit_tree() -> void:
+	if is_instance_valid(InputService) and InputService.touch_released.is_connected(_release_touch):
+		InputService.touch_released.disconnect(_release_touch)
 	_release_touch()
 
 func _notification(what: int) -> void:
@@ -51,13 +64,16 @@ func _notification(what: int) -> void:
 
 func _release_touch() -> void:
 	_last_tap_time = -1.0
+	_lift()
+
+
+func _lift() -> void:
 	if _touch_index == -1:
 		return
 	_touch_index = -1
 	_knob_offset = Vector2.ZERO
 	if is_instance_valid(InputService):
 		InputService.set_joy_active(false)
-		InputService.set_joy_move_dir(Vector2.ZERO)
 	queue_redraw()
 
 
@@ -69,25 +85,64 @@ func _process(delta: float) -> void:
 		if ring != null:
 			ring.modulate.a = lerpf(REST_ALPHA, 1.0, _press_anim)
 		queue_redraw()
+	_ease_look(delta)
+
+
+## Under a thumb the knob is drawn exactly where the thumb is: only the glow, the lean and the way home are eased.
+func _ease_look(delta: float) -> void:
+	var push := _knob_offset / _radius()
+	if _drawn_knob == _knob_offset and _tilt == push and _glow == push.length():
+		return
+	if bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		_drawn_knob = _knob_offset
+		_tilt = push
+		_glow = push.length()
+	else:
+		var follow := 1.0 - exp(-GLOW_RATE * delta)
+		_drawn_knob = _knob_offset if _touch_index != -1 else _drawn_knob.lerp(_knob_offset, 1.0 - exp(-RETURN_RATE * delta))
+		_tilt = _tilt.lerp(push, follow)
+		_glow = lerpf(_glow, push.length(), follow)
+		if _drawn_knob.distance_squared_to(_knob_offset) < 0.04:
+			_drawn_knob = _knob_offset
+		if _tilt.distance_squared_to(push) < 0.00002:
+			_tilt = push
+			_glow = push.length()
+	queue_redraw()
+
+
+# A drag can finish outside the pad or over a control that consumes the release.
+func _input(event: InputEvent) -> void:
+	if _touch_index >= 0 and event is InputEventScreenTouch:
+		_finish_touch(event)
+
+
+func _finish_touch(event: InputEventScreenTouch) -> void:
+	if event.index != _touch_index:
+		return
+	if event.canceled:
+		_release_touch()
+	elif not event.pressed:
+		_lift()
 
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if event.canceled:
-			if event.index == _touch_index:
-				_release_touch()
+		if event.canceled or not event.pressed:
+			_finish_touch(event)
 			return
-		if event.pressed and _touch_index == -1:
-			_touch_index = event.index
+		if _touch_index >= 0 or event.index < 0 or not event.position.is_finite():
+			return
+		if not is_visible_in_tree() or not InputService.can_accept_touch():
+			return
+		_touch_index = event.index
+		_update_knob(event.position)
+		if _touch_index == event.index:
 			_check_double_tap()
-			_update_knob(event.position)
 			_haptic(15)
-		elif not event.pressed and event.index == _touch_index:
-			_touch_index = -1
-			_knob_offset = Vector2.ZERO
-			_emit_dir()
-			queue_redraw()
-	elif event is InputEventScreenDrag and event.index == _touch_index:
+	elif event is InputEventScreenDrag and _touch_index >= 0 and event.index == _touch_index:
+		if not event.position.is_finite() or not InputService.can_accept_touch():
+			_release_touch()
+			return
 		_update_knob(event.position)
 
 
@@ -144,8 +199,19 @@ func _radius() -> float:
 func _draw() -> void:
 	var pad_material := material as ShaderMaterial
 	pad_material.set_shader_parameter("pad_size", size)
-	pad_material.set_shader_parameter("knob_offset", _knob_offset)
+	pad_material.set_shader_parameter("knob_offset", _drawn_knob)
 	pad_material.set_shader_parameter("knob_radius", KNOB_RADIUS * lerpf(1.0, PRESS_SCALE, _press_anim))
 	pad_material.set_shader_parameter("press_amount", _press_anim)
-	pad_material.set_shader_parameter("deflection", _knob_offset.length() / maxf(1.0, _radius()))
+	pad_material.set_shader_parameter("deflection", _glow)
+	draw_set_transform_matrix(_lean_matrix())
 	draw_rect(Rect2(-Vector2.ONE * 6.0, size + Vector2.ONE * 12.0), Color.WHITE)
+
+
+## The disc foreshortens along the push, like a plate pressed at its rim.
+func _lean_matrix() -> Transform2D:
+	if _tilt.is_zero_approx() or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		return Transform2D.IDENTITY
+	var turn := Transform2D(_tilt.angle(), Vector2.ZERO)
+	var squash := Transform2D.IDENTITY.scaled(Vector2(1.0 - TILT_SQUASH * minf(_tilt.length(), 1.0), 1.0))
+	var centre := size * 0.5
+	return Transform2D(0.0, centre + _tilt * TILT_SHIFT_PX) * turn * squash * turn.affine_inverse() * Transform2D(0.0, -centre)

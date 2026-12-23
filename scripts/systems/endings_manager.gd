@@ -39,20 +39,34 @@ const _FULL_TRACK_PATH: Dictionary = {
 	"dark": "res://assets/audio/ending_music/ending_dark_full.ogg",
 }
 var _sting_player: AudioStreamPlayer
+var _score_rise: Tween
 
 var _achieved_ending: StringName = ""
 var _ending_data: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_sting_player = AudioStreamPlayer.new()
-	_sting_player.bus = "Music" if AudioServer.get_bus_index("Music") >= 0 else "Master"
-	add_child(_sting_player)
-	EventBus.game_won.connect(_on_game_won)
+	if not is_instance_valid(_sting_player):
+		_sting_player = AudioStreamPlayer.new()
+		_sting_player.bus = "Music" if AudioServer.get_bus_index("Music") >= 0 else "Master"
+		add_child(_sting_player)
 	EventBus.game_state_changed.connect(_on_state_changed)
-	ending_reached.connect(_play_sting)
+	if not ending_reached.is_connected(_play_sting):
+		ending_reached.connect(_play_sting)
 
-func _on_game_won() -> void:
+func _exit_tree() -> void:
+	request_ready()
+	_cancel_score_rise()
+	if is_instance_valid(_sting_player):
+		_sting_player.stop()
+	if ending_reached.is_connected(_play_sting):
+		ending_reached.disconnect(_play_sting)
+	if not is_instance_valid(EventBus):
+		return
+	if EventBus.game_state_changed.is_connected(_on_state_changed):
+		EventBus.game_state_changed.disconnect(_on_state_changed)
+
+func evaluate_victory_ending() -> void:
 	_evaluate_ending(false)
 
 ## GDD §12.4: a run that ends in death resolves to Dark ("сеть не починена")
@@ -66,10 +80,31 @@ func evaluate_death_ending() -> void:
 ## Revive / retry / new game leaves the DEAD or WIN screen — kill any ending
 ## sting (the Dark full track loops, so it must be stopped explicitly).
 func _on_state_changed(state: int) -> void:
-	if state in [GameManager.GameState.PLAYING, GameManager.GameState.MENU] and _sting_player.playing:
+	if state in [GameManager.GameState.PLAYING, GameManager.GameState.MENU]:
+		_cancel_score_rise()
 		_sting_player.stop()
+		_sting_player.stream = null
+		if _achieved_ending != &"":
+			_achieved_ending = &""
+			_ending_data = {}
+			Endings.reset()
 
 func _evaluate_ending(is_death: bool = false) -> void:
+	_set_ending(_choose_current_ending(is_death))
+	MusicManager.fade_for_ending(is_death)
+	ending_reached.emit(_achieved_ending)
+
+## FinaleDirector can checkpoint the canonical result before emitting game_won.
+func preview_victory_ending() -> StringName:
+	return _choose_current_ending(false)
+
+## A completed campaign reopens its saved screen, not another ending event.
+func restore_victory_ending(id: StringName) -> void:
+	if id in [&"truth", &"light", &"hope"]:
+		_set_ending(id)
+		MusicManager.fade_for_ending(false)
+
+func _choose_current_ending(is_death: bool) -> StringName:
 	var dm: Node = get_node_or_null("/root/DistrictManager")
 	var pt: Node = get_node_or_null("/root/ProgressTracker")
 	var dm_districts: int = 0
@@ -99,10 +134,11 @@ func _evaluate_ending(is_death: bool = false) -> void:
 		has_all_photos = pt.has_all_photos() if pt.has_method("has_all_photos") else false
 		has_bunker = pt.is_bunker_accessed() if pt.has_method("is_bunker_accessed") else false
 
-	var ending: StringName = _determine_ending(dm_full, dm_districts, has_all_docs, has_bunker, has_all_audio, has_all_photos, is_death, power_station_full)
-	_achieved_ending = ending
-	_ending_data = ENDING_DATA.get(String(ending), {})
-	ending_reached.emit(ending)
+	return _determine_ending(dm_full, dm_districts, has_all_docs, has_bunker, has_all_audio, has_all_photos, is_death, power_station_full)
+
+func _set_ending(id: StringName) -> void:
+	_achieved_ending = id
+	_ending_data = ENDING_DATA.get(String(id), {})
 
 func _determine_ending(full: int, total: int, all_docs: bool, bunker: bool, all_audio: bool, all_photos: bool, is_death: bool, power_station_full: bool) -> StringName:
 	# GDD §12.4 death outcomes — evaluated from GameManager.trigger_death().
@@ -113,14 +149,15 @@ func _determine_ending(full: int, total: int, all_docs: bool, bunker: bool, all_
 			return &"survivor"
 		# Dark ("сеть не починена"): died before the grid was whole.
 		return &"dark"
-	# Truth: all docs + audio + photos + bunker
-	if all_docs and bunker and all_audio and all_photos:
+	# All three victory endings require the complete grid, including Truth.
+	var restored := total > 0 and full >= total
+	if restored and all_docs and bunker and all_audio and all_photos:
 		return &"truth"
 	# Light: all districts full + all docs
-	if full >= total and all_docs:
+	if restored and all_docs:
 		return &"light"
 	# Hope: all districts full but missing docs
-	if full >= total:
+	if restored:
 		return &"hope"
 	# Defensive (game_won only fires after all_restored(), so this is not
 	# expected on the live win path): a win with an incomplete grid maps to
@@ -148,18 +185,33 @@ func _localized(entry: Dictionary) -> Dictionary:
 	}
 
 func force_ending(ending_id: StringName) -> void:
-	_achieved_ending = ending_id
-	_ending_data = ENDING_DATA.get(String(ending_id), {})
+	_set_ending(ending_id)
 	ending_reached.emit(ending_id)
 
+func has_ending_score() -> bool:
+	return _achieved_ending != &"" and is_instance_valid(_sting_player) and _sting_player.stream != null
+
+func _cancel_score_rise() -> void:
+	if _score_rise != null:
+		_score_rise.kill()
+		_score_rise = null
+
 func _play_sting(ending_id: StringName) -> void:
+	_cancel_score_rise()
+	_sting_player.volume_db = 0.0
+	_sting_player.stop()
+	_sting_player.stream = null
 	var full_path: String = _FULL_TRACK_PATH.get(String(ending_id), "")
 	if full_path != "" and ResourceLoader.exists(full_path):
 		var track: AudioStream = load(full_path)
 		if track is AudioStreamOggVorbis:
 			(track as AudioStreamOggVorbis).loop = true
 		_sting_player.stream = track
+		# The orchestral loop enters under the retiring bed. Short stings keep their attack.
+		_sting_player.volume_db = -4.0
 		_sting_player.play()
+		_score_rise = create_tween().set_ignore_time_scale(true)
+		_score_rise.tween_property(_sting_player, "volume_db", 0.0, 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		return
 	var path: String = _STING_PATH.get(String(ending_id), "")
 	if path == "" or not ResourceLoader.exists(path):

@@ -1,6 +1,10 @@
-extends Control
+extends "res://scripts/boot_loading.gd"
 
 func _ready() -> void:
-	($Label as Label).text = LocalizationManager.t("LOADING_ENTERING_CITY")
-	await get_tree().create_timer(1.0, false).timeout
+	duration = 1.0
+	title_key = "LOADING_ENTERING_CITY"
+	tilt = 1.0
+	super()
+
+func _finish() -> void:
 	Routes.goto(Routes.GAME)

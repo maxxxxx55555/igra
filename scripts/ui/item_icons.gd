@@ -1,22 +1,49 @@
 extends Node
 
+# The database also supplies ItemData.icon directly to inventory and pickup UI.
+const TEXTURE_IDS := {
+	&"gear": &"metal",
+	&"enhanced_battery": &"battery_l2",
+	&"backpack_l1": &"backpack",
+}
+
+
+static func _texture_path(id: StringName) -> String:
+	var base: StringName = ItemDatabase.ICON_ALIASES.get(id, id)
+	return ItemDatabase.ICON_DIR + String(TEXTURE_IDS.get(base, base)) + ".webp"
+
+
+static func bind_inventory_icons() -> void:
+	for id: StringName in ItemDatabase.all_ids():
+		if not TEXTURE_IDS.has(ItemDatabase.ICON_ALIASES.get(id, id)):
+			continue
+		var item := ItemDatabase.get_item(id)
+		if item != null:
+			item.icon = load(_texture_path(id)) as Texture2D
+
+
+## The one picture of an item, on the bar, in the pack grid and in the quick strip.
+static func texture(item_id: StringName) -> Texture2D:
+	var data := ItemDatabase.get_item(item_id)
+	if data != null and data.icon != null:
+		return data.icon
+	var path := _texture_path(item_id)
+	return load(path) as Texture2D if ResourceLoader.exists(path) else null
+
+
 static func draw_icon(parent: Control, item_id: StringName, size: float) -> void:
-	var tex_path: String = "res://assets/textures/items/%s.webp" % String(item_id)
-	if item_id == &"fuse":
-		tex_path = "res://assets/textures/ui_craft/icon_fuse_64.png"
-	if ResourceLoader.exists(tex_path):
-		var tex: Texture2D = load(tex_path) as Texture2D
-		if tex != null:
-			var tr := TextureRect.new()
-			tr.name = "IconTex_" + str(item_id)
-			# expand first: with the default keep-size mode the 128 px texture sets the minimum size and the size below is lost
-			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			tr.texture = tex
-			tr.size = Vector2(size, size)
-			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			parent.add_child(tr)
-			return
+	var tex := texture(item_id)
+	if tex != null:
+		var icon_rect := TextureRect.new()
+		icon_rect.name = "IconTex_" + str(item_id)
+		# expand first: with the default keep-size mode the 128 px texture sets the minimum size and the size below is lost
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_rect.texture = tex
+		icon_rect.size = Vector2(size, size)
+		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		parent.add_child(icon_rect)
+		return
 	var draw := ColorRect.new()
 	draw.name = "IconDraw_" + str(item_id)
 	draw.size = Vector2(size, size)

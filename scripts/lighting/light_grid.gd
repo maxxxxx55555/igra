@@ -10,9 +10,9 @@ var _lights: Dictionary = {}
 var _grid: Dictionary = {}
 ## Lamps register in batches (a district's 48 at a stage change): the grid is rebuilt once, on the next frame or query.
 var _dirty: bool = false
-var _flashlights: Array[SpotLight3D] = []
 
 func _ready() -> void:
+	set_process(false)
 	call_deferred("_initial_scan")
 
 func _initial_scan() -> void:
@@ -30,23 +30,32 @@ func _scan_recursive(n: Node) -> void:
 func register_light(n: Node3D) -> void:
 	if not is_instance_valid(n) or not n.is_inside_tree():
 		return
-	if n is SpotLight3D and n.is_in_group(&"flashlight"):
-		_flashlights.append(n)
+	var id := n.get_instance_id()
+	if not _lights.has(id):
+		n.tree_exiting.connect(_forget.bind(id), CONNECT_ONE_SHOT)
 	var data: Dictionary = {
 		"node": n,
-		"pos": n.global_position,
 		"range": _range_of(n),
 		"intensity": _intensity_of(n),
 	}
-	_lights[n.get_instance_id()] = data
-	_dirty = true
+	_lights[id] = data
+	_mark_dirty()
 
 func unregister_light(n: Node3D) -> void:
 	var id := n.get_instance_id()
-	if n is SpotLight3D:
-		_flashlights.erase(n)
+	if _lights.has(id):
+		var listener := _forget.bind(id)
+		if n.tree_exiting.is_connected(listener):
+			n.tree_exiting.disconnect(listener)
+		_forget(id)
+
+func _forget(id: int) -> void:
 	if _lights.erase(id):
-		_dirty = true
+		_mark_dirty()
+
+func _mark_dirty() -> void:
+	_dirty = true
+	set_process(true)
 
 func _range_of(n: Node3D) -> float:
 	if n is OmniLight3D:
@@ -63,25 +72,18 @@ func _intensity_of(n: Node3D) -> float:
 	return 1.0
 
 func _process(_delta: float) -> void:
-	var dirty: bool = _dirty
-	for id in _lights.keys():
-		var data: Dictionary = _lights[id]
-		# A scene can detach a live light before freeing it; neither state has a usable global transform.
-		if not is_instance_valid(data["node"]) or not (data["node"] as Node3D).is_inside_tree():
-			_lights.erase(id)
-			dirty = true
-			continue
-		data["pos"] = (data["node"] as Node3D).global_position
-	if dirty:
-		_rebuild_grid()
+	# Consume one batch of registrations before the next frame; an earlier
+	# gameplay query can consume it synchronously. Settled grids never tick.
+	_rebuild_grid()
 
 func _rebuild_grid() -> void:
 	_dirty = false
+	set_process(false)
 	_grid.clear()
 	var cs: float = CELL_SIZE
-	for id in _lights.keys():
+	for id: int in _lights:
 		var data: Dictionary = _lights[id]
-		var pos: Vector3 = data["pos"]
+		var pos: Vector3 = (data["node"] as Node3D).global_position
 		# a lamp's pool reaches its range on the ground under it: the distance is taken across the ground, the energy weighs the brightness
 		var rng_v: float = float(data["range"])
 		if rng_v <= 0.01 or float(data["intensity"]) <= 0.01:
@@ -104,7 +106,7 @@ func _rebuild_grid() -> void:
 func cell_brightness(world_pos: Vector3) -> float:
 	if _dirty:
 		_rebuild_grid()
-	var key: Vector2i = Vector2i(int(floor(world_pos.x / CELL_SIZE)), int(floor(world_pos.z / CELL_SIZE)))
+	var key: Vector2i = Vector2i(floori(world_pos.x / CELL_SIZE), floori(world_pos.z / CELL_SIZE))
 	return float(_grid.get(key, 0.0))
 
 func is_lit(world_pos: Vector3, threshold: float = 0.3) -> bool:

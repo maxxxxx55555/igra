@@ -12,7 +12,7 @@ const SCENES: Dictionary = {
 	&"rifle": preload("res://scenes/weapons/weapon_rifle.tscn"),
 	&"shotgun": preload("res://scenes/weapons/weapon_shotgun.tscn"),
 }
-## C6: each gun has its own viewmodel (weapon_meshes.gd); the part that works on a shot, the slide, the bolt or the pump, goes back RACK_M and forward again in RACK_SEC.
+## Per-model grip, presentation and animated part.
 const _Weapons := preload("res://scripts/art/weapon_meshes.gd")
 const MECHANICAL_SOUNDS := {
 	&"pistol": {
@@ -34,18 +34,48 @@ const MECHANICAL_SOUNDS := {
 const DRY_FIRE_MS: int = 280
 var _next_dry_fire_ms: int = 0
 
-const RACK_M: float = 0.035
-const RACK_SEC: float = 0.12
-## Where the drawn weapon sits in the camera's frame: right hand, a little below the view.
-const HOLD_OFFSET := Vector3(0.22, -0.2, -0.45)
+const _Effects := preload("res://scripts/effects/vfx_pool.gd")
+const _Cases := preload("res://scripts/effects/shell_eject.gd")
+## Where the drawn weapon sits in the camera's frame. Nothing is drawn holding it, so the grip of the
+## pistol and the stocks leave the picture at its bottom edge: an end in plain view would float.
+## The body stands between the phone's hotbar and its buttons.
+const HOLD: Dictionary = {
+	&"pistol": Vector3(0.262, -0.205, -0.24),
+	&"rifle": Vector3(0.26, -0.2, -0.23),
+	&"shotgun": Vector3(0.26, -0.19, -0.23),
+}
+## The reload of viewmodel_motion.gd dips toward a hand at the magazine. With none drawn the gun tips up and stays in sight.
+const RELOAD_TIP_RAD: float = 0.42
+const RELOAD_LIFT_M: float = 0.08
+## Half the view angle those numbers were framed at: 80 degrees, main_3d.tscn.
+const HOLD_LENS: float = 40.0
 ## The muzzle turns a little toward the middle of the view, which shows the side of the gun and not only its back.
 const HOLD_YAW: float = 0.14
 const _Motion := preload("res://scripts/weapons/viewmodel_motion.gd")
 const _B10 := preload("res://scripts/art/b10_assets.gd")
+## Bounce on the gun and gloves by district stage, and off the lit beam. DARK without a beam stays black.
+const FILL_BY_STAGE: Array[float] = [0.0, 0.42, 0.66, 0.80]
+const BEAM_FILL: float = 0.62
 
 var equipped: StringName = &""
 var _weapons: Dictionary = {}
 var _motion := _Motion.new()
+var _part: Node3D
+var _pump_grip: ShaderMaterial
+var _rack_age := -1.0
+var _fill_district: StringName
+
+
+func _enter_tree() -> void:
+	_fill_district = StringName(DistrictManager.current_district)
+	_update_fill()
+	EventBus.flashlight_state_changed.connect(_update_fill.unbind(1))
+	EventBus.district_stage_changed.connect(_update_fill.unbind(2))
+	if not EventBus.district_entered.is_connected(_district_changed):
+		EventBus.district_entered.connect(_district_changed)
+	if not EventBus.settings_changed.is_connected(_comfort_changed):
+		EventBus.settings_changed.connect(_comfort_changed)
+
 
 func _ready() -> void:
 	for id in ProgressTracker.get_weapons():
@@ -56,21 +86,96 @@ func _process(delta: float) -> void:
 	var viewport := get_viewport() if is_inside_tree() else null
 	var cam := viewport.get_camera_3d() if viewport != null else null
 	if weapon != null and cam != null:
-		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, HOLD_YAW), HOLD_OFFSET) * _motion.offset(delta, cam.global_transform.basis, weapon.is_reloading())
+		var actor := get_parent()
+		var stride: Vector3 = actor.call("view_stride") if actor.has_method("view_stride") else Vector3.ZERO
+		var offset := _motion.offset(delta, cam.global_basis, weapon.is_reloading(), stride, weapon.get_reload_progress())
+		offset.basis = Basis(Vector3.RIGHT, RELOAD_TIP_RAD * _motion._reload) * offset.basis
+		offset.origin.y += RELOAD_LIFT_M * _motion._reload
+		# An interior narrows the lens to 48 degrees. The gun backs away by as much, so that it neither swells nor sinks under the glass.
+		var hold: Vector3 = HOLD[equipped]
+		hold.z *= tan(deg_to_rad(HOLD_LENS)) / tan(deg_to_rad(cam.fov) * 0.5)
+		hold.x *= minf(1.0, viewport.get_visible_rect().size.aspect() * 9.0 / 16.0)  # a 4:3 tablet is narrower: the gun moves in with its edge
+		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, HOLD_YAW), hold) * offset
+		_tick_rack(delta)
 
-## The moving part of a gun (Slide, Bolt or Pump, the second child of its model) works back and forward; still with Motion Comfort and Reduce UI Motion.
+
 func _rack(model: Node3D) -> void:
-	var part := model.get_child(1) as Node3D
-	if _Motion.calm() or part == null:
+	var current := get_current_weapon()
+	if current == null or model.get_parent() != current or _Motion.calm():
 		return
-	if part.has_meta(&"rack"):
-		var old: Variant = part.get_meta(&"rack")
-		if old is Tween:
-			(old as Tween).kill()
-	var tween := part.create_tween()
-	tween.tween_property(part, "position:z", RACK_M, RACK_SEC * 0.3)
-	tween.tween_property(part, "position:z", 0.0, RACK_SEC * 0.7)
-	part.set_meta(&"rack", tween)
+	_part = model.get_child(1) as Node3D
+	_rack_age = 0.0
+
+
+func _tick_rack(delta: float) -> void:
+	if _rack_age < 0.0 or not is_instance_valid(_part):
+		return
+	_rack_age += clampf(delta, 0.0, 0.1) if is_finite(delta) else 0.0
+	var delay := 0.0
+	var travel := 0.032
+	var duration := 0.115
+	if equipped == &"shotgun":
+		# Pause after the initial kick; a longer return after the case leaves.
+		delay = 0.145
+		duration = 0.29
+		travel = 0.071
+	elif equipped == &"rifle":
+		duration = 0.09
+		travel = 0.024
+	var phase := clampf((_rack_age - delay) / duration, 0.0, 1.0)
+	if phase >= 1.0 or _Motion.calm():
+		_move_part(0.0)
+		_rack_age = -1.0
+	else:
+		_move_part(travel * (smoothstep(0.0, 0.35, phase) - smoothstep(0.40, 1.0, phase)))
+
+
+func _move_part(travel: float) -> void:
+	_part.position.z = travel
+	if equipped == &"shotgun" and _pump_grip != null:
+		_pump_grip.set_shader_parameter(&"support_travel", travel)
+
+
+func _reset_pose() -> void:
+	_motion.reset()
+	_rack_age = -1.0
+	if is_instance_valid(_part):
+		_move_part(0.0)
+	_part = null
+	var weapon := get_current_weapon()
+	if is_instance_valid(weapon):
+		weapon.cancel_case()
+
+
+func _update_fill() -> void:
+	var stage := clampi(PowerGrid.get_stage(_fill_district), 0, FILL_BY_STAGE.size() - 1)
+	var fill := FILL_BY_STAGE[stage]
+	if get_parent().get("flashlight_enabled") == true:
+		fill = maxf(fill, BEAM_FILL)
+	for id: StringName in _weapons:
+		var weapon := _weapons[id] as WeaponBase
+		(weapon.get_node("ViewmodelLight") as OmniLight3D).visible = fill > 0.0
+		_Weapons.set_fill(id, fill)
+		((weapon.get_node("FirstPersonHands") as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"fill", fill)
+
+
+func _district_changed(id: StringName) -> void:
+	_fill_district = id
+	if id != &"":
+		_update_fill()
+	_reset_pose()
+	_Effects.clear()
+	_Cases.clear()
+
+
+func _comfort_changed(key: String, value: Variant) -> void:
+	if key == "reduce_flash" and bool(value):
+		_Effects.cancel_flashes()
+		_motion.reset()
+	elif (key == "reduce_camera_motion" or key == "reduce_ui_motion") and bool(value):
+		_reset_pose()
+		_Cases.clear()
+
 
 func _spawn(id: StringName) -> void:
 	var weapon := (SCENES[id] as PackedScene).instantiate() as WeaponBase
@@ -78,31 +183,41 @@ func _spawn(id: StringName) -> void:
 	weapon.manager = self
 	weapon.set_shooter(get_parent() as Node3D)
 	var model := _Weapons.model(id)
+	weapon.muzzle_local = model.position + _Weapons.tip_offset(id)
 	weapon.fired.connect(func() -> void:
 		ProgressTracker.shots += 1
-		_motion.kick(weapon.recoil)
+		_motion.kick(weapon.recoil, id)
 		_rack(model))
 	weapon.reloaded.connect(_rack.bind(model))
 	weapon.ammo_changed.connect(func(_current: int, _mag: int) -> void:
 		if weapon == get_current_weapon():
-			_emit_ammo())
+			_emit_ammo()
+		elif _weapons.has(id):
+			EventBus.inventory_changed.emit())  # put away in the middle of a reload: the pack shows the magazine it ends with
 	add_child(weapon)
+	SecurityVault.set_guarded_int(StringName("runtime_magazine_%s" % id), weapon.max_ammo)
 	weapon.add_child(model)
-	# Hands stay outside WeaponModel's two-part rack animation.
+	# The authored palms share the grip frame. Only the support palm follows the pump.
 	_B10.add_hands(weapon, model.position)
+	var grip := _Weapons.fit_gloves(weapon, id)
+	if grip != null:
+		_pump_grip = grip
 	for mesh: GeometryInstance3D in weapon.find_children("*", "GeometryInstance3D", true, false):
 		mesh.layers = 2
 	var viewmodel_light := OmniLight3D.new()
 	viewmodel_light.name = "ViewmodelLight"
 	viewmodel_light.light_cull_mask = 2
-	viewmodel_light.light_color = Color(0.84, 0.86, 0.88)
-	viewmodel_light.light_energy = 0.6
+	# A hand's width from the gun: any more than this clips blued steel and dark cloth to white.
+	viewmodel_light.light_color = Color(0.92, 0.84, 0.70)
+	viewmodel_light.light_energy = 0.02
+	viewmodel_light.light_specular = 0.35
 	viewmodel_light.light_indirect_energy = 0.0
 	viewmodel_light.omni_range = 1.2
 	viewmodel_light.shadow_enabled = false
 	viewmodel_light.position = Vector3(-0.16, 0.16, 0.08)
 	weapon.add_child(viewmodel_light)
 	_weapons[id] = weapon
+	_update_fill()
 
 ## A weapon found in the world: kept for the run (and the save) and announced.
 func unlock(id: StringName) -> bool:
@@ -119,18 +234,33 @@ func is_unlocked(id: StringName) -> bool:
 func has_weapon_equipped() -> bool:
 	return equipped != &""
 
+## The magazine the weapon in hand was made with, from guarded memory (0 with empty hands): the watchdog holds `max_ammo` to it.
+func magazine_size() -> int:
+	return SecurityVault.get_guarded_int(StringName("runtime_magazine_%s" % equipped)) if has_weapon_equipped() else 0
+
+
+## A carried weapon, drawn or not; null for one still to be found.
+func get_weapon(id: StringName) -> WeaponBase:
+	return _weapons.get(id) as WeaponBase
+
 func get_current_weapon() -> WeaponBase:
-	return _weapons.get(equipped) as WeaponBase
+	return get_weapon(equipped)
 
 func _play_mechanical(action: StringName, weapon: WeaponBase) -> void:
-	if weapon.is_inside_tree():
-		AudioManager.play_sound_3d(MECHANICAL_SOUNDS[equipped][action], weapon.global_position)
+	if not weapon.is_inside_tree():
+		return
+	var clip: AudioStream = MECHANICAL_SOUNDS[equipped][action]
+	if get_tree().paused:  # the pack opened from Pause: a voice in the world would wait for Resume
+		AudioManager.play_sfx(clip, 0.0, &"Combat")
+	else:
+		AudioManager.play_sound_3d(clip, weapon.global_position)
 
 func equip(id: StringName) -> bool:
 	if not _weapons.has(id):
 		return false
 	if equipped == id:
 		return true
+	_reset_pose()
 	var drawn := get_current_weapon()
 	if drawn != null:
 		_play_mechanical(&"holster", drawn)
@@ -139,6 +269,9 @@ func equip(id: StringName) -> bool:
 	var weapon := get_current_weapon()
 	weapon.weapon_name = StringName(_display_name(id))
 	weapon.visible = true
+	_motion.draw(id)
+	# Equip and fire may occur in the same input frame.
+	_process(0.0)
 	_play_mechanical(&"draw", weapon)
 	weapon_switched.emit(weapon)
 	_emit_ammo()
@@ -146,6 +279,7 @@ func equip(id: StringName) -> bool:
 	return true
 
 func holster() -> void:
+	_reset_pose()
 	var drawn := get_current_weapon()
 	if drawn != null:
 		_play_mechanical(&"holster", drawn)
@@ -183,6 +317,9 @@ func fire() -> bool:
 			_play_mechanical(&"empty", weapon)
 			EventBus.inventory_notice.emit(LocalizationManager.t("WEAPON_NO_AMMO"))
 		return false
+	# No draw lockout, and a same-frame tracer still starts at the raised model.
+	if weapon.can_fire() and _motion.finish_draw():
+		_process(0.0)
 	return weapon.fire(cam.global_position, -cam.global_transform.basis.z)
 
 func reload() -> bool:
@@ -191,6 +328,11 @@ func reload() -> bool:
 
 func reserve() -> int:
 	return maxi(0, ProgressTracker.ammo)
+
+## Every round `id` can still fire: what is in its magazine and the shared reserve.
+func rounds(id: StringName) -> int:
+	var weapon := get_weapon(id)
+	return reserve() + (maxi(0, weapon.current_ammo) if weapon != null else 0)
 
 ## Hands over up to `count` rounds from the reserve (a reload).
 func take_ammo(count: int) -> int:
@@ -212,5 +354,11 @@ func _display_name(id: StringName) -> String:
 	return LocalizationManager.name_for("ITEM_", id, String(id).capitalize())
 
 func _exit_tree() -> void:
-	preload("res://scripts/effects/vfx_pool.gd").clear()
-	preload("res://scripts/effects/shell_eject.gd").clear()
+	if is_instance_valid(EventBus):
+		EventBus.flashlight_state_changed.disconnect(_update_fill.unbind(1))
+		EventBus.district_stage_changed.disconnect(_update_fill.unbind(2))
+		if EventBus.district_entered.is_connected(_district_changed):
+			EventBus.district_entered.disconnect(_district_changed)
+		if EventBus.settings_changed.is_connected(_comfort_changed):
+			EventBus.settings_changed.disconnect(_comfort_changed)
+	_district_changed(&"")

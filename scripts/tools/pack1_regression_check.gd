@@ -1,4 +1,8 @@
 extends Node3D
+
+const _Achievements := preload("res://scripts/systems/achievements_manager.gd")
+
+const _SaveStore := preload("res://scripts/core/save_system.gd")
 ## Focused integration regressions using the real generated world, player and signed saves.
 var _fails: int = 0
 var _main: Node
@@ -73,6 +77,8 @@ func _weather_checks() -> void:
 	add_child(particles)
 	var lens := load("res://scripts/effects/rain_lens.gd").new() as ColorRect
 	add_child(lens)
+	var unlocked: bool = MusicManager._audio_unlocked
+	MusicManager._audio_unlocked = true  # the beds are silent until the first touch
 	for index in 11:
 		var district: String = DistrictManager.DISTRICTS[index]
 		DistrictManager.current_district = district
@@ -92,6 +98,7 @@ func _weather_checks() -> void:
 		_ok(lens.visible == (index >= 5 and not comfort), district + " unchanged lens follows the weather signal")
 		var wet_bed := DistrictAtmosphere.get_node_or_null("WetNightAmbience") as AudioStreamPlayer
 		_ok(wet_bed == null or wet_bed.playing == (index >= 5), district + " wet-night audio follows the gameplay phase")
+	MusicManager._audio_unlocked = unlocked
 	DistrictManager.current_district = "gas_station"
 	EventBus.district_entered.emit(&"gas_station")
 	var held_weather: int = WeatherSystem.current
@@ -127,11 +134,83 @@ func _transition_checks() -> void:
 	await get_tree().create_timer(0.10).timeout
 	_ok(called[0] and not FadeTransition._busy and not FadeTransition._overlay.visible, "fade-to completes its callback and returns to idle")
 
+## A phone below 20 fps is timed in full, a hitch adds a second at most, and neither a stopped timer nor a raised maximum goes unseen.
+func _slow_frame_checks() -> void:
+	var tree := get_tree()
+	await tree.process_frame
+	var from: Array = [Time.get_ticks_usec(), IntegrityGuard.gameplay_clock_usec, ProgressTracker.time_played]
+	for frame in 10:
+		OS.delay_msec(120)
+		await tree.process_frame
+	var wall: int = Time.get_ticks_usec() - int(from[0])
+	_ok(wall > 1200000 and absi(IntegrityGuard.gameplay_clock_usec - int(from[1]) - wall) < 250000 and absf(ProgressTracker.time_played - float(from[2]) - wall / 1000000.0) < 0.25,
+		"frames of 120 ms count in full on the medal and leaderboard clocks")
+	from = [0, IntegrityGuard.gameplay_clock_usec, ProgressTracker.time_played]
+	OS.delay_msec(1600)
+	await tree.process_frame
+	await tree.process_frame
+	var hitch: Array = [float(IntegrityGuard.gameplay_clock_usec - int(from[1])) / 1000000.0, ProgressTracker.time_played - float(from[2])]
+	_ok(hitch.min() > 0.95 and hitch.max() < 1.3, "a hitch adds one second at most to both clocks %s" % [hitch])
+	_ok(bool(AchievementManager.speedrun_to_dict().eligible), "slow frames keep the run eligible")
+	var tampered: bool = IntegrityGuard.tampered
+	IntegrityGuard.tampered = false
+	for window in 2:
+		IntegrityGuard._window_ticks = Time.get_ticks_usec()
+		IntegrityGuard._window_wall = Time.get_unix_time_from_system() - 11.0
+		IntegrityGuard._watch_clocks()
+	_ok(IntegrityGuard.tampered, "a stopped monotonic timer is flagged")
+	IntegrityGuard.tampered = false
+	var player: Node = GameManager.player
+	var maximum: float = player.stats.max_hp
+	player.stats.max_hp = SaveSystem.MAX_VITAL
+	player.hp = maximum * 0.5
+	IntegrityGuard._watchdog()
+	IntegrityGuard.tampered = false
+	IntegrityGuard._vault_flagged = false
+	player.heal(SaveSystem.MAX_VITAL)
+	IntegrityGuard._watchdog()
+	_ok(IntegrityGuard.tampered and player.hp <= maximum, "a raised maximum does not carry health with it (%.0f)" % player.hp)
+	IntegrityGuard.tampered = false
+	IntegrityGuard._vault_flagged = false
+	IntegrityGuard._body_run = ""
+	player.stats.max_hp = maximum + 60.0
+	player.hp = maximum + 60.0
+	IntegrityGuard._watchdog()
+	_ok(not IntegrityGuard.tampered and player.hp > maximum, "a body that outlives its run for a frame keeps the health of that run")
+	IntegrityGuard._body_id = 0
+	player.stats.max_hp = maximum
+	player.hp = maximum
+	IntegrityGuard.tampered = false
+	if not is_instance_valid(player):
+		IntegrityGuard.tampered = tampered
+		return
+	var guns := player.get_node("WeaponManager") as WeaponManager
+	var held := guns.equipped
+	guns.unlock(&"pistol")
+	guns.equip(&"pistol")
+	var gun := guns.get_current_weapon()
+	var magazine := gun.max_ammo
+	IntegrityGuard._watchdog()
+	_ok(not IntegrityGuard.tampered and gun.max_ammo == magazine, "an untouched magazine is not flagged")
+	gun.max_ammo = 9999
+	gun.current_ammo = 9999
+	IntegrityGuard._watchdog()
+	_ok(IntegrityGuard.tampered and gun.max_ammo == magazine and gun.current_ammo <= magazine, "an enlarged magazine is put back to %d" % magazine)
+	if held == &"":
+		guns.holster()
+	else:
+		guns.equip(held)
+	IntegrityGuard.tampered = tampered
+
 func _timing_checks() -> void:
 	AchievementManager.reset_speedrun()
 	await get_tree().create_timer(1.15).timeout
 	var before: Dictionary = AchievementManager.speedrun_to_dict()
 	_ok(bool(before.eligible) and int(before.elapsed_usec) > 1000000, "guarded active timer survives beyond one second")
+	await _slow_frame_checks()
+	if not is_inside_tree():
+		return
+	before = AchievementManager.speedrun_to_dict()
 	GameManager.pause_game()
 	await get_tree().create_timer(0.25, true).timeout
 	var paused: Dictionary = AchievementManager.speedrun_to_dict()
@@ -188,11 +267,14 @@ func _timing_checks() -> void:
 	SecurityVault.set_guarded_float(&"runtime_speedrun_usec", float(held.elapsed_usec) + 100.0)
 	_ok(not bool(AchievementManager.speedrun_to_dict().eligible), "runtime counter mismatch rejects medals")
 	AchievementManager.speedrun_from_dict(held)
-	_ok(AchievementManager.speedrun_tier(150000000) == "gold" and AchievementManager.speedrun_tier(150000001) == "silver" and AchievementManager.speedrun_tier(240000001) == "bronze" and AchievementManager.speedrun_tier(360000001).is_empty(), "district medal boundaries are inclusive and bounded")
-	_ok(AchievementManager.speedrun_tier(2100000000, true) == "gold" and AchievementManager.speedrun_tier(2100000001, true) == "silver" and AchievementManager.speedrun_tier(4200000001, true).is_empty(), "city medal boundaries match the complete run")
+	AchievementManager._speedrun_district_usec["suburbs"] = 1
+	_ok(not bool(AchievementManager.speedrun_to_dict().eligible), "an edited district split rejects medals")
+	AchievementManager.speedrun_from_dict(held)
+	_ok(_Achievements.speedrun_tier(150000000) == "gold" and _Achievements.speedrun_tier(150000001) == "silver" and _Achievements.speedrun_tier(240000001) == "bronze" and _Achievements.speedrun_tier(360000001).is_empty(), "district medal boundaries are inclusive and bounded")
+	_ok(_Achievements.speedrun_tier(2100000000, true) == "gold" and _Achievements.speedrun_tier(2100000001, true) == "silver" and _Achievements.speedrun_tier(4200000001, true).is_empty(), "city medal boundaries match the complete run")
 	_ok(SaveSystem._live_payload().has("speedrun"), "authenticated checkpoint carries elapsed time and splits")
 	AchievementManager._finish_speedrun_district("suburbs")
-	var saved: Variant = SaveSystem.read_signed(AchievementManager._pref_path)
+	var saved: Variant = _SaveStore.read_signed(AchievementManager._pref_path)
 	_ok(saved is Dictionary and saved.get("speedrun_bests", {}).has("suburbs"), "earned medal persists through the authenticated side save")
 	var best := int(AchievementManager._speedrun_bests.get("suburbs", 0))
 	AchievementManager._finish_speedrun_district("suburbs")

@@ -151,10 +151,11 @@ def main() -> int:
         "failures": failures,
         "cleanup": {"cache_items_removed": cleaned, "temp_leftovers": leftovers, "gc_collected": True, "skipped": skip_cleanup},
     }
-    rep_path = repo / "WAVE2_GATE_REPORT.json"
-    rep_path.write_text(json.dumps(rep, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    rep["report_path"] = str(rep_path)
-    rep["report_sha256"] = sha256_file(rep_path)
+    if os.getenv("TLS_NO_TRACKED_REPORT_WRITE") != "1":
+        rep_path = repo / "WAVE2_GATE_REPORT.json"
+        rep_path.write_text(json.dumps(rep, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        rep["report_path"] = str(rep_path)
+        rep["report_sha256"] = sha256_file(rep_path)
     print(json.dumps(rep, indent=2, ensure_ascii=False))
     return 0 if gate_pass else 1
 

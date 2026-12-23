@@ -43,12 +43,12 @@ func _build() -> void:
 			bg_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
 			add_child(bg_tex)
 			var tint := ColorRect.new()
-			tint.color = Color(0.04, 0.05, 0.07, 0.5)
+			tint.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 			tint.set_anchors_preset(Control.PRESET_FULL_RECT)
 			add_child(tint)
 		else:
 			var bg := ColorRect.new()
-			bg.color = Color(0.04, 0.05, 0.07, 0.94)
+			bg.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 			bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 			add_child(bg)
 	var panel := PanelContainer.new()
@@ -78,12 +78,14 @@ func _build() -> void:
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(vb)
 	var t := Label.new()
+	t.visible = not embedded
 	t.text = LocalizationManager.t("STATS_TITLE")
 	t.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE)
 	t.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(t)
 	var tabs := TabContainer.new()
+	tabs.get_tab_bar().custom_minimum_size.y = 48
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(tabs)
 	var s := ProgressTracker.get_stats()
@@ -132,12 +134,14 @@ func _build() -> void:
 		for run in LocalLeaderboard.get_top_runs(5):
 			var mins := int(run["time"]) / 60
 			var secs := int(run["time"]) % 60
-			_line(overall, "#%d" % i, "%02d:%02d — %d districts, %d kills" %
-				[mins, secs, run["districts"], run["kills"]], "")
+			_line(overall, "#%d" % i, "%02d:%02d  ·  %s: %d  ·  %s: %d" %
+				[mins, secs, LocalizationManager.t("STATS_DISTRICTS"), run["districts"], LocalizationManager.t("STATS_KILLS"), run["kills"]], "")
 			i += 1
 
+	CraftThemeBridge.follow_native_tabs(tabs)
 	if not embedded:
 		var b := Button.new()
+		b.custom_minimum_size.y = 48.0
 		b.text = LocalizationManager.t("ui_close")
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func() -> void: UIManager.close(&"stats"))
@@ -145,6 +149,7 @@ func _build() -> void:
 ## One tab page: a scrolling column of rows, named by its translated title.
 func _tab(tabs: TabContainer, title_key: String) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
 	scroll.name = LocalizationManager.t(title_key)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	tabs.add_child(scroll)
@@ -156,7 +161,11 @@ func _tab(tabs: TabContainer, title_key: String) -> VBoxContainer:
 ## icon_id: V2 SKIN WIRING P1: icons_v2/stat_[id]_64.png, drawn before the
 ## label when present on disk.
 func _line(p: Node, k: String, v: String, icon_id: String = "") -> void:
+	if p.get_child_count() > 0:
+		CraftThemeBridge.add_rule(p as Container)
 	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = 36
+	row.add_theme_constant_override("separation", 12)
 	p.add_child(row)
 	if icon_id != "":
 		var icon_path := "res://assets/textures/icons_v2/stat_%s_64.png" % icon_id
@@ -169,9 +178,15 @@ func _line(p: Node, k: String, v: String, icon_id: String = "") -> void:
 			row.add_child(icon)
 	var lk := Label.new()
 	lk.text = k
+	lk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(lk)
 	var lv := Label.new()
 	lv.text = v
+	lv.add_theme_font_override("font", ThemeProvider.mono_font())
+	lv.add_theme_font_size_override("font_size", 18)
+	lv.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	lv.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
 	row.add_child(lv)

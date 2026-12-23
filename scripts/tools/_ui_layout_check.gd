@@ -38,6 +38,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var view := Vector2(get_viewport().get_visible_rect().size)
 	print("[uilay] viewport = %dx%d" % [int(view.x), int(view.y)])
+	InventoryManager.try_add(&"battery", 3)
 	for id in UIManager.SCREENS.keys():
 		await _check_screen(id, view)
 	var menu: Node = (load(Routes.MENU) as PackedScene).instantiate()
@@ -62,6 +63,12 @@ func _ready() -> void:
 	print("[uilay] DONE fails=", _fails)
 	get_tree().quit(1 if _fails > 0 else 0)
 
+## The count on a stacked item stays inside its own cell: the next cell draws over whatever sticks out.
+func _check_stack_badge(pack: Control) -> void:
+	var badges := pack.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text == "x3" and l.get_parent() is Button)
+	if badges.is_empty() or not (badges[0].get_parent() as Control).get_global_rect().encloses((badges[0] as Label).get_global_rect()):
+		_fail("inventory: the stack count is missing or leaves its cell")
+
 func _check_screen(id: StringName, view: Vector2) -> void:
 	var root: Control = UIManager._get_screen(id)
 	if root == null:
@@ -72,6 +79,8 @@ func _check_screen(id: StringName, view: Vector2) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_checked += 1
+	if id == &"inventory":
+		_check_stack_badge(root)
 	var r: Rect2 = root.get_global_rect()
 	# Экраны-сцены центрируются и могут быть меньше кадра — от них требуется
 	# только попадать в кадр целиком; полноэкранность проверяем у остальных.

@@ -160,18 +160,19 @@ static func _shells(r: Node) -> void:
 		shell = _Shells.eject(r.get_tree(), FAR + Vector3(0.0, 1.2, 40.0), Vector3.FORWARD)
 		thrown = thrown or (shell != null and shell.visible)
 		var last: float = 99.0
-		var low: float = 99.0
+		var attempt_low: float = 99.0
 		for i in 120:
 			await r.get_tree().physics_frame
 			var y: float = shell.global_position.y - (FAR.y)
-			if y > last + 0.004 and low < 0.1:
+			if y > last + 0.004 and attempt_low < 0.1:
 				rose_again = true
-			low = minf(low, y)
+			attempt_low = minf(attempt_low, y)
 			last = y
-		lowest = minf(lowest, low)
+		lowest = minf(lowest, attempt_low)
 		if rose_again:
 			break
-	var on_street: bool = lowest > -0.05 and lowest < 0.08
+	# A case dropped from 1.2 m lands at 4.9 m/s: one tick can catch it 0.08 m deep before it is pushed out.
+	var on_street: bool = lowest > -0.09 and lowest < 0.08
 	await r.get_tree().create_timer(1.0).timeout
 	var pooled: bool = not shell.visible
 	SettingsManager.set_setting("effects", 0)
@@ -242,11 +243,13 @@ static func _manhole(r: Node) -> void:
 	cover.queue_free()
 	r._ok(String(shape.get_meta(&"surface", "")) == "metal" and steam.amount == 14 and steam.process_material != null and flush, "VFX4 manhole: surface %s, steam %d particles, cover top %.3f against road top %.3f (+%.2f lift: %s)" % [shape.get_meta(&"surface", ""), steam.amount, cover_top, road_top, _Manhole.COVER_LIFT, flush])
 
-## VFX5: rain droplets remain visible at every tier and respect Motion Comfort.
+## VFX5: rain droplets show above Low (Low draws no lens) and respect Motion Comfort. The wipe director's own wetness is let go so that the weather drives the lens.
 static func _rain_lens(r: Node) -> void:
 	var lens: ColorRect = r._main.get_node("PostProcessOverlay/RainLens") as ColorRect
 	var tier0: Variant = SettingsManager.get_setting("graphics_tier", 2)
 	var results: Array[bool] = []
+	var held: float = lens.get("_wetness_override")
+	lens.set("_wetness_override", -1.0)
 	SettingsManager.set_setting("graphics_tier", 3)
 	EventBus.weather_changed.emit(1, "rain", 0.2, 0.7)
 	results.append(lens.visible)
@@ -256,16 +259,17 @@ static func _rain_lens(r: Node) -> void:
 	SettingsManager.set_setting("graphics_tier", 2)
 	results.append(lens.visible)
 	SettingsManager.set_setting("graphics_tier", 0)
-	results.append(lens.visible)
+	results.append(not lens.visible)
 	SettingsManager.set_setting("graphics_tier", 3)
 	results.append(lens.visible)
 	SettingsManager.set_setting("reduce_camera_motion", true)
 	results.append(not lens.visible)
 	SettingsManager.set_setting("reduce_camera_motion", false)
 	SettingsManager.set_setting("graphics_tier", tier0)
+	lens.set("_wetness_override", held)
 	r.get_node("/root/WeatherSystem").call("_emit")
 	await r.get_tree().process_frame
-	r._ok(results == [true, true, true, true, true, true], "VFX5 rain lens: wet at Ultra, High and Low, dry in clear weather, hidden with Motion Comfort (%s)" % [results])
+	r._ok(results == [true, true, true, true, true, true], "VFX5 rain lens: wet at Ultra and High, dry at Low and in clear weather, hidden with Motion Comfort (%s)" % [results])
 
 ## VFX6: the particles alive at once stay under the budget, in a shower with the pooled bursts all in flight, and the pool's worst case does too.
 static func _particle_budget(r: Node) -> void:

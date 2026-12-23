@@ -1,26 +1,31 @@
 class_name PubgTouchArcLayout
 extends RefCounted
 
-## Single-Owner Clean Reference #3 FPP Mobile Touch Layout for Last Streetlight.
-## Eliminates every overlap from the legacy 15-button PUBG layout:
-##  - Bottom-Left: 1 directional charcoal joystick (0 buttons colliding).
-##  - Bottom-Center: clean hotbar + single backpack (BtnInventory) docked right beside it (0 dock buttons over it).
-##  - Bottom-Right: clean 4-button circular charcoal/bronze arc (Interact >= 72px, Flash, Sprint, Stealth >= 56px;
-##    Attack only when weapon equipped). Unused legacy clutter buttons stay hidden.
-##  - Top-Left middle edge: completely clean (0 floating utility circles; circular radar minimap opens map).
-
+## One thumb arc and one utility row, for either hand. The large action rests
+## in the corner, three quiet ones ring it, and the next ring out holds the
+## second action and the crafted lamps. A slot never moves when a flashlight
+## upgrade is crafted; the two large actions trade places only when a weapon
+## is drawn or put away.
 const TOUCH_AAA_DIR: String = "res://assets/textures/ui_craft/touch_aaa"
 
 const SAFE_MARGIN_X: float = 24.0
 const SAFE_MARGIN_Y: float = 20.0
-const MIN_GAP_PX: float = 10.0
+const MIN_GAP_PX: float = 12.0
+## Bounding squares, not discs, take the finger: 10 px keeps two of them apart after rounding.
+const ARC_GAP: float = 10.0
 
-const COL_BG := Color("#0f1314")
-const COL_BG_DEEP := Color("#060f13")
-const COL_BRONZE := Color("#5a4a2a")
-const COL_AMBER := Color("#d4a94e")
-const COL_TEXT_SUB := Color("#d8d5cc")
-const COL_TEXT_HOT := Color("#d4a94e")
+## The utility row in design units: up to six quick slots and the bag docked to their right.
+const ROW_SLOTS: int = 6
+const SLOT_SIZE := Vector2(48.0, 56.0)
+const SLOT_GAP: float = 8.0
+const BAG_SIDE: float = 56.0
+
+const COL_BG := Color("#10151c")
+const COL_BG_DEEP := Color("#070a0f")
+const COL_BRONZE := ThemeProvider.COLOR_AMBER_DIM
+const COL_AMBER := Color("#d99b38")
+const COL_TEXT_SUB := Color("#e8ecef")
+const COL_TEXT_HOT := Color("#f2c977")
 
 const ICON_MAP: Dictionary = {
 	"BtnAttack": "icon_touch_attack.webp",
@@ -41,7 +46,7 @@ const ICON_MAP: Dictionary = {
 }
 
 const HIDDEN_CLUTTER: Array[String] = [
-	"BtnUV", "BtnStrobe", "BtnWheel", "BtnWorkbench",
+	"BtnWheel", "BtnWorkbench",
 	"BtnJump", "BtnReload", "BtnMelee", "BtnDodge", "MapButton",
 ]
 
@@ -50,14 +55,6 @@ static var _tex_cache: Dictionary = {}
 
 static func clear_cache() -> void:
 	_tex_cache.clear()
-
-
-static func _scale_btn(v: float, scale_f: float) -> float:
-	return maxf(56.0, roundf(v * scale_f))
-
-
-static func _scale_dim(v: float, scale_f: float) -> float:
-	return roundf(v * scale_f)
 
 
 static func _load_tex(filename: String) -> Texture2D:
@@ -73,17 +70,38 @@ static func _load_tex(filename: String) -> Texture2D:
 		path = alt
 	var res: Resource = ResourceLoader.load(path)
 	if res is Texture2D:
-		_tex_cache[path] = res
-		return res as Texture2D
+		var icon := res as Texture2D
+		# The authored icons include a transparent 128px staging canvas.
+		# Frame the glyph optically; share the original texture and sampler.
+		if icon.get_size() == Vector2(128, 128):
+			var crop := AtlasTexture.new()
+			crop.atlas = icon
+			var pad := 16.0 if filename == "icon_touch_attack.webp" else 24.0
+			crop.region = Rect2(Vector2.ZERO, icon.get_size()).grow(-pad)
+			icon = crop
+		_tex_cache[path] = icon
+		return icon
 	return null
 
 
+## Two ranks: the action under the thumb wears a warm brass ring, everything
+## around it is smoked glass with a hairline, so the street shows through.
 static func _make_circle_plate(pressed: bool, primary: bool, pad_px: float) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(COL_BG_DEEP, 0.90) if pressed else Color(COL_BG, 0.78)
-	sb.border_color = COL_AMBER if (pressed or primary) else Color(COL_BRONZE, 0.90)
-	sb.set_border_width_all(2 if (pressed or primary) else 1)
-	sb.set_corner_radius_all(48)
+	if pressed:
+		sb.bg_color = Color("#513718", 0.90)
+		sb.shadow_size = 9
+		sb.shadow_color = Color(COL_AMBER, 0.36)
+	elif primary:
+		sb.bg_color = Color("#1d1710", 0.80)
+		sb.shadow_size = 6
+		sb.shadow_color = Color(COL_AMBER, 0.14)
+	else:
+		sb.bg_color = Color(COL_BG_DEEP, 0.58)
+	sb.border_color = COL_AMBER if (pressed or primary) else Color(COL_BRONZE, 0.55)
+	sb.set_border_width_all(3 if primary else (2 if pressed else 1))
+	sb.set_corner_radius_all(160)
+	sb.corner_detail = 16
 	sb.content_margin_left = pad_px
 	sb.content_margin_top = pad_px
 	sb.content_margin_right = pad_px
@@ -91,19 +109,43 @@ static func _make_circle_plate(pressed: bool, primary: bool, pad_px: float) -> S
 	return sb
 
 
-static func _style_touch_button(btn: Control, node_name: String, tier: String) -> void:
+## The bag is one more cell of the utility row, so it wears the slot's plate.
+static func _make_dock_plate(pressed: bool, pad_px: float) -> StyleBoxFlat:
+	var sb := MinimalNoSlopHud.make_hotbar_slot(pressed)
+	sb.bg_color = Color("#513718", 0.90) if pressed else ThemeProvider.COLOR_BG_PANEL
+	if not pressed:
+		sb.border_color = Color(COL_BRONZE, 0.70)
+	sb.set_content_margin_all(pad_px)
+	return sb
+
+
+static func _style_touch_button(btn: Control, node_name: String, tier: String, diameter: float) -> void:
 	if not (btn is BaseButton):
 		return
 	var b: BaseButton = btn as BaseButton
-	var is_primary: bool = (tier == "primary" or tier == "interact")
-	var pad_px: float = 14.0 if is_primary else 10.0
+	# Keep simultaneous thumbs from taking focus away from each other.
+	b.focus_mode = Control.FOCUS_ACCESSIBILITY
+	InputService.guard_button(b, true)
+	var is_primary: bool = tier == "primary"
+	var is_dock: bool = tier == "dock"
+	var pad_px: float = roundf(diameter * (0.20 if is_primary or is_dock else 0.16))
 
-	var normal_box: StyleBox = _make_circle_plate(false, is_primary, pad_px)
-	var pressed_box: StyleBox = _make_circle_plate(true, true, pad_px)
+	var normal_box: StyleBox = _make_dock_plate(false, pad_px) if is_dock else _make_circle_plate(false, is_primary, pad_px)
+	var pressed_box: StyleBox = _make_dock_plate(true, pad_px) if is_dock else _make_circle_plate(true, is_primary, pad_px)
+	if node_name in ["BtnFlash", "BtnStrobe", "BtnUV"]:  # their cost is written under the glyph
+		for plate: StyleBox in [normal_box, pressed_box]:
+			plate.content_margin_top = roundf(diameter * 0.12)
+			plate.content_margin_bottom = roundf(diameter * 0.42)
 
 	b.add_theme_stylebox_override("normal", normal_box)
 	b.add_theme_stylebox_override("hover", normal_box)
-	b.add_theme_stylebox_override("focus", normal_box)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("disabled", normal_box)
+	b.add_theme_stylebox_override("hover_pressed", pressed_box)
+	b.add_theme_color_override("icon_normal_color", Color.WHITE)
+	b.add_theme_color_override("icon_hover_color", Color.WHITE)
+	b.add_theme_color_override("icon_pressed_color", COL_TEXT_HOT)
+	b.add_theme_color_override("icon_hover_pressed_color", COL_TEXT_HOT)
 	b.add_theme_stylebox_override("pressed", pressed_box)
 	b.add_theme_color_override("font_color", COL_TEXT_SUB)
 	b.add_theme_color_override("font_pressed_color", COL_TEXT_HOT)
@@ -115,6 +157,7 @@ static func _style_touch_button(btn: Control, node_name: String, tier: String) -
 		var icon_tex: Texture2D = _load_tex(icon_file) if not icon_file.is_empty() else null
 		if icon_tex != null:
 			button.icon = icon_tex
+			button.add_theme_constant_override("icon_max_width", roundi(diameter - pad_px * 2.0))
 			button.expand_icon = true
 			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -170,78 +213,163 @@ static func _place_named(
 	placed_rects: Array[Rect2],
 	report: Dictionary,
 	node_name: String,
-	pos: Vector2,
-	sz: Vector2,
+	slot: Rect2,
 	tier: String
 ) -> void:
 	var ctrl: Control = _find_ctrl(hud_root, node_name)
-	if ctrl == null or not ctrl.visible:
+	if ctrl == null:
 		return
-	_style_touch_button(ctrl, node_name, tier)
-	var r: Rect2 = _place_rect(ctrl, pos, sz, viewport_size, hud_root)
+	# A dormant action is laid out as well: it fades in where it will be used.
+	_style_touch_button(ctrl, node_name, tier, slot.size.x)
+	_place_rect(ctrl, slot.position, slot.size, viewport_size, hud_root)
 	ctrl.global_position += Vector2(report["origin"])
-	r = ctrl.get_global_rect()
+	if not ctrl.visible:
+		return
+	var r := ctrl.get_global_rect()
 	for prev: Rect2 in placed_rects:
-		if r.intersects(prev):
+		if r.grow(8.0).intersects(prev):
 			report["overlaps"] = int(report["overlaps"]) + 1
 	placed_rects.append(r)
 	(report["rects"] as Dictionary)[node_name] = r
 	report["placed"] = int(report["placed"]) + 1
 
 
-static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Vector2.ZERO, button_scale: float = 1.0) -> Dictionary:
+## The width of `count` quick slots with the bag docked after them.
+static func row_width(count: int, unit: float) -> float:
+	return (count * (SLOT_SIZE.x + SLOT_GAP) + BAG_SIDE) * unit
+
+
+## The geometry of both hands in safe-area coordinates: the diameters of the three ranks, the reach of
+## the ring around the anchor and the two cells of the utility row. The anchor is the large button in
+## the corner on the right, and the joystick itself in One-Handed Mode.
+static func solve(view: Vector2, unit: float, button_scale: float, left: bool, joystick_end: float, shown: int = ROW_SLOTS) -> Dictionary:
+	var density := clampf(minf(view.y / 720.0, view.x / 1280.0), 0.78, 1.25)
+	var least := maxf(56.0, ceilf(maxf(48.0 * unit, UiScale.min_touch())))
+	var low := Vector3(least, least * 1.34, maxf(72.0, least * 1.15))  # ring, corner, second action
+	var want := (Vector3(64.0, 92.0, 78.0) * density * button_scale).max(low)
+	var row_full := row_width(ROW_SLOTS, unit)
+	var joystick := maxf(0.0, joystick_end - SAFE_MARGIN_X) * 0.5
+	# What the arc may take: beside the full row slid all the way to the other side.
+	var room := view.x - SAFE_MARGIN_X - MIN_GAP_PX - row_full
+	room = minf(room, view.x * 0.5) if left else room - joystick_end - MIN_GAP_PX
+	var side := Vector3.ZERO
+	var near := 0.0
+	var reach := 0.0
+	for step: int in 11:
+		var size_ := low.lerp(want, 1.0 - step * 0.1)
+		side = Vector3(_even(size_.x), _even(size_.y), _even(size_.z))
+		near = (joystick if left else side.y * 0.5) + side.x * 0.5 + ARC_GAP
+		var inner := SAFE_MARGIN_X + joystick if left else side.y * 0.5
+		var outer := side.x * 0.5 + (ARC_GAP + side.y if left else 0.0)
+		reach = near * sqrt(2.0)
+		if inner + reach + outer <= room:
+			break
+		# On the narrowest screens the ring flattens before anything goes under the floor.
+		if step == 10:
+			reach = clampf(room - inner - outer, near, reach)
+	var center := view.x * 0.5
+	if left:
+		var edge := SAFE_MARGIN_X + joystick + reach + side.x * 0.5 + ARC_GAP + side.y
+		center = maxf(center, edge + MIN_GAP_PX + row_full * 0.5)
+	else:
+		var edge := view.x - SAFE_MARGIN_X - side.y * 0.5 - reach - side.x * 0.5
+		center = maxf(minf(center, edge - MIN_GAP_PX - row_full * 0.5), joystick_end + MIN_GAP_PX + row_full * 0.5)
+	var row := Vector2(roundf(center - row_width(shown, unit) * 0.5), roundf(view.y - SAFE_MARGIN_Y - SLOT_SIZE.y * unit))
+	var bar := Rect2(row, Vector2(shown * (SLOT_SIZE.x + SLOT_GAP) - SLOT_GAP, SLOT_SIZE.y) * unit)
+	return {
+		"side": side, "near": near, "reach": reach, "joystick": joystick, "bar": bar,
+		"bag": Rect2(ceilf(bar.end.x + SLOT_GAP * unit), row.y, ceilf(BAG_SIDE * unit), ceilf(BAG_SIDE * unit)),
+	}
+
+
+static func _even(value: float) -> float:
+	return ceilf(value * 0.5) * 2.0
+
+
+## Every slot as a square around its centre. `armed` puts the attack in the corner; bare hands leave
+## the corner to the thing in reach and keep the strike on the outer ring.
+static func slots(view: Vector2, plan: Dictionary, left: bool, armed: bool) -> Dictionary:
+	var side: Vector3 = plan["side"]
+	var near: float = plan["near"]
+	var reach: float = plan["reach"]
+	var ring := side.x
+	var next := ring + ARC_GAP
+	var first := "BtnAttack" if armed else "BtnInteract"
+	var second := "BtnInteract" if armed else "BtnAttack"
+	var out := {}
+	if left:
+		var joystick: float = plan["joystick"]
+		var hub := Vector2(SAFE_MARGIN_X + joystick, view.y - 22.0 - joystick)
+		var corner := Vector2(reach + ring * 0.5 + ARC_GAP + side.y * 0.5, 0.0)
+		var above := maxf(near, (side.y + side.z) * 0.5 + ARC_GAP)
+		out[first] = [hub + corner, side.y]
+		out[second] = [hub + Vector2(near + ring * 0.5 + ARC_GAP + side.z * 0.5, -above), side.z]
+		out["BtnSprint"] = [hub + Vector2(reach, 0.0), ring]
+		out["BtnFlash"] = [hub + Vector2(near, -near), ring]
+		out["BtnStealth"] = [hub + Vector2(0.0, -reach), ring]
+		out["BtnUV"] = [hub + Vector2(near, -near - next), ring]
+		out["BtnStrobe"] = [hub + Vector2(0.0, -reach - next), ring]
+		out["BtnWheel"] = [hub + Vector2(near, -near - next * 2.0), ring]
+		out["BtnJump"] = [hub + Vector2(0.0, -reach - next * 2.0), ring]
+		return out
+	var rest := view - Vector2(SAFE_MARGIN_X, SAFE_MARGIN_Y) - Vector2.ONE * side.y * 0.5
+	var apex := (ring + side.z) * 0.5 + ARC_GAP
+	out[first] = [rest, side.y]
+	out[second] = [rest + Vector2(-maxf(near, apex), -near - apex), side.z]
+	out["BtnSprint"] = [rest + Vector2(-reach, 0.0), ring]
+	out["BtnFlash"] = [rest + Vector2(-near, -near), ring]
+	out["BtnStealth"] = [rest + Vector2(0.0, -reach), ring]
+	out["BtnUV"] = [rest + Vector2(-near - next, -next), ring]
+	out["BtnStrobe"] = [rest + Vector2(0.0, -reach - next), ring]
+	return out
+
+
+static func _shown_slots(hud_root: Control) -> int:
+	var bar := hud_root.get_node_or_null("../BottomCenter")
+	if bar == null:
+		return ROW_SLOTS
+	var count := 0
+	for slot: Node in bar.get_children():
+		if slot is Control and (slot as Control).visible:
+			count += 1
+	return clampi(count, 1, ROW_SLOTS)
+
+
+static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Vector2.ZERO, button_scale: float = 1.0, left: bool = false, joystick_end: float = 0.0, armed: bool = true) -> Dictionary:
 	var report: Dictionary = {
 		"origin": origin,
 		"placed": 0,
 		"overlaps": 0,
 		"rects": {} as Dictionary,
+		"bar": Rect2(),
 	}
 	if not is_instance_valid(hud_root):
 		return report
 	if viewport_size.x < 320.0 or viewport_size.y < 240.0:
 		return report
 
-	var sf: float = clampf(minf(viewport_size.y / 720.0, viewport_size.x / 1280.0), 0.78, 1.25)
-	sf = minf(sf * clampf(button_scale, 0.8, 2.0), maxf(0.8, (viewport_size.x - 448.0) / 520.0))
-	var placed_rects: Array[Rect2] = []
-
-	# 1. Hide redundant legacy PUBG clutter buttons so ZERO icons collide with stats/hotbar/left edge
 	for cname: String in HIDDEN_CLUTTER:
-		var cctrl: Control = _find_ctrl(hud_root, cname)
-		if cctrl != null:
-			cctrl.visible = false
+		var hidden := _find_ctrl(hud_root, cname)
+		if hidden != null:
+			hidden.hide()
+	var uv := _find_ctrl(hud_root, "BtnUV")
+	var strobe := _find_ctrl(hud_root, "BtnStrobe")
+	if uv != null:
+		uv.visible = ProgressTracker.has_crafted("uv_flashlight")
+	if strobe != null:
+		strobe.visible = ProgressTracker.has_crafted("strobe_flashlight")
 
-	# 2. Right Thumb Cluster (clean Reference #3 circular bronze buttons, strictly right bottom)
-	var interact_sz := Vector2(maxf(72.0, _scale_btn(72.0, sf)), maxf(72.0, _scale_btn(72.0, sf)))
-	var anchor_center := Vector2(
-		viewport_size.x - SAFE_MARGIN_X - _scale_dim(74.0, sf),
-		viewport_size.y - SAFE_MARGIN_Y - _scale_dim(78.0, sf)
-	)
-	_place_named(hud_root, viewport_size, placed_rects, report, "BtnInteract", anchor_center - interact_sz * 0.5, interact_sz, "interact")
-
-	var flash_sz := Vector2(_scale_btn(60.0, sf), _scale_btn(60.0, sf))
-	var flash_pos := anchor_center + Vector2(-maxf(90.0, _scale_dim(94.0, sf)), -_scale_dim(12.0, sf)) - flash_sz * 0.5
-	_place_named(hud_root, viewport_size, placed_rects, report, "BtnFlash", flash_pos, flash_sz, "arc")
-
-	var sprint_sz := Vector2(_scale_btn(58.0, sf), _scale_btn(58.0, sf))
-	var sprint_pos := anchor_center + Vector2(-maxf(60.0, _scale_dim(62.0, sf)), -maxf(86.0, _scale_dim(88.0, sf))) - sprint_sz * 0.5
-	_place_named(hud_root, viewport_size, placed_rects, report, "BtnSprint", sprint_pos, sprint_sz, "arc")
-
-	var stealth_sz := Vector2(_scale_btn(58.0, sf), _scale_btn(58.0, sf))
-	var stealth_pos := anchor_center + Vector2(_scale_dim(14.0, sf), -maxf(96.0, _scale_dim(96.0, sf))) - stealth_sz * 0.5
-	_place_named(hud_root, viewport_size, placed_rects, report, "BtnStealth", stealth_pos, stealth_sz, "arc")
-
-	# Attack button placed cleanly left-of-flash only if visible
-	var attack_sz := Vector2(_scale_btn(64.0, sf), _scale_btn(64.0, sf))
-	var attack_pos := anchor_center + Vector2(-maxf(170.0, _scale_dim(170.0, sf)), _scale_dim(4.0, sf)) - attack_sz * 0.5
-	_place_named(hud_root, viewport_size, placed_rects, report, "BtnAttack", attack_pos, attack_sz, "primary")
-
-	# 3. Backpack/Inventory button cleanly right of bottom-center hotbar (like Ref #3 backpack slot)
-	var inv_sz := Vector2(_scale_btn(56.0, sf), _scale_btn(56.0, sf))
-	var inv_pos := Vector2(
-		minf(viewport_size.x * 0.5 + 202.0, attack_pos.x - inv_sz.x - MIN_GAP_PX),
-		viewport_size.y - SAFE_MARGIN_Y - inv_sz.y - _scale_dim(4.0, sf)
-	)
-	_place_named(hud_root, viewport_size, placed_rects, report, "BtnInventory", inv_pos, inv_sz, "arc")
-
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(hud_root.get_viewport()) if hud_root.is_inside_tree() else 1.0
+	var plan := solve(viewport_size, unit, button_scale, left, joystick_end, _shown_slots(hud_root))
+	var arc := slots(viewport_size, plan, left, armed)
+	var placed_rects: Array[Rect2] = []
+	for node_name: String in arc:
+		var center: Vector2 = arc[node_name][0]
+		var square := Vector2.ONE * float(arc[node_name][1])
+		var tier := "primary" if node_name in ["BtnAttack", "BtnInteract"] else "arc"
+		_place_named(hud_root, viewport_size, placed_rects, report, node_name, Rect2(center - square * 0.5, square), tier)
+	_place_named(hud_root, viewport_size, placed_rects, report, "BtnInventory", plan["bag"], "dock")
+	var bar: Rect2 = plan["bar"]
+	bar.position += origin
+	report["bar"] = bar
 	return report

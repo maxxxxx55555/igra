@@ -4,21 +4,25 @@
 
 ## v2.0.0 — Last Streetlight (2026-11-30)
 
+Android version `2.0.0` · `versionCode 21`.
+
 **RU**
 
 - В 11 тёмных районах путь освещают только фонарик и восстановленные уличные фонари. В домах можно искать детали реле. В луче видны потёртые PBR-материалы и мелкие уличные детали, а от первого лица — только предмет в руках.
 - В районах 1–5 держатся сухой туман и ветер. С шестого района дождь не прекращается и временами переходит в грозу. На улице капли скапливаются на объективе при любом качестве графики. Подберите тряпку и используйте её из инвентаря или нажмите G.
 - В колодцы можно спуститься за тайником. Засаду выдают два-три удара под люком: существо выбивает крышку на асфальт, и люк остаётся открытым.
 - Мини-карта и полный план показывают один и тот же чертёж по мере того, как свет открывает улицы. Отметок врагов и предметов нет. Обновлены экраны из дымчатого стекла и звуки окружения с мягкими пиками громкости. Быстрые забеги отмечаются бронзой, серебром и золотом.
-- Одиночная игра без интернета, только русский и английский языки. Сохранения зашифрованы на устройстве. Рекламы и покупок в игре нет.
+- Одиночная игра доступна без интернета на русском и английском языках. Сохранения зашифрованы на устройстве. На карте можно получать припасы раз в 12 часов. На Android при подключении к интернету можно по желанию посмотреть рекламу за монеты. В текущей конфигурации используются тестовые объявления.
 
 **EN**
 
 - Across 11 pitch-dark post-Soviet districts, only your flashlight and restored streetlamps light the way. Enter buildings for relay parts. Weathered PBR surfaces and street hardware catch the beam. Only the item in your hands occupies the first-person view.
+- Under a starry, moonlit sky, translucent puddles catch the light. Bump into 88 physics-driven street props and watch the new flashlight beam and weapon effects play across wet surfaces.
+- Each district has distinct interiors and setpieces. Learn the warning signs of 11 monster species and find five endings. All routes are available offline in single-player in English and Russian.
 - Districts 1–5 have dry fog and wind. From District 6, the rain never lets up and storms roll through. Outdoor droplets collect on the lens at every quality setting. Pick up a Cleaning Rag, then press G or use it from inventory.
 - Climb into wells to search hidden stashes. Two or three knocks warn of a manhole ambush. The creature throws the iron lid onto the asphalt and the well stays open.
 - The minimap and full architectural blueprint share light-revealed streets and omit enemy and item markers. Pause and results screens use smoked glass. Environmental audio has controlled peaks. Fast runs earn bronze, silver and gold medals.
-- Offline single-player supports English and Russian only. Saves are encrypted locally. There are no ads or in-app purchases.
+- Play solo offline in English or Russian. Saves are encrypted on your device. Claim supplies on the map every 12 hours. On Android, you can choose to watch a rewarded ad for coins when online. Optional Google Play Billing 8.3.0 purchases include coin packs, ad prompt removal and supporter perks. Purchases require a connection. The checked-in configuration uses AdMob test ads. Live rewarded ads require a player request and applicable consent checks.
 
 ## v1.0 — Финальная сборка (2026-08-09)
 

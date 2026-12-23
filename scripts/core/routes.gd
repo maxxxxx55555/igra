@@ -17,30 +17,82 @@ const CREDITS: String = "res://scenes/ui/credits.tscn"
 
 signal route_changed(path: String)
 
+var pending_path := ""
+var _pending_new_run := false
+var _draining: Array[RefCounted] = []
+
+func _ready() -> void:
+	get_tree().scene_changed.connect(_on_scene_changed)
+
+func _on_scene_changed() -> void:
+	pending_path = ""
+
+func is_changing() -> bool:
+	return not pending_path.is_empty()
+
+## Keep only unfinished loader handles across a scene swap. Never wait on
+## storage on the menu button's call stack, even with a paused SceneTree.
+func retire_preloader(loader: RefCounted) -> void:
+	loader.retire()
+	if not loader.has_pending():
+		return
+	if _draining.is_empty():
+		get_tree().process_frame.connect(_collect_pending)
+	_draining.append(loader)
+
+func _collect_pending() -> void:
+	for i in range(_draining.size() - 1, -1, -1):
+		_draining[i].collect_ready()
+		if not _draining[i].has_pending():
+			_draining.remove_at(i)
+	if _draining.is_empty():
+		get_tree().process_frame.disconnect(_collect_pending)
+
+func _exit_tree() -> void:
+	for loader in _draining:
+		loader.clear()
+	_draining.clear()
+
 func exists(path: String) -> bool:
 	return ResourceLoader.exists(path)
 
 ## Основной переход. Снимает паузу и возвращает курсор в корректный режим,
 ## иначе после смерти/паузы новая сцена стартовала замороженной.
 func goto(path: String) -> void:
+	var new_run := _pending_new_run
+	_pending_new_run = false
+	_change_scene(path, new_run)
+
+func _change_scene(path: String, new_run: bool) -> void:
+	if is_changing() or GameManager.is_changing_run():
+		return
 	if not exists(path):
 		push_error("[Routes] нет сцены: %s" % path)
 		return
-	get_tree().paused = false
-	var err := get_tree().change_scene_to_file(path)
+	# GameManager holds the lock through game_started. Take it over before
+	# tree_exiting and keep it through the frame where current_scene is null.
+	if new_run:
+		GameManager.start_new_game()
+	pending_path = path
+	var tree := get_tree()
+	var err := tree.change_scene_to_file(path)
 	if err != OK:
+		pending_path = ""
 		push_error("[Routes] переход не удался (%d): %s" % [err, path])
 		return
+	tree.paused = false
 	route_changed.emit(path)
 	if has_node("/root/InputService"):
 		get_node("/root/InputService").call_deferred("refresh_mouse_mode")
 
 ## Старт новой игры: через экран загрузки в единственный игровой мир.
 func start_game() -> void:
-	if has_node("/root/GameManager"):
-		var gm := get_node("/root/GameManager")
-		if gm.has_method("start_new_game"):
-			gm.start_new_game()
+	if is_changing() or GameManager.is_changing_run():
+		return
+	var scene := get_tree().current_scene
+	if is_instance_valid(scene) and scene.scene_file_path == LOADING:
+		return
+	_pending_new_run = true
 	goto(LOADING if exists(LOADING) else GAME)
 
 func to_menu() -> void:

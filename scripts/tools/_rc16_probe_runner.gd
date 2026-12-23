@@ -232,6 +232,7 @@ func _stage_states() -> void:
 	UIManager.close(&"inventory")
 
 func _run() -> void:
+	preload("res://scripts/tools/qa_watchdog.gd").arm(self, "_rc16_probe_runner")
 	if DisplayServer.get_name() == "headless":
 		print("[probe] SKIP headless - frames need a real display")
 		get_tree().quit(3)

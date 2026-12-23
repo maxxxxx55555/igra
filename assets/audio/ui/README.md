@@ -42,7 +42,7 @@ func play_ui(name: StringName) -> void:
 | `achievement_unlocked` | `ui_achievement_sting.ogg` | Warm 2-note |
 | `secret_found` / `document_unlocked` / `encyclopedia_unlocked` | `ui_secret_discovery_sting.ogg` | Mysterious chime |
 | `quest_completed` / `level_completed` / daily | `ui_daily_complete_sting.ogg` | Short uplift |
-| streak milestone (e.g. 7-day streak) / `wave_completed` | `ui_streak_milestone_sting.ogg` | Subdued triumphant |
+| streak milestone (e.g. 7-day streak) | `ui_streak_milestone_sting.ogg` | Subdued triumphant |
 | `boss_spawned` / `boss_defeated` | `ui_boss_sting.ogg` | Low brass hit |
 | `game_won` (any of 5 endings) | `ui_ending_sting.ogg` | Resolved warm chord |
 

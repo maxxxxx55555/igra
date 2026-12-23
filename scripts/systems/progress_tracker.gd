@@ -7,6 +7,14 @@ var time_played: float = 0.0
 ## Legacy short-id marks remain readable in older run saves.
 var _ach_done: Dictionary = {}
 var _docs: Dictionary = {}
+# The journal still indexes every readable item. Truth checks the actual authored
+# media collections, not arbitrary journal entries or the auto-snapshot count.
+const LORE_MEDIA_PATH := "res://content/districts/%s/lore_notes.json"
+var _lore_media_ready: bool = false
+var _required_audio_logs: Dictionary = {}
+var _required_lore_photos: Dictionary = {}
+var _audio_logs: Dictionary = {}
+var _lore_photos: Dictionary = {}
 ## Какие именно секреты найдены. Счётчика `secrets` хватало достижениям, но
 ## не экрану коллекции: чтобы показать найденный секрет текстом, нужен id.
 var _secrets_found: Dictionary = {}
@@ -20,7 +28,11 @@ var _loot_taken: Dictionary = {}
 ## G25 (GDD §18): firearms found in the world and the one ammo reserve they share.
 const WEAPON_IDS: Array[String] = ["pistol", "rifle", "shotgun"]
 const MAX_AMMO_RESERVE: int = 240
-var ammo: int = 0
+## The ceiling the save's own schema gives every counter.
+const MAX_COUNTER: int = 2147483647
+var ammo: int:
+	get: return SecurityVault.get_guarded_int(&"runtime_ammo")
+	set(value): SecurityVault.set_guarded_int(&"runtime_ammo", clampi(value, 0, MAX_AMMO_RESERVE))
 var _weapons: Dictionary = {}
 ## G21 (GDD §9): workbench blueprints learned (the pickup is spent on learning) and what was crafted from them.
 const BLUEPRINT_IDS: Array[String] = ["enhanced_battery", "uv_flashlight", "strobe_flashlight", "portable_workbench", "battery_l2"]
@@ -34,7 +46,7 @@ var _crafted: Dictionary = {}
 ## kill of a monster kind, artifact, and for each district entered, lit and saved: photo_total() >= 200 in all.
 const PHOTO_DIR: String = "user://photos/"
 const PHOTO_SIZE := Vector2i(128, 72)
-const CREATURE_IDS: Array[String] = ["shadow", "crawler", "watcher", "hunter", "destroyer", "sharpshooter", "brute", "burner", "rotter", "hound", "boss"]
+const CREATURE_IDS: Array[String] = ["shadow", "crawler", "watcher", "hunter", "destroyer", "sharpshooter", "brute", "burner", "rotter", "hound", "tvar", "boss"]
 const ARTIFACT_ITEMS: Array[String] = ["ancient_key", "scope_lens", "serum", "radio_part"]
 const PHOTO_MILESTONES: Dictionary = {50: "ach_09", 100: "ach_10", 200: "ach_17"}
 ## GDD 24.6, the statistics screen: counters beside kills and time. Saved with the run.
@@ -50,19 +62,86 @@ var kills_by: Dictionary = {}
 var last_hit_by: StringName = &""
 const DOC_ON_DISTRICT := "doc_engineer_log"
 const DOC_ON_SECRET := "doc_family_letter"
+## Signed JSON still uses floats for numbers. Validate before converting, not after.
+func bounded_count(value: Variant, ceiling: int, fallback: int = 0) -> int:
+	if value is int:
+		return clampi(value, 0, ceiling)
+	if value is float and is_finite(value):
+		return int(clampf(value, 0.0, float(ceiling)))
+	return fallback
+
+func _metric(value: Variant) -> float:
+	if (value is float or value is int) and is_finite(float(value)):
+		return clampf(float(value), 0.0, 1.0e12)
+	return 0.0
+
+var _clock_anchor: int = 0
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load_lore_media_catalog()
 	EventBus.secret_found.connect(_on_secret_found)
 	EventBus.enemy_killed.connect(_on_kill)
-	EventBus.puzzle_solved.connect(func(_a, _b): puzzles += 1)
-	EventBus.district_restored.connect(func(_a, _b): _unlock_doc(DOC_ON_DISTRICT))
+	EventBus.puzzle_solved.connect(_on_puzzle)
+	EventBus.district_restored.connect(_on_restored)
 	EventBus.item_picked_up.connect(_on_item_picked_up)
-	EventBus.game_over.connect(func() -> void: deaths += 1)
-	EventBus.game_started.connect(func() -> void: last_hit_by = &"")
-	EventBus.player_damaged.connect(func(amount: float) -> void: damage_taken += amount)
-	EventBus.quest_completed.connect(func(id: String) -> void: _add_photo("quest_" + id))
-	EventBus.district_entered.connect(func(id: StringName) -> void: _add_photo("district_%s_entered" % id))
+	EventBus.game_over.connect(_on_death)
+	EventBus.game_started.connect(_on_start)
+	EventBus.player_damaged.connect(_on_damage)
+	EventBus.quest_completed.connect(_on_quest)
+	EventBus.district_entered.connect(_on_entered)
 	EventBus.district_stage_changed.connect(_on_stage_photo)
+
+func _exit_tree() -> void:
+	request_ready()
+	if not is_instance_valid(EventBus):
+		return
+	if EventBus.secret_found.is_connected(_on_secret_found):
+		EventBus.secret_found.disconnect(_on_secret_found)
+	if EventBus.enemy_killed.is_connected(_on_kill):
+		EventBus.enemy_killed.disconnect(_on_kill)
+	if EventBus.puzzle_solved.is_connected(_on_puzzle):
+		EventBus.puzzle_solved.disconnect(_on_puzzle)
+	if EventBus.district_restored.is_connected(_on_restored):
+		EventBus.district_restored.disconnect(_on_restored)
+	if EventBus.item_picked_up.is_connected(_on_item_picked_up):
+		EventBus.item_picked_up.disconnect(_on_item_picked_up)
+	if EventBus.game_over.is_connected(_on_death):
+		EventBus.game_over.disconnect(_on_death)
+	if EventBus.game_started.is_connected(_on_start):
+		EventBus.game_started.disconnect(_on_start)
+	if EventBus.player_damaged.is_connected(_on_damage):
+		EventBus.player_damaged.disconnect(_on_damage)
+	if EventBus.quest_completed.is_connected(_on_quest):
+		EventBus.quest_completed.disconnect(_on_quest)
+	if EventBus.district_entered.is_connected(_on_entered):
+		EventBus.district_entered.disconnect(_on_entered)
+	if EventBus.district_stage_changed.is_connected(_on_stage_photo):
+		EventBus.district_stage_changed.disconnect(_on_stage_photo)
+
+func _on_puzzle(_puzzle: StringName, _district: StringName) -> void:
+	puzzles += 1
+
+func _on_restored(_district: StringName, _stage: int) -> void:
+	_unlock_doc(DOC_ON_DISTRICT)
+
+func _on_death() -> void:
+	deaths += 1
+
+func _on_start() -> void:
+	last_hit_by = &""
+
+func _on_damage(amount: float) -> void:
+	damage_taken += _metric(amount)
+
+func _on_quest(id: String) -> void:
+	_add_photo("quest_" + id)
+
+func _on_entered(id: StringName) -> void:
+	# Keep the album, signal and milestones. Only silence the automatic first toast.
+	var arrival := id == &"suburbs" and distance < 0.5 and items_picked == 0
+	_add_photo("district_%s_entered" % id, not arrival)
+
 func _on_item_picked_up(item_id: StringName, _amount: int = 1) -> void:
 	items_picked += 1
 	var id := String(item_id)
@@ -82,13 +161,14 @@ func _on_stage_photo(id: StringName, stage: int) -> void:
 ## One photo per id: stored in the save (SaveSystem.get_photos), its thumbnail beside it as a 128x72 snapshot of
 ## the view. A photo that counts towards a milestone unlocks the achievement (Photographer 50, Seeker 100,
 ## Collector 200).
-func _add_photo(id: String) -> void:
+func _add_photo(id: String, notify: bool = true) -> void:
 	if not SaveSystem.add_photo(id):
 		return
 	_snap_thumbnail(id)
 	var total: int = SaveSystem.get_photo_count()
 	EventBus.photo_added.emit(total)
-	EventBus.inventory_notice.emit(LocalizationManager.tf("PHOTO_ADDED", [total]))
+	if notify:
+		EventBus.inventory_notice.emit(LocalizationManager.tf("PHOTO_ADDED", [total]))
 	if PHOTO_MILESTONES.has(total):
 		AchievementManager.unlock(String(PHOTO_MILESTONES[total]))
 
@@ -122,7 +202,7 @@ func get_weapons() -> Array:
 	return _weapons.keys()
 
 func add_ammo(count: int) -> void:
-	ammo = clampi(ammo + count, 0, MAX_AMMO_RESERVE)
+	ammo += count
 
 func learn_blueprint(id: String) -> bool:
 	if not BLUEPRINT_IDS.has(id) or _blueprints.has(id):
@@ -145,11 +225,29 @@ func blueprints_known() -> int:
 	return _blueprints.size()
 
 func raise_battery_bonus(bonus: float) -> void:
-	battery_bonus = clampf(maxf(battery_bonus, bonus), 0.0, MAX_BATTERY_BONUS)
+	if is_finite(bonus):
+		battery_bonus = clampf(maxf(battery_bonus, bonus), 0.0, MAX_BATTERY_BONUS)
 
-func _process(delta: float) -> void:
-	if GameManager.is_playing():
-		time_played += delta
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		_clock_anchor = 0
+
+func _process(_delta: float) -> void:
+	# Statistics use foreground elapsed time, not simulation delta or the
+	# separately guarded medal clock. The leaderboard ranks by it, so a hitch
+	# counts up to the same limit; only a pause or lost focus starts afresh.
+	if not GameManager.is_playing() or get_tree().paused or AudioManager.is_suspended() or UIManager.is_hud_blocked():
+		_clock_anchor = 0
+		return
+	var player := GameManager.player
+	if not is_instance_valid(player) or not bool(player.get("gameplay_active")):
+		_clock_anchor = 0
+		return
+	var now := Time.get_ticks_usec()
+	if _clock_anchor > 0:
+		time_played += float(clampi(now - _clock_anchor, 0, IntegrityGuard.MAX_FRAME_USEC)) / 1000000.0
+	_clock_anchor = now
+
 ## Один и тот же секрет не должен считаться дважды: он queue_free()-ится
 ## при взятии, но сохранение/загрузка в том же сеансе могла бы повторить id.
 func _on_secret_found(id: StringName) -> void:
@@ -179,10 +277,45 @@ func _on_kill(id: StringName) -> void:
 	if id == &"shadow":
 		shadow_kills += 1
 
+func _load_lore_media_catalog() -> void:
+	_lore_media_ready = false
+	var audio: Dictionary = {}
+	var photos: Dictionary = {}
+	for district: StringName in DistrictLoot.LORE_DOCS:
+		var path := LORE_MEDIA_PATH % district
+		if not FileAccess.file_exists(path):
+			return
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if not parsed is Dictionary or not parsed.get("notes") is Array:
+			return
+		var placed: Array = DistrictLoot.LORE_DOCS[district]
+		var seen: Dictionary = {}
+		for entry: Variant in parsed["notes"]:
+			if not entry is Dictionary:
+				continue
+			var id: Variant = entry.get("id")
+			if not id is String or not placed.has(id) or seen.has(id):
+				continue
+			match entry.get("item_type"):
+				"audio_log": audio[id] = true
+				"photo": photos[id] = true
+				"document": pass
+				_: return
+			seen[id] = true
+		if seen.size() != placed.size():
+			return
+	_required_audio_logs = audio
+	_required_lore_photos = photos
+	_lore_media_ready = not audio.is_empty() and not photos.is_empty()
+
 func _unlock_doc(id: String) -> void:
 	if _docs.get(id, false):
 		return
 	_docs[id] = true
+	if _required_audio_logs.has(id):
+		_audio_logs[id] = true
+	elif _required_lore_photos.has(id):
+		_lore_photos[id] = true
 	_add_photo("doc_" + id)
 	EventBus.document_unlocked.emit(StringName(id))
 ## Публичная обёртка: документы поднимаются ещё и руками с земли,
@@ -211,13 +344,23 @@ func get_total_documents() -> int:
 func get_found_documents() -> int:
 	return count_docs()
 
-## Аудиологи и фото — часть коллекции документов: отдельных счётчиков
-## в игре нет, поэтому «все аудиологи» = все документы найдены.
+func get_found_audio_logs() -> int:
+	return _audio_logs.size()
+
+func get_total_audio_logs() -> int:
+	return _required_audio_logs.size()
+
+func get_found_lore_photos() -> int:
+	return _lore_photos.size()
+
+func get_total_lore_photos() -> int:
+	return _required_lore_photos.size()
+
 func has_all_audio_logs() -> bool:
-	return count_docs() >= Endings.get_total_documents()
+	return _lore_media_ready and get_found_audio_logs() == get_total_audio_logs()
 
 func has_all_photos() -> bool:
-	return count_docs() >= Endings.get_total_documents()
+	return _lore_media_ready and get_found_lore_photos() == get_total_lore_photos()
 
 ## GDD.md:350 (G34) "бункер D11": the bunker is real content - secret
 ## secret_power_station_02 (content/secrets.json, zone z_bunker, spawned by
@@ -233,6 +376,7 @@ func to_dict() -> Dictionary:
 	return {"secrets": secrets, "kills": kills, "shadow_kills": shadow_kills, "puzzles": puzzles, "time_played": time_played,
 		"ach": _ach_done.keys().map(func(k): return String(k)),
 		"docs": _docs.keys().filter(func(k): return _docs[k]).map(func(k): return String(k)),
+		"audio_logs": _audio_logs.keys(), "lore_photos": _lore_photos.keys(),
 		"secret_ids": _secrets_found.keys().map(func(k): return String(k)),
 		"loot_taken": _loot_taken.keys().map(func(k): return String(k)),
 		"weapons": _weapons.keys(), "ammo": ammo, "blueprints": _blueprints.keys(), "crafted": _crafted.keys(),
@@ -245,23 +389,40 @@ func to_dict() -> Dictionary:
 ## documented source would risk a wrong cap breaking a legitimate save).
 const MAX_SECRETS: int = 26
 
+func _restore_media_ids(raw: Variant, required: Dictionary) -> Dictionary:
+	var found: Dictionary = {}
+	if not raw is Array:
+		return found
+	for id: Variant in raw:
+		if id is String and required.has(id) and _docs.has(id):
+			found[id] = true
+			if found.size() == required.size():
+				break
+	return found
+
 func from_dict(d: Dictionary) -> void:
+	_clock_anchor = 0
 	# SECURITY_PATCH_SPEC P-07: every field here used to be trusted raw off
 	# a signed-but-hand-editable save. secrets has a real fixed total to
 	# clamp against; kills/puzzles don't (see MAX_SECRETS comment), but
 	# negative counters and a nonsensical shadow_kills > kills are always
 	# wrong regardless of any total, so those are still worth closing.
-	secrets = clampi(int(d.get("secrets", 0)), 0, MAX_SECRETS)
-	kills = maxi(0, int(d.get("kills", 0)))
-	shadow_kills = clampi(int(d.get("shadow_kills", 0)), 0, kills)
-	puzzles = maxi(0, int(d.get("puzzles", 0)))
-	time_played = maxf(0.0, float(d.get("time_played", 0.0)))
+	secrets = bounded_count(d.get("secrets"), MAX_SECRETS)
+	kills = bounded_count(d.get("kills"), MAX_COUNTER)
+	shadow_kills = bounded_count(d.get("shadow_kills"), kills)
+	puzzles = bounded_count(d.get("puzzles"), MAX_COUNTER)
+	time_played = _metric(d.get("time_played", 0.0))
 	_ach_done.clear()
 	for k in d.get("ach", []):
 		_ach_done[String(k)] = true
 	_docs.clear()
 	for k in d.get("docs", []):
 		_docs[String(k)] = true
+	# Older v3 saves have only the journal IDs. Backfill only a media item's
+	# own collected ID, never infer completion from the number of entries.
+	var legacy_ids: Array = _docs.keys()
+	_audio_logs = _restore_media_ids(d.get("audio_logs", legacy_ids), _required_audio_logs)
+	_lore_photos = _restore_media_ids(d.get("lore_photos", legacy_ids), _required_lore_photos)
 	_secrets_found.clear()
 	for k in d.get("secret_ids", []):
 		_secrets_found[String(k)] = true
@@ -272,7 +433,7 @@ func from_dict(d: Dictionary) -> void:
 	for k in d.get("weapons", []):
 		if WEAPON_IDS.has(String(k)):
 			_weapons[String(k)] = true
-	ammo = clampi(int(d.get("ammo", 0)), 0, MAX_AMMO_RESERVE)
+	ammo = bounded_count(d.get("ammo"), MAX_AMMO_RESERVE)
 	_blueprints.clear()
 	for k in d.get("blueprints", []):
 		if BLUEPRINT_IDS.has(String(k)):
@@ -281,17 +442,18 @@ func from_dict(d: Dictionary) -> void:
 	for k in d.get("crafted", []):
 		if BLUEPRINT_IDS.has(String(k)):
 			_crafted[String(k)] = true
-	battery_bonus = clampf(float(d.get("battery_bonus", 0.0)), 0.0, MAX_BATTERY_BONUS)
-	deaths = maxi(0, int(d.get("deaths", 0)))
-	shots = maxi(0, int(d.get("shots", 0)))
-	jumps = maxi(0, int(d.get("jumps", 0)))
-	distance = maxf(0.0, float(d.get("distance", 0.0)))
-	items_picked = maxi(0, int(d.get("items_picked", 0)))
-	crafted = maxi(0, int(d.get("crafted_items", 0)))
-	damage_taken = maxf(0.0, float(d.get("damage_taken", 0.0)))
+	battery_bonus = minf(_metric(d.get("battery_bonus", 0.0)), MAX_BATTERY_BONUS)
+	deaths = bounded_count(d.get("deaths"), MAX_COUNTER)
+	shots = bounded_count(d.get("shots"), MAX_COUNTER)
+	jumps = bounded_count(d.get("jumps"), MAX_COUNTER)
+	distance = _metric(d.get("distance", 0.0))
+	items_picked = bounded_count(d.get("items_picked"), MAX_COUNTER)
+	crafted = bounded_count(d.get("crafted_items"), MAX_COUNTER)
+	damage_taken = _metric(d.get("damage_taken", 0.0))
 	kills_by.clear()
 	var by: Variant = d.get("kills_by", {})
 	if by is Dictionary:
 		for k in by:
-			if String(k).length() <= 24 and int(by[k]) > 0:
-				kills_by[String(k)] = int(by[k])
+			var count := bounded_count(by[k], MAX_COUNTER)
+			if String(k).length() <= 24 and count > 0:
+				kills_by[String(k)] = count

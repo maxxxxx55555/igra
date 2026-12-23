@@ -3,11 +3,12 @@
 
 usage: python tools/qa_sim/aab_check.py <bundle.aab> --bundletool <official.jar> [--secrets] [--against <older.aab>] [--demo]
 One line per fact, exit 1 when one is wrong:
+  play     arm64-v8a Godot, live AdMob config, no demo publisher, SDK 29/36, Billing 8.3.0, permission allowlist
   size, sha256, entries   the file
   jar      `jarsigner -verify` prints "jar verified."
   signer   the signing certificate's SHA-256 (`keytool -printcert -jarfile`, no password needed) is the one docs/RELEASE_ARTIFACTS.md records
   label    the app label "Last Streetlight" occurs in base/resources.pb, the resource table that holds the app_name string (the manifest only points at it)
-  adsdk    no dex entry names Lcom/applovin/ (the release contains no ad SDK)
+  adsdk    no dex entry names Lcom/applovin/ (optional rewarded AdMob is supported)
   integrity  every file of data/integrity_manifest.json is in the asset pack and hashes as the guard's scan hashes it (the text with CRLF turned into LF, SHA-256): what the scan reads on a phone
   refs     every file that the shipped scripts, scenes and resources name (a literal path, or a format-string pattern, or an autoload) and the export filter does not leave out is in the asset pack as the
            export makes it: tools/qa_sim/export_refs_check.py --bundle, the same reading as its static run against the filter
@@ -22,7 +23,6 @@ import hashlib
 import json
 import os
 import pathlib
-import re
 import shutil
 import subprocess
 import sys
@@ -34,6 +34,10 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import export_refs_check as refs  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/release"))
+import play_guard  # noqa: E402
+import check_android_presets  # noqa: E402
+
 ARTIFACTS = ROOT / "docs" / "RELEASE_ARTIFACTS.md"
 LABEL = b"Last Streetlight"
 APPLOVIN = b"Lcom/applovin/"
@@ -60,6 +64,8 @@ def count_entries(z, names, needle):
 def integrity(z, names):
     """The manifest's files that the bundle lacks or holds with other bytes, and the number the manifest lists."""
     files = json.loads(z.read(refs.PACK + "data/integrity_manifest.json").decode("utf-8")).get("files", {})
+    if not isinstance(files, dict) or not files:
+        raise ValueError("Missing or empty integrity file list")
     wrong = []
     for path, want in sorted(files.items()):
         entry = refs.PACK + path[len("res://"):]
@@ -68,17 +74,12 @@ def integrity(z, names):
     return len(files), wrong
 
 
-def fingerprint(text):
-    m = re.search(r"SHA-?256:\s*([0-9A-Fa-f:]{95})", text)
-    return m.group(1).replace(":", "").lower() if m else ""
-
-
-def recorded_signer(text):
-    keys = re.findall(r"SHA-256 fingerprint `([0-9A-Fa-f]{64})`", text)
-    return keys[-1].lower() if keys else ""
+fingerprint = play_guard.fingerprint
+recorded_signer = play_guard.recorded_signer
 
 
 def release_identity(root=ROOT):
+    check_android_presets.validate((root / "export_presets.cfg").read_bytes(), "2.0.0", 21)
     config = configparser.ConfigParser(interpolation=None)
     config.read(root / "export_presets.cfg", encoding="utf-8")
     sections = [s for s in config.sections() if config[s].get("name") == '"Android"']
@@ -103,7 +104,7 @@ def manifest_identity(xml):
             "versionName": root.attrib[ns + "versionName"]}
 
 
-def manifest_check(path, bundletool):
+def manifest_check(path, bundletool, app_id=None):
     if not bundletool or not pathlib.Path(bundletool).is_file():
         print("manifest MISSING bundletool: supply --bundletool <official.jar>")
         return 1
@@ -114,7 +115,11 @@ def manifest_check(path, bundletool):
         return 1
     try:
         actual, expected = manifest_identity(out), release_identity()
-    except (ET.ParseError, KeyError, ValueError, configparser.Error) as error:
+        if app_id is None:
+            with zipfile.ZipFile(path) as bundle:
+                app_id = play_guard.check_archive(bundle)
+        play_guard.verify_manifest(out, int(expected["versionCode"]), app_id)
+    except (OSError, zipfile.BadZipFile, ET.ParseError, KeyError, ValueError, configparser.Error) as error:
         print("manifest unreadable: %s" % error)
         return 1
     for key in expected:
@@ -126,6 +131,7 @@ def manifest_check(path, bundletool):
 def tool(*cmd, stdout_only=False):
     exe = shutil.which(cmd[0])
     if exe is None:
+        print("Missing %s. Install JDK 17 and add %%JAVA_HOME%%\\bin to Path." % cmd[0])
         return -1, cmd[0] + " not found"
     r = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return r.returncode, r.stdout if stdout_only else r.stdout + r.stderr
@@ -150,7 +156,9 @@ def compare(path, older):
 
 
 def facts(path, secrets, bundletool):
-    bad = manifest_check(path, bundletool)
+    with zipfile.ZipFile(path) as bundle:
+        app_id = play_guard.check_archive(bundle)
+    bad = manifest_check(path, bundletool, app_id)
     data = path.read_bytes()
     print("size    %d bytes" % len(data))
     print("sha256  %s" % hashlib.sha256(data).hexdigest())
@@ -176,7 +184,7 @@ def facts(path, secrets, bundletool):
             print("secrets %d value(s) of the environment searched in %d entries: %d hits (path, password)" % (len(wanted), len(outside), sum(hits)))
             bad += (len(wanted) != 2) + (sum(hits) > 0)
     rc, out = tool("jarsigner", "-J-Duser.language=en", "-J-Duser.country=US", "-verify", str(path))
-    verified = rc == 0 and "jar verified." in out
+    verified = rc == 0 and "jar verified." in out and "unsigned entries" not in out.lower()
     print("jar     %s" % ("jar verified." if verified else "NOT VERIFIED (rc %d)" % rc))
     rc, out = tool("keytool", "-J-Duser.language=en", "-J-Duser.country=US", "-printcert", "-jarfile", str(path))
     fp = fingerprint(out)
@@ -223,7 +231,11 @@ def main():
         return 0
     if args.bundle is None:
         parser.error("bundle is required")
-    bad = facts(args.bundle, args.secrets, args.bundletool)
+    try:
+        bad = facts(args.bundle, args.secrets, args.bundletool)
+    except (KeyError, ValueError, OSError, zipfile.BadZipFile) as error:
+        print("aab_check: FAIL", error)
+        return 1
     if args.against:
         compare(args.bundle, args.against)
     print("aab_check: %s" % ("PASS" if bad == 0 else "FAIL (%d)" % bad))

@@ -59,6 +59,8 @@ var _target_pos: Vector3 = Vector3.ZERO
 var _have_target := false
 var _nudge_dir := Vector2.ZERO
 var _nudge_until := 0.0
+var _detour: Array[Vector3] = []
+var _detour_goal := Vector3.ZERO
 var _avoid_side := 1.0
 var _dodge_cd := 0.0
 var _last_pos := Vector3.ZERO
@@ -546,11 +548,58 @@ func _dir_to(world_pos: Vector3) -> Vector2:
 	var right := basis.x; right.y = 0.0; right = right.normalized()
 	return Vector2(wdir.dot(right), -wdir.dot(fwd)).limit_length(1.0)
 
+## On a concave corner a random sidestep can lead straight back to the same wall.
+## Search nearby one-metre steps with the actual capsule. Keep only a route whose
+## last cell has a clear sweep to the objective; a probe transform never moves the player.
+func _plan_detour() -> bool:
+	var body := _player as CharacterBody3D
+	var origin := body.global_position
+	var probe := body.global_transform.translated(Vector3.UP * 0.15)
+	var goal := _target_pos - origin
+	goal.y = 0.0
+	var cells: Array[Vector2i] = [Vector2i.ZERO]
+	var parent := {Vector2i.ZERO: Vector2i.ZERO}
+	var i := 0
+	while i < cells.size() and i < 512:
+		var cell := cells[i]
+		i += 1
+		var at := Vector3(cell.x, 0.0, cell.y)
+		var edge := probe.translated(at)
+		var toward := goal - at
+		if cell != Vector2i.ZERO and not body.test_move(edge, toward.limit_length(maxf(0.0, toward.length() - 0.5))):
+			_detour.clear()
+			_detour_goal = _target_pos
+			while cell != Vector2i.ZERO:
+				_detour.push_front(origin + Vector3(cell.x, 0.0, cell.y))
+				cell = parent[cell]
+			return true
+		for step: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP, Vector2i.DOWN]:
+			var next := cell + step
+			var motion := Vector3(step.x, 0.0, step.y)
+			if parent.has(next) or body.test_move(edge, motion):
+				continue
+			if body.test_move(edge.translated(motion), Vector3.DOWN):
+				parent[next] = cell
+				cells.append(next)
+	return false
+
 ## Walk a clear line with the player's capsule. Lift the probe just off the road so
 ## floor contacts with StreetCollision do not look like a wall. Keep the chosen
 ## side around an obstruction until the direct route opens again.
 func _approach_dir(target: Vector3) -> Vector2:
 	var body := _player as CharacterBody3D
+	if not _detour.is_empty():
+		if _phase != "spine" or target.distance_squared_to(_detour_goal) > 0.25:
+			_detour.clear()
+		else:
+			var waypoint := _detour.front() as Vector3
+			var to_step := waypoint - body.global_position
+			to_step.y = 0.0
+			if to_step.length() > 0.24:
+				return _dir_to(waypoint)
+			_detour.pop_front()
+			if not _detour.is_empty():
+				return _dir_to(_detour.front())
 	var offset := target - body.global_position
 	offset.y = 0.0
 	var forward := offset.normalized()
@@ -842,6 +891,11 @@ func _watchdog(delta: float) -> void:
 		if _have_target and InputService.get_move_dir().length_squared() > 0.01 and moved < _stuck_distance(delta):
 			_stuck_sec += delta
 			if _stuck_sec > STUCK_NUDGE_SEC and _now() > _nudge_until:
+				if _phase == "spine" and _plan_detour():
+					_nudge_count += 1
+					_stuck_sec = 0.0
+					_log("DETOUR #%d pos=%s target=%s steps=%d" % [_nudge_count, str(_last_pos), str(_target_pos), _detour.size()])
+					return
 				var base := _dir_to(_target_pos)
 				var perp := Vector2(-base.y, base.x) * (1.0 if _rng.randf() < 0.5 else -1.0)
 				_nudge_dir = (perp + base * 0.3).limit_length(1.0)

@@ -61,20 +61,19 @@ const AMBIENCE_DARK_BY_DISTRICT: Dictionary = {
 	&"substation": "res://assets/audio/ambience/districts/substation_dark.ogg",
 	&"power_station": "res://assets/audio/ambience/districts/power_station_dark.ogg",
 }
-## The owner-selected human-composed recording accompanies restored calm exploration.
-## The three existing signature beds and every district's dark ambience stay distinct.
+## Each restored district has its own bed. Moonlight also visits the suburbs.
 const AMBIENCE_LIT_BY_DISTRICT: Dictionary = {
-	&"suburbs": "res://assets/audio/music/scott_buckley_moonlight.ogg",
+	&"suburbs": "res://assets/audio/music/suburbs.ogg",
 	&"residential": "res://assets/audio/ambience/districts/residential_lit.ogg",
 	&"park": "res://assets/audio/ambience/districts/park_lit.ogg",
-	&"school": "res://assets/audio/music/scott_buckley_moonlight.ogg",
-	&"hospital": "res://assets/audio/music/scott_buckley_moonlight.ogg",
-	&"gas_station": "res://assets/audio/music/scott_buckley_moonlight.ogg",
+	&"school": "res://assets/audio/music/school.ogg",
+	&"hospital": "res://assets/audio/music/hospital.ogg",
+	&"gas_station": "res://assets/audio/music/gas_station.ogg",
 	&"police": "res://assets/audio/music/scott_buckley_moonlight.ogg",
-	&"warehouses": "res://assets/audio/music/scott_buckley_moonlight.ogg",
+	&"warehouses": "res://assets/audio/music/warehouses.ogg",
 	&"industrial": "res://assets/audio/ambience/districts/industrial_lit.ogg",
-	&"substation": "res://assets/audio/music/scott_buckley_moonlight.ogg",
-	&"power_station": "res://assets/audio/music/scott_buckley_moonlight.ogg",
+	&"substation": "res://assets/audio/music/substation.ogg",
+	&"power_station": "res://assets/audio/music/power_station.ogg",
 }
 
 ## Слои GDD §25.2. Ambient_Dark/Lit ведутся стадией электросети,
@@ -110,7 +109,6 @@ const WOW_CUE_BY_KIND: Dictionary = {
 ## at the calm/tense/combat levels; the overall target is met at the Music
 ## bus fader (default_bus_layout.tres), not by burying the individual stems.
 const LAYER_DB: float = -12.0
-const LAYER_LERP: float = 1.5
 const FADE_TIME: float = 2.0          ## Длительность кроссфейда, с (GDD.md:359-362, A02)
 ## Wave 3: the Music bus sat at -9.5 dB in the windowed gate; the owner's
 ## reference wants the bed under the mix, so the working level drops 5 dB and
@@ -123,13 +121,13 @@ const FULL_DB: float = -13.0          ## Рабочая громкость тр�
 const MOOD_DB_TRIM: Dictionary = {
 	Mood.MENU: 6.0,
 	Mood.AMBIENT: 6.0,
-	Mood.TENSION: -3.0,
-	Mood.BATTLE: -3.0,
-	Mood.BOSS: -2.0,
+	Mood.TENSION: 2.0,
+	Mood.BATTLE: 3.0,
+	Mood.BOSS: 3.0,
 	Mood.VICTORY: 0.0,
 }
 const MUTE_DB: float = -60.0
-## The felt-piano night bed of the owner's reference, under everything else.
+## The felt-piano night bed of the owner's reference, under the menu theme.
 const NOCTURNAL_PATH: String = "res://assets/audio/menu_canon/mus_nocturnal_lantern_loop.ogg"
 const NOCTURNAL_DB: float = -22.0
 ## How hunted the player is, 0 to 1: it rises 0 to 1 in under a second when a monster closes in or notices the player and falls back in four, and the stems of the three states (calm, tense, combat) follow it.
@@ -137,7 +135,7 @@ const THREAT_RISE: float = 1.2
 const THREAT_FALL: float = 0.25
 ## A district bed plays this many loops and then turns over: the next of its variants (`<name>_b.ogg`, `<name>_c.ogg` beside it, docs/MUSIC_RECIPE.md), else the same file from another point.
 const BED_LOOPS: int = 2
-const EVAL_INTERVAL: float = 0.5      ## Как часто пересчитываем настроение, с
+const EVAL_INTERVAL: float = 0.25      ## Как часто пересчитываем настроение, с
 const TENSION_RANGE: float = 22.0     ## Дистанция появления напряжения, м
 const BATTLE_RANGE: float = 9.0       ## Дистанция перехода в бой, м
 const CALM_DELAY: float = 6.0         ## Задержка возврата в спокойствие, с
@@ -157,7 +155,12 @@ var _combat_hold: float = 0.0
 var _boss_active: bool = false
 var _boss_phase: int = 1
 var _cache: Dictionary = {}
-var _pending_preloads: Array[String] = []
+# One loader handle per path, tagged with the latest interested playback generation.
+var _pending_preloads: Dictionary = {}
+var _generation: int = 0
+var _wanted_path: String = ""
+var _wanted_instant := false
+var _shutting_down := false
 var _preload_keep: Array[String] = []
 var _ambient_path: String = TRACKS[Mood.AMBIENT]
 var _current_district: StringName = &""
@@ -165,6 +168,9 @@ var _layers: Dictionary = {}          ## имя слоя -> AudioStreamPlayer
 var _layer_target: Dictionary = {}    ## имя слоя -> целевая громкость 0..1
 var _sting: AudioStreamPlayer = null
 var _wow_cue: AudioStreamPlayer = null
+var _cue_tail: AudioStreamPlayer
+var _cue_release: Tween
+var _death_mix := false
 var _nocturnal: AudioStreamPlayer = null
 var _first_light_cue_done: bool = false
 ## BUGS_FOR_CLAUDE #5: the mastered weather beds under LAYERS["rain"/"wind"]
@@ -183,13 +189,45 @@ var _bed_timer: Timer = null
 ## (слышимый "гул" на загрузке). Теперь ни один плеер не .play() до первого
 ## реального ввода игрока; см. _input()/_unlock_audio().
 var _audio_unlocked: bool = false
+var _light_mix := 0.0
+var _district_stage := 0
+var _swell := 0.0
+var _proximity := 0.0
+var _sample_in := 0.0
+var _backgrounded := false
 var _bg_paused_players: Array[AudioStreamPlayer] = []
 #endregion
 
 #region Virtual Methods
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED:
-		var candidates: Array = [_a, _b, _sting, _wow_cue, _nocturnal]
+# Keep ownership while frozen. A paused Tween reports is_running() == false,
+# and play() can restart a completed tween before the tree disposes of it.
+func _new_fade(cue: bool = false) -> Tween:
+	var tw := create_tween().set_ignore_time_scale(true)
+	if _backgrounded:
+		tw.set_speed_scale(0.0)
+	tw.finished.connect(_fade_finished.bind(tw.get_instance_id(), cue), CONNECT_ONE_SHOT)
+	return tw
+
+func _fade_finished(id: int, cue: bool) -> void:
+	# The short deck trim can hand off to a new crossfade in its last callback.
+	var current := _cue_release if cue else _fade
+	if is_instance_valid(current) and current.get_instance_id() == id:
+		if cue:
+			_cue_release = null
+		else:
+			_fade = null
+
+func _on_suspension_changed(suspended: bool) -> void:
+	if _backgrounded == suspended:
+		return
+	_backgrounded = suspended
+	for tw: Tween in [_fade, _cue_release]:
+		if is_instance_valid(tw) and tw.is_running():
+			tw.set_speed_scale(0.0 if suspended else 1.0)
+	if suspended:
+		if is_instance_valid(_bed_timer):
+			_bed_timer.paused = true
+		var candidates: Array = [_a, _b, _sting, _wow_cue, _cue_tail, _nocturnal]
 		for p: Variant in _layers.values():
 			candidates.append(p)
 		for item: Variant in candidates:
@@ -197,13 +235,16 @@ func _notification(what: int) -> void:
 			if asp != null and is_instance_valid(asp) and asp.playing and not asp.stream_paused:
 				asp.stream_paused = true
 				_bg_paused_players.append(asp)
-	elif what == NOTIFICATION_APPLICATION_RESUMED:
+	else:
+		if is_instance_valid(_bed_timer):
+			_bed_timer.paused = false
 		for asp: AudioStreamPlayer in _bg_paused_players:
 			if is_instance_valid(asp):
 				asp.stream_paused = false
 		_bg_paused_players.clear()
 
 func _ready() -> void:
+	AudioManager.suspension_changed.connect(_on_suspension_changed)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_a = _make_player("MusicA")
 	_b = _make_player("MusicB")
@@ -219,9 +260,8 @@ func _ready() -> void:
 	EventBus.boss_defeated.connect(_on_boss_defeated)
 	EventBus.boss_phase_changed.connect(_on_boss_phase_changed)
 	EventBus.player_detected.connect(func(_id: StringName) -> void:
-		_combat_hold = CALM_DELAY
-		play_sting())
-	EventBus.enemy_attack.connect(func(_d: int) -> void: _combat_hold = CALM_DELAY)
+		_mark_combat(true))
+	EventBus.enemy_attack.connect(func(_d: int) -> void: _mark_combat(false))
 	EventBus.district_entered.connect(_on_district_entered)
 	EventBus.district_stage_changed.connect(_on_district_stage_changed)
 	EventBus.weather_changed.connect(func(w: int, _n: String, _fog: float, _rain: float) -> void: _weather_id = w)
@@ -236,7 +276,7 @@ func _ready() -> void:
 ## событие раньше _unhandled_input). Так меню получает музыку сразу по
 ## первому клику, а не только после старта реального забега.
 func _input(event: InputEvent) -> void:
-	if _audio_unlocked or not event.is_pressed():
+	if _backgrounded or _audio_unlocked or not event.is_pressed():
 		return
 	_unlock_audio()
 
@@ -246,49 +286,77 @@ func _unlock_audio() -> void:
 	_audio_unlocked = true
 	set_process_input(false)
 	audio_unlocked.emit()
-	if _nocturnal != null and not _nocturnal.playing:
-		_nocturnal.play(randf_range(0.0, 4.0))
-	for key in _layers:
-		var pl: AudioStreamPlayer = _layers[key]
-		if not pl.playing:
-			# P1.3: разный сдвиг старта на каждый слой — иначе их точки
-			# зацикливания периодически совпадают (НОК длин петель) и
-			# дают механический ритмический стык.
-			pl.play(randf_range(0.0, 0.5))
-	var stream := _load(mood)
-	if stream == null:
+	_tick_layers(0.0)
+	set_mood(mood, false, true)
+
+func _mark_combat(detected: bool) -> void:
+	if _death_mix or mood == Mood.VICTORY or not GameManager.is_playing():
 		return
-	_active.stream = stream
-	_active.volume_db = MUTE_DB
-	_active.play()
-	create_tween().tween_property(_active, "volume_db", _track_db(mood), FADE_TIME)
+	if detected and _combat_hold <= 0.0 and not _boss_active:
+		play_sting()
+	_combat_hold = CALM_DELAY
+	_eval_timer = 0.0
+
+func _reset_tension() -> void:
+	_threat = 0.0
+	_proximity = 0.0
+	_sample_in = 0.0
+	_swell = 0.0
+	if is_instance_valid(_sting):
+		_sting.stop()
 
 func _on_game_started() -> void:
+	_reset_tension()
 	_combat_hold = 0.0
-	if _wow_cue != null:
-		_wow_cue.stop()
 	_leave_boss()
 	_run_seed = randi()
 	_bed_turn = 0
+	if not _death_mix:
+		_clear_cues()
 	set_mood(Mood.AMBIENT)
 	_first_light_cue_done = false
 
+# A terminal event without a resolved score still gets one fallback, never a
+# second theme. GameManager resolves the ending before broadcasting victory.
 func _on_game_won() -> void:
-	set_mood(Mood.VICTORY)
-	_play_wow_cue("ending")
+	if not EndingsManager.has_ending_score() and not GameManager.is_dead():
+		fade_for_ending(false)
+		_play_wow_cue("ending")
 
-## The battle or tension bed fades out under the death cue; _evaluate leaves a dead run alone, and the next set_mood restarts the stopped bed.
 func _on_game_over() -> void:
-	_play_wow_cue("death")
+	if not EndingsManager.has_ending_score() and not GameManager.is_win():
+		fade_for_ending(true)
+		_play_wow_cue("death")
+
+func fade_for_ending(is_death: bool) -> void:
+	_generation += 1
+	_wanted_path = ""
+	_reset_tension()
+	_combat_hold = 0.0
+	_leave_boss()
+	_clear_cues()
+	_death_mix = is_death
+	if not is_death:
+		mood = Mood.VICTORY
 	_bed_timer.stop()
-	if _fade != null and _fade.is_valid():
+	if is_instance_valid(_fade):
 		_fade.kill()
-	_fade = create_tween().set_parallel(true)
-	for p: AudioStreamPlayer in [_a, _b]:
-		_fade.tween_property(p, "volume_db", MUTE_DB, FADE_TIME)
-	_fade.chain().tween_callback(func() -> void:
-		_a.stop()
-		_b.stop())
+	_fade = _new_fade().set_parallel(true)
+	for deck: AudioStreamPlayer in [_a, _b]:
+		_fade.tween_property(deck, "volume_linear", 0.0, FADE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		_fade.tween_callback(_retire.bind(deck)).set_delay(FADE_TIME)
+
+func _release_death_cue() -> void:
+	_death_mix = false
+	# A quick revive can arrive before either deck has stopped.
+	if _wow_cue.playing:
+		if is_instance_valid(_cue_release) and _cue_release.is_running():
+			_cue_release.kill()
+		_cue_release = _new_fade(true).set_parallel(true)
+		for voice: AudioStreamPlayer in [_wow_cue, _cue_tail]:
+			if voice.playing:
+				_cue_release.tween_property(voice, "volume_linear", 0.0, FADE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+				_cue_release.tween_callback(_retire.bind(voice)).set_delay(FADE_TIME)
 
 func is_in_combat() -> bool:
 	return _combat_hold > 0.0
@@ -297,24 +365,41 @@ func _track_db(m: Mood) -> float:
 	return FULL_DB + float(MOOD_DB_TRIM.get(m, 0.0))
 
 func _process(delta: float) -> void:
+	if _backgrounded:
+		return
+	# Hold and evaluation clocks use elapsed time even when rendering stalls.
+	delta = maxf(delta, 0.0)
 	_collect_preloads()
 	_combat_hold = maxf(0.0, _combat_hold - delta)
-	_tick_layers(delta)
+	_tick_layers(minf(delta, 0.05))
+	if _death_mix and GameManager.is_playing():
+		_eval_timer = 0.0
 	_eval_timer -= delta
 	if _eval_timer > 0.0:
 		return
 	_eval_timer = EVAL_INTERVAL
 	_evaluate()
 
-func _exit_tree() -> void:
-	if _fade != null and _fade.is_valid():
+func prepare_audio_shutdown() -> void:
+	_shutting_down = true
+	_generation += 1
+	_wanted_path = ""
+	process_mode = Node.PROCESS_MODE_DISABLED
+	_clear_cues()
+	if is_instance_valid(_fade) and _fade.is_running():
 		_fade.kill()
-	_bed_timer.stop()
+	_fade = null
+	if is_instance_valid(_bed_timer):
+		_bed_timer.stop()
 	for child: Node in get_children():
 		if child is AudioStreamPlayer:
 			child.stop()
 			child.stream = null
 	_collect_preloads(true)
+
+func _exit_tree() -> void:
+	prepare_audio_shutdown()
+	_bg_paused_players.clear()
 	_cache.clear()
 	_layers.clear()
 	_preload_keep.clear()
@@ -324,40 +409,104 @@ func _exit_tree() -> void:
 ## Переключить настроение. instant=true — без кроссфейда (старт игры).
 ## force=true — перезапустить даже то же настроение (смена района).
 func set_mood(new_mood: Mood, instant: bool = false, force: bool = false) -> void:
-	if new_mood == mood and _active.playing and not force:
+	if GameManager.is_win() and EndingsManager.get_ending() != &"":
+		return
+	if _death_mix:
+		if GameManager.is_dead():
+			return
+		_release_death_cue()
+		force = true
+	if _shutting_down or (new_mood == mood and (_active.playing or not _wanted_path.is_empty()) and not force):
 		return
 	if new_mood == Mood.AMBIENT and mood != Mood.AMBIENT:
 		_bed_turn += 1  # the bed comes back after a fight or a boss: a turn further, so it does not start where it started before
 	mood = new_mood
 	if not _audio_unlocked:
 		return
-	var stream := _load(new_mood)
-	if stream == null:
+	_generation += 1
+	_wanted_path = _path_for_mood(new_mood)
+	_wanted_instant = instant
+	if _wanted_path.is_empty() or not ResourceLoader.exists(_wanted_path):
+		_wanted_path = ""
 		return
-	var next: AudioStreamPlayer = _b if _active == _a else _a
-	next.stream = stream
-	next.volume_db = MUTE_DB if not instant else _track_db(new_mood)
-	# FINAL PERFECTION P1.3: старые Mood-треки не beat-matched друг к другу,
-	# так что кроссфейд на чужой downbeat звучит как ритмический стык —
-	# случайный сдвиг старта размывает совпадение.
-	next.play(_bed_start(stream) if new_mood == Mood.AMBIENT else randf_range(0.0, 0.5))
-	if _fade != null and _fade.is_valid():
+	if _pending_preloads.has(_wanted_path) or (Engine.is_in_physics_frame() and not _cache.has(_wanted_path)):
+		if not _request_track(_wanted_path, _generation):
+			_wanted_path = ""
+		return
+	var stream := _cache.get(_wanted_path) as AudioStream
+	if stream == null:
+		stream = load(_wanted_path) as AudioStream
+		if stream != null:
+			_cache[_wanted_path] = stream
+	_wanted_path = ""
+	if stream != null:
+		_play_track(stream, new_mood, instant)
+
+func _play_track(stream: AudioStream, new_mood: Mood, instant: bool) -> void:
+	if new_mood != Mood.VICTORY:
+		_force_loop(stream)
+	if is_instance_valid(_fade) and _fade.is_running():
 		_fade.kill()
+	_fade = null
+	var next: AudioStreamPlayer = _b if _active == _a else _a
+	if _active.playing and _active.stream == stream:
+		next = _active
+	elif not (next.playing and next.stream == stream) and _active.playing and next.playing:
+		# On a third request keep the louder voice alive; release only the
+		# quieter one before assigning the new stream to the same deck.
+		if _active.volume_db < next.volume_db:
+			next = _active
+	var prev: AudioStreamPlayer = _b if next == _a else _a
+	_active = next
 	if instant:
-		_active.stop()
-		_active = next
+		_retire(prev)
+		_start_bed(next, stream, new_mood)
+		next.volume_db = _track_db(new_mood)
+	elif next.playing and next.stream != stream and next.volume_db > MUTE_DB:
+		_fade = _new_fade()
+		_fade.tween_property(next, "volume_linear", 0.0, 0.09).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_fade.tween_callback(_crossfade.bind(prev, next, stream, new_mood))
 	else:
-		var prev := _active
-		_fade = create_tween().set_parallel(true)
-		_fade.tween_property(next, "volume_db", _track_db(new_mood), FADE_TIME)
-		_fade.tween_property(prev, "volume_db", MUTE_DB, FADE_TIME)
-		_fade.chain().tween_callback(prev.stop)
-		_active = next
+		_crossfade(prev, next, stream, new_mood)
 	if new_mood == Mood.AMBIENT:
 		_bed_timer.start(maxf(stream.get_length(), 1.0) * BED_LOOPS)
 	else:
 		_bed_timer.stop()
 	track_changed.emit(int(new_mood))
+
+func _retire(deck: AudioStreamPlayer) -> void:
+	deck.stop()
+	deck.stream = null
+	deck.volume_db = MUTE_DB
+
+func _start_bed(deck: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> void:
+	if deck.playing and deck.stream == stream:
+		return
+	deck.stop()
+	deck.stream = stream
+	deck.volume_db = MUTE_DB
+	var offset := _bed_start(stream) if kind == Mood.AMBIENT else randf_range(0.0, 0.5)
+	deck.play(0.0 if kind == Mood.VICTORY else offset)
+	if _backgrounded:
+		deck.stream_paused = true
+		if not _bg_paused_players.has(deck):
+			_bg_paused_players.append(deck)
+
+func _crossfade(prev: AudioStreamPlayer, next: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> void:
+	_start_bed(next, stream, kind)
+	_fade = _new_fade()
+	_fade.tween_method(_mix_beds.bind(prev, next, prev.volume_linear, next.volume_linear,
+		db_to_linear(_track_db(kind))), 0.0, 1.0, FADE_TIME)
+	_fade.tween_callback(_retire.bind(prev))
+
+# Orthogonal gain curves preserve power, also when reversing midway:
+# start from the decks' actual gains rather than restarting from silence.
+func _mix_beds(t: float, prev: AudioStreamPlayer, next: AudioStreamPlayer,
+		out_gain: float, in_gain: float, target_gain: float) -> void:
+	var theta := smoothstep(0.0, 1.0, t) * PI * 0.5
+	var c := cos(theta)
+	prev.volume_linear = maxf(0.0001, out_gain * c)
+	next.volume_linear = Vector2(in_gain * c, target_gain * sin(theta)).length()
 
 ## Включить босс-тему и удерживать её.
 func enter_boss() -> void:
@@ -384,34 +533,33 @@ static func _force_loop(s: AudioStream) -> void:
 	elif s is AudioStreamOggVorbis or s is AudioStreamMP3:
 		s.set("loop", true)
 
-func _load(m: Mood) -> AudioStream:
+func _path_for_mood(m: Mood) -> String:
 	var path: String = _bed_variant(_ambient_path, _bed_turn) if m == Mood.AMBIENT else TRACKS.get(m, "")
 	if m == Mood.BOSS and ResourceLoader.exists(BOSS_PHASES[_boss_phase - 1]):
 		path = BOSS_PHASES[_boss_phase - 1]
 	if m == Mood.BATTLE:
 		path = BATTLE_VARIANTS[randi() % BATTLE_VARIANTS.size()]
-	if path == "" or not ResourceLoader.exists(path):
-		return null
-	if _cache.has(path):
-		return _cache[path]
-	var s: AudioStream
+	return path
+
+func _request_track(path: String, generation: int) -> bool:
 	if _pending_preloads.has(path):
-		s = ResourceLoader.load_threaded_get(path) as AudioStream
-		_pending_preloads.erase(path)
-	else:
-		s = load(path) as AudioStream
-	# AUDIO_MIX_AUDIT.md b: music_victory.wav is a 14.5s figure, not a bed -
-	# _force_loop looped it forever under the 120s win-screen arc. Every
-	# other Mood is a genuine bed/ambient track meant to loop; VICTORY isn't.
-	if m != Mood.VICTORY:
-		_force_loop(s)
-	_cache[path] = s
-	return s
+		if generation > 0:
+			_pending_preloads[path] = generation
+		return true
+	if ResourceLoader.load_threaded_request(path, "AudioStream") != OK:
+		return false
+	_pending_preloads[path] = generation
+	return true
 
 ## Смена района: подменяем эмбиент-слой и перезапускаем, если он играет.
 func _on_district_entered(district_id: StringName) -> void:
 	_leave_boss()
 	_current_district = district_id
+	_district_stage = PowerGrid.get_stage(district_id)
+	_swell = 0.0
+	_proximity = 0.0
+	_sample_in = 0.0
+	_eval_timer = 0.0
 	_refresh_district_ambience()
 	_preload_around(district_id)
 
@@ -430,34 +578,61 @@ func _preload_around(district_id: StringName) -> void:
 		if idx >= 0 and idx < ids.size():
 			keep.append(_ambience_path_for(ids[idx]))
 	_preload_keep = keep
-	_collect_preloads()
+	# Only speculate on neighbours. A synchronous first menu/input response
+	# never competes with a speculative request for the active district bed.
 	for path in keep:
-		if path != "" and not _cache.has(path) and not _pending_preloads.has(path) and ResourceLoader.exists(path):
-			if ResourceLoader.load_threaded_request(path) == OK:
-				_pending_preloads.append(path)
+		if path != "" and path != keep[0] and not _cache.has(path) and ResourceLoader.exists(path):
+			_request_track(path, 0)
 	for table in [AMBIENCE_DARK_BY_DISTRICT, AMBIENCE_LIT_BY_DISTRICT]:
 		for path in table.values():
 			if not keep.has(path) and path != _ambient_path:
 				_cache.erase(path)
 
-func _collect_preloads(wait_for_pending: bool = false) -> void:
+func _collect_preloads(drain: bool = false) -> void:
 	if _pending_preloads.is_empty():
 		return
-	for path: String in _pending_preloads.duplicate():
-		var status := ResourceLoader.load_threaded_get_status(path)
-		if not wait_for_pending and status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+	if Engine.is_in_physics_frame():
+		# A quit requested by a physics callback still gives us idle frames.
+		# Never join the loader inside an overlap, even during shutdown.
+		if drain and is_inside_tree():
+			var idle := get_tree().process_frame
+			var finish := _collect_preloads.bind(true)
+			if not idle.is_connected(finish):
+				idle.connect(finish, CONNECT_ONE_SHOT)
+		return
+	# Only the idle loop consumes handles during play. Shutdown has no next
+	# idle frame; let outstanding workers finish before the audio server exits.
+	for path: String in _pending_preloads.keys():
+		if not _pending_preloads.has(path):
 			continue
-		if status != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			var stream := ResourceLoader.load_threaded_get(path) as AudioStream
-			if stream != null and _preload_keep.has(path):
-				_force_loop(stream)
-				_cache[path] = stream
+		var status := ResourceLoader.load_threaded_get_status(path)
+		while drain and status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			OS.delay_usec(500)
+			status = ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		var generation: int = _pending_preloads[path]
 		_pending_preloads.erase(path)
+		var wanted := generation == _generation and path == _wanted_path and not _shutting_down
+		if wanted:
+			_wanted_path = ""
+		if status != ResourceLoader.THREAD_LOAD_LOADED:
+			continue
+		var stream := ResourceLoader.load_threaded_get(path) as AudioStream
+		if stream == null or _shutting_down:
+			continue
+		if wanted or _preload_keep.has(path):
+			_cache[path] = stream
+		if wanted:
+			_play_track(stream, mood, _wanted_instant)
 
 ## Восстановление питания района, в котором сейчас находится игрок,
 ## должно быть слышно, а не только видно (GDD §11.1 — свет и звук вместе).
-func _on_district_stage_changed(district_id: StringName, _stage: int) -> void:
+func _on_district_stage_changed(district_id: StringName, stage: int) -> void:
 	if district_id == _current_district:
+		if stage > _district_stage and stage >= DistrictData.Stage.STREETS:
+			_swell = 0.65 if stage == DistrictData.Stage.FULL else 0.35
+		_district_stage = stage
 		_refresh_district_ambience()
 
 func _ambience_path_for(district_id: StringName) -> String:
@@ -482,11 +657,30 @@ func _refresh_district_ambience() -> void:
 func _turn_over_bed() -> void:
 	if mood != Mood.AMBIENT:
 		return
+	# Let environmental layers carry the gap. A mood or district change
+	# cancels this whole sequence through the normal deck fade handle.
+	if is_instance_valid(_fade) and _fade.is_running():
+		_fade.kill()
+	_fade = _new_fade()
+	_fade.tween_property(_active, "volume_linear", 0.0001, 2.0).set_trans(Tween.TRANS_SINE)
+	_fade.tween_interval(2.5)
+	_fade.tween_callback(_resume_calm_bed)
+
+func _resume_calm_bed() -> void:
+	_fade = null
+	_retire(_active)
 	_bed_turn += 1
 	set_mood(Mood.AMBIENT, false, true)
 
 ## The bed of a district for its n-th turn: the next of the variants that sit beside it (`<name>_b.ogg`, `<name>_c.ogg`), else the file itself.
 func _bed_variant(base: String, turn: int) -> String:
+	# Alternate the licensed theme with local arrangements on these two
+	# routes. The first return from the menu advances to turn one.
+	if turn % 2 == 1:
+		if base == AMBIENCE_LIT_BY_DISTRICT[&"suburbs"]:
+			return AMBIENCE_LIT_BY_DISTRICT[&"police"]
+		if base == AMBIENCE_LIT_BY_DISTRICT[&"police"]:
+			return "res://assets/audio/music/police.ogg"
 	var variants: Array[String] = [base]
 	for suffix: String in ["_b", "_c"]:
 		var alt: String = base.get_basename() + suffix + "." + base.get_extension()
@@ -506,27 +700,36 @@ static func bed_slot(turn: int, variants: int, seed_value: int) -> Dictionary:
 ## Выбор настроения по обстановке: босс > бой > тревога > спокойствие.
 func _evaluate() -> void:
 	if not GameManager.is_playing():
-		if GameManager.is_menu() and mood != Mood.MENU:
+		if GameManager.is_menu() and (mood != Mood.MENU or _death_mix):
+			_reset_tension()
 			# The ending cue is longer than the victory theme and belongs to the old run.
-			if _wow_cue != null:
-				_wow_cue.stop()
+			if not _death_mix:
+				_clear_cues()
 			set_mood(Mood.MENU)
 		return
 	if mood == Mood.VICTORY:
 		return
 	if _boss_active:
-		if mood != Mood.BOSS:
+		if _death_mix or mood != Mood.BOSS:
 			set_mood(Mood.BOSS)
 		return
-	var nearest := _nearest_enemy_distance()
+	var nearest := _sample_distance()
 	var target: Mood = Mood.AMBIENT
-	if nearest <= BATTLE_RANGE or _combat_hold > 0.0:
+	# Hysteresis keeps a circling enemy from reversing the fade every sample.
+	var battle_exit := BATTLE_RANGE + (2.0 if mood == Mood.BATTLE else 0.0)
+	var tension_exit := TENSION_RANGE + (2.0 if mood == Mood.TENSION else 0.0)
+	if nearest <= battle_exit or _combat_hold > 0.0:
 		target = Mood.BATTLE
-	elif nearest <= TENSION_RANGE:
+	elif nearest <= tension_exit:
 		target = Mood.TENSION
-	# A revive keeps the mood but the death fade stopped the bed.
-	if target != mood or not _active.playing:
+	if _death_mix or target != mood or not _active.playing:
 		set_mood(target)
+
+func _sample_distance() -> float:
+	_sample_in = 0.1
+	var nearest := _nearest_enemy_distance()
+	_proximity = clampf((TENSION_RANGE - nearest) / (TENSION_RANGE - BATTLE_RANGE), 0.0, 1.0)
+	return nearest
 
 func _nearest_enemy_distance() -> float:
 	var player := get_tree().get_first_node_in_group("player")
@@ -542,6 +745,7 @@ func _nearest_enemy_distance() -> float:
 	return best
 
 func _on_boss_defeated() -> void:
+	_eval_timer = 0.0
 	_leave_boss()
 	_combat_hold = 0.0
 
@@ -553,6 +757,8 @@ func _leave_boss() -> void:
 
 ## The Architect enters its second or third phase: the theme of that phase takes over (a crossfade, like any mood change).
 func _on_boss_phase_changed(phase: int) -> void:
+	if phase == _boss_phase:
+		return
 	_boss_phase = clampi(phase, 1, BOSS_PHASES.size())
 	if _boss_active:
 		set_mood(Mood.BOSS, false, true)
@@ -560,7 +766,7 @@ func _on_boss_phase_changed(phase: int) -> void:
 
 ## ── Слои GDD §25.2 ──────────────────────────────────────────────────────────
 
-## Wave 3: the nocturnal lantern bed rides under the music of every mood.
+## The lantern belongs to the menu. Its release follows the music decks.
 func _build_nocturnal() -> void:
 	if not ResourceLoader.exists(NOCTURNAL_PATH):
 		return
@@ -572,7 +778,7 @@ func _build_nocturnal() -> void:
 	pl.name = "MusicNocturnal"
 	pl.bus = &"Music"
 	pl.stream = s
-	pl.volume_db = NOCTURNAL_DB
+	pl.volume_db = MUTE_DB
 	add_child(pl)
 	_nocturnal = pl
 
@@ -606,10 +812,16 @@ func _build_layers() -> void:
 	_wow_cue.bus = "Music" if AudioServer.get_bus_index("Music") >= 0 else "Master"
 	_wow_cue.volume_db = FULL_DB
 	add_child(_wow_cue)
+	_cue_tail = AudioStreamPlayer.new()
+	_cue_tail.name = "CueRelease"
+	_cue_tail.bus = _wow_cue.bus
+	add_child(_cue_tail)
 
 ## Разовый акцент при обнаружении игрока.
 func play_sting() -> void:
-	if _sting != null and not _sting.playing:
+	if _audio_unlocked and not _backgrounded and _sting != null and not _sting.playing:
+		_sting.pitch_scale = randf_range(0.975, 1.025)
+		_sting.volume_db = LAYER_DB - 4.0 + randf_range(-0.75, 0.75)
 		_sting.play()
 
 ## Первая включённая лампа за забег — не путать с district_restored (тот же
@@ -625,46 +837,100 @@ func _on_district_restored_wow(_district_id: StringName, _stage: int) -> void:
 	if pg != null and pg.has_method("all_restored") and pg.all_restored():
 		_play_wow_cue("cascade")
 
+func _clear_cues() -> void:
+	if is_instance_valid(_cue_release) and _cue_release.is_running():
+		_cue_release.kill()
+	_cue_release = null
+	for voice: AudioStreamPlayer in [_wow_cue, _cue_tail]:
+		if is_instance_valid(voice):
+			_retire(voice)
+
 func _play_wow_cue(kind: String) -> void:
 	var path: String = WOW_CUE_BY_KIND.get(kind, "")
-	if path == "" or _wow_cue == null or not ResourceLoader.exists(path):
+	if not _audio_unlocked or _backgrounded or path == "" or _wow_cue == null or not ResourceLoader.exists(path):
 		return
+	# Let the current performance ring out on its own playback cursor.
+	if _wow_cue.playing:
+		if is_instance_valid(_cue_release) and _cue_release.is_running():
+			_cue_release.kill()
+		var outgoing := _wow_cue
+		_wow_cue = _cue_tail
+		_cue_tail = outgoing
+		_cue_release = _new_fade(true)
+		_cue_release.tween_property(outgoing, "volume_linear", 0.0, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		_cue_release.tween_callback(_retire.bind(outgoing))
+	_wow_cue.volume_db = FULL_DB
 	_wow_cue.stream = load(path) as AudioStream
 	_wow_cue.play()
 
+func _tick_lantern(delta: float) -> void:
+	if not _audio_unlocked or _nocturnal == null:
+		return
+	var in_menu := mood == Mood.MENU and not _death_mix
+	if in_menu and not _nocturnal.playing:
+		_nocturnal.play(randf_range(0.0, 4.0))
+	var gain := db_to_linear(NOCTURNAL_DB)
+	var floor_gain := db_to_linear(MUTE_DB)
+	_nocturnal.volume_linear = move_toward(_nocturnal.volume_linear,
+		gain if in_menu else floor_gain, delta * gain / FADE_TIME)
+	if not in_menu and _nocturnal.volume_db <= MUTE_DB + 0.1:
+		_nocturnal.stop()
+
 func _tick_layers(delta: float) -> void:
+	_tick_lantern(delta)
 	if _layers.is_empty():
 		return
 	_update_layer_targets(delta)
-	var w: float = clampf(delta * LAYER_LERP, 0.0, 1.0)
+	# One reversible angle keeps the dark/lit pair at constant power.
+	var dark: float = _layer_target["ambient_dark"]
+	var lit: float = _layer_target["ambient_lit"]
+	if dark + lit > 0.0:
+		_light_mix = move_toward(_light_mix, 1.0 if lit > dark else 0.0, delta / FADE_TIME)
+	var angle := _light_mix * PI * 0.5
+	var blend := 1.0 - exp(-4.5 * delta)
+	var floor_gain := db_to_linear(MUTE_DB)
+	var layer_gain := db_to_linear(LAYER_DB)
 	for key in _layers:
 		var pl: AudioStreamPlayer = _layers[key]
 		var want: float = _layer_target.get(key, 0.0)
-		var want_db: float = clampf(LAYER_DB + linear_to_db(want), MUTE_DB, LAYER_DB) if want > 0.01 else MUTE_DB
-		pl.volume_db = lerpf(pl.volume_db, want_db, w)
+		if key == "ambient_dark" or key == "ambient_lit":
+			want = (dark + lit) * (cos(angle) if key == "ambient_dark" else sin(angle))
+		var target := layer_gain * want
+		if key == "rain" or key == "wind":
+			target *= db_to_linear(AudioManager.weather_trim_db + AudioManager.weather_duck_db)
+		if key == "rain":
+			target *= db_to_linear(-3.0)
+		var gain := lerpf(pl.volume_linear, target, blend)
+		pl.volume_linear = maxf(floor_gain, gain)
+		if not _audio_unlocked:
+			continue
+		if want > 0.01 and not pl.playing:
+			pl.play(randf_range(0.0, 0.5))
+		elif want <= 0.01 and pl.playing and pl.volume_db <= MUTE_DB + 0.1:
+			pl.stop()
 
 ## Тёмный слой — когда район обесточен, светлый — когда свет вернулся;
 ## слои угрозы поднимаются по мере приближения монстров.
 func _update_layer_targets(delta: float) -> void:
-	if not GameManager.is_playing():
+	if not GameManager.is_playing() or _death_mix or mood == Mood.VICTORY:
 		_threat = 0.0
 		for key in _layer_target:
 			_layer_target[key] = 0.0
 		return
-	var stage: int = 0
-	var dm := get_node_or_null("/root/DistrictManager")
-	if dm != null:
-		stage = PowerGrid.get_stage(StringName(dm.current_district))
-	# How hunted the player is: the nearest monster (0 at TENSION_RANGE, 1 at BATTLE_RANGE) or the detection meter (the combat hold over CALM_DELAY: 1 the moment a monster notices, 0 six seconds later).
-	var hunted: float = maxf(clampf((TENSION_RANGE - _nearest_enemy_distance()) / (TENSION_RANGE - BATTLE_RANGE), 0.0, 1.0), _combat_hold / CALM_DELAY)
+	# Cap distance scans between mood evaluations. Attacks bypass the timer.
+	_sample_in -= delta
+	if _sample_in <= 0.0 and not _boss_active:
+		_sample_distance()
+	var hunted := 1.0 if _boss_active else maxf(_proximity, _combat_hold / CALM_DELAY)
+	_swell = move_toward(_swell, 0.0, delta * 0.14)
 	_threat = move_toward(_threat, hunted, (THREAT_RISE if hunted > _threat else THREAT_FALL) * delta)
 	# Calm (the bed of the district) gives way a little to the combat stems, tense (threat_low) peaks in the middle, combat (threat_high and the action stem) comes up at the top.
 	var calm: float = 1.0 - 0.5 * smoothstep(0.6, 1.0, _threat)
-	_layer_target["ambient_dark"] = (1.0 if stage <= 1 else 0.0) * calm
-	_layer_target["ambient_lit"] = (1.0 if stage >= 2 else 0.0) * calm
+	_layer_target["ambient_dark"] = (1.0 if _district_stage < DistrictData.Stage.STREETS else 0.0) * calm
+	_layer_target["ambient_lit"] = (1.0 + _swell * (1.0 - _threat) if _district_stage >= DistrictData.Stage.STREETS else 0.0) * calm
 	_layer_target["threat_low"] = clampf(1.0 - absf(_threat - 0.4) / 0.4, 0.0, 1.0)
 	_layer_target["threat_high"] = smoothstep(0.45, 0.85, _threat)
 	## P1: 5-й слой ("action") — тот же реальный бой, что двигает Mood.BATTLE, а не просто "враг рядом".
 	_layer_target["action"] = smoothstep(0.75, 1.0, _threat) if mood == Mood.BATTLE else 0.0
-	_layer_target["rain"] = 1.0 if _weather_id in [WeatherSystem.Weather.RAIN, WeatherSystem.Weather.STORM] else 0.0
+	_layer_target["rain"] = 1.0 if _weather_id == WeatherSystem.Weather.RAIN or _weather_id == WeatherSystem.Weather.STORM else 0.0
 	_layer_target["wind"] = 1.0 if _weather_id == WeatherSystem.Weather.WIND else 0.0

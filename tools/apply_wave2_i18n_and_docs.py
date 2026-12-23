@@ -111,7 +111,7 @@ CANONICAL_I18N: Dict[str, Tuple[str, str]] = {
     # Screens & Security Notices
     "PAUSE_TITLE": ("Paused", "Пауза"),
     "DEATH_TITLE": ("Claimed by the Dark", "Поглощён тьмой"),
-    "DEATH_SUBTITLE": ("The Stalker caught you away from the light.", "Сталкер настиг вас вдали от света."),
+    "DEATH_SUBTITLE": ("The Stalker caught you away from the light.", "Сталкер настиг тебя вдали от света."),
     "VICTORY_TITLE": ("Light Restored", "Свет возвращён"),
     "VICTORY_SUBTITLE": ("Every district relay is online. The streets hold back the night.", "Все 11 районов подключены к сети. Улицы снова держат тьму."),
     "SAVE_RESTORED_BACKUP": ("Corrupted save rejected; verified backup restored.", "Повреждённое сохранение отклонено; восстановлена проверенная резервная копия."),

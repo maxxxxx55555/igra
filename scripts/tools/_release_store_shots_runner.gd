@@ -11,6 +11,8 @@ extends "res://scripts/tools/_wave2_showcase_runner.gd"
 ##   TLS_GODOT_ARGS="--resolution 1920x1080" \
 ##     tools/qa_sim/guarded_windowed res://scenes/tools/release_store_shots_scene.tscn 600
 
+## TLS_SHOT_OUT_DIR redirects both gallery and credits. TLS_STORE_OUT remains gallery-only.
+const ShotTool := preload("res://scripts/tools/shot_tool.gd")
 const STORE_OUT := "res://store/screenshots/"
 const CREDITS_OUT := "res://build/"
 
@@ -20,25 +22,34 @@ func _run() -> void:
 		print("[store] SKIP headless - store frames need a real display")
 		get_tree().quit(3)
 		return
-	if OS.get_environment("TLS_STORE_OUT") != "":
-		out_dir = OS.get_environment("TLS_STORE_OUT")
-	else:
+	var directory := ShotTool.output_dir()
+	out_dir = directory if not directory.is_empty() else OS.get_environment("TLS_STORE_OUT")
+	if out_dir.is_empty():
 		out_dir = STORE_OUT
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CREDITS_OUT))
-	QualityManager.enabled = false
-
+	# The inherited capture helper concatenates the directory and filename.
+	if not out_dir.ends_with("/"):
+		out_dir += "/"
+	var credits_dir := CREDITS_OUT if directory.is_empty() else out_dir
+	if not ShotTool.prepare_dir(out_dir) or not ShotTool.prepare_dir(credits_dir):
+		get_tree().quit(1)
+		return
 	_lang0 = LocalizationManager.current_lang
+	if not ShotTool.apply_locale("en"):
+		get_tree().quit(1)
+		return
+	QualityManager.enabled = false
 	_size0 = int(SettingsManager.get_setting("text_size", 1))
 	_win0 = get_window()
 	_size_win0 = _win0.size
 	_mode0 = _win0.mode
 	_calibrated0 = SettingsManager.get_setting("touch_calibration_done", false)
 	_emulate0 = Input.emulate_touch_from_mouse
-	LocalizationManager.set_language("en")
+	# Redirected QA runs use the launch window (--resolution). Keep legacy store sizing.
+	var target := Vector2i(1920, 1080) if directory.is_empty() else _size_win0
+	var suffix := "_%dx%d_%s" % [target.x, target.y, LocalizationManager.current_lang]
 	SettingsManager.set_text_size(1)
 	_win0.mode = Window.MODE_WINDOWED
-	_win0.size = Vector2i(1920, 1080)
+	_win0.size = target
 	await _await_frames(4)
 
 	Routes.goto(Routes.BOOT)
@@ -67,63 +78,73 @@ func _run() -> void:
 
 	# 1 — the hook: suburbs FULL, HUD off.
 	await _go_district(&"suburbs", DistrictData.Stage.FULL)
-	await _gallery_shot("shot01_light_vs_dark_1920x1080_en")
+	await _gallery_shot("shot01_light_vs_dark" + suffix)
 
 	# 2 — residential edge toward the park, HUD off.
 	await _go_district(&"residential", DistrictData.Stage.FULL)
 	_face_east()
-	await _gallery_shot("shot02_district_boundary_1920x1080_en")
+	await _gallery_shot("shot02_district_boundary" + suffix)
 
 	# 3 — stealth read: a real monster 6 m out, flashlight pool, HUD off.
 	await _go_district(&"residential", DistrictData.Stage.FULL)
 	await _stage_combat()
-	await _gallery_shot("shot03_stealth_horror_1920x1080_en")
+	await _gallery_shot("shot03_stealth_horror" + suffix)
 
 	# 4 — keeper lore / park at FULL, HUD off.
 	await _go_district(&"park", DistrictData.Stage.FULL)
-	await _gallery_shot("shot04_keeper_lore_1920x1080_en")
+	await _gallery_shot("shot04_keeper_lore" + suffix)
 
 	# 5 — restored gas-station forecourt.
 	await _go_district(&"gas_station", DistrictData.Stage.FULL)
-	await _gallery_shot("shot05_restored_forecourt_1920x1080_en")
+	await _gallery_shot("shot05_restored_forecourt" + suffix)
 
 	# 6 — industrial interior/workbench read.
 	await _go_district(&"industrial", DistrictData.Stage.FULL)
-	await _gallery_shot("shot06_mystery_inside_1920x1080_en")
+	await _gallery_shot("shot06_mystery_inside" + suffix)
 
 	# 7 — power station with the Architect staged.
 	await _stage_boss()
-	await _gallery_shot("shot07_last_streetlight_1920x1080_en")
+	await _gallery_shot("shot07_last_streetlight" + suffix)
 
 	# 8 — city map overlay. Hide gameplay UI, then re-enable the map's layer.
+	if not is_inside_tree():
+		return
 	_hide_gallery_ui()
 	UIManager.open(&"city_map")
 	await get_tree().create_timer(0.8).timeout
 	_show_ui_layer()
 	await _await_frames(2)
-	await _capture("shot08_city_map_1920x1080_en", false)
+	await _capture("shot08_city_map" + suffix, false)
+	if not is_inside_tree():
+		return
 	UIManager.close(&"city_map")
 	await get_tree().create_timer(0.3).timeout
 
 	# 9-11 — touch HUD at the target canvas.
-	await _set_touch(true, Vector2i(1920, 1080))
+	await _set_touch(true, target)
 	await _go_district(&"suburbs", DistrictData.Stage.FULL)
-	await _capture("shot_p1_touch_first_light_1920x1080_en", false)
+	await _capture("shot_p1_touch_first_light" + suffix, false)
 	await _go_district(&"residential", DistrictData.Stage.FULL)
 	await _stage_combat()
-	await _capture("shot_p2_touch_crouch_1920x1080_en", false)
+	await _capture("shot_p2_touch_crouch" + suffix, false)
 	await _go_district(&"residential", DistrictData.Stage.FULL)
-	EventBus.interact_prompt_changed.emit("Open")
+	if not is_inside_tree():
+		return
+	EventBus.interact_prompt_changed.emit(tr("PROMPT_INTERACT"))
 	EventBus.player_interact_available.emit(true)
 	await get_tree().create_timer(0.5).timeout
-	await _capture("shot_p3_touch_interact_1920x1080_en", false)
+	await _capture("shot_p3_touch_interact" + suffix, false)
 	EventBus.player_interact_available.emit(false)
-	await _set_touch(false, Vector2i(1920, 1080))
+	await _set_touch(false, target)
 
 	# HC-3 — credits with the AI label and Scott Buckley attribution readable.
-	out_dir = CREDITS_OUT
+	if not is_inside_tree():
+		return
+	out_dir = credits_dir
 	Routes.goto(Routes.CREDITS)
 	var credits_up := func() -> bool:
+		if not is_inside_tree():
+			return false
 		var cs := get_tree().current_scene
 		return cs != null and cs.scene_file_path == Routes.CREDITS
 	if not await _wait_until(credits_up, 10.0):
@@ -139,7 +160,7 @@ func _run() -> void:
 		await get_tree().create_timer(0.4).timeout
 	await _capture("credits_hc3_verification", false)
 
-	LocalizationManager.set_language(_lang0)
+	LocalizationManager.set_language(_lang0, false)
 	SettingsManager.set_text_size(_size0)
 	Input.emulate_touch_from_mouse = _emulate0
 	SettingsManager.set_setting("touch_calibration_done", _calibrated0)
@@ -149,11 +170,11 @@ func _run() -> void:
 	get_tree().quit(0)
 
 
-func _gallery_shot(name: String) -> void:
+func _gallery_shot(shot_name: String) -> void:
 	_flashlight_on()
 	_hide_gallery_ui()
 	await _await_frames(3)
-	await _capture(name, false)
+	await _capture(shot_name, false)
 
 
 func _hide_gallery_ui() -> void:

@@ -23,6 +23,12 @@ const STEP_BOB_M: float = 0.035
 ## v10 N058: 4 rad per metre is one bob per step, 1.9 Hz walking at 3 m/s and 3.1 Hz sprinting at 4.8 m/s (it was 8: 3.8 and 6.1 Hz, twice a human cadence).
 const STEP_BOB_RAD_PER_M: float = 4.0
 const STEP_BOB_FULL_SPEED: float = 4.8
+## The footfall is sharper than the rise: STEP_WEIGHT of the second harmonic deepens the plant and flattens the top (the span is still two STEP_BOB_M).
+## Over each planted foot the eye shifts STEP_SWAY_M and rolls STEP_ROLL_RAD, one full sway per two steps.
+const STEP_WEIGHT: float = 0.22
+const STEP_SWAY_M: float = 0.01
+const STEP_ROLL_RAD: float = 0.0035
+const STRIDE_PER_SEC: float = 10.0
 const SPRINT_FOV_BONUS: float = 5.0
 const SPRINT_LEAN_M: float = 0.03
 const SPRINT_LEAN_FWD_M: float = 0.04
@@ -32,6 +38,14 @@ const LAND_MIN_AIR_SEC: float = 0.25
 const LAND_DIP_M: float = 0.08
 const LAND_FOV_PUNCH: float = 2.0
 const LAND_SEC: float = 0.2
+## A dodge tips the view DASH_ROLL_RAD into the side it goes to, opens it DASH_FOV_PUNCH degrees and dips it DASH_DIP_M; it snaps in and eases out.
+const DASH_ROLL_RAD: float = 0.022
+const DASH_FOV_PUNCH: float = 2.0
+const DASH_DIP_M: float = 0.02
+const DASH_IN_PER_SEC: float = 14.0
+const DASH_OUT_PER_SEC: float = 4.5
+## A sprint, a landing and a dodge open the view at this rate; everything else keeps interior_lerp_speed.
+const PUNCH_FOV_PER_SEC: float = 10.0
 ## At rest the eye breathes: BREATH_M up and down, one breath in about 4 s (none with Motion Comfort).
 const BREATH_M: float = 0.004
 const BREATH_RAD_PER_SEC: float = 1.6
@@ -66,7 +80,11 @@ var _zoom: float = 1.0
 var _zoom_target: float = 1.0
 var _air_sec: float = 0.0
 var _was_grounded: bool = true
+var _awaiting_floor := false
 var _land_kick: float = 0.0
+var _stride: float = 0.0
+var _dash_kick: float = 0.0
+var _dash_side: float = 0.0
 var _recoil: Vector2 = Vector2.ZERO  # x: pitch up, y: yaw
 
 func _ready() -> void:
@@ -112,7 +130,46 @@ func get_zoom_factor() -> float:
 	return _zoom
 
 
+## A placement is not a step, fall or sprint. Never interpolate through the
+## previous street. Keep the player's pitch, pinch and actual lens angle;
+## only the new target changes, so the FOV settles rather than snapping.
+func settle_after_placement(actor: CharacterBody3D, retry_lens: Vector2 = Vector2.ZERO) -> void:
+	if _cam == null or (is_instance_valid(_target) and actor != _target):
+		return
+	_target = actor
+	_air_sec = 0.0
+	_was_grounded = actor.is_on_floor()
+	_awaiting_floor = true
+	_land_kick = 0.0
+	_recoil = Vector2.ZERO
+	_stride = 0.0
+	_dash_kick = 0.0
+	_running = false
+	_lean = 0.0
+	_step_t = 0.0
+	_breath_t = 0.0
+	_is_interior = false
+	_zone_scan_left = 0.0
+	_current_height = height
+	_current_distance = distance
+	_current_fov = fov_deg
+	# Retry replaces the camera node. Match the last rendered lens once,
+	# then let the normal blend settle to the new district's target.
+	if retry_lens.x > 0.0:
+		_cam.fov = retry_lens.x
+		_zoom = clampf(retry_lens.y, ZOOM_MIN, ZOOM_MAX)
+		_zoom_target = _zoom
+	if fps_mode:
+		_cam.global_position = actor.global_position + Vector3.UP * fps_eye_height
+		_cam.rotation = Vector3(_pitch, actor.rotation.y, 0.0)
+	else:
+		_cam.global_position = actor.global_position + Vector3(0.0, height, distance) / _zoom
+		_cam.look_at(actor.global_position + Vector3.UP * look_height_offset, Vector3.UP)
+	_cam.reset_physics_interpolation()
+
+
 func _process(delta: float) -> void:
+	delta = clampf(delta, 0.0, 0.05)
 	if _cam == null:
 		return
 	if not is_instance_valid(_target):
@@ -132,21 +189,50 @@ func _tick_fps(delta: float) -> void:
 	var yaw: float = _target.rotation.y
 	_track_landing(delta)
 	var ground_speed: float = Vector2(_target.velocity.x, _target.velocity.z).length() if _was_grounded else 0.0
-	_lean = move_toward(_lean, 0.0 if reduce_motion or not _running else 1.0, delta * SPRINT_LEAN_PER_SEC)
-	if not reduce_motion:
+	var lean := 0.0
+	var side := 0.0
+	var roll := 0.0
+	if reduce_motion:
+		_lean = 0.0
+		_land_kick = 0.0
+		_stride = 0.0
+		_dash_kick = 0.0
+		_recoil = Vector2.ZERO
+	else:
+		_track_dash(delta, yaw)
+		_lean = move_toward(_lean, 1.0 if _running else 0.0, delta * SPRINT_LEAN_PER_SEC)
 		_step_t += delta * ground_speed * STEP_BOB_RAD_PER_M
 		_breath_t += delta * BREATH_RAD_PER_SEC
-		eye_y += sin(_step_t) * STEP_BOB_M * minf(ground_speed / STEP_BOB_FULL_SPEED, 1.0) + sin(_breath_t) * (BREATH_M + _low_charge * 0.006) - LAND_DIP_M * _land_kick - SPRINT_LEAN_M * _lean
-	var desired: Vector3 = tp + Vector3(0.0, eye_y, 0.0) + Basis(Vector3.UP, yaw) * Vector3(0.0, 0.0, -SPRINT_LEAN_FWD_M * _lean)
+		var pace := minf(ground_speed / STEP_BOB_FULL_SPEED, 1.0)
+		_stride = lerpf(_stride, pace, 1.0 - exp(-delta * STRIDE_PER_SEC))
+		lean = smoothstep(0.0, 1.0, _lean)
+		var over_foot := sin(_step_t * 0.5 - PI * 0.25) * _stride
+		side = STEP_SWAY_M * over_foot
+		roll = -STEP_ROLL_RAD * over_foot - DASH_ROLL_RAD * _dash_side * _dash_kick
+		eye_y += (sin(_step_t) + STEP_WEIGHT * cos(_step_t * 2.0)) * STEP_BOB_M * pace + sin(_breath_t) * (BREATH_M + _low_charge * 0.006)
+		eye_y -= LAND_DIP_M * _land_kick + SPRINT_LEAN_M * lean + DASH_DIP_M * _dash_kick
+	var desired: Vector3 = tp + Vector3(0.0, eye_y, 0.0) + Basis(Vector3.UP, yaw) * Vector3(side, 0.0, -SPRINT_LEAN_FWD_M * lean)
 	_cam.global_position = _cam.global_position.lerp(desired, clampf(delta * fps_follow_speed, 0.0, 1.0))
-	_cam.rotation = Vector3(_pitch + _recoil.x, yaw + _recoil.y, 0.0)
-	_recoil = _recoil.lerp(Vector2.ZERO, clampf(delta * RECOIL_SETTLE_PER_SEC, 0.0, 1.0))
-	_cam.fov = lerpf(_cam.fov, fov_target(), clampf(delta * interior_lerp_speed, 0.0, 1.0))
-	_tick_interior_target(delta)
+	_cam.rotation = Vector3(_pitch + _recoil.x, yaw + _recoil.y, roll)
+	_recoil = _recoil.lerp(Vector2.ZERO, 1.0 - exp(-delta * RECOIL_SETTLE_PER_SEC))
+	var opening := not reduce_motion and (_running or _land_kick > 0.0 or _dash_kick > 0.0)
+	_cam.fov = lerpf(_cam.fov, fov_target(), 1.0 - exp(-(PUNCH_FOV_PER_SEC if opening else interior_lerp_speed) * delta))
+	_tick_interior(delta)
 
-## The view the first-person camera eases toward: the zoom, the sprint punch and the landing punch (none with Reduce UI Motion or Motion Comfort).
+## The player owns the dodge; the eye only reads its timer, so a refused dodge (no stamina, a stun) moves nothing.
+func _track_dash(delta: float, yaw: float) -> void:
+	var left: Variant = _target.get(&"_dash_timer")
+	if left is float and left > 0.0:
+		var heading: Variant = _target.get(&"_dash_dir")
+		if heading is Vector3:
+			_dash_side = clampf((heading as Vector3).dot(Basis(Vector3.UP, yaw).x), -1.0, 1.0)
+		_dash_kick = move_toward(_dash_kick, 1.0, delta * DASH_IN_PER_SEC)
+	else:
+		_dash_kick = move_toward(_dash_kick, 0.0, delta * DASH_OUT_PER_SEC)
+
+## The view the first-person camera eases toward: the zoom, the sprint, landing and dodge punches (none with Reduce UI Motion or Motion Comfort).
 func fov_target() -> float:
-	var punch: float = 0.0 if _calm() else (SPRINT_FOV_BONUS if _running else 0.0) + LAND_FOV_PUNCH * _land_kick
+	var punch: float = 0.0 if _calm() else (SPRINT_FOV_BONUS if _running else 0.0) + LAND_FOV_PUNCH * _land_kick + DASH_FOV_PUNCH * _dash_kick
 	return _current_fov / _zoom + punch
 
 func kick(amount: float) -> void:
@@ -158,6 +244,10 @@ func _calm() -> bool:
 
 func _track_landing(delta: float) -> void:
 	var grounded: bool = _target.is_on_floor()
+	if _awaiting_floor:
+		_awaiting_floor = not grounded
+		_was_grounded = grounded
+		return
 	if grounded and not _was_grounded and _air_sec >= LAND_MIN_AIR_SEC:
 		_land_kick = 1.0
 	_air_sec = 0.0 if grounded else _air_sec + delta
@@ -170,34 +260,19 @@ func _tick_third(delta: float) -> void:
 	var desired: Vector3 = tp + Vector3(0.0, _current_height, _current_distance) / _zoom
 	_cam.global_position = _cam.global_position.lerp(desired, clampf(delta * follow_speed, 0.0, 1.0))
 	_cam.look_at(tp + Vector3(0.0, look_height_offset, 0.0), Vector3.UP)
-	_cam.fov = lerpf(_cam.fov, _current_fov, clampf(delta * interior_lerp_speed, 0.0, 1.0))
+	_cam.fov = lerpf(_cam.fov, _current_fov, 1.0 - exp(-interior_lerp_speed * delta))
+
+var _zone_scan_left: float = 0.0
 
 func _tick_interior(delta: float) -> void:
-	var in_interior: bool = false
-	if _target and is_instance_valid(_target):
-		var zones := get_tree().get_nodes_in_group("interior_zone")
-		for z in zones:
-			if z is Area3D and _target in z.get_overlapping_bodies():
-				in_interior = true
-				break
-	_apply_interior(in_interior, delta)
-
-func _tick_interior_target(delta: float) -> void:
-	var in_interior: bool = false
-	if _target and is_instance_valid(_target):
-		var zones := get_tree().get_nodes_in_group("interior_zone")
-		for z in zones:
-			if z is Area3D and _target in z.get_overlapping_bodies():
-				in_interior = true
-				break
-	_apply_interior(in_interior, delta)
-
-func _apply_interior(in_interior: bool, delta: float) -> void:
-	if in_interior and not _is_interior:
-		_is_interior = true
-
-	elif not in_interior and _is_interior:
+	_zone_scan_left -= delta
+	if _zone_scan_left <= 0.0:
+		_zone_scan_left = 0.12
 		_is_interior = false
+		for zone in get_tree().get_nodes_in_group(&"interior_zone"):
+			if zone is Area3D and zone.overlaps_body(_target):
+				_is_interior = true
+				break
 
 	var target_h := interior_height if _is_interior else height
 	var target_d := interior_distance if _is_interior else distance
@@ -215,11 +290,18 @@ func _resolve_target() -> Node3D:
 	if target_path != NodePath(""):
 		var n = get_node_or_null(target_path)
 		if n is Node3D: return n
-	var g = get_tree().get_nodes_in_group("player")
-	if g.size() > 0 and g[0] is Node3D: return g[0] as Node3D
-	var by_name = _find_by_name(get_tree().current_scene, ["Player", "player"])
+	if not is_inside_tree():
+		return null
+	var tree := get_tree()
+	var actor := tree.get_first_node_in_group(&"player") as Node3D
+	if is_instance_valid(actor) and not actor.is_queued_for_deletion():
+		return actor
+	var scene := tree.current_scene
+	if scene == null or scene.is_queued_for_deletion():
+		return null
+	var by_name := _find_by_name(scene, ["Player", "player"])
 	if by_name != null: return by_name
-	return _find_first(get_tree().current_scene, "CharacterBody3D") as Node3D
+	return _find_first(scene, "CharacterBody3D") as Node3D
 
 func _find_cam(n: Node) -> Camera3D:
 	if n == null: return null

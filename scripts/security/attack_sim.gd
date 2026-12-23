@@ -1,4 +1,6 @@
 extends Node
+
+const _SaveStore := preload("res://scripts/core/save_system.gd")
 ## Gate: adversarial attack simulation, headless.
 ## Scene: scenes/tools/attack_sim_scene.tscn
 ##
@@ -11,7 +13,7 @@ extends Node
 ## district-id injection into the scene loader.
 
 const _S28 := preload("res://scripts/tools/rc16/s28_attack_cases.gd")  # Session 28: the cases of the S1 pass
-const _SLOT: int = 95  # scratch pair 95/96 (the swap check below uses _SLOT+1=96 too), different from _save_integrity_check.gd's 97
+const _SLOT: int = 3  # scratch pair 3/4, real slots of the isolated profile (the swap check below uses _SLOT+1 too)
 
 var _fails: int = 0
 var _done: bool = false
@@ -89,11 +91,11 @@ func _check_achievements_forgery_rejected() -> void:
 	# A validly re-signed body (the honest path: real grant, real _save())
 	# must still load correctly - the fix isn't a one-way brick.
 	AchievementManager._unlocked.clear()
-	AchievementManager._unlock(&"ach_01")
-	var was_unlocked: bool = AchievementManager.is_unlocked(&"ach_01")
+	AchievementManager._unlock(&"ach_02")
+	var was_unlocked: bool = AchievementManager.is_unlocked(&"ach_02")
 	AchievementManager._unlocked.clear()
 	AchievementManager._load()
-	_ok(was_unlocked and AchievementManager.is_unlocked(&"ach_01"),
+	_ok(was_unlocked and AchievementManager.is_unlocked(&"ach_02"),
 		"honestly-signed achievements.cfg still round-trips")
 
 func _check_achievements_legacy_migrates() -> void:
@@ -108,7 +110,7 @@ func _check_achievements_legacy_migrates() -> void:
 	AchievementManager._load()
 	_ok(AchievementManager.is_unlocked(&"ach_01"),
 		"legacy unsigned achievements.cfg is trusted once (compat, not a wipe)")
-	var migrated: Variant = SaveSystem.read_signed(path)
+	var migrated: Variant = _SaveStore.read_signed(path)
 	_ok(SecurityVault.has_checkpoint(path) and migrated is Dictionary and migrated.get("unlocked", {}).get("ach_01", false),
 		"legacy file is re-signed on load, not left plain forever")
 	AchievementManager._unlocked.clear()
@@ -356,7 +358,7 @@ func _check_main_authority_schema() -> void:
 	var scrap_data: ItemData = ItemDatabase.get_item(&"scrap")
 	_ok(scrap_data != null and scrap_count <= scrap_data.max_stack,
 		"forged scrap count 999999 clamps to max_stack (%s), got %d" % [
-			scrap_data.max_stack if scrap_data else "?", scrap_count])
+			str(scrap_data.max_stack) if scrap_data else "?", scrap_count])
 	InventoryManager.from_dict({})
 	# ProgressTracker: secrets beyond the real 26-secret total clamps down;
 	# shadow_kills can never exceed kills.
@@ -462,26 +464,29 @@ func _check_lan_payload_validation() -> void:
 	EventBus.remote_power_changed.disconnect(power_listener)
 
 # ── economy: absurd values can't desync CoinWallet ─────────────────────
+## The balance belongs to its run: a new run with this wallet, bound the way a load binds it.
+func _bind_wallet(coins: Variant) -> void:
+	SaveSystem._run_id = _SaveStore._new_run_id()
+	_ok(SaveSystem._bind_economy({"wallet": {"coins": coins, "purchase_marker": SecurityVault.purchase_marker()}}, SaveSystem._run_id), "a run binds a wallet of %s" % [coins])
+
 func _check_coin_wallet_absurd_values() -> void:
-	CoinWallet.from_dict({"coins": 999999999999})
+	_bind_wallet(999999999999)
 	_ok(CoinWallet.get_coins() == CoinWallet.MAX_COINS, "absurd huge coins clamps to MAX_COINS")
-	CoinWallet.from_dict({"coins": -500})
+	_bind_wallet(-500)
 	_ok(CoinWallet.get_coins() == 0, "negative coins clamps to 0")
-	CoinWallet.from_dict({"coins": "not_a_number"})
+	_bind_wallet("not_a_number")
 	var c: int = CoinWallet.get_coins()
 	_ok(c >= 0 and c <= CoinWallet.MAX_COINS, "non-numeric coins field doesn't crash or desync (%d)" % c)
 	CoinWallet.from_dict({})
 
 
 func _check_coin_wallet_spend_bounds() -> void:
-	var prior: Dictionary = CoinWallet.to_dict()
-	CoinWallet.from_dict({"coins": 50})
+	_bind_wallet(50)
 	var overspent: bool = CoinWallet.try_spend(1000)
 	_ok(not overspent and CoinWallet.get_coins() == 50,
 		"wallet rejects an unaffordable purchase and preserves the balance")
 	var spent: bool = CoinWallet.try_spend(50)
 	_ok(spent and CoinWallet.get_coins() == 0, "wallet accepts a purchase at the exact balance")
-	CoinWallet.from_dict(prior)
 
 func _check_shop_flashlight_upgrades_roundtrip() -> void:
 	var prior: Dictionary = UpgradeSystem.to_dict()
@@ -492,9 +497,13 @@ func _check_shop_flashlight_upgrades_roundtrip() -> void:
 	_ok(UpgradeSystem.apply(brightness), "shop flashlight brightness upgrade applies")
 	_ok(UpgradeSystem.apply(battery), "shop flashlight battery upgrade applies")
 	var snapshot: Dictionary = UpgradeSystem.to_dict()
+	var upgraded: String = SaveSystem.get_run_id()
+	_bind_wallet(0)
 	UpgradeSystem.reset()
 	_ok(not UpgradeSystem.is_applied(brightness) and not UpgradeSystem.is_applied(battery),
 		"shop flashlight upgrade flags clear before reload")
+	_ok(SaveSystem._bind_economy({}, upgraded), "the upgraded run binds again")
+	SaveSystem._run_id = upgraded
 	UpgradeSystem.from_dict(snapshot)
 	_ok(UpgradeSystem.is_applied(brightness), "shop flashlight brightness upgrade survives reload")
 	_ok(UpgradeSystem.is_applied(battery), "shop flashlight battery upgrade survives reload")
@@ -580,14 +589,14 @@ func _check_district_id_injection_defended() -> void:
 func _check_cross_save_swap_rejected() -> void:
 	var slot_a := _SLOT
 	var slot_b := _SLOT + 1
-	CoinWallet.from_dict({}); CoinWallet.add(111)
-	SaveSystem.save_slot(slot_a)
-	CoinWallet.from_dict({}); CoinWallet.add(222)
-	SaveSystem.save_slot(slot_b)
+	_bind_wallet(111)
+	_ok(SaveSystem.save_slot(slot_a), "slot A is saved")
+	_bind_wallet(222)
+	_ok(SaveSystem.save_slot(slot_b), "slot B is saved")
 	var path_a := "user://tls_savegame_slot%d.save" % slot_a
 	var path_b := "user://tls_savegame_slot%d.save" % slot_b
 	DirAccess.copy_absolute(path_b, path_a)  # foreign (but validly signed) file dropped into slot A
-	CoinWallet.from_dict({}); CoinWallet.add(111)  # restore A's pre-load wallet state to check against
+	_bind_wallet(111)  # restore A's pre-load wallet state to check against
 	var loaded := SaveSystem.load_slot(slot_a)
 	_ok(not loaded and CoinWallet.get_coins() == 111,
 		"a validly-signed save from another slot is rejected by slot_id, not silently adopted as this slot (loaded=%s coins=%d)" % [loaded, CoinWallet.get_coins()])
@@ -604,8 +613,7 @@ func _check_cross_save_swap_rejected() -> void:
 ## level survived a player asking for a genuinely fresh start. Backs up
 ## and restores SAVE_PATH/.bak around the call since wipe_all_saves()
 ## operates on the real main save path, not a scratch slot like every
-## other check in this file (MAX_SLOTS=4, so the 96/97 scratch slots
-## other checks use are outside its per-slot delete loop and unaffected).
+## other check in this file (the slot check writes its pair after it).
 func _check_reset_progress_clears_ng_plus() -> void:
 	var main_path := "user://tls_savegame.save"
 	var backups: Dictionary = {}
@@ -649,7 +657,7 @@ func _check_leaderboard_signed_and_validated() -> void:
 	f.close()
 	LocalLeaderboard._runs = []
 	LocalLeaderboard._load()
-	var migrated: Variant = SaveSystem.read_signed(path)
+	var migrated: Variant = _SaveStore.read_signed(path)
 	_ok(LocalLeaderboard._runs.size() == 1 and migrated is Array and migrated.size() == 1 and SecurityVault.has_checkpoint(path),
 		"legacy leaderboard keeps only well-formed entries and is re-saved signed (%d kept)" % LocalLeaderboard._runs.size())
 	f = FileAccess.open(path, FileAccess.WRITE)

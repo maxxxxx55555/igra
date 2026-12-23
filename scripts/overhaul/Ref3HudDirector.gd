@@ -10,7 +10,6 @@ const COL_BG_DEEP: Color = Color("#060f13")
 const COL_BRONZE: Color = Color("#5a4a2a")
 const COL_AMBER: Color = Color("#d4a94e")
 const COL_IVORY: Color = Color("#e6dfd1")
-const COL_ASH: Color = Color("#8a8a85")
 const RADAR_MASK_SHADER: String = "res://shaders/overhaul/circular_radar_mask.gdshader"
 
 
@@ -71,7 +70,7 @@ static func arrange_ref3_stat_bars(hud_root: Node, viewport_size: Vector2, inset
 		return
 	var x0: float = inset.x + 24.0
 	var y0: float = inset.y + 14.0
-	var h: float = 132.0
+	var h: float = 58.0
 
 	top_left.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	top_left.position = Vector2(x0, y0)
@@ -98,7 +97,7 @@ static func arrange_ref3_stat_bars(hud_root: Node, viewport_size: Vector2, inset
 		backing.add_theme_stylebox_override("panel", sb)
 		backing.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		backing.position = Vector2(x0 - 10.0, y0 - 6.0)
-		backing.size = Vector2(210.0, h + 10.0)
+		backing.size = Vector2(210.0, h + 6.0)
 
 
 static func apply_circular_radar_style(mini_btn: Control, mini_canvas: Control, viewport_size: Vector2, inset: Vector4) -> float:
@@ -136,25 +135,25 @@ static func apply_circular_radar_style(mini_btn: Control, mini_canvas: Control, 
 static func make_objective_card_style() -> StyleBoxFlat:
 	# Borderless dark translucent editorial strip with 2px left amber accent ONLY
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(COL_BG_DEEP, 0.56)
+	sb.bg_color = Color(COL_BG_DEEP, 0.96)
 	sb.border_color = Color(COL_AMBER, 0.65)
 	sb.border_width_left = 2
 	sb.border_width_top = 0
 	sb.border_width_right = 0
 	sb.border_width_bottom = 0
 	sb.set_corner_radius_all(1)
-	sb.content_margin_left = 12.0
-	sb.content_margin_right = 12.0
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
 	sb.content_margin_top = 7.0
 	sb.content_margin_bottom = 7.0
 	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
-	sb.shadow_size = 10
+	sb.shadow_size = 5
 	return sb
 
 
 static func make_ref3_touch_button_style(pressed: bool, primary: bool = false) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(COL_BG_DEEP, 0.86) if pressed else Color(COL_BG, 0.58)
+	sb.bg_color = Color(COL_BG_DEEP, 0.86) if pressed else Color(COL_BG, 0.72)
 	sb.border_color = Color(COL_AMBER, 0.85) if (pressed or primary) else Color(COL_BRONZE, 0.52)
 	sb.set_border_width_all(2 if (pressed or primary) else 1)
 	sb.set_corner_radius_all(48)

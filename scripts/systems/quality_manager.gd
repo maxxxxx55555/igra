@@ -7,7 +7,7 @@ extends Node
 ## выбрал сам игрок в настройках (авто-подъём не должен превышать то,
 ## что игрок выставил вручную).
 ##
-## Session 23 (docs/CORRECTION_LOG.md 241): Low and Medium cap the frame rate at 30, where 45 FPS never comes, so a manager that had stepped down could not step up again, and the 29.x FPS
+## Low and Medium default to 30 FPS unless the player chose another cap. A tier holding 30 cannot reach 45 to step up, and the 29.x FPS
 ## of a machine that holds the cap counted as "under 30". Both limits are no higher than CAP_SHARE of the cap now; each drop doubles the wait before the next raise, so a machine that cannot
 ## hold a tier does not flip between two every 15 s; the tier the player chose is kept under `graphics_ceiling`, because the one the manager applies is saved with the settings.
 
@@ -18,6 +18,7 @@ const RAISE_AFTER: float = 10.0
 const CAP_SHARE: float = 0.9
 
 var enabled: bool = true
+var _sample_elapsed := 0.0
 var _low_timer: float = 0.0
 var _stable_timer: float = 0.0
 var _raise_after: float = RAISE_AFTER
@@ -36,14 +37,26 @@ func _exit_tree() -> void:
 func _on_settings_changed(key: String, value: Variant) -> void:
 	if key != "graphics_tier" or _adjusting_self:
 		return
+	_sample_elapsed = 0.0
 	_ceiling = int(value)
-	SettingsManager.set_setting("graphics_ceiling", int(value))
+	_store_ceiling()
 	_raise_after = RAISE_AFTER
 	_low_timer = 0.0
 	_stable_timer = 0.0
 
 func _process(delta: float) -> void:
-	step(Engine.get_frames_per_second(), delta)
+	# The engine reports a one-second rate. Avoid 60 identical settings
+	# lookups while still accounting for all elapsed play time.
+	if not enabled or not GameManager.is_playing() or get_tree().paused:
+		_sample_elapsed = 0.0
+		_low_timer = 0.0
+		_stable_timer = 0.0
+		return
+	_sample_elapsed += delta
+	if _sample_elapsed >= 0.25:
+		var elapsed := _sample_elapsed
+		_sample_elapsed = 0.0
+		step(Engine.get_frames_per_second(), elapsed)
 
 ## One reading of the frame rate (the last second), taken `delta` seconds after the one before.
 func step(fps: float, delta: float) -> void:
@@ -52,6 +65,7 @@ func step(fps: float, delta: float) -> void:
 		_stable_timer = 0.0
 		return
 	var tier := int(SettingsManager.get_setting("graphics_tier", 2))
+	# Use the running cap, not the visual preset: Medium may run at 30, 60, or 120.
 	var effective_cap: float = float(Engine.max_fps) if Engine.max_fps > 0 else 60.0
 	var limit: float = effective_cap * CAP_SHARE
 	if fps < minf(LOW_FPS, limit):
@@ -71,8 +85,13 @@ func step(fps: float, delta: float) -> void:
 		_low_timer = 0.0
 		_stable_timer = 0.0
 
+func _store_ceiling() -> void:
+	# set_setting broadcasts to every settings listener, even on a no-op.
+	if int(SettingsManager.get_setting("graphics_ceiling", -1)) != _ceiling:
+		SettingsManager.set_setting("graphics_ceiling", _ceiling)
+
 func _set_tier(idx: int) -> void:
 	_adjusting_self = true
-	SettingsManager.set_setting("graphics_ceiling", _ceiling)
+	_store_ceiling()
 	SettingsManager.set_graphics_tier(idx)
 	_adjusting_self = false

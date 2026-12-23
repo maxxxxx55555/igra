@@ -52,7 +52,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	if not visible:
+	if not visible or self_modulate.a <= 0.0:  # muted by street_wetness.gd in DARK: a clear full-screen rect still costs a draw
 		return
 	var r := get_rect()
 	if _fog > 0.0:

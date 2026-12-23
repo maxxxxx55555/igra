@@ -20,8 +20,26 @@ static func box(fill: Color, edge: Color = EDGE, width: int = 1, radius: int = 0
 	style.set_content_margin_all(pad)
 	return style
 
-static func _lit(color: Color, by: float) -> Color:
-	return color.lerp(Color.WHITE, by)
+static func badge(ink: Color, radius: int = 2) -> StyleBoxFlat:
+	var face := box(BG, ink, 0, radius, 2.0)
+	face.border_width_left = 2
+	face.content_margin_left = 10
+	face.content_margin_right = 10
+	return face
+
+static func style_choice(button: Button) -> void:
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled"]:
+		var selected := state in [&"pressed", &"hover_pressed"]
+		var face := ThemeProvider.button_style(state, &"row")
+		face.bg_color = RAISED if selected or state == &"hover" else PANEL
+		face.border_width_left = 4 if selected else 0
+		face.border_width_bottom = 0 if selected else 1
+		face.border_color = AMBER if selected else ThemeProvider.COLOR_BORDER
+		face.content_margin_top = 6
+		face.content_margin_bottom = 6
+		button.add_theme_stylebox_override(state, face)
+
 
 ## Pack cells retain grid selection; action, row and tab roles stay visually distinct.
 static func style_button(button: Button, kind: StringName, active: bool = false) -> void:
@@ -33,13 +51,24 @@ static func style_button(button: Button, kind: StringName, active: bool = false)
 		if kind == &"tab":
 			for state: StringName in [&"normal", &"hover", &"pressed"]:
 				var style := button.get_theme_stylebox(state) as StyleBoxFlat
+				if style == null:
+					continue
+				style.content_margin_left = 8.0
+				style.content_margin_right = 8.0
 				style.border_width_left = 0
 				style.border_width_bottom = 2 if active else 0
 		return
-	var edge := AMBER if active else EDGE
 	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
-		var fill: Color = RAISED if state == &"normal" else PANEL
-		button.add_theme_stylebox_override(state, box(fill, edge, 2 if active else 1, 0, 12.0))
+		var lit := active or state == &"hover"
+		var face := box(RAISED if lit else BG, ThemeProvider.COLOR_BORDER, 1, 2, 12.0)
+		if active:
+			face.border_color = AMBER
+			face.set_border_width_all(2)
+		elif lit:
+			face.border_color = ThemeProvider.COLOR_AMBER_DIM
+		if state == &"pressed":
+			face.bg_color = PANEL
+		button.add_theme_stylebox_override(state, face)
 	button.add_theme_stylebox_override("focus", ThemeProvider.button_style(&"focus"))
 	button.add_theme_color_override("font_color", TEXT)
 	button.add_theme_color_override("font_disabled_color", TEXT_DIM)

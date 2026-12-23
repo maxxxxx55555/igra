@@ -29,16 +29,22 @@ signal district_won(hope: int, streak: int)
 
 var objective: Objective = Objective.FIND_FUSES
 var architect_phase: Architect = Architect.STALK
+# Runtime values stay in the vault. Only dirty flags survive a physics step.
+var safe_zone_step: Callable
+var _charge_dirty := true
+var _heat_dirty := true
 var battery: float:
 	get: return SecurityVault.get_guarded_float("runtime_survival_battery", 100.0)
 	set(value):
 		if is_finite(value):
 			SecurityVault.set_guarded_float("runtime_survival_battery", clampf(value, 0.0, 100.0))
+			_charge_dirty = true
 var warmth: float:
 	get: return SecurityVault.get_guarded_float("runtime_survival_warmth", 100.0)
 	set(value):
 		if is_finite(value):
 			SecurityVault.set_guarded_float("runtime_survival_warmth", clampf(value, 0.0, 100.0))
+			_heat_dirty = true
 var hope: int = 0
 var streak: int = 0
 var core_hp: float = 100.0
@@ -51,6 +57,9 @@ var _vault: Node
 var _entry: Vector3
 var _has_entry: bool = false
 var _last_scene: Node
+var _district_id: StringName = &""
+var _district_cold := 1.0
+var _shelters: Array[Node] = []
 var _repair_running: bool = false
 var _repair_wait: float = 0.0
 var _spark_time: float = 0.0
@@ -74,11 +83,322 @@ var _spent_lamp: SpotLight3D
 var _lamp_baselines: Dictionary = {}
 var _flash_baselines: Dictionary = {}
 
+# Only real collision bodies and the interactive door. The thousands of
+# inert street decorations, open thresholds and ejected casings stay silent.
+const INTERACTIVE_DOOR := preload("res://scripts/gameplay/door.gd")
+const HEAVY_IMPACT_RADIUS := 14.0
+const DOOR_SLAM_RADIUS := 12.0
+var _impact_sources: Dictionary = {}
+
+const GRID_LOAD_WARNING := preload("res://assets/audio/sfx/interact/fuse_insert.ogg")
+const GRID_LOAD_IMPACT := preload("res://assets/audio/sfx/interact/fuse_box_close.ogg")
+const RELAY_LISTEN_SFX: Array[AudioStream] = [
+	GRID_LOAD_WARNING,
+	GRID_LOAD_IMPACT,
+	preload("res://assets/audio/sfx/interact/cabinet_open.ogg"),
+]
+const RELAY_LISTEN_DISTANCE: Array[float] = [11.0, 14.0, 17.0]
+const GRID_BATTERY_FLOOR := 10.0
+const GRID_BEAM_RADIUS_SQUARED := 7.0 * 7.0
+
+var _pacing_district: int = -1
+var _relay_listened: Dictionary = {}
+var _relay_listen_left: float = 0.0
+var _grid_load_profile := Vector4.ZERO
+var _grid_load_origin := Vector3.INF
+var _grid_load_left: float = 0.0
+var _grid_load_district: int = -1
+var _grid_load_actor: int = 0
+var _grid_load_suspended: bool = false
+
 
 func _ready() -> void:
 	add_to_group(&"gameplay_director")
+	get_tree().node_added.connect(_watch_prop)
+	Wave2Flow.relay_collected.connect(_on_relay_pair)
+	Wave2Flow.district_cycle_started.connect(_on_district_cycle_started)
+	EventBus.game_state_changed.connect(_on_pacing_state_changed)
 	# Resolve after sibling autoloads have completed their ready callbacks.
 	_initialize_district.call_deferred()
+
+
+# Acquisition only; loading a checkpoint does not replay a warning or its noise.
+func _on_relay_pair() -> void:
+	if not GameManager.is_playing() or get_tree().paused:
+		return
+	var count := Wave2Flow.parts_collected()
+	if count <= 0 or count % 2 != 0:
+		return
+	var actor := GameManager.player as Node3D
+	if not _live_anchor(actor) or _is_concealed(actor):
+		return
+	var idx := Wave2Flow.get_district_index()
+	if DistrictSceneFactory.DISTRICTS[idx] != StringName(DistrictManager.current_district):
+		return
+	var token := Wave2Flow.relay_at(count)
+	for node: Node in get_tree().get_nodes_in_group(&"interactable"):
+		var relay := node as Wave2Interactable
+		if relay == null or relay.kind != &"relay" or relay.district_index != idx or relay.part_id != token or not _live_anchor(relay):
+			continue
+		var at := relay.global_position
+		var careful := _careful(actor)
+		if idx < 3:
+			_play_pacing_sound(Wave2GameBridge.RELAY_TICK, at, -17.0 if careful else -8.0)
+			var radius := 4.5 if careful else 11.0 + 0.9 * float(idx) + float(count)
+			EventBus.noise_emitted.emit(Vector2(at.x, at.z), radius)
+		elif not _queue_grid_load(idx, Wave2Flow.grid_load_profile(count), at, actor):
+			_play_pacing_sound(Wave2GameBridge.RELAY_TICK, at, -17.0)
+		return
+
+
+func _careful(actor: Node3D) -> bool:
+	return (actor.has_method(&"is_sneaking") and bool(actor.call(&"is_sneaking"))) or InputService.is_stealth_toggled()
+
+
+func _is_concealed(actor: Node3D) -> bool:
+	return actor.get("_in_hiding") == true or bool(actor.get_meta(&"inside_well", false))
+
+
+func _play_pacing_sound(clip: AudioStream, at: Vector3, volume: float) -> bool:
+	# Use the same spatial pool and reserve warning voices for actual attacks.
+	if get_tree().has_group(&"monster_warning_voices") or not AudioManager.has_voice_room(3):
+		return false
+	return AudioManager.play_sound_3d(clip, at, volume, &"Environment") != null
+
+
+func _on_district_cycle_started(idx: int) -> void:
+	_pacing_district = idx
+	_clear_grid_load()
+	_relay_listen_left = 0.45
+	_relay_listened.clear()
+
+
+func _on_pacing_state_changed(state: int) -> void:
+	if state in [GameManager.GameState.MENU, GameManager.GameState.DEAD, GameManager.GameState.WIN]:
+		_on_district_cycle_started(-1)
+	elif state == GameManager.GameState.PAUSED and _grid_load_district >= 0:
+		_grid_load_suspended = true
+
+
+func report_switch_repair(district_id: StringName, stage: int, at: Vector3) -> void:
+	if StringName(DistrictManager.current_district) != district_id:
+		return
+	var idx := Wave2Flow.get_district_index()
+	if DistrictSceneFactory.DISTRICTS[idx] == district_id:
+		_queue_grid_load(idx, Wave2Flow.grid_load_profile(stage, true), at, GameManager.player as Node3D)
+
+
+func _queue_grid_load(idx: int, pacing: Vector4, at: Vector3, actor: Node3D) -> bool:
+	if pacing == Vector4.ZERO or _grid_load_district >= 0 or not at.is_finite():
+		return false
+	if not GameManager.is_playing() or get_tree().paused or UIManager.is_hud_blocked() or not _live_anchor(actor):
+		return false
+	if PuzzleSystem.is_grid_shunted(StringName(DistrictManager.current_district)):
+		# Routing the real D10 cable box kills both the aftershock and local beam load.
+		pacing = Vector4(pacing.x, pacing.y * 0.40, 0.0, 0.0)
+	_grid_load_profile = pacing
+	_grid_load_district = idx
+	_grid_load_actor = actor.get_instance_id()
+	_grid_load_origin = at
+	_grid_load_left = pacing.x
+	_grid_load_suspended = false
+	_show_grid_warning()
+	return true
+
+
+func _show_grid_warning() -> void:
+	_play_pacing_sound(GRID_LOAD_WARNING, _grid_load_origin, -11.0)
+	var hint_key := "HINT_FLASHLIGHT" if _grid_load_profile.w > 0.0 else "HUD_HINT_NOISE"
+	var hint := LocalizationManager.t(hint_key)
+	EventBus.toast_requested.emit("%s %s" % [LocalizationManager.t("CABLE_SHORT_CIRCUIT"), hint], "danger")
+
+
+func _clear_grid_load() -> void:
+	_grid_load_district = -1
+	_grid_load_actor = 0
+	_grid_load_left = 0.0
+	_grid_load_profile = Vector4.ZERO
+	_grid_load_origin = Vector3.INF
+	_grid_load_suspended = false
+
+
+func _tick_grid_load(actor: Node3D, delta: float) -> void:
+	if _grid_load_district < 0:
+		return
+	if (not _live_anchor(actor) or actor.get_instance_id() != _grid_load_actor
+			or _grid_load_district != _pacing_district
+			or DistrictSceneFactory.DISTRICTS[_grid_load_district] != StringName(DistrictManager.current_district)):
+		_clear_grid_load()
+		return
+	if not GameManager.is_playing() or get_tree().paused or UIManager.is_hud_blocked():
+		_grid_load_suspended = true
+		return
+	if _grid_load_suspended:
+		_grid_load_suspended = false
+		_grid_load_left = maxf(_grid_load_left, _grid_load_profile.x)
+		_show_grid_warning()
+		return
+	_grid_load_left -= delta
+	if _grid_load_left > 0.0:
+		return
+	var at := _grid_load_origin
+	var pacing := _grid_load_profile
+	var concealed := _is_concealed(actor)
+	var careful := concealed or _careful(actor)
+	var radius := pacing.y * (0.38 if careful else 1.0)
+	# A recent report holds a real position; it never reveals the player's new path.
+	_play_pacing_sound(GRID_LOAD_IMPACT, at, -13.0 if careful else -6.0)
+	if pacing.z > 0.0:
+		_grid_load_profile = Vector4(pacing.z, pacing.y * 0.66, 0.0, 0.0)
+		_grid_load_left = pacing.z
+	else:
+		_clear_grid_load()
+	EventBus.noise_emitted.emit(Vector2(at.x, at.z), radius)
+	if (pacing.w > 0.0 and not concealed and _live_anchor(actor) and GameManager.is_playing()
+			and actor.get("flashlight_enabled") == true and actor.global_position.distance_squared_to(at) <= GRID_BEAM_RADIUS_SQUARED
+			and not LightGrid.is_lit(actor.global_position, 0.3) and actor.has_method(&"consume_battery") and actor.has_method(&"get_battery")):
+		var charge := float(actor.call(&"get_battery"))
+		var cost := minf(pacing.w, maxf(charge - GRID_BATTERY_FLOOR, 0.0))
+		if is_finite(cost) and cost > 0.0:
+			actor.call(&"consume_battery", cost)
+
+
+func _listening_relay(node: Node, idx: int) -> Wave2Interactable:
+	var relay := node as Wave2Interactable
+	if not _live_anchor(relay) or relay.kind != &"relay" or not relay.can_interact() or relay.district_index != idx:
+		return null
+	if (idx == 0 and relay.name == &"RelayPart_01") or _relay_listened.has(relay.part_id):
+		return null
+	return relay
+
+
+func _tick_relay_listen(actor: Node3D, delta: float) -> void:
+	var idx := _pacing_district
+	if idx < 0 or idx >= RELAY_LISTEN_DISTANCE.size() or Wave2Flow.get_state() != Wave2Flow.STATE_SCAVENGE:
+		return
+	_relay_listen_left -= delta
+	if _relay_listen_left > 0.0:
+		return
+	_relay_listen_left = 0.38
+	if idx == 0 and Wave2Flow.parts_collected() == 0:
+		return  # D1's first deliberate sweep is owned exclusively by Wave2GameBridge.
+	if (not GameManager.is_playing() or get_tree().paused or UIManager.is_hud_blocked()
+			or not _live_anchor(actor) or _is_concealed(actor) or not MusicManager._audio_unlocked
+			or DistrictSceneFactory.DISTRICTS[idx] != StringName(DistrictManager.current_district)):
+		return
+	var eye := actor.get_viewport().get_camera_3d()
+	var lights_on: bool = actor.get("flashlight_enabled") == true
+	if eye == null:
+		return
+	if lights_on:
+		if not actor.has_method(&"has_swept_beam") or not actor.call(&"has_swept_beam"):
+			return
+	elif not _careful(actor):
+		return
+	var limit := RELAY_LISTEN_DISTANCE[idx] if lights_on else 5.5
+	var nearest: Wave2Interactable
+	var target := Vector3.INF
+	var best := limit * limit
+	# There are at most eight relays and this search runs only during D1–D3,
+	# at most once every 0.38 s. No scans or rays in the warning hot path.
+	for node: Node in get_tree().get_nodes_in_group(&"interactable"):
+		var relay := _listening_relay(node, idx)
+		if relay == null:
+			continue
+		var at := relay.global_position + Vector3.UP * 0.30
+		var offset := at - eye.global_position
+		var d2 := offset.length_squared()
+		if d2 >= best or d2 <= 0.01:
+			continue
+		if lights_on and (not eye.is_position_in_frustum(at) or -eye.global_basis.z.dot(offset.normalized()) < 0.72):
+			continue
+		nearest = relay
+		target = at
+		best = d2
+	if nearest == null or not actor is CollisionObject3D:
+		return
+	var ray := PhysicsRayQueryParameters3D.create(eye.global_position, target, 1, [(actor as CollisionObject3D).get_rid()])
+	if not actor.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+		return
+	if _play_pacing_sound(RELAY_LISTEN_SFX[idx], target, -17.5 if lights_on else -21.0):
+		_relay_listened[nearest.part_id] = true
+		_relay_listen_left = 2.20
+
+
+func _watch_prop(node: Node) -> void:
+	if node is RigidBody3D:
+		node.ready.connect(_watch_body.bind(node), CONNECT_ONE_SHOT)
+	elif node is StaticBody3D and node.get_script() == INTERACTIVE_DOOR:
+		_register_impact_source(node)
+
+
+func _watch_body(body: RigidBody3D) -> void:
+	var label := String(body.name).to_lower()
+	if not (body.is_in_group(&"barrels") or body.is_in_group(&"crates") or "barrel" in label or "crate" in label):
+		return
+	body.max_contacts_reported = maxi(body.max_contacts_reported, 4)
+	_register_impact_source(body)
+
+
+func _register_impact_source(prop: Node3D) -> void:
+	var id := prop.get_instance_id()
+	_impact_sources[id] = {"node": prop, "cooldown": 0.0, "motion": null}
+	prop.tree_exiting.connect(_forget_prop.bind(id), CONNECT_ONE_SHOT)
+
+
+func _forget_prop(id: int) -> void:
+	_impact_sources.erase(id)
+
+
+func _listen_for_impacts(delta: float) -> void:
+	for entry: Dictionary in _impact_sources.values():
+		var prop := entry.node as Node3D
+		if not _live_anchor(prop):
+			continue
+		entry.cooldown = maxf(0.0, float(entry.cooldown) - delta)
+		if prop is RigidBody3D:
+			var body := prop as RigidBody3D
+			if body.sleeping or float(entry.cooldown) > 0.0:
+				continue
+			var state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+			if state == null:
+				continue
+			# Select the hardest contact of this tick. Reject resting weight,
+			# roll chatter and the remaining contacts on a bouncing prop.
+			var strongest := body.mass * 1.15
+			var impact := Vector3.INF
+			for index in state.get_contact_count():
+				var impulse := state.get_contact_impulse(index).length()
+				if impulse > strongest:
+					strongest = impulse
+					impact = state.get_contact_local_position(index)
+			if impact.is_finite():
+				entry.cooldown = 0.55
+				EventBus.noise_emitted.emit(Vector2(impact.x, impact.z), HEAVY_IMPACT_RADIUS)
+		else:
+			# Existing door.gd creates one movement tween per real interaction,
+			# including the closed, locked panel striking its frame.
+			var motion := prop.get("_movement") as Tween
+			if motion != null and motion != entry.motion:
+				entry.motion = motion
+				if float(entry.cooldown) <= 0.0:
+					entry.cooldown = 0.30
+					var at := prop.global_position
+					EventBus.noise_emitted.emit(Vector2(at.x, at.z), DOOR_SLAM_RADIUS)
+
+
+func _exit_tree() -> void:
+	var tree := get_tree()
+	if tree != null and tree.node_added.is_connected(_watch_prop):
+		tree.node_added.disconnect(_watch_prop)
+	_impact_sources.clear()
+	if is_instance_valid(Wave2Flow):
+		if Wave2Flow.relay_collected.is_connected(_on_relay_pair):
+			Wave2Flow.relay_collected.disconnect(_on_relay_pair)
+		if Wave2Flow.district_cycle_started.is_connected(_on_district_cycle_started):
+			Wave2Flow.district_cycle_started.disconnect(_on_district_cycle_started)
+	if is_instance_valid(EventBus) and EventBus.game_state_changed.is_connected(_on_pacing_state_changed):
+		EventBus.game_state_changed.disconnect(_on_pacing_state_changed)
 
 
 func _initialize_district() -> void:
@@ -87,6 +407,10 @@ func _initialize_district() -> void:
 	_vault = get_node_or_null(vault_path)
 	_validate_vault()
 	load_progress()
+
+
+func _live_anchor(node: Node3D) -> bool:
+	return is_instance_valid(node) and node.is_inside_tree() and not node.is_queued_for_deletion()
 
 
 func _player() -> Node3D:
@@ -111,13 +435,34 @@ func _physics_process(delta: float) -> void:
 		return
 	var actor: Node3D = _player()
 	if actor == null:
+		if _grid_load_district >= 0:
+			_clear_grid_load()
 		_fog_tick(delta)
 		return
-	if not _has_entry or _last_scene != get_tree().current_scene:
-		_last_scene = get_tree().current_scene
+	_tick_grid_load(actor, delta)
+	if actor == GameManager.player:
+		_tick_relay_listen(actor, delta)
+	if not _impact_sources.is_empty() and GameManager.is_playing() and not get_tree().paused:
+		_listen_for_impacts(delta)
+	var scene := get_tree().current_scene
+	var district := StringName(DistrictManager.current_district)
+	if not _has_entry or _last_scene != scene or _district_id != district:
+		if _last_scene != scene or _district_id != district:
+			_remove_core()
+			_use_projection = false
+			_unreachable_time = 0.0
+			_fog_lamp_cache_timer = 0.0
+			_fog_refresh = 0.0
+			_lamp_baselines.clear()
+			if _last_scene != scene:
+				_flash_baselines.clear()
+		_last_scene = scene
+		_district_id = district
+		_district_cold = float(DistrictArchitect11.blueprint(district).cold_mult)
 		_entry = actor.global_position
 		_has_entry = true
 		_repair_running = false
+		_scene_clock = 0.0
 		_refresh_scene()
 	_scene_clock += delta
 	if _scene_clock >= 0.5:
@@ -134,7 +479,7 @@ func _physics_process(delta: float) -> void:
 		Objective.STEALTH_DARKNESS:
 			_dark_time += delta
 			var exit_node: Node3D = get_tree().get_first_node_in_group(&"darkness_exit") as Node3D
-			if (exit_node != null and actor.global_position.distance_to(exit_node.global_position) <= reach) or _dark_time >= 75.0:
+			if (_live_anchor(exit_node) and actor.global_position.distance_squared_to(exit_node.global_position) <= reach * reach) or _dark_time >= 75.0:
 				enter_boss_arena()
 		Objective.BOSS_ARCHITECT:
 			_ensure_core(actor)
@@ -153,14 +498,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _station_position() -> Vector3:
 	var station: Node3D = get_tree().get_first_node_in_group(&"substation") as Node3D
-	if station == null:
+	if not _live_anchor(station):
 		return _entry
 	# A blocked or unloaded substation can also be serviced at district entry.
 	var actor: Node3D = _player()
 	if _repair_wait >= 60.0 and actor != null and actor.global_position.distance_to(_entry) <= reach:
 		return _entry
 	var panel: Node3D = station.get_node_or_null(^"RepairPoint") as Node3D
-	return panel.global_position if panel != null else station.global_position
+	return panel.global_position if _live_anchor(panel) else station.global_position
 
 
 func _facing_panel(actor: Node3D) -> bool:
@@ -306,6 +651,8 @@ func _has_placed_fuse(slot: int) -> bool:
 
 
 func _refresh_fuses() -> void:
+	if not get_tree().has_group(&"fuse_pickup"):
+		return
 	for node: Node in get_tree().get_nodes_in_group(&"fuse_pickup"):
 		var item: Node3D = node as Node3D
 		var slot: int = _slot(node)
@@ -326,65 +673,97 @@ func _refresh_fuses() -> void:
 
 func _refresh_scene() -> void:
 	_refresh_fuses()
+	# Group queries return a new Array, even for an empty district.
+	if get_tree().has_group(&"shelter"):
+		_shelters = get_tree().get_nodes_in_group(&"shelter")
+	else:
+		_shelters.clear()
 	var dim: bool = objective == Objective.STEALTH_DARKNESS or objective == Objective.BOSS_ARCHITECT
-	for node: Node in get_tree().get_nodes_in_group(&"streetlamp"):
-		var lamp: Light3D = node as Light3D
-		if lamp != null:
-			var id: int = lamp.get_instance_id()
-			if dim:
-				if not _lamp_baselines.has(id):
-					_lamp_baselines[id] = lamp.light_energy
-				lamp.light_energy = float(_lamp_baselines[id]) * 0.8
-			elif _lamp_baselines.has(id):
-				lamp.light_energy = float(_lamp_baselines[id])
-				_lamp_baselines.erase(id)
+	if get_tree().has_group(&"streetlamp"):
+		_refresh_lamps(dim)
 	var flash: SpotLight3D = _flashlight()
 	if flash != null:
 		var id: int = flash.get_instance_id()
 		if dim:
 			if not _flash_baselines.has(id):
 				_flash_baselines[id] = flash.spot_range
-			flash.spot_range = 14.0
+			if flash.spot_range != 14.0:
+				flash.spot_range = 14.0
 		elif _flash_baselines.has(id):
 			flash.spot_range = float(_flash_baselines[id])
 			_flash_baselines.erase(id)
+
+
+func _refresh_lamps(dim: bool) -> void:
+	# Reuse this census for the fog pass rather than scanning the same group twice.
+	_fog_lamp_cache.clear()
+	_fog_lamp_cache_timer = 1.0
+	for node: Node in get_tree().get_nodes_in_group(&"streetlamp"):
+		var lamp: Light3D = node as Light3D
+		if lamp != null:
+			_fog_lamp_cache.append(lamp)
+			var id: int = lamp.get_instance_id()
+			if dim:
+				if not _lamp_baselines.has(id):
+					_lamp_baselines[id] = lamp.light_energy
+				var energy := float(_lamp_baselines[id]) * 0.8
+				if not is_equal_approx(lamp.light_energy, energy):
+					lamp.light_energy = energy
+			elif _lamp_baselines.has(id):
+				lamp.light_energy = float(_lamp_baselines[id])
+				_lamp_baselines.erase(id)
 
 
 func _tick_survival(actor: Node3D, delta: float) -> void:
 	var flash: SpotLight3D = _flashlight()
 	var lit: bool = flash != null and flash.is_visible_in_tree() and flash.light_energy > 0.0
 	var sheltered: bool = bool(actor.get_meta("inside_district_building", false))
-	for node: Node in get_tree().get_nodes_in_group(&"shelter"):
-		var heat: Node3D = node as Node3D
-		if heat != null and actor.global_position.distance_squared_to(heat.global_position) <= 25.0:
+	for node: Node in _shelters:
+		if not is_instance_valid(node):
+			continue
+		var heat := node as Node3D
+		if _live_anchor(heat) and actor.global_position.distance_squared_to(heat.global_position) <= 25.0:
 			sheltered = true
 			break
 	var difficulty: float = difficulty_multiplier()
-	battery = clampf(battery + delta * (-0.42 * difficulty if lit else 1.25), 0.0, 100.0)
-	warmth = clampf(warmth + delta * (2.4 if sheltered else -0.085 * difficulty * clampf(tension_cold_mult * float(DistrictArchitect11.blueprint(StringName(DistrictManager.current_district)).cold_mult), 0.5, 2.0)), 0.0, 100.0)
-	if lit and battery <= 0.0:
+	# Each property read authenticates a value. Resolve once per tick, never
+	# hold an unguarded copy between ticks or rewrite an unchanged cap.
+	var charge := battery
+	var heat_left := warmth
+	var next_charge := clampf(charge + delta * (-0.42 * difficulty if lit else 1.25), 0.0, 100.0)
+	var next_heat := clampf(heat_left + delta * (2.4 if sheltered else -0.085 * difficulty * clampf(tension_cold_mult * _district_cold, 0.5, 2.0)), 0.0, 100.0)
+	if safe_zone_step.is_valid() and GameManager.is_playing() and actor == GameManager.player and not get_tree().paused:
+		var recovered: Vector2 = safe_zone_step.call(delta, actor, next_charge, next_heat)
+		if recovered.is_finite():
+			next_charge = recovered.x
+			next_heat = recovered.y
+	if next_charge != charge:
+		battery = next_charge
+	if next_heat != heat_left:
+		warmth = next_heat
+	if lit and next_charge <= 0.0:
 		flash.visible = false
 		_spent_lamp = flash
-	elif is_instance_valid(_spent_lamp) and _spent_lamp == flash and battery >= 15.0:
+	elif is_instance_valid(_spent_lamp) and _spent_lamp == flash and next_charge >= 15.0:
 		flash.visible = true
 		_spent_lamp = null
 	_meter_clock += delta
 	if _meter_clock >= 0.25:
 		_meter_clock = 0.0
-		_sync_meters()
-		survival_changed.emit(battery, warmth)
+		_sync_meters(next_charge, next_heat, false)
+		survival_changed.emit(next_charge, next_heat)
 
 
 func _ensure_core(actor: Node3D) -> void:
 	var boss: Node3D = get_tree().get_first_node_in_group(&"architect") as Node3D
-	if boss == null or _use_projection:
-		if not is_instance_valid(_fallback_architect):
+	if not _live_anchor(boss) or _use_projection:
+		if not _live_anchor(_fallback_architect):
 			_fallback_architect = Node3D.new()
 			_fallback_architect.name = &"EmergencyArchitect"
 			add_child(_fallback_architect)
 			_fallback_architect.global_position = actor.global_position - actor.global_transform.basis.z.normalized() * 2.5
 		boss = _fallback_architect
-	if is_instance_valid(_core) and _core.get_parent() == boss:
+	if _live_anchor(_core) and _core.get_parent() == boss:
 		return
 	_remove_core(false)
 	_core = Area3D.new()
@@ -595,12 +974,17 @@ func _update_day() -> void:
 		_last_day = day
 
 
-func _sync_meters() -> void:
-	if is_instance_valid(_vault):
-		_vault.call(&"set_guarded_float", "district_battery", battery)
-		_vault.call(&"set_guarded_float", "district_warmth", warmth)
-		_vault.call(&"set_guarded_float", "battery", battery)
-		_vault.call(&"set_guarded_float", "warmth", warmth)
+func _sync_meters(charge: float = battery, heat_left: float = warmth, force: bool = true) -> void:
+	if not is_instance_valid(_vault):
+		return
+	if force or _charge_dirty:
+		_vault.call(&"set_guarded_float", "district_battery", charge)
+		_vault.call(&"set_guarded_float", "battery", charge)
+		_charge_dirty = false
+	if force or _heat_dirty:
+		_vault.call(&"set_guarded_float", "district_warmth", heat_left)
+		_vault.call(&"set_guarded_float", "warmth", heat_left)
+		_heat_dirty = false
 
 
 func save_progress() -> void:
@@ -645,12 +1029,17 @@ var _fog_marker_targets: Dictionary[int, int] = {}
 var _fog_lights: Array[Light3D] = []
 var _fog_lamp_cache: Array[Light3D] = []
 var _fog_lamp_cache_timer: float = 0.0
+var _fog_marker_ids: Array[int] = []
+var _fog_ray := PhysicsRayQueryParameters3D.new()
+var _fog_exclusions: Array[RID] = []
 var _fog_scene_id: int = -1
 var _fog_world_id: int = 0
 var _fog_ray_budget: int = 0
 var _fog_world: World3D
 var _fog_refresh: float = 0.0
 var _fog_index: int = 0
+var _fog_slices := 0
+const FOG_SLICES := 8
 var _fog_dirty: bool = false
 
 func _fog_init_map() -> void:
@@ -660,10 +1049,9 @@ func _fog_init_map() -> void:
 	_fog_image.fill(Color.BLACK)
 	fog_texture = ImageTexture.create_from_image(_fog_image)
 
-func _fog_sync_context() -> void:
+func _fog_sync_context(observer: Node3D = _player()) -> void:
 	var scene: Node = get_tree().current_scene
 	var scene_id: int = scene.get_instance_id() if scene != null else 0
-	var observer: Node3D = _player()
 	var world: World3D = observer.get_world_3d() if is_instance_valid(observer) and observer.is_inside_tree() else null
 	var world_id: int = world.get_instance_id() if world != null else 0
 	if ((_fog_scene_id > 0 and _fog_scene_id != scene_id)
@@ -671,6 +1059,8 @@ func _fog_sync_context() -> void:
 		_fog_flush()
 		_fog_samples.clear()
 		_fog_paths.clear()
+		_fog_slices = 0
+		_fog_refresh = 0.0
 		_fog_lamp_cache.clear()
 		_fog_lamp_cache_timer = 0.0
 		_fog_reload()
@@ -712,27 +1102,41 @@ func unregister_map_marker(icon: CanvasItem) -> void:
 		icon.hide()
 
 func _fog_tick(delta: float) -> void:
-	_fog_sync_context()
-	_fog_init_map()
+	_fog_refresh -= delta
+	_fog_lamp_cache_timer -= delta
+	if _fog_marker_targets.is_empty() and _fog_slices == 0:
+		if _fog_refresh > 0.0:
+			return
+		if _fog_samples.is_empty() and not _fog_dirty and not get_tree().has_group(&"map_outline"):
+			_fog_refresh = 0.16
+			return
 	var observer: Node3D = _player()
+	_fog_sync_context(observer)
+	_fog_init_map()
 	_fog_lights.clear()
 	_fog_world = null
 	if is_instance_valid(observer) and observer.is_inside_tree():
 		_fog_world = observer.get_world_3d()
 		var torch: SpotLight3D = _flashlight()
 		if is_instance_valid(torch):
-			_fog_add_light(torch)
-		_fog_lamp_cache_timer -= delta
-		if _fog_lamp_cache_timer <= 0.0 or _fog_lamp_cache.is_empty():
+			_fog_add_light(torch, observer)
+		if _fog_lamp_cache_timer <= 0.0:
 			_fog_lamp_cache_timer = 1.0
 			_fog_lamp_cache.clear()
-			for lamp: Node in get_tree().get_nodes_in_group(&"streetlamp"):
-				if lamp is Light3D:
-					_fog_lamp_cache.append(lamp as Light3D)
+			if get_tree().has_group(&"streetlamp"):
+				for lamp: Node in get_tree().get_nodes_in_group(&"streetlamp"):
+					if lamp is Light3D:
+						_fog_lamp_cache.append(lamp as Light3D)
 		for lamp: Light3D in _fog_lamp_cache:
 			if is_instance_valid(lamp):
-				_fog_add_light(lamp)
-	for id: int in _fog_marker_targets.keys():
+				_fog_add_light(lamp, observer)
+	# A visibility callback may unregister an icon synchronously.
+	_fog_marker_ids.clear()
+	for id: int in _fog_marker_targets:
+		_fog_marker_ids.append(id)
+	for id: int in _fog_marker_ids:
+		if not _fog_marker_targets.has(id):
+			continue
 		var icon := instance_from_id(id) as CanvasItem
 		var target := instance_from_id(_fog_marker_targets[id]) as Node3D
 		if icon == null or target == null:
@@ -746,20 +1150,29 @@ func _fog_tick(delta: float) -> void:
 				and observer.global_position.distance_squared_to(target.global_position)
 				<= fog_observer_radius * fog_observer_radius
 				and _fog_direct_light(target.global_position, target))
-	_fog_refresh -= delta
 	if _fog_refresh <= 0.0:
 		_fog_refresh = 0.16
-		update_fog_of_war()
+		_fog_register_paths()
+		_fog_slices = FOG_SLICES if not _fog_samples.is_empty() and not _fog_lights.is_empty() else 0
+	# Split the former 2048-cell / 48-test burst. Use current light and
+	# observer transforms on every slice; keep marker occlusion immediate.
+	if _fog_slices > 0:
+		_fog_slices -= 1
+		var rays := 3
+		if int(SettingsManager.get_setting("graphics_tier", 1)) >= 2:
+			rays = 4 + (_fog_slices % 2)
+		_fog_scan(observer, 256, 6, rays)
+	if _fog_slices == 0 and _fog_dirty:
+		_fog_publish()
 
-func _fog_add_light(light: Light3D) -> void:
+func _fog_add_light(light: Light3D, observer: Node3D) -> void:
 	if not (light is SpotLight3D or light is OmniLight3D):
 		return
 	if (light.is_inside_tree() and light.is_visible_in_tree() and not light.light_negative
 			and light.get_world_3d() == _fog_world and light.light_energy > 0.001 and light.light_color.get_luminance() > 0.001
 			and not _fog_lights.has(light)):
-		var reach: float = (light as SpotLight3D).spot_range if light is SpotLight3D else (light as OmniLight3D).omni_range
-		var observer: Node3D = _player()
-		if light.global_position.distance_squared_to(observer.global_position) <= pow(reach + fog_observer_radius, 2.0):
+		var light_reach: float = (light as SpotLight3D).spot_range if light is SpotLight3D else (light as OmniLight3D).omni_range
+		if light.global_position.distance_squared_to(observer.global_position) <= pow(light_reach + fog_observer_radius, 2.0):
 			_fog_lights.append(light)
 
 # Invoke during a physics tick. Occluding walls must have physics geometry on
@@ -784,20 +1197,23 @@ func _fog_direct_light(point: Vector3, target: Node3D = null) -> bool:
 				continue
 		if distance_squared <= 0.000001:
 			return true
-		var excluded: Array[RID] = []
-		var owner_node: Node = light.get_parent()
-		while owner_node != null:
-			if owner_node is CollisionObject3D:
-				excluded.append((owner_node as CollisionObject3D).get_rid())
-				break
-			owner_node = owner_node.get_parent()
 		if target == null:
 			if _fog_ray_budget <= 0:
 				return false
 			_fog_ray_budget -= 1
-		var query := PhysicsRayQueryParameters3D.create(light.global_position, point, fog_occluder_mask, excluded)
-		query.hit_from_inside = true
-		var hit: Dictionary = light.get_world_3d().direct_space_state.intersect_ray(query)
+		_fog_exclusions.clear()
+		var owner_node: Node = light.get_parent()
+		while owner_node != null:
+			if owner_node is CollisionObject3D:
+				_fog_exclusions.append((owner_node as CollisionObject3D).get_rid())
+				break
+			owner_node = owner_node.get_parent()
+		_fog_ray.from = light.global_position
+		_fog_ray.to = point
+		_fog_ray.collision_mask = fog_occluder_mask
+		_fog_ray.exclude = _fog_exclusions
+		_fog_ray.hit_from_inside = true
+		var hit := light.get_world_3d().direct_space_state.intersect_ray(_fog_ray)
 		if hit.is_empty():
 			return true
 		var surface: Vector3 = hit["position"]
@@ -812,25 +1228,38 @@ func update_fog_of_war() -> void:
 	_fog_sync_context()
 	_fog_init_map()
 	var _tier: int = int(SettingsManager.get_setting("graphics_tier", 1)) if SettingsManager != null else 1
-	_fog_ray_budget = 36 if _tier >= 2 else 24
-	for path_node: Node in get_tree().get_nodes_in_group(&"map_outline"):
-		var path := path_node as Path3D
-		if path == null or path.curve == null or path.get_world_3d() != _fog_world or _fog_paths.has(path.get_instance_id()):
-			continue
-		var points: PackedVector3Array = path.curve.get_baked_points()
-		for i: int in range(points.size()):
-			points[i] = path.to_global(points[i])
-		register_map_outline(points)
-		_fog_paths[path.get_instance_id()] = true
-	var observer: Node3D = _player()
-	if is_instance_valid(observer) and observer.is_inside_tree() and not _fog_lights.is_empty():
+	_fog_register_paths()
+	_fog_scan(_player(), 2048, 48, 36 if _tier >= 2 else 24)
+	_fog_publish()
+
+func _fog_register_paths() -> void:
+	if get_tree().has_group(&"map_outline") and get_tree().get_node_count_in_group(&"map_outline") != _fog_paths.size():
+		for path_node: Node in get_tree().get_nodes_in_group(&"map_outline"):
+			var path := path_node as Path3D
+			if path == null or path.curve == null or path.get_world_3d() != _fog_world or _fog_paths.has(path.get_instance_id()):
+				continue
+			var points: PackedVector3Array = path.curve.get_baked_points()
+			for i: int in range(points.size()):
+				points[i] = path.to_global(points[i])
+			register_map_outline(points)
+			_fog_paths[path.get_instance_id()] = true
+			var forget := _forget_fog_path.bind(path.get_instance_id())
+			if not path.tree_exiting.is_connected(forget):
+				path.tree_exiting.connect(forget, CONNECT_ONE_SHOT)
+
+func _forget_fog_path(id: int) -> void:
+	_fog_paths.erase(id)
+
+func _fog_scan(observer: Node3D, cells: int, test_limit: int, rays: int) -> void:
+	_fog_ray_budget = rays
+	if not _fog_samples.is_empty() and is_instance_valid(observer) and observer.is_inside_tree() and not _fog_lights.is_empty():
 		var center := fog_world_to_pixel(observer.global_position)
 		var radius := ceili(fog_observer_radius / fog_meters_per_pixel)
 		var scan := Rect2i(center - Vector2i(radius, radius), Vector2i.ONE * (2 * radius + 1))
 		scan = scan.intersection(Rect2i(0, 0, fog_resolution, fog_resolution))
-		var remaining: int = mini(scan.get_area(), 2048)
+		var remaining: int = mini(scan.get_area(), cells)
 		var tests: int = 0
-		while remaining > 0 and tests < 48 and _fog_ray_budget > 0:
+		while remaining > 0 and tests < test_limit and _fog_ray_budget > 0:
 			_fog_index = posmod(_fog_index, scan.get_area())
 			@warning_ignore("integer_division")
 			var pixel := scan.position + Vector2i(_fog_index % scan.size.x, _fog_index / scan.size.x)
@@ -846,6 +1275,8 @@ func update_fog_of_war() -> void:
 				_fog_image.set_pixelv(pixel, Color.WHITE)
 				_fog_record_pixel(pixel)
 				_fog_dirty = true
+
+func _fog_publish() -> void:
 	_fog_flush()
 	if _fog_dirty:
 		fog_texture.update(_fog_image)

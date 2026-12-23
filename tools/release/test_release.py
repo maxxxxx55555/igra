@@ -66,12 +66,15 @@ class JudgeTests(unittest.TestCase):
             pipeline.qa = root / "qa"
             (pipeline.out / "logs").mkdir(parents=True)
             (pipeline.out / "artifacts").mkdir()
-            pipeline.report = {"checks": []}
+            pipeline.report = {"checks": [], "artifacts": []}
             pipeline.env = {}
             pipeline.profile = None
             pipeline.profile_name = "__TLS_QA_" + "d" * 32
             for name in ("engine", "gate", "command", "save_report", "import_project", "export", "android"):
                 setattr(pipeline, name, Mock(return_value="4.7.2.stable"))
+            report_path = pipeline.out / "artifacts/release-report.json"
+            pipeline.save_report.side_effect = lambda: report_path.write_text(
+                json.dumps(pipeline.report), encoding="utf-8")
             with patch("pipeline.subprocess.check_output", return_value=""), patch("pipeline.copy_project"), \
                     patch("pipeline.configure_profile"), patch("pipeline.verified_profile", return_value=root / pipeline.profile_name):
                 pipeline.run()
@@ -103,23 +106,31 @@ class JudgeTests(unittest.TestCase):
         expected = aab_check.release_identity()
         xml = ('<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
                'package="{package}" android:versionCode="{versionCode}" '
-               'android:versionName="{versionName}"><application /></manifest>').format(**expected)
+               'android:versionName="{versionName}">'
+               '<uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>'
+               '<uses-permission android:name="android.permission.INTERNET"/>'
+               '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>'
+               '<uses-permission android:name="android.permission.VIBRATE"/>'
+               '<uses-permission android:name="com.android.vending.BILLING"/>'
+               '<application><meta-data android:name="com.google.android.play.billingclient.version" android:value="8.3.0"/>'
+               '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="expected"/>'
+               '</application></manifest>').format(**expected)
         self.assertEqual(aab_check.manifest_identity(xml), expected)
         with tempfile.TemporaryDirectory() as directory:
             jar = Path(directory) / "bundletool.jar"
             jar.touch()
             with patch.object(aab_check, "tool", return_value=(0, xml)) as command:
-                self.assertEqual(aab_check.manifest_check(Path("release.aab"), jar), 0)
+                self.assertEqual(aab_check.manifest_check(Path("release.aab"), jar, "expected"), 0)
                 self.assertIn("--bundle=release.aab", command.call_args.args)
                 self.assertTrue(command.call_args.kwargs["stdout_only"])
             invalid = [xml.replace(expected[key], "wrong", 1) for key in expected]
-            invalid += ["<manifest", xml.replace("<application />", ""),
-                        xml.replace("<application />", '<application android:debuggable="true" />')]
+            invalid += ["<manifest", xml.replace("application>", "other>"),
+                        xml.replace("<application>", '<application android:debuggable="true">')]
             for data in invalid:
                 with patch.object(aab_check, "tool", return_value=(0, data)):
-                    self.assertEqual(aab_check.manifest_check(Path("release.aab"), jar), 1)
+                    self.assertEqual(aab_check.manifest_check(Path("release.aab"), jar, "expected"), 1)
             with patch.object(aab_check, "tool", return_value=(1, xml)):
-                self.assertEqual(aab_check.manifest_check(Path("release.aab"), jar), 1)
+                self.assertEqual(aab_check.manifest_check(Path("release.aab"), jar, "expected"), 1)
             self.assertEqual(aab_check.manifest_check(Path("release.aab"), ""), 1)
         old, current = "11" * 32, "ab" * 32
         self.assertEqual(aab_check.recorded_signer(f"SHA-256 fingerprint `{old}`\nSHA-256 fingerprint `{current}`"), current)
@@ -135,7 +146,7 @@ class JudgeTests(unittest.TestCase):
             for code, retry_fails in ((0, False), (0, True), (124, False)):
                 pipeline = object.__new__(Pipeline)
                 pipeline.source = root
-                pipeline.report = {"checks": []}
+                pipeline.report = {"checks": [], "artifacts": []}
                 pipeline.save_report = Mock()
                 def run(name, *_args, **_kwargs):
                     item = {"name": name, "exit_code": code, "result": "FAIL", "error": "preload error"}
@@ -158,6 +169,8 @@ class JudgeTests(unittest.TestCase):
 
     def test_proof_preserves_a_large_output_tail_and_failure_exit(self):
         bash = shutil.which("bash")
+        if os.name == "nt":
+            bash = str(Path(shutil.which("git")).parents[1] / "bin/bash.exe")
         if not bash:
             self.skipTest("Bash is needed for the proof wrapper")
         with tempfile.TemporaryDirectory() as directory:
@@ -276,11 +289,11 @@ class BootstrapTests(unittest.TestCase):
         # bundle verification, checkout, lease protection and remote verification are real.
         git_wrapper = f'''#!{sys.executable}
 import os,subprocess,sys
-args=[a.replace('https://github.com/fixture/igra.git',{'file://' + str(self.remote)!r}).replace('https://github.com/maxxxxx55555/igra.git',{str(self.source)!r}) for a in sys.argv[1:]]
+args=[a.replace('https://github.com/fixture/igra.git',{self.remote.as_uri()!r}).replace('https://github.com/maxxxxx55555/igra.git',{str(self.source)!r}) for a in sys.argv[1:]]
 if os.environ.get('FIXTURE_RACE')=='1' and 'push' in args:
  subprocess.run([{self.real_git!r},'--git-dir',{str(self.remote)!r},'update-ref','refs/heads/release/test',{self.base!r}],check=True)
 if os.environ.get('FIXTURE_VERIFY_FAIL')=='1' and 'ls-remote' in args and 'origin' in args: sys.exit(0)
-os.execv({self.real_git!r},[{self.real_git!r},*args])
+sys.exit(subprocess.call([{self.real_git!r}, *args]))
 '''
         gh_wrapper = f'''#!{sys.executable}
 import json,os,sys,pathlib
@@ -294,7 +307,10 @@ sys.exit(19)
         for name, code in (("git", git_wrapper), ("gh", gh_wrapper)):
             path = self.bin / name
             path.write_text(code)
-            path.chmod(0o755)
+            if os.name == "nt":
+                path.with_suffix(".cmd").write_text(f'@echo off\n"{sys.executable}" "%~dp0{name}" %*\n')
+            else:
+                path.chmod(0o755)
         self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"])
 
     def git(self, *args):
@@ -303,9 +319,7 @@ sys.exit(19)
     def run_script(self, branch="release/test", text=None, **env):
         script = self.root / "fixture.ps1"
         script.write_text(text or self.text, encoding="utf-8-sig")
-        if os.name != "nt":
-            runner = Path(os.environ["IGRA_TEST_PWSH"])
-            runner.chmod(runner.stat().st_mode | 0o100)
+        # The host owns PowerShell. Only the disposable git/gh wrappers need chmod.
         result = subprocess.run([os.environ["IGRA_TEST_PWSH"], "-NoLogo", "-NoProfile", "-File", str(script),
                                  "-Repository", "fixture/igra", "-Branch", branch, "-WorkRoot", str(self.root / "work"), "-SourceOnly"],
                                 env=dict(self.env, **env), capture_output=True, text=True, timeout=120)

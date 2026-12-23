@@ -180,64 +180,113 @@ const SKILL_TREES: Dictionary = {
 var _unlocked_skills: Dictionary = {}  # skill_id -> level
 var _skill_points: int = 0
 
+var _publishing := false
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	SecurityVault.load_game()
-	# skill_points has its own guarded slot; a fresh profile starts at zero
-	# exactly as before, an existing vault restores the last earned balance.
-	_skill_points = clampi(SecurityVault.get_guarded_int(&"skill_points", 0), 0, 9999)
+	# Restore the authoritative ranks before the first periodic integrity check.
+	_skill_points = SecurityVault.get_guarded_int(&"skill_points")
+	sync_from_vault()
 
-func _guard_points() -> void:
-	SecurityVault.set_guarded_int(&"skill_points", _skill_points)
-	SecurityVault.save_game()
 
-func add_skill_points(amount: int) -> void:
-	_skill_points += amount
-	_guard_points()
+# Loading an authenticated legacy slot may seed the run once, not overwrite a newer transaction.
+func clean_skills(raw: Variant) -> Dictionary:
+	var ranks := {}
+	if not raw is Dictionary:
+		return ranks
+	for tree: Dictionary in SKILL_TREES.values():
+		for id: String in tree.skills:
+			var level := ProgressTracker.bounded_count(raw.get(id, 0), int(tree.skills[id].max_level))
+			if level > 0:
+				ranks[id] = level
+	for tree: Dictionary in SKILL_TREES.values():
+		for id: String in tree.skills:
+			for prerequisite: String in tree.skills[id].requires:
+				if not ranks.has(prerequisite):
+					ranks.erase(id)
+	return ranks
+
+
+func sync_from_vault() -> void:
+	var row := SecurityVault.run_economy()
+	if row.is_empty():
+		return
+	_skill_points = int(row.points)
+	_unlocked_skills = row.ranks.duplicate()
+
+
+func reconcile_ranks() -> bool:
+	if _publishing:
+		return true
+	var row := SecurityVault.run_economy()
+	if row.is_empty() or (row.ranks == _unlocked_skills and int(row.points) == _skill_points):
+		return true
+	sync_from_vault()
+	return false
+
+
+func _ensure_bound() -> bool:
+	return not SecurityVault.run_economy().is_empty() or SaveSystem.ensure_live_economy()
+
+
+func add_skill_points(amount: Variant) -> void:
+	if _publishing or not (amount is int or amount is float) or not is_finite(float(amount)) or absf(float(amount)) > 9999.0 or floorf(float(amount)) != float(amount):
+		return
+	if not _ensure_bound():
+		return
+	sync_from_vault()
+	var next := clampi(_skill_points + int(amount), 0, 9999)
+	if next == _skill_points:
+		return
+	var paid_level := XpManager.get_level() if int(amount) == 1 and IntegrityGuard.awarding_xp else -1
+	if not SecurityVault.adjust_skill_points(int(amount), _skill_points, paid_level):
+		return
+	_skill_points = next
+	_publishing = true
 	EventBus.settings_changed.emit("skill_points", _skill_points)
+	_publishing = false
+
 
 func get_skill_points() -> int:
 	return _skill_points
 
+
 func is_unlocked(skill_id: StringName) -> bool:
-	for tree in SKILL_TREES.values():
-		if tree.skills.has(skill_id):
-			return _unlocked_skills.get(skill_id, 0) > 0
-	return false
+	return get_skill_level(skill_id) > 0
+
 
 func get_skill_level(skill_id: StringName) -> int:
 	return _unlocked_skills.get(skill_id, 0)
 
-func can_unlock(skill_id: StringName) -> bool:
-	for tree in SKILL_TREES.values():
+
+func price_for_rank(skill_id: StringName, ranks: Dictionary, points: int) -> int:
+	for tree: Dictionary in SKILL_TREES.values():
 		if tree.skills.has(skill_id):
-			var skill = tree.skills[skill_id]
-			var current_level = _unlocked_skills.get(skill_id, 0)
-			if current_level >= skill.max_level:
-				return false
-			if _skill_points < skill.cost:
-				return false
-			for req in skill.requires:
-				if not is_unlocked(req):
-					return false
-			return true
-	return false
+			var skill: Dictionary = tree.skills[skill_id]
+			if not skill.cost is int or skill.cost <= 0 or int(ranks.get(skill_id, 0)) >= int(skill.max_level) or points < int(skill.cost):
+				return 0
+			for req: String in skill.requires:
+				if int(ranks.get(req, 0)) <= 0:
+					return 0
+			return int(skill.cost)
+	return 0
+
+
+func can_unlock(skill_id: StringName) -> bool:
+	return not _publishing and price_for_rank(skill_id, _unlocked_skills, _skill_points) > 0
+
 
 func unlock_skill(skill_id: StringName) -> bool:
-	if not can_unlock(skill_id):
+	if _publishing or not _ensure_bound() or not SecurityVault.purchase_skill(skill_id):
 		return false
+	_publishing = true
+	sync_from_vault()
+	_apply_skill_effect(skill_id, get_skill_level(skill_id))
+	skill_unlocked.emit(skill_id)
+	EventBus.settings_changed.emit("skill_points", _skill_points)
+	_publishing = false
+	return true
 
-	for tree in SKILL_TREES.values():
-		if tree.skills.has(skill_id):
-			var skill = tree.skills[skill_id]
-			_skill_points -= skill.cost
-			_guard_points()
-			_unlocked_skills[skill_id] = _unlocked_skills.get(skill_id, 0) + 1
-			_apply_skill_effect(skill_id, _unlocked_skills[skill_id])
-			skill_unlocked.emit(skill_id)
-			EventBus.settings_changed.emit("skill_points", _skill_points)
-			return true
-	return false
 
 ## BREAK_REPORT B3: is_replay distinguishes the two callers. unlock_skill()
 ## (a player spending a real skill point) always passes false - the effect
@@ -256,15 +305,9 @@ func _apply_skill_effect(skill_id: StringName, level: int, is_replay: bool = fal
 		return
 
 	match skill_id:
-		"damage_boost_1", "damage_boost_2", "crit_chance", "fire_rate", "reload_speed":
-			# Read live by weapon_base.gd at the point each stat is used.
-			pass
 		"max_health":
 			if player.stats:
 				player.stats.max_hp += 20
-		"health_regen":
-			# Read live each frame by player_3d.gd's _physics_process.
-			pass
 		"stamina_boost":
 			if player.stats:
 				player.stats.stamina_max += 30
@@ -285,24 +328,6 @@ func _apply_skill_effect(skill_id: StringName, level: int, is_replay: bool = fal
 			if player.stats:
 				player.stats.walk_speed *= 1.1
 				player.stats.run_speed *= 1.1
-		"xp_boost":
-			# Multiplier applied in XP gain
-			pass
-		"loot_luck":
-			# Read live by district_loot.gd at roll time.
-			pass
-		"silent_steps":
-			# Read directly each frame by player_3d.gd's noise_radius calc
-			pass
-		"cold_trail":
-			# Read directly by base_monster.gd when setting _investigate_timer
-			pass
-		"low_profile":
-			# Read directly by base_monster.gd._can_see_player() at acquire time
-			pass
-		"quiet_pace":
-			# Read directly by player_3d.gd._speed_for(State.STEALTH)
-			pass
 
 ## Static audit 2026-09-08: load_data() below used to call
 ## _apply_skill_effect() itself, at a moment (SaveSystem's data-parse phase)
@@ -319,10 +344,10 @@ func reapply_all_effects() -> void:
 			_apply_skill_effect(skill_id, lvl, true)
 
 func get_tree_data(tree_id: StringName) -> Dictionary:
-	return SKILL_TREES.get(tree_id, {})
+	return SKILL_TREES.get(tree_id, {}).duplicate(true)
 
 func get_all_trees() -> Dictionary:
-	return SKILL_TREES
+	return SKILL_TREES.duplicate(true)
 
 func get_unlocked_skills() -> Dictionary:
 	return _unlocked_skills.duplicate()
@@ -330,43 +355,19 @@ func get_unlocked_skills() -> Dictionary:
 ## Тот же пробел, что и у XpManager: reset_all() никогда сюда не заглядывал —
 ## очки/разблокированные скиллы переживали "новую игру".
 func reset() -> void:
-	_unlocked_skills = {}
-	_skill_points = 0
-	_guard_points()
+	sync_from_vault()
+
 
 func save_data() -> Dictionary:
-	return {
-		"unlocked_skills": _unlocked_skills,
-		"skill_points": _skill_points
-	}
+	return {"unlocked_skills": _unlocked_skills.duplicate(), "skill_points": _skill_points}
 
-## Anti-tamper sanity clamp (RELEASE CONVERGENCE, STEP 5): type-check the
-## dictionary (a hand-edited save could put any JSON value there) and bound
-## skill_points — see xp_manager.gd's load_data() for the same rationale.
-func load_data(data: Dictionary) -> void:
-	var unlocked: Variant = data.get("unlocked_skills", {})
-	var raw: Dictionary = unlocked if unlocked is Dictionary else {}
-	# BREAK_REPORT B3: skill_points was clamped but a per-skill level wasn't -
-	# a forged/corrupted save with e.g. move_speed: 50 would replay a
-	# multiplicative effect 50 times on this one load (each restart used to
-	# compound it further too; that half is fixed by resource_local_to_scene
-	# on player_stats.tres + is_replay in _apply_skill_effect). Clamp each
-	# stored level to that skill's own real max_level, same lookup can_unlock
-	# already uses, and drop ids that aren't in SKILL_TREES at all.
-	_unlocked_skills = {}
-	for skill_id in raw:
-		var lvl: int = int(raw[skill_id]) if (raw[skill_id] is int or raw[skill_id] is float) else 0
-		var cap := _max_level_for(StringName(skill_id))
-		if cap > 0 and lvl > 0:
-			_unlocked_skills[skill_id] = clampi(lvl, 0, cap)
-	_skill_points = clampi(int(data.get("skill_points", 0)), 0, 9999)
-	_guard_points()
-	# Effects are NOT reapplied here - this runs before the player node
-	# exists (see reapply_all_effects()'s comment). player_3d.gd calls
-	# reapply_all_effects() itself once it's ready.
+
+func load_data(_data: Dictionary) -> void:
+	# The save owner bound a fresh, migrated, or already-recorded run before hydration.
+	sync_from_vault()
 
 func _max_level_for(skill_id: StringName) -> int:
-	for tree in SKILL_TREES.values():
+	for tree: Dictionary in SKILL_TREES.values():
 		if tree.skills.has(skill_id):
 			return int(tree.skills[skill_id].max_level)
 	return 0

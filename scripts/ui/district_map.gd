@@ -4,20 +4,15 @@ extends Control
 ## Unknown space stays opaque. The only moving glyph is the player heading.
 
 const STONE := AntiSlopThemeDirector.COL_IRON_EDGE
-const BUILDING_EDGE := AntiSlopThemeDirector.COL_SODIUM_KEY
-const CANVAS_BG := ThemeProvider.COLOR_BG_DARK
 const ZOOM_MIN: float = 0.55
 const ZOOM_MAX: float = 3.5
-const DISTRICT_KEYS: Array[String] = [
-	"DISTRICT_NAME_01", "DISTRICT_NAME_02", "DISTRICT_NAME_03", "DISTRICT_NAME_04",
-	"DISTRICT_NAME_05", "DISTRICT_NAME_06", "DISTRICT_NAME_07", "DISTRICT_NAME_08",
-	"DISTRICT_NAME_09", "DISTRICT_NAME_10", "DISTRICT_NAME_11",
-]
 const DISTRICT_IDS: Array[String] = [
 	"suburbs", "residential", "park", "school", "hospital", "gas_station",
 	"police", "warehouses", "industrial", "substation", "power_station",
 ]
 
+var _scale_label: Label
+var _legend: Label
 var _blueprint := ProgressiveBlueprint.new()
 var _canvas: Control = null
 var _blank: Label = null
@@ -85,6 +80,19 @@ func _ready() -> void:
 	_canvas.gui_input.connect(_on_canvas_input)
 	root.add_child(_canvas)
 
+	_legend = Label.new()
+	_legend.text = LocalizationManager.t("MAP_LEGEND_DISTRICT")
+	_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_legend.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+	_legend.add_theme_font_size_override("font_size", 16)
+	_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var strip := StyleBoxFlat.new()
+	strip.bg_color = ThemeProvider.COLOR_BG_PANEL
+	strip.border_color = ThemeProvider.COLOR_BORDER
+	strip.border_width_top = 1
+	strip.set_content_margin_all(6)
+	_legend.add_theme_stylebox_override("normal", strip)
+	root.add_child(_legend)
 	var controls := PanelContainer.new()
 	root.add_child(controls)
 	var row := HBoxContainer.new()
@@ -98,20 +106,30 @@ func _ready() -> void:
 	]:
 		var btn := Button.new()
 		btn.text = LocalizationManager.t(spec[0])
-		btn.custom_minimum_size = Vector2(124, 50)
 		CraftThemeBridge.prepare_action(btn, false)
+		btn.custom_minimum_size = Vector2(80.0, maxf(48.0, UiScale.min_touch()))
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.pressed.connect(spec[1])
 		row.add_child(btn)
 		_captions[String(spec[0])] = btn
 
+	_scale_label = Label.new()
+	_scale_label.add_theme_font_override("font", ThemeProvider.mono_font())
+	_scale_label.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
+	_scale_label.custom_minimum_size.x = 64
+	_scale_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	row.add_child(_scale_label)
 	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.custom_minimum_size.x = 8
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spacer)
 
 	var dist_btn := Button.new()
 	dist_btn.text = LocalizationManager.t("MAP_DISTRICTS")
-	dist_btn.custom_minimum_size = Vector2(156, 50)
+	dist_btn.custom_minimum_size = Vector2(120, 50)
+	dist_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dist_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	CraftThemeBridge.prepare_action(dist_btn, true)
 	dist_btn.pressed.connect(_open_travel)
 	row.add_child(dist_btn)
@@ -119,7 +137,9 @@ func _ready() -> void:
 
 	var close_btn := Button.new()
 	close_btn.text = LocalizationManager.t("BTN_CLOSE")
-	close_btn.custom_minimum_size = Vector2(124, 50)
+	close_btn.custom_minimum_size = Vector2(112, 50)
+	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	close_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	CraftThemeBridge.prepare_action(close_btn, false)
 	close_btn.pressed.connect(_close)
 	row.add_child(close_btn)
@@ -127,18 +147,40 @@ func _ready() -> void:
 
 	if not LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.connect(_on_language_changed)
+	EventBus.district_entered.connect(_on_district_entered)
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_reset_view())
+	get_viewport().size_changed.connect(_resize_actions)
+	_resize_actions()
 	_reset_view()
 
 
+func _resize_actions() -> void:
+	var target := Style3OrganicCityMap.touch_px(_captions["BTN_CLOSE"])
+	for control: Control in _captions.values():
+		if control is Button:
+			control.custom_minimum_size = Vector2(maxf(target, control.custom_minimum_size.x), target)
+			Style3OrganicCityMap.fit_font(control, ThemeProvider.FONT_SIZE_BUTTON)
+	for label: Label in [_sector_lbl, _blank, _legend, _scale_label]:
+		Style3OrganicCityMap.fit_font(label, ThemeProvider.FONT_SIZE_BODY)
+	Style3OrganicCityMap.fit_font(_captions["MAP_TITLE"], ThemeProvider.FONT_SIZE_HUGE)
+	_canvas.queue_redraw()
+
+
+func _on_district_entered(_district: StringName) -> void:
+	if is_visible_in_tree():
+		_reset_view()
+
 func _exit_tree() -> void:
+	if is_instance_valid(EventBus) and EventBus.district_entered.is_connected(_on_district_entered):
+		EventBus.district_entered.disconnect(_on_district_entered)
 	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
 		LocalizationManager.language_changed.disconnect(_on_language_changed)
 
 
 func _on_language_changed(_language: String) -> void:
+	_legend.text = LocalizationManager.t("MAP_LEGEND_DISTRICT")
 	for key: String in _captions:
 		_captions[key].set("text", LocalizationManager.t(key))
 	_update_sector_label()
@@ -157,22 +199,28 @@ func _update_sector_label() -> void:
 	var idx: int = DISTRICT_IDS.find(dist_id)
 	if idx < 0:
 		idx = 0
-	var dist_name: String = LocalizationManager.t(DISTRICT_KEYS[idx])
+	var dist_name := LocalizationManager.name_for("DISTRICT_NAME_", DISTRICT_IDS[idx])
 	_sector_lbl.text = "%s  |  %02d/11" % [dist_name, idx + 1]
 
 
 func _reset_view() -> void:
 	_zoom = 1.0
+	_scale_label.text = "%d%%" % roundi(_zoom * 100)
 	_pan = Vector2.ZERO
 	_update_sector_label()
 	if _blank != null:
 		_blank.visible = _cells().is_empty()
+		_legend.visible = true
 	if _canvas != null:
 		_canvas.queue_redraw()
 
 
-func _zoom_by(factor: float) -> void:
+func _zoom_by(factor: float, anchor := Vector2.INF) -> void:
+	var previous := _zoom
 	_zoom = clampf(_zoom * factor, ZOOM_MIN, ZOOM_MAX)
+	var offset := anchor - _canvas.size * 0.5 if anchor.is_finite() else Vector2.ZERO
+	_pan = offset + (_pan - offset) * (_zoom / previous)
+	_scale_label.text = "%d%%" % roundi(_zoom * 100)
 	_canvas.queue_redraw()
 
 
@@ -186,12 +234,16 @@ func _on_canvas_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		match (event as InputEventMouseButton).button_index:
 			MOUSE_BUTTON_WHEEL_UP:
-				_zoom_by(1.1)
+				_zoom_by(1.1, event.position)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				_zoom_by(0.9)
+				_zoom_by(1.0 / 1.1, event.position)
 
 
 func _draw_canvas() -> void:
+	if _canvas.size.x <= 0 or _canvas.size.y <= 0:
+		return
+	var limit := _canvas.size * (_zoom * 0.45)
+	_pan = _pan.clamp(-limit, limit)
 	var cells := _cells()
 	var player := GameManager.player as Node3D
 	var pose := Vector3.INF
@@ -207,7 +259,9 @@ func _draw_canvas() -> void:
 			for road: Rect2 in sb.road_footprints():
 				bounds = bounds.merge(road)
 	bounds = ProgressiveBlueprint.survey_bounds(cells, bounds, pose)
-	_blueprint.draw(_canvas, Rect2(Vector2.ZERO, _canvas.size), bounds, _zoom, _pan, pose)
+	var sheet := Rect2(Vector2.ZERO, _canvas.size)
+	Style3OrganicCityMap.draw_blueprint(_blueprint, _canvas, sheet, bounds, _zoom, _pan, pose)
+	OrganicCityMapRenderer.drafting_ticks(_canvas, sheet)
 
 
 static func is_block(sb: Node, cell: Vector2i) -> bool:

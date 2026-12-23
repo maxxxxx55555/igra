@@ -10,13 +10,8 @@ const COL_SLATE: Color = Color(0.086, 0.133, 0.161, 1.0)
 const COL_BRASS: Color = Color(0.788, 0.635, 0.290, 1.0)
 const COL_BRASS_EDGE: Color = Color(0.788, 0.635, 0.290, 0.28)
 const COL_AMBER: Color = Color(0.831, 0.663, 0.306, 1.0)
-const COL_MOON: Color = Color(0.427, 0.553, 0.651, 1.0)
 const COL_STEALTH_CALM: Color = Color(0.322, 0.427, 0.478, 1.0)
 const COL_STEALTH_CHASE: Color = Color(0.651, 0.227, 0.212, 1.0)
-const COL_MAP_BG: Color = Color(0.027, 0.055, 0.071, 1.0)
-const COL_MAP_STREET: Color = Color(0.090, 0.141, 0.173, 1.0)
-const COL_MAP_BLDG_FILL: Color = Color(0.051, 0.082, 0.102, 1.0)
-const COL_MAP_BLDG_EDGE: Color = Color(0.333, 0.451, 0.510, 1.0)
 
 const LEGEND_DISTRICT_RU: String = "Свет — разведано | Контуры — здания | Стрелка — вы (враги и предметы скрыты)"
 const LEGEND_DISTRICT_EN: String = "Light — explored | Outlines — buildings | Arrow — you (enemies & items hidden)"
@@ -202,21 +197,26 @@ static func apply_cinematic_night_env(world_env: WorldEnvironment) -> void:
 	if world_env == null or world_env.environment == null:
 		return
 	var env: Environment = world_env.environment
-	env.background_color = Color(0.032, 0.048, 0.056, 1)
-	env.ambient_light_color = Color(0.24, 0.32, 0.36, 1)
-	env.ambient_light_energy = 0.06
+	env.background_color = Color(0.018, 0.025, 0.038, 1.0)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.06, 0.08, 0.10)
+	env.ambient_light_energy = 0.015
 	env.ambient_light_sky_contribution = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = 0.96
+	env.tonemap_white = 4.2
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.02
+	env.adjustment_saturation = 0.90
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.18, 0.26, 0.29, 1)
+	env.fog_light_color = Color(0.028, 0.040, 0.058, 1.0)
 	# fog_density belongs to the graphics tier (0.012..0.015), not to the film grade:
 	# writing a flat 0.009 here made every tier read the same mist.
-	env.fog_depth_begin = 9.0
+	env.fog_depth_begin = 8.0
 	# The lamp halos are additive quads, not lights: without a bloom they stay
 	# one pixel wide at distance and the street reads as a black void with a
 	# row of dots. The glow is what turns them into sodium discs.
 	env.glow_enabled = true
-	env.glow_hdr_threshold = 2.2
-	env.glow_intensity = 0.08
-	env.glow_bloom = 0.015
+	env.glow_hdr_threshold = 1.95
+	env.glow_intensity = 0.10
+	env.glow_bloom = 0.02

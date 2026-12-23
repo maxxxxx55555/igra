@@ -9,7 +9,7 @@ shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 
 uniform float scale : hint_range(1.2, 4.0) = 2.2;
-uniform float strength : hint_range(0.0, 8.0) = 1.0;
+uniform float strength : hint_range(0.0, 8.0) = 0.0;
 
 varying vec3 v_color;
 

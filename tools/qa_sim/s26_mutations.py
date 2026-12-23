@@ -39,18 +39,18 @@ SETS = [
     ],
     [
         (ACH, MARKS, "if true:", "ACHRUN2"),
-        ("scripts/systems/daily_challenge_manager.gd", "elif _progress_day == day and _today_id == _id_for_day(day):", "elif _today_id == _id_for_day(day):", "DAILY3"),
+        ("scripts/systems/daily_challenge_manager.gd", 'if _progress_day != day or (_today_id != _today.id and not shortened):', 'if _progress > 0 or _progress_day != day or (_today_id != _today.id and not shortened):', "DAILY3"),
     ],
     [  # Session 27, the closeout group s27: ten files, nothing one mutation changes is read by another's check
         ("scripts/world/street_builder.gd", "const MARK_WIDTH: float = 0.16", "const MARK_WIDTH: float = 4.0", "SOV1"),
         ("scripts/world/skyline.gd", 'float(clampi(int(SettingsManager.get_setting("graphics_tier", 2)), 0, 2))', "2.0", "SOV2"),
         ("scripts/world/district_landmark.gd", "const HALO_SIZE := Vector2(31.0, 26.0)", "const HALO_SIZE := Vector2(110.0, 100.0)", "SOV3"),
         ("scripts/world/dead_grass.gd", "const PER_COURTYARD: Array[int] = [0, 8, 16]", "const PER_COURTYARD: Array[int] = [16, 16, 16]", "SOV5"),
-        ("scripts/world/skyline.gd", "const FACADE_GAIN: Array[float] = [0.03, 0.12, 0.18, 0.22]", "const FACADE_GAIN: Array[float] = [0.03, 0.12, 0.18, 0.01]", "SOV6"),
+        ("scripts/world/skyline.gd", 'const FACADE_GAIN: Array[float] = [0.0, 0.06, 0.12, 0.18]', 'const FACADE_GAIN: Array[float] = [0.0, 0.06, 0.12, 0.01]', "SOV6"),
         ("scripts/ui/main_menu.gd", "\t_install_background()\n", "\t_install_background()\n\tvar fog: ColorRect = load(\"res://scripts/ui/menu_fog.gd\").new()\n\tadd_child(fog)\n", "SOV7"),
-        ("scripts/enemies/boss_3d.gd", "EventBus.boss_phase_changed.emit(3)", "pass", "MUS1"),
+        ("scripts/enemies/boss_3d.gd", 'EventBus.boss_phase_changed.emit(int(next) + 1)', 'EventBus.boss_phase_changed.emit(2)', "MUS1"),
         ("scripts/systems/music_manager.gd", '&"police": "res://assets/audio/music/scott_buckley_moonlight.ogg",', '&"police": ("res://" + "assets/audio/music/scott_buckley_moonlight_x.ogg"),', "MUS2"),
-        ("data/i18n/en.json", '"CREDITS_MUSIC": "Music (partly AI, Google Lyria) and SFX: TLS Team"', '"CREDITS_MUSIC": "Music and SFX: TLS Team"', "CRED1"),
+        ("data/i18n/en.json", '"CREDITS_MUSIC": "Music and stems · Scott Buckley, CC BY 4.0', '"CREDITS_MUSIC": "Music and stems', "CRED1"),
         ("scripts/systems/music_manager.gd", "\t_leave_boss()\n\t_run_seed = randi()", "\tpass\n\t_run_seed = randi()", "MUS3"),
         ("scripts/systems/music_manager.gd", "func _on_district_entered(district_id: StringName) -> void:\n\t_leave_boss()\n", "func _on_district_entered(district_id: StringName) -> void:\n\tpass\n", "MUS4"),
         ("scripts/ui/main_menu.gd", "\t_refresh_daily_card(vb as VBoxContainer)", "\tpass", "MENU2"),
@@ -61,7 +61,7 @@ SETS = [
     ],
     [  # Session 28, the closeout group s28 (D1): each fix of the difficulty pass undone in its own function or table row, so no mutation can hide another
         ("scripts/enemies/base_monster.gd", "\t\t_telegraph.warn(_deal_damage)\n", "\t\t_deal_damage()\n", "TEL1"),
-        ("scripts/enemies/crawler_3d.gd", "\t\t\t\t_telegraph.cue()\n", "\t\t\t\tpass\n", "TEL2"),
+        ("scripts/enemies/crawler_3d.gd", '_telegraph.cue(LEAP_WINDUP)', 'pass', "TEL2"),
         ("scripts/enemies/boss_3d.gd", "this phase never read\n\t\t\t_telegraph.warn(_perform_melee)\n", "this phase never read\n\t\t\t_perform_melee()\n", "TEL3"),
         ("scripts/components/visibility_enabler.gd", "@export var wake_m: float = 10.0", "@export var wake_m: float = 0.0", "WAKE1"),
         ("scripts/enemies/boss_3d.gd", "\t\t\t\tattack_timer = attack_cooldown * 0.5\n\t\t\t\t_telegraph.warn(_perform_melee)\n", "\t\t\t\tattack_timer = attack_cooldown * 0.5\n\t\t\t\t_perform_melee()\n", "BAT0"),
@@ -76,7 +76,7 @@ SETS = [
         ("scripts/systems/music_manager.gd", "turn * 0.618034", "turn * 0.0", "MUS5"),
         ("scripts/systems/music_manager.gd", "\t_layer_target[\"threat_high\"] = smoothstep(0.45, 0.85, _threat)\n", "\t_layer_target[\"threat_high\"] = 0.0\n", "MUS6"),
         ("scripts/enemies/boss_3d.gd", "\tbeam.tree_exited.connect(ring.queue_free)\n", "\tring.queue_free()\n", "TEL4"),
-        ("scripts/enemies/boss_3d.gd", "\t_telegraph.cue()\n\tvar beam := FallingBeam.new(BEAM_DAMAGE)\n", "\tvar beam := FallingBeam.new(BEAM_DAMAGE)\n", "TEL5"),
+        ("scripts/enemies/boss_3d.gd", '_telegraph.cue(0.8)', 'pass', "TEL5"),
         ("scripts/enemies/boss_3d.gd", "const BEAM_FALL_SPEED: float = 14.0", "const BEAM_FALL_SPEED: float = 20.0", "TEL6"),
         ("scripts/enemies/enemy_roster_data.gd", '"speed": 2.8, "attack_range": 6.0, "detect_range": 8.0,', '"speed": 2.8, "attack_range": 18.0, "detect_range": 8.0,', "TEL7"),
         ("scripts/systems/settings_manager.gd", '"damage_cap": [1.0, 1.0, 1.25],', '"damage_cap": [1.0, 1.0, 1.0],', "DIF1"),
@@ -87,13 +87,13 @@ SETS = [
     ],
     [  # Session 28, the attack simulation (S1): the game code of each fix put back, the case of scripts/tools/rc16/s28_attack_cases.gd must fail
         ("scripts/systems/integrity_guard.gd", "\t\tflag(\"speed\", \"time scale %.2f\" % Engine.time_scale)\n\t\tEngine.time_scale = 1.0\n", "\t\tflag(\"speed\", \"time scale %.2f\" % Engine.time_scale)\n\t\tpass\n", "SPD1"),
-        ("scripts/systems/integrity_guard.gd", "\t\tflag(\"vitals\", \"%s %.0f over its maximum %.0f\" % [property_name, number, maximum])\n", "\t\tpass\n", "VIT1"),
-        ("scripts/systems/integrity_guard.gd", "\t\tflag(\"economy\", \"wallet %d outside 0..%d\" % [CoinWallet.get_coins(), MAX_COINS])\n", "\t\tpass\n", "ECO1"),
-        ("scripts/systems/xp_manager.gd", "\t_level = clampi(int(data.get(\"level\", 1)), 1, MAX_LEVEL)\n", "\t_level = clampi(int(data.get(\"level\", 1)), 1, 9999)\n", "SAV2"),
-        ("scripts/systems/daily_challenge_manager.gd", "\tif SaveSystem.daily_counted_today():\n\t\t_save_state()\n", "\tif false:\n\t\t_save_state()\n", "DLY4"),
+        ("scripts/systems/integrity_guard.gd", "\t\tSecurityVault.report_ram_tamper(StringName(\"above_max_\" + property_name))\n", "\t\tpass\n", "VIT1"),
+        ("scripts/systems/integrity_guard.gd", "\tvar current: int = CoinWallet.guarded_balance()\n", "\tvar current: int = CoinWallet.coins\n", "ECO1"),
+        ("scripts/systems/xp_manager.gd", "\t_level = maxi(1, ProgressTracker.bounded_count(data.get(\"level\"), MAX_LEVEL))\n", "\t_level = maxi(1, ProgressTracker.bounded_count(data.get(\"level\"), 9999))\n", "SAV2"),
+        ("scripts/systems/daily_challenge_manager.gd", "\tif SaveSystem.daily_counted_today():\n\t\t_completed_today = true\n", "\tif false:\n\t\t_completed_today = true\n", "DLY4"),
         ("scripts/economy/rewards_manager.gd", "\tif not CoinWallet.add_once(\"ach_\" + String(achievement_id), amount):\n\t\treturn\n", "\tCoinWallet.add(amount)\n", "ACH2"),
         ("scripts/systems/settings_manager.gd", "\t_settings[\"difficulty\"] = _difficulty_index(_settings.get(\"difficulty\", 1))\n", "\tpass\n", "CFG1"),
-        ("scripts/security/integrity_scan.gd", "if not FileAccess.file_exists(path) or hash_of(path) != String(files[path]):", "if not FileAccess.file_exists(path) or hash_of(path) == String(files[path]):", "OVL1"),
+        ("scripts/security/integrity_scan.gd", "\t\tif hash_of(path) != String(files[path]):\n", "\t\tif false:\n", "OVL1"),
     ],
     [  # Session 28, the attack simulation again: NGB1 shares a function with ECO1 and DLY5 a file with DLY4, so each goes into a run of its own
         ("scripts/systems/integrity_guard.gd", "\tif is_instance_valid(NewGamePlus) and NewGamePlus.enforce_bounds():\n", "\tif false:\n", "NGB1"),
@@ -127,13 +127,13 @@ SETS = [
         ("scripts/systems/uisfx.gd", "_play(\"ui_xp_tick\", 1800.0, 0.03))", "_play(\"ui_xp_tickx\", 1800.0, 0.03))", "ONE4"),
     ],
     [  # Session 29 (v10 E1), the closeout group s29: the file of a monster cue and the loop of the wind layer (two files, nothing one changes is read by the other's check)
-        ("scripts/enemies/base_monster.gd", "for ext: String in [\".ogg\", \".ogg\"]:", "for ext: String in [\".wav\"]:", "SFX1"),
+        ("scripts/enemies/base_monster.gd", 'var path := "res://assets/audio/sfx/%s.ogg" % file', 'var path := "res://assets/audio/sfx/%s.wav" % file', "SFX1"),
         ("scripts/systems/audio_manager.gd", "\t_wind.stream = _force_loop(WIND_SFX)\n", "\t_wind.stream = WIND_SFX\n", "WIND1"),
     ],
     [  # Session 29 (v10 G-RED2), the closeout group s29: the key of the saves, the manifest scan, the pack's remove and the debug surface (four files, nothing one changes is read by another's check)
         ("scripts/core/save_system.gd", "key[i] = _KEY_A[i] ^ _KEY_B[i]", "key[i] = _KEY_A[i]", "SECV9"),
-        ("scripts/security/integrity_scan.gd", "or hash_of(path) != String(files[path])", "or false", "SECV7"),
-        ("scripts/inventory/inventory_manager.gd", "if amount <= 0 or not has(item_id, amount):", "if not has(item_id, amount):", "SECV2"),
+        ("scripts/security/integrity_scan.gd", "\t\tif hash_of(path) != String(files[path]):\n", "\t\tif false:\n", "SECV7"),
+        ("scripts/inventory/inventory_manager.gd", "if not has(item_id, amount) or index < -1 or index >= slots.size():", "if count_of(item_id) < amount or index < -1 or index >= slots.size():", "SECV2"),
         ("scripts/systems/integrity_guard.gd", "\t\tif not OS.is_debug_build():\n", "\t\tif OS.is_debug_build():\n\t\t\tCoinWallet.add(999)\n\t\tif not OS.is_debug_build():\n", "SECV8"),
     ],
     [  # Session 29 (v10 G-RED2) again: the language list. A2 (Session 30): two rows here named SECV9L and SECV2B, check ids
@@ -148,12 +148,12 @@ SETS = [
         ("scripts/enemies/base_monster.gd", "\tvar at := floor_point()\n", "\tvar at := global_position + Vector3(0, 0.5, 0)\n", "DROP1"),
         ("scenes/vfx/vfx_confetti.tscn", "burst_texture = ExtResource(\"2_tex\")\n", "", "CONF1"),
         ("scripts/ui/screens.gd", "\ttitle_lbl.add_theme_font_override(\"font\", ThemeProvider.heading_font())\n", "", "FONT1"),
-        ("scripts/world/soviet_signs.gd", "if widths[k] >= sign_w[i] + 1.4 and _clear(spots, sign_w, spot, sign_w[i]):", "if widths[k] >= sign_w[i] + 1.4:", "SIGN2"),
+        ("scripts/world/soviet_signs.gd", 'if widths[k] >= sign_w[i] + 1.4 and _clear(spots, sign_w, pick, sign_w[i]):', 'if widths[k] >= sign_w[i] + 1.4:', "SIGN2"),
         ("scripts/gameplay/hiding_spot.gd", "\tmi.mesh = mesh\n", "\tmi.mesh = BoxMesh.new()\n", "HIDE1"),
         ("scenes/ui/hud_3d.tscn", "size_flags_horizontal = 4\nalignment = 1\n\n[node name=\"Slot0\"", "size_flags_horizontal = 4\n\n[node name=\"Slot0\"", "QBAR1"),
         ("scripts/player/player_3d.gd", "\tif stamina <= 0.0:\n\t\t_winded = true\n", "\tif stamina <= 0.0:\n\t\t_winded = false\n", "STAM1"),
         ("scripts/player/player_3d.gd", "\t\tif now >= _flicker_next_msec:\n", "\t\tif true:\n", "FLICK1"),
-        ("scripts/ui/quest_tracker_hud.gd", "visible = shown and GameManager.is_playing())", "visible = shown)", "QUEST1"),
+        ("scripts/ui/quest_tracker_hud.gd", 'visible = shown and GameManager.is_playing() and not UIManager.is_hud_blocked()', 'visible = shown', "QUEST1"),
         ("scripts/world/district_atmosphere.gd", "&\"gas_station\": {\"gas_station_gravel_crunch\": 0.0,", "&\"gas_station\": {\"gas_station_sign_buzz\": 0.0, \"gas_station_gravel_crunch\": 0.0,", "HUM1"),
         ("scripts/enemies/monster_rig.gd", "\t\t_windup = maxf(WINDUP, windup - STRIKE)\n", "\t\t_windup = WINDUP\n", "SYNC1"),
         ("scripts/gameplay/bed.gd", "\t_Props.dress(mattress, \"bed\")\n", "\tmattress.mesh = BoxMesh.new()\n", "CUBE4"),
@@ -161,10 +161,10 @@ SETS = [
     [  # Session 29 (v10 G-FIX2), the closeout group s29, wave B: the quest table, a string, the tutorial, the camera, a lamp, the boss, the bus and the quest tick (nine rows of seven files, no mutation changes what another check reads)
         ("scripts/core/quest_manager.gd", "[\"q_collect_scrap\", \"Q_COLLECT_SCRAP_TITLE\", \"Q_COLLECT_SCRAP_DESC\", \"COLLECT\", \"scrap\"", "[\"q_collect_scrap\", \"Q_COLLECT_SCRAP_TITLE\", \"Q_COLLECT_SCRAP_DESC\", \"EXPLORE\", \"scrap\"", "QORD1"),
         ("data/i18n/en.json", "\"Q_KILL_TANK_TITLE\": \"Bring down the destroyers\"", "\"Q_KILL_TANK_TITLE\": \"Bring down the tanks\"", "TXT1"),
-        ("scripts/ui/tutorial_system.gd", "\tEventBus.item_picked_up.connect(func(_id: StringName, _n: int) -> void: _check_action(\"interact\"))\n", "", "TUT3"),
+        ("scripts/ui/tutorial_system.gd", '\tWave2Flow.relay_collected.connect(_on_relay_collected)\n', '', "TUT3"),
         ("scripts/core/camera_follow_3d.gd", "const STEP_BOB_RAD_PER_M: float = 4.0\n", "const STEP_BOB_RAD_PER_M: float = 8.0\n", "BOB1"),
         ("scripts/world/streetlight_3d.gd", "sin(_t * 15.0) > 0.95", "sin(_t * 37.0) > 0.95", "LAMP3"),
-        ("scripts/enemies/boss_3d.gd", "\t_hit_feedback(final_dmg, src_pos)\n", "\tAudioManager.play_sound_3d(_HIT_SFX, global_position, -6.0)\n", "BOSSHIT1"),
+        ("scripts/enemies/boss_3d.gd", '\t_hit_feedback(before - hp, src_pos, type)\n', '\tAudioManager.play_sound_3d(_HIT_SFX, global_position, -6.0)\n', "BOSSHIT1"),
         ("scripts/enemies/boss_3d.gd", "\t\t_hint_beam()\n\t\treturn\n", "\t\treturn\n", "BOSSHIT2"),
         ("default_bus_layout.tres", "bus/0/effect/0/enabled = true\n", "bus/0/effect/0/enabled = false\n", "MASTER1"),
         ("scripts/core/quest_manager.gd", "\t\t\t\t_tick(q, amount)\n", "\t\t\t\t_tick(q, 1)\n", "QTICK1"),
@@ -177,9 +177,23 @@ LINE = re.compile(r"^\[(?:closeout|attack-sim)\] (ok  |OK  |FAIL) +(\S+)")
 RUN = {"attack": ("bash tools/qa_sim/guarded_headless res://scenes/tools/attack_sim_scene.tscn 120", ".qa_logs/attack_sim_scene.log")}
 
 
+# A fix with a second guard behind it: the check only fails with both switched off, so apply() takes this edit along with the mutation of the same check.
+SECOND = {
+    "SAV2": ("scripts/core/save_system.gd", 'if not _bound_field(xp, "level", XpManager.MAX_LEVEL, 1.0):', 'if not _bound_field(xp, "level", 9999, 1.0):'),
+    "DLY4": ("scripts/autoload/SecurityVault.gd", "or (not previous.is_empty() and day <= floori(float(previous.utc) / 86400.0)):", "or false:"),
+}
+
+
+def edits(index):
+    for rel, old, new, check in SETS[index]:
+        yield rel, old, new
+        if check in SECOND:
+            yield SECOND[check]
+
+
 def apply(index):
     BAK.mkdir(parents=True, exist_ok=True)
-    for rel, old, new, _ in SETS[index]:
+    for rel, old, new in edits(index):
         path = ROOT / rel
         backup = BAK / rel.replace("/", "_")
         if not backup.exists():
@@ -192,7 +206,7 @@ def apply(index):
 
 
 def restore():
-    for rel in sorted({m[0] for s in SETS for m in s}):
+    for rel in sorted({e[0] for i in range(len(SETS)) for e in edits(i)}):
         path = ROOT / rel
         backup = BAK / rel.replace("/", "_")
         if backup.exists():
@@ -278,6 +292,7 @@ def demo():
         assert bad == len(s) and any("NOT RUN" in r for r in rows), "a check that never ran is not a check that bites"
     ids = [m[3] for s in SETS for m in s]
     assert len(set(ids)) == len(ids), "one mutation per check"
+    assert set(SECOND) <= set(ids), "a second guard belongs to a mutation"
     print("s26_mutations demo: a vacuous check, a biting check and a stray failure are told apart")
     return 0
 

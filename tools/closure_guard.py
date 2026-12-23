@@ -57,7 +57,7 @@ EXEMPT_WORDS = re.compile(r"\b(2026-\d\d-\d\d|cut|earlier|pre-cut|prior|was|hist
 
 def git(*args):
     r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return r.stdout
+    return r.stdout if r.returncode == 0 else ""
 
 
 def actual_locales():
@@ -366,13 +366,14 @@ def main(argv):
     if "--demo" in argv:
         return demo()
     actual, n = actual_locales()
-    origin_main = git("rev-parse", "origin/main").strip() or git("rev-parse", "HEAD").strip()
+    origin_main = git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
     remote_branches = git("ls-remote", "--heads", "origin").split()
     paths = docs_to_scan()
     state = project_state(paths)
     findings = []
     findings += rule_locale(paths, n)
-    findings += rule_main_sha(paths, origin_main)
+    if origin_main:
+        findings += rule_main_sha(paths, origin_main)
     findings += rule_version(paths)
     findings += rule_status_closed(paths, state)
     findings += rule_backed_claim(paths)
@@ -380,7 +381,7 @@ def main(argv):
     for p, i, why in findings:
         print("FAIL %s:%d: %s" % (p.relative_to(ROOT).as_posix(), i, why))
     print("closure_guard: %d doc(s) scanned, %d finding(s); locales=%s actual=%d, origin/main=%s, status=%s"
-          % (len(paths), len(findings), ",".join(actual), n, origin_main[:12], state))
+          % (len(paths), len(findings), ",".join(actual), n, origin_main[:12] or "unavailable (SHA check skipped)", state))
     return 1 if findings else 0
 
 

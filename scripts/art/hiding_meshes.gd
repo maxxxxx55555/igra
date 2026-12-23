@@ -7,7 +7,7 @@ const _DUMPSTER_TEXTURE := "res://assets/textures/surfaces/dumpster_metal_512.we
 
 const ACCENT: Dictionary = {
 	"locker": Color(0.16, 0.18, 0.19), "dumpster": Color(0.10, 0.14, 0.12), "car": Color(0.06, 0.07, 0.08),
-	"crate": Color(0.18, 0.14, 0.10), "bush": Color(0.09, 0.14, 0.10), "dark_corner": Color(0.09, 0.11, 0.12),
+	"crate": Color(0.18, 0.14, 0.10), "bush": Color(0.22, 0.15, 0.08), "dark_corner": Color(0.09, 0.11, 0.12),
 }
 
 const PBR_BY_KIND: Dictionary = {
@@ -41,7 +41,7 @@ static func materials_for(kind: String, body: Color) -> Array[Material]:
 		var accent_col: Color = ACCENT.get(kind, Color(0.14, 0.15, 0.16))
 		for colour: Color in [dark_body, accent_col]:
 			var mat := StandardMaterial3D.new()
-			mat = _PBR.apply(mat, pbr_set)
+			mat = _PBR.apply(mat, "plywood" if kind == "bush" and pair.size() == 1 else pbr_set)
 			mat.albedo_color = colour * 2.2 if mat.albedo_texture != null else colour
 			mat.roughness = 0.84 if kind != "car" else 0.62
 			mat.metallic = 0.35 if pbr_set == "rusted_metal" else 0.04
@@ -81,8 +81,23 @@ static func _parts(kind: String) -> Array:
 				for z in [-0.54, 0.54]:
 					out.append(_p(&"box", Vector3(0.12, 1.2, 0.12), Vector3(x, 0.6, z), Vector3.ZERO, true))
 		"bush":
-			out = [_p(&"sph_lo", Vector3(0.88, 0.8, 0.9), Vector3(-0.35, 0.4, 0)), _p(&"sph_lo", Vector3(0.88, 0.7, 0.86), Vector3(0.36, 0.35, -0.02)),
-				_p(&"sph_lo", Vector3(0.7, 0.64, 0.7), Vector3(0, 0.78, 0), Vector3.ZERO, true)]
+			# Broken packing slats hold a tangle of forked deadwood.
+			for x in [-0.56, 0.56]:
+				out.append(_p(&"box", Vector3(0.09, 0.82, 0.72), Vector3(x, 0.41, 0), Vector3.ZERO, true))
+			for z in [-0.36, 0.36]:
+				for i in 3:
+					out.append(_p(&"box", Vector3(1.36 - i * 0.07, 0.16, 0.05), Vector3(0, 0.13 + 0.25 * i, z), Vector3(0, 0, i * 4 - 3), true))
+			out.append(_p(&"box", Vector3(1.31, 0.09, 0.05), Vector3(0, 0.39, 0.41), Vector3(0, 0, 27), true))
+			for i in 7:
+				var lean := -31.0 + 10.0 * i
+				var length := 0.95 + (i % 3) * 0.10
+				var at := Vector3(0.39 - i * 0.13, length * cos(deg_to_rad(lean)) * 0.5, (i % 3 - 1) * 0.19)
+				out.append(_p(&"box", Vector3(0.07, length, 0.06), at, Vector3(0, 0, lean)))
+				for side: float in [-1.0, 1.0]:
+					var fork := lean + 44.0 * side
+					var stem := at + Vector3.UP.rotated(Vector3.BACK, deg_to_rad(lean)) * (0.21 + 0.08 * side)
+					var tip := stem + Vector3.UP.rotated(Vector3.BACK, deg_to_rad(fork)) * 0.165
+					out.append(_p(&"box", Vector3(0.033, 0.35, 0.032), tip, Vector3(0, 0, fork)))
 		"dark_corner":
 			out = [_p(&"box", Vector3(1.4, 2.1, 0.3), Vector3(0, 1.05, -0.1)), _p(&"box", Vector3(0.1, 2.2, 0.5), Vector3(-0.75, 1.1, 0), Vector3.ZERO, true), _p(&"box", Vector3(0.1, 2.2, 0.5), Vector3(0.75, 1.1, 0), Vector3.ZERO, true),
 				_p(&"box", Vector3(1.6, 0.1, 0.5), Vector3(0, 2.15, 0), Vector3.ZERO, true)]

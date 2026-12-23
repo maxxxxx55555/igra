@@ -14,6 +14,8 @@ var embedded: bool = false
 
 var _list: VBoxContainer
 var _counter: Label
+
+
 func _ready() -> void:
 	if not AchievementManager.speedrun_medal_awarded.is_connected(_on_speedrun_medal_awarded):
 		AchievementManager.speedrun_medal_awarded.connect(_on_speedrun_medal_awarded)
@@ -51,7 +53,7 @@ func _build() -> void:
 	theme = CraftThemeBridge.build()
 	if not embedded:
 		var bg := ColorRect.new()
-		bg.color = Color(0.04, 0.05, 0.07, 0.94)
+		bg.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
 		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 		add_child(bg)
 	var panel := PanelContainer.new()
@@ -61,11 +63,12 @@ func _build() -> void:
 		panel.set_anchors_preset(Control.PRESET_CENTER)
 		panel.grow_horizontal = Control.GROW_DIRECTION_BOTH  # centre anchor + grow both = centred
 		panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(520, 460)
+		panel.custom_minimum_size = Vector2(520, 460)
 	add_child(panel)
 	var vb := VBoxContainer.new()
 	panel.add_child(vb)
 	var t := Label.new()
+	t.visible = not embedded
 	t.text = LocalizationManager.t("ACHIEVEMENTS_TITLE")
 	t.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE)
 	t.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
@@ -77,20 +80,20 @@ func _build() -> void:
 	vb.add_child(_counter)
 	# Двадцать достижений с описаниями в фиксированную панель не помещаются.
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(440, 330)
+	scroll.follow_focus = true
+	scroll.custom_minimum_size = Vector2(440, 240)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL  # in the Codex page the 330 px minimum left 7 of 31 rows in a 600 px page
 	vb.add_child(scroll)
-	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 8)
-	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_list)
+	_list = CraftThemeBridge.rail_list(scroll)
 	if not embedded:
 		var back := Button.new()
 		back.text = LocalizationManager.t("ui_close")
-		back.focus_mode = Control.FOCUS_NONE
+		CraftThemeBridge.prepare_action(back)
 		back.pressed.connect(func() -> void: UIManager.close(&"achievements"))
 		vb.add_child(back)
 	_refresh()
+
+
 func _refresh() -> void:
 	for c in _list.get_children():
 		c.queue_free()
@@ -99,42 +102,79 @@ func _refresh() -> void:
 		return
 	var all: Array = am.get_all()
 	var done := 0
-	for entry in all:
-		var unlocked: bool = bool(entry.get("unlocked", false))
-		if unlocked:
+	for entry: Dictionary in all:
+		if bool(entry.get("unlocked", false)):
 			done += 1
-		var hrow := HBoxContainer.new()
-		hrow.add_theme_constant_override("separation", 8)
-		# V2 SKIN WIRING P4: real medal icon per achievement (id "ach_NN" ->
-		# ach_medal_v2_NN_96.png), dimmed while locked.
-		var medal_id: String = String(entry.get("id", "")).trim_prefix("ach_")
-		var medal_path: String = String(entry.get("badge", "res://assets/textures/icons_v2/ach_medal_v2_%s_96.png" % medal_id))
-		if ResourceLoader.exists(medal_path):
-			var medal := TextureRect.new()
-			medal.texture = load(medal_path)
-			medal.custom_minimum_size = Vector2(28, 28)
-			medal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			medal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			medal.modulate.a = 1.0 if unlocked else 0.35
-			hrow.add_child(medal)
-		var row := VBoxContainer.new()
-		row.add_theme_constant_override("separation", 0)
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hrow.add_child(row)
-		var l := Label.new()
-		var mark: String = "[+]" if unlocked else "[ ]"
-		# Секретные достижения не раскрываются до получения.
-		var is_secret: bool = bool(entry.get("secret", false)) and not unlocked
-		var title: String = "???" if is_secret else String(entry.get("name", ""))
-		l.text = "%s  %s" % [mark, title]
-		l.add_theme_color_override("font_color",
-			ThemeProvider.COLOR_AMBER if unlocked else ThemeProvider.COLOR_TEXT_DIM)
-		row.add_child(l)
-		if not is_secret:
-			var d := Label.new()
-			d.text = "        %s" % String(entry.get("description", ""))
-			d.add_theme_font_size_override("font_size", 12)
-			d.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
-			row.add_child(d)
-		_list.add_child(hrow)
+		_list.add_child(make_card(entry))
 	_counter.text = LocalizationManager.tf("ACH_PROGRESS", [done, all.size()])
+
+
+## The Codex and standalone route keep their own catalogs but share
+## the same secret handling, title/description layout and completion badge.
+static func make_card(entry: Dictionary) -> PanelContainer:
+	var unlocked := bool(entry.get("unlocked", false))
+	var is_secret := bool(entry.get("secret", false)) and not unlocked
+	var ink := ThemeProvider.COLOR_AMBER if unlocked else ThemeProvider.COLOR_CAPTION_WHITE
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var face := StyleBoxFlat.new()
+	face.bg_color = Color(ThemeProvider.COLOR_BG_PANEL2, 0.94)
+	face.border_color = ThemeProvider.COLOR_AMBER if unlocked else UnslopThemeStyler.CHECK_EDGE
+	face.border_width_left = 3
+	face.set_corner_radius_all(3)
+	face.content_margin_left = 16.0
+	face.content_margin_right = 16.0
+	face.content_margin_top = 10.0
+	face.content_margin_bottom = 10.0
+	card.add_theme_stylebox_override("panel", face)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	card.add_child(row)
+
+	var medal_id := String(entry.get("id", "")).trim_prefix("ach_")
+	var path := String(entry.get("badge", "res://assets/textures/icons_v2/ach_medal_v2_%s_96.png" % medal_id))
+	if not ResourceLoader.exists(path):
+		path = "res://assets/textures/badges/badge_%s_128.webp" % String(entry.get("id", ""))
+	var medal := TextureRect.new()
+	medal.custom_minimum_size = Vector2(44, 44)
+	medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	medal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	medal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	if ResourceLoader.exists(path):
+		medal.texture = load(path)
+	medal.modulate.a = 1.0 if unlocked else 0.55
+	row.add_child(medal)
+
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	copy.add_theme_constant_override("separation", 2)
+	row.add_child(copy)
+	var title := Label.new()
+	title.text = "???" if is_secret else String(entry.get("name", ""))
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.add_theme_font_override("font", ThemeProvider.heading_font())
+	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI if unlocked else ThemeProvider.COLOR_TEXT)
+	copy.add_child(title)
+	if not is_secret:
+		var description := Label.new()
+		description.text = String(entry.get("description", ""))
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		description.add_theme_font_size_override("font_size", 16)
+		description.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+		copy.add_child(description)
+
+	var badge := CraftThemeBridge.status_pill(124.0)
+	badge.text = LocalizationManager.t("QUEST_STATUS_DONE").to_upper() if unlocked else LocalizationManager.t("SKILL_LOCKED")
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = ThemeProvider.COLOR_BG_DARK if unlocked else ThemeProvider.COLOR_IRON
+	pill.border_color = ThemeProvider.COLOR_AMBER if unlocked else UnslopThemeStyler.CHECK_EDGE
+	pill.set_border_width_all(1)
+	pill.set_corner_radius_all(2)
+	pill.content_margin_left = 12
+	pill.content_margin_right = 12
+	badge.add_theme_stylebox_override("normal", pill)
+	badge.add_theme_color_override("font_color", ink)
+	row.add_child(badge)
+	return card

@@ -155,7 +155,7 @@ static func _clear_objectives(r: Node) -> void:
 	SettingsManager.set_setting("clear_objectives", false)
 	r._ok(results[0] < 0.01 and results[1] > 0.99, "A11Y5 clear objectives: a contextual item fades without it (alpha %.2f) and stays with it (alpha %.2f)" % [results[0], results[1]])
 
-## A11Y6: Edge Highlight puts a rim overlay on an interactable within 9 m and takes it off when out of range or switched off.
+## A11Y6: the rim is on the one thing under the reticle, within 4 m and lit: by the flashlight, or by a lamp when Edge Highlight is on. It goes when the thing is out of reach or the light is off.
 static func _edge_highlight(r: Node) -> void:
 	var player: Node3D = r._player
 	var edge: Node = (player.get("_interactor") as Node).get_child(0)  # the Interactor adds the highlight first
@@ -165,24 +165,33 @@ static func _edge_highlight(r: Node) -> void:
 	thing.add_child(mesh)
 	thing.add_to_group("interactable")
 	r.add_child(thing)
-	thing.global_position = player.global_position + Vector3(0.0, 0.0, 3.0)
+	var cam: Camera3D = r.get_viewport().get_camera_3d()
+	var beam := player.get("flashlight") as SpotLight3D
+	var lit0: bool = player.get("flashlight_enabled")
+	var ahead: Vector3 = -cam.global_basis.z
+	thing.global_position = cam.global_position + ahead * 2.0 - Vector3.UP * 0.15
+	beam.look_at(cam.global_position + ahead * 2.0)
+	player.set("flashlight_enabled", false)
 	SettingsManager.set_setting("edge_highlight", false)
-	edge.call("refresh")
+	edge.call("focus", thing)
 	var off: bool = mesh.material_overlay == null
-	SettingsManager.set_setting("edge_highlight", true)
-	edge.call("refresh")
+	player.set("flashlight_enabled", true)
+	beam.visible = true
+	beam.light_energy = maxf(beam.light_energy, 1.0)
+	edge.call("focus", thing)
 	var near: bool = mesh.material_overlay != null
-	thing.global_position = player.global_position + Vector3(0.0, 0.0, 30.0)
+	thing.global_position = cam.global_position + ahead * 30.0
 	edge.call("refresh")
 	var far: bool = mesh.material_overlay == null
-	thing.global_position = player.global_position + Vector3(0.0, 0.0, 3.0)
-	edge.call("refresh")
-	SettingsManager.set_setting("edge_highlight", false)
+	thing.global_position = cam.global_position + ahead * 2.0 - Vector3.UP * 0.15
+	edge.call("focus", thing)
+	player.set("flashlight_enabled", false)
 	edge.call("refresh")
 	var gone: bool = mesh.material_overlay == null
+	player.set("flashlight_enabled", lit0)
 	thing.queue_free()
 	await r.get_tree().process_frame
-	r._ok(off and near and far and gone, "A11Y6 edge highlight: no rim with it off (%s), a rim at 3 m (%s), none at 30 m (%s), gone when switched off (%s)" % [off, near, far, gone])
+	r._ok(off and near and far and gone, "A11Y6 edge highlight: no rim in the dark (%s), a rim at 2 m in the beam (%s), none at 30 m (%s), gone with the light (%s)" % [off, near, far, gone])
 
 ## A11Y7: Motion Comfort stops the shake and the sprint blur.
 static func _motion_comfort(r: Node) -> void:

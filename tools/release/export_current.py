@@ -12,7 +12,6 @@ Usage:
 import argparse
 import contextlib
 import datetime
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -20,16 +19,10 @@ import shutil
 import subprocess
 import zipfile
 
+from artifact_manifest import PUBLIC_MANIFEST, generate_manifests, sha256, verify_archive, verify_manifests
+
 EXCLUDED = {".git", ".godot", ".qa_logs", "build", "exports", "__pycache__",
             ".ruff_cache", ".venv", ".signing"}
-
-
-def sha256(path):
-    d = hashlib.sha256()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            d.update(block)
-    return d.hexdigest()
 
 
 def copy_project(source, dest):
@@ -88,7 +81,7 @@ def main():
     godot = Path(a.godot).resolve()
     if out == source or source in out.parents:
         raise ValueError("output must be outside source")
-    out.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=False)
     logs = out / "logs"
     logs.mkdir(exist_ok=True)
     builds = out / "builds"
@@ -131,8 +124,6 @@ def main():
             for ext in ("wasm", "pck", "js"):
                 if not (dest / ("index." + ext)).is_file():
                     raise RuntimeError("Incomplete Web export: missing index." + ext)
-        for temp in dest.glob("*.tmp"):
-            temp.unlink()
         (dest / "BUILD_INFO.json").write_text(json.dumps({
             "source_commit": a.commit, "godot": report["godot"],
             "built_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -153,6 +144,8 @@ def main():
             for p in sorted(dest.rglob("*")):
                 if p.is_file():
                     z.write(p, p.relative_to(dest))
+        required = ("index.html", "index.js", "index.pck", "index.wasm") if directory == "web" else (filename,)
+        verify_archive(archive, required)
         report["builds"].append({"platform": directory, "archive": archive.name,
                                  "bytes": archive.stat().st_size, "sha256": sha256(archive),
                                  "files": sorted(p.name for p in dest.rglob("*") if p.is_file())})
@@ -161,9 +154,10 @@ def main():
     report["finished_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
     report["state"] = "BUILDS_CREATED_MANUAL_REVIEW_PENDING"
     (artifacts / "export-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    paths = sorted(p for p in artifacts.iterdir() if p.is_file() and p.name != "SHA256SUMS.txt")
-    (artifacts / "SHA256SUMS.txt").write_text(
-        "".join(f"{sha256(p)}  {p.name}\n" for p in paths), encoding="utf-8")
+    names = sorted(["export-report.json", *(build["archive"] for build in report["builds"])])
+    manifests = {PUBLIC_MANIFEST: names}
+    generate_manifests(artifacts, manifests)
+    verify_manifests(artifacts, manifests)
     print("BUILDS_CREATED_MANUAL_REVIEW_PENDING: " + str(artifacts), flush=True)
 
 

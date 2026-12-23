@@ -29,6 +29,21 @@ func _on_node_added(node: Node) -> void:
 	button.focus_entered.connect(_hover.bind(button, true))
 	button.focus_exited.connect(_hover.bind(button, false))
 
+## A horizontal or vertical action strip needs room for both the focused
+## button and its hovered neighbour. Their combined extent never exceeds
+## the strip span, and each grows by half the scale change on either side.
+func reserve_focus_gap(row: BoxContainer) -> void:
+	var minimum := row.get_theme_constant(&"separation")
+	row.pre_sort_children.connect(func() -> void:
+		var span := row.size.y if row.vertical else row.size.x
+		var gap := maxi(minimum, ceili(0.5 * (HOVER_SCALE.x - 1.0) * span) + 1)
+		if row.get_theme_constant(&"separation") != gap:
+			row.add_theme_constant_override(&"separation", gap))
+	row.sort_children.connect(func() -> void:
+		for child in row.get_children():
+			if child is BaseButton:
+				child.pivot_offset = child.size * 0.5)
+
 ## Growing needs a mouse, a button that works and Reduce UI Motion off; settling back always plays.
 func _hover(button: BaseButton, on: bool) -> void:
 	if on and (button.disabled or InputService.is_touch_device() or bool(SettingsManager.get_setting("reduce_ui_motion", false))):

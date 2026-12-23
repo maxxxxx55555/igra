@@ -161,9 +161,16 @@ func _on_ui_screen_opened(screen_id: StringName) -> void:
 		_transition_to_overlay(mapping[screen_id])
 
 func _on_ui_screen_closed(screen_id: StringName) -> void:
-	# If we were in an overlay, return to playing
-	if current_state in OVERLAY_SCREENS and not _any_overlay_open():
-		transition_to(GameFlowState.PLAYING)
+	if current_state not in OVERLAY_SCREENS or _any_overlay_open():
+		return
+	# Inventory and Settings are also reachable from Pause. Closing a child
+	# must not schedule a resume underneath the still-interactive parent.
+	if GameManager.is_paused() or UIManager._is_open(&"pause"):
+		_prev_state = current_state
+		current_state = GameFlowState.PAUSE
+		state_changed.emit(STATE_NAMES[current_state], STATE_NAMES[_prev_state])
+		return
+	transition_to(GameFlowState.PLAYING)
 
 func _any_overlay_open() -> bool:
 	if not _screens or not _screens.has_method("is_any_open"):
@@ -171,23 +178,21 @@ func _any_overlay_open() -> bool:
 	return _screens.is_any_open()
 
 func transition_to(target: GameFlowState) -> void:
-	if _transitioning or target == current_state:
+	if not is_inside_tree() or _transitioning or target == current_state:
 		return
 
 	_prev_state = current_state
 	_transitioning = true
 
-	# Handle exit logic
-	_exit_state(current_state)
-
-	# Fade transition
-	var fade_done: Array = [false]
-	if _fade and _fade.has_method("fade_out"):
-		_fade.fade_out(0.3).finished.connect(func(): fade_done[0] = true)
-	else:
-		fade_done[0] = true
-
-	await _wait_for_fade()
+	if is_instance_valid(_fade) and _fade.has_method("fade_out"):
+		_fade.fade_out(0.3)
+	await get_tree().create_timer(0.1).timeout
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
+	# A new modal may have opened during the asynchronous transition.
+	if target == GameFlowState.PLAYING and (GameManager.is_paused() or UIManager.is_hud_blocked()):
+		_transitioning = false
+		return
 
 	current_state = target
 	state_changed.emit(STATE_NAMES.get(target, "UNKNOWN"), STATE_NAMES.get(_prev_state, "UNKNOWN"))
@@ -197,9 +202,8 @@ func transition_to(target: GameFlowState) -> void:
 
 	_transitioning = false
 
-func _wait_for_fade() -> void:
-	# Simple wait - in practice, wait for fade signal
-	await get_tree().create_timer(0.1).timeout
+func _exit_tree() -> void:
+	_transitioning = false
 
 func _transition_to_overlay(target: GameFlowState) -> void:
 	if target in OVERLAY_SCREENS:
@@ -207,21 +211,6 @@ func _transition_to_overlay(target: GameFlowState) -> void:
 		current_state = target
 		state_changed.emit(STATE_NAMES.get(target, "UNKNOWN"), STATE_NAMES.get(_prev_state, "UNKNOWN"))
 		_enter_state(target)
-
-func _exit_state(state: GameFlowState) -> void:
-	match state:
-		GameFlowState.PLAYING:
-			pass
-		GameFlowState.MAIN_MENU:
-			pass
-		GameFlowState.PAUSE:
-			pass
-		GameFlowState.DEAD:
-			pass
-		GameFlowState.WIN:
-			pass
-		GameFlowState.CREDITS:
-			pass
 
 func _enter_state(state: GameFlowState) -> void:
 	match state:
@@ -243,8 +232,6 @@ func _enter_state(state: GameFlowState) -> void:
 			_show_inventory()
 		GameFlowState.CITY_MAP:
 			_show_city_map()
-		GameFlowState.DIALOG:
-			pass
 		GameFlowState.DEAD:
 			_show_death()
 		GameFlowState.WIN:
@@ -255,6 +242,8 @@ func _enter_state(state: GameFlowState) -> void:
 func _start_boot() -> void:
 	# Boot sequence: load resources, then splash
 	await get_tree().create_timer(0.5).timeout
+	if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+		return
 	transition_to(GameFlowState.SPLASH)
 
 func _show_splash() -> void:

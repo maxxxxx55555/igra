@@ -90,6 +90,7 @@ def scan_display_names(text: str) -> list[str]:
 # Literal -> reason it is locale-independent.
 ALLOW = {
     "[ESC]  /  [TAP]": "physical key / gesture names, same on every keyboard layout",
+    "WORKBENCH_TITLE": "localization key token resolved by LocalizationManager at runtime, identical in every locale",
 }
 
 

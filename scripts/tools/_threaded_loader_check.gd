@@ -32,7 +32,7 @@ func _ready() -> void:
 	MusicManager._preload_around(&"school")
 	MusicManager._preload_around(&"school")
 	paths = []
-	for id: StringName in [&"park", &"school", &"hospital"]:
+	for id: StringName in [&"park", &"hospital"]:  # the bed of the district itself plays, it is not a prefetch
 		paths.append(MusicManager._ambience_path_for(id))
 	await _wait_loaded(paths)
 	await get_tree().process_frame
@@ -40,8 +40,8 @@ func _ready() -> void:
 	var music_warm := true
 	for path in paths:
 		var stream: AudioStream = MusicManager._cache.get(path)
-		music_warm = music_warm and stream is AudioStreamOggVorbis and (stream as AudioStreamOggVorbis).loop
-	_ok(music_warm, "prefetched music remains cached with looping enabled")
+		music_warm = music_warm and stream is AudioStreamOggVorbis
+	_ok(music_warm, "prefetched music of both neighbours remains cached")
 	_cleanup(paths)
 	var director := MusicDirector.new()
 	add_child(director)

@@ -1,11 +1,12 @@
 extends RefCounted
+
+const _SaveStore := preload("res://scripts/core/save_system.gd")
 ## rc16 closeout checks of sec: wired by the orchestrator into _closeout_check_runner.gd as `await <Preload>.run(self)`
 
 const NGP_FILE: String = "user://ng_plus_data.json"
 const KEPT_FIELDS: Array[String] = ["_current_ng_plus", "_is_ng_plus_active", "_active_modifiers", "_banked_runs"]
 const OTHER_RUN: String = "0123456789abcdef"
 const NOTICE_KEY: String = "NGP_RUN_ALREADY_COUNTED"
-const LEDGER_CAP: int = 64
 const FORGED_VALID: int = 450
 const FORGED_TOTAL: int = 500
 const LONG_ENTRY: int = 5000
@@ -21,12 +22,24 @@ static func run(r: Node) -> void:
 			var copy: Variant = value.duplicate() if value is Array else value
 			fields[field] = copy
 	var kept: Dictionary = {"had_file": had_file, "file": FileAccess.get_file_as_string(NGP_FILE) if had_file else "", "run": SaveSystem.get("_run_id"), "fields": fields}
+	kept["wins"] = SecurityVault._cached_save.get(SecurityVault.CAMPAIGN_KEY, {})
+	kept["receipt"] = SecurityVault.ng_snapshot()
+	if (kept["receipt"] as Dictionary).is_empty():
+		kept["receipt"] = {"runs": [], "mods": []}
+	SecurityVault._commit_profile({SecurityVault.CAMPAIGN_KEY: {}, SecurityVault.NG_RECEIPT: {"runs": [], "mods": []}}, {})
 	NewGamePlus.reset_for_new_game()
 	_names_and_banks(r)
 	_second_win(r)
 	_refusal_toast(r)
 	_forged_ledger(r)
 	_restore(kept)
+
+## The vault's receipt of the Architect's defeat in `run_id`: no level is banked without one.
+static func _win(run_id: String) -> void:
+	var wins: Dictionary = SecurityVault._cached_save.get(SecurityVault.CAMPAIGN_KEY, {}).duplicate()
+	wins[run_id] = 1
+	SecurityVault._commit_profile({SecurityVault.CAMPAIGN_KEY: wins}, {})
+	SecurityVault.set("_bound_run", "")
 
 static func _ledger() -> Variant:
 	return NewGamePlus.call("get_banked_runs") if NewGamePlus.has_method("get_banked_runs") else null
@@ -49,6 +62,8 @@ static func _names_and_banks(r: Node) -> void:
 	r._ok(String(written.get("run_id", "")) == run_id and loaded == run_id,
 		"E1A the name is in the signed save and a Continue or a Retry brings the same one back (file %s, loaded %s)" % [written.get("run_id", ""), loaded])
 	var level: int = NewGamePlus.get_current_ng_plus()
+	r._ok(not NewGamePlus.activate_ng_plus() and NewGamePlus.get_current_ng_plus() == level, "E1A a run that has not beaten the Architect banks nothing (level %d)" % NewGamePlus.get_current_ng_plus())
+	_win(run_id)
 	var accepted: bool = NewGamePlus.activate_ng_plus()
 	r._ok(accepted and NewGamePlus.get_current_ng_plus() == level + 1 and _ledger() == [run_id],
 		"E1A winning banks the run once: one level more and its name in the ledger (level %d of %d, ledger %s)" % [NewGamePlus.get_current_ng_plus(), level + 1, _ledger()])
@@ -68,6 +83,7 @@ static func _second_win(r: Node) -> void:
 	r._ok(seen.size() == 1 and seen[0] == LocalizationManager.t(NOTICE_KEY) and LocalizationManager.has_key(NOTICE_KEY),
 		"E1B and the player is told once, in words (%s)" % [seen])
 	SaveSystem.set("_run_id", OTHER_RUN)
+	_win(OTHER_RUN)
 	r._ok(NewGamePlus.activate_ng_plus() and NewGamePlus.get_current_ng_plus() == level + 1, "E1B a different run still banks its level (level %d)" % NewGamePlus.get_current_ng_plus())
 
 ## E1D: a refused activation on the New Game+ screen is told as a toast, because the HUD's notice line is hidden behind a blocking screen.
@@ -81,14 +97,16 @@ static func _refusal_toast(r: Node) -> void:
 	var seen: Array = []
 	var on_toast := func(text: String, _kind: String) -> void: seen.append(text)
 	EventBus.toast_requested.connect(on_toast)
+	screen.set("_activated_this_visit", false)
+	(screen.get("activate_button") as Button).disabled = false
 	screen.call("_on_activate")
 	var wanted: String = LocalizationManager.t(NOTICE_KEY)
 	EventBus.toast_requested.disconnect(on_toast)
 	r._ok(NewGamePlus.get_current_ng_plus() == level and seen.has(wanted),
 		"E1D a refused activation shows its reason on the screen (level %d of %d, queued %s)" % [NewGamePlus.get_current_ng_plus(), level, ", ".join(seen)])
 
-## E1C: a forged ledger (5000-character strings, a dictionary, numbers, 500 entries) loads as well-formed names only, the newest
-## LEDGER_CAP of them. The old code has no ledger to load.
+## E1C: a forged ledger (5000-character strings, a dictionary, numbers, 500 entries) changes nothing: the level is the
+## count of the wins the vault holds, whatever level and runs the file claims.
 static func _forged_ledger(r: Node) -> void:
 	var forged: Array = []
 	for i in FORGED_VALID:
@@ -101,17 +119,15 @@ static func _forged_ledger(r: Node) -> void:
 	forged.append("a".repeat(LONG_ENTRY))
 	while forged.size() < FORGED_TOTAL:
 		forged.append("z".repeat(LONG_ENTRY))
-	SaveSystem.write_signed(NGP_FILE, {"ng_plus": 0, "active": false, "modifiers": [], "banked_runs": forged})
+	var earned: Variant = _ledger()
+	_SaveStore.write_signed(NGP_FILE, {"ng_plus": 3, "active": false, "modifiers": [], "banked_runs": forged})
 	NewGamePlus.call("_load_save")
 	var ledger: Variant = _ledger()
-	var sane: bool = ledger is Array and ledger.size() > 0 and ledger.size() <= LEDGER_CAP
-	if sane:
-		for entry in ledger:
-			sane = sane and entry is String and String(SaveSystem.call("clean_run_id", entry)) == entry
-		sane = sane and ledger[ledger.size() - 1] == "%016x" % FORGED_VALID
-	r._ok(sane, "E1C a forged ledger of %d entries loads as at most %d well-formed names, the newest kept (%s)" % [FORGED_TOTAL, LEDGER_CAP, str(ledger.size()) if ledger is Array else "no ledger"])
+	r._ok(ledger == earned and NewGamePlus.get_current_ng_plus() == (earned as Array).size(), "E1C a forged ledger of %d entries at level 3 leaves the runs the vault saw won (%s, level %d)" % [FORGED_TOTAL, ledger, NewGamePlus.get_current_ng_plus()])
 
 static func _restore(kept: Dictionary) -> void:
+	SecurityVault._commit_profile({SecurityVault.CAMPAIGN_KEY: kept["wins"], SecurityVault.NG_RECEIPT: kept["receipt"]}, {})
+	SecurityVault.set("_bound_run", "")
 	var fields: Dictionary = kept["fields"]
 	for field in fields:
 		NewGamePlus.set(field, fields[field])

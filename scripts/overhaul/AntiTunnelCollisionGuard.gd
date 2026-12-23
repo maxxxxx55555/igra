@@ -33,6 +33,36 @@ func _ready() -> void:
 		call_deferred("harden_world_colliders", get_tree().current_scene)
 
 
+var _sweep := PhysicsRayQueryParameters3D.new()
+var _overlap := KinematicCollision3D.new()
+
+
+func _inside_wall(body: CharacterBody3D) -> bool:
+	# Recovery contacts include floors and movable props, even while asleep.
+	if not body.test_move(body.global_transform, Vector3.ZERO, _overlap, 0.001, true):
+		return false
+	# get_depth() describes the deepest contact only. Never attribute a prop's
+	# penetration to a second, shallow wall contact.
+	var collider := _overlap.get_collider() as StaticBody3D
+	return collider != null and (collider.collision_layer & world_collision_layer) != 0 \
+			and absf(_overlap.get_normal().y) < 0.5 and _overlap.get_depth() > min_safe_margin_m
+
+
+func _wall_ahead(body: CharacterBody3D) -> bool:
+	var space := body.get_world_3d().direct_space_state
+	var excluded: Array[RID] = [body.get_rid()]
+	# A crate should receive slide contact without masking a wall behind it.
+	for attempt in 8:
+		_sweep.exclude = excluded
+		var hit := space.intersect_ray(_sweep)
+		if hit.is_empty():
+			return false
+		if hit.collider is StaticBody3D:
+			return true
+		excluded.append(hit.rid)
+	return false
+
+
 func move_guarded(body: CharacterBody3D, desired_velocity: Vector3, delta: float) -> Vector3:
 	if not is_instance_valid(body):
 		return Vector3.ZERO
@@ -42,9 +72,9 @@ func move_guarded(body: CharacterBody3D, desired_velocity: Vector3, delta: float
 	if clamped_delta <= 0.0 or phys_delta <= 0.0:
 		return Vector3.ZERO
 
-	if body.test_move(body.global_transform, Vector3.ZERO):
-		if _has_safe_transform:
-			body.global_transform = _last_safe_transform
+	if _inside_wall(body):
+		if _has_safe_transform and body.global_position.distance_to(_last_safe_transform.origin) <= max_substeps * max_substep_distance_m:
+			body.global_position = _last_safe_transform.origin
 	else:
 		_last_safe_transform = body.global_transform
 		_has_safe_transform = true
@@ -52,13 +82,13 @@ func move_guarded(body: CharacterBody3D, desired_velocity: Vector3, delta: float
 	var travel_dist: float = safe_vel.length() * clamped_delta
 	var horizontal := Vector3(safe_vel.x, 0.0, safe_vel.z)
 	if horizontal.length() > 0.001 and travel_dist > max_substep_distance_m:
-		var space := body.get_world_3d().direct_space_state
 		var from := body.global_transform.origin + Vector3.UP * 0.8
 		var to := from + horizontal.normalized() * max_substep_distance_m
-		var query := PhysicsRayQueryParameters3D.create(from, to, world_collision_layer, [body])
-		query.hit_from_inside = true
-		query.hit_back_faces = true
-		if not space.intersect_ray(query).is_empty():
+		_sweep.hit_from_inside = true
+		_sweep.collision_mask = world_collision_layer
+		_sweep.from = from
+		_sweep.to = to
+		if _wall_ahead(body):
 			safe_vel.x = 0.0
 			safe_vel.z = 0.0
 			travel_dist = absf(safe_vel.y) * clamped_delta
@@ -74,7 +104,7 @@ func move_guarded(body: CharacterBody3D, desired_velocity: Vector3, delta: float
 	var final_vel: Vector3 = working_vel / maxf(0.0001, step_scale)
 	body.velocity = final_vel
 
-	if not body.test_move(body.global_transform, Vector3.ZERO):
+	if not _inside_wall(body):
 		_last_safe_transform = body.global_transform
 		_has_safe_transform = true
 	return final_vel

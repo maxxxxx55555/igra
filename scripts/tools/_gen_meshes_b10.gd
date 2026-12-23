@@ -24,10 +24,15 @@ const METAL := Color(0.15, 0.15, 0.14)
 const RECESS := Color(0.045, 0.050, 0.055)
 const HIDE := Color(0.10, 0.10, 0.09)
 const BONE := Color(0.19, 0.18, 0.15)
-const GLOVE := Color(0.13, 0.12, 0.11)
-const CUFF := Color(0.085, 0.090, 0.095)
+const GLOVE := Color(0.115, 0.093, 0.076)
+const GLOVE_SEAM := Color(0.18, 0.145, 0.113)
+const CLOTH := Color(0.096, 0.112, 0.105)
+const FOLD := Color(0.142, 0.151, 0.130)
+const CUFF := Color(0.070, 0.075, 0.073)
 
 var _tint: Color = Color.WHITE
+var _hand_pass := false
+var _support := false
 
 func _ready() -> void:
 	_probe_winding()
@@ -172,40 +177,137 @@ func _creature_shell(lod: bool) -> int:
 
 # ---------------- first-person hands ----------------
 
-## Two gloved hands in viewmodel space (weapon_meshes.gd frame: muzzle -Z,
-## grip at the origin). The right palm wraps the right side of the grip and
-## its four fingers cross the grip front; the left hand cups under the
-## receiver/fore-end at z -0.15, fingers up its left side -- the frame spans
-## z -0.28..0 on the pistol, the receiver z -0.17..0 on the rifle and the
-## pump z -0.20..-0.01 on the shotgun, so one hold reads on all three guns.
+## Only the hands carry a UV2 follow mask. All other B10 families still use
+## the base generator without extra attributes or changes to their binaries.
+func _hand_vert(p: Vector3, n: Vector3, uv: Vector2) -> void:
+	var w := 1.0 - smoothstep(-0.104, 0.167, p.z) if _support else 0.0
+	_st.set_uv2(Vector2(w, 0.0))
+	_st.set_normal(n)
+	_st.set_uv(uv)
+	_st.add_vertex(p)
+
+func _tri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3,
+		ua: Vector2, ub: Vector2, uc: Vector2) -> void:
+	if not _hand_pass:
+		super._tri(a, b, c, na, nb, nc, ua, ub, uc)
+		return
+	var cr := (b - a).cross(c - a)
+	if cr.length_squared() < 1e-16:
+		return
+	_hand_vert(a, na, ua)
+	if signf(cr.dot(na + nb + nc)) == _wind:
+		_hand_vert(b, nb, ub)
+		_hand_vert(c, nc, uc)
+	else:
+		_hand_vert(c, nc, uc)
+		_hand_vert(b, nb, ub)
+	_tris += 1
+
+## Continuous elliptical sections following a bent stroke. The long axis is
+## projected onto each section rather than turning each joint into a joint cap.
+func _stitch(path: Array, radii: Array, swatches: Array, sides: int, width_axis: Vector3) -> void:
+	var rings: Array = []
+	var normals: Array = []
+	var axes: Array[Vector3] = []
+	for j: int in path.size():
+		var center: Vector3 = path[j]
+		var axis := Vector3(path[mini(j + 1, path.size() - 1)] - path[maxi(0, j - 1)]).normalized()
+		var wide := width_axis.slide(axis).normalized()
+		var up := axis.cross(wide).normalized()
+		var r: Vector2 = radii[j]
+		var ring := PackedVector3Array()
+		var ns := PackedVector3Array()
+		for k: int in sides:
+			var th := TAU * float(k) / sides
+			ring.append(center + wide * (cos(th) * r.x) + up * (sin(th) * r.y))
+			ns.append((wide * cos(th) / r.x + up * sin(th) / r.y).normalized())
+		rings.append(ring)
+		normals.append(ns)
+		axes.append(axis)
+	for j: int in path.size() - 1:
+		var start: Color = swatches[mini(j, swatches.size() - 1)]
+		_col(start)
+		for k: int in sides:
+			var k2 := (k + 1) % sides
+			var uv := Vector2(float(k) / sides, float(j) / (path.size() - 1))
+			var end := Vector2(float(k + 1) / sides, float(j + 1) / (path.size() - 1))
+			_quad_n(rings[j][k], rings[j][k2], rings[j + 1][k2], rings[j + 1][k],
+					normals[j][k], normals[j][k2], normals[j + 1][k2], normals[j + 1][k],
+					uv, Vector2(end.x, uv.y), end, Vector2(uv.x, end.y))
+	for j: int in [0, path.size() - 1]:
+		var n := -axes[j] if j == 0 else axes[j]
+		_col(swatches[0] if j == 0 else swatches[-1])
+		for k: int in sides:
+			_tri_flat(path[j], rings[j][k], rings[j][(k + 1) % sides], n)
+
+func _jacket(lod: bool, rear: Vector3, wrist: Vector3) -> void:
+	var mid := rear.lerp(wrist, 0.48) + Vector3(0.004, -0.009, 0)
+	var ridge := rear.lerp(wrist, 0.82)
+	var lip := rear.lerp(wrist, 0.91)
+	var pts := [rear, mid, ridge, lip, wrist]
+	var rad := [Vector2(0.054, 0.046), Vector2(0.046, 0.040), Vector2(0.035, 0.030),
+			Vector2(0.042, 0.035), Vector2(0.031, 0.027)]
+	var colors := [CLOTH, CLOTH, FOLD, CUFF]
+	if not lod:
+		# A crease in the jacket and its turned-back cuff create real
+		# silhouette breaks rather than a uniformly lit cylinder.
+		pts.insert(2, rear.lerp(wrist, 0.61))
+		rad.insert(2, Vector2(0.047, 0.037))
+		colors.insert(2, CLOTH.lightened(0.018))
+	_stitch(pts, rad, colors, 6 if lod else 10, Vector3.RIGHT)
+
+func _digit(points: Array, width: float, lod: bool, axis: Vector3) -> void:
+	var radii := [Vector2(1.06, 0.91) * width, Vector2(1.10, 0.98) * width,
+			Vector2(0.92, 0.84) * width, Vector2(0.63, 0.52) * width]
+	if lod:
+		_stitch([points[0], points[2], points[3]], [radii[0], radii[2], radii[3]],
+				[GLOVE, GLOVE_SEAM.darkened(0.14)], 4, axis)
+	else:
+		_stitch(points, radii, [GLOVE, GLOVE_SEAM.darkened(0.14), GLOVE], 7, axis)
+
+func _right_glove(lod: bool) -> void:
+	_support = false
+	var wrist := Vector3(0.037, -0.079, 0.038)
+	_jacket(lod, Vector3(0.067, -0.149, 0.303), wrist)
+	_stitch([wrist + Vector3(0, 0, 0.009), Vector3(0.034, -0.070, 0.023),
+			Vector3(0.035, -0.061, 0.001), Vector3(0.031, -0.061, -0.020)],
+			[Vector2(0.027, 0.021), Vector2(0.020, 0.035), Vector2(0.016, 0.039), Vector2(0.012, 0.034)],
+			[CUFF, GLOVE, GLOVE], 6 if lod else 10, Vector3.RIGHT)
+	# Separated, extended index and thumb frame the three shorter curled digits.
+	_digit([Vector3(0.035, -0.033, -0.007), Vector3(0.034, -0.032, -0.033),
+			Vector3(0.026, -0.029, -0.057), Vector3(0.024, -0.034, -0.074)], 0.0082, lod, Vector3.UP)
+	for i: int in 3:
+		var y := -0.049 - 0.019 * i
+		var z := 0.004 * i
+		var width := 0.0090 - 0.0006 * i
+		_digit([Vector3(0.032, y, -0.009 + z), Vector3(0.023, y + 0.002, -0.028 + z),
+				Vector3(-0.010, y - 0.002, -0.031 + z), Vector3(-0.023, y - 0.008, -0.016 + z)],
+				width, lod, Vector3.UP)
+	_digit([Vector3(0.032, -0.059, 0.024), Vector3(0.021, -0.040, 0.031),
+			Vector3(-0.003, -0.033, 0.029), Vector3(-0.019, -0.039, 0.016)], 0.011, lod, Vector3.FORWARD)
+
+func _support_glove(lod: bool) -> void:
+	_support = true
+	var wrist := Vector3(-0.031, -0.075, -0.105)
+	_jacket(lod, Vector3(-0.091, -0.169, 0.169), wrist)
+	_stitch([wrist + Vector3(-0.002, -0.004, 0.010), Vector3(-0.022, -0.059, -0.125),
+			Vector3(-0.015, -0.051, -0.152), Vector3(-0.013, -0.050, -0.178)],
+			[Vector2(0.027, 0.023), Vector2(0.032, 0.020), Vector2(0.035, 0.016), Vector2(0.027, 0.013)],
+			[CUFF, GLOVE, GLOVE], 6 if lod else 10, Vector3.RIGHT)
+	for i: int in 4:
+		var z := -0.171 + 0.018 * i
+		var rise := 0.007 - 0.002 * i
+		_digit([Vector3(-0.034, -0.053, z), Vector3(-0.045 + 0.001 * i, -0.040, z - 0.004),
+				Vector3(-0.040, -0.010, z - 0.005), Vector3(-0.030, rise, z - 0.010)],
+				0.0089 - 0.0005 * i, lod, Vector3.BACK)
+	_digit([Vector3(-0.006, -0.064, -0.118), Vector3(0.015, -0.047, -0.126),
+			Vector3(0.031, -0.030, -0.135), Vector3(0.032, -0.016, -0.150)], 0.010, lod, Vector3.FORWARD)
+
 func _hand_viewmodel(lod: bool) -> int:
 	_begin()
-	_col(CUFF)
-	_tube(Vector3(0.060, -0.130, 0.300), Vector3(0.0, -0.10, -1.0).normalized(),
-			0.060, 0.052, 0.28, 8 if not lod else 5, false, true)
-	_tube(Vector3(-0.075, -0.160, 0.160), Vector3(0.05, -0.08, -1.0).normalized(),
-			0.058, 0.050, 0.26, 8 if not lod else 5, false, true)
-	_col(GLOVE)
-	_box(Vector3(0.034, -0.062, 0.018), Vector3(0.034, 0.095, 0.055))
-	_box(Vector3(-0.052, -0.060, -0.150), Vector3(0.036, 0.085, 0.060))
-	if not lod:
-		# right hand: four fingers across the grip front, thumb over the back
-		for i: int in 4:
-			var y: float = -0.030 - float(i) * 0.024
-			_tube(Vector3(0.035, y, -0.024), Vector3.LEFT, 0.011, 0.010, 0.071, 8, true, true)
-			_tube(Vector3(-0.036, y, -0.024), Vector3.BACK, 0.010, 0.008, 0.037, 8, true, true)
-		_box(Vector3(0.018, -0.030, 0.032), Vector3(0.022, 0.055, 0.026))
-		# left hand: four fingers up the left side of the receiver, tips over
-		# the top, thumb toward the centreline
-		for i: int in 4:
-			var z: float = -0.125 - float(i) * 0.020
-			_tube(Vector3(-0.070, -0.052, z), Vector3.UP, 0.011, 0.010, 0.073, 8, true, true)
-			_tube(Vector3(-0.070, 0.021, z), Vector3.RIGHT, 0.010, 0.008, 0.038, 8, true, true)
-		_box(Vector3(-0.028, -0.035, -0.125), Vector3(0.022, 0.050, 0.026))
-		_col(BONE)
-		_box(Vector3(0.058, -0.118, 0.272), Vector3(0.125, 0.026, 0.028))
-		_box(Vector3(-0.072, -0.148, 0.132), Vector3(0.120, 0.024, 0.026))
-	else:
-		_box(Vector3(0.0, -0.062, -0.024), Vector3(0.078, 0.070, 0.028))
-		_box(Vector3(-0.062, -0.020, -0.150), Vector3(0.028, 0.075, 0.062))
+	_hand_pass = true
+	_right_glove(lod)
+	_support_glove(lod)
+	_support = false
+	_hand_pass = false
 	return _commit("mesh_hand_viewmodel_lod") if lod else _commit("mesh_hand_viewmodel")

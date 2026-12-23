@@ -20,11 +20,55 @@ var _beam_timer: float = 0.0
 var _minions: Array[Node] = []
 var _minion_seq: int = 0
 var _hazards: Array[Area3D] = []
+var _landing_ray := PhysicsRayQueryParameters3D.new()
 var _encounter_ended: bool = false
 var _music_started: bool = false
+var _exposure := 0.0
+var _exposed_left := 0.0
+var _exposure_cooldown := 0.0
+var _phase_rest := 0.0
+var _ring_shader: Shader
+var _strike_ms := -1
+var _occluded_for := 0.0
+var _cover_scan := 0.0
+const PHASE_BREATH := 0.90
+const ARCHITECT_VOICE := "res://assets/audio/sfx/architect_sting.ogg"
+const BEAM_KNOCK := "res://assets/audio/sfx/interact/sfx_manhole_knock_metal.ogg"
+const FLOOR_THUD := "res://assets/audio/sfx/step_clank.ogg"
+var _phase_wave: MeshInstance3D
+var _wave_tween: Tween
+var _accent: AudioStreamPlayer3D
+var _land: AudioStreamPlayer3D
+
+# The Architect pins one marked lane, not the player. Even at low FPS the
+# mark lasts a full real warning window; stepping out or behind cover wins.
+const P2_FRACTION := 0.66
+const P3_FRACTION := 0.33
+const BRACE_SEC := 4.0
+const LANE_WARN_MS := 900
+const LANE_HALF := 0.85
+var _brace_left := 0.0
+var _brace_dir := Vector3.ZERO
+var _brace_origin := Vector3.ZERO
+var _brace_length := 0.0
+var _lane_stamp := -1
+var _planted_at := Vector3.INF
+var _planted_sec := 0.0
+var _brace_plate: MeshInstance3D
+var _floor_lane: MeshInstance3D
+var _melee_wait: Tween
 
 func _init() -> void:
 	monster_id = &"boss"
+	add_to_group(&"architect")
+
+func _enter_tree() -> void:
+	super._enter_tree()
+	EventBus.player_died.connect(_clear_hazards)
+	EventBus.game_state_changed.connect(_on_game_state)
+	# A fresh run clears the leftovers of the last one but the fight is on again:
+	# ending the encounter here retired every boss the moment the game started.
+	EventBus.game_started.connect(_clear_hazards)
 
 func _ready() -> void:
 	super._ready()
@@ -35,33 +79,68 @@ func _ready() -> void:
 	vision_range = 20.0
 	vision_angle = 360.0
 	add_to_group("boss")
-	EventBus.player_died.connect(_end_encounter)
-	# A fresh run clears the leftovers of the last one but the fight is on again:
-	# ending the encounter here retired every boss the moment the game started.
-	EventBus.game_started.connect(_clear_hazards)
+	_telegraph.set("cue_range", 24.0)
+
+func _on_game_state(state: int) -> void:
+	# A revive keeps this boss and phase, never a queued hit from before death.
+	if not GameManager.is_playing():
+		_stop_accents()
+	if state == GameManager.GameState.DEAD or state == GameManager.GameState.WIN:
+		_clear_hazards()
+		_reset_exposure()
+		velocity = Vector3.ZERO
+		attack_timer = maxf(attack_timer, 1.0)
+		_phase_rest = PHASE_BREATH
+		_beam_timer = 0.0
+		_summon_timer = 0.0
+		_occluded_for = 0.0
 
 func _tick_ai(delta: float) -> void:
-	if _encounter_ended or not _can_deal_damage():
+	# Set pursuit velocity only on frames which actually pursue. This also
+	# stops P2 in light and P3 in reach, or a stunned boss without a target.
+	velocity.x = 0.0
+	velocity.z = 0.0
+	if _encounter_ended or not _can_deal_damage() or _player_hiding:
+		if _brace_left > 0.0:
+			_drop_brace()
 		return
+	if not is_instance_valid(player_ref) or not player_ref.is_inside_tree() or player_ref.get_meta("inside_well", false):
+		if _brace_left > 0.0:
+			_drop_brace()
+		return
+	# The distance rescue in BaseMonster misses the case where both actors
+	# are close but stranded on opposite sides of an impassable wall.
+	_cover_scan -= delta
+	if _cover_scan <= 0.0:
+		_cover_scan = 0.25
+		_occluded_for = 0.0 if _target_clear() else _occluded_for + _cover_scan
+		if _occluded_for >= 2.5:
+			_occluded_for = 0.0
+			_telegraph.cancel_flash()
+			_teleport_near_player()
+			_phase_rest = PHASE_BREATH
 	# Музыка босса — при первом контакте с игроком, а не при спавне.
 	if not _music_started and player_ref != null and is_instance_valid(player_ref):
 		_music_started = true
 		var md := get_node_or_null("/root/MusicManager")
 		if md != null and md.has_method("enter_boss"):
 			md.enter_boss()
-			_play_intro_sting("res://assets/audio/sfx/architect_sting.ogg")
+			_accent = _play_accent(_accent, ARCHITECT_VOICE, global_position, -3.0)
 	var ratio: float = hp / max_hp
-	# GDD.md:190-192 (G20): P1 100-70%, P2 70-30%, P3 30-0%.
-	if ratio > 0.70:
-		phase = Phase.P1
-	elif ratio > 0.30:
-		if phase == Phase.P1:
-			_switch_to_p2()
-		phase = Phase.P2
-	else:
-		if phase != Phase.P3:
-			_switch_to_p3()
-		phase = Phase.P3
+	# One phase per health band; a hit may never skip the middle encounter.
+	if phase == Phase.P1 and ratio <= P2_FRACTION:
+		_switch_to_p2()
+	elif phase == Phase.P2 and ratio <= P3_FRACTION:
+		_switch_to_p3()
+	if _phase_rest > 0.0:
+		_phase_rest = maxf(0.0, _phase_rest - delta)
+		_look_at_smooth(player_ref.global_position - global_position)
+		return
+	if _tick_brace(delta):
+		return
+	_look_at_smooth(player_ref.global_position - global_position)
+	if _tick_exposure(delta):
+		return
 	match phase:
 		Phase.P1:
 			_tick_p1(delta)
@@ -70,35 +149,149 @@ func _tick_ai(delta: float) -> void:
 		Phase.P3:
 			_tick_p3(delta)
 
+func _tick_brace(delta: float) -> bool:
+	if _brace_left > 0.0:
+		_brace_left = maxf(0.0, _brace_left - delta)
+		if _lane_stamp >= 0 and BRACE_SEC - _brace_left >= 0.9 and Time.get_ticks_msec() - _lane_stamp >= LANE_WARN_MS:
+			_resolve_lane()
+		if _brace_left <= 0.0:
+			_drop_brace()
+		return true
+	if phase == Phase.P1 or hp > max_hp * P2_FRACTION or _phase_rest > 0.0 or not GameManager.is_playing():
+		return false
+	var at := player_ref.global_position
+	var planar := Vector3(at.x, 0.0, at.z)
+	if not _planted_at.is_finite() or planar.distance_squared_to(_planted_at) > 0.85 * 0.85:
+		_planted_at = planar
+		_planted_sec = 0.0
+		return false
+	_planted_sec += delta
+	if _planted_sec < 0.85 or not _hazards.is_empty() or not _target_clear() or not _can_deal_damage():
+		return false
+	if is_instance_valid(_telegraph._attack_tween) and _telegraph._attack_tween.is_running():
+		return false
+	var heading := Vector3(at.x - global_position.x, 0.0, at.z - global_position.z)
+	if heading.length_squared() < 0.04 or heading.length_squared() > 24.0 * 24.0:
+		return false
+	_brace_dir = heading.normalized()
+	_brace_left = BRACE_SEC
+	_brace_origin = global_position
+	_brace_length = heading.length() + 1.2
+	rotation.y = atan2(-_brace_dir.x, -_brace_dir.z)
+	visible = true
+	var support := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.15, at + Vector3.DOWN * 4.0, 1, [get_rid(), player_ref.get_rid()] if player_ref is CollisionObject3D else [get_rid()])
+	var ground := get_world_3d().direct_space_state.intersect_ray(support)
+	var height := (ground.position as Vector3).y if not ground.is_empty() else at.y - 0.85
+	var mark := Color("#8c623f") if SettingsManager.get_setting("reduce_flash", false) else Color("#cb8855")
+	_floor_lane = _brace_mesh("MarkedFault", Vector3(LANE_HALF * 2.0, 0.025, _brace_length), mark)
+	_floor_lane.top_level = true
+	_floor_lane.global_rotation = Vector3(0.0, rotation.y, 0.0)
+	_floor_lane.global_position = Vector3(_brace_origin.x, height + 0.035, _brace_origin.z) + _brace_dir * (_brace_length * 0.5)
+	_brace_plate = _brace_mesh("ArchitectShutter", Vector3(1.45, 1.24, 0.10), Color("#926e48"))
+	_brace_plate.position = Vector3(0.0, 1.02, -0.52)
+	# The lane and raised shutter are steady shapes, including Reduce Flash.
+	_telegraph.warn(_resolve_lane)
+	_lane_stamp = _telegraph.last_cue_msec
+	return true
+
+func _brace_mesh(label: String, size: Vector3, color: Color) -> MeshInstance3D:
+	var box := BoxMesh.new()
+	box.size = size
+	var ink := StandardMaterial3D.new()
+	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink.albedo_color = color
+	box.material = ink
+	var part := MeshInstance3D.new()
+	part.name = label
+	part.mesh = box
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(part)
+	return part
+
+func _resolve_lane() -> void:
+	# The shared warning opens the mark; its standard callback may arrive
+	# early. The floor owns a longer 900 ms minimum on both clocks.
+	if _lane_stamp < 0 or Time.get_ticks_msec() - _lane_stamp < LANE_WARN_MS or BRACE_SEC - _brace_left < 0.9:
+		return
+	var still_warned: bool = _telegraph.last_cue_msec == _lane_stamp
+	_lane_stamp = -1
+	if is_instance_valid(_floor_lane):
+		_floor_lane.queue_free()
+		_floor_lane = null
+	if not still_warned or not _can_strike() or not player_ref.has_method(&"take_damage"):
+		return
+	var offset := player_ref.global_position - _brace_origin
+	offset.y = 0.0
+	var forward := offset.dot(_brace_dir)
+	if forward < 0.0 or forward > _brace_length or absf(offset.cross(_brace_dir).y) > LANE_HALF:
+		return
+	_mark_contact(player_ref)
+	player_ref.take_damage(BEAM_DAMAGE, global_position)
+	EventBus.enemy_attack.emit(int(BEAM_DAMAGE))
+
+func _drop_brace() -> void:
+	for part: MeshInstance3D in [_floor_lane, _brace_plate]:
+		if is_instance_valid(part):
+			part.queue_free()
+	_floor_lane = null
+	_brace_plate = null
+	_lane_stamp = -1
+	_brace_left = 0.0
+	_planted_at = Vector3.INF
+	_planted_sec = 0.0
+
+func stun(duration: float = 2.0) -> void:
+	_drop_brace()
+	super.stun(duration)
+
+func _reset_exposure() -> void:
+	if _rig != null:
+		_rig.shield_eyes(false, 0.4)
+	_exposure = 0.0
+	_exposed_left = 0.0
+	_exposure_cooldown = 0.0
+
+func _tick_exposure(delta: float) -> bool:
+	_exposure_cooldown = maxf(0.0, _exposure_cooldown - delta)
+	if _exposed_left > 0.0:
+		_exposed_left = maxf(0.0, _exposed_left - delta)
+		_rig.shield_eyes(_exposed_left > 0.3, delta * 1.5)
+		return true
+	if _exposure_cooldown > 0.0:
+		return false
+	_exposure = maxf(0.0, _exposure + (delta if _is_in_light() else -2.0 * delta))
+	if _exposure < 1.8:
+		return false
+	_exposure = 0.0
+	_exposure_cooldown = 6.0
+	_exposed_left = 1.15
+	_rig.shield_eyes(true, 0.2)
+	visible = true
+	_telegraph.cancel_flash()
+	_rig.flinch(player_ref.global_position)
+	AtmosphereAudioRig.play_boss_telegraph(global_position)
+	return true
+
 func _tick_p1(delta: float) -> void:
-	## P1 only ever relocates via _teleport_near_player() (a position warp,
-	## not velocity) — it never calls _move_to() like P2/P3 do. But a landed
-	## combo-3 hit's apply_knockback() still sets `velocity` on this
-	## CharacterBody3D, and nothing in P1 ever zeroes it back out after the
-	## knockback timer expires. move_and_slide() then keeps reapplying that
-	## last residual velocity every frame forever — measured: the boss (and
-	## the player chasing it) drifted 200+ units across the map over a
-	## single fight once hits started landing (2026-09-14 boss chase logs).
-	velocity.x = 0.0
-	velocity.z = 0.0
-	if ai_state == State.STUN:
+	if _phase_rest > 0.0 or ai_state == State.STUN:
 		return  # P2/P3 already stop here; P1 didn't, so the GDD's own
 		# documented weakness (§6.2 "стробоскоп") never punished P1 at all —
 		# the strobe stunned the model but the ranged spam kept firing anyway.
-	if ai_state == State.ATTACK and attack_timer > 0.0:
-		return
 	_teleport_timer -= delta
+	if attack_timer > 0.0:
+		return
 	if _teleport_timer <= 0.0:
 		_teleport_timer = TELEPORT_INTERVAL
 		_teleport_near_player()
+		attack_timer = 0.55
+		return
 	if player_ref and is_instance_valid(player_ref):
 		# GAME_AUDIT P1: fired instantly with zero visual/audio cue, often on
 		# the same tick as a teleport-in - reuse the same MonsterTelegraph
 		# warn() every other attack in the base class already goes through.
-		if _telegraph:
+		if is_instance_valid(_telegraph):
 			_telegraph.warn(_throw_energy_ball)
-		else:
-			_throw_energy_ball()
+			_strike_ms = _telegraph.last_cue_msec
 		var cd: float = attack_cooldown
 		if _is_in_light():
 			cd *= 1.5
@@ -106,10 +299,10 @@ func _tick_p1(delta: float) -> void:
 	_change_state(State.ATTACK)
 
 func _tick_p2(delta: float) -> void:
-	if ai_state == State.STUN:
+	if _phase_rest > 0.0 or ai_state == State.STUN:
 		return
 	if not _is_in_light():
-		visible = false
+		visible = attack_timer > 0.25
 		_change_state(State.CHASE)
 		if player_ref and is_instance_valid(player_ref):
 			set_nav_target(player_ref.global_position)
@@ -117,6 +310,8 @@ func _tick_p2(delta: float) -> void:
 			if attack_timer <= 0.0 and global_position.distance_to(player_ref.global_position) <= attack_range:
 				attack_timer = attack_cooldown * 0.5
 				_telegraph.warn(_perform_melee)
+				_strike_ms = _telegraph.last_cue_msec
+				visible = true
 	else:
 		visible = true
 		_change_state(State.ATTACK)
@@ -126,12 +321,16 @@ func _tick_p2(delta: float) -> void:
 			_summon_minion()
 
 func _tick_p3(delta: float) -> void:
-	if ai_state == State.STUN:
+	if _phase_rest > 0.0 or ai_state == State.STUN:
 		return
 	_beam_timer += delta
-	if _beam_timer >= BEAM_INTERVAL:
+	# A falling column and a close swing never start on top of one another.
+	var interval := lerpf(2.6, BEAM_INTERVAL, clampf(hp / (P3_FRACTION * max_hp), 0.0, 1.0))
+	if _beam_timer >= interval and attack_timer <= 0.0:
 		_beam_timer = 0.0
 		_spawn_falling_beam()
+		attack_timer = 1.15
+		return
 	if player_ref and is_instance_valid(player_ref):
 		var dist := global_position.distance_to(player_ref.global_position)
 		if dist > attack_range:
@@ -140,59 +339,122 @@ func _tick_p3(delta: float) -> void:
 		elif attack_timer <= 0.0:
 			attack_timer = attack_cooldown * 0.5  # a swing a second: the rate the old melee set for itself and this phase never read
 			_telegraph.warn(_perform_melee)
+			_strike_ms = _telegraph.last_cue_msec
+
+func _encounter_scene() -> Node:
+	if _encounter_ended or not is_inside_tree() or is_queued_for_deletion():
+		return null
+	var tree := get_tree()
+	if tree == null or tree.current_scene == null or tree.current_scene.is_queued_for_deletion():
+		return null
+	return tree.current_scene
+
+func _consume_strike(impact: Callable) -> bool:
+	# A boss has other, non-attack cues. Only the windup started for
+	# this phase may release a hit, and it may release exactly once.
+	if _strike_ms < 0 or _phase_rest > 0.0 or not is_instance_valid(_telegraph) or not is_instance_valid(_rig):
+		return false
+	var windup: Tween = _telegraph._attack_tween
+	if windup == null:
+		return false
+	if _telegraph.last_cue_msec != _strike_ms and (_telegraph.last_cue_msec >= 0 or not windup.is_running()):
+		return false
+	if not _Rig.warned(_strike_ms) and _rig.hold_strike(_telegraph, impact):
+		return false
+	_strike_ms = -1
+	return true
 
 func _throw_energy_ball() -> void:
-	if _encounter_ended or not _can_deal_damage() or get_tree().current_scene == null:
+	var scripted := _strike_ms < 0
+	if not scripted and (phase != Phase.P1 or not _consume_strike(_throw_energy_ball)):
 		return
-	if not player_ref or not is_instance_valid(player_ref):
+	var scene := _encounter_scene()
+	if scene == null or not _can_strike() or not is_instance_valid(_telegraph):
 		return
-	var dir := (player_ref.global_position - global_position).normalized()
-	dir.y = 0.0
+	var charge_ms := -1
+	if scripted:
+		# A scripted volley has no preceding AI windup. Show the real orb
+		# at the muzzle with a fresh cue; it cannot move or hit while charging.
+		if has_attack_warning():
+			return
+		_telegraph.cue(_Rig.WINDUP)
+		charge_ms = _telegraph.last_cue_msec
+		if charge_ms < 0:
+			return
+		attack_timer = maxf(attack_timer, _phase_rest + 1.0)
+	# Aim from the actual launch height, not a horizontal line above the
+	# capsule. Keep this direction fixed after release so sidesteps work.
+	var origin := global_position + Vector3.UP * 1.8
+	var dir := origin.direction_to(player_ref.global_position + Vector3.UP * 0.15)
 	if dir.length_squared() < 0.001:
 		return
-	var ball := EnergyBall.new(dir, BALL_DAMAGE)
+	var ball := EnergyBall.new(dir, BALL_DAMAGE, charge_ms)
 	ball.add_to_group("boss_hazard")
 	_hazards.append(ball)
 	ball.tree_exiting.connect(_forget_hazard.bind(ball), CONNECT_ONE_SHOT)
 	ball.source = self
-	get_tree().current_scene.add_child(ball)
-	ball.global_position = global_position + Vector3(0, 1.8, 0)
+	scene.add_child(ball)
+	ball.global_position = origin
 
 func _teleport_near_player() -> void:
-	if not player_ref or not is_instance_valid(player_ref):
+	if not is_instance_valid(player_ref) or not player_ref.is_inside_tree() or _player_hiding:
 		return
-	var from: Vector3 = player_ref.global_position
-	var exclude: Array[RID] = [get_rid()]
-	if player_ref is CollisionObject3D:
-		exclude.append((player_ref as CollisionObject3D).get_rid())
 	if not is_inside_tree() or get_world_3d() == null:
 		return
+	var from := player_ref.global_position
 	var space := get_world_3d().direct_space_state
+	var cam := get_viewport().get_camera_3d()
+	_sync_contact_exclusions()
+	_landing_ray.from = from + Vector3.UP
+	_landing_ray.collision_mask = collision_mask
+	_landing_ray.exclude = _contact_excluded
 	var target := Vector3.INF
-	for attempt in 8:  # a wall between the player and the spot (the wall of the district) rules the spot out: a boss that landed outside it could not come back (CORRECTION_LOG 237)
-		var ang := randf() * TAU
-		var spot := from + Vector3(cos(ang), 0.0, sin(ang)) * randf_range(6.0, 12.0)
-		var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP, spot + Vector3.UP, collision_mask, exclude)
-		if not DistrictArchitect11.interior_at(self, spot) and space.intersect_ray(query).is_empty():
-			target = spot
-			break
+	# Sample the whole street, not eight potentially duplicate directions.
+	# Keep every landing inside the chase tether to avoid re-jumping.
+	var start_angle := randf() * TAU
+	for attempt in 12:
+		var ang := start_angle + float(attempt) * TAU / 6.0
+		var radius := randf_range(6.0, 9.5) if attempt < 6 else 4.5
+		var spot := from + Vector3(cos(ang), 0.0, sin(ang)) * radius
+		# Prefer a visible arrival. Retain a full-circle fallback in tight streets.
+		if attempt < 4 and cam != null and not cam.is_position_in_frustum(spot + Vector3.UP):
+			continue
+		_landing_ray.to = spot + Vector3.UP
+		if not DistrictArchitect11.interior_at(self, spot) and space.intersect_ray(_landing_ray).is_empty():
+			target = _teleport_landing(spot)
+			if target.is_finite():
+				break
 	if target == Vector3.INF:
 		return
 	global_position = target
+	reset_physics_interpolation()
+	_telegraph.cancel_flash()
+	attack_timer = maxf(attack_timer, 0.55)
 	velocity = Vector3.ZERO
 	AudioManager.play_sound_3d(_HIT_SFX, global_position, -6.0)
 
 func _summon_minion() -> void:
-	var alive: Array[Node] = []
-	for m in _minions:
-		if is_instance_valid(m):
-			alive.append(m)
-	_minions = alive
+	for i in range(_minions.size() - 1, -1, -1):
+		if not is_instance_valid(_minions[i]) or _minions[i].is_queued_for_deletion():
+			_minions.remove_at(i)
 	if _minions.size() >= MAX_MINIONS:
 		return
 	_minion_seq += 1
 	var mname := "BossMinion%d" % _minion_seq
-	var pos := global_position + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+	if not is_instance_valid(player_ref):
+		return
+	var pos := Vector3.INF
+	var start_angle := randf() * TAU
+	for attempt in 6:
+		var angle := start_angle + float(attempt) * TAU / 6.0
+		var candidate := global_position + Vector3(cos(angle), 0.0, sin(angle)) * 2.8
+		if candidate.distance_squared_to(player_ref.global_position) < 3.0 * 3.0 or DistrictArchitect11.interior_at(self, candidate):
+			continue
+		pos = _teleport_landing(candidate)
+		if pos.is_finite():
+			break
+	if not pos.is_finite():
+		return
 	var shadow := _spawn_minion_node(mname, pos)
 	if shadow == null:
 		return
@@ -208,49 +470,89 @@ func _spawn_minion_remote(mname: String, pos: Vector3) -> void:
 
 func _spawn_minion_node(mname: String, pos: Vector3) -> Node:
 	var shadow_scene := preload("res://scenes/enemies/shadow_3d.tscn")
-	if _encounter_ended or not is_inside_tree() or get_tree().current_scene == null:
+	var scene := _encounter_scene()
+	if scene == null:
 		return null
 	var shadow := shadow_scene.instantiate()
 	shadow.name = mname
 	shadow.position = pos
-	get_tree().current_scene.add_child(shadow)
+	scene.add_child(shadow)
 	_minions.append(shadow)
 	return shadow
 
 func _spawn_falling_beam() -> void:
-	if _encounter_ended or not _can_deal_damage() or get_tree().current_scene == null:
+	var scene := _encounter_scene()
+	if scene == null or not _can_deal_damage() or _player_hiding or not is_instance_valid(_telegraph):
 		return
-	if not player_ref or not is_instance_valid(player_ref):
+	if not is_instance_valid(player_ref) or not player_ref.is_inside_tree() or player_ref.is_queued_for_deletion():
 		return
-	_telegraph.cue()
+	# Streets, kerbs and walkable slabs do not all lie on world y=0.
+	var center := player_ref.global_position
+	var floor_y := center.y - 0.8
+	_sync_contact_exclusions()
+	var support := PhysicsRayQueryParameters3D.create(center + Vector3.UP * 0.15, center + Vector3.DOWN * 4.0, 1, _contact_excluded)
+	var ground := get_world_3d().direct_space_state.intersect_ray(support)
+	if not ground.is_empty():
+		floor_y = float((ground.position as Vector3).y)
+	# Let the original priority warning own the voice. Relocate this single
+	# strike to the marked floor rather than playing two simultaneous cues.
+	var prior_path: String = _telegraph.warn_sfx_path
+	var children_before := get_child_count()
+	_telegraph.warn_sfx_path = BEAM_KNOCK
+	_telegraph.cue(0.8)
+	_telegraph.warn_sfx_path = prior_path
+	for i in range(children_before, get_child_count()):
+		var warning := get_child(i) as AudioStreamPlayer3D
+		if warning != null and warning.is_in_group(&"attack_warnings"):
+			warning.top_level = true
+			warning.global_position = Vector3(center.x, floor_y + 0.1, center.z)
 	var beam := FallingBeam.new(BEAM_DAMAGE)
 	beam.add_to_group("boss_hazard")
 	_hazards.append(beam)
 	beam.tree_exiting.connect(_forget_hazard.bind(beam), CONNECT_ONE_SHOT)
 	beam.source = self
-	get_tree().current_scene.add_child(beam)
-	beam.global_position = player_ref.global_position + Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(-2.0, 2.0))
+	beam.floor_y = floor_y
+	scene.add_child(beam)
+	beam.global_position = Vector3(center.x, floor_y + beam._fall_y, center.z)
 	var ring := MeshInstance3D.new()
+	ring.name = "BeamLandingRing"
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var disc := CylinderMesh.new()
 	disc.top_radius = 1.0
 	disc.bottom_radius = 1.0
 	disc.height = 0.02
-	var glow := StandardMaterial3D.new()
-	glow.albedo_color = Color("#b4452f")
-	glow.emission_enabled = true
-	glow.emission = glow.albedo_color
-	glow.emission_energy_multiplier = 1.5
+	disc.radial_segments = 32
+	disc.rings = 0
+	disc.cap_bottom = false
+	if _ring_shader == null:
+		_ring_shader = Shader.new()
+		_ring_shader.code = "shader_type spatial; render_mode unshaded; uniform vec4 ink : source_color; varying vec2 mark; void vertex(){mark=VERTEX.xz;} void fragment(){if(dot(mark,mark)<0.63){discard;} ALBEDO=ink.rgb;}"
+	var glow := ShaderMaterial.new()
+	glow.shader = _ring_shader
+	glow.set_shader_parameter("ink", Color("#a85d44") if SettingsManager.get_setting("reduce_flash", false) else Color("#d88c58"))
 	disc.material = glow
 	ring.mesh = disc
-	get_tree().current_scene.add_child(ring)
-	ring.global_position = Vector3(beam.global_position.x, 0.05, beam.global_position.z)
+	scene.add_child(ring)
+	ring.global_position = Vector3(center.x, floor_y + 0.025, center.z)
 	beam.tree_exited.connect(ring.queue_free)
 
 func _perform_melee() -> void:
-	if _encounter_ended or not _can_deal_damage() or get_tree().current_scene == null:
+	if _strike_ms >= 0 and is_instance_valid(_telegraph) and _telegraph.last_cue_msec == _strike_ms:
+		var left := 450 - (Time.get_ticks_msec() - _strike_ms)
+		if left > 0:
+			if is_instance_valid(_melee_wait):
+				_melee_wait.kill()
+			_melee_wait = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+			_melee_wait.tween_interval(maxf(0.016, float(left) / 1000.0))
+			_melee_wait.tween_callback(_perform_melee)
+			return
+	if phase == Phase.P1 or not _consume_strike(_perform_melee):
 		return
-	if not player_ref or not is_instance_valid(player_ref) or global_position.distance_to(player_ref.global_position) > attack_range + 0.5:
+	if _encounter_scene() == null or not _can_strike():
 		return
+	if global_position.distance_to(player_ref.global_position) > attack_range + 0.5:
+		return
+	_mark_contact(player_ref)
 	player_ref.take_damage(attack_damage, global_position)
 	EventBus.enemy_attack.emit(attack_damage)
 
@@ -264,19 +566,118 @@ func _hint_beam() -> void:
 		_beam_hint_msec = now
 		EventBus.toast_requested.emit(LocalizationManager.t("BOSS_HINT_BEAM"), "objective")
 
-func _switch_to_p2() -> void:
-	_teleport_timer = 0.0
-	EventBus.boss_phase_changed.emit(2)
-
-func _switch_to_p3() -> void:
+func _phase_break(next: Phase) -> void:
+	# A single clean downbeat: no P1 projectiles in the blackout, no P2
+	# minions obscuring the falling-beam markers. Leave the player a breath.
+	_clear_hazards()
+	_reset_exposure()
+	velocity = Vector3.ZERO
+	_occluded_for = 0.0
+	if ai_state in [State.ATTACK, State.CHASE]:
+		_change_state(State.IDLE)
+	phase = next
+	_phase_rest = PHASE_BREATH
 	visible = true
 	_summon_timer = 0.0
 	_beam_timer = 0.0
-	EventBus.boss_phase_changed.emit(3)
+	_teleport_timer = 0.0
+	attack_timer = 0.0
+	EventBus.boss_phase_changed.emit(int(next) + 1)
+	if is_inside_tree():
+		_rig.phase_recoil()
+		_phase_ripple()
+		# P2 stretches the resonant body; P3 cuts in on the metallic attack.
+		var span := Vector2(0.14, 1.22) if next == Phase.P2 else Vector2(0.04, 0.76)
+		var pitch := 0.78 if next == Phase.P2 else 1.18
+		_accent = _play_accent(_accent, ARCHITECT_VOICE, global_position, -4.0, pitch, span)
+		if next == Phase.P2:
+			_hint_beam()
+		else:
+			EventBus.toast_requested.emit(LocalizationManager.t("BOSS_APPEARS") + " · III", "danger")
+
+
+# The shared MusicManager owns phase-track crossfades via boss_phase_changed;
+# the boss owns the short foreground accents, including their exact lifetime.
+func _play_accent(voice: AudioStreamPlayer3D, path: String, point: Vector3, db: float, pitch := 1.0, span := Vector2.ZERO) -> AudioStreamPlayer3D:
+	if not GameManager.is_playing() or not AudioManager.is_unlocked() or AudioManager.is_suspended() or _encounter_ended or is_queued_for_deletion():
+		return voice
+	var stream := load(path) as AudioStream if ResourceLoader.exists(path, "AudioStream") else null
+	if stream == null:
+		return voice
+	if voice == null:
+		voice = AudioStreamPlayer3D.new()
+		voice.bus = &"Combat"
+		voice.unit_size = 10.0
+		voice.max_distance = 30.0
+		voice.top_level = true
+		add_child(voice)
+	# An existing accent may replace itself. Under a full mix the shared
+	# arbiter can yield a low-priority transient, never another attack tell.
+	if not voice.playing and not AudioManager.has_voice_room() and not AudioManager.admit_warning(voice):
+		return voice
+	# Adjacent phase boundaries can arrive in one tick. They replace the same
+	# authored voice; no additional mixer slot or concurrent onset is needed.
+	if (span != Vector2.ZERO and voice.stream == stream) or AudioManager.admit_clip(stream, voice):
+		voice.global_position = point
+		voice.volume_db = db
+		voice.pitch_scale = pitch
+		voice.stream = stream
+		if span == Vector2.ZERO:
+			voice.play()
+		else:
+			AudioManager.play_foley_slice(voice, span)
+	return voice
+
+
+func _stop_accents() -> void:
+	for voice: AudioStreamPlayer3D in [_accent, _land]:
+		if is_instance_valid(voice):
+			voice.stop()
+	if is_inside_tree():
+		for child in get_children():
+			if child is AudioStreamPlayer3D and child.is_in_group(&"attack_warnings"):
+				child.stop()
+				child.queue_free()
+
+
+func _phase_ripple() -> void:
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.87
+	ring.outer_radius = 1.0
+	ring.rings = 28
+	ring.ring_segments = 4
+	var pigment := StandardMaterial3D.new()
+	pigment.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pigment.albedo_color = Color("#a57452") if SettingsManager.get_setting("reduce_flash", false) else Color("#bd8559")
+	_phase_wave = MeshInstance3D.new()
+	_phase_wave.name = "PhaseShock"
+	_phase_wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_phase_wave.material_override = pigment
+	_phase_wave.mesh = ring
+	_phase_wave.top_level = true
+	add_child(_phase_wave)
+	_phase_wave.global_position = global_position + Vector3.UP * (_rig._feet_y + 0.045)
+	_phase_wave.scale = Vector3(0.65, 0.08, 0.65)
+	_wave_tween = create_tween()
+	if SettingsManager.get_setting("reduce_ui_motion", false):
+		_phase_wave.scale = Vector3(1.55, 0.08, 1.55)
+		_wave_tween.tween_interval(0.48)
+	else:
+		_wave_tween.tween_property(_phase_wave, "scale", Vector3(2.8, 0.08, 2.8), 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_wave_tween.tween_callback(_phase_wave.queue_free)
+
+
+func _switch_to_p2() -> void:
+	_phase_break(Phase.P2)
+
+
+func _switch_to_p3() -> void:
+	_phase_break(Phase.P3)
+
 
 func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BULLET) -> void:
 	# The controlled game test damages the boss while the tree is paused.
-	if _encounter_ended or not is_inside_tree() or not is_finite(amount) or amount <= 0.0:
+	if _encounter_ended or not is_inside_tree() or GameManager.is_dead() or GameManager.is_win() or not is_finite(amount) or amount <= 0.0:
 		return
 	if _net_active and not is_multiplayer_authority():
 		_request_damage.rpc_id(1, amount, int(type))
@@ -284,18 +685,46 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 	_ensure_hp()
 	if ai_state == State.DEAD:
 		return
-	if phase == Phase.P2 and not _is_in_light():
+	if phase == Phase.P2 and not _is_in_light() and _exposed_left <= 0.0:
 		_hint_beam()
 		return
 	var mult: float = 1.0
 	if roster_entry.has("resistances"):
 		var res: Dictionary = roster_entry["resistances"]
 		mult = float(res.get(int(type), 1.0))
+	if _brace_left > 0.0:
+		if type == EnemyRosterData.DamageType.ELECTRIC and _is_in_light():
+			_drop_brace()
+		elif type == EnemyRosterData.DamageType.BULLET:
+			var origin := src_pos
+			if origin.is_zero_approx() and is_instance_valid(player_ref):
+				origin = player_ref.global_position
+			var incoming := Vector3(origin.x - global_position.x, 0.0, origin.z - global_position.z)
+			if _brace_dir.dot(incoming.normalized()) > 0.35:
+				mult *= 0.05
+	if type == EnemyRosterData.DamageType.ELECTRIC and _is_in_light() and _exposure_cooldown <= 0.0:
+		_exposure += 0.22
+	if type == EnemyRosterData.DamageType.BULLET and _exposed_left > 0.0:
+		mult *= 1.5
 	var final_dmg: float = amount * mult * (1.0 - armor)
-	hp -= final_dmg
-	_hit_feedback(final_dmg, src_pos)
-	if hp <= 0.0:
-		_trigger_death()
+	# Resolve a crossing immediately. Even a single overkill hit cannot
+	# bypass the blackout puzzle or kill before the final phase is announced.
+	var boundary := 0.0
+	if phase == Phase.P1:
+		boundary = max_hp * P2_FRACTION
+	elif phase == Phase.P2:
+		boundary = max_hp * P3_FRACTION
+	var before := hp
+	hp = maxf(minf(hp, boundary), hp - final_dmg)
+	_hit_feedback(before - hp, src_pos, type)
+	if hp <= boundary:
+		match phase:
+			Phase.P1:
+				_switch_to_p2()
+			Phase.P2:
+				_switch_to_p3()
+			Phase.P3:
+				_trigger_death()
 
 ## Смерть босса — конец игры, но экран победы здесь больше не грузится
 ## сценой напрямую: это выбрасывало игрока из мира мимо GameManager, и
@@ -306,11 +735,21 @@ func take_damage(amount: float, src_pos: Vector3 = Vector3.ZERO, type: EnemyRost
 func _forget_hazard(hazard: Area3D) -> void:
 	_hazards.erase(hazard)
 
-func _end_encounter() -> void:
-	_encounter_ended = true
-	_clear_hazards()
-
 func _clear_hazards() -> void:
+	_drop_brace()
+	if is_instance_valid(_melee_wait):
+		_melee_wait.kill()
+	_melee_wait = null
+	_stop_accents()
+	if is_instance_valid(_wave_tween):
+		_wave_tween.kill()
+	_wave_tween = null
+	if is_instance_valid(_phase_wave):
+		_phase_wave.queue_free()
+	_phase_wave = null
+	_strike_ms = -1
+	if is_instance_valid(_rig):
+		_rig.cancel_strike()
 	if is_instance_valid(_telegraph):
 		_telegraph.cancel_flash()
 	for hazard in _hazards:
@@ -320,14 +759,29 @@ func _clear_hazards() -> void:
 	# A hazard may be spawned by a path this boss does not track (minion throw, scripted
 	# volley); the group is the contract that nothing he threw outlives him.
 	if is_inside_tree():
-		get_tree().call_group("boss_hazard", "queue_free")
+		for hazard in get_tree().get_nodes_in_group("boss_hazard"):
+			if not ("source" in hazard) or hazard.source == self:
+				hazard.queue_free()
 	for minion in _minions:
 		if is_instance_valid(minion):
+			if minion is BaseMonster:
+				minion.set_physics_process(false)
+				if is_instance_valid(minion._telegraph):
+					minion._telegraph.cancel_flash()
+				if is_instance_valid(minion._rig):
+					minion._rig.cancel_strike()
 			minion.queue_free()
 
 	_minions.clear()
 
 func _exit_tree() -> void:
+	super._exit_tree()
+	if EventBus.game_state_changed.is_connected(_on_game_state):
+		EventBus.game_state_changed.disconnect(_on_game_state)
+	if EventBus.game_started.is_connected(_clear_hazards):
+		EventBus.game_started.disconnect(_clear_hazards)
+	if EventBus.player_died.is_connected(_clear_hazards):
+		EventBus.player_died.disconnect(_clear_hazards)
 	_clear_hazards()
 
 func _trigger_death() -> void:
@@ -342,13 +796,22 @@ class EnergyBall:
 	extends Area3D
 
 	var source: BaseMonster
-
+	var _charge_ms := -1
 	var _dir: Vector3
 	var _speed: float = 14.0
 	var _damage: float = 20.0
 	var _life: float = 5.0
+	var _travel_ray := PhysicsRayQueryParameters3D.new()
 
-	func _init(direction: Vector3, dmg: float) -> void:
+	func _ready() -> void:
+		_travel_ray.collision_mask = 1
+		_travel_ray.hit_from_inside = true
+		if is_instance_valid(source):
+			_travel_ray.exclude = [source.get_rid()]
+
+	func _init(direction: Vector3, dmg: float, charge_ms := -1) -> void:
+		_charge_ms = charge_ms
+		monitoring = charge_ms < 0
 		_dir = direction
 		_damage = dmg
 		collision_layer = 0
@@ -359,7 +822,7 @@ class EnergyBall:
 		col.shape = shape
 		add_child(col)
 		var mesh := MeshInstance3D.new()
-		var sphere := SphereMesh.new()
+		var sphere := CapsuleMesh.new()
 		sphere.radius = 0.35
 		sphere.height = 0.7
 		mesh.mesh = sphere
@@ -369,52 +832,74 @@ class EnergyBall:
 		mat.albedo_color = Color("#b4452f")
 		mat.emission_enabled = true
 		mat.emission = Color("#b4452f")
-		mat.emission_energy_multiplier = 3.0
+		mat.emission_energy_multiplier = 0.85 if SettingsManager.get_setting("reduce_flash", false) else 2.0
 		mesh.material_override = mat
 		add_child(mesh)
-		var light := OmniLight3D.new()
-		# Brass, not ember: the cold district LUTs push an ember spill on the
-		# pavement into pink (measured 0.59% world magenta in the V02 frame).
-		light.light_color = Color("#c9a24a")
-		light.light_energy = 2.0
-		light.omni_range = 6.0
-		light.shadow_enabled = false
-		add_child(light)
 		body_entered.connect(_on_body_entered)
 
 	func _physics_process(delta: float) -> void:
+		if is_queued_for_deletion() or not is_instance_valid(source) or not source.is_inside_tree():
+			queue_free()
+			return
+		if _charge_ms >= 0:
+			if not is_instance_valid(source._telegraph) or source._telegraph.last_cue_msec != _charge_ms or not source._can_strike():
+				queue_free()
+				return
+			if float(source.get("_phase_rest")) > 0.0 or not _Rig.warned(_charge_ms):
+				return
+			_charge_ms = -1
+			monitoring = true
 		_life -= delta
 		if _life <= 0.0:
 			queue_free()
 			return
-		global_position += _dir * _speed * delta
+		var next := global_position + _dir * _speed * delta
+		_travel_ray.from = global_position
+		_travel_ray.to = next
+		var hit := get_world_3d().direct_space_state.intersect_ray(_travel_ray)
+		if not hit.is_empty():
+			# Use the first swept contact, not a later Area overlap that can
+			# miss a fast crossing or arrive on the far side of a wall.
+			if is_instance_valid(hit.collider) and hit.collider.is_in_group("player"):
+				_on_body_entered(hit.collider)
+			queue_free()
+			return
+		global_position = next
 		if not _dir.is_zero_approx():
 			look_at(global_position + _dir, Vector3.FORWARD if absf(_dir.normalized().y) > 0.99 else Vector3.UP)
 
 	func _on_body_entered(body: Node) -> void:
-		if not is_queued_for_deletion() and is_instance_valid(source) and source._can_deal_damage() and body.is_in_group("player") and body.has_method("take_damage"):
+		if _charge_ms >= 0 or body == source:
+			return
+		if not body.is_in_group("player"):
+			queue_free()
+			return
+		if not is_queued_for_deletion() and is_instance_valid(source) and source._can_deal_damage() and not source._player_hiding and body.has_method("take_damage") and BaseMonster._contact_open(body):
+			BaseMonster._mark_contact(body)
 			body.take_damage(_damage)
 			EventBus.enemy_attack.emit(_damage)
-			queue_free()
+		queue_free()
 
 class FallingBeam:
 	extends Area3D
 
 	var source: BaseMonster
 
+	var _warning_ms := Time.get_ticks_msec()
+	var floor_y := 0.0
 	var _fall_y: float = 12.0
 	var _hit: bool = false
 	var _damage: float = 25.0
 	var _sink: float = 0.0
+	var _shape := BoxShape3D.new()
 
 	func _init(dmg: float) -> void:
 		_damage = dmg
 		collision_layer = 0
 		collision_mask = 1
 		var col := CollisionShape3D.new()
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(1.0, 1.0, 1.0)
-		col.shape = shape
+		_shape.size = Vector3.ONE
+		col.shape = _shape
 		add_child(col)
 		var mesh := MeshInstance3D.new()
 		var box := BoxMesh.new()
@@ -428,16 +913,35 @@ class FallingBeam:
 		position.y = _fall_y
 
 	func _physics_process(delta: float) -> void:
-		if not _hit:
-			_fall_y -= BossMonster.BEAM_FALL_SPEED * delta
-			position.y = _fall_y
-			if _fall_y <= 0.8:
-				_hit = true
-				for body in get_overlapping_bodies():
-					if not is_queued_for_deletion() and is_instance_valid(source) and source._can_deal_damage() and body.is_in_group("player") and body.has_method("take_damage"):
-						body.take_damage(_damage)
-						EventBus.enemy_attack.emit(_damage)
-		else:
+		if _hit:
 			_sink += delta
 			if _sink > 0.6:
 				queue_free()
+			return
+		_fall_y -= BossMonster.BEAM_FALL_SPEED * delta
+		global_position.y = floor_y + maxf(0.8, _fall_y)
+		if _fall_y > 0.8 or Time.get_ticks_msec() - _warning_ms < 800:
+			return
+		_hit = true
+		if is_queued_for_deletion() or not is_instance_valid(source) or not source._can_deal_damage() or source._player_hiding:
+			return
+		var boss := source as BossMonster
+		if boss != null:
+			boss._land = boss._play_accent(boss._land, FLOOR_THUD, Vector3(global_position.x, floor_y, global_position.z), -3.5, 0.84)
+		# Area overlaps describe the preceding physics tick. Resolve against
+		# the landing pose, even after a long frame, and respect solid cover.
+		var space := get_world_3d().direct_space_state
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = _shape
+		query.transform = global_transform
+		query.collision_mask = collision_mask
+		for hit in space.intersect_shape(query):
+			var body := hit.collider as PhysicsBody3D
+			if body == null or not body.is_in_group("player") or not body.has_method("take_damage"):
+				continue
+			var ray := PhysicsRayQueryParameters3D.create(global_position, body.global_position, 1, [body.get_rid()])
+			ray.hit_from_inside = true
+			if space.intersect_ray(ray).is_empty() and BaseMonster._contact_open(body):
+				BaseMonster._mark_contact(body)
+				body.take_damage(_damage)
+				EventBus.enemy_attack.emit(_damage)

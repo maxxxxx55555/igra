@@ -1,8 +1,8 @@
 class_name Wave2ComfortableHud
 extends Node
 
-## The HUD owns the touch arc, left-handed layout and user scaling. Keep the hotbar
-## above the light dock and use the same safe rectangle as the map and action buttons.
+## The HUD owns the touch arc, left-handed layout and user scaling. The hotbar rests on
+## the bottom edge, in the same safe rectangle as the map and the action buttons.
 const REMOVE_TOKENS: Array[String] = ["wifi", "wi-fi", "bonusoffer", "bonus_offer", "debuglog", "btnlog", "logpanel"]
 
 func _ready() -> void:
@@ -16,21 +16,31 @@ func apply_comfortable_layout() -> void:
 	layout_in_safe_area(canvas, UiScale.insets(canvas))
 
 func layout_in_safe_area(canvas: Vector2, inset: Vector4) -> void:
-	var hud := get_parent()
-	var bar := hud.get_node_or_null("BottomCenter") as Control
+	fit_hotbar(get_parent(), canvas, inset)
+
+static func fit_hotbar(hud: Node, canvas: Vector2, inset: Vector4) -> void:
+	var bar := hud.get_node_or_null("BottomCenter") as HBoxContainer
 	if bar == null:
 		return
+	bar.add_theme_constant_override("separation", 8)
+	# The touch arc has already measured the row: the bag docks to its right end.
+	var report: Variant = hud.get("_pubg_layout_report")
+	if hud.has_method("has_touch_ui") and bool(hud.call("has_touch_ui")) and report is Dictionary and (report as Dictionary).has("bar"):
+		var row: Rect2 = report["bar"]
+		if row.has_area():
+			var scale_ := row.size.y / PubgTouchArcLayout.SLOT_SIZE.y
+			bar.set_anchors_preset(Control.PRESET_TOP_LEFT)
+			bar.size = row.size / scale_
+			bar.scale = Vector2.ONE * scale_
+			bar.position = row.position
+			return
 	var bar_size := bar.get_combined_minimum_size().max(Vector2(348, 56))
-	var clearance := 24.0
-	# The director also sits under plain CanvasLayers in the QA scenes; only the
-	# HUD itself implements has_touch_ui().
-	if hud.has_method("has_touch_ui") and bool(hud.call("has_touch_ui")):
-		# Leave room for all four dock targets below the six quick slots.
-		clearance += maxf(56.0, roundf(canvas.y / 720.0 * 54.0)) + 20.0
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(hud.get_viewport())
+	var center := (canvas.x + inset.x - inset.z) * 0.5
 	bar.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	bar.size = bar_size
-	bar.position = Vector2((canvas.x + inset.x - inset.z - bar_size.x) * 0.5,
-		canvas.y - inset.w - clearance - bar_size.y)
+	bar.scale = Vector2.ONE * unit
+	bar.position = Vector2(center - bar_size.x * unit * 0.5, canvas.y - inset.w - 24.0 - bar_size.y * unit)
 
 func _purge_clutter_nodes(root: Node) -> void:
 	var stack: Array[Node] = [root]

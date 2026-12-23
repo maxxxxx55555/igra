@@ -1,4 +1,6 @@
 extends RefCounted
+
+const _SaveStore := preload("res://scripts/core/save_system.gd")
 ## Session 23 (S2): SAVEMIG, what SaveSystem does with a save of each generation and with each way a file can be wrong, run against the real loader (docs/SAVE_MIGRATION_MATRIX.md);
 ## NGP1, New Game+ raises the player's damage by 10 % a level (docs/NGPLUS_TABLE.md); DAILY1, the daily file the game reads (docs/DAILY_SIM.md).
 ## Wired into _closeout_check_runner.gd as `await Rc23S2.run(self)`; CLOSEOUT_ONLY=s23 runs it with the others. Every case prints one `[savemig]` line that
@@ -134,7 +136,7 @@ static func _put(path: String, payload: Dictionary, mode: String = "good") -> vo
 	var envelope: Dictionary = {"data_json": text}
 	match mode:
 		"good":
-			envelope["hmac"] = SaveSystem._sign(text)
+			envelope["hmac"] = _SaveStore._sign(text)
 		"wrong":
 			envelope["hmac"] = "0".repeat(64)
 		"checksum":

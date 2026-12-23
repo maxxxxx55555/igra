@@ -8,7 +8,6 @@ const STEPS: Array = [
 		"id": "wake_up",
 		"trigger": "auto",
 		"text_key": "TUT_WAKE_UP",
-		"position": Vector2(0, -200),
 		"duration": 5.0
 	},
 	{
@@ -16,7 +15,6 @@ const STEPS: Array = [
 		"trigger": "action",
 		"action": "flashlight_toggle",
 		"text_key": "TUT_FLASHLIGHT",
-		"position": Vector2(0, -200),
 		"duration": 0.0
 	},
 	{
@@ -24,23 +22,19 @@ const STEPS: Array = [
 		"trigger": "action",
 		"action": "move",
 		"text_key": "TUT_MOVE",
-		"position": Vector2(0, -200),
 		"duration": 0.0
 	},
 	{
 		"id": "pickup",
 		"trigger": "action",
-		"action": "interact",
+		"action": "relay_collected",
 		"text_key": "TUT_PICKUP",
-		"position": Vector2(0, -200),
 		"duration": 0.0
 	},
 	{
 		"id": "generator",
-		"trigger": "area",
-		"area_name": "GenTrigger",
+		"trigger": "stage",
 		"text_key": "TUT_GENERATOR",
-		"position": Vector2(0, -200),
 		"duration": 0.0
 	},
 	{
@@ -48,7 +42,6 @@ const STEPS: Array = [
 		"trigger": "action",
 		"action": "stealth",
 		"text_key": "TUT_CROUCH",
-		"position": Vector2(0, -200),
 		"duration": 0.0
 	},
 	{
@@ -56,7 +49,6 @@ const STEPS: Array = [
 		"trigger": "action",
 		"action": "dodge",
 		"text_key": "TUT_DODGE",
-		"position": Vector2(0, -200),
 		"duration": 0.0
 	},
 	{
@@ -64,7 +56,6 @@ const STEPS: Array = [
 		"trigger": "action",
 		"action": "attack",
 		"text_key": "TUT_ATTACK",
-		"position": Vector2(0, -200),
 		"duration": 0.0
 	},
 	{
@@ -72,7 +63,6 @@ const STEPS: Array = [
 		"trigger": "action",
 		"action": "inventory_toggle",
 		"text_key": "TUT_INVENTORY",
-		"position": Vector2(0, -200),
 		"duration": 0.0
 	},
 	# Квест q_secrets_1 («найди 1 секрет») активен с самого старта, но об
@@ -83,25 +73,30 @@ const STEPS: Array = [
 		"id": "journal",
 		"trigger": "auto",
 		"text_key": "TUT_JOURNAL",
-		"position": Vector2(0, -200),
 		"duration": 5.0
 	},
 	{
 		"id": "complete",
 		"trigger": "auto",
 		"text_key": "TUT_COMPLETE",
-		"position": Vector2(0, -200),
 		"duration": 3.0
 	}
 ]
 
 var _current_step: int = 0
 var _hint_panel: Control = null
+var resuming := false
 var _step_timer: float = 0.0
 var _completed_steps: Array = []
 var _tutorial_active: bool = false
 var _waiting_for_action: bool = false
+var _relay_picked_this_run: bool = false
 var _skip_btn: Button
+var _hint_text: Label
+var _hint_box: PanelContainer
+var _step_ticket := 0
+var _step_pending := false
+var _shots_at_step := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -111,94 +106,150 @@ func _ready() -> void:
 	# set once and never retranslated.
 	LocalizationManager.language_changed.connect(func(_l: String) -> void:
 		_skip_btn.text = LocalizationManager.t("UI_SKIP")
-		_set_hint_text())
+		_set_hint_text()
+		_place_hint())
 
 	EventBus.game_started.connect(_on_game_started)
+	EventBus.game_state_changed.connect(_on_game_state_changed)
 	EventBus.district_stage_changed.connect(_on_district_stage_changed)
 	InputService.attack_requested.connect(_on_attack)
 	InputService.dodge_requested.connect(_on_dodge)
 	InputService.flashlight_requested.connect(_on_flashlight)
-	InputService.interact_requested.connect(_on_interact)
-	# v10 N066: an item is picked up by walking over it, which sends no interact: the hint "Pick up what you find" waited for a key
-	EventBus.item_picked_up.connect(func(_id: StringName, _n: int) -> void: _check_action("interact"))
+	Wave2Flow.relay_collected.connect(_on_relay_collected)
+	Wave2Flow.relay_parts_changed.connect(_refresh_relay_hint)
+	EventBus.ui_screen_opened.connect(_on_screen_opened)
+	UniversalMobileViewport.insets_changed.connect(_place_hint)
+
+func finish_intro(skipped: bool) -> void:
+	# Resolve the decision before Onboarding releases the pause, including Back.
+	if skipped:
+		_skip_tutorial()
+	elif _tutorial_active and _current_step == 0:
+		_complete_step()
 
 func _build_ui() -> void:
 	_hint_panel = Control.new()
 	_hint_panel.name = "TutorialHint"
 	_hint_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 	_hint_panel.visible = false
-	# Assigning `anchors_preset` only stores the enum - it never applied any
-	# anchors/offsets, so this zero-size panel sat at (0,0) and the hint box
-	# collapsed onto the HUD's HP/stamina/battery bars (seen in every
-	# docs/stills/tzverify frame). set_anchors_preset() actually lays it out.
-	_hint_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hint_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var bg := PanelContainer.new()
 	bg.name = "HintBox"
-	bg.custom_minimum_size = Vector2(500, 120)
-	bg.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	bg.offset_left = -250.0
-	bg.offset_right = 250.0
-	bg.offset_top = -200.0
-	bg.offset_bottom = -80.0
-	bg.add_theme_stylebox_override("panel", _make_stylebox())
+	bg.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	bg.theme = CraftThemeBridge.build()
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var strip := Ref3HudDirector.make_objective_card_style()
+	strip.bg_color = Color(UnslopThemeStyler.COAL, 0.92)
+	strip.content_margin_top = 4.0
+	strip.content_margin_bottom = 4.0
+	bg.add_theme_stylebox_override("panel", strip)
 	_hint_panel.add_child(bg)
+	_hint_box = bg
 
-	# PanelContainer stacks every direct child on top of each other - the
-	# label and the Skip button need a VBox to sit one above the other.
-	var box := VBoxContainer.new()
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.add_child(box)
 
 	var lbl := Label.new()
 	lbl.name = "HintText"
-	lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_color_override("font_color", UnslopThemeStyler.INK)
+	lbl.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_size_override("font_size", 18)
 	box.add_child(lbl)
+	_hint_text = lbl
 
 	_skip_btn = Button.new()
 	_skip_btn.name = "SkipButton"
 	_skip_btn.text = LocalizationManager.t("UI_SKIP")
 	_skip_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_skip_btn.custom_minimum_size = Vector2(UiScale.min_touch() * 2.0, UiScale.min_touch())
+	_skip_btn.custom_minimum_size = Vector2(116.0, ceilf(UiScale.min_touch() / UISFX.PRESS_SCALE))
+	InputService.guard_button(_skip_btn)
 	_skip_btn.pressed.connect(_skip_tutorial)
 	box.add_child(_skip_btn)
 
-	add_child(_hint_panel)
+	# Above the HUD (20), with only the Skip button eligible for touch.
+	var layer := CanvasLayer.new()
+	layer.layer = 21
+	add_child(layer)
+	layer.add_child(_hint_panel)
+	_place_hint()
+	if not get_viewport().size_changed.is_connected(_place_hint):
+		get_viewport().size_changed.connect(_place_hint)
 
-func _make_stylebox() -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.04, 0.05, 0.07, 0.95)
-	sb.border_color = Color(0.788, 0.635, 0.290)
-	sb.border_width_left = 2
-	sb.border_width_right = 2
-	sb.border_width_top = 2
-	sb.border_width_bottom = 2
-	sb.corner_radius_top_left = 0
-	sb.corner_radius_top_right = 0
-	sb.corner_radius_bottom_left = 0
-	sb.corner_radius_bottom_right = 0
-	return sb
+## Safe top strip. The beam, relay and entire look surface below it stay clear.
+func _place_hint() -> void:
+	if not is_instance_valid(_hint_box) or not is_instance_valid(_hint_text) or not is_inside_tree():
+		return
+	var viewport := get_viewport()
+	if viewport == null:
+		return
+	var box := _hint_box
+	var vp := viewport.get_visible_rect().size
+	var inset := UiScale.insets(vp)
+	var width := prompt_width(vp, inset)
+	var center := (inset.x - inset.z) * 0.5
+	_hint_text.custom_minimum_size.x = maxf(0.0, width - 180.0)
+	box.custom_minimum_size = Vector2(width, 0.0)
+	box.offset_left = center - width * 0.5
+	box.offset_right = center + width * 0.5
+	box.offset_top = inset.y + 12.0
+	box.offset_bottom = box.offset_top + 60.0
+
+func prompt_width(view: Vector2, inset: Vector4) -> float:
+	# Keep the vitals and the minimap / Pause corners free on both layouts.
+	var safe_width := maxf(1.0, view.x - inset.x - inset.z)
+	return minf(clampf(safe_width - 568.0, 320.0, 636.0), maxf(1.0, safe_width - 24.0))
 
 func _load_progress() -> void:
 	if not FileAccess.file_exists("user://tutorial.cfg"):
 		return
 	var f = FileAccess.open("user://tutorial.cfg", FileAccess.READ)
 	if f:
-		var data = JSON.parse_string(f.get_as_text())
-		if data:
-			_completed_steps = data.get("completed", [])
+		var data: Variant = JSON.parse_string(f.get_as_text())
+		if data is Dictionary and data.get("completed") is Array:
+			for step: Dictionary in STEPS:
+				if step.id in data.completed:
+					_completed_steps.append(step.id)
 
 func _save_progress() -> void:
 	var f = FileAccess.open("user://tutorial.cfg", FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"completed": _completed_steps}))
 
+func _can_present() -> bool:
+	# Onboarding owns the pause while its cards are visible. The menu also
+	# starts a run before the new scene (and its touch controls) exists.
+	var actor := GameManager.player
+	return is_inside_tree() and GameManager.is_playing() and not get_tree().has_group(&"onboarding_open") \
+		and InputService.can_accept_touch() and is_instance_valid(actor) and actor.is_inside_tree() and not actor.is_queued_for_deletion()
+
+func _on_game_state_changed(state: int) -> void:
+	if state != GameManager.GameState.PLAYING:
+		_hint_panel.hide()
+	if state in [GameManager.GameState.MENU, GameManager.GameState.DEAD, GameManager.GameState.WIN]:
+		_tutorial_active = false
+		_waiting_for_action = false
+		_step_pending = false
+		_step_ticket += 1
+		_step_timer = 0.0
+
 func _on_game_started() -> void:
-	if _is_tutorial_complete():
+	_step_ticket += 1
+	_step_pending = false
+	_relay_picked_this_run = false
+	_tutorial_active = false
+	_hint_panel.hide()
+	_step_timer = 0.0
+	_waiting_for_action = false
+	if resuming or GameManager.restored_run or _is_tutorial_complete():
 		return
 	_tutorial_active = true
 	_current_step = 0
@@ -206,17 +257,37 @@ func _on_game_started() -> void:
 
 ## Set when a step shows and again on a language switch: the hint kept the old language until the next step.
 func _set_hint_text() -> void:
-	var lbl := _hint_panel.find_child("HintText", true, false) as Label
-	if lbl and _current_step < STEPS.size():
-		lbl.text = tr(STEPS[_current_step]["text_key"])
+	if not is_instance_valid(_hint_text) or _current_step < 0 or _current_step >= STEPS.size():
+		return
+	var step: Dictionary = STEPS[_current_step]
+	_hint_text.text = LocalizationManager.t(step["text_key"])
+	if step.id == "generator":
+		_hint_text.text += "  ·  %d/2" % mini(Wave2Flow.parts_collected(), 2)
+
+
+func _refresh_relay_hint(_collected: int, _required: int) -> void:
+	if _tutorial_active and not _step_pending:
+		_set_hint_text()
+
 
 func _show_step() -> void:
+	if not _tutorial_active:
+		return
 	if _current_step >= STEPS.size():
 		_complete_tutorial()
 		return
 
-	var step = STEPS[_current_step]
-	if step["id"] in _completed_steps:
+	var step: Dictionary = STEPS[_current_step]
+	# Accept an actual early relay acquisition, not a generic pickup or a power change.
+	var stage: int = PowerGrid.get_stage(StringName(DistrictManager.current_district))
+	var pickup_done: bool = step["id"] == "pickup" and _relay_picked_this_run
+	var stage_done: bool = step["id"] == "generator" and stage >= DistrictData.Stage.PARTIAL
+	if step["id"] == "pickup" and not pickup_done and stage == DistrictData.Stage.FULL:
+		# The alternate street switch can close relay collection. Retire the optional
+		# tutorial rather than certify a pickup or keep an impossible prompt active.
+		_complete_tutorial()
+		return
+	if step["id"] in _completed_steps or pickup_done or stage_done:
 		_current_step += 1
 		_show_step()
 		return
@@ -228,97 +299,151 @@ func _show_step() -> void:
 		_current_step += 1
 		_show_step()
 		return
+	_shots_at_step = ProgressTracker.shots
 	_set_hint_text()
 
-	_hint_panel.visible = true
+	_place_hint()
+	_hint_panel.visible = _can_present()
 	_waiting_for_action = step["trigger"] != "auto"
 
 	if step["trigger"] == "auto":
 		_step_timer = step["duration"]
-	elif step["trigger"] == "area":
-		# Wait for area entered signal
-		var area = get_tree().root.find_child(step["area_name"], true, false)
-		if area:
-			area.body_entered.connect(_on_tutorial_area_entered)
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Match Player3D, not the simulated mouse press generated by a look touch.
+	if not _tutorial_active or event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if event.is_action_pressed(&"attack") or event.is_action_pressed(&"melee"):
+		_on_attack()
 
 func _on_attack() -> void:
-	_check_action("attack")
+	if _waiting_at("attack") and _can_present():
+		_confirm_attack.call_deferred(GameManager.player, _step_ticket)
 
-## InputService.dodge_requested передаёт направление (dir: Vector2) — параметр
-## обязателен, иначе связь падает в рантайме при первом же рывке игрока.
+
+func _confirm_attack(actor: Node, ticket: int) -> void:
+	if ticket != _step_ticket or not _waiting_at("attack") or not _can_present():
+		return
+	if not is_instance_valid(actor) or actor != GameManager.player:
+		return
+	var phase: Variant = actor.get("_attack_phase")
+	if ProgressTracker.shots > _shots_at_step or phase in ["windup", "active"]:
+		_check_action("attack")
+
+
 func _on_dodge(_dir: Vector2) -> void:
-	_check_action("dodge")
+	if _waiting_at("dodge") and _can_present():
+		var actor := GameManager.player
+		if float(actor.get("_dodge_cooldown")) <= 0.0:
+			_confirm_tutorial_dodge.call_deferred(actor, _step_ticket)
+
+
+func _confirm_tutorial_dodge(actor: Node, ticket: int) -> void:
+	if ticket != _step_ticket or not _waiting_at("dodge") or not _can_present():
+		return
+	if is_instance_valid(actor) and actor == GameManager.player and float(actor.get("_dash_timer")) > 0.0:
+		_check_action("dodge")
+
 
 func _on_flashlight() -> void:
-	_check_action("flashlight_toggle")
+	if _can_present():
+		_check_action("flashlight_toggle")
 
-func _on_interact() -> void:
-	_check_action("interact")
+func _on_relay_collected() -> void:
+	_relay_picked_this_run = true
+	_check_action("relay_collected")
+
+func _on_screen_opened(screen_id: String) -> void:
+	_hint_panel.hide()
+	if screen_id == "inventory" and UIManager._is_open(&"inventory") and UIManager.is_live_sheet(&"inventory"):
+		_check_action("inventory_toggle")
+
+func _waiting_at(action: String) -> bool:
+	if not _tutorial_active or not _waiting_for_action or _step_pending or _current_step < 0 or _current_step >= STEPS.size():
+		return false
+	var step: Dictionary = STEPS[_current_step]
+	return step["trigger"] == "action" and step["action"] == action
+
 
 func _check_action(action: String) -> void:
-	if not _tutorial_active or not _waiting_for_action:
+	if _waiting_at(action):
+		_complete_step()
+
+
+func _on_district_stage_changed(id: StringName, stage: int) -> void:
+	if not _tutorial_active or id != StringName(DistrictManager.current_district) or stage < DistrictData.Stage.PARTIAL:
+		return
+	if PowerGrid.get_stage(id) < DistrictData.Stage.PARTIAL:
 		return
 	if _current_step >= STEPS.size():
 		return
-	var step = STEPS[_current_step]
-	if step["trigger"] == "action" and step["action"] == action:
+	var id_now: String = STEPS[_current_step]["id"]
+	if id_now == "generator":
 		_complete_step()
-
-## "Start the generator" is done when a district is repaired, however the player got there (the hint waited for a trigger
-## area that only the first street has, so it stayed up for the rest of the game when the player never walked into it).
-func _on_district_stage_changed(_id: StringName, stage: int) -> void:
-	if _tutorial_active and _current_step < STEPS.size() and STEPS[_current_step]["id"] == "generator" and stage >= 1:
-		_complete_step()
-
-func _on_tutorial_area_entered(body: Node) -> void:
-	if not body.is_in_group("player"):
-		return
-	if _current_step >= STEPS.size():
-		return
-	var step = STEPS[_current_step]
-	if step["trigger"] == "area":
-		_complete_step()
+	elif id_now == "pickup" and stage == DistrictData.Stage.FULL and not _relay_picked_this_run:
+		_complete_tutorial()
 
 func _complete_step() -> void:
-	if _current_step >= STEPS.size():
+	if not _tutorial_active or _step_pending or _current_step < 0 or _current_step >= STEPS.size():
 		return
-	var step = STEPS[_current_step]
+	var step: Dictionary = STEPS[_current_step]
 	_completed_steps.append(step["id"])
 	_waiting_for_action = false
 	_step_timer = 0.0
-	_hint_panel.visible = false
-	step_completed.emit(step["id"])
+	_hint_panel.hide()
 	_current_step += 1
-	call_deferred("_show_step")
+	_step_pending = true
+	_step_ticket += 1
+	_show_next_step.call_deferred(_step_ticket)
+	step_completed.emit(step["id"])
+
+
+func _show_next_step(ticket: int) -> void:
+	if ticket == _step_ticket and _tutorial_active:
+		_step_pending = false
+		_show_step()
+
 
 func _process(delta: float) -> void:
-	if not _tutorial_active or _current_step >= STEPS.size():
+	if not _tutorial_active or _step_pending or _current_step >= STEPS.size():
+		return
+	var can_present := _can_present()
+	if can_present != _hint_panel.visible:
+		_hint_panel.visible = can_present
+		if can_present:
+			_place_hint.call_deferred()
+	if not can_present:
 		return
 	var step = STEPS[_current_step]
 	if step["trigger"] == "auto" and _step_timer > 0.0:
-		_step_timer -= delta
+		_step_timer -= clampf(delta, 0.0, 0.10) if is_finite(delta) else 0.0
 		if _step_timer <= 0.0:
 			_complete_step()
 	elif _waiting_for_action and step["trigger"] == "action" and _real_input_done(String(step["action"])):
 		_check_action(String(step["action"]))
 
-## The keys and the mouse never reached the steps: only the touch controls went through InputService's request signals (a
-## keyboard's interact was the one exception), so on a desktop "Turn on your flashlight" stayed up until Skip. Interact and
-## the dodge keep their signals (the player routes its double tap through InputService.request_dodge).
+## Poll sustained states only. Requests and actual sheet openings use their signals.
 func _real_input_done(action: String) -> bool:
 	match action:
 		"move":
 			return InputService.get_move_dir().length_squared() > 0.1
-		"flashlight_toggle", "stealth", "attack", "inventory_toggle":
+		"flashlight_toggle":
 			return Input.is_action_just_pressed(action)
+		"stealth":
+			var player := get_tree().get_first_node_in_group(&"player")
+			return InputService.is_stealth_toggled() or (player != null and player.has_method("is_sneaking") and player.call("is_sneaking"))
 	return false
 
 func _skip_tutorial() -> void:
-	_tutorial_active = false
-	_hint_panel.visible = false
+	if not _tutorial_active and _is_tutorial_complete():
+		return
 	_complete_tutorial()
 
 func _complete_tutorial() -> void:
+	_step_ticket += 1
+	_step_pending = false
+	_waiting_for_action = false
+	_step_timer = 0.0
 	_tutorial_active = false
 	_hint_panel.visible = false
 	if "complete" not in _completed_steps:
