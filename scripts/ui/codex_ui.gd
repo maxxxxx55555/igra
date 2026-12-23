@@ -87,7 +87,8 @@ func _ready() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 36)
 	root.add_child(body)
-	_content = Control.new()
+	_content = Panel.new()
+	_content.add_theme_stylebox_override(&"panel", CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.BAY))
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_content.resized.connect(_fit_pages)
@@ -146,26 +147,17 @@ func _on_language_changed(_language: String) -> void:
 
 func _style_tab_button(btn: Button, active: bool) -> void:
 	var norm := StyleBoxFlat.new()
-	norm.bg_color = ThemeProvider.COLOR_IRON if active else UnslopThemeStyler.COAL
-	norm.border_color = ThemeProvider.COLOR_SODIUM if active else ThemeProvider.COLOR_BORDER
-	norm.border_width_bottom = 3 if active else 1
 	norm.content_margin_left = 5.0 if _compact else 10.0
 	norm.content_margin_right = norm.content_margin_left
 	norm.content_margin_top = 8.0
 	norm.content_margin_bottom = 8.0
-	var hov := norm.duplicate() as StyleBoxFlat
-	hov.bg_color = ThemeProvider.COLOR_IRON
-	hov.border_color = ThemeProvider.COLOR_AMBER
-	hov.border_width_bottom = 3 if active else 2
-	var resting: StyleBox = norm
-	if active:
-		resting = UnslopThemeStyler.finish_box(norm, UnslopThemeStyler.Finish.SELECTED)
-	btn.add_theme_stylebox_override(&"normal", resting)
-	btn.add_theme_stylebox_override(&"hover", UnslopThemeStyler.finish_box(hov, UnslopThemeStyler.Finish.LIFT))
-	var pressed := UnslopThemeStyler.finish_box(hov, UnslopThemeStyler.Finish.DOWN)
+	var resting := UnslopThemeStyler.Finish.SELECTED if active else UnslopThemeStyler.Finish.CARD
+	btn.add_theme_stylebox_override(&"normal", UnslopThemeStyler.finish_box(norm, resting))
+	btn.add_theme_stylebox_override(&"hover", UnslopThemeStyler.finish_box(norm, UnslopThemeStyler.Finish.LIFT))
+	var pressed := UnslopThemeStyler.finish_box(norm, UnslopThemeStyler.Finish.DOWN)
 	btn.add_theme_stylebox_override(&"pressed", pressed)
 	btn.add_theme_stylebox_override(&"hover_pressed", pressed)
-	btn.add_theme_stylebox_override(&"focus", UnslopThemeStyler.finish_box(hov, UnslopThemeStyler.Finish.FOCUS))
+	btn.add_theme_stylebox_override(&"focus", UnslopThemeStyler.finish_box(norm, UnslopThemeStyler.Finish.FOCUS))
 	btn.add_theme_color_override(&"font_color", ThemeProvider.COLOR_TEXT_LIGHT if active else ThemeProvider.COLOR_TEXT_DIM)
 	btn.add_theme_color_override(&"font_hover_color", ThemeProvider.COLOR_TEXT_LIGHT)
 

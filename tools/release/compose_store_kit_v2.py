@@ -58,16 +58,16 @@ SLIDE_COPY = {
         "en": ("Hide in the darkness", "Cut your beam to save battery and slip past patrols."),
     },
     "onboarding": {
-        "ru": ("Понятный старт", "Быстрое обучение и чистое сенсорное управление с первых секунд."),
-        "en": ("Clear from step one", "Focused onboarding and responsive mobile controls."),
+        "ru": ("Первые шаги в темноте", "Освойте управление и научитесь пользоваться фонариком."),
+        "en": ("First steps in the dark", "Learn to move, aim your flashlight, and find your way."),
     },
     "main_menu": {
         "ru": ("Ежедневные задания и серии", "5 концовок, Новая игра+ и ежедневные испытания."),
         "en": ("Daily challenges & streaks", "5 endings, New Game+, and curated daily objectives."),
     },
     "settings_graphics": {
-        "ru": ("Настройки графики и ограничение частоты кадров", "Профили графики, масштаб рендера и настройки доступности."),
-        "en": ("Adjustable graphics and frame-rate cap", "Graphics tiers, render scale, and full accessibility options."),
+        "ru": ("Настройте игру под себя", "Выберите качество графики, масштаб рендера и параметры доступности."),
+        "en": ("Play your way", "Choose a graphics profile, adjust render scale, and explore accessibility settings."),
     },
 }
 
@@ -95,37 +95,50 @@ def font_path():
     raise RuntimeError("Install a Cyrillic TrueType/OpenType font (АЯаяЁё failed).")
 
 
-def line(draw, path, text, x, y, size, width, color):
+def line(draw, path, text, bounds, size, color, weight=400):
+    """Fit the ink, including overhangs and Cyrillic accents, inside an exclusive box."""
+    x, y, right, bottom = bounds
     for points in range(size, 11, -1):
         font = ImageFont.truetype(str(path), points)
-        if draw.textlength(text, font=font) <= width:
-            draw.text((x, y), text, font=font, fill=color, anchor="lt")
-            return
-    raise ValueError(f"Text too wide: {text}")
+        if Path(path).name == "RobotoCondensed-Full-VF.ttf":
+            font.set_variation_by_axes([weight])
+        l, t, r, b = draw.textbbox((0, 0), text, font=font, anchor="lt")
+        if r - l <= right - x and b - t <= bottom - y:
+            draw.text((x - l, y - t), text, font=font, fill=color, anchor="lt")
+            return x + r - l
+    raise ValueError(f"Text does not fit {bounds}: {text}")
 
 
 def slide(shot, lang, font, caption=None, page=None):
     canvas = Image.new("RGB", (1920, 1080), "#05070a")
     draw = ImageDraw.Draw(canvas)
-    # A narrow band of sodium light behind the caption, never over gameplay.
+    # Let the sodium wash fall away down the rails, outside the capture.
+    for y in range(HEADER, canvas.height):
+        glow = (1 - (y - HEADER) / (canvas.height - HEADER)) ** 3
+        draw.line((0, y, canvas.width - 1, y), fill=(5 + round(34 * glow), 7 + round(17 * glow), 10 + round(5 * glow)))
     for x in range(canvas.width):
-        warm = max(0.0, 1.0 - x / 1450) ** 2
-        draw.line((x, 0, x, HEADER - 1), fill=(8 + round(31 * warm), 12 + round(14 * warm), 17))
-    draw.rectangle((108, 23, 113, 112), fill=BRASS)
+        warm = max(0.0, 1.0 - abs(x - 110) / 1420) ** 2
+        draw.line((x, 0, x, HEADER - 1), fill=(8 + round(48 * warm), 12 + round(20 * warm), 17))
+    draw.rectangle((108, 20, 113, 115), fill=BRASS)
+    draw.rectangle((108, 20, 113, 48), fill="#ffda91")
     x, y, right, bottom = FRAME
     heading, subtitle = caption if caption is not None else COPY[lang]
-    caption_width = right - x - (165 if page else 0)
-    line(draw, font, heading.upper(), x, 18, 54, caption_width, "#fff3dc")
-    line(draw, font, subtitle, x, 84, 32, caption_width, "#f4c682")
+    end = right - 172 if page else right
+    line(draw, font, heading.upper(), (x, 17, end, 74), 58, "#fff3dc", 740)
+    line(draw, font, subtitle, (x, 84, end, 123), 35, "#f6ce92", 460)
     if page:
         number, total = page
-        draw.line((right - 142, 27, right - 142, 65), fill="#725338", width=2)
-        line(draw, font, f"{number:02d} / {total:02d}", right - 117, 34, 25, 117, "#e8c799")
+        draw.line((right - 146, 27, right - 146, 109), fill="#725338", width=2)
+        line(draw, font, f"{number:02d} / {total:02d}", (right - 118, 34, right, 73), 38, "#ffda91", 640)
+        for i in range(total):
+            start = right - 118 + i * 118 // total
+            stop = right - 118 + (i + 1) * 118 // total
+            draw.line((start, 94, max(start, stop - 4), 94), fill=BRASS if i < number else "#514436", width=4)
     for i in range(1920):
         weight = min(1, i / 280, (1919 - i) / 280)
         draw.point((i, HEADER - 2), tuple(round(a + (b-a)*weight)
                                          for a, b in zip((8, 11, 16), (217, 155, 56))))
-    draw.rectangle((x-1, y-1, right, bottom), outline="#26313e")
+    draw.rectangle((x-1, y-1, right, bottom), outline="#705437")
     for u, dx in ((x-3, 1), (right+2, -1)):
         for v, dy in ((y-3, 1), (bottom+2, -1)):
             draw.line([(u+dx*46, v), (u, v), (u, v+dy*24)], fill=BRASS, width=2)
@@ -140,18 +153,22 @@ def feature(master, lang, font):
     draw = ImageDraw.Draw(image, "RGBA")
     # Keep the right third of the master untouched. A smooth shoulder prevents
     # a visible seam and gives both localized titles contrast on bright masters.
-    for x in range(625):
-        t = max(0.0, min(1.0, (625 - x) / 265))
-        draw.line((x, 0, x, 499), fill=(10, 13, 17, round(222 * t * t * (3 - 2 * t))))
+    for x in range(680):
+        t = min(1.0, (680 - x) / 285)
+        warm = max(0, 1 - x / 400) ** 2
+        draw.line((x, 0, x, 499), fill=(8 + round(37 * warm), 12 + round(14 * warm), 17,
+                                        round(230 * t * t * (3 - 2 * t))))
     display = ROOT / "assets/fonts/BebasNeue-Regular.ttf"
     display = display if display.is_file() else font
+    draw.rectangle((58, 102, 64, 120), fill=BRASS)
     line(draw, font, "SURVIVAL HORROR" if lang == "en" else "ХОРРОР НА ВЫЖИВАНИЕ",
-         46, 111, 19, 367, "#edba72")
-    draw.line((46, 143, 116, 143), fill=BRASS, width=3)
+         (77, 100, 447, 126), 24, "#f0bd77", 670)
     first, last = TITLE.split(" ", 1)
-    line(draw, display, first, 43, 164, 54, 356, "#fff2db")
-    line(draw, display, last, 42, 217, 83, 390, "#fff2db")
-    line(draw, font, COPY[lang][0], 46, 319, 31, 368, "#ffd491")
+    end = line(draw, display, first, (54, 147, 435, 220), 96, "#fff2db", 780)
+    if end < 405:
+        draw.line((end + 14, 211, 435, 211), fill=BRASS, width=2)
+    line(draw, display, last, (54, 227, 448, 301), 99, "#fff2db", 780)
+    line(draw, font, COPY[lang][0], (58, 332, 450, 385), 38, "#ffd491", 550)
     return image
 
 

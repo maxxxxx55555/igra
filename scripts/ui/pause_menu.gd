@@ -95,9 +95,7 @@ func _build() -> void:
 	_telemetry.add_theme_font_size_override("font_size", 18)
 	_telemetry.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
 	_telemetry.add_theme_constant_override("line_spacing", 6)
-	var plate := StyleBoxFlat.new()
-	plate.set_content_margin_all(20)
-	_telemetry.add_theme_stylebox_override("normal", UnslopThemeStyler.finish_box(plate, UnslopThemeStyler.Finish.CARD))
+	_telemetry.add_theme_stylebox_override("normal", CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.PLATE, 20.0))
 	add_child(_telemetry)
 
 	var fit := func() -> void:
@@ -171,6 +169,8 @@ func _build() -> void:
 		UIManager.close(&"pause")
 		GameManager.resume_game())
 	CraftThemeBridge.prepare_editorial(_resume, true)
+	_resume.add_theme_stylebox_override(&"normal", UnslopThemeStyler.finish_box(
+		_resume.get_theme_stylebox(&"normal"), UnslopThemeStyler.Finish.CARD_LIT))
 	_resume.custom_minimum_size.y = 56.0
 	_resume.add_theme_font_override("font", ThemeProvider.heading_font())
 	_resume.add_theme_font_size_override("font_size", 22)
@@ -180,6 +180,7 @@ func _build() -> void:
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 28)
 	grid.add_theme_constant_override("v_separation", 8)
+	CraftThemeBridge.inset_rows(grid)
 	vb.add_child(grid)
 
 	_ed_btn(grid, "inventory", func() -> void: UIManager.open(&"inventory"))

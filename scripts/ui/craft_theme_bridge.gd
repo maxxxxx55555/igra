@@ -130,6 +130,26 @@ static func _flat(bg: Color, border: Color, bw_l: int, bw_t: int, bw_r: int, bw_
 	return sb
 
 
+static func panel_skin(finish := UnslopThemeStyler.Finish.PLATE, padding := 0.0) -> StyleBoxTexture:
+	var insets := StyleBoxEmpty.new()
+	insets.set_content_margin_all(padding)
+	return UnslopThemeStyler.finish_box(insets, finish)
+
+
+## Paint behind the actual row bounds so wrapped captions and translated
+## values share one baseline without introducing another layout container.
+static func inset_rows(rows: Container) -> void:
+	var well := panel_skin(UnslopThemeStyler.Finish.BAY)
+	rows.sort_children.connect(rows.queue_redraw)
+	rows.draw.connect(func() -> void:
+		rows.draw_style_box(well, Rect2(Vector2.ZERO, rows.size).grow_individual(5, 2, 5, 2))
+		if rows is GridContainer:
+			for i in range(rows.columns, rows.get_child_count(), rows.columns):
+				var y := (rows.get_child(i) as Control).position.y - 1.0
+				rows.draw_line(Vector2(0, y), Vector2(rows.size.x, y), Color(UnslopThemeStyler.CHECK_EDGE, 0.36))
+	)
+
+
 static func archive_surface(panel: Control, tint: Color) -> void:
 	UnslopThemeStyler.glass_surface(panel, tint, 0.75)
 	var mat := panel.material as ShaderMaterial

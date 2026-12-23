@@ -353,7 +353,7 @@ func _put(node: Control, rect: Rect2) -> Control:
 	node.size = rect.size
 	return node
 
-func _panel(style: StyleBoxFlat) -> Panel:
+func _panel(style: StyleBox) -> Panel:
 	var panel := Panel.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", style)
@@ -380,12 +380,10 @@ func _draw_schematic(plate: Control) -> void:
 
 func _build_equipment() -> void:
 	_start_card(Rect2(44, 138, 330, 424))
-	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(44, 138, 330, 424))
+	_put(_panel(CraftThemeBridge.panel_skin()), Rect2(44, 138, 330, 424))
 	_equip_title = _put(KIT.label("", 18, KIT.AMBER, true), Rect2(56, 152, 306, 30)) as Label
 	_put(_bar(ThemeProvider.COLOR_BORDER), Rect2(56, 188, 306, 1))
-	var plate := _put(_panel(KIT.box(KIT.BG, KIT.EDGE_DIM)), Rect2(54, 202, 128, 272))
-	plate.add_theme_stylebox_override("panel", UnslopThemeStyler.finish_box(
-		plate.get_theme_stylebox("panel"), UnslopThemeStyler.Finish.BAY))
+	_put(_panel(CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.BAY)), Rect2(54, 202, 128, 272))
 	var portrait := TextureRect.new()
 	portrait.name = &"SurvivorPlate"
 	if ResourceLoader.exists(SURVIVOR):
@@ -421,7 +419,7 @@ func _build_equipment() -> void:
 
 func _build_items() -> void:
 	_start_card(Rect2(388, 138, 466, 424))
-	_pack_surface = _put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(388, 138, 466, 424))
+	_pack_surface = _put(_panel(CraftThemeBridge.panel_skin()), Rect2(388, 138, 466, 424))
 	var filters := _put(HBoxContainer.new(), Rect2(396, 140, 450, 48)) as HBoxContainer
 	filters.add_theme_constant_override("separation", GAP)
 	for i in RARITY_KEYS.size() + 1:
@@ -453,8 +451,8 @@ func _build_items() -> void:
 
 func _build_inspector() -> void:
 	_start_card(Rect2(868, 138, 368, 424))
-	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(868, 138, 368, 424))
-	_put(_panel(KIT.box(KIT.BG, KIT.EDGE_DIM)), Rect2(884, 154, 336, 128))
+	_put(_panel(CraftThemeBridge.panel_skin()), Rect2(868, 138, 368, 424))
+	_put(_panel(CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.BAY)), Rect2(884, 154, 336, 128))
 	_put(_bar(AntiSlopThemeDirector.COL_SODIUM_DIM), Rect2(884, 287, 336, 1))
 	_put(_bar(KIT.EDGE), Rect2(884, 445, 336, 1))
 	_preview = TextureRect.new()
@@ -471,7 +469,7 @@ func _build_inspector() -> void:
 
 func _build_footer() -> void:
 	_footer_trim = _start_card(Rect2(44, 584, 1192, 88))
-	_put(_panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM)), Rect2(44, 584, 1192, 88))
+	_put(_panel(CraftThemeBridge.panel_skin()), Rect2(44, 584, 1192, 88))
 	for x in [448, 828]:
 		_put(_bar(ThemeProvider.COLOR_BORDER), Rect2(x, 596, 1, 64))
 	_start_card(Rect2(56, 588, 376, 78))
@@ -711,9 +709,7 @@ func _used_slots() -> int:
 
 ## A free slot of the pack, drawn as an empty cell, so a pack with little in it does not read as a blank panel.
 func _empty_cell() -> Panel:
-	var cell := _panel(KIT.box(KIT.PANEL, KIT.EDGE_DIM))
-	cell.add_theme_stylebox_override("panel", UnslopThemeStyler.finish_box(
-		cell.get_theme_stylebox("panel"), UnslopThemeStyler.Finish.BAY))
+	var cell := _panel(CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.BAY))
 	cell.custom_minimum_size = SLOT
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return cell
@@ -770,6 +766,7 @@ func _refresh_detail() -> void:
 	var rarity := KIT.label(LocalizationManager.t(RARITY_KEYS[clampi(int(data.rarity), 0, RARITY_KEYS.size() - 1)]), 14, KIT.AMBER)
 	rarity.add_theme_stylebox_override("normal", KIT.badge(KIT.AMBER))
 	var facts := HBoxContainer.new()
+	CraftThemeBridge.inset_rows(facts)
 	facts.add_theme_constant_override("separation", 12)
 	facts.add_child(rarity)
 	facts.add_child(KIT.label(LocalizationManager.tf("INV_ITEM_WEIGHT", [data.weight * count, count]), 15, ThemeProvider.COLOR_CAPTION_WHITE))
@@ -860,6 +857,7 @@ func _describe_gun(weapon: WeaponBase) -> void:
 		heading.add_child(KIT.label(LocalizationManager.tf("WEAPON_READY", [_gun_name(drawn)]), 14, KIT.TEXT_DIM))
 	_detail.add_child(heading)
 	var table := GridContainer.new()
+	CraftThemeBridge.inset_rows(table)
 	table.columns = 3
 	table.add_theme_constant_override("h_separation", 12)
 	table.add_theme_constant_override("v_separation", 1)
