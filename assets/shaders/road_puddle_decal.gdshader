@@ -74,7 +74,7 @@ void fragment() {
 	ALBEDO = vec3(0.060, 0.065, 0.071) * (1.0 - 0.16 * wick + 0.12 * grain);
 	EMISSION = vec3(0.0);
 	ROUGHNESS = mix(0.76 + 0.10 * grain - 0.11 * tyre, slick, water);
-	SPECULAR = mix(0.15 + 0.04 * tyre, 0.175 + 0.12 * trail, water);
+	SPECULAR = mix(0.15 + 0.04 * tyre, 0.22 + 0.10 * trail, water);
 	METALLIC = 0.0;
 	vec2 border = max(vec2(0.0), 1.0 - abs(UV * 2.0 - 1.0));
 	float edge_fade = smoothstep(0.0, 0.24, min(border.x, border.y));

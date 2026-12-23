@@ -982,10 +982,22 @@ func save_game(data: Dictionary = {}, vitals: Dictionary = {}) -> Error:
 			return ERR_INVALID_DATA
 	if data.has(IAP_TOKENS_KEY) or data.has(IAP_RETIRED_KEY) or data.has(CAMPAIGN_KEY) or data.has(THROW_KEY):
 		return ERR_INVALID_DATA
+	if data.has("wallet_paid"):
+		var receipts: Variant = data["wallet_paid"]
+		for key: String in committed_receipts():
+			if not receipts is Array or not receipts.has(key):
+				return ERR_INVALID_DATA
 	var requested: Variant = data.get("coins")
 	if requested is int and requested > get_guarded_int(WALLET_BALANCE_KEY, 0) and not grants_allowed():
 		return ERR_UNAUTHORIZED
 	return _commit_profile(data, vitals)
+
+
+## One-time payments the profile has already made. A later commit may add to them, never drop one.
+func committed_receipts() -> Array[String]:
+	var out: Array[String] = []
+	out.assign(_cached_save.get("wallet_paid", []))
+	return out
 
 
 # Commit the fixed-price debit and ownership together. Free grants are the existing

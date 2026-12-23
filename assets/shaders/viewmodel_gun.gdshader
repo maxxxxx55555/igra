@@ -1,0 +1,97 @@
+// Worn service weapon, single pass. Two materials share it: blued steel and
+// oiled walnut (or bakelite). The mesh carries planar metres in UV, the distance
+// to the nearest machined edge in UV2, and in COLOR: r shade, g rubber, b grooves.
+shader_type spatial;
+render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+
+#include "res://assets/shaders/viewmodel_fill.gdshaderinc"
+
+uniform sampler2D albedo_map : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D normal_map : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rough_map : filter_linear_mipmap, repeat_enable;
+uniform vec3 pigment : source_color = vec3(0.09, 0.10, 0.12);
+uniform vec3 worn : source_color = vec3(0.45, 0.45, 0.44);
+uniform float map_mean = 0.10;
+uniform vec2 map_scale = vec2(1.0);
+uniform vec2 map_offset = vec2(0.0);
+uniform float wood : hint_range(0.0, 1.0) = 0.0;
+// Grooves per metre across a grip or the slide handle.
+uniform float ribs = 0.0;
+
+void fragment() {
+	// Mesh UVs carry 4 and 6 repeats per metre.
+	vec2 metres = (UV - vec2(0.23, 0.47)) / vec2(4.0, 6.0);
+	vec2 at = metres * map_scale + map_offset;
+	vec2 bump_at = at;
+	if (wood > 0.5) {
+		// Stay inside one board of either scan: mirror before its joints.
+		vec2 fold = abs(fract(at * 0.5) * 2.0 - 1.0);
+		at = vec2(0.395 + 0.46 * fold.x, 0.200 + 0.098 * fold.y);
+		bump_at = vec2(0.207 + 0.086 * fold.y, at.x);
+	}
+	vec3 scan = texture(albedo_map, at).rgb;
+	float lum = clamp(dot(scan, vec3(0.2126, 0.7152, 0.0722)) / map_mean, 0.25, 2.2);
+	float pores = texture(rough_map, bump_at).r;
+	float grime = held_noise(metres * vec2(46.0, 70.0));
+	float nick = held_noise(metres * vec2(310.0, 480.0));
+
+	// Handling rubs the finish off the edges first, in broken patches.
+	float edge = min(UV2.x, UV2.y);
+	float reach = mix(0.0003, 0.0030, grime * grime * grime) * (0.35 + 1.1 * nick);
+	float rubbed = (1.0 - smoothstep(reach * 0.35, reach + fwidth(edge), edge)) * smoothstep(0.42, 0.86, nick * 0.55 + grime * 0.6);
+
+	vec3 base;
+	vec3 gloss;
+	float rough;
+	float metal;
+	if (wood > 0.5) {
+		// Oil collects between fibres; long hand contact polishes the ridges.
+		float fibre = held_noise(metres * vec2(30.0, 430.0));
+		// Growth rings run the length of the stock and wander with the grain.
+		float ring = held_noise(metres * vec2(9.0, 120.0) + vec2(0.0, 2.2 * grime));
+		float vein = smoothstep(0.30, 0.62, ring) * 0.62 + fibre * 0.38;
+		base = pigment * mix(0.34, 1.42, clamp(lum * 0.42 + vein * 0.72 - 0.16, 0.0, 1.0)) * mix(0.58, 1.10, grime);
+		base = mix(base, worn, rubbed * 0.36);
+		rough = clamp(0.46 + 0.20 * (1.0 - grime) + 0.10 * fibre + 0.10 * rubbed, 0.34, 0.84);
+		gloss = vec3(0.045);
+		metal = 0.0;
+	} else {
+		float rust = clamp((scan.r - scan.b * 1.35) * 9.0, 0.0, 1.0);
+		float brush = held_noise(metres * vec2(38.0, 460.0));
+		base = pigment * mix(0.60, 1.30, clamp(lum * 0.5, 0.0, 1.0)) * (0.88 + 0.22 * brush);
+		// The oxide left in the pores is brown, never a painted orange.
+		base = mix(base, vec3(0.034, 0.017, 0.010), rust * 0.42 * (1.0 - rubbed));
+		base = mix(base, worn, rubbed * 0.50);
+		rough = clamp(0.36 + 0.26 * pores + 0.10 * brush + 0.20 * rust - 0.12 * rubbed, 0.28, 0.82);
+		gloss = mix(pigment * 2.4 + vec3(0.030), worn, rubbed * 0.7) * (1.0 - 0.7 * rust);
+		metal = 0.55 * (1.0 - rust);
+	}
+	float relief = wood > 0.5 ? 0.55 : 0.75;
+	vec3 bump = texture(normal_map, bump_at).rgb;
+	bump.xy = wood > 0.5 ? bump.yx : bump.xy;
+	if (COLOR.b > 0.5) {
+		// Moulded horizontal grooves; filtered out before they alias.
+		float turn = metres.x * ribs * TAU;
+		float seen = 1.0 - smoothstep(0.9, 2.4, fwidth(turn));
+		float groove = smoothstep(-0.2, 0.9, sin(turn));
+		base *= mix(1.0, mix(0.50, 1.12, groove), seen);
+		bump.x = clamp(bump.x + 0.34 * cos(turn) * seen, 0.0, 1.0);
+	}
+	if (COLOR.g > 0.5) {
+		base = vec3(0.027, 0.027, 0.028) * (0.75 + 0.5 * grime) * (0.80 + 0.4 * nick);
+		rough = 0.86;
+		gloss = vec3(0.022);
+		metal = 0.0;
+		relief = 0.35;
+	}
+	base *= COLOR.r;
+	gloss *= COLOR.r;
+	vec3 tilt = bump * 2.0 - 1.0;
+	vec3 n = normalize(NORMAL + (TANGENT * tilt.x + BINORMAL * tilt.y) * relief);
+	NORMAL = n;
+	ALBEDO = base;
+	METALLIC = metal;
+	ROUGHNESS = rough;
+	SPECULAR = 0.34 * COLOR.r;
+	EMISSION = held_bounce(n, VIEW, base * mix(1.0, 2.1, COLOR.g), gloss, rough, mix(0.35, 1.0, COLOR.r));
+}

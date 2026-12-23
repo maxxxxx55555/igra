@@ -95,6 +95,8 @@ func _build_line() -> void:
 	_panel.add_theme_stylebox_override("panel", card)
 	UnslopThemeStyler.glass_surface(_panel, card.bg_color, 0.22)
 	add_child(_panel)
+	# A line that has just appeared wraps at no width and asks for a tall card; give the height back once it is laid out.
+	_panel.minimum_size_changed.connect(func() -> void: _panel.size.y = 0.0)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 0)
 	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -147,23 +149,35 @@ func _draw_milestones() -> void:
 	var stage := PowerGrid.get_stage(DistrictSceneFactory.DISTRICTS[Wave2Flow.get_district_index()])
 	var font := _label.get_theme_font("font")
 	var cell := _label.size.x / 3.0
+	# All the figures, then all the marks: text and shapes in turn would cost a draw call each.
 	for i in 3:
 		var at := Vector2(roundf(cell * (i + 0.5)) - 14.0, 2)
 		var ink := ThemeProvider.COLOR_SODIUM if stage == i else ThemeProvider.COLOR_TEXT
 		_label.draw_string(font, at + Vector2(0, 12), str(2 * (i + 1)), HORIZONTAL_ALIGNMENT_LEFT, -1, _label.get_theme_font_size("font_size"), ink)
+	for i in 3:
+		var at := Vector2(roundf(cell * (i + 0.5)) - 14.0, 2)
+		var ink := ThemeProvider.COLOR_SODIUM if stage == i else ThemeProvider.COLOR_TEXT
 		if stage == i:
-			_label.draw_line(at + Vector2(0, 15), at + Vector2(28, 15), ink, 2.0)
+			_label.draw_rect(Rect2(at + Vector2(0, 14), Vector2(28, 2)), ink)
 		var p := at + Vector2(15, 1)
 		match i:
 			0:
 				for pane in 4:
 					_label.draw_rect(Rect2(p + Vector2(pane % 2, pane >> 1) * 7, Vector2(5, 5)), ink)
 			1:
-				_label.draw_polyline(PackedVector2Array([p + Vector2(1, 12), p, p + Vector2(8, 0), p + Vector2(8, 4)]), ink, 2.0)
-				_label.draw_line(p + Vector2(5, 4), p + Vector2(12, 4), ink, 3.0)
+				_label.draw_rect(Rect2(p + Vector2(-1, -1), Vector2(2, 13)), ink)
+				_label.draw_rect(Rect2(p + Vector2(1, -1), Vector2(8, 2)), ink)
+				_label.draw_rect(Rect2(p + Vector2(7, 1), Vector2(2, 2)), ink)
+				_label.draw_rect(Rect2(p + Vector2(5, 3), Vector2(7, 3)), ink)
 			2:
-				_label.draw_rect(Rect2(p, Vector2(11, 12)), ink, false, 2.0)
-				_label.draw_line(p + Vector2(4, 9), p + Vector2(7, 3), ink, 2.0)
+				_label.draw_rect(Rect2(p + Vector2(-1, -1), Vector2(13, 2)), ink)
+				_label.draw_rect(Rect2(p + Vector2(-1, 11), Vector2(13, 2)), ink)
+				_label.draw_rect(Rect2(p + Vector2(-1, 1), Vector2(2, 10)), ink)
+				_label.draw_rect(Rect2(p + Vector2(10, 1), Vector2(2, 10)), ink)
+				# The breaker's lever, a leaning bar.
+				_label.draw_set_transform(p + Vector2(5.5, 6), 0.46)
+				_label.draw_rect(Rect2(-1, -3.4, 2, 6.8), ink)
+				_label.draw_set_transform(Vector2.ZERO)
 
 func _refresh() -> void:
 	if _label == null or not is_instance_valid(_label):

@@ -28,6 +28,8 @@ var _loot_taken: Dictionary = {}
 ## G25 (GDD §18): firearms found in the world and the one ammo reserve they share.
 const WEAPON_IDS: Array[String] = ["pistol", "rifle", "shotgun"]
 const MAX_AMMO_RESERVE: int = 240
+## The ceiling the save's own schema gives every counter.
+const MAX_COUNTER: int = 2147483647
 var ammo: int:
 	get: return SecurityVault.get_guarded_int(&"runtime_ammo")
 	set(value): SecurityVault.set_guarded_int(&"runtime_ammo", clampi(value, 0, MAX_AMMO_RESERVE))
@@ -223,7 +225,8 @@ func blueprints_known() -> int:
 	return _blueprints.size()
 
 func raise_battery_bonus(bonus: float) -> void:
-	battery_bonus = clampf(maxf(battery_bonus, bonus), 0.0, MAX_BATTERY_BONUS)
+	if is_finite(bonus):
+		battery_bonus = clampf(maxf(battery_bonus, bonus), 0.0, MAX_BATTERY_BONUS)
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
@@ -404,10 +407,10 @@ func from_dict(d: Dictionary) -> void:
 	# clamp against; kills/puzzles don't (see MAX_SECRETS comment), but
 	# negative counters and a nonsensical shadow_kills > kills are always
 	# wrong regardless of any total, so those are still worth closing.
-	secrets = clampi(int(d.get("secrets", 0)), 0, MAX_SECRETS)
-	kills = maxi(0, int(d.get("kills", 0)))
-	shadow_kills = clampi(int(d.get("shadow_kills", 0)), 0, kills)
-	puzzles = maxi(0, int(d.get("puzzles", 0)))
+	secrets = bounded_count(d.get("secrets"), MAX_SECRETS)
+	kills = bounded_count(d.get("kills"), MAX_COUNTER)
+	shadow_kills = bounded_count(d.get("shadow_kills"), kills)
+	puzzles = bounded_count(d.get("puzzles"), MAX_COUNTER)
 	time_played = _metric(d.get("time_played", 0.0))
 	_ach_done.clear()
 	for k in d.get("ach", []):
@@ -430,7 +433,7 @@ func from_dict(d: Dictionary) -> void:
 	for k in d.get("weapons", []):
 		if WEAPON_IDS.has(String(k)):
 			_weapons[String(k)] = true
-	ammo = int(d.get("ammo", 0))
+	ammo = bounded_count(d.get("ammo"), MAX_AMMO_RESERVE)
 	_blueprints.clear()
 	for k in d.get("blueprints", []):
 		if BLUEPRINT_IDS.has(String(k)):
@@ -439,17 +442,18 @@ func from_dict(d: Dictionary) -> void:
 	for k in d.get("crafted", []):
 		if BLUEPRINT_IDS.has(String(k)):
 			_crafted[String(k)] = true
-	battery_bonus = clampf(float(d.get("battery_bonus", 0.0)), 0.0, MAX_BATTERY_BONUS)
-	deaths = maxi(0, int(d.get("deaths", 0)))
-	shots = maxi(0, int(d.get("shots", 0)))
-	jumps = maxi(0, int(d.get("jumps", 0)))
+	battery_bonus = minf(_metric(d.get("battery_bonus", 0.0)), MAX_BATTERY_BONUS)
+	deaths = bounded_count(d.get("deaths"), MAX_COUNTER)
+	shots = bounded_count(d.get("shots"), MAX_COUNTER)
+	jumps = bounded_count(d.get("jumps"), MAX_COUNTER)
 	distance = _metric(d.get("distance", 0.0))
-	items_picked = maxi(0, int(d.get("items_picked", 0)))
-	crafted = maxi(0, int(d.get("crafted_items", 0)))
+	items_picked = bounded_count(d.get("items_picked"), MAX_COUNTER)
+	crafted = bounded_count(d.get("crafted_items"), MAX_COUNTER)
 	damage_taken = _metric(d.get("damage_taken", 0.0))
 	kills_by.clear()
 	var by: Variant = d.get("kills_by", {})
 	if by is Dictionary:
 		for k in by:
-			if String(k).length() <= 24 and int(by[k]) > 0:
-				kills_by[String(k)] = int(by[k])
+			var count := bounded_count(by[k], MAX_COUNTER)
+			if String(k).length() <= 24 and count > 0:
+				kills_by[String(k)] = count

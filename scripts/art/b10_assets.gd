@@ -8,7 +8,7 @@ extends RefCounted
 ##   * hands        -> WeaponManager "FirstPersonHands" / "FirstPersonHandsLOD"
 ##
 ## Materials: the facade bays use passive masonry with world-space rain streaks.
-## The creature shell shares the rig material; the hands use vertex colours.
+## The creature shell shares the rig material; the hands use the glove shader.
 ## Collision comes from the world's existing GroundBody perimeter walls / the
 ## monster capsule, so no new physics bodies or navigation changes are
 ## introduced. LOD uses GeometryInstance3D visibility ranges with a margin,
@@ -21,6 +21,8 @@ const CREATURE_LOD := preload("res://assets/mesh/mesh_creature_shell_lod.res")
 const HANDS := preload("res://assets/mesh/mesh_hand_viewmodel.res")
 const HANDS_LOD := preload("res://assets/mesh/mesh_hand_viewmodel_lod.res")
 const _PBR := preload("res://scripts/world/pbr_sets.gd")
+const _GLOVE_SHADER := preload("res://assets/shaders/viewmodel_glove.gdshader")
+const _GRIME := preload("res://assets/textures/pbr/rusted_metal_rough.webp")
 const _SODIUM_FACADE := preload("res://shaders/building_facade_sodium.gdshader")
 
 const FACADE_RANGE_M: float = 46.0
@@ -188,17 +190,14 @@ static func add_creature_shell(torso: Node3D, id: StringName, look: Dictionary, 
 
 ## First-person hands, parented to the weapon (not to WeaponModel, whose two
 ## children the closeout gate counts). They inherit the viewmodel motion,
-## the rack tween and the holster visibility for free. Untextured PBR: the
-## authored vertex colours carry the glove, cuff and strap, so no world
-## surface texture reads as skin.
+## the rack tween and the holster visibility for free. The glove shader reads
+## the authored vertex colours as zones: canvas sleeve, rib cuff, dark leather.
 static func add_hands(weapon: Node3D, grip_offset: Vector3) -> void:
 	if weapon == null:
 		return
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_color = Color.WHITE
-	mat.roughness = 0.78
-	mat.metallic = 0.0
+	var mat := ShaderMaterial.new()
+	mat.shader = _GLOVE_SHADER
+	mat.set_shader_parameter(&"grime_map", _GRIME)
 	var hi := MeshInstance3D.new()
 	hi.name = "FirstPersonHands"
 	hi.mesh = HANDS

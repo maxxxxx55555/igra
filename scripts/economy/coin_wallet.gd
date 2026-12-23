@@ -26,6 +26,10 @@ func _reconcile_ram_with_vault() -> void:
 	_writing = true
 	var vault_coins: int = clampi(SecurityVault.get_guarded_int(&"coins", 0), 0, MAX_COINS)
 	vault_coins = clampi(SecurityVault.get_guarded_int(WALLET_BALANCE_KEY, vault_coins), 0, MAX_COINS)
+	# A receipt dropped from memory would let its coins be paid twice: the committed ones always count.
+	for key: String in SecurityVault.committed_receipts():
+		if not _paid.has(key):
+			_paid.append(key)
 	if coins != vault_coins:
 		coins = vault_coins
 		SecurityVault.report_ram_tamper(&"coin_wallet_ram_desync")
@@ -147,6 +151,7 @@ var _paid: Array[String] = []
 func add_once(key: String, amount: Variant) -> bool:
 	if _writing or not valid_delta(amount) or not SecurityVault.grants_allowed():
 		return false
+	_reconcile_ram_with_vault()
 	if key.is_empty() or key.length() > 40 or _paid.has(key) or _paid.size() >= MAX_PAID:
 		return false
 	_writing = true
@@ -203,6 +208,7 @@ func from_dict(d: Dictionary) -> void:
 		balance = clampi(raw_coins, 0, MAX_COINS)
 	elif raw_coins is float and is_finite(raw_coins):
 		balance = int(clampf(raw_coins, 0.0, float(MAX_COINS)))
+	_reconcile_ram_with_vault()
 	var receipts := _paid.duplicate()
 	var raw: Variant = d.get("paid", [])
 	if raw is Array:

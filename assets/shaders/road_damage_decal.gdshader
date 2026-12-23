@@ -39,7 +39,8 @@ void fragment() {
 	NORMAL_MAP = vec3(0.5, 0.5, 1.0);
 	if (alpha >= 0.015) {
 		ALPHA = alpha;
-		ALBEDO = textureGrad(albedo_tex, world_uv, dx, dy).rgb * vec3(0.68, 0.70, 0.73);
+		// Broken tar soaks up more light than the wet road around it.
+		ALBEDO = textureGrad(albedo_tex, world_uv, dx, dy).rgb * vec3(0.34, 0.35, 0.37);
 		NORMAL_MAP = textureGrad(normal_tex, world_uv, dx, dy).rgb;
 	}
 	ROUGHNESS = 0.88;

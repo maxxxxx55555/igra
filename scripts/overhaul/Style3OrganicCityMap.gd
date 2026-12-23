@@ -107,15 +107,55 @@ static func get_legend(is_city_tab: bool) -> String:
 static func draw_compass_minimap_chrome(canvas: CanvasItem, center: Vector2, radius: float, _font: Font) -> void:
 	if canvas == null or radius < 16.0:
 		return
+	var key := Vector3(center.x, center.y, radius)
+	if _chrome_points.is_empty() or not _chrome_key.is_equal_approx(key):
+		_chrome_key = key
+		_build_compass_chrome(center, radius)
+	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), _chrome_order, _chrome_points, _chrome_inks)
+
+
+static var _chrome_key := Vector3.INF
+static var _chrome_points := PackedVector2Array()
+static var _chrome_inks := PackedColorArray()
+static var _chrome_order := PackedInt32Array()
+## Width of the soft edge that stands in for line antialiasing, in canvas pixels.
+const _CHROME_SOFT: float = 0.9
+
+## Three rings and 36 graduations in one array: drawn one by one they cost the HUD a draw call per ring
+## and per change of width, on every frame the radar turns.
+static func _build_compass_chrome(center: Vector2, radius: float) -> void:
+	_chrome_points.clear()
+	_chrome_inks.clear()
+	_chrome_order.clear()
 	var brass := ThemeProvider.COLOR_SODIUM
-	canvas.draw_arc(center, radius - 2, 0, TAU, 80, Color(COL_BG, 0.68), 5.0, true)
-	canvas.draw_arc(center, radius, 0, TAU, 80, Color(brass, 0.56), 1.2, true)
-	canvas.draw_arc(center, radius - 1, PI, TAU * 0.82, 32, Color(COL_IVORY, 0.4), 1.0, true)
+	_chrome_ring(center, radius - 2, 0.0, TAU, 80, Color(COL_BG, 0.68), 5.0)
+	_chrome_ring(center, radius, 0.0, TAU, 80, Color(brass, 0.56), 1.2)
+	_chrome_ring(center, radius - 1, PI, TAU * 0.82, 32, Color(COL_IVORY, 0.4), 1.0)
 	for step in 36:
 		var unit := Vector2.UP.rotated(step * TAU / 36.0)
 		var major := step % 9 == 0
-		canvas.draw_line(center + unit * (radius - (6 if major else 3)), center + unit * radius,
-			brass if major else Color(COL_IVORY, 0.42), 1.6 if major else 1.0, true)
+		var ink := brass if major else Color(COL_IVORY, 0.42)
+		_chrome_strip(center + unit * (radius - (6 if major else 3)), center + unit * radius, unit.orthogonal(), unit.orthogonal(), ink, 1.6 if major else 1.0)
+
+
+static func _chrome_ring(center: Vector2, radius: float, from: float, to: float, steps: int, ink: Color, width: float) -> void:
+	for i in steps:
+		var a := Vector2.from_angle(lerpf(from, to, float(i) / steps))
+		var b := Vector2.from_angle(lerpf(from, to, float(i + 1) / steps))
+		_chrome_strip(center + a * radius, center + b * radius, a, b, ink, width)
+
+
+## A soft-edged band from `a` to `b`; `na` and `nb` point across it at either end.
+static func _chrome_strip(a: Vector2, b: Vector2, na: Vector2, nb: Vector2, ink: Color, width: float) -> void:
+	var core := maxf(0.0, width * 0.5 - _CHROME_SOFT * 0.5)
+	var first := _chrome_points.size()
+	for row: float in [-core - _CHROME_SOFT, -core, core, core + _CHROME_SOFT]:
+		var shade := ink if absf(row) <= core else Color(ink, 0.0)
+		_chrome_points.append_array(PackedVector2Array([a + na * row, b + nb * row]))
+		_chrome_inks.append_array(PackedColorArray([shade, shade]))
+	for i in 3:
+		var at := first + i * 2
+		_chrome_order.append_array(PackedInt32Array([at, at + 1, at + 3, at, at + 3, at + 2]))
 
 
 static var _lamp_glass: GradientTexture2D

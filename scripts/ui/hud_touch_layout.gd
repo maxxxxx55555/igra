@@ -9,7 +9,7 @@ const SIDE_BUTTONS: Array[String] = ["BtnJump", "BtnFlash", "BtnStrobe", "BtnWhe
 ## window, so the 1600x720 touch audit can exercise the real arc layout.
 static func is_mobile() -> bool:
 	return OS.has_feature("mobile") or OS.has_feature("android") \
-		or OS.get_environment("TLS_FORCE_MOBILE_TOUCH") == "1"
+		or (OS.is_debug_build() and OS.get_environment("TLS_FORCE_MOBILE_TOUCH") == "1")
 
 static func pixel_ratio(viewport: Viewport) -> float:
 	var window := viewport.get_window()

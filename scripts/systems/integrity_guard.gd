@@ -53,7 +53,15 @@ var _last_battery: float = 100.0
 var _last_stamina: float = 100.0
 ## Set by a violation that says the build or the clock was tampered with (a changed data file, a speed hack, a debugger on a release build): the
 ## leaderboard stops recording runs. An emulator is logged and does not set it: many players run the game on one.
-var tampered: bool = false
+## Once set it stays for the session: only a debug build, whose tests raise it on purpose, may lower it. The guarded copy outlives an edit of the plain one.
+var tampered: bool = false:
+	get:
+		return tampered or SecurityVault.get_guarded_int(&"runtime_tampered") > 0
+	set(value):
+		if not value and not OS.is_debug_build():
+			return
+		tampered = value
+		SecurityVault.set_guarded_int(&"runtime_tampered", int(value))
 var _window_ticks: int = 0
 var _window_wall: float = 0.0
 var _off_windows: int = 0
@@ -407,6 +415,10 @@ func _watchdog() -> void:
 	var manager := player.get_node_or_null("WeaponManager") as WeaponManager
 	if manager != null:
 		var weapon := manager.get_current_weapon()
+		var magazine := manager.magazine_size()
+		if is_instance_valid(weapon) and magazine > 0 and weapon.max_ammo != magazine:
+			weapon.max_ammo = magazine
+			flag("ammo", "magazine size changed")
 		if is_instance_valid(weapon) and (weapon.current_ammo < 0 or weapon.current_ammo > weapon.max_ammo):
 			weapon.current_ammo = clampi(weapon.current_ammo, 0, maxi(0, weapon.max_ammo))
 			flag("ammo", "magazine outside bounds")

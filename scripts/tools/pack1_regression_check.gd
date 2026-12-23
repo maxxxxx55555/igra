@@ -180,6 +180,23 @@ func _slow_frame_checks() -> void:
 	IntegrityGuard._body_id = 0
 	player.stats.max_hp = maximum
 	player.hp = maximum
+	IntegrityGuard.tampered = false
+	var guns := player.get_node("WeaponManager") as WeaponManager
+	var held := guns.equipped
+	guns.unlock(&"pistol")
+	guns.equip(&"pistol")
+	var gun := guns.get_current_weapon()
+	var magazine := gun.max_ammo
+	IntegrityGuard._watchdog()
+	_ok(not IntegrityGuard.tampered and gun.max_ammo == magazine, "an untouched magazine is not flagged")
+	gun.max_ammo = 9999
+	gun.current_ammo = 9999
+	IntegrityGuard._watchdog()
+	_ok(IntegrityGuard.tampered and gun.max_ammo == magazine and gun.current_ammo <= magazine, "an enlarged magazine is put back to %d" % magazine)
+	if held == &"":
+		guns.holster()
+	else:
+		guns.equip(held)
 	IntegrityGuard.tampered = tampered
 
 func _timing_checks() -> void:

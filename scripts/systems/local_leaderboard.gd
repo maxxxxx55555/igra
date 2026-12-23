@@ -10,6 +10,8 @@ const _SaveStore := preload("res://scripts/core/save_system.gd")
 
 const PATH: String = "user://tls_leaderboard.json"
 const MAX_ENTRIES: int = 10
+## The endings the game has, and none: a record names one of these.
+const ENDINGS: Array[String] = ["", "light", "hope", "survivor", "dark", "truth"]
 
 var _runs: Array = []
 
@@ -34,7 +36,7 @@ func _on_game_won() -> void:
 ## Public so a future headless probe (or the autoplay bot) can exercise
 ## this without waiting on the real game_won signal chain.
 func record_run(time_played: float, kills: int, districts: int, ending: String) -> void:
-	if IntegrityGuard.tampered or not is_finite(time_played) or time_played < 0.0 or kills < 0 or districts < 0:
+	if IntegrityGuard.tampered or not SecurityVault.grants_allowed() or not ENDINGS.has(ending) or not is_finite(time_played) or time_played < 0.0 or kills < 0 or districts < 0:
 		return
 	_runs.append({
 		"time": time_played, "kills": kills, "districts": mini(districts, 11),
@@ -77,7 +79,7 @@ static func valid_runs(raw: Array) -> Array:
 	for e in raw:
 		if not (e is Dictionary):
 			continue
-		var ok: bool = e.get("ending", "") is String
+		var ok: bool = e.get("ending", "") is String and ENDINGS.has(e.get("ending", ""))
 		for k in ["time", "kills", "districts", "unix"]:
 			if not (e.get(k) is float or e.get(k) is int):
 				ok = false

@@ -171,14 +171,15 @@ void fragment() {
 		vec3 aggregate = texture(albedo_tex, uv).rgb;
 		float lum = dot(aggregate, vec3(0.2126, 0.7152, 0.0722));
 		vec3 stone = clamp(mix(vec3(lum), aggregate, 0.35) * tint_color, vec3(0.055), vec3(0.28));
-		ALBEDO = stone * (1.0 - 0.28 * dampness - 0.14 * water);
+		// Standing water swallows light: a pool is darker than the stone round it.
+		ALBEDO = stone * (1.0 - 0.28 * dampness - 0.34 * water);
 		float rough = clamp(max(texture(roughness_tex, uv).r, dry_roughness_floor), 0.68, 0.86);
 		// A grazing footprint averages aggregate peaks that the normal map can
 		// no longer resolve. Widen the highlight rather than bleaching the road.
 		float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		float wet_rough = clamp(puddle_roughness, 0.20, 0.22) + 0.20 * edge * edge;
 		ROUGHNESS = mix(rough, wet_rough, water);
-		SPECULAR = mix(0.14, 0.30 - 0.05 * edge, water);
+		SPECULAR = mix(0.14, 0.54 - 0.09 * edge, water);
 		METALLIC = 0.0;
 		NORMAL_MAP = texture(normal_tex, uv).rgb;
 		NORMAL_MAP_DEPTH = normal_strength * (1.0 - 0.85 * water);

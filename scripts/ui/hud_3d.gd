@@ -512,7 +512,33 @@ func _setup_weapon_compare() -> void:
 	var ui := CanvasLayer.new()
 	ui.set_script(ui_script)
 	add_child(ui)
+	_compare = ui
 	wm.weapon_switched.connect(ui.on_weapon_switched)
+	ui.placed.connect(_dock_notice)
+
+var _compare: CanvasLayer
+const _NOTICE_TOP: float = 118.0
+## Physical pixels between the notice and the compare card, and between the notice and the glass edge.
+const _NOTICE_GAP: float = 10.0
+const _NOTICE_EDGE: float = 4.0
+
+## The notice and the weapon comparison share the top third. While both are up the notice sits above the
+## comparison; one that is too tall to fit there goes under it. A "Ready" line the comparison already
+## spells out is dropped.
+func _dock_notice() -> void:
+	var card := get_node_or_null("Ref3NoticeCard") as PanelContainer
+	if card == null or not is_instance_valid(notice):
+		return
+	var other: Rect2 = _compare.card_rect() if is_instance_valid(_compare) else Rect2()
+	if not other.has_area():
+		return  # a notice in flight stays where it is read
+	if card.visible and _compare.says(notice.text):
+		notice.text = ""
+		card.hide()
+		return
+	var unit := _Sheet.sheet_scale(get_viewport())
+	var above := other.position.y - _NOTICE_GAP * unit - card.size.y
+	card.position.y = above if above >= _NOTICE_EDGE * unit else other.end.y + _NOTICE_GAP * unit
 
 ## 3.15: damage direction indicator. `scripts/effects/damage_indicator.gd` and
 ## `scenes/effects/damage_indicator.tscn` were both committed and complete
@@ -897,7 +923,7 @@ func _setup_visibility_gauge() -> void:
 func has_touch_ui() -> bool:
 	return DisplayServer.is_touchscreen_available() or _TOUCH_LAYOUT.is_mobile() \
 		or Input.emulate_touch_from_mouse \
-		or OS.get_environment("TLS_FORCE_MOBILE_TOUCH") == "1"
+		or (OS.is_debug_build() and OS.get_environment("TLS_FORCE_MOBILE_TOUCH") == "1")
 
 ## GDD V.1 3.7: the prompt said what the interaction does ("Open", "Search",
 ## "Repair") but never which button does it. The key is read from the project's
@@ -2942,6 +2968,7 @@ func _style_ref3_notice_card() -> void:
 		card = PanelContainer.new()
 		card.name = "Ref3NoticeCard"
 		card.add_to_group(&"hud_notice")
+		card.resized.connect(_dock_notice)
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(card)
 		if is_instance_valid(notice):
@@ -2951,7 +2978,7 @@ func _style_ref3_notice_card() -> void:
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var unit := _Sheet.sheet_scale(get_viewport())
 	var width := 340.0 * minf(unit, 1.6)
-	card.position = Vector2((vp.x - width) * 0.5, 118.0)
+	card.position = Vector2((vp.x - width) * 0.5, _NOTICE_TOP)
 	card.custom_minimum_size = Vector2(width, 0.0)
 	card.visible = false
 	if is_instance_valid(notice):
@@ -3083,13 +3110,17 @@ func _show_notice(msg: String, upgrade: bool = false) -> void:
 	# can still arrive in that interval, when there is no tree for a timer.
 	if not is_inside_tree() or is_queued_for_deletion() or not is_instance_valid(notice):
 		return
+	if is_instance_valid(_compare) and _compare.says(msg):
+		return
 	_notice_serial += 1
 	var serial := _notice_serial
 	notice.text = msg
 	var card: PanelContainer = get_node_or_null("Ref3NoticeCard") as PanelContainer
 	if card != null:
 		card.reset_size()
+		card.position.y = _NOTICE_TOP
 		card.visible = true
+		_dock_notice()
 	notice.self_modulate.a = 1.0
 	var duration := 4.0 if upgrade else 3.0
 	_FADE.show_for([notice], duration - 0.8, 0.0, false, "self_modulate:a")

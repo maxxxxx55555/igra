@@ -9,7 +9,7 @@ const _CONE_SHADER := preload("res://assets/shaders/flashlight_cone.gdshader")
 const _TUNGSTEN_COLOR := Color(1.0, 0.886, 0.690, 1.0)  # #ffe2b0
 const _MAX_SAFE_DT: float = 0.05
 const _TWILIGHT_SPOT_RANGE_M: float = 22.0
-const _DUST_ORIGIN := Vector3(0.0, 0.0, -0.141)
+const _DUST_ORIGIN := Vector3(0.0, 0.0, -0.1425)
 const _DUST_LENGTH := 3.25
 const _DUST_STRENGTH := 0.024
 
@@ -53,12 +53,12 @@ var _signal_fl_on: bool = true
 
 const _BODY_BARREL_ON: Vector3 = Vector3(0.086, 0.102, 0.118)
 const _BODY_BARREL_OFF: Vector3 = Vector3(0.012, 0.015, 0.020)
-const _BODY_FIN_ON: Vector3 = Vector3(0.114, 0.133, 0.157)
+const _BODY_FIN_ON: Vector3 = Vector3(0.078, 0.084, 0.092)
 const _BODY_FIN_OFF: Vector3 = Vector3(0.016, 0.020, 0.026)
 # Linear values (a Vector3 is not converted): tarnished brass, #7d6336 with the shine gone.
-const _BODY_BRASS_ON: Vector3 = Vector3(0.200, 0.148, 0.072)
+const _BODY_BRASS_ON: Vector3 = Vector3(0.118, 0.094, 0.060)
 const _BODY_BRASS_OFF: Vector3 = Vector3(0.026, 0.020, 0.011)
-const _BODY_TARNISH_ON: Vector3 = Vector3(0.064, 0.050, 0.030)
+const _BODY_TARNISH_ON: Vector3 = Vector3(0.050, 0.042, 0.030)
 const _BODY_TARNISH_OFF: Vector3 = Vector3(0.018, 0.013, 0.006)
 const _MOON_RIM_ON: Vector3 = Vector3(0.095, 0.120, 0.150)
 const _MOON_RIM_OFF: Vector3 = Vector3(0.032, 0.048, 0.072)
@@ -177,18 +177,17 @@ func _build_torch() -> void:
 		[-0.103, 0.0328, 0.35, 0.78, 0.84],
 		[-0.107, 0.0356, 0.70, 0.96, 0.85],
 		[-0.116, 0.0356, 0.70, 0.88, 0.87],
-		# A recessed light pipe between raised lips is visible from the side,
-		# unlike the glass disc facing away from a first-person camera.
-		[-0.120, 0.0346, 0.70, 0.30, 0.88],
-		[-0.121, 0.0346, 1.00, 0.92, 0.89],
-		[-0.1225, 0.0346, 1.00, 0.92, 0.90],
-		[-0.1235, 0.0346, 0.70, 0.32, 0.91],
-		[-0.128, 0.0362, 0.70, 1.00, 0.92],
-		[-0.136, 0.0362, 0.70, 0.81, 0.94],
-		[-0.140, 0.0334, 0.70, 0.98, 0.96],
-		[-0.141, 0.0288, 0.70, 0.65, 0.97],
-		# Inner bezel recess wall down to parabolic reflector rim
-		[-0.132, 0.0282, 0.70, 0.18, 0.98],
+		# One shallow machined waist, then a rolled lip. The lamp warms the lip
+		# in a gradient: no ring thinner than a pixel is left to break up.
+		[-0.121, 0.0344, 0.70, 0.42, 0.89],
+		[-0.126, 0.0348, 0.70, 0.62, 0.91],
+		[-0.131, 0.0362, 0.70, 0.94, 0.93],
+		[-0.137, 0.0360, 0.70, 0.90, 0.95],
+		[-0.141, 0.0340, 0.70, 0.80, 0.96],
+		[-0.1425, 0.0312, 0.70, 0.66, 0.97],
+		# The seat falls away behind the lip; the lens sits clear of it.
+		[-0.139, 0.0292, 0.70, 0.30, 0.98],
+		[-0.130, 0.0284, 0.70, 0.18, 0.99],
 		[-0.130, 0.0272, 1.00, 0.98, 0.99],
 		# Deeply recessed parabolic reflector dish + center tungsten emitter core
 		[-0.118, 0.0205, 1.00, 0.74, 0.99],
@@ -234,8 +233,11 @@ func _build_torch() -> void:
 
 			var n0 := Vector3(c0 * nr, s0 * nr, nz).normalized()
 			var n1 := Vector3(c1 * nr, s1 * nr, nz).normalized()
-			var col_a := Color(zra, dga, 0.0, 1.0)
-			var col_b := Color(zrb, dgb, 0.0, 1.0)
+			# A segment is one material. Blending the zone across it would pass
+			# through every finish in between and draw a bright hairline.
+			var zone := minf(zra, zrb)
+			var col_a := Color(zone, dga, 0.0, 1.0)
+			var col_b := Color(zone, dgb, 0.0, 1.0)
 
 			st.set_normal(n0); st.set_color(col_a); st.set_uv(Vector2(u0, uva)); st.add_vertex(p00)
 			st.set_normal(n1); st.set_color(col_a); st.set_uv(Vector2(u1, uva)); st.add_vertex(p10)
@@ -272,7 +274,7 @@ func _build_torch() -> void:
 
 	# 2) Draw Call 2: Tinted recessed front glass lens
 	var lens_mesh := SphereMesh.new()
-	lens_mesh.radius = 0.0278
+	lens_mesh.radius = 0.0270
 	lens_mesh.height = 0.009
 	lens_mesh.radial_segments = 20
 	lens_mesh.rings = 4
@@ -301,7 +303,7 @@ func _build_torch() -> void:
 	front_lens.mesh = lens_mesh
 	front_lens.material_override = _lens_mat
 	front_lens.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	front_lens.position = Vector3(0.0, 0.0, -0.132)
+	front_lens.position = Vector3(0.0, 0.0, -0.1315)
 	front_lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	front_lens.layers = 2
 	_torch_node.add_child(front_lens)
@@ -365,7 +367,8 @@ func _glove_pad(st: SurfaceTool, data: Array, center: Vector3, radii: Vector3, t
 	var pad_basis := Basis(Vector3.RIGHT, turn)
 	for i in order:
 		st.set_normal((pad_basis * (normals[i] / radii)).normalized())
-		st.set_color(Color(0.0, 0.12, 0.0))
+		# Blue marks the glove for the shader.
+		st.set_color(Color(0.0, 0.12, 1.0))
 		st.set_uv(uv[i] * 0.42 + Vector2(0.0, 0.23))
 		st.add_vertex(center + pad_basis * (vertices[i] * radii))
 

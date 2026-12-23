@@ -6,6 +6,7 @@
 //   0.70 = Milled tarnished brushed-brass bezel (#7d6336, metallic 0.80, rough 0.56)
 //   1.00 = Recessed parabolic reflector & warm tungsten core (#f0c46c)
 // Vertex COLOR.g = radial/crevice factor (0 = core/recess, 1 = outer lip/flat).
+// Vertex COLOR.b = 1 on the leather of the glove that holds the housing.
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
@@ -19,6 +20,9 @@ uniform float district_fill : hint_range(0.0, 1.0) = 0.0;
 uniform float beam_intensity : hint_range(0.0, 2.0) = 1.0;
 
 varying vec2 v_edge;
+// The zone and the glove mark are one value per face. Interpolated, an edge-on sliver
+// can overshoot into the lamp zone and leave a burnt white pixel on the thumb.
+varying flat vec2 v_mark;
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -27,15 +31,18 @@ float hash12(vec2 p) {
 }
 
 void vertex() {
+	v_mark = COLOR.rb;
 	v_edge = vec2(VERTEX.z, NORMAL.y * 0.65 - NORMAL.x * 0.35 + 0.25);
 }
 
 void fragment() {
-	float zone = COLOR.r;
-	float detail_g = COLOR.g;
+	float zone = v_mark.x;
+	float hide = step(0.5, v_mark.y);
+	float detail_g = clamp(COLOR.g, 0.0, 1.0);
 
-	vec3 N = NORMAL;
-	vec3 V = VIEW;
+	// Edge samples extrapolate past the face; a normal longer than one blows up in pow().
+	vec3 N = normalize(NORMAL + vec3(0.0, 0.0, 1e-5));
+	vec3 V = normalize(VIEW);
 	float ndotv = clamp(dot(N, V), 0.0, 1.0);
 	float grazing = 1.0 - ndotv;
 	float fresnel = grazing * grazing * grazing;
@@ -64,7 +71,16 @@ void fragment() {
 	float spec_exp = 24.0;
 	vec3 emission = vec3(0.0);
 
-	if (zone < 0.20) {
+	if (hide > 0.5) {
+		// Dark hide, pebbled, with a crease where the thumb bends.
+		float pebble = hash12(floor(UV * vec2(190.0, 150.0)));
+		float crease = smoothstep(0.86, 0.99, sin(UV.y * 96.0 + 1.6 * sin(UV.x * 21.0)));
+		albedo = mix(vec3(0.054, 0.043, 0.034), vec3(0.088, 0.070, 0.056), pebble) * (1.0 - 0.6 * crease) * (barrel_color.g / 0.102);
+		metallic = 0.0;
+		roughness = 0.88;
+		spec = 0.10;
+		spec_exp = 14.0;
+	} else if (zone < 0.20) {
 		// Zone 0: Bead-blasted anodized gunmetal barrel (#161a1e) with subtle diamond micro-knurl
 		vec2 lines = abs(fract(vec2(pitch.x + pitch.y, pitch.x - pitch.y)) - 0.5);
 		float cut = smoothstep(0.08, 0.42, min(lines.x, lines.y));
@@ -93,8 +109,10 @@ void fragment() {
 		roughness = clamp(0.56 + (1.0 - detail_g) * 0.14 + (lathe_ring - 0.5) * 0.06, 0.48, 0.74);
 		spec = 0.56;
 		spec_exp = 26.0;
-		float inner_lip = (1.0 - smoothstep(0.0, 0.28, detail_g)) * step(v_edge.x, -0.115);
-		emission += tungsten_color * inner_lip * 0.28 * beam_intensity;
+		// The bulb spills over the rolled lip and dies away along the collar.
+		float lip = 1.0 - smoothstep(-0.1425, -0.1235, v_edge.x);
+		float inside = 1.0 - smoothstep(0.10, 0.60, detail_g);
+		emission += tungsten_color * vec3(1.0, 0.70, 0.38) * lip * lip * mix(0.030, 0.20, inside) * beam_intensity;
 	} else {
 		// Zone 3: Deeply recessed parabolic reflector & warm tungsten glow core
 		float is_core = 1.0 - smoothstep(0.14, 0.32, detail_g);
@@ -119,7 +137,8 @@ void fragment() {
 	// standard PBR response to real lights remains independent of this fill.
 	vec3 base_ambient = albedo * (0.26 + 0.52 * ndotl_moon) * (0.55 + 0.45 * detail_g);
 	vec3 metallic_spec = mix(moon_rim_color, brass_color * 0.85, step(0.52, zone) * step(zone, 0.85)) * spec_moon * mix(0.36, 0.58, metallic);
-	vec3 warm_bounce_spec = tungsten_color * spec_warm * 0.26 * beam_intensity * mix(0.38, 1.0, step(0.50, zone));
+	// The turned steel keeps a dim roll of light; only the brass takes the warm one.
+	vec3 warm_bounce_spec = tungsten_color * spec_warm * beam_intensity * mix(0.014, 0.075, step(0.50, zone)) * (1.0 - hide);
 	vec3 rim_edge = moon_rim_color * fresnel * top_crescent * 0.34;
 
 	ALBEDO = albedo;

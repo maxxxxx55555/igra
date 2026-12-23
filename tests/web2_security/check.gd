@@ -167,6 +167,7 @@ func _ready() -> void:
 	_test_catalog_refresh()
 	_begin(6)
 	_test_amounts()
+	_test_records_and_counters()
 	await _test_upgrades_live_and_persist()
 	_begin(8)
 	_test_store_recovery()
@@ -551,6 +552,31 @@ func _test_amounts() -> void:
 	_expect(not CoinWallet.try_spend(10) and CoinWallet.get_coins() == baseline, "write failure keeps balance")
 	_expect(DirAccess.remove_absolute(staging) == OK, "staging restored")
 	_expect(CoinWallet.try_spend(10) and CoinWallet.get_coins() == baseline - 10, "retry succeeds once")
+	_expect(CoinWallet.add_once("once_only", 5) and CoinWallet.get_coins() == baseline - 5, "a one-time payment is paid")
+	CoinWallet._paid.clear()
+	_expect(not CoinWallet.add_once("once_only", 5) and CoinWallet.get_coins() == baseline - 5, "a receipt cleared from memory is not paid again")
+	_expect(SecurityVault.save_game({"wallet_paid": []}) == ERR_INVALID_DATA and SecurityVault.committed_receipts().has("once_only"), "a commit cannot drop a receipt")
+	_expect(CoinWallet.try_spend(5) and SecurityVault.committed_receipts().has("once_only"), "ordinary spending keeps the receipts")
+
+
+func _test_records_and_counters() -> void:
+	var runs: Array = LocalLeaderboard._runs.duplicate(true)
+	LocalLeaderboard._runs.clear()
+	LocalLeaderboard.record_run(60.0, 1, 11, "forged")
+	_expect(not LocalLeaderboard.has_runs(), "a record names an ending the game has")
+	_expect(LocalLeaderboard.valid_runs([{"time": 1.0, "kills": 0, "districts": 11, "unix": 1.0, "ending": "x".repeat(4096)}]).is_empty(), "a stored record with an unknown ending is dropped")
+	SecurityVault.save_rejected = true
+	LocalLeaderboard.record_run(60.0, 1, 11, "hope")
+	SecurityVault.save_rejected = false
+	_expect(not LocalLeaderboard.has_runs(), "a rejected profile records no run")
+	LocalLeaderboard._runs = runs
+	var saved := ProgressTracker.to_dict()
+	ProgressTracker.from_dict({"kills": NAN, "secrets": INF, "shots": -4, "deaths": "9", "ammo": NAN, "battery_bonus": NAN, "kills_by": {"hound": INF, "tvar": 3}})
+	_expect(ProgressTracker.kills == 0 and ProgressTracker.secrets == 0 and ProgressTracker.shots == 0 and ProgressTracker.deaths == 0 and ProgressTracker.ammo == 0, "counters refuse NaN, infinity, negatives and text")
+	_expect(ProgressTracker.battery_bonus == 0.0 and ProgressTracker.kills_by == {"tvar": 3}, "battery bonus and kill table stay finite")
+	ProgressTracker.raise_battery_bonus(NAN)
+	_expect(ProgressTracker.battery_bonus == 0.0, "a NaN bonus is ignored")
+	ProgressTracker.from_dict(saved)
 
 
 func _test_store_recovery() -> void:

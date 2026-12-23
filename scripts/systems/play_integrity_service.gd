@@ -18,6 +18,9 @@ var _emitting := false
 ## integration replaces the body of this function with a call into the
 ## Play Integrity SDK plugin's requestIntegrityToken(nonce); everything
 ## else here (the signal, is_available()) stays the same shape.
+## Play Integrity's own limit for a nonce.
+const MAX_NONCE: int = 500
+
 func request_integrity_token(nonce: String = "") -> void:
 	# Offline listeners can retry synchronously. Avoid recursive delivery.
 	if _emitting:
@@ -27,7 +30,7 @@ func request_integrity_token(nonce: String = "") -> void:
 		"verdict": "STUB_NO_SERVER",
 		"platform": OS.get_name(),
 		"has_real_attestation": false,
-		"nonce": nonce,
+		"nonce": nonce.left(MAX_NONCE),
 	})
 	_emitting = false
 

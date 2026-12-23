@@ -24,6 +24,9 @@ const MOON_DARK: float = 0.085
 const MOON_PARTIAL: float = 0.17
 const MOON_LIT: float = 0.299
 const MOON_FULL: float = 0.42
+## A full mirror of the moon at an exposure of 8 painted the puddles chalk white. Overcast
+## night keeps only a trace; the sheen on wet asphalt comes from the lamps that stand over it.
+const MOON_SHEEN: float = 0.01
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.12, 0.19, 0.24]
 const FOG_LIGHT_BY_STAGE: Array[float] = [0.116, 0.19, 0.34, 0.40]
 # Fixed camera metering for the real spot, not auto-exposure. Changing the
@@ -101,6 +104,7 @@ func _ready() -> void:
 	_moon.light_energy = moon_energy_default
 	_moon.light_color = Color("#536f84")
 	_moon.rotation_degrees = moon_rotation_deg
+	_moon.light_specular = MOON_SHEEN
 	ShadowAndRestorationRig.configure_mobile_shadows(null, _moon)
 	_moon.shadow_enabled = _moon_shadows_enabled(moon_energy_default)
 

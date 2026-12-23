@@ -42,6 +42,9 @@ const HOLD_OFFSET := Vector3(0.22, -0.2, -0.45)
 const HOLD_YAW: float = 0.14
 const _Motion := preload("res://scripts/weapons/viewmodel_motion.gd")
 const _B10 := preload("res://scripts/art/b10_assets.gd")
+## Bounce on the gun and gloves by district stage, and off the lit beam. DARK without a beam stays black.
+const FILL_BY_STAGE: Array[float] = [0.0, 0.42, 0.66, 0.80]
+const BEAM_FILL: float = 0.62
 
 var equipped: StringName = &""
 var _weapons: Dictionary = {}
@@ -128,9 +131,15 @@ func _reset_pose() -> void:
 
 
 func _update_fill() -> void:
-	var lit: bool = get_parent().get("flashlight_enabled") == true or PowerGrid.get_stage(_fill_district) > DistrictData.Stage.DARK
-	for weapon: WeaponBase in _weapons.values():
-		(weapon.get_node("ViewmodelLight") as OmniLight3D).visible = lit
+	var stage := clampi(PowerGrid.get_stage(_fill_district), 0, FILL_BY_STAGE.size() - 1)
+	var fill := FILL_BY_STAGE[stage]
+	if get_parent().get("flashlight_enabled") == true:
+		fill = maxf(fill, BEAM_FILL)
+	for id: StringName in _weapons:
+		var weapon := _weapons[id] as WeaponBase
+		(weapon.get_node("ViewmodelLight") as OmniLight3D).visible = fill > 0.0
+		_Weapons.set_fill(id, fill)
+		((weapon.get_node("FirstPersonHands") as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"fill", fill)
 
 
 func _district_changed(id: StringName) -> void:
@@ -167,6 +176,7 @@ func _spawn(id: StringName) -> void:
 		if weapon == get_current_weapon():
 			_emit_ammo())
 	add_child(weapon)
+	SecurityVault.set_guarded_int(StringName("runtime_magazine_%s" % id), weapon.max_ammo)
 	weapon.add_child(model)
 	# The authored palms share the grip frame. Only the support palm follows the pump.
 	_B10.add_hands(weapon, model.position)
@@ -180,7 +190,7 @@ func _spawn(id: StringName) -> void:
 	viewmodel_light.light_cull_mask = 2
 	# A hand's width from the gun: any more than this clips blued steel and dark cloth to white.
 	viewmodel_light.light_color = Color(0.92, 0.84, 0.70)
-	viewmodel_light.light_energy = 0.07
+	viewmodel_light.light_energy = 0.02
 	viewmodel_light.light_specular = 0.35
 	viewmodel_light.light_indirect_energy = 0.0
 	viewmodel_light.omni_range = 1.2
@@ -204,6 +214,11 @@ func is_unlocked(id: StringName) -> bool:
 
 func has_weapon_equipped() -> bool:
 	return equipped != &""
+
+## The magazine the weapon in hand was made with, from guarded memory (0 with empty hands): the watchdog holds `max_ammo` to it.
+func magazine_size() -> int:
+	return SecurityVault.get_guarded_int(StringName("runtime_magazine_%s" % equipped)) if has_weapon_equipped() else 0
+
 
 func get_current_weapon() -> WeaponBase:
 	return _weapons.get(equipped) as WeaponBase

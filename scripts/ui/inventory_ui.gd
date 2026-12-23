@@ -228,10 +228,14 @@ func _fit() -> void:
 	# A swipe beginning on a pack cell has one owner, even after capacity grows.
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if compact else ScrollContainer.SCROLL_MODE_AUTO
 	_scroll.mouse_filter = Control.MOUSE_FILTER_PASS if compact else Control.MOUSE_FILTER_STOP
-	_scroll.size.y = maxf(304.0, _grid.get_combined_minimum_size().y) if compact else 304.0
-	_pack_surface.size.y = 424.0 + _scroll.size.y - 304.0
-	(_pack_surface.get_parent() as Control).size.y = _pack_surface.size.y
+	# Under the sort row on a phone, where the middle of the card is below the fold.
+	_note.position.y = 130.0 if compact else (_note.get_meta(&"plate_rect") as Rect2).position.y
 	if not compact:
+		_grid.columns = COLUMNS
+		_grid.size_flags_horizontal = Control.SIZE_FILL
+		for card in _sections:
+			_widen(card, float(card.get_meta(&"plate_width")))
+		_size_pack(304.0)
 		_page_content.custom_minimum_size.y = 0.0
 		_stage.scale = Vector2.ONE * factor
 		_stage.position = (size - CANVAS * factor) * 0.5
@@ -247,31 +251,72 @@ func _fit() -> void:
 	var width := (size.x - safe.x - safe.z - scroll_width) / unit
 	_stage.scale = Vector2.ONE * unit
 	_stage.position = Vector2(safe.x, safe.y)
-	_title.position = Vector2(12, 8)
+	_title.position = Vector2(12, 12)
 	_title.size.x = width - _close.size.x - 36.0
 	_close.position = Vector2(width - _close.size.x - 12.0, 8)
 	_warning.position = Vector2(12, 64)
 	_load.position = Vector2(_warning.position.x + _warning.size.x + 8.0, 72)
 	_load.size.x = width - _load.position.x - 12.0
-	var cursor := Vector2(12, 128)
-	var row_height := 0.0
+	# As many cards to a row as fit; the last of each takes the rest of the width.
+	var rows: Array[Array] = [[]]
+	var used := 12.0
 	for card in _sections:
 		if card == _footer_trim:
 			continue
-		if cursor.x > 12.0 and cursor.x + card.size.x > width - 12.0:
-			cursor = Vector2(12.0, cursor.y + row_height + 12.0)
-			row_height = 0.0
-		card.position = cursor
-		cursor.x += card.size.x + 12.0
-		row_height = maxf(row_height, card.size.y)
+		var plate := float(card.get_meta(&"plate_width"))
+		if used > 12.0 and used + plate > width - 12.0:
+			rows.append([])
+			used = 12.0
+		rows.back().append(card)
+		used += plate + 12.0
+	var top := 128.0
+	for row in rows:
+		var left := 12.0
+		var height := 0.0
+		for card: Control in row:
+			var plate := float(card.get_meta(&"plate_width"))
+			var wide := maxf(plate, width - 12.0 - left) if card == row.back() else plate
+			if _scroll.get_parent() == card:
+				# The columns first: the scroll box is never narrower than its cells.
+				var span: float = (_scroll.get_meta(&"plate_rect") as Rect2).size.x + wide - plate
+				_grid.columns = maxi(COLUMNS, floori((span + GAP) / (SLOT.x + GAP)))
+				_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_widen(card, wide)
+			if _scroll.get_parent() == card:
+				_size_pack(maxf(SLOT.y * 2.0 + GAP, _grid.get_combined_minimum_size().y))
+			card.position = Vector2(left, top)
+			left += card.size.x + 12.0
+			height = maxf(height, card.size.y)
+		top += height + 12.0
 	_frame.position = Vector2.ZERO
-	_frame.size = Vector2(width, cursor.y + row_height + 12.0)
+	_frame.size = Vector2(width, top)
 	_page_content.custom_minimum_size.y = safe.y + _frame.size.y * unit + safe.w
+
+## The pack card is as tall as its cells; a long pack scrolls inside the desktop card and with the page on a phone.
+func _size_pack(cells: float) -> void:
+	_scroll.size.y = cells
+	_pack_surface.size.y = 424.0 + cells - 304.0
+	(_pack_surface.get_parent() as Control).size.y = _pack_surface.size.y
+
+
+## Stretch a card: what reaches its right edge follows that edge, what stands in the middle stays there.
+func _widen(card: Control, width: float) -> void:
+	var plate_width: float = card.get_meta(&"plate_width")
+	var extra := width - plate_width
+	card.size.x = width
+	for child: Control in card.get_children():
+		var plate: Rect2 = child.get_meta(&"plate_rect")
+		var follows := plate.end.x > plate_width * 0.9
+		var centred := not follows and absf(plate.get_center().x - plate_width * 0.5) < 2.0
+		child.position.x = plate.position.x + (extra * 0.5 if centred else 0.0)
+		child.size.x = plate.size.x + (extra if follows else 0.0)
+
 
 func _start_card(rect: Rect2) -> Control:
 	_section = Control.new()
 	_section.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_section.set_meta(&"plate_origin", rect.position)
+	_section.set_meta(&"plate_width", rect.size.x)
 	_section.position = rect.position
 	_section.size = rect.size
 	_stage.add_child(_section)
@@ -286,6 +331,7 @@ func _put(node: Control, rect: Rect2) -> Control:
 	else:
 		_section.add_child(node)
 		node.position = rect.position - _section.position
+		node.set_meta(&"plate_rect", Rect2(node.position, rect.size))
 	node.size = rect.size
 	return node
 
@@ -593,6 +639,7 @@ func _empty_cell() -> Panel:
 	cell.add_theme_stylebox_override("panel", UnslopThemeStyler.finish_box(
 		cell.get_theme_stylebox("panel"), UnslopThemeStyler.Finish.BAY))
 	cell.custom_minimum_size = SLOT
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return cell
 
 func _cell(index: int, data: ItemData, count: int) -> Button:
@@ -601,6 +648,7 @@ func _cell(index: int, data: ItemData, count: int) -> Button:
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_filter = Control.MOUSE_FILTER_PASS
 	button.custom_minimum_size = SLOT
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.icon = ITEM_ICONS.texture(data.id)
 	button.expand_icon = true
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
