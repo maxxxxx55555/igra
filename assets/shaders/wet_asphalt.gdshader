@@ -27,12 +27,12 @@ void fragment() {
 	float coverage = field * (0.70 + 0.44 * wetness);
 	float shore = min(fwidth(coverage) * 0.5, 0.055);
 	float pool = smoothstep(0.535 - shore, 0.695 + shore, coverage) * v_top;
-	float soaked = smoothstep(0.44, 0.56, coverage) * v_top;
+	float soaked = smoothstep(0.38, 0.58, coverage) * v_top;
 	float footprint = max(fwidth(v_xz.x), fwidth(v_xz.y));
 	float near_film = 1.0 - smoothstep(0.045, 0.18, footprint);
 	ALBEDO = vec3(0.048, 0.052, 0.057);
-	ROUGHNESS = 0.74;
-	SPECULAR = 0.18;
+	ROUGHNESS = mix(0.78, 0.66, soaked);
+	SPECULAR = mix(0.15, 0.20, soaked);
 	METALLIC = 0.0;
 	EMISSION = vec3(0.0);
 	float fresnel = 0.0;
@@ -45,7 +45,7 @@ void fragment() {
 		ROUGHNESS = mix(0.77, 0.28, pool * mix(0.72, 1.0, near_film));
 		SPECULAR = mix(0.16, 0.35, pool);
 		if (powered) {
-			EMISSION = 0.31 * vec3(1.0, 0.70, 0.36) * water_sheen(v_xz, pool, fresnel, footprint, TIME, glint);
+			EMISSION = 0.31 * vec3(1.0, 0.66, 0.31) * water_sheen(v_xz, pool, fresnel, footprint, TIME, glint);
 			if (reflection_strength > 0.0) {
 				vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
 				EMISSION += min(night_reflection(ray, fresnel, footprint), vec3(0.04)) * (reflection_strength * pool);

@@ -8,7 +8,8 @@
 //   mean_lum : the mean luminance of `tex`, so the texture only varies the tint around its mean (1.0 with no texture).
 //   detail   : 0 the plain tile (Low tier), 1 patches, the damp patches and the puddles, 2 adds the slab joints or the repair rectangles
 //              (`surface`) and chipped paint.
-//   surface  : 1 paving flags of 0.5 m in a running bond (each its own tone, joints, cracks), 2 asphalt (dark rectangles where it was repaired), 0 neither.
+//   surface  : 1 paving flags of 0.5 m in a running bond (each its own tone and lean, black joints, basins of rain, dirt from the edges), 2 asphalt (dark
+//              rectangles where it was repaired), 0 neither.
 //   paint    : 1 for the lane dashes (chips, never damp).
 //   damp     : how much of the road reads wet (darker, and smoother in the wheel paths); from 0.25 up, the heart of a damp patch on the road or the
 //              sidewalk holds standing water with a broad lamp reflection. Rain ripples belong only to the water materials.
@@ -55,8 +56,12 @@ uniform float reflection_strength = 0.0;
 uniform vec3 paving_tint : source_color = vec3(0.118, 0.129, 0.137);
 uniform float concrete_roughness = 0.84;
 uniform float concrete_specular = 0.20;
+// Set on the kerbs alone (scripts/art/pbr_sets.gd): how black their arrises are worn, and the gloss of the film that lies on them.
+uniform float edge_bevel_ao : hint_range(0.0, 1.0) = 0.0;
+uniform float wet_roughness : hint_range(0.2, 1.0) = 0.43;
 varying flat float v_top;
 varying vec2 v_xz;
+varying vec2 v_lane;  // metres across the slab from its middle, and its whole width
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -108,22 +113,26 @@ float crack_net(vec2 p, float aa) {
 }
 
 void vertex() {
-	v_xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_top = step(0.9, NORMAL.y);
+	// The scan runs down a riser too, where the plan view drew one line of it into streaks.
+	v_xz = v_top > 0.5 ? at.xz : vec2(at.x + at.z, at.y);
+	// Pavement and kerb are unit slabs laid with their Z across the street.
+	v_lane = vec2(VERTEX.z, 1.0) * length(MODEL_MATRIX[2].xyz);
 }
 
-// One world-space albedo tap preserves actual worn aggregate, even on Low.
+// How a texel of the paving scan stands to its mean: the joints 0.62, a worn face about 1.
 // Compatibility samples sRGB; Forward+/Mobile decode the same source to linear.
-uniform sampler2D fine_aggregate : source_color, filter_linear_mipmap, repeat_enable;
-
-float paving_grain(vec2 uv, bool srgb) {
-	float lum = dot(texture(tex, uv).rgb, vec3(0.2126, 0.7152, 0.0722));
+float paving_grain(vec3 scan, bool srgb) {
+	float lum = dot(scan, vec3(0.2126, 0.7152, 0.0722));
 	return clamp(lum / (srgb ? 0.47 : 0.19), 0.62, 1.38);
 }
 
 void fragment() {
 	bool walk = surface > 0.5 && surface < 1.5;
 	vec2 slab_uv = v_xz * 0.48;
+	float verge = 0.5 * v_lane.y - abs(v_lane.x);
+	bool slab = v_lane.y > 0.6;  // anything narrower is the kerb
 	if (detail < 0.5) {
 		// No noise, mask, normal map, rain film or derivative on min-spec.
 		ROUGHNESS = 0.84;
@@ -132,8 +141,9 @@ void fragment() {
 			vec3 aggregate = texture(albedo_tex, v_xz * 0.42).rgb;
 			ALBEDO = clamp(aggregate * tint_color, vec3(0.048), vec3(0.25));
 		} else if (walk) {
-			float grain = dot(texture(fine_aggregate, v_xz * 1.6).rgb, vec3(0.2126, 0.7152, 0.0722));
-			ALBEDO = paving_tint * mix(0.96, 1.04, smoothstep(0.07, 0.53, grain));
+			// One tap, but of the flags themselves: a pavement with its joints, not a grey plane.
+			ALBEDO = paving_tint * paving_grain(texture(tex, slab_uv).rgb, OUTPUT_IS_SRGB);
+			ALBEDO *= slab ? mix(0.78, 1.0, smoothstep(0.0, 0.34, verge)) : 1.0 - edge_bevel_ao * (1.0 - smoothstep(0.0, 0.05, verge));
 		} else if (paint < 0.5 && mean_lum < 1.0) {
 			float grain = dot(texture(tex, UV).rgb, vec3(0.3333)) / max(mean_lum, 0.001);
 			ALBEDO = tint * clamp(grain, 0.55, 1.55);
@@ -141,34 +151,70 @@ void fragment() {
 			ALBEDO = tint;
 		}
 	} else if (walk) {
-		float grain = paving_grain(slab_uv, OUTPUT_IS_SRGB);
+		float span = max(fwidth(v_xz.x), fwidth(v_xz.y));
+		// The scan is a sheet of sixteen flags. Lay them one at a time in a running
+		// bond, each a random one of the sixteen and half of them turned about, so
+		// neither a flag nor the sheet comes round again. All share one gradient.
+		vec2 dx = dFdx(slab_uv);
+		vec2 dy = dFdy(slab_uv);
+		vec2 course = slab_uv * 4.0 + 0.02;
+		course.x += 0.5 * mod(floor(course.y), 2.0);
+		vec2 flag = floor(course);
+		vec2 dice = vec2(hash12(flag + 3.0), hash12(flag + 41.0));
+		float about = fract(dice.x * 7.0) < 0.5 ? 1.0 : -1.0;
+		vec2 flag_uv = (floor(dice * 4.0) + 0.5 + about * (course - flag - 0.5) - 0.02) * 0.25;
+		float grain = paving_grain(textureGrad(tex, flag_uv, dx, dy).rgb, OUTPUT_IS_SRGB);
 		float grime = vnoise(v_xz * 0.33 + vec2(13.1, 7.4));
-		vec3 stone = paving_tint * grain * mix(0.78, 1.04, grime);
+		// The rain lies in basins wider than any flag and deepest where the aggregate
+		// is worn low. It films over the stone; in a joint it is sunk out of the light.
+		float basin = 0.62 * vnoise(v_xz * 0.23 + vec2(2.7, 31.4)) + 0.38 * grime - 0.18 * (grain - 1.0);
+		float face = smoothstep(0.64, 0.82, grain) * v_top;
+		float soak = smoothstep(0.24, 0.50, basin) * v_top;
+		float film = smoothstep(0.45, 0.62, basin) * face;
+		vec3 stone = paving_tint * grain * mix(0.80, 1.05, grime);
+		vec2 relief = (textureGrad(normal_tex, flag_uv, dx, dy).rg * 2.0 - 1.0) * about;
+		// Each flag was cast, laid and trodden on its own: it has its own tone and
+		// leans its own way, which breaks up the reflection of a lamp.
+		vec2 laid = (fract(dice * 13.0) - 0.5) * (1.0 - smoothstep(0.05, 0.18, span));
+		stone *= 1.0 + 0.17 * laid.x;
 		if (detail > 1.5) {
-			// Irregular recessed mortar. Break and fray the joint with the
-			// actual aggregate; its deepest visible part is only 15% darker.
-			vec2 flags = (v_xz + (grime - 0.5) * vec2(0.030, 0.019)) * 2.0;
-			flags.x += 0.5 * mod(floor(flags.y), 2.0);
-			vec2 seam = (0.5 - abs(fract(flags) - 0.5)) * 0.5;
-			float aa = max(fwidth(v_xz.x), fwidth(v_xz.y));
-			float mortar = (1.0 - smoothstep(0.002, 0.009 + aa, min(seam.x, seam.y))) / (1.0 + 22.0 * aa);
-			stone *= 1.0 - 0.09 * mortar * smoothstep(0.62, 1.13, grain);
+			relief += 0.8 * (texture(normal_tex, slab_uv * 3.3 + vec2(0.37, 0.19)).rg * 2.0 - 1.0);
 		}
+		// Street dirt creeps in from the gutter and from the foot of the walls,
+		// never in a ruled line, and cakes on the risers. A kerb is worn black
+		// along both its arrises.
+		float creep = slab ? 1.0 - smoothstep(0.0, 0.10 + 0.44 * grime, verge) : 0.0;
+		float worn = slab ? 0.0 : edge_bevel_ao * (1.0 - smoothstep(0.0, 0.05, verge));
+		stone *= (1.0 - 0.30 * creep) * (1.0 - worn) * (1.0 - 0.18 * soak - 0.08 * film);
+		stone *= mix(slab ? 0.50 : 0.74, 1.0, v_top);
 		// GLES3 decodes ALBEDO after fragment(); sRGB 0.41002 = linear 0.14.
 		ALBEDO = min(stone, vec3(OUTPUT_IS_SRGB ? 0.41002 : 0.14));
-		ROUGHNESS = clamp(concrete_roughness + 0.055 * (grain - 1.0) - 0.045 * grime, 0.76, 0.90);
-		SPECULAR = concrete_specular;
-		vec2 relief = texture(normal_tex, slab_uv).rg * 2.0 - 1.0;
-		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(relief.x, 0.0, relief.y) * (0.13 * v_top));
+		float dry = clamp(concrete_roughness + 0.055 * (grain - 1.0) - 0.045 * grime, 0.76, 0.90);
+		// Never a mirror: a lamp draws a broken amber streak in the film, and at a
+		// grazing angle the streak widens and fades instead of burning out white.
+		float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		edge *= edge;
+		ROUGHNESS = mix(mix(dry, 0.62, soak), wet_roughness + 0.20 * edge, film);
+		SPECULAR = mix(mix(concrete_specular, 0.17 - 0.06 * edge, soak), 0.36 - 0.24 * edge, film) * mix(0.35, 1.0, face);
+		// Grit bites close up and is averaged away before it can sparkle.
+		float bite = mix(1.9, 0.30, smoothstep(0.008, 0.060, span)) * (1.0 - 0.45 * film);
+		vec2 slope = (relief * bite + laid.yx * 0.055) * v_top;
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(slope.x, 0.0, slope.y));
 	} else if (district_road) {
 		vec2 uv = v_xz * 0.42;
 		vec2 macro = v_xz * world_puddle_scale;
-		float field = 0.65 * texture(puddle_mask_tex, macro).r
-				+ 0.35 * texture(puddle_mask_tex, macro * 0.43 + vec2(0.37, 0.19)).r;
+		float broad = texture(puddle_mask_tex, macro * 0.43 + vec2(0.37, 0.19)).r;
+		float field = 0.65 * texture(puddle_mask_tex, macro).r + 0.35 * broad;
 		float coverage = field * (0.70 + 0.44 * max(wetness, rain_amount));
 		float water = smoothstep(0.53, 0.73, coverage) * v_top;
 		float dampness = smoothstep(0.30, 0.62, coverage) * v_top;
 		vec3 aggregate = texture(albedo_tex, uv).rgb;
+		if (detail > 1.5) {
+			// A turned, larger cut of the same scan takes over across the broad
+			// field: no 2.4 m square of the road comes round again.
+			vec3 turned = texture(albedo_tex, vec2(uv.y, -uv.x) * 0.71 + vec2(0.31, 0.57)).rgb;
+			aggregate = mix(aggregate, turned, smoothstep(0.36, 0.64, broad)) * mix(0.90, 1.06, broad);
+		}
 		float lum = dot(aggregate, vec3(0.2126, 0.7152, 0.0722));
 		vec3 stone = clamp(mix(vec3(lum), aggregate, 0.35) * tint_color, vec3(0.055), vec3(0.28));
 		// Standing water swallows light: a pool is darker than the stone round it.
@@ -176,14 +222,18 @@ void fragment() {
 		float rough = clamp(max(texture(roughness_tex, uv).r, dry_roughness_floor), 0.68, 0.86);
 		// A grazing footprint averages aggregate peaks that the normal map can
 		// no longer resolve. Widen the highlight rather than bleaching the road.
+		// The stones stand through water this shallow: a lamp lies on it as a torn
+		// sheet of amber, never as a white disc.
 		float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-		float wet_rough = clamp(puddle_roughness, 0.20, 0.22) + 0.20 * edge * edge;
-		ROUGHNESS = mix(rough, wet_rough, water);
-		SPECULAR = mix(0.14, 0.54 - 0.09 * edge, water);
+		float wet_rough = clamp(puddle_roughness + 0.09, 0.29, 0.31) + 0.16 * edge * edge;
+		// Damp aggregate round a pool has a dull sheen of its own. Without power there is no lamp for it to carry.
+		float sheen = dampness * (road_powered ? 1.0 : 0.4);
+		ROUGHNESS = mix(mix(rough, 0.56, 0.75 * sheen), wet_rough, water);
+		SPECULAR = mix(mix(0.14, 0.24, sheen), 0.34 - 0.06 * edge, water);
 		METALLIC = 0.0;
 		NORMAL_MAP = texture(normal_tex, uv).rgb;
 		float span = max(fwidth(v_xz.x), fwidth(v_xz.y));
-		NORMAL_MAP_DEPTH = normal_strength * (1.0 - 0.85 * water) * mix(1.0, 0.36, smoothstep(0.04, 0.20, span));
+		NORMAL_MAP_DEPTH = normal_strength * (1.0 - 0.58 * water) * mix(1.0, 0.36, smoothstep(0.04, 0.20, span));
 		float crest = 0.0;
 		if (rain_amount > 0.05 && water > 0.001) {
 			NORMAL = film_normal(NORMAL, v_xz, water, span, TIME, mat3(VIEW_MATRIX), crest);

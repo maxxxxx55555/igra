@@ -1,3 +1,6 @@
+// The movement stick as one quad: a dish of smoked glass in a tarnished brass bezel, a brass tick for every
+// bearing, and a machined thumb cap. One lamp stands at the upper left; the cap warms the glass under the
+// thumb and the ticks light on the side it leans to.
 shader_type canvas_item;
 render_mode unshaded;
 
@@ -15,16 +18,16 @@ uniform vec4 sodium : source_color;
 uniform vec4 arrow_color : source_color;
 varying vec2 local_point;
 
+const vec2 LAMP = vec2(-0.485, -0.875);
+// Handled for forty winters: the lacquer amber of the palette, dulled to old brass.
+const vec3 TARNISH = vec3(0.70, 0.78, 1.36);
+
 void vertex() {
 	local_point = VERTEX - pad_size * 0.5;
 }
 
-float disc(vec2 point, float radius) {
-	return 1.0 - smoothstep(radius - 0.6, radius + 0.6, length(point));
-}
-
-float ring(vec2 point, float radius, float width) {
-	return 1.0 - smoothstep(width * 0.5 - 0.5, width * 0.5 + 0.5, abs(length(point) - radius));
+float disc(float span, float radius) {
+	return 1.0 - smoothstep(radius - 0.6, radius + 0.6, span);
 }
 
 vec4 over(vec4 background, vec3 color, float alpha) {
@@ -33,36 +36,91 @@ vec4 over(vec4 background, vec3 color, float alpha) {
 	return vec4(combined_rgb / max(combined_alpha, 0.0001), combined_alpha);
 }
 
+// A turned ring mirrors the lamp where a chamfer faces it: the outer one towards the light, the inner one away.
+vec3 bezel(vec3 brass, float across, float facing) {
+	float outer = 0.24 + 1.05 * smoothstep(0.25, 1.0, facing) + 0.30 * smoothstep(0.72, 1.0, -facing);
+	float inner = 0.16 + 0.80 * smoothstep(0.20, 1.0, -facing) + 0.16 * smoothstep(0.80, 1.0, facing);
+	return brass * mix(inner, outer, smoothstep(-0.22, 0.22, across));
+}
+
+// Distance to the nearest of the ticks of one ring, tapered towards the thumb.
+float tick(vec2 folded, vec2 axis, float from, float to, float half_width) {
+	float along = dot(folded, axis);
+	float side = abs(dot(folded, vec2(-axis.y, axis.x)));
+	float taper = half_width * mix(0.45, 1.0, clamp((along - from) / (to - from), 0.0, 1.0));
+	return 1.0 - smoothstep(-0.55, 0.55, max(max(from - along, along - to), side - taper));
+}
+
 void fragment() {
 	vec2 point = local_point;
 	float radius = min(pad_size.x, pad_size.y) * 0.5;
-	vec4 pad = vec4(0.0);
-	pad = over(pad, base_color.rgb, 0.56 * disc(point, radius));
-	pad = over(pad, base_inner.rgb, 0.42 * disc(point, radius * 0.84));
-	// One glass disc. The top lip catches the lamp even when idle;
-	// the inner halo responds to a stationary thumb as well as a drag.
-	float top = smoothstep(0.15, 0.96, -point.y / max(radius, 1.0));
-	float halo = smoothstep(0.68, 1.0, length(point) / max(radius, 1.0));
-	pad = over(pad, sodium.rgb, press_amount * 0.24 * halo * disc(point, radius));
-	pad = over(pad, mix(base_rim.rgb, knob_rim.rgb, top), (0.38 + top * 0.40) * ring(point, radius - 1.0, 1.5));
-	pad = over(pad, base_rim.rgb, 0.16 * ring(point, radius * 0.84, 1.0));
-	for (int index = 0; index < 4; index++) {
-		float angle = float(index) * 1.570796327;
-		vec2 direction = vec2(sin(angle), -cos(angle));
-		vec2 perpendicular = vec2(-direction.y, direction.x);
-		float behind_tip = radius * 0.74 + 4.0 - dot(point, direction);
-		float triangle_edge = max(-behind_tip, max(behind_tip - 5.175, abs(dot(point, perpendicular)) - behind_tip * 0.869565));
-		float arrow = 1.0 - smoothstep(-0.6, 0.6, triangle_edge);
-		float lit_arrow = step(0.15, deflection) * step(0.65, dot(knob_offset / max(length(knob_offset), 0.0001), direction));
-		pad = over(pad, mix(arrow_color.rgb, sodium.rgb, lit_arrow), mix(0.42, 0.85, lit_arrow) * arrow);
-	}
-	float glow = step(0.02, deflection) * (0.25 + 0.55 * clamp(deflection, 0.0, 1.0));
-	pad = over(pad, sodium.rgb, glow * ring(point, max(2.0, radius - 3.5), 2.0));
+	float span = length(point);
+	vec2 bearing = point / max(span, 0.001);
+	float facing = dot(bearing, LAMP);
+	float depth = span / max(radius, 1.0);
+	float wide = max(3.0, radius * 0.062);
+	float glass_edge = radius - wide;
+	// Two slow waves round the ring stand in for the patina of handled brass.
+	float patina = 0.82 + 0.18 * sin(bearing.x * 5.3 + bearing.y * 8.1 + 1.7) * sin(bearing.y * 11.0 - bearing.x * 3.7);
+
+	// The dish: thin in the middle so the street reads through, smokier to the rim, shaded by the upper lip.
+	float lip = smoothstep(0.62, 1.0, depth - 0.10 * bearing.y);
+	vec3 glass = mix(base_inner.rgb, base_color.rgb, 0.25 + 0.60 * depth);
+	glass *= 1.0 - 0.62 * lip;
+	glass += arrow_color.rgb * 0.075 * smoothstep(0.35, 0.95, facing) * smoothstep(0.42, 0.74, depth) * (1.0 - smoothstep(0.76, 0.93, depth));
+	glass += base_rim.rgb * TARNISH * 0.13 * smoothstep(0.80, 0.97, depth) * smoothstep(0.30, 1.0, -facing);
+	vec4 pad = vec4(glass, (0.40 + 0.26 * depth * depth) * disc(span, glass_edge + 0.6));
+
+	// The thumb warms the glass it rests on.
 	vec2 knob = point - knob_offset;
-	pad = over(pad, base_color.rgb, 0.60 * disc(knob - vec2(0.0, 2.0), knob_radius));
-	float sheen = 1.0 - smoothstep(0.0, 1.3, length(knob / knob_radius + vec2(0.30, 0.64)));
-	pad = over(pad, knob_color.rgb + knob_rim.rgb * sheen * 0.14, 0.94 * disc(knob, knob_radius));
-	pad = over(pad, knob_rim.rgb, mix(0.46, 0.92, step(0.05, deflection)) * ring(knob, knob_radius - 1.0, 1.6));
-	pad = over(pad, sodium.rgb, (0.22 + 0.35 * press_amount) * disc(knob, knob_radius * 0.32));
+	float reach = length(knob);
+	float warmth = 1.0 - smoothstep(knob_radius * 0.70, knob_radius * 2.35, reach);
+	pad = over(pad, sodium.rgb, press_amount * (0.20 + 0.16 * deflection) * warmth * warmth * disc(span, glass_edge));
+
+	// Ticks at every 22.5 degrees, folded into one eighth of the dial.
+	vec2 folded = abs(point);
+	folded = folded.y > folded.x ? folded.yx : folded;
+	float outer_end = glass_edge - 3.2;
+	float major = tick(folded, vec2(1.0, 0.0), radius * 0.70, outer_end, radius * 0.040);
+	float minor = tick(folded, vec2(0.70711, 0.70711), radius * 0.78, outer_end, radius * 0.021);
+	minor = max(minor, 0.62 * tick(folded, vec2(0.92388, 0.38268), radius * 0.83, outer_end, radius * 0.015));
+	float lean = smoothstep(0.72, 0.99, dot(bearing, knob_offset / max(length(knob_offset), 0.0001)));
+	lean *= smoothstep(0.10, 0.45, deflection);
+	vec3 brass = mix(base_rim.rgb, knob_rim.rgb, 0.18) * TARNISH * patina;
+	vec3 tick_ink = mix(brass * (0.88 + 0.30 * facing), knob_rim.rgb, lean);
+	pad = over(pad, base_color.rgb * 0.25, 0.55 * max(major, minor) * (1.0 - lean));
+	pad = over(pad, tick_ink, mix(0.60, 0.98, lean) * major + mix(0.40, 0.85, lean) * minor * (1.0 - major));
+	pad = over(pad, sodium.rgb, 0.20 * lean * smoothstep(0.60, 0.92, depth) * disc(span, glass_edge));
+
+	// Bezel: a dark seat, two chamfers, a blackened outer edge.
+	float across = (span - radius + wide * 0.5) / (wide * 0.5);
+	float ring = disc(span, radius - 0.4) * smoothstep(glass_edge - 0.6, glass_edge + 0.6, span);
+	pad = over(pad, base_color.rgb * 0.18, 0.80 * (1.0 - smoothstep(0.4, 1.7, abs(span - glass_edge + 0.7))));
+	vec3 metal = bezel(brass * 0.68, across, facing);
+	metal = mix(metal, metal * 1.25 + sodium.rgb * 0.10, press_amount);
+	pad = over(pad, metal, 0.90 * ring);
+	pad = over(pad, base_color.rgb * 0.18, 0.55 * (1.0 - smoothstep(0.2, 1.3, abs(span - radius + 0.2))));
+
+	// The cap: a soft shadow on the glass, a knurled brass collar, a dished gunmetal face.
+	float shade = 1.0 - smoothstep(knob_radius * 0.72, knob_radius * 1.34, length(knob - vec2(1.0, 3.0)));
+	pad = over(pad, base_color.rgb * 0.12, 0.72 * shade * disc(span, glass_edge));
+	vec2 cap_bearing = knob / max(reach, 0.001);
+	float cap_facing = dot(cap_bearing, LAMP);
+	float collar_wide = max(2.6, knob_radius * 0.15);
+	float face_edge = knob_radius - collar_wide;
+	float dish = reach / max(knob_radius, 1.0);
+	// Spun metal throws the lamp back in two opposite fans; the dish is lit on its far wall.
+	float fans = cap_facing * cap_facing;
+	vec3 face = knob_color.rgb * (0.84 + 1.10 * fans * fans * smoothstep(0.06, 0.55, dish));
+	face *= 0.96 + 0.05 * sin(reach * 2.4) * smoothstep(0.10, 0.40, dish);
+	face *= 1.0 - 0.50 * smoothstep(0.42, 0.85, dish + 0.12 * cap_facing);
+	face += brass * 0.09 * smoothstep(0.34, 0.80, dish) * smoothstep(0.25, 1.0, -cap_facing);
+	face += sodium.rgb * press_amount * (0.03 + 0.30 * smoothstep(0.50, 0.86, dish));
+	pad = over(pad, face, 0.95 * disc(reach, face_edge + 0.5));
+	float cap_across = (reach - knob_radius + collar_wide * 0.5) / (collar_wide * 0.5);
+	float collar = disc(reach, knob_radius) * smoothstep(face_edge - 0.5, face_edge + 0.7, reach);
+	vec3 cap_metal = bezel(brass * mix(0.86, 1.08, press_amount), cap_across, cap_facing);
+	pad = over(pad, cap_metal, 0.97 * collar);
+	pad = over(pad, base_color.rgb * 0.15, 0.70 * (1.0 - smoothstep(0.3, 1.4, abs(reach - face_edge))));
 	COLOR *= pad;
 }

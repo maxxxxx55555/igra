@@ -813,10 +813,52 @@ const LEAF_COLOR := Color(0.080, 0.077, 0.072)
 const SWAY_M: float = 0.08
 const GUST_M: float = 0.05
 var _leaf_mat: ShaderMaterial = null
+## The same wood from the root to the last twig: one tone and two maps for the trunk and for the crown.
+const _BARK_TONE := Color(0.53, 0.61, 0.70)
+const _BARK_ROUGHNESS: float = 0.70
+const _BARK_GLOSS: float = 0.15
+const _BARK_RELIEF: float = 1.8
+const _BARK_ALBEDO := preload("res://assets/textures/pbr/organic_wet_albedo.webp")
+const _BARK_NORMAL := preload("res://assets/textures/wave2/wet_asphalt_normal.png")
+## The crown takes its bend from the shared foliage shader and its skin from here. That shader draws the ridges as sine
+## waves over the plan, which ring a level limb with bright bands and part it from its own trunk.
+const _BARK_SKIN: String = """
+uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D furrows : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform vec3 bark_tone = vec3(1.0);
+uniform float bark_gloss = 0.15;
+uniform float bark_relief = 1.0;
+
+void fragment() {
+	ALBEDO = leaf_color.rgb * bark_tone * texture(bark, UV).rgb * COLOR.rgb;
+	NORMAL_MAP = texture(furrows, UV).rgb;
+	NORMAL_MAP_DEPTH = bark_relief;
+	ROUGHNESS = roughness;
+	SPECULAR = bark_gloss;
+}
+"""
+static var _bark_sway: Shader = null
+
+static func _crown_shader() -> Shader:
+	if _bark_sway == null:
+		var code: String = _LEAVES.shader.code
+		var skin := code.find("void fragment()")
+		if skin < 0:
+			return _LEAVES.shader
+		_bark_sway = Shader.new()
+		_bark_sway.code = code.left(skin) + _BARK_SKIN
+	return _bark_sway
 
 func _leaf_material() -> ShaderMaterial:
 	_leaf_mat = _LEAVES.duplicate() as ShaderMaterial
+	_leaf_mat.shader = _crown_shader()
 	_leaf_mat.set_shader_parameter("leaf_color", LEAF_COLOR)
+	_leaf_mat.set_shader_parameter("roughness", _BARK_ROUGHNESS)
+	_leaf_mat.set_shader_parameter("bark", _BARK_ALBEDO)
+	_leaf_mat.set_shader_parameter("furrows", _BARK_NORMAL)
+	_leaf_mat.set_shader_parameter("bark_tone", Vector3(_BARK_TONE.r / LEAF_COLOR.r, _BARK_TONE.g / LEAF_COLOR.g, _BARK_TONE.b / LEAF_COLOR.b))
+	_leaf_mat.set_shader_parameter("bark_gloss", _BARK_GLOSS)
+	_leaf_mat.set_shader_parameter("bark_relief", _BARK_RELIEF)
 	if not EventBus.settings_changed.is_connected(_on_setting_changed):
 		EventBus.settings_changed.connect(_on_setting_changed)
 	_apply_sway()
@@ -955,7 +997,9 @@ func _plant_avenue(clear: Array[Vector2]) -> void:
 func _build_prop_multimesh() -> void:
 	var bench_key := &"bench_park" if _district_id == &"park" else &"bench_wood"
 	var bench := fitted_model(_models, bench_key, _bench.get_aabb())
-	var bench_mat: Material = null if bench != null else DETAIL.weathered(Color("#3b3328"))
+	var bench_mat: Material = _soaked(bench)
+	if bench == null:
+		bench_mat = DETAIL.weathered(Color("#3b3328"))
 	_build_one_multimesh(_bench_positions, _bench if bench == null else bench, bench_mat, "BenchesBatched")
 	if _district_id == &"park":
 		_build_groves()
@@ -968,6 +1012,18 @@ func _build_prop_multimesh() -> void:
 			_build_dead_trees()
 	if not _cone_positions.is_empty():
 		_build_one_multimesh(_cone_positions, _cone, DETAIL.weathered(_bollard_tint()), "ConesBatched")
+
+## A scanned bench keeps its own grain but not the sheen of dry varnish, which turns it bone white in the torch.
+static func _soaked(bench: Mesh) -> StandardMaterial3D:
+	if bench == null or bench.get_surface_count() != 1:
+		return null
+	var own := bench.surface_get_material(0) as StandardMaterial3D
+	if own == null:
+		return null
+	var wet := own.duplicate() as StandardMaterial3D
+	wet.albedo_color = own.albedo_color * Color(0.80, 0.82, 0.86)
+	wet.metallic_specular = 0.22
+	return wet
 
 func _build_dead_trees() -> void:
 	if _district_id == &"suburbs":
@@ -1001,17 +1057,19 @@ func _bollard_tint() -> Color:
 		_:
 			return Color("#5d6264")
 
-## Cylindrical UVs follow every joint; grain and open tips share one opaque pass.
+## Charcoal bark, soaked. The UVs stretch along every limb (tree_meshes.gd GRAIN), which draws the grit of the
+## street's own relief map out into the plaited ridges of old bark: no map is loaded for the trees alone.
 func _bark_material() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
-	mat.albedo_texture = preload("res://assets/textures/pbr/plywood_albedo.webp")
-	mat.albedo_color = Color("#a39f97")
+	mat.albedo_texture = _BARK_ALBEDO
+	mat.albedo_color = _BARK_TONE
 	mat.normal_enabled = true
-	mat.normal_texture = preload("res://assets/textures/pbr/plywood_normal.webp")
-	mat.roughness = 0.82
-	mat.metallic_specular = 0.12
+	mat.normal_texture = _BARK_NORMAL
+	mat.normal_scale = _BARK_RELIEF
+	mat.roughness = _BARK_ROUGHNESS
+	mat.metallic_specular = _BARK_GLOSS
 	return mat
 
 # Change the fixture's proportions, not its material batch.

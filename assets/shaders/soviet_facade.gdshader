@@ -51,6 +51,7 @@ void vertex() {
 void fragment() {
 	vec3 base;
 	float flake = 0.0;
+	float run = 0.0;  // rain still running down the render under the sills and the roof
 	float roof = v_face.x;
 	float front = v_face.y;
 	float seed = v_face.z;
@@ -109,7 +110,8 @@ void fragment() {
 		stain *= relief;
 		drip *= relief;
 		flake *= relief;
-		keep *= (1.0 - 0.50 * stain * mottle) * (1.0 - 0.26 * drip);
+		run = max(drip, 0.70 * stain) * mottle;
+		keep *= (1.0 - 0.50 * stain * mottle) * (1.0 - 0.32 * drip);
 		base += vec3(0.036, 0.038, 0.035) * flake;
 		base = mix(base, rust * (0.32 + 0.58 * pore), clamp(0.31 * drip + 0.21 * stain, 0.0, 0.47) * mottle);
 	}
@@ -148,7 +150,9 @@ void fragment() {
 		float dry = min(0.98, 0.69 + 0.31 * r_tex);
 		float stone = mix(dry, 0.48 + 0.16 * r_tex, ground_damp);
 		stone = clamp(stone + 0.13 * (pore - 0.5) + 0.09 * seam * calm, 0.42, 0.98);
+		// A lamp or a torch finds the wet streaks on a wall before the wall.
+		stone = mix(stone, 0.44, 0.70 * run);
 		ROUGHNESS = mix(0.94, stone, relief * (1.0 - flake));
 	}
-	SPECULAR = mix(0.09, 0.24, ground_damp) * (1.0 - flake) * relief;
+	SPECULAR = mix(0.09, 0.24, max(ground_damp, run)) * (1.0 - flake) * relief;
 }

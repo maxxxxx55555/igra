@@ -1,7 +1,6 @@
 extends Control
-## Reference Style 3 Gritty Directional Virtual Joystick (menu_style_unify_check compliant).
-## Single crisp bottom-left circular charcoal pad with weathered bronze rim, 4 subtle directional
-## arrows, and dark recessed thumb knob with warm sodium ring on deflection.
+## Sculpted movement stick (menu_style_unify_check compliant): a dish of smoked glass in a tarnished brass
+## bezel, a brass tick for every bearing and a machined thumb cap that warms the glass under the thumb.
 ## Preserves radial deadzone, exponential curve, double-tap dodge, and 100ms press-scale feel.
 
 const BASE_COLOR := Color("#10151c")
@@ -194,7 +193,7 @@ func _radius() -> float:
 	return maxf(1.0, minf(size.x, size.y) * 0.5 - KNOB_RADIUS)
 
 
-## One quad composites the same recessed pad, arrows and moving knob.
+## One quad composites the recessed glass, its ticks and the moving cap.
 ## Keeping their alpha edges in one shader avoids eighteen mobile draw calls.
 func _draw() -> void:
 	var pad_material := material as ShaderMaterial

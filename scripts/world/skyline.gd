@@ -660,7 +660,7 @@ func _apply_gain(stage: int) -> void:
 	_stage = stage if stage >= 0 and stage < FACADE_GAIN.size() else 0
 	_facade_mat.set_shader_parameter("gain", FACADE_GAIN[_stage])
 	if _windows != null:
-		_window_mat.set_shader_parameter("powered", [0.0, 0.57, 0.82, 1.0][_stage])
+		_window_mat.set_shader_parameter("powered", [0.0, 0.66, 0.88, 1.0][_stage])
 		_light_windows(_stage)
 	if _halos != null:
 		_HALOS.set_stage(_halos, _stage, float(SettingsManager.get_setting("graphics_tier", 2)))
