@@ -22,6 +22,7 @@ var _boot_count := -1
 var _ad_token := ""
 var _requested_ms := -1
 var _ad_run := ""
+var _revive_player_id := 0
 var _ad_earned := false
 var _retry_at := 0
 var _settle_until := 0
@@ -73,6 +74,7 @@ func _exit_tree() -> void:
 	_ad_token = ""
 	_requested_ms = -1
 	_ad_run = ""
+	_revive_player_id = 0
 	_ad_earned = false
 	_retry_at = 0
 	_settle_until = 0
@@ -160,8 +162,13 @@ func _recent_ads(ledger: Dictionary, now: int) -> Array:
 	return times.filter(func(stamp: int) -> bool: return stamp > cutoff)
 
 
-func _available() -> bool:
-	return _valid_config(_config) and SecurityVault.grants_allowed() and GameManager.is_playing()
+func _available(revive := false) -> bool:
+	if not _valid_config(_config) or not SecurityVault.grants_allowed():
+		return false
+	if not revive:
+		return GameManager.is_playing()
+	return GameManager.is_dead() and not GameManager.is_changing_run() and not Routes.is_changing() \
+		and not BillingService.is_ad_free() and not GameManager.bonus_target(&"revive").is_empty()
 
 
 func supply_coins() -> int:
@@ -187,14 +194,14 @@ func _online() -> bool:
 	return _bridge_has(&"isOnline") and _bridge.call("isOnline") == true
 
 
-func online_offer() -> bool:
-	if not _available() or not _online():
+func online_offer(revive := false) -> bool:
+	if not _available(revive) or not _online():
 		return false
 	return OS.is_debug_build() or _config.get("test_mode", true) == false
 
 
-func ad_slots() -> int:
-	if not online_offer():
+func ad_slots(revive := false) -> int:
+	if not online_offer(revive):
 		return 0
 	var ledger := _ledger()
 	var now := _now(ledger)
@@ -225,7 +232,7 @@ func open_privacy_options() -> void:
 	if ad_in_progress():
 		return
 	if not privacy_options_available():
-		_ad_unavailable()
+		EventBus.toast_requested.emit(LocalizationManager.t("SETTINGS_AD_PRIVACY_HINT"), "info")
 		return
 	if _bridge_has(&"showPrivacyOptionsForm"):
 		_bridge.call("showPrivacyOptionsForm")
@@ -262,10 +269,10 @@ func _ad_unavailable() -> void:
 		EventBus.toast_requested.emit(LocalizationManager.t("MAP_AD_UNAVAILABLE"), "info")
 
 
-func watch_ad() -> bool:
+func watch_ad(revive := false) -> bool:
 	if ad_in_progress() or _committing:
 		return false
-	if not _available() or not SecurityVault.bonus_integrity_ok():
+	if not _available(revive) or not SecurityVault.bonus_integrity_ok():
 		_ad_unavailable()
 		return false
 	var unit := String(_config.get("android_rewarded_unit_id", ""))
@@ -284,7 +291,7 @@ func watch_ad() -> bool:
 		return false
 	var ledger := _ledger()
 	var now := _now(ledger)
-	if now <= 0 or CoinWallet.guarded_balance() > CoinWallet.MAX_COINS - ad_coins():
+	if now <= 0 or (not revive and CoinWallet.guarded_balance() > CoinWallet.MAX_COINS - ad_coins()):
 		EventBus.toast_requested.emit(LocalizationManager.t("MAP_REWARD_BLOCKED"), "info")
 		return false
 	if _recent_ads(ledger, now).size() >= int(_config.max_ad_bonuses_per_12h):
@@ -295,11 +302,22 @@ func watch_ad() -> bool:
 		_ad_unavailable()
 		return false
 	_ad_run = SaveSystem.get_run_id()
+	if revive:
+		_revive_player_id = get_tree().get_first_node_in_group(&"player").get_instance_id()
 	_requested_ms = _ticks()
 	set_process(true)
 	_bridge.call("requestReward", _ad_token, unit, use_test_unit)
 	changed.emit()
 	return true
+
+
+func cancel_revive() -> void:
+	if _revive_player_id == 0 or _committing:
+		return
+	var token := _ad_token
+	_clear_ad()
+	if _bridge_has(&"cancelUnshown"):
+		_bridge.call("cancelUnshown", token)
 
 
 func cancel_unshown_ad() -> void:
@@ -336,6 +354,10 @@ func _on_ad_completed(token: Variant, earned: Variant) -> void:
 func _process(_delta: float) -> void:
 	if _committing or not ad_in_progress():
 		return
+	var revive := _revive_player_id != 0
+	if revive and (not GameManager.is_dead() or instance_from_id(_revive_player_id) != get_tree().get_first_node_in_group(&"player")):
+		cancel_revive()
+		return
 	var ticks := _ticks()
 	var expired := ticks < _requested_ms or ticks > (_settle_until if _ad_earned else _requested_ms + MAX_SESSION_MS)
 	if expired or SecurityVault.save_rejected or _ad_run != SaveSystem.get_run_id() or (not _ad_earned and not is_instance_valid(_bridge)):
@@ -351,7 +373,7 @@ func _process(_delta: float) -> void:
 		return
 	var ledger := _ledger()
 	var now := _now(ledger)
-	if _available() and now > 0:
+	if _available(revive) and now > 0:
 		var recent := _recent_ads(ledger, now)
 		if recent.size() >= int(_config.max_ad_bonuses_per_12h):
 			_clear_ad()
@@ -359,9 +381,10 @@ func _process(_delta: float) -> void:
 			return
 		recent.append(now)
 		ledger.ad_claim_times = recent
-		if _commit(ledger, now, ad_coins(), _ad_token):
+		if _commit(ledger, now, ad_coins(), _ad_token, revive):
 			_clear_ad()
-			EventBus.toast_requested.emit(LocalizationManager.tf("MAP_BONUS_CREDITED", [ad_coins()]), "success")
+			if not revive:
+				EventBus.toast_requested.emit(LocalizationManager.tf("MAP_BONUS_CREDITED", [ad_coins()]), "success")
 			return
 	# Bound disk retries to the settlement window, independent of watch duration.
 	var first_retry := _retry_at == 0
@@ -374,6 +397,7 @@ func _clear_ad() -> void:
 	_ad_token = ""
 	_requested_ms = -1
 	_ad_run = ""
+	_revive_player_id = 0
 	_ad_earned = false
 	_retry_at = 0
 	_settle_until = 0
@@ -381,9 +405,11 @@ func _clear_ad() -> void:
 	changed.emit()
 
 
-func _commit(ledger: Dictionary, now: int, amount: int, receipt: String) -> bool:
+func _commit(ledger: Dictionary, now: int, amount: int, receipt: String, revive := false) -> bool:
+	if revive and (not _ad_earned or _revive_player_id == 0 or receipt != _ad_token):
+		return false
 	if _committing or not CoinWallet.valid_delta(amount) or receipt.is_empty() or receipt == ledger.get("last_claim_id", "") \
-			or not _available() or not SecurityVault.bonus_integrity_ok():
+			or not _available(revive) or not SecurityVault.bonus_integrity_ok():
 		return false
 	ledger.max_seen_utc = now
 	ledger.last_claim_id = receipt
@@ -391,12 +417,15 @@ func _commit(ledger: Dictionary, now: int, amount: int, receipt: String) -> bool
 	ledger.boot_count = _boot_count
 	ledger.boot_elapsed_ms = _ticks() if _boot_count >= 0 else 0
 	var balance := CoinWallet.guarded_balance() + amount
-	if balance > CoinWallet.MAX_COINS:
+	if not revive and balance > CoinWallet.MAX_COINS:
 		return false
+	var target := GameManager.bonus_target(&"revive") if revive else {"coins": balance}
 	_committing = true
-	var result := SaveSystem.commit_bonus(ledger, {"coins": balance}, func() -> StringName:
-		return READY if _available() else SAVE_FAILED)
-	if result == READY:
+	var result := SaveSystem.commit_bonus(ledger, target, func() -> StringName:
+		return READY if _available(revive) else SAVE_FAILED)
+	if result == READY and revive:
+		GameManager.apply_saved_bonus(&"revive", target)
+	elif result == READY:
 		# Publish the receipt only with the full balance committed to the wallet guard.
 		var stored_balance := SecurityVault.get_guarded_int(SecurityVault.WALLET_BALANCE_KEY, -1)
 		if stored_balance != balance:

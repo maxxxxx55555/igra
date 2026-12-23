@@ -149,7 +149,7 @@ func _build() -> void:
 	var b := Button.new()
 	_back = b
 	CraftThemeBridge.prepare_editorial(b)
-	b.custom_minimum_size.y = 48.0
+	b.custom_minimum_size.y = UISFX.pulse_touch_height()
 	b.text = LocalizationManager.t("Back")
 	b.focus_mode = Control.FOCUS_ALL
 	b.pressed.connect(func() -> void:
@@ -527,9 +527,9 @@ func _build_store_tab(parent: VBoxContainer) -> void:
 	restore.custom_minimum_size = Vector2(0, UISFX.pulse_touch_height())
 	restore.focus_mode = Control.FOCUS_ALL
 	restore.pressed.connect(func() -> void:
-		UISFX.click()
-		BillingService.restore_purchases()
-		EventBus.toast_requested.emit(LocalizationManager.t("SHOP_RESTORE_STARTED"), "info"))
+		var started := BillingService.restore_purchases()
+		var key := "SHOP_RESTORE_STARTED" if started else "SHOP_PLAY_UNAVAILABLE"
+		EventBus.toast_requested.emit(LocalizationManager.t(key), "info"))
 	parent.add_child(restore)
 
 	var privacy := Button.new()
@@ -537,10 +537,7 @@ func _build_store_tab(parent: VBoxContainer) -> void:
 	privacy.text = LocalizationManager.t("SETTINGS_AD_PRIVACY")
 	privacy.custom_minimum_size = Vector2(0, UISFX.pulse_touch_height())
 	privacy.focus_mode = Control.FOCUS_ALL
-	privacy.pressed.connect(func() -> void:
-		UISFX.click()
-		MapBonuses.open_privacy_options()
-		EventBus.toast_requested.emit(LocalizationManager.t("SETTINGS_AD_PRIVACY_HINT"), "info"))
+	privacy.pressed.connect(MapBonuses.open_privacy_options)
 	parent.add_child(privacy)
 
 	var note := Label.new()
@@ -664,7 +661,7 @@ func _confirm_reset_progress() -> void:
 	box.add_child(body)
 
 	var yes := Button.new()
-	yes.custom_minimum_size.y = 48.0
+	yes.custom_minimum_size.y = UISFX.pulse_touch_height()
 	ThemeProvider.style_control(yes, &"danger")
 	yes.text = LocalizationManager.t("yes")
 	yes.pressed.connect(func() -> void:
@@ -675,7 +672,7 @@ func _confirm_reset_progress() -> void:
 	box.add_child(yes)
 
 	var no := Button.new()
-	no.custom_minimum_size.y = 48.0
+	no.custom_minimum_size.y = UISFX.pulse_touch_height()
 	CraftThemeBridge.prepare_action(no, true)
 	no.text = LocalizationManager.t("no")
 	no.pressed.connect(func() -> void: layer.queue_free())

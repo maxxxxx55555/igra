@@ -303,9 +303,6 @@ func show_screen(screen_name: String, from_pause: bool = false) -> void:
 	var bg_node := find_child("MenuBG", true, false) as ColorRect
 	if bg_node:
 		bg_node.visible = screen_name != "Shop"
-		var vr := get_viewport().get_visible_rect()
-		var mr := bg_node.get_global_rect()
-		var covers := (mr.position.x <= vr.position.x + 1 and mr.position.y <= vr.position.y + 1 and mr.size.x >= vr.size.x - 2 and mr.size.y >= vr.size.y - 2)
 	var d: Dictionary = _screen_data[screen_name]
 	if screen_name == "Shop":
 		_SHOP_LAYOUT.fit(d, get_viewport().get_visible_rect().size)
@@ -322,6 +319,8 @@ func show_screen(screen_name: String, from_pause: bool = false) -> void:
 		_opening.tween_property(d.card, "modulate:a", 1.0, 0.16).from(0.0)
 		_opening.tween_property(d.card, "scale", d.card.scale, 0.16).from(d.card.scale * 0.98)
 	_populate_screen(screen_name)
+	if screen_name == "Shop":
+		_shop_tab_buttons[_shop_tab].grab_focus()
 	if screen_name == "Shop" and not d.card.has_meta(&"_sodium_styled"):
 		d.card.set_meta(&"_sodium_styled", true)
 		# The release skin supplies the border/hover states; the typeface stays
@@ -1223,6 +1222,9 @@ func _fit_shop_rows() -> void:
 func _fill_shop_grid() -> void:
 	if not is_instance_valid(_shop_grid):
 		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus != null and _shop_grid.is_ancestor_of(focus):
+		_shop_tab_buttons[_shop_tab].grab_focus()
 	_shop_live = _shop_tab != 0 and BillingService.is_live_store_ready()
 	_fit_shop_rows()
 	_shop_note.visible = _shop_tab != 0
@@ -1399,27 +1401,34 @@ func _wire_billing() -> void:
 		BillingService.catalog_updated.connect(_on_billing_entitlements)
 
 func _on_restore_purchases() -> void:
-	if BillingService.restore_purchases():
+	if ShopService.restore_purchases():
 		_show_toast(LocalizationManager.t("SHOP_RESTORE_STARTED"))
 
 func _on_billing_purchase_ok(_sku: String) -> void:
+	if _active_screen != "Shop":
+		EventBus.toast_requested.emit(LocalizationManager.t("SHOP_PURCHASE_OK"), "success")
+		return
 	UISFX.achievement()
 	_show_toast(LocalizationManager.t("SHOP_PURCHASE_OK"))
 	_fill_shop_grid()
 
 func _on_billing_purchase_failed(_sku: String, reason: String) -> void:
-	UISFX.error()
+	if _active_screen != "Shop":
+		return
 	match reason:
-		"STORE_UNAVAILABLE":
+		"STORE_UNAVAILABLE", "ITEM_UNAVAILABLE", "SERVICE_UNAVAILABLE", "NETWORK_ERROR":
 			_show_toast(LocalizationManager.t("SHOP_PLAY_UNAVAILABLE"))
 		"WALLET_FULL":
 			_show_toast(LocalizationManager.t("SHOP_WALLET_FULL"))
+		"PURCHASE_BUSY":
+			return
 		_:
+			UISFX.error()
 			_show_toast(LocalizationManager.t("SHOP_PURCHASE_FAILED"))
 
 func _on_billing_entitlements() -> void:
 	_on_wallet_changed(CoinWallet.get_coins())
-	if is_instance_valid(_shop_grid):
+	if _active_screen == "Shop" and _shop_tab != 0:
 		_fill_shop_grid()
 
 var _shop_prices: Array[Dictionary] = []
@@ -1456,16 +1465,24 @@ func _on_wallet_changed(amount: int) -> void:
 
 ## The purchase is ShopService's: it spends, grants the upgrade or the skin, saves, and the card only reports it.
 func _on_buy(item_id: StringName, source: Button = null) -> void:
+	if source != null and (source.disabled or not source.is_inside_tree()):
+		return
+	var item := ShopService.get_item(item_id)
+	if item == null or ShopService.is_owned(item_id):
+		return
 	ShopService.buy(item_id)
-	if ShopService.get_item(item_id).is_iap():
+	if item.is_iap():
 		return
 	if ShopService.is_owned(item_id):
 		if is_instance_valid(source):
 			source.disabled = true
 		_fill_shop_grid()
+		UISFX.achievement()
 		_show_toast(LocalizationManager.t("SCR_KUPLENO"))
-	else:
+	elif CoinWallet.get_coins() < item.final_price_coins():
 		_show_toast(LocalizationManager.t("SCR_NE_HVATAET_MONET"))
+	else:
+		_show_toast(LocalizationManager.t("SAVE_FAILED_STORAGE"))
 
 func _show_toast(msg: String) -> void:
 	var shop := _active_screen == "Shop"
@@ -1506,10 +1523,16 @@ func _show_toast(msg: String) -> void:
 	host.add_child(toast)
 	if shop:
 		# Set the wrap width before adding text so the label never grows from a zero-width line.
-		var left: float = _shop_note.size.x + 8.0 if _shop_note.visible else 0.0
-		var right: float = _shop_restore.position.x - 8.0 if _shop_restore.visible else (host as Control).size.x
-		var lane_w: float = maxf(160.0, right - left)
-		if not _shop_note.visible:
+		# Replace the footer copy temporarily, keeping Restore fully visible.
+		var left := 0.0
+		var lane_w := _shop_note.size.x
+		if _shop_note.visible:
+			var note := _shop_note
+			note.self_modulate.a = 0.0
+			toast.tree_exiting.connect(func() -> void:
+				if is_instance_valid(note):
+					note.self_modulate.a = 1.0, CONNECT_ONE_SHOT)
+		else:
 			lane_w = minf(480.0, (host as Control).size.x)
 			left = ((host as Control).size.x - lane_w) * 0.5
 		toast.position = Vector2(left, _shop_note.position.y)

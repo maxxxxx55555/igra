@@ -53,8 +53,8 @@ func donation_items() -> Array:
 		if item != null and item.is_iap():
 			out.append(item)
 	return out
-func restore_purchases() -> void:
-	BillingService.restore_purchases()
+func restore_purchases() -> bool:
+	return BillingService.restore_purchases()
 func buy(id: StringName) -> void:
 	var item := get_item(id)
 	if item == null or item.id != id or _purchase_in_progress:
