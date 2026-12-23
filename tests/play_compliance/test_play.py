@@ -23,11 +23,11 @@ class PlayTests(unittest.TestCase):
                      "store/release-manifest.json", "tools/release/prepare_rewarded_android.py",
                      "data/config/ads_config.json", "data/config/monetization_config.json",
                      "android/billing/dependencies.gradle", "android/rewarded/manifest-entries.xml",
+                     "android/rewarded/dependencies.gradle", "assets/textures/onboard_v2/onboard_02_light_256x144.webp",
                      "android/billing/PlayStoreBilling.java", "android/rewarded/MapRewardAds.java"):
             dest = self.root / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(console.ROOT / name, dest)
-        (self.root / "android/rewarded/dependencies.gradle").write_text("dependencies {}\n")
 
     def test_gate(self):
         self.assertEqual(check_play(self.root), [])
@@ -62,26 +62,32 @@ class PlayTests(unittest.TestCase):
             self.assertTrue(console.live_switch_and_rebuild(APP, UNIT, self.root)[0])
             self.assertEqual(before, config.read_bytes())
             with ZipFile(source, "a") as z:
-                z.writestr("src/main/AndroidManifest.xml", "<manifest>\n    <application>\n    </application>\n</manifest>")
+                z.writestr("src/main/AndroidManifest.xml",
+                           '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+                           'xmlns:tools="http://schemas.android.com/tools">\n    <application>\n    </application>\n</manifest>')
             errors, _ = console.live_switch_and_rebuild(APP, UNIT, self.root)
             self.assertEqual(errors, [])
             self.assertFalse(json.loads(config.read_text())["test_mode"])
             with ZipFile(self.root / "build/rewarded_android_source.zip") as z:
                 self.assertIn(APP.encode(), z.read("src/main/AndroidManifest.xml"))
                 self.assertIn(b"billing:8.3.0", z.read("billing-dependencies.gradle"))
+                self.assertIn(b"com.google.android.play:review:2.0.2", z.read("rewarded-dependencies.gradle"))
+                bridge = z.read("src/main/java/com/maxsimkasky/laststreetlight/ads/MapRewardAds.java")
+                self.assertIn(b"reviews.launchReviewFlow(", bridge)
+                self.assertNotIn(console.DEMO_UNIT.encode(), bridge)
             with self.assertRaisesRegex(ValueError, "KEYSTORE"):
                 console.build_signed_aab(keystore=str(self.root / "missing"), root=self.root)
 
     def test_bundle_manifest(self):
         perms = "".join(f'<uses-permission android:name="{p}"/>' for p in ALLOWED)
         xml = f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-          package="com.maxsimkasky.laststreetlight" android:versionCode="21">
+          package="com.maxsimkasky.laststreetlight" android:versionCode="21" android:versionName="2.0.0">
           <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>{perms}
           <application>
           <meta-data android:name="com.google.android.play.billingclient.version" android:value="8.3.0"/>
           <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{APP}"/>
           </application></manifest>'''
         console.verify_manifest(xml, 21, APP)
-        for old, new in (("8.3.0", "8.2.0"), ("21", "22"), ("INTERNET", "CAMERA"), (APP, console.DEMO_APP)):
+        for old, new in (("2.0.0", "1.9.0"), ("8.3.0", "8.2.0"), ("21", "22"), ("INTERNET", "CAMERA"), (APP, console.DEMO_APP)):
             with self.assertRaises(ValueError):
                 console.verify_manifest(xml.replace(old, new), 21, APP)

@@ -1,5 +1,7 @@
 extends Node
 
+signal district_checkpoint(id: StringName, saved: bool)
+
 const SAVE_PATH: String = "user://tls_savegame.save"
 const SAVE_VERSION: int = 3
 const AUTOSAVE_INTERVAL: float = 30.0
@@ -313,7 +315,7 @@ func apply_daily_receipt() -> void:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	call_deferred("_adopt_profile")
-	EventBus.district_restored.connect(func(_a, _b): autosave(), CONNECT_DEFERRED)
+	EventBus.district_restored.connect(_save_restoration, CONNECT_DEFERRED)
 	EventBus.puzzle_solved.connect(func(_a, _b): autosave(), CONNECT_DEFERRED)
 	EventBus.purchase_success.connect(func(_a): autosave(), CONNECT_DEFERRED)
 	EventBus.secret_found.connect(func(_a): autosave(), CONNECT_DEFERRED)
@@ -663,13 +665,19 @@ func set_checkpoint(_scene_path: String, pos: Vector3) -> void:
 func save_all() -> void:
 	_save()
 
+# The deferred snapshot includes XP, the opened gate and the reward ledger.
+# A skipped or failed write must never display the save check mark.
+func _save_restoration(id: StringName, stage: int) -> void:
+	if stage == DistrictData.Stage.FULL and PowerGrid.get_stage(id) == stage:
+		district_checkpoint.emit(id, autosave())
+
+
 ## Settings > Auto-save: the timer, the milestone saves and the district-entry save go through here.
-func autosave() -> void:
+func autosave() -> bool:
 	# A deferred call after a hardcore death must not recreate the wiped save.
 	if not GameManager.current_state in [GameManager.GameState.PLAYING, GameManager.GameState.PAUSED]:
-		return
-	if bool(SettingsManager.get_setting("autosave", true)):
-		_save()
+		return false
+	return bool(SettingsManager.get_setting("autosave", true)) and _save()
 
 func _live_payload() -> Dictionary:
 	IntegrityGuard.check_progress()
@@ -780,18 +788,19 @@ func commit_bonus(ledger: Dictionary, target: Dictionary, connection: Callable) 
 	_recover_bonus()
 	return &"BONUS_READY"
 
-func _save() -> void:
+func _save() -> bool:
 	if _saving:
-		return
+		return false
 	_saving = true
-	_save_now()
+	var written := _save_now()
 	_saving = false
+	return written
 
 
-func _save_now() -> void:
+func _save_now() -> bool:
 	if not _recover_pending_checkpoints():
 		EventBus.toast_requested.emit(LocalizationManager.t("SAVE_FAILED_STORAGE"), "danger")
-		return
+		return false
 	var payload := _live_payload()
 	# Guarded mirror: the vault carries the same five core values the owner
 	# asked to protect (coins/skill points are written by their own autoloads).
@@ -806,6 +815,8 @@ func _save_now() -> void:
 	if vault_result != OK or not _write_atomic(SAVE_PATH, payload):
 		EventBus.toast_requested.emit(LocalizationManager.t("SAVE_FAILED_STORAGE"), "danger")
 		UISFX.save_failed()
+		return false
+	return true
 
 func load_all() -> bool:
 	return _load_checkpoint(SAVE_PATH, 0)
@@ -970,7 +981,23 @@ func has_pending_vitals() -> bool:
 func consume_pending_player_pos() -> Vector3:
 	var p := _pending_player_pos
 	_pending_player_pos = Vector3.INF
-	return p
+	return p if _clear_checkpoint(p) else Vector3.INF
+
+
+# Empty positions use the district's authored entry. Recheck on placement
+# because a loaded district can have different patrols from the saved one.
+func _clear_checkpoint(pos: Vector3) -> bool:
+	if not pos.is_finite() or pos.y < -1.0:
+		return false
+	for group: StringName in [&"open_well", &"boss_hazard", &"enemies"]:
+		var radius := 1.45 if group == &"open_well" else 3.0
+		for risk in get_tree().get_nodes_in_group(group):
+			if not risk is Node3D or risk.is_queued_for_deletion():
+				continue
+			var offset := (risk as Node3D).global_position - pos
+			if absf(offset.y) < 4.0 and Vector2(offset.x, offset.z).length_squared() < radius * radius:
+				return false
+	return true
 
 ## GDD 10 saves health, stamina and the battery; a Continue used to start with all three full. A dead player saves
 ## none (the death autosave would bring Continue back with 0 health), and a file's numbers are clamped like any input.
@@ -1134,7 +1161,7 @@ func _read_player_pos() -> Array:
 		var pos: Vector3 = p.checkpoint_position() if p.has_method("checkpoint_position") else p.global_position
 		if p.get_meta("inside_well", false):
 			pos = p.get_meta("well_exit_position", pos)
-		if pos.is_finite() and absf(pos.x) <= MAX_PLAYER_COORD and absf(pos.y) <= MAX_PLAYER_COORD and absf(pos.z) <= MAX_PLAYER_COORD:
+		if _clear_checkpoint(pos) and absf(pos.x) <= MAX_PLAYER_COORD and absf(pos.y) <= MAX_PLAYER_COORD and absf(pos.z) <= MAX_PLAYER_COORD:
 			return [pos.x, pos.y, pos.z]
 	# No player in the tree (New Game and Continue set PLAYING before the world is built): no position, a load takes the spawn.
 	return []

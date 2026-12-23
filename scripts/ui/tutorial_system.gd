@@ -4,6 +4,7 @@ signal step_completed(step_id: String)
 signal tutorial_completed()
 signal hint_moved
 
+const _TOUCH_LAYOUT := preload("res://scripts/ui/hud_touch_layout.gd")
 const STEPS: Array = [
 	{
 		"id": "wake_up",
@@ -98,6 +99,7 @@ var _hint_box: PanelContainer
 var _step_ticket := 0
 var _step_pending := false
 var _shots_at_step := 0
+var _retry_guide := false
 var _look_seen := false
 var _look_hint_left := 0.0
 
@@ -251,6 +253,7 @@ func _on_game_state_changed(state: int) -> void:
 	if state != GameManager.GameState.PLAYING:
 		_hint_panel.hide()
 	if state in [GameManager.GameState.MENU, GameManager.GameState.DEAD, GameManager.GameState.WIN]:
+		_retry_guide = state == GameManager.GameState.DEAD and _tutorial_active
 		if _tutorial_active and not _completed_steps.is_empty():
 			_save_progress()
 		_tutorial_active = false
@@ -268,13 +271,16 @@ func _on_game_started() -> void:
 	_step_timer = 0.0
 	_waiting_for_action = false
 	_look_hint_left = 0.0
+	var retry := _retry_guide
+	_retry_guide = false
 	# Continue a first guide only if this profile actually started it.
 	# A legacy save or later district must never replay the opening lesson.
 	if _is_tutorial_complete():
 		return
-	if (resuming or GameManager.restored_run) and (_completed_steps.is_empty() or Wave2Flow.get_district_index() != 0):
+	if (resuming or GameManager.restored_run) and ((_completed_steps.is_empty() and not retry) or Wave2Flow.get_district_index() != 0):
 		return
 	_tutorial_active = true
+	_relay_picked_this_run = Wave2Flow.parts_collected() > 0
 	_current_step = 0
 	_show_step()
 
@@ -429,6 +435,7 @@ func _complete_step() -> void:
 		return
 	var step: Dictionary = STEPS[_current_step]
 	_completed_steps.append(step["id"])
+	_save_progress()
 	_waiting_for_action = false
 	_step_timer = 0.0
 	_hint_panel.hide()

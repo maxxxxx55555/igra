@@ -44,6 +44,8 @@ func _run_locked() -> bool:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().auto_accept_quit = false
+	if OS.has_feature("android") and Engine.has_singleton("MapRewardAds"):
+		add_child.call_deferred(load("res://scripts/ui/play_review.gd").new())
 	# Master-шина раньше глушилась здесь безусловно и нигде не размьючивалась —
 	# игра запускалась полностью беззвучной. Громкостью владеет SettingsManager.
 	AudioServer.set_bus_mute(0, false)
@@ -334,14 +336,14 @@ func respawn_after_death() -> void:
 		_start_run(false)
 		return
 	var p := get_tree().get_first_node_in_group("player")
-	var bat: float = float(p.get("battery")) if p else -1.0
+	var bat: float = float(p.get("battery")) if is_instance_valid(p) else 0.0
 	if not SaveSystem.load_all():
 		_start_run(false)
 		return
 	# District entry, not wherever the last periodic autosave caught the
 	# player (usually mid-fight, next to whatever killed them).
 	SaveSystem.consume_pending_player_pos()
-	_respawn_battery = bat
+	_respawn_battery = maxf(bat, 0.0) if is_finite(bat) else 0.0
 	# Keep only two numbers across the scene swap, never the old camera or
 	# room. This hand-off is consumed once and is not part of a save.
 	var camera := get_viewport().get_camera_3d()
@@ -364,6 +366,8 @@ func apply_pending_respawn(respawning_player: Node) -> void:
 	var max_hp: float = respawning_player.stats.max_hp if ("stats" in respawning_player and respawning_player.stats) else 100.0
 	respawning_player.set("hp", max_hp * RESPAWN_HP_RATIO)
 	respawning_player.set("battery", minf(maxf(_respawn_battery, RESPAWN_BATTERY_FLOOR), float(respawning_player.get("battery_max"))))
+	if respawning_player.has_method("grant_iframes"):
+		respawning_player.call("grant_iframes", 2.0)
 	if respawning_player.has_method("_sync_battery_power"):
 		respawning_player.call("_sync_battery_power")
 		EventBus.player_battery_changed.emit(float(respawning_player.battery) / maxf(0.001, float(respawning_player.battery_max)))

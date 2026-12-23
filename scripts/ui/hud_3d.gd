@@ -1685,6 +1685,9 @@ func _tick_upgrade_notice(delta: float) -> void:
 	_upgrade_delay -= delta
 	if _upgrade_delay > 0.0 or not notice.text.is_empty():
 		return
+	var banner := get_tree().get_first_node_in_group(&"district_banner") as Control
+	if banner != null and banner.is_visible_in_tree():
+		return
 	_upgrade_pending = &""
 	var msg := _upgrade_message(district)
 	if not msg.is_empty():

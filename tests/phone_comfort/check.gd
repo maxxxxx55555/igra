@@ -11,6 +11,8 @@ func check(valid: bool, reason: String) -> void:
 
 func _ready() -> void:
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	var prior := SettingsManager.to_dict()
 	var scene := preload("res://scripts/ui/settings_screen.gd").new()
 	add_child(scene)
@@ -55,5 +57,7 @@ func _ready() -> void:
 	SettingsManager.save_to_cfg()
 	scene.queue_free()
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	print("[phone_comfort] checks=%d failures=%d" % [checks, failures])
 	get_tree().quit(1 if failures else 0)

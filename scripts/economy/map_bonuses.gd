@@ -10,6 +10,7 @@ const CLOCK_SLACK_SEC := 120
 const MAX_AD_CLAIMS := 3
 const MIN_WATCH_MS := 1000
 const MAX_SESSION_MS := 180000
+const LOAD_TIMEOUT_MS := 23000  # native UMP + load limit, plus callback delivery
 const SETTLEMENT_GRACE_MS := 30000
 const BRIDGE_NAME := &"MapRewardAds"
 
@@ -339,8 +340,13 @@ func _on_ad_completed(token: Variant, earned: Variant) -> void:
 	var ticks := _ticks()
 	if not earned is bool or not earned or not _watch_window(ticks - _requested_ms, debug_fixture) \
 			or not _bridge_has(&"takeEarnedReward") or _bridge.call("takeEarnedReward", token) != true:
+		var reason := str(_bridge.call("adFailure", token)) if _bridge_has(&"adFailure") else ""
 		_clear_ad()
-		if _preloading() or not _online():
+		if not _online():
+			_ad_unavailable()
+		elif reason == "no_fill" or reason == "timeout":
+			EventBus.toast_requested.emit(tr(&"AD_NO_FILL") if reason == "no_fill" else tr(&"AD_TIMEOUT"), "info")
+		elif _preloading():
 			_ad_unavailable()
 		else:
 			# The bridge uses the same negative result for consent failure and dismissal.
@@ -359,7 +365,11 @@ func _process(_delta: float) -> void:
 		cancel_revive()
 		return
 	var ticks := _ticks()
-	var expired := ticks < _requested_ms or ticks > (_settle_until if _ad_earned else _requested_ms + MAX_SESSION_MS)
+	# A lost callback must not keep the map or retry button busy for three
+	# minutes. A showing ad retains its full playback and settlement windows.
+	var loading_expired: bool = not _ad_earned and ticks - _requested_ms >= LOAD_TIMEOUT_MS \
+		and _bridge_has(&"isAdShowing") and _bridge.call("isAdShowing", _ad_token) != true
+	var expired := loading_expired or ticks < _requested_ms or ticks > (_settle_until if _ad_earned else _requested_ms + MAX_SESSION_MS)
 	if expired or SecurityVault.save_rejected or _ad_run != SaveSystem.get_run_id() or (not _ad_earned and not is_instance_valid(_bridge)):
 		# Invalidate before cancellation, which may synchronously deliver a callback.
 		var cancelled := _ad_token
@@ -367,7 +377,10 @@ func _process(_delta: float) -> void:
 		_clear_ad()
 		if not earned and _bridge_has(&"cancelUnshown"):
 			_bridge.call("cancelUnshown", cancelled)
-		EventBus.toast_requested.emit(LocalizationManager.t("MAP_REWARD_BLOCKED"), "info")
+		if not earned and expired:
+			EventBus.toast_requested.emit(tr(&"AD_TIMEOUT") if _online() else LocalizationManager.t("MAP_AD_OFFLINE"), "info")
+		else:
+			EventBus.toast_requested.emit(LocalizationManager.t("MAP_REWARD_BLOCKED"), "info")
 		return
 	if not _ad_earned or ticks < _retry_at:
 		return

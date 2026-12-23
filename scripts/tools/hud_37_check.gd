@@ -28,10 +28,18 @@ func _run() -> void:
 	cam.current = true
 	for profile: Vector2i in [Vector2i(1600, 720), Vector2i(800, 360), Vector2i(720, 405)]:
 		await _layout(profile)
+		if not is_inside_tree():
+			return
+	if not is_inside_tree():
+		return
 	_check_compass()
 	_check_tutorial()
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	print("[hud37] checks=", _checks, " failures=", _failures)
 	GameManager.quit_game(int(_failures > 0))
 
@@ -42,6 +50,8 @@ func _layout(profile: Vector2i) -> void:
 	add_child(viewport)
 	var hud := preload("res://scenes/ui/hud_3d.tscn").instantiate()
 	viewport.add_child(hud)
+	var banner := preload("res://scenes/ui/district_banner.tscn").instantiate()
+	viewport.add_child(banner)
 	var plate := hud.get_node("StatusBacking") as Control
 	var card := hud.get_node("Ref3NoticeCard") as Control
 	var middle := Vector2(profile) * 0.5
@@ -52,7 +62,11 @@ func _layout(profile: Vector2i) -> void:
 		hud._on_bat(0.12)
 		hud._show_notice(LocalizationManager.tf("WEAPON_READY", [LocalizationManager.t("ITEM_PISTOL")]))
 		await get_tree().process_frame
+		if not is_inside_tree() or not is_instance_valid(hud) or not is_instance_valid(banner):
+			return
 		await get_tree().process_frame
+		if not is_inside_tree() or not is_instance_valid(hud) or not is_instance_valid(banner):
+			return
 		var tag := "%s %s" % [profile, locale]
 		var toast := card.get_global_rect()
 		_expect(card.visible and not toast.intersects(plate.get_global_rect()) and toast.end.y <= middle.y - 38.0, tag + " weapon toast clears sightline and vitals")
@@ -63,10 +77,50 @@ func _layout(profile: Vector2i) -> void:
 			_expect(icon != null and icon.size.x >= 20 and plate.get_global_rect().encloses(icon.get_global_rect()), tag + " icon " + row)
 		var help := TutorialSystem.prompt_width(Vector2(profile), Vector4.ZERO)
 		_expect((profile.x - help) * 0.5 > plate.get_global_rect().end.x, tag + " tutorial clears vitals")
+		_expect(plate.get_global_rect().encloses(hud._vis_gauge.get_global_rect()), tag + " visibility gauge inside status")
+		banner._recent_xp = 150
+		banner._xp_frame = Engine.get_process_frames()
+		banner._on_district(&"residential", 2)
+		banner._on_checkpoint(&"residential", true)
+		banner._process(0.8)
+		var payoff: Rect2 = banner.get_global_rect()
+		_expect(banner.visible and (not payoff.intersects(toast) or banner.modulate.a == 0.0), tag + " restoration yields to notice")
+		card.hide()
+		banner._process(0.8)
+		payoff = banner.get_global_rect()
+		_expect(banner.modulate.a > 0.0 and not payoff.intersects(plate.get_global_rect()), tag + " payoff clears vitals")
+		_expect(Rect2(Vector2.ZERO, Vector2(profile)).encloses(payoff) and banner._stage.get_combined_minimum_size().x <= payoff.size.x, tag + " tally fits")
+		_check_controls(hud, profile, toast, payoff, tag)
+		banner._process(4.0)
+	if not is_inside_tree() or not is_instance_valid(viewport) or not is_instance_valid(hud):
+		return
 	if profile.x == 1600:
 		_check_combat(hud)
 	viewport.queue_free()
 	await get_tree().process_frame
+
+
+func _check_controls(hud: Node, profile: Vector2i, toast: Rect2, payoff: Rect2, tag: String) -> void:
+	hud._set_interact_live(true)
+	hud._set_attack_live(true)
+	hud._apply_button_size()
+	var rects := {}
+	var overlaps := 0
+	var bounds := Rect2(Vector2.ZERO, Vector2(profile))
+	for button in hud.find_children("*", "Button", true, false):
+		if not button.is_visible_in_tree() or not button.name.begins_with("Btn"):
+			continue
+		var area: Rect2 = button.get_global_rect()
+		_expect(area.size.x >= 48 and area.size.y >= 48 and bounds.encloses(area), tag + " touch " + str(button.name) + str(area))
+		_expect(not toast.intersects(area), tag + " toast clears " + str(button.name))
+		_expect(not payoff.intersects(area), tag + " payoff clears " + str(button.name))
+		for key in rects:
+			if area.intersects(rects[key]):
+				print("overlap ", button.name, " ", key)
+				overlaps += 1
+		rects[button.name] = area
+	_expect(rects.size() >= 5 and overlaps == 0, tag + " touch separation")
+	print("[hud37] ", tag, " buttons=", rects.size(), " overlaps=", overlaps)
 
 
 func _check_combat(hud: Node) -> void:
@@ -99,7 +153,7 @@ func _check_combat(hud: Node) -> void:
 	_expect(hud._reload_progress < 0.0 and hud._crosshair.scale == Vector2.ONE, "holster cancels arc and bloom")
 	gun.free()
 	SettingsManager.set_setting("show_fps", true)
-	_expect(hud._fps.visible and hud._fps.text.contains(str(Engine.get_frames_per_second())), "FPS reports actual frame rate")
+	_expect(hud._fps.visible and hud._fps.text == "%d %s" % [int(Engine.get_frames_per_second()), tr(&"HUD_FPS")], "FPS reports actual frame rate")
 	SettingsManager.set_setting("show_fps", false)
 	_expect(not hud._fps.visible, "FPS hides")
 

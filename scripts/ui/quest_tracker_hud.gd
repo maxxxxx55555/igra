@@ -20,6 +20,9 @@ var _viewport: Viewport
 var _shown_key: String = ""
 var _slide: Tween
 var _glow: Tween
+var _compass: Control
+var _direction := Vector2.ZERO
+var _bearing_left := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -97,10 +100,20 @@ func _build_line() -> void:
 	add_child(_panel)
 	# A line that has just appeared wraps at no width and asks for a tall card; give the height back once it is laid out.
 	_panel.minimum_size_changed.connect(func() -> void: _panel.size.y = 0.0)
+	var strip := HBoxContainer.new()
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(strip)
+	_compass = Control.new()
+	_compass.name = "Bearing"
+	_compass.custom_minimum_size.x = 22
+	_compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_compass.draw.connect(_draw_bearing)
+	strip.add_child(_compass)
 	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rows.add_theme_constant_override("separation", 0)
 	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_child(rows)
+	strip.add_child(rows)
 	_head = Label.new()
 	_head.name = "ObjectiveHead"
 	_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -179,13 +192,53 @@ func _draw_milestones() -> void:
 				_label.draw_rect(Rect2(-1, -3.4, 2, 6.8), ink)
 				_label.draw_set_transform(Vector2.ZERO)
 
+func _process(delta: float) -> void:
+	if is_visible_in_tree() and not get_tree().paused:
+		_update_bearing(delta)
+
+
+# Use the same interaction eligibility as the prompt. Never add map markers.
+func _update_bearing(delta: float) -> void:
+	_bearing_left -= delta
+	if _bearing_left > 0.0:
+		return
+	_bearing_left = 0.1
+	var cam := get_viewport().get_camera_3d()
+	var next := Vector2.ZERO
+	if _compass.visible and is_instance_valid(cam):
+		var best := INF
+		for target in get_tree().get_nodes_in_group(&"interactable"):
+			if not target is Wave2Interactable or not target.can_interact():
+				continue
+			var distance := cam.global_position.distance_squared_to(target.global_position)
+			if distance < best:
+				best = distance
+				next = preload("res://scripts/effects/damage_indicator.gd").bearing(cam, target.global_position)
+	if not _direction.is_equal_approx(next):
+		_direction = next
+		_compass.queue_redraw()
+
+
+func _draw_bearing() -> void:
+	if _direction.is_zero_approx():
+		return
+	var center := (_compass.size * 0.5).round()
+	var tail := center - _direction * 7.0
+	var wing := _direction.orthogonal() * 7.0
+	_compass.draw_colored_polygon(PackedVector2Array([center + _direction * 10.0,
+		tail + wing, center - _direction * 3.0, tail - wing]), ThemeProvider.COLOR_SODIUM)
+
+
 func _refresh() -> void:
 	if _label == null or not is_instance_valid(_label):
 		return
 	var info: Dictionary = Wave2Flow.get_objective_key_and_args()
 	var key: String = String(info.get("key", "OBJ_STEP1_PARTS"))
 	var args: Dictionary = info.get("args", {})
-	var marker := "› " if SettingsManager.get_setting("objective_markers", false) else ""
+	_compass.visible = bool(SettingsManager.get_setting("objective_markers", false)) and key in ["OBJ_STEP1_PARTS", "OBJ_STEP2_FUSEBOX", "OBJ_STEP3_GATE", "PROMPT_GATE_FINAL"]
+	set_process(_compass.visible)
+	_bearing_left = 0.0
+	_update_bearing(0.0)
 	var header: String = I18nSync.t("HUD_OBJECTIVES")
 	# Keep the full instruction for narration. The visual line shares the radar width.
 	var instruction := I18nSync.t(key, args)
@@ -193,11 +246,11 @@ func _refresh() -> void:
 	match key:
 		"OBJ_STEP1_PARTS":
 			header = ""
-			objective = I18nSync.t("MAP_RELAY_PARTS", args)
+			objective = tr(&"HUD_FIND_RELAYS") + " %d/%d" % [args.have, args.need]
 		"OBJ_STEP2_FUSEBOX":
-			objective = I18nSync.t("PROMPT_REPAIR_FUSEBOX")
+			objective = tr(&"HUD_REPAIR_GRID")
 		"OBJ_STEP3_GATE":
-			objective = I18nSync.t("MAP_STATUS_UNLOCKED") + " › " + str(args.get("next", ""))
+			objective = tr(&"HUD_REACH_GATE") + " › " + str(args.get("next", ""))
 		"PROMPT_GATE_FINAL":
 			var boss := get_tree().get_first_node_in_group(&"architect") as BossMonster
 			if is_instance_valid(boss) and not boss.is_queued_for_deletion() and boss.hp > 0.0:
@@ -211,7 +264,7 @@ func _refresh() -> void:
 	# The header has its own quiet line; the relay count keeps that line free for 2 · 4 · 6.
 	_head.text = header
 	_head.visible = header != ""
-	var line := ("\n" if header == "" else "") + marker + objective
+	var line := ("\n" if header == "" else "") + objective
 	var counted := key == _shown_key and line != _label.text
 	var arrived := key != _shown_key
 	_shown_key = key

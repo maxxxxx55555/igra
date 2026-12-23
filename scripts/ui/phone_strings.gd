@@ -19,6 +19,8 @@ const MESSAGES := {
 	"GRID_LIT": ["Power restored", "Свет включён"],
 	"GRID_SAVED": ["Saved", "Сохранено"],
 	"GRID_XP": ["+%d XP", "+%d ОП"],
+	"AD_TIMEOUT": ["Ad timed out. Try again later.", "Время ожидания истекло. Попробуйте позже."],
+	"AD_NO_FILL": ["No ads available right now. Try later.", "Сейчас нет доступной рекламы. Попробуйте позже."],
 }
 
 static func install(messages: Dictionary, locale: String) -> void:
