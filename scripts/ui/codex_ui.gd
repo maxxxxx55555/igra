@@ -58,7 +58,7 @@ func _ready() -> void:
 	_close_btn.text = LocalizationManager.t("ui_close")
 	CraftThemeBridge.prepare_action(_close_btn, false)
 	ThemeProvider.style_control(_close_btn, &"secondary")
-	_close_btn.custom_minimum_size = Vector2(144.0, maxf(48.0, UiScale.min_touch()))
+	_close_btn.custom_minimum_size = Vector2(144.0, UISFX.pulse_touch_height())
 	_close_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_close_btn.pressed.connect(_close)
 	header.add_child(_close_btn)
@@ -78,7 +78,7 @@ func _ready() -> void:
 		var button := Button.new()
 		button.text = LocalizationManager.t(String(TABS[i]["label"]))
 		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		button.custom_minimum_size = Vector2(48.0, UISFX.pulse_touch_height())
+		button.custom_minimum_size = Vector2.ONE * UISFX.pulse_touch_height()
 		button.pressed.connect(_show_tab.bind(i))
 		_nav.add_child(button)
 		_buttons.append(button)
@@ -157,13 +157,15 @@ func _style_tab_button(btn: Button, active: bool) -> void:
 	hov.bg_color = ThemeProvider.COLOR_IRON
 	hov.border_color = ThemeProvider.COLOR_AMBER
 	hov.border_width_bottom = 3 if active else 2
-	btn.add_theme_stylebox_override(&"normal", norm)
-	btn.add_theme_stylebox_override(&"hover", hov)
-	var pressed := hov.duplicate() as StyleBoxFlat
-	AntiSlopThemeDirector.field_finish(pressed, &"pressed")
+	var resting: StyleBox = norm
+	if active:
+		resting = UnslopThemeStyler.finish_box(norm, UnslopThemeStyler.Finish.SELECTED)
+	btn.add_theme_stylebox_override(&"normal", resting)
+	btn.add_theme_stylebox_override(&"hover", UnslopThemeStyler.finish_box(hov, UnslopThemeStyler.Finish.LIFT))
+	var pressed := UnslopThemeStyler.finish_box(hov, UnslopThemeStyler.Finish.DOWN)
 	btn.add_theme_stylebox_override(&"pressed", pressed)
 	btn.add_theme_stylebox_override(&"hover_pressed", pressed)
-	btn.add_theme_stylebox_override(&"focus", hov)
+	btn.add_theme_stylebox_override(&"focus", UnslopThemeStyler.finish_box(hov, UnslopThemeStyler.Finish.FOCUS))
 	btn.add_theme_color_override(&"font_color", ThemeProvider.COLOR_TEXT_LIGHT if active else ThemeProvider.COLOR_TEXT_DIM)
 	btn.add_theme_color_override(&"font_hover_color", ThemeProvider.COLOR_TEXT_LIGHT)
 

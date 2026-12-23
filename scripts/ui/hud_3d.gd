@@ -2180,8 +2180,10 @@ func _poll_weapon_state() -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	var weapon: Node = _find_player_weapon(player)
 	var present: bool = weapon != null and is_instance_valid(weapon)
-	var manager := weapon.get_parent() as WeaponManager if present else null
-	_mark_equipped(manager.equipped if manager != null else &"")
+	var weapons := _weapon_manager()
+	if weapons != null and not weapons.weapon_switched.is_connected(_refresh_hands):
+		weapons.weapon_switched.connect(_refresh_hands)
+	_mark_equipped(_QUICK_SLOTS.held_item(player))
 	if present and "current_ammo" in weapon and "max_ammo" in weapon:
 		_on_ammo_changed(int(weapon.get("current_ammo")), ProgressTracker.ammo)
 	elif _ammo_current >= 0:
@@ -2197,6 +2199,7 @@ func _poll_weapon_state() -> void:
 		if not present:
 			InputService.attack_held = false
 			_attack_until = 0
+			_combat_until_ms = 0  # the hold the gun's own ammo reading started; an enemy in sight brings the button back
 		_weapon_present = present
 		_apply_ammo_caption()
 		if has_touch_ui():
@@ -2560,6 +2563,7 @@ func _request_strobe() -> void:
 func _setup_slot_placeholders() -> void:
 	_slot_items = _QUICK_SLOTS.read()
 	EventBus.settings_changed.connect(_on_quick_slots_changed)
+	EventBus.flashlight_state_changed.connect(_refresh_hands)
 	var order := _slot_items
 	var inv := get_tree().root.get_node_or_null("InventoryManager")
 	for i in 6:
@@ -2638,13 +2642,14 @@ func _apply_slot_bindings() -> void:
 		if icon_parent == null:
 			continue
 		for child in icon_parent.get_children():
+			icon_parent.remove_child(child)
 			child.queue_free()
 		var item_id: StringName = _slot_items[i]
-		var art := Control.new()
+		var art := Control.new()  # _refresh_slot_badges() draws the item into it
+		art.name = "Art"
 		art.position = Vector2(5.0, 3.0)
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icon_parent.add_child(art)
-		ITEM_ICONS.draw_icon(art, item_id, 38.0)
 		if item_id in [&"molotov", &"firework"]:
 			var timer := _action_label(icon_parent, &"ThrowCooldown")
 			timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -2667,6 +2672,12 @@ var _idle_slot: StyleBoxFlat
 var _active_slot: StyleBoxFlat
 
 
+## The picture, the count and the lit frame of the bar follow the hands in the same frame.
+func _refresh_hands(_change: Variant = null) -> void:
+	if is_inside_tree():
+		_refresh_slot_badges()
+		_mark_equipped(_QUICK_SLOTS.held_item(get_tree().get_first_node_in_group("player")))
+
 func _mark_equipped(item: StringName, refresh: bool = false) -> void:
 	if not refresh and _equipped == item:
 		return
@@ -2677,7 +2688,7 @@ func _mark_equipped(item: StringName, refresh: bool = false) -> void:
 		var slot := get_node_or_null("BottomCenter/Slot" + str(index)) as Panel
 		if slot == null:
 			continue
-		var selected := item != &"" and _weapon_group_of(_slot_items[index]).has(item)
+		var selected: bool = item != &"" and (_slot_items[index] == item or _weapon_group_of(_slot_items[index]).has(item))
 		slot.add_theme_stylebox_override("panel", _active_slot if selected else _idle_slot)
 		var border := slot.get_node_or_null("Border") as CanvasItem
 		if border != null:
@@ -2698,9 +2709,6 @@ func _on_quick_slot_key(index: int) -> void:
 func _weapon_manager() -> WeaponManager:
 	var player := get_tree().get_first_node_in_group("player")
 	return player.get_node_or_null("WeaponManager") as WeaponManager if player != null else null
-
-func _weapon_group_owned(group: Array) -> bool:
-	return group.any(func(id: StringName) -> bool: return ProgressTracker.has_weapon(String(id)))
 
 ## The guns a weapon id cycles through (_WEAPON_SLOTS); empty for anything that is not a gun.
 func _weapon_group_of(item_id: StringName) -> Array:
@@ -2749,19 +2757,22 @@ func _refresh_slot_badges() -> void:
 	if not inv:
 		return
 	_show_slots()
+	var player := get_tree().get_first_node_in_group("player")
+	var held: StringName = _QUICK_SLOTS.held_item(player)
 	for i in _slot_items.size():
 		var slot := get_node_or_null("BottomCenter/Slot" + str(i))
 		var badge: Label = slot.get_node_or_null("Badge") if slot else null
 		if not badge:
 			continue
-		var item_id: StringName = _slot_items[i]
-		var group: Array = _weapon_group_of(item_id)
-		if not group.is_empty():
-			badge.text = str(ProgressTracker.ammo) if _weapon_group_owned(group) else "-"
-			badge.visible = true
-			continue
-		badge.text = str(inv.count_of(item_id))
-		badge.visible = item_id != &"flashlight"
+		var shown: StringName = _QUICK_SLOTS.shown_item(_slot_items[i], held)
+		var art := slot.get_node_or_null("IconParent/Art") as Control
+		if art != null and art.get_meta(&"item", &"") != shown:
+			for child in art.get_children():
+				child.queue_free()
+			ITEM_ICONS.draw_icon(art, shown, 38.0)
+			art.set_meta(&"item", shown)
+		badge.text = _QUICK_SLOTS.count_text(shown, player)
+		badge.visible = shown != &"flashlight"
 
 ## C8: only the slots of QuickSlots.visible_slots() are on the bar. The glyph grows and fades in over _SLOT_REVEAL_SEC (not with Reduce Flash); the first call, the bar being built, is silent.
 const _SLOT_REVEAL_SEC: float = 0.25

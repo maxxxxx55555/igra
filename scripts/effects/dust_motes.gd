@@ -14,7 +14,7 @@ const BEAM_BOX := Vector3(0.72, 1.2, 0.72)  # half sizes
 ## so a lamp beam no longer shows the square edge of the old dust sprite.
 ## EMITTERS * EMITTER_AMOUNT = 24 particles, far below the VFX 500 budget.
 const MOTE_TEXTURE := preload("res://assets/textures/visual_v2/fx_sodium_mote_soft_128.webp")
-const MOTE_COLOR := Color(0.95, 0.86, 0.62, 0.21)
+const MOTE_COLOR := Color(0.96, 0.79, 0.49, 0.18)
 
 const TORCH_AMOUNT: int = 16
 const TORCH_DEPTH: float = 2.35
@@ -123,7 +123,7 @@ func _bind_torch() -> void:
 	process.initial_velocity_min = 0.018
 	process.initial_velocity_max = TORCH_DRIFT
 	process.scale_min = 0.052
-	process.scale_max = 0.100
+	process.scale_max = 0.082
 	process.color = Color(1.0, 0.89, 0.72, 0.20)
 	var surface := quad.material as StandardMaterial3D
 	surface.albedo_color = Color.WHITE

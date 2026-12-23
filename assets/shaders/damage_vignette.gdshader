@@ -22,6 +22,6 @@ void fragment() {
     float d = length(c) * 1.4142;
     float mask = smoothstep(1.0 - edge_width, 1.0, d);
     float beat = 0.55 + 0.45 * cos(age * pulse_bpm * 6.283185 / 60.0);
-    float a = mask * strength * beat;
+    float a = mask * (0.68 + 0.32 * mask) * strength * beat;
     COLOR = vec4(tint.rgb, a);
 }

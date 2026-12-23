@@ -401,7 +401,16 @@ func _valid_checkpoint(data: Dictionary) -> bool:
 		var section: Dictionary = data.get(rule[0], {})
 		if section.has(rule[1]) and typeof(section[rule[1]]) != rule[2]:
 			return false
+	var inventory: Dictionary = data.get("inventory", {})
+	var pack: Variant = inventory.get("slots", [])
+	var gear: Variant = inventory.get("equipment", {})
+	if not pack is Array or pack.size() > InventoryManager.MAX_SAVED_SLOTS:
+		return false
+	if not gear is Dictionary or gear.size() > InventoryManager.equipment.size():
+		return false
 	var stages: Dictionary = data.get("power", {}).get("stages", {})
+	if stages.size() > DistrictManager.DISTRICTS.size():
+		return false
 	for id: Variant in stages:
 		if not _bound_field(stages, id, DistrictData.Stage.FULL):
 			return false
@@ -615,10 +624,20 @@ func _migrate(data: Dictionary) -> Dictionary:
 ## молча пыталась его прочитать. Теперь: лог о причине, а если и .bak не
 ## читается — карантин (переименование в .corrupt-<unix>), чтобы файл не
 ## путался под ногами при следующей попытке и чтобы это было видно на диске.
-func _read_validated(path: String) -> Dictionary:
+func _checkpoint_matches_slot(data: Dictionary, expected: int) -> bool:
+	if data.is_empty():
+		return false
+	if expected == 0:
+		return not data.has("slot_id")
+	return expected < 0 or int(data.get("slot_id", -1)) == expected
+
+
+func _read_validated(path: String, expected_slot: int = -1) -> Dictionary:
+	if path == SAVE_PATH:
+		expected_slot = 0
 	var main_reason := [""]
 	var data := _read_envelope(path, main_reason)
-	if not data.is_empty():
+	if _checkpoint_matches_slot(data, expected_slot):
 		return data
 	if main_reason[0] != "":
 		push_warning("[SaveSystem] основной сейв не читается (", main_reason[0], "): ", path, " — пробую резервные")
@@ -627,7 +646,7 @@ func _read_validated(path: String) -> Dictionary:
 		var suffix: String = ".bak" if i == 1 else ".bak%d" % i
 		var bak_reason := [""]
 		data = _read_envelope(path + suffix, bak_reason)
-		if not data.is_empty():
+		if _checkpoint_matches_slot(data, expected_slot):
 			SecurityVault._log_recovery(path, suffix)
 			push_warning("[SaveSystem] восстановлено из ", suffix, ": ", path)
 			return data
@@ -789,10 +808,23 @@ func _save_now() -> void:
 		UISFX.save_failed()
 
 func load_all() -> bool:
-	if _saving or not _recover_pending_checkpoints():
+	return _load_checkpoint(SAVE_PATH, 0)
+
+
+func _load_checkpoint(path: String, slot: int) -> bool:
+	if _saving:
 		return false
-	var data := _read_validated(SAVE_PATH)
-	return not data.is_empty() and _hydrate_checkpoint(data)
+	# Hydration emits synchronous inventory/quest signals. Never let a listener
+	# snapshot the half-restored profile, or switch slots under this load.
+	_saving = true
+	var restored := false
+	if _recover_pending_checkpoints():
+		var data := _read_validated(path, slot)
+		restored = not data.is_empty() and _hydrate_checkpoint(data)
+	_saving = false
+	if restored:
+		_autosave_timer = AUTOSAVE_INTERVAL
+	return restored
 
 
 func _hydrate_checkpoint(data: Dictionary) -> bool:
@@ -959,7 +991,7 @@ func _read_player_vitals() -> Dictionary:
 	var raw_stamina := float(p.get("stamina"))
 	var raw_bat := float(p.get("battery"))
 	var raw_warmth := float(GameplayDirector.warmth)
-	if not is_finite(raw_stamina) or not is_finite(raw_bat) or not is_finite(raw_warmth) or not is_finite(max_hp) or not is_finite(max_bat):
+	if not is_finite(raw_stamina) or not is_finite(raw_bat) or not is_finite(raw_warmth) or not is_finite(max_hp) or not is_finite(max_stamina) or not is_finite(max_bat):
 		return {}
 	var vitals := {
 		"unit": "percent",
@@ -1113,7 +1145,7 @@ func _get_slot_path(slot: int) -> String:
 func get_slot_info(slot: int) -> Dictionary:
 	if slot < 1 or slot > MAX_SLOTS:
 		return {"exists": false}
-	var data := _read_validated(_get_slot_path(slot))
+	var data := _read_validated(_get_slot_path(slot), slot)
 	if data.is_empty() or int(data.get("slot_id", -1)) != slot:
 		return {"exists": false}
 	var progress = data.get("progress", {})
@@ -1144,10 +1176,7 @@ func save_slot(slot: int) -> bool:
 
 
 func load_slot(slot: int) -> bool:
-	if _saving or slot < 1 or slot > MAX_SLOTS or not _recover_pending_checkpoints():
-		return false
-	var data := _read_validated(_get_slot_path(slot))
-	return not data.is_empty() and int(data.get("slot_id", -1)) == slot and _hydrate_checkpoint(data)
+	return slot >= 1 and slot <= MAX_SLOTS and _load_checkpoint(_get_slot_path(slot), slot)
 
 
 func delete_slot(slot: int) -> bool:

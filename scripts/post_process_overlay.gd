@@ -100,7 +100,7 @@ func _on_settings_changed(key: String, value: Variant) -> void:
 	if key == "graphics_tier":
 		_tier = int(value)
 		_apply_tier()
-	elif key in ["reduce_ui_motion", "reduce_camera_motion", "reduce_flash", "reduce_time_fx"]:
+	elif key in ["reduce_ui_motion", "reduce_camera_motion", "reduce_flash", "reduce_time_fx", "high_contrast"]:
 		_sync_comfort()
 
 func _sync_comfort() -> void:
@@ -108,6 +108,8 @@ func _sync_comfort() -> void:
 	# The existing Medium+ grade separates cool shadows from sodium highlights.
 	(_grade.material as ShaderMaterial).set_shader_parameter(&"grade_strength", 0.20 if _still else 0.34)
 	(_grain.material as ShaderMaterial).set_shader_parameter(&"speed", 0.0 if _still else 0.8)
+	# High contrast keeps the informational health/noise edge, not optical falloff.
+	(_vignette.material as ShaderMaterial).set_shader_parameter(&"optical_mix", 0.0 if bool(SettingsManager.get_setting("high_contrast", false)) else 1.0)
 	(_vignette.material as ShaderMaterial).set_shader_parameter(&"noise_ember", 0.0 if _still else 1.0)
 	if _still:
 		if _pulse_tween != null and _pulse_tween.is_valid():
@@ -348,15 +350,15 @@ func _vignette_shader() -> Shader:
 	var s := Shader.new()
 	s.code = "shader_type canvas_item;\n" \
 		+ "uniform float rim_gain = 1.0;\n" \
-		+ "uniform float noise_ember = 1.0;\n" \
+		+ "uniform float optical_mix = 1.0;\nuniform float noise_ember = 1.0;\n" \
 		+ "void fragment() {\n" \
 		+ "    float radius = length((UV - 0.5) * vec2(1.25, 1.0));\n" \
-		+ "    float optical = smoothstep(0.32, 0.82, radius) * rim_gain;\n" \
+		+ "    float optical = smoothstep(0.34, 0.85, radius) * rim_gain * optical_mix;\n" \
 		+ "    float noise = noise_ember * smoothstep(0.03, 0.38, COLOR.r);\n" \
 		+ "    float health = smoothstep(0.20, 0.60, COLOR.a);\n" \
 		+ "    float cue = smoothstep(0.40, 0.85, radius);\n" \
 		+ "    COLOR.rgb *= noise;\n" \
-		+ "    COLOR.a = max(COLOR.a * mix(optical, cue, health), noise * cue * 0.30);\n" \
+		+ "    COLOR.a = max(COLOR.a * mix(optical, cue, max(health, noise)), noise * cue * 0.30);\n" \
 		+ "}\n"
 	return s
 

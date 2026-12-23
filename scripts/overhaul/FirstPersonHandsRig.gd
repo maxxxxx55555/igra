@@ -95,6 +95,13 @@ func _on_flashlight_state_changed(enabled: bool) -> void:
 	_signal_fl_on = enabled
 
 
+## A draw can land after this frame's _process, or while the tree is paused.
+func _on_weapon_switched(weapon: WeaponBase) -> void:
+	if weapon != null and _torch_node != null:
+		_tuck = 1.0
+		_torch_node.visible = false
+
+
 func _ready() -> void:
 	set_process(true)
 	_attach_to_camera()
@@ -273,18 +280,18 @@ func _build_torch() -> void:
 	var lens_shader := Shader.new()
 	lens_shader.code = "shader_type spatial;\n" \
 		+ "render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley, specular_schlick_ggx;\n" \
-		+ "uniform vec3 tint_color : source_color = vec3(0.56, 0.68, 0.76);\n" \
+		+ "uniform vec3 tint_color : source_color = vec3(0.40, 0.32, 0.22);\n" \
 		+ "uniform vec3 core_color : source_color = vec3(0.941, 0.769, 0.424);\n" \
 		+ "uniform float district_fill = 0.0;\nuniform float beam_intensity : hint_range(0.0, 2.0) = 1.0;\n" \
 		+ "void fragment() {\n" \
 		+ "  float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);\n" \
-		+ "  float fres = pow(1.0 - ndotv, 3.0);\n" \
+		+ "  float fres = smoothstep(0.12, 0.89, 1.0 - ndotv);\n" \
 		+ "  float center = pow(clamp(1.0 - length(UV - 0.5) * 2.0, 0.0, 1.0), 1.8);\n" \
 		+ "  ALBEDO = tint_color;\n" \
-		+ "  ROUGHNESS = 0.06;\n" \
-		+ "  SPECULAR = 0.92;\n" \
-		+ "  EMISSION = core_color * center * 0.45 * beam_intensity + tint_color * fres * mix(0.015 * district_fill, 0.14, clamp(beam_intensity, 0.0, 1.0));\n" \
-		+ "  ALPHA = clamp(0.16 + fres * 0.42, 0.0, 0.65);\n" \
+		+ "  ROUGHNESS = mix(0.19, 0.43, fres);\n" \
+		+ "  SPECULAR = mix(0.43, 0.19, fres);\n" \
+		+ "  EMISSION = core_color * center * 0.45 * beam_intensity + tint_color * fres * mix(0.012 * district_fill, 0.075, clamp(beam_intensity, 0.0, 1.0));\n" \
+		+ "  ALPHA = mix(0.17, 0.29, fres);\n" \
 		+ "}"
 	_lens_mat.shader = lens_shader
 	_lens_mat.set_shader_parameter("beam_intensity", 1.0)
@@ -413,9 +420,12 @@ func _process(delta: float) -> void:
 		_rag_node.hide()
 	if not is_instance_valid(_weapons):
 		_weapons = _player.get_node_or_null(^"WeaponManager") as WeaponManager
-	var occupied := _weapons != null and (_weapons.equipped == &"rifle" or _weapons.equipped == &"shotgun")
-	var stow := 1.0 if occupied else 0.0
-	_tuck = stow if calm else move_toward(_tuck, stow, delta / 0.21)
+		if _weapons != null and not _weapons.weapon_switched.is_connected(_on_weapon_switched):
+			_weapons.weapon_switched.connect(_on_weapon_switched)
+	# Every gun brings both of its own hands. The torch leaves the frame at once
+	# and rises again from below when the gun is lowered; the player's beam stays on.
+	var armed := _weapons != null and _weapons.has_weapon_equipped()
+	_tuck = 1.0 if armed else (0.0 if calm else move_toward(_tuck, 0.0, delta / 0.21))
 	var lower := smoothstep(0.0, 1.0, _tuck)
 	# A landed hit can leave the active phase in just one physics tick.
 	# Finish the gesture even if the rendering frame straddled that tick.
@@ -503,7 +513,7 @@ func _process(delta: float) -> void:
 
 		var fl_on: bool = bool(_player.get("flashlight_enabled")) if "flashlight_enabled" in _player else _signal_fl_on
 		_signal_fl_on = fl_on
-		_torch_node.visible = _wipe_t <= 0.0 and _tuck < 1.0
+		_torch_node.visible = _wipe_t <= 0.0 and not armed
 		_update_bezel(fl_on, reduce_flash, calm, delta)
 		var sprint_dip := 0.0 if calm else -0.022 * _sprint_blend
 

@@ -71,8 +71,10 @@ class BrassRule extends Node2D:
 
 	func _draw() -> void:
 		if _edge.has_area():
-			draw_rect(_edge, ThemeProvider.COLOR_SODIUM)
-			draw_rect(Rect2(_edge.position, Vector2(_edge.size.x * 0.35, 1.0)), UnslopThemeStyler.GOLD_HOT)
+			draw_rect(_edge, AntiSlopThemeDirector.COL_SODIUM_DIM)
+			# A short polished nose, not a second glowing underline across long translations.
+			var glint := minf(24.0, _edge.size.x * 0.35)
+			draw_rect(Rect2(_edge.position, Vector2(glint, 1.0)), UnslopThemeStyler.GOLD_HOT)
 
 	func _stop() -> void:
 		if is_instance_valid(_slide):

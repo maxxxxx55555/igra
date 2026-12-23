@@ -68,7 +68,8 @@ void fragment() {
 	float footprint = max(0.006, aa * 0.45);
 	float seam = (1.0 - smoothstep(0.009, 0.031 + footprint, gap)) * panel_joint;
 	float lip = panel_joint * (1.0 - seam) * (1.0 - smoothstep(0.035 + aa, 0.065 + aa, gap));
-	float keep = 1.0 + (0.075 * lip - 0.55 * seam) * (1.0 - roof) * calm;
+	float weathered = smoothstep(0.09, 0.40, pore);
+	float keep = 1.0 + (0.068 * lip - mix(0.64, 0.50, weathered) * seam) * (1.0 - roof) * calm;
 	// Derivatives must be evaluated before a non-uniform distance branch.
 	// Medium loses subpixel relief over 18..26 m, High over 30..38 m.
 	// Coat failure is broad enough to read from a street. The same sampled
@@ -78,7 +79,7 @@ void fragment() {
 	float plaster = limewash * (0.58 + 0.40 * lot);
 	vec3 render_coat = mix(vec3(0.62, 0.57, 0.46), vec3(0.42, 0.54, 0.49), lot);
 	float peel = smoothstep(0.08, 0.36, pore + 0.075 * (lot - 0.5));
-	base = mix(grain, render_coat * (0.45 + 1.25 * pore), plaster * peel);
+	base = mix(grain, render_coat * (0.45 + 1.25 * pore), plaster * peel * mix(0.85, 1.10, weathered));
 	base *= (0.62 + 0.30 * lot) * (vec3(0.88) + 0.58 * v_tint);
 	base *= 1.0 - soot * (0.18 + 0.46 * belt * (1.0 - roof));
 	vec2 dx = dFdx(tuv);

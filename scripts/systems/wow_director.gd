@@ -220,6 +220,7 @@ func _on_boss_phase_feedback(phase: int) -> void:
 	var boss := get_tree().get_first_node_in_group(&"boss") as Node3D
 	if not is_instance_valid(boss) or not boss.is_inside_tree() or boss.is_queued_for_deletion():
 		return
+	hit_stop(35.0 if phase == 2 else 48.0, 0.5)
 	_directional_impulse(boss.global_position, 0.18 if phase == 2 else 0.24)
 	_soft_accent(Color("#aa7651"), 0.055, 0.34)
 
@@ -258,6 +259,8 @@ func _on_streetlight(_id: Variant) -> void:
 		return
 	_first_light_done = true
 	if not GameManager.restored_run:
+		if not _trailer_on():
+			hit_stop(32.0, 0.62)
 		wow("first_light")
 
 func _on_district_restored(_id: Variant, _stage: Variant) -> void:

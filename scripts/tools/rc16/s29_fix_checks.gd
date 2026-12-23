@@ -276,7 +276,7 @@ static func _props(r: Node) -> void:
 			var mesh := (piece as MeshInstance3D).mesh
 			fine = fine and mesh is ArrayMesh and (mesh.get_surface_count() == 2 or kind == "switch") and absf(mesh.get_aabb().position.y) < 0.02
 		if not fine:
-			off.append("%s %s" % [kind, shown.map(func(piece: Node) -> String: return "%s %s" % [piece.name, (piece as MeshInstance3D).mesh.get_aabb() if (piece as MeshInstance3D).mesh != null else "none"])])
+			off.append("%s %s" % [kind, shown.map(func(piece: Node) -> String: return "%s %s" % [piece.name, str((piece as MeshInstance3D).mesh.get_aabb()) if (piece as MeshInstance3D).mesh != null else "none"])])
 		if kind == "secret" or kind == "workbench":
 			lights += prop.find_children("*", "OmniLight3D", true, false).size()
 		prop.queue_free()

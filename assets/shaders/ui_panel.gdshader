@@ -22,7 +22,9 @@ varying vec2 local_px;
 varying float item_alpha;
 
 void vertex() {
-    local_px = VERTEX;
+    // The radar chart is printed through draw_set_transform on small windows, and
+    // VERTEX is read before that scale: without it the bezel lands off the canvas.
+    local_px = VERTEX * (radar_glass ? max(1.0, length(MODEL_MATRIX[0].xy)) : 1.0);
     item_alpha = COLOR.a;
 }
 

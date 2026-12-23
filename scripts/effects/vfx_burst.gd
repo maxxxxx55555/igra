@@ -45,8 +45,11 @@ func _ready() -> void:
 	mat.color = burst_color
 	if pooled:
 		var fade := Gradient.new()
-		fade.colors = PackedColorArray([Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
-		fade.offsets = PackedFloat32Array([0.0, 0.08 if spark else 0.18, 0.80 if spark else 1.0])
+		# A hot pin cools to copper before disappearing; blood and muzzle
+		# sprites retain their authored colour throughout the fade.
+		var tail := Color(0.82, 0.45, 0.19, 0.62) if spark else Color.WHITE
+		fade.colors = PackedColorArray([Color.WHITE, tail, Color(tail, 0.0)])
+		fade.offsets = PackedFloat32Array([0.0, 0.28 if spark else 0.18, 0.80 if spark else 1.0])
 		var ramp := GradientTexture1D.new()
 		ramp.width = 32
 		ramp.gradient = fade

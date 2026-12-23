@@ -171,12 +171,12 @@ void fragment() {
 		vec3 aggregate = texture(albedo_tex, uv).rgb;
 		float lum = dot(aggregate, vec3(0.2126, 0.7152, 0.0722));
 		vec3 stone = clamp(mix(vec3(lum), aggregate, 0.35) * tint_color, vec3(0.055), vec3(0.28));
-		ALBEDO = stone * (1.0 - 0.24 * dampness - 0.12 * water);
+		ALBEDO = stone * (1.0 - 0.28 * dampness - 0.14 * water);
 		float rough = clamp(max(texture(roughness_tex, uv).r, dry_roughness_floor), 0.68, 0.86);
 		// A grazing footprint averages aggregate peaks that the normal map can
 		// no longer resolve. Widen the highlight rather than bleaching the road.
 		float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-		float wet_rough = clamp(puddle_roughness, 0.20, 0.22) + 0.16 * edge * edge;
+		float wet_rough = clamp(puddle_roughness, 0.20, 0.22) + 0.20 * edge * edge;
 		ROUGHNESS = mix(rough, wet_rough, water);
 		SPECULAR = mix(0.14, 0.30 - 0.05 * edge, water);
 		METALLIC = 0.0;
@@ -191,12 +191,13 @@ void fragment() {
 		float rim = grazing * grazing * (0.75 - 0.30 * grazing);
 		EMISSION = vec3(0.0);
 		if (road_powered && water > 0.001) {
-			vec3 bounce = 0.07 * mist_sky_tint + sodium_bounce * min(sodium_bounce_energy, 0.012);
+			// Keep the sky cool in the shallows; the deepest water carries amber.
+			vec3 bounce = 0.05 * mist_sky_tint + sodium_bounce * min(sodium_bounce_energy, 0.018) * mix(0.65, 1.2, water);
 			if (reflection_strength > 0.0 && rain_amount > 0.05) {
 				vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
 				bounce += min(night_reflection(ray, rim, span), vec3(0.032)) * reflection_strength;
 			}
-			EMISSION = min(bounce * water * (rim + 0.03 * crest), vec3(0.020));
+			EMISSION = min(bounce * water * (rim + 0.03 * crest), vec3(0.020, 0.016, 0.010));
 		}
 	} else {
 		// Paint has no texture; earth has no puddles. Only evaluate the

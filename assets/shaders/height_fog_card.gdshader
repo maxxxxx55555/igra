@@ -59,6 +59,8 @@ void fragment() {
 	if (coverage > 0.001) {
 		float n = vnoise(v_noise_uv * vec2(0.54, 1.2));
 		float braid = vnoise(v_noise_uv * 1.43 + vec2(3.4, -2.2));
-		ALPHA = coverage * smoothstep(0.13, 0.83, n * 0.71 + braid * 0.29);
+		// Break the silhouette of each bank before its elliptical edge.
+		float bank = smoothstep(0.18, 0.86, n * 0.71 + braid * 0.29);
+		ALPHA = coverage * bank * mix(radial, 1.0, bank);
 	}
 }

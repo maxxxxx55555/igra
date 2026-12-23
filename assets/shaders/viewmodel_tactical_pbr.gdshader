@@ -98,13 +98,16 @@ void fragment() {
 	} else {
 		// Zone 3: Deeply recessed parabolic reflector & warm tungsten glow core
 		float is_core = 1.0 - smoothstep(0.14, 0.32, detail_g);
-		vec3 refl_col = mix(vec3(0.45, 0.42, 0.38), vec3(0.76, 0.72, 0.64), detail_g);
+		// The reflector rolls into a tarnished seat; its outer land should not
+		// read as a white wire when viewed tangent to the lens.
+		float seat = smoothstep(0.65, 0.99, detail_g);
+		vec3 refl_col = mix(vec3(0.54, 0.46, 0.32), brass_color, seat);
 		albedo = mix(refl_col, tungsten_color, is_core);
 		metallic = mix(0.95, 0.15, is_core);
-		roughness = mix(0.12, 0.24, is_core);
-		spec = 0.92;
+		roughness = mix(0.21 + 0.22 * seat, 0.24, is_core);
+		spec = mix(0.65, 0.31, seat);
 		spec_exp = 48.0;
-		float dish_bounce = (1.0 - detail_g * 0.72) * 0.82;
+		float dish_bounce = (1.0 - detail_g * 0.72) * mix(0.82, 0.41, seat);
 		emission += tungsten_color * mix(dish_bounce, 1.85, is_core) * beam_intensity;
 	}
 
@@ -114,7 +117,7 @@ void fragment() {
 
 	// Authored highlights supplement a powered district or active lamp. The
 	// standard PBR response to real lights remains independent of this fill.
-	vec3 base_ambient = albedo * (0.085 + 0.13 * ndotl_moon) * (0.55 + 0.45 * detail_g);
+	vec3 base_ambient = albedo * (0.26 + 0.52 * ndotl_moon) * (0.55 + 0.45 * detail_g);
 	vec3 metallic_spec = mix(moon_rim_color, brass_color * 0.85, step(0.52, zone) * step(zone, 0.85)) * spec_moon * mix(0.36, 0.58, metallic);
 	vec3 warm_bounce_spec = tungsten_color * spec_warm * 0.26 * beam_intensity * mix(0.38, 1.0, step(0.50, zone));
 	vec3 rim_edge = moon_rim_color * fresnel * top_crescent * 0.34;

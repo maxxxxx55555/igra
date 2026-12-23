@@ -40,17 +40,17 @@ void fragment() {
 		NORMAL = film_normal(NORMAL, v_xz, pool, footprint, TIME, mat3(VIEW_MATRIX), glint);
 		float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		fresnel = min(rim * rim * rim * rim, 0.55);
-		ALBEDO += vec3(0.019, 0.023, 0.028) * pool;
+		ALBEDO *= 1.0 - 0.18 * pool;
 		ROUGHNESS = mix(0.77, 0.28, pool * mix(0.72, 1.0, near_film));
 		SPECULAR = mix(0.16, 0.35, pool);
 		if (powered) {
-			EMISSION = 0.26 * vec3(1.0, 0.87, 0.68) * water_sheen(v_xz, pool, fresnel, footprint, TIME, glint);
+			EMISSION = 0.31 * vec3(1.0, 0.70, 0.36) * water_sheen(v_xz, pool, fresnel, footprint, TIME, glint);
 			if (reflection_strength > 0.0) {
 				vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
 				EMISSION += min(night_reflection(ray, fresnel, footprint), vec3(0.04)) * (reflection_strength * pool);
 			}
 		}
 	}
-	EMISSION = min(EMISSION, vec3(0.022));
+	EMISSION = min(EMISSION, vec3(0.022, 0.016, 0.010));
 	ALPHA = 0.62 * film_opacity(pool, soaked, fresnel) * wetness;
 }

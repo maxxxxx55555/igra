@@ -54,19 +54,22 @@ void fragment() {
 	float lit = powered * smoothstep(0.095, 0.19, dot(v_lamp, vec3(0.27, 0.59, 0.14)));
 	if (lit > 0.0 && shattered < 0.5 && v_room.w < 0.5) {
 		float transmission = 0.78;
+		float amber_cloth = 0.0;
 		if (interior > 0.5) {
 			float x = mix(UV.x, 1.0 - UV.x, step(0.5, v_room.y));
 			float hem = 0.12 + 0.26 * v_room.y + 0.07 * UV.y;
 			float curtain = 1.0 - smoothstep(hem - 0.03, hem + 0.03 + fringe, x);
-			float fold = 0.76 + 0.24 * cos(31.4 * x);
+			float fold = 0.5 + 0.5 * cos(31.4 * x + 0.6 * UV.y);
+			amber_cloth = curtain * fine * (0.5 + 0.5 * fold);
 			float slat = smoothstep(0.29, 0.64 + fringe, fract(UV.y * 7.0 + v_room.y));
 			float blind = step(0.66, v_room.x) * (1.0 - smoothstep(0.34, 0.48, UV.y));
-			float fabric = mix(1.0, 0.32 * fold, curtain) * mix(1.0, 0.50 + 0.32 * slat, blind);
+			float fabric = mix(1.0, 0.20 + 0.24 * fold, curtain) * mix(1.0, 0.50 + 0.32 * slat, blind);
 			float pool = 1.0 - 0.45 * smoothstep(0.06, 0.67, length(UV - vec2(stile_x, 0.32)));
 			transmission = mix(0.64, fabric * pool, fine);
 		}
 		vec3 tungsten = vec3(0.98, 0.70, 0.43);
 		vec3 shade = mix(tungsten * max(max(v_lamp.r, v_lamp.g), v_lamp.b), v_lamp, 0.59);
+		shade *= mix(vec3(1.0), vec3(1.12, 0.79, 0.52), amber_cloth);
 		EMISSION = min(vec3(0.25, 0.19, 0.12), shade * ((0.31 + 0.22 * v_room.y) * transmission * v_tv * lit * (1.0 - frame)));
 	}
 }

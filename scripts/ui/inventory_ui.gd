@@ -32,6 +32,8 @@ const QUICK_ICON: float = 36.0
 const QUICK_KEY_POS := Vector2(4.0, 0.0)
 const HINT_INK := ThemeProvider.COLOR_TEXT
 const USE_GUARD_MS := 280
+## A quick slot whose item the player does not have: still a drop target, not a possession.
+const UNOWNED_ALPHA := 0.30
 
 var _selected: int = -1
 var _filter: int = -1
@@ -120,6 +122,7 @@ func _wire() -> void:
 	EventBus.inventory_changed.connect(_refresh)
 	EventBus.settings_changed.connect(_on_settings_changed)
 	EventBus.ammo_changed.connect(_on_ammo_changed)
+	EventBus.flashlight_state_changed.connect(_on_hands_changed)
 	EventBus.player_health_changed.connect(_on_health_changed)
 	LocalizationManager.language_changed.connect(_on_language_changed)
 	InventoryManager.restored.connect(_reset_selection)
@@ -140,6 +143,7 @@ func _exit_tree() -> void:
 	EventBus.inventory_changed.disconnect(_refresh)
 	EventBus.settings_changed.disconnect(_on_settings_changed)
 	EventBus.ammo_changed.disconnect(_on_ammo_changed)
+	EventBus.flashlight_state_changed.disconnect(_on_hands_changed)
 	EventBus.player_health_changed.disconnect(_on_health_changed)
 	LocalizationManager.language_changed.disconnect(_on_language_changed)
 	InventoryManager.restored.disconnect(_reset_selection)
@@ -170,6 +174,9 @@ func _on_visibility() -> void:
 		return
 	_reset_selection()
 	if is_visible_in_tree() and not has_meta(&"fade_out"):
+		var weapons := _weapon_manager()
+		if weapons != null and not weapons.weapon_switched.is_connected(_on_hands_changed):
+			weapons.weapon_switched.connect(_on_hands_changed)
 		_refresh()
 		_focus_selected()
 
@@ -184,7 +191,11 @@ func _on_health_changed(_health: float) -> void:
 		_refresh_status()
 
 func _on_ammo_changed(_current: int, _reserve: int) -> void:
+	_on_hands_changed()
+
+func _on_hands_changed(_change: Variant = null) -> void:
 	if is_visible_in_tree():
+		_refresh_quick_strip()
 		_refresh_status()
 
 func _on_language_changed(_language: String) -> void:
@@ -401,6 +412,13 @@ func _build_footer() -> void:
 		icon_box.position = (QUICK_TARGET - Vector2(QUICK_ICON, QUICK_ICON)) / 2.0
 		icon_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		target.add_child(icon_box)
+		var count := KIT.label("", 14, KIT.TEXT, true)
+		count.name = "Count"
+		count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		count.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		target.add_child(count)
+		count.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
 		strip.add_child(target)
 		_quick_targets.append(target)
 	# Stack both input hints together, leaving the vitals a separate column.
@@ -419,7 +437,7 @@ func _tab(handler: Callable) -> Button:
 	tab.focus_mode = Control.FOCUS_ALL
 	tab.mouse_filter = Control.MOUSE_FILTER_PASS
 	tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tab.custom_minimum_size.y = 48.0
+	tab.custom_minimum_size.y = UISFX.pulse_touch_height()
 	tab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tab.add_theme_font_size_override("font_size", 16)
 	tab.pressed.connect(handler)
@@ -429,7 +447,7 @@ func _tab(handler: Callable) -> Button:
 func _action(text: String, enabled: bool, reason: String, handler: Callable, kind: StringName = &"action") -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size.y = 48.0
+	button.custom_minimum_size.y = UISFX.pulse_touch_height()
 	button.disabled = not enabled
 	button.tooltip_text = "" if enabled else reason
 	button.focus_mode = Control.FOCUS_ALL
@@ -553,7 +571,10 @@ func _mark_selection() -> void:
 		if cell is Button:
 			var selected: bool = cell.get_meta(&"pack_index") == _selected
 			KIT.style_button(cell, &"slot", selected)
-			if not selected:
+			if selected:
+				cell.add_theme_stylebox_override(&"normal", UnslopThemeStyler.finish_box(
+					cell.get_theme_stylebox(&"normal"), UnslopThemeStyler.Finish.SELECTED))
+			else:
 				var face := cell.get_theme_stylebox(&"normal") as StyleBoxFlat
 				face.border_color = cell.get_meta(&"rim")
 				face.border_width_bottom = 2
@@ -580,7 +601,7 @@ func _cell(index: int, data: ItemData, count: int) -> Button:
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_filter = Control.MOUSE_FILTER_PASS
 	button.custom_minimum_size = SLOT
-	button.icon = data.icon
+	button.icon = ITEM_ICONS.texture(data.id)
 	button.expand_icon = true
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -610,7 +631,7 @@ func _refresh_detail() -> void:
 	_clear(_actions)
 	var slot: Variant = InventoryManager.slots[_selected] if _selected >= 0 and _selected < InventoryManager.slots.size() else null
 	var data := ItemDatabase.get_item(slot["item_id"]) if slot != null else null
-	_preview.texture = data.icon if data != null else null
+	_preview.texture = ITEM_ICONS.texture(data.id) if data != null else null
 	if data == null:
 		_detail.add_child(_line(LocalizationManager.t("INV_PACK_EMPTY" if _used_slots() == 0 else "INV_SELECT"), 18, KIT.TEXT_DIM))
 		return
@@ -696,21 +717,36 @@ func _refresh_equipment() -> void:
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.tooltip_text = row.text
-		row.custom_minimum_size = Vector2(174.0, 48.0)
+		row.custom_minimum_size = Vector2(174.0, UISFX.pulse_touch_height())
 		row.add_theme_font_size_override("font_size", 14)
 		_equip_rows.add_child(row)
 
 ## One target per quick-bar key: drop an item on it to bind it, right-click puts the slot back to its default.
+## The picture, the count and the lit frame are the bar's own (quick_slots.gd); a slot without its item is dimmed.
 func _refresh_quick_strip() -> void:
 	var bound: Array = QUICK_SLOTS.read()
+	var player := get_tree().get_first_node_in_group("player")
+	var held := QUICK_SLOTS.held_item(player)
 	for i in _quick_targets.size():
-		var icon_box := _quick_targets[i].get_node("IconBox") as Control
-		var id := StringName(bound[i])
+		var target := _quick_targets[i]
+		var icon_box := target.get_node("IconBox") as Control
+		var id := QUICK_SLOTS.shown_item(StringName(bound[i]), held)
 		if icon_box.get_meta(&"bound_id", &"") != id:
 			_clear(icon_box)
 			ITEM_ICONS.draw_icon(icon_box, id, QUICK_ICON)
 			icon_box.set_meta(&"bound_id", id)
-		_quick_targets[i].tooltip_text = LocalizationManager.t("HUD_FLASHLIGHT") if id == &"flashlight" else LocalizationManager.name_for("ITEM_", id)
+		var owned := QUICK_SLOTS.owns(id)
+		icon_box.modulate.a = 1.0 if owned else UNOWNED_ALPHA
+		var count := target.get_node("Count") as Label
+		count.text = QUICK_SLOTS.count_text(id, player) if owned else "-"
+		count.add_theme_color_override("font_color", KIT.TEXT if owned else KIT.TEXT_DIM)
+		KIT.style_button(target, &"slot", id == held)
+		var face := target.get_theme_stylebox(&"normal") as StyleBoxFlat
+		if not owned:
+			face.border_color = KIT.EDGE_DIM
+		if target.get(&"_base") != null:
+			target.set(&"_base", face)  # mid-drag the cell puts this frame back itself
+		target.tooltip_text = LocalizationManager.t("HUD_FLASHLIGHT") if id == &"flashlight" else LocalizationManager.name_for("ITEM_", id)
 
 ## Keyboard alternative to dragging an item over the quick bar.
 func _bind_selected(event: InputEvent, index: int) -> void:
@@ -737,7 +773,10 @@ func _refresh_status() -> void:
 		lines.append("%s: %s" % [LocalizationManager.t("INV_WEAPONS"), ", ".join(carried)])
 	_vitals.text = "\n".join(lines)
 
-func _drawn_weapon() -> StringName:
+func _weapon_manager() -> WeaponManager:
 	var player := get_tree().get_first_node_in_group("player")
-	var weapons := player.get_node_or_null("WeaponManager") as WeaponManager if player != null else null
+	return player.get_node_or_null("WeaponManager") as WeaponManager if player != null else null
+
+func _drawn_weapon() -> StringName:
+	var weapons := _weapon_manager()
 	return weapons.equipped if weapons != null else &""

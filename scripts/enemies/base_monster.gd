@@ -396,7 +396,8 @@ func _boss_keep_near_player(delta: float) -> void:
 		# player_ref ставится только DetectArea: если бот улетел за её
 		# радиус, босс терял игрока навсегда. Добираем ссылку по группе.
 		player_ref = get_tree().get_first_node_in_group("player")
-	if not player_ref or not is_instance_valid(player_ref):
+	if not is_instance_valid(player_ref) or player_ref.is_queued_for_deletion() or not player_ref.is_inside_tree():
+		player_ref = null
 		return
 	# Boss-phase softlock (IDEAL_GAP_REPORT #2): measured via 2026-09-20
 	# autoplay logs — P2/P3 chase pathing occasionally dips the boss below
@@ -425,6 +426,8 @@ func _physics_process(delta: float) -> void:
 	if ambush_airborne:
 		return
 	delta = clampf(delta, 0.0, 0.05) if is_finite(delta) else 0.0
+	if is_instance_valid(player_ref) and (not player_ref.is_inside_tree() or player_ref.is_queued_for_deletion()):
+		_on_detect_body_exited(player_ref)
 	_boss_keep_near_player(delta)
 	_update_anim(delta)
 	if _net_active:
@@ -1847,15 +1850,24 @@ func play_cue(cue: StringName, min_interval: float = 2.0) -> void:
 		stream.set_meta(&"clip_path", path)
 	var gain := minf(float(data.get("db", -6.0)), -6.0)
 	var span: Vector2 = data.get("span", Vector2.ZERO)
-	if cue == &"death" and span != Vector2.ZERO and is_instance_valid(_vocal) and _vocal.playing \
-			and _vocal.stream == stream and _vocal.get_meta(&"vocal_owner", 0) == get_instance_id() and not AudioManager.is_suspended():
+	# One throat per creature. A fatal release can finish its own cry even
+	# when combat filled the pool; never displace another creature's tell.
+	if cue == &"death" and is_instance_valid(_vocal) and _vocal.playing \
+			and _vocal.get_meta(&"vocal_owner", 0) == get_instance_id() and not AudioManager.is_suspended() \
+			and ((_vocal.stream == stream and span != Vector2.ZERO) or AudioManager.admit_clip(stream, _vocal)):
+		AudioManager._cancel_envelope(_vocal)
 		_vocal.stop()
+		_vocal.stream = stream
 		_vocal.global_position = global_position
 		_vocal.volume_db = gain
 		_vocal.pitch_scale = 1.0
-		AudioManager.play_foley_slice(_vocal, span)
+		if span == Vector2.ZERO:
+			_vocal.play()
+		else:
+			AudioManager.play_foley_slice(_vocal, span)
 		return
-	var voice := am.play_sound_3d(stream, global_position, gain, &"Combat", span) as AudioStreamPlayer3D
+	var register := 0.76 if cue == &"growl" else 1.0
+	var voice := am.play_sound_3d(stream, global_position, gain, &"Combat", span, register) as AudioStreamPlayer3D
 	if is_instance_valid(voice) and voice.playing:
 		_vocal = voice
 		voice.set_meta(&"vocal_owner", get_instance_id())
@@ -1863,14 +1875,10 @@ func play_cue(cue: StringName, min_interval: float = 2.0) -> void:
 	# or scream. Give its distinct release one more pooled slot after that edge.
 	if voice == null and cue == &"death" and span != Vector2.ZERO and AudioManager.is_unlocked() and not AudioManager.is_suspended():
 		get_tree().create_timer(0.08, false).timeout.connect(_release_death_tail.bind(stream, global_position, gain, span), CONNECT_ONE_SHOT)
-	if is_instance_valid(voice) and cue == &"growl":
-		# Distinguish this low, distant warning from the actual attack.
-		# AudioManager resets pitch on each checkout of a pooled voice.
-		voice.pitch_scale = 0.76
 
 func _release_death_tail(stream: AudioStream, point: Vector3, gain: float, span: Vector2) -> void:
 	if ai_state == State.DEAD and not is_queued_for_deletion() and GameManager.is_playing() and not AudioManager.is_suspended():
-		AudioManager.play_sound_3d(stream, point, gain, &"Combat", span)
+		AudioManager.play_sound_3d(stream, point, gain, &"Combat", span, 1.0)
 
 ## RESCUE WAVE P2.5: boss/mini-boss encounter-start one-shot (architect/
 ## tvar stings) — separate from play_cue() above since those are

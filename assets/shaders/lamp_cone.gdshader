@@ -33,8 +33,10 @@ void fragment() {
 	float head = smoothstep(0.012, 0.15, v_along);
 	float tail = (1.0 - smoothstep(0.65, 0.96, v_along)) * pow(1.0 - v_along, vertical_fade * 0.55);
 	float mu = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
-	float edge = smoothstep(0.15 + min(fwidth(mu), 0.07), 0.78, mu) * pow(mu, fresnel_power * 0.65);
-	ALBEDO = mix(sodium_color, cone_color, 0.10);
+	float edge = smoothstep(0.09 + min(fwidth(mu), 0.07), 0.84, mu) * pow(mu, fresnel_power * 0.55);
+	// Dense air just below the shade picks up more of the wick colour.
+	float wick = (1.0 - smoothstep(0.12, 0.56, v_along)) * edge;
+	ALBEDO = mix(sodium_color, cone_color, 0.10) * mix(vec3(0.87, 0.83, 0.75), vec3(1.09, 1.0, 0.88), wick);
 	// Additive blend multiplies by alpha once; no squared density or lit DARK stage.
 	ALPHA = 0.63 * intensity * head * tail * edge * v_distance_gain * smoothstep(1.2, 3.5, -VERTEX.z);
 }

@@ -105,11 +105,8 @@ func _build() -> void:
 	_telemetry.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
 	_telemetry.add_theme_constant_override("line_spacing", 6)
 	var plate := StyleBoxFlat.new()
-	plate.bg_color = ThemeProvider.COLOR_BG_PANEL
-	plate.border_color = ThemeProvider.COLOR_SODIUM
-	plate.border_width_left = 2
 	plate.set_content_margin_all(20)
-	_telemetry.add_theme_stylebox_override("normal", plate)
+	_telemetry.add_theme_stylebox_override("normal", UnslopThemeStyler.finish_box(plate, UnslopThemeStyler.Finish.CARD))
 	add_child(_telemetry)
 
 	var fit := func() -> void:
@@ -250,7 +247,7 @@ func _ed_btn(parent: Container, key: String, cb: Callable) -> Button:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	CraftThemeBridge.prepare_editorial(b, false)
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	b.custom_minimum_size.y = maxf(48.0, UiScale.min_touch())
+	b.custom_minimum_size.y = UISFX.pulse_touch_height()
 	b.add_theme_font_size_override("font_size", 18)
 	b.pressed.connect(cb)
 	parent.add_child(b)

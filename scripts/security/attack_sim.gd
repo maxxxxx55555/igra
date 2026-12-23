@@ -466,7 +466,7 @@ func _check_lan_payload_validation() -> void:
 # ── economy: absurd values can't desync CoinWallet ─────────────────────
 ## The balance belongs to its run: a new run with this wallet, bound the way a load binds it.
 func _bind_wallet(coins: Variant) -> void:
-	SaveSystem._run_id = SaveSystem._new_run_id()
+	SaveSystem._run_id = _SaveStore._new_run_id()
 	_ok(SaveSystem._bind_economy({"wallet": {"coins": coins, "purchase_marker": SecurityVault.purchase_marker()}}, SaveSystem._run_id), "a run binds a wallet of %s" % [coins])
 
 func _check_coin_wallet_absurd_values() -> void:

@@ -8,8 +8,8 @@ const RIM_CODE := "shader_type spatial;\n" \
 	+ "\tfloat rim = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);\n" \
 	+ "\tALBEDO = rim_color;\n" \
 	+ "\tMETALLIC = 0.38;\n" \
-	+ "\tROUGHNESS = 0.29;\n" \
-	+ "\tALPHA = smoothstep(0.44, 0.90, rim) * 0.76;\n" \
+	+ "\tROUGHNESS = 0.47;\n" \
+	+ "\tALPHA = smoothstep(0.41, 0.91, rim) * mix(0.62, 0.37, smoothstep(0.84, 1.0, rim));\n" \
 	+ "}\n"
 
 static var _rim: ShaderMaterial = null

@@ -116,7 +116,7 @@ func _ready() -> void:
 	var title := _label(heading, "WORKBENCH_TITLE")
 	var close := _button(heading, "ui_close", UIManager.close.bind(&"workbench"))
 	close.autowrap_mode = TextServer.AUTOWRAP_OFF
-	close.custom_minimum_size = Vector2(144, 48)
+	close.custom_minimum_size.x = 144.0
 	close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var tabs := _row(body)
 	ThemeSetup.reserve_focus_gap(tabs)
@@ -332,6 +332,11 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 	for i in RECIPES.size():
 		var row := _button(recipes, "", _select_recipe.bind(i))
 		KIT.style_choice(row)
+		# Icon-and-label recipe rows have no button text, so the modal's text-button
+		# watcher deliberately skips them. Give their latched selection its own brass rail.
+		var selected_face := UnslopThemeStyler.finish_box(row.get_theme_stylebox(&"pressed"), UnslopThemeStyler.Finish.SELECTED)
+		row.add_theme_stylebox_override(&"pressed", selected_face)
+		row.add_theme_stylebox_override(&"hover_pressed", selected_face)
 		row.toggle_mode = true
 		row.button_group = group
 		var labels := _row(row)
@@ -387,7 +392,7 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 	CraftThemeBridge.prepare_action(_create_btn, true)
 	_create_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
 	for step: Button in [_less, _more]:
-		step.custom_minimum_size.x = 48.0
+		step.custom_minimum_size.x = UISFX.pulse_touch_height()
 
 
 func _select_recipe(idx: int) -> void:

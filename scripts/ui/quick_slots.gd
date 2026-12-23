@@ -82,6 +82,42 @@ static func group_of(item_id: StringName) -> Array:
 			return group
 	return []
 
+## The item a slot stands for right now: of its guns the drawn one, else the first one owned. A lone shotgun is not a rifle.
+static func shown_item(item_id: StringName, held: StringName) -> StringName:
+	var group: Array = group_of(item_id)
+	if group.has(held):
+		return held
+	for gun: StringName in group:
+		if ProgressTracker.has_weapon(String(gun)):
+			return gun
+	return item_id
+
+## What the hands of the player hold: the drawn gun, else the flashlight while it is lit.
+static func held_item(player: Node) -> StringName:
+	if player == null:
+		return &""
+	var weapons := player.get_node_or_null(^"WeaponManager") as WeaponManager
+	if weapons != null and weapons.has_weapon_equipped():
+		return weapons.equipped
+	return &"flashlight" if player.get(&"flashlight_enabled") == true else &""
+
+static func owns(item_id: StringName) -> bool:
+	var group: Array = group_of(item_id)
+	if group.is_empty():
+		return item_id == &"flashlight" or InventoryManager.count_of(item_id) > 0
+	return group.any(func(gun: StringName) -> bool: return ProgressTracker.has_weapon(String(gun)))
+
+## The count under a slot, the same on the bar and in the pack: the rounds `shown` can still fire, or the stack. The flashlight has none.
+static func count_text(shown: StringName, player: Node) -> String:
+	if shown == &"flashlight":
+		return ""
+	if group_of(shown).is_empty():
+		return str(InventoryManager.count_of(shown))
+	if not owns(shown):
+		return "-"
+	var weapons := player.get_node_or_null(^"WeaponManager") as WeaponManager if player != null else null
+	return str(weapons.rounds(shown) if weapons != null else maxi(0, ProgressTracker.ammo))
+
 ## The slots the bar shows, as indices of the six: the flashlight always, a gun slot once a gun of its group is owned (ProgressTracker), any other once the player holds one of its item or bound
 ## it themselves (a binding that is not the default stays when the stack is gone). The key N of the bar is the Nth of these.
 static func visible_slots() -> Array[int]:

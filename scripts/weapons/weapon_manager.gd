@@ -178,8 +178,10 @@ func _spawn(id: StringName) -> void:
 	var viewmodel_light := OmniLight3D.new()
 	viewmodel_light.name = "ViewmodelLight"
 	viewmodel_light.light_cull_mask = 2
-	viewmodel_light.light_color = Color(0.84, 0.86, 0.88)
-	viewmodel_light.light_energy = 0.6
+	# A hand's width from the gun: any more than this clips blued steel and dark cloth to white.
+	viewmodel_light.light_color = Color(0.92, 0.84, 0.70)
+	viewmodel_light.light_energy = 0.07
+	viewmodel_light.light_specular = 0.35
 	viewmodel_light.light_indirect_energy = 0.0
 	viewmodel_light.omni_range = 1.2
 	viewmodel_light.shadow_enabled = false
@@ -283,6 +285,11 @@ func reload() -> bool:
 
 func reserve() -> int:
 	return maxi(0, ProgressTracker.ammo)
+
+## Every round `id` can still fire: what is in its magazine and the shared reserve.
+func rounds(id: StringName) -> int:
+	var weapon := _weapons.get(id) as WeaponBase
+	return reserve() + (maxi(0, weapon.current_ammo) if weapon != null else 0)
 
 ## Hands over up to `count` rounds from the reserve (a reload).
 func take_ammo(count: int) -> int:

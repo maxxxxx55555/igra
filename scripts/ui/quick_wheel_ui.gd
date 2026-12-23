@@ -112,11 +112,15 @@ func _drag_by(motion: Vector2) -> void:
 	_highlight = next
 	_caption.text = ""
 	if next >= 0:
-		var item_id := StringName(QUICK_SLOTS.read()[next])
+		var item_id := _shown(QUICK_SLOTS.read()[next])
 		_caption.text = LocalizationManager.t("SCR_FONARIK") if item_id == &"flashlight" else LocalizationManager.name_for("ITEM_", item_id, "")
 	for i: int in _icons.get_child_count():
 		(_icons.get_child(i) as Control).modulate.a = 1.0 if i == _highlight else 0.65
 	queue_redraw()
+
+## A sector shows the gun it draws, like the bar does.
+func _shown(item_id: StringName) -> StringName:
+	return QUICK_SLOTS.shown_item(item_id, QUICK_SLOTS.held_item(get_tree().get_first_node_in_group("player")))
 
 func _rebuild_icons() -> void:
 	for child: Node in _icons.get_children():
@@ -130,7 +134,7 @@ func _rebuild_icons() -> void:
 		root.modulate.a = 0.65
 		_icons.add_child(root)
 		if StringName(bound[i]) != &"":
-			preload("res://scripts/ui/item_icons.gd").draw_icon(root, StringName(bound[i]), 40.0)
+			preload("res://scripts/ui/item_icons.gd").draw_icon(root, _shown(bound[i]), 40.0)
 
 func _draw() -> void:
 	if not _open:

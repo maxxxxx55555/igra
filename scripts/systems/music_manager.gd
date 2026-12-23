@@ -464,7 +464,7 @@ func _play_track(stream: AudioStream, new_mood: Mood, instant: bool) -> void:
 		next.volume_db = _track_db(new_mood)
 	elif next.playing and next.stream != stream and next.volume_db > MUTE_DB:
 		_fade = _new_fade()
-		_fade.tween_property(next, "volume_linear", 0.0, 0.09)
+		_fade.tween_property(next, "volume_linear", 0.0, 0.09).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		_fade.tween_callback(_crossfade.bind(prev, next, stream, new_mood))
 	else:
 		_crossfade(prev, next, stream, new_mood)
@@ -503,7 +503,7 @@ func _crossfade(prev: AudioStreamPlayer, next: AudioStreamPlayer, stream: AudioS
 # start from the decks' actual gains rather than restarting from silence.
 func _mix_beds(t: float, prev: AudioStreamPlayer, next: AudioStreamPlayer,
 		out_gain: float, in_gain: float, target_gain: float) -> void:
-	var theta := t * PI * 0.5
+	var theta := smoothstep(0.0, 1.0, t) * PI * 0.5
 	var c := cos(theta)
 	prev.volume_linear = maxf(0.0001, out_gain * c)
 	next.volume_linear = Vector2(in_gain * c, target_gain * sin(theta)).length()

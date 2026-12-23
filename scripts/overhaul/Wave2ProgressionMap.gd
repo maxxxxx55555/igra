@@ -697,7 +697,7 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 	var d: float = roundf(134.0 * sf)
 	var pause_reserve: float = preload("res://scripts/ui/hud_touch_layout.gd").pause_extent(get_viewport()) + 12.0
 	var x0: float = vp_size.x - inset.z - 16.0 - pause_reserve - d
-	var y0: float = inset.y + 18.0
+	var y0: float = clampf(inset.y + 18.0, inset.y, maxf(inset.y, vp_size.y - inset.w - d - 27.0))
 	if _mini_btn != null:
 		_mini_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		_mini_btn.position = Vector2(x0, y0)

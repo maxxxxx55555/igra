@@ -168,8 +168,15 @@ static func _build_finishes() -> void:
 					var lit := finish in [Finish.LIFT, Finish.CARD_LIT, Finish.SELECTED]
 					if edge == 0:
 						color = AMBER.lerp(EDGE, 0.35) if lit else EDGE.lerp(MUTED, 0.10)
+						# Catch light on the upper lip only; a luminous outline flattens a plate.
+						if finish in [Finish.CARD, Finish.CARD_LIT, Finish.SELECTED]:
+							color = color.lerp(GOLD_HOT if y == 0 else SLATE, 0.30 if y == 0 else 0.64)
+					elif finish in [Finish.BAY, Finish.DOWN] and (x == 1 or y == 1):
+						color = COAL
+					elif finish in [Finish.BAY, Finish.DOWN] and (x == TILE - 2 or y == TILE - 2):
+						color = EDGE.lerp(AMBER, 0.16)
 					elif y == 1:
-						color = SLATE if finish in [Finish.DOWN, Finish.BAY] else color.lightened(0.09)
+						color = color.lerp(GOLD_HOT, 0.08)
 					elif y == TILE - 2:
 						color = AMBER if finish == Finish.SELECTED else color.darkened(0.22)
 					elif y == TILE - 3 and finish == Finish.SELECTED:

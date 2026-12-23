@@ -22,21 +22,28 @@ static func bind_inventory_icons() -> void:
 			item.icon = load(_texture_path(id)) as Texture2D
 
 
+## The one picture of an item, on the bar, in the pack grid and in the quick strip.
+static func texture(item_id: StringName) -> Texture2D:
+	var data := ItemDatabase.get_item(item_id)
+	if data != null and data.icon != null:
+		return data.icon
+	var path := _texture_path(item_id)
+	return load(path) as Texture2D if ResourceLoader.exists(path) else null
+
+
 static func draw_icon(parent: Control, item_id: StringName, size: float) -> void:
-	var tex_path: String = _texture_path(item_id)
-	if ResourceLoader.exists(tex_path):
-		var tex: Texture2D = load(tex_path) as Texture2D
-		if tex != null:
-			var icon_rect := TextureRect.new()
-			icon_rect.name = "IconTex_" + str(item_id)
-			# expand first: with the default keep-size mode the 128 px texture sets the minimum size and the size below is lost
-			icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon_rect.texture = tex
-			icon_rect.size = Vector2(size, size)
-			icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			parent.add_child(icon_rect)
-			return
+	var tex := texture(item_id)
+	if tex != null:
+		var icon_rect := TextureRect.new()
+		icon_rect.name = "IconTex_" + str(item_id)
+		# expand first: with the default keep-size mode the 128 px texture sets the minimum size and the size below is lost
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_rect.texture = tex
+		icon_rect.size = Vector2(size, size)
+		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		parent.add_child(icon_rect)
+		return
 	var draw := ColorRect.new()
 	draw.name = "IconDraw_" + str(item_id)
 	draw.size = Vector2(size, size)

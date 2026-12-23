@@ -104,14 +104,23 @@ def line(draw, path, text, x, y, size, width, color):
     raise ValueError(f"Text too wide: {text}")
 
 
-def slide(shot, lang, font, caption=None):
+def slide(shot, lang, font, caption=None, page=None):
     canvas = Image.new("RGB", (1920, 1080), "#05070a")
     draw = ImageDraw.Draw(canvas)
-    draw.rectangle((0, 0, 1919, HEADER - 1), fill="#080b10")
+    # A narrow band of sodium light behind the caption, never over gameplay.
+    for x in range(canvas.width):
+        warm = max(0.0, 1.0 - x / 1450) ** 2
+        draw.line((x, 0, x, HEADER - 1), fill=(8 + round(31 * warm), 12 + round(14 * warm), 17))
+    draw.rectangle((108, 23, 113, 112), fill=BRASS)
     x, y, right, bottom = FRAME
     heading, subtitle = caption if caption is not None else COPY[lang]
-    line(draw, font, heading.upper(), x, 22, 54, 1550, "#f8edda")
-    line(draw, font, subtitle, x, 84, 33, 1550, "#edbd72")
+    caption_width = right - x - (165 if page else 0)
+    line(draw, font, heading.upper(), x, 18, 54, caption_width, "#fff3dc")
+    line(draw, font, subtitle, x, 84, 32, caption_width, "#f4c682")
+    if page:
+        number, total = page
+        draw.line((right - 142, 27, right - 142, 65), fill="#725338", width=2)
+        line(draw, font, f"{number:02d} / {total:02d}", right - 117, 34, 25, 117, "#e8c799")
     for i in range(1920):
         weight = min(1, i / 280, (1919 - i) / 280)
         draw.point((i, HEADER - 2), tuple(round(a + (b-a)*weight)
@@ -129,11 +138,20 @@ def slide(shot, lang, font, caption=None):
 def feature(master, lang, font):
     image = ImageOps.fit(master, (1024, 500), Image.Resampling.LANCZOS, centering=(1, .5))
     draw = ImageDraw.Draw(image, "RGBA")
-    for x in range(490):
-        draw.line((x, 0, x, 499), fill=(8, 11, 16, int(211 * min(1, (490-x)/185))))
-    draw.line((44, 182, 117, 182), fill=BRASS, width=3)
-    line(draw, font, TITLE, 44, 211, 39, 294, "#fff3d9")
-    line(draw, font, COPY[lang][0], 44, 268, 29, 294, "#ffca73")
+    # Keep the right third of the master untouched. A smooth shoulder prevents
+    # a visible seam and gives both localized titles contrast on bright masters.
+    for x in range(625):
+        t = max(0.0, min(1.0, (625 - x) / 265))
+        draw.line((x, 0, x, 499), fill=(10, 13, 17, round(222 * t * t * (3 - 2 * t))))
+    display = ROOT / "assets/fonts/BebasNeue-Regular.ttf"
+    display = display if display.is_file() else font
+    line(draw, font, "SURVIVAL HORROR" if lang == "en" else "ХОРРОР НА ВЫЖИВАНИЕ",
+         46, 111, 19, 367, "#edba72")
+    draw.line((46, 143, 116, 143), fill=BRASS, width=3)
+    first, last = TITLE.split(" ", 1)
+    line(draw, display, first, 43, 164, 54, 356, "#fff2db")
+    line(draw, display, last, 42, 217, 83, 390, "#fff2db")
+    line(draw, font, COPY[lang][0], 46, 319, 31, 368, "#ffd491")
     return image
 
 
@@ -223,7 +241,7 @@ def main(argv=None):
                 key = (shot.size, hashlib.sha256(shot.tobytes()).digest())
                 if seen.setdefault(key, lang) != lang:
                     raise ValueError(f"Duplicate RU/EN capture: {source}")
-                slide(shot, lang, font, SLIDE_COPY.get(source.stem.casefold(), {}).get(lang)).save(
+                slide(shot, lang, font, SLIDE_COPY.get(source.stem.casefold(), {}).get(lang), (number, len(ru))).save(
                     stage / f"screenshots_{lang}/{number:02d}.png")
         for lang in COPY:
             folder = stage / f"screenshots_{lang}"

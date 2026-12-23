@@ -442,7 +442,7 @@ func play_physics_impact(world_pos: Vector3, material_kind: StringName, intensit
 	voice.stream = clip
 	_spatial_profile(voice, clip)
 	voice.global_position = world_pos
-	voice.volume_db = lerpf(-28.0, -11.0, sqrt(strength)) + _foley_rng.randf_range(-1.5, 0.5)
+	voice.volume_db = lerpf(-28.0, -11.0, sqrt(strength)) + detail_gain_db()
 	voice.max_db = voice.volume_db
 	voice.pitch_scale = lerpf(0.99, 1.01, strength) + _foley_rng.randf_range(-0.05, 0.05)
 	_impacts.append(voice)
@@ -484,7 +484,7 @@ func _release_voice(voice: AudioStreamPlayer3D) -> void:
 
 ## Positional one-shot. Every current caller is a combat sound (weapons, monster
 ## cues, hits, player hurt), so Combat is the default; pass &"Environment" for props. Returns the pooled player that took it.
-func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.0, bus: StringName = &"Combat", span := Vector2.ZERO) -> AudioStreamPlayer3D:
+func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.0, bus: StringName = &"Combat", span := Vector2.ZERO, authored_pitch := 0.0) -> AudioStreamPlayer3D:
 	# Player3D requests the legacy creature grunt just before player_damaged.
 	# Wait for confirmed damage and play only the dry impact above.
 	if bus == &"Combat" and stream == HURT_SFX:
@@ -504,6 +504,9 @@ func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.
 	player.stream = stream
 	_spatial_profile(player, stream)
 	_mix_one_shot(player, bus, volume_db)
+	# A vocal has an authored register. Set it before a timed source slice starts.
+	if authored_pitch > 0.0:
+		player.pitch_scale = authored_pitch
 	player.global_position = position
 	if span == Vector2.ZERO:
 		player.play()
@@ -534,6 +537,8 @@ func _take_player_3d() -> AudioStreamPlayer3D:
 	for pooled in _pool_3d:
 		if not pooled.playing and not pooled.stream_paused:
 			_cancel_envelope(pooled)
+			if pooled.has_meta(&"vocal_owner"):
+				pooled.remove_meta(&"vocal_owner")
 			return pooled
 	if _pool_3d.size() < _spatial_limit:
 		var fresh := AudioStreamPlayer3D.new()
@@ -694,12 +699,16 @@ func _resolve_sfx_bus(bus: StringName) -> StringName:
 		return bus
 	return &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
 
+# Four percent of linear amplitude, not four percent of a dB value.
+func detail_gain_db() -> float:
+	return linear_to_db(_foley_rng.randf_range(0.96, 1.04))
+
 func _mix_one_shot(voice: Node, bus: StringName, gain_db: float) -> void:
 	# Older callers still request a +9 dB boost for UI stingers.
 	voice.volume_db = minf(gain_db, 0.0) if bus == &"UI" else gain_db
 	voice.pitch_scale = 1.0
 	if bus in WORLD_SFX_BUSES or voice.stream.resource_path.begins_with(SFX_DIR + "interact/"):
-		voice.volume_db += _foley_rng.randf_range(-1.5, 0.5)
+		voice.volume_db += detail_gain_db()
 		voice.pitch_scale = _foley_rng.randf_range(0.95, 1.05)
 
 # A pickup or hit may arrive through both a spatial voice and a UI signal.

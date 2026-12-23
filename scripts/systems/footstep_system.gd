@@ -191,13 +191,13 @@ func _step_pitch(surface: String, state: int) -> Array:
 	var high := minf(1.06, center + 0.05 + (float(r[1]) - 1.05) * 0.2)
 	if surface in ["asphalt_wet", "puddle"]:
 		high -= 0.01 * WeatherSystem.rain_strength()
-	return [center - 0.05, high]
+	return [maxf(0.95, center - 0.05), minf(1.05, high)]
 
 func _play(stream: AudioStream, volume_db: float, pitch_range: Array) -> bool:
 	if stream == null or not AudioManager.admit_clip(stream, _audio_player):
 		return false
 	_audio_player.stream = stream
-	_audio_player.volume_db = volume_db + _rng.randf_range(-1.5, 0.5)
+	_audio_player.volume_db = volume_db + AudioManager.detail_gain_db()
 	var lo: float = float(pitch_range[0])
 	var hi: float = float(pitch_range[1])
 	var next_pitch := _rng.randf_range(lo, hi)
@@ -274,5 +274,5 @@ func _exit_tree() -> void:
 	if is_instance_valid(_audio_player):
 		_audio_player.stop()
 		_audio_player.stream = null
-	_streams.clear()
-	_step_stream = null
+	# The runtime reparents the same player on arrival; _ready will not run
+	# twice. This node owns its sample cache until the player is freed.

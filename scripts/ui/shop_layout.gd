@@ -47,7 +47,7 @@ static func fit(data: Dictionary, viewport: Vector2) -> void:
 	data.content.position = Vector2(24.0, 64.0)
 	data.content.size = Vector2(size.x - 48.0, size.y - (72.0 if compact else 132.0))
 	var close_button: Button = data.close_btn
-	close_button.size = Vector2(COMPACT_CLOSE_WIDTH if compact else 200.0, 48.0)
+	close_button.size = Vector2(COMPACT_CLOSE_WIDTH if compact else 200.0, UISFX.pulse_touch_height())
 	if compact:
 		close_button.position = Vector2(size.x - close_button.size.x - 16, 6)
 	else:
@@ -69,7 +69,11 @@ static func fit(data: Dictionary, viewport: Vector2) -> void:
 
 
 static func _on_shop_child(child: Node) -> void:
-	if child.name == &"ShopScroll":
+	if child is HBoxContainer and child.name == &"ShopTabs":
+		ThemeSetup.reserve_focus_gap(child)
+	elif child is Button and child.name == &"ShopRestore":
+		child.custom_minimum_size.y = UISFX.pulse_touch_height()
+	elif child.name == &"ShopScroll":
 		_finish_grid.call_deferred(child.get_instance_id())
 
 
@@ -106,8 +110,16 @@ static func _finish_card(card_id: int) -> void:
 	var resting := UnslopThemeStyler.finish_box(stock, UnslopThemeStyler.Finish.CARD)
 	var lit := UnslopThemeStyler.finish_box(stock, UnslopThemeStyler.Finish.CARD_LIT)
 	card.add_theme_stylebox_override(&"panel", resting)
+	var action := row.get_child(-1) as Button
+	var reset_light := func() -> void:
+		var engaged := (action != null and action.has_focus()) or card.get_global_rect().has_point(card.get_global_mouse_position())
+		card.add_theme_stylebox_override(&"panel", lit if engaged else resting)
 	card.mouse_entered.connect(card.add_theme_stylebox_override.bind(&"panel", lit))
-	card.mouse_exited.connect(card.add_theme_stylebox_override.bind(&"panel", resting))
+	card.mouse_exited.connect(reset_light)
+	if action != null:
+		action.custom_minimum_size.y = maxf(action.custom_minimum_size.y, UISFX.pulse_touch_height())
+		action.focus_entered.connect(card.add_theme_stylebox_override.bind(&"panel", lit))
+		action.focus_exited.connect(reset_light)
 	var bay := row.get_child(0) as PanelContainer
 	if bay != null:
 		bay.add_theme_stylebox_override(&"panel", UnslopThemeStyler.finish_box(

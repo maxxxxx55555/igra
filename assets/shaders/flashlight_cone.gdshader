@@ -37,9 +37,9 @@ void fragment() {
 	// give it a transparent band before either polygon silhouette.
 	float band = 0.045 + min(fwidth(incidence), 0.065);
 	float shoulder = smoothstep(band, mix(0.44, 0.76, edge_soft), incidence);
-	float column = incidence * shoulder * (0.82 + 0.18 * shoulder);
+	float column = incidence * shoulder * mix(0.64, 1.0, shoulder);
 	float mist = 0.94 + v_mist;
-	ALBEDO = beam_color.rgb * vec3(1.0, 0.96, 0.86);
+	ALBEDO = beam_color.rgb * mix(vec3(0.88, 0.82, 0.70), vec3(1.0, 0.98, 0.92), column);
 	EMISSION = vec3(0.0);
 	float density = max(0.0, axial * column * mist * v_strength);
 	ALPHA = density / (1.0 + 34.0 * density);

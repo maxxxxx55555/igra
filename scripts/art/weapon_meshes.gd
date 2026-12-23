@@ -230,20 +230,21 @@ static func _gun_materials(id: StringName) -> Array[Material]:
 		steel.albedo_texture = _finish_texture(false)
 		steel.uv1_scale = Vector3(0.78, 0.75, 1.0)
 		steel.uv1_offset = Vector3(0.07, 0.28, 0.0)
-		steel.albedo_color = Color(0.66, 0.69, 0.72) if id == &"pistol" else Color(0.83, 0.85, 0.87)
+		# Blued carbon steel: the swatch keeps the rubbed marks, the tint carries the oxide.
+		steel.albedo_color = Color(0.27, 0.33, 0.44) if id == &"pistol" else Color(0.34, 0.39, 0.47)
 		steel.metallic = 0.46 if id == &"pistol" else 0.53
 		steel.metallic_specular = 0.31
 		steel.roughness = 0.58 if id == &"pistol" else 0.45
 		var accent := StandardMaterial3D.new()
 		accent.metallic_specular = 0.18
 		if id == &"rifle":
-			accent.albedo_color = Color(1.0, 0.93, 0.83)
+			accent.albedo_color = Color(0.24, 0.36, 0.55)
 			accent.albedo_texture = _finish_texture(true)
 			accent.uv1_scale = Vector3(0.56, 0.92, 1.0)
 			accent.uv1_offset = Vector3(0.12, 0.28, 0.0)
 			accent.roughness = 0.52
 		else:
-			accent.albedo_color = Color(0.24, 0.265, 0.20) if id == &"shotgun" else Color(0.16, 0.17, 0.18)
+			accent.albedo_color = Color(0.115, 0.125, 0.10) if id == &"shotgun" else Color(0.085, 0.092, 0.10)
 			accent.roughness = 0.83
 		var pair: Array[Material] = [steel, accent]
 		_materials[id] = pair

@@ -34,10 +34,10 @@ static func run(r: Node) -> void:
 	_forged_ledger(r)
 	_restore(kept)
 
-## The vault's receipt of the Architect's defeat in `run`: no level is banked without one.
-static func _win(run: String) -> void:
+## The vault's receipt of the Architect's defeat in `run_id`: no level is banked without one.
+static func _win(run_id: String) -> void:
 	var wins: Dictionary = SecurityVault._cached_save.get(SecurityVault.CAMPAIGN_KEY, {}).duplicate()
-	wins[run] = 1
+	wins[run_id] = 1
 	SecurityVault._commit_profile({SecurityVault.CAMPAIGN_KEY: wins}, {})
 	SecurityVault.set("_bound_run", "")
 
