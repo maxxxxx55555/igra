@@ -6,11 +6,20 @@ class_name QuestTrackerHUD
 
 const _FADE := preload("res://scripts/ui/hud_fade.gd")
 const _SHOW_SEC: float = 9999.0
+## A new objective slides in from the radar's side; a changed count only warms its own line.
+const _SLIDE_PX: float = 14.0
+const _SLIDE_SEC: float = 0.32
+const _COUNT_GLOW_SEC: float = 0.5
+const _COUNT_GLOW := Color(1.0, 0.78, 0.42)
 
 var _panel: PanelContainer
 var _container: PanelContainer
+var _head: Label
 var _label: Label
 var _viewport: Viewport
+var _shown_key: String = ""
+var _slide: Tween
+var _glow: Tween
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -86,6 +95,16 @@ func _build_line() -> void:
 	_panel.add_theme_stylebox_override("panel", card)
 	UnslopThemeStyler.glass_surface(_panel, card.bg_color, 0.22)
 	add_child(_panel)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 0)
+	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(rows)
+	_head = Label.new()
+	_head.name = "ObjectiveHead"
+	_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_head.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
+	_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rows.add_child(_head)
 	_label = Label.new()
 	_label.name = "ObjectiveText"
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -94,7 +113,7 @@ func _build_line() -> void:
 	_label.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.draw.connect(_draw_milestones)
-	_panel.add_child(_label)
+	rows.add_child(_label)
 	_layout_line()
 
 func dock_under_radar(at: Vector2, width: float) -> void:
@@ -113,7 +132,9 @@ func _layout_line() -> void:
 		size.x = minf(212.0, vp.x - inset.x - inset.z - 32.0)
 		position = Vector2(vp.x - inset.z - size.x - 16.0, inset.y + 180.0)
 	var ratio := preload("res://scripts/ui/hud_touch_layout.gd").pixel_ratio(get_viewport())
-	_label.add_theme_font_size_override("font_size", maxi(16, ceili(10.0 / maxf(0.5, ratio))))
+	var least := ceili(10.0 / maxf(0.5, ratio))
+	_label.add_theme_font_size_override("font_size", maxi(16, least))
+	_head.add_theme_font_size_override("font_size", maxi(13, least))
 	_panel.size = Vector2(size.x, 0.0)
 	_panel.queue_sort()
 
@@ -173,10 +194,42 @@ func _refresh() -> void:
 		_label.accessibility_name = instruction + ". 2: " + I18nSync.t("MAP_STAGE_1") + ". 4: " + I18nSync.t("MAP_STAGE_2") + ". 6: " + I18nSync.t("PROMPT_REPAIR_FUSEBOX")
 	else:
 		_label.accessibility_name = instruction
-	_label.text = header + "\n" + marker + objective
+	# The header has its own quiet line; the relay count keeps that line free for 2 · 4 · 6.
+	_head.text = header
+	_head.visible = header != ""
+	var line := ("\n" if header == "" else "") + marker + objective
+	var counted := key == _shown_key and line != _label.text
+	var arrived := key != _shown_key
+	_shown_key = key
+	_label.text = line
 	_label.queue_redraw()
 	_layout_line()
+	if arrived:
+		_slide_in()
+	elif counted:
+		_warm_count()
 	_FADE.show_for([_container], _SHOW_SEC)
+
+func _slide_in() -> void:
+	if _slide != null and _slide.is_valid():
+		_slide.kill()
+	_panel.position.x = 0.0
+	if not is_visible_in_tree() or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		return
+	_panel.position.x = _SLIDE_PX
+	_panel.modulate.a = 0.0
+	_slide = create_tween()
+	_slide.tween_property(_panel, "position:x", 0.0, _SLIDE_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func _warm_count() -> void:
+	if _glow != null and _glow.is_valid():
+		_glow.kill()
+	_label.self_modulate = Color.WHITE
+	if not is_visible_in_tree() or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		return
+	_label.self_modulate = _COUNT_GLOW
+	_glow = create_tween()
+	_glow.tween_property(_label, "self_modulate", Color.WHITE, _COUNT_GLOW_SEC).set_trans(Tween.TRANS_SINE)
 
 func _on_setting_changed(key: String, _value: Variant) -> void:
 	if key == "objective_markers" or key == "clear_objectives":

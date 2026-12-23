@@ -17,10 +17,19 @@ const REST_ALPHA: float = 0.65
 const RESPONSE_CURVE: float = 1.6
 const DOUBLE_TAP_WINDOW: float = 0.3
 const PRESS_ANIM_RATE: float = 10.0
+## The look only; the input is always the raw thumb. The rim glow follows the push, a lifted knob
+## springs home, and the glass leans toward the thumb. Reduce UI Motion draws the raw state.
+const GLOW_RATE: float = 14.0
+const RETURN_RATE: float = 20.0
+const TILT_SQUASH: float = 0.045
+const TILT_SHIFT_PX: float = 2.0
 
 var _touch_index: int = -1
 var _knob_offset: Vector2 = Vector2.ZERO
 var _press_anim: float = 0.0
+var _drawn_knob: Vector2 = Vector2.ZERO
+var _tilt: Vector2 = Vector2.ZERO
+var _glow: float = 0.0
 var _last_tap_time: float = -1.0
 
 
@@ -76,6 +85,29 @@ func _process(delta: float) -> void:
 		if ring != null:
 			ring.modulate.a = lerpf(REST_ALPHA, 1.0, _press_anim)
 		queue_redraw()
+	_ease_look(delta)
+
+
+## Under a thumb the knob is drawn exactly where the thumb is: only the glow, the lean and the way home are eased.
+func _ease_look(delta: float) -> void:
+	var push := _knob_offset / _radius()
+	if _drawn_knob == _knob_offset and _tilt == push and _glow == push.length():
+		return
+	if bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		_drawn_knob = _knob_offset
+		_tilt = push
+		_glow = push.length()
+	else:
+		var follow := 1.0 - exp(-GLOW_RATE * delta)
+		_drawn_knob = _knob_offset if _touch_index != -1 else _drawn_knob.lerp(_knob_offset, 1.0 - exp(-RETURN_RATE * delta))
+		_tilt = _tilt.lerp(push, follow)
+		_glow = lerpf(_glow, push.length(), follow)
+		if _drawn_knob.distance_squared_to(_knob_offset) < 0.04:
+			_drawn_knob = _knob_offset
+		if _tilt.distance_squared_to(push) < 0.00002:
+			_tilt = push
+			_glow = push.length()
+	queue_redraw()
 
 
 # A drag can finish outside the pad or over a control that consumes the release.
@@ -167,8 +199,19 @@ func _radius() -> float:
 func _draw() -> void:
 	var pad_material := material as ShaderMaterial
 	pad_material.set_shader_parameter("pad_size", size)
-	pad_material.set_shader_parameter("knob_offset", _knob_offset)
+	pad_material.set_shader_parameter("knob_offset", _drawn_knob)
 	pad_material.set_shader_parameter("knob_radius", KNOB_RADIUS * lerpf(1.0, PRESS_SCALE, _press_anim))
 	pad_material.set_shader_parameter("press_amount", _press_anim)
-	pad_material.set_shader_parameter("deflection", _knob_offset.length() / maxf(1.0, _radius()))
+	pad_material.set_shader_parameter("deflection", _glow)
+	draw_set_transform_matrix(_lean_matrix())
 	draw_rect(Rect2(-Vector2.ONE * 6.0, size + Vector2.ONE * 12.0), Color.WHITE)
+
+
+## The disc foreshortens along the push, like a plate pressed at its rim.
+func _lean_matrix() -> Transform2D:
+	if _tilt.is_zero_approx() or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		return Transform2D.IDENTITY
+	var turn := Transform2D(_tilt.angle(), Vector2.ZERO)
+	var squash := Transform2D.IDENTITY.scaled(Vector2(1.0 - TILT_SQUASH * minf(_tilt.length(), 1.0), 1.0))
+	var centre := size * 0.5
+	return Transform2D(0.0, centre + _tilt * TILT_SHIFT_PX) * turn * squash * turn.affine_inverse() * Transform2D(0.0, -centre)

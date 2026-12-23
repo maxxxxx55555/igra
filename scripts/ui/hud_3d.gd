@@ -349,7 +349,7 @@ func _fit_status_rows() -> void:
 		return
 	_active_rows = mask
 	var stack: Control = $TopLeft
-	# Alpha alone leaves phantom rectangles over LOG in the accessibility tree.
+	# Alpha alone leaves phantom rectangles in the accessibility tree.
 	_hp_row.visible = hp
 	_stam_row.visible = stamina
 	if _thermal_badge != null:
@@ -396,7 +396,6 @@ func _fit_status_rows() -> void:
 	if backing != null:
 		backing.position = stack.position - Vector2(30, 8)
 		backing.size = stack.size + Vector2(42, 16)
-		_place_log_button()
 
 
 func _setup_thermal_comfort() -> void:
@@ -1011,7 +1010,7 @@ func _place_action_cluster(factor: float) -> void:
 	var usable := _TOUCH_LAYOUT.safe_rect(vp, _safe_area_inset)
 	Ref3HudDirector.deduplicate_joystick(self, vp, _safe_area_inset)
 	var joystick_end := ($BottomLeft as Control).get_global_rect().end.x - usable.position.x
-	_pubg_layout_report = _PUBG_TOUCH.apply_layout(touch_cluster, usable.size, usable.position, factor, _one_handed(), joystick_end)
+	_pubg_layout_report = _PUBG_TOUCH.apply_layout(touch_cluster, usable.size, usable.position, factor, _one_handed(), joystick_end, _weapon_present)
 	Wave2ComfortableHud.fit_hotbar(self, vp, _safe_area_inset)
 	# The module styles every control it places. Mark them so the older Wave 2
 	# skin does not overwrite the new tactical boxes on the next rest pass.
@@ -1022,8 +1021,9 @@ func _place_action_cluster(factor: float) -> void:
 			button.set_meta("_wave2_touch_style", true)
 
 	_place_map_button_in_arc()
-	_place_ammo_above_arc(vp)
+	_place_ammo_above_row(vp)
 	_tidy_touch_captions()
+	_park_interact(not _interact_live)
 	_layout_status()
 
 ## Wave 3: the shared plate/icon cache must not keep textures alive after the
@@ -1039,22 +1039,24 @@ func _place_map_button_in_arc() -> void:
 		btn.hide()
 
 
-func _place_ammo_above_arc(vp: Vector2) -> void:
+## The magazine reads just above the weapon slots, clear of the thumb that fires.
+func _place_ammo_above_row(vp: Vector2) -> void:
 	var ammo := get_node_or_null("AmmoCounter") as Control
-	if ammo == null:
+	var row: Rect2 = _pubg_layout_report.get("bar", Rect2())
+	if ammo == null or not row.has_area():
 		return
-	var rects: Dictionary = _pubg_layout_report.get("rects", {})
-	var top: float = vp.y
-	for button_name: String in rects:
-		if rects.has(button_name):
-			top = minf(top, (rects[button_name] as Rect2).position.y)
-	var h: float = ammo.offset_bottom - ammo.offset_top
-	var w: float = ammo.offset_right - ammo.offset_left
-	var bottom_y: float = maxf(160.0, top - 14.0)
-	ammo.offset_bottom = bottom_y - vp.y
-	ammo.offset_top = ammo.offset_bottom - h
-	ammo.offset_right = -24.0 - _safe_area_inset.z
-	ammo.offset_left = ammo.offset_right - w
+	var caption := ammo.get_node("AmmoCaption") as Label
+	var line := ceilf(caption.get_combined_minimum_size().y)
+	caption.size.y = line
+	ammo_val.position.y = line
+	ammo_val.size.y = ceilf(ammo_val.get_combined_minimum_size().y)
+	for label: Label in [caption, ammo_val]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var half: float = (ammo.offset_right - ammo.offset_left) * 0.5
+	ammo.offset_bottom = row.position.y - 6.0 - vp.y
+	ammo.offset_top = ammo.offset_bottom - line - ammo_val.size.y
+	ammo.offset_left = row.get_center().x - half - vp.x
+	ammo.offset_right = ammo.offset_left + half * 2.0
 
 
 func _tidy_touch_captions() -> void:
@@ -1165,7 +1167,7 @@ func _on_language_changed(_language: String) -> void:
 func _localize_static_labels() -> void:
 	var log_toggle := get_node_or_null("LogToggle") as Button
 	if log_toggle != null:
-		log_toggle.text = LocalizationManager.t("HUD_LOG_TOGGLE")
+		_name_log_button()
 	if noise_caption != null:
 		noise_caption.text = LocalizationManager.t("HUD_NOISE")
 	if vis_caption != null:
@@ -1653,6 +1655,7 @@ var _bar_shake_left: float = 0.0
 var _bar_rest: Vector2 = Vector2.ZERO
 
 func _on_player_damaged(_amount: float) -> void:
+	_attack_until = Time.get_ticks_msec() + _ATTACK_LINGER_MS  # being hit by something unseen still calls for the button
 	if _reduce_motion or bool(SettingsManager.get_setting("reduce_screen_shake", false)):
 		return
 	if _bar_shake_left <= 0.0:
@@ -2144,8 +2147,15 @@ func _on_player_hiding_changed(hiding: bool) -> void:
 		caption.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
 		_hide_overlay.add_child(caption)
 		caption.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
-		caption.offset_top = -160.0
-	(_hide_overlay.get_node("HideCaption") as Label).text = LocalizationManager.t("HUD_HIDDEN")
+	var line := _hide_overlay.get_node("HideCaption") as Label
+	line.text = LocalizationManager.t("HUD_HIDDEN")
+	line.add_theme_font_size_override("font_size", roundi(16.0 * maxf(1.0, _Sheet.sheet_scale(get_viewport()) * 0.7)))
+	# Above the slots and the magazine, which hold the bottom centre on touch.
+	var foot := -160.0
+	if has_touch_ui() and is_instance_valid(ammo_val):
+		foot = minf(foot, (ammo_val.get_parent() as Control).offset_top - 8.0)
+	line.offset_bottom = foot
+	line.offset_top = foot - line.get_combined_minimum_size().y
 	_hide_overlay.visible = hiding
 
 func _on_ammo_changed(current: int, reserve: int) -> void:
@@ -2186,8 +2196,109 @@ func _poll_weapon_state() -> void:
 	if present != _weapon_present:
 		if not present:
 			InputService.attack_held = false
+			_attack_until = 0
 		_weapon_present = present
 		_apply_ammo_caption()
+		if has_touch_ui():
+			_apply_button_size()  # the corner belongs to the drawn weapon, or to the thing in reach
+	_sync_context_buttons(player)
+
+## The two large actions are contextual on touch. Interact is on screen while something answers it, the
+## attack while a weapon is drawn or a fight is close; an empty street keeps only the ring. Both linger
+## for a moment, so a target at the edge of reach does not blink under the thumb.
+const _INTERACT_LINGER_MS: int = 250
+const _ATTACK_LINGER_MS: int = 2500
+const _THREAT_RANGE: float = 14.0
+var _interact_live := false
+var _interact_until: int = 0
+var _attack_live := true
+var _attack_until: int = 0
+var _context_ready := false
+
+func _sync_context_buttons(player: Node) -> void:
+	if not has_touch_ui():
+		return
+	var now := Time.get_ticks_msec()
+	if _interact_reachable(player):
+		_interact_until = now + _INTERACT_LINGER_MS
+	_set_interact_live(now < _interact_until)
+	if _attack_wanted(player):
+		_attack_until = now + _ATTACK_LINGER_MS
+	_set_attack_live(now < _attack_until)
+	_context_ready = true
+
+## The signal alone is not enough: a HUD built while something is already in reach never hears it, and a
+## shelter or a well answers Interact (to climb out) with nothing in the scanner's cone.
+func _interact_reachable(player: Node) -> bool:
+	if _interact_active:
+		return true
+	if not is_instance_valid(player):
+		return false
+	if player.get("_in_hiding") == true or bool(player.get_meta(&"inside_well", false)):
+		return true
+	var scan := player.get_node_or_null(^"Interactor") as Interactor
+	return scan != null and scan.current_target() != null
+
+## Bare hands strike too, so a fight brings the button back: a hit taken, a chase, a monster in the beam
+## or the tutorial's own attack step. Only a monster the player can see counts; the button is no detector.
+func _attack_wanted(player: Node) -> bool:
+	if _weapon_present or InputService.attack_held or _aiming_at_enemy or MusicManager.is_in_combat():
+		return true
+	if Time.get_ticks_msec() < _combat_until_ms or TutorialSystem._waiting_at("attack"):
+		return true
+	var actor := player as Node3D
+	if actor == null or not actor.is_inside_tree():
+		return false
+	for enemy: Node in get_tree().get_nodes_in_group("enemies"):
+		var body := enemy as Node3D
+		if body == null or not body.is_inside_tree() or body.get("ai_state") == BaseMonster.State.DEAD:
+			continue
+		if body.global_position.distance_squared_to(actor.global_position) < _THREAT_RANGE * _THREAT_RANGE and _monster_perceptible(body):
+			return true
+	return false
+
+func _set_interact_live(on: bool) -> void:
+	var btn := get_node_or_null("BottomRight/BtnInteract") as Button
+	if btn == null or on == _interact_live:
+		return
+	_interact_live = on
+	_park_interact(not on)
+	if on:
+		_pop_in(btn, 1.0)
+	else:
+		_FADE.fade_to(btn, 0.0, 0.16, "self_modulate:a")
+
+## A parked button keeps its place in the layout but takes no finger, focus or screen-reader stop.
+func _park_interact(parked: bool) -> void:
+	var btn := get_node_or_null("BottomRight/BtnInteract") as Button
+	if btn == null or not has_touch_ui():
+		return
+	btn.mouse_filter = Control.MOUSE_FILTER_IGNORE if parked else Control.MOUSE_FILTER_STOP
+	btn.focus_mode = Control.FOCUS_NONE if parked else Control.FOCUS_ACCESSIBILITY
+
+func _set_attack_live(on: bool) -> void:
+	var btn := get_node_or_null("BottomRight/BtnAttack") as Button
+	if btn == null or on == _attack_live:
+		return
+	_attack_live = on
+	if on:
+		btn.show()
+		_pop_in(btn, _TOUCH_REST)
+	elif _context_ready:
+		_FADE.fade_to(btn, 0.0, 0.2, "self_modulate:a", true)
+	else:
+		btn.hide()  # the first frame of a run starts calm
+
+func _pop_in(btn: Button, alpha: float) -> void:
+	btn.self_modulate.a = 0.0
+	_FADE.fade_to(btn, alpha, 0.12, "self_modulate:a")
+	btn.scale = Vector2.ONE
+	if _reduce_motion:
+		return
+	btn.pivot_offset = btn.size * 0.5
+	btn.scale = Vector2.ONE * 0.78
+	var pop := btn.create_tween()
+	pop.tween_property(btn, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 ## Inventory notifications cover crafting; the existing slow poll covers
 ## checkpoint restoration, which can replace the craft flags silently.
@@ -2288,7 +2399,7 @@ func _on_btn_pressed(btn: Button) -> void:
 	if OS.has_feature("mobile") and SettingsManager != null and SettingsManager.haptics_enabled():
 		Input.vibrate_handheld(15)
 
-## GOLD MASTER v4: BtnInteract gets a slow brass pulse while something is
+## GOLD MASTER v4: BtnInteract arrives with a slow brass pulse while something is
 ## in reach — the touch-only equivalent of the PC prompt label appearing.
 var _interact_pulse: Tween = null
 func _pulse_interact_button(on: bool) -> void:
@@ -2298,7 +2409,8 @@ func _pulse_interact_button(on: bool) -> void:
 		return
 	if _interact_pulse != null and _interact_pulse.is_valid():
 		_interact_pulse.kill()
-	_FADE.show_for([btn], 0.0, _TOUCH_REST, on, "self_modulate:a")
+	if is_inside_tree():
+		_sync_context_buttons(get_tree().get_first_node_in_group("player"))
 	if not on or _quiet:
 		btn.modulate = Color.WHITE
 		return
@@ -2436,6 +2548,8 @@ func _rest_touch_controls() -> void:
 		buttons.append(button)
 		button.button_down.connect(func() -> void: _FADE.show_for([button], 0.4, _TOUCH_REST, false, "self_modulate:a"))
 	_FADE.settle(buttons, _TOUCH_REST, "self_modulate:a")
+	if has_touch_ui() and not _interact_live:
+		($BottomRight/BtnInteract as Button).self_modulate.a = 0.0
 	_FADE.settle([get_node_or_null("BottomLeft/JoystickRing")], _TOUCH_REST)
 
 func _request_strobe() -> void:
@@ -2568,6 +2682,8 @@ func _mark_equipped(item: StringName, refresh: bool = false) -> void:
 		var border := slot.get_node_or_null("Border") as CanvasItem
 		if border != null:
 			border.modulate.a = 0.64 if selected else 0.18
+		if selected and not refresh:
+			_QUICK_SLOTS.pulse(slot, _reduce_motion)
 
 
 func _on_quick_slots_changed(key: String, _value: Variant) -> void:
@@ -2604,6 +2720,9 @@ func _use_quick_slot(index: int) -> void:
 		return
 	var item_id: StringName = _slot_items[index]
 	var group: Array = _weapon_group_of(item_id)
+	_QUICK_SLOTS.pulse(get_node_or_null("BottomCenter/Slot" + str(index)) as Control, _reduce_motion)
+	if has_touch_ui() and OS.has_feature("mobile") and SettingsManager.haptics_enabled():
+		Input.vibrate_handheld(12)
 	if not group.is_empty():
 		var weapons := _weapon_manager()
 		if weapons != null:
@@ -2647,6 +2766,7 @@ func _refresh_slot_badges() -> void:
 ## C8: only the slots of QuickSlots.visible_slots() are on the bar. The glyph grows and fades in over _SLOT_REVEAL_SEC (not with Reduce Flash); the first call, the bar being built, is silent.
 const _SLOT_REVEAL_SEC: float = 0.25
 var _slots_shown: bool = false
+var _slot_count := -1
 
 func _show_slots() -> void:
 	var shown: Array[int] = _QUICK_SLOTS.visible_slots()
@@ -2669,6 +2789,11 @@ func _show_slots() -> void:
 					tw.tween_property(art, "scale", Vector2.ONE, _SLOT_REVEAL_SEC)
 		slot.visible = now
 	_slots_shown = true
+	# The bag is docked to the last visible slot: a found item widens the row for both.
+	if shown.size() != _slot_count:
+		_slot_count = shown.size()
+		if is_inside_tree() and has_touch_ui():
+			_apply_button_size()
 
 ## docs/GAMEFEEL_SPEC.md, "New events to juice": item_picked_up -> a brief
 ## flash on the quick slot that received the item, opacity ramp only, <= 120 ms,
@@ -2728,16 +2853,15 @@ func _place_map_button() -> void:
 		return
 	btn.position = UiScale.log_map_row(get_viewport().get_visible_rect().size) + Vector2(UiScale.min_touch() * 1.5 + 8.0, 0.0)
 
-## Keep the message log just beneath the visible status rows.
+## The message log is the third key of the top-right cluster: log, radar, pause.
 func _add_log_button() -> void:
 	var btn := Button.new()
 	btn.name = "LogToggle"
-	btn.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
-	btn.add_theme_font_override("font", ThemeProvider.mono_font())
-	btn.text = LocalizationManager.t("HUD_LOG_TOGGLE")
+	btn.draw.connect(_draw_log_glyph.bind(btn))
 	btn.pressed.connect(_on_log_btn)
 	btn.pressed.connect(_on_btn_pressed.bind(btn))
 	add_child(btn)
+	_name_log_button()
 	get_viewport().size_changed.connect(_place_log_button)
 	UniversalMobileViewport.insets_changed.connect(_place_log_button)
 	_place_log_button()
@@ -2746,23 +2870,35 @@ func _place_log_button() -> void:
 	var btn := get_node_or_null("LogToggle") as Button
 	if btn == null:
 		return
-	var backing := get_node_or_null("StatusBacking") as Control
 	var unit := _Sheet.sheet_scale(get_viewport())
-	btn.add_theme_font_size_override("font_size", roundi(13.0 * unit))
-	btn.size = Vector2.ONE * maxf(UiScale.min_touch(), ceilf(48.0 * unit))
-	# The whole square takes the finger; only a narrow tag of it is painted.
+	var side := maxf(UiScale.min_touch(), ceilf(48.0 * unit))
+	var slot := _TOUCH_LAYOUT.log_rect(get_viewport(), UiScale.insets(get_viewport().get_visible_rect().size), side)
+	btn.position = slot.position
+	btn.size = slot.size
+	# The same quiet chrome as Pause, on the other side of the radar.
 	for state: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
-		var tag := StyleBoxFlat.new()
-		tag.bg_color = ThemeProvider.COLOR_IRON if state == &"pressed" else Color(ThemeProvider.COLOR_BG_DARK, 0.82)
-		tag.border_color = ThemeProvider.COLOR_AMBER if state == &"focus" else ThemeProvider.COLOR_BRASS_WORN
-		tag.set_border_width_all(1)
-		tag.border_width_left = roundi(2.0 * unit)
-		tag.expand_margin_top = -12.0 * unit
-		tag.expand_margin_bottom = -12.0 * unit
-		btn.add_theme_stylebox_override(state, tag)
-	btn.position = UiScale.log_map_row(get_viewport().get_visible_rect().size)
-	if backing != null:
-		btn.position = Vector2(backing.position.x + 6.0, backing.position.y + backing.size.y + 10.0)
+		var plate := MinimalNoSlopHud.make_borderless_hud_style() as StyleBoxFlat
+		plate.set_border_width_all(1)
+		plate.border_color = ThemeProvider.COLOR_AMBER if state in [&"pressed", &"focus"] else ThemeProvider.COLOR_BORDER
+		if state == &"pressed":
+			plate.bg_color = ThemeProvider.COLOR_IRON
+		btn.add_theme_stylebox_override(state, plate)
+	btn.queue_redraw()
+
+func _name_log_button() -> void:
+	var btn := get_node_or_null("LogToggle") as Button
+	if btn != null:
+		btn.tooltip_text = LocalizationManager.t("HUD_LOG_TITLE")
+		btn.accessibility_name = LocalizationManager.t("HUD_LOG_TOGGLE")
+
+## A dog-eared page of notes, drawn at the stroke of the Pause bars: it needs no caption in any language.
+func _draw_log_glyph(btn: Button) -> void:
+	var u := btn.size.x / 48.0
+	var ink := ThemeProvider.COLOR_AMBER
+	var at := func(x: float, y: float) -> Vector2: return Vector2(x, y) * u
+	btn.draw_polyline(PackedVector2Array([at.call(27, 13), at.call(16, 13), at.call(16, 35), at.call(32, 35), at.call(32, 18), at.call(27, 13), at.call(27, 18), at.call(32, 18)]), ink, 1.8 * u, true)
+	for row: Vector2 in [Vector2(23, 28), Vector2(27, 28), Vector2(31, 24)]:
+		btn.draw_line(at.call(20, row.x), at.call(row.y, row.x), ink, 1.8 * u, true)
 
 func _on_log_btn() -> void:
 	var toast := get_tree().root.get_node_or_null("ToastManager")
@@ -2976,10 +3112,6 @@ func _apply_borderless_style() -> void:
 	for label: Label in $BottomCenter.find_children("*", "Label", true, false):
 		label.add_theme_constant_override("outline_size", 0)
 		label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	_idle_slot = MinimalNoSlopHud.make_hotbar_slot(false)
-	_idle_slot.bg_color = ThemeProvider.COLOR_BG_PANEL
-	_active_slot = MinimalNoSlopHud.make_hotbar_slot(true)
-	_active_slot.bg_color = ThemeProvider.COLOR_IRON
-	_active_slot.border_color = ThemeProvider.COLOR_SODIUM
-	_active_slot.border_width_bottom = 3
+	_idle_slot = _QUICK_SLOTS.frame(false)
+	_active_slot = _QUICK_SLOTS.frame(true)
 	_mark_equipped(_equipped, true)

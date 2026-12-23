@@ -1,4 +1,16 @@
 extends Control
+## The name of the district, set over the street like a title card: a soft dark veil instead of a box, wide-set
+## heading letters, an amber rule that draws outward and the restoration stage in small amber under it.
+
+const _SHOW_SEC: float = 3.5
+const _SLIDE_PX: float = 10.0
+const _NAME_H: float = 50.0
+const _NAME_FONT: int = 32
+const _NAME_FONT_PHONE: int = 38
+const _NAME_FONT_NARROW: int = 24
+const _TRACKING_PX: int = 3
+
+static var _veil: GradientTexture2D
 
 var _label: Label
 var _stage: Label
@@ -7,6 +19,11 @@ var _hud_visible := true
 var _viewport: Viewport
 var _t: float = 0.0
 var _district: StringName
+var _name_font: FontVariation
+var _top: float = 0.0
+var _height: float = 0.0
+var _rule_y: float = 0.0
+var _rule: float = 1.0
 
 func _ready() -> void:
 	add_to_group(&"district_banner")
@@ -20,15 +37,15 @@ func _ready() -> void:
 	_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var strip := StyleBoxFlat.new()
-	strip.bg_color = Color(ThemeProvider.COLOR_BG_DARK, 0.96)
-	strip.border_color = ThemeProvider.COLOR_SODIUM
-	strip.border_width_bottom = 1
-	strip.content_margin_left = 28
-	strip.content_margin_right = 28
-	_label.add_theme_stylebox_override("normal", strip)
+	var margins := StyleBoxEmpty.new()
+	margins.content_margin_left = 28
+	margins.content_margin_right = 28
+	_label.add_theme_stylebox_override("normal", margins)
 	_label.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
-	_label.add_theme_font_override("font", ThemeProvider.heading_font())
+	_name_font = FontVariation.new()
+	_name_font.base_font = ThemeProvider.heading_font()
+	_name_font.spacing_glyph = _TRACKING_PX
+	_label.add_theme_font_override("font", _name_font)
 	add_child(_label)
 	_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_stage = Label.new()
@@ -36,9 +53,6 @@ func _ready() -> void:
 	_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_stage.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_stage.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI)
-	var backing := StyleBoxFlat.new()
-	backing.bg_color = strip.bg_color
-	_stage.add_theme_stylebox_override("normal", backing)
 	add_child(_stage)
 	_stage.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	EventBus.district_entered.connect(_on_district)
@@ -81,6 +95,8 @@ func _on_district(id: StringName) -> void:
 	_reduced = SettingsManager.get_setting("reduce_ui_motion", false)
 	modulate.a = 1.0 if _reduced else 0.0
 	_stage.modulate.a = modulate.a
+	_rule = 1.0 if _reduced else 0.0
+	_slide(0.0 if _reduced else -_SLIDE_PX)
 	set_process(true)
 	show()
 
@@ -94,30 +110,70 @@ func _layout(_lang: Variant = null) -> void:
 	var inset := UiScale.insets(vp)
 	var safe_width := vp.x - inset.x - inset.z
 	var width := minf(540.0, maxf(safe_width * 0.44, safe_width - 520.0))
-	_label.add_theme_font_size_override("font_size", 24 if width < 400.0 else 32)
 	offset_left = (inset.x - inset.z - width) * 0.5
 	offset_right = offset_left + width
 	# Enemy readouts end at 144 and the toast stack starts at 240.
 	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
-	var line := roundi(15.0 * unit)
+	_label.add_theme_font_size_override("font_size", _name_size(width - 56.0, _NAME_FONT if unit < 1.5 else _NAME_FONT_PHONE))
+	var line := maxi(15, ceili(11.0 * unit))
 	_stage.add_theme_font_size_override("font_size", line)
 	_stage.offset_top = -line - 10.0
 	_label.offset_bottom = _stage.offset_top
-	offset_top = inset.y + 150.0
-	offset_bottom = offset_top + 50.0 + line + 10.0
+	_top = inset.y + 150.0
+	_height = _NAME_H + line + 10.0
+	_rule_y = _NAME_H
+	_slide(0.0)
+	queue_redraw()
+
+## The widest letters that still fit the line: a long name gives up size before it is cut.
+func _name_size(room: float, px: int) -> int:
+	while px > _NAME_FONT_NARROW and _name_font.get_string_size(_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room:
+		px -= 2
+	return px
+
+func _slide(by: float) -> void:
+	offset_top = _top + by
+	offset_bottom = _top + by + _height
+
+func _draw() -> void:
+	if _veil == null:
+		var fade := Gradient.new()
+		fade.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+		fade.colors = PackedColorArray([Color(0, 0, 0, 0.86), Color(0, 0, 0, 0.66), Color(0, 0, 0, 0.0)])
+		_veil = GradientTexture2D.new()
+		_veil.gradient = fade
+		_veil.width = 128
+		_veil.height = 64
+		_veil.fill = GradientTexture2D.FILL_RADIAL
+		_veil.fill_from = Vector2(0.5, 0.5)
+		_veil.fill_to = Vector2(1.0, 0.5)
+	draw_texture_rect(_veil, Rect2(Vector2.ZERO, size).grow_individual(size.x * 0.08, 14.0, size.x * 0.08, 12.0), false)
+	var reach := size.x * 0.32 * _rule
+	if reach < 1.0:
+		return
+	var centre := Vector2(size.x * 0.5, _rule_y + 0.5)
+	var lit := ThemeProvider.COLOR_SODIUM
+	var gone := Color(lit, 0.0)
+	draw_polyline_colors(PackedVector2Array([centre - Vector2(reach, 0), centre, centre + Vector2(reach, 0)]), PackedColorArray([gone, lit, gone]), 2.0)
 
 func _process(delta: float) -> void:
 	# One message at a time in this corner of the eye: a notice hides the name, and the name comes back after it.
 	if get_tree().get_nodes_in_group(&"hud_notice").any(func(card: Control) -> bool: return card.is_visible_in_tree()):
 		modulate.a = 0.0
-		_t = 0.0 if _t < 1.2 else 3.5
+		_t = 0.0 if _t < 1.2 else _SHOW_SEC
 		return
 	_t += delta
 	if _reduced:
 		modulate.a = 1.0
 	else:
-		_stage.modulate.a = smoothstep(0.24, 0.58, _t)
-		modulate.a = smoothstep(0.0, 0.32, _t) * (1.0 - smoothstep(2.9, 3.5, _t))
-	if _t >= 3.5:
+		_stage.modulate.a = smoothstep(0.30, 0.66, _t)
+		modulate.a = smoothstep(0.0, 0.32, _t) * (1.0 - smoothstep(2.9, _SHOW_SEC, _t))
+		var arrive := 1.0 - clampf(_t / 0.42, 0.0, 1.0)
+		_slide(-_SLIDE_PX * (arrive * arrive * arrive + 0.6 * smoothstep(2.9, _SHOW_SEC, _t)))
+		var drawn := smoothstep(0.10, 0.62, _t)
+		if drawn != _rule:
+			_rule = drawn
+			queue_redraw()
+	if _t >= _SHOW_SEC:
 		set_process(false)
 		hide()

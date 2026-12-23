@@ -1,14 +1,24 @@
 class_name PubgTouchArcLayout
 extends RefCounted
 
-## One grid for both hands. Stable primary slots never jump when a
-## flashlight upgrade is crafted, restored or removed on a new run.
+## One thumb arc and one utility row, for either hand. The large action rests
+## in the corner, three quiet ones ring it, and the next ring out holds the
+## second action and the crafted lamps. A slot never moves when a flashlight
+## upgrade is crafted; the two large actions trade places only when a weapon
+## is drawn or put away.
 const TOUCH_AAA_DIR: String = "res://assets/textures/ui_craft/touch_aaa"
 
 const SAFE_MARGIN_X: float = 24.0
 const SAFE_MARGIN_Y: float = 20.0
 const MIN_GAP_PX: float = 12.0
-const DOCK_HALF_WIDTH := 192.0
+## Bounding squares, not discs, take the finger: 10 px keeps two of them apart after rounding.
+const ARC_GAP: float = 10.0
+
+## The utility row in design units: up to six quick slots and the bag docked to their right.
+const ROW_SLOTS: int = 6
+const SLOT_SIZE := Vector2(48.0, 56.0)
+const SLOT_GAP: float = 8.0
+const BAG_SIDE: float = 56.0
 
 const COL_BG := Color("#10151c")
 const COL_BG_DEEP := Color("#070a0f")
@@ -74,16 +84,24 @@ static func _load_tex(filename: String) -> Texture2D:
 	return null
 
 
+## Two ranks: the action under the thumb wears a warm brass ring, everything
+## around it is smoked glass with a hairline, so the street shows through.
 static func _make_circle_plate(pressed: bool, primary: bool, pad_px: float) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#513718", 0.90) if pressed else Color(COL_BG_DEEP, 0.84)
 	if pressed:
-		sb.shadow_size = 7
+		sb.bg_color = Color("#513718", 0.90)
+		sb.shadow_size = 9
 		sb.shadow_color = Color(COL_AMBER, 0.36)
-	sb.border_color = COL_AMBER if (pressed or primary) else Color(COL_BRONZE, 0.90)
-	sb.set_border_width_all(2 if (pressed or primary) else 1)
-	sb.set_corner_radius_all(80)
-	sb.corner_detail = 12
+	elif primary:
+		sb.bg_color = Color("#1d1710", 0.80)
+		sb.shadow_size = 6
+		sb.shadow_color = Color(COL_AMBER, 0.14)
+	else:
+		sb.bg_color = Color(COL_BG_DEEP, 0.58)
+	sb.border_color = COL_AMBER if (pressed or primary) else Color(COL_BRONZE, 0.55)
+	sb.set_border_width_all(3 if primary else (2 if pressed else 1))
+	sb.set_corner_radius_all(160)
+	sb.corner_detail = 16
 	sb.content_margin_left = pad_px
 	sb.content_margin_top = pad_px
 	sb.content_margin_right = pad_px
@@ -91,22 +109,33 @@ static func _make_circle_plate(pressed: bool, primary: bool, pad_px: float) -> S
 	return sb
 
 
-static func _style_touch_button(btn: Control, node_name: String, tier: String) -> void:
+## The bag is one more cell of the utility row, so it wears the slot's plate.
+static func _make_dock_plate(pressed: bool, pad_px: float) -> StyleBoxFlat:
+	var sb := MinimalNoSlopHud.make_hotbar_slot(pressed)
+	sb.bg_color = Color("#513718", 0.90) if pressed else ThemeProvider.COLOR_BG_PANEL
+	if not pressed:
+		sb.border_color = Color(COL_BRONZE, 0.70)
+	sb.set_content_margin_all(pad_px)
+	return sb
+
+
+static func _style_touch_button(btn: Control, node_name: String, tier: String, diameter: float) -> void:
 	if not (btn is BaseButton):
 		return
 	var b: BaseButton = btn as BaseButton
 	# Keep simultaneous thumbs from taking focus away from each other.
 	b.focus_mode = Control.FOCUS_ACCESSIBILITY
 	InputService.guard_button(b, true)
-	var is_primary: bool = (tier == "primary" or tier == "interact")
-	var pad_px: float = 10.0 if is_primary else 8.0
+	var is_primary: bool = tier == "primary"
+	var is_dock: bool = tier == "dock"
+	var pad_px: float = roundf(diameter * (0.20 if is_primary or is_dock else 0.16))
 
-	var normal_box: StyleBox = _make_circle_plate(false, is_primary, pad_px)
-	var pressed_box: StyleBox = _make_circle_plate(true, true, pad_px)
+	var normal_box: StyleBox = _make_dock_plate(false, pad_px) if is_dock else _make_circle_plate(false, is_primary, pad_px)
+	var pressed_box: StyleBox = _make_dock_plate(true, pad_px) if is_dock else _make_circle_plate(true, is_primary, pad_px)
 	if node_name in ["BtnFlash", "BtnStrobe", "BtnUV"]:  # their cost is written under the glyph
 		for plate: StyleBox in [normal_box, pressed_box]:
-			plate.content_margin_top = 8.0
-			plate.content_margin_bottom = 26.0
+			plate.content_margin_top = roundf(diameter * 0.12)
+			plate.content_margin_bottom = roundf(diameter * 0.42)
 
 	b.add_theme_stylebox_override("normal", normal_box)
 	b.add_theme_stylebox_override("hover", normal_box)
@@ -128,7 +157,7 @@ static func _style_touch_button(btn: Control, node_name: String, tier: String) -
 		var icon_tex: Texture2D = _load_tex(icon_file) if not icon_file.is_empty() else null
 		if icon_tex != null:
 			button.icon = icon_tex
-			button.add_theme_constant_override("icon_max_width", 44)
+			button.add_theme_constant_override("icon_max_width", roundi(diameter - pad_px * 2.0))
 			button.expand_icon = true
 			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -184,17 +213,19 @@ static func _place_named(
 	placed_rects: Array[Rect2],
 	report: Dictionary,
 	node_name: String,
-	pos: Vector2,
-	sz: Vector2,
+	slot: Rect2,
 	tier: String
 ) -> void:
 	var ctrl: Control = _find_ctrl(hud_root, node_name)
-	if ctrl == null or not ctrl.visible:
+	if ctrl == null:
 		return
-	_style_touch_button(ctrl, node_name, tier)
-	var r: Rect2 = _place_rect(ctrl, pos, sz, viewport_size, hud_root)
+	# A dormant action is laid out as well: it fades in where it will be used.
+	_style_touch_button(ctrl, node_name, tier, slot.size.x)
+	_place_rect(ctrl, slot.position, slot.size, viewport_size, hud_root)
 	ctrl.global_position += Vector2(report["origin"])
-	r = ctrl.get_global_rect()
+	if not ctrl.visible:
+		return
+	var r := ctrl.get_global_rect()
 	for prev: Rect2 in placed_rects:
 		if r.grow(8.0).intersects(prev):
 			report["overlaps"] = int(report["overlaps"]) + 1
@@ -203,16 +234,114 @@ static func _place_named(
 	report["placed"] = int(report["placed"]) + 1
 
 
-static func hotbar_shift(unit: float, left: bool, joystick_end: float) -> float:
-	return maxf(0.0, joystick_end - SAFE_MARGIN_X) * 0.5 if left and unit > 1.0 else 0.0
+## The width of `count` quick slots with the bag docked after them.
+static func row_width(count: int, unit: float) -> float:
+	return (count * (SLOT_SIZE.x + SLOT_GAP) + BAG_SIDE) * unit
 
 
-static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Vector2.ZERO, button_scale: float = 1.0, left: bool = false, joystick_end: float = 0.0) -> Dictionary:
+## The geometry of both hands in safe-area coordinates: the diameters of the three ranks, the reach of
+## the ring around the anchor and the two cells of the utility row. The anchor is the large button in
+## the corner on the right, and the joystick itself in One-Handed Mode.
+static func solve(view: Vector2, unit: float, button_scale: float, left: bool, joystick_end: float, shown: int = ROW_SLOTS) -> Dictionary:
+	var density := clampf(minf(view.y / 720.0, view.x / 1280.0), 0.78, 1.25)
+	var least := maxf(56.0, ceilf(maxf(48.0 * unit, UiScale.min_touch())))
+	var low := Vector3(least, least * 1.34, maxf(72.0, least * 1.15))  # ring, corner, second action
+	var want := (Vector3(64.0, 92.0, 78.0) * density * button_scale).max(low)
+	var row_full := row_width(ROW_SLOTS, unit)
+	var joystick := maxf(0.0, joystick_end - SAFE_MARGIN_X) * 0.5
+	# What the arc may take: beside the full row slid all the way to the other side.
+	var room := view.x - SAFE_MARGIN_X - MIN_GAP_PX - row_full
+	room = minf(room, view.x * 0.5) if left else room - joystick_end - MIN_GAP_PX
+	var side := Vector3.ZERO
+	var near := 0.0
+	var reach := 0.0
+	for step: int in 11:
+		var size_ := low.lerp(want, 1.0 - step * 0.1)
+		side = Vector3(_even(size_.x), _even(size_.y), _even(size_.z))
+		near = (joystick if left else side.y * 0.5) + side.x * 0.5 + ARC_GAP
+		var inner := SAFE_MARGIN_X + joystick if left else side.y * 0.5
+		var outer := side.x * 0.5 + (ARC_GAP + side.y if left else 0.0)
+		reach = near * sqrt(2.0)
+		if inner + reach + outer <= room:
+			break
+		# On the narrowest screens the ring flattens before anything goes under the floor.
+		if step == 10:
+			reach = clampf(room - inner - outer, near, reach)
+	var center := view.x * 0.5
+	if left:
+		var edge := SAFE_MARGIN_X + joystick + reach + side.x * 0.5 + ARC_GAP + side.y
+		center = maxf(center, edge + MIN_GAP_PX + row_full * 0.5)
+	else:
+		var edge := view.x - SAFE_MARGIN_X - side.y * 0.5 - reach - side.x * 0.5
+		center = maxf(minf(center, edge - MIN_GAP_PX - row_full * 0.5), joystick_end + MIN_GAP_PX + row_full * 0.5)
+	var row := Vector2(roundf(center - row_width(shown, unit) * 0.5), roundf(view.y - SAFE_MARGIN_Y - SLOT_SIZE.y * unit))
+	var bar := Rect2(row, Vector2(shown * (SLOT_SIZE.x + SLOT_GAP) - SLOT_GAP, SLOT_SIZE.y) * unit)
+	return {
+		"side": side, "near": near, "reach": reach, "joystick": joystick, "bar": bar,
+		"bag": Rect2(ceilf(bar.end.x + SLOT_GAP * unit), row.y, ceilf(BAG_SIDE * unit), ceilf(BAG_SIDE * unit)),
+	}
+
+
+static func _even(value: float) -> float:
+	return ceilf(value * 0.5) * 2.0
+
+
+## Every slot as a square around its centre. `armed` puts the attack in the corner; bare hands leave
+## the corner to the thing in reach and keep the strike on the outer ring.
+static func slots(view: Vector2, plan: Dictionary, left: bool, armed: bool) -> Dictionary:
+	var side: Vector3 = plan["side"]
+	var near: float = plan["near"]
+	var reach: float = plan["reach"]
+	var ring := side.x
+	var next := ring + ARC_GAP
+	var first := "BtnAttack" if armed else "BtnInteract"
+	var second := "BtnInteract" if armed else "BtnAttack"
+	var out := {}
+	if left:
+		var joystick: float = plan["joystick"]
+		var hub := Vector2(SAFE_MARGIN_X + joystick, view.y - 22.0 - joystick)
+		var corner := Vector2(reach + ring * 0.5 + ARC_GAP + side.y * 0.5, 0.0)
+		var above := maxf(near, (side.y + side.z) * 0.5 + ARC_GAP)
+		out[first] = [hub + corner, side.y]
+		out[second] = [hub + Vector2(near + ring * 0.5 + ARC_GAP + side.z * 0.5, -above), side.z]
+		out["BtnSprint"] = [hub + Vector2(reach, 0.0), ring]
+		out["BtnFlash"] = [hub + Vector2(near, -near), ring]
+		out["BtnStealth"] = [hub + Vector2(0.0, -reach), ring]
+		out["BtnUV"] = [hub + Vector2(near, -near - next), ring]
+		out["BtnStrobe"] = [hub + Vector2(0.0, -reach - next), ring]
+		out["BtnWheel"] = [hub + Vector2(near, -near - next * 2.0), ring]
+		out["BtnJump"] = [hub + Vector2(0.0, -reach - next * 2.0), ring]
+		return out
+	var rest := view - Vector2(SAFE_MARGIN_X, SAFE_MARGIN_Y) - Vector2.ONE * side.y * 0.5
+	var apex := (ring + side.z) * 0.5 + ARC_GAP
+	out[first] = [rest, side.y]
+	out[second] = [rest + Vector2(-maxf(near, apex), -near - apex), side.z]
+	out["BtnSprint"] = [rest + Vector2(-reach, 0.0), ring]
+	out["BtnFlash"] = [rest + Vector2(-near, -near), ring]
+	out["BtnStealth"] = [rest + Vector2(0.0, -reach), ring]
+	out["BtnUV"] = [rest + Vector2(-near - next, -next), ring]
+	out["BtnStrobe"] = [rest + Vector2(0.0, -reach - next), ring]
+	return out
+
+
+static func _shown_slots(hud_root: Control) -> int:
+	var bar := hud_root.get_node_or_null("../BottomCenter")
+	if bar == null:
+		return ROW_SLOTS
+	var count := 0
+	for slot: Node in bar.get_children():
+		if slot is Control and (slot as Control).visible:
+			count += 1
+	return clampi(count, 1, ROW_SLOTS)
+
+
+static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Vector2.ZERO, button_scale: float = 1.0, left: bool = false, joystick_end: float = 0.0, armed: bool = true) -> Dictionary:
 	var report: Dictionary = {
 		"origin": origin,
 		"placed": 0,
 		"overlaps": 0,
 		"rects": {} as Dictionary,
+		"bar": Rect2(),
 	}
 	if not is_instance_valid(hud_root):
 		return report
@@ -230,55 +359,17 @@ static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Ve
 	if strobe != null:
 		strobe.visible = ProgressTracker.has_crafted("strobe_flashlight")
 
-	# Reserve the six-slot dock and joystick first. Bound the pitch once:
-	# independently clamping centres to the safe edge can stack two circles.
-	var edge := maxf(SAFE_MARGIN_X, joystick_end + 16.0) if left else SAFE_MARGIN_X
 	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(hud_root.get_viewport()) if hud_root.is_inside_tree() else 1.0
-	var dock_half := maxf(DOCK_HALF_WIDTH, (6.0 * 48.0 + 5.0 * 8.0) * unit * 0.5)
-	var span := viewport_size.x * 0.5 + hotbar_shift(unit, left, joystick_end) - dock_half - edge - MIN_GAP_PX
-	var scale := clampf(minf(viewport_size.y / 720.0, viewport_size.x / 1280.0), 0.78, 1.25)
-	var minimum := maxf(56.0, ceilf(maxf(48.0 * unit, UiScale.min_touch())))
-	# Reflow the eight live slots if safe insets and the density floor
-	# leave too little width for three columns beside the joystick.
-	var floor_pitch := minimum + MIN_GAP_PX
-	var columns := 2 if span < 3.0 * floor_pitch else 3
-	var rows := 4.0 if columns == 2 else 3.0
-	var limit := floorf(minf(span / columns, (viewport_size.y - 280.0) / rows))
-	var wanted := maxf(84.0, roundf(84.0 * scale * button_scale))
-	var pitch := clampf(wanted, floor_pitch, maxf(floor_pitch, limit))
-	var dir := 1.0 if left else -1.0
-	var start := edge if left else viewport_size.x - edge
+	var plan := solve(viewport_size, unit, button_scale, left, joystick_end, _shown_slots(hud_root))
+	var arc := slots(viewport_size, plan, left, armed)
 	var placed_rects: Array[Rect2] = []
-	var slots := [
-		"BtnInteract", "BtnAttack", "BtnInventory",
-		"BtnStealth", "BtnFlash", "BtnSprint",
-		"BtnStrobe", "BtnUV", "BtnWheel", "BtnJump",
-	]
-	for i: int in slots.size():
-		var node_name: String = slots[i]
-		var col := i % columns
-		var row := floorf(float(i) / columns)
-		var center := Vector2(start + dir * pitch * (col + 0.5), viewport_size.y - SAFE_MARGIN_Y - pitch * (row + 0.5))
-		# Lift the inner slot of each row to follow the thumb sweep.
-		center.y -= 6.0 * col
-		var tier := "arc"
-		var diameter := maxf(minimum, minf(pitch - 24.0, roundf(60.0 * scale * button_scale)))
-		if node_name == "BtnInteract":
-			tier = "interact"
-			diameter = pitch - MIN_GAP_PX
-		elif node_name == "BtnAttack":
-			tier = "primary"
-			diameter = maxf(minimum, minf(pitch - 18.0, roundf(66.0 * scale * button_scale)))
-		var sz := Vector2.ONE * diameter
-		var pos := center - sz * 0.5
-		var ctrl := _find_ctrl(hud_root, node_name)
-		if ctrl == null:
-			continue
-		# Keep alternate actions in their own hand's geometry even while dormant.
-		if not ctrl.visible:
-			if left:
-				_place_rect(ctrl, pos, sz, viewport_size, hud_root)
-				ctrl.global_position += origin
-			continue
-		_place_named(hud_root, viewport_size, placed_rects, report, node_name, pos, sz, tier)
+	for node_name: String in arc:
+		var center: Vector2 = arc[node_name][0]
+		var square := Vector2.ONE * float(arc[node_name][1])
+		var tier := "primary" if node_name in ["BtnAttack", "BtnInteract"] else "arc"
+		_place_named(hud_root, viewport_size, placed_rects, report, node_name, Rect2(center - square * 0.5, square), tier)
+	_place_named(hud_root, viewport_size, placed_rects, report, "BtnInventory", plan["bag"], "dock")
+	var bar: Rect2 = plan["bar"]
+	bar.position += origin
+	report["bar"] = bar
 	return report

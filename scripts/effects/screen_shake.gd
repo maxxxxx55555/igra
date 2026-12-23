@@ -15,6 +15,10 @@ var _phase := 0.0
 var _thunder_armed := false
 var _pending := Vector2.ZERO
 
+## The kick runs along the blow; this share of it wanders across, out of step, so a hit reads as weight and not as a metronome.
+const CROSS_SHARE: float = 0.22
+const CROSS_RATE: float = 1.7
+
 
 func _ready() -> void:
 	EventBus.player_damaged.connect(_on_player_damaged)
@@ -93,7 +97,8 @@ func _process(delta: float) -> void:
 	if _trauma <= 0.0 or not is_instance_valid(_camera):
 		return
 	var envelope := _trauma * (0.72 + 0.28 * _trauma)
-	var dip := _axis * (cos(_phase) * envelope * shake_intensity)
+	var swing := _axis * cos(_phase) + _axis.orthogonal() * (sin(_phase * CROSS_RATE) * CROSS_SHARE)
+	var dip := swing.limit_length(1.0) * (envelope * shake_intensity)
 	_camera.h_offset = -dip.x
 	_camera.v_offset = dip.y
 	_phase += delta * _frequency

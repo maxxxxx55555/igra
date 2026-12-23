@@ -22,6 +22,19 @@ static func pixel_ratio(viewport: Viewport) -> float:
 static func pause_extent(viewport: Viewport) -> float:
 	return maxf(UiScale.min_touch(), maxf(56.0, ceilf(56.0 / pixel_ratio(viewport))))
 
+## The radar sits left of Pause (Wave2ProgressionMap._layout_safe_area). The message log takes the free
+## side of it, level with Pause; where the tutorial card (tutorial_system.gd prompt_width) reaches that
+## far, the log steps down beside the radar's foot instead of under the card's Skip button.
+static func log_rect(viewport: Viewport, inset: Vector4, side: float) -> Rect2:
+	var view := viewport.get_visible_rect().size
+	var radar := roundf(134.0 * clampf(view.y / 720.0, 0.78, 1.25))
+	var radar_x := view.x - inset.z - 28.0 - pause_extent(viewport) - radar
+	var at := Vector2(radar_x - 10.0 - side, inset.y + 12.0)
+	var card := minf(clampf(view.x - inset.x - inset.z - 568.0, 320.0, 636.0), view.x - 24.0)
+	if at.x < (view.x + inset.x - inset.z + card) * 0.5 + 8.0:
+		at = Vector2(radar_x - 22.0 - side, inset.y + 18.0 + radar + 27.0 - side)
+	return Rect2(at, Vector2.ONE * side)
+
 static func safe_rect(viewport_size: Vector2, inset: Vector4) -> Rect2:
 	var origin := Vector2(inset.x, inset.y)
 	return Rect2(origin, viewport_size - origin - Vector2(inset.z, inset.w))

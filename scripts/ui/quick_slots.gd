@@ -11,6 +11,35 @@ const DEFAULTS: Array = [&"pistol", &"rifle", &"battery", &"medkit", &"molotov",
 ## The two weapon slots and the guns each one cycles through (GDD 18: pistol, rifle, shotgun); hud_3d.gd keeps the same list as _WEAPON_SLOTS.
 const GUN_GROUPS: Array = [[&"pistol"], [&"rifle", &"shotgun"]]
 
+## The chrome of one cell. A drawn weapon wears a crisp amber frame with a faint lamp spill around it;
+## every other cell keeps one hairline under the item.
+static func frame(active: bool) -> StyleBoxFlat:
+	var box := MinimalNoSlopHud.make_hotbar_slot(active)
+	box.bg_color = ThemeProvider.COLOR_IRON if active else ThemeProvider.COLOR_BG_PANEL
+	if active:
+		box.border_color = ThemeProvider.COLOR_SODIUM
+		box.set_border_width_all(2)
+		box.border_width_bottom = 3
+		box.shadow_color = Color(ThemeProvider.COLOR_SODIUM, 0.20)
+		box.shadow_size = 6
+	return box
+
+## The answer to a tap or a key: the item gives under the finger and springs back. The art moves, not the
+## cell, because the bar's container owns the cell. Reduce UI Motion keeps it still.
+static func pulse(slot: Control, calm: bool) -> void:
+	var art := slot.get_node_or_null("IconParent") as Control if slot != null else null
+	if art == null or calm or not art.is_visible_in_tree():
+		return
+	if art.has_meta(&"slot_pulse"):
+		var old: Variant = art.get_meta(&"slot_pulse")
+		if old is Tween and (old as Tween).is_valid():
+			(old as Tween).kill()
+	art.pivot_offset = art.size * 0.5
+	art.scale = Vector2.ONE * 0.84
+	var tween := art.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.tween_property(art, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	art.set_meta(&"slot_pulse", tween)
+
 ## Stateless: the inventory screen owns the settings signal and disconnects on
 ## exit. Keep no session snapshot here; every read validates the six bindings.
 static func read() -> Array:
