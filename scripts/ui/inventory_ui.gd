@@ -427,6 +427,8 @@ func _build_inspector() -> void:
 	_put(_preview, Rect2(940, 160, 224, 116))
 	_detail = _put(VBoxContainer.new(), Rect2(884, 294, 336, 148)) as VBoxContainer
 	_detail.add_theme_constant_override("separation", 4)
+	# New lines wrap at one letter until they get their width; drop the height that asked for.
+	_detail.minimum_size_changed.connect(func() -> void: _detail.size.y = 148.0)
 	_actions = _put(VBoxContainer.new(), Rect2(884, 450, 336, 104)) as VBoxContainer
 	_actions.add_theme_constant_override("separation", GAP)
 

@@ -247,7 +247,7 @@
   "res://scripts/ui/hud_touch_layout.gd": "e842f81abde2f251a7b08cabe16a521343bbf86c8835078ddacd8f4b789f6532",
   "res://scripts/ui/inv_kit.gd": "2302549db3db3ac59e64b5f11846e558e1147f526885d2f4f1f762346427edd8",
   "res://scripts/ui/inventory_system.gd": "f4ec987c9265714a687909f87392453b0d6a4d763d120d2fea9442f028129637",
-  "res://scripts/ui/inventory_ui.gd": "52d9f438c96bef91774949e148d3358f31ba978328cdd0e1421ddf1df05118f4",
+  "res://scripts/ui/inventory_ui.gd": "5efce9c3233bff92c5f311c01d964b66b01dbc4bedf9890800b5827e50567a1b",
   "res://scripts/ui/item_icons.gd": "ed99084b637b9d111f5bd9ee9b136c7c30844ea910f827ab579d4101938d58f6",
   "res://scripts/ui/journal_ui.gd": "0ed665d8dafcf4305f69dea11c3e9cdb37ca4e0742132f23ffbdff82d6d162fc",
   "res://scripts/ui/lobby_menu.gd": "222e835469f481a750e12515004d3f8718d775875af1ab54d1e92ef4a282f0fe",

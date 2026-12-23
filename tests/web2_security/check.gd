@@ -3,6 +3,7 @@ extends Node
 const VAULT := preload("res://scripts/autoload/SecurityVault.gd")
 const BONUSES := preload("res://scripts/economy/map_bonuses.gd")
 const LOG := preload("res://scripts/security/security_log.gd")
+const LEADERBOARD := preload("res://scripts/systems/local_leaderboard.gd")
 const FIXTURE_ARG := "--web2-security-profile"
 const PLAYER_SCENE := preload("res://scenes/player/player_3d.tscn")
 const FLASHLIGHT_SCRIPT := preload("res://scripts/player/flashlight.gd")
@@ -564,7 +565,7 @@ func _test_records_and_counters() -> void:
 	LocalLeaderboard._runs.clear()
 	LocalLeaderboard.record_run(60.0, 1, 11, "forged")
 	_expect(not LocalLeaderboard.has_runs(), "a record names an ending the game has")
-	_expect(LocalLeaderboard.valid_runs([{"time": 1.0, "kills": 0, "districts": 11, "unix": 1.0, "ending": "x".repeat(4096)}]).is_empty(), "a stored record with an unknown ending is dropped")
+	_expect(LEADERBOARD.valid_runs([{"time": 1.0, "kills": 0, "districts": 11, "unix": 1.0, "ending": "x".repeat(4096)}]).is_empty(), "a stored record with an unknown ending is dropped")
 	SecurityVault.save_rejected = true
 	LocalLeaderboard.record_run(60.0, 1, 11, "hope")
 	SecurityVault.save_rejected = false
