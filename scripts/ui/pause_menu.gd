@@ -52,16 +52,7 @@ func _refresh_modifiers() -> void:
 	var district_id := StringName(DistrictManager.current_district)
 	var district := LocalizationManager.name_for("DISTRICT_NAME_", district_id, String(district_id))
 	var stage := LocalizationManager.t(_STAGE_KEYS[clampi(PowerGrid.get_stage(district_id), 0, 3)])
-	var player := GameManager.player
-	var hp := "—"
-	var battery := "—"
-	if is_instance_valid(player):
-		if "hp" in player:
-			hp = str(ceili(player.get("hp")))
-		if "battery" in player and "battery_max" in player:
-			battery = "%d%%" % roundi(100.0 * player.get("battery") / maxf(1.0, player.get("battery_max")))
-	_telemetry.text = "%s\n%s\n\n%s   %s\n%s   %s" % [
-		district, stage, LocalizationManager.t("HUD_HP"), hp, LocalizationManager.t("HUD_BATTERY"), battery]
+	_telemetry.text = "%s\n%s" % [district, stage]
 	var names: Array[String] = []
 	for id in NewGamePlus.get_active_modifiers():
 		var keys: Dictionary = NewGamePlus.get_modifier(String(id)).get("i18n_keys", {})

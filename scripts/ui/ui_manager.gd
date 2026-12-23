@@ -142,8 +142,31 @@ func _ready() -> void:
 	_subtitles = _mk_overlay("res://scripts/ui/subtitle_manager.gd", "Subtitles")
 	EventBus.game_state_changed.connect(_on_game_state)
 	EventBus.game_started.connect(_on_game_started)
-	Routes.route_changed.connect(func(_path: String) -> void: close(&"main_menu"))
+	Routes.route_changed.connect(_on_route_changed)
+	get_tree().scene_changed.connect(_on_scene_changed)
 	_on_game_state(GameManager.current_state)
+
+## A run is PLAYING from the press of Play, one loading screen before its world is up. Until then
+## there is no scene at all or only the splash art, and nothing of the HUD may draw over it.
+func _in_transit() -> bool:
+	var scene := get_tree().current_scene
+	if scene == null:
+		return Routes.is_changing()
+	return scene.scene_file_path in [Routes.BOOT, Routes.LOADING]
+
+func _on_route_changed(_path: String) -> void:
+	close(&"main_menu")
+	_weather_overlay.modulate.a = 0.0
+	_set_hud(false)
+
+## The world or a menu is up: give back what the route took away.
+func _on_scene_changed() -> void:
+	if _in_transit():
+		return
+	_weather_overlay.modulate.a = 1.0
+	if not is_hud_blocked():
+		_set_hud(not bool(SettingsManager.get_setting("trailer_mode", false)))
+	InputService.refresh_mouse_mode()
 
 ## The boot scene leaves the tree before the next scene has a viewport.
 ## Carry its composed controls across that gap, including the input shield.
@@ -283,7 +306,7 @@ func fly_pickup_icon(world_pos: Vector3, texture: Texture2D) -> void:
 	tw.chain().tween_callback(icon.queue_free)
 
 func is_hud_blocked() -> bool:
-	return not _open_blocking.is_empty() or not GameManager.is_playing() or get_tree().has_group(&"modal_screens")
+	return not _open_blocking.is_empty() or not GameManager.is_playing() or _in_transit() or get_tree().has_group(&"modal_screens")
 ## Exit the foreground layer before unpausing or pausing the run.
 ## A closable screen closes before the pause opens: the pause over an open Codex stacked two blocking screens and the codex kept hiding the HUD after Continue.
 func back() -> void:
@@ -314,6 +337,8 @@ func _input(event: InputEvent) -> void:
 		back()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _in_transit():
+		return  # the game counts as playing behind the loading screen already: Esc would pause the loading
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.is_action_pressed("ui_pause"):
 			back()

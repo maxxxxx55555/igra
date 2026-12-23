@@ -203,12 +203,14 @@ static func add_hands(weapon: Node3D, grip_offset: Vector3) -> void:
 	hi.mesh = HANDS
 	hi.position = grip_offset
 	hi.material_override = mat
+	hi.visible = false  # the gun is drawn alone; the rig stays for its grip frame and its materials
 	weapon.add_child(hi)
 	var lo := MeshInstance3D.new()
 	lo.name = "FirstPersonHandsLOD"
 	lo.mesh = HANDS_LOD
 	lo.position = grip_offset
 	lo.material_override = mat
+	lo.visible = false
 	weapon.add_child(lo)
 	_lod(hi, HANDS_RANGE_M, false)
 	_lod(lo, HANDS_RANGE_M, true)

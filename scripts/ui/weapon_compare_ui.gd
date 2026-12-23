@@ -1,7 +1,8 @@
 extends CanvasLayer
 
-## T13: сравнение оружия бок о бок при переключении — лучше=зелёный, хуже=красный.
-## GDD §V.5 9.8 "сравнение оружия side-by-side".
+## T13: сравнение оружия бок о бок — лучше=зелёный, хуже=красный (GDD §V.5 9.8 "сравнение оружия side-by-side").
+## The card comes up only when it is asked for (_show_compare). A switch in play leaves the street clear,
+## and the inventory's inspector shows the same rows (inventory_ui.gd).
 
 const _Sheet := preload("res://scripts/ui/terminal_layout.gd")
 const _ITEM_ICONS := preload("res://scripts/ui/item_icons.gd")
@@ -21,10 +22,10 @@ const MAX_SHARE: float = 0.4
 ## Shown, moved or gone: the HUD keeps its notice card clear of this one.
 signal placed
 
-## Строка: [i18n_key, getter(WeaponBase)->float, lower_is_better]
-const _ROWS := [
+## Строка: [i18n_key, поле WeaponBase для figure(), lower_is_better]
+const ROWS := [
 	["WEAPON_COMPARE_DAMAGE", "damage", false],
-	["WEAPON_COMPARE_RATE", "fire_rate", true],
+	["WEAPON_COMPARE_RATE", "fire_rate", false],
 	["WEAPON_COMPARE_RANGE", "range", false],
 	["WEAPON_COMPARE_MAG", "max_ammo", false],
 	["WEAPON_COMPARE_RELOAD", "reload_time", true],
@@ -152,15 +153,29 @@ func _sync_panel_shader_size() -> void:
 	if _panel.visible:
 		placed.emit()
 
-## Вызывается WeaponManager-ом при смене оружия — сравнивает с предыдущим.
+## What a row is worth to the player: every pellet of a shell, and shots a second instead of the pause between two of them.
+## What the gun does in these hands: skills and New Game Plus count as in weapon_base.gd. A critical hit is luck and stays out.
+static func figure(weapon: WeaponBase, field: String) -> float:
+	match field:
+		"damage":
+			var ranks := SkillTreeManager.get_skill_level(&"damage_boost_1") + SkillTreeManager.get_skill_level(&"damage_boost_2")
+			return weapon.damage * weapon.pellets * (1.0 + 0.1 * ranks) * NewGamePlus.get_player_damage_multiplier()
+		"fire_rate":
+			return 1.0 / maxf(weapon.fire_rate * weapon._fire_rate_multiplier(), 0.01)
+		"reload_time":
+			return weapon.reload_time * weapon._reload_time_multiplier()
+	return float(weapon.get(field))
+
+static func fmt(v: float) -> String:
+	return str(roundi(v)) if is_equal_approx(v, roundf(v)) else "%.1f" % v
+
+## Вызывается WeaponManager-ом при смене оружия — запоминает пару для карточки.
 func on_weapon_switched(weapon: WeaponBase) -> void:
 	if not is_inside_tree() or not is_instance_valid(weapon):
 		_reset()
 		return
 	if is_instance_valid(_prev_weapon) and _prev_weapon != weapon:
 		_from_weapon = _prev_weapon
-		_prev_weapon = weapon
-		_show_compare(_from_weapon, weapon)
 	_prev_weapon = weapon
 
 func _show_compare(from_w: WeaponBase, to_w: WeaponBase) -> void:
@@ -207,8 +222,8 @@ func _fill_rows(from_w: WeaponBase, to_w: WeaponBase) -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(title)
 	_add_weapon_icon(title_row, to_w)
-	for row in _ROWS:
-		_rows_box.add_child(_make_row(row[0], float(from_w.get(row[1])), float(to_w.get(row[1])), row[2]))
+	for row in ROWS:
+		_rows_box.add_child(_make_row(row[0], figure(from_w, row[1]), figure(to_w, row[1]), row[2]))
 
 func _px(base: float) -> int:
 	return roundi(base * _unit)
@@ -224,13 +239,13 @@ func _make_row(key: String, from_v: float, to_v: float, lower_is_better: bool) -
 	var ink := BONE_TEXT
 	if from_v != to_v:
 		ink = GOOD if (to_v < from_v) == lower_is_better else BAD
-	hb.add_child(_value(_fmt(from_v), BONE_TEXT))
+	hb.add_child(_value(fmt(from_v), BONE_TEXT))
 	var arrow := _value("›", BRASS_DIM)
 	arrow.custom_minimum_size.x = _px(24.0)
 	arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	arrow.add_theme_font_override("font", ThemeProvider.heading_font())
 	hb.add_child(arrow)
-	hb.add_child(_value(_fmt(to_v), ink))
+	hb.add_child(_value(fmt(to_v), ink))
 	return hb
 
 func _value(text: String, ink: Color) -> Label:
@@ -258,9 +273,6 @@ func _add_weapon_icon(parent: Node, weapon: WeaponBase) -> void:
 	icon.texture = art
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	parent.add_child(icon)
-
-func _fmt(v: float) -> String:
-	return str(v) if v != roundf(v) else str(int(v))
 
 func _hide() -> void:
 	_stop_fade()

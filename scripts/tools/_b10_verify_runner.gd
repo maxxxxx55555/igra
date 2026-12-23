@@ -214,7 +214,10 @@ func _run() -> void:
 		_check(hand != null and hand.visibility_range_end_margin < hand.visibility_range_end, "hand LOD margin cannot swallow near range")
 		get_tree().quit(0 if _failures == 0 else 1)
 		return
-	_check(hand != null and hand.is_visible_in_tree(), "visible authored hands on pistol")
+	var gun := weapon.get_node_or_null("WeaponModel") as Node3D
+	var hand_far := weapon.get_node_or_null("FirstPersonHandsLOD") as MeshInstance3D
+	_check(gun != null and gun.is_visible_in_tree() and hand != null and hand.mesh != null and not hand.is_visible_in_tree() \
+		and hand_far != null and hand_far.mesh != null and not hand_far.is_visible_in_tree(), "the pistol is drawn alone: both hand meshes are loaded and hidden")
 	_check(hand != null and (hand.layers & player.flashlight.light_cull_mask) == 0, "flashlight excludes close-range hands")
 	await _pose(Vector3(-5.4, 1.0, -18.5), Vector3(-9.4, 3.0, -32.0))
 	await _frame("street_hud")

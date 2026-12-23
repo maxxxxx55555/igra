@@ -36,8 +36,19 @@ var _next_dry_fire_ms: int = 0
 
 const _Effects := preload("res://scripts/effects/vfx_pool.gd")
 const _Cases := preload("res://scripts/effects/shell_eject.gd")
-## Where the drawn weapon sits in the camera's frame: right hand, a little below the view.
-const HOLD_OFFSET := Vector3(0.22, -0.2, -0.45)
+## Where the drawn weapon sits in the camera's frame. Nothing is drawn holding it, so the grip of the
+## pistol and the stocks leave the picture at its bottom edge: an end in plain view would float.
+## The body stands between the phone's hotbar and its buttons.
+const HOLD: Dictionary = {
+	&"pistol": Vector3(0.262, -0.205, -0.24),
+	&"rifle": Vector3(0.26, -0.2, -0.23),
+	&"shotgun": Vector3(0.26, -0.19, -0.23),
+}
+## The reload of viewmodel_motion.gd dips toward a hand at the magazine. With none drawn the gun tips up and stays in sight.
+const RELOAD_TIP_RAD: float = 0.42
+const RELOAD_LIFT_M: float = 0.08
+## Half the view angle those numbers were framed at: 80 degrees, main_3d.tscn.
+const HOLD_LENS: float = 40.0
 ## The muzzle turns a little toward the middle of the view, which shows the side of the gun and not only its back.
 const HOLD_YAW: float = 0.14
 const _Motion := preload("res://scripts/weapons/viewmodel_motion.gd")
@@ -78,7 +89,13 @@ func _process(delta: float) -> void:
 		var actor := get_parent()
 		var stride: Vector3 = actor.call("view_stride") if actor.has_method("view_stride") else Vector3.ZERO
 		var offset := _motion.offset(delta, cam.global_basis, weapon.is_reloading(), stride, weapon.get_reload_progress())
-		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, HOLD_YAW), HOLD_OFFSET) * offset
+		offset.basis = Basis(Vector3.RIGHT, RELOAD_TIP_RAD * _motion._reload) * offset.basis
+		offset.origin.y += RELOAD_LIFT_M * _motion._reload
+		# An interior narrows the lens to 48 degrees. The gun backs away by as much, so that it neither swells nor sinks under the glass.
+		var hold: Vector3 = HOLD[equipped]
+		hold.z *= tan(deg_to_rad(HOLD_LENS)) / tan(deg_to_rad(cam.fov) * 0.5)
+		hold.x *= minf(1.0, viewport.get_visible_rect().size.aspect() * 9.0 / 16.0)  # a 4:3 tablet is narrower: the gun moves in with its edge
+		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, HOLD_YAW), hold) * offset
 		_tick_rack(delta)
 
 
@@ -174,7 +191,9 @@ func _spawn(id: StringName) -> void:
 	weapon.reloaded.connect(_rack.bind(model))
 	weapon.ammo_changed.connect(func(_current: int, _mag: int) -> void:
 		if weapon == get_current_weapon():
-			_emit_ammo())
+			_emit_ammo()
+		elif _weapons.has(id):
+			EventBus.inventory_changed.emit())  # put away in the middle of a reload: the pack shows the magazine it ends with
 	add_child(weapon)
 	SecurityVault.set_guarded_int(StringName("runtime_magazine_%s" % id), weapon.max_ammo)
 	weapon.add_child(model)
@@ -220,12 +239,21 @@ func magazine_size() -> int:
 	return SecurityVault.get_guarded_int(StringName("runtime_magazine_%s" % equipped)) if has_weapon_equipped() else 0
 
 
+## A carried weapon, drawn or not; null for one still to be found.
+func get_weapon(id: StringName) -> WeaponBase:
+	return _weapons.get(id) as WeaponBase
+
 func get_current_weapon() -> WeaponBase:
-	return _weapons.get(equipped) as WeaponBase
+	return get_weapon(equipped)
 
 func _play_mechanical(action: StringName, weapon: WeaponBase) -> void:
-	if weapon.is_inside_tree():
-		AudioManager.play_sound_3d(MECHANICAL_SOUNDS[equipped][action], weapon.global_position)
+	if not weapon.is_inside_tree():
+		return
+	var clip: AudioStream = MECHANICAL_SOUNDS[equipped][action]
+	if get_tree().paused:  # the pack opened from Pause: a voice in the world would wait for Resume
+		AudioManager.play_sfx(clip, 0.0, &"Combat")
+	else:
+		AudioManager.play_sound_3d(clip, weapon.global_position)
 
 func equip(id: StringName) -> bool:
 	if not _weapons.has(id):
@@ -303,7 +331,7 @@ func reserve() -> int:
 
 ## Every round `id` can still fire: what is in its magazine and the shared reserve.
 func rounds(id: StringName) -> int:
-	var weapon := _weapons.get(id) as WeaponBase
+	var weapon := get_weapon(id)
 	return reserve() + (maxi(0, weapon.current_ammo) if weapon != null else 0)
 
 ## Hands over up to `count` rounds from the reserve (a reload).

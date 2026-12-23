@@ -848,6 +848,8 @@ func _on_game_state(state: int) -> void:
 ## toasts and touch clusters with the theme helper, and dim the world behind
 ## the modal with the theme's rgba(4,9,12,0.84) backdrop.
 func _on_hud_visibility(v: bool) -> void:
+	if not is_inside_tree():
+		return  # the route that took this world away hides the HUD of the next one
 	var show_hud: bool = v and not UIManager.is_hud_blocked()
 	if not v:
 		InputService.attack_held = false  # an overlay can swallow the button's release
@@ -892,8 +894,8 @@ func _setup_modal_backdrop() -> void:
 	_modal_backdrop_rect.visible = false
 	_modal_backdrop.add_child(_modal_backdrop_rect)
 	add_child(_modal_backdrop)
-	# A modal may already be open when this deferred setup runs.
-	_on_hud_visibility(not UIManager.is_hud_blocked())
+	# A modal may already be open when this deferred setup runs, and Trailer Mode keeps the picture clear.
+	_on_hud_visibility(not UIManager.is_hud_blocked() and not bool(SettingsManager.get_setting("trailer_mode", false)))
 
 ## The bridge adds a second centered objective line to this HUD. The tracker
 ## (quest_tracker_hud.gd) is the single owned line, so hide the duplicate
