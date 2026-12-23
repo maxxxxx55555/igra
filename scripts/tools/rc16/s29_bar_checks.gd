@@ -23,6 +23,9 @@ static func _quick_bar(r: Node) -> void:
 	for link in manager.weapon_switched.get_connections():
 		wired = wired or (link["callable"] as Callable).get_object().has_method("on_weapon_switched")
 	r._ok(wired, "WCMP1 the weapon comparison of the HUD is connected to the WeaponManager of the player")
+	# A monster may have found the player during the timed checks before this one; the dead use no medkit.
+	r._player.set("hp", 100.0)
+	r._player.set("gameplay_active", true)
 	var slots0: Variant = SettingsManager.get_setting("quick_slots", null)
 	var pack0: Dictionary = InventoryManager.to_dict()
 	var guns0: Dictionary = ProgressTracker._weapons.duplicate()

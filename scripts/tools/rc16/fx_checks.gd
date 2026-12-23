@@ -171,7 +171,8 @@ static func _shells(r: Node) -> void:
 		lowest = minf(lowest, attempt_low)
 		if rose_again:
 			break
-	var on_street: bool = lowest > -0.05 and lowest < 0.08
+	# A case dropped from 1.2 m lands at 4.9 m/s: one tick can catch it 0.08 m deep before it is pushed out.
+	var on_street: bool = lowest > -0.09 and lowest < 0.08
 	await r.get_tree().create_timer(1.0).timeout
 	var pooled: bool = not shell.visible
 	SettingsManager.set_setting("effects", 0)
