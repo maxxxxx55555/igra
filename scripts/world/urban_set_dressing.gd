@@ -25,10 +25,10 @@ const KIT := {
 
 const LOOK := {
 	"wreck": [Color(0.14, 0.15, 0.16), "rusted_metal", 1.4],
-	"pallets": [Color("#3a2c20"), "plywood", 0.9],
-	"pipes": [Color(0.27, 0.18, 0.14), "rusted_metal", 1.1],
+	"pallets": [Color("#2e2722"), "plywood", 0.9],
+	"pipes": [Color(0.20, 0.145, 0.12), "rusted_metal", 1.1],
 	"cabinet": [Color("#242c30"), "rusted_metal", 0.75],
-	"barrier": [Color("#4a3828"), "plywood", 0.75],
+	"barrier": [Color("#3a3029"), "plywood", 0.75],
 	"tyres": [Color(0.055, 0.055, 0.06), "wet_asphalt", 0.7],
 	# Legacy batch key, now weathered hollow masonry.
 	"sacks": [Color(0.18, 0.17, 0.15), "cracked_concrete", 0.96],
@@ -392,6 +392,8 @@ func _material(kind: String) -> StandardMaterial3D:
 		# (the owner's final rules name both): a tint over the texture keeps the look's colour as its mean
 		var tint: Color = look[0]
 		mat.albedo_color = Color(minf(tint.r / ALBEDO_SET_MEAN, 1.0), minf(tint.g / ALBEDO_SET_MEAN, 1.0), minf(tint.b / ALBEDO_SET_MEAN, 1.0))
+		if kind != "shrub":
+			mat.roughness = 0.84  # a film of rain over the set's own pores
 	_mat_cache[kind] = mat
 	return mat
 
@@ -479,10 +481,10 @@ func _mesh(kind: String) -> ArrayMesh:
 # shelter is open at the front; the imported hero retains its original PBRs.
 class _CourtKit:
 	const METAL := Color("#677673")
-	const TIMBER := Color("#987f5b")
-	const STONE := Color("#a19f91")
-	const PAINT := Color("#7a8d80")
-	const OXIDE := Color("#956f56")
+	const TIMBER := Color("#7f725f")
+	const STONE := Color("#8d8d86")
+	const PAINT := Color("#6b7d74")
+	const OXIDE := Color("#7f5f4e")
 	var parts: Array = []
 	var colliders: Array = []
 	var hero: StringName = &""
@@ -523,7 +525,7 @@ func _place_courts(id: StringName, streets: Node, clear: Array[Vector2], ground:
 	brush.vertex_color_is_srgb = true
 	_PBR.apply(brush, "rusted_metal")
 	brush.metallic = 0.12
-	brush.roughness = 0.91
+	brush.roughness = 0.80  # the joinery has stood in the rain as long as the road has
 	var half := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(id))
 	for j in 2:
 		var kind: String = COURTS[id][j]
@@ -605,6 +607,8 @@ func _place_courts(id: StringName, streets: Node, clear: Array[Vector2], ground:
 				original.name = "Stock_" + kind
 				original.transform = pose
 				original.mesh = batch_stock_surfaces(shared)
+				if kit.hero == &"trash_bin":
+					original.mesh = cast_iron(original.mesh)
 				original.layers = model.layers
 				original.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				cluster.add_child(original)
@@ -612,6 +616,59 @@ func _place_courts(id: StringName, streets: Node, clear: Array[Vector2], ground:
 
 static var _stock_mat_props: Array[StringName] = []
 const _BATCHED_META := &"_tls_batched_stock_mesh"
+
+
+## A street bin is cast iron, black with rain. The scan it comes from is a sandy galvanised can that glows beige under any
+## lamp: only its ribs, its dents and the shape of its rust are kept, bitten into the iron maps.
+const IRON := Color("#1b2024")
+const IRON_ROUGHNESS: float = 0.78
+const _IRON_MAP_ROUGHNESS: float = 0.52  # the mean of the map: rust stays dry around the smooth, rained-on patches
+const _IRON_OVER_MAP := Color(0.63, 0.69, 0.83)  # laid over the olive of the bare map it comes out a shade under IRON
+const _IRON_OVER_SCAN := Color(0.98, 1.13, 1.40)  # the same where the scan has darkened the map by a third
+const _IRON_META := &"_tls_cast_iron"
+
+static func iron_finish(scan: StandardMaterial3D = null) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.resource_name = "CastIron"
+	mat.albedo_texture = preload("res://assets/textures/menu_canon_pbr/menu_iron_albedo.webp")
+	mat.albedo_color = _IRON_OVER_MAP
+	mat.normal_enabled = true
+	mat.normal_texture = preload("res://assets/textures/menu_canon_pbr/menu_iron_normal.webp")
+	mat.roughness_texture = preload("res://assets/textures/menu_canon_pbr/menu_iron_roughness.webp")
+	mat.roughness = IRON_ROUGHNESS / _IRON_MAP_ROUGHNESS
+	mat.metallic = 0.35
+	mat.metallic_specular = 0.20  # a torch held at the eye comes straight back: at the default its sheen greys the iron out
+	if scan != null:
+		mat.albedo_color = _IRON_OVER_SCAN
+		mat.normal_scale = 1.4
+		mat.uv1_scale = Vector3(0.5, 0.5, 1.0)  # the fine seams of the map become the broad hoops of a casting
+		mat.detail_enabled = true
+		mat.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+		mat.detail_mask = mat.roughness_texture
+		mat.detail_albedo = scan.albedo_texture
+		mat.detail_normal = scan.normal_texture
+		mat.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+	return mat
+
+
+## The mesh of a scanned bin in that iron: the scan's own UVs double as the second set, on which its relief stays.
+static func cast_iron(source: Mesh) -> Mesh:
+	var scan := source as ArrayMesh
+	if scan == null:
+		return source
+	if scan.has_meta(_IRON_META):
+		return scan.get_meta(_IRON_META) as Mesh
+	var iron := ArrayMesh.new()
+	for index in scan.get_surface_count():
+		var skin := scan.surface_get_material(index) as StandardMaterial3D
+		var data := scan.surface_get_arrays(index)
+		if skin == null or skin.normal_texture == null or data[Mesh.ARRAY_TEX_UV] == null or scan.surface_get_primitive_type(index) != Mesh.PRIMITIVE_TRIANGLES:
+			return source
+		data[Mesh.ARRAY_TEX_UV2] = (data[Mesh.ARRAY_TEX_UV] as PackedVector2Array).duplicate()
+		iron.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+		iron.surface_set_material(index, iron_finish(skin))
+	scan.set_meta(_IRON_META, iron)
+	return iron
 
 
 # Fitted static GLBs retain one material clone per scanned part. Rejoin only

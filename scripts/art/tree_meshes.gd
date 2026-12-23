@@ -1,66 +1,107 @@
 extends RefCounted
-## Shared one-surface woody silhouettes. Bark follows the bend of each limb;
-## the crown is open space between connected forks, not intersecting hulls.
+## Shared one-surface woody silhouettes: street trees that died standing. A buttressed, fluted bole breaks
+## into crooked limbs; a limb turns at every node and throws the next one from the outside of the turn,
+## down to the winter twigs. The crown is open space between connected forks, not intersecting hulls.
 
 const TRUNK_TOP_Y := -0.9
-const BARK := Color("#6a665f")
-const PALE := Color("#a39a84")
-const TWIG := Color("#716558")
-const LEAF := Color("#897344")
+const BARK := Color("#c4c6c6")
+const PALE := Color("#dedcd6")
+const TWIG := Color("#a09e9a")
+## Bark goes once round a limb and repeats this often per metre along it, so its furrows run with the wood.
+const GRAIN: float = 0.34
+## The widest a root may reach: the placement contract keeps 0.36 m round a tree clear.
+const ROOT_REACH: float = 0.30
+## Scaffold limbs, branches and twigs: nodes along one, sides of its section, pull towards the light.
+const NODES: Array[int] = [5, 4, 2]
+const SIDES: Array[int] = [6, 4, 3]
+const LIFT: Array[float] = [0.24, 0.12, 0.02]
 static var _wood: Dictionary = {}
 
 
-static func _tube(st: SurfaceTool, line: PackedVector3Array, radii: PackedFloat32Array, sides: int, tint: Color) -> void:
-	var rings := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var v := PackedFloat32Array([0.0])
+## `knurl` gnarls the section with ridges that wind round the wood; `flare` spreads the foot into roots. A burl is a
+## swelling on one side of the wood: how far along the line, the angle it looks to, and how proud it stands.
+static func _tube(st: SurfaceTool, line: PackedVector3Array, radii: PackedFloat32Array, sides: int, tint: Color, knurl: float, flare: float = 0.0, burls: Array[Vector3] = []) -> void:
 	var count := line.size()
+	var skin := PackedVector3Array()
+	var shade := PackedFloat32Array()
+	var v := PackedFloat32Array([line[0].y * GRAIN])
 	var across := Vector3.RIGHT
+	var phase := line[0].x * 9.0 + line[0].z * 5.0
 	for j in count:
-		var prev := maxi(j - 1, 0)
-		var next := mini(j + 1, count - 1)
-		var axis := (line[next] - line[prev]).normalized()
+		var axis := (line[mini(j + 1, count - 1)] - line[maxi(j - 1, 0)]).normalized()
 		# Transport the seam frame through a crook rather than spinning the grain.
 		across -= axis * axis.dot(across)
 		if across.length_squared() < 0.00001:
 			across = axis.cross(Vector3.UP if absf(axis.y) < 0.85 else Vector3.FORWARD)
 		across = across.normalized()
 		var around := across.cross(axis)
-		var slope := axis * ((radii[prev] - radii[next]) / line[prev].distance_to(line[next]))
 		if j > 0:
-			v.append(v[j - 1] + line[j - 1].distance_to(line[j]) * 0.66)
+			v.append(v[j - 1] + line[j - 1].distance_to(line[j]) * GRAIN)
+		var skirt := flare * exp(-line[j].y / 0.23)
+		var soak := lerpf(0.66, 1.0, smoothstep(0.0, 0.8, line[j].y)) if flare > 0.0 else 1.0
 		for i in sides:
 			var theta := TAU * i / sides
-			var radial := across * cos(theta) + around * sin(theta)
-			rings.append(line[j] + radial * radii[j])
-			normals.append((radial + slope).normalized())
+			var ridge := 0.56 * cos(3.0 * theta + phase + line[j].y * 1.9) + 0.44 * cos(4.0 * theta - phase - line[j].y * 2.6)
+			var root := maxf(0.0, 0.16 + 0.84 * cos(4.0 * theta + 0.6 + 0.8 * sin(theta)))
+			var swell := 0.0
+			for burl in burls:
+				swell += burl.z * exp(-pow((j - burl.x) / 0.9, 2.0) - pow(angle_difference(theta, burl.y) / 0.62, 2.0))
+			var r := radii[j] * (1.0 + knurl * ridge + skirt * root + swell)
+			if flare > 0.0:
+				r = minf(r, ROOT_REACH)
+			skin.append(line[j] + (across * cos(theta) + around * sin(theta)) * r)
+			# Rain sits in the furrows and at the foot; the ridges have dried to grey.
+			shade.append((0.76 + 0.24 * ridge * minf(1.0, knurl * 6.0)) * soak)
+	var normals := PackedVector3Array()
+	for j in count:
+		for i in sides:
+			var at := j * sides
+			var turn := skin[at + (i + 1) % sides] - skin[at + (i + sides - 1) % sides]
+			var run := skin[mini(j + 1, count - 1) * sides + i] - skin[maxi(j - 1, 0) * sides + i]
+			var normal := turn.cross(run).normalized()
+			normals.append(normal if normal.dot(skin[at + i] - line[j]) >= 0.0 else -normal)
 	for j in count - 1:
 		for i in sides:
 			for step: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
 				var ring := j + step.y
-				var k := (i + step.x) % sides
-				var slot := ring * sides + k
-				st.set_color(tint.darkened(0.035 * (k % 3)))
+				var slot := ring * sides + (i + step.x) % sides
+				st.set_color(Color(tint.r * shade[slot], tint.g * shade[slot], tint.b * shade[slot]))
 				st.set_uv(Vector2(float(i + step.x) / sides, v[ring]))
 				st.set_normal(normals[slot])
-				st.add_vertex(rings[slot])
+				st.add_vertex(skin[slot])
 
 
-static func _bud(st: SurfaceTool, at: Vector3, dir: Vector3, reach: float) -> void:
-	var side := Vector3(-dir.z, 0.12, dir.x).normalized() * reach * 0.21
-	var mid := at + dir * reach * 0.53
-	var ridge := mid + Vector3.UP * reach * 0.10
-	var tip := at + dir * reach - Vector3.UP * reach * 0.32
-	for corners: Array in [[at, ridge, mid + side], [at, mid - side, ridge], [ridge, tip, mid + side], [ridge, mid - side, tip]]:
-		var a: Vector3 = corners[0]
-		var b: Vector3 = corners[1]
-		var c: Vector3 = corners[2]
-		var normal := (c - a).cross(b - a).normalized()
-		for q: Vector3 in corners:
-			st.set_color(LEAF)
-			st.set_uv(Vector2(q.x, q.y))
-			st.set_normal(normal)
-			st.add_vertex(q)
+## Dead wood zigzags: a node kinks to one hand, the next to the other, and what grew on the outside of the
+## turn became a branch of its own. Now and then a branch is a stub the wind has left.
+static func _grow(st: SurfaceTool, rng: RandomNumberGenerator, from: Vector3, heading: Vector3, reach: float, girth: float, order: int, tint: Color, spray: bool = false) -> void:
+	var nodes := NODES[order]
+	var line := PackedVector3Array([from])
+	var radii := PackedFloat32Array([girth])
+	var dir := heading.normalized()
+	var hand := 1.0 if rng.randf() < 0.5 else -1.0
+	var forks: Array[Array] = []
+	for n in nodes:
+		var aside := dir.cross(Vector3.UP if absf(dir.y) < 0.94 else Vector3.RIGHT).normalized()
+		var kink := aside.rotated(dir, rng.randf_range(-1.1, 1.1)) * hand * rng.randf_range(0.42, 0.86)
+		if n > 0:
+			if n > order:
+				forks.append([line[n], (dir - kink * 1.45 + Vector3.UP * 0.10).normalized(), radii[n], float(n) / nodes])
+			dir = (dir + kink + Vector3.UP * LIFT[order]).normalized()
+			hand = -hand
+		line.append(line[n] + dir * (reach / nodes) * rng.randf_range(0.80, 1.20))
+		radii.append(maxf(0.0055, girth * pow(1.0 - float(n + 1) / nodes, 0.80)))
+	radii[0] = girth * 1.28  # the collar a limb grows out of
+	_tube(st, line, radii, SIDES[order], tint, 0.20 if order == 0 else 0.12)
+	if order >= NODES.size() - 1:
+		return
+	forks.append([line[nodes - 1], (dir + Vector3(rng.randf_range(-0.7, 0.7), 0.35, rng.randf_range(-0.7, 0.7))).normalized(), radii[nodes - 1], 0.82])
+	if spray and order == NODES.size() - 2:
+		# A street crown ends in a broom of winter twigs, not in single points.
+		forks.append([line[nodes - 1].lerp(line[nodes], 0.45), (dir * 1.3 - forks.back()[1]).normalized(), radii[nodes - 1] * 0.8, 0.70])
+	for fork: Array in forks:
+		var share := rng.randf_range(0.50, 0.74) * (1.0 - 0.34 * float(fork[3]))
+		var stub := order == 0 and rng.randf() < 0.14
+		_grow(st, rng, fork[0], fork[1], reach * (0.13 if stub else share), float(fork[2]) * (0.80 if stub else 0.66), 2 if stub else order + 1, tint if order == 0 else TWIG, spray)
 
 
 static func _finish(st: SurfaceTool) -> ArrayMesh:
@@ -69,49 +110,24 @@ static func _finish(st: SurfaceTool) -> ArrayMesh:
 	return st.commit()
 
 
-## Family 2 is the crown of a street tree: the limbs of family 0 on a slimmer spine, so its root sits inside the trunk.
 static func _tree(family: int) -> ArrayMesh:
 	if _wood.has(family):
 		return _wood[family] as ArrayMesh
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 3601 + 811 * (family % 2)
+	rng.seed = 3601 + 811 * family
 	var bark := PALE if family == 1 else BARK
-	var girth := 0.64 if family == 2 else 1.0
-	var spine := PackedVector3Array([Vector3.ZERO, Vector3(0.19, 1.18, -0.09), Vector3(-0.08, 2.38, 0.13), Vector3(0.33, 3.39, 0.24), Vector3(0.21, 4.47, 0.48), Vector3(0.64, 5.27, 0.41)])
-	if family == 1:
-		spine[2] += Vector3(0.31, -0.16, -0.15)
-		spine[3] += Vector3(0.39, 0.07, -0.23)
-		spine[4] += Vector3(0.74, 0.20, -0.42)
-		spine[5] += Vector3(0.90, 0.48, -0.56)
-	var radii := PackedFloat32Array([0.26, 0.20, 0.145, 0.096, 0.054, 0.014])
-	for i in radii.size():
-		radii[i] *= girth
-	_tube(st, spine, radii, 7, bark)
-	for i in 10:
-		var j := 1 + i / 3
-		var start := spine[j].lerp(spine[j + 1], 0.10 + 0.27 * (i % 3))
-		var yaw := i * 2.39996 + rng.randf_range(-0.22, 0.22)
-		var radial := Vector3(cos(yaw), 0.0, sin(yaw))
-		var side := Vector3(-radial.z, 0.0, radial.x)
-		var span := (1.52 - 0.068 * i) * rng.randf_range(0.78, 1.16)
-		if family == 1:
-			span *= 0.70
-		var gust := Vector3(0.18, 0.0, -0.10)
-		var elbow := start + radial * (0.52 * span) + Vector3.UP * rng.randf_range(0.12, 0.56)
-		var fork := elbow + (radial + side * 0.36) * (0.43 * span) + Vector3.UP * 0.42
-		var tip := fork + radial * (0.29 * span) + gust + Vector3.UP * rng.randf_range(0.22, 0.67)
-		_tube(st, PackedVector3Array([start, elbow, fork, tip]), PackedFloat32Array([(0.108 - 0.005 * i) * girth, 0.065 * girth, 0.032 * girth, 0.006]), 5, bark)
-		for k in 2:
-			var joint := elbow.lerp(fork, 0.23 if k == 0 else 0.76)
-			var split := (radial * 0.43 + side * (-0.70 if k == 0 else 0.76)).normalized()
-			var bend := joint + (split * 0.42 + gust) * span + Vector3.UP * rng.randf_range(0.15, 0.40)
-			var end := bend + split * span * 0.32 + Vector3.UP * rng.randf_range(0.32, 0.59)
-			_tube(st, PackedVector3Array([joint, bend, end]), PackedFloat32Array([0.035, 0.018, 0.004]), 3, TWIG)
-			if (i + k + family % 2) % 3 == 0:
-				_bud(st, bend.lerp(end, 0.70), split + Vector3.DOWN * 0.30, 0.23)
-				_bud(st, end, radial + gust, 0.19)
+	var lean := Vector3(0.34, 0.0, -0.22) if family == 1 else Vector3(-0.12, 0.0, 0.16)
+	var spine := PackedVector3Array([Vector3.ZERO, Vector3(0.0, 0.08, 0.0), Vector3(-0.02, 0.22, 0.01), Vector3(-0.07, 0.48, 0.04), Vector3(-0.15, 0.86, 0.07), Vector3(0.02, 1.22, -0.07), Vector3(0.19, 1.60, -0.03), Vector3(0.10, 1.98, 0.14), Vector3(-0.07, 2.34, 0.12)])
+	for i in spine.size():
+		spine[i] += lean * pow(spine[i].y / 2.2, 1.5)
+	_tube(st, spine, PackedFloat32Array([0.150, 0.150, 0.148, 0.144, 0.152, 0.140, 0.158, 0.132, 0.104]), 11, bark, 0.19, 0.95)
+	# Scaffold limbs leave the bole at different heights, never as a whorl.
+	for limb: Array in [[8, 0.4, 1.05, 2.75, 0.096], [7, 3.3, 0.66, 2.50, 0.092], [6, 5.1, 0.40, 1.95, 0.074]]:
+		var yaw := float(limb[1]) + family * 1.9 + rng.randf_range(-0.25, 0.25)
+		var rise := float(limb[2])
+		_grow(st, rng, spine[limb[0]], Vector3(cos(yaw), rise * 1.35, sin(yaw)), limb[3], limb[4], 0, bark)
 	_wood[family] = _finish(st)
 	return _wood[family] as ArrayMesh
 
@@ -120,13 +136,19 @@ static func grove(family: int) -> ArrayMesh:
 	return _tree(clampi(family, 0, 1))
 
 
-## Crown root matches the two-piece street-tree placement contract.
+## Crown root matches the two-piece street-tree placement contract: the neck rises out of the domed top of the trunk.
 static func build() -> ArrayMesh:
 	if not _wood.has(3):
 		var st := SurfaceTool.new()
-		var pose := Transform3D(Basis.from_scale(Vector3(0.78, 0.49, 0.78)), Vector3.UP * TRUNK_TOP_Y)
-		st.append_from(_tree(2), 0, pose)
-		_wood[3] = st.commit()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7219
+		var neck := Vector3(0.03, TRUNK_TOP_Y + 0.22, -0.02)
+		_tube(st, PackedVector3Array([Vector3(0.0, TRUNK_TOP_Y - 0.26, 0.0), Vector3(0.0, TRUNK_TOP_Y - 0.03, 0.0), neck, neck + Vector3(-0.02, 0.15, 0.03)]), PackedFloat32Array([0.088, 0.122, 0.130, 0.085]), 8, BARK, 0.16)
+		for limb: Array in [[0.5, 1.05, 2.15, 0.112], [2.8, 0.62, 1.90, 0.100], [4.7, 0.36, 1.60, 0.084]]:
+			var yaw := float(limb[0]) + rng.randf_range(-0.2, 0.2)
+			_grow(st, rng, neck, Vector3(cos(yaw), float(limb[1]) * 1.35, sin(yaw)), limb[2], limb[3], 0, BARK, true)
+		_wood[3] = _finish(st)
 	return _wood[3] as ArrayMesh
 
 
@@ -135,7 +157,13 @@ static func trunk(height: float) -> ArrayMesh:
 	if not _wood.has(key):
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var points := PackedVector3Array([Vector3.ZERO, Vector3(-0.01, height * 0.07, 0.01), Vector3(-0.06, height * 0.32, 0.05), Vector3(0.08, height * 0.69, -0.04), Vector3.UP * height])
-		_tube(st, points, PackedFloat32Array([0.29, 0.205, 0.18, 0.165, 0.152]), 9, BARK)
+		# A bole does not sway like a hose: it stands, breaks at an old wound half way up and stands again.
+		var points := PackedVector3Array([Vector3.ZERO, Vector3(0.0, 0.07, 0.0), Vector3(0.0, 0.18, 0.0), Vector3(-0.006, 0.36, 0.004), Vector3(-0.016, height * 0.27, 0.010), Vector3(-0.034, height * 0.38, 0.018), Vector3(-0.048, height * 0.47, 0.012), Vector3(0.012, height * 0.56, -0.030), Vector3(0.034, height * 0.66, -0.026), Vector3(0.030, height * 0.77, -0.004), Vector3(0.014, height * 0.87, 0.010), Vector3(0.004, height * 0.95, 0.006), Vector3.UP * height])
+		_tube(st, points, PackedFloat32Array([0.160, 0.160, 0.158, 0.154, 0.146, 0.142, 0.158, 0.150, 0.134, 0.132, 0.146, 0.150, 0.074]), 13, BARK, 0.21, 1.02, [Vector3(6.2, 3.5, 0.42), Vector3(3.4, 0.7, 0.24), Vector3(9.4, 5.2, 0.30)])
+		# What is left of two lower limbs.
+		for snag: Array in [[7, 0.9, 0.050], [9, 3.7, 0.040]]:
+			var out := Vector3(cos(snag[1]), 0.62, sin(snag[1]))
+			var root := points[snag[0]] + out * 0.09
+			_tube(st, PackedVector3Array([root, root + out * 0.10, root + out * 0.15 + Vector3.UP * 0.05]), PackedFloat32Array([float(snag[2]) * 1.5, snag[2], float(snag[2]) * 0.45]), 5, BARK, 0.16)
 		_wood[key] = _finish(st)
 	return _wood[key] as ArrayMesh

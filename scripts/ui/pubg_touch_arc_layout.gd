@@ -20,10 +20,6 @@ const SLOT_SIZE := Vector2(48.0, 56.0)
 const SLOT_GAP: float = 8.0
 const BAG_SIDE: float = 56.0
 
-const COL_BG := Color("#10151c")
-const COL_BG_DEEP := Color("#070a0f")
-const COL_BRONZE := ThemeProvider.COLOR_AMBER_DIM
-const COL_AMBER := Color("#d99b38")
 const COL_TEXT_SUB := Color("#e8ecef")
 const COL_TEXT_HOT := Color("#f2c977")
 
@@ -50,6 +46,22 @@ const HIDDEN_CLUTTER: Array[String] = [
 	"BtnJump", "BtnReload", "BtnMelee", "BtnDodge", "MapButton",
 ]
 
+## The plate canvas is 128 px and the brass rim 112 of them: the outer 8 px hold the contact shadow and
+## the glow of a press, so a plate is drawn that much past the square that takes the finger.
+const PLATE_BLEED: float = 8.0 / 112.0
+## The scuffed iron of the quick slots, which the bag docks to.
+const DOCK_PLATE: String = "res://assets/textures/ui_craft/quickslot_craft_72.webp"
+## Lit from inside while the thumb is on it.
+const DOCK_PRESSED := Color(4.0, 2.7, 1.5)
+## Where a glyph sits on its 128 px canvas; anything not named here keeps a 24 px margin.
+const GLYPH_FRAME: Dictionary = {
+	"icon_touch_attack.webp": Rect2(16.0, 16.0, 96.0, 96.0),
+	"icon_touch_flash.webp": Rect2(20.0, 38.0, 88.0, 52.0),
+	"icon_touch_inventory.webp": Rect2(12.0, 12.0, 104.0, 104.0),
+}
+## The two crafted lamps are flat line art; they are struck in relief when they come into use.
+const LINE_GLYPHS: Array[String] = ["icon_touch_uv.webp", "icon_touch_strobe.webp"]
+
 static var _tex_cache: Dictionary = {}
 
 
@@ -57,10 +69,12 @@ static func clear_cache() -> void:
 	_tex_cache.clear()
 
 
-static func _load_tex(filename: String) -> Texture2D:
+static func _load_tex(filename: String, in_use: bool = true) -> Texture2D:
 	var path: String = TOUCH_AAA_DIR.path_join(filename)
-	if _tex_cache.has(path):
-		var cached: Variant = _tex_cache[path]
+	var struck: bool = in_use and filename in LINE_GLYPHS
+	var key: String = path + ("#relief" if struck else "")
+	if _tex_cache.has(key):
+		var cached: Variant = _tex_cache[key]
 		if cached is Texture2D:
 			return cached as Texture2D
 	if not ResourceLoader.exists(path):
@@ -75,47 +89,63 @@ static func _load_tex(filename: String) -> Texture2D:
 		# Frame the glyph optically; share the original texture and sampler.
 		if icon.get_size() == Vector2(128, 128):
 			var crop := AtlasTexture.new()
-			crop.atlas = icon
-			var pad := 16.0 if filename == "icon_touch_attack.webp" else 24.0
-			crop.region = Rect2(Vector2.ZERO, icon.get_size()).grow(-pad)
+			crop.atlas = _strike(icon) if struck else icon
+			crop.region = GLYPH_FRAME.get(filename, Rect2(24.0, 24.0, 80.0, 80.0))
 			icon = crop
-		_tex_cache[path] = icon
+		_tex_cache[key] = icon
 		return icon
 	return null
 
 
-## Two ranks: the action under the thumb wears a warm brass ring, everything
-## around it is smoked glass with a hairline, so the street shows through.
-static func _make_circle_plate(pressed: bool, primary: bool, pad_px: float) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	if pressed:
-		sb.bg_color = Color("#513718", 0.90)
-		sb.shadow_size = 9
-		sb.shadow_color = Color(COL_AMBER, 0.36)
-	elif primary:
-		sb.bg_color = Color("#1d1710", 0.80)
-		sb.shadow_size = 6
-		sb.shadow_color = Color(COL_AMBER, 0.14)
-	else:
-		sb.bg_color = Color(COL_BG_DEEP, 0.58)
-	sb.border_color = COL_AMBER if (pressed or primary) else Color(COL_BRONZE, 0.55)
-	sb.set_border_width_all(3 if primary else (2 if pressed else 1))
-	sb.set_corner_radius_all(160)
-	sb.corner_detail = 16
-	sb.content_margin_left = pad_px
-	sb.content_margin_top = pad_px
-	sb.content_margin_right = pad_px
-	sb.content_margin_bottom = pad_px
+## Relief for flat line art, from whole-image copies only: a soft shadow, a dark lower edge, a bright
+## upper lip and the face between them, so it sits on the plate like the sculpted glyphs do.
+static func _strike(flat: Texture2D) -> Texture2D:
+	var face := flat.get_image()
+	if face == null or face.is_empty():
+		return flat
+	face.convert(Image.FORMAT_RGBA8)
+	var side := face.get_size()
+	var bounds := Rect2i(Vector2i.ZERO, side)
+	var blur := Vector2i(Vector2(side) * 0.25)
+	var shadow := face.duplicate() as Image
+	shadow.adjust_bcs(0.0, 1.0, 1.0)
+	shadow.resize(blur.x, blur.y, Image.INTERPOLATE_BILINEAR)
+	shadow.resize(side.x, side.y, Image.INTERPOLATE_CUBIC)
+	var edge := face.duplicate() as Image
+	edge.adjust_bcs(0.34, 1.0, 1.0)
+	var lip := face.duplicate() as Image
+	lip.adjust_bcs(1.12, 1.0, 0.7)
+	face.adjust_bcs(0.84, 1.0, 0.9)
+	var relief := Image.create_empty(side.x, side.y, false, Image.FORMAT_RGBA8)
+	for layer: Array in [[shadow, 3], [shadow, 2], [edge, 2], [edge, 1], [lip, -1], [face, 0]]:
+		relief.blend_rect(layer[0], bounds, Vector2i(0, layer[1]))
+	return ImageTexture.create_from_image(relief)
+
+
+static func _plate(path: String) -> Texture2D:
+	if not _tex_cache.has(path):
+		_tex_cache[path] = load(path)
+	return _tex_cache[path]
+
+
+## Two ranks of the same machined key: spun gunmetal under smoked glass in a worn brass bezel. The action
+## under the thumb has the broad bezel with its index cuts, the ring around it the thin blackened one.
+static func _make_circle_plate(pressed: bool, primary: bool, diameter: float, pad_px: float) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = _plate(TOUCH_AAA_DIR.path_join("plate_%s_%s.webp" % ["primary" if primary else "arc", "pressed" if pressed else "normal"]))
+	sb.set_expand_margin_all(diameter * PLATE_BLEED)
+	sb.set_content_margin_all(pad_px)
 	return sb
 
 
 ## The bag is one more cell of the utility row, so it wears the slot's plate.
-static func _make_dock_plate(pressed: bool, pad_px: float) -> StyleBoxFlat:
-	var sb := MinimalNoSlopHud.make_hotbar_slot(pressed)
-	sb.bg_color = Color("#513718", 0.90) if pressed else ThemeProvider.COLOR_BG_PANEL
-	if not pressed:
-		sb.border_color = Color(COL_BRONZE, 0.70)
+static func _make_dock_plate(pressed: bool, pad_px: float) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = _plate(DOCK_PLATE)
+	sb.set_texture_margin_all(12.0)
 	sb.set_content_margin_all(pad_px)
+	if pressed:
+		sb.modulate_color = DOCK_PRESSED
 	return sb
 
 
@@ -128,14 +158,17 @@ static func _style_touch_button(btn: Control, node_name: String, tier: String, d
 	InputService.guard_button(b, true)
 	var is_primary: bool = tier == "primary"
 	var is_dock: bool = tier == "dock"
-	var pad_px: float = roundf(diameter * (0.20 if is_primary or is_dock else 0.16))
+	var pad_px: float = roundf(diameter * (0.18 if is_primary else (0.07 if is_dock else 0.14)))
 
-	var normal_box: StyleBox = _make_dock_plate(false, pad_px) if is_dock else _make_circle_plate(false, is_primary, pad_px)
-	var pressed_box: StyleBox = _make_dock_plate(true, pad_px) if is_dock else _make_circle_plate(true, is_primary, pad_px)
+	var normal_box: StyleBox = _make_dock_plate(false, pad_px) if is_dock else _make_circle_plate(false, is_primary, diameter, pad_px)
+	var pressed_box: StyleBox = _make_dock_plate(true, pad_px) if is_dock else _make_circle_plate(true, is_primary, diameter, pad_px)
 	if node_name in ["BtnFlash", "BtnStrobe", "BtnUV"]:  # their cost is written under the glyph
 		for plate: StyleBox in [normal_box, pressed_box]:
 			plate.content_margin_top = roundf(diameter * 0.12)
 			plate.content_margin_bottom = roundf(diameter * 0.42)
+	# The key travels one pixel under the thumb; the square that takes the finger stays where it is.
+	pressed_box.content_margin_top += 1.0
+	pressed_box.content_margin_bottom -= 1.0
 
 	b.add_theme_stylebox_override("normal", normal_box)
 	b.add_theme_stylebox_override("hover", normal_box)
@@ -154,7 +187,7 @@ static func _style_touch_button(btn: Control, node_name: String, tier: String, d
 	if b is Button:
 		var button: Button = b as Button
 		var icon_file: String = str(ICON_MAP.get(node_name, ""))
-		var icon_tex: Texture2D = _load_tex(icon_file) if not icon_file.is_empty() else null
+		var icon_tex: Texture2D = _load_tex(icon_file, b.visible) if not icon_file.is_empty() else null
 		if icon_tex != null:
 			button.icon = icon_tex
 			button.add_theme_constant_override("icon_max_width", roundi(diameter - pad_px * 2.0))

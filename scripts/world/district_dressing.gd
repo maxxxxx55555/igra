@@ -52,10 +52,12 @@ const BRASS := Color("#e4a740")
 const SODIUM := Color("#f0b550")
 const LITTER_COLORS: Array[Color] = [Color(0.22, 0.23, 0.26), Color(0.30, 0.29, 0.26), Color(0.20, 0.16, 0.09), Color(0.09, 0.09, 0.10)]
 const LEAF_COLORS: Array[Color] = [Color(0.17, 0.15, 0.08), Color(0.12, 0.14, 0.08), Color(0.20, 0.13, 0.07)]
-const CRATE_COLOR := Color(0.22, 0.17, 0.11)
+const CRATE_COLOR := Color(0.165, 0.145, 0.122)
 ## The mean sRGB albedo of the PBR sets the dressing uses (plywood, rusted_metal: ~0.38 measured), the divisor that keeps a tint over a texture at the look's colour.
 const ALBEDO_SET_MEAN: float = 0.38
-const BARREL_COLORS: Array[Color] = [Color("#2b2f32"), Color("#4a3326")]
+const BARREL_COLORS: Array[Color] = [Color("#2a2f33"), Color("#3f2d25")]
+## Street furniture has stood in the rain for weeks: the share of its set's roughness that the film of water leaves.
+const WET_FILM: float = 0.80
 ## Per district and block: litter, leaves, puddles, crates, barrels, bins.
 const KIT := {
 	&"suburbs": {"litter": 14, "leaves": 15, "puddles": 4, "crates": 3, "barrels": 1, "bins": 4},
@@ -191,7 +193,7 @@ func build(district_id: StringName, sb: Node) -> void:
 	litter_colors.append_array(story["litter_colors"] as Array[Color])
 	var none: Array[Color] = []
 	_batch("Litter", _DEBRIS, litter, litter_colors, _plain(Color.WHITE, 0.90, 0.05, true, "cracked_concrete"), false)
-	_batch("Crates", _CRATE, crates, none, _plain(CRATE_COLOR, 0.9, 0.0, false, "plywood"), false)
+	_batch("Crates", _CRATE, crates, none, _rained_on(_plain(CRATE_COLOR, 0.9, 0.0, false, "plywood")), false)
 	# Resolve whole batches after generation: re-spacing one bin must
 	# never shift the seeded wells, relays, story hooks or puddles.
 	var hydrants := _hydrant_spots(sb)
@@ -223,9 +225,9 @@ func build(district_id: StringName, sb: Node) -> void:
 	barrels.append_array(story_barrels)
 	barrel_colors.append_array(story_colors)
 	bins.append_array(story_bins)
-	_batch("Barrels", _BARREL, barrels, barrel_colors, _plain(Color.WHITE, 0.75, 0.35, true, "rusted_metal"), false)
-	_batch("Bins", _BIN, bins, none, _plain(Color("#3d3a35"), 0.82, 0.12, false, "rusted_metal"), false)
-	_batch("Hydrants", _HYDRANT, hydrants, none, _plain(Color(0.34, 0.27, 0.13), 0.55, 0.4, false, "rusted_metal"), false)
+	_batch("Barrels", _BARREL, barrels, barrel_colors, _rained_on(_plain(Color.WHITE, 0.75, 0.35, true, "rusted_metal")), false)
+	_batch("Bins", _BIN, bins, none, _URBAN.iron_finish(), false)
+	_batch("Hydrants", _HYDRANT, hydrants, none, _rained_on(_plain(Color(0.205, 0.128, 0.105), 0.55, 0.4, false, "rusted_metal")), false)
 	if not DistrictThemes.uses_pbr_ground_spill(district_id):
 		_pool_mat = ShaderMaterial.new()
 		_pool_mat.shader = preload("res://shaders/overhaul/landmark_halo.gdshader")
@@ -545,6 +547,10 @@ func _plain(color: Color, roughness: float, metallic: float, tinted: bool = fals
 		mat.albedo_color = Color(minf(color.r / ALBEDO_SET_MEAN, 1.0), minf(color.g / ALBEDO_SET_MEAN, 1.0), minf(color.b / ALBEDO_SET_MEAN, 1.0))
 	return mat
 
+func _rained_on(mat: StandardMaterial3D) -> StandardMaterial3D:
+	mat.roughness = minf(mat.roughness, WET_FILM)
+	return mat
+
 ## A soft round patch that is not lit by anything: a wet stain (`add` false: darkens what is under it) or a pool of light (`add` true: brightens it).
 func _soft(color: Color, add: bool) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -630,7 +636,7 @@ func _bin_mesh(fallback: Mesh) -> Mesh:
 			high = high.max(v)
 	if source.get_surface_count() != 8 or parts.size() != 4 or not low.is_finite():
 		var generic := CityStreetProps.fitted_model(_mesh_provider, &"trash_bin", slot)
-		return generic if generic != null else fallback
+		return _URBAN.cast_iron(generic) if generic != null else fallback
 	var size := high - low
 	if size[size.min_axis_index()] < 0.001:
 		return fallback
@@ -643,7 +649,7 @@ func _bin_mesh(fallback: Mesh) -> Mesh:
 	for part in parts:
 		st.append_from(source, part, fit)
 	st.set_material(finish)
-	var fitted := st.commit()
+	var fitted := _URBAN.cast_iron(st.commit())
 	if fitted == null:
 		return fallback
 	_fitted_cache[cache_key] = fitted

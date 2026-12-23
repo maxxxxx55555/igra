@@ -67,9 +67,14 @@ void fragment() {
 			float pool = 1.0 - 0.45 * smoothstep(0.06, 0.67, length(UV - vec2(stile_x, 0.32)));
 			transmission = mix(0.64, fabric * pool, fine);
 		}
-		vec3 tungsten = vec3(0.98, 0.70, 0.43);
+		// Bare forty-watt bulbs behind old curtains, no two rooms alike: some
+		// are bright, most only smoulder, and none is cream.
+		vec3 tungsten = vec3(0.98, 0.65, 0.35);
 		vec3 shade = mix(tungsten * max(max(v_lamp.r, v_lamp.g), v_lamp.b), v_lamp, 0.59);
 		shade *= mix(vec3(1.0), vec3(1.12, 0.79, 0.52), amber_cloth);
-		EMISSION = min(vec3(0.25, 0.19, 0.12), shade * ((0.31 + 0.22 * v_room.y) * transmission * v_tv * lit * (1.0 - frame)));
+		float bulb = 0.25 + 0.31 * v_room.y * mix(0.62, 1.0, v_room.x);
+		// The lamp hangs from the ceiling, so the light thins towards the sill.
+		bulb *= mix(1.10, 0.80, UV.y);
+		EMISSION = min(vec3(0.25, 0.177, 0.098), shade * (bulb * transmission * v_tv * lit * (1.0 - frame)));
 	}
 }

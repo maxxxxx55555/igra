@@ -2433,6 +2433,8 @@ func _on_btn_pressed(btn: Button) -> void:
 ## GOLD MASTER v4: BtnInteract arrives with a slow brass pulse while something is
 ## in reach — the touch-only equivalent of the PC prompt label appearing.
 var _interact_pulse: Tween = null
+## The brass takes the light and the gunmetal stays cold: a lift of the warm end, not a yellow wash over the key.
+const _INTERACT_GLOW := Color(1.30, 1.10, 0.80)
 func _pulse_interact_button(on: bool) -> void:
 	_interact_active = on
 	var btn := get_node_or_null("BottomRight/BtnInteract") as Button
@@ -2446,7 +2448,7 @@ func _pulse_interact_button(on: bool) -> void:
 		btn.modulate = Color.WHITE
 		return
 	_interact_pulse = create_tween().set_loops()
-	_interact_pulse.tween_property(btn, "modulate", ThemeProvider.COLOR_AMBER_HI, 0.5)
+	_interact_pulse.tween_property(btn, "modulate", _INTERACT_GLOW, 0.5)
 	_interact_pulse.tween_property(btn, "modulate", Color.WHITE, 0.5)
 
 ## Кнопки-«спутники» правого кластера. Раньше они позиционировались абсолютными

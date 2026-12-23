@@ -28,11 +28,18 @@ const MOON_FULL: float = 0.42
 ## night keeps only a trace; the sheen on wet asphalt comes from the lamps that stand over it.
 const MOON_SHEEN: float = 0.01
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.12, 0.19, 0.24]
-const FOG_LIGHT_BY_STAGE: Array[float] = [0.116, 0.19, 0.34, 0.40]
+const FOG_LIGHT_BY_STAGE: Array[float] = [0.116, 0.21, 0.37, 0.45]
 # Fixed camera metering for the real spot, not auto-exposure. Changing the
 # torch or the view never brings up the background or pumps the sodium lights.
 const CAMERA_GAIN_BY_STAGE: Array[float] = [11.8, 8.0, 8.0, 8.0]
-const SKY_GAIN_BY_STAGE: Array[float] = [0.46, 0.85, 1.08, 1.20]
+const SKY_GAIN_BY_STAGE: Array[float] = [0.46, 0.90, 1.15, 1.29]
+## The rest of the city, far past the last roofs: towers cut out of the mist that hangs over the horizon, a few warm windows
+## in them. It is the cover of the night dome: no mesh, no draw and no camera range. DARK adds nothing to the sky.
+const FAR_CITY_BY_STAGE: Array[float] = [0.0, 0.20, 0.33, 0.42]
+const FAR_CITY_SIZE := Vector2i(2048, 1024)
+const FAR_CITY_MIST := Color(0.158, 0.140, 0.122)
+const FAR_CITY_WALL := Color(0.004, 0.005, 0.008)
+const FAR_CITY_LAMPS: Array[Color] = [Color(0.98, 0.60, 0.24), Color(0.86, 0.50, 0.19), Color(0.94, 0.70, 0.38), Color(0.55, 0.33, 0.14)]
 ## Only FULL pays for a directional shadow pass.
 const MOON_SHADOW_MIN: float = 0.30
 # Свечение вокруг игрока: в тёмном районе его нет, с восстановлением растёт.
@@ -338,6 +345,12 @@ func _apply_palette() -> void:
 	_env.fog_light_color = mist
 	_env.fog_density = density
 	_env.fog_sky_affect = SKY_MIST if _dome != null else 0.0
+	if _dome != null:
+		# Painted while the district loads, so that the switch which brings the power back does not stutter.
+		if _tier > 0 and _dome.sky_cover == null:
+			_dome.sky_cover = ImageTexture.create_from_image(far_city())
+		var city := FAR_CITY_BY_STAGE[_lighting_stage] if _tier > 0 else 0.0
+		_dome.sky_cover_modulate = Color(city, city, city)
 	if is_instance_valid(_moon):
 		_moon.light_color = theme.moon
 	if _dome != null:
@@ -349,6 +362,50 @@ func _apply_palette() -> void:
 		var horizon: Color = theme.get("horizon", HORIZON) if _lighting_stage > DistrictData.Stage.DARK else HORIZON
 		_dome.sky_horizon_color = horizon
 		_dome.ground_horizon_color = HORIZON
+
+
+static func _far_mist(rise: float) -> float:
+	return exp(-rise / 9.5) * (1.0 - smoothstep(13.0, 27.0, rise))
+
+
+## An equirectangular strip over the horizon, in degrees of rise. The mist drowns the feet of the towers and thins out
+## towards their roofs; the farther row stands paler in it than the nearer one.
+static func far_city() -> Image:
+	var image := Image.create_empty(FAR_CITY_SIZE.x, FAR_CITY_SIZE.y, false, Image.FORMAT_RGB8)
+	var horizon := FAR_CITY_SIZE.y / 2
+	var rows_per_degree := FAR_CITY_SIZE.y / 180.0
+	for row in roundi(27.0 * rows_per_degree):
+		image.fill_rect(Rect2i(0, horizon - 1 - row, FAR_CITY_SIZE.x, 1), FAR_CITY_MIST * _far_mist(row / rows_per_degree))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 36
+	for depth in 2:
+		var pale := 0.60 if depth == 0 else 0.24
+		var glow := 0.46 if depth == 0 else 0.78
+		var x := rng.randi_range(8, 28)
+		while x < FAR_CITY_SIZE.x - 48:
+			# Panel blocks stand in estates of a few of a height, with a gap between one estate and the next.
+			var storeys := rng.randi_range(46, 70) if depth == 0 else rng.randi_range(28, 56)
+			for block in rng.randi_range(1, 3):
+				var width := rng.randi_range(14, 38)
+				var height := storeys + rng.randi_range(-4, 4)
+				if x + width >= FAR_CITY_SIZE.x - 8:
+					break
+				for row in height:
+					var drowned := _far_mist(row / rows_per_degree) * pale
+					image.fill_rect(Rect2i(x, horizon - 1 - row, width, 1), FAR_CITY_WALL.lerp(FAR_CITY_MIST, drowned))
+				# A lift house on the roof keeps the row from reading as a bar chart.
+				image.fill_rect(Rect2i(x + width / 3, horizon - 2 - height, maxi(3, width / 5), 2), FAR_CITY_WALL.lerp(FAR_CITY_MIST, pale * 0.36))
+				# Flats three texels apart in floors of three; the one stairwell that still has light runs up the whole block.
+				var stairs := x + 2 + 3 * rng.randi_range(0, width / 3 - 2) if rng.randf() < 0.30 else -1
+				for row in range(9, height - 2, 3):
+					for column in range(x + 2, x + width - 2, 3):
+						var well := column == stairs
+						if rng.randf() < (0.62 if well else 0.065):
+							var lamp := FAR_CITY_LAMPS[3 if well else rng.randi_range(0, FAR_CITY_LAMPS.size() - 1)]
+							image.set_pixel(column, horizon - 1 - row, lamp * glow * rng.randf_range(0.55, 1.0))
+				x += width + rng.randi_range(2, 8)
+			x += rng.randi_range(18, 76)
+	return image
 
 
 ## Static audit 2026-09-08: this owns the ONE global WorldEnvironment/Moon/

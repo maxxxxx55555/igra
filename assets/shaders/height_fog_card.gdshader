@@ -52,7 +52,10 @@ void fragment() {
 	float depth = -VERTEX.z;
 	float dfade = smoothstep(fade_near * 0.3, fade_near, depth)
 			* (1.0 - smoothstep(fade_far * 0.6, fade_far, depth));
-	float coverage = alpha * radial * incidence * dfade * air_light * mix(0.75, 1.0, wet_air);
+	// The bank thickens with distance: the ground in front of the player stays
+	// legible and the far end of the street drowns.
+	float gathering = mix(0.66, 1.16, smoothstep(7.0, 32.0, depth));
+	float coverage = alpha * radial * incidence * dfade * air_light * mix(0.75, 1.0, wet_air) * gathering;
 	ALBEDO = fog_color.rgb;
 	EMISSION = vec3(0.0);
 	ALPHA = 0.0;
@@ -60,7 +63,7 @@ void fragment() {
 		float n = vnoise(v_noise_uv * vec2(0.54, 1.2));
 		float braid = vnoise(v_noise_uv * 1.43 + vec2(3.4, -2.2));
 		// Break the silhouette of each bank before its elliptical edge.
-		float bank = smoothstep(0.18, 0.86, n * 0.71 + braid * 0.29);
-		ALPHA = coverage * bank * mix(radial, 1.0, bank);
+		float bank = smoothstep(0.20, 0.80, n * 0.66 + braid * 0.34);
+		ALPHA = min(coverage, 1.0) * bank * mix(radial, 1.0, bank);
 	}
 }
