@@ -96,7 +96,7 @@ static func _box(fill: Color, edge: Color, radius: int, x: float, y: float) -> S
 
 
 const GLASS_SHADER := preload("res://assets/shaders/ui_panel.gdshader")
-enum Finish { LIFT, DOWN, FOCUS, SELECTED, CARD, CARD_LIT, BAY, PRICE, SEAL, BRASS, SMOKE }
+enum Finish { LIFT, DOWN, FOCUS, SELECTED, CARD, CARD_LIT, BAY, PRICE, SEAL, BRASS, SMOKE, PLATE }
 const TILE := 40
 static var _finish_atlas: ImageTexture
 static var _finishes: Dictionary = {}
@@ -128,8 +128,9 @@ static func finish_box(original: StyleBox, finish: Finish) -> StyleBoxTexture:
 	var box := StyleBoxTexture.new()
 	box.texture = _finish_atlas
 	box.region_rect = Rect2(finish * TILE, 0, TILE, TILE)
+	var rim := 10.0 if finish == Finish.PLATE else (8.0 if finish == Finish.SEAL else 3.0)
 	for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-		box.set_texture_margin(side, 8.0 if finish == Finish.SEAL else 3.0)
+		box.set_texture_margin(side, rim)
 	box.content_margin_left = pads.x
 	box.content_margin_top = pads.y
 	box.content_margin_right = pads.z
@@ -144,12 +145,13 @@ static func _build_finishes() -> void:
 	var tops := PackedColorArray([
 		SLATE.lerp(AMBER, 0.25), SLATE, Color.TRANSPARENT,
 		SLATE.lerp(AMBER, 0.17), ELEVATED.lerp(EDGE, 0.70), ELEVATED.lerp(AMBER, 0.14),
-		SLATE, SLATE.lerp(AMBER, 0.27), EMERALD.lerp(INK, 0.31), GOLD_HOT, Color(ELEVATED, 0.92)])
+		SLATE, SLATE.lerp(AMBER, 0.27), EMERALD.lerp(INK, 0.31), GOLD_HOT, Color(ELEVATED, 0.92),
+		ELEVATED.lerp(SLATE, 0.35)])
 	var bases := PackedColorArray([
 		SLATE.lerp(AMBER, 0.11), SLATE.lerp(AMBER, 0.14), Color.TRANSPARENT,
 		COAL.lerp(AMBER, 0.12), SLATE, SLATE.lerp(AMBER, 0.04),
 		COAL.lerp(SLATE, 0.5), SLATE.lerp(AMBER, 0.15), EMERALD.lerp(INK, 0.10),
-		AMBER.darkened(0.22), Color(SLATE, 0.86)])
+		AMBER.darkened(0.22), Color(SLATE, 0.86), SLATE.lerp(COAL, 0.45)])
 	for finish in Finish.size():
 		_finishes[finish] = {}
 		for y in TILE:
@@ -192,7 +194,17 @@ static func _build_finishes() -> void:
 					elif y == 1 and finish not in [Finish.BAY, Finish.DOWN]:
 						var filament := 1.0 - smoothstep(0.0, 0.58, absf(uv.x - 0.24))
 						color = color.lerp(GOLD_HOT, filament * (0.15 + 0.12 * tooth))
-					if finish == Finish.SEAL:
+					if finish == Finish.PLATE:
+						# Fixed-length brass ticks and a narrow inner shadow, all in the nine-slice.
+						var dx := mini(x, TILE - 1 - x)
+						var dy := mini(y, TILE - 1 - y)
+						if edge == 0:
+							color = EDGE.lerp(MUTED, 0.28) if y == 0 or x == 0 else COAL
+						elif edge == 1 and dx < 9 and dy < 6:
+							color = EDGE.lerp(AMBER, 0.74 if y < 6 else 0.46)
+						elif edge == 2:
+							color = COAL.lerp(SLATE, 0.35)
+					elif finish == Finish.SEAL:
 						var corner := Vector2(maxf(0, 6 - mini(x, TILE - 1 - x)), maxf(0, 6 - mini(y, TILE - 1 - y)))
 						color.a = clampf(6.5 - corner.length(), 0.0, 1.0)
 				img.set_pixel(finish * TILE + x, y, color)
@@ -278,6 +290,13 @@ static func _style_action(id: int) -> void:
 	# Empty map hit regions, check indicators and dedicated texture buttons keep their exact appearance.
 	if button == null or button is CheckBox or button is CheckButton or button.text.is_empty():
 		return
+	# Lazy pages can supply their own 48 px rows. Allow for the press pulse
+	# only where a container can reflow siblings to make room.
+	if button.get_parent() is Container and button.custom_minimum_size.y >= UiScale.MIN_TOUCH:
+		_fit_touch_row(button)
+		if button.has_meta(&"quest_id"):
+			# The journal recalculates row heights whenever its scroll area changes.
+			button.minimum_size_changed.connect(_fit_touch_row.bind(button))
 	for state: StringName in [&"hover", &"pressed", &"hover_pressed", &"focus"]:
 		var finish := Finish.LIFT if state == &"hover" else (Finish.FOCUS if state == &"focus" else Finish.DOWN)
 		if button.toggle_mode and state in [&"pressed", &"hover_pressed"]:
@@ -285,6 +304,11 @@ static func _style_action(id: int) -> void:
 		button.add_theme_stylebox_override(state, finish_box(button.get_theme_stylebox(state), finish))
 	button.mouse_entered.connect(_lift.bind(button, &"hover"))
 	button.focus_entered.connect(_lift.bind(button, &"focus"))
+
+
+static func _fit_touch_row(button: Button) -> void:
+	if button.custom_minimum_size.y < UISFX.pulse_touch_height():
+		button.custom_minimum_size.y = UISFX.pulse_touch_height()
 
 
 static func _lift(button: Button, state: StringName) -> void:

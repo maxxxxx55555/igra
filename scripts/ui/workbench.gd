@@ -278,9 +278,7 @@ func _details(parent: Control) -> VBoxContainer:
 	var plate := PanelContainer.new()
 	plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(plate)
-	var style := StyleBoxFlat.new()
-	style.set_content_margin_all(16.0)
-	plate.add_theme_stylebox_override("panel", UnslopThemeStyler.finish_box(style, UnslopThemeStyler.Finish.CARD))
+	plate.add_theme_stylebox_override("panel", CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.PLATE, 16.0))
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 12)
 	plate.add_child(outer)
@@ -323,6 +321,18 @@ func _refresh_view() -> void:
 		_update_detail()
 
 
+func _style_choice(row: Button) -> void:
+	KIT.style_choice(row)
+	# Recipe captions are children, so the text-button watcher skips these rows.
+	var face := row.get_theme_stylebox(&"normal")
+	row.add_theme_stylebox_override(&"normal", UnslopThemeStyler.finish_box(face, UnslopThemeStyler.Finish.CARD))
+	row.add_theme_stylebox_override(&"hover", UnslopThemeStyler.finish_box(face, UnslopThemeStyler.Finish.LIFT))
+	row.add_theme_stylebox_override(&"focus", UnslopThemeStyler.finish_box(face, UnslopThemeStyler.Finish.FOCUS))
+	var selected := UnslopThemeStyler.finish_box(face, UnslopThemeStyler.Finish.SELECTED)
+	row.add_theme_stylebox_override(&"pressed", selected)
+	row.add_theme_stylebox_override(&"hover_pressed", selected)
+
+
 func _build_craft_panel(body: VBoxContainer) -> void:
 	_craft_panel = _row(body)
 	var recipes := _list(_craft_panel, "RecipeScroll")
@@ -331,12 +341,7 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 	var group := ButtonGroup.new()
 	for i in RECIPES.size():
 		var row := _button(recipes, "", _select_recipe.bind(i))
-		KIT.style_choice(row)
-		# Icon-and-label recipe rows have no button text, so the modal's text-button
-		# watcher deliberately skips them. Give their latched selection its own brass rail.
-		var selected_face := UnslopThemeStyler.finish_box(row.get_theme_stylebox(&"pressed"), UnslopThemeStyler.Finish.SELECTED)
-		row.add_theme_stylebox_override(&"pressed", selected_face)
-		row.add_theme_stylebox_override(&"hover_pressed", selected_face)
+		_style_choice(row)
 		row.toggle_mode = true
 		row.button_group = group
 		var labels := _row(row)
@@ -382,6 +387,7 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 	_less = _button(controls, "−", _change_qty.bind(-1))
 	_qty_label = _label(controls, "1")
 	_qty_label.custom_minimum_size.x = 36.0
+	_qty_label.add_theme_stylebox_override(&"normal", CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.BAY, 3.0))
 	_qty_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_qty_label.add_theme_font_override("font", ThemeProvider.mono_font())
 	_qty_label.add_theme_font_size_override("font_size", 20)
@@ -428,6 +434,7 @@ func _update_detail() -> void:
 		var ratio := _label(row, "%d / %d" % [have, needed])
 		ratio.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		ratio.custom_minimum_size.x = 64
+		ratio.add_theme_stylebox_override(&"normal", CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.BAY, 4.0))
 		ratio.size_flags_horizontal = Control.SIZE_SHRINK_END
 		ratio.add_theme_font_override("font", ThemeProvider.mono_font())
 		ratio.add_theme_font_size_override("font_size", 18)
@@ -560,7 +567,7 @@ func _refresh_salvage() -> void:
 			continue
 		var title := LocalizationManager.name_for("ITEM_", slot.item_id)
 		var row := _button(_salvage_vbox, "%s × %d" % [title, slot.count], _select_salvage.bind(idx))
-		KIT.style_choice(row)
+		_style_choice(row)
 		row.toggle_mode = true
 		row.button_group = group
 		if idx == _selected_salvage and slot.item_id == _selected_item:

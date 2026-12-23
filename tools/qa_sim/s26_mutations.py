@@ -191,18 +191,29 @@ def edits(index):
             yield SECOND[check]
 
 
-def apply(index):
-    BAK.mkdir(parents=True, exist_ok=True)
+def mutated_files(index):
+    """Resolve the whole set in order, including edits to the same file."""
+    pending = {}
     for rel, old, new in edits(index):
+        path = ROOT / rel
+        raw = pending[rel] if rel in pending else path.read_bytes().decode("utf-8")
+        newline = "\r\n" if "\r\n" in raw else "\n"
+        text = raw.replace("\r\n", "\n")
+        if text.count(old) != 1 or old == new:
+            raise ValueError((rel, old[:60], text.count(old)))
+        pending[rel] = text.replace(old, new).replace("\n", newline)
+    return pending
+
+
+def apply(index):
+    pending = mutated_files(index)
+    BAK.mkdir(parents=True, exist_ok=True)
+    for rel, text in pending.items():
         path = ROOT / rel
         backup = BAK / rel.replace("/", "_")
         if not backup.exists():
             shutil.copy2(path, backup)
-        raw = path.read_bytes().decode("utf-8")
-        newline = "\r\n" if "\r\n" in raw else "\n"
-        text = raw.replace("\r\n", "\n")
-        assert text.count(old) == 1, (rel, old[:60], text.count(old))
-        path.write_bytes(text.replace(old, new).replace("\n", newline).encode("utf-8"))
+        path.write_bytes(text.encode("utf-8"))
 
 
 def restore():
@@ -281,7 +292,9 @@ def run(tag, audio=False):
 
 
 def demo():
+    assert len(GROUP) == len(SETS), "one closeout group per set"
     for i, s in enumerate(SETS):
+        mutated_files(i)
         sample = "\n".join(["[closeout] ok   %s x" % m[3] for m in s])
         rows, bad = judge(i, sample)
         assert bad == len(s), "a run in which every mutated check is still ok is vacuous"

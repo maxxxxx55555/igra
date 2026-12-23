@@ -490,18 +490,25 @@ func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.
 	# Wait for confirmed damage and play only the dry impact above.
 	if bus == &"Combat" and stream == HURT_SFX:
 		return null
-	if stream == null or not position.is_finite() or not is_inside_tree() or not has_voice_room(0 if bus == &"Combat" else 2):
+	if stream == null or not position.is_finite() or not is_inside_tree() or _bg_muted:
 		return null
+	var player := _take_player_3d() if has_voice_room(0 if bus == &"Combat" else 2) else null
 	bus = _resolve_sfx_bus(bus)
-	var player := _take_player_3d()
+	if player == null and _unlocked and bus == &"Combat" and _weapon_fire(stream):
+		player = _shot_victim()
 	if player == null:
 		return null
-	# Routing is available before unlock. Never queue a pre-input sound.
-	player.bus = &"Environment" if bus == &"SFX" else bus
+	# Route idle voices before unlock. Leave a victim untouched until the
+	# duplicate filter accepts the new shot (victims are always world SFX).
+	if not player.playing:
+		player.bus = &"Environment" if bus == &"SFX" else bus
 	if not _unlocked:
 		return player
 	if not admit_clip(stream, player):
 		return null
+	if player.playing:
+		_release_voice(player)
+		player.bus = bus
 	player.stream = stream
 	_spatial_profile(player, stream)
 	_mix_one_shot(player, bus, volume_db)
@@ -515,9 +522,28 @@ func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.
 		play_foley_slice(player, span)
 	return player
 
-## A free player of the pool (A3). It grows one player at a time to the platform limit. Busy voices finish their tails.
+func _weapon_fire(stream: AudioStream) -> bool:
+	var path: String = stream.get_meta(&"clip_path", stream.resource_path)
+	return path.begins_with(SFX_DIR + "weapons/") and path.ends_with("_fire.ogg")
+
+# Prefer the oldest impact or environmental cue. A rifle tail lasts longer
+# than six fire intervals, so a pool of just shots must also be recyclable.
+func _shot_victim() -> AudioStreamPlayer3D:
+	var tail: AudioStreamPlayer3D = null
+	for voice in _pool_3d:
+		if not voice.playing or voice.stream_paused or voice.has_meta(&"vocal_owner") or voice.is_in_group(&"attack_warnings"):
+			continue
+		if voice.bus in [&"Environment", &"Footsteps"] or (voice.bus == &"Combat" and not _weapon_fire(voice.stream)):
+			return voice
+		if tail == null and voice.bus == &"Combat":
+			tail = voice
+	return tail
+
 # Set every distance control on reuse, including the close-field gain cap.
 func _spatial_profile(voice: AudioStreamPlayer3D, stream: AudioStream) -> void:
+	# Keep the bounded pool in playback order, independent of pitch and slice offsets.
+	_pool_3d.erase(voice)
+	_pool_3d.append(voice)
 	var path: String = stream.get_meta(&"clip_path", stream.resource_path)
 	var cue := path.get_file().get_basename()
 	var reach := Vector2(3.5, 36.0)
