@@ -50,7 +50,7 @@ const STATE_CROUCH: int = 4
 const AUDIBLE_STATES: Array[int] = [STATE_STEALTH, STATE_WALK, STATE_RUN]
 const SPEED_FILE := {STATE_CROUCH: "walk", STATE_STEALTH: "walk", STATE_WALK: "jog", STATE_RUN: "sprint"}
 const SPEED_VOLUME := {STATE_CROUCH: 0.12, STATE_STEALTH: 0.3, STATE_WALK: 1.0, STATE_RUN: 1.5}
-const SPEED_PITCH := {STATE_CROUCH: [0.92, 0.96], STATE_STEALTH: [0.94, 0.99], STATE_WALK: [0.96, 1.04], STATE_RUN: [1.0, 1.05]}
+const SPEED_PITCH := {STATE_CROUCH: [0.95, 0.97], STATE_STEALTH: [0.95, 0.98], STATE_WALK: [0.985, 1.015], STATE_RUN: [1.02, 1.05]}
 
 var _player: Node3D
 var _raycast: RayCast3D
@@ -187,11 +187,11 @@ func _step_pitch(surface: String, state: int) -> Array:
 	var speed: Array = SPEED_PITCH.get(state, SPEED_PITCH[STATE_WALK])
 	# Keep distinct gait floors even for single-take surfaces. Wet contact
 	# softens the upper end without shifting the gait into the next band.
-	var center := clampf((speed[0] + speed[1]) * 0.5, 0.99, 1.01)
-	var high := minf(1.06, center + 0.05 + (float(r[1]) - 1.05) * 0.2)
+	var low := float(speed[0])
+	var high := float(speed[1]) + minf(0.0, (float(r[1]) - 1.05) * 0.2)
 	if surface in ["asphalt_wet", "puddle"]:
 		high -= 0.01 * WeatherSystem.rain_strength()
-	return [maxf(0.95, center - 0.05), minf(1.05, high)]
+	return [low, maxf(low, high)]
 
 func _play(stream: AudioStream, volume_db: float, pitch_range: Array) -> bool:
 	if stream == null or not AudioManager.admit_clip(stream, _audio_player):

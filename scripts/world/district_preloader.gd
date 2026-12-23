@@ -27,6 +27,51 @@ func request_around(district_id: StringName) -> void:
 	for path in _wanted:
 		_request(path)
 
+## Bootstrap uses a separate short-lived owner, never the district window.
+## All seven samples use the shipped shader and texture resources, not copies.
+const _SHADERS := "res://assets/shaders/"
+const _PBR := "res://assets/textures/pbr/"
+const _ROAD_SET := StreetBuilder._PBR.ROOT + "wet_asphalt_"
+const _MASK := "res://assets/textures/menu_canon_pbr/menu_asphalt_puddle_mask.webp"
+const _SAMPLES := [
+	["soviet_road", {&"albedo_tex": _ROAD_SET + "albedo.webp", &"normal_tex": _ROAD_SET + "normal.webp", &"roughness_tex": _ROAD_SET + "roughness.webp", &"puddle_mask_tex": _MASK}],
+	["soviet_facade", {&"masonry_albedo": _PBR + "painted_brick_albedo.webp", &"masonry_normal": _PBR + "painted_brick_normal.webp", &"masonry_roughness": _PBR + "painted_brick_rough.webp"}],
+	["wet_asphalt", {&"puddle_mask": _MASK}],
+	["lamp_cone", {}],
+	["viewmodel_tactical_pbr", {}],
+	["viewmodel_gun", {&"albedo_map": _PBR + "rusted_metal_albedo.webp", &"normal_map": _PBR + "rusted_metal_normal.webp", &"rough_map": _PBR + "rusted_metal_rough.webp"}],
+	["viewmodel_gun", {&"albedo_map": "res://assets/textures/surfaces/bench_wood_512.webp", &"normal_map": _PBR + "plywood_normal.webp", &"rough_map": _PBR + "plywood_rough.webp"}],
+]
+
+func request_material_samples() -> void:
+	for sample: Array in _SAMPLES:
+		var sources: Array = sample[1].values()
+		sources.append(_SHADERS + String(sample[0]) + ".gdshader")
+		for path: String in sources:
+			if not _wanted.has(path):
+				_wanted.append(path)
+				_request(path)
+
+func material_samples() -> Array[ShaderMaterial]:
+	var result: Array[ShaderMaterial] = []
+	for sample: Array in _SAMPLES:
+		var shader := _cache.get(_SHADERS + String(sample[0]) + ".gdshader") as Shader
+		if shader == null:
+			return []
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		for key: StringName in sample[1]:
+			var texture := _cache.get(sample[1][key]) as Texture2D
+			if texture == null:
+				return []
+			material.set_shader_parameter(key, texture)
+		result.append(material)
+	result[0].set_shader_parameter(&"district_road", true)
+	result[0].set_shader_parameter(&"road_powered", true)
+	result[2].set_shader_parameter(&"powered", true)
+	result[6].set_shader_parameter(&"wood", 1.0)
+	return result
+
 func _request(path: String) -> void:
 	if _cache.has(path) or _pending.has(path) or not ResourceLoader.exists(path):
 		return

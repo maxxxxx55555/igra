@@ -36,7 +36,7 @@ uniform float use_wave2_pbr : hint_range(0.0, 1.0) = 0.0;
 #undef damp
 uniform bool district_road = false;
 uniform bool road_powered = false;
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D roughness_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D puddle_mask_tex : filter_linear_mipmap, repeat_enable;
@@ -182,8 +182,8 @@ void fragment() {
 		SPECULAR = mix(0.14, 0.54 - 0.09 * edge, water);
 		METALLIC = 0.0;
 		NORMAL_MAP = texture(normal_tex, uv).rgb;
-		NORMAL_MAP_DEPTH = normal_strength * (1.0 - 0.85 * water);
 		float span = max(fwidth(v_xz.x), fwidth(v_xz.y));
+		NORMAL_MAP_DEPTH = normal_strength * (1.0 - 0.85 * water) * mix(1.0, 0.36, smoothstep(0.04, 0.20, span));
 		float crest = 0.0;
 		if (rain_amount > 0.05 && water > 0.001) {
 			NORMAL = film_normal(NORMAL, v_xz, water, span, TIME, mat3(VIEW_MATRIX), crest);

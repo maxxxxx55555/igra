@@ -823,7 +823,7 @@ func _measure(unit_key: String, value: float) -> String:
 	return LocalizationManager.t(unit_key).replace("%d", COMPARE.fmt(value))
 
 func _per_second(value: float) -> String:
-	return COMPARE.fmt(value) + " /" + LocalizationManager.t("STATS_SECONDS").replace("%d", "")
+	return COMPARE.fmt(value) + " /" + LocalizationManager.tf("STATS_SECONDS", [0]).replace("0", "")
 
 ## What the workbench makes of an item and how many of it that takes; of a blueprint, what it teaches.
 func _craft_text(id: String) -> String:
@@ -855,7 +855,7 @@ func _describe_gun(weapon: WeaponBase) -> void:
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(name_label)
 	if held == weapon:
-		heading.add_child(KIT.label(LocalizationManager.t("WEAPON_READY").get_slice(":", 0), 14, KIT.AMBER))
+		heading.add_child(KIT.label(LocalizationManager.tf("WEAPON_READY", [""]).get_slice(":", 0), 14, KIT.AMBER))
 	elif held != null:
 		heading.add_child(KIT.label(LocalizationManager.tf("WEAPON_READY", [_gun_name(drawn)]), 14, KIT.TEXT_DIM))
 	_detail.add_child(heading)

@@ -63,8 +63,9 @@ func _exit_tree() -> void:
 		EventBus.game_started.disconnect(_reset)
 	if EventBus.ui_screen_opened.is_connected(_on_screen_opened):
 		EventBus.ui_screen_opened.disconnect(_on_screen_opened)
-	if get_viewport().size_changed.is_connected(_on_viewport_resized):
-		get_viewport().size_changed.disconnect(_on_viewport_resized)
+	var vp := get_viewport() if is_inside_tree() else null
+	if is_instance_valid(vp) and vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.disconnect(_on_viewport_resized)
 	if is_instance_valid(_hide_timer) and _hide_timer.timeout.is_connected(_hide):
 		_hide_timer.timeout.disconnect(_hide)
 	if is_instance_valid(_panel) and _panel.resized.is_connected(_sync_panel_shader_size):

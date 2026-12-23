@@ -14,10 +14,10 @@ const _WOOD_ROUGH := preload("res://assets/textures/pbr/plywood_rough.webp")
 ## STOCK carved wood, ROUND a turned part.
 const BLOCK := [Vector2(-0.72, 1), Vector2(0.72, 1), Vector2(1, 0.70), Vector2(1, -0.70),
 		Vector2(0.72, -1), Vector2(-0.72, -1), Vector2(-1, -0.70), Vector2(-1, 0.70)]
-const DOME := [Vector2(-0.42, 1), Vector2(0.42, 1), Vector2(0.86, 0.74), Vector2(1, 0.30), Vector2(1, -0.88),
-		Vector2(0.86, -1), Vector2(-0.86, -1), Vector2(-1, -0.88), Vector2(-1, 0.30), Vector2(-0.86, 0.74)]
-const STOCK := [Vector2(-0.46, 1), Vector2(0.46, 1), Vector2(0.94, 0.46), Vector2(0.94, -0.46),
-		Vector2(0.46, -1), Vector2(-0.46, -1), Vector2(-0.94, -0.46), Vector2(-0.94, 0.46)]
+const DOME := [Vector2(-0.36, 1), Vector2(0.36, 1), Vector2(0.83, 0.77), Vector2(1, 0.32), Vector2(1, -0.88),
+		Vector2(0.86, -1), Vector2(-0.86, -1), Vector2(-1, -0.88), Vector2(-1, 0.32), Vector2(-0.83, 0.77)]
+const STOCK := [Vector2(-0.41, 1), Vector2(0.41, 1), Vector2(0.95, 0.53), Vector2(0.97, -0.38),
+		Vector2(0.54, -1), Vector2(-0.54, -1), Vector2(-0.97, -0.38), Vector2(-0.95, 0.53)]
 const ROUND := [Vector2(-0.3827, 0.9239), Vector2(0.3827, 0.9239), Vector2(0.9239, 0.3827), Vector2(0.9239, -0.3827),
 		Vector2(0.3827, -0.9239), Vector2(-0.3827, -0.9239), Vector2(-0.9239, -0.3827), Vector2(-0.9239, 0.3827)]
 const PLAIN := Color(1, 0, 0)
@@ -326,7 +326,7 @@ static func _gun_materials(id: StringName) -> Array[Material]:
 		steel.set_shader_parameter(&"map_offset", Vector2(0.37, 0.61))
 		# Blued carbon steel, rubbed back to bright metal along its edges.
 		steel.set_shader_parameter(&"pigment", Color("#1e2226") if id == &"pistol" else Color("#202427"))
-		steel.set_shader_parameter(&"worn", Color("#6c6b68"))
+		steel.set_shader_parameter(&"worn", Color("#636970"))
 		var furniture := ShaderMaterial.new()
 		furniture.shader = _GUN_SHADER
 		furniture.set_shader_parameter(&"wood", 1.0)
@@ -337,8 +337,8 @@ static func _gun_materials(id: StringName) -> Array[Material]:
 		furniture.set_shader_parameter(&"map_scale", Vector2(3.6, 14.0))
 		# Oil-stained walnut on the long guns, dark bakelite on the pistol:
 		# #3a2518 on screen, once the film curve has deepened it.
-		furniture.set_shader_parameter(&"pigment", Color("#251d1a") if id == &"pistol" else Color("#2a2019"))
-		furniture.set_shader_parameter(&"worn", Color("#463729"))
+		furniture.set_shader_parameter(&"pigment", Color("#2a201e") if id == &"pistol" else Color("#39281c"))
+		furniture.set_shader_parameter(&"worn", Color("#4d3829") if id == &"pistol" else Color("#5a402b"))
 		furniture.set_shader_parameter(&"ribs", 210.0 if id == &"pistol" else 78.0)
 		var pair: Array[Material] = [steel, furniture]
 		_materials[id] = pair

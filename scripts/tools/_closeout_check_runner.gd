@@ -937,6 +937,22 @@ func _check_settings_back() -> void:
 			returned = true
 			break
 	_ok(returned, "Back returns from Settings to the main menu")
+	if returned:
+		_release_stray_menu()
+
+## Swap out any stray UI current_scene left by menu-navigation checks so
+## subsequent gameplay checks run under a non-UI scene (matching real play).
+func _release_stray_menu() -> void:
+	if not is_inside_tree():
+		return
+	var tree := get_tree()
+	var menu_node := tree.current_scene
+	var host := Node.new()
+	host.name = "CloseoutCheckHost"
+	tree.root.add_child(host)
+	tree.current_scene = host
+	if is_instance_valid(menu_node) and menu_node != host:
+		menu_node.queue_free()
 
 # ── batch 2: the GDD roster table ───────────────────────────────────────────
 ## GDD 6.2: scene -> [health, damage] at Normal difficulty.
@@ -1747,6 +1763,9 @@ func _check_difficulty_pick_is_a_setting() -> void:
 	_ok(CoinWallet.get_coins() == coins and not GameManager.is_playing(), "DIFF1 and starts nothing: the wallet is kept (%d of %d) and the game is not running" % [CoinWallet.get_coins(), coins])
 	SettingsManager.set_difficulty(1)
 	screen.queue_free()
+	if is_inside_tree() and Routes.is_changing():
+		await get_tree().process_frame
+	_release_stray_menu()
 
 # ── the breaker's B4: the slots the skill added vanished on every load, and so did the items in them ──
 func _check_bigger_pack_survives_a_load() -> void:

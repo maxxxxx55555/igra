@@ -25,7 +25,8 @@ void fragment() {
 			+ texture(puddle_mask, uv * 0.43 + vec2(0.37, 0.19)).r * 0.35;
 	// Frayed edges rather than perfect pond borders; local calm at grazing scale.
 	float coverage = field * (0.70 + 0.44 * wetness);
-	float pool = smoothstep(0.535, 0.695, coverage) * v_top;
+	float shore = min(fwidth(coverage) * 0.5, 0.055);
+	float pool = smoothstep(0.535 - shore, 0.695 + shore, coverage) * v_top;
 	float soaked = smoothstep(0.44, 0.56, coverage) * v_top;
 	float footprint = max(fwidth(v_xz.x), fwidth(v_xz.y));
 	float near_film = 1.0 - smoothstep(0.045, 0.18, footprint);

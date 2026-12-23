@@ -30,7 +30,8 @@ void vertex() {
 }
 
 void fragment() {
-	float head = smoothstep(0.012, 0.15, v_along);
+	float axial_pixel = min(fwidth(v_along) * 0.5, 0.04);
+	float head = smoothstep(0.012 - axial_pixel, 0.15 + axial_pixel, v_along);
 	float tail = (1.0 - smoothstep(0.65, 0.96, v_along)) * pow(1.0 - v_along, vertical_fade * 0.55);
 	float mu = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
 	float edge = smoothstep(0.09 + min(fwidth(mu), 0.07), 0.84, mu) * pow(mu, fresnel_power * 0.55);

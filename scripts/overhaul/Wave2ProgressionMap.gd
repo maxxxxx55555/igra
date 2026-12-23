@@ -63,6 +63,7 @@ var _hud_shown: bool = true
 var _mini_btn: Button = null
 var _mini_canvas: Control = null
 var _mini_title: Label = null
+var _docked_quest: QuestTrackerHUD
 var _mini_hint: Label = null
 var _overlay_root: Control = null
 var _title_lbl: Label = null
@@ -85,6 +86,7 @@ var _bonus_poll: Timer
 var _atlas_elapsed := 0.0
 var _hovered_district := -1
 var _map_viewport: Viewport
+var _map_tree: SceneTree
 
 
 func _ready() -> void:
@@ -108,11 +110,17 @@ func _ready() -> void:
 			EventBus.hud_visibility_changed.connect(_on_hud_vis_changed)
 		if EventBus.has_signal(&"game_state_changed") and not EventBus.game_state_changed.is_connected(_on_game_state_changed):
 			EventBus.game_state_changed.connect(_on_game_state_changed)
+	Routes.route_changed.connect(_on_route_changed)
+	_map_tree = get_tree()
+	_map_tree.scene_changed.connect(_sync_minimap_visibility)
+	UIManager.live_stack_changed.connect(_sync_minimap_visibility)
 	_sync_minimap_visibility()
 	refresh_localization()
 
 
 func _process(delta: float) -> void:
+	# A direct tree pause or an onboarding group change need not emit a HUD event.
+	_sync_minimap_visibility()
 	if _shopping or not _is_full_open or _active_tab != 1 or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
 		return
 	# The filament moves at survey-table speed; avoid rebuilding every label
@@ -124,6 +132,13 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	if Routes.route_changed.is_connected(_on_route_changed):
+		Routes.route_changed.disconnect(_on_route_changed)
+	if is_instance_valid(_map_tree) and _map_tree.scene_changed.is_connected(_sync_minimap_visibility):
+		_map_tree.scene_changed.disconnect(_sync_minimap_visibility)
+	_map_tree = null
+	if UIManager.live_stack_changed.is_connected(_sync_minimap_visibility):
+		UIManager.live_stack_changed.disconnect(_sync_minimap_visibility)
 	if is_instance_valid(Wave2Flow) and Wave2Flow.relay_parts_changed.is_connected(_on_parts_changed):
 		Wave2Flow.relay_parts_changed.disconnect(_on_parts_changed)
 	if is_instance_valid(EventBus) and EventBus.district_stage_changed.is_connected(_on_stage_changed):
@@ -321,6 +336,7 @@ func _build_ui() -> void:
 	# 1. TRUE Circular Radar Minimap Button (transparent StyleBoxEmpty -> ZERO black square!)
 	_mini_btn = Button.new()
 	_mini_btn.name = "Wave2MinimapBtn"
+	_mini_btn.hide()
 	_mini_btn.focus_mode = Control.FOCUS_NONE
 	_mini_btn.flat = true
 	var empty_sb := StyleBoxEmpty.new()
@@ -346,6 +362,7 @@ func _build_ui() -> void:
 
 	_mini_title = Label.new()
 	_mini_title.name = "MinimapDistrictLabel"
+	_mini_title.hide()
 	_mini_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_mini_title.add_theme_font_size_override("font_size", 11)
 	_mini_title.add_theme_color_override("font_color", COL_AMBER)
@@ -720,13 +737,15 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 ## The radar owns the anchor: the objective tracker's left edge lines up with
 ## the radar's left edge and its top sits just under the district caption.
 func _dock_objective_card(radar_x: float, radar_bottom_y: float) -> void:
-	var quest := get_tree().root.find_child("QuestHUD", true, false) as QuestTrackerHUD
-	if quest == null:
+	if not is_instance_valid(_docked_quest):
+		var quest_hits := UIManager.find_children("QuestHUD", "", true, false)
+		_docked_quest = quest_hits[0] as QuestTrackerHUD if not quest_hits.is_empty() else null
+	if _docked_quest == null:
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var inset: Vector4 = UiScale.insets(vp)
 	var w: float = clampf(vp.x - inset.z - 18.0 - radar_x, 150.0, 236.0)
-	quest.dock_under_radar(Vector2(radar_x, radar_bottom_y), w)
+	_docked_quest.dock_under_radar(Vector2(radar_x, radar_bottom_y), w)
 
 
 func _set_tab(tab_idx: int) -> void:
@@ -1166,9 +1185,14 @@ func _on_game_state_changed(_state: int) -> void:
 		close_full_map()
 	_sync_minimap_visibility()
 
+func _on_route_changed(_path: String) -> void:
+	_sync_minimap_visibility()
+
 func _sync_minimap_visibility() -> void:
-	var blocked := not _hud_shown or _is_full_open or UIManager.is_hud_blocked() or get_tree().has_group(&"onboarding_open")
-	if _mini_btn != null:
-		_mini_btn.visible = not blocked
-	if _mini_title != null:
-		_mini_title.visible = not blocked
+	var show_radar := _hud_shown and not _is_full_open and WorldBootstrap.hud_can_draw()
+	if _mini_btn != null and _mini_btn.visible != show_radar:
+		_mini_btn.visible = show_radar
+	if _mini_title != null and _mini_title.visible != show_radar:
+		_mini_title.visible = show_radar
+	if is_instance_valid(_docked_quest) and _docked_quest.visible != show_radar:
+		_docked_quest.visible = show_radar

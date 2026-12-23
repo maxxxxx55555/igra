@@ -181,6 +181,9 @@ func _slow_frame_checks() -> void:
 	player.stats.max_hp = maximum
 	player.hp = maximum
 	IntegrityGuard.tampered = false
+	if not is_instance_valid(player):
+		IntegrityGuard.tampered = tampered
+		return
 	var guns := player.get_node("WeaponManager") as WeaponManager
 	var held := guns.equipped
 	guns.unlock(&"pistol")

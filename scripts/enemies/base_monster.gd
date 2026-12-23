@@ -1806,6 +1806,12 @@ func _change_state(new_state: State) -> void:
 
 ## S9.3 monster audio cues. Subclasses set CUES via _set_cues() in _ready().
 ## Each entry: cue name -> {"file": String, "db": float, "range": float}
+# Creatures without a recorded death call use a short release from their own voice.
+const _DEATH_RELEASES := {
+	&"crawler": {"file": "monster_crawler_scrape", "db": -7.0, "span": Vector2(0.34, 0.31)},
+	&"destroyer": {"file": "monster_destroyer_hum", "db": -10.0, "span": Vector2(0.59, 0.46)},
+	&"shadow": {"file": "monster_shadow_click", "db": -8.0, "span": Vector2(0.024, 0.18)},
+}
 var _cues: Dictionary = {}
 var _has_hit_bank := false
 var _cue_cooldown: Dictionary = {}
@@ -1813,6 +1819,9 @@ var _vocal: AudioStreamPlayer3D
 
 func _set_cues(cues: Dictionary) -> void:
 	_cues = cues
+	if not cues.has(&"death") and _DEATH_RELEASES.has(monster_id):
+		_cues = cues.duplicate()
+		_cues[&"death"] = _DEATH_RELEASES[monster_id]
 	var hit: Dictionary = cues.get(&"hit", {})
 	_has_hit_bank = not hit.is_empty() and not cue_path(String(hit.get("file", ""))).is_empty()
 

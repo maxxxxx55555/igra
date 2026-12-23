@@ -48,10 +48,12 @@ void fragment() {
 	float fresnel = grazing * grazing * grazing;
 
 	// Fine bead-blasted texture + lathe radial brush rings along UV.y (never lengthwise stripes)
-	float bead = hash12(floor(UV * vec2(260.0, 220.0))) - 0.5;
+	vec2 uv_span = fwidth(UV);
+	float bead_span = max(260.0 * uv_span.x, 220.0 * uv_span.y);
+	float bead = (hash12(floor(UV * vec2(260.0, 220.0))) - 0.5) * (1.0 - smoothstep(0.35, 1.0, bead_span));
 	float lathe_ring = 0.5;
 	if (zone >= 0.20 && zone < 0.85) {
-		lathe_ring += sin(UV.y * 420.0 + bead * 0.9) * 0.5;
+		lathe_ring += sin(UV.y * 420.0 + bead * 0.9) * 0.5 * (1.0 - smoothstep(1.0, 3.14159, 420.0 * uv_span.y));
 	}
 	// Fade fine crosshatching once both ridges project into one pixel.
 	vec2 pitch = UV * vec2(36.0, 28.0);
@@ -73,7 +75,7 @@ void fragment() {
 
 	if (hide > 0.5) {
 		// Dark hide, pebbled, with a crease where the thumb bends.
-		float pebble = hash12(floor(UV * vec2(190.0, 150.0)));
+		float pebble = mix(hash12(floor(UV * vec2(190.0, 150.0))), 0.5, smoothstep(0.35, 1.0, max(190.0 * uv_span.x, 150.0 * uv_span.y)));
 		float crease = smoothstep(0.86, 0.99, sin(UV.y * 96.0 + 1.6 * sin(UV.x * 21.0)));
 		albedo = mix(vec3(0.054, 0.043, 0.034), vec3(0.088, 0.070, 0.056), pebble) * (1.0 - 0.6 * crease) * (barrel_color.g / 0.102);
 		metallic = 0.0;

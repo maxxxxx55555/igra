@@ -39,6 +39,7 @@ const _FULL_TRACK_PATH: Dictionary = {
 	"dark": "res://assets/audio/ending_music/ending_dark_full.ogg",
 }
 var _sting_player: AudioStreamPlayer
+var _score_rise: Tween
 
 var _achieved_ending: StringName = ""
 var _ending_data: Dictionary = {}
@@ -55,6 +56,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	request_ready()
+	_cancel_score_rise()
 	if is_instance_valid(_sting_player):
 		_sting_player.stop()
 	if ending_reached.is_connected(_play_sting):
@@ -79,6 +81,7 @@ func evaluate_death_ending() -> void:
 ## sting (the Dark full track loops, so it must be stopped explicitly).
 func _on_state_changed(state: int) -> void:
 	if state in [GameManager.GameState.PLAYING, GameManager.GameState.MENU]:
+		_cancel_score_rise()
 		_sting_player.stop()
 		_sting_player.stream = null
 		if _achieved_ending != &"":
@@ -188,7 +191,14 @@ func force_ending(ending_id: StringName) -> void:
 func has_ending_score() -> bool:
 	return _achieved_ending != &"" and is_instance_valid(_sting_player) and _sting_player.stream != null
 
+func _cancel_score_rise() -> void:
+	if _score_rise != null:
+		_score_rise.kill()
+		_score_rise = null
+
 func _play_sting(ending_id: StringName) -> void:
+	_cancel_score_rise()
+	_sting_player.volume_db = 0.0
 	_sting_player.stop()
 	_sting_player.stream = null
 	var full_path: String = _FULL_TRACK_PATH.get(String(ending_id), "")
@@ -197,7 +207,11 @@ func _play_sting(ending_id: StringName) -> void:
 		if track is AudioStreamOggVorbis:
 			(track as AudioStreamOggVorbis).loop = true
 		_sting_player.stream = track
+		# The orchestral loop enters under the retiring bed. Short stings keep their attack.
+		_sting_player.volume_db = -4.0
 		_sting_player.play()
+		_score_rise = create_tween().set_ignore_time_scale(true)
+		_score_rise.tween_property(_sting_player, "volume_db", 0.0, 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		return
 	var path: String = _STING_PATH.get(String(ending_id), "")
 	if path == "" or not ResourceLoader.exists(path):

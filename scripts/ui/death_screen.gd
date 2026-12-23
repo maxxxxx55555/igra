@@ -115,8 +115,8 @@ func _refresh_revive() -> void:
 	_revive.visible = slots > 0
 	_revive.disabled = pending
 	if slots > 0:
-		var offer := LocalizationManager.t("MAP_AD_WATCH").replace("+%d", "%s +%d%%")
-		var caption := offer % [LocalizationManager.t("CHAR_HEALTH"), roundi(GameManager.RESPAWN_HP_RATIO * 100), slots]
+		var caption := LocalizationManager.tf("MAP_AD_WATCH", [0, slots]).replace("+0", "%s +%d%%") % [
+			LocalizationManager.t("CHAR_HEALTH"), roundi(GameManager.RESPAWN_HP_RATIO * 100)]
 		_revive.text = LocalizationManager.t("MAP_AD_WAIT") if pending else LocalizationManager.t("continue") + " · " + caption
 
 

@@ -409,7 +409,8 @@ func _on_flashlight_toggled(enabled: bool) -> void:
 
 func _on_player_damaged(amount: float) -> void:
 	if amount > 0.0 and is_finite(amount):
-		_one_shot(PLAYER_IMPACT_SFX, -9.0, &"Combat")
+		# Separate chip damage from a heavy contact without raising the peak.
+		_one_shot(PLAYER_IMPACT_SFX, lerpf(-12.0, -9.0, smoothstep(1.0, 24.0, amount)), &"Combat")
 
 const SFX_DIR := "res://assets/audio/sfx/"
 

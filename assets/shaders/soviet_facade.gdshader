@@ -6,7 +6,7 @@ uniform float gain : hint_range(0.0, 3.0) = 0.0;
 uniform float detail : hint_range(0.0, 2.0) = 2.0;
 // Owned by the architectural lot. The legacy palette decorator writes
 // different keys and cannot replace this triplet a frame after district entry.
-uniform sampler2D masonry_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D masonry_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D masonry_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D masonry_roughness : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform float masonry_repeat = 0.34;
@@ -66,7 +66,8 @@ void fragment() {
 	vec2 joint = (fract(vec2((u - 2.3) / 4.4, (y - 1.3) / 2.6) + 0.5) - 0.5) * vec2(4.4, 2.6);
 	float gap = min(abs(joint.x), abs(joint.y));
 	float footprint = max(0.006, aa * 0.45);
-	float seam = (1.0 - smoothstep(0.009, 0.031 + footprint, gap)) * panel_joint;
+	// A subpixel mortar line covers only a fraction of the sample.
+	float seam = (1.0 - smoothstep(0.009, 0.031 + footprint, gap)) * panel_joint * min(1.0, 0.035 / footprint);
 	float lip = panel_joint * (1.0 - seam) * (1.0 - smoothstep(0.035 + aa, 0.065 + aa, gap));
 	float weathered = smoothstep(0.09, 0.40, pore);
 	float keep = 1.0 + (0.068 * lip - mix(0.64, 0.50, weathered) * seam) * (1.0 - roof) * calm;

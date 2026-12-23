@@ -407,6 +407,11 @@ func _add_setpieces() -> void:
 	setpieces.name = "B10Setpieces"
 	add_child(setpieces)
 	setpieces.call("build", _district_id, _clear, _grid)
+	# Park and Industrial keep an avenue landmark on a second lot, outside
+	# the parent setpiece's reserve. Seat furniture around the actual mesh.
+	if _district_id in [&"park", &"industrial"]:
+		for front: MeshInstance3D in setpieces.find_children("PaintedAssembly", "MeshInstance3D", true, false):
+			get_parent().ground.protect(_rel_xform_to(front, self) * front.get_aabb())
 	for assembly in setpieces.get_children():
 		if assembly is Node3D:
 			get_parent().ground.avoid(assembly.position, 4.5)

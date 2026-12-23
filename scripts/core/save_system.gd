@@ -1187,10 +1187,15 @@ func delete_slot(slot: int) -> bool:
 ## G17: load step 4 falls back through .bak/.bak2/.bak3, so a delete that
 ## leaves any of them lets the "wiped" save come back.
 func _remove_with_backups(path: String) -> bool:
-	for suffix in [".tmp", ".bak", ".bak2", ".bak3", ".bak.tmp", ".bak2.tmp", ".bak3.tmp"]:
+	# A recoverable slot may only have a backup. Report success for that slot
+	# too, but never report success if a loadable copy could not be removed.
+	var removed := false
+	for suffix: String in [".tmp", ".bak", ".bak2", ".bak3", ".bak.tmp", ".bak2.tmp", ".bak3.tmp", ""]:
 		if FileAccess.file_exists(path + suffix):
-			DirAccess.remove_absolute(path + suffix)
-	return FileAccess.file_exists(path) and DirAccess.remove_absolute(path) == OK
+			if DirAccess.remove_absolute(path + suffix) != OK:
+				return false
+			removed = true
+	return removed
 
 ## TRUTH WAVE P0: "Reset progress" (settings_screen.gd) and boot-time
 ## quarantine of an unreadable/mismatched save both need this — reset_all()
