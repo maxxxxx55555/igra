@@ -357,6 +357,12 @@ static func _slider_cap(brass: Color) -> Texture2D:
 ## Native popups and tooltips live in separate windows, outside the
 ## UIWindowFrame subtree. Supply their types on the inherited theme.
 static func apply_instrument_skin(skin: Theme) -> void:
+	# Ordinary buttons and their dropdowns share a quiet underline.
+	for state: StringName in [&"hover", &"pressed", &"hover_pressed"]:
+		var action := skin.get_stylebox(state, &"Button") as StyleBoxFlat
+		if action != null:
+			action.border_width_left = 0
+			action.border_width_bottom = 2
 	var shell := finish_box(_box(SLATE, EDGE, 0, 14, 10), Finish.CARD)
 	var seat := finish_box(_box(COAL, EDGE, 0, 1, 1), Finish.BAY)
 	var brass := finish_box(_box(AMBER, GOLD_HOT, 0, 0, 0), Finish.BRASS)

@@ -19,6 +19,7 @@ var _s: Label
 var _d: Label
 var _b: Button
 var _b2: Button
+var _revive: Button
 
 func _build() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -50,6 +51,21 @@ func _build() -> void:
 			_apply_localization()
 			if is_instance_valid(_b) and _b.is_inside_tree():
 				_b.grab_focus())
+	_revive = Button.new()
+	_revive.name = &"Revive"
+	CraftThemeBridge.prepare_action(_revive)
+	_revive.pressed.connect(func() -> void: MapBonuses.watch_ad(true))
+	vb.add_child(_revive)
+	MapBonuses.changed.connect(_refresh_revive)
+	var monitor := Timer.new()
+	monitor.timeout.connect(_refresh_revive)
+	add_child(monitor)
+	visibility_changed.connect(func() -> void:
+		if is_visible_in_tree():
+			monitor.start()
+		else:
+			monitor.stop()
+			MapBonuses.cancel_revive())
 	var actions := BoxContainer.new()
 	actions.name = &"EndingActions"
 	actions.vertical = true
@@ -63,16 +79,46 @@ func _build() -> void:
 	# мало: без перезагрузки на экране оставался бы тот же мёртвый игрок с
 	# 0 HP. Перезагружаем игровую сцену, как делает меню.
 	_b.pressed.connect(func() -> void:
+		if not GameManager.is_dead() or Routes.is_changing():
+			return
+		MapBonuses.cancel_revive()
 		GameManager.respawn_after_death()
 		Routes.restart_game())
 	actions.add_child(_b)
 	_b2 = Button.new()
 	CraftThemeBridge.prepare_action(_b2)
 	_b2.theme_type_variation = &"EditorialLink"
-	_b2.pressed.connect(func() -> void: GameManager.return_to_menu())
+	_b2.pressed.connect(func() -> void:
+		MapBonuses.cancel_revive()
+		GameManager.return_to_menu())
 	actions.add_child(_b2)
+	resized.connect(_fit_actions)
+	visibility_changed.connect(_fit_actions)
+	UniversalMobileViewport.insets_changed.connect(_fit_actions)
+	_fit_actions.call_deferred()
 	_capture_summary()
 	_apply_localization()
+
+func _fit_actions() -> void:
+	var minimum := UISFX.pulse_touch_height() * _LAYOUT.sheet_scale(get_viewport())
+	for action: Button in [_b, _b2, _revive]:
+		action.custom_minimum_size.y = maxf(action.custom_minimum_size.y, minimum)
+
+
+func _refresh_revive() -> void:
+	if not is_visible_in_tree():
+		return
+	var slots := MapBonuses.ad_slots(true)
+	var pending := MapBonuses.ad_in_progress()
+	if _revive.has_focus() and (pending or slots == 0):
+		_b.grab_focus()
+	_revive.visible = slots > 0
+	_revive.disabled = pending
+	if slots > 0:
+		var offer := LocalizationManager.t("MAP_AD_WATCH").replace("+%d", "%s +%d%%")
+		var caption := offer % [LocalizationManager.t("CHAR_HEALTH"), roundi(GameManager.RESPAWN_HP_RATIO * 100), slots]
+		_revive.text = LocalizationManager.t("MAP_AD_WAIT") if pending else LocalizationManager.t("continue") + " · " + caption
+
 
 func _capture_summary() -> void:
 	# A standalone menu recap has only saved run data. Live deaths always
@@ -105,3 +151,4 @@ func _apply_localization() -> void:
 		LocalizationManager.t(_summary.hint)])
 	_b.text = LocalizationManager.t("retry")
 	_b2.text = LocalizationManager.t("back_menu")
+	_refresh_revive()

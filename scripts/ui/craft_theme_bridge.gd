@@ -157,10 +157,13 @@ static func build(quiet_actions: bool = false) -> Theme:
 		theme.set_type_variation(variation, &"Button")
 		var kind: StringName = &"primary" if variation == &"PrimaryAction" else &"ghost"
 		for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"focus", &"disabled"]:
-			theme.set_stylebox(state, variation, ThemeProvider.button_style(state, kind))
+			var box := ThemeProvider.button_style(state, kind)
+			if kind == &"primary":
+				box.set_corner_radius_all(4)
+			theme.set_stylebox(state, variation, box)
 	theme.set_font(&"font", &"PrimaryAction", ThemeProvider.heading_font())
 	if quiet_actions:
-		theme.set_stylebox(&"hover", &"Button", _flat(Color(iron_dark, 0.56), sodium, 2, 0, 0, 0, 0, 18.0, 10.0))
+		theme.set_stylebox(&"hover", &"Button", _flat(Color(iron_dark, 0.56), sodium, 0, 0, 0, 2, 0, 18.0, 10.0))
 	for family: StringName in [&"Button", &"PrimaryAction", &"EditorialLink"]:
 		for state: StringName in [&"hover", &"pressed", &"hover_pressed", &"disabled"]:
 			var skin := theme.get_stylebox(state, family) as StyleBoxFlat
@@ -291,6 +294,21 @@ static func prepare_editorial(button: Button, primary: bool = false) -> void:
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.focus_mode = Control.FOCUS_ALL
 	button.theme_type_variation = &"PrimaryAction" if primary else &"EditorialLink"
+	var sync := _sync_primary.bind(button)
+	if primary and not button.theme_changed.is_connected(sync):
+		button.theme_changed.connect(sync)
+		_sync_primary(button)
+
+
+static func _sync_primary(button: Button) -> void:
+	# Localization can promote an action after layout, installing local square styles.
+	if button.theme_type_variation != &"PrimaryAction":
+		return
+	for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"focus", &"disabled"]:
+		if button.has_theme_stylebox_override(state):
+			var box := button.get_theme_stylebox(state) as StyleBoxFlat
+			if box != null and box.corner_radius_top_left == 0:
+				box.set_corner_radius_all(4)
 
 
 ## `lead` is the length of the worn-brass strip that opens the rule under a heading.
