@@ -10,29 +10,9 @@
     "why": "a blend over the cone's distance (len_norm) inside a texture bake loop, not a time step; the legacy 2D flashlight script"
   },
   {
-    "file": "scripts/player/player_3d.gd",
-    "text": "ProgressTracker.jumps += 1",
-    "why": "an event counter (one per jump), not a per-frame value"
-  },
-  {
-    "file": "scripts/player/player_3d.gd",
-    "text": "_combo_count += 1",
-    "why": "an event counter (one per landed swing phase), advanced from the fixed physics tick"
-  },
-  {
     "file": "scripts/systems/integrity_guard.gd",
     "text": "_missing_player_ticks += 1",
     "why": "counts watchdog ticks: the watchdog runs once per WATCHDOG_INTERVAL (1.0 s) off a delta timer, so three ticks are three seconds at any frame rate"
-  },
-  {
-    "file": "scripts/systems/footstep_system.gd",
-    "text": "if weight_kg > WEIGHT_CLANK_THRESHOLD and _step_counter % 4 == 0:",
-    "why": "_step_counter counts emitted footsteps (an event count): every fourth step of a heavy pack clanks"
-  },
-  {
-    "file": "scripts/ui/hud_3d.gd",
-    "text": "bat_fill.self_modulate = Color.WHITE.lerp(Color(0.752941, 0.223529, 0.168627), pulse)",
-    "why": "a colour blend by a sine of the wall clock (pulse), not a per-frame step"
   },
   {
     "file": "scripts/ui/hud_3d.gd",
@@ -73,11 +53,6 @@
     "file": "scripts/world_env_setup.gd",
     "text": "_override_frames -= 1",
     "why": "a deferral of five frames that re-applies the stage after an override so late nodes catch up; a frame count by design, not a duration"
-  },
-  {
-    "file": "scripts/systems/wow_director.gd",
-    "text": "await get_tree().process_frame",
-    "why": "the hit-stop ends on Time.get_ticks_msec() against a millisecond deadline; the awaited frame is only the polling step, the duration is milliseconds at any frame rate (CORRECTION_LOG 218)"
   },
   {
     "file": "scripts/systems/music_manager.gd",
@@ -135,28 +110,313 @@
     "why": "static geometric midpoint for a one-shot Bezier arc of a flung manhole cover, not time-stepped"
   },
   {
-    "file": "scripts/player/player_3d.gd",
-    "text": "return lerpf(0.38, 1.0, smoothstep(0.0, 2.2, distance_m))",
-    "why": "pure spatial lookup mapping obstacle distance_m to flashlight attenuation, independent of frame rate"
-  },
-  {
     "file": "scripts/security/attack_sim.gd",
     "text": "await get_tree().process_frame",
     "why": "test harness yields one frame for autoload initialization; excluded from exported builds"
   },
   {
-    "file": "scripts/systems/light_limiter.gd",
-    "text": "reserved += 1",
-    "why": "counts active dynamic light slots against the hardware light cap (<= 4), not time"
-  },
-  {
-    "file": "scripts/world/district_atmosphere.gd",
-    "text": "_target_fog = Color(0.025, 0.040, 0.052).lerp(Color(0.032, 0.045, 0.055), clampf(rain, 0.0, 1.0))",
-    "why": "maps rain strength to a target color, with elapsed time applied separately to the fog transition"
-  },
-  {
     "file": "scripts/world/finale_director.gd",
     "text": "_spawn_retries += 1",
     "why": "counts district-root spawn attempts in fixed physics ticks, with a bounded retry budget"
+  },
+  {
+    "file": "scripts/autoload/GameplayDirector.gd",
+    "text": "_fog_slices -= 1",
+    "why": "Counts pending ray batches after a fog update. No movement or elapsed time is derived from the slice count."
+  },
+  {
+    "file": "scripts/ci/tools/perf_capture.gd",
+    "text": "await get_tree().process_frame",
+    "why": "CI capture waits for a rendered frame before sampling viewport contents."
+  },
+  {
+    "file": "scripts/effects/tracer_streak.gd",
+    "text": "live += 1",
+    "why": "Counts live tracer instances in one traversal."
+  },
+  {
+    "file": "scripts/enemies/base_monster.gd",
+    "text": "_sweep_index += 1",
+    "why": "Selects the next search waypoint after the timed sweep turn."
+  },
+  {
+    "file": "scripts/enemies/base_monster.gd",
+    "text": "if ((Engine.get_physics_frames() + get_instance_id()) & 7) != 0:",
+    "why": "Staggers expensive sensing across fixed physics ticks. Movement integrates delta separately."
+  },
+  {
+    "file": "scripts/enemies/base_monster.gd",
+    "text": "if ((Engine.get_physics_frames() + get_instance_id()) & mask) != 0:",
+    "why": "Staggers expensive sensing across fixed physics ticks. Movement integrates delta separately."
+  },
+  {
+    "file": "scripts/enemies/base_monster.gd",
+    "text": "var first := _feedback_frame != Engine.get_physics_frames()",
+    "why": "Coalesces hit feedback from the same physics tick."
+  },
+  {
+    "file": "scripts/enemies/base_monster.gd",
+    "text": "_feedback_frame = Engine.get_physics_frames()",
+    "why": "Coalesces hit feedback from the same physics tick."
+  },
+  {
+    "file": "scripts/gameplay/hiding_spot.gd",
+    "text": "if _last_interaction == Engine.get_process_frames():",
+    "why": "Rejects duplicate interaction dispatch within a single input frame."
+  },
+  {
+    "file": "scripts/gameplay/hiding_spot.gd",
+    "text": "_last_interaction = Engine.get_process_frames()",
+    "why": "Rejects duplicate interaction dispatch within a single input frame."
+  },
+  {
+    "file": "scripts/overhaul/FirstPersonHandsRig.gd",
+    "text": "core_col = core_col.lerp(Color(1.0, 0.42, 0.08), _warning * 0.86)",
+    "why": "Maps the existing warning envelope to a display color."
+  },
+  {
+    "file": "scripts/overhaul/HorrorTensionDirector.gd",
+    "text": "var repeat_rest := lerpf(DREAD_INTERVAL, 20.0, float(_district_index) / 10.0)",
+    "why": "Maps district difficulty to a fixed interval in seconds."
+  },
+  {
+    "file": "scripts/player/flashlight.gd",
+    "text": "var depth := lerpf(0.095, 0.035, smoothstep(0.0, WARNING_FRACTION, fraction))",
+    "why": "Computes flicker depth from battery fraction."
+  },
+  {
+    "file": "scripts/player/interactor.gd",
+    "text": "score += 0.07",
+    "why": "Ranks an interaction candidate. The score is local to this search."
+  },
+  {
+    "file": "scripts/player/player_3d.gd",
+    "text": "var frame := Engine.get_process_frames()",
+    "why": "Identifies repeat events in the current render frame."
+  },
+  {
+    "file": "scripts/post_process_overlay.gd",
+    "text": "await get_tree().process_frame",
+    "why": "Waits for the viewport to finish the frame before applying the overlay."
+  },
+  {
+    "file": "scripts/systems/daily_challenge_manager.gd",
+    "text": "restored += 1",
+    "why": "Counts restored districts in the current snapshot."
+  },
+  {
+    "file": "scripts/systems/dynamic_resolution.gd",
+    "text": "_samples += 1",
+    "why": "Counts observations in the resolution sampling window."
+  },
+  {
+    "file": "scripts/systems/footstep_system.gd",
+    "text": "if state in [STATE_WALK, STATE_RUN] and weight_kg > WEIGHT_CLANK_THRESHOLD and _step_counter % 4 == 0:",
+    "why": "Selects every fourth walking or running footfall, independent of render rate."
+  },
+  {
+    "file": "scripts/systems/light_limiter.gd",
+    "text": "published += 1",
+    "why": "Counts published lights in this allocation pass."
+  },
+  {
+    "file": "scripts/systems/light_limiter.gd",
+    "text": "i -= 1",
+    "why": "Reverse array traversal while pruning lights."
+  },
+  {
+    "file": "scripts/systems/light_limiter.gd",
+    "text": "_cursor += 1",
+    "why": "Advances the light allocation cursor through a bounded candidate list."
+  },
+  {
+    "file": "scripts/systems/light_limiter.gd",
+    "text": "_reserved += 1",
+    "why": "Counts reserved light slots in this allocation pass."
+  },
+  {
+    "file": "scripts/systems/music_manager.gd",
+    "text": "_nocturnal.volume_linear = move_toward(_nocturnal.volume_linear,",
+    "why": "The continuation line supplies delta times gain divided by fade duration."
+  },
+  {
+    "file": "scripts/systems/music_manager.gd",
+    "text": "_generation += 1",
+    "why": "Invalidates superseded music requests by generation number."
+  },
+  {
+    "file": "scripts/systems/random_events.gd",
+    "text": "_detail.volume_db = lerpf(-65.0, -13.0, envelope)",
+    "why": "Maps the time envelope to a volume in dB."
+  },
+  {
+    "file": "scripts/ui/district_banner.gd",
+    "text": "_xp_frame = Engine.get_process_frames() if stage == DistrictData.Stage.FULL else -1",
+    "why": "Pairs an XP event and a restoration notification dispatched in the same frame."
+  },
+  {
+    "file": "scripts/ui/district_banner.gd",
+    "text": "if _xp_frame == Engine.get_process_frames():",
+    "why": "Pairs an XP event and a restoration notification dispatched in the same frame."
+  },
+  {
+    "file": "scripts/ui/district_banner.gd",
+    "text": "_xp = _recent_xp if _xp_frame == Engine.get_process_frames() else 0",
+    "why": "Pairs an XP event and a restoration notification dispatched in the same frame."
+  },
+  {
+    "file": "scripts/ui/hud_3d.gd",
+    "text": "_vis_gauge.position.y += line",
+    "why": "Layout stacks the gauge below the caption using the measured line height."
+  },
+  {
+    "file": "scripts/ui/hud_3d.gd",
+    "text": "_notice_serial += 1",
+    "why": "Serial invalidates stale notification callbacks."
+  },
+  {
+    "file": "scripts/ui/transition_manager.gd",
+    "text": "await get_tree().process_frame",
+    "why": "Synchronizes a scene transition with viewport readiness."
+  },
+  {
+    "file": "scripts/ui/tutorial_system.gd",
+    "text": "_step_ticket += 1",
+    "why": "Invalidates deferred callbacks belonging to a previous tutorial step."
+  },
+  {
+    "file": "scripts/weapons/weapon_manager.gd",
+    "text": "lamp = lamp.lerp(FLASH_ON_STEEL, flare.heat())",
+    "why": "Computes the reflected color from current flare heat."
+  },
+  {
+    "file": "scripts/world/contact_shadows.gd",
+    "text": "_next += 1",
+    "why": "Selects the next contact-shadow candidate in a bounded pool."
+  },
+  {
+    "file": "scripts/world/contact_shadows.gd",
+    "text": "j -= 1",
+    "why": "Reverse traversal for pruning shadow entries."
+  },
+  {
+    "file": "scripts/world/district_atmosphere.gd",
+    "text": "_current_fog = _current_fog.lerp(_target_fog, k)",
+    "why": "The caller passes exponential delta smoothing, or 1.0 at initialization."
+  },
+  {
+    "file": "scripts/world/district_atmosphere.gd",
+    "text": "var scale := lerpf(0.10, 0.43, lit)",
+    "why": "Maps current light energy to a static airlight scale."
+  },
+  {
+    "file": "scripts/world/lamp_ground.gd",
+    "text": "_ray.to = _heads[_ray_cursor].move_toward(_ray.from, 0.4)",
+    "why": "Offsets a ray endpoint from the lamp by a fixed distance in metres."
+  },
+  {
+    "file": "scripts/world/lamp_ground.gd",
+    "text": "cast += 1",
+    "why": "Counts rays issued in this query batch."
+  },
+  {
+    "file": "scripts/world/lamp_ground.gd",
+    "text": "count += 1",
+    "why": "Counts lights contributing to the current ground sample."
+  },
+  {
+    "file": "scripts/world/lamp_ground.gd",
+    "text": "var lamp := _SODIUM.lerp(Color(DistrictArchitect11.blueprint(_district).lamp_hex), 0.35).srgb_to_linear()",
+    "why": "Combines palette colors for the current district and sky."
+  },
+  {
+    "file": "scripts/world/lamp_ground.gd",
+    "text": "var low := Color(theme.get(\"horizon\", _NIGHT.HORIZON)).lerp(theme.fog, 0.55).srgb_to_linear() * sky",
+    "why": "Combines palette colors for the current district and sky."
+  },
+  {
+    "file": "scripts/world/lamp_ground.gd",
+    "text": "var high := Color(theme.sky).lerp(_NIGHT.NIGHT_STEEL, _NIGHT.STEEL_SHARE).srgb_to_linear() * sky",
+    "why": "Combines palette colors for the current district and sky."
+  },
+  {
+    "file": "scripts/world/manhole.gd",
+    "text": "if _stash_frame == Engine.get_process_frames() or not _can_act() or UIManager.is_hud_blocked():",
+    "why": "Rejects duplicate stash interactions in a single input frame."
+  },
+  {
+    "file": "scripts/world/manhole.gd",
+    "text": "_stash_frame = Engine.get_process_frames()",
+    "why": "Rejects duplicate stash interactions in a single input frame."
+  },
+  {
+    "file": "scripts/world/streetlight_3d.gd",
+    "text": "return lerpf(0.13, 1.0, smoothstep(0.0, WARM_UP, _warm_time))",
+    "why": "Maps elapsed warm-up seconds to lamp output."
+  },
+  {
+    "file": "scripts/world/streetlight_3d.gd",
+    "text": "var color := _COLD_ARC.lerp(_SODIUM, fraction)",
+    "why": "Maps the existing ignition fraction to lamp color."
+  },
+  {
+    "file": "scripts/world/streetlight_3d.gd",
+    "text": "if _powered_frame == Engine.get_process_frames():",
+    "why": "Coalesces power events from the same frame."
+  },
+  {
+    "file": "scripts/world/streetlight_3d.gd",
+    "text": "_powered_frame = Engine.get_process_frames()",
+    "why": "Coalesces power events from the same frame."
+  },
+  {
+    "file": "scripts/world_env_setup.gd",
+    "text": "var mist := DARK_MIST.lerp(theme.dark_fog, 0.05)",
+    "why": "Builds a fixed stage palette from sky and fog colors."
+  },
+  {
+    "file": "scripts/world_env_setup.gd",
+    "text": "mist = mist.lerp(theme.fog, 0.24)",
+    "why": "Builds a fixed stage palette from sky and fog colors."
+  },
+  {
+    "file": "scripts/world_env_setup.gd",
+    "text": "ambient = base.lerp(ambient, 0.40)",
+    "why": "Builds a fixed stage palette from sky and fog colors."
+  },
+  {
+    "file": "scripts/world_env_setup.gd",
+    "text": "mist = theme.fog.lerp(MIST_STEEL, 0.42)",
+    "why": "Builds a fixed stage palette from sky and fog colors."
+  },
+  {
+    "file": "scripts/world_env_setup.gd",
+    "text": "var top: Color = DARK_ZENITH if _lighting_stage == DistrictData.Stage.DARK else theme.sky.lerp(NIGHT_STEEL, STEEL_SHARE)",
+    "why": "Builds a fixed stage palette from sky and fog colors."
+  },
+  {
+    "file": "scripts/world_env_setup.gd",
+    "text": "image.fill_rect(Rect2i(x, horizon - 1 - row, width, 1), FAR_CITY_WALL.lerp(FAR_CITY_MIST, drowned))",
+    "why": "Rasterizes a procedural horizon from static seed and column parameters."
+  },
+  {
+    "file": "scripts/world_env_setup.gd",
+    "text": "image.fill_rect(Rect2i(x + width / 3, horizon - 2 - height, maxi(3, width / 5), 2), FAR_CITY_WALL.lerp(FAR_CITY_MIST, pale * 0.36))",
+    "why": "Rasterizes a procedural horizon from static seed and column parameters."
+  },
+  {
+    "file": "scripts/world_env_setup.gd",
+    "text": "crown = lerpf(crown, rng.randf_range(2.0, 13.0), 0.20)",
+    "why": "Rasterizes a procedural horizon from static seed and column parameters."
+  },
+  {
+    "file": "scripts/weapons/weapon_base.gd",
+    "text": "return _usable() and not _reloading and current_ammo > 0 and _fire_timer <= 0.0 and Engine.get_physics_frames() >= _next_shot_tick",
+    "why": "A second trigger guard uses physics ticks converted from the weapon interval at the configured physics rate. Render FPS does not drive shots."
+  },
+  {
+    "file": "scripts/weapons/weapon_base.gd",
+    "text": "_next_shot_tick = Engine.get_physics_frames() + maxi(1, ceili(interval * Engine.physics_ticks_per_second))",
+    "why": "A second trigger guard uses physics ticks converted from the weapon interval at the configured physics rate. Render FPS does not drive shots."
   }
 ]

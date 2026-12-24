@@ -194,6 +194,16 @@ func _end_press(button: BaseButton) -> void:
 		touch_released.disconnect(cancel)
 
 
+# Per-control timestamps survive synchronous callbacks and expire with the screen.
+static func accept_action(owner: Node, action: StringName) -> bool:
+	var key := StringName("_tap_" + String(action))
+	var now := Time.get_ticks_msec()
+	if now < int(owner.get_meta(key, 0)):
+		return false
+	owner.set_meta(key, now + 220)
+	return true
+
+
 func request_interact() -> void:
 	if not can_accept_touch():
 		return
@@ -245,10 +255,12 @@ func get_move_dir() -> Vector2:
 func is_joy_run_held() -> bool:
 	return _joy_run_held
 
-func is_run_held() -> bool:
+func is_run_held(aiming := false) -> bool:
 	if _joy_run_held or Input.is_action_pressed("run"):
 		return true
-	return _rim_sprint and not _joy_stealth_toggled and not _stealth_held and bool(SettingsManager.get_setting("auto_sprint", true))
+	# An emulated mouse button on the joystick is not a trigger pull.
+	var firing := attack_held or (Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("attack"))
+	return _rim_sprint and not firing and not aiming and not _joy_stealth_toggled and not _stealth_held and bool(SettingsManager.get_setting("auto_sprint", true))
 
 func is_stealth_toggled() -> bool:
 	return _joy_stealth_toggled

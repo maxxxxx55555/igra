@@ -163,7 +163,8 @@ func _ready() -> void:
 static func identity_mismatch(report: Dictionary) -> bool:
 	var package_id: Variant = report.get("package_name")
 	return (package_id is String and not package_id.is_empty() and package_id != PACKAGE_NAME) \
-		or report.get("debuggable") == true
+		or report.get("debuggable") == true \
+		or (report.get("play_installer") == true and report.get("play_signer_match") == false)
 
 
 func check_apk_identity() -> void:
@@ -178,7 +179,7 @@ func check_apk_identity() -> void:
 	var parsed: Variant = JSON.parse_string(report)
 	if parsed is Dictionary and identity_mismatch(parsed) and not _apk_blocked:
 		_apk_blocked = true
-		_security_event(&"apk_identity", "package or debuggable release")
+		_security_event(&"apk_identity", "package, release flag or Play signing certificate")
 
 
 static func permitted_bridge(debug_build: bool, android: bool, native_match: bool) -> bool:
@@ -294,7 +295,8 @@ func _abs(virtual_path: String) -> String:
 
 
 func _warn(key: StringName) -> void:
-	push_warning("SecurityVault detected invalid data: %s" % key)
+	if OS.is_debug_build():
+		print_verbose("SecurityVault detected invalid data: %s" % key)
 	tamper_detected.emit(key)
 
 
@@ -600,7 +602,17 @@ func _valid_bonus_ledger(value: Variant) -> bool:
 
 
 func _valid_map_bonus_ledger(ledger: Dictionary) -> bool:
-	if ledger.size() != 8 or not (ledger.version is int):
+	if ledger.size() != (9 if ledger.has("receipts") else 8) or not (ledger.version is int):
+		return false
+	var receipts: Variant = ledger.get("receipts", [])
+	if not receipts is Array or receipts.size() > 256:
+		return false
+	var seen := {}
+	for id: Variant in receipts:
+		if not _is_hex_id(id, 32) or seen.has(id):
+			return false
+		seen[id] = true
+	if ledger.has("receipts") and (receipts.is_empty() or receipts.back() != ledger.get("last_claim_id")):
 		return false
 	for key: String in ["max_seen_utc", "last_supply_utc", "boot_elapsed_ms"]:
 		if not (ledger.get(key) is int) or ledger[key] < 0:
@@ -1496,6 +1508,31 @@ func _anchor(path: String, master: PackedByteArray) -> Dictionary:
 			return {}
 	return state
 
+func _commit_anchor(path: String, master: PackedByteArray, state: Dictionary) -> bool:
+	var record := var_to_bytes(state)
+	var anchor_file := _anchor_path(path)
+	var tag := _mac(_subkey(master, path.to_utf8_buffer(), "counter"), record)
+	if _write(anchor_file + ".tmp", tag + record) != OK:
+		return false
+	return DirAccess.rename_absolute(_abs(anchor_file + ".tmp"), _abs(anchor_file)) == OK
+
+
+# Keep a recovered generation ineligible even if its intact primary is
+# subsequently copied back. Do not rotate away any remaining backups.
+func mark_recovered(path: String) -> void:
+	if not has_checkpoint(path):
+		return
+	var master := _master(false)
+	if master.size() != 32:
+		return
+	var state := _anchor(path, master)
+	if state.is_empty() or state.get("recovered", false):
+		return
+	state.recovered = true
+	if not _commit_anchor(path, master, state):
+		_record_event(&"recovery", "could not persist recovery flag")
+
+
 func _sha(data: PackedByteArray) -> String:
 	if data.is_empty():
 		return ""
@@ -1620,6 +1657,7 @@ func _checkpoint_bytes(path: String, rank: int, format: Dictionary = {}) -> Pack
 	var state := _anchor(path, master)
 	if state.is_empty():
 		return PackedByteArray()
+	format["recovered"] = state.get("recovered", false)
 	var heads: Array = state.heads
 	var suffix := "" if rank == 0 else (".bak" if rank == 1 else ".bak%d" % rank)
 	var raw := _read(path + suffix, MAX_RECORD)
@@ -1630,6 +1668,7 @@ func _checkpoint_bytes(path: String, rank: int, format: Dictionary = {}) -> Pack
 				var backup := _checkpoint_bytes(path, 1)
 				if not backup.is_empty():
 					_log_recovery(path, ".bak")
+					format["recovered"] = true
 				return backup
 			return PackedByteArray()
 		raw = recovered
@@ -1717,11 +1756,7 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 		return false
 	heads.push_front(staged_digest)
 	heads.resize(mini(heads.size(), CHECKPOINT_DEPTH + 1))
-	var record := var_to_bytes({"count":count, "heads":heads})
-	var anchor_file := _anchor_path(path)
-	if _write(anchor_file + ".tmp", _mac(_subkey(master, path.to_utf8_buffer(), "counter"), record) + record) != OK:
-		return false
-	if DirAccess.rename_absolute(_abs(anchor_file + ".tmp"), _abs(anchor_file)) != OK:
+	if not _commit_anchor(path, master, {"count": count, "heads": heads}):
 		return false
 	# The anchor is the commit point. A failed promotion still leaves a verified
 	# committed .tmp; callers must not repeat a charge after this point.

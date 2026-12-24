@@ -215,6 +215,8 @@ func _build() -> void:
 
 
 func _restart() -> void:
+	if not InputService.accept_action(self, &"retry"):
+		return
 	TutorialSystem.resuming = SaveSystem.has_save()
 	var restarted := GameManager.restart_from_save()
 	TutorialSystem.resuming = false

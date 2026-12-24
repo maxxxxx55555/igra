@@ -94,7 +94,7 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
         return Set.of(PRODUCTS_LOADED, PURCHASE_COMPLETED, PURCHASE_FAILED, PURCHASES_RESTORED);
     }
 
-    /** All fields are observational. An installer or OS build tag is not a signing pin. */
+    /** Compare the Play certificate only on Play installs. Sideloaded APKs use an upload key. */
     @UsedByGodot public String get_apk_integrity_report() {
         JSONObject report = new JSONObject();
         try {
@@ -144,6 +144,15 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
                     installer = legacyInstaller(manager, name);
                 }
                 if (installer != null) report.put("play_installer", PLAY.equals(installer));
+                if (PLAY.equals(installer)) {
+                    ApplicationInfo meta = manager.getApplicationInfo(name, PackageManager.GET_META_DATA);
+                    String pin = meta.metaData == null ? "" : meta.metaData.getString(PACKAGE + ".PLAY_SIGNER", "");
+                    JSONArray hashes = report.optJSONArray("signing_sha256");
+                    if (pin.matches("sha256:[a-fA-F0-9]{64}") && hashes != null && hashes.length() > 0) {
+                        report.put("play_signer_match", hashes.length() == 1
+                                && pin.substring(7).equalsIgnoreCase(hashes.optString(0)));
+                    }
+                }
             } catch (Exception | LinkageError unavailable) {
                 // A missing installer is normal on restored or sideloaded devices.
             }

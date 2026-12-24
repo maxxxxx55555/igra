@@ -15,4 +15,6 @@
         android:value="true" />
     <meta-data android:name="org.godotengine.plugin.v2.PlayStoreBilling"
         android:value="com.maxsimkasky.laststreetlight.billing.PlayStoreBilling" />
+    <meta-data android:name="com.maxsimkasky.laststreetlight.PLAY_SIGNER"
+        android:value="sha256:${tlsPlaySigner}" />
 </rewarded>

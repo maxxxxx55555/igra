@@ -175,6 +175,13 @@ func _run_checks() -> void:
 	var final_ads: Variant = final_ledger.get("ad_claim_times")
 	verify(supply_utc > 0 and int(final_ledger.get("last_supply_utc", 0)) == supply_utc, "ad leaves supply cooldown intact")
 	verify(final_ads is Array and final_ads.size() == 3 and SecurityVault.bonus_integrity_ok(), "persisted three valid ad receipts")
+	var restored: Dictionary = SecurityVault.load_game().get("bonus_ledger", {})
+	var receipts: Array = restored.get("receipts", [])
+	verify(receipts.size() == 4 and receipts.front() == supply_ledger.last_claim_id, "receipt history survives profile reload")
+	restored.erase("receipts")
+	restored.last_claim_id = supply_ledger.last_claim_id
+	var replay := SaveSystem.commit_bonus(restored, {"coins": 1950}, func() -> StringName: return &"BONUS_READY")
+	verify(replay == &"BONUS_SAVE_FAILED" and CoinWallet.get_coins() == 1750, "older supply receipt cannot be replayed after three ads")
 	MapBonuses._wall_at_start -= 3600
 	verify(MapBonuses.supply_wait() == -1, "live clock jump fails closed")
 	MapBonuses._exit_tree()

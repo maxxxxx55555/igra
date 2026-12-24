@@ -150,7 +150,8 @@ def prepare(source, output):
         with ZipFile(source) as template, ZipFile(staging, "w") as patched:
             names = template.namelist()
             if any(names.count(name) != 1 for name in (GRADLE, MANIFEST)) \
-                    or any(name in names for name in (BRIDGE, BILLING_BRIDGE, "rewarded-dependencies.gradle", "billing-dependencies.gradle")):
+                    or any(name in names for name in (BRIDGE, BILLING_BRIDGE, "godot-plugins.pro",
+                                                      "rewarded-dependencies.gradle", "billing-dependencies.gradle")):
                 raise ValueError("Expected an unmodified Godot Android source template")
             manifest = template.read(MANIFEST).decode("utf-8")
             manifest = insert(manifest, "    <application", permissions + "\n")
@@ -182,6 +183,7 @@ def prepare(source, output):
             for destination, contents in (
                 (BRIDGE, bridge_source(settings)),
                 (BILLING_BRIDGE, (BILLING / "PlayStoreBilling.java").read_bytes()),
+                ("godot-plugins.pro", (NATIVE / "godot-plugins.pro").read_bytes()),
                 ("rewarded-dependencies.gradle", rewarded_dependencies().encode("utf-8")),
                 ("billing-dependencies.gradle", billing_dependencies()),
             ):

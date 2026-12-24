@@ -29,6 +29,9 @@ var _owned_snapshot: String = ""
 
 func _enter_tree() -> void:
 	if not OS.is_debug_build():
+		# Catch unguarded third-party and scenery diagnostics in exported builds.
+		# Errors and the encrypted security log stay enabled.
+		Engine.print_to_stdout = false
 		return
 	# ShotTool lives in export-excluded scripts/tools/, so as an autoload it made every
 	# release boot log "Failed to instantiate an autoload"; load it on demand instead.
@@ -76,7 +79,7 @@ func _enter_tree() -> void:
 		_block("cannot copy the profile to %s" % snap)
 
 func _exit_tree() -> void:
-	if _owned_snapshot == "":
+	if not OS.is_debug_build() or _owned_snapshot == "":
 		return
 	var bad := restore(OS.get_user_data_dir(), _owned_snapshot)
 	if bad == 0:

@@ -242,6 +242,7 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	_sight_ray.exclude = [get_rid()]
+	_sight_ray.hit_from_inside = true
 	_route_ray.collision_mask = 1
 	_route_ray.hit_from_inside = true
 	_contact_ray.collision_mask = 1
@@ -511,6 +512,8 @@ var _knockback_timer: float = 0.0
 const _KNOCKBACK_DECAY: float = 6.0
 
 func apply_knockback(impulse: Vector3) -> void:
+	if not impulse.is_finite():
+		return
 	if ai_state == State.DEAD:
 		return
 	# Босс почти неподъёмный: полное отключение отброса ломало повторные
@@ -1435,22 +1438,29 @@ func _move_to(spd: float, direct: bool = false) -> void:
 	if ai_state == State.CHASE and not is_in_group("boss"):
 		spd *= SettingsManager.difficulty_scale("pursuit")
 	var next_pos := _nav_agent.target_position if direct else _nav_agent.get_next_path_position()
-	var dir := (next_pos - global_position).normalized()
+	var dir := next_pos - global_position
 	dir.y = 0.0
+	dir = dir.normalized()
 	## Corner unstick: a stalker pinned against a building wall used to keep
 	## pushing into it forever. After ~0.8 s of no displacement, slide along
 	## the wall for a moment, then resume the nav path.
 	if ai_state == State.CHASE or ai_state == State.FLEE:
 		var step := get_physics_process_delta_time()
-		if global_position.distance_squared_to(_tension_last_pos) >= 0.05 * 0.05:
+		# Vertical jitter at a curb is not forward progress.
+		var travel := global_position - _tension_last_pos
+		travel.y = 0.0
+		if travel.length_squared() >= 0.05 * 0.05:
 			_tension_stuck_sec = 0.0
 			_tension_last_pos = global_position
 		else:
 			_tension_stuck_sec += step
-		if _tension_stuck_sec >= 0.8 and is_on_wall():
+		if _tension_stuck_sec >= 0.8 and (is_on_wall() or is_on_floor()) and not dir.is_zero_approx():
 			# Hold a tangent for several ticks. The old correction lasted a
 			# single tick and always selected the same side of the obstacle.
-			_sidestep_dir = Vector3.UP.cross(get_wall_normal()).normalized() * _sidestep_sign
+			var normal := get_wall_normal() if is_on_wall() else -dir
+			_sidestep_dir = Vector3.UP.cross(normal).normalized() * _sidestep_sign
+			if test_move(global_transform, _sidestep_dir * 0.45):
+				_sidestep_dir = -_sidestep_dir
 			_sidestep_sign = -_sidestep_sign
 			_sidestep_left = 0.35
 			_tension_stuck_sec = 0.0
@@ -1463,8 +1473,9 @@ func _move_to(spd: float, direct: bool = false) -> void:
 		# в этом случае замирал навсегда; теперь, если цель дальше 1.5 м,
 		# идём к ней напрямик.
 		if global_position.distance_to(_nav_agent.target_position) > 1.5:
-			var straight := (_nav_agent.target_position - global_position).normalized()
+			var straight := _nav_agent.target_position - global_position
 			straight.y = 0.0
+			straight = straight.normalized()
 			velocity.x = straight.x * spd
 			velocity.z = straight.z * spd
 			if is_on_floor():

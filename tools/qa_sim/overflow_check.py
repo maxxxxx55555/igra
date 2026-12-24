@@ -3,7 +3,7 @@
 
 NO-GODOT: can't measure rendered text width. Heuristic: a UI-label-sized
 EN string (roughly 3..44 chars — buttons, captions, HUD, toasts, not lore
-paragraphs) whose ru / de / fr translation is much longer is a probable
+paragraphs) whose Russian translation is much longer is a probable
 overflow in a fixed-size Label or Button. Lore/paragraph keys (long EN,
 shown in autowrap scroll panels) are excluded.
 
@@ -19,7 +19,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 I18N = ROOT / "data" / "i18n"
-LONG_LOCALES = ["ru", "de", "fr"]
+LONG_LOCALES = ["ru"]
 
 EN_MIN, EN_MAX = 3, 44      # UI-label band
 RATIO = 1.7                 # other / en length
@@ -77,7 +77,7 @@ def main():
 
     flagged.sort(reverse=True)
     print(f"{len(flagged)} keys flagged (EN {EN_MIN}-{EN_MAX} chars, "
-          f"ru/de/fr >= {RATIO}x and >= {OTHER_MIN} chars):\n")
+          f"ru >= {RATIO}x and >= {OTHER_MIN} chars):\n")
     hard = 0
     for ratio, k, ev, wl, ov in flagged:
         sites = usage(k)

@@ -28,6 +28,8 @@ func can_interact() -> bool:
 	return false
 
 func interact(_player: Node = null) -> void:
+	if GameManager.is_dead() or GameManager.is_win() or get_tree().paused:
+		return
 	if _spent or is_queued_for_deletion():
 		return
 	var flow := get_node_or_null("/root/Wave2Flow")
@@ -44,6 +46,8 @@ func interact(_player: Node = null) -> void:
 				ok = bool(flow.call("try_enter_exit_gate"))
 	if ok:
 		_spent = true
+		if kind in [&"relay", &"fusebox"] and GameManager.is_playing():
+			GameManager.checkpoint_run()
 		if kind == &"relay":
 			queue_free()
 

@@ -416,6 +416,7 @@ func _check_weapons() -> void:
 	manager.cycle([&"pistol"])
 	_ok(manager.equipped == &"" and manager.get_current_weapon() == null, "G25 the same slot again lowers the weapon")
 	manager.equip(&"pistol")
+	await get_tree().create_timer(0.3).timeout
 	var target := _monster("crawler_3d")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -438,6 +439,7 @@ func _check_weapons() -> void:
 	manager.unlock(&"shotgun")
 	manager.add_ammo(12)
 	manager.equip(&"shotgun")
+	await get_tree().create_timer(0.3).timeout
 	var shotgun := manager.get_current_weapon()
 	var hp1: float = float(target.get("hp"))
 	shotgun.fire(center + Vector3(0.0, 0.0, 3.0), toward)

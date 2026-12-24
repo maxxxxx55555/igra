@@ -17,7 +17,7 @@ MUTATIONS = [
     ("the ammo doubles from the police again (the gas station rises x1.93 with nothing new)", "scripts/world/district_loot.gd", "const AMMO_DOUBLE_FROM: int = 5", "const AMMO_DOUBLE_FROM: int = 6", CURVE),
     ("Hard has no hit cap of its own again (a hit costs 12 at Normal and at Hard)", "scripts/systems/settings_manager.gd", '\t"damage_cap": [1.0, 1.0, 1.25],\n', "", ["tools/qa_sim/balance_sim.py"]),
     ("a monster's hit lands at once again (the telegraph is skipped)", "scripts/enemies/base_monster.gd", "\t\t_telegraph.warn(_deal_damage)\n", "\t\t_deal_damage()\n", ["tools/qa_sim/telegraph_audit.py"]),
-    ("the Crawler's leap winds up in 0.2 s", "scripts/enemies/crawler_3d.gd", "const LEAP_WINDUP: float = 0.5", "const LEAP_WINDUP: float = 0.2", ["tools/qa_sim/telegraph_audit.py"]),
+    ("the Crawler's leap winds up in 0.2 s", "scripts/enemies/crawler_3d.gd", "const LEAP_WINDUP: float = 0.65", "const LEAP_WINDUP: float = 0.2", ["tools/qa_sim/telegraph_audit.py"]),
 ]
 
 

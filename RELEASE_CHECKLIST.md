@@ -4,6 +4,15 @@
 
 Record the commit, artifact SHA-256, device, tester and date for each pass. Leave unverified items open. See the [owner runbook](docs/MONETIZATION_GO_LIVE_GUIDE.md) for console steps and [prior checklist](https://github.com/maxxxxx55555/igra/blob/465f608213305639d1e3942a457c8dad6ad3071e/RELEASE_CHECKLIST.md) for historical evidence.
 
+## Cycle 39 candidate
+
+- [x] Compiled the ads and billing bridges with Java 21, Android API 36 and Godot 4.7. Verified the prepared template pins Play Review 2.0.2, Google Mobile Ads 24.9.0, UMP 4.0.0 and Billing 8.3.0. Checked both plugin constructors, runtime annotations and exposed methods in the R8 rules.
+- [x] Exercised signed recovery, legacy promotion, guarded combat and reward replay in headless QA. Checked both languages at 1600×720, 800×360 and 720×405.
+- [ ] After merging the parallel art work, regenerate the integrity manifest and run the check again before export. Use test ads until the owner supplies live IDs.
+- [ ] Set the release workflow variable `TLS_PLAY_SIGNING_SHA256` to the Play app signing certificate fingerprint. An empty value disables that check. Verify a Play install and a locally signed APK separately.
+- [ ] Check the signed, minified package on a device. Exercise both native plugins, review prompts, consent, cancelled ads, repeat callbacks and restored purchases. Verify that a backgrounded reload, district transition or ending resumes safely.
+- [ ] Verify a legacy slot, corrupt primary, key or fuse pickup followed by death, and a relay repair followed by Retry. Confirm the backup restores play without awarding a medal.
+
 ## Automated verification (post-Cycle 37 / Cycle 38 Track A)
 
 Verified headless on Windows (`Godot 4.7.stable`, branch `cycle38/hud-twilight-android-polish`, base `2b3eb8a619dfb7c6584ff3ee94a85c3005a217d6`):

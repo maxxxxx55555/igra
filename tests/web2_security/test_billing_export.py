@@ -32,10 +32,24 @@ class BillingExportTest(unittest.TestCase):
                                  ["8.3.0"])
                 self.assertRegex(graph, r"com\.android\.billingclient:billing:8\.3\.0\b")
                 self.assertNotRegex(graph, r"\b7\.1\.1\b")
-                self.assertIn("play-services-ads:", graph)
-                self.assertIn("user-messaging-platform:", graph)
+                for dependency in ("com.google.android.gms:play-services-ads:24.9.0",
+                                   "com.google.android.ump:user-messaging-platform:4.0.0",
+                                   "com.google.android.play:review:2.0.2"):
+                    self.assertEqual(graph.count(dependency), 1)
+                self.assertIn("proguardFile 'godot-plugins.pro'", graph)
+                manifest = prepared.read("src/main/AndroidManifest.xml").decode()
+                self.assertIn("sha256:${tlsPlaySigner}", manifest)
+                self.assertIn('manifestPlaceholders["tlsPlaySigner"]', graph)
+                self.assertIn("TLS_PLAY_SIGNING_SHA256", graph)
+                rules = prepared.read("godot-plugins.pro").decode()
+                self.assertIn("-keepattributes RuntimeVisibleAnnotations", rules)
+                for plugin in ("ads.MapRewardAds", "billing.PlayStoreBilling"):
+                    self.assertIn("-keep class com.maxsimkasky.laststreetlight." + plugin, rules)
+                self.assertEqual(rules.count("@org.godotengine.godot.plugin.UsedByGodot <methods>;"), 2)
+                self.assertEqual(rules.count("public <init>(org.godotengine.godot.Godot);"), 2)
                 bridge_name, = [name for name in prepared.namelist() if name.endswith("/PlayStoreBilling.java")]
                 java = prepared.read(bridge_name).decode()
+                self.assertIn("play_signer_match", java)
                 self.assertRegex(java, r"enableOneTimeProducts\(\)")
                 self.assertRegex(java, r"enableAutoServiceReconnection\(\)")
                 self.assertRegex(java, r"getProductDetailsList\(\)")

@@ -75,6 +75,8 @@ var _full_canvas: Control = null
 var _legend_lbl: Label = null
 var _info_lbl: Label = null
 var _district_buttons: Array[Button] = []
+var _tight_map := false
+var _strip_style: StyleBoxFlat
 var _map_card: PanelContainer
 var _choice_label: Label
 var _shop_button: Button
@@ -482,6 +484,7 @@ func _build_bonus_controls(parent: VBoxContainer) -> void:
 	var strip := PanelContainer.new()
 	strip.name = "MapFooterStrip"
 	var strip_sb := StyleBoxFlat.new()
+	_strip_style = strip_sb
 	strip_sb.bg_color = Color("#0d1217")
 	strip_sb.border_color = Color("#2e353f")
 	strip_sb.border_width_top = 1
@@ -691,13 +694,29 @@ func _layout_safe_area() -> void:
 func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 	if _map_card != null:
 		var target := Style3OrganicCityMap.touch_px(_close_btn)
+		# Keep space for the pins when the header, legend and supply row
+		# would otherwise consume most of a landscape phone's height.
+		_tight_map = vp_size.x - inset.x - inset.z < 20.0 * target or vp_size.y - inset.y - inset.w < 9.0 * target
+		var frame := _map_card.get_theme_stylebox("panel")
+		frame.content_margin_top = 5.0 if _tight_map else 14.0
+		frame.content_margin_bottom = frame.content_margin_top
+		frame.content_margin_left = 8.0 if _tight_map else 22.0
+		frame.content_margin_right = frame.content_margin_left
+		_strip_style.content_margin_top = 3.0 if _tight_map else 10.0
+		_strip_style.content_margin_bottom = _strip_style.content_margin_top
+		_title_lbl.visible = not _tight_map
+		_live_warning.custom_minimum_size.x = target if _tight_map else 260.0
+		_live_warning.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _tight_map else Control.SIZE_FILL
+		_tab_city_btn.custom_minimum_size.x = target if _tight_map else 160.0
+		_tab_district_btn.custom_minimum_size.x = target if _tight_map else 160.0
+		_close_btn.custom_minimum_size.x = target if _tight_map else 110.0
 		for button: Button in [_tab_city_btn, _tab_district_btn, _close_btn, _live_warning]:
-			button.custom_minimum_size.y = maxf(56.0, target)
+			button.custom_minimum_size.y = target if _tight_map else maxf(56.0, target)
 		for button: Button in [_supply_button, _shop_button, _ad_button, _ad_privacy_button]:
 			button.custom_minimum_size.y = target
 		var compact := target > 64.0
 		# Reclaim the taller pressed targets from the gaps, not the city pins.
-		_full_canvas.get_parent_control().add_theme_constant_override(&"separation", 6 if compact else 10)
+		_full_canvas.get_parent_control().add_theme_constant_override(&"separation", 3 if _tight_map else 10)
 		for button: Button in [_tab_city_btn, _tab_district_btn, _close_btn, _supply_button, _shop_button, _ad_button, _ad_privacy_button]:
 			Style3OrganicCityMap.fit_font(button, 20 if compact else 16)
 		Style3OrganicCityMap.fit_font(_live_warning, 16)
@@ -706,10 +725,10 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 		Style3OrganicCityMap.fit_font(_choice_label, ThemeProvider.FONT_SIZE_BODY)
 		Style3OrganicCityMap.fit_font(_title_lbl, 24)
 		_position_city_buttons()
-		_map_card.offset_left = maxf(26.0, inset.x + 12.0)
-		_map_card.offset_top = maxf(24.0, inset.y + 12.0)
-		_map_card.offset_right = -maxf(26.0, inset.z + 12.0)
-		_map_card.offset_bottom = -maxf(24.0, inset.w + 12.0)
+		_map_card.offset_left = inset.x + 4.0 if _tight_map else maxf(26.0, inset.x + 12.0)
+		_map_card.offset_top = inset.y + 4.0 if _tight_map else maxf(24.0, inset.y + 12.0)
+		_map_card.offset_right = -(inset.z + 4.0 if _tight_map else maxf(26.0, inset.z + 12.0))
+		_map_card.offset_bottom = -(inset.w + 4.0 if _tight_map else maxf(24.0, inset.w + 12.0))
 	var sf: float = clampf(vp_size.y / 720.0, 0.78, 1.25)
 	var d: float = roundf(134.0 * sf)
 	var pause_reserve: float = preload("res://scripts/ui/hud_touch_layout.gd").pause_extent(get_viewport()) + 12.0
@@ -792,9 +811,11 @@ func _position_city_buttons() -> void:
 	if _full_canvas == null or _district_buttons.is_empty():
 		return
 	var sz: Vector2 = _full_canvas.size
-	var hit := Vector2.ONE * maxf(56.0, Style3OrganicCityMap.touch_px(_district_buttons[0]))
+	var target := Style3OrganicCityMap.touch_px(_district_buttons[0])
+	var hit := Vector2.ONE * (target if _tight_map else maxf(56.0, target))
 	for i in range(mini(_district_buttons.size(), CITY_NODE_UV.size())):
 		var pt: Vector2 = Vector2(CITY_NODE_UV[i].x * sz.x, CITY_NODE_UV[i].y * sz.y)
+		_district_buttons[i].custom_minimum_size = hit
 		_district_buttons[i].size = hit
 		_district_buttons[i].position = (pt - hit * 0.5).clamp(Vector2.ZERO, (sz - hit).max(Vector2.ZERO))
 

@@ -81,18 +81,21 @@ def findings(root):
     return out
 
 
-def demo():
+def demo(root):
     """The unmutated page passes; each of the four mutants must bite."""
     with tempfile.TemporaryDirectory() as tmp:
         base = pathlib.Path(tmp) / "repo" / PAGE
-        shutil.copytree(ROOT / PAGE, base)
+        if not (root / PAGE / HTML).is_file():
+            print(f"SKIP release page mutations: missing {root / PAGE / HTML}")
+            return 2
+        shutil.copytree(root / PAGE, base)
         repo = pathlib.Path(tmp) / "repo"
         real = findings(repo)
         mutants = {}
 
         def mutant(name, edit):
             dst = pathlib.Path(tmp) / name / PAGE
-            shutil.copytree(ROOT / PAGE, dst)
+            shutil.copytree(base, dst)
             edit(dst)
             mutants[name] = findings(pathlib.Path(tmp) / name)
 
@@ -133,9 +136,9 @@ def demo():
 
 
 def main(argv):
-    if "--demo" in argv:
-        return demo()
     root = pathlib.Path(argv[argv.index("--root") + 1]) if "--root" in argv else ROOT
+    if "--demo" in argv:
+        return demo(root)
     bad = findings(root)
     for f in bad:
         print("FAIL", f)

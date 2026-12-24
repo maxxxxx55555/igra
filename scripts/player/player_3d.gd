@@ -43,7 +43,11 @@ var hp: float:
 ## 3.12/6.5: BLEED/BURN/POISON/SLOW/STUN на игроке — тот же движок, что и на монстрах
 ## (см. base_monster.gd), _inflict_statuses() раньше был no-op без этого метода.
 var status_fx: Node = null
-var stamina: float = 100.0
+var stamina: float:
+	get: return SecurityVault.get_guarded_float(&"runtime_player_stamina_%d" % get_instance_id(), 100.0)
+	set(value):
+		if is_finite(value):
+			SecurityVault.set_guarded_float(&"runtime_player_stamina_%d" % get_instance_id(), clampf(value, 0.0, stats.stamina_max if stats else 100.0))
 ## v10 N032: at 0 the sprint is over until a quarter of the bar is back (it refilled in the same frame and the player ran on at 96 % of full speed for as long as Shift was held).
 var _winded: bool = false
 const RUN_RESUME_FRACTION: float = 0.25
@@ -299,6 +303,8 @@ func _setup_cone(force_off: bool) -> void:
 
 
 func _ready() -> void:
+	stats = stats.duplicate()
+	stats.bind_health(get_instance_id())
 	set_process(false) # The unscaled haptic clock only runs between beats.
 	process_mode = Node.PROCESS_MODE_INHERIT
 	can_move = true
@@ -876,7 +882,7 @@ func _physics_process(delta: float) -> void:
 			desired = State.CROUCH
 		elif InputService.is_stealth_toggled():
 			desired = State.STEALTH
-		elif InputService.is_run_held() and _can_run():
+		elif InputService.is_run_held(_pinch_dist > 0.0) and _can_run():
 			desired = State.RUN
 		else:
 			desired = State.WALK
@@ -1424,6 +1430,8 @@ func get_noise_level() -> float:
 	return noise_level
 
 func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, _type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BLUNT) -> void:
+	if not is_finite(amount) or amount <= 0.0:
+		return
 	if _net_active and not is_multiplayer_authority():
 		# Урон по puppet-копии: переслать владельцу, локально не применять
 		# (иначе HP затрётся синком, а HUD/game_over сработают на чужой машине).
@@ -1486,6 +1494,8 @@ func _request_player_damage(amount: float) -> void:
 	take_damage(clampf(amount, 0.0, 200.0), Vector3.ZERO, EnemyRosterData.DamageType.BLUNT)
 
 func heal(amount: float) -> void:
+	if not is_finite(amount) or amount <= 0.0:
+		return
 	if _net_active and not is_multiplayer_authority():
 		return # puppet не лечим: владелец лечится на своей машине, hp придёт синком
 	hp = clampf(hp + amount, 0.0, stats.max_hp)
@@ -1522,11 +1532,15 @@ func get_battery() -> float:
 	return battery
 
 func consume_battery(amount: float) -> void:
+	if not is_finite(amount) or amount <= 0.0:
+		return
 	battery = clampf(battery - amount, 0.0, battery_max)
 	EventBus.player_battery_changed.emit(battery / battery_max)
 	_sync_battery_power()
 
 func add_battery(amount: float) -> void:
+	if not is_finite(amount) or amount <= 0.0:
+		return
 	battery = clampf(battery + amount, 0.0, battery_max)
 	EventBus.player_battery_changed.emit(battery / battery_max)
 	_sync_battery_power()
@@ -2567,6 +2581,8 @@ func _strobe_effects() -> void:
 ## the hurt sound, the direction indicator, the phone vibration, the regen reset or
 ## the 0.8 s mercy window, and a tick that falls inside an open window is not swallowed.
 func apply_dot(amount: float, _type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BLUNT) -> void:
+	if not is_finite(amount) or amount <= 0.0:
+		return
 	if _net_active and not is_multiplayer_authority():
 		return
 	if hp <= 0.0 or GameManager.is_win():
@@ -2585,5 +2601,5 @@ func _exit_tree() -> void:
 		BillingService.entitlements_changed.disconnect(refresh_shop_flashlight_upgrades)
 	if not is_instance_valid(SecurityVault):
 		return
-	for key in ["hp", "battery"]:
+	for key in ["hp", "max_hp", "stamina", "battery"]:
 		SecurityVault.forget_runtime_guard(StringName("runtime_player_%s_%d" % [key, get_instance_id()]))
