@@ -3,7 +3,7 @@ extends Node
 const Touch := preload("res://tests/android_bug_shield/touch_guard.gd")
 const Mapping := preload("res://tests/android_bug_shield/shot_mapping.gd")
 const EngineChecks := preload("res://scripts/tools/rc16/engine_checks.gd")
-const SIZE := Vector2i(1600, 720)
+const PROFILES := [Vector2i(1600, 720), Vector2i(800, 360), Vector2i(720, 405)]
 const SAMPLES := 12
 const CYCLES := 3
 # Hold shared resources across scene swaps and district rebuilds.
@@ -62,9 +62,14 @@ func _require(ok: bool, reason: String) -> bool:
 func _run() -> void:
 	seed(7644)
 	var window := _tree.root
-	window.content_scale_size = SIZE
+	var profile: Vector2i = PROFILES[0]
+	for candidate: Vector2i in PROFILES:
+		if OS.get_cmdline_user_args().has("--phone-%dx%d" % [candidate.x, candidate.y]):
+			profile = candidate
+	_touch.bounds = Rect2(Vector2.ZERO, Vector2(profile))
+	window.content_scale_size = profile
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
-	window.size = SIZE
+	window.size = profile
 	AudioServer.set_bus_mute(0, true)
 	QualityManager.enabled = false
 	SettingsManager.set_graphics_tier(0)
@@ -72,9 +77,9 @@ func _run() -> void:
 	await _tree.process_frame
 	await _tree.process_frame
 	_baseline = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
-	_require(window.get_visible_rect() == Touch.BOUNDS, "viewport: %s" % window.get_visible_rect())
+	_require(window.get_visible_rect() == _touch.bounds, "viewport: %s" % window.get_visible_rect())
 	if not _headless:
-		_require(window.size == SIZE, "physical resolution: %s" % window.size)
+		_require(window.size == profile, "physical resolution: %s" % window.size)
 	_check_assets()
 	_check_translations()
 	Routes.goto(Routes.BOOT)
@@ -381,6 +386,7 @@ func _finish() -> void:
 	_require(elapsed < _limit_ms, "elapsed_ms=%d limit_ms=%d" % [elapsed, _limit_ms])
 	OS.remove_logger(_spy)
 	_require(_spy.seen.is_empty(), "engine errors: %s" % [_spy.seen.slice(0, 5)])
+	print("BUG_SHIELD viewport=%s overlaps=%d clipped=%d" % [_touch.bounds.size, _touch.overlaps, _touch.clipped])
 	print("BUG_SHIELD DONE screens=%d controls=%d labels=%d touch_or_text=%d errors=%d orphan_delta=%d elapsed_ms=%d fails=%d" % [
 		_screens, _touch.controls, _touch.labels, _touch.errors.size(), _spy.seen.size(), delta, elapsed, _failed])
 	GameManager.quit_game(0 if _failed == 0 else 1)

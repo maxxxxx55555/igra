@@ -15,7 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = (ROOT / "tools/qa_sim/visual_truth_gate.py").read_text(encoding="utf-8").replace("\r\n", "\n")
 CANON = sorted(glob.glob(str(ROOT / "docs/stills/final/*.png")) + glob.glob(str(ROOT / "docs/stills/beauty/after/*.png")))
 CORRUPT = sorted(glob.glob(str(ROOT / "docs/stills/evidence/r0_before_*.png"))
-                 + [str(ROOT / "docs/stills/evidence/magenta_corruption_suburbs.png")]
+                 + glob.glob(str(ROOT / "docs/stills/evidence/magenta_corruption_suburbs.png"))
                  + glob.glob(str(ROOT / "docs/stills/evidence/r1_scale08*.png")))
 MUTATIONS = [
     ("BRIGHT_MIN_VAL 0.35 -> 0.12 (vignette counts)", "BRIGHT_MIN_VAL = 0.35", "BRIGHT_MIN_VAL = 0.12"),
@@ -45,6 +45,8 @@ def run(src: str) -> tuple[int, int, str]:
 
 def main() -> int:
     os.chdir(ROOT)
+    if not CANON or not CORRUPT:
+        print("SKIP missing external still sets (canon %d, corrupt %d). Running synthetic mutation checks." % (len(CANON), len(CORRUPT)))
     bad = 0
     try:
         missed, failed, demo = run(SRC)

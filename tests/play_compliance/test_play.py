@@ -23,6 +23,7 @@ class PlayTests(unittest.TestCase):
                      "store/release-manifest.json", "tools/release/prepare_rewarded_android.py",
                      "data/config/ads_config.json", "data/config/monetization_config.json",
                      "android/billing/dependencies.gradle", "android/rewarded/manifest-entries.xml",
+                     "android/rewarded/godot-plugins.pro",
                      "android/rewarded/dependencies.gradle", "assets/textures/onboard_v2/onboard_02_light_256x144.webp",
                      "android/billing/PlayStoreBilling.java", "android/rewarded/MapRewardAds.java"):
             dest = self.root / name

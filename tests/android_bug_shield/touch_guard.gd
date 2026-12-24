@@ -3,7 +3,9 @@ extends RefCounted
 ## Scroll content must become reachable, not all fit in the initial scroll position.
 signal _scroll_applied
 
-const BOUNDS := Rect2(0, 0, 1600, 720)
+var bounds := Rect2(0, 0, 1600, 720)
+var overlaps := 0
+var clipped := 0
 const MIN_SIDE := 48.0
 var controls := 0
 var labels := 0
@@ -11,13 +13,15 @@ var errors := {}
 var _key := RegEx.new()
 
 func _init() -> void:
-	_key.compile("^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$")
+	_key.compile("\\b[A-Z][A-Z0-9]*(_[A-Z0-9]+)+\\b")
 
 func inspect(root: Control, context: String, require_controls: bool = true) -> void:
 	if not is_instance_valid(root) or not root.is_visible_in_tree():
 		errors[context + " not visible"] = true
 		return
 	var before := controls
+	# Compare controls in the same frame, before scrolling any rows into view.
+	var targets: Dictionary = {}
 	for node in root.find_children("*", "Control", true, false):
 		var control := node as Control
 		if not control.is_visible_in_tree() or control.is_queued_for_deletion():
@@ -25,14 +29,60 @@ func inspect(root: Control, context: String, require_controls: bool = true) -> v
 		var site := "%s/%s" % [context, _path(root, control)]
 		if control is Label or control is RichTextLabel or control is Button:
 			# Workbench uses Godot's automatic translation; .text stores the key.
-			_text(site, control.atr(str(control.get("text"))))
+			var value := control.atr(str(control.get("text")))
+			_text(site, value)
+			_fit(control, site, value)
 		if control is TabBar:
 			_tabs(control as TabBar, site)
+			_overlap(control, site, targets)
 		elif control is BaseButton or control is Slider or control is LineEdit or control is TextEdit or control is SpinBox:
 			if control.mouse_filter != Control.MOUSE_FILTER_IGNORE:
-				await _control(control, site)
+				_overlap(control, site, targets)
+	for control: Control in targets:
+		if not control is TabBar:
+			await _control(control, targets[control])
 	if require_controls and controls == before:
 		errors[context + " no interactive controls"] = true
+
+func _overlap(control: Control, site: String, targets: Dictionary) -> void:
+	var rect := _visible_box(control)
+	for other: Control in targets:
+		if not other.is_ancestor_of(control) and rect.intersects(_visible_box(other)):
+			errors[site + " overlaps"] = targets[other]
+			overlaps += 1
+	targets[control] = site
+
+func _visible_box(control: Control) -> Rect2:
+	var rect := control.get_global_rect()
+	var parent := control.get_parent_control()
+	while parent != null:
+		if parent.clip_contents:
+			rect = rect.intersection(parent.get_global_rect())
+		parent = parent.get_parent_control()
+	return rect
+
+func _fit(control: Control, site: String, value: String) -> void:
+	if value.is_empty():
+		return
+	var label := control as Label
+	var button := control as Button
+	var rich := control as RichTextLabel
+	var cut := false
+	if rich:
+		cut = not rich.scroll_active and rich.get_content_height() > ceili(rich.size.y)
+	elif label and label.autowrap_mode != TextServer.AUTOWRAP_OFF:
+		cut = label.get_visible_line_count() < label.get_line_count()
+	elif label or (button and button.autowrap_mode == TextServer.AUTOWRAP_OFF):
+		var font := control.get_theme_font("font")
+		var size := control.get_theme_font_size("font_size")
+		var available := control.size
+		if button:
+			available -= button.get_theme_stylebox("normal").get_minimum_size()
+		var needed := font.get_multiline_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
+		cut = needed.x > ceilf(available.x) or needed.y > ceilf(available.y)
+	if cut:
+		errors[site + " clipped " + str(control.size)] = value.left(84)
+		clipped += 1
 
 func _path(root: Control, control: Control) -> String:
 	var parts := PackedStringArray()
@@ -85,5 +135,5 @@ func _control(control: Control, site: String) -> void:
 
 func _box(site: String, rect: Rect2) -> void:
 	controls += 1
-	if rect.size.x < MIN_SIDE or rect.size.y < MIN_SIDE or not BOUNDS.encloses(rect):
+	if rect.size.x < MIN_SIDE or rect.size.y < MIN_SIDE or not bounds.encloses(rect):
 		errors[site] = rect
