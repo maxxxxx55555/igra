@@ -21,6 +21,8 @@ static func run(host: Node) -> void:
 	var was_paused := host.get_tree().paused
 	GameManager.current_state = GameManager.GameState.PLAYING
 	host.get_tree().paused = false
+	UIManager.close_all_blocking(true)
+	EventBus.hud_visibility_changed.emit(true)
 	ProgressTracker.from_dict({"weapons": ["pistol", "shotgun"], "ammo": 9})
 	InventoryManager.from_dict({"slots": []})
 	var world := Node3D.new()
@@ -30,6 +32,20 @@ static func run(host: Node) -> void:
 	player.set_physics_process(false)
 	player.global_position = START
 	player.mark_spawn_as_grounded(START)
+	IntegrityGuard._process(0.016)
+	IntegrityGuard._process(12.0)
+	host.check(IntegrityGuard.tampered, "synthetic foreground delta taints the run")
+	IntegrityGuard.tampered = false
+	IntegrityGuard._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	IntegrityGuard._process(20.0)
+	IntegrityGuard._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	IntegrityGuard._process(20.0)
+	host.check(not IntegrityGuard.tampered, "live player resume skips the first delta")
+	IntegrityGuard._check_player_position()
+	player.global_position += Vector3.RIGHT * 60.0
+	IntegrityGuard._check_player_position()
+	host.check(IntegrityGuard.tampered and player.global_position == START, "unannounced jump rolled back")
+	IntegrityGuard.tampered = false
 	var camera := Camera3D.new()
 	world.add_child(camera)
 	camera.global_position = START
@@ -71,6 +87,7 @@ static func _test_vitals(host: Node, player: Node) -> void:
 	InputService.set_joy_active(true)
 	InputService.set_joy_move_dir(Vector2.UP, 1.0)
 	var sprint := InputService.is_run_held()
+	host.check(sprint and not InputService.is_run_held(true), "aiming yields rim sprint")
 	InputService.attack_held = true
 	host.check(sprint and not InputService.is_run_held(), "firing yields rim sprint")
 	InputService.attack_held = false
@@ -85,6 +102,11 @@ static func _test_weapons(host: Node, player: Node) -> void:
 	host.check(not gun.fire(START, Vector3.UP) and gun.current_ammo == 12, "draw locks the trigger")
 	await host.get_tree().create_timer(0.35).timeout
 	gun.current_ammo = 3
+	host.get_tree().paused = true
+	host.check(not gun.try_reload() and not gun.fire(START, Vector3.UP), "pause blocks reload and firing")
+	host.get_tree().paused = false
+	SecurityVault._primary[&"runtime_rounds_pistol"] = PackedByteArray([99])
+	host.check(gun.current_ammo == 3, "magazine mirror recovers spent rounds")
 	host.check(gun.try_reload() and not gun.fire(START, Vector3.UP) and not gun.try_reload(), "reload blocks fire and re-entry")
 	manager.equip(&"shotgun")
 	host.check(not gun.is_reloading() and not gun.can_fire() and manager.reserve() == 9 and gun.current_ammo == 3, "swap cancels reload without a transfer")
@@ -180,5 +202,14 @@ static func _test_claims(host: Node, world: Node3D, player: Node) -> void:
 	world.add_child(replay)
 	replay._on_body_entered(player)
 	host.check(observed == [true] and InventoryManager.count_of(&"fuse") == before + 1, "save observers see the fuse and its single-use key together")
+	var saved := SaveSystem._read_validated(SaveSystem.SAVE_PATH)
+	host.check(saved.get("progress", {}).get("loot_taken", []).has(pickup.loot_key), "checkpoint commits fuse pickup before death")
+	GameManager.current_state = GameManager.GameState.DEAD
+	host.check(not flow.try_collect_relay_part("d0_relay_01"), "death stops relay interaction")
+	GameManager.current_state = GameManager.GameState.PLAYING
+	InventoryManager.from_dict(saved.get("inventory", {}))
+	ProgressTracker.from_dict(saved.get("progress", {}))
+	replay._on_body_entered(player)
+	host.check(InventoryManager.count_of(&"fuse") == before + 1, "retry restores exactly one fuse")
 	if EventBus.inventory_changed.is_connected(observe):
 		EventBus.inventory_changed.disconnect(observe)

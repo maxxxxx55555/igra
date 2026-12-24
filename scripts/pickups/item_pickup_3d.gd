@@ -42,36 +42,32 @@ func _dress() -> void:
 		_Meshes.dress(self, piece, item_id)
 
 func _on_body_entered(body: Node) -> void:
-	if _picked_up:
+	if _picked_up or GameManager.is_dead() or GameManager.is_win() or (loot_key != "" and ProgressTracker.is_loot_taken(loot_key)):
 		return
 	if not body.is_in_group("player"):
 		return
 	var inventory := get_tree().root.get_node_or_null("/root/InventoryManager")
 	if inventory == null or not inventory.has_method("try_add"):
 		return
-	if not inventory.try_add(item_id, amount):
+	# Publish the world claim and the item together, before any save observer.
+	_picked_up = true
+	var claim := func() -> void:
+		if loot_key != "":
+			ProgressTracker.mark_loot_taken(loot_key)
+	if not inventory.try_add(item_id, amount, true, claim):
+		_picked_up = false
 		# Рюкзак перегружен — предмет остаётся лежать, уведомление шлёт инвентарь.
 		if not EventBus.inventory_changed.is_connected(_on_room_made):
 			EventBus.inventory_changed.connect(_on_room_made, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 		return
-	_picked_up = true
-	if loot_key != "":
-		ProgressTracker.mark_loot_taken(loot_key)
 	set_deferred("monitoring", false)
+	if loot_key != "" and item_id in [&"fuse", &"key", &"ancient_key"] and GameManager.is_playing():
+		GameManager.checkpoint_run()
 	var data := ItemDatabase.get_item(item_id)
 	if data != null:
 		UIManager.fly_pickup_icon(global_position, data.icon)
 	var rare: bool = data != null and int(data.rarity) >= 2
 	AudioManager.play_sound_3d(_PICKUP_RARE if rare else _PICKUP_GENERIC, global_position, -6.0, &"UI")
-
-	# Сигнал item_picked_up уже отправлен внутри InventoryManager.try_add(),
-	# который сам же занимается и сетевой синхронизацией инвентаря.
-	# Раньше здесь было rpc_id(1, "_server_pickup", ...): по умолчанию
-	# multiplayer_peer — это OfflineMultiplayerPeer с id = 1, поэтому
-	# has_multiplayer_peer() истинно и в одиночной игре, а вызов уходил
-	# самому себе -> "RPC '_server_pickup' on yourself is not allowed".
-	# Ветка else дублировала сигнал, из-за чего звук подбора и счётчики
-	# квестов срабатывали дважды.
 
 	# Всплываем и гаснем: масштаб вместо несуществующего modulate.
 	if not is_inside_tree():

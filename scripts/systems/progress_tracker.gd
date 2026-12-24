@@ -28,6 +28,24 @@ var _loot_taken: Dictionary = {}
 ## G25 (GDD §18): firearms found in the world and the one ammo reserve they share.
 const WEAPON_IDS: Array[String] = ["pistol", "rifle", "shotgun"]
 const MAX_AMMO_RESERVE: int = 240
+const MAGAZINE_CAPACITY := {"pistol": 12, "rifle": 30, "shotgun": 6}
+
+
+func magazine(id: String) -> int:
+	return SecurityVault.get_guarded_int(StringName("runtime_rounds_" + id), MAGAZINE_CAPACITY[id])
+
+
+func set_magazine(id: String, rounds: int) -> void:
+	SecurityVault.set_guarded_int(StringName("runtime_rounds_" + id), clampi(rounds, 0, MAGAZINE_CAPACITY[id]))
+
+
+func _magazines() -> Dictionary:
+	var result := {}
+	for id: String in _weapons:
+		result[id] = magazine(id)
+	return result
+
+
 ## The ceiling the save's own schema gives every counter.
 const MAX_COUNTER: int = 2147483647
 var ammo: int:
@@ -379,7 +397,7 @@ func to_dict() -> Dictionary:
 		"audio_logs": _audio_logs.keys(), "lore_photos": _lore_photos.keys(),
 		"secret_ids": _secrets_found.keys().map(func(k): return String(k)),
 		"loot_taken": _loot_taken.keys().map(func(k): return String(k)),
-		"weapons": _weapons.keys(), "ammo": ammo, "blueprints": _blueprints.keys(), "crafted": _crafted.keys(),
+		"weapons": _weapons.keys(), "ammo": ammo, "magazines": _magazines(), "blueprints": _blueprints.keys(), "crafted": _crafted.keys(),
 		"battery_bonus": battery_bonus, "deaths": deaths, "shots": shots, "jumps": jumps, "distance": distance,
 		"items_picked": items_picked, "crafted_items": crafted, "damage_taken": damage_taken, "kills_by": kills_by}
 ## content/secrets.json ships exactly 26 secrets (district_loot.gd/secret.gd
@@ -434,6 +452,11 @@ func from_dict(d: Dictionary) -> void:
 		if WEAPON_IDS.has(String(k)):
 			_weapons[String(k)] = true
 	ammo = bounded_count(d.get("ammo"), MAX_AMMO_RESERVE)
+	var saved: Variant = d.get("magazines", {})
+	for id: String in WEAPON_IDS:
+		var capacity: int = MAGAZINE_CAPACITY[id]
+		var rounds: int = bounded_count(saved[id], capacity) if saved is Dictionary and saved.has(id) else capacity
+		set_magazine(id, rounds)
 	_blueprints.clear()
 	for k in d.get("blueprints", []):
 		if BLUEPRINT_IDS.has(String(k)):

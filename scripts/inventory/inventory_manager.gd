@@ -7,6 +7,40 @@ const MAX_SAVED_SLOTS: int = 64
 
 @export var stats: InventoryStats
 var slots: Array = []
+var _scrap_stacks := {}
+const SCRAP_GUARD := &"runtime_scrap"
+
+
+func _scrap_snapshot() -> Dictionary:
+	var stacks := {}
+	for i in slots.size():
+		var entry: Variant = slots[i]
+		if entry is Dictionary and entry.get("item_id") == &"scrap":
+			stacks[i] = entry.get("count")
+	return stacks
+
+
+func _seal_scrap() -> void:
+	_scrap_stacks = _scrap_snapshot()
+	SecurityVault.set_guarded_float(SCRAP_GUARD, float(hash(_scrap_stacks)))
+
+
+func _verify_scrap() -> void:
+	var current := _scrap_snapshot()
+	var seal := SecurityVault.get_guarded_float(SCRAP_GUARD, float(hash({})))
+	if float(hash(current)) == seal:
+		return
+	for i: int in current:
+		slots[i] = null
+	if float(hash(_scrap_stacks)) == seal:
+		for i: int in _scrap_stacks:
+			if i < slots.size():
+				slots[i] = {"item_id": &"scrap", "count": _scrap_stacks[i]}
+	_seal_scrap()
+	current_weight = _weight_of(slots)
+	SecurityVault.report_ram_tamper(SCRAP_GUARD)
+
+
 var current_weight: float = 0.0
 var _using_item: bool = false
 var _applying_item: bool = false
@@ -80,6 +114,7 @@ func _slot_capacity_for(item_id: StringName, data: ItemData) -> int:
 ## consuming a world object) whether the grant would actually succeed -
 ## see try_add()'s own comment for why a post-hoc bool wasn't enough.
 func can_add(item_id: StringName, amount: int = 1) -> bool:
+	_verify_scrap()
 	var data := ItemDatabase.get_item(item_id)
 	if data == null or amount <= 0 or (data.stackable and data.max_stack <= 0):
 		return false
@@ -89,7 +124,8 @@ func can_add(item_id: StringName, amount: int = 1) -> bool:
 
 ## Ordinary pickups use an allocation-free capacity pass. Refunds and moves
 ## never count as newly found items for quests or statistics.
-func try_add(item_id: StringName, amount: int = 1, announce: bool = true) -> bool:
+func try_add(item_id: StringName, amount: int = 1, announce: bool = true, committed: Callable = Callable()) -> bool:
+	_verify_scrap()
 	if _applying_item:
 		return false
 	var data := ItemDatabase.get_item(item_id)
@@ -102,6 +138,9 @@ func try_add(item_id: StringName, amount: int = 1, announce: bool = true) -> boo
 		EventBus.inventory_notice.emit(LocalizationManager.t("INV_NO_SLOTS"))
 		return false
 	_fill(slots, data, amount)
+	if committed.is_valid():
+		_seal_scrap()
+		committed.call()
 	_publish()
 	if announce:
 		EventBus.item_picked_up.emit(item_id, amount)
@@ -154,6 +193,7 @@ func _take(pack: Array, item_id: StringName, amount: int, index: int) -> bool:
 	return false
 
 func remove(item_id: StringName, amount: int = 1, index: int = -1) -> bool:
+	_verify_scrap()
 	if _applying_item:
 		return false
 	if not has(item_id, amount) or index < -1 or index >= slots.size():
@@ -169,6 +209,7 @@ func remove(item_id: StringName, amount: int = 1, index: int = -1) -> bool:
 ## Stage multi-item exchanges in a private pack. Costs can free slots for the
 ## result; a failed plan publishes neither intermediate slots nor quest events.
 func _plan(cost: Dictionary, gain: Dictionary, index: int, notify: bool) -> Array:
+	_verify_scrap()
 	if cost.is_empty() and gain.is_empty():
 		return []
 	var pack := slots.duplicate(true)
@@ -202,6 +243,7 @@ func exchange(cost: Dictionary, gain: Dictionary, index: int = -1, announce: boo
 		return false
 	slots = pack
 	if committed.is_valid():
+		_seal_scrap()
 		committed.call()
 	_publish()
 	if announce:
@@ -221,6 +263,7 @@ func supports_use(data: ItemData) -> bool:
 	return data.id in _ACTIVE_ITEM_IDS or data.effect != ItemData.Effect.NONE
 
 func use_item(slot_index: int) -> bool:
+	_verify_scrap()
 	if _using_item or slot_index < 0 or slot_index >= slots.size():
 		return false
 	var slot: Variant = slots[slot_index]
@@ -256,6 +299,8 @@ func has(item_id: StringName, amount: int = 1) -> bool:
 	return amount > 0 and count_of(item_id) >= amount
 
 func count_of(item_id: StringName) -> int:
+	if item_id == &"scrap":
+		_verify_scrap()
 	var total := 0
 	for s in slots:
 		if s != null and s["item_id"] == item_id:
@@ -268,6 +313,7 @@ func weight_ratio() -> float:
 ## GDD §V.5 9.8 — сортировка предметов.
 ## mode: "type" | "weight" | "rarity" | "recent"
 func sort_slots(mode: String = "type") -> void:
+	_verify_scrap()
 	if _applying_item:
 		return
 	var keyed: Array = []
@@ -311,6 +357,7 @@ func _type_priority(d: ItemData) -> int:
 		ItemData.EquipSlot.BACKPACK: return 14
 	return 50
 func to_dict() -> Dictionary:
+	_verify_scrap()
 	var data: Array = []
 	for s in slots:
 		if s == null:
@@ -361,6 +408,7 @@ func from_dict(d: Dictionary) -> void:
 	EventBus.inventory_changed.emit()
 
 func equip_item(slot_index: int) -> bool:
+	_verify_scrap()
 	if _applying_item:
 		return false
 	if slot_index < 0 or slot_index >= slots.size():
@@ -390,6 +438,7 @@ func equip_item(slot_index: int) -> bool:
 	return true
 
 func unequip_item(slot: ItemData.EquipSlot) -> bool:
+	_verify_scrap()
 	if _applying_item:
 		return false
 	var cur = equipment.get(slot)
@@ -421,6 +470,7 @@ func _weight_of(pack: Array) -> float:
 	return weight
 
 func _recompute_weight() -> void:
+	_seal_scrap()
 	current_weight = _weight_of(slots)
 	EventBus.inventory_weight_changed.emit(weight_ratio())
 

@@ -81,6 +81,8 @@ func _build() -> void:
 	_b.pressed.connect(func() -> void:
 		if not GameManager.is_dead() or Routes.is_changing():
 			return
+		if not InputService.accept_action(self, &"retry"):
+			return
 		MapBonuses.cancel_revive()
 		GameManager.respawn_after_death()
 		Routes.restart_game())

@@ -640,6 +640,7 @@ public final class MapRewardAds extends GodotPlugin {
     }
 
     @UsedByGodot public boolean takeEarnedReward(String receipt) {
+        if (destroyed || receipt == null || !receipt.matches("[0-9a-f]{32}")) return false;
         String current = earnedReceipt.get();
         return current != null && current.equals(receipt) && earnedReceipt.compareAndSet(current, null);
     }

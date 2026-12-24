@@ -104,6 +104,11 @@ func _process(delta: float) -> void:
 		_body_id = player.get_instance_id()
 		_body_run = SaveSystem.get_run_id()
 	var frame_usec := now - _gameplay_last_usec
+	# Exclude the first foreground frame and real stalls. A synthetic delta
+	# cannot advance the monotonic medal clock.
+	if running and _gameplay_running and frame_usec >= 0 and frame_usec <= MAX_FRAME_USEC:
+		if not is_finite(delta) or delta < 0.0 or delta > 1.0:
+			flag("speed", "invalid gameplay delta")
 	# The clock window is not restarted here: a timer stepped back, or over a second ahead, would hide its own drift.
 	if frame_usec < 0 or frame_usec > MAX_FRAME_USEC or running != _gameplay_running:
 		_reset_position_anchor()
@@ -203,10 +208,12 @@ func _check_player_position() -> void:
 		_position_anchor = Vector3.INF
 		_last_grounded_anchor = Vector3.INF
 	if not in_shaft and _position_anchor.is_finite() and not (OS.is_debug_build() and QaLaunchGuard.qa_launch):
-		var offset := Vector2(position.x - _position_anchor.x, position.z - _position_anchor.z)
+		var offset := position - _position_anchor
 		var returned_to_floor := _last_grounded_anchor.is_finite() and position.distance_squared_to(_last_grounded_anchor) <= 1.0
-		if offset.length_squared() > MAX_TICK_DISPLACEMENT_M * MAX_TICK_DISPLACEMENT_M and not returned_to_floor:
-			flag("position", "horizontal tick displacement exceeded the limit")
+		if offset.length_squared() > MAX_TICK_DISPLACEMENT_M * MAX_TICK_DISPLACEMENT_M and not returned_to_floor and position.y >= -2.0:
+			flag("position", "tick displacement exceeded the limit")
+			if player is CharacterBody3D:
+				player.velocity = Vector3.ZERO
 			player.global_position = _position_anchor
 			return
 	if position.y < MIN_PLAYER_Y or position.y > MAX_PLAYER_Y:
@@ -225,7 +232,8 @@ func _check_player_position() -> void:
 ## One violation: a line in the encrypted log (scripts/security/security_log.gd) and, unless `taints` is false, the tampered flag.
 func flag(kind: String, detail: String, taints: bool = true) -> void:
 	_Log.record(kind, detail)
-	push_warning("IntegrityGuard: %s (%s)" % [kind, detail])
+	if OS.is_debug_build():
+		print_verbose("IntegrityGuard: %s (%s)" % [kind, detail])
 	if taints:
 		tampered = true
 

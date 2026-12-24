@@ -37,6 +37,10 @@ class BillingExportTest(unittest.TestCase):
                                    "com.google.android.play:review:2.0.2"):
                     self.assertEqual(graph.count(dependency), 1)
                 self.assertIn("proguardFile 'godot-plugins.pro'", graph)
+                manifest = prepared.read("src/main/AndroidManifest.xml").decode()
+                self.assertIn("sha256:${tlsPlaySigner}", manifest)
+                self.assertIn('manifestPlaceholders["tlsPlaySigner"]', graph)
+                self.assertIn("TLS_PLAY_SIGNING_SHA256", graph)
                 rules = prepared.read("godot-plugins.pro").decode()
                 self.assertIn("-keepattributes RuntimeVisibleAnnotations", rules)
                 for plugin in ("ads.MapRewardAds", "billing.PlayStoreBilling"):
@@ -45,6 +49,7 @@ class BillingExportTest(unittest.TestCase):
                 self.assertEqual(rules.count("public <init>(org.godotengine.godot.Godot);"), 2)
                 bridge_name, = [name for name in prepared.namelist() if name.endswith("/PlayStoreBilling.java")]
                 java = prepared.read(bridge_name).decode()
+                self.assertIn("play_signer_match", java)
                 self.assertRegex(java, r"enableOneTimeProducts\(\)")
                 self.assertRegex(java, r"enableAutoServiceReconnection\(\)")
                 self.assertRegex(java, r"getProductDetailsList\(\)")

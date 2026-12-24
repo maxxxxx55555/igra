@@ -463,6 +463,8 @@ func _can_craft_qty(idx: int, qty: int) -> bool:
 func _do_craft() -> void:
 	if _selected_recipe < 0 or _active_tab != 0 or not is_visible_in_tree() or has_meta(&"fade_out"):
 		return
+	if not InputService.accept_action(self, &"craft"):
+		return
 	# Craft publishes inventory_changed synchronously, which can clamp the spinner.
 	var qty := _craft_qty
 	var r := RECIPES[_selected_recipe]

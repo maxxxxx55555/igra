@@ -11,5 +11,19 @@ extends Resource
 @export var noise_run: float = 260.0
 @export var noise_stealth: float = 40.0
 @export var noise_emit_interval: float = 0.25
-@export var max_hp: float = 100.0
 @export var weight_speed_mult: float = 1.0
+var _hp_key: StringName
+@export var max_hp: float = 100.0:
+	get:
+		return max_hp if _hp_key == &"" else SecurityVault.get_guarded_float(_hp_key, max_hp)
+	set(value):
+		if is_finite(value) and value > 0.0:
+			max_hp = minf(value, 1000.0)
+			if _hp_key != &"":
+				SecurityVault.set_guarded_float(_hp_key, max_hp)
+
+
+func bind_health(player_id: int) -> void:
+	var initial := max_hp
+	_hp_key = StringName("runtime_player_max_hp_%d" % player_id)
+	SecurityVault.set_guarded_float(_hp_key, initial)

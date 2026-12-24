@@ -275,10 +275,13 @@ func is_gate_unlocked() -> bool:
 
 
 func try_collect_relay_part(unique_part_id: String) -> bool:
-	if _state != STATE_SCAVENGE:
+	if _state != STATE_SCAVENGE or GameManager.is_dead() or GameManager.is_win():
 		return false
 	var clean_id: String = unique_part_id.strip_edges()
-	if clean_id.is_empty() or clean_id.length() > 80:
+	if clean_id.length() > 80 or clean_id.get_slice_count("_") != 3:
+		return false
+	var index := clean_id.get_slice("_", 2).to_int()
+	if index < 0 or index >= REQUIRED_PARTS_PER_DISTRICT or clean_id != "d%d_relay_%02d" % [_district_index, index]:
 		return false
 	var token_key: String = "d%d_%s" % [_district_index, clean_id]
 	if _consumed_tokens.has(token_key) or not _allow_interact():
@@ -287,16 +290,18 @@ func try_collect_relay_part(unique_part_id: String) -> bool:
 	_collected_parts = clampi(_collected_parts + 1, 0, REQUIRED_PARTS_PER_DISTRICT)
 	if _collected_parts == 2:
 		_remember_focus()
+	var complete := _collected_parts == REQUIRED_PARTS_PER_DISTRICT
+	if complete:
+		_state = STATE_FUSEBOX
 	relay_collected.emit()
 	relay_parts_changed.emit(_collected_parts, REQUIRED_PARTS_PER_DISTRICT)
-	if _collected_parts >= REQUIRED_PARTS_PER_DISTRICT:
-		_state = STATE_FUSEBOX
+	if complete:
 		state_changed.emit(_state, _district_index)
 	return true
 
 
 func try_repair_fusebox() -> bool:
-	if _state != STATE_FUSEBOX:
+	if _state != STATE_FUSEBOX or GameManager.is_dead() or GameManager.is_win():
 		return false
 	if not _allow_interact():
 		return false

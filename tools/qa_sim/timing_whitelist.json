@@ -408,5 +408,15 @@
     "file": "scripts/world_env_setup.gd",
     "text": "crown = lerpf(crown, rng.randf_range(2.0, 13.0), 0.20)",
     "why": "Rasterizes a procedural horizon from static seed and column parameters."
+  },
+  {
+    "file": "scripts/weapons/weapon_base.gd",
+    "text": "return _usable() and not _reloading and current_ammo > 0 and _fire_timer <= 0.0 and Engine.get_physics_frames() >= _next_shot_tick",
+    "why": "A second trigger guard uses physics ticks converted from the weapon interval at the configured physics rate. Render FPS does not drive shots."
+  },
+  {
+    "file": "scripts/weapons/weapon_base.gd",
+    "text": "_next_shot_tick = Engine.get_physics_frames() + maxi(1, ceili(interval * Engine.physics_ticks_per_second))",
+    "why": "A second trigger guard uses physics ticks converted from the weapon interval at the configured physics rate. Render FPS does not drive shots."
   }
 ]

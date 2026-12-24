@@ -6,6 +6,16 @@
 
 Android version `2.0.0` · `versionCode 21`.
 
+### Cycle 39 candidate changes
+
+- Reloading stops when you switch weapons. Saves keep the rounds in each magazine and the shared reserve.
+- Picking up a key or fuse records the item and its location together. Relay repairs save before you leave the district.
+- A damaged save can fall back to an authenticated backup. Recovered runs cannot earn speedrun medals. Older checksum-only saves carry over the tutorial flag and play time. They cannot establish ownership of items, currency or unlocks.
+- The map leaves more room for district pins on small screens. Shorter tips explain where to find notes and when to move away from a manhole.
+- Rewards require a completed ad. The game remembers recent claims across restarts and rejects duplicate receipts.
+
+### Release overview
+
 **RU**
 
 - В 11 тёмных районах путь освещают только фонарик и восстановленные уличные фонари. В домах можно искать детали реле. В луче видны потёртые PBR-материалы и мелкие уличные детали, а от первого лица — только предмет в руках.

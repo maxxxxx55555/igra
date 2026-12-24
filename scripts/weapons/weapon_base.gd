@@ -24,9 +24,18 @@ signal ammo_changed(current: int, max: int)
 ## How far a shot is heard (EventBus.noise_emitted): monsters inside it come to investigate.
 const NOISE_RADIUS: float = 22.0
 
+var _magazine_id := ""
+var _draw_left := 0.0
+var _next_shot_tick := 0
 var current_ammo: int = 30:
+	get:
+		return current_ammo if _magazine_id.is_empty() else ProgressTracker.magazine(_magazine_id)
 	set(value):
-		current_ammo = clampi(value, 0, maxi(0, max_ammo))
+		var rounds := clampi(value, 0, maxi(0, max_ammo))
+		if _magazine_id.is_empty():
+			current_ammo = rounds
+		else:
+			ProgressTracker.set_magazine(_magazine_id, rounds)
 ## WeaponManager: keeps the reserve every weapon draws from (GDD §18: universal ammo).
 var manager: Node = null
 var _fire_timer: float = 0.0
@@ -55,6 +64,8 @@ var _contact := Vector3.ZERO
 func _ready() -> void:
 	current_ammo = max_ammo
 	if manager != null:
+		_magazine_id = String(weapon_name).to_lower()
+		visibility_changed.connect(_on_draw_changed)
 		EventBus.district_entered.connect(_warm_effects, CONNECT_DEFERRED)
 		EventBus.inventory_notice.connect(_on_notice)
 		EventBus.settings_changed.connect(_on_effect_setting, CONNECT_DEFERRED)
@@ -94,14 +105,38 @@ func _set(property: StringName, value: Variant) -> bool:
 func set_shooter(shooter: Node3D) -> void:
 	_owner = shooter
 
+func _on_draw_changed() -> void:
+	if visible:
+		_draw_left = 0.15 if _magazine_id == "pistol" else (0.22 if _magazine_id == "shotgun" else 0.18)
+	else:
+		_cancel_reload()
+
+
+func _cancel_reload() -> void:
+	_reloading = false
+	_reload_timer = 0.0
+
+
+func _usable() -> bool:
+	if not is_inside_tree() or get_tree().paused or GameManager.is_dead() or GameManager.is_win():
+		return false
+	return manager == null or (GameManager.is_playing() and visible and manager.get_current_weapon() == self \
+		and _draw_left <= 0.0 and is_instance_valid(_owner) and (not "hp" in _owner or _owner.hp > 0.0))
+
+
 func can_fire() -> bool:
-	return is_inside_tree() and not get_tree().paused and not GameManager.is_dead() and not _reloading and current_ammo > 0 and _fire_timer <= 0.0
+	return _usable() and not _reloading and current_ammo > 0 and _fire_timer <= 0.0 and Engine.get_physics_frames() >= _next_shot_tick
+
 
 func fire(from_pos: Vector3, direction: Vector3) -> bool:
 	if not can_fire() or get_world_3d() == null or not from_pos.is_finite() or not direction.is_finite() or direction.is_zero_approx():
 		return false
 
-	_fire_timer = fire_rate * _fire_rate_multiplier()
+	var interval := fire_rate * _fire_rate_multiplier()
+	if not is_finite(interval) or interval <= 0.0:
+		return false
+	_fire_timer = interval
+	_next_shot_tick = Engine.get_physics_frames() + maxi(1, ceili(interval * Engine.physics_ticks_per_second))
 	current_ammo -= 1
 	ammo_changed.emit(current_ammo, max_ammo)
 	_confirmed = false
@@ -166,9 +201,12 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 
 ## One ray from the camera: the first body it meets that can take damage is hurt (GDD §18 range 50 m).
 func _hitscan(from_pos: Vector3, dir: Vector3, dmg: float, tip: Vector3) -> void:
+	if not from_pos.is_finite() or not dir.is_finite() or not is_finite(dmg) or dmg <= 0.0:
+		return
 	if not is_inside_tree() or get_world_3d() == null:
 		return
 	var query := PhysicsRayQueryParameters3D.create(from_pos, from_pos + dir * shot_range)
+	query.hit_from_inside = true
 	if _owner is CollisionObject3D:
 		query.exclude = [(_owner as CollisionObject3D).get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -186,6 +224,8 @@ func _hitscan(from_pos: Vector3, dir: Vector3, dmg: float, tip: Vector3) -> void
 	if target is RigidBody3D and target.is_in_group(&"physics_props"):
 		target.strike(dir.normalized() * prop_impulse / maxi(pellets, 1), hit["position"])
 	elif target != null and target.has_method("take_damage"):
+		if target.is_queued_for_deletion() or ("hp" in target and float(target.hp) <= 0.0):
+			return
 		var before := float(target.get("hp")) if visible_hit and "hp" in target else 0.0
 		var monster := target as BaseMonster
 		var head := false
@@ -242,7 +282,7 @@ func _exit_tree() -> void:
 const TACTICAL_RELOAD: float = 0.8
 
 func try_reload() -> bool:
-	if _reloading or current_ammo >= max_ammo or not is_inside_tree() or get_tree().paused or GameManager.is_dead():
+	if _reloading or current_ammo >= max_ammo or not _usable():
 		return false
 	if manager != null and int(manager.call("reserve")) <= 0:
 		return false
@@ -262,6 +302,12 @@ func try_reload() -> bool:
 ## The cooldown and the reload tick with the physics step that polls the trigger, so the rate of fire no longer
 ## follows the frame rate (the pistol shot 3.00 / 3.16 / 3.50 times a second at 30 / 60 / 120 FPS).
 func _physics_process(delta: float) -> void:
+	if not is_finite(delta) or delta <= 0.0 or get_tree().paused:
+		return
+	delta = minf(delta, 0.05)
+	_draw_left = maxf(0.0, _draw_left - delta)
+	if _reloading and not _usable():
+		_cancel_reload()
 	if _bloom > 0.0:
 		_bloom = move_toward(_bloom, 0.0, delta / bloom_recovery)
 	if _case_delay > 0.0:

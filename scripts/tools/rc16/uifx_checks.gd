@@ -269,11 +269,17 @@ static func _screen_slide(r: Node) -> void:
 	if not is_instance_valid(tree):
 		return
 	UIManager.open(&"city_map")
-	await tree.create_timer(0.1).timeout
-	if not is_instance_valid(tree):
-		return
-	var rising: bool = screen.position.y > rest.y and screen.modulate.a < 1.0
-	await tree.create_timer(0.4).timeout
+	# Step the real 160 ms slide. A loaded CI frame can skip the entire
+	# transition before the 100 ms timer gets its first callback.
+	var slide: Array = screen.get_meta(&"slide", [])
+	var rising := false
+	if not slide.is_empty() and slide[0] is Tween:
+		var motion: Tween = slide[0]
+		motion.pause()
+		var start := screen.position.y
+		motion.custom_step(0.1)
+		rising = screen.position.y > rest.y and screen.position.y < start and screen.modulate.a > 0.0 and screen.modulate.a < 1.0
+		motion.custom_step(0.4)
 	var home: bool = screen.position == rest and screen.modulate.a == 1.0
 	UIManager.close(&"city_map")
 	SettingsManager.set_setting("reduce_ui_motion", still0)
