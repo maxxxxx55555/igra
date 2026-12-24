@@ -57,6 +57,7 @@ func _load_language(lang: String, persist: bool = true) -> void:
 	var parsed = JSON.parse_string(f.get_as_text())
 	_strings = parsed if parsed is Dictionary else {}
 	current_lang = lang
+	preload("res://scripts/ui/phone_strings.gd").install(_strings, lang)
 	_sync_translation_server(lang)
 	if persist:
 		_save_pref(lang)

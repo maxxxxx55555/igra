@@ -377,9 +377,14 @@ func _build_controls_tab(parent: VBoxContainer) -> void:
 		func(idx: int) -> void: SettingsManager.set_touch_tuning_preset(idx))
 
 	# GOLD MASTER v4 mobile-art pass: touch/look controls.
-	_slider(parent, LocalizationManager.t("Touch Sensitivity"), "touch_sensitivity", 0.5, 2.0, 0.05,
+	_slider(parent, tr(&"OPT_LOOK"), "touch_sensitivity", 0.5, 2.0, 0.05,
 		func(v: float) -> void: SettingsManager.set_touch_sensitivity(v))
 
+	# The legacy "auto_aim" preference is migrated by SettingsManager.
+	_dropdown(parent, tr(&"OPT_AIM"), "aim_assist",
+		[tr(&"OPT_OFF"), tr(&"OPT_LIGHT"), tr(&"OPT_STANDARD")])
+	_toggle(parent, tr(&"OPT_SPRINT"), "auto_sprint")
+	_toggle(parent, tr(&"OPT_HITS"), "hitmarkers")
 	_toggle(parent, LocalizationManager.t("Haptic Feedback"), "haptics")
 
 	_toggle(parent, LocalizationManager.t("Invert Look"), "invert_look")
@@ -395,8 +400,8 @@ func _build_graphics_tab(parent: VBoxContainer) -> void:
 	parent.add_theme_constant_override("separation", 14)
 
 	var _tier_opts: Array = []
-	for tier in [["opt_low", "30fps, 720p"], ["opt_medium", "30fps, 1080p"], ["opt_high", "60fps, 1080p"], ["opt_ultra", "60fps, 1440p"]]:
-		_tier_opts.append("%s (%s)" % [LocalizationManager.t(tier[0]), tier[1]])  # the name is translated, the fps and pixel format is not
+	for tier in ["opt_low", "opt_medium", "opt_high", "opt_ultra"]:
+		_tier_opts.append(LocalizationManager.t(tier))
 	_dropdown(parent, LocalizationManager.t("Graphics Tier"), "graphics_tier", _tier_opts,
 		func(idx: int) -> void: SettingsManager.set_graphics_tier(idx))
 
@@ -414,6 +419,13 @@ func _build_graphics_tab(parent: VBoxContainer) -> void:
 	_slider(parent, LocalizationManager.t("SETTINGS_BRIGHTNESS"), "brightness", 0.75, 1.65, 0.05,
 		func(v: float) -> void: SettingsManager.set_brightness(v))
 
+	parent.add_child(preload("res://scripts/ui/exposure_preview.gd").new())
+	var guide := Label.new()
+	guide.text = tr(&"OPT_RAMP")
+	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	guide.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	parent.add_child(guide)
+	_toggle(parent, tr(&"OPT_FPS"), "show_fps")
 	_toggle(parent, LocalizationManager.t("VSync"), "vsync")
 
 	# Under 30 FPS for 2 s the 3D scale drops to 70 %; over 45 FPS for 4 s it comes back (scripts/systems/dynamic_resolution.gd)
@@ -481,8 +493,6 @@ func _build_accessibility_tab(parent: VBoxContainer) -> void:
 	# Arachnophobia mode
 	_toggle(parent, LocalizationManager.t("Arachnophobia Mode"), "arachnophobia")
 
-	# C03 (GDD 14): firearms lean toward a monster near the crosshair (weapon_base.gd _apply_auto_aim)
-	_toggle(parent, LocalizationManager.t("Auto Aim"), "auto_aim")
 
 	# Reduce screen shake (vestibular) — consumed in screen_shake.gd::add_trauma
 	_toggle(parent, LocalizationManager.t("Reduce Screen Shake"), "reduce_screen_shake")
@@ -576,7 +586,8 @@ func _slider(parent: Node, label: String, key: String, min_v: float, max_v: floa
 	s.min_value = min_v
 	s.max_value = max_v
 	s.step = step
-	s.value = SettingsManager.get_setting(key, (min_v + max_v) / 2)
+	var bus: String = {"master": "Master", "music": "Music", "sfx": "SFX", "voice": "Voice", "ambient": "Ambient"}.get(key, "")
+	s.value = SettingsManager.get_volume(bus) if bus != "" else SettingsManager.get_setting(key, (min_v + max_v) / 2)
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var readout := Label.new()
 	readout.name = "Value"
@@ -585,7 +596,7 @@ func _slider(parent: Node, label: String, key: String, min_v: float, max_v: floa
 	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	readout.add_theme_font_override("font", ThemeProvider.mono_font())
 	readout.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
-	var volume := key in ["master", "music", "sfx", "voice", "ambient"]
+	var volume := bus != ""
 	var fmt := "%.0f%%" if volume else ("%.0f" if step >= 1 else "%.2f")
 	var multiplier := 100.0 if volume else 1.0
 	readout.text = fmt % (s.value * multiplier)

@@ -1,7 +1,8 @@
 extends Node
 
-const PLAYER := preload("res://scripts/player/player_3d.gd")
-const SHADOW := preload("res://scripts/enemies/shadow_3d.gd")
+const PlayerScript := preload("res://scripts/player/player_3d.gd")
+const PLAYER := preload("res://scenes/player/player_3d.tscn")
+const SHADOW := preload("res://scenes/enemies/shadow_3d.tscn")
 const AUDIO := preload("res://scripts/systems/audio_manager.gd")
 class BeamFixture extends CharacterBody3D:
 	var flashlight_enabled := true
@@ -20,8 +21,15 @@ func expect(ok: bool, label: String) -> void:
 
 func _ready() -> void:
 	await get_tree().process_frame
-	var player := PLAYER.new()
-	var shadow := SHADOW.new()
+	if not is_inside_tree():
+		return
+	# The recoil reaction uses the live rig and the player's global pose.
+	var player := PLAYER.instantiate() as PlayerScript
+	var shadow := SHADOW.instantiate() as ShadowMonster
+	add_child(player)
+	# Isolate focused light from the initial close-range stun.
+	shadow.position = Vector3.FORWARD * (HorrorTension.OVERDRIVE_STUN_RADIUS_M + 1.0)
+	add_child(shadow)
 	player.battery = 19.0
 	var result := HorrorTension.trigger_flashlight_overdrive(Vector3.ZERO, player.battery)
 	expect(not result.triggered, "reserve prevents unaffordable pulse")
@@ -48,17 +56,29 @@ func _ready() -> void:
 	shadow.free()
 	player.free()
 	await _check_reveal()
+	if not is_inside_tree():
+		return
 	for mobile in [true, false]:
 		var manager := AUDIO.new()
 		manager._voice_limit = 24 if mobile else 48
 		manager._spatial_limit = AUDIO.spatial_voice_limit(mobile)
 		add_child(manager)
+		# Locked voices are routed but never play. Exercise actual saturation
+		# with distinct sources so the duplicate-cue filter stays enabled.
+		MusicManager.audio_unlocked.emit()
 		var voices: Array[WeakRef] = []
 		for i in 60:
-			var voice := manager.play_sound_3d(AudioManager.HURT_SFX, Vector3.ZERO, -60.0, &"UI")
+			var clip := AudioStreamWAV.new()
+			clip.mix_rate = 8000
+			var samples := PackedByteArray()
+			samples.resize(8000)
+			clip.data = samples
+			var voice := manager.play_sound_3d(clip, Vector3.ZERO, -60.0, &"UI")
 			if voice != null:
 				voices.append(weakref(voice))
 		expect(voices.size() == manager._spatial_limit, "saturated pool preserves tails")
+		expect(manager._pool_3d.size() == voices.size() and manager._pool_3d.all(
+			func(voice: AudioStreamPlayer3D) -> bool: return voice.playing), "each admitted tail has its own playing voice")
 		expect(manager._pool.size() + voices.size() + 5 <= (24 if mobile else 48), "platform voice budget")
 		var beds: Array[AudioStreamPlayer] = []
 		for i in manager._voice_limit:
@@ -113,7 +133,11 @@ func _check_reveal() -> void:
 	wall.position = Vector3.FORWARD * 9.0
 	add_child(wall)
 	await get_tree().physics_frame
+	if not is_inside_tree():
+		return
 	await get_tree().physics_frame
+	if not is_inside_tree():
+		return
 	expect(not reveal.wanted().has(paper), "walls occlude the reveal")
 	wall.free()
 	document.free()

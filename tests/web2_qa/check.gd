@@ -68,7 +68,9 @@ func _wallet_and_shop() -> void:
 	_expect(not CoinWallet.try_spend(26) and CoinWallet.get_coins() == 25, "RAM mutation does not grant spendable coins")
 	_expect(not CoinWallet.try_spend(0) and not CoinWallet.try_spend(-1), "nonpositive spend rejected")
 	CoinWallet.add(MAX_INT)
-	_expect(CoinWallet.get_coins() == CoinWallet.MAX_COINS, "largest integer credit saturates")
+	_expect(not CoinWallet.valid_delta(MAX_INT) and CoinWallet.get_coins() == 25, "out-of-range credit is rejected")
+	CoinWallet.add(CoinWallet.MAX_COINS)
+	_expect(CoinWallet.get_coins() == 25, "credit exceeding remaining capacity is rejected in full")
 	CoinWallet.from_dict({"coins": 9000})
 	var id := &"upgrade_flashlight_battery"
 	var item := ShopService.get_item(id)
@@ -106,8 +108,9 @@ func _numeric_boundaries() -> void:
 	var level: int = NewGamePlus._current_ng_plus
 	var modifiers: Array = NewGamePlus.get_active_modifiers()
 	NewGamePlus._current_ng_plus = MAX_INT
-	_expect(NewGamePlus.enforce_bounds() and NewGamePlus.get_current_ng_plus() == 3, "NG+ clamps to three")
-	_expect(not NewGamePlus.activate_ng_plus(), "NG+ refuses another level at the cap")
+	_expect(NewGamePlus.get_max_ng_plus() == 3 and SecurityVault.ng_snapshot().get("runs", []).is_empty(), "fresh profile has no banked runs")
+	_expect(NewGamePlus.enforce_bounds() and NewGamePlus.get_current_ng_plus() == 0, "NG+ restores only earned levels after overflow")
+	_expect(not NewGamePlus.activate_ng_plus(), "NG+ refuses a level without a completed run")
 	NewGamePlus._current_ng_plus = -1
 	_expect(NewGamePlus.enforce_bounds() and NewGamePlus.get_current_ng_plus() == 0, "NG+ negative level clamps to zero")
 	NewGamePlus._current_ng_plus = level
@@ -115,8 +118,10 @@ func _numeric_boundaries() -> void:
 
 	CoinWallet.from_dict({"coins": -1})
 	_expect(CoinWallet.get_coins() == 0 and not CoinWallet.try_spend(MAX_INT), "negative balance and largest debit cannot underflow")
-	CoinWallet.add(MAX_INT)
+	CoinWallet.add(25)
 	CoinWallet.spend_clamped(MAX_INT)
+	_expect(CoinWallet.get_coins() == 25, "out-of-range debit cannot drain the wallet")
+	CoinWallet.spend_clamped(CoinWallet.MAX_COINS)
 	_expect(CoinWallet.get_coins() == 0, "clamped debit saturates at zero")
 	for amount: float in [NAN, INF, -INF]:
 		CoinWallet.from_dict({"coins": amount})
@@ -134,13 +139,13 @@ func _numeric_boundaries() -> void:
 func _profile_recovery() -> void:
 	var primary := SecurityVault.SAVE
 	var raw := FileAccess.get_file_as_bytes(primary)
-	_expect(raw.size() > 1 and FileAccess.get_file_as_bytes(primary + ".mirror") == raw, "current authenticated profile has an identical mirror")
+	_expect(raw.size() > 1 and FileAccess.get_file_as_bytes(primary + ".bak") == raw, "current authenticated profile has an matching backup")
 	if raw.size() <= 1:
 		return
 	_expect(_store(primary, raw.slice(0, 1)), "truncated profile fixture writes")
 	var recovered := SecurityVault.load_game()
 	_expect(SecurityVault.last_load_error == OK and recovered.get("schema") == SecurityVault.PROFILE_SCHEMA \
-		and recovered.get("wallet_paid", []).has("zone_test_receipt"), "mirror restores the committed schema and receipts")
+		and recovered.get("wallet_paid", []).has("zone_test_receipt"), "backup restores the committed schema and receipts")
 	_expect(_store(primary, raw), "primary profile restored after test")
 	_expect(SecurityVault.save_game({"schema": MAX_INT}) == ERR_INVALID_DATA, "unsupported schema cannot persist")
 	_expect(SecurityVault.save_game({"unrecognized_field": true}) == ERR_INVALID_DATA, "unknown profile field cannot persist")

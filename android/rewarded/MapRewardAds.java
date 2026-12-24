@@ -19,6 +19,9 @@ import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
+import com.google.android.play.core.review.ReviewInfo;
+import com.google.android.play.core.review.ReviewManager;
+import com.google.android.play.core.review.ReviewManagerFactory;
 import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.UserMessagingPlatform;
@@ -51,6 +54,13 @@ public final class MapRewardAds extends GodotPlugin {
     private boolean consentUpdated;
     private boolean adsInitialized;
     private boolean foreground;
+    private int reviewTicket;
+    private volatile int readyTicket;
+    private ReviewInfo reviewInfo;
+    private ReviewManager reviews;
+    private volatile String showingReceipt;
+    private volatile String failedReceipt;
+    private volatile String failureReason = "";
     private final Backoff backoff = new Backoff();
     private String retryUnit;
     private volatile boolean retryPending;
@@ -74,6 +84,7 @@ public final class MapRewardAds extends GodotPlugin {
         final String receipt;
         final String unit;
         boolean showing;
+        String failure = "";
         boolean earned;
         long shownAt = -1;
         boolean finished;
@@ -124,6 +135,8 @@ public final class MapRewardAds extends GodotPlugin {
 
     @Override public void onMainDestroy() {
         destroyed = true;
+        clearReview();
+        showingReceipt = null;
         ui.removeCallbacksAndMessages(null);
         earnedReceipt.set(null);
         pending = null;
@@ -134,6 +147,7 @@ public final class MapRewardAds extends GodotPlugin {
 
     @Override public void onMainPause() {
         foreground = false;
+        clearReview();
         // Fullscreen playback itself pauses Godot. Keep its dismissal/reward callbacks.
         closePrivacy();
         clearPreload();
@@ -145,6 +159,68 @@ public final class MapRewardAds extends GodotPlugin {
         super.onMainResume();
         foreground = true;
         if (retryUnit != null && pending == null && !ui.hasCallbacks(retryLoad)) schedulePreload(retryUnit);
+    }
+
+    private void clearReview() {
+        readyTicket = 0;
+        reviewTicket = 0;
+        reviewInfo = null;
+        reviews = null;
+    }
+
+    private boolean canReview(Activity activity) {
+        return foreground && activity != null && activity.hasWindowFocus()
+                && pending == null && privacySession == null && isOnline();
+    }
+
+    // Play may decline a request or show no UI. Never wait for it on the game thread.
+    @UsedByGodot public void prepareReview(int ticket) {
+        ui.post(() -> {
+            clearReview();
+            try {
+                Activity activity = liveActivity();
+                if (ticket <= 0 || !canReview(activity)) return;
+                reviewTicket = ticket;
+                reviews = ReviewManagerFactory.create(activity.getApplicationContext());
+                WeakReference<MapRewardAds> ref = new WeakReference<>(this);
+                reviews.requestReviewFlow().addOnCompleteListener(activity, task -> {
+                    MapRewardAds bridge = ref.get();
+                    if (bridge == null || bridge.destroyed || bridge.reviewTicket != ticket) return;
+                    if (!task.isSuccessful()) {
+                        bridge.clearReview();
+                        return;
+                    }
+                    bridge.reviewInfo = task.getResult();
+                    if (bridge.reviewInfo != null) bridge.readyTicket = ticket;
+                });
+            } catch (RuntimeException | LinkageError unavailable) {
+                clearReview();
+            }
+        });
+    }
+
+    @UsedByGodot public boolean reviewReady(int ticket) {
+        return ticket > 0 && readyTicket == ticket;
+    }
+
+    @UsedByGodot public void cancelReview(int ticket) {
+        ui.post(() -> {
+            if (reviewTicket == ticket) clearReview();
+        });
+    }
+
+    @UsedByGodot public void launchReview(int ticket) {
+        ui.post(() -> {
+            if (!reviewReady(ticket)) return;
+            try {
+                Activity activity = liveActivity();
+                if (canReview(activity)) reviews.launchReviewFlow(activity, reviewInfo);
+            } catch (RuntimeException | LinkageError unavailable) {
+                // No fallback dialog. Only Google Play may solicit the review.
+            } finally {
+                clearReview();
+            }
+        });
     }
 
     // SDK callbacks may outlive the Activity. Never capture a strong reference
@@ -257,7 +333,10 @@ public final class MapRewardAds extends GodotPlugin {
             pending = request;
             earnedReceipt.set(null);
             watchLoad(request);
-            ui.postDelayed(() -> complete(request, false), request, Request.MAX_SESSION_MS);
+            ui.postDelayed(() -> {
+                request.failure = "timeout";
+                complete(request, false);
+            }, request, Request.MAX_SESSION_MS);
             Session session = new Session(this, liveActivity(), request);
             session.run((bridge, activity) -> {
                 if (!validUnit(unit, testMode, activity)) {
@@ -367,6 +446,9 @@ public final class MapRewardAds extends GodotPlugin {
 
             @Override public void onAdFailedToLoad(LoadAdError error) {
                 session.run((bridge, activity) -> {
+                    if (error != null && error.getCode() == AdRequest.ERROR_CODE_NO_FILL) {
+                        session.request.failure = "no_fill";
+                    }
                     if (error == null || error.getCode() != AdRequest.ERROR_CODE_INVALID_REQUEST) {
                         bridge.loadFailed(session.request);
                     } else {
@@ -405,6 +487,7 @@ public final class MapRewardAds extends GodotPlugin {
                 }
             });
             request.showing = true;
+            bridge.showingReceipt = request.receipt;
             ad.show(window, reward -> session.run((current, owner) -> {
                 if (reward == null || reward.getAmount() <= 0) return;
                 request.reward(SystemClock.elapsedRealtime());
@@ -416,7 +499,10 @@ public final class MapRewardAds extends GodotPlugin {
     // Start the deadline before UMP and SDK initialization, including cold retries.
     private void watchLoad(Request request) {
         ui.postDelayed(() -> {
-            if (pending == request && !request.showing) loadFailed(request);
+            if (pending == request && !request.showing) {
+                request.failure = "timeout";
+                loadFailed(request);
+            }
         }, request, LOAD_TIMEOUT_MS);
     }
 
@@ -523,8 +609,19 @@ public final class MapRewardAds extends GodotPlugin {
             if (!ui.hasCallbacks(retryLoad) && foreground && retryPending) clearPreload();
             return;
         }
+        showingReceipt = null;
+        failureReason = request.failure;
+        failedReceipt = earned ? null : request.receipt;
         if (earned) earnedReceipt.set(request.receipt);
         emitSignal(COMPLETED, request.receipt, earned);
+    }
+
+    @UsedByGodot public boolean isAdShowing(String receipt) {
+        return receipt != null && receipt.equals(showingReceipt);
+    }
+
+    @UsedByGodot public String adFailure(String receipt) {
+        return receipt != null && receipt.equals(failedReceipt) ? failureReason : "";
     }
 
     @UsedByGodot public boolean takeEarnedReward(String receipt) {

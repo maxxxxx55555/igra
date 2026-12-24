@@ -2,7 +2,9 @@ extends Node
 
 signal step_completed(step_id: String)
 signal tutorial_completed()
+signal hint_moved
 
+const _TOUCH_LAYOUT := preload("res://scripts/ui/hud_touch_layout.gd")
 const STEPS: Array = [
 	{
 		"id": "wake_up",
@@ -97,6 +99,9 @@ var _hint_box: PanelContainer
 var _step_ticket := 0
 var _step_pending := false
 var _shots_at_step := 0
+var _retry_guide := false
+var _look_seen := false
+var _look_hint_left := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -180,11 +185,19 @@ func _build_ui() -> void:
 	layer.layer = 21
 	add_child(layer)
 	layer.add_child(_hint_panel)
+	_hint_panel.visibility_changed.connect(hint_moved.emit)
+	_hint_box.item_rect_changed.connect(hint_moved.emit)
 	_place_hint()
 	if not get_viewport().size_changed.is_connected(_place_hint):
 		get_viewport().size_changed.connect(_place_hint)
 
 ## Safe top strip. The beam, relay and entire look surface below it stay clear.
+func hint_rect() -> Rect2:
+	if is_instance_valid(_hint_box) and _hint_box.is_visible_in_tree():
+		return _hint_box.get_global_rect()
+	return Rect2()
+
+
 func _place_hint() -> void:
 	if not is_instance_valid(_hint_box) or not is_instance_valid(_hint_text) or not is_inside_tree():
 		return
@@ -196,7 +209,11 @@ func _place_hint() -> void:
 	var inset := UiScale.insets(vp)
 	var width := prompt_width(vp, inset)
 	var center := (inset.x - inset.z) * 0.5
-	_hint_text.custom_minimum_size.x = maxf(0.0, width - 180.0)
+	var compact := width < 360.0
+	_hint_text.add_theme_font_size_override("font_size", 14 if compact else 18)
+	_skip_btn.add_theme_font_size_override("font_size", 14 if compact else 16)
+	_skip_btn.custom_minimum_size.x = 68.0 if compact else 116.0
+	_hint_text.custom_minimum_size.x = 0.0
 	box.custom_minimum_size = Vector2(width, 0.0)
 	box.offset_left = center - width * 0.5
 	box.offset_right = center + width * 0.5
@@ -206,7 +223,7 @@ func _place_hint() -> void:
 func prompt_width(view: Vector2, inset: Vector4) -> float:
 	# Keep the vitals and the minimap / Pause corners free on both layouts.
 	var safe_width := maxf(1.0, view.x - inset.x - inset.z)
-	return minf(clampf(safe_width - 568.0, 320.0, 636.0), maxf(1.0, safe_width - 24.0))
+	return minf(clampf(safe_width - 504.0, 196.0, 636.0), maxf(1.0, safe_width - 24.0))
 
 func _load_progress() -> void:
 	if not FileAccess.file_exists("user://tutorial.cfg"):
@@ -215,6 +232,7 @@ func _load_progress() -> void:
 	if f:
 		var data: Variant = JSON.parse_string(f.get_as_text())
 		if data is Dictionary and data.get("completed") is Array:
+			_look_seen = data.get("look_seen", false) == true
 			for step: Dictionary in STEPS:
 				if step.id in data.completed:
 					_completed_steps.append(step.id)
@@ -222,7 +240,7 @@ func _load_progress() -> void:
 func _save_progress() -> void:
 	var f = FileAccess.open("user://tutorial.cfg", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"completed": _completed_steps}))
+		f.store_string(JSON.stringify({"completed": _completed_steps, "look_seen": _look_seen}))
 
 func _can_present() -> bool:
 	# Onboarding owns the pause while its cards are visible. The menu also
@@ -235,6 +253,9 @@ func _on_game_state_changed(state: int) -> void:
 	if state != GameManager.GameState.PLAYING:
 		_hint_panel.hide()
 	if state in [GameManager.GameState.MENU, GameManager.GameState.DEAD, GameManager.GameState.WIN]:
+		_retry_guide = state == GameManager.GameState.DEAD and _tutorial_active
+		if _tutorial_active and not _completed_steps.is_empty():
+			_save_progress()
 		_tutorial_active = false
 		_waiting_for_action = false
 		_step_pending = false
@@ -249,9 +270,17 @@ func _on_game_started() -> void:
 	_hint_panel.hide()
 	_step_timer = 0.0
 	_waiting_for_action = false
-	if resuming or GameManager.restored_run or _is_tutorial_complete():
+	_look_hint_left = 0.0
+	var retry := _retry_guide
+	_retry_guide = false
+	# Continue a first guide only if this profile actually started it.
+	# A legacy save or later district must never replay the opening lesson.
+	if _is_tutorial_complete():
+		return
+	if (resuming or GameManager.restored_run) and ((_completed_steps.is_empty() and not retry) or Wave2Flow.get_district_index() != 0):
 		return
 	_tutorial_active = true
+	_relay_picked_this_run = Wave2Flow.parts_collected() > 0
 	_current_step = 0
 	_show_step()
 
@@ -260,9 +289,18 @@ func _set_hint_text() -> void:
 	if not is_instance_valid(_hint_text) or _current_step < 0 or _current_step >= STEPS.size():
 		return
 	var step: Dictionary = STEPS[_current_step]
-	_hint_text.text = LocalizationManager.t(step["text_key"])
+	if step.id == "move" and _touch_hints():
+		_hint_text.text = tr(&"HUD_MOVE")
+	elif step.id == "pickup" and _look_hint_left > 0.0:
+		_hint_text.text = tr(&"HUD_SWIPE")
+	else:
+		_hint_text.text = LocalizationManager.t(step["text_key"])
 	if step.id == "generator":
 		_hint_text.text += "  ·  %d/2" % mini(Wave2Flow.parts_collected(), 2)
+
+
+func _touch_hints() -> bool:
+	return _TOUCH_LAYOUT.is_mobile() or InputService.is_touch_device() or Input.emulate_touch_from_mouse
 
 
 func _refresh_relay_hint(_collected: int, _required: int) -> void:
@@ -299,6 +337,8 @@ func _show_step() -> void:
 		_current_step += 1
 		_show_step()
 		return
+	# Share the pickup strip. Looking is helpful, never a prerequisite for a pickup.
+	_look_hint_left = 4.0 if step.id == "pickup" and _touch_hints() and not _look_seen else 0.0
 	_shots_at_step = ProgressTracker.shots
 	_set_hint_text()
 
@@ -313,6 +353,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Match Player3D, not the simulated mouse press generated by a look touch.
 	if not _tutorial_active or event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
+	if not _look_seen and event is InputEventScreenDrag and _can_present():
+		var actor := GameManager.player
+		if actor.get("_look_touch_index") == event.index and event.relative.length_squared() >= 4.0:
+			_look_seen = true
+			if _look_hint_left > 0.0:
+				_look_hint_left = 0.0
+				_set_hint_text()
 	if event.is_action_pressed(&"attack") or event.is_action_pressed(&"melee"):
 		_on_attack()
 
@@ -388,6 +435,7 @@ func _complete_step() -> void:
 		return
 	var step: Dictionary = STEPS[_current_step]
 	_completed_steps.append(step["id"])
+	_save_progress()
 	_waiting_for_action = false
 	_step_timer = 0.0
 	_hint_panel.hide()
@@ -414,6 +462,10 @@ func _process(delta: float) -> void:
 			_place_hint.call_deferred()
 	if not can_present:
 		return
+	if _look_hint_left > 0.0:
+		_look_hint_left = maxf(0.0, _look_hint_left - clampf(delta, 0.0, 0.1))
+		if _look_hint_left <= 0.0:
+			_set_hint_text()
 	var step = STEPS[_current_step]
 	if step["trigger"] == "auto" and _step_timer > 0.0:
 		_step_timer -= clampf(delta, 0.0, 0.10) if is_finite(delta) else 0.0

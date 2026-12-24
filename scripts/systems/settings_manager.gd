@@ -7,7 +7,7 @@ const BUSES := ["Master", "SFX", "Music", "Voice", "Ambient"]
 const LANGUAGES := ["ru", "en"]
 const CFG_PATH := "user://settings.cfg"
 const _FLOAT_RANGES: Dictionary = {"brightness": Vector2(0.75, 1.65), "sensitivity": Vector2(0.05, 4.0), "deadzone": Vector2(0.0, 0.9), "hud_opacity": Vector2(0.0, 1.0), "button_size": Vector2(0.5, 2.0), "render_scale": Vector2(0.5, 1.0), "draw_distance": Vector2(10.0, 500.0), "touch_sensitivity": Vector2(0.5, 2.0)}
-const _INT_RANGES: Dictionary = {"crouch_input": Vector2i(0, 2), "colorblind": Vector2i(0, 3), "text_size": Vector2i(0, 2), "shadows": Vector2i(0, 2), "textures": Vector2i(0, 2), "effects": Vector2i(0, 2), "fps_cap": Vector2i(0, 2), "graphics_tier": Vector2i(0, 3)}
+const _INT_RANGES: Dictionary = {"aim_assist": Vector2i(0, 2), "crouch_input": Vector2i(0, 2), "colorblind": Vector2i(0, 3), "text_size": Vector2i(0, 2), "shadows": Vector2i(0, 2), "textures": Vector2i(0, 2), "effects": Vector2i(0, 2), "fps_cap": Vector2i(0, 2), "graphics_tier": Vector2i(0, 3)}
 const _InputRemap := preload("res://scripts/systems/input_remap.gd")
 const _DynamicResolution := preload("res://scripts/systems/dynamic_resolution.gd")
 
@@ -108,9 +108,13 @@ func _load_defaults() -> void:
 	_settings["text_size"] = 2 if DisplayServer.is_touchscreen_available() else 1  # a phone reads the HUD from arm's length
 	_settings["dyslexia_font"] = false
 	_settings["high_contrast"] = false
-	_settings["auto_aim"] = false
+	_settings["aim_assist"] = 1 if OS.has_feature("mobile") else 0
+	_settings["auto_aim"] = _settings["aim_assist"] > 0
+	_settings["auto_sprint"] = true
+	_settings["show_fps"] = false
+	_settings["hitmarkers"] = true
 	_settings["arachnophobia"] = false
-	_settings["objective_markers"] = false  # off by default: the owner's rules leave finding things to the player
+	_settings["objective_markers"] = true  # Compass only. Map discovery is independent.
 	_settings["touch_sensitivity"] = 1.0
 	_settings["touch_tuning_preset"] = 1  # Default
 	_settings["touch_calibration_done"] = false
@@ -182,6 +186,12 @@ func get_setting(key: String, default: Variant = null) -> Variant:
 	return default
 
 func set_setting(key: String, value: Variant) -> void:
+	if key == "auto_aim":
+		set_auto_aim(bool(value))
+		return
+	if key == "aim_assist":
+		value = clampi(int(value), 0, 2)
+		_settings["auto_aim"] = value > 0
 	if key == "difficulty":
 		set_difficulty(_difficulty_index(value), true)
 		return
@@ -544,8 +554,8 @@ func _apply_high_contrast() -> void:
 			_restore_tier_grade(env)
 
 func set_auto_aim(enabled: bool) -> void:
-	_settings["auto_aim"] = enabled
-	EventBus.settings_changed.emit("auto_aim", _settings["auto_aim"])
+	set_setting("aim_assist", 2 if enabled else 0)
+	EventBus.settings_changed.emit("auto_aim", enabled)
 
 func set_arachnophobia(enabled: bool) -> void:
 	_settings["arachnophobia"] = enabled
@@ -823,6 +833,13 @@ func from_dict(d: Dictionary) -> void:
 				_settings[key] = before[key]
 			else:
 				_settings.erase(key)
+	# Pre-level configs stored just the binary accessibility toggle.
+	if not s.has("aim_assist") and s.get("auto_aim") is bool:
+		_settings["aim_assist"] = 2 if s["auto_aim"] else 0
+	_settings["auto_aim"] = int(_settings["aim_assist"]) > 0
+	for key in ["auto_sprint", "show_fps", "hitmarkers", "haptics"]:
+		if not _settings[key] is bool:
+			_settings[key] = before[key]
 	if s.has("fps_cap") and _settings.has("fps_cap"):
 		# Older configs have no origin bit. A cap different from its preset is an explicit choice.
 		var tier: int = int(_settings.get("graphics_tier", 1))

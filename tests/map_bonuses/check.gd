@@ -9,6 +9,15 @@ class TestBridge:
 	var online := true
 	var receipt := ""
 	var earned := ""
+	var reason := ""
+	var showing := false
+	var cancelled := ""
+
+	func isAdShowing(token: String) -> bool:
+		return showing and token == receipt
+
+	func adFailure(token: String) -> String:
+		return reason if token == receipt else ""
 
 	func isOnline() -> bool:
 		return online
@@ -28,15 +37,18 @@ class TestBridge:
 		earned = ""
 		return true
 
-	func cancelUnshown(_token: String) -> void:
-		pass
+	func cancelUnshown(token: String) -> void:
+		cancelled = token
 
 
 const FIXTURE_ARG := "--map-bonus-profile"
 
 var failures := 0
+var checks := 0
+var message := ""
 
 func verify(condition: bool, description: String) -> void:
+	checks += 1
 	if not condition:
 		printerr("FAIL ", description)
 		failures += 1
@@ -120,10 +132,32 @@ func _run_checks() -> void:
 	MapBonuses._bridge = bridge
 	bridge.completed.connect(MapBonuses._on_ad_completed)
 	bridge.privacy_changed.connect(MapBonuses.changed.emit)
+	EventBus.toast_requested.connect(func(text: String, _type: String) -> void: message = text)
 	bridge.online = false
 	map._refresh_bonus_controls()
 	verify(not map._ad_button.visible and not MapBonuses.watch_ad(), "loss of internet hides and blocks ads")
+	verify(message == LocalizationManager.t("MAP_AD_OFFLINE") and not MapBonuses.ad_in_progress(), "offline feedback, no lock")
 	bridge.online = true
+	for locale in ["en", "ru"]:
+		LocalizationManager.set_language(locale)
+		for failure in ["no_fill", "timeout"]:
+			bridge.reason = failure
+			verify(MapBonuses.watch_ad(), "request " + failure)
+			bridge.completed.emit(bridge.receipt, false)
+			var key := "AD_NO_FILL" if failure == "no_fill" else "AD_TIMEOUT"
+			verify(not MapBonuses.ad_in_progress() and message == LocalizationManager.t(key) and message != key, "localized failure " + locale + failure)
+	bridge.reason = ""
+	verify(MapBonuses.watch_ad(), "start stalled request")
+	MapBonuses._requested_ms -= MapBonuses.LOAD_TIMEOUT_MS + 1
+	bridge.showing = true
+	MapBonuses._process(0.0)
+	verify(MapBonuses.ad_in_progress(), "load watchdog respects playback")
+	bridge.showing = false
+	MapBonuses._process(0.0)
+	verify(not MapBonuses.ad_in_progress() and bridge.cancelled == bridge.receipt and message == tr(&"AD_TIMEOUT"), "missing callback unlocks")
+	bridge.earned = bridge.receipt
+	bridge.completed.emit(bridge.receipt, true)
+	verify(CoinWallet.get_coins() == 1150 and MapBonuses.ad_slots() == 3, "late callback cannot grant coins or consume a slot")
 	map._refresh_bonus_controls()
 	verify(map._ad_button.visible and not map._ad_button.disabled, "online rewarded action is available")
 	verify(MapBonuses.watch_ad(), "explicit tap requests one ad")
@@ -145,5 +179,6 @@ func _run_checks() -> void:
 	verify(MapBonuses.supply_wait() == -1, "live clock jump fails closed")
 	MapBonuses._exit_tree()
 	verify(bridge.completed.get_connections().is_empty() and bridge.privacy_changed.get_connections().is_empty(), "teardown disconnects the native bridge signals")
+	print("MAP_BONUS_CHECKS ", checks)
 	print("MAP_BONUS_RUNTIME failures=", failures)
 	get_tree().quit(0 if failures == 0 else 1)

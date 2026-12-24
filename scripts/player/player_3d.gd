@@ -83,6 +83,9 @@ var _last_pulse_frame := -1
 var _next_pulse_us := 0
 var _pending_pulse_ms := 0
 var _full_tail_pending := false
+var _hit_pending := false
+var _next_heartbeat_ms := 0
+var _next_empty_light_ms := 0
 var cone_add_ok: bool = false
 var cone_amber_ok: bool = false
 var visibility: float = 1.0
@@ -577,6 +580,8 @@ var _pinch_dist: float = 0.0
 ## The one finger that owns the look: claimed on a press in the look zone that no touch control sits under, and
 ## released on lift/cancel. A second finger dragging over HUD buttons never steers the camera.
 var _look_touch_index: int = -1
+var _touch_aim_scale := 1.0
+var _aim_sample_left := 0.0
 
 func _input(event: InputEvent) -> void:
 	if not gameplay_active or UIManager.is_hud_blocked():
@@ -607,7 +612,24 @@ func _input(event: InputEvent) -> void:
 		if event.index != _look_touch_index or UIManager.is_hud_blocked():
 			return
 		var touch_mult: float = SettingsManager.get_touch_sensitivity() if SettingsManager != null else 1.0
+		touch_mult *= _touch_aim_scale
 		_apply_look(-event.relative.x * TOUCH_LOOK_SENS * touch_mult, -event.relative.y * TOUCH_LOOK_SENS * touch_mult)
+
+## Sample perception in physics only, at most 20 Hz per active look finger.
+## Friction scales the thumb delta and never moves a stationary camera.
+func _sample_touch_aim(delta: float) -> void:
+	if _look_touch_index < 0 or _pinch_dist > 0.0 or not gameplay_active or not is_instance_valid(_fps_cam):
+		_touch_aim_scale = 1.0
+		_aim_sample_left = 0.0
+		return
+	_aim_sample_left -= delta
+	if _aim_sample_left > 0.0:
+		return
+	_aim_sample_left = 0.05
+	var manager := get_node_or_null("WeaponManager") as WeaponManager
+	var gun := manager.get_current_weapon() if manager != null else null
+	_touch_aim_scale = gun.touch_look_scale(_fps_cam.global_position, -_fps_cam.global_basis.z) if gun != null else 1.0
+
 
 ## _input runs before GUI input, so the claim is geometric: a press under any visible touch control belongs to that
 ## control, not to the look. Release and cancel (also a release outside the zone) clear the ownership by index.
@@ -618,6 +640,8 @@ func _track_look_ownership(event: InputEventScreenTouch) -> void:
 		return
 	if _look_touch_index == -1:
 		_look_touch_index = event.index
+		_touch_aim_scale = 1.0
+		_aim_sample_left = 0.0
 
 ## Whether a visible, touch-handling Control sits under the point: buttons, scrollers, and anything with a gui_input
 ## handler (the joystick, the quick slots). Plain backdrops that merely stop the mouse are not touch controls.
@@ -669,9 +693,14 @@ func _track_swipe(event: InputEventScreenTouch) -> void:
 	var start: Dictionary = _swipe_start[event.index]
 	_swipe_start.erase(event.index)
 	var swipe: Vector2 = event.position - start["pos"]
-	if swipe.y >= SWIPE_CROUCH_MIN_PX and absf(swipe.x) <= swipe.y * SWIPE_CROUCH_SLANT \
+	if int(SettingsManager.get_setting("crouch_input", 0)) == CROUCH_INPUT_DISABLED:
+		return
+	var height := get_viewport().get_visible_rect().size.y
+	var threshold := clampf(height * 0.23, 96.0, SWIPE_CROUCH_MIN_PX)
+	if swipe.y >= threshold and absf(swipe.x) <= swipe.y * SWIPE_CROUCH_SLANT \
 			and Time.get_ticks_msec() - int(start["ms"]) <= SWIPE_CROUCH_MAX_MS:
 		_crouch_toggled = not _crouch_toggled
+		_pulse(10)
 
 ## Follows every finger down in the look zone; the moment the second one lands together with the first, the pair
 ## is a pinch and neither of them is a crouch swipe any more.
@@ -785,12 +814,15 @@ func _physics_process(delta: float) -> void:
 		# so it stops on death/menu like the FPS sampling above.
 		_since_hurt += delta
 		var health := hp
+		if health > 0.0 and health < stats.max_hp * AudioManager.LOW_HP_THRESHOLD:
+			_heartbeat(health / stats.max_hp, Time.get_ticks_msec())
 		if health > 0.0 and health < stats.max_hp:
 			var regen_lvl: int = SkillTreeManager.get_skill_level(&"health_regen") if SkillTreeManager else 0
 			if regen_lvl > 0:
 				heal(2.0 * regen_lvl * delta)
 			elif _since_hurt >= _REGEN_DELAY_SEC:
 				heal(_BASE_HP_REGEN_PER_SEC * delta)
+	_sample_touch_aim(delta)
 	# A stun must count down even on frames where movement is blocked.
 	# Keep it independent of the locker / scripted movement lock.
 	if _in_hiding and (not is_instance_valid(_hiding_spot) or not _hiding_spot.is_inside_tree() or _hiding_spot.is_queued_for_deletion()):
@@ -1273,8 +1305,10 @@ func _try_pulse(milliseconds: int, gap_ms: int = 0) -> bool:
 
 
 func _network_pulse(milliseconds: int, full: bool = false) -> void:
-	if _pending_pulse_ms > 0 or not _can_pulse():
+	# A real network milestone takes precedence over a delayed shot accent.
+	if (_pending_pulse_ms > 0 and not _hit_pending) or not _can_pulse():
 		return
+	_hit_pending = false
 	_pending_pulse_ms = milliseconds
 	_full_tail_pending = full
 	set_process(true)
@@ -1307,6 +1341,15 @@ func _cancel_pulses() -> void:
 	set_process(false)
 	_pending_pulse_ms = 0
 	_full_tail_pending = false
+	_hit_pending = false
+
+
+func _heartbeat(ratio: float, now_ms: int) -> void:
+	if ratio <= 0.0 or ratio >= AudioManager.LOW_HP_THRESHOLD or now_ms < _next_heartbeat_ms:
+		return
+	_next_heartbeat_ms = now_ms + int(lerpf(980.0, 1450.0, ratio / AudioManager.LOW_HP_THRESHOLD))
+	if _since_hurt >= 0.3 and not InputService.attack_held:
+		_pulse(8)
 
 
 func _pickup_pulse(_id: StringName, _amount: int) -> void:
@@ -1354,6 +1397,11 @@ func _publish_flashlight_state(switch_pressed: bool = false) -> void:
 
 func toggle_flashlight() -> void:
 	if battery <= 0.0:
+		var now := Time.get_ticks_msec()
+		if gameplay_active and GameManager.is_playing() and now >= _next_empty_light_ms:
+			_next_empty_light_ms = now + 2400
+			EventBus.inventory_notice.emit(LocalizationManager.t("HUD_BATTERY_LOW"))
+			_pulse(24)
 		return
 	_light_died = false
 	flashlight_enabled = not flashlight_enabled
@@ -2189,8 +2237,22 @@ func _on_attack_hit(body: Node) -> void:
 			body.apply_knockback(kb_dir * cd3["knockback"])
 
 
-func confirm_weapon_hit(milliseconds: int) -> void:
+func weapon_fired(milliseconds: int) -> void:
 	_pulse(milliseconds)
+
+
+func confirm_weapon_hit(milliseconds: int) -> void:
+	# Fire and contact share a frame. Give the motor a separate beat after
+	# the shot, bounded to one pending pulse even on a shotgun blast.
+	if _pending_pulse_ms == 0 and _can_pulse():
+		_hit_pending = true
+		_pending_pulse_ms = milliseconds
+		set_process(true)
+
+
+func weapon_reloaded() -> void:
+	_pulse(14)
+
 
 ## Camera kick follows the shot, without changing the aim used by the ray.
 func apply_recoil(amount: float) -> void:
