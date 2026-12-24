@@ -83,14 +83,25 @@ static func build(screen: Control, loss: bool = false) -> VBoxContainer:
 		content.draw_rect(Rect2(0, y, content.size.x, 1), Color(accent, 0.32))
 		content.draw_rect(Rect2(0, y, minf(content.size.x, 64.0), 2), accent))
 	UnslopThemeStyler.glass_surface(panel, PANEL_COLOR, 1.0)
-	var fit: Callable = _fit.bind(screen, scroll, center, panel, content, style, loss)
-	screen.resized.connect(fit)
-	# A bound static method compares equal across screens. Give each sheet its own listener.
-	var on_insets := func() -> void: fit.call()
+	# Capture WeakRefs so a sheet closed on its opening frame never triggers freed-capture errors.
+	var screen_ref: WeakRef = weakref(screen)
+	var scroll_ref: WeakRef = weakref(scroll)
+	var center_ref: WeakRef = weakref(center)
+	var panel_ref: WeakRef = weakref(panel)
+	var content_ref: WeakRef = weakref(content)
+	var on_insets := func() -> void:
+		var sc: Control = screen_ref.get_ref() as Control
+		var sr: ScrollContainer = scroll_ref.get_ref() as ScrollContainer
+		var ct: CenterContainer = center_ref.get_ref() as CenterContainer
+		var pn: PanelContainer = panel_ref.get_ref() as PanelContainer
+		var co: VBoxContainer = content_ref.get_ref() as VBoxContainer
+		if sc != null and sc.is_inside_tree() and sr != null and ct != null and pn != null and co != null:
+			_fit(sc, sr, ct, pn, co, style, loss)
+	screen.resized.connect(on_insets)
 	UniversalMobileViewport.insets_changed.connect(on_insets)
 	screen.tree_exiting.connect(UniversalMobileViewport.insets_changed.disconnect.bind(on_insets), CONNECT_ONE_SHOT)
-	screen.visibility_changed.connect(fit)
-	fit.call_deferred()
+	screen.visibility_changed.connect(on_insets)
+	on_insets.call_deferred()
 	return content
 
 const ENDING_ART: Dictionary = {
@@ -192,7 +203,7 @@ static func _wrap_nested(node: Node, unit: float) -> void:
 		elif child is Button:
 			var button := child as Button
 			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			var touch := 52.0 if button.theme_type_variation == &"PrimaryAction" else 48.0
+			var touch := 52.0 if button.theme_type_variation == &"PrimaryAction" else UISFX.pulse_touch_height()
 			button.custom_minimum_size = Vector2(0, maxf(touch * unit, UiScale.min_touch()))
 		_wrap_nested(child, unit)
 

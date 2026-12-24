@@ -264,6 +264,10 @@ var _save_timer: Timer
 var _high_contrast_timer: Timer
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		flush_pending_settings()
+
 func _exit_tree() -> void:
 	if is_inside_tree() and get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)
@@ -518,8 +522,9 @@ func _apply_brightness() -> void:
 	var env: Environment = _find_environment()
 	if env == null:
 		return
-	env.adjustment_enabled = true
-	env.adjustment_brightness = clampf(float(_settings.get("brightness", 1.0)), 0.75, 1.65)
+	var b: float = clampf(float(_settings.get("brightness", 1.0)), 0.75, 1.65)
+	env.adjustment_enabled = env.adjustment_enabled or not is_equal_approx(b, 1.0) or (env.adjustment_color_correction != null)
+	env.adjustment_brightness = b
 
 func set_high_contrast(enabled: bool) -> void:
 	_settings["high_contrast"] = enabled

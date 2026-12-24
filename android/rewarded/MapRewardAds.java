@@ -133,32 +133,45 @@ public final class MapRewardAds extends GodotPlugin {
                 ? activity : null;
     }
 
+    private void runOnUi(Runnable task) {
+        if (Looper.myLooper() == Looper.getMainLooper()) task.run();
+        else ui.post(task);
+    }
+
     @Override public void onMainDestroy() {
         destroyed = true;
-        clearReview();
-        showingReceipt = null;
-        ui.removeCallbacksAndMessages(null);
-        earnedReceipt.set(null);
-        pending = null;
-        clearPreload();
-        closePrivacy();
+        runOnUi(() -> {
+            clearReview();
+            showingReceipt = null;
+            ui.removeCallbacksAndMessages(null);
+            earnedReceipt.set(null);
+            pending = null;
+            clearPreload();
+            closePrivacy();
+        });
         super.onMainDestroy();
     }
 
     @Override public void onMainPause() {
-        foreground = false;
-        clearReview();
-        // Fullscreen playback itself pauses Godot. Keep its dismissal/reward callbacks.
-        closePrivacy();
-        clearPreload();
-        if (pending != null && !pending.showing) complete(pending, false);
+        runOnUi(() -> {
+            if (destroyed) return;
+            foreground = false;
+            clearReview();
+            // Fullscreen playback itself pauses Godot. Keep its dismissal/reward callbacks.
+            closePrivacy();
+            clearPreload();
+            if (pending != null && !pending.showing) complete(pending, false);
+        });
         super.onMainPause();
     }
 
     @Override public void onMainResume() {
         super.onMainResume();
-        foreground = true;
-        if (retryUnit != null && pending == null && !ui.hasCallbacks(retryLoad)) schedulePreload(retryUnit);
+        runOnUi(() -> {
+            if (destroyed) return;
+            foreground = true;
+            if (retryUnit != null && pending == null && !ui.hasCallbacks(retryLoad)) schedulePreload(retryUnit);
+        });
     }
 
     private void clearReview() {
@@ -214,7 +227,9 @@ public final class MapRewardAds extends GodotPlugin {
             if (!reviewReady(ticket)) return;
             try {
                 Activity activity = liveActivity();
-                if (canReview(activity)) reviews.launchReviewFlow(activity, reviewInfo);
+                if (canReview(activity) && reviews != null && reviewInfo != null) {
+                    reviews.launchReviewFlow(activity, reviewInfo);
+                }
             } catch (RuntimeException | LinkageError unavailable) {
                 // No fallback dialog. Only Google Play may solicit the review.
             } finally {

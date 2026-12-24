@@ -187,6 +187,7 @@ func _ready() -> void:
 	_setup_fps()
 	_crosshair.pivot_offset = _crosshair.size * 0.5
 	_hit_marker.pivot_offset = _hit_marker.size * 0.5
+	_setup_reticle_materials()
 	_reload_ring = Control.new()
 	_reload_ring.name = "ReloadRing"
 	_reload_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -726,13 +727,54 @@ func _pick_noise_color(v: float) -> Color:
 @onready var _crosshair: TextureRect = $Crosshair
 @onready var _hit_marker: TextureRect = $HitMarker
 var _hit_tween: Tween
+var _crosshair_mat: ShaderMaterial
+var _hit_marker_mat: ShaderMaterial
+
+const _RETICLE_OUTLINE_SHADER := preload("res://assets/shaders/ui_reticle_outline.gdshader")
+const CROSSHAIR_OUTLINE_COLOR := Color(0.0235294, 0.0588235, 0.0745098, 0.95)
+const CROSSHAIR_OUTLINE_PX: float = 1.5
+const RELOAD_OUTLINE_WIDTH: float = 6.0
+const RELOAD_ARC_WIDTH: float = 3.0
 
 const _CROSSHAIR_NAMES: Dictionary = {
-	"default": Color(0.541, 0.451, 0.220, 0.85),   # brass-dim, hipfire
-	"aim": Color(0.788, 0.635, 0.290, 0.95),        # brass, aiming down sights
-	"enemy":  Color(0.752941, 0.223529, 0.168627, 0.95),     # ember
-	"disabled": Color(0.352941, 0.290196, 0.164706, 0.6),    # panel-edge (недоступно/прицел-вне-врага)
+	"default": Color(0.88, 0.76, 0.44, 0.92),   # bright aged brass, hipfire (>= 10:1 vs dark, outlined for sodium)
+	"aim": Color(0.96, 0.85, 0.50, 0.98),       # lit sodium brass, aiming down sights
+	"enemy": Color(0.96, 0.36, 0.28, 0.98),     # ember alert
+	"disabled": Color(0.74, 0.70, 0.62, 0.88),  # muted weathered brass (empty mag)
 }
+
+static func _srgb_to_linear_channel(c: float) -> float:
+	return c / 12.92 if c <= 0.04045 else pow((c + 0.055) / 1.055, 2.4)
+
+static func relative_luminance(col: Color) -> float:
+	return 0.2126 * _srgb_to_linear_channel(col.r) + 0.7152 * _srgb_to_linear_channel(col.g) + 0.0722 * _srgb_to_linear_channel(col.b)
+
+static func blend_over(fg: Color, bg: Color) -> Color:
+	var a := clampf(fg.a, 0.0, 1.0)
+	return Color(lerpf(bg.r, fg.r, a), lerpf(bg.g, fg.g, a), lerpf(bg.b, fg.b, a), 1.0)
+
+static func wcag_contrast(a: Color, b: Color) -> float:
+	var la := relative_luminance(a)
+	var lb := relative_luminance(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+func _setup_reticle_materials() -> void:
+	if _crosshair != null:
+		_crosshair_mat = ShaderMaterial.new()
+		_crosshair_mat.shader = _RETICLE_OUTLINE_SHADER
+		_crosshair_mat.set_shader_parameter(&"outline_color", CROSSHAIR_OUTLINE_COLOR)
+		_crosshair_mat.set_shader_parameter(&"fg_color", _CROSSHAIR_NAMES["default"])
+		_crosshair_mat.set_shader_parameter(&"outline_px", CROSSHAIR_OUTLINE_PX)
+		_crosshair_mat.set_shader_parameter(&"use_fg_override", true)
+		_crosshair.material = _crosshair_mat
+		_crosshair.modulate = _CROSSHAIR_NAMES["default"]
+	if _hit_marker != null:
+		_hit_marker_mat = ShaderMaterial.new()
+		_hit_marker_mat.shader = _RETICLE_OUTLINE_SHADER
+		_hit_marker_mat.set_shader_parameter(&"outline_color", CROSSHAIR_OUTLINE_COLOR)
+		_hit_marker_mat.set_shader_parameter(&"outline_px", CROSSHAIR_OUTLINE_PX)
+		_hit_marker_mat.set_shader_parameter(&"use_fg_override", false)
+		_hit_marker.material = _hit_marker_mat
 
 var _reticle_weapon: WeaponBase
 var _reload_progress := -1.0
@@ -760,8 +802,8 @@ func _draw_reload_arc() -> void:
 	if _reload_progress < 0.0:
 		return
 	var radius := maxf(22.0, _crosshair.size.x * 0.45)
-	_reload_ring.draw_arc(Vector2.ZERO, radius, 0.0, TAU, 48, Color(ThemeProvider.COLOR_BG_DARK, 0.87), 5.0, true)
-	_reload_ring.draw_arc(Vector2.ZERO, radius, -PI * 0.5, TAU * _reload_progress - PI * 0.5, 48, ThemeProvider.COLOR_SODIUM, 3.0, true)
+	_reload_ring.draw_arc(Vector2.ZERO, radius, 0.0, TAU, 48, CROSSHAIR_OUTLINE_COLOR, RELOAD_OUTLINE_WIDTH, true)
+	_reload_ring.draw_arc(Vector2.ZERO, radius, -PI * 0.5, TAU * _reload_progress - PI * 0.5, 48, ThemeProvider.COLOR_SODIUM, RELOAD_ARC_WIDTH, true)
 
 
 func _update_crosshair(state: StringName) -> void:
@@ -771,7 +813,10 @@ func _update_crosshair(state: StringName) -> void:
 	if _crosshair == null:
 		return
 	if _CROSSHAIR_NAMES.has(state):
-		_crosshair.modulate = _CROSSHAIR_NAMES[state]
+		var col: Color = _CROSSHAIR_NAMES[state]
+		_crosshair.modulate = col
+		if _crosshair_mat != null:
+			_crosshair_mat.set_shader_parameter(&"fg_color", col)
 	_base_scale = 0.7 if state == &"aim" else 1.0
 	_track_reticle(_reticle_weapon)
 

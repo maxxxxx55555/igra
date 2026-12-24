@@ -65,6 +65,8 @@ func _notification(what: int) -> void:
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
 			if what == NOTIFICATION_APPLICATION_FOCUS_OUT and QaLaunchGuard.qa_launch:
 				return
+			# Flush debounced user settings before Android can kill the backgrounded process.
+			SettingsManager.flush_pending_settings()
 			# Android can deliver either edge first. AudioManager and InputService
 			# own their matching suspend flags, including the previous Master mute.
 			var suspended := _app_paused or _focus_lost
