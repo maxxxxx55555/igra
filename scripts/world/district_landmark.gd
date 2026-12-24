@@ -11,9 +11,9 @@ const BODY_COLOR := Color("#817e77")
 const GLOW_COLOR := Color("#d4a94e")
 const BODY_SELF_GLOW := Color(0.024, 0.059, 0.075)
 ## Per power stage (DARK, PARTIAL, STREETS, FULL): the emission energy of the glowing parts, the share of the body's self-glow, the opacity of the halo.
-const GLOW_BY_STAGE: Array[float] = [0.0, 0.03, 0.07, 0.13]
+const GLOW_BY_STAGE: Array[float] = [0.0, 0.05, 0.11, 0.19]
 const BODY_BY_STAGE: Array[float] = [0.0, 0.05, 0.12, 0.22]
-const HALO_BY_STAGE: Array[float] = [0.0, 0.014, 0.024, 0.038]
+const HALO_BY_STAGE: Array[float] = [0.0, 0.030, 0.050, 0.075]
 ## A halo that hugs the silhouette: the 110 m quad of the first version filled a third of the sky with flat brass (decision HALO-27).
 const HALO_SIZE := Vector2(31.0, 26.0)
 const HALO_BEHIND_M: float = 16.0

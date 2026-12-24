@@ -53,6 +53,10 @@ const HOLD_LENS: float = 40.0
 const HOLD_YAW: float = 0.14
 const _Motion := preload("res://scripts/weapons/viewmodel_motion.gd")
 const _B10 := preload("res://scripts/art/b10_assets.gd")
+const _Flare := preload("res://scripts/effects/muzzle_flare.gd")
+const _Lamps := preload("res://scripts/world/lamp_ground.gd")
+## A flash burns ahead of the gun and a little over it: only the edges that turn away from the eye catch it.
+const FLASH_ON_STEEL := Vector4(-0.12, 0.28, -0.95, 2.0)
 ## Bounce on the gun and gloves by district stage, and off the lit beam. DARK without a beam stays black.
 const FILL_BY_STAGE: Array[float] = [0.0, 0.42, 0.66, 0.80]
 const BEAM_FILL: float = 0.62
@@ -64,6 +68,7 @@ var _part: Node3D
 var _pump_grip: ShaderMaterial
 var _rack_age := -1.0
 var _fill_district: StringName
+var _lamp_sent := Vector4.INF
 
 
 func _enter_tree() -> void:
@@ -97,6 +102,18 @@ func _process(delta: float) -> void:
 		hold.x *= minf(1.0, viewport.get_visible_rect().size.aspect() * 9.0 / 16.0)  # a 4:3 tablet is narrower: the gun moves in with its edge
 		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, HOLD_YAW), hold) * offset
 		_tick_rack(delta)
+		_light_steel(weapon, cam)
+
+
+## The street lamps slide along the steel as the player walks under them, and a shot flashes on its edges.
+func _light_steel(weapon: WeaponBase, cam: Camera3D) -> void:
+	var lamp := _Lamps.near_lamp(cam)
+	var flare := weapon.get_node_or_null(^"MuzzleFlare") as _Flare
+	if flare != null:
+		lamp = lamp.lerp(FLASH_ON_STEEL, flare.heat())
+	if not lamp.is_equal_approx(_lamp_sent):
+		_lamp_sent = lamp
+		_Weapons.set_lamp(equipped, lamp)
 
 
 func _rack(model: Node3D) -> void:
@@ -184,10 +201,14 @@ func _spawn(id: StringName) -> void:
 	weapon.set_shooter(get_parent() as Node3D)
 	var model := _Weapons.model(id)
 	weapon.muzzle_local = model.position + _Weapons.tip_offset(id)
+	var flare := _Flare.new()
+	flare.setup(id)
+	flare.position = weapon.muzzle_local
 	weapon.fired.connect(func() -> void:
 		ProgressTracker.shots += 1
 		_motion.kick(weapon.recoil, id)
-		_rack(model))
+		_rack(model)
+		flare.fire(weapon.fire_rate))
 	weapon.reloaded.connect(_rack.bind(model))
 	weapon.ammo_changed.connect(func(_current: int, _mag: int) -> void:
 		if weapon == get_current_weapon():
@@ -197,6 +218,7 @@ func _spawn(id: StringName) -> void:
 	add_child(weapon)
 	SecurityVault.set_guarded_int(StringName("runtime_magazine_%s" % id), weapon.max_ammo)
 	weapon.add_child(model)
+	weapon.add_child(flare)
 	# The authored palms share the grip frame. Only the support palm follows the pump.
 	_B10.add_hands(weapon, model.position)
 	var grip := _Weapons.fit_gloves(weapon, id)
@@ -269,6 +291,7 @@ func equip(id: StringName) -> bool:
 	var weapon := get_current_weapon()
 	weapon.weapon_name = StringName(_display_name(id))
 	weapon.visible = true
+	_lamp_sent = Vector4.INF
 	_motion.draw(id)
 	# Equip and fire may occur in the same input frame.
 	_process(0.0)

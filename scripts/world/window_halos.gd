@@ -1,6 +1,6 @@
 extends RefCounted
 ## WindowHalos (Session 28, V1): the faint glow a lit pane throws on the wall round it. One MultiMesh of larger additive quads a centimetre behind the glass, one per pane (window_halo.gdshader), lit with the panes by
-## their power stage. The skyline owns the panes and sets each halo's colour to its pane's lamp (black for a dark pane, which adds nothing); it builds none at the Low tier, which has no panes.
+## their power stage. The skyline owns the panes and sets each halo's colour to its pane's lamp (black for a dark pane, which adds nothing); the Low tier keeps them hidden.
 
 const _SHADER := preload("res://assets/shaders/window_halo.gdshader")
 ## The quad is this many times the pane. It is never drawn without power.

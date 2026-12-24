@@ -25,6 +25,11 @@ const _GLOVE_SHADER := preload("res://assets/shaders/viewmodel_glove.gdshader")
 const _GRIME := preload("res://assets/textures/pbr/rusted_metal_rough.webp")
 const _SODIUM_FACADE := preload("res://shaders/building_facade_sodium.gdshader")
 
+const _COTTAGES := preload("res://scripts/world/house_row.gd")
+
+## The two window openings of a bay, a step in front of their blind backs, and the size of their glass over the skyline's quad.
+const BAY_GLASS: Array[Vector3] = [Vector3(-1.12, 2.77, 0.165), Vector3(1.12, 2.77, 0.165)]
+const BAY_SASH := Vector3(0.80, 0.60, 1.0)
 const FACADE_RANGE_M: float = 46.0
 const FACADE_LOW_RANGE_M: float = 28.0
 const CREATURE_RANGE_M: float = 26.0
@@ -58,7 +63,8 @@ static func _lod(node: GeometryInstance3D, near: float, far: bool) -> void:
 ## Add high/low masonry-bay MultiMeshes per facade direction. `fronts` and
 ## `widths` are the same arrays skyline.gd already builds for the sign bands.
 static func add_facade_bays(sky: Node3D, district_id: StringName, fronts: Array, widths: Array) -> void:
-	if sky == null or fronts.is_empty():
+	# A cottage keeps its own front: a panel bay hid every window it had (scripts/world/house_row.gd).
+	if sky == null or fronts.is_empty() or district_id in _COTTAGES.DISTRICTS:
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("b10_bays_" + String(district_id))
@@ -71,9 +77,7 @@ static func add_facade_bays(sky: Node3D, district_id: StringName, fronts: Array,
 			near_xf[direction] = transforms
 		var group: Array[Transform3D] = near_xf[direction]
 		var w: float = float(widths[i]) if i < widths.size() else 8.0
-		var count: int = maxi(1, int(w / 3.8))
-		for k in count:
-			var x: float = -w * 0.5 + (float(k) + 0.5) * (w / float(count))
+		for x: float in bay_axes(w):
 			var bay := frame * Transform3D(Basis.IDENTITY, Vector3(x, 0.0, 0.34))
 			# Small deterministic yaw/scale variation keeps the ring from tiling.
 			bay = bay * Transform3D(Basis(Vector3.UP, rng.randf_range(-0.008, 0.008)), Vector3.ZERO)
@@ -95,6 +99,14 @@ static func add_facade_bays(sky: Node3D, district_id: StringName, fronts: Array,
 			_lod(hi, near, false)
 		if lo != null:
 			_lod(lo, near, true)
+
+## Where the bays stand along a front of `w` metres.
+static func bay_axes(w: float) -> PackedFloat32Array:
+	var count: int = maxi(1, int(w / 3.8))
+	var axes := PackedFloat32Array()
+	for k in count:
+		axes.append(-w * 0.5 + (float(k) + 0.5) * (w / float(count)))
+	return axes
 
 static func _multimesh(node_name: String, mesh: Mesh, xf: Array[Transform3D], mat: Material, parent: Node3D) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()

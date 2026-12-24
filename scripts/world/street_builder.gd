@@ -51,10 +51,7 @@ const _TEX_CONCRETE := _PBR.ROOT + "soviet_panel_albedo.webp"
 ## Fallback for packages without a complete seamless set.
 const W2_ASPHALT_ALBEDO := "res://assets/textures/wave2/wet_asphalt_albedo.png"
 const W2_ASPHALT_NORMAL := "res://assets/textures/wave2/wet_asphalt_normal.png"
-const W2_ASPHALT_ORM := "res://assets/textures/wave2/wet_asphalt_orm.png"
 const _DAMAGE_DECAL := preload("res://assets/shaders/road_damage_decal.gdshader")
-const _DAMAGE_ALBEDO := "res://assets/textures/pbr/wet_asphalt_albedo.webp"
-const _DAMAGE_NORMAL := "res://assets/textures/pbr/wet_asphalt_normal.webp"
 const _ROAD := preload("res://assets/shaders/soviet_road.gdshader")
 const _CANON_PUDDLE_MASK := "res://assets/textures/menu_canon_pbr/menu_asphalt_puddle_mask.webp"
 const _V2_PUDDLE_MASK := "res://assets/textures/visual_v2/asphalt_puddle_mask_v2.webp"
@@ -175,7 +172,9 @@ func _make_marking_mesh() -> PlaneMesh:
 	var paint := ShaderMaterial.new()
 	paint.shader = _ROAD
 	paint.set_shader_parameter(&"paint", 1.0)
-	paint.set_shader_parameter(&"tint", _finish[Finish.PAINT])
+	# The table holds the paint of a dry, unlit street. Wet, it is a third as bright as a new line, and leads down the road.
+	var pigment: Vector3 = _finish[Finish.PAINT]
+	paint.set_shader_parameter(&"tint", pigment * 1.40 + Vector3(0.185, 0.192, 0.190))
 	_surfaces.append(paint)
 	m.material = paint
 	return m
@@ -184,10 +183,6 @@ func _make_marking_mesh() -> PlaneMesh:
 func _make_damage_mesh() -> PlaneMesh:
 	var mat := ShaderMaterial.new()
 	mat.shader = _DAMAGE_DECAL
-	var albedo: String = _DAMAGE_ALBEDO if ResourceLoader.exists(_DAMAGE_ALBEDO) else W2_ASPHALT_ALBEDO
-	var normal: String = _DAMAGE_NORMAL if ResourceLoader.exists(_DAMAGE_NORMAL) else W2_ASPHALT_NORMAL
-	mat.set_shader_parameter("albedo_tex", load(albedo) as Texture2D)
-	mat.set_shader_parameter("normal_tex", load(normal) as Texture2D)
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2(2.2, 0.9)
 	mesh.material = mat
@@ -200,15 +195,25 @@ func _paving(tint: Color, height: float) -> ShaderMaterial:
 	mat.set_shader_parameter(&"surface", 1.0)
 	mat.set_shader_parameter(&"tex", preload("res://assets/textures/pbr/cracked_concrete_albedo.webp"))
 	mat.set_shader_parameter(&"normal_tex", preload("res://assets/textures/pbr/cracked_concrete_normal.webp"))
-	mat.set_shader_parameter(&"fine_aggregate", preload("res://assets/textures/pbr/wet_asphalt_albedo.webp"))
-	# Keep individual districts and raised kerbs distinct inside a charcoal
-	# pigment range. source_color handles the renderer-specific conversion.
+	# Wet concrete, not charcoal: a flag throws back a twentieth of the light and the moon can find the edge of a walk.
+	# Keep individual districts and raised kerbs distinct inside that narrow range of greys.
 	var tone := clampf(inverse_lerp(0.18, 0.49, tint.get_luminance()), 0.0, 1.0)
-	mat.set_shader_parameter(&"paving_tint", Color("#1a1d1f").lerp(Color("#26292b"), tone))
+	mat.set_shader_parameter(&"paving_tint", Color("#373c40").lerp(Color("#4c5256"), tone))
 	mat.set_shader_parameter(&"concrete_roughness", 0.88 if height > 0.1 else 0.85)
-	mat.set_shader_parameter(&"concrete_specular", 0.10 if height > 0.1 else 0.085)
+	mat.set_shader_parameter(&"concrete_specular", 0.16 if height > 0.1 else 0.14)
+	mat.set_shader_parameter(&"limewash", 0.50 if height > 0.1 else 0.0)
 	_surfaces.append(mat)
 	return mat
+
+
+## The table names the hue of a district's asphalt and how it stands to the others. The scan it multiplies has a mean of 0.27, so
+## the pigment is lifted to a worn, wet road: 0.18 in the suburbs, 0.22 on the concrete yards of the power sites.
+static func _wet_pigment(finish: Color) -> Color:
+	var tone := clampf(inverse_lerp(0.33, 0.50, finish.get_luminance()), 0.0, 1.0)
+	var lift := lerpf(0.68, 0.82, tone) / maxf(finish.get_luminance(), 0.05)
+	# Wet tar is a cold grey under every lamp; the district keeps half of its own hue.
+	var cold := Color(0.95, 1.0, 1.07) * lerpf(0.68, 0.82, tone)
+	return Color(finish.r * lift, finish.g * lift, finish.b * lift).lerp(cold, 0.5)
 
 
 func _asphalt() -> ShaderMaterial:
@@ -220,7 +225,6 @@ func _asphalt() -> ShaderMaterial:
 	if not seamless:
 		mat.set_shader_parameter(&"albedo_tex", load(W2_ASPHALT_ALBEDO))
 		mat.set_shader_parameter(&"normal_tex", load(W2_ASPHALT_NORMAL))
-		mat.set_shader_parameter(&"roughness_tex", load(W2_ASPHALT_ORM))
 	mat.set_shader_parameter(&"puddle_mask_tex", load(_V2_PUDDLE_MASK if low else _CANON_PUDDLE_MASK))
 	mat.set_shader_parameter(&"wetness", 0.62 if low else 0.78)
 	var grain: Vector3 = _finish[Finish.GRAIN]
@@ -228,23 +232,16 @@ func _asphalt() -> ShaderMaterial:
 	mat.set_shader_parameter(&"dry_roughness_floor", clampf(grain.x - 0.10, 0.68, 0.86))
 	mat.set_shader_parameter(&"normal_strength", 0.74 if seamless else 0.58)
 	var asphalt: Color = _finish[Finish.ASPHALT]
-	mat.set_shader_parameter(&"tint_color", asphalt if seamless else asphalt.lightened(0.10))
-	var mist := Color(0.028, 0.040, 0.058)
+	mat.set_shader_parameter(&"tint_color", _wet_pigment(asphalt))
 	# Road wetness now binds the same single opaque surface even on Low.
-	# Keep the lower tier's cheaper mask, motion and reflected-light budget.
 	mat.set_shader_parameter(&"world_puddle_scale", grain.z)
-	mat.set_shader_parameter(&"mist_sky_tint", mist)
-	mat.set_shader_parameter(&"sodium_bounce", Color("#f0a34a"))
-	mat.set_shader_parameter(&"sodium_bounce_energy", 0.0 if low else 0.031)
 	if district_id == &"park":
 		# Same rain binding, but exposed roots and grit over dark, saturated loam.
 		mat.set_shader_parameter(&"albedo_tex", preload("res://assets/textures/pbr/dead_grass_albedo.webp"))
 		mat.set_shader_parameter(&"normal_tex", preload("res://assets/textures/pbr/dead_grass_normal.webp"))
-		mat.set_shader_parameter(&"roughness_tex", preload("res://assets/textures/pbr/dead_grass_rough.webp"))
-		mat.set_shader_parameter(&"tint_color", Color("#8d7856"))
-		mat.set_shader_parameter(&"normal_strength", 0.56)
-		mat.set_shader_parameter(&"wetness", 0.32)
-		mat.set_shader_parameter(&"sodium_bounce_energy", 0.0)
+		mat.set_shader_parameter(&"tint_color", Color(1.0, 0.90, 0.74))
+		mat.set_shader_parameter(&"normal_strength", 0.70)
+		mat.set_shader_parameter(&"wetness", 0.42)
 	_surfaces.append(mat)
 	return mat
 

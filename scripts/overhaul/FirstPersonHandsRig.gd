@@ -1,15 +1,17 @@
 class_name FirstPersonHandsRig
 extends Node3D
 
-## Camera-local wrist and lamp. The player owns aim, power and focus.
-## The brass light pipe, collar and glove share the existing body surface.
+## The torch in the player's hand: a slim lathe-turned body that comes up from the lower right corner of the view, its beam of dust and
+## the rag that wipes the lens. The player owns aim, power and focus. Like the guns it is drawn without a hand, so its tail always
+## leaves the picture at the bottom edge.
 
 const _TACTICAL_SHADER := preload("res://assets/shaders/viewmodel_tactical_pbr.gdshader")
 const _CONE_SHADER := preload("res://assets/shaders/flashlight_cone.gdshader")
+const _LAMPS := preload("res://scripts/world/lamp_ground.gd")
 const _TUNGSTEN_COLOR := Color(1.0, 0.886, 0.690, 1.0)  # #ffe2b0
 const _MAX_SAFE_DT: float = 0.05
 const _TWILIGHT_SPOT_RANGE_M: float = 22.0
-const _DUST_ORIGIN := Vector3(0.0, 0.0, -0.1425)
+const _DUST_ORIGIN := Vector3(0.0, 0.0, -0.127)
 const _DUST_LENGTH := 3.25
 const _DUST_STRENGTH := 0.024
 
@@ -23,7 +25,10 @@ var _lens_mat: ShaderMaterial = null
 var _cone_mat: ShaderMaterial = null
 var _reparenting: bool = false
 
-var _bob_t: float = 0.0
+var _breath := 0.0
+var _drop := 0.0
+var _dip := 0.0
+var _falling := 0.0
 var _stride_blend := 0.0
 var _sprint_blend := 0.0
 var _lag_rotation := Vector3.ZERO
@@ -34,9 +39,9 @@ var _pullback: float = 0.0
 var _wall_ray_cd: float = 0.0
 var _wall_ray := PhysicsRayQueryParameters3D.new()
 var _beam_ramp: float = 1.0
-var _rendered_ramp := -1.0
 var _rendered_beam := -1.0
-var _rendered_district_fill := -1.0
+var _rendered_fill := -1.0
+var _rendered_lamp := Vector4.ZERO
 var _rendered_color := Color.TRANSPARENT
 var _lamp: SpotLight3D
 var _weapons: WeaponManager
@@ -51,24 +56,36 @@ var _lag_ready: bool = false
 var _optics_synced: bool = false
 var _signal_fl_on: bool = true
 
-const _BODY_BARREL_ON: Vector3 = Vector3(0.086, 0.102, 0.118)
-const _BODY_BARREL_OFF: Vector3 = Vector3(0.012, 0.015, 0.020)
-const _BODY_FIN_ON: Vector3 = Vector3(0.078, 0.084, 0.092)
-const _BODY_FIN_OFF: Vector3 = Vector3(0.016, 0.020, 0.026)
-# Linear values (a Vector3 is not converted): tarnished brass, #7d6336 with the shine gone.
-const _BODY_BRASS_ON: Vector3 = Vector3(0.123, 0.096, 0.057)
-const _BODY_BRASS_OFF: Vector3 = Vector3(0.026, 0.020, 0.011)
-const _BODY_TARNISH_ON: Vector3 = Vector3(0.051, 0.047, 0.034)
-const _BODY_TARNISH_OFF: Vector3 = Vector3(0.018, 0.013, 0.006)
-const _MOON_RIM_ON: Vector3 = Vector3(0.095, 0.120, 0.150)
-const _MOON_RIM_OFF: Vector3 = Vector3(0.032, 0.048, 0.072)
+## Turned on a lathe from the tail to the glass: depth, radius, part, height of the turning (0 in a groove, 1 on a lip). The parts are
+## those of viewmodel_tactical_pbr.gdshader, and -1 is moulded rubber. A segment is all of the part it starts with.
+const _TURNED: Array[Vector4] = [
+	Vector4(0.1720, 0.0110, -1.0, 0.40), Vector4(0.1680, 0.0158, -1.0, 1.00), Vector4(0.1100, 0.0170, -1.0, 1.00),
+	Vector4(0.0520, 0.0168, -1.0, 1.00), Vector4(0.0475, 0.0160, -1.0, 0.70), Vector4(0.0470, 0.0144, 0.0, 0.35),
+	Vector4(0.0430, 0.0144, 0.0, 1.00), Vector4(-0.0200, 0.0144, 0.35, 0.30), Vector4(-0.0210, 0.0163, 0.70, 0.85),
+	Vector4(-0.0258, 0.0167, 0.70, 1.00), Vector4(-0.0272, 0.0152, 0.70, 0.45), Vector4(-0.0275, 0.0148, 0.35, 0.25),
+	Vector4(-0.0335, 0.0148, 0.35, 0.25), Vector4(-0.0345, 0.0184, 0.35, 0.95), Vector4(-0.0385, 0.0188, 0.35, 1.00),
+	Vector4(-0.0395, 0.0156, 0.35, 0.25), Vector4(-0.0435, 0.0160, 0.35, 0.25), Vector4(-0.0445, 0.0204, 0.35, 0.95),
+	Vector4(-0.0485, 0.0209, 0.35, 1.00), Vector4(-0.0495, 0.0178, 0.35, 0.30), Vector4(-0.0545, 0.0186, 0.35, 0.72),
+	Vector4(-0.0640, 0.0210, 0.35, 0.90), Vector4(-0.0730, 0.0242, 0.35, 0.92), Vector4(-0.0800, 0.0266, 0.35, 0.92),
+	Vector4(-0.0850, 0.0276, 0.35, 0.94), Vector4(-0.1055, 0.0280, 0.35, 0.96), Vector4(-0.1068, 0.0264, 0.35, 0.30),
+	Vector4(-0.1092, 0.0264, 0.35, 0.30), Vector4(-0.1103, 0.0286, 0.70, 0.90), Vector4(-0.1225, 0.0291, 0.70, 1.00),
+	Vector4(-0.1260, 0.0282, 0.70, 0.90), Vector4(-0.1272, 0.0262, 0.70, 0.62), Vector4(-0.1245, 0.0246, 0.70, 0.22),
+	# The dish behind the glass, and the filament.
+	Vector4(-0.1180, 0.0240, 1.0, 0.95), Vector4(-0.1080, 0.0180, 1.0, 0.72), Vector4(-0.0980, 0.0108, 1.0, 0.46),
+	Vector4(-0.0920, 0.0056, 1.0, 0.20), Vector4(-0.0900, 0.0001, 1.0, 0.00)]
+const _TURN_STEPS := 24
+## Where the torch is held, in the space of an eye with the lens of the street (half of 80 degrees). It keeps right of the hotbar and left
+## of the thumb's buttons, where the guns are.
+const _HOLD := Vector3(0.246, -0.186, -0.335)
+const _HOLD_TURN := Vector3(0.060, 0.115, -0.080)
+const _HOLD_LENS: float = 40.0
+const _BREATH_PER_SEC := 1.6
 
 
 func setup(player_node: Node3D) -> void:
 	_player = player_node
 	_rendered_beam = -1.0
-	_rendered_district_fill = -1.0
-	_rendered_ramp = -1.0
+	_rendered_fill = -1.0
 	var excluded: Array[RID] = []
 	if _player is CollisionObject3D:
 		excluded.append((_player as CollisionObject3D).get_rid())
@@ -85,8 +102,7 @@ func setup(player_node: Node3D) -> void:
 		_build_torch()
 	if _rag_node == null:
 		_build_rag()
-	_sync_district_fill()
-	_apply_viewmodel_brightness(_beam_ramp)
+	_sync_fill()
 	call_deferred("_attach_to_camera")
 	call_deferred("_sync_flashlight_optics")
 
@@ -147,117 +163,12 @@ func _build_torch() -> void:
 	_torch_node = Node3D.new()
 	_torch_node.name = "HeldFlashlight"
 
-	# 1) Draw Call 1: Single lathe-machined tactical body (anodized barrel + cooling fins + brass bezel + recessed parabolic reflector/core)
+	# 1) The body, one draw: the lathe work and the switch on its back.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs: int = 24
-	# Profile points along -Z: [z, radius, zone_r (0=barrel, 0.35=fins, 0.70=brass, 1.0=reflector), detail_g, uv_y]
-	var profile: Array[Array] = [
-		# Rear anodized barrel (clipped cleanly off right edge of screen)
-		[0.165, 0.0235, 0.00, 0.50, 0.02],
-		[0.015, 0.0235, 0.00, 0.50, 0.45],
-		[-0.022, 0.0238, 0.00, 0.55, 0.58],
-		[-0.026, 0.0268, 0.35, 0.85, 0.60],
-		# Machined cooling fins (3 crisp narrow milled heatsink rings)
-		[-0.032, 0.0292, 0.35, 1.00, 0.62],
-		[-0.035, 0.0292, 0.35, 1.00, 0.63],
-		[-0.037, 0.0260, 0.35, 0.25, 0.64],
-		[-0.041, 0.0260, 0.35, 0.25, 0.65],
-		[-0.043, 0.0295, 0.35, 1.00, 0.66],
-		[-0.047, 0.0295, 0.35, 1.00, 0.67],
-		[-0.049, 0.0260, 0.35, 0.25, 0.68],
-		[-0.053, 0.0260, 0.35, 0.25, 0.69],
-		[-0.055, 0.0300, 0.35, 1.00, 0.70],
-		[-0.060, 0.0300, 0.35, 1.00, 0.72],
-		[-0.065, 0.0332, 0.35, 0.90, 0.74],
-		# Milled tarnished brushed-brass bezel collar & tactical crown
-		[-0.068, 0.0342, 0.70, 0.96, 0.76],
-		[-0.075, 0.0342, 0.70, 0.84, 0.78],
-		[-0.077, 0.0328, 0.35, 0.22, 0.79],
-		[-0.103, 0.0328, 0.35, 0.78, 0.84],
-		[-0.107, 0.0356, 0.70, 0.96, 0.85],
-		[-0.116, 0.0356, 0.70, 0.88, 0.87],
-		# One shallow machined waist, then a rolled lip. The lamp warms the lip
-		# in a gradient: no ring thinner than a pixel is left to break up.
-		[-0.121, 0.0344, 0.70, 0.42, 0.89],
-		[-0.126, 0.0348, 0.70, 0.62, 0.91],
-		[-0.131, 0.0362, 0.70, 0.94, 0.93],
-		[-0.137, 0.0360, 0.70, 0.90, 0.95],
-		[-0.141, 0.0340, 0.70, 0.80, 0.96],
-		[-0.1425, 0.0312, 0.70, 0.66, 0.97],
-		# The seat falls away behind the lip; the lens sits clear of it.
-		[-0.139, 0.0292, 0.70, 0.30, 0.98],
-		[-0.130, 0.0284, 0.70, 0.18, 0.99],
-		[-0.130, 0.0272, 1.00, 0.98, 0.99],
-		# Deeply recessed parabolic reflector dish + center tungsten emitter core
-		[-0.118, 0.0205, 1.00, 0.74, 0.99],
-		[-0.105, 0.0130, 1.00, 0.48, 0.99],
-		[-0.096, 0.0062, 1.00, 0.22, 1.00],
-		[-0.094, 0.0026, 1.00, 0.05, 1.00],
-		[-0.093, 0.0001, 1.00, 0.00, 1.00],
-	]
-	for p_idx in range(profile.size() - 1):
-		var a: Array = profile[p_idx]
-		var b: Array = profile[p_idx + 1]
-		var za: float = float(a[0])
-		var ra: float = float(a[1])
-		var zra: float = float(a[2])
-		var dga: float = float(a[3])
-		var uva: float = float(a[4])
-		var zb: float = float(b[0])
-		var rb: float = float(b[1])
-		var zrb: float = float(b[2])
-		var dgb: float = float(b[3])
-		var uvb: float = float(b[4])
-
-		var dz: float = zb - za
-		var dr: float = rb - ra
-		var n_len: float = maxf(0.0001, sqrt(dz * dz + dr * dr))
-		var nr: float = -dz / n_len
-		var nz: float = dr / n_len
-
-		for s in range(segs):
-			var u0: float = float(s) / float(segs)
-			var u1: float = float(s + 1) / float(segs)
-			var ang0: float = u0 * TAU
-			var ang1: float = u1 * TAU
-			var c0: float = cos(ang0)
-			var s0: float = sin(ang0)
-			var c1: float = cos(ang1)
-			var s1: float = sin(ang1)
-
-			var p00 := Vector3(c0 * ra, s0 * ra, za)
-			var p10 := Vector3(c1 * ra, s1 * ra, za)
-			var p11 := Vector3(c1 * rb, s1 * rb, zb)
-			var p01 := Vector3(c0 * rb, s0 * rb, zb)
-
-			var n0 := Vector3(c0 * nr, s0 * nr, nz).normalized()
-			var n1 := Vector3(c1 * nr, s1 * nr, nz).normalized()
-			# A segment is one material. Blending the zone across it would pass
-			# through every finish in between and draw a bright hairline.
-			var zone := minf(zra, zrb)
-			var col_a := Color(zone, dga, 0.0, 1.0)
-			var col_b := Color(zone, dgb, 0.0, 1.0)
-
-			st.set_normal(n0); st.set_color(col_a); st.set_uv(Vector2(u0, uva)); st.add_vertex(p00)
-			st.set_normal(n1); st.set_color(col_a); st.set_uv(Vector2(u1, uva)); st.add_vertex(p10)
-			st.set_normal(n1); st.set_color(col_b); st.set_uv(Vector2(u1, uvb)); st.add_vertex(p11)
-
-			st.set_normal(n0); st.set_color(col_a); st.set_uv(Vector2(u0, uva)); st.add_vertex(p00)
-			st.set_normal(n1); st.set_color(col_b); st.set_uv(Vector2(u1, uvb)); st.add_vertex(p11)
-			st.set_normal(n0); st.set_color(col_b); st.set_uv(Vector2(u0, uvb)); st.add_vertex(p01)
-
-	# Rounded thumb resting across the knurled grip. Bake once, not a
-	# separate material or a new model tick.
-	var pad := SphereMesh.new()
-	pad.radius = 1.0
-	pad.height = 2.0
-	pad.radial_segments = 12
-	pad.rings = 5
-	var data := pad.surface_get_arrays(0)
-	_glove_pad(st, data, Vector3(-0.019, -0.018, 0.045), Vector3(0.032, 0.043, 0.050), -0.26)
-	_glove_pad(st, data, Vector3(-0.026, 0.009, 0.009), Vector3(0.016, 0.018, 0.035), 0.38)
-	_glove_pad(st, data, Vector3(-0.023, 0.017, -0.015), Vector3(0.015, 0.014, 0.018), 0.10)
+	_turn(st)
+	_key(st, Vector3(0.0092, 0.0044, 0.0300), Vector3(0.0, 0.0156, 0.0120), Color(0.35, 0.90, 0.0))
+	_key(st, Vector3(0.0066, 0.0034, 0.0110), Vector3(0.0, 0.0189, 0.0065), Color(0.0, 1.0, 1.0))
 	_body_mat = ShaderMaterial.new()
 	_body_mat.shader = _TACTICAL_SHADER
 	_body_mat.set_shader_parameter("beam_intensity", 1.0)
@@ -274,7 +185,7 @@ func _build_torch() -> void:
 
 	# 2) Draw Call 2: Tinted recessed front glass lens
 	var lens_mesh := SphereMesh.new()
-	lens_mesh.radius = 0.0270
+	lens_mesh.radius = 0.0240
 	lens_mesh.height = 0.009
 	lens_mesh.radial_segments = 20
 	lens_mesh.rings = 4
@@ -303,7 +214,7 @@ func _build_torch() -> void:
 	front_lens.mesh = lens_mesh
 	front_lens.material_override = _lens_mat
 	front_lens.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	front_lens.position = Vector3(0.0, 0.0, -0.1315)
+	front_lens.position = Vector3(0.0, 0.0, -0.1170)
 	front_lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	front_lens.layers = 2
 	_torch_node.add_child(front_lens)
@@ -312,7 +223,7 @@ func _build_torch() -> void:
 	var cone_st := SurfaceTool.new()
 	cone_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var c_segs: int = 24
-	var r_near: float = 0.030
+	var r_near: float = 0.024
 	var r_far: float = 0.60
 	var slope := (r_far - r_near) / _DUST_LENGTH
 	for s in range(c_segs):
@@ -354,23 +265,53 @@ func _build_torch() -> void:
 	_cone_mesh.layers = 2
 	_torch_node.add_child(_cone_mesh)
 
-	_torch_node.position = Vector3(0.49, -0.11, -0.34)
-	_torch_node.rotation_degrees = Vector3(6.0, 32.0, -6.0)
+	_torch_node.position = _HOLD
+	_torch_node.rotation = _HOLD_TURN
 	add_child(_torch_node)
 
 
-func _glove_pad(st: SurfaceTool, data: Array, center: Vector3, radii: Vector3, turn: float) -> void:
-	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+## Spins the profile. The seam of the turn lies under the barrel, where nobody looks; a soft bend is smooth and a step is sharp.
+func _turn(st: SurfaceTool) -> void:
+	var slopes: Array[Vector2] = []
+	for i in _TURNED.size() - 1:
+		slopes.append(Vector2(_TURNED[i].x - _TURNED[i + 1].x, _TURNED[i + 1].y - _TURNED[i].y).normalized())
+	for i in slopes.size():
+		var a := _TURNED[i]
+		var b := _TURNED[i + 1]
+		var before := slopes[i]
+		var after := slopes[i]
+		if i > 0 and slopes[i].dot(slopes[i - 1]) > 0.80:
+			before = (slopes[i] + slopes[i - 1]).normalized()
+		if i + 1 < slopes.size() and slopes[i].dot(slopes[i + 1]) > 0.80:
+			after = (slopes[i] + slopes[i + 1]).normalized()
+		var rubber := 1.0 if a.z < 0.0 else 0.0
+		var part := maxf(a.z, 0.0)
+		for step in _TURN_STEPS:
+			var ring: Array[Vector3] = []
+			for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				var turn := float(step + corner.x) / _TURN_STEPS
+				var out := Vector2.from_angle(turn * TAU - PI * 0.5)
+				var key := a if corner.y == 0 else b
+				var slope := before if corner.y == 0 else after
+				st.set_normal(Vector3(out.x * slope.x, out.y * slope.x, -slope.y))
+				st.set_color(Color(part, key.w, rubber))
+				st.set_uv(Vector2(turn, key.x))
+				ring.append(Vector3(out.x * key.y, out.y * key.y, key.x))
+				st.add_vertex(ring.back())
+
+
+## A small box with sharp edges, laid on the barrel.
+func _key(st: SurfaceTool, size: Vector3, at: Vector3, ink: Color) -> void:
+	var box := BoxMesh.new()
+	box.size = size
+	var data := box.surface_get_arrays(0)
+	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = data[Mesh.ARRAY_NORMAL]
-	var uv: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
-	var order: PackedInt32Array = data[Mesh.ARRAY_INDEX]
-	var pad_basis := Basis(Vector3.RIGHT, turn)
-	for i in order:
-		st.set_normal((pad_basis * (normals[i] / radii)).normalized())
-		# Blue marks the glove for the shader.
-		st.set_color(Color(0.0, 0.12, 1.0))
-		st.set_uv(uv[i] * 0.42 + Vector2(0.0, 0.23))
-		st.add_vertex(center + pad_basis * (vertices[i] * radii))
+	for i: int in PackedInt32Array(data[Mesh.ARRAY_INDEX]):
+		st.set_normal(normals[i])
+		st.set_color(ink)
+		st.set_uv(Vector2(points[i].x * 10.0, at.z + points[i].z))
+		st.add_vertex(at + points[i])
 
 
 func _build_rag() -> void:
@@ -425,8 +366,8 @@ func _process(delta: float) -> void:
 		_weapons = _player.get_node_or_null(^"WeaponManager") as WeaponManager
 		if _weapons != null and not _weapons.weapon_switched.is_connected(_on_weapon_switched):
 			_weapons.weapon_switched.connect(_on_weapon_switched)
-	# Every gun brings both of its own hands. The torch leaves the frame at once
-	# and rises again from below when the gun is lowered; the player's beam stays on.
+	# The torch leaves the frame at once when a gun is drawn and rises again from
+	# below when it is lowered; the player's beam stays on.
 	var armed := _weapons != null and _weapons.has_weapon_equipped()
 	_tuck = 1.0 if armed else (0.0 if calm else move_toward(_tuck, 0.0, delta / 0.21))
 	var lower := smoothstep(0.0, 1.0, _tuck)
@@ -446,15 +387,23 @@ func _process(delta: float) -> void:
 	if _player is CharacterBody3D and (_player as CharacterBody3D).is_on_floor():
 		var vel := (_player as CharacterBody3D).velocity
 		speed = Vector2(vel.x, vel.z).length()
-	# Blend gait weights continuously: landing, walking and sprinting share one phase.
+	# Blend gait weights continuously: landing, walking and sprinting share one phase, the one the eye and the steps keep.
 	var follow := 1.0 - exp(-delta * 12.0)
 	_stride_blend = lerpf(_stride_blend, smoothstep(0.08, 2.9, speed), follow)
 	_sprint_blend = lerpf(_sprint_blend, smoothstep(3.3, 4.8, speed), follow)
-	_bob_t = fmod(_bob_t + delta * lerpf(1.4, minf(speed, 4.8) * 2.0, _stride_blend), TAU)
-	var bob_x := 0.0 if calm else sin(_bob_t) * (0.0012 + 0.0036 * _stride_blend + 0.0030 * _sprint_blend)
-	var bob_y := 0.0 if calm else (0.5 + 0.5 * cos(2.0 * _bob_t)) * (0.001 + 0.003 * _stride_blend + 0.0035 * _sprint_blend)
+	var phase_of_step: float = (_player.call("view_stride") as Vector3).x if _player.has_method("view_stride") else 0.0
+	_breath = fmod(_breath + delta * _BREATH_PER_SEC, TAU * 2.0)
+	var bob := Vector3.ZERO
+	var roll := 0.0
+	if not calm:
+		var rest := 1.0 - 0.72 * _stride_blend
+		var weight := 0.0074 * _stride_blend + 0.0050 * _sprint_blend
+		bob = Vector3(sin(phase_of_step * 0.5) * weight + sin(_breath * 0.5 + 0.8) * 0.0013 * rest,
+				sin(phase_of_step) * weight * 0.72 + sin(_breath) * 0.0026 * rest, sin(_breath + 0.9) * 0.0012 * rest)
+		roll = sin(phase_of_step * 0.5) * (0.014 * _stride_blend + 0.016 * _sprint_blend)
+	_drop = 0.0 if calm else _weigh(delta)
 
-	# Look-lag sway (trailing camera rotation smoothly, clamped tight so bezel never enters center text)
+	# Look-lag sway: the hand trails the eye, clamped so that the bezel never swings over the text in the middle.
 	var lag_euler := Vector3.ZERO
 	if _cam != null and not calm:
 		var cam_b := _cam.global_transform.basis.orthonormalized()
@@ -468,8 +417,8 @@ func _process(delta: float) -> void:
 		if trail.w < 0.0:
 			trail = -trail
 		var ang := trail.get_angle()
-		if ang > 0.055:
-			trail = Quaternion(trail.get_axis(), 0.055)
+		if ang > 0.085:
+			trail = Quaternion(trail.get_axis(), 0.085)
 		# The housing catches up a beat after the wrist, not after the light ray.
 		var target := trail.get_euler()
 		# Accelerate the catch-up at a reversal so a fast swipe never drags
@@ -498,43 +447,40 @@ func _process(delta: float) -> void:
 				_pullback_target = 0.0
 	_pullback = lerpf(_pullback, _pullback_target, 1.0 - exp(-delta * 14.0))
 
-	# Aspect-aware right-edge framing: rear half stays cleanly clipped off the right border
-	# and front bezel stays well clear of the center-bottom tutorial/subtitle box at 1280x720 and mobile ratios.
 	if _torch_node != null:
-		var aspect: float = 16.0 / 9.0
-		var half_tan_y: float = tan(deg_to_rad(40.0))
-		var vp := get_viewport()
-		if vp != null:
-			var vsz := vp.get_visible_rect().size
-			if vsz.y > 1.0:
-				aspect = vsz.x / vsz.y
-		if _cam != null:
-			half_tan_y = tan(deg_to_rad(_cam.fov * 0.5))
-		var base_z: float = -0.34
-		var edge_x: float = (-base_z) * half_tan_y * aspect
-		var edge_y: float = (-base_z) * half_tan_y
-
 		var fl_on: bool = bool(_player.get("flashlight_enabled")) if "flashlight_enabled" in _player else _signal_fl_on
 		_signal_fl_on = fl_on
 		_torch_node.visible = _wipe_t <= 0.0 and not armed
 		_update_bezel(fl_on, reduce_flash, calm, delta)
-		var sprint_dip := 0.0 if calm else -0.022 * _sprint_blend
 
-		var anchor_x := edge_x * (0.947 + lower * 0.47) + bob_x + _pullback * 0.30 - _swing * 0.037
-		var anchor_y := -edge_y * (0.38 + lower * 0.82) - bob_y + sprint_dip
-		anchor_y += _swing * 0.018 + _surge * 0.009 - (0.0 if calm else _warning * 0.0035)
-		var anchor_z := base_z + _pullback + lower * 0.025 + _surge * 0.013 - _swing * 0.028
-		_torch_node.position = Vector3(anchor_x, anchor_y, anchor_z)
-		_torch_node.rotation = Vector3(
-			deg_to_rad(4.5) + lag_euler.x * 0.55 - _pullback * 0.6 - lower * 0.28 + _surge * 0.042,
-			deg_to_rad(12.0) + lag_euler.y * 0.55 - _pullback * 0.4,
-			deg_to_rad(-4.5) + lag_euler.z * 0.35 - _swing * 0.13
-		)
+		# A narrow tablet brings its edge in and the torch with it; a long phone gives it a little more room.
+		var aspect := get_viewport().get_visible_rect().size.aspect()
+		var run := 0.0 if calm else _sprint_blend
+		var at := _HOLD + bob
+		at.x *= clampf(aspect * 0.5, 0.80, 1.10)
+		at += Vector3(-0.014, -0.030, 0.020) * run + Vector3(0.0, _drop, 0.0)
+		at += Vector3(-lag_euler.y * 0.13, lag_euler.x * 0.11, 0.0)
+		at += Vector3(-0.082, 0.034, -0.052) * _swing + Vector3(0.0, 0.009, 0.013) * _surge
+		at.y -= 0.0 if calm else _warning * 0.0035
+		at.z += _pullback
+		at += Vector3(0.075, -0.300, 0.030) * lower
+		var turn := _HOLD_TURN + Vector3(lag_euler.x * 0.75, lag_euler.y * 0.75, lag_euler.z * 0.45 + roll)
+		turn += Vector3(0.055, 0.150, -0.110) * run + Vector3(-0.60, -0.45, 0.0) * _pullback
+		turn += Vector3(-0.16, 0.22, -0.34) * _swing + Vector3(0.042, 0.0, 0.0) * _surge
+		turn.x += _drop * 1.6 - 0.55 * lower
+		# A room narrows the lens. Stretched along the view by as much, the torch keeps its exact outline in the picture.
+		var depth := tan(deg_to_rad(_HOLD_LENS)) / tan(deg_to_rad(_cam.fov) * 0.5)
+		_torch_node.transform = Transform3D(Basis.from_scale(Vector3(1.0, 1.0, depth))) * Transform3D(Basis.from_euler(turn), at)
+		if _torch_node.visible and _body_mat != null:
+			var lamp := _LAMPS.near_lamp(_cam)
+			if not lamp.is_equal_approx(_rendered_lamp):
+				_rendered_lamp = lamp
+				_body_mat.set_shader_parameter(&"lamp_near", lamp)
 
 		# Pivot at the moving lens, not the wrist. Converge on the camera ray
 		# even while the housing lags on a swipe or pulls back from a wall.
 		if _cone_mesh != null and _torch_node.visible:
-			var aim := Vector3(0.0, 0.0, base_z - _DUST_LENGTH)
+			var aim := Vector3(0.0, 0.0, -_DUST_LENGTH - 0.34)
 			var local_aim := _torch_node.transform.inverse() * aim
 			_cone_mesh.basis = Basis.looking_at(local_aim - _DUST_ORIGIN)
 
@@ -551,19 +497,35 @@ func _process(delta: float) -> void:
 			_rag_node.visible = false
 
 
-func _sync_district_fill() -> void:
-	var fill := 1.0 if PowerGrid.get_stage(StringName(DistrictManager.current_district)) > DistrictData.Stage.DARK else 0.0
-	if fill == _rendered_district_fill:
+## The weight of the body in the hand: it hangs back when the player drops, and dips when the feet find the ground.
+func _weigh(delta: float) -> float:
+	var body := _player as CharacterBody3D
+	if body == null:
+		return 0.0
+	if body.is_on_floor():
+		if _falling < -1.2:
+			_dip = clampf(_falling * 0.0075, -0.050, 0.0)
+		_falling = 0.0
+	else:
+		_falling = body.velocity.y
+	_dip *= exp(-delta * 8.5)
+	return lerpf(_drop, _dip + clampf(-_falling * 0.0042, -0.012, 0.024), 1.0 - exp(-delta * 16.0))
+
+
+## The close light on the housing: the street's own by power stage, or what comes back from the beam. DARK without a beam is black.
+func _sync_fill() -> void:
+	var stage := clampi(PowerGrid.get_stage(StringName(DistrictManager.current_district)), 0, WeaponManager.FILL_BY_STAGE.size() - 1)
+	var fill := maxf(WeaponManager.FILL_BY_STAGE[stage], WeaponManager.BEAM_FILL * clampf(_beam_ramp, 0.0, 1.0))
+	if is_equal_approx(fill, _rendered_fill):
 		return
-	_rendered_district_fill = fill
+	_rendered_fill = fill
 	if _body_mat != null:
-		_body_mat.set_shader_parameter(&"district_fill", fill)
+		_body_mat.set_shader_parameter(&"fill", fill)
 	if _lens_mat != null:
-		_lens_mat.set_shader_parameter(&"district_fill", fill)
+		_lens_mat.set_shader_parameter(&"district_fill", 1.0 if stage > 0 else 0.0)
 
 
 func _update_bezel(on: bool, steady: bool, calm: bool, delta: float) -> void:
-	_sync_district_fill()
 	# Mirror the real spot, including its charge ramp, stability upgrades,
 	# power upgrades, UV/Patron tint and post-Overdrive recovery. No second
 	# random flicker oscillator running out of phase with the world light.
@@ -603,9 +565,7 @@ func _update_bezel(on: bool, steady: bool, calm: bool, delta: float) -> void:
 			_cone_mesh.visible = eff_beam > 0.015
 			_cone_mat.set_shader_parameter("beam_color", core_col)
 			_cone_mat.set_shader_parameter("intensity", _DUST_STRENGTH * eff_beam)
-	if _beam_ramp != _rendered_ramp:
-		_rendered_ramp = _beam_ramp
-		_apply_viewmodel_brightness(clampf(_beam_ramp, 0.0, 1.0))
+	_sync_fill()
 
 
 func _sync_flashlight_optics() -> void:
@@ -637,14 +597,3 @@ func _sync_flashlight_optics() -> void:
 	if not _player.has_method("refresh_shop_flashlight_upgrades") and not bool(_player.get("_uv_on")):
 		fl.light_color = _TUNGSTEN_COLOR
 		_player.set("_flashlight_color", _TUNGSTEN_COLOR)
-
-
-func _apply_viewmodel_brightness(light_mix: float) -> void:
-	if _body_mat == null:
-		return
-	var m: float = clampf(light_mix, 0.0, 1.0)
-	_body_mat.set_shader_parameter("barrel_color", _BODY_BARREL_OFF.lerp(_BODY_BARREL_ON, m))
-	_body_mat.set_shader_parameter("fin_color", _BODY_FIN_OFF.lerp(_BODY_FIN_ON, m))
-	_body_mat.set_shader_parameter("brass_color", _BODY_BRASS_OFF.lerp(_BODY_BRASS_ON, m))
-	_body_mat.set_shader_parameter("brass_tarnish", _BODY_TARNISH_OFF.lerp(_BODY_TARNISH_ON, m))
-	_body_mat.set_shader_parameter("moon_rim_color", _MOON_RIM_OFF.lerp(_MOON_RIM_ON, m))

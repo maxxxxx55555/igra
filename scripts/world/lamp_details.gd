@@ -8,8 +8,10 @@ const _HALOS := preload("res://scripts/world/window_halos.gd")
 ## The strength of the cone by power stage (DARK, PARTIAL, STREETS, FULL).
 const STRENGTH_BY_STAGE: Array[float] = [0.0, 0.20, 0.32, 0.44]
 ## The cone is a cylinder this wide at the ground and this wide at the lamp head.
-const CONE_FOOT_RADIUS_M: float = 1.75
-const CONE_HEAD_RADIUS_M: float = 0.045
+const CONE_FOOT_RADIUS_M: float = 2.35
+const CONE_HEAD_RADIUS_M: float = 0.17
+## The amber of the lit air. It is dark because the street is metered at eight before the air is added (lamp_cone.gdshader).
+const AIR := Color(0.345, 0.172, 0.052)
 
 var _district_id: StringName = &""
 var _profile: Vector3
@@ -45,7 +47,7 @@ func build(district_id: StringName, props: Node) -> void:
 	cone.bottom_radius = CONE_FOOT_RADIUS_M
 	cone.height = 1.0
 	cone.radial_segments = 20
-	cone.rings = 1
+	cone.rings = 5  # the mist is worked out at the corners
 	cone.cap_top = false
 	cone.cap_bottom = false
 	var mm := MultiMesh.new()
@@ -117,7 +119,8 @@ func _apply_stage(stage: int) -> void:
 	var strength: float = STRENGTH_BY_STAGE[index]
 	# Open up the sodium falloff as the grid recovers, not the cone footprint.
 	var fade := 1.0 - strength / STRENGTH_BY_STAGE[3]
-	var amber := Color("#e1a33f").lerp(_lamp_tint, _profile.x + 0.12 * fade)
+	var tint := Color(AIR.r * _lamp_tint.r, AIR.g * _lamp_tint.g / 0.70, AIR.b * _lamp_tint.b / 0.36)
+	var amber := AIR.lerp(tint, _profile.x + 0.12 * fade)
 	_cone_mat.set_shader_parameter("cone_color", amber)
 	_cone_mat.set_shader_parameter("fresnel_power", _profile.y + 0.42 * fade)
 	_cone_mat.set_shader_parameter("vertical_fade", _profile.z + 0.27 * fade)

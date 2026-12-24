@@ -29,10 +29,10 @@ const MANHOLES: int = 4
 const LAMP_RANGE_M: float = 9.0
 const LAMP_ENERGY: float = 2.8
 ## The pool of light under a streetlamp: its diameter, how far toward the block it is moved from the pole, its opacity per power stage (DARK, PARTIAL, STREETS, FULL).
-const POOL_M: float = 8.0
-const POOL_TOWARD_BLOCK_M: float = 1.6
-const POOL_Y: float = 0.095
-const POOL_BY_STAGE: Array[float] = [0.0, 0.012, 0.032, 0.055]
+const POOL_M: float = 9.0
+const POOL_TOWARD_BLOCK_M: float = 1.2
+const POOL_Y: float = 0.46
+const POOL_BY_STAGE: Array[float] = [0.0, 0.085, 0.125, 0.160]
 const REST_POOL_ALPHA: float = 0.04
 ## Ground fog in the four fog districts (the weather of DistrictThemes): three drifting cards over the blocks, High and above (the depth fog of the environment is enough there).
 const FOG_DISTRICTS: Array[StringName] = [&"warehouses", &"industrial", &"substation", &"power_station"]
@@ -118,8 +118,8 @@ func build(district_id: StringName, sb: Node) -> void:
 	if road != null and road.multimesh != null and road.multimesh.mesh != null:
 		var asphalt := road.multimesh.mesh.surface_get_material(0) as ShaderMaterial
 		if asphalt != null:
-			asphalt.set_shader_parameter(&"wetness", 0.08)
-			asphalt.set_shader_parameter(&"puddle_roughness", 0.22)
+			asphalt.set_shader_parameter(&"wetness", 0.46)
+			asphalt.set_shader_parameter(&"puddle_roughness", 0.20)
 	var litter: Array[Transform3D] = []
 	var litter_colors: Array[Color] = []
 	var puddles: Array[Transform3D] = []
@@ -230,8 +230,8 @@ func build(district_id: StringName, sb: Node) -> void:
 	_batch("Hydrants", _HYDRANT, hydrants, none, _rained_on(_plain(Color(0.205, 0.128, 0.105), 0.55, 0.4, false, "rusted_metal")), false)
 	if not DistrictThemes.uses_pbr_ground_spill(district_id):
 		_pool_mat = ShaderMaterial.new()
-		_pool_mat.shader = preload("res://shaders/overhaul/landmark_halo.gdshader")
-		_pool_mat.set_shader_parameter("tint", BRASS)
+		_pool_mat.shader = preload("res://assets/shaders/lamp_mist.gdshader")
+		_pool_mat.render_priority = 5
 		_batch("LampPools", _patch(), _lamp_pools(), none, _pool_mat, false)
 	var details: Node3D = _LAMP_DETAILS.new()
 	details.name = "LampDetails"

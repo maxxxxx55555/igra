@@ -17,13 +17,17 @@ const ARM: Array[Vector3] = [
 const WIRE_TOP := Vector3(0.0, 4.3, 0.0)
 const WIRE_REACH := 26.0
 const WIRE_STEPS := 10
+## A house is fed from the nearest pole; no pole feeds more than two.
+const DROP_REACH := 21.0
+const DROPS_PER_POLE := 2
+const _WIRE := preload("res://assets/shaders/street_wire.gdshader")
 static var _mesh: ArrayMesh = null
 const DETAIL := preload("res://scripts/overhaul/ProceduralDetailMeshes.gd")
-static var _wire_material: StandardMaterial3D = null
+static var _wire_material: ShaderMaterial = null
 
 ## The overhead wires of the owner's reference: every pole strung to its two nearest neighbours within reach, sagging at the middle,
-## as 1 px lines in one mesh (one draw call a district); null when no two poles are in reach.
-static func wire_mesh(spots: Array[Vector3]) -> ArrayMesh:
+## and from the poles to the eaves of the houses, as 1 px lines in one mesh (one draw call a district); null when no two poles are in reach.
+static func wire_mesh(spots: Array[Vector3], houses := PackedVector3Array()) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_LINES)
 	var strung: Dictionary = {}
@@ -39,19 +43,40 @@ static func wire_mesh(spots: Array[Vector3]) -> ArrayMesh:
 			if strung.has(key):
 				continue
 			strung[key] = true
-			var a: Vector3 = spots[i] + WIRE_TOP
-			var b: Vector3 = spots[int(pick[1])] + WIRE_TOP
-			var sag: float = 0.04 * float(pick[0])
-			for s: int in WIRE_STEPS:
-				for t: float in [float(s) / WIRE_STEPS, float(s + 1) / WIRE_STEPS]:
-					st.add_vertex(a.lerp(b, t) - Vector3(0.0, sag * 4.0 * t * (1.0 - t), 0.0))
+			_string(st, spots[i] + WIRE_TOP, spots[int(pick[1])] + WIRE_TOP, 0.04 * float(pick[0]))
+	var fed := PackedInt32Array()
+	fed.resize(spots.size())
+	for eave: Vector3 in houses:
+		var best := -1
+		var reach := DROP_REACH
+		for i: int in spots.size():
+			var d := (spots[i] + WIRE_TOP).distance_to(eave)
+			if fed[i] < DROPS_PER_POLE and d < reach:
+				best = i
+				reach = d
+		if best >= 0:
+			fed[best] += 1
+			_string(st, spots[best] + WIRE_TOP, eave, 0.032 * reach)
 	return st.commit() if not strung.is_empty() else null
 
-static func wire_material() -> StandardMaterial3D:
+## One cable from `a` to `b`, `sag` metres low at its middle.
+static func _string(st: SurfaceTool, a: Vector3, b: Vector3, sag: float) -> void:
+	for s: int in WIRE_STEPS:
+		var from := a.lerp(b, float(s) / WIRE_STEPS)
+		var to := a.lerp(b, float(s + 1) / WIRE_STEPS)
+		var t0 := float(s) / WIRE_STEPS
+		var t1 := float(s + 1) / WIRE_STEPS
+		from.y -= sag * 4.0 * t0 * (1.0 - t0)
+		to.y -= sag * 4.0 * t1 * (1.0 - t1)
+		st.set_normal((to - from).normalized())
+		st.add_vertex(from)
+		st.set_normal((to - from).normalized())
+		st.add_vertex(to)
+
+static func wire_material() -> ShaderMaterial:
 	if _wire_material == null:
-		_wire_material = StandardMaterial3D.new()
-		_wire_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_wire_material.albedo_color = Color("#0b0d10")
+		_wire_material = ShaderMaterial.new()
+		_wire_material.shader = _WIRE
 	return _wire_material
 
 static func pole_mesh() -> ArrayMesh:

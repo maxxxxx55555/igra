@@ -16,18 +16,28 @@ const AMBIENT_COLOR_FULL: Color = Color(0.26, 0.34, 0.38)
 const ZENITH := Color("#030508")
 const HORIZON := Color("#0c131a")
 const BLEND_SECONDS := 0.85
-const SKY_MIST := 0.40
+const SKY_MIST := 0.20
 const POWERED_FOG_SCALE := 0.80
 const DARK_MIST := Color("#1c2733")
 const DARK_ZENITH := Color("#101315")
-const MOON_DARK: float = 0.085
-const MOON_PARTIAL: float = 0.17
-const MOON_LIT: float = 0.299
-const MOON_FULL: float = 0.42
-## A full mirror of the moon at an exposure of 8 painted the puddles chalk white. Overcast
-## night keeps only a trace; the sheen on wet asphalt comes from the lamps that stand over it.
-const MOON_SHEEN: float = 0.01
+## The steel every district shares over its own hue, once the power is back: the sky of one town.
+const NIGHT_STEEL := Color("#0c141d")
+const STEEL_SHARE := 0.50
+const MIST_STEEL := Color("#222c36")
+const MOON_DARK: float = 0.19
+const MOON_PARTIAL: float = 0.20
+const MOON_LIT: float = 0.29
+const MOON_FULL: float = 0.36
+## A full mirror of the moon at an exposure of 8 painted the puddles chalk white, and none at all left an unlit street without an
+## edge to steer by. A trace of it draws the rims of the puddles, the kerbs and the hoods of the cars, and stays well under white.
+const MOON_SHEEN: float = 0.08
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.12, 0.19, 0.24]
+## With the power on, the lit streets throw some of their amber back up at the walls, the fences and the undersides of the eaves.
+## It lives in the lower half of the night dome, which only the ambient light can see: faces turned to the sky stay cool, faces
+## turned to the street warm up. The share of the ambient light that comes from the dome, and the light in its lower half.
+const DOME_SHARE_BY_STAGE: Array[float] = [0.0, 0.70, 0.80, 0.80]
+const STREET_BOUNCE_BY_STAGE: Array[float] = [0.0, 0.19, 0.25, 0.34]
+const STREET_BOUNCE := Color(0.96, 0.67, 0.40)
 const FOG_LIGHT_BY_STAGE: Array[float] = [0.116, 0.21, 0.37, 0.45]
 # Fixed camera metering for the real spot, not auto-exposure. Changing the
 # torch or the view never brings up the background or pumps the sodium lights.
@@ -35,7 +45,7 @@ const CAMERA_GAIN_BY_STAGE: Array[float] = [11.8, 8.0, 8.0, 8.0]
 const SKY_GAIN_BY_STAGE: Array[float] = [0.46, 0.90, 1.15, 1.29]
 ## The rest of the city, far past the last roofs: towers cut out of the mist that hangs over the horizon, a few warm windows
 ## in them. It is the cover of the night dome: no mesh, no draw and no camera range. DARK adds nothing to the sky.
-const FAR_CITY_BY_STAGE: Array[float] = [0.0, 0.20, 0.33, 0.42]
+const FAR_CITY_BY_STAGE: Array[float] = [0.0, 0.16, 0.27, 0.35]
 const FAR_CITY_SIZE := Vector2i(2048, 1024)
 const FAR_CITY_MIST := Color(0.158, 0.140, 0.122)
 const FAR_CITY_WALL := Color(0.004, 0.005, 0.008)
@@ -62,6 +72,7 @@ var _moon: DirectionalLight3D = null
 var _dome: ProceduralSkyMaterial
 var _rain: GPUParticles3D
 var _dark_rain: StandardMaterial3D
+var _street_rain: ShaderMaterial
 var _low_rain: StandardMaterial3D
 var _rain_layers: int = 1
 var _tier: int = 2
@@ -191,7 +202,9 @@ func _apply_cinematic_night() -> void:
 	_env.ambient_light_energy = CINEMATIC_AMBIENT_BY_STAGE[_lighting_stage]
 	var powered := _lighting_stage >= DistrictData.Stage.STREETS
 	_env.background_color = ZENITH
-	_env.ambient_light_sky_contribution = 0.0
+	var bounce := STREET_BOUNCE_BY_STAGE[_lighting_stage] if _dome != null else 0.0
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if bounce > 0.0 else Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_sky_contribution = DOME_SHARE_BY_STAGE[_lighting_stage] if bounce > 0.0 else 0.0
 	_env.reflected_light_source = Environment.REFLECTION_SOURCE_BG if powered else Environment.REFLECTION_SOURCE_DISABLED
 	_env.fog_light_energy = FOG_LIGHT_BY_STAGE[_lighting_stage]
 	_apply_palette()
@@ -235,6 +248,11 @@ func _boot_look() -> void:
 		_low_rain.albedo_color = Color(0.22, 0.25, 0.28, 0.012)
 		_low_rain.disable_fog = true
 		_low_rain.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		# The lamps of a district find it here and hand it their light (scripts/world/lamp_ground.gd).
+		_street_rain = ShaderMaterial.new()
+		_street_rain.shader = preload("res://assets/shaders/rain_streak.gdshader")
+		_rain.set_meta(&"lamp_lit", _street_rain)
+		_rain.add_to_group(&"lamp_lit_air")
 		_sync_dark_rain()
 	var drops := get_node_or_null("WeatherParticles/FogDrops") as GPUParticles3D
 	if drops != null and drops.draw_pass_1 is QuadMesh:
@@ -260,7 +278,7 @@ func _sync_dark_rain() -> void:
 			_rain.material_override = _dark_rain
 	else:
 		_rain.layers = _rain_layers
-		_rain.material_override = null
+		_rain.material_override = _street_rain if _tier > 0 else null
 
 
 ## Low never constructs a lit particle material, including on a cold boot.
@@ -338,7 +356,7 @@ func _apply_palette() -> void:
 		var base := AMBIENT_COLOR_FULL if _lighting_stage == DistrictData.Stage.FULL else AMBIENT_COLOR_LIT
 		ambient = base.lerp(ambient, 0.40)
 		# The district owns the hue. Stage energy controls how much airlight reaches the lens.
-		mist = theme.fog
+		mist = theme.fog.lerp(MIST_STEEL, 0.42)
 		density *= POWERED_FOG_SCALE
 	_env.ambient_light_color = ambient
 	_mist = mist
@@ -355,13 +373,17 @@ func _apply_palette() -> void:
 		_moon.light_color = theme.moon
 	if _dome != null:
 		# A barely visible backdrop outlines unpowered roofs without lighting the street.
-		var top: Color = DARK_ZENITH if _lighting_stage == DistrictData.Stage.DARK else theme.sky
+		var top: Color = DARK_ZENITH if _lighting_stage == DistrictData.Stage.DARK else theme.sky.lerp(NIGHT_STEEL, STEEL_SHARE)
 		_dome.sky_top_color = top
 		_dome.ground_bottom_color = top
 		# A little industrial exhaust at infinity; the yards, street fog and zenith stay slate.
 		var horizon: Color = theme.get("horizon", HORIZON) if _lighting_stage > DistrictData.Stage.DARK else HORIZON
 		_dome.sky_horizon_color = horizon
-		_dome.ground_horizon_color = HORIZON
+		# The strip of dome under the horizon shows past the edge of the ground: it takes the colour of the mist that lies there.
+		var haze := mist.srgb_to_linear() * (FOG_LIGHT_BY_STAGE[_lighting_stage] / SKY_GAIN_BY_STAGE[_lighting_stage])
+		_dome.ground_horizon_color = Color(haze.r, haze.g, haze.b).linear_to_srgb()
+		var bounce := STREET_BOUNCE_BY_STAGE[_lighting_stage]
+		_dome.ground_bottom_color = Color(STREET_BOUNCE.r * bounce, STREET_BOUNCE.g * bounce, STREET_BOUNCE.b * bounce) if bounce > 0.0 else top
 
 
 static func _far_mist(rise: float) -> float:
@@ -379,15 +401,15 @@ static func far_city() -> Image:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 36
 	for depth in 2:
-		var pale := 0.60 if depth == 0 else 0.24
+		var pale := 0.68 if depth == 0 else 0.34
 		var glow := 0.46 if depth == 0 else 0.78
 		var x := rng.randi_range(8, 28)
 		while x < FAR_CITY_SIZE.x - 48:
-			# Panel blocks stand in estates of a few of a height, with a gap between one estate and the next.
+			# Panel blocks stand in estates of a few of a height: wall to wall, or with a yard between them. A slit of sky would shine like a lamp post.
 			var storeys := rng.randi_range(46, 70) if depth == 0 else rng.randi_range(28, 56)
 			for block in rng.randi_range(1, 3):
 				var width := rng.randi_range(14, 38)
-				var height := storeys + rng.randi_range(-4, 4)
+				var height := storeys + rng.randi_range(-6, 6)
 				if x + width >= FAR_CITY_SIZE.x - 8:
 					break
 				for row in height:
@@ -403,8 +425,14 @@ static func far_city() -> Image:
 						if rng.randf() < (0.62 if well else 0.065):
 							var lamp := FAR_CITY_LAMPS[3 if well else rng.randi_range(0, FAR_CITY_LAMPS.size() - 1)]
 							image.set_pixel(column, horizon - 1 - row, lamp * glow * rng.randf_range(0.55, 1.0))
-				x += width + rng.randi_range(2, 8)
+				x += width + (0 if rng.randf() < 0.6 else rng.randi_range(13, 26))
 			x += rng.randi_range(18, 76)
+	# A belt of bare trees before the estates: the fields round the city end at it, not at a line as straight as a shore.
+	var crown := 6.0
+	for column in FAR_CITY_SIZE.x:
+		crown = lerpf(crown, rng.randf_range(2.0, 13.0), 0.20)
+		var top := roundi(crown + rng.randf_range(-1.2, 1.2))
+		image.fill_rect(Rect2i(column, horizon - 1 - top, 1, top + 1), FAR_CITY_MIST * 0.08)
 	return image
 
 
@@ -431,7 +459,6 @@ func _on_district_stage_changed(_id: StringName, stage: int) -> void:
 	for street: Node in get_tree().get_nodes_in_group(&"street_builder"):
 		if not street.is_queued_for_deletion() and street.get("district_id") == _id:
 			preload("res://scripts/art/pbr_sets.gd").dress_street(street, stage)
-			preload("res://scripts/world/district_grading.gd").grade_asphalt(street, stage, _id)
 
 ## A district entered is lit by its own stage at once. Only a stage change of the current district, the shadows setting and the weather's tick (every 45 s) applied the stage's ambient, moon and glow, so a
 ## travel or a step over a boundary kept the lighting of the district left for up to 45 s (CORRECTION_LOG 252). The id comes with the signal: the manager's current district may not be set yet.
@@ -460,7 +487,6 @@ func _apply_stage_of(district_id: StringName) -> void:
 		_blend_from(_moon, ^"light_color", moon)
 	if _dome != null:
 		_blend_from(_dome, ^"sky_top_color", sky)
-		_blend_from(_dome, ^"ground_bottom_color", sky)
 
 
 func _blend_from(target: Object, property: NodePath, previous: Variant) -> void:

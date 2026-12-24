@@ -134,7 +134,7 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id != _district:
 		return
 	var powered_road := stage > DistrictData.Stage.DARK
-	_sync_weather_overlay(powered_road)
+	_mute_weather_overlay()
 	if _fog_material != null:
 		_fog_material.set_shader_parameter(&"air_light", [0.0, 0.0, 0.45, 0.70][clampi(stage, 0, 3)])
 	for mat in _route_paving:
@@ -158,14 +158,12 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 		var sodium := 1.0 if stage >= DistrictData.Stage.FULL else 0.68
 		_pools.set_shader_parameter(&"sodium_power", sodium if powered else 0.0)
 
-## Legacy screen-space streaks cannot receive scene lighting. In DARK,
-## leave weather/audio and the beam-lit world particles alone; only mute
-## this dedicated visual layer. Canvas self modulation keeps UI/tier
-## visibility ownership with WeatherOverlay and restores it on travel.
-func _sync_weather_overlay(powered: bool) -> void:
-	if powered:
-		_restore_weather_overlay()
-		return
+## Legacy screen-space streaks cannot receive scene lighting, and on a long
+## phone they gather in the corner over the battery. The street has rain of
+## its own that burns in the lamps, so this layer is mute at every stage;
+## weather and audio stay. Canvas self modulation keeps UI/tier visibility
+## ownership with WeatherOverlay and restores it on travel.
+func _mute_weather_overlay() -> void:
 	var scene := get_tree().current_scene
 	if _district != StringName(DistrictManager.current_district) or scene == null or scene.scene_file_path != Routes.GAME or not scene.is_ancestor_of(self):
 		return
@@ -225,7 +223,7 @@ func _apply() -> void:
 		_fog_material.set_shader_parameter(&"weather_motion", moving)
 		_fog_material.set_shader_parameter(&"wet_air", wet)
 		_fog_material.set_shader_parameter(&"air_light", [0.0, 0.0, 0.45, 0.70][clampi(PowerGrid.get_stage(_district), 0, 3)])
-	for path: NodePath in [^"../../Props/TreeLeavesBatched", ^"../../Props/Skyline/DeadGrass"]:
+	for path: NodePath in [^"../../Props/TreeLeavesBatched", ^"../../Props/Skyline/DeadGrass", ^"../../Props/DistrictDressing/LampPools", ^"../../Props/DistrictDressing/LampDetails/LampCones"]:
 		var batch := _road.get_node_or_null(path) as GeometryInstance3D
 		if batch != null and batch.material_override is ShaderMaterial:
 			(batch.material_override as ShaderMaterial).set_shader_parameter(&"weather_motion", moving)

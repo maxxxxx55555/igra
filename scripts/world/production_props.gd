@@ -76,7 +76,7 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 					var s: float = _rng.randf_range(0.75, 1.30)
 					debris.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)),
 							Vector3(dat.x, GROUND_Y, dat.z)))
-	_batch("B9Cars", CAR, cars, car_colors, _pbr_mat("rusted_metal", Color(0.50, 0.51, 0.52), 0.42, 0.46, true), true)
+	_batch("B9Cars", CAR, cars, car_colors, _pbr_mat("rusted_metal", Color(0.29, 0.31, 0.33), 0.42, 0.46, true), true)
 	_batch("B9Cabinets", CABINET, cabinets, [], _pbr_mat("rusted_metal", Color(0.36, 0.38, 0.39), 0.68, 0.48, false), false)
 	_batch("B9Fences", FENCE, fences, [], _pbr_mat("rusted_metal", Color(0.30, 0.32, 0.33), 0.72, 0.56, false), false)
 	_batch("B9Carts", CART, carts, [], _pbr_mat("plywood", Color(0.42, 0.34, 0.26), 0.86, 0.06, false), false)

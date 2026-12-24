@@ -9,7 +9,9 @@ const CASE_LENGTH: float = 0.045
 const CASE_RADIUS: float = 0.009
 const CASE_MASS: float = 0.02
 const BOUNCE: float = 0.45
-const CASE_COLOR := Color("#8a7338")
+const CASE_COLOR := Color("#6b5628")
+## The drawn case against the body that bounces: a pistol round is a third of a shotgun shell.
+const CASE_SHAPE := {&"pistol": Vector3(0.56, 0.44, 0.56), &"rifle": Vector3(0.64, 0.88, 0.64), &"shotgun": Vector3(1.10, 1.40, 1.10)}
 const THROW_SIDE: float = 1.3  # m/s to the right of the aim
 const THROW_UP: float = 1.6  # m/s up
 const THROW_BACK: float = 0.4  # m/s away from the muzzle
@@ -59,6 +61,7 @@ static func eject(tree: SceneTree, from: Vector3, aim: Vector3, profile: StringN
 	body.freeze = false
 	body.sleeping = false
 	body.visible = true
+	(body.get_child(1) as Node3D).scale = CASE_SHAPE.get(profile, Vector3.ONE)
 	# Broad tumbling pump arc versus a tighter, lower automatic stream.
 	var impulse := Vector3(THROW_SIDE, THROW_UP, THROW_BACK)
 	if profile == &"shotgun":
@@ -118,12 +121,12 @@ static func _create(tree: SceneTree) -> Case:
 	cylinder.top_radius = CASE_RADIUS
 	cylinder.bottom_radius = CASE_RADIUS
 	cylinder.height = CASE_LENGTH
-	cylinder.radial_segments = 6
+	cylinder.radial_segments = 10
 	cylinder.rings = 1
 	var material := StandardMaterial3D.new()
 	material.albedo_color = CASE_COLOR
-	material.metallic = 0.68
-	material.roughness = 0.32
+	material.metallic = 0.9
+	material.roughness = 0.28
 	cylinder.material = material
 	mesh.mesh = cylinder
 	# Keep the close-up brass out of the intense flashlight cone.

@@ -93,7 +93,9 @@ void fragment() {
 	float dhdx = dFdx(h_bump);
 	float dhdy = dFdy(h_bump);
 	vec3 surf_grad = normalize(cross(dpdy, NORMAL) * dhdx + cross(NORMAL, dpdx) * dhdy + NORMAL * 0.001);
-	NORMAL = normalize(NORMAL - surf_grad * 0.45);
+	// Grain finer than a pixel is no relief: far off the unit slope below turned every block of pixels its own way, and a lamp lit it like static.
+	float grain_px = 1.0 - smoothstep(0.08, 0.30, max(length(dpdx), length(dpdy)) * grain_scale * 2.1);
+	NORMAL = normalize(NORMAL - surf_grad * 0.45 * grain_px);
 
 	ALBEDO = col;
 	AO = total_ao;
