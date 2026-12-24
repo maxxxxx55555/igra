@@ -175,13 +175,16 @@ static func _build(parts: Array, basis := Basis.IDENTITY) -> ArrayMesh:
 	for s in tools.size():
 		if used[s]:
 			tools[s].commit(mesh)
+			# A part of wood alone has one surface. Its name tells which of the two materials it is made of.
+			mesh.surface_set_name(mesh.get_surface_count() - 1, str(s))
 	return mesh
 
 ## A trigger guard bent from flat strip, and the trigger inside it.
 static func _guard(y: float, z: float, drop: float, reach: float) -> Array:
 	return [
-		_bar(Vector3(0.008, 0.0028, reach * 1.05), Vector3(0, y - drop, z)),
-		_bar(Vector3(0.008, 0.0028, drop * 1.12), Vector3(0, y - drop * 0.50, z - reach * 0.66), Vector3(112, 0, 0)),
+		# The frame over it keeps the sky off the lower strap.
+		_bar(Vector3(0.008, 0.0028, reach * 1.08), Vector3(0, y - drop, z), Vector3.ZERO, false, Color(0.55, 0, 0)),
+		_bar(Vector3(0.008, 0.0028, drop * 1.12), Vector3(0, y - drop * 0.50, z - reach * 0.66), Vector3(68, 0, 0), false, Color(0.75, 0, 0)),
 		_bar(Vector3(0.006, drop * 0.66, 0.0036), Vector3(0, y - drop * 0.40, z + reach * 0.06), Vector3(-14, 0, 0))]
 
 ## Cocking serrations: a raised rib per cut, on both flanks.
@@ -302,10 +305,11 @@ static func model(id: StringName) -> Node3D:
 	for i in 2:
 		var piece := MeshInstance3D.new()
 		piece.name = "Body" if i == 0 else String(MOVING[id])
-		piece.mesh = meshes[i]
+		var mesh := meshes[i] as ArrayMesh
+		piece.mesh = mesh
 		var mats: Array[Material] = _gun_materials(id)
-		for s in piece.mesh.get_surface_count():
-			piece.set_surface_override_material(s, mats[s])
+		for s in mesh.get_surface_count():
+			piece.set_surface_override_material(s, mats[int(mesh.surface_get_name(s))])
 		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(piece)
 	return root
@@ -325,8 +329,8 @@ static func _gun_materials(id: StringName) -> Array[Material]:
 		steel.set_shader_parameter(&"map_scale", Vector2(2.6, 2.6))
 		steel.set_shader_parameter(&"map_offset", Vector2(0.37, 0.61))
 		# Blued carbon steel, rubbed back to bright metal along its edges.
-		steel.set_shader_parameter(&"pigment", Color("#1e2226") if id == &"pistol" else Color("#202427"))
-		steel.set_shader_parameter(&"worn", Color("#636970"))
+		steel.set_shader_parameter(&"pigment", Color("#1b2025") if id == &"pistol" else Color("#1d2226"))
+		steel.set_shader_parameter(&"worn", Color("#585f67"))
 		var furniture := ShaderMaterial.new()
 		furniture.shader = _GUN_SHADER
 		furniture.set_shader_parameter(&"wood", 1.0)
@@ -337,8 +341,8 @@ static func _gun_materials(id: StringName) -> Array[Material]:
 		furniture.set_shader_parameter(&"map_scale", Vector2(3.6, 14.0))
 		# Oil-stained walnut on the long guns, dark bakelite on the pistol:
 		# #3a2518 on screen, once the film curve has deepened it.
-		furniture.set_shader_parameter(&"pigment", Color("#2a201e") if id == &"pistol" else Color("#39281c"))
-		furniture.set_shader_parameter(&"worn", Color("#4d3829") if id == &"pistol" else Color("#5a402b"))
+		furniture.set_shader_parameter(&"pigment", Color("#211b19") if id == &"pistol" else Color("#2c211a"))
+		furniture.set_shader_parameter(&"worn", Color("#3e322a") if id == &"pistol" else Color("#4a3829"))
 		furniture.set_shader_parameter(&"ribs", 210.0 if id == &"pistol" else 78.0)
 		var pair: Array[Material] = [steel, furniture]
 		_materials[id] = pair
@@ -348,6 +352,11 @@ static func _gun_materials(id: StringName) -> Array[Material]:
 static func set_fill(id: StringName, amount: float) -> void:
 	for mat: ShaderMaterial in _gun_materials(id):
 		mat.set_shader_parameter(&"fill", amount)
+
+## The light of the street on the held gun: the way to it in the space of the eye, and its strength in w.
+static func set_lamp(id: StringName, lamp: Vector4) -> void:
+	for mat: ShaderMaterial in _gun_materials(id):
+		mat.set_shader_parameter(&"lamp_near", lamp)
 
 static func tip_offset(id: StringName) -> Vector3:
 	if id == &"pistol":

@@ -35,9 +35,7 @@ const WIN_BRASS := Color("#d4a94e")
 ## their matching masonry reveals; the thin glass shares one existing batch.
 static func _window_profile(id: StringName) -> Vector3:
 	match id:
-		&"suburbs": return Vector3(0.92, 0.86, 1.0)
 		&"residential": return Vector3(1.10, 1.02, 1.0)
-		&"park": return Vector3(0.87, 0.72, 1.0)
 		&"warehouses", &"industrial": return Vector3(1.24, 0.58, 1.0)
 		&"substation", &"power_station": return Vector3(0.90, 1.16, 1.0)
 	return Vector3.ONE
@@ -72,16 +70,19 @@ const _SIGNS := preload("res://scripts/world/soviet_signs.gd")
 const _GRASS := preload("res://scripts/world/dead_grass.gd")
 const _FRONTAGE := preload("res://scripts/world/facade_frontage.gd")
 const _B10 := preload("res://scripts/art/b10_assets.gd")
+const _HOUSES := preload("res://scripts/world/house_row.gd")
 ## Sodium bounce on the lower facade. DARK relies on incident light alone.
 const FACADE_GAIN: Array[float] = [0.0, 0.06, 0.12, 0.18]
 ## How much of the hue of a district's glow the concrete keeps: 1 is the palette's own, 0 a grey wall. The police and the park stood a saturated blue and green in the store frames of launch 8; the style guide says
 ## desaturated.
 const GLOW_HUE: float = 0.5
-## The ground between the streets, linear: dark earth, and patches of dead grass.
-const GROUND_EARTH := Vector3(0.038, 0.040, 0.038)
-const GROUND_GRASS := Vector3(0.034, 0.038, 0.032)
+## The yards between the streets: loam under last year's leaves. Tint multiplies the scan, whose mean is 0.20.
+const GROUND_EARTH := Vector3(0.86, 0.90, 0.88)
+const GROUND_GRASS := Vector3(0.70, 0.92, 0.76)
+const _LITTER := preload("res://assets/textures/pbr/dead_grass_albedo.webp")
+const _LITTER_NORMAL := preload("res://assets/textures/pbr/dead_grass_normal.webp")
 ## Share of the windows that carry a balcony slab, by district: the flats of a panel block have them, a warehouse has none.
-const BALCONIES := {&"suburbs": 0.30, &"residential": 0.35, &"hospital": 0.12, &"school": 0.08, &"police": 0.10}
+const BALCONIES := {&"residential": 0.35, &"hospital": 0.12, &"school": 0.08, &"police": 0.10}
 ## Share of windows lit per power stage: DARK, PARTIAL, STREETS, FULL.
 ## A dark district has no grid power, so no window is lit (the owner's plan, Session 39e; it was 0.04).
 const STAGE_LIT: Array[float] = [0.0, 0.30, 0.48, 0.68]
@@ -106,6 +107,9 @@ var _windows: MultiMeshInstance3D
 var _rolls := PackedFloat32Array()
 var _tones := PackedFloat32Array()
 var _boarded := PackedByteArray()
+## A cottage lights its lamps as a household: some houses are up, their neighbours are asleep or gone.
+var _households := PackedFloat32Array()
+var _cable_anchors := PackedVector3Array()
 var _concrete_detail: StandardMaterial3D
 var _facade_mat: ShaderMaterial = null
 var _window_mat: ShaderMaterial = null
@@ -121,7 +125,8 @@ var _cur_seed := 0.0
 var _frontage: Node3D
 
 ## The ring follows the full blueprint on both axes, not the shorter legacy square grid.
-func build(district_id: StringName, _half_extent: float, with_windows: bool) -> void:
+## Every tier has its panes. `dressed` adds what stands round them: balconies, sills, boards, pipes and air conditioners.
+func build(district_id: StringName, _half_extent: float, dressed: bool) -> void:
 	_district_id = district_id
 	_footprints.clear()
 	add_to_group(&"city_skyline")
@@ -150,6 +155,10 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 	_frontage.name = "FacadeFrontage"
 	add_child(_frontage)
 	_frontage.begin(district_id)
+	var row: RefCounted = null
+	if district_id in _HOUSES.DISTRICTS:
+		row = _HOUSES.new()
+		row.begin(district_id, _frontage)
 	for side in 4:
 		var turn := Basis(Vector3.UP, side * PI * 0.5)
 		# North and south rings run past the corners, east and west stop short of them.
@@ -163,59 +172,75 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 			var rolled := float(rng.randi_range(plan.building_stories_min, plan.building_stories_max)) * 2.7
 			rng.randf()  # Retired empty-lot roll; retain the next lot and map coordinates.
 			var cx := along + w * 0.5
-			along += w + rng.randf_range(1.0, 3.0)
+			var gap := rng.randf_range(1.0, 3.0)
+			along += w + gap
 			var h := DistrictArchitect11.skyline_height(district_id, side, bay_index, cx, w, rolled)
 			var open := DistrictArchitect11.in_north_opening(district_id, side, cx, w)
-			var frontage_scale := 1.0
-			if not open:
-				match district_id:
-					&"suburbs": frontage_scale = 0.64 if bay_index % 3 == 0 else 0.78
-					&"park": frontage_scale = 0.49 if bay_index % 2 == 0 else 0.68
 			bay_index += 1
-			# Narrow the building above its low garden boundary while retaining
-			# the authored lot, footprint, road grid and stream of random draws.
-			var face := turn.scaled_local(Vector3(frontage_scale, 1, 1))
-			blocks.append(Transform3D(face * Basis.from_scale(Vector3(w, h, d)), turn * Vector3(cx, h * 0.5, -edge - d * 0.5 - SHELL_DEPTH)))
 			var centre := turn * Vector3(cx, 0.0, -edge - d * 0.5 - SHELL_DEPTH)
 			var hx: float = w * 0.5 if side % 2 == 0 else d * 0.5
 			var hz: float = d * 0.5 if side % 2 == 0 else w * 0.5
 			_footprints.append(Rect2(Vector2(centre.x - hx, centre.z - hz), Vector2(hx * 2.0, hz * 2.0)))
 			var tint: Color = facades[rng.randi() % facades.size()]
 			_cur_seed = rng.randf()
-			tints.append(tint)
-			customs.append(Color(w, h, 0.0, _cur_seed))
-			if frontage_scale < 1.0:
-				# Two low fences around the detached house, not phantom blocks.
-				var flank := w * (1.0 - frontage_scale) * 0.5
-				for hand: float in [-1.0, 1.0]:
-					var fence := Transform3D(turn, turn * Vector3(cx, 0, -edge - SHELL_DEPTH))
-					_put(blocks, tints, customs, fence, Vector3(hand * (w - flank) * 0.5, 0.38, -0.15), Vector3(flank, 0.76, 0.3), tint, Vector3(w, h, d))
-			_fronts.append(Transform3D(face, turn * Vector3(cx, 0.0, -edge)))
+			var block_frame := Transform3D(turn, turn * Vector3(cx, 0.0, -edge))
+			if row != null:
+				row.raise(block_frame, w, d, gap, side, bay_index - 1, open, tint, _cur_seed)
+				continue
+			_put(blocks, tints, customs, block_frame, Vector3(0.0, h * 0.5, -d * 0.5 - SHELL_DEPTH), Vector3(w, h, d), tint, Vector3(w, h, d))
+			# The alley ends at a yard wall: there is nothing to see between two blocks but the edge of the ground.
+			_put(blocks, tints, customs, block_frame, Vector3((w + gap) * 0.5, 1.05, -0.45), Vector3(gap + 0.2, 2.1, 0.22), tint, Vector3(gap, 2.1, 1.0))
+			_cable_anchors.append(block_frame * Vector3(w * (0.31 if bay_index % 2 == 0 else -0.31), minf(h - 0.9, 6.6), 0.08))
+			_fronts.append(block_frame)
 			_widths.append(w)
-			var block_frame := _fronts.back() as Transform3D
 			var entry: Vector2 = _frontage.add_block(block_frame, Vector3(w, h, d))
 			_entries.append(entry)
 			_build_front_shell(blocks, tints, customs, block_frame, Vector3(w, h, d), tint, entry)
-			_dress_block(extra, block_frame, Vector3(w, h, d), tint, balconies if with_windows else 0.0, blocks, tints, customs, entry, rolled, open)
-			if with_windows:
-				var y := 2.6
-				while y < maxf(h, rolled) - 1.4:
-					var keep := y < h - 1.4
-					var x := cx - w * 0.5 + 1.2
-					while x < cx + w * 0.5 - 1.0:
-						if _entry_clear(x - cx, y, entry):
-							if keep:
-								panes.append(block_frame.translated_local(Vector3(x - cx, y, -0.09)).scaled_local(sash))
-								_boarded.append(0)
-							if y < rolled - 1.4:
-								var boarded := _dress_window(extra, trim, sills, boards, acs, block_frame.translated_local(Vector3(x - cx, y, 0)).scaled_local(sash), keep)
-								if keep and boarded:
-									_boarded[panes.size() - 1] = 1
-						x += 2.2
-					if keep:
-						trim.append(block_frame * Transform3D(Basis.from_scale(Vector3(w - 0.3, 0.09, 0.22)), Vector3(0.0, y - 1.32, 0.11)))
-					y += 2.6
+			_dress_block(extra, block_frame, Vector3(w, h, d), tint, balconies if dressed else 0.0, blocks, tints, customs, entry, rolled, open)
+			var y := 2.6
+			while y < maxf(h, rolled) - 1.4:
+				var keep := y < h - 1.4
+				var x := cx - w * 0.5 + 1.2
+				while x < cx + w * 0.5 - 1.0:
+					if _entry_clear(x - cx, y, entry):
+						if keep:
+							panes.append(block_frame.translated_local(Vector3(x - cx, y, -0.09)).scaled_local(sash))
+							_boarded.append(0)
+						if dressed and y < rolled - 1.4:
+							var boarded := _dress_window(extra, trim, sills, boards, acs, block_frame.translated_local(Vector3(x - cx, y, 0)).scaled_local(sash), keep)
+							if keep and boarded:
+								_boarded[panes.size() - 1] = 1
+					x += 2.2
+				if dressed and keep:
+					trim.append(block_frame * Transform3D(Basis.from_scale(Vector3(w - 0.3, 0.09, 0.22)), Vector3(0.0, y - 1.32, 0.11)))
+				y += 2.6
+			if dressed:
 				_dress_front(trim, pipes, block_frame, Vector3(w, h, d))
+			# The panel bays stand in front of the ground-floor windows; the light of those rooms comes through the bays' own openings.
+			for x: float in _B10.bay_axes(w):
+				for glass: Vector3 in _B10.BAY_GLASS:
+					panes.append(block_frame.translated_local(Vector3(x, 0.0, 0.0) + glass).scaled_local(_B10.BAY_SASH))
+					_boarded.append(0)
+	var solids := blocks.duplicate()
+	var casings := PackedFloat32Array()
+	if row != null:
+		blocks.append_array(row.blocks)
+		tints.append_array(row.tints)
+		customs.append_array(row.customs)
+		solids.append_array(row.solids)
+		panes.append_array(row.panes)
+		for trait_of: Vector3 in row.pane_traits:
+			_boarded.append(int(trait_of.x))
+			casings.append(trait_of.y)
+			_households.append(trait_of.z)
+		_fronts.assign(row.fronts)
+		_widths.assign(row.widths)
+		_cable_anchors = row.anchors
+		if dressed:
+			trim.append_array(row.trim)
+			sills.append_array(row.sills)
+			pipes.append_array(row.pipes)
+			boards.append_array(row.boards)
 	_frontage.finish(float(SettingsManager.get_setting("graphics_tier", 2)))
 	# Keep B10 masonry and both LOD ranges, but not the kit shader's
 	# permanent emission. Share the sill material before StreetProps batches it.
@@ -226,7 +251,8 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 		if bay != null:
 			bay.material_override = _concrete_material()
 	_add_multimesh("Blocks", BoxMesh.new(), blocks, tints, false, palette[1], customs)
-	_add_building_colliders(blocks)
+	_facade_mat.set_shader_parameter("cottage", 1.0 if row != null else 0.0)
+	_add_building_colliders(solids)
 	_add_detail_batch("FacadeTrim", DETAIL.module(&"slab"), trim, DETAIL.weathered(Color("#313739")))
 	_add_detail_batch("WindowSills", DETAIL.module(&"slab"), sills, _concrete_material())
 	var pipe_mesh := CylinderMesh.new()
@@ -247,7 +273,9 @@ func build(district_id: StringName, _half_extent: float, with_windows: bool) -> 
 		for i in panes.size():
 			_rolls.append(rng.randf())
 			_tones.append(rng.randf())
-			_windows.multimesh.set_instance_custom_data(i, Color(_tones[i], float(_boarded[i]), 0.0, 1.0))
+			if i < _households.size():
+				_rolls[i] = lerpf(_rolls[i], _households[i], 0.6)
+			_windows.multimesh.set_instance_custom_data(i, Color(_tones[i], float(_boarded[i]), casings[i] if i < casings.size() else 0.0, 1.0))
 		_SIGNS.build(self, district_id, _fronts, _widths, _entries)
 	_apply_gain(PowerGrid.get_stage(district_id))
 	EventBus.district_stage_changed.connect(_on_stage_changed)
@@ -275,6 +303,10 @@ func has_footprints() -> bool:
 
 func get_footprints() -> Array[Rect2]:
 	return _footprints.duplicate()
+
+## Where the cables from the street poles reach the houses (scripts/world/lamp_hardware.gd).
+func get_cable_anchors() -> PackedVector3Array:
+	return _cable_anchors
 
 ## The front plate of the block: a sill band below the windows, a lintel band above them, an upright pier between every pair
 ## of windows and a jamb at each end, all SHELL_DEPTH deep. The body of the block stands behind it, so every opening is a
@@ -338,28 +370,20 @@ func _dress_block(rng: RandomNumberGenerator, frame: Transform3D, size: Vector3,
 	var aerial := rng.randf() < 0.4
 	var mast_x := rng.randf_range(-0.16, 0.16) * w if aerial else 0.0
 	match _district_id:
-		&"suburbs", &"warehouses":
-			var gable := _district_id == &"suburbs"
-			var angle := deg_to_rad(20.0)
-			if not opening:
-				angle = deg_to_rad(24.0 + absf(offset) if gable else 18.0 + fmod(absf(offset) * 3.0, 5.0))
-			elif not gable:
-				angle = deg_to_rad(12.0)
-			var run := w * (0.495 if gable else 0.475)
+		&"warehouses":
+			# The loading sheds repeat north lights.
+			var angle := deg_to_rad(12.0 if opening else 18.0 + fmod(absf(offset) * 3.0, 5.0))
+			var run := w * 0.475
 			var rise := run * tan(angle)
 			var depth := rise / cos(angle)
+			var normal := Vector3(-sin(angle), cos(angle), 0.0)
 			for side: float in [-1.0, 1.0]:
-				# A gable faces the street; the loading sheds repeat north lights.
-				var turn := -angle * side if gable else angle
 				var mid := Vector3(side * run * 0.5, h + rise * 0.5, -0.52 * d)
-				var normal := Vector3(-sin(turn), cos(turn), 0.0)
 				var roof_size := Vector3(run / cos(angle), depth, d * 0.90 + side * 0.04)
-				_put(blocks, tints, customs, frame, mid - normal * depth * 0.5, roof_size, tint, size, turn)
+				_put(blocks, tints, customs, frame, mid - normal * depth * 0.5, roof_size, tint, size, angle)
 		&"residential":
 			_put(blocks, tints, customs, frame, deck + Vector3.UP * 1.46, span, lighter, size)
 			_put(blocks, tints, customs, frame, deck + Vector3.UP * 2.97, span * Vector3(1.08, 0.055, 1.06), tint, size)
-		&"park":
-			_put(blocks, tints, customs, frame, deck + Vector3.UP * 0.16, Vector3(w * 0.56, 0.32, d * 0.39), tint, size)
 		&"school":
 			_put(blocks, tints, customs, frame, deck + Vector3.UP * 0.65, Vector3(w * 0.48, 1.3, d * 0.45), tint, size)
 		&"hospital":
@@ -391,21 +415,18 @@ func _dress_block(rng: RandomNumberGenerator, frame: Transform3D, size: Vector3,
 				var has_case := rng.randf() < 0.4
 				var shift := rng.randf_range(-0.4, 0.4) if has_case else 0.0
 				if y < size.y - 1.4:
-					# A cottage's projecting first-floor porch spans its garden
-					# frontage; the narrower room and roof sit behind it.
 					var loggia := _district_id == &"residential" and y > 3.0
 					var depth := 0.91 if loggia else 0.75
 					var balcony_width := 1.84 if loggia else 1.5
-					var porch := frame.orthonormalized() if _district_id == &"suburbs" and y < 3.0 else frame
-					_put(blocks, tints, customs, porch, Vector3(x, y - 0.72, depth * 0.5), Vector3(balcony_width, 0.14, depth), lighter, size)
+					_put(blocks, tints, customs, frame, Vector3(x, y - 0.72, depth * 0.5), Vector3(balcony_width, 0.14, depth), lighter, size)
 					if _frontage != null:
 						if loggia:
-							var guard := porch.translated_local(Vector3(x, 0, 0)).scaled_local(Vector3(balcony_width / 1.5, 1, depth / 0.75))
+							var guard := frame.translated_local(Vector3(x, 0, 0)).scaled_local(Vector3(balcony_width / 1.5, 1, depth / 0.75))
 							_frontage.add_balcony(guard, 0.0, y)
 						else:
-							_frontage.add_balcony(porch, x, y)
+							_frontage.add_balcony(frame, x, y)
 					if has_case:
-						_put(blocks, tints, customs, porch, Vector3(x + shift, y - 0.16, 0.42), Vector3(0.5, 1.0, 0.45), lighter, size)
+						_put(blocks, tints, customs, frame, Vector3(x + shift, y - 0.16, 0.42), Vector3(0.5, 1.0, 0.45), lighter, size)
 			x += 2.2
 		y += 2.6
 
@@ -572,11 +593,10 @@ func _add_ground() -> void:
 	plane.size = Vector2(260.0, 260.0)
 	_ground_mat = ShaderMaterial.new()
 	_ground_mat.shader = _ROAD
+	_ground_mat.set_shader_parameter("tex", _LITTER)
+	_ground_mat.set_shader_parameter("normal_tex", _LITTER_NORMAL)
 	_ground_mat.set_shader_parameter("tint", GROUND_EARTH)
-	_ground_mat.set_shader_parameter("mean_lum", 1.0)
 	_ground_mat.set_shader_parameter("tint_b", GROUND_GRASS)
-	_ground_mat.set_shader_parameter("mix_b", 1.0)
-	_ground_mat.set_shader_parameter("damp", 0.0)
 	_set_detail()
 	var ground := MeshInstance3D.new()
 	ground.name = "DarkGround"
@@ -591,8 +611,8 @@ func _add_ground() -> void:
 ## building fronts keep the player inside the district (the buildings themselves stay visual).
 var building_collider_count: int = 0
 
-## Every visual building instance becomes a real static collider. The source
-## transform already carries rotation and mesh scale; the BoxShape3D size comes
+## Every building instance that could stop a bullet becomes a real static collider (a cottage's roof sheets, boards and
+## aerial do not). The source transform already carries rotation and mesh scale; the BoxShape3D size comes
 ## from that matrix and is clamped to the 0.40 m minimum thickness.
 func _add_building_colliders(transform_list: Array[Transform3D]) -> void:
 	var host := StaticBody3D.new()

@@ -16,8 +16,7 @@ var _district: StringName
 var _bay_index := 0
 # Run, depth, pitch: the same shared iron/concrete meshes, distinct civic eaves.
 const EAVES := {
-	&"suburbs": Vector3(0.64, 0.94, 24.0), &"residential": Vector3(0.89, 0.78, 0.0),
-	&"park": Vector3(0.66, 0.80, 37.0), &"school": Vector3(1.17, 0.97, 14.0),
+	&"residential": Vector3(0.89, 0.78, 0.0), &"school": Vector3(1.17, 0.97, 14.0),
 	&"hospital": Vector3(1.48, 1.16, 0.0), &"gas_station": Vector3(1.27, 1.17, 0.0),
 	&"police": Vector3(1.02, 0.79, 0.0), &"warehouses": Vector3(0.50, 1.09, -10.0),
 	&"industrial": Vector3(0.69, 0.94, -8.0), &"substation": Vector3(0.41, 0.68, 18.0),
@@ -36,15 +35,8 @@ func add_block(frame: Transform3D, size: Vector3) -> Vector2:
 	var width: float = 3.4 if _service else 1.22
 	var height: float = 2.8 if _service else 2.25
 	var x: float = -size.x * 0.5 + 2.3 if not _service else 0.0
-	# Outer reveals shade the actual door plane. Kickplates and the two
-	# pressed jambs share the existing recess and frame batches.
 	var door := frame.translated_local(Vector3(x, 0.0, 0.0))
-	# Sit ahead of the existing base course (0.18 m) but behind the entry jambs.
-	_box(_recesses, door, Vector3(0.0, height * 0.5, 0.24), Vector3(width, height, 0.08))
-	for side: float in [-1.0, 1.0]:
-		_box(_frames, door, Vector3(side * (width * 0.5 + 0.16), height * 0.5, 0.20), Vector3(0.26, height, 0.38))
-	_box(_frames, door, Vector3(0.0, height + 0.13, 0.20), Vector3(width + 0.58, 0.26, 0.38))
-	_box(_frames, door, Vector3(0.0, 0.09, 0.30), Vector3(width + 0.6, 0.18, 0.58))
+	_doorway(door, width, height)
 	var spec: Vector3 = EAVES.get(_district, Vector3(0.9, 1.0, 0.0))
 	var run := width + spec.x
 	var canopy_y := height + 0.42
@@ -85,15 +77,34 @@ func add_block(frame: Transform3D, size: Vector3) -> Vector2:
 		_profile(frame, size)
 	return Vector2(x, width)
 
+# Outer reveals shade the actual door plane. Kickplates and the two
+# pressed jambs share the existing recess and frame batches.
+func _doorway(door: Transform3D, width: float, height: float) -> void:
+	# Sit ahead of the existing base course (0.18 m) but behind the entry jambs.
+	_box(_recesses, door, Vector3(0.0, height * 0.5, 0.24), Vector3(width, height, 0.08))
+	for side: float in [-1.0, 1.0]:
+		_box(_frames, door, Vector3(side * (width * 0.5 + 0.16), height * 0.5, 0.20), Vector3(0.26, height, 0.38))
+	_box(_frames, door, Vector3(0.0, height + 0.13, 0.20), Vector3(width + 0.58, 0.26, 0.38))
+	_box(_frames, door, Vector3(0.0, 0.09, 0.30), Vector3(width + 0.6, 0.18, 0.58))
+
+## The door of a cottage or a shop (scripts/world/house_row.gd): lower, and under a roof or an awning that is already there.
+func add_door(frame: Transform3D, x: float, low := true) -> void:
+	var door := frame.translated_local(Vector3(x, 0.0, -0.12))
+	var width := 0.92 if low else 1.12
+	var height := 1.98 if low else 2.18
+	_doorway(door, width, height)
+	_box(_metal, door, Vector3(width * 0.34, 1.0, 0.32), Vector3(0.05, 0.22, 0.09))
+	_box(_metal, door, Vector3(0.0, 0.34, 0.29), Vector3(width - 0.14, 0.30, 0.025))
+
+## The pot and its cap on a cottage stack.
+func add_flue(frame: Transform3D, at: Vector3, girth: float) -> void:
+	for side: float in ([-0.2, 0.2] if girth > 0.7 else [0.0]):
+		_box(_roof, frame, at + Vector3(side, 0.17, 0.0), Vector3(0.24, 0.36, 0.24))
+		_box(_recesses, frame, at + Vector3(side, 0.36, 0.0), Vector3(0.17, 0.03, 0.17))
+
 func _profile(frame: Transform3D, size: Vector3) -> void:
 	var roof := frame.translated_local(Vector3(_rng.randf_range(-0.18, 0.18) * size.x, size.y, -0.42 * size.z))
 	match _district:
-		&"suburbs", &"park":
-			# Paired domestic flues, or a squat park lodge vent.
-			var h := 1.7 if _district == &"suburbs" else 0.67
-			for side: float in [-0.45, 0.45]:
-				_box(_frames, roof, Vector3(side, h * 0.5, 0.0), Vector3(0.42, h, 0.54))
-			_box(_frames, roof, Vector3(0.0, h + 0.08, 0.0), Vector3(1.6, 0.16, 0.8))
 		&"residential", &"hospital", &"school":
 			# Lift head-house, flat ventilation gallery or a shallow cornice.
 			var h := 2.3 if _district == &"residential" else (1.0 if _district == &"hospital" else 0.34)
@@ -124,20 +135,10 @@ func _district_bay(frame: Transform3D, size: Vector3, door_x: float, door_w: flo
 	var x := door_x + dir * (door_w * 0.5 + 0.42 + w * 0.5)
 	var bay := frame.translated_local(Vector3(x, 0.0, 0.34))
 	match _district:
-		&"suburbs":
-			for s: float in [-1, 1]:
-				_box(_frames, bay, Vector3(s * w * 0.40, 0.64, 0.06), Vector3(0.12, 1.28, 0.16))
-			for j in 3:
-				_box(_frames, bay, Vector3(0, 0.30 + j * 0.38, 0.13), Vector3(w, 0.10, 0.12))
 		&"residential":
 			for j in 6:
 				_box(_frames, bay, Vector3((j - 2.5) * w / 6.0, 1.43, 0.07), Vector3(0.14, 2.78, 0.35), Vector3(0, 22, 0))
 			_box(_frames, bay, Vector3(0, 2.82, 0.09), Vector3(w, 0.18, 0.40))
-		&"park":
-			for s: float in [-1, 1]:
-				_box(_frames, bay, Vector3(s * w * 0.43, 1.11, 0.09), Vector3(0.15, 2.22, 0.17))
-				_box(_frames, bay, Vector3(s * w * 0.25, 2.43, 0.1), Vector3(w * 0.59, 0.14, 0.32), Vector3(0, 0, -s * 19))
-			_box(_metal, bay, Vector3(0, 0.57, 0.18), Vector3(w, 0.19, 0.53))
 		&"school":
 			for s: float in [-1, 1]:
 				_box(_frames, bay, Vector3(s * w * 0.43, 1.18, 0), Vector3(0.27, 2.36, 0.36))

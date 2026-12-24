@@ -28,19 +28,24 @@ func request_around(district_id: StringName) -> void:
 		_request(path)
 
 ## Bootstrap uses a separate short-lived owner, never the district window.
-## All seven samples use the shipped shader and texture resources, not copies.
+## Every sample uses the shipped shader and texture resources, not copies.
 const _SHADERS := "res://assets/shaders/"
 const _PBR := "res://assets/textures/pbr/"
 const _ROAD_SET := StreetBuilder._PBR.ROOT + "wet_asphalt_"
 const _MASK := "res://assets/textures/menu_canon_pbr/menu_asphalt_puddle_mask.webp"
 const _SAMPLES := [
-	["soviet_road", {&"albedo_tex": _ROAD_SET + "albedo.webp", &"normal_tex": _ROAD_SET + "normal.webp", &"roughness_tex": _ROAD_SET + "roughness.webp", &"puddle_mask_tex": _MASK}],
+	["soviet_road", {&"albedo_tex": _ROAD_SET + "albedo.webp", &"normal_tex": _ROAD_SET + "normal.webp", &"puddle_mask_tex": _MASK}],
 	["soviet_facade", {&"masonry_albedo": _PBR + "painted_brick_albedo.webp", &"masonry_normal": _PBR + "painted_brick_normal.webp", &"masonry_roughness": _PBR + "painted_brick_rough.webp"}],
 	["wet_asphalt", {&"puddle_mask": _MASK}],
 	["lamp_cone", {}],
 	["viewmodel_tactical_pbr", {}],
 	["viewmodel_gun", {&"albedo_map": _PBR + "rusted_metal_albedo.webp", &"normal_map": _PBR + "rusted_metal_normal.webp", &"rough_map": _PBR + "rusted_metal_rough.webp"}],
 	["viewmodel_gun", {&"albedo_map": "res://assets/textures/surfaces/bench_wood_512.webp", &"normal_map": _PBR + "plywood_normal.webp", &"rough_map": _PBR + "plywood_rough.webp"}],
+	["lamp_halo", {}],
+	["lamp_mist", {}],
+	["rain_streak", {}],
+	["street_wire", {}],
+	["muzzle_flare", {}],
 ]
 
 func request_material_samples() -> void:

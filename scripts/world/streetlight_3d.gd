@@ -33,7 +33,7 @@ const _STAGE_GAIN := [0.0, 0.66, 0.92, 1.14]
 const _SPOT_GAIN := 3.8
 const _GLOW_GAIN := 1.85
 const _BATCHES: Array[NodePath] = [
-	^"StreetlightLampsBatched", ^"StreetlightHalosBatched", ^"StreetlightPoolsBatched",
+	^"StreetlightLampsBatched", ^"StreetlightHalosBatched",
 	^"DistrictDressing/LampPools", ^"DistrictDressing/LampDetails/LampCones",
 ]
 static var _next_strike_ms := 0
@@ -57,8 +57,8 @@ var _spill := Vector2.INF
 var _lane := false
 var _batches: Array[MultiMesh] = []
 var _poses: Array[Transform3D] = []
-var _pool_slot := -1
-var _pool_pose := Transform3D.IDENTITY
+## The district's map of lamp light (scripts/world/lamp_ground.gd). A lamp that carries its own mesh stands alone and has none.
+var _ground: Node3D
 var _head: ShaderMaterial
 @onready var _spot: SpotLight3D = $SpotLight
 @onready var _glow: OmniLight3D = $Glow
@@ -101,6 +101,9 @@ func _ready() -> void:
 	_spot.shadow_caster_mask = ShadowAndRestorationRig.ALL_CASTER_LAYERS
 	_glow.shadow_enabled = false
 	_glow.shadow_caster_mask = 0
+	# Not on what the player holds (layer 2): this light bleached blue steel to plaster at arm's length. Those shaders take the lamps from LampGround.
+	_spot.light_cull_mask &= ~2
+	_glow.light_cull_mask &= ~2
 	# DistrictDressing already renders all the street cones as one MultiMesh.
 	if mesh_visible:
 		_build_cone()
@@ -110,7 +113,7 @@ func _exit_tree() -> void:
 	_warm_time = WARM_UP
 	_batches.clear()
 	_poses.clear()
-	_pool_slot = -1
+	_ground = null
 	if is_instance_valid(_glow) and is_instance_valid(LightGrid):
 		LightGrid.unregister_light(_glow)
 	if EventBus.district_powered.is_connected(_on_powered):
@@ -169,36 +172,17 @@ func _bind_batches() -> void:
 			_tune_head()
 		if _slot == 0 and node.material_override is StandardMaterial3D:
 			node.material_override.billboard_keep_scale = true
-		if path == ^"StreetlightPoolsBatched":
-			_pool_slot = _batches.size()
 		_batches.append(node.multimesh)
 		_poses.append(node.multimesh.get_instance_transform(_slot))
-	if _pool_slot >= 0:
-		_pool_pose = _poses[_pool_slot]
-		_aim_pool()
+	_ground = get_parent().get_node_or_null(^"LampGround") as Node3D
+	_aim_pool()
 	_draw_wave(1.0 if _on else 0.0)
 
 
-# Shift only the additive pool toward the verge. Leave poles, collision
-# and light transforms anchored. No transforms to recompute during fade.
+# Lean only the pool on the ground toward the verge. Poles, collision and light transforms stay anchored.
 func _aim_pool() -> void:
-	if _pool_slot < 0:
-		return
-	_poses[_pool_slot] = _pool_pose
-	if not _spill.is_finite():
-		return
-	var target := Vector3(_spill.x, global_position.y, _spill.y)
-	var offset := get_parent_node_3d().to_local(target) - _pool_pose.origin
-	offset.y = 0.0
-	offset = offset.limit_length(2.2)
-	if offset.length_squared() < 0.001:
-		return
-	var pose := _pool_pose
-	pose.origin += offset
-	pose.basis = Basis(Vector3.UP, atan2(-offset.z, offset.x)) * pose.basis
-	var reach := 1.0 + 2.0 * offset.length() / CityStreetProps.POOL_SIZE_M
-	pose.basis = pose.basis.scaled_local(Vector3(reach, 1.15, 1.0))
-	_poses[_pool_slot] = pose
+	if _ground != null:
+		_ground.lean(_slot, _spill)
 
 
 func _tune_head() -> void:
@@ -229,6 +213,8 @@ func _draw_wave(fraction: float) -> void:
 		var scale_y := 1.0 if _batches[i].mesh is CylinderMesh else radius
 		pose.basis = pose.basis.scaled_local(Vector3(radius, scale_y, radius))
 		_batches[i].set_instance_transform(_slot, pose)
+	if _ground != null:
+		_ground.set_level(_slot, fraction)
 
 
 # A culled batched head is drawn by its MultiMesh, not by this callback.

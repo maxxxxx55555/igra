@@ -11,6 +11,10 @@ const RELOAD_DIP_M: float = 0.12
 const RELOAD_TILT_RAD: float = 0.45
 const RELOAD_PITCH_RAD: float = 0.3
 const RELOAD_BLEND_PER_SEC: float = 9.0
+## The chest behind the gun, at the pace of the eye's own breath. It settles while the player walks, reloads or shoots.
+const BREATH_PER_SEC := 1.6
+const BREATH := Vector2(0.0011, 0.0021)
+const BREATH_PITCH_RAD := 0.0035
 
 var _lag: Basis = Basis()
 var _lag_ready: bool = false
@@ -28,6 +32,7 @@ var _roll := 0.0
 var _pump_age := 1.0
 var _click := 0.0
 var _spring_rate := 4.8
+var _breath := 0.0
 
 
 func reset() -> void:
@@ -143,8 +148,11 @@ func offset(delta: float, cam_basis: Basis, reloading: bool, stride := Vector3.Z
 	var sway := (Basis(trail) * Vector3.FORWARD - Vector3.FORWARD) * 0.083
 	var lower := maxf(_reload, draw_dip)
 	var run := _sprint * (1.0 - lower) * (1.0 - saved_kick)
+	_breath = fmod(_breath + delta * BREATH_PER_SEC, TAU * 2.0)
+	var rest := (1.0 - 0.75 * clampf(stride.y, 0.0, 1.0)) * (1.0 - lower) * (1.0 - saved_kick)
 	var pitch := KICK_PITCH_RAD * kick_weight + _climb - RELOAD_PITCH_RAD * lower - 0.118 * run - 0.028 * pump - 0.009 * click
 	var roll := _roll * kick_weight + RELOAD_TILT_RAD * _reload - 0.24 * draw_dip - 0.12 * run + 0.045 * seat - 0.017 * click
-	var tilt := Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, roll + _stride.x * 1.5)
+	var tilt := Basis(Vector3.RIGHT, pitch + sin(_breath + 0.7) * BREATH_PITCH_RAD * rest) * Basis(Vector3.BACK, roll + _stride.x * 1.5)
 	var position := Vector3(sway.x + _stride.x, sway.y + _stride.y - RELOAD_DIP_M * lower - 0.038 * run + 0.007 * seat, KICK_BACK_M * kick_weight + 0.012 * pump + 0.004 * click)
+	position += Vector3(sin(_breath * 0.5) * BREATH.x, sin(_breath) * BREATH.y, 0.0) * rest
 	return Transform3D(Basis(trail) * tilt, position)

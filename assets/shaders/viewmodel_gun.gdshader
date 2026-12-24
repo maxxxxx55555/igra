@@ -38,7 +38,9 @@ void fragment() {
 	// Handling rubs the finish off the edges first, in broken patches.
 	float edge = min(UV2.x, UV2.y);
 	float reach = mix(0.0003, 0.0030, grime * grime * grime) * (0.35 + 1.1 * nick);
-	float rubbed = (1.0 - smoothstep(reach * 0.35, reach + fwidth(edge), edge)) * smoothstep(0.42, 0.86, nick * 0.55 + grime * 0.6);
+	// A holster takes the finish off a few stretches of an edge and leaves the rest of it blue: a gun is not drawn in outline.
+	float stretch = smoothstep(0.38, 0.72, held_noise(metres * vec2(17.0, 24.0) + 5.3));
+	float rubbed = (1.0 - smoothstep(reach * 0.35, reach + fwidth(edge), edge)) * smoothstep(0.42, 0.86, nick * 0.55 + grime * 0.6) * mix(0.22, 1.0, stretch);
 
 	vec3 base;
 	vec3 gloss;
@@ -52,8 +54,8 @@ void fragment() {
 		float vein = smoothstep(0.30, 0.62, ring) * 0.62 + fibre * 0.38;
 		base = pigment * mix(0.34, 1.42, clamp(lum * 0.42 + vein * 0.72 - 0.16, 0.0, 1.0)) * mix(0.58, 1.10, grime);
 		base = mix(base, worn, rubbed * 0.36);
-		rough = clamp(0.46 + 0.20 * (1.0 - grime) + 0.10 * fibre + 0.10 * rubbed, 0.34, 0.84);
-		gloss = vec3(0.045);
+		rough = clamp(0.38 + 0.20 * (1.0 - grime) + 0.10 * fibre + 0.10 * rubbed, 0.30, 0.84);
+		gloss = vec3(0.085, 0.080, 0.074);
 		metal = 0.0;
 	} else {
 		float rust = clamp((scan.r - scan.b * 1.35) * 9.0, 0.0, 1.0);
@@ -62,8 +64,9 @@ void fragment() {
 		// The oxide left in the pores is brown, never a painted orange.
 		base = mix(base, vec3(0.034, 0.017, 0.010), rust * 0.42 * (1.0 - rubbed));
 		base = mix(base, worn, rubbed * 0.50);
-		rough = clamp(0.36 + 0.26 * pores + 0.10 * brush + 0.20 * rust - 0.12 * rubbed, 0.28, 0.82);
-		gloss = mix(pigment * 2.4 + vec3(0.030), worn, rubbed * 0.7) * (1.0 - 0.7 * rust);
+		// Wiped with oil: blue steel is dark where it faces the player and bright where it turns into the light.
+		rough = clamp(0.28 + 0.24 * pores + 0.08 * brush + 0.24 * rust - 0.08 * rubbed, 0.24, 0.82);
+		gloss = mix(pigment * 3.1 + vec3(0.040, 0.044, 0.050), worn, rubbed * 0.7) * (1.0 - 0.7 * rust);
 		metal = 0.55 * (1.0 - rust);
 	}
 	float relief = wood > 0.5 ? 0.55 : 0.75;
@@ -76,6 +79,9 @@ void fragment() {
 		float groove = smoothstep(-0.2, 0.9, sin(turn));
 		base *= mix(1.0, mix(0.50, 1.12, groove), seen);
 		bump.x = clamp(bump.x + 0.34 * cos(turn) * seen, 0.0, 1.0);
+		// Cut across the grain, wood keeps little of its polish.
+		gloss *= 0.55;
+		rough = min(rough + 0.12, 0.86);
 	}
 	if (COLOR.g > 0.5) {
 		base = vec3(0.027, 0.027, 0.028) * (0.75 + 0.5 * grime) * (0.80 + 0.4 * nick);
@@ -93,5 +99,7 @@ void fragment() {
 	METALLIC = metal;
 	ROUGHNESS = rough;
 	SPECULAR = 0.34 * COLOR.r;
+	IRRADIANCE = HELD_SKY;
+	RADIANCE = HELD_SKY;
 	EMISSION = held_bounce(n, VIEW, base * mix(1.0, 2.1, COLOR.g), gloss, rough, mix(0.35, 1.0, COLOR.r));
 }

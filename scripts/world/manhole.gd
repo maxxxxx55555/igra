@@ -196,8 +196,10 @@ func _steam() -> GPUParticles3D:
 
 static func _make_cast_iron_cover_material() -> StandardMaterial3D:
 	var iron := StandardMaterial3D.new()
-	iron.albedo_color = Color(0.84, 0.88, 0.86)
-	iron.metallic = 0.50
+	# Iron under years of road film, not ice: seen low, a bright metal is all sky, and the lid lay in the grass like a plate.
+	iron.albedo_color = Color(0.40, 0.43, 0.43)
+	iron.metallic = 0.08
+	iron.metallic_specular = 0.22
 	iron.roughness = 0.52
 	var alb := "res://assets/textures/pbr/manhole_cast_iron_albedo.webp"
 	var nrm := "res://assets/textures/pbr/manhole_cast_iron_normal.webp"
