@@ -1,5 +1,8 @@
 extends "res://scripts/tools/_monster_frames_runner.gd"
 
+const _ARMS := preload("res://scripts/art/viewmodel_arms.gd")
+const _HANDS := preload("res://assets/mesh/mesh_hand_viewmodel.res")
+
 var _failures: int = 0
 var _out: String = "res://.qa_logs/b10_verify/"
 
@@ -175,6 +178,17 @@ func _store_shots() -> void:
 	print("[b10v] STORE_DONE failures=%d" % _failures)
 	get_tree().quit(0 if _failures == 0 else 1)
 
+## Both hands share the grip frame of the gun, and neither sleeve ends inside the picture.
+func _check_sleeves(weapon: Node3D, id: StringName) -> void:
+	var hand := weapon.get_node("FirstPersonHands") as MeshInstance3D
+	var pivots: PackedVector3Array = _ARMS.kit(_HANDS, id)["pivots"]
+	_check(hand.position.is_equal_approx((weapon.get_node("WeaponModel") as Node3D).position) and pivots.size() == 4, String(id) + ": two hands share the grip frame")
+	var cam := get_viewport().get_camera_3d()
+	var frame := get_viewport().get_visible_rect()
+	for i in [2, 3]:
+		var at := hand.global_transform * pivots[i]
+		_check(cam.is_position_behind(at) or not frame.has_point(cam.unproject_position(at)), "%s: the %s sleeve leaves the picture" % [id, "right" if i == 2 else "left"])
+
 func _run() -> void:
 	if OS.get_environment("TLS_B10_PROP_ONLY") == "1":
 		_prop_checks()
@@ -216,8 +230,10 @@ func _run() -> void:
 		return
 	var gun := weapon.get_node_or_null("WeaponModel") as Node3D
 	var hand_far := weapon.get_node_or_null("FirstPersonHandsLOD") as MeshInstance3D
-	_check(gun != null and gun.is_visible_in_tree() and hand != null and hand.mesh != null and not hand.is_visible_in_tree() \
-		and hand_far != null and hand_far.mesh != null and not hand_far.is_visible_in_tree(), "the pistol is drawn alone: both hand meshes are loaded and hidden")
+	# Cycle 35 hid the hands because their arms ended in plain view. Cycle 39 draws them again and holds them to that very point.
+	_check(gun != null and gun.is_visible_in_tree() and hand != null and hand.mesh != null and hand.is_visible_in_tree() \
+		and hand_far != null and hand_far.mesh != null, "the pistol is drawn in two gloved hands")
+	_check_sleeves(weapon, &"pistol")
 	_check(hand != null and (hand.layers & player.flashlight.light_cull_mask) == 0, "flashlight excludes close-range hands")
 	await _pose(Vector3(-5.4, 1.0, -18.5), Vector3(-9.4, 3.0, -32.0))
 	await _frame("street_hud")
@@ -242,6 +258,7 @@ func _run() -> void:
 		wm.unlock(id)
 		_check(wm.equip(id), String(id) + " equipped")
 		await get_tree().create_timer(0.5).timeout
+		_check_sleeves(wm.get_current_weapon(), id)
 		await _frame("hands_" + String(id))
 	wm.holster()
 	SettingsManager.set_setting("trailer_mode", true)

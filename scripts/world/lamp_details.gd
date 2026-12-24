@@ -52,9 +52,11 @@ func build(district_id: StringName, props: Node) -> void:
 	cone.cap_bottom = false
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true  # the heat and the light of each arc: streetlight_3d.gd
 	mm.mesh = cone
 	mm.instance_count = lamps.multimesh.instance_count
 	for i in mm.instance_count:
+		mm.set_instance_color(i, Color.WHITE)
 		var head: Vector3 = lamps.multimesh.get_instance_transform(i).origin
 		if props is CityStreetProps and i < props._lamp_local_positions.size():
 			head = props._lamp_local_positions[i] + CityStreetProps._LAMP_HEAD_OFFSET
@@ -69,6 +71,7 @@ func build(district_id: StringName, props: Node) -> void:
 	_cone_mat.render_priority = _HALOS.RENDER_PRIORITY  # sorted after the other transparent objects, as the halos are
 	_cones = MultiMeshInstance3D.new()
 	_cones.name = "LampCones"
+	_cones.add_to_group(&"rehearsed")
 	_cones.multimesh = mm
 	_cones.material_override = _cone_mat
 	_cones.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

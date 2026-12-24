@@ -16,6 +16,7 @@ uniform bool weather_motion = false;
 
 varying flat vec3 v_axis;
 varying flat float v_gain;
+varying flat vec3 v_heat;  // a lamp that has just struck lights its mist red
 varying float v_along;
 varying float v_mist;
 
@@ -25,8 +26,9 @@ void vertex() {
 	vec3 centre = MODELVIEW_MATRIX[3].xyz;
 	float d2 = dot(centre, centre);
 	// A shell the camera stands in thins out before it can lie over the whole view; a far one hands over to the mist of the street.
-	v_gain = smoothstep(4.0, 42.0, d2) * (1.0 - smoothstep(2500.0, 4624.0, d2));
-	if (d2 >= 4624.0) {
+	v_gain = smoothstep(4.0, 42.0, d2) * (1.0 - smoothstep(2500.0, 4624.0, d2)) * COLOR.a;
+	v_heat = COLOR.rgb;
+	if (d2 >= 4624.0 || COLOR.a < 0.004) {
 		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
 	} else {
 		vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -50,6 +52,6 @@ void fragment() {
 	float near = smoothstep(0.8, 3.0, -VERTEX.z);
 	float air = intensity * chord * shade * fall * v_mist * v_gain * near;
 	// The heart of the beam is a shade paler than its skirt.
-	ALBEDO = cone_color * (1.0 + 0.7 * shade * chord * (1.0 - smoothstep(0.0, 0.30, v_along)));
+	ALBEDO = cone_color * v_heat * (1.0 + 0.7 * shade * chord * (1.0 - smoothstep(0.0, 0.30, v_along)));
 	ALPHA = min(1.35 * air, 1.0);
 }

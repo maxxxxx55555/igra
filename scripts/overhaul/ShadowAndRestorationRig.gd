@@ -101,6 +101,30 @@ static func _ordered(lamps: Array, focus: Vector2, ahead: Vector2, lane: PackedV
 	return order
 
 
+## The light comes back as a wave that runs out from the relay. Seconds after the switch closes: an arc at the contacts, the lamps down the
+## street one after another, the windows behind them, and last the town on the horizon. A loaded save stands lit at once.
+const FIRST_LAMP := 0.45
+const WAVE_SPEED := 15.0  # metres of street in a second
+const LAST_LAMP := 4.4
+const WINDOWS_AFTER := 1.1
+const TOWN_AFTER := 3.0
+const DAWN_SEC := 8.5
+## How far the picture has woken, 0 to 1: scripts/world_env_setup.gd turns it. What the player holds brightens with the street, not with the switch.
+static var dawn := 1.0
+static var dusk_stage := 0
+
+
+## The entry of a table by power stage, on its way from the stage before while the street still wakes.
+static func waking(by_stage: Array, stage: int) -> float:
+	var goal := float(by_stage[stage])
+	return goal if dawn >= 1.0 else lerpf(float(by_stage[mini(dusk_stage, stage)]), goal, dawn)
+
+
+## When a lamp `metres` from the relay strikes. `roll`, 0 to 1, keeps two neighbours from striking as one.
+static func lamp_delay(metres: float, roll: float) -> float:
+	return minf(FIRST_LAMP + metres / WAVE_SPEED, LAST_LAMP) + 0.16 * roll
+
+
 static func apply_restoration_stage(stage_0_to_3: int, streetlamps: Array, world_env: WorldEnvironment,
 		focus_pos: Vector3 = Vector3.INF, forward: Vector3 = Vector3.ZERO,
 		lane: PackedVector2Array = PackedVector2Array(), shade: Rect2 = Rect2()) -> float:
@@ -122,7 +146,7 @@ static func apply_restoration_stage(stage_0_to_3: int, streetlamps: Array, world
 		var on := i < active_count
 		if ranked and lamp.has_method(&"set_restoration_route"):
 			var span := maxf(1.0, active_count - 2.0)
-			var delay := 0.05 if i == 0 else 0.11 + 0.44 * (i - 1) / span
+			var delay := FIRST_LAMP if i == 0 else FIRST_LAMP + 0.30 + 2.5 * (i - 1) / span
 			var spill: Vector2 = marked.get(lamp, Vector2.INF)
 			if i == 1 and forward != Vector3.ZERO:
 				spill = aim

@@ -281,10 +281,11 @@ void fragment() {
 	EMISSION = vec3(0.0);
 	if (gain > 0.0) {
 		float level = joinery && v_skin < 2.5 ? 4.0 : y;
-		float heart = texture(lamp_map, v_foot).a;
+		vec2 spill = texture(lamp_map, v_foot).ra;  // the heat of the arc, the light it lays
+		float heart = spill.y;
 		float climb = level - 1.9;
 		float scallop = heart * heart * (1.0 - roof) * contact / (1.0 + 0.16 * climb * climb);
-		IRRADIANCE = vec4(lamp_light * mix(vec3(1.0), glow, 0.4) * (scallop * (0.9 + 1.6 * gain) * 20.0), 0.05);
+		IRRADIANCE = vec4(lamp_light * mix(vec3(1.35, 0.40, 0.20), vec3(1.0), spill.x) * mix(vec3(1.0), glow, 0.4) * (scallop * (0.9 + 1.6 * gain) * 20.0), 0.05);
 		// What the street throws back is spent by the third floor: a tall block fades into the night above its lamps.
 		AO *= mix(1.0, 0.36, smoothstep(3.5, 17.0, level) * (1.0 - cottage));
 	}

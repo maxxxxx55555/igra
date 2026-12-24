@@ -264,11 +264,11 @@ void fragment() {
 	}
 
 	if (lamp_light.r > 0.0) {
-		float heart = texture(lamp_map, (v_world.xz - lamp_rect.xy) * lamp_rect.zw).a;
-		float pool = heart * heart;
+		vec2 spill = texture(lamp_map, (v_world.xz - lamp_rect.xy) * lamp_rect.zw).ra;  // the heat of the arc, the light it lays
+		float pool = spill.y * spill.y;
 		// Sodium light reddens as it thins: an amber heart, an ochre penumbra. Added to the ambient term, which the
 		// renderer multiplies by the albedo: the stone shows in the pool, and nothing veils it.
-		vec3 lit = lamp_light * pool * mix(vec3(0.92, 0.72, 0.48), vec3(1.0), smoothstep(0.03, 0.42, pool));
+		vec3 lit = lamp_light * pool * mix(vec3(0.92, 0.72, 0.48), vec3(1.0), smoothstep(0.03, 0.42, pool)) * mix(vec3(1.35, 0.40, 0.20), vec3(1.0), spill.x);
 		IRRADIANCE = vec4(lit * (20.0 * mix(0.55, 1.0, v_top)), 0.05);
 		vec3 eye = mat3(INV_VIEW_MATRIX) * VIEW;
 		vec3 n = normalize(mat3(INV_VIEW_MATRIX) * NORMAL + vec3(lean.x, 0.0, lean.y));

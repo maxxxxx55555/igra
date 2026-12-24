@@ -46,19 +46,19 @@ const SHELL_DEPTH := 0.30
 const OPEN_X := 1.16
 const OPEN_Y := 1.52
 ## One coherent 1K triplet per district, not three material passes per wall.
-## Profile: set, repeats per metre, mortar strength, institutional limewash.
+## Profile: set, repeats per metre, mortar strength, institutional limewash. The cracked_concrete set is paving slabs: it belongs on the ground.
 const FABRIC := {
 	&"suburbs": ["painted_brick", 0.44, 0.17, 0.12],
 	&"residential": ["panel_facade", 0.31, 1.0, 0.25],
 	&"park": ["painted_brick", 0.46, 0.12, 0.31],
 	&"school": ["painted_brick", 0.49, 0.15, 0.63],
 	&"hospital": ["panel_facade", 0.30, 0.76, 0.84],
-	&"gas_station": ["cracked_concrete", 0.43, 0.63, 0.26],
+	&"gas_station": ["panel_facade", 0.36, 0.63, 0.26],
 	&"police": ["panel_facade", 0.34, 0.87, 0.62],
 	&"warehouses": ["painted_brick", 0.42, 0.13, 0.05],
-	&"industrial": ["cracked_concrete", 0.38, 0.58, 0.05],
+	&"industrial": ["panel_facade", 0.27, 0.58, 0.05],
 	&"substation": ["panel_facade", 0.33, 0.92, 0.14],
-	&"power_station": ["cracked_concrete", 0.37, 0.80, 0.09],
+	&"power_station": ["panel_facade", 0.24, 0.80, 0.09],
 }
 const WALL_DIR := "res://assets/textures/pbr/"
 const _PANE_PROFILE := preload("res://scripts/visual/emissive_windows.gd")
@@ -86,6 +86,8 @@ const BALCONIES := {&"residential": 0.35, &"hospital": 0.12, &"school": 0.08, &"
 ## Share of windows lit per power stage: DARK, PARTIAL, STREETS, FULL.
 ## A dark district has no grid power, so no window is lit (the owner's plan, Session 39e; it was 0.04).
 const STAGE_LIT: Array[float] = [0.0, 0.30, 0.48, 0.68]
+## The last room of a restoration comes on inside this many seconds.
+const WAVE_SEC: float = 8.0
 ## Original lot-width ledger. No roof decision consumes the lot RNG.
 const BAY_WIDTHS := {
 	&"suburbs": Vector2(8.0, 11.0),
@@ -105,6 +107,12 @@ var _district_id: StringName = &""
 var _stage: int = 0
 var _windows: MultiMeshInstance3D
 var _rolls := PackedFloat32Array()
+## Seconds each pane waits for its lamp in the wave of a restoration; `_wave` is its clock, negative at rest.
+var _waits := PackedFloat32Array()
+var _wave := -1.0
+var _wave_tween: Tween
+var _lit_share := 0.0
+var _gain_from := 0.0
 var _tones := PackedFloat32Array()
 var _boarded := PackedByteArray()
 ## A cottage lights its lamps as a household: some houses are up, their neighbours are asleep or gone.
@@ -279,6 +287,7 @@ func build(district_id: StringName, _half_extent: float, dressed: bool) -> void:
 		_SIGNS.build(self, district_id, _fronts, _widths, _entries)
 	_apply_gain(PowerGrid.get_stage(district_id))
 	EventBus.district_stage_changed.connect(_on_stage_changed)
+	EventBus.district_powered.connect(_on_power_returned)
 	_add_ground()
 	_add_solid_ground(bounds)
 	get_tree().process_frame.connect(_release_unused_fabric, CONNECT_ONE_SHOT)
@@ -674,7 +683,31 @@ func _set_detail(key: String = "graphics_tier", _value: Variant = null) -> void:
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id == _district_id:
+		_gain_from = float(_facade_mat.get_shader_parameter("gain"))
+		if stage <= 0 and _wave >= 0.0:
+			# DARK is dark at once, whatever the wave was doing.
+			_wave_tween.kill()
+			_wave = -1.0
+			_window_mat.set_shader_parameter("wave", 99.0)
 		_apply_gain(stage)
+
+## The rooms do not light as one: they come on behind the wave of the street lamps, near ones first and each household in its own time.
+## The panes and their halos hold their own delay (the alpha of the instance), so that the whole wave costs one uniform a frame.
+func _on_power_returned(id: StringName) -> void:
+	if id != _district_id or _windows == null or not is_inside_tree() or not GameManager.is_playing():
+		return
+	if _wave < 0.0:
+		_wave_tween = create_tween()
+		_wave_tween.tween_method(_wave_to, 0.0, WAVE_SEC, WAVE_SEC)
+		_wave_tween.tween_callback(func() -> void: _wave = -1.0)
+	_wave_to(maxf(_wave, 0.0))
+
+func _wave_to(seconds: float) -> void:
+	_wave = seconds
+	_window_mat.set_shader_parameter("wave", seconds)
+	if _halos != null:
+		(_halos.material_override as ShaderMaterial).set_shader_parameter("wave", seconds)
+	_facade_mat.set_shader_parameter("gain", lerpf(_gain_from, FACADE_GAIN[_stage], smoothstep(0.5, 5.0, seconds)))
 
 func _apply_gain(stage: int) -> void:
 	_stage = stage if stage >= 0 and stage < FACADE_GAIN.size() else 0
@@ -691,15 +724,26 @@ func _apply_gain(stage: int) -> void:
 func _light_windows(stage: int) -> void:
 	var lit_share: float = STAGE_LIT[stage]
 	var mm := _windows.multimesh
+	if _wave < 0.0:
+		_waits.resize(mm.instance_count)
+		_waits.fill(0.0)
+	var relay := to_local((GameManager.player as Node3D).global_position) if is_inside_tree() and is_instance_valid(GameManager.player) else Vector3.ZERO
 	for i in mm.instance_count:
 		var color := WIN_DARK
 		var glow := Color.BLACK
 		if _rolls[i] < lit_share and _boarded[i] == 0 and _tones[i] >= _PANE_PROFILE.BROKEN_SHARE:
 			color = _PANE_PROFILE.lamp_color(_tones[i])
 			glow = color.darkened(0.35) if _tones[i] > _PANE_PROFILE.COOL_START else color.lerp(WIN_BRASS, 0.14).darkened(0.14)
+			if _rolls[i] >= _lit_share:
+				var metres := relay.distance_to(mm.get_instance_transform(i).origin)
+				var wait := ShadowAndRestorationRig.WINDOWS_AFTER + metres / (ShadowAndRestorationRig.WAVE_SPEED * 1.15) + 2.1 * fposmod(_tones[i] * 41.7, 1.0)
+				_waits[i] = minf(maxf(_wave, 0.0) + wait, WAVE_SEC - 0.5)
+			color.a = _waits[i]
+			glow.a = _waits[i]
 		mm.set_instance_color(i, color)
 		if _halos != null:
 			_halos.multimesh.set_instance_color(i, glow)
+	_lit_share = lit_share
 
 ## B13: the share of the glow's hue a facade keeps is GLOW_HUE, and no more than what holds the saturation of the facade band inside 0.30 to 0.36 in every district: the police and the hospital, whose glows are the most
 ## chromatic, stood at 0.46 and 0.45 against 0.27 to 0.34 elsewhere (KNOWN_ISSUES, Session 27). The product of the share and the chroma of the glow is held at GLOW_CHROMA_CAP.

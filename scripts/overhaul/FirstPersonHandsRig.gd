@@ -1,13 +1,15 @@
 class_name FirstPersonHandsRig
 extends Node3D
 
-## The torch in the player's hand: a slim lathe-turned body that comes up from the lower right corner of the view, its beam of dust and
-## the rag that wipes the lens. The player owns aim, power and focus. Like the guns it is drawn without a hand, so its tail always
-## leaves the picture at the bottom edge.
+## The torch in the player's hand: a lathe-turned body with a rubber grip, the gloved hand closed round it with the thumb by the
+## switch, its beam of dust and the rag that wipes the lens. The player owns aim, power and focus. The sleeve always leaves the
+## picture at the bottom edge.
 
 const _TACTICAL_SHADER := preload("res://assets/shaders/viewmodel_tactical_pbr.gdshader")
 const _CONE_SHADER := preload("res://assets/shaders/flashlight_cone.gdshader")
 const _LAMPS := preload("res://scripts/world/lamp_ground.gd")
+const _ARMS := preload("res://scripts/art/viewmodel_arms.gd")
+const _HANDS := preload("res://assets/mesh/mesh_hand_viewmodel.res")
 const _TUNGSTEN_COLOR := Color(1.0, 0.886, 0.690, 1.0)  # #ffe2b0
 const _MAX_SAFE_DT: float = 0.05
 const _TWILIGHT_SPOT_RANGE_M: float = 22.0
@@ -21,6 +23,7 @@ var _torch_node: Node3D = null
 var _rag_node: MeshInstance3D = null
 var _cone_mesh: MeshInstance3D = null
 var _body_mat: ShaderMaterial = null
+var _glove_mat: ShaderMaterial = null
 var _lens_mat: ShaderMaterial = null
 var _cone_mat: ShaderMaterial = null
 var _reparenting: bool = false
@@ -59,7 +62,7 @@ var _signal_fl_on: bool = true
 ## Turned on a lathe from the tail to the glass: depth, radius, part, height of the turning (0 in a groove, 1 on a lip). The parts are
 ## those of viewmodel_tactical_pbr.gdshader, and -1 is moulded rubber. A segment is all of the part it starts with.
 const _TURNED: Array[Vector4] = [
-	Vector4(0.1720, 0.0110, -1.0, 0.40), Vector4(0.1680, 0.0158, -1.0, 1.00), Vector4(0.1100, 0.0170, -1.0, 1.00),
+	Vector4(0.1400, 0.0001, -1.0, 0.30), Vector4(0.1400, 0.0110, -1.0, 0.40), Vector4(0.1365, 0.0156, -1.0, 1.00), Vector4(0.1000, 0.0170, -1.0, 1.00),
 	Vector4(0.0520, 0.0168, -1.0, 1.00), Vector4(0.0475, 0.0160, -1.0, 0.70), Vector4(0.0470, 0.0144, 0.0, 0.35),
 	Vector4(0.0430, 0.0144, 0.0, 1.00), Vector4(-0.0200, 0.0144, 0.35, 0.30), Vector4(-0.0210, 0.0163, 0.70, 0.85),
 	Vector4(-0.0258, 0.0167, 0.70, 1.00), Vector4(-0.0272, 0.0152, 0.70, 0.45), Vector4(-0.0275, 0.0148, 0.35, 0.25),
@@ -75,8 +78,8 @@ const _TURNED: Array[Vector4] = [
 	Vector4(-0.0920, 0.0056, 1.0, 0.20), Vector4(-0.0900, 0.0001, 1.0, 0.00)]
 const _TURN_STEPS := 24
 ## Where the torch is held, in the space of an eye with the lens of the street (half of 80 degrees). It keeps right of the hotbar and left
-## of the thumb's buttons, where the guns are.
-const _HOLD := Vector3(0.246, -0.186, -0.335)
+## of the thumb's buttons, where the guns are, and far enough out for the whole hand to be seen.
+const _HOLD := Vector3(0.165, -0.160, -0.430)
 const _HOLD_TURN := Vector3(0.060, 0.115, -0.080)
 const _HOLD_LENS: float = 40.0
 const _BREATH_PER_SEC := 1.6
@@ -149,6 +152,7 @@ func _exit_tree() -> void:
 	if eb != null and eb.has_signal("flashlight_state_changed") and eb.is_connected("flashlight_state_changed", _on_flashlight_state_changed):
 		eb.disconnect("flashlight_state_changed", _on_flashlight_state_changed)
 	_body_mat = null
+	_glove_mat = null
 	_lens_mat = null
 	_cone_mat = null
 	_cone_mesh = null
@@ -182,6 +186,16 @@ func _build_torch() -> void:
 	torch_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	torch_mesh.layers = 2
 	_torch_node.add_child(torch_mesh)
+
+	# The hand was closed on this very body and shares its frame.
+	_glove_mat = _ARMS.material(_HANDS, &"torch")
+	var glove := MeshInstance3D.new()
+	glove.name = "TorchHand"
+	glove.mesh = _ARMS.kit(_HANDS, &"torch").get("mesh")
+	glove.material_override = _glove_mat
+	glove.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glove.layers = 2
+	_torch_node.add_child(glove)
 
 	# 2) Draw Call 2: Tinted recessed front glass lens
 	var lens_mesh := SphereMesh.new()
@@ -476,6 +490,7 @@ func _process(delta: float) -> void:
 			if not lamp.is_equal_approx(_rendered_lamp):
 				_rendered_lamp = lamp
 				_body_mat.set_shader_parameter(&"lamp_near", lamp)
+				_glove_mat.set_shader_parameter(&"lamp_near", lamp)
 
 		# Pivot at the moving lens, not the wrist. Converge on the camera ray
 		# even while the housing lags on a swipe or pulls back from a wall.
@@ -515,12 +530,13 @@ func _weigh(delta: float) -> float:
 ## The close light on the housing: the street's own by power stage, or what comes back from the beam. DARK without a beam is black.
 func _sync_fill() -> void:
 	var stage := clampi(PowerGrid.get_stage(StringName(DistrictManager.current_district)), 0, WeaponManager.FILL_BY_STAGE.size() - 1)
-	var fill := maxf(WeaponManager.FILL_BY_STAGE[stage], WeaponManager.BEAM_FILL * clampf(_beam_ramp, 0.0, 1.0))
+	var fill := maxf(ShadowAndRestorationRig.waking(WeaponManager.FILL_BY_STAGE, stage), WeaponManager.BEAM_FILL * clampf(_beam_ramp, 0.0, 1.0))
 	if is_equal_approx(fill, _rendered_fill):
 		return
 	_rendered_fill = fill
 	if _body_mat != null:
 		_body_mat.set_shader_parameter(&"fill", fill)
+		_glove_mat.set_shader_parameter(&"fill", fill)
 	if _lens_mat != null:
 		_lens_mat.set_shader_parameter(&"district_fill", 1.0 if stage > 0 else 0.0)
 

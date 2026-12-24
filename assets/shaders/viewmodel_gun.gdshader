@@ -17,6 +17,16 @@ uniform vec2 map_offset = vec2(0.0);
 uniform float wood : hint_range(0.0, 1.0) = 0.0;
 // Grooves per metre across a grip or the slide handle.
 uniform float ribs = 0.0;
+// The magazine, drawn with an alpha of zero, travels with the hand that changes it.
+uniform mat4 magazine = mat4(1.0);
+
+void vertex() {
+	if (COLOR.a < 0.5) {
+		VERTEX = (magazine * vec4(VERTEX, 1.0)).xyz;
+		NORMAL = mat3(magazine) * NORMAL;
+		TANGENT = mat3(magazine) * TANGENT;
+	}
+}
 
 void fragment() {
 	// Mesh UVs carry 4 and 6 repeats per metre.

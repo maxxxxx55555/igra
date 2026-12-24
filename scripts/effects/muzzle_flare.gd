@@ -1,9 +1,11 @@
 extends Node3D
-## What a shot looks like from behind the gun: a star of burning gas at the muzzle and the light it throws on the street, for two frames of a
-## phone. One flare is built with each gun and used for every shot of it, so that a shot allocates nothing. Reduce Flashes shows none of it.
+## What a shot looks like from behind the gun: a ragged ball of burning powder at the muzzle, the light it throws on the street, for two frames
+## of a phone, and a breath of smoke that outlives them. One flare is built with each gun and used for every shot of it, so that a shot
+## allocates nothing. Reduce Flashes shows none of the fire.
 
 const _SHADER := preload("res://assets/shaders/muzzle_flare.gdshader")
 const _LIMITER := preload("res://scripts/systems/light_limiter.gd")
+const _POOL := preload("res://scripts/effects/vfx_pool.gd")
 const HOLD_SEC := 0.030
 const FADE_SEC := 0.045
 ## A gun that fires faster than this burns on between its shots: the street glows with it and does not flicker.
@@ -19,7 +21,8 @@ const REACH_M := 9.0
 static var _mesh: ArrayMesh
 
 var _star: MeshInstance3D
-var _light: OmniLight3D
+var _light: SpotLight3D
+var _gun := &"pistol"
 var _mat: ShaderMaterial
 var _profile := Vector3.ONE
 var _age := 9.0
@@ -30,6 +33,7 @@ var _shots := 0
 
 func setup(id: StringName) -> void:
 	name = "MuzzleFlare"
+	_gun = id
 	_profile = PROFILES.get(id, PROFILES[&"pistol"])
 	_mat = ShaderMaterial.new()
 	_mat.shader = _SHADER
@@ -41,11 +45,14 @@ func setup(id: StringName) -> void:
 	_star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_star.visible = false
 	add_child(_star)
-	_light = OmniLight3D.new()
+	# It shines where the barrel points. A spot, as the lamps are: a street that has seen those knows its shaders for this one.
+	_light = SpotLight3D.new()
 	_light.name = "Blink"
 	_light.light_color = Color(1.0, 0.68, 0.36)
-	_light.omni_range = REACH_M
-	_light.omni_attenuation = 1.25
+	_light.spot_range = REACH_M
+	_light.spot_angle = 82.0
+	_light.spot_attenuation = 1.25
+	_light.spot_angle_attenuation = 0.45
 	_light.light_specular = 0.6
 	_light.light_cull_mask = 1
 	_light.shadow_enabled = false
@@ -67,7 +74,11 @@ func _leave_budget() -> void:
 
 ## `pace` is the time between two shots of the gun.
 func fire(pace: float) -> void:
-	if bool(SettingsManager.get_setting("reduce_flash", false)) or not is_visible_in_tree():
+	if not is_visible_in_tree():
+		return
+	var dim := bool(SettingsManager.get_setting("reduce_flash", false))
+	_POOL.smoke(get_tree(), global_position, -global_basis.z.normalized(), _gun, 0.0 if dim else 1.0)
+	if dim:
 		return
 	_burst = 1.0 if pace < BURST_SEC and _age < BURST_SEC * 1.5 else 0.0
 	_age = 0.0

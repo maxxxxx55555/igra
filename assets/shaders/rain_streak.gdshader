@@ -22,11 +22,12 @@ void vertex() {
 	float pixel = 2.0 * depth / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y);
 	float width = max(length(MODEL_MATRIX[0].xyz) * abs(VERTEX.x) * 2.0, 1.15 * pixel);
 	v_share = clamp(length(MODEL_MATRIX[0].xyz) * abs(VERTEX.x) * 2.0 / width, 0.10, 1.0) * COLOR.a * 9.0;
-	float heart = textureLod(lamp_map, (at.xz - lamp_rect.xy) * lamp_rect.zw, 0.0).a;
+	vec2 spill = textureLod(lamp_map, (at.xz - lamp_rect.xy) * lamp_rect.zw, 0.0).ra;
+	float heart = spill.y;
 	// The beam is narrow under the shade and there is none over it.
 	float under = clamp(1.0 - at.y / LAMP_HEAD_M, 0.0, 1.0);
 	float shaft = heart * heart * smoothstep(0.0, 0.10, under) * (1.0 + 1.6 * (1.0 - under) * heart);
-	v_glow = lamp_light * shaft;
+	v_glow = lamp_light * mix(vec3(1.35, 0.40, 0.20), vec3(1.0), spill.x) * shaft;
 	vec3 fall = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	vec3 side = normalize(cross(fall, centre) + vec3(0.0001, 0.0, 0.0));
 	VERTEX = centre + side * sign(VERTEX.x) * 0.5 * width + fall * VERTEX.y * length(MODEL_MATRIX[1].xyz);

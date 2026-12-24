@@ -31,6 +31,7 @@ static func build(parent: Node3D, panes: Array[Transform3D], pane_size: Vector2)
 	halos.multimesh = mm
 	halos.material_override = material
 	halos.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halos.add_to_group(&"rehearsed")  # drawn once behind the curtain: scripts/world_env_setup.gd
 	parent.add_child(halos)
 	return halos
 

@@ -1,11 +1,13 @@
 extends Node
-## Sculpted wet-organic monster rig (Reference #2 "ВРАГИ" dark horror aesthetic).
-## Dark charred flesh / tattered wet cloth hide (never pale origami!), smooth rim silhouette,
-## recessed beam-lit eyes, and full animation/hitbox/telegraph/arachnophobia parity.
+## Sculpted monster rig (Reference #2 "ВРАГИ" dark horror aesthetic).
+## A species with a file in assets/mesh/sculpt_*.res wears one modelled skin with elbows, knees and a jaw of its own;
+## the procedural parts below it stay as hidden pivots for hitboxes, telegraphs, arachnophobia and the checks.
 
 const _Looks := preload("res://scripts/enemies/monster_looks.gd")
 const _Shapes := preload("res://scripts/art/monster_meshes.gd")
 const _B10 := preload("res://scripts/art/b10_assets.gd")
+const _SKIN := preload("res://assets/shaders/monster_sculpt.gdshader")
+const _LampGround := preload("res://scripts/world/lamp_ground.gd")
 const WINDUP: float = 0.4
 const MIN_CUE_MS := 400
 const STRIKE: float = 0.1
@@ -31,6 +33,10 @@ const HEAD_RATE: float = 6.0
 const HEAD_CLAMP: float = 0.7
 
 static var _meshes: Dictionary = {}
+# Unpacked sculpts outlive the last rig: a wave that dies out and comes back must not pay for the unpacking twice.
+static var _kits: Dictionary = {}
+static var _wearers: Dictionary = {}
+const KITS_KEPT := 6
 
 var _species: StringName
 var _shielding := 0.0
@@ -91,6 +97,23 @@ var _held_cue: Node
 var _held_windup: Tween
 var _held_stamp := -1
 var _held_impact := Callable()
+var _hide: ShaderMaterial
+var _neck := Vector3.ZERO
+var _head_at := Vector3.ZERO
+var _jaw_at := Vector3.ZERO
+var _elbow_at: Array[Vector3] = []
+var _knee_at: Array[Vector3] = []
+var _elbow := PackedFloat32Array()
+var _knee := PackedFloat32Array()
+# Per leg: thigh, shin, reach from hip to sole, and which way the joint breaks (+1 forward like a knee, -1 like a hock).
+var _reach: Array[Vector4] = []
+var _stand_y := 0.0
+var _heat := 0.0
+var _heat_at := 0.0
+var _rim_at := 0.0
+var _wound := 0.0
+var _live := false
+var _live_check := 0.0
 
 
 static func _hash(v: Vector3) -> float:
@@ -138,10 +161,92 @@ func build(monster: Node3D, id: StringName) -> void:
 	_arms = _limbs(_look["arms"], _torso, -_hip_y, "Arm")
 	_B10.add_creature_shell(_torso, id, _look, _mat, _hip_y)
 	_fit_backplates(body)
-	_bind_skin(monster, id)
+	if _Shapes.has_sculpt(id):
+		_bind_sculpt(monster, id)
+	else:
+		_bind_skin(monster, id)
 	_step_clip = _load_step(id)
 	if id == &"crawler":
 		_alt(monster)
+
+
+static func _kit(id: StringName) -> Dictionary:
+	if not _kits.has(id):
+		if _kits.size() >= KITS_KEPT:
+			for old: StringName in _kits.keys():
+				if int(_wearers.get(old, 0)) <= 0:
+					_kits.erase(old)
+		_kits[id] = _Shapes.sculpt(id)
+	return _kits[id]
+
+
+# The sculpt is modelled in the very pose the rig takes when it stands still. That pose is captured here as the bind, so
+# at rest the body is exactly the sculpt and every gait, wind-up and blow only adds to it.
+func _bind_sculpt(host: Node3D, id: StringName) -> void:
+	var kit := _kit(id)
+	if kit.is_empty():
+		_bind_skin(host, id)
+		return
+	_wearers[id] = int(_wearers.get(id, 0)) + 1
+	var at: PackedVector3Array = kit["pivots"]
+	_elbow.resize(_arms.size())
+	_knee.resize(_legs.size())
+	_seed = 0.0
+	_stance(0.0, 0.0, Vector2.ZERO, Vector3.ZERO)
+	_seed = -1.0
+	var torso := _torso.transform
+	var into := torso.affine_inverse()
+	_stand_y = torso.origin.y
+	var joint := 2
+	for i in _arms.size():
+		_arms[i].position = into * at[joint]
+		_arm_batch.set_instance_transform(i, _arms[i].transform.translated_local(Vector3.DOWN * float(_look["arms"][2]) * 0.5))
+		joint += 1
+	for i in _legs.size():
+		_legs[i].position = Vector3(at[joint].x, _leg_len, at[joint].z)
+		_leg_batch.set_instance_transform(i, _legs[i].transform.translated_local(Vector3.DOWN * _leg_len * 0.5))
+		joint += 1
+	_neck = into * at[1]
+	_head.position = into * at[at.size() - 1]
+	_head_at = _head.basis.inverse() * (_head.position - _neck)
+	_jaw_at = (torso * _head.transform).affine_inverse() * at[joint]
+	joint += 1
+	for arm in _arms:
+		_elbow_at.append((torso * arm.transform).affine_inverse() * at[joint])
+		joint += 1
+	for leg in _legs:
+		_knee_at.append(leg.transform.affine_inverse() * at[joint])
+		joint += 1
+	for i in _legs.size():
+		var hip := Vector2(-_legs[i].position.z, _legs[i].position.y)
+		var knee := Vector2(-at[joint - _legs.size() + i].z, at[joint - _legs.size() + i].y)
+		var sole := Vector2(-at[joint + i].z, at[joint + i].y)
+		_reach.append(Vector4(hip.distance_to(knee), knee.distance_to(sole), hip.distance_to(sole), signf((sole - hip).cross(knee - hip))))
+	_near_skin = kit["near"]
+	_far_skin = kit.get("far", _near_skin)
+	_hide = ShaderMaterial.new()
+	_hide.shader = _SKIN
+	_hide.set_shader_parameter(&"relief", kit["relief"])
+	_hide.set_shader_parameter(&"relief_span", kit["span"])
+	_LampGround.shine_on(_hide)
+	for level: StringName in [&"warn", &"wound", &"ember", &"moon"]:
+		_hide.set_shader_parameter(level, 0.0)
+	var finish: Dictionary = _Looks.HIDES.get(id, {})
+	for key: String in finish:
+		if key != "ember" and key != "moon":
+			_hide.set_shader_parameter(key, finish[key])
+	_far_rig = Skeleton3D.new()
+	_far_rig.name = "SculptSkeleton"
+	for i in joint:
+		_far_rig.add_bone("Part%d" % i)
+	_sync_bones()
+	var skin := Skin.new()
+	for i in joint:
+		var pose := _far_rig.get_bone_pose(i)
+		_far_rig.set_bone_rest(i, pose)
+		skin.add_bind(i, pose.affine_inverse())
+	_root.add_child(_far_rig)
+	_wear(host, skin, _hide)
 
 
 # One draw for all moving anatomy, one optional eye reflection. Source nodes
@@ -182,14 +287,18 @@ func _bind_skin(host: Node3D, id: StringName) -> void:
 		_far_rig.set_bone_rest(i, binds[i])
 		_far_rig.set_bone_pose(i, binds[i])
 		skin.add_bind(i, binds[i].affine_inverse())
+	_wear(host, skin, _mat)
+
+
+func _wear(host: Node3D, skin: Skin, hide: Material) -> void:
 	_pose = MeshInstance3D.new()
 	_pose.name = "Sculpt"
 	_pose.skeleton = NodePath("..")
 	_pose.skin = skin
 	_pose.mesh = _near_skin
 	_pose.custom_aabb = _near_skin.get_aabb().merge(_far_skin.get_aabb()).grow(maxf(_leg_len, float(_look["arms"][2])) * 0.8)
-	_pose.material_override = _mat
-	_pose.layers = body.layers
+	_pose.material_override = hide
+	_pose.layers = (_torso.get_node("BodyMesh") as MeshInstance3D).layers
 	_far_rig.add_child(_pose)
 	_torso.hide()
 	var legs := _root.get_node_or_null("LegMeshes") as MultiMeshInstance3D
@@ -400,6 +509,8 @@ func eye_lenses() -> Mesh:
 	if form.has("faceless") or _borrowed:
 		return null
 	var key := "lenses:" + String(_species)
+	if _hide != null and not _meshes.has(key):
+		_meshes[key] = _Shapes.lens_mesh(_kit(_species)["eyes"], (_torso.transform * _head.transform).affine_inverse())
 	if not _meshes.has(key):
 		_meshes[key] = _Shapes.ocular_surface(_head.mesh, form.has("eye"))
 	return _meshes[key]
@@ -503,6 +614,15 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 	var step := _gait_phase + beat * float(_g["hold"]) * 0.65
 	step += sin(_gait_phase) * float(_g["jit"])
 	_stride_sound(previous, step)
+	_stance(delta, step, strike, heading)
+	if _hide != null:
+		_react(delta)
+	_sync_bones()
+
+
+# Everything the body does this tick, from the clock, the stride and the strike. Also called once with all of them at
+# zero while a sculpt is being bound.
+func _stance(delta: float, step: float, strike: Vector2, heading: Vector3) -> void:
 	var bob: float = sin(step * 2.0) * float(_g["bob"]) * _moving
 	var breath: float = sin(_clock * 1.9 + _seed * TAU) * 0.014 * (1.0 - _moving * 0.5)
 	# The ribcage settles over the planted foot before the other side unloads.
@@ -609,6 +729,10 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 		if _species == &"hound" or _species == &"crawler":
 			sw += coil * (0.68 if i < 2 else -0.68)
 		_pose_limb(_legs[i], _leg_batch, i, sw, _leg_len)
+		if i < _knee.size():
+			# The foot that travels forward is the one in the air; the planted knee gives a little under the weight.
+			var lift := maxf(0.0, cos(ph))
+			_knee[i] = -_reach_side(i) * _moving * (0.92 * minf(kl, 1.3) * lift * sqrt(lift) + 0.10 * planted)
 	for i in _arms.size():
 		var ph: float = step + (0.0 if (i % 2 == 1) else PI)
 		var sw: float = rest + sin(ph) * ka * 0.45 * _moving + strike.y
@@ -619,13 +743,14 @@ func update(delta: float, dead: bool, speed: float, heading: Vector3, cue_msec: 
 		if i == 0 or _species != &"rotter":
 			sw += brace
 		_pose_limb(_arms[i], _arm_batch, i, sw, float(_look["arms"][2]))
+		if i < _elbow.size() and _species != &"sharpshooter":
+			_elbow[i] = 0.95 * coil + 0.30 * minf(ka, 1.0) * _moving * (0.5 + 0.5 * sin(ph)) - 0.22 * clampf(strike.y, 0.0, 1.0) + 0.24 * _flinch_k
 	if _phase_kick > 0.0:
 		_phase_kick = maxf(0.0, _phase_kick - delta / 0.72)
 		var recoil := sin((1.0 - _phase_kick) * PI) * _phase_kick
 		_torso.rotation.x -= recoil * 0.66
 		_torso.rotation.z += recoil * 0.21
 		_torso.position.y -= recoil * 0.23
-	_sync_bones()
 
 
 func phase_recoil() -> void:
@@ -634,6 +759,9 @@ func phase_recoil() -> void:
 
 func _sync_bones() -> void:
 	var torso := _torso.transform
+	if _hide != null:
+		_sync_sculpt(torso)
+		return
 	_far_rig.set_bone_pose(0, torso)
 	_far_rig.set_bone_pose(1, torso * _head.transform)
 	for i in _arms.size():
@@ -644,6 +772,65 @@ func _sync_bones() -> void:
 		_far_rig.set_bone_pose(2 + _arms.size() + i, ankle)
 	var jaw := torso * _head.transform * Transform3D(Basis(Vector3.RIGHT, _jaw_angle), Vector3.ZERO)
 	_far_rig.set_bone_pose(2 + _arms.size() + _legs.size(), jaw)
+
+
+# Joints turn about their own sockets. When the hips sink the legs fold under them, so the soles never leave the ground.
+func _sync_sculpt(torso: Transform3D) -> void:
+	_head.position = _neck + _head.basis * _head_at
+	var head := torso * _head.transform
+	_far_rig.set_bone_pose(0, torso)
+	_far_rig.set_bone_pose(1, head)
+	var arms := _arms.size()
+	var legs := _legs.size()
+	var jaw := 2 + arms + legs
+	_far_rig.set_bone_pose(jaw, head * Transform3D(Basis(Vector3.RIGHT, _jaw_angle), _jaw_at))
+	for i in arms:
+		var arm := torso * _arms[i].transform
+		_far_rig.set_bone_pose(2 + i, arm)
+		_far_rig.set_bone_pose(jaw + 1 + i, arm * Transform3D(Basis(Vector3.RIGHT, _elbow[i]), _elbow_at[i]))
+	var sink := _stand_y - torso.origin.y
+	for i in legs:
+		var r := _reach[i]
+		var gap := clampf(r.z - sink, absf(r.x - r.y) + 0.04, r.x + r.y - 0.002)
+		var fold := acos(clampf((r.x * r.x + gap * gap - r.y * r.y) / (2.0 * r.x * gap), -1.0, 1.0)) - acos(clampf((r.x * r.x + r.z * r.z - r.y * r.y) / (2.0 * r.x * r.z), -1.0, 1.0))
+		var bend := acos(clampf((r.x * r.x + r.y * r.y - r.z * r.z) / (2.0 * r.x * r.y), -1.0, 1.0)) - acos(clampf((r.x * r.x + r.y * r.y - gap * gap) / (2.0 * r.x * r.y), -1.0, 1.0))
+		var leg := _legs[i].transform
+		leg.origin.y -= sink
+		leg.basis = leg.basis * Basis(Vector3.RIGHT, fold * r.w)
+		_far_rig.set_bone_pose(2 + arms + i, leg)
+		_far_rig.set_bone_pose(jaw + 1 + arms + i, leg * Transform3D(Basis(Vector3.RIGHT, _knee[i] - bend * r.w), _knee_at[i]))
+
+
+func _reach_side(leg: int) -> float:
+	return _reach[leg].w if leg < _reach.size() else 1.0
+
+
+# What the skin shows of what happens to the body. The two terms that give off light stay at zero until the street has
+# power or a beam is on this body: in a blackout nothing on a monster is brighter than the night.
+func _react(delta: float) -> void:
+	var host := get_parent() as BaseMonster
+	_live_check -= delta
+	if _live_check <= 0.0:
+		_live_check = 0.25
+		_live = PowerGrid.get_stage(StringName(DistrictManager.current_district)) > 0
+	var lit := _live or (host != null and host._seen_in_beam)
+	var finish: Dictionary = _Looks.HIDES.get(_species, {})
+	if finish.has("ember"):
+		var stirred := host != null and host.ai_state in BaseMonster.COMBAT_STATES
+		var want := float(finish["ember"]) * (1.0 if stirred else 0.38) if lit else 0.0
+		_heat = move_toward(_heat, want, delta * float(finish["ember"]) * 2.5)
+		if not is_equal_approx(_heat, _heat_at):
+			_heat_at = _heat
+			_hide.set_shader_parameter(&"ember", _heat)
+	if finish.has("moon"):
+		var rim := float(finish["moon"]) if lit else 0.0
+		if not is_equal_approx(rim, _rim_at):
+			_rim_at = rim
+			_hide.set_shader_parameter(&"moon", rim)
+	if _wound > 0.0:
+		# Fresh for a moment, then it dries into the hide.
+		_wound = maxf(0.0, _wound - delta * (1.6 if _wound > 0.62 else 0.11))
+		_hide.set_shader_parameter(&"wound", _wound)
 
 
 static func _load_step(id: StringName) -> AudioStream:
@@ -716,6 +903,14 @@ func flinch(from: Vector3 = Vector3.ZERO) -> void:
 	var away := _root.global_position - from
 	away.y = 0.0
 	_flinch_dir = (_root.global_transform.basis.inverse() * away).normalized() if (_root != null and from != Vector3.ZERO and away.length_squared() > 0.0001) else Vector3.BACK
+	if _hide != null:
+		var host := get_parent() as BaseMonster
+		var mark := _root.global_position + Vector3.UP * (_stand_y + 0.42) - away.normalized() * 0.16
+		if host != null and host._shot_point.is_finite():
+			mark = host._shot_point
+		_wound = 1.0
+		_hide.set_shader_parameter(&"wound_at", _root.to_local(mark))
+		_hide.set_shader_parameter(&"wound", _wound)
 
 
 func _flinch(delta: float) -> float:
@@ -770,13 +965,31 @@ func _lie_down(delta: float) -> void:
 	# Fold the knees first, then let the shoulders hit and settle.
 	for i in _legs.size():
 		_pose_limb(_legs[i], _leg_batch, i, -_fall_dir * buckle * 0.82, _leg_len)
+	# What was held up falls slack; the rifle comes down along the body instead of standing on the chest.
+	var slack := 0.0 if _hide == null else (1.3 if _species == &"sharpshooter" else 0.4) * ease_k
 	for i in _arms.size():
 		var reach := (0.55 if i % 2 == 0 else 0.85) * buckle
-		_pose_limb(_arms[i], _arm_batch, i, _fall_dir * reach, float(_look["arms"][2]))
+		_pose_limb(_arms[i], _arm_batch, i, _fall_dir * reach - slack, float(_look["arms"][2]))
 	_root.rotation.z = -0.24 * buckle * _flinch_dir.x
 	_head.rotation.x = -0.52 * buckle
 	_root.rotation.x = _fall_dir * (PI * 0.48) * ease_k
-	_root.position.y = lerpf(_feet_y, _feet_y + 0.18, ease_k) - 0.12 * buckle
+	var rest := 0.18
+	if _hide != null:
+		var box := _near_skin.get_aabb()
+		rest = clampf(0.8 * (box.end.z if _fall_dir < 0.0 else -box.position.z), 0.12, 0.34)
+	if _legs.size() > 2:
+		# A four-legged body goes over on its side; pitched like the others it ended up sitting on its tail.
+		_root.rotation.x = 0.0
+		_root.rotation.z = _fall_dir * (PI * 0.46) * ease_k
+		rest = 0.16
+	_root.position.y = lerpf(_feet_y, _feet_y + rest, ease_k) - 0.12 * buckle
+	for i in _knee.size():
+		_knee[i] = -_reach_side(i) * (0.95 * buckle + 0.18 * ease_k)
+	for i in _elbow.size():
+		_elbow[i] = 0.7 * buckle
+	if _heat > 0.0:
+		_heat = minf(_heat, float((_Looks.HIDES.get(_species, {}) as Dictionary).get("ember", 0.0)) * (1.0 - k))
+		_hide.set_shader_parameter(&"ember", _heat)
 	if _mat.emission_enabled:
 		_mat.emission_energy_multiplier = 0.18 * (1.0 - k)
 
@@ -816,6 +1029,8 @@ func _exit_tree() -> void:
 	cancel_strike()
 	close_trace()
 	_rig_users -= 1
+	if _hide != null:
+		_wearers[_species] = int(_wearers.get(_species, 1)) - 1
 	if _rig_users == 0:
 		_meshes.clear()
 		_lens = null

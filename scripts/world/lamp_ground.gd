@@ -11,8 +11,10 @@ const _NIGHT := preload("res://scripts/world_env_setup.gd")
 
 const TEXEL_M := 0.6
 const REACH_M := 8.4
-const STEPS := 8
+const STEPS := 14
 const REDRAW_SEC := 0.08
+## How fast the wet road takes on the brighter night sky when the power returns.
+const SKY_PACE := 0.21
 ## The heart of a pool by power stage, in the light a white stone would throw back.
 const GAIN_BY_STAGE: Array[float] = [0.0, 0.70, 0.95, 1.20]
 const MAX_LEAN_M := 2.2
@@ -33,10 +35,15 @@ const _LIT_BY_MAP: Array[NodePath] = [^"Skyline/DarkGround", ^"Skyline/Blocks", 
 static var _stamps: Array[Image] = []
 ## The lamps round the player as one: the way to it in the world, as long as the share of its light that arrives.
 static var _glow := Vector3.ZERO
+## The hides of the creatures (monster_rig.gd) stand in the same light. They come and go with the pool, so the map holds them loosely.
+static var _hides: Array[WeakRef] = []
+static var _shared: Dictionary = {}
+static var _teller := 0
 
 var _district: StringName = &""
 var _stage := 0
 var _gain := 0.0
+var _sky := 0.0
 var _tier := 2
 var _heads := PackedVector3Array()
 var _feet := PackedVector2Array()
@@ -95,6 +102,23 @@ func build(district_id: StringName, props: Node3D, street: StreetBuilder, anchor
 	_bind.call_deferred(props, street)
 
 
+## Puts a creature's hide under the lamps of this district and of every district after it.
+static func shine_on(hide: ShaderMaterial) -> void:
+	for key: StringName in _shared:
+		hide.set_shader_parameter(key, _shared[key])
+	_hides.append(weakref(hide))
+
+
+static func _tell_hides(key: StringName, value: Variant) -> void:
+	_shared[key] = value
+	for i in range(_hides.size() - 1, -1, -1):
+		var hide := _hides[i].get_ref() as ShaderMaterial
+		if hide == null:
+			_hides.remove_at(i)
+		else:
+			hide.set_shader_parameter(key, value)
+
+
 ## The same light for what the player holds: its direction in the space of the eye, and in w how strong it is. No room lets it in.
 static func near_lamp(camera: Camera3D) -> Vector4:
 	var power := _glow.length() * smoothstep(52.0, 72.0, camera.fov)
@@ -106,6 +130,11 @@ static func near_lamp(camera: Camera3D) -> Vector4:
 
 func _exit_tree() -> void:
 	_glow = Vector3.ZERO
+	# The next district may be up before this one is gone.
+	if _teller == get_instance_id():
+		_tell_hides(&"lamp_light", Vector3.ZERO)
+		_tell_hides(&"lamp_map", null)
+		_shared.clear()
 	if not is_instance_valid(EventBus):
 		return
 	if EventBus.district_stage_changed.is_connected(_on_stage_changed):
@@ -130,12 +159,17 @@ func _bind(props: Node3D, street: StreetBuilder) -> void:
 		var drops := rain.get_meta(&"lamp_lit", null) as ShaderMaterial
 		if drops != null:
 			_lit.append(drops)
+	_lit.append(preload("res://scripts/effects/vfx_pool.gd").air())
 	var size := Vector2(_image.get_size()) * TEXEL_M
 	for mat in _lit:
 		mat.set_shader_parameter(&"lamp_map", _map)
 		mat.set_shader_parameter(&"lamp_rect", Vector4(_corner.x, _corner.y, 1.0 / size.x, 1.0 / size.y))
+	_teller = get_instance_id()
+	_tell_hides(&"lamp_map", _map)
+	_tell_hides(&"lamp_rect", Vector4(_corner.x, _corner.y, 1.0 / size.x, 1.0 / size.y))
 	_stage = clampi(PowerGrid.get_stage(_district), 0, 3)
 	_gain = GAIN_BY_STAGE[_stage]
+	_sky = _NIGHT.SKY_GAIN_BY_STAGE[_stage]
 	_send_light()
 
 
@@ -171,10 +205,12 @@ static func _stamp_set() -> Array[Image]:
 		var half := ceili(REACH_M / TEXEL_M)
 		for level in range(1, STEPS + 1):
 			var stamp := Image.create_empty(half * 2 + 1, half * 2 + 1, false, Image.FORMAT_LA8)
+			# The luminance of the map is the heat of the arc: a lamp that has just struck lays a red pool, a hot one an amber one.
+			var heat := smoothstep(0.10, 0.85, float(level) / STEPS)
 			for y in stamp.get_height():
 				for x in stamp.get_width():
 					var light := falloff(Vector2(x - half, y - half).length() * TEXEL_M) * level / STEPS
-					stamp.set_pixel(x, y, Color(1.0, 1.0, 1.0, sqrt(light)))
+					stamp.set_pixel(x, y, Color(heat, heat, heat, sqrt(light)))
 			_stamps.append(stamp)
 	return _stamps
 
@@ -198,8 +234,10 @@ func _process(delta: float) -> void:
 		_redraw = REDRAW_SEC
 		_draw_map()
 	var goal := GAIN_BY_STAGE[_stage]
-	if not is_equal_approx(_gain, goal):
+	var sky: float = _NIGHT.SKY_GAIN_BY_STAGE[_stage]
+	if not is_equal_approx(_gain, goal) or not is_equal_approx(_sky, sky):
 		_gain = move_toward(_gain, goal, delta * 1.6)
+		_sky = move_toward(_sky, sky, delta * SKY_PACE)
 		_send_light()
 	_survey -= delta
 	var due := _survey <= 0.0
@@ -329,10 +367,12 @@ func _send_light() -> void:
 	_light = Vector3(lamp.r, lamp.g, lamp.b) * _gain
 	for mat in _lit:
 		mat.set_shader_parameter(&"lamp_light", _light)
+	if _teller == get_instance_id():
+		_tell_hides(&"lamp_light", _light)
 	var theme := DistrictThemes.get_theme(_district)
-	var sky: float = _NIGHT.SKY_GAIN_BY_STAGE[_stage] * SKY_MIRROR
+	var sky := _sky * SKY_MIRROR
 	var low := Color(theme.get("horizon", _NIGHT.HORIZON)).lerp(theme.fog, 0.55).srgb_to_linear() * sky
-	var high := Color(theme.sky).lerp(_NIGHT.NIGHT_STEEL, _NIGHT.STEEL_SHARE).srgb_to_linear() * sky
+	var high: Color = _NIGHT.muted(Color(theme.sky).lerp(_NIGHT.NIGHT_STEEL, _NIGHT.STEEL_SHARE), _NIGHT.SKY_HUE).srgb_to_linear() * sky
 	for mat in _wet:
 		mat.set_shader_parameter(&"sky_low", Vector3(low.r, low.g, low.b))
 		mat.set_shader_parameter(&"sky_high", Vector3(high.r, high.g, high.b))
@@ -345,6 +385,7 @@ func _on_stage_changed(id: StringName, stage: int) -> void:
 	if _stage == 0:
 		# DARK is dark at once, whatever a lamp was doing.
 		_gain = 0.0
+		_sky = _NIGHT.SKY_GAIN_BY_STAGE[0]
 		_send_light()
 
 

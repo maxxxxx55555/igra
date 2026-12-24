@@ -5,6 +5,8 @@ render_mode depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
 uniform float powered : hint_range(0.0, 1.0) = 0.0;
 uniform float interior : hint_range(0.0, 1.0) = 1.0;
+// Seconds since the power came back; a pane lights when the clock passes the alpha of its instance (scripts/world/skyline.gd).
+uniform float wave = 99.0;
 // The light the lamps lay on the street (scripts/world/lamp_ground.gd): a painted casing takes it as the wall round it does.
 uniform sampler2D lamp_map : filter_linear, repeat_disable, hint_default_black;
 uniform vec4 lamp_rect = vec4(0.0, 0.0, 0.01, 0.01);
@@ -14,6 +16,7 @@ varying flat vec3 v_lamp;
 varying flat vec4 v_room; // floorplan, casement, occupant tone, physical boarding
 varying flat vec4 v_pane; // width and height in metres, painted casing, quiet television
 varying flat vec3 v_street;
+varying flat float v_on;
 varying vec3 v_sight; // from the eye to the glass, along the window's own right, up and out
 
 float hash12(vec2 p) {
@@ -25,6 +28,7 @@ float hash12(vec2 p) {
 void vertex() {
 	vec2 seed = MODEL_MATRIX[3].xz * 0.37 + MODEL_MATRIX[3].y * vec2(1.71, 0.53);
 	v_lamp = COLOR.rgb;
+	v_on = smoothstep(COLOR.a, COLOR.a + 0.22, wave);
 	v_room = vec4(hash12(seed), hash12(seed + 17.31), INSTANCE_CUSTOM.r, INSTANCE_CUSTOM.g);
 	vec2 scale = vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz));
 	// Only quiet TV rooms vary. No flashing or tier-dependent timers.
@@ -98,7 +102,7 @@ void fragment() {
 		RADIANCE = vec4(vec3(0.020, 0.034, 0.054) * (1.0 - 0.75 * g.y), 1.0);
 	}
 
-	float lit = powered * smoothstep(0.095, 0.19, dot(v_lamp, vec3(0.27, 0.59, 0.14)));
+	float lit = powered * v_on * smoothstep(0.095, 0.19, dot(v_lamp, vec3(0.27, 0.59, 0.14)));
 	if (lit > 0.0 && shattered < 0.5 && v_room.w < 0.5) {
 		// No two rooms alike: a third are open to the street, more sit behind drawn curtains, and in some the light
 		// only comes through from the next room. None of them is cream.

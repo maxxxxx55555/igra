@@ -3,7 +3,7 @@ extends MultiMeshInstance3D
 ## endpoints from the existing query, never another ray or a Light3D.
 
 const CAPACITY := 10
-const LIFE := 0.060
+const LIFE := 0.045
 
 var _life := PackedFloat32Array()
 var _tints := PackedColorArray()
@@ -49,7 +49,7 @@ func streak(eye: Vector3, start: Vector3, end: Vector3, spread: bool) -> void:
 	if along.length_squared() < 0.01 or side.is_zero_approx():
 		return
 	side = side.normalized()
-	var width := 0.004 if spread else 0.0055
+	var width := 0.0030 if spread else 0.0040
 	var frame := Basis(side * width, along, side.cross(along).normalized())
 	var slot := _active
 	if _active == CAPACITY:
@@ -58,7 +58,7 @@ func streak(eye: Vector3, start: Vector3, end: Vector3, spread: bool) -> void:
 	else:
 		_active += 1
 	_life[slot] = LIFE
-	_tints[slot] = Color(1.0, 0.79, 0.46, 0.70 if spread else 0.96)
+	_tints[slot] = Color(0.62, 0.36, 0.15, 0.26 if spread else 0.40)
 	_stored[slot] = Transform3D(frame, start)
 	multimesh.set_instance_transform(slot, _stored[slot])
 	multimesh.set_instance_color(slot, _tints[slot])

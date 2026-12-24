@@ -9,9 +9,20 @@ const CASE_LENGTH: float = 0.045
 const CASE_RADIUS: float = 0.009
 const CASE_MASS: float = 0.02
 const BOUNCE: float = 0.45
-const CASE_COLOR := Color("#6b5628")
-## The drawn case against the body that bounces: a pistol round is a third of a shotgun shell.
-const CASE_SHAPE := {&"pistol": Vector3(0.56, 0.44, 0.56), &"rifle": Vector3(0.64, 0.88, 0.64), &"shotgun": Vector3(1.10, 1.40, 1.10)}
+## The drawn case by gun, from the head to the mouth: metres along it, radius, and what it is made of there. Brass has an alpha of 1.
+const _BRASS := Color(0.300, 0.240, 0.150, 1.0)
+const _GROOVE := Color(0.095, 0.074, 0.045, 1.0)
+const _SOOT := Color(0.165, 0.118, 0.070, 1.0)
+const _HULL := Color(0.150, 0.030, 0.024, 0.0)
+const _BORE := Color(0.010, 0.009, 0.008, 0.0)
+const _LATHE := {
+	&"pistol": [[0.0, 0.0, _BRASS], [0.0, 0.0050, _BRASS], [0.0012, 0.0050, _BRASS], [0.0016, 0.0041, _GROOVE], [0.0028, 0.0041, _GROOVE],
+		[0.0036, 0.0049, _BRASS], [0.0150, 0.0049, _BRASS], [0.0181, 0.0048, _SOOT], [0.0181, 0.0043, _SOOT], [0.0090, 0.0040, _BORE], [0.0090, 0.0, _BORE]],
+	&"rifle": [[0.0, 0.0, _BRASS], [0.0, 0.0052, _BRASS], [0.0013, 0.0052, _BRASS], [0.0018, 0.0043, _GROOVE], [0.0030, 0.0043, _GROOVE],
+		[0.0040, 0.0051, _BRASS], [0.0280, 0.0047, _BRASS], [0.0325, 0.0033, _SOOT], [0.0395, 0.0032, _SOOT], [0.0395, 0.0028, _SOOT], [0.0300, 0.0026, _BORE], [0.0300, 0.0, _BORE]],
+	&"shotgun": [[0.0, 0.0, _BRASS], [0.0, 0.0112, _BRASS], [0.0018, 0.0112, _BRASS], [0.0022, 0.0103, _BRASS], [0.0160, 0.0103, _BRASS],
+		[0.0162, 0.0100, _HULL], [0.0560, 0.0100, _HULL], [0.0660, 0.0106, _HULL], [0.0655, 0.0092, _HULL], [0.0300, 0.0090, _BORE], [0.0300, 0.0, _BORE]],
+}
 const THROW_SIDE: float = 1.3  # m/s to the right of the aim
 const THROW_UP: float = 1.6  # m/s up
 const THROW_BACK: float = 0.4  # m/s away from the muzzle
@@ -38,6 +49,50 @@ class Case extends RigidBody3D:
 
 
 static var _cases: Array[Case] = []
+static var _meshes: Dictionary = {}
+static var _metal: ShaderMaterial
+
+
+## One material for every case: the hand that holds the gun lights it (scripts/weapons/weapon_manager.gd).
+static func metal() -> ShaderMaterial:
+	if _metal == null:
+		_metal = ShaderMaterial.new()
+		_metal.shader = preload("res://assets/shaders/vfx_case.gdshader")
+	return _metal
+
+
+static func case_mesh(profile: StringName) -> ArrayMesh:
+	var id := profile if _LATHE.has(profile) else &"pistol"
+	if not _meshes.has(id):
+		_meshes[id] = _turn(_LATHE[id])
+	return _meshes[id]
+
+
+## Turns a profile round the long axis, its middle at the origin. Each band has its own normals, so that the rim and the groove stay crisp.
+static func _turn(profile: Array) -> ArrayMesh:
+	const SIDES := 10
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var middle: float = profile[profile.size() - 3][0] * 0.5
+	for band in profile.size() - 1:
+		var a: Array = profile[band]
+		var b: Array = profile[band + 1]
+		var slope := Vector2(float(b[0]) - float(a[0]), float(a[1]) - float(b[1])).normalized()
+		if slope.is_zero_approx():
+			continue
+		for side in SIDES:
+			var corners: Array[Vector3] = []
+			var normals: Array[Vector3] = []
+			for turn: float in [float(side), float(side + 1)]:
+				var way := Vector3(cos(TAU * turn / SIDES), 0.0, sin(TAU * turn / SIDES))
+				corners.append(way * float(a[1]) + Vector3.UP * (float(a[0]) - middle))
+				corners.append(way * float(b[1]) + Vector3.UP * (float(b[0]) - middle))
+				normals.append((way * slope.x + Vector3.UP * slope.y).normalized())
+			for corner: int in [0, 1, 2, 2, 1, 3]:
+				st.set_color(a[2] if corner % 2 == 0 else b[2])
+				st.set_normal(normals[corner / 2])
+				st.add_vertex(corners[corner])
+	return st.commit()
 
 ## Throws a case from `from` (the weapon) with `aim` the direction of the shot. Returns it, or null at Effects Low.
 static func eject(tree: SceneTree, from: Vector3, aim: Vector3, profile: StringName = &"pistol") -> RigidBody3D:
@@ -61,7 +116,7 @@ static func eject(tree: SceneTree, from: Vector3, aim: Vector3, profile: StringN
 	body.freeze = false
 	body.sleeping = false
 	body.visible = true
-	(body.get_child(1) as Node3D).scale = CASE_SHAPE.get(profile, Vector3.ONE)
+	(body.get_child(1) as MeshInstance3D).mesh = case_mesh(profile)
 	# Broad tumbling pump arc versus a tighter, lower automatic stream.
 	var impulse := Vector3(THROW_SIDE, THROW_UP, THROW_BACK)
 	if profile == &"shotgun":
@@ -117,18 +172,8 @@ static func _create(tree: SceneTree) -> Case:
 	collider.shape = shape
 	fresh.add_child(collider)
 	var mesh := MeshInstance3D.new()
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = CASE_RADIUS
-	cylinder.bottom_radius = CASE_RADIUS
-	cylinder.height = CASE_LENGTH
-	cylinder.radial_segments = 10
-	cylinder.rings = 1
-	var material := StandardMaterial3D.new()
-	material.albedo_color = CASE_COLOR
-	material.metallic = 0.9
-	material.roughness = 0.28
-	cylinder.material = material
-	mesh.mesh = cylinder
+	mesh.mesh = case_mesh(&"pistol")
+	mesh.material_override = metal()
 	# Keep the close-up brass out of the intense flashlight cone.
 	mesh.layers = 2
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -136,6 +181,12 @@ static func _create(tree: SceneTree) -> Case:
 	tree.root.add_child(fresh)
 	_cases.append(fresh)
 	return fresh
+
+static func rest() -> void:
+	for body in _cases:
+		if is_instance_valid(body):
+			body.park()
+
 
 static func clear() -> void:
 	for body in _cases:

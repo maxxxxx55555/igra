@@ -8,7 +8,8 @@ extends RefCounted
 ##   * hands        -> WeaponManager "FirstPersonHands" / "FirstPersonHandsLOD"
 ##
 ## Materials: the facade bays use passive masonry with world-space rain streaks.
-## The creature shell shares the rig material; the hands use the glove shader.
+## The creature shell shares the rig material; the hands are sculpted poses with
+## their own relief (scripts/art/viewmodel_arms.gd).
 ## Collision comes from the world's existing GroundBody perimeter walls / the
 ## monster capsule, so no new physics bodies or navigation changes are
 ## introduced. LOD uses GeometryInstance3D visibility ranges with a margin,
@@ -21,8 +22,7 @@ const CREATURE_LOD := preload("res://assets/mesh/mesh_creature_shell_lod.res")
 const HANDS := preload("res://assets/mesh/mesh_hand_viewmodel.res")
 const HANDS_LOD := preload("res://assets/mesh/mesh_hand_viewmodel_lod.res")
 const _PBR := preload("res://scripts/world/pbr_sets.gd")
-const _GLOVE_SHADER := preload("res://assets/shaders/viewmodel_glove.gdshader")
-const _GRIME := preload("res://assets/textures/pbr/rusted_metal_rough.webp")
+const _ARMS := preload("res://scripts/art/viewmodel_arms.gd")
 const _SODIUM_FACADE := preload("res://shaders/building_facade_sodium.gdshader")
 
 const _COTTAGES := preload("res://scripts/world/house_row.gd")
@@ -201,28 +201,22 @@ static func add_creature_shell(torso: Node3D, id: StringName, look: Dictionary, 
 	_lod(lo, CREATURE_RANGE_M, true)
 
 ## First-person hands, parented to the weapon (not to WeaponModel, whose two
-## children the closeout gate counts). They inherit the viewmodel motion,
-## the rack tween and the holster visibility for free. The glove shader reads
-## the authored vertex colours as zones: canvas sleeve, rib cuff, dark leather.
-static func add_hands(weapon: Node3D, grip_offset: Vector3) -> void:
+## children the closeout gate counts). They inherit the viewmodel motion and
+## the holster visibility for free, and share the grip frame of the model they
+## were closed on. Both hands are one draw; the light stand-in keeps the same
+## material. Returns that material: the manager moves the supporting hand by it.
+static func add_hands(weapon: Node3D, grip_offset: Vector3, id: StringName) -> ShaderMaterial:
 	if weapon == null:
-		return
-	var mat := ShaderMaterial.new()
-	mat.shader = _GLOVE_SHADER
-	mat.set_shader_parameter(&"grime_map", _GRIME)
-	var hi := MeshInstance3D.new()
-	hi.name = "FirstPersonHands"
-	hi.mesh = HANDS
-	hi.position = grip_offset
-	hi.material_override = mat
-	hi.visible = false  # the gun is drawn alone; the rig stays for its grip frame and its materials
-	weapon.add_child(hi)
-	var lo := MeshInstance3D.new()
-	lo.name = "FirstPersonHandsLOD"
-	lo.mesh = HANDS_LOD
-	lo.position = grip_offset
-	lo.material_override = mat
-	lo.visible = false
-	weapon.add_child(lo)
-	_lod(hi, HANDS_RANGE_M, false)
-	_lod(lo, HANDS_RANGE_M, true)
+		return null
+	var mat := _ARMS.material(HANDS, id)
+	for far: bool in [false, true]:
+		var hands := MeshInstance3D.new()
+		hands.name = "FirstPersonHandsLOD" if far else "FirstPersonHands"
+		hands.mesh = _ARMS.kit(HANDS, id).get("mesh") if not far else _ARMS.kit(HANDS_LOD, StringName("light_" + id)).get("mesh")
+		hands.position = grip_offset
+		hands.material_override = mat
+		hands.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hands.extra_cull_margin = 0.5  # the shader carries the supporting hand out of the box of the mesh
+		weapon.add_child(hands)
+		_lod(hands, HANDS_RANGE_M, far)
+	return mat

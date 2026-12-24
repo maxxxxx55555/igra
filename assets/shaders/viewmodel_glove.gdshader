@@ -1,76 +1,104 @@
-// Canvas jacket sleeves and dark leather gloves for the two-handed gun view.
-// The authored vertex colour picks the zone (warm = leather, green = cloth) and
-// keeps its cuff, fold and seam values; UV runs around (x) and along (y) a limb.
+// The player's gloves and jacket sleeves. Both hands of a weapon are one draw: UV2.y marks the supporting hand, and `support`
+// carries it with the slide handle and through a reload. The relief is packed like the one of monster_sculpt.gdshader: seams,
+// creases and grime in its luma, the broad height and the damp in its chroma. UV2.x is 1 on the jacket and 0 on the glove.
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
 #include "res://assets/shaders/viewmodel_fill.gdshaderinc"
 
-uniform sampler2D grime_map : filter_linear_mipmap, repeat_enable;
-// UV2.x: supporting fingertips follow the pump fully, the elbow not at all.
-uniform float support_travel = 0.0;
+uniform sampler2D relief : filter_linear_mipmap, repeat_disable;
+uniform float relief_span = 4.0;
+uniform float bump = 1.0;
+uniform float pigment = 4.4;
+// Cloth this dark sits in the toe of the film curve: the close bounce is lifted, and a real lamp overhead never bleaches a sleeve.
+uniform float lift = 2.7;
+// The night over the street is blue and so is most of the close bounce; without this grey cloth comes out teal.
+uniform vec3 balance = vec3(1.085, 1.00, 0.90);
+// The film curve deepens every hue: this little is left of it, or brown leather reads as bare skin.
+uniform float chroma = 0.42;
+uniform mat4 support = mat4(1.0);
 
-varying vec3 v_at;
+// Depth of a seam in texels of the map, and of the weave the map is too coarse for in metres.
+const float CUT = 0.60;
+const float WEAVE_M = 0.00034;
+
+varying vec3 cloth_tint;
+varying vec3 rest;
+varying float jacket;
 
 void vertex() {
-	v_at = VERTEX;
-	VERTEX.z += UV2.x * support_travel;
+	rest = CUSTOM0.xyz;
+	jacket = UV2.x;
+	// The pigment is stored as sRGB bytes; a squared curve is close enough and free.
+	cloth_tint = COLOR.rgb * COLOR.rgb * pigment;
+	cloth_tint = mix(vec3(dot(cloth_tint, vec3(0.30, 0.59, 0.11))), cloth_tint, chroma) * balance * mix(0.92, 0.80, jacket);
+	if (UV2.y > 0.5) {
+		VERTEX = (support * vec4(VERTEX, 1.0)).xyz;
+		NORMAL = mat3(support) * NORMAL;
+	}
+}
+
+float luma(vec3 c) {
+	return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+float grain(vec3 p) {
+	return 0.5 * held_noise(p.xy + p.zz * 0.71) + 0.5 * held_noise(p.yz * 1.13 + p.xx * 0.83 + 9.0);
 }
 
 void fragment() {
-	float leather = step(0.004, COLOR.r - COLOR.g);
-	float tone = dot(COLOR.rgb, vec3(0.3333));
-	float soil = texture(grime_map, v_at.xz * 5.3 + v_at.y * 3.1).r;
-	float patchy = held_noise(v_at.xz * 41.0 + v_at.yy * 37.0);
-	vec3 n = NORMAL;
-	vec3 base;
-	float rough;
-	float cavity = 1.0;
-	if (leather > 0.5) {
-		// Pebbled hide, creased across the knuckles and polished where it grips.
-		vec2 grain_at = vec2(UV.x * 34.0, UV.y * 46.0);
-		float grain = held_noise(grain_at) * 0.6 + held_noise(grain_at * 2.3 + 7.0) * 0.4;
-		float bend = UV.y * 3.0 * TAU + 1.4 * sin(UV.x * TAU) + patchy * 2.2;
-		float crease = smoothstep(0.80, 0.99, sin(bend));
-		float seam = 1.0 - smoothstep(0.012, 0.030 + fwidth(UV.x), abs(UV.x - 0.5));
-		float polish = smoothstep(0.52, 0.86, patchy) * (1.0 - crease);
-		base = mix(vec3(0.046, 0.037, 0.031), vec3(0.078, 0.061, 0.049), smoothstep(0.075, 0.135, tone));
-		base *= (0.70 + 0.55 * grain) * (0.78 + 0.40 * soil);
-		base = mix(base, vec3(0.120, 0.096, 0.076), polish * 0.40);
-		cavity = (1.0 - 0.62 * crease) * (1.0 - 0.50 * seam);
-		rough = clamp(0.62 - 0.16 * polish + 0.14 * grain, 0.42, 0.82);
-		n += TANGENT * ((held_noise(grain_at + vec2(0.35, 0.0)) - held_noise(grain_at - vec2(0.35, 0.0))) * 0.34)
-				+ BINORMAL * (cos(bend) * 0.16 * smoothstep(0.55, 0.95, sin(bend)));
-	} else {
-		// Loose canvas: long folds around the arm, then a twill that fades out
-		// before its threads fall below a pixel.
-		float cuff = 1.0 - smoothstep(0.072, 0.080, tone);
-		float slack = held_noise(vec2(UV.x * 5.0, UV.y * 6.0) + v_at.xz * 9.0 + 3.0);
-		float fold_at = UV.y * 31.0 + 1.5 * sin(UV.x * TAU + 0.7) + 9.0 * slack;
-		float fold = sin(fold_at);
-		vec2 thread = vec2(UV.x * 74.0 + UV.y * 74.0, UV.x * 74.0 - UV.y * 74.0) * TAU;
-		float seen = 1.0 - smoothstep(1.1, 2.6, max(fwidth(thread.x), fwidth(thread.y)));
-		float twill = 0.5 + 0.5 * sin(thread.x) * (0.62 + 0.38 * sin(thread.y));
-		float rib = 0.5 + 0.5 * sin(UV.x * TAU * 30.0);
-		// Muted olive charcoal; the turned cuff is a darker rib knit.
-		base = vec3(0.057, 0.060, 0.049) * (0.62 + 4.4 * tone);
-		base *= mix(1.0, 0.70 + 0.60 * twill, seen * (1.0 - cuff));
-		base *= mix(1.0, 0.62 + 0.55 * rib, cuff);
-		base *= (0.66 + 0.55 * soil) * (0.80 + 0.32 * patchy);
-		float seam = 1.0 - smoothstep(0.006, 0.016 + fwidth(UV.x), abs(UV.x - 0.29));
-		float stitch = step(0.45, fract(UV.y * 34.0)) * (1.0 - smoothstep(0.003, 0.009 + fwidth(UV.x), abs(UV.x - 0.315)));
-		base = mix(base, vec3(0.110, 0.106, 0.086), stitch * 0.5 * (1.0 - cuff));
-		cavity = (0.70 + 0.30 * smoothstep(-0.95, 0.35, fold)) * (1.0 - 0.55 * seam);
-		rough = 0.90;
-		n += BINORMAL * (cos(fold_at) * mix(0.34, 0.10, cuff)) + TANGENT * (cos(UV.x * TAU * 30.0) * 0.30 * cuff);
-	}
-	n = normalize(n);
+	vec2 size = vec2(textureSize(relief, 0));
+	vec3 c = texture(relief, UV, -0.6).rgb;
+	float y = luma(c);
+	float dirt = clamp((y - 0.5) * 6.0, -1.0, 1.0);
+	float swell = (c.b - y) * 3.0;
+	float wet = clamp((c.r - y) * 2.85 + 0.5, 0.0, 1.0);
+	vec2 texel = 1.0 / size;
+	vec3 cx = texture(relief, UV + vec2(texel.x, 0.0), -0.6).rgb;
+	vec3 cy = texture(relief, UV + vec2(0.0, texel.y), -0.6).rgb;
+	vec2 lx = vec2(luma(cx), luma(cy));
+	vec2 slope = ((vec2(cx.b, cy.b) - lx) * 3.0 - vec2(swell)) * relief_span + (lx - vec2(y)) * 6.0 * CUT;
+	slope *= bump;
+	vec2 ux = dFdx(UV);
+	vec2 uy = dFdy(UV);
+	vec3 n = normalize(NORMAL);
+	vec3 px = dFdx(VERTEX);
+	vec3 py = dFdy(VERTEX);
+	vec3 a = cross(py, n);
+	vec3 b = cross(n, px);
+	float side = sign(dot(px, a));
+	vec3 t = a * ux.x + b * uy.x;
+	vec3 s = a * ux.y + b * uy.y;
+	float inv = side * inversesqrt(max(max(dot(t, t), dot(s, s)), 1e-20));
+	// Leather grain on the glove, a coarser waxed weave on the jacket: fibres that break up every highlight.
+	float fine = grain(rest * mix(620.0, 430.0, jacket));
+	float broad = grain(rest * 74.0);
+	vec3 grit = (a * dFdx(fine) + b * dFdy(fine)) * (side * WEAVE_M / max(abs(dot(px, a)), 1e-9));
+	grit *= min(1.0, 0.55 / max(length(grit), 1e-4));
+	n = normalize(n - (t * slope.x + s * slope.y) * inv - grit);
 	NORMAL = n;
+
+	float open = COLOR.a;
+	float pit = smoothstep(-0.95, -0.10, dirt + 0.4 * swell);
+	// Handling scuffs the glove pale on its knuckles and pads and leaves the dirt in its seams.
+	float scuffed = smoothstep(0.30, 0.95, dirt + 0.5 * (broad - 0.5) + 0.35 * (fine - 0.5));
+	vec3 base = cloth_tint * mix(mix(0.36, 0.60, jacket), 1.18, pit) * mix(0.80, 1.18, broad) * mix(0.84, 1.14, fine);
+	base = mix(base, vec3(luma(base)) * vec3(1.04, 1.0, 0.94) + vec3(0.010), scuffed * mix(0.55, 0.30, jacket));
+	// Rain darkens the jacket where it has soaked in; the sheen it leaves there stays broken.
+	float soak = smoothstep(0.50, 0.74, wet + 0.30 * (broad - 0.5) + 0.20 * (fine - 0.5)) * mix(0.35, 1.0, jacket);
+	base *= mix(1.0, 0.76, soak);
+	float rough = clamp(mix(mix(0.84, 0.92, jacket) - 0.06 * scuffed, 0.50, soak) + 0.08 * (fine - 0.5), 0.42, 0.96);
+	float cavity = mix(0.10, 1.0, open) * mix(mix(0.42, 0.66, jacket), 1.0, pit);
 	ALBEDO = base * cavity;
 	METALLIC = 0.0;
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.10, 0.26, leather);
-	// Cloth this dark sits in the toe of the film curve: lift the bounce only, so
-	// a real lamp overhead never bleaches the sleeve.
-	EMISSION = held_bounce(n, VIEW, base * mix(2.35, 2.05, leather), vec3(mix(0.012, 0.075, leather)), rough, cavity);
+	SPECULAR = mix(0.12, 0.30, soak);
+	IRRADIANCE = HELD_SKY;
+	RADIANCE = HELD_SKY;
+	vec3 near = held_bounce(n, VIEW, base * lift * mix(0.94, 1.04, jacket), vec3(mix(0.034, 0.090, soak)), rough, cavity);
+	// Sodium light holds one colour only, and the film deepens it: on dark leather the whole of it looks like the skin of a bare hand.
+	float glare = luma(near);
+	near = mix(vec3(glare) * vec3(1.05, 1.0, 0.92), near, mix(0.20, 0.42, jacket));
+	// Under a lamp it stays dark cloth: the brighter the light, the less of it the leather gives back.
+	EMISSION = near / (1.0 + glare * mix(7.0, 5.0, jacket));
 }

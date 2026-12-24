@@ -846,3 +846,229 @@ static func _surface_point(x: float, y: float, bounds: AABB, faces: PackedVector
 		if hit is Vector3:
 			z = minf(z, (hit as Vector3).z)
 	return Vector3(x, y, (z if z < back.z else bounds.position.z) - 0.001)
+
+
+# ---- Sculpts ---------------------------------------------------------------
+# assets/mesh/sculpt_<id>.res keeps a creature or a pair of hands as planar delta streams: a near and a far mesh, one
+# relief map, the pivots of the joints and the lenses of the eyes. Unpacked once, then shared by every instance.
+
+const SCULPT_PATH := "res://assets/mesh/sculpt_%s.res"
+
+
+static func has_sculpt(id: StringName) -> bool:
+	return ResourceLoader.exists(SCULPT_PATH % id)
+
+
+static func sculpt(id: StringName) -> Dictionary:
+	var store := ResourceLoader.load(SCULPT_PATH % id, "", ResourceLoader.CACHE_MODE_IGNORE)
+	if store == null or not store.has_meta(&"near"):
+		return {}
+	var out := {"span": float(store.get_meta(&"span", 10.0))}
+	var image := Image.new()
+	if image.load_webp_from_buffer(store.get_meta(&"relief")) == OK:
+		image.generate_mipmaps()
+		out["relief"] = ImageTexture.create_from_image(image)
+	for part: String in ["near", "far"]:
+		if store.has_meta(part):
+			var raw := (store.get_meta(part) as PackedByteArray).decompress(int(store.get_meta(part + "_size")), FileAccess.COMPRESSION_BROTLI)
+			var piece := _unpack(raw)
+			out[part] = piece["mesh"]
+			if part == "near":
+				out["pivots"] = piece["pivots"]
+				out["eyes"] = piece["eyes"]
+	return out
+
+
+## One pose of the player's hands (scripts/art/viewmodel_arms.gd): the same stream without a skeleton. The supporting hand was made
+## APART from the other so that the two never fuse; UV2.y marks it and it is set back here.
+const APART := Vector3(1.5, 0.0, 0.0)
+
+
+static func hands(store: Resource, id: String) -> Dictionary:
+	if store == null or not store.has_meta(id):
+		return {}
+	var out := _unpack((store.get_meta(id) as PackedByteArray).decompress(int(store.get_meta(id + "_size")), FileAccess.COMPRESSION_BROTLI), true)
+	var image := Image.new()
+	if store.has_meta(id + "_relief") and image.load_webp_from_buffer(store.get_meta(id + "_relief")) == OK:
+		image.generate_mipmaps()
+		out["relief"] = ImageTexture.create_from_image(image)
+	return out
+
+
+static func _oct(x: float, y: float) -> Vector3:
+	var z := 1.0 - absf(x) - absf(y)
+	if z < 0.0:
+		var side := (1.0 - absf(y)) * (-1.0 if x < 0.0 else 1.0)
+		y = (1.0 - absf(x)) * (-1.0 if y < 0.0 else 1.0)
+		x = side
+	return Vector3(x, y, z).normalized()
+
+
+static func _unpack(b: PackedByteArray, rigid := false) -> Dictionary:
+	var n := b.decode_u16(0)
+	var corners := b.decode_u16(2) * 3
+	var charts := b.decode_u16(4)
+	var wide := b.decode_u16(6)
+	var count := b.decode_u16(8)
+	var low := Vector3(b.decode_float(12), b.decode_float(16), b.decode_float(20))
+	var step := b.decode_float(24)
+	var texel := b.decode_float(28)
+	var at := 32
+	# Points: all that a corner has in common in every chart it belongs to.
+	var spots := PackedVector3Array()
+	var turns := PackedVector3Array()
+	var tints := PackedColorArray()
+	var ties := PackedInt32Array()
+	spots.resize(n)
+	turns.resize(n)
+	tints.resize(n)
+	ties.resize(n)
+	var x := 0
+	var y := 0
+	var z := 0
+	var s := PackedInt32Array()
+	s.resize(10)
+	for i in n:
+		var k := at + i
+		var d := b[k] | b[k + n] << 8
+		x += -((d + 1) >> 1) if d & 1 else d >> 1
+		d = b[k + n * 2] | b[k + n * 3] << 8
+		y += -((d + 1) >> 1) if d & 1 else d >> 1
+		d = b[k + n * 4] | b[k + n * 5] << 8
+		z += -((d + 1) >> 1) if d & 1 else d >> 1
+		k += n * 6
+		for c in 10:
+			s[c] = (s[c] + b[k + n * c]) & 255
+		spots[i] = low + Vector3(x, y, z) * step
+		turns[i] = _oct(float(s[0]) / 31.0 - 1.0, float(s[1]) / 31.0 - 1.0)
+		var red := float(s[3] - 64) * 4.0
+		var blue := float(s[4] - 64) * 4.0
+		var green := float(s[2]) * 3.0 + 1.5 - (red + blue) * 0.25
+		tints[i] = Color((green + red) / 255.0, green / 255.0, (green + blue) / 255.0, float(s[5]) / 31.0).clamp()
+		ties[i] = s[6] | s[7] << 8 | s[8] << 16 | s[9] << 24
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var loose := PackedVector2Array()
+	var rest := PackedFloat32Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var index := PackedInt32Array()
+	verts.resize(count)
+	norms.resize(count)
+	cols.resize(count)
+	uvs.resize(count)
+	loose.resize(count)
+	rest.resize(count * 3)
+	if not rigid:
+		bones.resize(count * 4)
+		weights.resize(count * 4)
+	index.resize(corners)
+	var owner := PackedInt32Array()
+	var slot := PackedInt32Array()
+	owner.resize(n)
+	owner.fill(-1)
+	slot.resize(n)
+	at += n * 16
+	var table := at + corners * 2
+	var top := 0
+	var made := 0
+	var i := 0
+	for c in charts:
+		var q := table + c
+		var plain := b[q + charts * 2] == 1 or wide == 0
+		var along := Vector3.ZERO
+		var down := Vector3.ZERO
+		var shift := Vector2.ONE * (3.5 / maxf(float(wide), 512.0))
+		if not plain:
+			var out := _oct(float(b[q + charts * 3]) / 127.0 - 1.0, float(b[q + charts * 4]) / 127.0 - 1.0)
+			var side := out.cross(Vector3(0.13, 0.95, 0.2)).normalized()
+			var up := out.cross(side)
+			var turn := float(b[q + charts * 5]) * TAU / 256.0
+			var gain := pow(2.0, (float(b[q + charts * 6]) - 128.0) / 32.0) / (texel * float(wide))
+			along = (side * cos(turn) + up * sin(turn))
+			down = out.cross(along) * gain
+			along *= gain
+			shift = Vector2(float(b[q + charts * 7] | b[q + charts * 8] << 8), float(b[q + charts * 9] | b[q + charts * 10] << 8)) / 16.0 - Vector2(1024.0, 1024.0)
+			shift /= float(wide)
+		for _t in b[q] | b[q + charts] << 8:
+			for corner in 3:
+				var back := b[at + i + corner] | b[at + corners + i + corner] << 8
+				var p := top - back
+				if back == 0:
+					top += 1
+				if owner[p] != c:
+					owner[p] = c
+					slot[p] = made
+					var v := spots[p]
+					verts[made] = v
+					norms[made] = turns[p]
+					cols[made] = tints[p]
+					uvs[made] = Vector2(along.dot(v), down.dot(v)) + shift
+					rest[made * 3] = v.x
+					rest[made * 3 + 1] = v.y
+					rest[made * 3 + 2] = v.z
+					var tie := ties[p]
+					if rigid:
+						loose[made] = Vector2(float(tie >> 24 & 255) / 15.0, float(tie & 255))
+						if tie & 255:
+							verts[made] = v - APART
+					else:
+						bones[made * 4] = tie & 255
+						bones[made * 4 + 1] = tie >> 8 & 255
+						var w := float(tie >> 16 & 255) / 31.0
+						weights[made * 4] = 1.0 - w
+						weights[made * 4 + 1] = w
+						loose[made] = Vector2(float(tie >> 24 & 255) / 15.0, 0.0)
+					made += 1
+				# Godot winds a front face clockwise.
+				index[i + (0 if corner == 0 else 3 - corner)] = slot[p]
+			i += 3
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = loose
+	arrays[Mesh.ARRAY_CUSTOM0] = rest
+	if not rigid:
+		arrays[Mesh.ARRAY_BONES] = bones
+		arrays[Mesh.ARRAY_WEIGHTS] = weights
+	arrays[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	var tail := table + charts * 11
+	var eyes: Array[PackedFloat32Array] = []
+	for e in b.decode_u16(tail):
+		eyes.append(b.slice(tail + 2 + e * 28, tail + 30 + e * 28).to_float32_array())
+	tail += 2 + eyes.size() * 28
+	var pivots := PackedVector3Array()
+	for e in b.decode_u16(tail):
+		pivots.append(Vector3(b.decode_float(tail + 2 + e * 12), b.decode_float(tail + 6 + e * 12), b.decode_float(tail + 10 + e * 12)))
+	return {"mesh": mesh, "eyes": eyes, "pivots": pivots}
+
+
+## Two shallow domes over the sockets, in the space of the head that carries them.
+static func lens_mesh(eyes: Array[PackedFloat32Array], into: Transform3D) -> ArrayMesh:
+	if eyes.is_empty():
+		return null
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for eye in eyes:
+		var out := (into.basis * Vector3(eye[3], eye[4], eye[5])).normalized()
+		var side := out.cross(Vector3.UP).normalized()
+		var up := side.cross(out)
+		var r := eye[6]
+		var at := into * Vector3(eye[0], eye[1], eye[2])
+		for k in 8:
+			for j: int in [-1, k + 1, k]:
+				var dir := out
+				if j >= 0:
+					var a := TAU * j / 8.0
+					dir = (out * 0.55 + side * cos(a) + up * sin(a) * 0.8).normalized()
+				st.set_normal(dir)
+				st.add_vertex(at + dir * r * 1.05)
+	st.index()
+	return st.commit()

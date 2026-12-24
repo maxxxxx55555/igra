@@ -1,5 +1,5 @@
-// The flash at a muzzle (scripts/effects/muzzle_flare.gd): the star of burning gas seen from behind the gun and the tongue it throws ahead.
-// Arithmetic only. It lives for two frames of a phone, and every shot rolls its own shape.
+// The flash at a muzzle (scripts/effects/muzzle_flare.gd): powder that still burns as it leaves the barrel, seen from behind the gun. A ragged
+// ball of it hangs at the muzzle and a tongue runs ahead. Arithmetic only: it lives for two frames of a phone and every shot rolls its own.
 shader_type spatial;
 render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
@@ -8,8 +8,17 @@ uniform float shot = 0.0;
 
 varying flat float v_tongue;
 
-float roll(float n) {
-	return fract(sin(n * 12.9898 + shot * 78.233) * 43758.5453);
+float roll(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+
+float gas(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(roll(i), roll(i + vec2(1.0, 0.0)), f.x), mix(roll(i + vec2(0.0, 1.0)), roll(i + vec2(1.0)), f.x), f.y);
 }
 
 void vertex() {
@@ -18,25 +27,33 @@ void vertex() {
 
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
-	float flame;
+	vec2 seed = vec2(shot * 37.0, shot * 11.0);
+	float burn;
 	float core;
 	if (v_tongue > 0.5) {
-		// UV.y runs away from the muzzle: a leaf that opens fast and closes to a ragged point.
-		float along = UV.y / mix(0.72, 1.0, roll(9.0));
-		float leaf = 0.92 * sqrt(clamp(along, 0.0, 1.0)) * pow(clamp(1.0 - along, 0.0, 1.0), 0.8) * 1.6;
-		leaf *= 0.86 + 0.14 * sin(along * 21.0 + shot * 40.0);
-		flame = 1.0 - smoothstep(leaf * 0.45, leaf + 0.02, abs(p.x));
-		core = (1.0 - smoothstep(0.0, leaf * 0.5 + 0.02, abs(p.x))) * (1.0 - smoothstep(0.10, 0.62, along));
+		// UV.y runs away from the muzzle. The jet swells, breaks up and is gone.
+		float along = UV.y;
+		float curl = gas(vec2(p.x * 2.2, along * 5.0) + seed);
+		float torn = gas(vec2(p.x * 5.0 + curl * 2.0, along * 11.0) + seed * 1.7);
+		float width = 0.16 + 0.62 * sqrt(along) * (1.0 - along);
+		burn = 1.0 - smoothstep(width * 0.25, width, abs(p.x + (curl - 0.5) * 0.45 * along) + (torn - 0.45) * 0.34);
+		burn *= 1.0 - smoothstep(0.30, 0.96, along + (torn - 0.5) * 0.55);
+		core = burn * (1.0 - smoothstep(0.05, 0.50, along)) * (1.0 - smoothstep(0.0, width * 0.55, abs(p.x)));
 	} else {
 		float metres = length(p);
-		float petal = (atan(p.y, p.x) / TAU + 0.5) * 7.0;
-		float across = abs(fract(petal) - 0.5) * 2.0;
-		float leaf = mix(0.34, 0.98, roll(mod(floor(petal), 7.0) + 1.0)) * mix(1.0, 0.24, pow(across, 0.62));
-		flame = 1.0 - smoothstep(leaf * 0.42, leaf, metres);
-		core = exp(-metres * metres * 34.0);
+		vec2 way = p / max(metres, 0.001);
+		// The gas breaks out in a few uneven lobes; it is turbulence at every size, never a star.
+		float lobes = gas(way * 1.35 + seed);
+		float curl = gas(p * 2.6 - way * 0.6 + seed * 2.3);
+		float torn = gas(p * 6.5 + curl * 2.4 + seed);
+		float reach = 0.24 + 0.62 * lobes * lobes + 0.12 * curl;
+		burn = 1.0 - smoothstep(reach * 0.30, reach, metres + (torn - 0.42) * 0.30);
+		core = exp(-metres * metres * 46.0) * (0.75 + 0.5 * curl);
+		burn *= mix(0.62, 1.0, torn);
 	}
-	// The film takes white from the gas at the crown and amber from its edge.
-	vec3 fire = mix(vec3(0.300, 0.098, 0.020), vec3(0.480, 0.270, 0.095), flame);
-	ALBEDO = mix(fire, vec3(0.90, 0.78, 0.56), core);
-	ALPHA = clamp(flame * 0.80 + core, 0.0, 1.0) * heat;
+	// Dull red where it goes out, orange in the body, straw at the heart: the film makes white of more.
+	vec3 fire = mix(vec3(0.030, 0.0078, 0.0016), vec3(0.235, 0.098, 0.0270), smoothstep(0.18, 0.85, burn));
+	fire = mix(fire, vec3(0.540, 0.345, 0.150), smoothstep(0.70, 1.0, burn) * 0.60);
+	ALBEDO = mix(fire, vec3(0.950, 0.800, 0.540), clamp(core, 0.0, 1.0));
+	ALPHA = clamp(burn + core, 0.0, 1.0) * heat;
 }

@@ -36,15 +36,15 @@ var _next_dry_fire_ms: int = 0
 
 const _Effects := preload("res://scripts/effects/vfx_pool.gd")
 const _Cases := preload("res://scripts/effects/shell_eject.gd")
-## Where the drawn weapon sits in the camera's frame. Nothing is drawn holding it, so the grip of the
-## pistol and the stocks leave the picture at its bottom edge: an end in plain view would float.
-## The body stands between the phone's hotbar and its buttons.
+## Where the drawn weapon sits in the camera's frame. Both hands hold it, so it stands at arm's length: the grips are in the picture,
+## and the sleeves and the butt of a long gun leave it at the bottom edge, where an end in plain view would float.
+## All of it stands between the phone's hotbar and its buttons and under the crosshair.
 const HOLD: Dictionary = {
-	&"pistol": Vector3(0.262, -0.205, -0.24),
-	&"rifle": Vector3(0.26, -0.2, -0.23),
-	&"shotgun": Vector3(0.26, -0.19, -0.23),
+	&"pistol": Vector3(0.205, -0.175, -0.36),
+	&"rifle": Vector3(0.194, -0.198, -0.272),
+	&"shotgun": Vector3(0.184, -0.198, -0.284),
 }
-## The reload of viewmodel_motion.gd dips toward a hand at the magazine. With none drawn the gun tips up and stays in sight.
+## The reload of viewmodel_motion.gd dips out of the picture. The hand at the magazine is worth seeing: the gun tips up and stays in sight.
 const RELOAD_TIP_RAD: float = 0.42
 const RELOAD_LIFT_M: float = 0.08
 ## Half the view angle those numbers were framed at: 80 degrees, main_3d.tscn.
@@ -53,6 +53,7 @@ const HOLD_LENS: float = 40.0
 const HOLD_YAW: float = 0.14
 const _Motion := preload("res://scripts/weapons/viewmodel_motion.gd")
 const _B10 := preload("res://scripts/art/b10_assets.gd")
+const _Arms := preload("res://scripts/art/viewmodel_arms.gd")
 const _Flare := preload("res://scripts/effects/muzzle_flare.gd")
 const _Lamps := preload("res://scripts/world/lamp_ground.gd")
 ## A flash burns ahead of the gun and a little over it: only the edges that turn away from the eye catch it.
@@ -65,9 +66,14 @@ var equipped: StringName = &""
 var _weapons: Dictionary = {}
 var _motion := _Motion.new()
 var _part: Node3D
-var _pump_grip: ShaderMaterial
+## The gloves by weapon, and how far the supporting hand has followed the slide handle.
+var _gloves: Dictionary = {}
+var _pump := 0.0
+var _support_sent := Transform3D.IDENTITY
+var _magazine_sent := Transform3D.IDENTITY
 var _rack_age := -1.0
 var _fill_district: StringName
+var _fill_waking := false
 var _lamp_sent := Vector4.INF
 
 
@@ -99,14 +105,19 @@ func _process(delta: float) -> void:
 		# An interior narrows the lens to 48 degrees. The gun backs away by as much, so that it neither swells nor sinks under the glass.
 		var hold: Vector3 = HOLD[equipped]
 		hold.z *= tan(deg_to_rad(HOLD_LENS)) / tan(deg_to_rad(cam.fov) * 0.5)
-		hold.x *= minf(1.0, viewport.get_visible_rect().size.aspect() * 9.0 / 16.0)  # a 4:3 tablet is narrower: the gun moves in with its edge
+		# A 4:3 tablet is narrower: the gun moves in with its edge. A 20:9 phone has a wider bar of slots: it moves out, clear of it.
+		var wide := viewport.get_visible_rect().size.aspect() * 9.0 / 16.0
+		hold.x *= wide if wide < 1.0 else minf(1.0 + 0.55 * (wide - 1.0), 1.16)
 		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, HOLD_YAW), hold) * offset
 		_tick_rack(delta)
+		_carry_support(weapon)
 		_light_steel(weapon, cam)
 
 
 ## The street lamps slide along the steel as the player walks under them, and a shot flashes on its edges.
 func _light_steel(weapon: WeaponBase, cam: Camera3D) -> void:
+	if _fill_waking or ShadowAndRestorationRig.dawn < 1.0:
+		_update_fill()
 	var lamp := _Lamps.near_lamp(cam)
 	var flare := weapon.get_node_or_null(^"MuzzleFlare") as _Flare
 	if flare != null:
@@ -114,6 +125,22 @@ func _light_steel(weapon: WeaponBase, cam: Camera3D) -> void:
 	if not lamp.is_equal_approx(_lamp_sent):
 		_lamp_sent = lamp
 		_Weapons.set_lamp(equipped, lamp)
+		(_gloves[equipped] as ShaderMaterial).set_shader_parameter(&"lamp_near", lamp)
+		_Cases.metal().set_shader_parameter(&"lamp_near", lamp)
+
+
+## The supporting hand rides the slide handle, and in a reload it goes for the magazine and takes it along.
+func _carry_support(weapon: WeaponBase) -> void:
+	var progress := weapon.get_reload_progress() if weapon.is_reloading() and not _Motion.calm() else 0.0
+	var hand := _Arms.support(_B10.HANDS, equipped, progress)
+	hand.origin.z += _pump
+	if hand != _support_sent:
+		_support_sent = hand
+		(_gloves[equipped] as ShaderMaterial).set_shader_parameter(&"support", hand)
+	var clip := _Arms.magazine(_B10.HANDS, equipped, progress)
+	if clip != _magazine_sent:
+		_magazine_sent = clip
+		_Weapons.set_magazine(equipped, clip)
 
 
 func _rack(model: Node3D) -> void:
@@ -149,8 +176,7 @@ func _tick_rack(delta: float) -> void:
 
 func _move_part(travel: float) -> void:
 	_part.position.z = travel
-	if equipped == &"shotgun" and _pump_grip != null:
-		_pump_grip.set_shader_parameter(&"support_travel", travel)
+	_pump = travel if equipped == &"shotgun" else 0.0
 
 
 func _reset_pose() -> void:
@@ -159,21 +185,29 @@ func _reset_pose() -> void:
 	if is_instance_valid(_part):
 		_move_part(0.0)
 	_part = null
+	_pump = 0.0
 	var weapon := get_current_weapon()
 	if is_instance_valid(weapon):
 		weapon.cancel_case()
+		# Put away in the middle of a reload, the gun is drawn again whole and in both hands.
+		_support_sent = Transform3D.IDENTITY
+		_magazine_sent = Transform3D.IDENTITY
+		(_gloves[equipped] as ShaderMaterial).set_shader_parameter(&"support", Transform3D.IDENTITY)
+		_Weapons.set_magazine(equipped, Transform3D.IDENTITY)
 
 
 func _update_fill() -> void:
 	var stage := clampi(PowerGrid.get_stage(_fill_district), 0, FILL_BY_STAGE.size() - 1)
-	var fill := FILL_BY_STAGE[stage]
+	var fill := ShadowAndRestorationRig.waking(FILL_BY_STAGE, stage)
+	_fill_waking = ShadowAndRestorationRig.dawn < 1.0
 	if get_parent().get("flashlight_enabled") == true:
 		fill = maxf(fill, BEAM_FILL)
 	for id: StringName in _weapons:
 		var weapon := _weapons[id] as WeaponBase
 		(weapon.get_node("ViewmodelLight") as OmniLight3D).visible = fill > 0.0
 		_Weapons.set_fill(id, fill)
-		((weapon.get_node("FirstPersonHands") as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"fill", fill)
+		(_gloves[id] as ShaderMaterial).set_shader_parameter(&"fill", fill)
+	_Cases.metal().set_shader_parameter(&"fill", fill)
 
 
 func _district_changed(id: StringName) -> void:
@@ -219,11 +253,8 @@ func _spawn(id: StringName) -> void:
 	SecurityVault.set_guarded_int(StringName("runtime_magazine_%s" % id), weapon.max_ammo)
 	weapon.add_child(model)
 	weapon.add_child(flare)
-	# The authored palms share the grip frame. Only the support palm follows the pump.
-	_B10.add_hands(weapon, model.position)
-	var grip := _Weapons.fit_gloves(weapon, id)
-	if grip != null:
-		_pump_grip = grip
+	# Both hands were closed on this model and share its frame.
+	_gloves[id] = _B10.add_hands(weapon, model.position, id)
 	for mesh: GeometryInstance3D in weapon.find_children("*", "GeometryInstance3D", true, false):
 		mesh.layers = 2
 	var viewmodel_light := OmniLight3D.new()

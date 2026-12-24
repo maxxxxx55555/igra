@@ -24,13 +24,18 @@ const DARK_ZENITH := Color("#101315")
 const NIGHT_STEEL := Color("#0c141d")
 const STEEL_SHARE := 0.50
 const MIST_STEEL := Color("#222c36")
+## The film deepens every hue, and a district's own blue or teal came out of it as paint. This much of the hue goes in: the night
+## stays grit, and the amber of the lamps is the one strong colour in it.
+const SKY_HUE := 0.60
+const MIST_HUE := 0.64
+const AIR_HUE := 0.72
 const MOON_DARK: float = 0.19
 const MOON_PARTIAL: float = 0.20
 const MOON_LIT: float = 0.29
 const MOON_FULL: float = 0.36
 ## A full mirror of the moon at an exposure of 8 painted the puddles chalk white, and none at all left an unlit street without an
 ## edge to steer by. A trace of it draws the rims of the puddles, the kerbs and the hoods of the cars, and stays well under white.
-const MOON_SHEEN: float = 0.08
+const MOON_SHEEN: float = 0.045
 const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.12, 0.19, 0.24]
 ## With the power on, the lit streets throw some of their amber back up at the walls, the fences and the undersides of the eaves.
 ## It lives in the lower half of the night dome, which only the ambient light can see: faces turned to the sky stay cool, faces
@@ -56,6 +61,7 @@ const MOON_SHADOW_MIN: float = 0.30
 const GLOW_DARK: float = 0.0
 const GLOW_LIT: float = 0.35
 const GLOW_FULL: float = 0.7
+const _EFFECTS := preload("res://scripts/effects/vfx_pool.gd")
 
 const _EnvPreset := preload("res://scripts/world/env_preset.gd")
 const _Weather := preload("res://scripts/effects/weather_particles.gd")
@@ -130,12 +136,14 @@ func _ready() -> void:
 
 	EventBus.settings_changed.connect(_on_settings_changed)
 	EventBus.district_stage_changed.connect(_on_district_stage_changed)
+	EventBus.district_powered.connect(_on_power_returned)
 	EventBus.weather_changed.connect(_on_weather_changed)
 	EventBus.district_entered.connect(_apply_lut)
 	EventBus.district_entered.connect(_apply_postfx)
 	EventBus.district_entered.connect(_apply_stage_of)
 	_player_glow = _find_player_glow()
 	_boot_look()
+	_plan_rehearsal()
 
 
 # Use the same moonless gradient on every renderer. The scene shader bakes in a corona.
@@ -167,12 +175,16 @@ func _meter_night_dome() -> void:
 		_dome.ground_energy_multiplier = gain
 
 func _exit_tree() -> void:
+	_end_rehearsal()
+	_end_wake()
 	if not is_instance_valid(EventBus):
 		return
 	if EventBus.settings_changed.is_connected(_on_settings_changed):
 		EventBus.settings_changed.disconnect(_on_settings_changed)
 	if EventBus.district_stage_changed.is_connected(_on_district_stage_changed):
 		EventBus.district_stage_changed.disconnect(_on_district_stage_changed)
+	if EventBus.district_powered.is_connected(_on_power_returned):
+		EventBus.district_powered.disconnect(_on_power_returned)
 	if EventBus.weather_changed.is_connected(_on_weather_changed):
 		EventBus.weather_changed.disconnect(_on_weather_changed)
 	if EventBus.district_entered.is_connected(_apply_lut):
@@ -192,6 +204,34 @@ var _tier_exposure: float = 1.0
 var _district: StringName = &"suburbs"
 var _blend: Tween
 var _mist: Color
+## When the power returns the eye and the sky take their time. `_wake` is the clock of it, negative at rest; `_night` is what stood on the
+## screen as the switch closed and `_day` what the stage asks for, both in the order of _reading().
+var _wake := -1.0
+var _night: Array = []
+var _day: Array = []
+var _sky_sent := -1.0
+## The first time that a lamp, or a lamp and the torch together, fall on a street, the driver builds every material of the street for them on the
+## spot and the picture stands still for seconds: in the moment the power came back, and at the first shot. Each of these sets of lights falls on a
+## dark district once behind the last picture while it loads, far too faint to see, with all that shows only under power (the group REHEARSED).
+const REHEARSED := &"rehearsed"
+const _FLESH := preload("res://assets/shaders/monster_sculpt.gdshader")
+## Pictures that the streets and the props take to be built.
+const OVERTURE := 7
+## The first set always runs. The others follow while the device is quick about it, else at the next district: a phone that has its shaders cached
+## goes through all of them in a blink. The last two are for the shadow of the moon, which only the High picture has.
+const CUES := [["lamp", "torch"], ["lamp", "glow"], ["glow", "torch"], ["torch", "moon"], ["lamp", "torch", "moon"]]
+const CUES_WITHOUT_MOON := 3
+const REHEARSAL_MS := 2500
+static var _learnt := 1
+var _cue := 0
+var _rehearsing := false
+var _rehearsed_since := 0
+var _stand_ins: Dictionary = {}
+var _extras: Array[Node3D] = []
+var _speck: QuadMesh
+var _cloth: CanvasLayer
+var _lift := -1.0
+var _arc_frame := -1
 
 
 func _apply_cinematic_night() -> void:
@@ -214,7 +254,7 @@ func _apply_cinematic_night() -> void:
 	var _bright: float = float(_sm.get_setting("brightness", 1.0)) if _sm != null else 1.0
 	_env.adjustment_brightness = clampf(_bright, 0.75, 1.65)
 	_env.adjustment_contrast = 1.01 if powered else 1.0
-	_env.adjustment_saturation = 1.05 if _lighting_stage == DistrictData.Stage.DARK else 0.93
+	_env.adjustment_saturation = 0.96 if _lighting_stage == DistrictData.Stage.DARK else 0.92
 	if is_inside_tree():
 		var overlay := _find_postfx_overlay()
 		if overlay != null:
@@ -294,7 +334,19 @@ func _build_lit_rain() -> void:
 	_dark_rain.disable_fog = true
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _wake >= 0.0:
+		_wake += delta
+		if _wake < ShadowAndRestorationRig.DAWN_SEC:
+			_wake_to(_wake)
+		else:
+			# The last step is the stage itself: whatever the weather or a setting asked for on the way is in it.
+			_end_wake()
+			apply_for_stage(_lighting_stage)
+	if _rehearsing:
+		_rehearse.call_deferred()
+	elif _cloth != null and _lift >= 0.0:
+		_lift_cloth(delta)
 	if _override_frames > 0:
 		_override_frames -= 1
 		var dm := get_node_or_null("/root/DistrictManager")
@@ -304,6 +356,133 @@ func _process(_delta: float) -> void:
 	# Finish the grade after it, including during interrupted transitions.
 	if _env != null and not _env.fog_light_color.is_equal_approx(_mist):
 		_env.fog_light_color = _mist
+
+
+func _plan_rehearsal() -> void:
+	_end_rehearsal(false)
+	if _lighting_stage != DistrictData.Stage.DARK or DisplayServer.get_name() == "headless":
+		_raise_cloth()
+		return
+	_cue = -OVERTURE
+	_rehearsing = true
+	_lift = -1.0
+	if _cloth == null:
+		# What stands on the screen now, the loading picture or the street that was left, stays there and dissolves into the new street.
+		var last := get_viewport().get_texture().get_image()
+		_cloth = CanvasLayer.new()
+		_cloth.name = "Cloth"
+		_cloth.layer = 127
+		var picture := TextureRect.new()
+		if last != null and not last.is_empty():
+			picture.texture = ImageTexture.create_from_image(last)
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_cloth.add_child(picture)
+		add_child(_cloth)
+		picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _rehearse() -> void:
+	if not _rehearsing or not is_inside_tree():
+		return
+	var camera := get_viewport().get_camera_3d()
+	if _lighting_stage != DistrictData.Stage.DARK or (_cue >= -1 and camera == null):
+		_end_rehearsal()
+		return
+	_cue += 1
+	if _cue < 0:
+		# The specks and the smoke are drawn in the light that is there now first, the torch or none, and stay for the sets that follow.
+		if _cue == -2 and camera != null:
+			_EFFECTS.rehearse(get_tree(), camera)
+		return
+	var now := Time.get_ticks_msec()
+	if _cue == 0:
+		_rehearsed_since = now
+		_dress_rehearsal(camera)
+	elif _cue == 1:
+		_cue = maxi(_learnt, 1)
+	_learnt = maxi(_learnt, _cue)
+	var cues := CUES.size() if _moon_shadows_enabled(MOON_FULL) else CUES_WITHOUT_MOON
+	if _cue >= cues or (_cue > 0 and now - _rehearsed_since > REHEARSAL_MS):
+		_end_rehearsal()
+		return
+	var cue: Array = CUES[_cue]
+	for light: String in _stand_ins:
+		RenderingServer.instance_set_visible(_stand_ins[light][0], light in cue or light == "speck")
+	if is_instance_valid(_moon):
+		_moon.shadow_enabled = "moon" in cue
+
+
+func _dress_rehearsal(camera: Camera3D) -> void:
+	var scenario := camera.get_world_3d().scenario
+	var above := camera.global_transform.translated(Vector3.UP * 4.0)
+	for id: String in ["lamp", "torch", "glow"]:
+		var light := RenderingServer.omni_light_create() if id == "glow" else RenderingServer.spot_light_create()
+		RenderingServer.light_set_param(light, RenderingServer.LIGHT_PARAM_ENERGY, 0.00002)
+		RenderingServer.light_set_param(light, RenderingServer.LIGHT_PARAM_RANGE, 90.0)
+		if id != "glow":
+			RenderingServer.light_set_param(light, RenderingServer.LIGHT_PARAM_SPOT_ANGLE, 80.0)
+		RenderingServer.light_set_shadow(light, id == "torch" and int(SettingsManager.get_setting("shadows", 2)) > 0)
+		var stand_in := RenderingServer.instance_create2(light, scenario)
+		RenderingServer.instance_set_transform(stand_in, above)
+		_stand_ins[id] = [stand_in, light]
+	# A speck of monster under the street, so that the first one to step out of the dark does not stop the picture either.
+	_speck = QuadMesh.new()
+	_speck.size = Vector2.ONE * 0.01
+	var flesh := ShaderMaterial.new()
+	flesh.shader = _FLESH
+	_speck.material = flesh
+	var body := RenderingServer.instance_create2(_speck.get_rid(), scenario)
+	RenderingServer.instance_set_transform(body, camera.global_transform.translated_local(Vector3(0.0, -0.4, -1.0)))
+	RenderingServer.instance_geometry_set_cast_shadows_setting(body, RenderingServer.SHADOW_CASTING_SETTING_OFF)
+	_stand_ins["speck"] = [body]
+	for node: Node in get_tree().get_nodes_in_group(REHEARSED):
+		if node is Node3D and not (node as Node3D).visible:
+			(node as Node3D).visible = true
+			_extras.append(node)
+	if is_instance_valid(_rain) and _street_rain != null and _tier > 0:
+		_rain.material_override = _street_rain
+
+
+func _end_rehearsal(raise: bool = true) -> void:
+	_rehearsing = false
+	for id: String in _stand_ins:
+		for made: RID in _stand_ins[id]:
+			RenderingServer.free_rid(made)
+	_speck = null
+	for node: Node3D in _extras:
+		if is_instance_valid(node) and _lighting_stage == DistrictData.Stage.DARK:
+			node.visible = false
+	_extras.clear()
+	if not _stand_ins.is_empty():
+		_stand_ins.clear()
+		_EFFECTS.rest()
+		_sync_dark_rain()
+		if is_instance_valid(_moon):
+			_moon.shadow_enabled = _moon_shadows_enabled(_moon.light_energy)
+	if raise:
+		_raise_cloth()
+
+
+func _raise_cloth() -> void:
+	if _cloth != null and _lift < 0.0:
+		_lift = 0.0
+
+
+## Counted here and not by a tween: the first step after a long picture would be as long as that picture, and the dissolve over at once.
+func _lift_cloth(delta: float) -> void:
+	_lift += minf(delta, 0.05) / 0.6
+	if _lift < 1.0 and not bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		(_cloth.get_child(0) as TextureRect).modulate.a = 1.0 - smoothstep(0.0, 1.0, _lift)
+		return
+	_cloth.queue_free()
+	_cloth = null
+	_lift = -1.0
+
+
+static func muted(color: Color, keep: float) -> Color:
+	var grey := color.get_luminance()
+	return Color(grey, grey, grey, color.a).lerp(color, keep)
 
 
 func apply_for_stage(stage: int) -> void:
@@ -354,9 +533,9 @@ func _apply_palette() -> void:
 		mist = mist.lerp(theme.fog, 0.24)
 	elif _lighting_stage >= DistrictData.Stage.STREETS:
 		var base := AMBIENT_COLOR_FULL if _lighting_stage == DistrictData.Stage.FULL else AMBIENT_COLOR_LIT
-		ambient = base.lerp(ambient, 0.40)
+		ambient = muted(base.lerp(ambient, 0.40), AIR_HUE)
 		# The district owns the hue. Stage energy controls how much airlight reaches the lens.
-		mist = theme.fog.lerp(MIST_STEEL, 0.42)
+		mist = muted(theme.fog.lerp(MIST_STEEL, 0.42), MIST_HUE)
 		density *= POWERED_FOG_SCALE
 	_env.ambient_light_color = ambient
 	_mist = mist
@@ -370,10 +549,10 @@ func _apply_palette() -> void:
 		var city := FAR_CITY_BY_STAGE[_lighting_stage] if _tier > 0 else 0.0
 		_dome.sky_cover_modulate = Color(city, city, city)
 	if is_instance_valid(_moon):
-		_moon.light_color = theme.moon
+		_moon.light_color = theme.moon if _lighting_stage == DistrictData.Stage.DARK else muted(theme.moon, AIR_HUE)
 	if _dome != null:
 		# A barely visible backdrop outlines unpowered roofs without lighting the street.
-		var top: Color = DARK_ZENITH if _lighting_stage == DistrictData.Stage.DARK else theme.sky.lerp(NIGHT_STEEL, STEEL_SHARE)
+		var top: Color = DARK_ZENITH if _lighting_stage == DistrictData.Stage.DARK else muted(theme.sky.lerp(NIGHT_STEEL, STEEL_SHARE), SKY_HUE)
 		_dome.sky_top_color = top
 		_dome.ground_bottom_color = top
 		# A little industrial exhaust at infinity; the yards, street fog and zenith stay slate.
@@ -454,11 +633,102 @@ func _on_district_stage_changed(_id: StringName, stage: int) -> void:
 	var dm := get_node_or_null("/root/DistrictManager")
 	if dm != null and _id != dm.current_district:
 		return
+	_night = _reading()
+	if ShadowAndRestorationRig.dawn >= 1.0:
+		ShadowAndRestorationRig.dusk_stage = _lighting_stage
+	_end_wake()
 	apply_for_stage(stage)
 	# The curb and asphalt share a single light cue with the restored lamps.
 	for street: Node in get_tree().get_nodes_in_group(&"street_builder"):
 		if not street.is_queued_for_deletion() and street.get("district_id") == _id:
 			preload("res://scripts/art/pbr_sets.gd").dress_street(street, stage)
+
+## Only a switch that has closed sends this, right behind the change of the stage: a loaded save stands lit at once. The picture goes back to
+## what it was and comes up behind the wave of the lamps, the town on the horizon last.
+func _on_power_returned(id: StringName) -> void:
+	if _env == null or _night.is_empty() or not is_inside_tree() or not GameManager.is_playing() or String(id) != String(DistrictManager.current_district):
+		return
+	_day = _reading()
+	if _day.size() != _night.size():
+		return
+	_sky_sent = -1.0
+	_wake = 0.0
+	if is_instance_valid(_moon):
+		_moon.shadow_enabled = _moon_shadows_enabled(_night[6])
+	_wake_to(0.0)
+	if _arc_frame != Engine.get_process_frames():
+		_arc_frame = Engine.get_process_frames()
+		_strike_arc()
+
+
+func _end_wake() -> void:
+	_wake = -1.0
+	ShadowAndRestorationRig.dawn = 1.0
+
+
+## The load comes back over a relay that sparks: the board or the box the player stands at, else the iron one on the nearest pole in sight.
+func _strike_arc() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var eye := camera.global_position
+	var at := Vector3.INF
+	for box: Node in get_tree().get_nodes_in_group(&"interactable"):
+		if box is Node3D and (box.name == &"PowerSwitch" or box.is_in_group(&"substation")) and (box as Node3D).global_position.distance_to(eye) < 5.0:
+			at = (box as Node3D).global_position + Vector3.UP * 1.25
+	if not at.is_finite():
+		var nearest := 34.0
+		for lamp: Node in get_tree().get_nodes_in_group(&"streetlights"):
+			var foot := (lamp as Node3D).global_position
+			var way := foot - eye
+			var metres := Vector2(way.x, way.z).length()
+			if metres > 4.0 and metres < nearest and way.normalized().dot(-camera.global_basis.z) > 0.72:
+				nearest = metres
+				at = foot + Vector3.UP * 2.35
+	if at.is_finite():
+		_EFFECTS.arc(get_tree(), at, eye)
+
+
+func _reading() -> Array:
+	var read: Array = [] if _env == null else [_env.tonemap_exposure, _env.ambient_light_energy, _env.fog_light_energy, _env.fog_density, _env.ambient_light_color, _mist]
+	if is_instance_valid(_moon):
+		read.append_array([_moon.light_energy, _moon.light_color])
+	if _dome != null:
+		read.append_array([_dome.sky_energy_multiplier, _dome.sky_top_color, _dome.sky_horizon_color, _dome.ground_horizon_color, _dome.ground_bottom_color, _dome.sky_cover_modulate])
+	return read
+
+
+func _wake_to(seconds: float) -> void:
+	var eye := smoothstep(0.40, 3.4, seconds)
+	var sky := smoothstep(0.50, 4.8, seconds)
+	ShadowAndRestorationRig.dawn = eye
+	if _player_glow:
+		_player_glow.light_energy = [GLOW_DARK, GLOW_DARK, GLOW_LIT, GLOW_FULL][_lighting_stage] * eye
+	_env.tonemap_exposure = lerpf(_night[0], _day[0], eye)
+	_env.ambient_light_energy = lerpf(_night[1], _day[1], sky)
+	_env.fog_light_energy = lerpf(_night[2], _day[2], sky)
+	_env.fog_density = lerpf(_night[3], _day[3], sky)
+	_env.ambient_light_color = (_night[4] as Color).lerp(_day[4], sky)
+	_mist = (_night[5] as Color).lerp(_day[5], sky)
+	var at := 6
+	if is_instance_valid(_moon):
+		_moon.shadow_enabled = _moon_shadows_enabled(_day[6]) and (_moon.shadow_enabled or seconds > 2.0 or not LightLimiter.active_streetlights.is_empty())
+		_moon.light_energy = lerpf(_night[6], _day[6], sky)
+		_moon.light_color = (_night[7] as Color).lerp(_day[7], sky)
+		at = 8
+	# Each change of the dome redraws the ambient cube: forty steps are smooth, a step a frame is only heat.
+	var town := smoothstep(ShadowAndRestorationRig.TOWN_AFTER, ShadowAndRestorationRig.TOWN_AFTER + 4.0, seconds)
+	if _dome == null or absf(sky + town - _sky_sent) < 0.05:
+		return
+	_sky_sent = sky + town
+	_dome.sky_energy_multiplier = lerpf(_night[at], _day[at], sky)
+	_dome.ground_energy_multiplier = _dome.sky_energy_multiplier
+	_dome.sky_top_color = (_night[at + 1] as Color).lerp(_day[at + 1], sky)
+	_dome.sky_horizon_color = (_night[at + 2] as Color).lerp(_day[at + 2], sky)
+	_dome.ground_horizon_color = (_night[at + 3] as Color).lerp(_day[at + 3], sky)
+	_dome.ground_bottom_color = (_night[at + 4] as Color).lerp(_day[at + 4], sky)
+	_dome.sky_cover_modulate = (_night[at + 5] as Color).lerp(_day[at + 5], town)
+
 
 ## A district entered is lit by its own stage at once. Only a stage change of the current district, the shadows setting and the weather's tick (every 45 s) applied the stage's ambient, moon and glow, so a
 ## travel or a step over a boundary kept the lighting of the district left for up to 45 s (CORRECTION_LOG 252). The id comes with the signal: the manager's current district may not be set yet.
@@ -469,6 +739,7 @@ func _apply_stage_of(district_id: StringName) -> void:
 	if dm == null or _env == null:
 		return
 	_override_frames = 0
+	_end_wake()
 	_district = district_id
 	var fog := _mist
 	var density := _env.fog_density
@@ -477,6 +748,7 @@ func _apply_stage_of(district_id: StringName) -> void:
 	var sky := _dome.sky_top_color if _dome != null else ZENITH
 	_apply_moon_bias(district_id)
 	apply_for_stage(dm.get_stage(String(district_id)))
+	_plan_rehearsal()
 	_blend = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if _lighting_stage != DistrictData.Stage.DARK:
 		_blend_from(self, ^"_mist", fog)
@@ -502,6 +774,9 @@ func _blend_from(target: Object, property: NodePath, previous: Variant) -> void:
 ## rather than replace this base — matches the wiring spec's stated order.
 func _apply_graphics_tier(tier: int) -> void:
 	_tier = tier
+	if _wake >= 0.0:
+		_wake = -1.0
+		apply_for_stage(_lighting_stage)
 	_sync_dark_rain()
 	## G-MSAA (RELEASE_GAP_FINAL §3): the tier is applied from SettingsManager's
 	## settings_changed signal, and the headless suite drives that signal on an
@@ -563,8 +838,8 @@ func _on_settings_changed(key: String, value: Variant) -> void:
 		_apply_postfx(district_id)
 
 func _on_weather_changed(_weather: int, _name: String, _fog: float, _rain_strength: float) -> void:
-	if not is_inside_tree():
-		return
+	if not is_inside_tree() or _wake >= 0.0:
+		return  # a waking sky ends in the same call
 	var dm := get_node_or_null("/root/DistrictManager")
 	if dm:
 		apply_for_stage(dm.get_stage(dm.current_district))

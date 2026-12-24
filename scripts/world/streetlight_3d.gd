@@ -23,14 +23,18 @@ const CONE_RANGE: float = 34.0
 @export var mesh_visible: bool = true
 
 const _HEAD := preload("res://scripts/world/lamp_head.gd")
+const _POOL := preload("res://scripts/effects/vfx_pool.gd")
 const _STRIKE := preload("res://assets/audio/menu_canon/sfx_lamp_relay_ignite.ogg")
-const WARM_UP := 0.65
+## A sodium lamp strikes, sinks into a dull red and takes its time to give amber.
+const WARM_UP := 1.9
 const STRIKE_GAP_MS := 260
 const STRIKE_RANGE_SQ := 28.0 * 28.0
-const _COLD_ARC := Color("#ac5220")
+const _COLD_ARC := Color("#8c2f0e")
 const _SODIUM := Color("#e8a846")
 const _STAGE_GAIN := [0.0, 0.66, 0.92, 1.14]
 const _SPOT_GAIN := 3.8
+## Just over LightLimiter.LIT_MIN.
+const _PLACE_HELD := 0.002
 const _GLOW_GAIN := 1.85
 const _BATCHES: Array[NodePath] = [
 	^"StreetlightLampsBatched", ^"StreetlightHalosBatched",
@@ -47,7 +51,7 @@ var _reduce_flash := false
 var _reduce_motion := false
 var _stage := 0
 var _before_stage := false
-var _from_dark := false
+var _woken := false
 var _before_heat := WARM_UP
 var _powered_frame := -1
 var _warm_time := WARM_UP
@@ -209,6 +213,11 @@ func _draw_wave(fraction: float) -> void:
 	# Keep a non-singular basis, including when a PARTIAL lamp is out.
 	var radius := maxf(0.001, sqrt(fraction))
 	for i in _batches.size():
+		if _batches[i].use_colors and _batches[i].mesh is CylinderMesh:
+			# The mist in the beam reddens with the arc and thickens with its light.
+			var air := Color(1.30, 0.46, 0.26).lerp(Color.WHITE, smoothstep(0.10, 0.85, fraction))
+			_batches[i].set_instance_color(_slot, Color(air, fraction))
+			continue
 		var pose := _poses[i]
 		var scale_y := 1.0 if _batches[i].mesh is CylinderMesh else radius
 		pose.basis = pose.basis.scaled_local(Vector3(radius, scale_y, radius))
@@ -234,6 +243,7 @@ func _process(delta: float) -> void:
 			return
 		if was_waiting:
 			_strike()
+			_spark()
 		if _still():
 			_warm_time = WARM_UP
 		_set_output(_filament())
@@ -265,11 +275,11 @@ func _process(delta: float) -> void:
 func _filament() -> float:
 	if _warm_time < 0.0:
 		return 0.0
-	return lerpf(0.13, 1.0, smoothstep(0.0, WARM_UP, _warm_time))
+	return minf(1.0, lerpf(0.11, 1.0, smoothstep(0.28, WARM_UP, _warm_time)) + 0.26 * exp(-14.0 * _warm_time))
 
 
 func _set_output(fraction: float) -> void:
-	var color := _COLD_ARC.lerp(_SODIUM, fraction)
+	var color := _COLD_ARC.lerp(_SODIUM, smoothstep(0.08, 0.90, fraction))
 	var gain := fraction * _energy_scale * _light_energy_mult
 	_spot.light_color = color
 	_glow.light_color = color
@@ -283,7 +293,7 @@ func _set_output(fraction: float) -> void:
 
 func _strike() -> void:
 	var now := Time.get_ticks_msec()
-	if not _from_dark or now < _next_strike_ms or not GameManager.is_playing() or get_tree().paused:
+	if not _woken or now < _next_strike_ms or not GameManager.is_playing() or get_tree().paused:
 		return
 	if not InputService.has_player_acted() or not AudioManager.is_unlocked() or not AudioManager.has_voice_room(2):
 		return
@@ -296,6 +306,14 @@ func _strike() -> void:
 	_strike_voice = AudioManager.play_sound_3d(_STRIKE, _spot.global_position, -11.0, &"Environment", Vector2(0.0, 0.22))
 	if _strike_voice != null:
 		_next_strike_ms = now + STRIKE_GAP_MS
+
+
+## The arc throws a pinch of sparks out of the shade of the lamps the player stands near.
+func _spark() -> void:
+	if not _woken or _still() or not is_instance_valid(GameManager.player) or not GameManager.is_playing():
+		return
+	if _spot.global_position.distance_squared_to((GameManager.player as Node3D).global_position) < STRIKE_RANGE_SQ:
+		_POOL.spawn(_POOL.SPARK, _spot.global_position + Vector3.DOWN * 0.12, get_tree(), Vector3.DOWN, &"spark")
 
 
 func _still() -> bool:
@@ -320,7 +338,6 @@ func _on_setting_changed(key: String, value: Variant) -> void:
 func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id != district_id:
 		return
-	_from_dark = _stage == 0 and stage > 0
 	_before_stage = _on
 	_before_heat = _warm_time
 	_powered_frame = -1
@@ -340,7 +357,7 @@ func is_powered() -> bool:
 
 
 func set_restoration_route(stage: int, powered: bool, delay: float, spill: Vector2, lane: bool) -> void:
-	_strike_delay = clampf(delay, 0.05, 0.55) if stage == 1 else 0.0
+	_strike_delay = clampf(delay, 0.05, ShadowAndRestorationRig.LAST_LAMP) if stage == 1 else 0.0
 	var extended := lane and stage == 1
 	if _lane != extended or _spill != spill:
 		_lane = extended
@@ -382,11 +399,13 @@ func _ignite() -> void:
 		return
 	var actor := GameManager.player as Node3D
 	var distance := global_position.distance_to(actor.global_position) if is_instance_valid(actor) else 0.0
-	var delay := 0.05 + distance * 0.009 + float(maxi(_slot, 0) % 4) * 0.012
-	_warm_time = -_strike_delay if _strike_delay > 0.0 else -minf(0.55, delay)
+	_woken = true
+	_warm_time = -(_strike_delay if _strike_delay > 0.0 else ShadowAndRestorationRig.lamp_delay(distance, float(maxi(_slot, 0) * 7 % 11) / 11.0))
 	# A still lamp shares the staggered relay clock but never dips visually.
 	if not _still():
 		_set_output(0.0)
+		# A lamp that waits for its turn holds its place in the light budget, or the street would be lit by something else for that moment.
+		_spot.light_energy = _PLACE_HELD
 	sync_process_state()
 
 

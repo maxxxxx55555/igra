@@ -28,7 +28,7 @@ var last_cue_windup: float = WARN_DURATION
 var _mesh_owner: MeshInstance3D = null
 
 var _attack_tween: Tween
-var _active_mat: StandardMaterial3D
+var _active_mat: Material
 var _previous_mat: Material
 
 func warn(attack_callback: Callable) -> void:
@@ -83,20 +83,33 @@ func _flash() -> void:
 	if _mesh_owner == null or (_flash_tween != null and _flash_tween.is_running()):
 		return
 	var mat := _mesh_owner.material_override
+	var skin := mat as ShaderMaterial
+	if skin != null:
+		# A sculpted hide flushes in its own shader: pigment only, so an unlit body in a blackout still shows nothing.
+		skin.set_shader_parameter(&"warn", 0.0)
+		_active_mat = skin
+		_previous_mat = skin
+		_flash_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		var level := 0.45 if bool(SettingsManager.get_setting("reduce_flash", false)) else 1.0
+		_flash_tween.tween_property(skin, "shader_parameter/warn", level, 0.12)
+		_flash_tween.tween_interval(maxf(0.01, maxf(WARN_DURATION, last_cue_windup) - 0.12))
+		_flash_tween.tween_callback(_restore_flash)
+		return
 	if not (mat is StandardMaterial3D):
 		return
 	_previous_mat = mat
 	if _mesh_owner.has_meta(&"hit_flash_orig"):
 		_previous_mat = _mesh_owner.get_meta(&"hit_flash_orig") as Material
 		_mesh_owner.remove_meta(&"hit_flash_orig")
-	_active_mat = _previous_mat.duplicate() as StandardMaterial3D
-	_mesh_owner.material_override = _active_mat
+	var hot := _previous_mat.duplicate() as StandardMaterial3D
+	_active_mat = hot
+	_mesh_owner.material_override = hot
 	# Sunless streets stay black. Only a surface already catching light
 	# takes on the hot pigment, with no emissive flash or flashing loop.
-	_active_mat.emission_enabled = false
+	hot.emission_enabled = false
 	var calm := bool(SettingsManager.get_setting("reduce_flash", false))
-	_active_mat.albedo_color = _active_mat.albedo_color.lerp(flash_color, 0.17 if calm else 0.42)
-	_active_mat.roughness = 0.67
+	hot.albedo_color = hot.albedo_color.lerp(flash_color, 0.17 if calm else 0.42)
+	hot.roughness = 0.67
 	_flash_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	_flash_tween.tween_interval(maxf(WARN_DURATION, last_cue_windup))
 	_flash_tween.tween_callback(_restore_flash)
@@ -105,7 +118,9 @@ func is_flashing(mesh: MeshInstance3D) -> bool:
 	return _active_mat != null and mesh == _mesh_owner and mesh.material_override == _active_mat
 
 func _restore_flash() -> void:
-	if is_instance_valid(_mesh_owner) and is_flashing(_mesh_owner):
+	if _active_mat is ShaderMaterial:
+		(_active_mat as ShaderMaterial).set_shader_parameter(&"warn", 0.0)
+	elif is_instance_valid(_mesh_owner) and is_flashing(_mesh_owner):
 		_mesh_owner.material_override = _previous_mat
 	_active_mat = null
 	_previous_mat = null

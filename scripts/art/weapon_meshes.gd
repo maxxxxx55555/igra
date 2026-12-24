@@ -22,6 +22,8 @@ const ROUND := [Vector2(-0.3827, 0.9239), Vector2(0.3827, 0.9239), Vector2(0.923
 		Vector2(0.3827, -0.9239), Vector2(-0.3827, -0.9239), Vector2(-0.9239, -0.3827), Vector2(-0.9239, 0.3827)]
 const PLAIN := Color(1, 0, 0)
 const GROOVED := Color(1, 0, 1)
+## Steel that belongs to the magazine: an alpha of zero lets the shader take it along with the hand.
+const _LOOSE := Color(1, 0, 0, 0)
 const FRONT := 1
 const REAR := 2
 ## No edge to rub on a turned or carved part: far from every corner, in metres.
@@ -203,7 +205,8 @@ static func _pistol_parts() -> Array:
 		_shell([Vector4(-0.106, -0.016, 0.0150, 0.0215), Vector4(-0.095, -0.013, 0.0185, 0.0240),
 				Vector4(-0.057, -0.002, 0.0190, 0.0235), Vector4(-0.014, 0.011, 0.0165, 0.0210)],
 				STOCK, true, FRONT, Vector3(0.0, 0.0, 0.004), Vector3(-90, 0, 0), GROOVED),
-		_bar(Vector3(0.027, 0.005, 0.043), Vector3(0, -0.109, 0.020), Vector3(-5, 0, 0)),
+		_bar(Vector3(0.027, 0.005, 0.043), Vector3(0, -0.109, 0.020), Vector3(-5, 0, 0), false, _LOOSE),
+		_bar(Vector3(0.0200, 0.084, 0.0300), Vector3(0, -0.066, 0.0080), Vector3(-13, 0, 0), false, _LOOSE),
 		# Slide stop, safety lever and take-down pin on the thumb side.
 		_bar(Vector3(0.0360, 0.0042, 0.026), Vector3(0, 0.0085, -0.052)),
 		_bar(Vector3(0.0375, 0.0080, 0.0085), Vector3(0, 0.0085, -0.036), Vector3(-20, 0, 0)),
@@ -240,7 +243,7 @@ static func _rifle_parts() -> Array:
 		_shell([Vector4(0.149, -0.036, 0.0235, 0.0440), Vector4(0.157, -0.037, 0.0205, 0.0410)], STOCK, false, REAR),
 		# Curved magazine with a pressed rib.
 		_shell([Vector4(-0.126, 0.064, 0.0125, 0.0190), Vector4(-0.078, 0.019, 0.0138, 0.0228), Vector4(-0.013, 0.003, 0.0145, 0.0240)],
-				BLOCK, false, FRONT, Vector3(0, 0, -0.142), Vector3(-90, 0, 0)),
+				BLOCK, false, FRONT, Vector3(0, 0, -0.142), Vector3(-90, 0, 0), _LOOSE),
 		_shell([Vector4(-0.096, -0.021, 0.0130, 0.0160), Vector4(-0.016, 0.003, 0.0138, 0.0170)], STOCK, true, FRONT, Vector3.ZERO, Vector3(-90, 0, 0)),
 		# Tangent rear sight on its block, hooded post at the muzzle.
 		_bar(Vector3(0.0170, 0.0130, 0.034), Vector3(0, 0.0460, -0.268)),
@@ -329,7 +332,7 @@ static func _gun_materials(id: StringName) -> Array[Material]:
 		steel.set_shader_parameter(&"map_scale", Vector2(2.6, 2.6))
 		steel.set_shader_parameter(&"map_offset", Vector2(0.37, 0.61))
 		# Blued carbon steel, rubbed back to bright metal along its edges.
-		steel.set_shader_parameter(&"pigment", Color("#1b2025") if id == &"pistol" else Color("#1d2226"))
+		steel.set_shader_parameter(&"pigment", Color("#171a1e") if id == &"pistol" else Color("#181b1f"))
 		steel.set_shader_parameter(&"worn", Color("#585f67"))
 		var furniture := ShaderMaterial.new()
 		furniture.shader = _GUN_SHADER
@@ -340,9 +343,9 @@ static func _gun_materials(id: StringName) -> Array[Material]:
 		furniture.set_shader_parameter(&"map_mean", 0.024)
 		furniture.set_shader_parameter(&"map_scale", Vector2(3.6, 14.0))
 		# Oil-stained walnut on the long guns, dark bakelite on the pistol:
-		# #3a2518 on screen, once the film curve has deepened it.
-		furniture.set_shader_parameter(&"pigment", Color("#211b19") if id == &"pistol" else Color("#2c211a"))
-		furniture.set_shader_parameter(&"worn", Color("#3e322a") if id == &"pistol" else Color("#4a3829"))
+		# the film curve deepens the hue, so the pigment is nearly grey.
+		furniture.set_shader_parameter(&"pigment", Color("#1e1b1a") if id == &"pistol" else Color("#272220"))
+		furniture.set_shader_parameter(&"worn", Color("#37302c") if id == &"pistol" else Color("#463d35"))
 		furniture.set_shader_parameter(&"ribs", 210.0 if id == &"pistol" else 78.0)
 		var pair: Array[Material] = [steel, furniture]
 		_materials[id] = pair
@@ -363,31 +366,8 @@ static func tip_offset(id: StringName) -> Vector3:
 		return Vector3(0.0, 0.032, -0.232)
 	return Vector3(0.0, 0.035 if id == &"shotgun" else 0.025, -0.683)
 
-## UV2.x is painted into both hand LODs: supporting fingertips follow fully,
-## the folded sleeve blends continuously back to its anchored elbow. Colour
-## is exclusively appearance data (never a proxy for vertex membership).
-static func fit_gloves(weapon: Node3D, id: StringName) -> ShaderMaterial:
-	var grip: ShaderMaterial = (weapon.get_node(^"FirstPersonHands") as MeshInstance3D).material_override as ShaderMaterial if id == &"shotgun" else null
-	var reach := -0.035 if id == &"pistol" else (0.19 if id == &"shotgun" else 0.16)
-	for path: NodePath in [^"FirstPersonHands", ^"FirstPersonHandsLOD"]:
-		var hand := weapon.get_node(path) as MeshInstance3D
-		var arrays := hand.mesh.surface_get_arrays(0)
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var follow: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
-		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-		for i in vertices.size():
-			var w := follow[i].x
-			if w > 0.0 and w < 1.0:
-				# Inverse-transpose of the baked smoothstep sleeve deformation.
-				var t := clampf(inverse_lerp(-0.104, 0.167, vertices[i].z), 0.0, 1.0)
-				var dz := 1.0 + reach * 6.0 * t * (1.0 - t) / 0.271
-				normals[i] = (normals[i] / Vector3(1.0, 1.0, dz)).normalized()
-			vertices[i].z -= reach * w
-		arrays[Mesh.ARRAY_NORMAL] = normals
-		arrays[Mesh.ARRAY_VERTEX] = vertices
-		# The baked mesh has no usable tangents; the folds and seams need them.
-		var fitted := SurfaceTool.new()
-		fitted.create_from_arrays(arrays)
-		fitted.generate_tangents()
-		hand.mesh = fitted.commit()
-	return grip
+## The magazine follows the hand that changes it: its shift against the well, in the space of the model. Parts drawn with an alpha
+## of zero belong to it.
+static func set_magazine(id: StringName, shift: Transform3D) -> void:
+	for mat: ShaderMaterial in _gun_materials(id):
+		mat.set_shader_parameter(&"magazine", shift)

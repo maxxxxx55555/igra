@@ -63,6 +63,19 @@ const SCULPT := {
 	&"destroyer": Vector4(0.63, 0.31, -0.28, 0.32),
 	&"boss": Vector4(-0.40, 0.87, 0.28, 0.69),
 }
+# What the skin shader is told about each sculpted hide: pigment gain, how readily it soaks, the gloss of a wet patch,
+# depth of the relief and the sway of loose cloth in metres. "ember" and "moon" are the only terms that give off light;
+# monster_rig.gd holds both at zero until the street has power or a beam is on the body.
+const HIDES := {
+	&"rotter": {"pigment": 1.45, "damp": 0.95, "gloss": 0.40, "bump": 1.5, "grime": -0.05, "flutter": 0.02},
+	&"hound": {"pigment": 2.0, "damp": 0.95, "gloss": 0.40, "bump": 1.5},
+	&"brute": {"pigment": 0.98, "damp": 0.92, "gloss": 0.40, "bump": 1.7, "grime": -0.20, "caked": 0.52, "chroma": 0.50, "flutter": 0.014},
+	&"burner": {"pigment": 1.15, "damp": 0.70, "gloss": 0.34, "bump": 1.6, "flutter": 0.016, "ember": 0.17},
+	&"sharpshooter": {"pigment": 2.0, "damp": 0.92, "gloss": 0.36, "bump": 1.4, "grime": -0.10, "flutter": 0.024},
+	&"shadow": {"pigment": 1.4, "damp": 0.84, "gloss": 0.40, "bump": 1.5, "flutter": 0.05, "moon": 0.02},
+	&"watcher": {"pigment": 2.1, "damp": 0.92, "gloss": 0.42, "bump": 1.5, "grime": -0.08, "flutter": 0.02},
+	&"tvar": {"pigment": 1.45, "damp": 0.91, "gloss": 0.36, "bump": 1.8, "caked": 0.56, "chroma": 0.34},
+}
 static var _shapes: Dictionary = {}
 
 ## The look of a monster id; an id that has none (a scene built for a test) gets the rotter's.

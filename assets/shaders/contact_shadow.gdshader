@@ -19,7 +19,8 @@ void fragment() {
 	// Tight contact heel and a broad penumbra; no flat core or cutoff.
 	float toe = 1.0 - smoothstep(0.0, 0.14 + 0.25 * softness, r2);
 	float veil = max(0.0, 1.0 - r2);
-	ALBEDO = shadow_color.rgb;
 	float depth_fade = 1.0 - smoothstep(17.0, 39.0, -VERTEX.z);
-	ALPHA = strength * depth_fade * (0.49 * toe + 0.43 * veil * veil);
+	// The night exposure multiplies this colour by about ten: at full strength the blob came out as a blue pool of light.
+	ALBEDO = shadow_color.rgb * 0.05;
+	ALPHA = min(0.92, 1.2 * strength * depth_fade * (0.49 * toe + 0.43 * veil * veil));
 }

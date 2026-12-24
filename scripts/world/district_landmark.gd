@@ -1,13 +1,12 @@
 extends RefCounted
 ## The landmark of each district (docs/DISTRICT_SIGNATURES.md): a tall silhouette of primitive meshes behind the skyline ring, north of the street grid, so the
-## horizon of every district has a shape of its own. Visual only: no collision, no navigation. All its geometry is merged into two meshes, the body and the
-## glowing parts, and a soft halo of light stands behind it, so a landmark costs three draw calls. The glow, the halo and the body follow the power stage of
+## horizon of every district has a shape of its own. Visual only: no collision, no navigation. All its geometry is merged into one mesh, the body with its
+## lit parts, and a soft halo of light stands behind it, so a landmark costs two draw calls (three where it steams). The glow, the halo and the body follow the power stage of
 ## the district like the windows of the skyline do: dark at DARK, a silhouette against the halo at FULL.
 ## A part is [kind, size, position, tilt in degrees, glows]; kind "box": size is the extent; "cyl": size is (top radius, bottom radius, height);
 ## "ring": size is (inner radius, outer radius, 0) of a ring that stands in the XY plane.
 
 const PBR := preload("res://scripts/world/pbr_sets.gd")
-const BODY_COLOR := Color("#817e77")
 const GLOW_COLOR := Color("#d4a94e")
 const BODY_SELF_GLOW := Color(0.024, 0.059, 0.075)
 ## Per power stage (DARK, PARTIAL, STREETS, FULL): the emission energy of the glowing parts, the share of the body's self-glow, the opacity of the halo.
@@ -17,6 +16,20 @@ const HALO_BY_STAGE: Array[float] = [0.0, 0.030, 0.050, 0.075]
 ## A halo that hugs the silhouette: the 110 m quad of the first version filled a third of the sky with flat brass (decision HALO-27).
 const HALO_SIZE := Vector2(31.0, 26.0)
 const HALO_BEHIND_M: float = 16.0
+## The crown that carries the halo, where it does not stand on the axis of the landmark.
+const HALO_X := {&"power_station": 8.4}
+## Floodlights at the foot of the landmark, and the vapour over the cooling towers: the station breathes again when its town has power.
+const FLOOD_BY_STAGE: Array[float] = [0.0, 0.22, 0.62, 0.95]
+const STEAM_BY_STAGE: Array[float] = [0.0, 0.0, 0.55, 0.85]
+## Red obstruction lights on what a pilot has to see.
+const BEACONS := {
+	&"power_station": [Vector3(-17.3, 33.3, -0.25), Vector3(-5.1, 33.3, -0.25), Vector3(1.3, 40.4, 0.0), Vector3(15.5, 40.4, 0.0), Vector3(23.7, 47.3, -1.0)],
+	&"industrial": [Vector3(-7.15, 38.6, 0.0), Vector3(6.24, 33.1, 0.0)],
+	&"residential": [Vector3(-1.65, 40.6, 0.0)],
+	&"police": [Vector3(2.05, 32.2, 0.0)],
+}
+## The horizon keeps its landmark beyond the far plane of the camera (assets/shaders/far_plane.gdshaderinc).
+const REACH_M: float = 160.0
 
 static var _glow_texture: GradientTexture2D = null
 ## The dressing also enforces a minimum setback of 17 m past the north wall.
@@ -191,23 +204,37 @@ const PARTS := {
 	],
 }
 
-## The landmark of `district_id`: a Node3D of two meshes (body, glow) at `at`; its glow material is kept in the meta "glow" for apply_stage().
+## The landmark of `district_id`: a Node3D whose one opaque mesh carries the body and its lit parts, `at` its place. Its materials are kept in the
+## metas "body" and "halo" (and "steam" over the cooling towers) for apply_stage().
 static func build(district_id: StringName, at: Vector3) -> Node3D:
-	var body := SurfaceTool.new()
-	var glow := SurfaceTool.new()
-	body.begin(Mesh.PRIMITIVE_TRIANGLES)
-	glow.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var iron := district_id in [&"suburbs", &"park", &"gas_station", &"police", &"warehouses", &"substation"]
+	var flat := SurfaceTool.new()
+	var lit := SurfaceTool.new()
+	flat.begin(Mesh.PRIMITIVE_TRIANGLES)
+	lit.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var whole := SurfaceTool.new()
+	whole.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var parts: Array = PARTS.get(district_id, PARTS[&"suburbs"])
 	for part: Array in parts:
 		var tilt: Vector3 = part[3]
 		var basis := Basis.from_euler(Vector3(deg_to_rad(tilt.x), deg_to_rad(tilt.y), deg_to_rad(tilt.z)))
 		var xform := Transform3D(basis, part[2])
-		var piece: Mesh = _mesh(String(part[0]), part[1])
-		if bool(part[4]):
-			glow.append_from(piece, 0, xform)
+		var kind := String(part[0])
+		var piece: Mesh = _mesh(kind, part[1])
+		if kind == "collar":
+			_measure(whole, piece, xform, 1.0, Vector4(part[2].x, part[2].z, roundf(TAU * maxf(part[1].x, part[1].y) / 1.9), 1.0))
+		elif bool(part[4]):
+			lit.append_from(piece, 0, xform)
+		elif kind == "shell" or (kind == "cyl" and maxf(part[1].x, part[1].y) > 1.2 and tilt == Vector3.ZERO):
+			# A round wall is measured round its own axis: a whole number of form panels, so that it has no joint of its own.
+			_measure(whole, piece, xform, 0.0, Vector4(part[2].x, part[2].z, roundf(TAU * (part[1].x + part[1].y) * 0.5 / 1.9), 1.0))
 		else:
-			body.append_from(piece, 0, xform)
-	_structure(district_id, body, glow)
+			flat.append_from(piece, 0, xform)
+	_structure(district_id, flat, lit)
+	_measure(whole, flat.commit(), Transform3D.IDENTITY, 0.0)
+	_measure(whole, lit.commit(), Transform3D.IDENTITY, 1.0)
+	for spot: Vector3 in BEACONS.get(district_id, []):
+		_measure(whole, _mesh("box", Vector3.ONE * 0.62), Transform3D(Basis.IDENTITY, spot), 0.5)
 	var root := Node3D.new()
 	root.name = "Landmark"
 	root.position = at
@@ -218,33 +245,50 @@ static func build(district_id: StringName, at: Vector3) -> Node3D:
 		# Frame the stepped crown against the brighter western sky, not the
 		# black roofline. The tower stays outside the north wall.
 		root.position += Vector3(-48.0, 0.0, -7.0)
-	var iron := district_id in [&"suburbs", &"park", &"gas_station", &"police", &"warehouses", &"substation"]
-	var body_mat := _finish("rusted_metal" if iron else "cracked_concrete", BODY_COLOR)
-	body_mat.roughness = 0.78 if iron else 0.91
-	body_mat.metallic_specular = 0.26 if iron else 0.18
-	body_mat.emission_enabled = true
-	body_mat.emission = BODY_SELF_GLOW
-	var trim_set := "ceramic_tile" if district_id == &"substation" else "rusted_metal"
-	var glow_mat := _finish(trim_set, Color("#9b937e"))
-	glow_mat.emission_enabled = true
-	glow_mat.emission = GLOW_COLOR
+	var body_mat := ShaderMaterial.new()
+	body_mat.shader = preload("res://assets/shaders/landmark_body.gdshader")
+	body_mat.set_shader_parameter(&"scan", load(PBR.DIR + ("rusted_metal" if iron else "panel_facade") + "_albedo.webp"))
+	body_mat.set_shader_parameter(&"iron", 1.0 if iron else 0.0)
+	body_mat.set_shader_parameter(&"night", Vector3(BODY_SELF_GLOW.r, BODY_SELF_GLOW.g, BODY_SELF_GLOW.b))
+	body_mat.set_shader_parameter(&"lamp", GLOW_COLOR)
 	var halo_mat := ShaderMaterial.new()
-	halo_mat.shader = preload("res://shaders/overhaul/landmark_halo.gdshader")
+	halo_mat.shader = preload("res://assets/shaders/landmark_halo.gdshader")
 	halo_mat.set_shader_parameter("tint", GLOW_COLOR)
-	root.set_meta(&"glow", glow_mat)
 	root.set_meta(&"body", body_mat)
 	root.set_meta(&"halo", halo_mat)
-	var hull := _add(root, "Body", _meter_uv(body.commit()), body_mat)
-	_add(root, "Glow", _meter_uv(glow.commit()), glow_mat)
+	whole.index()
+	var hull := _add(root, "Body", whole.commit(), body_mat)
 	var halo := QuadMesh.new()
 	halo.size = HALO_SIZE
 	# Follow the crown, not the foot behind the buildings. Never enlarge the halo.
 	var crest := hull.get_aabb().end.y
-	_add(root, "Halo", halo, halo_mat).position = Vector3(0.0, crest * 0.91, -HALO_BEHIND_M)
-	# A new material starts with emission energy 1. Never expose a bright
-	# frame while the district owner is still restoring its saved stage.
+	_add(root, "Halo", halo, halo_mat).position = Vector3(HALO_X.get(district_id, 0.0), crest * 0.91, -HALO_BEHIND_M)
+	if district_id == &"power_station" and int(SettingsManager.get_setting("graphics_tier", 2)) > 0:
+		var steam_mat := ShaderMaterial.new()
+		steam_mat.shader = preload("res://assets/shaders/landmark_steam.gdshader")
+		root.set_meta(&"steam", steam_mat)
+		_add(root, "Steam", _plumes([Vector3(-11.2, 32.4, -0.25), Vector3(8.4, 39.4, 0.0)], [11.6, 13.7]), steam_mat)
+	var wake := Wake.new()
+	wake.name = "Wake"
+	wake.district = district_id
+	wake.burn = _burn
+	root.add_child(wake)
+	# Never expose a bright frame while the district owner is still restoring its saved stage.
 	apply_stage(root, DistrictData.Stage.DARK)
 	return root
+
+## A sheet of vapour over each mouth, one mesh. UV2.x is the number of the plume.
+static func _plumes(mouths: Array[Vector3], widths: Array[float]) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in mouths.size():
+		var across := widths[i] * 2.9
+		var tall := widths[i] * 3.0
+		for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
+			st.set_uv(c)
+			st.set_uv2(Vector2(i, 0))
+			st.add_vertex(mouths[i] + Vector3((c.x - 0.30) * across, (1.0 - c.y) * tall, 0.0))
+	return st.commit()
 
 ## Structural joinery goes into the original two opaque surfaces, never a
 ## script or draw per rung. Endpoints are landing points, not tilt guesses.
@@ -368,49 +412,36 @@ static func _structure(id: StringName, body: SurfaceTool, trim: SurfaceTool) -> 
 						_strut(body, foot + Vector3.UP * 0.28, crown, 0.47, 0.55)
 				_rim(body, center + Vector3.UP * landing, radius - 0.22, radius + 0.17)
 
-## Bake metre-scale UVs into the two merged surfaces once. A distant tower
-## does not need three triplanar texture lookups per material channel.
-static func _meter_uv(mesh: ArrayMesh) -> ArrayMesh:
+## Adds a piece to the one surface of the landmark with what landmark_body.gdshader reads: metres in UV, the axis of a round wall in UV2 and
+## the number of its form panels in UV.x, and in COLOR the contact shade of the foot, the light (`glow`), round or flat, and the share of the height.
+static func _measure(out: SurfaceTool, mesh: Mesh, xform: Transform3D, glow: float, round_wall := Vector4.ZERO) -> void:
+	if mesh == null or mesh.get_surface_count() == 0:
+		return
 	var arrays := mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var count := indices.size() if not indices.is_empty() else vertices.size()
-	var foot := mesh.get_aabb().position.y
-	var out := SurfaceTool.new()
-	out.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for tri in range(0, count, 3):
-		var a := indices[tri] if not indices.is_empty() else tri
-		var b := indices[tri + 1] if not indices.is_empty() else tri + 1
-		var c := indices[tri + 2] if not indices.is_empty() else tri + 2
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	var box := xform * mesh.get_aabb()
+	for tri in range(0, indices.size() if not indices.is_empty() else vertices.size(), 3):
+		var at := PackedInt32Array([tri, tri + 1, tri + 2])
+		if not indices.is_empty():
+			at = PackedInt32Array([indices[tri], indices[tri + 1], indices[tri + 2]])
 		# Select one projection per triangle so a curved shell never
 		# interpolates one planar seam across a different UV axis.
-		var face := (normals[a] + normals[b] + normals[c]).abs()
+		var face := (xform.basis * (normals[at[0]] + normals[at[1]] + normals[at[2]])).abs()
 		var u := Vector3.RIGHT
-		var v := Vector3.DOWN
+		var v := Vector3.UP
 		if face.y >= maxf(face.x, face.z):
 			v = Vector3.BACK
 		elif face.x > face.z:
 			u = Vector3.BACK
-		for i: int in [a, b, c]:
-			var pos := vertices[i]
-			out.set_uv(Vector2(pos.dot(u), pos.dot(v)))
-			out.set_normal(normals[i])
-			var base := smoothstep(0.0, 2.8, pos.y - foot)
-			var value := lerpf(0.69, 1.0, base)
-			out.set_color(Color(value, value, value))
+		for i: int in at:
+			var pos := xform * vertices[i]
+			out.set_uv(Vector2(round_wall.z, pos.y) if round_wall.w > 0.0 else Vector2(pos.dot(u), pos.dot(v)))
+			out.set_uv2(Vector2(round_wall.x, round_wall.y))
+			out.set_normal((xform.basis * normals[i]).normalized())
+			out.set_color(Color(lerpf(0.62, 1.0, smoothstep(0.0, 2.8, pos.y)), glow, round_wall.w, clampf((pos.y - box.position.y) / maxf(box.size.y, 0.1), 0.0, 1.0)))
 			out.add_vertex(pos)
-	out.index()
-	out.generate_tangents()
-	return out.commit()
-
-static func _finish(set_name: String, tint: Color) -> StandardMaterial3D:
-	var mat := PBR.apply(StandardMaterial3D.new(), set_name)
-	mat.uv1_triplanar = false
-	mat.albedo_color = tint
-	mat.vertex_color_use_as_albedo = true
-	mat.normal_scale = 0.31
-	return mat
 
 ## A soft round gradient, white at the middle and clear at the edge: the pool of light under a lamp and the halo behind a landmark are quads that carry it.
 static func glow_texture() -> GradientTexture2D:
@@ -429,14 +460,73 @@ static func glow_texture() -> GradientTexture2D:
 
 ## The glow, the body and the halo for a power stage (DARK, PARTIAL, STREETS, FULL).
 static func apply_stage(root: Node3D, stage: int) -> void:
+	var shares := _shares(stage)
+	_burn(root, shares)
+	var wake := root.get_node_or_null(^"Wake") as Wake
+	if wake != null:
+		wake.settle(shares)
+
+static func _shares(stage: int) -> PackedFloat32Array:
 	var i: int = clampi(stage, 0, GLOW_BY_STAGE.size() - 1)
-	(root.get_meta(&"glow") as StandardMaterial3D).emission_energy_multiplier = GLOW_BY_STAGE[i]
-	(root.get_meta(&"body") as StandardMaterial3D).emission_energy_multiplier = BODY_BY_STAGE[i]
+	return PackedFloat32Array([BODY_BY_STAGE[i], GLOW_BY_STAGE[i], FLOOD_BY_STAGE[i], HALO_BY_STAGE[i], STEAM_BY_STAGE[i]])
+
+## Shows the landmark by five shares: its night glow, its lit parts, the floodlights, the halo and the vapour.
+static func _burn(root: Node3D, shares: PackedFloat32Array) -> void:
+	var body_mat := root.get_meta(&"body") as ShaderMaterial
+	body_mat.set_shader_parameter(&"night_share", shares[0])
+	body_mat.set_shader_parameter(&"lamp_share", shares[1])
+	body_mat.set_shader_parameter(&"flood", shares[2])
 	var halo_mat := root.get_meta(&"halo") as ShaderMaterial
-	halo_mat.set_shader_parameter("strength", HALO_BY_STAGE[i])
+	halo_mat.set_shader_parameter("strength", shares[3])
 	var halo := root.get_node_or_null("Halo") as Node3D
 	if halo != null:
-		halo.visible = HALO_BY_STAGE[i] > 0.0
+		halo.visible = shares[3] > 0.0
+	var steam := root.get_node_or_null("Steam") as Node3D
+	if steam != null:
+		(root.get_meta(&"steam") as ShaderMaterial).set_shader_parameter(&"strength", shares[4])
+		steam.visible = shares[4] > 0.0
+
+## Brings the landmark up last, behind the wave of the street lamps, when a switch returns the power. A loaded save stands lit at once.
+class Wake extends Node:
+	## When each share of the landmark starts and ends to come up, in seconds after the switch.
+	const COMES := [Vector2(0.6, 5.0), Vector2(3.4, 4.1), Vector2(2.8, 4.6), Vector2(3.6, 6.4), Vector2(3.8, 8.6)]
+	var district: StringName
+	var burn: Callable  # _burn() of the landmark
+	var _from := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0])
+	var _shown := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0])
+	var _to := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0])
+	var _age := 0.0
+
+	func _ready() -> void:
+		set_process(false)
+		EventBus.district_powered.connect(_on_power_returned)
+
+	func settle(shares: PackedFloat32Array) -> void:
+		_from = _shown.duplicate()
+		_to = shares
+		_shown = shares.duplicate()
+		set_process(false)
+
+	func _on_power_returned(id: StringName) -> void:
+		if id != district or not GameManager.is_playing():
+			return
+		_age = 0.0
+		_step()
+		set_process(true)
+
+	func _process(delta: float) -> void:
+		_age += delta
+		_step()
+
+	func _step() -> void:
+		var done := true
+		for i in COMES.size():
+			var come := smoothstep(COMES[i].x, COMES[i].y, _age)
+			_shown[i] = lerpf(_from[i], _to[i], come)
+			done = done and come >= 1.0
+		burn.call(get_parent(), _shown)
+		if done:
+			set_process(false)
 
 static func _add(root: Node3D, node_name: String, mesh: Mesh, material: Material) -> MeshInstance3D:
 	if mesh == null or mesh.get_surface_count() == 0:
@@ -446,6 +536,8 @@ static func _add(root: Node3D, node_name: String, mesh: Mesh, material: Material
 	instance.mesh = mesh
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	instance.extra_cull_margin = REACH_M
+	instance.add_to_group(&"rehearsed")
 	root.add_child(instance)
 	return instance
 
@@ -455,8 +547,8 @@ static func _mesh(kind: String, size: Vector3) -> Mesh:
 			# An open hyperboloid with smooth analytic normals, not capped
 			# stacked cylinders. The lip is a separate narrow rolled rim.
 			var blank := CylinderMesh.new()
-			blank.radial_segments = 24
-			blank.rings = 11
+			blank.radial_segments = 40
+			blank.rings = 13
 			blank.height = size.z
 			blank.top_radius = 1.0
 			blank.bottom_radius = 1.0
@@ -486,7 +578,7 @@ static func _mesh(kind: String, size: Vector3) -> Mesh:
 			var lip := TorusMesh.new()
 			lip.inner_radius = size.x
 			lip.outer_radius = size.y
-			lip.rings = 24
+			lip.rings = 40
 			lip.ring_segments = 4
 			return lip
 		"cyl":
@@ -494,7 +586,7 @@ static func _mesh(kind: String, size: Vector3) -> Mesh:
 			cylinder.top_radius = size.x
 			cylinder.bottom_radius = size.y
 			cylinder.height = size.z
-			cylinder.radial_segments = 8 if maxf(size.x, size.y) <= 0.8 else 12
+			cylinder.radial_segments = 8 if maxf(size.x, size.y) <= 0.8 else (16 if size.z < 20.0 else 20)
 			cylinder.rings = 0
 			return cylinder
 		"ring":

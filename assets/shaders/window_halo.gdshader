@@ -5,16 +5,18 @@
 // Uniforms:
 //   scale    : the size of the quad over the size of the pane (the pane fills the middle 1 / scale of it).
 //   strength : the glow at the power stage of the district.
+//   wave     : seconds since the power came back; a halo lights with its pane, when the clock passes the alpha of its instance.
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 
 uniform float scale : hint_range(1.2, 4.0) = 2.2;
 uniform float strength : hint_range(0.0, 8.0) = 0.0;
+uniform float wave = 99.0;
 
 varying vec3 v_color;
 
 void vertex() {
-	v_color = COLOR.rgb;
+	v_color = COLOR.rgb * smoothstep(COLOR.a, COLOR.a + 0.22, wave);
 }
 
 void fragment() {
