@@ -21,6 +21,8 @@ uniform mat4 support = mat4(1.0);
 // Depth of a seam in texels of the map, and of the weave the map is too coarse for in metres.
 const float CUT = 0.60;
 const float WEAVE_M = 0.00034;
+// The key of held_bounce.
+const vec3 HELD_KEY = vec3(-0.462, 0.770, 0.440);
 
 varying vec3 cloth_tint;
 varying vec3 rest;
@@ -61,7 +63,8 @@ void fragment() {
 	slope *= bump;
 	vec2 ux = dFdx(UV);
 	vec2 uy = dFdy(UV);
-	vec3 n = normalize(NORMAL);
+	vec3 form = normalize(NORMAL);
+	vec3 n = form;
 	vec3 px = dFdx(VERTEX);
 	vec3 py = dFdy(VERTEX);
 	vec3 a = cross(py, n);
@@ -87,7 +90,7 @@ void fragment() {
 	// Rain darkens the jacket where it has soaked in; the sheen it leaves there stays broken.
 	float soak = smoothstep(0.50, 0.74, wet + 0.30 * (broad - 0.5) + 0.20 * (fine - 0.5)) * mix(0.35, 1.0, jacket);
 	base *= mix(1.0, 0.76, soak);
-	float rough = clamp(mix(mix(0.84, 0.92, jacket) - 0.06 * scuffed, 0.50, soak) + 0.08 * (fine - 0.5), 0.42, 0.96);
+	float rough = mix(clamp(mix(0.84, 0.92, jacket) - 0.06 * scuffed + 0.08 * (fine - 0.5), 0.78, 0.92), 0.50, soak);
 	float cavity = mix(0.10, 1.0, open) * mix(mix(0.42, 0.66, jacket), 1.0, pit);
 	ALBEDO = base * cavity;
 	METALLIC = 0.0;
@@ -96,6 +99,16 @@ void fragment() {
 	IRRADIANCE = HELD_SKY;
 	RADIANCE = HELD_SKY;
 	vec3 near = held_bounce(n, VIEW, base * lift * mix(0.94, 1.04, jacket), vec3(mix(0.034, 0.090, soak)), rough, cavity);
+	// With the lamp behind it, dark cloth falls under the toe of the film curve and the hand is a hole in the picture. The cool sky and the
+	// amber ground give back enough to tell the fingers apart, least where the key or a lamp already lights. It goes out with `fill`.
+	// Where no lamp burns there is no amber ground, and the torch alone needs less of it: pale cloth would read as clay.
+	float lamps = smoothstep(0.0, 0.25, lamp_near.w);
+	vec3 dome = mix(mix(vec3(0.70, 0.82, 0.92), vec3(1.0, 0.84, 0.66), lamps), vec3(0.62, 0.80, 1.0), 0.5 + 0.5 * n.y);
+	float shade = mix(0.36, 1.0, lamps) * (1.0 - 0.5 * smoothstep(-0.35, 0.35, dot(n, HELD_KEY)));
+	shade *= 1.0 - min(lamp_near.w, 1.0) * smoothstep(0.0, 0.6, dot(n, lamp_near.xyz));
+	float edge = 1.0 - clamp(dot(form, VIEW), 0.0, 1.0);
+	vec3 floor_light = base * lift * mix(0.64, 0.36, jacket) * shade + vec3(0.14 * edge * edge * edge);
+	near += dome * floor_light * (fill * mix(0.30, 1.0, open) * mix(0.30, 1.0, pit));
 	// Sodium light holds one colour only, and the film deepens it: on dark leather the whole of it looks like the skin of a bare hand.
 	float glare = luma(near);
 	near = mix(vec3(glare) * vec3(1.05, 1.0, 0.92), near, mix(0.20, 0.42, jacket));

@@ -14,6 +14,8 @@ void vertex() {
 
 void fragment() {
 	float brass = v_metal.a;
-	vec3 n = normalize(NORMAL);
-	ALBEDO = held_bounce(n, VIEW, v_metal.rgb * mix(1.0, 0.42, brass), v_metal.rgb * mix(0.10, 0.85, brass), mix(0.62, 0.30, brass), 1.0);
+	vec3 n = normalize(FRONT_FACING ? NORMAL : -NORMAL);
+	// Its pigments sit in the toe of the film curve like those of the gloves: lifted, and rolled off before the torch can bleach them.
+	vec3 near = held_bounce(n, VIEW, v_metal.rgb * mix(3.4, 2.0, brass), v_metal.rgb * mix(0.40, 2.6, brass), mix(0.62, 0.34, brass), 1.0);
+	ALBEDO = near / (1.0 + 2.2 * max(near.r, near.g));
 }

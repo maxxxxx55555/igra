@@ -208,8 +208,24 @@ void fragment() {
 		// Forty years of stove smoke under the eaves of a cottage.
 		base *= 1.0 - 0.34 * cottage * (1.0 - roof) * smoothstep(1.5, 0.0, abs(block_h - y - 0.1)) * step(v_skin, 0.5);
 		base *= 1.0 - soot * (0.18 + 0.46 * belt * (1.0 - roof));
+		float pale = 0.0;
+		if (detail > 0.5 && panel_joint > 0.3 && v_skin < 0.5 && roof < 0.5) {
+			// Cast slabs read across a yard: soot under the joints, rain drawn long from the parapet, rust from the lifting loops.
+			float rain = 0.55 * drift(vec2(u * 0.9 + seed * 37.0, y * 0.07));
+			rain += 0.45 * mix(drift(vec2(u * 3.1 + seed * 11.0, y * 0.16)), 0.5, smoothstep(0.22, 0.65, aa));
+			rain = smoothstep(0.46, 0.78, rain + 0.20 * smoothstep(9.0, 0.0, block_h - y));
+			float fall = mod(1.3 - y, 2.6);
+			float thin = min(1.0, 0.24 / aa);
+			float ledge = max(thin * (1.0 - smoothstep(0.04, 0.10 + aa, abs(joint.y))), 0.45 - 0.45 * fall);
+			float dice = hash12(floor(vec2((u - 2.3) / 2.2, (1.3 - y) / 2.6)) + seed * 71.0);
+			float rusty = thin * step(0.42, dice) * (1.0 - smoothstep(0.0, 0.02 + 1.9 * dice, fall));
+			rusty *= 1.0 - smoothstep(0.04, 0.10 + 0.5 * aa, abs(abs(joint.x) - 0.32));
+			pale = 0.22 * (1.0 - rain);
+			base *= (1.0 - 0.30 * rain) * (1.0 - 0.34 * ledge) * mix(0.86, 1.0, smoothstep(0.8, 3.8, y));
+			base = mix(base, rust * (0.40 + 0.70 * pore), 0.62 * rusty);
+		}
 		// The upper floors of a block stand in the night, not in the street: its windows have to outshine its walls.
-		base *= mix(1.0, 0.52, smoothstep(3.6, 15.0, y) * (1.0 - cottage));
+		base *= mix(1.0, 0.52 + pale, smoothstep(3.6, 15.0, y) * (1.0 - cottage));
 		relief = near;
 		if (relief > 0.0) {
 			// The windows of a cottage stand 0.85 m lower than those of a block.

@@ -67,14 +67,18 @@ const SCULPT := {
 # depth of the relief and the sway of loose cloth in metres. "ember" and "moon" are the only terms that give off light;
 # monster_rig.gd holds both at zero until the street has power or a beam is on the body.
 const HIDES := {
-	&"rotter": {"pigment": 1.45, "damp": 0.95, "gloss": 0.40, "bump": 1.5, "grime": -0.05, "flutter": 0.02},
-	&"hound": {"pigment": 2.0, "damp": 0.95, "gloss": 0.40, "bump": 1.5},
-	&"brute": {"pigment": 0.98, "damp": 0.92, "gloss": 0.40, "bump": 1.7, "grime": -0.20, "caked": 0.52, "chroma": 0.50, "flutter": 0.014},
-	&"burner": {"pigment": 1.15, "damp": 0.70, "gloss": 0.34, "bump": 1.6, "flutter": 0.016, "ember": 0.17},
-	&"sharpshooter": {"pigment": 2.0, "damp": 0.92, "gloss": 0.36, "bump": 1.4, "grime": -0.10, "flutter": 0.024},
-	&"shadow": {"pigment": 1.4, "damp": 0.84, "gloss": 0.40, "bump": 1.5, "flutter": 0.05, "moon": 0.02},
-	&"watcher": {"pigment": 2.1, "damp": 0.92, "gloss": 0.42, "bump": 1.5, "grime": -0.08, "flutter": 0.02},
-	&"tvar": {"pigment": 1.45, "damp": 0.91, "gloss": 0.36, "bump": 1.8, "caked": 0.56, "chroma": 0.34},
+	&"rotter": {"pigment": 1.45, "damp": 0.95, "gloss": 0.40, "bump": 1.5, "grime": -0.05, "flutter": 0.02, "moon": 0.15},
+	&"hound": {"pigment": 2.0, "damp": 0.95, "gloss": 0.40, "bump": 1.5, "moon": 0.17},
+	&"brute": {"pigment": 0.98, "damp": 0.92, "gloss": 0.40, "bump": 1.7, "grime": -0.20, "caked": 0.52, "chroma": 0.50, "flutter": 0.014, "moon": 0.15},
+	&"burner": {"pigment": 1.15, "damp": 0.70, "gloss": 0.34, "bump": 1.6, "flutter": 0.016, "ember": 0.17, "moon": 0.15},
+	&"sharpshooter": {"pigment": 2.0, "damp": 0.92, "gloss": 0.36, "bump": 1.4, "grime": -0.10, "flutter": 0.024, "moon": 0.17},
+	&"shadow": {"pigment": 1.4, "damp": 0.84, "gloss": 0.40, "bump": 1.5, "flutter": 0.05, "moon": 0.32},
+	&"watcher": {"pigment": 2.1, "damp": 0.92, "gloss": 0.42, "bump": 1.5, "grime": -0.08, "flutter": 0.02, "moon": 0.28},
+	&"tvar": {"pigment": 1.45, "damp": 0.91, "gloss": 0.36, "bump": 1.8, "caked": 0.56, "chroma": 0.34, "moon": 0.19},
+	&"crawler": {"pigment": 2.0, "damp": 0.95, "gloss": 0.42, "bump": 1.5, "grime": -0.16, "caked": 0.46, "chroma": 0.50, "flutter": 0.022, "moon": 0.16},
+	&"hunter": {"pigment": 1.9, "damp": 0.95, "gloss": 0.42, "bump": 1.6, "grime": -0.14, "caked": 0.46, "chroma": 0.52, "flutter": 0.022, "moon": 0.16},
+	&"destroyer": {"pigment": 1.25, "damp": 0.94, "gloss": 0.46, "bump": 1.5, "grime": -0.12, "caked": 0.46, "chroma": 0.60, "flutter": 0.012, "moon": 0.16},
+	&"boss": {"pigment": 1.45, "damp": 0.90, "gloss": 0.42, "bump": 1.6, "grime": -0.10, "caked": 0.46, "chroma": 0.55, "flutter": 0.030, "moon": 0.19},
 }
 static var _shapes: Dictionary = {}
 

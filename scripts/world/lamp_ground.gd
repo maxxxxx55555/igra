@@ -21,14 +21,14 @@ const MAX_LEAN_M := 2.2
 ## The heads the road mirrors, by tier. Low has no film to mirror them in.
 const HEADS_BY_TIER: Array[int] = [0, 4, 6, 6]
 const MAX_HEADS := 6
-const HEAD_POWER := 2.2
+const HEAD_POWER := 4.8
 const SIGHT_M := 62.0
 const SURVEY_SEC := 0.12
 const RAYS_PER_TICK := 2
 ## A lamp this far off no longer shows on a thing in the player's hands.
 const HAND_M := 17.0
 ## How much of the brightness of the night sky the water gives back.
-const SKY_MIRROR := 1.0
+const SKY_MIRROR := 1.45
 const _SODIUM := Color("#e8a846")
 const _LIT_BY_MAP: Array[NodePath] = [^"Skyline/DarkGround", ^"Skyline/Blocks", ^"Skyline/Windows", ^"Skyline/DeadGrass"]
 

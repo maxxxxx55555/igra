@@ -13,7 +13,7 @@ const BOUNCE: float = 0.45
 const _BRASS := Color(0.300, 0.240, 0.150, 1.0)
 const _GROOVE := Color(0.095, 0.074, 0.045, 1.0)
 const _SOOT := Color(0.165, 0.118, 0.070, 1.0)
-const _HULL := Color(0.150, 0.030, 0.024, 0.0)
+const _HULL := Color(0.120, 0.044, 0.036, 0.0)
 const _BORE := Color(0.010, 0.009, 0.008, 0.0)
 const _LATHE := {
 	&"pistol": [[0.0, 0.0, _BRASS], [0.0, 0.0050, _BRASS], [0.0012, 0.0050, _BRASS], [0.0016, 0.0041, _GROOVE], [0.0028, 0.0041, _GROOVE],

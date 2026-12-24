@@ -42,6 +42,10 @@ varying vec3 skin_tint;
 varying vec3 rest;
 varying vec3 street;
 
+float luma(vec3 c) {
+	return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
 float hash31(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
 	p += dot(p, p.yxz + 33.33);
@@ -60,15 +64,20 @@ void vertex() {
 	rest = CUSTOM0.xyz;
 	// The pigment is stored as sRGB bytes; a squared curve is close enough and free.
 	float away = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
-	skin_tint = COLOR.rgb * COLOR.rgb * (pigment * (1.0 + carry * clamp(away - 2.6, 0.0, 11.0)));
-	float light = dot(skin_tint, vec3(0.30, 0.59, 0.11));
+	float give = 1.0 + carry * clamp(away - 2.6, 0.0, 11.0);
+	skin_tint = COLOR.rgb * COLOR.rgb * (pigment * give);
+	float light = luma(skin_tint);
 	skin_tint = mix(vec3(light), skin_tint, chroma) * balance / (1.0 + knee * light);
 	street = vec3(0.0);
 	if (lamp_light.r > 0.0) {
 		vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		vec2 spill = textureLod(lamp_map, (at.xz - lamp_rect.xy) * lamp_rect.zw, 0.0).ra;
-		float pool = spill.y * spill.y;
+		// A body stands taller than the ground and takes the light of the next lamps too: far off it fades slower than the pool.
+		float pool = spill.y * mix(spill.y, 1.0, 0.6 * smoothstep(3.0, 8.0, away));
 		street = lamp_light * pool * mix(vec3(0.92, 0.72, 0.48), vec3(1.0), smoothstep(0.03, 0.42, pool)) * mix(vec3(1.35, 0.40, 0.20), vec3(1.0), spill.x);
+		// Pure sodium on a pale hide is orange clay; a part of its hue is enough to say where the light comes from.
+		// And a lamp stands over the body, not in the player's hand: what the hide gives back to the torch is not owed to it.
+		street = mix(vec3(luma(street)), street, 0.35) * min(1.0, 2.0 / give);
 	}
 	float loose = UV2.x;
 	if (loose > 0.01) {
@@ -77,28 +86,29 @@ void vertex() {
 	}
 }
 
-float luma(vec3 c) {
-	return dot(c, vec3(0.299, 0.587, 0.114));
-}
-
 void fragment() {
+	vec2 ux = dFdx(UV);
+	vec2 uy = dFdy(UV);
+	// Relief finer than a pixel must melt into its own average, or every pixel picks a crack or a crest by chance and the
+	// body turns to gravel. Depth has a say too: past some seven metres nobody makes out a scar, however sharp the screen.
 	vec2 size = vec2(textureSize(relief, 0));
-	vec3 c = texture(relief, UV, -0.8).rgb;
+	float spread = sqrt(length(ux) * length(uy)) * size.x;
+	float blur = smoothstep(1.8, 3.8, max(spread, -0.5 * VERTEX.z));
+	float soft = 0.4 * blur;
+	float bias = mix(-0.8, 0.4, blur);
+	float stride = 1.0 + 1.5 * blur;
+	vec2 texel = stride / size;
+	vec3 c = texture(relief, UV, bias).rgb;
+	vec3 cx = texture(relief, UV + vec2(texel.x, 0.0), bias).rgb;
+	vec3 cy = texture(relief, UV + vec2(0.0, texel.y), bias).rgb;
 	float y = luma(c);
 	float dirt = clamp((y - 0.5) * 6.0, -1.0, 1.0);
 	float swell = (c.b - y) * 3.0;
 	float high = clamp(0.5 + 0.5 * swell, 0.0, 1.0);
 	float wet = clamp((c.r - y) * 2.85 + 0.5, 0.0, 1.0);
-	vec2 texel = 1.0 / size;
-	vec3 cx = texture(relief, UV + vec2(texel.x, 0.0), -0.8).rgb;
-	vec3 cy = texture(relief, UV + vec2(0.0, texel.y), -0.8).rgb;
 	vec2 lx = vec2(luma(cx), luma(cy));
 	vec2 slope = ((vec2(cx.b, cy.b) - lx) * 3.0 - vec2(swell)) * relief_span + (lx - vec2(y)) * 6.0 * CUT;
-	vec2 ux = dFdx(UV);
-	vec2 uy = dFdy(UV);
-	float spread = max(length(ux), length(uy)) * size.x;
-	float near = 1.0 - smoothstep(2.0, 8.0, spread);
-	slope *= bump * mix(0.45, 1.0, near);
+	slope *= bump * (1.0 - 0.5 * blur) / stride;
 
 	vec3 n = normalize(NORMAL);
 	vec3 px = dFdx(VERTEX);
@@ -112,18 +122,19 @@ void fragment() {
 	// Pores and grit finer than the map, only where the camera is close enough to see them.
 	float fine = 0.5;
 	vec3 grit = vec3(0.0);
-	if (near > 0.05) {
-		fine = mix(0.5, grain(rest * 210.0) * 0.5 + grain(rest * 78.0) * 0.5, near);
+	float pore = 1.0 - smoothstep(3.2, 5.5, -VERTEX.z);
+	if (pore > 0.0) {
+		fine = mix(0.5, grain(rest * 210.0) * 0.5 + grain(rest * 78.0) * 0.5, pore);
 		grit = (a * dFdx(fine) + b * dFdy(fine)) * (side * GRIT_M / max(abs(dot(px, a)), 1e-9));
 		grit *= min(1.0, 0.9 / max(length(grit), 1e-4));
 	}
 	n = normalize(n - (t * slope.x + s * slope.y) * inv - grit);
 	float open = COLOR.a;
-	float pit = smoothstep(-0.95, -0.15, dirt + 0.5 * swell);
+	float pit = smoothstep(-0.95 - soft, -0.15 + soft, dirt + 0.5 * swell);
 	// Grime and water end at an edge; a soft ramp between clean and dirty is what makes a body look like painted clay.
-	float worn = smoothstep(-0.46, 0.06, dirt - grime + 0.42 * (fine - 0.5));
+	float worn = smoothstep(-0.46 - soft, 0.06 + soft, dirt - grime + 0.42 * (fine - 0.5));
 	vec3 tone = skin_tint * mix(caked, 1.22 + 0.9 * max(dirt, 0.0), worn) * mix(0.34, 1.20, pit) * mix(0.74, 1.26, fine);
-	float soak = smoothstep(0.47, 0.68, wet * damp + 0.34 * (fine - 0.5) + 0.12 * (0.5 - high));
+	float soak = smoothstep(0.47 - 0.25 * soft, 0.68 + 0.25 * soft, wet * damp + 0.34 * (fine - 0.5) + 0.12 * (0.5 - high));
 	tone *= mix(1.0, 0.58, soak);
 	// The attack warning: blood comes up under the hide, most of it in the low places.
 	tone = mix(tone, vec3(dot(tone, vec3(0.35, 0.45, 0.20))) * vec3(1.40, 0.50, 0.36), warn * mix(0.46, 0.16, worn));
@@ -131,27 +142,44 @@ void fragment() {
 	tone = mix(tone, vec3(0.030, 0.0035, 0.0025), hit * 0.85);
 	soak = max(soak, hit);
 	ALBEDO = tone;
-	ROUGHNESS = clamp(mix(mix(0.95, 0.86, open), mix(0.42, 0.28, high), soak) + 0.10 * (fine - 0.5) + 0.10 * (1.0 - near) * soak, 0.2, 1.0);
+	ROUGHNESS = clamp(mix(mix(0.95, 0.86, open), mix(0.42, 0.28, high), soak) + 0.10 * (fine - 0.5) + 0.28 * blur * soak, 0.2, 1.0);
 	SPECULAR = mix(0.16, gloss, soak);
 	METALLIC = 0.0;
-	AO = open * open * mix(0.55, 1.0, pit);
+	// Past arm's length the hollows let go of half their depth, or a body at fighting range is a hole cut in the street.
+	float off = smoothstep(3.0, 8.0, -VERTEX.z);
+	AO = open * mix(open, 1.0, 0.7 * off) * mix(0.55, 1.0, pit);
 	AO_LIGHT_AFFECT = 0.62;
 	NORMAL = n;
+	vec3 zenith = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	if (lamp_light.r > 0.0) {
-		// It comes from overhead: the crown and the shoulders catch it, the belly does not.
-		float above = dot(n, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-		IRRADIANCE = vec4(street * (20.0 * (0.20 + 0.80 * smoothstep(-0.45, 0.85, above))), 0.05);
+		// It comes from overhead: the crown and the shoulders catch it, the belly does not. Farther off the pools down the
+		// street and the lit stone reach the chest and the thighs as well.
+		float above = dot(n, zenith);
+		float catch_l = mix(0.20 + 0.80 * smoothstep(-0.45, 0.85, above), 0.70 + 0.90 * smoothstep(-0.80, 0.70, above), off);
+		IRRADIANCE = vec4(street * (20.0 * catch_l), 0.05);
 	}
 	vec3 glow = vec3(0.0);
 	if (ember > 0.0) {
 		// Heat sits at the bottom of the cracks and breathes; the crust round it stays black.
-		float crack = 1.0 - smoothstep(-0.99, -0.80, dirt);
+		float crack = 1.0 - smoothstep(-0.99, -0.80 + 0.8 * soft, dirt);
 		float breath = 0.62 + 0.38 * sin(TIME * 1.7 + rest.y * 5.0 + 3.0 * grain(rest * 6.0));
 		glow += vec3(1.0, 0.24, 0.05) * (crack * breath * ember * smoothstep(0.40, 0.66, grain(rest * 6.0 + 3.0)));
 	}
 	if (moon > 0.0) {
-		float edge = 1.0 - clamp(dot(n, normalize(VIEW)), 0.0, 1.0);
-		glow += vec3(0.20, 0.30, 0.44) * (edge * edge * edge * moon * open * (0.35 + 0.65 * soak));
+		// Cold light from behind draws the edge of a body, the wet and upturned parts most. Far off, where the hide itself
+		// sinks into the night, that line is all there is to know a creature by, so there it holds.
+		vec3 form = normalize(mix(n, normalize(NORMAL), off));
+		float face = dot(form, normalize(VIEW));
+		float edge = 1.0 - clamp(face, 0.0, 1.0);
+		// On anything round the square of `face` grows evenly from the outline inwards, so over its own step it counts pixels.
+		float graze = face * abs(face);
+		float pace = max(fwidth(graze), 1e-4);
+		// What is no wider than the line itself, a claw or a rag, takes its average: it would only break into dots.
+		float line = mix((1.0 - smoothstep(0.7, 2.2, graze / pace)) * smoothstep(0.20, 0.55, edge), 0.35, smoothstep(0.5, 1.2, pace)) * smoothstep(0.05, 0.50, open);
+		float up = dot(form, zenith);
+		float close = edge * edge * edge * open * 0.45 * (0.35 + 0.65 * soak) * (0.35 + 0.65 * smoothstep(-0.35, 0.6, up));
+		line *= (0.16 + 0.32 * smoothstep(-0.25, 0.75, up)) * mix(1.0, 2.4, smoothstep(7.0, 14.0, -VERTEX.z));
+		glow += mix(vec3(0.20, 0.30, 0.44) * close, vec3(0.25, 0.31, 0.39) * line, smoothstep(4.0, 9.0, -VERTEX.z)) * moon;
 	}
 	EMISSION = glow;
 }

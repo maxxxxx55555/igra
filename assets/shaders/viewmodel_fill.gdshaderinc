@@ -46,8 +46,10 @@ vec3 held_bounce(vec3 n, vec3 v, vec3 albedo, vec3 gloss, float rough, float cav
 	vec3 light = (lit + shine) * fill;
 	if (lamp_near.w > 0.0) {
 		float facing = dot(n, lamp_near.xyz);
+		// A lamp behind the player would light every flat face of a gun at once and turn blue steel to plaster: it keeps an eighth.
 		float glint = pow(max(dot(n, normalize(lamp_near.xyz + v)), 0.0), sharp) * (sharp + 8.0) * 0.040;
-		light += SODIUM * lamp_near.w * (albedo * 0.44 * max(facing, 0.0) + gloss * (0.24 * glint + 0.62 * graze * smoothstep(-0.35, 0.65, facing)));
+		glint *= mix(1.0, 0.12, smoothstep(-0.10, 0.60, dot(lamp_near.xyz, v)));
+		light += SODIUM * lamp_near.w * (albedo * 0.44 * max(facing, 0.0) + gloss * (0.20 * glint + 0.62 * graze * smoothstep(-0.35, 0.65, facing)));
 	}
 	return light * cavity;
 }

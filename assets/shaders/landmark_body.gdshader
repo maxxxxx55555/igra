@@ -60,14 +60,16 @@ void fragment() {
 	float col = floor(u);
 	float side = (fract(u) - 0.5) * panel_m;
 	float seam = (1.0 - smoothstep(0.012, 0.045 + px, 0.5 * panel_m - abs(side))) * min(1.0, 0.06 / px);
-	float tie = 1.0 - smoothstep(0.035, 0.06 + px, length(vec2(abs(side) - 0.28 * panel_m, (fract(lift) - 0.5) * lift_m)));
-	tie *= min(1.0, 0.05 / px);
+	float bolt = abs(side) - 0.28 * panel_m;
+	float tie = 1.0 - smoothstep(0.05, 0.10 + px, length(vec2(bolt, (fract(lift) - 0.5) * lift_m)));
+	tie *= min(1.0, 0.11 / px);
 	float pour = hash12(vec2(row, 3.7 + axis.x));
 	float form = hash12(vec2(col, row) + axis.yx);
 
 	// Rain runs down from the rim and from every lift; it washes some stretches pale and leaves the soot in the others.
 	float reach = drift(vec2(u * 1.3, 7.0)) * 16.0 + 5.0;
-	float run = drift(vec2(u * 2.6, y * 0.075)) * 0.58 + drift(vec2(u * 7.3, y * 0.19 + 5.0)) * 0.42;
+	float run = drift(vec2(u * 2.6, y * 0.075)) * 0.58;
+	run += mix(drift(vec2(u * 7.3, y * 0.19 + 5.0)), 0.5, smoothstep(0.12, 0.34, px)) * 0.42;  // a thread under a pixel would crawl
 	float streak = smoothstep(0.47, 0.74, run + 0.24 * (1.0 - smoothstep(0.0, reach, under)));
 	float lime = smoothstep(0.66, 0.86, drift(vec2(u * 3.9 + 40.0, y * 0.11))) * (1.0 - streak);
 	float cloud = drift(vec2(u * 0.31 + 9.0, y * 0.12)) * 0.62 + drift(vec2(u * 0.83, y * 0.33 + 2.0)) * 0.38;
@@ -79,12 +81,17 @@ void fragment() {
 	vec3 tone;
 	float rough;
 	if (iron < 0.5) {
-		tone = vec3(0.128, 0.127, 0.119) * mix(0.58, 1.34, cloud) * mix(0.86, 1.13, pour) * mix(0.92, 1.07, form) * (0.52 + 1.45 * pore);
-		tone *= mix(1.0, 0.36, streak * 0.86);
-		tone = mix(tone, vec3(0.205, 0.205, 0.192), lime * 0.34);
-		tone *= 1.0 - 0.52 * line - 0.30 * seam - 0.46 * tie;
-		tone = mix(tone, vec3(0.092, 0.047, 0.023), bleed * 0.62);
-		tone = mix(tone, vec3(0.030, 0.036, 0.027) * (0.7 + 1.2 * pore), damp * 0.80);
+		// Water weeps out of the joint over every lift, and rust out of the holes the form ties left.
+		float weep = 1.0 - smoothstep(0.0, 0.02 + 1.5 * run, (1.0 - fract(lift)) * lift_m);
+		float dice = hash12(vec2(col * 2.0 + step(0.0, side), floor(lift + 0.5)) + axis);
+		float drip = step(0.40, dice) * (1.0 - smoothstep(0.0, 0.02 + 1.5 * dice, fract(0.5 - fract(lift)) * lift_m));
+		drip *= (1.0 - smoothstep(0.03, 0.08 + 0.7 * px, abs(bolt))) * min(1.0, 0.13 / px);
+		tone = vec3(0.168, 0.166, 0.155) * mix(0.52, 1.40, cloud) * mix(0.80, 1.17, pour) * mix(0.90, 1.09, form) * (0.52 + 1.45 * pore);
+		tone *= mix(1.0, 0.30, streak * 0.90);
+		tone = mix(tone, vec3(0.255, 0.253, 0.234), lime * 0.42);
+		tone *= (1.0 - 0.36 * weep) * (1.0 - 0.58 * line - 0.30 * seam - 0.55 * tie);
+		tone = mix(tone, vec3(0.200, 0.084, 0.034), max(0.78 * drip, 0.62 * bleed));
+		tone = mix(tone, vec3(0.046, 0.053, 0.043) * (0.7 + 1.2 * pore) * (1.0 - 0.45 * line), damp * 0.78);
 		rough = mix(0.93, 0.62, max(damp, 0.55 * streak));
 	} else {
 		float worn = smoothstep(0.40, 0.70, cloud * 0.55 + run * 0.45 + 0.35 * (pore - 0.25));
@@ -107,7 +114,8 @@ void fragment() {
 	SPECULAR = mix(0.12, 0.30, max(damp, streak * 0.5));
 	AO = COLOR.r * (1.0 - 0.45 * max(line, seam));
 
-	vec3 shine = night * night_share * (0.35 + 9.0 * tone);
+	// Concrete throws back more of the town than painted steel does, and in a greyer blue.
+	vec3 shine = night_share * mix(mix(night, night.ggg, 0.45) * (0.10 + 17.0 * tone), night * (0.35 + 9.0 * tone), iron);
 	// Floodlights stand round the foot and rake the ribs from below.
 	if (flood > 0.0 && COLOR.g < 0.25) {
 		float beams = 0.5 + 0.5 * cos(TAU * (turn * 5.0 + 0.07 * axis.x));

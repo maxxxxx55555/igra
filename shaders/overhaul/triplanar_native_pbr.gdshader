@@ -126,14 +126,14 @@ void fragment() {
 	float ceiling = 1.0 - smoothstep(0.0, 0.48, ceiling_y - v_world_pos.y);
 	float contact = ground_ao * (1.0 - 0.38 * ceiling * ceiling_ao_enable);
 	float occlusion = contact * (1.0 - cavity * 0.47);
-	float grime = mix(0.71, 1.08, wear) * (1.0 - 0.24 * runoff) * (1.0 - 0.23 * damp);
+	float grime = mix(0.71, 1.08, wear) * (1.0 - 0.24 * runoff) * (1.0 - 0.42 * damp);
 	ALBEDO = mix(vec3(lum), raw, 0.68) * tint_color * grime * mix(0.56, 1.0, occlusion);
 	AO = occlusion;
 	AO_LIGHT_AFFECT = 0.70;
 	METALLIC = metallic_amount;
 	// Capillary dampness in porous walls, not a coat of varnish on every floor.
 	float pores = smoothstep(0.52, 1.02, rgh);
-	ROUGHNESS = masonry ? mix(0.85, 0.22, damp) + 0.10 * pores : clamp(rgh, 0.38, 0.94);
-	SPECULAR = (masonry ? mix(0.24, 0.44, damp) : 0.28) * (1.0 - 0.45 * cavity);
+	ROUGHNESS = masonry ? mix(0.85, 0.50, damp) + 0.10 * pores : clamp(rgh, 0.38, 0.94);
+	SPECULAR = (masonry ? mix(0.24, 0.30, damp) : 0.28) * (1.0 - 0.45 * cavity);
 	EMISSION = vec3(0.0);
 }

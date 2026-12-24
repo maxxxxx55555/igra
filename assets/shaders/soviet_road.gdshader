@@ -87,10 +87,13 @@ float paving_grain(vec3 scan, bool srgb) {
 }
 
 // The lamps in sight, mirrored by a film of roughness `rough`: the mobile form of the GGX lobe. At a grazing angle the lobe
-// draws out by itself into the long streak that runs from a lamp to the feet of the player.
-float lamp_streaks(vec3 at, vec3 n, vec3 v, float rough) {
+// draws out by itself into the long streak that runs from a lamp to the feet of the player. Looked down on it closes to an oval, where
+// the ripples of a real film still smear it toward the eye: `draw` stretches it along the line of sight and thins it across.
+float lamp_streaks(vec3 at, vec3 n, vec3 v, float rough, float draw) {
 	float a = rough * rough;
 	float a2 = a * a;
+	vec2 sight = normalize(v.xz + vec2(0.0001));
+	vec2 tilt = n.xz / n.y;
 	float sum = 0.0;
 	for (int i = 0; i < min(lamp_count, MAX_HEADS); i++) {
 		vec3 to = lamp_heads[i].xyz - at;
@@ -99,7 +102,9 @@ float lamp_streaks(vec3 at, vec3 n, vec3 v, float rough) {
 		vec3 h = normalize(l + v);
 		float nh = clamp(dot(n, h), 0.0, 1.0);
 		float lh = clamp(dot(l, h), 0.0, 1.0);
-		float k = nh * nh * (a2 - 1.0) + 1.0001;
+		vec2 off = h.xz / h.y - tilt;
+		off = vec2(dot(off, sight) / draw, (off.x * sight.y - off.y * sight.x) * draw);
+		float k = nh * nh * (a2 + dot(off, off));
 		float f = (1.0 - lh) * (1.0 - lh);
 		sum += lamp_heads[i].w * (0.04 + 0.96 * f * f) * a2 * max(l.y, 0.0)
 				/ (k * k * max(0.1, lh * lh) * (4.0 * rough + 2.0) * (d2 + 6.0));
@@ -115,6 +120,7 @@ void fragment() {
 	float film = 0.0;
 	float gloss = 0.5;
 	vec2 lean = vec2(0.0);
+	float draw = 1.0;
 	METALLIC = 0.0;
 	EMISSION = vec3(0.0);
 	if (detail < 0.5) {
@@ -202,8 +208,10 @@ void fragment() {
 		float broad = texture(puddle_mask_tex, macro * 0.43 + vec2(0.37, 0.19)).r;
 		float field = 0.65 * texture(puddle_mask_tex, macro).r + 0.35 * broad;
 		float coverage = field * (0.70 + 0.44 * max(wetness, rain_amount));
-		float water = smoothstep(0.46, 0.68, coverage) * v_top;
-		float dampness = smoothstep(0.16, 0.54, coverage) * v_top;
+		// Under its lamps a street shows how wet it is: the same water, but the film between the pools carries light as well.
+		float brim = road_powered ? 0.075 : 0.0;
+		float water = smoothstep(0.46 - brim, 0.68 - brim, coverage) * v_top;
+		float dampness = smoothstep(0.16 - brim, 0.54 - brim, coverage) * v_top;
 		vec3 aggregate = texture(albedo_tex, uv).rgb;
 		if (detail > 1.5) {
 			// A turned, larger cut of the same scan takes over across the broad
@@ -236,9 +244,13 @@ void fragment() {
 		if (rain_amount > 0.05 && water > 0.001) {
 			NORMAL = film_normal(NORMAL, v_xz, water, span, TIME, mat3(VIEW_MATRIX), crest);
 		}
-		film = max(water, 0.30 * dampness);
-		gloss = mix(0.46, wet_rough, water);
-		lean = (bump.rg * 2.0 - 1.0) * mix(0.16, 0.045, water) * near;
+		// At the feet a lamp catches the wet crowns and dies in the tar and the cracks; only standing water holds it whole. Further
+		// off the eye averages the stones, and the plain lobe is right.
+		float crown = smoothstep(0.15, 0.31, lum);
+		film = max(water, 0.62 * dampness) * mix(1.0, mix(mix(0.08, 1.35, crown), mix(0.50, 1.0, crown), water), near);
+		gloss = mix(0.35, wet_rough, water);
+		draw = 1.0 + 0.9 * (1.0 - smoothstep(0.04, 0.45, span));
+		lean = ((bump.rg * 2.0 - 1.0) * mix(0.80, 0.25, water) + vec2(broad - field, field - broad) * 0.05) * near;
 	} else if (paint > 0.5) {
 		// Worn road paint: tyres have taken it off the crown of every stone, down to the asphalt.
 		float chip = vnoise(v_xz * 6.3 + vec2(2.0, 5.0));
@@ -275,9 +287,9 @@ void fragment() {
 		float climb = 1.0 - clamp(0.7 * reflect(-eye, n).y, 0.0, 1.0);
 		RADIANCE = vec4(mix(sky_high, sky_low, climb * climb * climb), 1.0);
 		if (lamp_count > 0 && film > 0.02) {
-			float streak = film * lamp_streaks(v_world, n, eye, gloss);
+			float streak = film * lamp_streaks(v_world, n, eye, gloss, draw);
 			// Rolls off well under white, so the amber keeps its hue at the exposure of the lit street.
-			streak = streak / (1.0 + streak * 6.5);
+			streak = streak / (1.0 + streak * 5.2);
 			vec3 amber = lamp_light * mix(vec3(0.94, 0.80, 0.62), vec3(1.0, 1.04, 1.25), smoothstep(0.02, 0.13, streak)) * streak;
 			EMISSION = OUTPUT_IS_SRGB ? pow(amber, vec3(0.4545)) : amber;
 		}

@@ -105,11 +105,17 @@ void fragment() {
 	vec3 tilt = bump * 2.0 - 1.0;
 	vec3 n = normalize(NORMAL + (TANGENT * tilt.x + BINORMAL * tilt.y) * relief);
 	NORMAL = n;
-	ALBEDO = base;
+	// A flat receiver takes a lamp overhead on its whole side at once: steel gives back less of it than wood does.
+	ALBEDO = base * (1.0 - 0.6 * metal);
 	METALLIC = metal;
 	ROUGHNESS = rough;
 	SPECULAR = 0.34 * COLOR.r;
 	IRRADIANCE = HELD_SKY;
 	RADIANCE = HELD_SKY;
-	EMISSION = held_bounce(n, VIEW, base * mix(1.0, 2.1, COLOR.g), gloss, rough, mix(0.35, 1.0, COLOR.r));
+	vec3 near = held_bounce(n, VIEW, base * mix(1.0, 2.1, COLOR.g), gloss, rough, mix(0.35, 1.0, COLOR.r));
+	// The key and a lamp can stand in one line, and their sum leaves the toe of the film curve: rolled off, blue steel stays blue steel.
+	float glare = dot(near, vec3(0.30, 0.59, 0.11));
+	near = mix(vec3(glare), near, 1.0 - 0.7 * metal);
+	// Edges rubbed bare still flash.
+	EMISSION = near * mix(1.0, 2.8, metal) / (1.0 + glare * mix(6.0, 52.0, metal * (1.0 - 0.8 * rubbed)));
 }

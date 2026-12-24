@@ -53,6 +53,12 @@ const SKY_GAIN_BY_STAGE: Array[float] = [0.46, 0.90, 1.15, 1.29]
 const FAR_CITY_BY_STAGE: Array[float] = [0.0, 0.16, 0.27, 0.35]
 const FAR_CITY_SIZE := Vector2i(2048, 1024)
 const FAR_CITY_MIST := Color(0.158, 0.140, 0.122)
+const CLOUDS := preload("res://assets/env/night_clouds.res")
+## Between which degrees of rise the clouds lie in their picture, the mist of FAR_CITY_MIST already under them, and how far
+## the picture, stored bright to survive the compression, is turned down.
+const CLOUD_RISE := Vector2(4.0, 74.0)
+const CLOUD_GAIN := 0.30
+const CLOUD_LAP := 32
 const FAR_CITY_WALL := Color(0.004, 0.005, 0.008)
 const FAR_CITY_LAMPS: Array[Color] = [Color(0.98, 0.60, 0.24), Color(0.86, 0.50, 0.19), Color(0.94, 0.70, 0.38), Color(0.55, 0.33, 0.14)]
 ## Only FULL pays for a directional shadow pass.
@@ -577,6 +583,16 @@ static func far_city() -> Image:
 	var rows_per_degree := FAR_CITY_SIZE.y / 180.0
 	for row in roundi(27.0 * rows_per_degree):
 		image.fill_rect(Rect2i(0, horizon - 1 - row, FAR_CITY_SIZE.x, 1), FAR_CITY_MIST * _far_mist(row / rows_per_degree))
+	# Torn cloud behind the roofs: steel where the hidden moon stands, amber where the town lights it from below. It is part
+	# of the same picture, so it costs no read of its own, wakes with the windows and is not there without power.
+	var cloud := Image.new()
+	if cloud.load_webp_from_buffer(CLOUDS.get_meta(&"webp")) == OK:
+		cloud.convert(Image.FORMAT_RGB8)
+		# The picture goes on a little past the full circle at both ends, so that no seam stands in the sky.
+		var rows := roundi((CLOUD_RISE.y - CLOUD_RISE.x) * rows_per_degree)
+		cloud.resize(FAR_CITY_SIZE.x + 2 * CLOUD_LAP, rows, Image.INTERPOLATE_CUBIC)
+		cloud.adjust_bcs(CLOUD_GAIN, 1.0, 1.0)
+		image.blit_rect(cloud, Rect2i(CLOUD_LAP, 0, FAR_CITY_SIZE.x, rows), Vector2i(0, horizon - roundi(CLOUD_RISE.y * rows_per_degree)))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 36
 	for depth in 2:
