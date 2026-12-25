@@ -49,11 +49,27 @@ func _build() -> void:
 		if visible:
 			_capture_summary()
 			_apply_localization()
+			_LAYOUT.reveal(self)
 			if is_instance_valid(_b) and _b.is_inside_tree():
 				_b.grab_focus())
+	CraftThemeBridge.add_rule(vb, 44.0)
 	_revive = Button.new()
 	_revive.name = &"Revive"
 	CraftThemeBridge.prepare_action(_revive)
+	var revive_box := StyleBoxFlat.new()
+	revive_box.bg_color = Color(UnslopThemeStyler.ELEVATED, 0.88)
+	revive_box.border_color = ThemeProvider.COLOR_AMBER_DIM
+	revive_box.border_width_left = 3
+	revive_box.border_width_top = 1
+	revive_box.border_width_right = 1
+	revive_box.border_width_bottom = 1
+	revive_box.set_corner_radius_all(3)
+	revive_box.content_margin_left = 14.0
+	revive_box.content_margin_right = 14.0
+	revive_box.content_margin_top = 8.0
+	revive_box.content_margin_bottom = 8.0
+	_revive.add_theme_stylebox_override(&"normal", revive_box)
+	_revive.add_theme_color_override(&"font_color", UnslopThemeStyler.GOLD_HOT)
 	_revive.pressed.connect(func() -> void: MapBonuses.watch_ad(true))
 	vb.add_child(_revive)
 	MapBonuses.changed.connect(_refresh_revive)

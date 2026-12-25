@@ -23,15 +23,21 @@ func setup(tree_id: StringName, tree_data: Dictionary) -> void:
 		header.custom_minimum_size = Vector2(0, 48)
 		header.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		header.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		skill_grid.get_parent().add_child(header)
-		skill_grid.get_parent().move_child(header, 0)
+		var host := skill_grid.get_parent()
+		host.add_child(header)
+		host.move_child(header, 0)
+		var rule := ColorRect.new()
+		rule.color = Color(ThemeProvider.COLOR_AMBER_DIM, 0.45)
+		rule.custom_minimum_size.y = 1.0
+		rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		host.add_child(rule)
+		host.move_child(rule, 1)
 
 	var skills = tree_data.skills
-	# Wave 2: three wider columns on the centred panel; four tiny cards were
-	# the "empty grey sheet with cramped tiles" of the eyes-on review.
-	skill_grid.columns = 3 if skill_grid.get_viewport().get_visible_rect().size.x >= 900.0 else 2
-	skill_grid.add_theme_constant_override("h_separation", 14)
-	skill_grid.add_theme_constant_override("v_separation", 14)
+	var wide := skill_grid.get_viewport().get_visible_rect().size.x >= 900.0
+	skill_grid.columns = 3 if wide else 2
+	skill_grid.add_theme_constant_override("h_separation", 16 if wide else 12)
+	skill_grid.add_theme_constant_override("v_separation", 16 if wide else 12)
 	for skill_id in skills:
 		var skill = skills[skill_id]
 		var btn = SkillButtonScene.instantiate()

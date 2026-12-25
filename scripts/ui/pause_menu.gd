@@ -8,9 +8,12 @@ var _modifiers: Label
 var _resume: Button
 var _telemetry: Label
 var _options: VBoxContainer
+var _primary_row: BoxContainer
+var _secondary_grid: GridContainer
 var _guard: VBoxContainer
 var _cancel: Button
 var _restart_button: Button
+var _dock_scroll: ScrollContainer
 
 
 func _ready() -> void:
@@ -72,13 +75,13 @@ func _build() -> void:
 	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	photo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	photo.modulate.a = 0.36
+	photo.modulate.a = 0.44
 	photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(photo)
 	photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var bg := TextureRect.new()
-	bg.texture = CraftThemeBridge.rail_scrim(0.54, 0.28)
+	bg.texture = CraftThemeBridge.rail_scrim(0.46, 0.20)
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.name = "BG"
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -92,37 +95,22 @@ func _build() -> void:
 	_telemetry = Label.new()
 	_telemetry.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_telemetry.add_theme_font_override("font", ThemeProvider.mono_font())
-	_telemetry.add_theme_font_size_override("font_size", 18)
+	_telemetry.add_theme_font_size_override("font_size", 16)
 	_telemetry.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
-	_telemetry.add_theme_constant_override("line_spacing", 6)
-	_telemetry.add_theme_stylebox_override("normal", CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.PLATE, 20.0))
+	_telemetry.add_theme_constant_override("line_spacing", 4)
+	_telemetry.add_theme_stylebox_override("normal", CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.PLATE, 18.0))
+	_telemetry.draw.connect(func() -> void:
+		_telemetry.draw_rect(Rect2(12.0, 2.0, minf(52.0, maxf(0.0, _telemetry.size.x - 24.0)), 2.0), ThemeProvider.COLOR_SODIUM))
 	add_child(_telemetry)
-
-	var fit := func() -> void:
-		var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
-		var available := size / unit
-		dock.scale = Vector2.ONE * unit
-		_telemetry.scale = dock.scale
-		var edge: float = maxf(24.0, available.x * 0.06)
-		var dock_w: float = minf(560.0, available.x - edge * 2.0)
-		var dock_h: float = minf(620.0, available.y - 32.0)
-		var room := available.x - edge * 2.0 - dock_w - 32.0
-		_telemetry.visible = room >= 300.0
-		_telemetry.size = Vector2(clampf(room, 300.0, 380.0), 0)
-		_telemetry.position = Vector2(available.x - edge - _telemetry.size.x, (available.y - _telemetry.size.y) * 0.5) * unit
-		dock.size = Vector2(dock_w, dock_h)
-		dock.position = Vector2(edge, (available.y - dock_h) * 0.5) * unit
-	get_viewport().size_changed.connect(fit)
-	dock.tree_exiting.connect(get_viewport().size_changed.disconnect.bind(fit), CONNECT_ONE_SHOT)
-	fit.call()
 
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
+	_dock_scroll = scroll
 	dock.add_child(scroll)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 10)
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_options = vb
 	scroll.add_child(vb)
@@ -156,62 +144,128 @@ func _build() -> void:
 
 	UnslopThemeStyler.UIWindowFrame.apply(dock, t)
 
-	t.add_theme_font_size_override("font_size", 32)
+	t.add_theme_font_size_override("font_size", 30)
 	_modifiers = Label.new()
 	_modifiers.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_modifiers.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
-	_modifiers.add_theme_font_size_override("font_size", 16)
+	_modifiers.add_theme_font_size_override("font_size", 15)
 	vb.add_child(_modifiers)
 	_refresh_modifiers()
 
-	# Primary Resume CTA with warm sodium bar.
-	_resume = _ed_btn(vb, "resume", func() -> void:
+	# Tier 1 — Primary Action Column: Resume, Inventory, Settings, Save & Quit.
+	var primary_col := VBoxContainer.new()
+	primary_col.name = &"PrimaryActions"
+	primary_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	primary_col.add_theme_constant_override("separation", 6)
+	vb.add_child(primary_col)
+
+	_resume = _ed_btn(primary_col, "resume", func() -> void:
 		UIManager.close(&"pause")
 		GameManager.resume_game())
 	CraftThemeBridge.prepare_editorial(_resume, true)
-	_resume.add_theme_stylebox_override(&"normal", UnslopThemeStyler.finish_box(
-		_resume.get_theme_stylebox(&"normal"), UnslopThemeStyler.Finish.CARD_LIT))
+	var resume_normal := StyleBoxFlat.new()
+	resume_normal.bg_color = Color(UnslopThemeStyler.ELEVATED, 0.96)
+	resume_normal.border_color = ThemeProvider.COLOR_SODIUM
+	resume_normal.border_width_left = 4
+	resume_normal.border_width_top = 1
+	resume_normal.border_width_right = 1
+	resume_normal.border_width_bottom = 1
+	resume_normal.set_corner_radius_all(3)
+	resume_normal.content_margin_left = 18.0
+	resume_normal.content_margin_right = 18.0
+	resume_normal.content_margin_top = 8.0
+	resume_normal.content_margin_bottom = 8.0
+	_resume.add_theme_stylebox_override(&"normal", resume_normal)
+	_resume.add_theme_color_override(&"font_color", UnslopThemeStyler.GOLD_HOT)
 	_resume.custom_minimum_size.y = 56.0
 	_resume.add_theme_font_override("font", ThemeProvider.heading_font())
 	_resume.add_theme_font_size_override("font_size", 22)
 
-	# Two clean borderless typographic columns (no repetitive dark boxes).
+	_primary_row = BoxContainer.new()
+	_primary_row.name = &"PrimaryLinks"
+	_primary_row.vertical = true
+	_primary_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_primary_row.add_theme_constant_override("separation", 4)
+	primary_col.add_child(_primary_row)
+
+	var inv_btn := _ed_btn(_primary_row, "inventory", func() -> void: UIManager.open(&"inventory"))
+	var cfg_btn := _ed_btn(_primary_row, "settings", func() -> void: UIManager.open(&"settings"))
+	for pbtn: Button in [inv_btn, cfg_btn]:
+		pbtn.add_theme_font_override("font", ThemeProvider.heading_font())
+		pbtn.add_theme_font_size_override("font_size", 19)
+		pbtn.add_theme_color_override(&"font_color", UnslopThemeStyler.INK)
+		pbtn.custom_minimum_size.y = maxf(48.0, UISFX.pulse_touch_height())
+
+	var leave := _ed_btn(primary_col, "PAUSE_SAVE_QUIT", func() -> void:
+		SaveSystem.save_all()
+		GameManager.quit_game())
+	leave.add_theme_font_override("font", ThemeProvider.heading_font())
+	leave.add_theme_font_size_override("font_size", 17)
+	leave.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT)
+	leave.custom_minimum_size.y = maxf(48.0, UISFX.pulse_touch_height())
+
+	# Hairline divider separating hero navigation from secondary utility tools.
+	CraftThemeBridge.add_rule(vb, 42.0)
+
+	# Tier 2 — Quiet Grouped Secondary Utility Strip.
 	var grid := GridContainer.new()
+	grid.name = &"SecondaryUtilities"
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 28)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 4)
 	CraftThemeBridge.inset_rows(grid)
+	_secondary_grid = grid
 	vb.add_child(grid)
 
-	_ed_btn(grid, "inventory", func() -> void: UIManager.open(&"inventory"))
-	_ed_btn(grid, "CODEX_TITLE", func() -> void: UIManager.open_codex(&"journal"))
-	_ed_btn(grid, "SHOP_COINS", func() -> void: _open_card("Shop"))
-	_ed_btn(grid, "CRAFT_UPGRADE", func() -> void: _open_card("FlashlightUpgrade"))
-	_ed_btn(grid, "SKILL_TREE_TITLE", func() -> void: UIManager.open(&"skill_tree"))
-	_ed_btn(grid, "PHOTO_MODE", func() -> void:
-		UIManager.close(&"pause")
-		GameManager.resume_game()
-		UIManager.toggle_photo())
-	CraftThemeBridge.add_rule(vb)
-	var system := HBoxContainer.new()
-	system.add_theme_constant_override("separation", 28)
-	vb.add_child(system)
-	_ed_btn(system, "settings", func() -> void: UIManager.open(&"settings"))
-	_restart_button = _ed_btn(system, "restart", func() -> void:
+	var utility_btns: Array[Button] = [
+		_ed_btn(grid, "CODEX_TITLE", func() -> void: UIManager.open_codex(&"journal")),
+		_ed_btn(grid, "CRAFT_UPGRADE", func() -> void: _open_card("FlashlightUpgrade")),
+		_ed_btn(grid, "SKILL_TREE_TITLE", func() -> void: UIManager.open(&"skill_tree")),
+		_ed_btn(grid, "SHOP_COINS", func() -> void: _open_card("Shop")),
+		_ed_btn(grid, "PHOTO_MODE", func() -> void:
+			UIManager.close(&"pause")
+			GameManager.resume_game()
+			UIManager.toggle_photo()),
+		_ed_btn(grid, "back_menu", func() -> void: FadeTransition.fade_to(func() -> void: GameManager.return_to_menu())),
+	]
+	_restart_button = _ed_btn(grid, "restart", func() -> void:
 		_options.hide()
 		_guard.show()
 		scroll.scroll_vertical = 0
 		_cancel.grab_focus())
+	for ubtn: Button in utility_btns:
+		ubtn.add_theme_font_size_override("font_size", 16)
+		ubtn.add_theme_color_override(&"font_color", ThemeProvider.COLOR_CAPTION_WHITE)
+	_restart_button.add_theme_font_size_override("font_size", 16)
+	_restart_button.add_theme_color_override(&"font_color", ThemeProvider.COLOR_DANGER_TEXT)
 
-	CraftThemeBridge.add_rule(vb)
-	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 28)
-	vb.add_child(foot)
-	_ed_btn(foot, "back_menu", func() -> void: FadeTransition.fade_to(func() -> void: GameManager.return_to_menu()))
-	var leave := _ed_btn(foot, "PAUSE_SAVE_QUIT", func() -> void:
-		SaveSystem.save_all()
-		GameManager.quit_game())
-	leave.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT)
+	var fit := func() -> void:
+		var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+		var available := size / unit
+		var compact := available.y <= 440.0
+		dock.scale = Vector2.ONE * unit
+		_telemetry.scale = dock.scale
+		_primary_row.vertical = not compact
+		_primary_row.add_theme_constant_override("separation", 12 if compact else 4)
+		_resume.custom_minimum_size.y = 50.0 if compact else 56.0
+		vb.add_theme_constant_override("separation", 6 if compact else 10)
+		primary_col.add_theme_constant_override("separation", 4 if compact else 6)
+		var edge: float = 16.0 if compact else maxf(28.0, available.x * 0.05)
+		var dock_w: float = minf(560.0 if compact else 500.0, available.x - edge * 2.0)
+		var max_h: float = available.y - (16.0 if compact else 40.0)
+		var content_h: float = vb.get_combined_minimum_size().y + 34.0
+		var dock_h: float = max_h if compact else minf(maxf(content_h, 460.0), max_h)
+		var room := available.x - edge * 2.0 - dock_w - 32.0
+		_telemetry.visible = room >= 260.0
+		_telemetry.size = Vector2(clampf(room, 240.0, 300.0), 0.0)
+		var tele_h: float = _telemetry.get_combined_minimum_size().y
+		_telemetry.position = Vector2(available.x - edge - _telemetry.size.x, available.y - edge - tele_h) * unit
+		dock.size = Vector2(dock_w, dock_h)
+		dock.position = Vector2(edge, (available.y - dock_h) * 0.5) * unit
+	get_viewport().size_changed.connect(fit)
+	dock.tree_exiting.connect(get_viewport().size_changed.disconnect.bind(fit), CONNECT_ONE_SHOT)
+	fit.call_deferred()
+	fit.call()
 
 
 func _restart() -> void:

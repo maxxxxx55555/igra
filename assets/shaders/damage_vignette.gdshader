@@ -19,9 +19,16 @@ uniform float edge_width : hint_range(0.05, 0.5) = 0.30;
 
 void fragment() {
     vec2 c = SCREEN_UV - 0.5;
-    float d = length(c) * 1.4142;
-    float mask = smoothstep(1.0 - edge_width, 1.0, d);
-    float beat = 0.55 + 0.45 * cos(age * pulse_bpm * 6.283185 / 60.0);
-    float a = mask * (0.68 + 0.32 * mask) * strength * beat;
-    COLOR = vec4(tint.rgb, a);
+    vec2 ec = c * vec2(1.0, 1.12);
+    float d = length(ec) * 1.4142;
+    // Organic radial edge wobble breaks up synthetic circular vignette banding.
+    float ang = atan(c.y, c.x);
+    float wobble = 0.045 * sin(ang * 5.0 + 1.1) * cos(ang * 3.0 - 0.7);
+    float mask = smoothstep(1.0 - edge_width + wobble, 1.04, d);
+    // Double-beat lub-dub pulse driven strictly by `age` (never TIME): peaks at 0 on hit.
+    float phase = fract(age * pulse_bpm / 60.0);
+    float beat = clamp(0.46 + 0.54 * max(exp(-pow(min(phase, 1.0 - phase) * 5.8, 2.0)), 0.58 * exp(-pow((phase - 0.28) * 7.2, 2.0))) * step(0.0, age), 0.0, 1.0);
+    vec3 col = mix(tint.rgb, tint.rgb * 0.42, smoothstep(0.5, 1.0, mask) * 0.55);
+    float a = mask * (0.64 + 0.36 * mask) * strength * beat;
+    COLOR = vec4(col, a);
 }

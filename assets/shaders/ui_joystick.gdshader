@@ -69,7 +69,10 @@ void fragment() {
 	glass *= 1.0 - 0.62 * lip;
 	glass += arrow_color.rgb * 0.075 * smoothstep(0.35, 0.95, facing) * smoothstep(0.42, 0.74, depth) * (1.0 - smoothstep(0.76, 0.93, depth));
 	glass += base_rim.rgb * TARNISH * 0.13 * smoothstep(0.80, 0.97, depth) * smoothstep(0.30, 1.0, -facing);
-	vec4 pad = vec4(glass, (0.40 + 0.26 * depth * depth) * disc(span, glass_edge + 0.6));
+	vec4 pad = vec4(glass, (0.42 + 0.28 * depth * depth) * disc(span, glass_edge + 0.6));
+	// Outer contact halo guarantees silhouette legibility over both dark alleys and bright sodium puddles.
+	float outer_halo = (1.0 - smoothstep(0.4, 3.2, abs(span - radius - 0.6))) * step(radius - 0.6, span);
+	pad = over(pad, vec3(0.012, 0.016, 0.022), 0.68 * outer_halo);
 
 	// The thumb warms the glass it rests on.
 	vec2 knob = point - knob_offset;
@@ -84,13 +87,13 @@ void fragment() {
 	float major = tick(folded, vec2(1.0, 0.0), radius * 0.70, outer_end, radius * 0.040);
 	float minor = tick(folded, vec2(0.70711, 0.70711), radius * 0.78, outer_end, radius * 0.021);
 	minor = max(minor, 0.62 * tick(folded, vec2(0.92388, 0.38268), radius * 0.83, outer_end, radius * 0.015));
-	float lean = smoothstep(0.72, 0.99, dot(bearing, knob_offset / max(length(knob_offset), 0.0001)));
-	lean *= smoothstep(0.10, 0.45, deflection);
-	vec3 brass = mix(base_rim.rgb, knob_rim.rgb, 0.18) * TARNISH * patina;
-	vec3 tick_ink = mix(brass * (0.88 + 0.30 * facing), knob_rim.rgb, lean);
-	pad = over(pad, base_color.rgb * 0.25, 0.55 * max(major, minor) * (1.0 - lean));
-	pad = over(pad, tick_ink, mix(0.60, 0.98, lean) * major + mix(0.40, 0.85, lean) * minor * (1.0 - major));
-	pad = over(pad, sodium.rgb, 0.20 * lean * smoothstep(0.60, 0.92, depth) * disc(span, glass_edge));
+	float lean = smoothstep(0.68, 0.99, dot(bearing, knob_offset / max(length(knob_offset), 0.0001)));
+	lean *= smoothstep(0.10, 0.42, deflection);
+	vec3 brass = mix(base_rim.rgb, knob_rim.rgb, 0.20) * TARNISH * patina;
+	vec3 tick_ink = mix(brass * (0.90 + 0.30 * facing), knob_rim.rgb, lean);
+	pad = over(pad, base_color.rgb * 0.22, 0.58 * max(major, minor) * (1.0 - lean));
+	pad = over(pad, tick_ink, mix(0.64, 1.0, lean) * major + mix(0.42, 0.88, lean) * minor * (1.0 - major));
+	pad = over(pad, sodium.rgb, (0.24 * lean + 0.08 * lean * smoothstep(0.75, 0.96, depth)) * smoothstep(0.56, 0.94, depth) * disc(span, glass_edge));
 
 	// Bezel: a dark seat, two chamfers, a blackened outer edge.
 	float across = (span - radius + wide * 0.5) / (wide * 0.5);
@@ -112,7 +115,7 @@ void fragment() {
 	// Spun metal throws the lamp back in two opposite fans; the dish is lit on its far wall.
 	float fans = cap_facing * cap_facing;
 	vec3 face = knob_color.rgb * (0.84 + 1.10 * fans * fans * smoothstep(0.06, 0.55, dish));
-	face *= 0.96 + 0.05 * sin(reach * 2.4) * smoothstep(0.10, 0.40, dish);
+	face *= 0.95 + 0.055 * sin(reach * 3.1) * smoothstep(0.12, 0.42, dish);
 	face *= 1.0 - 0.50 * smoothstep(0.42, 0.85, dish + 0.12 * cap_facing);
 	face += brass * 0.09 * smoothstep(0.34, 0.80, dish) * smoothstep(0.25, 1.0, -cap_facing);
 	face += sodium.rgb * press_amount * (0.03 + 0.30 * smoothstep(0.50, 0.86, dish));

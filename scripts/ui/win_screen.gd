@@ -27,6 +27,8 @@ func _ready() -> void:
 			_title.modulate.a = 1.0
 			_subtitle.modulate.a = 1.0
 			_refresh()
+			if not has_meta(&"_tls_reveal_tween"):
+				_LAYOUT.reveal(self)
 			if _more_btn.is_inside_tree():
 				_more_btn.grab_focus())
 	# the screen opens on the state change, a moment before the ending is worked out: it showed the one left from before
@@ -70,6 +72,7 @@ func _build() -> void:
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_subtitle.add_theme_color_override("font_color", UnslopThemeStyler.INK)
 	vb.add_child(_subtitle)
+	CraftThemeBridge.add_rule(vb, 48.0)
 
 	_stats = Label.new()
 	_LAYOUT.style_stats(_stats)

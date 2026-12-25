@@ -16,12 +16,16 @@ func _ready() -> void:
 	for child: Node in original.get_children():
 		child.reparent(body, false)
 	original.queue_free()
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_title.add_theme_font_override("font", ThemeProvider.heading_font())
-	_title.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT)
+	_title.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT)
+	_title.add_theme_color_override("font_outline_color", ThemeProvider.COLOR_BG_DARK)
+	_title.add_theme_constant_override("outline_size", 2)
 	_LAYOUT.style_stats(lbl_stats)
+	lbl_stats.add_theme_font_override("font", ThemeProvider.mono_font())
 	CraftThemeBridge.prepare_action(btn_restart, true)
 	CraftThemeBridge.prepare_action(btn_menu)
+	btn_menu.theme_type_variation = &"EditorialLink"
 	LocalizationManager.language_changed.connect(_localize)
 	btn_restart.pressed.connect(_on_restart)
 	btn_menu.pressed.connect(_on_menu)
@@ -35,6 +39,8 @@ func show_game_over() -> void:
 	if _reveal != null and _reveal.is_valid():
 		_reveal.kill()
 	_reveal = _LAYOUT.reveal(_screen)
+	if is_instance_valid(btn_restart) and btn_restart.is_inside_tree():
+		btn_restart.grab_focus()
 
 
 func _localize(_locale: String = "") -> void:

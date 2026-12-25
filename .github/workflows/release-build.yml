@@ -96,6 +96,8 @@ jobs:
         run: |
           python tools/release/prod_ads_preflight.py --check-env
           python tools/release/check_android_presets.py --version "${TAG#v}" --version-code "$ANDROID_VERSION_CODE"
+          python tools/release/check_live_privacy.py --wait-seconds 30
+          python tools/release/verify_release_chain.py
           report="$RELEASE_STAGE/ci-audit.json"
           python tools/ci_workflow_auditor.py --repo-root . --target-version "${TAG#v}" --out "$report"
           python -c 'import json, sys; sys.exit(json.load(sys.stdin)["warn_count"] != 0)' < "$report"
