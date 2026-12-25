@@ -31,7 +31,8 @@ func _ready() -> void:
 		printerr("FAIL test profile is not isolated")
 		get_tree().quit(1)
 		return
-	get_tree().create_timer(95.0, true, false, true).timeout.connect(_timeout)
+	# Each isolated route loads all 11 districts, including cold assets on busy CI hosts.
+	get_tree().create_timer(240.0, true, false, true).timeout.connect(_timeout)
 	_run.call_deferred(args[0])
 
 func _run_isolated(route: String) -> bool:
@@ -419,6 +420,7 @@ func _check_audio() -> void:
 	var grid := PowerGrid.get_district(&"suburbs")
 	var saved_stage := grid.stage
 	MusicManager._on_district_entered(&"suburbs")
+	_check(MusicManager._preload_keep.has(MusicManager.AMBIENCE_LIT_BY_DISTRICT[&"suburbs"]), "lit bed prefetched before restoration")
 	for kind: int in [Mood.AMBIENT, Mood.AMBIENT, Mood.TENSION, Mood.BATTLE, Mood.MENU]:
 		var outgoing := MusicManager._active
 		var start_gain := outgoing.volume_linear
@@ -443,6 +445,13 @@ func _check_audio() -> void:
 		_check(absf(incoming.volume_linear / target_gain - sqrt(0.5)) < 0.001, "sine fade")
 		tween.custom_step(MusicManager.FADE_TIME)
 		_check(incoming.playing and not outgoing.playing and outgoing.stream == null, "single bed after fade")
+		if kind == Mood.AMBIENT and not lit_swap:
+			MusicManager._turn_over_bed()
+			var rotated := MusicManager._active
+			MusicManager._fade.custom_step(MusicManager.FADE_TIME * 0.5)
+			_check(rotated != incoming and rotated.playing and incoming.playing, "same recording rotates without a silent gap")
+			_check(absf(Vector2(rotated.volume_linear, incoming.volume_linear).length() - target_gain) < 0.001, "constant power on rotation")
+			MusicManager._fade.custom_step(MusicManager.FADE_TIME)
 	grid.stage = saved_stage
 	MusicManager._on_district_stage_changed(&"suburbs", grid.stage)
 	MusicManager.set_mood(Mood.AMBIENT)
@@ -473,4 +482,14 @@ func _check_audio() -> void:
 	_check(is_equal_approx(ducker._db, -6.0), "strongest concurrent duck")
 	ducker._tween.custom_step(2.0)
 	_check(is_zero_approx(ducker._db), "duck recovery")
+	UISFX.play_craft("sfx_district_restored_sting.ogg", &"UI", -8.0)
+	await get_tree().create_timer(0.10, true, false, true).timeout
+	UISFX.play_craft("sfx_district_restored_sting.ogg", &"UI", -8.0)
+	var stings := 0
+	for voice in UISFX.get_children():
+		if voice is AudioStreamPlayer and voice.playing and voice.stream == preload("res://assets/audio/craft/sfx_district_restored_sting.ogg"):
+			stings += 1
+			voice.stop()
+			voice.queue_free()
+	_check(stings == 1, "one restoration sting beyond the click debounce")
 	MusicManager.set_process(true)

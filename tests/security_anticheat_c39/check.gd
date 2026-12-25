@@ -24,6 +24,8 @@ func _ready() -> void:
 		QaLaunchGuard._owned_snapshot = snap
 	await get_tree().process_frame
 	_check_saves()
+	_check_recovery()
+	_check_signers()
 	_check_runtime()
 	await preload("res://tests/security_anticheat_c39/combat.gd").run(self)
 	_check_policy()
@@ -83,6 +85,78 @@ func _check_saves() -> void:
 	check(SaveSystem._read_validated(legacy_path, 3).get("run", {}).get("play_time") == 81, "signed legacy time survives reload")
 	_put(legacy_path, legacy)
 	check(SaveSystem._read_validated(legacy_path, 3).is_empty(), "reject unsigned replay")
+
+func _check_recovery() -> void:
+	var path := SaveSystem._get_slot_path(2)
+	var payload := {"version": 3, "slot_id": 2, "run_id": SaveSystem._new_run_id(),
+		"wallet": {"coins": 8}, "speedrun": {"eligible": true}}
+	check(SaveSystem._write_atomic(path, payload), "create recovery baseline")
+	var backup := FileAccess.get_file_as_bytes(path)
+	payload.wallet.coins = 9
+	check(SaveSystem._write_atomic(path, payload), "commit next generation")
+	var head := FileAccess.get_file_as_bytes(path)
+	SecurityVault._write(path + ".tmp", head)
+	SecurityVault._write(path, backup)
+	var latest := SaveSystem._read_validated(path, 2)
+	check(latest.wallet.coins == 9 and latest.speedrun.eligible, "committed stage wins after interrupted rename")
+	for fragment: PackedByteArray in [PackedByteArray(), head.slice(0, 10), head.slice(0, head.size() - 1),
+			"not JSON".to_utf8_buffer(), "{\"data_json\":".to_utf8_buffer()]:
+		check(SecurityVault._write(path, fragment) == OK, "simulate interrupted write")
+		var restored := SaveSystem._read_validated(path, 2)
+		check(restored.get("wallet", {}).get("coins") == 8 and restored.speedrun.eligible
+			and not restored.get("tampered", false), "crash preserves medals and authenticated baseline")
+	var events := preload("res://scripts/security/security_log.gd").read()
+	check(not events.is_empty() and events.back().detail == "crash recovery .bak", "audit crash recovery")
+	SecurityVault._write(path, head)
+	check(SaveSystem._read_validated(path, 2).speedrun.eligible, "crash did not taint anchor")
+	for attack in ["forged JSON", "bad tag", "rollback", "empty object"]:
+		payload.wallet.coins = 8
+		check(SaveSystem._write_atomic(path, payload), "fresh baseline for " + attack)
+		backup = FileAccess.get_file_as_bytes(path)
+		payload.wallet.coins = 9
+		check(SaveSystem._write_atomic(path, payload), "fresh head for " + attack)
+		head = FileAccess.get_file_as_bytes(path)
+		match attack:
+			"forged JSON":
+				_put(path, {"data_json": "{\"coins\":999}", "hmac": "0".repeat(64)})
+			"bad tag":
+				var edited := head.duplicate()
+				edited[-1] ^= 1
+				SecurityVault._write(path, edited)
+			"rollback":
+				SecurityVault._write(path, backup)
+			"empty object":
+				_put(path, {})
+		var recovered := SaveSystem._read_validated(path, 2)
+		check(recovered.get("tampered", false) and not recovered.speedrun.eligible
+			and recovered.wallet.coins == 8, "reject " + attack)
+		SecurityVault._write(path, head)
+		check(SaveSystem._read_validated(path, 2).get("tampered", false), "disqualification persists on disk")
+		SecurityVault._write(path, PackedByteArray())
+		check(SaveSystem._read_validated(path, 2).get("tampered", false), "later crash cannot clear a penalty")
+		SecurityVault._write(path, head)
+	check(SaveSystem._write_atomic(path, payload), "advance past the earlier backup")
+	SecurityVault._write(path + ".bak", backup)
+	SecurityVault._write(path, PackedByteArray())
+	check(SaveSystem._read_validated(path, 2).get("tampered", false), "older signed backup cannot masquerade as immediate predecessor")
+
+
+func _check_signers() -> void:
+	var old_pin := "A1".repeat(32)
+	var new_pin := "b2".repeat(32)
+	var report := {"play_installer": true, "signing_sha256": ["C3".repeat(32), new_pin]}
+	check(not SecurityVault.identity_mismatch(report, ""), "empty pinning is disabled")
+	check(not SecurityVault.identity_mismatch(report, old_pin + "," + "B2: ".repeat(31) + "B2"), "second allowed signer")
+	check(not SecurityVault.identity_mismatch(report, "sha256:" + old_pin + "; " + new_pin), "rotated signer in manifest")
+	check(SecurityVault.identity_mismatch(report, old_pin), "unknown Play signers")
+	check(SecurityVault.identity_mismatch(report, new_pin.left(63) + ";" + old_pin), "no partial fingerprint match")
+	report.play_signer_match = true
+	check(not SecurityVault.identity_mismatch(report, old_pin), "native signing history is authoritative")
+	report.play_signer_match = false
+	check(SecurityVault.identity_mismatch(report, new_pin), "native mismatch is authoritative")
+	report.play_installer = false
+	check(not SecurityVault.identity_mismatch(report, old_pin), "pinning limited to Play")
+
 
 func _check_runtime() -> void:
 	InventoryManager.from_dict({"slots": [{"item_id": "scrap", "count": 2}]})

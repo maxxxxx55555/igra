@@ -1310,9 +1310,9 @@ func _try_pulse(milliseconds: int, gap_ms: int = 0) -> bool:
 	return true
 
 
-func _network_pulse(milliseconds: int, full: bool = false) -> void:
-	# A real network milestone takes precedence over a delayed shot accent.
-	if (_pending_pulse_ms > 0 and not _hit_pending) or not _can_pulse():
+func _priority_pulse(milliseconds: int, full: bool = false) -> void:
+	# Hurt and network cues outrank hit taps. FULL wins even if the lamp is still queued.
+	if not _can_pulse() or (_pending_pulse_ms > 0 and not _hit_pending and not full):
 		return
 	_hit_pending = false
 	_pending_pulse_ms = milliseconds
@@ -1366,11 +1366,11 @@ func _pickup_pulse(_id: StringName, _amount: int) -> void:
 func _relay_pulse() -> void:
 	# The fourth coil also ignites the street. Reserve that beat for the lamp.
 	if Wave2Flow.parts_collected() != 4:
-		_network_pulse(18)
+		_priority_pulse(18)
 
 
 func _lamp_pulse(_id: String) -> void:
-	_network_pulse(38)
+	_priority_pulse(38)
 
 
 func _switch_pulse(_id: StringName, _district: StringName) -> void:
@@ -1378,7 +1378,7 @@ func _switch_pulse(_id: StringName, _district: StringName) -> void:
 
 
 func _fusebox_pulse(_district_index: int) -> void:
-	_network_pulse(FULL_FIRST_MS, true)
+	_priority_pulse(FULL_FIRST_MS, true)
 
 
 func _light_audio_ready() -> bool:
@@ -1445,7 +1445,6 @@ func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, _type: EnemyRo
 	## ate the whole 240s deadline. grant_iframes() below feeds both cases.
 	if _iframes > 0.0 or GameManager.is_win() or hp <= 0.0:  # a dead player is not killed a second time (deaths were counted per hit)
 		return
-	_since_hurt = 0.0
 	# Winnability: «mercy i-frames» — после попадания 0.8 с неуязвимости.
 	# В P3 Архитектора милли + луч + сферы + тени били по 3-4 хита в секунду
 	# (до 48 урона/с), и никакой реген не спасал от мгновенной смерти.
@@ -1453,6 +1452,7 @@ func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, _type: EnemyRo
 	# on every hit taken, where _iframes is only granted by dodge/revive.
 	if _damage_grace_timer > 0.0:
 		return
+	_since_hurt = 0.0
 	_damage_grace_timer = _DAMAGE_GRACE_SEC
 	_note_attacker(_src_pos)
 	# Winnability: кап одиночного удара. В бою с Архитектором связка
@@ -1465,7 +1465,7 @@ func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, _type: EnemyRo
 	if _src_pos != Vector3.ZERO:
 		EventBus.player_damage_direction.emit(amount, _src_pos)  # 3.15 — индикатор направления урона
 	EventBus.player_damaged.emit(amount)
-	_pulse(55)
+	_priority_pulse(55)
 
 	if hp <= 0.0:
 		gameplay_active = false
