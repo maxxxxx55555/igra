@@ -127,6 +127,6 @@ static func magazine(pack: Resource, id: StringName, progress: float) -> Transfo
 
 static func _about(pack: Resource, id: StringName, shift: Vector3, turn: Vector3) -> Transform3D:
 	var pivots: PackedVector3Array = kit(pack, id).get("pivots", PackedVector3Array())
-	var wrist := pivots[1] if pivots.size() > 1 else Vector3.ZERO
+	var pivot := pivots[1] if pivots.size() > 1 else Vector3.ZERO
 	var spin := Basis.from_euler(turn)
-	return Transform3D(spin, wrist + shift - spin * wrist)
+	return Transform3D(spin, pivot + shift - spin * pivot)

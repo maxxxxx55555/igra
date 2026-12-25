@@ -46,7 +46,7 @@ func _localize(_locale: String = "") -> void:
 	lbl_stats.text = LocalizationManager.tf("GAME_OVER_STATS", [time, kills])
 
 func _on_restart() -> void:
-	if not InputService.accept_action(self, &"retry"):
+	if not preload("res://scripts/core/input_service.gd").accept_action(self, &"retry"):
 		return
 	get_tree().paused = false
 	Routes.restart_game()

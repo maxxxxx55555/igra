@@ -8,14 +8,14 @@
     },
     "audit_and_patch_mobile": {
       "exit": 0,
-      "stdout": "{\n  \"report\": \"C:\\\\Users\\\\Maxsim\\\\Desktop\\\\TLS_v2_release\\\\MOBILE_AUDIT_REPORT.json\",\n  \"report_sha256\": \"a926e1bbaafafc5b8287af97f7969c55841d01c1609ce6ef7eef286c538584ef\",\n  \"gate_pass\": true,\n  \"project_godot_status\": \"CLEAN\",\n  \"wifi_hits\": 0,\n  \"collision_findings\": 0,\n  \"ui_findings\": 0,\n  \"asset_issues\": 0,\n  \"repo_total_mb\": 44.91\n}"
+      "stdout": "{\n  \"report\": \"C:\\\\Users\\\\Maxsim\\\\Desktop\\\\TLS_c42_rc\\\\MOBILE_AUDIT_REPORT.json\",\n  \"report_sha256\": \"8150d3b859041ee1facc79255deec3113fd35a9dced9a35d82ccf68e46c5f49e\",\n  \"gate_pass\": true,\n  \"project_godot_status\": \"CLEAN\",\n  \"wifi_hits\": 0,\n  \"collision_findings\": 0,\n  \"ui_findings\": 0,\n  \"asset_issues\": 0,\n  \"repo_total_mb\": 42.88\n}"
     },
     "optimize_mobile_media_verify": {
       "exit": 0,
-      "stdout": "{\n  \"manifest\": \"C:\\\\Users\\\\Maxsim\\\\Desktop\\\\TLS_v2_release\\\\MEDIA_OPTIMIZATION_MANIFEST.json\",\n  \"manifest_sha256\": \"f48d0020dc90e5aa3cadfd88e30b247c65e84ea2879191cc6686f497c8baee1f\",\n  \"gate_pass\": true,\n  \"summary\": {\n    \"audio_total\": 235,\n    \"audio_failed\": 0,\n    \"audio_refs_updated_files\": 0,\n    \"textures_total\": 613,\n    \"textures_failed\": 0,\n    \"total_media_mb\": 31.77\n  }\n}"
+      "stdout": "{\n  \"manifest\": \"C:\\\\Users\\\\Maxsim\\\\Desktop\\\\TLS_c42_rc\\\\MEDIA_OPTIMIZATION_MANIFEST.json\",\n  \"manifest_sha256\": \"eb927878e2ebc8f25b0a9b4545d9877c4cf83e8778a6239e41460ff408380247\",\n  \"gate_pass\": true,\n  \"summary\": {\n    \"audio_total\": 235,\n    \"audio_failed\": 0,\n    \"audio_refs_updated_files\": 0,\n    \"textures_total\": 590,\n    \"textures_failed\": 0,\n    \"total_media_mb\": 28.15\n  }\n}"
     },
     "repo_size_budget": {
-      "total_mb": 44.91,
+      "total_mb": 42.88,
       "max_mb": 75.0,
       "pass": true
     },

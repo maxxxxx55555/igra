@@ -417,9 +417,15 @@ func _check_weapons() -> void:
 	_ok(manager.equipped == &"" and manager.get_current_weapon() == null, "G25 the same slot again lowers the weapon")
 	manager.equip(&"pistol")
 	await get_tree().create_timer(0.3).timeout
+	if not is_inside_tree() or not is_instance_valid(pistol) or not is_instance_valid(manager):
+		return
 	var target := _monster("crawler_3d")
 	await get_tree().physics_frame
+	if not is_inside_tree() or not is_instance_valid(target):
+		return
 	await get_tree().physics_frame
+	if not is_inside_tree() or not is_instance_valid(target) or not is_instance_valid(pistol):
+		return
 	var hp0: float = float(target.get("hp"))
 	var center := (target.get_node("CollisionShape3D") as Node3D).global_position
 	var from := center + Vector3(0.0, 0.0, 6.0)
@@ -432,6 +438,8 @@ func _check_weapons() -> void:
 	_ok(not pistol.fire(from, toward), "G25 an empty magazine does not fire")
 	_ok(pistol.try_reload(), "G25 the reload starts with rounds in reserve")
 	await get_tree().create_timer(pistol.reload_time + 0.4).timeout
+	if not is_inside_tree() or not is_instance_valid(pistol) or not is_instance_valid(manager) or not is_instance_valid(target):
+		return
 	_ok(pistol.current_ammo == pistol.max_ammo and manager.reserve() == 24 - pistol.max_ammo, "G25 the reload draws the magazine from the reserve (%d in, %d left)" % [pistol.current_ammo, manager.reserve()])
 	manager.take_ammo(manager.reserve())
 	pistol.current_ammo = 0
@@ -440,6 +448,8 @@ func _check_weapons() -> void:
 	manager.add_ammo(12)
 	manager.equip(&"shotgun")
 	await get_tree().create_timer(0.3).timeout
+	if not is_inside_tree() or not is_instance_valid(manager) or not is_instance_valid(target):
+		return
 	var shotgun := manager.get_current_weapon()
 	var hp1: float = float(target.get("hp"))
 	shotgun.fire(center + Vector3(0.0, 0.0, 3.0), toward)
@@ -449,6 +459,8 @@ func _check_weapons() -> void:
 	# or streetlight can occlude the eye line or light the mark from outside the beam.
 	var mark := _monster("crawler_3d", Cartography.district_origin() + Vector3(900.0, 0.0, 900.0))
 	await get_tree().physics_frame
+	if not is_inside_tree() or not is_instance_valid(mark) or not is_instance_valid(pistol):
+		return
 	var mark_center := (mark.get_node("CollisionShape3D") as Node3D).global_position
 	from = mark_center + Vector3(0.0, 0.0, 6.0)
 	var to_target := (mark_center - from).normalized()

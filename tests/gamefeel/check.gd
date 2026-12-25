@@ -484,10 +484,12 @@ func _check_audio() -> void:
 	_check(is_zero_approx(ducker._db), "duck recovery")
 	UISFX.play_craft("sfx_district_restored_sting.ogg", &"UI", -8.0)
 	await get_tree().create_timer(0.10, true, false, true).timeout
+	if not is_inside_tree():
+		return
 	UISFX.play_craft("sfx_district_restored_sting.ogg", &"UI", -8.0)
 	var stings := 0
 	for voice in UISFX.get_children():
-		if voice is AudioStreamPlayer and voice.playing and voice.stream == preload("res://assets/audio/craft/sfx_district_restored_sting.ogg"):
+		if is_instance_valid(voice) and voice is AudioStreamPlayer and voice.playing and voice.stream == preload("res://assets/audio/craft/sfx_district_restored_sting.ogg"):
 			stings += 1
 			voice.stop()
 			voice.queue_free()

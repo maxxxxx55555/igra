@@ -118,6 +118,12 @@ func retire() -> void:
 func has_pending() -> bool:
 	return not _pending.is_empty()
 
+func wanted_count() -> int:
+	return _wanted.size()
+
+func pending_count() -> int:
+	return _pending.size()
+
 ## At engine shutdown there may be no further process_frame to poll.
 func clear() -> void:
 	retire()

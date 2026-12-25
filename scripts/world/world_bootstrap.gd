@@ -66,36 +66,44 @@ func _scene_ready() -> void:
 		# The world's _ready/deferred builders now own their textures. Never
 		# carry a second district cache into gameplay or back to the menu.
 		_release_samples()
-	elif not _warmed and _warm == null and scene.scene_file_path in [Routes.BOOT, Routes.LOADING]:
+	elif not _warmed and _warm == null and scene.scene_file_path == Routes.BOOT:
 		if DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
 			_curtain = scene as Control
 			_bar = scene.get_node_or_null(^"BootCurtain/Panel/VBox/Bar") as ProgressBar
-			_deadline_ms = Time.get_ticks_msec() + 4000
+			_deadline_ms = Time.get_ticks_msec() + 4500
 			_warm = _LOADER.new()
 			_warm.request_material_samples()
+			if is_instance_valid(_curtain) and _curtain.has_method("set_stage"):
+				_curtain.set_stage(20.0, "LOADING_STAGE_BOOT")
 			set_process(true)
 
-func _process(delta: float) -> void:
-	# Reduced motion can finish the authored loading scene on its first tick.
-	# Let its bar advance normally; only hold the tick which would change
-	# the route. A minimized window or failed upload must never trap input.
+func _process(_delta: float) -> void:
+	# Drive real monotonic shader warmup progress without ever snapping to 100%
+	# before the MaterialWarmup draw completes. A deadline prevents trapping input.
 	if Time.get_ticks_msec() >= _deadline_ms:
+		if is_instance_valid(_curtain) and _curtain.has_method("set_stage"):
+			_curtain.set_stage(100.0, "LOADING_STAGE_READY")
 		_release_samples()
 		return
-	if not _held and is_instance_valid(_curtain) and is_instance_valid(_bar) and _curtain.is_processing():
-		var duration := maxf(0.001, float(_curtain.get("duration")))
-		if SettingsManager.get_setting("reduce_ui_motion", false) or _bar.value + _bar.max_value * delta / duration >= _bar.max_value:
-			_held = true
-			_curtain.set_process(false)
 	if is_instance_valid(_warm_view):
 		return
 	_warm.collect_ready()
+	var total := maxi(1, int(_warm.wanted_count()))
+	var pending := int(_warm.pending_count())
+	var ratio := clampf(float(total - pending) / float(total), 0.0, 1.0)
+	if is_instance_valid(_curtain) and _curtain.has_method("set_stage"):
+		var stage_key := "LOADING_STAGE_BOOT" if ratio < 0.35 else "LOADING_STAGE_WARMUP"
+		_curtain.set_stage(20.0 + ratio * 55.0, stage_key)
 	if _warm.has_pending():
 		return
 	var materials: Array[ShaderMaterial] = _warm.material_samples()
 	if materials.is_empty():
+		if is_instance_valid(_curtain) and _curtain.has_method("set_stage"):
+			_curtain.set_stage(100.0, "LOADING_STAGE_READY")
 		_release_samples()
 		return
+	if is_instance_valid(_curtain) and _curtain.has_method("set_stage"):
+		_curtain.set_stage(88.0, "LOADING_STAGE_WARMUP")
 	# Loading artwork stays in the main viewport. UPDATE_ONCE submits real
 	# surfaces in a separate world even though nobody samples its output.
 	_warm_view = SubViewport.new()
@@ -146,6 +154,8 @@ func _finish_draw() -> void:
 		_warm_view = null
 		_warmed = true
 		set_process(false)
+		if is_instance_valid(_curtain) and _curtain.has_method("set_stage"):
+			_curtain.set_stage(100.0, "LOADING_STAGE_READY")
 		_release_curtain()
 
 func _release_curtain() -> void:

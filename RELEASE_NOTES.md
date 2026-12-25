@@ -6,6 +6,14 @@
 
 Android version `2.0.0` · `versionCode 21`.
 
+### Cycle 42 final RC closure changes
+
+- Merged all three Cycle 41 lanes (`cycle41/claude-visual-final-10of10`, `cycle41/codex-rc-anticheat-gamefeel`, and `cycle41/antigravity-release-hud-aab`) cleanly into `cycle42/rc-final-5star` with zero conflicts.
+- Updated bilingual privacy policy (`store/privacy-policy.html`, `store/privacy-policy-template.md`, `store/IARC_ANSWERS.md`) for December 25, 2026 covering Google Mobile Ads (Google AdMob `24.9.0`), UMP `4.0.0`, Google Play Billing `8.3.0` (4 SKUs), and Google Play In-App Review `2.0.2`, published to `origin/gh-pages` (`d6d89e9e6`), and added an offline scrollable **Privacy policy** viewer + browser link in `Settings -> Purchases and privacy`.
+- Replaced the fake snap-to-100% loading bar with truthful monotonic staged milestones (scene load -> district & lighting -> shader/audio warmup -> ready handoff) with localized EN/RU stage captions and non-blocking pulse animation.
+- Eliminated all strict-compile GDScript warnings (`headless_gate.py`: `0` warnings across `510` scripts) and all static Android bug shield blockers (`android_bug_shield.py --repo .`: `0` blockers).
+- Refreshed `data/integrity_manifest.json`, verified the unified headless + Python compliance matrix, and built local test APK `TLS_c42_rc_test.apk` (`159,026,903` bytes, `apksigner` v2 PASS, 16 KB ELF alignment PASS) plus `C42_FINAL_RC_PROOF.jpg`.
+
 ### Cycle 41 candidate changes
 
 - Compact small-phone 6-slot quick bar keeps all six slots touch-safe (`>= 48 px`), docks the bag clear of the right thumb arc (`overlaps=0`), and widens horizontal breathing room at `800x360` and `720x405` in RU and EN.

@@ -48,7 +48,7 @@ func refresh() -> void:
 		btn.refresh()
 
 func _on_unlock_requested(skill_id: StringName) -> void:
-	if not InputService.accept_action(self, &"upgrade"):
+	if not preload("res://scripts/core/input_service.gd").accept_action(self, &"upgrade"):
 		return
 	if SkillTreeManager.unlock_skill(skill_id):
 		refresh()

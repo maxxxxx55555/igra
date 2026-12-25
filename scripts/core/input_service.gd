@@ -195,12 +195,12 @@ func _end_press(button: BaseButton) -> void:
 
 
 # Per-control timestamps survive synchronous callbacks and expire with the screen.
-static func accept_action(owner: Node, action: StringName) -> bool:
+static func accept_action(target: Node, action: StringName) -> bool:
 	var key := StringName("_tap_" + String(action))
 	var now := Time.get_ticks_msec()
-	if now < int(owner.get_meta(key, 0)):
+	if now < int(target.get_meta(key, 0)):
 		return false
-	owner.set_meta(key, now + 220)
+	target.set_meta(key, now + 220)
 	return true
 
 

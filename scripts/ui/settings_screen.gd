@@ -3,6 +3,7 @@ extends Control
 const _RemapPanel := preload("res://scripts/ui/remap_panel.gd")
 const _LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
 const _DIFFICULTY_SCREEN := preload("res://scripts/ui/difficulty_screen.gd")
+const PRIVACY_POLICY_URL := "https://maxxxxx55555.github.io/igra/privacy-policy.html"
 
 var _tabs: TabContainer
 var _tab_strip: GridContainer
@@ -557,6 +558,14 @@ func _build_store_tab(parent: VBoxContainer) -> void:
 	note.add_theme_font_size_override("font_size", 14)
 	parent.add_child(note)
 
+	var policy := Button.new()
+	policy.name = "PrivacyPolicy"
+	policy.text = LocalizationManager.t("SETTINGS_PRIVACY_POLICY")
+	policy.custom_minimum_size = Vector2(0, UISFX.pulse_touch_height())
+	policy.focus_mode = Control.FOCUS_ALL
+	policy.pressed.connect(_open_privacy_modal.bind(policy))
+	parent.add_child(policy)
+
 # One baseline for the label, value and control. Draw the divider inside the
 # existing row rather than adding another child to a scrolling list.
 # A fractional viewport can round the visible edge of a scrolled row in by
@@ -689,6 +698,105 @@ func _confirm_reset_progress() -> void:
 	no.pressed.connect(func() -> void: layer.queue_free())
 	box.add_child(no)
 	no.grab_focus()
+
+
+func _open_privacy_modal(opener: Button = null) -> void:
+	if get_node_or_null("PrivacyPolicyLayer") != null:
+		return
+	var layer := CanvasLayer.new()
+	layer.name = "PrivacyPolicyLayer"
+	layer.layer = 130
+	add_child(layer)
+
+	var dim := ColorRect.new()
+	dim.color = Color(ThemeProvider.COLOR_BG_DARK, 0.84)
+	dim.theme = theme
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(dim)
+
+	var panel := Panel.new()
+	panel.name = "PrivacyPolicyPanel"
+	panel.clip_contents = true
+	dim.add_child(panel)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 22)
+	margin.add_theme_constant_override("margin_right", 22)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_bottom", 14)
+	panel.add_child(margin)
+
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 10)
+	margin.add_child(box)
+
+	var title := Label.new()
+	title.text = LocalizationManager.t("SETTINGS_PRIVACY_MODAL_TITLE")
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(title)
+	UnslopThemeStyler.UIWindowFrame.apply(panel, title)
+
+	var scroll := ScrollContainer.new()
+	scroll.name = "PrivacyScroll"
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(scroll)
+
+	var body := Label.new()
+	body.name = "PrivacyPolicyBody"
+	body.text = LocalizationManager.t("SETTINGS_PRIVACY_MODAL_BODY")
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	body.add_theme_font_size_override("font_size", 15)
+	body.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
+	scroll.add_child(body)
+
+	var open_btn := Button.new()
+	open_btn.name = "OpenPolicyBrowser"
+	open_btn.custom_minimum_size = Vector2(0, UISFX.pulse_touch_height())
+	open_btn.focus_mode = Control.FOCUS_ALL
+	open_btn.text = LocalizationManager.t("SETTINGS_PRIVACY_OPEN_BROWSER")
+	open_btn.pressed.connect(func() -> void: OS.shell_open(PRIVACY_POLICY_URL))
+	box.add_child(open_btn)
+
+	var close_btn := Button.new()
+	close_btn.name = "ClosePrivacyModal"
+	close_btn.custom_minimum_size = Vector2(0, UISFX.pulse_touch_height())
+	close_btn.focus_mode = Control.FOCUS_ALL
+	CraftThemeBridge.prepare_action(close_btn, true)
+	close_btn.text = LocalizationManager.t("UI_CLOSE")
+	close_btn.pressed.connect(func() -> void:
+		layer.queue_free()
+		if is_instance_valid(opener) and opener.is_inside_tree():
+			opener.grab_focus())
+	box.add_child(close_btn)
+
+	var fit_modal := func() -> void:
+		if not is_instance_valid(panel):
+			return
+		var unit := _LAYOUT.sheet_scale(get_viewport())
+		var screen := get_viewport_rect().size
+		var inset := UiScale.insets(screen)
+		var available := (screen - Vector2(inset.x + inset.z, inset.y + inset.w)) / unit
+		panel.scale = Vector2.ONE * unit
+		var target := Vector2(minf(780.0, maxf(280.0, available.x - 32.0)), minf(520.0, maxf(220.0, available.y - 24.0)))
+		panel.size = target
+		panel.position = Vector2(inset.x, inset.y) + (available - target) * (0.5 * unit)
+	fit_modal.call()
+	var vp := get_viewport()
+	vp.size_changed.connect(fit_modal)
+	layer.tree_exiting.connect(func() -> void:
+		if is_instance_valid(vp) and vp.size_changed.is_connected(fit_modal):
+			vp.size_changed.disconnect(fit_modal), CONNECT_ONE_SHOT)
+	close_btn.grab_focus()
 
 func _dropdown(parent: Node, label: String, key: String, options: Array, callback: Callable = Callable()) -> void:
 	var row := _setting_row(parent, label)

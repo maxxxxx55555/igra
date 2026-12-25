@@ -138,10 +138,12 @@ func load_district(district_id: StringName) -> void:
 		_district_root.queue_free()
 		_district_root = null
 	_current_id = district_id
+	UIManager.update_boot_curtain(65.0, "LOADING_STAGE_DISTRICT")
 	var stats: Dictionary = {}
 	_district_root = DistrictSceneFactory.build(self, district_id, stats)
 	if _district_root != null:
 		_place_player(_district_root)
+	UIManager.update_boot_curtain(82.0, "LOADING_STAGE_WARMUP")
 	var dm := get_node_or_null("/root/DistrictManager")
 	if dm != null:
 		dm.current_district = String(district_id)
@@ -158,6 +160,7 @@ func load_district(district_id: StringName) -> void:
 	# district pointer and player position are both actually correct.
 	if is_inside_tree() and not is_queued_for_deletion():
 		GameManager.district_ready()
+		UIManager.release_boot_curtain_when_ready(_district_root)
 	stats["district"] = String(district_id)
 	stats["total_ms"] = float(Time.get_ticks_usec() - started) / 1000.0
 	last_load_stats = stats

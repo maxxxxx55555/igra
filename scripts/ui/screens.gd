@@ -1470,7 +1470,7 @@ func _on_buy(item_id: StringName, source: Button = null) -> void:
 	var item := ShopService.get_item(item_id)
 	if item == null or ShopService.is_owned(item_id):
 		return
-	if not InputService.accept_action(self, &"buy"):
+	if not preload("res://scripts/core/input_service.gd").accept_action(self, &"buy"):
 		return
 	ShopService.buy(item_id)
 	if item.is_iap():

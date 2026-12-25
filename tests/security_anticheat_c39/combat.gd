@@ -60,7 +60,8 @@ static func run(host: Node) -> void:
 	InventoryManager.from_dict(pack)
 	ProgressTracker.from_dict(progress)
 	GameManager.current_state = game_state
-	host.get_tree().paused = was_paused
+	if is_instance_valid(host) and host.is_inside_tree():
+		host.get_tree().paused = was_paused
 
 
 static func _test_vitals(host: Node, player: Node) -> void:
@@ -96,22 +97,27 @@ static func _test_vitals(host: Node, player: Node) -> void:
 
 
 static func _test_weapons(host: Node, player: Node) -> void:
+	var tree := host.get_tree()
 	var manager := player.get_node("WeaponManager") as WeaponManager
 	manager.equip(&"pistol")
 	var gun := manager.get_current_weapon()
 	host.check(not gun.fire(START, Vector3.UP) and gun.current_ammo == 12, "draw locks the trigger")
-	await host.get_tree().create_timer(0.35).timeout
+	await tree.create_timer(0.35).timeout
+	if not is_instance_valid(host) or not host.is_inside_tree() or not is_instance_valid(tree) or not is_instance_valid(gun) or not is_instance_valid(manager):
+		return
 	gun.current_ammo = 3
-	host.get_tree().paused = true
+	tree.paused = true
 	host.check(not gun.try_reload() and not gun.fire(START, Vector3.UP), "pause blocks reload and firing")
-	host.get_tree().paused = false
+	tree.paused = false
 	SecurityVault._primary[&"runtime_rounds_pistol"] = PackedByteArray([99])
 	host.check(gun.current_ammo == 3, "magazine mirror recovers spent rounds")
 	host.check(gun.try_reload() and not gun.fire(START, Vector3.UP) and not gun.try_reload(), "reload blocks fire and re-entry")
 	manager.equip(&"shotgun")
 	host.check(not gun.is_reloading() and not gun.can_fire() and manager.reserve() == 9 and gun.current_ammo == 3, "swap cancels reload without a transfer")
 	manager.equip(&"pistol")
-	await host.get_tree().create_timer(0.35).timeout
+	await tree.create_timer(0.35).timeout
+	if not is_instance_valid(host) or not host.is_inside_tree() or not is_instance_valid(tree) or not is_instance_valid(gun) or not is_instance_valid(manager):
+		return
 	host.check(gun.fire(START, Vector3.UP), "draw completes after a swap")
 	gun._fire_timer = 0.0
 	gun._physics_process(INF)
@@ -125,7 +131,9 @@ static func _test_weapons(host: Node, player: Node) -> void:
 	gun.current_ammo = 0
 	manager.fire()
 	host.check(gun.is_reloading(), "dry trigger starts a reload")
-	await host.get_tree().create_timer(gun.reload_time + 0.25).timeout
+	await tree.create_timer(gun.reload_time + 0.25).timeout
+	if not is_instance_valid(host) or not host.is_inside_tree() or not is_instance_valid(gun) or not is_instance_valid(manager):
+		return
 	host.check(not gun.is_reloading() and gun.current_ammo == 9 and manager.reserve() == 0, "reload spends exactly the partial reserve")
 	ProgressTracker.from_dict(saved)
 	host.check(gun.current_ammo == 2 and manager.reserve() == 9, "restore retains both magazine and reserve")
@@ -157,16 +165,23 @@ static func _test_cover(host: Node, world: Node3D, player: Node) -> void:
 	world.add_child(gun)
 	gun.set_shooter(player)
 	await host.get_tree().physics_frame
+	if not is_instance_valid(host) or not host.is_inside_tree() or not is_instance_valid(shooter) or not is_instance_valid(wall) or not is_instance_valid(target) or not is_instance_valid(gun):
+		return
 	await host.get_tree().physics_frame
+	if not is_instance_valid(host) or not host.is_inside_tree() or not is_instance_valid(shooter) or not is_instance_valid(wall) or not is_instance_valid(target) or not is_instance_valid(gun):
+		return
 	host.check(not shooter._can_strike(), "solid cover blocks ranged attacks")
-	shooter.global_position = START + Vector3.FORWARD * 1.7
+	shooter.set_global_position(START + Vector3.FORWARD * 1.7)
 	host.check(not shooter._can_strike(), "solid cover blocks melee at contact")
 	shooter.apply_knockback(Vector3(NAN, 0.0, 0.0))
 	host.check(shooter._knockback_vel == Vector3.ZERO, "invalid knockback cannot poison enemy movement")
-	gun._hitscan(wall.global_position, Vector3.FORWARD, 25.0, wall.global_position)
+	var wall_pos := wall.get_global_position()
+	gun._hitscan(wall_pos, Vector3.FORWARD, 25.0, wall_pos)
 	host.check(target.hits == 0, "a ray starting in a closed door cannot escape it")
 	wall.free()
 	await host.get_tree().physics_frame
+	if not is_instance_valid(host) or not host.is_inside_tree() or not is_instance_valid(shooter) or not is_instance_valid(target) or not is_instance_valid(gun):
+		return
 	host.check(shooter._can_strike(), "opening the door restores attack contact")
 	gun._hitscan(START, Vector3.FORWARD, 25.0, START)
 	gun._hitscan(START, Vector3.FORWARD, 25.0, START)

@@ -120,6 +120,13 @@ const _SLIDE_SEC: float = 0.16
 const _FADE_OUT_SEC: float = 0.15
 var _boot_curtain: Control
 var _boot_fade: Tween
+var _boot_bar: ProgressBar
+var _boot_stage: Label
+var _boot_manual_release := false
+var _boot_deadline_ms := 0
+var _boot_pulse_phase := 0.0
+var _boot_street: Node
+var _boot_street_ready := false
 var _layer: CanvasLayer
 var _cache: Dictionary = {}
 var _open_blocking: Array = []
@@ -170,12 +177,80 @@ func _on_scene_changed() -> void:
 
 ## The boot scene leaves the tree before the next scene has a viewport.
 ## Carry its composed controls across that gap, including the input shield.
-func hold_boot_curtain(curtain: Control) -> void:
+## When `manual_release` is true (entering gameplay), keep the curtain alive
+## across district build and street warmup until release_boot_curtain_when_ready().
+func hold_boot_curtain(curtain: Control, manual_release: bool = false) -> void:
 	_clear_boot_curtain()
 	_boot_curtain = curtain
+	_boot_manual_release = manual_release
+	_boot_street = null
+	_boot_street_ready = false
+	_boot_bar = curtain.get_node_or_null(^"Panel/VBox/Bar") as ProgressBar
+	_boot_stage = curtain.get_node_or_null(^"Panel/VBox/Stage") as Label
+	_boot_pulse_phase = 0.0
 	curtain.reparent(_layer, false)
 	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	get_tree().scene_changed.connect(_reveal_menu, CONNECT_ONE_SHOT)
+	if manual_release:
+		_boot_deadline_ms = Time.get_ticks_msec() + 6000
+		set_process(true)
+	else:
+		get_tree().scene_changed.connect(_reveal_menu, CONNECT_ONE_SHOT)
+
+
+func update_boot_curtain(percent: float, stage_key: String) -> void:
+	if not _boot_manual_release or not is_instance_valid(_boot_curtain):
+		return
+	if is_instance_valid(_boot_bar):
+		_boot_bar.value = maxf(_boot_bar.value, clampf(percent, 0.0, 99.0))
+	if is_instance_valid(_boot_stage):
+		_boot_stage.text = LocalizationManager.t(stage_key)
+
+
+func release_boot_curtain_when_ready(district_root: Node = null) -> void:
+	if not _boot_manual_release or not is_instance_valid(_boot_curtain):
+		return
+	if is_instance_valid(district_root):
+		var streets := district_root.get_node_or_null("StreetBuilder")
+		if streets != null and float(streets.get("build_ms")) <= 0.0 and streets.has_signal(&"streets_ready"):
+			_boot_street = streets
+			_boot_street_ready = false
+			var cb := _on_boot_streets_ready
+			if not streets.is_connected(&"streets_ready", cb):
+				streets.connect(&"streets_ready", cb, CONNECT_ONE_SHOT)
+			_boot_deadline_ms = mini(_boot_deadline_ms, Time.get_ticks_msec() + 2500)
+			set_process(true)
+			return
+	_finish_boot_curtain()
+
+
+func _on_boot_streets_ready() -> void:
+	_boot_street_ready = true
+
+
+func _process(delta: float) -> void:
+	if not _boot_manual_release or not is_instance_valid(_boot_curtain):
+		set_process(false)
+		return
+	if is_instance_valid(_boot_bar) and not SettingsManager.get_setting("reduce_ui_motion", false):
+		_boot_pulse_phase += delta * 4.2
+		_boot_bar.modulate.a = 0.80 + 0.20 * (0.5 + 0.5 * sin(_boot_pulse_phase))
+	if _boot_street_ready or Time.get_ticks_msec() >= _boot_deadline_ms or not is_instance_valid(_boot_street):
+		if _boot_street != null and not _boot_street_ready and Time.get_ticks_msec() < _boot_deadline_ms:
+			return
+		_finish_boot_curtain()
+
+
+func _finish_boot_curtain() -> void:
+	if is_instance_valid(_boot_bar):
+		_boot_bar.value = 100.0
+		_boot_bar.modulate.a = 1.0
+	if is_instance_valid(_boot_stage):
+		_boot_stage.text = LocalizationManager.t("LOADING_STAGE_READY")
+	_boot_manual_release = false
+	_boot_street = null
+	_boot_street_ready = false
+	set_process(false)
+	_reveal_menu()
 
 
 func _reveal_menu() -> void:
@@ -196,6 +271,12 @@ func _reveal_menu() -> void:
 func _forget_boot_curtain() -> void:
 	_boot_curtain = null
 	_boot_fade = null
+	_boot_bar = null
+	_boot_stage = null
+	_boot_street = null
+	_boot_street_ready = false
+	_boot_manual_release = false
+	set_process(false)
 
 
 func _clear_boot_curtain() -> void:

@@ -102,6 +102,9 @@ func _ready() -> void:
 	await _test_six_slot_hotbar_clearance()
 	if not is_inside_tree():
 		return
+	await _test_privacy_policy_modal()
+	if not is_inside_tree():
+		return
 	var tree := get_tree()
 	_test_ad_fallback_and_retry()
 	print("C38_HUD_ANDROID checks=%d failures=%d" % [checks, failures])
@@ -407,7 +410,14 @@ func _test_six_slot_hotbar_clearance() -> void:
 			var tag := "6slot %dx%d %s" % [vp.x, vp.y, locale]
 			var bounds := Rect2(Vector2.ZERO, Vector2(vp))
 			var report: Dictionary = hud._pubg_layout_report
-			expect(int(report.get("overlaps", -1)) == 0, tag + " arc overlaps=0")
+			var arc_pairs: Array[String] = []
+			var rmap: Dictionary = report.get("rects", {})
+			var rkeys := rmap.keys()
+			for ia in rkeys.size():
+				for ib in range(ia + 1, rkeys.size()):
+					if (rmap[rkeys[ia]] as Rect2).grow(8.0).intersects(rmap[rkeys[ib]] as Rect2):
+						arc_pairs.append("%s:%s vs %s:%s" % [str(rkeys[ia]), str(rmap[rkeys[ia]]), str(rkeys[ib]), str(rmap[rkeys[ib]])])
+			expect(int(report.get("overlaps", -1)) == 0, tag + " arc overlaps=0 " + str(arc_pairs))
 			var slot_rects: Array[Rect2] = []
 			for i in 6:
 				var slot := bar.get_node("Slot%d" % i) as Control
@@ -454,4 +464,76 @@ func _test_six_slot_hotbar_clearance() -> void:
 			return
 	Input.emulate_touch_from_mouse = emulate0
 	SettingsManager.set_setting("button_size", size0)
+	LocalizationManager.set_language(lang0)
+
+func _test_privacy_policy_modal() -> void:
+	var lang0 := LocalizationManager.current_lang
+	GameManager._change_state(GameManager.GameState.MENU)
+	for vp: Vector2i in [Vector2i(1600, 720), Vector2i(1280, 720), Vector2i(800, 360), Vector2i(720, 405)]:
+		var sv := SubViewport.new()
+		sv.size = vp
+		add_child(sv)
+		var bounds := Rect2(Vector2.ZERO, Vector2(vp)).grow(1.5)
+		for locale: String in ["en", "ru"]:
+			LocalizationManager.set_language(locale)
+			var scr := preload("res://scripts/ui/settings_screen.gd").new() as Control
+			sv.add_child(scr)
+			await get_tree().process_frame
+			if not is_inside_tree() or not is_instance_valid(sv) or not is_instance_valid(scr):
+				expect(false, "privacy modal frame exited tree")
+				LocalizationManager.set_language(lang0)
+				return
+			scr._tabs.current_tab = scr._tabs.get_tab_count() - 1
+			await get_tree().process_frame
+			if not is_inside_tree() or not is_instance_valid(sv) or not is_instance_valid(scr):
+				expect(false, "privacy tab frame exited tree")
+				LocalizationManager.set_language(lang0)
+				return
+			var tag := "privacy %dx%d %s" % [vp.x, vp.y, locale]
+			var policy_btn := scr.find_child("PrivacyPolicy", true, false) as Button
+			expect(policy_btn != null and policy_btn.is_visible_in_tree(), tag + " PrivacyPolicy button visible")
+			if policy_btn != null:
+				expect(policy_btn.size.y >= 47.5 and not _has_raw_key(policy_btn.text), tag + " PrivacyPolicy >=48px localized")
+				policy_btn.pressed.emit()
+				await get_tree().process_frame
+				if not is_inside_tree() or not is_instance_valid(sv) or not is_instance_valid(scr):
+					expect(false, "privacy modal open exited tree")
+					LocalizationManager.set_language(lang0)
+					return
+				var layer := scr.get_node_or_null("PrivacyPolicyLayer") as CanvasLayer
+				var panel := scr.find_child("PrivacyPolicyPanel", true, false) as Control
+				var body := scr.find_child("PrivacyPolicyBody", true, false) as Label
+				var open_btn := scr.find_child("OpenPolicyBrowser", true, false) as Button
+				var close_btn := scr.find_child("ClosePrivacyModal", true, false) as Button
+				expect(layer != null and panel != null and body != null and open_btn != null and close_btn != null, tag + " modal controls present")
+				if panel != null and body != null and open_btn != null and close_btn != null:
+					expect(bounds.encloses(panel.get_global_rect()), tag + " modal panel inside viewport (%s vs %s scale=%s)" % [str(panel.get_global_rect()), str(bounds), str(panel.scale)])
+					expect(body.text.contains("AdMob 24.9.0") and body.text.contains("Billing 8.3.0") and body.text.contains("In-App Review 2.0.2") and body.text.contains("2026-12-25"), tag + " modal discloses all SDKs & date")
+					expect(not _has_raw_key(open_btn.text) and not _has_raw_key(close_btn.text), tag + " modal buttons localized")
+					expect(open_btn.size.y >= 47.5 and close_btn.size.y >= 47.5, tag + " modal buttons >=48px")
+					close_btn.pressed.emit()
+					await get_tree().process_frame
+					if not is_inside_tree() or not is_instance_valid(sv) or not is_instance_valid(scr):
+						expect(false, "privacy modal close exited tree")
+						LocalizationManager.set_language(lang0)
+						return
+					expect(scr.get_node_or_null("PrivacyPolicyLayer") == null, tag + " modal closes cleanly")
+			if not is_inside_tree():
+				LocalizationManager.set_language(lang0)
+				return
+			if is_instance_valid(scr):
+				scr.queue_free()
+			await get_tree().process_frame
+			if not is_inside_tree() or not is_instance_valid(sv):
+				LocalizationManager.set_language(lang0)
+				return
+		if not is_inside_tree():
+			LocalizationManager.set_language(lang0)
+			return
+		if is_instance_valid(sv):
+			sv.queue_free()
+		await get_tree().process_frame
+		if not is_inside_tree():
+			LocalizationManager.set_language(lang0)
+			return
 	LocalizationManager.set_language(lang0)

@@ -1,5 +1,11 @@
 extends Node
 
+const _QA_GUARD := preload("res://scripts/core/qa_launch_guard.gd")
+const _SAVE := preload("res://scripts/core/save_system.gd")
+const _VAULT := preload("res://scripts/autoload/SecurityVault.gd")
+const _INTEGRITY := preload("res://scripts/systems/integrity_guard.gd")
+const _INPUT := preload("res://scripts/core/input_service.gd")
+
 var passed := 0
 var failed := 0
 
@@ -18,7 +24,7 @@ func _ready() -> void:
 	var base := OS.get_user_data_dir()
 	var snap := base + QaLaunchGuard.SNAPSHOT_SUFFIX
 	if OS.get_environment("TLS_UDG_GUARDED") != "1" and QaLaunchGuard._owned_snapshot.is_empty():
-		if DirAccess.dir_exists_absolute(snap) or not QaLaunchGuard.snapshot(base, snap, OS.get_process_id()):
+		if DirAccess.dir_exists_absolute(snap) or not _QA_GUARD.snapshot(base, snap, OS.get_process_id()):
 			get_tree().quit(2)
 			return
 		QaLaunchGuard._owned_snapshot = snap
@@ -40,7 +46,7 @@ func _put(path: String, data: Dictionary) -> void:
 
 func _check_saves() -> void:
 	var path := SaveSystem._get_slot_path(4)
-	var run := SaveSystem._new_run_id()
+	var run := _SAVE._new_run_id()
 	var payload := {"version": 3, "slot_id": 4, "run_id": run, "wallet": {"coins": 4},
 		"progress": {"ammo": 7}, "vitals": {"hp": 40, "battery": 30, "stamina": 50},
 		"speedrun": {"eligible": true, "run_id": run}}
@@ -88,7 +94,7 @@ func _check_saves() -> void:
 
 func _check_recovery() -> void:
 	var path := SaveSystem._get_slot_path(2)
-	var payload := {"version": 3, "slot_id": 2, "run_id": SaveSystem._new_run_id(),
+	var payload := {"version": 3, "slot_id": 2, "run_id": _SAVE._new_run_id(),
 		"wallet": {"coins": 8}, "speedrun": {"eligible": true}}
 	check(SaveSystem._write_atomic(path, payload), "create recovery baseline")
 	var backup := FileAccess.get_file_as_bytes(path)
@@ -145,17 +151,17 @@ func _check_signers() -> void:
 	var old_pin := "A1".repeat(32)
 	var new_pin := "b2".repeat(32)
 	var report := {"play_installer": true, "signing_sha256": ["C3".repeat(32), new_pin]}
-	check(not SecurityVault.identity_mismatch(report, ""), "empty pinning is disabled")
-	check(not SecurityVault.identity_mismatch(report, old_pin + "," + "B2: ".repeat(31) + "B2"), "second allowed signer")
-	check(not SecurityVault.identity_mismatch(report, "sha256:" + old_pin + "; " + new_pin), "rotated signer in manifest")
-	check(SecurityVault.identity_mismatch(report, old_pin), "unknown Play signers")
-	check(SecurityVault.identity_mismatch(report, new_pin.left(63) + ";" + old_pin), "no partial fingerprint match")
+	check(not _VAULT.identity_mismatch(report, ""), "empty pinning is disabled")
+	check(not _VAULT.identity_mismatch(report, old_pin + "," + "B2: ".repeat(31) + "B2"), "second allowed signer")
+	check(not _VAULT.identity_mismatch(report, "sha256:" + old_pin + "; " + new_pin), "rotated signer in manifest")
+	check(_VAULT.identity_mismatch(report, old_pin), "unknown Play signers")
+	check(_VAULT.identity_mismatch(report, new_pin.left(63) + ";" + old_pin), "no partial fingerprint match")
 	report.play_signer_match = true
-	check(not SecurityVault.identity_mismatch(report, old_pin), "native signing history is authoritative")
+	check(not _VAULT.identity_mismatch(report, old_pin), "native signing history is authoritative")
 	report.play_signer_match = false
-	check(SecurityVault.identity_mismatch(report, new_pin), "native mismatch is authoritative")
+	check(_VAULT.identity_mismatch(report, new_pin), "native mismatch is authoritative")
 	report.play_installer = false
-	check(not SecurityVault.identity_mismatch(report, old_pin), "pinning limited to Play")
+	check(not _VAULT.identity_mismatch(report, old_pin), "pinning limited to Play")
 
 
 func _check_runtime() -> void:
@@ -172,16 +178,16 @@ func _check_runtime() -> void:
 	IntegrityGuard._notification(NOTIFICATION_APPLICATION_RESUMED)
 	IntegrityGuard._process(20.0)
 	check(not IntegrityGuard.tampered, "background interval exempt")
-	check(not IntegrityGuard.window_is_off(10.0, 10.5) and IntegrityGuard.window_is_off(20.0, 10.0), "clock divergence")
+	check(not _INTEGRITY.window_is_off(10.0, 10.5) and _INTEGRITY.window_is_off(20.0, 10.0), "clock divergence")
 
 func _check_policy() -> void:
-	check(not SecurityVault.permitted_bridge(false, true, false), "release rejects mock billing and ads")
+	check(not _VAULT.permitted_bridge(false, true, false), "release rejects mock billing and ads")
 	var launch := FileAccess.get_file_as_string("res://scripts/core/qa_launch_guard.gd")
 	check(launch.contains("if not OS.is_debug_build():") and launch.find("Engine.print_to_stdout = false") < launch.find('if _has_arg("--shot")'), "release exits before QA dispatch")
-	check(SecurityVault.identity_mismatch({"play_installer": true, "play_signer_match": false}), "Play certificate mismatch")
-	check(not SecurityVault.identity_mismatch({"play_installer": false}), "sideload is not proof of tampering")
+	check(_VAULT.identity_mismatch({"play_installer": true, "play_signer_match": false}), "Play certificate mismatch")
+	check(not _VAULT.identity_mismatch({"play_installer": false}), "sideload is not proof of tampering")
 	for action: StringName in [&"retry", &"craft", &"upgrade", &"buy"]:
-		check(InputService.accept_action(self, action) and not InputService.accept_action(self, action), "debounce " + action)
+		check(_INPUT.accept_action(self, action) and not _INPUT.accept_action(self, action), "debounce " + action)
 	var old_balance := CoinWallet.get_coins()
 	MapBonuses._ad_token = "a".repeat(32)
 	MapBonuses._on_ad_completed(MapBonuses._ad_token, true)

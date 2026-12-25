@@ -29,8 +29,11 @@ PATTERNS = {
 }
 # (kind, file, status, reason)
 ROWS = [
-    ("url", "data/i18n/en.json", "INACTIVE", "plain-text English attribution links in the credits"),
-    ("url", "data/i18n/ru.json", "INACTIVE", "plain-text Russian attribution links in the credits"),
+    ("url", "data/i18n/en.json", "INACTIVE", "plain-text English attribution links in the credits and privacy policy URL in the offline summary"),
+    ("url", "data/i18n/ru.json", "INACTIVE", "plain-text Russian attribution links in the credits and privacy policy URL in the offline summary"),
+    ("analytics", "data/i18n/en.json", "INACTIVE", "disclosure sentence in Settings privacy summary stating the game has no first-party analytics"),
+    ("ads", "data/i18n/en.json", "INACTIVE", "disclosure sentence in Settings privacy summary describing optional Google AdMob 24.9.0 / UMP 4.0.0"),
+    ("ads", "data/i18n/ru.json", "INACTIVE", "disclosure sentence in Settings privacy summary describing optional Google AdMob 24.9.0 / UMP 4.0.0"),
     ("enet", "scripts/multiplayer/network_manager.gd", "INACTIVE", "create_server() and join_server() are called by scripts/ui/lobby_menu.gd only, and no screen opens the lobby (see LOBBY_FILES); no peer is ever made"),
     ("enet", "scripts/net/lan_network.gd", "INACTIVE", "the LAN prototype's peer; no file but the lobby reaches it (docs/A10_multiplayer_decision.md)"),
     ("upnp", "scripts/multiplayer/network_manager.gd", "INACTIVE", "enable_upnp is false by default and the code that would use it is the unreachable lobby's"),
@@ -52,6 +55,8 @@ ROWS = [
     ("billing", "scripts/economy/map_bonuses.gd", "BUILD-TIME", "reads the signed ad-free entitlement locally to skip optional ad prompts; no network call"),
     ("billing", "scripts/ui/screens.gd", "PLAYER-INITIATED", "renders the four optional support SKUs with real store prices; purchase starts only on a player tap"),
     ("billing", "scripts/ui/settings_screen.gd", "PLAYER-INITIATED", "the Store & Privacy tab restores entitlements only when the player taps Restore Purchases"),
+    ("platform", "scripts/ui/settings_screen.gd", "PLAYER-INITIATED", "OS.shell_open opens only the hardcoded static privacy policy URL when the player taps Open full policy in browser"),
+    ("url", "scripts/ui/settings_screen.gd", "PLAYER-INITIATED", "hardcoded GitHub Pages privacy policy URL opened only on explicit player tap; full summary works offline inside the modal"),
     ("billing", "scripts/player/flashlight.gd", "PLAYER-INITIATED", "reads the signed Patron entitlement locally to tint the 2D lantern; no store call from this file"),
     ("billing", "scripts/player/player_3d.gd", "PLAYER-INITIATED", "reads the signed Patron entitlement locally to tint the 3D flashlight and refresh upgrades; no store call from this file"),
     ("billing", "scripts/ui/hud_3d.gd", "PLAYER-INITIATED", "subscribes to the signed Patron entitlement to show the patron lantern; no store call from this file"),

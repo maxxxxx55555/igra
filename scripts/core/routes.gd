@@ -63,6 +63,25 @@ func goto(path: String) -> void:
 	_pending_new_run = false
 	_change_scene(path, new_run)
 
+func goto_packed(scene: PackedScene, path: String) -> void:
+	var new_run := _pending_new_run
+	_pending_new_run = false
+	if is_changing() or GameManager.is_changing_run() or scene == null:
+		return
+	if new_run:
+		GameManager.start_new_game()
+	pending_path = path
+	var tree := get_tree()
+	var err := tree.change_scene_to_packed(scene)
+	if err != OK:
+		pending_path = ""
+		push_error("[Routes] переход не удался (%d): %s" % [err, path])
+		return
+	tree.paused = false
+	route_changed.emit(path)
+	if has_node("/root/InputService"):
+		get_node("/root/InputService").call_deferred("refresh_mouse_mode")
+
 func _change_scene(path: String, new_run: bool) -> void:
 	if is_changing() or GameManager.is_changing_run():
 		return

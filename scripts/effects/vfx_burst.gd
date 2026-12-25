@@ -106,7 +106,9 @@ static func _ramp(for_look: StringName) -> GradientTexture1D:
 
 static func _quad(for_look: StringName, texture: Texture2D) -> QuadMesh:
 	var set_: Dictionary = LOOKS.get(for_look, {})
-	var key: Variant = for_look if not set_.is_empty() else texture
+	var key: Variant = for_look
+	if set_.is_empty():
+		key = texture
 	if _quads.has(key):
 		return _quads[key]
 	var mesh := QuadMesh.new()

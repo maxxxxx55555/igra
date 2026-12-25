@@ -103,20 +103,20 @@ func build(district_id: StringName, props: Node3D, street: StreetBuilder, anchor
 
 
 ## Puts a creature's hide under the lamps of this district and of every district after it.
-static func shine_on(hide: ShaderMaterial) -> void:
+static func shine_on(coat: ShaderMaterial) -> void:
 	for key: StringName in _shared:
-		hide.set_shader_parameter(key, _shared[key])
-	_hides.append(weakref(hide))
+		coat.set_shader_parameter(key, _shared[key])
+	_hides.append(weakref(coat))
 
 
 static func _tell_hides(key: StringName, value: Variant) -> void:
 	_shared[key] = value
 	for i in range(_hides.size() - 1, -1, -1):
-		var hide := _hides[i].get_ref() as ShaderMaterial
-		if hide == null:
+		var coat := _hides[i].get_ref() as ShaderMaterial
+		if coat == null:
 			_hides.remove_at(i)
 		else:
-			hide.set_shader_parameter(key, value)
+			coat.set_shader_parameter(key, value)
 
 
 ## The same light for what the player holds: its direction in the space of the eye, and in w how strong it is. No room lets it in.
