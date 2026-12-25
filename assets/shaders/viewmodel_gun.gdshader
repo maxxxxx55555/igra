@@ -17,13 +17,27 @@ uniform vec2 map_offset = vec2(0.0);
 uniform float wood : hint_range(0.0, 1.0) = 0.0;
 // Grooves per metre across a grip or the slide handle.
 uniform float ribs = 0.0;
+// The flanks of the rifle magazine are stamped: the ribs and the lip of the floor plate are drawn here and cost no triangle.
+uniform float stamped = 0.0;
 // The magazine, drawn with an alpha of zero, travels with the hand that changes it.
 uniform mat4 magazine = mat4(1.0);
 
 varying flat float loose;
+// +1 on the right flank of a part, -1 on the left one.
+varying flat float flank;
+
+// The press work of one flank, 0 in the sheet and 1 on a crest: `down` in metres from the receiver, `back` 0 at the front edge and 1 at
+// the rear one. Four round ribs across the front, one long rib down the spine, and the rolled lip of the floor plate under its seam.
+float press(float down, float back) {
+	float rung = 0.5 - 0.5 * cos((down - 0.0300) * (TAU / 0.0185));
+	float across = smoothstep(0.15, 0.85, rung) * smoothstep(0.03, 0.16, back) * smoothstep(0.70, 0.57, back) * step(0.0300, down) * step(down, 0.1040);
+	float spine = smoothstep(0.17, 0.04, abs(back - 0.84)) * smoothstep(0.1080, 0.1020, down);
+	return max(max(across, spine), smoothstep(0.1085, 0.1125, down));
+}
 
 void vertex() {
 	loose = step(COLOR.a, 0.5);
+	flank = NORMAL.x < 0.0 ? -1.0 : 1.0;
 	if (COLOR.a < 0.5) {
 		VERTEX = (magazine * vec4(VERTEX, 1.0)).xyz;
 		NORMAL = mat3(magazine) * NORMAL;
@@ -113,6 +127,21 @@ void fragment() {
 	gloss *= COLOR.r;
 	vec3 tilt = bump * 2.0 - 1.0;
 	vec3 n = normalize(NORMAL + (TANGENT * tilt.x + BINORMAL * tilt.y) * relief);
+	// The wide sides alone: a chamfer has no width in UV2, the front and the back are narrower.
+	float carved = 1.0;
+	float wide = UV2.x + UV2.y;
+	if (stamped * loose > 0.5 && wide > 0.0255) {
+		float down = metres.x;
+		float back = flank > 0.0 ? UV2.x / wide : UV2.y / wide;
+		float seen = 1.0 - smoothstep(0.0050, 0.0090, fwidth(down));
+		float crest = press(down, back);
+		// Height 0.6 mm: a steeper wall would catch the lamp as a bright wire. BINORMAL runs with UV2.x.
+		vec2 rise = vec2(press(down + 0.0005, back) - press(down - 0.0005, back), (press(down, back + 0.015) - press(down, back - 0.015)) / (0.03 * wide) * 0.001 * flank);
+		vec3 cut = normalize(n - (TANGENT * rise.x + BINORMAL * rise.y) * (0.60 * seen));
+		// The sheet lies in the shade of its ribs and a crest is rubbed by the pouch. The roll-off below would level both, so it comes after.
+		carved = max(1.0 + seen * (1.5 * (dot(cut, vec3(-0.462, 0.770, 0.440)) - dot(n, vec3(-0.462, 0.770, 0.440))) + mix(-0.50, 0.55, crest)), 0.12);
+		n = cut;
+	}
 	NORMAL = n;
 	// A flat receiver takes a lamp overhead on its whole side at once: steel gives back less of it than wood does.
 	ALBEDO = base * (1.0 - 0.6 * metal);
@@ -130,5 +159,5 @@ void fragment() {
 	near = mix(near, glare * vec3(0.90, 0.98, 1.08), 0.65 * loose * steel);
 	// Edges rubbed bare still flash. The roll-off belongs to the whole of the steel, rust included: a brown patch that kept the wide
 	// range of wood stood on the brightest street as pale as its plaster.
-	EMISSION = near * mix(1.0, 2.8, metal) / (1.0 + glare * mix(6.0, 52.0, 0.55 * steel * (1.0 + 0.45 * loose) * (1.0 - 0.8 * rubbed)));
+	EMISSION = near * mix(1.0, 2.8, metal) / (1.0 + glare * mix(6.0, 52.0, 0.55 * steel * (1.0 + 0.45 * loose) * (1.0 - 0.8 * rubbed))) * carved;
 }

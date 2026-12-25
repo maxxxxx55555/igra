@@ -241,7 +241,7 @@ static func _rifle_parts() -> Array:
 		_shell([Vector4(-0.010, -0.010, 0.0165, 0.0200), Vector4(0.033, -0.022, 0.0140, 0.0200),
 				Vector4(0.073, -0.023, 0.0180, 0.0300), Vector4(0.149, -0.036, 0.0225, 0.0430)], STOCK, true, 0),
 		_shell([Vector4(0.149, -0.036, 0.0235, 0.0440), Vector4(0.157, -0.037, 0.0205, 0.0410)], STOCK, false, REAR),
-		# Curved magazine with a pressed rib.
+		# Curved magazine; viewmodel_gun.gdshader stamps its ribs and the lip of its floor plate.
 		_shell([Vector4(-0.126, 0.064, 0.0125, 0.0190), Vector4(-0.078, 0.019, 0.0138, 0.0228), Vector4(-0.013, 0.003, 0.0145, 0.0240)],
 				BLOCK, false, FRONT, Vector3(0, 0, -0.142), Vector3(-90, 0, 0), _LOOSE),
 		_shell([Vector4(-0.096, -0.021, 0.0130, 0.0160), Vector4(-0.016, 0.003, 0.0138, 0.0170)], STOCK, true, FRONT, Vector3.ZERO, Vector3(-90, 0, 0)),
@@ -334,6 +334,7 @@ static func _gun_materials(id: StringName) -> Array[Material]:
 		# Blued carbon steel, rubbed back to bright metal along its edges.
 		steel.set_shader_parameter(&"pigment", Color("#171a1e") if id == &"pistol" else Color("#181b1f"))
 		steel.set_shader_parameter(&"worn", Color("#585f67"))
+		steel.set_shader_parameter(&"stamped", 1.0 if id == &"rifle" else 0.0)
 		var furniture := ShaderMaterial.new()
 		furniture.shader = _GUN_SHADER
 		furniture.set_shader_parameter(&"wood", 1.0)

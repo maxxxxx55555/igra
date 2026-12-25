@@ -41,25 +41,37 @@ const _Cases := preload("res://scripts/effects/shell_eject.gd")
 ## All of it stands right of the row of slots and under the crosshair.
 const HOLD: Dictionary = {
 	&"pistol": Vector3(0.271, -0.175, -0.36),
-	&"rifle": Vector3(0.318, -0.198, -0.272),
-	&"shotgun": Vector3(0.330, -0.198, -0.284),
+	&"rifle": Vector3(0.350, -0.207, -0.302),
+	&"shotgun": Vector3(0.340, -0.206, -0.306),
 }
+## A long phone (20:9 and up) has room beside the slots: a long gun stands this much farther out, and its supporting arm leans in more.
+const HOLD_WIDE_M: float = 0.06
 ## The row of slots and the bag grow with a small screen and with what the player carries. HOLD clears a row that ends SLOTS_REACH half
 ## heights right of the middle; past that the hands move out with it, this many metres for a half height, and away from the eye, which
 ## leaves the trigger hand room beside the thumb's buttons. SLOTS_MOST is as far as they go.
 const SLOTS_REACH: float = 0.311
 const SLOTS_MOST: float = 0.64
-const CLEAR_SLOTS: Dictionary = {&"pistol": 0.45, &"rifle": 0.57, &"shotgun": 0.60}
-const SLOTS_BACK: float = 0.24
+const CLEAR_SLOTS: Dictionary = {&"pistol": 0.45, &"rifle": 0.76, &"shotgun": 0.76}
+const SLOTS_BACK: Dictionary = {&"pistol": 0.24, &"rifle": 0.50, &"shotgun": 0.42}
+## Between a row that long and the thumb's buttons there is no place for two hands. There a long gun comes up to the shoulder by this many
+## metres: the trigger hand stands over the buttons, and the supporting arm has the gap to itself.
+const SHOULDER_M: float = 0.155
+const SHOULDER_AT: float = 0.23
+## The elbow of the supporting arm in the frame of the eye: low on the left, where a rifleman keeps it. The arm swings to it from wherever
+## the hand is. While the row of slots is shown the sleeve leaves the picture right of it, SLEEVE_HALF half heights from edge to core.
+const ELBOW := Vector3(-0.12, -0.52, -0.36)
+const ELBOW_MOST_X: float = 0.45
+const SLEEVE_HALF: float = 0.135
+const NO_ROW: float = -1.0
 ## The reload of viewmodel_motion.gd dips out of the picture. The hand at the magazine is worth seeing: the gun tips up and stays in sight.
 const RELOAD_TIP_RAD: float = 0.42
 const RELOAD_LIFT_M: float = 0.08
 ## Half the view angle those numbers were framed at: 80 degrees, main_3d.tscn.
 const HOLD_LENS: float = 40.0
-## The muzzle turns a little toward the middle of the view, which shows the side of the gun and not only its back. A long gun shows
-## enough of it as it is, and turned further its fore-end would carry the supporting arm under the slots.
-const HOLD_YAW: Dictionary = {&"pistol": 0.14, &"rifle": 0.04, &"shotgun": 0.03}
-## And it leans in a little, as a gun held off the shoulder does: the sleeves drop straight to the edge and not under the slots.
+## The muzzle of a pistol turns a little toward the middle of the view, which shows its side and not only its back. A long gun shows enough
+## of it as it is, and turns a hair the other way: that carries its fore-end off the slots and gives the supporting arm room to lean.
+const HOLD_YAW: Dictionary = {&"pistol": 0.14, &"rifle": -0.05, &"shotgun": -0.05}
+## And it leans in a little, as a gun held off the shoulder does.
 const HOLD_LEAN: float = 0.14
 const _Motion := preload("res://scripts/weapons/viewmodel_motion.gd")
 const _B10 := preload("res://scripts/art/b10_assets.gd")
@@ -80,6 +92,7 @@ var _part: Node3D
 var _gloves: Dictionary = {}
 var _pump := 0.0
 var _support_sent := Transform3D.IDENTITY
+var _forearm_sent := Transform3D.IDENTITY
 var _magazine_sent := Transform3D.IDENTITY
 var _rack_age := -1.0
 var _fill_district: StringName
@@ -89,6 +102,9 @@ var _lamp_sent := Vector4.INF
 var slots_over := 0.0
 var _slots_seen := 0.0
 var _slots_wait := 0.0
+## The end of the row itself, in half heights right of the middle, eased; NO_ROW while it is hidden.
+var _row_end := NO_ROW
+var _row_seen := NO_ROW
 
 
 func _enter_tree() -> void:
@@ -121,12 +137,17 @@ func _process(delta: float) -> void:
 		# An interior narrows the lens to 48 degrees. The gun backs away by as much, so that it neither swells nor sinks under the glass.
 		var hold: Vector3 = HOLD[equipped]
 		hold.z *= tan(deg_to_rad(HOLD_LENS)) / tan(deg_to_rad(cam.fov) * 0.5)
-		hold.z -= slots_over * SLOTS_BACK
+		hold.z -= slots_over * float(SLOTS_BACK[equipped])
 		# A 4:3 tablet is narrower: the gun moves in with its edge.
-		hold.x = hold.x * minf(viewport.get_visible_rect().size.aspect() * 9.0 / 16.0, 1.0) + slots_over * float(CLEAR_SLOTS[equipped])
+		var aspect := viewport.get_visible_rect().size.aspect() * 9.0 / 16.0
+		hold.x = hold.x * minf(aspect, 1.0) + slots_over * float(CLEAR_SLOTS[equipped])
+		if equipped != &"pistol":
+			var shoulder := minf(slots_over / SHOULDER_AT, 1.0)
+			hold.y += SHOULDER_M * shoulder
+			hold.x += HOLD_WIDE_M * clampf((aspect - 1.0) * 4.0, 0.0, 1.0) * (1.0 - shoulder)
 		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, float(HOLD_YAW[equipped])) * Basis(Vector3.BACK, HOLD_LEAN), hold) * offset
 		_tick_rack(delta)
-		_carry_support(weapon)
+		_carry_support(weapon, cam)
 		_light_steel(weapon, cam)
 
 
@@ -142,8 +163,12 @@ func _watch_slots(delta: float, viewport: Viewport) -> void:
 		if row != null and row.is_visible_in_tree() and view.y > 0.0:
 			var bag := row.get_node_or_null(^"../BottomRight/BtnInventory") as Control
 			var end := bag.get_global_rect().end.x if bag != null and bag.is_visible_in_tree() else row.get_global_rect().end.x
-			_slots_seen = clampf((end - view.x * 0.5) / (view.y * 0.5), SLOTS_REACH, SLOTS_MOST) - SLOTS_REACH
+			_row_seen = (end - view.x * 0.5) / (view.y * 0.5)
+			_slots_seen = clampf(_row_seen, SLOTS_REACH, SLOTS_MOST) - SLOTS_REACH
+		else:
+			_row_seen = NO_ROW
 	slots_over = lerpf(slots_over, _slots_seen, 1.0 - exp(-8.0 * step))
+	_row_end = lerpf(_row_end, _row_seen, 1.0 - exp(-8.0 * step))
 
 
 ## The street lamps slide along the steel as the player walks under them, and a shot flashes on its edges.
@@ -161,14 +186,33 @@ func _light_steel(weapon: WeaponBase, cam: Camera3D) -> void:
 		_Cases.metal().set_shader_parameter(&"lamp_near", lamp)
 
 
-## The supporting hand rides the slide handle, and in a reload it goes for the magazine and takes it along.
-func _carry_support(weapon: WeaponBase) -> void:
+## Where the supporting elbow is for a wrist at `wrist`, both in the frame of the eye: at ELBOW, or as near to it as the row of slots allows.
+func _elbow(wrist: Vector3, half_tan: float) -> Vector3:
+	var elbow := ELBOW
+	elbow.z *= tan(deg_to_rad(HOLD_LENS)) / half_tan
+	var from := Vector2(wrist.x, -wrist.y) / (maxf(-wrist.z, 0.05) * half_tan)
+	var reach := -elbow.z * half_tan
+	# The line of the arm in the picture, drawn through the free point beside the foot of the row.
+	var past := (-elbow.y / reach - from.y) / maxf(0.96 - from.y, 0.3)
+	elbow.x = clampf((from.x + (_row_end + SLEEVE_HALF - from.x) * past) * reach, ELBOW.x, ELBOW_MOST_X)
+	return elbow
+
+
+## The supporting hand rides the slide handle, and in a reload it goes for the magazine and takes it along. The elbow stays with the player.
+func _carry_support(weapon: WeaponBase, cam: Camera3D) -> void:
 	var progress := weapon.get_reload_progress() if weapon.is_reloading() and not _Motion.calm() else 0.0
 	var hand := _Arms.support(_B10.HANDS, equipped, progress)
 	hand.origin.z += _pump
 	if hand != _support_sent:
 		_support_sent = hand
 		(_gloves[equipped] as ShaderMaterial).set_shader_parameter(&"support", hand)
+	var arm := hand
+	if equipped != &"pistol":
+		var eye := cam.global_transform.affine_inverse() * weapon.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -_Weapons.HELD_FORWARD_M))
+		arm = _Arms.forearm(_B10.HANDS, equipped, hand, eye.affine_inverse() * _elbow(eye * _Arms.wrist(_B10.HANDS, equipped, hand), tan(deg_to_rad(cam.fov) * 0.5)))
+	if not arm.is_equal_approx(_forearm_sent):
+		_forearm_sent = arm
+		(_gloves[equipped] as ShaderMaterial).set_shader_parameter(&"forearm", arm)
 	var clip := _Arms.magazine(_B10.HANDS, equipped, progress)
 	if clip != _magazine_sent:
 		_magazine_sent = clip
@@ -223,8 +267,10 @@ func _reset_pose() -> void:
 		weapon.cancel_case()
 		# Put away in the middle of a reload, the gun is drawn again whole and in both hands.
 		_support_sent = Transform3D.IDENTITY
+		_forearm_sent = Transform3D.IDENTITY
 		_magazine_sent = Transform3D.IDENTITY
 		(_gloves[equipped] as ShaderMaterial).set_shader_parameter(&"support", Transform3D.IDENTITY)
+		(_gloves[equipped] as ShaderMaterial).set_shader_parameter(&"forearm", Transform3D.IDENTITY)
 		_Weapons.set_magazine(equipped, Transform3D.IDENTITY)
 
 

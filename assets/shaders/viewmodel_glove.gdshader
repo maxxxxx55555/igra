@@ -17,6 +17,11 @@ uniform vec3 balance = vec3(1.085, 1.00, 0.90);
 // The film curve deepens every hue: this little is left of it, or brown leather reads as bare skin.
 uniform float chroma = 0.42;
 uniform mat4 support = mat4(1.0);
+// Past the wrist the supporting arm follows this one: it swings to the elbow of the player, who stands still while the gun moves.
+uniform mat4 forearm = mat4(1.0);
+// The wrist of the trigger hand and of the supporting one, and the way each sleeve was sculpted to run from it.
+uniform vec3 wrist[2];
+uniform vec3 bone[2];
 
 // Depth of a seam in texels of the map, and of the weave the map is too coarse for in metres.
 const float CUT = 0.60;
@@ -27,6 +32,9 @@ const vec3 HELD_KEY = vec3(-0.462, 0.770, 0.440);
 varying vec3 cloth_tint;
 varying vec3 rest;
 varying float jacket;
+// Metres up the sleeve from the wrist.
+varying float sleeve;
+varying vec3 up_arm;
 
 void vertex() {
 	rest = CUSTOM0.xyz;
@@ -34,10 +42,21 @@ void vertex() {
 	// The pigment is stored as sRGB bytes; a squared curve is close enough and free.
 	cloth_tint = COLOR.rgb * COLOR.rgb * pigment;
 	cloth_tint = mix(vec3(dot(cloth_tint, vec3(0.30, 0.59, 0.11))), cloth_tint, chroma) * balance * mix(0.92, 0.80, jacket);
-	if (UV2.y > 0.5) {
-		VERTEX = (support * vec4(VERTEX, 1.0)).xyz;
-		NORMAL = mat3(support) * NORMAL;
+	int arm = UV2.y > 0.5 ? 1 : 0;
+	sleeve = dot(VERTEX - wrist[arm], bone[arm]);
+	up_arm = bone[arm];
+	// A cuff is gathered at the wrist and the sleeve fills out toward the elbow: a tube of one width reads as a post.
+	vec3 core = wrist[arm] + bone[arm] * sleeve;
+	VERTEX = mix(core, VERTEX, mix(1.0, mix(1.0, 0.80, smoothstep(0.02, 0.08, sleeve)) * mix(1.0, 1.12, smoothstep(0.06, 0.40, sleeve)), jacket));
+	// Its far end stays below the picture wherever the gun is held.
+	VERTEX += bone[arm] * (0.55 * max(sleeve - 0.08, 0.0) * jacket);
+	if (arm == 1) {
+		mat4 carry = support + (forearm - support) * smoothstep(-0.01, 0.07, sleeve);
+		VERTEX = (carry * vec4(VERTEX, 1.0)).xyz;
+		NORMAL = mat3(carry) * NORMAL;
+		up_arm = mat3(carry) * up_arm;
 	}
+	up_arm = (MODELVIEW_MATRIX * vec4(up_arm, 0.0)).xyz;
 }
 
 float luma(vec3 c) {
@@ -79,6 +98,15 @@ void fragment() {
 	vec3 grit = (a * dFdx(fine) + b * dFdy(fine)) * (side * WEAVE_M / max(abs(dot(px, a)), 1e-9));
 	grit *= min(1.0, 0.55 / max(length(grit), 1e-4));
 	n = normalize(n - (t * slope.x + s * slope.y) * inv - grit);
+	// Cloth gathers over the cuff and hangs looser toward the elbow: soft rolls round the sleeve that wander and never close a ring.
+	float hollow = 1.0;
+	if (jacket > 0.5) {
+		float wander = held_noise(rest.xy * 23.0 + rest.zz * 15.0);
+		float turn = sleeve * 150.0 + 7.0 * wander;
+		float gather = smoothstep(0.012, 0.040, sleeve) * mix(1.0, 0.45, smoothstep(0.07, 0.22, sleeve)) * mix(0.35, 1.0, broad);
+		n = normalize(n - normalize(up_arm) * (cos(turn) * 0.50 * gather));
+		hollow = 1.0 - 0.36 * gather * smoothstep(0.1, -0.9, sin(turn));
+	}
 	NORMAL = n;
 
 	float open = COLOR.a;
@@ -91,7 +119,7 @@ void fragment() {
 	float soak = smoothstep(0.50, 0.74, wet + 0.30 * (broad - 0.5) + 0.20 * (fine - 0.5)) * mix(0.35, 1.0, jacket);
 	base *= mix(1.0, 0.76, soak);
 	float rough = mix(clamp(mix(0.84, 0.92, jacket) - 0.06 * scuffed + 0.08 * (fine - 0.5), 0.78, 0.92), 0.50, soak);
-	float cavity = mix(0.10, 1.0, open) * mix(mix(0.42, 0.66, jacket), 1.0, pit);
+	float cavity = mix(0.10, 1.0, open) * mix(mix(0.42, 0.66, jacket), 1.0, pit) * hollow;
 	ALBEDO = base * cavity;
 	METALLIC = 0.0;
 	ROUGHNESS = rough;
@@ -108,7 +136,7 @@ void fragment() {
 	shade *= 1.0 - min(lamp_near.w, 1.0) * smoothstep(0.0, 0.6, dot(n, lamp_near.xyz));
 	float edge = 1.0 - clamp(dot(form, VIEW), 0.0, 1.0);
 	vec3 floor_light = base * lift * mix(0.64, 0.36, jacket) * shade + vec3(0.14 * edge * edge * edge);
-	near += dome * floor_light * (fill * mix(0.30, 1.0, open) * mix(0.30, 1.0, pit));
+	near += dome * floor_light * (fill * mix(0.30, 1.0, open) * mix(0.30, 1.0, pit) * hollow);
 	// Sodium light holds one colour only, and the film deepens it: on dark leather the whole of it looks like the skin of a bare hand.
 	float glare = luma(near);
 	near = mix(vec3(glare) * vec3(1.05, 1.0, 0.92), near, mix(0.20, 0.42, jacket));

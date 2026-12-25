@@ -32,6 +32,8 @@ uniform float carry = 0.27;
 // How much more of the moonlit edge and of the wet a small or a black body needs to be made out down the street. It scales `moon`, so it
 // goes out with it.
 uniform float reach = 1.0;
+// The broad wet side a black body turns to the light at spotting range. It scales `moon` too.
+uniform float sheen = 0.0;
 // The lamps that are no light of the engine (scripts/world/lamp_ground.gd): what walks through a pool of light stands in it.
 uniform sampler2D lamp_map : filter_linear, repeat_disable, hint_default_black;
 uniform vec4 lamp_rect = vec4(0.0, 0.0, 0.01, 0.01);
@@ -186,6 +188,11 @@ void fragment() {
 		float close = edge * edge * edge * open * 0.45 * (0.35 + 0.65 * soak) * (0.35 + 0.65 * smoothstep(-0.35, 0.6, up));
 		line *= (0.20 + 0.32 * smoothstep(-0.25, 0.75, up)) * mix(1.2, 2.6 * reach, spot);
 		glow += mix(vec3(0.20, 0.30, 0.44) * close, vec3(0.25, 0.31, 0.39) * line, smoothstep(4.0, 9.0, -VERTEX.z)) * moon;
+		// Burnt crust and black cloth give the torch so little back that the line would hang on a hole. One side of the smooth form takes a
+		// cold sheen, the other stays black: that is a volume, and it holds still where single wet crests would only sparkle.
+		// Under the street lamps a black body is a clear cut-out already, and most of the sheen would only pale it.
+		float side = clamp(dot(form, vec3(-0.48, 0.60, 0.64)), 0.0, 1.0);
+		glow += vec3(0.27, 0.32, 0.38) * (sheen * spot * moon * side * side * (0.35 + 0.65 * open) * (lamp_light.r > 0.0 ? 0.3 : 1.0));
 		// The wet mirrors the pale cloud overhead: broken points of light on the crests that part damp hide from dry cloth, where the
 		// blurred relief alone would leave one flat tone. A fight needs them most; at spotting range the outline does the work.
 		if (off > 0.0) {
