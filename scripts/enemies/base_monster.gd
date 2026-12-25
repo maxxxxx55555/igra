@@ -158,7 +158,8 @@ const _STATUS_PARAMS: Dictionary = {
 	EnemyRosterData.Status.BURN: {"duration": 3.0, "dps": 3.0},
 	EnemyRosterData.Status.POISON: {"duration": 5.0, "dps": 1.5},
 	EnemyRosterData.Status.SLOW: {"duration": 2.0, "power": 0.5},
-	EnemyRosterData.Status.STUN: {"duration": 1.5},
+	# Leave 0.2 s to move or dodge before the player's 0.8 s damage grace expires.
+	EnemyRosterData.Status.STUN: {"duration": 0.6},
 	EnemyRosterData.Status.FEAR: {"duration": 3.0},
 }
 
@@ -953,7 +954,8 @@ func _heavy_pressure(delta: float) -> bool:
 	_heavy_heading = gap.normalized()
 	_heavy_windup = profile.x
 	_heavy_step = profile.y
-	_heavy_ready = 5.4
+	# Wounded Tvar closes more often without shortening its warning or speeding the strike.
+	_heavy_ready = 4.2 if monster_id == &"tvar" and hp <= max_hp * 0.5 else 5.4
 	velocity.x = 0.0
 	velocity.z = 0.0
 	_telegraph.cue(profile.x)
@@ -969,7 +971,7 @@ func _finish_heavy_step() -> void:
 	_heavy_cue_ms = -1
 	_heavy_step = 0.0
 	_heavy_windup = 0.0
-	attack_timer = maxf(attack_timer, 0.22)
+	attack_timer = maxf(attack_timer, 0.38 if monster_id == &"tvar" else 0.22)
 	velocity.x = 0.0
 	velocity.z = 0.0
 
@@ -1810,6 +1812,11 @@ func _change_state(new_state: State) -> void:
 				EventBus.noise_emitted.emit(Vector2(global_position.x, global_position.z), PACK_CALL_RANGE if monster_id in PACK_CALLERS else ALERT_RANGE)
 				if prev in SEARCH_STATES:
 					_react_timer = SettingsManager.difficulty_scale("reaction_sec")  # Easy: it stands noticing first
+					if is_instance_valid(player_ref) and player_ref.is_inside_tree() and is_inside_tree():
+						# On rear acquisition give the player time to turn, without resetting on every swing.
+						var offset := global_position - player_ref.global_position
+						if offset.length_squared() < 36.0 and player_ref.global_basis.z.dot(offset) > 0.0:
+							_react_timer = maxf(_react_timer, 0.48 if OS.has_feature("mobile") else 0.25)
 		elif new_state == State.INVESTIGATE:
 			play_cue(&"investigate")
 		elif new_state == State.ATTACK:

@@ -9,10 +9,13 @@ class Target extends Node3D:
 
 class Motor extends "res://scripts/player/player_3d.gd":
 	var taps: Array[int] = []
+	var busy := false
 	func _can_pulse() -> bool:
 		return SettingsManager.haptics_enabled()
 
 	func _try_pulse(ms: int, _gap: int = 0) -> bool:
+		if busy:
+			return false
 		taps.append(ms)
 		return true
 
@@ -101,16 +104,27 @@ func _feedback() -> void:
 	motor.confirm_weapon_hit(17)
 	expect(motor.taps == [13] and motor._pending_pulse_ms == 17, "gunshot first, hit waits")
 	motor._advance_pulses()
-	expect(motor.taps == [13, 17], "one separate confirmation")
+	motor.busy = true
+	motor.confirm_weapon_hit(17)
+	motor._priority_pulse(55)
+	motor.busy = false
+	motor._advance_pulses()
+	expect(motor.taps == [13, 17, 55], "one separate confirmation, damage replaces a queued hit")
 	motor._since_hurt = 1.0
 	motor._heartbeat(0.2, 1000)
 	motor._heartbeat(0.2, 1150)
 	motor._heartbeat(1.0, 3000)
-	expect(motor.taps.size() == 3, "heartbeat rate and health gates")
+	expect(motor.taps == [13, 17, 55, 8], "heartbeat rate and health gates")
 	motor.weapon_reloaded()
-	expect(motor.taps.size() == 4 and motor.taps[-1] != motor.taps[-2], "distinct reload click")
+	expect(motor.taps.size() == 5 and motor.taps[-1] != motor.taps[-2], "distinct reload click")
 	motor._switch_pulse(&"switch", &"district")
-	expect(motor.taps[-1] == 28, "relay switch")
+	motor.busy = true
+	motor._lamp_pulse("lamp")
+	motor._fusebox_pulse(1)
+	motor.busy = false
+	motor._advance_pulses()
+	motor._advance_pulses()
+	expect(motor.taps.slice(5) == [28, 18, 28], "relay switch and FULL double beat supersede a pending lamp")
 	motor.weapon_fired(13)
 	motor.confirm_weapon_hit(17)
 	motor._on_haptics_setting("haptics", false)
@@ -119,5 +133,7 @@ func _feedback() -> void:
 	motor.weapon_fired(13)
 	motor._heartbeat(0.1, 6000)
 	motor.weapon_reloaded()
-	expect(motor.taps.size() == 6 and motor._pending_pulse_ms == 0, "haptics off cancels queued and future beats")
+	motor._fusebox_pulse(1)
+	motor._priority_pulse(55)
+	expect(motor.taps.size() == 9 and motor._pending_pulse_ms == 0, "haptics off cancels queued and future beats")
 	motor.free()

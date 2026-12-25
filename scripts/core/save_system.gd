@@ -539,7 +539,7 @@ func _read_envelope(path: String, out_reason: Array = []) -> Dictionary:
 			var value: Variant = JSON.parse_string(raw.get_string_from_utf8())
 			if value is Dictionary and _valid_checkpoint(value):
 				if status.get("recovered", false):
-					SecurityVault.mark_recovered(base)
+					# An earlier disqualification survives even a clean crash recovery.
 					_disqualify(value)
 				return _migrate(value)
 		if not out_reason.is_empty() and FileAccess.file_exists(path):
@@ -668,7 +668,8 @@ func _read_validated(path: String, expected_slot: int = -1) -> Dictionary:
 	if not data.is_empty():
 		# A valid checkpoint requested under the wrong slot is not corrupt.
 		return {}
-	# STEP 4: try all 3 rotated backups, newest first, not just .bak.
+	# The vault already handled torn writes with the exact signed predecessor.
+	# Other fallbacks (including stale generations) cannot retain medals.
 	for i in range(1, BACKUP_DEPTH + 1):
 		var suffix: String = ".bak" if i == 1 else ".bak%d" % i
 		var bak_reason := [""]

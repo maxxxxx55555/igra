@@ -100,10 +100,10 @@ const STING_PATH: String = "res://assets/audio/ambience/action_sting_loop.ogg"
 ## first streetlight, full-grid cascade, victory ending. Reused signals,
 ## no new trigger plumbing.
 const WOW_CUE_BY_KIND: Dictionary = {
-	"first_light": "res://assets/audio/music/cue_first_light.ogg",
-	"cascade": "res://assets/audio/music/cue_grid_cascade.ogg",
-	"ending": "res://assets/audio/music/cue_victory.ogg",
-	"death": "res://assets/audio/craft/sfx_death_cue.ogg",
+	"first_light": preload("res://assets/audio/music/cue_first_light.ogg"),
+	"cascade": preload("res://assets/audio/music/cue_grid_cascade.ogg"),
+	"ending": preload("res://assets/audio/music/cue_victory.ogg"),
+	"death": preload("res://assets/audio/craft/sfx_death_cue.ogg"),
 }
 ## MUS6 (rc16 closeout) requires the meaningful stems to sit above -13 dB
 ## at the calm/tense/combat levels; the overall target is met at the Music
@@ -449,7 +449,8 @@ func _play_track(stream: AudioStream, new_mood: Mood, instant: bool) -> void:
 		_fade.kill()
 	_fade = null
 	var next: AudioStreamPlayer = _b if _active == _a else _a
-	if _active.playing and _active.stream == stream:
+	# A rotating ambient bed needs the other deck even for a new offset in the same file.
+	if new_mood != Mood.AMBIENT and _active.playing and _active.stream == stream:
 		next = _active
 	elif not (next.playing and next.stream == stream) and _active.playing and next.playing:
 		# On a third request keep the louder voice alive; release only the
@@ -574,12 +575,14 @@ func _preload_around(district_id: StringName) -> void:
 	if at < 0:
 		return
 	var keep: Array[String] = [_ambience_path_for(district_id)]
+	var lit: String = AMBIENCE_LIT_BY_DISTRICT.get(district_id, "")
+	if lit != keep[0]:
+		keep.append(lit)
 	for idx in [at - 1, at + 1]:
 		if idx >= 0 and idx < ids.size():
 			keep.append(_ambience_path_for(ids[idx]))
 	_preload_keep = keep
-	# Only speculate on neighbours. A synchronous first menu/input response
-	# never competes with a speculative request for the active district bed.
+	# Warm the restoration bed and neighbours without competing for the active bed.
 	for path in keep:
 		if path != "" and path != keep[0] and not _cache.has(path) and ResourceLoader.exists(path):
 			_request_track(path, 0)
@@ -657,18 +660,6 @@ func _refresh_district_ambience() -> void:
 func _turn_over_bed() -> void:
 	if mood != Mood.AMBIENT:
 		return
-	# Let environmental layers carry the gap. A mood or district change
-	# cancels this whole sequence through the normal deck fade handle.
-	if is_instance_valid(_fade) and _fade.is_running():
-		_fade.kill()
-	_fade = _new_fade()
-	_fade.tween_property(_active, "volume_linear", 0.0001, 2.0).set_trans(Tween.TRANS_SINE)
-	_fade.tween_interval(2.5)
-	_fade.tween_callback(_resume_calm_bed)
-
-func _resume_calm_bed() -> void:
-	_fade = null
-	_retire(_active)
 	_bed_turn += 1
 	set_mood(Mood.AMBIENT, false, true)
 
@@ -846,8 +837,10 @@ func _clear_cues() -> void:
 			_retire(voice)
 
 func _play_wow_cue(kind: String) -> void:
-	var path: String = WOW_CUE_BY_KIND.get(kind, "")
-	if not _audio_unlocked or _backgrounded or path == "" or _wow_cue == null or not ResourceLoader.exists(path):
+	var cue := WOW_CUE_BY_KIND.get(kind) as AudioStream
+	if not _audio_unlocked or _backgrounded or cue == null or _wow_cue == null:
+		return
+	if _wow_cue.playing and _wow_cue.stream == cue:
 		return
 	# Let the current performance ring out on its own playback cursor.
 	if _wow_cue.playing:
@@ -860,7 +853,7 @@ func _play_wow_cue(kind: String) -> void:
 		_cue_release.tween_property(outgoing, "volume_linear", 0.0, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		_cue_release.tween_callback(_retire.bind(outgoing))
 	_wow_cue.volume_db = FULL_DB
-	_wow_cue.stream = load(path) as AudioStream
+	_wow_cue.stream = cue
 	_wow_cue.play()
 
 func _tick_lantern(delta: float) -> void:

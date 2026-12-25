@@ -160,11 +160,33 @@ func _ready() -> void:
 	check_apk_identity()
 
 
-static func identity_mismatch(report: Dictionary) -> bool:
+static func _fingerprint(raw: String) -> String:
+	return raw.to_upper().replace(":", "").replace(" ", "").replace("\t", "").replace("\n", "").replace("\r", "")
+
+
+static func identity_mismatch(report: Dictionary, pins: String = "") -> bool:
 	var package_id: Variant = report.get("package_name")
-	return (package_id is String and not package_id.is_empty() and package_id != PACKAGE_NAME) \
-		or report.get("debuggable") == true \
-		or (report.get("play_installer") == true and report.get("play_signer_match") == false)
+	if (package_id is String and not package_id.is_empty() and package_id != PACKAGE_NAME) or report.get("debuggable") == true:
+		return true
+	if report.get("play_installer") != true:
+		return false
+	# The native verdict also covers signing history, absent from signing_sha256.
+	if report.get("play_signer_match") is bool:
+		return not report.play_signer_match
+	var signers: Variant = report.get("signing_sha256")
+	if not signers is Array or signers.is_empty():
+		return false
+	var allowed := PackedStringArray()
+	for entry in pins.strip_edges().to_upper().trim_prefix("SHA256:").replace(";", ",").split(",", false):
+		var pin := _fingerprint(entry)
+		if pin.length() == 64 and pin.is_valid_hex_number(false):
+			allowed.append(pin)
+	if allowed.is_empty():
+		return false
+	for signer: Variant in signers:
+		if signer is String and _fingerprint(signer) in allowed:
+			return false
+	return true
 
 
 func check_apk_identity() -> void:
@@ -177,7 +199,7 @@ func check_apk_identity() -> void:
 	if not report is String or report.is_empty() or report.length() > 8192:
 		return
 	var parsed: Variant = JSON.parse_string(report)
-	if parsed is Dictionary and identity_mismatch(parsed) and not _apk_blocked:
+	if parsed is Dictionary and identity_mismatch(parsed, OS.get_environment("TLS_PLAY_SIGNING_SHA256")) and not _apk_blocked:
 		_apk_blocked = true
 		_security_event(&"apk_identity", "package, release flag or Play signing certificate")
 
@@ -1624,7 +1646,7 @@ func _restore_latest(path: String, master: PackedByteArray, raw: PackedByteArray
 	var staged := _read(path + ".tmp", MAX_RECORD)
 	if _verify_checkpoint_blob(path, master, staged, state.count, head):
 		DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path))
-		_log_recovery(path, "committed staging file")
+		_log_recovery(path, "crash recovery committed staging file")
 		return staged
 	if path != SAVE:
 		return PackedByteArray()
@@ -1648,6 +1670,22 @@ func _restore_latest(path: String, master: PackedByteArray, raw: PackedByteArray
 	return PackedByteArray()
 
 
+func _interrupted_checkpoint(path: String, raw: PackedByteArray, state: Dictionary) -> bool:
+	if raw.is_empty():
+		# _read also returns empty on oversized records and failed reads.
+		if not FileAccess.file_exists(path):
+			return true
+		var file := FileAccess.open(path, FileAccess.READ)
+		return file != null and file.get_length() == 0
+	if raw.slice(0, 4) == CHECKPOINT_MAGIC.to_ascii_buffer():
+		# The signed size distinguishes a torn TLS2 record from an edited tag.
+		# Older anchors only prove truncation below the minimum record size.
+		return raw.size() < state.get("size", 28 + TAG + 1) \
+			and (raw.size() < 12 or raw.decode_s64(4) == state.count)
+	# A complete JSON replacement (even {}) or a damaged binary header is suspect.
+	return not raw.has(0) and JSON.new().parse(raw.get_string_from_ascii()) != OK
+
+
 func _checkpoint_bytes(path: String, rank: int, format: Dictionary = {}) -> PackedByteArray:
 	if not _checkpoint_path_ok(path) or rank < 0 or rank > CHECKPOINT_DEPTH or (path == SAVE and rank != 0):
 		return PackedByteArray()
@@ -1661,22 +1699,25 @@ func _checkpoint_bytes(path: String, rank: int, format: Dictionary = {}) -> Pack
 	var heads: Array = state.heads
 	var suffix := "" if rank == 0 else (".bak" if rank == 1 else ".bak%d" % rank)
 	var raw := _read(path + suffix, MAX_RECORD)
+	var crash_backup := false
 	if rank == 0 and _sha(raw) != heads[0]:
 		var recovered := _restore_latest(path, master, raw, state)
-		if recovered.is_empty():
-			if path != SAVE and raw.size() <= 28 + TAG and heads.size() > 1:
-				var backup := _checkpoint_bytes(path, 1)
-				if not backup.is_empty():
-					_log_recovery(path, ".bak")
-					format["recovered"] = true
-				return backup
+		if not recovered.is_empty():
+			raw = recovered
+		elif path != SAVE and heads.size() > 1 and _interrupted_checkpoint(path, raw, state):
+			raw = _read(path + ".bak", MAX_RECORD)
+			crash_backup = true
+		else:
 			return PackedByteArray()
-		raw = recovered
 	var index := heads.find(_sha(raw))
-	if index < 0 or (rank == 0 and index != 0) or (rank > 0 and index == 0):
+	if rank == 0 and index != (1 if crash_backup else 0):
+		return PackedByteArray()
+	if rank > 0 and index <= 0:
 		return PackedByteArray()
 	if not _verify_checkpoint_blob(path, master, raw, int(state.count) - index):
 		return PackedByteArray()
+	if crash_backup:
+		_log_recovery(path, "crash recovery .bak")
 	format["legacy"] = raw.slice(0, 4) != PROFILE_MAGIC.to_ascii_buffer()
 	var encrypted := raw.slice(28, raw.size() - TAG)
 	var iv := raw.slice(12, 28)
@@ -1756,7 +1797,7 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 		return false
 	heads.push_front(staged_digest)
 	heads.resize(mini(heads.size(), CHECKPOINT_DEPTH + 1))
-	if not _commit_anchor(path, master, {"count": count, "heads": heads}):
+	if not _commit_anchor(path, master, {"count": count, "heads": heads, "size": body.size()}):
 		return false
 	# The anchor is the commit point. A failed promotion still leaves a verified
 	# committed .tmp; callers must not repeat a charge after this point.

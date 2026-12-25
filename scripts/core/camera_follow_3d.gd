@@ -86,6 +86,7 @@ var _stride: float = 0.0
 var _dash_kick: float = 0.0
 var _dash_side: float = 0.0
 var _recoil: Vector2 = Vector2.ZERO  # x: pitch up, y: yaw
+var _settle_rate := RECOIL_SETTLE_PER_SEC
 
 func _ready() -> void:
 	_cam = _find_cam(self)
@@ -214,7 +215,7 @@ func _tick_fps(delta: float) -> void:
 	var desired: Vector3 = tp + Vector3(0.0, eye_y, 0.0) + Basis(Vector3.UP, yaw) * Vector3(side, 0.0, -SPRINT_LEAN_FWD_M * lean)
 	_cam.global_position = _cam.global_position.lerp(desired, clampf(delta * fps_follow_speed, 0.0, 1.0))
 	_cam.rotation = Vector3(_pitch + _recoil.x, yaw + _recoil.y, roll)
-	_recoil = _recoil.lerp(Vector2.ZERO, 1.0 - exp(-delta * RECOIL_SETTLE_PER_SEC))
+	_recoil *= exp(-delta * _settle_rate)
 	var opening := not reduce_motion and (_running or _land_kick > 0.0 or _dash_kick > 0.0)
 	_cam.fov = lerpf(_cam.fov, fov_target(), 1.0 - exp(-(PUNCH_FOV_PER_SEC if opening else interior_lerp_speed) * delta))
 	_tick_interior(delta)
@@ -237,6 +238,8 @@ func fov_target() -> float:
 
 func kick(amount: float) -> void:
 	if not _calm():
+		# Recover light automatic kicks between shots, retain the shotgun's heavier tail.
+		_settle_rate = lerpf(15.0, RECOIL_SETTLE_PER_SEC, smoothstep(0.2, 0.8, amount))
 		_recoil += Vector2(RECOIL_PITCH_RAD * amount, randf_range(-1.0, 1.0) * RECOIL_YAW_RAD * amount)
 
 func _calm() -> bool:

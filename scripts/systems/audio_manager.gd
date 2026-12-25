@@ -13,6 +13,7 @@ const POOL_3D: int = 12
 const WORLD_SFX_BUSES: Array[StringName] = [&"SFX", &"Footsteps", &"Combat", &"Environment"]
 const CLIP_INTERVAL_MS := 60
 const UI_CLIP_INTERVAL_MS := 45
+const DISTRICT_STING := preload("res://assets/audio/craft/sfx_district_restored_sting.ogg")
 ## Reverb by place (A2): the buses that sound in the world share a room that grows with the walls round the head. The tier gate keeps
 ## Low dry; the four sides and the sky are sensed from the head height every REVERB_SENSE_SEC; REVERB_MASK is the world layer.
 const REVERB_BUSES: Array[StringName] = [&"Footsteps", &"Combat", &"Environment"]
@@ -232,7 +233,7 @@ func _ready() -> void:
 	EventBus.puzzle_solved.connect(func(_p: StringName, _d: StringName) -> void: _one_shot(PUZZLE_SOLVED_SFX, -6.0, &"UI"))
 	EventBus.district_restored.connect(func(_a: StringName, _b: int) -> void:
 		if not _has_ui_sting("district_restored_sting"):
-			_one_shot(preload("res://assets/audio/craft/sfx_district_restored_sting.ogg"), -4.0, &"UI"))
+			_one_shot(DISTRICT_STING, -4.0, &"UI"))
 	# UISFX owns quest and boss feedback. Keep fallbacks only for optional stings.
 	EventBus.achievement_unlocked.connect(func(_id: StringName) -> void:
 		if not _has_ui_sting("achievement_sting"):
@@ -741,6 +742,11 @@ func _mix_one_shot(voice: Node, bus: StringName, gain_db: float) -> void:
 # A pickup or hit may arrive through both a spatial voice and a UI signal.
 # Cancelled, freed voices have no tail. Pooled voices retain the full window.
 func admit_clip(stream: AudioStream, voice: Node) -> bool:
+	# A restoration lasts six seconds, far longer than the button debounce.
+	if stream == DISTRICT_STING:
+		for emitter in _emitters:
+			if emitter.playing and emitter.stream == stream:
+				return false
 	var key: String = stream.get_meta(&"clip_path", stream.resource_path)
 	if key.is_empty():
 		key = str(stream.get_instance_id())
