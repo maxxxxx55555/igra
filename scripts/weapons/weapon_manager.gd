@@ -47,21 +47,29 @@ const HOLD: Dictionary = {
 ## A long phone (20:9 and up) has room beside the slots: a long gun stands this much farther out, and its supporting arm leans in more.
 const HOLD_WIDE_M: float = 0.06
 ## The row of slots and the bag grow with a small screen and with what the player carries. HOLD clears a row that ends SLOTS_REACH half
-## heights right of the middle; past that the hands move out with it, this many metres for a half height, and away from the eye, which
-## leaves the trigger hand room beside the thumb's buttons. SLOTS_MOST is as far as they go.
+## heights right of the middle; past that the hands move out with it and away from the eye. SLOTS_MOST is as far as they go: all six slots
+## and the bag on a phone 800 points wide.
 const SLOTS_REACH: float = 0.311
-const SLOTS_MOST: float = 0.64
-const CLEAR_SLOTS: Dictionary = {&"pistol": 0.45, &"rifle": 0.76, &"shotgun": 0.76}
-const SLOTS_BACK: Dictionary = {&"pistol": 0.24, &"rifle": 0.50, &"shotgun": 0.42}
-## Between a row that long and the thumb's buttons there is no place for two hands. There a long gun comes up to the shoulder by this many
-## metres: the trigger hand stands over the buttons, and the supporting arm has the gap to itself.
-const SHOULDER_M: float = 0.155
+const SLOTS_MOST: float = 1.12
+## The pistol by a half height of row: metres to the right, metres more past SHOULDER_AT, and metres back.
+const CLEAR_SLOTS: float = 0.45
+const CLEAR_MORE: float = 0.14
+const SLOTS_BACK: float = 0.24
+## A long gun is shouldered at the length of the arms there. From a row SHOULDER_AT longer than SLOTS_REACH on it stands at this height and
+## depth and turns its muzzle out by this much; SHOULDER_MORE is what each further half height of row adds to the depth and to the turn.
 const SHOULDER_AT: float = 0.23
+const SHOULDER := Vector3(-0.145, -0.62, -0.12)
+const SHOULDER_MORE := Vector2(-0.20, -0.15)
+## The supporting forearm is never a post: the gun stands so far right that the sleeve leans toward the player by this much (the tangent) on
+## its way from the wrist to the foot of the picture beside the row.
+const ARM_LEAN: float = 0.36
 ## The elbow of the supporting arm in the frame of the eye: low on the left, where a rifleman keeps it. The arm swings to it from wherever
 ## the hand is. While the row of slots is shown the sleeve leaves the picture right of it, SLEEVE_HALF half heights from edge to core.
 const ELBOW := Vector3(-0.12, -0.52, -0.36)
-const ELBOW_MOST_X: float = 0.45
+const ELBOW_MOST_X: float = 0.75
 const SLEEVE_HALF: float = 0.135
+## A forearm keeps its length: with the gun out at the shoulder the elbow goes this much farther from the eye, and the sleeve is as much thinner.
+const ELBOW_OUT: float = 1.55
 const NO_ROW: float = -1.0
 ## The reload of viewmodel_motion.gd dips out of the picture. The hand at the magazine is worth seeing: the gun tips up and stays in sight.
 const RELOAD_TIP_RAD: float = 0.42
@@ -137,15 +145,21 @@ func _process(delta: float) -> void:
 		# An interior narrows the lens to 48 degrees. The gun backs away by as much, so that it neither swells nor sinks under the glass.
 		var hold: Vector3 = HOLD[equipped]
 		hold.z *= tan(deg_to_rad(HOLD_LENS)) / tan(deg_to_rad(cam.fov) * 0.5)
-		hold.z -= slots_over * float(SLOTS_BACK[equipped])
 		# A 4:3 tablet is narrower: the gun moves in with its edge.
 		var aspect := viewport.get_visible_rect().size.aspect() * 9.0 / 16.0
-		hold.x = hold.x * minf(aspect, 1.0) + slots_over * float(CLEAR_SLOTS[equipped])
-		if equipped != &"pistol":
-			var shoulder := minf(slots_over / SHOULDER_AT, 1.0)
-			hold.y += SHOULDER_M * shoulder
+		hold.x *= minf(aspect, 1.0)
+		var yaw := float(HOLD_YAW[equipped])
+		if equipped == &"pistol":
+			hold += Vector3(slots_over * CLEAR_SLOTS + maxf(slots_over - SHOULDER_AT, 0.0) * CLEAR_MORE, 0.0, -slots_over * SLOTS_BACK)
+		else:
+			var shoulder := _shoulder()
+			var further := maxf(slots_over - SHOULDER_AT, 0.0)
 			hold.x += HOLD_WIDE_M * clampf((aspect - 1.0) * 4.0, 0.0, 1.0) * (1.0 - shoulder)
-		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, float(HOLD_YAW[equipped])) * Basis(Vector3.BACK, HOLD_LEAN), hold) * offset
+			hold.y = lerpf(hold.y, SHOULDER.x, shoulder)
+			hold.z = lerpf(hold.z, SHOULDER.y + SHOULDER_MORE.x * further, shoulder)
+			yaw = lerpf(yaw, SHOULDER.z + SHOULDER_MORE.y * further, shoulder)
+			hold.x = _clear_row(hold, Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, HOLD_LEAN), tan(deg_to_rad(cam.fov) * 0.5))
+		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, HOLD_LEAN), hold) * offset
 		_tick_rack(delta)
 		_carry_support(weapon, cam)
 		_light_steel(weapon, cam)
@@ -177,24 +191,43 @@ func _light_steel(weapon: WeaponBase, cam: Camera3D) -> void:
 		_update_fill()
 	var lamp := _Lamps.near_lamp(cam)
 	var flare := weapon.get_node_or_null(^"MuzzleFlare") as _Flare
-	if flare != null:
-		lamp = lamp.lerp(FLASH_ON_STEEL, flare.heat())
+	var burn := flare.heat() if flare != null else 0.0
+	lamp = lamp.lerp(FLASH_ON_STEEL, burn)
 	if not lamp.is_equal_approx(_lamp_sent):
 		_lamp_sent = lamp
-		_Weapons.set_lamp(equipped, lamp)
+		_Weapons.set_lamp(equipped, lamp, burn)
 		(_gloves[equipped] as ShaderMaterial).set_shader_parameter(&"lamp_near", lamp)
+		(_gloves[equipped] as ShaderMaterial).set_shader_parameter(&"flash", burn)
 		_Cases.metal().set_shader_parameter(&"lamp_near", lamp)
+
+
+## 0 with a short row of slots, 1 with a long gun all the way out at the shoulder.
+func _shoulder() -> float:
+	return minf(slots_over / SHOULDER_AT, 1.0)
+
+
+## The middle of the supporting sleeve at the foot of the picture, right of a row of slots that ends at `row`, in half heights from the middle.
+func _sleeve_foot(row: float) -> float:
+	return row + lerpf(SLEEVE_HALF, SLEEVE_HALF / ELBOW_OUT + 0.045, _shoulder())
+
+
+## How far right a long gun held at `hold` stands, at the least, for its supporting forearm to pass the row of slots and lean by ARM_LEAN.
+## It goes by the row that was last seen: a HUD that hides for a moment does not move the gun.
+func _clear_row(hold: Vector3, turn: Basis, half_tan: float) -> float:
+	var wrist := hold + turn * (_Arms.wrist(_B10.HANDS, equipped, _Arms.support(_B10.HANDS, equipped, 0.0)) - Vector3(0.0, 0.0, _Weapons.HELD_FORWARD_M))
+	var reach := maxf(-wrist.z, 0.05) * half_tan
+	return maxf(hold.x, hold.x - wrist.x + (_sleeve_foot(SLOTS_REACH + slots_over) + ARM_LEAN * maxf(0.96 + wrist.y / reach, 0.0)) * reach)
 
 
 ## Where the supporting elbow is for a wrist at `wrist`, both in the frame of the eye: at ELBOW, or as near to it as the row of slots allows.
 func _elbow(wrist: Vector3, half_tan: float) -> Vector3:
-	var elbow := ELBOW
+	var elbow := ELBOW * lerpf(1.0, ELBOW_OUT, _shoulder())
 	elbow.z *= tan(deg_to_rad(HOLD_LENS)) / half_tan
 	var from := Vector2(wrist.x, -wrist.y) / (maxf(-wrist.z, 0.05) * half_tan)
 	var reach := -elbow.z * half_tan
 	# The line of the arm in the picture, drawn through the free point beside the foot of the row.
 	var past := (-elbow.y / reach - from.y) / maxf(0.96 - from.y, 0.3)
-	elbow.x = clampf((from.x + (_row_end + SLEEVE_HALF - from.x) * past) * reach, ELBOW.x, ELBOW_MOST_X)
+	elbow.x = clampf((from.x + (_sleeve_foot(_row_end) - from.x) * past) * reach, ELBOW.x, ELBOW_MOST_X)
 	return elbow
 
 

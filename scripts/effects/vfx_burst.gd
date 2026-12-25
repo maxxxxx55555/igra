@@ -25,12 +25,12 @@ var look := &""
 ## What flies off a hit, in metres and seconds. A spark is a hair of light along its own path and cools as it goes. A chip of stone, a shred of
 ## hide and a drop are specks that are only seen where light falls on them. A burst without a look is a sprite: confetti, a sparkle, the strobe.
 const LOOKS := {
-	&"spark": {"size": Vector2(0.0080, 0.095), "speed": Vector2(2.2, 6.4), "spread": 52.0, "fall": -7.5, "drag": Vector2(0.8, 2.6), "scale": Vector2(0.30, 1.10), "life": 0.32, "along": true, "lit": false, "color": Color.WHITE},
+	&"spark": {"size": Vector2(0.0085, 0.125), "speed": Vector2(2.6, 7.8), "spread": 54.0, "fall": -8.5, "drag": Vector2(0.8, 2.6), "scale": Vector2(0.28, 1.20), "life": 0.36, "along": true, "lit": false, "color": Color.WHITE},
 	&"powder": {"size": Vector2(0.0030, 0.030), "speed": Vector2(2.0, 8.0), "spread": 21.0, "fall": -1.0, "drag": Vector2(4.0, 9.0), "scale": Vector2(0.35, 1.0), "life": 0.075, "along": true, "lit": false, "color": Color.WHITE},
 	&"stone": {"size": Vector2(0.0260, 0.0165), "speed": Vector2(1.1, 3.8), "spread": 44.0, "fall": -9.8, "drag": Vector2(0.2, 1.0), "scale": Vector2(0.30, 1.35), "life": 0.55, "along": false, "lit": true, "color": Color(0.190, 0.178, 0.160)},
 	&"wood": {"size": Vector2(0.0085, 0.0380), "speed": Vector2(1.0, 3.2), "spread": 40.0, "fall": -9.0, "drag": Vector2(0.4, 1.6), "scale": Vector2(0.35, 1.2), "life": 0.55, "along": false, "lit": true, "color": Color(0.085, 0.052, 0.027)},
-	&"hide": {"size": Vector2(0.0230, 0.0130), "speed": Vector2(0.7, 2.4), "spread": 46.0, "fall": -8.0, "drag": Vector2(0.8, 2.2), "scale": Vector2(0.30, 1.1), "life": 0.40, "along": false, "lit": true, "color": Color(0.020, 0.015, 0.012)},
-	&"drop": {"size": Vector2(0.0110, 0.0340), "speed": Vector2(1.3, 4.2), "spread": 30.0, "fall": -9.0, "drag": Vector2(0.4, 1.4), "scale": Vector2(0.30, 1.25), "life": 0.46, "along": true, "lit": true, "color": Color(0.036, 0.0040, 0.0032)},
+	&"hide": {"size": Vector2(0.0280, 0.0150), "speed": Vector2(0.9, 3.3), "spread": 50.0, "fall": -8.5, "drag": Vector2(0.8, 2.2), "scale": Vector2(0.30, 1.3), "life": 0.46, "along": false, "lit": true, "color": Color(0.020, 0.015, 0.012)},
+	&"drop": {"size": Vector2(0.0150, 0.0520), "speed": Vector2(1.5, 5.2), "spread": 34.0, "fall": -9.4, "drag": Vector2(0.4, 1.4), "scale": Vector2(0.28, 1.45), "life": 0.54, "along": true, "lit": true, "color": Color(0.030, 0.0030, 0.0026)},
 }
 const _LOOK_BY_SCENE := {
 	"vfx_hit_spark.tscn": &"spark", "vfx_muzzle_flash.tscn": &"powder", "vfx_blood_hit.tscn": &"drop", "vfx_blood.tscn": &"drop",

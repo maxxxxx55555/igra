@@ -142,6 +142,16 @@ void fragment() {
 		carved = max(1.0 + seen * (1.5 * (dot(cut, vec3(-0.462, 0.770, 0.440)) - dot(n, vec3(-0.462, 0.770, 0.440))) + mix(-0.50, 0.55, crest)), 0.12);
 		n = cut;
 	}
+	// Rain lies on oiled steel and on varnish as a film in patches, and in a patch stand a few beads of one to four millimetres; a phone too
+	// coarse for them draws the film alone.
+	float drench = smoothstep(0.36, 0.66, held_noise(metres * vec2(19.0, 27.0) + 1.7)) * (1.0 - COLOR.g) * (1.0 - 0.7 * loose);
+	rough = mix(rough, max(rough * 0.62, 0.22), 0.75 * drench * min(lamp_near.w, 1.0) * (1.0 - flash));
+	vec2 yard = metres * 118.0;
+	vec2 cell = floor(yard);
+	float pick = held_hash(cell + 3.7);
+	vec2 bead = fract(yard) - 0.5 - 0.44 * (vec2(held_hash(cell + 11.1), held_hash(cell + 23.9)) - 0.5);
+	bead /= mix(0.07, 0.27, fract(pick * 7.3) * fract(pick * 7.3));
+	float drop = drench * step(0.58, pick) * (1.0 - smoothstep(0.70, 1.05, length(bead))) * (1.0 - smoothstep(0.22, 0.50, max(fwidth(yard.x), fwidth(yard.y)))) * COLOR.r;
 	NORMAL = n;
 	// A flat receiver takes a lamp overhead on its whole side at once: steel gives back less of it than wood does.
 	ALBEDO = base * (1.0 - 0.6 * metal);
@@ -160,4 +170,12 @@ void fragment() {
 	// Edges rubbed bare still flash. The roll-off belongs to the whole of the steel, rust included: a brown patch that kept the wide
 	// range of wood stood on the brightest street as pale as its plaster.
 	EMISSION = near * mix(1.0, 2.8, metal) / (1.0 + glare * mix(6.0, 52.0, 0.55 * steel * (1.0 + 0.45 * loose) * (1.0 - 0.8 * rubbed))) * carved;
+	// A bead is dark where it lets the steel through and holds the lamp in one point.
+	EMISSION = mix(EMISSION, EMISSION * 0.60 + (0.24 - 0.20 * flash) * held_drop(normalize(n + 1.3 * (TANGENT * bead.x + BINORMAL * bead.y)), VIEW), drop * min(3.0 * lamp_near.w, 1.0));
+	if (flash > 0.0) {
+		// The burning powder draws the machined edges of the gun and whatever turns away from the eye, most near the muzzle.
+		float crisp = 1.0 - smoothstep(0.0006, 0.0016 + 1.2 * fwidth(edge), edge);
+		float away = 1.0 - clamp(dot(n, VIEW), 0.0, 1.0);
+		EMISSION += vec3(1.0, 0.70, 0.40) * (flash * COLOR.r * (0.085 * crisp + 0.30 * away * away * away) * max(n.y, 0.0) * smoothstep(0.25, 0.95, -VERTEX.z));
+	}
 }

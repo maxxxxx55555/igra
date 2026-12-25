@@ -33,10 +33,10 @@ void fragment() {
 		float x = (wander(y * 2.6 + id) * 0.62 + wander(y * 7.0 + id * 1.7) * 0.26 + wander(y * 19.0 + id * 2.3) * 0.10) * sqrt(ends);
 		float off = abs(p.x - x);
 		float thread = 0.0042 / (off + 0.0042);
-		light += (vec3(0.74, 0.86, 1.0) * pow(thread, 1.45) + vec3(0.030, 0.056, 0.110) * exp(-off * 11.0)) * reach * step(0.001, ends) * (i == 0 ? 1.0 : 0.45);
+		light += (vec3(0.74, 0.86, 1.0) * pow(thread, 1.45) + vec3(0.040, 0.072, 0.135) * exp(-off * 10.0)) * reach * step(0.001, ends) * (i == 0 ? 1.0 : 0.45);
 	}
 	// The gap itself, and the air round it.
 	float metres = length(p);
-	light += vec3(0.022, 0.036, 0.064) * exp(-metres * metres * 6.0) * (1.0 - smoothstep(0.7, 1.0, metres));
+	light += vec3(0.046, 0.074, 0.128) * exp(-metres * metres * 5.0) * (1.0 - smoothstep(0.7, 1.0, metres));
 	ALBEDO = light * heat;
 }

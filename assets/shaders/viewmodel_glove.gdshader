@@ -35,6 +35,8 @@ varying float jacket;
 // Metres up the sleeve from the wrist.
 varying float sleeve;
 varying vec3 up_arm;
+// 1 on a supporting hand that is off the gun.
+varying float loosed;
 
 void vertex() {
 	rest = CUSTOM0.xyz;
@@ -43,15 +45,19 @@ void vertex() {
 	cloth_tint = COLOR.rgb * COLOR.rgb * pigment;
 	cloth_tint = mix(vec3(dot(cloth_tint, vec3(0.30, 0.59, 0.11))), cloth_tint, chroma) * balance * mix(0.92, 0.80, jacket);
 	int arm = UV2.y > 0.5 ? 1 : 0;
+	loosed = 0.0;
 	sleeve = dot(VERTEX - wrist[arm], bone[arm]);
 	up_arm = bone[arm];
 	// A cuff is gathered at the wrist and the sleeve fills out toward the elbow: a tube of one width reads as a post.
 	vec3 core = wrist[arm] + bone[arm] * sleeve;
 	VERTEX = mix(core, VERTEX, mix(1.0, mix(1.0, 0.80, smoothstep(0.02, 0.08, sleeve)) * mix(1.0, 1.12, smoothstep(0.06, 0.40, sleeve)), jacket));
 	// Its far end stays below the picture wherever the gun is held.
-	VERTEX += bone[arm] * (0.55 * max(sleeve - 0.08, 0.0) * jacket);
+	VERTEX += bone[arm] * (1.20 * max(sleeve - 0.08, 0.0) * jacket);
 	if (arm == 1) {
 		mat4 carry = support + (forearm - support) * smoothstep(-0.01, 0.07, sleeve);
+		// The gun shades the palm that holds it. In a reload the hand is far from it and the palm lies open to the light.
+		loosed = smoothstep(0.09, 0.17, distance((support * vec4(wrist[1], 1.0)).xyz, wrist[1])) * (1.0 - jacket);
+		COLOR.a = max(COLOR.a, 0.85 * loosed);
 		VERTEX = (carry * vec4(VERTEX, 1.0)).xyz;
 		NORMAL = mat3(carry) * NORMAL;
 		up_arm = mat3(carry) * up_arm;
@@ -110,11 +116,13 @@ void fragment() {
 	NORMAL = n;
 
 	float open = COLOR.a;
-	float pit = smoothstep(-0.95, -0.10, dirt + 0.4 * swell);
+	float pit = max(smoothstep(-0.95, -0.10, dirt + 0.4 * swell), 0.55 * loosed);
 	// Handling scuffs the glove pale on its knuckles and pads and leaves the dirt in its seams.
 	float scuffed = smoothstep(0.30, 0.95, dirt + 0.5 * (broad - 0.5) + 0.35 * (fine - 0.5));
 	vec3 base = cloth_tint * mix(mix(0.36, 0.60, jacket), 1.18, pit) * mix(0.80, 1.18, broad) * mix(0.84, 1.14, fine);
 	base = mix(base, vec3(luma(base)) * vec3(1.04, 1.0, 0.94) + vec3(0.010), scuffed * mix(0.55, 0.30, jacket));
+	// The palm was left unpainted under the gun: an open hand shows plain dark leather there.
+	base = max(base, vec3(0.025, 0.0222, 0.0190) * (loosed * mix(0.7, 1.3, broad) * mix(0.8, 1.2, fine)));
 	// Rain darkens the jacket where it has soaked in; the sheen it leaves there stays broken.
 	float soak = smoothstep(0.50, 0.74, wet + 0.30 * (broad - 0.5) + 0.20 * (fine - 0.5)) * mix(0.35, 1.0, jacket);
 	base *= mix(1.0, 0.76, soak);
@@ -136,10 +144,22 @@ void fragment() {
 	shade *= 1.0 - min(lamp_near.w, 1.0) * smoothstep(0.0, 0.6, dot(n, lamp_near.xyz));
 	float edge = 1.0 - clamp(dot(form, VIEW), 0.0, 1.0);
 	vec3 floor_light = base * lift * mix(0.64, 0.36, jacket) * shade + vec3(0.14 * edge * edge * edge);
+	floor_light *= 1.0 + 0.35 * loosed;
 	near += dome * floor_light * (fill * mix(0.30, 1.0, open) * mix(0.30, 1.0, pit) * hollow);
 	// Sodium light holds one colour only, and the film deepens it: on dark leather the whole of it looks like the skin of a bare hand.
 	float glare = luma(near);
 	near = mix(vec3(glare) * vec3(1.05, 1.0, 0.92), near, mix(0.20, 0.42, jacket));
 	// Under a lamp it stays dark cloth: the brighter the light, the less of it the leather gives back.
 	EMISSION = near / (1.0 + glare * mix(7.0, 5.0, jacket));
+	if (lamp_near.w > 0.0) {
+		// Beads of rain on waxed leather and on the weave, a few millimetres apart.
+		vec3 yard = rest * mix(165.0, 125.0, jacket);
+		vec3 cell = floor(yard);
+		float pick = held_hash(cell.xy + cell.zz * 7.0 + 1.3);
+		vec3 off = fract(yard) - 0.5 - 0.40 * (vec3(pick, fract(pick * 13.7), fract(pick * 41.3)) - 0.5);
+		float bulge = 1.0 - dot(off, off) / mix(0.040, 0.110, fract(pick * 5.1));
+		vec3 fall = (a * dFdx(bulge) + b * dFdy(bulge)) * (side / max(abs(dot(px, a)), 1e-9));
+		float drop = smoothstep(0.42, 0.66, broad) * step(0.62, pick) * smoothstep(0.0, 0.35, bulge) * (1.0 - smoothstep(0.25, 0.55, length(fwidth(yard)) * 0.6)) * mix(0.25, 1.0, open);
+		EMISSION += (0.100 - 0.080 * flash) * drop * held_drop(normalize(form - 0.0022 * fall), VIEW);
+	}
 }

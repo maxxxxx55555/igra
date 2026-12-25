@@ -22,7 +22,7 @@ const SURFACES := {
 	&"crate": [&"wood", Color(0.190, 0.140, 0.095, 0.30)],
 }
 const STONE := [&"stone", Color(0.250, 0.237, 0.220, 0.70)]
-const GORE := Color(0.062, 0.0155, 0.0125, 0.70)
+const GORE := Color(0.052, 0.0115, 0.0095, 0.82)
 const GUN_SMOKE := Color(0.200, 0.205, 0.215, 0.24)
 
 static var _bursts: Dictionary = {}
@@ -96,7 +96,7 @@ class Arc extends Node3D:
 		name = "RelayArc"
 		_card = MeshInstance3D.new()
 		var quad := QuadMesh.new()
-		quad.size = Vector2(1.5, 1.5)
+		quad.size = Vector2(2.1, 2.1)
 		var plasma := ShaderMaterial.new()
 		plasma.shader = _ARC
 		quad.material = plasma
@@ -108,9 +108,9 @@ class Arc extends Node3D:
 		_light = SpotLight3D.new()
 		_light.name = "ArcLight"
 		_light.light_color = Color(0.60, 0.77, 1.0)
-		_light.spot_range = 13.0
+		_light.spot_range = 18.0
 		_light.spot_angle = 80.0
-		_light.spot_attenuation = 1.15
+		_light.spot_attenuation = 0.90
 		_light.spot_angle_attenuation = 0.5
 		_light.light_specular = 0.8
 		_light.light_cull_mask = 1
@@ -159,11 +159,12 @@ class Arc extends Node3D:
 				(_card.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter(&"shot", fposmod(global_position.x + i * 0.37, 7.0))
 				_sparks()
 		(_card.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter(&"heat", heat)
-		_light.light_energy = heat * 5.5
+		_light.light_energy = heat * 4.0
 
 	func _sparks() -> void:
 		var pool := load("res://scripts/effects/vfx_pool.gd")
 		pool.spawn(SPARK, global_position + Vector3.DOWN * 0.1, get_tree(), Vector3(0.0, -0.35, 0.0) - _light.global_basis.z, &"spark")
+		pool.haze(get_tree()).puff(global_position, Vector3.UP * 0.4, Color(GUN_SMOKE, 0.30), Vector2(0.10, 0.62), 1.5, 0.35)
 
 
 static func _ensure_traces(tree: SceneTree) -> void:
@@ -220,9 +221,10 @@ static func smoke(tree: SceneTree, at: Vector3, along: Vector3, gun: StringName,
 			air_.puff(at, along * 1.5 + Vector3.UP * 0.22, Color(GUN_SMOKE, 0.18), Vector2(0.035, 0.200), 0.80, 0.20, fire * 0.7)
 		&"rifle":
 			air_.puff(at, along * 2.6 + Vector3.UP * 0.12, Color(GUN_SMOKE, 0.17), Vector2(0.034, 0.200), 0.46, 0.18, fire)
+			air_.puff(at, along * 0.35 + Vector3.UP * 0.10, Color(GUN_SMOKE, 0.34), Vector2(0.014, 0.095), 0.70, 0.30, fire * 0.6)
 		_:
 			air_.puff(at, along * 2.3 + Vector3.UP * 0.10, GUN_SMOKE, Vector2(0.030, 0.185), 0.52, 0.16, fire)
-			air_.puff(at, along * 0.9 + Vector3.UP * 0.16, Color(GUN_SMOKE, 0.15), Vector2(0.022, 0.120), 0.68, 0.22, fire * 0.7)
+			air_.puff(at, along * 0.5 + Vector3.UP * 0.14, Color(GUN_SMOKE, 0.22), Vector2(0.016, 0.105), 0.78, 0.28, fire * 0.7)
 
 
 ## The relay that has just closed: scripts/world_env_setup.gd calls it once for each return of the power, before the first lamp strikes.
@@ -331,8 +333,11 @@ static func _mist(tree: SceneTree, at: Vector3, through: Vector3, death: bool) -
 	var air_ := haze(tree)
 	var way := through.normalized()
 	# A little comes back out of the wound, the rest leaves behind the body and shows round its outline.
-	air_.puff(at - way * 0.06, Vector3.UP * 0.35 - way * 1.0, Color(GORE, 0.62), Vector2(0.035, 0.170), 0.42, -0.14)
-	air_.puff(at + way * 0.30, way * 1.7 + Vector3.UP * 0.55, GORE, Vector2(0.090, 0.420), 0.62, -0.20)
+	# The jet comes first, tight and nearly solid; the cloud behind it hangs and sinks.
+	var across := way.cross(Vector3.UP)
+	air_.puff(at - way * 0.05, Vector3.UP * 0.7 - way * 2.6 + across * 0.5, Color(GORE, 0.95), Vector2(0.026, 0.120), 0.26, -0.30)
+	air_.puff(at - way * 0.06, Vector3.UP * 0.35 - way * 1.0 - across * 0.4, Color(GORE, 0.74), Vector2(0.045, 0.235), 0.50, -0.18)
+	air_.puff(at + way * 0.30, way * 1.9 + Vector3.UP * 0.65, GORE, Vector2(0.110, 0.540), 0.70, -0.24)
 	if death:
 		air_.puff(at + Vector3.UP * 0.25, Vector3(0.5, 0.5, 0.3), GORE, Vector2(0.080, 0.420), 0.75, -0.18)
 		air_.puff(at + Vector3.UP * 0.55, Vector3(-0.6, 0.3, -0.3), Color(GORE, 0.42), Vector2(0.070, 0.360), 0.85, -0.22)

@@ -357,10 +357,11 @@ static func set_fill(id: StringName, amount: float) -> void:
 	for mat: ShaderMaterial in _gun_materials(id):
 		mat.set_shader_parameter(&"fill", amount)
 
-## The light of the street on the held gun: the way to it in the space of the eye, and its strength in w.
-static func set_lamp(id: StringName, lamp: Vector4) -> void:
+## The light of the street on the held gun: the way to it in the space of the eye, and its strength in w. `flash` is how hot a shot of it burns now.
+static func set_lamp(id: StringName, lamp: Vector4, flash: float) -> void:
 	for mat: ShaderMaterial in _gun_materials(id):
 		mat.set_shader_parameter(&"lamp_near", lamp)
+		mat.set_shader_parameter(&"flash", flash)
 
 static func tip_offset(id: StringName) -> Vector3:
 	if id == &"pistol":

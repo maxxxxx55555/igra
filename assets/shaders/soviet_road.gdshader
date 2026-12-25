@@ -222,17 +222,17 @@ void fragment() {
 		float lum = dot(aggregate, vec3(0.2126, 0.7152, 0.0722));
 		vec3 stone = clamp(mix(vec3(lum), aggregate, 0.35) * tint_color, vec3(0.06), vec3(0.42));
 		// Standing water swallows light: a pool is darker than the stone round it.
-		ALBEDO = stone * (1.0 - 0.20 * dampness - 0.34 * water);
+		ALBEDO = stone * (1.0 - 0.24 * dampness - 0.44 * water);
 		// Tyres polish the crown of a stone; the tar between the stones stays dull. The scan itself says which is which.
 		float rough = clamp(dry_roughness_floor + 0.34 * (0.27 - lum), 0.66, 0.88);
 		// The stones stand through water this shallow: a lamp lies on it as a torn
 		// sheet of amber, never as a white disc.
 		float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-		float wet_rough = clamp(puddle_roughness + 0.02, 0.19, 0.24) + 0.10 * edge * edge;
+		float wet_rough = clamp(puddle_roughness, 0.165, 0.22) + 0.10 * edge * edge;
 		// Damp aggregate round a pool has a dull sheen of its own.
 		float sheen = dampness * (road_powered ? 1.0 : 0.6);
 		ROUGHNESS = mix(mix(rough, 0.50, 0.75 * sheen), wet_rough, water);
-		SPECULAR = mix(mix(0.18, 0.34, sheen), 0.46, water);
+		SPECULAR = mix(mix(0.18, 0.34, sheen), 0.54, water);
 		vec3 bump = texture(normal_tex, uv).rgb;
 		NORMAL_MAP = bump;
 		// A grazing footprint averages aggregate peaks that the normal map can
@@ -247,7 +247,7 @@ void fragment() {
 		// At the feet a lamp catches the wet crowns and dies in the tar and the cracks; only standing water holds it whole. Further
 		// off the eye averages the stones, and the plain lobe is right.
 		float crown = smoothstep(0.15, 0.31, lum);
-		film = max(water, 0.62 * dampness) * mix(1.0, mix(mix(0.08, 1.35, crown), mix(0.50, 1.0, crown), water), near);
+		film = max(1.22 * water, 0.58 * dampness) * mix(1.0, mix(mix(0.08, 1.35, crown), mix(0.50, 1.0, crown), water), near);
 		gloss = mix(0.35, wet_rough, water);
 		draw = 1.0 + 0.9 * (1.0 - smoothstep(0.04, 0.45, span));
 		lean = ((bump.rg * 2.0 - 1.0) * mix(0.80, 0.25, water) + vec2(broad - field, field - broad) * 0.05) * near;
@@ -277,10 +277,11 @@ void fragment() {
 
 	if (lamp_light.r > 0.0) {
 		vec2 spill = texture(lamp_map, (v_world.xz - lamp_rect.xy) * lamp_rect.zw).ra;  // the heat of the arc, the light it lays
-		float pool = spill.y * spill.y;
+		// A lamp that has just struck throws its first red light wide; as it heats the pool draws together.
+		float pool = spill.y * mix(1.0, spill.y, spill.x);
 		// Sodium light reddens as it thins: an amber heart, an ochre penumbra. Added to the ambient term, which the
 		// renderer multiplies by the albedo: the stone shows in the pool, and nothing veils it.
-		vec3 lit = lamp_light * pool * mix(vec3(0.92, 0.72, 0.48), vec3(1.0), smoothstep(0.03, 0.42, pool)) * mix(vec3(1.35, 0.40, 0.20), vec3(1.0), spill.x);
+		vec3 lit = lamp_light * pool * mix(vec3(0.92, 0.72, 0.48), vec3(1.0), smoothstep(0.03, 0.42, pool)) * mix(vec3(1.70, 0.46, 0.21), vec3(1.0), spill.x);
 		IRRADIANCE = vec4(lit * (20.0 * mix(0.55, 1.0, v_top)), 0.05);
 		vec3 eye = mat3(INV_VIEW_MATRIX) * VIEW;
 		vec3 n = normalize(mat3(INV_VIEW_MATRIX) * NORMAL + vec3(lean.x, 0.0, lean.y));

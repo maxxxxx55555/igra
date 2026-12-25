@@ -34,6 +34,9 @@ uniform float carry = 0.27;
 uniform float reach = 1.0;
 // The broad wet side a black body turns to the light at spotting range. It scales `moon` too.
 uniform float sheen = 0.0;
+// How far the relief melts into one smooth wet skin at spotting range. There a scar is smaller than a pixel: left in, a black hide turns to gravel.
+// Past a half the pigment evens out as well and the outline softens, which only a body that is meant to be a black mass can afford.
+uniform float sleek : hint_range(0.0, 1.0) = 0.45;
 // The lamps that are no light of the engine (scripts/world/lamp_ground.gd): what walks through a pool of light stands in it.
 uniform sampler2D lamp_map : filter_linear, repeat_disable, hint_default_black;
 uniform vec4 lamp_rect = vec4(0.0, 0.0, 0.01, 0.01);
@@ -72,7 +75,9 @@ void vertex() {
 	float give = 1.0 + carry * clamp(away - 2.6, 0.0, 11.0);
 	skin_tint = COLOR.rgb * COLOR.rgb * (pigment * give);
 	float light = luma(skin_tint);
-	skin_tint = mix(vec3(light), skin_tint, chroma) * balance / (1.0 + knee * light);
+	// What melts far off keeps one tone: single pale rags and scabs would sparkle there.
+	float even = max(2.0 * sleek - 1.0, 0.0) * smoothstep(6.0, 12.0, away);
+	skin_tint = mix(vec3(light), skin_tint, chroma) * balance * ((1.0 - 0.45 * even) / (1.0 + (knee + 16.0 * even) * light));
 	// Black cloth and burnt crust would swallow every light past a few metres. Nothing wet is that black: far off they keep a dull floor.
 	skin_tint += vec3(0.0260, 0.0285, 0.0320) * smoothstep(3.0, 7.0, away);
 	street = vec3(0.0);
@@ -84,7 +89,7 @@ void vertex() {
 		street = lamp_light * pool * mix(vec3(0.92, 0.72, 0.48), vec3(1.0), smoothstep(0.03, 0.42, pool)) * mix(vec3(1.35, 0.40, 0.20), vec3(1.0), spill.x);
 		// Pure sodium on a pale hide is orange clay; a part of its hue is enough to say where the light comes from.
 		// And a lamp stands over the body, not in the player's hand: what the hide gives back to the torch is not owed to it.
-		street = mix(vec3(luma(street)), street, 0.35) * min(1.0, 2.0 / give);
+		street = mix(vec3(luma(street)), street, 0.35 - 0.20 * even) * (min(1.0, 2.0 / give) * (1.0 - 0.65 * even));
 	}
 	float loose = UV2.x;
 	if (loose > 0.01) {
@@ -102,7 +107,9 @@ void fragment() {
 	float spread = sqrt(length(ux) * length(uy)) * size.x;
 	float blur = smoothstep(1.8, 3.8, max(spread, -0.5 * VERTEX.z));
 	float soft = 0.4 * blur;
-	float bias = mix(-0.8, 0.4, blur);
+	float melt = sleek * smoothstep(6.0, 12.0, -VERTEX.z);
+	float mass = melt * max(2.0 * sleek - 1.0, 0.0);
+	float bias = mix(-0.8, 0.4, blur) + 1.6 * melt;
 	float stride = 1.0 + 1.5 * blur;
 	vec2 texel = stride / size;
 	vec3 c = texture(relief, UV, bias).rgb;
@@ -115,7 +122,7 @@ void fragment() {
 	float wet = clamp((c.r - y) * 2.85 + 0.5, 0.0, 1.0);
 	vec2 lx = vec2(luma(cx), luma(cy));
 	vec2 slope = ((vec2(cx.b, cy.b) - lx) * 3.0 - vec2(swell)) * relief_span + (lx - vec2(y)) * 6.0 * CUT;
-	slope *= bump * (1.0 - 0.5 * blur) / stride;
+	slope *= bump * (1.0 - 0.5 * blur) * (1.0 - 0.9 * melt) / stride;
 
 	vec3 n = normalize(NORMAL);
 	vec3 px = dFdx(VERTEX);
@@ -136,15 +143,29 @@ void fragment() {
 		grit *= min(1.0, 0.9 / max(length(grit), 1e-4));
 	}
 	n = normalize(n - (t * slope.x + s * slope.y) * inv - grit);
+	// Every rag of a black mass has a side of its own, and at spotting range each of them is one pixel of light or of dark. There the light
+	// goes by the hull round all of them.
+	vec3 smooth_n = normalize(NORMAL);
+	if (mass > 0.0) {
+		vec3 hull = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(rest.x, 0.30 * (rest.y - 0.9), rest.z, 0.0)).xyz);
+		hull = normalize(vec3(hull.xy, abs(hull.z) + 0.15));
+		smooth_n = normalize(mix(smooth_n, hull, 0.85 * mass));
+		n = normalize(mix(n, hull, 0.85 * mass));
+	}
 	float open = COLOR.a;
-	float pit = smoothstep(-0.95 - soft, -0.15 + soft, dirt + 0.5 * swell);
+	float pit = mix(smoothstep(-0.95 - soft, -0.15 + soft, dirt + 0.5 * swell), 0.82, 0.85 * melt);
 	// Grime and water end at an edge; a soft ramp between clean and dirty is what makes a body look like painted clay.
-	float worn = smoothstep(-0.46 - soft, 0.06 + soft, dirt - grime + 0.42 * (fine - 0.5));
+	float worn = mix(smoothstep(-0.46 - soft, 0.06 + soft, dirt - grime + 0.42 * (fine - 0.5)), 0.72, 0.85 * melt);
 	vec3 tone = skin_tint * mix(caked, 1.22 + 0.9 * max(dirt, 0.0), worn) * mix(0.34, 1.20, pit) * mix(0.74, 1.26, fine);
 	float soak = smoothstep(0.47 - 0.25 * soft, 0.68 + 0.25 * soft, wet * damp + 0.34 * (fine - 0.5) + 0.12 * (0.5 - high));
+	soak = mix(soak, 0.62, 0.9 * mass);
 	tone *= mix(1.0, 0.58, soak);
-	// The attack warning: blood comes up under the hide, most of it in the low places.
-	tone = mix(tone, vec3(dot(tone, vec3(0.35, 0.45, 0.20))) * vec3(1.40, 0.50, 0.36), warn * mix(0.46, 0.16, worn));
+	// The attack warning: blood comes up under the hide, most of it in the low places, and the cords that draw the blow stand out of it, pale and
+	// running wet. All of it is pigment and polish: no light, no warning.
+	float cord = warn * smoothstep(0.50, 0.80, high) * smoothstep(0.25, 0.70, open);
+	tone = mix(tone, vec3(dot(tone, vec3(0.35, 0.45, 0.20))) * vec3(1.55, 0.46, 0.32), warn * mix(0.56, 0.20, worn));
+	tone *= 1.0 + 0.85 * cord - 0.30 * warn * (1.0 - high);
+	soak = max(soak, 0.85 * cord);
 	float hit = wound * (1.0 - smoothstep(0.05, 0.42, distance(rest, wound_at) + 0.16 * fine));
 	tone = mix(tone, vec3(0.030, 0.0035, 0.0025), hit * 0.85);
 	soak = max(soak, hit);
@@ -154,7 +175,7 @@ void fragment() {
 	METALLIC = 0.0;
 	// Past arm's length the hollows let go of half their depth, or a body at fighting range is a hole cut in the street.
 	float off = smoothstep(3.0, 8.0, -VERTEX.z);
-	AO = open * mix(open, 1.0, 0.7 * off) * mix(0.55, 1.0, pit);
+	AO = mix(open * mix(open, 1.0, 0.7 * off), 0.30 + 0.15 * open, mass) * mix(0.55, 1.0, pit);
 	AO_LIGHT_AFFECT = 0.62;
 	NORMAL = n;
 	vec3 zenith = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
@@ -175,28 +196,32 @@ void fragment() {
 	if (moon > 0.0) {
 		// Cold light from behind draws the edge of a body, the wet and upturned parts most. Far off, where the hide itself
 		// sinks into the night, that line is all there is to know a creature by, so there it holds.
-		vec3 form = normalize(mix(n, normalize(NORMAL), off));
+		vec3 form = normalize(mix(n, smooth_n, off));
 		float face = dot(form, normalize(VIEW));
 		float edge = 1.0 - clamp(face, 0.0, 1.0);
 		// On anything round the square of `face` grows evenly from the outline inwards, so over its own step it counts pixels.
 		float graze = face * abs(face);
 		float pace = max(fwidth(graze), 1e-4);
 		// What is no wider than the line itself, a claw or a rag, takes its average: it would only break into dots.
-		float line = mix((1.0 - smoothstep(0.7, 2.2, graze / pace)) * smoothstep(0.20, 0.55, edge), 0.35, smoothstep(0.5, 1.2, pace)) * smoothstep(0.05, 0.50, open);
+		float line = mix((1.0 - smoothstep(0.7, 2.2 + 0.9 * melt, graze / pace)) * smoothstep(0.20, 0.55, edge), 0.35, smoothstep(0.5, 1.2, pace)) * mix(smoothstep(0.05, 0.50, open), 0.85, 0.7 * melt);
+		// A line one pixel wide crawls along rags. A body that melts wears a soft rim instead, as wide as its own curve.
+		line = mix(line, 1.45 * smoothstep(0.35, 0.95, edge), mass);
 		float up = dot(form, zenith);
 		float spot = smoothstep(5.0, 13.0, -VERTEX.z);
 		float close = edge * edge * edge * open * 0.45 * (0.35 + 0.65 * soak) * (0.35 + 0.65 * smoothstep(-0.35, 0.6, up));
-		line *= (0.20 + 0.32 * smoothstep(-0.25, 0.75, up)) * mix(1.2, 2.6 * reach, spot);
+		line *= (0.20 + 0.32 * smoothstep(-0.25, 0.75, up)) * mix(1.2, 2.6 * reach, spot) * (1.0 + 0.8 * warn);
 		glow += mix(vec3(0.20, 0.30, 0.44) * close, vec3(0.25, 0.31, 0.39) * line, smoothstep(4.0, 9.0, -VERTEX.z)) * moon;
 		// Burnt crust and black cloth give the torch so little back that the line would hang on a hole. One side of the smooth form takes a
 		// cold sheen, the other stays black: that is a volume, and it holds still where single wet crests would only sparkle.
 		// Under the street lamps a black body is a clear cut-out already, and most of the sheen would only pale it.
 		float side = clamp(dot(form, vec3(-0.48, 0.60, 0.64)), 0.0, 1.0);
-		glow += vec3(0.27, 0.32, 0.38) * (sheen * spot * moon * side * side * (0.35 + 0.65 * open) * (lamp_light.r > 0.0 ? 0.3 : 1.0));
+		glow += vec3(0.27, 0.32, 0.38) * (sheen * spot * moon * side * side * mix(0.35 + 0.65 * open, 0.75 * side * side * side, mass) * (lamp_light.r > 0.0 ? 0.3 : 1.0));
+		// A body about to strike is slick with it: the side turned to the light answers dull red. It hangs on `moon` like the rest.
+		glow += vec3(0.135, 0.066, 0.052) * (warn * moon * side * (0.25 + 0.75 * side) * open * mix(1.0, 0.45 * reach, spot));
 		// The wet mirrors the pale cloud overhead: broken points of light on the crests that part damp hide from dry cloth, where the
 		// blurred relief alone would leave one flat tone. A fight needs them most; at spotting range the outline does the work.
 		if (off > 0.0) {
-			vec3 crest = normalize(form + 1.7 * (n - normalize(NORMAL)));
+			vec3 crest = normalize(form + 1.7 * (1.0 - melt) * (n - smooth_n));
 			float cloud = smoothstep(0.10, 0.85, dot(reflect(-normalize(VIEW), crest), zenith));
 			float glint = cloud * cloud * (0.12 + 0.88 * soak) * (0.30 + 0.70 * edge) * mix(0.35, 1.0, high) * open;
 			glow += vec3(0.27, 0.32, 0.38) * (glint * off * mix(3.2, 0.9 * reach, spot) * moon);

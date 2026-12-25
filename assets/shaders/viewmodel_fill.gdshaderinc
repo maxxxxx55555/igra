@@ -5,6 +5,8 @@ uniform float fill : hint_range(0.0, 1.0) = 0.0;
 // The street lamps round the player gathered into one: where they shine from, in the space of the eye, and in w how much of it
 // arrives (scripts/world/lamp_ground.gd). A shot borrows it for the blink of its own flash.
 uniform vec4 lamp_near = vec4(0.0, 1.0, 0.0, 0.0);
+// 1 while a round of this gun burns at the muzzle, 0 otherwise (scripts/effects/muzzle_flare.gd).
+uniform float flash = 0.0;
 // A street with power throws the glow of its ground up at everything. Steel at arm's length mirrored so much of it that it turned to plaster:
 // a held thing keeps this little of the dome, and takes its shape from the light below.
 const vec4 HELD_SKY = vec4(0.0, 0.0, 0.0, 0.80);
@@ -21,6 +23,14 @@ float held_noise(vec2 p) {
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(held_hash(i), held_hash(i + vec2(1.0, 0.0)), f.x),
 			mix(held_hash(i + vec2(0.0, 1.0)), held_hash(i + vec2(1.0)), f.x), f.y);
+}
+
+// What a bead of rain with the normal `n` throws back to the eye: the lamp as one hot point, and nothing where no lamp burns.
+vec3 held_drop(vec3 n, vec3 v) {
+	float point = max(dot(n, normalize(lamp_near.xyz + v)), 0.0);
+	point *= point;
+	point *= point;
+	return vec3(1.0, 0.76, 0.46) * (min(lamp_near.w, 1.4) * (0.05 + 0.95 * point * point * point));
 }
 
 // n and v in view space. `gloss` is the reflectance at normal incidence. The

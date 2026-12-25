@@ -12,9 +12,9 @@ const FADE_SEC := 0.045
 const BURST_SEC := 0.20
 ## Star radius, tongue length, light on the street.
 const PROFILES := {
-	&"pistol": Vector3(0.095, 0.17, 1.9),
-	&"rifle": Vector3(0.135, 0.30, 1.5),
-	&"shotgun": Vector3(0.200, 0.42, 3.0),
+	&"pistol": Vector3(0.125, 0.22, 2.2),
+	&"rifle": Vector3(0.175, 0.40, 1.8),
+	&"shotgun": Vector3(0.260, 0.54, 3.4),
 }
 const REACH_M := 9.0
 

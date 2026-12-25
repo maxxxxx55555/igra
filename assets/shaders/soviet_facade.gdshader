@@ -267,7 +267,7 @@ void fragment() {
 		float kicked = smoothstep(0.055, 0.31 + aa, y + 0.055 * (pore - 0.5));
 		float render_edge = (1.0 - smoothstep(0.02, 0.083 + aa, abs(y - (0.27 + 0.065 * (lot - 0.5))))) * front;
 		keep *= mix(0.36, 1.0, kicked) * (1.0 - render_edge * 0.19 * calm);
-		base *= 1.0 - 0.3276 * ground_damp;
+		base *= 1.0 - 0.42 * ground_damp;
 
 		ALBEDO = clamp(base * keep, vec3(0.0), vec3(0.56));
 		AO = clamp(mix(0.56, 1.0, contact) - 0.16 * seam * calm - 0.08 * ground_damp, 0.32, 1.0);
@@ -284,13 +284,13 @@ void fragment() {
 			slope *= 1.0 - smoothstep(vec2(0.018), vec2(0.058 + aa), abs(joint));
 			NORMAL_MAP.xy = clamp(NORMAL_MAP.xy - 0.12 * slope * calm * panel_joint * (1.0 - roof) * step(coat, 0.5), vec2(0.0), vec2(1.0));
 			float dry = min(0.98, 0.69 + 0.31 * r_tex);
-			float stone = mix(dry, 0.48 + 0.16 * r_tex, ground_damp);
-			stone = clamp(stone + 0.13 * (pore - 0.5) + 0.09 * seam * calm, 0.42, 0.98);
+			float stone = mix(dry, 0.40 + 0.18 * r_tex, ground_damp);
+			stone = clamp(stone + 0.13 * (pore - 0.5) + 0.09 * seam * calm, 0.36, 0.98);
 			// A lamp or a torch finds the wet streaks on a wall before the wall.
-			stone = mix(stone, 0.44, 0.70 * run);
+			stone = mix(stone, 0.36, 0.70 * run);
 			ROUGHNESS = mix(0.94, stone, relief * (1.0 - flake));
 		}
-		SPECULAR = mix(0.09, 0.24, max(ground_damp, run)) * (1.0 - flake) * relief;
+		SPECULAR = mix(0.09, 0.32, max(ground_damp, run)) * (1.0 - flake) * relief;
 	}
 	// The lamp that stands before a wall lays a scallop on it, brightest at the height of a man and gone under the eaves.
 	// It is light, not glow: the masonry shows in it and an unlit wall takes none.
@@ -300,8 +300,8 @@ void fragment() {
 		vec2 spill = texture(lamp_map, v_foot).ra;  // the heat of the arc, the light it lays
 		float heart = spill.y;
 		float climb = level - 1.9;
-		float scallop = heart * heart * (1.0 - roof) * contact / (1.0 + 0.16 * climb * climb);
-		IRRADIANCE = vec4(lamp_light * mix(vec3(1.35, 0.40, 0.20), vec3(1.0), spill.x) * mix(vec3(1.0), glow, 0.4) * (scallop * (0.9 + 1.6 * gain) * 20.0), 0.05);
+		float scallop = heart * mix(1.0, heart, spill.x) * (1.0 - roof) * contact / (1.0 + 0.16 * climb * climb);
+		IRRADIANCE = vec4(lamp_light * mix(vec3(1.70, 0.46, 0.21), vec3(1.0), spill.x) * mix(vec3(1.0), glow, 0.4) * (scallop * (0.9 + 1.6 * gain) * 20.0), 0.05);
 		// What the street throws back is spent by the third floor: a tall block fades into the night above its lamps.
 		AO *= mix(1.0, 0.36, smoothstep(3.5, 17.0, level) * (1.0 - cottage));
 	}
