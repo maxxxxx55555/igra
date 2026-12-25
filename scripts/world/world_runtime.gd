@@ -59,7 +59,18 @@ func _clear_district_materials() -> void:
 ## leaves the tree. Drop the factory references only at the end of a run.
 func _clear_run_caches() -> void:
 	StreetBuilder._pavement = null
+	StreetBuilder._shared_damage_mesh = null
+	StreetBuilder._shared_damage_mat = null
+	StreetBuilder._shared_paving_mats.clear()
 	CityStreetProps._compact_pole = null
+	CityStreetProps._pole_family = -1
+	CityStreetProps._compact_poles.clear()
+	CityStreetProps._shared_lamp = null
+	CityStreetProps._shared_halo_quad = null
+	CityStreetProps._lamp_model_cache.clear()
+	CityStreetProps._soaked_cache.clear()
+	CityStreetProps._bark_mat_cache = null
+	CityStreetProps._bollard_mat_cache.clear()
 	CityStreetProps._fitted_cache.clear()
 	preload("res://scripts/world/district_dressing.gd")._fitted_cache.clear()
 	const Covers := preload("res://scripts/world/manhole.gd")
@@ -99,7 +110,7 @@ func _load_initial() -> void:
 		return
 	if is_instance_valid(UIManager) and UIManager.is_boot_curtain_active() and not _boot_frame_yielded:
 		_boot_frame_yielded = true
-		UIManager.update_boot_curtain(65.0, "LOADING_STAGE_DISTRICT")
+		UIManager.update_boot_curtain(60.0, "LOADING_STAGE_DISTRICT")
 		if not get_tree().process_frame.is_connected(_load_initial):
 			get_tree().process_frame.connect(_load_initial, CONNECT_ONE_SHOT)
 		return
@@ -150,12 +161,12 @@ func load_district(district_id: StringName) -> void:
 		_district_root.queue_free()
 		_district_root = null
 	_current_id = district_id
-	UIManager.update_boot_curtain(65.0, "LOADING_STAGE_DISTRICT")
+	UIManager.update_boot_curtain(60.0, "LOADING_STAGE_DISTRICT")
 	var stats: Dictionary = {}
 	_district_root = DistrictSceneFactory.build(self, district_id, stats)
 	if _district_root != null:
 		_place_player(_district_root)
-	UIManager.update_boot_curtain(82.0, "LOADING_STAGE_WARMUP")
+	UIManager.update_boot_curtain(72.0, "LOADING_STAGE_DISTRICT")
 	var dm := get_node_or_null("/root/DistrictManager")
 	if dm != null:
 		dm.current_district = String(district_id)

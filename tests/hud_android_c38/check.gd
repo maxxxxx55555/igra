@@ -449,6 +449,27 @@ func _test_six_slot_hotbar_clearance() -> void:
 					if right_rects[a].intersects(right_rects[b]):
 						btn_overlaps += 1
 			expect(btn_overlaps == 0, tag + " button overlaps=0 (got %d)" % btn_overlaps)
+			# Also verify armed compact-phone arc clearance (BtnInteract lifted clear of shotgun/rifle trigger glove & >=8px from neighbors)
+			if vp.x < 900:
+				var prev_wpn: bool = bool(hud._weapon_present)
+				hud._weapon_present = true
+				hud._set_interact_live(true)
+				hud._set_attack_live(true)
+				hud._apply_button_size()
+				hud._sync_hotbar_spacing()
+				var armed_report: Dictionary = hud._pubg_layout_report
+				var amap: Dictionary = armed_report.get("rects", {})
+				var inter_a: Rect2 = amap.get("BtnInteract", Rect2())
+				var glove_top := 187.0 if vp.x == 800 else 209.0
+				expect(int(armed_report.get("overlaps", -1)) == 0, tag + " armed arc overlaps=0")
+				expect(inter_a.size.x >= 71.5 and inter_a.size.y >= 71.5 and bounds.encloses(inter_a), tag + " armed BtnInteract >=72px in bounds (%s)" % str(inter_a))
+				expect(inter_a.end.y <= glove_top - 4.0, tag + " armed BtnInteract clears trigger glove (%s vs y=%.0f)" % [str(inter_a), glove_top])
+				for nb_name: String in ["BtnAttack", "BtnFlash", "BtnStealth", "BtnSprint", "BtnInventory"]:
+					var nb_r: Rect2 = amap.get(nb_name, Rect2())
+					if nb_r.has_area():
+						expect(not inter_a.grow(7.5).intersects(nb_r), tag + " armed BtnInteract >=8px gap from %s (%s vs %s)" % [nb_name, str(inter_a), str(nb_r)])
+				hud._weapon_present = prev_wpn
+				hud._apply_button_size()
 		if not is_inside_tree() or not is_instance_valid(sv):
 			expect(false, "6-slot hotbar viewport exited tree unexpectedly")
 			Input.emulate_touch_from_mouse = emulate0

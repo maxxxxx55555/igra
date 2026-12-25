@@ -38,6 +38,9 @@ var _surfaces: Array[ShaderMaterial] = []
 var kerb_spans: Array[Rect2] = []
 var kerb_top := 0.21
 static var _pavement: ArrayMesh
+static var _shared_damage_mesh: PlaneMesh
+static var _shared_damage_mat: ShaderMaterial
+static var _shared_paving_mats: Dictionary = {}
 
 ## WAVE 6 P4: registers the item that fuels scripts/generator.gd
 ## (gas_station.tscn's GasGenerator instance) - previously no constant
@@ -181,27 +184,33 @@ func _make_marking_mesh() -> PlaneMesh:
 
 
 func _make_damage_mesh() -> PlaneMesh:
-	var mat := ShaderMaterial.new()
-	mat.shader = _DAMAGE_DECAL
-	var mesh := PlaneMesh.new()
-	mesh.size = Vector2(2.2, 0.9)
-	mesh.material = mat
-	return mesh
+	if _shared_damage_mesh == null:
+		_shared_damage_mat = ShaderMaterial.new()
+		_shared_damage_mat.shader = _DAMAGE_DECAL
+		_shared_damage_mesh = PlaneMesh.new()
+		_shared_damage_mesh.size = Vector2(2.2, 0.9)
+		_shared_damage_mesh.material = _shared_damage_mat
+	return _shared_damage_mesh
 
 ## A sealed slab and its kerb are porous concrete, not the district's water film.
 func _paving(tint: Color, height: float) -> ShaderMaterial:
-	var mat := ShaderMaterial.new()
-	mat.shader = _ROAD
-	mat.set_shader_parameter(&"surface", 1.0)
-	mat.set_shader_parameter(&"tex", preload("res://assets/textures/pbr/cracked_concrete_albedo.webp"))
-	mat.set_shader_parameter(&"normal_tex", preload("res://assets/textures/pbr/cracked_concrete_normal.webp"))
-	# Wet concrete, not charcoal: a flag throws back a twentieth of the light and the moon can find the edge of a walk.
-	# Keep individual districts and raised kerbs distinct inside that narrow range of greys.
 	var tone := clampf(inverse_lerp(0.18, 0.49, tint.get_luminance()), 0.0, 1.0)
-	mat.set_shader_parameter(&"paving_tint", Color("#373c40").lerp(Color("#4c5256"), tone))
-	mat.set_shader_parameter(&"concrete_roughness", 0.88 if height > 0.1 else 0.85)
-	mat.set_shader_parameter(&"concrete_specular", 0.16 if height > 0.1 else 0.14)
-	mat.set_shader_parameter(&"limewash", 0.50 if height > 0.1 else 0.0)
+	var raised := height > 0.1
+	var key := "%d|%d" % [roundi(tone * 1000.0), 1 if raised else 0]
+	var mat := _shared_paving_mats.get(key) as ShaderMaterial
+	if mat == null:
+		mat = ShaderMaterial.new()
+		mat.shader = _ROAD
+		mat.set_shader_parameter(&"surface", 1.0)
+		mat.set_shader_parameter(&"tex", preload("res://assets/textures/pbr/cracked_concrete_albedo.webp"))
+		mat.set_shader_parameter(&"normal_tex", preload("res://assets/textures/pbr/cracked_concrete_normal.webp"))
+		# Wet concrete, not charcoal: a flag throws back a twentieth of the light and the moon can find the edge of a walk.
+		# Keep individual districts and raised kerbs distinct inside that narrow range of greys.
+		mat.set_shader_parameter(&"paving_tint", Color("#373c40").lerp(Color("#4c5256"), tone))
+		mat.set_shader_parameter(&"concrete_roughness", 0.88 if raised else 0.85)
+		mat.set_shader_parameter(&"concrete_specular", 0.16 if raised else 0.14)
+		mat.set_shader_parameter(&"limewash", 0.50 if raised else 0.0)
+		_shared_paving_mats[key] = mat
 	_surfaces.append(mat)
 	return mat
 

@@ -385,7 +385,12 @@ static func slots(view: Vector2, plan: Dictionary, left: bool, armed: bool) -> D
 	var rest := view - Vector2(safe_x, SAFE_MARGIN_Y) - Vector2.ONE * side.y * 0.5
 	var apex := (ring + side.z) * 0.5 + arc_gap
 	out[first] = [rest, side.y]
-	out[second] = [rest + Vector2(-maxf(near, apex), -near - apex), side.z]
+	var second_pos := rest + Vector2(-maxf(near, apex), -near - apex)
+	if bool(plan.get("compact", false)) and armed:
+		# Lift and tuck contextual BtnInteract slightly along the upper-right thumb arc on
+		# compact phones so it clears the shoulder-raised rifle/shotgun trigger glove and plate bleed.
+		second_pos += Vector2(-8.0, -34.0)
+	out[second] = [second_pos, side.z]
 	out["BtnSprint"] = [rest + Vector2(-reach, 0.0), ring]
 	out["BtnFlash"] = [rest + Vector2(-near, -near), ring]
 	out["BtnStealth"] = [rest + Vector2(0.0, -reach), ring]

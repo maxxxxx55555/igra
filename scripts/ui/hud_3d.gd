@@ -2615,11 +2615,24 @@ func _wire_action_buttons() -> void:
 	_add_side_buttons(isv)
 
 func _on_btn_pressed(btn: Button) -> void:
-	UISFX.press_pulse(btn)
+	_press_feedback(btn)
 	if btn.name in [&"BtnAttack", &"BtnInteract", &"BtnReload"]:
 		return  # Their confirmed actions own the tactile feedback.
 	if OS.has_feature("mobile") and SettingsManager != null and SettingsManager.haptics_enabled():
 		Input.vibrate_handheld(15)
+
+func _press_feedback(btn: Control) -> void:
+	if not is_instance_valid(btn) or _reduce_motion:
+		return
+	if btn.has_meta(&"_press_tw"):
+		var old: Variant = btn.get_meta(&"_press_tw")
+		if old is Tween and (old as Tween).is_valid():
+			(old as Tween).kill()
+	btn.pivot_offset = btn.size * 0.5
+	btn.scale = Vector2(UISFX.PRESS_SCALE, UISFX.PRESS_SCALE)
+	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	tw.tween_property(btn, "scale", Vector2.ONE, 0.09).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	btn.set_meta(&"_press_tw", tw)
 
 ## GOLD MASTER v4: BtnInteract arrives with a slow brass pulse while something is
 ## in reach — the touch-only equivalent of the PC prompt label appearing.
