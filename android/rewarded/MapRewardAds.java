@@ -8,6 +8,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.os.Build;
 import android.os.SystemClock;
 import android.provider.Settings;
 
@@ -32,6 +36,12 @@ import org.godotengine.godot.plugin.SignalInfo;
 import org.godotengine.godot.plugin.UsedByGodot;
 
 import java.lang.ref.WeakReference;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.concurrent.atomic.AtomicReference;
@@ -39,6 +49,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class MapRewardAds extends GodotPlugin {
     private static final String PRIVACY_PREFS = "map_ad_privacy";
     private static final String PRIVACY_REQUIRED = "privacy_options_required";
+    private static final String PACKAGE = "com.maxsimkasky.laststreetlight";
     private static final String TEST_UNIT = "ca-app-pub-3940256099942544/5224354917";
     private static final SignalInfo COMPLETED =
             new SignalInfo("completed", String.class, Boolean.class);
@@ -325,6 +336,104 @@ public final class MapRewardAds extends GodotPlugin {
     /** Contract name; test mode is derived from the Google demo unit ID. */
     @UsedByGodot public void showRewarded(String receipt, String unitId) {
         requestReward(receipt, unitId, TEST_UNIT.equals(unitId));
+    }
+
+    /** Multi-SHA256 signer allowlist matching the Play certificate contract. */
+    @UsedByGodot public boolean isSignerAllowed() {
+        return isPlaySignerAllowed(liveActivity());
+    }
+
+    static String normalizeFingerprint(String raw) {
+        if (raw == null) return "";
+        String clean = raw.replace(":", "").replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+        if (clean.startsWith("SHA256:")) clean = clean.substring(7);
+        return clean;
+    }
+
+    static Set<String> parseAllowedSigners(String raw) {
+        Set<String> allowlist = new LinkedHashSet<>();
+        if (raw == null) return allowlist;
+        String value = raw.trim();
+        if (value.regionMatches(true, 0, "sha256:", 0, 7)) value = value.substring(7);
+        if (value.trim().isEmpty()) return allowlist;
+        for (String entry : value.split("[,;]")) {
+            String clean = normalizeFingerprint(entry);
+            if (clean.matches("[A-F0-9]{64}")) allowlist.add(clean);
+        }
+        return allowlist;
+    }
+
+    static boolean matchesAllowedSigner(String rawAllowlist, Collection<String> certFingerprints) {
+        Set<String> allowlist = parseAllowedSigners(rawAllowlist);
+        return matchesAllowedSigner(allowlist, certFingerprints);
+    }
+
+    static boolean matchesAllowedSigner(Set<String> allowlist, Collection<String> certFingerprints) {
+        if (allowlist == null || allowlist.isEmpty()) return true;
+        if (certFingerprints == null || certFingerprints.isEmpty()) return false;
+        for (String cert : certFingerprints) {
+            String clean = normalizeFingerprint(cert);
+            if (!clean.isEmpty() && allowlist.contains(clean)) return true;
+        }
+        return false;
+    }
+
+    private static String sha256Hex(Signature signer) {
+        if (signer == null) return null;
+        try {
+            byte[] bytes = signer.toByteArray();
+            if (bytes == null || bytes.length == 0) return null;
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+            StringBuilder out = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                out.append(Character.forDigit((b >>> 4) & 15, 16));
+                out.append(Character.forDigit(b & 15, 16));
+            }
+            return out.toString();
+        } catch (Exception unavailable) {
+            return null;
+        }
+    }
+
+    private static boolean isPlaySignerAllowed(Activity activity) {
+        if (activity == null) return true;
+        try {
+            PackageManager manager = activity.getPackageManager();
+            String pkg = activity.getPackageName();
+            if (manager == null || pkg == null || pkg.isEmpty()) return true;
+            ApplicationInfo meta = manager.getApplicationInfo(pkg, PackageManager.GET_META_DATA);
+            String pin = meta == null || meta.metaData == null
+                    ? "" : meta.metaData.getString(PACKAGE + ".PLAY_SIGNER", "");
+            Set<String> allowlist = parseAllowedSigners(pin);
+            if (allowlist.isEmpty()) return true;
+            List<String> candidateHashes = new ArrayList<>();
+            if (Build.VERSION.SDK_INT >= 28) {
+                PackageInfo info = manager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES);
+                if (info != null && info.signingInfo != null) {
+                    Signature[] apkSigners = info.signingInfo.getApkContentsSigners();
+                    if (apkSigners != null) {
+                        for (Signature signer : apkSigners) {
+                            String digest = sha256Hex(signer);
+                            if (digest != null) candidateHashes.add(digest);
+                        }
+                    }
+                    if (!info.signingInfo.hasMultipleSigners()) {
+                        Signature[] history = info.signingInfo.getSigningCertificateHistory();
+                        if (history != null) {
+                            for (Signature signer : history) {
+                                String digest = sha256Hex(signer);
+                                if (digest != null && !candidateHashes.contains(digest)) {
+                                    candidateHashes.add(digest);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return matchesAllowedSigner(allowlist, candidateHashes);
+        } catch (Exception | LinkageError unavailable) {
+            return true;
+        }
     }
 
     private static boolean validUnit(String unit, boolean testMode, Activity activity) {

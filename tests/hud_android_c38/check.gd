@@ -87,10 +87,21 @@ func _ready() -> void:
 	if not is_inside_tree():
 		return
 	await _test_crosshair_contrast()
+	if not is_inside_tree():
+		return
 	await _test_weather_overlay()
+	if not is_inside_tree():
+		return
 	_test_brightness_neutrality()
 	await _test_android_lifecycle_and_back()
+	if not is_inside_tree():
+		return
 	await _test_mobile_screens_ru_en()
+	if not is_inside_tree():
+		return
+	await _test_six_slot_hotbar_clearance()
+	if not is_inside_tree():
+		return
 	var tree := get_tree()
 	_test_ad_fallback_and_retry()
 	print("C38_HUD_ANDROID checks=%d failures=%d" % [checks, failures])
@@ -117,6 +128,9 @@ func _test_crosshair_contrast() -> void:
 	var hud := preload("res://scenes/ui/hud_3d.tscn").instantiate()
 	add_child(hud)
 	await get_tree().process_frame
+	if not is_inside_tree() or not is_instance_valid(hud):
+		expect(false, "crosshair test exited tree unexpectedly")
+		return
 	var xmat := hud._crosshair.material as ShaderMaterial
 	var hmat := hud._hit_marker.material as ShaderMaterial
 	expect(xmat != null and xmat.shader != null and bool(xmat.get_shader_parameter(&"use_fg_override")), "crosshair uses outline shader with fg override")
@@ -127,6 +141,8 @@ func _test_crosshair_contrast() -> void:
 	expect(shader_fg.is_equal_approx(HUD_SCRIPT._CROSSHAIR_NAMES["enemy"]), "crosshair state syncs shader fg_color")
 	hud.queue_free()
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 
 func _test_weather_overlay() -> void:
 	for vp: Vector2 in [Vector2(1280, 720), Vector2(2400, 1080), Vector2(720, 405), Vector2(800, 360), Vector2(1600, 720)]:
@@ -159,10 +175,19 @@ func _test_weather_overlay() -> void:
 	var overlay := WEATHER_SCRIPT.new()
 	sv.add_child(overlay)
 	await get_tree().process_frame
+	if not is_inside_tree() or not is_instance_valid(sv) or not is_instance_valid(overlay):
+		expect(false, "weather overlay exited tree unexpectedly")
+		return
 	expect(overlay.size == Vector2(1600, 720), "WeatherOverlay fills 1600x720 viewport")
 	sv.size = Vector2i(800, 360)
 	await get_tree().process_frame
+	if not is_inside_tree() or not is_instance_valid(sv) or not is_instance_valid(overlay):
+		expect(false, "weather overlay resize step 1 exited tree unexpectedly")
+		return
 	await get_tree().process_frame
+	if not is_inside_tree() or not is_instance_valid(sv) or not is_instance_valid(overlay):
+		expect(false, "weather overlay resize step 2 exited tree unexpectedly")
+		return
 	expect(overlay.size == Vector2(800, 360), "WeatherOverlay resizes cleanly to 800x360")
 	SettingsManager.set_setting("graphics_tier", 0)
 	expect(not overlay.visible, "WeatherOverlay hidden on Low tier")
@@ -170,6 +195,8 @@ func _test_weather_overlay() -> void:
 	expect(overlay.visible, "WeatherOverlay visible on High tier while playing")
 	sv.queue_free()
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 
 func _test_brightness_neutrality() -> void:
 	expect(is_equal_approx(float(SettingsManager.get_setting("brightness", -1.0)), 1.0), "default brightness is neutral 1.0")
@@ -211,6 +238,9 @@ func _test_android_lifecycle_and_back() -> void:
 	# Hardware/gesture Back closes nested settings overlay first, then resumes gameplay.
 	UIManager.open(&"settings")
 	await get_tree().process_frame
+	if not is_inside_tree():
+		expect(false, "lifecycle settings test exited tree unexpectedly")
+		return
 	GameManager.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 	expect(GameManager.is_paused() and not UIManager._is_open(&"settings"), "Back closes Settings while keeping Pause")
 	GameManager.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
@@ -295,7 +325,13 @@ func _test_mobile_screens_ru_en() -> void:
 				var scr := (load(screen_paths[screen_name]) as Script).new() as Control
 				sv.add_child(scr)
 				await get_tree().process_frame
+				if not is_inside_tree() or not is_instance_valid(sv) or not is_instance_valid(scr):
+					expect(false, "mobile screen frame 1 exited tree unexpectedly")
+					return
 				await get_tree().process_frame
+				if not is_inside_tree() or not is_instance_valid(sv) or not is_instance_valid(scr):
+					expect(false, "mobile screen frame 2 exited tree unexpectedly")
+					return
 				var tag := "%s %dx%d %s" % [screen_name, vp.x, vp.y, locale]
 				var raw_hits: Array[String] = []
 				var small_btns: Array[String] = []
@@ -320,5 +356,102 @@ func _test_mobile_screens_ru_en() -> void:
 				expect(clipped.is_empty(), tag + " unclipped: " + str(clipped))
 				scr.queue_free()
 				await get_tree().process_frame
+				if not is_inside_tree() or not is_instance_valid(sv):
+					expect(false, "mobile screen teardown exited tree unexpectedly")
+					return
+		if not is_inside_tree() or not is_instance_valid(sv):
+			expect(false, "mobile screen viewport exited tree unexpectedly")
+			return
 		sv.queue_free()
 		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+
+func _test_six_slot_hotbar_clearance() -> void:
+	var emulate0 := Input.emulate_touch_from_mouse
+	var size0 := float(SettingsManager.get_setting("button_size", 1.0))
+	var lang0 := LocalizationManager.current_lang
+	Input.emulate_touch_from_mouse = true
+	SettingsManager.set_setting("button_size", 1.0)
+	GameManager._change_state(GameManager.GameState.PLAYING)
+	for vp: Vector2i in [Vector2i(1600, 720), Vector2i(1280, 720), Vector2i(800, 360), Vector2i(720, 405)]:
+		var sv := SubViewport.new()
+		sv.size = vp
+		add_child(sv)
+		var hud := preload("res://scenes/ui/hud_3d.tscn").instantiate()
+		sv.add_child(hud)
+		await get_tree().process_frame
+		if not is_inside_tree() or not is_instance_valid(sv) or not is_instance_valid(hud):
+			expect(false, "6-slot hotbar test exited tree unexpectedly")
+			Input.emulate_touch_from_mouse = emulate0
+			SettingsManager.set_setting("button_size", size0)
+			LocalizationManager.set_language(lang0)
+			return
+		var bar := hud.get_node("BottomCenter") as HBoxContainer
+		var bottom_left := hud.get_node("BottomLeft") as Control
+		for locale: String in ["en", "ru"]:
+			LocalizationManager.set_language(locale)
+			for i in 6:
+				(bar.get_node("Slot%d" % i) as Control).show()
+			hud._set_interact_live(true)
+			hud._set_attack_live(true)
+			hud._apply_button_size()
+			await get_tree().process_frame
+			if not is_inside_tree() or not is_instance_valid(sv) or not is_instance_valid(hud) or not is_instance_valid(bar) or not is_instance_valid(bottom_left):
+				expect(false, "6-slot hotbar locale frame exited tree unexpectedly")
+				Input.emulate_touch_from_mouse = emulate0
+				SettingsManager.set_setting("button_size", size0)
+				LocalizationManager.set_language(lang0)
+				return
+			hud._sync_hotbar_spacing()
+			var tag := "6slot %dx%d %s" % [vp.x, vp.y, locale]
+			var bounds := Rect2(Vector2.ZERO, Vector2(vp))
+			var report: Dictionary = hud._pubg_layout_report
+			expect(int(report.get("overlaps", -1)) == 0, tag + " arc overlaps=0")
+			var slot_rects: Array[Rect2] = []
+			for i in 6:
+				var slot := bar.get_node("Slot%d" % i) as Control
+				var sr := slot.get_global_rect()
+				expect(slot.visible and sr.size.x >= 47.5 and sr.size.y >= 47.5 and bounds.encloses(sr), tag + " Slot%d >=48px in bounds (%s)" % [i, str(sr)])
+				slot_rects.append(sr)
+			var bar_rect := bar.get_global_rect()
+			var joy_rect := bottom_left.get_global_rect()
+			expect(not bar_rect.intersects(joy_rect), tag + " bar clears BottomLeft (%s vs %s)" % [str(bar_rect), str(joy_rect)])
+			var right_rects: Array[Rect2] = []
+			for btn_name: String in ["BtnAttack", "BtnSprint", "BtnStealth", "BtnInteract", "BtnFlash", "BtnInventory"]:
+				var btn := hud.find_child(btn_name, true, false) as Control
+				expect(btn != null and btn.is_visible_in_tree(), tag + " %s visible" % btn_name)
+				if btn != null and btn.is_visible_in_tree():
+					var br := btn.get_global_rect()
+					var floor_px := 72.0 if btn_name == "BtnInteract" else 56.0
+					expect(minf(br.size.x, br.size.y) >= floor_px - 0.5 and bounds.encloses(br), tag + " %s >=%.0fpx (%s)" % [btn_name, floor_px, str(br)])
+					if btn_name != "BtnInventory":
+						expect(not bar_rect.intersects(br), tag + " bar clears %s (%s vs %s)" % [btn_name, str(bar_rect), str(br)])
+						var bag := hud.find_child("BtnInventory", true, false) as Control
+						if bag != null:
+							expect(not bag.get_global_rect().intersects(br), tag + " bag clears %s" % btn_name)
+					else:
+						expect(not bar_rect.intersects(br), tag + " bar clears bag (%s vs %s)" % [str(bar_rect), str(br)])
+					right_rects.append(br)
+			var btn_overlaps := 0
+			for a in right_rects.size():
+				for b in range(a + 1, right_rects.size()):
+					if right_rects[a].intersects(right_rects[b]):
+						btn_overlaps += 1
+			expect(btn_overlaps == 0, tag + " button overlaps=0 (got %d)" % btn_overlaps)
+		if not is_inside_tree() or not is_instance_valid(sv):
+			expect(false, "6-slot hotbar viewport exited tree unexpectedly")
+			Input.emulate_touch_from_mouse = emulate0
+			SettingsManager.set_setting("button_size", size0)
+			LocalizationManager.set_language(lang0)
+			return
+		sv.queue_free()
+		await get_tree().process_frame
+		if not is_inside_tree():
+			Input.emulate_touch_from_mouse = emulate0
+			SettingsManager.set_setting("button_size", size0)
+			LocalizationManager.set_language(lang0)
+			return
+	Input.emulate_touch_from_mouse = emulate0
+	SettingsManager.set_setting("button_size", size0)
+	LocalizationManager.set_language(lang0)

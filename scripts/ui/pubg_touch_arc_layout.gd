@@ -13,6 +13,13 @@ const SAFE_MARGIN_Y: float = 20.0
 const MIN_GAP_PX: float = 12.0
 ## Bounding squares, not discs, take the finger: 10 px keeps two of them apart after rounding.
 const ARC_GAP: float = 10.0
+const COMPACT_WIDTH: float = 900.0
+const COMPACT_SAFE_MARGIN_X: float = 16.0
+const COMPACT_MIN_GAP_PX: float = 8.0
+const COMPACT_ARC_GAP: float = 8.0
+const COMPACT_SLOT_GAP: float = 2.0
+const COMPACT_JOYSTICK_SIDE: float = 180.0
+const WIDE_JOYSTICK_SIDE: float = 200.0
 
 ## The utility row in design units: up to six quick slots and the bag docked to their right.
 const ROW_SLOTS: int = 6
@@ -212,9 +219,9 @@ static func _unclip_ancestors(ctrl: Control, stop_at: Node) -> void:
 		cur = cur.get_parent()
 
 
-static func _place_rect(ctrl: Control, global_pos: Vector2, sz: Vector2, vp: Vector2, hud_root: Node) -> Rect2:
+static func _place_rect(ctrl: Control, global_pos: Vector2, sz: Vector2, vp: Vector2, hud_root: Node, safe_x: float = SAFE_MARGIN_X) -> Rect2:
 	_unclip_ancestors(ctrl, hud_root)
-	var clamped_x: float = clampf(global_pos.x, SAFE_MARGIN_X, maxf(SAFE_MARGIN_X, vp.x - SAFE_MARGIN_X - sz.x))
+	var clamped_x: float = clampf(global_pos.x, safe_x, maxf(safe_x, vp.x - safe_x - sz.x))
 	var clamped_y: float = clampf(global_pos.y, SAFE_MARGIN_Y, maxf(SAFE_MARGIN_Y, vp.y - SAFE_MARGIN_Y - sz.y))
 	var target_global := Vector2(roundf(clamped_x), roundf(clamped_y))
 
@@ -247,14 +254,15 @@ static func _place_named(
 	report: Dictionary,
 	node_name: String,
 	slot: Rect2,
-	tier: String
+	tier: String,
+	safe_x: float = SAFE_MARGIN_X
 ) -> void:
 	var ctrl: Control = _find_ctrl(hud_root, node_name)
 	if ctrl == null:
 		return
 	# A dormant action is laid out as well: it fades in where it will be used.
 	_style_touch_button(ctrl, node_name, tier, slot.size.x)
-	_place_rect(ctrl, slot.position, slot.size, viewport_size, hud_root)
+	_place_rect(ctrl, slot.position, slot.size, viewport_size, hud_root, safe_x)
 	ctrl.global_position += Vector2(report["origin"])
 	if not ctrl.visible:
 		return
@@ -267,33 +275,55 @@ static func _place_named(
 	report["placed"] = int(report["placed"]) + 1
 
 
+static func is_compact(view: Vector2) -> bool:
+	return view.x < COMPACT_WIDTH
+
+
+static func _metrics(view: Vector2) -> Dictionary:
+	var compact := is_compact(view)
+	return {
+		"compact": compact,
+		"safe_x": COMPACT_SAFE_MARGIN_X if compact else SAFE_MARGIN_X,
+		"min_gap": COMPACT_MIN_GAP_PX if compact else MIN_GAP_PX,
+		"arc_gap": COMPACT_ARC_GAP if compact else ARC_GAP,
+		"slot_gap": COMPACT_SLOT_GAP if compact else SLOT_GAP,
+	}
+
+
 ## The width of `count` quick slots with the bag docked after them.
-static func row_width(count: int, unit: float) -> float:
-	return (count * (SLOT_SIZE.x + SLOT_GAP) + BAG_SIDE) * unit
+static func row_width(count: int, unit: float, slot_gap: float = SLOT_GAP) -> float:
+	return (count * (SLOT_SIZE.x + slot_gap) + BAG_SIDE) * unit
 
 
 ## The geometry of both hands in safe-area coordinates: the diameters of the three ranks, the reach of
 ## the ring around the anchor and the two cells of the utility row. The anchor is the large button in
 ## the corner on the right, and the joystick itself in One-Handed Mode.
 static func solve(view: Vector2, unit: float, button_scale: float, left: bool, joystick_end: float, shown: int = ROW_SLOTS) -> Dictionary:
+	var m := _metrics(view)
+	var compact: bool = bool(m["compact"])
+	var safe_x: float = float(m["safe_x"])
+	var min_gap: float = float(m["min_gap"])
+	var arc_gap: float = float(m["arc_gap"])
+	var slot_gap: float = float(m["slot_gap"])
 	var density := clampf(minf(view.y / 720.0, view.x / 1280.0), 0.78, 1.25)
 	var least := maxf(56.0, ceilf(maxf(48.0 * unit, UiScale.min_touch())))
 	var low := Vector3(least, least * 1.34, maxf(72.0, least * 1.15))  # ring, corner, second action
 	var want := (Vector3(64.0, 92.0, 78.0) * density * button_scale).max(low)
-	var row_full := row_width(ROW_SLOTS, unit)
-	var joystick := maxf(0.0, joystick_end - SAFE_MARGIN_X) * 0.5
+	var row_full := row_width(ROW_SLOTS, unit, slot_gap)
+	var effective_joy_end := minf(joystick_end, COMPACT_JOYSTICK_SIDE) if compact else joystick_end
+	var joystick := maxf(0.0, effective_joy_end - safe_x) * 0.5
 	# What the arc may take: beside the full row slid all the way to the other side.
-	var room := view.x - SAFE_MARGIN_X - MIN_GAP_PX - row_full
-	room = minf(room, view.x * 0.5) if left else room - joystick_end - MIN_GAP_PX
+	var room := view.x - safe_x - min_gap - row_full
+	room = minf(room, view.x * 0.5) if left else room - effective_joy_end - min_gap
 	var side := Vector3.ZERO
 	var near := 0.0
 	var reach := 0.0
 	for step: int in 11:
 		var size_ := low.lerp(want, 1.0 - step * 0.1)
 		side = Vector3(_even(size_.x), _even(size_.y), _even(size_.z))
-		near = (joystick if left else side.y * 0.5) + side.x * 0.5 + ARC_GAP
-		var inner := SAFE_MARGIN_X + joystick if left else side.y * 0.5
-		var outer := side.x * 0.5 + (ARC_GAP + side.y if left else 0.0)
+		near = (joystick if left else side.y * 0.5) + side.x * 0.5 + arc_gap
+		var inner := safe_x + joystick if left else side.y * 0.5
+		var outer := side.x * 0.5 + (arc_gap + side.y if left else 0.0)
 		reach = near * sqrt(2.0)
 		if inner + reach + outer <= room:
 			break
@@ -302,16 +332,21 @@ static func solve(view: Vector2, unit: float, button_scale: float, left: bool, j
 			reach = clampf(room - inner - outer, near, reach)
 	var center := view.x * 0.5
 	if left:
-		var edge := SAFE_MARGIN_X + joystick + reach + side.x * 0.5 + ARC_GAP + side.y
-		center = maxf(center, edge + MIN_GAP_PX + row_full * 0.5)
+		var edge := safe_x + joystick + reach + side.x * 0.5 + arc_gap + side.y
+		center = maxf(center, edge + min_gap + row_full * 0.5)
+	elif compact:
+		# On compact phones keep the 6-slot utility row anchored left next to the joystick so the
+		# right-hand thumb cluster and first-person weapons retain maximum clearance.
+		center = effective_joy_end + min_gap + row_full * 0.5
 	else:
-		var edge := view.x - SAFE_MARGIN_X - side.y * 0.5 - reach - side.x * 0.5
-		center = maxf(minf(center, edge - MIN_GAP_PX - row_full * 0.5), joystick_end + MIN_GAP_PX + row_full * 0.5)
-	var row := Vector2(roundf(center - row_width(shown, unit) * 0.5), roundf(view.y - SAFE_MARGIN_Y - SLOT_SIZE.y * unit))
-	var bar := Rect2(row, Vector2(shown * (SLOT_SIZE.x + SLOT_GAP) - SLOT_GAP, SLOT_SIZE.y) * unit)
+		var edge := view.x - safe_x - side.y * 0.5 - reach - side.x * 0.5
+		center = maxf(minf(center, edge - min_gap - row_full * 0.5), effective_joy_end + min_gap + row_full * 0.5)
+	var row := Vector2(roundf(center - row_width(shown, unit, slot_gap) * 0.5), roundf(view.y - SAFE_MARGIN_Y - SLOT_SIZE.y * unit))
+	var bar := Rect2(row, Vector2(shown * (SLOT_SIZE.x + slot_gap) - slot_gap, SLOT_SIZE.y) * unit)
 	return {
 		"side": side, "near": near, "reach": reach, "joystick": joystick, "bar": bar,
-		"bag": Rect2(ceilf(bar.end.x + SLOT_GAP * unit), row.y, ceilf(BAG_SIDE * unit), ceilf(BAG_SIDE * unit)),
+		"bag": Rect2(ceilf(bar.end.x + slot_gap * unit), row.y, ceilf(BAG_SIDE * unit), ceilf(BAG_SIDE * unit)),
+		"safe_x": safe_x, "arc_gap": arc_gap, "slot_gap": slot_gap, "compact": compact,
 	}
 
 
@@ -325,18 +360,20 @@ static func slots(view: Vector2, plan: Dictionary, left: bool, armed: bool) -> D
 	var side: Vector3 = plan["side"]
 	var near: float = plan["near"]
 	var reach: float = plan["reach"]
+	var safe_x: float = float(plan.get("safe_x", SAFE_MARGIN_X))
+	var arc_gap: float = float(plan.get("arc_gap", ARC_GAP))
 	var ring := side.x
-	var next := ring + ARC_GAP
+	var next := ring + arc_gap
 	var first := "BtnAttack" if armed else "BtnInteract"
 	var second := "BtnInteract" if armed else "BtnAttack"
 	var out := {}
 	if left:
 		var joystick: float = plan["joystick"]
-		var hub := Vector2(SAFE_MARGIN_X + joystick, view.y - 22.0 - joystick)
-		var corner := Vector2(reach + ring * 0.5 + ARC_GAP + side.y * 0.5, 0.0)
-		var above := maxf(near, (side.y + side.z) * 0.5 + ARC_GAP)
+		var hub := Vector2(safe_x + joystick, view.y - 22.0 - joystick)
+		var corner := Vector2(reach + ring * 0.5 + arc_gap + side.y * 0.5, 0.0)
+		var above := maxf(near, (side.y + side.z) * 0.5 + arc_gap)
 		out[first] = [hub + corner, side.y]
-		out[second] = [hub + Vector2(near + ring * 0.5 + ARC_GAP + side.z * 0.5, -above), side.z]
+		out[second] = [hub + Vector2(near + ring * 0.5 + arc_gap + side.z * 0.5, -above), side.z]
 		out["BtnSprint"] = [hub + Vector2(reach, 0.0), ring]
 		out["BtnFlash"] = [hub + Vector2(near, -near), ring]
 		out["BtnStealth"] = [hub + Vector2(0.0, -reach), ring]
@@ -345,8 +382,8 @@ static func slots(view: Vector2, plan: Dictionary, left: bool, armed: bool) -> D
 		out["BtnWheel"] = [hub + Vector2(near, -near - next * 2.0), ring]
 		out["BtnJump"] = [hub + Vector2(0.0, -reach - next * 2.0), ring]
 		return out
-	var rest := view - Vector2(SAFE_MARGIN_X, SAFE_MARGIN_Y) - Vector2.ONE * side.y * 0.5
-	var apex := (ring + side.z) * 0.5 + ARC_GAP
+	var rest := view - Vector2(safe_x, SAFE_MARGIN_Y) - Vector2.ONE * side.y * 0.5
+	var apex := (ring + side.z) * 0.5 + arc_gap
 	out[first] = [rest, side.y]
 	out[second] = [rest + Vector2(-maxf(near, apex), -near - apex), side.z]
 	out["BtnSprint"] = [rest + Vector2(-reach, 0.0), ring]
@@ -394,15 +431,44 @@ static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Ve
 
 	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(hud_root.get_viewport()) if hud_root.is_inside_tree() else 1.0
 	var plan := solve(viewport_size, unit, button_scale, left, joystick_end, _shown_slots(hud_root))
+	var safe_x: float = float(plan.get("safe_x", SAFE_MARGIN_X))
 	var arc := slots(viewport_size, plan, left, armed)
 	var placed_rects: Array[Rect2] = []
 	for node_name: String in arc:
 		var center: Vector2 = arc[node_name][0]
 		var square := Vector2.ONE * float(arc[node_name][1])
 		var tier := "primary" if node_name in ["BtnAttack", "BtnInteract"] else "arc"
-		_place_named(hud_root, viewport_size, placed_rects, report, node_name, Rect2(center - square * 0.5, square), tier)
-	_place_named(hud_root, viewport_size, placed_rects, report, "BtnInventory", plan["bag"], "dock")
+		_place_named(hud_root, viewport_size, placed_rects, report, node_name, Rect2(center - square * 0.5, square), tier, safe_x)
+	_place_named(hud_root, viewport_size, placed_rects, report, "BtnInventory", plan["bag"], "dock", safe_x)
 	var bar: Rect2 = plan["bar"]
 	bar.position += origin
 	report["bar"] = bar
+	report["slot_gap"] = float(plan.get("slot_gap", SLOT_GAP))
+	report["compact"] = bool(plan.get("compact", false))
 	return report
+
+
+## Apply the solved slot stride and frame width after Wave2ComfortableHud positions BottomCenter
+## so compact 6-slot bars never expand back into the docked bag or right-hand thumb cluster.
+static func apply_bar_spacing(hud_root: Node, report: Dictionary) -> void:
+	if not is_instance_valid(hud_root) or not report.has("bar"):
+		return
+	var bar := hud_root.get_node_or_null("BottomCenter") as HBoxContainer
+	if bar == null:
+		return
+	var row: Rect2 = report["bar"]
+	if not row.has_area():
+		return
+	var gap := float(report.get("slot_gap", SLOT_GAP))
+	var scale_ := row.size.y / SLOT_SIZE.y
+	bar.add_theme_constant_override("separation", roundi(gap))
+	bar.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	bar.size = row.size / scale_
+	bar.scale = Vector2.ONE * scale_
+	bar.position = row.position
+	var border_size := Vector2(50.0, 50.0) if gap < 6.0 else Vector2(54.0, 54.0)
+	for child: Node in bar.get_children():
+		var border := child.get_node_or_null("Border") as Control
+		if border != null:
+			border.size = border_size
+			border.position = Vector2(-1.0, -1.0)

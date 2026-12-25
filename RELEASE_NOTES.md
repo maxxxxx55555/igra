@@ -6,6 +6,13 @@
 
 Android version `2.0.0` · `versionCode 21`.
 
+### Cycle 41 candidate changes
+
+- Compact small-phone 6-slot quick bar keeps all six slots touch-safe (`>= 48 px`), docks the bag clear of the right thumb arc (`overlaps=0`), and widens horizontal breathing room at `800x360` and `720x405` in RU and EN.
+- Android billing and rewarded-ad native bridges accept comma/semicolon-separated SHA-256 certificate allowlists and API 28+ `signingCertificateHistory` so Play App Signing and key rotation never lock out players.
+- Release pipeline keeps test AdMob IDs safely checked into git while failing loudly on production builds unless live AdMob secrets are injected (`tools/release/prod_ads_preflight.py`), and enforces 16 KB ELF page-size alignment on APK/AAB native libraries (`tools/release/check_16kb_alignment.py`).
+- Static bug shield lifetime guards fixed in `tests/hud_android_c38/check.gd` (`9 -> 0` blockers). Local debug/test APK smoke build verified with Android API 36, Billing `8.3.0`, and 16 KB alignment (`libc++_shared.so`, `libgodot_android.so`).
+
 ### Cycle 39 candidate changes
 
 - Reloading stops when you switch weapons. Saves keep the rounds in each magazine and the shared reserve.

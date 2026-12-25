@@ -5,13 +5,24 @@ dependencies {
     implementation 'com.android.billingclient:billing:8.3.0'
 }
 
-// The Play app signing certificate may differ from the APK/upload certificate.
-def playSigner = providers.environmentVariable("TLS_PLAY_SIGNING_SHA256").orElse("").get()
-        .replace(":", "").trim()
-if (playSigner && !(playSigner ==~ /[a-fA-F0-9]{64}/)) {
-    throw new GradleException("Invalid TLS_PLAY_SIGNING_SHA256 fingerprint")
+// The Play app signing certificate may differ from the upload/local APK certificate.
+// Accepts a comma/semicolon-separated allowlist of SHA-256 hex fingerprints.
+// Empty string disables pinning (never blocks).
+def rawPlaySigner = providers.environmentVariable("TLS_PLAY_SIGNING_SHA256").orElse("").get()
+def normalizedSigners = [] as LinkedHashSet<String>
+rawPlaySigner.split(/[,;]/).each { entry ->
+    def clean = entry.replace(":", "").replaceAll(/\s+/, "").toUpperCase(Locale.ROOT)
+    if (clean.startsWith("SHA256:")) {
+        clean = clean.substring(7)
+    }
+    if (!clean.isEmpty()) {
+        if (!(clean ==~ /[A-F0-9]{64}/)) {
+            throw new GradleException("Invalid TLS_PLAY_SIGNING_SHA256 fingerprint")
+        }
+        normalizedSigners.add(clean)
+    }
 }
-android.defaultConfig.manifestPlaceholders["tlsPlaySigner"] = playSigner
+android.defaultConfig.manifestPlaceholders["tlsPlaySigner"] = normalizedSigners.join(",")
 android.buildTypes.release {
     proguardFile 'godot-plugins.pro'
 }
