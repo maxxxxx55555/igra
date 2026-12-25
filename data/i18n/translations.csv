@@ -175,20 +175,17 @@ DAILY_EVENT_ENDED,Daily Event ended!,Событие дня завершено!
 DAILY_EVENT_START,Start,Начать
 DAILY_EVENT_STARTED,Daily Event started!,Ежедневное событие началось!
 DAILY_EVENT_TITLE,Daily Event,Ежедневное событие
-DAILY_FIND_SECRETS,Documents to find: %d,Найти документы: %d
-DAILY_KILL_01_FLAVOR,One shadow. Watch the gap between the lamps.,Одна тень. Следи за тёмным участком между фонарями.
-DAILY_KILL_02_FLAVOR,Two shadows. Keep a spare battery handy.,Две тени. Держи запасную батарейку под рукой.
-DAILY_KILL_03_FLAVOR,Three shadows. Count the footsteps behind you.,"Три тени. Сосчитай, сколько пар ног за спиной."
+DAILY_FIND_SECRETS,Documents or secrets to find: %d,Найти документы или тайники: %d
+DAILY_KILL_01_FLAVOR,One is enough. Watch the gap between the lamps.,Хватит и одного. Следи за тёмным участком между фонарями.
+DAILY_KILL_02_FLAVOR,Two of them. Keep a spare battery handy.,Двое. Держи запасную батарейку под рукой.
+DAILY_KILL_03_FLAVOR,Three of them. Count the footsteps behind you.,"Трое. Сосчитай, сколько пар ног за спиной."
 DAILY_KILL_05_FLAVOR,Five. Catch them at the edge of the light.,Пять. Встреть их на границе света.
 DAILY_KILL_08_FLAVOR,Eight. Count the bodies before you move on.,"Восемь. Пересчитай их, прежде чем идти дальше."
 DAILY_KILL_10_FLAVOR,Ten tonight. Check the alley again.,Десять за ночь. Ещё раз проверь переулок.
 DAILY_KILL_12_FLAVOR,Twelve. Stay close to a working lamp.,Двенадцать. Держись у горящего фонаря.
 DAILY_KILL_15_FLAVOR,Fifteen. Long night. Keep the lamp behind you.,Пятнадцать. Ночь долгая. Держи фонарь за спиной.
-DAILY_KILL_20_FLAVOR,"Twenty. By the last one, your hand will ache from holding the beam steady.",Двадцать. К последней рука устанет держать фонарик.
-DAILY_KILL_25_FLAVOR,Twenty-five. Marat's whole shift quota in one night.,Двадцать пять. Сменная норма Марата — за одну ночь.
-DAILY_KILL_40_FLAVOR,Forty. One for each year the Keeper tended the lamps.,"Сорок. По одной за каждый год, что Хранитель зажигал фонари."
 DAILY_KILL_ENEMIES,Enemies to kill: %d,Уничтожить врагов: %d
-DAILY_LIGHT_STREETS,Streetlights to turn on: %d,Зажечь фонари: %d
+DAILY_LIGHT_STREETS,Districts to light up: %d,Зажечь фонари в районах: %d
 DAILY_NO_FLASHLIGHT_SEGMENT,Flashlight off: %d x 30 s,Фонарик выключен: %d x 30 с
 DAILY_PHOTO_01_FLAVOR,One shot. Get the street sign in the frame.,Один снимок. Пусть в кадр попадёт название улицы.
 DAILY_PHOTO_03_FLAVOR,Three subjects. What’s left of the old neighbourhood?,Три сюжета. Что осталось от старого квартала?
@@ -197,38 +194,20 @@ DAILY_PHOTO_SUBJECT,Subjects to photograph: %d,Сфотографировать 
 DAILY_PLAY_03_FLAVOR,Three minutes. Long enough to check the fuses.,Три минуты. Как раз хватит проверить предохранители.
 DAILY_PLAY_05_FLAVOR,Five minutes outside. Your eyes are adjusting.,Пять минут на улице. Глаза привыкают к темноте.
 DAILY_PLAY_08_FLAVOR,"Eight minutes. Walk the line, listen to the hum.","Восемь минут. Иди по линии, слушай гул."
-DAILY_PLAY_120_FLAVOR,Two hours on watch. Sign the log before you leave.,Два часа на посту. Перед уходом распишись в журнале.
 DAILY_PLAY_12_FLAVOR,Twelve minutes. Even the dogs have gone quiet.,Двенадцать минут. Даже собаки притихли.
 DAILY_PLAY_15_FLAVOR,Fifteen minutes on the wire. Steady work.,Пятнадцать минут на линии. Спокойная работа.
 DAILY_PLAY_20_FLAVOR,"Twenty minutes. That is a shift, engineer.","Двадцать минут. Это уже смена, инженер."
-DAILY_PLAY_30_FLAVOR,Half an hour. Still no sign of the relief crew.,Полчаса. Сменщиков всё нет.
-DAILY_PLAY_45_FLAVOR,Forty-five. The lamps know your footsteps by now.,Сорок пять. Фонари уже знают твои шаги.
-DAILY_PLAY_60_FLAVOR,An hour on patrol. The Keeper takes the next shift.,Час в обходе. Дальше дежурит Хранитель.
-DAILY_PLAY_90_FLAVOR,Ninety minutes. Put the overtime on your timesheet.,Полтора часа. Запиши сверхурочные в табель.
 DAILY_PLAY_MINUTES,Play for %d min,Играть %d мин
 DAILY_RESTORE_01_FLAVOR,One district back online. Mark it on the map.,В одном районе снова есть свет. Отметь его на карте.
 DAILY_RESTORE_02_FLAVOR,Two districts. Two fewer calls on the dispatch board.,Два района. У диспетчера на две заявки меньше.
-DAILY_RESTORE_03_FLAVOR,Three districts. The meters are turning again.,Три района. Счётчики снова крутятся.
-DAILY_RESTORE_04_FLAVOR,Four districts. You can hear the transformers from here.,"Четыре района. Даже здесь слышно, как гудят трансформаторы."
-DAILY_RESTORE_05_FLAVOR,Five districts. Nearly half the city can see the way home.,Пять районов. Почти полгорода доберётся домой по свету.
-DAILY_RESTORE_06_FLAVOR,Six districts lit. Five more to go.,В шести районах горит свет. Осталось пять.
-DAILY_RESTORE_07_FLAVOR,Seven districts lit. Four still in the dark.,Семь районов освещены. Ещё четыре без света.
-DAILY_RESTORE_08_FLAVOR,Eight districts. Check the last three lines.,Восемь районов. Проверь ещё три линии.
-DAILY_RESTORE_09_FLAVOR,Nine districts. Almost the whole grid humming.,Девять районов. Почти вся сеть гудит.
-DAILY_RESTORE_10_FLAVOR,Ten districts lit. One switch left on the board.,Десять районов. На щите остался один рубильник.
-DAILY_RESTORE_11_FLAVOR,All eleven districts lit. You can see the city limits from here.,Свет во всех одиннадцати районах. Отсюда видно самую окраину.
 DAILY_RESTORE_DISTRICTS,Districts to fully restore: %d,Полностью восстановить районы: %d
-DAILY_SECRET_01_FLAVOR,One secret. Start where the wiring hums.,"Один секрет. Начни там, где гудит проводка."
-DAILY_SECRET_02_FLAVOR,Two secrets. Try the loose floorboards.,"Два секрета. Проверь, где скрипят половицы."
-DAILY_SECRET_03_FLAVOR,Three secrets. Give that stairwell a second look.,Три тайника. Ещё раз осмотри лестницу.
-DAILY_SECRET_04_FLAVOR,Four secrets. Check behind the fuse boxes.,Четыре секрета. Проверь за щитками.
-DAILY_SECRET_05_FLAVOR,Five secrets. Check the gaps under the boards.,Пять тайников. Загляни под доски.
-DAILY_SECRET_06_FLAVOR,Six secrets. Look in the corners the light misses.,Шесть секретов. Загляни в тёмные углы.
-DAILY_SECRET_08_FLAVOR,Eight secrets. Look for the Keeper’s notes.,Восемь тайников. Ищи записи Хранителя.
-DAILY_SECRET_10_FLAVOR,Ten secrets. A full page in the Keeper's log.,Десять секретов. Целая страница в журнале Хранителя.
-DAILY_SECRET_12_FLAVOR,Twelve secrets. It feels like reading a stranger’s diary.,Двенадцать секретов. Будто читаешь чужой дневник.
-DAILY_SECRET_16_FLAVOR,Sixteen secrets. The same name keeps turning up.,Шестнадцать тайников. В записях мелькает одна и та же фамилия.
-DAILY_SECRET_24_FLAVOR,Twenty-four secrets. A whole night of looking behind locked doors.,Двадцать четыре секрета. Целая ночь за запертыми дверями.
+DAILY_SECRET_01_FLAVOR,One find. Start where the wiring hums.,"Одна находка. Начни там, где гудит проводка."
+DAILY_SECRET_02_FLAVOR,Two finds. Try the loose floorboards.,"Две находки. Проверь, где скрипят половицы."
+DAILY_SECRET_03_FLAVOR,Three finds. Give that stairwell a second look.,Три находки. Ещё раз осмотри лестницу.
+DAILY_SECRET_04_FLAVOR,Four finds. Check behind the fuse boxes.,Четыре находки. Проверь за щитками.
+DAILY_SECRET_05_FLAVOR,Five finds. Check the gaps under the boards.,Пять находок. Загляни под доски.
+DAILY_SECRET_06_FLAVOR,Six finds. Look in the corners the light misses.,Шесть находок. Загляни в тёмные углы.
+DAILY_SECRET_08_FLAVOR,Eight finds. Look for the Keeper’s notes.,Восемь находок. Ищи записи Хранителя.
 DAILY_SHOP_CHOICE,Shop: +4 slots now (%d) or save %d more for a brighter beam (%d),Магазин: +4 слота сейчас (%d) или ещё %d до яркого луча (%d)
 DAILY_SHOP_BOTH,Shop: +4 slots (%d) or a brighter beam (%d),Магазин: +4 слота (%d) или яркий луч (%d)
 HUD_WARD_BEAM,Sweep the ward shortcut with your brighter beam.,Освети ярким лучом короткий путь через палату.
@@ -238,17 +217,8 @@ HUD_DEPOT_PACK,Pack extra planks and metal for the workbench.,Возьми по�
 DAILY_SHOP_READY,Shop: %s for %d coins,Магазин: %s за %d монет
 DAILY_TOMORROW,Tomorrow +%d,Завтра +%d
 DAILY_STREAK_LABEL,Days in a row: %d (x%.1f),Дней подряд: %d (x%.1f)
-DAILY_STREETS_01_FLAVOR,One lamp. It is how every night starts.,Один фонарь. Так начинается каждая ночь.
-DAILY_STREETS_02_FLAVOR,Two lamps. You can just make out the next corner.,Два фонаря. Уже виден следующий поворот.
-DAILY_STREETS_03_FLAVOR,Three lamps. Someone could find their way home.,Три фонаря. Кто-нибудь уже найдёт дорогу домой.
-DAILY_STREETS_04_FLAVOR,Four lamps. You can see across the courtyard.,Четыре фонаря. Двор видно насквозь.
-DAILY_STREETS_05_FLAVOR,Five streets. Even the windows across the square catch the light.,Пять улиц. Свет отражается в окнах за площадью.
-DAILY_STREETS_06_FLAVOR,Six lamps. Now you can read the street signs.,Шесть фонарей. Теперь можно разобрать названия улиц.
-DAILY_STREETS_07_FLAVOR,Seven streets. The last switch sparks under your hand.,Семь улиц. Под рукой искрит последний рубильник.
-DAILY_STREETS_08_FLAVOR,Eight. Stand at one end and you can see the other.,Восемь. Встань у одного конца — увидишь другой.
-DAILY_STREETS_09_FLAVOR,Nine streets. You hear your name in the hum.,Девять улиц. В гуле слышится твоё имя.
-DAILY_STREETS_12_FLAVOR,Twelve streets. A district’s worth of lights.,Двенадцать улиц. Фонарей на целый район.
-DAILY_STREETS_16_FLAVOR,"Sixteen streets. This is how they went dark on Night Zero, in reverse.",Шестнадцать улиц. В Нулевую ночь они гасли в обратном порядке.
+DAILY_STREETS_01_FLAVOR,Light one district’s streets. Every night starts that way.,Фонари в одном районе. Так начинается каждая ночь.
+DAILY_STREETS_02_FLAVOR,Two districts with their lamps on. You can make out the next corner.,Фонари в двух районах. Уже виден следующий поворот.
 DAMAGE BOOST,Damage Boost,Усиление урона
 DANGER_CRITICAL,Critical,Критическая
 DANGER_HIGH,High,Высокая
@@ -388,7 +358,7 @@ ENC_STAT_DANGER,Danger,Опасность
 ENC_STAT_HABITAT,Seen in,Где встречается
 ENC_STAT_HP,Health,Здоровье
 ENC_STAT_LOOT,Drops,Добыча
-ENC_STAT_SPEED,Speed (walk / chase),Скорость (шаг / погоня)
+ENC_STAT_SPEED,"Speed, m/s (patrol / chase)","Скорость, м/с (обход / погоня)"
 ENC_STAT_STATUS,Status,Статус
 ENC_STAT_WEAKNESS,Weakness,Уязвимость
 ENDING_DARK_DESC,The grid stays dead. You stop walking. A dozen feet stop with you. The Shadows count you as one of their own.,Сеть молчит. Ты останавливаешься. Разом стихают чужие шаги. Теперь ты у Теней свой.
@@ -851,7 +821,7 @@ MAP_TAB_CITY,Full City (11),Весь город (11)
 MAP_TAB_DISTRICT,Current District,Текущий район
 MAP_TITLE,Map,Карта
 MAP_TITLE_FULL,CITY MAP,КАРТА ГОРОДА
-MAP_TRAVEL,Travel,Отправиться
+MAP_TRAVEL,Travel,Перейти
 MAP_YOU_ARE_HERE,You are here,Текущий район
 MAP_ZOOM_IN,Zoom in,Приблизить
 MAP_ZOOM_OUT,Zoom out,Отдалить
@@ -904,15 +874,15 @@ NGP_ACTIVE_LABEL,Active modifiers: %s,Активные модификаторы:
 NGP_AT_LIMIT,Highest NG+ reached,Достигнут максимум NG+
 NGP_BACK_CONTINUE,Main menu,В главное меню
 NGP_BACK_RETURN,Back to ending,К концовке
-NGP_BLACKOUT_PLUS_DESC,One more district starts in darkness. No head start this time.,Ещё в одном районе с самого начала темно. На этот раз без форы.
+NGP_BLACKOUT_PLUS_DESC,"About once a minute the lit streetlights around you go out for 9 seconds. No light, no shelter.",Примерно раз в минуту горящие фонари вокруг гаснут на 9 секунд. Нет света — нет укрытия.
 NGP_BLACKOUT_PLUS_NAME,Blackout+,Блэкаут+
 NGP_CONTINUE_SAVED,Resume game,Продолжить
 NGP_GHOST_DESC,"Crawlers ignore you. Achievements are disabled. No witnesses, no record.","Ползуны тебя не замечают. Достижения отключены. Ни свидетелей, ни следов."
 NGP_GHOST_NAME,Ghost,Призрак
-NGP_KEEPERS_PACT_DESC,No hints. Lore insight doubled. He never explained either.,Без подсказок. Понимание журнала вдвое. Он ведь тоже не объяснял.
+NGP_KEEPERS_PACT_DESC,No hints. Documents and secrets give twice the XP. He never explained either.,Без подсказок. Документы и тайники дают вдвое больше опыта. Он ведь тоже ничего не объяснял.
 NGP_KEEPERS_PACT_NAME,Keeper's Pact,Договор Хранителя
-NGP_KNOBS_SUMMARY,Hints: %s · Night cycle: x%.2f · Time pressure: %s · Extra dark: %d,Подсказки: %s · Цикл ночи: x%.2f · Давление времени: %s · Доп. тьма: %d
-NGP_LONG_NIGHT_DESC,Your beam is 20% dimmer. Darkness can wait. Your battery can’t.,Фонарик светит на 20% слабее. Тьма подождёт. Батарейка — нет.
+NGP_KNOBS_SUMMARY,Hints: %s · Enemy speed: x%.2f · Rewards: x%.2f · Blackouts: %s,Подсказки: %s · Скорость врагов: x%.2f · Награды: x%.2f · Блэкауты: %s
+NGP_LONG_NIGHT_DESC,The flashlight drains its battery 25% faster. The night can wait. Your battery can’t.,Фонарик сажает батарейку на 25% быстрее. Ночь подождёт. Батарейка — нет.
 NGP_LONG_NIGHT_NAME,Long Night,Долгая ночь
 NGP_MENU_STATUS,NG+%d active. New Game starts fresh at this difficulty; Continue loads your saved progress.,NG+%d активен. «Новая игра» начнёт забег на этой сложности; «Продолжить» загрузит сохранение.
 NGP_NEW_GAME_ACTION,New Game (NG+%d),Новая игра (NG+%d)
@@ -923,7 +893,7 @@ NGP_NEW_GAME_CONFIRM_START,Start new run,Начать заново
 NGP_PICK_TITLE,Modifiers chosen: %d / %d,Выбрано модификаторов: %d / %d
 NGP_RUN_ALREADY_COUNTED,This night is already counted.,Эта ночь уже засчитана.
 NGP_SETUP_ACTION,NG+ settings,Настройки NG+
-NGP_SPRINT_DESC,Nights are 15% shorter. Rewards are 50% higher. Better run.,"Ночь короче на 15%, награды выше на 50%. Придётся бежать."
+NGP_SPRINT_DESC,Everything out there moves 15% faster. Coin rewards are 50% higher. Better run.,Все твари быстрее на 15%. Монет в награду на 50% больше. Придётся бежать.
 NGP_SPRINT_NAME,Sprint,Спринт
 NGP_WHISPER_DESC,Hunters hear 30% less. You find 10% less loot. Travel light.,Охотники слышат на 30% хуже. Добычи на 10% меньше. Иди налегке.
 NGP_WHISPER_NAME,Whisper,Шёпот
@@ -1827,3 +1797,11 @@ HUD_HINT_BATTERY_TOUCH,Tap the battery to recharge.,Нажми на батаре
 HUD_HINT_HP_TOUCH,Tap the medkit to heal.,Нажми на аптечку.
 JOURNAL_EMPTY_DOCUMENTS,Look for notes on desks and shelves as you explore the districts. Pick one up to read it here.,"Ищи записки на столах и полках в зданиях города. Подбери записку, и она появится здесь."
 QUEST_NONE_ACTIVE,No active quests. See the All tab for available quests.,Активных заданий нет. Доступные задания — на вкладке «Все».
+MAP_STATUS_OPEN,Dark. The way there is open,"Темно, но дорога открыта"
+MAP_STATUS_OPTIONAL,Optional. The station can run without it,По желанию. Станция заработает и без него
+MAP_TRAVEL_HUNTED,Something is hunting you. Lose it first.,За тобой охотятся. Сначала оторвись.
+MAP_TRAVEL_HIDING,Come out of hiding first.,Сначала выберись из укрытия.
+NO_RETURN_WARNING,There is no way back from the substation. Finish what you left in the city first.,С подстанции пути назад нет. Сначала закончи дела в городе.
+OBJ_GRID_GAPS,Districts still dark: {left}. Open the city map to travel.,Районов без света: {left}. Открой карту города и отправляйся туда.
+ENC_STAT_DAMAGE,Damage,Урон
+ENC_STAT_NOTE,Values are for Normal. Difficulty and New Game+ change health and damage.,Значения для обычной сложности. Сложность и Новая игра+ меняют здоровье и урон.

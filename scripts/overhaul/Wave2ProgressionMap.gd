@@ -11,6 +11,7 @@ extends CanvasLayer
 signal map_opened
 signal map_closed
 signal district_inspected(district_index: int)
+signal travel_requested(district_index: int)
 
 const COL_BG_DEEP: Color = Color(0.0235, 0.0588, 0.0745, 0.98)      # #060f13
 const COL_BRASS: Color = Color(0.7882, 0.6353, 0.2902, 1.0)         # #c9a24a
@@ -74,6 +75,9 @@ var _live_warning: Button
 var _full_canvas: Control = null
 var _legend_lbl: Label = null
 var _info_lbl: Label = null
+var _travel_btn: Button
+# Two presses where the way back closes: the first one shows the warning.
+var _final_step_shown := false
 var _district_buttons: Array[Button] = []
 var _tight_map := false
 var _strip_style: StyleBoxFlat
@@ -466,11 +470,20 @@ func _build_ui() -> void:
 	footer.add_theme_constant_override("separation", 4)
 	vbox.add_child(footer)
 
+	var info_row := HBoxContainer.new()
+	info_row.add_theme_constant_override("separation", 12)
+	footer.add_child(info_row)
 	_info_lbl = Label.new()
+	_info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_info_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info_lbl.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_BODY)
 	_info_lbl.add_theme_color_override("font_color", COL_TEXT_MAIN)
-	footer.add_child(_info_lbl)
+	info_row.add_child(_info_lbl)
+	_travel_btn = _make_docked_supply_btn(160.0, 48.0)
+	_travel_btn.name = "TravelButton"
+	_travel_btn.pressed.connect(_travel)
+	info_row.add_child(_travel_btn)
 
 	_legend_lbl = Label.new()
 	_legend_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -712,12 +725,12 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 		_close_btn.custom_minimum_size.x = target if _tight_map else 110.0
 		for button: Button in [_tab_city_btn, _tab_district_btn, _close_btn, _live_warning]:
 			button.custom_minimum_size.y = target if _tight_map else maxf(56.0, target)
-		for button: Button in [_supply_button, _shop_button, _ad_button, _ad_privacy_button]:
+		for button: Button in [_supply_button, _shop_button, _ad_button, _ad_privacy_button, _travel_btn]:
 			button.custom_minimum_size.y = target
 		var compact := target > 64.0
 		# Reclaim the taller pressed targets from the gaps, not the city pins.
 		_full_canvas.get_parent_control().add_theme_constant_override(&"separation", 3 if _tight_map else 10)
-		for button: Button in [_tab_city_btn, _tab_district_btn, _close_btn, _supply_button, _shop_button, _ad_button, _ad_privacy_button]:
+		for button: Button in [_tab_city_btn, _tab_district_btn, _close_btn, _supply_button, _shop_button, _ad_button, _ad_privacy_button, _travel_btn]:
 			Style3OrganicCityMap.fit_font(button, 20 if compact else 16)
 		Style3OrganicCityMap.fit_font(_live_warning, 16)
 		Style3OrganicCityMap.fit_font(_info_lbl, 21 if compact else ThemeProvider.FONT_SIZE_BODY)
@@ -833,9 +846,23 @@ func _leave_district(idx: int) -> void:
 
 func _select_district(idx: int) -> void:
 	_selected_district_idx = clampi(idx, 0, TOTAL_DISTRICTS - 1)
+	_final_step_shown = false
 	_refresh_selected_district_info()
 	_redraw_all()
 	district_inspected.emit(_selected_district_idx)
+
+
+func _travel() -> void:
+	var id := String(DistrictSceneFactory.DISTRICTS[_selected_district_idx])
+	# A chase can start while the map is open. Say so here; toasts stay behind it.
+	var refusal := DistrictManager.travel_refusal(id)
+	if refusal.is_empty() and DistrictManager.is_point_of_no_return(id) and not _final_step_shown:
+		_final_step_shown = true
+		refusal = LocalizationManager.t("NO_RETURN_WARNING")
+	if refusal.is_empty():
+		travel_requested.emit(_selected_district_idx)
+	else:
+		_info_lbl.text = refusal
 
 
 func _district_name(idx: int) -> String:
@@ -862,6 +889,12 @@ func _refresh_selected_district_info() -> void:
 		_refresh_choice()
 	if _info_lbl == null:
 		return
+	var selected_id: StringName = DistrictSceneFactory.DISTRICTS[_selected_district_idx]
+	# Keep its place in the row even when it is off, so the pins never move.
+	_travel_btn.visible = _active_tab == 1
+	_travel_btn.text = LocalizationManager.t("MAP_TRAVEL")
+	_travel_btn.disabled = _selected_district_idx == _current_district_idx or not PowerGrid.is_unlocked(selected_id) \
+		or DistrictManager.is_past_no_return(String(selected_id))
 	var d_num: int = _selected_district_idx + 1
 	var d_name := _district_name(_selected_district_idx)
 	var status_str := ""
@@ -875,8 +908,13 @@ func _refresh_selected_district_info() -> void:
 		status_str = I18nSync.t("MAP_STATUS_RESTORED")
 	elif _selected_district_idx == _current_district_idx + 1 and _exit_gate_unlocked:
 		status_str = I18nSync.t("MAP_STATUS_UNLOCKED", {})
+	elif PowerGrid.is_unlocked(selected_id):
+		status_str = I18nSync.t("MAP_STATUS_OPEN", {})
 	else:
 		status_str = I18nSync.t("MAP_STATUS_LOCKED", {})
+		status_str += "   ·   " + LocalizationManager.tf("MAP_LOCKED_BY", [PowerGrid.missing_prerequisite_name(selected_id)])
+	if PowerGrid.is_optional(selected_id) and _power_stage(_selected_district_idx) < DistrictData.Stage.FULL:
+		status_str += "   ·   " + LocalizationManager.t("MAP_STATUS_OPTIONAL")
 	_info_lbl.text = "%02d. %s  —  %s" % [d_num, d_name, status_str]
 
 

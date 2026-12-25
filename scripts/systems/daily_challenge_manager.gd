@@ -2,9 +2,8 @@ extends Node
 
 const _SaveStore := preload("res://scripts/core/save_system.gd")
 ## Daily challenge (GOLD MASTER v5 hooks pass): one challenge per calendar
-## day, deterministically picked from data/daily_challenges.json (30
-## templates) by day-of-year so every player worldwide gets the same
-## challenge on the same day. Progress is session-scoped (resets when the
+## day, picked by day number from content/daily_challenges.json (30 templates,
+## each a 5 to 20 minute goal) among those the current run can still finish. Progress is session-scoped (resets when the
 ## day rolls over, same as the challenge itself) and driven entirely by
 ## EventBus signals that already fire in the live 3D game — no new
 ## tracking machinery. Reward + streak reuse the existing, already-
@@ -18,9 +17,8 @@ signal day_changed
 ## Серия пройденных дней перевалила за веху из streak_rewards.
 signal streak_milestone(days: int)
 
-## Контент-пасс retention принёс 60 шаблонов в content/daily_challenges.json
-## (было 30 в data/). Читаем контентный файл, если он есть, и откатываемся на
-## старый — на случай частичного чекаута без content/.
+## Читаем контентный файл, если он есть, и откатываемся на старый — на случай
+## частичного чекаута без content/.
 const DATA_PATH: String = "res://content/daily_challenges.json"
 const DATA_PATH_LEGACY: String = "res://data/daily_challenges.json"
 const SAVE_PATH: String = "user://tls_daily.json"
@@ -73,13 +71,15 @@ func _ready() -> void:
 	# было физически не найти (secret.gd был 2D-нодой и не попадал в
 	# интерактивы), поэтому счёт шёл только по документам; теперь настоящая
 	# находка тоже обязана двигать ежедневку. Документы при этом остаются:
-	# их в игре около сотни против 26 секретов, а цели доходят до 24 в день.
+	# их в игре около сотни против 26 секретов.
 	EventBus.document_unlocked.connect(_on_found)
 	EventBus.secret_found.connect(_on_found)
 	EventBus.streetlight_activated.connect(_on_light)
 	EventBus.district_restored.connect(_on_restored)
 	EventBus.photo_captured.connect(_on_photo)
 	EventBus.flashlight_state_changed.connect(_on_flashlight)
+	EventBus.game_loaded.connect(_refit)
+	EventBus.game_started.connect(_refit)
 
 func _exit_tree() -> void:
 	request_ready()
@@ -103,6 +103,9 @@ func _exit_tree() -> void:
 		EventBus.photo_captured.disconnect(_on_photo)
 	if EventBus.flashlight_state_changed.is_connected(_on_flashlight):
 		EventBus.flashlight_state_changed.disconnect(_on_flashlight)
+	for start: Signal in [EventBus.game_loaded, EventBus.game_started]:
+		if start.is_connected(_refit):
+			start.disconnect(_refit)
 
 func _on_kill(_id: StringName) -> void:
 	_tick("kill_enemies", 1)
@@ -200,37 +203,53 @@ func _today_index() -> int:
 	var now := SecurityVault.daily_utc()
 	return int(now / SECONDS_PER_DAY) if now > 0 else -1
 
-## These types tick once per district, so one run pays at most as many as the city has districts: "Light up 16 districts' streets" cannot be won in one run of a
-## city of 11 (the day's progress is profile-wide, two runs of one day would add up). The selector walks on to the next template whose target one run can pay
-## (tools/qa_sim/daily_sim.py reads this list).
+## These types tick once per district (tools/qa_sim/daily_sim.py reads this list).
 const PER_RUN_TYPES: Array[String] = ["light_streets", "restore_districts"]
 
 func _index_for_day(day: int) -> int:
 	for step in _templates.size():
 		var i: int = (day + step) % _templates.size()
 		var t: Dictionary = _templates[i]
-		if not (String(t.get("type", "")) in PER_RUN_TYPES and int(t.get("target", 0)) > DistrictManager.DISTRICTS.size()):
+		if int(t.get("target", 0)) <= _left_in_run(String(t.get("type", ""))):
 			return i
 	return day % _templates.size()
+
+## What this run can still pay: districts not lit or restored yet (earlier ones count, the city map travels back) and
+## documents or secrets not found yet. Kills, minutes, photos and dark segments never run out.
+func _left_in_run(type: String) -> int:
+	if type in PER_RUN_TYPES:
+		var done: int = DistrictData.Stage.FULL if type == "restore_districts" else DistrictData.Stage.STREETS
+		return DistrictManager.DISTRICTS.size() - _run_stages().values().filter(func(stage: Variant) -> bool: return int(stage) >= done).size()
+	if type == "find_secrets":
+		return ProgressTracker.get_total_documents() - ProgressTracker.get_found_documents() + DistrictLoot.secret_count() - ProgressTracker.secrets
+	return 1 << 30
+
+## The first roll runs before the save is applied, and another run can start later the same day: a goal nobody has begun
+## moves on to the next one this run can still finish.
+func _refit() -> void:
+	if _progress > 0 or _completed_today or _pending_claim or _today.is_empty() or int(_today.get("target", 0)) <= _left_in_run(String(_today.get("type", ""))):
+		return
+	_today = _templates[_index_for_day(_day)]
+	_today_id = String(_today.get("id", ""))
+	_play_seconds = 0.0
+	_dark_seconds = 0.0
+	progress_changed.emit(0, int(_today.get("target", 0)))
 
 func _starter_profile() -> bool:
 	if SaveSystem.get_daily_streak() > 1:
 		return false
-	var stages: Dictionary = PowerGrid.to_dict().stages
 	# SaveSystem adopts the profile deferred, after this autoload's first roll.
+	if PowerGrid.powered_count() == 0 and int(SaveSystem._read_validated(SaveSystem.SAVE_PATH).get("daily_streak", 0)) > 1:
+		return false
+	return DistrictManager.DISTRICTS.size() - _left_in_run("restore_districts") <= 1
+
+
+func _run_stages() -> Dictionary:
 	if PowerGrid.powered_count() == 0:
-		var save := SaveSystem._read_validated(SaveSystem.SAVE_PATH)
-		if int(save.get("daily_streak", 0)) > 1:
-			return false
-		var power: Dictionary = save.get("power", {})
-		var saved: Variant = power.get("stages", {})
-		if saved is Dictionary:
-			stages = saved
-	var restored := 0
-	for stage: Variant in stages.values():
-		if stage == DistrictData.Stage.FULL:
-			restored += 1
-	return restored <= 1
+		var saved: Variant = SaveSystem._read_validated(SaveSystem.SAVE_PATH).get("power", {}).get("stages", {})
+		if saved is Dictionary and not saved.is_empty():
+			return saved
+	return PowerGrid.to_dict().stages
 
 
 func _starter_template() -> Dictionary:
@@ -247,7 +266,7 @@ func _select_today(day: int) -> Dictionary:
 	var can_shorten := _today_id.begins_with("restore_") and _progress == 1
 	if same_day and (not starter or (_progress > 0 and not can_shorten)):
 		for challenge: Dictionary in _templates:
-			if challenge.id == _today_id and not (String(challenge.get("type", "")) in PER_RUN_TYPES and int(challenge.get("target", 0)) > DistrictManager.DISTRICTS.size()):
+			if challenge.id == _today_id:
 				return challenge
 	if starter:
 		var short_goal := _starter_template()

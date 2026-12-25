@@ -35,6 +35,9 @@ var _last_detail := -1
 var _audio_rng := RandomNumberGenerator.new()
 var _last_event := -1
 var _timer: float = 0.0
+## Blackout+ (New Game+): the street the player walks loses its lamps on its own clock, about once a minute.
+const OUTAGE_GAP := Vector2(50.0, 70.0)
+var _outage_timer: float = OUTAGE_GAP.x
 @export var min_interval: float = 60.0
 @export var max_interval: float = 95.0
 func _ready() -> void:
@@ -91,6 +94,7 @@ func _process(delta: float) -> void:
 		return
 	_timer -= delta
 	_detail_left -= delta
+	_tick_outage(delta)
 	if _timer <= 0.0:
 		_timer = randf_range(min_interval, max_interval) if _fire() else QUIET_SEC
 	elif _detail.stream != null:
@@ -104,6 +108,25 @@ func _process(delta: float) -> void:
 			_detail.volume_db = lerpf(-65.0, -13.0, envelope)
 	elif _detail_left <= 0.0 and _timer >= QUIET_SEC:
 		_try_detail()
+
+
+## No _unsafe_moment() here: losing the lamp you shelter under is the danger the modifier sells.
+func _tick_outage(delta: float) -> void:
+	if NewGamePlus.get_outage_seconds() <= 0.0:
+		return
+	_outage_timer -= delta
+	if _outage_timer > 0.0:
+		return
+	var here := StringName(DistrictManager.current_district)
+	for lamp in get_tree().get_nodes_in_group(&"streetlights"):
+		if lamp.get("district_id") == here and lamp.has_method(&"is_powered") and lamp.is_powered():
+			_outage_timer = randf_range(OUTAGE_GAP.x, OUTAGE_GAP.y)
+			_quiet()
+			_play_event(Ev.BLACKOUT)
+			EventBus.inventory_notice.emit(LocalizationManager.t(NAMES[Ev.BLACKOUT]))
+			EventBus.district_blackout.emit(here)
+			return
+	_outage_timer = QUIET_SEC
 
 
 func _try_detail() -> void:
@@ -166,17 +189,9 @@ func _fire() -> bool:
 	EventBus.inventory_notice.emit(LocalizationManager.t(NAMES[ev]))
 	match ev:
 		Ev.BLACKOUT:
-			# Ручка NG+ "extra_dark_districts" (Blackout+): districts already
-			# all start DARK on a new game (PowerGrid.reset()), so "one extra
-			# starts dark" has nothing to subtract from at game start — but
-			# this is the actual blackout mechanic the modifier is named
-			# after, so the knob widens its blast radius instead: 1 district
-			# normally, 1 + extra_dark_districts under Blackout+.
-			var hits: int = 1 + NewGamePlus.get_extra_dark_districts()
-			for i in hits:
-				var d := _random_non_full_district()
-				if d != &"":
-					EventBus.district_blackout.emit(d)
+			var d := _random_non_full_district()
+			if d != &"":
+				EventBus.district_blackout.emit(d)
 		Ev.SURGE:
 			EventBus.light_disrupted.emit()
 		Ev.ACCIDENT:

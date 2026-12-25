@@ -374,6 +374,14 @@ static func _spawn_secrets(root: Node3D, district_id: StringName) -> int:
 		placed += 1
 	return placed
 
+static func secret_count() -> int:
+	_load_secrets()
+	var count := 0
+	for rows: Array in _secrets_by_district.values():
+		count += rows.size()
+	return count
+
+
 static func _load_secrets() -> void:
 	if _secrets_loaded:
 		return

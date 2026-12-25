@@ -202,7 +202,7 @@ func _check_clocks() -> void:
 	var active := {}
 	for day in DailyChallengeManager._templates.size():
 		active[DailyChallengeManager._index_for_day(day)] = true
-	check(active.size() == 58, "58 daily challenges reachable within the district limit")
+	check(active.size() == 30 and DailyChallengeManager._templates.size() == 30, "all 30 daily challenges reachable in a fresh city")
 	var start := SecurityVault._clock_session_start_utc
 	var prior := DailyChallengeManager.get_today()
 	SecurityVault._clock_session_start_utc -= 86400

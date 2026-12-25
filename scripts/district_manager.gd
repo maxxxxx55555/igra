@@ -31,8 +31,14 @@ const NO_RETURN_DISTRICT: String = "substation"
 
 func is_past_no_return(target: String) -> bool:
 	var gate: int = DISTRICTS.find(NO_RETURN_DISTRICT)
-	if DISTRICTS.find(current_district) < gate or DISTRICTS.find(target) >= gate:
-		return false
+	return DISTRICTS.find(current_district) >= gate and DISTRICTS.find(target) < gate and _outer_city_full(gate)
+
+## The step that closes the way back. The map and the last outer gate warn before it.
+func is_point_of_no_return(target: String) -> bool:
+	var gate: int = DISTRICTS.find(NO_RETURN_DISTRICT)
+	return DISTRICTS.find(current_district) < gate and DISTRICTS.find(target) >= gate and _outer_city_full(gate)
+
+func _outer_city_full(gate: int) -> bool:
 	var pg := _grid()
 	if pg == null:
 		return false
@@ -77,16 +83,31 @@ func get_district_id(index: int) -> StringName:
 		return StringName(START_DISTRICT)
 	return StringName(DISTRICTS[index])
 
-func transition_to(district_id: String) -> void:
-	if district_id == current_district:
-		return
-	if not DISTRICTS.has(district_id):
-		return
+## Why the player cannot travel to `target` right now, translated. Empty when the way is open.
+func travel_refusal(target: String) -> String:
+	if target == current_district:
+		return LocalizationManager.t("MAP_YOU_ARE_HERE")
 	var pg := _grid()
-	if pg != null and not pg.is_unlocked(StringName(district_id)):
+	if pg != null and not pg.is_unlocked(StringName(target)):
+		return LocalizationManager.tf("MAP_LOCKED_BY", [pg.missing_prerequisite_name(StringName(target))])
+	if is_past_no_return(target):
+		return LocalizationManager.t("NO_RETURN_BLOCKED")
+	var player := GameManager.player as Node3D
+	if is_instance_valid(player) and player.is_inside_tree():
+		# Travel is not an escape from a fight, a locker or a well.
+		if player.get("_in_hiding") == true or player.get_meta(&"inside_well", false):
+			return LocalizationManager.t("MAP_TRAVEL_HIDING")
+		for mob in get_tree().get_nodes_in_group(&"monsters"):
+			if mob is BaseMonster and mob.ai_state in [BaseMonster.State.CHASE, BaseMonster.State.ATTACK]:
+				return LocalizationManager.t("MAP_TRAVEL_HUNTED")
+	return ""
+
+func transition_to(district_id: String) -> void:
+	if not DISTRICTS.has(district_id) or district_id == current_district:
 		return
-	if is_past_no_return(district_id):
-		EventBus.inventory_notice.emit(LocalizationManager.t("NO_RETURN_BLOCKED"))
+	var refusal := travel_refusal(district_id)
+	if not refusal.is_empty():
+		EventBus.inventory_notice.emit(refusal)
 		return
 	current_district = district_id
 	EventBus.district_entered.emit(StringName(district_id))

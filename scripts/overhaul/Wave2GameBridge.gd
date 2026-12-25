@@ -191,6 +191,7 @@ func _wire() -> void:
 	if _map != null and not _map.map_opened.is_connected(_on_map_opened):
 		_map.map_opened.connect(_on_map_opened)
 		_map.map_closed.connect(_on_map_closed)
+		_map.travel_requested.connect(_on_travel)
 	_on_district_entered(StringName(DistrictManager.current_district))
 
 func _limit_loose_pickup(pickup: Node) -> void:
@@ -373,7 +374,7 @@ func _seat_case(slot: int, at: Vector3) -> void:
 func _make_relay(i: int, at: Vector3) -> void:
 	var part_id := "d%d_relay_%02d" % [_index, i]
 	var flow := get_node_or_null("/root/Wave2Flow")
-	if flow != null and bool(flow.call("has_relay_part", part_id)):
+	if flow != null and (bool(flow.call("has_relay_part", part_id)) or flow.call("get_state") != Wave2DistrictFlow.STATE_SCAVENGE):
 		return
 	var holder := _holder(&"relay", "RelayPart_%02d" % (i+1), at, part_id)
 	var coil := DETAIL.place(holder, &"relay", "RelayCoil", Vector3.ZERO)
@@ -582,9 +583,21 @@ func _refresh_gate_sign() -> void:
 	var name_key := "DISTRICT_NAME_%02d" % mini(_index + 2, 11)
 	_gate_sign.text = LocalizationManager.t(name_key)
 
-func _on_flow_state(_state: StringName, _idx: int) -> void:
+func _on_flow_state(state: StringName, idx: int) -> void:
+	if state != Wave2DistrictFlow.STATE_SCAVENGE and idx == _index:
+		_retire_spare_relays()
 	if is_instance_valid(_map):
 		_map.call("set_progression_state", _index, _completed_indices(), Wave2Flow.get_step_number(), Wave2Flow.is_gate_unlocked())
+
+# Any six of the eight parts repair the fuse box. Do not leave the other two
+# glinting on the street once nothing accepts them.
+func _retire_spare_relays() -> void:
+	if not is_instance_valid(_content):
+		return
+	for part in _content.get_children():
+		if part is Wave2Interactable and part.kind == &"relay":
+			part.queue_free()
+
 
 func _on_relay_collected() -> void:
 	# The physical lamps, saved grid and district soundtrack must agree.
@@ -750,6 +763,21 @@ func _on_gate_unlocked(_idx: int) -> void:
 	if is_instance_valid(_beacon_mesh):
 		_beacon_mesh.material_override = amber
 	_refresh_gate_sign()
+	if _index + 1 < DISTRICTS.size() and DistrictManager.is_point_of_no_return(String(DISTRICTS[_index + 1])):
+		EventBus.toast_requested.emit(LocalizationManager.t("NO_RETURN_WARNING"), "danger")
+
+
+# City Map travel. DistrictManager owns the rules; WorldRuntime rebuilds the
+# street and saves on arrival, exactly as it does for a gate.
+func _on_travel(index: int) -> void:
+	var id := String(DISTRICTS[index])
+	if not GameManager.is_playing() or not DistrictManager.travel_refusal(id).is_empty():
+		return
+	_map.close_full_map()
+	if is_instance_valid(_polish):
+		_polish.call("transition", index, _refresh_gate_sign)
+	DistrictManager.transition_to(id)
+
 
 func _on_transition(next_index: int) -> void:
 	if next_index < 0 or next_index >= DISTRICTS.size():

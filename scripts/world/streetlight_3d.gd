@@ -57,6 +57,8 @@ var _powered_frame := -1
 var _warm_time := WARM_UP
 var _slot := -1
 var _strike_delay := 0.0
+## Seconds left of a Blackout+ outage; the lamp strikes again when it runs out.
+var _outage := 0.0
 var _spill := Vector2.INF
 var _lane := false
 var _batches: Array[MultiMesh] = []
@@ -100,6 +102,7 @@ func _ready() -> void:
 		var entry: Dictionary = district_lights.get(String(district_id), {})
 		_light_energy_mult = float(entry.get("energy_mult", 1.0))
 	EventBus.district_stage_changed.connect(_on_stage_changed)
+	EventBus.district_blackout.connect(_on_blackout)
 	var dm := get_node_or_null("/root/DistrictManager")
 	var st: int = dm.get_stage(district_id) if dm else -1
 	_spot.shadow_caster_mask = ShadowAndRestorationRig.ALL_CASTER_LAYERS
@@ -126,6 +129,8 @@ func _exit_tree() -> void:
 		EventBus.settings_changed.disconnect(_on_setting_changed)
 	if EventBus.district_stage_changed.is_connected(_on_stage_changed):
 		EventBus.district_stage_changed.disconnect(_on_stage_changed)
+	if EventBus.district_blackout.is_connected(_on_blackout):
+		EventBus.district_blackout.disconnect(_on_blackout)
 
 ## Wave 3: one soft sodium cone under the lamp head. It is additive and
 ## unshaded, so it reads as dusty air, never as a solid object.
@@ -229,11 +234,21 @@ func _draw_wave(fraction: float) -> void:
 # A culled batched head is drawn by its MultiMesh, not by this callback.
 # Keep the real ignition clock alive even if the limiter takes both slots.
 func sync_process_state() -> void:
-	set_process(_on and (_warm_time < WARM_UP or mesh_visible
-		or (lamp_flicker and not _still() and (_spot.visible or _glow.visible))))
+	set_process(_outage > 0.0 or (_on and (_warm_time < WARM_UP or mesh_visible
+		or (lamp_flicker and not _still() and (_spot.visible or _glow.visible)))))
 
 
 func _process(delta: float) -> void:
+	if _outage > 0.0:
+		_outage -= delta
+		if _outage <= 0.0:
+			_set_power(_stage, true)
+			_before_stage = false
+			# The whole street is due at once: a second of stagger, not the four-second restoration wave.
+			_strike_delay = 0.1 + float(maxi(_slot, 0) * 7 % 11) / 11.0
+			_ignite()
+			_strike_delay = 0.0
+		return
 	if not _on:
 		return
 	if _warm_time < WARM_UP:
@@ -379,6 +394,16 @@ func set_restoration_preview(stage: int, powered: bool) -> void:
 		_ignite()
 
 
+## New Game+ Blackout+: the lit lamps of the street drop out together, their shelter goes with them, and they strike again one by one.
+func _on_blackout(id: StringName) -> void:
+	var seconds := NewGamePlus.get_outage_seconds()
+	if id != district_id or seconds <= 0.0 or not _on or force_on:
+		return
+	_set_power(_stage, false)
+	_outage = seconds
+	sync_process_state()
+
+
 func _on_powered(id: StringName) -> void:
 	if id == district_id and _powered_frame < 0:
 		_powered_frame = Engine.get_process_frames()
@@ -415,6 +440,7 @@ func _in_partial_set() -> bool:
 
 
 func _set_power(stage: int, powered: bool) -> void:
+	_outage = 0.0
 	_stage = clampi(stage, 0, 3)
 	_on = powered or force_on
 	_warm_time = WARM_UP

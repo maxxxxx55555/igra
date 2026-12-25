@@ -666,7 +666,7 @@ func get_streetlamp_flicker_multiplier() -> float:
 
 func get_enemy_speed_multiplier() -> float:
 	var base_spd: float = float(_active_mutator.get("speed_mult", 1.0))
-	return base_spd * 1.12 * (1.14 if _grid_surge_active else 1.0)
+	return base_spd * 1.12 * (1.14 if _grid_surge_active else 1.0) * NewGamePlus.get_enemy_speed_multiplier()
 
 
 func get_enemy_hearing_multiplier() -> float:

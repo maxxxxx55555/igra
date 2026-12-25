@@ -71,10 +71,10 @@ static func max_craftable(recipe: Dictionary) -> int:
 			return qty
 	return 0
 
-static func _record(flag: String) -> void:
+static func _record(flag: String, made: int) -> void:
 	if not flag.is_empty():
 		ProgressTracker.mark_crafted(flag)
-	ProgressTracker.crafted += 1
+	ProgressTracker.crafted += made
 
 ## InventoryManager stages both sides on a private copy of the live pack.
 ## Keep the guard through synchronous quest, pickup and inventory callbacks.
@@ -89,7 +89,8 @@ static func _exchange(cost: Dictionary, gain: Dictionary, index: int, announce: 
 static func craft(recipe: Dictionary, qty: int = 1) -> bool:
 	if not _allowed(recipe, qty):
 		return false
-	var record := _record.bind(String(recipe.get("flag", "")))
+	var made := 1 if recipe.has("flag") else int(recipe["count"]) * qty
+	var record := _record.bind(String(recipe.get("flag", "")), made)
 	return _exchange(_parts(recipe, qty), _output(recipe, qty), -1, true, record)
 
 ## Spend the selected copy only. Returned parts are not a new pickup.

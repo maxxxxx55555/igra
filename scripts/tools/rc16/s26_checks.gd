@@ -93,7 +93,7 @@ static func _daily_selector(r: Node) -> void:
 	var kept: Dictionary = {}
 	for f in DAILY_FIELDS:
 		kept[f] = m.get(f)
-	var cap: int = DistrictManager.DISTRICTS.size()
+	var cap: int = m._left_in_run("light_streets")
 	m._templates = [
 		{"id": "over", "type": "light_streets", "target": cap + 1, "reward": 1},
 		{"id": "fits", "type": "light_streets", "target": cap, "reward": 1},
@@ -107,7 +107,7 @@ static func _daily_selector(r: Node) -> void:
 	var again: String = m._today_id
 	for f in DAILY_FIELDS:
 		m.set(f, kept[f])
-	r._ok(first == "fits" and again == "fits" and kills == "kills", "DAILY2 the daily selector walks past a template over the %d districts (day 0 %s, day 3 %s) and keeps one with no per-run cap (day 2 %s)" % [cap, first, again, kills])
+	r._ok(first == "fits" and again == "fits" and kills == "kills", "DAILY2 the daily selector walks past a template over the %d districts this run can still light (day 0 %s, day 3 %s) and keeps one with no per-run cap (day 2 %s)" % [cap, first, again, kills])
 
 ## Two days can select the same template (the selector walks past an unwinnable one into the next day's own): progress carries within one day and not across the day line.
 ## A saved 7 of 7 of the day before opened the next day at 7 of 7, and one event paid it again.

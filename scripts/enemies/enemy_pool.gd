@@ -25,16 +25,17 @@ const DEFAULT_ENEMY_SCENE: PackedScene = SHADOW
 
 ## Состав по районам. Порядок = порядок появления на точках спавна, поэтому
 ## первым идёт «фоновый» тип района, дальше — редкие и опасные.
+## Hounds run in pairs from the gas station on: the six of q_kill_squad must be met on one normal walk through the city.
 const ROSTER_BY_DISTRICT: Dictionary = {
 	&"suburbs":       [SHADOW, SHADOW, CRAWLER],
 	&"residential":   [SHADOW, CRAWLER, CRAWLER, ROTTER],
 	&"park":          [SHADOW, CRAWLER, HUNTER, HOUND, ROTTER],
 	&"school":        [SHADOW, CRAWLER, WATCHER, SHARPSHOOTER],
 	&"hospital":      [WATCHER, SHADOW, CRAWLER, ROTTER, ROTTER],
-	&"gas_station":   [HUNTER, SHADOW, CRAWLER, BURNER, HOUND],
+	&"gas_station":   [HUNTER, SHADOW, HOUND, HOUND, CRAWLER, BURNER],
 	&"police":        [WATCHER, HUNTER, SHARPSHOOTER, DESTROYER, CRAWLER],
-	&"warehouses":    [CRAWLER, DESTROYER, HUNTER, BRUTE, HOUND],
-	&"industrial":    [DESTROYER, HUNTER, WATCHER, BRUTE, BURNER],
+	&"warehouses":    [CRAWLER, HOUND, DESTROYER, HOUND, HUNTER, BRUTE],
+	&"industrial":    [HOUND, DESTROYER, HUNTER, HOUND, WATCHER, BRUTE, BURNER],
 	&"substation":    [DESTROYER, WATCHER, HUNTER, SHARPSHOOTER, BURNER],
 	&"power_station": [DESTROYER, DESTROYER, WATCHER, BRUTE, SHARPSHOOTER, BURNER],
 }

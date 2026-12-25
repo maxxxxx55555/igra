@@ -185,8 +185,9 @@ static func _ngp_damage(r: Node) -> void:
 	var melee_ratio: float = melee[1] / maxf(melee[0], 0.001)
 	r._ok(is_equal_approx(gun[0], base_damage) and absf(gun_ratio - 1.2) < 0.001 and melee[0] > 0.0 and absf(melee_ratio - 1.2) < 0.01, "NGP1 New Game+ player damage: a bullet %.1f at level 0 and %.1f at level 2 (x%.2f), a melee hit %.1f then %.1f (x%.2f)" % [gun[0], gun[1], gun_ratio, melee[0], melee[1], melee_ratio])
 
-## DAILY1: the manager reads content/daily_challenges.json (60 templates) and not the 30 of the older data/ file: ResourceLoader sees the file and the manager holds 60.
+## DAILY1: the manager reads content/daily_challenges.json and not the older data/ file: ResourceLoader sees the file and the manager holds its 30 goals, "photo_01" (only in the content file) among them.
 static func _daily_source(r: Node) -> void:
 	var seen: bool = ResourceLoader.exists("res://content/daily_challenges.json")
 	var held: int = (DailyChallengeManager.get("_templates") as Array).size()
-	r._ok(seen and held == 60, "DAILY1 the daily file: ResourceLoader sees content/daily_challenges.json (%s) and the manager holds %d templates (60 expected)" % [seen, held])
+	var ours: bool = DailyChallengeManager._templates.any(func(goal: Dictionary) -> bool: return goal.id == "photo_01")
+	r._ok(seen and ours and held == 30, "DAILY1 the daily file: ResourceLoader sees content/daily_challenges.json (%s) and the manager holds %d templates (30 expected)" % [seen, held])

@@ -131,16 +131,15 @@ func _refresh_modifiers() -> void:
 	title.add_theme_color_override("font_color", KIT.AMBER)
 	_mod_box.add_child(title)
 	# Сводка по «не-множительным» ручкам модификаторов: значения идут через
-	# потреблённые геттеры NewGamePlus (hints/cycle/time_pressure/
-	# extra_dark_districts), а не читаются из эффектов напрямую.
+	# потреблённые геттеры NewGamePlus, а не читаются из эффектов напрямую.
 	var knobs := Label.new()
 	var on := LocalizationManager.t("opt_on")
 	var off := LocalizationManager.t("opt_off")
 	knobs.text = LocalizationManager.tf("NGP_KNOBS_SUMMARY", [
 		on if NewGamePlus.are_hints_enabled() else off,
-		NewGamePlus.get_night_cycle_multiplier(),
-		on if NewGamePlus.is_time_pressure_enabled() else off,
-		NewGamePlus.get_extra_dark_districts(),
+		NewGamePlus.get_enemy_speed_multiplier(),
+		NewGamePlus.get_modifier_multiplier("rewards"),
+		on if NewGamePlus.get_outage_seconds() > 0.0 else off,
 	])
 	knobs.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
 	knobs.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

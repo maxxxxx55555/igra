@@ -47,6 +47,12 @@ func is_unlocked(id: StringName) -> bool:
 		if get_stage(parent_id) < DistrictData.Stage.FULL:
 			return false
 	return true
+## A branch that feeds nothing else: the station can run while it stays dark.
+func is_optional(id: StringName) -> bool:
+	for d in _by_id.values():
+		if d.powered_by.has(id):
+			return false
+	return id != &"power_station"
 func missing_prerequisite_name(id: StringName) -> String:
 	var d := get_district(id)
 	if d == null:

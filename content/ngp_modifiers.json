@@ -15,9 +15,9 @@
         "multipliers": {"battery": 0.80},
         "toggles": {}
       },
-      "notes": "CODE: battery multiplies usable battery capacity/drain budget (0.80 = 20% less light per cell).",
+      "notes": "CODE: battery divides the flashlight drain in player_3d.gd (0.80 = 25% faster drain). Brightness is unchanged.",
       "i18n_keys": {"name": "NGP_LONG_NIGHT_NAME", "desc": "NGP_LONG_NIGHT_DESC"},
-      "en": {"name": "Long Night", "desc": "Battery yields 20% less light. The dark is patient; your cells are not."}
+      "en": {"name": "Long Night", "desc": "The flashlight drains its battery 25% faster. The night can wait. Your battery can’t."}
     },
     {
       "id": "whisper",
@@ -36,12 +36,12 @@
       "gate": "NG+≥1",
       "exclusive_with": ["long_night"],
       "effects": {
-        "multipliers": {"extra_dark_districts": 1.0},
+        "multipliers": {"outage_seconds": 9.0},
         "toggles": {}
       },
-      "notes": "CODE: extra_dark_districts is an ADDITIVE count carried as float (int(value) districts start DARK), not a multiplier. Exclusive with long_night: double-darkness stacking is unfair.",
+      "notes": "CODE: every 50 to 70 s random_events.gd blacks out the lit streetlights of the current district; streetlight_3d.gd keeps them out for outage_seconds and strikes them again. Seconds add up, they do not multiply. Exclusive with long_night: double-darkness stacking is unfair.",
       "i18n_keys": {"name": "NGP_BLACKOUT_PLUS_NAME", "desc": "NGP_BLACKOUT_PLUS_DESC"},
-      "en": {"name": "Blackout+", "desc": "One extra district starts DARK. No head start, no mercy."}
+      "en": {"name": "Blackout+", "desc": "About once a minute the lit streetlights around you go out for 9 seconds. No light, no shelter."}
     },
     {
       "id": "keepers_pact",
@@ -51,7 +51,7 @@
         "multipliers": {"lore": 2.0},
         "toggles": {"hints": false}
       },
-      "notes": "CODE: hints=false disables hint prompts; lore scales lore-insight/XP-from-documents gains.",
+      "notes": "CODE: hints=false disables hint prompts; lore scales only the XP for documents and secrets (xp_manager.gd).",
       "i18n_keys": {"name": "NGP_KEEPERS_PACT_NAME", "desc": "NGP_KEEPERS_PACT_DESC"},
       "en": {"name": "Keeper's Pact", "desc": "No hints. Lore insight doubled. He never explained either."}
     },
@@ -60,12 +60,12 @@
       "gate": "NG+≥1",
       "exclusive_with": ["whisper"],
       "effects": {
-        "multipliers": {"cycle": 0.85, "rewards": 1.5},
-        "toggles": {"time_pressure": true}
+        "multipliers": {"enemy_speed": 1.15, "rewards": 1.5},
+        "toggles": {}
       },
-      "notes": "CODE: cycle scales night-cycle length; rewards scales coin/XP payouts; time_pressure enables the countdown HUD already used by timed events. Exclusive with whisper: stealth and sprint are opposite playstyles.",
+      "notes": "CODE: enemy_speed scales every creature through HorrorTensionDirector; rewards scales coin payouts. Exclusive with whisper: stealth and sprint are opposite playstyles.",
       "i18n_keys": {"name": "NGP_SPRINT_NAME", "desc": "NGP_SPRINT_DESC"},
-      "en": {"name": "Sprint", "desc": "Night cycle 15% shorter, rewards +50%. Run the light home."}
+      "en": {"name": "Sprint", "desc": "Everything out there moves 15% faster. Coin rewards are 50% higher. Better run."}
     },
     {
       "id": "ghost",

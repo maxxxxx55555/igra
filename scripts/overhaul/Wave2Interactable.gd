@@ -67,6 +67,9 @@ func interact_prompt() -> String:
 			return i18n.call("t", "PROMPT_FUSEBOX_NEED_PARTS", args)
 		&"gate", _:
 			if flow != null and bool(flow.call("is_gate_unlocked")):
+				if district_index == Wave2DistrictFlow.TOTAL_DISTRICTS - 1:
+					var goal: Dictionary = flow.get_objective_key_and_args()
+					return i18n.call("t", goal.key, goal.args)
 				return i18n.call("t", "PROMPT_GATE_OPEN", {"name": str(district_index + 2)})
 			return i18n.call("t", "PROMPT_GATE_LOCKED")
 

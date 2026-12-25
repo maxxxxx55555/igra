@@ -23,6 +23,7 @@ func _ready() -> void:
 	EventBus.puzzle_solved.connect(_on_puzzle_solved)
 	EventBus.district_restored.connect(_on_district_restored)
 	EventBus.secret_found.connect(_on_secret_found)
+	EventBus.document_unlocked.connect(_on_document_unlocked)
 
 func _exit_tree() -> void:
 	request_ready()
@@ -36,15 +37,23 @@ func _exit_tree() -> void:
 		EventBus.district_restored.disconnect(_on_district_restored)
 	if EventBus.secret_found.is_connected(_on_secret_found):
 		EventBus.secret_found.disconnect(_on_secret_found)
+	if EventBus.document_unlocked.is_connected(_on_document_unlocked):
+		EventBus.document_unlocked.disconnect(_on_document_unlocked)
 
 
 func _on_enemy_killed(monster_id: StringName) -> void:
 	var xp_rewards = {
 		"shadow": 10,
 		"crawler": 15,
+		"rotter": 15,
+		"hound": 18,
 		"watcher": 20,
 		"hunter": 30,
+		"burner": 30,
+		"sharpshooter": 35,
 		"destroyer": 50,
+		"brute": 60,
+		"tvar": 80,
 		"boss": 500,
 	}
 	var xp = xp_rewards.get(String(monster_id), 10)
@@ -56,8 +65,11 @@ func _on_puzzle_solved(puzzle_id: StringName, district_id: StringName) -> void:
 func _on_district_restored(district_id: StringName, stage: int) -> void:
 	_add_xp(100)
 
-func _on_secret_found(secret_id: StringName) -> void:
-	_add_xp(75)  # get_xp_multiplier already includes the lore modifier.
+func _on_secret_found(_secret_id: StringName) -> void:
+	_add_xp(int(75 * NewGamePlus.get_lore_multiplier()))
+
+func _on_document_unlocked(_document_id: String) -> void:
+	_add_xp(int(10 * NewGamePlus.get_lore_multiplier()))
 
 ## Публичная точка входа: секретные комнаты и квесты начисляют опыт напрямую.
 func add_xp(amount: Variant) -> void:

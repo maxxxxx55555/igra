@@ -29,6 +29,7 @@ const SAFE_ZONE_WARMTH_RATE_PER_SEC: float = 18.0
 const MAX_SAFE_DELTA_SEC: float = 0.05
 const MIN_MOB_SPAWN_DIST_M: float = 18.0
 const INTERACT_DEBOUNCE_MSEC: int = 200
+const GATE_NOTICE_MSEC: int = 8000
 const ENDINGS_PATH := "user://tls_endings.json"
 const SAVE_STORE := preload("res://scripts/core/save_system.gd")
 
@@ -64,6 +65,7 @@ var _in_safe_zone: bool = false
 var _transition_lock: bool = false
 var _resume_at_entry := false
 var _last_interact_msec: int = -INTERACT_DEBOUNCE_MSEC
+var _refused_msec := -GATE_NOTICE_MSEC
 
 
 func _ready() -> void:
@@ -337,6 +339,14 @@ func try_enter_exit_gate() -> bool:
 		return false
 	if is_inside_tree() and (not GameManager.is_playing() or get_tree().paused or UIManager.is_hud_blocked()):
 		return false
+	var refusal := gate_refusal()
+	if not refusal.is_empty():
+		# Standing in the gate asks every physics frame. Answer once in a while.
+		var now := Time.get_ticks_msec()
+		if now - _refused_msec >= GATE_NOTICE_MSEC:
+			_refused_msec = now
+			EventBus.inventory_notice.emit(refusal)
+		return false
 	if _district_index + 1 >= TOTAL_DISTRICTS:
 		return FinaleDirector.request_encounter()
 	_transition_lock = true
@@ -344,6 +354,21 @@ func try_enter_exit_gate() -> bool:
 	state_changed.emit(_state, _district_index)
 	district_transition_requested.emit(_district_index + 1)
 	return true
+
+
+## The map can reach a branch out of walking order, so the next street may still
+## lack its own feeder, and the station can be lit before the whole city is.
+func gate_refusal() -> String:
+	if not is_inside_tree():
+		return ""
+	if _district_index + 1 >= TOTAL_DISTRICTS:
+		return "" if PowerGrid.all_restored() else I18nSync.t("OBJ_GRID_GAPS", {"left": _dark_districts()})
+	var next := StringName(DistrictSceneFactory.DISTRICTS[_district_index + 1])
+	return "" if PowerGrid.is_unlocked(next) else LocalizationManager.tf("NEED_DISTRICT_FIRST", [PowerGrid.missing_prerequisite_name(next)])
+
+
+func _dark_districts() -> int:
+	return TOTAL_DISTRICTS - DistrictManager.count_restored()
 
 
 func mirror_architect_victory() -> void:
@@ -392,6 +417,8 @@ func get_objective_key_and_args() -> Dictionary:
 		return {"key": "OBJ_STEP2_FUSEBOX", "args": {}}
 	if _state in [STATE_GATE, STATE_TRANSITION]:
 		if _district_index == TOTAL_DISTRICTS - 1:
+			if is_inside_tree() and not PowerGrid.all_restored():
+				return {"key": "OBJ_GRID_GAPS", "args": {"left": _dark_districts()}}
 			return {"key": "PROMPT_GATE_FINAL", "args": {}}
 		return {"key": "OBJ_STEP3_GATE", "args": {"next": _district_index + 2}}
 	return {"key": "OBJ_VICTORY", "args": {}}

@@ -18,7 +18,7 @@ SKIP = ("scripts/tools/", "scripts/security/")
 ACCESSORS = {
     "get_xp_multiplier": "XP_MULTIPLIER_PER_NG", "get_enemy_damage_multiplier": "ENEMY_DAMAGE_MULTIPLIER_PER_NG", "get_enemy_hp_multiplier": "ENEMY_HP_MULTIPLIER_PER_NG",
     "get_player_damage_multiplier": "PLAYER_DAMAGE_MULTIPLIER_PER_NG", "get_loot_chance_multiplier": "LOOT_CHANCE_MULTIPLIER_PER_NG",
-    "are_hints_enabled": None, "get_night_cycle_multiplier": None, "is_time_pressure_enabled": None, "get_extra_dark_districts": None,
+    "are_hints_enabled": None, "get_lore_multiplier": None, "get_enemy_speed_multiplier": None, "get_outage_seconds": None,
 }
 # the keys of data/ng_plus_config.json, which nothing read; the file was deleted in v10 F6 (the integrity manifest regenerated)
 STALE_CONFIG = {"ng_plus_enemy_mult", "ng_plus_xp_mult", "unique_achievements"}
@@ -69,8 +69,8 @@ def analyse():
         for k in list(eff.get("multipliers", {})) + list(eff.get("toggles", {})):
             knobs.setdefault(k, []).append(m["id"])
     # the NG+ script wraps some knobs in an accessor
-    wrap = {"lore": ["get_xp_multiplier"], "loot": ["get_loot_chance_multiplier"], "hints": ["are_hints_enabled"], "cycle": ["get_night_cycle_multiplier"],
-            "time_pressure": ["is_time_pressure_enabled"], "extra_dark_districts": ["get_extra_dark_districts"]}
+    wrap = {"lore": ["get_lore_multiplier"], "loot": ["get_loot_chance_multiplier"], "hints": ["are_hints_enabled"], "enemy_speed": ["get_enemy_speed_multiplier"],
+            "outage_seconds": ["get_outage_seconds"]}
     bad = []
     acc = {}
     for name in ACCESSORS:

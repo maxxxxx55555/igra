@@ -172,6 +172,8 @@ const DANGER_HP_WEIGHT: float = 0.05
 const _POOL := preload("res://scripts/enemies/enemy_pool.gd")
 
 static func danger_level(data: MonsterData) -> int:
+	if _ROSTER.get_entry_for_ai(data.id).get("mini_boss", false):
+		return DANGER_KEYS.size() - 1
 	var score: float = data.max_hp * DANGER_HP_WEIGHT + data.melee_damage
 	var level := 0
 	for step in DANGER_STEPS:
@@ -187,6 +189,9 @@ func _habitat_text(id: StringName) -> String:
 			if (scene as PackedScene).resource_path.get_file().begins_with(String(id) + "_"):
 				names.append(LocalizationManager.name_for("DISTRICT_NAME_", district, String(district)))
 				break
+	if id == &"tvar":
+		for district in _POOL.DISTRICT_TVAR_SLOT:
+			names.append(LocalizationManager.name_for("DISTRICT_NAME_", district, String(district)))
 	if id == &"boss":
 		names.append(LocalizationManager.name_for("DISTRICT_NAME_", &"power_station", "power_station"))
 	return ", ".join(names) if not names.is_empty() else "-"
@@ -285,7 +290,8 @@ func _open_detail(id: StringName) -> void:
 	var stats := VBoxContainer.new()
 	vb.add_child(stats)
 	_stat_row(stats, "ENC_STAT_HP", str(int(data.max_hp)))
-	_stat_row(stats, "ENC_STAT_SPEED", "%d / %d" % [int(data.move_speed), int(data.chase_speed)])
+	_stat_row(stats, "ENC_STAT_DAMAGE", str(int(data.melee_damage)))
+	_stat_row(stats, "ENC_STAT_SPEED", "%.1f / %.1f" % [data.move_speed, data.chase_speed])
 	var weak_spot: String = String(_ROSTER.get_entry_for_ai(id).get("weak_spot", ""))
 	if _WEAKSPOT_KEY.has(weak_spot):
 		_stat_row(stats, "ENC_STAT_WEAKNESS", LocalizationManager.t(_WEAKSPOT_KEY[weak_spot]))
@@ -293,6 +299,11 @@ func _open_detail(id: StringName) -> void:
 	_stat_row(stats, "ENC_STAT_HABITAT", _habitat_text(id))
 	_stat_row(stats, "ENC_STAT_LOOT", LocalizationManager.t(_loot_key(id)))
 	_stat_row(stats, "ENC_STAT_STATUS", LocalizationManager.t("ENC_DISCOVERED"))
+	var note := Label.new()
+	note.text = LocalizationManager.t("ENC_STAT_NOTE")
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	vb.add_child(note)
 
 	var close := Button.new()
 	close.text = LocalizationManager.t("ui_close")
