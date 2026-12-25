@@ -518,7 +518,7 @@ func reset_speedrun() -> void:
 
 ## The guard covers the splits and the finished districts as well as the total: each of them decides a medal.
 func _speedrun_seal() -> float:
-	return float(hash([_speedrun_elapsed_usec, _speedrun_district_usec, _speedrun_completed]))
+	return float(hash([_speedrun_elapsed_usec, _speedrun_district_usec, _speedrun_completed, _speedrun_clock_anchor, _speedrun_eligible]))
 
 var _suspended: bool = false
 
@@ -526,26 +526,27 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		_suspended = true
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_sync_speedrun_clock()
 		_suspended = false
-		_speedrun_clock_anchor = IntegrityGuard.gameplay_clock_usec
 
 func _sync_speedrun_clock() -> void:
 	var clock: int = IntegrityGuard.gameplay_clock_usec
 	# IntegrityGuard adds at most MAX_FRAME_USEC per active frame. Never turn
 	# background time or a discontinuity into a fast, valid split.
-	var elapsed := clock - _speedrun_clock_anchor
-	_speedrun_clock_anchor = clock
-	if elapsed < 0 or elapsed > IntegrityGuard.MAX_FRAME_USEC:
-		_speedrun_eligible = false
 	if not _speedrun_eligible:
 		return
-	if SecurityVault.get_guarded_float(&"runtime_speedrun_usec", -1.0) != _speedrun_seal() or IntegrityGuard.tampered:
+	var elapsed := clock - _speedrun_clock_anchor
+	if elapsed < 0 or elapsed > IntegrityGuard.MAX_FRAME_USEC or IntegrityGuard.tampered \
+			or SecurityVault.get_guarded_float(&"runtime_speedrun_usec", -1.0) != _speedrun_seal() \
+			or _speedrun_elapsed_usec + elapsed > 604800000000:
 		_speedrun_eligible = false
+		SecurityVault.set_guarded_float(&"runtime_speedrun_usec", -1.0)
 		return
-	if elapsed == 0 or _suspended or get_tree().paused:
+	if elapsed == 0:
 		return
-	if _speedrun_elapsed_usec + elapsed > 604800000000:
-		_speedrun_eligible = false
+	_speedrun_clock_anchor = clock
+	if _suspended or get_tree().paused:
+		SecurityVault.set_guarded_float(&"runtime_speedrun_usec", _speedrun_seal())
 		return
 	_speedrun_elapsed_usec += elapsed
 	var district := String(DistrictManager.current_district)

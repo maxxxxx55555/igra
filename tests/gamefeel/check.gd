@@ -79,6 +79,8 @@ func _run(route: String) -> void:
 	runtime = world.get_node("WorldRuntime")
 	for tick in 8:
 		await get_tree().physics_frame
+		if not is_instance_valid(self) or not self.is_inside_tree() or not is_instance_valid(world) or not world.is_inside_tree():
+			return
 	player = GameManager.player as CharacterBody3D
 	player.set_physics_process(false)
 	space = player.get_world_3d().direct_space_state
@@ -89,6 +91,8 @@ func _run(route: String) -> void:
 		district_id = DISTRICTS[i]
 		for tick in 8:
 			await get_tree().physics_frame
+			if not is_instance_valid(self) or not self.is_inside_tree() or not is_instance_valid(runtime) or not runtime.is_inside_tree() or not is_instance_valid(player) or not player.is_inside_tree():
+				return
 		district = runtime._district_root
 		_check(runtime._current_id == district_id and Wave2Flow.get_district_index() == i, "district arrival")
 		if runtime._current_id != district_id:
@@ -107,6 +111,8 @@ func _run(route: String) -> void:
 			_check_sight()
 			_check_wells()
 			await _check_relays(i)
+			if not is_instance_valid(self) or not self.is_inside_tree() or not is_instance_valid(district) or not district.is_inside_tree() or not is_instance_valid(player) or not player.is_inside_tree():
+				return
 		else:
 			_check_switch()
 		_check(PowerGrid.get_stage(district_id) == 3 and Wave2Flow.is_gate_unlocked(), "stage three opens gate")
@@ -114,10 +120,14 @@ func _run(route: String) -> void:
 		var gate := district.get_node("Wave2Content/Wave2ExitGate") as Node3D
 		if i == DISTRICTS.size() - 1:
 			await _check_final_gate(gate)
+			if not is_instance_valid(self) or not self.is_inside_tree():
+				return
 		else:
 			player.global_position = gate.global_position + Vector3.UP * 0.94
 			for tick in 45:
 				await get_tree().physics_frame
+				if not is_instance_valid(self) or not self.is_inside_tree() or not is_instance_valid(runtime) or not runtime.is_inside_tree():
+					return
 				if runtime._current_id != district_id or GameManager.is_win():
 					break
 			_check(runtime._current_id != district_id and not GameManager.is_win(), "physical exit gate")
@@ -150,6 +160,8 @@ func _check_final_gate(gate: Node3D) -> void:
 	var zone := gate.get_node("GateZone") as Area3D
 	for tick in 12:
 		await get_tree().physics_frame
+		if not is_instance_valid(self) or not self.is_inside_tree():
+			return
 	if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(zone) or not zone.is_inside_tree() or not is_instance_valid(gate) or not is_instance_valid(body) or not is_instance_valid(player) or not player.is_inside_tree():
 		_check(false, "gate overlap actors remain live")
 		return
@@ -296,7 +308,7 @@ func _check_wells() -> void:
 
 # A functional interaction is not enough if the item sits inside a collider.
 # Require a grounded, standing pose from which the actual aim scanner selects it.
-func _check_approach(target: Node3D) -> void:
+func _check_approach(target: Node3D, interact := false) -> void:
 	var scan := player.get_node("Interactor") as Interactor
 	var start := player.global_position
 	var original := scan._aim.transform
@@ -320,6 +332,8 @@ func _check_approach(target: Node3D) -> void:
 		scan._aim.global_basis = Basis.looking_at(target.global_position - at)
 		if scan._find_best(true) == target and scan._find_best(false) == target:
 			found = true
+			if interact:
+				target.call("interact", player)
 			break
 	player.global_position = start
 	scan._aim.transform = original
@@ -328,12 +342,20 @@ func _check_approach(target: Node3D) -> void:
 
 func _check_relays(i: int) -> void:
 	var content := district.get_node("Wave2Content")
-	for n in Wave2GameBridge.RELAY_OFFSETS.size():
+	var sites := Wave2GameBridge.RELAY_OFFSETS.size()
+	for n in sites:
 		_check_approach(content.get_node("RelayPart_%02d" % (n + 1)))
 	for n in Wave2Flow.REQUIRED_PARTS_PER_DISTRICT:
-		var part := content.get_node("RelayPart_%02d" % (n + 1)) as Wave2Interactable
+		var slot := (n + i) % sites
+		var part := content.get_node("RelayPart_%02d" % (slot + 1)) as Wave2Interactable
 		_check(part.can_interact(), "live relay")
-		part.interact(player)
+		if n == 0:
+			var start := player.global_position
+			player.global_position = part.global_position + Vector3.RIGHT * 5.0
+			part.interact(player)
+			player.global_position = start
+			_check(part.can_interact() and Wave2Flow.parts_collected() == 0, "distant relay rejected")
+		_check_approach(part, true)
 		_check(not part.can_interact() and Wave2Flow.parts_collected() == n + 1, "single-use relay")
 		_check(PowerGrid.get_stage(district_id) == mini((n + 1) / 2, 2), "relay stage")
 		if n == 2 and i == 5:
@@ -341,10 +363,11 @@ func _check_relays(i: int) -> void:
 		var until := Time.get_ticks_msec() + Wave2Flow.INTERACT_DEBOUNCE_MSEC + 1
 		while Time.get_ticks_msec() < until:
 			await get_tree().process_frame
+			if not is_instance_valid(self) or not self.is_inside_tree() or not is_instance_valid(content) or not content.is_inside_tree() or not is_instance_valid(player) or not player.is_inside_tree():
+				return
 	var box := content.get_node("DistrictFusebox") as Wave2Interactable
 	_check(box.can_interact(), "fusebox unlocked")
-	_check_approach(box)
-	box.interact(player)
+	_check_approach(box, true)
 
 func _check_switch() -> void:
 	var panel := district.get_node("PowerSwitch")
@@ -403,7 +426,7 @@ func _settle_audio_request() -> bool:
 		if MusicManager._wanted_path.is_empty():
 			return true
 		await get_tree().process_frame
-		if not is_inside_tree():
+		if not is_instance_valid(self) or not is_inside_tree():
 			return false
 		MusicManager._collect_preloads()
 	_check(false, "requested recording did not become ready")
@@ -414,7 +437,7 @@ func _check_audio() -> void:
 	MusicManager.set_process(false)
 	MusicManager._unlock_audio()
 	MusicManager.set_mood(Mood.MENU, true, true)
-	if not await _settle_audio_request():
+	if not await _settle_audio_request() or not is_instance_valid(self) or not is_inside_tree():
 		return
 	_check(MusicManager.FADE_TIME >= 1.2 and MusicManager.FADE_TIME <= 2.2, "fade duration")
 	var grid := PowerGrid.get_district(&"suburbs")
@@ -430,7 +453,7 @@ func _check_audio() -> void:
 			MusicManager._on_district_stage_changed(&"suburbs", grid.stage)
 		else:
 			MusicManager.set_mood(kind)
-		if not await _settle_audio_request():
+		if not await _settle_audio_request() or not is_instance_valid(self) or not is_inside_tree():
 			return
 		if lit_swap:
 			_check(MusicManager._active.stream.resource_path == MusicManager.AMBIENCE_LIT_BY_DISTRICT[&"suburbs"], "lit recording")
@@ -455,13 +478,13 @@ func _check_audio() -> void:
 	grid.stage = saved_stage
 	MusicManager._on_district_stage_changed(&"suburbs", grid.stage)
 	MusicManager.set_mood(Mood.AMBIENT)
-	if not await _settle_audio_request():
+	if not await _settle_audio_request() or not is_instance_valid(self) or not is_inside_tree():
 		return
 	MusicManager._fade.custom_step(0.8)
 	var former := MusicManager._active
 	var before := former.volume_linear
 	MusicManager.set_mood(Mood.MENU)
-	if not await _settle_audio_request():
+	if not await _settle_audio_request() or not is_instance_valid(self) or not is_inside_tree():
 		return
 	_check(is_equal_approx(former.volume_linear, before), "reversal continuity")
 	MusicManager._fade.custom_step(2.1)
@@ -484,7 +507,7 @@ func _check_audio() -> void:
 	_check(is_zero_approx(ducker._db), "duck recovery")
 	UISFX.play_craft("sfx_district_restored_sting.ogg", &"UI", -8.0)
 	await get_tree().create_timer(0.10, true, false, true).timeout
-	if not is_inside_tree():
+	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	UISFX.play_craft("sfx_district_restored_sting.ogg", &"UI", -8.0)
 	var stings := 0

@@ -197,7 +197,8 @@ func _load_templates() -> void:
 		_streak_rewards = parsed.get("streak_rewards", [])
 
 func _today_index() -> int:
-	return int(Time.get_unix_time_from_system() / SECONDS_PER_DAY)
+	var now := SecurityVault.daily_utc()
+	return int(now / SECONDS_PER_DAY) if now > 0 else -1
 
 ## These types tick once per district, so one run pays at most as many as the city has districts: "Light up 16 districts' streets" cannot be won in one run of a
 ## city of 11 (the day's progress is profile-wide, two runs of one day would add up). The selector walks on to the next template whose target one run can pay
@@ -312,7 +313,7 @@ func reward_days() -> int:
 	var days := SaveSystem.get_daily_streak()
 	if is_completed_today():
 		return days
-	if Time.get_unix_time_from_system() - SaveSystem._last_daily_time > SECONDS_PER_DAY * 2:
+	if SecurityVault.daily_utc() - SaveSystem._last_daily_time > SECONDS_PER_DAY * 2:
 		return 1
 	return days + 1
 
@@ -334,7 +335,7 @@ func matches_pending_claim(day: int, id: String, streak: int, reward: int) -> bo
 
 
 func _complete() -> void:
-	if _pending_claim or _completed_today or _day <= _last_completed_day or _today.is_empty():
+	if _pending_claim or _completed_today or _day <= _last_completed_day or _today.is_empty() or _day != _today_index():
 		return
 	SaveSystem.apply_daily_receipt()
 	if SaveSystem.daily_counted_today():

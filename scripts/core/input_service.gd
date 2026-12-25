@@ -170,6 +170,9 @@ func _guard_press(event: InputEvent, button: BaseButton, gameplay: bool) -> void
 		if button.get_meta(TOUCH_OWNER, -1) == event.index:
 			_cancel_press(button)
 		return
+	if button.has_meta(TOUCH_OWNER) and button.get_meta(TOUCH_OWNER) != event.index:
+		button.accept_event()
+		return
 	if event.pressed and not button.has_meta(TOUCH_OWNER):
 		button.set_meta(TOUCH_OWNER, event.index)
 		touch_released.connect(button.notification.bind(Control.NOTIFICATION_FOCUS_EXIT))

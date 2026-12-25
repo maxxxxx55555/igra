@@ -11,7 +11,15 @@ enum State { IDLE, WALK, RUN, STEALTH, CROUCH }
 @export var enable_footstep_dust: bool = true
 @export var enable_step_sound: bool = true
 @export var cone_force_off: bool = false
-@export var battery_max: float = 100.0
+var _battery_cap_key: StringName
+@export var battery_max: float = 100.0:
+	get:
+		return battery_max if _battery_cap_key == &"" else maxf(1.0, SecurityVault.get_guarded_float(_battery_cap_key, battery_max))
+	set(value):
+		if is_finite(value) and value > 0.0:
+			battery_max = minf(value, 1000.0)
+			if _battery_cap_key != &"":
+				SecurityVault.set_guarded_float(_battery_cap_key, battery_max)
 @export var jump_velocity: float = 4.5
 @export var coyote_time: float = 0.1
 @export var jump_buffer_time: float = 0.1
@@ -305,6 +313,9 @@ func _setup_cone(force_off: bool) -> void:
 func _ready() -> void:
 	stats = stats.duplicate()
 	stats.bind_health(get_instance_id())
+	var capacity := battery_max
+	_battery_cap_key = StringName("runtime_player_battery_max_%d" % get_instance_id())
+	SecurityVault.set_guarded_float(_battery_cap_key, capacity)
 	set_process(false) # The unscaled haptic clock only runs between beats.
 	process_mode = Node.PROCESS_MODE_INHERIT
 	can_move = true
@@ -426,9 +437,9 @@ func _ready() -> void:
 	EventBus.district_entered.connect(_reset_beam_sweep.unbind(1))
 	EventBus.district_entered.connect(_queue_supply_cache)
 	EventBus.game_state_changed.connect(_cancel_pulses.unbind(1))
-	EventBus.district_entered.connect(_cancel_pulses.unbind(1))
+	EventBus.district_entered.connect(_reset_combat_state.unbind(1))
 	EventBus.player_died.connect(_cancel_pulses)
-	EventBus.game_over.connect(_cancel_pulses)
+	EventBus.game_over.connect(_reset_combat_state)
 	EventBus.settings_changed.connect(_on_haptics_setting)
 	EventBus.item_picked_up.connect(_pickup_pulse)
 	EventBus.streetlight_activated.connect(_lamp_pulse)
@@ -560,6 +571,23 @@ func _resolve_camera() -> void:
 	if _fps_cam != null and _fps_cam.has_method("set_fps"):
 		_fps_cam.set_fps(true)
 
+func _reset_combat_state() -> void:
+	_cancel_pulses()
+	_clear_touch_state()
+	velocity = Vector3.ZERO
+	_stun_timer = 0.0
+	_dash_timer = 0.0
+	_attack_phase = "none"
+	_attack_timer = 0.0
+	_combo_count = 0
+	_combo_timer = 0.0
+	_chain_landed = false
+	if is_instance_valid(status_fx):
+		status_fx.active.clear()
+		status_fx._immune.clear()
+		status_fx._tick_timer = 0.0
+
+
 func _on_game_started() -> void:
 	_light_input_seen = false
 	_cancel_pulses()
@@ -607,7 +635,7 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventScreenTouch:
 		# One hit test per press for all three trackers. Always deliver releases,
 		# including a finger that ends on a button or outside the viewport.
-		if event.pressed and not event.canceled and not _world_gesture_finger(event):
+		if event.pressed and not event.canceled and (_pinch_dist > 0.0 or not _world_gesture_finger(event)):
 			return
 		_track_look_ownership(event)
 		_track_swipe(event)
@@ -713,6 +741,8 @@ func _track_swipe(event: InputEventScreenTouch) -> void:
 func _track_pinch(event: InputEventScreenTouch) -> void:
 	if not event.pressed or event.canceled:
 		if _touch_pos.erase(event.index):
+			if _pinch_dist > 0.0 and _look_touch_index < 0 and _touch_pos.size() == 1:
+				_look_touch_index = int(_touch_pos.keys()[0])
 			_pinch_dist = 0.0
 		return
 	_pinch_dist = 0.0
@@ -820,6 +850,9 @@ func _physics_process(delta: float) -> void:
 		# so it stops on death/menu like the FPS sampling above.
 		_since_hurt += delta
 		var health := hp
+		if health <= 0.0 and gameplay_active:
+			_die()
+			return
 		if health > 0.0 and health < stats.max_hp * AudioManager.LOW_HP_THRESHOLD:
 			_heartbeat(health / stats.max_hp, Time.get_ticks_msec())
 		if health > 0.0 and health < stats.max_hp:
@@ -1468,9 +1501,14 @@ func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, _type: EnemyRo
 	_priority_pulse(55)
 
 	if hp <= 0.0:
-		gameplay_active = false
-		_clear_touch_state()
-		EventBus.game_over.emit()
+		_die()
+
+
+func _die() -> void:
+	gameplay_active = false
+	_clear_touch_state()
+	EventBus.game_over.emit()
+
 
 ## The nearest monster to where the hit came from is the cause shown if this was the last one.
 const ATTACKER_REACH: float = 4.0
@@ -2590,9 +2628,7 @@ func apply_dot(amount: float, _type: EnemyRosterData.DamageType = EnemyRosterDat
 	hp = clampf(hp - amount / SettingsManager.difficulty_scale("player_hp"), 0.0, stats.max_hp)
 	EventBus.player_health_changed.emit(hp / stats.max_hp)
 	if hp <= 0.0:
-		gameplay_active = false
-		_clear_touch_state()
-		EventBus.game_over.emit()
+		_die()
 
 
 func _exit_tree() -> void:
@@ -2601,5 +2637,5 @@ func _exit_tree() -> void:
 		BillingService.entitlements_changed.disconnect(refresh_shop_flashlight_upgrades)
 	if not is_instance_valid(SecurityVault):
 		return
-	for key in ["hp", "max_hp", "stamina", "battery"]:
+	for key in ["hp", "max_hp", "stamina", "stamina_max", "battery", "battery_max"]:
 		SecurityVault.forget_runtime_guard(StringName("runtime_player_%s_%d" % [key, get_instance_id()]))

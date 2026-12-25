@@ -27,6 +27,10 @@ const NOISE_RADIUS: float = 22.0
 var _magazine_id := ""
 var _draw_left := 0.0
 var _next_shot_tick := 0
+var _draw_tick := 0
+var _reload_tick := 0
+var _base_interval := 0.0
+var _base_reload := 0.0
 var current_ammo: int = 30:
 	get:
 		return current_ammo if _magazine_id.is_empty() else ProgressTracker.magazine(_magazine_id)
@@ -65,6 +69,8 @@ func _ready() -> void:
 	current_ammo = max_ammo
 	if manager != null:
 		_magazine_id = String(weapon_name).to_lower()
+		_base_interval = fire_rate
+		_base_reload = reload_time
 		visibility_changed.connect(_on_draw_changed)
 		EventBus.district_entered.connect(_warm_effects, CONNECT_DEFERRED)
 		EventBus.inventory_notice.connect(_on_notice)
@@ -106,8 +112,11 @@ func set_shooter(shooter: Node3D) -> void:
 	_owner = shooter
 
 func _on_draw_changed() -> void:
-	if visible:
+	if visible and is_instance_valid(manager):
 		_draw_left = 0.15 if _magazine_id == "pistol" else (0.22 if _magazine_id == "shotgun" else 0.18)
+		_draw_tick = Engine.get_physics_frames() + ceili(_draw_left * Engine.physics_ticks_per_second)
+		# Switching weapons cannot shorten the previous shot's recovery.
+		_next_shot_tick = maxi(_next_shot_tick, int(manager.get_meta(&"next_shot_tick", 0)))
 	else:
 		_cancel_reload()
 
@@ -118,10 +127,19 @@ func _cancel_reload() -> void:
 
 
 func _usable() -> bool:
-	if not is_inside_tree() or get_tree().paused or GameManager.is_dead() or GameManager.is_win():
+	if not is_inside_tree() or is_queued_for_deletion() or get_tree().paused or GameManager.is_dead() or GameManager.is_win():
 		return false
-	return manager == null or (GameManager.is_playing() and visible and manager.get_current_weapon() == self \
-		and _draw_left <= 0.0 and is_instance_valid(_owner) and (not "hp" in _owner or _owner.hp > 0.0))
+	if _magazine_id.is_empty():
+		return manager == null
+	if fire_rate != _base_interval or reload_time != _base_reload:
+		fire_rate = _base_interval
+		reload_time = _base_reload
+		IntegrityGuard.flag("ammo", "weapon timing changed")
+		return false
+	return GameManager.is_playing() and visible and is_instance_valid(manager) and manager.get_current_weapon() == self \
+		and _draw_left <= 0.0 and Engine.get_physics_frames() >= _draw_tick \
+		and is_instance_valid(_owner) and _owner.is_inside_tree() and not _owner.is_queued_for_deletion() \
+		and (not "hp" in _owner or _owner.hp > 0.0)
 
 
 func can_fire() -> bool:
@@ -137,12 +155,14 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 		return false
 	_fire_timer = interval
 	_next_shot_tick = Engine.get_physics_frames() + maxi(1, ceili(interval * Engine.physics_ticks_per_second))
+	if manager != null:
+		manager.set_meta(&"next_shot_tick", _next_shot_tick)
 	current_ammo -= 1
 	ammo_changed.emit(current_ammo, max_ammo)
 	_confirmed = false
 	_critical = false
 	_impact = WowDirector.Impact.NONE
-	direction = _apply_auto_aim(from_pos, direction)
+	direction = _apply_auto_aim(from_pos, direction.normalized())
 	# Only the artwork starts at the visible tip. The existing camera query
 	# owns every impact, pellet and impulse, including the miss direction.
 	var tip := to_global(muzzle_local) if manager != null else from_pos + direction * 0.42
@@ -163,8 +183,7 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 	else:
 		_case_delay = PUMP_EJECT_SEC
 	if is_instance_valid(_owner) and _owner == GameManager.player:
-		var world := get_tree().current_scene
-		var shake := world.get_node_or_null("ScreenShake") if world != null else null
+		var shake := WowDirector._screen_shake()
 		if shake != null:
 			if pellets > 1 and shake.has_method("blast"):
 				shake.blast()
@@ -184,7 +203,7 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 		_owner.apply_recoil(recoil)
 
 	if _confirmed and is_instance_valid(_owner) and _owner.has_method("confirm_weapon_hit"):
-		_owner.confirm_weapon_hit(hit_pulse_ms)
+		_owner.confirm_weapon_hit(mini(32, hit_pulse_ms + 6) if _critical else hit_pulse_ms)
 		if _owner == GameManager.player:
 			# One quiet, centred transient over the target's positional reaction,
 			# regardless of pellet count. Hidden contacts never reach this path.
@@ -228,22 +247,22 @@ func _hitscan(from_pos: Vector3, dir: Vector3, dmg: float, tip: Vector3) -> void
 			return
 		var before := float(target.get("hp")) if visible_hit and "hp" in target else 0.0
 		var monster := target as BaseMonster
-		var head := false
+		var weak_hit := false
 		if before > 0.0 and monster != null:
-			head = monster.receive_shot(dmg, from_pos, end)
+			weak_hit = monster.receive_shot(dmg, from_pos, end) or monster.roster_entry.get("weak_spot", "") == "bullet"
 		else:
 			target.take_damage(dmg, from_pos, EnemyRosterData.DamageType.BULLET)
 		var after := float(target.get("hp")) if before > 0.0 and is_instance_valid(target) else 0.0
 		if not visible_hit or before <= after:
 			return
 		_confirmed = true
-		_critical = _critical or head or _pellet_crit
+		_critical = _critical or weak_hit or _pellet_crit
 		var accent := WowDirector.Impact.NONE
 		if after <= 0.0:
 			accent = WowDirector.Impact.KILL
-		elif head:
+		elif weak_hit or _pellet_crit:
 			accent = WowDirector.Impact.HEAD
-		elif is_instance_valid(monster) and before - after >= monster.max_hp * BaseMonster.HEAVY_HIT:
+		elif is_instance_valid(monster) and monster._stagger_frame == Engine.get_physics_frames():
 			accent = WowDirector.Impact.STAGGER
 		if accent > _impact:
 			_impact = accent
@@ -268,6 +287,7 @@ func cancel_case() -> void:
 
 
 func _exit_tree() -> void:
+	_cancel_reload()
 	if is_instance_valid(EventBus):
 		if EventBus.district_entered.is_connected(_warm_effects):
 			EventBus.district_entered.disconnect(_warm_effects)
@@ -288,10 +308,11 @@ func try_reload() -> bool:
 		return false
 
 	_reload_duration = reload_time * _reload_time_multiplier() * (TACTICAL_RELOAD if current_ammo > 0 else 1.0)
-	if not is_finite(_reload_duration) or _reload_duration < 0.0:
+	if not is_finite(_reload_duration) or _reload_duration <= 0.0:
 		return false
 	_reloading = true
 	_reload_timer = _reload_duration
+	_reload_tick = Engine.get_physics_frames() + ceili(_reload_duration * Engine.physics_ticks_per_second)
 
 	if reload_sound:
 		AudioManager.play_sound_3d(reload_sound, global_position)
@@ -318,8 +339,8 @@ func _physics_process(delta: float) -> void:
 		_fire_timer -= delta
 
 	if _reloading:
-		_reload_timer -= delta
-		if _reload_timer <= 0.0:
+		_reload_timer = maxf(0.0, _reload_timer - delta)
+		if _reload_timer <= 0.0 and Engine.get_physics_frames() >= _reload_tick:
 			_reloading = false
 			var need := max_ammo - current_ammo
 			var rounds := need if manager == null else int(manager.call("take_ammo", need))

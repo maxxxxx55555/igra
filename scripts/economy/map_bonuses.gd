@@ -419,7 +419,10 @@ func _clear_ad() -> void:
 
 
 func _commit(ledger: Dictionary, now: int, amount: int, receipt: String, revive := false) -> bool:
-	if ledger.get("ad_claim_times", []) != SecurityVault.bonus_ledger().get("ad_claim_times", []) and (not _ad_earned or receipt != _ad_token or _ad_run != SaveSystem.get_run_id()):
+	var current := _ledger()
+	if ledger.get("last_claim_id") != current.get("last_claim_id") or now <= 0 or now < current.get("max_seen_utc", 0):
+		return false
+	if ledger.get("ad_claim_times", []) != current.get("ad_claim_times", []) and (not _ad_earned or receipt != _ad_token or _ad_run != SaveSystem.get_run_id()):
 		return false
 	if revive and (not _ad_earned or _revive_player_id == 0 or receipt != _ad_token):
 		return false

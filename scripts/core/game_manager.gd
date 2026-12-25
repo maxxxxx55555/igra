@@ -163,6 +163,8 @@ func _pause_for_background() -> void:
 	if not is_playing() or get_tree().has_group(&"onboarding_open"):
 		return
 	pause_game()
+	if not is_paused():
+		return
 	_pause_behind_sheet = true
 	_restore_pause_screen()
 
@@ -426,13 +428,13 @@ func _enter_play_and_reload(restored := false) -> void:
 
 func pause_game() -> void:
 	if current_state == GameState.PLAYING:
-		_change_state(GameState.PAUSED)
 		get_tree().paused = true
+		_change_state(GameState.PAUSED)
 
 func resume_game() -> void:
 	if current_state == GameState.PAUSED:
-		_change_state(GameState.PLAYING)
 		get_tree().paused = false
+		_change_state(GameState.PLAYING)
 
 func trigger_death() -> void:
 	# a won game is over: a beam or a shadow still in the air after the Architect fell must not turn the victory into a death
@@ -442,8 +444,10 @@ func trigger_death() -> void:
 	# GDD §12.4: death resolves the Dark / Survivor ending (was never
 	# evaluated on death before — only game_won reached EndingsManager).
 	EndingsManager.evaluate_death_ending()
-	_change_state(GameState.DEAD)
 	get_tree().paused = false
+	if is_paused():
+		UIManager.close(&"pause", true)
+	_change_state(GameState.DEAD)
 	# GDD.md:148 (G17): Hardcore - 1 life, death deletes the save. Evaluated
 	# after the ending above so a Hardcore death still resolves an ending
 	# on this run before the profile is wiped for the next one, and after

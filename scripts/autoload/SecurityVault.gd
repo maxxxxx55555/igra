@@ -570,9 +570,10 @@ func _valid_save(data: Dictionary) -> bool:
 		var wm: Variant = data.get(CLOCK_WATERMARK_KEY)
 		if typeof(wm) != TYPE_INT or int(wm) < 0 or int(wm) > MAX_WALL_CLOCK_UTC:
 			return false
-	if not _valid_iap_tokens(data.get(IAP_TOKENS_KEY, [])):
+	var purchases := {}
+	if not _valid_iap_tokens(data.get(IAP_TOKENS_KEY, []), MAX_IAP_TOKEN_HISTORY, purchases):
 		return false
-	if not _valid_iap_tokens(data.get(IAP_RETIRED_KEY, []), MAX_IAP_RETIRED):
+	if not _valid_iap_tokens(data.get(IAP_RETIRED_KEY, []), MAX_IAP_RETIRED, purchases):
 		return false
 	var receipts: Variant = data.get("wallet_paid", [])
 	if not receipts is Array or receipts.size() > MAX_WALLET_RECEIPTS:
@@ -585,10 +586,9 @@ func _valid_save(data: Dictionary) -> bool:
 	return _plain_value(data, 0)
 
 
-func _valid_iap_tokens(raw: Variant, limit: int = MAX_IAP_TOKEN_HISTORY) -> bool:
+func _valid_iap_tokens(raw: Variant, limit: int = MAX_IAP_TOKEN_HISTORY, seen: Dictionary = {}) -> bool:
 	if not raw is Array or (raw as Array).size() > limit:
 		return false
-	var seen := {}
 	for entry: Variant in (raw as Array):
 		if not _is_hex_id(entry, 64) or seen.has(entry):
 			return false
@@ -841,12 +841,22 @@ func daily_receipt() -> Dictionary:
 	return _cached_save.get(DAILY_RECEIPT, {}).duplicate()
 
 
+# A clock correction may delay rollover, but cannot advance it past elapsed time.
+func daily_utc() -> int:
+	var wall := int(Time.get_unix_time_from_system())
+	var ticks := elapsed_msec()
+	if ticks < _clock_last_ticks_ms or wall < clock_watermark_utc() or wall > MAX_WALL_CLOCK_UTC:
+		return 0
+	var expected := _clock_session_start_utc + (ticks - _clock_session_start_ticks_ms) / 1000
+	return mini(wall, expected) if absi(wall - expected) <= CLOCK_JUMP_SLACK_SEC else 0
+
+
 func settle_daily(day: int, id: String, streak: int, coins: int, reward: int) -> bool:
-	var now := int(Time.get_unix_time_from_system())
+	var now := daily_utc()
 	var previous := daily_receipt()
 	if not grants_allowed() or reward <= 0 or coins < 0 or reward > 999999 - coins or coins != get_guarded_int(WALLET_BALANCE_KEY):
 		return false
-	if day != floori(float(now) / 86400.0) or (not previous.is_empty() and day <= floori(float(previous.utc) / 86400.0)):
+	if now <= 0 or day != floori(float(now) / 86400.0) or (not previous.is_empty() and day <= floori(float(previous.utc) / 86400.0)):
 		return false
 	var daily_manager: Node = get_node_or_null("/root/DailyChallengeManager")
 	if daily_manager == null or daily_manager.call(&"matches_pending_claim", day, id, streak, reward) != true or not check_clock(now):
@@ -1670,54 +1680,67 @@ func _restore_latest(path: String, master: PackedByteArray, raw: PackedByteArray
 	return PackedByteArray()
 
 
-func _interrupted_checkpoint(path: String, raw: PackedByteArray, state: Dictionary) -> bool:
+func _interrupted_checkpoint(path: String, raw: PackedByteArray, state: Dictionary, rank: int) -> bool:
 	if raw.is_empty():
 		# _read also returns empty on oversized records and failed reads.
 		if not FileAccess.file_exists(path):
 			return true
 		var file := FileAccess.open(path, FileAccess.READ)
 		return file != null and file.get_length() == 0
-	if raw.slice(0, 4) == CHECKPOINT_MAGIC.to_ascii_buffer():
-		# The signed size distinguishes a torn TLS2 record from an edited tag.
-		# Older anchors only prove truncation below the minimum record size.
-		return raw.size() < state.get("size", 28 + TAG + 1) \
-			and (raw.size() < 12 or raw.decode_s64(4) == state.count)
-	# A complete JSON replacement (even {}) or a damaged binary header is suspect.
-	return not raw.has(0) and JSON.new().parse(raw.get_string_from_ascii()) != OK
+	var header := CHECKPOINT_MAGIC.to_ascii_buffer()
+	header.resize(12)
+	header.encode_s64(4, int(state.count) - rank)
+	var sizes: Array = state.get("sizes", [state.get("size", 28 + TAG + 1)])
+	var size: int = sizes[rank] if rank < sizes.size() else 28 + TAG + 1
+	if raw.slice(0, 4) == header.slice(0, mini(raw.size(), 4)):
+		return raw.size() < size and raw.slice(0, 12) == header.slice(0, mini(raw.size(), 12))
+	# Legacy torn text was possible only at the primary path.
+	return rank == 0 and not raw.has(0) and JSON.new().parse(raw.get_string_from_ascii()) != OK
 
 
-func _checkpoint_bytes(path: String, rank: int, format: Dictionary = {}) -> PackedByteArray:
+const CHECKPOINT_SUFFIXES := ["", ".bak", ".bak2", ".bak3"]
+
+
+func _checkpoint_bytes(path: String, rank: int, format: Dictionary = {}, audit_chain := false) -> PackedByteArray:
 	if not _checkpoint_path_ok(path) or rank < 0 or rank > CHECKPOINT_DEPTH or (path == SAVE and rank != 0):
 		return PackedByteArray()
 	var master := _master(false)
 	if master.size() != 32:
 		return PackedByteArray()
 	var state := _anchor(path, master)
-	if state.is_empty():
+	if state.is_empty() or rank >= state.heads.size():
 		return PackedByteArray()
 	format["recovered"] = state.get("recovered", false)
-	var heads: Array = state.heads
-	var suffix := "" if rank == 0 else (".bak" if rank == 1 else ".bak%d" % rank)
-	var raw := _read(path + suffix, MAX_RECORD)
-	var crash_backup := false
-	if rank == 0 and _sha(raw) != heads[0]:
-		var recovered := _restore_latest(path, master, raw, state)
-		if not recovered.is_empty():
-			raw = recovered
-		elif path != SAVE and heads.size() > 1 and _interrupted_checkpoint(path, raw, state):
-			raw = _read(path + ".bak", MAX_RECORD)
-			crash_backup = true
-		else:
-			return PackedByteArray()
-	var index := heads.find(_sha(raw))
-	if rank == 0 and index != (1 if crash_backup else 0):
+	var raw := PackedByteArray()
+	var selected := -1
+	var suspect := false
+	var cascade := audit_chain and rank == 0 and path != SAVE
+	# Check every generation, including older siblings of a valid head.
+	for i in range(rank, CHECKPOINT_DEPTH + 1 if cascade else rank + 1):
+		var source := path + String(CHECKPOINT_SUFFIXES[i])
+		var candidate := _read(source, MAX_RECORD)
+		if i == 0 and _sha(candidate) != state.heads[0]:
+			var staged := _restore_latest(path, master, candidate, state)
+			if not staged.is_empty():
+				candidate = staged
+		if i < state.heads.size() and _verify_checkpoint_blob(path, master, candidate, int(state.count) - i, state.heads[i]):
+			if selected < 0:
+				raw = candidate
+				selected = i
+		elif cascade and not _interrupted_checkpoint(source, candidate, state, i):
+			# Rotation precedes the anchor commit. A verified pending write can
+			# leave a duplicate of the immediately newer generation here.
+			if i > 0 and i <= state.heads.size() and _sha(candidate) == state.heads[i - 1] \
+					and _verify_checkpoint_blob(path, master, _read(path + ".tmp", MAX_RECORD), int(state.count) + 1):
+				continue
+			suspect = true
+	if suspect:
+		mark_recovered(path)
+		format["recovered"] = true
+	if selected < 0:
 		return PackedByteArray()
-	if rank > 0 and index <= 0:
-		return PackedByteArray()
-	if not _verify_checkpoint_blob(path, master, raw, int(state.count) - index):
-		return PackedByteArray()
-	if crash_backup:
-		_log_recovery(path, "crash recovery .bak")
+	if selected > rank:
+		_log_recovery(path, ("backup recovery " if suspect else "crash recovery ") + String(CHECKPOINT_SUFFIXES[selected]))
 	format["legacy"] = raw.slice(0, 4) != PROFILE_MAGIC.to_ascii_buffer()
 	var encrypted := raw.slice(28, raw.size() - TAG)
 	var iv := raw.slice(12, 28)
@@ -1734,13 +1757,15 @@ func _stage_record(path: String, target: String, master: PackedByteArray, raw: P
 	return _verify_checkpoint_blob(path, master, _read(target, MAX_RECORD), count, digest)
 
 
-func _rotate_verified(path: String, master: PackedByteArray, state: Dictionary) -> bool:
+func _rotate_verified(path: String, master: PackedByteArray, state: Dictionary, stale: Array[String] = []) -> bool:
 	for i in range(CHECKPOINT_DEPTH, 0, -1):
 		var source := path if i == 1 else (path + ".bak" if i == 2 else path + ".bak%d" % (i - 1))
 		var destination := path + (".bak" if i == 1 else ".bak%d" % i)
 		var raw := _read(source, MAX_RECORD)
 		var index: int = state.heads.find(_sha(raw))
 		if index != i - 1:
+			if FileAccess.file_exists(destination):
+				stale.append(destination)
 			continue
 		var count := int(state.count) - index
 		if not _verify_checkpoint_blob(path, master, raw, count, state.heads[index]):
@@ -1786,6 +1811,7 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 			if _sha(_read(target_path + ".tmp", MAX_RECORD)) == heads[0]:
 				if DirAccess.rename_absolute(_abs(target_path + ".tmp"), _abs(target_path)) != OK:
 					return false
+	var stale: Array[String] = []
 	var staged_digest := _sha(body)
 	if not _stage_record(path, path + ".tmp", master, body, count, staged_digest):
 		return false
@@ -1793,12 +1819,18 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 		# A prior profile would roll back paid receipts. Mirror the committed head.
 		if not _stage_record(path, path + ".bak.tmp", master, body, count, staged_digest):
 			return false
-	elif not heads.is_empty() and not _rotate_verified(path, master, state):
+	elif not heads.is_empty() and not _rotate_verified(path, master, state, stale):
 		return false
 	heads.push_front(staged_digest)
 	heads.resize(mini(heads.size(), CHECKPOINT_DEPTH + 1))
-	if not _commit_anchor(path, master, {"count": count, "heads": heads, "size": body.size()}):
+	var sizes: Array = state.get("sizes", [state.get("size", 28 + TAG + 1)])
+	sizes.push_front(body.size())
+	sizes.resize(mini(sizes.size(), heads.size()))
+	if not _commit_anchor(path, master, {"count": count, "heads": heads, "size": body.size(), "sizes": sizes}):
 		return false
+	# Never leave an old generation in a skipped slot after a torn write.
+	for skipped in stale:
+		DirAccess.remove_absolute(_abs(skipped))
 	# The anchor is the commit point. A failed promotion still leaves a verified
 	# committed .tmp; callers must not repeat a charge after this point.
 	DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path))

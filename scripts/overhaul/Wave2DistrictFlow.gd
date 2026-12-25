@@ -200,17 +200,25 @@ func to_dict() -> Dictionary:
 		"tokens":_consumed_tokens.keys(), "completed":get_completed_districts(),
 		"lamp_focus":_lamp_focus.duplicate(true), "victory": _state == STATE_VICTORY}
 
+static func is_valid_relay_token(token: Variant) -> bool:
+	if not token is String or token.length() > 16 or token.get_slice_count("_") != 4:
+		return false
+	var key := String(token)
+	var district := key.get_slice("_", 0).trim_prefix("d").to_int()
+	var index := key.get_slice("_", 3).to_int()
+	return district >= 0 and district < TOTAL_DISTRICTS and index >= 0 and index < Wave2GameBridge.RELAY_OFFSETS.size() \
+		and key == "d%d_d%d_relay_%02d" % [district, district, index]
+
+
 func restore(data: Dictionary) -> void:
 	_consumed_tokens.clear()
 	var tokens: Variant = data.get("tokens", [])
 	if tokens is Array and tokens.size() <= TOTAL_DISTRICTS * REQUIRED_PARTS_PER_DISTRICT:
 		for token: Variant in tokens:
-			if not token is String or token.length() > 84:
-				continue
-			var prefix := String(token).get_slice("_", 0)
-			var idx := prefix.substr(1).to_int()
-			if prefix == "d%d" % idx and idx >= 0 and idx < TOTAL_DISTRICTS and _part_count(idx) < REQUIRED_PARTS_PER_DISTRICT:
-				_consumed_tokens[token] = true
+			if is_valid_relay_token(token):
+				var idx := String(token).get_slice("_", 0).trim_prefix("d").to_int()
+				if _part_count(idx) < REQUIRED_PARTS_PER_DISTRICT:
+					_consumed_tokens[token] = true
 	_restore_focus(data.get("lamp_focus"))
 	var completed: Variant = data.get("completed", [])
 	# reset_all() clears the flow before the old grid. The new world's
@@ -277,17 +285,11 @@ func is_gate_unlocked() -> bool:
 func try_collect_relay_part(unique_part_id: String) -> bool:
 	if _state != STATE_SCAVENGE or GameManager.is_dead() or GameManager.is_win():
 		return false
-	var clean_id: String = unique_part_id.strip_edges()
-	if clean_id.length() > 80 or clean_id.get_slice_count("_") != 3:
-		return false
-	var index := clean_id.get_slice("_", 2).to_int()
-	if index < 0 or index >= REQUIRED_PARTS_PER_DISTRICT or clean_id != "d%d_relay_%02d" % [_district_index, index]:
-		return false
-	var token_key: String = "d%d_%s" % [_district_index, clean_id]
-	if _consumed_tokens.has(token_key) or not _allow_interact():
+	var token_key := "d%d_%s" % [_district_index, unique_part_id.strip_edges()]
+	if not is_valid_relay_token(token_key) or _consumed_tokens.has(token_key) or not _allow_interact():
 		return false
 	_consumed_tokens[token_key] = Time.get_ticks_msec()
-	_collected_parts = clampi(_collected_parts + 1, 0, REQUIRED_PARTS_PER_DISTRICT)
+	_collected_parts = _part_count(_district_index)
 	if _collected_parts == 2:
 		_remember_focus()
 	var complete := _collected_parts == REQUIRED_PARTS_PER_DISTRICT
@@ -410,6 +412,8 @@ static func filter_safe_mob_spawns(candidates: Array[Vector3], player_start: Vec
 
 
 func _allow_interact() -> bool:
+	if GameManager.is_paused() or GameManager.is_changing_run() or (is_inside_tree() and get_tree().paused):
+		return false
 	var now: int = Time.get_ticks_msec()
 	if now - _last_interact_msec < INTERACT_DEBOUNCE_MSEC:
 		return false

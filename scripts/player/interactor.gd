@@ -219,8 +219,15 @@ func _prompt_for(node: Node) -> String:
 		return String(node.call("get_prompt"))
 	return LocalizationManager.t("PROMPT_INTERACT")
 
+func can_reach(target: Node3D) -> bool:
+	return is_instance_valid(_player) and _player.is_inside_tree() and not _player.is_queued_for_deletion() \
+		and is_instance_valid(target) and target.is_inside_tree() and not target.is_queued_for_deletion() \
+		and _player.global_position.distance_squared_to(target.global_position) <= TOUCH_REACH * TOUCH_REACH \
+		and _has_clear_ray(target)
+
+
 func _has_clear_ray(target: Node3D) -> bool:
-	if not is_instance_valid(_player) or not _player.is_inside_tree() or not target.is_inside_tree():
+	if not is_instance_valid(_player) or not _player.is_inside_tree() or not target.is_inside_tree() or target.get_world_3d() != _player.get_world_3d():
 		return false
 	var origin := _player.global_position + Vector3.UP * 0.7
 	var end := target.global_position + Vector3.UP * 0.15
@@ -236,13 +243,14 @@ func _has_clear_ray(target: Node3D) -> bool:
 	_ray.from = origin
 	_ray.to = end
 	_ray.collision_mask = 1
+	_ray.hit_from_inside = true
 	var hit := _player.get_world_3d().direct_space_state.intersect_ray(_ray)
 	var collider: Node = hit.get("collider")
 	return hit.is_empty() or (is_instance_valid(collider) and (collider == target or target.is_ancestor_of(collider)))
 
 func _on_interact_requested() -> void:
 	# behind an open screen (the workbench, the map, the codex) the key belongs to that screen: it toggled the generator and replayed the bench
-	if UIManager.is_hud_blocked():
+	if not is_inside_tree() or get_tree().paused or UIManager.is_hud_blocked():
 		return
 	var now := Time.get_ticks_msec()
 	if now - _last_interact_msec < INTERACT_DEBOUNCE_MSEC:

@@ -80,6 +80,8 @@ var _edge_left := 0.0
 var _recoil := Vector3.ZERO
 var _recoil_lock := 0.0
 var _feedback_frame := -1
+var _pellet_damage := 0.0
+var _stagger_frame := -1
 var _shot_point := Vector3.INF
 const FLUSH_OWNER := &"witness_id"
 const LOCKER_CREAK := preload("res://assets/audio/sfx/interact/cabinet_open.ogg")
@@ -89,6 +91,7 @@ var _notice_left := 0.0
 var _player_hiding: bool = false
 var _last_seen := Vector3.INF
 var _contact_left := 0.0
+var _tell_left := 0.0
 var _patrol_left := 0.0
 var _pending_curb_turn := Vector3.INF
 var _lane_return := Vector3.INF
@@ -291,6 +294,8 @@ func _ready() -> void:
 		_telegraph = load("res://scripts/enemies/monster_telegraph.gd").new()
 		_telegraph.name = "MonsterTelegraph"
 		add_child(_telegraph)
+	if monster_id == &"hound":
+		_telegraph.warn_sfx_path = "res://assets/audio/sfx/mon_hound_attack.ogg"
 	_build_visual()
 	child_entered_tree.connect(HorrorTension.on_monster_child_entered)
 
@@ -955,7 +960,10 @@ func _heavy_pressure(delta: float) -> bool:
 	_heavy_windup = profile.x
 	_heavy_step = profile.y
 	# Wounded Tvar closes more often without shortening its warning or speeding the strike.
-	_heavy_ready = 4.2 if monster_id == &"tvar" and hp <= max_hp * 0.5 else 5.4
+	_heavy_ready = 5.4
+	if monster_id == &"tvar" and hp <= max_hp * 0.5:
+		_heavy_ready = 3.6 if hp <= max_hp * 0.25 else 4.2
+		play_cue(&"growl", 3.0)
 	velocity.x = 0.0
 	velocity.z = 0.0
 	_telegraph.cue(profile.x)
@@ -1291,11 +1299,23 @@ func _target_clear() -> bool:
 
 func _track_contact(delta: float) -> void:
 	_contact_left -= delta
+	_tell_left = maxf(0.0, _tell_left - delta)
 	if _contact_left > 0.0 and not _player_hiding and is_instance_valid(player_ref):
 		return
 	_contact_left = 0.12
 	if _target_clear():
 		_last_seen = player_ref.global_position
+		if _tell_left == 0.0 and ai_state == State.CHASE and _stagger_left <= 0.0:
+			if monster_id == &"burner" and global_position.distance_squared_to(_last_seen) <= 100.0:
+				_tell_left = 4.0
+				AudioManager.play_sound_3d(preload("res://assets/audio/ambience/district_details/industrial_pipe_hiss.ogg"),
+					global_position, -10.0, &"Combat", Vector2(0.04, 0.58), 1.12)
+			elif monster_id == &"shadow" and "_teleport_cooldown" in self and global_position.distance_squared_to(_last_seen) > 4.5 * 4.5:
+				var remaining := float(get("_teleport_cooldown"))
+				if remaining > 0.0 and remaining <= 0.42:
+					_tell_left = 1.0
+					AudioManager.play_sound_3d(preload("res://assets/audio/sfx/monster_shadow_click.ogg"),
+						global_position, -9.0, &"Combat", Vector2(0.024, 0.16), 0.78)
 		return
 	if _telegraph:
 		_telegraph.cancel_flash()
@@ -1588,6 +1608,7 @@ func _hit_feedback(reduced: float, src_pos: Vector3, type := EnemyRosterData.Dam
 	var first := _feedback_frame != Engine.get_physics_frames()
 	_feedback_frame = Engine.get_physics_frames()
 	if first:
+		_pellet_damage = 0.0
 		if hp > 0.0 and _has_hit_bank:
 			play_cue(&"hit", 0.0)
 		else:
@@ -1609,8 +1630,13 @@ func _hit_feedback(reduced: float, src_pos: Vector3, type := EnemyRosterData.Dam
 	if seen and _rig:
 		_rig.flinch(src_pos)
 	var heavy := reduced >= max_hp * HEAVY_HIT
+	# A full five-pellet blast can interrupt a Brute after armor. A single pellet cannot.
+	if monster_id == &"brute" and _shot_point.is_finite():
+		_pellet_damage += reduced
+		heavy = _pellet_damage >= max_hp * 0.08
 	if heavy:
-		_stagger_left = STAGGER_SEC
+		_stagger_frame = _feedback_frame
+		_stagger_left = maxf(_stagger_left, STAGGER_SEC)
 		if _telegraph:
 			_telegraph.cancel_flash()
 		attack_timer = maxf(attack_timer, STAGGER_SEC)
@@ -1819,7 +1845,7 @@ func _change_state(new_state: State) -> void:
 							_react_timer = maxf(_react_timer, 0.48 if OS.has_feature("mobile") else 0.25)
 		elif new_state == State.INVESTIGATE:
 			play_cue(&"investigate")
-		elif new_state == State.ATTACK:
+		elif new_state == State.ATTACK and monster_id != &"hound":
 			play_cue(&"attack")
 
 ## S9.3 monster audio cues. Subclasses set CUES via _set_cues() in _ready().

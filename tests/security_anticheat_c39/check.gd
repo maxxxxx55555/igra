@@ -29,11 +29,17 @@ func _ready() -> void:
 			return
 		QaLaunchGuard._owned_snapshot = snap
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	_check_saves()
 	_check_recovery()
+	_check_cascade()
+	_check_clocks()
 	_check_signers()
 	_check_runtime()
 	await preload("res://tests/security_anticheat_c39/combat.gd").run(self)
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	_check_policy()
 	_check_copy()
 	print("C39 passed=%d failed=%d" % [passed, failed])
@@ -145,6 +151,77 @@ func _check_recovery() -> void:
 	SecurityVault._write(path + ".bak", backup)
 	SecurityVault._write(path, PackedByteArray())
 	check(SaveSystem._read_validated(path, 2).get("tampered", false), "older signed backup cannot masquerade as immediate predecessor")
+
+
+func _check_cascade() -> void:
+	var path := SaveSystem._get_slot_path(1)
+	var payload := {"version": 3, "slot_id": 1, "run_id": _SAVE._new_run_id(), "speedrun": {"eligible": true}}
+	for coins in [1, 20, 300, 4000]:
+		payload.wallet = {"coins": coins}
+		check(SaveSystem._write_atomic(path, payload), "commit cascade generation")
+	var head := FileAccess.get_file_as_bytes(path)
+	var first := FileAccess.get_file_as_bytes(path + ".bak")
+	var second := FileAccess.get_file_as_bytes(path + ".bak2")
+	SecurityVault._write(path, head.slice(0, 3))
+	SecurityVault._write(path + ".bak", first.slice(0, first.size() - 1))
+	var data := SaveSystem._read_validated(path, 1)
+	check(data.get("wallet", {}).get("coins") == 20 and data.speedrun.eligible, "two torn generations preserve medals")
+	SecurityVault._write(path + ".bak2", second.slice(0, 29))
+	data = SaveSystem._read_validated(path, 1)
+	check(data.get("wallet", {}).get("coins") == 1 and data.speedrun.eligible, "third backup preserves medals")
+	check(SaveSystem._write_atomic(path, payload) and SaveSystem._read_validated(path, 1).speedrun.eligible, "resave after cascade stays clean")
+	for coins in [10, 11, 12]:
+		payload.wallet = {"coins": coins}
+		check(SaveSystem._write_atomic(path, payload), "rotate after cascade")
+	head = FileAccess.get_file_as_bytes(path)
+	first = FileAccess.get_file_as_bytes(path + ".bak")
+	var third := FileAccess.get_file_as_bytes(path + ".bak3")
+	_put(path + ".bak3", {"godmode": true, "claimed_iap_tokens": ["a".repeat(64)]})
+	data = SaveSystem._read_validated(path, 1)
+	check(data.get("tampered", false) and not data.speedrun.eligible and data.wallet.coins == 12, "edited tail taints clean primary")
+	SecurityVault._write(path + ".bak3", third)
+	check(SaveSystem._read_validated(path, 1).get("tampered", false), "tail penalty survives replacement")
+	check(SaveSystem._write_atomic(path, payload), "new chain for mixed corruption")
+	SecurityVault._write(path, PackedByteArray())
+	SecurityVault._write(path + ".bak", first)
+	data = SaveSystem._read_validated(path, 1)
+	check(data.get("tampered", false) and data.wallet.coins == 11 and not data.speedrun.eligible, "misranked signed backup detected under torn head")
+	SecurityVault._write(path + ".bak", head)
+	check(SaveSystem._read_validated(path, 1).get("tampered", false), "rollback penalty persists")
+	var profile := SecurityVault.default_save()
+	profile.claimed_iap_tokens = ["c".repeat(64)]
+	profile.retired_iap_tokens = profile.claimed_iap_tokens.duplicate()
+	check(not SecurityVault._valid_save(profile), "active and retired purchases must be disjoint")
+	for key in ["godmode", "bonus_ledger", "claimed_iap_tokens", "retired_iap_tokens"]:
+		var injected := payload.duplicate(true)
+		injected[key] = true
+		check(not SaveSystem._valid_checkpoint(injected), "reject injected " + key)
+
+
+func _check_clocks() -> void:
+	var active := {}
+	for day in DailyChallengeManager._templates.size():
+		active[DailyChallengeManager._index_for_day(day)] = true
+	check(active.size() == 58, "58 daily challenges reachable within the district limit")
+	var start := SecurityVault._clock_session_start_utc
+	var prior := DailyChallengeManager.get_today()
+	SecurityVault._clock_session_start_utc -= 86400
+	check(DailyChallengeManager._today_index() < 0 and DailyChallengeManager.get_today() == prior, "forward jump cannot replace today's challenge")
+	SecurityVault._clock_session_start_utc = start + 86400
+	check(SecurityVault.daily_utc() == 0, "backwards correction cannot roll daily time back")
+	SecurityVault._clock_session_start_utc = start
+	var held := AchievementManager.speedrun_to_dict()
+	IntegrityGuard.tampered = false
+	AchievementManager.reset_speedrun()
+	AchievementManager._speedrun_elapsed_usec += 1
+	check(not AchievementManager.speedrun_to_dict().eligible, "edited elapsed time rejects medals")
+	AchievementManager._speedrun_elapsed_usec -= 1
+	AchievementManager._speedrun_eligible = true
+	check(not AchievementManager.speedrun_to_dict().eligible, "restoring the timer cannot clear rejection")
+	AchievementManager.reset_speedrun()
+	AchievementManager._speedrun_clock_anchor -= 1
+	check(not AchievementManager.speedrun_to_dict().eligible, "edited clock anchor rejects medals")
+	AchievementManager.speedrun_from_dict(held)
 
 
 func _check_signers() -> void:

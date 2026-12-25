@@ -417,7 +417,10 @@ func _valid_checkpoint(data: Dictionary) -> bool:
 	var skill: Dictionary = data.get("skill_tree", {})
 	if not skill.get("unlocked_skills", {}) is Dictionary or not data.get("upgrades", {}).get("applied", []) is Array:
 		return false
-	if data.get("settings", {}).has("billing") or data.has("billing"):
+	for key: String in ["billing", "claimed_iap_tokens", "retired_iap_tokens", "bonus_ledger", "wallet_paid", "godmode"]:
+		if data.has(key) or data.get("settings", {}).has(key):
+			return false
+	if data.has("bonus_receipt") and not SecurityVault._is_hex_id(data.bonus_receipt, 32):
 		return false
 	var progress: Dictionary = data.get("progress", {})
 	for key: String in ["ach", "docs", "secret_ids", "loot_taken", "weapons", "blueprints", "crafted"]:
@@ -534,7 +537,7 @@ func _read_envelope(path: String, out_reason: Array = []) -> Dictionary:
 			break
 	if SecurityVault.has_checkpoint(base):
 		var status := {}
-		var raw := SecurityVault._checkpoint_bytes(base, rank, status)
+		var raw := SecurityVault._checkpoint_bytes(base, rank, status, base != BONUS_STAGE and base != IMPORT_STAGE)
 		if not raw.is_empty():
 			var value: Variant = JSON.parse_string(raw.get_string_from_utf8())
 			if value is Dictionary and _valid_checkpoint(value):
@@ -1170,13 +1173,15 @@ func get_daily_streak() -> int:
 ## True when a daily reward was counted today: the profile's own record of the claim, which a restored or deleted tls_daily.json cannot reopen.
 func daily_counted_today() -> bool:
 	apply_daily_receipt()
-	return _last_daily_time > 0 and floori(Time.get_unix_time_from_system() / 86400.0) == floori(float(_last_daily_time) / 86400.0)
+	return _last_daily_time > 0 and floori(float(SecurityVault.daily_utc()) / 86400.0) == floori(float(_last_daily_time) / 86400.0)
 
 func increment_daily_streak(save_now: bool = true) -> void:
 	if daily_counted_today():
 		return
-	var now := Time.get_unix_time_from_system()
+	var now := SecurityVault.daily_utc()
 	var last := _last_daily_time
+	if now <= last:
+		return
 	if now - last > 86400 * 2:
 		_daily_streak = 0
 	_daily_streak += 1

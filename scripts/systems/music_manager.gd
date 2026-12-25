@@ -259,8 +259,8 @@ func _ready() -> void:
 	EventBus.game_won.connect(_on_game_won)
 	EventBus.boss_defeated.connect(_on_boss_defeated)
 	EventBus.boss_phase_changed.connect(_on_boss_phase_changed)
-	EventBus.player_detected.connect(func(_id: StringName) -> void:
-		_mark_combat(true))
+	EventBus.player_detected.connect(func(id: StringName) -> void:
+		_mark_combat(id not in [&"tvar", &"boss"]))
 	EventBus.enemy_attack.connect(func(_d: int) -> void: _mark_combat(false))
 	EventBus.district_entered.connect(_on_district_entered)
 	EventBus.district_stage_changed.connect(_on_district_stage_changed)
@@ -752,6 +752,8 @@ func _on_boss_phase_changed(phase: int) -> void:
 		return
 	_boss_phase = clampi(phase, 1, BOSS_PHASES.size())
 	if _boss_active:
+		# Leave space for the Architect's phase accent, then rebuild the high stem.
+		_threat = 0.45 if _boss_phase == 2 else 0.65
 		set_mood(Mood.BOSS, false, true)
 #endregion
 
@@ -810,7 +812,8 @@ func _build_layers() -> void:
 
 ## Разовый акцент при обнаружении игрока.
 func play_sting() -> void:
-	if _audio_unlocked and not _backgrounded and _sting != null and not _sting.playing:
+	if _audio_unlocked and not _backgrounded and _sting != null and not _sting.playing \
+			and not _wow_cue.playing and _swell <= 0.0:
 		_sting.pitch_scale = randf_range(0.975, 1.025)
 		_sting.volume_db = LAYER_DB - 4.0 + randf_range(-0.75, 0.75)
 		_sting.play()
@@ -824,6 +827,8 @@ func _play_wow_cue_first_light() -> void:
 	_play_wow_cue("first_light")
 
 func _on_district_restored_wow(_district_id: StringName, _stage: int) -> void:
+	if is_instance_valid(_sting):
+		_sting.stop()
 	var pg := get_node_or_null("/root/PowerGrid")
 	if pg != null and pg.has_method("all_restored") and pg.all_restored():
 		_play_wow_cue("cascade")
@@ -842,6 +847,8 @@ func _play_wow_cue(kind: String) -> void:
 		return
 	if _wow_cue.playing and _wow_cue.stream == cue:
 		return
+	if is_instance_valid(_sting):
+		_sting.stop()
 	# Let the current performance ring out on its own playback cursor.
 	if _wow_cue.playing:
 		if is_instance_valid(_cue_release) and _cue_release.is_running():
@@ -892,7 +899,7 @@ func _tick_layers(delta: float) -> void:
 		if key == "rain" or key == "wind":
 			target *= db_to_linear(AudioManager.weather_trim_db + AudioManager.weather_duck_db)
 		if key == "rain":
-			target *= db_to_linear(-3.0)
+			target *= db_to_linear(-3.0 - 3.0 * maxf(_threat, _swell))
 		var gain := lerpf(pl.volume_linear, target, blend)
 		pl.volume_linear = maxf(floor_gain, gain)
 		if not _audio_unlocked:

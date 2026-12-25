@@ -30,7 +30,7 @@ func _ready() -> void:
 	# WAVE 6 P4: nothing ever added pickups to this group, so _game_test_3d.gd's own check read an always-empty group
 	# (no map shows pickups: the owner's map rules of 2026-11-05).
 	add_to_group("pickups")
-	body_entered.connect(_on_body_entered)
+	body_entered.connect(_on_contact)
 	monitorable = true
 	monitoring = true
 	if item_id != &"":
@@ -41,10 +41,18 @@ func _dress() -> void:
 	if piece != null:
 		_Meshes.dress(self, piece, item_id)
 
+func _on_contact(body: Node) -> void:
+	var scan := body.get_node_or_null("Interactor") as Interactor
+	if scan != null and scan.can_reach(self):
+		_on_body_entered(body)
+
+
 func _on_body_entered(body: Node) -> void:
-	if _picked_up or GameManager.is_dead() or GameManager.is_win() or (loot_key != "" and ProgressTracker.is_loot_taken(loot_key)):
+	if _picked_up or not is_inside_tree() or is_queued_for_deletion() or not GameManager.is_playing() or get_tree().paused:
 		return
-	if not body.is_in_group("player"):
+	if not is_instance_valid(body) or not body.is_inside_tree() or body.is_queued_for_deletion() or not body.is_in_group("player"):
+		return
+	if loot_key != "" and ProgressTracker.is_loot_taken(loot_key):
 		return
 	var inventory := get_tree().root.get_node_or_null("/root/InventoryManager")
 	if inventory == null or not inventory.has_method("try_add"):
@@ -84,7 +92,7 @@ func _on_room_made() -> void:
 	if not is_inside_tree() or not monitoring:
 		return
 	for body: Node3D in get_overlapping_bodies():
-		_on_body_entered(body)
+		_on_contact(body)
 
 
 func _exit_tree() -> void:

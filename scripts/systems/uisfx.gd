@@ -36,7 +36,9 @@ func _ready() -> void:
 	EventBus.boss_spawned.connect(func() -> void: play_ui("boss_sting"))
 	EventBus.boss_defeated.connect(func() -> void: _play_stream(BOSS_VICTORY, &"UI", -6.0, 0.92))
 	# v10 M6: the sting of a restored district, a tick for XP and a soft note when a healing consumable is used (the files of the music recipe that no take supplied: tools/gen_one_shots.py)
-	EventBus.district_restored.connect(func(_id: StringName, _stage: int) -> void: play_craft("sfx_district_restored_sting.ogg", &"UI", -8.0))
+	EventBus.district_restored.connect(func(_id: StringName, _stage: int) -> void:
+		if not PowerGrid.all_restored():  # MusicManager owns the full-grid cascade.
+			play_craft("sfx_district_restored_sting.ogg", &"UI", -8.0))
 	EventBus.xp_gained.connect(func(_amount: int) -> void: _play("ui_xp_tick", 1800.0, 0.03))
 	EventBus.item_consumed.connect(func(_id: StringName, effect: String, _value: float) -> void:
 		if effect == "HEAL":

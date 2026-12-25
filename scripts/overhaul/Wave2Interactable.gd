@@ -12,7 +12,7 @@ extends Node3D
 var _spent: bool = false
 
 func can_interact() -> bool:
-	if _spent or is_queued_for_deletion():
+	if _spent or not is_inside_tree() or is_queued_for_deletion():
 		return false
 	var flow := get_node_or_null("/root/Wave2Flow")
 	if flow == null or flow.get_district_index() != district_index:
@@ -27,14 +27,13 @@ func can_interact() -> bool:
 			return bool(flow.call("is_gate_unlocked"))
 	return false
 
-func interact(_player: Node = null) -> void:
-	if GameManager.is_dead() or GameManager.is_win() or get_tree().paused:
+func interact(player: Node = null) -> void:
+	if not can_interact() or not GameManager.is_playing() or get_tree().paused or not is_instance_valid(player):
 		return
-	if _spent or is_queued_for_deletion():
+	var scan := player.get_node_or_null("Interactor") as Interactor
+	if scan == null or not scan.can_reach(self):
 		return
-	var flow := get_node_or_null("/root/Wave2Flow")
-	if flow == null or flow.get_district_index() != district_index:
-		return
+	var flow := Wave2Flow
 	var ok: bool = false
 	match kind:
 		&"relay":
@@ -42,8 +41,7 @@ func interact(_player: Node = null) -> void:
 		&"fusebox":
 			ok = bool(flow.call("try_repair_fusebox"))
 		&"gate":
-			if bool(flow.call("is_gate_unlocked")):
-				ok = bool(flow.call("try_enter_exit_gate"))
+			ok = flow.try_enter_exit_gate()
 	if ok:
 		_spent = true
 		if kind in [&"relay", &"fusebox"] and GameManager.is_playing():
