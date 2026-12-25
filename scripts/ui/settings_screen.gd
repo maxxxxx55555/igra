@@ -765,7 +765,7 @@ func _open_privacy_modal(opener: Button = null) -> void:
 	open_btn.focus_mode = Control.FOCUS_ALL
 	open_btn.text = LocalizationManager.t("SETTINGS_PRIVACY_OPEN_BROWSER")
 	open_btn.pressed.connect(func() -> void: OS.shell_open(PRIVACY_POLICY_URL))
-	box.add_child(open_btn)
+	_add_privacy_action(box, open_btn)
 
 	var close_btn := Button.new()
 	close_btn.name = "ClosePrivacyModal"
@@ -777,7 +777,7 @@ func _open_privacy_modal(opener: Button = null) -> void:
 		layer.queue_free()
 		if is_instance_valid(opener) and opener.is_inside_tree():
 			opener.grab_focus())
-	box.add_child(close_btn)
+	_add_privacy_action(box, close_btn)
 
 	var fit_modal := func() -> void:
 		if not is_instance_valid(panel):
@@ -796,7 +796,19 @@ func _open_privacy_modal(opener: Button = null) -> void:
 	layer.tree_exiting.connect(func() -> void:
 		if is_instance_valid(vp) and vp.size_changed.is_connected(fit_modal):
 			vp.size_changed.disconnect(fit_modal), CONNECT_ONE_SHOT)
-	close_btn.grab_focus()
+	close_btn.grab_focus.call_deferred()
+
+
+func _add_privacy_action(box: VBoxContainer, button: Button) -> void:
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override("margin_left", 22)
+	pad.add_theme_constant_override("margin_right", 22)
+	pad.add_theme_constant_override("margin_top", 3)
+	pad.add_theme_constant_override("margin_bottom", 3)
+	box.add_child(pad)
+	pad.add_child(button)
+	button.resized.connect(func() -> void: button.pivot_offset = button.size * 0.5)
 
 func _dropdown(parent: Node, label: String, key: String, options: Array, callback: Callable = Callable()) -> void:
 	var row := _setting_row(parent, label)

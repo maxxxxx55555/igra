@@ -2519,12 +2519,6 @@ func _pop_in(btn: Button, alpha: float) -> void:
 	btn.self_modulate.a = 0.0
 	_FADE.fade_to(btn, alpha, 0.12, "self_modulate:a")
 	btn.scale = Vector2.ONE
-	if _reduce_motion:
-		return
-	btn.pivot_offset = btn.size * 0.5
-	btn.scale = Vector2.ONE * 0.78
-	var pop := btn.create_tween()
-	pop.tween_property(btn, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 ## Inventory notifications cover crafting; the existing slow poll covers
 ## checkpoint restoration, which can replace the craft flags silently.

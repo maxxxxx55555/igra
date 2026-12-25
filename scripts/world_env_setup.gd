@@ -183,6 +183,10 @@ func _meter_night_dome() -> void:
 func _exit_tree() -> void:
 	_end_rehearsal()
 	_end_wake()
+	if is_instance_valid(_cloth):
+		_cloth.queue_free()
+	_cloth = null
+	_lift = -1.0
 	if not is_instance_valid(EventBus):
 		return
 	if EventBus.settings_changed.is_connected(_on_settings_changed):
@@ -364,6 +368,10 @@ func _process(delta: float) -> void:
 		_env.fog_light_color = _mist
 
 
+func is_rehearsing() -> bool:
+	return _rehearsing
+
+
 func _plan_rehearsal() -> void:
 	_end_rehearsal(false)
 	if _lighting_stage != DistrictData.Stage.DARK or DisplayServer.get_name() == "headless":
@@ -372,12 +380,20 @@ func _plan_rehearsal() -> void:
 	_cue = -OVERTURE
 	_rehearsing = true
 	_lift = -1.0
-	if _cloth == null:
-		# What stands on the screen now, the loading picture or the street that was left, stays there and dissolves into the new street.
+	var curtain_up := is_instance_valid(UIManager) and UIManager.is_boot_curtain_active()
+	if curtain_up:
+		# BootCurtain already shields the viewport and updates live progress.
+		# Never snapshot it onto a high layer where a paused overlay can freeze it.
+		if is_instance_valid(_cloth):
+			_cloth.queue_free()
+			_cloth = null
+		return
+	if _cloth == null and not get_tree().paused:
+		# What stands on the screen now, the street that was left, stays below modal/pause layers and dissolves into the new street.
 		var last := get_viewport().get_texture().get_image()
 		_cloth = CanvasLayer.new()
 		_cloth.name = "Cloth"
-		_cloth.layer = 127
+		_cloth.layer = 9
 		var picture := TextureRect.new()
 		if last != null and not last.is_empty():
 			picture.texture = ImageTexture.create_from_image(last)

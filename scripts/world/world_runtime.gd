@@ -12,6 +12,7 @@ extends Node3D
 var _district_root: Node3D = null
 var _current_id: StringName = &""
 var _loading: bool = false
+var _boot_frame_yielded: bool = false
 var _requested_id: StringName = &""
 ## What the last load_district cost, in milliseconds: "district", "total_ms" and the scene/enemies/loot phases of
 ## DistrictSceneFactory.build. get_last_load_stats() adds the street and prop phases, which finish a frame later.
@@ -37,6 +38,8 @@ func _process(_delta: float) -> void:
 	district_preloader.collect_ready()
 
 func _exit_tree() -> void:
+	if is_inside_tree() and get_tree().process_frame.is_connected(_load_initial):
+		get_tree().process_frame.disconnect(_load_initial)
 	if EventBus.district_entered.is_connected(_on_district_entered):
 		EventBus.district_entered.disconnect(_on_district_entered)
 	_requested_id = &""
@@ -75,6 +78,9 @@ func _clear_run_caches() -> void:
 func has_placed_player() -> bool:
 	return not _loading and is_instance_valid(_district_root) and is_instance_valid(GameManager.player)
 
+func is_world_loading() -> bool:
+	return _loading or _requested_id != &"" or _current_id == &""
+
 func checkpoint_player() -> void:
 	# The local player can be reparented under MultiplayerManager. In that
 	# case SaveSystem cannot find its sibling WorldRuntime and falls back to
@@ -89,7 +95,13 @@ func checkpoint_player() -> void:
 		DistrictManager.current_district = destination
 
 func _load_initial() -> void:
-	if not is_inside_tree() or _requested_id != &"" or _current_id != &"":
+	if not is_inside_tree() or is_queued_for_deletion() or _requested_id != &"" or _current_id != &"":
+		return
+	if is_instance_valid(UIManager) and UIManager.is_boot_curtain_active() and not _boot_frame_yielded:
+		_boot_frame_yielded = true
+		UIManager.update_boot_curtain(65.0, "LOADING_STAGE_DISTRICT")
+		if not get_tree().process_frame.is_connected(_load_initial):
+			get_tree().process_frame.connect(_load_initial, CONNECT_ONE_SHOT)
 		return
 	var dm := get_node_or_null("/root/DistrictManager")
 	var start_id: StringName = &"suburbs"

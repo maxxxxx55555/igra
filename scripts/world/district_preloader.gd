@@ -77,20 +77,64 @@ func material_samples() -> Array[ShaderMaterial]:
 	result[6].set_shader_parameter(&"wood", 1.0)
 	return result
 
-func _request(path: String) -> void:
-	if _cache.has(path) or _pending.has(path) or not ResourceLoader.exists(path):
+func request_scene(path: String) -> bool:
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return false
+	var added := not _wanted.has(path)
+	if added:
+		_wanted.append(path)
+	if _cache.has(path) or _pending.has(path):
+		return true
+	if _request(path):
+		return true
+	if added:
+		_wanted.erase(path)
+	return false
+
+func scene_status(path: String, progress: Array = []) -> int:
+	if _cache.has(path):
+		return ResourceLoader.THREAD_LOAD_LOADED
+	if not _pending.has(path):
+		return ResourceLoader.THREAD_LOAD_INVALID_RESOURCE
+	return ResourceLoader.load_threaded_get_status(path, progress)
+
+func take_scene(path: String) -> PackedScene:
+	collect_ready()
+	if not _cache.has(path):
+		return null
+	var scene := _cache[path] as PackedScene
+	_cache.erase(path)
+	_wanted.erase(path)
+	return scene
+
+func _preload_scene_scripts(path: String, scripts: Array[Resource], seen: Dictionary) -> void:
+	if seen.has(path):
 		return
+	seen[path] = true
+	for dependency in ResourceLoader.get_dependencies(path):
+		var dep_path := dependency.get_slice("::", dependency.get_slice_count("::") - 1)
+		if dep_path.ends_with(".gd"):
+			if not seen.has(dep_path):
+				seen[dep_path] = true
+				var res := load(dep_path)
+				if res != null:
+					scripts.append(res)
+		elif dep_path.ends_with(".tscn") and ResourceLoader.exists(dep_path):
+			_preload_scene_scripts(dep_path, scripts, seen)
+
+func _request(path: String) -> bool:
+	if _cache.has(path) or _pending.has(path) or not ResourceLoader.exists(path):
+		return false
 	var scripts: Array[Resource] = []
 	# Compile script dependencies on the main thread. On Godot 4.7 the first
 	# background compile of a district script leaves a loader token at exit.
 	if path.ends_with(".tscn"):
-		for dependency in ResourceLoader.get_dependencies(path):
-			var script_path := dependency.get_slice("::", dependency.get_slice_count("::") - 1)
-			if script_path.ends_with(".gd"):
-				scripts.append(load(script_path))
+		_preload_scene_scripts(path, scripts, {})
 	if ResourceLoader.load_threaded_request(path, "", false) == OK:
 		_compiling[path] = scripts
 		_pending.append(path)
+		return true
+	return false
 
 ## Poll only completed requests during play, so a background prefetch cannot stall a frame.
 func collect_ready() -> void:

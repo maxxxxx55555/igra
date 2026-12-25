@@ -123,9 +123,12 @@ var _boot_fade: Tween
 var _boot_bar: ProgressBar
 var _boot_stage: Label
 var _boot_manual_release := false
+var _boot_release_requested := false
 var _boot_deadline_ms := 0
 var _boot_pulse_phase := 0.0
 var _boot_street: Node
+var _boot_props: Node
+var _boot_env: Node
 var _boot_street_ready := false
 var _layer: CanvasLayer
 var _cache: Dictionary = {}
@@ -179,11 +182,18 @@ func _on_scene_changed() -> void:
 ## Carry its composed controls across that gap, including the input shield.
 ## When `manual_release` is true (entering gameplay), keep the curtain alive
 ## across district build and street warmup until release_boot_curtain_when_ready().
+func is_boot_curtain_active() -> bool:
+	return is_instance_valid(_boot_curtain) and _boot_curtain.visible
+
+
 func hold_boot_curtain(curtain: Control, manual_release: bool = false) -> void:
-	_clear_boot_curtain()
+	_clear_boot_curtain(false)
 	_boot_curtain = curtain
 	_boot_manual_release = manual_release
+	_boot_release_requested = false
 	_boot_street = null
+	_boot_props = null
+	_boot_env = null
 	_boot_street_ready = false
 	_boot_bar = curtain.get_node_or_null(^"Panel/VBox/Bar") as ProgressBar
 	_boot_stage = curtain.get_node_or_null(^"Panel/VBox/Stage") as Label
@@ -191,7 +201,7 @@ func hold_boot_curtain(curtain: Control, manual_release: bool = false) -> void:
 	curtain.reparent(_layer, false)
 	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if manual_release:
-		_boot_deadline_ms = Time.get_ticks_msec() + 6000
+		_boot_deadline_ms = Time.get_ticks_msec() + 30000
 		set_process(true)
 	else:
 		get_tree().scene_changed.connect(_reveal_menu, CONNECT_ONE_SHOT)
@@ -209,22 +219,41 @@ func update_boot_curtain(percent: float, stage_key: String) -> void:
 func release_boot_curtain_when_ready(district_root: Node = null) -> void:
 	if not _boot_manual_release or not is_instance_valid(_boot_curtain):
 		return
+	_boot_release_requested = true
+	var cs := get_tree().current_scene
+	_boot_env = cs.get_node_or_null("WorldEnvSetup") if is_instance_valid(cs) else null
 	if is_instance_valid(district_root):
 		var streets := district_root.get_node_or_null("StreetBuilder")
+		_boot_props = district_root.get_node_or_null("Props")
 		if streets != null and float(streets.get("build_ms")) <= 0.0 and streets.has_signal(&"streets_ready"):
 			_boot_street = streets
 			_boot_street_ready = false
 			var cb := _on_boot_streets_ready
 			if not streets.is_connected(&"streets_ready", cb):
 				streets.connect(&"streets_ready", cb, CONNECT_ONE_SHOT)
-			_boot_deadline_ms = mini(_boot_deadline_ms, Time.get_ticks_msec() + 2500)
 			set_process(true)
 			return
+		_boot_street = streets
+		_boot_street_ready = true
+	if _boot_waiting():
+		set_process(true)
+		return
 	_finish_boot_curtain()
+
+
+func _boot_waiting() -> bool:
+	if is_instance_valid(_boot_street) and not _boot_street_ready and float(_boot_street.get("build_ms")) <= 0.0:
+		return true
+	if is_instance_valid(_boot_props) and float(_boot_props.get("build_ms")) <= 0.0:
+		return true
+	if is_instance_valid(_boot_env) and _boot_env.has_method(&"is_rehearsing") and bool(_boot_env.call(&"is_rehearsing")):
+		return true
+	return false
 
 
 func _on_boot_streets_ready() -> void:
 	_boot_street_ready = true
+	update_boot_curtain(88.0, "LOADING_STAGE_WARMUP")
 
 
 func _process(delta: float) -> void:
@@ -234,10 +263,20 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_boot_bar) and not SettingsManager.get_setting("reduce_ui_motion", false):
 		_boot_pulse_phase += delta * 4.2
 		_boot_bar.modulate.a = 0.80 + 0.20 * (0.5 + 0.5 * sin(_boot_pulse_phase))
-	if _boot_street_ready or Time.get_ticks_msec() >= _boot_deadline_ms or not is_instance_valid(_boot_street):
-		if _boot_street != null and not _boot_street_ready and Time.get_ticks_msec() < _boot_deadline_ms:
+	var now := Time.get_ticks_msec()
+	if not _boot_release_requested:
+		var cs := get_tree().current_scene
+		var wr := cs.get_node_or_null("WorldRuntime") if is_instance_valid(cs) else null
+		if wr != null and wr.has_method(&"is_world_loading") and not bool(wr.call(&"is_world_loading")):
+			release_boot_curtain_when_ready(wr.get("_district_root") as Node)
 			return
-		_finish_boot_curtain()
+		if now < _boot_deadline_ms:
+			return
+	elif _boot_waiting() and now < _boot_deadline_ms:
+		if is_instance_valid(_boot_bar):
+			_boot_bar.value = maxf(_boot_bar.value, minf(96.0, _boot_bar.value + delta * 18.0))
+		return
+	_finish_boot_curtain()
 
 
 func _finish_boot_curtain() -> void:
@@ -247,7 +286,10 @@ func _finish_boot_curtain() -> void:
 	if is_instance_valid(_boot_stage):
 		_boot_stage.text = LocalizationManager.t("LOADING_STAGE_READY")
 	_boot_manual_release = false
+	_boot_release_requested = false
 	_boot_street = null
+	_boot_props = null
+	_boot_env = null
 	_boot_street_ready = false
 	set_process(false)
 	_reveal_menu()
@@ -264,27 +306,46 @@ func _reveal_menu() -> void:
 	# Keep the first layout pass underneath the opaque artwork.
 	_boot_fade.tween_interval(0.04)
 	_boot_fade.tween_property(_boot_curtain, "modulate:a", 0.0, 0.38).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_boot_fade.tween_callback(_boot_curtain.hide)
 	_boot_fade.tween_callback(_boot_curtain.queue_free)
 	_boot_fade.finished.connect(_forget_boot_curtain)
 
 
-func _forget_boot_curtain() -> void:
+func _forget_boot_curtain(notify: bool = true) -> void:
+	var was_active := _boot_curtain != null
 	_boot_curtain = null
 	_boot_fade = null
 	_boot_bar = null
 	_boot_stage = null
 	_boot_street = null
+	_boot_props = null
+	_boot_env = null
 	_boot_street_ready = false
 	_boot_manual_release = false
+	_boot_release_requested = false
+	_boot_deadline_ms = 0
 	set_process(false)
+	if notify and was_active and is_inside_tree():
+		if is_instance_valid(_quest_hud):
+			_quest_hud.visible = not is_hud_blocked()
+		if GameManager.is_playing():
+			restore_hud()
+			InputService.refresh_mouse_mode()
 
 
-func _clear_boot_curtain() -> void:
+func _clear_boot_curtain(notify: bool = true) -> void:
+	if is_inside_tree() and get_tree().scene_changed.is_connected(_reveal_menu):
+		get_tree().scene_changed.disconnect(_reveal_menu)
+	if is_instance_valid(_boot_street) and _boot_street.has_signal(&"streets_ready") and _boot_street.is_connected(&"streets_ready", _on_boot_streets_ready):
+		_boot_street.disconnect(&"streets_ready", _on_boot_streets_ready)
 	if is_instance_valid(_boot_fade):
+		if _boot_fade.finished.is_connected(_forget_boot_curtain):
+			_boot_fade.finished.disconnect(_forget_boot_curtain)
 		_boot_fade.kill()
 	if is_instance_valid(_boot_curtain):
+		_boot_curtain.hide()
 		_boot_curtain.queue_free()
-	_forget_boot_curtain()
+	_forget_boot_curtain(notify)
 
 
 func is_live_sheet(id: StringName) -> bool:
@@ -335,7 +396,7 @@ func _release_world() -> void:
 
 
 func _exit_tree() -> void:
-	_clear_boot_curtain()
+	_clear_boot_curtain(false)
 	for screen: Control in _cache.values():
 		if is_instance_valid(screen):
 			_settle(screen)
@@ -387,7 +448,7 @@ func fly_pickup_icon(world_pos: Vector3, texture: Texture2D) -> void:
 	tw.chain().tween_callback(icon.queue_free)
 
 func is_hud_blocked() -> bool:
-	return not _open_blocking.is_empty() or not GameManager.is_playing() or _in_transit() or get_tree().has_group(&"modal_screens")
+	return _boot_manual_release or is_boot_curtain_active() or not _open_blocking.is_empty() or not GameManager.is_playing() or _in_transit() or get_tree().has_group(&"modal_screens")
 ## Exit the foreground layer before unpausing or pausing the run.
 ## A closable screen closes before the pause opens: the pause over an open Codex stacked two blocking screens and the codex kept hiding the HUD after Continue.
 func back() -> void:
@@ -418,7 +479,7 @@ func _input(event: InputEvent) -> void:
 		back()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _in_transit():
+	if _in_transit() or _boot_manual_release:
 		return  # the game counts as playing behind the loading screen already: Esc would pause the loading
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.is_action_pressed("ui_pause"):
