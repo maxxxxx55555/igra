@@ -4,6 +4,19 @@
 
 Record the commit, artifact SHA-256, device, tester and date for each pass. Leave unverified items open. See the [owner runbook](docs/MONETIZATION_GO_LIVE_GUIDE.md) for console steps and [prior checklist](https://github.com/maxxxxx55555/igra/blob/465f608213305639d1e3942a457c8dad6ad3071e/RELEASE_CHECKLIST.md) for historical evidence.
 
+## Cycle 41 candidate (Android release / HUD / static shield)
+
+Verified headless on Windows (`Godot 4.7.stable`, branch `cycle41/antigravity-release-hud-aab`, base `e1fd709cc4b5df00b38639827ab567e588876e86`):
+
+- [x] Static shield (`scripts/ci/android_bug_shield.py`): `tests/hud_android_c38/check.gd` reduced `9 -> 0` blockers (total `8` remain outside this branch's ownership: `3` in `scripts/tools/_closeout_check_runner.gd`, `5` in `tests/security_anticheat_c39/combat.gd`).
+- [x] 6-slot compact hotbar clearance (`scripts/ui/pubg_touch_arc_layout.gd`, `scripts/ui/hud_3d.gd`): `Slot0..5 >= 48 px`, `BtnInventory >= 56 px`, `BtnInteract >= 72 px`, `overlaps=0` across `1600x720`, `1280x720`, `800x360`, and `720x405` in RU and EN (`tests/hud_android_c38/check.tscn`: `526/526`, `hud_37_check.tscn`: `213/213`, `android_bug_shield`: `39/39` screens / `1124` controls / `0` overlaps / `0` clipped at all 3 resolutions).
+- [x] Closeout (`closeout_check_scene.tscn`): `659/659` (`fails=0`) with isolated profile and temporary integrity manifest refresh (`data/integrity_manifest.json` restored untouched on this branch; refresh once after merging all parallel Cycle 41 branches).
+- [x] Compile gate (`compile_gate_scene.tscn`): `COMPILE_GATE bad=0` (0 errors, 0 warnings).
+- [x] Multi-SHA256 allowlist & `signingCertificateHistory` rotation support in `android/billing/PlayStoreBilling.java`, `android/rewarded/MapRewardAds.java`, and `android/rewarded/dependencies.gradle` (empty string disables pinning). Production AdMob preflight/injection gate (`tools/release/prod_ads_preflight.py`) and 16 KB ELF page-size alignment check (`tools/release/check_16kb_alignment.py`) wired into `.github/workflows/release-build.yml` (`ci_workflow_auditor.py`: `0` errors, `0` warnings). Tracked `data/config/ads_config.json` remains safely in `test_mode: true`.
+- [x] Local debug/test APK smoke build succeeded (`C:\Users\Maxsim\Desktop\TLS_v2_release_out\TLS_c41_test.apk`, `159,007,287` bytes, Gradle/Android API 36, Billing `8.3.0`, `MapRewardAds` + `PlayStoreBilling` v2 plugins, `AD_ID` removed, `apksigner verify` pass, `check_16kb_alignment.py` pass on `libc++_shared.so` and `libgodot_android.so`).
+- [ ] Configure GitHub Secrets `ADMOB_APP_ID`, `ADMOB_REWARDED_UNIT_ID`, `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_USER`, `ANDROID_KEYSTORE_PASSWORD` and variable `TLS_PLAY_SIGNING_SHA256` (`UPLOAD_SHA256,PLAY_APP_SIGNING_SHA256`) before dispatching a production AAB build.
+- [ ] After merging all Cycle 41 branches, refresh `data/integrity_manifest.json` (`python tools/gen_integrity_manifest.py && python tools/gen_integrity_manifest.py --check`) and re-run `release_export_check.py --aab` + `aab_check.py` + `check_16kb_alignment.py` on the signed Play AAB.
+
 ## Cycle 39 candidate
 
 - [x] Compiled the ads and billing bridges with Java 21, Android API 36 and Godot 4.7. Verified the prepared template pins Play Review 2.0.2, Google Mobile Ads 24.9.0, UMP 4.0.0 and Billing 8.3.0. Checked both plugin constructors, runtime annotations and exposed methods in the R8 rules.

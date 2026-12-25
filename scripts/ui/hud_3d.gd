@@ -1182,10 +1182,19 @@ func _place_action_cluster(factor: float) -> void:
 	if touch_cluster == null:
 		return
 	var usable := _TOUCH_LAYOUT.safe_rect(vp, _safe_area_inset)
+	var bottom_left := get_node_or_null("BottomLeft") as Control
+	if bottom_left != null:
+		var joy_side: float = _PUBG_TOUCH.COMPACT_JOYSTICK_SIDE if _PUBG_TOUCH.is_compact(usable.size) else _PUBG_TOUCH.WIDE_JOYSTICK_SIDE
+		bottom_left.offset_left = _safe_area_inset.x
+		bottom_left.offset_right = _safe_area_inset.x + joy_side
+		bottom_left.offset_bottom = -_safe_area_inset.w
+		bottom_left.offset_top = -_safe_area_inset.w - joy_side
 	Ref3HudDirector.deduplicate_joystick(self, vp, _safe_area_inset)
-	var joystick_end := ($BottomLeft as Control).get_global_rect().end.x - usable.position.x
+	var joystick_end := (bottom_left.get_global_rect().end.x - usable.position.x) if bottom_left != null else 0.0
 	_pubg_layout_report = _PUBG_TOUCH.apply_layout(touch_cluster, usable.size, usable.position, factor, _one_handed(), joystick_end, _weapon_present)
 	Wave2ComfortableHud.fit_hotbar(self, vp, _safe_area_inset)
+	_sync_hotbar_spacing()
+	call_deferred("_sync_hotbar_spacing")
 	# The module styles every control it places. Mark them so the older Wave 2
 	# skin does not overwrite the new tactical boxes on the next rest pass.
 	for button_name: String in ["BtnAttack", "BtnSprint", "BtnStealth", "BtnInteract", "BtnJump", "BtnFlash",
@@ -1202,6 +1211,11 @@ func _place_action_cluster(factor: float) -> void:
 
 ## Wave 3: the shared plate/icon cache must not keep textures alive after the
 ## HUD is gone (the touch audit swaps the HUD on every aspect change).
+func _sync_hotbar_spacing() -> void:
+	if is_inside_tree() and has_touch_ui():
+		_PUBG_TOUCH.apply_bar_spacing(self, _pubg_layout_report)
+
+
 func _exit_tree() -> void:
 	_PUBG_TOUCH.clear_cache()
 

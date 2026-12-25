@@ -88,13 +88,13 @@ jobs:
           python -m pip install -r tools/ci/requirements.txt
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-      - name: Validate Android release presets and tag version
+      - name: Validate Android release presets, live AdMob env and tag version
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_REWARDED_UNIT_ID: ${{ secrets.ADMOB_REWARDED_UNIT_ID }}
+          TLS_PLAY_SIGNING_SHA256: ${{ vars.TLS_PLAY_SIGNING_SHA256 }}
         run: |
-          python - <<'PY'
-          from tools.release.prepare_rewarded_android import config
-          if config()["test_mode"]:
-              raise SystemExit("Release requires live AdMob IDs and test_mode=false")
-          PY
+          python tools/release/prod_ads_preflight.py --check-env
           python tools/release/check_android_presets.py --version "${TAG#v}" --version-code "$ANDROID_VERSION_CODE"
           report="$RELEASE_STAGE/ci-audit.json"
           python tools/ci_workflow_auditor.py --repo-root . --target-version "${TAG#v}" --out "$report"
@@ -161,6 +161,8 @@ jobs:
             'platform-tools' 'platforms;android-36' 'build-tools;36.1.0' 'ndk;29.0.14206865' 'cmake;3.10.2.4988404'
       - name: Sign and verify Android packages
         env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_REWARDED_UNIT_ID: ${{ secrets.ADMOB_REWARDED_UNIT_ID }}
           TLS_PLAY_SIGNING_SHA256: ${{ vars.TLS_PLAY_SIGNING_SHA256 }}
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/release.keystore
@@ -171,6 +173,10 @@ jobs:
           umask 077
           : "${GODOT_ANDROID_KEYSTORE_RELEASE_USER:?Missing ANDROID_KEYSTORE_USER}"
           : "${GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD:?Missing ANDROID_KEYSTORE_PASSWORD}"
+          TLS_PLAY_SIGNING_SHA256="$(python tools/release/prod_ads_preflight.py --normalize-pins)"
+          export TLS_PLAY_SIGNING_SHA256
+          python tools/release/prod_ads_preflight.py --inject
+          python tools/release/prod_ads_preflight.py --check
           printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
           unset ANDROID_KEYSTORE_B64
           test -s "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
@@ -206,6 +212,7 @@ jobs:
           fi
           python tools/qa_sim/release_export_check.py --aab "$output.aab"
           python scripts/ci/check_android_archives.py "$output.apk" "$output.aab"
+          python tools/release/check_16kb_alignment.py "$output.apk" "$output.aab"
       - name: Wipe release keystore
         if: always()
         run: |
@@ -248,6 +255,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -d .git ]]; then
+            git checkout -- data/config/ads_config.json || true
             git clean -fdX -- .godot .lint-demo-fixtures android/build android/.build_version build/rewarded_android_source.zip
           fi
           rm -rf -- "$RUNNER_TEMP/tls-release" "$RUNNER_TEMP/tls-godot-bin"

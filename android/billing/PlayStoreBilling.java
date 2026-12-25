@@ -11,6 +11,9 @@ import android.os.Handler;
 import android.os.SystemClock;
 
 import java.security.MessageDigest;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import android.os.Looper;
 import android.util.Log;
@@ -112,54 +115,114 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
             PackageManager manager = activity.getPackageManager();
             if (manager == null) return report.toString();
             try {
-                PackageInfo info = manager.getPackageInfo(name, PackageManager.GET_SIGNING_CERTIFICATES);
-                if (info != null && info.signingInfo != null) {
-                    Signature[] signers = info.signingInfo.getApkContentsSigners();
-                    JSONArray hashes = new JSONArray();
-                    if (signers != null) {
-                        for (Signature signer : signers) {
-                            if (signer == null) continue;
-                            byte[] bytes = signer.toByteArray();
-                            if (bytes == null || bytes.length == 0) continue;
-                            hashes.put(hex(MessageDigest.getInstance("SHA-256").digest(bytes)));
+                List<String> candidateHashes = new ArrayList<>();
+                JSONArray hashes = new JSONArray();
+                if (Build.VERSION.SDK_INT >= 28) {
+                    PackageInfo info = manager.getPackageInfo(name, PackageManager.GET_SIGNING_CERTIFICATES);
+                    if (info != null && info.signingInfo != null) {
+                        Signature[] apkSigners = info.signingInfo.getApkContentsSigners();
+                        if (apkSigners != null) {
+                            for (Signature signer : apkSigners) {
+                                String digest = sha256Hex(signer);
+                                if (digest != null) {
+                                    hashes.put(digest);
+                                    candidateHashes.add(digest);
+                                }
+                            }
+                        }
+                        if (!info.signingInfo.hasMultipleSigners()) {
+                            Signature[] history = info.signingInfo.getSigningCertificateHistory();
+                            if (history != null) {
+                                for (Signature signer : history) {
+                                    String digest = sha256Hex(signer);
+                                    if (digest != null && !candidateHashes.contains(digest)) {
+                                        candidateHashes.add(digest);
+                                    }
+                                }
+                            }
                         }
                     }
-                    report.put("signing_sha256", hashes);
+                }
+                report.put("signing_sha256", hashes);
+                try {
+                    String installer = null;
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        InstallSourceInfo source = manager.getInstallSourceInfo(name);
+                        if (source != null) {
+                            installer = source.getInstallingPackageName();
+                            if (Build.VERSION.SDK_INT >= 34) {
+                                String owner = source.getUpdateOwnerPackageName();
+                                if (owner != null) report.put("play_update_owner", PLAY.equals(owner));
+                            }
+                        }
+                    } else {
+                        installer = legacyInstaller(manager, name);
+                    }
+                    if (installer != null) report.put("play_installer", PLAY.equals(installer));
+                    if (PLAY.equals(installer)) {
+                        ApplicationInfo meta = manager.getApplicationInfo(name, PackageManager.GET_META_DATA);
+                        String pin = meta.metaData == null ? "" : meta.metaData.getString(PACKAGE + ".PLAY_SIGNER", "");
+                        Set<String> allowlist = parseAllowedSigners(pin);
+                        if (!allowlist.isEmpty() && !candidateHashes.isEmpty()) {
+                            report.put("play_signer_match", matchesAllowedSigner(allowlist, candidateHashes));
+                        }
+                    }
+                } catch (Exception | LinkageError unavailable) {
+                    // A missing installer is normal on restored or sideloaded devices.
                 }
             } catch (Exception | LinkageError unavailable) {
                 // Keep independently collected package and build data.
-            }
-            try {
-                String installer = null;
-                if (Build.VERSION.SDK_INT >= 30) {
-                    InstallSourceInfo source = manager.getInstallSourceInfo(name);
-                    if (source != null) {
-                        installer = source.getInstallingPackageName();
-                        if (Build.VERSION.SDK_INT >= 34) {
-                            String owner = source.getUpdateOwnerPackageName();
-                            if (owner != null) report.put("play_update_owner", PLAY.equals(owner));
-                        }
-                    }
-                } else {
-                    installer = legacyInstaller(manager, name);
-                }
-                if (installer != null) report.put("play_installer", PLAY.equals(installer));
-                if (PLAY.equals(installer)) {
-                    ApplicationInfo meta = manager.getApplicationInfo(name, PackageManager.GET_META_DATA);
-                    String pin = meta.metaData == null ? "" : meta.metaData.getString(PACKAGE + ".PLAY_SIGNER", "");
-                    JSONArray hashes = report.optJSONArray("signing_sha256");
-                    if (pin.matches("sha256:[a-fA-F0-9]{64}") && hashes != null && hashes.length() > 0) {
-                        report.put("play_signer_match", hashes.length() == 1
-                                && pin.substring(7).equalsIgnoreCase(hashes.optString(0)));
-                    }
-                }
-            } catch (Exception | LinkageError unavailable) {
-                // A missing installer is normal on restored or sideloaded devices.
             }
         } catch (Exception | LinkageError unavailable) {
             return "{}";
         }
         return report.toString();
+    }
+
+    private static String sha256Hex(Signature signer) {
+        if (signer == null) return null;
+        try {
+            byte[] bytes = signer.toByteArray();
+            if (bytes == null || bytes.length == 0) return null;
+            return hex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (Exception unavailable) {
+            return null;
+        }
+    }
+
+    static String normalizeFingerprint(String raw) {
+        if (raw == null) return "";
+        String clean = raw.replace(":", "").replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+        if (clean.startsWith("SHA256:")) clean = clean.substring(7);
+        return clean;
+    }
+
+    static Set<String> parseAllowedSigners(String raw) {
+        Set<String> allowlist = new LinkedHashSet<>();
+        if (raw == null) return allowlist;
+        String value = raw.trim();
+        if (value.regionMatches(true, 0, "sha256:", 0, 7)) value = value.substring(7);
+        if (value.trim().isEmpty()) return allowlist;
+        for (String entry : value.split("[,;]")) {
+            String clean = normalizeFingerprint(entry);
+            if (clean.matches("[A-F0-9]{64}")) allowlist.add(clean);
+        }
+        return allowlist;
+    }
+
+    static boolean matchesAllowedSigner(String rawAllowlist, Collection<String> certFingerprints) {
+        Set<String> allowlist = parseAllowedSigners(rawAllowlist);
+        return matchesAllowedSigner(allowlist, certFingerprints);
+    }
+
+    static boolean matchesAllowedSigner(Set<String> allowlist, Collection<String> certFingerprints) {
+        if (allowlist == null || allowlist.isEmpty()) return true;
+        if (certFingerprints == null || certFingerprints.isEmpty()) return false;
+        for (String cert : certFingerprints) {
+            String clean = normalizeFingerprint(cert);
+            if (!clean.isEmpty() && allowlist.contains(clean)) return true;
+        }
+        return false;
     }
 
     @SuppressWarnings("deprecation") // API 29 has no getInstallSourceInfo.
