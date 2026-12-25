@@ -300,10 +300,23 @@ func _connect(vb: Node, node_name: String, cb: Callable) -> void:
 		b.pressed.connect(cb)
 	if not b.pressed.is_connected(UISFX.click):
 		b.pressed.connect(UISFX.click)
-	if not b.pressed.is_connected(UISFX.press_pulse):
-		b.pressed.connect(UISFX.press_pulse.bind(b))
+	if not b.pressed.is_connected(_press_feedback):
+		b.pressed.connect(_press_feedback.bind(b))
 	if not b.mouse_entered.is_connected(UISFX.hover):
 		b.mouse_entered.connect(UISFX.hover)
+
+func _press_feedback(control: Control) -> void:
+	if not is_instance_valid(control) or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		return
+	if control.has_meta(&"_press_tw"):
+		var old: Variant = control.get_meta(&"_press_tw")
+		if old is Tween and (old as Tween).is_valid():
+			(old as Tween).kill()
+	control.pivot_offset = control.size * 0.5
+	control.scale = Vector2(UISFX.PRESS_SCALE, UISFX.PRESS_SCALE)
+	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	tw.tween_property(control, "scale", Vector2.ONE, 0.09).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	control.set_meta(&"_press_tw", tw)
 
 func _leave_menu(path: String) -> void:
 	if _leaving or not is_visible_in_tree() or is_instance_valid(_confirm):

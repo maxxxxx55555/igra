@@ -13,7 +13,14 @@ var ground: _Physics.Ground
 var _models: Script
 var _rng := RandomNumberGenerator.new()
 static var _compact_pole: ArrayMesh
+static var _compact_poles: Dictionary = {}
 static var _pole_family := -1
+static var _shared_lamp: CylinderMesh
+static var _shared_halo_quad: QuadMesh
+static var _lamp_model_cache: Dictionary = {}
+static var _soaked_cache: Dictionary = {}
+static var _bark_mat_cache: StandardMaterial3D
+static var _bollard_mat_cache: Dictionary = {}
 enum Post { CURVED, GARDEN, CIVIC, MAST }
 # Each arm meets the same wire lug and light socket. Only the neck bends.
 const GARDEN_ARM: Array[Vector3] = [Vector3(0, 3.95, 0), Vector3(0, 4.3, 0), Vector3(0.22, 4.69, 0), Vector3(0.58, 4.84, 0), Vector3(0.94, 4.77, 0), Vector3(1.16, 4.44, 0)]
@@ -35,7 +42,7 @@ class StreetGrade extends _Physics.Ground:
 var _pole: Mesh
 var _lamp: CylinderMesh
 var _bench: Mesh
-var _trunk: CylinderMesh
+var _trunk_height: float = 2.5
 var _leaf: Mesh
 var _cone: Mesh
 
@@ -103,7 +110,10 @@ func _ready() -> void:
 		_models = load(library_path) as Script
 	_rng.seed = random_seed if random_seed != 0 else hash(str(global_position))
 	_init_meshes()
-	call_deferred("build")
+	if is_instance_valid(UIManager) and UIManager.is_boot_curtain_active():
+		call_deferred("_start_build")
+	else:
+		call_deferred("build")
 
 ## Segment counts of the batched props: a bulb of 8 x 4 is 64 triangles.
 const BULB_SEGMENTS := 8
@@ -112,19 +122,16 @@ const POST_SEGMENTS := 8
 
 func _init_meshes() -> void:
 	_pole = _HARDWARE.pole_mesh()
-	_lamp = CylinderMesh.new()
-	_lamp.top_radius = 0.08
-	_lamp.bottom_radius = 0.072
-	_lamp.height = 0.044
-	_lamp.radial_segments = BULB_SEGMENTS
-	_lamp.rings = BULB_RINGS
+	if _shared_lamp == null:
+		_shared_lamp = CylinderMesh.new()
+		_shared_lamp.top_radius = 0.08
+		_shared_lamp.bottom_radius = 0.072
+		_shared_lamp.height = 0.044
+		_shared_lamp.radial_segments = BULB_SEGMENTS
+		_shared_lamp.rings = BULB_RINGS
+	_lamp = _shared_lamp
 	_bench = DETAIL.module(&"bench_bin")
-	_trunk = CylinderMesh.new()
-	_trunk.top_radius = 0.12
-	_trunk.bottom_radius = 0.18
-	_trunk.height = 2.5
-	_trunk.radial_segments = POST_SEGMENTS
-	_trunk.rings = 1
+	_trunk_height = 2.5
 	_cone = DETAIL.module(&"bollard")
 
 ## P2 (EMISSIVE FIX + PERF wave): D1 draw calls measured 234 with full
@@ -136,6 +143,13 @@ func _init_meshes() -> void:
 var _low_tier: bool = false
 ## Milliseconds the deferred build() took (props, lamps, skyline), for WorldRuntime.get_last_load_stats().
 var build_ms: float = 0.0
+var chunk_progress: float = 0.0
+const _POLE_BUDGET_MS := 14.0
+var _build_accum_usec: int = 0
+var _build_phase: int = 0
+var _build_sb: Node
+var _slot_queue: Array[Array] = []
+var _slot_idx: int = 0
 
 ## A pole pair, and with it a bench, a tree or a cone now and then, every 16 m of a road whatever the tile size of the street is (the walk is built of 2 m tiles, and a step counted in tiles put every pole in the first third).
 const POLE_SPACING_M: float = 16.0
@@ -148,11 +162,121 @@ static func pole_distances(length: float) -> PackedFloat32Array:
 
 var _room_keepouts: Array[Rect2] = []
 
+func _schedule_step() -> void:
+	if is_inside_tree() and not is_queued_for_deletion():
+		var tree := get_tree()
+		if tree != null and not tree.process_frame.is_connected(_step_build):
+			tree.process_frame.connect(_step_build, CONNECT_ONE_SHOT)
+
+func _start_build() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	var sb: Node = get_node_or_null(street_builder_path)
+	if sb == null:
+		return
+	_build_sb = sb
+	_build_accum_usec = 0
+	_build_phase = 0
+	_slot_queue.clear()
+	_slot_idx = 0
+	chunk_progress = 0.05
+	var t0 := Time.get_ticks_usec()
+	_low_tier = int(SettingsManager.get_setting("graphics_tier", 2)) == 0
+	var district_id: StringName = sb.get("district_id") if "district_id" in sb else &""
+	_district_id = district_id
+	ground = StreetGrade.new(sb as StreetBuilder)
+	_build_skyline(sb, district_id)
+	_build_interiors(DistrictArchitect11.blueprint(district_id), sb)
+	ground.reserved.append_array(_room_keepouts)
+	ground.reserved.append_array(get_node("Skyline").get_footprints())
+	_reserve_frontage()
+	for road in sb.roads:
+		var distances := pole_distances(float(road.get("length", 0.0)))
+		for s in distances.size():
+			_slot_queue.append([road, s, distances[s]])
+	_build_accum_usec += Time.get_ticks_usec() - t0
+	_build_phase = 1
+	chunk_progress = 0.25
+	_schedule_step()
+
+func _step_build() -> void:
+	if not is_inside_tree() or is_queued_for_deletion() or not is_instance_valid(_build_sb):
+		_build_sb = null
+		_slot_queue.clear()
+		return
+	var sb := _build_sb
+	var t0 := Time.get_ticks_usec()
+	if _build_phase == 1:
+		var total := maxi(1, _slot_queue.size())
+		while _slot_idx < _slot_queue.size():
+			var entry: Array = _slot_queue[_slot_idx]
+			var road: Dictionary = entry[0]
+			var s: int = int(entry[1])
+			var dist: float = float(entry[2])
+			var pos: Vector3 = sb.road_pos_at(road, dist)
+			_spawn_pole_pair(pos, road, _district_id)
+			var slot_ok: bool = not _low_tier or s % 2 == 0
+			if slot_ok and _rng.randf() < 0.30 * density:
+				_spawn_bench(pos, road)
+			if slot_ok and _rng.randf() < 0.25 * density:
+				_spawn_tree(pos, road)
+			if slot_ok and _rng.randf() < 0.15 * density:
+				_spawn_cone(pos, road)
+			_slot_idx += 1
+			if float(Time.get_ticks_usec() - t0) / 1000.0 >= _POLE_BUDGET_MS:
+				break
+		_build_accum_usec += Time.get_ticks_usec() - t0
+		chunk_progress = 0.25 + 0.45 * (float(_slot_idx) / float(total))
+		if _slot_idx >= _slot_queue.size():
+			_slot_queue.clear()
+			_build_phase = 2
+		_schedule_step()
+		return
+	if _build_phase == 2:
+		_fill_lamp_gaps(sb, _district_id)
+		_build_streetlight_multimesh()
+		_reserve_street_slots()
+		var motes: Node = preload("res://scripts/effects/dust_motes.gd").new()
+		add_child(motes)
+		_tune_motes(motes)
+		_build_accum_usec += Time.get_ticks_usec() - t0
+		_build_phase = 3
+		chunk_progress = 0.80
+		_schedule_step()
+		return
+	if _build_phase == 3:
+		_finish_dressing(sb)
+		_build_accum_usec += Time.get_ticks_usec() - t0
+		_build_sb = null
+		_build_phase = 4
+		chunk_progress = 1.0
+		build_ms = maxf(0.001, float(_build_accum_usec) / 1000.0)
+		_finish_street.call_deferred()
+
+func _finish_dressing(sb: Node) -> void:
+	var dressing: Node3D = preload("res://scripts/world/district_dressing.gd").new()
+	dressing.name = "DistrictDressing"
+	add_child(dressing)
+	dressing.call("build", _district_id, sb)
+	if int(SettingsManager.get_setting("graphics_tier", 2)) <= 2:
+		# The iron of a closed cover is flush with asphalt at grazing
+		# angles. Never touch the shaft, warning posts or collision.
+		for i in 3:
+			var cover := dressing.get_node_or_null("Manhole%d" % i)
+			if cover != null and not cover.get("open_well"):
+				for child in cover.get_children():
+					if child is MeshInstance3D and child.mesh is CylinderMesh:
+						child.visibility_range_end = 17.0
+						child.visibility_range_end_margin = 0.5
+
 func build() -> void:
 	var started: int = Time.get_ticks_usec()
 	var sb: Node = get_node_or_null(street_builder_path)
 	if sb == null:
 		return
+	_slot_queue.clear()
+	_build_sb = null
+	_build_phase = 4
 	_low_tier = int(SettingsManager.get_setting("graphics_tier", 2)) == 0
 	var district_id: StringName = sb.get("district_id") if "district_id" in sb else &""
 	_district_id = district_id
@@ -180,21 +304,9 @@ func build() -> void:
 	var motes: Node = preload("res://scripts/effects/dust_motes.gd").new()
 	add_child(motes)
 	_tune_motes(motes)
-	var dressing: Node3D = preload("res://scripts/world/district_dressing.gd").new()
-	dressing.name = "DistrictDressing"
-	add_child(dressing)
-	dressing.call("build", district_id, sb)
+	_finish_dressing(sb)
 	_finish_street.call_deferred()
-	if int(SettingsManager.get_setting("graphics_tier", 2)) <= 2:
-		# The iron of a closed cover is flush with asphalt at grazing
-		# angles. Never touch the shaft, warning posts or collision.
-		for i in 3:
-			var cover := dressing.get_node_or_null("Manhole%d" % i)
-			if cover != null and not cover.get("open_well"):
-				for child in cover.get_children():
-					if child is MeshInstance3D and child.mesh is CylinderMesh:
-						child.visibility_range_end = 17.0
-						child.visibility_range_end_margin = 0.5
+	chunk_progress = 1.0
 	build_ms = float(Time.get_ticks_usec() - started) / 1000.0
 
 # Two setpieces need an actual pavement rather than a generic patch of
@@ -539,7 +651,9 @@ const _LAMP_HEAD_OFFSET := Vector3(1.16, 4.2, 0.0)
 ## hero pole. Eight smooth-normal sides on thick vertical steel retain
 ## the profile without doubling the batches or touching the mesh asset.
 static func _batched_pole_mesh(family: Post = Post.CURVED) -> ArrayMesh:
-	if _compact_pole != null and _pole_family == family:
+	if _compact_poles.has(family):
+		_compact_pole = _compact_poles[family] as ArrayMesh
+		_pole_family = family
 		return _compact_pole
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -578,6 +692,7 @@ static func _batched_pole_mesh(family: Post = Post.CURVED) -> ArrayMesh:
 	st.generate_tangents()
 	_pole_family = family
 	_compact_pole = st.commit()
+	_compact_poles[family] = _compact_pole
 	return _compact_pole
 
 
@@ -589,6 +704,9 @@ static func _lamp_model(provider: Script, key: StringName) -> Mesh:
 	var model := fitted_model(provider, key, AABB(Vector3(-1.3, 0, -1.3), Vector3(2.6, 4.52, 2.6)))
 	if model == null or model.get_aabb().end.y < socket.y:
 		return null
+	var cache_key := "%s|%d" % [key, model.get_instance_id()]
+	if _lamp_model_cache.has(cache_key):
+		return _lamp_model_cache[cache_key] as Mesh
 	var head := Vector3.ZERO
 	var best := INF
 	for surface in model.get_surface_count():
@@ -601,6 +719,7 @@ static func _lamp_model(provider: Script, key: StringName) -> Mesh:
 				best = distance
 				head = vert
 	if best > 0.94 * 0.94:
+		_lamp_model_cache[cache_key] = null
 		return null
 	# A socket-sized correction at the top is preferable to an unsupported
 	# glowing disc. Keep the importer pivot grounded; adjust horizontal only.
@@ -611,6 +730,7 @@ static func _lamp_model(provider: Script, key: StringName) -> Mesh:
 		st.append_from(model, surface, Transform3D(Basis.IDENTITY, shift))
 		st.set_material(model.surface_get_material(surface))
 		st.commit(out)
+	_lamp_model_cache[cache_key] = out
 	return out
 
 
@@ -668,9 +788,10 @@ func _build_streetlight_multimesh() -> void:
 	add_child(lamp_mmi)
 	var halo_mm := MultiMesh.new()
 	halo_mm.transform_format = MultiMesh.TRANSFORM_3D
-	var halo_quad := QuadMesh.new()
-	halo_quad.size = Vector2(_HALO_M, _HALO_M)
-	halo_mm.mesh = halo_quad
+	if _shared_halo_quad == null:
+		_shared_halo_quad = QuadMesh.new()
+		_shared_halo_quad.size = Vector2(_HALO_M, _HALO_M)
+	halo_mm.mesh = _shared_halo_quad
 	halo_mm.instance_count = _lamp_local_positions.size()
 	for i in _lamp_local_positions.size():
 		halo_mm.set_instance_transform(i, Transform3D(Basis(), _lamp_local_positions[i] + _LAMP_HEAD_OFFSET))
@@ -819,6 +940,12 @@ func _leaf_material() -> ShaderMaterial:
 	return _leaf_mat
 
 func _exit_tree() -> void:
+	if is_inside_tree():
+		var tree := get_tree()
+		if tree != null and tree.process_frame.is_connected(_step_build):
+			tree.process_frame.disconnect(_step_build)
+	_build_sb = null
+	_slot_queue.clear()
 	_LampHead.stop_ramp(_lamp_ramp)
 	_lamp_ramp = null
 	if EventBus != null:
@@ -965,7 +1092,10 @@ func _build_prop_multimesh() -> void:
 		else:
 			_build_dead_trees()
 	if not _cone_positions.is_empty():
-		_build_one_multimesh(_cone_positions, _cone, DETAIL.weathered(_bollard_tint()), "ConesBatched")
+		var btint := _bollard_tint()
+		if not _bollard_mat_cache.has(btint):
+			_bollard_mat_cache[btint] = DETAIL.weathered(btint)
+		_build_one_multimesh(_cone_positions, _cone, _bollard_mat_cache[btint] as Material, "ConesBatched")
 
 ## A scanned bench keeps its own grain but not the sheen of dry varnish, which turns it bone white in the torch.
 static func _soaked(bench: Mesh) -> StandardMaterial3D:
@@ -974,16 +1104,20 @@ static func _soaked(bench: Mesh) -> StandardMaterial3D:
 	var own := bench.surface_get_material(0) as StandardMaterial3D
 	if own == null:
 		return null
+	var key := own.get_instance_id()
+	if _soaked_cache.has(key):
+		return _soaked_cache[key] as StandardMaterial3D
 	var wet := own.duplicate() as StandardMaterial3D
 	wet.albedo_color = own.albedo_color * Color(0.80, 0.82, 0.86)
 	wet.metallic_specular = 0.22
+	_soaked_cache[key] = wet
 	return wet
 
 func _build_dead_trees() -> void:
 	if _district_id == &"suburbs":
-		_trunk.height = 2.28
+		_trunk_height = 2.28
 	_leaf = _TreeMeshes.build()
-	_build_one_multimesh(_tree_positions, _TreeMeshes.trunk(_trunk.height), _bark_material(), "TreeTrunksBatched")
+	_build_one_multimesh(_tree_positions, _TreeMeshes.trunk(_trunk_height), _bark_material(), "TreeTrunksBatched")
 	_build_one_multimesh(_tree_positions, _leaf, _leaf_material(), "TreeLeavesBatched")
 
 # Two shared one-surface meshes for the whole avenue. Variation comes from
@@ -1014,17 +1148,18 @@ func _bollard_tint() -> Color:
 ## Charcoal bark, soaked. The UVs stretch along every limb (tree_meshes.gd GRAIN), which draws the grit of the
 ## street's own relief map out into the plaited ridges of old bark: no map is loaded for the trees alone.
 func _bark_material() -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.albedo_texture = _BARK_ALBEDO
-	mat.albedo_color = _BARK_TONE
-	mat.normal_enabled = true
-	mat.normal_texture = _BARK_NORMAL
-	mat.normal_scale = _BARK_RELIEF
-	mat.roughness = _BARK_ROUGHNESS
-	mat.metallic_specular = _BARK_GLOSS
-	return mat
+	if _bark_mat_cache == null:
+		_bark_mat_cache = StandardMaterial3D.new()
+		_bark_mat_cache.vertex_color_use_as_albedo = true
+		_bark_mat_cache.vertex_color_is_srgb = true
+		_bark_mat_cache.albedo_texture = _BARK_ALBEDO
+		_bark_mat_cache.albedo_color = _BARK_TONE
+		_bark_mat_cache.normal_enabled = true
+		_bark_mat_cache.normal_texture = _BARK_NORMAL
+		_bark_mat_cache.normal_scale = _BARK_RELIEF
+		_bark_mat_cache.roughness = _BARK_ROUGHNESS
+		_bark_mat_cache.metallic_specular = _BARK_GLOSS
+	return _bark_mat_cache
 
 # Change the fixture's proportions, not its material batch.
 func _street_scale(node_name: String, index: int) -> Vector3:
@@ -1065,7 +1200,7 @@ func _build_one_multimesh(positions: Array[Vector3], mesh: Mesh, material: Mater
 			turn = 2.39996 * i + at.z * 0.076
 		if node_name == "TreeLeavesBatched":
 			# Join the scaled fork root to the real top of its trunk.
-			at.y = ground.height(at) + _trunk.height - _TreeMeshes.TRUNK_TOP_Y * scale3.y
+			at.y = ground.height(at) + _trunk_height - _TreeMeshes.TRUNK_TOP_Y * scale3.y
 			turn = i * 2.39996
 		var pose := Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(scale3), at)
 		cells[cell].append(pose)

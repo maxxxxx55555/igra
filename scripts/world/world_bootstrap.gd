@@ -70,7 +70,7 @@ func _scene_ready() -> void:
 		if DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
 			_curtain = scene as Control
 			_bar = scene.get_node_or_null(^"BootCurtain/Panel/VBox/Bar") as ProgressBar
-			_deadline_ms = Time.get_ticks_msec() + 4500
+			_deadline_ms = Time.get_ticks_msec() + 8500
 			_warm = _LOADER.new()
 			_warm.request_material_samples()
 			if is_instance_valid(_curtain) and _curtain.has_method("set_stage"):
@@ -110,7 +110,16 @@ func _process(_delta: float) -> void:
 	_warm_view.name = "MaterialWarmup"
 	_warm_view.size = Vector2i(96, 64)
 	_warm_view.world_3d = World3D.new()
-	_warm_view.positional_shadow_atlas_size = 0
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	sky.sky_material = ProceduralSkyMaterial.new()
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.fog_enabled = true
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	_warm_view.world_3d.environment = env
+	_warm_view.positional_shadow_atlas_size = 512
 	_warm_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -120,11 +129,17 @@ func _process(_delta: float) -> void:
 	_warm_view.add_child(key)
 	var spot := SpotLight3D.new()
 	spot.spot_range = 14.0
+	spot.shadow_enabled = int(SettingsManager.get_setting("shadows", 2)) > 0
 	_warm_view.add_child(spot)
+	var glow := OmniLight3D.new()
+	glow.omni_range = 14.0
+	glow.light_energy = 0.05
+	glow.shadow_enabled = false
+	_warm_view.add_child(glow)
 	var cube := BoxMesh.new()
 	for i in materials.size():
 		var item: GeometryInstance3D
-		if i < 4:
+		if i < 4 or i == 12:
 			var batch := MultiMesh.new()
 			batch.transform_format = MultiMesh.TRANSFORM_3D
 			batch.use_colors = true
@@ -145,6 +160,21 @@ func _process(_delta: float) -> void:
 		item.position = Vector3(float(i % 4) * 1.25 - 1.875, 0.77 if i < 4 else -0.77, -9.0)
 		item.rotation.x = 0.2
 		_warm_view.add_child(item)
+	# Warm StandardMaterial3D PBR variants actually rendered in D1 (vertex-colored bark/props + normal-mapped world triplanar)
+	for v in 2:
+		var pbr := StandardMaterial3D.new()
+		pbr.normal_enabled = true
+		pbr.roughness = 0.85
+		if v == 0:
+			pbr.vertex_color_use_as_albedo = true
+			pbr.vertex_color_is_srgb = true
+		else:
+			pbr.uv1_world_triplanar = true
+		var sm := MeshInstance3D.new()
+		sm.mesh = cube
+		sm.material_override = pbr
+		sm.position = Vector3(-0.75 + float(v) * 1.5, 0.0, -9.0)
+		_warm_view.add_child(sm)
 	add_child(_warm_view)
 	RenderingServer.frame_post_draw.connect(_finish_draw, CONNECT_ONE_SHOT)
 

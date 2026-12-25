@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## One decision before play; the live guide owns subsequent hints.
-const TRANSITION_SECONDS := 0.18
+const TRANSITION_SECONDS := 0.14
 const _TOUCH_LAYOUT := preload("res://scripts/ui/hud_touch_layout.gd")
 const PANELS: Array[Dictionary] = [
 	{"img": "res://assets/textures/onboard_v2/onboard_02_light_256x144.webp", "caption": "ONBOARD_01_CAPTION"}
@@ -205,6 +205,8 @@ func _build() -> void:
 	InputService.guard_button(_next)
 	_next.pressed.connect(_on_next)
 	btn_row.add_child(_next)
+	_skip.focus_neighbor_right = _skip.get_path_to(_next)
+	_next.focus_neighbor_left = _next.get_path_to(_skip)
 	_fit_plate()
 
 
@@ -232,14 +234,19 @@ func _on_language_changed(_language: String) -> void:
 func _show_panel() -> void:
 	_art.texture = load(PANELS[0]["img"]) as Texture2D
 	_on_language_changed(LocalizationManager.current_lang)
+	if is_instance_valid(_next) and _next.is_inside_tree():
+		_next.grab_focus()
 	if _transition != null and _transition.is_valid():
 		_transition.kill()
 	if SettingsManager.get_setting("reduce_ui_motion", false):
+		_card.modulate.a = 1.0
 		_art.modulate.a = 1.0
 		_caption.modulate.a = 1.0
 		return
 	_transition = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	_transition.set_ignore_time_scale(true).set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_card.modulate.a = 0.0
+	_transition.tween_property(_card, "modulate:a", 1.0, TRANSITION_SECONDS)
 	for item: Control in [_art, _caption]:
 		item.modulate.a = 0.0
 		_transition.tween_property(item, "modulate:a", 1.0, TRANSITION_SECONDS)

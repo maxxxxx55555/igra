@@ -46,7 +46,15 @@ const _SAMPLES := [
 	["rain_streak", {}],
 	["street_wire", {}],
 	["muzzle_flare", {}],
+	["soviet_window", {}],
+	["monster_sculpt", {}],
 ]
+
+static var _script_dep_cache: Dictionary = {}
+var _preload_path := ""
+var _preload_queue: Array[String] = []
+var _preload_index := 0
+var _preload_scripts: Array[Resource] = []
 
 func request_material_samples() -> void:
 	for sample: Array in _SAMPLES:
@@ -107,20 +115,106 @@ func take_scene(path: String) -> PackedScene:
 	_wanted.erase(path)
 	return scene
 
-func _preload_scene_scripts(path: String, scripts: Array[Resource], seen: Dictionary) -> void:
+func begin_scene_preload(path: String) -> bool:
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return false
+	if _cache.has(path) or _pending.has(path):
+		_preload_path = ""
+		_preload_queue.clear()
+		_preload_index = 0
+		return true
+	var deps: Array[String] = []
+	_collect_script_deps(path, deps, {})
+	_preload_path = path
+	_preload_queue = deps
+	_preload_index = 0
+	_preload_scripts.clear()
+	return true
+
+func step_scene_preload(budget_ms: float = 16.0) -> float:
+	if _preload_path.is_empty():
+		return 1.0
+	var total := _preload_queue.size()
+	if total == 0:
+		return 1.0
+	var start_usec := Time.get_ticks_usec()
+	while _preload_index < total:
+		var dep_path := _preload_queue[_preload_index]
+		_preload_index += 1
+		var res := load(dep_path)
+		if res != null:
+			_preload_scripts.append(res)
+		if float(Time.get_ticks_usec() - start_usec) / 1000.0 >= budget_ms:
+			break
+	return clampf(float(_preload_index) / float(total), 0.0, 1.0)
+
+func finish_scene_request(path: String) -> bool:
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return false
+	var added := not _wanted.has(path)
+	if added:
+		_wanted.append(path)
+	if _cache.has(path) or _pending.has(path):
+		_preload_path = ""
+		_preload_queue.clear()
+		_preload_index = 0
+		_preload_scripts.clear()
+		return true
+	while _preload_index < _preload_queue.size():
+		var dep_path := _preload_queue[_preload_index]
+		_preload_index += 1
+		var res := load(dep_path)
+		if res != null:
+			_preload_scripts.append(res)
+	if ResourceLoader.load_threaded_request(path, "", false) == OK:
+		var kept: Array[Resource] = []
+		kept.assign(_preload_scripts)
+		_compiling[path] = kept
+		_pending.append(path)
+		_preload_path = ""
+		_preload_queue.clear()
+		_preload_index = 0
+		_preload_scripts.clear()
+		return true
+	_preload_path = ""
+	_preload_queue.clear()
+	_preload_index = 0
+	_preload_scripts.clear()
+	if added:
+		_wanted.erase(path)
+	return false
+
+func _collect_script_deps(path: String, out: Array[String], seen: Dictionary) -> void:
 	if seen.has(path):
 		return
 	seen[path] = true
+	if _script_dep_cache.has(path):
+		for cached_dep: String in _script_dep_cache[path]:
+			if not seen.has(cached_dep):
+				seen[cached_dep] = true
+				out.append(cached_dep)
+		return
+	var local_deps: Array[String] = []
 	for dependency in ResourceLoader.get_dependencies(path):
 		var dep_path := dependency.get_slice("::", dependency.get_slice_count("::") - 1)
 		if dep_path.ends_with(".gd"):
+			if not local_deps.has(dep_path):
+				local_deps.append(dep_path)
 			if not seen.has(dep_path):
 				seen[dep_path] = true
-				var res := load(dep_path)
-				if res != null:
-					scripts.append(res)
+				out.append(dep_path)
 		elif dep_path.ends_with(".tscn") and ResourceLoader.exists(dep_path):
-			_preload_scene_scripts(dep_path, scripts, seen)
+			_collect_script_deps(dep_path, out, seen)
+	if not local_deps.is_empty():
+		_script_dep_cache[path] = local_deps
+
+func _preload_scene_scripts(path: String, scripts: Array[Resource], seen: Dictionary) -> void:
+	var deps: Array[String] = []
+	_collect_script_deps(path, deps, seen)
+	for dep_path: String in deps:
+		var res := load(dep_path)
+		if res != null:
+			scripts.append(res)
 
 func _request(path: String) -> bool:
 	if _cache.has(path) or _pending.has(path) or not ResourceLoader.exists(path):
@@ -171,6 +265,10 @@ func pending_count() -> int:
 ## At engine shutdown there may be no further process_frame to poll.
 func clear() -> void:
 	retire()
+	_preload_path = ""
+	_preload_queue.clear()
+	_preload_index = 0
+	_preload_scripts.clear()
 	while not _pending.is_empty():
 		var path: String = _pending.pop_back()
 		if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:

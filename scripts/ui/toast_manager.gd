@@ -427,10 +427,10 @@ func _animate(row: Control, instant: bool) -> void:
 	row.modulate.a = 1.0
 	if not instant:
 		row.modulate.a = 0.0
-		row.scale = Vector2(0.85, 0.85)
+		row.scale = Vector2(0.94, 0.94)
 		tw.tween_callback(func() -> void: row.pivot_offset = row.size / 2.0)
 		tw.tween_property(row, "modulate:a", 1.0, FADE_IN)
-		tw.parallel().tween_property(row, "scale", Vector2.ONE, FADE_IN).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(row, "scale", Vector2.ONE, FADE_IN).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(HOLD)
 	if not instant:
 		tw.tween_property(row, "modulate:a", 0.0, FADE_OUT)

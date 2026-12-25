@@ -253,7 +253,7 @@ func _boot_waiting() -> bool:
 
 func _on_boot_streets_ready() -> void:
 	_boot_street_ready = true
-	update_boot_curtain(88.0, "LOADING_STAGE_WARMUP")
+	update_boot_curtain(74.0, "LOADING_STAGE_DISTRICT")
 
 
 func _process(delta: float) -> void:
@@ -273,8 +273,13 @@ func _process(delta: float) -> void:
 		if now < _boot_deadline_ms:
 			return
 	elif _boot_waiting() and now < _boot_deadline_ms:
-		if is_instance_valid(_boot_bar):
-			_boot_bar.value = maxf(_boot_bar.value, minf(96.0, _boot_bar.value + delta * 18.0))
+		var props_done := not is_instance_valid(_boot_props) or float(_boot_props.get("build_ms")) > 0.0
+		if not props_done and is_instance_valid(_boot_props):
+			var pfrac := clampf(float(_boot_props.get("chunk_progress")), 0.0, 1.0)
+			update_boot_curtain(72.0 + pfrac * 10.0, "LOADING_STAGE_DISTRICT")
+		elif is_instance_valid(_boot_bar):
+			update_boot_curtain(82.0, "LOADING_STAGE_WARMUP")
+			_boot_bar.value = maxf(_boot_bar.value, minf(95.0, _boot_bar.value + delta * 18.0))
 		return
 	_finish_boot_curtain()
 
@@ -304,8 +309,8 @@ func _reveal_menu() -> void:
 	_boot_fade = _boot_curtain.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	_boot_fade.set_ignore_time_scale(true)
 	# Keep the first layout pass underneath the opaque artwork.
-	_boot_fade.tween_interval(0.04)
-	_boot_fade.tween_property(_boot_curtain, "modulate:a", 0.0, 0.38).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_boot_fade.tween_interval(0.02)
+	_boot_fade.tween_property(_boot_curtain, "modulate:a", 0.0, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_boot_fade.tween_callback(_boot_curtain.hide)
 	_boot_fade.tween_callback(_boot_curtain.queue_free)
 	_boot_fade.finished.connect(_forget_boot_curtain)
@@ -474,7 +479,7 @@ func back() -> void:
 func _input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel") and not event.is_action_pressed("ui_pause"):
 		return
-	if get_tree().has_group(&"modal_screens") or _topmost_closable() in [&"journal", &"codex", &"workbench", &"inventory"]:
+	if get_tree().has_group(&"modal_screens") or _topmost_closable() in [&"journal", &"codex", &"workbench", &"inventory", &"skill_tree", &"settings", &"new_game_plus", &"city_map", &"district_map"]:
 		get_viewport().set_input_as_handled()
 		back()
 

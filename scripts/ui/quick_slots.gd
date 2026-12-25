@@ -35,9 +35,9 @@ static func pulse(slot: Control, calm: bool) -> void:
 		if old is Tween and (old as Tween).is_valid():
 			(old as Tween).kill()
 	art.pivot_offset = art.size * 0.5
-	art.scale = Vector2.ONE * 0.84
+	art.scale = Vector2.ONE * 0.88
 	var tween := art.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tween.tween_property(art, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(art, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	art.set_meta(&"slot_pulse", tween)
 
 ## Stateless: the inventory screen owns the settings signal and disconnects on
