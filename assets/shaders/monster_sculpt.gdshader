@@ -29,6 +29,9 @@ uniform float flutter = 0.018;
 // The torch dies with the square of the distance, and past a few metres skin, bone and cloth would all sink into one black shape.
 // The hide gives some of it back out there. It gives off nothing itself: without a light it stays as black as before.
 uniform float carry = 0.27;
+// How much more of the moonlit edge and of the wet a small or a black body needs to be made out down the street. It scales `moon`, so it
+// goes out with it.
+uniform float reach = 1.0;
 // The lamps that are no light of the engine (scripts/world/lamp_ground.gd): what walks through a pool of light stands in it.
 uniform sampler2D lamp_map : filter_linear, repeat_disable, hint_default_black;
 uniform vec4 lamp_rect = vec4(0.0, 0.0, 0.01, 0.01);
@@ -68,6 +71,8 @@ void vertex() {
 	skin_tint = COLOR.rgb * COLOR.rgb * (pigment * give);
 	float light = luma(skin_tint);
 	skin_tint = mix(vec3(light), skin_tint, chroma) * balance / (1.0 + knee * light);
+	// Black cloth and burnt crust would swallow every light past a few metres. Nothing wet is that black: far off they keep a dull floor.
+	skin_tint += vec3(0.0260, 0.0285, 0.0320) * smoothstep(3.0, 7.0, away);
 	street = vec3(0.0);
 	if (lamp_light.r > 0.0) {
 		vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -177,9 +182,18 @@ void fragment() {
 		// What is no wider than the line itself, a claw or a rag, takes its average: it would only break into dots.
 		float line = mix((1.0 - smoothstep(0.7, 2.2, graze / pace)) * smoothstep(0.20, 0.55, edge), 0.35, smoothstep(0.5, 1.2, pace)) * smoothstep(0.05, 0.50, open);
 		float up = dot(form, zenith);
+		float spot = smoothstep(5.0, 13.0, -VERTEX.z);
 		float close = edge * edge * edge * open * 0.45 * (0.35 + 0.65 * soak) * (0.35 + 0.65 * smoothstep(-0.35, 0.6, up));
-		line *= (0.16 + 0.32 * smoothstep(-0.25, 0.75, up)) * mix(1.0, 2.4, smoothstep(7.0, 14.0, -VERTEX.z));
+		line *= (0.20 + 0.32 * smoothstep(-0.25, 0.75, up)) * mix(1.2, 2.6 * reach, spot);
 		glow += mix(vec3(0.20, 0.30, 0.44) * close, vec3(0.25, 0.31, 0.39) * line, smoothstep(4.0, 9.0, -VERTEX.z)) * moon;
+		// The wet mirrors the pale cloud overhead: broken points of light on the crests that part damp hide from dry cloth, where the
+		// blurred relief alone would leave one flat tone. A fight needs them most; at spotting range the outline does the work.
+		if (off > 0.0) {
+			vec3 crest = normalize(form + 1.7 * (n - normalize(NORMAL)));
+			float cloud = smoothstep(0.10, 0.85, dot(reflect(-normalize(VIEW), crest), zenith));
+			float glint = cloud * cloud * (0.12 + 0.88 * soak) * (0.30 + 0.70 * edge) * mix(0.35, 1.0, high) * open;
+			glow += vec3(0.27, 0.32, 0.38) * (glint * off * mix(3.2, 0.9 * reach, spot) * moon);
+		}
 	}
 	EMISSION = glow;
 }

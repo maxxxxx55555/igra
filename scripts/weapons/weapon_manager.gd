@@ -38,19 +38,29 @@ const _Effects := preload("res://scripts/effects/vfx_pool.gd")
 const _Cases := preload("res://scripts/effects/shell_eject.gd")
 ## Where the drawn weapon sits in the camera's frame. Both hands hold it, so it stands at arm's length: the grips are in the picture,
 ## and the sleeves and the butt of a long gun leave it at the bottom edge, where an end in plain view would float.
-## All of it stands between the phone's hotbar and its buttons and under the crosshair.
+## All of it stands right of the row of slots and under the crosshair.
 const HOLD: Dictionary = {
-	&"pistol": Vector3(0.205, -0.175, -0.36),
-	&"rifle": Vector3(0.194, -0.198, -0.272),
-	&"shotgun": Vector3(0.184, -0.198, -0.284),
+	&"pistol": Vector3(0.271, -0.175, -0.36),
+	&"rifle": Vector3(0.318, -0.198, -0.272),
+	&"shotgun": Vector3(0.330, -0.198, -0.284),
 }
+## The row of slots and the bag grow with a small screen and with what the player carries. HOLD clears a row that ends SLOTS_REACH half
+## heights right of the middle; past that the hands move out with it, this many metres for a half height, and away from the eye, which
+## leaves the trigger hand room beside the thumb's buttons. SLOTS_MOST is as far as they go.
+const SLOTS_REACH: float = 0.311
+const SLOTS_MOST: float = 0.64
+const CLEAR_SLOTS: Dictionary = {&"pistol": 0.45, &"rifle": 0.57, &"shotgun": 0.60}
+const SLOTS_BACK: float = 0.24
 ## The reload of viewmodel_motion.gd dips out of the picture. The hand at the magazine is worth seeing: the gun tips up and stays in sight.
 const RELOAD_TIP_RAD: float = 0.42
 const RELOAD_LIFT_M: float = 0.08
 ## Half the view angle those numbers were framed at: 80 degrees, main_3d.tscn.
 const HOLD_LENS: float = 40.0
-## The muzzle turns a little toward the middle of the view, which shows the side of the gun and not only its back.
-const HOLD_YAW: float = 0.14
+## The muzzle turns a little toward the middle of the view, which shows the side of the gun and not only its back. A long gun shows
+## enough of it as it is, and turned further its fore-end would carry the supporting arm under the slots.
+const HOLD_YAW: Dictionary = {&"pistol": 0.14, &"rifle": 0.04, &"shotgun": 0.03}
+## And it leans in a little, as a gun held off the shoulder does: the sleeves drop straight to the edge and not under the slots.
+const HOLD_LEAN: float = 0.14
 const _Motion := preload("res://scripts/weapons/viewmodel_motion.gd")
 const _B10 := preload("res://scripts/art/b10_assets.gd")
 const _Arms := preload("res://scripts/art/viewmodel_arms.gd")
@@ -75,6 +85,10 @@ var _rack_age := -1.0
 var _fill_district: StringName
 var _fill_waking := false
 var _lamp_sent := Vector4.INF
+## Where the row of slots ends beyond SLOTS_REACH, eased; the torch hand keeps clear of it too.
+var slots_over := 0.0
+var _slots_seen := 0.0
+var _slots_wait := 0.0
 
 
 func _enter_tree() -> void:
@@ -96,6 +110,8 @@ func _process(delta: float) -> void:
 	var weapon := get_current_weapon()
 	var viewport := get_viewport() if is_inside_tree() else null
 	var cam := viewport.get_camera_3d() if viewport != null else null
+	if viewport != null:
+		_watch_slots(delta, viewport)
 	if weapon != null and cam != null:
 		var actor := get_parent()
 		var stride: Vector3 = actor.call("view_stride") if actor.has_method("view_stride") else Vector3.ZERO
@@ -105,13 +121,29 @@ func _process(delta: float) -> void:
 		# An interior narrows the lens to 48 degrees. The gun backs away by as much, so that it neither swells nor sinks under the glass.
 		var hold: Vector3 = HOLD[equipped]
 		hold.z *= tan(deg_to_rad(HOLD_LENS)) / tan(deg_to_rad(cam.fov) * 0.5)
-		# A 4:3 tablet is narrower: the gun moves in with its edge. A 20:9 phone has a wider bar of slots: it moves out, clear of it.
-		var wide := viewport.get_visible_rect().size.aspect() * 9.0 / 16.0
-		hold.x *= wide if wide < 1.0 else minf(1.0 + 0.55 * (wide - 1.0), 1.16)
-		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, HOLD_YAW), hold) * offset
+		hold.z -= slots_over * SLOTS_BACK
+		# A 4:3 tablet is narrower: the gun moves in with its edge.
+		hold.x = hold.x * minf(viewport.get_visible_rect().size.aspect() * 9.0 / 16.0, 1.0) + slots_over * float(CLEAR_SLOTS[equipped])
+		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, float(HOLD_YAW[equipped])) * Basis(Vector3.BACK, HOLD_LEAN), hold) * offset
 		_tick_rack(delta)
 		_carry_support(weapon)
 		_light_steel(weapon, cam)
+
+
+## Four times a second is enough for a row that changes with a pickup or a turn of the phone. A hidden HUD leaves the hands where they are.
+func _watch_slots(delta: float, viewport: Viewport) -> void:
+	var step := clampf(delta, 0.0, 0.1) if is_finite(delta) else 0.0
+	_slots_wait -= step
+	if _slots_wait <= 0.0:
+		_slots_wait = 0.25
+		var scene := get_tree().current_scene
+		var row := scene.get_node_or_null(^"HUD/BottomCenter") as Control if scene != null else null
+		var view := viewport.get_visible_rect().size
+		if row != null and row.is_visible_in_tree() and view.y > 0.0:
+			var bag := row.get_node_or_null(^"../BottomRight/BtnInventory") as Control
+			var end := bag.get_global_rect().end.x if bag != null and bag.is_visible_in_tree() else row.get_global_rect().end.x
+			_slots_seen = clampf((end - view.x * 0.5) / (view.y * 0.5), SLOTS_REACH, SLOTS_MOST) - SLOTS_REACH
+	slots_over = lerpf(slots_over, _slots_seen, 1.0 - exp(-8.0 * step))
 
 
 ## The street lamps slide along the steel as the player walks under them, and a shot flashes on its edges.

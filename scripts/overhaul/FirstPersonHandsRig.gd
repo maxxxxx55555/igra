@@ -82,6 +82,8 @@ const _TURN_STEPS := 24
 const _HOLD := Vector3(0.165, -0.160, -0.430)
 const _HOLD_TURN := Vector3(0.060, 0.115, -0.080)
 const _HOLD_LENS: float = 40.0
+## Metres the torch moves out for each half height the row of slots grows: a small phone draws the row larger.
+const _CLEAR_SLOTS: float = 0.30
 const _BREATH_PER_SEC := 1.6
 
 
@@ -472,6 +474,8 @@ func _process(delta: float) -> void:
 		var run := 0.0 if calm else _sprint_blend
 		var at := _HOLD + bob
 		at.x *= clampf(aspect * 0.5, 0.80, 1.10)
+		if is_instance_valid(_weapons):
+			at.x += _weapons.slots_over * _CLEAR_SLOTS
 		at += Vector3(-0.014, -0.030, 0.020) * run + Vector3(0.0, _drop, 0.0)
 		at += Vector3(-lag_euler.y * 0.13, lag_euler.x * 0.11, 0.0)
 		at += Vector3(-0.082, 0.034, -0.052) * _swing + Vector3(0.0, 0.009, 0.013) * _surge

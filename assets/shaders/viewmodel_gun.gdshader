@@ -20,7 +20,10 @@ uniform float ribs = 0.0;
 // The magazine, drawn with an alpha of zero, travels with the hand that changes it.
 uniform mat4 magazine = mat4(1.0);
 
+varying flat float loose;
+
 void vertex() {
+	loose = step(COLOR.a, 0.5);
 	if (COLOR.a < 0.5) {
 		VERTEX = (magazine * vec4(VERTEX, 1.0)).xyz;
 		NORMAL = mat3(magazine) * NORMAL;
@@ -68,7 +71,8 @@ void fragment() {
 		gloss = vec3(0.085, 0.080, 0.074);
 		metal = 0.0;
 	} else {
-		float rust = clamp((scan.r - scan.b * 1.35) * 9.0, 0.0, 1.0);
+		// A magazine is phosphated sheet that lives in a pouch: no polish to lose and hardly a speck of rust.
+		float rust = clamp((scan.r - scan.b * 1.35) * 9.0, 0.0, 1.0) * mix(1.0, 0.25, loose);
 		float brush = held_noise(metres * vec2(38.0, 460.0));
 		base = pigment * mix(0.60, 1.30, clamp(lum * 0.5, 0.0, 1.0)) * (0.88 + 0.22 * brush);
 		// The oxide left in the pores is brown, never a painted orange.
@@ -78,7 +82,11 @@ void fragment() {
 		rough = clamp(0.28 + 0.24 * pores + 0.08 * brush + 0.24 * rust - 0.08 * rubbed, 0.24, 0.82);
 		gloss = mix(pigment * 3.1 + vec3(0.040, 0.044, 0.050), worn, rubbed * 0.7) * (1.0 - 0.7 * rust);
 		metal = 0.55 * (1.0 - rust);
+		base *= mix(1.0, 0.62, loose);
+		gloss *= mix(1.0, 0.70, loose);
+		rough = mix(rough, max(rough, 0.52), loose);
 	}
+	float steel = 1.0 - step(0.5, wood);
 	float relief = wood > 0.5 ? 0.55 : 0.75;
 	vec3 bump = texture(normal_map, bump_at).rgb;
 	bump.xy = wood > 0.5 ? bump.yx : bump.xy;
@@ -98,6 +106,7 @@ void fragment() {
 		rough = 0.86;
 		gloss = vec3(0.022);
 		metal = 0.0;
+		steel = 0.0;
 		relief = 0.35;
 	}
 	base *= COLOR.r;
@@ -114,8 +123,12 @@ void fragment() {
 	RADIANCE = HELD_SKY;
 	vec3 near = held_bounce(n, VIEW, base * mix(1.0, 2.1, COLOR.g), gloss, rough, mix(0.35, 1.0, COLOR.r));
 	// The key and a lamp can stand in one line, and their sum leaves the toe of the film curve: rolled off, blue steel stays blue steel.
+	// On the brightest street the flat cheek of a receiver or a magazine faces a lamp whole: blued steel takes in most of that.
+	near *= mix(1.0, mix(0.78, 0.40, loose), steel * min(lamp_near.w, 1.0));
 	float glare = dot(near, vec3(0.30, 0.59, 0.11));
 	near = mix(vec3(glare), near, 1.0 - 0.7 * metal);
-	// Edges rubbed bare still flash.
-	EMISSION = near * mix(1.0, 2.8, metal) / (1.0 + glare * mix(6.0, 52.0, metal * (1.0 - 0.8 * rubbed)));
+	near = mix(near, glare * vec3(0.90, 0.98, 1.08), 0.65 * loose * steel);
+	// Edges rubbed bare still flash. The roll-off belongs to the whole of the steel, rust included: a brown patch that kept the wide
+	// range of wood stood on the brightest street as pale as its plaster.
+	EMISSION = near * mix(1.0, 2.8, metal) / (1.0 + glare * mix(6.0, 52.0, 0.55 * steel * (1.0 + 0.45 * loose) * (1.0 - 0.8 * rubbed)));
 }

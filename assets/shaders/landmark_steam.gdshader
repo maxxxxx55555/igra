@@ -5,8 +5,11 @@ render_mode unshaded, blend_mix, depth_draw_never, fog_disabled, shadows_disable
 #include "res://assets/shaders/far_plane.gdshaderinc"
 
 uniform float strength : hint_range(0.0, 1.0) = 0.0;
-uniform vec3 foot_light = vec3(0.330, 0.225, 0.138);
-uniform vec3 sky_light = vec3(0.088, 0.118, 0.148);
+// Water vapour has no colour of its own. The night sky fills it, the moon draws the edge of each billow, and of the lamps far
+// below only a breath of amber reaches its foot: any more, and against a blue sky the plume burns like a torch.
+uniform vec3 sky_light = vec3(0.092, 0.116, 0.142);
+uniform vec3 moon_light = vec3(0.205, 0.242, 0.282);
+uniform vec3 bounce = vec3(0.070, 0.048, 0.026);
 
 varying flat float which;
 varying float away;
@@ -34,13 +37,20 @@ void fragment() {
 	// UV.y runs from the mouth of the tower up; the wind bends the column over and pulls it apart.
 	float up = 1.0 - UV.y;
 	float t = TIME * 0.055 + which * 7.0;
-	float bend = 0.30 * up * up + 0.05 * sin(up * 5.0 - t * 4.0);
-	float across = (UV.x - 0.30 - bend) / mix(0.17, 0.34, up);
-	vec2 at = vec2(across * mix(1.1, 2.0, up) + which * 13.0, up * 4.2 - t * 3.0);
-	float puff = drift(at * 1.7) * 0.55 + drift(at * 3.9 + vec2(0.0, -t)) * 0.30 + drift(at * 8.3 + vec2(t, -t * 2.0)) * 0.15;
-	float body = 1.0 - smoothstep(0.30, 1.0, abs(across) + 0.62 * (puff - 0.42));
-	float thin = smoothstep(0.0, 0.06, up) * (1.0 - smoothstep(0.35, 1.0, up));
-	float lit = clamp(0.5 - 0.42 * across + 0.9 * (puff - 0.5), 0.0, 1.0);
-	ALBEDO = mix(sky_light, foot_light, (1.0 - smoothstep(0.0, 0.50, up)) * (0.25 + 0.75 * lit)) * (0.62 + 0.76 * lit);
-	ALPHA = clamp(body * thin * strength * (0.42 + 0.58 * puff) * exp(-away * 0.0040), 0.0, 1.0);
+	float bend = 0.30 * up * up + 0.05 * up * sin(up * 5.0 - t * 4.0);
+	// It leaves the tower as wide as the mouth and swells at once: a narrow tongue over a lit rim is a flame.
+	float across = (UV.x - 0.30 - bend) / mix(0.172, 0.330, sqrt(up));
+	vec2 at = vec2(across * mix(0.8, 1.3, up) + which * 13.0, up * 3.0 - t * 3.0);
+	float slow = drift(at * 1.3);
+	vec2 curl = at * 2.3 + vec2(0.9 * slow, -t);
+	float fold = drift(curl);
+	float puff = slow * 0.52 + fold * 0.34 + drift(at * 5.3 + vec2(t, -t * 2.0)) * 0.14;
+	// One column at the mouth; only higher up does the wind pick it apart.
+	float torn = mix(0.45, 1.0, smoothstep(0.05, 0.60, up));
+	float body = 1.0 - smoothstep(0.30, 1.05, abs(across) - 0.70 * torn * (puff - 0.5));
+	float thin = smoothstep(0.0, 0.035, up) * (1.0 - smoothstep(0.18, 0.92, up));
+	// The side of a billow that turns to the moon, by the slope of the fold toward it.
+	float lit = clamp(0.44 - 0.24 * across + 0.60 * (fold - drift(curl + vec2(-0.42, 0.42))), 0.0, 1.0);
+	ALBEDO = mix(sky_light, moon_light, lit) * (0.78 + 0.44 * puff) + bounce * ((1.0 - smoothstep(0.0, 0.34, up)) * (1.0 - 0.5 * lit));
+	ALPHA = clamp(body * thin * strength * mix(1.05, 1.55 * puff, torn) * exp(-away * 0.0040), 0.0, 1.0);
 }
