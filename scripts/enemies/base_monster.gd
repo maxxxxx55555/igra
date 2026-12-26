@@ -1102,7 +1102,7 @@ func _detect_ambient(immediate: bool = false) -> void:
 			else:
 				_notice_left = NOTICE_SEC
 				if _telegraph:
-					_telegraph.cue(NOTICE_SEC)
+					_telegraph.cue(NOTICE_SEC, false)
 
 ## Shared by "heard a noise" (_detect_ambient) and "lost the hidden player"
 ## (_state_chase): go search the last known point instead of tracking blind.

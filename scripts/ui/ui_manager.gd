@@ -119,6 +119,7 @@ const _SLIDE_PX: float = 10.0
 const _SLIDE_SEC: float = 0.16
 const _FADE_OUT_SEC: float = 0.15
 var _boot_curtain: Control
+var _boot_drip := preload("res://scripts/world/shader_drip.gd").new()
 var _boot_fade: Tween
 var _boot_bar: ProgressBar
 var _boot_stage: Label
@@ -201,10 +202,28 @@ func hold_boot_curtain(curtain: Control, manual_release: bool = false) -> void:
 	curtain.reparent(_layer, false)
 	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if manual_release:
-		_boot_deadline_ms = Time.get_ticks_msec() + 30000
+		_boot_deadline_ms = Time.get_ticks_msec() + 45000
+		_boot_drip.begin(get_tree())
 		set_process(true)
 	else:
 		get_tree().scene_changed.connect(_reveal_menu, CONNECT_ONE_SHOT)
+
+
+## The street is still being shown to the renderer, a few materials a frame.
+func is_boot_drip_busy() -> bool:
+	return _boot_drip.is_busy()
+
+
+func is_boot_drip_on() -> bool:
+	return _boot_drip.is_on()
+
+
+func boot_drip_share() -> float:
+	return _boot_drip.share()
+
+
+func restart_boot_drip() -> void:
+	_boot_drip.again()
 
 
 func update_boot_curtain(percent: float, stage_key: String) -> void:
@@ -248,7 +267,7 @@ func _boot_waiting() -> bool:
 		return true
 	if is_instance_valid(_boot_env) and _boot_env.has_method(&"is_rehearsing") and bool(_boot_env.call(&"is_rehearsing")):
 		return true
-	return false
+	return _boot_drip.is_busy()
 
 
 func _on_boot_streets_ready() -> void:
@@ -279,12 +298,14 @@ func _process(delta: float) -> void:
 			update_boot_curtain(72.0 + pfrac * 10.0, "LOADING_STAGE_DISTRICT")
 		elif is_instance_valid(_boot_bar):
 			update_boot_curtain(82.0, "LOADING_STAGE_WARMUP")
-			_boot_bar.value = maxf(_boot_bar.value, minf(95.0, _boot_bar.value + delta * 18.0))
+			var share: float = _boot_env.call(&"rehearsal_share") if is_instance_valid(_boot_env) and _boot_env.has_method(&"rehearsal_share") else 0.8
+			_boot_bar.value = maxf(_boot_bar.value, minf(82.0 + 16.0 * share, _boot_bar.value + delta * 18.0))
 		return
 	_finish_boot_curtain()
 
 
 func _finish_boot_curtain() -> void:
+	_boot_drip.finish()
 	if is_instance_valid(_boot_bar):
 		_boot_bar.value = 100.0
 		_boot_bar.modulate.a = 1.0
@@ -317,6 +338,7 @@ func _reveal_menu() -> void:
 
 
 func _forget_boot_curtain(notify: bool = true) -> void:
+	_boot_drip.finish()
 	var was_active := _boot_curtain != null
 	_boot_curtain = null
 	_boot_fade = null

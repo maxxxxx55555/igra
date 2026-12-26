@@ -11,6 +11,9 @@ const _MAX_THREATS := 3
 const _SAME_SIDE_DOT := 0.9
 const _PUNCH := 0.18
 const _PUNCH_SEC := 0.11
+## An unseen attacker winding up: a pale breath at the edge on its side, gone before the blow. A wound stays crimson and nearer.
+const _AMBUSH_SIZE := Vector2i(236, 40)
+const _AMBUSH_ALPHA := 0.46
 
 
 class Threat:
@@ -23,8 +26,10 @@ class Threat:
 
 
 static var _arc_texture: ImageTexture
+static var _ambush_texture: ImageTexture
 
 var _threats: Array[Threat] = []
+var _ambush := Threat.new()
 var _vignette_mat: ShaderMaterial
 var _age := _FADE_TIME
 
@@ -38,6 +43,7 @@ func _ready() -> void:
 	set_process(false)
 	EventBus.player_damaged.connect(_on_damaged)
 	EventBus.player_damage_direction.connect(_on_damage_direction)
+	EventBus.ambush_warned.connect(_on_ambush)
 	EventBus.settings_changed.connect(_on_setting)
 	EventBus.district_entered.connect(_reset)
 
@@ -49,6 +55,8 @@ func _exit_tree() -> void:
 		EventBus.player_damaged.disconnect(_on_damaged)
 	if EventBus.player_damage_direction.is_connected(_on_damage_direction):
 		EventBus.player_damage_direction.disconnect(_on_damage_direction)
+	if EventBus.ambush_warned.is_connected(_on_ambush):
+		EventBus.ambush_warned.disconnect(_on_ambush)
 	if EventBus.settings_changed.is_connected(_on_setting):
 		EventBus.settings_changed.disconnect(_on_setting)
 	if EventBus.district_entered.is_connected(_reset):
@@ -71,6 +79,39 @@ func _setup_arcs() -> void:
 		add_child(arc)
 		threat.arc = arc
 		_threats.append(threat)
+	if _ambush_texture == null:
+		_ambush_texture = _make_ambush_texture()
+	_ambush.arc = TextureRect.new()
+	_ambush.arc.name = "AmbushPointer"
+	_ambush.arc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ambush.arc.texture = _ambush_texture
+	_ambush.arc.size = Vector2(_AMBUSH_SIZE)
+	_ambush.arc.pivot_offset = _ambush.arc.size * 0.5
+	_ambush.arc.hide()
+	add_child(_ambush.arc)
+
+
+## One soft crescent, brightest over the bearing: no edge, no icon.
+func _make_ambush_texture() -> ImageTexture:
+	var img := Image.create(_AMBUSH_SIZE.x, _AMBUSH_SIZE.y, false, Image.FORMAT_RGBA8)
+	for y in _AMBUSH_SIZE.y:
+		for x in _AMBUSH_SIZE.x:
+			var along := (float(x) + 0.5) / _AMBUSH_SIZE.x * 2.0 - 1.0
+			var off := (float(y) - 9.0 - 16.0 * along * along) / (6.5 - 3.0 * absf(along))
+			img.set_pixel(x, y, Color(0.86, 0.79, 0.67, exp(-off * off) * pow(1.0 - along * along, 1.6)))
+	return ImageTexture.create_from_image(img)
+
+
+func _on_ambush(src_pos: Vector3, windup: float) -> void:
+	var dir := _world_dir_to_screen(src_pos)
+	if dir.is_zero_approx() or not is_finite(windup) or windup <= 0.0 or not _place(_ambush, dir, 0.44):
+		return
+	_ambush.source = src_pos
+	_ambush.left = windup
+	_ambush.age = 0.0
+	_ambush.arc.modulate.a = 0.0
+	_ambush.arc.show()
+	set_process(true)
 
 
 ## A crimson blade: thick over the exact bearing, a hair at the ends, lit along its outer lip, with a thin echo
@@ -111,6 +152,8 @@ func _reset(_district: StringName) -> void:
 	for threat in _threats:
 		threat.left = 0.0
 		threat.arc.hide()
+	_ambush.left = 0.0
+	_ambush.arc.hide()
 	_set_flash_age(_FADE_TIME)
 	set_process(false)
 
@@ -161,13 +204,13 @@ func _steady() -> bool:
 	return bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_flash", false))
 
 
-func _place(threat: Threat, dir: Vector2) -> bool:
+func _place(threat: Threat, dir: Vector2, reach: float = 0.34) -> bool:
 	var viewport_size := get_viewport().get_visible_rect().size
 	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
 		return false
 	# Intersect the actual bearing with an inset ellipse; anisotropic
 	# multiplication of x/y used to swing diagonal hits sideways on phones.
-	var radius := 1.0 / (dir / (viewport_size * 0.34)).length()
+	var radius := 1.0 / (dir / (viewport_size * reach)).length()
 	threat.dir = dir
 	threat.arc.rotation = dir.angle() + PI * 0.5
 	threat.arc.position = viewport_size * 0.5 + dir * radius - threat.arc.pivot_offset
@@ -193,6 +236,16 @@ func _process(delta: float) -> void:
 		threat.arc.modulate.a = threat.opacity * smoothstep(0.0, 0.36, threat.left)
 		threat.arc.visible = threat.left > 0.0
 		showing = showing or threat.left > 0.0
+	if _ambush.left > 0.0:
+		if tracking:
+			var side := _world_dir_to_screen(_ambush.source)
+			if not side.is_zero_approx():
+				_place(_ambush, side, 0.44)
+		_ambush.left = maxf(0.0, _ambush.left - delta)
+		_ambush.age += delta
+		_ambush.arc.modulate.a = _AMBUSH_ALPHA * smoothstep(0.0, 0.12, _ambush.age) * smoothstep(0.0, 0.2, _ambush.left)
+		_ambush.arc.visible = _ambush.left > 0.0
+		showing = showing or _ambush.left > 0.0
 	if not showing and _age >= _FADE_TIME:
 		set_process(false)
 

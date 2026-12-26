@@ -1,6 +1,12 @@
 extends Node
 
 const STICK := preload("res://scripts/ui/virtual_joystick.gd")
+const TVAR := preload("res://scenes/enemies/tvar_3d.tscn")
+const PLAYER := preload("res://scenes/player/player_3d.tscn")
+const INDICATOR := preload("res://scenes/effects/damage_indicator.tscn")
+const TELEGRAPH := preload("res://scripts/enemies/monster_telegraph.gd")
+const BULLET := EnemyRosterData.DamageType.BULLET
+const ELECTRIC := EnemyRosterData.DamageType.ELECTRIC
 
 class Target extends Node3D:
 	var perceptible := true
@@ -36,6 +42,13 @@ func _ready() -> void:
 	_stick()
 	_feedback()
 	_interruptions()
+	await _stun_lock()
+	if not is_inside_tree():
+		return
+	_crowd()
+	await _ambush()
+	if not is_inside_tree():
+		return
 	print("MOBILE_COMBAT checks=", checks, " failures=", failures)
 	GameManager.quit_game(0 if failures == 0 else 1)
 
@@ -50,6 +63,23 @@ func _interruptions() -> void:
 	GameManager.pause_game()
 	GameManager.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 	expect(GameManager.is_dead() and not get_tree().paused and not GameManager._quitting, "same-frame pause and Back cannot strand death")
+	GameManager._change_state(previous)
+
+	# A long loading screen is not a lost player; a world without one still is.
+	var scene := get_tree().current_scene
+	var path := scene.scene_file_path
+	GameManager._change_state(GameManager.GameState.PLAYING)
+	scene.scene_file_path = Routes.LOADING
+	for second in 8:
+		IntegrityGuard._watchdog()
+	expect(GameManager.is_playing(), "eight seconds on the loading screen keep the run")
+	QualityManager._low_timer = 4.9
+	QualityManager._process(0.2)
+	expect(QualityManager._low_timer == 0.0 and QualityManager._sample_elapsed == 0.0, "the loading screen does not cost a graphics tier")
+	scene.scene_file_path = path
+	for second in 3:
+		IntegrityGuard._watchdog()
+	expect(not GameManager.is_playing(), "a running world without a player still ends")
 	GameManager._change_state(previous)
 
 func _aim() -> void:
@@ -153,3 +183,120 @@ func _feedback() -> void:
 	motor._priority_pulse(55)
 	expect(motor.taps.size() == 9 and motor._pending_pulse_ms == 0, "haptics off cancels queued and future beats")
 	motor.free()
+
+## Steady fire may slow a Tvar down; it may never hold one still.
+func _stun_lock() -> void:
+	var previous := GameManager.current_state
+	GameManager.current_state = GameManager.GameState.PLAYING
+	var mob := TVAR.instantiate() as BaseMonster
+	add_child(mob)
+	mob.global_position = Vector3(0.0, 1.0, 400.0)
+	mob.max_hp = 100000.0
+	mob.hp = 100000.0
+	await get_tree().physics_frame
+	if not is_inside_tree() or not is_instance_valid(mob):
+		return
+	for pellet in 6:
+		mob.take_damage(4.0, Vector3.ZERO, BULLET)
+	expect(mob.ai_state != BaseMonster.State.STUN and mob._combo_step == 1, "six pellets of one blast are one hit")
+	for tick in 12:
+		await get_tree().physics_frame
+		if not is_inside_tree() or not is_instance_valid(mob):
+			return
+		mob.take_damage(0.5, Vector3.ZERO, ELECTRIC)
+	expect(mob.ai_state != BaseMonster.State.STUN, "a beam never counts toward the stun")
+	# Forty seconds of fire, one round in every step.
+	Engine.time_scale = 8.0
+	var stunned := 0.0
+	var clock := 0.0
+	var stuns := 0
+	var free_run := 0.0
+	var shortest := INF
+	var was := false
+	while clock < 40.0:
+		await get_tree().physics_frame
+		if not is_inside_tree() or not is_instance_valid(mob):
+			Engine.time_scale = 1.0
+			return
+		var step := get_physics_process_delta_time()
+		clock += step
+		mob.take_damage(1.0, Vector3.ZERO, BULLET)
+		var now := mob.ai_state == BaseMonster.State.STUN
+		if now and not was:
+			stuns += 1
+			if stuns > 1:
+				shortest = minf(shortest, free_run)
+			free_run = 0.0
+		stunned += step if now else 0.0
+		free_run += 0.0 if now else step
+		was = now
+	Engine.time_scale = 1.0
+	expect(stuns >= 3, "three hits still stun a Tvar")
+	expect(stunned / clock < 0.45, "a Tvar under steady fire keeps most of its time (%.2f stunned)" % (stunned / clock))
+	expect(shortest >= 3.0, "a Tvar has three clear seconds between stuns (%.2f)" % shortest)
+	mob.free()
+	GameManager.current_state = previous
+
+## Five attackers landing in one instant cost one blow, and nothing takes the controls away.
+func _crowd() -> void:
+	var previous := GameManager.current_state
+	GameManager.current_state = GameManager.GameState.PLAYING
+	var player := PLAYER.instantiate()
+	add_child(player)
+	player.set_physics_process(false)
+	var full: float = player.hp
+	for attacker in 5:
+		player.take_damage(10.0, Vector3(attacker, 0.0, 1.0))
+	var after: float = player.hp
+	expect(after < full and full - after <= player.HIT_CAP * 1.5, "a pack lands one blow at a time")
+	player._damage_grace_timer = player._DAMAGE_GRACE_SEC * 0.5
+	player.take_damage(10.0, Vector3.FORWARD)
+	expect(is_equal_approx(player.hp, after), "no second blow inside the mercy window")
+	expect(player.gameplay_active or not GameManager.is_playing(), "a blow never takes the controls")
+	player._damage_grace_timer = 0.0
+	player.take_damage(10.0, Vector3.FORWARD)
+	expect(player.hp < after, "the window ends")
+	player.free()
+	GameManager.current_state = previous
+
+## An attacker nobody can see is heard, felt and marked at the edge of the screen, and gives longer to react.
+func _ambush() -> void:
+	var stage := Node3D.new()
+	add_child(stage)
+	var camera := Camera3D.new()
+	stage.add_child(camera)
+	camera.make_current()
+	var edge := INDICATOR.instantiate()
+	add_child(edge)
+	var seen: Array[float] = []
+	var note := func(_at: Vector3, windup: float) -> void: seen.append(windup)
+	EventBus.ambush_warned.connect(note)
+	for row: Array in [["behind", Vector3(0, 0, 6), true, true], ["dark ahead", Vector3(0, 0, -6), false, true], ["lit ahead", Vector3(0, 0, -6), true, false]]:
+		var host := Target.new()
+		host.perceptible = row[2]
+		stage.add_child(host)
+		host.global_position = row[1]
+		var tell: Node = TELEGRAPH.new()
+		host.add_child(tell)
+		await get_tree().process_frame
+		if not is_inside_tree() or not is_instance_valid(host) or not host.is_inside_tree():
+			return
+		seen.clear()
+		tell.warn(func() -> void: pass)
+		expect(seen.size() == (1 if row[3] else 0), "warning at the edge only for an unseen attacker: " + row[0])
+		expect(tell.last_cue_windup >= (0.65 if row[3] else 0.4), "time to react: " + row[0])
+		if row[3]:
+			var arc := edge.get_node("AmbushPointer") as TextureRect
+			expect(arc.visible, "the edge mark shows: " + row[0])
+			var middle := arc.position + arc.pivot_offset
+			var centre := get_viewport().get_visible_rect().size * 0.5
+			expect((middle.y > centre.y) == (row[1].z > 0.0), "the mark is on the attacker's side: " + row[0])
+		seen.clear()
+		tell.cue(1.0, false)
+		expect(seen.is_empty(), "being noticed is not an attack: " + row[0])
+		tell.cue(1.0)
+		expect(seen.size() == (1 if row[3] else 0), "a leap or charge is marked too: " + row[0])
+		host.free()
+	EventBus.ambush_warned.disconnect(note)
+	edge.free()
+	stage.free()

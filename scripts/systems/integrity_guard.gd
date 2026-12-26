@@ -395,7 +395,9 @@ func _watchdog() -> void:
 	_watch_time_scale()
 	if not is_instance_valid(GameManager):
 		return
-	if not GameManager.is_playing():
+	# A run is PLAYING from the press of Play, one loading screen before its player exists. A slow phone used to be sent back to the menu.
+	var scene := get_tree().current_scene
+	if not GameManager.is_playing() or (is_instance_valid(scene) and scene.scene_file_path == Routes.LOADING):
 		_missing_player_ticks = 0
 		return
 	var player := get_tree().get_first_node_in_group("player")

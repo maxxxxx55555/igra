@@ -4,11 +4,16 @@ extends "res://scripts/enemies/base_monster.gd"
 ## GDD §6.2 Tvar (mini-boss): light slows it (reuses base _state_chase's
 ## existing _slow_active x0.5), and 3 incoming hits within a combo window
 ## self-stun it (destroyer_3d.gd's combo pattern, mirrored on take_damage
-## instead of on its own attack).
+## instead of on its own attack). A blast is one hit however many pellets land, a beam is none, and after each stun it stands its
+## ground for RECOVERY_SEC, so steady fire slows a Tvar down but never holds it still.
+
+const RECOVERY_SEC: float = 3.5
 
 var _combo_step: int = 0
 var _combo_timer: float = 0.0
 var _sting_played: bool = false
+var _hit_frame: int = -1
+var _guard_left: float = 0.0
 
 func _init() -> void:
 	monster_id = &"tvar"
@@ -43,6 +48,7 @@ func _handle_light_reaction(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	_guard_left = maxf(0.0, _guard_left - delta)
 	if _combo_timer > 0.0:
 		_combo_timer -= delta
 	else:
@@ -50,11 +56,19 @@ func _physics_process(delta: float) -> void:
 
 func take_damage(amount: float, _src_pos: Vector3 = Vector3.ZERO, type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BULLET) -> void:
 	super.take_damage(amount, _src_pos, type)
-	if ai_state == State.DEAD:
+	if ai_state == State.DEAD or type == EnemyRosterData.DamageType.ELECTRIC or _guard_left > 0.0 or _hit_frame == Engine.get_physics_frames():
 		return
+	_hit_frame = Engine.get_physics_frames()
 	_combo_step += 1
 	_combo_timer = 2.0
 	if _combo_step >= 3:
 		_combo_step = 0
 		_combo_timer = 0.0
 		stun(stun_duration)
+
+
+func stun(duration: float = 2.0) -> void:
+	if _guard_left > 0.0 and ai_state != State.DEAD:
+		return
+	_guard_left = duration + RECOVERY_SEC
+	super.stun(duration)

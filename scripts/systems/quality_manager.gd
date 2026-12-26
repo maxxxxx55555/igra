@@ -47,7 +47,7 @@ func _on_settings_changed(key: String, value: Variant) -> void:
 func _process(delta: float) -> void:
 	# The engine reports a one-second rate. Avoid 60 identical settings
 	# lookups while still accounting for all elapsed play time.
-	if not enabled or not GameManager.is_playing() or get_tree().paused:
+	if not enabled or not GameManager.is_playing() or get_tree().paused or _is_loading():
 		_sample_elapsed = 0.0
 		_low_timer = 0.0
 		_stable_timer = 0.0
@@ -57,6 +57,12 @@ func _process(delta: float) -> void:
 		var elapsed := _sample_elapsed
 		_sample_elapsed = 0.0
 		step(Engine.get_frames_per_second(), elapsed)
+
+## A run is PLAYING from the press of Play. The slow pictures behind the loading curtain say nothing about the street: they cost every fresh
+## install a tier, and the change recompiled all of it a few seconds into the game.
+func _is_loading() -> bool:
+	var scene := get_tree().current_scene
+	return UIManager.is_boot_curtain_active() or not is_instance_valid(scene) or scene.scene_file_path == Routes.LOADING
 
 ## One reading of the frame rate (the last second), taken `delta` seconds after the one before.
 func step(fps: float, delta: float) -> void:

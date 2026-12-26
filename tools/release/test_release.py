@@ -170,7 +170,8 @@ class JudgeTests(unittest.TestCase):
     def test_proof_preserves_a_large_output_tail_and_failure_exit(self):
         bash = shutil.which("bash")
         if os.name == "nt":
-            bash = str(Path(shutil.which("git")).parents[1] / "bin/bash.exe")
+            # Git is found in cmd/ or in mingw64/bin/; its own Bash sits at the root of either, and the WSL one is not it.
+            bash = next((str(root / "bin/bash.exe") for root in Path(shutil.which("git")).parents if (root / "bin/bash.exe").is_file()), None)
         if not bash:
             self.skipTest("Bash is needed for the proof wrapper")
         with tempfile.TemporaryDirectory() as directory:

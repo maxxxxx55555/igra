@@ -404,6 +404,14 @@ func is_rehearsing() -> bool:
 	return _rehearsing
 
 
+## How far the rehearsal is, 0 to 1, for the loading bar.
+func rehearsal_share() -> float:
+	if _cue > 0:
+		return 1.0
+	# The street without the stand-in lights is the first half, and with them the second.
+	return 0.5 * UIManager.boot_drip_share() + (0.5 if _cue == 0 and _entrances.is_empty() else 0.0)
+
+
 func _plan_rehearsal() -> void:
 	_end_rehearsal(false)
 	if _lighting_stage != DistrictData.Stage.DARK or DisplayServer.get_name() == "headless":
@@ -447,6 +455,10 @@ func _street_unfinished() -> bool:
 func _rehearse() -> void:
 	if not _rehearsing or not is_inside_tree():
 		return
+	# A new game starts with the torch on. Without this the street with no light at all met the renderer at the first click of the torch.
+	_dim_torch(_cue < 0)
+	if UIManager.is_boot_drip_busy():
+		return
 	var camera := get_viewport().get_camera_3d()
 	if _lighting_stage != DistrictData.Stage.DARK or (_cue >= -1 and camera == null):
 		_end_rehearsal()
@@ -454,6 +466,13 @@ func _rehearse() -> void:
 	if _cue == -1 and Time.get_ticks_msec() < _wait_until and _street_unfinished():
 		return
 	if _cue == 0 and not _entrances.is_empty():
+		if UIManager.is_boot_drip_on():
+			# The drip spreads the cost over the street itself. Lights that came one by one would also compile every pair on the way.
+			for entrance in _entrances:
+				entrance.call()
+			_entrances.clear()
+			UIManager.restart_boot_drip()
+			return
 		(_entrances.pop_front() as Callable).call()
 		return
 	_cue += 1
@@ -461,6 +480,8 @@ func _rehearse() -> void:
 		# The specks and the smoke are drawn in the light that is there now first, the torch or none, and stay for the sets that follow.
 		if _cue == -2 and camera != null:
 			_EFFECTS.rehearse(get_tree(), camera)
+			# The muzzle flash is a light: the whole street has a new variant to compile.
+			UIManager.restart_boot_drip()
 		return
 	var now := Time.get_ticks_msec()
 	if _cue == 0:
@@ -481,6 +502,15 @@ func _rehearse() -> void:
 		RenderingServer.instance_set_visible(_stand_ins[light][0], light in cue or light == "speck")
 	if is_instance_valid(_moon):
 		_moon.shadow_enabled = "moon" in cue
+	UIManager.restart_boot_drip()
+
+
+## Only the renderer's switch: the torch itself knows nothing of it.
+func _dim_torch(dim: bool) -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	var torch: Variant = player.get("flashlight") if player != null else null
+	if is_instance_valid(torch) and torch is Light3D and (torch as Light3D).is_inside_tree():
+		RenderingServer.instance_set_visible((torch as Light3D).get_instance(), not dim and (torch as Light3D).is_visible_in_tree())
 
 
 func _dress_rehearsal(camera: Camera3D) -> void:
@@ -520,6 +550,8 @@ func _dress_rehearsal(camera: Camera3D) -> void:
 
 
 func _end_rehearsal(raise: bool = true) -> void:
+	if _rehearsing and is_inside_tree():
+		_dim_torch(false)
 	_rehearsing = false
 	for id: String in _stand_ins:
 		for made: RID in _stand_ins[id]:

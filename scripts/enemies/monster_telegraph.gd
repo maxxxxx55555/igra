@@ -35,25 +35,25 @@ func warn(attack_callback: Callable) -> void:
 	if not is_inside_tree() or is_queued_for_deletion() or not attack_callback.is_valid():
 		return
 	cancel_flash()
-	var host := get_parent() as Node3D
-	var cam := get_viewport().get_camera_3d()
-	# Off-camera and invisible attackers give the player another quarter
-	# second to turn or duck. A short tactile tell survives a saturated mix.
-	var blind_side := host != null and cam != null and (not host.is_visible_in_tree() or not cam.is_position_in_frustum(host.global_position + Vector3.UP))
 	var delay := RANGED_SEC if cue_range > 12.0 else WARN_DURATION
-	if blind_side:
+	# Off-camera and unseen attackers give the player another quarter second to turn or duck.
+	if _unseen():
 		delay = maxf(delay, BLIND_SIDE_SEC)
-	if blind_side and is_instance_valid(GameManager.player) and GameManager.player.has_method(&"_pulse"):
-		GameManager.player.call(&"_pulse", 22)
 	cue(delay)
 	_attack_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	_attack_tween.tween_interval(delay)
 	_attack_tween.tween_callback(attack_callback)
 
 ## The sight and the sound of an attack that is about to land, without the attack: the windups of the Crawler, the Hunter and the Brute call it, and warn() is a cue and a callback.
-func cue(windup: float = WARN_DURATION) -> void:
+## A strike the player cannot see also gets a short tap in the hand and a faint mark at the edge of the screen, so it survives a
+## loud mix or a muted phone. `strike` is false for a monster that has only noticed the player.
+func cue(windup: float = WARN_DURATION, strike: bool = true) -> void:
 	if not is_inside_tree() or get_parent() == null:
 		return
+	if strike and _unseen():
+		if is_instance_valid(GameManager.player) and GameManager.player.has_method(&"_pulse"):
+			GameManager.player.call(&"_pulse", 22)
+		EventBus.ambush_warned.emit((get_parent() as Node3D).global_position, windup)
 	last_cue_msec = Time.get_ticks_msec()
 	last_cue_windup = windup
 	if _mesh_owner == null or not is_instance_valid(_mesh_owner):
@@ -62,6 +62,15 @@ func cue(windup: float = WARN_DURATION) -> void:
 			_mesh_owner = _find_mesh(get_parent())
 	_flash()
 	_play_warn_sfx()
+
+## Behind the camera, invisible, behind a wall or in a dark that shows nothing of it.
+func _unseen() -> bool:
+	var host := get_parent() as Node3D
+	var cam := get_viewport().get_camera_3d()
+	if host == null or cam == null:
+		return false
+	return not host.is_visible_in_tree() or not cam.is_position_in_frustum(host.global_position + Vector3.UP) \
+		or (host.has_method(&"is_perceptible") and not host.call(&"is_perceptible"))
 
 func _find_mesh(n: Node) -> MeshInstance3D:
 	for child in n.get_children():

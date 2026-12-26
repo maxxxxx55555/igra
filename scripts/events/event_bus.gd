@@ -61,6 +61,7 @@ signal light_level_changed(level: float)
 signal crosshair_state_changed(state: StringName)  # default | enemy | disabled
 signal noise_emitted(position: Vector2, radius: float)
 signal player_battery_changed(level: float)
+signal ambush_warned(src_pos: Vector3, windup: float)  # an attacker the player cannot see is winding up
 signal player_damage_direction(amount: float, src_pos: Vector3)  # 3.15 — индикатор откуда удар
 signal player_damaged(amount: float)
 signal player_detected(monster_id: StringName)

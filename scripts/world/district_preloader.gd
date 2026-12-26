@@ -50,6 +50,14 @@ const _SAMPLES := [
 	["monster_sculpt", {}],
 ]
 
+## The player and the HUD compile these with themselves. One step each keeps the bar moving.
+const _HELPERS: Array[String] = [
+	"res://scripts/ui/quest_journal.gd", "res://scripts/overhaul/FirstPersonHandsRig.gd", "res://scripts/systems/footstep_system.gd",
+	"res://scripts/ui/quick_slots.gd", "res://scripts/overhaul/RainLensWipeDirector.gd", "res://scripts/ui/pubg_touch_arc_layout.gd",
+	"res://scripts/ui/hud_thermal_badge.gd", "res://scripts/player/flashlight.gd", "res://scripts/gameplay/noise_bomb.gd",
+	"res://scripts/art/flashlight_viewmodel.gd",
+]
+
 static var _script_dep_cache: Dictionary = {}
 var _preload_path := ""
 var _preload_queue: Array[String] = []
@@ -126,7 +134,8 @@ func begin_scene_preload(path: String) -> bool:
 	var deps: Array[String] = []
 	_collect_script_deps(path, deps, {})
 	_preload_path = path
-	_preload_queue = deps
+	_preload_queue = _HELPERS.duplicate()
+	_preload_queue.append_array(deps)
 	_preload_index = 0
 	_preload_scripts.clear()
 	return true
