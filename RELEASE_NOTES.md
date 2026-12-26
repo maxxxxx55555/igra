@@ -9,15 +9,16 @@ Android version `2.0.0` · `versionCode 21`.
 ### Cycle 45 gold master changes
 
 - **Night:** a street without power is truly black. Above it stand a pale moon with a soft halo, faint stars and thin cloud, and none of them lights the ground.
-- **Torch:** the beam is brightest in the middle and fades evenly to black at its edge and with distance. A creature 14 metres away can be read in the middle of the beam. Dust and rain catch it.
+- **Torch:** a narrow beam, brightest in the middle, that fades softly to black at its edge. Everything outside it stays dark. A creature 14 metres away can be read in the middle of the beam. Dust and rain catch it.
 - **Materials:** damp cracked asphalt, wet dark steel, worn gloves, and creatures with their own skin, bone, cloth and char.
-- **Touch controls:** the framed buttons became thin etched outlines that light up under the thumb. The torch, strobe and interact buttons no longer cover the task card, and the rifle keeps clear of the buttons on small 16:9 phones.
+- **Touch controls and HUD:** new round metal buttons, joystick, radar with a compass ring, health bar with bevelled edges, battery in segments, thin noise line, small task card and ammo counter. A button answers in the same frame and never swells. The rifle keeps clear of the buttons on small 16:9 phones.
+- **Crosshair:** Settings > Controls > Crosshair offers Off, Dot and Classic. Dot is the default, and the choice is saved.
 - **Small phones:** the skill tree, shop, pause, settings, dossier, first-start sheet and loading screen were laid out again for 800x360 and 720x405. Long lists show that they scroll.
 - **Names:** Codex is now Dossier (Досье), the shop is Quartermaster (Снабжение), the skill tree is Fieldcraft (Выживание), and several other titles were rewritten in both languages.
 - **Sound:** all music beds were recut and levelled, and three were replaced. Shots have a low thump and an echo down the street, and 48 effects were remastered.
 - **The Tvar:** it can no longer be held in an endless stun, and one blast counts as one hit.
 - **Ambushes:** a creature that strikes from behind or from the dark is heard first, a mark at the edge of the picture points to it, the phone buzzes, and there is time to react.
-- **Loading:** the long freezes on the loading screen are broken up into short steps. The very first start takes longer than before, because more is prepared before the street appears.
+- **Loading:** the game scene loads in the background during the start picture and the main menu, and the materials of the first street are built there once. On the test PC, Play takes about 12 seconds on the very first start (23 before) and about 8 later (15 before), Continue 2.6 (6.8 before). The start picture itself stays about 2 seconds longer. The freeze of about a second when the first lamp or shot lit the street is gone.
 - **First start:** the loading screen no longer counts as slow play. Before, it lowered the graphics of every fresh install by one step.
 - **Store text:** the listing promised 58 daily challenges. The game has 30, and the text now says so.
 

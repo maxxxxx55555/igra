@@ -121,21 +121,24 @@ static var _chrome_order := PackedInt32Array()
 ## Width of the soft edge that stands in for line antialiasing, in canvas pixels.
 const _CHROME_SOFT: float = 0.9
 
-## Three rings and 36 graduations in one array: drawn one by one they cost the HUD a draw call per ring
-## and per change of width, on every frame the radar turns.
+## A steel bezel lit from the upper left, its two dark grooves and twelve graduations in one array: drawn one by one they cost the HUD a
+## draw call per ring and per change of width, on every frame the radar turns.
 static func _build_compass_chrome(center: Vector2, radius: float) -> void:
 	_chrome_points.clear()
 	_chrome_inks.clear()
 	_chrome_order.clear()
 	var brass := ThemeProvider.COLOR_SODIUM
-	_chrome_ring(center, radius - 2, 0.0, TAU, 80, Color(COL_BG, 0.68), 5.0)
-	_chrome_ring(center, radius, 0.0, TAU, 80, Color(brass, 0.56), 1.2)
-	_chrome_ring(center, radius - 1, PI, TAU * 0.82, 32, Color(COL_IVORY, 0.4), 1.0)
-	for step in 36:
-		var unit := Vector2.UP.rotated(step * TAU / 36.0)
-		var major := step % 9 == 0
-		var ink := brass if major else Color(COL_IVORY, 0.42)
-		_chrome_strip(center + unit * (radius - (6 if major else 3)), center + unit * radius, unit.orthogonal(), unit.orthogonal(), ink, 1.6 if major else 1.0)
+	_chrome_ring(center, radius - 1.5, 0.0, TAU, 96, Color(0.012, 0.018, 0.024, 0.92), 7.0)
+	for i in 96:
+		var a := Vector2.from_angle(TAU * i / 96.0)
+		var b := Vector2.from_angle(TAU * (i + 1) / 96.0)
+		var lamp := clampf(0.5 - 0.5 * a.dot(Vector2(0.55, 0.84)), 0.0, 1.0)
+		_chrome_strip(center + a * radius, center + b * radius, a, b, Color(0.20, 0.23, 0.26).lerp(Color(0.86, 0.90, 0.93), lamp * lamp), 2.4)
+	for step in 12:
+		var unit := Vector2.UP.rotated(step * TAU / 12.0)
+		var major := step % 3 == 0
+		var ink := brass if step == 0 else Color(COL_IVORY, 0.75 if major else 0.38)
+		_chrome_strip(center + unit * (radius - (9 if major else 6)), center + unit * (radius - 3.5), unit.orthogonal(), unit.orthogonal(), ink, 1.8 if major else 1.0)
 
 
 static func _chrome_ring(center: Vector2, radius: float, from: float, to: float, steps: int, ink: Color, width: float) -> void:

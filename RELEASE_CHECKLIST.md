@@ -4,6 +4,24 @@
 
 Record the commit, artifact SHA-256, device, tester and date for each pass. Leave unverified items open. See the [owner runbook](docs/MONETIZATION_GO_LIVE_GUIDE.md) for console steps and [prior checklist](https://github.com/maxxxxx55555/igra/blob/465f608213305639d1e3942a457c8dad6ad3071e/RELEASE_CHECKLIST.md) for historical evidence.
 
+## Cycle 45 gold master
+
+Verified on Windows (`Godot 4.7.stable`, branch `cycle45/gold-master-10of10`, base: Cycle 44 `e34b2caa5`, Antigravity `01a682e5d`, Codex `5ff2d5ce7` and the Cycle 44 listing patch). Every Godot run used its own empty profile. Nothing in this cycle was measured on a phone.
+
+- [x] **Darkness and sky:** `0 / 360,000` lit pixels in all 126 captures (12 creatures at 4, 6.5 and 14 m, three guns dry and in rain, three quality tiers) and in three empty streets, each with a control lamp that lights at least 129,000 pixels. The moon, stars and cloud are drawn by `assets/shaders/night_sky.gdshader` and give no light to the ground.
+- [x] **Touch HUD:** redrawn from one atlas (`tools/gen_hud_etch.py`), 109 to 119 draw calls with the world against 123 in Cycle 44. The rifle lies under the round buttons for 10.0% (three slots) and 11.4% (six slots) of its pixels at 720x405 (30.0% before), and never under a slot. The crosshair setting has its own checks in `tests/mobile_combat`.
+- [x] **Loading, measured on the test PC with the same script for both builds, start picture and 4.5 seconds in the menu included:** Play 23.1 to 11.5-12.8 s on the first start, 15.4 to 7.8-8.6 s later, Continue 6.8 to 2.6 s. The start picture went from 4.3 to 5.2-6.0 s and from 2.3 to 4.4 s. The aim of 8 to 10 s and 4 to 6 s for Play was not reached. No object leaks.
+- [x] **Phones:** `tests/android_bug_shield/check.tscn` at 1600x720, 800x360 and 720x405: 39 of 39 screens each. `hud_android_c38` 622 of 622, `hud_37` 213 of 213, `phone_comfort` 17 of 17 and its lifecycle suite 54 of 54.
+- [x] **Combat:** `tests/mobile_combat` 132 of 132, with the stun guard of the Tvar, the ambush warning, the crosshair and the edge of the beam.
+- [x] **Anti-cheat and purchases:** `security_anticheat_c39` 183 of 183, `web2_security` 15 of 15 vectors.
+- [x] **Campaign and extras:** `campaign_c44` 327 of 327, `retention` 32 of 32, `map_bonuses` 49 of 49, `twilight`, `web2_qa` and `gamefeel` without failures. Closeout 659 of 659, run in parts of under three minutes: `CLOSEOUT_ONLY=core`, `combat`, `rc16` and `final` together make the whole run.
+- [x] **Sound, measured:** `music_audit.py` 26 KEEP, 0 RE-EDIT, 0 REPLACE (10, 14 and 2 before), no loudness violation, no hum. Nobody has listened to the new mix yet.
+- [x] **Static gates:** `headless_gate.py` 516 scripts with 0 warnings, static shield `BLOCKER=0`, all Python gates green. `prod_ads_preflight.py --check` blocks this tree on purpose, because the tracked file holds test ad IDs.
+- [x] **Test APK:** `TLS_GOLD_MASTER_10OF10.apk`, 151,627,901 bytes, arm64, target SDK 36, signed with the public debug key, ads in test mode. `apksigner verify` and `check_16kb_alignment.py` pass. It is not for the store.
+- [ ] Listen to the new music, guns and steps on a phone speaker and in headphones.
+- [ ] Play the test APK on a real phone: first start, loading time, frame rate, heat, touch and sound.
+- [ ] Set the GitHub production secrets listed under Cycle 42 and dispatch the signed Play AAB.
+
 ## Cycle 44 release candidate
 
 Verified on Windows (`Godot 4.7.stable`, branch `cycle44/release-10of10-final`, base: Cycle 43 Claude `033298de0`, Antigravity `e94831589` and the salvaged Codex work tree). Every Godot run used its own empty profile.

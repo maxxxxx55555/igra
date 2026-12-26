@@ -1615,6 +1615,10 @@ cancel,Cancel,Отмена
 cb_deut,Deuteranopia,Дейтеранопия
 cb_prot,Protanopia,Протанопия
 cb_trit,Tritanopia,Тританопия
+SET_CROSSHAIR,Crosshair,Прицел
+CROSSHAIR_OFF,Off,Выкл
+CROSSHAIR_DOT,Dot,Точка
+CROSSHAIR_CLASSIC,Classic,Классика
 ci_button,Button,Кнопка
 ci_disabled,Disabled,Выкл
 ci_long,Long Press,Долг. удержание

@@ -197,7 +197,7 @@ func press_pulse(control: Control) -> void:
 	control.pivot_offset = control.size / 2.0
 	control.scale = Vector2(PRESS_SCALE, PRESS_SCALE)
 	var tw := create_tween().set_ignore_time_scale(true)
-	tw.tween_property(control, "scale", Vector2.ONE, PRESS_SEC).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(control, "scale", Vector2.ONE, PRESS_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func error() -> void:
 	_play("ui_error", 260.0, 0.12)

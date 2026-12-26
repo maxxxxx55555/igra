@@ -11,7 +11,9 @@ const MOST: int = 32
 var _tree: SceneTree
 var _met: Array = []          # all geometry that entered behind this curtain
 var _fresh: Array = []        # entered since the last frame, not sorted yet
+var _unseen: Array = []       # hidden by the game itself so far: it waits for its cue
 var _held: Dictionary = {}    # look -> the geometry that waits with it
+var _lent: Array[GeometryInstance3D] = []  # drawn this frame wherever the camera looks
 var _shown: Dictionary = {}   # looks the renderer has already compiled under the present lights
 var _pace: int = 2
 var _dealt: int = 0
@@ -46,6 +48,7 @@ func again() -> void:
 		return
 	_shown.clear()
 	_held.clear()
+	_unseen.clear()
 	_fresh = _met.duplicate()
 	_pace = 2
 
@@ -59,8 +62,10 @@ func finish() -> void:
 	_tree = null
 	for look: String in _held:
 		_reveal(look)
+	_take_back()
 	_held.clear()
 	_fresh.clear()
+	_unseen.clear()
 	_met.clear()
 	_shown.clear()
 
@@ -72,10 +77,15 @@ func _on_added(node: Node) -> void:
 
 
 func _before_draw() -> void:
-	for node: Variant in _fresh:
+	var waiting := _fresh + _unseen
+	_unseen.clear()
+	for node: Variant in waiting:
 		if not is_instance_valid(node) or not (node as Node).is_inside_tree():
 			continue
 		var geometry := node as GeometryInstance3D
+		if not geometry.is_visible_in_tree():
+			_unseen.append(geometry)
+			continue
 		var look := _look_of(geometry)
 		if _shown.has(look):
 			continue
@@ -86,13 +96,35 @@ func _before_draw() -> void:
 	_fresh.clear()
 	_dealt = mini(_pace, _held.size())
 	for look: String in _held.keys().slice(0, _dealt):
+		_lend(_held[look][0])
 		_reveal(look)
 		_held.erase(look)
 		_shown[look] = true
 	_drawing_since = Time.get_ticks_usec()
 
 
+## What stands behind the player or too far to be drawn would be built when they turn to it. One of every look is drawn wherever it is.
+func _lend(node: Variant) -> void:
+	if not is_instance_valid(node) or not (node as Node).is_inside_tree():
+		return
+	var geometry := node as GeometryInstance3D
+	RenderingServer.instance_set_extra_visibility_margin(geometry.get_instance(), 16384.0)
+	RenderingServer.instance_geometry_set_visibility_range(geometry.get_instance(), 0.0, 0.0, 0.0, 0.0, RenderingServer.VISIBILITY_RANGE_FADE_DISABLED)
+	_lent.append(geometry)
+
+
+func _take_back() -> void:
+	for geometry: Variant in _lent:
+		if is_instance_valid(geometry):
+			var node := geometry as GeometryInstance3D
+			RenderingServer.instance_set_extra_visibility_margin(node.get_instance(), node.extra_cull_margin)
+			RenderingServer.instance_geometry_set_visibility_range(node.get_instance(), node.visibility_range_begin, node.visibility_range_end,
+				node.visibility_range_begin_margin, node.visibility_range_end_margin, node.visibility_range_fade_mode as RenderingServer.VisibilityRangeFadeMode)
+	_lent.clear()
+
+
 func _after_draw() -> void:
+	_take_back()
 	if _dealt > 0:
 		var took := (Time.get_ticks_usec() - _drawing_since) / 1000.0
 		_pace = clampi(int(FRAME_MS * _dealt / maxf(took, 1.0)), 1, mini(_pace * 2, MOST))

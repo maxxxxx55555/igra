@@ -13,19 +13,30 @@ extends Node
 ## in _ready() with no dependency on wall geometry. Deleted the dead
 ## duplicate instead of inventing wall-tagging for meshes that don't exist.
 const _LOADER := preload("res://scripts/world/district_preloader.gd")
-var _warm: RefCounted
+## What the first street shows, the dearest first: whether many are drawn at once, and the shader or the switches of a plain material.
+const LOOKS := "res://data/first_looks.json"
+## The boot picture stays no longer than this for them. The menu does the rest, one at a time, while nobody touches it.
+const BOOT_MS := 2500
+const HUSH_MS := 350
+const BREATH := 3
 var _curtain: Control
-var _bar: ProgressBar
-var _held := false
+var _bench: SubViewport
+var _pieces: Array[Node] = []
+var _looks: Array = []
+var _built: Array[Material] = []  # a program lives as long as a material that uses it
 var _deadline_ms := 0
-var _warm_view: SubViewport
-var _warmed := false
+var _touched_ms := 0
+var _breath := 0
 var _quest: QuestTrackerHUD
+## The scene of the run, read before anybody asks for it: its scripts behind the boot picture, the rest on the loader thread while the menu
+## is up. The loading screen takes it over with take_ahead(), at whatever step it is.
+var _ahead: RefCounted
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = -32
 	set_process(false)
+	set_process_input(false)
 	call_deferred("_wire_all")
 	call_deferred("_bind_bootstrap")
 
@@ -62,155 +73,173 @@ func _scene_ready() -> void:
 	var scene := get_tree().current_scene
 	if scene == null:
 		return
-	if scene.scene_file_path == Routes.GAME:
-		# The world's _ready/deferred builders now own their textures. Never
-		# carry a second district cache into gameplay or back to the menu.
-		_release_samples()
-	elif not _warmed and _warm == null and scene.scene_file_path == Routes.BOOT:
-		if DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
-			_curtain = scene as Control
-			_bar = scene.get_node_or_null(^"BootCurtain/Panel/VBox/Bar") as ProgressBar
-			_deadline_ms = Time.get_ticks_msec() + 8500
-			_warm = _LOADER.new()
-			_warm.request_material_samples()
-			if is_instance_valid(_curtain) and _curtain.has_method("set_stage"):
-				_curtain.set_stage(20.0, "LOADING_STAGE_BOOT")
-			set_process(true)
+	if scene.scene_file_path in [Routes.BOOT, Routes.MENU]:
+		_begin_ahead()
+	elif scene.scene_file_path != Routes.LOADING:
+		_drop_ahead()
+	if scene.scene_file_path == Routes.BOOT and _open_bench():
+		_curtain = scene as Control
+		_deadline_ms = Time.get_ticks_msec() + BOOT_MS
+		_curtain.set_stage(20.0, "LOADING_STAGE_WARMUP")
+	elif scene.scene_file_path == Routes.MENU:
+		_open_bench()
+	else:
+		_close_bench()
 
-func _process(_delta: float) -> void:
-	# Drive real monotonic shader warmup progress without ever snapping to 100%
-	# before the MaterialWarmup draw completes. A deadline prevents trapping input.
-	if Time.get_ticks_msec() >= _deadline_ms:
-		if is_instance_valid(_curtain) and _curtain.has_method("set_stage"):
-			_curtain.set_stage(100.0, "LOADING_STAGE_READY")
-		_release_samples()
+func _begin_ahead() -> void:
+	if _ahead != null or OS.get_name() == "Web":
 		return
-	if is_instance_valid(_warm_view):
-		return
-	_warm.collect_ready()
-	var total := maxi(1, int(_warm.wanted_count()))
-	var pending := int(_warm.pending_count())
-	var ratio := clampf(float(total - pending) / float(total), 0.0, 1.0)
-	if is_instance_valid(_curtain) and _curtain.has_method("set_stage"):
-		var stage_key := "LOADING_STAGE_BOOT" if ratio < 0.35 else "LOADING_STAGE_WARMUP"
-		_curtain.set_stage(20.0 + ratio * 55.0, stage_key)
-	if _warm.has_pending():
-		return
-	var materials: Array[ShaderMaterial] = _warm.material_samples()
-	if materials.is_empty():
-		if is_instance_valid(_curtain) and _curtain.has_method("set_stage"):
-			_curtain.set_stage(100.0, "LOADING_STAGE_READY")
-		_release_samples()
-		return
-	if is_instance_valid(_curtain) and _curtain.has_method("set_stage"):
-		_curtain.set_stage(88.0, "LOADING_STAGE_WARMUP")
-	# Loading artwork stays in the main viewport. UPDATE_ONCE submits real
-	# surfaces in a separate world even though nobody samples its output.
-	_warm_view = SubViewport.new()
-	_warm_view.name = "MaterialWarmup"
-	_warm_view.size = Vector2i(96, 64)
-	_warm_view.world_3d = World3D.new()
+	_ahead = _LOADER.new()
+	if _ahead.begin_scene_preload(Routes.GAME):
+		get_tree().process_frame.connect(_step_ahead)
+	else:
+		_ahead = null
+
+
+func _step_ahead() -> void:
+	# A step is one script or a few: the big ones stop the boot picture, and only the small ones are left for the menu.
+	if float(_ahead.step_scene_preload(4.0)) >= 1.0:
+		get_tree().process_frame.disconnect(_step_ahead)
+		if not _ahead.finish_scene_request(Routes.GAME):
+			_ahead = null
+
+
+func take_ahead() -> RefCounted:
+	var loader := _ahead
+	_ahead = null
+	if get_tree().process_frame.is_connected(_step_ahead):
+		get_tree().process_frame.disconnect(_step_ahead)
+	return loader
+
+
+func _drop_ahead() -> void:
+	var late := take_ahead()
+	if late != null:
+		Routes.retire_preloader(late)
+
+
+## A material is built by the driver when it is drawn for the first time, and the picture stands still for it. The first street has seventy.
+## Each is drawn here once in the light of that street (scripts/world_env_setup.gd), in the beam of a torch and out of it.
+func _open_bench() -> bool:
+	if _bench != null or DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return false
+	if _built.is_empty():
+		_looks = (load(LOOKS) as JSON).data.duplicate()
+	if _looks.is_empty():
+		return false
+	_bench = SubViewport.new()
+	_bench.name = "MaterialWarmup"
+	_bench.size = Vector2i(96, 64)
+	_bench.positional_shadow_atlas_size = 512
+	_bench.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_bench.world_3d = World3D.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
-	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
-	env.sky = sky
+	env.sky = Sky.new()
+	env.sky.sky_material = ProceduralSkyMaterial.new()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	_warm_view.world_3d.environment = env
-	_warm_view.positional_shadow_atlas_size = 512
-	_warm_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	env.glow_enabled = int(SettingsManager.get_setting("effects", 2)) > 0  # tones the picture afterwards instead of in every material
+	_bench.world_3d.environment = env
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 4.0
-	_warm_view.add_child(camera)
-	var key := DirectionalLight3D.new()
-	_warm_view.add_child(key)
-	var spot := SpotLight3D.new()
-	spot.spot_range = 14.0
-	spot.shadow_enabled = int(SettingsManager.get_setting("shadows", 2)) > 0
-	_warm_view.add_child(spot)
+	_bench.add_child(camera)
 	var glow := OmniLight3D.new()
-	glow.omni_range = 14.0
-	glow.light_energy = 0.05
-	glow.shadow_enabled = false
-	_warm_view.add_child(glow)
-	var cube := BoxMesh.new()
-	for i in materials.size():
-		var item: GeometryInstance3D
-		if i < 4 or i == 12:
+	glow.omni_range = 40.0
+	_bench.add_child(glow)
+	var lamp := SpotLight3D.new()
+	lamp.spot_range = 40.0
+	lamp.spot_angle = 60.0
+	_bench.add_child(lamp)
+	if int(SettingsManager.get_setting("shadows", 2)) > 0:
+		var torch := SpotLight3D.new()
+		torch.position = Vector3(-1.5, 0.0, -7.0)
+		torch.spot_range = 2.5
+		torch.spot_angle = 20.0
+		torch.shadow_enabled = true
+		_bench.add_child(torch)
+	add_child(_bench)
+	set_process(true)
+	set_process_input(true)
+	return true
+
+
+func _input(_event: InputEvent) -> void:
+	_touched_ms = Time.get_ticks_msec()
+
+
+func _process(_delta: float) -> void:
+	if is_instance_valid(_curtain):
+		var done := _looks.is_empty() or Time.get_ticks_msec() >= _deadline_ms
+		_curtain.set_stage(100.0 if done else 20.0 + 78.0 * _built.size() / (_built.size() + _looks.size()), "LOADING_STAGE_READY" if done else "LOADING_STAGE_WARMUP")
+		if done:
+			_curtain = null
+	elif Time.get_ticks_msec() - _touched_ms < HUSH_MS:
+		return
+	else:
+		_breath = (_breath + 1) % BREATH
+		if _breath > 0:
+			return
+	for piece in _pieces:
+		piece.queue_free()
+	_pieces.clear()
+	if _looks.is_empty():
+		_close_bench()
+		return
+	var look: Array = _looks.pop_front()
+	var material := _material_of(look[1])
+	if material == null:
+		return
+	_built.append(material)
+	for x: float in [-1.5, 1.5]:
+		var piece: GeometryInstance3D
+		if int(look[0]) == 1:
 			var batch := MultiMesh.new()
 			batch.transform_format = MultiMesh.TRANSFORM_3D
 			batch.use_colors = true
 			batch.use_custom_data = true
-			batch.mesh = cube
+			batch.mesh = BoxMesh.new()
 			batch.instance_count = 1
 			batch.set_instance_transform(0, Transform3D.IDENTITY)
-			batch.set_instance_color(0, Color.WHITE)
-			batch.set_instance_custom_data(0, Color(1, 1, 0, 0.5))
-			var instanced := MultiMeshInstance3D.new()
-			instanced.multimesh = batch
-			item = instanced
+			piece = MultiMeshInstance3D.new()
+			(piece as MultiMeshInstance3D).multimesh = batch
 		else:
-			var single := MeshInstance3D.new()
-			single.mesh = cube
-			item = single
-		item.material_override = materials[i]
-		item.position = Vector3(float(i % 4) * 1.25 - 1.875, 0.77 if i < 4 else -0.77, -9.0)
-		item.rotation.x = 0.2
-		_warm_view.add_child(item)
-	# Warm StandardMaterial3D PBR variants actually rendered in D1 (vertex-colored bark/props + normal-mapped world triplanar)
-	for v in 2:
-		var pbr := StandardMaterial3D.new()
-		pbr.normal_enabled = true
-		pbr.roughness = 0.85
-		if v == 0:
-			pbr.vertex_color_use_as_albedo = true
-			pbr.vertex_color_is_srgb = true
-		else:
-			pbr.uv1_world_triplanar = true
-		var sm := MeshInstance3D.new()
-		sm.mesh = cube
-		sm.material_override = pbr
-		sm.position = Vector3(-0.75 + float(v) * 1.5, 0.0, -9.0)
-		_warm_view.add_child(sm)
-	add_child(_warm_view)
-	RenderingServer.frame_post_draw.connect(_finish_draw, CONNECT_ONE_SHOT)
+			piece = MeshInstance3D.new()
+			(piece as MeshInstance3D).mesh = BoxMesh.new()
+		piece.material_override = material
+		piece.position = Vector3(x, 0.0, -9.0)
+		_bench.add_child(piece)
+		_pieces.append(piece)
+	_bench.render_target_update_mode = SubViewport.UPDATE_ONCE
 
-func _finish_draw() -> void:
-	if is_instance_valid(_warm_view):
-		_warm_view.queue_free()
-		_warm_view = null
-		_warmed = true
-		set_process(false)
-		if is_instance_valid(_curtain) and _curtain.has_method("set_stage"):
-			_curtain.set_stage(100.0, "LOADING_STAGE_READY")
-		_release_curtain()
 
-func _release_curtain() -> void:
-	if _held and is_instance_valid(_curtain) and _curtain.is_inside_tree() and not _curtain.is_queued_for_deletion():
-		_curtain.set_process(true)
-	_held = false
-	_curtain = null
-	_bar = null
+func _material_of(what: Variant) -> Material:
+	if what is String:
+		var made := ShaderMaterial.new()
+		made.shader = load(what) as Shader
+		return made if made.shader != null else null
+	var plain := StandardMaterial3D.new()
+	for switch: String in what:
+		plain.set(switch, what[switch])
+	return plain
 
-func _release_samples() -> void:
+
+func _close_bench() -> void:
 	set_process(false)
-	_release_curtain()
-	if is_instance_valid(_warm_view):
-		_warm_view.queue_free()
-		_warm_view = null
-	if _warm != null:
-		Routes.retire_preloader(_warm)
-		_warm = null
+	set_process_input(false)
+	_curtain = null
+	_pieces.clear()
+	if is_instance_valid(_bench):
+		_bench.queue_free()
+	_bench = null
+
 
 func _exit_tree() -> void:
-	if RenderingServer.frame_post_draw.is_connected(_finish_draw):
-		RenderingServer.frame_post_draw.disconnect(_finish_draw)
-	if _warm != null:
-		_warm.clear()
-		_warm = null
+	if _ahead != null:
+		take_ahead().clear()
+	_built.clear()
 	_quest = null
 
 

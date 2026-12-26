@@ -159,6 +159,9 @@ func _ready() -> void:
 	EventBus.district_entered.connect(_apply_stage_of)
 	_player_glow = _find_player_glow()
 	_boot_look()
+	if DisplayServer.get_name() != "headless":
+		for kind: String in ["lamp", "glow"]:
+			_keepers.append_array(_hang_light(kind, false))
 	_plan_rehearsal()
 
 
@@ -208,6 +211,9 @@ func _draw_clouds(at_once: bool) -> void:
 
 func _exit_tree() -> void:
 	_end_rehearsal()
+	for made in _keepers:
+		RenderingServer.free_rid(made)
+	_keepers.clear()
 	_end_wake()
 	if is_instance_valid(_cloth):
 		_cloth.queue_free()
@@ -248,21 +254,21 @@ var _wake := -1.0
 var _night: Array = []
 var _day: Array = []
 var _sky_sent := -1.0
-## The first time that a lamp, or a lamp and the torch together, fall on a street, the driver builds every material of the street for them on the
-## spot and the picture stands still for seconds: in the moment the power came back, and at the first shot. Each of these sets of lights falls on a
-## dark district once behind the last picture while it loads, far too faint to see, with all that shows only under power (the group REHEARSED).
+## The driver builds a material anew for every kind of light that falls on it for the first time, on the spot, and the picture stands still for it:
+## at the first shot, at the first click of the torch, in the moment the power came back. So the kinds never change. A lamp and a glow far too
+## faint to see hang over every street for good. That leaves two of each material, in the beam of the torch and out of it, because the renderer
+## draws the first light with a shadow together with the material itself. Both are built behind the loading picture, first under a torch that
+## reaches the whole street, then under none, and with them all that shows only under power (the group REHEARSED).
+const FAINT := 0.00002
+var _keepers: Array[RID] = []
 const REHEARSED := &"rehearsed"
 const _FLESH := preload("res://assets/shaders/monster_sculpt.gdshader")
 ## Pictures that the streets and the props take to be built.
 const OVERTURE := 7
-## The first set always runs. The others follow while the device is quick about it, else at the next district: a phone that has its shaders cached
-## goes through all of them in a blink. The last two are for the shadow of the moon, which only the High picture has.
-const CUES := [["lamp", "torch"], ["lamp", "glow"], ["glow", "torch"], ["torch", "moon"], ["lamp", "torch", "moon"]]
-const CUES_WITHOUT_MOON := 3
+## Building all of it again for the shadow of the moon, which only the High picture has, is for a device that is quick about it.
 const REHEARSAL_MS := 2500
 ## The street props are built over many pictures. Rehearsed before them, the lamps and the dressing stopped the picture just as the curtain rose.
 const STREET_WAIT_MS := 15000
-static var _learnt := 1
 var _cue := 0
 var _rehearsing := false
 var _rehearsed_since := 0
@@ -408,10 +414,20 @@ func is_rehearsing() -> bool:
 
 ## How far the rehearsal is, 0 to 1, for the loading bar.
 func rehearsal_share() -> float:
-	if _cue > 0:
-		return 1.0
-	# The street without the stand-in lights is the first half, and with them the second.
-	return 0.5 * UIManager.boot_drip_share() + (0.5 if _cue == 0 and _entrances.is_empty() else 0.0)
+	return (UIManager.boot_drip_share() + clampi(_cue, 0, 2)) / 3.0
+
+
+## A light with a cone looks straight down on the whole street.
+func _hang_light(kind: String, shadow: bool) -> Array:
+	var light := RenderingServer.omni_light_create() if kind == "glow" else RenderingServer.spot_light_create()
+	RenderingServer.light_set_param(light, RenderingServer.LIGHT_PARAM_ENERGY, FAINT)
+	RenderingServer.light_set_param(light, RenderingServer.LIGHT_PARAM_RANGE, 400.0)
+	if kind != "glow":
+		RenderingServer.light_set_param(light, RenderingServer.LIGHT_PARAM_SPOT_ANGLE, 80.0)
+	RenderingServer.light_set_shadow(light, shadow)
+	var hung := RenderingServer.instance_create2(light, get_viewport().find_world_3d().scenario)
+	RenderingServer.instance_set_transform(hung, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.UP * 120.0))
+	return [hung, light]
 
 
 func _plan_rehearsal() -> void:
@@ -420,6 +436,9 @@ func _plan_rehearsal() -> void:
 		_raise_cloth()
 		return
 	_cue = -OVERTURE
+	_rehearsed_since = Time.get_ticks_msec()
+	if int(SettingsManager.get_setting("shadows", 2)) > 0:
+		_stand_ins["torch"] = _hang_light("torch", true)
 	_wait_until = Time.get_ticks_msec() + STREET_WAIT_MS
 	_rehearsing = true
 	_lift = -1.0
@@ -462,8 +481,7 @@ func _street_unfinished() -> bool:
 func _rehearse() -> void:
 	if not _rehearsing or not is_inside_tree():
 		return
-	# A new game starts with the torch on. Without this the street with no light at all met the renderer at the first click of the torch.
-	_dim_torch(_cue < 0)
+	_dim_torch(true)
 	if UIManager.is_boot_drip_busy():
 		return
 	var camera := get_viewport().get_camera_3d()
@@ -474,45 +492,37 @@ func _rehearse() -> void:
 		return
 	if _cue == 0 and not _entrances.is_empty():
 		if UIManager.is_boot_drip_on():
-			# The drip spreads the cost over the street itself. Lights that came one by one would also compile every pair on the way.
+			# The drip spreads the cost over the street itself.
 			for entrance in _entrances:
 				entrance.call()
 			_entrances.clear()
-			UIManager.restart_boot_drip()
 			return
 		(_entrances.pop_front() as Callable).call()
 		return
 	_cue += 1
 	if _cue < 0:
-		# The specks and the smoke are drawn in the light that is there now first, the torch or none, and stay for the sets that follow.
+		# The specks and the smoke of a fight.
 		if _cue == -2 and camera != null:
 			_EFFECTS.rehearse(get_tree(), camera)
-			# The muzzle flash is a light: the whole street has a new variant to compile.
-			UIManager.restart_boot_drip()
 		return
-	var now := Time.get_ticks_msec()
 	if _cue == 0:
-		_rehearsed_since = now
 		_dress_rehearsal(camera)
-		if is_instance_valid(_moon):
-			_moon.shadow_enabled = false
 		return
-	elif _cue == 1:
-		_cue = maxi(_learnt, 1)
-	_learnt = maxi(_learnt, _cue)
-	var cues := CUES.size() if _moon_shadows_enabled(MOON_FULL) else CUES_WITHOUT_MOON
-	if _cue >= cues or (_cue > 0 and now - _rehearsed_since > REHEARSAL_MS):
+	if _cue < 3 and _stand_ins.has("torch"):
+		if _cue == 1:
+			# Some drivers build all of it once more for a beam in which nothing casts a shadow.
+			RenderingServer.light_set_shadow_caster_mask(_stand_ins["torch"][1], 0)
+		else:
+			_strike("torch")
+		UIManager.restart_boot_drip()
+		return
+	if _cue > 3 or not _moon_shadows_enabled(MOON_FULL) or not is_instance_valid(_moon) or Time.get_ticks_msec() - _rehearsed_since > REHEARSAL_MS:
 		_end_rehearsal()
 		return
-	var cue: Array = CUES[_cue]
-	for light: String in _stand_ins:
-		RenderingServer.instance_set_visible(_stand_ins[light][0], light in cue or light == "speck")
-	if is_instance_valid(_moon):
-		_moon.shadow_enabled = "moon" in cue
+	_moon.shadow_enabled = true
 	UIManager.restart_boot_drip()
 
 
-## Only the renderer's switch: the torch itself knows nothing of it.
 func _dim_torch(dim: bool) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	var torch: Variant = player.get("flashlight") if player != null else null
@@ -522,20 +532,6 @@ func _dim_torch(dim: bool) -> void:
 
 func _dress_rehearsal(camera: Camera3D) -> void:
 	var scenario := camera.get_world_3d().scenario
-	var above := camera.global_transform.translated(Vector3.UP * 4.0)
-	for id: String in ["lamp", "torch", "glow"]:
-		var light := RenderingServer.omni_light_create() if id == "glow" else RenderingServer.spot_light_create()
-		RenderingServer.light_set_param(light, RenderingServer.LIGHT_PARAM_ENERGY, 0.00002)
-		RenderingServer.light_set_param(light, RenderingServer.LIGHT_PARAM_RANGE, 90.0)
-		if id != "glow":
-			RenderingServer.light_set_param(light, RenderingServer.LIGHT_PARAM_SPOT_ANGLE, 80.0)
-		RenderingServer.light_set_shadow(light, id == "torch" and int(SettingsManager.get_setting("shadows", 2)) > 0)
-		var stand_in := RenderingServer.instance_create2(light, scenario)
-		RenderingServer.instance_set_transform(stand_in, above)
-		RenderingServer.instance_set_visible(stand_in, false)
-		_stand_ins[id] = [stand_in, light]
-		if id in CUES[0]:
-			_entrances.append(RenderingServer.instance_set_visible.bind(stand_in, true))
 	# A speck of monster under the street, so that the first one to step out of the dark does not stop the picture either.
 	_speck = QuadMesh.new()
 	_speck.size = Vector2.ONE * 0.01
@@ -556,6 +552,12 @@ func _dress_rehearsal(camera: Camera3D) -> void:
 		_entrances.append(_rain.set_material_override.bind(_street_rain))
 
 
+func _strike(id: String) -> void:
+	for made: RID in _stand_ins[id]:
+		RenderingServer.free_rid(made)
+	_stand_ins[id] = []
+
+
 func _end_rehearsal(raise: bool = true) -> void:
 	if _rehearsing and is_inside_tree():
 		_dim_torch(false)
@@ -563,8 +565,7 @@ func _end_rehearsal(raise: bool = true) -> void:
 			_rehearsed_street = _street()
 	_rehearsing = false
 	for id: String in _stand_ins:
-		for made: RID in _stand_ins[id]:
-			RenderingServer.free_rid(made)
+		_strike(id)
 	_speck = null
 	_entrances.clear()
 	for node: Node3D in _extras:

@@ -27,29 +27,6 @@ func request_around(district_id: StringName) -> void:
 	for path in _wanted:
 		_request(path)
 
-## Bootstrap uses a separate short-lived owner, never the district window.
-## Every sample uses the shipped shader and texture resources, not copies.
-const _SHADERS := "res://assets/shaders/"
-const _PBR := "res://assets/textures/pbr/"
-const _ROAD_SET := StreetBuilder._PBR.ROOT + "wet_asphalt_"
-const _MASK := "res://assets/textures/menu_canon_pbr/menu_asphalt_puddle_mask.webp"
-const _SAMPLES := [
-	["soviet_road", {&"albedo_tex": _ROAD_SET + "albedo.webp", &"normal_tex": _ROAD_SET + "normal.webp", &"puddle_mask_tex": _MASK}],
-	["soviet_facade", {&"masonry_albedo": _PBR + "painted_brick_albedo.webp", &"masonry_normal": _PBR + "painted_brick_normal.webp", &"masonry_roughness": _PBR + "painted_brick_rough.webp"}],
-	["wet_asphalt", {&"puddle_mask": _MASK}],
-	["lamp_cone", {}],
-	["viewmodel_tactical_pbr", {}],
-	["viewmodel_gun", {&"albedo_map": _PBR + "rusted_metal_albedo.webp", &"normal_map": _PBR + "rusted_metal_normal.webp", &"rough_map": _PBR + "rusted_metal_rough.webp"}],
-	["viewmodel_gun", {&"albedo_map": "res://assets/textures/surfaces/bench_wood_512.webp", &"normal_map": _PBR + "plywood_normal.webp", &"rough_map": _PBR + "plywood_rough.webp"}],
-	["lamp_halo", {}],
-	["lamp_mist", {}],
-	["rain_streak", {}],
-	["street_wire", {}],
-	["muzzle_flare", {}],
-	["soviet_window", {}],
-	["monster_sculpt", {}],
-]
-
 ## The player and the HUD compile these with themselves. One step each keeps the bar moving.
 const _HELPERS: Array[String] = [
 	"res://scripts/ui/quest_journal.gd", "res://scripts/overhaul/FirstPersonHandsRig.gd", "res://scripts/systems/footstep_system.gd",
@@ -63,35 +40,6 @@ var _preload_path := ""
 var _preload_queue: Array[String] = []
 var _preload_index := 0
 var _preload_scripts: Array[Resource] = []
-
-func request_material_samples() -> void:
-	for sample: Array in _SAMPLES:
-		var sources: Array = sample[1].values()
-		sources.append(_SHADERS + String(sample[0]) + ".gdshader")
-		for path: String in sources:
-			if not _wanted.has(path):
-				_wanted.append(path)
-				_request(path)
-
-func material_samples() -> Array[ShaderMaterial]:
-	var result: Array[ShaderMaterial] = []
-	for sample: Array in _SAMPLES:
-		var shader := _cache.get(_SHADERS + String(sample[0]) + ".gdshader") as Shader
-		if shader == null:
-			return []
-		var material := ShaderMaterial.new()
-		material.shader = shader
-		for key: StringName in sample[1]:
-			var texture := _cache.get(sample[1][key]) as Texture2D
-			if texture == null:
-				return []
-			material.set_shader_parameter(key, texture)
-		result.append(material)
-	result[0].set_shader_parameter(&"district_road", true)
-	result[0].set_shader_parameter(&"road_powered", true)
-	result[2].set_shader_parameter(&"powered", true)
-	result[6].set_shader_parameter(&"wood", 1.0)
-	return result
 
 func request_scene(path: String) -> bool:
 	if path.is_empty() or not ResourceLoader.exists(path):
@@ -139,6 +87,10 @@ func begin_scene_preload(path: String) -> bool:
 	_preload_index = 0
 	_preload_scripts.clear()
 	return true
+
+## Goes on with a preload that another screen began, or begins it.
+func resume_scene_preload(path: String) -> bool:
+	return _preload_path == path or begin_scene_preload(path)
 
 func step_scene_preload(budget_ms: float = 16.0) -> float:
 	if _preload_path.is_empty():
@@ -197,25 +149,19 @@ func _collect_script_deps(path: String, out: Array[String], seen: Dictionary) ->
 	if seen.has(path):
 		return
 	seen[path] = true
-	if _script_dep_cache.has(path):
-		for cached_dep: String in _script_dep_cache[path]:
-			if not seen.has(cached_dep):
-				seen[cached_dep] = true
-				out.append(cached_dep)
-		return
-	var local_deps: Array[String] = []
-	for dependency in ResourceLoader.get_dependencies(path):
-		var dep_path := dependency.get_slice("::", dependency.get_slice_count("::") - 1)
-		if dep_path.ends_with(".gd"):
-			if not local_deps.has(dep_path):
-				local_deps.append(dep_path)
-			if not seen.has(dep_path):
-				seen[dep_path] = true
-				out.append(dep_path)
-		elif dep_path.ends_with(".tscn") and ResourceLoader.exists(dep_path):
+	if not _script_dep_cache.has(path):
+		var direct: Array[String] = []
+		for dependency in ResourceLoader.get_dependencies(path):
+			var dep_path := dependency.get_slice("::", dependency.get_slice_count("::") - 1)
+			if dep_path.ends_with(".gd") or (dep_path.ends_with(".tscn") and ResourceLoader.exists(dep_path)):
+				direct.append(dep_path)
+		_script_dep_cache[path] = direct
+	for dep_path: String in _script_dep_cache[path]:
+		if dep_path.ends_with(".tscn"):
 			_collect_script_deps(dep_path, out, seen)
-	if not local_deps.is_empty():
-		_script_dep_cache[path] = local_deps
+		elif not seen.has(dep_path):
+			seen[dep_path] = true
+			out.append(dep_path)
 
 func _preload_scene_scripts(path: String, scripts: Array[Resource], seen: Dictionary) -> void:
 	var deps: Array[String] = []

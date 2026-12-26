@@ -6,7 +6,7 @@ extends RefCounted
 ## second action and the crafted lamps. A slot never moves when a flashlight
 ## upgrade is crafted; the two large actions trade places only when a weapon
 ## is drawn or put away.
-## One picture of thin etched lines for every control (tools/gen_hud_etch.py): white in the file, bone at rest, sodium under the thumb.
+## One picture for every control (tools/gen_hud_etch.py): a key of dark glass in a bevelled rim, lit up whole under the thumb.
 const ATLAS := preload("res://assets/textures/ui_craft/touch_aaa/hud_etch_atlas.webp")
 
 const SAFE_MARGIN_X: float = 24.0
@@ -30,9 +30,11 @@ const BAG_SIDE: float = 56.0
 
 const COL_TEXT_SUB := Color("#e8ecef")
 const COL_TEXT_HOT := Color("#f2c977")
-## The street keeps the picture: a key that nobody touches is a quiet line on it.
-const REST := Color(0.93, 0.94, 0.95, 0.80)
-const LIT := Color("#ffcf7d")
+const REST := Color(1.0, 1.0, 1.0, 0.94)
+## Over one on purpose: the rim and the pictogram flash, the glass takes the sodium of PRESSED behind it. Nothing grows, so no gap closes.
+const LIT := Color(1.60, 1.36, 1.02)
+const PRESSED := Color(1.0, 0.66, 0.24, 0.90)
+const RIM_INSET: float = 0.055  # the glass ends this share of the key inside its square
 
 const CELL_PX: float = 128.0
 const CELL_COLUMNS: int = 5
@@ -41,8 +43,8 @@ const COLUMN_TOP: float = 0.37
 ## How far the card with the task reaches in from the right on such a phone, in its own pixels, with a gap.
 const CARD_SIDE: float = 152.0
 const CELLS: Array[StringName] = [&"BtnAttack", &"BtnInteract", &"BtnStealth", &"BtnSprint", &"BtnFlash", &"BtnUV", &"BtnStrobe", &"BtnInventory",
-	&"BtnPause", &"LogToggle", &"BtnMelee", &"BtnDodge", &"BtnReload", &"BtnJump", &"BtnWheel", &"BtnWorkbench", &"MapButton"]
-## No ring round these: the glyph fills the square that takes the finger.
+	&"BtnPause", &"LogToggle", &"BtnMelee", &"BtnDodge", &"BtnReload", &"BtnJump", &"BtnWheel", &"BtnWorkbench", &"MapButton", &"Slot", &"SlotHeld"]
+## No key round these: the picture fills the square that takes the finger.
 const BARE: Array[StringName] = [&"BtnInventory", &"BtnPause", &"LogToggle", &"MapButton"]
 
 const HIDDEN_CLUTTER: Array[String] = [
@@ -71,13 +73,21 @@ static func face(node_name: StringName) -> AtlasTexture:
 	return _faces[node_name]
 
 
-## The whole control is its icon, ring included, so neighbours on the glass go out in one batch. The square that takes the finger is the
+## The whole control is its icon, rim included, so neighbours on the glass go out in one batch. The square that takes the finger is the
 ## button itself and is never drawn.
-static func etch(b: BaseButton, node_name: StringName) -> void:
+static func etch(b: BaseButton, node_name: StringName, diameter: float = 0.0) -> void:
 	var none := StyleBoxFlat.new()  # the quiet, frameless control of the theme
 	none.draw_center = false
 	for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled"]:
 		b.add_theme_stylebox_override(state, none)
+	if diameter > 0.0 and node_name not in BARE:
+		var glow := StyleBoxFlat.new()
+		glow.bg_color = PRESSED
+		glow.set_corner_radius_all(ceili(diameter * 0.5))
+		glow.corner_detail = 16
+		glow.set_expand_margin_all(-diameter * RIM_INSET)
+		b.add_theme_stylebox_override(&"pressed", glow)
+		b.add_theme_stylebox_override(&"hover_pressed", glow)
 	var ring := StyleBoxFlat.new()
 	ring.draw_center = false
 	ring.border_color = COL_TEXT_HOT
@@ -95,19 +105,19 @@ static func etch(b: BaseButton, node_name: StringName) -> void:
 		button.icon = face(node_name)
 		button.expand_icon = true
 		button.add_theme_constant_override("icon_max_width", 0)
-		button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS  # a hairline must not break up on a small screen
+		button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS  # a bevel must not break up on a small screen
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 
 
-static func _style_touch_button(btn: Control, node_name: String, _tier: String, _diameter: float) -> void:
+static func _style_touch_button(btn: Control, node_name: String, _tier: String, diameter: float) -> void:
 	if not (btn is BaseButton):
 		return
 	var b: BaseButton = btn as BaseButton
 	# Keep simultaneous thumbs from taking focus away from each other.
 	b.focus_mode = Control.FOCUS_ACCESSIBILITY
 	InputService.guard_button(b, true)
-	etch(b, StringName(node_name))
+	etch(b, StringName(node_name), diameter)
 	if b is Button:
 		var button: Button = b as Button
 		for state: String in ["font_color", "font_hover_color", "font_focus_color"]:
@@ -325,6 +335,8 @@ static func slots(view: Vector2, plan: Dictionary, left: bool, armed: bool) -> D
 		var torch: Array = out["BtnFlash"]
 		out["BtnFlash"] = out["BtnStrobe"]
 		out["BtnStrobe"] = torch
+		if armed:  # and the stock comes down over the runner: it stands on the floor of the arc, a little further from the trigger
+			out["BtnSprint"] = [rest + Vector2(-reach - 10.0, (side.y - ring) * 0.5), ring]
 	elif small:
 		out["BtnStrobe"] = [rest + Vector2(-near - next * 2.0, -next), ring]
 	return out

@@ -421,6 +421,8 @@ func _build_controls_tab(parent: VBoxContainer) -> void:
 	_dropdown(parent, tr(&"OPT_AIM"), "aim_assist",
 		[tr(&"OPT_OFF"), tr(&"OPT_LIGHT"), tr(&"OPT_STANDARD")])
 	_toggle(parent, tr(&"OPT_SPRINT"), "auto_sprint")
+	_dropdown(parent, LocalizationManager.t("SET_CROSSHAIR"), "crosshair_style",
+		[LocalizationManager.t("CROSSHAIR_OFF"), LocalizationManager.t("CROSSHAIR_DOT"), LocalizationManager.t("CROSSHAIR_CLASSIC")])
 	_toggle(parent, tr(&"OPT_HITS"), "hitmarkers")
 	_toggle(parent, LocalizationManager.t("Haptic Feedback"), "haptics")
 

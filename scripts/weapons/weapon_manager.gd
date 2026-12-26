@@ -64,7 +64,7 @@ const SHOULDER_MORE := Vector2(-0.20, -0.15)
 ## its way from the wrist to the foot of the picture beside the row.
 const ARM_LEAN: float = 0.37
 ## On a 16:9 screen the gun has to make room for the thumb as well: a little more lean takes its stock off the trigger button.
-const ARM_LEAN_SHORT: float = 0.45
+const ARM_LEAN_SHORT: float = 0.46
 ## The elbow of the supporting arm in the frame of the eye: low on the left, where a rifleman keeps it. The arm swings to it from wherever
 ## the hand is. While the row of slots is shown the sleeve leaves the picture right of it, SLEEVE_HALF half heights from edge to core.
 const ELBOW := Vector3(-0.12, -0.52, -0.36)

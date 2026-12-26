@@ -11,30 +11,19 @@ const DEFAULTS: Array = [&"pistol", &"rifle", &"battery", &"medkit", &"molotov",
 ## The two weapon slots and the guns each one cycles through (GDD 18: pistol, rifle, shotgun); hud_3d.gd keeps the same list as _WEAPON_SLOTS.
 const GUN_GROUPS: Array = [[&"pistol"], [&"rifle", &"shotgun"]]
 
-## The chrome of one cell: none, and one amber line under what is in the hands.
-static func frame(active: bool) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = ThemeProvider.COLOR_BG_PANEL  # the panel of the theme, left unfilled over the street
-	box.draw_center = false
-	if active:
-		box.border_color = ThemeProvider.COLOR_SODIUM
-		box.border_width_bottom = 2
-	return box
+## The mark on a cell that what it holds is in the hands.
+const HELD: StringName = &"held"
 
-## One thin dark glass behind the whole row keeps dark gun metal and the round counts readable over lit asphalt. It hugs the cells in use.
+## A plate of dark glass under every cell in use, the one in the hands in a sodium rim. All of them come from the picture of the touch
+## keys, so the row costs one draw.
 static func glass(bar: HBoxContainer) -> void:
-	var pane := StyleBoxFlat.new()
-	pane.bg_color = Color(ThemeProvider.COLOR_BG_PANEL, 0.5)
-	pane.set_corner_radius_all(4)
 	bar.sort_children.connect(bar.queue_redraw)
+	bar.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	bar.draw.connect(func() -> void:
-		var row := Rect2()
 		for cell: Node in bar.get_children():
 			if cell is Control and (cell as Control).visible:
-				var box := (cell as Control).get_rect()
-				row = box if not row.has_area() else row.merge(box)
-		if row.has_area():
-			bar.draw_style_box(pane, row.grow(3.0)))
+				var face := PubgTouchArcLayout.face(&"SlotHeld" if cell.get_meta(HELD, false) else &"Slot")
+				bar.draw_texture_rect_region(face.atlas, (cell as Control).get_rect().grow(1.0), face.region.grow_individual(-16.0, -8.0, -16.0, -8.0)))
 
 ## The answer to a tap or a key: the item gives under the finger and springs back. The art moves, not the
 ## cell, because the bar's container owns the cell. Reduce UI Motion keeps it still.

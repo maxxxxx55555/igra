@@ -7,6 +7,7 @@ uniform sampler2D screen_texture : hint_screen_texture, filter_linear;
 uniform float grain_amount : hint_range(0.0, 0.02) = 0.0045;
 uniform float vignette_strength : hint_range(0.0, 0.55) = 0.24;
 uniform float grade_strength : hint_range(0.0, 1.0) = 0.42;
+#include "res://assets/shaders/torch_falloff.gdshaderinc"
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -20,6 +21,13 @@ void fragment() {
 	vec3 cool_shadow = vec3(0.93, 0.98, 1.02);
 	vec3 warm_amber = vec3(1.07, 0.98, 0.86);
 	vec3 col = mix(src, src * mix(cool_shadow, warm_amber, smoothstep(0.12, 0.60, luma)), grade_strength);
+
+	// The walls above the horizon, by the warm light of the torch: the blue sky, the white moon and red eyes are not its colour.
+	if (torch_dim > 0.0) {
+		float warmth = (src.r - src.b) / max(src.r, 0.004);
+		float lit = smoothstep(0.015, 0.07, warmth) * (1.0 - smoothstep(0.90, 0.98, warmth));
+		col *= 1.0 - torch_loss(SCREEN_UV, SCREEN_PIXEL_SIZE) * torch_sky(SCREEN_UV) * lit;
+	}
 
 	vec2 d = SCREEN_UV - vec2(0.5);
 	float vig = 1.0 - smoothstep(0.34, 0.92, length(d)) * vignette_strength;

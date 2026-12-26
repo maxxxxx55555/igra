@@ -33,18 +33,19 @@ var _battery_cap_key: StringName
 const FLASHLIGHT_COLOR: Color = Color(1.0, 0.886, 0.69, 1.0)  # warm tungsten #ffe2b0 core
 const PATRON_FLASHLIGHT_COLOR: Color = Color("#f0c46c")
 const _LampResponse := preload("res://scripts/player/flashlight.gd")
-const FLASHLIGHT_ANGLE: float = 38.0
+const FLASHLIGHT_ANGLE: float = 26.0
 const FLASHLIGHT_FOCUS_SCALE: float = 0.58
-const FLASHLIGHT_SPILL_DEG: float = 22.0
-const FLASHLIGHT_MAX_ANGLE: float = 88.0  # 38 + five 10-degree upgrades
+const FLASHLIGHT_SPILL_DEG: float = 6.0
+const FLASHLIGHT_UPGRADE_SHARE: float = 0.4  # a rank of 10 widens the beam by 4 degrees: still a beam at rank five
+const FLASHLIGHT_MAX_ANGLE: float = 46.0  # 26 + five ranks
 const FLASHLIGHT_RANGE: float = 34.0
 const FLASHLIGHT_ENERGY: float = 11.0
-## The engine takes 1 - rim ^ this for the brightness across the beam. Below one it is a hot centre that falls all the way to a black
-## edge, as a reflector throws it; above two it was a flat disc with a rim.
-const FLASHLIGHT_ACROSS: float = 0.20
+## The engine takes 1 - rim ^ this for the brightness across the beam. Below one it is a hot centre that falls away at once; above two
+## it is a flat disc with a rim. The last of the falloff to black is the picture's: post_process_overlay.gd, _process_torch.
+const FLASHLIGHT_ACROSS: float = 0.60
 const FLASHLIGHT_ACROSS_FOCUSED: float = 0.45
 ## The loss with distance. Two is a bare bulb; a reflector holds its throw better.
-const FLASHLIGHT_ALONG: float = 1.10
+const FLASHLIGHT_ALONG: float = 0.50
 const _CONTACT_TICK := preload("res://assets/audio/craft/sfx_ui_hover_tick.ogg")
 const _UV_DISCHARGE := preload("res://assets/audio/sfx/interact/cable_connect.ogg")
 const _STROBE_DISCHARGE := preload("res://assets/audio/sfx/interact/fuse_insert.ogg")
@@ -2589,7 +2590,7 @@ func apply_flashlight_upgrades(levels: Dictionary) -> void:
 	var a_bonus: float = fl_up.get_bonus("angle")
 	var bat_bonus: float = fl_up.get_bonus("battery")
 	_upgrade_range_bonus = fl_up.get_bonus("range")
-	_normal_beam_angle = FLASHLIGHT_ANGLE + a_bonus
+	_normal_beam_angle = FLASHLIGHT_ANGLE + a_bonus * FLASHLIGHT_UPGRADE_SHARE
 	_beam_core_angle = _normal_beam_angle
 	refresh_flashlight_optics()
 	_flashlight_battery_bonus = bat_bonus

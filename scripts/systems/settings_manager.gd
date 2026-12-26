@@ -7,7 +7,7 @@ const BUSES := ["Master", "SFX", "Music", "Voice", "Ambient"]
 const LANGUAGES := ["ru", "en"]
 const CFG_PATH := "user://settings.cfg"
 const _FLOAT_RANGES: Dictionary = {"brightness": Vector2(0.75, 1.65), "sensitivity": Vector2(0.05, 4.0), "deadzone": Vector2(0.0, 0.9), "hud_opacity": Vector2(0.0, 1.0), "button_size": Vector2(0.5, 2.0), "render_scale": Vector2(0.5, 1.0), "draw_distance": Vector2(10.0, 500.0), "touch_sensitivity": Vector2(0.5, 2.0)}
-const _INT_RANGES: Dictionary = {"aim_assist": Vector2i(0, 2), "crouch_input": Vector2i(0, 2), "colorblind": Vector2i(0, 3), "text_size": Vector2i(0, 2), "shadows": Vector2i(0, 2), "textures": Vector2i(0, 2), "effects": Vector2i(0, 2), "fps_cap": Vector2i(0, 2), "graphics_tier": Vector2i(0, 3)}
+const _INT_RANGES: Dictionary = {"aim_assist": Vector2i(0, 2), "crosshair_style": Vector2i(0, 2), "crouch_input": Vector2i(0, 2), "colorblind": Vector2i(0, 3), "text_size": Vector2i(0, 2), "shadows": Vector2i(0, 2), "textures": Vector2i(0, 2), "effects": Vector2i(0, 2), "fps_cap": Vector2i(0, 2), "graphics_tier": Vector2i(0, 3)}
 const _InputRemap := preload("res://scripts/systems/input_remap.gd")
 const _DynamicResolution := preload("res://scripts/systems/dynamic_resolution.gd")
 
@@ -113,6 +113,7 @@ func _load_defaults() -> void:
 	_settings["auto_sprint"] = true
 	_settings["show_fps"] = false
 	_settings["hitmarkers"] = true
+	_settings["crosshair_style"] = 1  # off, dot, classic
 	_settings["arachnophobia"] = false
 	_settings["objective_markers"] = true  # Compass only. Map discovery is independent.
 	_settings["touch_sensitivity"] = 1.0

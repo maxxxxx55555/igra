@@ -32,6 +32,13 @@ var _blur_copy: BackBufferCopy = null
 var _blur_strength: float = 0.0
 var _grade_copy: BackBufferCopy = null
 var _player: Node = null
+## The torch dims from the middle of the picture to black. A spot in this renderer always ends in a visible circle, and it takes no
+## projector picture, so the last of the falloff is laid over the frame here, at every tier, in the one pass that is always drawn.
+const TORCH_RATE: float = 14.0  # per second: how fast it follows the switch and the focus
+var _unpowered: bool = false
+var _torch_dim: float = 0.0
+var _torch_rim: float = 0.0
+var _torch_look: Vector2 = Vector2.ZERO  # how high the middle of the picture looks, and how much higher its top edge does
 
 func _ready() -> void:
 	# Screen-texture effects must sample the world before any interface canvas.
@@ -139,7 +146,7 @@ func _apply_tier() -> void:
 	# up, the aberration from High, the sprint blur at Ultra. The grade shader no longer
 	# repeats the vignette or the grain, so each pass runs once.
 	_grain.visible = _tier >= TIER_GRAIN
-	_vignette.visible = _vignette.color.a > 0.001
+	_vignette.visible = _vignette.color.a > 0.001 or _torch_dim > 0.0
 	_grade.visible = _tier >= 1
 	# V8: the canvas shader reads hint_screen_texture directly; the explicit
 	# backbuffer copy was a redundant full-screen pass (one draw call).
@@ -180,6 +187,37 @@ func _process_blur(delta: float) -> void:
 	_blur.visible = _blur_strength > 0.0
 	(_blur.material as ShaderMaterial).set_shader_parameter("strength", _blur_strength)
 
+## Where the beam ends on the screen, in picture heights from the middle, and how much of the falloff is due now.
+func _process_torch(delta: float) -> void:
+	if not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player")
+	var beam := _player.get("flashlight") as SpotLight3D if _player != null else null
+	var camera := get_viewport().get_camera_3d()
+	var due := 0.0
+	var rim := _torch_rim
+	var look := _torch_look
+	if _unpowered and beam != null and camera != null and beam.is_visible_in_tree() and bool(_player.get("flashlight_enabled")):
+		due = 1.0
+		rim = torch_rim(beam.spot_angle, camera.fov)
+		look = Vector2(-camera.global_basis.z.y, camera.global_basis.y.y * tan(deg_to_rad(camera.fov * 0.5)))
+	var step := 1.0 - exp(-TORCH_RATE * delta)
+	due = move_toward(lerpf(_torch_dim, due, step), due, 0.002)
+	rim = move_toward(lerpf(_torch_rim, rim, step), rim, 0.0005) if _torch_rim > 0.0 else rim
+	if due == _torch_dim and rim == _torch_rim and look.is_equal_approx(_torch_look):
+		return
+	_torch_look = look
+	_torch_dim = due
+	_torch_rim = rim
+	for pass_rect: ColorRect in [_vignette, _grade]:
+		var mat := pass_rect.material as ShaderMaterial
+		mat.set_shader_parameter(&"torch_dim", due)
+		mat.set_shader_parameter(&"torch_rim", rim)
+		mat.set_shader_parameter(&"torch_look", look)
+	_vignette.visible = _vignette.color.a > 0.001 or due > 0.0
+
+static func torch_rim(half_angle_deg: float, fov_deg: float) -> float:
+	return 0.5 * tan(deg_to_rad(minf(half_angle_deg, 80.0))) / tan(deg_to_rad(fov_deg * 0.5))
+
 func _wants_blur() -> bool:
 	if _still or _tier < TIER_BLUR or UIManager.is_hud_blocked() or bool(SettingsManager.get_setting("reduce_time_fx", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false)):
 		return false
@@ -213,6 +251,7 @@ func _on_player_detected(_monster_id: StringName) -> void:
 
 func _process(delta: float) -> void:
 	_process_blur(delta)
+	_process_torch(delta)
 	if _visibility_detected:
 		_visibility_timer -= delta
 		if _visibility_timer <= 0.0:
@@ -286,6 +325,7 @@ func _build_grain() -> void:
 	_grain.material = mat
 
 func set_shadow_toe(unpowered: bool) -> void:
+	_unpowered = unpowered
 	if _vignette != null:
 		(_vignette.material as ShaderMaterial).set_shader_parameter(&"rim_gain", 1.0 if unpowered else 0.90)
 
@@ -351,6 +391,7 @@ func _vignette_shader() -> Shader:
 	s.code = "shader_type canvas_item;\n" \
 		+ "uniform float rim_gain = 1.0;\n" \
 		+ "uniform float optical_mix = 1.0;\nuniform float noise_ember = 1.0;\n" \
+		+ "#include \"res://assets/shaders/torch_falloff.gdshaderinc\"\n" \
 		+ "void fragment() {\n" \
 		+ "    float radius = length((UV - 0.5) * vec2(1.25, 1.0));\n" \
 		+ "    float optical = smoothstep(0.34, 0.85, radius) * rim_gain * optical_mix;\n" \
@@ -359,6 +400,11 @@ func _vignette_shader() -> Shader:
 		+ "    float cue = smoothstep(0.40, 0.85, radius);\n" \
 		+ "    COLOR.rgb *= noise;\n" \
 		+ "    COLOR.a = max(COLOR.a * mix(optical, cue, max(health, noise)), noise * cue * 0.30);\n" \
+		+ "    // Not over the sky: the moon and the stars keep their light. The grade fades the walls up there by their colour.\n" \
+		+ "    float torch = optical_mix * torch_loss(UV, SCREEN_PIXEL_SIZE) * (1.0 - torch_sky(UV));\n" \
+		+ "    float all = COLOR.a + torch * (1.0 - COLOR.a);\n" \
+		+ "    COLOR.rgb *= COLOR.a / max(all, 0.0001);\n" \
+		+ "    COLOR.a = all;\n" \
 		+ "}\n"
 	return s
 
@@ -372,4 +418,4 @@ func set_vignette_strength(v: float) -> void:
 		# A fully transparent ColorRect still costs a draw call every frame.
 		# The unslop pass zeroes the vignette (it was the flat gray frame), so
 		# the overlay must actually leave the pipeline when it is off.
-		_vignette.visible = _vignette.color.a > 0.001
+		_vignette.visible = _vignette.color.a > 0.001 or _torch_dim > 0.0

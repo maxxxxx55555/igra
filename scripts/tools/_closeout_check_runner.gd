@@ -256,6 +256,10 @@ func _run() -> void:
 	_check_difficulty()
 	await _check_settings_back()
 	await _check_difficulty_pick_is_a_setting()
+	# What has no section of its own. With "combat", "rc16" and "final" it makes the whole run, in parts of under three minutes.
+	if OS.get_environment("CLOSEOUT_ONLY") == "core":
+		_finish()
+		return
 	await _check_hardcore_belongs_to_the_run()
 	await _check_melee_reaches_monsters()
 	await _check_crawler_idles_and_investigates()

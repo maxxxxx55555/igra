@@ -47,8 +47,11 @@ func _process(delta: float) -> void:
 			_started = true
 			return
 		if _loader == null:
-			_loader = _PRELOADER.new()
-			if not _loader.begin_scene_preload(Routes.GAME):
+			_loader = WorldBootstrap.take_ahead()
+			if _loader == null:
+				_loader = _PRELOADER.new()
+			if not _loader.scene_status(Routes.GAME) in [ResourceLoader.THREAD_LOAD_IN_PROGRESS, ResourceLoader.THREAD_LOAD_LOADED] \
+					and not _loader.resume_scene_preload(Routes.GAME):
 				_retire_loader()
 				_preloading = false
 				_handed_off = true

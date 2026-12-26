@@ -25,7 +25,7 @@
     "audio_refs_updated_files": 0,
     "textures_total": 570,
     "textures_failed": 0,
-    "total_media_mb": 28.58
+    "total_media_mb": 28.62
   },
   "audio": [
     {
@@ -9039,9 +9039,9 @@
       "file": "assets/textures/ui_craft/touch_aaa/hud_etch_atlas.webp",
       "dimensions": "640x512",
       "max_edge": 1024,
-      "before_kb": 33.6,
-      "after_kb": 33.6,
-      "sha256": "1f37a8e932115f4a14191f4587228cc02d532a84ac78da44ff6870313ff1b8cd",
+      "before_kb": 68.8,
+      "after_kb": 68.8,
+      "sha256": "9785c40eab15ac6370b612a9a76de76ba1760f720851b25b3bcaf4b680d46cd2",
       "pass": true,
       "errors": []
     },

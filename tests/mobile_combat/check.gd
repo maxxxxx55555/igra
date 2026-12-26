@@ -42,6 +42,9 @@ func _ready() -> void:
 	_stick()
 	_feedback()
 	_interruptions()
+	await _crosshair()
+	_torch_edge()
+	_first_looks()
 	await _stun_lock()
 	if not is_inside_tree():
 		return
@@ -54,6 +57,49 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+
+## Settings, Controls, Crosshair: the choice reaches the HUD at once, and a gun in the hands keeps it on the screen.
+func _crosshair() -> void:
+	expect(int(SettingsManager.get_setting("crosshair_style")) == 1, "a new profile starts with the dot")
+	var hud: CanvasLayer = load("res://scenes/ui/hud_3d.tscn").instantiate()
+	add_child(hud)
+	await get_tree().process_frame
+	var mark: TextureRect = hud._crosshair
+	for style in [0, 2, 1]:
+		SettingsManager.set_setting("crosshair_style", style)
+		expect(mark.visible == (style > 0), "crosshair style %d shows %s" % [style, style > 0])
+		expect(style == 0 or int((mark.material as ShaderMaterial).get_shader_parameter(&"style")) == style, "crosshair style %d is the one drawn" % style)
+	hud._hold_reticle(true)
+	expect(mark.self_modulate.a == 1.0 and mark not in hud._combat_items(), "a drawn gun keeps its crosshair")
+	hud._hold_reticle(false)
+	expect(mark.self_modulate.a == 0.0 and mark in hud._combat_items(), "a holstered gun lets it rest")
+	hud.free()
+
+
+## The menu builds these ahead of the first street: a shader that was moved or a switch that was renamed would only make Play slower again.
+func _first_looks() -> void:
+	# A script that is missing here compiles on the loader thread, and Godot 4.7 leaves an object behind for it.
+	var loader: RefCounted = load("res://scripts/world/district_preloader.gd").new()
+	for time: String in ["first", "second"]:
+		var scripts: Array[String] = []
+		loader._collect_script_deps(Routes.GAME, scripts, {})
+		expect("res://scripts/ui/hud_3d.gd" in scripts, "the %s look at the game scene finds the scripts of the scenes inside it" % time)
+	var looks: Array = (load("res://data/first_looks.json") as JSON).data
+	expect(looks.size() > 40, "the first street has its list of materials")
+	var plain := StandardMaterial3D.new()
+	for look: Array in looks:
+		if look[1] is String:
+			expect(ResourceLoader.exists(look[1]), "shader %s of the first street exists" % look[1])
+		else:
+			expect((look[1] as Dictionary).keys().all(func(switch: String) -> bool: return switch in plain), "switches %s of a material exist" % look[1])
+
+
+## The dark round the beam ends where the beam does: narrower beam or longer lens, nearer or further from the middle.
+func _torch_edge() -> void:
+	var edge := func(beam: float, fov: float) -> float: return load("res://scripts/post_process_overlay.gd").torch_rim(beam, fov)
+	expect(is_equal_approx(edge.call(35.0, 70.0), 0.5), "a beam as wide as the lens is high ends at the edge of the picture")
+	expect(edge.call(26.0, 70.0) < edge.call(32.0, 70.0) and edge.call(32.0, 70.0) < edge.call(32.0, 50.0), "the edge follows the beam and the zoom")
+
 
 func _interruptions() -> void:
 	InputService.set_joy_run_held(true)

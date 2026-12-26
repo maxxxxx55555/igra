@@ -370,6 +370,9 @@ func _build_ui() -> void:
 	_mini_title.name = "MinimapDistrictLabel"
 	_mini_title.hide()
 	_mini_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mini_title.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_mini_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_mini_title.minimum_size_changed.connect(_layout_safe_area, CONNECT_DEFERRED)
 	_mini_title.add_theme_font_size_override("font_size", 11)
 	_mini_title.add_theme_color_override("font_color", COL_AMBER)
 	_mini_title.add_theme_color_override("font_outline_color", COL_BG_DEEP)
@@ -377,10 +380,10 @@ func _build_ui() -> void:
 	_mini_title.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	# One pass of letters on a smoked strip: a bright wall behind the radar must not swallow the name.
 	var strip := StyleBoxFlat.new()
-	strip.bg_color = Color(COL_BG_DEEP, 0.42)
-	strip.set_corner_radius_all(2)
-	strip.content_margin_left = 5.0
-	strip.content_margin_right = 5.0
+	strip.bg_color = Color(0.016, 0.024, 0.032, 0.62)
+	strip.set_corner_radius_all(4)
+	strip.content_margin_left = 8.0
+	strip.content_margin_right = 8.0
 	_mini_title.add_theme_stylebox_override("normal", strip)
 	_mini_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_mini_title)
@@ -764,7 +767,7 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 	if _mini_title != null:
 		Style3OrganicCityMap.fit_font(_mini_title, 11)
 		_mini_title.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		var caption_w := maxf(d + 24.0, _mini_title.get_combined_minimum_size().x)
+		var caption_w := _mini_title.get_combined_minimum_size().x
 		_mini_title.position = Vector2(clampf(x0 + (d - caption_w) * 0.5, inset.x, vp_size.x - inset.z - caption_w), y0 + d + 3.0)
 		_mini_title.size = Vector2(caption_w, maxf(18.0, _mini_title.get_combined_minimum_size().y))
 		caption_bottom = maxf(caption_bottom, _mini_title.position.y + _mini_title.size.y + 6.0)

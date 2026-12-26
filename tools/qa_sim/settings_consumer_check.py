@@ -57,6 +57,7 @@ CONSUMERS = {
     "aim_assist": ("scripts/weapons/weapon_base.gd", 'get_setting("aim_assist"'),
     "auto_sprint": ("scripts/core/input_service.gd", 'get_setting("auto_sprint"'),
     "hitmarkers": ("scripts/ui/hud_3d.gd", 'get_setting("hitmarkers"'),
+    "crosshair_style": ("scripts/ui/hud_3d.gd", 'get_setting("crosshair_style"'),
     "show_fps": ("scripts/ui/hud_3d.gd", 'get_setting("show_fps"'),
     "auto_aim": ("scripts/weapons/weapon_base.gd", 'get_setting("auto_aim"'),
     "reduce_screen_shake": ("scripts/effects/screen_shake.gd", 'get_setting("reduce_screen_shake"'),

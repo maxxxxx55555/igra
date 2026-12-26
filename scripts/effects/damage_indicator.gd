@@ -4,7 +4,7 @@ extends CanvasLayer
 @onready var vignette: ColorRect = $Vignette
 
 const _FADE_TIME := 0.55
-const _POINTER_SIZE := Vector2i(168, 58)
+const _POINTER_SIZE := Vector2i(152, 40)
 const _SHOW_TIME := 0.82
 ## Two attackers are two arcs. A second blow from the same side lands on the arc that is already there.
 const _MAX_THREATS := 3
@@ -114,32 +114,25 @@ func _on_ambush(src_pos: Vector3, windup: float) -> void:
 	set_process(true)
 
 
-## A crimson blade: thick over the exact bearing, a hair at the ends, lit along its outer lip, with a thin echo
-## inside it and a solid spike on the bearing. A dark rim keeps it legible over fire and snow.
+## A thin arc of a wide circle, heaviest over the exact bearing and gone at its ends, with a low glow on its outer side and one short tooth
+## that points out at the attacker. A dark rim keeps it legible over fire and snow.
 func _make_arc_texture() -> ImageTexture:
 	var img := Image.create(_POINTER_SIZE.x, _POINTER_SIZE.y, false, Image.FORMAT_RGBA8)
 	var half := _POINTER_SIZE.x * 0.5
 	for y in _POINTER_SIZE.y:
 		for x in _POINTER_SIZE.x:
 			var side := absf(float(x) + 0.5 - half)
-			var row := float(y) + 0.5
-			var along := clampf(side / 78.0, 0.0, 1.0)
-			var crest := row - 24.0 - side * side * 0.0036
-			var blade := maxf(absf(crest) - 5.6 * (1.0 - along * along), side - 78.0)
-			var spike := maxf(side * 0.86 - (row - 5.0) * 0.52, row - 21.0)
-			var shape := minf(blade, spike)
-			var lip := 1.0 - smoothstep(0.0, 2.2, absf(crest + 5.6 * (1.0 - along * along) - 1.2))
-			var ink := Color("#e3213f").lerp(Color("#7e0f26"), along)
-			ink = ink.lerp(Color("#ff8a6b"), lip * (1.0 - along) * 0.85)
-			if spike < blade:
-				ink = Color("#ff5a4e").lerp(Color("#ffe3cf"), 1.0 - smoothstep(5.0, 13.0, row))
-			ink = ink.lerp(Color("#120709"), smoothstep(-0.4, 0.7, shape))
-			ink.a = 1.0 - smoothstep(0.9, 2.0, shape)
-			var echo := maxf(absf(crest - 12.0) - 0.7, side - 46.0)
-			var trace := (1.0 - smoothstep(0.0, 1.0, echo)) * 0.55 * (1.0 - side / 60.0)
-			if trace > ink.a:
-				ink = Color(Color("#e3213f"), trace)
-			img.set_pixel(x, y, ink)
+			var along := clampf(side / (half - 4.0), 0.0, 1.0)
+			var thick := 2.1 * (1.0 - along * along) + 0.3
+			var crest := float(y) + 0.5 - 15.0 - side * side * 0.0030
+			var tooth := maxf(side - (crest + 9.5) * 0.55, crest)
+			var shape := minf(absf(crest) - thick, tooth)
+			var fade := pow(1.0 - along, 0.7)
+			var ink := Color("#f2453f").lerp(Color("#a3182c"), along)
+			ink = ink.lerp(Color("#150608"), smoothstep(-0.3, 0.8, shape))
+			ink.a = (1.0 - smoothstep(0.7, 1.7, shape)) * fade
+			var glow := exp(-pow((crest + 3.0) / 6.0, 2.0)) * 0.30 * fade * fade
+			img.set_pixel(x, y, ink if ink.a >= glow else Color(Color("#c2202f"), glow))
 	return ImageTexture.create_from_image(img)
 
 
