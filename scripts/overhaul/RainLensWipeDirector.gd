@@ -3,8 +3,8 @@ extends Node
 
 ## Camera Rain-Wetness & Damp-Rag Screen Wipe System (Pack 2A Extra).
 ## - Outdoors in rain: droplets accumulate (0 -> 1 over ~42s); indoors under shelter roof: dries slightly.
-## - Spawns 3 ground-snapped collectible cleaning rags (`rag_cloth`) per district synced to InventorySystem.
-## - Wipe via using `rag_cloth` in inventory OR pressing G (zero extra HUD clutter buttons).
+## - Spawns 3 ground-snapped collectible cleaning rags (`rag_cloth`) per district, carried in the backpack.
+## - Wipe with the rag from the backpack or a quick slot, or with G. A dry lens keeps the rag.
 
 const _BEADS := preload("res://assets/env/lens_beads.gdshader")
 const WET_ACCUM_PER_SEC: float = 1.0 / 42.0
@@ -14,19 +14,11 @@ const RAG_ICON: String = "res://assets/textures/items/rag_cloth.webp"
 const SFX_WIPE: String = "res://assets/audio/sfx/interact/sfx_rag_wipe_glass.ogg"
 
 var wetness: float = 0.0
-var _standalone_rags: int = 1
+const RAG := &"rag_cloth"
+const MAX_RAGS: int = 5
 var rag_count: int:
 	get:
-		var inv := get_tree().root.find_child("InventorySystem", true, false) if is_inside_tree() else null
-		if inv != null:
-			var count: int = 0
-			for slot: Dictionary in inv.get("inventory_slots"):
-				if slot.get("item_id") == "rag_cloth":
-					count += int(slot.get("quantity", 0))
-			return count
-		return _standalone_rags
-	set(value):
-		_standalone_rags = value
+		return InventoryManager.count_of(RAG)
 var _wiping: bool = false
 var _wipe_t: float = 0.0
 var _sfx_wipe: AudioStream = null
@@ -54,8 +46,7 @@ func _ready() -> void:
 	_sync_comfort()
 	if ResourceLoader.exists(SFX_WIPE):
 		_sfx_wipe = load(SFX_WIPE) as AudioStream
-	if EventBus != null and EventBus.has_signal("item_consumed"):
-		EventBus.item_consumed.connect(_on_item_consumed)
+	add_to_group(&"lens_wiper")
 
 
 func _on_setting_changed(key: String, _value: Variant) -> void:
@@ -114,36 +105,24 @@ func _unhandled_input(event: InputEvent) -> void:
 			try_wipe_lens()
 
 
-func _on_item_consumed(item_id: Variant, _effect: Variant = "", _value: Variant = 0.0) -> void:
-	if String(item_id) == "rag_cloth":
-		try_wipe_lens()
-
-
 func add_rag(amount: int = 1) -> bool:
-	var accepted := mini(maxi(amount, 0), maxi(0, 5 - rag_count))
-	if accepted == 0:
-		return false
-	var inv := get_tree().root.find_child("InventorySystem", true, false)
-	if inv != null:
-		return bool(inv.call("add_item", "rag_cloth", accepted))
-	_standalone_rags += accepted
-	return true
+	var accepted := mini(maxi(amount, 0), maxi(0, MAX_RAGS - rag_count))
+	return accepted > 0 and InventoryManager.try_add(RAG, accepted)
 
 
-func try_wipe_lens(from_inventory: bool = false) -> bool:
-	if _wiping or wetness < 0.06 or rag_count <= 0:
+## The G key: spend a rag from the backpack, the way its own Use button does.
+func try_wipe_lens() -> bool:
+	for index in InventoryManager.slots.size():
+		var slot: Variant = InventoryManager.slots[index]
+		if slot != null and slot.item_id == RAG:
+			return InventoryManager.use_item(index)
+	return false
+
+
+## Called while the backpack holds the rag back: a refusal here keeps it.
+func start_wipe() -> bool:
+	if _wiping or wetness < 0.06:
 		return false
-	if not from_inventory:
-		var inv := get_tree().root.find_child("InventorySystem", true, false)
-		if inv != null:
-			var slots: Array = inv.get("inventory_slots")
-			for index in slots.size():
-				if slots[index].get("item_id") == "rag_cloth" and int(slots[index].get("quantity", 0)) > 0:
-					inv.call("_use_item", "rag_cloth", index)
-					return _wiping
-			return false
-	if get_tree().root.find_child("InventorySystem", true, false) == null:
-		_standalone_rags -= 1
 	_wiping = true
 	_wipe_t = 0.0
 	if _sfx_wipe != null:
@@ -235,8 +214,6 @@ func _exit_tree() -> void:
 	if is_instance_valid(EventBus):
 		if EventBus.settings_changed.is_connected(_on_setting_changed):
 			EventBus.settings_changed.disconnect(_on_setting_changed)
-		if EventBus.has_signal(&"item_consumed") and EventBus.item_consumed.is_connected(_on_item_consumed):
-			EventBus.item_consumed.disconnect(_on_item_consumed)
 	_lens = null
 	for child: Node in get_children():
 		if child is AudioStreamPlayer:

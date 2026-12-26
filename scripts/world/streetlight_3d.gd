@@ -394,10 +394,12 @@ func set_restoration_preview(stage: int, powered: bool) -> void:
 		_ignite()
 
 
-## New Game+ Blackout+: the lit lamps of the street drop out together, their shelter goes with them, and they strike again one by one.
+## The lit lamps of the street drop out together, their shelter goes with them, and they strike again one by one. In New Game+ Blackout+ they
+## stay out for longer.
+const OUTAGE_SEC := 5.0
 func _on_blackout(id: StringName) -> void:
-	var seconds := NewGamePlus.get_outage_seconds()
-	if id != district_id or seconds <= 0.0 or not _on or force_on:
+	var seconds := maxf(NewGamePlus.get_outage_seconds(), OUTAGE_SEC)
+	if id != district_id or not _on or force_on:
 		return
 	_set_power(_stage, false)
 	_outage = seconds

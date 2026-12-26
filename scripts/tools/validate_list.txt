@@ -90,7 +90,6 @@ scripts/systems/music_manager.gd
 scripts/systems/new_game_plus.gd
 scripts/systems/noise_propagation.gd
 scripts/systems/object_pool.gd
-scripts/systems/photo_mode.gd
 scripts/systems/progress_tracker.gd
 scripts/systems/random_events.gd
 scripts/systems/settings_manager.gd
@@ -128,7 +127,6 @@ scripts/ui/fade_transition.gd
 scripts/ui/game_over.gd
 scripts/ui/hud.gd
 scripts/ui/hud_3d.gd
-scripts/ui/inventory_system.gd
 scripts/ui/item_icons.gd
 scripts/ui/journal_ui.gd
 scripts/ui/lobby_menu.gd

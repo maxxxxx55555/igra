@@ -260,13 +260,19 @@ func _refresh_visual() -> void:
 func can_interact() -> bool:
 	return not locked and not _throwing and district_id != &"" and _stage() < DistrictData.Stage.FULL
 
+func _repair_part(target: int) -> StringName:
+	var part: StringName = REPAIR_COST.get(target, &"")
+	if not InventoryManager.has(part) and InventoryManager.has(&"repair_kit"):
+		return &"repair_kit"
+	return part
+
 func interact_prompt() -> String:
 	var pg := get_node_or_null("/root/PowerGrid")
 	if pg == null:
 		return ""
 	if not pg.is_unlocked(district_id):
 		return LocalizationManager.tf("PROMPT_NEED_DISTRICT", [pg.missing_prerequisite_name(district_id)])
-	var need: StringName = REPAIR_COST.get(_next_stage(), &"")
+	var need := _repair_part(_next_stage())
 	return LocalizationManager.tf("PROMPT_REPAIR", [_item_name(need)])
 
 func interact(_player: Node = null) -> void:
@@ -286,7 +292,7 @@ func interact(_player: Node = null) -> void:
 		return
 
 	var target: int = stage + 1
-	var need: StringName = REPAIR_COST.get(target, &"")
+	var need := _repair_part(target)
 	var inv := get_node_or_null("/root/InventoryManager")
 	if need != &"":
 		if inv == null or not inv.has(need, 1):

@@ -143,6 +143,7 @@ func set_volume(bus: String, v: float) -> void:
 		return
 	_volumes[b] = clampf(v, 0.0, 1.0)
 	_settings[b] = _volumes[b]
+	_settings[b.to_lower()] = _volumes[b]
 	_ensure_bus(b)
 	_apply(b)
 	EventBus.settings_changed.emit(b, _volumes[b])
@@ -334,12 +335,19 @@ func load_from_cfg() -> bool:
 		"language": cfg.get_value("game", "language", _language),
 		"settings": cfg.get_value("game", "settings", {}),
 	})
+	# These preferences live on engine objects, not just in the settings dictionary.
+	# Leave the launch window alone unless the player actually chose a resolution.
+	set_deadzone(_settings["deadzone"])
+	set_texture_quality(_settings["textures"])
+	set_shadow_quality(_settings["shadows"])
+	set_render_scale(_settings["render_scale"])
+	set_effects_quality(_settings["effects"])
+	_apply_vsync()
+	if _settings.get("resolution_explicit", false) is bool and _settings.get("resolution_explicit", false) and _settings["resolution"] is int:
+		set_resolution(_settings["resolution"])
 	return true
 
-## --- Точечные сеттеры для scripts/ui/settings_screen.gd ---
-## Их не существовало вовсе: каждый ползунок и выпадающий список на этом экране
-## падал с "Nonexistent function". Значение в _settings кладёт сам экран через
-## set_setting(); задача сеттера — применить эффект к движку и оповестить систему.
+## Typed setters store the applied value and signal it once.
 
 const FPS_STEPS := [30, 60, 120]
 const RESOLUTIONS := [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1440)]
@@ -532,6 +540,13 @@ func set_high_contrast(enabled: bool) -> void:
 	_apply_high_contrast()
 	EventBus.settings_changed.emit("high_contrast", _settings["high_contrast"])
 
+## The film grade of a stage has just been written over `env`. Effects and High Contrast are the player's: put them back on top of it.
+func own_picture(env: Environment) -> void:
+	env.glow_enabled = int(_settings.get("effects", 2)) >= 1
+	_hc_grade_saved.clear()
+	if _settings.get("high_contrast", false):
+		_apply_high_contrast()
+
 func _apply_high_contrast() -> void:
 	var env: Environment = _find_environment()
 	if env:
@@ -661,6 +676,7 @@ func _resolution_locked() -> bool:
 func set_resolution(idx: int) -> void:
 	idx = clampi(idx, 0, RESOLUTIONS.size() - 1)
 	_settings["resolution"] = idx
+	_settings["resolution_explicit"] = true
 	# В полноэкранном режиме менять размер окна нельзя — там разрешение задаёт ОС.
 	var win := get_window()
 	if win != null and win.mode == Window.MODE_WINDOWED and not _resolution_locked():

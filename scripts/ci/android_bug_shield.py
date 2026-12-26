@@ -39,7 +39,7 @@ STRING = r"""(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')"""
 QUOTED = re.compile(STRING)
 LEX = re.compile(r'"""[\s\S]*?"""|' + "'''[\\s\\S]*?'''" + "|" + STRING + r"|#[^\n]*")
 GL_COMMENTS = re.compile(r"/\*[\s\S]*?\*/|//[^\n]*")
-RESOURCE = re.compile(r"""["'](res://[^"'\n]*)["']""")
+RESOURCE = re.compile(r"""["'](res://[^"'\n]*?)\\?["']""")
 CONSTANT = re.compile(r"""\bconst\s+(\w+)\s*(?::\s*\w*)?\s*=\s*&?["']([^"']+)["']""")
 ARG = r"\s*&?(" + STRING + r"|[\w.]+)"
 GROUP = re.compile(r"\b(add_to_group|call_group|get_first_node_in_group)\s*\(" + ARG)

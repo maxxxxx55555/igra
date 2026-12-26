@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
@@ -12,6 +13,24 @@ GATE = Path(__file__).with_name("gates.py")
 
 
 class GateTest(unittest.TestCase):
+    def test_escaped_shader_include(self):
+        scanner = GATE.parents[2] / "scripts/ci/android_bug_shield.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "project.godot").touch()
+            (root / "overlay.gd").write_text(
+                r'const CODE = "#include \"res://light.gdshaderinc\"\n"', encoding="utf-8")
+            for missing in (1, 0):
+                with self.subTest(missing=missing):
+                    if not missing:
+                        (root / "light.gdshaderinc").touch()
+                    result = subprocess.run([sys.executable, str(scanner), "--repo", tmp],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, missing, result.stdout + result.stderr)
+                    self.assertIn(f"BLOCKER={missing}", result.stdout)
+                    if missing:
+                        self.assertIn("missing res://light.gdshaderinc\n", result.stdout)
+
     def run_gate(self, source):
         return subprocess.run(
             [sys.executable, str(GATE), "run", "--", sys.executable, "-c", source],

@@ -18,7 +18,7 @@ func stride_radius(actor: Node3D, level: float, running := false) -> float:
 		scale = 4.0
 	elif running or level >= 0.7:
 		scale = 16.0
-	return level * scale * NewGamePlus.get_modifier_multiplier("hunter_hearing")
+	return level * scale
 
 
 func _on_noise_emitted(pos: Vector2, radius: float, intensity: float = 1.0, source_type: String = "generic") -> void:
@@ -36,15 +36,10 @@ func _on_noise_emitted(pos: Vector2, radius: float, intensity: float = 1.0, sour
 		if pos.is_equal_approx(foot) and level > 0.0 and is_finite(level) and not dodge:
 			reach = stride_radius(actor, level, radius == 8.0)
 			source_type = "stride"
-	if source_type != "stride":
-		reach *= NewGamePlus.get_modifier_multiplier("hunter_hearing")
 	if reach <= 0.0 or not is_finite(reach):
 		return
 	if _sources.size() >= max_noise_sources:
 		_sources.pop_front()
-	# Модификатор NG+ "whisper": hunter_hearing 0.7 — враги слышат на 30%
-	# меньше. Весь шум в игре проходит через эту точку, поэтому ручка
-	# применяется здесь один раз, а не в каждом источнике звука.
 	_sources.append({
 		"pos": pos,
 		"radius": reach,

@@ -482,7 +482,11 @@ INV_DROP,Drop,Выбросить
 INV_DROP_CONFIRM,Press again to drop this item,"Нажми ещё раз, чтобы выбросить"
 INV_EFFECT_CAPACITY,Battery capacity +%d%%,Ёмкость батарейки +%d%%
 INV_EFFECT_HEAL,Health: +%d,Здоровье: +%d
+INV_EFFECT_KIT,Replaces one missing part at a power box,Заменяет одну недостающую деталь в щитке
+INV_EFFECT_LAMP,Stands on the ground and gives light for a minute,Ставится на землю и светит минуту
+INV_EFFECT_RAG,Wipes the rain off your view,Стирает дождь со стекла
 INV_EFFECT_RECHARGE,Recharges the flashlight by %d%%,Заряжает фонарь на %d%%
+INV_EFFECT_SERUM,Restores all health,Полностью восстанавливает здоровье
 INV_EMPTY,empty,пусто
 INV_EQUIP,Equip,Экипировать
 INV_EQUIPMENT,Equipment,Экипировка
@@ -933,13 +937,23 @@ PHOTO_ADDED,Photo added (%d),Фото добавлено (%d)
 PHOTO_ALBUM_TITLE,Photos,Фото
 PHOTO_CAT_ARTIFACTS,Artifacts,Артефакты
 PHOTO_CAT_CREATURES,Creatures,Твари
+PHOTO_CAT_MINE,My shots,Мои снимки
 PHOTO_CAT_PHOTOS,Story,Сюжет
 PHOTO_COUNT,%d / %d photos,%d / %d фото
 PHOTO_FILTER,Filter: %s,Фильтр: %s
+PHOTO_FILTER_BLOOM,Bloom,Свечение
+PHOTO_FILTER_BRIGHT,Bright,Светлый
+PHOTO_FILTER_FADED,Faded,Выцветший
+PHOTO_FILTER_MOODY,Moody,Сумрачный
+PHOTO_FILTER_NOIR,Noir,Нуар
+PHOTO_FILTER_NONE,Original,Оригинал
+PHOTO_FILTER_VIVID,Vivid,Насыщенный
 PHOTO_MODE,Photo Mode,Фоторежим
 PHOTO_MODE_OFF,Photo mode: OFF,Фоторежим: ВЫКЛ
 PHOTO_MODE_ON,Photo mode: ON,Фоторежим: ВКЛ
+PHOTO_MODE_TOUCH,"Tap to take a photo, swipe for a filter, Back to leave","Касание — снимок, свайп — фильтр, «Назад» — выход"
 PHOTO_SAVED,Photo saved (%d),Снимок сохранён (%d)
+PHOTO_SAVE_FAILED,Could not save photo,Не удалось сохранить снимок
 PLAY,Play,Играть
 POWER_GRID_TITLE,Power Grid,Энергосеть
 PRESS E TO INTERACT,Press E to Interact,[E] Действие

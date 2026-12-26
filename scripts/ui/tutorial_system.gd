@@ -245,6 +245,10 @@ func _save_progress() -> void:
 	if f:
 		f.store_string(JSON.stringify({"completed": _completed_steps, "look_seen": _look_seen}))
 
+func suspend_for_intro() -> void:
+	_hint_panel.hide()
+
+
 func _can_present() -> bool:
 	# Onboarding owns the pause while its cards are visible. The menu also
 	# starts a run before the new scene (and its touch controls) exists.

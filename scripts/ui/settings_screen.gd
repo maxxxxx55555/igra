@@ -369,9 +369,20 @@ func _build_game_tab(parent: VBoxContainer) -> void:
 			SettingsManager.set_language(lang_codes[idx])
 	)
 
-func _on_setting_changed(key: String, _value: Variant) -> void:
+func _on_setting_changed(key: String, value: Variant) -> void:
 	if key == "difficulty":
 		_sync_difficulty()
+	# Presets change other rows while this screen is open. Reflect the applied
+	# values without turning a tier's FPS recommendation into an explicit cap.
+	elif key in ["fps_cap", "shadows", "textures", "effects", "graphics_tier"]:
+		var select := _tabs.find_child(key.to_pascal_case() + "Select", true, false) as OptionButton
+		select.select(int(value))
+	elif key == "haptics":
+		(_tabs.find_child("HapticsToggle", true, false) as CheckBox).set_pressed_no_signal(bool(value))
+	elif key in ["touch_sensitivity", "deadzone"]:
+		var slider := _tabs.find_child(key.to_pascal_case() + "Slider", true, false) as HSlider
+		slider.set_value_no_signal(float(value))
+		(slider.get_parent().get_node("Value") as Label).text = "%.2f" % slider.value
 
 
 func _sync_difficulty() -> void:
@@ -402,7 +413,8 @@ func _build_controls_tab(parent: VBoxContainer) -> void:
 	_slider(parent, LocalizationManager.t("HUD Opacity"), "hud_opacity", 0.5, 1.0, 0.05,
 		func(v: float) -> void: SettingsManager.set_hud_opacity(v))
 
-	_slider(parent, LocalizationManager.t("Button Size"), "button_size", 0.8, 1.5, 0.05,
+	var button_floor := maxf(0.8, ceilf(UiScale.min_touch() / 64.0 * 20.0) / 20.0)
+	_slider(parent, LocalizationManager.t("Button Size"), "button_size", button_floor, 1.5, 0.05,
 		func(v: float) -> void: SettingsManager.set_button_size(v))
 
 
@@ -444,14 +456,15 @@ func _build_graphics_tab(parent: VBoxContainer) -> void:
 	_dropdown(parent, LocalizationManager.t("Graphics Tier"), "graphics_tier", _tier_opts,
 		func(idx: int) -> void: SettingsManager.set_graphics_tier(idx))
 
-	_dropdown(parent, LocalizationManager.t("Resolution"), "resolution",
-		["720p", "1080p", "1440p"],
-		func(idx: int) -> void: SettingsManager.set_resolution(idx))
+	if get_window().mode == Window.MODE_WINDOWED and not OS.has_feature("mobile"):
+		_dropdown(parent, LocalizationManager.t("Resolution"), "resolution",
+			["720p", "1080p", "1440p"],
+			func(idx: int) -> void: SettingsManager.set_resolution(idx))
 
 	# GOLD MASTER v4 mobile-art pass: the mobile-relevant scale knob —
 	# "Resolution" above changes the OS window, a no-op fullscreen on
 	# Android; this renders at a fraction of the viewport and upscales.
-	_slider(parent, LocalizationManager.t("Render Scale"), "render_scale", 0.5, 1.0, 0.05,
+	_slider(parent, LocalizationManager.t("Render Scale"), "render_scale", 0.8 if OS.has_feature("android") else 0.5, 1.0, 0.05,
 		func(v: float) -> void: SettingsManager.set_render_scale(v))
 
 	# Daylight phone readability: persists through tier changes and reloads.
@@ -650,8 +663,6 @@ func _slider(parent: Node, label: String, key: String, min_v: float, max_v: floa
 	readout.text = fmt % (s.value * multiplier)
 	s.value_changed.connect(func(v: float) -> void:
 		readout.text = fmt % (v * multiplier)
-		if key != "brightness":
-			SettingsManager.set_setting(key, v)
 		callback.call(v)
 	)
 	row.add_child(s)
@@ -835,7 +846,7 @@ func _open_privacy_modal(opener: Button = null) -> void:
 	layer.tree_exiting.connect(func() -> void:
 		if is_instance_valid(vp) and vp.size_changed.is_connected(fit_modal):
 			vp.size_changed.disconnect(fit_modal), CONNECT_ONE_SHOT)
-	close_btn.grab_focus.call_deferred()
+	close_btn.grab_focus()
 
 
 func _add_privacy_action(box: VBoxContainer, button: Button) -> void:
@@ -861,8 +872,9 @@ func _dropdown(parent: Node, label: String, key: String, options: Array, callbac
 	var current = LocalizationManager.SUPPORTED.find(LocalizationManager.current_lang) if key == "language" else SettingsManager.get_setting(key, 0)
 	ob.selected = clamp(current, 0, options.size() - 1)
 	ob.item_selected.connect(func(idx: int) -> void:
-		SettingsManager.set_setting(key, idx)
 		if callback.is_valid():
 			callback.call(idx)
+		else:
+			SettingsManager.set_setting(key, idx)
 	)
 	row.add_child(ob)

@@ -47,8 +47,7 @@ func _run() -> void:
 	var wd: Node = wd_script.new()
 	root.add_child(wd)
 	wd.set("wetness", 0.55)
-	var wiped: bool = bool(wd.call("try_wipe_lens"))
-	_assert(wiped, "RainLensWipeDirector.try_wipe_lens() failed with rag_count=1 and wetness=0.55")
+	_assert(bool(wd.call("start_wipe")), "RainLensWipeDirector.start_wipe() failed with wetness=0.55")
 
 	# 4. Verify ManholeAmbushDirector registration & state tracking
 	var ma_script := load("res://scripts/overhaul/ManholeAmbushDirector.gd") as Script

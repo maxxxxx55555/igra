@@ -304,7 +304,18 @@ func _process(delta: float) -> void:
 	_finish_boot_curtain()
 
 
+func _stop_boot_rehearsal() -> void:
+	# A deadline can precede release_boot_curtain_when_ready and its environment lookup.
+	var env := _boot_env
+	var scene := get_tree().current_scene if is_inside_tree() else null
+	if not is_instance_valid(env) and is_instance_valid(scene):
+		env = scene.get_node_or_null(^"WorldEnvSetup")
+	if is_instance_valid(env) and env.has_method(&"is_rehearsing") and env.call(&"is_rehearsing"):
+		env.call(&"_end_rehearsal")
+
+
 func _finish_boot_curtain() -> void:
+	_stop_boot_rehearsal()
 	_boot_drip.finish()
 	if is_instance_valid(_boot_bar):
 		_boot_bar.value = 100.0
@@ -361,6 +372,8 @@ func _forget_boot_curtain(notify: bool = true) -> void:
 
 
 func _clear_boot_curtain(notify: bool = true) -> void:
+	if _boot_manual_release:
+		_stop_boot_rehearsal()
 	if is_inside_tree() and get_tree().scene_changed.is_connected(_reveal_menu):
 		get_tree().scene_changed.disconnect(_reveal_menu)
 	if is_instance_valid(_boot_street) and _boot_street.has_signal(&"streets_ready") and _boot_street.is_connected(&"streets_ready", _on_boot_streets_ready):

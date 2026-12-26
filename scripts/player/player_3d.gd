@@ -453,6 +453,7 @@ func _ready() -> void:
 	EventBus.item_picked_up.connect(_pickup_pulse)
 	EventBus.streetlight_activated.connect(_lamp_pulse)
 	EventBus.puzzle_solved.connect(_switch_pulse)
+	EventBus.light_disrupted.connect(_on_surge)
 	Wave2Flow.relay_collected.connect(_relay_pulse)
 	Wave2Flow.fusebox_repaired.connect(_fusebox_pulse)
 	var weapons := WeaponManager.new()
@@ -1615,6 +1616,16 @@ func try_use_inventory_item(data: ItemData) -> bool:
 			return not _in_hiding and not get_meta(&"inside_well", false) and _throw_noise_bomb()
 		&"firework", &"molotov":
 			return not _in_hiding and not get_meta(&"inside_well", false) and _throw_tactical_item(data.id)
+		&"makeshift_lamp":
+			return not _in_hiding and not get_meta(&"inside_well", false) and _place_lamp()
+		&"rag_cloth":
+			var wiper := get_tree().get_first_node_in_group(&"lens_wiper") as RainLensWipeDirector
+			return wiper != null and wiper.start_wipe()
+		&"serum":
+			if stats == null or hp <= 0.0 or hp >= float(stats.max_hp):
+				return false
+			hp = float(stats.max_hp)
+			return true
 	if not is_finite(data.effect_value) or data.effect_value <= 0.0:
 		return false
 	match data.effect:
@@ -1841,6 +1852,65 @@ func _item_ground(from: Vector3, to: Vector3) -> Vector3:
 	if hit.is_empty() or (hit.normal as Vector3).y < 0.75:
 		return Vector3.INF
 	return hit.position
+
+
+func _place_lamp() -> bool:
+	var district := _action_district()
+	if district == null:
+		return false
+	var ahead := global_position - 0.9 * global_basis.z
+	var spot := _item_ground(ahead + 0.6 * Vector3.UP, ahead - 1.8 * Vector3.UP)
+	if not spot.is_finite():
+		spot = _item_ground(global_position + 0.25 * Vector3.UP, global_position - 1.8 * Vector3.UP)
+	if not spot.is_finite():
+		return false
+	var lamp := PlacedLamp.new()
+	district.add_child(lamp)
+	lamp.global_position = spot
+	lamp.kindle()
+	return true
+
+
+## The lamp from the workbench: a small warm pool for a minute. It counts as light for the creatures, like a street lamp.
+class PlacedLamp extends Node3D:
+	const _PICKUP := preload("res://scripts/art/pickup_meshes.gd")
+	const BURN_SEC := 60.0
+	const FADE_SEC := 6.0
+	const ENERGY := 1.5
+	const RANGE_M := 7.5
+
+	var _left := BURN_SEC
+	var _light: OmniLight3D
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_PAUSABLE
+		var body := MeshInstance3D.new()
+		body.mesh = _PICKUP.mesh_for(&"makeshift_lamp")
+		var coats := _PICKUP.materials_for(&"makeshift_lamp")
+		for i in mini(coats.size(), body.mesh.get_surface_count()):
+			body.set_surface_override_material(i, coats[i])
+		body.position.y = -body.mesh.get_aabb().position.y
+		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(body)
+		_light = OmniLight3D.new()
+		_light.position.y = 0.55
+		_light.omni_range = RANGE_M
+		_light.omni_attenuation = 1.3
+		_light.light_color = Color("#f0b46a")
+		_light.light_energy = ENERGY
+		_light.light_indirect_energy = 0.0
+		_light.shadow_enabled = false
+		add_child(_light)
+		EventBus.game_loaded.connect(queue_free)
+
+	func kindle() -> void:
+		LightGrid.register_light(_light)
+
+	func _process(delta: float) -> void:
+		_left -= delta
+		_light.light_energy = ENERGY * clampf(_left / FADE_SEC, 0.0, 1.0)
+		if _left <= 0.0:
+			queue_free()
 
 
 func _throw_tactical_item(id: StringName) -> bool:
@@ -2146,6 +2216,20 @@ func _toggle_portable_workbench() -> void:
 
 var _strobe_scale: float = 1.0
 var _strobe_tween: Tween
+## A power surge pulls the beam down at once and lets it climb back over a second and a half: one dip, no flicker.
+const SURGE_DIP := 0.25
+const SURGE_SEC := 1.5
+var _surge_scale: float = 1.0
+var _surge_tween: Tween
+
+func _on_surge() -> void:
+	if not flashlight_enabled:
+		return
+	if _surge_tween != null and _surge_tween.is_valid():
+		_surge_tween.kill()
+	_surge_scale = SURGE_DIP
+	_surge_tween = create_tween()
+	_surge_tween.tween_property(self, "_surge_scale", 1.0, SURGE_SEC).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 func _strobe_flash() -> void:
 	if _strobe_tween != null and _strobe_tween.is_valid():
@@ -2554,7 +2638,7 @@ func _update_low_battery_flicker() -> void:
 		_flicker_next_msec = 0
 		_flickering = false
 		_held_flicker_scale = 1.0
-	flashlight.light_energy = _base_flashlight_energy * beam * _beam_ramp * _held_flicker_scale * _near_field_scale * _strobe_scale
+	flashlight.light_energy = _base_flashlight_energy * beam * _beam_ramp * _held_flicker_scale * _near_field_scale * _strobe_scale * _surge_scale
 
 func _shop_flashlight_brightness_mult() -> float:
 	if UpgradeSystem != null and UpgradeSystem.is_applied(&"upgrade_flashlight_brightness"):

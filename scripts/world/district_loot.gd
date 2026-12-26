@@ -86,7 +86,7 @@ const BY_DISTRICT: Dictionary = {
 	&"school":        [&"key", &"paper"],
 	&"hospital":      [&"serum", &"fabric", &"alcohol"],
 	&"gas_station":   [&"gas_canister", &"bottle"],
-	&"police":        [&"key", &"tool", &"gunpowder", &"case"],
+	&"police":        [&"key"],
 	&"warehouses":    [],
 	&"industrial":    [&"gear", &"metal"],
 	&"substation":    [],
@@ -521,10 +521,13 @@ const WEAPON_FINDS: Dictionary = {&"residential": &"pistol", &"police": &"rifle"
 ## Parts the workbench recipes ask for that no district list carried: boards for the portable workbench,
 ## transformers for the strobe and the level 2 battery.
 const EXTRA_PARTS: Dictionary = {
+	# Police is at the pickup cap before its themed supplies. Keep the
+	# crafting parts in guaranteed slots on earlier streets instead.
+	&"park": [&"tool", &"gunpowder", &"case"],
 	&"police": [&"transformer"], &"warehouses": [&"plank", &"metal"], &"industrial": [&"transformer"],
 }
 ## A pickup holds this many (the default is one): the spare repair parts and the second battery are inside the crate, not beside it.
-const PICKUP_AMOUNT: Dictionary = {&"plank": 5, &"cable": 2, &"fuse": 2, &"transistor": 2, &"battery": 3, &"scrap": 3}
+const PICKUP_AMOUNT: Dictionary = {&"tool": 2, &"gunpowder": 3, &"fabric": 6, &"alcohol": 2, &"plank": 5, &"cable": 2, &"fuse": 2, &"transistor": 2, &"battery": 3, &"scrap": 3}
 const AMMO_PER_PICKUP: int = 12
 ## Ammo lies in every district but the first, twice from the sixth on (the gas station, where the first two Hunters stand: a rise of x1.9 in the enemy strength is paid with it): the guns come late.
 const AMMO_DOUBLE_FROM: int = 5

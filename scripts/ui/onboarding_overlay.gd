@@ -101,6 +101,7 @@ func _set_showing(showing: bool) -> void:
 	if showing:
 		InputService.release_touch_input()
 		add_to_group(&"onboarding_open")
+		TutorialSystem.suspend_for_intro()
 	else:
 		remove_from_group(&"onboarding_open")
 	get_tree().call_group(&"progressive_map", &"_sync_minimap_visibility")
@@ -117,6 +118,8 @@ func _build() -> void:
 	add_child(_root)
 
 	_root.resized.connect(_fit_plate)
+	if not get_viewport().size_changed.is_connected(_fit_plate):
+		get_viewport().size_changed.connect(_fit_plate)
 	var card := PanelContainer.new()
 	_card = card
 	card.name = &"OnboardingFrame"
@@ -127,6 +130,7 @@ func _build() -> void:
 		card.grow_vertical = Control.GROW_DIRECTION_BOTH
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_root.add_child(card)
+	card.minimum_size_changed.connect(_seat_plate, CONNECT_DEFERRED)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 14)
@@ -223,12 +227,27 @@ func _fit_plate() -> void:
 	_art.get_parent().visible = width / unit >= 604.0
 	_heading.add_theme_font_size_override("font_size", roundi(18.0 * unit))
 	_caption.add_theme_font_size_override("font_size", roundi(16.0 * unit))
-	var need := 12.0
+	# Same-aspect resizes leave the logical canvas unchanged. Reserve the focus pulse too.
+	var height := ceilf(maxf(UiScale.min_touch(), UiScale.MIN_TOUCH * unit) / UISFX.PRESS_SCALE)
+	var gap := ceili(maxf(12.0 * unit, 8.0 * unit + width * 0.025))
+	_btn_row.add_theme_constant_override("separation", gap)
+	var need := float(gap)
 	for button: Button in [_skip, _next]:
+		button.custom_minimum_size.y = height
 		button.autowrap_mode = TextServer.AUTOWRAP_OFF  # a word never breaks in the middle
 		button.add_theme_font_size_override("font_size", roundi(16.0 * unit))
 		need += button.get_combined_minimum_size().x
 	_btn_row.vertical = need > width - 32.0
+	_seat_plate()
+
+
+## The words wrap to the width of the card, so its height is known only a layout pass later: it is seated again then.
+func _seat_plate() -> void:
+	if not _showing or not is_instance_valid(_card) or not _card.is_inside_tree():
+		return
+	var view := get_viewport().get_visible_rect().size
+	var inset := UiScale.insets(view)
+	var width := TutorialSystem.prompt_width(view, inset, 636.0 * preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport()))
 	_card.size = Vector2(width, 0.0)
 	var top := inset.y + 4.0 if _touch_layout else (view.y + inset.y - inset.w - _card.size.y) * 0.5
 	_card.position = Vector2((view.x + inset.x - inset.z - width) * 0.5, top)
@@ -241,6 +260,7 @@ func _on_language_changed(_language: String) -> void:
 	_caption.text = LocalizationManager.t(PANELS[0]["caption"])
 	_skip.text = LocalizationManager.t("UI_SKIP")
 	_next.text = LocalizationManager.t("ONBOARD_START")
+	_fit_plate()
 
 
 func _show_panel() -> void:

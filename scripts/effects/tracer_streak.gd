@@ -67,6 +67,14 @@ func streak(eye: Vector3, start: Vector3, end: Vector3, spread: bool) -> void:
 	set_process(true)
 
 
+func clear() -> void:
+	_active = 0
+	_next = 0
+	multimesh.visible_instance_count = 0
+	hide()
+	set_process(false)
+
+
 func _process(delta: float) -> void:
 	var live := 0
 	for i in _active:

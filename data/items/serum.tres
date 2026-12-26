@@ -10,5 +10,5 @@ weight = 0.2
 stackable = true
 max_stack = 5
 consumable = true
-effect = 0
+effect = 1
 effect_value = 100.0

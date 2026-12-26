@@ -14,17 +14,56 @@ var _fi: int = 0
 var _env_snap: Dictionary = {}
 var _filtered_environment: Environment
 
+const SHOTS_DIR := "user://screenshots/"
+## The album (photo_album_ui.gd) shows these instead of decoding whole screens.
+const SMALL_DIR := "user://screenshots/small/"
+const SMALL_WIDTH := 256
+## A finger that travels this share of the screen changes the filter, a shorter touch takes the photo.
+const SWIPE_SHARE := 0.10
+var _down := Vector2.INF
+var _busy := false
+var _note: Label
+var _fade: Tween
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
+	_note = Label.new()
+	_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_note.add_theme_font_size_override("font_size", 20)
+	_note.add_theme_color_override("font_color", UnslopThemeStyler.INK)
+	_note.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.8))
+	_note.add_theme_constant_override("outline_size", 5)
+	add_child(_note)
+	_note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_note.offset_left = 32.0
+	_note.offset_right = -32.0
+	_note.offset_top = -92.0
+	_note.offset_bottom = -28.0
+
+## The HUD and its notices are hidden here, so the photo mode speaks for itself.
+func _say(text: String) -> void:
+	_note.text = text
+	_note.show()
+	_note.modulate.a = 1.0
+	if _fade != null and _fade.is_valid():
+		_fade.kill()
+	_fade = create_tween()
+	_fade.tween_interval(2.6)
+	_fade.tween_property(_note, "modulate:a", 0.0, 0.3)
 
 func toggle(notify: bool = true) -> void:
 	active = not active
 	visible = active
 	EventBus.hud_visibility_changed.emit(not active)
-	if notify:
-		EventBus.inventory_notice.emit(LocalizationManager.t("PHOTO_MODE_ON" if active else "PHOTO_MODE_OFF"))
+	if notify and active:
+		_say(LocalizationManager.t("PHOTO_MODE_TOUCH" if InputService.is_touch_device() else "PHOTO_MODE_ON"))
+	elif notify:
+		EventBus.inventory_notice.emit(LocalizationManager.t("PHOTO_MODE_OFF"))
+	_down = Vector2.INF
 	if active:
 		_snapshot_env()
 		_apply_filter()
@@ -37,17 +76,61 @@ func toggle(notify: bool = true) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not active:
 		return
-	var tap: bool = event is InputEventScreenTouch and event.pressed  # a tap takes the photo on a phone
-	if not tap and (not (event is InputEventKey) or not event.pressed or event.echo):
+	if event is InputEventScreenTouch and event.index == 0:
+		get_viewport().set_input_as_handled()
+		if event.pressed:
+			_down = event.position
+		elif _down.is_finite():
+			var travel := absf(event.position.x - _down.x)
+			_down = Vector2.INF
+			if travel > SWIPE_SHARE * get_viewport_rect().size.x:
+				_next_filter()
+			else:
+				_capture()
+		return
+	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	get_viewport().set_input_as_handled()  # Tab cycles the filters here, it must not open the inventory behind
-	if tap or event.is_action_pressed("photo_capture"):
-		_shots += 1
-		EventBus.inventory_notice.emit(LocalizationManager.tf("PHOTO_SAVED", [_shots]))
+	if event.is_action_pressed("photo_mode") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("ui_pause"):
+		toggle()
+	elif event.is_action_pressed("photo_capture"):
+		_capture()
 	elif event.keycode == KEY_TAB:
-		_fi = (_fi + 1) % FILTERS.size()
-		_apply_filter()
-		EventBus.inventory_notice.emit(LocalizationManager.tf("PHOTO_FILTER", [FILTERS[_fi]]))
+		_next_filter()
+
+func _next_filter() -> void:
+	_fi = (_fi + 1) % FILTERS.size()
+	_apply_filter()
+	_say(LocalizationManager.tf("PHOTO_FILTER", [LocalizationManager.t("PHOTO_FILTER_" + FILTERS[_fi].to_upper())]))
+
+## The caption must not be in the picture: it steps aside for the one frame that is kept.
+func _capture() -> void:
+	if _busy or DisplayServer.get_name() == "headless":
+		return
+	_busy = true
+	_note.hide()
+	await RenderingServer.frame_post_draw
+	_busy = false
+	if not is_inside_tree() or not active:
+		return
+	var frame := get_viewport().get_texture().get_image()
+	_save_shot(frame)
+
+func _save_shot(frame: Image) -> void:
+	var path := ""
+	if frame != null and not frame.is_empty() and DirAccess.make_dir_recursive_absolute(SMALL_DIR) == OK:
+		var shot_name := "photo_%d_%d.png" % [int(Time.get_unix_time_from_system()), Time.get_ticks_usec()]
+		if frame.save_png(SHOTS_DIR + shot_name) == OK:
+			path = SHOTS_DIR + shot_name
+			var small := frame.duplicate() as Image
+			small.resize(SMALL_WIDTH, maxi(1, roundi(float(SMALL_WIDTH) * frame.get_height() / frame.get_width())), Image.INTERPOLATE_BILINEAR)
+			small.save_png(SMALL_DIR + shot_name)
+	if path.is_empty():
+		_say(LocalizationManager.t("PHOTO_SAVE_FAILED"))
+		return
+	_shots += 1
+	_say(LocalizationManager.tf("PHOTO_SAVED", [_shots]))
+	EventBus.photo_captured.emit(path)
 
 func _env() -> Environment:
 	var cam := get_viewport().get_camera_3d()

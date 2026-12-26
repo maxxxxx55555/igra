@@ -792,6 +792,11 @@ func _refresh_detail() -> void:
 	KIT.fit(drop, 336.0, 16, 13)
 
 func _effect_text(data: ItemData) -> String:
+	match data.id:
+		&"rag_cloth": return LocalizationManager.t("INV_EFFECT_RAG")
+		&"repair_kit": return LocalizationManager.t("INV_EFFECT_KIT")
+		&"serum": return LocalizationManager.t("INV_EFFECT_SERUM")
+		&"makeshift_lamp": return LocalizationManager.t("INV_EFFECT_LAMP")
 	match data.effect:
 		ItemData.Effect.HEAL:
 			return LocalizationManager.tf("INV_EFFECT_HEAL", [int(data.effect_value)])

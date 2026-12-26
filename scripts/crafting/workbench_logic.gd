@@ -93,18 +93,32 @@ static func craft(recipe: Dictionary, qty: int = 1) -> bool:
 	var record := _record.bind(String(recipe.get("flag", "")), made)
 	return _exchange(_parts(recipe, qty), _output(recipe, qty), -1, true, record)
 
+# Loose components can be broken down, never assembled back for profit.
+const SALVAGE_ONLY := {
+	"scrap": "metal", "gear": "tool", "wiring": "cable",
+	"motor": "gear", "circuit": "transistor",
+}
+
+static func _salvageable(recipe: Dictionary) -> bool:
+	if recipe in RECIPES:
+		return not recipe.has("flag")
+	var id := String(recipe.get("id", ""))
+	return SALVAGE_ONLY.has(id) and recipe == find(id)
+
 ## Spend the selected copy only. Returned parts are not a new pickup.
 static func can_salvage(recipe: Dictionary, index: int = -1) -> bool:
-	if recipe not in RECIPES or recipe.has("flag"):
+	if not _salvageable(recipe):
 		return false
 	return InventoryManager.can_exchange(_output(recipe, 1), _parts(recipe, 1, true), index)
 
 static func salvage(recipe: Dictionary, index: int = -1) -> bool:
-	if recipe not in RECIPES or recipe.has("flag"):
+	if not _salvageable(recipe):
 		return false
 	return _exchange(_output(recipe, 1), _parts(recipe, 1, true), index, false)
 
 static func find(id: String) -> Dictionary:
+	if SALVAGE_ONLY.has(id):
+		return {"id": id, "result": id, "count": 1, "components": [[SALVAGE_ONLY[id], 1]]}
 	for recipe in RECIPES:
 		if recipe["id"] == id:
 			return recipe

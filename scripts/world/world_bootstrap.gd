@@ -73,7 +73,8 @@ func _scene_ready() -> void:
 	var scene := get_tree().current_scene
 	if scene == null:
 		return
-	if scene.scene_file_path in [Routes.BOOT, Routes.MENU]:
+	var menu := scene.scene_file_path in [Routes.MENU, Routes.SETTINGS, Routes.CREDITS, Routes.DIFFICULTY]
+	if menu or scene.scene_file_path == Routes.BOOT:
 		_begin_ahead()
 	elif scene.scene_file_path != Routes.LOADING:
 		_drop_ahead()
@@ -81,7 +82,7 @@ func _scene_ready() -> void:
 		_curtain = scene as Control
 		_deadline_ms = Time.get_ticks_msec() + BOOT_MS
 		_curtain.set_stage(20.0, "LOADING_STAGE_WARMUP")
-	elif scene.scene_file_path == Routes.MENU:
+	elif menu:
 		_open_bench()
 	else:
 		_close_bench()

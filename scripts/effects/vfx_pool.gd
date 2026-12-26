@@ -141,11 +141,16 @@ class Arc extends Node3D:
 	func _process(delta: float) -> void:
 		_age += minf(delta, 0.05)
 		if _age >= LIFE:
-			_light.visible = false
-			hide()
-			set_process(false)
+			stop()
 			return
 		_burn()
+
+	func stop() -> void:
+		_age = LIFE
+		_light.light_energy = 0.0
+		_light.hide()
+		hide()
+		set_process(false)
 
 	func _burn() -> void:
 		var heat := 0.0
@@ -265,7 +270,9 @@ static func rest() -> void:
 	if is_instance_valid(_haze):
 		_haze._forget()
 	if is_instance_valid(_arc):
-		_arc._age = Arc.LIFE
+		_arc.stop()
+	if is_instance_valid(_traces):
+		_traces.clear()
 	_CASES.rest()
 
 

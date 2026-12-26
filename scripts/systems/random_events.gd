@@ -17,6 +17,8 @@ const EVENT_SOUNDS: Array[AudioStream] = [
 	HALLUCINATION_SOUND,
 ]
 const DISTANCES := [14.0, 6.0, 8.0, 13.0, 5.0]
+## How far the creatures hear a call for help and a crash, in metres.
+const HEARD_M := {Ev.DISTRESS: 14.0, Ev.ACCIDENT: 32.0}
 # Isolate bursts from the long district beds, including their natural tails.
 const SLICES := {Ev.DISTRESS: Vector2(19.55, 2.6), Ev.ACCIDENT: Vector2(19.18, 1.9)}
 # Atmospheric only: no light, noise, reward or hallucination events. Use
@@ -122,9 +124,8 @@ func _tick_outage(delta: float) -> void:
 		if lamp.get("district_id") == here and lamp.has_method(&"is_powered") and lamp.is_powered():
 			_outage_timer = randf_range(OUTAGE_GAP.x, OUTAGE_GAP.y)
 			_quiet()
-			_play_event(Ev.BLACKOUT)
+			_play_event(Ev.BLACKOUT, here)
 			EventBus.inventory_notice.emit(LocalizationManager.t(NAMES[Ev.BLACKOUT]))
-			EventBus.district_blackout.emit(here)
 			return
 	_outage_timer = QUIET_SEC
 
@@ -163,7 +164,8 @@ func _try_detail() -> void:
 	_detail_left = _audio_rng.randf_range(42.0, 63.0)
 
 
-func _play_event(ev: int) -> void:
+## Plays the event and does what it says. `where` is the street that loses its lamps.
+func _play_event(ev: int, where: StringName = StringName(DistrictManager.current_district)) -> void:
 	var listener := get_tree().get_first_node_in_group("player") as Node3D
 	if not is_instance_valid(listener):
 		return
@@ -172,6 +174,16 @@ func _play_event(ev: int) -> void:
 		direction = listener.global_basis.z.normalized().rotated(Vector3.UP, _audio_rng.randf_range(-0.4, 0.4))
 	var origin: Vector3 = listener.global_position + direction * DISTANCES[ev]
 	AudioManager.play_sound_3d(EVENT_SOUNDS[ev], origin, -5.0, &"Environment", SLICES.get(ev, Vector2.ZERO))
+	match ev:
+		Ev.BLACKOUT:
+			EventBus.district_blackout.emit(where)
+		Ev.SURGE:
+			EventBus.light_disrupted.emit()
+		Ev.DISTRESS, Ev.ACCIDENT:
+			# The creatures hear it too, and go to look where it came from.
+			EventBus.noise_emitted.emit(Vector2(origin.x, origin.z), HEARD_M[ev])
+		Ev.HALLUCINATION:
+			EventBus.hallucination_heard.emit()
 
 func _fire() -> bool:
 	if _blocked() or _unsafe_moment():
@@ -187,26 +199,4 @@ func _fire() -> bool:
 	_last_event = ev
 	_play_event(ev)
 	EventBus.inventory_notice.emit(LocalizationManager.t(NAMES[ev]))
-	match ev:
-		Ev.BLACKOUT:
-			var d := _random_non_full_district()
-			if d != &"":
-				EventBus.district_blackout.emit(d)
-		Ev.SURGE:
-			EventBus.light_disrupted.emit()
-		Ev.ACCIDENT:
-			var p := get_tree().get_first_node_in_group("player")
-			if is_instance_valid(p):
-				EventBus.noise_emitted.emit(Vector2(p.global_position.x, p.global_position.z), 320.0)
-		Ev.HALLUCINATION:
-			EventBus.hallucination_heard.emit()
 	return true
-
-func _random_non_full_district() -> StringName:
-	var candidates: Array = []
-	for d in PowerGrid.all_districts():
-		if d.stage < DistrictData.Stage.FULL:
-			candidates.append(d.id)
-	if candidates.is_empty():
-		return &""
-	return candidates[randi() % candidates.size()]

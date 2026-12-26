@@ -1,5 +1,6 @@
 extends Node
 const _ITEMS: Array = [
+	preload("res://data/items/rag_cloth.tres"),
 	preload("res://data/items/battery.tres"),
 	preload("res://data/items/medkit.tres"),
 	preload("res://data/items/key.tres"),

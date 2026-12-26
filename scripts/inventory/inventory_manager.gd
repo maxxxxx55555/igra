@@ -44,7 +44,7 @@ func _verify_scrap() -> void:
 var current_weight: float = 0.0
 var _using_item: bool = false
 var _applying_item: bool = false
-const _ACTIVE_ITEM_IDS: Array[StringName] = [&"noise_bomb", &"lockpick", &"firework", &"molotov"]
+const _ACTIVE_ITEM_IDS: Array[StringName] = [&"noise_bomb", &"lockpick", &"firework", &"molotov", &"rag_cloth", &"makeshift_lamp"]
 
 ## GDD §V.5 9.5: слоты экипировки. Однослотовые, без мультистайлов.
 ## Значение — { "item_id": StringName, "count": int } или null.

@@ -201,7 +201,8 @@ func _on_noise_emitted(pos: Vector2, radius: float, _intensity := 1.0, source_ty
 		return
 	if not pos.is_finite() or not is_finite(radius) or radius <= 0.0 or not is_inside_tree() or is_queued_for_deletion():
 		return
-	# The shared field has already applied the NG+ hearing modifier.
+	if _ignores_player():
+		return
 	var stride := source_type == "stride"
 	var alarm := _alarm_response(radius, stride)
 	var heard := radius * _hearing_scale() * alarm
@@ -229,7 +230,14 @@ func _alarm_response(radius: float, stride: bool) -> float:
 
 
 func _hearing_scale() -> float:
-	return clampf(tension_hearing_mult * SettingsManager.difficulty_scale("noise_reach"), 0.5, 1.9)
+	var scale_ := clampf(tension_hearing_mult * SettingsManager.difficulty_scale("noise_reach"), 0.5, 1.9)
+	# New Game+ Whisper dulls the Hunters only, as its card says.
+	return scale_ * NewGamePlus.get_modifier_multiplier("hunter_hearing") if monster_id == &"hunter" else scale_
+
+
+## New Game+ Ghost: a Crawler takes no notice of the player, whatever it sees, hears or feels.
+func _ignores_player() -> bool:
+	return monster_id == &"crawler" and NewGamePlus.get_modifier_toggle("crawlers_ignore")
 
 
 func _enter_tree() -> void:
@@ -1088,7 +1096,7 @@ func _detect_ambient(immediate: bool = false) -> void:
 		var hearing := _hearing_scale()
 		# After acquisition only a fresh sound can move the search centre.
 		# Never follow the current body between footsteps or past a decoy.
-		if ai_state != State.INVESTIGATE and _impact_hold <= 0.0 and noise_val * hearing > noise_threshold and noise_val > 0.0:
+		if ai_state != State.INVESTIGATE and _impact_hold <= 0.0 and not _ignores_player() and noise_val * hearing > noise_threshold and noise_val > 0.0:
 			var sprinting: bool = player_ref.get("_last_motion_radius") == 8.0
 			var stride_reach := NoisePropagation.stride_radius(player_ref, noise_val, sprinting)
 			var alarm := _alarm_response(stride_reach, true)
@@ -1161,7 +1169,7 @@ func _witnessed_entry(entry: Vector3) -> bool:
 	if ai_state not in COMBAT_STATES and _notice_left <= 0.0:
 		if player_ref.get("flashlight_enabled") == false:
 			reach = minf(reach, DARK_SIGHT_CAP)
-		if monster_id == &"crawler" and NewGamePlus.get_modifier_toggle("crawlers_ignore"):
+		if _ignores_player():
 			return false
 	to_entry.y = 0.0
 	if to_entry.length_squared() > reach * reach:
@@ -1377,8 +1385,7 @@ func _deal_damage() -> void:
 func _can_see_player() -> bool:
 	if not _present_target():
 		return false
-	# Модификатор NG+ "ghost": Crawlers полностью игнорируют игрока.
-	if monster_id == &"crawler" and NewGamePlus.get_modifier_toggle("crawlers_ignore"):
+	if _ignores_player():
 		return false
 	var ranges := _sight_ranges()
 	var vrange := ranges.x
@@ -1796,6 +1803,8 @@ func _trigger_death() -> void:
 
 
 func _change_state(new_state: State) -> void:
+	if new_state in COMBAT_STATES and _ignores_player():
+		return
 	var prev := ai_state
 	ai_state = new_state
 	if new_state not in SEARCH_STATES:

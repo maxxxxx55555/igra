@@ -5,10 +5,13 @@ extends Control
 
 var embedded: bool = false
 
-const CATEGORIES: Array[String] = ["photos", "creatures", "artifacts"]
+const CATEGORIES: Array[String] = ["photos", "creatures", "artifacts", "mine"]
 const CATEGORY_KEYS: Dictionary = {
-	"photos": "PHOTO_CAT_PHOTOS", "creatures": "PHOTO_CAT_CREATURES", "artifacts": "PHOTO_CAT_ARTIFACTS",
+	"photos": "PHOTO_CAT_PHOTOS", "creatures": "PHOTO_CAT_CREATURES", "artifacts": "PHOTO_CAT_ARTIFACTS", "mine": "PHOTO_CAT_MINE",
 }
+## What the player shot in the photo mode: the newest ones, from the small copies it keeps.
+const MINE_DIR := preload("res://scripts/ui/photo_mode.gd").SMALL_DIR
+const MINE_SHOWN: int = 24
 const CELL := Vector2(128, 72)
 const COLUMNS: int = 6
 
@@ -95,6 +98,12 @@ func _refresh() -> void:
 	CraftThemeBridge.follow_tab(_buttons[CATEGORIES.find(_category)])
 	for cell in _grid.get_children():
 		cell.queue_free()
+	if _category == "mine":
+		var shots := DirAccess.get_files_at(MINE_DIR) if DirAccess.dir_exists_absolute(MINE_DIR) else PackedStringArray()
+		shots.reverse()
+		for file in shots.slice(0, MINE_SHOWN):
+			_grid.add_child(_cell(MINE_DIR + file))
+		return
 	for id in SaveSystem.get_photos():
 		if category_of(String(id)) == _category:
 			_grid.add_child(_cell(String(id)))
@@ -126,7 +135,7 @@ func _cell(id: String) -> Control:
 func _thumbnail(id: String) -> Texture2D:
 	if _textures.has(id):
 		return _textures[id]
-	var path: String = ProgressTracker.PHOTO_DIR + id + ".png"
+	var path: String = id if id.begins_with(MINE_DIR) else ProgressTracker.PHOTO_DIR + id + ".png"
 	if not FileAccess.file_exists(path):
 		return null
 	var shot := Image.load_from_file(path)

@@ -25,8 +25,8 @@ func interact(player: Node3D) -> void:
 	if is_open or not is_instance_valid(player):
 		return
 
-	var inv := player.get_node_or_null("InventoryManager")
-	if inv and inv.has_item(required_key):
+	var key := &"key" if required_key == "key_red" else StringName(required_key)
+	if key == &"" or InventoryManager.has(key):
 		_open()
 	else:
 		_show_locked()

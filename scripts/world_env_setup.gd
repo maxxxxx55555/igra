@@ -304,6 +304,7 @@ func _apply_cinematic_night() -> void:
 	_env.adjustment_brightness = clampf(_bright, 0.75, 1.65)
 	_env.adjustment_contrast = 1.01 if powered else 1.0
 	_env.adjustment_saturation = 0.96 if _lighting_stage == DistrictData.Stage.DARK else 0.92
+	SettingsManager.own_picture(_env)
 	if is_inside_tree():
 		var overlay := _find_postfx_overlay()
 		if overlay != null:
@@ -559,6 +560,8 @@ func _strike(id: String) -> void:
 
 
 func _end_rehearsal(raise: bool = true) -> void:
+	if _rehearsing:
+		_EFFECTS.rest()
 	if _rehearsing and is_inside_tree():
 		_dim_torch(false)
 		if raise:
@@ -574,7 +577,6 @@ func _end_rehearsal(raise: bool = true) -> void:
 	_extras.clear()
 	if not _stand_ins.is_empty():
 		_stand_ins.clear()
-		_EFFECTS.rest()
 		_sync_dark_rain()
 		if is_instance_valid(_moon):
 			_moon.shadow_enabled = _moon_shadows_enabled(_moon.light_energy)
