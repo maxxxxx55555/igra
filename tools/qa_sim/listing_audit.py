@@ -17,6 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 LISTING = ROOT / "store" / "listing.md"
 LOCALES = ["en", "ru"]
 TITLE_MAX, SHORT_MAX, FULL_MAX = 30, 80, 4000
+RELEASE_NOTES_MAX = 500
 # the English claim -> (what the code holds, how it is read)
 FEATURES = {
     "joystick": ("scripts/ui/virtual_joystick.gd", r"class_name|extends"), "double-tap dodge": ("scripts/player/player_3d.gd", r"request_dodge"),
@@ -167,6 +168,14 @@ def main(argv):
     data = parse(LISTING.read_text(encoding="utf-8").replace("\r\n", "\n"))
     facts = truth()
     bad = findings(data, facts)
+    text = LISTING.read_text(encoding="utf-8")
+    notes = re.search(r"^## What's New in [^\n]+\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    for label in ("EN", "RU"):
+        match = re.search(r"^### %s\s*\n\s*```\n(.*?)\n```" % label, notes.group(1) if notes else "", re.M | re.S)
+        count = len(match.group(1).strip()) if match else 0
+        if not 0 < count <= RELEASE_NOTES_MAX:
+            bad.append("L8 %s: release notes must contain 1–%d characters, got %d" % (label, RELEASE_NOTES_MAX, count))
+        print("release notes %s: %d/%d characters" % (label, count, RELEASE_NOTES_MAX))
     for line in bad:
         print("FAIL", line)
     if "--write" in argv:

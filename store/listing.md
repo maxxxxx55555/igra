@@ -15,13 +15,13 @@ Google Play copy for English and Russian. Release changes are in the [store chan
 
 ## Tagline (quotable — trailers, Shorts, press-kit, socials)
 
-- **EN:** `Restore the light. Every streetlight is life.`
-- **RU:** `Верни свет. Каждый фонарь — жизнь.`
+- **EN:** `The lights are out. Something is listening.`
+- **RU:** `Свет погас. Кто-то слышит ваши шаги.`
 
 ## Short description
 
-- **EN (78/80):** `Find the relay parts. Relight the street. Listen for knocks under the asphalt.`
-- **RU (73/80):** `Найдите детали реле. Зажгите фонари. Прислушайтесь к стуку под асфальтом.`
+- **EN (72/80):** `Restore power to the dark city. Listen for danger. Survive 11 districts.`
+- **RU (73/80):** `Верните свет в город. Прислушивайтесь к опасности. Выживите в 11 районах.`
 
 ---
 
@@ -30,33 +30,33 @@ Google Play copy for English and Russian. Release changes are in the [store chan
 ### EN
 
 ```
-Two knocks under your boots. A third. The manhole cover jumps, and your flashlight catches something climbing out.
+Two knocks under your boots. A third. The manhole cover moves. Do you run, or turn off your flashlight and listen?
 
-In Last Streetlight, a first-person survival horror game, 11 districts of a post-Soviet city have gone dark. Search for relay parts, repair the fuse box and reach the gate. In pitch darkness, one step can send a loose barrel rolling. Switch off your flashlight to slip past a hunter. Switch it back on to see how close it came.
+Last Streetlight is a first-person survival horror game set in a post-Soviet city after a blackout. Explore 11 districts, search for relay parts, repair the fuse box and reach the next gate. Every lit street changes your route through the dark.
 
-The first five districts stay dry. Storms begin in the sixth district. Wipe the rain off your lens with a Cleaning Rag. Look for supplies in open wells. If the cover is still in place, stop and listen.
+Listen before you cross a street. Crouch to move quietly, hide from patrols and decide when to fight. Search abandoned interiors and open wells for supplies. Storms arrive from the sixth district; clean rain off your lens when visibility drops.
 
-As you restore power, streets appear on both the minimap and the district blueprint. You’ll have to spot enemies and supplies yourself. Scavenge materials and upgrade your flashlight at the workbench. A 5-layer adaptive score shifts as danger draws near.
+Restore power to reveal streets on the minimap and district blueprint. Scavenge materials, craft supplies and upgrade your flashlight at the workbench. A 5-layer adaptive score shifts with the danger around you.
 
-Face 12 enemy types, including the Architect. Race for bronze, silver or gold, uncover 5 endings and return in New Game+. There are 31 achievements and 30 daily challenges.
+Encounter 12 enemy types, including the Architect. Earn district medals, discover 5 endings and return in New Game+. Work toward 31 achievements and choose from 30 daily challenges over time.
 
-Play solo offline in 2 fully localized languages: English and Russian. Saves stay encrypted on your device. Collect supplies on the map every 12 hours. On Android, you can earn coins by watching optional Google AdMob ads. Ads and purchases require an internet connection. Optional purchases through Google Play Billing include coin packs, ad prompt removal and supporter perks. Every district and ending is available for free.
+Play solo offline in 2 fully localized languages: English and Russian. Progress is saved on your device. A map supply bonus is available every 12 hours. On Android, optional rewarded ads can earn coins when available online. The 4 optional Google Play purchases offer reserve coins, removal of optional ad prompts or supporter perks. No purchase or ad is required to play the campaign.
 ```
 
 ### RU
 
 ```
-Два удара под ногами. Третий. Чугунная крышка люка подпрыгивает. В свете фонаря из люка показывается тварь.
+Два удара под ногами. Третий. Крышка люка шевелится. Бежать или погасить фонарь и прислушаться?
 
-Last Streetlight — хоррор от первого лица. В одиннадцати районах постсоветского города погас свет. Найдите детали реле, почините щиток и доберитесь до ворот. В кромешной тьме легко задеть бочку. Услышите, как она покатится по асфальту. Погасите фонарь, чтобы проскользнуть мимо охотника. Включите снова и посмотрите, как близко он подошёл.
+Last Streetlight — хоррор от первого лица в постсоветском городе, оставшемся без электричества. Исследуйте 11 районов, ищите детали реле, чините электрощитки и добирайтесь до следующих ворот. С каждым зажжённым фонарём меняется ваш путь сквозь тьму.
 
-В первых пяти районах сухо. С шестого начинаются дожди и грозы. Если капли мешают видеть дорогу, протрите объектив тряпкой из инвентаря. Загляните в открытый колодец — там могут быть припасы. А у закрытого люка остановитесь и прислушайтесь.
+Прислушивайтесь, прежде чем выйти на улицу. Передвигайтесь тихо, прячьтесь от патрулей и решайте, когда вступать в бой. Ищите припасы в заброшенных помещениях и открытых колодцах. С шестого района начинаются грозы: если капли мешают видеть дорогу, протрите объектив.
 
-Зажгите фонари, и на мини-карте и плане района проступят очертания улиц. Врагов и припасы придётся искать самим. Собирайте материалы и улучшайте фонарь на верстаке. Музыка складывается из пяти слоёв и меняется с приближением опасности.
+Верните электричество, чтобы улицы появились на мини-карте и плане района. Собирайте материалы, создавайте припасы и улучшайте фонарь на верстаке. Многослойная музыка (5 слоёв) меняется при приближении опасности.
 
-В городе вас ждут 12 типов врагов, включая Архитектора. Проходите районы на время и зарабатывайте бронзовые, серебряные и золотые медали. Откройте 5 концовок и вернитесь в режиме «Новая игра+». В игре 31 достижение и 30 ежедневных испытаний.
+Встретьте 12 типов врагов, включая Архитектора. Зарабатывайте медали за прохождение районов, откройте 5 концовок и вернитесь в режиме «Новая игра+». В игре 31 достижение и 30 вариантов ежедневных испытаний.
 
-Одиночная игра работает без интернета. На выбор 2 языка — русский и английский. Игра шифрует сохранения и хранит их на устройстве. Раз в 12 часов на карте можно забрать припасы. На Android можно получить монеты за просмотр рекламы Google AdMob. Для рекламы и покупок нужен интернет. Через Google Play Billing по желанию можно купить монеты, отключить предложения рекламы или приобрести набор покровителя. Все районы и концовки доступны бесплатно.
+Одиночная игра работает без интернета. На выбор 2 языка: русский и английский. Сохранения хранятся на устройстве. Раз в 12 часов на карте можно забрать припасы. На Android при наличии интернета можно получить монеты за просмотр необязательной рекламы с наградой. В Google Play доступны 4 необязательные покупки: запас монет, отключение предложений рекламы и бонусы покровителя. Для прохождения кампании покупки и просмотр рекламы не нужны.
 ```
 
 ---
@@ -64,24 +64,18 @@ Last Streetlight — хоррор от первого лица. В одинна�
 ## Feature bullets
 
 ### EN
-- Restore power to 11 districts, one streetlight at a time.
-- Pitch-black streets walked by flashlight and sound; the map draws only the buildings your restored light revealed, never a monster or an item.
-- Use the flashlight to find relay parts, then kill the beam before it gives you away.
-- Ten kinds of hunter, the Tvar and the Architect, each with its own senses and weaknesses. Watch how they hunt.
-- 5 endings. How much of the city — and how much of the truth — will you bring back?
-- Scavenge parts for flashlight upgrades at the workbench.
-- Music that hears danger before you do — 5 adaptive layers that shift with the hunt.
-- English and Russian. One eternal night.
+- Listen, hide and fight your way through 11 districts.
+- Restore streetlights and reveal routes on the map.
+- Scavenge supplies, craft at the workbench and upgrade your flashlight.
+- Encounter 12 enemy types; discover 5 endings and New Game+.
+- Play the solo campaign offline in English or Russian.
 
 ### RU
-- Верните свет в 11 районов, зажигая фонарь за фонарём.
-- Кромешная тьма, по которой идёшь с фонарём и на слух; карта рисует только здания, открытые твоим светом, — ни чудовищ, ни предметов.
-- Ищите детали реле с фонариком. Гасите его, чтобы не выдать себя.
-- Десять видов охотников, Тварь и Архитектор, у каждого свои чувства и слабости. Следите за их повадками.
-- 5 концовок. Удастся ли вам узнать, почему погас город?
-- Собирайте детали и улучшайте фонарик на верстаке.
-- Музыка, которая слышит опасность раньше тебя: 5 адаптивных слоёв в тон охоте.
-- Английский и русский. Одна вечная ночь.
+- Исследуйте 11 районов: прислушивайтесь, прячьтесь и сражайтесь.
+- Зажигайте фонари и открывайте маршруты на карте.
+- Ищите припасы, создавайте предметы на верстаке и улучшайте фонарь.
+- Встретьте 12 типов врагов, откройте 5 концовок и «Новую игру+».
+- Проходите одиночную кампанию без интернета на русском или английском.
 
 ---
 
@@ -91,7 +85,7 @@ Last Streetlight — хоррор от первого лица. В одинна�
 `Survival Horror`, `Atmospheric`, `Stealth`, `Dark`, `Single-player`,
 `Offline`, `Crafting`, `Exploration`, `Story Rich`, `Indie`
 Keywords: blackout, survival horror, stealth, power grid, night city,
-flashlight horror, stealth, atmospheric horror, restoring the light,
+flashlight horror, atmospheric horror, restoring the light,
 story-driven, survival game, offline horror game, flashlight game.
 
 ### RU
@@ -100,6 +94,22 @@ story-driven, survival game, offline horror game, flashlight game.
 Ключевые слова: блэкаут, хоррор выживания, стелс, электросеть, ночной
 город, хоррор с фонарём, атмосферный хоррор, вернуть свет, сюжетная
 игра, игра на выживание, офлайн-хоррор.
+
+---
+
+## What's New in 2.0.0
+
+### EN
+
+```
+Explore 11 renewed districts with richer lighting, weather and sound. Improved touch controls, HUD readability, accessibility, enemy encounters, crafting and progression. Discover five endings, district medals, daily challenges and New Game+. Optional Android rewarded ads and Google Play purchases; the solo campaign works offline.
+```
+
+### RU
+
+```
+Обновлены 11 районов, освещение, погода и звук. Улучшены сенсорное управление, читаемость интерфейса, доступность, встречи с врагами, крафт и развитие. Пять концовок, медали за районы, ежедневные испытания и «Новая игра+». На Android доступны необязательная реклама с наградой и покупки Google Play. Одиночная кампания работает без интернета.
+```
 
 ---
 

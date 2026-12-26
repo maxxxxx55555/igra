@@ -111,6 +111,20 @@ func _run_checks() -> void:
 	verify(map.is_full_map_open(), "opens actual map")
 	verify(not map._ad_button.visible, "ad button hidden without Android bridge")
 	verify(not map._supply_button.disabled, "first supply can be claimed offline")
+	var daily_before := DailyChallengeManager.get_today()
+	var progress_before := DailyChallengeManager.get_progress()
+	var completed_before := DailyChallengeManager.is_completed_today()
+	verify(not BillingService.is_live_store_ready() and not BillingService.restore_purchases(), "desktop/offline billing stays unavailable")
+	verify(not MapBonuses.privacy_options_available(), "no consent bridge is safe")
+	MapBonuses.open_privacy_options()
+	verify(not MapBonuses.ad_in_progress(), "unavailable privacy action cannot lock map")
+	for i in range(3):
+		map.close_full_map()
+		map.open_full_map()
+		verify(map.is_full_map_open() and not map._supply_button.disabled, "offline map reopen %d" % i)
+	verify(DailyChallengeManager.get_today() == daily_before and DailyChallengeManager.get_progress() == progress_before
+		and DailyChallengeManager.is_completed_today() == completed_before, "offline navigation leaves daily state unchanged")
+
 	CoinWallet.add(1000)
 	map._supply_button.pressed.emit()
 	verify(CoinWallet.get_coins() == 1150, "map button grants exactly 150")

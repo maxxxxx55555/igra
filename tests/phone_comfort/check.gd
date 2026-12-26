@@ -59,5 +59,33 @@ func _ready() -> void:
 	await get_tree().process_frame
 	if not is_inside_tree():
 		return
+	check(_run_lifecycle(), "isolated Android Back and scene lifecycle")
 	print("[phone_comfort] checks=%d failures=%d" % [checks, failures])
 	get_tree().quit(1 if failures else 0)
+
+## The child starts a real campaign and must never write the player's profile.
+func _run_lifecycle() -> bool:
+	var fixture := DirAccess.create_temp("tls-phone-lifecycle")
+	if fixture == null:
+		return false
+	var home := fixture.get_current_dir()
+	var key: String = {"Windows": "APPDATA", "macOS": "HOME"}.get(OS.get_name(), "XDG_DATA_HOME")
+	var old_home := OS.get_environment(key)
+	var old_context := OS.get_environment("TLS_PHONE_COMFORT_PROFILE")
+	OS.set_environment(key, home)
+	OS.set_environment("TLS_PHONE_COMFORT_PROFILE", home)
+	var output: Array = []
+	var code := OS.execute(OS.get_executable_path(), PackedStringArray([
+		"--headless", "--path", ProjectSettings.globalize_path("res://"),
+		"res://tests/phone_comfort/lifecycle_check.tscn"]), output, true)
+	if old_home.is_empty():
+		OS.unset_environment(key)
+	else:
+		OS.set_environment(key, old_home)
+	if old_context.is_empty():
+		OS.unset_environment("TLS_PHONE_COMFORT_PROFILE")
+	else:
+		OS.set_environment("TLS_PHONE_COMFORT_PROFILE", old_context)
+	var log_text := "\n".join(output)
+	print(log_text.strip_edges())
+	return code == 0 and "PHONE_LIFECYCLE checks=" in log_text and "failures=0" in log_text and not "ERROR:" in log_text and not "WARNING:" in log_text
