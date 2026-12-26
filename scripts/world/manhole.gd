@@ -128,6 +128,7 @@ func _mark_hazard() -> void:
 		var material := StandardMaterial3D.new()
 		material.roughness = 0.54
 		material.albedo_texture = texture
+		material.albedo_color = Color(0.50, 0.47, 0.43)  # years of road dirt; clean paint burned out white in the torch
 		var cone := CylinderMesh.new()
 		cone.top_radius = 0.045
 		cone.bottom_radius = 0.23

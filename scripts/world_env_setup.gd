@@ -238,6 +238,8 @@ var _lighting_stage: int = DistrictData.Stage.DARK
 var _tier_fog: float = 0.014
 var _tier_exposure: float = 1.0
 var _district: StringName = &"suburbs"
+## The street whose lights and effects have all been drawn once.
+var _rehearsed_street: Node = null
 var _blend: Tween
 var _mist: Color
 ## When the power returns the eye and the sky take their time. `_wake` is the clock of it, negative at rest; `_night` is what stood on the
@@ -445,10 +447,15 @@ func _plan_rehearsal() -> void:
 		picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-func _street_unfinished() -> bool:
+func _street() -> Node:
 	var runtime := get_node_or_null(^"../WorldRuntime")
 	var root: Variant = runtime.get(&"_district_root") if runtime != null else null
-	var props: Node = (root as Node).get_node_or_null(^"Props") if is_instance_valid(root) else null
+	return root as Node if is_instance_valid(root) else null
+
+
+func _street_unfinished() -> bool:
+	var root := _street()
+	var props: Node = root.get_node_or_null(^"Props") if root != null else null
 	return props is CityStreetProps and (props as CityStreetProps).build_ms <= 0.0
 
 
@@ -552,6 +559,8 @@ func _dress_rehearsal(camera: Camera3D) -> void:
 func _end_rehearsal(raise: bool = true) -> void:
 	if _rehearsing and is_inside_tree():
 		_dim_torch(false)
+		if raise:
+			_rehearsed_street = _street()
 	_rehearsing = false
 	for id: String in _stand_ins:
 		for made: RID in _stand_ins[id]:
@@ -857,6 +866,10 @@ func _apply_stage_of(district_id: StringName) -> void:
 		return
 	var dm := get_node_or_null("/root/DistrictManager")
 	if dm == null or _env == null:
+		return
+	# The street has a trigger in its middle. Walking back over it is no arrival: a second rehearsal held the picture still for three seconds
+	# while the game went on.
+	if district_id == _district and is_instance_valid(_rehearsed_street) and _rehearsed_street == _street():
 		return
 	_override_frames = 0
 	_end_wake()

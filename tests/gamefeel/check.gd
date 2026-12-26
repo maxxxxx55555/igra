@@ -114,6 +114,7 @@ func _run(route: String) -> void:
 			if not is_instance_valid(self) or not self.is_inside_tree() or not is_instance_valid(district) or not district.is_inside_tree() or not is_instance_valid(player) or not player.is_inside_tree():
 				return
 		else:
+			_check_return()
 			_check_switch()
 		_check(PowerGrid.get_stage(district_id) == 3 and Wave2Flow.is_gate_unlocked(), "stage three opens gate")
 		_check_secrets()
@@ -368,6 +369,24 @@ func _check_relays(i: int) -> void:
 	var box := content.get_node("DistrictFusebox") as Wave2Interactable
 	_check(box.can_interact(), "fusebox unlocked")
 	_check_approach(box, true)
+
+# Walking back over the trigger in the middle of a street already shown is no arrival: the lighting must not be set up again, because
+# that holds the picture still while the game goes on. A street not shown yet does get it.
+func _check_return() -> void:
+	var setup := runtime.get_node("../WorldEnvSetup")
+	var trigger := district.get_node_or_null("DistrictTrigger")
+	_check(trigger != null, "district trigger")
+	if trigger == null:
+		return
+	setup._rehearsed_street = null
+	var before: Tween = setup._blend
+	trigger._on_body_entered(player)
+	var first: Tween = setup._blend
+	_check(first != before, "a new street is lit on arrival")
+	setup._rehearsed_street = district
+	trigger._on_body_entered(player)
+	_check(setup._blend == first, "no second arrival on the same street")
+	setup._rehearsed_street = null
 
 func _check_switch() -> void:
 	var panel := district.get_node("PowerSwitch")
