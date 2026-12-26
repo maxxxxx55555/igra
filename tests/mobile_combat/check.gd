@@ -30,11 +30,27 @@ func expect(ok: bool, label: String) -> void:
 
 func _ready() -> void:
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	_aim()
 	_stick()
 	_feedback()
+	_interruptions()
 	print("MOBILE_COMBAT checks=", checks, " failures=", failures)
 	GameManager.quit_game(0 if failures == 0 else 1)
+
+func _interruptions() -> void:
+	InputService.set_joy_run_held(true)
+	InputService.release_touch_input()
+	InputService.release_touch_input()
+	expect(not InputService.is_joy_run_held() and not InputService.is_run_held(), "repeated touch cancellation clears sprint")
+
+	var previous := GameManager.current_state
+	GameManager._change_state(GameManager.GameState.DEAD)
+	GameManager.pause_game()
+	GameManager.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	expect(GameManager.is_dead() and not get_tree().paused and not GameManager._quitting, "same-frame pause and Back cannot strand death")
+	GameManager._change_state(previous)
 
 func _aim() -> void:
 	var actor := Node3D.new()

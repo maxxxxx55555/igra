@@ -32,7 +32,8 @@ const STRIDE_PER_SEC: float = 10.0
 const SPRINT_FOV_BONUS: float = 5.0
 const SPRINT_LEAN_M: float = 0.03
 const SPRINT_LEAN_FWD_M: float = 0.04
-const SPRINT_LEAN_PER_SEC: float = 6.0
+const SPRINT_IN_PER_SEC: float = 7.5
+const SPRINT_OUT_PER_SEC: float = 5.0
 ## A landing after LAND_MIN_AIR_SEC in the air dips the eye by LAND_DIP_M and opens the view LAND_FOV_PUNCH degrees, both gone in LAND_SEC.
 const LAND_MIN_AIR_SEC: float = 0.25
 const LAND_DIP_M: float = 0.08
@@ -50,9 +51,9 @@ const PUNCH_FOV_PER_SEC: float = 10.0
 const BREATH_M: float = 0.004
 const BREATH_RAD_PER_SEC: float = 1.6
 ## A shot kicks the view up RECOIL_PITCH_RAD per unit of the weapon's recoil and a little to a side, and it settles back (none with Motion Comfort).
-const RECOIL_PITCH_RAD: float = 0.04
-const RECOIL_YAW_RAD: float = 0.012
-const RECOIL_SETTLE_PER_SEC: float = 9.0
+const RECOIL_PITCH_RAD: float = 0.045
+const RECOIL_YAW_RAD: float = 0.009
+const RECOIL_SETTLE_PER_SEC: float = 10.0
 
 ## GDD 2.2 (CT7): a pinch zooms the camera. The factor only scales the target the camera eases toward (the FOV in
 ## first person, the boom offset in third person), so the interior blend and the sprint punch keep working on top
@@ -86,6 +87,7 @@ var _stride: float = 0.0
 var _dash_kick: float = 0.0
 var _dash_side: float = 0.0
 var _recoil: Vector2 = Vector2.ZERO  # x: pitch up, y: yaw
+var _crit_roll := 0.0
 var _settle_rate := RECOIL_SETTLE_PER_SEC
 
 func _ready() -> void:
@@ -104,10 +106,18 @@ func _ready() -> void:
 	_target = _resolve_target()
 	if not EventBus.player_battery_changed.is_connected(_on_battery_changed):
 		EventBus.player_battery_changed.connect(_on_battery_changed)
+	if not EventBus.crosshair_state_changed.is_connected(_on_crosshair_state):
+		EventBus.crosshair_state_changed.connect(_on_crosshair_state)
 
 func _exit_tree() -> void:
 	if EventBus != null and EventBus.player_battery_changed.is_connected(_on_battery_changed):
 		EventBus.player_battery_changed.disconnect(_on_battery_changed)
+	if EventBus != null and EventBus.crosshair_state_changed.is_connected(_on_crosshair_state):
+		EventBus.crosshair_state_changed.disconnect(_on_crosshair_state)
+
+func _on_crosshair_state(state: StringName) -> void:
+	if state == &"critical" and fps_mode and not _calm():
+		_crit_roll = 0.004
 
 func _on_battery_changed(charge: float) -> void:
 	_low_charge = 1.0 - smoothstep(0.0, 0.20, charge)
@@ -143,6 +153,7 @@ func settle_after_placement(actor: CharacterBody3D, retry_lens: Vector2 = Vector
 	_awaiting_floor = true
 	_land_kick = 0.0
 	_recoil = Vector2.ZERO
+	_crit_roll = 0.0
 	_stride = 0.0
 	_dash_kick = 0.0
 	_running = false
@@ -199,9 +210,11 @@ func _tick_fps(delta: float) -> void:
 		_stride = 0.0
 		_dash_kick = 0.0
 		_recoil = Vector2.ZERO
+		_crit_roll = 0.0
 	else:
 		_track_dash(delta, yaw)
-		_lean = move_toward(_lean, 1.0 if _running else 0.0, delta * SPRINT_LEAN_PER_SEC)
+		var lean_rate := SPRINT_IN_PER_SEC if _running else SPRINT_OUT_PER_SEC
+		_lean = move_toward(_lean, 1.0 if _running else 0.0, delta * lean_rate)
 		_step_t += delta * ground_speed * STEP_BOB_RAD_PER_M
 		_breath_t += delta * BREATH_RAD_PER_SEC
 		var pace := minf(ground_speed / STEP_BOB_FULL_SPEED, 1.0)
@@ -214,7 +227,8 @@ func _tick_fps(delta: float) -> void:
 		eye_y -= LAND_DIP_M * _land_kick + SPRINT_LEAN_M * lean + DASH_DIP_M * _dash_kick
 	var desired: Vector3 = tp + Vector3(0.0, eye_y, 0.0) + Basis(Vector3.UP, yaw) * Vector3(side, 0.0, -SPRINT_LEAN_FWD_M * lean)
 	_cam.global_position = _cam.global_position.lerp(desired, clampf(delta * fps_follow_speed, 0.0, 1.0))
-	_cam.rotation = Vector3(_pitch + _recoil.x, yaw + _recoil.y, roll)
+	_cam.rotation = Vector3(_pitch + _recoil.x, yaw + _recoil.y, roll + _crit_roll)
+	_crit_roll *= exp(-delta * 30.0)
 	_recoil *= exp(-delta * _settle_rate)
 	var opening := not reduce_motion and (_running or _land_kick > 0.0 or _dash_kick > 0.0)
 	_cam.fov = lerpf(_cam.fov, fov_target(), 1.0 - exp(-(PUNCH_FOV_PER_SEC if opening else interior_lerp_speed) * delta))
@@ -239,11 +253,14 @@ func fov_target() -> float:
 func kick(amount: float) -> void:
 	if not _calm():
 		# Recover light automatic kicks between shots, retain the shotgun's heavier tail.
-		_settle_rate = lerpf(15.0, RECOIL_SETTLE_PER_SEC, smoothstep(0.2, 0.8, amount))
+		_settle_rate = lerpf(18.0, RECOIL_SETTLE_PER_SEC, smoothstep(0.2, 0.8, amount))
 		_recoil += Vector2(RECOIL_PITCH_RAD * amount, randf_range(-1.0, 1.0) * RECOIL_YAW_RAD * amount)
+		_recoil = _recoil.limit_length(0.07)
 
 func _calm() -> bool:
-	return bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false))
+	return (bool(SettingsManager.get_setting("reduce_ui_motion", false))
+		or bool(SettingsManager.get_setting("reduce_camera_motion", false))
+		or bool(SettingsManager.get_setting("reduce_flash", false)))
 
 func _track_landing(delta: float) -> void:
 	var grounded: bool = _target.is_on_floor()
@@ -251,11 +268,11 @@ func _track_landing(delta: float) -> void:
 		_awaiting_floor = not grounded
 		_was_grounded = grounded
 		return
+	_land_kick = move_toward(_land_kick, 0.0, delta / LAND_SEC)
 	if grounded and not _was_grounded and _air_sec >= LAND_MIN_AIR_SEC:
-		_land_kick = 1.0
+		_land_kick = smoothstep(LAND_MIN_AIR_SEC, 0.5, _air_sec)
 	_air_sec = 0.0 if grounded else _air_sec + delta
 	_was_grounded = grounded
-	_land_kick = move_toward(_land_kick, 0.0, delta / LAND_SEC)
 
 func _tick_third(delta: float) -> void:
 	_tick_interior(delta)
