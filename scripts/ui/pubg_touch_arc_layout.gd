@@ -3,10 +3,10 @@ extends RefCounted
 
 ## One thumb arc and one utility row, for either hand. The large action rests
 ## in the corner, three quiet ones ring it, and the next ring out holds the
-## second action and the crafted lamps. A slot never moves when a flashlight
-## upgrade is crafted; the two large actions trade places only when a weapon
-## is drawn or put away.
-## One picture for every control (tools/gen_hud_etch.py): a key of dark glass in a bevelled rim, lit up whole under the thumb.
+## second action, the reload of a drawn gun and the crafted lamps. A slot never
+## moves when a flashlight upgrade is crafted; the two large actions trade
+## places only when a weapon is drawn or put away.
+## One picture for every control (tools/gen_hud_etch.py): a flat disc of smoked glass in a hairline of pale metal.
 const ATLAS := preload("res://assets/textures/ui_craft/touch_aaa/hud_etch_atlas.webp")
 
 const SAFE_MARGIN_X: float = 24.0
@@ -31,9 +31,12 @@ const BAG_SIDE: float = 56.0
 const COL_TEXT_SUB := Color("#cfc8ba")
 const COL_TEXT_HOT := Color("#f2c977")
 const REST := Color(1.0, 1.0, 1.0, 0.94)
-## Over one on purpose: the rim and the pictogram flash, the glass takes the sodium of PRESSED behind it. Nothing grows, so no gap closes.
-const LIT := Color(1.60, 1.36, 1.02)
-const PRESSED := Color(1.0, 0.66, 0.24, 0.90)
+## Under the thumb the glass clears and the rim turns bright; the trigger answers in ember. Nothing grows, so no gap closes.
+const LIT := Color(1.12, 1.12, 1.12)
+const PRESSED := Color("#cfc8ba", 0.34)
+const PRESSED_RIM := Color("#f4efe4", 0.95)
+const EMBER := Color("#d2521c", 0.46)
+const EMBER_RIM := Color("#ffa25c", 0.95)
 const RIM_INSET: float = 0.055  # the glass ends this share of the key inside its square
 
 const CELL_PX: float = 128.0
@@ -45,13 +48,13 @@ const CARD_SIDE: float = 152.0
 const CELLS: Array[StringName] = [&"BtnAttack", &"BtnInteract", &"BtnStealth", &"BtnSprint", &"BtnFlash", &"BtnUV", &"BtnStrobe", &"BtnInventory",
 	&"BtnPause", &"LogToggle", &"BtnMelee", &"BtnDodge", &"BtnReload", &"BtnJump", &"BtnWheel", &"BtnWorkbench", &"MapButton", &"Slot", &"SlotHeld", &"BtnFlashOn",
 	&"Item_pistol", &"Item_rifle", &"Item_shotgun", &"Item_flashlight", &"Item_battery", &"Item_battery_l2", &"Item_medkit", &"Item_molotov",
-	&"Item_firework", &"Item_noise_bomb", &"Item_serum", &"Item_lockpick", &"Item_makeshift_lamp", &"Item_repair_kit"]
+	&"Item_firework", &"Item_noise_bomb", &"Item_serum", &"Item_lockpick", &"Item_makeshift_lamp", &"Item_repair_kit", &"Item_rag_cloth", &"Item_scrap"]
 ## No key round these: the picture fills the square that takes the finger.
 const BARE: Array[StringName] = [&"BtnInventory", &"BtnPause", &"LogToggle", &"MapButton"]
 
 const HIDDEN_CLUTTER: Array[String] = [
 	"BtnWheel", "BtnWorkbench",
-	"BtnJump", "BtnReload", "BtnMelee", "BtnDodge", "MapButton",
+	"BtnJump", "BtnMelee", "BtnDodge", "MapButton",
 ]
 
 static var _faces: Dictionary = {}
@@ -86,10 +89,13 @@ static func etch(b: BaseButton, node_name: StringName, diameter: float = 0.0) ->
 		b.add_theme_stylebox_override(state, none)
 	if diameter > 0.0 and node_name not in BARE:
 		var glow := StyleBoxFlat.new()
-		glow.bg_color = PRESSED
+		var trigger := node_name == &"BtnAttack"
+		glow.bg_color = EMBER if trigger else PRESSED
+		glow.border_color = EMBER_RIM if trigger else PRESSED_RIM
+		glow.set_border_width_all(2)
 		glow.set_corner_radius_all(ceili(diameter * 0.5))
 		glow.corner_detail = 16
-		glow.set_expand_margin_all(2.0 - diameter * RIM_INSET)  # a thin rim of sodium looks out from under the key
+		glow.set_expand_margin_all(-diameter * RIM_INSET)  # on the hairline of the key itself
 		b.add_theme_stylebox_override(&"pressed", glow)
 		b.add_theme_stylebox_override(&"hover_pressed", glow)
 	var ring := StyleBoxFlat.new()
@@ -109,7 +115,7 @@ static func etch(b: BaseButton, node_name: StringName, diameter: float = 0.0) ->
 		button.icon = face(node_name)
 		button.expand_icon = true
 		button.add_theme_constant_override("icon_max_width", 0)
-		button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS  # a bevel must not break up on a small screen
+		button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS  # a hairline must not break up on a small screen
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 
@@ -310,39 +316,43 @@ static func slots(view: Vector2, plan: Dictionary, left: bool, armed: bool) -> D
 		out["BtnSprint"] = [hub + Vector2(reach, 0.0), ring]
 		out["BtnFlash"] = [hub + Vector2(near, -near), ring]
 		out["BtnStealth"] = [hub + Vector2(0.0, -reach), ring]
-		out["BtnUV"] = [hub + Vector2(near, -near - next), ring]
-		out["BtnStrobe"] = [hub + Vector2(0.0, -reach - next), ring]
-		out["BtnWheel"] = [hub + Vector2(near, -near - next * 2.0), ring]
-		out["BtnJump"] = [hub + Vector2(0.0, -reach - next * 2.0), ring]
+		# One row over the torch and the second action, so that a low screen has room for all three.
+		var row := -maxf(near + next, above + (side.z + ring) * 0.5 + arc_gap)
+		out["BtnReload"] = [hub + Vector2(near, row), ring]
+		out["BtnUV"] = [hub + Vector2(near + next, row), ring]
+		out["BtnStrobe"] = [hub + Vector2(near + next * 2.0, row), ring]
 		return out
 	var rest := view - Vector2(safe_x, SAFE_MARGIN_Y) - Vector2.ONE * side.y * 0.5
 	var apex := (ring + side.z) * 0.5 + arc_gap
 	out[first] = [rest, side.y]
 	var second_pos := rest + Vector2(-maxf(near, apex), -near - apex)
 	var small := bool(plan.get("compact", false))
+	# A 20:9 phone is too low for a third button of the column under the card with the task.
+	var tall := rest.y - reach - next - ring * 0.5 > view.y * COLUMN_TOP
+	var fourth := rest.y - reach - next * 2.0 - ring * 0.5 > view.y * COLUMN_TOP
+	var reload := rest + Vector2(0.0, -reach - next)
+	if small:  # beside the torch where the column has it, over the torch where it has not
+		reload = rest + Vector2(-next, -reach - next if tall else -near - next)
 	if small and armed:
 		# Lift and tuck contextual BtnInteract slightly along the upper-right thumb arc on
 		# compact phones so it clears the shoulder-raised rifle/shotgun trigger glove and plate bleed.
 		second_pos += Vector2(-8.0, -34.0)
 		# There is no height for it under the card with the task: it stands beside the card.
-		second_pos.x = minf(second_pos.x, view.x - CARD_SIDE - side.z * 0.5)
+		second_pos.x = minf(second_pos.x, minf(view.x - CARD_SIDE, reload.x - ring * 0.5 - arc_gap) - side.z * 0.5)
 	out[second] = [second_pos, side.z]
 	out["BtnSprint"] = [rest + Vector2(-reach, 0.0), ring]
 	out["BtnFlash"] = [rest + Vector2(-near, -near), ring]
 	out["BtnStealth"] = [rest + Vector2(0.0, -reach), ring]
+	out["BtnReload"] = [reload, ring]
 	out["BtnUV"] = [rest + Vector2(-near - next, -next), ring]
-	out["BtnStrobe"] = [rest + Vector2(0.0, -reach - next), ring]
+	out["BtnStrobe"] = [rest + (Vector2(0.0, -reach - next * 2.0) if fourth else Vector2(-near - next * 2.0, -next)), ring]
 	# On a small 16:9 phone a long gun lies right across the cell of the torch. The free cell over the eye is clear of it, and the strobe,
-	# which few have and fewer use, takes the other. A 20:9 phone is too low for a third button under the card with the task and has its
-	# gun lower: there the strobe goes to the left of the ultraviolet.
-	if small and rest.y - reach - next - ring * 0.5 > view.y * COLUMN_TOP:
-		var torch: Array = out["BtnFlash"]
-		out["BtnFlash"] = out["BtnStrobe"]
-		out["BtnStrobe"] = torch
+	# which few have and fewer use, takes the other. A 20:9 phone has its gun lower.
+	if small and tall:
+		out["BtnStrobe"] = out["BtnFlash"]
+		out["BtnFlash"] = [rest + Vector2(0.0, -reach - next), ring]
 		if armed:  # and the stock comes down over the runner: it stands on the floor of the arc, a little further from the trigger
 			out["BtnSprint"] = [rest + Vector2(-reach - 10.0, (side.y - ring) * 0.5), ring]
-	elif small:
-		out["BtnStrobe"] = [rest + Vector2(-near - next * 2.0, -next), ring]
 	return out
 
 

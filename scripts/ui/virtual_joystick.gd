@@ -1,15 +1,12 @@
 extends Control
-## Sculpted movement stick (menu_style_unify_check compliant): a dish of smoked glass in a tarnished brass
-## bezel, a brass tick for every bearing and a machined thumb cap that warms the glass under the thumb.
+## Movement stick (menu_style_unify_check compliant): a flat dish of smoked glass in a hairline of pale metal,
+## a mark for every bearing and a flat puck whose rim brightens under the thumb, like the keys on the right.
 ## Preserves radial deadzone, exponential curve, double-tap dodge, and 100ms press-scale feel.
 
 const BASE_COLOR := Color("#10151c")
-const BASE_INNER := Color("#18202a")
-const BASE_RIM := Color("#d99b38")
 const KNOB_COLOR := Color("#18202a")
-const KNOB_RIM := Color("#f2c977")
-const SODIUM_RING := Color("#d99b38")
-const ARROW_MUTED := Color("#e8ecef")
+const KNOB_RIM := Color("#f4efe4")
+const ARROW_MUTED := Color("#cfc8ba")
 const KNOB_RADIUS: float = 25.0
 const PRESS_SCALE: float = 1.15
 const REST_ALPHA: float = 0.80
@@ -39,8 +36,7 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	var pad_material := ShaderMaterial.new()
 	pad_material.shader = preload("res://assets/shaders/ui_joystick.gdshader")
-	var palette := {"base_color": BASE_COLOR, "base_inner": BASE_INNER, "base_rim": BASE_RIM,
-		"knob_color": KNOB_COLOR, "knob_rim": KNOB_RIM, "sodium": SODIUM_RING, "arrow_color": ARROW_MUTED}
+	var palette := {"base_color": BASE_COLOR, "knob_color": KNOB_COLOR, "knob_rim": KNOB_RIM, "arrow_color": ARROW_MUTED}
 	for entry: String in palette:
 		pad_material.set_shader_parameter(entry, palette[entry])
 	material = pad_material

@@ -2535,6 +2535,7 @@ func _sync_context_buttons(player: Node) -> void:
 	if _attack_wanted(player):
 		_attack_until = now + _ATTACK_LINGER_MS
 	_set_attack_live(now < _attack_until)
+	_sync_reload_button(player)
 	_context_ready = true
 
 ## The signal alone is not enough: a HUD built while something is already in reach never hears it, and a
@@ -2598,6 +2599,22 @@ func _set_attack_live(on: bool) -> void:
 		_FADE.fade_to(btn, 0.0, 0.2, "self_modulate:a", true)
 	else:
 		btn.hide()  # the first frame of a run starts calm
+
+## The key of the magazine is there while a drawn gun can take rounds, and waits, dimmed, while it takes them.
+func _sync_reload_button(player: Node) -> void:
+	var btn := get_node_or_null("BottomRight/BtnReload") as Button
+	if btn == null:
+		return
+	var hands := player.get_node_or_null(^"WeaponManager") as WeaponManager if is_instance_valid(player) else null
+	var gun := hands.get_current_weapon() as WeaponBase if hands != null and hands.has_weapon_equipped() else null
+	var loading := gun != null and gun.is_reloading()
+	var on := gun != null and (loading or (gun.current_ammo < gun.max_ammo and hands.reserve() > 0))
+	btn.disabled = loading
+	if on == btn.visible:
+		return
+	btn.visible = on
+	if on:
+		_pop_in(btn, _TOUCH_REST)
 
 func _pop_in(btn: Button, alpha: float) -> void:
 	btn.self_modulate.a = 0.0
@@ -3365,15 +3382,11 @@ func _refresh_flash_cost() -> void:
 	# Match HorrorTension's two-unit reserve. A single tap still toggles the lamp.
 	var blocked := charge < cost + 2.0
 	_flash_wait = _cooldown_seconds()
-	var prefix := "−"
-	var ink := ThemeProvider.COLOR_SODIUM if _bat <= _BAT_LOW else ThemeProvider.COLOR_TEXT_LIGHT
 	if _flash_wait > 0:
 		_paint_action(_flash_cost, "0:%02d" % _flash_wait, ThemeProvider.COLOR_SODIUM)
 		return
-	if blocked:
-		prefix = "×"
-		ink = ThemeProvider.COLOR_DANGER_TEXT
-	_paint_action(_flash_cost, "%s%d" % [prefix, cost], ink)
+	# A torch with the charge for it needs no number; the first pulse says what one costs.
+	_paint_action(_flash_cost, "×%d" % cost if blocked else "", ThemeProvider.COLOR_DANGER_TEXT)
 
 var _pulse_cost := 0
 

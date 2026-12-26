@@ -306,9 +306,9 @@ func _process(delta: float) -> void:
 
 func _stop_boot_rehearsal() -> void:
 	# A deadline can precede release_boot_curtain_when_ready and its environment lookup.
-	var env := _boot_env
+	var env := _boot_env if is_instance_valid(_boot_env) else null
 	var scene := get_tree().current_scene if is_inside_tree() else null
-	if not is_instance_valid(env) and is_instance_valid(scene):
+	if env == null and is_instance_valid(scene):
 		env = scene.get_node_or_null(^"WorldEnvSetup")
 	if is_instance_valid(env) and env.has_method(&"is_rehearsing") and env.call(&"is_rehearsing"):
 		env.call(&"_end_rehearsal")
