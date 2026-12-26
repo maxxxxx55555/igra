@@ -3340,6 +3340,7 @@ func _apply_borderless_style() -> void:
 	for label: Label in $BottomCenter.find_children("*", "Label", true, false):
 		label.add_theme_constant_override("outline_size", 0)
 		label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+	_QUICK_SLOTS.glass($BottomCenter)
 	_idle_slot = _QUICK_SLOTS.frame(false)
 	_active_slot = _QUICK_SLOTS.frame(true)
 	_mark_equipped(_equipped, true)

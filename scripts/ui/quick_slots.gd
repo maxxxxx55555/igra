@@ -21,6 +21,21 @@ static func frame(active: bool) -> StyleBoxFlat:
 		box.border_width_bottom = 2
 	return box
 
+## One thin dark glass behind the whole row keeps dark gun metal and the round counts readable over lit asphalt. It hugs the cells in use.
+static func glass(bar: HBoxContainer) -> void:
+	var pane := StyleBoxFlat.new()
+	pane.bg_color = Color(ThemeProvider.COLOR_BG_PANEL, 0.5)
+	pane.set_corner_radius_all(4)
+	bar.sort_children.connect(bar.queue_redraw)
+	bar.draw.connect(func() -> void:
+		var row := Rect2()
+		for cell: Node in bar.get_children():
+			if cell is Control and (cell as Control).visible:
+				var box := (cell as Control).get_rect()
+				row = box if not row.has_area() else row.merge(box)
+		if row.has_area():
+			bar.draw_style_box(pane, row.grow(3.0)))
+
 ## The answer to a tap or a key: the item gives under the finger and springs back. The art moves, not the
 ## cell, because the bar's container owns the cell. Reduce UI Motion keeps it still.
 static func pulse(slot: Control, calm: bool) -> void:
