@@ -36,6 +36,8 @@ func _ready() -> void:
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# A wrapped label asks for the height it needed at its old width, 0: a tower of letters with its middle off the panel.
+		desc.clip_text = true
 		desc.add_theme_constant_override(&"line_spacing", 2)
 		desc.add_theme_font_size_override(&"font_size", 16)
 		desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

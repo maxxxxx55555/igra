@@ -39,6 +39,7 @@ static func _threat_stems(r: Node) -> void:
 	for monster: Node in r.get_tree().get_nodes_in_group("enemies"):
 		hunters.append(monster)
 		monster.remove_from_group("enemies")
+	music.set("_resting", false)  # the stem is measured while the score plays, not in one of its rests
 	var levels: Dictionary = {}
 	for meter: float in [0.0, 0.4, 1.0]:
 		for i in 240:

@@ -61,6 +61,10 @@ func exists(path: String) -> bool:
 func goto(path: String) -> void:
 	var new_run := _pending_new_run
 	_pending_new_run = false
+	# Continue enters by the loading screen, like New game: straight from the menu the picture froze for as long as the street took to build.
+	var here := get_tree().current_scene
+	if path == GAME and is_instance_valid(here) and here.scene_file_path == MENU and exists(LOADING):
+		path = LOADING
 	_change_scene(path, new_run)
 
 func goto_packed(scene: PackedScene, path: String) -> void:

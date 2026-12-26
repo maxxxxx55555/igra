@@ -1850,6 +1850,8 @@ func _check_hardcore_belongs_to_the_run() -> void:
 	InputService.set_joy_move_dir(Vector2.ZERO)
 	var drift := Vector2(_player.global_position.x - from.x, _player.global_position.z - from.z).length()
 	_ok(drift < 0.2, "DEAD1 the dead player does not walk (%.2f m in 0.6 s of the stick)" % drift)
+	# The next checks use this player again, and the game ends any run whose player stands at 0 health.
+	_player.set("hp", 100.0)
 
 # ── the breaker's E7: a Continue overwrote the preferences chosen in the menu with the save's, and nothing but the
 #    Difficulty screen wrote the config file, so a relaunch lost the rest ──

@@ -4,6 +4,22 @@
 
 Record the commit, artifact SHA-256, device, tester and date for each pass. Leave unverified items open. See the [owner runbook](docs/MONETIZATION_GO_LIVE_GUIDE.md) for console steps and [prior checklist](https://github.com/maxxxxx55555/igra/blob/465f608213305639d1e3942a457c8dad6ad3071e/RELEASE_CHECKLIST.md) for historical evidence.
 
+## Cycle 44 release candidate
+
+Verified on Windows (`Godot 4.7.stable`, branch `cycle44/release-10of10-final`, base: Cycle 43 Claude `033298de0`, Antigravity `e94831589` and the salvaged Codex work tree). Every Godot run used its own empty profile.
+
+- [x] **Progress:** any six of eight relays, City Map travel to all eleven districts, all five endings, the Hound quest, New Game+ modifiers and 30 daily challenges (`tests/campaign_c44/check.tscn`: 327 checks, 0 failures; `gamefeel` 11 districts).
+- [x] **Loading:** New Game and Continue both use the staged loader, and shaders warm up after the street exists (`scripts/core/routes.gd`, `scripts/world_env_setup.gd`). Stock launch from the menu to Save and quit: exit `0`, no leaked objects.
+- [x] **Darkness:** `0 / 360,000` lit pixels in 126 pictures (12 creatures at 4, 6.5 and 14 m, three guns dry and in rain, three quality tiers, fog on), with a control lamp for each. Dark street: 0 self-lit pixels (limit 1,611).
+- [x] **Suburbs lamps:** all 57 are bound to what is drawn for them; the red restoration wave peaks at 0.0074 against 0.0091 at the Power Station.
+- [x] **Budgets:** rifle 594 triangles, world draw calls 41 to 103 across the three tiers (118 to 179 with the touch HUD), 44.4 MB tracked of 47,185,920 bytes allowed.
+- [x] **Phones:** `tests/android_bug_shield/check.tscn` at 1600x720, 800x360 and 720x405: 39 of 39 screens, no overlap, no clipping, no errors.
+- [x] **Anti-cheat and purchases:** `security_anticheat_c39` 183 of 183, `web2_security` 15 of 15 vectors, interrupted saves recover, no grant when a purchase loses its connection.
+- [x] **Gates:** closeout 659 of 659, `headless_gate.py` 512 scripts with 0 warnings, static shield `BLOCKER=0`, all Python gates green. `prod_ads_preflight.py --check` blocks this tree on purpose, because the tracked file holds test ad IDs.
+- [ ] Merge the parallel Antigravity, Codex and Dot branches, then regenerate `data/integrity_manifest.json` and rerun the matrix.
+- [ ] Build one unified test APK from the merged tree and play it on a real phone: frame rate, heat, touch, sound and first launch. Nothing in this cycle was measured on a phone.
+- [ ] Set the GitHub production secrets listed under Cycle 42 and dispatch the signed Play AAB.
+
 ## Cycle 42 final RC closure (unified 3-way merge)
 
 Verified on Windows (`Godot 4.7.stable`, branch `cycle42/rc-final-5star`, 3-way merge of `origin/cycle41/claude-visual-final-10of10` `201a5805f`, `origin/cycle41/codex-rc-anticheat-gamefeel` `b326cffc1`, and `origin/cycle41/antigravity-release-hud-aab` `64f881db3`):

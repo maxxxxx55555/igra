@@ -6,6 +6,11 @@ const READER_SURFACE := ThemeProvider.COLOR_BG_DARK
 const READER_ACCENT := ThemeProvider.COLOR_AMBER
 const READER_HEADING := ThemeProvider.COLOR_AMBER_HI
 const READER_TEXT := ThemeProvider.COLOR_TEXT
+## A cassette lets a moment of its own hiss through when it is chosen. The transcript stays silent after that.
+const TAPE_HISS: AudioStream = preload("res://assets/audio/ambience/district_details/police_radio_static.ogg")
+const TAPE_FROM := 8.0
+const TAPE_SEC := 3.2
+const TAPE_DB := -27.0
 
 var embedded: bool = false
 var _catalog: Dictionary = {}
@@ -20,6 +25,13 @@ var _continuation: Control
 var _line_pitch := 0.0
 var _page: Control
 var _selected: String = ""
+var _sheet: TextureRect
+var _print: PanelContainer
+var _picture: TextureRect
+var _caption: Label
+var _fit_print: Callable
+var _tape: AudioStreamPlayer
+var _tape_fade: Tween
 
 
 func _ready() -> void:
@@ -35,7 +47,13 @@ func _ready() -> void:
 		LocalizationManager.language_changed.connect(_on_language_changed)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+		_stop_tape()
+
+
 func _exit_tree() -> void:
+	_stop_tape()
 	if EventBus != null and EventBus.game_started.is_connected(_refresh):
 		EventBus.game_started.disconnect(_refresh)
 	if EventBus != null and EventBus.document_unlocked.is_connected(_on_document_unlocked):
@@ -182,12 +200,12 @@ func _build() -> void:
 	heading.add_theme_constant_override("separation", 16)
 	copy.add_child(heading)
 	heading.add_child(_reader_title)
-	var sheet := TextureRect.new()
-	sheet.texture = ItemDatabase.get_item(&"document").icon
-	sheet.custom_minimum_size = Vector2(40.0, 40.0)
-	sheet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	sheet.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	heading.add_child(sheet)
+	_sheet = TextureRect.new()
+	_sheet.texture = ItemDatabase.get_item(&"document").icon
+	_sheet.custom_minimum_size = Vector2(40.0, 40.0)
+	_sheet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_sheet.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	heading.add_child(_sheet)
 
 	CraftThemeBridge.add_rule(copy, 64.0)
 
@@ -198,7 +216,24 @@ func _build() -> void:
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	page.draw.connect(_draw_blank_form)
 	_page = page
-	copy.add_child(page)
+	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 20)
+	copy.add_child(body)
+	_build_print(body)
+	body.add_child(page)
+	# The print is a square that never pushes the page past the desk: the caption goes first, then the picture shrinks.
+	_fit_print = func() -> void:
+		if not _print.visible:
+			return
+		var free := desk.size.y - 2.0 * spread.offset_top - 50.0 - heading.size.y - 40.0 - 18.0
+		_caption.visible = not _caption.text.is_empty() and free >= 230.0
+		if _caption.visible:
+			free -= 46.0
+		_picture.custom_minimum_size = Vector2.ONE * floorf(clampf(free, 64.0, minf(236.0, copy.size.x * 0.36)))
+	desk.resized.connect(_fit_print, CONNECT_DEFERRED)
+	heading.resized.connect(_fit_print, CONNECT_DEFERRED)
 	_reader_text = RichTextLabel.new()
 	_reader_text.scroll_active = true
 	_reader_text.scroll_following = false
@@ -228,6 +263,76 @@ func _build() -> void:
 		CraftThemeBridge.prepare_action(close, false)
 		close.pressed.connect(func() -> void: UIManager.close(&"journal"))
 		root.add_child(close)
+
+
+## A white-bordered instant print: the picture, then a line of handwriting-sized caption in the wide margin.
+func _build_print(into: HBoxContainer) -> void:
+	_print = PanelContainer.new()
+	_print.name = &"JournalPrint"
+	_print.visible = false
+	_print.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var card := StyleBoxFlat.new()
+	card.bg_color = Color("#cfc6b2")
+	card.set_content_margin_all(8.0)
+	card.content_margin_bottom = 10.0
+	card.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	card.shadow_size = 6
+	card.shadow_offset = Vector2(2, 4)
+	_print.add_theme_stylebox_override("panel", card)
+	into.add_child(_print)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
+	_print.add_child(column)
+	_picture = TextureRect.new()
+	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	column.add_child(_picture)
+	_caption = Label.new()
+	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_caption.add_theme_font_size_override("font_size", 14)
+	_caption.add_theme_color_override("font_color", Color("#3a3228"))
+	column.add_child(_caption)
+
+
+func _show_media(doc_id: String) -> void:
+	var kind := ProgressTracker.media_kind(doc_id)
+	_sheet.texture = ItemDatabase.get_item(kind).icon
+	var picture := DocumentPickup.picture_of(doc_id)
+	_print.visible = picture != null
+	if picture != null:
+		_picture.texture = picture
+		var drawn: bool = DocumentPickup.PICTURES[doc_id] == "childs_drawing"
+		_picture.modulate = Color.WHITE if drawn else Color(1.0, 0.92, 0.80)
+		_caption.text = "" if drawn else LocalizationManager.t("JOURNAL_PRINT_FADED")
+		_fit_print.call_deferred()
+
+
+func _play_tape() -> void:
+	_stop_tape()
+	if _tape == null:
+		_tape = AudioStreamPlayer.new()
+		_tape.name = "JournalTape"
+		_tape.stream = TAPE_HISS
+		_tape.bus = &"UI"
+		_tape.pitch_scale = 0.86
+		_tape.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_tape)
+	AudioManager.play_sfx(preload("res://assets/audio/menu_canon/sfx_ui_brass_click.ogg"), -15.0, &"UI")
+	_tape.volume_db = -60.0
+	_tape.play(TAPE_FROM)
+	_tape_fade = _tape.create_tween()
+	_tape_fade.tween_property(_tape, "volume_db", TAPE_DB, 0.25)
+	_tape_fade.tween_interval(TAPE_SEC)
+	_tape_fade.tween_property(_tape, "volume_db", -60.0, 0.9)
+	_tape_fade.tween_callback(_tape.stop)
+
+
+func _stop_tape() -> void:
+	if _tape_fade != null:
+		_tape_fade.kill()
+		_tape_fade = null
+	if is_instance_valid(_tape):
+		_tape.stop()
 
 
 func _fit_reader() -> void:
@@ -308,7 +413,10 @@ func _refresh() -> void:
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.set_meta(&"document_id", String(id))
-		row.pressed.connect(_open.bind(String(id)))
+		row.icon = ItemDatabase.get_item(ProgressTracker.media_kind(String(id))).icon
+		row.expand_icon = true
+		row.add_theme_constant_override("icon_max_width", 26)
+		row.pressed.connect(_choose.bind(String(id)))
 		_list.add_child(row)
 	# Keep the full page available before the first document is found.
 	if _index_box != null:
@@ -323,14 +431,24 @@ func _refresh() -> void:
 	if not _selected.is_empty():
 		_open(_selected)
 	elif found == 0:
+		_print.visible = false
 		_reader_title.text = LocalizationManager.t("JOURNAL_TAB_DOCUMENTS")
 		_reader_text.text = LocalizationManager.t("JOURNAL_EMPTY_DOCUMENTS")
 		_reader_text.scroll_to_line(0)
 		_sync_continuation()
 
 
+func _choose(doc_id: String) -> void:
+	_open(doc_id)
+	if ProgressTracker.media_kind(doc_id) == &"audio_log":
+		_play_tape()
+	else:
+		_stop_tape()
+
+
 func _open(doc_id: String) -> void:
 	_selected = doc_id
+	_show_media(doc_id)
 	var entry: Dictionary = _catalog.get(doc_id, {})
 	_reader_title.text = String(entry.get("title", ""))
 	_reader_text.text = String(entry.get("text", "")) + _related_line(entry.get("world_refs", []))

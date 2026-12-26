@@ -87,12 +87,26 @@ static func _test_vitals(host: Node, player: Node) -> void:
 		SecurityVault._primary[key] = PackedByteArray([99])
 	host.check(player.stats.max_hp == cap and player.hp == 50.0 and player.battery == 33.0 and player.stamina == 44.0, "vital mirrors recover authentic values")
 	host.check(player.battery_max == capacity and player.stats.stamina_max == endurance, "capacity mirrors recover battery and stamina limits")
+	for wanted: float in [120.0, 140.0, 100.0]:
+		player.battery_max = wanted
+		player.stats.stamina_max = wanted
+		player.stats.max_hp = wanted
+		host.check(player.battery_max == wanted and player.stats.stamina_max == wanted and player.stats.max_hp == wanted, "every capacity upgrade is kept (%.0f)" % wanted)
+	player.battery_max = capacity
+	player.stats.stamina_max = endurance
+	player.stats.max_hp = cap
 	player._attack_phase = "windup"
 	player.velocity = Vector3.BACK * 5.0
 	player.apply_status(EnemyRosterData.Status.BURN, 3.0, 5.0)
 	var burning: bool = player.status_fx.active.has(EnemyRosterData.Status.BURN)
 	player._reset_combat_state()
 	host.check(burning and player._attack_phase == "none" and player.status_fx.active.is_empty() and player.velocity == Vector3.ZERO, "district reset drops burn, knockback and melee windup")
+	player._on_district_arrived(&"suburbs")
+	player.apply_status(EnemyRosterData.Status.BURN, 3.0, 5.0)
+	player._on_district_arrived(&"suburbs")
+	host.check(player.status_fx.active.has(EnemyRosterData.Status.BURN), "touching the street trigger again does not put out a fire")
+	player._on_district_arrived(&"residential")
+	host.check(player.status_fx.active.is_empty(), "another street does")
 	player.global_position = Vector3(START.x, -30.0, START.z)
 	player.velocity = Vector3.DOWN * 42.0
 	player._check_fall_recovery()
@@ -151,7 +165,7 @@ static func _test_weapons(host: Node, player: Node) -> void:
 	host.check(other._next_shot_tick >= gun._next_shot_tick, "a quick swap preserves the previous shot cooldown")
 	manager.equip(&"pistol")
 	await tree.create_timer(0.35).timeout
-	if not is_instance_valid(host) or not host.is_inside_tree() or not is_instance_valid(gun) or not is_instance_valid(manager):
+	if not is_instance_valid(host) or not host.is_inside_tree() or not is_instance_valid(tree) or not is_instance_valid(gun) or not is_instance_valid(manager):
 		return
 	host.check(manager.take_ammo(-2) == 0 and manager.reserve() == 9, "negative reserve requests are inert")
 	var saved := ProgressTracker.to_dict()

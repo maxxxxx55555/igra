@@ -246,6 +246,10 @@ func _step_build() -> void:
 		return
 	if _build_phase == 3:
 		_finish_dressing(sb)
+		# Built over several frames, the lamps looked for their batches before these existed.
+		for lamp in get_children():
+			if lamp.has_method(&"_bind_batches"):
+				lamp.call(&"_bind_batches")
 		_build_accum_usec += Time.get_ticks_usec() - t0
 		_build_sb = null
 		_build_phase = 4

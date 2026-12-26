@@ -326,6 +326,10 @@ func _load_lore_media_catalog() -> void:
 	_required_lore_photos = photos
 	_lore_media_ready = not audio.is_empty() and not photos.is_empty()
 
+## What the find is made of: a print, a cassette or paper. Its prop and its Journal page both ask here.
+func media_kind(id: String) -> StringName:
+	return &"audio_log" if _required_audio_logs.has(id) else &"photo" if _required_lore_photos.has(id) else &"document"
+
 func _unlock_doc(id: String) -> void:
 	if _docs.get(id, false):
 		return

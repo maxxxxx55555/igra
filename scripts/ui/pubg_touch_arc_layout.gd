@@ -279,6 +279,17 @@ static func is_compact(view: Vector2) -> bool:
 	return view.x < COMPACT_WIDTH
 
 
+## The canvas is stretched to 1280x720 or more, so a small window never looks narrow from inside it. This is how many canvas
+## units one of its pixels takes when the window is compact, and 1 when it is not: the layout is solved in pixels and scaled back.
+static func compact_zoom(view: Vector2, unit: float) -> float:
+	return unit if unit > 1.0 and is_compact(view / unit) else 1.0
+
+
+static func joystick_side(view: Vector2, viewport: Viewport) -> float:
+	var zoom := compact_zoom(view, preload("res://scripts/ui/terminal_layout.gd").sheet_scale(viewport))
+	return COMPACT_JOYSTICK_SIDE * zoom if is_compact(view / zoom) else WIDE_JOYSTICK_SIDE
+
+
 static func _metrics(view: Vector2) -> Dictionary:
 	var compact := is_compact(view)
 	return {
@@ -435,18 +446,19 @@ static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Ve
 		strobe.visible = ProgressTracker.has_crafted("strobe_flashlight")
 
 	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(hud_root.get_viewport()) if hud_root.is_inside_tree() else 1.0
-	var plan := solve(viewport_size, unit, button_scale, left, joystick_end, _shown_slots(hud_root))
-	var safe_x: float = float(plan.get("safe_x", SAFE_MARGIN_X))
-	var arc := slots(viewport_size, plan, left, armed)
+	var zoom := compact_zoom(viewport_size, unit)
+	var view := viewport_size / zoom
+	var plan := solve(view, unit / zoom, button_scale, left, joystick_end / zoom, _shown_slots(hud_root))
+	var safe_x: float = float(plan.get("safe_x", SAFE_MARGIN_X)) * zoom
+	var arc := slots(view, plan, left, armed)
 	var placed_rects: Array[Rect2] = []
 	for node_name: String in arc:
-		var center: Vector2 = arc[node_name][0]
-		var square := Vector2.ONE * float(arc[node_name][1])
+		var center: Vector2 = arc[node_name][0] * zoom
+		var square := Vector2.ONE * float(arc[node_name][1]) * zoom
 		var tier := "primary" if node_name in ["BtnAttack", "BtnInteract"] else "arc"
 		_place_named(hud_root, viewport_size, placed_rects, report, node_name, Rect2(center - square * 0.5, square), tier, safe_x)
-	_place_named(hud_root, viewport_size, placed_rects, report, "BtnInventory", plan["bag"], "dock", safe_x)
-	var bar: Rect2 = plan["bar"]
-	bar.position += origin
+	_place_named(hud_root, viewport_size, placed_rects, report, "BtnInventory", Rect2(plan["bag"].position * zoom, plan["bag"].size * zoom), "dock", safe_x)
+	var bar := Rect2(plan["bar"].position * zoom + origin, plan["bar"].size * zoom)
 	report["bar"] = bar
 	report["slot_gap"] = float(plan.get("slot_gap", SLOT_GAP))
 	report["compact"] = bool(plan.get("compact", false))

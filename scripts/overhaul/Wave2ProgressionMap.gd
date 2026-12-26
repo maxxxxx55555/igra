@@ -717,6 +717,10 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 		frame.content_margin_right = frame.content_margin_left
 		_strip_style.content_margin_top = 3.0 if _tight_map else 10.0
 		_strip_style.content_margin_bottom = _strip_style.content_margin_top
+		# A row of its own on a small phone would push the pins into one another.
+		var travel_row := _supply_button.get_parent() if _tight_map else _info_lbl.get_parent()
+		if _travel_btn.get_parent() != travel_row:
+			_travel_btn.reparent(travel_row, false)
 		_title_lbl.visible = not _tight_map
 		_live_warning.custom_minimum_size.x = target if _tight_map else 260.0
 		_live_warning.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _tight_map else Control.SIZE_FILL

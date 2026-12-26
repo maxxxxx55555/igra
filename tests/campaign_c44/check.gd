@@ -86,6 +86,14 @@ func _run() -> void:
 	player.set_physics_process(false)
 	_check(int(SettingsManager.get_setting("difficulty", 1)) == 1, "Normal difficulty")
 	_check_codex()
+	_check_media()
+	await _check_music_rests()
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	_check_small_screen_hud()
+	await _check_dark_heads()
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 
 	# D1: lit by the street switch, then the New Game+ rules on its live lamps and creatures.
 	_meet()
@@ -117,6 +125,10 @@ func _run() -> void:
 	_check(_relay_nodes().size() == 6, "only the six uncollected relays return (%d)" % _relay_nodes().size())
 	await _collect([4, 2, 1, 0])
 	await _ticks(3)
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	if not is_instance_valid(runtime) or not is_instance_valid(runtime._district_root):
+		return
 	if not _alive():
 		return
 	_check(Wave2Flow.get_state() == Wave2Flow.STATE_FUSEBOX and Wave2Flow.parts_collected() == 6, "any six relays arm the fuse box")
@@ -157,6 +169,10 @@ func _run() -> void:
 			return
 		_meet()
 	await _travel(10)
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	if not is_instance_valid(player):
+		return
 	if not _alive():
 		return
 	_check_roster()
@@ -187,6 +203,7 @@ func _run() -> void:
 	ProgressTracker._on_secret_found(StringName(ProgressTracker.BUNKER_SECRET_ID))
 	_check(EndingsManager._choose_current_ending(false) == &"truth", "Truth (%s)" % EndingsManager._choose_current_ending(false))
 	_check_spent_run()
+	_check_continue_road()
 	print("CAMPAIGN_C44 failures=%d checks=%d met=%s" % [failures, checks, met])
 	GameManager.quit_game(0 if failures == 0 else 1)
 
@@ -242,7 +259,7 @@ func _arrive(target: int, way: String) -> void:
 		if runtime._current_id == DISTRICTS[target] and is_instance_valid(runtime._district_root) and runtime._district_root.has_node("Wave2Content/Wave2ExitGate"):
 			break
 	await _ticks(12)
-	if not _alive():
+	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	for mob in get_tree().get_nodes_in_group(&"enemies"):
 		mob.set_physics_process(false)
@@ -418,15 +435,49 @@ func _lamps() -> Array:
 		return runtime._district_root.is_ancestor_of(lamp) and lamp.has_method(&"is_powered"))
 
 
+## The first street is built over several frames. Its lamps must still find the glass, halo and pool that are drawn for them, or a dead street shines.
+func _check_dark_heads() -> void:
+	for i in 1200:
+		var built := _lamps()
+		if not built.is_empty() and built[0].get_parent().chunk_progress >= 1.0:
+			break
+		await get_tree().process_frame
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
+	await _ticks(3)
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	var lamps := _lamps().filter(func(lamp: Node) -> bool: return lamp._slot >= 0)
+	_check(lamps.size() > 20 and lamps.all(func(lamp: Node) -> bool: return not lamp._batches.is_empty()), "every lamp of the first street holds what is drawn for it")
+	if DisplayServer.get_name() == "headless":
+		return  # no renderer keeps the poses here: only a run with a window can see a head shine
+	var shining := lamps.filter(func(lamp: Node) -> bool: return not lamp.is_powered() and not lamp._batches.is_empty() and lamp._batches[0].get_instance_transform(lamp._slot).basis.x.length() > 0.01)
+	_check(shining.is_empty(), "%d lamp heads shine in the blackout" % shining.size())
+
+
+## Continue went from the menu straight into the city: a frozen picture for as long as the street took to build.
+func _check_continue_road() -> void:
+	var menu := (load(Routes.MENU) as PackedScene).instantiate()
+	get_tree().root.add_child(menu)
+	get_tree().current_scene = menu
+	Routes.goto(Routes.GAME)
+	_check(Routes.pending_path == Routes.LOADING, "Continue enters by the loading screen (%s)" % Routes.pending_path)
+
+
 func _check_ng_plus() -> void:
 	# The guard would take back modifiers this profile has not earned.
 	IntegrityGuard.set_process(false)
 	await _ticks(30)
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	if not _alive():
 		return
 	var lamps := _lamps()
+	_check(not lamps.is_empty(), "the district has streetlights")
+	if lamps.is_empty() or not is_instance_valid(lamps[0]):
+		return
 	var under: Vector3 = lamps[0].global_position
-	_check(not lamps.is_empty() and lamps.all(func(lamp: Node) -> bool: return lamp.is_powered()) and LightGrid.is_lit(under, 0.3), "the restored street is lit")
+	_check(lamps.all(func(lamp: Node) -> bool: return lamp.is_powered()) and LightGrid.is_lit(under, 0.3), "the restored street is lit")
 	RandomEvents._outage_timer = 0.0
 	await _ticks(4)
 	if not _alive():
@@ -442,10 +493,10 @@ func _check_ng_plus() -> void:
 	_check(not LightGrid.is_lit(under, 0.3), "Blackout+ takes the shelter with it")
 	Engine.time_scale = 6.0
 	var waited := 0.0
-	while waited < 20.0 and not lamps.all(func(lamp: Node) -> bool: return lamp.is_powered() and lamp._warm_time >= lamp.WARM_UP):
-		waited += get_process_delta_time()
-		await get_tree().process_frame
-		if not _alive():
+	while is_inside_tree() and waited < 20.0 and not lamps.all(func(lamp: Node) -> bool: return lamp.is_powered() and lamp._warm_time >= lamp.WARM_UP):
+		waited += get_physics_process_delta_time()
+		await _ticks(1)
+		if not is_instance_valid(self) or not is_inside_tree():
 			Engine.time_scale = 1.0
 			return
 	Engine.time_scale = 1.0
@@ -457,7 +508,7 @@ func _check_ng_plus() -> void:
 	NewGamePlus._active_modifiers = ["sprint"]
 	_check(is_equal_approx(HorrorTension.get_enemy_speed_multiplier(), calm * 1.15), "Sprint speeds up the hunt")
 	await _ticks(30)
-	if not _alive():
+	if not is_instance_valid(self) or not is_inside_tree():
 		return
 	var mobs := get_tree().get_nodes_in_group(&"enemies").filter(func(mob: Node) -> bool: return mob is BaseMonster)
 	_check(not mobs.is_empty() and mobs.all(func(mob: BaseMonster) -> bool: return is_equal_approx(mob.tension_speed_mult, HorrorTension.get_enemy_speed_multiplier())), "every live creature runs at the Sprint pace")
@@ -474,3 +525,49 @@ func _check_ng_plus() -> void:
 	_check(spent[0] > 0.0 and absf(spent[1] / spent[0] - 1.25) < 0.01, "Long Night drains 25%% faster (%s)" % [spent])
 	NewGamePlus._active_modifiers = []
 	IntegrityGuard.set_process(true)
+
+
+## Photos and tapes are their own things: every photo id has a picture to look at, and no tape or paper claims one.
+func _check_media() -> void:
+	var papers := preload("res://scripts/document_pickup.gd")
+	var pictures := {}
+	for id: String in ProgressTracker._required_lore_photos:
+		var picture: Texture2D = papers.picture_of(id)
+		_check(ProgressTracker.media_kind(id) == &"photo" and picture != null, "%s is a photo with a picture" % id)
+		if picture != null:
+			pictures[picture.resource_path] = true
+	_check(pictures.size() >= 10, "the photos are not one picture over and over (%d)" % pictures.size())
+	for id: String in ProgressTracker._required_audio_logs:
+		_check(ProgressTracker.media_kind(id) == &"audio_log" and papers.picture_of(id) == null, "%s is a tape" % id)
+	_check(ProgressTracker.media_kind("doc_blackout_news") == &"document", "a newspaper is a document")
+
+
+## A bed of 21-25 seconds may not run forever: after its loops the score rests, then another track or key returns.
+func _check_music_rests() -> void:
+	MusicManager._unlock_audio()  # as the player's first press does
+	MusicManager.set_mood(MusicManager.Mood.AMBIENT, false, true)
+	var turn: int = MusicManager._bed_turn
+	MusicManager._on_bed_done()
+	var pause: float = MusicManager._bed_timer.wait_time
+	_check(MusicManager._resting and pause >= MusicManager.REST_FADE + MusicManager.REST_MIN \
+		and pause <= MusicManager.REST_FADE + MusicManager.REST_MAX, "the score rests for %.1f s" % pause)
+	MusicManager._on_bed_done()
+	for i in 600:  # the next track may still be on its way from the disk
+		if not MusicManager._resting:
+			break
+		await get_tree().process_frame
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
+	_check(not MusicManager._resting and MusicManager._bed_turn != turn, "another turn of the bed follows the rest")
+	var keys := {}
+	for key: float in MusicManager.DARK_KEYS:
+		keys[key] = true
+	_check(keys.size() == 3, "a dark bed returns in three keys")
+
+
+## A phone window of 800x360 draws on a 1600x720 canvas. The compact buttons must follow the window, not the canvas.
+func _check_small_screen_hud() -> void:
+	var arc := preload("res://scripts/ui/pubg_touch_arc_layout.gd")
+	_check(arc.compact_zoom(Vector2(1600, 720), 2.0) == 2.0, "800x360 is compact")
+	_check(is_equal_approx(arc.compact_zoom(Vector2(1280, 720), 1.7778), 1.7778), "720x405 is compact")
+	_check(arc.compact_zoom(Vector2(1600, 720), 1.0) == 1.0 and arc.compact_zoom(Vector2(1280, 720), 1.0) == 1.0, "full-size phones keep the wide layout")

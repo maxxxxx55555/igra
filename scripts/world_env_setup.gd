@@ -232,10 +232,15 @@ const OVERTURE := 7
 const CUES := [["lamp", "torch"], ["lamp", "glow"], ["glow", "torch"], ["torch", "moon"], ["lamp", "torch", "moon"]]
 const CUES_WITHOUT_MOON := 3
 const REHEARSAL_MS := 2500
+## The street props are built over many pictures. Rehearsed before them, the lamps and the dressing stopped the picture just as the curtain rose.
+const STREET_WAIT_MS := 15000
 static var _learnt := 1
 var _cue := 0
 var _rehearsing := false
 var _rehearsed_since := 0
+var _wait_until := 0
+## What walks on in the first set, one a picture: all at once they held the loading bar still for five seconds.
+var _entrances: Array[Callable] = []
 var _stand_ins: Dictionary = {}
 var _extras: Array[Node3D] = []
 var _speck: QuadMesh
@@ -308,6 +313,7 @@ func _boot_look() -> void:
 	if drops != null and drops.draw_pass_1 is QuadMesh:
 		var wisps := drops.draw_pass_1.surface_get_material(0).duplicate() as StandardMaterial3D
 		wisps.billboard_keep_scale = true
+		wisps.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX  # unlit, a droplet shone in a street without one lamp
 		wisps.albedo_color = Color(0.74, 0.79, 0.83, 0.28)
 		wisps.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
 		wisps.distance_fade_min_distance = 1.2
@@ -378,6 +384,7 @@ func _plan_rehearsal() -> void:
 		_raise_cloth()
 		return
 	_cue = -OVERTURE
+	_wait_until = Time.get_ticks_msec() + STREET_WAIT_MS
 	_rehearsing = true
 	_lift = -1.0
 	var curtain_up := is_instance_valid(UIManager) and UIManager.is_boot_curtain_active()
@@ -404,12 +411,24 @@ func _plan_rehearsal() -> void:
 		picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
+func _street_unfinished() -> bool:
+	var runtime := get_node_or_null(^"../WorldRuntime")
+	var root: Variant = runtime.get(&"_district_root") if runtime != null else null
+	var props: Node = (root as Node).get_node_or_null(^"Props") if is_instance_valid(root) else null
+	return props is CityStreetProps and (props as CityStreetProps).build_ms <= 0.0
+
+
 func _rehearse() -> void:
 	if not _rehearsing or not is_inside_tree():
 		return
 	var camera := get_viewport().get_camera_3d()
 	if _lighting_stage != DistrictData.Stage.DARK or (_cue >= -1 and camera == null):
 		_end_rehearsal()
+		return
+	if _cue == -1 and Time.get_ticks_msec() < _wait_until and _street_unfinished():
+		return
+	if _cue == 0 and not _entrances.is_empty():
+		(_entrances.pop_front() as Callable).call()
 		return
 	_cue += 1
 	if _cue < 0:
@@ -421,6 +440,9 @@ func _rehearse() -> void:
 	if _cue == 0:
 		_rehearsed_since = now
 		_dress_rehearsal(camera)
+		if is_instance_valid(_moon):
+			_moon.shadow_enabled = false
+		return
 	elif _cue == 1:
 		_cue = maxi(_learnt, 1)
 	_learnt = maxi(_learnt, _cue)
@@ -447,7 +469,10 @@ func _dress_rehearsal(camera: Camera3D) -> void:
 		RenderingServer.light_set_shadow(light, id == "torch" and int(SettingsManager.get_setting("shadows", 2)) > 0)
 		var stand_in := RenderingServer.instance_create2(light, scenario)
 		RenderingServer.instance_set_transform(stand_in, above)
+		RenderingServer.instance_set_visible(stand_in, false)
 		_stand_ins[id] = [stand_in, light]
+		if id in CUES[0]:
+			_entrances.append(RenderingServer.instance_set_visible.bind(stand_in, true))
 	# A speck of monster under the street, so that the first one to step out of the dark does not stop the picture either.
 	_speck = QuadMesh.new()
 	_speck.size = Vector2.ONE * 0.01
@@ -457,13 +482,15 @@ func _dress_rehearsal(camera: Camera3D) -> void:
 	var body := RenderingServer.instance_create2(_speck.get_rid(), scenario)
 	RenderingServer.instance_set_transform(body, camera.global_transform.translated_local(Vector3(0.0, -0.4, -1.0)))
 	RenderingServer.instance_geometry_set_cast_shadows_setting(body, RenderingServer.SHADOW_CASTING_SETTING_OFF)
+	RenderingServer.instance_set_visible(body, false)
 	_stand_ins["speck"] = [body]
+	_entrances.append(RenderingServer.instance_set_visible.bind(body, true))
 	for node: Node in get_tree().get_nodes_in_group(REHEARSED):
 		if node is Node3D and not (node as Node3D).visible:
-			(node as Node3D).visible = true
 			_extras.append(node)
+			_entrances.append((node as Node3D).set_visible.bind(true))
 	if is_instance_valid(_rain) and _street_rain != null and _tier > 0:
-		_rain.material_override = _street_rain
+		_entrances.append(_rain.set_material_override.bind(_street_rain))
 
 
 func _end_rehearsal(raise: bool = true) -> void:
@@ -472,6 +499,7 @@ func _end_rehearsal(raise: bool = true) -> void:
 		for made: RID in _stand_ins[id]:
 			RenderingServer.free_rid(made)
 	_speck = null
+	_entrances.clear()
 	for node: Node3D in _extras:
 		if is_instance_valid(node) and _lighting_stage == DistrictData.Stage.DARK:
 			node.visible = false

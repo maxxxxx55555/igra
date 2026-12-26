@@ -170,6 +170,10 @@ func admit_warning(host: Node) -> bool:
 	$Ducker.duck_warning()
 	return true
 
+## The player's own shot opens a small, quick gap in the score. A monster's warning and a sting go deeper and win over it.
+func duck_for_shot() -> void:
+	$Ducker.duck(-3.0, 0.14, 0.02)
+
 func _ready() -> void:
 	for kind in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
 		for emitter in get_tree().root.find_children("*", kind, true, false):

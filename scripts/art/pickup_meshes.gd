@@ -218,7 +218,8 @@ static func _parts(family: StringName, id: StringName) -> Array:
 			var small: float = 0.75 if id == &"paper" else 1.0
 			out = [_p(&"page", Vector3(0.20, 0.03, 0.28) * small), _p(&"page", Vector3(0.19, 0.02, 0.27) * small, Vector3(0.012, 0.012, 0.01), Vector3(0, 9, 0))]
 		&"photo":
-			out = [_p(&"box", Vector3(0.14, 0.006, 0.11), Vector3(0, 0.003, 0), Vector3(0, 12, 0)), _p(&"box", Vector3(0.11, 0.007, 0.08), Vector3(0, 0.0035, 0), Vector3(0, 12, 0), true)]
+			# An instant print: the wide white margin is at the bottom.
+			out = [_p(&"box", Vector3(0.16, 0.006, 0.19), Vector3(0, 0.003, 0)), _p(&"box", Vector3(0.14, 0.007, 0.14), Vector3(0, 0.0035, -0.014), Vector3.ZERO, true)]
 		&"tape":
 			out = [_p(&"box", Vector3(0.13, 0.025, 0.085), Vector3(0, 0.0125, 0)), _p(&"cyl", Vector3(0.018, 0.004, 0.018), Vector3(-0.03, 0.027, 0), Vector3.ZERO, true), _p(&"cyl", Vector3(0.018, 0.004, 0.018), Vector3(0.03, 0.027, 0), Vector3.ZERO, true)]
 		&"bottle", &"molotov":

@@ -37,6 +37,11 @@ public final class BillingFlowCheck {
         stale = retry.ticket();
         retry.reset();
         assert !retry.take(stale); // success or app resume cancelled the old retry
+        // Airplane mode after a good catalog load: bound service, focused screen, no network.
+        assert Flow.blocked(true, true, true).isEmpty();
+        assert Flow.blocked(true, true, false).equals("NETWORK_ERROR");
+        assert Flow.blocked(false, true, true).equals("STORE_UNAVAILABLE");
+        assert Flow.blocked(true, false, true).equals("STORE_UNAVAILABLE");
         System.out.println("PASS billing flow + purchase eligibility + bounded reconnect queue");
     }
 }

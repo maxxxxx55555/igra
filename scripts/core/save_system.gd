@@ -417,8 +417,12 @@ func _valid_checkpoint(data: Dictionary) -> bool:
 	var skill: Dictionary = data.get("skill_tree", {})
 	if not skill.get("unlocked_skills", {}) is Dictionary or not data.get("upgrades", {}).get("applied", []) is Array:
 		return false
-	for key: String in ["billing", "claimed_iap_tokens", "retired_iap_tokens", "bonus_ledger", "wallet_paid", "godmode"]:
+	for key: String in ["billing", "claimed_iap_tokens", "retired_iap_tokens", "bonus_ledger", "wallet_paid"]:
 		if data.has(key) or data.get("settings", {}).has(key):
+			return false
+	# A checkpoint carries two switches. Any other on/off key was written by hand.
+	for key: Variant in data:
+		if data[key] is bool and key not in ["tampered", "onboard_done"]:
 			return false
 	if data.has("bonus_receipt") and not SecurityVault._is_hex_id(data.bonus_receipt, 32):
 		return false

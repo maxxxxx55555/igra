@@ -1,11 +1,14 @@
 package com.maxsimkasky.laststreetlight.billing;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.InstallSourceInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.os.Handler;
 import android.os.SystemClock;
@@ -252,6 +255,11 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
             return true;
         }
 
+        /** Why a checkout may not open, or "". The service stays bound and the catalog stays loaded in airplane mode, so neither proves that Play can be reached. */
+        static String blocked(boolean connected, boolean focused, boolean online) {
+            return !connected || !focused ? "STORE_UNAVAILABLE" : online ? "" : "NETWORK_ERROR";
+        }
+
         static boolean consumable(String sku) {
             return "tls_supply_drop_small".equals(sku) || "tls_supply_drop_large".equals(sku);
         }
@@ -462,10 +470,21 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
     @UsedByGodot public boolean isAvailable() {
         try {
             BillingClient current = client;
-            return !destroyed && current != null && current.isReady();
+            return !destroyed && current != null && current.isReady() && online();
         } catch (RuntimeException | LinkageError unavailable) {
             return false;
         }
+    }
+
+    // Tells an open connection only. A lost one mid-checkout is Play's own error, and the flow deadline ends the wait either way.
+    private boolean online() {
+        Activity activity = liveActivity();
+        if (activity == null) return false;
+        ConnectivityManager manager =
+                (ConnectivityManager) activity.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (manager == null || manager.getActiveNetwork() == null) return false;
+        NetworkCapabilities link = manager.getNetworkCapabilities(manager.getActiveNetwork());
+        return link != null && link.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
     }
 
     @UsedByGodot public void queryProducts(String skusJson) {
@@ -574,9 +593,10 @@ public final class PlayStoreBilling extends GodotPlugin implements PurchasesUpda
     @UsedByGodot public void launchPurchase(String sku, boolean consumable) {
         dispatch(() -> {
             Activity activity = liveActivity();
-            if (!initialized || activity == null || !activity.hasWindowFocus()) {
+            String blocked = Flow.blocked(initialized, activity != null && activity.hasWindowFocus(), online());
+            if (!blocked.isEmpty()) {
                 if (!initialized) retryConnection();
-                fail(sku, "STORE_UNAVAILABLE");
+                fail(sku, blocked);
                 return;
             }
             ProductDetails detail = productDetails.get(sku);

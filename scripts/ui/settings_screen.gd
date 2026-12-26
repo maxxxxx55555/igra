@@ -6,6 +6,7 @@ const _DIFFICULTY_SCREEN := preload("res://scripts/ui/difficulty_screen.gd")
 const PRIVACY_POLICY_URL := "https://maxxxxx55555.github.io/igra/privacy-policy.html"
 
 var _tabs: TabContainer
+var _header: HBoxContainer
 var _tab_strip: GridContainer
 var _back: Button
 var _difficulty_choices: Array[Button] = []
@@ -87,7 +88,10 @@ func _build() -> void:
 
 	var t := Label.new()
 	t.text = LocalizationManager.t("SETTINGS")
-	vb.add_child(t)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_header = HBoxContainer.new()
+	_header.add_child(t)
+	vb.add_child(_header)
 	UnslopThemeStyler.glass_surface(panel, UnslopThemeStyler.SLATE, 1.0)
 	t.add_theme_font_override("font", ThemeProvider.heading_font())
 	t.add_theme_font_size_override("font_size", 30)
@@ -196,7 +200,29 @@ func _fit_panel(panel: PanelContainer) -> void:
 	# Two translated tab rows cost an extra 51 px. Tighten chrome gaps,
 	# not the targets, so a whole settings row fits in the scroll window.
 	var body := _tab_strip.get_parent() as VBoxContainer
-	body.add_theme_constant_override(&"separation", 4 if not fits and available.y <= 440.0 else 10)
+	var tight := not fits and available.y <= 440.0
+	body.add_theme_constant_override(&"separation", 4 if tight else 10)
+	# A short window keeps its height for the settings: Back joins the title, and the tabs take one row if every word fits.
+	var row := panel.size.x - panel.get_theme_stylebox(&"panel").get_minimum_size().x
+	var cell := (row - 8.0 * float(_tab_strip.get_child_count() - 1)) / float(_tab_strip.get_child_count())
+	var one_row := tight
+	for node in _tab_strip.get_children():
+		var tab := node as Button
+		var room := cell - tab.get_theme_stylebox(&"normal").get_minimum_size().x
+		for word: String in tab.text.split(" "):
+			one_row = one_row and font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 14).x <= room
+	_tab_strip.columns = _tab_strip.get_child_count() if one_row else 3
+	_tab_strip.add_theme_constant_override(&"h_separation", 8 if one_row else 16)
+	for node in _tab_strip.get_children():
+		(node as Button).add_theme_font_size_override(&"font_size", 14 if one_row else 16)
+	var home: Control = (_header as Control) if tight else (body as Control)
+	if _back.get_parent() != home:
+		var held := _back.has_focus()
+		_back.reparent(home, false)
+		# A wrapping caption has no width of its own, and a row would stand it on end.
+		_back.autowrap_mode = TextServer.AUTOWRAP_OFF if tight else TextServer.AUTOWRAP_WORD_SMART
+		if held:
+			_back.grab_focus()
 	if restore:
 		_focus_current_tab()
 

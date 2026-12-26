@@ -17,9 +17,11 @@ var _battery_cap_key: StringName
 		return battery_max if _battery_cap_key == &"" else maxf(1.0, SecurityVault.get_guarded_float(_battery_cap_key, battery_max))
 	set(value):
 		if is_finite(value) and value > 0.0:
-			battery_max = minf(value, 1000.0)
+			# Reading the property back in its own setter runs the getter, which still answers with the old cap.
+			var cap := minf(value, 1000.0)
+			battery_max = cap
 			if _battery_cap_key != &"":
-				SecurityVault.set_guarded_float(_battery_cap_key, battery_max)
+				SecurityVault.set_guarded_float(_battery_cap_key, cap)
 @export var jump_velocity: float = 4.5
 @export var coyote_time: float = 0.1
 @export var jump_buffer_time: float = 0.1
@@ -437,7 +439,7 @@ func _ready() -> void:
 	EventBus.district_entered.connect(_reset_beam_sweep.unbind(1))
 	EventBus.district_entered.connect(_queue_supply_cache)
 	EventBus.game_state_changed.connect(_cancel_pulses.unbind(1))
-	EventBus.district_entered.connect(_reset_combat_state.unbind(1))
+	EventBus.district_entered.connect(_on_district_arrived)
 	EventBus.player_died.connect(_cancel_pulses)
 	EventBus.game_over.connect(_reset_combat_state)
 	EventBus.settings_changed.connect(_on_haptics_setting)
@@ -570,6 +572,16 @@ func _resolve_camera() -> void:
 	_fps_cam = cam
 	if _fps_cam != null and _fps_cam.has_method("set_fps"):
 		_fps_cam.set_fps(true)
+
+var _fight_district: StringName
+
+## A street announces itself again every time its trigger is touched. Only another street ends the fight: otherwise a step
+## across the trigger put out a fire, broke a combo and stopped the player dead.
+func _on_district_arrived(id: StringName) -> void:
+	if id != _fight_district:
+		_fight_district = id
+		_reset_combat_state()
+
 
 func _reset_combat_state() -> void:
 	_cancel_pulses()

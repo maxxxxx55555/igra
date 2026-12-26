@@ -9,6 +9,22 @@ extends Node3D
 
 const CATALOG_PATH: String = "res://data/documents/documents_catalog.json"
 const _Meshes := preload("res://scripts/art/pickup_meshes.gd")
+## The place each lore photograph was taken. The prints are faded, so the place is what is left to see.
+const _PRINTS := "res://assets/photos/%s.webp"
+const PICTURES: Dictionary = {
+	"gas_station_note_02": "foggy_avenue", "gas_station_note_05": "abandoned_street",
+	"hospital_note_02": "empty_hospital", "hospital_note_07": "broken_lamp",
+	"industrial_note_02": "warehouse_shadow", "industrial_note_08": "last_streetlight",
+	"park_note_02": "old_park", "park_note_05": "old_park",
+	"police_note_02": "abandoned_street", "police_note_05": "broken_lamp",
+	"power_station_note_02": "night_substation", "power_station_note_06": "night_substation", "power_station_note_08": "foggy_avenue",
+	"residential_note_02": "last_streetlight", "residential_note_05": "abandoned_street",
+	"school_note_02": "ruined_school", "school_note_05": "ruined_school",
+	"substation_note_02": "night_substation", "substation_note_06": "broken_lamp", "substation_note_08": "warehouse_shadow",
+	"suburbs_note_01": "foggy_avenue", "suburbs_note_06": "childs_drawing",
+	"warehouses_note_02": "warehouse_shadow", "warehouses_note_08": "warehouse_shadow",
+}
+static var _print_mesh: QuadMesh
 
 ## Скрипт делят две разные сцены: в scenes/pickups меш зовётся MeshInstance3D,
 ## а в scenes/gameplay меш зовётся PickupMesh. Жёсткий $-путь падал на одной
@@ -25,7 +41,8 @@ func _ready() -> void:
 	if pickup_mesh == null:
 		pickup_mesh = get_node_or_null("MeshInstance3D") as MeshInstance3D
 	if pickup_mesh != null:
-		_Meshes.dress(self, pickup_mesh, &"document", not mounted)
+		_Meshes.dress(self, pickup_mesh, ProgressTracker.media_kind(document_id), not mounted)
+		_lay_print()
 		if mounted:
 			pickup_mesh.position = Vector3.ZERO
 			pickup_mesh.rotation_degrees.x = 90.0
@@ -36,6 +53,33 @@ func _ready() -> void:
 			queue_free()
 			return
 	collect_area.body_entered.connect(_on_body_entered)
+
+static func picture_of(id: String) -> Texture2D:
+	return load(_PRINTS % PICTURES[id]) as Texture2D if PICTURES.has(id) else null
+
+
+## The glossy side of a photograph: the picture itself, just above the white card the shared mesh supplies.
+func _lay_print() -> void:
+	var picture := picture_of(document_id)
+	if picture == null:
+		return
+	if _print_mesh == null:
+		_print_mesh = QuadMesh.new()
+		_print_mesh.size = Vector2(0.136, 0.136)
+		_print_mesh.orientation = PlaneMesh.FACE_Y
+	var gloss := StandardMaterial3D.new()
+	gloss.albedo_texture = picture
+	gloss.albedo_color = Color(0.90, 0.82, 0.70)
+	gloss.roughness = 0.24
+	var face := MeshInstance3D.new()
+	face.name = "Print"
+	face.mesh = _print_mesh
+	face.material_override = gloss
+	face.position = Vector3(0.0, 0.0075, -0.014)
+	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	face.visibility_range_end = 20.0
+	pickup_mesh.add_child(face)
+
 
 func _on_body_entered(body: Node) -> void:
 	if is_collected:

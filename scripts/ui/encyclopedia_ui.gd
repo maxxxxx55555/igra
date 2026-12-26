@@ -15,6 +15,10 @@ var _cards: Dictionary[StringName, Control] = {}
 ## the detail view treats as "no weak-spot data" rather than a blank row.
 const _ROSTER := preload("res://data/balance/enemy_stats.tres")
 
+const _ART := "res://assets/textures/portraits_v2/%s_full_512x768.webp"
+## Where the card's strip begins in the 512x768 picture, for the creatures whose head is not at the top of it.
+const _FACE_TOP: Dictionary[StringName, int] = {&"brute": 90, &"crawler": 262, &"destroyer": 130, &"hound": 236, &"sharpshooter": 130, &"tvar": 150}
+
 ## Keys spelled out explicitly, not assembled as "WEAKSPOT_" + value.to_upper() -
 ## the i18n audit greps for literal t("...") string arguments and finds
 ## nothing on a concatenated key (see city_map.gd's STAGE_KEYS for the same
@@ -122,30 +126,22 @@ func _build() -> void:
 					_open_detail(id))
 		var cv := VBoxContainer.new()
 		card.add_child(cv)
-		if unlocked and data and data.portrait != null:
+		var full_art := _ART % String(id)
+		if unlocked and data and ResourceLoader.exists(full_art):
+			var face := AtlasTexture.new()
+			face.atlas = load(full_art)
+			face.region = Rect2(0, _FACE_TOP.get(id, 40), 512, 260)
 			var portrait := TextureRect.new()
-			portrait.custom_minimum_size = Vector2(190, 44)
-			portrait.texture = data.portrait
+			portrait.custom_minimum_size = Vector2(190, 96)
+			portrait.texture = face
 			portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 			cv.add_child(portrait)
 		else:
 			var prev := ColorRect.new()
-			prev.custom_minimum_size = Vector2(190, 44)
+			prev.custom_minimum_size = Vector2(190, 96)
 			prev.color = data.body_color if (unlocked and data) else ThemeProvider.COLOR_BG_DARK
 			cv.add_child(prev)
-		# V2 SKIN WIRING P1: small line-art icon next to the portrait thumb,
-		# unlocked entries only - locked cards stay "???" with no id to key on.
-		if unlocked and data:
-			var icon_path := "res://assets/textures/icons_v2/monster_%s_64.png" % String(data.id)
-			if ResourceLoader.exists(icon_path):
-				var icon := TextureRect.new()
-				icon.custom_minimum_size = Vector2(20, 20)
-				icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-				icon.texture = load(icon_path)
-				icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				icon.size_flags_horizontal = Control.SIZE_SHRINK_END
-				cv.add_child(icon)
 		var nm := Label.new()
 		nm.text = LocalizationManager.name_for("MONSTER_", data.id, data.display_name) if unlocked else "???"
 		nm.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER if unlocked else ThemeProvider.COLOR_TEXT_DIM)
@@ -252,24 +248,27 @@ func _open_detail(id: StringName) -> void:
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content.add_child(scroll)
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# The creature stands beside its facts: over them it pushed even the name off a small phone.
+	var row := HBoxContainer.new()
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 16)
+	content.add_child(row)
+	row.add_child(scroll)
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(vb)
 
-	var full_path := "res://assets/textures/portraits_v2/%s_full_512x768.webp" % String(id)
+	var full_path := _ART % String(id)
 	var art := TextureRect.new()
-	art.custom_minimum_size = Vector2(220, 220)
+	art.custom_minimum_size = Vector2(150, 0)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	art.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	if ResourceLoader.exists(full_path):
 		art.texture = load(full_path)
-		vb.add_child(art)
-	elif data.portrait != null:
-		art.texture = data.portrait
-		vb.add_child(art)
 	else:
-		art.free()
+		art.texture = data.portrait
+	row.add_child(art)
+	row.move_child(art, 0)
 
 	var nm := Label.new()
 	nm.text = LocalizationManager.name_for("MONSTER_", data.id, data.display_name)

@@ -70,8 +70,8 @@
   "daily challenge": {
    "key": "DAILY_CHALLENGE_TITLE",
    "locales": {
-    "en": "Daily Challenge",
-    "ru": "Ежедневное задание"
+    "en": "Daily challenge",
+    "ru": "Задание дня"
    }
   },
   "difficulty": {
@@ -189,7 +189,7 @@
   "noise bomb": {
    "key": "ITEM_NOISE_BOMB",
    "locales": {
-    "en": "Noise Bomb",
+    "en": "Noise bomb",
     "ru": "Шумовая бомба"
    }
   },

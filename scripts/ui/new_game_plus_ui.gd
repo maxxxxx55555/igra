@@ -10,6 +10,8 @@ class_name NewGamePlusUI
 const KIT := preload("res://scripts/ui/inv_kit.gd")
 
 var _mod_box: VBoxContainer = null
+var _actions: HFlowContainer = null
+var _steel: StyleBoxFlat = null
 var _help_label: Label = null
 ## arena design audit P3: cleared on every screen open (_ready()/whenever
 ## UIManager shows this cached screen again), not persisted - tracks only
@@ -39,12 +41,16 @@ func _ready() -> void:
 	$Scroll/Center.add_child(frame)
 	column.reparent(frame)
 	UnslopThemeStyler.glass_surface(frame, ThemeProvider.COLOR_BG_PANEL, 1.0)
-	$Scroll.offset_top = 16
-	$Scroll.offset_bottom = -16
+	_steel = steel
+	get_viewport().size_changed.connect(_fit)
+	_fit()
 	ng_label.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
+	_actions = HFlowContainer.new()
+	_actions.alignment = FlowContainer.ALIGNMENT_CENTER
+	_actions.add_theme_constant_override("h_separation", 12)
+	column.add_child(_actions)
 	for action: Button in [activate_button, back_button]:
-		action.custom_minimum_size = Vector2(320, 52)
-		action.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		action.reparent(_actions)
 	ng_label.add_theme_font_override("font", ThemeProvider.heading_font())
 	multiplier_label.add_theme_font_override("font", ThemeProvider.mono_font())
 	multiplier_label.add_theme_font_size_override("font_size", 16)
@@ -66,6 +72,23 @@ func _ready() -> void:
 		if visible:
 			_activated_this_visit = false
 			_refresh())
+
+## The canvas is never smaller than 1280x720. A small phone shrinks it, so the sheet grows by the same amount.
+func _fit() -> void:
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	var scroll := $Scroll as ScrollContainer
+	scroll.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	scroll.scale = Vector2.ONE * unit
+	scroll.position = Vector2(0.0, 16.0)
+	scroll.size = (get_viewport_rect().size - Vector2(0.0, 32.0)) / unit
+	# On a low screen both actions share one row and the frame draws in, so the way back needs no scrolling.
+	var low := scroll.size.y <= 440.0
+	for action: Button in [activate_button, back_button]:
+		action.custom_minimum_size = Vector2(270 if low else 320, 52)
+	_steel.content_margin_top = 10.0 if low else 24.0
+	_steel.content_margin_bottom = _steel.content_margin_top
+	multiplier_label.add_theme_constant_override("line_spacing", 0 if low else 4)
+
 
 func _exit_tree() -> void:
 	if LocalizationManager != null and LocalizationManager.language_changed.is_connected(_on_language_changed):
@@ -118,7 +141,7 @@ func _refresh_modifiers() -> void:
 		_mod_box = VBoxContainer.new()
 		_mod_box.add_theme_constant_override("separation", 8)
 		ng_label.get_parent().add_child(_mod_box)
-		ng_label.get_parent().move_child(_mod_box, back_button.get_index())
+		ng_label.get_parent().move_child(_mod_box, _actions.get_index())
 	for child in _mod_box.get_children():
 		child.queue_free()
 	var mods: Array = NewGamePlus.get_modifiers()

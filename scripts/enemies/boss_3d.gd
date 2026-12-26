@@ -795,6 +795,35 @@ func _trigger_death() -> void:
 class EnergyBall:
 	extends Area3D
 
+	const _EMBER := "shader_type spatial;
+render_mode unshaded;
+uniform float heat = 1.0;
+varying vec3 at;
+float hash(vec3 p) {
+	p = fract(p * 0.3183 + 0.1);
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float lump(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+void vertex() {
+	at = VERTEX;
+	VERTEX *= 0.72 + 0.42 * lump(VERTEX * 9.0 + 4.0);
+}
+void fragment() {
+	float grain = lump(at * 34.0);
+	float crack = smoothstep(0.10, 0.0, abs(lump(at * 8.0 + 7.0) - 0.5 + 0.10 * (grain - 0.5)));
+	float hot = crack * smoothstep(0.30, 0.75, lump(at * 5.0 - vec3(0.0, TIME * 0.5, 0.0)));
+	vec3 coal = vec3(0.020, 0.013, 0.011) * (0.5 + grain) * (0.4 + 0.6 * clamp(NORMAL.y * 0.5 + 0.5, 0.0, 1.0));
+	ALBEDO = coal + mix(vec3(0.16, 0.028, 0.010), vec3(0.62, 0.27, 0.085), hot) * hot * heat + vec3(0.05, 0.010, 0.004) * crack * heat;
+}"
+	static var _ember: Shader
+
 	var source: BaseMonster
 	var _charge_ms := -1
 	var _dir: Vector3
@@ -826,13 +855,13 @@ class EnergyBall:
 		sphere.radius = 0.35
 		sphere.height = 0.7
 		mesh.mesh = sphere
-		var mat := StandardMaterial3D.new()
-		# Ember token #b4452f (GDD.md:280 V02 - no neon/acid colors), was raw
-		# magenta (0.9,0.2,0.9)/(1.0,0.3,1.0), a banned hue.
-		mat.albedo_color = Color("#b4452f")
-		mat.emission_enabled = true
-		mat.emission = Color("#b4452f")
-		mat.emission_energy_multiplier = 0.85 if SettingsManager.get_setting("reduce_flash", false) else 2.0
+		# A charred lump with ember (#b4452f) in its cracks. As one plain emission it clipped to a white disc over the boss's face.
+		if _ember == null:
+			_ember = Shader.new()
+			_ember.code = _EMBER
+		var mat := ShaderMaterial.new()
+		mat.shader = _ember
+		mat.set_shader_parameter(&"heat", 0.55 if SettingsManager.get_setting("reduce_flash", false) else 1.0)
 		mesh.material_override = mat
 		add_child(mesh)
 		body_entered.connect(_on_body_entered)

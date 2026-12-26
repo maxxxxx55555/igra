@@ -37,9 +37,9 @@ ACH_17_NAME,Collector,Коллекционер
 ACH_18_DESC,Finish the game on Hardcore,Пройди игру в режиме «Хардкор»
 ACH_18_NAME,Iron Man,Железный человек
 ACH_19_DESC,Sleep in a bed (District 1),Поспи в кровати в первом районе
-ACH_19_NAME,Midsummer Night's Dream,Сон в летнюю ночь
+ACH_19_NAME,Midsummer Night’s Dream,Сон в летнюю ночь
 ACH_20_DESC,Hear a hallucination 5 times,Испытай пять слуховых галлюцинаций
-ACH_20_NAME,Who's There?,Кто там?
+ACH_20_NAME,Who’s There?,Кто там?
 ACH_DISTRICT_FULL_DESC,Bring power back to the whole district.,Верни свет во весь район.
 ACH_PROGRESS,Unlocked: %d of %d,Открыто: %d из %d
 ACTION_READY,Ready: %s,Готово: %s
@@ -73,12 +73,12 @@ Back,Back,Назад
 Button Size,Button Size,Размер кнопок
 CABLE_ATTEMPTS,Attempts,Попытки
 CABLE_FAIL,Wrong connection!,Неверное соединение!
-CABLE_PUZZLE,Cable Puzzle,Загадка с кабелями
+CABLE_PUZZLE,Connect the cables,Соедини кабели
 CABLE_RESET,Reset,Сброс
 CABLE_SHORT_CIRCUIT,Short circuit!,Короткое замыкание!
 CABLE_SUCCESS,Circuit restored!,Цепь восстановлена!
 CAPACITY_UP,Flashlight capacity +%d%%,Ёмкость фонаря +%d%%
-CAPTION_GALLERY_BABKA_LAMP,"Babka Manya's lamp. ""The light in this city is not electricity.""",Лампа Бабки Мани. «Свет в этом городе — не электричество».
+CAPTION_GALLERY_BABKA_LAMP,Babka Manya’s lamp. “The light in this city is not electricity.”,Лампа Бабки Мани. «Свет в этом городе — не электричество».
 CAPTION_GALLERY_GAS_STATION,Petrol fumes. One tube still buzzing under the canopy.,Пахнет бензином. Под навесом гудит последняя лампа.
 CAPTION_GALLERY_HOSPITAL,The generators held longest here. So did the nurses.,Здесь генераторы продержались дольше всего. Сёстры — тоже.
 CAPTION_GALLERY_INDUSTRIAL,Presses jammed halfway down. I can still hear them hit.,Прессы застыли на полпути. А я всё слышу удары.
@@ -95,16 +95,16 @@ CAPTION_GALLERY_THE_ARCHITECT,It nested in the dead grid. Tonight I’m going in
 CAPTION_GALLERY_THE_KEEPER,Forty years of work orders. Every lamppost in his handwriting.,Наряды за сорок лет. Каждый столб вписан его рукой.
 CAPTION_GALLERY_WAREHOUSES,Crates of new lamps. I remember hanging the whole lot.,"Ящики новых фонарей. Помню, как вешал их все до единого."
 CAPTION_MOMENT_DOC_BLACKOUT_NEWS,“Power back within a day.” That was months ago. Someone tore the date off.,«Свет вернётся в течение суток». Прошло несколько месяцев. Дату кто-то оторвал.
-CAPTION_MOMENT_DOC_FINAL_LIGHT,"""While one lamp burns, the city lives."" I wrote that. I still believe it.",«Пока горит один фонарь — город жив». Это написал я. Я всё ещё в это верю.
+CAPTION_MOMENT_DOC_FINAL_LIGHT,"“While one lamp burns, the city lives.” I wrote that. I still believe it.",«Пока горит один фонарь — город жив». Это написал я. Я всё ещё в это верю.
 CAPTION_MOMENT_DOC_FIRST_DEATH,He wrote that she came through the wall. I checked both sides.,"Он писал, что она вышла из стены. Я проверил стену с обеих сторон."
 CAPTION_MOMENT_DOC_MANIFESTO,Found my manifesto by the last lamp. My hand was steadier then.,У последнего фонаря нашёл свой манифест. Тогда ещё рука не дрожала.
-CAPTION_MOMENT_DOC_PROTOCOL_DAWN,"EON's Protocol Dawn: lock the grid, save the staff. They locked it. Nobody saved anybody.","«Рассвет» ЭОН: запереть сеть, спасти персонал. Сеть заперли. Никого не спасли."
+CAPTION_MOMENT_DOC_PROTOCOL_DAWN,"EON’s Protocol Dawn: lock the grid, save the staff. They locked it. Nobody saved anybody.","«Рассвет» ЭОН: запереть сеть, спасти персонал. Сеть заперли. Никого не спасли."
 CAPTION_MOMENT_DOC_VOICE_IN_WIRES,Something talks on the wires at night. I log the words. I do not answer.,Ночью по проводам кто-то говорит. Я записываю слова. Я не отвечаю.
 CAPTION_MOMENT_ENDING_DARKNESS,Last night. The lamps went out. I couldn’t get them back on. Forgive me.,Последняя ночь. Фонари погасли. Снова зажечь их я не смог. Простите.
 CAPTION_MOMENT_ENDING_LIGHT,Last night. The grid held. I closed the last work order.,Последняя ночь. Сеть выдержала. Я закрыл последний наряд.
 CAPTION_MOMENT_FIRST_LIGHT,Night 1. One lamp on my street. I could read the house numbers.,Ночь 1. На моей улице горит один фонарь. Видны номера домов.
 CAPTION_MOMENT_NG_PLUS,Night 1 again. Same dark street. I turn the page in the log.,Снова первая ночь. Та же тёмная улица. Переворачиваю страницу в журнале.
-CAPTION_MOMENT_OVERLOAD,Night 63. Pack's too heavy; back's too old. Still carried it home.,Ночь 63. Рюкзак тяжеловат; спина старовата. Всё равно донёс домой.
+CAPTION_MOMENT_OVERLOAD,Night 63. Pack’s too heavy; back’s too old. Still carried it home.,Ночь 63. Рюкзак тяжеловат; спина старовата. Всё равно донёс домой.
 CAPTION_MOMENT_PHOTOGRAPHER,Night 40. Ten frames worth keeping. I’ve written the addresses on the back.,Ночь 40. Оставил десять снимков. На обороте подписал адреса.
 CHAR_BACKPACK,Backpack,Рюкзак
 CHAR_BODY,Body,Тело
@@ -165,16 +165,16 @@ Connection failed!,Connection failed!,Ошибка подключения!
 Cost: %d SP,Cost: %d SP,Цена: %d ОН
 Crouch Input,Crouch Input,Приседание
 DAILY CHALLENGE,Daily Challenge,Вызов дня
-DAILY_CHALLENGE_TITLE,Daily Challenge,Ежедневное задание
+DAILY_CHALLENGE_TITLE,Daily challenge,Задание дня
 DAILY_COMPLETED_LABEL,Completed!,Выполнено!
 DAILY_DARK_05_FLAVOR,"Five segments, flashlight OFF. Trust the lamps.","Пять отрезков, фонарик ВЫКЛЮЧЕН. Доверься фонарям."
 DAILY_DARK_10_FLAVOR,Ten segments in lamp-light only. Walk like the Keeper.,"Десять отрезков только при свете фонарей. Иди, как Хранитель."
 DAILY_DONE_NOTICE,DAILY CHALLENGE COMPLETE! Coins: +%d,ЗАДАНИЕ ДНЯ ВЫПОЛНЕНО! Монеты: +%d
 DAILY_EVENT_BONUS,Bonus: x%.1f,Бонус: x%.1f
-DAILY_EVENT_ENDED,Daily Event ended!,Событие дня завершено!
+DAILY_EVENT_ENDED,Daily event ended.,Событие дня завершено.
 DAILY_EVENT_START,Start,Начать
-DAILY_EVENT_STARTED,Daily Event started!,Ежедневное событие началось!
-DAILY_EVENT_TITLE,Daily Event,Ежедневное событие
+DAILY_EVENT_STARTED,Daily event started!,Событие дня началось!
+DAILY_EVENT_TITLE,Daily event,Событие дня
 DAILY_FIND_SECRETS,Documents or secrets to find: %d,Найти документы или тайники: %d
 DAILY_KILL_01_FLAVOR,One is enough. Watch the gap between the lamps.,Хватит и одного. Следи за тёмным участком между фонарями.
 DAILY_KILL_02_FLAVOR,Two of them. Keep a spare battery handy.,Двое. Держи запасную батарейку под рукой.
@@ -351,8 +351,8 @@ Draw Distance,Draw Distance,Дальность прорисовки
 Dynamic Resolution,Dynamic Resolution,Динамическое разрешение
 Dyslexia Font (OpenDyslexic),Dyslexia Font (OpenDyslexic),Шрифт для дислексии (OpenDyslexic)
 ENC_DISCOVERED,Discovered,Обнаружено
-ENC_LOOT_AMMO,30%: a box of rounds,30%: коробка патронов
-ENC_LOOT_COMMON,"30%: battery, medkit or scrap","30%: батарейка, аптечка или металлолом"
+ENC_LOOT_AMMO,30% chance: a box of rounds,Шанс 30%: коробка патронов
+ENC_LOOT_COMMON,"30% chance: battery, medkit or scrap","Шанс 30%: батарейка, аптечка или металлолом"
 ENC_LOOT_NONE,Nothing,Ничего
 ENC_STAT_DANGER,Danger,Опасность
 ENC_STAT_HABITAT,Seen in,Где встречается
@@ -395,15 +395,15 @@ ENEMY_ROTTER,Rotter,Гнилец
 ENEMY_RUNNER,Runner,Бегун
 ENEMY_SLASHER,Slasher,Секач
 ENEMY_SNIPER,Sniper,Снайпер
-ENEMY_SPITTER,Spitter,Плююн
+ENEMY_SPITTER,Spitter,Плевун
 ENEMY_WANDERER,Wanderer,Бродяга
 ENEMY_WHELP,Whelp,Детёныш
 EVENTS_TITLE,Events,События
-EVENT_ACCIDENT,A collapse drew the creatures' attention!,Обвал привлёк внимание тварей!
-EVENT_BLACKOUT,The lights went out in one of the districts!,В одном из районов погас свет!
+EVENT_ACCIDENT,Something collapsed nearby. They heard it.,Рядом что-то рухнуло. Твари это услышали.
+EVENT_BLACKOUT,The lights went out in one of the districts.,В одном из районов погас свет.
 EVENT_DISTRESS,A distress signal somewhere in the city…,Сигнал бедствия где-то в городе…
 EVENT_HALLUCINATION,Footsteps behind you. Nobody is there.,За спиной шаги. Никого нет.
-EVENT_SURGE,Power surge — the flashlight flickered!,Скачок напряжения — фонарик мигнул!
+EVENT_SURGE,Power surge. The flashlight flickered.,Скачок напряжения. Фонарик мигнул.
 EXAMINE_DEFAULT,Traces of the catastrophe. The world holds answers — you just have to look closer.,Следы катастрофы. Мир хранит ответы — нужно лишь смотреть внимательнее.
 Edge Highlight,Edge Highlight,Подсветка контуров
 Effects Quality,Effects Quality,Качество эффектов
@@ -519,7 +519,7 @@ ITEM_BATTERY,Battery,Батарейка
 ITEM_BATTERY_L2,Battery II,Батарейка II
 ITEM_BLUEPRINT_BACKPACK_CAPACITY,Blueprint: reinforced straps,Чертёж: усиленные лямки
 ITEM_BLUEPRINT_BACKPACK_SLOTS,Blueprint: pack organizer,Чертёж: органайзер рюкзака
-ITEM_BLUEPRINT_BATTERY_L2,Blueprint · Battery II,Чертёж · Батарейка II
+ITEM_BLUEPRINT_BATTERY_L2,Blueprint: Battery II,Чертёж: батарейка II
 ITEM_BLUEPRINT_ENHANCED_BATTERY,Blueprint: enhanced battery,Чертёж: усиленная батарейка
 ITEM_BLUEPRINT_FLASHLIGHT_BATTERY,Blueprint: battery saver,Чертёж: экономия заряда
 ITEM_BLUEPRINT_FLASHLIGHT_BRIGHTNESS,Blueprint: beam amplifier,Чертёж: усилитель луча
@@ -541,12 +541,12 @@ ITEM_GEAR,Gear,Шестерня
 ITEM_GUNPOWDER,Gunpowder,Порох
 ITEM_KEY,Key,Ключ
 ITEM_LOCKPICK,Lockpick,Отмычка
-ITEM_MAKESHIFT_LAMP,Makeshift Lamp,Самодельный фонарь
+ITEM_MAKESHIFT_LAMP,Makeshift lamp,Самодельный фонарь
 ITEM_MEDKIT,Medkit,Аптечка
 ITEM_METAL,Metal,Металл
-ITEM_MOLOTOV,Molotov Cocktail,Коктейль Молотова
+ITEM_MOLOTOV,Molotov cocktail,Коктейль Молотова
 ITEM_MOTOR,Electric motor,Электромотор
-ITEM_NOISE_BOMB,Noise Bomb,Шумовая бомба
+ITEM_NOISE_BOMB,Noise bomb,Шумовая бомба
 ITEM_NOT_EQUIPPABLE,Can’t equip this item,Предмет нельзя экипировать
 ITEM_PAPER,Paper,Бумага
 ITEM_PHOTO,Photograph,Фотография
@@ -841,7 +841,7 @@ MONSTER_CRAWLER_ARACHNOPHOBIA,Blind Dogs,Слепые псы
 MONSTER_DESC_BOSS,"The Architect caused the disaster at the power station. In the second phase, only your flashlight beam can hurt it.",Из-за Архитектора произошла авария на электростанции. Во второй фазе боя его ранит только луч фонарика.
 MONSTER_DESC_BRUTE,"Watch its arms. It slams down, lunges, then stops to catch its breath.","Следи за руками. Бьёт сверху, бросается вперёд, потом переводит дух."
 MONSTER_DESC_BURNER,Spits fire from a distance. Catch it in the beam and it bolts.,Издалека плюётся огнём. Попадёт в луч — бросится наутёк.
-MONSTER_DESC_CRAWLER,It springs at the slightest sound. Slow to a walk before it hears you.,"Бросается на малейший шорох. Перейди на шаг, пока не услышала."
+MONSTER_DESC_CRAWLER,It springs at the slightest sound. Slow to a walk before it hears you.,"Бросается на малейший шорох. Перейди на шаг, пока он тебя не услышал."
 MONSTER_DESC_CRAWLER_ARACHNOPHOBIA,They rush towards the slightest sound. Walk when they’re near.,Бегут на малейший шорох. Рядом с ними иди шагом.
 MONSTER_DESC_DESTROYER,Slow on its feet. Get too close and it’ll knock out your flashlight.,"Еле плетётся, но стоит подойти ближе — погасит фонарик."
 MONSTER_DESC_HOUND,Hunts in packs. One howl brings the others.,Охотится стаей. Завоет одна — сбегутся остальные.
@@ -849,7 +849,7 @@ MONSTER_DESC_HUNTER,It returns to the last place it heard your steps.,"Он ве
 MONSTER_DESC_ROTTER,"Slow and hard to kill. It sees in every direction, ignores light and poisons you on contact.","Медлителен и живуч. Видит всё вокруг, света не боится. Одного касания хватит, чтобы отравиться."
 MONSTER_DESC_SHADOW,Keep the beam on it. The light kills it.,Не выпускай Тень из луча. Свет её убивает.
 MONSTER_DESC_SHARPSHOOTER,Fires from cover. Move closer and it falls back.,Стреляет из укрытия. Подойдёшь ближе — отступит.
-MONSTER_DESC_TVAR,Light slows it. Land a full combo to make it stagger.,Свет замедляет Тварь. Пошатнётся лишь после полной серии ударов.
+MONSTER_DESC_TVAR,Light slows it. Land a full combo to make it stagger.,Свет замедляет Тварь. Пошатнётся она лишь после полной серии ударов.
 MONSTER_DESC_WATCHER,It stands still and sees only a narrow strip ahead. Cross it and the alarm goes up.,Стоит на месте. Видит только прямо перед собой. Попадёшься на глаза — поднимет тревогу.
 MONSTER_DESTROYER,Destroyer,Разрушитель
 MONSTER_HOUND,Hound,Гончая
@@ -874,15 +874,15 @@ NGP_ACTIVE_LABEL,Active modifiers: %s,Активные модификаторы:
 NGP_AT_LIMIT,Highest NG+ reached,Достигнут максимум NG+
 NGP_BACK_CONTINUE,Main menu,В главное меню
 NGP_BACK_RETURN,Back to ending,К концовке
-NGP_BLACKOUT_PLUS_DESC,"About once a minute the lit streetlights around you go out for 9 seconds. No light, no shelter.",Примерно раз в минуту горящие фонари вокруг гаснут на 9 секунд. Нет света — нет укрытия.
+NGP_BLACKOUT_PLUS_DESC,About once a minute the lit streetlights around you go out for 9 seconds. Have the flashlight ready.,Примерно раз в минуту горящие фонари вокруг гаснут на 9 секунд. Держи фонарик наготове.
 NGP_BLACKOUT_PLUS_NAME,Blackout+,Блэкаут+
 NGP_CONTINUE_SAVED,Resume game,Продолжить
-NGP_GHOST_DESC,"Crawlers ignore you. Achievements are disabled. No witnesses, no record.","Ползуны тебя не замечают. Достижения отключены. Ни свидетелей, ни следов."
+NGP_GHOST_DESC,Crawlers ignore you. Achievements are disabled for the run.,Ползуны тебя не замечают. Достижения в этом забеге отключены.
 NGP_GHOST_NAME,Ghost,Призрак
 NGP_KEEPERS_PACT_DESC,No hints. Documents and secrets give twice the XP. He never explained either.,Без подсказок. Документы и тайники дают вдвое больше опыта. Он ведь тоже ничего не объяснял.
-NGP_KEEPERS_PACT_NAME,Keeper's Pact,Договор Хранителя
+NGP_KEEPERS_PACT_NAME,Keeper’s Pact,Договор Хранителя
 NGP_KNOBS_SUMMARY,Hints: %s · Enemy speed: x%.2f · Rewards: x%.2f · Blackouts: %s,Подсказки: %s · Скорость врагов: x%.2f · Награды: x%.2f · Блэкауты: %s
-NGP_LONG_NIGHT_DESC,The flashlight drains its battery 25% faster. The night can wait. Your battery can’t.,Фонарик сажает батарейку на 25% быстрее. Ночь подождёт. Батарейка — нет.
+NGP_LONG_NIGHT_DESC,The flashlight drains its battery 25% faster. Carry spares.,Фонарик сажает батарейку на 25% быстрее. Носи запасные.
 NGP_LONG_NIGHT_NAME,Long Night,Долгая ночь
 NGP_MENU_STATUS,NG+%d active. New Game starts fresh at this difficulty; Continue loads your saved progress.,NG+%d активен. «Новая игра» начнёт забег на этой сложности; «Продолжить» загрузит сохранение.
 NGP_NEW_GAME_ACTION,New Game (NG+%d),Новая игра (NG+%d)
@@ -893,19 +893,19 @@ NGP_NEW_GAME_CONFIRM_START,Start new run,Начать заново
 NGP_PICK_TITLE,Modifiers chosen: %d / %d,Выбрано модификаторов: %d / %d
 NGP_RUN_ALREADY_COUNTED,This night is already counted.,Эта ночь уже засчитана.
 NGP_SETUP_ACTION,NG+ settings,Настройки NG+
-NGP_SPRINT_DESC,Everything out there moves 15% faster. Coin rewards are 50% higher. Better run.,Все твари быстрее на 15%. Монет в награду на 50% больше. Придётся бежать.
+NGP_SPRINT_DESC,Every monster moves 15% faster. Coin rewards are 50% higher.,Все твари быстрее на 15%. Монет в награду на 50% больше.
 NGP_SPRINT_NAME,Sprint,Спринт
 NGP_WHISPER_DESC,Hunters hear 30% less. You find 10% less loot. Travel light.,Охотники слышат на 30% хуже. Добычи на 10% меньше. Иди налегке.
 NGP_WHISPER_NAME,Whisper,Шёпот
-NG_PLUS_ACTIVATED,New Game+ activated! Difficulty increased.,Новая игра+ активирована! Сложность повышена.
+NG_PLUS_ACTIVATED,New Game+ is on. Enemies are tougher.,Новая игра+ включена. Враги стали сильнее.
 NG_PLUS_BASE_GAME,Base Game,Базовая игра
 NG_PLUS_CURRENT_RUN,Current Run: %s,Текущее прохождение: %s
 NG_PLUS_LABEL,NG+ %d,NG+ %d
 NG_PLUS_LEVEL,New Game+ Level: %d / %d,Уровень Новой игры+: %d / %d
-NG_PLUS_STAT_ENEMY_DMG,Enemy Damage: x%.2f,Урон врагов: x%.2f
-NG_PLUS_STAT_ENEMY_HP,Enemy HP: x%.2f,HP врагов: x%.2f
-NG_PLUS_STAT_LOOT,Loot Chance: x%.2f,Шанс добычи: x%.2f
-NG_PLUS_STAT_PLAYER_DMG,Player Damage: x%.2f,Урон игрока: x%.2f
+NG_PLUS_STAT_ENEMY_DMG,Enemy damage: x%.2f,Урон врагов: x%.2f
+NG_PLUS_STAT_ENEMY_HP,Enemy health: x%.2f,Здоровье врагов: x%.2f
+NG_PLUS_STAT_LOOT,Loot chance: x%.2f,Шанс добычи: x%.2f
+NG_PLUS_STAT_PLAYER_DMG,Player damage: x%.2f,Урон игрока: x%.2f
 NG_PLUS_STAT_XP,XP: x%.2f,Опыт: x%.2f
 NOT_ENOUGH_COINS,Not enough coins,Недостаточно монет
 NO_RETURN_BLOCKED,The way back is dark now. Only the station ahead.,Путь назад погас. Впереди только станция.
@@ -970,7 +970,7 @@ QUEST_TAB_DONE,Completed,Выполненные
 QUICK RELOAD,Quick Reload,Быстрая перезарядка
 QUIT,Quit,Выход
 Q_COLLECT_BATTERY_DESC,Collect 4 flashlight batteries.,Собери 4 батарейки для фонарика.
-Q_COLLECT_BATTERY_TITLE,Batteries,Батареи
+Q_COLLECT_BATTERY_TITLE,Batteries,Батарейки
 Q_COLLECT_CABLE_DESC,Collect 8 copper cables.,Собери 8 медных кабелей.
 Q_COLLECT_CABLE_TITLE,Cables,Кабели
 Q_COLLECT_COMPONENTS_DESC,Bring 10 transistors to the workbench.,Найди 10 транзисторов для верстака.
@@ -1164,7 +1164,7 @@ SCR_RAZRESHENIE,Resolution,Разрешение
 SCR_REZHIM_PROGRESSA,PROGRESS MODE,РЕЖИМ ПРОГРЕССА
 SCR_REZHIM_UGROZY,THREAT MODE,РЕЖИМ УГРОЗЫ
 SCR_SCENA,SCENE,СЦЕНА
-SCR_SEKRETOV,SECRETS,СЕКРЕТОВ
+SCR_SEKRETOV,SECRETS,ТАЙНИКОВ
 SCR_SHKOLA,School,Школа
 SCR_SIGNAL_BEDSTVIYA_S_KRYSHI,Distress signal from the rooftop,Сигнал бедствия с крыши
 SCR_SILNO_SNIZHAET_VIDIMOST,Severely reduces visibility,Сильно снижает видимость
@@ -1296,7 +1296,7 @@ SETTINGS_HIGH,High,Высокое
 SETTINGS_LANGUAGE,Language,Язык
 SETTINGS_LANG_EN,English,English
 SETTINGS_LANG_RU,Русский,Русский
-SETTINGS_LOW,Performance (A32),Быстродействие (A32)
+SETTINGS_LOW,Performance,Быстродействие
 SETTINGS_MASTER_VOL,Master volume,Общая громкость
 SETTINGS_MED,Balanced,Баланс
 SETTINGS_MUSIC_VOL,Music,Музыка
@@ -1360,7 +1360,7 @@ SKILL_QUIET_PACE_NAME,Quiet Pace,Тихий шаг
 SKILL_RELOAD_SPEED_DESC,+25% reload speed,+25% к скорости перезарядки
 SKILL_RELOAD_SPEED_NAME,Quick Reload,Быстрая перезарядка
 SKILL_REQUIRES,Requires: %s,Требуется: %s
-SKILL_SILENT_STEPS_DESC,-15% noise radius,-15% к радиусу шума
+SKILL_SILENT_STEPS_DESC,−15% noise radius,−15% к радиусу шума
 SKILL_SILENT_STEPS_NAME,Silent Steps,Тихие шаги
 SKILL_STAMINA_BOOST_DESC,+30 max stamina,+30 к выносливости
 SKILL_STAMINA_BOOST_NAME,Endurance,Выносливость
@@ -1395,7 +1395,7 @@ STATS_NGPLUS,New Game+ level,Уровень Новой игры+
 STATS_PHOTOS,Photos,Фото
 STATS_PUZZLES,Puzzles solved,Загадок решено
 STATS_SECONDS,%d s,%d сек
-STATS_SECRETS,Secrets found,Найдено секретов
+STATS_SECRETS,Secrets found,Найдено тайников
 STATS_SHADOWS,Shadows slain,Теней убито
 STATS_SHOTS,Shots fired,Выстрелов
 STATS_SKILLS,Skills learned,Изучено навыков
@@ -1476,7 +1476,7 @@ TUT_FLASHLIGHT,Switch on your flashlight. Something’s moving.,Включи ф�
 TUT_GENERATOR,Two relay parts give partial power. You can also fix the switch.,Две детали реле дадут свет в части района. Или почини рубильник.
 TUT_GENERATOR_STEP1,Connect the cables in the right order.,Соедини кабели в правильном порядке.
 TUT_INVENTORY,Open your pack to check supplies.,Открой рюкзак и проверь припасы.
-TUT_JOURNAL,Your journal lists tasks and secrets you’ve found.,В журнале — задания и найденные секреты.
+TUT_JOURNAL,Your journal lists tasks and secrets you’ve found.,В журнале — задания и найденные тайники.
 TUT_LIGHT_SHIELD,Keep the beam on the Shadow.,Не выпускай Тень из луча.
 TUT_MOVE,Look for a brass coil in the beam.,Ищи в луче латунную катушку.
 TUT_PICKUP,Walk up to a relay part to collect it.,"Подойди ближе, чтобы взять деталь реле."
@@ -1499,7 +1499,7 @@ UI_YES,Yes,Да
 UPG_ANGLE_DESC,Widens the beam,Луч становится шире
 UPG_BATTERY_DESC,Holds more charge,Больше заряда
 UPG_BRIGHTNESS_DESC,Brightens the beam,Луч становится ярче
-UPG_HINT,"Coins come from districts, secrets and achievements.","Монеты — за районы, секреты и достижения."
+UPG_HINT,"Coins come from districts, secrets and achievements.","Монеты — за районы, тайники и достижения."
 UPG_MAXED,MAX,МАКС
 UPG_RANGE_DESC,Extends beam range,Луч бьёт дальше
 UPG_STABILITY_DESC,Less flicker on low charge,Меньше мерцания при слабом заряде
@@ -1513,7 +1513,7 @@ VICTORY_DISTRICTS,Districts restored,Районов восстановлено
 VICTORY_DOCUMENTS,Documents found,Документов найдено
 VICTORY_MAIN_MENU,Main Menu,Главное меню
 VICTORY_NEW_GAME,New Game,Новая игра
-VICTORY_SECRETS,Secrets found,Секретов найдено
+VICTORY_SECRETS,Secrets found,Тайников найдено
 VICTORY_STATS,Time: %ds | Killed: %d,Время: %d с | Убито: %d
 VICTORY_SUBTITLE,All eleven districts have power again.,Во всех одиннадцати районах снова есть свет.
 VICTORY_TIME,Time,Время
@@ -1528,7 +1528,7 @@ WEAKSPOT_BULLET,Bullets,Пули
 WEAKSPOT_FIRE_ELECTRIC,Fire / Electric,Огонь / Электричество
 WEAKSPOT_FIRE_IMMUNE,Immune to fire,Иммунитет к огню
 WEAKSPOT_HEAD,Head,Голова
-WEAKSPOT_STROBE_COMBO,Strobe + attack combo,Стробоскоп + атака
+WEAKSPOT_STROBE_COMBO,"Strobe, then a full combo",Стробоскоп и серия ударов
 WEAPON_COMPARE_DAMAGE,Damage,Урон
 WEAPON_COMPARE_MAG,Magazine,Магазин
 WEAPON_COMPARE_RANGE,Range,Дальность
@@ -1573,13 +1573,13 @@ WORLD_CHAR_RECORDER_TITLE,The Recorder,Диктор
 WORLD_CHAR_SUPERINTENDENT_TEXT,"Meters 12, 24 and 31 run backwards at night. Either the meters are lying or the substation is. The substation’s never lied to me.","По ночам счётчики № 12, 24 и 31 крутятся в обратную сторону. Врут либо счётчики, либо подстанция. А подстанция мне ещё ни разу не врала."
 WORLD_CHAR_SUPERINTENDENT_TITLE,The Superintendent,Управдом
 WORLD_DIARY_K1_TEXT,"First shift. Two hundred and nineteen lamps in the suburbs alone. The foreman says when a lamp goes out, someone’s forgotten a street. Nobody’s going to forget mine. Work order No. 1 logged.","Первая смена. В одном пригороде двести девятнадцать фонарей. Мастер говорит, если фонарь погас, значит, про улицу забыли. Уж про мои не забудут. Записал первый наряд."
-WORLD_DIARY_K1_TITLE,Keeper's Diary — First Shift,Дневник Хранителя — Первая смена
+WORLD_DIARY_K1_TITLE,Keeper’s Diary — First Shift,Дневник Хранителя — Первая смена
 WORLD_DIARY_K2_TEXT,They gave us an hour for the outage. At 23:00 the feeders held steady. By 23:40 something was drinking its fill. Forty years on the job. I know the hum of a transformer under full load. I hear it all over town tonight. Every lamp is out. Something else is burning.,"На отключение отвели час. В 23:00 нагрузка на линиях в норме. В 23:40 уже кто-то пил вволю. За сорок лет я наслушался, как гудит трансформатор под полной нагрузкой. Сегодня так гудит весь город. Ни один фонарь не горит. Значит, горит что-то другое."
-WORLD_DIARY_K2_TITLE,Keeper's Diary — The Night It Went Out,"Дневник Хранителя — Ночь, когда всё погасло"
+WORLD_DIARY_K2_TITLE,Keeper’s Diary — The Night It Went Out,"Дневник Хранителя — Ночь, когда всё погасло"
 WORLD_DIARY_K3_TEXT,"It’s settled. The Drinker gets into the grid through any lamp that still works. Take one down and you brick up a door. Order 14,208. Dismantle all 219 suburban lamps. Send the transformers downtown. Forty years I kept these streets lit. Now I go round putting them out. Forgive me.",Решено. Пьющий проникает в сеть через исправные фонари. Снял фонарь — заложил дверь кирпичом. Наряд № 14 208. Демонтировать все 219 фонарей в пригороде. Трансформаторы отправить в центр. Сорок лет я зажигал свет на этих улицах. Теперь хожу и гашу. Простите меня.
-WORLD_DIARY_K3_TITLE,Keeper's Diary — Backwards,Дневник Хранителя — Наоборот
+WORLD_DIARY_K3_TITLE,Keeper’s Diary — Backwards,Дневник Хранителя — Наоборот
 WORLD_DIARY_M1_TEXT,"Three came to the pond again. The tall one, the old postman, hung back. He’s ashamed. I set the bowl on the ice and called each by name. All three stood still. They remember. So does the light. That’s why I keep the lamp.","Опять трое у пруда. Долговязый, наш почтальон, в сторонке стоит. Стесняется. Поставила я миску на лёд, окликнула каждого по имени. Все трое замерли. Помнят. И свет помнит. Вот и берегу фонарь."
-WORLD_DIARY_M1_TITLE,Manya's Notebook — The Fed,Записная книжка Мани — Накормленные
+WORLD_DIARY_M1_TITLE,Manya’s Notebook — The Fed,Записная книжка Мани — Накормленные
 WORLD_FACTION_CITYPOWER_TEXT,"Scheduled outage, Tuesday, 22:00–23:00. The lights never came back on.",Плановое отключение во вторник с 22:00 до 23:00. Свет так и не дали.
 WORLD_FACTION_CITYPOWER_TITLE,City Power Company,Городская энергокомпания
 WORLD_FACTION_GRIDCREW_TEXT,"“The grid doesn’t drink,” he said. The transformer was still warm.","«Электросеть не пьёт», — сказал он. Трансформатор был ещё тёплым."
@@ -1663,7 +1663,7 @@ no,No,Нет
 opt_high,High,Высокое
 opt_low,Low,Низкое
 opt_medium,Medium,Среднее
-opt_off,Off,Выкл
+opt_off,Off,Выкл.
 opt_on,On,Вкл.
 opt_ultra,Ultra,Ультра
 paused,Paused,Пауза
@@ -1795,7 +1795,7 @@ SHOP_PREVIEW_SLOTS,Slots · %d › %d,Слоты · %d › %d
 SHOP_PREVIEW_WEIGHT,%d kg › %d kg,%d кг › %d кг
 HUD_HINT_BATTERY_TOUCH,Tap the battery to recharge.,Нажми на батарейку.
 HUD_HINT_HP_TOUCH,Tap the medkit to heal.,Нажми на аптечку.
-JOURNAL_EMPTY_DOCUMENTS,Look for notes on desks and shelves as you explore the districts. Pick one up to read it here.,"Ищи записки на столах и полках в зданиях города. Подбери записку, и она появится здесь."
+JOURNAL_EMPTY_DOCUMENTS,"Look for papers, photos and tapes on lampposts and along the streets. Whatever you pick up is kept here.","Ищи записки, снимки и кассеты на фонарных столбах и улицах. Всё, что подберёшь, хранится здесь."
 QUEST_NONE_ACTIVE,No active quests. See the All tab for available quests.,Активных заданий нет. Доступные задания — на вкладке «Все».
 MAP_STATUS_OPEN,Dark. The way there is open,"Темно, но дорога открыта"
 MAP_STATUS_OPTIONAL,Optional. The station can run without it,По желанию. Станция заработает и без него
@@ -1805,3 +1805,4 @@ NO_RETURN_WARNING,There is no way back from the substation. Finish what you left
 OBJ_GRID_GAPS,Districts still dark: {left}. Open the city map to travel.,Районов без света: {left}. Открой карту города и отправляйся туда.
 ENC_STAT_DAMAGE,Damage,Урон
 ENC_STAT_NOTE,Values are for Normal. Difficulty and New Game+ change health and damage.,Значения для обычной сложности. Сложность и Новая игра+ меняют здоровье и урон.
+JOURNAL_PRINT_FADED,The print has faded. Only the place is still clear.,Снимок выцвел. Ясно видно только место.

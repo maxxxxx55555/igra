@@ -40,6 +40,9 @@ func _ready() -> void:
 	await preload("res://tests/security_anticheat_c39/combat.gd").run(self)
 	if not is_instance_valid(self) or not is_inside_tree():
 		return
+	await preload("res://tests/security_anticheat_c39/races.gd").run(self)
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	_check_policy()
 	_check_copy()
 	print("C39 passed=%d failed=%d" % [passed, failed])

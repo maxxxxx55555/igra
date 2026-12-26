@@ -6,6 +6,29 @@
 
 Android version `2.0.0` · `versionCode 21`.
 
+### Cycle 44 release candidate changes
+
+- **Relays:** any six of a district's eight relay parts open the fuse box, and the two left over switch off. Before, only six fixed parts counted.
+- **City map:** a Travel button takes you to any open district. The bypass district is reachable, so all five endings can be played, Survivor included.
+- **Hound quest:** Hounds now appear in the gas station, the warehouses and the industrial zone, so the quest can be finished.
+- **New Game+:** every modifier does what its text says.
+- **Daily challenges:** the pool went from 60 to 30. Each one takes 5 to 20 minutes and is offered only when the open city can satisfy it.
+- **Capacity upgrades:** a second battery, stamina or health upgrade was silently lost. It now counts.
+- **Status effects:** touching the trigger of the district you are already in no longer puts out a fire, breaks a combo or stops you dead.
+- **Difficulty screen:** the text under Easy, Normal and Hard is visible again.
+- **Finds:** photos show their picture, tapes hiss when opened, and papers stay papers, on the street and in the Journal.
+- **Music:** a bed rests for 14 to 26 seconds after its loops and returns in another track or key. Long fights change track, and gunshots dip the music for a moment.
+- **Small phones:** at 800x360 and 720x405 the touch buttons follow the real window size, Settings shows more rows, and the New Game+ sheet is readable.
+- **Purchases:** in airplane mode the shop greys out its offers. A lost connection ends the purchase with a message and grants nothing.
+- **Saves:** an interrupted write recovers from the newest valid backup of three. An edited save stays marked.
+- **Continue:** it now opens with the same moving loading screen as a new game. Before, the menu froze until the street was built.
+- **Loading:** shaders warm up after the whole street exists, so the picture no longer stops for seconds when the loading screen lifts.
+- **Suburbs:** its street lamps were not tied to what is drawn for them. They glowed in the blackout and missed the restoration wave. Now they are dark until the power returns, and the red wave is as strong as at the Power Station.
+- **Fog:** droplets take the light around them and no longer glow in total darkness.
+- **Bestiary:** each creature is shown as it looks in the game, beside its facts.
+- **The Architect:** its projectile is a charred ember, not a white blob.
+- **Text:** English and Russian copy was read through again, and hints, New Game+ rules and creature notes were corrected.
+
 ### Cycle 42 final RC closure changes
 
 - Merged all three Cycle 41 lanes (`cycle41/claude-visual-final-10of10`, `cycle41/codex-rc-anticheat-gamefeel`, and `cycle41/antigravity-release-hud-aab`) cleanly into `cycle42/rc-final-5star` with zero conflicts.

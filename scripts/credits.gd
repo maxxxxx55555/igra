@@ -42,6 +42,8 @@ func _ready() -> void:
 	$VBox/Back.custom_minimum_size.y = 48.0
 	$VBox/Back.pressed.connect(func(): Routes.to_menu())
 	get_viewport().size_changed.connect(_fit_column)
+	# The wrapped lines settle after the first layout; the column must not keep the height they asked for before it.
+	$VBox.minimum_size_changed.connect(_fit_column, CONNECT_DEFERRED)
 	_fit_column()
 
 
@@ -50,7 +52,8 @@ func _music_titles() -> String:
 	var titles: Array[String] = []
 	for entry: Dictionary in ASSETS.data.values():
 		if entry.author == "Scott Buckley" and not titles.has(entry.title):
-			titles.append(entry.title)
+			# The font has no pictograms: a track named after a snowflake would end in an empty box.
+			titles.append(String(entry.title).replace("\u2744\ufe0f", "").strip_edges())
 	titles.sort()
 	return "  ·  ".join(titles)
 

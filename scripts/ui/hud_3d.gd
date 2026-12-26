@@ -1184,7 +1184,7 @@ func _place_action_cluster(factor: float) -> void:
 	var usable := _TOUCH_LAYOUT.safe_rect(vp, _safe_area_inset)
 	var bottom_left := get_node_or_null("BottomLeft") as Control
 	if bottom_left != null:
-		var joy_side: float = _PUBG_TOUCH.COMPACT_JOYSTICK_SIDE if _PUBG_TOUCH.is_compact(usable.size) else _PUBG_TOUCH.WIDE_JOYSTICK_SIDE
+		var joy_side: float = _PUBG_TOUCH.joystick_side(usable.size, get_viewport())
 		bottom_left.offset_left = _safe_area_inset.x
 		bottom_left.offset_right = _safe_area_inset.x + joy_side
 		bottom_left.offset_bottom = -_safe_area_inset.w

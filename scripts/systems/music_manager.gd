@@ -135,6 +135,16 @@ const THREAT_RISE: float = 1.2
 const THREAT_FALL: float = 0.25
 ## A district bed plays this many loops and then turns over: the next of its variants (`<name>_b.ogg`, `<name>_c.ogg` beside it, docs/MUSIC_RECIPE.md), else the same file from another point.
 const BED_LOOPS: int = 2
+## Then the score rests: the bed leaves first, its stem a little later, and only the weather, the hum and the district's own
+## sounds are left. Every bed is one 21-25 s loop, so without the rest the ear learns it inside two minutes.
+const REST_FADE: float = 5.0
+const STEM_BREATH: float = 8.0
+const REST_MIN: float = 14.0
+const REST_MAX: float = 26.0
+## A dark bed comes back in another key, and its stem moves with it so the two stay in tune. The lit themes are melodies and keep theirs.
+const DARK_KEYS: Array[float] = [1.0, 0.8909, 0.9439]
+## The combat stem joins the Architect's theme from his second phase.
+const BOSS_ACTION: Array[float] = [0.0, 0.45, 0.75]
 const EVAL_INTERVAL: float = 0.25      ## Как часто пересчитываем настроение, с
 const TENSION_RANGE: float = 22.0     ## Дистанция появления напряжения, м
 const BATTLE_RANGE: float = 9.0       ## Дистанция перехода в бой, м
@@ -184,6 +194,9 @@ var _threat: float = 0.0
 var _bed_turn: int = 0
 var _run_seed: int = 0
 var _bed_timer: Timer = null
+var _resting: bool = false
+var _breath: float = 1.0
+var _stem_turn: int = 0
 ## FINAL PERFECTION P0: раньше _ready() автозагрузки включал музыку и все
 ## 4 слоя сразу при старте процесса — до показа меню, до любого ввода
 ## (слышимый "гул" на загрузке). Теперь ни один плеер не .play() до первого
@@ -253,7 +266,7 @@ func _ready() -> void:
 	_build_nocturnal()
 	_bed_timer = Timer.new()
 	_bed_timer.one_shot = true
-	_bed_timer.timeout.connect(_turn_over_bed)
+	_bed_timer.timeout.connect(_on_bed_done)
 	add_child(_bed_timer)
 	EventBus.game_started.connect(_on_game_started)
 	EventBus.game_won.connect(_on_game_won)
@@ -311,6 +324,8 @@ func _on_game_started() -> void:
 	_leave_boss()
 	_run_seed = randi()
 	_bed_turn = 0
+	_resting = false
+	_breath = 1.0
 	if not _death_mix:
 		_clear_cues()
 	set_mood(Mood.AMBIENT)
@@ -443,6 +458,7 @@ func set_mood(new_mood: Mood, instant: bool = false, force: bool = false) -> voi
 		_play_track(stream, new_mood, instant)
 
 func _play_track(stream: AudioStream, new_mood: Mood, instant: bool) -> void:
+	_resting = false
 	if new_mood != Mood.VICTORY:
 		_force_loop(stream)
 	if is_instance_valid(_fade) and _fade.is_running():
@@ -469,8 +485,8 @@ func _play_track(stream: AudioStream, new_mood: Mood, instant: bool) -> void:
 		_fade.tween_callback(_crossfade.bind(prev, next, stream, new_mood))
 	else:
 		_crossfade(prev, next, stream, new_mood)
-	if new_mood == Mood.AMBIENT:
-		_bed_timer.start(maxf(stream.get_length(), 1.0) * BED_LOOPS)
+	if new_mood == Mood.AMBIENT or new_mood == Mood.BATTLE:
+		_bed_timer.start(maxf(stream.get_length(), 1.0) * BED_LOOPS / (_bed_key() if new_mood == Mood.AMBIENT else 1.0))
 	else:
 		_bed_timer.stop()
 	track_changed.emit(int(new_mood))
@@ -486,6 +502,7 @@ func _start_bed(deck: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> voi
 	deck.stop()
 	deck.stream = stream
 	deck.volume_db = MUTE_DB
+	deck.pitch_scale = _bed_key() if kind == Mood.AMBIENT else 1.0
 	var offset := _bed_start(stream) if kind == Mood.AMBIENT else randf_range(0.0, 0.5)
 	deck.play(0.0 if kind == Mood.VICTORY else offset)
 	if _backgrounded:
@@ -540,6 +557,8 @@ func _path_for_mood(m: Mood) -> String:
 		path = BOSS_PHASES[_boss_phase - 1]
 	if m == Mood.BATTLE:
 		path = BATTLE_VARIANTS[randi() % BATTLE_VARIANTS.size()]
+		if _active.playing and _active.stream != null and _active.stream.resource_path == path:
+			path = BATTLE_VARIANTS[(BATTLE_VARIANTS.find(path) + 1) % BATTLE_VARIANTS.size()]
 	return path
 
 func _request_track(path: String, generation: int) -> bool:
@@ -656,6 +675,24 @@ func _refresh_district_ambience() -> void:
 	if mood == Mood.AMBIENT:
 		set_mood(Mood.AMBIENT, false, true)
 
+## The bed has played its loops. In a long fight the other battle track takes over; in the quiet the score rests, then the next turn enters.
+func _on_bed_done() -> void:
+	if mood == Mood.BATTLE:
+		set_mood(Mood.BATTLE, false, true)
+	elif mood == Mood.AMBIENT and not _resting:
+		_resting = true
+		if is_instance_valid(_fade):
+			_fade.kill()
+		_fade = _new_fade()
+		_fade.tween_property(_active, "volume_linear", 0.0, REST_FADE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_fade.tween_callback(_retire.bind(_active))
+		_bed_timer.start(REST_FADE + randf_range(REST_MIN, REST_MAX))
+	else:
+		_turn_over_bed()
+
+func _bed_key() -> float:
+	return DARK_KEYS[_bed_turn % DARK_KEYS.size()] if AMBIENCE_DARK_BY_DISTRICT.values().has(_ambient_path) else 1.0
+
 ## The bed has played BED_LOOPS loops: the next turn of it.
 func _turn_over_bed() -> void:
 	if mood != Mood.AMBIENT:
@@ -713,7 +750,7 @@ func _evaluate() -> void:
 		target = Mood.BATTLE
 	elif nearest <= tension_exit:
 		target = Mood.TENSION
-	if _death_mix or target != mood or not _active.playing:
+	if _death_mix or target != mood or (not _active.playing and not _resting):
 		set_mood(target)
 
 func _sample_distance() -> float:
@@ -905,7 +942,10 @@ func _tick_layers(delta: float) -> void:
 		if not _audio_unlocked:
 			continue
 		if want > 0.01 and not pl.playing:
-			pl.play(randf_range(0.0, 0.5))
+			# Every entry of a stem is a third of a loop or more away from its last one, so two stems never line up the same way twice.
+			_stem_turn += 1
+			pl.pitch_scale = _bed_key() if key == "ambient_dark" else 1.0
+			pl.play(float(bed_slot(_stem_turn, 1, _run_seed)["offset"]) * pl.stream.get_length())
 		elif want <= 0.01 and pl.playing and pl.volume_db <= MUTE_DB + 0.1:
 			pl.stop()
 
@@ -925,12 +965,14 @@ func _update_layer_targets(delta: float) -> void:
 	_swell = move_toward(_swell, 0.0, delta * 0.14)
 	_threat = move_toward(_threat, hunted, (THREAT_RISE if hunted > _threat else THREAT_FALL) * delta)
 	# Calm (the bed of the district) gives way a little to the combat stems, tense (threat_low) peaks in the middle, combat (threat_high and the action stem) comes up at the top.
-	var calm: float = 1.0 - 0.5 * smoothstep(0.6, 1.0, _threat)
+	_breath = move_toward(_breath, 0.0 if _resting and _swell <= 0.0 else 1.0, delta / STEM_BREATH)
+	var calm: float = (1.0 - 0.5 * smoothstep(0.6, 1.0, _threat)) * smoothstep(0.0, 1.0, _breath)
 	_layer_target["ambient_dark"] = (1.0 if _district_stage < DistrictData.Stage.STREETS else 0.0) * calm
 	_layer_target["ambient_lit"] = (1.0 + _swell * (1.0 - _threat) if _district_stage >= DistrictData.Stage.STREETS else 0.0) * calm
 	_layer_target["threat_low"] = clampf(1.0 - absf(_threat - 0.4) / 0.4, 0.0, 1.0)
 	_layer_target["threat_high"] = smoothstep(0.45, 0.85, _threat)
 	## P1: 5-й слой ("action") — тот же реальный бой, что двигает Mood.BATTLE, а не просто "враг рядом".
-	_layer_target["action"] = smoothstep(0.75, 1.0, _threat) if mood == Mood.BATTLE else 0.0
+	_layer_target["action"] = smoothstep(0.75, 1.0, _threat) * (1.0 if mood == Mood.BATTLE
+		else BOSS_ACTION[_boss_phase - 1] if mood == Mood.BOSS else 0.0)
 	_layer_target["rain"] = 1.0 if _weather_id == WeatherSystem.Weather.RAIN or _weather_id == WeatherSystem.Weather.STORM else 0.0
 	_layer_target["wind"] = 1.0 if _weather_id == WeatherSystem.Weather.WIND else 0.0

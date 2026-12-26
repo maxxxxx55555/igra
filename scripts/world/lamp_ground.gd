@@ -13,6 +13,9 @@ const TEXEL_M := 0.6
 const REACH_M := 8.4
 const STEPS := 14
 const REDRAW_SEC := 0.08
+## A street whose nearest lit pole stands back sees only the faint skirt of the red strike. Its red pools are laid this much stronger; hot ones never.
+const FLUSH: Array[float] = [1.0, 2.8, 4.4]
+const FLUSH_FROM_M: Array[float] = [5.2, 6.8]
 ## How fast the wet road takes on the brighter night sky when the power returns.
 const SKY_PACE := 0.21
 ## The heart of a pool by power stage, in the light a white stone would throw back.
@@ -200,16 +203,31 @@ static func falloff(metres: float) -> float:
 	return (0.66 * core + 0.34 * skirt) * (1.0 - smoothstep(0.45 * REACH_M, REACH_M, metres))
 
 
+func _flush() -> int:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return 0
+	var eye := Vector2(camera.global_position.x, camera.global_position.z)
+	var nearest := INF
+	for lamp in _levels.size():
+		if _levels[lamp] > 0:
+			nearest = minf(nearest, eye.distance_to(_feet[lamp]))
+	return 0 if nearest < FLUSH_FROM_M[0] else (1 if nearest < FLUSH_FROM_M[1] else 2)
+
+
+## STEPS stamps for every flush, one after another.
 static func _stamp_set() -> Array[Image]:
 	if _stamps.is_empty():
 		var half := ceili(REACH_M / TEXEL_M)
-		for level in range(1, STEPS + 1):
+		for i in STEPS * FLUSH.size():
+			var level := i % STEPS + 1
+			var boost := lerpf(FLUSH[i / STEPS], 1.0, smoothstep(0.35, 0.80, float(level) / STEPS))
 			var stamp := Image.create_empty(half * 2 + 1, half * 2 + 1, false, Image.FORMAT_LA8)
 			# The luminance of the map is the heat of the arc: a lamp that has just struck lays a red pool, a hot one an amber one.
 			var heat := smoothstep(0.10, 0.85, float(level) / STEPS)
 			for y in stamp.get_height():
 				for x in stamp.get_width():
-					var light := falloff(Vector2(x - half, y - half).length() * TEXEL_M) * level / STEPS
+					var light := minf(1.0, falloff(Vector2(x - half, y - half).length() * TEXEL_M) * level / STEPS * boost)
 					stamp.set_pixel(x, y, Color(heat, heat, heat, sqrt(light)))
 			_stamps.append(stamp)
 	return _stamps
@@ -221,10 +239,11 @@ func _draw_map() -> void:
 	var stamps := _stamp_set()
 	var whole := Rect2i(Vector2i.ZERO, stamps[0].get_size())
 	var half := whole.size / 2
+	var first := _flush() * STEPS - 1
 	for lamp in _levels.size():
 		if _levels[lamp] > 0:
 			var at := Vector2i(((_feet[lamp] + _leans[lamp] - _corner) / TEXEL_M).floor())
-			_image.blend_rect(stamps[_levels[lamp] - 1], whole, at - half)
+			_image.blend_rect(stamps[first + _levels[lamp]], whole, at - half)
 	_map.update(_image)
 
 

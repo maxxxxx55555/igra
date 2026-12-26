@@ -174,7 +174,7 @@ func _bind_batches() -> void:
 		return
 	for path in _BATCHES:
 		var node := get_parent().get_node_or_null(path) as MultiMeshInstance3D
-		if node == null or node.multimesh == null or _slot >= node.multimesh.instance_count:
+		if node == null or node.multimesh == null or _slot >= node.multimesh.instance_count or node.multimesh in _batches:
 			continue
 		if _slot == 0 and path == _BATCHES[0]:
 			_head = node.material_override as ShaderMaterial

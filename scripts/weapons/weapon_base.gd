@@ -196,6 +196,7 @@ func fire(from_pos: Vector3, direction: Vector3) -> bool:
 	if fire_sound:
 		AudioManager.play_sound_3d(fire_sound, from_pos)
 	if _owner != null and _owner.is_in_group("player"):
+		AudioManager.duck_for_shot()
 		EventBus.noise_emitted.emit(Vector2(_owner.global_position.x, _owner.global_position.z), NOISE_RADIUS)
 
 	# Visual recoil
