@@ -4,6 +4,26 @@
 
 Record the commit, artifact SHA-256, device, tester and date for each pass. Leave unverified items open. See the [owner runbook](docs/MONETIZATION_GO_LIVE_GUIDE.md) for console steps and [prior checklist](https://github.com/maxxxxx55555/igra/blob/465f608213305639d1e3942a457c8dad6ad3071e/RELEASE_CHECKLIST.md) for historical evidence.
 
+## Cycle 46 final polish
+
+Verified on Windows (`Godot 4.7.stable`, branch `cycle46/final-10of10-polish`, base: Cycle 45 gold master `acbd5e6f0`, with the audio and save branch `a4f9ed9cd` merged). Every Godot run used its own empty profile and a limit of 180 seconds. Nothing in this cycle was measured on a phone.
+
+- [x] **Torch hand and sleeve:** a new sculpt with a straight wrist, the fingers round the barrel and the thumb on the switch, looked at in six poses at 1600x720, 1280x720, 800x360 and 720x405. The sleeve is matte charcoal canvas without stripes. The rifle keeps its 594 triangles.
+- [x] **Icons and HUD:** 35 marks in one ash and gunmetal atlas (`tools/gen_hud_etch.py`) and 28 menu marks in the same style (`tools/gen_menu_marks.py`). 97 to 116 draw calls with the world. The round buttons cover 10.1% (three slots) and 10.8% (six slots) of the rifle at 720x405, at most 12.1% elsewhere (1280x720, three slots), and never a slot. `hud_android_c38` 622 of 622, `hud_37` 213 of 213, `a11y_check.py --mutations` 9 of 9 and 117 of 117.
+- [x] **Darkness and sky:** `0 / 360,000` lit pixels in all 126 captures and in three empty streets, each High tier view paired with a control lamp. Moon, stars and the fading edge of the beam were looked at again.
+- [x] **Loading, same PC and script for both builds:** a cold Play takes 17.6 to 19.4 s against 18.0 s for Cycle 45 on the same evening, Continue 4.1 to 4.2 s against 4.1 s, so nothing changed. The PC was slower than in Cycle 45, where the same build needed 11.5 to 12.8 s. A cold Play right after a visit to Settings took 26 s, and later on battery power up to 47.7 s.
+- [x] **Whole visit through the real buttons:** menu, six settings tabs, privacy policy, crosshair Off, Dot and Classic, Play, torch, walk, look, weapon swap, shot, reload, pause, save, menu, Continue, Save and Quit: 30 of 30 steps on a fresh profile and again on a warm one, no error and no leaked object.
+- [x] **Phones:** `tests/android_bug_shield/check.tscn` at 1600x720, 800x360 and 720x405: 39 of 39 screens each. `phone_comfort` 17 of 17 and its lifecycle suite 54 of 54.
+- [x] **Combat and feel:** `mobile_combat` 132 of 132, `gamefeel` without failures. The merged equaliser had put an effect on the SFX bus, which `gamefeel` forbids; it now sits on the buses that feed it.
+- [x] **Anti-cheat, saves and purchases:** `security_anticheat_c39` 185 of 185, `web2_security` 15 of 15 vectors, `save_migration_sim.py` clean.
+- [x] **Campaign and extras:** `campaign_c44` 327 of 327, `retention` 32 of 32, `map_bonuses` 49 of 49, `twilight` and `web2_qa` without failures. Closeout 659 of 659 in five parts (`CLOSEOUT_ONLY=core`, `combat`, `rc16a`, `rc16b`, `final`). The stopwatch check JUICE1 (75 to 140 ms) measured 74 ms once on battery power.
+- [x] **Sound, measured:** `music_audit.py` 26 KEEP, 0 RE-EDIT, 0 REPLACE, `audio_loudness.py` no violation, `hum_scan.py` no hum in 53 files. Nobody has listened to the new mix yet.
+- [x] **Static gates:** `headless_gate.py` 516 scripts with 0 warnings, static shield `BLOCKER=0`, `verify_release_gates.py`, `verify_wave2_all_gates.py` and 27 further Python gates green. `prod_ads_preflight.py --check` blocks this tree on purpose, because the tracked file holds test ad IDs.
+- [ ] **Test APK:** not built yet; the export passed its time limit on battery power.
+- [ ] Listen to the softened mix, the guns and the steps on a phone speaker and in headphones.
+- [ ] Play the test APK on a real phone: first start, loading time, frame rate, heat, touch and sound.
+- [ ] Set the GitHub production secrets listed under Cycle 42 and dispatch the signed Play AAB.
+
 ## Cycle 45 gold master
 
 Verified on Windows (`Godot 4.7.stable`, branch `cycle45/gold-master-10of10`, base: Cycle 44 `e34b2caa5`, Antigravity `01a682e5d`, Codex `5ff2d5ce7` and the Cycle 44 listing patch). Every Godot run used its own empty profile. Nothing in this cycle was measured on a phone.
