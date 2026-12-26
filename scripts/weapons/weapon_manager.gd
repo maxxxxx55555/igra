@@ -62,7 +62,9 @@ const SHOULDER := Vector3(-0.145, -0.62, -0.12)
 const SHOULDER_MORE := Vector2(-0.20, -0.15)
 ## The supporting forearm is never a post: the gun stands so far right that the sleeve leans toward the player by this much (the tangent) on
 ## its way from the wrist to the foot of the picture beside the row.
-const ARM_LEAN: float = 0.45
+const ARM_LEAN: float = 0.37
+## On a 16:9 screen the gun has to make room for the thumb as well: a little more lean takes its stock off the trigger button.
+const ARM_LEAN_SHORT: float = 0.45
 ## The elbow of the supporting arm in the frame of the eye: low on the left, where a rifleman keeps it. The arm swings to it from wherever
 ## the hand is. While the row of slots is shown the sleeve leaves the picture right of it, SLEEVE_HALF half heights from edge to core.
 const ELBOW := Vector3(-0.12, -0.52, -0.36)
@@ -158,7 +160,8 @@ func _process(delta: float) -> void:
 			hold.y = lerpf(hold.y, SHOULDER.x, shoulder)
 			hold.z = lerpf(hold.z, SHOULDER.y + SHOULDER_MORE.x * further, shoulder)
 			yaw = lerpf(yaw, SHOULDER.z + SHOULDER_MORE.y * further, shoulder)
-			hold.x = _clear_row(hold, Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, HOLD_LEAN), tan(deg_to_rad(cam.fov) * 0.5))
+			var lean := lerpf(ARM_LEAN_SHORT, ARM_LEAN, clampf((aspect - 1.0) * 4.0, 0.0, 1.0))
+			hold.x = _clear_row(hold, Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, HOLD_LEAN), tan(deg_to_rad(cam.fov) * 0.5), lean)
 		weapon.global_transform = cam.global_transform * Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, HOLD_LEAN), hold) * offset
 		_tick_rack(delta)
 		_carry_support(weapon, cam)
@@ -213,10 +216,10 @@ func _sleeve_foot(row: float) -> float:
 
 ## How far right a long gun held at `hold` stands, at the least, for its supporting forearm to pass the row of slots and lean by ARM_LEAN.
 ## It goes by the row that was last seen: a HUD that hides for a moment does not move the gun.
-func _clear_row(hold: Vector3, turn: Basis, half_tan: float) -> float:
+func _clear_row(hold: Vector3, turn: Basis, half_tan: float, lean: float = ARM_LEAN) -> float:
 	var wrist := hold + turn * (_Arms.wrist(_B10.HANDS, equipped, _Arms.support(_B10.HANDS, equipped, 0.0)) - Vector3(0.0, 0.0, _Weapons.HELD_FORWARD_M))
 	var reach := maxf(-wrist.z, 0.05) * half_tan
-	return maxf(hold.x, hold.x - wrist.x + (_sleeve_foot(SLOTS_REACH + slots_over) + ARM_LEAN * maxf(0.96 + wrist.y / reach, 0.0)) * reach)
+	return maxf(hold.x, hold.x - wrist.x + (_sleeve_foot(SLOTS_REACH + slots_over) + lean * maxf(0.96 + wrist.y / reach, 0.0)) * reach)
 
 
 ## Where the supporting elbow is for a wrist at `wrist`, both in the frame of the eye: at ELBOW, or as near to it as the row of slots allows.

@@ -312,7 +312,7 @@
   "res://scripts/visual/emissive_windows.gd": "776210056f2dcfadd1891b01bbae81b96f58520b40699b56094ca0ccef938aee",
   "res://scripts/weapons/viewmodel_motion.gd": "5585ce6714394cbcc1f626ad8f4bcaec467af00f6aa206f70d3d203359a23851",
   "res://scripts/weapons/weapon_base.gd": "5696728d9f0acd8390f7ba42b5eb877fb1be31b72b93cfc065cf4e6b765d5f83",
-  "res://scripts/weapons/weapon_manager.gd": "89ba13d696bcb6d1d66731202b6750a10c1404d200df38973e61587666a3f4a7",
+  "res://scripts/weapons/weapon_manager.gd": "a3c56d783dfdbe2053e270686df84a609b494730bc35f2e56140779699d11042",
   "res://scripts/weapons/weapon_pistol.gd": "9f5a977f05cf9ebb8923153fea5a0220f7a329b690002846ae50a29786fc07b6",
   "res://scripts/weapons/weapon_rifle.gd": "0a4b9e52fd42cab0611fd32f970f53794aa767cfbdc129ae654cd5a89732c33f",
   "res://scripts/weapons/weapon_shotgun.gd": "230b2f5d63a8b3d789747b9997339438b98b1cac33d5dda60d3859e872fcaea5",
