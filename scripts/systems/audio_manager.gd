@@ -44,7 +44,8 @@ const SHOT_ECHO_SEC: float = 0.13
 const SHOT_ECHO_DB: float = -14.0
 const WIND_DB := -28.0
 const PRESENCE_DB: Dictionary[StringName, float] = {
-	&"SFX": -1.25, &"UI": -1.0, &"Environment": -1.0, &"Ambient": -1.5,
+	# SFX itself stays free of effects: the buses that feed it carry the whole cut.
+	&"UI": -2.25, &"Environment": -2.25, &"Footsteps": -1.25, &"Combat": -1.25, &"Ambient": -1.5,
 }
 const _DUCKER := preload("res://scripts/systems/audio_ducker.gd")
 
@@ -292,7 +293,7 @@ func _ready() -> void:
 		if not _has_ui_sting("menu_click"):
 			_one_shot(PURCHASE_SUCCESS_SFX, -16.0, &"UI"))
 
-# Install on first input. Leave reverb first on Environment and ducking last on Ambient.
+# Install on first input. Leave reverb first on the world buses and ducking last on Ambient.
 func _install_comfort_eq() -> void:
 	for bus: StringName in PRESENCE_DB:
 		var index := AudioServer.get_bus_index(bus)

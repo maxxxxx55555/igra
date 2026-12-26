@@ -135,7 +135,10 @@ void fragment() {
 	NORMAL = n;
 
 	float open = COLOR.a;
-	float pit = max(smoothstep(-0.95, -0.10, dirt + 0.4 * swell), 0.55 * loosed);
+	// The hand round the torch lies open to the eye between the thumb and the palm, too: shaded leather is seen there, not a hole.
+	float cup = step(thumb.x, 5.0) * (1.0 - jacket);
+	float bare = max(loosed, 0.8 * cup);
+	float pit = max(smoothstep(-0.95, -0.10, dirt + 0.4 * swell), 0.55 * bare);
 	// Handling scuffs the glove pale on its knuckles and pads and leaves the dirt in its seams.
 	float scuffed = smoothstep(0.30, 0.95, dirt + 0.5 * (broad - 0.5) + 0.35 * (fine - 0.5));
 	vec3 base = cloth_tint * mix(mix(0.36, 0.60, jacket), 1.18, pit) * mix(0.80, 1.18, broad) * mix(0.84, 1.14, fine);
@@ -147,12 +150,12 @@ void fragment() {
 	base *= 1.0 - 0.20 * crease;
 	base = mix(base, vec3(luma(base)) * vec3(1.04, 1.0, 0.94) + vec3(0.010), scuffed * mix(0.55, 0.30, jacket));
 	// The palm was left unpainted under the gun: an open hand shows plain dark leather there.
-	base = max(base, vec3(0.025, 0.0222, 0.0190) * (loosed * mix(0.7, 1.3, broad) * mix(0.8, 1.2, fine)));
+	base = max(base, vec3(0.025, 0.0222, 0.0190) * (bare * mix(0.7, 1.3, broad) * mix(0.8, 1.2, fine)));
 	// Rain darkens the jacket where it has soaked in; the sheen it leaves there stays broken.
 	float soak = smoothstep(0.50, 0.74, wet + 0.30 * (broad - 0.5) + 0.20 * (fine - 0.5)) * mix(0.35, 1.0, jacket);
 	base *= mix(1.0, 0.76, soak);
 	float rough = mix(clamp(mix(0.84, 0.92, jacket) - 0.06 * scuffed + 0.08 * (fine - 0.5), 0.78, 0.92) - 0.20 * (1.0 - jacket) * (1.0 - crease) * smoothstep(0.35, 0.75, broad), 0.50, soak);
-	float cavity = mix(0.10, 1.0, open) * mix(mix(0.42, 0.66, jacket), 1.0, pit) * hollow;
+	float cavity = mix(0.10 + 0.34 * cup, 1.0, open) * mix(mix(0.42, 0.66, jacket), 1.0, pit) * hollow;
 	ALBEDO = base * cavity;
 	METALLIC = 0.0;
 	ROUGHNESS = rough;
@@ -170,7 +173,7 @@ void fragment() {
 	float edge = 1.0 - clamp(dot(form, VIEW), 0.0, 1.0);
 	vec3 floor_light = base * lift * mix(0.64, 0.36, jacket) * shade + vec3(0.14 * edge * edge * edge);
 	floor_light *= 1.0 + 0.35 * loosed;
-	near += dome * floor_light * (fill * mix(0.30, 1.0, open) * mix(0.30, 1.0, pit) * hollow);
+	near += dome * floor_light * (fill * mix(0.30 + 0.45 * cup, 1.0, open) * mix(0.30, 1.0, pit) * hollow);
 	// Sodium light holds one colour only, and the film deepens it: on dark leather the whole of it looks like the skin of a bare hand.
 	float glare = luma(near);
 	near = mix(vec3(glare) * mix(vec3(1.16, 1.0, 0.80), vec3(1.03, 1.0, 0.84), jacket), near, mix(0.20, 0.42, jacket));

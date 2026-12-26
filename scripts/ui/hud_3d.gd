@@ -391,7 +391,8 @@ var _status_icons: Dictionary = {}  # {int: Control}
 func _layout_status() -> void:
 	var stack: Control = $TopLeft
 	# The first plate starts inside the rounded corner of a 20:9 screen, whether the phone reports the corner as a cut-out or not.
-	var corner := Vector2(14.0, 6.0) * smoothstep(1.8, 2.15, get_viewport().get_visible_rect().size.aspect()) if has_touch_ui() else Vector2.ZERO
+	var view := get_viewport().get_visible_rect().size
+	var corner := Vector2(14.0, 6.0) * smoothstep(1.8, 2.15, view.aspect()) * minf(1.0, view.y / 720.0) if has_touch_ui() else Vector2.ZERO
 	stack.position = Vector2(40.0, 16.0) + corner + Vector2(_safe_area_inset.x, _safe_area_inset.y)
 	_active_rows = -1
 	_fit_status_rows()

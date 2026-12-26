@@ -116,8 +116,9 @@ func _run() -> void:
 		await _check_victory_screen_shows_this_ending()
 		_finish()
 		return
-	if OS.get_environment("CLOSEOUT_ONLY") == "rc16":
-		await _rc16_checks()
+	# "rc16a" and "rc16b" are the two halves of "rc16", for a slow PC with a time limit on every run.
+	if OS.get_environment("CLOSEOUT_ONLY") in ["rc16", "rc16a", "rc16b"]:
+		await _rc16_checks(OS.get_environment("CLOSEOUT_ONLY").trim_prefix("rc16"))
 		_finish()
 		return
 	if OS.get_environment("CLOSEOUT_ONLY") == "finish":
@@ -282,27 +283,30 @@ func _finish() -> void:
 
 ## The checks of the rc16 pass, one file per zone (scripts/tools/rc16/). CLOSEOUT_ONLY=rc16 runs only these: tools/qa_sim/af2_both_ways.py
 ## executes them against the pre-fix runtime files and against HEAD.
-func _rc16_checks() -> void:
-	await Rc16Perf.run(self)
-	await Rc16Content.run(self)
-	await Rc16Uifx.run(self)
-	await Rc16Sec.run(self)
-	await Rc16Audio.run(self)
-	await Rc16Beauty.run(self)
-	await Rc16Finish.run(self)
-	await Rc19Exploit.run(self)
-	await Rc20Window.run(self)
-	await Rc21Ship.run(self)
-	await Rc22Hud.run(self)
-	await Rc23A11y.run(self)
-	await Rc23Fx.run(self)
-	await Rc23Ai.run(self)
-	await Rc23Feel.run(self)
-	Rc23Sec.run(self)
-	await Rc23Perf.run(self)
-	await Rc23S2.run(self)
-	await Rc23Density.run(self)
-	await Rc23Engine.run(self)
+func _rc16_checks(half := "") -> void:
+	if half != "b":
+		await Rc16Perf.run(self)
+		await Rc16Content.run(self)
+		await Rc16Uifx.run(self)
+		await Rc16Sec.run(self)
+		await Rc16Audio.run(self)
+		await Rc16Beauty.run(self)
+		await Rc16Finish.run(self)
+		await Rc19Exploit.run(self)
+		await Rc20Window.run(self)
+		await Rc21Ship.run(self)
+		await Rc22Hud.run(self)
+		await Rc23A11y.run(self)
+		await Rc23Fx.run(self)
+		await Rc23Ai.run(self)
+		await Rc23Feel.run(self)
+		Rc23Sec.run(self)
+		await Rc23Perf.run(self)
+		await Rc23S2.run(self)
+		await Rc23Density.run(self)
+		await Rc23Engine.run(self)
+	if half == "a":
+		return
 	Rc26.run(self)
 	await Rc27.run(self)
 	await Rc28.run(self)

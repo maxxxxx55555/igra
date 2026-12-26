@@ -91,6 +91,8 @@ void fragment() {
 	RADIANCE = HELD_SKY;
 	// Black steel and rubber stay black under the blue sky; only the brass has a colour of its own.
 	vec3 near = held_bounce(n, v, base, gloss, rough, cavity);
+	// Down in the palm neither the key nor a lamp reaches the tail cap: the ground gives back enough to see rubber there and not a hole.
+	near += base * (fill * mix(0.16, 0.48, 0.5 + 0.5 * n.y) * step(part, 0.52));
 	float brass = step(0.52, part) * step(v_part.y, 0.5);
 	EMISSION = mix(vec3(dot(near, vec3(0.30, 0.59, 0.11))), near, mix(0.14, 0.62, brass)) + glow;
 }

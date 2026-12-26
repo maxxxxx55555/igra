@@ -6,6 +6,16 @@
 
 Android version `2.0.0` · `versionCode 21`.
 
+### Cycle 46 changes
+
+- **Torch hand:** a new overhand grip. The wrist is straight, the forearm comes in from the lower right, the fingers wrap the barrel and the thumb rests on the switch. It breathes at rest, trails the eye in a turn, moves with the steps and presses the switch when the torch goes on or off.
+- **Sleeve:** matte charcoal canvas with uneven folds and a dull wet sheen. The pale vertical stripes are gone.
+- **Icons:** every touch button, the bag, the dossier, Pause and all 14 items a quick slot can hold were redrawn as one set in worn ash on dark glass. The guns in the slots follow the side view of their own models. The torch button turns amber only while the torch burns.
+- **Menus:** district crests, help marks, statistics, notices and the five status effects were redrawn in the same style. Achievements show their painted medals.
+- **Status and rounds:** the health bar is thicker and goes from olive through amber to a dull crimson. The battery is eight clear segments. The rounds in the gun are large and the reserve small, without a box behind them. "Heat" is announced only when a district is warm.
+- **Sound:** harsh peaks between 2 and 8 kHz are softened, wind and steps are quieter, repeated shots vary in pitch, and the tension music now rests between phrases.
+- **Saves:** a crash right after a save can no longer leave an old backup in the rotation.
+
 ### Cycle 45 gold master changes
 
 - **Night:** a street without power is truly black. Above it stand a pale moon with a soft halo, faint stars and thin cloud, and none of them lights the ground.
