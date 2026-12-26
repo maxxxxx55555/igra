@@ -52,6 +52,9 @@ func _ready() -> void:
 	print("MOBILE_COMBAT checks=", checks, " failures=", failures)
 	GameManager.quit_game(0 if failures == 0 else 1)
 
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+
 func _interruptions() -> void:
 	InputService.set_joy_run_held(true)
 	InputService.release_touch_input()
@@ -67,6 +70,9 @@ func _interruptions() -> void:
 
 	# A long loading screen is not a lost player; a world without one still is.
 	var scene := get_tree().current_scene
+	if not is_instance_valid(scene):
+		expect(false, "the check runs as a scene")
+		return
 	var path := scene.scene_file_path
 	GameManager._change_state(GameManager.GameState.PLAYING)
 	scene.scene_file_path = Routes.LOADING
@@ -205,6 +211,8 @@ func _stun_lock() -> void:
 			return
 		mob.take_damage(0.5, Vector3.ZERO, ELECTRIC)
 	expect(mob.ai_state != BaseMonster.State.STUN, "a beam never counts toward the stun")
+	if not is_inside_tree():
+		return
 	# Forty seconds of fire, one round in every step.
 	Engine.time_scale = 8.0
 	var stunned := 0.0
@@ -215,9 +223,10 @@ func _stun_lock() -> void:
 	var was := false
 	while clock < 40.0:
 		await get_tree().physics_frame
-		if not is_inside_tree() or not is_instance_valid(mob):
-			Engine.time_scale = 1.0
+		if not is_inside_tree():
 			return
+		if not is_instance_valid(mob):
+			break
 		var step := get_physics_process_delta_time()
 		clock += step
 		mob.take_damage(1.0, Vector3.ZERO, BULLET)
