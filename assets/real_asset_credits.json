@@ -461,7 +461,7 @@
     "author": "Scott Buckley",
     "human_composed": true,
     "license": "CC-BY-4.0",
-    "sha256": "d054d28f4c6b20a62526cce119795a2b51b535aace0e251c8187f1324b1a879e",
+    "sha256": "01a25199f8b5fd132afbb48bc8ca7cb2f4dc48094075fb1b32c654b56b565b61",
     "source": "https://www.scottbuckley.com.au/library/the-long-dark/",
     "source_sha256": "4627c211b4f987ad3471dee257fe5e8076f75435d23e7593bede8e3c1d082f69",
     "title": "The Long Dark"
@@ -471,7 +471,7 @@
     "author": "Scott Buckley",
     "human_composed": true,
     "license": "CC-BY-4.0",
-    "sha256": "d1465e2c66691992fe046a5ff256c84ab57ab4489ed8483ff61efe0ac953b58c",
+    "sha256": "6181ce4b7d456ce25222a3245acae512382a19ed157b916684efeceba46a079f",
     "source": "https://www.scottbuckley.com.au/library/a-kind-of-hope/",
     "source_sha256": "ae787736800ab0f7c3212257ef8884b22977de19c59d9ebca3027c3b797c9bf1",
     "title": "A Kind Of Hope"
@@ -705,7 +705,7 @@
     "author": "Scott Buckley",
     "human_composed": true,
     "license": "CC-BY-4.0",
-    "sha256": "89939c4637e02ad160e4538f57b61965c1add4768c6f7742cb3534e74e4031b4",
+    "sha256": "c9fe608e13a027446bac3305ad32c2ce1c30bddc1ea9bfec5cbe90fdabbccea4",
     "source": "https://www.scottbuckley.com.au/library/the-fall/",
     "source_sha256": "0e3e8a7d841d624737bf9a326d7e1888d0dbc89f12b3fce1457ccfb49a6bf04d",
     "title": "Monomyth - The Fall"
@@ -715,7 +715,7 @@
     "author": "Scott Buckley",
     "human_composed": true,
     "license": "CC-BY-4.0",
-    "sha256": "421a2cbda664f90028ac751b86d4718438db2f12882cb7f528459debdb922e47",
+    "sha256": "b7f98a24245e6fec68cb834e487155233271d95733480ee5a2c734f71df4ea9e",
     "source": "https://www.scottbuckley.com.au/library/first-snow/",
     "source_sha256": "d76110d3aa48ea48d42a7b0cdf8d7e471edcb8765009c3ee78d53d3e0b1a6a8d",
     "title": "First Snow"
@@ -725,7 +725,7 @@
     "author": "Scott Buckley",
     "human_composed": true,
     "license": "CC-BY-4.0",
-    "sha256": "613360254e418589c030e147ac169cd2beb14a88a6dac4c07ef9f5ba2c4ed404",
+    "sha256": "e09696cac7ab5af78854712ef3a5b67caa41a3a9efc6016ae017d55db0010f29",
     "source": "https://www.scottbuckley.com.au/library/victor-lux/",
     "source_sha256": "168ef1c5855b3a4fb82c23af325f6153d37dfd82f74f8cca986a04f5b059a37f",
     "title": "Victor Lux"
@@ -735,7 +735,7 @@
     "author": "Scott Buckley",
     "human_composed": true,
     "license": "CC-BY-4.0",
-    "sha256": "50eef5fde9f4613b0fcb7d9236771ea1fe5f0896dc7656472d3899fee9ba51d5",
+    "sha256": "e42feadae84431abe6ff2d504e1728dfd3a3beef2ff2dafcc3cb231c43d60dc6",
     "source": "https://www.scottbuckley.com.au/library/clarion/",
     "source_sha256": "a398e4ca3a98857fe2192ce60cbcaf93fbe217005b5119818ff25b5203d6f574",
     "title": "Clarion"
@@ -1301,7 +1301,7 @@
     "author": "Kenney",
     "license": "CC0-1.0",
     "pack": "cc0-foley-v1",
-    "sha256": "6a2fbef9697fce72dba853cfda2a7c97c216a922c3debc8f8c8710f4cae96178",
+    "sha256": "fab26cc1cbc482be837f27d999e643bee27c731bedae4f481df994c701223281",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/footstep_concrete_001.ogg",
     "source_sha256": "507a75eb19b897087855a3be3cf11a12d7fa37d143ad535eeebe0b8031c7325d"
   },

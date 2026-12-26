@@ -25,6 +25,7 @@ from scipy import signal
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 AUDIO = ROOT / "assets" / "audio"
 BASE = "e34b2caa5"
+FLOOR_DB = -7.0  # sample peak; the media gate wants an effect to reach -7.5 dBFS
 CEILING_DB = -3.0  # sample peak; a lossy encode adds up to a decibel of true peak and the ledger allows -1.8 dBTP
 MUSIC_LUFS = -18.6
 MUSIC_RATE = 32000
@@ -241,6 +242,7 @@ def one_effect(name):
     peak = np.abs(y).max()
     if peak > db(CEILING_DB):
         y = limit(y, rate)
+    y *= max(1.0, db(FLOOR_DB) / np.abs(y).max())
     path = AUDIO / (name + ".ogg")
     ogg(y, rate, path, 3.0)
     check, _ = sf.read(path)
@@ -376,6 +378,10 @@ def one_recode(name):
         zero = np.flatnonzero((head[:-1] <= 0.0) & (head[1:] > 0.0)) + 1
         starts = [int(z) for z in zero[np.argsort(np.abs(head[zero] - head[zero - 1]))]]
     probe.unlink()
+    if not starts:  # played once: it has to end in silence, not on a click
+        tail = int(rate * 0.02)
+        x[-tail:] *= np.linspace(1.0, 0.0, tail)[:, None] ** 2
+        x[:rate // 500] *= np.linspace(0.0, 1.0, rate // 500)[:, None]
     top = -2.9
     original = x
     for _ in range(9):
