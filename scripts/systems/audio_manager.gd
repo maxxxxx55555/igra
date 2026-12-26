@@ -41,7 +41,11 @@ const SHOT_ECHO: Dictionary[String, AudioStream] = {
 	"shotgun_fire": preload("res://assets/audio/sfx/weapons/shotgun_distant.ogg"),
 }
 const SHOT_ECHO_SEC: float = 0.13
-const SHOT_ECHO_DB: float = -13.0
+const SHOT_ECHO_DB: float = -14.0
+const WIND_DB := -28.0
+const PRESENCE_DB: Dictionary[StringName, float] = {
+	&"SFX": -1.25, &"UI": -1.0, &"Environment": -1.0, &"Ambient": -1.5,
+}
 const _DUCKER := preload("res://scripts/systems/audio_ducker.gd")
 
 const IMPACT_INTERVAL_MS := 160
@@ -70,6 +74,7 @@ var _heartbeat: AudioStreamPlayer
 var _breath: AudioStreamPlayer
 var _echo: AudioStreamPlayer
 var _echo_timer: Timer
+var _last_shot_pitch := 0.0
 var _pool: Array[AudioStreamPlayer] = []
 var _envelopes: Dictionary[AudioStreamPlayer3D, Tween] = {}
 var _pool_3d: Array[AudioStreamPlayer3D] = []
@@ -188,7 +193,8 @@ func duck_for_shot() -> void:
 func echo_shot(fire: AudioStream) -> void:
 	if fire == null or not _unlocked or _bg_muted or _sheltered:
 		return
-	var tail: AudioStream = SHOT_ECHO.get(fire.resource_path.get_file().get_basename())
+	var path: String = fire.get_meta(&"clip_path", fire.resource_path)
+	var tail: AudioStream = SHOT_ECHO.get(path.get_file().get_basename())
 	if tail != null:
 		_echo_timer.set_meta(&"tail", tail)
 		_echo_timer.start()
@@ -198,7 +204,7 @@ func _play_echo() -> void:
 		return
 	_echo.stream = _echo_timer.get_meta(&"tail")
 	_echo.volume_db = SHOT_ECHO_DB + detail_gain_db()
-	_echo.pitch_scale = _foley_rng.randf_range(0.94, 1.03)
+	_echo.pitch_scale = _foley_rng.randf_range(0.95, 1.05)
 	_echo.play()
 
 func _ready() -> void:
@@ -237,14 +243,14 @@ func _ready() -> void:
 	_wind = _make_player(&"Environment")
 	_wind.name = "WindLayer"
 	_wind.stream = _force_loop(WIND_SFX)
-	_wind.volume_db = -26.0
+	_wind.volume_db = WIND_DB
 	# CONTENT UX / FINAL INTEGRATION wave: real mastered rain over metal
 	# roofs/cars replaces the procedural white-noise placeholder.
 	_rain.stream = _force_loop(RAIN_SFX)
 	_rain.volume_db = -80.0
 	# Wind and rain wait for the first input like the music: boot stays silent (X17).
 	MusicManager.audio_unlocked.connect(func() -> void:
-		_install_sfx_shelves()
+		_install_comfort_eq()
 		_unlocked = true
 		_wind.play()
 		_morph_weather())
@@ -286,18 +292,18 @@ func _ready() -> void:
 		if not _has_ui_sting("menu_click"):
 			_one_shot(PURCHASE_SUCCESS_SFX, -16.0, &"UI"))
 
-# SFX is a dry summing bus. Shape its four inputs once on first use, after
-# bus setup, keeping reverb at slot zero and the limiter and music untouched.
-func _install_sfx_shelves() -> void:
-	for bus: StringName in [&"UI", &"Footsteps", &"Combat", &"Environment"]:
+# Install on first input. Leave reverb first on Environment and ducking last on Ambient.
+func _install_comfort_eq() -> void:
+	for bus: StringName in PRESENCE_DB:
 		var index := AudioServer.get_bus_index(bus)
 		if index < 0:
 			continue
-		var shelf := AudioEffectHighShelfFilter.new()
-		# Ease the 3.2–6.5 kHz edge most on UI clicks and environmental hiss.
-		shelf.cutoff_hz = 3200.0
-		shelf.gain = db_to_linear(-4.0 if bus in [&"UI", &"Environment"] else -3.0)
-		AudioServer.add_bus_effect(index, shelf)
+		var eq := AudioEffectEQ10.new()
+		var cut: float = PRESENCE_DB[bus]
+		eq.set_band_gain_db(6, cut * 0.35) # 2 kHz
+		eq.set_band_gain_db(7, cut) # 4 kHz
+		eq.set_band_gain_db(8, cut * 0.45) # 8 kHz
+		AudioServer.add_bus_effect(index, eq, 0 if bus == &"Ambient" else -1)
 
 func _notification(what: int) -> void:
 	match what:
@@ -558,7 +564,9 @@ func play_sound_3d(stream: AudioStream, position: Vector3, volume_db: float = 0.
 	_mix_one_shot(player, bus, volume_db)
 	# A vocal has an authored register. Set it before a timed source slice starts.
 	if authored_pitch > 0.0:
-		player.pitch_scale = authored_pitch
+		var path: String = stream.get_meta(&"clip_path", stream.resource_path)
+		if not path.ends_with("_step.ogg"):
+			player.pitch_scale = authored_pitch
 	player.global_position = position
 	if span == Vector2.ZERO:
 		player.play()
@@ -602,7 +610,8 @@ func _spatial_profile(voice: AudioStreamPlayer3D, stream: AudioStream) -> void:
 	voice.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	voice.unit_size = reach.x
 	voice.max_distance = reach.y
-	voice.max_db = 0.0
+	# Tame point-blank calls without reducing the reach of a distant warning.
+	voice.max_db = -5.0 if cue.ends_with("_scream") or cue.ends_with("_roar") else 0.0
 
 func _take_player_3d() -> AudioStreamPlayer3D:
 	for pooled in _pool_3d:
@@ -739,14 +748,14 @@ func _morph_weather() -> void:
 	_rain_fade.tween_property(_rain, "volume_db", _rain_base_db if roof else -80.0, REVERB_FADE_SEC)
 	if not roof:
 		_rain_fade.tween_callback(_rain.stop).set_delay(REVERB_FADE_SEC)
-	_rain_fade.tween_property(_wind, "volume_db", -26.0 + trim, REVERB_FADE_SEC)
+	_rain_fade.tween_property(_wind, "volume_db", WIND_DB + trim, REVERB_FADE_SEC)
 	if _environment_reverb != null:
 		# Pull the direct sound back as the darker room reflections take over.
 		_rain_fade.tween_property(_environment_reverb, "dry", 0.87 if _sheltered else 1.0, REVERB_FADE_SEC)
 		_rain_fade.tween_property(_environment_reverb, "damping", 0.94 if _sheltered else 0.74, REVERB_FADE_SEC)
 
 func _on_weather(_w: int, _name: String, _fog: float, rain: float) -> void:
-	_rain_base_db = maxf(-80.0, linear_to_db(clampf(rain, 0.0001, 1.0)) - 15.0)
+	_rain_base_db = maxf(-80.0, linear_to_db(clampf(rain, 0.0001, 1.0)) - 17.0)
 	_storm = _w == WeatherSystem.Weather.STORM
 	_morph_weather()
 
@@ -770,9 +779,9 @@ func _resolve_sfx_bus(bus: StringName) -> StringName:
 		return bus
 	return &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
 
-# Four percent of linear amplitude, not four percent of a dB value.
+# Footsteps and pooled cues share a five percent linear variation.
 func detail_gain_db() -> float:
-	return linear_to_db(_foley_rng.randf_range(0.96, 1.04))
+	return linear_to_db(_foley_rng.randf_range(0.95, 1.05))
 
 func _mix_one_shot(voice: Node, bus: StringName, gain_db: float) -> void:
 	# Older callers still request a +9 dB boost for UI stingers.
@@ -781,6 +790,10 @@ func _mix_one_shot(voice: Node, bus: StringName, gain_db: float) -> void:
 	if bus in WORLD_SFX_BUSES or voice.stream.resource_path.begins_with(SFX_DIR + "interact/"):
 		voice.volume_db += detail_gain_db()
 		voice.pitch_scale = _foley_rng.randf_range(0.95, 1.05)
+		if bus == &"Combat" and _weapon_fire(voice.stream):
+			if absf(voice.pitch_scale - _last_shot_pitch) < 0.015:
+				voice.pitch_scale = _last_shot_pitch + (0.02 if _last_shot_pitch < 1.0 else -0.02)
+			_last_shot_pitch = voice.pitch_scale
 
 # A pickup or hit may arrive through both a spatial voice and a UI signal.
 # Cancelled, freed voices have no tail. Pooled voices retain the full window.
@@ -801,7 +814,15 @@ func admit_clip(stream: AudioStream, voice: Node) -> bool:
 		return false
 	var interval := UI_CLIP_INTERVAL_MS if voice.bus == &"UI" else CLIP_INTERVAL_MS
 	_recent_clips[key] = {"until_ms": now + interval, "voice": voice}
+	if voice.bus == &"Footsteps" and voice is AudioStreamPlayer3D and voice not in _pool_3d:
+		_vary_stride.call_deferred(voice, stream)
 	return true
+
+# The dedicated player sets its gait pitch after admission. Add 3.5% to its
+# 1–1.5% spread around that gait, leaving pooled footfalls on their own mix.
+func _vary_stride(voice: AudioStreamPlayer3D, stream: AudioStream) -> void:
+	if is_instance_valid(voice) and voice.is_inside_tree() and voice.stream == stream and voice.playing:
+		voice.pitch_scale *= _foley_rng.randf_range(0.965, 1.035)
 
 func _buf(seconds: float) -> PackedByteArray:
 	var b := PackedByteArray()

@@ -485,7 +485,7 @@ func _play_track(stream: AudioStream, new_mood: Mood, instant: bool) -> void:
 		_fade.tween_callback(_crossfade.bind(prev, next, stream, new_mood))
 	else:
 		_crossfade(prev, next, stream, new_mood)
-	if new_mood == Mood.AMBIENT or new_mood == Mood.BATTLE:
+	if new_mood in [Mood.AMBIENT, Mood.TENSION, Mood.BATTLE]:
 		_bed_timer.start(bed_time(stream.get_length()) / (_bed_key() if new_mood == Mood.AMBIENT else 1.0))
 	else:
 		_bed_timer.stop()
@@ -503,7 +503,8 @@ func _start_bed(deck: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> voi
 	deck.stream = stream
 	deck.volume_db = MUTE_DB
 	deck.pitch_scale = _bed_key() if kind == Mood.AMBIENT else 1.0
-	var offset := _bed_start(stream) if kind == Mood.AMBIENT else randf_range(0.0, 0.5)
+	var entry_window := stream.get_length() if kind == Mood.TENSION else 0.5
+	var offset := _bed_start(stream) if kind == Mood.AMBIENT else randf_range(0.0, entry_window)
 	deck.play(0.0 if kind == Mood.VICTORY else offset)
 	if _backgrounded:
 		deck.stream_paused = true
@@ -675,18 +676,23 @@ func _refresh_district_ambience() -> void:
 	if mood == Mood.AMBIENT:
 		set_mood(Mood.AMBIENT, false, true)
 
-## The bed has played its loops. In a long fight the other battle track takes over; in the quiet the score rests, then the next turn enters.
+## Let proximity cues carry a long standoff between phrases. Combat still rotates without a rest.
 func _on_bed_done() -> void:
+	if not _wanted_path.is_empty():
+		return
 	if mood == Mood.BATTLE:
 		set_mood(Mood.BATTLE, false, true)
-	elif mood == Mood.AMBIENT and not _resting:
+	elif mood in [Mood.AMBIENT, Mood.TENSION] and not _resting:
 		_resting = true
 		if is_instance_valid(_fade):
 			_fade.kill()
 		_fade = _new_fade()
 		_fade.tween_property(_active, "volume_linear", 0.0, REST_FADE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		_fade.tween_callback(_retire.bind(_active))
-		_bed_timer.start(REST_FADE + randf_range(REST_MIN, REST_MAX))
+		# Count the quiet interval after both the bed and the slower stem have faded.
+		_bed_timer.start(STEM_BREATH + randf_range(REST_MIN, REST_MAX))
+	elif mood == Mood.TENSION:
+		set_mood(Mood.TENSION, false, true)
 	else:
 		_turn_over_bed()
 
@@ -971,7 +977,9 @@ func _update_layer_targets(delta: float) -> void:
 	_threat = move_toward(_threat, hunted, (THREAT_RISE if hunted > _threat else THREAT_FALL) * delta)
 	# Calm (the bed of the district) gives way a little to the combat stems, tense (threat_low) peaks in the middle, combat (threat_high and the action stem) comes up at the top.
 	_breath = move_toward(_breath, 0.0 if _resting and _swell <= 0.0 else 1.0, delta / STEM_BREATH)
-	var calm: float = (1.0 - 0.5 * smoothstep(0.6, 1.0, _threat)) * smoothstep(0.0, 1.0, _breath)
+	# Let the returning bed finish its crossfade before bringing the calm stem back.
+	var stem_gain := smoothstep(FADE_TIME / STEM_BREATH, 1.0, _breath)
+	var calm: float = (1.0 - 0.5 * smoothstep(0.6, 1.0, _threat)) * stem_gain
 	_layer_target["ambient_dark"] = (1.0 if _district_stage < DistrictData.Stage.STREETS else 0.0) * calm
 	_layer_target["ambient_lit"] = (1.0 + _swell * (1.0 - _threat) if _district_stage >= DistrictData.Stage.STREETS else 0.0) * calm
 	_layer_target["threat_low"] = clampf(1.0 - absf(_threat - 0.4) / 0.4, 0.0, 1.0)
