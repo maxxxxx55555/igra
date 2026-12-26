@@ -36,6 +36,10 @@ const LIT := Color("#ffcf7d")
 
 const CELL_PX: float = 128.0
 const CELL_COLUMNS: int = 5
+## The highest a third button of the right column may reach on a small phone: the card with the task ends above it.
+const COLUMN_TOP: float = 0.37
+## How far the card with the task reaches in from the right on such a phone, in its own pixels, with a gap.
+const CARD_SIDE: float = 152.0
 const CELLS: Array[StringName] = [&"BtnAttack", &"BtnInteract", &"BtnStealth", &"BtnSprint", &"BtnFlash", &"BtnUV", &"BtnStrobe", &"BtnInventory",
 	&"BtnPause", &"LogToggle", &"BtnMelee", &"BtnDodge", &"BtnReload", &"BtnJump", &"BtnWheel", &"BtnWorkbench", &"MapButton"]
 ## No ring round these: the glyph fills the square that takes the finger.
@@ -300,16 +304,28 @@ static func slots(view: Vector2, plan: Dictionary, left: bool, armed: bool) -> D
 	var apex := (ring + side.z) * 0.5 + arc_gap
 	out[first] = [rest, side.y]
 	var second_pos := rest + Vector2(-maxf(near, apex), -near - apex)
-	if bool(plan.get("compact", false)) and armed:
+	var small := bool(plan.get("compact", false))
+	if small and armed:
 		# Lift and tuck contextual BtnInteract slightly along the upper-right thumb arc on
 		# compact phones so it clears the shoulder-raised rifle/shotgun trigger glove and plate bleed.
 		second_pos += Vector2(-8.0, -34.0)
+		# There is no height for it under the card with the task: it stands beside the card.
+		second_pos.x = minf(second_pos.x, view.x - CARD_SIDE - side.z * 0.5)
 	out[second] = [second_pos, side.z]
 	out["BtnSprint"] = [rest + Vector2(-reach, 0.0), ring]
 	out["BtnFlash"] = [rest + Vector2(-near, -near), ring]
 	out["BtnStealth"] = [rest + Vector2(0.0, -reach), ring]
 	out["BtnUV"] = [rest + Vector2(-near - next, -next), ring]
 	out["BtnStrobe"] = [rest + Vector2(0.0, -reach - next), ring]
+	# On a small 16:9 phone a long gun lies right across the cell of the torch. The free cell over the eye is clear of it, and the strobe,
+	# which few have and fewer use, takes the other. A 20:9 phone is too low for a third button under the card with the task and has its
+	# gun lower: there the strobe goes to the left of the ultraviolet.
+	if small and rest.y - reach - next - ring * 0.5 > view.y * COLUMN_TOP:
+		var torch: Array = out["BtnFlash"]
+		out["BtnFlash"] = out["BtnStrobe"]
+		out["BtnStrobe"] = torch
+	elif small:
+		out["BtnStrobe"] = [rest + Vector2(-near - next * 2.0, -next), ring]
 	return out
 
 

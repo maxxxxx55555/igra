@@ -374,7 +374,14 @@ func _build_ui() -> void:
 	_mini_title.add_theme_color_override("font_color", COL_AMBER)
 	_mini_title.add_theme_color_override("font_outline_color", COL_BG_DEEP)
 	_mini_title.add_theme_constant_override("outline_size", 0)
-	_mini_title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	_mini_title.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+	# One pass of letters on a smoked strip: a bright wall behind the radar must not swallow the name.
+	var strip := StyleBoxFlat.new()
+	strip.bg_color = Color(COL_BG_DEEP, 0.42)
+	strip.set_corner_radius_all(2)
+	strip.content_margin_left = 5.0
+	strip.content_margin_right = 5.0
+	_mini_title.add_theme_stylebox_override("normal", strip)
 	_mini_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_mini_title)
 

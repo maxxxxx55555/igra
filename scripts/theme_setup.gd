@@ -13,6 +13,7 @@ extends Node
 
 const HOVER_SCALE := Vector2(1.05, 1.05)
 const HOVER_SEC: float = 0.12
+const WIDE_ROW: float = 560.0
 
 func _ready() -> void:
 	get_tree().root.theme = CraftThemeBridge.build()
@@ -44,9 +45,10 @@ func reserve_focus_gap(row: BoxContainer) -> void:
 			if child is BaseButton:
 				child.pivot_offset = child.size * 0.5)
 
-## Growing needs a mouse, a button that works and Reduce UI Motion off; settling back always plays.
+## Growing needs a mouse, a button that works and Reduce UI Motion off; settling back always plays. A button as wide as its sheet has nowhere
+## to grow: its ends went under the frame.
 func _hover(button: BaseButton, on: bool) -> void:
-	if on and (button.disabled or InputService.is_touch_device() or bool(SettingsManager.get_setting("reduce_ui_motion", false))):
+	if on and (button.disabled or button.size.x > WIDE_ROW or InputService.is_touch_device() or bool(SettingsManager.get_setting("reduce_ui_motion", false))):
 		return
 	var old: Tween = button.get_meta(&"hover_tween") if button.has_meta(&"hover_tween") else null
 	if old != null and old.is_valid():

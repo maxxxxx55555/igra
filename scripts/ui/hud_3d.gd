@@ -1407,7 +1407,7 @@ func _add_captions() -> void:
 		var bar: Control = d[1]
 		bar.position.y = float(row) * (BAR_ROW_PITCH)
 		bar.offset_top = float(row) * BAR_ROW_PITCH + BAR_ROW_TOP
-		bar.offset_bottom = bar.offset_top + BAR_H
+		bar.offset_bottom = bar.offset_top + _bar_h()
 		bar.offset_right = bar.offset_left + BAR_W
 		for child: Node in bar.get_children():
 			if (child is TextureRect or child is ColorRect) and (String(child.name).ends_with("T") or String(child.name).ends_with("F")):
@@ -1415,7 +1415,7 @@ func _add_captions() -> void:
 				var width := BAR_W if child is ColorRect else control.size.x
 				control.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 				control.scale = Vector2.ONE
-				control.size = Vector2(width, BAR_H)
+				control.size = Vector2(width, _bar_h())
 		var icon := bar.get_node_or_null("Icon") as Control
 		if icon == null and bar == _stam_row:
 			icon = Control.new()
@@ -1461,7 +1461,7 @@ func _layout_extra_rows() -> void:
 	for bar: ColorRect in [get_node_or_null("TopLeft/NoiseT"), noise_fill]:
 		if bar != null:
 			bar.position = Vector2(0, 65)
-			bar.size = Vector2(0.0 if bar == noise_fill else BAR_W, BAR_H)
+			bar.size = Vector2(0.0 if bar == noise_fill else BAR_W, _bar_h())
 
 
 ## Whole segments: a charge of 0.31 lights three of eight.
@@ -1483,6 +1483,11 @@ class _BatteryPips extends Control:
 			strokes.append(Vector2(x, bar_h))
 		draw_multiline(strokes, ThemeProvider.COLOR_BG_DARK, 2.0, true)
 
+## A hairline on a monitor. On a phone in the hand the same line would be half as thick, and the health has to be read at a glance.
+func _bar_h() -> float:
+	return BAR_H if has_touch_ui() else 3.0
+
+
 func _add_battery_pips() -> void:
 	var row := $TopLeft/Bat as Control
 	if row == null or row.get_node_or_null("Pips") != null:
@@ -1491,10 +1496,10 @@ func _add_battery_pips() -> void:
 	pips.name = "Pips"
 	pips.pips = _PIPS
 	pips.bar_w = BAR_W
-	pips.bar_h = BAR_H
+	pips.bar_h = _bar_h()
 	pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pips.position = Vector2.ZERO
-	pips.size = Vector2(BAR_W, BAR_H)
+	pips.size = Vector2(BAR_W, _bar_h())
 	row.add_child(pips)
 
 ## The calm start (docs/HUD_PLAN.md rows 1 to 5): the battery's value shows only when low, the stamina value never, and the rows that

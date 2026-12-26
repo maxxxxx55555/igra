@@ -62,7 +62,7 @@ const SHOULDER := Vector3(-0.145, -0.62, -0.12)
 const SHOULDER_MORE := Vector2(-0.20, -0.15)
 ## The supporting forearm is never a post: the gun stands so far right that the sleeve leans toward the player by this much (the tangent) on
 ## its way from the wrist to the foot of the picture beside the row.
-const ARM_LEAN: float = 0.36
+const ARM_LEAN: float = 0.45
 ## The elbow of the supporting arm in the frame of the eye: low on the left, where a rifleman keeps it. The arm swings to it from wherever
 ## the hand is. While the row of slots is shown the sleeve leaves the picture right of it, SLEEVE_HALF half heights from edge to core.
 const ELBOW := Vector3(-0.12, -0.52, -0.36)
