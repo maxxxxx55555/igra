@@ -69,9 +69,9 @@ func fit(compact: bool) -> void:
 	for label: Label in [desc_label, cost_label, level_label]:
 		label.add_theme_font_size_override("font_size", 14 if compact else ThemeProvider.FONT_SIZE_BODY)
 	req_label.add_theme_font_size_override("font_size", 13 if compact else ThemeProvider.FONT_SIZE_SMALL)
-	var icon := body.get_node_or_null(^"IconTex") as Control
-	if icon != null:
-		icon.custom_minimum_size = Vector2.ONE * (22.0 if compact else 32.0)
+	var picture := body.get_node_or_null(^"IconTex") as Control
+	if picture != null:
+		picture.custom_minimum_size = Vector2.ONE * (22.0 if compact else 32.0)
 	_fit_card()
 
 

@@ -286,7 +286,7 @@
   "res://scripts/ui/scroll_cue.gd": "c7a79bca3ad8b5fb35a0846d5d75c366443d560150b41fedb0f542f6f200f1e6",
   "res://scripts/ui/settings_screen.gd": "14cda4a0c1dcf0ad65d21f63a2142f456c70b279a8c3192bdf33a0d0f3773bac",
   "res://scripts/ui/shop_layout.gd": "e0b38d9714a6e63e5bbc861b10061e647247001576bc3a1dcab5c42969c5e22a",
-  "res://scripts/ui/skill_button.gd": "309645854e667a911d5b77fc2be28c88daa4f7e12e6f43d329b47f022cdc72d5",
+  "res://scripts/ui/skill_button.gd": "474b358c18463eaede40be08935f2e732749d796c7b8c0044fd267f9284691c6",
   "res://scripts/ui/skill_paths.gd": "1e9f21b08d6e1847b837d8ae74845331c4bac11d7dc81af8d2bd2b27040cc8d2",
   "res://scripts/ui/skill_tree_chrome.gd": "6c1f2d876683620546ffa8b15f57cfb07f26c45fd54cfec1407af27042bf63ea",
   "res://scripts/ui/skill_tree_tab.gd": "a02341e59cefb27514340d7b9875cc22f1ecc396afeb51f3375f05781f7aa7cf",
