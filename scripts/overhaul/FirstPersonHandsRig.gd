@@ -1,9 +1,9 @@
 class_name FirstPersonHandsRig
 extends Node3D
 
-## The torch in the player's hand: a lathe-turned body with a rubber grip, the gloved hand closed round it with the thumb by the
-## switch, its beam of dust and the rag that wipes the lens. The player owns aim, power and focus. The sleeve always leaves the
-## picture at the bottom edge.
+## The torch in the player's hand: a lathe-turned body with a rubber grip, held overhand like a patrol torch - the fist round the grip, a
+## straight wrist and the thumb on the switch in the tail cap -, its beam of dust and the rag that wipes the lens. The player owns aim,
+## power and focus. The sleeve always leaves the picture at the bottom edge.
 
 const _TACTICAL_SHADER := preload("res://assets/shaders/viewmodel_tactical_pbr.gdshader")
 const _CONE_SHADER := preload("res://assets/shaders/flashlight_cone.gdshader")
@@ -53,6 +53,8 @@ var _warning := 0.0
 var _surge := 0.0
 var _focused := false
 var _swing := 0.0
+var _click := 1.0
+var _rendered_press := Vector3.ZERO
 var _follow_sec := 0.0
 var _lag_basis: Basis = Basis.IDENTITY
 var _lag_ready: bool = false
@@ -79,12 +81,17 @@ const _TURNED: Array[Vector4] = [
 const _TURN_STEPS := 24
 ## Where the torch is held, in the space of an eye with the lens of the street (half of 80 degrees). It keeps right of the hotbar and left
 ## of the thumb's buttons, where the guns are, and far enough out for the whole hand to be seen.
-const _HOLD := Vector3(0.165, -0.160, -0.430)
+const _HOLD := Vector3(0.165, -0.154, -0.430)
 const _HOLD_TURN := Vector3(0.060, 0.115, -0.080)
 const _HOLD_LENS: float = 40.0
 ## Metres the torch moves out for each half height the row of slots grows: a small phone draws the row larger.
 const _CLEAR_SLOTS: float = 0.30
 const _BREATH_PER_SEC := 1.6
+## The hand swings about its wrist, and the tip of the thumb lies on the tail cap: both in the space of the torch, as it was sculpted.
+const _WRIST := Vector3(0.0665, -0.0558, 0.0987)
+const _THUMB := Vector3(-0.0110, 0.0150, 0.1470)
+## Seconds the thumb and the wrist need to come to rest after the switch.
+const _CLICK_SEC: float = 0.34
 
 
 func setup(player_node: Node3D) -> void:
@@ -113,6 +120,8 @@ func setup(player_node: Node3D) -> void:
 
 
 func _on_flashlight_state_changed(enabled: bool) -> void:
+	if enabled != _signal_fl_on:
+		_click = 0.0
 	_signal_fl_on = enabled
 
 
@@ -191,6 +200,7 @@ func _build_torch() -> void:
 
 	# The hand was closed on this very body and shares its frame.
 	_glove_mat = _ARMS.material(_HANDS, &"torch")
+	_glove_mat.set_shader_parameter(&"thumb", _THUMB)
 	var glove := MeshInstance3D.new()
 	glove.name = "TorchHand"
 	glove.mesh = _ARMS.kit(_HANDS, &"torch").get("mesh")
@@ -483,9 +493,16 @@ func _process(delta: float) -> void:
 		at.z += _pullback
 		at += Vector3(0.075, -0.300, 0.030) * lower
 		var turn := _HOLD_TURN + Vector3(lag_euler.x * 0.75, lag_euler.y * 0.75, lag_euler.z * 0.45 + roll)
+		if not calm:
+			# A hand is never quite still: the lens writes a slow, small loop while the player stands.
+			turn += Vector3(sin(_breath + 0.5) * 0.0070, sin(_breath * 0.5) * 0.0085, sin(_breath * 0.5 + 1.9) * 0.0060) * (1.0 - 0.65 * _stride_blend)
 		turn += Vector3(0.055, 0.150, -0.110) * run + Vector3(-0.60, -0.45, 0.0) * _pullback
 		turn += Vector3(-0.16, 0.22, -0.34) * _swing + Vector3(0.042, 0.0, 0.0) * _surge
 		turn.x += _drop * 1.6 - 0.55 * lower
+		var kick := _work_switch(calm, delta)
+		at.z -= 0.0060 * kick
+		turn += Vector3(0.034, 0.010, -0.022) * kick
+		at += Basis.from_euler(_HOLD_TURN) * _WRIST - Basis.from_euler(turn) * _WRIST
 		# A room narrows the lens. Stretched along the view by as much, the torch keeps its exact outline in the picture.
 		var depth := tan(deg_to_rad(_HOLD_LENS)) / tan(deg_to_rad(_cam.fov) * 0.5)
 		_torch_node.transform = Transform3D(Basis.from_scale(Vector3(1.0, 1.0, depth))) * Transform3D(Basis.from_euler(turn), at)
@@ -514,6 +531,22 @@ func _process(delta: float) -> void:
 		if p >= 1.0:
 			_wipe_t = 0.0
 			_rag_node.visible = false
+
+
+## The thumb on the tail cap: it goes in with the click, springs off and comes back to rest. Returns the jolt it gives the torch, 1 to 0.
+func _work_switch(calm: bool, delta: float) -> float:
+	_click = 1.0 if calm else minf(1.0, _click + delta / _CLICK_SEC)
+	var press := Vector3.ZERO
+	var kick := 0.0
+	if _click < 1.0:
+		var t := _click * _CLICK_SEC
+		press.z = -0.0034 * (1.0 - smoothstep(0.05, 0.11, t)) + 0.0070 * sin(PI * clampf((t - 0.08) / (_CLICK_SEC - 0.08), 0.0, 1.0))
+		press.y = maxf(press.z, 0.0) * 0.45
+		kick = exp(-t * 17.0) * cos(t * 24.0)
+	if press != _rendered_press and _glove_mat != null:
+		_rendered_press = press
+		_glove_mat.set_shader_parameter(&"press", press)
+	return kick
 
 
 ## The weight of the body in the hand: it hangs back when the player drops, and dips when the feet find the ground.

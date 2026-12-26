@@ -22,6 +22,9 @@ uniform mat4 forearm = mat4(1.0);
 // The wrist of the trigger hand and of the supporting one, and the way each sleeve was sculpted to run from it.
 uniform vec3 wrist[2];
 uniform vec3 bone[2];
+// The thumb on the switch of the torch: where its tip rests, and how far it has moved from there.
+uniform vec3 thumb = vec3(9.0);
+uniform vec3 press = vec3(0.0);
 
 // Depth of a seam in texels of the map, and of the weave the map is too coarse for in metres.
 const float CUT = 0.60;
@@ -46,6 +49,7 @@ void vertex() {
 	// The pigment is stored as sRGB bytes; a squared curve is close enough and free.
 	cloth_tint = COLOR.rgb * COLOR.rgb * pigment;
 	cloth_tint = mix(vec3(dot(cloth_tint, vec3(0.30, 0.59, 0.11))), cloth_tint, chroma) * balance * mix(0.92, 0.80, jacket);
+	VERTEX += press * (1.0 - smoothstep(0.010, 0.052, distance(rest, thumb)));
 	int arm = UV2.y > 0.5 ? 1 : 0;
 	loosed = 0.0;
 	sleeve = dot(VERTEX - wrist[arm], bone[arm]);
@@ -108,19 +112,25 @@ void fragment() {
 	vec3 grit = (a * dFdx(fine) + b * dFdy(fine)) * (side * WEAVE_M / max(abs(dot(px, a)), 1e-9));
 	grit *= min(1.0, 0.55 / max(length(grit), 1e-4));
 	n = normalize(n - (t * slope.x + s * slope.y) * inv - grit);
-	// Cloth gathers over the cuff and hangs looser toward the elbow: soft rolls round the sleeve that wander and never close a ring.
+	// A heavy canvas jacket, matte and worn: it gathers over the cuff, then hangs in a few slack folds that lean across the arm and
+	// lose themselves. Everything is a height field, so no fold closes a ring and nothing repeats round the sleeve.
 	float hollow = 1.0;
 	if (jacket > 0.5) {
+		vec2 round_arm = normalize(girth + vec2(1e-5));
 		float wander = held_noise(rest.xy * 23.0 + rest.zz * 15.0);
-		float turn = sleeve * 150.0 + 7.0 * wander;
-		float gather = smoothstep(0.012, 0.040, sleeve) * mix(1.0, 0.45, smoothstep(0.07, 0.22, sleeve)) * mix(0.35, 1.0, broad);
-		n = normalize(n - normalize(up_arm) * (cos(turn) * 0.34 * gather));
-		hollow = 1.0 - 0.30 * gather * smoothstep(0.1, -0.9, sin(turn));
-		// A quilted cotton jacket: the seams run down the sleeve, the wadding swells between them and thins out at the cuff.
-		float quilt = fract(atan(girth.y, girth.x) * (7.0 / TAU) + 0.16 * wander) - 0.5;
-		float padded = smoothstep(0.020, 0.055, sleeve);
-		n = normalize(n + cross(normalize(up_arm), form) * (quilt * 1.25 * padded));
-		hollow *= 1.0 - 0.58 * padded * smoothstep(0.36, 0.50, abs(quilt));
+		float slack = held_noise(round_arm * 1.25 + sleeve * vec2(17.0, -11.0) + 4.0);
+		float drape = held_noise(round_arm * 2.1 + sleeve * vec2(-31.0, 38.0) + 11.0);
+		// A crease is the sharp bottom between two soft rolls.
+		float crumple = abs(held_noise(round_arm * 1.7 + sleeve * vec2(46.0, 29.0) + 27.0) * 2.0 - 1.0);
+		float worked = smoothstep(0.30, 0.70, held_noise(round_arm * 1.4 + sleeve * 13.0 + 51.0));
+		float cuff = smoothstep(0.012, 0.040, sleeve) * (1.0 - smoothstep(0.055, 0.130, sleeve));
+		float pleat = 0.5 + 0.5 * sin(sleeve * 170.0 + 6.0 * wander + 3.0 * round_arm.x);
+		float slung = smoothstep(0.015, 0.070, sleeve);
+		float cloth = (slack * 0.0090 + drape * 0.0046 + sqrt(crumple + 0.02) * 0.0052 * worked) * slung + pleat * wander * 0.0022 * cuff;
+		vec3 fall = (a * dFdx(cloth) + b * dFdy(cloth)) * (side / max(abs(dot(px, a)), 1e-9));
+		n = normalize(n - fall * min(1.0, 0.60 / max(length(fall), 1e-4)));
+		hollow = 1.0 - 0.22 * smoothstep(0.62, 0.20, 0.55 * slack + 0.45 * drape) - 0.16 * cuff * smoothstep(0.45, 0.05, pleat);
+		hollow *= 1.0 - 0.42 * worked * slung * (1.0 - smoothstep(0.0, 0.22, crumple));
 	}
 	NORMAL = n;
 
@@ -129,6 +139,8 @@ void fragment() {
 	// Handling scuffs the glove pale on its knuckles and pads and leaves the dirt in its seams.
 	float scuffed = smoothstep(0.30, 0.95, dirt + 0.5 * (broad - 0.5) + 0.35 * (fine - 0.5));
 	vec3 base = cloth_tint * mix(mix(0.36, 0.60, jacket), 1.18, pit) * mix(0.80, 1.18, broad) * mix(0.84, 1.14, fine);
+	// Charcoal canvas with a breath of olive, worn unevenly: grey rubs through on the rolls and never in a line.
+	base = mix(base, vec3(luma(base)) * vec3(0.76, 0.75, 0.64), 0.78 * jacket);
 	// Old leather folds in fine closed creases; the hand has polished what stands between them.
 	float fold = abs(held_noise(rest.xy * 128.0 + rest.zz * 91.0) * 2.0 - 1.0);
 	float crease = (1.0 - smoothstep(0.02, 0.30, fold)) * smoothstep(0.35, 0.80, broad) * (1.0 - jacket);

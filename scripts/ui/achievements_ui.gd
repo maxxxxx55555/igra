@@ -131,10 +131,9 @@ static func make_card(entry: Dictionary) -> PanelContainer:
 	row.add_theme_constant_override("separation", 16)
 	card.add_child(row)
 
-	var medal_id := String(entry.get("id", "")).trim_prefix("ach_")
-	var path := String(entry.get("badge", "res://assets/textures/icons_v2/ach_medal_v2_%s_96.png" % medal_id))
+	var path := String(entry.get("badge", "res://assets/textures/badges/badge_%s_128.webp" % String(entry.get("id", ""))))
 	if not ResourceLoader.exists(path):
-		path = "res://assets/textures/badges/badge_%s_128.webp" % String(entry.get("id", ""))
+		path = "res://assets/textures/icons_v2/ach_medal_v2_01_96.png"
 	var medal := TextureRect.new()
 	medal.custom_minimum_size = Vector2(44, 44)
 	medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER

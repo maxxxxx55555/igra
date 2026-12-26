@@ -28,7 +28,7 @@ const SLOT_SIZE := Vector2(48.0, 56.0)
 const SLOT_GAP: float = 8.0
 const BAG_SIDE: float = 56.0
 
-const COL_TEXT_SUB := Color("#e8ecef")
+const COL_TEXT_SUB := Color("#cfc8ba")
 const COL_TEXT_HOT := Color("#f2c977")
 const REST := Color(1.0, 1.0, 1.0, 0.94)
 ## Over one on purpose: the rim and the pictogram flash, the glass takes the sodium of PRESSED behind it. Nothing grows, so no gap closes.
@@ -43,7 +43,9 @@ const COLUMN_TOP: float = 0.37
 ## How far the card with the task reaches in from the right on such a phone, in its own pixels, with a gap.
 const CARD_SIDE: float = 152.0
 const CELLS: Array[StringName] = [&"BtnAttack", &"BtnInteract", &"BtnStealth", &"BtnSprint", &"BtnFlash", &"BtnUV", &"BtnStrobe", &"BtnInventory",
-	&"BtnPause", &"LogToggle", &"BtnMelee", &"BtnDodge", &"BtnReload", &"BtnJump", &"BtnWheel", &"BtnWorkbench", &"MapButton", &"Slot", &"SlotHeld"]
+	&"BtnPause", &"LogToggle", &"BtnMelee", &"BtnDodge", &"BtnReload", &"BtnJump", &"BtnWheel", &"BtnWorkbench", &"MapButton", &"Slot", &"SlotHeld", &"BtnFlashOn",
+	&"Item_pistol", &"Item_rifle", &"Item_shotgun", &"Item_flashlight", &"Item_battery", &"Item_battery_l2", &"Item_medkit", &"Item_molotov",
+	&"Item_firework", &"Item_noise_bomb", &"Item_serum", &"Item_lockpick", &"Item_makeshift_lamp", &"Item_repair_kit"]
 ## No key round these: the picture fills the square that takes the finger.
 const BARE: Array[StringName] = [&"BtnInventory", &"BtnPause", &"LogToggle", &"MapButton"]
 
@@ -69,6 +71,8 @@ static func face(node_name: StringName) -> AtlasTexture:
 		cell.region = Rect2(Vector2(index % CELL_COLUMNS, floorf(float(index) / CELL_COLUMNS)) * CELL_PX, Vector2.ONE * CELL_PX)
 		if node_name in BARE:
 			cell.region = cell.region.grow(-22.0)
+		elif node_name in [&"Slot", &"SlotHeld"] or String(node_name).begins_with("Item_"):  # two pixels to a unit of the slot
+			cell.region = cell.region.grow_individual(-16.0, -8.0, -16.0, -8.0)
 		_faces[node_name] = cell
 	return _faces[node_name]
 
@@ -85,7 +89,7 @@ static func etch(b: BaseButton, node_name: StringName, diameter: float = 0.0) ->
 		glow.bg_color = PRESSED
 		glow.set_corner_radius_all(ceili(diameter * 0.5))
 		glow.corner_detail = 16
-		glow.set_expand_margin_all(-diameter * RIM_INSET)
+		glow.set_expand_margin_all(2.0 - diameter * RIM_INSET)  # a thin rim of sodium looks out from under the key
 		b.add_theme_stylebox_override(&"pressed", glow)
 		b.add_theme_stylebox_override(&"hover_pressed", glow)
 	var ring := StyleBoxFlat.new()

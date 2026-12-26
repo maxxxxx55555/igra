@@ -1,5 +1,5 @@
 extends Label
-## District power restores warmth; this is not a separate survival meter. It is news, not a gauge: it speaks once, when a street warms up.
+## District power restores warmth; this is not a separate survival meter. It is news, not a gauge: it speaks once, when a street is warm at last.
 
 const _FADE := preload("res://scripts/ui/hud_fade.gd")
 const HOLD_SEC: float = 8.0
@@ -52,5 +52,5 @@ func _refresh(news: bool = false) -> void:
 	text = LocalizationManager.t("THERMAL_LABEL") + ": " + state_text
 	tooltip_text = text
 	add_theme_color_override("font_color", ink)
-	if news and changed and current != &"cold":
+	if news and changed and current == &"warm":
 		_FADE.show_for([self], HOLD_SEC, 0.0, false, "modulate:a")

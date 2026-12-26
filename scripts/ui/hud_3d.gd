@@ -44,26 +44,9 @@ class _EyeGauge extends Control:
 		draw_rect(Rect2(0.0, 0.0, size.x * clampf(ratio, 0.0, 1.0), 2.0), UnslopVisualTheme.visibility_bar_color(ratio))
 
 
-## Behind the count of the rounds: the same plate, a cartridge, and the magazine as a line that empties.
-class _Magazine extends Control:
-	var left := 1.0
-
-	func _draw() -> void:
-		var h := size.y
-		draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(size.x - 4.0, 0), Vector2(size.x, 4), Vector2(size.x, h), Vector2(4, h), Vector2(0, h - 4.0)]), _StatPlate.PLATE)
-		draw_rect(Rect2(0, 0, size.x - 4.0, 1), Color(0.80, 0.86, 0.90, 0.30))
-		var brass := ThemeProvider.COLOR_SODIUM if left > 0.25 else HP_LOW
-		var foot := Vector2(12.0, h * 0.5 + 6.0)
-		draw_colored_polygon(PackedVector2Array([foot + Vector2(-3, 0), foot + Vector2(-3, -10), foot + Vector2(-1.6, -14), foot + Vector2(0, -16),
-			foot + Vector2(1.6, -14), foot + Vector2(3, -10), foot + Vector2(3, 0)]), brass)
-		draw_rect(Rect2(foot + Vector2(-3.6, 1.2), Vector2(7.2, 1.8)), brass)
-		draw_rect(Rect2(4, h - 3, size.x - 8.0, 2), Color(0.0, 0.0, 0.0, 0.70))
-		draw_rect(Rect2(4, h - 3, (size.x - 8.0) * clampf(left, 0.0, 1.0), 2), brass)
-
-
 ## One row of the status: a dark bevelled plate with a sign in its cap and a channel for the bar.
 class _StatPlate extends Control:
-	const PLATE := Color(0.016, 0.024, 0.032, 0.66)
+	const PLATE := Color(0.026, 0.030, 0.034, 0.62)
 	var glyph: StringName
 	var bar_h := 5.0
 	var ink := Color.WHITE
@@ -74,29 +57,26 @@ class _StatPlate extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var cut := 4.0
+		var cut := 5.0
 		var w := size.x
 		var h := size.y
-		draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w - cut, 0), Vector2(w, cut), Vector2(w, h), Vector2(cut, h), Vector2(0, h - cut)]), PLATE)
-		draw_rect(Rect2(0, 0, w - cut, 1), Color(0.80, 0.86, 0.90, 0.30))
-		draw_rect(Rect2(cut, h - 1, w - cut, 1), Color(0.0, 0.0, 0.0, 0.55))
-		draw_rect(Rect2(0, 0, 2, h - cut), ink)
+		draw_colored_polygon(PackedVector2Array([Vector2(cut, 0), Vector2(w - cut, 0), Vector2(w, cut), Vector2(w, h - cut), Vector2(w - cut, h), Vector2(cut, h),
+			Vector2(0, h - cut), Vector2(0, cut)]), PLATE)
+		draw_rect(Rect2(cut, 0, w - cut * 2.0, 1), Color(0.80, 0.79, 0.74, 0.22))
 		var channel := Rect2(BAR_CAP - 1.0, (h - bar_h) * 0.5 - 1.0, BAR_LEN + 2.0, bar_h + 2.0)
-		draw_rect(channel, Color(0.0, 0.0, 0.0, 0.72))
-		draw_rect(Rect2(channel.position + Vector2(0, channel.size.y), Vector2(channel.size.x, 1)), Color(0.80, 0.86, 0.90, 0.16))
+		draw_rect(channel, Color(0.0, 0.0, 0.0, 0.78))
+		draw_rect(Rect2(channel.position + Vector2(0, channel.size.y), Vector2(channel.size.x, 1)), Color(0.80, 0.79, 0.74, 0.14))
 		var c := Vector2(BAR_CAP * 0.5 + 0.5, h * 0.5)
 		match glyph:
 			&"health":
 				draw_rect(Rect2(c.x - 2.0, c.y - 6.0, 4.0, 12.0), ink)
 				draw_rect(Rect2(c.x - 6.0, c.y - 2.0, 4.0, 4.0), ink)
 				draw_rect(Rect2(c.x + 2.0, c.y - 2.0, 4.0, 4.0), ink)
-			&"charge":
-				draw_rect(Rect2(c.x - 7.0, c.y - 4.0, 12.0, 8.0), ink)
-				draw_rect(Rect2(c.x + 5.0, c.y - 2.0, 2.0, 4.0), ink)
-				draw_rect(Rect2(c.x - 5.5, c.y - 2.5, 9.0, 5.0), Color(PLATE, 1.0))
-				draw_rect(Rect2(c.x - 4.5, c.y - 1.5, 4.0, 3.0), ink)
-			&"breath":
+			&"charge":  # the same bolt as on the battery of the quick bar
 				draw_colored_polygon(PackedVector2Array([c + Vector2(2, -7), c + Vector2(-5, 1.5), c + Vector2(-0.6, 1.5), c + Vector2(-2, 7), c + Vector2(5, -1.5), c + Vector2(0.6, -1.5)]), ink)
+			&"breath":  # two strides
+				for x: float in [-5.0, 1.0]:
+					draw_colored_polygon(PackedVector2Array([c + Vector2(x - 1.0, -5), c + Vector2(x + 1.4, -5), c + Vector2(x + 5.0, 0), c + Vector2(x + 1.4, 5), c + Vector2(x - 1.0, 5), c + Vector2(x + 2.4, 0)]), ink)
 
 var _vis_gauge: _EyeGauge
 ## Modal isolation: a single dim layer behind UIManager's screens (layer 10).
@@ -410,7 +390,9 @@ var _status_icons: Dictionary = {}  # {int: Control}
 ## changing the touch scale. Debuff icons have a separate lane on the right.
 func _layout_status() -> void:
 	var stack: Control = $TopLeft
-	stack.position = Vector2(40.0 + _safe_area_inset.x, 16.0 + _safe_area_inset.y)
+	# The first plate starts inside the rounded corner of a 20:9 screen, whether the phone reports the corner as a cut-out or not.
+	var corner := Vector2(14.0, 6.0) * smoothstep(1.8, 2.15, get_viewport().get_visible_rect().size.aspect()) if has_touch_ui() else Vector2.ZERO
+	stack.position = Vector2(40.0, 16.0) + corner + Vector2(_safe_area_inset.x, _safe_area_inset.y)
 	_active_rows = -1
 	_fit_status_rows()
 	if is_instance_valid(_status_row):
@@ -845,7 +827,7 @@ func _hold_reticle(held: bool) -> void:
 	if held == _reticle_held:
 		return
 	_reticle_held = held
-	_FADE.settle([_crosshair, ammo_val], 1.0 if held else 0.0, "self_modulate:a")
+	_FADE.settle([_crosshair, ammo_val, _reserve], 1.0 if held else 0.0, "self_modulate:a")
 
 
 var _reticle_weapon: WeaponBase
@@ -1187,6 +1169,15 @@ var _pubg_layout_report: Dictionary = {}
 func _apply_button_size() -> void:
 	var factor := clampf(float(SettingsManager.get_setting("button_size", 1.0)), UiScale.min_touch() / TOUCH_BTN.x, 2.0)
 	_place_action_cluster(factor)
+	_light_flash_key()
+
+## The torch on its key burns amber while the one in the hand does, and is plain steel when that is off.
+func _light_flash_key() -> void:
+	var key := get_node_or_null("BottomRight/BtnFlash") as Button
+	var player := GameManager.player
+	if key != null and has_touch_ui():
+		var burns: bool = is_instance_valid(player) and "flashlight_enabled" in player and bool(player.flashlight_enabled)
+		key.icon = _PUBG_TOUCH.face(&"BtnFlashOn" if burns else &"BtnFlash")
 
 ## A phone rotation (or the windowed touch audit) must rebuild absolute arcs,
 ## not just scale the old corner cluster.
@@ -1301,14 +1292,13 @@ func _place_ammo_above_row(vp: Vector2) -> void:
 	caption.size.y = line
 	ammo_val.position.y = line
 	ammo_val.size.y = ceilf(ammo_val.get_combined_minimum_size().y)
-	for label: Label in [caption, ammo_val]:
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var half: float = (ammo.offset_right - ammo.offset_left) * 0.5
-	ammo.offset_bottom = row.position.y - 14.0 - vp.y
+	ammo.offset_bottom = row.position.y - 6.0 - vp.y
 	ammo.offset_top = ammo.offset_bottom - line - ammo_val.size.y
 	ammo.offset_left = row.get_center().x - half - vp.x
 	ammo.offset_right = ammo.offset_left + half * 2.0
-	_seat_magazine()
+	_seat_rounds()
 
 
 func _tidy_touch_captions() -> void:
@@ -1452,9 +1442,9 @@ func _seat_value(value: Label) -> void:
 
 func _add_captions() -> void:
 	var data := [
-		[LocalizationManager.t("HUD_BATTERY"), $TopLeft/Bat, &"charge", Color("#f0b04a")],
+		[LocalizationManager.t("HUD_BATTERY"), $TopLeft/Bat, &"charge", Color("#d8a95c")],
 		[LocalizationManager.t("HUD_HP"), $TopLeft/HP, &"health", HP_WELL],
-		[LocalizationManager.t("HUD_STAMINA"), $TopLeft/Stam, &"breath", Color("#8fc3d6")]
+		[LocalizationManager.t("HUD_STAMINA"), $TopLeft/Stam, &"breath", Color("#9fb4ba")]
 	]
 	var outline_col := Color(0.0235294, 0.0588235, 0.0745098, 1.0)
 	for d in data:
@@ -1512,11 +1502,11 @@ func _add_captions() -> void:
 	_layout_extra_rows()
 
 
-const HP_WELL := Color("#46c283")
-const HP_WORN := Color("#e0a63c")
-const HP_LOW := Color("#e23a42")
+const HP_WELL := Color("#9dab6c")
+const HP_WORN := Color("#cf9446")
+const HP_LOW := Color("#cc4a45")
 
-## Emerald while there is plenty, through amber, crimson when it is about to end; the number and the beat say it without colour.
+## Olive while there is plenty, through amber, a dull crimson when it is about to end; the number and the beat say it without colour.
 func _ink_health() -> void:
 	var ink := HP_LOW.lerp(HP_WORN, smoothstep(_LOW_HP, 0.45, _hp)).lerp(HP_WELL, smoothstep(0.45, 0.65, _hp))
 	hp_fill.modulate = ink
@@ -1562,7 +1552,7 @@ class _BatteryPips extends Control:
 func _bar_h(row: Node) -> float:
 	if not has_touch_ui():
 		return 3.0
-	return 9.0 if row == _hp_row else BAR_H
+	return 12.0 if row == _hp_row else 9.0 if row == $TopLeft/Bat else 6.0
 
 
 func _add_battery_pips() -> void:
@@ -1597,7 +1587,7 @@ func _finish_rows(hp_ratio: float, bat_ratio: float) -> void:
 
 func _combat_items() -> Array:
 	var caption := get_node_or_null("AmmoCounter/AmmoCaption")
-	return [caption] if _reticle_held else [_crosshair, caption, ammo_val]
+	return [caption] if _reticle_held else [_crosshair, caption, ammo_val, _reserve]
 
 ## The combat HUD shows on a shot, a hit, a change of ammunition or an enemy in the aim, and fades five seconds after the last of them.
 func _wake_combat() -> void:
@@ -1619,7 +1609,7 @@ func _setup_number_fonts() -> void:
 	caption.add_theme_font_size_override("font_size", 14)
 	caption.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
 	_status_shadow(caption)
-	ammo_val.add_theme_font_size_override("font_size", 24)
+	ammo_val.add_theme_font_size_override("font_size", 32)
 
 func _apply_text_outlines() -> void:
 	var outline_col := Color(0.0235294, 0.0588235, 0.0745098, 1.0)
@@ -2466,7 +2456,9 @@ func _on_player_hiding_changed(hiding: bool) -> void:
 	_hide_overlay.visible = hiding
 
 func _on_ammo_changed(current: int, reserve: int) -> void:
-	ammo_val.text = "%d / %d" % [current, reserve]
+	ammo_val.text = str(current)
+	if _reserve != null:
+		_reserve.text = "/ %d" % reserve
 	if current != _ammo_current:
 		_wake_combat()
 	_ammo_current = current
@@ -2496,9 +2488,9 @@ func _poll_weapon_state() -> void:
 	if present and "current_ammo" in weapon and "max_ammo" in weapon:
 		var rounds := int(weapon.get("current_ammo"))
 		var left := float(rounds) / maxi(1, int(weapon.get("max_ammo")))
-		if _magazine != null and left != _magazine.left:
-			_magazine.left = left
-			_magazine.queue_redraw()
+		if (left <= 0.25) != _rounds_low:
+			_rounds_low = left <= 0.25
+			ammo_val.add_theme_color_override("font_color", HP_LOW.lightened(0.25) if _rounds_low else _ROUNDS_INK)
 		_on_ammo_changed(rounds, ProgressTracker.ammo)
 	elif _ammo_current >= 0:
 		# The weapon went away mid-run; drop the stale reading rather than
@@ -2636,22 +2628,42 @@ func _find_player_weapon(player: Node) -> Node:
 			return child
 	return null
 
-var _magazine: _Magazine
+const _ROUNDS_INK := Color("#ebe5d8")
+var _reserve: Label
+var _rounds_low := false
 
-func _seat_magazine() -> void:
-	if _magazine == null:
-		_magazine = _Magazine.new()
-		_magazine.name = "Magazine"
-		_magazine.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ammo_val.get_parent().add_child(_magazine)
-		ammo_val.get_parent().move_child(_magazine, 0)
-		ammo_val.minimum_size_changed.connect(_seat_magazine)
-	# The plate follows the digits; the cartridge has its own place before the first of them.
-	var digits := ammo_val.get_minimum_size().x
-	var first := (ammo_val.size.x - digits) * (0.5 if ammo_val.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER else 1.0)
-	_magazine.position = ammo_val.position + Vector2(first - 26.0, 0.0)
-	_magazine.size = Vector2(digits + 36.0, ammo_val.size.y + 5.0)
-	_magazine.visible = _weapon_present
+## The count has two voices and no plate: the magazine large, what the bag still holds small and quiet behind it. A soft shadow keeps both
+## readable over a lamp on a wet street.
+func _seat_rounds() -> void:
+	if _reserve == null:
+		_reserve = Label.new()
+		_reserve.name = "AmmoReserve"
+		_reserve.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_reserve.add_theme_font_override("font", ThemeProvider.mono_font())
+		_reserve.add_theme_font_size_override("font_size", 18)
+		_reserve.add_theme_color_override("font_color", Color("#b9b3a5"))
+		ammo_val.get_parent().add_child(_reserve)
+		var heavy := FontVariation.new()
+		heavy.base_font = ThemeProvider.mono_font()
+		heavy.variation_embolden = 0.7
+		ammo_val.add_theme_font_override("font", heavy)
+		for label: Label in [ammo_val, _reserve]:
+			_status_shadow(label)
+			label.add_theme_constant_override("outline_size", 0)
+			label.add_theme_constant_override("shadow_outline_size", 6)
+			label.minimum_size_changed.connect(_seat_rounds)
+		ammo_val.add_theme_color_override("font_color", _ROUNDS_INK)
+	_reserve.visible = _weapon_present
+	var big := ammo_val.get_minimum_size().x
+	var small := _reserve.get_minimum_size().x
+	var room: float = ammo_val.get_parent_control().size.x
+	var first := (room - big - 7.0 - small) * (0.5 if has_touch_ui() else 1.0)
+	ammo_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	ammo_val.position.x = first
+	ammo_val.size.x = big
+	var rise := ammo_val.get_theme_font("font").get_ascent(ammo_val.get_theme_font_size("font_size")) - _reserve.get_theme_font("font").get_ascent(_reserve.get_theme_font_size("font_size"))
+	_reserve.position = Vector2(first + big + 7.0, ammo_val.position.y + rise)
+	_reserve.size = _reserve.get_minimum_size()
 
 
 func _apply_ammo_caption() -> void:
@@ -2661,7 +2673,7 @@ func _apply_ammo_caption() -> void:
 		caption.visible = false  # the count over the gun in the hands says what it counts
 	if ammo_val != null:
 		ammo_val.visible = _weapon_present
-		_seat_magazine()
+		_seat_rounds()
 
 func _tween_fill(cr: TextureRect, ratio: float) -> void:
 	var target: float = clampf(ratio, 0.0, 1.0) * BAR_LEN
@@ -2923,7 +2935,7 @@ func _setup_slot_placeholders() -> void:
 		# forever zero. A permanent "0" next to a slot that works reads as broken;
 		# the badge only means something for the five item slots.
 		badge.visible = item_id != &"flashlight"
-		badge.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
+		badge.add_theme_color_override("font_color", _ROUNDS_INK)
 		badge.add_theme_font_override("font", ThemeProvider.mono_font())
 		badge.add_theme_font_size_override("font_size", 12)
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -2991,6 +3003,7 @@ func _refresh_hands(_change: Variant = null) -> void:
 			_reticle_weapon = _change as WeaponBase
 			_track_reticle(_reticle_weapon)
 		_refresh_slot_badges()
+		_light_flash_key()
 		_mark_equipped(_QUICK_SLOTS.held_item(get_tree().get_first_node_in_group("player")))
 
 func _mark_equipped(item: StringName, refresh: bool = false) -> void:
@@ -3009,8 +3022,7 @@ func _mark_equipped(item: StringName, refresh: bool = false) -> void:
 		slot.set_meta(_QUICK_SLOTS.HELD, selected)
 		var art := slot.get_node_or_null("IconParent") as CanvasItem
 		if art != null:
-			# The pictures are dark steel: they are lifted off their plate.
-			art.modulate = Color(2.1, 1.95, 1.7) if selected else Color(1.7, 1.75, 1.8, 0.92)
+			art.modulate = Color(1.10, 1.0, 0.82) if selected else Color(1.0, 1.0, 1.0, 0.90)
 		if selected and not refresh:
 			_QUICK_SLOTS.pulse(slot, _reduce_motion)
 
@@ -3087,7 +3099,7 @@ func _refresh_slot_badges() -> void:
 		if art != null and art.get_meta(&"item", &"") != shown:
 			for child in art.get_children():
 				child.queue_free()
-			ITEM_ICONS.draw_icon(art, shown, 38.0)
+			_QUICK_SLOTS.draw_mark(art, shown)
 			art.set_meta(&"item", shown)
 		badge.text = _QUICK_SLOTS.count_text(shown, player)
 		badge.visible = shown != &"flashlight"
@@ -3198,12 +3210,11 @@ func _place_log_button() -> void:
 	var btn := get_node_or_null("LogToggle") as Button
 	if btn == null:
 		return
-	var unit := _Sheet.sheet_scale(get_viewport())
-	var side := maxf(UiScale.min_touch(), ceilf(48.0 * unit))
+	var side := _TOUCH_LAYOUT.pause_extent(get_viewport())
 	var slot := _TOUCH_LAYOUT.log_rect(get_viewport(), UiScale.insets(get_viewport().get_visible_rect().size), side)
 	btn.position = slot.position
 	btn.size = slot.size
-	# The same quiet line as Pause, on the other side of the radar.
+	# The same quiet round as Pause, on the other side of the radar.
 	_PUBG_TOUCH.etch(btn, &"LogToggle")
 	btn.queue_redraw()
 

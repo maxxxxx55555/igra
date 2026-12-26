@@ -23,7 +23,23 @@ static func glass(bar: HBoxContainer) -> void:
 		for cell: Node in bar.get_children():
 			if cell is Control and (cell as Control).visible:
 				var face := PubgTouchArcLayout.face(&"SlotHeld" if cell.get_meta(HELD, false) else &"Slot")
-				bar.draw_texture_rect_region(face.atlas, (cell as Control).get_rect().grow(1.0), face.region.grow_individual(-16.0, -8.0, -16.0, -8.0)))
+				bar.draw_texture_rect_region(face.atlas, (cell as Control).get_rect().grow(1.0), face.region))
+
+## What lies in a cell: a silhouette from the same picture as the plate under it, so a full row still goes out in one batch.
+static func draw_mark(art: Control, item_id: StringName) -> void:
+	var face := PubgTouchArcLayout.face(StringName("Item_" + ItemDatabase.ICON_ALIASES.get(item_id, item_id)))
+	if face == null:  # nothing else can be bound today; the painted picture of the bag is the answer to a new item
+		preload("res://scripts/ui/item_icons.gd").draw_icon(art, item_id, 38.0)
+		return
+	var mark := TextureRect.new()
+	mark.name = "Mark_" + item_id
+	mark.texture = face
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.position = -art.position - Vector2.ONE
+	mark.size = PubgTouchArcLayout.SLOT_SIZE + Vector2(2.0, 2.0)
+	art.add_child(mark)
 
 ## The answer to a tap or a key: the item gives under the finger and springs back. The art moves, not the
 ## cell, because the bar's container owns the cell. Reduce UI Motion keeps it still.
