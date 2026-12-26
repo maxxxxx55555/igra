@@ -678,10 +678,9 @@ func _refresh_district_ambience() -> void:
 
 ## Let proximity cues carry a long standoff between phrases. Combat still rotates without a rest.
 func _on_bed_done() -> void:
-	if not _wanted_path.is_empty():
-		return
 	if mood == Mood.BATTLE:
-		set_mood(Mood.BATTLE, false, true)
+		if _wanted_path.is_empty():  # else the next battle track is on its way from the disk
+			set_mood(Mood.BATTLE, false, true)
 	elif mood in [Mood.AMBIENT, Mood.TENSION] and not _resting:
 		_resting = true
 		if is_instance_valid(_fade):
@@ -689,8 +688,8 @@ func _on_bed_done() -> void:
 		_fade = _new_fade()
 		_fade.tween_property(_active, "volume_linear", 0.0, REST_FADE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		_fade.tween_callback(_retire.bind(_active))
-		# Count the quiet interval after both the bed and the slower stem have faded.
-		_bed_timer.start(STEM_BREATH + randf_range(REST_MIN, REST_MAX))
+		# At least REST_MIN of quiet is left after the slower stem has faded, too. A track still on its way from the disk ends the rest.
+		_bed_timer.start(randf_range(STEM_BREATH + REST_MIN, REST_FADE + REST_MAX))
 	elif mood == Mood.TENSION:
 		set_mood(Mood.TENSION, false, true)
 	else:

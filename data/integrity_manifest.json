@@ -204,7 +204,7 @@
   "res://scripts/systems/light_limiter.gd": "f48ac5c4389925d3b2b0cb4ae42855da1adc2a8cdd3d4757d1e2715dc2442cbf",
   "res://scripts/systems/local_leaderboard.gd": "3a2b02b30e3d99fe922eede25226e5a9c00246a271cca8d2fff4aa6ba006f199",
   "res://scripts/systems/loot_table.gd": "b1c2ee3d5d8b0f7406a3840b672d0b8bd3a6a46537cb4b7a4663fd548c10d0c7",
-  "res://scripts/systems/music_manager.gd": "d563c31498a42baca7a7a91cade1bb0fb24dc6ea637b2a9adca63ee1057a31af",
+  "res://scripts/systems/music_manager.gd": "8651860ea706cf67b117e1db98c97de1ce702127e7e75c7902fdc68e781b3075",
   "res://scripts/systems/new_game_plus.gd": "ec5abe9869bbd9e3ccd6b713c8cb35cc8047e0ef74d7748b8fd8ed0366c9ab6d",
   "res://scripts/systems/noise_propagation.gd": "46d8cec90290f2e764c025de8f1d647a48d911edb8c06cb990acd0f2edac3c94",
   "res://scripts/systems/object_pool.gd": "4e6bd714733109c7bdce75a4161ebed3d98855c79e114e9f70bee6dfb36067b6",
