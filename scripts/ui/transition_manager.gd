@@ -23,7 +23,11 @@ func _fade_to(alpha: float, duration: float) -> void:
 	if not is_inside_tree() or not is_instance_valid(rect):
 		return
 	_stop_fade()
+	if duration <= 0.0 or (is_instance_valid(SettingsManager) and bool(SettingsManager.get_setting("reduce_ui_motion", false))):
+		rect.color.a = alpha
+		return
 	var tween := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.set_ignore_time_scale(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_fade_tween = tween
 	tween.tween_property(rect, "color:a", alpha, duration)
 	# A killed tween does not emit finished. A superseded fade must still release its caller.

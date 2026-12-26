@@ -81,6 +81,18 @@ public final class MapRewardAds extends GodotPlugin {
     private static final long MAX_CACHE_MS = 45 * 60_000;
     private static final long LOAD_TIMEOUT_MS = 20_000;
 
+    static boolean isCacheFresh(long cachedAtMs, long nowMs, long maxAgeMs) {
+        return cachedAtMs >= 0 && nowMs >= cachedAtMs && (nowMs - cachedAtMs) < maxAgeMs;
+    }
+
+    static boolean shouldRetryLoad(boolean invalidRequest, boolean showing) {
+        return !invalidRequest && !showing;
+    }
+
+    static boolean canConsumeReward(String stored, String requested) {
+        return stored != null && requested != null && requested.matches("[0-9a-f]{32}") && stored.equals(requested);
+    }
+
     // Bound both the delay and total background work from one user tap.
     static final class Backoff {
         private static final long[] DELAYS = {5_000, 15_000, 45_000, 45_000};
@@ -181,6 +193,10 @@ public final class MapRewardAds extends GodotPlugin {
         runOnUi(() -> {
             if (destroyed) return;
             foreground = true;
+            if (cached != null && !isCacheFresh(cachedAt, SystemClock.elapsedRealtime(), MAX_CACHE_MS)) {
+                cached = null;
+                cachedUnit = null;
+            }
             if (retryUnit != null && pending == null && !ui.hasCallbacks(retryLoad)) schedulePreload(retryUnit);
         });
     }
@@ -210,7 +226,7 @@ public final class MapRewardAds extends GodotPlugin {
                 reviews.requestReviewFlow().addOnCompleteListener(activity, task -> {
                     MapRewardAds bridge = ref.get();
                     if (bridge == null || bridge.destroyed || bridge.reviewTicket != ticket) return;
-                    if (!task.isSuccessful()) {
+                    if (!task.isSuccessful() || task.isCanceled() || bridge.liveActivity() != activity || !bridge.foreground) {
                         bridge.clearReview();
                         return;
                     }
@@ -461,13 +477,21 @@ public final class MapRewardAds extends GodotPlugin {
                 request.failure = "timeout";
                 complete(request, false);
             }, request, Request.MAX_SESSION_MS);
-            Session session = new Session(this, liveActivity(), request);
+            Activity currentActivity = liveActivity();
+            if (currentActivity == null) {
+                request.failure = "no_activity";
+                complete(request, false);
+                return;
+            }
+            Session session = new Session(this, currentActivity, request);
             session.run((bridge, activity) -> {
                 if (!validUnit(unit, testMode, activity)) {
+                    request.failure = "invalid_unit";
                     bridge.complete(request, false);
                     return;
                 }
                 if (!bridge.isOnline()) {
+                    request.failure = "offline";
                     bridge.loadFailed(request);
                     return;
                 }
@@ -477,67 +501,97 @@ public final class MapRewardAds extends GodotPlugin {
     }
 
     private static void requestConsent(Session session, Activity activity) {
-        ConsentInformation consent = UserMessagingPlatform.getConsentInformation(activity);
         session.run((bridge, owner) -> {
+            ConsentInformation consent;
+            try {
+                consent = UserMessagingPlatform.getConsentInformation(owner);
+            } catch (RuntimeException | LinkageError unavailable) {
+                session.request.failure = "consent_error";
+                bridge.complete(session.request, false);
+                return;
+            }
             if (bridge.consentUpdated) {
                 bridge.startAd(session, owner, consent);
                 return;
             }
-            consent.requestConsentInfoUpdate(
-                    owner, new ConsentRequestParameters.Builder().build(),
-                    () -> session.run((current, window) -> {
-                        current.updatePrivacy(window, consent);
-                        UserMessagingPlatform.loadAndShowConsentFormIfRequired(window, error ->
-                                session.run((live, host) -> {
-                                    live.updatePrivacy(host, consent);
-                                    live.consentUpdated = error == null;
-                                    live.startAd(session, host, consent);
-                                }));
-                    }),
-                    error -> session.run((current, window) -> {
-                        current.updatePrivacy(window, consent);
-                        current.startAd(session, window, consent);
-                    }));
+            try {
+                consent.requestConsentInfoUpdate(
+                        owner, new ConsentRequestParameters.Builder().build(),
+                        () -> session.run((current, window) -> {
+                            current.updatePrivacy(window, consent);
+                            try {
+                                UserMessagingPlatform.loadAndShowConsentFormIfRequired(window, error ->
+                                        session.run((live, host) -> {
+                                            live.updatePrivacy(host, consent);
+                                            live.consentUpdated = error == null;
+                                            live.startAd(session, host, consent);
+                                        }));
+                            } catch (RuntimeException | LinkageError unavailable) {
+                                session.request.failure = "consent_error";
+                                current.complete(session.request, false);
+                            }
+                        }),
+                        error -> session.run((current, window) -> {
+                            current.updatePrivacy(window, consent);
+                            if (!current.isOnline()) session.request.failure = "offline";
+                            current.startAd(session, window, consent);
+                        }));
+            } catch (RuntimeException | LinkageError unavailable) {
+                session.request.failure = "consent_error";
+                bridge.complete(session.request, false);
+            }
         });
     }
 
     private void startAd(Session session, Activity activity, ConsentInformation consent) {
         Request request = session.request;
         if (!consent.canRequestAds()) {
+            request.failure = isOnline() ? "consent_denied" : "offline";
             clearPreload();
             complete(request, false);
             return;
         }
         if (!isOnline()) {
+            request.failure = "offline";
             loadFailed(request);
             return;
         }
         if (adsInitialized) {
             loadOrShow(session, activity);
         } else {
-            MobileAds.initialize(activity.getApplicationContext(), status ->
-                    session.run((bridge, host) -> {
-                        bridge.adsInitialized = status != null;
-                        if (bridge.adsInitialized) bridge.loadOrShow(session, host);
-                        else bridge.complete(request, false);
-                    }));
+            try {
+                MobileAds.initialize(activity.getApplicationContext(), status ->
+                        session.run((bridge, host) -> {
+                            bridge.adsInitialized = status != null;
+                            if (bridge.adsInitialized) bridge.loadOrShow(session, host);
+                            else {
+                                request.failure = "sdk_unavailable";
+                                bridge.complete(request, false);
+                            }
+                        }));
+            } catch (RuntimeException | LinkageError unavailable) {
+                request.failure = "sdk_unavailable";
+                complete(request, false);
+            }
         }
     }
 
     private void loadOrShow(Session session, Activity activity) {
         Request request = session.request;
         if (!foreground || !isOnline()) {
+            request.failure = isOnline() ? "background" : "offline";
             loadFailed(request);
             return;
         }
         if (!request.preload() && cached != null && request.unit.equals(cachedUnit)
-                && SystemClock.elapsedRealtime() - cachedAt < MAX_CACHE_MS) {
+                && isCacheFresh(cachedAt, SystemClock.elapsedRealtime(), MAX_CACHE_MS)) {
             RewardedAd ad = cached;
             clearPreload();
             show(session, ad);
             return;
         }
         cached = null;
+        cachedUnit = null;
         load(session, activity.getApplicationContext());
     }
 
@@ -570,10 +624,15 @@ public final class MapRewardAds extends GodotPlugin {
 
             @Override public void onAdFailedToLoad(LoadAdError error) {
                 session.run((bridge, activity) -> {
+                    boolean invalidRequest = error != null && error.getCode() == AdRequest.ERROR_CODE_INVALID_REQUEST;
                     if (error != null && error.getCode() == AdRequest.ERROR_CODE_NO_FILL) {
                         session.request.failure = "no_fill";
+                    } else if (invalidRequest) {
+                        session.request.failure = "invalid_request";
+                    } else if (!bridge.isOnline()) {
+                        session.request.failure = "offline";
                     }
-                    if (error == null || error.getCode() != AdRequest.ERROR_CODE_INVALID_REQUEST) {
+                    if (shouldRetryLoad(invalidRequest, session.request.showing)) {
                         bridge.loadFailed(session.request);
                     } else {
                         bridge.clearPreload();
@@ -588,6 +647,7 @@ public final class MapRewardAds extends GodotPlugin {
         Request request = session.request;
         session.run((bridge, window) -> {
             if (!bridge.foreground || !window.hasWindowFocus() || !bridge.isOnline()) {
+                request.failure = !bridge.isOnline() ? "offline" : "not_ready";
                 bridge.complete(request, false);
                 return;
             }
@@ -598,7 +658,10 @@ public final class MapRewardAds extends GodotPlugin {
                     });
                 }
                 @Override public void onAdFailedToShowFullScreenContent(AdError error) {
-                    session.run((current, owner) -> current.complete(request, false));
+                    session.run((current, owner) -> {
+                        request.failure = "show_failed";
+                        current.complete(request, false);
+                    });
                 }
                 @Override public void onAdDismissedFullScreenContent() {
                     session.run((current, owner) -> {
@@ -612,11 +675,16 @@ public final class MapRewardAds extends GodotPlugin {
             });
             request.showing = true;
             bridge.showingReceipt = request.receipt;
-            ad.show(window, reward -> session.run((current, owner) -> {
-                if (reward == null || reward.getAmount() <= 0) return;
-                request.reward(SystemClock.elapsedRealtime());
-                if (request.earned && request.dismissedAt >= 0) current.complete(request, true);
-            }));
+            try {
+                ad.show(window, reward -> session.run((current, owner) -> {
+                    if (reward == null || reward.getAmount() <= 0) return;
+                    request.reward(SystemClock.elapsedRealtime());
+                    if (request.earned && request.dismissedAt >= 0) current.complete(request, true);
+                }));
+            } catch (RuntimeException | LinkageError unavailable) {
+                request.failure = "show_failed";
+                bridge.complete(request, false);
+            }
         });
     }
 
@@ -672,28 +740,43 @@ public final class MapRewardAds extends GodotPlugin {
             schedulePreload(retryUnit);
             return;
         }
+        Activity currentActivity = liveActivity();
+        if (currentActivity == null) {
+            clearPreload();
+            return;
+        }
         Request preload = new Request(null, retryUnit);
         pending = preload;
-        Session session = new Session(this, liveActivity(), preload);
+        Session session = new Session(this, currentActivity, preload);
         watchLoad(preload);
         session.run((bridge, activity) -> {
-            ConsentInformation consent = UserMessagingPlatform.getConsentInformation(activity);
+            ConsentInformation consent;
+            try {
+                consent = UserMessagingPlatform.getConsentInformation(activity);
+            } catch (RuntimeException | LinkageError unavailable) {
+                bridge.clearPreload();
+                return;
+            }
             if (bridge.consentUpdated) {
                 bridge.startAd(session, activity, consent);
                 return;
             }
             // Cold-offline retries refresh eligibility only. If a form is
             // required, leave it for a fresh, explicit foreground tap.
-            consent.requestConsentInfoUpdate(activity, new ConsentRequestParameters.Builder().build(),
-                    () -> session.run((current, host) -> {
-                        current.updatePrivacy(host, consent);
-                        if (!current.foreground || !consent.canRequestAds()) {
-                            current.clearPreload();
-                            return;
-                        }
-                        current.startAd(session, host, consent);
-                    }),
-                    error -> session.run((current, host) -> current.loadFailed(preload)));
+            try {
+                consent.requestConsentInfoUpdate(activity, new ConsentRequestParameters.Builder().build(),
+                        () -> session.run((current, host) -> {
+                            current.updatePrivacy(host, consent);
+                            if (!current.foreground || !consent.canRequestAds()) {
+                                current.clearPreload();
+                                return;
+                            }
+                            current.startAd(session, host, consent);
+                        }),
+                        error -> session.run((current, host) -> current.loadFailed(preload)));
+            } catch (RuntimeException | LinkageError unavailable) {
+                bridge.clearPreload();
+            }
         });
     }
 
@@ -749,9 +832,9 @@ public final class MapRewardAds extends GodotPlugin {
     }
 
     @UsedByGodot public boolean takeEarnedReward(String receipt) {
-        if (destroyed || receipt == null || !receipt.matches("[0-9a-f]{32}")) return false;
+        if (destroyed) return false;
         String current = earnedReceipt.get();
-        return current != null && current.equals(receipt) && earnedReceipt.compareAndSet(current, null);
+        return canConsumeReward(current, receipt) && earnedReceipt.compareAndSet(current, null);
     }
 
     /** Contract name used by MapBonuses.open_privacy_options(). */
@@ -765,24 +848,36 @@ public final class MapRewardAds extends GodotPlugin {
             if (destroyed || !foreground || !privacyRequired || privacySession != null || !isOnline()) return;
             clearPreload();
             if (pending != null) return;
-            Session session = new Session(this, liveActivity(), null);
+            Activity currentActivity = liveActivity();
+            if (currentActivity == null) return;
+            Session session = new Session(this, currentActivity, null);
             privacySession = session;
             ui.postDelayed(this::closePrivacy, session, LOAD_TIMEOUT_MS);
             session.run((bridge, activity) -> {
-                ConsentInformation consent = UserMessagingPlatform.getConsentInformation(activity);
+                ConsentInformation consent;
+                try {
+                    consent = UserMessagingPlatform.getConsentInformation(activity);
+                } catch (RuntimeException | LinkageError unavailable) {
+                    bridge.closePrivacy();
+                    return;
+                }
                 if (bridge.consentUpdated) {
                     bridge.openPrivacyForm(session, activity, consent);
                     return;
                 }
-                consent.requestConsentInfoUpdate(
-                        activity, new ConsentRequestParameters.Builder().build(),
-                        () -> session.run((current, window) -> {
-                            current.updatePrivacy(window, consent);
-                            current.consentUpdated = true;
-                            if (current.privacyRequired) current.openPrivacyForm(session, window, consent);
-                            else current.closePrivacy();
-                        }),
-                        error -> session.run((current, window) -> current.closePrivacy()));
+                try {
+                    consent.requestConsentInfoUpdate(
+                            activity, new ConsentRequestParameters.Builder().build(),
+                            () -> session.run((current, window) -> {
+                                current.updatePrivacy(window, consent);
+                                current.consentUpdated = true;
+                                if (current.privacyRequired) current.openPrivacyForm(session, window, consent);
+                                else current.closePrivacy();
+                            }),
+                            error -> session.run((current, window) -> current.closePrivacy()));
+                } catch (RuntimeException | LinkageError unavailable) {
+                    bridge.closePrivacy();
+                }
             });
         });
     }

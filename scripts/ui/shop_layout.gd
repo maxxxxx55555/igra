@@ -147,3 +147,19 @@ static func _finish_card(card_id: int) -> void:
 		badge.custom_minimum_size = Vector2(104, 36)
 		badge.add_theme_stylebox_override(&"normal", UnslopThemeStyler.finish_box(
 			badge.get_theme_stylebox(&"normal"), UnslopThemeStyler.Finish.SEAL))
+		var owned_ring := resting.duplicate() as StyleBoxTexture
+		if owned_ring != null:
+			owned_ring.modulate_color = Color(0.86, 1.0, 0.92, 1.0)
+			card.add_theme_stylebox_override(&"panel", owned_ring)
+	if info != null and info.get_child_count() >= 3:
+		var price_lbl := info.get_child(2) as Label
+		if price_lbl != null:
+			price_lbl.add_theme_font_size_override("font_size", 14)
+			var pbox := price_lbl.get_theme_stylebox(&"normal")
+			if pbox != null:
+				var padded := pbox.duplicate() as StyleBox
+				padded.content_margin_left = 6.0
+				padded.content_margin_right = 6.0
+				padded.content_margin_top = 3.0
+				padded.content_margin_bottom = 3.0
+				price_lbl.add_theme_stylebox_override(&"normal", padded)

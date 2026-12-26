@@ -15,10 +15,14 @@ uniform vec2 parallax = vec2(0.0, 0.0);
 uniform float strength : hint_range(0.0, 0.1) = 0.03;
 uniform float zoom : hint_range(1.0, 1.3) = 1.06;
 uniform float drift_amount : hint_range(0.0, 0.02) = 0.004;
+uniform float vignette_strength : hint_range(0.0, 0.6) = 0.18;
 
 void fragment() {
 	vec2 uv = (UV - 0.5) / zoom + 0.5;
 	uv += parallax * strength;
 	uv += vec2(sin(TIME * 0.3), cos(TIME * 0.23)) * drift_amount;
-	COLOR = texture(TEXTURE, clamp(uv, vec2(0.001), vec2(0.999)));
+	vec4 tex = texture(TEXTURE, clamp(uv, vec2(0.001), vec2(0.999)));
+	vec2 edge = (UV - vec2(0.56, 0.48)) * vec2(1.45, 1.25);
+	float vig = 1.0 - vignette_strength * smoothstep(0.45, 1.25, dot(edge, edge));
+	COLOR = vec4(tex.rgb * vig, tex.a);
 }

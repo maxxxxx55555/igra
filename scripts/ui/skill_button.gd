@@ -102,20 +102,31 @@ func refresh() -> void:
 	modulate.a = 1.0
 	var icon_rect := name_label.get_parent().get_node_or_null("IconTex") as CanvasItem
 	if icon_rect != null:
-		icon_rect.modulate.a = 0.6 if disabled and level == 0 else 1.0
+		icon_rect.modulate.a = 0.52 if disabled and level == 0 else 1.0
 	req_label.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT)
 	var owned: bool = level > 0
-	name_label.add_theme_color_override("font_color", KIT.AMBER if owned else KIT.TEXT)
-	level_label.add_theme_color_override("font_color", KIT.AMBER if can_unlock else KIT.TEXT)
-	cost_label.visible = level < max_level
+	var maxed: bool = level >= max_level
+	name_label.add_theme_color_override("font_color", UnslopThemeStyler.GOLD_HOT if maxed else (KIT.AMBER if owned else KIT.TEXT))
+	level_label.add_theme_color_override("font_color", UnslopThemeStyler.EMERALD.lightened(0.28) if maxed else (KIT.AMBER if can_unlock else KIT.TEXT))
+	cost_label.visible = not maxed
 	cost_label.add_theme_color_override("font_color", KIT.TEXT)
-	for state: StringName in [&"normal", &"disabled", &"hover", &"pressed", &"hover_pressed"]:
-		var fill := KIT.RAISED if owned or state == &"hover" else KIT.BG
-		var face := KIT.box(fill, ThemeProvider.COLOR_AMBER_DIM if owned else ThemeProvider.COLOR_BORDER, 1, 2)
-		if can_unlock:
+	for state: StringName in [&"normal", &"disabled", &"hover", &"pressed", &"hover_pressed", &"focus"]:
+		var fill := KIT.RAISED if (owned or state == &"hover" or state == &"focus") else (KIT.PANEL if can_unlock else Color(UnslopThemeStyler.COAL, 0.96))
+		var edge := UnslopThemeStyler.EMERALD if maxed else (ThemeProvider.COLOR_AMBER_DIM if owned else ThemeProvider.COLOR_BORDER)
+		var face := KIT.box(fill, edge, 1, 2)
+		if maxed:
+			face.border_width_left = 3
+			face.border_color = UnslopThemeStyler.EMERALD.lightened(0.18) if state == &"hover" else UnslopThemeStyler.EMERALD
+		elif can_unlock:
 			face.border_width_left = 4
-			face.border_color = KIT.AMBER
-			face.bg_color = KIT.PANEL if state == &"normal" else KIT.RAISED
+			face.border_color = UnslopThemeStyler.GOLD_HOT if state in [&"hover", &"focus"] else KIT.AMBER
+			face.bg_color = KIT.RAISED if state in [&"hover", &"pressed", &"hover_pressed"] else KIT.PANEL
+		elif owned:
+			face.border_width_left = 3
+			face.border_color = KIT.AMBER if state in [&"hover", &"focus"] else ThemeProvider.COLOR_AMBER_DIM
+		if state == &"focus":
+			face.set_border_width_all(2)
+			face.border_color = UnslopThemeStyler.GOLD_HOT
 		face.bg_color = Color(face.bg_color, 1.0)
 		add_theme_stylebox_override(state, face)
 

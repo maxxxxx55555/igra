@@ -73,6 +73,8 @@ var _recipe_status: Array[Label] = []
 var _batch_limits: Array[int] = []
 var _tabs: Array[Button] = []
 var _ingredients: VBoxContainer
+var _detail_icon_bay: PanelContainer
+var _detail_icon: TextureRect
 var _detail_title: Label
 var _requires: Label
 var _qty_label: Label
@@ -371,27 +373,51 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 		_recipe_btns.append(row)
 	var plate := _details(_craft_panel)
 	var details := _copy(plate)
-	_detail_title = _label(details, "")
+	var detail_head := _row(details)
+	detail_head.add_theme_constant_override("separation", 14)
+	_detail_icon_bay = PanelContainer.new()
+	_detail_icon_bay.add_theme_stylebox_override(&"panel", CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.BAY, 6.0))
+	_detail_icon_bay.custom_minimum_size = Vector2(56, 56)
+	_detail_icon_bay.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_detail_icon_bay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	detail_head.add_child(_detail_icon_bay)
+	_detail_icon = TextureRect.new()
+	_detail_icon.custom_minimum_size = Vector2(44, 44)
+	_detail_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_detail_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_detail_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_detail_icon_bay.add_child(_detail_icon)
+	var head_copy := VBoxContainer.new()
+	head_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head_copy.add_theme_constant_override("separation", 2)
+	detail_head.add_child(head_copy)
+	_detail_title = _label(head_copy, "")
 	_detail_title.add_theme_font_override("font", ThemeProvider.heading_font())
 	_detail_title.add_theme_font_size_override("font_size", 24)
 	_detail_title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI)
 	_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD
-	_requires = _label(details, "CRAFT_REQUIRES")
+	_requires = _label(head_copy, "CRAFT_REQUIRES")
+	_requires.add_theme_font_size_override("font_size", 14)
 	_requires.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
+	CraftThemeBridge.add_rule(details, 42.0)
 	_ingredients = VBoxContainer.new()
 	_ingredients.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_ingredients.add_theme_constant_override("separation", 5)
+	_ingredients.add_theme_constant_override("separation", 6)
 	details.add_child(_ingredients)
+	CraftThemeBridge.add_rule(plate)
 	var controls := _row(plate)
 	controls.add_theme_constant_override("separation", 8)
 	_less = _button(controls, "−", _change_qty.bind(-1))
 	_qty_label = _label(controls, "1")
-	_qty_label.custom_minimum_size.x = 36.0
-	_qty_label.add_theme_stylebox_override(&"normal", CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.BAY, 3.0))
+	_qty_label.custom_minimum_size = Vector2(44.0, UISFX.pulse_touch_height())
+	_qty_label.add_theme_stylebox_override(&"normal", CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.BAY, 4.0))
 	_qty_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_qty_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_qty_label.add_theme_font_override("font", ThemeProvider.mono_font())
 	_qty_label.add_theme_font_size_override("font_size", 20)
 	_qty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_qty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_more = _button(controls, "+", _change_qty.bind(1))
 	_create_btn = _button(controls, "WORKBENCH_CREATE_BTN", _do_craft)
 	_create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -424,7 +450,14 @@ func _update_detail() -> void:
 	_less.disabled = _craft_qty <= 1
 	_more.disabled = _craft_qty >= limit
 	_detail_title.text = recipe["name_key"]
-	for component: Array in recipe["components"]:
+	var result_id := String(recipe["result"])
+	var preview_id := result_id if not result_id.is_empty() else "blueprint_" + String(recipe["id"])
+	var preview_item := ItemDatabase.get_item(StringName(preview_id))
+	_detail_icon.texture = preview_item.icon if preview_item != null else null
+	_detail_icon_bay.visible = _detail_icon.texture != null
+	var comps: Array = recipe["components"]
+	for idx in comps.size():
+		var component: Array = comps[idx]
 		var item_id := String(component[0])
 		var needed := int(component[1]) * _craft_qty
 		var have := InventoryManager.count_of(item_id)
@@ -433,13 +466,14 @@ func _update_detail() -> void:
 		_label(row, "ITEM_" + item_id.to_upper()).autowrap_mode = TextServer.AUTOWRAP_WORD
 		var ratio := _label(row, "%d / %d" % [have, needed])
 		ratio.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		ratio.custom_minimum_size.x = 64
+		ratio.custom_minimum_size.x = 68
 		ratio.add_theme_stylebox_override(&"normal", CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.BAY, 4.0))
 		ratio.size_flags_horizontal = Control.SIZE_SHRINK_END
 		ratio.add_theme_font_override("font", ThemeProvider.mono_font())
 		ratio.add_theme_font_size_override("font_size", 18)
 		ratio.add_theme_color_override("font_color", STAMINA if have >= needed else ThemeProvider.COLOR_DANGER_TEXT)
-		CraftThemeBridge.add_rule(_ingredients)
+		if idx < comps.size() - 1:
+			CraftThemeBridge.add_rule(_ingredients)
 	_create_btn.disabled = not _can_craft_qty(_selected_recipe, _craft_qty)
 	_qty_label.text = str(_craft_qty)
 
@@ -497,6 +531,9 @@ func _refresh_list() -> int:
 		var recipe := RECIPES[i]
 		var status := _recipe_status[i]
 		row.disabled = not Logic.is_available(recipe)
+		var row_icon := row.get_child(0).get_child(0) as CanvasItem if row.get_child_count() > 0 and row.get_child(0).get_child_count() > 0 else null
+		if row_icon != null:
+			row_icon.modulate.a = 0.45 if row.disabled else 1.0
 		# Recompute once per inventory update. The commit always checks the live pack.
 		_batch_limits[i] = Logic.max_craftable(recipe)
 		_recipe_names[i].add_theme_color_override("font_color", KIT.TEXT_DIM if row.disabled else KIT.TEXT)

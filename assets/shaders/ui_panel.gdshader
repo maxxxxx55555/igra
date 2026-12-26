@@ -53,8 +53,10 @@ void fragment() {
         vec3 ink = COLOR.rgb * glass_gain;
         float distance_px = abs(radius - 0.25) * min(size_px.x, size_px.y);
         float range_ring = 1.0 - smoothstep(0.0, 0.5 + aa, distance_px);
-        ink = mix(ink, brass.rgb, range_ring * 0.14);
-        COLOR = vec4(mix(ink, brass.rgb * light, rim * 0.90), COLOR.a * smoothstep(-aa, aa, edge_px));
+        float axis_px = min(abs(disc.x), abs(disc.y)) * min(size_px.x, size_px.y);
+        float cross = (1.0 - smoothstep(0.0, 0.5 + aa, axis_px)) * smoothstep(0.08, 0.14, radius) * (1.0 - smoothstep(0.45, 0.49, radius));
+        ink = mix(ink, brass.rgb, range_ring * 0.16 + cross * 0.08);
+        COLOR = vec4(mix(ink, brass.rgb * light, rim * 0.92), COLOR.a * smoothstep(-aa, aa, edge_px));
     } else {
         vec2 edge = min(local_px, size_px - local_px) - frame_inset;
         float depth = min(min(edge.x, edge.y), (edge.x + edge.y - chamfer_px) * 0.7071);
@@ -66,30 +68,33 @@ void fragment() {
         float glass = smoothstep(-0.5, 0.5, distance_px - border_px);
         float tooth = grain(floor(local_px));
         float slope = 1.0 - smoothstep(0.0, 1.0, uv.y);
-        float sheen = 1.0 - smoothstep(0.0, 0.26, uv.y);
-        float lamp = 1.0 - smoothstep(0.0, 0.56, abs(uv.x - 0.24));
-        vec3 face = panel_color.rgb * (0.78 + 0.36 * slope);
-        face += border_color.rgb * (0.12 * sheen * sheen);
-        face += brass.rgb * (0.035 * header_warmth * sheen * lamp);
+        float sheen = 1.0 - smoothstep(0.0, 0.24, uv.y);
+        float lamp = 1.0 - smoothstep(0.0, 0.54, abs(uv.x - 0.22));
+        // Wet anodized steel micro-band catching the sodium lamp along the upper third.
+        float wet_band = exp(-pow((uv.y - 0.10) * 6.5, 2.0)) * (0.4 + 0.6 * lamp);
+        vec3 face = panel_color.rgb * (0.76 + 0.36 * slope);
+        face += border_color.rgb * (0.14 * sheen * sheen + 0.05 * wet_band);
+        face += brass.rgb * (0.042 * header_warmth * sheen * lamp);
         // Break long machining marks into shorter fibres on archive stock.
-        vec2 pitch = mix(vec2(19.0, 1.0), vec2(4.0, 2.0), paper_fiber);
+        vec2 pitch = mix(vec2(21.0, 1.0), vec2(4.0, 2.0), paper_fiber);
         float brush = grain(floor(local_px / pitch + vec2(tooth, 0.0)));
-        float recess = 1.0 - smoothstep(0.0, 7.0, distance_px - border_px);
+        float recess = 1.0 - smoothstep(0.0, 8.5, distance_px - border_px);
         vec2 corners = uv * 2.0 - 1.0;
-        float falloff = smoothstep(0.35, 1.85, dot(corners, corners));
-        face += (tooth * 0.58 + brush * 0.42 - 0.5) * grain_amount;
-        face += brass.rgb * header_warmth * lamp * 0.08 * (1.0 - smoothstep(0.0, 34.0, edge.y));
-        face *= (1.0 - 0.46 * recess) * (1.0 - 0.30 * falloff);
-        // A single edge catches the light; no duplicate inner frame.
+        float falloff = smoothstep(0.32, 1.80, dot(corners, corners));
+        face += (tooth * 0.56 + brush * 0.44 - 0.5) * grain_amount;
+        face += brass.rgb * header_warmth * lamp * 0.095 * (1.0 - smoothstep(0.0, 32.0, edge.y));
+        face *= (1.0 - 0.48 * recess) * (1.0 - 0.34 * falloff);
+        // A single bevelled rim catches the light; crisp chamfered corners anchor the plate.
         float lip = 1.0 - smoothstep(0.0, 2.0, (local_px.y - frame_inset) / px);
-        float tip = 1.0 - smoothstep(4.0, 16.0, max(edge.x, edge.y));
-        float warmth = lip * (0.08 + 0.44 * lamp) * header_warmth + tip * bracket_strength;
+        float tip = 1.0 - smoothstep(3.5, 14.5, max(edge.x, edge.y));
+        float diag_cut = 1.0 - smoothstep(0.0, 2.2, abs((edge.x + edge.y - chamfer_px) * 0.7071) / px);
+        float warmth = lip * (0.12 + 0.48 * lamp) * header_warmth + tip * bracket_strength + diag_cut * 0.25 * bracket_strength;
         vec3 wire = mix(border_color.rgb, brass.rgb, min(warmth, 1.0));
-        wire *= 0.76 + 0.34 * brush;
+        wire *= 0.78 + 0.36 * brush;
         float opacity = mix(panel_color.a, 1.0, vignette * falloff);
-        float shadow = (1.0 - metal) * smoothstep(-frame_inset - 1.0, 0.0, depth) * 0.40;
+        float shadow = (1.0 - metal) * smoothstep(-frame_inset - 1.5, 0.0, depth) * 0.46;
         vec3 surface = mix(wire, face, glass);
-        COLOR = vec4(mix(panel_color.rgb * 0.24, surface, metal),
+        COLOR = vec4(mix(panel_color.rgb * 0.20, surface, metal),
                      (shadow + metal * mix(border_color.a, opacity, glass)) * item_alpha);
     }
 }

@@ -621,12 +621,19 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 		var lvl: int = int(b["level"])
 		var mx: int = maxi(1, int(b["max"]))
 		var bar_bg := ColorRect.new()
-		bar_bg.color = INSET_FILL
+		bar_bg.color = Color(UnslopThemeStyler.COAL, 0.95)
 		bar_bg.size = Vector2(110, 10)
 		bar_bg.position = Vector2(208, py + 19)
 		content.add_child(bar_bg)
+		var bar_edge := ColorRect.new()
+		bar_edge.color = Color(UnslopThemeStyler.EDGE, 0.9)
+		bar_edge.size = Vector2(112, 12)
+		bar_edge.position = Vector2(207, py + 18)
+		bar_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.add_child(bar_edge)
+		content.move_child(bar_edge, bar_bg.get_index())
 		var bar_fill := ColorRect.new()
-		bar_fill.color = BRASS
+		bar_fill.color = ThemeProvider.COLOR_SODIUM
 		bar_fill.size = Vector2(110.0 * float(lvl) / float(mx), 10)
 		bar_fill.position = Vector2(208, py + 19)
 		content.add_child(bar_fill)
@@ -1381,11 +1388,12 @@ func _fill_shop_grid() -> void:
 				btn.pressed.connect(_on_buy.bind(it.id, btn))
 			if not it.is_iap():
 				var muted := StyleBoxFlat.new()
-				muted.bg_color = ThemeProvider.COLOR_IRON
-				muted.border_color = ThemeProvider.COLOR_BORDER
+				muted.bg_color = Color(UnslopThemeStyler.ELEVATED, 0.52)
+				muted.border_color = Color(UnslopThemeStyler.CHECK_EDGE, 0.68)
 				muted.set_border_width_all(1)
+				muted.set_corner_radius_all(3)
 				btn.add_theme_stylebox_override("disabled", muted)
-				btn.add_theme_color_override("font_disabled_color", SHOP_STEEL)
+				btn.add_theme_color_override("font_disabled_color", UnslopThemeStyler.MUTED.lightened(0.18))
 				_shop_prices.append({"label": pl, "price": it.final_price_coins(), "button": btn})
 			row.add_child(btn)
 	_tint_prices()

@@ -11,8 +11,10 @@ from zipfile import ZipFile
 
 from tools.release import OwnerReleaseConsole as console
 from tools.release import check_16kb_alignment as elf16
+from tools.release import check_live_privacy as live_privacy
 from tools.release import prepare_rewarded_android as android
 from tools.release import prod_ads_preflight as preflight
+from tools.release import verify_release_chain as chain
 
 
 class AndroidSourceTests(TestCase):
@@ -326,3 +328,86 @@ class JavaMultiSignerAllowlistTests(TestCase):
             subprocess.run([javac, "-d", tmp, str(src_file)], check=True)
             out = subprocess.check_output([java, "-cp", tmp, "SignerAllowlistHarness"], text=True)
             self.assertIn("PASS_MULTI_SIGNER_HARNESS", out)
+
+
+class MapRewardLifecycleTests(TestCase):
+    def test_java_lifecycle_and_offline_helpers_pass(self):
+        java_home = os.environ.get("JAVA_HOME", "")
+        home_bin = Path(java_home) / "bin" if java_home else None
+        exe_ext = ".exe" if os.name == "nt" else ""
+        javac = str(home_bin / ("javac" + exe_ext)) if (home_bin and (home_bin / ("javac" + exe_ext)).is_file()) else shutil.which("javac")
+        if not javac:
+            self.skipTest("JDK not installed")
+        sibling_java = Path(javac).parent / ("java" + exe_ext)
+        java = str(sibling_java) if sibling_java.is_file() else shutil.which("java")
+        if not java:
+            self.skipTest("Java runtime not installed")
+        ads_src = (android.NATIVE / "MapRewardAds.java").read_text(encoding="utf-8")
+        self.assertIn("isCacheFresh(", ads_src)
+        self.assertIn("shouldRetryLoad(", ads_src)
+        self.assertIn("canConsumeReward(", ads_src)
+        start = ads_src.index("static boolean isCacheFresh(")
+        end = ads_src.index("public MapRewardAds(Godot godot)")
+        extracted = ads_src[start:end]
+        harness = (
+            "public final class RewardLifecycleHarness {\n"
+            + extracted + "\n"
+            "  public static void main(String[] args) {\n"
+            "    long maxAge = 45L * 60_000L;\n"
+            "    if (!isCacheFresh(1000L, 1000L + maxAge - 1L, maxAge)) throw new AssertionError(\"fresh cache rejected\");\n"
+            "    if (isCacheFresh(1000L, 1000L + maxAge, maxAge)) throw new AssertionError(\"expired cache accepted\");\n"
+            "    if (isCacheFresh(2000L, 1000L, maxAge)) throw new AssertionError(\"clock skew cache accepted\");\n"
+            "    if (isCacheFresh(-1L, 1000L, maxAge)) throw new AssertionError(\"unset cache accepted\");\n"
+            "    if (!shouldRetryLoad(false, false)) throw new AssertionError(\"transient error should retry\");\n"
+            "    if (shouldRetryLoad(true, false)) throw new AssertionError(\"invalid request must not retry\");\n"
+            "    if (shouldRetryLoad(false, true)) throw new AssertionError(\"showing request must not retry\");\n"
+            "    String r1 = \"0123456789abcdef0123456789abcdef\";\n"
+            "    String r2 = \"fedcba9876543210fedcba9876543210\";\n"
+            "    if (!canConsumeReward(r1, r1)) throw new AssertionError(\"valid receipt rejected\");\n"
+            "    if (canConsumeReward(r1, r2)) throw new AssertionError(\"mismatched receipt accepted\");\n"
+            "    if (canConsumeReward(null, r1)) throw new AssertionError(\"null stored accepted\");\n"
+            "    if (canConsumeReward(\"SHORT\", \"SHORT\")) throw new AssertionError(\"malformed receipt accepted\");\n"
+            "    Backoff b = new Backoff();\n"
+            "    if (b.nextDelay() != 5000L || b.nextDelay() != 15000L || b.nextDelay() != 45000L || b.nextDelay() != 45000L || b.nextDelay() != 0L) {\n"
+            "      throw new AssertionError(\"unexpected backoff sequence\");\n"
+            "    }\n"
+            "    b.reset();\n"
+            "    if (b.nextDelay() != 5000L) throw new AssertionError(\"backoff reset failed\");\n"
+            "    Request preload = new Request(null, \"u\");\n"
+            "    preload.showing = true; preload.shownAt = 0L; preload.reward(2000L);\n"
+            "    if (preload.earned || preload.finish(true)) throw new AssertionError(\"preload earned reward\");\n"
+            "    Request r = new Request(r1, \"u\");\n"
+            "    r.showing = true; r.shownAt = 1000L;\n"
+            "    r.reward(1500L); if (r.earned) throw new AssertionError(\"too short reward accepted\");\n"
+            "    r.reward(2500L); if (!r.earned) throw new AssertionError(\"valid reward rejected\");\n"
+            "    r.reward(2600L); if (!r.earned) throw new AssertionError(\"duplicate reward broke state\");\n"
+            "    if (!r.finish(true)) throw new AssertionError(\"first finish should grant\");\n"
+            "    if (r.finish(true)) throw new AssertionError(\"duplicate finish granted twice\");\n"
+            "    Request late = new Request(r2, \"u\");\n"
+            "    late.showing = true; late.shownAt = 1000L; late.dismissedAt = 4000L;\n"
+            "    late.reward(4000L + Request.CALLBACK_GRACE_MS + 1L);\n"
+            "    if (late.earned) throw new AssertionError(\"late post-dismiss reward accepted\");\n"
+            "    late.reward(4500L);\n"
+            "    if (!late.earned) throw new AssertionError(\"grace-window reward rejected\");\n"
+            "    System.out.println(\"PASS_REWARD_LIFECYCLE_HARNESS\");\n"
+            "  }\n"
+            "}\n"
+        )
+        with TemporaryDirectory() as tmp:
+            src_file = Path(tmp) / "RewardLifecycleHarness.java"
+            src_file.write_text(harness, encoding="utf-8")
+            subprocess.run([javac, "-d", tmp, str(src_file)], check=True)
+            out = subprocess.check_output([java, "-cp", tmp, "RewardLifecycleHarness"], text=True)
+            self.assertIn("PASS_REWARD_LIFECYCLE_HARNESS", out)
+
+
+class LivePrivacyAndReleaseChainTests(TestCase):
+    def test_privacy_html_checker(self):
+        good = " ".join(live_privacy.REQUIRED_SUBSTRINGS)
+        self.assertEqual(live_privacy.check_html(good), [])
+        stale = good + " " + live_privacy.FORBIDDEN_SUBSTRINGS[0]
+        self.assertTrue(live_privacy.check_html(stale))
+        self.assertTrue(live_privacy.check_html(good.replace("UMP 4.0.0", "")))
+
+    def test_release_chain_verifier(self):
+        self.assertEqual(chain.verify(), [])
