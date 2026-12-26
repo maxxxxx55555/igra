@@ -74,7 +74,8 @@ static func face(node_name: StringName) -> AtlasTexture:
 ## The whole control is its icon, ring included, so neighbours on the glass go out in one batch. The square that takes the finger is the
 ## button itself and is never drawn.
 static func etch(b: BaseButton, node_name: StringName) -> void:
-	var none := StyleBoxEmpty.new()
+	var none := StyleBoxFlat.new()  # the quiet, frameless control of the theme
+	none.draw_center = false
 	for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled"]:
 		b.add_theme_stylebox_override(state, none)
 	var ring := StyleBoxFlat.new()

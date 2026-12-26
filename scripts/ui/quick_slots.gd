@@ -14,6 +14,7 @@ const GUN_GROUPS: Array = [[&"pistol"], [&"rifle", &"shotgun"]]
 ## The chrome of one cell: none, and one amber line under what is in the hands.
 static func frame(active: bool) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
+	box.bg_color = ThemeProvider.COLOR_BG_PANEL  # the panel of the theme, left unfilled over the street
 	box.draw_center = false
 	if active:
 		box.border_color = ThemeProvider.COLOR_SODIUM
