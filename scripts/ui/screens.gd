@@ -1154,6 +1154,7 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	grid_container.mouse_filter = Control.MOUSE_FILTER_PASS
 	grid_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(grid_container)
+	preload("res://scripts/ui/scroll_cue.gd").attach(scroll)
 	_shop_grid = grid_container
 	var note := Label.new()
 	_shop_note = note
@@ -1173,9 +1174,10 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	restore.pressed.connect(_on_restore_purchases)
 	content.add_child(restore)
 	var fit_footer := func() -> void:
-		var footer_y: float = content.size.y - _SHOP_LAYOUT.FOOTER_H + 8.0
+		var footer: float = _SHOP_LAYOUT.footer_height(content)
+		var footer_y: float = content.size.y - footer + 6.0
 		note.position = Vector2(0, footer_y)
-		note.size = Vector2(content.size.x - restore.size.x - 16, _SHOP_LAYOUT.FOOTER_H - 16.0)
+		note.size = Vector2(content.size.x - restore.size.x - 16, footer - 8.0)
 		restore.position = Vector2(content.size.x - restore.size.x, footer_y + (note.size.y - restore.size.y) * 0.5)
 	content.resized.connect(fit_footer)
 	restore.tree_exiting.connect(func() -> void: content.resized.disconnect(fit_footer), CONNECT_ONE_SHOT)
@@ -1221,7 +1223,7 @@ func _refresh_store_status() -> void:
 
 func _fit_shop_rows() -> void:
 	var size := _shop_scroll.get_parent_control().size
-	var footer := _SHOP_LAYOUT.FOOTER_H if _shop_tab != 0 else 0.0
+	var footer := _SHOP_LAYOUT.footer_height(_shop_scroll) if _shop_tab != 0 else 0.0
 	_shop_scroll.position = Vector2(0, _SHOP_LAYOUT.TAB_H + _SHOP_LAYOUT.SCROLL_PADDING)
 	_shop_scroll.size = Vector2(size.x, maxf(0.0, size.y - _shop_scroll.position.y - footer))
 
@@ -1245,16 +1247,14 @@ func _fill_shop_grid() -> void:
 		child.queue_free()
 	_shop_prices.clear()
 	var item_icons := preload("res://scripts/ui/item_icons.gd")
-	# The grid is measured a frame after the scroll lays out, so the row width is
-	# taken from the scroll it lives in, never from the still-empty grid.
-	var available: float = _shop_scroll.size.x
+	# From the sheet, never from the scroll: rows as wide as the scroll plus its bar widened it again on every rebuild.
+	var available: float = _shop_scroll.get_parent_control().size.x
 	if available <= 1.0:
 		available = 720.0
 	var columns := _SHOP_LAYOUT.columns(available, _shop_tab == 1)
 	_shop_grid.columns = columns
-	var card_w: float = (available - 18.0 - 14.0 * (columns - 1)) / float(maxi(1, columns))
-	if card_w <= 0.0:
-		card_w = 320.0
+	var row_h: float = _SHOP_LAYOUT.row_height(_shop_scroll)
+	var bay_side := minf(112.0, row_h - 20.0)
 	var card_style := StyleBoxFlat.new()
 	card_style.bg_color = SHOP_PANEL
 	card_style.border_color = SHOP_EDGE
@@ -1271,7 +1271,8 @@ func _fill_shop_grid() -> void:
 		var owned := BillingService.is_patron() if it.id == &"tls_supporter_lantern" else ShopService.is_owned(it.id)
 		var card_item := PanelContainer.new()
 		card_item.add_theme_stylebox_override("panel", card_style)
-		card_item.custom_minimum_size = Vector2(card_w, SHOP_ROW)
+		card_item.custom_minimum_size = Vector2(0.0, row_h)
+		card_item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card_item.mouse_filter = Control.MOUSE_FILTER_PASS
 		_shop_grid.add_child(card_item)
 		var row := HBoxContainer.new()
@@ -1280,7 +1281,7 @@ func _fill_shop_grid() -> void:
 		card_item.add_child(row)
 		var bay := PanelContainer.new()
 		bay.add_theme_stylebox_override("panel", icon_bay_style)
-		bay.custom_minimum_size = Vector2(112, 112)
+		bay.custom_minimum_size = Vector2.ONE * bay_side
 		bay.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(bay)
@@ -1290,17 +1291,17 @@ func _fill_shop_grid() -> void:
 			art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			art.custom_minimum_size = Vector2(100, 100)
+			art.custom_minimum_size = Vector2.ONE * (bay_side - 12.0)
 			art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bay.add_child(art)
 		else:
 			var icon_parent := Control.new()
-			icon_parent.custom_minimum_size = Vector2(100, 100)
+			icon_parent.custom_minimum_size = Vector2.ONE * (bay_side - 12.0)
 			icon_parent.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			icon_parent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			icon_parent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bay.add_child(icon_parent)
-			item_icons.draw_icon(icon_parent, SHOP_ICON.get(it.id, it.id), 100.0)
+			item_icons.draw_icon(icon_parent, SHOP_ICON.get(it.id, it.id), bay_side - 12.0)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER

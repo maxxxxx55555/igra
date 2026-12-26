@@ -30,8 +30,9 @@ func setup(skill_id: StringName, skill_data: Dictionary) -> void:
 	body.add_theme_constant_override("separation", 6)
 	name_label.add_theme_font_override("font", ThemeProvider.heading_font())
 	desc_label.add_theme_color_override("font_color", ThemeProvider.COLOR_CAPTION_WHITE)
-	for label: Label in [cost_label, level_label, req_label]:
+	for label: Label in [cost_label, req_label]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	level_label.autowrap_mode = TextServer.AUTOWRAP_OFF  # one word: it takes its width, the price wraps
 	body.minimum_size_changed.connect(_fit_card)
 	$VBoxContainer/HBoxContainer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_BUTTON)
@@ -58,9 +59,25 @@ func setup(skill_id: StringName, skill_data: Dictionary) -> void:
 	pressed.connect(_on_pressed)
 	refresh()
 
+## The same card in a short window: smaller picture, closer lines, one full row plus the top of the next.
+func fit(compact: bool) -> void:
+	var body := $VBoxContainer as VBoxContainer
+	body.add_theme_constant_override("separation", 2 if compact else 6)
+	body.offset_left = 10.0 if compact else 16.0
+	body.offset_right = -body.offset_left
+	name_label.add_theme_font_size_override("font_size", 16 if compact else ThemeProvider.FONT_SIZE_BUTTON)
+	for label: Label in [desc_label, cost_label, level_label]:
+		label.add_theme_font_size_override("font_size", 14 if compact else ThemeProvider.FONT_SIZE_BODY)
+	req_label.add_theme_font_size_override("font_size", 13 if compact else ThemeProvider.FONT_SIZE_SMALL)
+	var icon := body.get_node_or_null(^"IconTex") as Control
+	if icon != null:
+		icon.custom_minimum_size = Vector2.ONE * (22.0 if compact else 32.0)
+	_fit_card()
+
+
 func _fit_card() -> void:
 	var body := $VBoxContainer as VBoxContainer
-	custom_minimum_size.y = maxf(128.0, ceilf(body.get_combined_minimum_size().y) + 16.0)
+	custom_minimum_size.y = maxf(104.0, ceilf(body.get_combined_minimum_size().y) + 16.0)
 
 func refresh() -> void:
 	# PHASE 4 (live language switch): name/desc/cost were only set once in

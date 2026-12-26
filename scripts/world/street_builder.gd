@@ -603,7 +603,9 @@ func _fill_damage() -> void:
 			t.basis = t.basis.scaled(Vector3(decal_width, 1.0, rng.randf_range(0.45, 0.95)))
 			if r.dir == "v":
 				t.basis = t.basis.rotated(Vector3.UP, PI * 0.5)
-			xforms.append(t)
+			# Two thin blacks laid over each other show both outlines: a street is patched beside an old patch, not on top of it.
+			if not xforms.any(func(old: Transform3D) -> bool: return old.origin.distance_squared_to(t.origin) < 2.6 * 2.6):
+				xforms.append(t)
 	_damage_mm.multimesh.instance_count = xforms.size()
 	for i in xforms.size():
 		_damage_mm.multimesh.set_instance_transform(i, xforms[i])

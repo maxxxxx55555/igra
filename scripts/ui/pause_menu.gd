@@ -119,6 +119,7 @@ func _build() -> void:
 	_guard.add_theme_constant_override("separation", 12)
 	_guard.hide()
 	scroll.add_child(_guard)
+	preload("res://scripts/ui/scroll_cue.gd").attach(scroll)
 	var prompt := Label.new()
 	_captions[prompt] = "UI_RESTART"
 	prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -245,16 +246,23 @@ func _build() -> void:
 		var compact := available.y <= 440.0
 		dock.scale = Vector2.ONE * unit
 		_telemetry.scale = dock.scale
+		# A phone on its side is wide and short: every action lands on one page, three to a row, then four.
+		var home := (_primary_row if compact else primary_col) as Container
+		if leave.get_parent() != home:
+			leave.reparent(home, false)
+		leave.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		grid.columns = 4 if compact and available.x >= 700.0 else 2
+		grid.add_theme_constant_override("h_separation", 8 if grid.columns == 4 else 20)
 		_primary_row.vertical = not compact
 		_primary_row.add_theme_constant_override("separation", 12 if compact else 4)
 		_resume.custom_minimum_size.y = 50.0 if compact else 56.0
 		vb.add_theme_constant_override("separation", 6 if compact else 10)
 		primary_col.add_theme_constant_override("separation", 4 if compact else 6)
 		var edge: float = 16.0 if compact else maxf(28.0, available.x * 0.05)
-		var dock_w: float = minf(560.0 if compact else 500.0, available.x - edge * 2.0)
+		var dock_w: float = minf(760.0 if compact else 500.0, available.x - edge * 2.0)
 		var max_h: float = available.y - (16.0 if compact else 40.0)
 		var content_h: float = vb.get_combined_minimum_size().y + 34.0
-		var dock_h: float = max_h if compact else minf(maxf(content_h, 460.0), max_h)
+		var dock_h: float = minf(content_h, max_h) if compact else minf(maxf(content_h, 460.0), max_h)
 		var room := available.x - edge * 2.0 - dock_w - 32.0
 		_telemetry.visible = room >= 260.0
 		_telemetry.size = Vector2(clampf(room, 240.0, 300.0), 0.0)

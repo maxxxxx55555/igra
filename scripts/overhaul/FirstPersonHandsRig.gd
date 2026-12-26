@@ -15,7 +15,7 @@ const _MAX_SAFE_DT: float = 0.05
 const _TWILIGHT_SPOT_RANGE_M: float = 22.0
 const _DUST_ORIGIN := Vector3(0.0, 0.0, -0.127)
 const _DUST_LENGTH := 3.25
-const _DUST_STRENGTH := 0.024
+const _DUST_STRENGTH := 0.10
 
 var _player: Node3D = null
 var _cam: Camera3D = null

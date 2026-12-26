@@ -14,6 +14,20 @@ const FOOTER_H := 84.0
 const CHROME := 144.0 + TAB_H + FOOTER_H
 
 
+## A short window (see fit()) gets a lower row and footer, so a whole offer shows and the next one looks in.
+static func is_compact(node: Control) -> bool:
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(node.get_viewport())
+	return node.get_viewport_rect().size.y / unit <= COMPACT_HEIGHT
+
+
+static func row_height(node: Control) -> float:
+	return 104.0 if is_compact(node) else ROW
+
+
+static func footer_height(node: Control) -> float:
+	return 60.0 if is_compact(node) else FOOTER_H
+
+
 static func columns(width: float, support: bool) -> int:
 	# Both permanent offers have a full row for the benefits in either language.
 	return 1 if support or width < 880.0 else 2

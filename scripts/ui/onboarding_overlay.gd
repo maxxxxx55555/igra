@@ -18,6 +18,7 @@ var _showing: bool = false
 var _transition: Tween
 var _skip: Button
 var _next: Button
+var _btn_row: BoxContainer
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -181,7 +182,8 @@ func _build() -> void:
 	_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	vb.add_child(_caption)
 
-	var btn_row := HBoxContainer.new()
+	var btn_row := BoxContainer.new()
+	_btn_row = btn_row
 	btn_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	btn_row.add_theme_constant_override("separation", 12)
@@ -215,8 +217,18 @@ func _fit_plate() -> void:
 		return
 	var view := get_viewport().get_visible_rect().size
 	var inset := UiScale.insets(view)
-	var width := TutorialSystem.prompt_width(view, inset)
-	_art.get_parent().visible = width >= 604.0
+	# On a small screen the canvas shrinks, so the card grows and its words stay the size they were drawn for.
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	var width := TutorialSystem.prompt_width(view, inset, 636.0 * unit)
+	_art.get_parent().visible = width / unit >= 604.0
+	_heading.add_theme_font_size_override("font_size", roundi(18.0 * unit))
+	_caption.add_theme_font_size_override("font_size", roundi(16.0 * unit))
+	var need := 12.0
+	for button: Button in [_skip, _next]:
+		button.autowrap_mode = TextServer.AUTOWRAP_OFF  # a word never breaks in the middle
+		button.add_theme_font_size_override("font_size", roundi(16.0 * unit))
+		need += button.get_combined_minimum_size().x
+	_btn_row.vertical = need > width - 32.0
 	_card.size = Vector2(width, 0.0)
 	var top := inset.y + 4.0 if _touch_layout else (view.y + inset.y - inset.w - _card.size.y) * 0.5
 	_card.position = Vector2((view.x + inset.x - inset.z - width) * 0.5, top)

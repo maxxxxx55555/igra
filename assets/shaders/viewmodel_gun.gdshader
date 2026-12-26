@@ -165,7 +165,8 @@ void fragment() {
 	// On the brightest street the flat cheek of a receiver or a magazine faces a lamp whole: blued steel takes in most of that.
 	near *= mix(1.0, mix(0.78, 0.40, loose), steel * min(lamp_near.w, 1.0));
 	float glare = dot(near, vec3(0.30, 0.59, 0.11));
-	near = mix(vec3(glare), near, 1.0 - 0.7 * metal);
+	// Parkerised and oiled: the film curve makes paint of any hue that the cool sky leaves on steel.
+	near = mix(vec3(glare) * vec3(0.985, 1.0, 1.015), near, mix(1.0 - 0.7 * metal, 0.14, steel));
 	near = mix(near, glare * vec3(0.90, 0.98, 1.08), 0.65 * loose * steel);
 	// Edges rubbed bare still flash. The roll-off belongs to the whole of the steel, rust included: a brown patch that kept the wide
 	// range of wood stood on the brightest street as pale as its plaster.

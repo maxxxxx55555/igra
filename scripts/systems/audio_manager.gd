@@ -34,6 +34,14 @@ const ZONE_PRESETS: Dictionary = {
 	&"tunnel": {"wet": 0.45, "room_size": 0.95, "damping": 0.3},
 	&"outdoors": {"wet": 0.04, "room_size": 0.35, "damping": 0.5},
 }
+## The wet street answers a shot: the far recording of the same gun, a moment after the last round of a burst. Silent under a roof.
+const SHOT_ECHO: Dictionary[String, AudioStream] = {
+	"pistol_fire": preload("res://assets/audio/sfx/weapons/pistol_distant.ogg"),
+	"rifle_fire": preload("res://assets/audio/sfx/weapons/rifle_distant.ogg"),
+	"shotgun_fire": preload("res://assets/audio/sfx/weapons/shotgun_distant.ogg"),
+}
+const SHOT_ECHO_SEC: float = 0.13
+const SHOT_ECHO_DB: float = -13.0
 const _DUCKER := preload("res://scripts/systems/audio_ducker.gd")
 
 const IMPACT_INTERVAL_MS := 160
@@ -60,6 +68,8 @@ var _rain: AudioStreamPlayer
 var _action: AudioStreamPlayer
 var _heartbeat: AudioStreamPlayer
 var _breath: AudioStreamPlayer
+var _echo: AudioStreamPlayer
+var _echo_timer: Timer
 var _pool: Array[AudioStreamPlayer] = []
 var _envelopes: Dictionary[AudioStreamPlayer3D, Tween] = {}
 var _pool_3d: Array[AudioStreamPlayer3D] = []
@@ -174,6 +184,23 @@ func admit_warning(host: Node) -> bool:
 func duck_for_shot() -> void:
 	$Ducker.duck(-3.0, 0.14, 0.02)
 
+## One voice for all guns: every round restarts the wait, so automatic fire gets one tail at its end instead of a pile of them.
+func echo_shot(fire: AudioStream) -> void:
+	if fire == null or not _unlocked or _bg_muted or _sheltered:
+		return
+	var tail: AudioStream = SHOT_ECHO.get(fire.resource_path.get_file().get_basename())
+	if tail != null:
+		_echo_timer.set_meta(&"tail", tail)
+		_echo_timer.start()
+
+func _play_echo() -> void:
+	if not _unlocked or _bg_muted or _sheltered or not (_echo.playing or has_voice_room(2)):
+		return
+	_echo.stream = _echo_timer.get_meta(&"tail")
+	_echo.volume_db = SHOT_ECHO_DB + detail_gain_db()
+	_echo.pitch_scale = _foley_rng.randf_range(0.94, 1.03)
+	_echo.play()
+
 func _ready() -> void:
 	for kind in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
 		for emitter in get_tree().root.find_children("*", kind, true, false):
@@ -194,6 +221,15 @@ func _ready() -> void:
 			if not voice.playing:
 				voice.stream = null)
 		_pool.append(voice)
+	_echo = _make_player(&"Combat")
+	_echo.name = "ShotEcho"
+	_echo.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_echo_timer = Timer.new()
+	_echo_timer.one_shot = true
+	_echo_timer.wait_time = SHOT_ECHO_SEC
+	_echo_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_echo_timer.timeout.connect(_play_echo)
+	add_child(_echo_timer)
 	_setup_reverb()
 	var ducker := _DUCKER.new()
 	ducker.name = "Ducker"
@@ -327,6 +363,9 @@ func _drain_world() -> void:
 	_heartbeat.stop()
 	_breath.stop()
 	_action.stop()
+	_echo_timer.stop()
+	_echo.stop()
+	_echo.stream = null
 
 func prepare_audio_shutdown() -> void:
 	_unlocked = false

@@ -48,6 +48,24 @@ func _build() -> void:
 	_add_vignette(root)
 	_add_frame(root)
 	_add_paths(root)
+	if root.has_method(&"_fit"):
+		root.call(&"_fit")
+
+
+## The frame follows the sheet: under the tab strip, above Close or down to the edge when Close sits in the header.
+func fit(unit: float, compact: bool) -> void:
+	var root := _root()
+	var box := root.get_node_or_null(FRAME_NAME) as Control
+	var rule := root.get_node_or_null(RULE_NAME) as Control
+	var tabs := root.get_node_or_null(^"MarginContainer/VBoxContainer/TreeTabs") as TabContainer
+	if box == null or rule == null or tabs == null:
+		return
+	var top := (tabs.position.y + tabs.get_tab_bar().size.y + (8.0 if compact else 20.0)) * unit
+	rule.offset_top = top
+	rule.offset_bottom = top + 2.0
+	box.offset_top = top + 4.0
+	box.offset_bottom = -(6.0 if compact else 80.0) * unit
+
 
 static func _solid(color: Color) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()

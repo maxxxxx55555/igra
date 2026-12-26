@@ -82,7 +82,7 @@ func _check_licensed_music() -> void:
 			text += label.text + "\n"
 			if label.text.contains("Scott Buckley"):
 				wrapped = wrapped and label.autowrap_mode != TextServer.AUTOWRAP_OFF and label.get_global_rect().end.x <= get_viewport().get_visible_rect().end.x
-		_ok(text.contains("Hymn") and text.contains("Moonlight") and text.contains("Scott Buckley") and text.contains("creativecommons.org/licenses/by/4.0/") and text.contains("scottbuckley.com.au/library/") and text.contains("Simulacra") and text.contains("Eyes In The Void") and text.contains("Monomyth - The Encounter") and text.contains("Edited, looped and converted to OGG" if code == "en" else "смонтировали, зациклили и перевели в формат OGG") and text.contains("partly AI-assisted" if code == "en" else "частично с помощью ИИ") and wrapped,
+		_ok(text.contains("Hymn") and text.contains("Moonlight") and text.contains("Scott Buckley") and text.contains("creativecommons.org/licenses/by/4.0/") and text.contains("scottbuckley.com.au/library/") and text.contains("Machina") and text.contains("Unraveling") and text.contains("Monomyth - The Encounter") and text.contains("Edited, looped and converted to OGG" if code == "en" else "смонтировали, зациклили и перевели в формат OGG") and text.contains("partly AI-assisted" if code == "en" else "частично с помощью ИИ") and wrapped,
 			"credits retain AI disclosure and wrapped artist, titles, source, licence and changes: " + code)
 		credits.free()
 	LocalizationManager.set_language(lang)
@@ -111,6 +111,8 @@ func _check_physical_pickup() -> void:
 	_clear_feedback()
 	var kept: Dictionary = InventoryManager.to_dict().duplicate(true)
 	InventoryManager.from_dict({"slots": []})
+	var was: int = GameManager.current_state
+	GameManager.current_state = GameManager.GameState.PLAYING  # a pickup counts only in a running game
 	var pickup: ItemPickup3D = (load("res://scenes/pickups/item_pickup_3d.tscn") as PackedScene).instantiate() as ItemPickup3D
 	pickup.item_id = &"battery"
 	add_child(pickup)
@@ -124,6 +126,7 @@ func _check_physical_pickup() -> void:
 			clips += 1
 	_ok(pickup.get("_picked_up") and clips == 1, "physical pickup plays its existing action-specific loot clip")
 	_ok(_pool_players() == 0 and _ui_players().is_empty(), "physical pickup adds no generic two-note blip or notice beep")
+	GameManager.current_state = was as GameManager.GameState
 	InventoryManager.from_dict(kept)
 	pickup.free()
 	body.free()

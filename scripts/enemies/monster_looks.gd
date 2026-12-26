@@ -70,7 +70,7 @@ const SCULPT := {
 const HIDES := {
 	&"rotter": {"pigment": 1.45, "damp": 0.95, "gloss": 0.40, "bump": 1.5, "grime": -0.05, "flutter": 0.02, "moon": 0.15, "carry": 0.32, "reach": 1.4},
 	&"hound": {"pigment": 2.0, "damp": 0.95, "gloss": 0.46, "bump": 1.5, "moon": 0.17, "carry": 0.52, "reach": 1.35},
-	&"brute": {"pigment": 0.98, "damp": 0.92, "gloss": 0.40, "bump": 1.7, "grime": -0.20, "caked": 0.52, "chroma": 0.50, "flutter": 0.014, "moon": 0.15},
+	&"brute": {"pigment": 0.80, "damp": 0.96, "gloss": 0.44, "bump": 1.7, "grime": -0.26, "caked": 0.70, "chroma": 0.66, "flutter": 0.014, "moon": 0.15},
 	&"burner": {"pigment": 1.15, "damp": 0.70, "gloss": 0.34, "bump": 1.6, "flutter": 0.016, "ember": 0.17, "moon": 0.15, "carry": 0.50, "reach": 1.5, "sheen": 1.7},
 	&"sharpshooter": {"pigment": 2.0, "damp": 0.92, "gloss": 0.36, "bump": 1.4, "grime": -0.10, "flutter": 0.024, "moon": 0.17, "carry": 0.32, "reach": 1.4},
 	&"shadow": {"pigment": 1.7, "damp": 0.84, "gloss": 0.40, "bump": 1.5, "flutter": 0.05, "moon": 0.32, "carry": 0.60, "reach": 1.1, "sheen": 1.15, "sleek": 1.0},

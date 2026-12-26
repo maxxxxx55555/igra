@@ -31,11 +31,11 @@ void fragment() {
 	float coarse = value_noise(v_at * 2.3);
 	float ragged = coarse * 0.62 + value_noise(v_at * 8.7) * 0.38 - 0.5;
 	// Cut square with a saw, then eaten at the corners by the wheels. A line of bitumen seals the cut; without it the patch reads as a shadow.
-	float edge = max(q.x, q.y) - 0.72 + 0.30 * smoothstep(0.40, 0.72, min(q.x, q.y)) + ragged * 0.15;
+	float edge = max(q.x, q.y) - 0.72 + 0.30 * smoothstep(0.40, 0.72, min(q.x, q.y)) + ragged * 0.24;
 	float soft = max(fwidth(edge), 0.012);
 	float patch_of = 1.0 - smoothstep(-soft, soft, edge);
 	float seam = (1.0 - smoothstep(0.018, 0.018 + 1.5 * soft, abs(edge + 0.012))) * (0.45 + 0.75 * coarse);
-	float tone = depth_of_tone * (0.60 + 0.80 * ragged + 0.40 * coarse) * patch_of + 0.22 * seam;
+	float tone = depth_of_tone * (0.60 + 0.80 * ragged + 0.40 * coarse) * patch_of + 0.13 * seam;
 	ALBEDO = vec3(0.0);
 	ALPHA = min(tone, 0.6) * (1.0 - smoothstep(0.90, 1.0, max(q.x, q.y))) * (1.0 - smoothstep(26.0, 44.0, -VERTEX.z));
 }

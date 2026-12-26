@@ -9,7 +9,8 @@ extends Node
 
 ## The samples of the 3D by tier (Low, Medium, High, Ultra): off, 2x, 2x, 4x. The 4x cost 5.5 to 9 ms of the 19 ms GPU frame of the High tier on the dev iGPU (docs/PERF_PASS.md, Session 23).
 const MSAA_BY_TIER: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
-const AMBIENT_DARK: float = 0.035
+## A street without power is black: no ambient light, no light from the moon and none in the mist. The torch and the lamps are all there is.
+const AMBIENT_DARK: float = 0.0
 const AMBIENT_COLOR_DARK: Color = Color(0.06, 0.08, 0.10)
 const AMBIENT_COLOR_LIT: Color = Color(0.25, 0.33, 0.37)  # stage-2 slate-teal lift
 const AMBIENT_COLOR_FULL: Color = Color(0.26, 0.34, 0.38)
@@ -19,7 +20,8 @@ const BLEND_SECONDS := 0.85
 const SKY_MIST := 0.20
 const POWERED_FOG_SCALE := 0.80
 const DARK_MIST := Color("#1c2733")
-const DARK_ZENITH := Color("#101315")
+const DARK_ZENITH := Color("#05080d")
+const DARK_HORIZON := Color("#0f161f")
 ## The steel every district shares over its own hue, once the power is back: the sky of one town.
 const NIGHT_STEEL := Color("#0c141d")
 const STEEL_SHARE := 0.50
@@ -29,7 +31,7 @@ const MIST_STEEL := Color("#222c36")
 const SKY_HUE := 0.60
 const MIST_HUE := 0.64
 const AIR_HUE := 0.72
-const MOON_DARK: float = 0.19
+const MOON_DARK: float = 0.0
 const MOON_PARTIAL: float = 0.20
 const MOON_LIT: float = 0.29
 const MOON_FULL: float = 0.36
@@ -43,11 +45,16 @@ const CINEMATIC_AMBIENT_BY_STAGE: Array[float] = [AMBIENT_DARK, 0.12, 0.19, 0.24
 const DOME_SHARE_BY_STAGE: Array[float] = [0.0, 0.70, 0.80, 0.80]
 const STREET_BOUNCE_BY_STAGE: Array[float] = [0.0, 0.19, 0.25, 0.34]
 const STREET_BOUNCE := Color(0.96, 0.67, 0.40)
-const FOG_LIGHT_BY_STAGE: Array[float] = [0.116, 0.21, 0.37, 0.45]
+const FOG_LIGHT_BY_STAGE: Array[float] = [0.0, 0.21, 0.37, 0.45]
 # Fixed camera metering for the real spot, not auto-exposure. Changing the
 # torch or the view never brings up the background or pumps the sodium lights.
 const CAMERA_GAIN_BY_STAGE: Array[float] = [11.8, 8.0, 8.0, 8.0]
 const SKY_GAIN_BY_STAGE: Array[float] = [0.46, 0.90, 1.15, 1.29]
+## The moon and the stars that the eye sees over the roofs. They are part of the picture of the sky and light nothing. The glow of a town
+## with power drowns the stars first.
+const MOON_FACE_BY_STAGE: Array[float] = [1.9, 1.8, 1.6, 1.5]
+const STARS_BY_STAGE: Array[float] = [3.2, 1.6, 0.55, 0.32]
+const CLOUDS_ROLL_SEC := 7.0
 ## The rest of the city, far past the last roofs: towers cut out of the mist that hangs over the horizon, a few warm windows
 ## in them. It is the cover of the night dome: no mesh, no draw and no camera range. DARK adds nothing to the sky.
 const FAR_CITY_BY_STAGE: Array[float] = [0.0, 0.16, 0.27, 0.35]
@@ -69,6 +76,7 @@ const GLOW_LIT: float = 0.35
 const GLOW_FULL: float = 0.7
 const _EFFECTS := preload("res://scripts/effects/vfx_pool.gd")
 
+const _NIGHT_SKY := preload("res://scripts/world/night_sky.gd")
 const _EnvPreset := preload("res://scripts/world/env_preset.gd")
 const _Weather := preload("res://scripts/effects/weather_particles.gd")
 const _VISUAL_THEME := preload("res://scripts/overhaul/UnslopVisualTheme.gd")
@@ -81,7 +89,8 @@ const VISUAL_QUALITY: String = "res://assets/config/visual_quality.tres"
 var _we: WorldEnvironment = null
 var _env: Environment = null
 var _moon: DirectionalLight3D = null
-var _dome: ProceduralSkyMaterial
+var _dome: _NIGHT_SKY
+var _cloud_bank: Tween
 var _rain: GPUParticles3D
 var _dark_rain: StandardMaterial3D
 var _street_rain: ShaderMaterial
@@ -139,6 +148,7 @@ func _ready() -> void:
 	_moon.shadow_enabled = _moon_shadows_enabled(moon_energy_default)
 
 	_mount_night_dome()
+	_draw_clouds(true)
 
 	EventBus.settings_changed.connect(_on_settings_changed)
 	EventBus.district_stage_changed.connect(_on_district_stage_changed)
@@ -152,20 +162,19 @@ func _ready() -> void:
 	_plan_rehearsal()
 
 
-# Use the same moonless gradient on every renderer. The scene shader bakes in a corona.
+# One sky on every renderer and tier (scripts/world/night_sky.gd). The scene shader bakes in a corona.
 func _mount_night_dome() -> void:
 	if _env.sky == null:
 		_env.sky = Sky.new()
 	_env.background_mode = Environment.BG_SKY
-	_dome = ProceduralSkyMaterial.new()
+	_dome = _NIGHT_SKY.new()
 	_dome.sky_top_color = ZENITH
 	_dome.ground_bottom_color = ZENITH
 	_dome.sky_horizon_color = HORIZON
 	_dome.ground_horizon_color = HORIZON
-	_dome.sky_curve = 0.34
-	_dome.ground_curve = 0.16
-	# Keep directional lighting on geometry without the procedural solar disc.
-	_dome.sun_angle_max = 0.0
+	_dome.set_curves(0.34, 0.16)
+	# The disc stands where the light of the restored street comes from.
+	_dome.aim_moon(_moon.basis.z)
 	_moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	_env.sky.sky_material = _dome
 
@@ -179,6 +188,23 @@ func _meter_night_dome() -> void:
 	if _dome != null:
 		_dome.sky_energy_multiplier = gain
 		_dome.ground_energy_multiplier = gain
+		var exposure := maxf(_tier_exposure * CAMERA_GAIN_BY_STAGE[_lighting_stage], 0.01)
+		_dome.moon_light = MOON_FACE_BY_STAGE[_lighting_stage] / exposure
+		_dome.star_light = STARS_BY_STAGE[_lighting_stage] / exposure
+
+
+## Rain brings its own clouds: they close over the stars and leave a dull patch where the moon stands. Mist lies low.
+func _draw_clouds(at_once: bool) -> void:
+	if _dome == null:
+		return
+	var goal := clampf(WeatherSystem.rain_strength() * 1.6, 0.0, 1.0)
+	if _cloud_bank != null and _cloud_bank.is_valid():
+		_cloud_bank.kill()
+	if at_once or not is_inside_tree():
+		_dome.overcast = goal
+	elif not is_equal_approx(_dome.overcast, goal):
+		_cloud_bank = create_tween()
+		_cloud_bank.tween_property(_dome, ^"overcast", goal, CLOUDS_ROLL_SEC)
 
 func _exit_tree() -> void:
 	_end_rehearsal()
@@ -591,7 +617,7 @@ func _apply_palette() -> void:
 	_mist = mist
 	_env.fog_light_color = mist
 	_env.fog_density = density
-	_env.fog_sky_affect = SKY_MIST if _dome != null else 0.0
+	_env.fog_sky_affect = SKY_MIST if _dome != null and _lighting_stage > DistrictData.Stage.DARK else 0.0
 	if _dome != null:
 		# Painted while the district loads, so that the switch which brings the power back does not stutter.
 		if _tier > 0 and _dome.sky_cover == null:
@@ -606,7 +632,7 @@ func _apply_palette() -> void:
 		_dome.sky_top_color = top
 		_dome.ground_bottom_color = top
 		# A little industrial exhaust at infinity; the yards, street fog and zenith stay slate.
-		var horizon: Color = theme.get("horizon", HORIZON) if _lighting_stage > DistrictData.Stage.DARK else HORIZON
+		var horizon: Color = theme.get("horizon", HORIZON) if _lighting_stage > DistrictData.Stage.DARK else DARK_HORIZON
 		_dome.sky_horizon_color = horizon
 		# The strip of dome under the horizon shows past the edge of the ground: it takes the colour of the mist that lies there.
 		var haze := mist.srgb_to_linear() * (FOG_LIGHT_BY_STAGE[_lighting_stage] / SKY_GAIN_BY_STAGE[_lighting_stage])
@@ -754,7 +780,7 @@ func _reading() -> Array:
 	if is_instance_valid(_moon):
 		read.append_array([_moon.light_energy, _moon.light_color])
 	if _dome != null:
-		read.append_array([_dome.sky_energy_multiplier, _dome.sky_top_color, _dome.sky_horizon_color, _dome.ground_horizon_color, _dome.ground_bottom_color, _dome.sky_cover_modulate])
+		read.append_array([_dome.sky_energy_multiplier, _dome.sky_top_color, _dome.sky_horizon_color, _dome.ground_horizon_color, _dome.ground_bottom_color, _dome.sky_cover_modulate, _dome.moon_light, _dome.star_light])
 	return read
 
 
@@ -788,6 +814,8 @@ func _wake_to(seconds: float) -> void:
 	_dome.ground_horizon_color = (_night[at + 3] as Color).lerp(_day[at + 3], sky)
 	_dome.ground_bottom_color = (_night[at + 4] as Color).lerp(_day[at + 4], sky)
 	_dome.sky_cover_modulate = (_night[at + 5] as Color).lerp(_day[at + 5], town)
+	_dome.moon_light = lerpf(_night[at + 6], _day[at + 6], sky)
+	_dome.star_light = lerpf(_night[at + 7], _day[at + 7], town)
 
 
 ## A district entered is lit by its own stage at once. Only a stage change of the current district, the shadows setting and the weather's tick (every 45 s) applied the stage's ambient, moon and glow, so a
@@ -807,6 +835,7 @@ func _apply_stage_of(district_id: StringName) -> void:
 	var moon := _moon.light_color if is_instance_valid(_moon) else Color.BLACK
 	var sky := _dome.sky_top_color if _dome != null else ZENITH
 	_apply_moon_bias(district_id)
+	_draw_clouds(true)
 	apply_for_stage(dm.get_stage(String(district_id)))
 	_plan_rehearsal()
 	_blend = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -898,6 +927,7 @@ func _on_settings_changed(key: String, value: Variant) -> void:
 		_apply_postfx(district_id)
 
 func _on_weather_changed(_weather: int, _name: String, _fog: float, _rain_strength: float) -> void:
+	_draw_clouds(false)
 	if not is_inside_tree() or _wake >= 0.0:
 		return  # a waking sky ends in the same call
 	var dm := get_node_or_null("/root/DistrictManager")

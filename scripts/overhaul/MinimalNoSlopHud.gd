@@ -12,6 +12,20 @@ const COL_HAIRLINE_BRASS: Color = Color(0.788, 0.635, 0.290, 0.26)
 const COL_TEXT_MUTED: Color = Color(0.62, 0.69, 0.74, 0.85)
 
 
+## A breath of shade with no edge at all, just enough for small type over a lit sky.
+static func make_veil() -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.008, 0.012, 0.018, 0.24)
+	sb.set_corner_radius_all(8)
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 6.0
+	sb.content_margin_bottom = 6.0
+	sb.shadow_color = Color(0.008, 0.012, 0.018, 0.20)
+	sb.shadow_size = 14
+	return sb
+
+
 static func make_borderless_hud_style(left_brass_accent: bool = false) -> StyleBoxFlat:
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = COL_INK_VEIL

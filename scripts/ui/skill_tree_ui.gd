@@ -41,6 +41,43 @@ func _ready() -> void:
 	_build_trees()
 	CraftThemeBridge.follow_native_tabs(tree_tabs)
 	_refresh()
+	get_viewport().size_changed.connect(_fit)
+	tree_exiting.connect(get_viewport().size_changed.disconnect.bind(_fit), CONNECT_ONE_SHOT)
+	_fit()
+
+
+## The sheet keeps its size in real pixels, like every other window. A short one docks Close beside the points.
+func _fit() -> void:
+	var view := get_viewport_rect().size
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	var room := view / unit
+	var compact := room.y <= 440.0
+	var sheet := $MarginContainer as MarginContainer
+	sheet.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	sheet.scale = Vector2.ONE * unit
+	for side: StringName in [&"margin_left", &"margin_right", &"margin_top", &"margin_bottom"]:
+		sheet.add_theme_constant_override(side, 8 if compact and side in [&"margin_top", &"margin_bottom"] else 20)
+	sheet.position = Vector2.ZERO
+	# Columns first: the sheet cannot be narrower than the cards it held before.
+	for tab: Node in tree_tabs.get_children():
+		if tab is SkillTreeTab:
+			(tab as SkillTreeTab).fit(room.x - 40.0, compact)
+	sheet.size = room
+	sheet.set_deferred("size", room)
+	skill_points_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if compact else Control.SIZE_SHRINK_CENTER
+	skill_points_label.add_theme_font_size_override("font_size", 15 if compact else 18)
+	# Press and hover own a Button's scale, so outside the sheet its size and type are in canvas units.
+	close_button.top_level = compact
+	var grow := unit if compact else 1.0
+	close_button.add_theme_font_size_override("font_size", roundi(18.0 * grow))
+	close_button.custom_minimum_size = Vector2(120.0 if compact else 220.0, maxf(48.0, UISFX.pulse_touch_height())) * grow
+	if compact:
+		close_button.scale = Vector2.ONE
+		close_button.size = close_button.custom_minimum_size
+		close_button.position = Vector2(view.x - close_button.size.x - 16.0 * unit, 4.0 * unit)
+	var chrome := get_node_or_null(^"SkillTreeChrome")
+	if chrome != null:
+		chrome.call(&"fit", unit, compact)
 
 func _exit_tree() -> void:
 	if SkillTreeManager != null and SkillTreeManager.skill_unlocked.is_connected(_refresh):

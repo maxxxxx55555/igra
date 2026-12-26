@@ -133,10 +133,10 @@ const NOCTURNAL_DB: float = -22.0
 ## How hunted the player is, 0 to 1: it rises 0 to 1 in under a second when a monster closes in or notices the player and falls back in four, and the stems of the three states (calm, tense, combat) follow it.
 const THREAT_RISE: float = 1.2
 const THREAT_FALL: float = 0.25
-## A district bed plays this many loops and then turns over: the next of its variants (`<name>_b.ogg`, `<name>_c.ogg` beside it, docs/MUSIC_RECIPE.md), else the same file from another point.
-const BED_LOOPS: int = 2
+## A district bed plays whole loops for about this long (two of a 23 s bed, one of a minute of theme) and then turns over: the next of its variants (`<name>_b.ogg`, `<name>_c.ogg` beside it, docs/MUSIC_RECIPE.md), else the same file from another point.
+const BED_SEC: float = 46.0
 ## Then the score rests: the bed leaves first, its stem a little later, and only the weather, the hum and the district's own
-## sounds are left. Every bed is one 21-25 s loop, so without the rest the ear learns it inside two minutes.
+## sounds are left. Without the rest the ear learns a short loop inside two minutes.
 const REST_FADE: float = 5.0
 const STEM_BREATH: float = 8.0
 const REST_MIN: float = 14.0
@@ -486,7 +486,7 @@ func _play_track(stream: AudioStream, new_mood: Mood, instant: bool) -> void:
 	else:
 		_crossfade(prev, next, stream, new_mood)
 	if new_mood == Mood.AMBIENT or new_mood == Mood.BATTLE:
-		_bed_timer.start(maxf(stream.get_length(), 1.0) * BED_LOOPS / (_bed_key() if new_mood == Mood.AMBIENT else 1.0))
+		_bed_timer.start(bed_time(stream.get_length()) / (_bed_key() if new_mood == Mood.AMBIENT else 1.0))
 	else:
 		_bed_timer.stop()
 	track_changed.emit(int(new_mood))
@@ -693,7 +693,12 @@ func _on_bed_done() -> void:
 func _bed_key() -> float:
 	return DARK_KEYS[_bed_turn % DARK_KEYS.size()] if AMBIENCE_DARK_BY_DISTRICT.values().has(_ambient_path) else 1.0
 
-## The bed has played BED_LOOPS loops: the next turn of it.
+## How long a bed of this length plays before it rests: whole loops, as near to BED_SEC as they come, at least one.
+static func bed_time(length: float) -> float:
+	var loop: float = maxf(length, 1.0)
+	return loop * maxi(1, roundi(BED_SEC / loop))
+
+## The bed has played its loops: the next turn of it.
 func _turn_over_bed() -> void:
 	if mood != Mood.AMBIENT:
 		return

@@ -35,10 +35,16 @@ const PATRON_FLASHLIGHT_COLOR: Color = Color("#f0c46c")
 const _LampResponse := preload("res://scripts/player/flashlight.gd")
 const FLASHLIGHT_ANGLE: float = 38.0
 const FLASHLIGHT_FOCUS_SCALE: float = 0.58
-const FLASHLIGHT_SPILL_DEG: float = 16.0
+const FLASHLIGHT_SPILL_DEG: float = 22.0
 const FLASHLIGHT_MAX_ANGLE: float = 88.0  # 38 + five 10-degree upgrades
 const FLASHLIGHT_RANGE: float = 34.0
-const FLASHLIGHT_ENERGY: float = 9.4
+const FLASHLIGHT_ENERGY: float = 11.0
+## The engine takes 1 - rim ^ this for the brightness across the beam. Below one it is a hot centre that falls all the way to a black
+## edge, as a reflector throws it; above two it was a flat disc with a rim.
+const FLASHLIGHT_ACROSS: float = 0.20
+const FLASHLIGHT_ACROSS_FOCUSED: float = 0.45
+## The loss with distance. Two is a bare bulb; a reflector holds its throw better.
+const FLASHLIGHT_ALONG: float = 1.10
 const _CONTACT_TICK := preload("res://assets/audio/craft/sfx_ui_hover_tick.ogg")
 const _UV_DISCHARGE := preload("res://assets/audio/sfx/interact/cable_connect.ogg")
 const _STROBE_DISCHARGE := preload("res://assets/audio/sfx/interact/fuse_insert.ogg")
@@ -1207,9 +1213,8 @@ func refresh_flashlight_optics() -> void:
 	# remains visibly wider without crossing the spot shadow projection limit.
 	var margin := clampf((FLASHLIGHT_MAX_ANGLE - _normal_beam_angle) / (FLASHLIGHT_MAX_ANGLE - FLASHLIGHT_ANGLE), 0.0, 1.0)
 	flashlight.spot_angle = _beam_core_angle + FLASHLIGHT_SPILL_DEG * margin * spread
-	# A softer shoulder around a brighter centre, no second fill light.
-	flashlight.spot_angle_attenuation = lerpf(0.88, 3.15, spread)
-	flashlight.spot_attenuation = 1.45
+	flashlight.spot_angle_attenuation = lerpf(FLASHLIGHT_ACROSS_FOCUSED, FLASHLIGHT_ACROSS, spread)
+	flashlight.spot_attenuation = FLASHLIGHT_ALONG
 
 
 func is_beam_focused() -> bool:
@@ -2473,6 +2478,13 @@ static func near_field_multiplier(distance_m: float) -> float:
 	# 0.38 at contact: the beam must not blow a wall 10 cm from the lens to white.
 	return lerpf(0.38, 1.0, smoothstep(0.0, 2.2, distance_m))
 
+## The eye narrows in front of a surface that throws the beam straight back. Without it the middle of the pool burns out to white and all of
+## the falloff is squeezed into a hard ring; beyond this reach the beam has its whole power.
+const DAZZLE_REACH_M := 9.0
+
+static func dazzle_multiplier(distance_m: float) -> float:
+	return lerpf(0.40, 1.0, smoothstep(1.0, DAZZLE_REACH_M, distance_m))
+
 func _update_flashlight_near_field(delta: float) -> void:
 	if not flashlight_enabled:
 		_near_left = 0.0
@@ -2497,9 +2509,10 @@ func _update_flashlight_near_field(delta: float) -> void:
 		_near_left = 0.05
 		_near_direction = forward
 		_near_ray.from = origin
-		_near_ray.to = origin + forward * 2.2
+		_near_ray.to = origin + forward * DAZZLE_REACH_M
 		var hit := get_world_3d().direct_space_state.intersect_ray(_near_ray)
-		_near_target = near_field_multiplier(origin.distance_to(hit.position) if not hit.is_empty() else 2.2)
+		var reach := origin.distance_to(hit.position) if not hit.is_empty() else DAZZLE_REACH_M
+		_near_target = near_field_multiplier(reach) * dazzle_multiplier(reach)
 	_near_field_scale = lerpf(_near_field_scale, _near_target, 1.0 - exp(-delta * (32.0 if _near_target < _near_field_scale else 8.0)))
 
 func _update_low_battery_flicker() -> void:

@@ -35,6 +35,8 @@ varying float jacket;
 // Metres up the sleeve from the wrist.
 varying float sleeve;
 varying vec3 up_arm;
+// The place round the sleeve, across its bone.
+varying vec2 girth;
 // 1 on a supporting hand that is off the gun.
 varying float loosed;
 
@@ -50,6 +52,8 @@ void vertex() {
 	up_arm = bone[arm];
 	// A cuff is gathered at the wrist and the sleeve fills out toward the elbow: a tube of one width reads as a post.
 	vec3 core = wrist[arm] + bone[arm] * sleeve;
+	vec3 across = normalize(cross(bone[arm], vec3(1.0, 0.0, 0.0)));
+	girth = vec2(dot(VERTEX - core, across), dot(VERTEX - core, cross(bone[arm], across)));
 	VERTEX = mix(core, VERTEX, mix(1.0, mix(1.0, 0.80, smoothstep(0.02, 0.08, sleeve)) * mix(1.0, 1.12, smoothstep(0.06, 0.40, sleeve)), jacket));
 	// Its far end stays below the picture wherever the gun is held.
 	VERTEX += bone[arm] * (1.20 * max(sleeve - 0.08, 0.0) * jacket);
@@ -110,8 +114,13 @@ void fragment() {
 		float wander = held_noise(rest.xy * 23.0 + rest.zz * 15.0);
 		float turn = sleeve * 150.0 + 7.0 * wander;
 		float gather = smoothstep(0.012, 0.040, sleeve) * mix(1.0, 0.45, smoothstep(0.07, 0.22, sleeve)) * mix(0.35, 1.0, broad);
-		n = normalize(n - normalize(up_arm) * (cos(turn) * 0.50 * gather));
-		hollow = 1.0 - 0.36 * gather * smoothstep(0.1, -0.9, sin(turn));
+		n = normalize(n - normalize(up_arm) * (cos(turn) * 0.34 * gather));
+		hollow = 1.0 - 0.30 * gather * smoothstep(0.1, -0.9, sin(turn));
+		// A quilted cotton jacket: the seams run down the sleeve, the wadding swells between them and thins out at the cuff.
+		float quilt = fract(atan(girth.y, girth.x) * (7.0 / TAU) + 0.16 * wander) - 0.5;
+		float padded = smoothstep(0.020, 0.055, sleeve);
+		n = normalize(n + cross(normalize(up_arm), form) * (quilt * 1.25 * padded));
+		hollow *= 1.0 - 0.58 * padded * smoothstep(0.36, 0.50, abs(quilt));
 	}
 	NORMAL = n;
 
@@ -120,13 +129,17 @@ void fragment() {
 	// Handling scuffs the glove pale on its knuckles and pads and leaves the dirt in its seams.
 	float scuffed = smoothstep(0.30, 0.95, dirt + 0.5 * (broad - 0.5) + 0.35 * (fine - 0.5));
 	vec3 base = cloth_tint * mix(mix(0.36, 0.60, jacket), 1.18, pit) * mix(0.80, 1.18, broad) * mix(0.84, 1.14, fine);
+	// Old leather folds in fine closed creases; the hand has polished what stands between them.
+	float fold = abs(held_noise(rest.xy * 128.0 + rest.zz * 91.0) * 2.0 - 1.0);
+	float crease = (1.0 - smoothstep(0.02, 0.30, fold)) * smoothstep(0.35, 0.80, broad) * (1.0 - jacket);
+	base *= 1.0 - 0.20 * crease;
 	base = mix(base, vec3(luma(base)) * vec3(1.04, 1.0, 0.94) + vec3(0.010), scuffed * mix(0.55, 0.30, jacket));
 	// The palm was left unpainted under the gun: an open hand shows plain dark leather there.
 	base = max(base, vec3(0.025, 0.0222, 0.0190) * (loosed * mix(0.7, 1.3, broad) * mix(0.8, 1.2, fine)));
 	// Rain darkens the jacket where it has soaked in; the sheen it leaves there stays broken.
 	float soak = smoothstep(0.50, 0.74, wet + 0.30 * (broad - 0.5) + 0.20 * (fine - 0.5)) * mix(0.35, 1.0, jacket);
 	base *= mix(1.0, 0.76, soak);
-	float rough = mix(clamp(mix(0.84, 0.92, jacket) - 0.06 * scuffed + 0.08 * (fine - 0.5), 0.78, 0.92), 0.50, soak);
+	float rough = mix(clamp(mix(0.84, 0.92, jacket) - 0.06 * scuffed + 0.08 * (fine - 0.5), 0.78, 0.92) - 0.20 * (1.0 - jacket) * (1.0 - crease) * smoothstep(0.35, 0.75, broad), 0.50, soak);
 	float cavity = mix(0.10, 1.0, open) * mix(mix(0.42, 0.66, jacket), 1.0, pit) * hollow;
 	ALBEDO = base * cavity;
 	METALLIC = 0.0;
@@ -134,7 +147,7 @@ void fragment() {
 	SPECULAR = mix(0.12, 0.30, soak);
 	IRRADIANCE = HELD_SKY;
 	RADIANCE = HELD_SKY;
-	vec3 near = held_bounce(n, VIEW, base * lift * mix(0.94, 1.04, jacket), vec3(mix(0.034, 0.090, soak)), rough, cavity);
+	vec3 near = held_bounce(n, VIEW, base * lift * mix(0.94, 1.04, jacket), vec3(mix(mix(0.060, 0.034, jacket), 0.090, soak)), rough, cavity);
 	// With the lamp behind it, dark cloth falls under the toe of the film curve and the hand is a hole in the picture. The cool sky and the
 	// amber ground give back enough to tell the fingers apart, least where the key or a lamp already lights. It goes out with `fill`.
 	// Where no lamp burns there is no amber ground, and the torch alone needs less of it: pale cloth would read as clay.
@@ -148,7 +161,7 @@ void fragment() {
 	near += dome * floor_light * (fill * mix(0.30, 1.0, open) * mix(0.30, 1.0, pit) * hollow);
 	// Sodium light holds one colour only, and the film deepens it: on dark leather the whole of it looks like the skin of a bare hand.
 	float glare = luma(near);
-	near = mix(vec3(glare) * vec3(1.05, 1.0, 0.92), near, mix(0.20, 0.42, jacket));
+	near = mix(vec3(glare) * mix(vec3(1.16, 1.0, 0.80), vec3(1.03, 1.0, 0.84), jacket), near, mix(0.20, 0.42, jacket));
 	// Under a lamp it stays dark cloth: the brighter the light, the less of it the leather gives back.
 	EMISSION = near / (1.0 + glare * mix(7.0, 5.0, jacket));
 	if (lamp_near.w > 0.0) {

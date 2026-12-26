@@ -35,8 +35,6 @@ const _WEAPON_SLOTS: Array = [[&"pistol"], [&"rifle", &"shotgun"]]
 ## _SLOT_ITEMS is the default order: the player rewires the six keys in the inventory (quick_slots.gd), and the bar
 ## follows _slot_items.
 const _QUICK_SLOTS := preload("res://scripts/ui/quick_slots.gd")
-const _SLOT_SPECIAL_COLOR := Color(0.788, 0.635, 0.290)
-const _SLOT_FALLBACK_COLOR := Color(0.352941, 0.290196, 0.164706)
 ## The visibility bar is a vector eye and a track,
 ## both painted by the installed theme toolkit. No new assets.
 const _VIS_GAUGE_W: float = 112.0
@@ -389,9 +387,10 @@ func _fit_status_rows() -> void:
 	for meter: Control in [noise_caption, get_node_or_null("TopLeft/NoiseT"), noise_fill]:
 		if meter != null:
 			meter.visible = noise
-	for meter: Control in [vis_caption, _vis_gauge]:
-		if meter != null:
-			meter.visible = seen
+	if _vis_gauge != null:
+		_vis_gauge.visible = seen  # it carries an eye of its own
+	if vis_caption != null:
+		vis_caption.hide()
 	# The battery is permanent. The smaller eye/noise/warmth lines sit
 	# above the full-size health and stamina meters, only while visible.
 	var extra := _stat_top - BAR_ROW_TOP
@@ -402,7 +401,7 @@ func _fit_status_rows() -> void:
 		_vis_gauge.position.y = vis_caption.position.y
 		if seen:
 			var line := maxf(20.0, vis_caption.get_combined_minimum_size().y + 2.0) if extra > 0.0 else 20.0
-			if extra > 0.0 and vis_caption.get_combined_minimum_size().x > _vis_gauge.position.x:
+			if extra > 0.0 and vis_caption.visible and vis_caption.get_combined_minimum_size().x > _vis_gauge.position.x:
 				_vis_gauge.position.y += line
 				y += _vis_gauge.size.y
 			y += line
@@ -1063,7 +1062,7 @@ func _setup_visibility_gauge() -> void:
 	_vis_gauge.name = "VisibilityGauge"
 	_vis_gauge.custom_minimum_size = Vector2(_VIS_GAUGE_W, 18.0)
 	_vis_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_vis_gauge.position = Vector2(BAR_W - _VIS_GAUGE_W, 27.0)
+	_vis_gauge.position = Vector2(0.0, 27.0)
 	parent.add_child(_vis_gauge)
 
 func has_touch_ui() -> bool:
@@ -1146,7 +1145,7 @@ func _apply_mobile_metrics() -> void:
 	for caption: Label in [_bat_caption, _hp_caption, _stam_caption]:
 		if caption != null:
 			_fit_stat_caption(caption)
-			if ratio < 1.0:
+			if ratio < 1.0 and caption.visible:
 				_stat_top = maxf(_stat_top, -caption.position.y)
 	for value: Label in [bat_val, hp_val, stam_val]:
 		var height := maxf(18.0, value.get_combined_minimum_size().y) if ratio < 1.0 else 18.0
@@ -1234,7 +1233,7 @@ func _place_ammo_above_row(vp: Vector2) -> void:
 	if ammo == null or not row.has_area():
 		return
 	var caption := ammo.get_node("AmmoCaption") as Label
-	var line := ceilf(caption.get_combined_minimum_size().y)
+	var line := ceilf(caption.get_combined_minimum_size().y) if caption.visible else 0.0
 	caption.size.y = line
 	ammo_val.position.y = line
 	ammo_val.size.y = ceilf(ammo_val.get_combined_minimum_size().y)
@@ -1312,10 +1311,7 @@ func _add_status_backing() -> void:
 	var backing := Panel.new()
 	backing.name = "StatusBacking"
 	backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# One native backing; the glass uses the same geometry even when the HUD director
-	# reapplies its responsive stylebox. No decorative child, light or second pass.
-	backing.add_theme_stylebox_override("panel", UnslopVisualTheme.make_glass_panel())
-	UnslopThemeStyler.glass_surface(backing, Color(ThemeProvider.COLOR_IRON, 0.92), 0.22)
+	backing.add_theme_stylebox_override("panel", MinimalNoSlopHud.make_veil())
 	backing.position = Vector2(8.0, 8.0)
 	add_child(backing)
 	move_child(backing, top_left.get_index())
@@ -1432,7 +1428,9 @@ func _add_captions() -> void:
 			icon.position = Vector2(-26, -18)
 			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		match row:
-			0: _bat_caption = lbl
+			0:
+				_bat_caption = lbl
+				lbl.hide()  # the cell drawn beside the bar says it in every language
 			3: _hp_caption = lbl
 			4: _stam_caption = lbl
 	for val: Label in [hp_val, stam_val, bat_val]:
@@ -2549,7 +2547,7 @@ func _apply_ammo_caption() -> void:
 	var caption := get_node_or_null("AmmoCounter/AmmoCaption") as Label
 	if caption != null:
 		caption.text = LocalizationManager.t("HUD_AMMO" if _weapon_present else "HUD_MELEE")
-		caption.visible = _weapon_present  # "MELEE" says nothing the hands do not
+		caption.visible = false  # the count over the gun in the hands says what it counts
 	if ammo_val != null:
 		ammo_val.visible = _weapon_present
 
@@ -2806,20 +2804,8 @@ func _setup_slot_placeholders() -> void:
 			continue
 		for child in slot.get_children():
 			child.queue_free()
-		# V2 SKIN WIRING P1: real slot chrome texture in place of the flat
-		# color swatch; falls back to the old ColorRect if missing on disk.
-		var chrome_path := "res://assets/textures/ui_craft/quickslot_craft_72.webp"
-		var legacy_chrome := "res://assets/textures/ui_v2/quickslot_v2_72.png"
-		var border: Control
-		if ResourceLoader.exists(chrome_path) or ResourceLoader.exists(legacy_chrome):
-			var tex_border := TextureRect.new()
-			tex_border.texture = load(chrome_path) if ResourceLoader.exists(chrome_path) else load(legacy_chrome)
-			tex_border.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			tex_border.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			border = tex_border
-		else:
-			border = ColorRect.new()
-			(border as ColorRect).color = _SLOT_FALLBACK_COLOR
+		# The cell itself draws nothing: what lies in it is the mark (scripts/ui/quick_slots.gd frames the one in the hands).
+		var border := Control.new()
 		border.name = "Border"
 		border.size = Vector2(54, 54)
 		border.position = Vector2(-1, -1)
@@ -2892,12 +2878,6 @@ func _apply_slot_bindings() -> void:
 		elif item_id == &"flashlight" and not has_touch_ui():
 			_flash_cost = _action_label(icon_parent, &"OverdriveCost")
 			_refresh_flash_cost()
-		var special: bool = item_id == &"flashlight"
-		var border := slot.get_node_or_null("Border")
-		if border is ColorRect:
-			(border as ColorRect).color = _SLOT_SPECIAL_COLOR if special else _SLOT_FALLBACK_COLOR
-		elif border is CanvasItem:
-			(border as CanvasItem).modulate = _SLOT_SPECIAL_COLOR if special else Color.WHITE
 	_refresh_slot_badges()
 	_mark_equipped(_equipped, true)
 
@@ -2927,9 +2907,10 @@ func _mark_equipped(item: StringName, refresh: bool = false) -> void:
 			continue
 		var selected: bool = item != &"" and (_slot_items[index] == item or _weapon_group_of(_slot_items[index]).has(item))
 		slot.add_theme_stylebox_override("panel", _active_slot if selected else _idle_slot)
-		var border := slot.get_node_or_null("Border") as CanvasItem
-		if border != null:
-			border.modulate.a = 0.64 if selected else 0.18
+		var art := slot.get_node_or_null("IconParent") as CanvasItem
+		if art != null:
+			# The pictures are dark steel and there is no plate behind them now: they are lifted off a wet road instead.
+			art.modulate = Color(1.9, 1.75, 1.5) if selected else Color(1.55, 1.6, 1.65, 0.82)
 		if selected and not refresh:
 			_QUICK_SLOTS.pulse(slot, _reduce_motion)
 
@@ -3105,7 +3086,6 @@ func _place_map_button() -> void:
 func _add_log_button() -> void:
 	var btn := Button.new()
 	btn.name = "LogToggle"
-	btn.draw.connect(_draw_log_glyph.bind(btn))
 	btn.pressed.connect(_on_log_btn)
 	btn.pressed.connect(_on_btn_pressed.bind(btn))
 	add_child(btn)
@@ -3123,14 +3103,8 @@ func _place_log_button() -> void:
 	var slot := _TOUCH_LAYOUT.log_rect(get_viewport(), UiScale.insets(get_viewport().get_visible_rect().size), side)
 	btn.position = slot.position
 	btn.size = slot.size
-	# The same quiet chrome as Pause, on the other side of the radar.
-	for state: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
-		var plate := MinimalNoSlopHud.make_borderless_hud_style() as StyleBoxFlat
-		plate.set_border_width_all(1)
-		plate.border_color = ThemeProvider.COLOR_AMBER if state in [&"pressed", &"focus"] else ThemeProvider.COLOR_BORDER
-		if state == &"pressed":
-			plate.bg_color = ThemeProvider.COLOR_IRON
-		btn.add_theme_stylebox_override(state, plate)
+	# The same quiet line as Pause, on the other side of the radar.
+	_PUBG_TOUCH.etch(btn, &"LogToggle")
 	btn.queue_redraw()
 
 func _name_log_button() -> void:
@@ -3138,15 +3112,6 @@ func _name_log_button() -> void:
 	if btn != null:
 		btn.tooltip_text = LocalizationManager.t("HUD_LOG_TITLE")
 		btn.accessibility_name = LocalizationManager.t("HUD_LOG_TOGGLE")
-
-## A dog-eared page of notes, drawn at the stroke of the Pause bars: it needs no caption in any language.
-func _draw_log_glyph(btn: Button) -> void:
-	var u := btn.size.x / 48.0
-	var ink := ThemeProvider.COLOR_AMBER
-	var at := func(x: float, y: float) -> Vector2: return Vector2(x, y) * u
-	btn.draw_polyline(PackedVector2Array([at.call(27, 13), at.call(16, 13), at.call(16, 35), at.call(32, 35), at.call(32, 18), at.call(27, 13), at.call(27, 18), at.call(32, 18)]), ink, 1.8 * u, true)
-	for row: Vector2 in [Vector2(23, 28), Vector2(27, 28), Vector2(31, 24)]:
-		btn.draw_line(at.call(20, row.x), at.call(row.y, row.x), ink, 1.8 * u, true)
 
 func _on_log_btn() -> void:
 	var toast := get_tree().root.get_node_or_null("ToastManager")
@@ -3185,14 +3150,10 @@ func _style_ref3_notice_card() -> void:
 		if is_instance_valid(notice):
 			notice.reparent(card)
 	var glass := Ref3HudDirector.make_objective_card_style()
-	glass.bg_color = Color(ThemeProvider.COLOR_BG_PANEL, 0.89)
-	glass.border_color = ThemeProvider.COLOR_SODIUM
-	glass.border_width_left = 2
 	glass.content_margin_left = 27.0
 	glass.content_margin_right = 12.0
 	glass.content_margin_top = 5.0
 	glass.content_margin_bottom = 5.0
-	glass.set_corner_radius_all(5)
 	card.add_theme_stylebox_override("panel", glass)
 	card.draw.connect(_draw_notice_tick.bind(card))
 	TutorialSystem.hint_moved.connect(_dock_notice)
@@ -3365,14 +3326,10 @@ func _apply_borderless_style() -> void:
 	for path in ["TopLeft", "BtnPause"]:
 		var control := get_node_or_null(path) as Control
 		if control != null:
+			if path == "BtnPause":
+				_PUBG_TOUCH.etch(control as Button, &"BtnPause")
+				continue
 			var style := MinimalNoSlopHud.make_borderless_hud_style()
-			if path == "BtnPause" and style is StyleBoxFlat:
-				# The pause action keeps a 1 px chrome edge: a borderless style with a
-				# rounded corner is neither a quiet control nor a bordered action.
-				var flat := (style as StyleBoxFlat).duplicate() as StyleBoxFlat
-				flat.set_border_width_all(1)
-				flat.border_color = ThemeProvider.COLOR_BORDER
-				style = flat
 			for state in ["panel", "normal", "pressed", "hover"]:
 				control.add_theme_stylebox_override(state, style)
 	for label: Label in $BottomCenter.find_children("*", "Label", true, false):

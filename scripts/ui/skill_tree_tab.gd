@@ -21,6 +21,7 @@ func setup(tree_id: StringName, tree_data: Dictionary) -> void:
 		var header := TextureRect.new()
 		header.texture = load(header_path) as Texture2D
 		header.custom_minimum_size = Vector2(0, 48)
+		header.name = &"BranchHeader"
 		header.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		header.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		var host := skill_grid.get_parent()
@@ -38,6 +39,7 @@ func setup(tree_id: StringName, tree_data: Dictionary) -> void:
 	skill_grid.columns = 3 if wide else 2
 	skill_grid.add_theme_constant_override("h_separation", 16 if wide else 12)
 	skill_grid.add_theme_constant_override("v_separation", 16 if wide else 12)
+	preload("res://scripts/ui/scroll_cue.gd").attach(self)
 	for skill_id in skills:
 		var skill = skills[skill_id]
 		var btn = SkillButtonScene.instantiate()
@@ -47,6 +49,18 @@ func setup(tree_id: StringName, tree_data: Dictionary) -> void:
 
 		# Connect unlock signal
 		btn.unlock_requested.connect(_on_unlock_requested)
+
+## A short window gives the cards the height of the branch banner.
+func fit(width: float, compact: bool) -> void:
+	skill_grid.columns = 3 if width >= 740.0 else 2
+	for gap: StringName in [&"h_separation", &"v_separation"]:
+		skill_grid.add_theme_constant_override(gap, 10 if compact else 16)
+	var header := skill_grid.get_parent().get_node_or_null(^"BranchHeader") as Control
+	if header != null:
+		header.visible = not compact
+	for card: SkillButton in _skill_buttons.values():
+		card.fit(compact)
+
 
 func refresh() -> void:
 	for skill_id in _skill_buttons:

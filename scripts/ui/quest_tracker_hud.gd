@@ -92,11 +92,7 @@ func _build_line() -> void:
 	_panel.name = "ObjectiveLine"
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var card := Ref3HudDirector.make_objective_card_style()
-	card.set_corner_radius_all(10)
-	card.border_width_left = 3
-	card.border_color = ThemeProvider.COLOR_SODIUM
 	_panel.add_theme_stylebox_override("panel", card)
-	UnslopThemeStyler.glass_surface(_panel, card.bg_color, 0.22)
 	add_child(_panel)
 	# A line that has just appeared wraps at no width and asks for a tall card; give the height back once it is laid out.
 	_panel.minimum_size_changed.connect(func() -> void: _panel.size.y = 0.0)

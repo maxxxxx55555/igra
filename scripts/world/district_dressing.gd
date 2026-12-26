@@ -11,7 +11,6 @@ const _BENCH := preload("res://assets/mesh/mesh_bench.res")
 ## B9 (2026-11-13): real plank/hoop meshes instead of the 0.7 m box and the bare cylinder.
 const _CRATE := preload("res://assets/mesh/mesh_crate.res")
 const _BARREL := preload("res://assets/mesh/mesh_barrel.res")
-const _DEBRIS := preload("res://assets/mesh/mesh_debris.res")
 const _PUDDLE_DECAL := preload("res://assets/shaders/road_puddle_decal.gdshader")
 const _PRODUCTION := preload("res://scripts/world/production_props.gd")
 const _SETPIECES := preload("res://scripts/world/b10_setpieces.gd")
@@ -192,7 +191,9 @@ func build(district_id: StringName, sb: Node) -> void:
 		litter.append(placement)
 	litter_colors.append_array(story["litter_colors"] as Array[Color])
 	var none: Array[Color] = []
-	_batch("Litter", _DEBRIS, litter, litter_colors, _plain(Color.WHITE, 0.90, 0.05, true, "cracked_concrete"), false)
+	var damp := _plain(Color.WHITE, 0.62, 0.0, true)
+	damp.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_batch("Litter", _scraps(), litter, litter_colors, damp, false)
 	_batch("Crates", _CRATE, crates, none, _rained_on(_plain(CRATE_COLOR, 0.9, 0.0, false, "plywood")), false)
 	# Resolve whole batches after generation: re-spacing one bin must
 	# never shift the seeded wells, relays, story hooks or puddles.
@@ -569,6 +570,46 @@ static func _detail_range(node_name: StringName, tier: int) -> float:
 	return float(DETAIL_RANGE.get(node_name, 0.0))
 
 
+static var _scrap_mesh: ArrayMesh = null
+
+## What the wind leaves on a street: a drift of damp leaves and torn paper, each folded once along its middle, 4 triangles apiece. The rubble
+## that stood here was cut down to a quarter of its size, and its flat slabs read as letters painted on the road.
+static func _scraps() -> ArrayMesh:
+	if _scrap_mesh != null:
+		return _scrap_mesh
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 45
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 9:
+		var angle := rng.randf() * TAU
+		var out := Vector3(cos(angle), 0.0, sin(angle)) * (0.85 * sqrt(rng.randf()))
+		var way := Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU)
+		var wing := way.cross(Vector3.UP)
+		var long_m := rng.randf_range(0.16, 0.30)
+		var wide_m := long_m * rng.randf_range(0.42, 0.75)
+		var curl := rng.randf_range(0.03, 0.14)
+		var tone := Color.WHITE * rng.randf_range(0.32, 0.78)
+		var tip := out + way * long_m + Vector3.UP * curl
+		var stem := out - way * long_m
+		var spine := out + way * (long_m * 0.1) + Vector3.UP * 0.02
+		for hand: float in [-1.0, 1.0]:
+			var side := out + wing * (wide_m * hand * rng.randf_range(0.75, 1.0)) + way * (long_m * rng.randf_range(-0.15, 0.3)) + Vector3.UP * (curl * rng.randf_range(0.3, 1.0))
+			for tri: Array in [[stem, spine, side], [spine, tip, side]]:
+				var face: Vector3 = (tri[1] - tri[0]).cross(tri[2] - tri[0]).normalized()
+				# The engine draws clockwise faces and turns the normal of the others round: all of them look up.
+				if face.y > 0.0:
+					tri = [tri[0], tri[2], tri[1]]
+				else:
+					face = -face
+				for corner: Vector3 in tri:
+					st.set_normal(face)
+					st.set_color(Color(tone.r, tone.g, tone.b, 1.0))
+					st.add_vertex(corner)
+	_scrap_mesh = st.commit()
+	return _scrap_mesh
+
+
 func _batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: Array[Color], material: Material, shadows: bool) -> void:
 	if xforms.is_empty():
 		return
@@ -674,7 +715,7 @@ func _clear_well_litter(at: Vector3) -> void:
 		else:
 			t.origin.z = at.z + (margin if diff.z >= 0.0 else -margin)
 		t.origin.y = 0.0
-		t.origin.y = get_parent().ground.height(t.origin) - (t * _DEBRIS.get_aabb()).position.y
+		t.origin.y = get_parent().ground.height(t.origin) - (t * _scraps().get_aabb()).position.y
 		poses[index] = t
 		litter.multimesh.set_instance_transform(index, t)
 

@@ -83,18 +83,7 @@ static func arrange_ref3_stat_bars(hud_root: Node, viewport_size: Vector2, inset
 		label.add_theme_constant_override("outline_size", 0)
 		label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	if backing != null:
-		# Borderless smoked-glass strip: subtle 2px left amber accent ONLY (no 4-sided box!)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(COL_BG_DEEP, 0.54)
-		sb.border_color = Color(COL_AMBER, 0.62)
-		sb.border_width_left = 2
-		sb.border_width_top = 0
-		sb.border_width_right = 0
-		sb.border_width_bottom = 0
-		sb.set_corner_radius_all(1)
-		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
-		sb.shadow_size = 12
-		backing.add_theme_stylebox_override("panel", sb)
+		backing.add_theme_stylebox_override("panel", MinimalNoSlopHud.make_veil())
 		backing.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		backing.position = Vector2(x0 - 10.0, y0 - 6.0)
 		backing.size = Vector2(210.0, h + 6.0)
@@ -133,21 +122,7 @@ static func apply_circular_radar_style(mini_btn: Control, mini_canvas: Control, 
 
 
 static func make_objective_card_style() -> StyleBoxFlat:
-	# Borderless dark translucent editorial strip with 2px left amber accent ONLY
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(COL_BG_DEEP, 0.96)
-	sb.border_color = Color(COL_AMBER, 0.65)
-	sb.border_width_left = 2
-	sb.border_width_top = 0
-	sb.border_width_right = 0
-	sb.border_width_bottom = 0
-	sb.set_corner_radius_all(1)
-	sb.content_margin_left = 10.0
-	sb.content_margin_right = 10.0
-	sb.content_margin_top = 7.0
-	sb.content_margin_bottom = 7.0
-	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
-	sb.shadow_size = 5
+	var sb := MinimalNoSlopHud.make_veil()
 	return sb
 
 

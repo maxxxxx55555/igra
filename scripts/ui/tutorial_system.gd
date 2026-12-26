@@ -207,11 +207,14 @@ func _place_hint() -> void:
 	var box := _hint_box
 	var vp := viewport.get_visible_rect().size
 	var inset := UiScale.insets(vp)
-	var width := prompt_width(vp, inset)
+	# On a small screen the canvas shrinks, so the strip grows and its words stay the size they were drawn for.
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(viewport)
+	var width := prompt_width(vp, inset, 636.0 * unit)
 	var center := (inset.x - inset.z) * 0.5
-	var compact := width < 360.0
-	_hint_text.add_theme_font_size_override("font_size", 14 if compact else 18)
-	_skip_btn.add_theme_font_size_override("font_size", 14 if compact else 16)
+	var compact := width / unit < 360.0
+	_hint_text.add_theme_font_size_override("font_size", roundi((14.0 if compact else 17.0) * unit))
+	_skip_btn.add_theme_font_size_override("font_size", roundi((14.0 if compact else 16.0) * unit))
+	_skip_btn.autowrap_mode = TextServer.AUTOWRAP_OFF  # as wide as its word, which never breaks in the middle
 	_skip_btn.custom_minimum_size.x = 68.0 if compact else 116.0
 	_hint_text.custom_minimum_size.x = 0.0
 	box.custom_minimum_size = Vector2(width, 0.0)
@@ -220,10 +223,10 @@ func _place_hint() -> void:
 	box.offset_top = inset.y + 12.0
 	box.offset_bottom = box.offset_top + 60.0
 
-func prompt_width(view: Vector2, inset: Vector4) -> float:
+func prompt_width(view: Vector2, inset: Vector4, widest := 636.0) -> float:
 	# Keep the vitals and the minimap / Pause corners free on both layouts.
 	var safe_width := maxf(1.0, view.x - inset.x - inset.z)
-	return minf(clampf(safe_width - 504.0, 196.0, 636.0), maxf(1.0, safe_width - 24.0))
+	return minf(clampf(safe_width - 504.0, 196.0, widest), maxf(1.0, safe_width - 24.0))
 
 func _load_progress() -> void:
 	if not FileAccess.file_exists("user://tutorial.cfg"):

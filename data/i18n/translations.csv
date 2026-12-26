@@ -55,7 +55,7 @@ Auto-save,Auto-save,Автосохранение
 BACKPACK CAPACITY,Backpack Capacity,Объём рюкзака
 BATTERY,Battery,Заряд
 BATTERY SAVER,Battery Saver,Экономия заряда
-BESTIARY_TITLE,Bestiary,Бестиарий
+BESTIARY_TITLE,Threat Files,Архив угроз
 BLUEPRINT_APPLIED,Blueprint applied: upgrade unlocked,Чертёж применён: улучшение получено
 BLUEPRINT_LEARNED,Blueprint learned: %s,Чертёж изучен: %s
 BOSS_APPEARS,THE ARCHITECT,АРХИТЕКТОР
@@ -118,7 +118,7 @@ CHAR_STATS,Character,Персонаж
 CHAR_WEIGHT,Weight,Вес
 CHECKPOINT_SET,CHECKPOINT ACTIVATED,ЧЕКПОИНТ АКТИВИРОВАН
 CODEX_TAB_QUESTS,Quests,Задания
-CODEX_TITLE,Codex,Кодекс
+CODEX_TITLE,Dossier,Досье
 COINS,Coins,Монеты
 COINS_AMOUNT,Coins: %d,Монеты: %d
 COLLECTION_TITLE,Collection,Коллекция
@@ -126,16 +126,16 @@ COMBAT,Combat,Бой
 CRAFT_BATTERY,Flashlight battery,Батарейка для фонарика
 CRAFT_CREATED,Crafted,Создано
 CRAFT_REQUIRES,Requires,Требуется
-CRAFT_UPGRADE,Upgrade,Улучшение
+CRAFT_UPGRADE,Lantern Mod,Фонарь
 CREDITS,Credits,Авторы
 CREDITS_ART,"Art and UI · TLS Team (partly AI-assisted)
 3D models and PBR textures · Poly Haven, CC0","Графика и интерфейс · TLS Team (частично с помощью ИИ)
 3D-модели и PBR-текстуры · Poly Haven, CC0"
-CREDITS_COMBAT_TRACKS,"Battle · Simulacra
-Tension · Eyes In The Void
-Combat · Monomyth - The Encounter","Битва · Simulacra
-Напряжение · Eyes In The Void
-Бой · Monomyth - The Encounter"
+CREDITS_COMBAT_TRACKS,"Battle · Machina
+Tension · Monomyth - The Encounter
+Combat · Unraveling","Битва · Machina
+Напряжение · Monomyth - The Encounter
+Бой · Unraveling"
 CREDITS_DESIGN,Game Design and Code: TLS Team,Геймдизайн и код: TLS Team
 CREDITS_HYMN,"Hymn — Scott Buckley · CC BY 4.0
 https://www.scottbuckley.com.au/library/hymn/","«Hymn» — композитор Scott Buckley · лицензия CC BY 4.0
@@ -208,13 +208,13 @@ DAILY_SECRET_04_FLAVOR,Four finds. Check behind the fuse boxes.,Четыре н�
 DAILY_SECRET_05_FLAVOR,Five finds. Check the gaps under the boards.,Пять находок. Загляни под доски.
 DAILY_SECRET_06_FLAVOR,Six finds. Look in the corners the light misses.,Шесть находок. Загляни в тёмные углы.
 DAILY_SECRET_08_FLAVOR,Eight finds. Look for the Keeper’s notes.,Восемь находок. Ищи записи Хранителя.
-DAILY_SHOP_CHOICE,Shop: +4 slots now (%d) or save %d more for a brighter beam (%d),Магазин: +4 слота сейчас (%d) или ещё %d до яркого луча (%d)
-DAILY_SHOP_BOTH,Shop: +4 slots (%d) or a brighter beam (%d),Магазин: +4 слота (%d) или яркий луч (%d)
+DAILY_SHOP_CHOICE,Quartermaster: +4 slots now (%d) or save %d more for a brighter beam (%d),Снабжение: +4 слота сейчас (%d) или ещё %d до яркого луча (%d)
+DAILY_SHOP_BOTH,Quartermaster: +4 slots (%d) or a brighter beam (%d),Снабжение: +4 слота (%d) или яркий луч (%d)
 HUD_WARD_BEAM,Sweep the ward shortcut with your brighter beam.,Освети ярким лучом короткий путь через палату.
 HUD_WARD_PACK,Extra room for serum and fabric.,Теперь поместятся сыворотка и ткань.
 HUD_DEPOT_BEAM,Use the brighter beam to check between crates.,Посвети ярким лучом между ящиками.
 HUD_DEPOT_PACK,Pack extra planks and metal for the workbench.,Возьми побольше досок и металла для верстака.
-DAILY_SHOP_READY,Shop: %s for %d coins,Магазин: %s за %d монет
+DAILY_SHOP_READY,Quartermaster: %s for %d coins,Снабжение: %s за %d монет
 DAILY_TOMORROW,Tomorrow +%d,Завтра +%d
 DAILY_STREAK_LABEL,Days in a row: %d (x%.1f),Дней подряд: %d (x%.1f)
 DAILY_STREETS_01_FLAVOR,Light one district’s streets. Every night starts that way.,Фонари в одном районе. Так начинается каждая ночь.
@@ -398,7 +398,7 @@ ENEMY_SNIPER,Sniper,Снайпер
 ENEMY_SPITTER,Spitter,Плевун
 ENEMY_WANDERER,Wanderer,Бродяга
 ENEMY_WHELP,Whelp,Детёныш
-EVENTS_TITLE,Events,События
+EVENTS_TITLE,Dispatches,Сводки
 EVENT_ACCIDENT,Something collapsed nearby. They heard it.,Рядом что-то рухнуло. Твари это услышали.
 EVENT_BLACKOUT,The lights went out in one of the districts.,В одном из районов погас свет.
 EVENT_DISTRESS,A distress signal somewhere in the city…,Сигнал бедствия где-то в городе…
@@ -892,7 +892,7 @@ NGP_NEW_GAME_CONFIRM_KEEP,Keep save,Оставить сохранение
 NGP_NEW_GAME_CONFIRM_START,Start new run,Начать заново
 NGP_PICK_TITLE,Modifiers chosen: %d / %d,Выбрано модификаторов: %d / %d
 NGP_RUN_ALREADY_COUNTED,This night is already counted.,Эта ночь уже засчитана.
-NGP_SETUP_ACTION,NG+ settings,Настройки NG+
+NGP_SETUP_ACTION,Next Loop (NG+),Новый виток (NG+)
 NGP_SPRINT_DESC,Every monster moves 15% faster. Coin rewards are 50% higher.,Все твари быстрее на 15%. Монет в награду на 50% больше.
 NGP_SPRINT_NAME,Sprint,Спринт
 NGP_WHISPER_DESC,Hunters hear 30% less. You find 10% less loot. Travel light.,Охотники слышат на 30% хуже. Добычи на 10% меньше. Иди налегке.
@@ -1101,7 +1101,7 @@ SCR_KRITICHESKIY,critical,критический
 SCR_KUPIT,BUY,КУПИТЬ
 SCR_KUPLENO,PURCHASED!,КУПЛЕНО!
 SCR_LEGKO,Easy,Легко
-SCR_MAGAZIN,SHOP,МАГАЗИН
+SCR_MAGAZIN,QUARTERMASTER,СНАБЖЕНИЕ
 SCR_MASSIVNAYA_NEUYAZVIMAYA_MASHINA_RAZRUSHENIYA,No attack hurts it. It appears at critical threat.,Неуязвим. Появляется при критической угрозе.
 SCR_MASTER,Master,Мастер
 SCR_MASTER_SVETA,Master of Light,Мастер света
@@ -1157,7 +1157,7 @@ SCR_PS_5,SS-5,ПС-5
 SCR_PS_6,SS-6,ПС-6
 SCR_PS_7,SS-7,ПС-7
 SCR_PS_8,SS-8,ПС-8
-SCR_PUSTOY_SLOT,EMPTY SLOT,ПУСТОЙ СЛОТ
+SCR_PUSTOY_SLOT,OPEN TAPE,ЧИСТАЯ ЛЕНТА
 SCR_RASHOD_BATAREI,Battery drain,Расход батареи
 SCR_RAYONOV,DISTRICTS,РАЙОНОВ
 SCR_RAZRESHENIE,Resolution,Разрешение
@@ -1310,7 +1310,7 @@ SHARE_COPIED,Copied to clipboard!,Скопировано в буфер обме�
 SHARE_TEXT,"LAST STREETLIGHT — %s ending, %d/%d districts restored. Restore the light. Every streetlight is life.","LAST STREETLIGHT — концовка «%s», восстановлено районов: %d/%d. Верни свет. Каждый фонарь — жизнь."
 SHOP_ALREADY_OWNED,Already owned,Уже куплено
 SHOP_BUNDLE_GRANTED,Bundle received: %s,Набор получен: %s
-SHOP_COINS,Shop,Магазин
+SHOP_COINS,Quartermaster,Снабжение
 SHOP_ITEM_BUNDLE_STARTER,Survivor's kit,Набор выжившего
 SHOP_ITEM_SKIN_SURVIVOR_ASHEN,Ashen skin,Облик «Пепельный»
 SHOP_ITEM_SKIN_SURVIVOR_RUST,Rust skin,Облик «Ржавый»
@@ -1364,7 +1364,7 @@ SKILL_SILENT_STEPS_DESC,−15% noise radius,−15% к радиусу шума
 SKILL_SILENT_STEPS_NAME,Silent Steps,Тихие шаги
 SKILL_STAMINA_BOOST_DESC,+30 max stamina,+30 к выносливости
 SKILL_STAMINA_BOOST_NAME,Endurance,Выносливость
-SKILL_TREE_TITLE,Skills,Навыки
+SKILL_TREE_TITLE,Fieldcraft,Выживание
 SKILL_XP_BOOST_DESC,+15% XP gain,+15% к опыту
 SKILL_XP_BOOST_NAME,Fast Learner,Быстрое обучение
 SLEPT,You sleep and wake rested.,Сон вернул силы.
@@ -1376,7 +1376,7 @@ SND_NOTICED,[Something noticed you],[Что-то заметило тебя]
 SND_ROAR,[A roar shakes the ground],[Рёв сотрясает землю]
 SND_STRIKE,[A monster strikes],[Чудовище бьёт]
 SND_WHISPER,[A whisper nobody spoke],"[Шёпот, которого никто не произносил]"
-STATS_BESTIARY,Bestiary,Бестиарий
+STATS_BESTIARY,Threat Files,Архив угроз
 STATS_BLUEPRINTS,Blueprints,Чертежи
 STATS_COINS,Coins,Монеты
 STATS_CRAFTED,Items crafted,Создано предметов
@@ -1492,7 +1492,7 @@ UI_BACK,Back,Назад
 UI_CLOSE,Close,Закрыть
 UI_MAIN_MENU,Main Menu,Главное меню
 UI_NO,No,Нет
-UI_RESTART,Restart District,Начать район заново
+UI_RESTART,Reset District,Сбросить район
 UI_RESUME,Resume,Продолжить
 UI_SKIP,Skip,Пропустить
 UI_YES,Yes,Да
@@ -1548,7 +1548,7 @@ WIN_SUMMARY,Districts restored: %d/%d   Documents found: %d/%d,Районов в
 WORKBENCH_CRAFT,Craft,Создать
 WORKBENCH_CRAFTABLE,Ready to craft,Можно создать
 WORKBENCH_CRAFTED,Crafted: %s,Создано: %s
-WORKBENCH_CREATE_BTN,Craft,Создать
+WORKBENCH_CREATE_BTN,Assemble,Собрать
 WORKBENCH_NEEDS_BLUEPRINT,Find the portable workbench blueprint in the Warehouses.,Чертёж переносного верстака ищи на складах.
 WORKBENCH_SALVAGE,Salvage,Разобрать
 WORKBENCH_SALVAGED,Salvaged: %s,Разобрано: %s
@@ -1640,7 +1640,7 @@ hud_coins,Coins,Монеты
 hud_district,District,Район
 hud_lives,Lives,Жизни
 hud_power,Power,Энергия
-interact_shop,Shop,Магазин
+interact_shop,Quartermaster,Снабжение
 interact_switch,Power switch,Рубильник
 inventory,Inventory,Инвентарь
 language,Language,Язык
@@ -1679,7 +1679,7 @@ select_slot,Select Slot,Выбери слот
 sens,Mouse Sensitivity,Чувствительность мыши
 settings,Settings,Настройки
 sfx_vol,SFX Volume,Громкость эффектов
-shop,Shop,Магазин
+shop,Quartermaster,Снабжение
 shop_battery,Battery +25%,Батарея +25%
 shop_medkit,Medkit,Аптечка
 shop_not_enough,Not enough coins,Не хватает монет

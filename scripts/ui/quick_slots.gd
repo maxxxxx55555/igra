@@ -11,17 +11,13 @@ const DEFAULTS: Array = [&"pistol", &"rifle", &"battery", &"medkit", &"molotov",
 ## The two weapon slots and the guns each one cycles through (GDD 18: pistol, rifle, shotgun); hud_3d.gd keeps the same list as _WEAPON_SLOTS.
 const GUN_GROUPS: Array = [[&"pistol"], [&"rifle", &"shotgun"]]
 
-## The chrome of one cell. A drawn weapon wears a crisp amber frame with a faint lamp spill around it;
-## every other cell keeps one hairline under the item.
+## The chrome of one cell: none, and one amber line under what is in the hands.
 static func frame(active: bool) -> StyleBoxFlat:
-	var box := MinimalNoSlopHud.make_hotbar_slot(active)
-	box.bg_color = ThemeProvider.COLOR_IRON if active else ThemeProvider.COLOR_BG_PANEL
+	var box := StyleBoxFlat.new()
+	box.draw_center = false
 	if active:
 		box.border_color = ThemeProvider.COLOR_SODIUM
-		box.set_border_width_all(2)
-		box.border_width_bottom = 3
-		box.shadow_color = Color(ThemeProvider.COLOR_SODIUM, 0.20)
-		box.shadow_size = 6
+		box.border_width_bottom = 2
 	return box
 
 ## The answer to a tap or a key: the item gives under the finger and springs back. The art moves, not the

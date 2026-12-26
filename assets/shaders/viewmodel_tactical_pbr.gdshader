@@ -89,5 +89,8 @@ void fragment() {
 	SPECULAR = 0.36;
 	IRRADIANCE = HELD_SKY;
 	RADIANCE = HELD_SKY;
-	EMISSION = held_bounce(n, v, base, gloss, rough, cavity) + glow;
+	// Black steel and rubber stay black under the blue sky; only the brass has a colour of its own.
+	vec3 near = held_bounce(n, v, base, gloss, rough, cavity);
+	float brass = step(0.52, part) * step(v_part.y, 0.5);
+	EMISSION = mix(vec3(dot(near, vec3(0.30, 0.59, 0.11))), near, mix(0.14, 0.62, brass)) + glow;
 }

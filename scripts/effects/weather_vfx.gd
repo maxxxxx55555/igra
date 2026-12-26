@@ -1,11 +1,13 @@
 extends Node3D
 class_name WeatherVFX
 
+const NIGHT_SKY := preload("res://scripts/world/night_sky.gd")
+
 # Main3D already owns the weather particles and world environment. Reuse
 # them instead of spawning a second set, a flash light, or a screen pass.
 class Front:
 	var _rain: GPUParticles3D
-	var _sky: ProceduralSkyMaterial
+	var _sky: NIGHT_SKY
 	var _horizon: Color
 	var _time := 0.0
 	var _sample := 0.0
@@ -17,7 +19,7 @@ class Front:
 	func bind(world: WorldEnvironment) -> void:
 		clear()
 		if world.environment.sky != null:
-			_sky = world.environment.sky.sky_material as ProceduralSkyMaterial
+			_sky = world.environment.sky.sky_material as NIGHT_SKY
 		_rain = world.get_node_or_null(^"../WorldEnvSetup/WeatherParticles/Rain") as GPUParticles3D
 		configure()
 

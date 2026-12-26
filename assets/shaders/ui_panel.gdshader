@@ -47,7 +47,7 @@ void fragment() {
         float edge_px = (0.5 - radius) * min(size_px.x, size_px.y);
         float aa = max(0.55, 0.72 * fwidth(edge_px));
         edge_px -= aa;
-        float rim = 1.0 - smoothstep(1.35 - aa, 1.35 + aa, edge_px);
+        float rim = 1.0 - smoothstep(0.8 - aa, 0.8 + aa, edge_px);
         float light = clamp(0.70 - disc.x * 0.43 - disc.y * 0.70, 0.28, 1.0);
         float glass_gain = mix(1.08, 0.88, uv.y) * (1.0 - 0.26 * smoothstep(0.25, 0.48, radius));
         vec3 ink = COLOR.rgb * glass_gain;
@@ -56,7 +56,11 @@ void fragment() {
         float axis_px = min(abs(disc.x), abs(disc.y)) * min(size_px.x, size_px.y);
         float cross = (1.0 - smoothstep(0.0, 0.5 + aa, axis_px)) * smoothstep(0.08, 0.14, radius) * (1.0 - smoothstep(0.45, 0.49, radius));
         ink = mix(ink, brass.rgb, range_ring * 0.16 + cross * 0.08);
-        COLOR = vec4(mix(ink, brass.rgb * light, rim * 0.92), COLOR.a * smoothstep(-aa, aa, edge_px));
+        // Smoked glass: the chart is ink on it, the street shows through, and the bezel is one bone-white hairline.
+        float ink_on = smoothstep(0.10, 0.34, max(ink.r, max(ink.g, ink.b)));
+        float body = mix(0.46, 1.0, ink_on);
+        vec3 bone = vec3(0.80, 0.83, 0.85) * light;
+        COLOR = vec4(mix(ink, bone, rim * 0.85), COLOR.a * mix(body, 0.62, rim) * smoothstep(-aa, aa, edge_px));
     } else {
         vec2 edge = min(local_px, size_px - local_px) - frame_inset;
         float depth = min(min(edge.x, edge.y), (edge.x + edge.y - chamfer_px) * 0.7071);

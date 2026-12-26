@@ -20,6 +20,7 @@ var _close_btn: Button
 var _nav_scroll: ScrollContainer
 var _nav: HFlowContainer
 var _compact := false
+var _narrow := false
 
 
 func _ready() -> void:
@@ -109,8 +110,9 @@ func _fit_chrome(root: VBoxContainer, header: HBoxContainer) -> void:
 	var available := get_viewport_rect().size / unit
 	var compact := available.y <= 440.0
 	_compact = compact
+	_narrow = compact and available.x < 760.0  # eight tabs and Close share one row of a 16:9 phone
 	for axis: StringName in [&"h_separation", &"v_separation"]:
-		_nav.add_theme_constant_override(axis, 4 if compact else 8)
+		_nav.add_theme_constant_override(axis, (2 if _narrow else 4) if compact else 8)
 	for i: int in _buttons.size():
 		_buttons[i].add_theme_font_size_override("font_size", 14 if compact else 16)
 		_buttons[i].size_flags_horizontal = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_FILL
@@ -126,7 +128,7 @@ func _fit_chrome(root: VBoxContainer, header: HBoxContainer) -> void:
 		_nav_scroll.reparent(host, false)
 		host.move_child(_nav_scroll, 1)
 	_close_btn.custom_minimum_size.x = 88.0 if compact else 144.0
-	header.add_theme_constant_override("separation", 16 if compact else 12)
+	header.add_theme_constant_override("separation", (6 if _narrow else 16) if compact else 12)
 	_nav_scroll.custom_minimum_size.y = UISFX.pulse_touch_height()
 
 
@@ -147,7 +149,7 @@ func _on_language_changed(_language: String) -> void:
 
 func _style_tab_button(btn: Button, active: bool) -> void:
 	var norm := StyleBoxFlat.new()
-	norm.content_margin_left = 5.0 if _compact else 10.0
+	norm.content_margin_left = (2.0 if _narrow else 5.0) if _compact else 10.0
 	norm.content_margin_right = norm.content_margin_left
 	norm.content_margin_top = 8.0
 	norm.content_margin_bottom = 8.0

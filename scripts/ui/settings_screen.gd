@@ -200,17 +200,26 @@ func _fit_panel(panel: PanelContainer) -> void:
 	# Two translated tab rows cost an extra 51 px. Tighten chrome gaps,
 	# not the targets, so a whole settings row fits in the scroll window.
 	var body := _tab_strip.get_parent() as VBoxContainer
-	var tight := not fits and available.y <= 440.0
+	var tight := available.y <= 440.0
 	body.add_theme_constant_override(&"separation", 4 if tight else 10)
 	# A short window keeps its height for the settings: Back joins the title, and the tabs take one row if every word fits.
 	var row := panel.size.x - panel.get_theme_stylebox(&"panel").get_minimum_size().x
-	var cell := (row - 8.0 * float(_tab_strip.get_child_count() - 1)) / float(_tab_strip.get_child_count())
-	var one_row := tight
+	# Columns need not be equal: each takes its own longest word, and what is left over is shared out.
+	var needs := PackedFloat32Array()
+	var total := 8.0 * float(_tab_strip.get_child_count() - 1)
 	for node in _tab_strip.get_children():
 		var tab := node as Button
-		var room := cell - tab.get_theme_stylebox(&"normal").get_minimum_size().x
+		var need := 0.0
 		for word: String in tab.text.split(" "):
-			one_row = one_row and font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 14).x <= room
+			need = maxf(need, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 14).x)
+		var pad := 0.0
+		for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"focus"]:
+			pad = maxf(pad, tab.get_theme_stylebox(state).get_minimum_size().x)
+		needs.append(maxf(51.0, ceilf(need) + pad + 2.0))
+		total += needs[-1]
+	var one_row := tight and total <= row
+	for i in needs.size():
+		(_tab_strip.get_child(i) as Button).custom_minimum_size.x = needs[i] if one_row else 51.0
 	_tab_strip.columns = _tab_strip.get_child_count() if one_row else 3
 	_tab_strip.add_theme_constant_override(&"h_separation", 8 if one_row else 16)
 	for node in _tab_strip.get_children():
@@ -255,6 +264,7 @@ func _scroll_tab(tabs: TabContainer, tab_name: String) -> VBoxContainer:
 	inset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inset.add_theme_constant_override("margin_right", 18)
 	scroll.add_child(inset)
+	preload("res://scripts/ui/scroll_cue.gd").attach(scroll)
 	var rows := VBoxContainer.new()
 	inset.add_child(rows)
 	return rows
@@ -588,6 +598,7 @@ func _build_store_tab(parent: VBoxContainer) -> void:
 	policy.name = "PrivacyPolicy"
 	policy.text = LocalizationManager.t("SETTINGS_PRIVACY_POLICY")
 	policy.custom_minimum_size = Vector2(0, UISFX.pulse_touch_height())
+	policy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # the Russian caption is twice as long
 	policy.focus_mode = Control.FOCUS_ALL
 	policy.pressed.connect(_open_privacy_modal.bind(policy))
 	parent.add_child(policy)

@@ -374,10 +374,7 @@ func _build_ui() -> void:
 	_mini_title.add_theme_color_override("font_color", COL_AMBER)
 	_mini_title.add_theme_color_override("font_outline_color", COL_BG_DEEP)
 	_mini_title.add_theme_constant_override("outline_size", 0)
-	_mini_title.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	var title_backing := StyleBoxFlat.new()
-	title_backing.bg_color = Color(COL_BG_DEEP, 0.86)
-	_mini_title.add_theme_stylebox_override("normal", title_backing)
+	_mini_title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
 	_mini_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_mini_title)
 
