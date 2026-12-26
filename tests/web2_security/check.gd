@@ -156,6 +156,8 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	SecurityVault.tamper_detected.connect(_on_tamper)
 	BillingService.purchase_failed.connect(_on_purchase_fail)
 	GameManager.current_state = GameManager.GameState.PLAYING
@@ -170,6 +172,8 @@ func _ready() -> void:
 	_test_amounts()
 	_test_records_and_counters()
 	await _test_upgrades_live_and_persist()
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	_begin(8)
 	_test_store_recovery()
 	_begin(13)
@@ -180,6 +184,8 @@ func _ready() -> void:
 	_test_go_live_contract()
 	_begin(7)
 	await _test_iap_effects_and_replay()
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	_test_receipt_retirement()
 	_test_ad_lifecycle()
 	_begin(1)
@@ -196,6 +202,8 @@ func _ready() -> void:
 	_test_atomic_backup_and_sanitization()
 	_begin(12)
 	await _test_secret_teardown()
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 	_expect(initial_orphans == 0 and int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) == 0, "no fixture orphans")
 	BillingService.purchase_failed.disconnect(_on_purchase_fail)
 	SecurityVault.tamper_detected.disconnect(_on_tamper)
@@ -274,7 +282,7 @@ func _test_upgrades_live_and_persist() -> void:
 	fl_light.stats = flash_stats
 	add_child(fl_light)
 	await get_tree().process_frame
-	if not is_inside_tree() or not is_instance_valid(player) or not is_instance_valid(fl_light):
+	if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(player) or not is_instance_valid(fl_light):
 		_expect(false, "upgrade fixture survived startup")
 		return
 
@@ -343,6 +351,8 @@ func _test_upgrades_live_and_persist() -> void:
 	fl_light.queue_free()
 	player.queue_free()
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 
 func _test_iap_effects_and_replay() -> void:
 	var mock_bill := MockPlayBridge.new()
@@ -357,7 +367,7 @@ func _test_iap_effects_and_replay() -> void:
 	fl_light.stats = FLASHLIGHT_STATS
 	add_child(fl_light)
 	await get_tree().process_frame
-	if not is_inside_tree() or not is_instance_valid(player) or not is_instance_valid(fl_light):
+	if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(mock_bill) or not is_instance_valid(player) or not is_instance_valid(fl_light):
 		_expect(false, "purchase fixture survived startup")
 		return
 
@@ -383,7 +393,7 @@ func _test_iap_effects_and_replay() -> void:
 	# Patron lantern tint + persisted Patron + ad-free flags
 	BillingService._on_purchase_completed("tls_supporter_lantern", "rec_patron_001", "ord_3")
 	await get_tree().process_frame
-	if not is_inside_tree() or not is_instance_valid(player) or not is_instance_valid(fl_light):
+	if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(mock_bill) or not is_instance_valid(player) or not is_instance_valid(fl_light):
 		_expect(false, "purchase fixture survived settlement")
 		return
 	_expect(CoinWallet.get_coins() == c0 + 2100, "supporter lantern grants +500 once")
@@ -415,6 +425,8 @@ func _test_iap_effects_and_replay() -> void:
 	fl_light.queue_free()
 	player.queue_free()
 	await get_tree().process_frame
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
 
 func _test_ram_tampering() -> void:
 	SaveSystem.reset_all()
@@ -529,15 +541,17 @@ func _test_secret_teardown() -> void:
 		var s := preload("res://scenes/props/secret.tscn").instantiate()
 		add_child(s)
 		await get_tree().process_frame
-		if not is_inside_tree() or not is_instance_valid(s):
+		if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(s):
 			_expect(false, "secret fixture survived startup")
 			return
 		s.queue_free()
 		await get_tree().process_frame
-		if not is_inside_tree():
+		if not is_instance_valid(self) or not is_inside_tree():
 			return
 	if is_inside_tree():
 		await get_tree().process_frame
+		if not is_instance_valid(self) or not is_inside_tree():
+			return
 
 
 func _test_amounts() -> void:

@@ -172,7 +172,18 @@ func _check_cascade() -> void:
 	SecurityVault._write(path + ".bak2", second.slice(0, 29))
 	data = SaveSystem._read_validated(path, 1)
 	check(data.get("wallet", {}).get("coins") == 1 and data.speedrun.eligible, "third backup preserves medals")
+	var oldest := FileAccess.get_file_as_bytes(path + ".bak3")
 	check(SaveSystem._write_atomic(path, payload) and SaveSystem._read_validated(path, 1).speedrun.eligible, "resave after cascade stays clean")
+	# Recreate the instant after committing the resave but before pruning and promotion.
+	var committed := FileAccess.get_file_as_bytes(path)
+	SecurityVault._write(path + ".tmp", committed)
+	SecurityVault._write(path, head.slice(0, 3))
+	SecurityVault._write(path + ".bak", first.slice(0, first.size() - 1))
+	SecurityVault._write(path + ".bak2", second.slice(0, 29))
+	SecurityVault._write(path + ".bak3", oldest)
+	data = SaveSystem._read_validated(path, 1)
+	check(data.get("wallet", {}).get("coins") == 4000 and data.speedrun.eligible, "interrupted cleanup preserves committed resave and medals")
+	check(not FileAccess.file_exists(path + ".bak3") and SaveSystem._read_validated(path, 1).speedrun.eligible, "restart finishes stale backup cleanup")
 	for coins in [10, 11, 12]:
 		payload.wallet = {"coins": coins}
 		check(SaveSystem._write_atomic(path, payload), "rotate after cascade")

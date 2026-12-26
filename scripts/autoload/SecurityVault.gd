@@ -1649,12 +1649,24 @@ func _log_recovery(path: String, source: String) -> void:
 	_record_event(&"recovery", source)
 
 
+# After a torn save some backup slots could not rotate. A crash between the
+# anchor commit and pruning must not turn those exact leftovers into replays.
+func _finish_rotation(path: String, state: Dictionary) -> void:
+	var skipped: Dictionary = state.get("skipped", {})
+	for rank in skipped:
+		var target := path + String(CHECKPOINT_SUFFIXES[rank])
+		var raw := _read(target, MAX_RECORD)
+		if not raw.is_empty() and _sha(raw) == skipped[rank]:
+			DirAccess.remove_absolute(_abs(target))
+
+
 func _restore_latest(path: String, master: PackedByteArray, raw: PackedByteArray, state: Dictionary) -> PackedByteArray:
 	var head: String = state.heads[0]
 	# A kill after the anchor commit can leave the complete PREVIOUS primary
 	# in place. Only a staged record named by this exact commit may supersede it.
 	var staged := _read(path + ".tmp", MAX_RECORD)
 	if _verify_checkpoint_blob(path, master, staged, state.count, head):
+		_finish_rotation(path, state)
 		DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path))
 		_log_recovery(path, "crash recovery committed staging file")
 		return staged
@@ -1757,7 +1769,7 @@ func _stage_record(path: String, target: String, master: PackedByteArray, raw: P
 	return _verify_checkpoint_blob(path, master, _read(target, MAX_RECORD), count, digest)
 
 
-func _rotate_verified(path: String, master: PackedByteArray, state: Dictionary, stale: Array[String] = []) -> bool:
+func _rotate_verified(path: String, master: PackedByteArray, state: Dictionary, stale: Dictionary = {}) -> bool:
 	for i in range(CHECKPOINT_DEPTH, 0, -1):
 		var source := path if i == 1 else (path + ".bak" if i == 2 else path + ".bak%d" % (i - 1))
 		var destination := path + (".bak" if i == 1 else ".bak%d" % i)
@@ -1765,7 +1777,7 @@ func _rotate_verified(path: String, master: PackedByteArray, state: Dictionary, 
 		var index: int = state.heads.find(_sha(raw))
 		if index != i - 1:
 			if FileAccess.file_exists(destination):
-				stale.append(destination)
+				stale[i] = _sha(_read(destination, MAX_RECORD))
 			continue
 		var count := int(state.count) - index
 		if not _verify_checkpoint_blob(path, master, raw, count, state.heads[index]):
@@ -1809,9 +1821,10 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 	for target_path: String in [path, path + ".bak"] if path == SAVE else [path]:
 		if not heads.is_empty() and FileAccess.file_exists(target_path + ".tmp"):
 			if _sha(_read(target_path + ".tmp", MAX_RECORD)) == heads[0]:
+				_finish_rotation(path, state)
 				if DirAccess.rename_absolute(_abs(target_path + ".tmp"), _abs(target_path)) != OK:
 					return false
-	var stale: Array[String] = []
+	var stale := {}
 	var staged_digest := _sha(body)
 	if not _stage_record(path, path + ".tmp", master, body, count, staged_digest):
 		return false
@@ -1826,11 +1839,12 @@ func write_checkpoint(path: String, data: PackedByteArray) -> bool:
 	var sizes: Array = state.get("sizes", [state.get("size", 28 + TAG + 1)])
 	sizes.push_front(body.size())
 	sizes.resize(mini(sizes.size(), heads.size()))
-	if not _commit_anchor(path, master, {"count": count, "heads": heads, "size": body.size(), "sizes": sizes}):
+	var next_state := {"count": count, "heads": heads, "size": body.size(), "sizes": sizes}
+	if not stale.is_empty():
+		next_state.skipped = stale
+	if not _commit_anchor(path, master, next_state):
 		return false
-	# Never leave an old generation in a skipped slot after a torn write.
-	for skipped in stale:
-		DirAccess.remove_absolute(_abs(skipped))
+	_finish_rotation(path, next_state)
 	# The anchor is the commit point. A failed promotion still leaves a verified
 	# committed .tmp; callers must not repeat a charge after this point.
 	DirAccess.rename_absolute(_abs(path + ".tmp"), _abs(path))

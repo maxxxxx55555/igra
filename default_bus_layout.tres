@@ -1,7 +1,7 @@
 [gd_resource type="AudioBusLayout" format=3 uid="uid://udiobuses00"]
 
 [sub_resource type="AudioEffectHardLimiter" id="AudioEffectHardLimiter_master"]
-ceiling_db = -1.8
+ceiling_db = -1.0
 release = 0.16
 
 [sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_music"]
@@ -79,7 +79,7 @@ bus/6/name = &"Footsteps"
 bus/6/solo = false
 bus/6/mute = false
 bus/6/bypass_fx = false
-bus/6/volume_db = 0.0
+bus/6/volume_db = -2.5
 bus/6/send = &"SFX"
 bus/6/effect/0/effect = SubResource("AudioEffectReverb_footsteps")
 bus/6/effect/0/enabled = true
