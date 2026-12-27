@@ -4,7 +4,7 @@ extends Node3D
 ## COVER_LIFT above the road top, so a ray down from the player's foot meets it before the road.
 
 const _Guard := preload("res://scripts/inventory/interaction_guard.gd")
-const RADIUS: float = 0.5
+const RADIUS: float = 0.425
 const THICKNESS: float = 0.04
 const ROAD_TOP: float = 0.06  # StreetBuilder.TILE_THICKNESS 0.1 around y 0.01
 const COVER_LIFT: float = 0.01
@@ -23,10 +23,17 @@ var _in_tunnel := false
 var _spent: bool = false
 var _opened_dynamically: bool = false
 const RESCUE_SECONDS := 6.0
+const ASCENT_SEC := 1.68
+const STEP_SEC := 0.56
+var _climb_time := -1.0
+var _climb_start := Vector3.ZERO
+var _restore_move := false
+var _bob := false
 var _stash_frame := -1
 var _rescue_remaining: float = 0.0
 static var _warning_posts: MultiMesh
 static var _cover_mesh: CylinderMesh
+static var _collar_mesh: TorusMesh
 const BOTTOM := -3.2
 # The player root is the 1.6m capsule center, so its feet need another 0.8m.
 const WELL_FLOOR := BOTTOM - 0.8
@@ -40,7 +47,7 @@ class WellInteraction extends Node3D:
 		if not is_inside_tree() or is_queued_for_deletion():
 			return false
 		var well := get_parent()
-		return well._can_act() and (not stash or not well._spent)
+		return well._climb_time < 0.0 and well._can_act() and (not stash or not well._spent)
 	func interact(player: Node = null) -> void:
 		if can_interact() and (player == null or player == get_parent()._occupant):
 			if stash:
@@ -103,13 +110,26 @@ func _ready() -> void:
 		_cover_mesh.top_radius = RADIUS
 		_cover_mesh.bottom_radius = RADIUS
 		_cover_mesh.height = THICKNESS
-		_cover_mesh.radial_segments = 16
+		_cover_mesh.radial_segments = 32
 		_cover_mesh.rings = 1
 		_cover_mesh.material = _make_cast_iron_cover_material()
 	plate.mesh = _cover_mesh
 	plate.position.y = ROAD_TOP + COVER_LIFT - THICKNESS * 0.5
 	plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(plate)
+	if _collar_mesh == null:
+		_collar_mesh = TorusMesh.new()
+		_collar_mesh.inner_radius = RADIUS
+		_collar_mesh.outer_radius = RADIUS + 0.06
+		_collar_mesh.rings = 32
+		_collar_mesh.ring_segments = 8
+		_collar_mesh.material = _cover_mesh.material
+	var collar := MeshInstance3D.new()
+	collar.mesh = _collar_mesh
+	collar.position.y = ROAD_TOP - 0.016
+	collar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	collar.visibility_range_end = 25.0
+	add_child(collar)
 	add_child(_steam())
 
 ## Two amber cones with reflective bands, shared geometry and one draw call.
@@ -254,41 +274,38 @@ func _build_well() -> void:
 		var angle := TAU * float(index) / 24.0
 		var direction := Vector3(sin(angle), 0.0, cos(angle))
 		var brick_rotation_degrees := Vector3(0.0, rad_to_deg(angle), 0.0)
-		var wall_at := direction * 1.14 + Vector3(0, -1.96, 0)
-		var wall_size := Vector3(0.32, 4.08, 0.24)
+		var wall_at := direction * (RADIUS + 0.08) + Vector3(0, -1.98, 0)
+		var wall_size := Vector3(0.16, 4.04, 0.16)
 		batch.add_box(&"brick", wall_at, wall_size, brick_rotation_degrees)
 		_box(walls, wall_at, wall_size, angle)
-		# Realistic narrow dark cast-iron collar flush with wet asphalt;
-		# invisible outer physical bridge keeps ground-cut corners solid (pack1_regression_check).
-		var visual_curb_at := direction * 1.07 + Vector3(0, ROAD_TOP + 0.005, 0)
-		var visual_curb_size := Vector3(0.29, 0.045, 0.16)
-		batch.add_box(&"iron", visual_curb_at, visual_curb_size, brick_rotation_degrees)
-		var phys_curb_at := direction * 1.30 + Vector3(0, ROAD_TOP, 0)
-		var phys_curb_size := Vector3(0.39, 0.07, 0.62)
-		_box(walls, phys_curb_at, phys_curb_size, angle)
+		# Extend the collar under the asphalt past every corner of the square cut.
+		var rim_at := direction * (RADIUS + 0.10) + Vector3(0, ROAD_TOP - 0.025, 0)
+		var rim_size := Vector3(0.17, 0.06, 0.20)
+		batch.add_box(&"iron", rim_at, rim_size, brick_rotation_degrees)
+		_box(walls, rim_at, rim_size, angle)
 	if not _opened_dynamically:
-		batch.add_cyl(&"iron", Vector3(1.88, ROAD_TOP + 0.04, 0.0), RADIUS, RADIUS, THICKNESS, Vector3(0, 0, 6))
-	batch.add_cyl(&"water", Vector3(0, WELL_FLOOR + 0.015, 0), 1.02, 1.02, 0.035)
-	for x in [-0.30, 0.30]:
-		batch.add_box(&"iron", Vector3(x, -1.95, 0.86), Vector3(0.05, 4.0, 0.06))
+		batch.add_cyl(&"iron", Vector3(0.95, ROAD_TOP + THICKNESS * 0.5, 0.0), RADIUS, RADIUS, THICKNESS)
+	batch.add_cyl(&"water", Vector3(0, WELL_FLOOR + 0.015, 0), RADIUS, RADIUS, 0.035)
+	for x in [-0.165, 0.165]:
+		batch.add_box(&"iron", Vector3(x, -1.98, 0.36), Vector3(0.035, 4.0, 0.04))
 	for index in 14:
-		batch.add_box(&"iron", Vector3(0, WELL_FLOOR + 0.18 + index * 0.3, 0.82), Vector3(0.65, 0.035, 0.05))
-	batch.add_box(&"iron", Vector3(-0.55, WELL_FLOOR + 0.14, -0.42), Vector3(0.50, 0.28, 0.34))
+		batch.add_box(&"iron", Vector3(0, WELL_FLOOR + 0.18 + index * 0.3, 0.34), Vector3(0.37, 0.03, 0.035))
+	batch.add_box(&"iron", Vector3(-0.12, WELL_FLOOR + 0.12, -0.30), Vector3(0.19, 0.24, 0.11))
 	var shadows: Array[StringName] = []
 	batch.commit_all(self, well_materials, shadows, {})
-	_box(walls, Vector3(0, WELL_FLOOR - 0.1, 0), Vector3(2.14, 0.2, 2.14))
+	_box(walls, Vector3(0, WELL_FLOOR - 0.1, 0), Vector3(1.04, 0.2, 1.04))
 	_cap = StaticBody3D.new()
 	_cap.name = "EnemyFloor"
 	_cap.add_to_group(&"well_enemy_cap")
 	add_child(_cap)
-	_box(_cap, Vector3(0, ROAD_TOP - 0.12, 0), Vector3(2.17, 0.16, 2.17))
+	_box(_cap, Vector3(0, ROAD_TOP - 0.12, 0), Vector3(0.89, 0.16, 0.89))
 	var trigger := Area3D.new()
 	trigger.name = "FallTrigger"
 	trigger.collision_layer = 0
 	trigger.collision_mask = 1
 	var shape := CollisionShape3D.new()
 	var cylinder := CylinderShape3D.new()
-	cylinder.radius = 0.83
+	cylinder.radius = RADIUS - 0.30  # The player capsule supplies the remaining 30 cm.
 	# Cover the shaft as well as its mouth, including a restored below-grade player.
 	cylinder.height = 1.15 - WELL_FLOOR
 	shape.shape = cylinder
@@ -298,12 +315,12 @@ func _build_well() -> void:
 	trigger.body_entered.connect(_on_well_body)
 	var ladder := WellInteraction.new()
 	ladder.name = "Ladder"
-	ladder.position = Vector3(0, BOTTOM + 0.8, 0.55)
+	ladder.position = Vector3(0, BOTTOM + 0.8, 0.32)
 	add_child(ladder)
 	var stash := WellInteraction.new()
 	stash.stash = true
 	stash.name = "Stash"
-	stash.position = Vector3(-0.55, WELL_FLOOR + 0.4, -0.42)
+	stash.position = Vector3(-0.12, WELL_FLOOR + 0.4, -0.30)
 	add_child(stash)
 	_spent = ProgressTracker.is_loot_taken(_stash_key())
 
@@ -336,12 +353,14 @@ func _fall_in(player: CharacterBody3D) -> void:
 	if is_instance_valid(_occupant) or not is_instance_valid(_cap) or player.get("_in_hiding") == true:
 		return
 	var local := to_local(player.global_position)
-	if Vector2(local.x, local.z).length_squared() > 1.8 or local.y > 2.1 or local.y < WELL_FLOOR - 0.8:
+	if Vector2(local.x, local.z).length_squared() > RADIUS * RADIUS or local.y > 2.1 or local.y < WELL_FLOOR - 0.8:
+		return
+	_exit_at = _safe_exit(player)
+	if not _exit_at.is_finite():
+		# With every route blocked, the cap remains solid for the player too.
 		return
 	_occupant = player
 	player.add_collision_exception_with(_cap)
-	_exit_at = player._last_grounded_pos
-	_exit_at = _safe_exit(player)
 	player.set_meta("well_exit_position", _exit_at)
 	player.global_position = global_position + Vector3(0, BOTTOM, 0)
 	player.velocity = Vector3.ZERO
@@ -402,13 +421,16 @@ func _physics_process(delta: float) -> void:
 	if not _can_act():
 		_release_shaft()
 		return
+	if _climb_time >= 0.0:
+		_advance_climb(delta)
+		return
 	var offset := _occupant.global_position - global_position
 	if offset.y < WELL_FLOOR - 0.1 or Vector2(offset.x, offset.z).length_squared() > 2.25:
 		_climb_out()
 		return
 	_rescue_remaining -= delta
 	# No aiming, interaction ray or jump height is required to escape. A player
-	# who misses the ladder is returned to the surface after six playing seconds.
+	# who misses the ladder starts climbing after six playing seconds.
 	if _rescue_remaining <= 0.0 or (Input.is_action_just_pressed(&"jump") and not UIManager.is_hud_blocked()):
 		_climb_out()
 
@@ -429,14 +451,50 @@ func _disarm_rescue() -> void:
 		InputService.jump_requested.disconnect(_request_climb)
 
 func _climb_out() -> void:
-	if not _can_act():
+	if _climb_time >= 0.0 or not _can_act():
 		return
+	var destination := _safe_exit(_occupant)
+	if not destination.is_finite():
+		# A moving prop may have closed the route since entry. Keep the
+		# previous safe checkpoint and retry without crossing the blocker.
+		_rescue_remaining = 0.5
+		return
+	_exit_at = destination
+	_occupant.set_meta(&"well_exit_position", _exit_at)
+	_climb_start = _occupant.global_position
+	_restore_move = _occupant.can_move
+	_occupant.can_move = false
+	_occupant.velocity = Vector3.ZERO
+	_bob = not SettingsManager.get_setting("reduce_camera_motion", false) and not SettingsManager.get_setting("reduce_ui_motion", false)
+	_climb_time = 0.0
+	_play_well_sound("sfx_well_climb_ladder.ogg", "step_puddle.ogg")
+	# An externally stepped actor has no movement clock. Resolve its final
+	# pose synchronously, keeping the active player's physics path continuous.
+	if not _occupant.is_physics_processing():
+		_advance_climb(ASCENT_SEC + STEP_SEC)
+
+func _advance_climb(delta: float) -> void:
+	_climb_time += delta
 	var player := _occupant
+	var rim := global_position
+	rim.y = maxf(global_position.y + 1.02, _exit_at.y + 0.10)
+	if _climb_time < ASCENT_SEC:
+		var ascent := _climb_time / ASCENT_SEC
+		var pose := _climb_start.lerp(rim, ascent)
+		if _bob:
+			pose.y += 0.027 * sin(ascent * TAU * 7.0)
+		player.global_position = pose
+		return
+	var step := smoothstep(0.0, STEP_SEC, _climb_time - ASCENT_SEC)
+	var landing := rim.lerp(_exit_at, step)
+	landing.y += 0.075 * sin(PI * step)
+	player.global_position = landing
+	if _climb_time < ASCENT_SEC + STEP_SEC:
+		return
+	player.can_move = _restore_move
+	_climb_time = -1.0
 	_disarm_rescue()
 	_occupant = null
-	_exit_at = _safe_exit(player)
-	player.global_position = _exit_at
-	player.reset_physics_interpolation()
 	player.velocity = Vector3.ZERO
 	player.mark_spawn_as_grounded(_exit_at)
 	player.set_meta("inside_well", false)
@@ -447,12 +505,10 @@ func _climb_out() -> void:
 	player.grant_iframes(1.5)
 	_Guard.pulse(player)
 	_clear_acoustics()
-	_play_well_sound("sfx_well_climb_ladder.ogg", "step_puddle.ogg")
 
 func _safe_exit(player: CharacterBody3D) -> Vector3:
 	var space := get_world_3d().direct_space_state
-	var spawn := preload("res://scripts/world/world_runtime.gd").PLAYER_SPAWN_POS
-	var best := spawn
+	var best := Vector3.INF
 	var best_clearance := -1.0
 	var bounds := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(StringName(_home))) - Vector2.ONE * 0.55
 	var wells := get_tree().get_nodes_in_group(&"open_well")
@@ -464,17 +520,12 @@ func _safe_exit(player: CharacterBody3D) -> Vector3:
 	query.shape = shape
 	query.collision_mask = 1
 	query.exclude = [player.get_rid()]
-	var ray := PhysicsRayQueryParameters3D.create(global_position, spawn, 1, query.exclude)
-	# Try the collar, a wider ring, then the last grounded and spawn
-	# positions. Validate the fallback too: it may be another open well.
-	for index in 18:
-		if index >= 16 and best_clearance >= 0.0:
-			break
-		var angle := TAU * (index % 8) / 8.0
-		var radius := 2.4 if index < 8 else 4.0
+	var ray := PhysicsRayQueryParameters3D.create(global_position, global_position + Vector3.DOWN, 1, query.exclude)
+	# Two staggered rings keep the step local even in a crowded district.
+	for index in 16:
+		var angle := TAU * ((index % 8) + (0.5 if index >= 8 else 0.0)) / 8.0
+		var radius := 2.05 if index < 8 else 2.60
 		var candidate := global_position + Vector3(sin(angle) * radius, 0.0, cos(angle) * radius)
-		if index >= 16:
-			candidate = _exit_at if index == 16 else spawn
 		if not candidate.is_finite() or absf(candidate.x) > bounds.x or absf(candidate.z) > bounds.y:
 			continue
 		if not _clear_of_shafts(candidate, wells):
@@ -490,6 +541,15 @@ func _safe_exit(player: CharacterBody3D) -> Vector3:
 		candidate.y = ground.position.y + 0.86
 		query.transform = Transform3D(Basis.IDENTITY, candidate)
 		if not space.intersect_shape(query, 1).is_empty():
+			continue
+		# A clear destination alone does not guarantee a clear step over the lip.
+		var rim := global_position
+		rim.y = maxf(global_position.y + 1.02, candidate.y + 0.10)
+		query.transform = Transform3D(Basis.IDENTITY, rim)
+		query.motion = candidate - rim
+		var sweep := space.cast_motion(query)
+		query.motion = Vector3.ZERO
+		if sweep[0] < 1.0:
 			continue
 		var clearance := 100.0
 		for enemy: Node3D in mobs:
@@ -515,7 +575,7 @@ func _stash_key() -> String:
 
 func _claim_stash() -> void:
 	_stash_frame = Engine.get_process_frames()
-	if _spent or not _can_act() or ProgressTracker.is_loot_taken(_stash_key()):
+	if _climb_time >= 0.0 or _spent or not _can_act() or ProgressTracker.is_loot_taken(_stash_key()):
 		return
 	_spent = true
 	# Persist the key before pickup listeners can checkpoint the new inventory.
@@ -544,6 +604,10 @@ func _exit_tree() -> void:
 	_release_shaft()
 
 func _release_shaft() -> void:
+	if _climb_time >= 0.0:
+		if is_instance_valid(_occupant):
+			_occupant.can_move = _restore_move
+		_climb_time = -1.0
 	_clear_acoustics()
 	_disarm_rescue()
 	if not is_instance_valid(_occupant):
@@ -556,7 +620,7 @@ func _release_shaft() -> void:
 	var offset := Vector3.ZERO
 	if is_inside_tree() and player.is_inside_tree():
 		offset = player.global_position - global_position
-	if offset.y < -1.0 and Vector2(offset.x, offset.z).length_squared() < 2.25:
+	if offset.y < 1.2 and Vector2(offset.x, offset.z).length_squared() < 2.25:
 		player.global_position = _exit_at
 		player.reset_physics_interpolation()
 		player.velocity = Vector3.ZERO

@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+signal melee_started
+
 enum State { IDLE, WALK, RUN, STEALTH, CROUCH }
 
 @export var stats: Resource
@@ -36,15 +38,15 @@ const PATRON_FLASHLIGHT_COLOR: Color = Color("#f0c46c")
 const _LampResponse := preload("res://scripts/player/flashlight.gd")
 const FLASHLIGHT_ANGLE: float = 26.0
 const FLASHLIGHT_FOCUS_SCALE: float = 0.58
-const FLASHLIGHT_SPILL_DEG: float = 6.0
+const FLASHLIGHT_SPILL_DEG: float = 10.0
 const FLASHLIGHT_UPGRADE_SHARE: float = 0.4  # a rank of 10 widens the beam by 4 degrees: still a beam at rank five
 const FLASHLIGHT_MAX_ANGLE: float = 46.0  # 26 + five ranks
 const FLASHLIGHT_RANGE: float = 34.0
 const FLASHLIGHT_ENERGY: float = 11.0
-## The engine takes 1 - rim ^ this for the brightness across the beam. Below one it is a hot centre that falls away at once; above two
-## it is a flat disc with a rim. The last of the falloff to black is the picture's: post_process_overlay.gd, _process_torch.
-const FLASHLIGHT_ACROSS: float = 0.60
-const FLASHLIGHT_ACROSS_FOCUSED: float = 0.45
+## A hot centre and broad penumbra on receivers only. Other lights and the
+## sky keep their own luminance outside the spot.
+const FLASHLIGHT_ACROSS: float = 1.50
+const FLASHLIGHT_ACROSS_FOCUSED: float = 1.25
 ## The loss with distance. Two is a bare bulb; a reflector holds its throw better.
 const FLASHLIGHT_ALONG: float = 0.50
 const _CONTACT_TICK := preload("res://assets/audio/craft/sfx_ui_hover_tick.ogg")
@@ -53,27 +55,30 @@ const _STROBE_DISCHARGE := preload("res://assets/audio/sfx/interact/fuse_insert.
 const _CONTACT_GAP_MS := 1400
 
 var current_state: State = State.IDLE
+var _hp_key := StringName("runtime_player_hp_%d" % get_instance_id())
 var hp: float:
-	get: return SecurityVault.get_guarded_float(&"runtime_player_hp_%d" % get_instance_id(), 100.0)
+	get: return SecurityVault.get_guarded_float(_hp_key, 100.0)
 	set(value):
 		if is_finite(value):
-			SecurityVault.set_guarded_float(&"runtime_player_hp_%d" % get_instance_id(), clampf(value, 0.0, stats.max_hp if stats != null and stats.max_hp > 0.0 else 100.0))
+			SecurityVault.set_guarded_float(_hp_key, clampf(value, 0.0, stats.max_hp if stats != null and stats.max_hp > 0.0 else 100.0))
 ## 3.12/6.5: BLEED/BURN/POISON/SLOW/STUN на игроке — тот же движок, что и на монстрах
 ## (см. base_monster.gd), _inflict_statuses() раньше был no-op без этого метода.
 var status_fx: Node = null
+var _stamina_key := StringName("runtime_player_stamina_%d" % get_instance_id())
 var stamina: float:
-	get: return SecurityVault.get_guarded_float(&"runtime_player_stamina_%d" % get_instance_id(), 100.0)
+	get: return SecurityVault.get_guarded_float(_stamina_key, 100.0)
 	set(value):
 		if is_finite(value):
-			SecurityVault.set_guarded_float(&"runtime_player_stamina_%d" % get_instance_id(), clampf(value, 0.0, stats.stamina_max if stats else 100.0))
+			SecurityVault.set_guarded_float(_stamina_key, clampf(value, 0.0, stats.stamina_max if stats else 100.0))
 ## v10 N032: at 0 the sprint is over until a quarter of the bar is back (it refilled in the same frame and the player ran on at 96 % of full speed for as long as Shift was held).
 var _winded: bool = false
 const RUN_RESUME_FRACTION: float = 0.25
+var _battery_key := StringName("runtime_player_battery_%d" % get_instance_id())
 var battery: float:
-	get: return SecurityVault.get_guarded_float(&"runtime_player_battery_%d" % get_instance_id(), 100.0)
+	get: return SecurityVault.get_guarded_float(_battery_key, 100.0)
 	set(value):
 		if is_finite(value):
-			SecurityVault.set_guarded_float(&"runtime_player_battery_%d" % get_instance_id(), clampf(value, 0.0, maxf(0.001, battery_max)))
+			SecurityVault.set_guarded_float(_battery_key, clampf(value, 0.0, maxf(0.001, battery_max)))
 var _collision_guard: AntiTunnelCollisionGuard = null
 var look_dir: Vector3 = Vector3.FORWARD
 var _beam_ramp: float = 1.0
@@ -117,10 +122,7 @@ var _dodge_cooldown: float = 0.0
 var _iframes: float = 0.0
 var _melee_query: PhysicsShapeQueryParameters3D = null
 var _can_attack: bool = true
-var _play_t0: float = -1.0
-var _fps_sum: float = 0.0
-var _fps_n: int = 0
-var _fps_done: bool = false
+var _weapons: WeaponManager
 var _attack_phase: String = "none" # "windup", "active", "recovery"
 ## Номер удара текущего замаха (0..2). Раньше индекс COMBO_DATA вычислялся
 ## в трёх местах по-разному, из-за чего восстановление бралось от следующего
@@ -156,8 +158,8 @@ var _interactor: Node = null
 ## GDD 5.1: Jab 8 / Cross 12 / Slam 20. They were 14 / 21 / 35 (x1.75) as a reserve for the bot's Architect fight, back
 ## when only the Architect could be hit; with the swing landing on every monster the bot wins at these values too.
 const COMBO_DATA: Array = [
-	{ "windup": 0.25, "active": 0.15, "recovery": 0.15, "dmg": 8, "stam": 5, "knockback": 0.0 },
-	{ "windup": 0.30, "active": 0.15, "recovery": 0.15, "dmg": 12, "stam": 5, "knockback": 0.0 },
+	{ "windup": 0.25, "active": 0.15, "recovery": 0.15, "dmg": 8, "stam": 5, "knockback": 1.0 },
+	{ "windup": 0.30, "active": 0.15, "recovery": 0.15, "dmg": 12, "stam": 5, "knockback": 1.0 },
 	{ "windup": 0.45, "active": 0.20, "recovery": 0.20, "dmg": 20, "stam": 8, "knockback": 1.5 }
 ]
 const COMBO_WINDOW: float = 1.2
@@ -211,11 +213,9 @@ const BATTERY_DRAIN_PER_SEC: float = 118.0 / 450.0
 ## traveller's warmth. No network call, no bonus service, no item required.
 const OFFLINE_RECHARGE_PER_SEC: float = 100.0 / 180.0
 const OFFLINE_WARMTH_PER_SEC: float = 3.0
-## Health comes back slowly once nothing has hurt the player for a while: out of a fight, never in one. It was 18 HP/s
-## at every moment (added so the bot could beat the Architect), more than the hit rule can deal (12 per 0.8 s = 15 HP/s),
-## so no number of monsters could kill the player. The GDD gives no base regeneration; the health_regen skill adds its own.
-const _BASE_HP_REGEN_PER_SEC: float = 2.5
-const _REGEN_DELAY_SEC: float = 5.0
+## A purchased rank extends the emergency reserve without replacing medkits.
+const _BASE_HP_REGEN_PER_SEC: float = 0.45
+const _REGEN_DELAY_SEC: float = 20.0
 var _since_hurt: float = 99.0
 
 var _coyote_timer: float = 0.0
@@ -459,9 +459,9 @@ func _ready() -> void:
 	EventBus.light_disrupted.connect(_on_surge)
 	Wave2Flow.relay_collected.connect(_relay_pulse)
 	Wave2Flow.fusebox_repaired.connect(_fusebox_pulse)
-	var weapons := WeaponManager.new()
-	weapons.name = "WeaponManager"
-	add_child(weapons)
+	_weapons = WeaponManager.new()
+	_weapons.name = "WeaponManager"
+	add_child(_weapons)
 	var isv := get_node_or_null("/root/InputService")
 	if isv:
 		isv.attack_requested.connect(_on_attack_input)
@@ -485,7 +485,7 @@ func _update_flashlight_shadows(key: String, value: Variant) -> void:
 		return
 	var quality := int(value) if key == "shadows" else int(SettingsManager.get_setting("shadows", 2))
 	var tier := int(value) if key == "graphics_tier" else int(SettingsManager.get_setting("graphics_tier", 2))
-	flashlight.shadow_enabled = enable_shadows and quality > 0
+	flashlight.shadow_enabled = enable_shadows and (OS.has_feature("android") or quality > 0)
 	# Keep solid architecture and actors. A second pass over the entire
 	# skyline and pole batches is reserved for desktop Ultra.
 	flashlight.shadow_caster_mask = ShadowAndRestorationRig.ALL_CASTER_LAYERS if quality >= 2 and tier > 2 else ShadowAndRestorationRig.WORLD_CASTER_LAYER
@@ -683,8 +683,7 @@ func _sample_touch_aim(delta: float) -> void:
 	if _aim_sample_left > 0.0:
 		return
 	_aim_sample_left = 0.05
-	var manager := get_node_or_null("WeaponManager") as WeaponManager
-	var gun := manager.get_current_weapon() if manager != null else null
+	var gun := _weapons.get_current_weapon() if is_instance_valid(_weapons) else null
 	_touch_aim_scale = gun.touch_look_scale(_fps_cam.global_position, -_fps_cam.global_basis.z) if gun != null else 1.0
 
 
@@ -852,6 +851,20 @@ func _ease_stride(current: Vector2, target: Vector2, delta: float) -> Vector2:
 	return current.move_toward(target, desired * delta / ACCEL_SEC)
 
 
+func _tick_regeneration(delta: float, health: float, maximum: float) -> void:
+	# Charge only the fraction of this tick beyond the combat delay.
+	_since_hurt += delta
+	if _since_hurt <= _REGEN_DELAY_SEC or health <= 0.0:
+		return
+	if health >= maximum * 0.30:
+		return
+	var rank: int = SkillTreeManager.get_skill_level(&"health_regen")
+	var ceiling := maximum * minf(0.30, 0.25 + 0.025 * rank)
+	var elapsed := minf(delta, _since_hurt - _REGEN_DELAY_SEC)
+	if health < ceiling:
+		heal(minf(ceiling - health, _BASE_HP_REGEN_PER_SEC * elapsed))
+
+
 func _physics_process(delta: float) -> void:
 	delta = clampf(delta, 0.0, 0.05) if is_finite(delta) else 0.0
 	if get_tree().paused:
@@ -862,28 +875,14 @@ func _physics_process(delta: float) -> void:
 			return
 		_sync_broadcast()
 	if GameManager.is_playing():
-		if _play_t0 < 0.0: _play_t0 = Time.get_ticks_msec()
-		var _el = Time.get_ticks_msec() - _play_t0
-		if _el > 2500 and _el < 6000:
-			_fps_sum += Engine.get_frames_per_second(); _fps_n += 1
-		elif _el >= 6000 and not _fps_done:
-			_fps_done = true
-		# Static audit 2026-09-08: "health_regen" skill was purchasable but
-		# nothing ever read it - buying it did nothing. Gated on is_playing()
-		# so it stops on death/menu like the FPS sampling above.
-		_since_hurt += delta
 		var health := hp
 		if health <= 0.0 and gameplay_active:
 			_die()
 			return
-		if health > 0.0 and health < stats.max_hp * AudioManager.LOW_HP_THRESHOLD:
-			_heartbeat(health / stats.max_hp, Time.get_ticks_msec())
-		if health > 0.0 and health < stats.max_hp:
-			var regen_lvl: int = SkillTreeManager.get_skill_level(&"health_regen") if SkillTreeManager else 0
-			if regen_lvl > 0:
-				heal(2.0 * regen_lvl * delta)
-			elif _since_hurt >= _REGEN_DELAY_SEC:
-				heal(_BASE_HP_REGEN_PER_SEC * delta)
+		var maximum: float = stats.max_hp
+		if health > 0.0 and health < maximum * AudioManager.LOW_HP_THRESHOLD:
+			_heartbeat(health / maximum, Time.get_ticks_msec())
+		_tick_regeneration(delta, health, maximum)
 	_sample_touch_aim(delta)
 	# A stun must count down even on frames where movement is blocked.
 	# Keep it independent of the locker / scripted movement lock.
@@ -950,7 +949,7 @@ func _physics_process(delta: float) -> void:
 		change_state(desired)
 
 	var speed: float = _speed_for(current_state)
-	var im := get_tree().root.get_node_or_null("/root/InventoryManager")
+	var im := InventoryManager
 	var weight_ratio := 0.0
 	if im:
 		var cap = im.stats.get("capacity_kg") if im.stats else 40.0
@@ -1034,10 +1033,11 @@ func _physics_process(delta: float) -> void:
 		ProgressTracker.distance += travel
 	_check_fall_recovery()
 
+	var in_fps := _is_fps_view()
 	if moving:
 		# В FPS-виде поворотом владеет обзор (мышь/палец); доворачивать корпус к
 		# направлению движения нужно только в виде от третьего лица.
-		if not _is_fps_view():
+		if not in_fps:
 			var target_angle: float = atan2(-dir.x, -dir.z)
 			# Winnability: мягче доворачиваем корпус (12 -> 2 рад/с) — иначе
 			# доворот пересиливал ввод обзора (мышь/_apply_look), и в бою с
@@ -1046,7 +1046,7 @@ func _physics_process(delta: float) -> void:
 		pivot.rotation.y = 0.0
 		look_dir = Vector3(dir.x, 0, dir.z).normalized()
 		_walk_t += travel * 0.5
-		if enable_walk_sway:
+		if enable_walk_sway and not in_fps:
 			var sway := sin(_walk_t * 8.0) * 0.04
 			torso.rotation.z = sway
 			left_arm.rotation.x = sin(_walk_t * 8.0) * 0.15
@@ -1055,7 +1055,7 @@ func _physics_process(delta: float) -> void:
 			right_leg.rotation.x = sin(_walk_t * 8.0) * 0.1
 	else:
 		_walk_t = 0.0
-		if enable_walk_sway:
+		if enable_walk_sway and not in_fps:
 			torso.rotation.z = 0.0
 			left_arm.rotation.x = 0.0
 			right_arm.rotation.x = 0.0
@@ -1068,7 +1068,6 @@ func _physics_process(delta: float) -> void:
 			_fps_cam.set_running(current_state == State.RUN)
 	# Один пивот для света, конуса, пыли и «фонаря в руке» — иначе они смотрят врозь.
 	flashlight_pivot.global_rotation = Vector3(_pitch, global_rotation.y, 0.0)
-	var in_fps: bool = _is_fps_view()
 	human_body.visible = enable_human_body and not in_fps
 	if backpack_node != null:
 		backpack_node.visible = false
@@ -1086,7 +1085,7 @@ func _physics_process(delta: float) -> void:
 	_update_flashlight_near_field(delta)
 	_update_low_battery_flicker()
 	# Конус — вид от третьего лица; из глаз он превращается в засвет во весь экран.
-	cone.visible = flashlight_enabled and cone_amber_ok and not _is_fps_view()
+	cone.visible = flashlight_enabled and cone_amber_ok and not in_fps
 	dust.emitting = flashlight_enabled
 
 	if moving and enable_footstep_dust and _footstep_dust_node:
@@ -1103,7 +1102,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_step_distance = STRIDE_M * 0.5
 
-	_update_stamina(delta)
+	_update_stamina(delta, weight_ratio)
 	_update_battery(delta)
 
 	_tick_attack(delta)
@@ -1266,31 +1265,31 @@ func _enter_state(s: State) -> void:
 func _can_run() -> bool:
 	return stamina > 0.0 and not _winded
 
-func _update_stamina(delta: float) -> void:
+func _update_stamina(delta: float, weight_ratio: float = 0.0) -> void:
 	var prev := stamina
-	var drain_mult := 1.0
+	var maximum: float = stats.stamina_max
+	var remaining := prev
 	if current_state == State.RUN:
-		var im := get_tree().root.get_node_or_null("/root/InventoryManager")
-		var wr := 0.0
-		if im:
-			var cap = im.stats.get("capacity_kg") if im.stats else 40.0
-			wr = clampf(im.current_weight / float(cap), 0.0, 1.0)
-		drain_mult = 1.0 + wr * 0.5
-		stamina = maxf(0.0, stamina - stats.stamina_drain_per_sec * drain_mult * delta)
+		var drain_mult := 1.0 + weight_ratio * 0.5
+		remaining = maxf(0.0, prev - stats.stamina_drain_per_sec * drain_mult * delta)
+	elif prev == maximum and not _winded:
+		return
 	else:
-		stamina = minf(stats.stamina_max, stamina + stats.stamina_regen_per_sec * 0.88 * delta)
+		remaining = minf(maximum, prev + stats.stamina_regen_per_sec * 0.88 * delta)
+	if remaining != prev:
+		stamina = remaining
 	if stamina <= 0.0:
 		_winded = true
-	elif _winded and stamina >= stats.stamina_max * RUN_RESUME_FRACTION:
+	elif _winded and remaining >= maximum * RUN_RESUME_FRACTION:
 		_winded = false
-	if stamina != prev and (absf(stamina - prev) > 0.01 or stamina == 0.0 or stamina == stats.stamina_max):
-		EventBus.player_stamina_changed.emit(stamina / maxf(stats.stamina_max, 0.001))
+	if remaining != prev and (absf(remaining - prev) > 0.01 or remaining == 0.0 or remaining == maximum):
+		EventBus.player_stamina_changed.emit(remaining / maxf(maximum, 0.001))
 
 
 var _last_battery_ratio: float = -1.0
 
-func _report_battery_drain(charge: float) -> void:
-	var ratio := charge / maxf(battery_max, 0.001)
+func _report_battery_drain(charge: float, capacity: float) -> void:
+	var ratio := charge / maxf(capacity, 0.001)
 	if absf(ratio - _last_battery_ratio) >= 0.001 or (ratio != _last_battery_ratio and (ratio == 0.0 or ratio == 1.0)):
 		_last_battery_ratio = ratio
 		EventBus.player_battery_changed.emit(ratio)
@@ -1302,12 +1301,13 @@ func _update_battery(delta: float) -> void:
 		return
 	if LightGrid.is_lit(global_position, 0.3):
 		var old_charge := battery
-		var new_charge := clampf(old_charge + OFFLINE_RECHARGE_PER_SEC * delta, 0.0, battery_max)
+		var capacity := battery_max
+		var new_charge := clampf(old_charge + OFFLINE_RECHARGE_PER_SEC * delta, 0.0, capacity)
 		if new_charge != old_charge:
 			battery = new_charge
 		if GameplayDirector != null:
 			GameplayDirector.warmth = clampf(GameplayDirector.warmth + OFFLINE_WARMTH_PER_SEC * delta, 0.0, 100.0)
-		_report_battery_drain(new_charge)
+		_report_battery_drain(new_charge, capacity)
 		_sync_battery_power(new_charge)
 		return
 	if not flashlight_enabled:
@@ -1323,9 +1323,10 @@ func _update_battery(delta: float) -> void:
 		drain *= 2.0
 	if _uv_on:
 		drain *= UV_BATTERY_DRAIN_MULT
-	var remaining := clampf(battery - drain * delta, 0.0, battery_max)
+	var charge_limit := battery_max
+	var remaining := clampf(battery - drain * delta, 0.0, charge_limit)
 	battery = remaining
-	_report_battery_drain(remaining)
+	_report_battery_drain(remaining, charge_limit)
 	_sync_battery_power(remaining)
 
 func _sync_battery_power(charge: float = battery) -> void:
@@ -1910,7 +1911,6 @@ class PlacedLamp extends Node3D:
 
 	func kindle() -> void:
 		LightGrid.register_light(_light)
-		get_tree().call_group(&"torch_edge", &"_process_torch", INF)
 
 	func _process(delta: float) -> void:
 		_left -= delta
@@ -2049,7 +2049,6 @@ class TacticalThrow extends Node3D:
 		_light.shadow_enabled = false
 		_light.add_to_group(&"open_fire")
 		add_child(_light)
-		get_tree().call_group(&"torch_edge", &"_process_torch", INF)
 		_embers()
 		AudioManager.play_sound_3d(_CRACK if _flare else _SIZZLE, _landing, -8.0, &"Environment")
 		if _flare:
@@ -2103,11 +2102,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("attack") and event.device != InputEvent.DEVICE_ID_EMULATION:  # a tap on the look zone is not a shot
 		_on_attack_input()
 	if event.is_action_pressed("melee"):
-		_handle_attack()
-	if event.is_action_pressed("reload"):
-		var weapons := get_node_or_null("WeaponManager") as WeaponManager
-		if weapons != null:
-			weapons.reload()
+		trigger_melee()
+	if event.is_action_pressed("reload") and is_instance_valid(_weapons):
+		_weapons.reload()
 	if event.is_action_pressed("uv_toggle"):
 		toggle_uv()
 	if event.is_action_pressed("workbench"):
@@ -2255,28 +2252,60 @@ func _strobe_flash() -> void:
 	tw.tween_property(self, "_strobe_scale", 1.0, 0.1)
 
 
-## The attack button fires the drawn weapon; with none drawn it is the melee combo (the "melee" key always is).
-func _on_attack_input() -> void:
-	var weapons := get_node_or_null("WeaponManager") as WeaponManager
-	if weapons == null or not weapons.has_weapon_equipped():
-		_handle_attack()
-	elif gameplay_active and _stun_timer <= 0.0:
-		weapons.fire()
+## Holstering exposes the existing animated torch and glove, including when
+## the battery is exhausted. No ammo, inventory item or unlock is consumed.
+func is_melee_equipped() -> bool:
+	return is_instance_valid(_weapons) and not _weapons.has_weapon_equipped()
 
-## An automatic weapon (the rifle) keeps firing while the button is held.
+
+func equip_melee_slot() -> bool:
+	if not is_instance_valid(_weapons) or (_net_active and not is_multiplayer_authority()):
+		return false
+	if _weapons.has_weapon_equipped():
+		_weapons.holster()
+	return is_melee_equipped()
+
+
+func trigger_primary_interact() -> void:
+	if gameplay_active and GameManager.is_playing() and (not _net_active or is_multiplayer_authority()):
+		InputService.request_interact()
+
+
+func trigger_melee() -> bool:
+	if _attack_phase != "none":
+		return false
+	_handle_attack()
+	return _attack_phase == "windup"
+
+
+func _on_attack_input() -> void:
+	if not is_instance_valid(_weapons) or _attack_phase != "none":
+		return
+	var weapon := _weapons.get_current_weapon()
+	if weapon == null or weapon.current_ammo <= 0:
+		trigger_melee()
+	elif gameplay_active and _stun_timer <= 0.0:
+		_weapons.fire()
+
+
+## An automatic weapon keeps firing while the button is held.
 func _hold_fire() -> void:
-	var weapons := get_node_or_null("WeaponManager") as WeaponManager
-	var weapon := weapons.get_current_weapon() if weapons != null else null
+	if _attack_phase != "none" or not is_instance_valid(_weapons):
+		return
+	var weapon := _weapons.get_current_weapon()
 	if weapon != null and weapon.automatic and _stun_timer <= 0.0:
-		weapons.fire()
+		_weapons.fire()
+
 
 func _handle_attack() -> void:
-	if _stun_timer > 0.0 or not _can_attack or not gameplay_active:
+	if _stun_timer > 0.0 or not _can_attack or not gameplay_active or not can_move:
+		return
+	if not is_inside_tree() or get_tree().paused or not GameManager.is_playing() or hp <= 0.0:
 		return
 	var next_idx: int = 0 if (_combo_break or _combo_timer <= 0.0 or _combo_count >= COMBO_DATA.size()) else _combo_count
 	if stamina < COMBO_DATA[next_idx]["stam"]:
 		return
-	if _attack_phase != "none":
+	if _attack_phase != "none" or not equip_melee_slot():
 		return
 	_hit_registered = false
 	if _combo_break or _combo_timer <= 0.0 or _combo_count >= COMBO_DATA.size():
@@ -2290,7 +2319,9 @@ func _handle_attack() -> void:
 	_attack_phase = "windup"
 	_attack_timer = cd["windup"]
 	_combo_timer = COMBO_WINDOW
+	_since_hurt = 0.0
 	_pulse(25)
+	melee_started.emit()
 
 
 func _tick_attack(delta: float) -> void:
@@ -2361,7 +2392,15 @@ func _swing_hits() -> void:
 		if body != null and body.has_method("take_damage") and (nearest == null or body.global_position.distance_squared_to(global_position) < nearest.global_position.distance_squared_to(global_position)) and _action_clear(body):
 			nearest = body
 	if nearest != null:
+		var enemy := nearest as BaseMonster
+		var before := enemy.hp if enemy != null else 0.0
 		_on_attack_hit(nearest)
+		if is_instance_valid(enemy) and enemy.hp < before:
+			# Existing heavy impacts own their dip. WowDirector guards against
+			# stacking and respects reduced time effects.
+			WowDirector.hit_stop(50.0, 0.32)
+			apply_recoil(0.42 + 0.12 * _attack_idx)
+			confirm_weapon_hit(22)
 	elif prop != null and _attack_phase == "active" and not _hit_registered:
 		_hit_registered = true
 		var push := prop.global_position - global_position
@@ -2400,6 +2439,7 @@ func _on_attack_hit(body: Node) -> void:
 
 
 func weapon_fired(milliseconds: int) -> void:
+	_since_hurt = 0.0
 	_pulse(milliseconds)
 
 
@@ -2598,8 +2638,8 @@ func _update_flashlight_near_field(delta: float) -> void:
 		_near_ray.exclude = _near_excluded
 	# Keep turns and approaches responsive, but do not re-query a still
 	# camera 60 times a second. Smooth the exposure every physics frame.
-	if _near_left <= 0.0 or _near_ray.from.distance_squared_to(origin) > 0.06 * 0.06 or forward.dot(_near_direction) < 0.999:
-		_near_left = 0.05
+	if _near_left <= 0.0 or _near_ray.from.distance_squared_to(origin) > 0.12 * 0.12 or forward.dot(_near_direction) < 0.999:
+		_near_left = 0.10 if OS.has_feature("android") else 0.05
 		_near_direction = forward
 		_near_ray.from = origin
 		_near_ray.to = origin + forward * DAZZLE_REACH_M
@@ -2646,7 +2686,9 @@ func _update_low_battery_flicker() -> void:
 		_flicker_next_msec = 0
 		_flickering = false
 		_held_flicker_scale = 1.0
-	flashlight.light_energy = _base_flashlight_energy * beam * _beam_ramp * _held_flicker_scale * _near_field_scale * _strobe_scale * _surge_scale
+	var energy: float = _base_flashlight_energy * beam * _beam_ramp * _held_flicker_scale * _near_field_scale * _strobe_scale * _surge_scale
+	if not is_equal_approx(flashlight.light_energy, energy):
+		flashlight.light_energy = energy
 
 func _shop_flashlight_brightness_mult() -> float:
 	if UpgradeSystem != null and UpgradeSystem.is_applied(&"upgrade_flashlight_brightness"):
@@ -2734,7 +2776,7 @@ func _strobe_effects() -> void:
 		_EffectPool.spawn(preload("res://scenes/vfx/vfx_strobe.tscn"), flashlight.global_position - flashlight.global_transform.basis.z * 0.6, get_tree())
 
 ## N037: a damage-over-time tick is not a monster hit: it takes its health without
-## the hurt sound, the direction indicator, the phone vibration, the regen reset or
+## the hurt sound, the direction indicator, the phone vibration or
 ## the 0.8 s mercy window, and a tick that falls inside an open window is not swallowed.
 func apply_dot(amount: float, _type: EnemyRosterData.DamageType = EnemyRosterData.DamageType.BLUNT) -> void:
 	if not is_finite(amount) or amount <= 0.0:
@@ -2743,6 +2785,7 @@ func apply_dot(amount: float, _type: EnemyRosterData.DamageType = EnemyRosterDat
 		return
 	if hp <= 0.0 or GameManager.is_win():
 		return
+	_since_hurt = 0.0
 	hp = clampf(hp - amount / SettingsManager.difficulty_scale("player_hp"), 0.0, stats.max_hp)
 	EventBus.player_health_changed.emit(hp / stats.max_hp)
 	if hp <= 0.0:

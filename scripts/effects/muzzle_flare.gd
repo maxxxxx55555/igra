@@ -96,8 +96,6 @@ func fire(pace: float) -> void:
 	_star.visible = true
 	_light.visible = int(SettingsManager.get_setting("graphics_tier", 2)) > 0 and int(SettingsManager.get_setting("effects", 2)) > 0
 	_show(1.0)
-	# The trigger can come after the overlay had its turn: the dark edge opens in this picture, not in the next one.
-	get_tree().call_group(&"torch_edge", &"_process_torch", 0.0)
 	set_process(true)
 
 

@@ -8,6 +8,8 @@
 // Texture taps a pixel, with the lamps on: asphalt 6 / 5 / 2 (High / Medium / Low), paving 4 / 3 / 2, yard 3 / 3 / 2, paint 1.
 shader_type spatial;
 
+global uniform bool mobile_fast;
+
 uniform float detail : hint_range(0.0, 2.0) = 2.0;
 uniform float surface : hint_range(0.0, 1.0) = 0.0;
 uniform float paint : hint_range(0.0, 1.0) = 0.0;
@@ -95,7 +97,7 @@ float lamp_streaks(vec3 at, vec3 n, vec3 v, float rough, float draw) {
 	vec2 sight = normalize(v.xz + vec2(0.0001));
 	vec2 tilt = n.xz / n.y;
 	float sum = 0.0;
-	for (int i = 0; i < min(lamp_count, MAX_HEADS); i++) {
+	for (int i = 0; i < min(lamp_count, mobile_fast ? 3 : MAX_HEADS); i++) {
 		vec3 to = lamp_heads[i].xyz - at;
 		float d2 = dot(to, to);
 		vec3 l = to * inversesqrt(d2);
@@ -125,7 +127,7 @@ void fragment() {
 	EMISSION = vec3(0.0);
 	if (detail < 0.5) {
 		// No noise, mask, normal map, rain film or derivative on min-spec.
-		ROUGHNESS = 0.80;
+		ROUGHNESS = district_road ? mix(0.80, 0.48, rain_amount) : 0.80;
 		SPECULAR = 0.16;
 		if (district_road) {
 			ALBEDO = clamp(texture(albedo_tex, v_xz * 0.42).rgb * tint_color, vec3(0.06), vec3(0.42));
@@ -241,7 +243,7 @@ void fragment() {
 		float near = 1.0 - smoothstep(0.04, 0.20, span);
 		NORMAL_MAP_DEPTH = normal_strength * (1.0 - 0.62 * water) * mix(0.36, 1.0, near);
 		float crest = 0.0;
-		if (rain_amount > 0.05 && water > 0.001) {
+		if (!mobile_fast && rain_amount > 0.05 && water > 0.001) {
 			NORMAL = film_normal(NORMAL, v_xz, water, span, TIME, mat3(VIEW_MATRIX), crest);
 		}
 		// At the feet a lamp catches the wet crowns and dies in the tar and the cracks; only standing water holds it whole. Further

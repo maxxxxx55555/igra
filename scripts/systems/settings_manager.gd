@@ -33,7 +33,7 @@ const TIER_LABELS := {
 }
 const DIFFICULTY_NAME_KEYS: Array[String] = ["diff_easy", "diff_normal", "diff_hard"]
 const DIFFICULTY_DESC_KEYS: Array[String] = ["DIFF_EASY_DESC", "DIFF_NORMAL_DESC", "DIFF_HARD_DESC"]
-const DIFFICULTY_ENEMY_LIMITS: Array[Vector2i] = [Vector2i(3, 7), Vector2i(4, 10), Vector2i(5, 12)]
+const DIFFICULTY_ENEMY_LIMITS: Array[Vector2i] = [Vector2i(4, 10), Vector2i(6, 14), Vector2i(7, 17)]
 const DIFFICULTY_LABELS := {"Легко": 0, "Нормально": 1, "Сложно": 2, "Easy": 0, "Normal": 1, "Hard": 2}
 
 ## Значение из UI или из .cfg → индекс. Числа проходят как есть.
@@ -77,7 +77,18 @@ func _ready() -> void:
 	# _load_defaults() только кладёт fps_cap в словарь. Без этого вызова
 	# Engine.max_fps оставался нулём на свежей установке: кадры не ограничивались
 	# ничем, телефон грелся и жёг батарею на меню.
+	_apply_mobile_budget(int(_settings["graphics_tier"]))
 	_apply_fps_cap(int(_settings.get("fps_cap", 1)))
+
+const ANDROID_SCALE := [0.68, 0.80, 0.95, 1.0]
+
+func _apply_mobile_budget(tier: int) -> void:
+	if not OS.has_feature("android"):
+		return
+	RenderingServer.global_shader_parameter_set(&"mobile_fast", tier <= 1)
+	set_render_scale(ANDROID_SCALE[tier])
+	if not _settings.get("fps_cap_explicit", false):
+		_settings["fps_cap"] = 1
 
 func _load_defaults() -> void:
 	_settings["difficulty"] = 1  # Normal
@@ -90,7 +101,7 @@ func _load_defaults() -> void:
 	_settings["crouch_input"] = 0
 	_settings["hud_opacity"] = 1.0
 	_settings["button_size"] = 1.0
-	var tier: int = 1 if OS.has_feature("mobile") else 2  # Medium on a fresh phone, High on desktop: the tier and the settings it sets agree
+	var tier: int = 0 if OS.has_feature("android") else (1 if OS.has_feature("mobile") else 2)
 	var preset: Dictionary = GRAPHICS_TIERS[tier]
 	_settings["graphics_tier"] = tier
 	_settings["resolution"] = preset["resolution"]
@@ -659,7 +670,8 @@ func set_graphics_tier(idx: int) -> void:
 	set_effects_quality(preset["effects"])
 	# An explicit device cap wins over both manual and adaptive visual presets.
 	if not _settings.get("fps_cap_explicit", false):
-		_apply_fps_cap(preset["fps"])
+		_apply_fps_cap(1 if OS.has_feature("android") else preset["fps"])
+	_apply_mobile_budget(idx)
 	# Presets tune the renderer, not the OS window. Godot can consume
 	# --resolution before get_cmdline_args() on desktop and headless builds.
 	# Only an explicit Resolution selection is allowed to resize the window.
@@ -699,7 +711,7 @@ func _apply_fps_cap(idx: int) -> void:
 ## a fullscreen Android device; this renders at a fraction of the real
 ## viewport and upscales, the standard mobile perf knob.
 func set_render_scale(v: float) -> void:
-	_settings["render_scale"] = clampf(v, 0.78 if OS.has_feature("android") else 0.5, 1.0)
+	_settings["render_scale"] = clampf(v, 0.68 if OS.has_feature("android") else 0.5, 1.0)
 	var vp := get_viewport()
 	if vp != null:
 		vp.scaling_3d_scale = _settings["render_scale"]
@@ -870,6 +882,8 @@ func from_dict(d: Dictionary) -> void:
 		_settings["fps_cap_explicit"] = explicit if explicit is bool else inferred
 		if is_node_ready():
 			_apply_fps_cap(int(_settings["fps_cap"]))
+	if is_node_ready():
+		_apply_mobile_budget(int(_settings["graphics_tier"]))
 	# A settings file is the player's to edit: the two keys the game reads as a rule are put back into their range (a dictionary in `difficulty` raised an error on every hit).
 	# The button size also keeps the touch floor of its setter.
 	if _settings.has("button_size"):

@@ -59,7 +59,7 @@ func build(district_id: StringName, props: Node) -> void:
 		mm.set_instance_color(i, Color.WHITE)
 		var head: Vector3 = lamps.multimesh.get_instance_transform(i).origin
 		if props is CityStreetProps and i < props._lamp_local_positions.size():
-			head = props._lamp_local_positions[i] + CityStreetProps._LAMP_HEAD_OFFSET
+			head = props.lamp_heads[i]
 		var foot := feet[i] if i < feet.size() else Vector3(head.x, 0.08, head.z)
 		var axis := head - foot
 		var frame := Basis(Quaternion(Vector3.UP, axis.normalized()))

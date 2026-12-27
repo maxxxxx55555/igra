@@ -104,6 +104,7 @@ gdscript/warnings/narrow_conversion=0
 
 [display]
 
+window/dpi/allow_hidpi=true
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
@@ -306,3 +307,10 @@ legacy_streetlights=false
 [physics]
 common/physics_ticks_per_second=60
 common/max_physics_steps_per_frame=4
+
+[shader_globals]
+
+mobile_fast={
+"type": "bool",
+"value": false
+}

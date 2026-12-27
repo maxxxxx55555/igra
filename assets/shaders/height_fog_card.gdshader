@@ -11,6 +11,8 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_lambert_wrap, specular_disabled, fog_disabled;
 
+global uniform bool mobile_fast;
+
 uniform vec4 fog_color : source_color = vec4(0.102, 0.129, 0.2, 1.0);
 uniform float alpha : hint_range(0.0, 1.0) = 0.55;
 uniform float air_light : hint_range(0.0, 1.0) = 0.0;
@@ -61,7 +63,7 @@ void fragment() {
 	ALPHA = 0.0;
 	if (coverage > 0.001) {
 		float n = vnoise(v_noise_uv * vec2(0.54, 1.2));
-		float braid = vnoise(v_noise_uv * 1.43 + vec2(3.4, -2.2));
+		float braid = mobile_fast ? n : vnoise(v_noise_uv * 1.43 + vec2(3.4, -2.2));
 		// Break the silhouette of each bank before its elliptical edge.
 		float bank = smoothstep(0.20, 0.80, n * 0.66 + braid * 0.34);
 		ALPHA = min(coverage, 1.0) * bank * mix(radial, 1.0, bank);

@@ -3,6 +3,8 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back, fog_disabled;
 
+global uniform bool mobile_fast;
+
 #include "res://assets/env/rain_film.gdshaderinc"
 
 uniform sampler2D puddle_mask : filter_linear_mipmap, repeat_enable;
@@ -37,8 +39,10 @@ void fragment() {
 	EMISSION = vec3(0.0);
 	float fresnel = 0.0;
 	if (pool > 0.001) {
-		float glint;
-		NORMAL = film_normal(NORMAL, v_xz, pool, footprint, TIME, mat3(VIEW_MATRIX), glint);
+		float glint = 0.0;
+		if (!mobile_fast) {
+			NORMAL = film_normal(NORMAL, v_xz, pool, footprint, TIME, mat3(VIEW_MATRIX), glint);
+		}
 		float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		fresnel = min(rim * rim * rim * rim, 0.55);
 		ALBEDO *= 1.0 - 0.18 * pool;
@@ -46,7 +50,7 @@ void fragment() {
 		SPECULAR = mix(0.16, 0.35, pool);
 		if (powered) {
 			EMISSION = 0.31 * vec3(1.0, 0.66, 0.31) * water_sheen(v_xz, pool, fresnel, footprint, TIME, glint);
-			if (reflection_strength > 0.0) {
+			if (!mobile_fast && reflection_strength > 0.0) {
 				vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
 				EMISSION += min(night_reflection(ray, fresnel, footprint), vec3(0.04)) * (reflection_strength * pool);
 			}

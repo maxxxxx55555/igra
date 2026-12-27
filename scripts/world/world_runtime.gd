@@ -75,6 +75,7 @@ func _clear_run_caches() -> void:
 	preload("res://scripts/world/district_dressing.gd")._fitted_cache.clear()
 	const Covers := preload("res://scripts/world/manhole.gd")
 	Covers._cover_mesh = null
+	Covers._collar_mesh = null
 	Covers._warning_posts = null
 	preload("res://scripts/world/secret.gd")._calmed_mats.clear()
 	preload("res://scripts/art/prop_meshes.gd")._meshes.clear()

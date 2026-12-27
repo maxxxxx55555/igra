@@ -4,7 +4,8 @@ extends Node3D
 ## the trees and benches of street_props.gd: no collision and no navigation, a seeded stream of its own so no other placement moves. Everything of one kind is one
 ## MultiMesh, so the whole is about thirteen draw calls.
 
-const _Ground := preload("res://scripts/world/physics_props.gd").Ground
+const _Physics := preload("res://scripts/world/physics_props.gd")
+const _Ground := _Physics.Ground
 const _BIN := preload("res://assets/mesh/mesh_trash_can.res")
 const _HYDRANT := preload("res://assets/mesh/mesh_hydrant.res")
 const _BENCH := preload("res://assets/mesh/mesh_bench.res")
@@ -254,6 +255,15 @@ func build(district_id: StringName, sb: Node) -> void:
 	if district_id == &"industrial":
 		_stock_works_frontage(urban, interactions)
 	_add_landmark()
+	# Production and urban visuals may be consumed by the compactor.
+	# Keep their collision on the persistent holder, outside the batch.
+	for holder: Node3D in [get_node("ProductionProps"), urban]:
+		for batch in holder.get_children():
+			if batch is MultiMeshInstance3D and batch.name in [&"B9Cars", &"B9Fences", &"B9Cabinets", &"B9Carts", &"Urban_Wreck", &"Urban_Barrier", &"Urban_Cabinet", &"Urban_Pipes", &"Urban_Pallets", &"Urban_Sacks", &"Urban_Tyres"] and batch.has_meta(&"spots"):
+				_Physics.add_solids(holder, batch.multimesh.mesh.get_aabb(), batch.get_meta(&"spots"), batch.name in [&"Urban_Tyres"])
+				if batch.visibility_range_end <= 0.0:
+					batch.visibility_range_end = 48.0
+					batch.visibility_range_end_margin = 2.5
 	_compact_static_dressing()
 	# StreetProps schedules its loot/loose-body pass immediately after build.
 	# Keep the surveyed sites and support tops ahead of visual-only scatter.
@@ -365,9 +375,6 @@ func _stage_loading_lane(crates: Array[Transform3D], first: int, end: int) -> vo
 	var ground: _Ground = get_parent().ground
 	var pair := first
 	var shell := _CRATE.get_aabb()
-	var cover := StaticBody3D.new()
-	cover.name = "LoadingLane"
-	add_child(cover)
 	for spot in get_tree().get_nodes_in_group(&"hiding_spot"):
 		if not spot is Node3D or not get_parent().get_parent().is_ancestor_of(spot):
 			continue
@@ -396,12 +403,6 @@ func _stage_loading_lane(crates: Array[Transform3D], first: int, end: int) -> vo
 			for level in 2:
 				var center := Vector3(at.x, GROUND_Y + (level + 0.5) * tier_height, at.z)
 				crates[pair + level] = Transform3D(axes, center - axes * shell.get_center())
-			var block := BoxShape3D.new()
-			block.size = shell.size * Vector3(1.12, 2.24, 1.12)
-			var collider := CollisionShape3D.new()
-			collider.shape = block
-			collider.transform = Transform3D(turn, Vector3(at.x, ground.height(at) + tier_height, at.z))
-			cover.add_child(collider)
 			pair += 2
 			break
 
@@ -729,6 +730,8 @@ func _add_manholes() -> void:
 		if item is Node3D and get_parent().get_parent().is_ancestor_of(item):
 			var local := to_local(item.global_position)
 			loot.append(Vector2(local.x, local.z))
+	for post: Vector3 in (get_parent() as CityStreetProps)._lamp_local_positions:
+		loot.append(Vector2(post.x, post.z))
 	for i in MANHOLES:
 		var at := Vector3.INF
 		# The denser pickup keepouts can exhaust the old eight samples. Keep
@@ -849,6 +852,7 @@ func _add_rest_spot() -> void:
 	bench.position = Vector3(at.x, get_parent().ground.height(at) - _BENCH.get_aabb().position.y, at.z)
 	get_parent().ground.avoid(at, 1.6)
 	bench.rotation.y = atan2(pivot.x - at.x, pivot.z - at.z)
+	_Physics.add_solids(self, bench.mesh.get_aabb(), [bench.transform])
 	var lantern := Node3D.new()
 	lantern.name = "RestLantern"
 	lantern.position = Vector3(at.x - 1.3, 0.0, at.z + 0.2)
@@ -870,6 +874,7 @@ func _add_rest_spot() -> void:
 	pole.material_override = _plain(Color(0.165, 0.200, 0.251), 0.55, 0.6, false, "rusted_metal")
 	pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lantern.add_child(pole)
+	_Physics.add_solids(lantern, pole.mesh.get_aabb(), [pole.transform], true)
 	var hood := MeshInstance3D.new()
 	hood.name = "IronHood"
 	var cap := CylinderMesh.new()
@@ -1043,6 +1048,9 @@ func _merge_dressing_bucket(nodes: Array[Node], target_parent: Node, name_prefix
 		out_mi.layers = int(g["layers"])
 		if target_parent != self and target_parent is Node3D:
 			out_mi.transform = (target_parent as Node3D).transform.affine_inverse()
+		var bounds := mesh.get_aabb()
+		out_mi.visibility_range_end = (28.0 if name_prefix == "DressingMerged_High" else 42.0) + 0.5 * Vector2(bounds.size.x, bounds.size.z).length()
+		out_mi.visibility_range_end_margin = 2.0
 		target_parent.add_child(out_mi)
 		idx += 1
 		for src: Node in g["sources"]:
@@ -1330,6 +1338,8 @@ func _extend_yards(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
 		# Preserve the story tail and the ordering of all relay supports.
 		var story_start := int(batch.get_meta(&"story_from", before))
 		var poses: Array = original.slice(0, story_start) + extra + original.slice(story_start)
+		if kind in [&"Crates", &"Hydrants", &"Bins", &"Barrels"]:
+			_Physics.add_solids(batch, shape, poses, kind in [&"Hydrants", &"Barrels"])
 		var tints: Array = colors.slice(0, story_start) + dyes + colors.slice(story_start) if mm.use_colors else []
 		if batch.has_meta(&"story_from"):
 			batch.set_meta(&"story_from", story_start + extra.size())

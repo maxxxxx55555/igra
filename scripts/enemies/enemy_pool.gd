@@ -63,8 +63,8 @@ const DEFAULT_SPAWN_OFFSETS: Array[Vector3] = [
 ]
 
 const LANE_ROAD_TOP := 0.06
-const MIN_PATROL_SPACING_M := 14.0
-const APPROACH_PATROL_M := 26.0
+const MIN_PATROL_SPACING_M := 11.0
+const APPROACH_PATROL_M := 22.0
 const OBJECTIVE_CLEARANCE := {^"PowerSwitch": 2.5, ^"Wave2Content/DistrictFusebox": 2.5, ^"Wave2Content/Wave2ExitGate": 5.0}
 # Fractions along the road, measured from its centre in half-lengths.
 # Alternate outer routes and inner cross streets before doubling back.
@@ -73,10 +73,37 @@ const PATROL_LEGS := [
 	Vector2(0.58, -0.5), Vector2(0.8, 0.23), Vector2(-0.85, -0.3),
 ]
 
-@export_range(0, 12) var max_active: int = 12
+@export_range(0, 17) var max_active: int = 17
 @export var enemy_scene: PackedScene = DEFAULT_ENEMY_SCENE
 
 var _active: int = 0
+var _patrols: Array[BaseMonster] = []
+var _survey := 0.0
+var _intro: BaseMonster
+
+# Retain actors and paths across the sleep boundary. Hysteresis keeps
+# visibility and collision stable when the player turns back at the edge.
+func _physics_process(delta: float) -> void:
+	_survey -= delta
+	if _survey > 0.0 or _patrols.is_empty():
+		return
+	_survey = 0.25
+	var actor := GameManager.player as Node3D
+	if not is_instance_valid(actor) or not actor.is_inside_tree():
+		return
+	for mob in _patrols:
+		if not is_instance_valid(mob) or mob.is_queued_for_deletion() or mob._net_active:
+			continue
+		var asleep := mob.process_mode == Node.PROCESS_MODE_DISABLED
+		var radius := 42.0 if asleep else 50.0
+		var idle := mob.ai_state in [BaseMonster.State.IDLE, BaseMonster.State.PATROL]
+		var sleep_now := idle and mob.global_position.distance_squared_to(actor.global_position) > radius * radius
+		if mob == _intro and not SaveSystem.is_onboard_done():
+			sleep_now = true
+		if asleep != sleep_now:
+			mob.process_mode = Node.PROCESS_MODE_DISABLED if sleep_now else Node.PROCESS_MODE_INHERIT
+			mob.visible = not sleep_now
+
 
 func spawn_for_district(parent: Node3D) -> void:
 	# Capture Continue before WorldRuntime consumes it; deferred street and gate
@@ -123,6 +150,13 @@ func _spawn_patrols(parent: Node3D, player_start: Vector3) -> void:
 		var enemy := try_spawn(scene, point, parent, tvar_patrol, turns.get(point, Vector3.INF), placed)
 		if enemy != null:
 			placed.append(enemy.global_position)
+			if enemy is BaseMonster:
+				_patrols.append(enemy)
+				if district_id == &"suburbs" and slot == 0:
+					_intro = enemy
+					if not SaveSystem.is_onboard_done():
+						enemy.visible = false
+						enemy.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 # The builder emits two perimeter corners (horizontal/vertical), then interior links.
@@ -229,7 +263,7 @@ func _roster_for(district_id: StringName) -> Array:
 ## полностью освещённый район заметно спокойнее.
 func _target_count(district_id: StringName) -> int:
 	var stage := int(PowerGrid.get_stage(district_id))
-	var stage_factor: Array[float] = [1.20, 1.0, 0.67, 0.50]
+	var stage_factor: Array[float] = [1.75, 1.45, 0.97, 0.73]
 	var authored := int(DistrictArchitect11.blueprint(district_id).enemy_count)
 	var level := clampi(int(SettingsManager.get_setting("difficulty", 1)), 0, 2)
 	var bounds := SettingsManager.DIFFICULTY_ENEMY_LIMITS[level]

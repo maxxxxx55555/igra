@@ -72,6 +72,22 @@ var _cone: MeshInstance3D = null
 var _cone_timer: float = 0.0
 
 func _ready() -> void:
+	# The inert imported volume shares the light area's 3 m box. Replace
+	# only the solid's resource so the light_zone still spans the pavement.
+	var support := get_node_or_null(^"TLSVisualBody") as StaticBody3D
+	if support != null:
+		var foot := support.get_node(^"TLSVisualBodyShape") as CollisionShape3D
+		var cylinder := CylinderShape3D.new()
+		cylinder.radius = StreetBuilder.FOOT_RADIUS
+		cylinder.height = 4.0
+		foot.shape = cylinder
+		foot.position.y = cylinder.height * 0.5
+		support.collision_layer = 1
+	if OS.has_feature("android"):
+		_spot.distance_fade_begin = 13.0
+		_spot.distance_fade_length = 5.0
+		_glow.distance_fade_begin = 10.0
+		_glow.distance_fade_length = 5.0
 	add_to_group("streetlights")
 	# Finish the photometric envelope after the bridge samples its tension state.
 	process_priority = 2

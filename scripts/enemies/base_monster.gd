@@ -246,7 +246,10 @@ func _enter_tree() -> void:
 	if not EventBus.player_hiding_changed.is_connected(_on_player_hiding_changed):
 		EventBus.player_hiding_changed.connect(_on_player_hiding_changed)
 
+static var _pack_members: Array[BaseMonster] = []
+
 func _exit_tree() -> void:
+	_pack_members.erase(self)
 	if is_instance_valid(NoisePropagation) and NoisePropagation.noise_detected.is_connected(_on_noise_emitted):
 		NoisePropagation.noise_detected.disconnect(_on_noise_emitted)
 	if is_instance_valid(EventBus) and EventBus.player_hiding_changed.is_connected(_on_player_hiding_changed):
@@ -262,6 +265,8 @@ func _ready() -> void:
 	_contact_excluded.append(get_rid())
 	_contact_ray.exclude = _contact_excluded
 	_apply_roster_stats()
+	if monster_id in PACK_CALLERS:
+		_pack_members.append(self)
 	_apply_ng_scaling()
 	_ensure_hp()
 	_nav_agent = get_node_or_null("NavigationAgent3D")
@@ -901,8 +906,7 @@ func _space_pack_warnings() -> void:
 		return
 	if global_position.distance_squared_to(player_ref.global_position) > 7.2 * 7.2 or _running_windup():
 		return
-	for node in get_tree().get_nodes_in_group(&"monsters"):
-		var peer := node as BaseMonster
+	for peer in _pack_members:
 		if not is_instance_valid(peer) or peer == self or peer.monster_id not in PACK_CALLERS or peer.player_ref != player_ref:
 			continue
 		if peer.ai_state in COMBAT_STATES and peer.is_inside_tree() and peer.is_physics_processing() and peer._running_windup() \

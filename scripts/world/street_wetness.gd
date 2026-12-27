@@ -88,8 +88,8 @@ static func _nearest_heads(patches: MultiMeshInstance3D, lamps: MultiMeshInstanc
 	var heads := PackedVector3Array()
 	# Use the builders' CPU placements. Reading instance transforms back
 	# from a MultiMesh can stall the driver or yield the identity transform.
-	for pole: Vector3 in lamps.get_meta(&"spots", []):
-		heads.append(lamps.to_global(pole + CityStreetProps._LAMP_HEAD_OFFSET))
+	for head: Vector3 in lamps.get_meta(&"heads", []):
+		heads.append(lamps.to_global(head))
 	var result := PackedVector4Array()
 	result.resize(MAX_PATCHES)
 	var spots: Array = patches.get_meta(&"spots", [])

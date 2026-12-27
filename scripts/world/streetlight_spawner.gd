@@ -24,11 +24,16 @@ func _spawn_lights() -> void:
 		var steps: int = int(float(road.get("length", 0.0)) / tile)
 		for s in range(0, steps, step_n):
 			var pos: Vector3 = _street.road_step_pos(road, s)
-			_place_lamp(pos, String(road.get("dir", "h")))
+			var outward := Vector3.BACK if road.dir == "h" else Vector3.RIGHT
+			var base: Vector3 = _street.curb_site(road, pos, outward)
+			if base.is_finite():
+				_place_lamp(base, -outward)
 
-func _place_lamp(pos: Vector3, dir: String) -> void:
-	var lateral: Vector3 = Vector3(0, 0, 4.0) if dir == "h" else Vector3(4.0, 0, 0)
-	var base: Vector3 = pos + lateral
+func _place_lamp(base: Vector3, inward: Vector3) -> void:
+	var post := Node3D.new()
+	post.position = base
+	add_child(post)
+	preload("res://scripts/world/physics_props.gd").add_post(post)
 	var pole := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.15, 3.5, 0.15)
@@ -43,6 +48,14 @@ func _place_lamp(pos: Vector3, dir: String) -> void:
 	pole.mesh = bm
 	pole.position = base + Vector3(0, 1.75, 0)
 	add_child(pole)
+	var arm := MeshInstance3D.new()
+	var bracket := BoxMesh.new()
+	bracket.size = Vector3(1.16, 0.12, 0.12)
+	bracket.material = mat
+	arm.mesh = bracket
+	arm.basis = Basis(inward, Vector3.UP, inward.cross(Vector3.UP))
+	arm.position = base + inward * 0.58 + Vector3.UP * 3.5
+	add_child(arm)
 	var head := MeshInstance3D.new()
 	var hm := BoxMesh.new()
 	hm.size = Vector3(0.3, 0.15, 0.3)
@@ -53,12 +66,12 @@ func _place_lamp(pos: Vector3, dir: String) -> void:
 	hm_mat.emission_energy_multiplier = 3.0
 	hm.material = hm_mat
 	head.mesh = hm
-	head.position = base + Vector3(0, 3.6, 0)
+	head.position = base + inward * 1.16 + Vector3.UP * 3.5
 	add_child(head)
 	var lamp := OmniLight3D.new()
 	lamp.light_color = light_color
 	lamp.light_energy = light_energy
 	lamp.omni_range = light_range
 	lamp.shadow_enabled = false
-	lamp.position = base + Vector3(0, 3.4, 0)
+	lamp.position = head.position - Vector3.UP * 0.12
 	add_child(lamp)

@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+global uniform bool mobile_fast;
+
 // One skin for every sculpted creature. The mesh carries pigment and deep occlusion per vertex; one small map carries
 // grime, seams and cracks in its luma (the only channel a lossy picture keeps sharp) and the broad relief and the damp in
 // its chroma, three reads in all. Nothing here gives off light by itself except the embers, and the rig holds those at
@@ -145,7 +147,7 @@ void fragment() {
 	// Pores and grit finer than the map, only where the camera is close enough to see them.
 	float fine = 0.5;
 	vec3 grit = vec3(0.0);
-	float pore = 1.0 - smoothstep(3.2, 5.5, -VERTEX.z);
+	float pore = mobile_fast ? 0.0 : 1.0 - smoothstep(3.2, 5.5, -VERTEX.z);
 	if (pore > 0.0) {
 		// Bare muscle is drawn along the limb: the coarser half of the grit stretches into fibres there.
 		float fibre = grain(rest * mix(vec3(78.0), vec3(118.0, 13.0, 118.0), sinew));
@@ -183,7 +185,7 @@ void fragment() {
 		tone *= mix(vec3(1.0), vec3(0.42, 0.40, 0.50), vein);
 	}
 	// It ran down, so it lies in long drips, and only where the body bled.
-	if (ichor > 0.0 && blur < 1.0) {
+	if (!mobile_fast && ichor > 0.0 && blur < 1.0) {
 		float drip = grain(vec3(rest.x * 74.0, rest.y * 5.0, rest.z * 74.0) + 7.0) + 0.16 * (fine - 0.5);
 		float run = smoothstep(0.66, 0.82, drip) * smoothstep(0.72 - 0.40 * ichor, 0.86 - 0.30 * ichor, broad.y) * (1.0 - blur) * (1.0 - mass);
 		tone = mix(tone, vec3(0.020, 0.0045, 0.0035), 0.88 * run);
@@ -220,8 +222,8 @@ void fragment() {
 	if (ember > 0.0) {
 		// Heat sits at the bottom of the cracks and breathes; the crust round it stays black.
 		float crack = 1.0 - smoothstep(-0.99, -0.80 + 0.8 * soft, dirt);
-		float breath = 0.62 + 0.38 * sin(TIME * 1.7 + rest.y * 5.0 + 3.0 * grain(rest * 6.0));
-		glow += vec3(1.0, 0.24, 0.05) * (crack * breath * ember * smoothstep(0.40, 0.66, grain(rest * 6.0 + 3.0)));
+		float breath = 0.62 + 0.38 * sin(TIME * 1.7 + rest.y * 5.0 + 3.0 * (mobile_fast ? broad.x : grain(rest * 6.0)));
+		glow += vec3(1.0, 0.24, 0.05) * (crack * breath * ember * smoothstep(0.40, 0.66, mobile_fast ? broad.y : grain(rest * 6.0 + 3.0)));
 	}
 	if (moon > 0.0) {
 		// Cold light from behind draws the edge of a body, the wet and upturned parts most. Far off, where the hide itself

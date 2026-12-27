@@ -662,6 +662,9 @@ func _apply_reverb_tier(tier: int) -> void:
 
 ## The share of the five rays (sky and four sides, REVERB_RAY_M long) that meet the world from the player's head. The query needs the
 ## physics step, hence the physics timer.
+var _reverb_ray := PhysicsRayQueryParameters3D.new()
+var _reverb_actor := RID()
+
 func _sense_reverb() -> void:
 	var player := get_tree().get_first_node_in_group("player") as CollisionObject3D
 	if player == null:
@@ -673,10 +676,14 @@ func _sense_reverb() -> void:
 		return
 	var space := player.get_world_3d().direct_space_state
 	var hits: int = 0
+	if _reverb_actor != player.get_rid():
+		_reverb_actor = player.get_rid()
+		_reverb_ray.exclude = [_reverb_actor]
+		_reverb_ray.collision_mask = REVERB_MASK
+	_reverb_ray.from = head
 	for direction in REVERB_DIRECTIONS:
-		var query := PhysicsRayQueryParameters3D.create(head, head + direction * REVERB_RAY_M, REVERB_MASK)
-		query.exclude = [player.get_rid()]
-		if not space.intersect_ray(query).is_empty():
+		_reverb_ray.to = head + direction * REVERB_RAY_M
+		if not space.intersect_ray(_reverb_ray).is_empty():
 			hits += 1
 	set_enclosure(float(hits) / REVERB_DIRECTIONS.size())
 

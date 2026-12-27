@@ -1,6 +1,8 @@
 // Only real incident light reveals the masonry until the street is powered.
 shader_type spatial;
 
+global uniform bool mobile_fast;
+
 uniform vec3 glow = vec3(1.0);
 uniform float gain : hint_range(0.0, 3.0) = 0.0;
 uniform float detail : hint_range(0.0, 2.0) = 2.0;
@@ -117,7 +119,7 @@ void fragment() {
 	vec2 dx = dFdx(tuv);
 	vec2 dy = dFdy(tuv);
 	float limit = mix(26.0, 38.0, step(1.5, detail));
-	float near = step(0.5, detail) * (1.0 - smoothstep(limit - 8.0, limit, -VERTEX.z));
+	float near = mobile_fast ? 0.0 : step(0.5, detail) * (1.0 - smoothstep(limit - 8.0, limit, -VERTEX.z));
 	NORMAL_MAP = vec3(0.5, 0.5, 1.0);
 	NORMAL_MAP_DEPTH = 1.0;
 	ROUGHNESS = 0.94;
@@ -209,7 +211,7 @@ void fragment() {
 		base *= 1.0 - 0.34 * cottage * (1.0 - roof) * smoothstep(1.5, 0.0, abs(block_h - y - 0.1)) * step(v_skin, 0.5);
 		base *= 1.0 - soot * (0.18 + 0.46 * belt * (1.0 - roof));
 		float pale = 0.0;
-		if (detail > 0.5 && panel_joint > 0.3 && v_skin < 0.5 && roof < 0.5) {
+		if (!mobile_fast && detail > 0.5 && panel_joint > 0.3 && v_skin < 0.5 && roof < 0.5) {
 			// Cast slabs read across a yard: soot under the joints, rain drawn long from the parapet, rust from the lifting loops.
 			float rain = 0.55 * drift(vec2(u * 0.9 + seed * 37.0, y * 0.07));
 			rain += 0.45 * mix(drift(vec2(u * 3.1 + seed * 11.0, y * 0.16)), 0.5, smoothstep(0.22, 0.65, aa));
