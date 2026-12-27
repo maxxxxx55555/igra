@@ -23,7 +23,8 @@ ITEMS = ["pistol", "rifle", "shotgun", "flashlight", "battery", "battery_l2", "m
          "lockpick", "makeshift_lamp", "repair_kit", "rag_cloth", "scrap"]
 # The order is the index in PubgTouchArcLayout.CELLS.
 NAMES = ["attack", "interact", "stealth", "sprint", "flash", "uv", "strobe", "inventory", "pause", "log",
-         "melee", "dodge", "reload", "jump", "wheel", "workbench", "map", "slot", "slot_held", "flash_on", *ITEMS, "blank", "health", "charge", "breath", "ammo"]
+         "melee", "dodge", "reload", "jump", "wheel", "workbench", "map", "slot", "slot_held", "flash_on", *ITEMS, "iron", "health", "charge", "breath", "ammo"]
+IRON = "iron"  # the pipe of the melee cell; "melee" is the mark on the round key
 VITALS = {"health": "icon_health", "charge": "icon_battery", "breath": "icon_stamina", "ammo": "icon_ammo"}  # tools/gen_item_renders.py
 PAINTED = Path(__file__).resolve().parents[1] / "assets/textures/items"
 COST_BELOW = ("flash", "flash_on", "uv", "strobe")  # their wait or cost is written under the mark
@@ -190,9 +191,15 @@ def glyph(name: str) -> Image.Image:
         for y, x in ((-3.4, 8.0), (3.4, 8.0), (10.2, 1.4)):
             p.line([(-6.6, y), (x, y)], 2.2, 0)
     elif name == "melee":
-        p.poly([(-4, 3), (15, -20), (26, -29), (24, -17), (4.6, 11.6)], soft=1.4)
-        p.line([(-12.4, 0.4), (2.6, 15.4)], LINE)
-        p.limb((-9.4, 9.0, 3.6), (-21.6, 22.6, 3.9))
+        p.turn = 42.0  # the same pipe as in its cell: the tube, the coupling with its branch, the rag round the grip
+        p.box(-4.4, -34, 4.4, 14, soft=1.6)
+        p.box(-8.6, -25, 8.6, -10, soft=2.4)
+        p.box(7.0, -21.6, 15.4, -13.4, soft=1.4)
+        p.box(-5.8, 13, 5.8, 34, soft=3.4)
+        for y in (15.0, 20.6, 26.2):
+            p.cut([(-6.6, y + 3.4), (6.6, y)], 1.5)
+        p.cut([(-9.6, -27.0), (9.6, -27.0)], 1.5)
+        p.cut([(-9.6, -8.0), (9.6, -8.0)], 1.5)
     elif name == "dodge":
         for x, v in ((-13, 150), (6, 255)):
             p.line([(x - 6, -15), (x + 7, 0), (x - 6, 15)], 5.6, v)
@@ -219,7 +226,7 @@ def glyph(name: str) -> Image.Image:
 
 def painted(name: str) -> tuple[np.ndarray, np.ndarray]:
     """The painted picture of an item, as in the pack, brought up for a small slot over a dark street."""
-    im = Image.open(PAINTED / f"{VITALS.get(name, 'backpack' if name == 'inventory' else name)}.webp").convert("RGBA")
+    im = Image.open(PAINTED / f"{VITALS.get(name, {'inventory': 'backpack', IRON: 'melee'}.get(name, name))}.webp").convert("RGBA")
     im = im.crop(im.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox())
     vital = name in VITALS
     room = (112.0, 112.0) if vital else (66.0, 70.0) if name == "inventory" else (86.0, 72.0)
@@ -265,7 +272,7 @@ def cell(name: str) -> Image.Image:
     else:
         edge = np.hypot(x, y) - round_r
         height = y / round_r
-    if name not in ("map", "blank", *ITEMS, *VITALS):
+    if name not in ("map", IRON, *ITEMS, *VITALS):
         inside = np.clip(0.5 - edge * SS, 0.0, 1.0)
         rgb, a = over(rgb, a, SLATE, inside * ((0.56 if bar else 0.38) + 0.04 * np.clip(height, -1, 1)))
         if bar:  # a lamp over the shelf, so that what lies on it has a body
@@ -276,7 +283,7 @@ def cell(name: str) -> Image.Image:
         wide = 2.2 if name == "slot_held" else 1.5  # one pixel of the screen on a key, not a bevel
         rim = np.clip((wide * 0.5 - np.abs(edge + wide * 0.5 + 0.2)) * SS + 0.5, 0.0, 1.0)
         rgb, a = over(rgb, a, AMBER if hot else METAL, rim * (0.86 if name == "slot_held" else 0.62 if hot else 0.34 if bar else 0.46))
-    if name in ITEMS or name in VITALS or name == "inventory":
+    if name in ITEMS or name in VITALS or name in ("inventory", IRON):
         ink, mask = painted(name)
         shape = Image.fromarray((mask * 255).astype(np.uint8))
         shade = np.asarray(shape.filter(ImageFilter.GaussianBlur(2.6 * SS)).transform(shape.size, Image.AFFINE, (1, 0, -0.6 * SS, 0, 1, -1.6 * SS)), float) / 255
@@ -284,7 +291,7 @@ def cell(name: str) -> Image.Image:
         thin = np.asarray(shape.filter(ImageFilter.GaussianBlur(0.75 * SS)), float) / 255
         rgb, a = over(rgb, a, (214, 200, 172), np.clip(thin * 1.5, 0, 1) * 0.34 * (1 - mask))  # the lamp catches its edge
         rgb, a = over(rgb, a, ink, mask)
-    elif name not in ("slot", "slot_held", "blank"):
+    elif name not in ("slot", "slot_held"):
         drawn = glyph(name)
         mask = np.asarray(drawn, float) / 255
         # One soft shadow, so that a pale mark holds over a lit road as well as over the night.

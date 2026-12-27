@@ -11,23 +11,42 @@ static func is_mobile() -> bool:
 	return OS.has_feature("mobile") or OS.has_feature("android") \
 		or (OS.is_debug_build() and OS.get_environment("TLS_FORCE_MOBILE_TOUCH") == "1")
 
+## How much of a canvas pixel one reading pixel takes, never more than what the window really draws. A 2400x1080 phone draws the
+## canvas at 1.5 pixels each, which says nothing about its size in the hand: by its density it is a 914x411 page, and laid out as a
+## desktop it showed 1.5 mm type (Cycle 49). So a phone answers in density-independent pixels and takes the large layouts of a small window.
+const PHONE_READ: float = 0.571  # 411 dp over the 720 px of the canvas, for a display that reports no density
+const DESK_READ: float = 0.8
+const LEAST_PAGE := Vector2(720.0, 405.0)  # no density leaves a layout less room than the smallest page it is made for
+
 static func pixel_ratio(viewport: Viewport) -> float:
 	var window := viewport.get_window()
 	# A headless DisplayServer starts at 64x64 regardless of the requested
 	# logical canvas. Never inflate all targets by ten on the dummy window.
 	if window.size.x < 320:
 		return 1.0
-	return maxf(float(window.size.x) / maxf(1.0, viewport.get_visible_rect().size.x), 0.1)
+	var view := viewport.get_visible_rect().size.max(Vector2.ONE)
+	var drawn := float(window.size.x) / view.x
+	var read := reading_ratio(drawn, float(DisplayServer.screen_get_dpi()) if OS.has_feature("mobile") else 0.0)
+	return maxf(minf(drawn, maxf(read, maxf(LEAST_PAGE.x / view.x, LEAST_PAGE.y / view.y))), 0.1)
+
+static func reading_ratio(drawn: float, dpi: float) -> float:
+	if not is_mobile():
+		return DESK_READ
+	return clampf(drawn * 160.0 / dpi, 0.5, DESK_READ) if dpi >= 120.0 else PHONE_READ
 
 static func pause_extent(viewport: Viewport) -> float:
 	return maxf(UiScale.min_touch(), maxf(56.0, ceilf(56.0 / pixel_ratio(viewport))))
+
+## Reading units: a phone in the hand shows the map a little larger than a monitor does.
+static func radar_side(viewport: Viewport) -> float:
+	return roundf(134.0 * clampf(viewport.get_visible_rect().size.y / 720.0, 0.78, 1.25) * clampf(0.667 / minf(1.0, pixel_ratio(viewport)), 1.0, 1.17))
 
 ## The radar sits left of Pause (Wave2ProgressionMap._layout_safe_area). The message log takes the free
 ## side of it, level with Pause; where the tutorial card (tutorial_system.gd prompt_width) reaches that
 ## far, the log steps down beside the radar's foot instead of under the card's Skip button.
 static func log_rect(viewport: Viewport, inset: Vector4, side: float) -> Rect2:
 	var view := viewport.get_visible_rect().size
-	var radar := roundf(134.0 * clampf(view.y / 720.0, 0.78, 1.25))
+	var radar := radar_side(viewport)
 	var radar_x := view.x - inset.z - 28.0 - pause_extent(viewport) - radar
 	var at := Vector2(radar_x - 10.0 - side, inset.y + 12.0)
 	var card := minf(clampf(view.x - inset.x - inset.z - 568.0, 320.0, 636.0), view.x - 24.0)

@@ -3,6 +3,7 @@ extends CanvasLayer
 ## waits for the next key press (Escape cancels); a key another action holds swaps places with this one. Choices go to the setting "keybinds".
 
 const _InputRemap := preload("res://scripts/systems/input_remap.gd")
+const _Sheet := preload("res://scripts/ui/terminal_layout.gd")
 const DIALOG_MIN := Vector2(520.0, 520.0)
 const LIST_MIN_H: float = 380.0
 const KEY_BUTTON_W: float = 170.0
@@ -84,10 +85,28 @@ func _ready() -> void:
 	foot.add_child(back)
 	LocalizationManager.language_changed.connect(_translate)
 	_translate()
+	var fit := _fit.bind(dim, panel, scroll, box)
+	get_viewport().size_changed.connect(fit)
+	tree_exiting.connect(get_viewport().size_changed.disconnect.bind(fit), CONNECT_ONE_SHOT)
+	fit.call()
 	var first := _buttons.values().front() as Button
 	first.grab_focus()
 	first.focus_previous = first.get_path_to(back)
 	back.focus_next = back.get_path_to(first)
+
+
+## The dialog in the density of the screen it stands on: on a phone it fills the height, and the list scrolls between the title and the buttons.
+func _fit(dim: Control, panel: Control, scroll: Control, box: Control) -> void:
+	var view := get_viewport().get_visible_rect().size
+	var unit := _Sheet.sheet_scale(get_viewport())
+	dim.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	dim.scale = Vector2.ONE * unit
+	dim.size = view / unit
+	var room := dim.size - Vector2(32.0, 20.0)
+	panel.custom_minimum_size = DIALOG_MIN.min(room)
+	scroll.custom_minimum_size.y = 0.0
+	var frame := panel.get_theme_stylebox(&"panel").get_minimum_size().y
+	scroll.custom_minimum_size.y = clampf(room.y - box.get_combined_minimum_size().y - frame, 96.0, LIST_MIN_H)
 
 
 func _translate(_lang: String = "") -> void:

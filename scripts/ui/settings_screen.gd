@@ -674,6 +674,7 @@ func _toggle(parent: Node, label: String, key: String) -> void:
 	cb.name = key.to_pascal_case() + "Toggle"
 	cb.custom_minimum_size.y = UISFX.pulse_touch_height()
 	cb.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	cb.layout_direction = Control.LAYOUT_DIRECTION_RTL  # the box ends its row; all of the row's right half takes the finger
 	cb.button_pressed = SettingsManager.get_setting(key, false)
 	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cb.toggled.connect(func(pressed: bool) -> void:

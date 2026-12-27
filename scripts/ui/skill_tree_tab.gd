@@ -30,7 +30,7 @@ func setup(tree_id: StringName, tree_data: Dictionary) -> void:
 		btn.unlock_requested.connect(_on_unlock_requested)
 
 func fit(width: float, compact: bool) -> void:
-	skill_grid.columns = 3 if width >= 740.0 else 2
+	skill_grid.columns = 3 if width >= (740.0 if compact else 1130.0) else 2  # the large card needs 366 for its picture and an unbroken word
 	for gap: StringName in [&"h_separation", &"v_separation"]:
 		skill_grid.add_theme_constant_override(gap, 10 if compact else 16)
 	for card: SkillButton in _skill_buttons.values():

@@ -9,6 +9,7 @@ const SLATE := Color("#060f13")
 const ELEVATED := Color("#18202a")
 const EDGE := Color("#26313e")
 const CHECK_EDGE := Color("#586775")
+const CHECK_SIDE: int = 30
 const AMBER := Color("#f0c46c")
 const GOLD_HOT := Color("#f2c977")
 const INK := Color("#e8ecef")
@@ -338,24 +339,20 @@ static func checkbox_icon(checked: bool, disabled: bool = false) -> Texture2D:
 	var state: String = ("checked" if checked else "unchecked") + ("_disabled" if disabled else "")
 	if _checkbox_icons.has(state):
 		return _checkbox_icons[state] as Texture2D
-	var img := Image.create(18, 18, false, Image.FORMAT_RGBA8)
+	# Drawn at three pixels to the unit, for a phone that shows the sheet nearly twice as large.
+	var img := Image.create(CHECK_SIDE * 3, CHECK_SIDE * 3, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	var rim: Color = CHECK_EDGE * Color(1, 1, 1, 0.72) if disabled else CHECK_EDGE
-	for x in range(2, 16):
-		for y in range(2, 16):
-			img.set_pixel(x, y, SLATE if not disabled else Color("#111419"))
-	for x in range(2, 16):
-		img.set_pixel(x, 2, rim)
-		img.set_pixel(x, 15, rim)
-	for y in range(2, 16):
-		img.set_pixel(2, y, rim)
-		img.set_pixel(15, y, rim)
+	var rim: Color = CHECK_EDGE * Color(1, 1, 1, 0.72) if disabled else AMBER if checked else CHECK_EDGE
+	var plate := Rect2i(Vector2i.ZERO, img.get_size()).grow(-6)
+	img.fill_rect(plate, rim)
+	img.fill_rect(plate.grow(-5), SLATE if not disabled else Color("#111419"))
 	if checked:
 		var tick: Color = MUTED if disabled else AMBER
-		for point: Vector2i in [Vector2i(5, 9), Vector2i(6, 10), Vector2i(7, 11), Vector2i(8, 10), Vector2i(9, 9), Vector2i(10, 8), Vector2i(11, 7), Vector2i(12, 6)]:
-			img.set_pixelv(point, tick)
-			img.set_pixelv(point + Vector2i.DOWN, tick)
+		for step: int in 39:  # down to the elbow, then twice as far up
+			var elbow := Vector2i(22, 44) if step < 14 else Vector2i(35, 57)
+			img.fill_rect(Rect2i(elbow + (Vector2i(step, step) if step < 14 else Vector2i(step - 13, 13 - step)), Vector2i(8, 9)), tick)
 	var tex := ImageTexture.create_from_image(img)
+	tex.set_size_override(Vector2i.ONE * CHECK_SIDE)
 	_checkbox_icons[state] = tex
 	return tex
 

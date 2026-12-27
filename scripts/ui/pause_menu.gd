@@ -250,7 +250,6 @@ func _build() -> void:
 		var home := (_primary_row if compact else primary_col) as Container
 		if leave.get_parent() != home:
 			leave.reparent(home, false)
-		leave.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		grid.columns = 4 if compact and available.x >= 700.0 else 2
 		grid.add_theme_constant_override("h_separation", 8 if grid.columns == 4 else 20)
 		_primary_row.vertical = not compact
@@ -259,17 +258,22 @@ func _build() -> void:
 		vb.add_theme_constant_override("separation", 6 if compact else 10)
 		primary_col.add_theme_constant_override("separation", 4 if compact else 6)
 		var edge: float = 16.0 if compact else maxf(28.0, available.x * 0.05)
-		var dock_w: float = minf(760.0 if compact else 500.0, available.x - edge * 2.0)
+		var dock_w: float = minf(840.0 if compact else 500.0, available.x - edge * 2.0)
 		var max_h: float = available.y - (16.0 if compact else 40.0)
 		var content_h: float = vb.get_combined_minimum_size().y + 34.0
 		var dock_h: float = minf(content_h, max_h) if compact else minf(maxf(content_h, 460.0), max_h)
 		var room := available.x - edge * 2.0 - dock_w - 32.0
-		_telemetry.visible = room >= 260.0
+		_telemetry.visible = room >= 260.0 and not compact
 		_telemetry.size = Vector2(clampf(room, 240.0, 300.0), 0.0)
 		var tele_h: float = _telemetry.get_combined_minimum_size().y
 		_telemetry.position = Vector2(available.x - edge - _telemetry.size.x, available.y - edge - tele_h) * unit
 		dock.size = Vector2(dock_w, dock_h)
-		dock.position = Vector2(edge, (available.y - dock_h) * 0.5) * unit
+		# On a phone the panel is the whole screen: it stands in the middle of it, with the captions over the thumb.
+		dock.position = Vector2((available.x - dock_w) * 0.5 if compact else edge, (available.y - dock_h) * 0.5) * unit
+		var settle := HORIZONTAL_ALIGNMENT_CENTER if compact else HORIZONTAL_ALIGNMENT_LEFT
+		for button: Control in _captions:
+			if button is Button:
+				(button as Button).alignment = settle
 	get_viewport().size_changed.connect(fit)
 	dock.tree_exiting.connect(get_viewport().size_changed.disconnect.bind(fit), CONNECT_ONE_SHOT)
 	fit.call_deferred()

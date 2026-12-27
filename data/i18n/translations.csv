@@ -128,8 +128,8 @@ CRAFT_CREATED,Crafted,Создано
 CRAFT_REQUIRES,Requires,Требуется
 CRAFT_UPGRADE,Lantern Mod,Фонарь
 CREDITS,Credits,Авторы
-CREDITS_ART,"Art and UI · TLS Team (partly AI-assisted)
-3D models and PBR textures · Poly Haven, CC0","Графика и интерфейс · TLS Team (частично с помощью ИИ)
+CREDITS_ART,"Art and UI · TLS Team
+3D models and PBR textures · Poly Haven, CC0","Графика и интерфейс · TLS Team
 3D-модели и PBR-текстуры · Poly Haven, CC0"
 CREDITS_COMBAT_TRACKS,"Battle · Machina
 Tension · Monomyth - The Encounter
@@ -965,7 +965,7 @@ PROMPT_HIDE,Hide,Спрятаться
 PROMPT_INTERACT,Interact,Взаимодействовать
 PROMPT_LEAVE_HIDE,Leave,Выйти
 PROMPT_NEED_DISTRICT,Restore first: %s,Сначала восстанови: %s
-PROMPT_PICKUP_RELAY,Take relay part,Взять деталь реле
+PROMPT_PICKUP_RELAY,Pick up relay part,Подобрать реле
 PROMPT_REPAIR,Fix power switch (%s required),Починить рубильник (нужно %s)
 PROMPT_REPAIR_FUSEBOX,Repair fuse box,Починить щиток
 PROMPT_SLEEP,Sleep,Спать
@@ -1740,7 +1740,7 @@ SPEEDRUN_BRONZE,Bronze,Бронза
 SPEEDRUN_CITY,Whole city,Весь город
 SPEEDRUN_SPLIT,%s · %s,%s · %s
 SPEEDRUN_LIMIT,Active time ≤ %s s,Активное время ≤ %s с
-WELL_CLIMB,Climb out,Выбраться
+WELL_CLIMB,Climb out of the hatch,Подняться по люку
 WELL_STASH,Search stash,Обыскать тайник
 ITEM_RAG_CLOTH,Cleaning rag,Тряпка для стекла
 ITEM_RAG_DESC,A cotton rag for wiping rain off the lens.,Хлопковая тряпка. Сотри капли со стекла.
@@ -1802,7 +1802,7 @@ SHOP_SHORT_FUNDS,Not enough coins,Не хватает монет
 MAP_NORTH_MARK,N,С
 MAP_SCALE_10M,10 m,10 м
 ONBOARD_GOAL,Bring back the light,Верни свет
-ONBOARD_START,Show tips,С подсказками
+ONBOARD_START,Start,Начать
 HUD_OVERDRIVE_COST,Overdrive · Battery −%d,Перегрузка · Заряд −%d
 LIVE_WORLD,Game not paused,Игра не на паузе
 LIVE_RETURN,You’re hurt! Return to the game,Тебя ранили! Вернуться в игру
@@ -1825,3 +1825,41 @@ OBJ_GRID_GAPS,Districts still dark: {left}. Open the city map to travel.,Рай�
 ENC_STAT_DAMAGE,Damage,Урон
 ENC_STAT_NOTE,Values are for Normal. Difficulty and New Game+ change health and damage.,Значения для обычной сложности. Сложность и Новая игра+ меняют здоровье и урон.
 JOURNAL_PRINT_FADED,The print has faded. Only the place is still clear.,Снимок выцвел. Ясно видно только место.
+ONBOARD_STORY_TITLE,Blackout,Город погас
+ONBOARD_STORY_DARK,At 22:14 every light in the city went out. The substations had been wired to something nobody understood. Now it lives in the lines.,"В 22:14 погас весь город. Подстанции подключили к тому, чего никто не понимал. Теперь оно живёт в проводах."
+ONBOARD_STORY_SHADOWS,Shadows walk in the dark. They hear your steps and see your beam. It is safer under a burning streetlight.,В темноте ходят Тени. Они слышат шаги и видят луч. Безопаснее под горящим фонарём.
+ONBOARD_STORY_TASK,"Find 6 relay parts, fix the fuse box, light the street. Stay alive.","Найди 6 деталей реле, почини щиток, зажги улицу. И останься в живых."
+ONBOARD_MOVE,Walk,Ходьба
+ONBOARD_MOVE_HOW,Push the stick where you want to go. All the way to the rim and you run.,"Веди джойстик туда, куда идёшь. До самого края — побежишь."
+ONBOARD_MOVE_KEYS,"{walk} to walk, {run} to run.","{walk} — идти, {run} — бежать."
+ONBOARD_LOOK,Look,Обзор
+ONBOARD_LOOK_HOW,Swipe here to look around.,"Проведи здесь пальцем, чтобы оглядеться."
+ONBOARD_LOOK_KEYS,Move the mouse to look around.,"Веди мышью, чтобы оглядеться."
+ONBOARD_TORCH,Flashlight,Фонарик
+ONBOARD_TORCH_HOW,The beam holds a Shadow back. It also gives you away.,Луч сдерживает Тень. Но он же тебя и выдаёт.
+ONBOARD_TORCH_KEYS,{torch}. The beam holds a Shadow back. It also gives you away.,{torch}. Луч сдерживает Тень. Но он же тебя и выдаёт.
+ONBOARD_CHARGE,Charge,Заряд
+ONBOARD_CHARGE_HOW,The light eats the battery. Look for spares.,Свет съедает батарейку. Ищи запасные.
+ONBOARD_STRIKE,Strike,Удар
+ONBOARD_STRIKE_HOW,"If it gets close, hit it.",Подобралась вплотную — бей.
+ONBOARD_STRIKE_KEYS,"{strike}. If it gets close, hit it.",{strike}. Подобралась вплотную — бей.
+ONBOARD_HAND,Hand,Рука
+ONBOARD_HAND_HOW,"Lights up near items, doors and hatches. Tap it, or the words in the middle.","Загорается у вещей, дверей и люков. Жми её или надпись посередине."
+ONBOARD_HAND_KEYS,"{hand}. Take items, open doors and hatches.","{hand}. Бери вещи, открывай двери и люки."
+ONBOARD_HEALTH,Health,Здоровье
+ONBOARD_HEALTH_HOW,Wounds hardly heal on their own. Keep your distance.,Раны сами почти не заживают. Держи тварей на расстоянии.
+ONBOARD_MEDKIT,Medkit,Аптечка
+ONBOARD_MEDKIT_HOW,"Heals at once. When you find one, it waits here in a slot.","Лечит сразу. Найдёшь — будет ждать здесь, в ячейке."
+ONBOARD_MAP,Map,Карта
+ONBOARD_MAP_HOW,Tap it to see the whole district.,"Нажми, чтобы увидеть весь район."
+ONBOARD_MAP_KEYS,{map} shows the whole district.,{map} — весь район.
+ONBOARD_TASK,Task,Задача
+ONBOARD_TASK_HOW,What to do next.,Что делать дальше.
+ONBOARD_PAUSE,Pause,Пауза
+ONBOARD_PAUSE_HOW,"Archive, settings and saving.","Архив, настройки и сохранение."
+ONBOARD_PAUSE_KEYS,"Esc. Archive, settings and saving.","Esc. Архив, настройки и сохранение."
+ONBOARD_TRY_TITLE,Try it yourself,Попробуй сам
+ONBOARD_TRY_TORCH,Switch on the flashlight,Включи фонарик
+ONBOARD_TRY_STRIKE,Strike,Ударь
+ONBOARD_TRY_HAND,Use the hand,Нажми на руку
+ONBOARD_TRY_PROMPT,Tap here,Нажми сюда

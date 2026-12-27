@@ -152,7 +152,7 @@ func _build_screen(screen_name: String) -> void:
 	var card_h: float = vp.y * 0.7
 	card_h = clampf(card_h, 300, 520)
 	if screen_name == "FlashlightUpgrade":
-		card_w = minf(912.0, vp.x - 48.0)
+		card_w = minf(1160.0, vp.x - 48.0)
 		card_h = minf(696.0, vp.y - 24.0)
 	elif screen_name == "Saves":
 		card_w = minf(864.0, vp.x - 48.0)
@@ -216,6 +216,11 @@ func _build_screen(screen_name: String) -> void:
 		CraftThemeBridge.prepare_action(close_btn)
 		close_btn.pressed.connect(_on_close)
 		card.add_child(close_btn)
+	if screen_name == "FlashlightUpgrade":
+		title_lbl.add_theme_font_size_override("font_size", 28)
+		close_btn.add_theme_font_size_override("font_size", 24)
+		close_btn.size = Vector2(260.0, 62.0)
+		close_btn.position = Vector2((card_w - 260.0) * 0.5, card_h - 70.0)
 	_screen_data[screen_name] = {
 		"underlay": underlay, "card": card, "content": content,
 		"close_btn": close_btn, "title_lbl": title_lbl,
@@ -590,6 +595,7 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 		c.queue_free()
 	var branches: Array = FlashlightUpgradeManager.get_all_data()
 	var step := (content.size.y - 76.0) / maxf(1.0, branches.size())  # a row as tall as a finger is wide, also on a small phone
+	var wide := (content.size.x - 200.0) / 672.0  # the columns share the width that the torch leaves
 	var tall := step - 10.0
 	var torch := _ITEM_ICONS.lit(&"flashlight", 176.0)
 	torch.size = Vector2(176, 176)
@@ -609,7 +615,7 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 		var py := 6.0 + i * step
 		var lbl := Label.new()
 		lbl.text = String(b["name"])
-		lbl.size = Vector2(196, tall)
+		lbl.size = Vector2(196.0 * wide, tall)
 		lbl.position = Vector2(88, py)
 		var art := _ITEM_ICONS.lit([&"icon_lamp", &"scope_lens", &"repair_kit", &"flashlight", &"icon_battery"][i % 5], 44.0)
 		art.position = Vector2(4, py + (tall - 72.0) * 0.5)
@@ -618,7 +624,7 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.add_theme_color_override("font_color", BONE_TEXT)
-		lbl.add_theme_font_size_override("font_size", 24)
+		lbl.add_theme_font_size_override("font_size", 28)
 		_apply_outline(lbl)
 		content.add_child(lbl)
 		var lvl: int = int(b["level"])
@@ -635,24 +641,25 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 				skin.shadow_size = 6
 			glass.add_theme_stylebox_override("panel", skin)
 			glass.size = Vector2(190.0 / mx - 6.0, 18)
-			glass.position = Vector2(294 + cell * 190.0 / mx, py + tall * 0.5 - 9.0)
+			glass.position = Vector2(100.0 + 196.0 * wide + cell * 190.0 / mx, py + tall * 0.5 - 9.0)
 			glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			content.add_child(glass)
 		var level_lbl := Label.new()
 		level_lbl.text = "%d/%d" % [lvl, mx]
 		level_lbl.size = Vector2(56, tall)
-		level_lbl.position = Vector2(496, py)
+		level_lbl.position = Vector2(304.0 + 196.0 * wide, py)
 		level_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		level_lbl.add_theme_color_override("font_color", BRASS)
-		level_lbl.add_theme_font_size_override("font_size", 22)
+		level_lbl.add_theme_font_size_override("font_size", 28)
 		content.add_child(level_lbl)
 		var can_buy: bool = bool(b["can_buy"])
 		var cost: int = int(b["cost"])
 		var caption: String = ("%d" % cost) if can_buy else LocalizationManager.t("UPG_MAXED")
 		var branch_id: String = String(b["id"])
-		var btn_pos := Vector2(560, py)
+		var btn_pos := Vector2(372.0 + 196.0 * wide, py)
+		var btn_size := Vector2(content.size.x - 200.0 - btn_pos.x, tall)
 		if can_buy:
-			var buy := _add_btn(content, caption, btn_pos, Vector2(122, tall), func() -> void:
+			var buy := _add_btn(content, caption, btn_pos, btn_size, func() -> void:
 				if FlashlightUpgradeManager.try_purchase(branch_id):
 					_show_toast(LocalizationManager.t("SCR_ULUCHSHENIE_PRIMENENO"))
 					# Перестраиваем после кадра: кнопка, из которой пришёл вызов,
@@ -661,23 +668,23 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 				else:
 					_show_toast(LocalizationManager.t("NOT_ENOUGH_COINS"))
 			)
-			buy.add_theme_font_size_override("font_size", 24)
+			buy.add_theme_font_size_override("font_size", 28)
 		else:
 			var maxed := Label.new()
 			maxed.text = caption
-			maxed.size = Vector2(122, tall)
+			maxed.size = btn_size
 			maxed.position = btn_pos
 			maxed.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			maxed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			maxed.add_theme_color_override("font_color", BRASS)
-			maxed.add_theme_font_size_override("font_size", 22)
+			maxed.add_theme_font_size_override("font_size", 28)
 			content.add_child(maxed)
 	var hint := Label.new()
 	hint.text = LocalizationManager.t("UPG_HINT")
 	hint.size = Vector2(content.size.x - 10, 30)
 	hint.position = Vector2(5, content.size.y - 68)
 	hint.add_theme_color_override("font_color", BONE_TEXT)
-	hint.add_theme_font_size_override("font_size", 22)
+	hint.add_theme_font_size_override("font_size", 24)
 	_apply_outline(hint)
 	content.add_child(hint)
 

@@ -20,7 +20,8 @@ static func deduplicate_joystick(hud_root: Node, viewport_size: Vector2, inset: 
 	var ring := hud_root.get_node_or_null("BottomLeft/JoystickRing") as Control
 	var sf: float = clampf(viewport_size.y / 720.0, 0.78, 1.25)
 	var touch_active: bool = hud_root.has_method("has_touch_ui") and bool(hud_root.call("has_touch_ui"))
-	var joy_d: float = roundf(140.0 * sf)
+	# In reading units: at 140 canvas pixels the stick was 80 dp wide on a phone, half of what a thumb travels.
+	var joy_d: float = roundf(150.0 * sf * preload("res://scripts/ui/terminal_layout.gd").sheet_scale(hud_root.get_viewport()))
 	var margin_x: float = 24.0 + inset.x
 	var margin_y: float = 22.0 + inset.w
 

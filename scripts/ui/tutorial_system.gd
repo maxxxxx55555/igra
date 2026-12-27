@@ -88,6 +88,8 @@ const STEPS: Array = [
 var _current_step: int = 0
 var _hint_panel: Control = null
 var resuming := false
+## Test scenes have no hands for the lesson: they get a Skip, and only in a debug build. A player never does.
+var harness := OS.is_debug_build() and (DisplayServer.get_name() == "headless" or OS.get_environment("TLS_TUTORIAL_SKIP") == "1")
 var _step_timer: float = 0.0
 var _completed_steps: Array = []
 var _tutorial_active: bool = false
@@ -125,8 +127,11 @@ func _ready() -> void:
 	EventBus.ui_screen_opened.connect(_on_screen_opened)
 	UniversalMobileViewport.insets_changed.connect(_place_hint)
 
-func finish_intro(skipped: bool) -> void:
+func finish_intro(skipped: bool, practised: Array = []) -> void:
 	# Resolve the decision before Onboarding releases the pause, including Back.
+	for id: String in practised:
+		if id not in _completed_steps:
+			_completed_steps.append(id)
 	if skipped:
 		_skip_tutorial()
 	elif _tutorial_active and _current_step == 0:
@@ -178,6 +183,7 @@ func _build_ui() -> void:
 	_skip_btn.custom_minimum_size = Vector2(116.0, ceilf(UiScale.min_touch() / UISFX.PRESS_SCALE))
 	InputService.guard_button(_skip_btn)
 	_skip_btn.pressed.connect(_skip_tutorial)
+	_skip_btn.visible = harness
 	box.add_child(_skip_btn)
 
 	# Above the HUD (20), with only the Skip button eligible for touch.
@@ -253,7 +259,7 @@ func _can_present() -> bool:
 	# Onboarding owns the pause while its cards are visible. The menu also
 	# starts a run before the new scene (and its touch controls) exists.
 	var actor := GameManager.player
-	return is_inside_tree() and GameManager.is_playing() and not get_tree().has_group(&"onboarding_open") \
+	return is_inside_tree() and GameManager.is_playing() and not get_tree().has_group(&"onboarding_open") and not get_tree().has_group(&"onboarding_tour") \
 		and InputService.can_accept_touch() and is_instance_valid(actor) and actor.is_inside_tree() and not actor.is_queued_for_deletion()
 
 func _on_game_state_changed(state: int) -> void:

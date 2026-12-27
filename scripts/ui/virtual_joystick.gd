@@ -7,7 +7,7 @@ const BASE_COLOR := Color("#10151c")
 const KNOB_COLOR := Color("#18202a")
 const KNOB_RIM := Color("#e8ecef")
 const ARROW_MUTED := Color("#d8d5cc")
-const KNOB_RADIUS: float = 25.0
+const KNOB_SHARE: float = 0.18  # the puck grows with the dish
 const PRESS_SCALE: float = 1.15
 const REST_ALPHA: float = 0.80
 const RESPONSE_CURVE: float = 1.6
@@ -186,7 +186,7 @@ func _emit_dir() -> void:
 
 
 func _radius() -> float:
-	return maxf(1.0, minf(size.x, size.y) * 0.5 - KNOB_RADIUS)
+	return maxf(1.0, minf(size.x, size.y) * (0.5 - KNOB_SHARE))
 
 
 ## One quad composites the recessed glass, its ticks and the moving cap.
@@ -195,7 +195,7 @@ func _draw() -> void:
 	var pad_material := material as ShaderMaterial
 	pad_material.set_shader_parameter("pad_size", size)
 	pad_material.set_shader_parameter("knob_offset", _drawn_knob)
-	pad_material.set_shader_parameter("knob_radius", KNOB_RADIUS * lerpf(1.0, PRESS_SCALE, _press_anim))
+	pad_material.set_shader_parameter("knob_radius", minf(size.x, size.y) * KNOB_SHARE * lerpf(1.0, PRESS_SCALE, _press_anim))
 	pad_material.set_shader_parameter("press_amount", _press_anim)
 	pad_material.set_shader_parameter("deflection", _glow)
 	draw_set_transform_matrix(_lean_matrix())

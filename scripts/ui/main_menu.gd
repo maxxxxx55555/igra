@@ -363,23 +363,42 @@ func _on_play_pressed() -> void:
 	_confirm.dialog_autowrap = true
 	# AcceptDialog reapplies its theme minimum to both buttons on popup.
 	_confirm.theme = theme.duplicate()
-	_confirm.theme.set_constant(&"buttons_min_height", &"AcceptDialog", ceili(maxf(52.0, UiScale.min_touch())))
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	_confirm.theme.set_constant(&"buttons_min_height", &"AcceptDialog", ceili(maxf(52.0, UiScale.min_touch()) * unit))
 	var panel := StyleBoxFlat.new()
 	panel.bg_color = ThemeProvider.COLOR_BG_PANEL
 	panel.border_color = ThemeProvider.COLOR_SODIUM
 	panel.border_width_top = 2
-	panel.set_content_margin_all(24)
+	panel.set_content_margin_all(16.0 * unit)
 	_confirm.theme.set_stylebox(&"panel", &"AcceptDialog", panel)
 	_confirm.get_cancel_button().theme_type_variation = &"PrimaryAction"
-	_confirm.get_label().add_theme_font_size_override("font_size", 18)
+	_confirm.get_label().add_theme_font_size_override("font_size", ThemeProvider.size_step(18.0 * unit))
+	for choice: Button in [_confirm.get_ok_button(), _confirm.get_cancel_button()]:
+		choice.add_theme_font_size_override("font_size", ThemeProvider.size_step(18.0 * unit))
 	_confirm.confirmed.connect(_start_new_run)
 	_confirm.confirmed.connect(_confirm.queue_free)
 	_confirm.canceled.connect(_confirm.queue_free)
 	_confirm.canceled.connect(_focus_primary, CONNECT_DEFERRED)
+	var veil := ColorRect.new()
+	veil.color = UnslopThemeStyler.UIWindowFrame.BACKDROP
+	veil.top_level = true  # above the buttons, which are top level too
+	veil.size = get_viewport_rect().size
+	add_child(veil)
+	_confirm.tree_exited.connect(veil.queue_free)
 	add_child(_confirm)
 	_translate_confirm()
-	_confirm.popup_centered(Vector2i(612, 196))
+	var wide := minf(560.0 * unit, get_viewport_rect().size.x - 32.0)
+	_confirm.popup_centered(Vector2i(roundi(wide), roundi(150.0 * unit)))
 	_confirm.get_cancel_button().grab_focus()
+	_hug_question.call_deferred()
+
+
+## The dialog measures its words before they have a width and keeps room for a column of them: once laid out, it closes up round the text.
+func _hug_question() -> void:
+	if is_instance_valid(_confirm) and _confirm.visible:
+		_confirm.size.y = 0
+		_confirm.move_to_center()
+
 
 func _translate_confirm() -> void:
 	if not is_instance_valid(_confirm):

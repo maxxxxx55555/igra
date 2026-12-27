@@ -185,9 +185,14 @@ func _apply_map_layout() -> void:
 	_close_button.custom_minimum_size.y = target
 	for row in _list.get_children():
 		_fit_row(row, target)
-	Style3OrganicCityMap.fit_font(_title, 24)
-	Style3OrganicCityMap.fit_font(_close_button, ThemeProvider.FONT_SIZE_BUTTON)
+	Style3OrganicCityMap.fit_font(_title, _type(26.0))
+	Style3OrganicCityMap.fit_font(_close_button, _type(18.0))
 	(_map_art as Control).queue_redraw()
+
+## Type in the density of the screen: a phone in the hand reads the list from farther off than its pixels say.
+func _type(px: float) -> int:
+	return ThemeProvider.size_step(px * clampf(preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport()) * 0.8, 1.0, 1.4))
+
 
 func _fit_row(row: Node, target: float) -> void:
 	var action := row.find_child("Travel", true, false) as Button
@@ -195,9 +200,9 @@ func _fit_row(row: Node, target: float) -> void:
 	var crest := row.find_child("Crest", true, false) as Control
 	if crest != null:
 		crest.visible = target < 64.0  # on a small screen the words need the room, and the map beside the list shows the same sign
-	Style3OrganicCityMap.fit_font(action, ThemeProvider.FONT_SIZE_BUTTON)
+	Style3OrganicCityMap.fit_font(action, _type(16.0))
 	for label: Label in row.find_children("*", "Label", true, false):
-		Style3OrganicCityMap.fit_font(label, 18 if label.name == &"DistrictName" else 14)
+		Style3OrganicCityMap.fit_font(label, _type(18.0 if label.name == &"DistrictName" else 16.0))
 
 
 func _on_language_changed(_language: String) -> void:

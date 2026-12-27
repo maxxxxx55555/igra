@@ -119,7 +119,7 @@ func _control(control: Control, site: String) -> void:
 		var view := scroller.get_global_rect()
 		var offset := rect.position.y - view.position.y
 		if rect.end.y > view.end.y and offset > 0 and rect.position.x >= view.position.x and rect.end.x <= view.end.x:
-			scroller.scroll_vertical += floori(offset)
+			scroller.scroll_vertical += floori(offset / scroller.get_global_transform_with_canvas().get_scale().y)  # the list scrolls in its own units, and a sheet may be drawn larger
 		else:
 			scroller.ensure_control_visible(control)
 		# Resume after the queued Container sort, before the next draw.

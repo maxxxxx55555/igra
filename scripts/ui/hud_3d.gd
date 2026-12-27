@@ -13,7 +13,7 @@ const _PIPS: int = 8
 ## ring in virtual_joystick.gd rests at the same one) and wake to full on a press.
 const _COMBAT_HOLD_SEC: float = 5.0
 const _TOUCH_REST: float = 0.88
-const _Sheet := preload("res://scripts/ui/terminal_layout.gd")
+const _Sheet := _TERMINAL_LAYOUT
 const _FADE := preload("res://scripts/ui/hud_fade.gd")
 const _NOISE_SHOWN: float = 0.34
 const _VIS_SHOWN: float = 0.15
@@ -410,6 +410,11 @@ const _STATUS_ICON_SIZE: float = 32.0
 var _status_row: HBoxContainer = null
 var _status_icons: Dictionary = {}  # {int: Control}
 
+## The rows are drawn in canvas pixels of a monitor; a phone in the hand shows them half as large again.
+func _vital_scale() -> float:
+	return clampf(_TERMINAL_LAYOUT.sheet_scale(get_viewport()), 1.0, 1.5)
+
+
 ## Keep all six rows in one coordinate system, including after rotating or
 ## changing the touch scale. Debuff icons have a separate lane on the right.
 func _layout_status() -> void:
@@ -417,11 +422,14 @@ func _layout_status() -> void:
 	# The first plate starts inside the rounded corner of a 20:9 screen, whether the phone reports the corner as a cut-out or not.
 	var view := get_viewport().get_visible_rect().size
 	var corner := Vector2(14.0, 6.0) * smoothstep(1.8, 2.15, view.aspect()) * minf(1.0, view.y / 720.0) if has_touch_ui() else Vector2.ZERO
-	stack.position = Vector2(40.0, 16.0) + corner + Vector2(_safe_area_inset.x, _safe_area_inset.y)
+	var grown := _vital_scale()
+	stack.scale = Vector2.ONE * grown
+	stack.position = Vector2(13.0 + BAR_CAP * grown, 16.0) + corner + Vector2(_safe_area_inset.x, _safe_area_inset.y)
 	_active_rows = -1
 	_fit_status_rows()
 	if is_instance_valid(_status_row):
-		_status_row.position = stack.position + Vector2(BAR_W + 24.0, 0.0)
+		_status_row.scale = stack.scale
+		_status_row.position = stack.position + Vector2(BAR_W + 24.0, 0.0) * grown
 	for label: Label in stack.find_children("*", "Label", true, false):
 		label.add_theme_constant_override("outline_size", 0)
 		_status_shadow(label)
@@ -490,8 +498,8 @@ func _fit_status_rows() -> void:
 	stack.size = Vector2(BAR_W, y)
 	var backing := get_node_or_null("StatusBacking") as Control
 	if backing != null:
-		backing.position = stack.position - Vector2(30, 8)
-		backing.size = stack.size + Vector2(42, 16)
+		backing.position = stack.position - Vector2(30, 8) * stack.scale
+		backing.size = (stack.size + Vector2(42, 16)) * stack.scale
 
 
 func _setup_thermal_comfort() -> void:
@@ -1190,6 +1198,7 @@ func _apply_touch_visibility() -> void:
 	_install_joystick()
 
 const _TOUCH_LAYOUT := preload("res://scripts/ui/hud_touch_layout.gd")
+const _TERMINAL_LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
 const _PUBG_TOUCH := preload("res://scripts/ui/pubg_touch_arc_layout.gd")
 var _pubg_layout_report: Dictionary = {}
 
@@ -1229,6 +1238,8 @@ func _apply_mobile_metrics() -> void:
 		var factor: float = $BottomRight.scale.x if $BottomRight.is_ancestor_of(control) else 1.0
 		if $BottomCenter.is_ancestor_of(control):
 			factor = 1.0 / minf(1.0, ratio)
+		elif $TopLeft.is_ancestor_of(control):
+			factor = _vital_scale()
 		var baseline: int = control.get_meta(&"hud_font_base", control.get_theme_font_size("font_size"))
 		control.set_meta(&"hud_font_base", baseline)
 		control.add_theme_font_size_override("font_size", maxi(baseline, ceili(12.0 / (ratio * factor))))
@@ -1272,7 +1283,11 @@ func _place_action_cluster(factor: float) -> void:
 		bottom_left.offset_top = -_safe_area_inset.w - joy_side
 	Ref3HudDirector.deduplicate_joystick(self, vp, _safe_area_inset)
 	var joystick_end := (bottom_left.get_global_rect().end.x - usable.position.x) if bottom_left != null else 0.0
-	_pubg_layout_report = _PUBG_TOUCH.apply_layout(touch_cluster, usable.size, usable.position, factor, _one_handed(), joystick_end, _weapon_present)
+	_pubg_layout_report = _PUBG_TOUCH.apply_layout(touch_cluster, usable.size, usable.position, factor, _one_handed(), joystick_end)
+	# The strike has a place of its own from the first second, gun or no gun; its picture says which of the two it is.
+	var strike := touch_cluster.get_node_or_null("BtnAttack") as Button
+	if strike != null:
+		strike.icon = _PUBG_TOUCH.face(&"BtnAttack" if _weapon_present else &"BtnMelee")
 	Wave2ComfortableHud.fit_hotbar(self, vp, _safe_area_inset)
 	_sync_hotbar_spacing()
 	call_deferred("_sync_hotbar_spacing")
@@ -1288,6 +1303,8 @@ func _place_action_cluster(factor: float) -> void:
 	_place_ammo_above_row(vp)
 	_tidy_touch_captions()
 	_park_interact(not _interact_live)
+	if _interact_live:
+		_place_prompt_key()
 	_layout_status()
 
 ## Wave 3: the shared plate/icon cache must not keep textures alive after the
@@ -1707,8 +1724,158 @@ func _style_interact_prompt() -> void:
 	prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+## On glass the sentence itself is a key (Cycle 49): the open hand of the key on the right and what it will do, wide enough for any thumb.
+## Both send the same request, both come and go together.
+var _prompt_key: Button
+
+func _add_prompt_key() -> void:
+	_prompt_key = Button.new()
+	_prompt_key.name = "PromptKey"
+	_prompt_key.focus_mode = Control.FOCUS_ACCESSIBILITY
+	_prompt_key.icon = _PUBG_TOUCH.face(&"BtnInteract")
+	_prompt_key.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_prompt_key.add_theme_font_override("font", ThemeProvider.heading_font())
+	for state: String in ["font_color", "font_hover_color", "font_focus_color", "font_hover_pressed_color"]:
+		_prompt_key.add_theme_color_override(state, ThemeProvider.COLOR_TEXT_LIGHT)
+	_prompt_key.add_theme_color_override("font_pressed_color", ThemeProvider.COLOR_SODIUM)
+	_prompt_key.set_meta("_wave2_touch_style", true)
+	InputService.guard_button(_prompt_key, true)
+	_prompt_key.button_down.connect(_request_interact)
+	_prompt_key.pressed.connect(_on_btn_pressed.bind(_prompt_key))
+	_prompt_key.hide()
+	add_child(_prompt_key)
+
+
+func _request_interact() -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null and player.has_method(&"trigger_primary_interact"):
+		player.call(&"trigger_primary_interact")
+	else:
+		InputService.request_interact()
+
+
+## The lesson of the first run points at the live controls: where each stands now, in canvas units. What is not on this screen is left out.
+func tour_rects() -> Dictionary:
+	var out := {}
+	var at := {&"battery": "TopLeft/Bat", &"health": "TopLeft/HP", &"slots": "BottomCenter", &"pause": "BtnPause", &"log": "LogToggle"}
+	if has_touch_ui():
+		at.merge({&"move": "BottomLeft/JoystickRing", &"torch": "BottomRight/BtnFlash", &"attack": "BottomRight/BtnAttack", &"hand": "BottomRight/BtnInteract",
+			&"crouch": "BottomRight/BtnStealth", &"sprint": "BottomRight/BtnSprint", &"bag": "BottomRight/BtnInventory"})
+	for id: StringName in at:
+		var item := get_node_or_null(NodePath(at[id])) as Control
+		if item == null or not item.is_visible_in_tree() or (item is BaseButton and item.self_modulate.a < 0.05):
+			continue
+		var box := item.get_global_rect()
+		var plate := item.get_node_or_null(^"Plate") as Control
+		if plate != null:  # a row of the status is a line of no height; its glass is what the eye sees
+			box = plate.get_global_transform() * Rect2(Vector2.ZERO, plate.size)
+		out[id] = box
+	var map := get_tree().get_first_node_in_group(&"progressive_map")
+	for pair: Array in [[&"map", &"_mini_btn"], [&"goal", &"_docked_quest"]]:
+		var item := map.get(pair[1]) as Control if map != null else null
+		if is_instance_valid(item) and item.is_visible_in_tree():
+			var box := item.get_global_rect()
+			for part: Node in item.find_children("*", "Control", true, false):
+				if (part as Control).is_visible_in_tree():
+					box = box.merge((part as Control).get_global_rect())
+			out[pair[0]] = box
+	return out
+
+
+## The health row and the hand rest out of sight until they are news. The lesson shows them.
+func tour_show(on: bool) -> void:
+	_FADE.settle([_hp_row], 1.0 if on or _hp_hurt else 0.0)
+	_fit_status_rows()
+	_FADE.settle([get_node_or_null("BottomRight/BtnInteract")], 1.0 if on or _interact_live else 0.0, "self_modulate:a")
+
+
+func _show_prompt_key(on: bool) -> void:
+	if _prompt_key == null:
+		return
+	_prompt_key.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
+	if on:
+		_place_prompt_key()
+		_prompt_key.show()
+		_pop_in(_prompt_key, 1.0)
+	else:
+		_FADE.fade_to(_prompt_key, 0.0, 0.16, "self_modulate:a", true)
+
+
+## The scanner has no name for the way out of a well or a cupboard, though the same key opens it.
+func _prompt_words() -> String:
+	var player := get_tree().get_first_node_in_group("player")
+	if is_instance_valid(player):
+		if bool(player.get_meta(&"inside_well", false)):
+			return LocalizationManager.t("WELL_CLIMB")
+		if player.get("_in_hiding") == true:
+			return LocalizationManager.t("PROMPT_LEAVE_HIDE")
+	return prompt.text if not prompt.text.is_empty() else LocalizationManager.t("PROMPT_INTERACT")
+
+
+## In the middle over the slots: between the stick and the arc, clear of the sight above it.
+func _place_prompt_key() -> void:
+	if _prompt_key == null or not has_touch_ui() or not is_inside_tree():
+		return
+	var view := get_viewport().get_visible_rect().size
+	var unit: float = _TERMINAL_LAYOUT.sheet_scale(get_viewport())
+	var tall := maxf(56.0, ceilf(48.0 * unit))
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color(ThemeProvider.COLOR_BG_DARK, 0.86)
+	plate.border_color = Color(ThemeProvider.COLOR_SODIUM, 0.78)
+	plate.set_border_width_all(2)
+	plate.set_corner_radius_all(floori(tall * 0.5))
+	plate.corner_detail = 12
+	plate.content_margin_left = 6.0
+	plate.content_margin_right = tall * 0.42
+	plate.content_margin_top = 4.0
+	plate.content_margin_bottom = 4.0
+	var lit := plate.duplicate() as StyleBoxFlat
+	lit.bg_color = ThemeProvider.COLOR_BG_PANEL.lerp(ThemeProvider.COLOR_SODIUM, 0.30)
+	lit.border_color = ThemeProvider.COLOR_SODIUM
+	for state: StringName in [&"normal", &"hover", &"focus", &"disabled"]:
+		_prompt_key.add_theme_stylebox_override(state, plate)
+	for state: StringName in [&"pressed", &"hover_pressed"]:
+		_prompt_key.add_theme_stylebox_override(state, lit)
+	_prompt_key.add_theme_constant_override("icon_max_width", roundi(tall - 8.0))
+	_prompt_key.add_theme_constant_override("h_separation", roundi(tall * 0.12))
+	_prompt_key.text = _prompt_words()
+	_prompt_key.accessibility_name = _prompt_key.text
+	var row: Rect2 = _pubg_layout_report.get("bar", Rect2())
+	var stick := get_node_or_null("BottomLeft") as Control
+	var rects: Dictionary = _pubg_layout_report.get("rects", {})
+	var from := stick.get_global_rect().end.x + 12.0 if stick != null and not _one_handed() else _safe_area_inset.x + 12.0
+	var to := view.x - _safe_area_inset.z - 12.0
+	for key: String in rects:
+		var area: Rect2 = rects[key]
+		if key == "BtnInventory":
+			continue
+		if _one_handed():
+			from = maxf(from, area.end.x + 12.0)
+		else:
+			to = minf(to, area.position.x - 12.0)
+	var step := 20.0
+	while step > 13.0:
+		_prompt_key.add_theme_font_size_override("font_size", ThemeProvider.size_step(step * unit * 0.8))
+		if _prompt_key.get_combined_minimum_size().x <= to - from:
+			break
+		step -= 1.0
+	var wide := maxf(_prompt_key.get_combined_minimum_size().x, tall * 2.6)
+	_prompt_key.size = Vector2(wide, tall)
+	var over := 6.0
+	for path: String in ["AmmoCounter"]:
+		var count := get_node_or_null(path) as Control
+		if count != null and _weapon_present:
+			over = count.offset_bottom - count.offset_top + 14.0
+	if rects.has("BtnInventory"):  # the bag stands over the first cell of the row
+		over = maxf(over, row.position.y - (rects["BtnInventory"] as Rect2).position.y + 10.0)
+	var floor_y := row.position.y if row.has_area() else view.y - 80.0
+	_prompt_key.position = Vector2(clampf(view.x * 0.5 - wide * 0.5, from, maxf(from, to - wide)), floor_y - over - 6.0 - tall).round()
+
+
 func _set_interact_prompt(text: String) -> void:
 	prompt.text = _interact_key_hint() + text
+	if _interact_live:
+		_place_prompt_key()
 	var half := ceilf(prompt.get_combined_minimum_size().x * 0.5)
 	prompt.offset_left = -half
 	prompt.offset_right = half
@@ -1980,7 +2147,6 @@ var _bar_shake_left: float = 0.0
 var _bar_rest: Vector2 = Vector2.ZERO
 
 func _on_player_damaged(_amount: float) -> void:
-	_attack_until = Time.get_ticks_msec() + _ATTACK_LINGER_MS  # being hit by something unseen still calls for the button
 	if _reduce_motion or bool(SettingsManager.get_setting("reduce_screen_shake", false)):
 		return
 	if _bar_shake_left <= 0.0:
@@ -2544,24 +2710,19 @@ func _poll_weapon_state() -> void:
 	if present != _weapon_present:
 		if not present:
 			InputService.attack_held = false
-			_attack_until = 0
 			_combat_until_ms = 0  # the hold the gun's own ammo reading started; an enemy in sight brings the button back
 		_weapon_present = present
 		_apply_ammo_caption()
 		if has_touch_ui():
-			_apply_button_size()  # the corner belongs to the drawn weapon, or to the thing in reach
+			_apply_button_size()  # the key of the strike shows a round, or the iron in the hand
 	_sync_context_buttons(player)
 
-## The two large actions are contextual on touch. Interact is on screen while something answers it, the
-## attack while a weapon is drawn or a fight is close; an empty street keeps only the ring. Both linger
-## for a moment, so a target at the edge of reach does not blink under the thumb.
+## Interact is on screen while something answers it, and lingers for a moment, so a target at the edge of reach does not blink under the
+## thumb. The attack never leaves (Cycle 49): a player who has not met a gun yet has to see what they can hit with.
 const _INTERACT_LINGER_MS: int = 250
-const _ATTACK_LINGER_MS: int = 2500
-const _THREAT_RANGE: float = 14.0
 var _interact_live := false
 var _interact_until: int = 0
 var _attack_live := true
-var _attack_until: int = 0
 var _context_ready := false
 
 func _sync_context_buttons(player: Node) -> void:
@@ -2571,9 +2732,7 @@ func _sync_context_buttons(player: Node) -> void:
 	if _interact_reachable(player):
 		_interact_until = now + _INTERACT_LINGER_MS
 	_set_interact_live(now < _interact_until)
-	if _attack_wanted(player):
-		_attack_until = now + _ATTACK_LINGER_MS
-	_set_attack_live(now < _attack_until)
+	_set_attack_live(true)
 	_sync_reload_button(player)
 	_context_ready = true
 
@@ -2589,30 +2748,13 @@ func _interact_reachable(player: Node) -> bool:
 	var scan := player.get_node_or_null(^"Interactor") as Interactor
 	return scan != null and scan.current_target() != null
 
-## Bare hands strike too, so a fight brings the button back: a hit taken, a chase, a monster in the beam
-## or the tutorial's own attack step. Only a monster the player can see counts; the button is no detector.
-func _attack_wanted(player: Node) -> bool:
-	if _weapon_present or InputService.attack_held or _aiming_at_enemy or MusicManager.is_in_combat():
-		return true
-	if Time.get_ticks_msec() < _combat_until_ms or TutorialSystem._waiting_at("attack"):
-		return true
-	var actor := player as Node3D
-	if actor == null or not actor.is_inside_tree():
-		return false
-	for enemy: Node in get_tree().get_nodes_in_group("enemies"):
-		var body := enemy as Node3D
-		if body == null or not body.is_inside_tree() or body.get("ai_state") == BaseMonster.State.DEAD:
-			continue
-		if body.global_position.distance_squared_to(actor.global_position) < _THREAT_RANGE * _THREAT_RANGE and _monster_perceptible(body):
-			return true
-	return false
-
 func _set_interact_live(on: bool) -> void:
 	var btn := get_node_or_null("BottomRight/BtnInteract") as Button
 	if btn == null or on == _interact_live:
 		return
 	_interact_live = on
 	_park_interact(not on)
+	_show_prompt_key(on)
 	if on:
 		_pop_in(btn, 1.0)
 	else:
@@ -2790,7 +2932,9 @@ func _wire_action_buttons() -> void:
 		stealth.button_down.connect(func() -> void:
 			isv.set_joy_stealth_toggled(not isv.is_stealth_toggled()))
 	if interact:
-		interact.button_down.connect(func() -> void: isv.request_interact())
+		interact.button_down.connect(_request_interact)
+	if has_touch_ui():
+		_add_prompt_key()
 	_add_side_buttons(isv)
 
 ## The look of a press is the lit face of the key itself (PubgTouchArcLayout.etch); nothing changes size under the thumb.
@@ -2964,6 +3108,7 @@ func _setup_slot_placeholders() -> void:
 	_slot_items = _QUICK_SLOTS.read()
 	EventBus.settings_changed.connect(_on_quick_slots_changed)
 	EventBus.flashlight_state_changed.connect(_refresh_hands)
+	_add_melee_cell()
 	var order := _slot_items
 	var inv := get_tree().root.get_node_or_null("InventoryManager")
 	for i in 6:
@@ -3019,6 +3164,55 @@ func _setup_slot_placeholders() -> void:
 		)
 	_apply_slot_bindings()
 
+var _melee_cell: Panel
+
+## The first cell of the bar is the iron the player starts with (Cycle 49). It is no seventh binding: the keys and the taps of the six keep
+## their numbers. A tap puts the gun away; with the iron already in the hand it strikes.
+func _add_melee_cell() -> void:
+	if is_instance_valid(_melee_cell):
+		return
+	var cell := Panel.new()
+	_melee_cell = cell
+	cell.name = "MeleeSlot"
+	cell.custom_minimum_size = Vector2(48.0, 48.0)
+	cell.tooltip_text = LocalizationManager.t("HUD_MELEE")
+	cell.accessibility_name = cell.tooltip_text
+	cell.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	var holder := Control.new()
+	holder.name = "IconParent"
+	holder.size = Vector2(48.0, 48.0)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(holder)
+	var art := Control.new()
+	art.name = "Art"
+	art.position = Vector2(5.0, 3.0)
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(art)
+	_QUICK_SLOTS.draw_mark(art, &"melee")
+	cell.gui_input.connect(func(event: InputEvent) -> void:
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		if (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and event.pressed):
+			_use_melee_cell())
+	$BottomCenter.add_child(cell)
+	$BottomCenter.move_child(cell, 0)
+
+
+func _use_melee_cell() -> void:
+	_QUICK_SLOTS.pulse(_melee_cell, _reduce_motion)
+	if has_touch_ui() and OS.has_feature("mobile") and SettingsManager.haptics_enabled():
+		Input.vibrate_handheld(12)
+	var weapons := _weapon_manager()
+	if weapons == null or not weapons.has_weapon_equipped():
+		InputService.request_attack()
+		return
+	var player := get_tree().get_first_node_in_group("player")
+	if player.has_method(&"equip_melee_slot"):
+		player.call(&"equip_melee_slot")
+	else:
+		weapons.holster()
+
+
 ## Draws every slot for the item it is bound to: the icon, the brass border of the special slot (the flashlight), the badge.
 func _apply_slot_bindings() -> void:
 	_throw_labels.clear()
@@ -3070,6 +3264,7 @@ func _mark_equipped(item: StringName, refresh: bool = false) -> void:
 	if _no_frame == null:
 		return
 	$BottomCenter.queue_redraw()
+	_melee_cell.set_meta(_QUICK_SLOTS.HELD, _weapon_group_of(item).is_empty())
 	for index in _slot_items.size():
 		var slot := get_node_or_null("BottomCenter/Slot" + str(index)) as Panel
 		if slot == null:
@@ -3187,7 +3382,7 @@ func _show_slots() -> void:
 					tw.tween_property(art, "scale", Vector2.ONE, _SLOT_REVEAL_SEC)
 		slot.visible = now
 	_slots_shown = true
-	# The bag is docked to the last visible slot: a found item widens the row for both.
+	# A found item widens the row.
 	if shown.size() != _slot_count:
 		_slot_count = shown.size()
 		if is_inside_tree() and has_touch_ui():
@@ -3297,6 +3492,8 @@ func _on_map_btn() -> void:
 
 ## The prompt fades in when something is in reach and out when it is not (docs/HUD_PLAN.md row 14); it is hidden once it is gone.
 func _on_interact_available(avail: bool) -> void:
+	if has_touch_ui():
+		return  # the key with the sentence on it comes and goes with the hand (_set_interact_live)
 	if avail:
 		prompt.visible = true
 		prompt.self_modulate.a = 0.0

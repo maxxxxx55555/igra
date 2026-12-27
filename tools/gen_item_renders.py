@@ -729,7 +729,39 @@ def survivor_paint(i, p, n):
     return mix((1.75, 1.22, 0.55), (1.10, 0.50, 0.13), step(0.012, 0.050, np.hypot(p[..., 0] - 0.262, p[..., 1] - 0.014))), 0.2 * flat, 0.0, 0.0, 1.0
 
 
-SHOP = {"icon_health": (heart, heart_paint, 1.06), "icon_stamina": (lungs, lungs_paint, 1.02), "icon_battery": (battery, battery_paint, 1.02),
+IRON = dict(x=16, y=-24, z=-40)
+
+
+def iron_pipe(p):
+    """A length of water pipe with its coupling still on, bound with rag and tape where the hands go."""
+    p = turn(p, **IRON)
+    q = p - v(0, -0.02, 0)
+    tube = np.maximum(tin(q, 0.115, 1.06, 0.012), -tin(q - v(0, 1.02, 0), 0.075, 0.16, 0.004))
+    thread = step(0.80, 0.82, q[..., 1]) * 0.010 * np.sin(q[..., 1] * 95)
+    tube = tube - thread - 0.007 * fbm(p, 11, 3)
+    sleeve = tin(q - v(0, 0.60, 0), 0.190, 0.165, 0.022)
+    for y in (0.465, 0.735):
+        sleeve = np.minimum(sleeve, tin(q - v(0, y, 0), 0.216, 0.034, 0.012))
+    tee = np.maximum(rod(q, (0, 0.60, 0), (0.34, 0.60, 0), 0.128), -rod(q, (0.24, 0.60, 0), (0.60, 0.60, 0), 0.082))
+    collar = np.maximum(rod(q, (0.29, 0.60, 0), (0.345, 0.60, 0), 0.158), -rod(q, (0.24, 0.60, 0), (0.60, 0.60, 0), 0.082))
+    head = np.maximum(np.minimum(smin(sleeve, tee, 0.03), collar), -tin(q - v(0, 0.60, 0), 0.10, 0.5, 0.004))
+    wind = np.abs(np.sin((q[..., 1] + 0.10 * np.arctan2(q[..., 2], q[..., 0]) / np.pi) * 21.0))
+    grip = tin(q - v(0, -0.66, 0), 0.150, 0.30, 0.03) + 0.016 * (1 - wind) ** 2 - 0.010 * fbm(p, 14, 3)
+    tail = rod(q, (0.13, -0.40, 0.05), (0.27, -0.60, 0.10), 0.030, 0.016)
+    return [(tube, 0), (head - 0.006 * fbm(p, 13, 3), 1), (np.minimum(grip, tail), 2)]
+
+
+def iron_pipe_paint(i, p, n):
+    p = turn(p, **IRON)
+    rust = rusty(p)
+    if i == 2:
+        c = mix((0.36, 0.30, 0.22), (0.13, 0.095, 0.065), step(0.30, 0.72, fbm(p, 6)))
+        return mix(c, (0.16, 0.022, 0.014), 0.75 * step(0.60, 0.70, fbm(p + 2, 5))), np.full(p.shape[:-1], 0.85, F), 0.0, 0.0, 0.0
+    base = (0.36, 0.355, 0.35) if i == 0 else (0.25, 0.235, 0.22)
+    return mix(base, (0.27, 0.105, 0.040), (0.72 if i == 0 else 0.92) * rust), 0.26 + 0.42 * rust, 1.0 - 0.75 * rust, 0.0, 0.0
+
+
+SHOP = {"melee": (iron_pipe, iron_pipe_paint, 0.98), "icon_health": (heart, heart_paint, 1.06), "icon_stamina": (lungs, lungs_paint, 1.02), "icon_battery": (battery, battery_paint, 1.02),
         "icon_ammo": (ammo, ammo_paint, 1.06), "explosive": (explosive, explosive_paint, 1.04), "taser": (taser, taser_paint, 1.08),
         "icon_eye": (eye, eye_paint, 1.04), "icon_boot": (boot, boot_paint, 1.02), "icon_medal": (medal, medal_paint, 1.00),
         "icon_skull": (skull, skull_paint, 0.98), "icon_watch": (watch, watch_paint, 1.02), "icon_siren": (siren, siren_paint, 0.92),

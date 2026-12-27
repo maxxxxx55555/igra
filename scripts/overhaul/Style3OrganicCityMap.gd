@@ -366,8 +366,8 @@ static func draw_city_map(
 		var label: String = district_names[i] if i < district_names.size() else ("D%02d" % idx)
 		var sub: String = "%d%%" % pct
 		var wide := rect.size.x >= 1050.0 and rect.size.y >= 320.0
-		var max_w := clampf(rect.size.x * 0.18, 110.0, 195.0)
-		var font_size := maxi(min_size, 21 if compact else (17 if wide else 13))
+		var max_w := clampf(rect.size.x * 0.18, 110.0, 224.0 if compact else 195.0)
+		var font_size := maxi(min_size, 24 if compact else (18 if wide else 14))
 		var text_w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		while font_size > min_size and text_w > max_w - 16.0:
 			font_size -= 1

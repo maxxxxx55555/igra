@@ -13,6 +13,7 @@ signal map_closed
 signal district_inspected(district_index: int)
 signal travel_requested(district_index: int)
 
+const _TOUCH_LAYOUT := preload("res://scripts/ui/hud_touch_layout.gd")
 const COL_BG_DEEP: Color = Color(0.0235, 0.0588, 0.0745, 0.98)      # #060f13
 const COL_BRASS: Color = Color(0.7882, 0.6353, 0.2902, 1.0)         # #c9a24a
 const COL_BRONZE: Color = Color(0.3529, 0.2902, 0.1647, 0.92)       # #5a4a2a
@@ -742,10 +743,10 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 		# Reclaim the taller pressed targets from the gaps, not the city pins.
 		_full_canvas.get_parent_control().add_theme_constant_override(&"separation", 3 if _tight_map else 10)
 		for button: Button in [_tab_city_btn, _tab_district_btn, _close_btn, _supply_button, _shop_button, _ad_button, _ad_privacy_button, _travel_btn]:
-			Style3OrganicCityMap.fit_font(button, 20 if compact else 16)
-		Style3OrganicCityMap.fit_font(_live_warning, 16)
-		Style3OrganicCityMap.fit_font(_info_lbl, 21 if compact else ThemeProvider.FONT_SIZE_BODY)
-		Style3OrganicCityMap.fit_font(_legend_lbl, 18 if compact else ThemeProvider.FONT_SIZE_SMALL)
+			Style3OrganicCityMap.fit_font(button, 24 if compact else 18)
+		Style3OrganicCityMap.fit_font(_live_warning, 24 if compact else 18)
+		Style3OrganicCityMap.fit_font(_info_lbl, 28 if compact else 18)
+		Style3OrganicCityMap.fit_font(_legend_lbl, 22 if compact else 16)
 		Style3OrganicCityMap.fit_font(_choice_label, ThemeProvider.FONT_SIZE_BODY)
 		Style3OrganicCityMap.fit_font(_title_lbl, 24)
 		_position_city_buttons()
@@ -753,9 +754,8 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 		_map_card.offset_top = inset.y + 4.0 if _tight_map else maxf(24.0, inset.y + 12.0)
 		_map_card.offset_right = -(inset.z + 4.0 if _tight_map else maxf(26.0, inset.z + 12.0))
 		_map_card.offset_bottom = -(inset.w + 4.0 if _tight_map else maxf(24.0, inset.w + 12.0))
-	var sf: float = clampf(vp_size.y / 720.0, 0.78, 1.25)
-	var d: float = roundf(134.0 * sf)
-	var pause_reserve: float = preload("res://scripts/ui/hud_touch_layout.gd").pause_extent(get_viewport()) + 12.0
+	var d: float = _TOUCH_LAYOUT.radar_side(get_viewport())
+	var pause_reserve: float = _TOUCH_LAYOUT.pause_extent(get_viewport()) + 12.0
 	var x0: float = vp_size.x - inset.z - 16.0 - pause_reserve - d
 	var y0: float = clampf(inset.y + 18.0, inset.y, maxf(inset.y, vp_size.y - inset.w - d - 27.0))
 	if _mini_btn != null:
@@ -765,7 +765,7 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 		_mini_btn.size = Vector2(d, d)
 	var caption_bottom := y0 + d + 27.0
 	if _mini_title != null:
-		Style3OrganicCityMap.fit_font(_mini_title, 11)
+		Style3OrganicCityMap.fit_font(_mini_title, 12)
 		_mini_title.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		var caption_w := _mini_title.get_combined_minimum_size().x
 		_mini_title.position = Vector2(clampf(x0 + (d - caption_w) * 0.5, inset.x, vp_size.x - inset.z - caption_w), y0 + d + 3.0)
@@ -787,7 +787,7 @@ func _dock_objective_card(radar_x: float, radar_bottom_y: float) -> void:
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var inset: Vector4 = UiScale.insets(vp)
-	var w: float = clampf(vp.x - inset.z - 18.0 - radar_x, 150.0, 236.0)
+	var w: float = clampf(vp.x - inset.z - 18.0 - radar_x, 150.0, 300.0)
 	_docked_quest.dock_under_radar(Vector2(radar_x, radar_bottom_y), w)
 
 

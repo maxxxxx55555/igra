@@ -21,10 +21,11 @@ const COMPACT_MIN_GAP_PX: float = 8.0
 const COMPACT_ARC_GAP: float = 8.3  # places are rounded to whole pixels, and 8 must stay 8
 const COMPACT_SLOT_GAP: float = 2.0
 const COMPACT_JOYSTICK_SIDE: float = 180.0
+const COMPACT_LIFT: float = 14.0  # the trigger stands this much over the floor, off the stock of a shouldered gun
 const WIDE_JOYSTICK_SIDE: float = 200.0
 
-## The utility row in design units: up to six quick slots and the bag docked to their right.
-const ROW_SLOTS: int = 6
+## The utility row in design units: the melee cell and up to six quick slots, with the bag over the first cell.
+const ROW_SLOTS: int = 7
 const SLOT_SIZE := Vector2(48.0, 56.0)
 const SLOT_GAP: float = 8.0
 const BAG_SIDE: float = 56.0
@@ -49,7 +50,7 @@ const CARD_SIDE: float = 152.0
 const CELLS: Array[StringName] = [&"BtnAttack", &"BtnInteract", &"BtnStealth", &"BtnSprint", &"BtnFlash", &"BtnUV", &"BtnStrobe", &"BtnInventory",
 	&"BtnPause", &"LogToggle", &"BtnMelee", &"BtnDodge", &"BtnReload", &"BtnJump", &"BtnWheel", &"BtnWorkbench", &"MapButton", &"Slot", &"SlotHeld", &"BtnFlashOn",
 	&"Item_pistol", &"Item_rifle", &"Item_shotgun", &"Item_flashlight", &"Item_battery", &"Item_battery_l2", &"Item_medkit", &"Item_molotov",
-	&"Item_firework", &"Item_noise_bomb", &"Item_serum", &"Item_lockpick", &"Item_makeshift_lamp", &"Item_repair_kit", &"Item_rag_cloth", &"Item_scrap", &"", &"Vital_health", &"Vital_charge", &"Vital_breath", &"Vital_ammo"]
+	&"Item_firework", &"Item_noise_bomb", &"Item_serum", &"Item_lockpick", &"Item_makeshift_lamp", &"Item_repair_kit", &"Item_rag_cloth", &"Item_scrap", &"Item_melee", &"Vital_health", &"Vital_charge", &"Vital_breath", &"Vital_ammo"]
 ## No key round these: the picture fills the square that takes the finger.
 const BARE: Array[StringName] = [&"BtnInventory", &"BtnPause", &"LogToggle", &"MapButton"]
 
@@ -232,7 +233,7 @@ static func _metrics(view: Vector2) -> Dictionary:
 	}
 
 
-## The width of `count` quick slots with the bag docked after them.
+## The width of `count` quick slots and one more cell.
 static func row_width(count: int, unit: float, slot_gap: float = SLOT_GAP) -> float:
 	return (count * (SLOT_SIZE.x + slot_gap) + BAG_SIDE) * unit
 
@@ -250,8 +251,8 @@ static func solve(view: Vector2, unit: float, button_scale: float, left: bool, j
 	var density := clampf(minf(view.y / 720.0, view.x / 1280.0), 0.78, 1.25)
 	var least := maxf(56.0, ceilf(maxf(48.0 * unit, UiScale.min_touch())))
 	var low := Vector3(least, least * 1.34, maxf(72.0, least * 1.15))  # ring, corner, second action
-	var want := (Vector3(64.0, 92.0, 78.0) * density * button_scale).max(low)
-	var row_full := row_width(ROW_SLOTS, unit, slot_gap)
+	var want := (Vector3(80.0, 110.0, 88.0) * density * button_scale).max(low)
+	var row_full := row_width(ROW_SLOTS - 1, unit, slot_gap)
 	var effective_joy_end := minf(joystick_end, COMPACT_JOYSTICK_SIDE) if compact else joystick_end
 	var joystick := maxf(0.0, effective_joy_end - safe_x) * 0.5
 	# What the arc may take: beside the full row slid all the way to the other side.
@@ -276,18 +277,18 @@ static func solve(view: Vector2, unit: float, button_scale: float, left: bool, j
 	if left:
 		var edge := safe_x + joystick + reach + side.x * 0.5 + arc_gap + side.y
 		center = maxf(center, edge + min_gap + row_full * 0.5)
-	elif compact:
-		# On compact phones keep the 6-slot utility row anchored left next to the joystick so the
-		# right-hand thumb cluster and first-person weapons retain maximum clearance.
-		center = effective_joy_end + min_gap + row_full * 0.5
 	else:
-		var edge := view.x - safe_x - side.y * 0.5 - reach - side.x * 0.5
-		center = maxf(minf(center, edge - min_gap - row_full * 0.5), effective_joy_end + min_gap + row_full * 0.5)
-	var row := Vector2(roundf(center - row_width(shown, unit, slot_gap) * 0.5), roundf(view.y - SAFE_MARGIN_Y - SLOT_SIZE.y * unit))
+		# The utility row stands next to the joystick, so that the right-hand thumb cluster and the
+		# first-person weapons keep the most room.
+		center = effective_joy_end + min_gap + row_full * 0.5
+	# The row starts at one place and the bag stands over its first cell, so neither moves when an item is found. A bag at the end
+	# of the row would also push the gun out under the keys: the hands keep clear of it (weapon_manager.gd, _watch_slots).
+	var row := Vector2(roundf(center - row_full * 0.5), roundf(view.y - SAFE_MARGIN_Y - SLOT_SIZE.y * unit))
 	var bar := Rect2(row, Vector2(shown * (SLOT_SIZE.x + slot_gap) - slot_gap, SLOT_SIZE.y) * unit)
+	var bag_side := ceilf(BAG_SIDE * unit)
 	return {
 		"side": side, "near": near, "reach": reach, "joystick": joystick, "bar": bar,
-		"bag": Rect2(ceilf(bar.end.x + slot_gap * unit), row.y, ceilf(BAG_SIDE * unit), ceilf(BAG_SIDE * unit)),
+		"bag": Rect2(row.x, floorf(row.y - min_gap - bag_side), bag_side, bag_side),
 		"safe_x": safe_x, "arc_gap": arc_gap, "slot_gap": slot_gap, "compact": compact,
 	}
 
@@ -330,15 +331,16 @@ static func slots(view: Vector2, plan: Dictionary, left: bool, armed: bool) -> D
 		return out
 	var rest := view - Vector2(safe_x, SAFE_MARGIN_Y) - Vector2.ONE * side.y * 0.5
 	var apex := (ring + side.z) * 0.5 + arc_gap
-	out[first] = [rest, side.y]
 	var second_pos := rest + Vector2(-maxf(near, apex), -near - apex)
 	var small := bool(plan.get("compact", false))
+	var rise := minf(reach, near + COMPACT_LIFT) if small else reach
+	out[first] = [rest - Vector2(0.0, rise - near if small else 0.0), side.y]
 	# A 20:9 phone is too low for a third button of the column under the card with the task.
-	var tall := rest.y - reach - next - ring * 0.5 > view.y * COLUMN_TOP
-	var fourth := rest.y - reach - next * 2.0 - ring * 0.5 > view.y * COLUMN_TOP
-	var reload := rest + Vector2(0.0, -reach - next)
+	var tall := rest.y - rise - next - ring * 0.5 > view.y * COLUMN_TOP
+	var fourth := rest.y - rise - next * 2.0 - ring * 0.5 > view.y * COLUMN_TOP
+	var reload := rest + Vector2(0.0, -rise - next)
 	if small:  # beside the torch where the column has it, over the torch where it has not
-		reload = rest + Vector2(-next, -reach - next if tall else -near - next)
+		reload = rest + Vector2(-next, -rise - next if tall else -near - next)
 	if small and armed:
 		# Lift and tuck contextual BtnInteract slightly along the upper-right thumb arc on
 		# compact phones so it clears the shoulder-raised rifle/shotgun trigger glove and plate bleed.
@@ -348,17 +350,21 @@ static func slots(view: Vector2, plan: Dictionary, left: bool, armed: bool) -> D
 	out[second] = [second_pos, side.z]
 	out["BtnSprint"] = [rest + Vector2(-reach, 0.0), ring]
 	out["BtnFlash"] = [rest + Vector2(-near, -near), ring]
-	out["BtnStealth"] = [rest + Vector2(0.0, -reach), ring]
+	out["BtnStealth"] = [rest + Vector2(0.0, -rise), ring]
 	out["BtnReload"] = [reload, ring]
 	out["BtnUV"] = [rest + Vector2(-near - next, -next), ring]
-	out["BtnStrobe"] = [rest + (Vector2(0.0, -reach - next * 2.0) if fourth else Vector2(-near - next * 2.0, -next)), ring]
-	# On a small 16:9 phone a long gun lies right across the cell of the torch. The free cell over the eye is clear of it, and the strobe,
-	# which few have and fewer use, takes the other. A 20:9 phone has its gun lower.
-	if small and tall:
-		out["BtnStrobe"] = out["BtnFlash"]
-		out["BtnFlash"] = [rest + Vector2(0.0, -reach - next), ring]
-		if armed:  # and the stock comes down over the runner: it stands on the floor of the arc, a little further from the trigger
-			out["BtnSprint"] = [rest + Vector2(-reach - 10.0, (side.y - ring) * 0.5), ring]
+	out["BtnStrobe"] = [rest + (Vector2(0.0, -rise - next * 2.0) if fourth else Vector2(-near - next * 2.0, -next)), ring]
+	if small:
+		# A long gun lies right across the cells of the runner and, at 16:9, of the torch. Both stand over it: the runner beside the
+		# eye, the torch over the eye where the column has the height. The lamps, which few have, take the cells on the gun.
+		if tall:
+			out["BtnFlash"] = [rest + Vector2(0.0, -rise - next), ring]
+			out["BtnSprint"] = [rest + Vector2(-next, -rise), ring]
+			out["BtnStrobe"] = [rest + Vector2(-near - next, -next), ring]
+		else:
+			out["BtnSprint"] = [rest + Vector2(-near - next, -near), ring]
+			out["BtnStrobe"] = [rest + Vector2(-near - next * 2.0, -near), ring]
+		out["BtnUV"] = [rest + Vector2(-reach - 10.0, (side.y - ring) * 0.5), ring]
 	return out
 
 
