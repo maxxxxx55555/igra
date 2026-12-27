@@ -36,6 +36,7 @@ func _run() -> void:
 	_shop()
 	_quests()
 	_archive()
+	_hints()
 	print("WORLD_C47 failures=%d checks=%d" % [failures, checks])
 	GameManager.quit_game(0 if failures == 0 else 1)
 
@@ -107,6 +108,37 @@ func _modifiers() -> void:
 	NewGamePlus._active_modifiers = []
 	crawler.free()
 	hunter.free()
+
+
+## A cover that knocked and a wet lens are each explained once, and never with the hints switched off.
+func _hints() -> void:
+	var hud := preload("res://scenes/ui/hud_3d.tscn").instantiate()
+	add_child(hud)
+	var cover: Node = load("res://scripts/overhaul/ManholeAmbushDirector.gd").new()
+	var lens := RainLensWipeDirector.new()
+	for director: Node in [cover, lens]:
+		director.process_mode = Node.PROCESS_MODE_DISABLED
+		add_child(director)
+	hud._slot_items[3] = &"rag_cloth"
+	hud._hp = 100.0
+	hud._bat = 1.0
+	hud._hints_shown.clear()
+	hud._poll_context_hints()
+	_check(hud._hints_shown.is_empty(), "no tip without a reason")
+	cover.has_knocked = true
+	lens.wetness = 0.9
+	SettingsManager.set_setting("hints", false)
+	hud._poll_context_hints()
+	_check(hud._hints_shown.is_empty(), "the Hints switch silences the new tips")
+	SettingsManager.set_setting("hints", true)
+	hud._poll_context_hints()
+	_check(hud._hints_shown.keys() == ["manhole"], "a knocking cover is explained")
+	cover.has_knocked = false
+	hud._poll_context_hints()
+	_check(hud._hints_shown.keys() == ["manhole", "lens"], "a wet lens names the rag")
+	_check(LocalizationManager.t("HUD_HINT_LENS_TOUCH") != "HUD_HINT_LENS_TOUCH", "the tip has its text")
+	for node: Node in [hud, cover, lens]:
+		node.free()
 
 
 func _events() -> void:
