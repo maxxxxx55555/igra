@@ -15,7 +15,7 @@ Android version `2.0.0` · `versionCode 21`.
 - **City map:** each place now has the sign of its own district. Several were mixed up before.
 - **Creatures:** all twelve kinds got eyes that throw light back. They glint in the torch beam and under a street lamp and are black in the dark. The hides show veins, drawn muscle, bruises and dark wet blood. Each kind holds itself and breaks its movement in its own way, trembles before it strikes, and the Tvar rears up. All twelve portraits in the Threat Files were shot again.
 - **Shots and fire at night:** a shot now lights the gun, the ground and what stands in front of you even with the torch on, and so does a burning bottle or a makeshift lamp close by. Before, the dark edge of the torch beam hid them.
-- **Smoother steps:** the hand with the torch counted as a wall of the street and every step was checked against it. It no longer does.
+- **The hand is no wall:** the hand with the torch carried a hidden collider of the street. It is gone.
 - **The Architect:** what he drops is a broken length of concrete with torn bars, and what he holds up is a dented steel shutter. Both were plain blocks. While a Watcher hunts, its face stays on you.
 - **Cloth:** rags, fabric, sacks and packs on the ground are woven cloth. The cleaning rag was a flat box.
 - **Eye height:** you now see the street from 1.7 m above the ground. It was 2.5 m, because the height was counted from the middle of the body, so doors were too low and the creatures looked small. The torch hangs just under the eye, also when you crouch.

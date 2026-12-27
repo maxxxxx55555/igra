@@ -4,6 +4,28 @@
 
 Record the commit, artifact SHA-256, device, tester and date for each pass. Leave unverified items open. See the [owner runbook](docs/MONETIZATION_GO_LIVE_GUIDE.md) for console steps and [prior checklist](https://github.com/maxxxxx55555/igra/blob/465f608213305639d1e3942a457c8dad6ad3071e/RELEASE_CHECKLIST.md) for historical evidence.
 
+## Cycle 47 final release candidate
+
+Verified on Windows (`Godot 4.7.stable`, branch `cycle47/final-10of10-zero-skip`, base: Cycle 46 `a091f135d`; the code was frozen at `dfcba1252` and every line below ran on that commit). Every Godot run used its own empty profile and a limit of 180 seconds, the APK export 300. Nothing in this cycle was checked on a physical phone.
+
+- [x] **Findings of the Cycle 46 review:** no rehearsal arc and no stray light on the first frame of the first street, by Play and by Settings, Back, Play. The onboarding buttons are 51.0 to 53.5 px high at 800x360, fresh and after a resize. One Skip at a time. The static shield accepts escaped shader paths and still blocks a missing include (`tools/ci/test_gates.py`). "Codex" and "Кодекс" are gone from everything a player reads; it is the Archive (Архив).
+- [x] **Touch controls:** new marks drawn at four times their size, smoked glass discs with a thin rim, an ember press on Fire. 16 layouts (1600x720, 1280x720, 800x360, 720x405, EN and RU, two guns): no overlap, gaps of at least 8 px. Draw calls with the world, seven slots and the controls: at most 111 (limit 125). Rifle under the controls at 720x405: 11.3 % with six slots, 10.8 % with three (limit 12 %).
+- [x] **One picture style:** items, quick slots, skills, trophies, notices, statistics, help, map and torch upgrades all show ray-traced still lifes (`tools/gen_item_renders.py`). Health, breath and charge are lit glass tubes. The flat pictures nothing loaded are deleted.
+- [x] **Colour and light:** new film look. The torch follows the eye again (0.25 m below it, crouched too). A shot, a burning bottle and a makeshift lamp now light the ground round the beam. Beam on a plain board 2.4 m ahead, straight on to 36 degrees: 121, 100, 61, 21, 2 and 0 of 255 (Cycle 46: 107, 89, 58, 22, 2 and 0).
+- [x] **Creatures:** eyes that only answer light, veined and bleeding hides, their own posture, gait and wind-up for all twelve kinds, new portraits in the Threat Files.
+- [x] **Darkness:** with the torch off in streets without power 0 of 360,000 pixels are lit in 129 of 129 pairs, 43 in each quality tier; a control lamp lights at least 134,226 pixels in every pair. The empty street and each of the twelve creatures up close: 0 of 360,000, control lamp at least 140,213.
+- [x] **No dead weight:** `tests/closure_c47` walks through items, recipes, skills, torch upgrades, all six settings tabs, daily challenges, New Game+ modifiers, random events, shop, quests, archive and hints: 178, 109 and 78 checks, 0 failures. Only the medals are decoration.
+- [x] **Loading, same PC, both builds in turn:** median seconds from the button to a playable street, Cycle 46 -> now: Play 9.35 -> 8.77 (5 pairs), Settings, Back, Play 8.36 -> 7.79 (3), Continue 10.39 -> 10.08 (2), the very first start with an empty shader cache 14.23 -> 14.77 (3), because the new creature surfaces are built then. The longest stall behind the loading picture fell from 1.05 to 0.68 s in Play. 0 leaks in every run. The comparison also caught a slowdown of this cycle before the freeze: the hand with the torch has always carried a hidden wall collider, and with the eye at its right height that stood inside the player's body, so each step cost 13 ms. Meshes under the camera no longer get one.
+- [x] **Whole visit through the real buttons:** Play, first street, save, quit, Continue: 30 of 30 steps with an empty shader cache and 30 of 30 with a full one, 0 errors, 0 leaks.
+- [x] **Phones:** `tests/android_bug_shield/check.tscn` 39 of 39 at 1600x720, 800x360 and 720x405. `phone_comfort` 17 of 17 three times, its lifecycle suite 54 of 54, no leaks.
+- [x] **Combat, saves, campaign:** `mobile_combat` 133 of 133, `gamefeel` 11 of 11 twice, `security_anticheat_c39` 185 of 185, `web2_security` 15 of 15, `campaign_c44` 327 of 327, `retention` 32 of 32, `map_bonuses` 49 of 49, `twilight` and `web2_qa` without failures. Closeout 659 of 659 (670 rows, 11 of them repeats) in five parts.
+- [x] **Sound, measured:** `music_audit.py` 26 KEEP, 0 RE-EDIT, 0 REPLACE, no loudness, seam or hum finding. Nobody has listened to the mix yet.
+- [x] **Static gates:** `headless_gate.py` 518 scripts with 0 warnings, static shield `BLOCKER=0`, `verify_release_gates.py`, `verify_wave2_all_gates.py` and 29 further Python gates green.
+- [x] **Test APK:** `TLS_FINAL_10OF10_RELEASE_CANDIDATE.apk`, 153,921,905 bytes, export exit 0 after 152 s, `apksigner verify` exit 0 (this PC's debug key), 16 KB alignment PASS, arm64-v8a, 2.0.0 (21), target 36, no `AD_ID`, Google's demo ads in test mode.
+- [ ] Listen to the mix, the guns and the steps on a phone speaker and in headphones.
+- [ ] Play the test APK on a real phone: first start, loading time, frame rate, heat, touch and sound.
+- [ ] Set the GitHub production secrets listed under Cycle 42 and dispatch the signed Play AAB.
+
 ## Cycle 46 final polish
 
 Verified on Windows (`Godot 4.7.stable`, branch `cycle46/final-10of10-polish`, base: Cycle 45 gold master `acbd5e6f0`, with the audio and save branch `a4f9ed9cd` merged). Every Godot run used its own empty profile and a limit of 180 seconds. Nothing in this cycle was measured on a phone.
