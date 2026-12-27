@@ -93,7 +93,7 @@ static func etch(b: BaseButton, node_name: StringName, diameter: float = 0.0) ->
 		glow.bg_color = EMBER if trigger else PRESSED
 		glow.border_color = EMBER_RIM if trigger else PRESSED_RIM
 		glow.set_border_width_all(2)
-		glow.set_corner_radius_all(ceili(diameter * 0.5))
+		glow.set_corner_radius_all(floori(diameter * (0.5 - RIM_INSET)) - 2)  # at half and over, the soft edge draws the middle twice
 		glow.corner_detail = 16
 		glow.set_expand_margin_all(-diameter * RIM_INSET)  # on the hairline of the key itself
 		b.add_theme_stylebox_override(&"pressed", glow)

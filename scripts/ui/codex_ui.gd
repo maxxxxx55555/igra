@@ -139,7 +139,7 @@ func _exit_tree() -> void:
 
 func _on_language_changed(_language: String) -> void:
 	if is_instance_valid(_title_label):
-		_title_label.text = LocalizationManager.t(String(TABS[_current]["label"]))
+		_title_label.text = LocalizationManager.t("CODEX_TITLE")  # the lit tab names the page
 	if is_instance_valid(_close_btn):
 		_close_btn.text = LocalizationManager.t("ui_close")
 	for i: int in TABS.size():
@@ -200,7 +200,7 @@ func _show_tab(index: int) -> void:
 	if index < 0 or index >= TABS.size() or index == _current:
 		return
 	_current = index
-	_title_label.text = LocalizationManager.t(String(TABS[index]["label"]))
+	_title_label.text = LocalizationManager.t("CODEX_TITLE")
 	for page: Control in _pages.values():
 		page.hide()
 	var id: StringName = TABS[index]["id"]

@@ -231,13 +231,18 @@ func _fit_plate() -> void:
 	var height := ceilf(maxf(UiScale.min_touch(), UiScale.MIN_TOUCH * unit) / UISFX.PRESS_SCALE)
 	var gap := ceili(maxf(12.0 * unit, 8.0 * unit + width * 0.025))
 	_btn_row.add_theme_constant_override("separation", gap)
+	# Under a mouse the button grows by a twentieth. It stays inside the frame.
+	var side := ceilf(width * 0.0125 + 8.0 * unit)
+	var face := _card.get_theme_stylebox(&"panel")
+	face.content_margin_left = side
+	face.content_margin_right = side
 	var need := float(gap)
 	for button: Button in [_skip, _next]:
 		button.custom_minimum_size.y = height
 		button.autowrap_mode = TextServer.AUTOWRAP_OFF  # a word never breaks in the middle
 		button.add_theme_font_size_override("font_size", roundi(16.0 * unit))
 		need += button.get_combined_minimum_size().x
-	_btn_row.vertical = need > width - 32.0
+	_btn_row.vertical = need > width - maxf(32.0, side * 2.0)
 	_seat_plate()
 
 
