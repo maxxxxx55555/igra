@@ -133,7 +133,7 @@ static func make_card(entry: Dictionary) -> PanelContainer:
 
 	var path := String(entry.get("badge", "res://assets/textures/badges/badge_%s_128.webp" % String(entry.get("id", ""))))
 	if not ResourceLoader.exists(path):
-		path = "res://assets/textures/icons_v2/ach_medal_v2_01_96.png"
+		path = "res://assets/textures/items/icon_medal.webp"
 	var medal := TextureRect.new()
 	medal.custom_minimum_size = Vector2(44, 44)
 	medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER

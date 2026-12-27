@@ -303,8 +303,10 @@ func _apply_cinematic_night() -> void:
 	var _sm := get_node_or_null("/root/SettingsManager")
 	var _bright: float = float(_sm.get_setting("brightness", 1.0)) if _sm != null else 1.0
 	_env.adjustment_brightness = clampf(_bright, 0.75, 1.65)
-	_env.adjustment_contrast = 1.01 if powered else 1.0
-	_env.adjustment_saturation = 0.96 if _lighting_stage == DistrictData.Stage.DARK else 0.92
+	# The film grade of the overlay gives depth and colour from Medium up; at Low there is no such pass, so the camera does it.
+	var plain := int(SettingsManager.get_setting("graphics_tier", 2)) < 1
+	_env.adjustment_contrast = (1.06 if powered else 1.03) if plain else 1.0
+	_env.adjustment_saturation = 1.18 if plain else 1.0
 	SettingsManager.own_picture(_env)
 	if is_inside_tree():
 		var overlay := _find_postfx_overlay()

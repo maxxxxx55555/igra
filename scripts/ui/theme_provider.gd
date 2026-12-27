@@ -72,11 +72,11 @@ static func _font_set() -> Dictionary:
 		display.fallbacks = []
 		var heading: Font = _bold(display)
 		heading.fallbacks = [body]
-		var mono := load("res://assets/fonts/ShareTechMono-Regular.ttf") as FontFile
-		mono = mono.duplicate() as FontFile
-		mono.allow_system_fallback = false
-		mono.oversampling = 2.0
-		mono.fallbacks = [body]
+		# Numbers: the face of the interface with figures of one width. A typewriter face made the corner of the screen look like an old terminal.
+		var mono := FontVariation.new()
+		mono.base_font = body
+		mono.variation_opentype = {"wght": 560.0}
+		mono.opentype_features = {"tnum": 1}
 		var medium := FontVariation.new()
 		medium.base_font = body
 		medium.variation_opentype = {"wght": 500.0}

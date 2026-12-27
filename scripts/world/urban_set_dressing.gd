@@ -328,7 +328,7 @@ func _shape_identity(id: StringName, key: String) -> Dictionary:
 			tint = Color(0.72, 0.85, 0.86)
 		[&"gas_station", "tyres"]:
 			for i in 3:
-				parts.append(_Parts.part(&"tor", Vector3(0.25, 0.43, 0), Vector3(0.028 * (i % 2), 0.10 + 0.163 * i, -0.024 * (i % 2))))
+				parts.append(_Parts.part(&"tyre", Vector3(0.25, 0.43, 0), Vector3(0.028 * (i % 2), 0.10 + 0.163 * i, -0.024 * (i % 2))))
 			tint = Color(0.96, 0.89, 0.85)
 		[&"warehouses", "pallets"]:
 			for y: float in [0.045, 0.53]:
@@ -454,7 +454,7 @@ func _mesh(kind: String) -> ArrayMesh:
 				p.append(_Parts.part(&"box", Vector3(0.032, 1.32, 0.032), Vector3(float(k) * 0.21, 0.72, 0)))
 		"tyres":
 			for i in 3:
-				p.append(_Parts.part(&"tor", Vector3(0.24, 0.42, 0), Vector3(0, 0.09 + i * 0.16, 0)))
+				p.append(_Parts.part(&"tyre", Vector3(0.24, 0.42, 0), Vector3(0, 0.09 + i * 0.16, 0)))
 		"sacks":
 			# Two courses, staggered open cores and a loose chip.
 			for block in [Vector3(-0.31, 0.105, 0), Vector3(0.31, 0.105, 0.015), Vector3(0.04, 0.315, 0.03)]:

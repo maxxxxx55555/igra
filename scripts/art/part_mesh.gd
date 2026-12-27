@@ -74,11 +74,11 @@ static func _primitive(kind: StringName, size: Vector3) -> Mesh:
 			low.radial_segments = 8
 			low.rings = 4
 			return low
-		&"tor":
+		&"tor", &"tyre":
 			var tor := TorusMesh.new()
 			tor.inner_radius = size.x
 			tor.outer_radius = size.y
-			tor.rings = _TORUS_RINGS
+			tor.rings = 18 if kind == &"tyre" else _TORUS_RINGS  # a metre wide on the street, six sides showed
 			tor.ring_segments = _TORUS_SEGMENTS
 			return tor
 		&"page":

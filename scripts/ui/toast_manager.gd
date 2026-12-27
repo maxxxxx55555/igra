@@ -13,18 +13,18 @@ const FADE_OUT: float = 0.3
 
 ## 3.14: how many read-back entries the log keeps.
 const HISTORY_MAX: int = 50
-## Share Tech Mono - the canon font for numbers/stats (GDD 11.3).
-const _MONO_FONT_PATH: String = "res://assets/fonts/ShareTechMono-Regular.ttf"
+## The figures of the interface: Roboto Condensed, one width each.
 var _mono_font: Font = null
 var _mono_font_loaded: bool = false
 
 const _MILESTONES := ["achievement", "quest", "objective", "district"]
+const ItemIcons := preload("res://scripts/ui/item_icons.gd")
 const _TYPE_ICON: Dictionary = {
-	"achievement": "res://assets/textures/icons_v2/ach_medal_v2_01_96.png",
-	"quest": "res://assets/textures/icons_v2/stat_document_64.png",
-	"district": "res://assets/textures/icons_v2/stat_district_64.png",
-	"danger": "res://assets/textures/icons_v2/event_siren_48.png",
-	"objective": "res://assets/textures/icons_v2/event_breaker_48.png",
+	"achievement": "res://assets/textures/items/icon_medal.webp",
+	"quest": "res://assets/textures/items/document.webp",
+	"district": "res://assets/textures/items/icon_lamp.webp",
+	"danger": "res://assets/textures/items/icon_siren.webp",
+	"objective": "res://assets/textures/items/fuse.webp",
 }
 
 var _column: VBoxContainer
@@ -197,8 +197,7 @@ func _stamp() -> String:
 func _load_mono_font() -> Font:
 	if not _mono_font_loaded:
 		_mono_font_loaded = true
-		if ResourceLoader.exists(_MONO_FONT_PATH):
-			_mono_font = load(_MONO_FONT_PATH) as Font
+		_mono_font = ThemeProvider.mono_font()
 	return _mono_font
 
 ## Run-clock stamp label (3.5/3.14) with the mono number font when available.
@@ -396,12 +395,7 @@ func _show(data: Dictionary) -> void:
 
 	var icon_path: String = _TYPE_ICON.get(String(data["type"]), "")
 	if icon_path != "" and ResourceLoader.exists(icon_path):
-		var icon := TextureRect.new()
-		icon.texture = load(icon_path)
-		icon.custom_minimum_size = Vector2(28, 28) if milestone else Vector2(20, 20)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		hb.add_child(icon)
+		hb.add_child(ItemIcons.lit(&"", 40.0 if milestone else 32.0, load(icon_path) as Texture2D))
 
 	var lbl := Label.new()
 	lbl.text = String(data["text"])

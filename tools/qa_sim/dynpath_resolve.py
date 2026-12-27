@@ -28,10 +28,10 @@ CORPUS_SKIP = ("data/i18n", "content/cards", "assets/store", "scripts/tools", "s
 LITERAL = re.compile(r"res://[^\s\"'`)\]},;]+")
 RELATIVE = re.compile(r"[\"']([\w\-./ ]+\.(?:png|jpg|jpeg|webp|svg|ogg|wav|mp3|tres|tscn|json|ttf|otf|res|glb|gdshader|cfg))[\"']")
 HOLE = re.compile(r"%(?:\d*)[sd]")
-FIXTURE = ["assets/audio/ambience/district_details/*.ogg", "assets/textures/portraits_v2/*_full_512x768.png", "assets/textures/icons_v2/monster_*_64.png", "assets/textures/icons_v2/stat_*_64.png",
-           "assets/textures/icons_v2/ach_medal_v2_*_96.png", "assets/textures/icons_v2/branches/*_header_256x64.png", "assets/textures/cards/card_*_512.png", "assets/textures/crests/crest_*_96.png",
+FIXTURE = ["assets/audio/ambience/district_details/*.ogg", "assets/textures/portraits_v2/*_full_512x768.png", "assets/textures/items/icon_*.webp",
+           "assets/textures/cards/card_*_512.png", "assets/textures/crests/crest_*_96.png",
            "assets/textures/luts/lut_*.png", "assets/photos/*.png", "assets/textures/renders_v2/weapons/*_render_256.png", "assets/textures/badges/badge_*_128.png",
-           "assets/textures/icons/skills/*_96.png", "assets/textures/touch/help_*_96.png", "assets/textures/tiles/*_floor.png"]
+           "assets/textures/tiles/*_floor.png"]
 PREFIX = re.compile(r"\"(res://[^\"%]*/)\"")
 
 
@@ -124,7 +124,7 @@ def main():
     found = resolve()
     dead = {k: v for k, v in found.items() if not v[1]}
     if args.fixture:
-        items = ["assets/textures/items/%s.png" % p.stem for p in (ROOT / "data/items").glob("*.tres")]
+        items = ["assets/textures/items/%s.webp" % p.stem for p in (ROOT / "data/items").glob("*.tres")]
         wanted = sorted({k for k in found if any(fnmatch.fnmatch(k, pat) for pat in FIXTURE)} | set(items))
         lost = [k for k in wanted if k in dead or k not in found]
         print("fixture: %d files the game fills from data (%d item icons, the detail beds, the portraits, the icons, cards, crests, luts, photos, renders, badges, skills, touch, floors)" % (len(wanted), len(items)))

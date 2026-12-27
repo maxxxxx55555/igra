@@ -31,6 +31,38 @@ static func texture(item_id: StringName) -> Texture2D:
 	return load(path) as Texture2D if ResourceLoader.exists(path) else null
 
 
+static var _pool: GradientTexture2D
+
+
+## The picture as it lies under a lamp: a warm pool behind it and more light on the paint, so that black steel reads on a black card.
+static func lit(item_id: StringName, side: float, art: Texture2D = null) -> TextureRect:
+	if _pool == null:
+		var fade := Gradient.new()
+		fade.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+		fade.colors = PackedColorArray([Color(0.62, 0.44, 0.24, 0.62), Color(0.36, 0.25, 0.15, 0.30), Color(0.16, 0.11, 0.07, 0.0)])
+		_pool = GradientTexture2D.new()
+		_pool.gradient = fade
+		_pool.fill = GradientTexture2D.FILL_RADIAL
+		_pool.fill_from = Vector2(0.5, 0.46)
+		_pool.fill_to = Vector2(1.0, 0.46)
+	var bay := TextureRect.new()
+	bay.texture = _pool
+	bay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bay.custom_minimum_size = Vector2(side, side)
+	bay.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var picture := TextureRect.new()
+	picture.texture = art if art != null else texture(item_id)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	picture.self_modulate = Color(1.62, 1.56, 1.46)
+	picture.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bay.add_child(picture)
+	return bay
+
+
 static func draw_icon(parent: Control, item_id: StringName, size: float) -> void:
 	var tex := texture(item_id)
 	if tex != null:

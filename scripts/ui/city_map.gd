@@ -24,15 +24,8 @@ const STAGE_COLORS: Array[Color] = [
 	ThemeProvider.COLOR_AMBER_HI,  # FULL
 ]
 
-## V2 SKIN WIRING P1: hex_[color]_128.png per DistrictData.Stage, plus a
-## separate "locked" hex for districts not yet unlocked at all.
-const _HEX_ICON: Array[String] = [
-	"res://assets/textures/ui_v2/hex_grey_128.png",   # DARK
-	"res://assets/textures/ui_v2/hex_amber_128.png",  # PARTIAL
-	"res://assets/textures/ui_v2/hex_amber_128.png",  # STREETS
-	"res://assets/textures/ui_v2/hex_green_128.png",  # FULL
-]
-const _HEX_LOCKED := "res://assets/textures/ui_v2/hex_locked_128.png"
+## What stands for the state of a place: the painted street lamp, dark to bright, and a padlock where there is no way in yet.
+const _LAMP_LIGHT: Array[Color] = [Color(0.34, 0.38, 0.44), Color(0.66, 0.62, 0.58), Color(0.86, 0.84, 0.80), Color.WHITE]
 
 ## Ключи перечислены явно, а не собираются как "MAP_STAGE_%d": проверка
 ## локализации ищет ключи по коду и на склеенных именах ничего не находит.
@@ -199,6 +192,9 @@ func _apply_map_layout() -> void:
 func _fit_row(row: Node, target: float) -> void:
 	var action := row.find_child("Travel", true, false) as Button
 	action.custom_minimum_size.y = target
+	var crest := row.find_child("Crest", true, false) as Control
+	if crest != null:
+		crest.visible = target < 64.0  # on a small screen the words need the room, and the map beside the list shows the same sign
 	Style3OrganicCityMap.fit_font(action, ThemeProvider.FONT_SIZE_BUTTON)
 	for label: Label in row.find_children("*", "Label", true, false):
 		Style3OrganicCityMap.fit_font(label, 18 if label.name == &"DistrictName" else 14)
@@ -266,6 +262,7 @@ func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 	var crest_path := "res://assets/textures/crests/crest_%s_96.png" % String(id)
 	if ResourceLoader.exists(crest_path):
 		var crest := TextureRect.new()
+		crest.name = &"Crest"
 		crest.texture = load(crest_path)
 		crest.custom_minimum_size = Vector2(32, 32)
 		crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -274,24 +271,10 @@ func _make_row(id: StringName, pg: Node, current: StringName) -> Control:
 		crest.modulate.a = 1.0 if unlocked else 0.4
 		hb.add_child(crest)
 
-	# Индикатор стадии: hex-пип V2 (заблокирован -> серый замочный hex,
-	# иначе цвет по стадии сети). Цветной ColorRect ниже — запасной вариант,
-	# если файла нет на диске.
-	var hex_path := _HEX_LOCKED if not unlocked else _HEX_ICON[clampi(stage, 0, 3)]
-	if ResourceLoader.exists(hex_path):
-		var hex := TextureRect.new()
-		hex.texture = load(hex_path)
-		hex.custom_minimum_size = Vector2(16, 16)
-		hex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		hex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		hex.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		hb.add_child(hex)
-	else:
-		var dot := ColorRect.new()
-		dot.color = STAGE_COLORS[clampi(stage, 0, 3)]
-		dot.custom_minimum_size = Vector2(14, 14)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		hb.add_child(dot)
+	var state := preload("res://scripts/ui/item_icons.gd").lit(&"icon_lamp" if unlocked else &"icon_lock", 44.0)
+	if unlocked:
+		state.modulate = _LAMP_LIGHT[clampi(stage, 0, 3)]
+	hb.add_child(state)
 
 	var details := VBoxContainer.new()
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL

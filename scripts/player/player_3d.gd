@@ -176,6 +176,8 @@ const CROUCH_VISIBILITY_MULT: float = 0.5
 const STAND_CAPSULE_HEIGHT: float = 1.6
 const CROUCH_CAPSULE_HEIGHT: float = 1.2
 const CROUCH_EYE_DROP: float = 0.4
+## The torch is held this far under the eye, standing or crouched, so that shadows rise behind what it lights.
+const TORCH_BELOW_EYE: float = 0.25
 const STAND_CLEARANCE: float = 0.05
 const EYE_LERP_SPEED: float = 12.0
 var _crouching: bool = false
@@ -1174,6 +1176,7 @@ func _update_crouch_body(delta: float) -> void:
 				_landing_drop = 0.0
 		var eye := _stand_eye_height - (CROUCH_EYE_DROP if _crouching else 0.0) - _landing_drop
 		_fps_cam.fps_eye_height = lerpf(_fps_cam.fps_eye_height, eye, clampf(EYE_LERP_SPEED * delta, 0.0, 1.0))
+		flashlight_pivot.position.y = _fps_cam.fps_eye_height - TORCH_BELOW_EYE
 
 ## Room to stand: nothing between the crouched head and the standing head.
 func _has_headroom() -> bool:
@@ -1822,7 +1825,7 @@ func _throw_noise_bomb() -> bool:
 	var camera := get_viewport().get_camera_3d()
 	var aim := -camera.global_basis.z if camera != null else -global_basis.z
 	var bomb: RigidBody3D = NOISE_BOMB.new()
-	var start := global_position + Vector3.UP * 1.5 + aim * 0.6
+	var start := flashlight_pivot.global_position + aim * 0.6
 	scene.add_child(bomb)
 	if not is_instance_valid(bomb) or not bomb.is_inside_tree() or scene.is_queued_for_deletion() or bomb.is_queued_for_deletion():
 		if is_instance_valid(bomb):
@@ -1901,6 +1904,7 @@ class PlacedLamp extends Node3D:
 		_light.light_energy = ENERGY
 		_light.light_indirect_energy = 0.0
 		_light.shadow_enabled = false
+		_light.add_to_group(&"open_fire")
 		add_child(_light)
 		EventBus.game_loaded.connect(queue_free)
 
@@ -2042,6 +2046,7 @@ class TacticalThrow extends Node3D:
 		_light.light_energy = 0.52 if _calm else 1.25
 		_light.light_indirect_energy = 0.0
 		_light.shadow_enabled = false
+		_light.add_to_group(&"open_fire")
 		add_child(_light)
 		_embers()
 		AudioManager.play_sound_3d(_CRACK if _flare else _SIZZLE, _landing, -8.0, &"Environment")
@@ -2152,7 +2157,7 @@ func trigger_strobe() -> bool:
 ## Monsters within `range_m` of the player and no further than `min_dot` (a cosine) off where the light points.
 func _monsters_in_cone(range_m: float, min_dot: float) -> Array[Node3D]:
 	var out: Array[Node3D] = []
-	var origin: Vector3 = global_position + Vector3(0.0, 1.4, 0.0)
+	var origin: Vector3 = flashlight_pivot.global_position
 	var forward: Vector3 = -flashlight_pivot.global_transform.basis.z
 	for m in get_tree().get_nodes_in_group("monsters"):
 		if not (m is Node3D) or not is_instance_valid(m):

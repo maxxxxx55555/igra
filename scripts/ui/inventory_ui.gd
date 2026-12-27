@@ -74,6 +74,7 @@ var _sort_label: Label
 var _quick_title: Label
 var _quick_hint: Label
 var _vitals: Label
+var _signs: HBoxContainer
 var _hints: Label
 var _sort_buttons: Array[Button] = []
 var _filter_buttons: Array[Button] = []
@@ -393,7 +394,7 @@ func _build_equipment() -> void:
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_put(portrait, Rect2(56, 261, 124, 155))
+	_put(portrait, Rect2(56, 208, 124, 260))
 	_equip_rows = _put(VBoxContainer.new(), Rect2(190, 202, 174, 272)) as VBoxContainer
 	_equip_rows.add_theme_constant_override("separation", GAP)
 	_guns_title = _put(KIT.label("", 14, KIT.TEXT_DIM, true), Rect2(56, 477, 306, 18)) as Label
@@ -510,7 +511,25 @@ func _build_footer() -> void:
 	_quick_hint = _put(KIT.label("", 16, HINT_INK), Rect2(466, 590, 344, 40)) as Label
 	_hints = _put(KIT.label("", 14, KIT.TEXT_DIM), Rect2(466, 632, 344, 34)) as Label
 	_start_card(Rect2(846, 590, 374, 76))
-	_vitals = _put(KIT.label("", 14, KIT.TEXT), Rect2(846, 590, 374, 76)) as Label
+	_signs = _put(HBoxContainer.new(), Rect2(846, 588, 374, 34)) as HBoxContainer
+	_signs.name = "Vitals"
+	_signs.add_theme_constant_override("separation", 4)
+	for sign: String in ["health", "breath", "charge", "ammo"]:  # the still lifes of the status corner, with their numbers
+		var picture := TextureRect.new()
+		picture.name = sign
+		picture.texture = PubgTouchArcLayout.face(StringName("Vital_" + sign))
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		picture.custom_minimum_size = Vector2(32, 32)
+		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_signs.add_child(picture)
+		var number := KIT.label("", 17, KIT.TEXT)
+		number.name = sign + "_value"
+		number.custom_minimum_size.x = 46.0
+		number.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_signs.add_child(number)
+	_vitals = _put(KIT.label("", 14, KIT.TEXT), Rect2(846, 626, 374, 40)) as Label
 	_vitals.add_theme_constant_override("line_spacing", 2)
 	for column: Label in [_quick_hint, _vitals, _hints]:
 		column.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1029,10 +1048,21 @@ func _bind_selected(event: InputEvent, index: int) -> void:
 ## The status summary of the footer: the vitals, the ammunition and the weapons carried (the drawn one marked). The pause shows no vitals, and neither does a pack opened from it.
 func _refresh_status() -> void:
 	var lines := PackedStringArray()
+	var words := PackedStringArray()
 	var player := get_tree().get_first_node_in_group("player")
-	if player != null and not GameManager.is_paused():
-		lines.append(LocalizationManager.tf("INV_VITALS", [int(player.hp), int(player.stamina), int(player.battery)]))
-	lines.append(LocalizationManager.tf("INV_AMMO", [ProgressTracker.ammo]))
+	var alive := player != null and not GameManager.is_paused()
+	var values := {"ammo": int(ProgressTracker.ammo)}
+	if alive:
+		values.merge({"health": int(player.hp), "breath": int(player.stamina), "charge": int(player.battery)})
+		words.append(LocalizationManager.tf("INV_VITALS", [int(player.hp), int(player.stamina), int(player.battery)]))
+	words.append(LocalizationManager.tf("INV_AMMO", [ProgressTracker.ammo]))
+	for sign: String in ["health", "breath", "charge", "ammo"]:
+		(_signs.get_node(sign) as Control).visible = values.has(sign)
+		var number := _signs.get_node(sign + "_value") as Label
+		number.visible = values.has(sign)
+		number.text = str(values.get(sign, ""))
+	_signs.tooltip_text = "\n".join(words)  # the words for the pointer and for the reader of the screen
+	_signs.accessibility_name = _signs.tooltip_text
 	var drawn := _drawn_weapon()
 	var carried := PackedStringArray()
 	for id in WEAPONS:

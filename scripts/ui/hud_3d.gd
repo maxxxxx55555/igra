@@ -37,46 +37,78 @@ const _WEAPON_SLOTS: Array = [[&"pistol"], [&"rifle", &"shotgun"]]
 ## follows _slot_items.
 const _QUICK_SLOTS := preload("res://scripts/ui/quick_slots.gd")
 
+## How well the others see the player: an eye and a hairline that whitens in the light. In red it was read as health.
 class _EyeGauge extends Control:
 	var ratio: float = 0.0
 	func _draw() -> void:
-		draw_rect(Rect2(0.0, 1.0, size.x, 1.0), Color(0.0, 0.0, 0.0, 0.45))
-		draw_rect(Rect2(0.0, 0.0, size.x * clampf(ratio, 0.0, 1.0), 2.0), UnslopVisualTheme.visibility_bar_color(ratio))
+		var seen := clampf(ratio, 0.0, 1.0)
+		var ink := Color("#a9b0b2", 0.62).lerp(Color("#fff1d2", 0.95), seen)
+		var c := Vector2(-BAR_CAP * 0.5 + 0.5, 1.0)
+		var lids := PackedVector2Array()
+		for side: float in [-1.0, 1.0]:
+			for i in 9:
+				var t := float(i) / 8.0
+				lids.append(c + Vector2(side * lerpf(-7.0, 7.0, t), side * 3.6 * sin(t * PI)))
+		lids.append(lids[0])
+		draw_polyline(lids, ink, 1.1, true)
+		draw_circle(c, 1.9, ink, true, -1.0, true)
+		draw_line(Vector2(0.0, 1.0), Vector2(size.x, 1.0), Color(0.0, 0.0, 0.0, 0.42), 2.0, true)
+		if seen > 0.01:
+			draw_line(Vector2(0.0, 1.0), Vector2(size.x * seen, 1.0), ink, 1.6, true)
 
 
-## One row of the status: a dark bevelled plate with a sign in its cap and a channel for the bar.
+## One row of the status: a glass tube with what is left in it, and a small still life in its cap (assets/shaders/ui_vital.gdshader). It
+## reads the width of the fill beside it, so the numbers of the HUD stay the only truth; what was lost drains after it.
 class _StatPlate extends Control:
-	const PLATE := Color(0.026, 0.030, 0.034, 0.62)
+	const GLASS := preload("res://assets/shaders/ui_vital.gdshader")
 	var glyph: StringName
 	var bar_h := 5.0
-	var ink := Color.WHITE
+	var ink := Color.WHITE:
+		set(value):
+			ink = value
+			_glass(&"ink", Vector3(value.r, value.g, value.b))
+	var fill: TextureRect
+	var still := false
+	var _level := -1.0
+	var _trail := 1.0
+	var _hold := 0.0
+	var _known := {}
+
+	func _glass(key: StringName, value: Variant) -> void:
+		if material == null:
+			var glass := ShaderMaterial.new()
+			glass.shader = GLASS
+			material = glass
+		if _known.get(key) != value:
+			_known[key] = value
+			(material as ShaderMaterial).set_shader_parameter(key, value)
+
+	func _process(delta: float) -> void:
+		if fill == null or not is_visible_in_tree():
+			return
+		var now := fill.size.x / BAR_LEN
+		if _level < 0.0 or now >= _trail or still:
+			_trail = now
+		elif now < _level - 0.001:
+			_hold = 0.35
+		_level = now
+		_hold -= delta
+		if _hold <= 0.0 and _trail > now:
+			_trail = maxf(now, _trail - delta * maxf(0.22, (_trail - now) * 2.4))
+		_glass(&"level", now)
+		_glass(&"trail", _trail)
+		_glass(&"beat", fill.self_modulate.a)
+		_glass(&"flow", 0.0 if still else 1.0)
 
 	func fit(tall: float, wide: float) -> void:
 		position = Vector2(-BAR_CAP, (bar_h - tall) * 0.5)
 		size = Vector2(wide + BAR_CAP, tall)
+		_glass(&"px", size)
+		_glass(&"tube", Vector4(BAR_CAP, (tall - bar_h) * 0.5, BAR_LEN, bar_h))
 		queue_redraw()
 
 	func _draw() -> void:
-		var cut := 5.0
-		var w := size.x
-		var h := size.y
-		draw_colored_polygon(PackedVector2Array([Vector2(cut, 0), Vector2(w - cut, 0), Vector2(w, cut), Vector2(w, h - cut), Vector2(w - cut, h), Vector2(cut, h),
-			Vector2(0, h - cut), Vector2(0, cut)]), PLATE)
-		draw_rect(Rect2(cut, 0, w - cut * 2.0, 1), Color(0.80, 0.79, 0.74, 0.22))
-		var channel := Rect2(BAR_CAP - 1.0, (h - bar_h) * 0.5 - 1.0, BAR_LEN + 2.0, bar_h + 2.0)
-		draw_rect(channel, Color(0.0, 0.0, 0.0, 0.78))
-		draw_rect(Rect2(channel.position + Vector2(0, channel.size.y), Vector2(channel.size.x, 1)), Color(0.80, 0.79, 0.74, 0.14))
-		var c := Vector2(BAR_CAP * 0.5 + 0.5, h * 0.5)
-		match glyph:
-			&"health":
-				draw_rect(Rect2(c.x - 2.0, c.y - 6.0, 4.0, 12.0), ink)
-				draw_rect(Rect2(c.x - 6.0, c.y - 2.0, 4.0, 4.0), ink)
-				draw_rect(Rect2(c.x + 2.0, c.y - 2.0, 4.0, 4.0), ink)
-			&"charge":  # the same bolt as on the battery of the quick bar
-				draw_colored_polygon(PackedVector2Array([c + Vector2(2, -7), c + Vector2(-5, 1.5), c + Vector2(-0.6, 1.5), c + Vector2(-2, 7), c + Vector2(5, -1.5), c + Vector2(0.6, -1.5)]), ink)
-			&"breath":  # two strides
-				for x: float in [-5.0, 1.0]:
-					draw_colored_polygon(PackedVector2Array([c + Vector2(x - 1.0, -5), c + Vector2(x + 1.4, -5), c + Vector2(x + 5.0, 0), c + Vector2(x + 1.4, 5), c + Vector2(x - 1.0, 5), c + Vector2(x + 2.4, 0)]), ink)
+		draw_rect(Rect2(Vector2.ZERO, size), Color.WHITE)
 
 var _vis_gauge: _EyeGauge
 ## Modal isolation: a single dim layer behind UIManager's screens (layer 10).
@@ -173,16 +205,8 @@ func _ready() -> void:
 	_apply_safe_area()
 	_apply_touch_visibility()
 	InputService.quick_slot_requested.connect(_on_quick_slot_key)
-	var gloss := Gradient.new()  # one bevel for the three bars; each has its ink
-	gloss.offsets = PackedFloat32Array([0.0, 0.30, 0.34, 1.0])
-	gloss.colors = PackedColorArray([Color.WHITE, Color(0.94, 0.94, 0.94), Color(0.80, 0.80, 0.80), Color(0.56, 0.56, 0.56)])
-	var bevel := GradientTexture2D.new()
-	bevel.gradient = gloss
-	bevel.width = 4
-	bevel.height = 16
-	bevel.fill_to = Vector2(0.0, 1.0)
 	for fill: TextureRect in [hp_fill, stam_fill, bat_fill]:
-		fill.texture = bevel
+		fill.texture = null  # they carry the width; the plate paints the light in the glass
 	var player := get_tree().get_first_node_in_group("player")
 	var hp_ratio := 1.0
 	var stam_ratio := 1.0
@@ -375,11 +399,11 @@ func _setup_nv_poll() -> void:
 ## in the PR. DOT (BLEED/BURN/POISON) and SLOW are real on the player: the HUD
 ## reads the same `status_fx.active` the tick loop writes.
 const _STATUS_ICONS: Dictionary = {
-	EnemyRosterData.Status.BLEED: ["", Color(0.752941, 0.223529, 0.168627), "res://assets/textures/ui/status_bleed.png"],
-	EnemyRosterData.Status.BURN: ["", Color(0.851, 0.408, 0.176), "res://assets/textures/ui/status_burn.png"],
-	EnemyRosterData.Status.POISON: ["", Color(0.373, 0.541, 0.306), "res://assets/textures/ui/status_poison.png"],
-	EnemyRosterData.Status.SLOW: ["", Color(0.541, 0.451, 0.220), "res://assets/textures/ui/status_slow.png"],
-	EnemyRosterData.Status.STUN: ["", Color(0.788, 0.635, 0.290), "res://assets/textures/ui/status_stun.png"],
+	EnemyRosterData.Status.BLEED: ["", Color(0.752941, 0.223529, 0.168627), "res://assets/textures/items/icon_drop.webp"],
+	EnemyRosterData.Status.BURN: ["", Color(0.851, 0.408, 0.176), "res://assets/textures/items/icon_match.webp"],
+	EnemyRosterData.Status.POISON: ["", Color(0.373, 0.541, 0.306), "res://assets/textures/items/icon_skull.webp"],
+	EnemyRosterData.Status.SLOW: ["", Color(0.541, 0.451, 0.220), "res://assets/textures/items/icon_boot.webp"],
+	EnemyRosterData.Status.STUN: ["", Color(0.788, 0.635, 0.290), "res://assets/textures/items/icon_eye.webp"],
 }
 const _STATUS_ICON_SIZE: float = 32.0
 
@@ -441,6 +465,9 @@ func _fit_status_rows() -> void:
 		var tall := plate.bar_h + (10.0 if row[3] else 8.0)
 		if row[3]:
 			tall = maxf(tall, (row[2] as Label).size.y - 2.0)
+		var sign := line.get_node_or_null("Icon") as Control
+		if sign != null:
+			tall = maxf(tall, sign.size.y - 1.0)
 		plate.fit(tall, BAR_W if row[3] else BAR_LEN + 6.0)
 		line.position.y = y + (tall - plate.bar_h) * 0.5
 		if row[1]:
@@ -505,7 +532,7 @@ func _spawn_status_icon(status: int) -> Control:
 	var box := PanelContainer.new()
 	box.custom_minimum_size = Vector2(_STATUS_ICON_SIZE, _STATUS_ICON_SIZE)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(_StatPlate.PLATE, 0.78)
+	sb.bg_color = Color(0.026, 0.030, 0.034, 0.78)
 	sb.border_color = data[1]
 	sb.border_width_bottom = 2
 	sb.set_corner_radius_all(4)
@@ -516,11 +543,10 @@ func _spawn_status_icon(status: int) -> Control:
 	box.add_child(vb)
 	var icon_path: String = data[2]
 	if ResourceLoader.exists(icon_path):
-		var tex_rect := TextureRect.new()
-		tex_rect.texture = load(icon_path)
-		tex_rect.custom_minimum_size = Vector2(22.0, 22.0)
-		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		vb.add_child(tex_rect)
+		var picture := ITEM_ICONS.lit(&"", 26.0, load(icon_path) as Texture2D)
+		picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		(picture.get_child(0) as CanvasItem).self_modulate = Color(2.1, 2.0, 1.86)  # so small on the street, a dark boot needs it
+		vb.add_child(picture)
 	else:
 		var lbl := Label.new()
 		lbl.text = data[0]
@@ -1437,15 +1463,15 @@ func _localize_static_labels() -> void:
 
 ## The number stands beside the end of its bar, on the same line.
 func _seat_value(value: Label) -> void:
-	value.size = Vector2(BAR_W - BAR_LEN - 6.0, value.get_combined_minimum_size().y)
-	value.position = Vector2(BAR_LEN + 2.0, (_bar_h(value.get_parent()) - value.size.y) * 0.5)
+	value.size = Vector2(BAR_W - BAR_LEN - 10.0, value.get_combined_minimum_size().y)
+	value.position = Vector2(BAR_LEN + 10.0, (_bar_h(value.get_parent()) - value.size.y) * 0.5)
 
 
 func _add_captions() -> void:
 	var data := [
-		[LocalizationManager.t("HUD_BATTERY"), $TopLeft/Bat, &"charge", Color("#d8a95c")],
+		[LocalizationManager.t("HUD_BATTERY"), $TopLeft/Bat, &"charge", Color("#f0a236")],
 		[LocalizationManager.t("HUD_HP"), $TopLeft/HP, &"health", HP_WELL],
-		[LocalizationManager.t("HUD_STAMINA"), $TopLeft/Stam, &"breath", Color("#9fb4ba")]
+		[LocalizationManager.t("HUD_STAMINA"), $TopLeft/Stam, &"breath", Color("#86c3d0")]
 	]
 	var outline_col := Color(0.0235294, 0.0588235, 0.0745098, 1.0)
 	for d in data:
@@ -1468,6 +1494,8 @@ func _add_captions() -> void:
 		plate.glyph = d[2]
 		plate.ink = d[3]
 		plate.bar_h = tall
+		plate.still = _reduce_motion
+		plate.fill = {&"charge": bat_fill, &"health": hp_fill, &"breath": stam_fill}[d[2]]
 		bar.add_child(plate)
 		bar.move_child(plate, 0)
 		for child: Node in bar.get_children():
@@ -1480,41 +1508,42 @@ func _add_captions() -> void:
 				control.scale = Vector2.ONE
 				control.size = Vector2(width, tall)
 				control.modulate = d[3]
-		# The place of the sign: the plate paints it, the old picture is gone.
-		var icon := bar.get_node_or_null("Icon") as Control
+		var icon := bar.get_node_or_null("Icon") as TextureRect
 		if icon == null:
-			icon = Control.new()
+			icon = TextureRect.new()
 			icon.name = "Icon"
 			bar.add_child(icon)
-		elif icon is TextureRect:
-			(icon as TextureRect).texture = null
-		icon.size = Vector2(22, 22)
-		icon.position = Vector2(2.0 - BAR_CAP, tall * 0.5 - 11.0)
+		icon.texture = PubgTouchArcLayout.face(StringName("Vital_" + String(d[2])))
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		icon.modulate = Color.WHITE
+		var side: float = {&"health": 25.0, &"charge": 23.0, &"breath": 21.0}[d[2]]
+		icon.size = Vector2.ONE * side
+		icon.position = Vector2(-BAR_CAP * 0.5 + 0.5, tall * 0.5) - icon.size * 0.5
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		match d[2]:
 			&"charge": _bat_caption = lbl
 			&"health": _hp_caption = lbl
 			&"breath": _stam_caption = lbl
 	for val: Label in [hp_val, stam_val, bat_val]:
-		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		val.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		val.add_theme_font_size_override("font_size", 15)
+		val.add_theme_font_size_override("font_size", 16)
 		_seat_value(val)
 	_layout_extra_rows()
 
 
-const HP_WELL := Color("#9dab6c")
-const HP_WORN := Color("#cf9446")
-const HP_LOW := Color("#cc4a45")
+const HP_WELL := Color("#c01d1a")
+const HP_WORN := Color("#d8391c")
+const HP_LOW := Color("#ff3a24")
 
-## Olive while there is plenty, through amber, a dull crimson when it is about to end; the number and the beat say it without colour.
+## Blood: deep while there is plenty, thinner and hotter towards its end; the number and the beat say it without colour.
 func _ink_health() -> void:
 	var ink := HP_LOW.lerp(HP_WORN, smoothstep(_LOW_HP, 0.45, _hp)).lerp(HP_WELL, smoothstep(0.45, 0.65, _hp))
 	hp_fill.modulate = ink
 	var plate := _hp_row.get_node_or_null("Plate") as _StatPlate
 	if plate != null and plate.ink != ink:
 		plate.ink = ink
-		plate.queue_redraw()
 
 
 func _layout_extra_rows() -> void:
@@ -1545,9 +1574,9 @@ class _BatteryPips extends Control:
 		var strokes := PackedVector2Array()
 		for i in range(1, pips):
 			var x: float = bar_w * float(i) / float(pips) - 1.0
-			strokes.append(Vector2(x, 0.0))
-			strokes.append(Vector2(x, bar_h))
-		draw_multiline(strokes, ThemeProvider.COLOR_BG_DARK, 2.0, true)
+			strokes.append(Vector2(x + bar_h * 0.15, 0.6))
+			strokes.append(Vector2(x - bar_h * 0.15, bar_h - 0.6))
+		draw_multiline(strokes, Color(ThemeProvider.COLOR_BG_DARK, 0.86), 1.3, true)
 
 ## A hairline on a monitor. On a phone in the hand the same line would be half as thick, and the health has to be read at a glance.
 func _bar_h(row: Node) -> float:
@@ -1714,6 +1743,8 @@ var _fill_targets: Dictionary[TextureRect, float] = {}
 
 func _refresh_motion() -> void:
 	_reduce_motion = bool(SettingsManager.get_setting("reduce_ui_motion", false))
+	for plate: Node in $TopLeft.find_children("Plate", "", true, false):
+		plate.set("still", _reduce_motion)
 	_quiet = _reduce_motion or bool(SettingsManager.get_setting("reduce_flash", false))
 	_refresh_alarm_ink()
 

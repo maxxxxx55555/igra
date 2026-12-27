@@ -28,13 +28,13 @@ const CONTROLS: Array[Dictionary] = [
 ]
 
 ## Glossary: title key (existing, short) -> description key (existing,
-## already 13-locale). icon: assets/textures/touch/help_<icon>_96.png.
+## already 13-locale). icon: assets/textures/items/<icon>.webp.
 const GLOSSARY: Array[Dictionary] = [
-	{"title": "HUD_BATTERY", "desc": "TUT_BATTERY_FOUND", "icon": "battery"},
-	{"title": "Cable Puzzle", "desc": "ONBOARD_06_CAPTION", "icon": "puzzle"},
-	{"title": "HUD_STEALTH", "desc": "ONBOARD_07_CAPTION", "icon": "stealth"},
-	{"title": "HELP_STREETLIGHTS", "desc": "ONBOARD_04_CAPTION", "icon": ""},
-	{"title": "SCR_FONARIK", "desc": "HINT_FLASHLIGHT", "icon": ""},
+	{"title": "HUD_BATTERY", "desc": "TUT_BATTERY_FOUND", "icon": "icon_battery"},
+	{"title": "Cable Puzzle", "desc": "ONBOARD_06_CAPTION", "icon": "cable"},
+	{"title": "HUD_STEALTH", "desc": "ONBOARD_07_CAPTION", "icon": "icon_eye"},
+	{"title": "HELP_STREETLIGHTS", "desc": "ONBOARD_04_CAPTION", "icon": "icon_lamp"},
+	{"title": "SCR_FONARIK", "desc": "HINT_FLASHLIGHT", "icon": "flashlight"},
 ]
 
 func _ready() -> void:
@@ -86,12 +86,12 @@ func _build() -> void:
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(t)
 
-	_section_header(col, "controls", "controls")
+	_section_header(col, "controls", "tool")
 	for row in CONTROLS:
 		_control_row(col, LocalizationManager.t(String(row["label"])),
 			_keycap_for(String(row["action"])), LocalizationManager.t(String(row["touch"])))
 
-	_section_header(col, "HELP_GLOSSARY", "controls")
+	_section_header(col, "HELP_GLOSSARY", "document")
 	for g in GLOSSARY:
 		_glossary_entry(col, LocalizationManager.t(String(g["title"])),
 			LocalizationManager.t(String(g["desc"])), String(g["icon"]))
@@ -108,7 +108,7 @@ func _section_header(parent: Node, key: String, icon_id: String) -> void:
 	row.focus_mode = Control.FOCUS_ALL
 	row.add_theme_constant_override("separation", 8)
 	parent.add_child(row)
-	_icon(row, icon_id, 20)
+	_icon(row, icon_id, 40)
 	var l := Label.new()
 	l.text = LocalizationManager.t(key)
 	l.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_TITLE - 4)
@@ -146,7 +146,7 @@ func _glossary_entry(parent: Node, title: String, desc: String, icon_id: String)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	parent.add_child(row)
-	_icon(row, icon_id, 28)
+	_icon(row, icon_id, 40)
 	var vb := VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(vb)
@@ -164,15 +164,7 @@ func _glossary_entry(parent: Node, title: String, desc: String, icon_id: String)
 func _icon(parent: Node, icon_id: String, px: int) -> void:
 	if icon_id == "":
 		return
-	var path := "res://assets/textures/touch/help_%s_96.png" % icon_id
-	if not ResourceLoader.exists(path):
-		return
-	var icon_rect := TextureRect.new()
-	icon_rect.custom_minimum_size = Vector2(px, px)
-	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon_rect.texture = load(path)
-	parent.add_child(icon_rect)
+	parent.add_child(preload("res://scripts/ui/item_icons.gd").lit(StringName(icon_id), px))
 
 ## First bound key/button for an action, as display text ("E", "Space" ...).
 ## Falls back to the action name if nothing is bound (still readable, never

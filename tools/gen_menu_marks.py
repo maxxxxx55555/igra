@@ -1,20 +1,96 @@
 #!/usr/bin/env python3
-"""Draws the small marks of the menus in the hand of the touch keys (tools/gen_hud_etch.py): worn ash stamped on dark glass, one colour at most.
+"""Draws the crests of the districts in the hand of the touch keys (tools/gen_hud_etch.py): worn ash stamped on dark glass, one colour at most.
 
-The crests of the districts, the marks of the help page, the statistics and the notices, and the five states a hit can leave.
+Every other sign of the menus is a painted still life (tools/gen_item_renders.py).
 
     python tools/gen_menu_marks.py
 """
 import math
+from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-from gen_hud_etch import ASH, CELL, LIVE, OUT, STEEL, Pen, item, lit, over
 
-ART = OUT.parents[2]
-STATUS = {"bleed": ((214, 104, 92), (146, 50, 46)), "burn": LIVE, "poison": ((176, 190, 122), (108, 124, 66)),
-          "slow": ((164, 186, 194), (92, 114, 124)), "stun": ASH}
+ART = Path(__file__).resolve().parents[1] / "assets/textures"
+CELL, SS = 128, 4
+STEEL = ((152, 154, 150), (40, 44, 48))
+ASH = ((222, 215, 201), (150, 145, 134))  # the ink at the top and at the foot of a silhouette
+
+
+class Pen:
+    """Solid shapes in the units of the cell, about its centre, drawn four times too large. v=0 cuts a hole."""
+
+    def __init__(self, dx: float = 0.0, dy: float = 0.0, scale: float = 1.0) -> None:
+        self.im = Image.new("L", (CELL * SS, CELL * SS), 0)
+        self.d = ImageDraw.Draw(self.im)
+        self.dx, self.dy, self.k, self.turn = dx, dy, scale, 0.0
+
+    def at(self, x: float, y: float) -> tuple[float, float]:
+        c, s = math.cos(math.radians(self.turn)), math.sin(math.radians(self.turn))
+        return ((64 + self.dx + (x * c - y * s) * self.k) * SS, (64 + self.dy + (x * s + y * c) * self.k) * SS)
+
+    def dot(self, x: float, y: float, r: float, v: int = 255) -> None:
+        cx, cy = self.at(x, y)
+        r *= SS * self.k
+        self.d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=v)
+
+    def line(self, pts, w: float, v: int = 255, closed: bool = False) -> None:
+        pts = list(pts) + ([pts[0]] if closed else [])
+        self.d.line([self.at(*p) for p in pts], fill=v, width=round(w * SS * self.k), joint="curve")
+        for p in pts:
+            self.dot(p[0], p[1], w * 0.5, v)
+
+    def cut(self, pts, w: float) -> None:
+        """A dark line with square ends."""
+        self.d.line([self.at(*p) for p in pts], fill=0, width=max(1, round(w * SS * self.k)))
+
+    def poly(self, pts, v: int = 255, soft: float = 0.0) -> None:
+        self.d.polygon([self.at(*p) for p in pts], fill=v)
+        if soft:
+            self.line(pts, soft, v, True)
+
+    def box(self, x0: float, y0: float, x1: float, y1: float, v: int = 255, soft: float = 1.0) -> None:
+        h = soft * 0.5
+        self.poly([(x0 + h, y0 + h), (x1 - h, y0 + h), (x1 - h, y1 - h), (x0 + h, y1 - h)], v, soft)
+
+    def limb(self, *joints) -> None:
+        """A tapered limb through (x, y, radius) joints."""
+        for (x0, y0, r0), (x1, y1, r1) in zip(joints, joints[1:]):
+            n = max(6, int(math.hypot(x1 - x0, y1 - y0) * 2.5))
+            for i in range(n + 1):
+                t = i / n
+                self.dot(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r0 + (r1 - r0) * t)
+
+    def arc(self, r: float, a0: float, a1: float, w: float, v: int = 255, x: float = 0.0, y: float = 0.0) -> None:
+        n = max(8, int(abs(a1 - a0) / 4))
+        turn = [math.radians(a0 + (a1 - a0) * i / n) for i in range(n + 1)]
+        self.line([(x + r * math.cos(a), y + r * math.sin(a)) for a in turn], w, v)
+
+    def over(self, draw, gap: float = 1.7) -> None:
+        """Lays a part on top of the others with a dark seam round it, so that crossed limbs stay apart at the size of a thumb."""
+        top = Pen(self.dx, self.dy, self.k)
+        top.turn = self.turn
+        draw(top)
+        seam = top.im.filter(ImageFilter.GaussianBlur(gap * SS * self.k * 0.62)).point(lambda v: 255 if v > 26 else 0)
+        self.im.paste(0, (0, 0), seam.filter(ImageFilter.GaussianBlur(1.0)))
+        self.im.paste(ImageChops.lighter(self.im, top.im))
+
+    def small(self) -> Image.Image:
+        return self.im.resize((CELL, CELL), Image.LANCZOS)
+
+
+def over(rgb: np.ndarray, a: np.ndarray, ink, alpha: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    alpha = np.clip(alpha, 0.0, 1.0)
+    total = alpha + a * (1 - alpha)
+    mixed = (np.asarray(ink, float) * alpha[..., None] + rgb * (a * (1 - alpha))[..., None]) / np.maximum(total, 1e-5)[..., None]
+    return mixed, total
+
+
+def lit(shades, unit_x: np.ndarray, unit_y: np.ndarray) -> np.ndarray:
+    """The colour of a bevel under a lamp up and to the left."""
+    t = np.clip(0.5 + 0.5 * (unit_x * 0.55 + unit_y * 0.84), 0.0, 1.0)[..., None]
+    return np.asarray(shades[0], float) * (1 - t) + np.asarray(shades[1], float) * t
 
 
 def crest(p: Pen, name: str) -> None:
@@ -73,87 +149,6 @@ def crest(p: Pen, name: str) -> None:
             p.line([(-17, y), (17, y)], 3.4)
 
 
-def mark(p: Pen, name: str) -> None:
-    if name == "battery":
-        item(p, "battery")
-    elif name == "controls":  # the stick under a thumb
-        p.arc(27, 0, 360, 4)
-        p.dot(0, 0, 11)
-        for a in range(0, 360, 90):
-            c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
-            p.poly([(c * 21 - s * 0, s * 21), (c * 15 - s * 5, s * 15 + c * 5), (c * 15 + s * 5, s * 15 - c * 5)], soft=0.8)
-    elif name == "puzzle":  # a plug and its cable
-        p.turn = 38
-        for x in (-7, 7):
-            p.box(x - 2.4, -31, x + 2.4, -14, soft=1.2)
-        p.poly([(-14, -13), (14, -13), (14, 1), (7, 11), (-7, 11), (-14, 1)], soft=2)
-        p.line([(0, 12), (0, 20), (8, 27), (2, 35)], 4.4)
-    elif name in ("stealth", "eye"):
-        n = 24
-        lid = [(-29 + 58 * i / n, -17 * math.sin(math.pi * i / n)) for i in range(n + 1)]
-        p.poly(lid + [(x, -y) for x, y in reversed(lid)], soft=1.4)
-        p.dot(0, 0, 11.6, 0)
-        p.dot(0, 0, 6.4)
-        p.cut([(-27, 24), (27, -24)], 9.5)
-        p.line([(-24, 21.6), (24, -21.6)], 4.0)
-    elif name == "clock":
-        p.dot(0, 0, 27)
-        p.dot(0, 0, 21.6, 0)
-        p.line([(0, -13.6), (0, 0), (10, 6)], 4.4)
-    elif name == "skull":
-        p.dot(0, -6, 21)
-        p.box(-12, 5, 12, 25, soft=3)
-        for x in (-8.6, 8.6):
-            p.dot(x, -3.4, 5.8, 0)
-        p.poly([(0, 4), (3.6, 10.4), (-3.6, 10.4)], 0)
-        for x in (-4.4, 4.4):
-            p.cut([(x, 17), (x, 27)], 2.2)
-    elif name == "document":
-        p.poly([(-19, -27), (8, -27), (19, -16), (19, 27), (-19, 27)], soft=2)
-        p.poly([(9.4, -28), (20, -17.4), (9.4, -17.4)], 0, 0.6)
-        for y, x in ((-8, 11), (1, 11), (10, 3)):
-            p.line([(-11, y), (x, y)], 3.2, 0)
-    elif name == "district":
-        p.dot(0, -8, 18.4)
-        p.poly([(-16.6, 0), (16.6, 0), (0, 30)], soft=1)
-        p.dot(0, -8, 7.6, 0)
-    elif name == "wrench":
-        item(p, "repair_kit")
-    elif name == "medal":
-        for side in (-1, 1):
-            p.poly([(side * 4, -30), (side * 17, -30), (side * 9, -6), (side * 0.6, -10)], soft=1)
-        p.over(lambda q: q.dot(0, 11, 18), 1.4)
-        star = [(math.sin(math.pi * i / 5) * r, 11 - math.cos(math.pi * i / 5) * r) for i, r in enumerate([11.6, 4.8] * 5)]
-        p.poly(star, 0)
-    elif name == "siren":
-        p.poly([(-13, 12), (-13, -4), (-9, -12), (9, -12), (13, -4), (13, 12)], soft=2)
-        p.box(-20, 15.6, 20, 24, soft=2)
-        for a in (-150, -120, -90, -60, -30):
-            c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
-            p.line([(c * 21, s * 21 - 2), (c * 29, s * 29 - 2)], 3.6)
-    elif name == "breaker":
-        p.box(-20, -27, 20, 27, soft=3)
-        p.box(-10, -18, 10, 18, 0, 1.4)
-        p.box(-6, -14.6, 6, 0, soft=1.4)
-    elif name == "bleed":
-        p.dot(0, 9, 15.4)
-        p.poly([(0, -28), (14.4, 3.4), (-14.4, 3.4)], soft=1.4)
-        p.arc(8.6, 20, 80, 3, 0, 0, 9)
-    elif name == "burn":
-        p.poly([(-2, 27), (-15, 20), (-19, 6), (-13, -6), (-8, 2), (-4, -12), (3, -29), (7, -14), (16, -2), (19, 10), (13, 22)], soft=2.4)
-        p.poly([(0, 25), (-7, 17), (-2, 6), (3, 11), (8, 17)], 0, 1.4)
-    elif name == "poison":
-        for x, y, r in ((-8, 9, 13), (12, -4, 8.6), (-3, -20, 5.6), (15, 17, 4.4)):
-            p.dot(x, y, r)
-        p.dot(-12, 5, 3.6, 0)
-    elif name == "slow":
-        for y in (-12, 8):
-            p.poly([(0, y + 13), (22, y - 5), (22, y - 12.6), (0, y + 5), (-22, y - 12.6), (-22, y - 5)], soft=0.8)
-    elif name == "stun":
-        star = [(math.sin(math.pi * i / 4) * r, -math.cos(math.pi * i / 4) * r) for i, r in enumerate([29, 9.4] * 4)]
-        p.poly(star, soft=1)
-
-
 def stamp(draw, name: str, side: int, scale: float, disc: bool, ink=ASH) -> Image.Image:
     """`disc`: a round of dark glass in a thin rim, for a mark that stands on a map or on the street."""
     n = CELL * 2
@@ -185,11 +180,6 @@ def stamp(draw, name: str, side: int, scale: float, disc: bool, ink=ASH) -> Imag
 def main() -> int:
     jobs = [(crest, n, f"crests/crest_{n}_96.png", 96, 1.10, True, ASH) for n in (
         "gas_station", "hospital", "industrial", "park", "police", "power_station", "residential", "school", "substation", "suburbs", "warehouses")]
-    jobs += [(mark, n, f"touch/help_{n}_96.png", 96, 1.45, False, ASH) for n in ("battery", "controls", "puzzle", "stealth")]
-    jobs += [(mark, n, f"icons_v2/stat_{n}_64.png", 64, 1.60, False, ASH) for n in ("clock", "district", "document", "skull", "wrench")]
-    jobs += [(mark, n, f"icons_v2/event_{n}_48.png", 48, 1.60, False, LIVE) for n in ("siren", "breaker")]
-    jobs += [(mark, "medal", "icons_v2/ach_medal_v2_01_96.png", 96, 1.45, False, LIVE)]
-    jobs += [(mark, n, f"ui/status_{n}.png", 32, 1.15, True, ink) for n, ink in STATUS.items()]
     for draw, name, path, side, scale, disc, ink in jobs:
         stamp(draw, name, side, scale, disc, ink).save(ART / path, optimize=True)
     print(f"{len(jobs)} marks, {sum((ART / job[2]).stat().st_size for job in jobs)} bytes")

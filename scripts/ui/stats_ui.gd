@@ -3,6 +3,7 @@ extends Control
 ## и кнопку закрытия — их даёт общая рамка, — а панель растягивается на всю
 ## вкладку вместо центрирования.
 var embedded: bool = false
+const ItemIcons := preload("res://scripts/ui/item_icons.gd")
 const DIFFICULTY_KEYS: Array[String] = ["diff_easy", "diff_normal", "diff_hard"]
 
 func _ready() -> void:
@@ -90,37 +91,37 @@ func _build() -> void:
 	vb.add_child(tabs)
 	var s := ProgressTracker.get_stats()
 	var overall := _tab(tabs, "STATS_TAB_OVERALL")
-	_line(overall, LocalizationManager.t("STATS_LEVEL"), "%d" % XpManager.get_level())
-	_line(overall, LocalizationManager.t("STATS_COINS"), "%d" % CoinWallet.get_coins())
-	_line(overall, LocalizationManager.t("STATS_TIME"), LocalizationManager.tf("STATS_SECONDS", [int(s["time_played"])]), "clock")
-	_line(overall, LocalizationManager.t("STATS_DIFFICULTY"), LocalizationManager.t(DIFFICULTY_KEYS[clampi(int(SettingsManager.get_setting("difficulty", 1)), 0, 2)]))
-	_line(overall, LocalizationManager.t("STATS_NGPLUS"), "%d" % NewGamePlus.get_current_ng_plus())
-	_line(overall, LocalizationManager.t("STATS_DISTRICTS"), "%d / %d" % [s["districts"], PowerGrid.all_districts().size()], "district")
-	_line(overall, LocalizationManager.t("STATS_DEATHS"), "%d" % ProgressTracker.deaths)
+	_line(overall, LocalizationManager.t("STATS_LEVEL"), "%d" % XpManager.get_level(), "icon_medal")
+	_line(overall, LocalizationManager.t("STATS_COINS"), "%d" % CoinWallet.get_coins(), "coin")
+	_line(overall, LocalizationManager.t("STATS_TIME"), LocalizationManager.tf("STATS_SECONDS", [int(s["time_played"])]), "icon_watch")
+	_line(overall, LocalizationManager.t("STATS_DIFFICULTY"), LocalizationManager.t(DIFFICULTY_KEYS[clampi(int(SettingsManager.get_setting("difficulty", 1)), 0, 2)]), "icon_eye")
+	_line(overall, LocalizationManager.t("STATS_NGPLUS"), "%d" % NewGamePlus.get_current_ng_plus(), "ancient_key")
+	_line(overall, LocalizationManager.t("STATS_DISTRICTS"), "%d / %d" % [s["districts"], PowerGrid.all_districts().size()], "icon_lamp")
+	_line(overall, LocalizationManager.t("STATS_DEATHS"), "%d" % ProgressTracker.deaths, "icon_drop")
 	var combat := _tab(tabs, "STATS_TAB_COMBAT")
-	_line(combat, LocalizationManager.t("STATS_KILLS"), "%d" % s["kills"], "skull")
-	_line(combat, LocalizationManager.t("STATS_SHADOWS"), "%d" % ProgressTracker.shadow_kills)
-	_line(combat, LocalizationManager.t("STATS_SHOTS"), "%d" % ProgressTracker.shots)
-	_line(combat, LocalizationManager.t("STATS_DAMAGE_TAKEN"), "%d" % int(ProgressTracker.damage_taken))
+	_line(combat, LocalizationManager.t("STATS_KILLS"), "%d" % s["kills"], "icon_skull")
+	_line(combat, LocalizationManager.t("STATS_SHADOWS"), "%d" % ProgressTracker.shadow_kills, "icon_match")
+	_line(combat, LocalizationManager.t("STATS_SHOTS"), "%d" % ProgressTracker.shots, "icon_ammo")
+	_line(combat, LocalizationManager.t("STATS_DAMAGE_TAKEN"), "%d" % int(ProgressTracker.damage_taken), "icon_health")
 	for id in ProgressTracker.kills_by:
-		_line(combat, LocalizationManager.name_for("MONSTER_", StringName(id), String(id).capitalize()), "%d" % ProgressTracker.kills_by[id])
+		_line(combat, LocalizationManager.name_for("MONSTER_", StringName(id), String(id).capitalize()), "%d" % ProgressTracker.kills_by[id], "portrait", _head(String(id)))
 	var explore := _tab(tabs, "STATS_TAB_EXPLORATION")
 	_line(explore, LocalizationManager.t("STATS_SECRETS"), "%d / %d" % [s["secrets"], ProgressTracker.MAX_SECRETS], "document")
-	_line(explore, LocalizationManager.t("STATS_PUZZLES"), "%d" % s["puzzles"])
-	_line(explore, LocalizationManager.t("STATS_DISTANCE"), LocalizationManager.tf("STATS_METERS", [int(ProgressTracker.distance)]))
-	_line(explore, LocalizationManager.t("STATS_JUMPS"), "%d" % ProgressTracker.jumps)
-	_line(explore, LocalizationManager.t("STATS_ITEMS"), "%d" % ProgressTracker.items_picked)
+	_line(explore, LocalizationManager.t("STATS_PUZZLES"), "%d" % s["puzzles"], "fuse")
+	_line(explore, LocalizationManager.t("STATS_DISTANCE"), LocalizationManager.tf("STATS_METERS", [int(ProgressTracker.distance)]), "icon_boot")
+	_line(explore, LocalizationManager.t("STATS_JUMPS"), "%d" % ProgressTracker.jumps, "backpack")
+	_line(explore, LocalizationManager.t("STATS_ITEMS"), "%d" % ProgressTracker.items_picked, "case")
 	var collection := _tab(tabs, "STATS_TAB_COLLECTION")
-	_line(collection, LocalizationManager.t("STATS_CRAFTED"), "%d" % ProgressTracker.crafted)
-	_line(collection, LocalizationManager.t("STATS_DOCUMENTS"), "%d / %d" % [ProgressTracker.count_docs(), Endings.get_total_documents()])
-	_line(collection, LocalizationManager.t("STATS_PHOTOS"), "%d / %d" % [SaveSystem.get_photo_count(), ProgressTracker.photo_total()])
-	_line(collection, LocalizationManager.t("STATS_BLUEPRINTS"), "%d / %d" % [ProgressTracker.blueprints_known(), ProgressTracker.BLUEPRINT_IDS.size()])
-	_line(collection, LocalizationManager.t("STATS_WEAPONS"), "%d / %d" % [ProgressTracker.get_weapons().size(), ProgressTracker.WEAPON_IDS.size()])
+	_line(collection, LocalizationManager.t("STATS_CRAFTED"), "%d" % ProgressTracker.crafted, "tool")
+	_line(collection, LocalizationManager.t("STATS_DOCUMENTS"), "%d / %d" % [ProgressTracker.count_docs(), Endings.get_total_documents()], "document")
+	_line(collection, LocalizationManager.t("STATS_PHOTOS"), "%d / %d" % [SaveSystem.get_photo_count(), ProgressTracker.photo_total()], "photo")
+	_line(collection, LocalizationManager.t("STATS_BLUEPRINTS"), "%d / %d" % [ProgressTracker.blueprints_known(), ProgressTracker.BLUEPRINT_IDS.size()], "blueprint")
+	_line(collection, LocalizationManager.t("STATS_WEAPONS"), "%d / %d" % [ProgressTracker.get_weapons().size(), ProgressTracker.WEAPON_IDS.size()], "rifle")
 	var seen := 0
 	for id in Encyclopedia.all_ids():
 		seen += int(Encyclopedia.is_unlocked(id))
-	_line(collection, LocalizationManager.t("STATS_BESTIARY"), "%d / %d" % [seen, Encyclopedia.all_ids().size()])
-	_line(collection, LocalizationManager.t("STATS_SKILLS"), "%d" % SkillTreeManager.get_unlocked_skills().size())
+	_line(collection, LocalizationManager.t("STATS_BESTIARY"), "%d / %d" % [seen, Encyclopedia.all_ids().size()], "icon_skull")
+	_line(collection, LocalizationManager.t("STATS_SKILLS"), "%d" % SkillTreeManager.get_unlocked_skills().size(), "icon_medal")
 
 	# GOLD MASTER v5 hooks pass: local leaderboard — top runs by fastest
 	# win, independent of SaveSystem's save/reset cycle (a New Game must
@@ -158,9 +159,19 @@ func _tab(tabs: TabContainer, title_key: String) -> VBoxContainer:
 	scroll.add_child(column)
 	return column
 
-## icon_id: V2 SKIN WIRING P1: icons_v2/stat_[id]_64.png, drawn before the
-## label when present on disk.
-func _line(p: Node, k: String, v: String, icon_id: String = "") -> void:
+## The head of a creature, cut from its portrait in the Threat Files.
+func _head(id: String) -> Texture2D:
+	var path := "res://assets/textures/portraits_v2/%s_full_512x768.webp" % id
+	if not ResourceLoader.exists(path):
+		return ItemIcons.texture(&"icon_skull")
+	var head := AtlasTexture.new()
+	head.atlas = load(path)
+	head.region = Rect2(96.0, 40.0, 320.0, 320.0)
+	return head
+
+
+## icon_id: a painted picture of the pack (assets/textures/items), drawn before the label.
+func _line(p: Node, k: String, v: String, icon_id: String = "", art: Texture2D = null) -> void:
 	if p.get_child_count() > 0:
 		CraftThemeBridge.add_rule(p as Container)
 	var row := HBoxContainer.new()
@@ -168,14 +179,7 @@ func _line(p: Node, k: String, v: String, icon_id: String = "") -> void:
 	row.add_theme_constant_override("separation", 12)
 	p.add_child(row)
 	if icon_id != "":
-		var icon_path := "res://assets/textures/icons_v2/stat_%s_64.png" % icon_id
-		if ResourceLoader.exists(icon_path):
-			var icon := TextureRect.new()
-			icon.custom_minimum_size = Vector2(18, 18)
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.texture = load(icon_path)
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			row.add_child(icon)
+		row.add_child(ItemIcons.lit(StringName(icon_id), 34.0, art))
 	var lk := Label.new()
 	lk.text = k
 	lk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

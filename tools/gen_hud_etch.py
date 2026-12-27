@@ -18,19 +18,20 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 OUT = Path(__file__).resolve().parents[1] / "assets/textures/ui_craft/touch_aaa/hud_etch_atlas.webp"
 CELL, SS = 128, 4
-COLUMNS = 5
+COLUMNS = 8
 ITEMS = ["pistol", "rifle", "shotgun", "flashlight", "battery", "battery_l2", "medkit", "molotov", "firework", "noise_bomb", "serum",
          "lockpick", "makeshift_lamp", "repair_kit", "rag_cloth", "scrap"]
 # The order is the index in PubgTouchArcLayout.CELLS.
 NAMES = ["attack", "interact", "stealth", "sprint", "flash", "uv", "strobe", "inventory", "pause", "log",
-         "melee", "dodge", "reload", "jump", "wheel", "workbench", "map", "slot", "slot_held", "flash_on", *ITEMS, "blank"]
+         "melee", "dodge", "reload", "jump", "wheel", "workbench", "map", "slot", "slot_held", "flash_on", *ITEMS, "blank", "health", "charge", "breath", "ammo"]
+VITALS = {"health": "icon_health", "charge": "icon_battery", "breath": "icon_stamina", "ammo": "icon_ammo"}  # tools/gen_item_renders.py
+PAINTED = Path(__file__).resolve().parents[1] / "assets/textures/items"
 COST_BELOW = ("flash", "flash_on", "uv", "strobe")  # their wait or cost is written under the mark
 LINE = 5.0  # the one weight of line on the round keys
 SLATE = (17, 20, 24)
 METAL = (207, 200, 186)  # #CFC8BA
 AMBER = (236, 174, 92)
 INK = ((236, 231, 220), (208, 202, 190))  # the mark of a key at its top and at its foot
-QUIET = ((186, 180, 168), (150, 145, 134))  # the same in the quick bar
 LIVE = ((255, 216, 150), (232, 166, 84))
 
 
@@ -117,17 +118,6 @@ def croucher(p: Pen) -> None:
     p.dot(8.4, -18.0, 6.2)
 
 
-def bag(p: Pen) -> None:
-    """A day pack from the front: the loop, the lid and one pocket."""
-    p.arc(7.0, 180, 360, 3.6, y=-20.0)
-    p.poly([(-12, -18), (12, -18), (18.0, -9), (18.0, 22), (-18.0, 22), (-18.0, -9)], soft=5)
-    p.cut([(-21, -3.0), (-5.4, -3.0)], 2.4)
-    p.cut([(5.4, -3.0), (21, -3.0)], 2.4)
-    p.box(-3.2, -6.4, 3.2, 2.0, 0, 1.4)
-    p.box(-10.4, 8.0, 10.4, 17.4, 0, 2.4)
-    p.box(-8.0, 10.4, 8.0, 15.0, soft=1.4)
-
-
 def torch(p: Pen, lit_up: bool) -> None:
     """A torch from the side: the grip, the head, and what it throws once it burns."""
     x = -7.0 if lit_up else 0.0
@@ -149,155 +139,18 @@ def cartridge(p: Pen, x: float, y: float, k: float, turn: float) -> None:
     put([(-5.6, 22.8), (5.6, 22.8), (5.6, 25.4), (-5.6, 25.4)])
 
 
-def gun(p: Pen, name: str) -> None:
-    """Muzzle to the upper left, as the player holds it."""
-    p.turn = 0.0 if name == "pistol" else 24.0
-    if name == "pistol":
-        p.poly([(-29, -17), (22, -17), (24, -15), (24, -5.6), (-29, -5.6), (-30, -7), (-30, -15.6)], soft=1.6)
-        p.box(-26.5, -20.6, -22.5, -17, soft=0.8)
-        p.box(17, -20.6, 21.6, -17, soft=0.8)
-        for x in (10.5, 13.8, 17.1):
-            p.cut([(x + 1.4, -14.6), (x, -8.0)], 1.3)
-        p.poly([(-16, -2.8), (27, -2.8), (27.6, 1.2), (24.6, 4.6), (-12, 4.6), (-16, 1.4)], soft=1.2)
-        p.poly([(10.6, 4), (22.6, 4), (30.0, 25.0), (17.0, 25.0)], soft=1.6)
-        p.line([(-6.6, 5), (-4.0, 13.4), (11, 13.4)], 2.4)
-        p.line([(3.4, 5), (4.8, 10)], 2.2)
-        for y in (11.0, 15.0, 19.0):
-            p.cut([(15.4 + (y - 4) * 0.33, y), (23 + (y - 4) * 0.33, y)], 1.1)
-    elif name == "rifle":
-        p.poly([(-41, -4.6), (-14, -4.6), (-14, -1.4), (-41, -1.4)], soft=0.8)  # barrel
-        p.box(-43.4, -5.6, -38.4, -0.4, soft=1.0)
-        p.poly([(-35.6, -5), (-34.2, -10.4), (-32.6, -10.4), (-32.4, -5)], soft=0.6)
-        p.poly([(-26, -8.6), (-9, -8.6), (-9, -6.2), (-26, -6.2)], soft=0.8)  # gas tube
-        p.poly([(-25, 0.4), (-8, 0.4), (-8, 6.0), (-13, 7.0), (-25, 4.6)], soft=1.4)  # handguard
-        p.poly([(-6, -8.0), (20.4, -8.0), (22.6, -5.0), (22.6, 4.2), (-6, 4.2)], soft=1.4)  # receiver
-        p.box(-5.4, -11.4, 0.6, -8.0, soft=0.8)
-        p.cut([(-4.4, -2.2), (21.4, -2.2)], 1.3)
-        p.poly([(1.6, 6.4), (8.8, 6.4), (5.6, 14.0), (-1.6, 21.6), (-7.0, 17.6), (-1.0, 12.0)], soft=1.4)  # magazine
-        p.poly([(15.6, 5.6), (21.0, 5.6), (24.6, 15.4), (19.0, 15.4)], soft=1.4)  # grip
-        p.line([(10.6, 5), (11.6, 9.6), (16.4, 9.6)], 1.5)
-        p.poly([(25.0, -4.6), (43.0, -2.4), (43.0, 9.8), (38.6, 9.4), (25.0, 3.2)], soft=1.6)  # stock
-    else:
-        p.poly([(-43, -6.6), (-4, -6.6), (-4, -2.0), (-43, -2.0)], soft=1.0)  # barrel
-        p.box(-42.6, -9.0, -40.4, -6, soft=0.6)
-        p.poly([(-35, 0.8), (-4, 0.8), (-4, 4.4), (-35, 4.4)], soft=0.9)  # tube
-        p.box(-33.4, -3, -31.0, 2, soft=0.5)
-        p.over(lambda q: q.box(-27.6, -0.6, -9.4, 7.8, soft=2.4), 1.0)  # fore-end
-        for x in (-23.4, -20.2, -17.0, -13.8):
-            p.cut([(x, 0.8), (x, 6.6)], 1.2)
-        p.poly([(-2, -7.6), (17.6, -6.8), (22.4, -3.4), (22.4, 5.2), (-2, 5.2)], soft=1.4)  # receiver
-        p.cut([(3.0, -1.6), (13.0, -1.6)], 2.0)
-        p.line([(9.6, 6), (11.0, 10.6), (18.0, 10.6), (19.4, 6)], 1.6)
-        p.poly([(24.6, -2.2), (29.0, 0.4), (43.4, 0.6), (43.4, 13.2), (39.0, 13.4), (24.0, 6.4)], soft=1.6)  # stock
-
-
-def item(p: Pen, name: str) -> None:
-    if name in ("pistol", "rifle", "shotgun"):
-        gun(p, name)
-    elif name == "flashlight":
-        p.turn = -38.0
-        p.k *= 1.05
-        torch(p, False)
-    elif name == "battery":  # a cell with its charge
-        p.turn = 14.0
-        p.box(-5.6, -29, 5.6, -24.6, soft=1.2)
-        p.poly([(-13, -22.6), (13, -22.6), (13, 27), (-13, 27)], soft=4)
-        p.cut([(-16, -13.4), (16, -13.4)], 2.0)
-        p.poly([(3.6, -8.6), (-7.6, 7.2), (-0.8, 7.2), (-3.6, 21.4), (7.8, 4.0), (1.0, 4.0)], 0)
-    elif name == "battery_l2":  # the accumulator with two poles
-        p.box(-22, -13, 22, 24, soft=4)
-        for x in (-12, 12):
-            p.box(x - 4.6, -21, x + 4.6, -15.4, soft=1.4)
-        p.cut([(-25, -6), (25, -6)], 2.2)
-        p.line([(-16.4, 8.6), (-7.6, 8.6)], 3.0, 0)
-        p.line([(7.6, 8.6), (16.4, 8.6)], 3.0, 0)
-        p.line([(12, 4.2), (12, 13.0)], 3.0, 0)
-    elif name == "medkit":
-        p.line([(-8.4, -16), (-7.0, -23.4), (7.0, -23.4), (8.4, -16)], 3.8)
-        p.box(-27, -15.6, 27, 22, soft=5)
-        for x in (-18.6, 18.6):
-            p.cut([(x, -18), (x, 24)], 1.8)
-        p.box(-3.5, -7.4, 3.5, 14.0, 0, 0.8)
-        p.box(-10.7, -0.2, 10.7, 6.8, 0, 0.8)
-    elif name == "molotov":  # the bottle, the rag and its flame
-        p.turn = 16.0
-        p.poly([(-4.4, -10), (4.4, -10), (5.0, -4), (12, 4), (12, 27), (-12, 27), (-12, 4), (-5.0, -4)], soft=3)
-        p.box(-5.6, -15.4, 5.6, -12.2, soft=1.0)
-        p.box(-7.6, 9.4, 7.6, 20.4, 0, 1.0)
-        p.box(-4.8, 12.6, 4.8, 17.2, soft=0.8)
-        p.poly([(-3.4, -17.6), (-7.6, -24.0), (-4.6, -30.6), (-3.2, -27.4), (1.0, -35.6), (6.6, -26.4), (7.0, -21.8), (3.6, -17.6)], soft=1.0)
-    elif name == "firework":
-        p.turn = 34.0
-        p.poly([(0, -34), (9.4, -20), (-9.4, -20)], soft=1.4)
-        p.box(-8, -17.4, 8, 12, soft=1.6)
-        for y in (-10.4, -3.0, 4.4):
-            p.cut([(-10, y + 3.4), (10, y - 3.4)], 2.0)
-        p.line([(3.4, 14.6), (3.4, 34)], 2.8)
-        p.line([(-4.4, 14.4), (-7.4, 19.4), (-4.4, 23.6)], 2.0)
-    elif name == "noise_bomb":  # a canister with its lever and ring
-        p.turn = 12.0
-        p.box(-11.4, -12.4, 11.4, 27, soft=3.4)
-        p.box(-6.4, -20, 6.4, -14.6, soft=1.2)
-        p.line([(5, -21.6), (14.4, -19), (17.4, -7), (16.6, 6)], 3.0)
-        p.arc(5.4, 0, 360, 2.4, x=-13.0, y=-21.4)
-        for y in (-5.2, 2.4, 17.4):
-            for x in (-5.6, 0.0, 5.6):
-                p.dot(x, y, 1.75, 0)
-        p.cut([(-14, 10.0), (14, 10.0)], 3.4)
-    elif name == "serum":  # the ampoule in its syringe
-        p.turn = 42.0
-        p.box(-7.4, -14, 7.4, 14, soft=2.4)
-        p.box(-11, 15.8, 11, 19.0, soft=1.2)
-        p.line([(0, 19), (0, 27)], 3.4)
-        p.box(-6.6, 27, 6.6, 30.4, soft=1.2)
-        p.poly([(-3.4, -16.6), (3.4, -16.6), (1.6, -21.4), (-1.6, -21.4)], soft=0.8)
-        p.line([(0, -21), (0, -35)], 1.8)
-        for y in (-8, -3, 2):
-            p.cut([(0.8, y), (9, y)], 1.5)
-        p.cut([(-9, 7), (9, 7)], 1.8)
-    elif name == "lockpick":
-        p.turn = 45.0
-        for x, tip in ((-6.6, 1), (6.6, -1)):
-            p.box(x - 3.9, 2, x + 3.9, 31, soft=2.4)
-            p.line([(x, 2), (x, -24.6)], 2.8)
-            p.line([(x, -24.6), (x + tip * 1.4, -30.4), (x + tip * 6.0, -31.6)], 2.8)
-            p.dot(x, 25.4, 1.7, 0)
-    elif name == "makeshift_lamp":
-        p.arc(9.6, 200, 340, 2.8, y=-19)
-        p.poly([(-9, -20.4), (9, -20.4), (13, -13.6), (-13, -13.6)], soft=1.4)
-        p.poly([(-13, -10.8), (13, -10.8), (15, 13), (-15, 13)], soft=1.2)
-        p.poly([(-8.0, -6.4), (8.0, -6.4), (9.4, 8.6), (-9.4, 8.6)], 0, 1.0)
-        p.poly([(0, -5.6), (4.8, 1.8), (3.0, 6.8), (-3.0, 6.8), (-4.8, 1.8)], soft=0.8)
-        p.box(-17, 15.8, 17, 25, soft=2.4)
-    elif name == "repair_kit":  # a wrench across a driver
-        p.turn = 45.0
-        p.box(-3.6, -14, 3.6, 24, soft=2.0)
-        p.dot(0, -20, 10.2)
-        p.poly([(-4.0, -34), (4.0, -34), (4.0, -20.4), (-4.0, -20.4)], 0)
-        p.dot(0, 24, 7.0)
-        p.dot(0, 24, 3.0, 0)
-        p.turn = -45.0
-        p.over(lambda q: (q.box(-4.6, 6, 4.6, 31, soft=3.0), q.line([(0, 5), (0, -24)], 3.2), q.poly([(-3.4, -24), (3.4, -24), (2.4, -32), (-2.4, -32)], soft=0.8)), 1.4)
-        for x in (-1.7, 1.7):
-            p.cut([(x, 11), (x, 27)], 1.1)
-
-
-    elif name == "rag_cloth":  # a folded cloth with a corner turned back
-        p.turn = -8.0
-        p.poly([(-22, -16), (8, -16), (22, -4), (22, 20), (-22, 20)], soft=4)
-        p.cut([(6.4, -20), (6.4, -2.6)], 2.0)
-        p.cut([(5.4, -2.6), (25, -2.6)], 2.0)
-        p.cut([(-25, 9.6), (25, 9.6)], 2.0)
-        for x in (-14.6, -7.6):
-            p.cut([(x, -8.6), (x, 3.4)], 1.7)
-    elif name == "scrap":  # a gear with a bite out of it, and a nut
-        for a in range(0, 360, 45):
-            c, s = math.cos(math.radians(a + 10)), math.sin(math.radians(a + 10))
-            p.line([(-5 + c * 13, -4 + s * 13), (-5 + c * 20.4, -4 + s * 20.4)], 6.4)
-        p.dot(-5, -4, 16.4)
-        p.dot(-5, -4, 6.6, 0)
-        p.over(lambda q: q.poly([(15 + 11 * math.cos(math.radians(a)), 16 + 11 * math.sin(math.radians(a))) for a in range(0, 360, 60)], soft=1.6), 2.0)
-        p.dot(15, 16, 4.6, 0)
+def tools(p: Pen) -> None:
+    """A screwdriver across a spanner."""
+    p.turn = 45.0
+    p.box(-3.6, -14, 3.6, 24, soft=2.0)
+    p.dot(0, -20, 10.2)
+    p.poly([(-4.0, -34), (4.0, -34), (4.0, -20.4), (-4.0, -20.4)], 0)
+    p.dot(0, 24, 7.0)
+    p.dot(0, 24, 3.0, 0)
+    p.turn = -45.0
+    p.over(lambda q: (q.box(-4.6, 6, 4.6, 31, soft=3.0), q.line([(0, 5), (0, -24)], 3.2), q.poly([(-3.4, -24), (3.4, -24), (2.4, -32), (-2.4, -32)], soft=0.8)), 1.4)
+    for x in (-1.7, 1.7):
+        p.cut([(x, 11), (x, 27)], 1.1)
 
 
 def glyph(name: str) -> Image.Image:
@@ -327,8 +180,6 @@ def glyph(name: str) -> Image.Image:
         star = [(math.cos(math.radians(a)) * r, math.sin(math.radians(a)) * r)
                 for a, r in ((22.5 * i, 27 if i % 4 == 0 else 17 if i % 2 == 0 else 8.0) for i in range(16))]
         p.poly(star, soft=1.4)
-    elif name == "inventory":
-        bag(p)
     elif name == "pause":
         for x in (-7.4, 7.4):
             p.box(x - 2.8, -12.6, x + 2.8, 12.6, soft=2.0)
@@ -359,20 +210,41 @@ def glyph(name: str) -> Image.Image:
             p.line([(c * 10, s * 10), (c * 27, s * 27)], 3.2, 0)
         p.dot(0, 0, 11, 0)
     elif name == "workbench":
-        item(p, "repair_kit")
+        tools(p)
     elif name == "map":
         for x, dy in ((-24, 0), (-7.4, -6), (9.2, 0)):
             p.poly([(x, -14 + dy), (x + 14.6, -20 - dy), (x + 14.6, 14 - dy), (x, 20 + dy)], soft=1.6)
-    elif name in ITEMS:
-        p = Pen(0, -8, 1.0)
-        item(p, name)
     return p.im
+
+
+def painted(name: str) -> tuple[np.ndarray, np.ndarray]:
+    """The painted picture of an item, as in the pack, brought up for a small slot over a dark street."""
+    im = Image.open(PAINTED / f"{VITALS.get(name, 'backpack' if name == 'inventory' else name)}.webp").convert("RGBA")
+    im = im.crop(im.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox())
+    vital = name in VITALS
+    room = (112.0, 112.0) if vital else (66.0, 70.0) if name == "inventory" else (86.0, 72.0)
+    k = min(room[0] / im.width, room[1] / im.height)
+    im = im.resize((max(1, round(im.width * k * SS)), max(1, round(im.height * k * SS))), Image.LANCZOS)
+    full = Image.new("RGBA", (CELL * SS, CELL * SS), (0, 0, 0, 0))
+    lift = 0 if vital or name == "inventory" else 9 * SS  # the count stands under it
+    full.paste(im, ((full.width - im.width) // 2, (full.height - im.height) // 2 - lift))
+    px = np.asarray(full, float) / 255
+    rgb, a = px[..., :3], px[..., 3]
+    grey = rgb.mean(-1, keepdims=True)
+    held = a > 0.5
+    middle = float(np.median(grey[..., 0][held]))
+    gain = np.clip((0.44 if vital else 0.40) / max(middle, 0.02), 1.0, 2.1)  # black steel needs more light than a red tin
+    rgb = 1 - (1 - np.clip(rgb, 0, 1)) ** gain
+    grey = rgb.mean(-1, keepdims=True)
+    rgb = np.clip(grey + (rgb - grey) * 1.22, 0, 1)
+    rgb = np.clip(rgb + (rgb - 0.36) * 0.18, 0, 1)
+    return rgb * 255, a
 
 
 def over(rgb: np.ndarray, a: np.ndarray, ink, alpha: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     alpha = np.clip(alpha, 0.0, 1.0)
     total = alpha + a * (1 - alpha)
-    mixed = (np.asarray(ink, float) * alpha[..., None] + rgb * (a * (1 - alpha))[..., None]) / np.maximum(total, 1e-5)[..., None]
+    mixed = (np.broadcast_to(np.asarray(ink, float), rgb.shape) * alpha[..., None] + rgb * (a * (1 - alpha))[..., None]) / np.maximum(total, 1e-5)[..., None]
     return mixed, total
 
 
@@ -393,22 +265,33 @@ def cell(name: str) -> Image.Image:
     else:
         edge = np.hypot(x, y) - round_r
         height = y / round_r
-    if name not in ("map", "blank", *ITEMS):
+    if name not in ("map", "blank", *ITEMS, *VITALS):
         inside = np.clip(0.5 - edge * SS, 0.0, 1.0)
-        rgb, a = over(rgb, a, SLATE, inside * (0.38 + 0.04 * np.clip(height, -1, 1)))
+        rgb, a = over(rgb, a, SLATE, inside * ((0.56 if bar else 0.38) + 0.04 * np.clip(height, -1, 1)))
+        if bar:  # a lamp over the shelf, so that what lies on it has a body
+            pool = np.exp(-((x / 34) ** 2 + ((y + 10) / 34) ** 2))
+            rgb, a = over(rgb, a, (118, 104, 82) if name != "slot_held" else (190, 128, 58), inside * pool * (0.30 if name != "slot_held" else 0.42))
         if hot:  # the lamp behind the glass
             rgb, a = over(rgb, a, AMBER, inside * (0.16 if name == "slot_held" else 0.20 * np.clip(1.0 + edge / round_r, 0, 1) ** 1.6))
         wide = 2.2 if name == "slot_held" else 1.5  # one pixel of the screen on a key, not a bevel
         rim = np.clip((wide * 0.5 - np.abs(edge + wide * 0.5 + 0.2)) * SS + 0.5, 0.0, 1.0)
         rgb, a = over(rgb, a, AMBER if hot else METAL, rim * (0.86 if name == "slot_held" else 0.62 if hot else 0.34 if bar else 0.46))
-    if name not in ("slot", "slot_held", "blank"):
+    if name in ITEMS or name in VITALS or name == "inventory":
+        ink, mask = painted(name)
+        shape = Image.fromarray((mask * 255).astype(np.uint8))
+        shade = np.asarray(shape.filter(ImageFilter.GaussianBlur(2.6 * SS)).transform(shape.size, Image.AFFINE, (1, 0, -0.6 * SS, 0, 1, -1.6 * SS)), float) / 255
+        rgb, a = over(rgb, a, (2, 3, 4), np.clip(shade * 1.2, 0, 1) * 0.72)
+        thin = np.asarray(shape.filter(ImageFilter.GaussianBlur(0.75 * SS)), float) / 255
+        rgb, a = over(rgb, a, (214, 200, 172), np.clip(thin * 1.5, 0, 1) * 0.34 * (1 - mask))  # the lamp catches its edge
+        rgb, a = over(rgb, a, ink, mask)
+    elif name not in ("slot", "slot_held", "blank"):
         drawn = glyph(name)
         mask = np.asarray(drawn, float) / 255
         # One soft shadow, so that a pale mark holds over a lit road as well as over the night.
         shade = drawn.filter(ImageFilter.GaussianBlur(1.7 * SS)).transform(drawn.size, Image.AFFINE, (1, 0, 0, 0, 1, -0.8 * SS))
         rgb, a = over(rgb, a, (4, 5, 7), np.clip(np.asarray(shade, float) / 255 * 1.25, 0, 1) * 0.62)
         fall = np.clip((y + 28) / 56, 0, 1)[..., None]
-        top, foot = LIVE if name == "flash_on" else QUIET if name in ITEMS or name == "inventory" else INK
+        top, foot = LIVE if name == "flash_on" else INK
         rgb, a = over(rgb, a, np.array(top, float) * (1 - fall) + np.array(foot, float) * fall, mask)
     big = np.dstack([rgb * a[..., None], a * 255])
     small = np.dstack([np.asarray(Image.fromarray(big[..., i].astype(np.float32), "F").resize((CELL, CELL), Image.LANCZOS)) for i in range(4)])

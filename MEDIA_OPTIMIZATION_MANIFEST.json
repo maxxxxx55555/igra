@@ -23,9 +23,9 @@
     "audio_total": 235,
     "audio_failed": 0,
     "audio_refs_updated_files": 0,
-    "textures_total": 570,
+    "textures_total": 405,
     "textures_failed": 0,
-    "total_media_mb": 28.75
+    "total_media_mb": 29.06
   },
   "audio": [
     {
@@ -5386,796 +5386,6 @@
       "errors": []
     },
     {
-      "file": "assets/textures/icons/skills/battery_capacity_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "e06bba0b03b8b59e920fc4b2f06cb0d11944e847f1e68942847743b4d1a507f5",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/cold_trail_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.8,
-      "after_kb": 0.8,
-      "sha256": "fe8496e8df36a7d1a78fe9c8c8bece81aa71d6e88558e0f51da70c13289fd8f9",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/crit_chance_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.8,
-      "after_kb": 0.8,
-      "sha256": "4001c3a6ee5887e9c22d334857c432d1ddd8b07fcdd72725847aa98cdaa24756",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/damage_boost_1_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "5be6f8a0b425a8696601a209c5cd92836d9fb1c76c8751275b0ab803b70fcc71",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/damage_boost_2_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "993b37e0eee9ec4354472fa401ca68a17654dfa9e032baffd716cdaceedc7503",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/fire_rate_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "869e22bd0c2617aad6e5b7907310bb04f5f7e0166490936817a82d63df220d34",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/health_regen_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "3554ff1eb4251cce03454892e6deb290d74904ae3bb546498bbc0e53b0cffd49",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/inventory_space_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "9b6e64ffdbf8f97506294db7e1487e8d5ac79f25611ab1b0bcbaadcbe1031e02",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/light_radius_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.9,
-      "after_kb": 0.9,
-      "sha256": "31bd60a4347d7fdd2b6ce35c94c01e5944e68d9d231bfcc4d72e955ebef48638",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/loot_luck_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.8,
-      "after_kb": 0.8,
-      "sha256": "f2f72bb55e5f9d2f5a24c337b15aad6eb3989b811a45b9105c4461890a01d632",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/low_profile_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.8,
-      "after_kb": 0.8,
-      "sha256": "8a71d0fc5202ccae8866d2c79d9f8137317f82c6d174aaa0bc26207e03dabfba",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/max_health_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "56ef4bd6c389624a673aeda1126ffd58cc196c29d162dc302ccba7d3cf3e8897",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/move_speed_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "daee2484fe4bdb7ec3fd266a71549cf8e136a3c876129567a6b236b26697a4ac",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/quiet_pace_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.8,
-      "after_kb": 0.8,
-      "sha256": "c6bfec6815da1fdf6b5bf0de4f17582bce6982b2ad522bff4610f32a6130e3d9",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/reload_speed_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.8,
-      "after_kb": 0.8,
-      "sha256": "a03c84e2a8de2a100c9f3ca03fed2adee8ebb046294a0a791cdf2ad298244c47",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/silent_steps_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.9,
-      "after_kb": 0.9,
-      "sha256": "062b7c2bcdc474bcd6e61cf149ea3f4812b544418ad6fbee6fd579fcb6c8bb1d",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/stamina_boost_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "3620be7284a531f9845b5b90134deea4c1a56c6b1585e8a207b7d8a50edf1e0f",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/stealth_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.8,
-      "after_kb": 0.8,
-      "sha256": "88bee5c64f18596622a35b3e2aeb7cb7a5f98bc64c6d4640c6e1512af02f0180",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons/skills/xp_boost_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "7b03468ac1335381637e3e0c2dda6b398d57ffa7eca894309961a430993683da",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_01_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 6.3,
-      "after_kb": 6.3,
-      "sha256": "5888c7f8201b2d633737bc8db094a2b37519ec97dff0e71659afb15b1c92c812",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_02_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.2,
-      "after_kb": 1.2,
-      "sha256": "46df4e574a1a05ccf40eb2154596abcbfd6ee8145b3828d7661442c298bb42d0",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_03_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.2,
-      "after_kb": 1.2,
-      "sha256": "582fea258c91553e3310ec50518939c84d3810f62a6aab69b3d1d66eae88b062",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_04_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.2,
-      "after_kb": 1.2,
-      "sha256": "dcfc9ba37b6e7e1c1d715d03833e732eeddd0801da71a01b6840485ab5f13688",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_05_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.1,
-      "after_kb": 1.1,
-      "sha256": "a9c6dddfd7f5fa872e7cfc8d081c0c756e3c3feda15663a708971ec417ae38a8",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_06_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.1,
-      "after_kb": 1.1,
-      "sha256": "3ea6c1f139d3fbfb2c3d419a997272ccb8b33244ad8ccdfac921fc6409bc4861",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_07_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.1,
-      "after_kb": 1.1,
-      "sha256": "56d88e63430d3b6937246776823aae7a95b5fb700c1effd3cdcb4ae33b671e90",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_08_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.2,
-      "after_kb": 1.2,
-      "sha256": "548600528a52155ad671a3f4ff384bc30ef398feae49a64c50eddb40d3860cf0",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_09_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.2,
-      "after_kb": 1.2,
-      "sha256": "9fb00d7678c511a35c9b4f021572c6d979ef74a5e73f0b7a89dfff7e78eaf05c",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_10_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.1,
-      "after_kb": 1.1,
-      "sha256": "a3bbf16a116328e2edc2ad5f985ab170595e85ecf4c90a8235874585ca00fe1b",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_11_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.1,
-      "after_kb": 1.1,
-      "sha256": "c740d9a7017f61bcef5c90149a08c1aea95ea1a90f890b6f2bc66c244a0d2775",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_12_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.1,
-      "after_kb": 1.1,
-      "sha256": "f723858439adac87cd48e545de3a6bbfb3665e61ba1f97a9ee559f4e429eaba0",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_13_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.1,
-      "after_kb": 1.1,
-      "sha256": "2ff7e6ab8cc4fd6c27df17342c8e35d0be54a48709ac00ace0e7e1b7cd01b175",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_14_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.1,
-      "after_kb": 1.1,
-      "sha256": "98fdb28217da894b1e31bd1503961e26ad355cded2a6ca25269753bf7eb50e61",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_15_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.0,
-      "after_kb": 1.0,
-      "sha256": "7089e6f4cad702285eff7738436ca9775944f97148228bf5c339e2c7306d2e25",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_16_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.0,
-      "after_kb": 1.0,
-      "sha256": "64f8b0f914601656d2213b03adacff9854b81c0ce6fba37ca5017699425dbfa7",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_17_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.0,
-      "after_kb": 1.0,
-      "sha256": "c7c44fc0100c6b9f338963444b98062bde9816cf44dd3bf0a2f30577b888040d",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_18_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.0,
-      "after_kb": 1.0,
-      "sha256": "b1a8666343d4f008044395f17510d964ce10e3d03b9c6c617416301a02ef9768",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_19_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.0,
-      "after_kb": 1.0,
-      "sha256": "6886848b5091e4e3b76e8f4b0e988df3f9c96bdcfb713592e3ad71fc4c1a897b",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/ach_medal_v2_20_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.1,
-      "after_kb": 1.1,
-      "sha256": "e57742d6f920a98356644e47e2d9a70c7e2226eee8ac38cda04687bcdc9c11e0",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/branches/combat_header_256x64.png",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.8,
-      "after_kb": 0.8,
-      "sha256": "03374768888dcca204e00574b4dc0199de99dbce8290b9ee374cad39fa0513c1",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/branches/stealth_header_256x64.png",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "726b6ceee799114960710168eae3c172eb9864c6c7cecd1db09c11ea7fc084bf",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/branches/survival_header_256x64.png",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "f212cdf1f20e3a77ba565ca0a3bfcd9270a0b315a5b0531fd4b8e7d4a316a64c",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/branches/utility_header_256x64.png",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.8,
-      "after_kb": 0.8,
-      "sha256": "7aff4116a4bc2a27792d464d2048591c4c413265cf174aa406bdb0d6f3739e58",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/coin_single_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.8,
-      "after_kb": 0.8,
-      "sha256": "f726eca8a6869c41cd42a2d88e58e8732a48b6cb8815cbd603234beebca53c2f",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/cycle/cable_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "a8487be3bd3835ce297a20556e5bc2e99ad7c22aef1d770364a59352963d7e20",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/event_breaker_48.png",
-      "dimensions": "48x48",
-      "max_edge": 1024,
-      "before_kb": 1.4,
-      "after_kb": 1.4,
-      "sha256": "6cb1794c30d45347fb68c06ee6c2943f5f7086799792a431dd36e8af9901ef31",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/event_siren_48.png",
-      "dimensions": "48x48",
-      "max_edge": 1024,
-      "before_kb": 1.8,
-      "after_kb": 1.8,
-      "sha256": "f130e0b4e3de3efc35a468853aad6c026e8d2722d5bb9d0eb3d0e23e834369c8",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/monster_boss_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "9b75d1c0dbe96a24dacb3e5b59478cc08cdae5a207a27676eef8b1e9264ff898",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/monster_brute_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "93743221d4e4f2f42787d6de49154f78b81a3b374bb1f3c43087691adbd458d2",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/monster_burner_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "a5d8c68aab90a84c8b1fe0756a9af1abefc19a57c3cdf967156edc62b25222f9",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/monster_crawler_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "c06f135c7e2b4f8458716f74e4c3387f0406f938029f9a70311d20903edb1a9b",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/monster_destroyer_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "5ea57a5fb664c921dc7d7822477c943390613db3b258cd947f983697f85d4a19",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/monster_hound_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "0f09e283ec5122b5301adf4ce9ceec9e7759faf333b9673e0f59ede770de453a",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/monster_hunter_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "ea9355d56e3b63518a7ac44c45033af58a842e683a642bce1228fd2757cf0068",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/monster_rotter_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "40ae516893faf59465296133b04b6f4246d3ab216081ed0e9e21798d02d0ab98",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/monster_shadow_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "268b0b407ee42d41a55407da9db99051448f301d4e684f383fb4b2f221d14b7f",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/monster_sharpshooter_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "84afc3acefe941907e4fcbb8285229765d383e83ac0fbe6e9c64c0730617124f",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/monster_tvar_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "9c90e0be4dea4f8ce3a2ffa3959b0642ade859d6537ff553ffd5248641610760",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/monster_watcher_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "d96c96c560c7af4568ee3323320991eb7794d2499dfd275682395f957aca3636",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/battery_capacity_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.8,
-      "after_kb": 0.8,
-      "sha256": "7d3df36ab83c05c98c946e902dda98105020966265ce4bbc4ebebf2739c97025",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/crit_chance_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.0,
-      "after_kb": 1.0,
-      "sha256": "7267857ab941d5021cb80b6f04a40b3b19d2406a11833b1e021a44ed8a05ba68",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/damage_boost_1_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.8,
-      "after_kb": 0.8,
-      "sha256": "1b6aecd82a6fc6a2d08015e931f24012d34365efb4969ad04332176d743cf50d",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/damage_boost_2_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.0,
-      "after_kb": 1.0,
-      "sha256": "4c6ed338f49346b6df2b0ca477e49f424591df236cfe62d32ff8d2f9c1444a45",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/fire_rate_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.9,
-      "after_kb": 0.9,
-      "sha256": "bf30cb2d1d944bb6641b40314ac0f699cd2197391c36f498b3764e086b19af5f",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/health_regen_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.2,
-      "after_kb": 1.2,
-      "sha256": "133598fe6d6be6ae22db20eb8a5f33df86cacf6239ed866ff9baf646b41e203b",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/inventory_space_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.0,
-      "after_kb": 1.0,
-      "sha256": "b358ff9e408083ddd8f5bae6b1f2f1d9a2c7d5272723a1e6710a18fb9e635202",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/light_radius_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.9,
-      "after_kb": 0.9,
-      "sha256": "34648f037d6e5e0c3dec83298785b0b56442d274ec5de280a9c82e1cd60104ae",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/loot_luck_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.0,
-      "after_kb": 1.0,
-      "sha256": "38f5fa7f12fc2bff28a5dc807b06c989430524c887f300a1d03088b57a824b88",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/max_health_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.0,
-      "after_kb": 1.0,
-      "sha256": "559c8a8a1104e4740ddc686aa1725dcee96cd8e536ee6fd55d7bbb54a8e3a3df",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/move_speed_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.9,
-      "after_kb": 0.9,
-      "sha256": "9490e7238ae915fd2f9c1d9288e97ea6195f9fd99e485a16cb4ec92ee8fb09a2",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/reload_speed_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.9,
-      "after_kb": 0.9,
-      "sha256": "e185f01a8f5a0297521c029f37d666254a1acbdfff96ee2714d1c8fe51fd4de7",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/stamina_boost_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.9,
-      "after_kb": 0.9,
-      "sha256": "7de245aa9e1e4bdbb3ac75c9fa635614adf7aaf6247b29561badf6042bf71c93",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/stealth_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.0,
-      "after_kb": 1.0,
-      "sha256": "defaa123a2f8805495cd9804ac086924229386e319946096f97ae05898281986",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/skills/xp_boost_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 1.0,
-      "after_kb": 1.0,
-      "sha256": "b824cf0717cda564459aaf3ec8fa034fda54c6f79ac7f01799829d7154f8040e",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/stat_clock_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 4.1,
-      "after_kb": 4.1,
-      "sha256": "8474c3dff578fa9831d724ad65a628fbe0a7decaa77fa88bc422dd163eebfe09",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/stat_district_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 2.9,
-      "after_kb": 2.9,
-      "sha256": "b31eee32545286a98fcfab25b28d2bc52852f7e5c99c72def9ead5275eaff087",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/stat_document_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 1.8,
-      "after_kb": 1.8,
-      "sha256": "0bb08952ddb3b50bf7e47c11136992d748a64e1b89081102276fcc41d3bbfdd2",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/stat_skull_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 3.4,
-      "after_kb": 3.4,
-      "sha256": "77b70626f21d7977915ca85d594d19afda2c9ef5fc9cc46302e8955dbecbc2f4",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/icons_v2/stat_wrench_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 3.9,
-      "after_kb": 3.9,
-      "sha256": "bff6ff91f8a372d5ad100387f705abde7a78dc1509c20679baa1e19f065ac5b4",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/textures/items/alcohol.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
@@ -6459,9 +5669,9 @@
       "file": "assets/textures/items/explosive.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 2.4,
-      "after_kb": 2.4,
-      "sha256": "2997c785dbd846884bf0def4096ba747f916881f503a826c1f6a4b8f7c750568",
+      "before_kb": 2.8,
+      "after_kb": 2.8,
+      "sha256": "89f3cad191ff9424b620208253e06e395a3c6f7c4b6a63d5f0c9ae245b995ed6",
       "pass": true,
       "errors": []
     },
@@ -6539,9 +5749,9 @@
       "file": "assets/textures/items/icon_ammo.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "33a2d753e88104adfc7e50fb5205d2478b376eaf0fbe4a643a31fa52c1154056",
+      "before_kb": 3.1,
+      "after_kb": 3.1,
+      "sha256": "548ce0f6b954b591d4f4e8bdeb4e2607299f62578a6920d38511f17b4527688c",
       "pass": true,
       "errors": []
     },
@@ -6549,9 +5759,39 @@
       "file": "assets/textures/items/icon_battery.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "f95c87923920872977e6213ebd9430363f989697a37b2840dbc7ff73bed76cbc",
+      "before_kb": 2.5,
+      "after_kb": 2.5,
+      "sha256": "79c3ad4640e4260fde0021ec4ef41e1e22cb9df916127f1b23cdb39f144fab9d",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/items/icon_boot.webp",
+      "dimensions": "128x128",
+      "max_edge": 1024,
+      "before_kb": 3.4,
+      "after_kb": 3.4,
+      "sha256": "16d56d0a072323795f8af1ab0ac3586cbf31e5eb1482031ac5d4128fbe69e231",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/items/icon_drop.webp",
+      "dimensions": "128x128",
+      "max_edge": 1024,
+      "before_kb": 2.5,
+      "after_kb": 2.5,
+      "sha256": "80730707176e7a38e11731d36e7a11c49bfdee65baab17b0d0d27546078e5ca7",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/items/icon_eye.webp",
+      "dimensions": "128x128",
+      "max_edge": 1024,
+      "before_kb": 4.8,
+      "after_kb": 4.8,
+      "sha256": "f0335bd300d34a77b54c5b9700438f54422ea49afd65ea0cfee3bf3fec6c4e7f",
       "pass": true,
       "errors": []
     },
@@ -6559,9 +5799,69 @@
       "file": "assets/textures/items/icon_health.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 1.1,
-      "after_kb": 1.1,
-      "sha256": "0fe7091b8a633c6fb8a7b70c1194a82e8d5024c69ae9913cf58bb3fc2425f58e",
+      "before_kb": 4.1,
+      "after_kb": 4.1,
+      "sha256": "4759192f1a7b385139b241f21e71526e53c9be1a307c22d4a42937030308d1b7",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/items/icon_lamp.webp",
+      "dimensions": "128x128",
+      "max_edge": 1024,
+      "before_kb": 5.1,
+      "after_kb": 5.1,
+      "sha256": "9b31bcc8ef7ff1fd963ab5ce5fc3504c3008261792be36809a475766c832864f",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/items/icon_lock.webp",
+      "dimensions": "128x128",
+      "max_edge": 1024,
+      "before_kb": 3.7,
+      "after_kb": 3.7,
+      "sha256": "624b4970150ad44a44b7dbe1844c021d8749d16a41915484df65e49ea2de5ff3",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/items/icon_match.webp",
+      "dimensions": "128x128",
+      "max_edge": 1024,
+      "before_kb": 4.9,
+      "after_kb": 4.9,
+      "sha256": "8e730f2b75a9478577db1a0baec079daa97766e07c0c09a98c15b093f4a47ef8",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/items/icon_medal.webp",
+      "dimensions": "128x128",
+      "max_edge": 1024,
+      "before_kb": 4.0,
+      "after_kb": 4.0,
+      "sha256": "abb3fca525729baff570fd4aacf196c9c3255bbc9c040da866356f35e27f8c86",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/items/icon_siren.webp",
+      "dimensions": "128x128",
+      "max_edge": 1024,
+      "before_kb": 5.7,
+      "after_kb": 5.7,
+      "sha256": "4bf7275ff511c0be543a4b58cf2dba2c8e09936b2b62c91abae57557c57a0e03",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/items/icon_skull.webp",
+      "dimensions": "128x128",
+      "max_edge": 1024,
+      "before_kb": 3.7,
+      "after_kb": 3.7,
+      "sha256": "a842204e76d632ce9131369e3449430ab34a3a7e2ee0390c1855dbef35e023f0",
       "pass": true,
       "errors": []
     },
@@ -6569,9 +5869,19 @@
       "file": "assets/textures/items/icon_stamina.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 0.8,
-      "after_kb": 0.8,
-      "sha256": "5a147fcef4e8ee400ec11abad6e1029436bc9793ed6e355a4c8789a54ad82ee2",
+      "before_kb": 5.0,
+      "after_kb": 5.0,
+      "sha256": "f297e9ba99a0cdc4bb384889df03328eeed710adb8ea441f5543963805353103",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/items/icon_watch.webp",
+      "dimensions": "128x128",
+      "max_edge": 1024,
+      "before_kb": 5.0,
+      "after_kb": 5.0,
+      "sha256": "23649f852609a8cd91056e7c5670964884dc6118bd9bf19b9d3806d6802f5bc3",
       "pass": true,
       "errors": []
     },
@@ -6779,9 +6089,9 @@
       "file": "assets/textures/items/taser.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 1.8,
-      "after_kb": 1.8,
-      "sha256": "b43172722111c2de8ae2505f5f43b9f5cb7560cf9856adca37f353649c3cad4d",
+      "before_kb": 2.4,
+      "after_kb": 2.4,
+      "sha256": "ed572db41cab6b54708ab716ef2abff76010b6090c8486db7e2a1d9e9e1f99f6",
       "pass": true,
       "errors": []
     },
@@ -6796,12 +6106,12 @@
       "errors": []
     },
     {
-      "file": "assets/textures/items/transformer.png",
+      "file": "assets/textures/items/transformer.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "0d481bf7da994e2c1242a4ed0a45819b7472719c6bf9abf72f5886b2b3797ef4",
+      "before_kb": 5.0,
+      "after_kb": 5.0,
+      "sha256": "5bb06e7671c50eebb7aeb2024b1cf1bfd97fd5cc9d986b21e19ded803ae44df1",
       "pass": true,
       "errors": []
     },
@@ -7576,142 +6886,12 @@
       "errors": []
     },
     {
-      "file": "assets/textures/picto_v2/difficulty_calm_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "5b6c82b590ab7cd9cebdb948563929b43036355c54060e9140af70d87d4d1ec7",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/picto_v2/difficulty_hard_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "042267431b21ce437db016a78f3b65ef943c6d38aa3256c7099c9eff5853d825",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/picto_v2/difficulty_normal_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "5c0fdfacb2e749abc3a98d354ed3291a02b0d666a9d7f20c835da7d7ae6d052f",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/picto_v2/gesture_doubletap_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "f26f96431be06f8397cdcbc95f4693ece7b403ee596ed415e33bdbc58210bfe6",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/picto_v2/gesture_drag_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "5f42e35d7c7ad8509a9c50dc3f88707893c522cb417c5b53e0065c19dd09acea",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/picto_v2/gesture_hold_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "f1e78f73c8739006ab20926819b4804c323b80ae9cb923fc903a5937697f3124",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/picto_v2/gesture_look_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "b6d97e972d1edf19f4bb030f3320b585e8ebdee044cd3d03a783fd4fc97e5356",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/picto_v2/gesture_swipe_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "0bfbf90fe2f2a7aee1cb3dbeaf46c983a3a0501c7a24dcca0efe6770c3324478",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/picto_v2/gesture_tap_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "2be2a8df1ad0ff737cde4a3196a4e79b42149a69126a1cee0ef8d7191658bbc5",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/picto_v2/threat_critical_48.png",
-      "dimensions": "48x48",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "5e0f9fe641a2b9897639f7e7357d96abb4fe1c2610c7ffd7386cc8c217459510",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/picto_v2/threat_high_48.png",
-      "dimensions": "48x48",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "05d60b0fd809f0703f5c3eae14ae4a06af0cfd5805fb5f10351fa795af23d38f",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/picto_v2/threat_low_48.png",
-      "dimensions": "48x48",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "55b3bb929cc836be3334108581908821a9b35bf60e416cf6a94ac8463c79c75d",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/picto_v2/threat_med_48.png",
-      "dimensions": "48x48",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "670da0ab806212a8ac47e824c93492021a446c76baf6c4ebe1201055192b08c5",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/textures/portraits_v2/boss_full_512x768.webp",
       "dimensions": "512x768",
       "max_edge": 1024,
-      "before_kb": 19.3,
-      "after_kb": 19.3,
-      "sha256": "1eff341d462e013a15c8df4e5288209b09893008e4a0e3250e56d3193ff33cf3",
+      "before_kb": 35.5,
+      "after_kb": 35.5,
+      "sha256": "dd74091de9f622c62dc9fe1763500df2232c3c8aaa7a262ed77e5307573c4b4f",
       "pass": true,
       "errors": []
     },
@@ -7719,9 +6899,9 @@
       "file": "assets/textures/portraits_v2/brute_full_512x768.webp",
       "dimensions": "512x768",
       "max_edge": 1024,
-      "before_kb": 20.4,
-      "after_kb": 20.4,
-      "sha256": "785cb0b7ec1ce6f369e527341ef83064d475b6a1834cd3271c719d41c632d5e1",
+      "before_kb": 58.6,
+      "after_kb": 58.6,
+      "sha256": "bb6bace2b2f1ef650851044338fe63cdc6ff92575d556ad91a7b44f93c9c312a",
       "pass": true,
       "errors": []
     },
@@ -7729,9 +6909,9 @@
       "file": "assets/textures/portraits_v2/burner_full_512x768.webp",
       "dimensions": "512x768",
       "max_edge": 1024,
-      "before_kb": 14.3,
-      "after_kb": 14.3,
-      "sha256": "2703f45057705c137ccb14be1a6d9c57d18fc01c36aa36b671072cd17fcb5dab",
+      "before_kb": 40.5,
+      "after_kb": 40.5,
+      "sha256": "3af12788611b1313b323eef2533b3ce800b141a8e54641d96d0f97e1f6cf61b3",
       "pass": true,
       "errors": []
     },
@@ -7739,9 +6919,9 @@
       "file": "assets/textures/portraits_v2/crawler_full_512x768.webp",
       "dimensions": "512x768",
       "max_edge": 1024,
-      "before_kb": 8.6,
-      "after_kb": 8.6,
-      "sha256": "9ba0084ec967d2e4e373c138dd46b086ae80e37951a7349b7eb23857807351c6",
+      "before_kb": 35.9,
+      "after_kb": 35.9,
+      "sha256": "db20032a6735968f89832ab6d22c46bd5b677937627fb221466f978b086c7baf",
       "pass": true,
       "errors": []
     },
@@ -7749,9 +6929,9 @@
       "file": "assets/textures/portraits_v2/destroyer_full_512x768.webp",
       "dimensions": "512x768",
       "max_edge": 1024,
-      "before_kb": 17.8,
-      "after_kb": 17.8,
-      "sha256": "b626c00dc66ca6f1fb7b37c1980c936999676da580287720d6c0793e5d39f001",
+      "before_kb": 62.0,
+      "after_kb": 62.0,
+      "sha256": "b16ab589400c08b0c07114907acc890a2f99c955f96c521906234953db5aced4",
       "pass": true,
       "errors": []
     },
@@ -7759,9 +6939,9 @@
       "file": "assets/textures/portraits_v2/hound_full_512x768.webp",
       "dimensions": "512x768",
       "max_edge": 1024,
-      "before_kb": 6.9,
-      "after_kb": 6.9,
-      "sha256": "d7818e1e9e9f52939517ecb96ec513efbacbf11221a387d18dc7dd5f9d810901",
+      "before_kb": 35.0,
+      "after_kb": 35.0,
+      "sha256": "678944d6835059188d9282a2bdef9c08e7b3640564a9d5ce85fdb7a55598663f",
       "pass": true,
       "errors": []
     },
@@ -7769,9 +6949,9 @@
       "file": "assets/textures/portraits_v2/hunter_full_512x768.webp",
       "dimensions": "512x768",
       "max_edge": 1024,
-      "before_kb": 17.6,
-      "after_kb": 17.6,
-      "sha256": "143553539f34c9c50116bf690f3a61b3632b2756a2b26dfa4485e08f1dd9549a",
+      "before_kb": 43.9,
+      "after_kb": 43.9,
+      "sha256": "d5a31637e8d792063de2ca63c71d172804c3094fcbdd28b9df0d098735e65304",
       "pass": true,
       "errors": []
     },
@@ -7779,9 +6959,9 @@
       "file": "assets/textures/portraits_v2/rotter_full_512x768.webp",
       "dimensions": "512x768",
       "max_edge": 1024,
-      "before_kb": 16.3,
-      "after_kb": 16.3,
-      "sha256": "4c9322d404f07737b042b96a95c3a3d09b06d684bcbd0eacec8de5d87cc4c988",
+      "before_kb": 42.0,
+      "after_kb": 42.0,
+      "sha256": "f53e00594fb5dccdfa380d3445712642b6f764d5bf98e2533bfe0c32f90d12d4",
       "pass": true,
       "errors": []
     },
@@ -7789,9 +6969,9 @@
       "file": "assets/textures/portraits_v2/shadow_full_512x768.webp",
       "dimensions": "512x768",
       "max_edge": 1024,
-      "before_kb": 14.8,
-      "after_kb": 14.8,
-      "sha256": "046502c8bae47639cafb1b4962af5b624fb420357e0b94e1f80fae6f1798e1e7",
+      "before_kb": 39.1,
+      "after_kb": 39.1,
+      "sha256": "e5656ba0506c367a73add61b73510117bcd8dfdd123d0d3249656e4ad9998ccc",
       "pass": true,
       "errors": []
     },
@@ -7799,9 +6979,9 @@
       "file": "assets/textures/portraits_v2/sharpshooter_full_512x768.webp",
       "dimensions": "512x768",
       "max_edge": 1024,
-      "before_kb": 10.9,
-      "after_kb": 10.9,
-      "sha256": "e35d5e93f9b81d826d78d7b2c176e563c432a08fc1776e1df984b28c11a92167",
+      "before_kb": 46.7,
+      "after_kb": 46.7,
+      "sha256": "dad16482c42027ac5e51530148796b868ec032c4b14db1a894c8b5f1e2327c8d",
       "pass": true,
       "errors": []
     },
@@ -7809,9 +6989,9 @@
       "file": "assets/textures/portraits_v2/tvar_full_512x768.webp",
       "dimensions": "512x768",
       "max_edge": 1024,
-      "before_kb": 13.9,
-      "after_kb": 13.9,
-      "sha256": "5596aba08fd6cdd58934b3b6056ec72421ec111d4d1034104f065689bdb8bae4",
+      "before_kb": 50.2,
+      "after_kb": 50.2,
+      "sha256": "0e15c3a5d40f28fd2b8a3619574ec6fbdd10fe8fd50fd874c622c511ddf18f21",
       "pass": true,
       "errors": []
     },
@@ -7819,9 +6999,9 @@
       "file": "assets/textures/portraits_v2/watcher_full_512x768.webp",
       "dimensions": "512x768",
       "max_edge": 1024,
-      "before_kb": 12.5,
-      "after_kb": 12.5,
-      "sha256": "4e50ee98865cfbfb3c98d71ffed851f66c0ed51214f46d410e8fc2e82c7ca181",
+      "before_kb": 35.1,
+      "after_kb": 35.1,
+      "sha256": "bba5119f4baf2c645a1f0cd4f905b99b8eefc538636d43d2c9bf6c907469e1c3",
       "pass": true,
       "errors": []
     },
@@ -8067,11 +7247,11 @@
     },
     {
       "file": "assets/textures/screens_v2/survivor_equipment_silhouette.webp",
-      "dimensions": "640x800",
+      "dimensions": "256x512",
       "max_edge": 1024,
-      "before_kb": 13.7,
-      "after_kb": 13.7,
-      "sha256": "22d0372d2ca798384b07b40e2503c65f0e8cc8dc2b0972942ef4374c1085d44d",
+      "before_kb": 17.2,
+      "after_kb": 17.2,
+      "sha256": "51f55dc62c9a4343bf98676790049815b3a94bdc554cad4f6892bf3d8c6cc4a4",
       "pass": true,
       "errors": []
     },
@@ -8182,46 +7362,6 @@
       "before_kb": 16.6,
       "after_kb": 16.6,
       "sha256": "d135d68ee12ec197340febaaf359a86c8ac0e048f7c5eeba5540ff4756bd7f30",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/stages_v2/stage_dark_256x144.webp",
-      "dimensions": "256x144",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "a33253a7a322b7882b068efdd14ee695ce0a43b2081042c879776680e4ca16ba",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/stages_v2/stage_full_256x144.webp",
-      "dimensions": "256x144",
-      "max_edge": 1024,
-      "before_kb": 3.4,
-      "after_kb": 3.4,
-      "sha256": "4c8109931f0f4cb400f776a05def76a7be8e80cff5a18a52053d121cb381a17f",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/stages_v2/stage_partial_256x144.webp",
-      "dimensions": "256x144",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "d6fc7e10a496a39fcfc27691909d918902a256f9a17de59c9cea7d5e58b92bec",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/stages_v2/stage_streets_256x144.webp",
-      "dimensions": "256x144",
-      "max_edge": 1024,
-      "before_kb": 1.3,
-      "after_kb": 1.3,
-      "sha256": "2e35c0c7a6f1d330efbb6fd568f077d1151be15a1829a32a1c7c70fe783c6493",
       "pass": true,
       "errors": []
     },
@@ -8366,96 +7506,6 @@
       "errors": []
     },
     {
-      "file": "assets/textures/touch/help_battery_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 6.2,
-      "after_kb": 6.2,
-      "sha256": "32d54936b4819891acc5cbffcf69cd9237f422f3fd38905857fc980a3aa58817",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/touch/help_controls_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 10.1,
-      "after_kb": 10.1,
-      "sha256": "91bc912f430176a6d25f621eb0576883c762657d32eb0d364f04dc0ac598e289",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/touch/help_puzzle_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 5.2,
-      "after_kb": 5.2,
-      "sha256": "d6dd2a7e4e8b2c597352150284de18e63d20571b471d2b904d472e79153255ae",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/touch/help_stealth_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 7.5,
-      "after_kb": 7.5,
-      "sha256": "2296b63c7c0e21a77f9851f72cffbc87c9e17e6bd4ed65d0790fae0d78d561b7",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/touch/touch_back_128.webp",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "d6e9a627a5227002c60d90321f9f8d7dd5ef64531cfc6e3a46a7ae351c72033c",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/touch/touch_interact_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "412b81c023d4960ff37ef84e2ce7e25ba18b06e32a0d161109b4ccb6ac3ffad6",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/touch/touch_joy_base_256.png",
-      "dimensions": "256x256",
-      "max_edge": 1024,
-      "before_kb": 2.0,
-      "after_kb": 2.0,
-      "sha256": "81d3c4ab736a1ab61dd37b5328b4f7a4d9f725de61e0cd21803cc46d1bfcd9b4",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/touch/touch_joy_knob_256.png",
-      "dimensions": "256x256",
-      "max_edge": 1024,
-      "before_kb": 1.4,
-      "after_kb": 1.4,
-      "sha256": "e6ba565327a665d24a64ffa2bac7f88248993ea2cb168507fbdcbd135e5d49e0",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/touch/touch_pause_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "427aa2d9ad19e3ab6a5a704840088aa176df1fcf608d57d3435165fec9b68d02",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/textures/ui/bar_battery.png",
       "dimensions": "200x16",
       "max_edge": 1024,
@@ -8466,102 +7516,12 @@
       "errors": []
     },
     {
-      "file": "assets/textures/ui/bar_fill_brass_256x24.webp",
-      "dimensions": "256x24",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "ba45313480eb911df40348b841b52d10cffbaeca53ec2fd7b67702a172b0c7f5",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/bar_fill_ember_256x24.webp",
-      "dimensions": "256x24",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "3c67e8e1423659a91f72edfc1b70b6c03356946a746c9c8fa0d2b0bf9e278307",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/bar_fill_green_256x24.webp",
-      "dimensions": "256x24",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "77359d4e5eb3d5105b524f8b3200fe73a4a35820ed38de4b64eae250b9c254db",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/bar_frame_256x24.png",
-      "dimensions": "256x24",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "3c6257a5f8421ad774beb91215e3d195a83b9975370cb2989dcc23e5e729abdf",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/bar_health.webp",
-      "dimensions": "200x16",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "b94e19c5ea71fafcfac72aa13c594852e72f9ca042de096b4957656382cd3637",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/bar_stamina.webp",
-      "dimensions": "200x16",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "b3797d25fe1e4605b0face7371400f2408fbeba32363c10f3a5070e9a71ff33a",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/textures/ui/btn_action_128.png",
       "dimensions": "128x128",
       "max_edge": 1024,
       "before_kb": 0.7,
       "after_kb": 0.7,
       "sha256": "bd9aeaaeeb000b2cbc8affdd71f06c5cae2a5d1483ba35ae6783a487f504d7db",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/btn_action_pressed_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "c375722c3ee2152bf50b6ecc4300e47557cc4c5ce534fdd35c41fd54ae2347bf",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/btn_crouch_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "8a198031a9b6fcd41437b8e2863cd9c76ec6eef2c0e430ca3c281f2be079f591",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/btn_crouch_pressed_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "136a43a8c1b8030492f8f619f9a156ec5396117f1738d0c430fbdbea458701ae",
       "pass": true,
       "errors": []
     },
@@ -8586,36 +7546,6 @@
       "errors": []
     },
     {
-      "file": "assets/textures/ui/btn_dodge_pressed_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "ae5f1f02bd0f91c3f82d70823025ce0fa7e98dd4ec10d1b853df5d59df60bea9",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/btn_flashlight_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "d6f3680e38b32dda260f358f24cce2c9ae6d510a1b7cde26bce78b84522cb00a",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/btn_flashlight_pressed_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "0d2b01ffcc870b754e9307127be44153a1b41e0eedce259831488eed061ae5f0",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/textures/ui/btn_hover.png",
       "dimensions": "64x32",
       "max_edge": 1024,
@@ -8632,16 +7562,6 @@
       "before_kb": 0.7,
       "after_kb": 0.7,
       "sha256": "4b8524ffde742a8ef176e025fc3beaf4631ce65b1905c90b7d560a141d5ac4f5",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/btn_jump_pressed_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "5d9f1a4e731b9309cdae22c2ce4c85f4986b71cbcf03d82879bc2ae60ba54ea0",
       "pass": true,
       "errors": []
     },
@@ -8686,32 +7606,12 @@
       "errors": []
     },
     {
-      "file": "assets/textures/ui/crosshair_dot.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "b5864fd35e23ae17ddc0876e28117f316c264b4c3dcd3962d491d2ac41c0661d",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/textures/ui/hitmarker_64.png",
       "dimensions": "64x64",
       "max_edge": 1024,
       "before_kb": 0.4,
       "after_kb": 0.4,
       "sha256": "fdfc881d80831ee9294e6066ca65cc17236d396be18e89a788800cb837ac8ae7",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/interact_icon_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "ff5a1f8f2d122e1f767a48e33f4fc02b9412fa6e516843e488a10d89a583f3be",
       "pass": true,
       "errors": []
     },
@@ -8736,16 +7636,6 @@
       "errors": []
     },
     {
-      "file": "assets/textures/ui/progress_fill.webp",
-      "dimensions": "200x20",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "6f5438d438599c5a65a90a5f0faacef25aa6b4bde0aa95f74c34df2d6a565894",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/textures/ui/progress_frame.png",
       "dimensions": "200x20",
       "max_edge": 1024,
@@ -8756,212 +7646,12 @@
       "errors": []
     },
     {
-      "file": "assets/textures/ui/rarity_common.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "a31f845888b62c126551505af3cf90bc1af3f14349cbc15db59b874da1cd5ac1",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/rarity_epic.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "5c4f7112fe9a661914f0a81a9416bc0696cffbe29ad54bed3f3cee01b07d1e61",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/rarity_rare.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "920f2e3869b041bc42ea45c625b831a8c9251769a534675a9e07fa99f32cae76",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/save_icon_brass_64.png",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "85243ced2784eb2cd05ff61b2e64fb3b8e6909ad05de200901af677833346165",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/slot_frame_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "d681aabe0514e6b569ef0753f3d4695a67fd1ffd7d6b40fb4513f852df3da389",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/status_bleed.png",
-      "dimensions": "32x32",
-      "max_edge": 1024,
-      "before_kb": 2.1,
-      "after_kb": 2.1,
-      "sha256": "999caffa412fa3e7cd74ad0778cf013dcf219a8544356965e3e3873c61b08920",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/status_burn.png",
-      "dimensions": "32x32",
-      "max_edge": 1024,
-      "before_kb": 2.3,
-      "after_kb": 2.3,
-      "sha256": "b1fdf09c89fb54bdc2b4407373459e6764eb172c18fe3ae65036da2b6fba1a02",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/status_poison.png",
-      "dimensions": "32x32",
-      "max_edge": 1024,
-      "before_kb": 2.2,
-      "after_kb": 2.2,
-      "sha256": "31f25f71e7b2ec39337db03cdbdf5c00f71fbc73a08a1d8f6c4bc1d960b10ae9",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/status_slow.png",
-      "dimensions": "32x32",
-      "max_edge": 1024,
-      "before_kb": 2.3,
-      "after_kb": 2.3,
-      "sha256": "1c57b0bbf9b48e1b5dc4ead5e010204af6209498b259700797620e60706afb70",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/status_stun.png",
-      "dimensions": "32x32",
-      "max_edge": 1024,
-      "before_kb": 2.2,
-      "after_kb": 2.2,
-      "sha256": "56762cd8a5d25231b640ceaab03a2a6f4b184b82300654199b71061aa57ee67b",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/textures/ui/tooltip_panel.png",
       "dimensions": "256x128",
       "max_edge": 1024,
       "before_kb": 0.6,
       "after_kb": 0.6,
       "sha256": "a731c535f59a9a7210c77e77aa2b6cbf6a844a2d9bd70a95a3148754ee898aba",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/ui_corner_accent.png",
-      "dimensions": "24x24",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "f7ec3de1d7a7716327a16911f9f136aae5ee46417fa5ca1e80c63ca177648cdf",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui/ui_divider_brass.png",
-      "dimensions": "128x4",
-      "max_edge": 1024,
-      "before_kb": 0.1,
-      "after_kb": 0.1,
-      "sha256": "c329d9b3582fa02431d84fa16382dfeec38973eb6d52d792afe50fc37d2c2820",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_craft/btn_disabled_9slice.webp",
-      "dimensions": "96x48",
-      "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "5878b6146be235f642f6d6f775d4afaf81d33235ac14f4a127ded3b8f6a3dd63",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_craft/btn_hover_9slice.webp",
-      "dimensions": "96x48",
-      "max_edge": 1024,
-      "before_kb": 0.1,
-      "after_kb": 0.1,
-      "sha256": "879c7d3cb2b05242c77596d805e7e4cf60142e0af9b9dabd9b3e038d52d736fd",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_craft/btn_normal_9slice.webp",
-      "dimensions": "96x48",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "11c4fc1439b67aee7b65fc91db13e963e66a48b82a7720caff72e04cca895960",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_craft/btn_pressed_9slice.webp",
-      "dimensions": "96x48",
-      "max_edge": 1024,
-      "before_kb": 0.1,
-      "after_kb": 0.1,
-      "sha256": "9fafec65d5a2fc7ee392dd41774da1594bec16b8c65b4cbbb1867731d7e7fda2",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_craft/hud_bar_fill_amber.webp",
-      "dimensions": "64x16",
-      "max_edge": 1024,
-      "before_kb": 0.1,
-      "after_kb": 0.1,
-      "sha256": "8896bb3f3683961f5e0878de686a77ffb62eb7b5308e69160b4570e7d945f517",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_craft/hud_bar_fill_cold.webp",
-      "dimensions": "64x16",
-      "max_edge": 1024,
-      "before_kb": 0.1,
-      "after_kb": 0.1,
-      "sha256": "3d8ced7d2e19e55af32802e778d866c412008ffa032b7abe314f671d0774a228",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_craft/hud_bar_fill_rust.webp",
-      "dimensions": "64x16",
-      "max_edge": 1024,
-      "before_kb": 0.1,
-      "after_kb": 0.1,
-      "sha256": "56fbb181b8f73385e83a0b3b063470357d821dde400990a9fbe853629ee00b21",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_craft/hud_bar_frame_9slice.webp",
-      "dimensions": "128x24",
-      "max_edge": 1024,
-      "before_kb": 0.1,
-      "after_kb": 0.1,
-      "sha256": "9800c872ef02051a5bca3ea5d12a6810752c405e3f92ee36c7f11a774a416130",
       "pass": true,
       "errors": []
     },
@@ -8996,16 +7686,6 @@
       "errors": []
     },
     {
-      "file": "assets/textures/ui_craft/icon_warmth_64.webp",
-      "dimensions": "64x64",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "c89dbe6f2d8592e36a213b84589a4404d8605f7279dfaf0998f0982b1f28e1a2",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/textures/ui_craft/menu_ui_panel_9slice.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
@@ -9016,32 +7696,12 @@
       "errors": []
     },
     {
-      "file": "assets/textures/ui_craft/panel_dark_9slice.webp",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.1,
-      "after_kb": 0.1,
-      "sha256": "a8465f1cb63cb182ecd81520a007b246e3d034488ffed2a4606428d485b6d76a",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_craft/quickslot_craft_72.webp",
-      "dimensions": "72x72",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "d4b4e4cab62ca4e1a11246008643dcee9f991970cd358553b217e82feb654a36",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/textures/ui_craft/touch_aaa/hud_etch_atlas.webp",
-      "dimensions": "640x896",
+      "dimensions": "1024x768",
       "max_edge": 1024,
-      "before_kb": 99.1,
-      "after_kb": 99.1,
-      "sha256": "52077735dbc32baaf40e10071d69e786caf4f04b6f8b5429e7f5da355e330a0d",
+      "before_kb": 181.5,
+      "after_kb": 181.5,
+      "sha256": "706ef6b4719a3f962f8f5764aa6bf2bff68f51664ea057bff49b3dae143dc0d4",
       "pass": true,
       "errors": []
     },
@@ -9052,256 +7712,6 @@
       "before_kb": 1.5,
       "after_kb": 1.5,
       "sha256": "6d50bb27fbb4b2844cac93467383d03590db7e854b363621fd2835954145270d",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/bar_fill_amber_256x8.png",
-      "dimensions": "256x8",
-      "max_edge": 1024,
-      "before_kb": 0.1,
-      "after_kb": 0.1,
-      "sha256": "6a065dabac516a3c74484d3402e9ae48ba24f27a6220e82e1a050f384ad9430b",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/bar_fill_brass_256x8.png",
-      "dimensions": "256x8",
-      "max_edge": 1024,
-      "before_kb": 0.1,
-      "after_kb": 0.1,
-      "sha256": "1d4051c84b58074f1f5a1cc5a72925935316836c0e95b7a1fe7151dcca96608b",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/bar_fill_green_256x8.png",
-      "dimensions": "256x8",
-      "max_edge": 1024,
-      "before_kb": 0.1,
-      "after_kb": 0.1,
-      "sha256": "5eefa4a20651e2fbd64882b62bc8bb08bc816d83e40e63f20d798e1a9b6be568",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/bar_fill_red_256x8.png",
-      "dimensions": "256x8",
-      "max_edge": 1024,
-      "before_kb": 0.1,
-      "after_kb": 0.1,
-      "sha256": "c27abaa48c125ce993b902e5ef6ae6fa888ce1c27dce2b7977e961a38a37457e",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/btn_primary_disabled_256x64.webp",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "4f38c8e0bbd688d068e717cfe48234e071e1d065c325ae12fcad27d4ea75593f",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/btn_primary_hover_256x64.png",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "c6d2f6f659f04a31598069b58c8e3530e03dca9b1c235ba7bd3b1722cbe9ac02",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/btn_primary_normal_256x64.png",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "5060a8606888ae98109fb6334b50a7b528bb7dda7579e91721ab5b891eb9ca29",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/btn_primary_pressed_256x64.png",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "035cff02a6b0947a86033beadea8e3a53db41c6f759267133b227e33125a0069",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/btn_secondary_disabled_256x64.png",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.3,
-      "after_kb": 0.3,
-      "sha256": "9ffcec3f94c238dca38e581bb752d251e7964f68f9829969ee22b256e2a9aca8",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/btn_secondary_hover_256x64.webp",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "221612c359858430d7d0a3d47b409c9aafd76919249228c933b2ba43a4c1b6da",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/btn_secondary_normal_256x64.png",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "bbaee9a3d858b31719dbeab9129dc5915162ae075a67b65380f451d16ffecadc",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/btn_secondary_pressed_256x64.webp",
-      "dimensions": "256x64",
-      "max_edge": 1024,
-      "before_kb": 0.5,
-      "after_kb": 0.5,
-      "sha256": "1a1a644eee2f409893329d87d8f3ac13ec8568abbb26b9188dc40f9b0f34abb9",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/coin_1200.png",
-      "dimensions": "192x192",
-      "max_edge": 1024,
-      "before_kb": 1.1,
-      "after_kb": 1.1,
-      "sha256": "94a094a28380ed43cc5faf24e97749d2967140d9058d528b2483115f0b3ed5c5",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/coin_2500.png",
-      "dimensions": "192x192",
-      "max_edge": 1024,
-      "before_kb": 1.8,
-      "after_kb": 1.8,
-      "sha256": "f0365442df6165380de3fbff58067d643f2fd1bcb269fc8e5814a0111efa79cf",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/coin_500.png",
-      "dimensions": "192x192",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "d0100401daac4ebc85e3e79eaf26fac1f9999f24768c8afea4ac150b0c6c90d3",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/coin_6000.png",
-      "dimensions": "192x192",
-      "max_edge": 1024,
-      "before_kb": 2.8,
-      "after_kb": 2.8,
-      "sha256": "7aad16f1a58b49734ff4ad6c0dd4ff32a178f07b31700453627cab82fde85cc5",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/equip_slot_v2_96.png",
-      "dimensions": "96x96",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "d2150f1bc4fb544f55961fc4a2ad74344262834950e8d1fd4eb72d1ac6cc827f",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/flashlight_render_512.webp",
-      "dimensions": "512x512",
-      "max_edge": 1024,
-      "before_kb": 4.9,
-      "after_kb": 4.9,
-      "sha256": "c301bb3d5f605ad0eb92477f5b48c7525be34dd77e5cd5e882e6e1da96ef9170",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/hex_amber_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "8b319e438d28f711ec8ecea43e00dff85150afa8e8984040b0dab8435efe320b",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/hex_green_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "badae26dfc05dacf265ea07a8054736050f8bd85945811804ccf354cb09cf007",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/hex_grey_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "6e6b6b5a74d89c97d5133ca758216ec2efb278bba8703e33f2fcdc0f5c2ca56e",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/hex_locked_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.7,
-      "after_kb": 0.7,
-      "sha256": "1eab8caa64e9c0965f55c795a76e95864cc824da7fb5d5b441a9e76a2b7af927",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/hex_red_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "ee4e5845da158f13e8005d9d18533bf99ae07cd81521057457e40ceee7d33f49",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/panel_olive_256.webp",
-      "dimensions": "256x256",
-      "max_edge": 1024,
-      "before_kb": 0.6,
-      "after_kb": 0.6,
-      "sha256": "892817cf65deca73b9b833fa93165f4952e547855310f5665b1de467e44286b5",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/panel_small_128.png",
-      "dimensions": "128x128",
-      "max_edge": 1024,
-      "before_kb": 0.4,
-      "after_kb": 0.4,
-      "sha256": "efa3ab347a072f989ec254b563ba1c8a06a14a357e039a0cc66f88923ce7a1c5",
       "pass": true,
       "errors": []
     },
@@ -9322,66 +7732,6 @@
       "before_kb": 0.3,
       "after_kb": 0.3,
       "sha256": "fd97517379f31734f5f44c1cb4ef52e2f9f5314b40d47994a96c60cd840637bc",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/tab_active_128x32.png",
-      "dimensions": "128x32",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "0bd35fd2066be9c4fcf4830cd1a1cf5f08ab412e3aae0a01be37a179d453a059",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/tab_normal_128x32.png",
-      "dimensions": "128x32",
-      "max_edge": 1024,
-      "before_kb": 0.2,
-      "after_kb": 0.2,
-      "sha256": "8cc41ddc285fac4e730191f70c047bb2356da9ce26a73af93dd8e21a8119daab",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/weather_fog_256x144.webp",
-      "dimensions": "256x144",
-      "max_edge": 1024,
-      "before_kb": 2.1,
-      "after_kb": 2.1,
-      "sha256": "774e841470236007dc96a9651003f6e3c10163e3a6eb81e17d4b963fe56796c7",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/weather_rain_256x144.png",
-      "dimensions": "256x144",
-      "max_edge": 1024,
-      "before_kb": 1.2,
-      "after_kb": 1.2,
-      "sha256": "31c0f28b57cf7f1214bcc1df8fc660c90b0e1a357730fabfda9921928e6ea218",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/weather_storm_256x144.png",
-      "dimensions": "256x144",
-      "max_edge": 1024,
-      "before_kb": 1.5,
-      "after_kb": 1.5,
-      "sha256": "88144b205c7076c9ec3d22c105d04dc60e15a23b9efda8e2c9ab5e95bef6d2ab",
-      "pass": true,
-      "errors": []
-    },
-    {
-      "file": "assets/textures/ui_v2/weather_wind_256x144.png",
-      "dimensions": "256x144",
-      "max_edge": 1024,
-      "before_kb": 0.9,
-      "after_kb": 0.9,
-      "sha256": "48f8e3b0fed7ebae6678cfa03ae8e2f1c36663b52c9f1977d20969523dc76013",
       "pass": true,
       "errors": []
     },

@@ -30,6 +30,7 @@ func _run() -> void:
 	player = preload("res://scenes/player/player_3d.tscn").instantiate()
 	add_child(player)
 	player.set_physics_process(false)
+	_torch_hand()
 	_photo_daily()
 	_modifiers()
 	_events()
@@ -39,6 +40,49 @@ func _run() -> void:
 	_hints()
 	print("WORLD_C47 failures=%d checks=%d" % [failures, checks])
 	GameManager.quit_game(0 if failures == 0 else 1)
+
+
+## The torch hangs a hand under the eye, standing and crouched, and a shot lights the ground round its beam.
+func _torch_hand() -> void:
+	var eye := Camera3D.new()
+	eye.set_script(preload("res://scripts/core/camera_follow_3d.gd"))
+	add_child(eye)
+	eye.set_process(false)
+	eye.set_physics_process(false)
+	player._fps_cam = eye
+	for crouched: bool in [false, true, false]:
+		player._crouch_toggled = crouched
+		for _i in 60:
+			player._update_crouch_body(0.05)
+		var over: float = player.flashlight_pivot.position.y - float(eye.fps_eye_height)
+		_check(is_equal_approx(over, -0.25), "the torch is %.2f m from the eye, crouched %s" % [over, crouched])
+		_check(float(eye.fps_eye_height) < 0.55 if crouched else float(eye.fps_eye_height) > 0.85, "the eye follows the crouch key")
+	player._fps_cam = null
+	eye.free()
+	var flare := preload("res://scripts/effects/muzzle_flare.gd")
+	var gun := flare.new()
+	gun.setup(&"pistol")
+	add_child(gun)
+	gun.fire(1.0)
+	_check(is_equal_approx(flare.street_glow, 1.0), "a shot opens the dark edge of the beam")
+	gun._process(0.0)
+	for _i in 12:
+		gun._process(0.02)
+	_check(is_zero_approx(flare.street_glow), "the dark edge closes after the shot")
+	gun.fire(1.0)
+	gun.free()
+	_check(is_zero_approx(flare.street_glow), "a gun put away in mid shot leaves no open edge")
+	var film: CanvasLayer = preload("res://scripts/post_process_overlay.gd").new()
+	add_child(film)
+	var fire := OmniLight3D.new()
+	fire.add_to_group(&"open_fire")
+	add_child(fire)
+	fire.global_position = Vector3(0, 0, -20)
+	_check(is_zero_approx(film._open_fire(Vector3.ZERO)), "a far fire leaves the beam its dark edge")
+	fire.global_position = Vector3(0, 0, -5)
+	_check(is_equal_approx(film._open_fire(Vector3.ZERO), 1.0), "a near fire opens it")
+	fire.free()
+	film.free()
 
 
 func _photo_daily() -> void:

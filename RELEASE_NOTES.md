@@ -9,7 +9,12 @@ Android version `2.0.0` · `versionCode 21`.
 ### Cycle 47 changes
 
 - **Touch controls:** Fire, Reload, Flashlight, Crouch, Sprint and Interact were drawn again as one family of plain, sharp signs on dark smoked glass with a hairline rim. A pressed button clears and its rim turns bright, Fire answers in ember, and the torch is warm only while it burns. Reload has a button of its own that shows up when the magazine is not full. The six quick slots, the bag and the joystick follow the same quiet palette.
+- **Pictures:** every sign in the menus and on the screen is now a painted object in the style of the item pictures: heart, lungs, battery and rounds, the skills, the city map, statistics, help, notices, status effects and the survivor in the backpack window. The flat signs are gone from the game.
+- **Health, breath and torch charge:** glass tubes with a lit liquid inside. A pale trail shows what a hit has just cost you.
+- **Colour and light:** a new film look with golden lamp light, cool shadows and deeper colours in every district. The dark stays fully dark.
+- **City map:** each place now has the sign of its own district. Several were mixed up before.
 - **Creatures:** all twelve kinds got eyes that throw light back. They glint in the torch beam and under a street lamp and are black in the dark. The hides show veins, drawn muscle, bruises and dark wet blood. Each kind holds itself and breaks its movement in its own way, trembles before it strikes, and the Tvar rears up. All twelve portraits in the Threat Files were shot again.
+- **Shots and fire at night:** a shot now lights the gun, the ground and what stands in front of you even with the torch on, and so does a burning bottle or a makeshift lamp close by. Before, the dark edge of the torch beam hid them.
 - **Eye height:** you now see the street from 1.7 m above the ground. It was 2.5 m, because the height was counted from the middle of the body, so doors were too low and the creatures looked small.
 - **Archive:** the pause menu now says Archive (Архив) like the rest of the game.
 - **Items that did little now work:** the cleaning rag wipes the rain off your view, the serum restores all health, a repair kit replaces one missing part at a power box, and a placed lamp stands on the ground and gives light for a minute. The pack says what each item does.

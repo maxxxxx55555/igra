@@ -19,6 +19,8 @@ const PROFILES := {
 const REACH_M := 9.0
 
 static var _mesh: ArrayMesh
+## How much light the last shot throws on the street now, 0 to 1. The dark edge of the torch beam lets go by as much (post_process_overlay.gd).
+static var street_glow := 0.0
 
 var _star: MeshInstance3D
 var _light: SpotLight3D
@@ -66,6 +68,11 @@ func _enter_tree() -> void:
 	_leave_budget.call_deferred()
 
 
+func _exit_tree() -> void:
+	if is_processing():
+		street_glow = 0.0
+
+
 ## Two frames of light: it does not queue for a slot with the lamps, and nobody hunts by it. The limiter signs a light up as it enters.
 func _leave_budget() -> void:
 	_light.remove_from_group(_LIMITER.GROUP)
@@ -110,12 +117,14 @@ func _process(delta: float) -> void:
 	_show(glow, maxf(glow, tail))
 	if glow <= 0.0 and tail <= 0.0:
 		_light.visible = false
+		street_glow = 0.0
 		set_process(false)
 
 
 func _show(glow: float, light := 1.0) -> void:
 	_mat.set_shader_parameter(&"heat", glow)
 	_light.light_energy = _profile.z * light * (0.72 if _burst > 0.0 else 1.0)
+	street_glow = light if _light.visible else 0.0
 
 
 ## A square that faces the shooter and two crossed leaves along the barrel, one metre each.

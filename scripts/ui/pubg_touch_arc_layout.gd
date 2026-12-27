@@ -40,7 +40,7 @@ const EMBER_RIM := Color("#ffa25c", 0.95)
 const RIM_INSET: float = 0.055  # the glass ends this share of the key inside its square
 
 const CELL_PX: float = 128.0
-const CELL_COLUMNS: int = 5
+const CELL_COLUMNS: int = 8
 ## The highest a third button of the right column may reach on a small phone: the card with the task ends above it.
 const COLUMN_TOP: float = 0.367
 ## How far the card with the task reaches in from the right on such a phone, in its own pixels, with a gap.
@@ -48,7 +48,7 @@ const CARD_SIDE: float = 152.0
 const CELLS: Array[StringName] = [&"BtnAttack", &"BtnInteract", &"BtnStealth", &"BtnSprint", &"BtnFlash", &"BtnUV", &"BtnStrobe", &"BtnInventory",
 	&"BtnPause", &"LogToggle", &"BtnMelee", &"BtnDodge", &"BtnReload", &"BtnJump", &"BtnWheel", &"BtnWorkbench", &"MapButton", &"Slot", &"SlotHeld", &"BtnFlashOn",
 	&"Item_pistol", &"Item_rifle", &"Item_shotgun", &"Item_flashlight", &"Item_battery", &"Item_battery_l2", &"Item_medkit", &"Item_molotov",
-	&"Item_firework", &"Item_noise_bomb", &"Item_serum", &"Item_lockpick", &"Item_makeshift_lamp", &"Item_repair_kit", &"Item_rag_cloth", &"Item_scrap"]
+	&"Item_firework", &"Item_noise_bomb", &"Item_serum", &"Item_lockpick", &"Item_makeshift_lamp", &"Item_repair_kit", &"Item_rag_cloth", &"Item_scrap", &"", &"Vital_health", &"Vital_charge", &"Vital_breath", &"Vital_ammo"]
 ## No key round these: the picture fills the square that takes the finger.
 const BARE: Array[StringName] = [&"BtnInventory", &"BtnPause", &"LogToggle", &"MapButton"]
 
@@ -72,7 +72,9 @@ static func face(node_name: StringName) -> AtlasTexture:
 		var cell := AtlasTexture.new()
 		cell.atlas = ATLAS
 		cell.region = Rect2(Vector2(index % CELL_COLUMNS, floorf(float(index) / CELL_COLUMNS)) * CELL_PX, Vector2.ONE * CELL_PX)
-		if node_name in BARE:
+		if String(node_name).begins_with("Vital_"):
+			cell.region = cell.region.grow(-6.0)
+		elif node_name in BARE:
 			cell.region = cell.region.grow(-22.0)
 		elif node_name in [&"Slot", &"SlotHeld"] or String(node_name).begins_with("Item_"):  # two pixels to a unit of the slot
 			cell.region = cell.region.grow_individual(-16.0, -8.0, -16.0, -8.0)

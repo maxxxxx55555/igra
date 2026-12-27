@@ -150,8 +150,11 @@ func _build_screen(screen_name: String) -> void:
 	var card_w: float = 560.0
 	var card_h: float = vp.y * 0.7
 	card_h = clampf(card_h, 300, 520)
-	if screen_name in ["FlashlightUpgrade", "Saves"]:
-		card_w = minf(864.0 if screen_name == "Saves" else 712.0, vp.x - 48.0)
+	if screen_name == "FlashlightUpgrade":
+		card_w = minf(912.0, vp.x - 48.0)
+		card_h = minf(696.0, vp.y - 24.0)
+	elif screen_name == "Saves":
+		card_w = minf(864.0, vp.x - 48.0)
 		card_h = minf(552.0, vp.y - 48.0)
 	if screen_name == "Shop":
 		var shop_size: Vector2 = _SHOP_LAYOUT.extent(vp)
@@ -585,73 +588,70 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 		content.remove_child(c)
 		c.queue_free()
 	var branches: Array = FlashlightUpgradeManager.get_all_data()
-	# V2 SKIN WIRING P1: item render, top-right corner, clear of the
-	# coins label and the branch rows below it.
-	var render_path := "res://assets/textures/ui_v2/flashlight_render_512.webp"
-	if ResourceLoader.exists(render_path):
-		var render := TextureRect.new()
-		render.texture = load(render_path)
-		render.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		render.size = Vector2(72, 72)
-		render.position = Vector2(content.size.x - 78, 28)
-		render.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		content.add_child(render)
+	var step := (content.size.y - 76.0) / maxf(1.0, branches.size())  # a row as tall as a finger is wide, also on a small phone
+	var tall := step - 10.0
+	var torch := preload("res://scripts/ui/item_icons.gd").lit(&"flashlight", 176.0)
+	torch.size = Vector2(176, 176)
+	torch.position = Vector2(content.size.x - 178, 44)
+	content.add_child(torch)
 	var coins_lbl := Label.new()
 	coins_lbl.text = LocalizationManager.tf("COINS_AMOUNT", [CoinWallet.get_coins()])
-	coins_lbl.size = Vector2(160, 20)
-	coins_lbl.position = Vector2(content.size.x - 165, 4)
+	coins_lbl.size = Vector2(172, 32)
+	coins_lbl.position = Vector2(content.size.x - 177, 4)
 	coins_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	coins_lbl.add_theme_color_override("font_color", BRASS)
-	coins_lbl.add_theme_font_size_override("font_size", 18)
+	coins_lbl.add_theme_font_size_override("font_size", 24)
 	_apply_outline(coins_lbl)
 	content.add_child(coins_lbl)
 	for i in branches.size():
 		var b: Dictionary = branches[i]
-		var py := 44 + i * 62
+		var py := 6.0 + i * step
 		var lbl := Label.new()
 		lbl.text = String(b["name"])
-		lbl.size = Vector2(192, 48)
-		lbl.position = Vector2(5, py)
+		lbl.size = Vector2(196, tall)
+		lbl.position = Vector2(88, py)
+		var sign := preload("res://scripts/ui/item_icons.gd").lit([&"icon_lamp", &"scope_lens", &"repair_kit", &"flashlight", &"icon_battery"][i % 5], 44.0)
+		sign.position = Vector2(4, py + (tall - 72.0) * 0.5)
+		sign.size = Vector2(72, 72)
+		content.add_child(sign)
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.add_theme_color_override("font_color", STEEL_TEXT)
-		lbl.add_theme_font_size_override("font_size", 18)
+		lbl.add_theme_color_override("font_color", BONE_TEXT)
+		lbl.add_theme_font_size_override("font_size", 24)
 		_apply_outline(lbl)
 		content.add_child(lbl)
 		var lvl: int = int(b["level"])
 		var mx: int = maxi(1, int(b["max"]))
-		var bar_bg := ColorRect.new()
-		bar_bg.color = Color(UnslopThemeStyler.COAL, 0.95)
-		bar_bg.size = Vector2(110, 10)
-		bar_bg.position = Vector2(208, py + 19)
-		content.add_child(bar_bg)
-		var bar_edge := ColorRect.new()
-		bar_edge.color = Color(UnslopThemeStyler.EDGE, 0.9)
-		bar_edge.size = Vector2(112, 12)
-		bar_edge.position = Vector2(207, py + 18)
-		bar_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		content.add_child(bar_edge)
-		content.move_child(bar_edge, bar_bg.get_index())
-		var bar_fill := ColorRect.new()
-		bar_fill.color = ThemeProvider.COLOR_SODIUM
-		bar_fill.size = Vector2(110.0 * float(lvl) / float(mx), 10)
-		bar_fill.position = Vector2(208, py + 19)
-		content.add_child(bar_fill)
+		for cell in mx:  # one glass cell a level, lit from inside once it is paid for
+			var glass := Panel.new()
+			var skin := StyleBoxFlat.new()
+			skin.bg_color = ThemeProvider.COLOR_SODIUM if cell < lvl else Color(UnslopThemeStyler.COAL, 0.95)
+			skin.border_color = Color(1.0, 0.86, 0.58) if cell < lvl else Color(UnslopThemeStyler.EDGE, 0.9)
+			skin.set_border_width_all(1)
+			skin.set_corner_radius_all(3)
+			if cell < lvl:
+				skin.shadow_color = Color(ThemeProvider.COLOR_SODIUM, 0.35)
+				skin.shadow_size = 6
+			glass.add_theme_stylebox_override("panel", skin)
+			glass.size = Vector2(190.0 / mx - 6.0, 18)
+			glass.position = Vector2(294 + cell * 190.0 / mx, py + tall * 0.5 - 9.0)
+			glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			content.add_child(glass)
 		var level_lbl := Label.new()
 		level_lbl.text = "%d/%d" % [lvl, mx]
-		level_lbl.size = Vector2(64, 48)
-		level_lbl.position = Vector2(338, py)
+		level_lbl.size = Vector2(56, tall)
+		level_lbl.position = Vector2(496, py)
 		level_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		level_lbl.add_theme_color_override("font_color", BRASS_DIM)
-		level_lbl.add_theme_font_size_override("font_size", 16)
+		level_lbl.add_theme_color_override("font_color", BRASS)
+		level_lbl.add_theme_font_size_override("font_size", 23)
 		content.add_child(level_lbl)
 		var can_buy: bool = bool(b["can_buy"])
 		var cost: int = int(b["cost"])
 		var caption: String = ("%d" % cost) if can_buy else LocalizationManager.t("UPG_MAXED")
 		var branch_id: String = String(b["id"])
-		var btn_pos := Vector2(422, py)
+		var btn_pos := Vector2(560, py)
 		if can_buy:
-			_add_btn(content, caption, btn_pos, Vector2(110, 48), func() -> void:
+			var buy := _add_btn(content, caption, btn_pos, Vector2(122, tall), func() -> void:
 				if FlashlightUpgradeManager.try_purchase(branch_id):
 					_show_toast(LocalizationManager.t("SCR_ULUCHSHENIE_PRIMENENO"))
 					# Перестраиваем после кадра: кнопка, из которой пришёл вызов,
@@ -660,22 +660,23 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 				else:
 					_show_toast(LocalizationManager.t("NOT_ENOUGH_COINS"))
 			)
+			buy.add_theme_font_size_override("font_size", 25)
 		else:
 			var maxed := Label.new()
 			maxed.text = caption
-			maxed.size = Vector2(110, 48)
+			maxed.size = Vector2(122, tall)
 			maxed.position = btn_pos
 			maxed.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			maxed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			maxed.add_theme_color_override("font_color", BRASS_DIM)
-			maxed.add_theme_font_size_override("font_size", 16)
+			maxed.add_theme_color_override("font_color", BRASS)
+			maxed.add_theme_font_size_override("font_size", 23)
 			content.add_child(maxed)
 	var hint := Label.new()
 	hint.text = LocalizationManager.t("UPG_HINT")
-	hint.size = Vector2(content.size.x - 10, 20)
-	hint.position = Vector2(5, content.size.y - 64)
+	hint.size = Vector2(content.size.x - 10, 30)
+	hint.position = Vector2(5, content.size.y - 68)
 	hint.add_theme_color_override("font_color", BONE_TEXT)
-	hint.add_theme_font_size_override("font_size", 16)
+	hint.add_theme_font_size_override("font_size", 22)
 	_apply_outline(hint)
 	content.add_child(hint)
 
@@ -732,10 +733,10 @@ func build_ControlsTouch(content: ColorRect, card: ColorRect, cw: float, ch: flo
 
 func build_Weather(content: ColorRect, card: ColorRect, cw: float, ch: float) -> void:
 	var weathers := [
-		{"name": LocalizationManager.t("SCR_DOZHD"), "effect": LocalizationManager.t("SCR_UMENSHAET_VIDIMOST_UVELICHIVAET_SHUM"), "thumb": "rain"},
-		{"name": LocalizationManager.t("SCR_TUMAN"), "effect": LocalizationManager.t("SCR_SILNO_SNIZHAET_VIDIMOST"), "thumb": "fog"},
-		{"name": LocalizationManager.t("SCR_GROZA"), "effect": LocalizationManager.t("SCR_MOLNII_PRIVLEKAYUT_MONSTROV"), "thumb": "storm"},
-		{"name": LocalizationManager.t("SCR_VETER"), "effect": LocalizationManager.t("SCR_UVELICHIVAET_UROVEN_SHUMA"), "thumb": "wind"},
+		{"name": LocalizationManager.t("SCR_DOZHD"), "effect": LocalizationManager.t("SCR_UMENSHAET_VIDIMOST_UVELICHIVAET_SHUM")},
+		{"name": LocalizationManager.t("SCR_TUMAN"), "effect": LocalizationManager.t("SCR_SILNO_SNIZHAET_VIDIMOST")},
+		{"name": LocalizationManager.t("SCR_GROZA"), "effect": LocalizationManager.t("SCR_MOLNII_PRIVLEKAYUT_MONSTROV")},
+		{"name": LocalizationManager.t("SCR_VETER"), "effect": LocalizationManager.t("SCR_UVELICHIVAET_UROVEN_SHUMA")},
 	]
 	var card_w := (content.size.x - 20) / 2.0
 	var card_h := (content.size.y - 10) / 2.0
@@ -749,20 +750,6 @@ func build_Weather(content: ColorRect, card: ColorRect, cw: float, ch: float) ->
 		frame.size = Vector2(card_w, card_h)
 		frame.position = Vector2(cx, cy)
 		content.add_child(frame)
-		# V2 SKIN WIRING P1: real forecast thumbnail behind the name/effect
-		# labels, dimmed so the text stays readable over it.
-		var thumb_path := "res://assets/textures/ui_v2/weather_%s_256x144.webp" % String(weathers[i]["thumb"])
-		if not ResourceLoader.exists(thumb_path):
-			thumb_path = "res://assets/textures/ui_v2/weather_%s_256x144.png" % String(weathers[i]["thumb"])
-		if ResourceLoader.exists(thumb_path):
-			var thumb := TextureRect.new()
-			thumb.texture = load(thumb_path)
-			thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			thumb.size = Vector2(card_w, card_h)
-			thumb.stretch_mode = TextureRect.STRETCH_SCALE
-			thumb.modulate = Color(1, 1, 1, 0.5)
-			thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			frame.add_child(thumb)
 		var name_lbl := Label.new()
 		name_lbl.text = weathers[i].name
 		name_lbl.size = Vector2(card_w, 24)

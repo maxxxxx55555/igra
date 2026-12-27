@@ -2,6 +2,14 @@ extends Button
 class_name SkillButton
 
 const KIT := preload("res://scripts/ui/inv_kit.gd")
+const ITEM_ICONS := preload("res://scripts/ui/item_icons.gd")
+## The thing that stands for a skill: the same painted pictures as in the pack.
+const PICTURES: Dictionary[StringName, StringName] = {
+	&"damage_boost_1": &"pistol", &"damage_boost_2": &"shotgun", &"crit_chance": &"scope_lens", &"fire_rate": &"rifle", &"reload_speed": &"icon_ammo",
+	&"max_health": &"icon_health", &"health_regen": &"medkit", &"stamina_boost": &"icon_stamina", &"move_speed": &"icon_boot",
+	&"battery_capacity": &"icon_battery", &"light_radius": &"flashlight", &"inventory_space": &"backpack", &"loot_luck": &"lockpick", &"xp_boost": &"document",
+	&"stealth": &"icon_eye", &"silent_steps": &"rag_cloth", &"quiet_pace": &"fabric", &"low_profile": &"makeshift_lamp", &"cold_trail": &"icon_watch",
+}
 
 signal unlock_requested(skill_id: StringName)
 
@@ -40,21 +48,11 @@ func setup(skill_id: StringName, skill_data: Dictionary) -> void:
 	desc_label.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_BODY)
 	req_label.add_theme_font_size_override("font_size", ThemeProvider.FONT_SIZE_SMALL)
 
-	# P2 (FINAL INTEGRATION wave): real skill icon, ids grep-locked against
-	# SKILL_TREES in skill_tree_manager.gd (icons/skills/<id>_96.png match
-	# the ids exactly per REPORT_CONTENT_WAVE.md's provenance note).
-	var icon_path := "res://assets/textures/icons/skills/%s_96.png" % String(skill_id)
-	if ResourceLoader.exists(icon_path):
-		var icon_rect := TextureRect.new()
-		icon_rect.name = "IconTex"
-		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon_rect.custom_minimum_size = Vector2(32, 32)
-		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon_rect.texture = load(icon_path)
-		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon_rect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		name_label.get_parent().add_child(icon_rect)
-		name_label.get_parent().move_child(icon_rect, 0)
+	var picture := ITEM_ICONS.lit(PICTURES[skill_id], 0.0)
+	picture.name = "IconTex"
+	picture.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	add_child(picture)
+	fit(false)
 
 	pressed.connect(_on_pressed)
 	refresh()
@@ -63,15 +61,19 @@ func setup(skill_id: StringName, skill_data: Dictionary) -> void:
 func fit(compact: bool) -> void:
 	var body := $VBoxContainer as VBoxContainer
 	body.add_theme_constant_override("separation", 2 if compact else 6)
-	body.offset_left = 10.0 if compact else 16.0
-	body.offset_right = -body.offset_left
+	var side := 56.0 if compact else 104.0
+	body.offset_left = side + (14.0 if compact else 26.0)
+	body.offset_right = -10.0 if compact else -16.0
+	var picture := get_node_or_null(^"IconTex") as Control
+	if picture != null:
+		picture.offset_left = 8.0 if compact else 16.0
+		picture.offset_right = picture.offset_left + side
+		picture.offset_top = -side * 0.5
+		picture.offset_bottom = side * 0.5
 	name_label.add_theme_font_size_override("font_size", 16 if compact else ThemeProvider.FONT_SIZE_BUTTON)
 	for label: Label in [desc_label, cost_label, level_label]:
 		label.add_theme_font_size_override("font_size", 14 if compact else ThemeProvider.FONT_SIZE_BODY)
 	req_label.add_theme_font_size_override("font_size", 13 if compact else ThemeProvider.FONT_SIZE_SMALL)
-	var picture := body.get_node_or_null(^"IconTex") as Control
-	if picture != null:
-		picture.custom_minimum_size = Vector2.ONE * (22.0 if compact else 32.0)
 	_fit_card()
 
 
@@ -117,9 +119,9 @@ func refresh() -> void:
 	# A locked card dims its decoration (the disabled stylebox and the icon), never its text: modulating the whole
 	# button dropped the small Requires line under 3:1. The requirement reads in the lifted danger colour instead.
 	modulate.a = 1.0
-	var icon_rect := name_label.get_parent().get_node_or_null("IconTex") as CanvasItem
+	var icon_rect := get_node_or_null(^"IconTex") as CanvasItem
 	if icon_rect != null:
-		icon_rect.modulate.a = 0.52 if disabled and level == 0 else 1.0
+		icon_rect.modulate.a = 0.70 if disabled and level == 0 else 1.0
 	req_label.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT)
 	var owned: bool = level > 0
 	var maxed: bool = level >= max_level

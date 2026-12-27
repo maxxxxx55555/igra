@@ -71,7 +71,6 @@ const ICON_ALIASES := {
 	&"backpack_l2": &"backpack",
 	&"enhanced_battery": &"battery_l2",
 	&"gear": &"metal",
-	&"transformer": &"motor",
 }
 var _by_id: Dictionary = {}
 

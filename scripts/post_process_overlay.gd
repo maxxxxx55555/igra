@@ -4,6 +4,7 @@ extends CanvasLayer
 ## chromatic aberration, Ultra the sprint motion blur. A layer with nothing to show is hidden: a screen-texture shader
 ## copies the whole frame every frame, even at amount 0, and a phone pays for that.
 const _RAIN_LENS := preload("res://scripts/effects/rain_lens.gd")
+const _FLARE := preload("res://scripts/effects/muzzle_flare.gd")
 const TIER_GRAIN: int = 1
 const TIER_CHROMA: int = 2
 const TIER_BLUR: int = 3
@@ -38,6 +39,7 @@ const TORCH_RATE: float = 14.0  # per second: how fast it follows the switch and
 var _unpowered: bool = false
 var _torch_dim: float = 0.0
 var _torch_rim: float = 0.0
+var _torch_shot: float = 0.0  # a shot lights the street round the beam too, so the falloff steps back while it burns
 var _torch_look: Vector2 = Vector2.ZERO  # how high the middle of the picture looks, and how much higher its top edge does
 
 func _ready() -> void:
@@ -197,23 +199,34 @@ func _process_torch(delta: float) -> void:
 	var rim := _torch_rim
 	var look := _torch_look
 	if _unpowered and beam != null and camera != null and beam.is_visible_in_tree() and bool(_player.get("flashlight_enabled")):
-		due = 1.0
+		due = 1.0 - _open_fire(camera.global_position)
 		rim = torch_rim(beam.spot_angle, camera.fov)
 		look = Vector2(-camera.global_basis.z.y, camera.global_basis.y.y * tan(deg_to_rad(camera.fov * 0.5)))
 	var step := 1.0 - exp(-TORCH_RATE * delta)
 	due = move_toward(lerpf(_torch_dim, due, step), due, 0.002)
 	rim = move_toward(lerpf(_torch_rim, rim, step), rim, 0.0005) if _torch_rim > 0.0 else rim
-	if due == _torch_dim and rim == _torch_rim and look.is_equal_approx(_torch_look):
+	var shot := clampf(_FLARE.street_glow, 0.0, 1.0)
+	if due == _torch_dim and rim == _torch_rim and shot == _torch_shot and look.is_equal_approx(_torch_look):
 		return
+	_torch_shot = shot
 	_torch_look = look
 	_torch_dim = due
 	_torch_rim = rim
 	for pass_rect: ColorRect in [_vignette, _grade]:
 		var mat := pass_rect.material as ShaderMaterial
-		mat.set_shader_parameter(&"torch_dim", due)
+		mat.set_shader_parameter(&"torch_dim", due * (1.0 - shot))
 		mat.set_shader_parameter(&"torch_rim", rim)
 		mat.set_shader_parameter(&"torch_look", look)
 	_vignette.visible = _vignette.color.a > 0.001 or due > 0.0
+
+## A molotov or a makeshift lamp close by lights the street round the beam as a street lamp does: 1 beside it, 0 from 14 m.
+func _open_fire(eye: Vector3) -> float:
+	var most := 0.0
+	for fire: Node in get_tree().get_nodes_in_group(&"open_fire"):
+		var lamp := fire as Light3D
+		if lamp != null and lamp.light_energy > 0.02:
+			most = maxf(most, 1.0 - smoothstep(7.0, 14.0, eye.distance_to(lamp.global_position)))
+	return most
 
 static func torch_rim(half_angle_deg: float, fov_deg: float) -> float:
 	return 0.5 * tan(deg_to_rad(minf(half_angle_deg, 80.0))) / tan(deg_to_rad(fov_deg * 0.5))
