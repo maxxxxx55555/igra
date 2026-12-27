@@ -150,7 +150,7 @@
   "res://scripts/multiplayer/network_manager.gd": "2f7576b8139c831abcf61dd0b30e96cdf50c2ea07da20523863976c683a8329c",
   "res://scripts/net/lan_menu.gd": "5e78cbb58f65dabb3880a30ccd85d5d3d63d870940d2a002f74eba7762eff7f4",
   "res://scripts/net/lan_network.gd": "a4bdf884a065fb017494c68eb225bc73e7a6ec0df2eab1e04ae30dbc071f45e9",
-  "res://scripts/overhaul/AntiTunnelCollisionGuard.gd": "dd1b183f646604c894087e5cf7aece880a5ff3d7724f995103ed3b74e420091a",
+  "res://scripts/overhaul/AntiTunnelCollisionGuard.gd": "a887a80a4d2544167ed45f8b753f9006586470956ab46efd2b1ffbcf3fda7edc",
   "res://scripts/overhaul/DistrictArchitect11.gd": "14f7460e0447263fa429390e2cda938ab9d28c802be2cc54a8181506e4f81aa4",
   "res://scripts/overhaul/EnterableBuildingBuilder.gd": "382229099c39c5d5d6843f1375f45b102e810c3a12cd3972b84060c12ef3489e",
   "res://scripts/overhaul/FirstPersonHandsRig.gd": "e866ef1070ca7f119f06708c34d01aca1a572dbef736cd3976f4ad29e4f4c6c9",

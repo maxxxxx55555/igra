@@ -31,6 +31,7 @@ func _run() -> void:
 	add_child(player)
 	player.set_physics_process(false)
 	_torch_hand()
+	_hand_is_no_wall()
 	_photo_daily()
 	_modifiers()
 	_events()
@@ -43,6 +44,26 @@ func _run() -> void:
 
 
 ## The torch hangs a hand under the eye, standing and crouched, and a shot lights the ground round its beam.
+## The guard makes walls of bare meshes. The hand in front of the eye is none.
+func _hand_is_no_wall() -> void:
+	var place := Node3D.new()
+	var eye := Camera3D.new()
+	var hand := MeshInstance3D.new()
+	var wall := MeshInstance3D.new()
+	hand.mesh = BoxMesh.new()
+	wall.mesh = BoxMesh.new()
+	add_child(place)
+	place.add_child(eye)
+	eye.add_child(hand)
+	place.add_child(wall)
+	var guard: Node = preload("res://scripts/overhaul/AntiTunnelCollisionGuard.gd").new()
+	guard.call("harden_world_colliders", place)
+	_check(hand.get_child_count() == 0, "the hand in front of the eye is no wall")
+	_check(wall.get_child_count() == 1 and wall.get_child(0) is StaticBody3D, "a bare wall still stops the player")
+	guard.free()
+	place.queue_free()
+
+
 func _torch_hand() -> void:
 	var eye := Camera3D.new()
 	eye.set_script(preload("res://scripts/core/camera_follow_3d.gd"))

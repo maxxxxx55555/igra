@@ -190,7 +190,8 @@ func _is_decorative(node_name: String) -> bool:
 func _is_inside_dynamic_entity(node: Node) -> bool:
 	var p: Node = node.get_parent()
 	while p != null:
-		if p is CharacterBody3D or p is RigidBody3D or p is Skeleton3D or p is Area3D:
+		# What hangs from the camera is the player's own hand. As a wall it stands inside his body and every step is solved against it.
+		if p is CharacterBody3D or p is RigidBody3D or p is Skeleton3D or p is Area3D or p is Camera3D:
 			return true
 		var ln: String = p.name.to_lower()
 		if ln.contains("pickup") or ln.contains("scrap") or ln.contains("item") or ln.contains("player") or ln.contains("enemy"):
