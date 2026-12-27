@@ -370,7 +370,8 @@ func _workshop_b(at: Vector3) -> void:
 	root.add_child(toolbox)
 
 
-const _Ground := preload("res://scripts/world/physics_props.gd").Ground
+const _Physics := preload("res://scripts/world/physics_props.gd")
+const _Ground := _Physics.Ground
 const _PARTS := preload("res://scripts/art/prop_meshes.gd")
 const _STORIES := {
 	&"suburbs": "LastMail", &"residential": "CourtyardRail", &"park": "ParkTurnstile",
@@ -1020,6 +1021,7 @@ func build_pockets(id: StringName, props: CityStreetProps, ground: _Ground) -> v
 				instance.material_override = _mat("rusted_metal", [Color("#536262"), Color("#5e5b51"), Color("#59545b")][i % 3], 0.64)
 				instance.position.y = -instance.mesh.get_aabb().position.y
 			plot.add_child(instance)
+			_Physics.add_solids(plot, instance.mesh.get_aabb(), [instance.transform])
 		else:
 			var kit := _StreetMesh.new()
 			if id == &"suburbs":
@@ -1027,6 +1029,11 @@ func build_pockets(id: StringName, props: CityStreetProps, ground: _Ground) -> v
 			else:
 				_grove_clearing(kit, i)
 			kit.build(plot, "LotDetails", mat)
+			if key == &"shed_suburb":
+				_Physics.add_solids(plot, AABB(Vector3(-1.53, 0, -1.24), Vector3(2.56, 1.96, 2.39)), [Transform3D.IDENTITY])
+				_Physics.add_solids(plot, AABB(Vector3(1.19, 0, 0.25), Vector3(0.62, 0.96, 0.62)), [Transform3D.IDENTITY], true)
+			elif key in [&"fence_wood", &"bench_park"]:
+				_Physics.add_solids(plot, AABB(Vector3(-desired.x * 0.5, 0, -desired.z * 0.5), desired), [Transform3D.IDENTITY])
 		for part in plot.get_children():
 			if part is GeometryInstance3D:
 				part.visibility_range_end = 48.0 if i % 3 == 1 else 36.0

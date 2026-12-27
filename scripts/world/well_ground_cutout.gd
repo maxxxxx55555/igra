@@ -1,6 +1,6 @@
 extends RefCounted
 ## Cuts real floor geometry and collision. The iron rim covers the square cut's corners.
-const HALF := 1.08
+const HALF := 0.435
 
 static func subtract(source: Rect2, hole: Rect2) -> Array[Rect2]:
 	var cut := source.intersection(hole)

@@ -61,6 +61,8 @@ var _cone_positions: Array[Vector3] = []
 ## PER lamp (RESCUE WAVE measured 370 draw calls/scene; this was the
 ## identified but previously-unfixed root cause).
 var _lamp_local_positions: Array[Vector3] = []
+var _lamp_frames: Array[Basis] = []
+var lamp_heads: Array[Vector3] = []
 
 ## Emission of the batched lamp heads per power stage (DARK, PARTIAL, STREETS,
 ## FULL): a district's lamps must read dead in the dark, that is the game's
@@ -552,45 +554,51 @@ func _side_offset(road: Dictionary, dist: float) -> Vector3:
 const _STREETLIGHT_3D := preload("res://scenes/props/streetlight_3d.tscn")
 
 func _spawn_pole_pair(center: Vector3, road: Dictionary, district_id: StringName) -> void:
-	if ProjectSettings.get_setting("world/legacy_streetlights", false):
-		_spawn_pole_pair_legacy(center, road)
-		return
-	var perp: Vector3 = _side_offset(road, 3.5)
+	var streets := get_node(street_builder_path) as StreetBuilder
+	var axis := _along(road).normalized()
 	for side: int in [-1, 1]:
 		if maxf(absf(center.x), absf(center.z)) > 25.0:
-			var metre := center.x if road.dir == "h" else center.z
-			var which := -1 if posmod(floori(metre / POLE_SPACING_M), 2) == 0 else 1
+			var which := -1 if posmod(floori(center.dot(axis) / POLE_SPACING_M), 2) == 0 else 1
 			if side != which:
 				continue
-		var lamp_at := center + perp * float(side)
-		if district_id == &"park" and Vector2(lamp_at.x, lamp_at.z).distance_squared_to(Vector2(-16.2, -15.75)) < 9.0:
-			var along := _along(road)
-			var outward := -1.0 if center.dot(along) < 0.0 else 1.0
-			# Keep the pole outside the entry-to-wheel sightline, not just behind the kerb.
-			var verge := lamp_at + perp.normalized() * float(side) * 1.15 + along * outward * 2.30
-			if not is_room_reserved(verge):
-				lamp_at = verge
-		if is_room_reserved(lamp_at):
-			var shift := _along(road) * 2.0
-			lamp_at += shift
-			if is_room_reserved(lamp_at):
-				lamp_at -= shift * 2.0
-			if is_room_reserved(lamp_at):
-				continue
-		_spawn_streetlight(lamp_at, district_id)
+		var outward := _side_offset(road, float(side))
+		for shift: float in [0.0, 2.0, -2.0, 4.0, -4.0, 6.0, -6.0, 8.0, -8.0]:
+			var at := streets.curb_site(road, center + axis * shift, outward)
+			if _clear_post(at):
+				_spawn_streetlight(at, district_id, -outward)
+				break
 
-func _spawn_streetlight(at: Vector3, district_id: StringName) -> void:
+func _clear_post(at: Vector3) -> bool:
+	if not at.is_finite() or is_room_reserved(at):
+		return false
+	var point := Vector2(at.x, at.z)
+	if point.distance_squared_to(Vector2(ground.arrival.x, ground.arrival.z)) < 4.0:
+		return false
+	if _district_id == &"park" and point.distance_squared_to(Vector2(-16.2, -15.75)) < 9.0:
+		return false
+	for other: Vector3 in _lamp_local_positions:
+		if point.distance_squared_to(Vector2(other.x, other.z)) < 9.0:
+			return false
+	return ground.separated(Rect2(point, Vector2.ZERO).grow(StreetBuilder.FOOT_RADIUS), 0.3)
+
+func _spawn_streetlight(at: Vector3, district_id: StringName, inward: Vector3) -> void:
+	var frame := Basis(inward, Vector3.UP, inward.cross(Vector3.UP))
+	at.y = ground.height(at)
+	ground.avoid(at, 0.35)
+	if ProjectSettings.get_setting("world/legacy_streetlights", false):
+		_spawn_legacy(Transform3D(frame, at))
+		return
 	var lamp: Node3D = _STREETLIGHT_3D.instantiate()
 	lamp.set("district_id", district_id)
 	lamp.set("mesh_visible", false)
-	at.y = ground.height(at)
-	ground.avoid(at, 0.35)
-	lamp.position = at
+	lamp.transform = Transform3D(frame, at)
+	_lamp_frames.append(frame)
+	lamp_heads.append(lamp.transform * _LAMP_HEAD_OFFSET)
 	add_child(lamp)
 	_lamp_local_positions.append(lamp.position)
 
 ## Irregular streets can leave an entire block without a fixture. Fill only those
-## gaps, first beside roads and then on clear plaza ground, using the same live
+## gaps at valid kerb sites beside roads, using the same live
 ## streetlights and visual batches as the regular road pairs.
 func _fill_lamp_gaps(streets: Node, district_id: StringName) -> void:
 	if ProjectSettings.get_setting("world/legacy_streetlights", false):
@@ -611,30 +619,21 @@ func _fill_lamp_gaps(streets: Node, district_id: StringName) -> void:
 			if spot != null:
 				var at := to_local(spot.global_position)
 				keepouts.append(Rect2(Vector2(at.x, at.z) - Vector2.ONE * 1.8, Vector2.ONE * 3.6))
-	# Manholes are placed later along the four sides of the central block.
-	for side: float in [-1.0, 1.0]:
-		keepouts.append(Rect2(Vector2(-6.0, side * grid * 0.5 - 2.2), Vector2(12.0, 4.4)))
-		keepouts.append(Rect2(Vector2(side * grid * 0.5 - 2.2, -6.0), Vector2(4.4, 12.0)))
 	for road: Dictionary in streets.roads:
 		for metre: int in range(2, floori(float(road.length)), 2):
 			var centre: Vector3 = streets.road_pos_at(road, float(metre))
 			for side: float in [-1.0, 1.0]:
-				_try_gap_lamp(centre + _side_offset(road, 3.5) * side, grid, counts, keepouts, district_id)
-	# Plaza fixtures stay off the carriageway. Perimeter candidates keep the
-	# middle of each block open and are deterministic on every graphics tier.
-	for bounds: Rect2 in streets.road_footprints():
-		keepouts.append(bounds.grow(0.5))
-	for x: int in 3:
-		for z: int in 3:
-			for dx: float in [-0.375, 0.375, -0.25, 0.25, -0.125, 0.125, 0.0]:
-				for dz: float in [-0.375, 0.375, -0.25, 0.25, -0.125, 0.125, 0.0]:
-					var at := Vector3((float(x - 1) + dx) * grid, 0.01, (float(z - 1) + dz) * grid)
-					_try_gap_lamp(at, grid, counts, keepouts, district_id)
+				var outward := _side_offset(road, side)
+				var at: Vector3 = streets.curb_site(road, centre, outward)
+				if at.is_finite() and counts[_lamp_block(at, grid)] < 2 and _clear_post(at):
+					_try_gap_lamp(at, grid, counts, keepouts, district_id, -outward)
+				if counts.min() >= 2:
+					return
 
 func _lamp_block(at: Vector3, grid: float) -> int:
 	return clampi(floori((at.x + 1.5 * grid) / grid), 0, 2) * 3 + clampi(floori((at.z + 1.5 * grid) / grid), 0, 2)
 
-func _try_gap_lamp(at: Vector3, grid: float, counts: Array[int], keepouts: Array[Rect2], district_id: StringName) -> void:
+func _try_gap_lamp(at: Vector3, grid: float, counts: Array[int], keepouts: Array[Rect2], district_id: StringName, inward: Vector3) -> void:
 	var block_id := _lamp_block(at, grid)
 	if counts[block_id] >= 2:
 		return
@@ -642,10 +641,7 @@ func _try_gap_lamp(at: Vector3, grid: float, counts: Array[int], keepouts: Array
 	for bounds: Rect2 in keepouts:
 		if bounds.has_point(point):
 			return
-	for other: Vector3 in _lamp_local_positions:
-		if point.distance_squared_to(Vector2(other.x, other.z)) <= 4.0:
-			return
-	_spawn_streetlight(at, district_id)
+	_spawn_streetlight(at, district_id, inward)
 	counts[block_id] += 1
 
 ## P3: matches streetlight_3d.tscn's Pole/Lamp mesh+material exactly so the
@@ -770,11 +766,12 @@ func _build_streetlight_multimesh() -> void:
 	lamp_mm.instance_count = _lamp_local_positions.size()
 	for i in _lamp_local_positions.size():
 		var pos: Vector3 = _lamp_local_positions[i]
-		pole_mm.set_instance_transform(i, Transform3D(Basis(), pos))
-		lamp_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, pos + _LAMP_HEAD_OFFSET))  # the lens: a flat disc under the hood
+		pole_mm.set_instance_transform(i, Transform3D(_lamp_frames[i], pos))
+		lamp_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, lamp_heads[i]))  # the lens: a flat disc under the hood
 	var pole_mmi := MultiMeshInstance3D.new()
 	pole_mmi.name = "StreetlightPolesBatched"
 	pole_mmi.set_meta("spots", _lamp_local_positions)
+	pole_mmi.set_meta(&"heads", lamp_heads)
 	pole_mmi.multimesh = pole_mm
 	pole_mmi.layers |= ShadowAndRestorationRig.STREET_CASTER_LAYER | ShadowAndRestorationRig.LOCAL_RECEIVER_LAYER | ShadowAndRestorationRig.MOON_RECEIVER_LAYER
 	pole_mmi.material_override = _HARDWARE.material() if replacement == null else null
@@ -799,7 +796,7 @@ func _build_streetlight_multimesh() -> void:
 	halo_mm.mesh = _shared_halo_quad
 	halo_mm.instance_count = _lamp_local_positions.size()
 	for i in _lamp_local_positions.size():
-		halo_mm.set_instance_transform(i, Transform3D(Basis(), _lamp_local_positions[i] + _LAMP_HEAD_OFFSET))
+		halo_mm.set_instance_transform(i, Transform3D(Basis(), lamp_heads[i]))
 	_halo_mat = ShaderMaterial.new()
 	_halo_mat.shader = _HALO
 	_halo_mat.render_priority = 6  # over the beam it burns in
@@ -813,7 +810,7 @@ func _build_streetlight_multimesh() -> void:
 	var lamp_ground: Node3D = _LampGround.new()
 	lamp_ground.name = "LampGround"
 	add_child(lamp_ground)
-	lamp_ground.build(_district_id, self, get_node_or_null(street_builder_path) as StreetBuilder, _lamp_local_positions)
+	lamp_ground.build(_district_id, self, get_node_or_null(street_builder_path) as StreetBuilder, lamp_heads)
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
 	if id == _district_id:
@@ -839,21 +836,20 @@ func _apply_halo_stage(stage: int) -> void:
 	if halo_node != null:
 		halo_node.visible = halo_alpha > 0.0
 
-func _spawn_pole_pair_legacy(center: Vector3, road: Dictionary) -> void:
-	var perp: Vector3 = _side_offset(road, 3.5)
-	for side in [-1, 1]:
-		var p := MeshInstance3D.new()
-		p.mesh = _pole
-		p.material_override = _prop_material(_TEX_STREETLIGHT, Color(0.15, 0.15, 0.18), 0.55, 0.6)
-		p.position = center + perp * float(side)
-		add_child(p)
-		var l := MeshInstance3D.new()
-		l.mesh = _lamp
-		var lm := StandardMaterial3D.new()
-		lm.albedo_color = Color(0.18, 0.19, 0.20)
-		l.material_override = lm
-		l.position = p.position + _LAMP_HEAD_OFFSET
-		add_child(l)
+func _spawn_legacy(pose: Transform3D) -> void:
+	var post := MeshInstance3D.new()
+	post.mesh = _pole
+	post.material_override = _prop_material(_TEX_STREETLIGHT, Color(0.15, 0.15, 0.18), 0.55, 0.6)
+	post.transform = pose
+	add_child(post)
+	_Physics.add_post(post)
+	var lens := MeshInstance3D.new()
+	lens.mesh = _lamp
+	var lm := StandardMaterial3D.new()
+	lm.albedo_color = Color(0.18, 0.19, 0.20)
+	lens.material_override = lm
+	lens.position = pose * _LAMP_HEAD_OFFSET
+	add_child(lens)
 
 ## Benches and trees stand on the sidewalk (3.0-4.5 m from the road axis), not in the
 ## roadway; trees are shifted along the road so they clear the streetlight poles.
@@ -1222,6 +1218,11 @@ func _build_one_multimesh(positions: Array[Vector3], mesh: Mesh, material: Mater
 			box = box.merge(poses[i] * mesh.get_aabb())
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = node_name if chunk == 0 else node_name + "_%d" % chunk
+		if node_name == "BenchesBatched":
+			_Physics.add_solids(mmi, mesh.get_aabb(), poses)
+		elif node_name in ["TreeTrunksBatched", "ParkOak", "ParkBirch", "ConesBatched"]:
+			var trunk := AABB(Vector3(-0.14, mesh.get_aabb().position.y, -0.14), Vector3(0.28, 2.0, 0.28))
+			_Physics.add_solids(mmi, mesh.get_aabb() if node_name == "ConesBatched" else trunk, poses, true)
 		mmi.set_meta("spots", poses)
 		mmi.multimesh = mm
 		mmi.material_override = material

@@ -73,12 +73,12 @@ var _sent := PackedVector4Array()
 var _sent_count := -1
 
 
-## `anchors` are the feet of the poles in the space of `props`, in the order of the lamps.
+## Lamps are supplied at their rotated head sockets in the space of `props`, in the order of the lamps.
 func build(district_id: StringName, props: Node3D, street: StreetBuilder, anchors: Array[Vector3]) -> void:
 	_district = district_id
 	var box := Rect2()
 	for i in anchors.size():
-		var head := props.to_global(anchors[i] + CityStreetProps._LAMP_HEAD_OFFSET)
+		var head := props.to_global(anchors[i])
 		var foot := head
 		if street != null:
 			foot = street.to_global(_DETAILS._crossing_foot(street, street.to_local(head)))

@@ -258,6 +258,40 @@ class Ground extends RefCounted:
 				reserved.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
 
 
+# Keep collision in local coordinates. A MultiMesh can be baked, culled or
+# reordered without ever moving these layer-one shapes.
+static func add_solids(host: Node3D, shell: AABB, poses: Array, rounded := false) -> void:
+	if poses.is_empty():
+		return
+	var body := StaticBody3D.new()
+	body.name = "Solids"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var sizes := {}
+	for pose: Transform3D in poses:
+		var size := (shell.size * pose.basis.get_scale().abs()).max(Vector3(0.24, 0.15, 0.24))
+		if not sizes.has(size):
+			if rounded:
+				var cylinder := CylinderShape3D.new()
+				cylinder.radius = maxf(size.x, size.z) * 0.5
+				cylinder.height = size.y
+				sizes[size] = cylinder
+			else:
+				var box := BoxShape3D.new()
+				box.size = size
+				sizes[size] = box
+		var collider := CollisionShape3D.new()
+		collider.shape = sizes[size]
+		collider.transform = Transform3D(pose.basis.orthonormalized(), pose * shell.get_center())
+		body.add_child(collider)
+	host.add_child(body)
+
+
+static func add_post(host: Node3D) -> void:
+	var shell := AABB(Vector3(-0.235, 0.0, -0.235), Vector3(0.47, 4.0, 0.47))
+	add_solids(host, shell, [Transform3D.IDENTITY], true)
+
+
 static func populate(host: Node3D, ground: Ground, district_id: StringName) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("loose/" + String(district_id))

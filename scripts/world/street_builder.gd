@@ -271,6 +271,7 @@ func _init_mm(mm: MultiMeshInstance3D, mesh: Mesh) -> void:
 func build() -> void:
 	var started: int = Time.get_ticks_usec()
 	_layout()
+	_carriageways = road_footprints()
 	_fill_roads()
 	_fill_sidewalks()
 	_fill_markings()
@@ -332,6 +333,30 @@ func road_footprints() -> Array[Rect2]:
 			along = Rect2(along.position.y, along.position.x, along.size.y, along.size.x)
 		footprints.append(Rect2(Vector2(first.x, first.z) + along.position, along.size))
 	return footprints
+
+# The 235 mm iron foot clears the outer edge of the sidewalk by 15 mm. Reject the whole
+# crossing, including the perpendicular walk, even on a short T-junction.
+const FOOT_RADIUS := 0.235
+const POST_INSET := 0.25
+var _carriageways: Array[Rect2] = []
+
+func curb_site(road: Dictionary, centre: Vector3, outward: Vector3) -> Vector3:
+	var at := centre + outward * (road_width * 0.5 + sidewalk_width + POST_INSET)
+	var point := Vector2(at.x, at.z)
+	var axis := Vector2.RIGHT if road.dir == "h" else Vector2.DOWN
+	var index := roads.find(road)
+	if index < 0 or _carriageways.is_empty():
+		return Vector3.INF
+	var strip := _carriageways[index]
+	if absf((point - strip.get_center()).dot(axis)) > strip.size.dot(axis) * 0.5 - FOOT_RADIUS:
+		return Vector3.INF
+	for i in _carriageways.size():
+		if i == index:
+			continue
+		if _carriageways[i].grow(sidewalk_width + FOOT_RADIUS).has_point(point):
+			return Vector3.INF
+	return at
+
 
 # Only visual tiles part at the sealed yard joints; physics and survey stay whole.
 func _joint_pitch() -> int:
