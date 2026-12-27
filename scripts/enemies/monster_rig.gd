@@ -86,6 +86,7 @@ var _moving: float = 0.0
 var _clock: float = 0.0
 var _seed: float = -1.0
 var _head_yaw: float = 0.0
+var _idle_head: float = 1.0  # 0 while it hunts: the face then stays on the player
 var _cue_seen: int = -1
 var _atk: float = -1.0
 var _windup: float = WINDUP
@@ -645,8 +646,10 @@ func _stance(delta: float, step: float, strike: Vector2, heading: Vector3) -> vo
 	_slump = move_toward(_slump, 1.0 if recovering else 0.0, 5.0 * delta)
 	_torso.position.y -= _hip_y * 0.16 * _slump
 	_torso.rotation.x -= 0.32 * _slump
-	if host != null and host.ai_state in BaseMonster.COMBAT_STATES and is_instance_valid(host.player_ref) and host.player_ref.is_inside_tree():
+	var hunts := host != null and host.ai_state in BaseMonster.COMBAT_STATES and is_instance_valid(host.player_ref) and host.player_ref.is_inside_tree()
+	if hunts:
 		heading = host.player_ref.global_position - host.global_position
+	_idle_head = move_toward(_idle_head, 0.0 if hunts else 1.0, 4.0 * delta)
 	heading = _root.global_basis.inverse() * heading
 	var head_target: float = clampf(atan2(-heading.x, -heading.z), -HEAD_CLAMP, HEAD_CLAMP) if heading.is_finite() and Vector2(heading.x, heading.z).length_squared() > 0.01 else 0.0
 	_head_yaw = move_toward(_head_yaw, head_target, delta * HEAD_RATE)
@@ -777,7 +780,7 @@ func _dread(step: float, coil: float, planted: float) -> float:
 	match _species:
 		&"watcher":  # The head goes over like a bird's, and stays there.
 			_head.rotation.z += 0.46 * _snap(1.7, 0.1) * calm
-			_head.rotation.y += 0.38 * _snap(2.3, 0.7) * calm
+			_head.rotation.y += 0.38 * _snap(2.3, 0.7) * calm * _idle_head
 		&"shadow":  # It leaves out the part of the movement between two poses.
 			_head.rotation.z += 0.34 * _snap(0.9, 0.2) * calm
 			_torso.rotation.y += 0.24 * _snap(1.3, 0.5) * calm

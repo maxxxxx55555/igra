@@ -23,9 +23,9 @@
     "audio_total": 235,
     "audio_failed": 0,
     "audio_refs_updated_files": 0,
-    "textures_total": 405,
+    "textures_total": 408,
     "textures_failed": 0,
-    "total_media_mb": 29.06
+    "total_media_mb": 29.1
   },
   "audio": [
     {
@@ -6492,6 +6492,36 @@
       "before_kb": 30.1,
       "after_kb": 30.1,
       "sha256": "383ab4d108cdeb8ca0cd5d5079187d7ca227e1d6101b4253604ed51fe1c1828f",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/cloth_albedo.webp",
+      "dimensions": "256x256",
+      "max_edge": 1024,
+      "before_kb": 10.2,
+      "after_kb": 10.2,
+      "sha256": "5db4dc2395669951d3ceeda5aad4a180dbff0c4ff0163cdb1658888408748446",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/cloth_normal.webp",
+      "dimensions": "256x256",
+      "max_edge": 1024,
+      "before_kb": 29.6,
+      "after_kb": 29.6,
+      "sha256": "3e9d476773d138e6dbe42d1331dcdd59a70a20d12dde84159b3337ee3fd90010",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/cloth_rough.webp",
+      "dimensions": "256x256",
+      "max_edge": 1024,
+      "before_kb": 0.6,
+      "after_kb": 0.6,
+      "sha256": "3411393b8f394b6c46e9afdf9a79d889de04ff15dfec94842a2f8bc910a53a64",
       "pass": true,
       "errors": []
     },

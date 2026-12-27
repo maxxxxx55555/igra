@@ -15,6 +15,7 @@ const SURFACE_SCALE := {
 	"rusted_metal": Vector2(0.82, 0.59),
 	"manhole_cast_iron": Vector2(1.0, 0.69),
 	"organic_wet": Vector2(1.24, 0.55),
+	"cloth": Vector2(2.2, 0.80),
 }
 
 static func _resolve_tex(base_no_ext: String) -> String:

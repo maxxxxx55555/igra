@@ -13,7 +13,7 @@ const FAMILY: Dictionary = {
 	&"cable": &"coil", &"wiring": &"spool", &"fuse": &"fuse", &"transistor": &"transistor", &"circuit": &"board", &"transformer": &"transformer",
 	&"key": &"key", &"ancient_key": &"key", &"lockpick": &"pick",
 	&"document": &"page", &"paper": &"page", &"photo": &"photo", &"audio_log": &"tape",
-	&"bottle": &"bottle", &"alcohol": &"flask", &"gas_canister": &"canister", &"fabric": &"cloth", &"molotov": &"molotov", &"firework": &"rocket",
+	&"bottle": &"bottle", &"alcohol": &"flask", &"gas_canister": &"canister", &"fabric": &"cloth", &"rag_cloth": &"cloth", &"molotov": &"molotov", &"firework": &"rocket",
 	&"backpack_l1": &"pack", &"backpack_l2": &"pack", &"case": &"case", &"coin": &"coin", &"motor": &"motor", &"tool": &"wrench",
 	&"scope_lens": &"lens", &"radio_part": &"radio", &"repair_kit": &"toolbox", &"noise_bomb": &"bomb", &"gunpowder": &"sack", &"makeshift_lamp": &"lantern",
 	&"ammo": &"ammo", &"pistol": &"gun", &"rifle": &"gun", &"shotgun": &"gun",
@@ -32,14 +32,14 @@ const LOOK: Dictionary = {
 	&"key": [Color(0.55, 0.57, 0.60), _STEEL, 0.0, 0.0], &"pick": [Color(0.55, 0.57, 0.60), _STEEL, 0.0, 0.0],
 	&"page": [_PAPER, _PAPER, 0.0, 0.0], &"photo": [_PAPER, Color(0.10, 0.12, 0.14), 0.0, 0.0], &"tape": [Color(0.12, 0.12, 0.14), _PAPER, 0.0, 0.0],
 	&"bottle": [Color(0.16, 0.34, 0.20), _STEEL, 0.0, 0.0], &"flask": [Color(0.42, 0.28, 0.12), _STEEL, 0.0, 0.0], &"canister": [Color(0.62, 0.22, 0.14), _GOLD, 0.0, 0.0],
-	&"cloth": [Color(0.62, 0.58, 0.50), Color(0.62, 0.58, 0.50), 0.0, 0.0], &"molotov": [Color(0.16, 0.34, 0.20), Color(1.0, 0.55, 0.15), 0.0, 0.0], &"rocket": [Color(0.62, 0.16, 0.12), _GOLD, 0.0, 0.0],
-	&"blueprint": [Color(0.20, 0.34, 0.60), Color(0.55, 0.70, 0.95), 0.0, 0.0], &"pack": [Color(0.24, 0.26, 0.20), Color(0.16, 0.17, 0.14), 0.0, 0.0],
+	&"cloth": [Color(0.150, 0.146, 0.140), Color(0.150, 0.146, 0.140), 0.0, 0.0], &"molotov": [Color(0.16, 0.34, 0.20), Color(1.0, 0.55, 0.15), 0.0, 0.0], &"rocket": [Color(0.62, 0.16, 0.12), _GOLD, 0.0, 0.0],
+	&"blueprint": [Color(0.20, 0.34, 0.60), Color(0.55, 0.70, 0.95), 0.0, 0.0], &"pack": [Color(0.100, 0.108, 0.080), Color(0.060, 0.064, 0.050), 0.0, 0.0],
 	&"case": [Color(0.50, 0.38, 0.18), _GOLD, 0.0, 0.0], &"coin": [_GOLD, _GOLD, 0.0, 0.0], &"motor": [Color(0.30, 0.32, 0.34), _STEEL, 0.0, 0.0], &"wrench": _JUNK,
 	&"lens": [Color(0.20, 0.21, 0.24), Color(0.60, 0.78, 0.90), 0.0, 0.0], &"radio": [Color(0.26, 0.28, 0.24), _GOLD, 0.0, 0.0], &"toolbox": [Color(0.62, 0.22, 0.14), _STEEL, 0.0, 0.0],
-	&"bomb": [Color(0.22, 0.23, 0.25), Color(0.80, 0.30, 0.18), 0.0, 0.0], &"sack": [Color(0.46, 0.38, 0.26), Color(0.30, 0.24, 0.16), 0.0, 0.0], &"lantern": [Color(0.28, 0.27, 0.25), Color(1.0, 0.75, 0.35), 0.0, 0.0],
+	&"bomb": [Color(0.22, 0.23, 0.25), Color(0.80, 0.30, 0.18), 0.0, 0.0], &"sack": [Color(0.150, 0.122, 0.082), Color(0.090, 0.070, 0.045), 0.0, 0.0], &"lantern": [Color(0.28, 0.27, 0.25), Color(1.0, 0.75, 0.35), 0.0, 0.0],
 	&"ammo": [Color(0.30, 0.34, 0.24), _GOLD, 0.0, 0.0], &"gun": [Color(0.20, 0.21, 0.23), Color(0.45, 0.30, 0.18), 0.0, 0.0], &"crate": [Color(0.36, 0.28, 0.20), Color(0.24, 0.19, 0.14), 0.0, 0.0],
 }
-const _TWO_SIDED: Array[StringName] = [&"page", &"blueprint"]
+const _TWO_SIDED: Array[StringName] = [&"page", &"blueprint", &"cloth"]
 const _SPINNING: Array[StringName] = [&"key", &"pick", &"blueprint", &"gun"]
 const SPIN_RAD_PER_SEC: float = 0.25
 const SETTLE_SEC: float = 0.35
@@ -124,9 +124,13 @@ static func _pbr_material(family: StringName, accent: bool) -> StandardMaterial3
 			set_name = "rusted_metal"
 			roughness = 0.97
 			metallic = 0.35 if accent else 0.23
-		&"plank", &"crate", &"cloth", &"sack", &"pack":
+		&"plank", &"crate":
 			set_name = "plywood"
 			roughness = 0.88
+			metallic = 0.0
+		&"cloth", &"sack", &"pack":
+			set_name = "cloth"
+			roughness = 0.94
 			metallic = 0.0
 		&"page", &"photo", &"tape", &"blueprint":
 			set_name = "plywood"
@@ -231,7 +235,7 @@ static func _parts(family: StringName, id: StringName) -> Array:
 		&"canister":
 			out = [_p(&"cyl", Vector3(0.07, 0.2, 0.07), Vector3(0, 0.1, 0)), _p(&"sph", Vector3(0.14, 0.08, 0.14), Vector3(0, 0.2, 0)), _p(&"cyl", Vector3(0.02, 0.04, 0.02), Vector3(0, 0.255, 0), Vector3.ZERO, true), _p(&"tor", Vector3(0.05, 0.075, 0), Vector3(0, 0.26, 0), Vector3.ZERO, true)]
 		&"cloth":
-			out = [_p(&"box", Vector3(0.22, 0.022, 0.16), Vector3(0, 0.011, 0), Vector3(0, 6, 0)), _p(&"box", Vector3(0.20, 0.022, 0.15), Vector3(0.01, 0.033, 0.005), Vector3(0, -8, 0)), _p(&"box", Vector3(0.18, 0.022, 0.13), Vector3(-0.005, 0.055, 0), Vector3(0, 14, 0)), _p(&"box", Vector3(0.05, 0.03, 0.17), Vector3(0.05, 0.026, 0), Vector3(0, 0, 0), true)]
+			out = [_p(&"box", Vector3(0.20, 0.018, 0.15), Vector3(0, 0.009, 0), Vector3(0, 6, 0)), _p(&"box", Vector3(0.18, 0.018, 0.14), Vector3(0.01, 0.027, 0.004), Vector3(0, -9, 0)), _p(&"page", Vector3(0.24, 0.034, 0.18), Vector3(0.006, 0.037, 0), Vector3(0, 13, 0)), _p(&"page", Vector3(0.16, 0.030, 0.13), Vector3(-0.02, 0.046, 0.012), Vector3(0, -31, 5))]
 		&"rocket":
 			out = [_p(&"cyl", Vector3(0.025, 0.16, 0.025), Vector3(0, 0.025, 0), Vector3(0, 0, 90)), _p(&"cyl", Vector3(0.0, 0.05, 0.025), Vector3(0.105, 0.025, 0), Vector3(0, 0, -90), true), _p(&"cyl", Vector3(0.005, 0.24, 0.005), Vector3(-0.2, 0.006, 0), Vector3(0, 0, 90)), _p(&"box", Vector3(0.03, 0.002, 0.07), Vector3(-0.06, 0.012, 0)), _p(&"box", Vector3(0.03, 0.07, 0.002), Vector3(-0.06, 0.025, 0))]
 		&"blueprint":

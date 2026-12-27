@@ -27,7 +27,7 @@ static func run(r: Node) -> void:
 static func _triangles(mesh: Mesh) -> int:
 	return (load(_PARTS) as Script).call("triangles", mesh)
 
-## MESH1, MAT1: the 49 items of data/items, none of them the crate that stands in for an unknown one, none a box, each of 1 to 400 triangles, no two families of one outline.
+## MESH1, MAT1: the 50 items of data/items (the cleaning rag is one since Cycle 47), none of them the crate that stands in for an unknown one, none a box, each of 1 to 400 triangles, no two families of one outline.
 static func _library(r: Node) -> void:
 	if not ResourceLoader.exists(_MESHES) or not ResourceLoader.exists(_PARTS):
 		r._ok(false, "MESH1 scripts/art/pickup_meshes.gd and part_mesh.gd exist")
@@ -49,7 +49,7 @@ static func _library(r: Node) -> void:
 		outlines["%d|%.2f|%.2f|%.2f" % [tris, size.x, size.y, size.z]] = true
 		if family == &"crate" or mesh is BoxMesh or tris < 1 or tris > 400:
 			bad.append("%s %s %d" % [id, family, tris])
-	r._ok(ids.size() == 49 and bad.is_empty() and outlines.size() >= families.size(), "MESH1 %d items in %d families, %d outlines, none a crate or a box or over 400 triangles (%s)" % [ids.size(), families.size(), outlines.size(), bad])
+	r._ok(ids.size() == 50 and bad.is_empty() and outlines.size() >= families.size(), "MESH1 %d items in %d families, %d outlines, none a crate or a box or over 400 triangles (%s)" % [ids.size(), families.size(), outlines.size(), bad])
 	var dull: bool = true
 	for id: StringName in [&"scrap", &"metal", &"gear", &"plank", &"paper", &"document", &"photo", &"audio_log"]:
 		for mat: StandardMaterial3D in lib.call("materials_for", id):

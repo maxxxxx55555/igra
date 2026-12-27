@@ -10,11 +10,11 @@ const _BEADS := preload("res://assets/env/lens_beads.gdshader")
 const WET_ACCUM_PER_SEC: float = 1.0 / 42.0
 const DRY_SHELTER_PER_SEC: float = 1.0 / 90.0
 const WIPE_DURATION_SEC: float = 0.75
-const RAG_ICON: String = "res://assets/textures/items/rag_cloth.webp"
 const SFX_WIPE: String = "res://assets/audio/sfx/interact/sfx_rag_wipe_glass.ogg"
 
 var wetness: float = 0.0
 const RAG := &"rag_cloth"
+const _PICKUP := preload("res://scripts/art/pickup_meshes.gd")
 const MAX_RAGS: int = 5
 var rag_count: int:
 	get:
@@ -171,7 +171,7 @@ func _snap_to_ground(scene: Node, pos: Vector3) -> Vector3:
 	var hit := w3d.direct_space_state.intersect_ray(q)
 	if not hit.is_empty():
 		var hp: Vector3 = hit["position"]
-		return Vector3(hp.x, hp.y + 0.08, hp.z)
+		return Vector3(hp.x, hp.y + 0.005, hp.z)
 	return pos
 
 
@@ -192,17 +192,9 @@ func _spawn_district_rags() -> void:
 		cs.shape = sph
 		area.add_child(cs)
 		var mesh_i := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(0.28, 0.045, 0.22)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.62, 0.60, 0.54)
-		mat.roughness = 0.94
-		if ResourceLoader.exists(RAG_ICON):
-			mat.albedo_texture = load(RAG_ICON) as Texture2D
-		box.material = mat
-		mesh_i.mesh = box
-		mesh_i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		area.add_child(mesh_i)
+		_PICKUP.dress(area, mesh_i, RAG, false)
+		mesh_i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		area.body_entered.connect(func(body: Node) -> void:
 			if body.is_in_group("player") and not area.is_queued_for_deletion() and add_rag(1):
 				_collected[pickup_key] = true

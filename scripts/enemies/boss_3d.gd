@@ -34,6 +34,8 @@ var _cover_scan := 0.0
 const PHASE_BREATH := 0.90
 const ARCHITECT_VOICE := "res://assets/audio/sfx/architect_sting.ogg"
 const BEAM_KNOCK := "res://assets/audio/sfx/interact/sfx_manhole_knock_metal.ogg"
+const _PARTS := preload("res://scripts/art/part_mesh.gd")
+const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const FLOOR_THUD := "res://assets/audio/sfx/step_clank.ogg"
 var _phase_wave: MeshInstance3D
 var _wave_tween: Tween
@@ -80,6 +82,8 @@ func _ready() -> void:
 	vision_angle = 360.0
 	add_to_group("boss")
 	_telegraph.set("cue_range", 24.0)
+	for kind: StringName in [&"beam", &"shutter"]:  # built now, not in the middle of the fight
+		prop(kind)
 
 func _on_game_state(state: int) -> void:
 	# A revive keeps this boss and phase, never a queued hit from before death.
@@ -187,12 +191,57 @@ func _tick_brace(delta: float) -> bool:
 	_floor_lane.top_level = true
 	_floor_lane.global_rotation = Vector3(0.0, rotation.y, 0.0)
 	_floor_lane.global_position = Vector3(_brace_origin.x, height + 0.035, _brace_origin.z) + _brace_dir * (_brace_length * 0.5)
-	_brace_plate = _brace_mesh("ArchitectShutter", Vector3(1.45, 1.24, 0.10), Color("#926e48"))
+	_brace_plate = MeshInstance3D.new()
+	_brace_plate.name = "ArchitectShutter"
+	_brace_plate.mesh = prop(&"shutter")
+	_brace_plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_brace_plate)
 	_brace_plate.position = Vector3(0.0, 1.02, -0.52)
 	# The lane and raised shutter are steady shapes, including Reduce Flash.
 	_telegraph.warn(_resolve_lane)
 	_lane_stamp = _telegraph.last_cue_msec
 	return true
+
+static var _props: Dictionary = {}
+
+## What he tears out of the station: a length of concrete beam with its bars showing, and the ribbed steel shutter he holds up.
+static func prop(kind: StringName) -> ArrayMesh:
+	if _props.has(kind):
+		return _props[kind]
+	var mesh: ArrayMesh
+	var skins: Array[String] = []
+	if kind == &"beam":
+		skins = ["wet_asphalt", "rusted_metal"]
+		var parts: Array = [_PARTS.part(&"box", Vector3(0.62, 1.02, 0.50), Vector3(0.0, -0.20, 0.0), Vector3(3, 10, 5))]
+		for lump: Array in [  # size, place, turn: the broken ends
+				[0.34, 0.36, 0.44, 0.15, 0.38, -0.03, 24, -18, -21], [0.27, 0.42, 0.30, -0.18, 0.34, 0.08, -15, 33, 14], [0.22, 0.24, 0.24, 0.02, 0.52, 0.12, 41, 12, 37],
+				[0.44, 0.30, 0.36, -0.14, -0.70, 0.05, -14, 28, 19], [0.30, 0.34, 0.40, 0.20, -0.62, -0.06, 12, -35, -26], [0.20, 0.20, 0.20, 0.34, -0.05, 0.12, 30, 40, 18],
+				[0.18, 0.26, 0.20, -0.33, 0.02, -0.10, -22, 15, 40]]:
+			parts.append(_PARTS.part(&"box", Vector3(lump[0], lump[1], lump[2]), Vector3(lump[3], lump[4], lump[5]), Vector3(lump[6], lump[7], lump[8])))
+		for bar: Array in [[-0.20, 0.16, 12.0, -9.0], [0.04, -0.17, -19.0, 6.0], [0.22, 0.10, 8.0, -31.0], [0.17, -0.15, -33.0, -14.0], [-0.12, -0.04, 21.0, 27.0]]:
+			parts.append(_PARTS.part(&"cyl", Vector3(0.011, 0.62, 0.013), Vector3(bar[0], 0.74, bar[1]), Vector3(bar[2], 0, bar[3]), 1))
+		mesh = _PARTS.build(parts)
+	else:
+		skins = ["rusted_metal", "rusted_metal"]
+		var parts: Array = [_PARTS.part(&"box", Vector3(1.38, 1.24, 0.02), Vector3(0.0, 0.0, 0.03), Vector3.ZERO, 1)]
+		for i in 8:  # slats with a dark gap between them, one torn loose
+			var torn := 7.0 if i == 5 else (-1.5 if i % 3 == 0 else 0.8)
+			parts.append(_PARTS.part(&"box", Vector3(1.34, 0.118, 0.035), Vector3(0.0, -0.53 + 0.152 * i, -0.01), Vector3(-14, 0, torn)))
+		for side: float in [-0.70, 0.70]:
+			parts.append(_PARTS.part(&"box", Vector3(0.09, 1.30, 0.10), Vector3(side, 0.0, 0.0), Vector3(0, 0, side * 2.0)))
+		for edge: float in [-0.62, 0.62]:
+			parts.append(_PARTS.part(&"box", Vector3(1.48, 0.08, 0.10), Vector3(0.0, edge, -0.01), Vector3(0, 0, edge * 2.0)))
+		parts.append(_PARTS.part(&"box", Vector3(1.60, 0.10, 0.05), Vector3(0.0, -0.10, -0.07), Vector3(0, 0, -2.5)))
+		for hook: float in [-0.38, 0.38]:
+			parts.append(_PARTS.part(&"cyl", Vector3(0.045, 0.14, 0.045), Vector3(hook, -0.10, -0.11), Vector3(90, 0, 0)))
+		mesh = _PARTS.build(parts)
+	for s in mesh.get_surface_count():
+		var skin := _PBR.apply(StandardMaterial3D.new(), skins[s])
+		skin.albedo_color = [Color(0.40, 0.41, 0.43), Color(0.30, 0.17, 0.11)][s] if kind == &"beam" else [Color(0.040, 0.046, 0.056), Color(0.006, 0.006, 0.007)][s]
+		skin.uv1_scale = Vector3.ONE * (0.8 if kind == &"beam" else 0.9)
+		mesh.surface_set_material(s, skin)
+	_props[kind] = mesh
+	return mesh
 
 func _brace_mesh(label: String, size: Vector3, color: Color) -> MeshInstance3D:
 	var box := BoxMesh.new()
@@ -931,13 +980,7 @@ class FallingBeam:
 		col.shape = _shape
 		add_child(col)
 		var mesh := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(1.0, 1.2, 1.0)
-		mesh.mesh = box
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.15, 0.13, 0.1)
-		mat.roughness = 1.0
-		mesh.material_override = mat
+		mesh.mesh = BossMonster.prop(&"beam")
 		add_child(mesh)
 		position.y = _fall_y
 
