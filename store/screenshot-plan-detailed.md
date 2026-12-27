@@ -30,9 +30,8 @@ Settings → set *Shadow Quality*, *Texture Quality*, *Effects Quality* dropdown
    the three wow moments adds a slow-mo + FOV punch. Leave ON for the whole session.
 2. Photo Mode (**P**) also hides the HUD and adds corner-frame overlay + filter cycle
    (**TAB**: none/noir/faded/vivid/bright/moody/bloom — keep **"none"**).
-   **Honest limit:** photo mode's **Enter** key only shows a `PHOTO_SAVED` toast + counter —
-   it writes **no PNG** (static audit of `scripts/ui/photo_mode.gd`). The
-   `user://screenshots/` saver in `scripts/systems/photo_mode.gd` is not wired to a key.
+   **Enter** (or a tap) writes the frame as a PNG to `user://screenshots/` and shows its name
+   (`scripts/ui/photo_mode.gd`); the caption is hidden while the frame is taken.
 
 **Capture method (primary):** OS-level, since no in-game save binding exists:
 Windows — **Win+Alt+PrtScr** (Xbox Game Bar → `Videos\Captures`, PNG at window res) or

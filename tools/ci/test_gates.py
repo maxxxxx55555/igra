@@ -1,3 +1,6 @@
+import csv
+import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -13,6 +16,23 @@ GATE = Path(__file__).with_name("gates.py")
 
 
 class GateTest(unittest.TestCase):
+    def test_no_codex_in_player_text(self):
+        root = GATE.parents[2]
+        texts = {}
+        for lang in ("en", "ru"):
+            table = json.loads((root / f"data/i18n/{lang}.json").read_text(encoding="utf-8"))
+            texts.update({f"{lang}:{key}": value for key, value in table.items()})
+        with (root / "data/i18n/translations.csv").open(encoding="utf-8", newline="") as sheet:
+            texts.update({f"csv:{row[0]}": " ".join(row[1:]) for row in csv.reader(sheet) if row})
+        for page in ("listing.md", "privacy-policy.html"):
+            texts[page] = (root / "store" / page).read_text(encoding="utf-8")
+        for scene in (root / "scenes").rglob("*.tscn"):
+            texts[scene.name] = " ".join(re.findall(r'(?m)^(?:text|tooltip_text|placeholder_text) = "(.*)"',
+                                                    scene.read_text(encoding="utf-8")))
+        self.assertGreater(len(texts), 3000)
+        self.assertEqual([where for where, text in texts.items()
+                          if re.search("codex|кодекс", str(text), re.IGNORECASE)], [])
+
     def test_escaped_shader_include(self):
         scanner = GATE.parents[2] / "scripts/ci/android_bug_shield.py"
         with tempfile.TemporaryDirectory() as tmp:

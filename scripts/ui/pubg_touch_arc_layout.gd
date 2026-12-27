@@ -17,7 +17,7 @@ const ARC_GAP: float = 10.0
 const COMPACT_WIDTH: float = 900.0
 const COMPACT_SAFE_MARGIN_X: float = 16.0
 const COMPACT_MIN_GAP_PX: float = 8.0
-const COMPACT_ARC_GAP: float = 8.0
+const COMPACT_ARC_GAP: float = 8.3  # places are rounded to whole pixels, and 8 must stay 8
 const COMPACT_SLOT_GAP: float = 2.0
 const COMPACT_JOYSTICK_SIDE: float = 180.0
 const WIDE_JOYSTICK_SIDE: float = 200.0
@@ -42,7 +42,7 @@ const RIM_INSET: float = 0.055  # the glass ends this share of the key inside it
 const CELL_PX: float = 128.0
 const CELL_COLUMNS: int = 5
 ## The highest a third button of the right column may reach on a small phone: the card with the task ends above it.
-const COLUMN_TOP: float = 0.37
+const COLUMN_TOP: float = 0.367
 ## How far the card with the task reaches in from the right on such a phone, in its own pixels, with a gap.
 const CARD_SIDE: float = 152.0
 const CELLS: Array[StringName] = [&"BtnAttack", &"BtnInteract", &"BtnStealth", &"BtnSprint", &"BtnFlash", &"BtnUV", &"BtnStrobe", &"BtnInventory",
@@ -321,6 +321,9 @@ static func slots(view: Vector2, plan: Dictionary, left: bool, armed: bool) -> D
 		out["BtnReload"] = [hub + Vector2(near, row), ring]
 		out["BtnUV"] = [hub + Vector2(near + next, row), ring]
 		out["BtnStrobe"] = [hub + Vector2(near + next * 2.0, row), ring]
+		# Both stay hidden on a phone, but whatever shows them finds them under the same thumb.
+		out["BtnWheel"] = [hub + Vector2(near, row - next), ring]
+		out["BtnJump"] = [hub + Vector2(near + next, row - next), ring]
 		return out
 	var rest := view - Vector2(safe_x, SAFE_MARGIN_Y) - Vector2.ONE * side.y * 0.5
 	var apex := (ring + side.z) * 0.5 + arc_gap

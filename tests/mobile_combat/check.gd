@@ -84,6 +84,9 @@ func _first_looks() -> void:
 		var scripts: Array[String] = []
 		loader._collect_script_deps(Routes.GAME, scripts, {})
 		expect("res://scripts/ui/hud_3d.gd" in scripts, "the %s look at the game scene finds the scripts of the scenes inside it" % time)
+	var files: Array = (load("res://data/first_files.json") as JSON).data
+	var gone := files.filter(func(path: String) -> bool: return not ResourceLoader.exists(path))
+	expect(files.size() > 40 and gone.is_empty(), "the files read ahead for the first street exist, gone: %s" % [gone])
 	var looks: Array = (load("res://data/first_looks.json") as JSON).data
 	expect(looks.size() > 40, "the first street has its list of materials")
 	var plain := StandardMaterial3D.new()

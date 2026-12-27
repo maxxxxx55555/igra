@@ -37,6 +37,8 @@ var _opened_keys: Dictionary = {}  # persistent per-run manhole keys so burst ma
 var _jumping: Dictionary = {}
 var _still := false
 var _sfx_knock: AudioStream = null
+## The first lid has knocked in this run: the HUD says once what that means.
+var has_knocked := false
 var _sfx_burst: AudioStream = null
 
 
@@ -127,6 +129,7 @@ func _cancel_attacks() -> void:
 
 
 func reset_run_state() -> void:
+	has_knocked = false
 	_cancel_attacks()
 	for id: int in _armed.keys():
 		_forget_well(id)
@@ -272,6 +275,7 @@ func _check_near() -> void:
 			continue
 		if not _play_3d(well, _sfx_knock, -4.0, entry):
 			continue
+		has_knocked = true
 		entry.evaded = false
 		entry.state = 1
 		# Shorten only the silence after the three metal knocks.

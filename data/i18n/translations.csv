@@ -118,7 +118,7 @@ CHAR_STATS,Character,Персонаж
 CHAR_WEIGHT,Weight,Вес
 CHECKPOINT_SET,CHECKPOINT ACTIVATED,ЧЕКПОИНТ АКТИВИРОВАН
 CODEX_TAB_QUESTS,Quests,Задания
-CODEX_TITLE,Dossier,Досье
+CODEX_TITLE,Archive,Архив
 COINS,Coins,Монеты
 COINS_AMOUNT,Coins: %d,Монеты: %d
 COLLECTION_TITLE,Collection,Коллекция
@@ -1744,7 +1744,6 @@ WELL_CLIMB,Climb out,Выбраться
 WELL_STASH,Search stash,Обыскать тайник
 ITEM_RAG_CLOTH,Cleaning rag,Тряпка для стекла
 ITEM_RAG_DESC,A cotton rag for wiping rain off the lens.,Хлопковая тряпка. Сотри капли со стекла.
-HINT_WIPE_LENS,Wipe the lens with G or use a cleaning rag from your pack.,Протри стекло клавишей G или выбери тряпку в рюкзаке.
 HINT_MANHOLE_AMBUSH,Hear knocking under a manhole? Stand clear. They can lift the lid.,Слышишь стук под люком? Отойди. Они могут поднять крышку.
 MAP_SUPPLY_UNAVAILABLE,Supply bonus unavailable,Припасы недоступны
 MAP_SUPPLY_COOLDOWN,Supplies in %02d:%02d:%02d,Припасы через %02d:%02d:%02d
@@ -1813,6 +1812,8 @@ SHOP_PREVIEW_SLOTS,Slots · %d › %d,Слоты · %d › %d
 SHOP_PREVIEW_WEIGHT,%d kg › %d kg,%d кг › %d кг
 HUD_HINT_BATTERY_TOUCH,Tap the battery to recharge.,Нажми на батарейку.
 HUD_HINT_HP_TOUCH,Tap the medkit to heal.,Нажми на аптечку.
+HUD_HINT_LENS,Press %d to wipe the rain off the glass.,"Нажми %d, чтобы протереть стекло от дождя."
+HUD_HINT_LENS_TOUCH,Tap the rag to wipe the rain off the glass.,"Нажми на тряпку, чтобы протереть стекло."
 JOURNAL_EMPTY_DOCUMENTS,"Look for papers, photos and tapes on lampposts and along the streets. Whatever you pick up is kept here.","Ищи записки, снимки и кассеты на фонарных столбах и улицах. Всё, что подберёшь, хранится здесь."
 QUEST_NONE_ACTIVE,No active quests. See the All tab for available quests.,Активных заданий нет. Доступные задания — на вкладке «Все».
 MAP_STATUS_OPEN,Dark. The way there is open,"Темно, но дорога открыта"

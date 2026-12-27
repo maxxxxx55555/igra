@@ -18,6 +18,8 @@ const LOOKS := "res://data/first_looks.json"
 ## The boot picture stays no longer than this for them. The menu does the rest, one at a time, while nobody touches it.
 const BOOT_MS := 2500
 const HUSH_MS := 350
+## What the first street reads from disk besides the scene of the run.
+const FILES := "res://data/first_files.json"
 const BREATH := 3
 var _curtain: Control
 var _bench: SubViewport
@@ -31,6 +33,10 @@ var _quest: QuestTrackerHUD
 ## The scene of the run, read before anybody asks for it: its scripts behind the boot picture, the rest on the loader thread while the menu
 ## is up. The loading screen takes it over with take_ahead(), at whatever step it is.
 var _ahead: RefCounted
+## The files of the first street, read one after the other once that scene is on its way and let go when the loading picture is gone.
+var _shelf: RefCounted
+var _files: Array = []
+var _arrived := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -74,10 +80,12 @@ func _scene_ready() -> void:
 	if scene == null:
 		return
 	var menu := scene.scene_file_path in [Routes.MENU, Routes.SETTINGS, Routes.CREDITS, Routes.DIFFICULTY]
+	_arrived = not menu and scene.scene_file_path not in [Routes.BOOT, Routes.LOADING]
 	if menu or scene.scene_file_path == Routes.BOOT:
 		_begin_ahead()
 	elif scene.scene_file_path != Routes.LOADING:
 		_drop_ahead()
+		_files.clear()
 	if scene.scene_file_path == Routes.BOOT and _open_bench():
 		_curtain = scene as Control
 		_deadline_ms = Time.get_ticks_msec() + BOOT_MS
@@ -103,6 +111,28 @@ func _step_ahead() -> void:
 		get_tree().process_frame.disconnect(_step_ahead)
 		if not _ahead.finish_scene_request(Routes.GAME):
 			_ahead = null
+		if _shelf == null:
+			_shelf = _LOADER.new()
+			_files = (load(FILES) as JSON).data.duplicate()
+			get_tree().process_frame.connect(_step_shelf)
+
+
+func _step_shelf() -> void:
+	_shelf.collect_ready()
+	if _shelf.has_pending():
+		return
+	if not _files.is_empty():
+		_shelf.keep(_files.pop_front())
+	elif _arrived and not UIManager.is_boot_curtain_active():
+		_clear_shelf()
+
+
+func _clear_shelf() -> void:
+	if _shelf == null:
+		return
+	get_tree().process_frame.disconnect(_step_shelf)
+	_shelf.clear()
+	_shelf = null
 
 
 func take_ahead() -> RefCounted:
@@ -240,6 +270,7 @@ func _close_bench() -> void:
 func _exit_tree() -> void:
 	if _ahead != null:
 		take_ahead().clear()
+	_clear_shelf()
 	_built.clear()
 	_quest = null
 

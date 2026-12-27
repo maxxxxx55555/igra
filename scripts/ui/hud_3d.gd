@@ -2287,6 +2287,7 @@ func _setup_context_hints() -> void:
 ## More hints (GDD V.1 3.8), each shown once a run: the light is fading, the player is badly hurt, the player is loud.
 const _HINT_BATTERY: float = 0.25
 const _HINT_NOISE: float = 0.8
+const _HINT_LENS: float = 0.55
 var _hints_shown: Dictionary = {}
 
 ## The Hints switch in Settings and the Keeper's Pact modifier both turn every hint off.
@@ -2306,6 +2307,13 @@ func _poll_context_hints() -> void:
 		_hint_once("hp", "HUD_HINT_HP", &"medkit")
 	elif player != null and float(player.get_noise_level()) > _HINT_NOISE:
 		_hint_once("noise", "HUD_HINT_NOISE")
+	elif _says(get_tree().get_first_node_in_group(&"manhole_ambush_directors"), &"has_knocked") > 0.0:
+		_hint_once("manhole", "HINT_MANHOLE_AMBUSH")
+	elif _says(get_tree().get_first_node_in_group(&"lens_wiper"), &"wetness") > _HINT_LENS:
+		_hint_once("lens", "HUD_HINT_LENS", &"rag_cloth")
+
+func _says(director: Node, what: StringName) -> float:
+	return float(director.get(what)) if director != null else 0.0
 
 ## The player rewires the six slots, so a key hint names the live one; a phone has no number keys and is told to tap.
 func _hint_once(id: String, key: String, item: StringName = &"") -> void:

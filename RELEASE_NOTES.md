@@ -10,7 +10,7 @@ Android version `2.0.0` · `versionCode 21`.
 
 - **Torch hand:** a new overhand grip. The wrist is straight, the forearm comes in from the lower right, the fingers wrap the barrel and the thumb rests on the switch. It breathes at rest, trails the eye in a turn, moves with the steps and presses the switch when the torch goes on or off.
 - **Sleeve:** matte charcoal canvas with uneven folds and a dull wet sheen. The pale vertical stripes are gone.
-- **Icons:** every touch button, the bag, the dossier, Pause and all 14 items a quick slot can hold were redrawn as one set in worn ash on dark glass. The guns in the slots follow the side view of their own models. The torch button turns amber only while the torch burns.
+- **Icons:** every touch button, the bag, the Archive, Pause and all 14 items a quick slot can hold were redrawn as one set in worn ash on dark glass. The guns in the slots follow the side view of their own models. The torch button turns amber only while the torch burns.
 - **Menus:** district crests, help marks, statistics, notices and the five status effects were redrawn in the same style. Achievements show their painted medals.
 - **Status and rounds:** the health bar is thicker and goes from olive through amber to a dull crimson. The battery is eight clear segments. The rounds in the gun are large and the reserve small, without a box behind them. "Heat" is announced only when a district is warm.
 - **Sound:** harsh peaks between 2 and 8 kHz are softened, wind and steps are quieter, repeated shots vary in pitch, and the tension music now rests between phrases.
@@ -23,8 +23,8 @@ Android version `2.0.0` · `versionCode 21`.
 - **Materials:** damp cracked asphalt, wet dark steel, worn gloves, and creatures with their own skin, bone, cloth and char.
 - **Touch controls and HUD:** new round metal buttons, joystick, radar with a compass ring, health bar with bevelled edges, battery in segments, thin noise line, small task card and ammo counter. A button answers in the same frame and never swells. The rifle keeps clear of the buttons on small 16:9 phones.
 - **Crosshair:** Settings > Controls > Crosshair offers Off, Dot and Classic. Dot is the default, and the choice is saved.
-- **Small phones:** the skill tree, shop, pause, settings, dossier, first-start sheet and loading screen were laid out again for 800x360 and 720x405. Long lists show that they scroll.
-- **Names:** Codex is now Dossier (Досье), the shop is Quartermaster (Снабжение), the skill tree is Fieldcraft (Выживание), and several other titles were rewritten in both languages.
+- **Small phones:** the skill tree, shop, pause, settings, Archive, first-start sheet and loading screen were laid out again for 800x360 and 720x405. Long lists show that they scroll.
+- **Names:** the notebook is now the Archive (Архив), the shop is Quartermaster (Снабжение), the skill tree is Fieldcraft (Выживание), and several other titles were rewritten in both languages.
 - **Sound:** all music beds were recut and levelled, and three were replaced. Shots have a low thump and an echo down the street, and 48 effects were remastered.
 - **The Tvar:** it can no longer be held in an endless stun, and one blast counts as one hit.
 - **Ambushes:** a creature that strikes from behind or from the dark is heard first, a mark at the edge of the picture points to it, the phone buzzes, and there is time to react.

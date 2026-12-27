@@ -185,6 +185,12 @@ func _request(path: String) -> bool:
 		return true
 	return false
 
+## One file on its own, held like the districts are.
+func keep(path: String) -> void:
+	if not _wanted.has(path):
+		_wanted.append(path)
+	_request(path)
+
 ## Poll only completed requests during play, so a background prefetch cannot stall a frame.
 func collect_ready() -> void:
 	if _pending.is_empty():
