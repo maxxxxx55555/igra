@@ -38,15 +38,15 @@ const PATRON_FLASHLIGHT_COLOR: Color = Color("#f0c46c")
 const _LampResponse := preload("res://scripts/player/flashlight.gd")
 const FLASHLIGHT_ANGLE: float = 26.0
 const FLASHLIGHT_FOCUS_SCALE: float = 0.58
-const FLASHLIGHT_SPILL_DEG: float = 6.0
+const FLASHLIGHT_SPILL_DEG: float = 10.0
 const FLASHLIGHT_UPGRADE_SHARE: float = 0.4  # a rank of 10 widens the beam by 4 degrees: still a beam at rank five
 const FLASHLIGHT_MAX_ANGLE: float = 46.0  # 26 + five ranks
 const FLASHLIGHT_RANGE: float = 34.0
 const FLASHLIGHT_ENERGY: float = 11.0
 ## A hot centre and broad penumbra on receivers only. Other lights and the
 ## sky keep their own luminance outside the spot.
-const FLASHLIGHT_ACROSS: float = 0.52
-const FLASHLIGHT_ACROSS_FOCUSED: float = 0.42
+const FLASHLIGHT_ACROSS: float = 1.50
+const FLASHLIGHT_ACROSS_FOCUSED: float = 1.25
 ## The loss with distance. Two is a bare bulb; a reflector holds its throw better.
 const FLASHLIGHT_ALONG: float = 0.50
 const _CONTACT_TICK := preload("res://assets/audio/craft/sfx_ui_hover_tick.ogg")

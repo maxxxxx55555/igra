@@ -32,7 +32,11 @@ func _run() -> void:
 		for category in ["Crates", "Hydrants", "Barrels", "Bins"]:
 			var batch := props.get_node_or_null("DistrictDressing/" + category) as MultiMeshInstance3D
 			if batch != null:
-				var body := batch.get_node_or_null("Solids") as StaticBody3D
+				var body: StaticBody3D = null
+				for child in batch.get_children():
+					if child is StaticBody3D and child.get_meta(&"tls_prop_solids", false):
+						body = child
+						break
 				if body == null or (body.collision_layer & 1) == 0 or body.get_child_count() != batch.multimesh.instance_count:
 					printerr("FAIL solid dressing missing ", id, " ", category)
 					failures += 1
@@ -51,25 +55,20 @@ func _run() -> void:
 				if expected > 0:
 					var found := 0
 					for child in holder.get_children():
-						if child is StaticBody3D and child.name == "Solids" and (child.collision_layer & 1) != 0:
+						if child is StaticBody3D and child.get_meta(&"tls_prop_solids", false) and (child.collision_layer & 1) != 0:
 							found += child.get_child_count()
 					if found < expected:
 						printerr("FAIL solid urban/prod mismatch ", id, " ", holder.name, " ", found, "/", expected)
 						failures += 1
 		# Verify building colliders + perimeter boundary walls exist in every district D1-D11.
-		var skyline := district.get_node_or_null("Skyline")
-		if skyline == null:
-			printerr("FAIL missing Skyline ", id)
+		var bcol := district.find_child("BuildingColliders", true, false) as StaticBody3D
+		var gbody := district.find_child("GroundBody", true, false) as StaticBody3D
+		if bcol == null or (bcol.collision_layer & 1) == 0 or bcol.get_child_count() == 0:
+			printerr("FAIL missing BuildingColliders ", id)
 			failures += 1
-		else:
-			var bcol := skyline.get_node_or_null("BuildingColliders") as StaticBody3D
-			var gbody := skyline.get_node_or_null("GroundBody") as StaticBody3D
-			if bcol == null or (bcol.collision_layer & 1) == 0 or bcol.get_child_count() == 0:
-				printerr("FAIL missing BuildingColliders ", id)
-				failures += 1
-			if gbody == null or (gbody.collision_layer & 1) == 0 or gbody.get_child_count() < 5:
-				printerr("FAIL missing perimeter GroundBody ", id)
-				failures += 1
+		if gbody == null or (gbody.collision_layer & 1) == 0 or gbody.get_child_count() < 5:
+			printerr("FAIL missing perimeter GroundBody ", id)
+			failures += 1
 		# Verify non-empty pooled monster patrols target across every district D1-D11.
 		var pool := district.get_node_or_null("EnemyPool")
 		var tgt := 0

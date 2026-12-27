@@ -264,7 +264,8 @@ static func add_solids(host: Node3D, shell: AABB, poses: Array, rounded := false
 	if poses.is_empty():
 		return
 	var body := StaticBody3D.new()
-	body.name = "Solids"
+	body.name = "Solids_" + host.name if host.name != &"" else "Solids"
+	body.set_meta(&"tls_prop_solids", true)
 	body.collision_layer = 1
 	body.collision_mask = 0
 	var sizes := {}
