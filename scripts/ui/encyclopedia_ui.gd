@@ -17,7 +17,7 @@ const _ROSTER := preload("res://data/balance/enemy_stats.tres")
 
 const _ART := "res://assets/textures/portraits_v2/%s_full_512x768.webp"
 ## Where the card's strip begins in the 512x768 picture, for the creatures whose head is not at the top of it.
-const _FACE_TOP: Dictionary[StringName, int] = {&"brute": 90, &"crawler": 262, &"destroyer": 130, &"hound": 236, &"sharpshooter": 130, &"tvar": 150}
+const _FACE_TOP: Dictionary[StringName, int] = {&"crawler": 300, &"hound": 230, &"boss": 70, &"tvar": 40}
 
 ## Keys spelled out explicitly, not assembled as "WEAKSPOT_" + value.to_upper() -
 ## the i18n audit greps for literal t("...") string arguments and finds
@@ -130,7 +130,7 @@ func _build() -> void:
 		if unlocked and data and ResourceLoader.exists(full_art):
 			var face := AtlasTexture.new()
 			face.atlas = load(full_art)
-			face.region = Rect2(0, _FACE_TOP.get(id, 40), 512, 260)
+			face.region = Rect2(0, _FACE_TOP.get(id, 10), 512, 260)
 			var portrait := TextureRect.new()
 			portrait.custom_minimum_size = Vector2(190, 96)
 			portrait.texture = face

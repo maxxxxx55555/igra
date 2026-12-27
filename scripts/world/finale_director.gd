@@ -198,9 +198,9 @@ func _spawn_boss() -> void:
 	# Fade in only the boss's beam reflections. No extra light or global exposure change.
 	var eyes := boss._glint_mat
 	if eyes != null and not bool(SettingsManager.get_setting("reduce_flash", false)):
-		var energy := eyes.emission_energy_multiplier
-		eyes.emission_energy_multiplier = 0.0
-		boss.create_tween().set_trans(Tween.TRANS_SINE).tween_property(eyes, "emission_energy_multiplier", energy, 1.2)
+		var shine: float = eyes.get_shader_parameter(&"shine")
+		eyes.set_shader_parameter(&"shine", 0.0)
+		boss.create_tween().set_trans(Tween.TRANS_SINE).tween_property(eyes, "shader_parameter/shine", shine, 1.2)
 	EventBus.enemy_spawned.emit(boss)
 	EventBus.boss_spawned.emit()
 	EventBus.toast_requested.emit(LocalizationManager.t("BOSS_APPEARS"), "danger")

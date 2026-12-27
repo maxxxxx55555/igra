@@ -1063,7 +1063,7 @@ static func lens_mesh(eyes: Array[PackedFloat32Array], into: Transform3D) -> Arr
 		var r := eye[6]
 		var at := into * Vector3(eye[0], eye[1], eye[2])
 		for k in 8:
-			for j: int in [-1, k + 1, k]:
+			for j: int in [-1, k, k + 1]:
 				var dir := out
 				if j >= 0:
 					var a := TAU * j / 8.0

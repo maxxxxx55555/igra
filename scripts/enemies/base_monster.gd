@@ -149,7 +149,7 @@ var _rig: Node = null
 var _pose_elapsed := 0.0
 var _eye_glints: MeshInstance3D
 var _glint_anchor: MeshInstance3D
-var _glint_mat: StandardMaterial3D
+var _glint_mat: ShaderMaterial
 var _glint_was_seen: bool = false
 
 # --- status effects (P7-data2) ---
@@ -325,7 +325,7 @@ func _build_eye_glint() -> void:
 	_eye_glints = MeshInstance3D.new()
 	_eye_glints.name = "EyeGlint"
 	_eye_glints.mesh = lenses
-	_glint_mat = _Rig.eye_finish()
+	_glint_mat = _Rig.eye_finish(monster_id)
 	_eye_glints.material_override = _glint_mat
 	_eye_glints.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_eye_glints.visible = false
@@ -633,7 +633,7 @@ func _update_light_exposure(delta: float) -> void:
 		if was_lit:
 			_handle_light_reaction(delta)
 		_seen_in_beam = false
-		_set_eye_glint(false)
+		_set_eye_glint(_eyes_catch_lamps(p))
 		return
 	# the beam must reach the monster, point at it (its cone) and not be shaded by a wall; the bots aim by yaw since rc14
 	var to_monster: Vector3 = global_position + Vector3(0.0, 1.0, 0.0) - fl.global_position
@@ -644,8 +644,12 @@ func _update_light_exposure(delta: float) -> void:
 	elif dist_sq <= 9.0 or ((Engine.get_physics_frames() + int(get_instance_id() & 3)) & 3) == 0:
 		_seen_in_beam = _beam_reaches(fl.global_position, to_monster, p)
 	_is_in_flashlight = _seen_in_beam and near
-	_set_eye_glint(_seen_in_beam and ai_state != State.DEAD)
+	_set_eye_glint(_seen_in_beam and ai_state != State.DEAD or _eyes_catch_lamps(p))
 	_handle_light_reaction(delta)
+
+## Under a burning street lamp the eyes are wet too. Only near by, where one point of light on them can be seen.
+func _eyes_catch_lamps(viewer: Node3D) -> bool:
+	return _rig != null and _rig._live and ai_state != State.DEAD and is_instance_valid(viewer) and global_position.distance_squared_to(viewer.global_position) < 144.0
 
 ## Nothing but this monster between the lens and its body.
 func _beam_reaches(from: Vector3, to_monster: Vector3, holder: Node3D) -> bool:

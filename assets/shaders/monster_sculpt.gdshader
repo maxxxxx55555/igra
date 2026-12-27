@@ -37,6 +37,12 @@ uniform float sheen = 0.0;
 // How far the relief melts into one smooth wet skin at spotting range. There a scar is smaller than a pixel: left in, a black hide turns to gravel.
 // Past a half the pigment evens out as well and the outline softens, which only a body that is meant to be a black mass can afford.
 uniform float sleek : hint_range(0.0, 1.0) = 0.45;
+// What lies under the skin and what runs over it, all of it pigment and polish: veins under a pale hide, the drawn fibre of bare muscle,
+// the dead blue and the bruised red a corpse takes in patches, and dark ichor that has run down from the mouth and the hands.
+uniform float veins : hint_range(0.0, 1.0) = 0.5;
+uniform float sinew : hint_range(0.0, 1.0) = 0.3;
+uniform float bruise : hint_range(0.0, 1.0) = 0.5;
+uniform float ichor : hint_range(0.0, 1.0) = 0.4;
 // The lamps that are no light of the engine (scripts/world/lamp_ground.gd): what walks through a pool of light stands in it.
 uniform sampler2D lamp_map : filter_linear, repeat_disable, hint_default_black;
 uniform vec4 lamp_rect = vec4(0.0, 0.0, 0.01, 0.01);
@@ -49,6 +55,7 @@ const float CUT = 0.55;
 varying vec3 skin_tint;
 varying vec3 rest;
 varying vec3 street;
+varying vec2 broad;
 
 float luma(vec3 c) {
 	return dot(c, vec3(0.299, 0.587, 0.114));
@@ -91,6 +98,8 @@ void vertex() {
 		// And a lamp stands over the body, not in the player's hand: what the hide gives back to the torch is not owed to it.
 		street = mix(vec3(luma(street)), street, 0.35 - 0.20 * even) * (min(1.0, 2.0 / give) * (1.0 - 0.65 * even));
 	}
+	// Broad as a hand: x is where the blood has sunk or pooled, y where the ichor ran. Slow enough for the vertices to carry.
+	broad = vec2(grain(rest * 5.5 + 11.0), grain(rest * 4.6 + 19.0));
 	float loose = UV2.x;
 	if (loose > 0.01) {
 		float t = TIME * 2.3 + rest.x * 5.0 + rest.y * 3.0;
@@ -138,7 +147,9 @@ void fragment() {
 	vec3 grit = vec3(0.0);
 	float pore = 1.0 - smoothstep(3.2, 5.5, -VERTEX.z);
 	if (pore > 0.0) {
-		fine = mix(0.5, grain(rest * 210.0) * 0.5 + grain(rest * 78.0) * 0.5, pore);
+		// Bare muscle is drawn along the limb: the coarser half of the grit stretches into fibres there.
+		float fibre = grain(rest * mix(vec3(78.0), vec3(118.0, 13.0, 118.0), sinew));
+		fine = mix(0.5, grain(rest * 210.0) * (0.5 - 0.2 * sinew) + fibre * (0.5 + 0.2 * sinew), pore);
 		grit = (a * dFdx(fine) + b * dFdy(fine)) * (side * GRIT_M / max(abs(dot(px, a)), 1e-9));
 		grit *= min(1.0, 0.9 / max(length(grit), 1e-4));
 	}
@@ -159,6 +170,25 @@ void fragment() {
 	vec3 tone = skin_tint * mix(caked, 1.22 + 0.9 * max(dirt, 0.0), worn) * mix(0.34, 1.20, pit) * mix(0.74, 1.26, fine);
 	float soak = smoothstep(0.47 - 0.25 * soft, 0.68 + 0.25 * soft, wet * damp + 0.34 * (fine - 0.5) + 0.12 * (0.5 - high));
 	soak = mix(soak, 0.62, 0.9 * mass);
+	// Here the blood has sunk and left the skin the blue of lead, there it has pooled under it.
+	float flesh = worn * open;
+	tone = mix(tone, vec3(luma(tone)) * mix(vec3(1.22, 0.62, 0.58), vec3(0.86, 1.02, 1.16), smoothstep(0.34, 0.62, broad.x)), bruise * flesh * (0.72 - 0.4 * mass));
+	if (pore * veins > 0.0) {
+		// A vein is where a slow noise crosses its own middle. A second, quicker noise bends it and lets it sink under the skin and come
+		// up again, or every line would close into a ring.
+		vec3 bed = rest * vec3(38.0, 21.0, 38.0);
+		float quick = grain(bed * 2.7 + 5.0);
+		float line = abs(grain(bed) + 0.34 * (quick - 0.5) - 0.5);
+		float vein = (1.0 - smoothstep(0.0, 0.060, line)) * smoothstep(0.34, 0.66, broad.y + 0.5 * (quick - 0.5)) * veins * flesh * pore;
+		tone *= mix(vec3(1.0), vec3(0.42, 0.40, 0.50), vein);
+	}
+	// It ran down, so it lies in long drips, and only where the body bled.
+	if (ichor > 0.0 && blur < 1.0) {
+		float drip = grain(vec3(rest.x * 74.0, rest.y * 5.0, rest.z * 74.0) + 7.0) + 0.16 * (fine - 0.5);
+		float run = smoothstep(0.66, 0.82, drip) * smoothstep(0.72 - 0.40 * ichor, 0.86 - 0.30 * ichor, broad.y) * (1.0 - blur) * (1.0 - mass);
+		tone = mix(tone, vec3(0.020, 0.0045, 0.0035), 0.88 * run);
+		soak = max(soak, run);
+	}
 	tone *= mix(1.0, 0.58, soak);
 	// The attack warning: blood comes up under the hide, most of it in the low places, and the cords that draw the blow stand out of it, pale and
 	// running wet. All of it is pigment and polish: no light, no warning.
@@ -170,7 +200,7 @@ void fragment() {
 	tone = mix(tone, vec3(0.030, 0.0035, 0.0025), hit * 0.85);
 	soak = max(soak, hit);
 	ALBEDO = tone;
-	ROUGHNESS = clamp(mix(mix(0.95, 0.86, open), mix(0.42, 0.28, high), soak) + 0.10 * (fine - 0.5) + 0.28 * blur * soak, 0.2, 1.0);
+	ROUGHNESS = clamp(mix(mix(0.95, 0.86, open), mix(0.36, 0.19, high), soak) + 0.10 * (fine - 0.5) + 0.28 * blur * soak, 0.2, 1.0);
 	SPECULAR = mix(0.16, gloss, soak);
 	METALLIC = 0.0;
 	// Past arm's length the hollows let go of half their depth, or a body at fighting range is a hole cut in the street.

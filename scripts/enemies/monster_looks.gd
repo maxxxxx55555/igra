@@ -65,21 +65,38 @@ const SCULPT := {
 }
 # What the skin shader is told about each sculpted hide: pigment gain, how readily it soaks, the gloss of a wet patch,
 # depth of the relief and the sway of loose cloth in metres; "carry" and "reach" keep a small or black body readable at fighting and at
-# spotting range, "sheen" gives a black one its lit side there and "sleek" melts its relief into one wet skin. "ember" and "moon" are the only terms that give off light;
+# spotting range, "sheen" gives a black one its lit side there and "sleek" melts its relief into one wet skin. "veins", "sinew", "bruise" and "ichor" are
+# what lies under the skin and what has run over it. "ember" and "moon" are the only terms that give off light;
 # monster_rig.gd holds both at zero until the street has power or a beam is on the body.
 const HIDES := {
-	&"rotter": {"pigment": 1.45, "damp": 0.95, "gloss": 0.40, "bump": 1.5, "grime": -0.05, "flutter": 0.02, "moon": 0.15, "carry": 0.32, "reach": 1.4},
-	&"hound": {"pigment": 2.0, "damp": 0.95, "gloss": 0.46, "bump": 1.5, "moon": 0.17, "carry": 0.52, "reach": 1.35},
-	&"brute": {"pigment": 0.80, "damp": 0.96, "gloss": 0.44, "bump": 1.7, "grime": -0.26, "caked": 0.70, "chroma": 0.66, "flutter": 0.014, "moon": 0.15},
-	&"burner": {"pigment": 1.15, "damp": 0.70, "gloss": 0.34, "bump": 1.6, "flutter": 0.016, "ember": 0.17, "moon": 0.15, "carry": 0.50, "reach": 1.5, "sheen": 1.7},
-	&"sharpshooter": {"pigment": 2.0, "damp": 0.92, "gloss": 0.36, "bump": 1.4, "grime": -0.10, "flutter": 0.024, "moon": 0.17, "carry": 0.32, "reach": 1.4},
-	&"shadow": {"pigment": 1.7, "damp": 0.84, "gloss": 0.40, "bump": 1.5, "flutter": 0.05, "moon": 0.32, "carry": 0.60, "reach": 1.1, "sheen": 1.15, "sleek": 1.0},
-	&"watcher": {"pigment": 2.1, "damp": 0.92, "gloss": 0.42, "bump": 1.5, "grime": -0.08, "flutter": 0.02, "moon": 0.28, "carry": 0.40, "reach": 1.5},
-	&"tvar": {"pigment": 1.45, "damp": 0.91, "gloss": 0.36, "bump": 1.8, "caked": 0.56, "chroma": 0.34, "moon": 0.19},
-	&"crawler": {"pigment": 2.0, "damp": 0.95, "gloss": 0.42, "bump": 1.5, "grime": -0.16, "caked": 0.46, "chroma": 0.50, "flutter": 0.022, "moon": 0.16},
-	&"hunter": {"pigment": 1.9, "damp": 0.95, "gloss": 0.42, "bump": 1.6, "grime": -0.14, "caked": 0.46, "chroma": 0.52, "flutter": 0.022, "moon": 0.16},
-	&"destroyer": {"pigment": 1.25, "damp": 0.94, "gloss": 0.46, "bump": 1.5, "grime": -0.12, "caked": 0.46, "chroma": 0.60, "flutter": 0.012, "moon": 0.16},
-	&"boss": {"pigment": 1.45, "damp": 0.90, "gloss": 0.42, "bump": 1.6, "grime": -0.10, "caked": 0.46, "chroma": 0.55, "flutter": 0.030, "moon": 0.19},
+	&"rotter": {"pigment": 1.45, "damp": 0.95, "gloss": 0.62, "bump": 1.5, "grime": -0.05, "flutter": 0.02, "moon": 0.15, "carry": 0.32, "reach": 1.4, "veins": 0.75, "sinew": 0.15, "bruise": 0.75, "ichor": 0.55},
+	&"hound": {"pigment": 2.0, "damp": 0.95, "gloss": 0.70, "bump": 1.5, "moon": 0.17, "carry": 0.52, "reach": 1.35, "veins": 0.25, "sinew": 0.85, "bruise": 0.45, "ichor": 0.60},
+	&"brute": {"pigment": 0.80, "damp": 0.96, "gloss": 0.62, "bump": 1.7, "grime": -0.26, "caked": 0.70, "chroma": 0.66, "flutter": 0.014, "moon": 0.15, "veins": 0.65, "sinew": 0.45, "bruise": 0.70, "ichor": 0.35},
+	&"burner": {"pigment": 1.15, "damp": 0.70, "gloss": 0.42, "bump": 1.6, "flutter": 0.016, "ember": 0.17, "moon": 0.15, "carry": 0.50, "reach": 1.5, "sheen": 1.7, "veins": 0.00, "sinew": 0.35, "bruise": 0.15, "ichor": 0.00},
+	&"sharpshooter": {"pigment": 2.0, "damp": 0.92, "gloss": 0.50, "bump": 1.4, "grime": -0.10, "flutter": 0.024, "moon": 0.17, "carry": 0.32, "reach": 1.4, "veins": 0.35, "sinew": 0.20, "bruise": 0.40, "ichor": 0.25},
+	&"shadow": {"pigment": 1.7, "damp": 0.84, "gloss": 0.62, "bump": 1.5, "flutter": 0.05, "moon": 0.32, "carry": 0.60, "reach": 1.1, "sheen": 1.15, "sleek": 1.0, "veins": 0.00, "sinew": 0.00, "bruise": 0.00, "ichor": 0.45},
+	&"watcher": {"pigment": 2.1, "damp": 0.92, "gloss": 0.68, "bump": 1.5, "grime": -0.08, "flutter": 0.02, "moon": 0.28, "carry": 0.40, "reach": 1.5, "veins": 0.85, "sinew": 0.35, "bruise": 0.60, "ichor": 0.55},
+	&"tvar": {"pigment": 1.45, "damp": 0.91, "gloss": 0.66, "bump": 1.8, "caked": 0.56, "chroma": 0.34, "moon": 0.19, "veins": 0.45, "sinew": 0.55, "bruise": 0.55, "ichor": 0.60},
+	&"crawler": {"pigment": 2.0, "damp": 0.95, "gloss": 0.72, "bump": 1.5, "grime": -0.16, "caked": 0.46, "chroma": 0.50, "flutter": 0.022, "moon": 0.16, "veins": 0.80, "sinew": 0.60, "bruise": 0.70, "ichor": 0.65},
+	&"hunter": {"pigment": 1.9, "damp": 0.95, "gloss": 0.70, "bump": 1.6, "grime": -0.14, "caked": 0.46, "chroma": 0.52, "flutter": 0.022, "moon": 0.16, "veins": 0.50, "sinew": 0.95, "bruise": 0.60, "ichor": 0.55},
+	&"destroyer": {"pigment": 1.25, "damp": 0.94, "gloss": 0.60, "bump": 1.5, "grime": -0.12, "caked": 0.46, "chroma": 0.60, "flutter": 0.012, "moon": 0.16, "veins": 0.30, "sinew": 0.25, "bruise": 0.45, "ichor": 0.35},
+	&"boss": {"pigment": 1.45, "damp": 0.90, "gloss": 0.68, "bump": 1.6, "grime": -0.10, "caked": 0.46, "chroma": 0.55, "flutter": 0.030, "moon": 0.19, "veins": 0.90, "sinew": 0.35, "bruise": 0.75, "ichor": 0.50},
+}
+# What shines back out of an eye when a beam is on it, and how strongly: the green gold of what hunts by night, the milk of what is dead,
+# the cold white of what was never alive.
+const EYES := {
+	&"rotter": [Color("#c9cbb4"), 0.55],
+	&"crawler": [Color("#d6e2a0"), 1.0],
+	&"hound": [Color("#b9dc7e"), 1.25],
+	&"hunter": [Color("#e2cf7c"), 1.0],
+	&"brute": [Color("#d98f5a"), 0.8],
+	&"shadow": [Color("#dfe9f4"), 1.35],
+	&"watcher": [Color("#cfe6e8"), 1.2],
+	&"burner": [Color("#f0a85a"), 0.9],
+	&"sharpshooter": [Color("#cfdcd0"), 1.0],
+	&"tvar": [Color("#d8b26a"), 1.1],
+	&"destroyer": [Color("#d7c9b4"), 0.8],
+	&"boss": [Color("#eef2ea"), 1.3],
 }
 static var _shapes: Dictionary = {}
 

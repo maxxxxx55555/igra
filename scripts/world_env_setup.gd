@@ -278,6 +278,7 @@ var _entrances: Array[Callable] = []
 var _stand_ins: Dictionary = {}
 var _extras: Array[Node3D] = []
 var _speck: QuadMesh
+var _speck_eye: QuadMesh
 var _cloth: CanvasLayer
 var _lift := -1.0
 var _arc_frame := -1
@@ -543,8 +544,15 @@ func _dress_rehearsal(camera: Camera3D) -> void:
 	RenderingServer.instance_set_transform(body, camera.global_transform.translated_local(Vector3(0.0, -0.4, -1.0)))
 	RenderingServer.instance_geometry_set_cast_shadows_setting(body, RenderingServer.SHADOW_CASTING_SETTING_OFF)
 	RenderingServer.instance_set_visible(body, false)
-	_stand_ins["speck"] = [body]
+	_speck_eye = _speck.duplicate() as QuadMesh
+	_speck_eye.material = preload("res://scripts/enemies/monster_rig.gd").eye_finish(&"rotter")
+	var eye := RenderingServer.instance_create2(_speck_eye.get_rid(), scenario)
+	RenderingServer.instance_set_transform(eye, camera.global_transform.translated_local(Vector3(0.05, -0.4, -1.0)))
+	RenderingServer.instance_geometry_set_cast_shadows_setting(eye, RenderingServer.SHADOW_CASTING_SETTING_OFF)
+	RenderingServer.instance_set_visible(eye, false)
+	_stand_ins["speck"] = [body, eye]
 	_entrances.append(RenderingServer.instance_set_visible.bind(body, true))
+	_entrances.append(RenderingServer.instance_set_visible.bind(eye, true))
 	for node: Node in get_tree().get_nodes_in_group(REHEARSED):
 		if node is Node3D and not (node as Node3D).visible:
 			_extras.append(node)
@@ -570,6 +578,7 @@ func _end_rehearsal(raise: bool = true) -> void:
 	for id: String in _stand_ins:
 		_strike(id)
 	_speck = null
+	_speck_eye = null
 	_entrances.clear()
 	for node: Node3D in _extras:
 		if is_instance_valid(node) and _lighting_stage == DistrictData.Stage.DARK:

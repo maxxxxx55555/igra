@@ -15,16 +15,21 @@ const RECOVER: float = 0.3
 const COLLAPSE_SEC: float = 0.75
 
 static var _rig_users := 0
-static var _lens: StandardMaterial3D
+const _EYE := preload("res://assets/shaders/monster_eye.gdshader")
+static var _lenses: Dictionary = {}
 
 
-static func eye_finish() -> StandardMaterial3D:
-	if _lens == null:
-		_lens = StandardMaterial3D.new()
-		_lens.albedo_color = Color("#a59d84")
-		_lens.roughness = 0.48
-		_lens.metallic_specular = 0.32
-	return _lens
+## The eye of a species: it sends light back and gives off none (assets/shaders/monster_eye.gdshader).
+static func eye_finish(id: StringName) -> ShaderMaterial:
+	if not _lenses.has(id):
+		var lens := ShaderMaterial.new()
+		lens.shader = _EYE
+		var eye: Array = _Looks.EYES.get(id, _Looks.EYES[&"rotter"])
+		lens.set_shader_parameter(&"mirror", eye[0])
+		lens.set_shader_parameter(&"shine", eye[1])
+		_LampGround.shine_on(lens)
+		_lenses[id] = lens
+	return _lenses[id]
 
 
 const FLINCH_OUT: float = 0.07
@@ -506,7 +511,7 @@ func _fit_backplates(body: Array) -> void:
 
 func eye_lenses() -> Mesh:
 	var form: Dictionary = _look["form"]
-	if form.has("faceless") or _borrowed:
+	if _borrowed or (_hide == null and form.has("faceless")):
 		return null
 	var key := "lenses:" + String(_species)
 	if _hide != null and not _meshes.has(key):
@@ -719,6 +724,7 @@ func _stance(delta: float, step: float, strike: Vector2, heading: Vector3) -> vo
 			else:
 				_torso.rotation.z += 0.11 * sway
 				brace += 1.6 * coil
+	brace += _dread(step, coil, planted)
 	var kl: float = float(_g["kl"])
 	var ka: float = float(_g["ka"])
 	var asym: float = float(_g["asym"])
@@ -751,6 +757,72 @@ func _stance(delta: float, step: float, strike: Vector2, heading: Vector3) -> vo
 		_torso.rotation.x -= recoil * 0.66
 		_torso.rotation.z += recoil * 0.21
 		_torso.position.y -= recoil * 0.23
+
+
+# A pose that is held and then gone: it stays put for `every` seconds and is somewhere else a tenth of a second later, the way nothing that
+# lives moves. From -1 to 1, and 0 until the first change.
+func _snap(every: float, salt: float) -> float:
+	var t := _clock / every
+	var beat := floorf(t)
+	var to := 2.0 * fposmod(sin(beat * 127.1 + (_seed + salt) * 311.7) * 43758.5453, 1.0) - 1.0
+	var from := 2.0 * fposmod(sin((beat - 1.0) * 127.1 + (_seed + salt) * 311.7) * 43758.5453, 1.0) - 1.0
+	return lerpf(from if beat > 1.0 else 0.0, to if beat > 0.0 else 0.0, smoothstep(0.0, 0.10, (t - beat) * every))
+
+
+# What is wrong with the way each of them moves. Every term is zero for a body at rest at the start of its clock, which is the pose the skin is
+# bound in. Returns how much farther the arms go up.
+func _dread(step: float, coil: float, planted: float) -> float:
+	var lift := 0.0
+	var calm := 1.0 - coil
+	match _species:
+		&"watcher":  # The head goes over like a bird's, and stays there.
+			_head.rotation.z += 0.46 * _snap(1.7, 0.1) * calm
+			_head.rotation.y += 0.38 * _snap(2.3, 0.7) * calm
+		&"shadow":  # It leaves out the part of the movement between two poses.
+			_head.rotation.z += 0.34 * _snap(0.9, 0.2) * calm
+			_torso.rotation.y += 0.24 * _snap(1.3, 0.5) * calm
+			lift = 0.30 * _snap(1.1, 0.9) * calm
+		&"rotter":  # A neck that no longer holds the head up.
+			_head.rotation.z += (0.20 * sin(step - 0.7) * _moving + 0.16 * _snap(2.6, 0.3)) * calm
+			_torso.rotation.y += 0.10 * sin(step) * _moving
+		&"crawler":  # Down on its elbows and winding; when it stops, it listens.
+			_torso.position.y -= _hip_y * 0.12 * _moving
+			_torso.rotation.y += 0.17 * sin(step) * _moving
+			_torso.rotation.z += 0.09 * sin(step * 2.0) * _moving
+			_head.rotation.z += 0.50 * _snap(0.8, 0.4) * calm * (1.0 - 0.6 * _moving)
+		&"hound":  # The back opens and shuts over the stride, the head stays low and level.
+			var gallop := sin(step + 0.6) * _moving
+			_torso.rotation.x += 0.13 * gallop
+			_torso.position.y -= _hip_y * (0.07 * _moving - 0.05 * gallop)
+			_head.rotation.x -= 0.16 * gallop + 0.12 * _moving
+			_head.rotation.z += 0.22 * _snap(1.9, 0.6) * calm * (1.0 - _moving)
+		&"hunter":
+			_head.rotation.z += 0.26 * _snap(1.4, 0.8) * calm
+			_torso.position.y -= _hip_y * 0.05 * _moving
+		&"brute":  # The weight lands first, and the head comes after it.
+			_torso.position.y -= _hip_y * 0.05 * planted
+			_torso.rotation.z += 0.07 * sin(step) * _moving
+			_head.rotation.z -= 0.17 * sin(step - 0.9) * _moving
+		&"tvar":
+			_torso.position.y -= _hip_y * 0.06 * planted
+			_torso.rotation.z += 0.09 * sin(step) * _moving
+			_torso.rotation.y += 0.10 * sin(step) * _moving
+			# It rears before it falls on you.
+			_torso.rotation.x -= 0.24 * coil
+			_torso.position.y += _hip_y * 0.10 * coil
+			lift = 2.2 * coil
+		&"destroyer":
+			_torso.position.y -= _hip_y * 0.04 * planted
+			_head.rotation.y += 0.30 * _snap(3.1, 0.2) * calm
+		&"boss":  # It looks at you as at a drawing that is not finished: slowly, head on one side.
+			_head.rotation.z += 0.24 * sin(_clock * 0.43) * calm
+			_head.rotation.y += 0.16 * _snap(4.2, 0.5) * calm
+			_torso.rotation.z += 0.03 * sin(_clock * 0.61) * calm
+	# A blow held back shakes in the shoulders, more the nearer it is.
+	var shake := coil * coil * 0.017
+	_torso.rotation.z += shake * sin(_clock * 67.0)
+	_head.rotation.y += 1.6 * shake * sin(_clock * 53.0)
+	return lift
 
 
 func phase_recoil() -> void:
@@ -1033,7 +1105,7 @@ func _exit_tree() -> void:
 		_wearers[_species] = int(_wearers.get(_species, 1)) - 1
 	if _rig_users == 0:
 		_meshes.clear()
-		_lens = null
+		_lenses.clear()
 
 
 func cancel_strike() -> void:
