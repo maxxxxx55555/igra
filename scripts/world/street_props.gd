@@ -6,6 +6,7 @@ class_name CityStreetProps
 @export var density: float = 1.0
 @export var random_seed: int = 0
 
+const _DUST_MOTES := preload("res://scripts/effects/dust_motes.gd")
 const _Physics := preload("res://scripts/world/physics_props.gd")
 var ground: _Physics.Ground
 
@@ -236,7 +237,7 @@ func _step_build() -> void:
 		_fill_lamp_gaps(sb, _district_id)
 		_build_streetlight_multimesh()
 		_reserve_street_slots()
-		var motes: Node = preload("res://scripts/effects/dust_motes.gd").new()
+		var motes: Node = _DUST_MOTES.new()
 		add_child(motes)
 		_tune_motes(motes)
 		_build_accum_usec += Time.get_ticks_usec() - t0
@@ -305,7 +306,7 @@ func build() -> void:
 	_fill_lamp_gaps(sb, district_id)
 	_build_streetlight_multimesh()
 	_reserve_street_slots()
-	var motes: Node = preload("res://scripts/effects/dust_motes.gd").new()
+	var motes: Node = _DUST_MOTES.new()
 	add_child(motes)
 	_tune_motes(motes)
 	_finish_dressing(sb)

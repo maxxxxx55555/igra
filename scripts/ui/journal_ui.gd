@@ -272,7 +272,7 @@ func _build_print(into: HBoxContainer) -> void:
 	_print.visible = false
 	_print.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var card := StyleBoxFlat.new()
-	card.bg_color = Color("#cfc6b2")
+	card.bg_color = ThemeProvider.COLOR_CAPTION_WHITE
 	card.set_content_margin_all(8.0)
 	card.content_margin_bottom = 10.0
 	card.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
@@ -290,7 +290,7 @@ func _build_print(into: HBoxContainer) -> void:
 	_caption = Label.new()
 	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_caption.add_theme_font_size_override("font_size", 14)
-	_caption.add_theme_color_override("font_color", Color("#3a3228"))
+	_caption.add_theme_color_override("font_color", Color("#30261a"))
 	column.add_child(_caption)
 
 

@@ -42,8 +42,8 @@
   "codex": {
    "key": "CODEX_TITLE",
    "locales": {
-    "en": "Codex",
-    "ru": "Кодекс"
+    "en": "Archive",
+    "ru": "Архив"
    }
   },
   "coins": {
@@ -266,8 +266,8 @@
   "shop": {
    "key": "shop",
    "locales": {
-    "en": "Shop",
-    "ru": "Магазин"
+    "en": "Quartermaster",
+    "ru": "Снабжение"
    }
   },
   "shotgun": {

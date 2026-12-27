@@ -24,7 +24,8 @@ func _check(ok: bool, label: String) -> void:
 
 
 func _run() -> void:
-	get_tree().quit(1)
+	# A script error ends this function without a verdict: the run then ends in red. A quit(1) up here raced the slow quit below.
+	get_tree().create_timer(100.0).timeout.connect(get_tree().quit.bind(1))
 	SaveSystem.mark_onboard_done()
 	GameManager._change_state(GameManager.GameState.PLAYING)
 	player = preload("res://scenes/player/player_3d.tscn").instantiate()

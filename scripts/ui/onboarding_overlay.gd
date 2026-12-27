@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## One decision before play; the live guide owns subsequent hints.
 const TRANSITION_SECONDS := 0.14
+const _TERMINAL_LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
 const _TOUCH_LAYOUT := preload("res://scripts/ui/hud_touch_layout.gd")
 const PANELS: Array[Dictionary] = [
 	{"img": "res://assets/textures/onboard_v2/onboard_02_light_256x144.webp", "caption": "ONBOARD_01_CAPTION"}
@@ -222,7 +223,7 @@ func _fit_plate() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var inset := UiScale.insets(view)
 	# On a small screen the canvas shrinks, so the card grows and its words stay the size they were drawn for.
-	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	var unit := _TERMINAL_LAYOUT.sheet_scale(get_viewport())
 	var width := TutorialSystem.prompt_width(view, inset, 636.0 * unit)
 	_art.get_parent().visible = width / unit >= 604.0
 	_heading.add_theme_font_size_override("font_size", roundi(18.0 * unit))
@@ -252,7 +253,7 @@ func _seat_plate() -> void:
 		return
 	var view := get_viewport().get_visible_rect().size
 	var inset := UiScale.insets(view)
-	var width := TutorialSystem.prompt_width(view, inset, 636.0 * preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport()))
+	var width := TutorialSystem.prompt_width(view, inset, 636.0 * _TERMINAL_LAYOUT.sheet_scale(get_viewport()))
 	_card.size = Vector2(width, 0.0)
 	var top := inset.y + 4.0 if _touch_layout else (view.y + inset.y - inset.w - _card.size.y) * 0.5
 	_card.position = Vector2((view.x + inset.x - inset.z - width) * 0.5, top)

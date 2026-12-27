@@ -1910,6 +1910,7 @@ class PlacedLamp extends Node3D:
 
 	func kindle() -> void:
 		LightGrid.register_light(_light)
+		get_tree().call_group(&"torch_edge", &"_process_torch", INF)
 
 	func _process(delta: float) -> void:
 		_left -= delta
@@ -2048,6 +2049,7 @@ class TacticalThrow extends Node3D:
 		_light.shadow_enabled = false
 		_light.add_to_group(&"open_fire")
 		add_child(_light)
+		get_tree().call_group(&"torch_edge", &"_process_torch", INF)
 		_embers()
 		AudioManager.play_sound_3d(_CRACK if _flare else _SIZZLE, _landing, -8.0, &"Environment")
 		if _flare:

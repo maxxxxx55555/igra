@@ -8,6 +8,7 @@ const START := &"suburbs"
 const END := &"power_station"
 const LIGHT_GROUP := &"budgeted_world_lights"
 const MIB := 1048576.0
+const PHONE_LOG := "TLS_mobile_perf.log"
 
 var _audio_players: Array[Node] = []
 
@@ -90,11 +91,19 @@ func _run() -> void:
 		"resolution": [resolution.x, resolution.y],
 		"districts": {String(START): first, String(END): last},
 	}
-	print("[block11] " + JSON.stringify(capture))
+	if mobile:
+		capture["device_model"] = OS.get_model_name()
+	var line := "[block11] " + JSON.stringify(capture)
+	print(line)
+	if mobile:
+		_hand_over(line, "DONE - COPIED TO CLIPBOARD", "suburbs  %.1f FPS, p95 %.1f ms\npower station  %.1f FPS, p95 %.1f ms\n\nFirst start on this phone? It also built the shaders: quit, open it again, send the second result." % [
+			first["fps"], first["p95_ms"], last["fps"], last["p95_ms"]])
+		return
 	get_tree().quit()
 
 func _wait_until(condition: Callable) -> bool:
-	var deadline := Time.get_ticks_msec() + 30000
+	# A phone builds its shaders on the first start, and nobody reads its log over a cable.
+	var deadline := Time.get_ticks_msec() + (180000 if OS.get_name() == "Android" else 30000)
 	while Time.get_ticks_msec() < deadline:
 		if condition.call():
 			return true
@@ -199,4 +208,50 @@ func _voice_capacity(stream: AudioStream) -> int:
 
 func _fail(message: String) -> void:
 	printerr("[block11] " + message)
+	if OS.get_name() == "Android":
+		_hand_over("[block11] " + message, "NOT MEASURED - CLOSE AND TRY AGAIN", message)
+		return
 	get_tree().quit(1)
+
+## The result leaves a phone without a cable: by the clipboard, by a file, and on a screen that stays until the owner quits.
+func _hand_over(line: String, headline: String, summary: String) -> void:
+	# The measuring is over: the street behind this screen stops, so the phone can cool down.
+	get_tree().root.disable_3d = true
+	var street := get_tree().current_scene
+	if is_instance_valid(street):
+		street.process_mode = Node.PROCESS_MODE_DISABLED
+	DisplayServer.clipboard_set(line)
+	_save(line, "user://" + PHONE_LOG)
+	var downloads := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
+	if not downloads.is_empty() and _save(line, downloads.path_join(PHONE_LOG)):
+		summary += "\n\nSaved: " + downloads.path_join(PHONE_LOG)
+	var layer := CanvasLayer.new()
+	layer.layer = 128
+	add_child(layer)
+	var back := ColorRect.new()
+	back.color = Color("#0b0d10")
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(back)
+	var centre := CenterContainer.new()
+	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	back.add_child(centre)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 24)
+	centre.add_child(column)
+	for row: Array in [[headline, 44], [summary, 26]]:
+		var label := Label.new()
+		label.text = row[0]
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", row[1])
+		column.add_child(label)
+	for row: Array in [["COPY RESULT AGAIN", DisplayServer.clipboard_set.bind(line)], ["QUIT", get_tree().quit.bind(0)]]:
+		var button := Button.new()
+		button.text = row[0]
+		button.custom_minimum_size = Vector2(560, 110)
+		button.add_theme_font_size_override("font_size", 34)
+		button.pressed.connect(row[1])
+		column.add_child(button)
+
+func _save(line: String, path: String) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	return file != null and file.store_line(line)

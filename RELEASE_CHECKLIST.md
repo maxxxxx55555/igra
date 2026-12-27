@@ -4,6 +4,25 @@
 
 Record the commit, artifact SHA-256, device, tester and date for each pass. Leave unverified items open. See the [owner runbook](docs/MONETIZATION_GO_LIVE_GUIDE.md) for console steps and [prior checklist](https://github.com/maxxxxx55555/igra/blob/465f608213305639d1e3942a457c8dad6ad3071e/RELEASE_CHECKLIST.md) for historical evidence.
 
+## Cycle 48 release
+
+Branch `cycle48/release-gold-final`, base: Cycle 47 `aac421ca5`. This is one commit, and nothing is committed after it, so the results measured on it are not in this file. They are in `C48_FINAL_GATE_LOG.txt` in the release output folder (`Desktop\TLS_v2_release_out`), next to `desktop.json`, both APKs and the pictures.
+
+What changed, each with its check:
+
+- [x] **First picture of a shot:** the flare opens the dark edge of the torch beam itself (`scripts/effects/muzzle_flare.gd`), as do a burning bottle and a placed lamp (`scripts/player/player_3d.gd`). `tests/closure_c48/first_shot.tscn` fires the rifle through the weapon manager, 30 to 29 rounds, after the overlay had its turn: `torch_dim` is 0 in the first picture, and 1 without the change.
+- [x] **Glossary:** `data/i18n_glossary.json` was written anew from the dictionaries (Archive, Архив; Quartermaster, Снабжение), so `i18n_placeholder_fuzz.py` ends with 0.
+- [x] **Test exits:** `tests/closure_c47/world.gd` no longer starts with a `quit(1)` that raced the slow quit at its end, and `systems.gd` gives the sound mixer time before the engine goes.
+- [x] **Phone results without a cable:** on Android `scripts/ci/tools/perf_capture.gd` copies its result, saves it and shows it with a button. On a PC it works as before. It is not in the game's APK.
+- [x] **Release scripts:** `tools/release/ps`, with a one-page guide.
+
+Open:
+
+- [ ] Listen to the mix, the guns and the steps on a phone speaker and in headphones.
+- [ ] Play the test APK on a real phone: first start, loading time, frame rate, heat, touch and sound.
+- [ ] Run the speed test on that phone and build `mobile.json` with script 3.
+- [ ] Set the GitHub secrets and the variable that script 0 lists as missing, then start the signed Play AAB with script 4.
+
 ## Cycle 47 final release candidate
 
 Verified on Windows (`Godot 4.7.stable`, branch `cycle47/final-10of10-zero-skip`, base: Cycle 46 `a091f135d`; the code was frozen at `dfcba1252` and every line below ran on that commit). Every Godot run used its own empty profile and a limit of 180 seconds, the APK export 300. Nothing in this cycle was checked on a physical phone.

@@ -193,7 +193,7 @@ func _build() -> void:
 	var cfg_btn := _ed_btn(_primary_row, "settings", func() -> void: UIManager.open(&"settings"))
 	for pbtn: Button in [inv_btn, cfg_btn]:
 		pbtn.add_theme_font_override("font", ThemeProvider.heading_font())
-		pbtn.add_theme_font_size_override("font_size", 19)
+		pbtn.add_theme_font_size_override("font_size", 18)
 		pbtn.add_theme_color_override(&"font_color", UnslopThemeStyler.INK)
 		pbtn.custom_minimum_size.y = maxf(48.0, UISFX.pulse_touch_height())
 
@@ -201,7 +201,7 @@ func _build() -> void:
 		SaveSystem.save_all()
 		GameManager.quit_game())
 	leave.add_theme_font_override("font", ThemeProvider.heading_font())
-	leave.add_theme_font_size_override("font_size", 17)
+	leave.add_theme_font_size_override("font_size", 16)
 	leave.add_theme_color_override("font_color", ThemeProvider.COLOR_DANGER_TEXT)
 	leave.custom_minimum_size.y = maxf(48.0, UISFX.pulse_touch_height())
 

@@ -844,7 +844,7 @@ func _trigger_death() -> void:
 class EnergyBall:
 	extends Area3D
 
-	const _EMBER := "shader_type spatial;
+	const _EMBER := """shader_type spatial;
 render_mode unshaded;
 uniform float heat = 1.0;
 varying vec3 at;
@@ -870,7 +870,7 @@ void fragment() {
 	float hot = crack * smoothstep(0.30, 0.75, lump(at * 5.0 - vec3(0.0, TIME * 0.5, 0.0)));
 	vec3 coal = vec3(0.020, 0.013, 0.011) * (0.5 + grain) * (0.4 + 0.6 * clamp(NORMAL.y * 0.5 + 0.5, 0.0, 1.0));
 	ALBEDO = coal + mix(vec3(0.16, 0.028, 0.010), vec3(0.62, 0.27, 0.085), hot) * hot * heat + vec3(0.05, 0.010, 0.004) * crack * heat;
-}"
+}"""
 	static var _ember: Shader
 
 	var source: BaseMonster

@@ -6,6 +6,13 @@
 
 Android version `2.0.0` · `versionCode 21`.
 
+### Cycle 48 changes
+
+- **Shots at night:** the first picture of a shot already shows the lit street. Until now the dark edge of the torch beam still lay over it and let go one picture later, when the flash was fading. A bottle that starts to burn and a lamp that is put down light the street at once in the same way.
+- **Speed test for phones, without a cable:** a separate test app ("TLS Perf Bench", not part of the game) measures the first and the last district, copies the result and saves it in Downloads.
+- **Release scripts:** `tools/release/ps` holds six PowerShell scripts for the way from the merge to the signed Play build.
+- **One palette:** health, charge, breath, the touch stick and the photo prints in the journal use the colours of the rest of the game, and all text keeps to one set of sizes.
+
 ### Cycle 47 changes
 
 - **Touch controls:** Fire, Reload, Flashlight, Crouch, Sprint and Interact were drawn again as one family of plain, sharp signs on dark smoked glass with a hairline rim. A pressed button clears and its rim turns bright, Fire answers in ember, and the torch is warm only while it burns. Reload has a button of its own that shows up when the magazine is not full. The joystick follows the same quiet palette, and the six quick slots and the bag show the painted item pictures.

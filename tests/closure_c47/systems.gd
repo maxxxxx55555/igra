@@ -63,7 +63,8 @@ func _run() -> void:
 	if not is_inside_tree():
 		return
 	print("[systems] ", checks - failed, "/", checks)
-	get_tree().quit(1 if failed else 0)
+	# The last sounds need the mixer's time before the engine goes.
+	GameManager.quit_game(1 if failed else 0)
 
 func _skills() -> void:
 	SkillTreeManager.add_skill_points(100)

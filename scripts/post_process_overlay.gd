@@ -45,6 +45,7 @@ var _torch_look: Vector2 = Vector2.ZERO  # how high the middle of the picture lo
 func _ready() -> void:
 	# Screen-texture effects must sample the world before any interface canvas.
 	layer = -1
+	add_to_group(&"torch_edge")
 	# Blur and chroma sample SCREEN_TEXTURE, so they must draw before the
 	# grain/vignette overlays (plain color layers, no screen sampling) or they
 	# would pick up their tint on the offset taps.
@@ -190,6 +191,7 @@ func _process_blur(delta: float) -> void:
 	(_blur.material as ShaderMaterial).set_shader_parameter("strength", _blur_strength)
 
 ## Where the beam ends on the screen, in picture heights from the middle, and how much of the falloff is due now.
+## A light that starts calls it through the group "torch_edge": with 0 for a shot, which fades by itself, with INF for a fire, which opens the edge at once.
 func _process_torch(delta: float) -> void:
 	if not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player")

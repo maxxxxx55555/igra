@@ -5,8 +5,8 @@ extends Control
 
 const BASE_COLOR := Color("#10151c")
 const KNOB_COLOR := Color("#18202a")
-const KNOB_RIM := Color("#f4efe4")
-const ARROW_MUTED := Color("#cfc8ba")
+const KNOB_RIM := Color("#e8ecef")
+const ARROW_MUTED := Color("#d8d5cc")
 const KNOB_RADIUS: float = 25.0
 const PRESS_SCALE: float = 1.15
 const REST_ALPHA: float = 0.80

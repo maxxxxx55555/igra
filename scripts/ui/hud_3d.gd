@@ -1469,9 +1469,9 @@ func _seat_value(value: Label) -> void:
 
 func _add_captions() -> void:
 	var data := [
-		[LocalizationManager.t("HUD_BATTERY"), $TopLeft/Bat, &"charge", Color("#f0a236")],
+		[LocalizationManager.t("HUD_BATTERY"), $TopLeft/Bat, &"charge", Color("#d99b38")],
 		[LocalizationManager.t("HUD_HP"), $TopLeft/HP, &"health", HP_WELL],
-		[LocalizationManager.t("HUD_STAMINA"), $TopLeft/Stam, &"breath", Color("#86c3d0")]
+		[LocalizationManager.t("HUD_STAMINA"), $TopLeft/Stam, &"breath", Color("#7fc4d9")]
 	]
 	var outline_col := Color(0.0235294, 0.0588235, 0.0745098, 1.0)
 	for d in data:
@@ -1533,9 +1533,9 @@ func _add_captions() -> void:
 	_layout_extra_rows()
 
 
-const HP_WELL := Color("#c01d1a")
-const HP_WORN := Color("#d8391c")
-const HP_LOW := Color("#ff3a24")
+const HP_WELL := Color("#a83b2e")
+const HP_WORN := ThemeProvider.COLOR_DANGER
+const HP_LOW := ThemeProvider.COLOR_DANGER_TEXT
 
 ## Blood: deep while there is plenty, thinner and hotter towards its end; the number and the beat say it without colour.
 func _ink_health() -> void:
@@ -2530,7 +2530,7 @@ func _poll_weapon_state() -> void:
 		var left := float(rounds) / maxi(1, int(weapon.get("max_ammo")))
 		if (left <= 0.25) != _rounds_low:
 			_rounds_low = left <= 0.25
-			ammo_val.add_theme_color_override("font_color", HP_LOW.lightened(0.25) if _rounds_low else _ROUNDS_INK)
+			ammo_val.add_theme_color_override("font_color", HP_LOW if _rounds_low else _ROUNDS_INK)
 		_on_ammo_changed(rounds, ProgressTracker.ammo)
 	elif _ammo_current >= 0:
 		# The weapon went away mid-run; drop the stale reading rather than
@@ -2685,7 +2685,7 @@ func _find_player_weapon(player: Node) -> Node:
 			return child
 	return null
 
-const _ROUNDS_INK := Color("#ebe5d8")
+const _ROUNDS_INK := Color("#e6dfd1")
 var _reserve: Label
 var _rounds_low := false
 
@@ -2698,7 +2698,7 @@ func _seat_rounds() -> void:
 		_reserve.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_reserve.add_theme_font_override("font", ThemeProvider.mono_font())
 		_reserve.add_theme_font_size_override("font_size", 18)
-		_reserve.add_theme_color_override("font_color", Color("#b9b3a5"))
+		_reserve.add_theme_color_override("font_color", Color(ThemeProvider.COLOR_CAPTION_WHITE, 0.82))
 		ammo_val.get_parent().add_child(_reserve)
 		var heavy := FontVariation.new()
 		heavy.base_font = ThemeProvider.mono_font()

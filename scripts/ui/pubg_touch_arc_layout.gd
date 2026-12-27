@@ -7,6 +7,7 @@ extends RefCounted
 ## moves when a flashlight upgrade is crafted; the two large actions trade
 ## places only when a weapon is drawn or put away.
 ## One picture for every control (tools/gen_hud_etch.py): a flat disc of smoked glass in a hairline of pale metal.
+const TERMINAL_LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
 const ATLAS := preload("res://assets/textures/ui_craft/touch_aaa/hud_etch_atlas.webp")
 
 const SAFE_MARGIN_X: float = 24.0
@@ -28,7 +29,7 @@ const SLOT_SIZE := Vector2(48.0, 56.0)
 const SLOT_GAP: float = 8.0
 const BAG_SIDE: float = 56.0
 
-const COL_TEXT_SUB := Color("#cfc8ba")
+const COL_TEXT_SUB := Color("#d8d5cc")
 const COL_TEXT_HOT := Color("#f2c977")
 const REST := Color(1.0, 1.0, 1.0, 0.94)
 ## Under the thumb the glass clears and the rim turns bright; the trigger answers in ember. Nothing grows, so no gap closes.
@@ -216,7 +217,7 @@ static func compact_zoom(view: Vector2, unit: float) -> float:
 
 
 static func joystick_side(view: Vector2, viewport: Viewport) -> float:
-	var zoom := compact_zoom(view, preload("res://scripts/ui/terminal_layout.gd").sheet_scale(viewport))
+	var zoom := compact_zoom(view, TERMINAL_LAYOUT.sheet_scale(viewport))
 	return COMPACT_JOYSTICK_SIDE * zoom if is_compact(view / zoom) else WIDE_JOYSTICK_SIDE
 
 
@@ -396,7 +397,7 @@ static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Ve
 	if strobe != null:
 		strobe.visible = ProgressTracker.has_crafted("strobe_flashlight")
 
-	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(hud_root.get_viewport()) if hud_root.is_inside_tree() else 1.0
+	var unit := TERMINAL_LAYOUT.sheet_scale(hud_root.get_viewport()) if hud_root.is_inside_tree() else 1.0
 	var zoom := compact_zoom(viewport_size, unit)
 	var view := viewport_size / zoom
 	var plan := solve(view, unit / zoom, button_scale, left, joystick_end / zoom, _shown_slots(hud_root))

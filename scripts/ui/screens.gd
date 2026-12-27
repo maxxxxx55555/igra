@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const _ITEM_ICONS := preload("res://scripts/ui/item_icons.gd")
 const _SHOP_LAYOUT := preload("res://scripts/ui/shop_layout.gd")
 
 const UI_MANAGER_IDS: Dictionary = {
@@ -590,7 +591,7 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 	var branches: Array = FlashlightUpgradeManager.get_all_data()
 	var step := (content.size.y - 76.0) / maxf(1.0, branches.size())  # a row as tall as a finger is wide, also on a small phone
 	var tall := step - 10.0
-	var torch := preload("res://scripts/ui/item_icons.gd").lit(&"flashlight", 176.0)
+	var torch := _ITEM_ICONS.lit(&"flashlight", 176.0)
 	torch.size = Vector2(176, 176)
 	torch.position = Vector2(content.size.x - 178, 44)
 	content.add_child(torch)
@@ -610,7 +611,7 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 		lbl.text = String(b["name"])
 		lbl.size = Vector2(196, tall)
 		lbl.position = Vector2(88, py)
-		var art := preload("res://scripts/ui/item_icons.gd").lit([&"icon_lamp", &"scope_lens", &"repair_kit", &"flashlight", &"icon_battery"][i % 5], 44.0)
+		var art := _ITEM_ICONS.lit([&"icon_lamp", &"scope_lens", &"repair_kit", &"flashlight", &"icon_battery"][i % 5], 44.0)
 		art.position = Vector2(4, py + (tall - 72.0) * 0.5)
 		art.size = Vector2(72, 72)
 		content.add_child(art)
@@ -643,7 +644,7 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 		level_lbl.position = Vector2(496, py)
 		level_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		level_lbl.add_theme_color_override("font_color", BRASS)
-		level_lbl.add_theme_font_size_override("font_size", 23)
+		level_lbl.add_theme_font_size_override("font_size", 22)
 		content.add_child(level_lbl)
 		var can_buy: bool = bool(b["can_buy"])
 		var cost: int = int(b["cost"])
@@ -660,7 +661,7 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 				else:
 					_show_toast(LocalizationManager.t("NOT_ENOUGH_COINS"))
 			)
-			buy.add_theme_font_size_override("font_size", 25)
+			buy.add_theme_font_size_override("font_size", 24)
 		else:
 			var maxed := Label.new()
 			maxed.text = caption
@@ -669,7 +670,7 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 			maxed.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			maxed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			maxed.add_theme_color_override("font_color", BRASS)
-			maxed.add_theme_font_size_override("font_size", 23)
+			maxed.add_theme_font_size_override("font_size", 22)
 			content.add_child(maxed)
 	var hint := Label.new()
 	hint.text = LocalizationManager.t("UPG_HINT")
@@ -1233,7 +1234,6 @@ func _fill_shop_grid() -> void:
 		_shop_grid.remove_child(child)
 		child.queue_free()
 	_shop_prices.clear()
-	var item_icons := preload("res://scripts/ui/item_icons.gd")
 	# From the sheet, never from the scroll: rows as wide as the scroll plus its bar widened it again on every rebuild.
 	var available: float = _shop_scroll.get_parent_control().size.x
 	if available <= 1.0:
@@ -1288,7 +1288,7 @@ func _fill_shop_grid() -> void:
 			icon_parent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			icon_parent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bay.add_child(icon_parent)
-			item_icons.draw_icon(icon_parent, SHOP_ICON.get(it.id, it.id), bay_side - 12.0)
+			_ITEM_ICONS.draw_icon(icon_parent, SHOP_ICON.get(it.id, it.id), bay_side - 12.0)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER

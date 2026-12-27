@@ -1,5 +1,6 @@
 extends Node
 
+const HUD_SCENE := preload("res://scenes/ui/hud_3d.tscn")
 const HUD_SCRIPT := preload("res://scripts/ui/hud_3d.gd")
 const WEATHER_SCRIPT := preload("res://scripts/ui/weather_overlay.gd")
 const EXPOSURE_SCRIPT := preload("res://scripts/ui/exposure_preview.gd")
@@ -128,7 +129,7 @@ func _test_crosshair_contrast() -> void:
 	expect(HUD_SCRIPT.RELOAD_OUTLINE_WIDTH >= HUD_SCRIPT.RELOAD_ARC_WIDTH + 2.0, "reload arc has dark outer backing")
 	var hit_light: float = HUD_SCRIPT.wcag_contrast(ThemeProvider.COLOR_TEXT_LIGHT, dark_bg)
 	expect(hit_light >= 3.0, "hitmarker light vs #0a0c10 >= 3.0:1 (got %.2f)" % hit_light)
-	var hud := preload("res://scenes/ui/hud_3d.tscn").instantiate()
+	var hud := HUD_SCENE.instantiate()
 	add_child(hud)
 	await get_tree().process_frame
 	if not is_inside_tree() or not is_instance_valid(hud):
@@ -381,7 +382,7 @@ func _test_six_slot_hotbar_clearance() -> void:
 		var sv := SubViewport.new()
 		sv.size = vp
 		add_child(sv)
-		var hud := preload("res://scenes/ui/hud_3d.tscn").instantiate()
+		var hud := HUD_SCENE.instantiate()
 		sv.add_child(hud)
 		await get_tree().process_frame
 		if not is_inside_tree() or not is_instance_valid(sv) or not is_instance_valid(hud):

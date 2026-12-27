@@ -2,6 +2,7 @@ extends RefCounted
 ## Quartermaster supply manifest layout: a three-tab terminal with compact
 ## horizontal rows. Short windows dock Close in the header to leave room for purchases.
 
+const TERMINAL_LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
 const ROW := 154.0
 const RESTORE_WIDTH := 240.0
 const SCROLL_PADDING := 10
@@ -16,7 +17,7 @@ const CHROME := 144.0 + TAB_H + FOOTER_H
 
 ## A short window (see fit()) gets a lower row and footer, so a whole offer shows and the next one looks in.
 static func is_compact(node: Control) -> bool:
-	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(node.get_viewport())
+	var unit := TERMINAL_LAYOUT.sheet_scale(node.get_viewport())
 	return node.get_viewport_rect().size.y / unit <= COMPACT_HEIGHT
 
 
@@ -45,7 +46,7 @@ static func extent(viewport: Vector2) -> Vector2:
 
 static func fit(data: Dictionary, viewport: Vector2) -> void:
 	var card: ColorRect = data.card
-	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(card.get_viewport())
+	var unit := TERMINAL_LAYOUT.sheet_scale(card.get_viewport())
 	var available := viewport / unit
 	var compact := available.y <= COMPACT_HEIGHT
 	var size := available - Vector2(32, 16) if compact else extent(available)
