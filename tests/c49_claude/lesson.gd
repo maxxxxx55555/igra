@@ -151,6 +151,9 @@ func _measure(lesson: CanvasLayer, page: int, where: String, touch: bool) -> voi
 		boxes.append(["ring", ring])
 	for plate: Control in plates:
 		boxes.append([(plate as Label).text, plate.get_global_rect()])
+	var prompt := get_tree().root.get_node("Main3D/HUD/PromptKey") as Control
+	if touch and prompt.is_visible_in_tree():
+		boxes.append(["prompt", prompt.get_global_rect()])
 	for i in boxes.size():
 		_ok(view.grow(8.0).encloses(boxes[i][1]), "%s: %s on the screen %s" % [where, boxes[i][0], boxes[i][1]])
 		for j in range(i + 1, boxes.size()):

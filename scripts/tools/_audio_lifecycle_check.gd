@@ -82,8 +82,8 @@ func _check_licensed_music() -> void:
 			text += label.text + "\n"
 			if label.text.contains("Scott Buckley"):
 				wrapped = wrapped and label.autowrap_mode != TextServer.AUTOWRAP_OFF and label.get_global_rect().end.x <= get_viewport().get_visible_rect().end.x
-		_ok(text.contains("Hymn") and text.contains("Moonlight") and text.contains("Scott Buckley") and text.contains("creativecommons.org/licenses/by/4.0/") and text.contains("scottbuckley.com.au/library/") and text.contains("Machina") and text.contains("Unraveling") and text.contains("Monomyth - The Encounter") and text.contains("Edited, looped and converted to OGG" if code == "en" else "смонтировали, зациклили и перевели в формат OGG") and text.contains("partly AI-assisted" if code == "en" else "частично с помощью ИИ") and wrapped,
-			"credits retain AI disclosure and wrapped artist, titles, source, licence and changes: " + code)
+		_ok(text.contains("Hymn") and text.contains("Moonlight") and text.contains("Scott Buckley") and text.contains("creativecommons.org/licenses/by/4.0/") and text.contains("scottbuckley.com.au/library/") and text.contains("Machina") and text.contains("Unraveling") and text.contains("Monomyth - The Encounter") and text.contains("Edited, looped and converted to OGG" if code == "en" else "смонтировали, зациклили и перевели в формат OGG") and text.contains("Poly Haven, CC0") and wrapped,
+			"credits retain the source of the models and the wrapped artist, titles, source, licence and changes: " + code)
 		credits.free()
 	LocalizationManager.set_language(lang)
 

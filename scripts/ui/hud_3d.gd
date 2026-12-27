@@ -1760,7 +1760,7 @@ func tour_rects() -> Dictionary:
 	var at := {&"battery": "TopLeft/Bat", &"health": "TopLeft/HP", &"slots": "BottomCenter", &"pause": "BtnPause", &"log": "LogToggle"}
 	if has_touch_ui():
 		at.merge({&"move": "BottomLeft/JoystickRing", &"torch": "BottomRight/BtnFlash", &"attack": "BottomRight/BtnAttack", &"hand": "BottomRight/BtnInteract",
-			&"crouch": "BottomRight/BtnStealth", &"sprint": "BottomRight/BtnSprint", &"bag": "BottomRight/BtnInventory"})
+			&"prompt": "PromptKey", &"crouch": "BottomRight/BtnStealth", &"sprint": "BottomRight/BtnSprint", &"bag": "BottomRight/BtnInventory"})
 	for id: StringName in at:
 		var item := get_node_or_null(NodePath(at[id])) as Control
 		if item == null or not item.is_visible_in_tree() or (item is BaseButton and item.self_modulate.a < 0.05):

@@ -53,6 +53,7 @@ var _transition: Tween
 var _done := {}  ## what the player has done on the last page
 var _ready_left := -1.0
 var _seat_left := 0.0
+var _pool: Node  ## lets the creatures near the player go four times a second, so it stands still with them
 var _held := {}  ## who stands still during the lesson, and how they ran before
 
 
@@ -500,10 +501,12 @@ func _seat_plate() -> void:
 		own.append(taken[-1])
 	_marks.unit = unit
 	_marks.queue_redraw()
+	if keys.has(&"prompt"):
+		own.append((keys[&"prompt"] as Rect2).grow(6.0))
 	# The widest card that finds room, as near to the middle as it can stand; on a low screen it may cover what this page does not name.
 	var want := safe.get_center() if not _trying() else Vector2(safe.get_center().x, safe.position.y)
 	for others: Array[Rect2] in [taken, own]:
-		for width: float in [430.0, 380.0, 330.0, 290.0, 250.0]:
+		for width: float in [430.0, 380.0, 330.0, 290.0, 250.0, 225.0]:
 			var size_ := Vector2(minf(width * unit, safe.size.x), 0.0)
 			size_.y = _tall(size_.x, unit)
 			var at := free_place(size_, safe, others, want)
@@ -682,6 +685,10 @@ func _give_hand_back() -> void:
 func _hold_creatures() -> void:
 	var player := GameManager.player
 	var still := get_tree().get_nodes_in_group(&"enemies")
+	if not is_instance_valid(_pool):
+		_pool = get_tree().root.find_child("EnemyPool", true, false)
+	if _pool != null:
+		still.append(_pool)
 	if is_instance_valid(player):
 		if not _trying():
 			still.append(player)
