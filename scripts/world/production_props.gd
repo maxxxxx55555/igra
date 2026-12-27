@@ -21,6 +21,7 @@ const CAR_COLORS: Array[Color] = [
 ]
 
 const _PBR := preload("res://scripts/world/pbr_sets.gd")
+const _Physics := preload("res://scripts/world/physics_props.gd")
 
 var _rng := RandomNumberGenerator.new()
 var _clear: Array[Vector2] = []
@@ -105,7 +106,9 @@ func _batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: A
 		material: Material, shadows: bool) -> void:
 	if xforms.is_empty():
 		return
-	get_parent().get_parent().ground.seat(xforms, mesh)
+	var street := get_parent().get_parent() as CityStreetProps
+	_Physics.clear_posts(xforms, mesh.get_aabb(), street._lamp_local_positions)
+	street.ground.seat(xforms, mesh)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = not colors.is_empty()

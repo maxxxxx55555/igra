@@ -121,9 +121,7 @@ func _run() -> void:
 	_check(shot.get("fired", false) and had == 30 and gun.current_ammo == 29, "the weapon manager fired, %d to %d" % [had, gun.current_ammo])
 	_check(is_zero_approx(shot.get("dim", 1.0)), "no dark edge in the first picture of a shot: torch_dim %.3f" % shot.get("dim", 1.0))
 	if live:
-		var lit_val := float(shot.light)
-		var lit_ok: bool = lit_val > before + 4.0 and (lit_val > before * 1.5 or (before >= 60.0 and lit_val > before * 1.25))
-		_check(lit_ok, "the first picture shows the lit street: %.1f, before %.1f" % [lit_val, before])
+		_check(shot.light > before * 1.5 and shot.light > before + 4.0, "the first picture shows the lit street: %.1f, before %.1f" % [shot.light, before])
 	# Cycle 49 removed the screen-space black donut mask permanently; verify it stays 0.0 during and after the shot.
 	_check(is_zero_approx(_dim()), "no black donut edge after the shot: torch_dim %.3f" % _dim())
 	var fire := {}

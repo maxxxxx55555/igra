@@ -542,6 +542,7 @@ func _fill_markings() -> void:
 	_marking_mm.multimesh.instance_count = paint.size()
 	for i in paint.size():
 		_marking_mm.multimesh.set_instance_transform(i, paint[i])
+	_marking_mm.set_meta(&"spots", paint)
 
 ## Whether the tile of step `s` lies on the carriageway of a cross street (one every grid_spacing along a road): the walk and the kerb stop there, so no tile lies flush on the asphalt of the crossing.
 func _on_crossing(road: Dictionary, step: int) -> bool:
@@ -634,6 +635,17 @@ func _fill_damage() -> void:
 	_damage_mm.multimesh.instance_count = xforms.size()
 	for i in xforms.size():
 		_damage_mm.multimesh.set_instance_transform(i, xforms[i])
+	_damage_mm.set_meta(&"spots", xforms)
+
+## The wells are placed after the street. Old tar laid across one shows on its lid as a film and hangs in the air over an open shaft.
+func clear_damage(well: Vector3) -> void:
+	var lies := _damage_mm.multimesh.mesh.get_aabb()
+	var spots: Array = _damage_mm.get_meta(&"spots", [])
+	spots = spots.filter(func(pose: Transform3D) -> bool: return not (pose * lies).grow(0.5).has_point(well))
+	_damage_mm.set_meta(&"spots", spots)
+	_damage_mm.multimesh.instance_count = spots.size()
+	for i in spots.size():
+		_damage_mm.multimesh.set_instance_transform(i, spots[i])
 
 func _ensure_mm() -> void:
 	if _road_mm == null:

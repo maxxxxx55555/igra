@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Render a 2x2-tiled contact sheet of all map/environment/PBR textures for visual inspection."""
 import pathlib
-import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TEX = ROOT / "assets" / "textures"

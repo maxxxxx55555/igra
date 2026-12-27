@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """Cycle 49 Antigravity forensic audit of assets/audio and assets/textures."""
-import hashlib
 import json
 import pathlib
-import subprocess
-import sys
 
 import numpy as np
 import soundfile as sf
@@ -44,9 +41,6 @@ def audit_audio():
             freq, psd = welch(mono, sr, nperseg=min(nper, len(mono)))
             total = float(psd.sum() + 1e-20)
             centroid = float((freq * psd).sum() / total)
-            sub_100 = float(psd[freq < 100].sum() / total)
-            low_300 = float(psd[freq < 300].sum() / total)
-            mid_1_2k = float(psd[(freq >= 1000) & (freq < 2000)].sum() / total)
             harsh_2_6k = float(psd[(freq >= 2000) & (freq < 6000)].sum() / total)
             harsh_2_5_5k = float(psd[(freq >= 2500) & (freq < 5000)].sum() / total)
             high_6k = float(psd[freq >= 6000].sum() / total)
@@ -64,9 +58,8 @@ def audit_audio():
             else:
                 tonal_spike_db, peak_hz = 0.0, 0.0
             # Zero crossing rate
-            zcr = float(np.mean(np.abs(np.diff(np.signbit(mono).astype(np.float32)))))
         else:
-            centroid = sub_100 = low_300 = mid_1_2k = harsh_2_6k = harsh_2_5_5k = high_6k = hiss_8_5k = flatness = tonal_spike_db = peak_hz = zcr = 0.0
+            centroid = harsh_2_6k = harsh_2_5_5k = high_6k = hiss_8_5k = flatness = tonal_spike_db = peak_hz = 0.0
 
         # Flag suspicious AI/harsh/synth characteristics
         flags = []

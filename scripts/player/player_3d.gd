@@ -42,11 +42,11 @@ const FLASHLIGHT_SPILL_DEG: float = 10.0
 const FLASHLIGHT_UPGRADE_SHARE: float = 0.4  # a rank of 10 widens the beam by 4 degrees: still a beam at rank five
 const FLASHLIGHT_MAX_ANGLE: float = 46.0  # 26 + five ranks
 const FLASHLIGHT_RANGE: float = 34.0
-const FLASHLIGHT_ENERGY: float = 11.0
+const FLASHLIGHT_ENERGY: float = 13.0
 ## A hot centre and broad penumbra on receivers only. Other lights and the
-## sky keep their own luminance outside the spot.
-const FLASHLIGHT_ACROSS: float = 1.50
-const FLASHLIGHT_ACROSS_FOCUSED: float = 1.25
+## sky keep their own luminance outside the spot. The larger the number, the more the edge melts: at 1.5 it was still a drawn circle.
+const FLASHLIGHT_ACROSS: float = 3.0
+const FLASHLIGHT_ACROSS_FOCUSED: float = 2.2
 ## The loss with distance. Two is a bare bulb; a reflector holds its throw better.
 const FLASHLIGHT_ALONG: float = 0.50
 const _CONTACT_TICK := preload("res://assets/audio/craft/sfx_ui_hover_tick.ogg")
@@ -1176,6 +1176,9 @@ func _update_crouch_body(delta: float) -> void:
 		var eye := _stand_eye_height - (CROUCH_EYE_DROP if _crouching else 0.0) - _landing_drop
 		_fps_cam.fps_eye_height = lerpf(_fps_cam.fps_eye_height, eye, clampf(EYE_LERP_SPEED * delta, 0.0, 1.0))
 		flashlight_pivot.position.y = _fps_cam.fps_eye_height - TORCH_BELOW_EYE
+		# In a shaft the wall is an arm away and a lamp held at the side lights the corner: there it shines from the eye.
+		var to_eye := Vector3(-flashlight_pivot.position.x, TORCH_BELOW_EYE, 0.0) if get_meta(&"inside_well", false) else Vector3.ZERO
+		flashlight.position = flashlight.position.lerp(to_eye, clampf(EYE_LERP_SPEED * delta, 0.0, 1.0))
 
 ## Room to stand: nothing between the crouched head and the standing head.
 func _has_headroom() -> bool:

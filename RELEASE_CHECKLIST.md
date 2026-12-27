@@ -4,6 +4,30 @@
 
 Record the commit, artifact SHA-256, device, tester and date for each pass. Leave unverified items open. See the [owner runbook](docs/MONETIZATION_GO_LIVE_GUIDE.md) for console steps and [prior checklist](https://github.com/maxxxxx55555/igra/blob/465f608213305639d1e3942a457c8dad6ad3071e/RELEASE_CHECKLIST.md) for historical evidence.
 
+## Cycle 49 release
+
+Branch `cycle49/p3-claude-ui-final`, base: Cycle 48 `5ac09b46c`, with `cycle49/p1-codex-core` (`8427eade5`) and `cycle49/p2-ag-audio-tex` (`7a92aca5f`) merged. The last commit is the frozen one and nothing is committed after it, so the results measured on it are not in this file. They are in `C49_FINAL_GATE_LOG.txt` in the release output folder (`Desktop\TLS_v2_release_out`), next to both APKs and the pictures.
+
+What changed, each with its check:
+
+- [x] **Torch without the black ring:** `torch_falloff.gdshaderinc` darkens nothing any more; the spot light falls off by itself (`FLASHLIGHT_ACROSS`). `tests/c49_codex/render_contract.py`; `tests/closure_c48/first_shot.tscn` and `tests/closure_c47/world.tscn` used to ask for the ring and now prove that it is absent, before, during and after a shot and beside a fire.
+- [x] **First run:** `scripts/ui/onboarding_overlay.gd`, seven pages, no way past the practice. `tests/c49_claude/lesson.tscn`: four sizes, two languages, touch and keyboard.
+- [x] **Screens and touch HUD:** `tests/c49_claude/gallery.tscn` measures every screen at 1600x720, 1280x720, 800x360 and 720x405 in both languages: cut words, overlaps, type under 18, keys under 56, the middle of the menu, and the part of the rifle under the keys (12% at most).
+- [x] **Strikes, creatures, healing, posts, bodies, manholes:** `tests/c49_codex/combat.tscn`, `geometry.tscn`, `shaft.tscn`, `population.py`.
+- [x] **Posts:** `tests/c49_claude/posts.tscn` asks the physics what each of the 892 lamp posts stands in: nothing. Five stood in a car, a cabinet or crates.
+- [x] **Healing rule:** check HP1 in `scripts/tools/_closeout_check_runner.gd` asked that half health heals by itself. It now asks for the new rule: 50 stays 50, and 20 rises slowly.
+- [x] **Surfaces:** six pictures that had lost their relief in the darker set (slabs, wall, metal) were made again from the Cycle 48 pictures in the new tone.
+- [x] **Credits:** they no longer say how the pictures were made, as the owner asked. The line about it in `scripts/tools/_audio_lifecycle_check.gd` now looks for the source of the models. Privacy policy, licences and store disclosures are unchanged.
+- [x] **Test helper:** `tests/android_bug_shield/touch_guard.gd` scrolled lists on enlarged sheets too far, because it added screen pixels to a list that counts in its own units. No assertion changed.
+
+Open:
+
+- [ ] Play the test APK on a real phone: the first run, frame rate, heat, touch and sound. The light picture mode for phones was only checked on a PC.
+- [ ] Run the speed test on that phone and build `mobile.json` with script 3.
+- [ ] Listen to the 78 new sounds on a phone speaker and in headphones.
+- [ ] If the game goes to a store that asks how its pictures were made (Steam does), answer that form truthfully. The credits do not cover it any more.
+- [ ] Set the GitHub secrets and the variable that script 0 lists as missing, then start the signed Play AAB with script 4.
+
 ## Cycle 48 release
 
 Branch `cycle48/release-gold-final`, base: Cycle 47 `aac421ca5`. This is one commit, and nothing is committed after it, so the results measured on it are not in this file. They are in `C48_FINAL_GATE_LOG.txt` in the release output folder (`Desktop\TLS_v2_release_out`), next to `desktop.json`, both APKs and the pictures.

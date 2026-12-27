@@ -171,11 +171,12 @@ func _set_showing(showing: bool) -> void:
 	_showing = showing
 	# The map has its own CanvasLayer, outside the HUD. Notify it synchronously
 	# even while paused; a map mounted later reads the same state in _ready.
-	for group: Array in [[&"onboarding_open", showing and _index == 0], [TOUR, showing and _index > 0]]:
-		if group[1] and not is_in_group(group[0]):
-			add_to_group(group[0])
-		elif not group[1] and is_in_group(group[0]):
-			remove_from_group(group[0])
+	remove_from_group(&"onboarding_open")
+	remove_from_group(TOUR)
+	if showing and _index == 0:
+		add_to_group(&"onboarding_open")
+	elif showing:
+		add_to_group(TOUR)
 	if showing:
 		InputService.release_touch_input()
 		TutorialSystem.suspend_for_intro()

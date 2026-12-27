@@ -201,6 +201,10 @@ func build(district_id: StringName, sb: Node) -> void:
 	var hydrants := _hydrant_spots(sb)
 	var interactions := _clear.duplicate()
 	_add_manholes()
+	for i in MANHOLES:
+		var well := get_node_or_null("Manhole%d" % i) as Node3D
+		if well != null and sb is StreetBuilder:
+			(sb as StreetBuilder).clear_damage((sb as StreetBuilder).to_local(well.global_position))
 	var kept := 0
 	for patch in puddles:
 		patch.origin = get_parent().ground.on_asphalt(patch)
@@ -565,6 +569,24 @@ func _soft(color: Color, add: bool) -> StandardMaterial3D:
 	mat.albedo_color = color
 	return mat
 
+static var _flare: GradientTexture2D = null
+
+## Light round a bulb falls away fast and has no rim. The even slope of the ground pools drew a disc in the air.
+static func _flare_texture() -> GradientTexture2D:
+	if _flare == null:
+		var gradient := Gradient.new()
+		gradient.offsets = PackedFloat32Array([0.0, 0.16, 0.36, 0.62, 1.0])
+		gradient.colors = PackedColorArray([Color(1, 1, 1, 1.0), Color(1, 1, 1, 0.40), Color(1, 1, 1, 0.12), Color(1, 1, 1, 0.025), Color(1, 1, 1, 0.0)])
+		_flare = GradientTexture2D.new()
+		_flare.gradient = gradient
+		_flare.fill = GradientTexture2D.FILL_RADIAL
+		_flare.fill_from = Vector2(0.5, 0.5)
+		_flare.fill_to = Vector2(1.0, 0.5)
+		_flare.width = 128
+		_flare.height = 128
+	return _flare
+
+
 static func _detail_range(node_name: StringName, tier: int) -> float:
 	if tier == 0 and LOW_DETAIL_RANGE.has(node_name):
 		return float(LOW_DETAIL_RANGE[node_name])
@@ -615,6 +637,8 @@ func _batch(node_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: A
 	if xforms.is_empty():
 		return
 	if node_name not in ["Puddles", "LampPools"]:
+		if node_name != "Litter":
+			_Physics.clear_posts(xforms, mesh.get_aabb(), (get_parent() as CityStreetProps)._lamp_local_positions)
 		get_parent().ground.seat(xforms, mesh, node_name == "Crates", node_name != "Litter")
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -911,6 +935,7 @@ func _add_rest_spot() -> void:
 	flare.size = Vector2(2.6, 2.6)
 	bloom.mesh = flare
 	var flare_mat := _soft(Color(BRASS, 0.7), true)
+	flare_mat.albedo_texture = _flare_texture()
 	flare_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	bloom.material_override = flare_mat
 	bloom.position = bulb.position

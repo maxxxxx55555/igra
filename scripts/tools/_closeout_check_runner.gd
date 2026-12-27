@@ -1638,7 +1638,13 @@ func _check_regeneration_waits_for_peace() -> void:
 	if not is_inside_tree() or not is_instance_valid(_player):
 		return
 	var resting := float(_player.get("hp"))
-	_ok(resting > 50.5 and resting < 55.0, "HP1 in peace health comes back slowly (%.1f after a second at 50, not 68)" % resting)
+	# Since Cycle 49 only a badly hurt player recovers, slowly and never past a quarter: medkits do the rest.
+	_player.set("hp", 20.0)
+	await get_tree().create_timer(1.0, false, true).timeout
+	if not is_inside_tree() or not is_instance_valid(_player):
+		return
+	var weak := float(_player.get("hp"))
+	_ok(is_equal_approx(resting, 50.0) and weak > 20.2 and weak < 21.0, "HP1 in peace only low health comes back, and slowly (50 stays %.1f, 20 becomes %.2f in a second)" % [resting, weak])
 	_player.set("hp", 50.0)
 	_player.take_damage(10.0, Vector3.ZERO)
 	await get_tree().create_timer(2.0, false, true).timeout

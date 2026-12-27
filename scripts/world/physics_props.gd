@@ -288,6 +288,27 @@ static func add_solids(host: Node3D, shell: AABB, poses: Array, rounded := false
 	host.add_child(body)
 
 
+## The lamp posts stand first. What would be set down over one moves the shortest way out from under it, and a stack moves as one.
+static func clear_posts(poses: Array[Transform3D], shell: AABB, posts: Array[Vector3]) -> void:
+	for post in posts:
+		for i in poses.size():
+			var pose := poses[i]
+			var gap := 0.32 / maxf(0.01, pose.basis.get_scale().x)
+			var from := Vector2(shell.position.x, shell.position.z) - Vector2.ONE * gap
+			var to := Vector2(shell.end.x, shell.end.z) + Vector2.ONE * gap
+			var foot := pose.affine_inverse() * Vector3(post.x, pose.origin.y, post.z)
+			if foot.x <= from.x or foot.x >= to.x or foot.z <= from.y or foot.z >= to.y:
+				continue
+			var way := Vector3(foot.x - from.x, 0.0, 0.0)
+			for other: Vector3 in [Vector3(foot.x - to.x, 0.0, 0.0), Vector3(0.0, 0.0, foot.z - from.y), Vector3(0.0, 0.0, foot.z - to.y)]:
+				if other.length_squared() < way.length_squared():
+					way = other
+			way = pose.basis * way
+			for k in poses.size():
+				if Vector2(poses[k].origin.x - pose.origin.x, poses[k].origin.z - pose.origin.z).length_squared() < 0.36:
+					poses[k].origin += Vector3(way.x, 0.0, way.z)
+
+
 static func add_post(host: Node3D) -> void:
 	var shell := AABB(Vector3(-0.235, 0.0, -0.235), Vector3(0.47, 4.0, 0.47))
 	add_solids(host, shell, [Transform3D.IDENTITY], true)

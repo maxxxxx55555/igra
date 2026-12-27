@@ -6,6 +6,20 @@
 
 Android version `2.0.0` · `versionCode 21`.
 
+### Cycle 49 changes
+
+- **Torch:** the black ring round the beam is gone. The light melts into the dark without an edge, the hand and the torch are lit, and street lamps, windows and the sky keep their own brightness beside the beam.
+- **First run:** a new player learns by doing. The story in a few lines, a tour of the real screen, and then the torch, a strike and the hand key, each done once. The street starts by itself after that. It is shown once and cannot be skipped.
+- **Menu and screens:** the title and the buttons stand in the middle of the picture. Settings, pause, archive, inventory, workbench, shop, skills, maps, torch upgrades and the endings have larger type and keys, and fit phones down to 720x405.
+- **Touch controls:** larger keys, joystick, bars and radar. The line about what is in reach is a key itself: "Pick up relay part", "Climb up". The row of slots always starts beside the joystick and the backpack always stands above it, so the drawn gun stays clear of the keys.
+- **Strikes:** the first slot is the strike from the first second. It hits and pushes back, and an empty gun strikes instead of clicking.
+- **Creatures:** more of them walk the dark districts, closer together. Those far away sleep, so they cost nothing.
+- **Healing:** wounds hardly close by themselves any more, and only up to a quarter of the health. Medkits matter.
+- **Streets:** no lamp post stands on a road or inside a car, a fence or a crate in any of the eleven districts, and props that could be walked through have bodies now.
+- **Manholes:** a cast iron lid 85 cm wide with a shaft to match. Whoever falls in faces the ladder, with the torch on it, and climbs it, instead of being put back on the road.
+- **Sound and surfaces:** 78 sounds were mastered again, drier and closer, and the walls, roads, metal and wood are darker and dirtier.
+- **Speed on phones:** a phone starts in the light picture mode, with cheaper shaders and a lower inner resolution. This has not been measured on a real phone yet.
+
 ### Cycle 48 changes
 
 - **Shots at night:** the first picture of a shot already shows the lit street. Until now the dark edge of the torch beam still lay over it and let go one picture later, when the flash was fading. A bottle that starts to burn and a lamp that is put down light the street at once in the same way.

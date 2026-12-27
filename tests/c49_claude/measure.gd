@@ -12,8 +12,8 @@ static func sweep(root: Node) -> Dictionary:
 		if not item.is_visible_in_tree() or not item.is_inside_tree() or shade(item) < 0.35:
 			continue
 		var rect := item.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, item.size)
-		var seen := window_of(item, page)
-		if not rect.intersects(seen) or rect.intersection(seen).get_area() < rect.get_area() * 0.6:
+		var pane := window_of(item, page)
+		if not rect.intersects(pane) or rect.intersection(pane).get_area() < rect.get_area() * 0.6:
 			continue
 		var words := ""
 		if item is Label:

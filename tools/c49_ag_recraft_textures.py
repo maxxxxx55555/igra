@@ -199,9 +199,6 @@ def main():
     brick_1k_nrm = to_f(read_base_img("assets/textures/pbr_trillion/aged_brick_normal.webp"))
     brick_1k_rgh = to_f(read_base_img("assets/textures/pbr_trillion/aged_brick_roughness.webp"))[..., 0]
 
-    panel_1k_alb = to_f(read_base_img("assets/textures/pbr_trillion/soviet_panel_albedo.webp"))
-    panel_1k_nrm = to_f(read_base_img("assets/textures/pbr_trillion/soviet_panel_normal.webp"))
-    panel_1k_rgh = to_f(read_base_img("assets/textures/pbr_trillion/soviet_panel_roughness.webp"))[..., 0]
 
     pbr_panel_alb = to_f(read_base_img("assets/textures/pbr/panel_facade_albedo.webp"))
     pbr_panel_nrm = to_f(read_base_img("assets/textures/pbr/panel_facade_normal.webp"))
@@ -213,7 +210,6 @@ def main():
 
     pbr_rust_alb = to_f(read_base_img("assets/textures/pbr/rusted_metal_albedo.webp"))
     pbr_rust_nrm = to_f(read_base_img("assets/textures/pbr/rusted_metal_normal.webp"))
-    pbr_rust_rgh = to_f(read_base_img("assets/textures/pbr/rusted_metal_rough.webp"))[..., 0]
 
     pbr_pbrick_alb = to_f(read_base_img("assets/textures/pbr/painted_brick_albedo.webp"))
     pbr_pbrick_nrm = to_f(read_base_img("assets/textures/pbr/painted_brick_normal.webp"))
@@ -225,11 +221,9 @@ def main():
 
     pbr_ply_alb = to_f(read_base_img("assets/textures/pbr/plywood_albedo.webp"))
     pbr_ply_nrm = to_f(read_base_img("assets/textures/pbr/plywood_normal.webp"))
-    pbr_ply_rgh = to_f(read_base_img("assets/textures/pbr/plywood_rough.webp"))[..., 0]
 
     pbr_tile_alb = to_f(read_base_img("assets/textures/pbr/ceramic_tile_albedo.webp"))
     pbr_tile_nrm = to_f(read_base_img("assets/textures/pbr/ceramic_tile_normal.webp"))
-    pbr_tile_rgh = to_f(read_base_img("assets/textures/pbr/ceramic_tile_rough.webp"))[..., 0]
 
     pbr_man_alb = to_f(read_base_img("assets/textures/pbr/manhole_cast_iron_albedo.webp"))
     pbr_man_nrm = to_f(read_base_img("assets/textures/pbr/manhole_cast_iron_normal.webp"))
@@ -237,7 +231,6 @@ def main():
 
     pbr_well_alb = to_f(read_base_img("assets/textures/pbr/well_brick_albedo.webp"))
     pbr_well_nrm = to_f(read_base_img("assets/textures/pbr/well_brick_normal.webp"))
-    pbr_well_rgh = to_f(read_base_img("assets/textures/pbr/well_brick_rough.webp"))[..., 0]
 
     # ------------------------------------------------------------------
     # 1. pbr_trillion/* (KEEP EXACT 1024x1024!! Required by pbr_sets.gd)

@@ -222,6 +222,9 @@ static func _make_cast_iron_cover_material() -> StandardMaterial3D:
 	iron.metallic = 0.08
 	iron.metallic_specular = 0.22
 	iron.roughness = 0.52
+	# The cap of a cylinder takes a quarter of the picture: spread it over the whole cast disc, rim to rim.
+	iron.uv1_scale = Vector3(1.6, 1.6, 1.0)
+	iron.uv1_offset = Vector3(0.1, 0.3, 0.0)
 	var alb := "res://assets/textures/pbr/manhole_cast_iron_albedo.webp"
 	var nrm := "res://assets/textures/pbr/manhole_cast_iron_normal.webp"
 	var rgh := "res://assets/textures/pbr/manhole_cast_iron_rough.webp"
@@ -364,6 +367,7 @@ func _fall_in(player: CharacterBody3D) -> void:
 	player.set_meta("well_exit_position", _exit_at)
 	player.global_position = global_position + Vector3(0, BOTTOM, 0)
 	player.velocity = Vector3.ZERO
+	player.global_rotation.y = global_rotation.y + PI  # face to face with the ladder
 	player.set_meta("inside_well", true)
 	player.reset_physics_interpolation()
 	_rescue_remaining = RESCUE_SECONDS

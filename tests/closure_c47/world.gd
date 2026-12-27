@@ -99,12 +99,26 @@ func _torch_hand() -> void:
 	var fire := OmniLight3D.new()
 	fire.add_to_group(&"open_fire")
 	add_child(fire)
-	fire.global_position = Vector3(0, 0, -20)
-	_check(is_zero_approx(film._open_fire(Vector3.ZERO)), "a far fire leaves the beam its dark edge")
-	fire.global_position = Vector3(0, 0, -5)
-	_check(is_equal_approx(film._open_fire(Vector3.ZERO), 1.0), "a near fire opens it")
+	# Cycle 49 took the dark edge away for good: neither a far fire nor a near one may bring it back.
+	for metres: float in [20.0, 5.0]:
+		fire.global_position = Vector3(0, 0, -metres)
+		film._process(0.1)
+		_check(is_zero_approx(_dark_edge(film)), "no dark edge round the beam with a fire at %d m" % int(metres))
+	var falloff := preload("res://assets/shaders/torch_falloff.gdshaderinc")
+	_check(falloff.code.contains("const float torch_dim = 0.0;"), "the picture passes cannot darken the beam's edge")
 	fire.free()
 	film.free()
+
+
+## The most any full-screen pass takes from the picture round the beam.
+func _dark_edge(film: CanvasLayer) -> float:
+	var most := 0.0
+	for pass_rect: ColorRect in [film._vignette, film._grade]:
+		var mat := pass_rect.material as ShaderMaterial if pass_rect != null else null
+		var dim: Variant = mat.get_shader_parameter(&"torch_dim") if mat != null else null
+		if dim != null:
+			most = maxf(most, float(dim))
+	return most
 
 
 func _photo_daily() -> void:

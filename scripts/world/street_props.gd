@@ -556,17 +556,23 @@ const _STREETLIGHT_3D := preload("res://scenes/props/streetlight_3d.tscn")
 func _spawn_pole_pair(center: Vector3, road: Dictionary, district_id: StringName) -> void:
 	var streets := get_node(street_builder_path) as StreetBuilder
 	var axis := _along(road).normalized()
+	if maxf(absf(center.x), absf(center.z)) > 25.0:
+		# Out there one post is enough, on alternate sides. Where its own side is full, the other one takes it.
+		var which := -1 if posmod(floori(center.dot(axis) / POLE_SPACING_M), 2) == 0 else 1
+		if not _stand_post(streets, center, road, axis, which, district_id):
+			_stand_post(streets, center, road, axis, -which, district_id)
+		return
 	for side: int in [-1, 1]:
-		if maxf(absf(center.x), absf(center.z)) > 25.0:
-			var which := -1 if posmod(floori(center.dot(axis) / POLE_SPACING_M), 2) == 0 else 1
-			if side != which:
-				continue
-		var outward := _side_offset(road, float(side))
-		for shift: float in [0.0, 2.0, -2.0, 4.0, -4.0, 6.0, -6.0, 8.0, -8.0]:
-			var at := streets.curb_site(road, center + axis * shift, outward)
-			if _clear_post(at):
-				_spawn_streetlight(at, district_id, -outward)
-				break
+		_stand_post(streets, center, road, axis, side, district_id)
+
+func _stand_post(streets: StreetBuilder, center: Vector3, road: Dictionary, axis: Vector3, side: int, district_id: StringName) -> bool:
+	var outward := _side_offset(road, float(side))
+	for shift: float in [0.0, 2.0, -2.0, 4.0, -4.0, 6.0, -6.0, 8.0, -8.0]:
+		var at := streets.curb_site(road, center + axis * shift, outward)
+		if _clear_post(at):
+			_spawn_streetlight(at, district_id, -outward)
+			return true
+	return false
 
 func _clear_post(at: Vector3) -> bool:
 	if not at.is_finite() or is_room_reserved(at):
