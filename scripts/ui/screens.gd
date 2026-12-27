@@ -610,10 +610,10 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 		lbl.text = String(b["name"])
 		lbl.size = Vector2(196, tall)
 		lbl.position = Vector2(88, py)
-		var sign := preload("res://scripts/ui/item_icons.gd").lit([&"icon_lamp", &"scope_lens", &"repair_kit", &"flashlight", &"icon_battery"][i % 5], 44.0)
-		sign.position = Vector2(4, py + (tall - 72.0) * 0.5)
-		sign.size = Vector2(72, 72)
-		content.add_child(sign)
+		var art := preload("res://scripts/ui/item_icons.gd").lit([&"icon_lamp", &"scope_lens", &"repair_kit", &"flashlight", &"icon_battery"][i % 5], 44.0)
+		art.position = Vector2(4, py + (tall - 72.0) * 0.5)
+		art.size = Vector2(72, 72)
+		content.add_child(art)
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.add_theme_color_override("font_color", BONE_TEXT)

@@ -514,10 +514,10 @@ func _build_footer() -> void:
 	_signs = _put(HBoxContainer.new(), Rect2(846, 588, 374, 34)) as HBoxContainer
 	_signs.name = "Vitals"
 	_signs.add_theme_constant_override("separation", 4)
-	for sign: String in ["health", "breath", "charge", "ammo"]:  # the still lifes of the status corner, with their numbers
+	for vital: String in ["health", "breath", "charge", "ammo"]:  # the still lifes of the status corner, with their numbers
 		var picture := TextureRect.new()
-		picture.name = sign
-		picture.texture = PubgTouchArcLayout.face(StringName("Vital_" + sign))
+		picture.name = vital
+		picture.texture = PubgTouchArcLayout.face(StringName("Vital_" + vital))
 		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -525,7 +525,7 @@ func _build_footer() -> void:
 		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_signs.add_child(picture)
 		var number := KIT.label("", 17, KIT.TEXT)
-		number.name = sign + "_value"
+		number.name = vital + "_value"
 		number.custom_minimum_size.x = 46.0
 		number.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_signs.add_child(number)
@@ -1056,11 +1056,11 @@ func _refresh_status() -> void:
 		values.merge({"health": int(player.hp), "breath": int(player.stamina), "charge": int(player.battery)})
 		words.append(LocalizationManager.tf("INV_VITALS", [int(player.hp), int(player.stamina), int(player.battery)]))
 	words.append(LocalizationManager.tf("INV_AMMO", [ProgressTracker.ammo]))
-	for sign: String in ["health", "breath", "charge", "ammo"]:
-		(_signs.get_node(sign) as Control).visible = values.has(sign)
-		var number := _signs.get_node(sign + "_value") as Label
-		number.visible = values.has(sign)
-		number.text = str(values.get(sign, ""))
+	for vital: String in ["health", "breath", "charge", "ammo"]:
+		(_signs.get_node(vital) as Control).visible = values.has(vital)
+		var number := _signs.get_node(vital + "_value") as Label
+		number.visible = values.has(vital)
+		number.text = str(values.get(vital, ""))
 	_signs.tooltip_text = "\n".join(words)  # the words for the pointer and for the reader of the screen
 	_signs.accessibility_name = _signs.tooltip_text
 	var drawn := _drawn_weapon()

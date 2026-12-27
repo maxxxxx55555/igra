@@ -465,9 +465,9 @@ func _fit_status_rows() -> void:
 		var tall := plate.bar_h + (10.0 if row[3] else 8.0)
 		if row[3]:
 			tall = maxf(tall, (row[2] as Label).size.y - 2.0)
-		var sign := line.get_node_or_null("Icon") as Control
-		if sign != null:
-			tall = maxf(tall, sign.size.y - 1.0)
+		var cap_art := line.get_node_or_null("Icon") as Control
+		if cap_art != null:
+			tall = maxf(tall, cap_art.size.y - 1.0)
 		plate.fit(tall, BAR_W if row[3] else BAR_LEN + 6.0)
 		line.position.y = y + (tall - plate.bar_h) * 0.5
 		if row[1]:
