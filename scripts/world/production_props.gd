@@ -140,6 +140,9 @@ func _free(at: Vector3, margin: float) -> bool:
 	var p := Vector2(at.x, at.z)
 	if p.length() < SPAWN_CLEAR_M:
 		return false
+	for relay: Vector3 in Wave2GameBridge.RELAY_OFFSETS:
+		if p.distance_to(Vector2(relay.x, relay.z)) < maxf(margin, 3.2):
+			return false
 	for q in _clear:
 		if p.distance_to(q) < margin:
 			return false
