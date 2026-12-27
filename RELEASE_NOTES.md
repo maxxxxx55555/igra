@@ -10,6 +10,7 @@ Android version `2.0.0` · `versionCode 21`.
 
 - **Touch controls:** Fire, Reload, Flashlight, Crouch, Sprint and Interact were drawn again as one family of plain, sharp signs on dark smoked glass with a hairline rim. A pressed button clears and its rim turns bright, Fire answers in ember, and the torch is warm only while it burns. Reload has a button of its own that shows up when the magazine is not full. The six quick slots, the bag and the joystick follow the same quiet palette.
 - **Creatures:** all twelve kinds got eyes that throw light back. They glint in the torch beam and under a street lamp and are black in the dark. The hides show veins, drawn muscle, bruises and dark wet blood. Each kind holds itself and breaks its movement in its own way, trembles before it strikes, and the Tvar rears up. All twelve portraits in the Threat Files were shot again.
+- **Eye height:** you now see the street from 1.7 m above the ground. It was 2.5 m, because the height was counted from the middle of the body, so doors were too low and the creatures looked small.
 - **Archive:** the pause menu now says Archive (Архив) like the rest of the game.
 - **Items that did little now work:** the cleaning rag wipes the rain off your view, the serum restores all health, a repair kit replaces one missing part at a power box, and a placed lamp stands on the ground and gives light for a minute. The pack says what each item does.
 - **Photo mode:** it saves a real picture into the Archive under "My shots", with six filters, and can be used on a phone.

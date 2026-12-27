@@ -26,7 +26,8 @@ var _battery_cap_key: StringName
 @export var coyote_time: float = 0.1
 @export var jump_buffer_time: float = 0.1
 @export var mouse_sens: float = 0.003
-@export var fps_eye_height: float = 1.7
+## Over the middle of the body, which rests 0.81 m above the ground: the eye of someone 1.8 m tall.
+@export var fps_eye_height: float = 0.89
 
 ## One real spot and shadow map. Normal visibility follows its soft footprint;
 ## UV and overdrive use only the original, upgradeable core.
@@ -192,7 +193,7 @@ const SWIPE_CROUCH_SLANT: float = 0.5
 var _crouch_toggled: bool = false
 var _resume_crouch := false
 var _swipe_start: Dictionary = {}
-var _stand_eye_height: float = 1.7
+var _stand_eye_height: float = 0.89
 ## GDD §7 / S02, relative to walking with the flashlight on (the shipped baseline, 1.0): the light off halves
 ## how far monsters notice the player (the GDD's "+100% in the flashlight cone" read from the other side, so the
 ## balance the bot was tuned on stays put), running adds 20%, crouching halves, hiding is 0.

@@ -280,7 +280,7 @@ func _save(stem: String, view := Vector4.ZERO, beam: SpotLight3D = null) -> bool
 		lens.fov = 108.0 if view.w >= 7.0 else 96.0
 		if view == VIEWS[&"hospital"] or view == VIEWS[&"police"]:
 			lens.fov = 106.0
-		lens.global_position.y = float(lens.get("fps_eye_height"))
+		lens.global_position.y = player.global_position.y + float(lens.get("fps_eye_height"))
 		beam.global_transform = lens.global_transform
 		beam.reset_physics_interpolation()
 		await RenderingServer.frame_post_draw

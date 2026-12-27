@@ -1029,12 +1029,13 @@ func _check_crouch() -> void:
 	var body := _player.get_node("CollisionShape3D") as CollisionShape3D
 	var capsule := body.shape as CapsuleShape3D
 	_ok(is_equal_approx(capsule.height, 1.6), "CT13 the standing capsule is 1.6 m")
+	var stood := float((_player.get("_fps_cam") as Node).get("fps_eye_height"))
 	_player.set("_crouch_held", true)
 	_player.set("_crouch_timer", 1.0)
 	await get_tree().create_timer(0.5).timeout
 	var cam: Variant = _player.get("_fps_cam")
 	_ok(is_equal_approx(capsule.height, 1.2), "CT13 crouching shrinks the capsule to 1.2 m (%.2f)" % capsule.height)
-	_ok(cam != null and float(cam.fps_eye_height) < 1.4, "CT13 crouching lowers the eye (%.2f)" % float(cam.fps_eye_height))
+	_ok(cam != null and float(cam.fps_eye_height) < minf(1.4, stood - 0.3), "CT13 crouching lowers the eye (%.2f)" % float(cam.fps_eye_height))
 	var ceiling := StaticBody3D.new()
 	var slab := CollisionShape3D.new()
 	var box := BoxShape3D.new()

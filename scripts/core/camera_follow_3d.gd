@@ -13,7 +13,8 @@ extends Node3D
 @export var interior_lerp_speed: float = 5.0
 
 @export var fps_mode: bool = true
-@export var fps_eye_height: float = 1.7
+## Over the middle of the body, which rests 0.81 m above the ground: the eye of someone 1.8 m tall.
+@export var fps_eye_height: float = 0.89
 @export var fps_follow_speed: float = 15.0
 
 ## GDD.md:45-46 (G02/G03): the headbob is capped low ("не выше, укачивание") and a sprint opens the view SPRINT_FOV_BONUS degrees. A step bobs the eye on y at twice the rate of the walk
