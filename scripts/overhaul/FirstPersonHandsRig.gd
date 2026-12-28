@@ -407,9 +407,10 @@ func _build_pipe() -> void:
 	grip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	grip.layers = 2
 	_pipe_node.add_child(grip)
-	# P1-04.01: Gloved right hand & forearm visibly grasping the iron pipe handle (independent of torch).
-	var pipe_glove_mat: Material = StandardMaterial3D.new()
-	if _ARMS != null:
+	# Cycle 53: Share _glove_mat with PipeRightHand & ActionGestureHand so _sync_fill()/lamp_near light BOTH gloves
+	# identically (fixes #000000 silhouette right glove!) and stay strict 0.0 in blackout.
+	var pipe_glove_mat: Material = _glove_mat if _glove_mat != null else StandardMaterial3D.new()
+	if _glove_mat == null and _ARMS != null:
 		pipe_glove_mat = _ARMS.material(_HANDS, &"torch")
 	var pipe_hand := MeshInstance3D.new()
 	pipe_hand.name = "PipeRightHand"

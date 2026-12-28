@@ -22,6 +22,7 @@ const CAR_COLORS: Array[Color] = [
 
 const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const _Physics := preload("res://scripts/world/physics_props.gd")
+const _VEHICLES := preload("res://scripts/art/soviet_vehicles.gd")
 
 var _rng := RandomNumberGenerator.new()
 var _clear: Array[Vector2] = []
@@ -98,8 +99,8 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 					debris.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)),
 							Vector3(dat.x, GROUND_Y, dat.z)))
 	# Cycle 53: Uncovered, 100% watertight Soviet vehicle kit (replaces cloth-covered car_sedan.glb).
-	var vkind := SovietVehicles.variant_for_district(district_id, 0)
-	var vmesh: ArrayMesh = SovietVehicles.build_mesh(vkind, absi(hash(String(district_id))) % SovietVehicles.PAINT_PALETTE.size())
+	var vkind: int = int(_VEHICLES.variant_for_district(district_id, 0))
+	var vmesh: ArrayMesh = _VEHICLES.build_mesh(vkind, absi(hash(String(district_id))) % _VEHICLES.PAINT_PALETTE.size())
 	_batch("B9Cars", vmesh, cars, [], null, true)
 	_batch("B9Cabinets", CABINET, cabinets, [], _pbr_mat("rusted_metal", Color(0.36, 0.38, 0.39), 0.68, 0.48, false), false)
 	_batch("B9Fences", FENCE, fences, [], _pbr_mat("rusted_metal", Color(0.30, 0.32, 0.33), 0.72, 0.56, false), false)

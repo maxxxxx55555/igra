@@ -418,7 +418,8 @@ func _ready() -> void:
 		add_child(fl_vm)
 	body_mesh.visible = not enable_human_body
 	if human_body:
-		human_body.visible = enable_human_body
+		# Cycle 53: Never flash 3rd-person placeholder legs in front of local FPS camera on frame 1 or -76 deg pitch.
+		human_body.visible = enable_human_body and _net_active and not is_multiplayer_authority()
 	_footstep_dust_node = GPUParticles3D.new()
 	_footstep_dust_node.name = "FootstepDust"
 	_footstep_dust_node.emitting = false

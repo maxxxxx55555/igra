@@ -4,6 +4,16 @@
 
 Record the commit, artifact SHA-256, device, tester and date for each pass. Leave unverified items open. See the [owner runbook](docs/MONETIZATION_GO_LIVE_GUIDE.md) for console steps and [prior checklist](https://github.com/maxxxxx55555/igra/blob/465f608213305639d1e3942a457c8dad6ad3071e/RELEASE_CHECKLIST.md) for historical evidence.
 
+## Cycle 53 release
+
+Branch `cycle53/masterpiece-hardcore-10of10`, branched from preserved Cycle 52 checkpoint `2f5e5e3a26cb726b266b2d5f8fae33da59799d2c`. Frozen on a single `S_C53` commit with zero post-freeze tracked edits.
+
+- [x] **Preserved Cycle 52 baseline (58 files, zero lost work):** `2f5e5e3a2` (`HELP1` InputMap fix, `--route-stress` `WeatherSystem` API, unfocused-unlock audio resume).
+- [x] **Block 1 & 4 live-playtest & hostile visual QA fixes:** uncovered watertight `SovietVehicles` (`SEDAN`, `POLICE`, `AMBULANCE`, `VAN`, zero white sheet/gaps, clean enamel paint, solid ambulance cross panel), weathered masonry `Wave2ExitGate`, brightened `NativePbrEnterableBuilder` & detailed Park shed, `NearFootSpill` + hidden FPS `human_body` legs + grounded 3-plane `dead_grass`, lit `viewmodel_pipe.gdshader` + shared `_glove_mat` on both hands, RU `ты` onboarding grammar & objective right-edge margin.
+- [x] **Block 2 (16-tech graphics + destruction):** 4-step height parallax on roads/facades, wind-driven fog swirl, pooled `destructible_prop.gd` (`MAX_ACTIVE_SHARDS = 24`, `0` leaks).
+- [x] **Block 3 (hardcore multi-day survival):** `HIT_CAP = 38.0` (`25.3 / 38.0 / 57.0`), tighter stamina/drain/regen/ammo, holdout surge alerts on `power_switch.gd` (`balance_sim` & `difficulty_curve --check` PASS).
+- [ ] **Held (`G8-P0-03`):** move production tag `v2.0.0` and dispatch signed Play AAB only after Claude polish, Dot final `GO`, and physical phone test.
+
 ## Cycle 52 release
 
 Branch `cycle50/real-world-5star`, base exact Dot-audited Cycle 51 SHA `4b883be31c1934a5353e31291d419f52923c5edf`. Final 51/51 closure (30 Stage A + 21 Stage B) frozen on single `S_C52` commit with zero post-freeze tracked edits.

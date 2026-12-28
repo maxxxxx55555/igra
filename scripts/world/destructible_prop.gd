@@ -24,6 +24,7 @@ var _mesh: MeshInstance3D = null
 var _shape: CollisionShape3D = null
 
 class _ShardCluster extends Node3D:
+	var owner_script: Script = null
 	var _pieces: Array[MeshInstance3D] = []
 	var _vels: Array[Vector3] = []
 	var _spins: Array[Vector3] = []
@@ -33,7 +34,8 @@ class _ShardCluster extends Node3D:
 	func _process(delta: float) -> void:
 		_age += delta
 		if _age >= _life:
-			DestructibleProp._unregister_shards(self)
+			if owner_script != null:
+				owner_script.call("_unregister_shards", self)
 			queue_free()
 			return
 		var fade := 1.0 - smoothstep(_life * 0.65, _life, _age)
@@ -67,16 +69,18 @@ static func clear_shared_cache() -> void:
 	_shared_mats.clear()
 	_active_shards.clear()
 
-static func spawn(parent: Node3D, prop_kind: Kind, pos: Vector3, yaw_rad: float = 0.0) -> DestructibleProp:
-	var node := DestructibleProp.new()
-	node.kind = prop_kind
+static func spawn(parent: Node3D, prop_kind: int, pos: Vector3, yaw_rad: float = 0.0) -> StaticBody3D:
+	var script_res := load("res://scripts/world/destructible_prop.gd") as Script
+	var node := StaticBody3D.new()
+	node.set_script(script_res)
+	node.set("kind", prop_kind)
 	node.name = "Destructible_%s_%d" % [Kind.keys()[prop_kind], parent.get_child_count()]
 	node.position = pos
 	node.rotation.y = yaw_rad
 	node.collision_layer = 1
 	node.collision_mask = 0
 	node.add_to_group(&"destructibles")
-	node._setup()
+	node.call("_setup")
 	parent.add_child(node)
 	return node
 
@@ -169,8 +173,8 @@ func shatter(impulse_dir: Vector3 = Vector3.UP) -> void:
 	if parent_node != null and parent_node.is_inside_tree():
 		var pool := preload("res://scripts/effects/vfx_pool.gd")
 		pool.contact(self, -1, global_position + Vector3.UP * 0.35, -impulse_dir)
-	if EventBus != null and EventBus.has_signal("destructible_broken"):
-		EventBus.emit_signal("destructible_broken", global_position, StringName(Kind.keys()[kind]))
+	if EventBus != null:
+		EventBus.destructible_broken.emit(global_position, StringName(Kind.keys()[kind]))
 
 func _play_break_sfx(vol_db: float) -> void:
 	if not is_instance_valid(AudioManager):
@@ -189,9 +193,10 @@ func _spawn_shards(impulse_dir: Vector3) -> void:
 		if is_instance_valid(oldest):
 			oldest.queue_free()
 	var cluster := _ShardCluster.new()
+	cluster.owner_script = get_script() as Script
 	cluster.name = "DestructibleShards"
-	cluster.global_position = global_position
 	host.add_child(cluster)
+	cluster.global_position = global_position
 	var mat := _mat_for(kind)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(name) ^ Time.get_ticks_msec()

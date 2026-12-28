@@ -17,6 +17,8 @@ const _PRODUCTION := preload("res://scripts/world/production_props.gd")
 const _SETPIECES := preload("res://scripts/world/b10_setpieces.gd")
 const _LANDMARK := preload("res://scripts/world/district_landmark.gd")
 const _MANHOLE := preload("res://scripts/world/manhole.gd")
+const _VEHICLES := preload("res://scripts/art/soviet_vehicles.gd")
+const _DESTR := preload("res://scripts/world/destructible_prop.gd")
 
 ## Tops of the ground in the district (street_builder.gd tiles and skyline.gd ground) and of the road markings.
 const GROUND_Y: float = 0.06
@@ -406,8 +408,8 @@ func _add_production_props(sb: Node) -> void:
 	production.call("build", _district_id, sb, _clear, _grid)
 	var cars := production.get_node_or_null("B9Cars") as MultiMeshInstance3D
 	if cars != null and cars.multimesh != null:
-		var vk := SovietVehicles.variant_for_district(_district_id, 1)
-		cars.multimesh.mesh = SovietVehicles.build_mesh(vk, (absi(hash(String(_district_id))) + 1) % SovietVehicles.PAINT_PALETTE.size())
+		var vk: int = int(_VEHICLES.variant_for_district(_district_id, 1))
+		cars.multimesh.mesh = _VEHICLES.build_mesh(vk, (absi(hash(String(_district_id))) + 1) % _VEHICLES.PAINT_PALETTE.size())
 		cars.material_override = null
 
 ## B10: the content-plan zones (playground, keeper shed, workshop B) as visual-only set pieces, placed against the same keep-clear list.
@@ -1439,13 +1441,13 @@ func _spawn_destructibles(ground: _Ground, blocks: PackedVector2Array, roads: Ar
 	holder = Node3D.new()
 	holder.name = "Destructibles"
 	add_child(holder)
-	var kinds: Array[DestructibleProp.Kind] = [
-		DestructibleProp.Kind.WOOD_CRATE,
-		DestructibleProp.Kind.GLASS_BOTTLE,
-		DestructibleProp.Kind.BARRICADE_BOARD,
-		DestructibleProp.Kind.METAL_SIGN,
-		DestructibleProp.Kind.WOOD_CRATE,
-		DestructibleProp.Kind.GLASS_BOTTLE,
+	var kinds: Array[int] = [
+		_DESTR.Kind.WOOD_CRATE,
+		_DESTR.Kind.GLASS_BOTTLE,
+		_DESTR.Kind.BARRICADE_BOARD,
+		_DESTR.Kind.METAL_SIGN,
+		_DESTR.Kind.WOOD_CRATE,
+		_DESTR.Kind.GLASS_BOTTLE,
 	]
 	var spawn := Vector2(ground.arrival.x, ground.arrival.z)
 	var placed := 0
@@ -1461,7 +1463,7 @@ func _spawn_destructibles(ground: _Ground, blocks: PackedVector2Array, roads: Ar
 		if not ground._fits(Rect2(-0.5, -0.5, 1.0, 1.0), cand, clear, _Ground.Site.DETAIL):
 			continue
 		pos.y = ground.height(pos)
-		DestructibleProp.spawn(holder, kinds[placed], pos, _rng.randf() * TAU)
+		_DESTR.spawn(holder, kinds[placed], pos, _rng.randf() * TAU)
 		placed += 1
 
 func _frame_yards() -> void:

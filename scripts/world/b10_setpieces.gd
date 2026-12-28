@@ -8,6 +8,7 @@ extends Node3D
 
 const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const _PICKUP := preload("res://scripts/art/pickup_meshes.gd")
+const _VEHICLES := preload("res://scripts/art/soviet_vehicles.gd")
 const BRASS := Color("#c9a24a")
 const SODIUM := Color("#ffb36a")
 const CHALK := Color(0.72, 0.72, 0.68)
@@ -1039,8 +1040,8 @@ func _upgrade_production(id: StringName) -> void:
 	# Cycle 53: Always use uncovered watertight Soviet vehicles (never covered car_sedan.glb).
 	var cars_batch := get_node_or_null("../ProductionProps/B9Cars") as MultiMeshInstance3D
 	if cars_batch != null and cars_batch.multimesh != null:
-		var vk := SovietVehicles.variant_for_district(id, 0)
-		cars_batch.multimesh.mesh = SovietVehicles.build_mesh(vk, absi(hash(String(id))) % SovietVehicles.PAINT_PALETTE.size())
+		var vk: int = int(_VEHICLES.variant_for_district(id, 0))
+		cars_batch.multimesh.mesh = _VEHICLES.build_mesh(vk, absi(hash(String(id))) % _VEHICLES.PAINT_PALETTE.size())
 		cars_batch.material_override = null
 
 const _YARD_CAR := preload("res://assets/mesh/mesh_car.res")
@@ -1101,8 +1102,8 @@ func build_pockets(id: StringName, props: CityStreetProps, ground: _Ground) -> v
 			instance.name = "ParkedVehicle" if key in [&"car_sedan", &"car_van"] else "LotModel"
 			if key in [&"car_sedan", &"car_van"]:
 				# Cycle 53: Uncovered watertight Soviet vehicle kit (no white sheet, no mesh gaps).
-				var lot_kind := SovietVehicles.Variant.VAN if i == 5 else SovietVehicles.variant_for_district(id, i)
-				model = SovietVehicles.build_mesh(lot_kind, (i + 2) % SovietVehicles.PAINT_PALETTE.size())
+				var lot_kind: int = _VEHICLES.Variant.VAN if i == 5 else int(_VEHICLES.variant_for_district(id, i))
+				model = _VEHICLES.build_mesh(lot_kind, (i + 2) % _VEHICLES.PAINT_PALETTE.size())
 			instance.mesh = model if model != null else _YARD_CAR
 			if model == null:
 				instance.material_override = _mat("rusted_metal", [Color("#536262"), Color("#5e5b51"), Color("#59545b")][i % 3], 0.64)

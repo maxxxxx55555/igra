@@ -10,11 +10,11 @@ enum Variant { SEDAN, POLICE, AMBULANCE, VAN }
 const WHEEL_RADIUS := 0.315
 const WHEEL_WIDTH := 0.21
 const PAINT_PALETTE := [
-	Color(0.24, 0.30, 0.25), # faded moss green
-	Color(0.21, 0.26, 0.34), # dusty navy
-	Color(0.34, 0.19, 0.18), # oxidized burgundy
-	Color(0.46, 0.42, 0.34), # dull beige
-	Color(0.30, 0.32, 0.34), # slate grey
+	Color(0.32, 0.42, 0.34), # faded moss green
+	Color(0.27, 0.36, 0.49), # dusty navy
+	Color(0.50, 0.24, 0.22), # oxidized burgundy
+	Color(0.60, 0.55, 0.44), # dull beige
+	Color(0.42, 0.46, 0.49), # slate grey
 ]
 
 static var _cache: Dictionary = {}
@@ -61,14 +61,14 @@ static func build_mesh(kind: Variant = Variant.SEDAN, paint_index: int = 0) -> A
 	var body_col: Color = PAINT_PALETTE[paint_index % PAINT_PALETTE.size()]
 	var accent_col := Color(0.18, 0.16, 0.15)
 	if kind == Variant.POLICE:
-		body_col = Color(0.24, 0.28, 0.35)
-		accent_col = Color(0.62, 0.50, 0.16)
+		body_col = Color(0.27, 0.36, 0.48)
+		accent_col = Color(0.78, 0.62, 0.20)
 	elif kind == Variant.AMBULANCE:
-		body_col = Color(0.64, 0.67, 0.64)
-		accent_col = Color(0.50, 0.14, 0.12)
+		body_col = Color(0.76, 0.80, 0.76)
+		accent_col = Color(0.64, 0.18, 0.15)
 	elif kind == Variant.VAN:
-		body_col = [Color(0.36, 0.38, 0.36), Color(0.38, 0.33, 0.26), Color(0.28, 0.31, 0.35)][paint_index % 3]
-		accent_col = Color(0.22, 0.23, 0.24)
+		body_col = [Color(0.48, 0.51, 0.48), Color(0.52, 0.44, 0.34), Color(0.38, 0.43, 0.48)][paint_index % 3]
+		accent_col = Color(0.28, 0.29, 0.30)
 
 	var mesh := ArrayMesh.new()
 	var buckets := [
@@ -196,11 +196,11 @@ static func _build_van(
 		if not is_ambulance:
 			_box(metal, Vector3(-0.62, 1.30, sz), Vector3(2.38, 0.08, 0.04))
 		else:
-			_box(glass, Vector3(-0.62, 1.46, sz), Vector3(1.48, 0.44, 0.04))
-			_box(accent, Vector3(0.0, 0.90, sz), Vector3(4.04, 0.14, 0.025))
-			# Muted red medical cross emblem on van sides.
-			_box(accent, Vector3(-0.62, 1.40, sz * 1.015), Vector3(0.46, 0.14, 0.025))
-			_box(accent, Vector3(-0.62, 1.40, sz * 1.015), Vector3(0.14, 0.46, 0.025))
+			_box(accent, Vector3(0.0, 0.88, sz), Vector3(4.04, 0.15, 0.03))
+			# Solid medical panel behind cab window with clean crimson cross (never overlaps glass!).
+			_box(body, Vector3(-0.68, 1.40, sz * 0.995), Vector3(1.52, 0.62, 0.03))
+			_box(accent, Vector3(-0.68, 1.40, sz * 1.02), Vector3(0.52, 0.16, 0.03))
+			_box(accent, Vector3(-0.68, 1.40, sz * 1.02), Vector3(0.16, 0.52, 0.03))
 	# Rear double doors seam & windows.
 	_box(trim, Vector3(-2.29, 1.12, 0.0), Vector3(0.04, 1.34, 0.04))
 	for rz: float in [-0.46, 0.46]:
@@ -271,14 +271,15 @@ static func _body_mat(col: Color) -> StandardMaterial3D:
 	var key := "body_%s" % col.to_html(false)
 	if _mats.has(key):
 		return _mats[key] as StandardMaterial3D
+	# Cycle 53: Clean weathered Soviet automotive enamel (no heavy dark rust-hole blotching).
 	var mat := StandardMaterial3D.new()
-	var pbr := preload("res://scripts/world/pbr_sets.gd")
-	pbr.apply(mat, "rusted_metal")
 	mat.albedo_color = col
-	mat.metallic = 0.28
-	mat.metallic_specular = 0.52
-	mat.roughness = 0.48
-	mat.uv1_scale = Vector3(1.6, 1.6, 1.6)
+	mat.metallic = 0.32
+	mat.metallic_specular = 0.58
+	mat.roughness = 0.38
+	mat.clearcoat_enabled = true
+	mat.clearcoat = 0.32
+	mat.clearcoat_roughness = 0.36
 	_mats[key] = mat
 	return mat
 
