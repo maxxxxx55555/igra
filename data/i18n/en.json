@@ -1841,5 +1841,6 @@
   "ONBOARD_TRY_STRIKE": "Strike",
   "ONBOARD_TRY_HAND": "Approach an item and tap the Interact button.",
   "ONBOARD_TRY_HAND_KEYS": "Approach an item and press {interact}.",
+  "SWITCH_SURGE_TOAST": "Grid surge! The creatures heard the switch — hold tight!",
   "ONBOARD_TRY_PROMPT": "Pick up item"
 }

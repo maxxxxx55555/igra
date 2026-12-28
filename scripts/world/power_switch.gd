@@ -320,6 +320,11 @@ func _on_repaired(stage: int) -> void:
 	if stage >= DistrictData.Stage.FULL:
 		EventBus.toast_requested.emit(
 			LocalizationManager.tf("DISTRICT_RESTORED_TOAST", [_district_name()]), "objective")
+	elif is_inside_tree():
+		# Cycle 53 Holdout / Stalker Surge: flipping a main breaker draws nearby monsters.
+		var surge_r := 46.0 if district_id in [&"suburbs", &"residential", &"park"] else 64.0
+		EventBus.noise_emitted.emit(Vector2(global_position.x, global_position.z), surge_r)
+		EventBus.toast_requested.emit(LocalizationManager.t("SWITCH_SURGE_TOAST"), "warning")
 
 func _item_name(item_id: StringName) -> String:
 	if item_id == &"":

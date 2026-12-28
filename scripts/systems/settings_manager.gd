@@ -384,21 +384,21 @@ func set_difficulty(idx: int, remember_choice: bool = false) -> void:
 ## base_monster.gd (search: the share of the search time; reaction_sec: seconds a monster stands noticing before it chases).
 const DIFFICULTY_PRESETS: Dictionary = {
 	"enemy_count": [0.72, 1.0, 1.25],
-	"battery_drain": [0.82, 1.0, 1.18],
+	"battery_drain": [0.80, 1.0, 1.32],
 	"monster_hp": [0.7, 1.0, 1.3],
 	"monster_damage": [0.75, 1.0, 1.25],
 	"player_hp": [1.5, 1.0, 1.0],
-	"damage_cap": [1.0, 1.0, 1.25],
+	"damage_cap": [1.0, 1.0, 1.50],
 	"extra_parts": [1.0, 0.0, 0.0],
 	"revive": [1.0, 1.0, 0.0],
 	"search": [0.7, 1.0, 1.3],
 	"reaction_sec": [0.5, 0.0, 0.0],
-	"noise_reach": [0.90, 1.06, 1.18],
+	"noise_reach": [0.92, 1.18, 1.36],
 	# Conspicuous noise in an unpowered district; quiet feet receive no bonus.
-	"alarm_response": [1.0, 1.22, 1.40],
-	"pursuit": [0.95, 1.06, 1.15],
-	"flush_sec": [1.65, 1.30, 1.05],
-	"overdrive_cost": [16.0, 18.0, 21.0],
+	"alarm_response": [1.05, 1.38, 1.65],
+	"pursuit": [0.95, 1.24, 1.42],
+	"flush_sec": [1.60, 1.10, 0.85],
+	"overdrive_cost": [18.0, 22.0, 26.0],
 }
 
 func difficulty_scale(kind: String) -> float:

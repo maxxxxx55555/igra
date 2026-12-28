@@ -529,8 +529,8 @@ const EXTRA_PARTS: Dictionary = {
 	&"police": [&"transformer"], &"warehouses": [&"plank", &"metal"], &"industrial": [&"transformer"],
 }
 ## A pickup holds this many (the default is one): the spare repair parts and the second battery are inside the crate, not beside it.
-const PICKUP_AMOUNT: Dictionary = {&"tool": 2, &"gunpowder": 3, &"fabric": 6, &"alcohol": 2, &"plank": 5, &"cable": 2, &"fuse": 2, &"transistor": 2, &"battery": 3, &"scrap": 3}
-const AMMO_PER_PICKUP: int = 12
+const PICKUP_AMOUNT: Dictionary = {&"tool": 2, &"gunpowder": 3, &"fabric": 6, &"alcohol": 2, &"plank": 5, &"cable": 2, &"fuse": 2, &"transistor": 2, &"battery": 5, &"scrap": 3}
+const AMMO_PER_PICKUP: int = 8
 ## Ammo lies in every district but the first, twice from the sixth on (the gas station, where the first two Hunters stand: a rise of x1.9 in the enemy strength is paid with it): the guns come late.
 const AMMO_DOUBLE_FROM: int = 5
 const WORKBENCH_DISTRICTS: Array[StringName] = [&"suburbs", &"police", &"industrial"]

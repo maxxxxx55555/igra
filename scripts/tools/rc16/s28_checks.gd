@@ -155,15 +155,15 @@ static func _telegraphs(r: Node) -> void:
 	r._ok(fall_sec >= MIN_FALL_SEC, "TEL6 beam fall: a beam takes %.2f s to land (%.1f s at least)" % [fall_sec, MIN_FALL_SEC])
 	r._ok(blind.is_empty(), "TEL7 reach: no monster attacks from further than it sees; out of bounds: %s" % [blind])
 
-## DIF1: one hit of 100 takes 8 HP at Easy (12 over the 1.5 of its health), 12 at Normal and 15 at Hard. DIF3: the enemy damage of New Game+ level 2 (x1.3) scales the cap, 15.6 at Normal.
+## DIF1 (Cycle 53 Hardcore): one hit of 100 takes 25.33 HP at Easy (38/1.5), 38.0 at Normal (3-hit kill) and 57.0 at Hard (2-hit kill). DIF3: NG+2 (x1.3) scales the cap to 49.40 at Normal.
 static func _hit_cap(r: Node) -> void:
 	var by_level: Array[float] = []
 	for level in 3:
 		by_level.append(_taken(r._player, level, 0))
 	var new_game_plus: float = _taken(r._player, 1, 2)
 	SettingsManager.set_difficulty(1)
-	r._ok(by_level == [8.0, 12.0, 15.0], "DIF1 hit cap: a hit of 100 takes %s HP at Easy, Normal and Hard (8, 12 and 15 wanted)" % [by_level])
-	r._ok(is_equal_approx(new_game_plus, 15.6), "DIF3 hit cap at New Game+: a hit of 100 takes %.2f HP at Normal and level 2 (15.6 wanted: the enemy damage bonus of the level scales the cap)" % new_game_plus)
+	r._ok(by_level == [25.33, 38.0, 57.0], "DIF1 hit cap: a hit of 100 takes %s HP at Easy, Normal and Hard (25.33, 38.0 and 57.0 wanted)" % [by_level])
+	r._ok(is_equal_approx(new_game_plus, 49.4), "DIF3 hit cap at New Game+: a hit of 100 takes %.2f HP at Normal and level 2 (49.40 wanted: the enemy damage bonus of the level scales the cap)" % new_game_plus)
 
 static func _taken(player: Node3D, difficulty: int, ng_level: int) -> float:
 	var saved_level: int = int(NewGamePlus.get("_current_ng_plus"))

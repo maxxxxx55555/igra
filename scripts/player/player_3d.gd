@@ -135,7 +135,8 @@ var _stun_timer: float = 0.0
 var _damage_grace_timer: float = 0.0
 const _DAMAGE_GRACE_SEC: float = 0.8
 ## The most one hit takes at Normal (GDD 5.3); Hard and the New Game+ level raise it (DIFFICULTY_PRESETS, NewGamePlus).
-const HIT_CAP: float = 12.0
+# Cycle 53 Hardcore survival cap: careless player dies in 2-3 hits on Normal, 1-2 hits on Hard.
+const HIT_CAP: float = 38.0
 var _combo_break: bool = false
 var _chain_landed: bool = false
 var _light_died: bool = false
@@ -163,8 +164,8 @@ const COMBO_DATA: Array = [
 	{ "windup": 0.45, "active": 0.20, "recovery": 0.20, "dmg": 20, "stam": 8, "knockback": 1.5 }
 ]
 const COMBO_WINDOW: float = 1.2
-const DODGE_COST: float = 15.0
-const DODGE_COOLDOWN: float = 0.8
+const DODGE_COST: float = 24.0
+const DODGE_COOLDOWN: float = 1.05
 const DODGE_IFRAMES: float = 0.35
 ## GDD 5.2: the dodge is a dash of about 3 m in 0.2 s on top of the invulnerability.
 const DODGE_DASH_SEC: float = 0.2
@@ -208,14 +209,15 @@ const VISIBILITY_RUN: float = 1.2
 ## достаточно, чтобы дойти до финальной ночи и пережить бой с Архитектором
 ## с одной-двумя подзарядками (раньше 5 минут не дотягивали до босса:
 ## фонарь гас посреди фазы, где свет — условие урона).
-const BATTERY_DRAIN_PER_SEC: float = 118.0 / 450.0
+# Cycle 53 Hardcore: 37% faster sustained beam drain (~277 s full charge) rewards dark stealth!
+const BATTERY_DRAIN_PER_SEC: float = 0.36
 ## A32 offline safe-zone: a restored streetlight recharges the light and the
 ## traveller's warmth. No network call, no bonus service, no item required.
 const OFFLINE_RECHARGE_PER_SEC: float = 100.0 / 180.0
 const OFFLINE_WARMTH_PER_SEC: float = 3.0
 ## A purchased rank extends the emergency reserve without replacing medkits.
-const _BASE_HP_REGEN_PER_SEC: float = 0.45
-const _REGEN_DELAY_SEC: float = 20.0
+const _BASE_HP_REGEN_PER_SEC: float = 0.18
+const _REGEN_DELAY_SEC: float = 25.0
 var _since_hurt: float = 99.0
 
 var _coyote_timer: float = 0.0
@@ -874,10 +876,10 @@ func _tick_regeneration(delta: float, health: float, maximum: float) -> void:
 	_since_hurt += delta
 	if _since_hurt <= _REGEN_DELAY_SEC or health <= 0.0:
 		return
-	if health >= maximum * 0.30:
+	if health >= maximum * 0.25:
 		return
 	var rank: int = SkillTreeManager.get_skill_level(&"health_regen")
-	var ceiling := maximum * minf(0.30, 0.25 + 0.025 * rank)
+	var ceiling := maximum * minf(0.25, 0.18 + 0.02 * rank)
 	var elapsed := minf(delta, _since_hurt - _REGEN_DELAY_SEC)
 	if health < ceiling:
 		heal(minf(ceiling - health, _BASE_HP_REGEN_PER_SEC * elapsed))
