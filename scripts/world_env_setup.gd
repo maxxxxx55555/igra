@@ -962,6 +962,10 @@ func _apply_graphics_tier(tier: int) -> void:
 	if _env.sky != null:
 		_env.sky.radiance_size = Sky.RADIANCE_SIZE_32
 	_env.ssao_enabled = false
+	# Technique #6: Soft PCF shadow filtering on Med/High while honoring Shadows=Off on Android Low (PERF-P1-01).
+	var sq := RenderingServer.SHADOW_QUALITY_HARD if (tier <= 0 and OS.has_feature("android")) else (RenderingServer.SHADOW_QUALITY_SOFT_LOW if tier <= 1 else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
+	RenderingServer.directional_soft_shadow_filter_set_quality(sq)
+	RenderingServer.positional_soft_shadow_filter_set_quality(sq)
 	_env.adjustment_enabled = true
 	_env.adjustment_contrast = float(p.get("contrast", 1.0))
 	_env.adjustment_saturation = float(p.get("saturation", 1.0))

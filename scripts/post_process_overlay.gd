@@ -170,16 +170,43 @@ func _build_blur() -> void:
 	add_child(_blur_copy)
 	_blur.visibility_changed.connect(func() -> void: _blur_copy.visible = _blur.visible)
 
-## The blur follows the sprint by an exponential approach, so the same ramp plays at any frame rate.
+var _last_blur_yaw: float = INF
+var _blur_turn_vel: Vector2 = Vector2.ZERO
+
+## The blur follows sprint, rapid camera turns and melee swings by an exponential approach, strictly gated off on Low/Reduce Motion.
 func _process_blur(delta: float) -> void:
-	var target: float = BLUR_MAX if _wants_blur() else 0.0
-	if target == 0.0 and _blur_strength == 0.0:
+	if _blur == null:
 		return
-	_blur_strength = lerpf(_blur_strength, target, 1.0 - exp(-BLUR_RATE * delta))
+	var blocked: bool = _still or _tier < TIER_BLUR or UIManager.is_hud_blocked() or bool(SettingsManager.get_setting("reduce_time_fx", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false))
+	var target: float = 0.0
+	var want_turn := Vector2.ZERO
+	if not blocked:
+		if not is_instance_valid(_player):
+			_player = get_tree().get_first_node_in_group("player")
+		if _player != null:
+			var sprinting := int(_player.get("current_state")) == PLAYER_RUN
+			var swinging := str(_player.get("_attack_phase")) == "active"
+			target = BLUR_MAX if (sprinting or swinging) else 0.0
+			var yaw: float = (_player as Node3D).rotation.y
+			if is_finite(_last_blur_yaw) and delta > 0.001:
+				var dy := angle_difference(_last_blur_yaw, yaw) / delta
+				want_turn = Vector2(clampf(dy * 0.0022, -0.022, 0.022), 0.0) if absf(dy) > 1.2 else Vector2.ZERO
+			_last_blur_yaw = yaw
+	else:
+		_last_blur_yaw = INF
+	if target == 0.0 and _blur_strength == 0.0 and want_turn == Vector2.ZERO and _blur_turn_vel.length_squared() < 0.0000001:
+		return
+	var k := 1.0 - exp(-BLUR_RATE * delta)
+	_blur_strength = lerpf(_blur_strength, target, k)
+	_blur_turn_vel = _blur_turn_vel.lerp(want_turn, k)
 	if target == 0.0 and _blur_strength < BLUR_IDLE:
 		_blur_strength = 0.0
-	_blur.visible = _blur_strength > 0.0
-	(_blur.material as ShaderMaterial).set_shader_parameter("strength", _blur_strength)
+	if want_turn == Vector2.ZERO and _blur_turn_vel.length_squared() < 0.0000001:
+		_blur_turn_vel = Vector2.ZERO
+	_blur.visible = _blur_strength > 0.0 or _blur_turn_vel != Vector2.ZERO
+	var mat := _blur.material as ShaderMaterial
+	mat.set_shader_parameter("strength", _blur_strength)
+	mat.set_shader_parameter("turn_vel", _blur_turn_vel)
 
 static func torch_rim(half_angle_deg: float, fov_deg: float) -> float:
 	return 0.5 * tan(deg_to_rad(minf(half_angle_deg, 80.0))) / tan(deg_to_rad(fov_deg * 0.5))

@@ -42,8 +42,8 @@ void fragment() {
 		float tone = dot(local, vec3(0.2126, 0.7152, 0.0722));
 		col = mix(col, local * curve / max(tone, 0.02), lut_strength * smoothstep(0.04, 0.22, curve));
 	}
-	vec3 cool_shadow = vec3(0.86, 0.985, 1.12);
-	vec3 warm_amber = vec3(1.08, 0.955, 0.80);
+	vec3 cool_shadow = vec3(0.84, 0.96, 1.14);
+	vec3 warm_amber = vec3(1.10, 0.94, 0.78);
 	col *= mix(vec3(1.0), mix(cool_shadow, warm_amber, smoothstep(0.10, 0.58, curve)), grade_strength);
 
 	// The walls above the horizon, by the warm light of the torch: the blue sky, the white moon and red eyes are not its colour.
