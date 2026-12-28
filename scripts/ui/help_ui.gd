@@ -18,8 +18,12 @@ var _page: ScrollContainer
 ## to read, unlike the keyboard column).
 const CONTROLS: Array[Dictionary] = [
 	{"action": "move_up", "label": "HELP_MOVE", "touch": "TOUCH_JOYSTICK"},
+	{"action": "sprint", "label": "KEY_RUN", "touch": "ONBOARD_MOVE_HOW"},
+	{"action": "look", "label": "ONBOARD_LOOK", "touch": "ONBOARD_LOOK_HOW"},
 	{"action": "attack", "label": "KEY_ATTACK", "touch": "ONBOARD_STRIKE"},
 	{"action": "reload", "label": "KEY_RELOAD", "touch": "KEY_RELOAD"},
+	{"action": "dodge", "label": "TUT_DODGE", "touch": "TUT_DODGE"},
+	{"action": "jump", "label": "KEY_JUMP", "touch": "KEY_JUMP"},
 	{"action": "flashlight_toggle", "label": "SCR_FONARIK", "touch": "TOUCH_FLASH_BTN"},
 	{"action": "interact", "label": "PROMPT_INTERACT", "touch": "TOUCH_INTERACT_BTN"},
 	{"action": "stealth", "label": "HUD_STEALTH", "touch": "TOUCH_STEALTH_BTN"},

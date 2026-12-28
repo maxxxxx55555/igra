@@ -26,9 +26,12 @@ const RESCUE_SECONDS := 6.0
 const DROP_SEC := 0.48
 const ASCENT_SEC := 1.68
 const STEP_SEC := 0.56
+const MAX_DROP_STEP_M := 0.21
 var _drop_time := -1.0
 var _drop_start := Vector3.ZERO
 var _drop_end := Vector3.ZERO
+var _drop_yaw_from := 0.0
+var _drop_yaw_to := 0.0
 var _drop_restore_move := true
 var _climb_time := -1.0
 var _climb_start := Vector3.ZERO
@@ -385,18 +388,20 @@ func _fall_in(player: CharacterBody3D) -> void:
 	_occupant = player
 	player.add_collision_exception_with(_cap)
 	player.set_meta("well_exit_position", _exit_at)
-	# P1-A3-06: Continuous controlled 0.48s drop into the shaft (zero 4.2m 1-tick teleport).
+	# P1-A3-06: Continuous controlled 0.48s drop with smoothstep velocity cap (<= 0.21 m/tick) & smooth yaw turn.
 	_drop_start = player.global_position
 	_drop_end = global_position + Vector3(0, BOTTOM, 0)
+	_drop_yaw_from = player.global_rotation.y
+	_drop_yaw_to = global_rotation.y + PI  # face to face with the ladder
 	_drop_restore_move = player.can_move
 	player.can_move = false
 	player.velocity = Vector3.ZERO
-	player.global_rotation.y = global_rotation.y + PI  # face to face with the ladder
 	player.set_meta("inside_well", true)
 	var quiet_drop := bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false))
 	_drop_time = 0.0 if player.is_physics_processing() and not quiet_drop else -1.0
 	if _drop_time < 0.0:
 		player.global_position = _drop_end
+		player.global_rotation.y = _drop_yaw_to
 		player.can_move = _drop_restore_move
 		player.reset_physics_interpolation()
 	_rescue_remaining = RESCUE_SECONDS
@@ -457,9 +462,16 @@ func _physics_process(delta: float) -> void:
 	if _drop_time >= 0.0:
 		_drop_time += delta
 		var dt := clampf(_drop_time / DROP_SEC, 0.0, 1.0)
-		var ease_t := dt * dt
-		_occupant.global_position = _drop_start.lerp(_drop_end, ease_t)
-		if dt >= 1.0:
+		var ease_t := dt * dt * (3.0 - 2.0 * dt)
+		var target_pos := _drop_start.lerp(_drop_end, ease_t)
+		var step := target_pos - _occupant.global_position
+		if step.length() > MAX_DROP_STEP_M:
+			target_pos = _occupant.global_position + step.normalized() * MAX_DROP_STEP_M
+		_occupant.global_position = target_pos
+		_occupant.global_rotation.y = lerp_angle(_drop_yaw_from, _drop_yaw_to, ease_t)
+		if dt >= 1.0 and _occupant.global_position.distance_to(_drop_end) <= 0.01:
+			_occupant.global_position = _drop_end
+			_occupant.global_rotation.y = _drop_yaw_to
 			_drop_time = -1.0
 			_occupant.can_move = _drop_restore_move
 			_occupant.reset_physics_interpolation()

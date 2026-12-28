@@ -4,12 +4,6 @@ func _ready() -> void:
 	theme = CraftThemeBridge.build()
 	UnslopThemeStyler.UIWindowFrame.apply($Panel, $Panel/VBox/Title)
 	CraftThemeBridge.reveal_sheet($Panel)
-	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
-	var target_h := maxf(52.0 * unit, UiScale.min_touch())
-	$Panel/VBox/Title.add_theme_font_size_override("font_size", ThemeProvider.size_step(22.0 * unit))
-	for btn: Button in [$Panel/VBox/HBox/Yes, $Panel/VBox/HBox/No]:
-		btn.custom_minimum_size = Vector2(maxf(120.0 * unit, target_h * 2.0), target_h)
-		btn.add_theme_font_size_override("font_size", ThemeProvider.size_step(18.0 * unit))
 	$Panel/VBox/HBox/Yes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	$Panel/VBox/HBox/No.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	$Panel/VBox/Title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -17,7 +11,10 @@ func _ready() -> void:
 	CraftThemeBridge.prepare_action($Panel/VBox/HBox/Yes)
 	ThemeProvider.style_control($Panel/VBox/HBox/Yes, &"danger")
 	CraftThemeBridge.prepare_action($Panel/VBox/HBox/No, true)
+	_apply_layout()
 	_apply_localization()
+	if not get_viewport().size_changed.is_connected(_apply_layout):
+		get_viewport().size_changed.connect(_apply_layout)
 	if is_visible_in_tree():
 		$Panel/VBox/HBox/No.grab_focus()
 	# Кнопки в сцене не были ни к чему подключены — окно выхода не работало.
@@ -26,7 +23,20 @@ func _ready() -> void:
 	if not LocalizationManager.language_changed.is_connected(_apply_localization):
 		LocalizationManager.language_changed.connect(_apply_localization)
 
+## C50-UI-01: Reflow dynamically on live viewport resize (e.g. 1600 -> 800) so buttons stay >= 52 px.
+func _apply_layout() -> void:
+	if not is_inside_tree():
+		return
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	var target_h := maxf(52.0 * unit, UiScale.min_touch())
+	$Panel/VBox/Title.add_theme_font_size_override("font_size", ThemeProvider.size_step(22.0 * unit))
+	for btn: Button in [$Panel/VBox/HBox/Yes, $Panel/VBox/HBox/No]:
+		btn.custom_minimum_size = Vector2(maxf(120.0 * unit, target_h * 2.0), target_h)
+		btn.add_theme_font_size_override("font_size", ThemeProvider.size_step(18.0 * unit))
+
 func _exit_tree() -> void:
+	if is_inside_tree() and get_viewport().size_changed.is_connected(_apply_layout):
+		get_viewport().size_changed.disconnect(_apply_layout)
 	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_apply_localization):
 		LocalizationManager.language_changed.disconnect(_apply_localization)
 

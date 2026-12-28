@@ -67,7 +67,8 @@ func _run() -> void:
 	DisplayServer.window_set_vsync_mode(
 		DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
-	var first := await _sample(START)
+	var stress_mode := OS.get_environment("TLS_PERF_STRESS") == "1" or OS.get_cmdline_user_args().has("--route-stress")
+	var first := await _sample(START, stress_mode)
 	if first.is_empty():
 		return
 	DistrictManager.current_district = String(END)
@@ -75,7 +76,7 @@ func _run() -> void:
 	if not await _wait_until(_in_game.bind(END)):
 		_fail("power station gameplay did not start")
 		return
-	var last := await _sample(END)
+	var last := await _sample(END, stress_mode)
 	if last.is_empty():
 		return
 	var resolution := get_window().size
@@ -132,9 +133,14 @@ func _in_game(district: StringName) -> bool:
 		and not bool(world.get("_loading"))
 		and get_tree().get_first_node_in_group("player") != null)
 
-func _sample(district: StringName) -> Dictionary:
+func _sample(district: StringName, stress_mode: bool = false) -> Dictionary:
 	for frame in WARMUP_FRAMES:
 		await get_tree().process_frame
+	var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
+	if stress_mode and player != null:
+		WeatherSystem.set_weather(WeatherSystem.Weather.STORM)
+		if "flashlight_enabled" in player and not bool(player.flashlight_enabled) and player.has_method("toggle_flashlight"):
+			player.call("toggle_flashlight")
 	var durations := PackedFloat64Array()
 	var peak_draws := 0
 	var peak_lights := 0
@@ -143,6 +149,13 @@ func _sample(district: StringName) -> Dictionary:
 	var started := Time.get_ticks_usec()
 	var prior := started
 	for frame in FRAME_COUNT:
+		if stress_mode and is_instance_valid(player):
+			var phase := float(frame) / float(FRAME_COUNT) * TAU * 2.0
+			player.rotation.y += 0.015 * sin(phase)
+			player.velocity.x = sin(phase) * 3.2
+			player.velocity.z = cos(phase) * 3.2
+			if frame % 45 == 10 and player.has_method("trigger_melee"):
+				player.call("trigger_melee")
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
 		durations.append(float(now - prior) / 1000.0)
@@ -163,6 +176,7 @@ func _sample(district: StringName) -> Dictionary:
 	durations.sort()
 	return {
 		"samples": FRAME_COUNT,
+		"mode": "route_stress" if stress_mode else "static",
 		"graphics_tier": SettingsManager.get_setting("graphics_tier"),
 		"shadows": SettingsManager.get_setting("shadows"),
 		"effects": SettingsManager.get_setting("effects"),

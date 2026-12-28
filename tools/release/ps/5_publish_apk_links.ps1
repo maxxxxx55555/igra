@@ -68,9 +68,20 @@ $receiptPath = Join-Path $Out 'TLS_RELEASE_SHA256.json'
 $receipt = [ordered]@{ source_commit = $head; tag = $tag; artifacts = @{} }
 foreach ($name in $apks.Keys) {
     $file = Join-Path $Out $name
+    $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLower()
+    $size = (Get-Item -LiteralPath $file).Length
     $receipt.artifacts[$name] = @{
-        sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLower()
-        bytes = (Get-Item -LiteralPath $file).Length
+        sha256 = $digest
+        bytes = $size
+        source_commit = $head
+    }
+}
+# G8-P1-02: Refuse publishing if a pre-existing provenance manifest in $Out records a different commit.
+$provFile = Join-Path $Out 'build_provenance_stamped.json'
+if (Test-Path -LiteralPath $provFile) {
+    $prov = [IO.File]::ReadAllText($provFile) | ConvertFrom-Json
+    if (-not $prov.source_commit -or $prov.source_commit.ToLower() -ne $head.ToLower()) {
+        throw "G8-P1-02: Stamped build provenance '$($prov.source_commit)' != HEAD '$head'."
     }
 }
 [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 4))

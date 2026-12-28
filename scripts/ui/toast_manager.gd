@@ -8,7 +8,7 @@ extends CanvasLayer
 
 const MAX_VISIBLE: int = 3
 const FADE_IN: float = 0.2
-const HOLD: float = 2.5
+const HOLD: float = 2.65
 const FADE_OUT: float = 0.3
 
 ## 3.14: how many read-back entries the log keeps.
@@ -425,7 +425,7 @@ func _animate(row: Control, instant: bool) -> void:
 		tw.tween_callback(func() -> void: row.pivot_offset = row.size / 2.0)
 		tw.tween_property(row, "modulate:a", 1.0, FADE_IN)
 		tw.parallel().tween_property(row, "scale", Vector2.ONE, FADE_IN).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(HOLD)
+	tw.tween_interval(FADE_IN + HOLD + FADE_OUT if instant else HOLD)
 	if not instant:
 		tw.tween_property(row, "modulate:a", 0.0, FADE_OUT)
 	tw.tween_callback(_dismiss.bind(row))

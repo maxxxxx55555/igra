@@ -49,6 +49,8 @@ var _watch: Array[BaseMonster] = []
 var _exit_at := Vector3.INF
 var _exit_blocked := false
 var _egress_actor: CharacterBody3D
+var _egress_time_left: float = 0.0
+var _egress_locked: bool = false
 var _home := &""
 
 func _ready() -> void:
@@ -132,10 +134,15 @@ func _quick_exit() -> void:
 
 func _physics_process(delta: float) -> void:
 	if not _occupied:
-		# Only a forced release in a completely sealed shell uses free egress.
-		# Preserve collision with every wall; retire the shell-only exception
-		# once the actual standing capsule clears the shelter.
-		if not is_instance_valid(_egress_actor) or not _egress_actor.is_inside_tree() or _outside_shell(_egress_actor):
+		# P1-A3-07: Retain shell-only collision exception & movement lock until egress tween finishes
+		# and the standing capsule clears the shelter (safety deadline prevents stale lock).
+		if not is_instance_valid(_egress_actor) or not _egress_actor.is_inside_tree():
+			_clear_egress()
+			return
+		_egress_time_left -= delta
+		if (_egress_time_left <= 0.0 and _outside_shell(_egress_actor)) or (_egress_locked and _egress_time_left <= -0.25):
+			_clear_egress()
+		elif not _egress_locked and _outside_shell(_egress_actor):
 			_clear_egress()
 		return
 	if GameManager.is_paused() or get_tree().paused:
@@ -237,23 +244,32 @@ func exit(step_out: bool = true) -> void:
 		return
 	if player.tree_exiting.is_connected(_release):
 		player.tree_exiting.disconnect(_release)
+	var tweening_out := false
 	if destination.is_finite() and (step_out or centered):
 		var quiet_exit := bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false))
 		if quiet_exit or not step_out or not player.is_physics_processing() or not is_inside_tree():
 			player.global_position = destination
 			player.reset_physics_interpolation()
 		else:
-			# P1-A3-07: Smooth 0.20s collision-checked egress; track on player._hide_tween so any teleport/swap cancels it cleanly.
+			# P1-A3-07: Smooth 0.20s collision-checked egress; retain shell exception & lock until cleared.
 			if player.has_method("_cancel_hide_tween"):
 				player.call("_cancel_hide_tween")
 			var tw := player.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 			tw.tween_property(player, "global_position", destination, 0.20).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			tw.finished.connect(func() -> void:
+				if is_instance_valid(_egress_actor) and _egress_actor == player and _outside_shell(_egress_actor):
+					_clear_egress(), CONNECT_ONE_SHOT)
 			if "_hide_tween" in player:
 				player.set("_hide_tween", tw)
+			tweening_out = true
 		if player is CharacterBody3D:
 			player.velocity = Vector3.ZERO
-	if centered and not destination.is_finite() and player is CharacterBody3D:
+	if (tweening_out or (centered and not destination.is_finite())) and player is CharacterBody3D:
 		_egress_actor = player
+		_egress_locked = tweening_out
+		_egress_time_left = 0.20 if tweening_out else 0.0
+		if tweening_out and "can_move" in player:
+			player.set("can_move", false)
 		set_physics_process(true)
 	else:
 		_remove_exception(player)
@@ -269,9 +285,15 @@ func _remove_exception(player: Node3D) -> void:
 
 
 func _clear_egress() -> void:
-	if is_instance_valid(_egress_actor):
-		_remove_exception(_egress_actor)
+	var restore := _egress_locked
+	var actor := _egress_actor
 	_egress_actor = null
+	_egress_locked = false
+	_egress_time_left = 0.0
+	if is_instance_valid(actor):
+		_remove_exception(actor)
+		if restore and actor.get("_in_hiding") != true and "can_move" in actor and actor.get("gameplay_active") == true:
+			actor.set("can_move", true)
 	if not _occupied:
 		set_physics_process(false)
 

@@ -111,9 +111,18 @@ func _process(delta: float) -> void:
 	if player == null:
 		return
 	var cues: Array = DISTRICT_ACCENTS[district]
-	var index: int = _accent_indices.get(district, 0)
-	var cue: Array = cues[index]
-	_accent_indices[district] = (index + 1) % cues.size()
+	var powered := PowerGrid.get_stage(StringName(district)) > 0
+	var powered_only := ["power_station_hv_whine", "power_station_cooling_fan", "hospital_monitor_beep",
+		"hospital_elevator_distant", "school_bell_echo", "police_radio_static"]
+	var eligible: Array = []
+	for c: Array in cues:
+		if powered or String(c[0]) not in powered_only:
+			eligible.append(c)
+	if eligible.is_empty():
+		return
+	var index: int = _accent_indices.get(district, 0) % eligible.size()
+	var cue: Array = eligible[index]
+	_accent_indices[district] = (index + 1) % eligible.size()
 	# Leave quiet space after the slice, with longer rests after tonal machinery.
 	var detail := String(cue[0])
 	var sharp := detail in ["industrial_pipe_hiss", "power_station_hv_whine", "hospital_monitor_beep",
@@ -121,15 +130,30 @@ func _process(delta: float) -> void:
 	var span: Vector2 = cue[1]
 	_accent_delay = span.y + (_rng.randf_range(42.0, 68.0) if sharp else _rng.randf_range(24.0, 47.0))
 	_accent_voice.stream = load(AudioManager.DETAIL_DIR + detail + ".ogg")
-	# Separate successive bearings. Place ground transients at street level
-	# and overhead sounds farther out so they read behind nearby threats.
+	# Separate successive bearings; anchor powered machinery near real district props when present.
 	_accent_bearing = wrapf(_accent_bearing + _rng.randf_range(1.4, 4.9), 0.0, TAU)
 	var offset := Vector3.FORWARD.rotated(Vector3.UP, _accent_bearing)
 	var ground := "boots" in detail or "gravel" in detail or "wheels" in detail
 	var high := "trees" in detail or "window" in detail or "vent" in detail or "distant" in detail
 	var height := 0.15 if ground else (_rng.randf_range(2.8, 4.5) if high else 1.4)
 	var radius := _rng.randf_range(10.0, 15.0) if high else _rng.randf_range(5.0, 9.0)
-	_accent_voice.global_position = player.global_position + offset * radius + Vector3.UP * height
+	var target_pos := player.global_position + offset * radius + Vector3.UP * height
+	if detail in powered_only:
+		var anchors := get_tree().get_nodes_in_group(&"street_lamps")
+		if anchors.is_empty():
+			anchors = get_tree().get_nodes_in_group(&"power_switch")
+		if not anchors.is_empty():
+			var nearest := anchors[0] as Node3D
+			var best_d := INF
+			for a in anchors:
+				if a is Node3D and a.is_inside_tree():
+					var d := (a as Node3D).global_position.distance_squared_to(player.global_position)
+					if d > 16.0 and d < best_d:
+						best_d = d
+						nearest = a as Node3D
+			if nearest != null and best_d < 900.0:
+				target_pos = nearest.global_position + Vector3.UP * height
+	_accent_voice.global_position = target_pos
 	_accent_voice.volume_db = _rng.randf_range(-26.0, -23.0) if sharp else _rng.randf_range(-21.0, -17.0)
 	_accent_voice.max_db = _accent_voice.volume_db
 	_accent_voice.pitch_scale = _rng.randf_range(0.93, 0.98) if sharp else _rng.randf_range(0.955, 1.025)

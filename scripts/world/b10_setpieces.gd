@@ -127,7 +127,10 @@ func _add_prim_collider(parent: Node3D, shape: Shape3D, at: Vector3, rot: Vector
 	host.add_child(cs)
 
 func _is_solid_part(node_name: String, size: Vector3) -> bool:
-	if maxf(size.x, maxf(size.y, size.z)) < 0.14 or size.y < 0.04:
+	# P0-A3-01: Explicit solid collision for swing seats (float32 0.04 < float64 0.04).
+	if node_name == "Seat":
+		return true
+	if maxf(size.x, maxf(size.y, size.z)) < 0.14 or size.y < 0.038:
 		return false
 	for skip in ["Chalk", "Paper", "Grille", "Tuning", "Volume", "Rope", "Cord", "Bulb", "Shade", "Lens", "Antenna", "SpeakerFace"]:
 		if node_name.contains(skip):
@@ -147,7 +150,7 @@ func _box(parent: Node3D, node_name: String, size: Vector3, at: Vector3, mat: Ma
 	parent.add_child(mi)
 	if _is_solid_part(node_name, size):
 		var col := BoxShape3D.new()
-		col.size = size
+		col.size = Vector3(size.x, maxf(size.y, 0.06) if node_name == "Seat" else size.y, size.z)
 		_add_prim_collider(parent, col, at, rot)
 	return mi
 
@@ -1062,8 +1065,9 @@ func build_pockets(id: StringName, props: CityStreetProps, ground: _Ground) -> v
 		var key: StringName
 		if id == &"suburbs":
 			key = [&"fence_wood", &"shed_suburb", &"car_sedan"][i % 3]
+			# W08: Use real multi-material car_sedan.glb in GardenLot6 (missing car_van.glb fell back to solid-rust mesh_car.res).
 			if i == 5:
-				key = &"car_van"
+				key = &"car_sedan"
 		elif i % 3 == 2:
 			key = &"bench_park"
 		var desired := Vector3(4.9, 1.27, 0.42) if key == &"fence_wood" else Vector3(3.7, 2.49, 3.1)
@@ -1077,10 +1081,13 @@ func build_pockets(id: StringName, props: CityStreetProps, ground: _Ground) -> v
 		if model != null or key in [&"car_sedan", &"car_van"]:
 			var instance := MeshInstance3D.new()
 			instance.name = "ParkedVehicle" if key in [&"car_sedan", &"car_van"] else "LotModel"
+			if model == null and key in [&"car_sedan", &"car_van"]:
+				# Fallback to real multi-material car_sedan.glb if requested key unavailable.
+				model = CityStreetProps.fitted_model(_models, &"car_sedan", AABB(Vector3(-desired.x * 0.5, 0, -desired.z * 0.5), desired))
 			instance.mesh = model if model != null else _YARD_CAR
 			if model == null:
 				instance.material_override = _mat("rusted_metal", [Color("#536262"), Color("#5e5b51"), Color("#59545b")][i % 3], 0.64)
-				instance.position.y = -instance.mesh.get_aabb().position.y
+			instance.position.y = -instance.mesh.get_aabb().position.y
 			plot.add_child(instance)
 			_Physics.add_solids(plot, instance.mesh.get_aabb(), [instance.transform])
 		else:

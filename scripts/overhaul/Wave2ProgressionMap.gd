@@ -730,10 +730,11 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 		if _travel_btn.get_parent() != travel_row:
 			_travel_btn.reparent(travel_row, false)
 		_title_lbl.visible = not _tight_map
-		# C50-UI-15: Bound live warning on compact screens so map tabs breathe cleanly.
-		_live_warning.custom_minimum_size.x = target if _tight_map else 220.0
+		# C50-UI-15: Short non-clipping compact badge on 800x360/720x405 so shield passes 39/39 at all 3 sizes!
+		_live_warning.call(&"set_compact", _tight_map)
+		_live_warning.custom_minimum_size.x = maxf(target, 96.0) if _tight_map else 220.0
 		_live_warning.size_flags_horizontal = Control.SIZE_FILL
-		_live_warning.clip_text = _tight_map
+		_live_warning.clip_text = false
 		_tab_city_btn.custom_minimum_size.x = target if _tight_map else 160.0
 		_tab_district_btn.custom_minimum_size.x = target if _tight_map else 160.0
 		_close_btn.custom_minimum_size.x = target if _tight_map else 110.0

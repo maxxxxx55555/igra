@@ -18,6 +18,8 @@ uniform float soot : hint_range(0.0, 1.0) = 0.18;
 uniform vec3 rust = vec3(0.28, 0.16, 0.09);
 // A row of cottages (scripts/world/house_row.gd): a third of the houses are bare brick, a third limewashed, a third boarded.
 uniform float cottage : hint_range(0.0, 1.0) = 0.0;
+// W12: Per-district unmistakable architectural profile (0=suburbs..10=power_station).
+uniform int arch_style = 0;
 
 uniform float wick_height : hint_range(0.8, 2.4) = 1.40;
 // The light the lamps lay on the street (scripts/world/lamp_ground.gd). A wall reads it a step out from its own foot.
@@ -189,7 +191,60 @@ void fragment() {
 		vec3 render_coat = mix(vec3(0.62, 0.57, 0.46), vec3(0.42, 0.54, 0.49), lot);
 		float peel = smoothstep(0.08, 0.36, pore + 0.075 * (lot - 0.5));
 		base = mix(grain, render_coat * (0.45 + 1.25 * pore), plaster * peel * mix(0.85, 1.10, weathered));
-		base *= (0.62 + 0.30 * lot) * (vec3(0.88) + 0.58 * v_tint);
+		base *= (0.72 + 0.24 * lot) * (vec3(0.92) + 0.48 * v_tint);
+		// W12: Unmistakable district architectural trim, plinths, fascia stripes & shutter bays.
+		if (v_skin < 0.5 && roof < 0.5) {
+			if (arch_style == 3) {
+				// D4 School: cream limestone plinth & institutional horizontal cornice bands.
+				float plinth = 1.0 - smoothstep(1.05, 1.18 + aa, y);
+				float belt_s = 1.0 - smoothstep(0.14, 0.24 + aa, abs(mod(y + 0.1, 3.0) - 0.1));
+				base = mix(base, vec3(0.50, 0.47, 0.39) * (0.85 + 0.25 * pore), clamp(plinth * 0.72 + belt_s * 0.55, 0.0, 0.85));
+			} else if (arch_style == 4) {
+				// D5 Hospital: crisp clinical pale mint-white ceramic band + dark clean base.
+				float h_plinth = 1.0 - smoothstep(0.95, 1.10 + aa, y);
+				float h_band = (1.0 - smoothstep(0.18, 0.28 + aa, abs(y - 2.6))) * 0.55;
+				base = mix(base * 1.18, vec3(0.30, 0.36, 0.36), h_plinth * 0.55);
+				base = mix(base, vec3(0.56, 0.62, 0.60), h_band);
+			} else if (arch_style == 5) {
+				// D6 Gas Station: Soviet blue/amber service fascia stripe near roofline.
+				float fascia = smoothstep(block_h - 1.9, block_h - 1.6, y) * (1.0 - smoothstep(block_h - 0.35, block_h - 0.15, y));
+				float stripe_pos = clamp((y - (block_h - 1.75)) / 1.35, 0.0, 1.0);
+				vec3 gas_col = stripe_pos > 0.52 ? vec3(0.68, 0.44, 0.14) : vec3(0.16, 0.30, 0.50);
+				base = mix(base, gas_col * (0.78 + 0.32 * pore), fascia * 0.82);
+			} else if (arch_style == 6) {
+				// D7 Police: heavy dark slate plinth + muted precinct blue mid-band.
+				float p_plinth = 1.0 - smoothstep(1.35, 1.48 + aa, y);
+				float p_band = 1.0 - smoothstep(0.14, 0.24 + aa, abs(y - 3.1));
+				base = mix(base, vec3(0.14, 0.16, 0.20), p_plinth * 0.65);
+				base = mix(base, vec3(0.17, 0.26, 0.44), p_band * 0.62);
+			} else if (arch_style == 7) {
+				// D8 Warehouses: reinforced concrete lower plinth + wide steel roll-up loading shutter bays.
+				float w_plinth = 1.0 - smoothstep(0.85, 0.98 + aa, y);
+				base = mix(base, vec3(0.28, 0.29, 0.27) * (0.85 + 0.22 * pore), w_plinth * 0.78);
+				float bay_u = fract(u / 5.4);
+				float shutter = step(0.18, bay_u) * step(bay_u, 0.82) * step(y, 3.6) * step(0.15, y);
+				float slats = 0.68 + 0.32 * smoothstep(0.2, 0.8, sin(y * 28.0) * 0.5 + 0.5);
+				base = mix(base, vec3(0.26, 0.28, 0.30) * slats, shutter * 0.78);
+			} else if (arch_style == 8) {
+				// D9 Industrial: heavy soot grime plinth + rusted steel structural horizontal girders.
+				float i_plinth = 1.0 - smoothstep(1.5, 1.8 + aa, y);
+				float girder = 1.0 - smoothstep(0.10, 0.18 + aa, abs(mod(y, 4.0) - 3.4));
+				base = mix(base, vec3(0.12, 0.10, 0.09), i_plinth * 0.65);
+				base = mix(base, vec3(0.32, 0.17, 0.10), girder * 0.65);
+			} else if (arch_style == 9) {
+				// D10 Substation: unmistakable yellow/black high-voltage hazard chevron base stripe.
+				float h_zone = step(0.22, y) * step(y, 0.78);
+				float chevron = step(0.5, fract((u + y) * 1.4));
+				vec3 hv_col = mix(vec3(0.10, 0.10, 0.10), vec3(0.62, 0.48, 0.11), chevron);
+				base = mix(base, hv_col * (0.80 + 0.25 * pore), h_zone * 0.82);
+			} else if (arch_style == 10) {
+				// D11 Power Station: monumental brutalist dark vertical steel ribs + upper turbine band.
+				float rib = 1.0 - smoothstep(0.16, 0.26 + aa, abs(fract(u / 4.2) - 0.5) * 4.2);
+				float t_band = step(block_h - 2.4, y) * step(y, block_h - 1.5);
+				base = mix(base, vec3(0.16, 0.18, 0.20), rib * 0.55);
+				base = mix(base, vec3(0.46, 0.34, 0.14), t_band * 0.45);
+			}
+		}
 		if (coat > 1.5) {
 			// Lapped boards, painted once: sea green, ochre or never. Each board throws a line of shade on the next.
 			float course = y / 0.165;

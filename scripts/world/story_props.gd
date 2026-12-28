@@ -27,7 +27,7 @@ const BLACKENED := Color(0.09, 0.09, 0.10)
 const CASES: Array[Color] = [Color(0.22, 0.17, 0.11), Color(0.20, 0.21, 0.19), Color(0.28, 0.24, 0.17), Color(0.15, 0.17, 0.21)]
 
 ## The lists to add to the dressing's own, keyed "crates", "barrels", "bins", "litter" (transforms) and "barrel_colors", "litter_colors" (colours), and "spots" (a Vector3 for each scene) and "kinds" (its kind).
-static func place(district_id: StringName, anchors: Array[Vector3], clear: Array[Vector2], grid: float) -> Dictionary:
+static func place(district_id: StringName, anchors: Array[Vector3], clear: Array[Vector2], grid: float, road_rects: Array[Rect2] = [], road_pad: float = 0.0) -> Dictionary:
 	var crates: Array[Transform3D] = []
 	var barrels: Array[Transform3D] = []
 	var bins: Array[Transform3D] = []
@@ -57,7 +57,7 @@ static func place(district_id: StringName, anchors: Array[Vector3], clear: Array
 		_scene(out, kind, at, anchor, rng)
 		spots.append(at)
 		kinds.append(kind)
-	_clear_access(out, clear)
+	_clear_access(out, clear, road_rects, road_pad)
 	return out
 
 static func _free(at: Vector3, anchor: Vector3, clear: Array[Vector2]) -> bool:
@@ -82,14 +82,21 @@ static func _scene(out: Dictionary, kind: String, at: Vector3, anchor: Vector3, 
 			for n in 3:
 				_litter(out, at + turn * Vector3(rng.randf_range(-1.6, 1.6), GROUND_Y + 0.02, rng.randf_range(-1.6, 1.6)), turn, Vector3(0.6, 1.0, 0.6), CASES[rng.randi() % CASES.size()])
 		"barricade":
-			for x: float in [-1.2, -0.4, 0.4, 1.2]:
+			# W14: Compute pitch directly from actual fitted crate mesh width so upper row rests solidly (>= 65% overlap).
+			var c_size: Vector3 = (PROP_MESHES["crates"] as Mesh).get_aabb().size
+			var pitch: float = maxf(0.42, maxf(c_size.x, c_size.z) * 1.05)
+			var stack_h: float = maxf(0.42, c_size.y * 0.98)
+			for i_x in 4:
+				var x: float = (float(i_x) - 1.5) * pitch
 				_crate(out, at, turn, Vector3(x, 0.0, 0.0), 1.0, rng, true)
-			for x: float in [-0.8, 0.0, 0.8]:
-				_crate(out, at, turn, Vector3(x, 0.7, 0.0), 0.9, rng, true)
-			for x: float in [-2.1, 2.1]:
+			# Center each upper crate directly above a lower crate (100% oriented support overlap!).
+			for x_idx in [0, 1, 2]:
+				var snap_x: float = (float(x_idx) - 1.5) * pitch
+				_crate(out, at, turn, Vector3(snap_x, stack_h, 0.0), 0.9, rng, true)
+			for x: float in [-pitch * 2.2, pitch * 2.2]:
 				(out["barrels"] as Array[Transform3D]).append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU), at + turn * Vector3(x, GROUND_Y + 0.45, 0.1)))
 				(out["barrel_colors"] as Array[Color]).append(Color(0.27, 0.15, 0.10) if x < 0.0 else Color(0.16, 0.17, 0.19))
-			for x: float in [-0.9, 0.9]:
+			for x: float in [-pitch * 1.1, pitch * 1.1]:
 				(out["bins"] as Array[Transform3D]).append(Transform3D(turn, at + turn * Vector3(x, GROUND_Y, 1.3)))
 		_:
 			for n in 6:  # the dressing's litter box is 0.38 m by 0.012 m by 0.26 m: this scales it to a suitcase of 0.7 to 1 m, 0.2 to 0.3 m thick, standing on the ground
@@ -99,7 +106,7 @@ static func _scene(out: Dictionary, kind: String, at: Vector3, anchor: Vector3, 
 
 ## Test the complete transformed mesh footprint, including rotated corners, so the
 ## edge of a story cluster cannot cover the usable space around a door or hiding spot.
-static func _clear_access(out: Dictionary, clear: Array[Vector2]) -> void:
+static func _clear_access(out: Dictionary, clear: Array[Vector2], road_rects: Array[Rect2] = [], road_pad: float = 0.0) -> void:
 	for key: String in ["crates", "barrels", "bins", "litter"]:
 		var bounds := AABB(Vector3(-0.19, -0.006, -0.13), Vector3(0.38, 0.012, 0.26))
 		if PROP_MESHES.has(key):
@@ -107,10 +114,18 @@ static func _clear_access(out: Dictionary, clear: Array[Vector2]) -> void:
 		var transforms: Array[Transform3D] = out[key]
 		for index in range(transforms.size() - 1, -1, -1):
 			var world_bounds: AABB = transforms[index] * bounds
-			var footprint := Rect2(Vector2(world_bounds.position.x, world_bounds.position.z), Vector2(world_bounds.size.x, world_bounds.size.z)).grow(ACCESS_MARGIN_M)
+			var raw_fp := Rect2(Vector2(world_bounds.position.x, world_bounds.position.z), Vector2(world_bounds.size.x, world_bounds.size.z))
+			var footprint := raw_fp.grow(ACCESS_MARGIN_M)
 			var blocked := false
 			for point: Vector2 in clear:
 				blocked = blocked or footprint.has_point(point)
+			# W04: Keep story crates/barrels/bins strictly off surveyed road carriageways.
+			if not blocked and key != "litter" and not road_rects.is_empty():
+				var pad := maxf(0.12, road_pad)
+				for r: Rect2 in road_rects:
+					if raw_fp.intersects(r.grow(pad)):
+						blocked = true
+						break
 			if blocked:
 				transforms.remove_at(index)
 				if out.has(key.trim_suffix("s") + "_colors"):

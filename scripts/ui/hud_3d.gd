@@ -1193,8 +1193,17 @@ func _apply_touch_visibility() -> void:
 			n.visible = true
 	_apply_button_size()
 	EventBus.settings_changed.connect(func(key: String, _value: Variant) -> void:
-		if key == "button_size" or key == "one_handed":
-			_apply_mobile_metrics())
+		if key in ["button_size", "one_handed", "hud_layout", "auto_sprint"]:
+			_show_slots()
+			_sync_flash_actions()
+			_apply_mobile_metrics()
+			if _PUBG_TOUCH.is_minimal() and _prompt_key != null:
+				_prompt_key.hide()
+				_prompt_key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			elif not _PUBG_TOUCH.is_minimal() and _interact_live:
+				_show_prompt_key(true)
+			if not _PUBG_TOUCH.is_minimal() and _utility_tray != null:
+				_utility_tray.hide())
 	_install_joystick()
 
 const _TOUCH_LAYOUT := preload("res://scripts/ui/hud_touch_layout.gd")
@@ -1794,6 +1803,13 @@ func tour_show(on: bool) -> void:
 
 func _show_prompt_key(on: bool) -> void:
 	if _prompt_key == null:
+		return
+	# C50-UI-26: In MINIMAL, keep ONE contextual right-side Hand button (BtnInteract) and show
+	# clean non-tappable object name/hint near reticle — no duplicate giant STOP PromptKey button!
+	if _PUBG_TOUCH.is_minimal():
+		_prompt_key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_prompt_key.hide()
+		prompt.visible = on
 		return
 	_prompt_key.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
 	if on:
@@ -3043,9 +3059,7 @@ func _add_side_buttons(isv: Node, force: bool = false) -> void:
 	var dodge := mk.call("BtnDodge", "", func() -> void: isv.request_dodge(isv.get_move_dir())) as Button
 	dodge.icon = preload("res://assets/textures/ui/btn_dodge_128.png")
 	anchored.call(dodge, 276.0, 308.0)
-	var bag := mk.call("BtnInventory", "", func() -> void:
-		if GameManager.is_playing() and not UIManager.is_hud_blocked():
-			UIManager.toggle(&"inventory"), true) as Button
+	var bag := mk.call("BtnInventory", "", _toggle_utility_tray, true) as Button
 	bag.icon = preload("res://assets/ui/ui_backpack.svg")
 	anchored.call(bag, 352.0, 232.0)
 	var bench := mk.call("BtnWorkbench", LocalizationManager.t("TOUCH_CRAFT"), send.call(&"workbench")) as Button
@@ -3367,8 +3381,165 @@ const _SLOT_REVEAL_SEC: float = 0.25
 var _slots_shown: bool = false
 var _slot_count := -1
 
+var _utility_tray: PanelContainer
+
+func _toggle_utility_tray() -> void:
+	if not _PUBG_TOUCH.is_minimal():
+		if GameManager.is_playing() and not UIManager.is_hud_blocked():
+			UIManager.toggle(&"inventory")
+		return
+	if _utility_tray == null:
+		_build_utility_tray()
+	if _utility_tray.visible:
+		_utility_tray.hide()
+	elif GameManager.is_playing() and not UIManager.is_hud_blocked():
+		_refresh_utility_tray()
+		_utility_tray.show()
+
+func _build_utility_tray() -> void:
+	_utility_tray = PanelContainer.new()
+	_utility_tray.name = "UtilityTray"
+	_utility_tray.z_index = 20
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(ThemeProvider.COLOR_BG_PANEL, 0.94)
+	sb.border_color = Color(ThemeProvider.COLOR_SODIUM, 0.72)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(10)
+	_utility_tray.add_theme_stylebox_override("panel", sb)
+	var col := VBoxContainer.new()
+	col.name = "Col"
+	col.add_theme_constant_override("separation", 8)
+	_utility_tray.add_child(col)
+	_utility_tray.hide()
+	add_child(_utility_tray)
+	EventBus.game_state_changed.connect(func(_s: int) -> void:
+		if _utility_tray != null:
+			_utility_tray.hide())
+	EventBus.district_entered.connect(func(_d: StringName) -> void:
+		if _utility_tray != null:
+			_utility_tray.hide())
+
+func _refresh_utility_tray() -> void:
+	if _utility_tray == null:
+		return
+	var col := _utility_tray.get_node_or_null("Col") as VBoxContainer
+	if col == null:
+		return
+	for c in col.get_children():
+		c.queue_free()
+	var is_ru := LocalizationManager.current_lang == "ru"
+	var u_sc := _TERMINAL_LAYOUT.sheet_scale(get_viewport())
+	var btn_h := maxf(52.0, ceilf(51.0 * u_sc))
+	var gap := maxf(8.0, ceilf(8.0 * u_sc))
+	var font_px := maxi(16, ceili(16.0 * u_sc))
+	col.add_theme_constant_override("separation", roundi(gap))
+	var row_slots := HBoxContainer.new()
+	row_slots.add_theme_constant_override("separation", roundi(gap))
+	col.add_child(row_slots)
+	for i in _slot_items.size():
+		var item_id: StringName = _slot_items[i]
+		var b := Button.new()
+		b.name = "TraySlot" + str(i)
+		b.custom_minimum_size = Vector2(btn_h, btn_h)
+		b.add_theme_font_size_override("font_size", font_px)
+		var owned := _QUICK_SLOTS.owns(item_id)
+		b.disabled = not owned
+		b.text = str(i + 1)
+		b.tooltip_text = LocalizationManager.t(String(item_id))
+		b.pressed.connect(func() -> void:
+			_use_quick_slot(i)
+			_utility_tray.hide())
+		row_slots.add_child(b)
+	var row_tools_a := HBoxContainer.new()
+	row_tools_a.add_theme_constant_override("separation", roundi(gap))
+	col.add_child(row_tools_a)
+	var row_tools_b := HBoxContainer.new()
+	row_tools_b.add_theme_constant_override("separation", roundi(gap))
+	col.add_child(row_tools_b)
+	var tools_a: Array = [
+		["Инвентарь" if is_ru else "Bag", func() -> void: UIManager.toggle(&"inventory")],
+		["Верстак" if is_ru else "Craft", func() -> void: UIManager.toggle(&"workbench")],
+		["Навыки" if is_ru else "Skills", func() -> void: UIManager.toggle(&"skill_tree")],
+		["Фонарь+" if is_ru else "Torch+", func() -> void: UIManager.toggle(&"flashlight_upgrade")],
+	]
+	var tools_b: Array = [
+		["Архив" if is_ru else "Log", func() -> void:
+			var tm := get_tree().root.find_child("ToastManager", true, false)
+			if tm != null and tm.has_method("toggle_log"):
+				tm.call("toggle_log")],
+		["Колесо" if is_ru else "Wheel", func() -> void:
+			if is_instance_valid(_quick_wheel):
+				_quick_wheel.open()],
+	]
+	var has_uv := ProgressTracker.has_crafted("uv_flashlight")
+	var has_strobe := ProgressTracker.has_crafted("strobe_flashlight")
+	if has_uv or has_strobe:
+		tools_b.append(["Обычный" if is_ru else "Beam", func() -> void:
+			var pl := get_tree().get_first_node_in_group("player")
+			if is_instance_valid(pl) and pl.get("uv_mode") == true:
+				var ev := InputEventAction.new()
+				ev.action = &"uv_toggle"
+				ev.pressed = true
+				Input.parse_input_event(ev)])
+	if has_uv:
+		tools_b.append(["УФ" if is_ru else "UV", func() -> void:
+			var ev := InputEventAction.new()
+			ev.action = &"uv_toggle"
+			ev.pressed = true
+			Input.parse_input_event(ev)])
+	if has_strobe:
+		tools_b.append(["Строб" if is_ru else "Strobe", _request_strobe])
+	var tool_w := maxf(btn_h * 1.45, ceilf(84.0 * u_sc))
+	for pair: Array in [[row_tools_a, tools_a], [row_tools_b, tools_b]]:
+		var row_node := pair[0] as HBoxContainer
+		for spec: Array in pair[1]:
+			var tb := Button.new()
+			tb.text = String(spec[0])
+			tb.custom_minimum_size = Vector2(tool_w, btn_h)
+			tb.add_theme_font_size_override("font_size", font_px)
+			var cb: Callable = spec[1]
+			tb.pressed.connect(func() -> void:
+				_utility_tray.hide()
+				cb.call())
+			row_node.add_child(tb)
+	var vp := get_viewport().get_visible_rect().size
+	_utility_tray.reset_size()
+	var tw := _utility_tray.get_combined_minimum_size().x
+	var th := _utility_tray.get_combined_minimum_size().y
+	_utility_tray.position = Vector2(
+		clampf((vp.x - tw) * 0.5, 16.0, maxf(16.0, vp.x - tw - 16.0)),
+		clampf(vp.y * 0.14, 16.0, maxf(16.0, vp.y - th - 16.0))
+	)
+
 func _show_slots() -> void:
 	var shown: Array[int] = _QUICK_SLOTS.visible_slots()
+	var minimal := _PUBG_TOUCH.is_minimal()
+	# C50-UI-26: Strictly <= 2 persistent quick weapon cells in MINIMAL (MeleeSlot + 1 active/owned gun or item,
+	# NEVER 7 cells even with full inventory, and NEVER duplicate flashlight cell!).
+	if minimal:
+		var picked: Array[int] = []
+		var player := get_tree().get_first_node_in_group("player")
+		var held: StringName = _QUICK_SLOTS.held_item(player)
+		for i: int in shown:
+			var iid: StringName = _slot_items[i]
+			if iid == &"flashlight":
+				continue
+			if held != &"" and (iid == held or _weapon_group_of(iid).has(held)):
+				picked = [i]
+				break
+		if picked.is_empty():
+			for i: int in shown:
+				var iid: StringName = _slot_items[i]
+				if iid != &"flashlight" and not _weapon_group_of(iid).is_empty():
+					picked = [i]
+					break
+		if picked.is_empty():
+			for i: int in shown:
+				if _slot_items[i] != &"flashlight":
+					picked = [i]
+					break
+		shown = picked
 	var calm: bool = _quiet
 	for i in _slot_items.size():
 		var slot := get_node_or_null("BottomCenter/Slot" + str(i)) as Control

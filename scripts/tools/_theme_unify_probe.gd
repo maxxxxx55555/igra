@@ -37,16 +37,26 @@ func _run() -> void:
 		# with an explicit "Panel" type would read the theme default instead.
 		var panel_sb := slot0.get_theme_stylebox("panel")
 		var is_flat_canon: bool = panel_sb is StyleBoxFlat and (panel_sb as StyleBoxFlat).bg_color.is_equal_approx(ThemeProvider.COLOR_BG_PANEL)
-		# P0-A3-04: BottomCenter batches shared glass atlas plates (hud_etch_atlas.webp) for every cell.
+		# P0-A3-04: Assert real shared glass atlas plate, actual pixel difference between rest & held plates,
+		# and true physical >= 48 px height on viewport.
 		var rest_face: AtlasTexture = PubgTouchArcLayout.face(&"Slot")
 		var held_face: AtlasTexture = PubgTouchArcLayout.face(&"SlotHeld")
+		var img := rest_face.atlas.get_image() if rest_face != null and rest_face.atlas != null else null
+		var contrast_ok := false
+		if img != null and not img.is_empty():
+			var r_px := img.get_pixel(int(rest_face.region.position.x + rest_face.region.size.x * 0.5), int(rest_face.region.position.y + 4))
+			var h_px := img.get_pixel(int(held_face.region.position.x + held_face.region.size.x * 0.5), int(held_face.region.position.y + 4))
+			contrast_ok = not r_px.is_equal_approx(h_px)
+		var unit_ratio := preload("res://scripts/ui/hud_touch_layout.gd").pixel_ratio(get_viewport())
+		var phys_h := maxf(slot0.size.y, slot0.custom_minimum_size.y) * unit_ratio
 		var atlas_ok: bool = (rest_face != null and held_face != null
 			and rest_face.atlas != null and rest_face.atlas == held_face.atlas
 			and rest_face.atlas.resource_path.begins_with("res://assets/textures/ui_craft/")
 			and rest_face.region != held_face.region
-			and slot0.has_meta(&"held") and slot0.custom_minimum_size.y >= 48.0)
+			and contrast_ok
+			and slot0.has_meta(&"held") and phys_h >= 48.0)
 		var is_canon: bool = is_flat_canon or (panel_sb is StyleBoxEmpty and atlas_ok)
-		print("[theme-unify] hud_3d Slot0 matches canon (flat=%s batched_atlas=%s): %s" % [is_flat_canon, atlas_ok, is_canon])
+		print("[theme-unify] hud_3d Slot0 matches canon (flat=%s batched_atlas=%s contrast=%s phys_h=%.1f): %s" % [is_flat_canon, atlas_ok, contrast_ok, phys_h, is_canon])
 		if not is_canon:
 			bad += 1
 	else:

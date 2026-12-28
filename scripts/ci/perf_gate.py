@@ -98,7 +98,7 @@ def check_report(report, profile, commit, *, budget=True, require_60=False):
     if not isinstance(report, dict):
         return [f"{profile}: report must be a JSON object"]
     failures = []
-    expected = {"schema": 1, "commit": commit, "profile": profile, "godot": "4.7-stable",
+    expected = {"schema": 1, "commit": commit, "source_commit": commit, "profile": profile, "godot": "4.7-stable",
                 "renderer": "gl_compatibility"}
     for name, value in expected.items():
         if type(report.get(name)) is not type(value) or report[name] != value:
@@ -180,10 +180,12 @@ def main():
             parser.error("--capture requires --out and cannot be combined with --desktop or --mobile")
         capture = extract_capture(args.capture.read_text(encoding="utf-8-sig"))
         embedded = str(capture.get("source_commit", "")).lower()
-        if embedded and embedded != args.commit:
-            print(f"Block 11 FAIL: embedded source_commit={embedded} != --commit={args.commit}")
+        # G8-P1-02: Strictly reject missing OR mismatched embedded source_commit.
+        if not re.fullmatch(r"[a-f0-9]{40}", embedded) or embedded != args.commit:
+            print(f"Block 11 FAIL: embedded source_commit={embedded!r} != --commit={args.commit}")
             return 1
         capture["commit"] = args.commit
+        capture["source_commit"] = embedded
         profile = capture.get("profile")
         if profile not in ("desktop_igpu", "mobile"):
             raise ValueError("capture has an unknown profile")

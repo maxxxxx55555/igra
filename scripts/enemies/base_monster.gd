@@ -699,25 +699,48 @@ func has_attack_warning() -> bool:
 ## Whether the player can see this monster right now: on camera, lit (the flashlight's beam or a lit pool that actually
 ## reaches it unshaded), with a clear eye line. The reticle, the enemy bar, the auto-aim, the damage numbers and the hit
 ## marker all ask it, so none of them reveals what the dark or a wall hides (the owner's rules of 2026-11-05).
+var _perc_tick: int = -1
+var _perc_key_cam: Vector3 = Vector3.INF
+var _perc_key_lit: bool = false
+var _perc_cached: bool = false
+
+func invalidate_perceptibility() -> void:
+	_perc_tick = -1
+
 func is_perceptible() -> bool:
 	if not is_inside_tree() or not is_visible_in_tree() or is_queued_for_deletion() or get_world_3d() == null:
 		return false
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return false
-	var chest := global_position + Vector3(0.0, 1.0, 0.0)
-	if not cam.is_position_in_frustum(chest):
-		return false
 	# A toggle and a hit can arrive between two lighting updates.
 	var in_beam := _seen_in_beam
 	if in_beam and is_instance_valid(_beam_light):
 		in_beam = _beam_light.is_visible_in_tree() and _beam_light.light_energy > 0.1
+	var tick := Engine.get_physics_frames()
+	if tick == _perc_tick and in_beam == _perc_key_lit and cam.global_position.is_equal_approx(_perc_key_cam):
+		return _perc_cached
+	var chest := global_position + Vector3(0.0, 1.0, 0.0)
+	if not cam.is_position_in_frustum(chest):
+		_perc_tick = tick
+		_perc_key_cam = cam.global_position
+		_perc_key_lit = in_beam
+		_perc_cached = false
+		return false
 	if not in_beam and not _lit_pool_reaches(chest):
+		_perc_tick = tick
+		_perc_key_cam = cam.global_position
+		_perc_key_lit = in_beam
+		_perc_cached = false
 		return false
 	_eye_ray.from = cam.global_position
 	_eye_ray.to = chest
 	var hit := get_world_3d().direct_space_state.intersect_ray(_eye_ray)
-	return hit.is_empty() or hit.collider == self
+	_perc_tick = tick
+	_perc_key_cam = cam.global_position
+	_perc_key_lit = in_beam
+	_perc_cached = hit.is_empty() or hit.collider == self
+	return _perc_cached
 
 ## A lit pool counts only when a light that actually renders reaches the monster unshaded: the grid's radial sum lights
 ## through walls, so each contributing light is ray-tested to this instance, not just its species or cell.

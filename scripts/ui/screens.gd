@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const _ITEM_ICONS := preload("res://scripts/ui/item_icons.gd")
 const _SHOP_LAYOUT := preload("res://scripts/ui/shop_layout.gd")
+const _TERMINAL_LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
 
 const UI_MANAGER_IDS: Dictionary = {
 	"MainMenu": &"main_menu", "Pause": &"pause", "Settings": &"settings",
@@ -119,7 +120,7 @@ func _show_death_outcome() -> void:
 	var entry := EndingsManager.get_ending_data()
 	outcome.visible = not entry.is_empty()
 	if outcome.visible:
-		preload("res://scripts/ui/terminal_layout.gd").set_ending(death, EndingsManager.get_ending())
+		_TERMINAL_LAYOUT.set_ending(death, EndingsManager.get_ending())
 		outcome.text = "%s  ·  %s" % [entry.title, entry.description]
 
 
@@ -217,10 +218,15 @@ func _build_screen(screen_name: String) -> void:
 		close_btn.pressed.connect(_on_close)
 		card.add_child(close_btn)
 	if screen_name == "FlashlightUpgrade":
-		title_lbl.add_theme_font_size_override("font_size", 28)
-		close_btn.add_theme_font_size_override("font_size", 24)
-		close_btn.size = Vector2(260.0, 62.0)
-		close_btn.position = Vector2((card_w - 260.0) * 0.5, card_h - 70.0)
+		# C50-UI-02: True physical >= 51 px Close button pre-pulse on compact phones (was 31 px at 800x360!).
+		var u_scale := _TERMINAL_LAYOUT.sheet_scale(get_viewport())
+		var close_h := maxf(62.0, ceilf(51.0 * u_scale))
+		var close_w := maxf(260.0, ceilf(160.0 * u_scale))
+		title_lbl.add_theme_font_size_override("font_size", maxi(28, ThemeProvider.size_step(18.0 * u_scale)))
+		close_btn.add_theme_font_size_override("font_size", maxi(24, ThemeProvider.size_step(16.0 * u_scale)))
+		close_btn.size = Vector2(close_w, close_h)
+		close_btn.custom_minimum_size = Vector2(close_w, close_h)
+		close_btn.position = Vector2((card_w - close_w) * 0.5, card_h - close_h - 8.0)
 	_screen_data[screen_name] = {
 		"underlay": underlay, "card": card, "content": content,
 		"close_btn": close_btn, "title_lbl": title_lbl,
@@ -656,15 +662,39 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 		var cost: int = int(b["cost"])
 		var coins_now: int = CoinWallet.get_coins()
 		var affordable: bool = can_buy and coins_now >= cost
-		# C50-UI-03: Truthful CTA showing coin cost, shortfall state, and actual stat benefit.
+		# C50-UI-02 / C50-UI-03: Physical >= 51 px CTAs, explicit before->after stats & Buy/shortfall copy.
+		var u_sc := _TERMINAL_LAYOUT.sheet_scale(get_viewport())
+		var cur_bonus: float = float(b.get("bonus", 0.0))
+		var lvl_next := mini(lvl + 1, mx)
+		var bonuses_arr: Array = FlashlightUpgradeManager.LEVEL_BONUSES.get(String(b["id"]), [])
+		var next_bonus: float = float(bonuses_arr[lvl_next - 1]) if lvl_next > 0 and lvl_next <= bonuses_arr.size() else cur_bonus
+		var unit_str := ""
+		var cur_txt := ""
+		var next_txt := ""
+		match String(b["id"]):
+			"brightness", "battery":
+				cur_txt = "+%d%%" % roundi(cur_bonus * 100.0)
+				next_txt = "+%d%%" % roundi(next_bonus * 100.0)
+			"range":
+				unit_str = "м" if LocalizationManager.current_lang == "ru" else "m"
+				cur_txt = "+%.1f %s" % [cur_bonus, unit_str]
+				next_txt = "+%.1f %s" % [next_bonus, unit_str]
+			"angle":
+				cur_txt = "+%d°" % roundi(cur_bonus)
+				next_txt = "+%d°" % roundi(next_bonus)
+			"stability":
+				cur_txt = "-%d%%" % roundi(cur_bonus * 100.0)
+				next_txt = "-%d%%" % roundi(next_bonus * 100.0)
+		var delta_line := ("%s → %s" % [cur_txt, next_txt]) if can_buy else cur_txt
 		var desc_txt := String(b.get("desc", ""))
-		if not desc_txt.is_empty():
-			lbl.text = "%s\n%s" % [String(b["name"]), desc_txt]
-			lbl.add_theme_font_size_override("font_size", 20)
-		var caption: String = ("%d ¤" % cost) if affordable else (("%d ¤" % cost) if can_buy else LocalizationManager.t("UPG_MAXED"))
+		lbl.text = "%s (%s)\n%s" % [String(b["name"]), delta_line, desc_txt] if not desc_txt.is_empty() else "%s (%s)" % [String(b["name"]), delta_line]
+		lbl.add_theme_font_size_override("font_size", maxi(20, ThemeProvider.size_step(16.0 * u_sc)))
+		var is_ru := LocalizationManager.current_lang == "ru"
+		var caption: String = (("Купить %d ¤" if is_ru else "Buy %d ¤") % cost) if affordable else ((("Нужно %d ¤" if is_ru else "Need %d ¤") % cost) if can_buy else LocalizationManager.t("UPG_MAXED"))
 		var branch_id: String = String(b["id"])
-		var btn_pos := Vector2(372.0 + 196.0 * wide, py)
-		var btn_size := Vector2(content.size.x - 200.0 - btn_pos.x, maxf(52.0, tall))
+		var cta_h := maxf(52.0, maxf(tall, ceilf(51.0 * u_sc)))
+		var btn_pos := Vector2(372.0 + 196.0 * wide, py - maxf(0.0, (cta_h - tall) * 0.5))
+		var btn_size := Vector2(maxf(140.0, content.size.x - 200.0 - btn_pos.x), cta_h)
 		if can_buy:
 			var buy := _add_btn(content, caption, btn_pos, btn_size, func() -> void:
 				if FlashlightUpgradeManager.try_purchase(branch_id):
@@ -674,7 +704,7 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 					_show_toast(LocalizationManager.t("NOT_ENOUGH_COINS"))
 			)
 			buy.disabled = not affordable
-			buy.add_theme_font_size_override("font_size", 22)
+			buy.add_theme_font_size_override("font_size", maxi(22, ThemeProvider.size_step(16.0 * u_sc)))
 		else:
 			var maxed := Label.new()
 			maxed.text = caption

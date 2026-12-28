@@ -128,10 +128,11 @@ func _refresh(_skill_id: Variant = null) -> void:
 func _refresh_progress() -> void:
 	skill_points_label.text = "%s: %d" % [LocalizationManager.t("SKILL POINTS"), SkillTreeManager.get_skill_points()]
 	if XpManager.get_level() < XpManager.MAX_LEVEL:
-		var unit := LocalizationManager.tf("NG_PLUS_STAT_XP", [1.0]).get_slice(":", 0)
-		skill_points_label.text += "    ·    %s   %d / %d %s" % [
-			LocalizationManager.t("next_level"), XpManager.get_current_xp(),
-			XpManager.save_data()["xp_to_next"], unit
+		var xp_label := "опыта" if LocalizationManager.current_lang == "ru" else "XP"
+		var next_txt := "До уровня:" if LocalizationManager.current_lang == "ru" else (LocalizationManager.t("next_level") + ":")
+		skill_points_label.text += "    ·    %s %d / %d %s" % [
+			next_txt, XpManager.get_current_xp(),
+			XpManager.save_data()["xp_to_next"], xp_label
 		]
 
 func _close() -> void:

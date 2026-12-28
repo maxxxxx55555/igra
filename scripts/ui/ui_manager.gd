@@ -57,8 +57,22 @@ class LiveWarning extends Button:
 		focus_mode = Control.FOCUS_ALL if hit else Control.FOCUS_NONE
 		_localize()
 
+	var compact_badge := false
+
+	func set_compact(on: bool) -> void:
+		compact_badge = on
+		clip_text = false
+		_localize()
+
 	func _localize(_language: String = "") -> void:
-		text = LocalizationManager.t("LIVE_RETURN" if hit else "LIVE_WORLD")
+		var full_txt := LocalizationManager.t("LIVE_RETURN" if hit else "LIVE_WORLD")
+		tooltip_text = full_txt
+		accessibility_name = full_txt
+		if compact_badge:
+			var is_ru := LocalizationManager.current_lang == "ru"
+			text = ("! БОЙ" if hit else "● БОЙ") if is_ru else ("! LIVE" if hit else "● LIVE")
+		else:
+			text = full_txt
 
 	func _on_damage(amount: float) -> void:
 		if amount > 0.0 and not hit and is_visible_in_tree() and UIManager.is_live_sheet(sheet):

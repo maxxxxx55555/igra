@@ -12,9 +12,9 @@ const FADE_SEC := 0.045
 const BURST_SEC := 0.20
 ## Star radius, tongue length, light on the street.
 const PROFILES := {
-	&"pistol": Vector3(0.125, 0.22, 2.2),
-	&"rifle": Vector3(0.175, 0.40, 1.8),
-	&"shotgun": Vector3(0.260, 0.54, 3.4),
+	&"pistol": Vector3(0.125, 0.22, 3.4),
+	&"rifle": Vector3(0.175, 0.40, 3.6),
+	&"shotgun": Vector3(0.260, 0.54, 5.0),
 }
 const REACH_M := 9.0
 
@@ -53,7 +53,7 @@ func setup(id: StringName) -> void:
 	_light.light_color = Color(1.0, 0.68, 0.36)
 	_light.spot_range = REACH_M
 	_light.spot_angle = 82.0
-	_light.spot_attenuation = 1.25
+	_light.spot_attenuation = 0.95
 	_light.spot_angle_attenuation = 0.45
 	_light.light_specular = 0.6
 	_light.light_cull_mask = 1

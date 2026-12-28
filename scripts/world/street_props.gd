@@ -791,7 +791,20 @@ func _build_streetlight_multimesh() -> void:
 	var wires := MeshInstance3D.new()
 	wires.name = "StreetWires"
 	var skyline_node := get_node("Skyline") as CitySkyline
-	wires.mesh = _HARDWARE.wire_mesh(_lamp_local_positions, skyline_node.get_cable_anchors(), skyline_node.get_footprints())
+	var wire_obs: Array[Rect2] = skyline_node.get_footprints().duplicate()
+	# W16: Include all enterable building AABBs (e.g. D4 Enterable_1) so overhead wires never pierce roofs/walls.
+	var district_node := get_parent()
+	if district_node != null:
+		for child in district_node.find_children("Enterable_*", "Node3D", true, false):
+			for mesh_node in child.find_children("*", "MeshInstance3D", true, false):
+				var mi := mesh_node as MeshInstance3D
+				if mi != null and mi.mesh != null and mi.visible:
+					var wb: AABB = mi.global_transform * mi.mesh.get_aabb()
+					if wb.size.y >= 2.0 and wb.size.x >= 1.5 and wb.size.z >= 1.5:
+						var p0 := to_local(wb.position)
+						var p1 := to_local(wb.end)
+						wire_obs.append(Rect2(Vector2(minf(p0.x, p1.x), minf(p0.z, p1.z)), Vector2(absf(p1.x - p0.x), absf(p1.z - p0.z))).grow(0.35))
+	wires.mesh = _HARDWARE.wire_mesh(_lamp_local_positions, skyline_node.get_cable_anchors(), wire_obs)
 	wires.material_override = _HARDWARE.wire_material()
 	wires.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(wires)
@@ -1023,14 +1036,15 @@ func _compose_street() -> void:
 				clear.append(Vector2(here.x, here.z))
 	var streets_ref := get_node(street_builder_path) as StreetBuilder
 	var road_rects: Array[Rect2] = streets_ref.road_footprints() if streets_ref != null else []
-	_bench_positions = _filter_outside_roads(_clear_slots(_bench_positions, clear, 2.15), road_rects, float(streets_ref.sidewalk_width) * 0.5 + 0.45 if streets_ref != null else 0.5)
-	_tree_positions = _filter_outside_roads(_clear_slots(_tree_positions, clear, 1.9), road_rects, 0.45)
+	var tree_pad := (float(streets_ref.sidewalk_width) + 0.35) if streets_ref != null else 1.85
+	_bench_positions = _filter_outside_roads(_clear_slots(_bench_positions, clear, 2.15), road_rects, float(streets_ref.sidewalk_width) + 0.35 if streets_ref != null else 1.85)
+	_tree_positions = _filter_outside_roads(_clear_slots(_tree_positions, clear, 1.9), road_rects, tree_pad)
 	_cone_positions = _filter_outside_roads(_clear_slots(_cone_positions, clear, 1.9), road_rects, 0.65)
 	match _district_id:
 		&"park":
 			_cone_positions.clear()
 			_plant_avenue(clear)
-			_tree_positions = _filter_outside_roads(_tree_positions, road_rects, 0.45)
+			_tree_positions = _filter_outside_roads(_tree_positions, road_rects, 1.65)
 		&"suburbs", &"residential", &"school":
 			_cone_positions.clear()
 			_tree_positions = _spaced(_tree_positions, 3 if _district_id == &"school" else 2)

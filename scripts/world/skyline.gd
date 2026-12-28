@@ -19,16 +19,22 @@ const FACADE_GLOW := Color(0.06, 0.08, 0.12)
 ## Per district: the three facade colours and the faint self-glow of the blocks (docs/DISTRICT_SIGNATURES.md). One family of hue each, dark, never over 25 % chroma (tools/qa_sim/consistency_check.py);
 ## a district that is not listed keeps FACADES and FACADE_GLOW.
 const PALETTES := {
-	&"suburbs": [[Color("#1a2628"), Color("#1e2a2c"), Color("#212d2f")], Color(0.07, 0.09, 0.09)],
-	&"residential": [[Color("#1c282a"), Color("#202c2e"), Color("#253133")], Color(0.085, 0.085, 0.115)],
-	&"park": [[Color("#192527"), Color("#1d292b"), Color("#212d2f")], Color(0.05, 0.11, 0.09)],
-	&"hospital": [[Color("#1c282a"), Color("#202c2e"), Color("#243032")], Color(0.05, 0.10, 0.14)],
-	&"gas_station": [[Color("#1c2628"), Color("#202a2c"), Color("#242e30")], Color(0.115, 0.09, 0.085)],
-	&"police": [[Color("#192527"), Color("#1e2a2c"), Color("#232f31")], Color(0.05, 0.07, 0.15)],
-	&"warehouses": [[Color("#1d2729"), Color("#212b2d"), Color("#263032")], Color(0.12, 0.085, 0.085)],
-	&"industrial": [[Color("#1d2729"), Color("#222c2e"), Color("#273133")], Color(0.115, 0.09, 0.09)],
-	&"substation": [[Color("#1b2729"), Color("#202c2e"), Color("#243032")], Color(0.09, 0.10, 0.115)],
-	&"power_station": [[Color("#1c282a"), Color("#212d2f"), Color("#263234")], Color(0.10, 0.11, 0.13)],
+	&"suburbs": [[Color("#3f4e45"), Color("#4b4638"), Color("#3e443d")], Color(0.08, 0.09, 0.08)],
+	&"residential": [[Color("#40464b"), Color("#4a453c"), Color("#3b4648")], Color(0.085, 0.085, 0.10)],
+	&"park": [[Color("#2f3e34"), Color("#364236"), Color("#3c3f34")], Color(0.05, 0.10, 0.08)],
+	&"school": [[Color("#6a3f30"), Color("#724835"), Color("#5f3e32")], Color(0.12, 0.08, 0.06)],
+	&"hospital": [[Color("#5b6b68"), Color("#63726f"), Color("#566664")], Color(0.07, 0.12, 0.12)],
+	&"gas_station": [[Color("#494c4f"), Color("#504c44"), Color("#434c54")], Color(0.12, 0.09, 0.07)],
+	&"police": [[Color("#323a46"), Color("#38404d"), Color("#2d3540")], Color(0.06, 0.08, 0.15)],
+	&"warehouses": [[Color("#464b4f"), Color("#4d4740"), Color("#3f464b")], Color(0.11, 0.09, 0.08)],
+	&"industrial": [[Color("#4d332c"), Color("#46312a"), Color("#533830")], Color(0.13, 0.08, 0.07)],
+	&"substation": [[Color("#42474b"), Color("#464c4d"), Color("#3d4245")], Color(0.09, 0.10, 0.12)],
+	&"power_station": [[Color("#3b4046"), Color("#40444a"), Color("#373c42")], Color(0.10, 0.10, 0.12)],
+}
+const ARCH_STYLES := {
+	&"suburbs": 0, &"residential": 1, &"park": 2, &"school": 3, &"hospital": 4,
+	&"gas_station": 5, &"police": 6, &"warehouses": 7, &"industrial": 8,
+	&"substation": 9, &"power_station": 10,
 }
 const WIN_BRASS := Color("#d4a94e")
 ## Kitchen casements, stairwell windows and workshop clerestories retain
@@ -36,8 +42,13 @@ const WIN_BRASS := Color("#d4a94e")
 static func _window_profile(id: StringName) -> Vector3:
 	match id:
 		&"residential": return Vector3(1.10, 1.02, 1.0)
-		&"warehouses", &"industrial": return Vector3(1.24, 0.58, 1.0)
-		&"substation", &"power_station": return Vector3(0.90, 1.16, 1.0)
+		&"school": return Vector3(1.56, 1.06, 1.0)
+		&"hospital": return Vector3(1.82, 0.72, 1.0)
+		&"police": return Vector3(0.86, 1.12, 1.0)
+		&"warehouses": return Vector3(1.65, 0.44, 1.0)
+		&"industrial": return Vector3(1.48, 1.38, 1.0)
+		&"substation": return Vector3(1.10, 0.62, 1.0)
+		&"power_station": return Vector3(1.06, 1.72, 1.0)
 	return Vector3.ONE
 
 ## The front plate of a panel block stands this far in front of its body, so every window sits in a real reveal: the glass is
@@ -48,17 +59,17 @@ const OPEN_Y := 1.52
 ## One coherent 1K triplet per district, not three material passes per wall.
 ## Profile: set, repeats per metre, mortar strength, institutional limewash. The cracked_concrete set is paving slabs: it belongs on the ground.
 const FABRIC := {
-	&"suburbs": ["painted_brick", 0.44, 0.17, 0.12],
+	&"suburbs": ["wood_siding", 0.42, 0.0, 0.04],
 	&"residential": ["panel_facade", 0.31, 1.0, 0.25],
-	&"park": ["painted_brick", 0.46, 0.12, 0.31],
-	&"school": ["painted_brick", 0.49, 0.15, 0.63],
-	&"hospital": ["panel_facade", 0.30, 0.76, 0.84],
-	&"gas_station": ["panel_facade", 0.36, 0.63, 0.26],
-	&"police": ["panel_facade", 0.34, 0.87, 0.62],
-	&"warehouses": ["painted_brick", 0.42, 0.13, 0.05],
-	&"industrial": ["panel_facade", 0.27, 0.58, 0.05],
-	&"substation": ["panel_facade", 0.33, 0.92, 0.14],
-	&"power_station": ["panel_facade", 0.24, 0.80, 0.09],
+	&"park": ["painted_brick", 0.46, 0.12, 0.28],
+	&"school": ["red_brick_school", 0.40, 0.06, 0.08],
+	&"hospital": ["mint_hospital_tile", 0.34, 0.14, 0.06],
+	&"gas_station": ["panel_facade", 0.36, 0.42, 0.16],
+	&"police": ["slate_stone", 0.34, 0.18, 0.02],
+	&"warehouses": ["corrugated_steel", 0.38, 0.0, 0.0],
+	&"industrial": ["factory_soot_brick", 0.36, 0.04, 0.0],
+	&"substation": ["ribbed_concrete", 0.32, 0.24, 0.04],
+	&"power_station": ["ribbed_concrete", 0.26, 0.28, 0.0],
 }
 const WALL_DIR := "res://assets/textures/pbr/"
 const _PANE_PROFILE := preload("res://scripts/visual/emissive_windows.gd")
@@ -205,7 +216,7 @@ func build(district_id: StringName, _half_extent: float, dressed: bool) -> void:
 			_entries.append(entry)
 			_build_front_shell(blocks, tints, customs, block_frame, Vector3(w, h, d), tint, entry)
 			_dress_block(extra, block_frame, Vector3(w, h, d), tint, balconies if dressed else 0.0, blocks, tints, customs, entry, rolled, open)
-			var y := 2.6
+			var y := 5.2 if district_id == &"warehouses" else 2.6
 			while y < maxf(h, rolled) - 1.4:
 				var keep := y < h - 1.4
 				var x := cx - w * 0.5 + 1.2
@@ -574,12 +585,15 @@ func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], t
 		var fabric: Array = FABRIC.get(_district_id, FABRIC[&"residential"])
 		var path := WALL_DIR + String(fabric[0])
 		_facade_mat.set_shader_parameter("masonry_albedo", load(path + "_albedo.webp"))
-		_facade_mat.set_shader_parameter("masonry_normal", load(path + "_normal.webp"))
-		_facade_mat.set_shader_parameter("masonry_roughness", load(path + "_rough.webp"))
+		# PERF-P2-06: Only load/bind facade normal & roughness when detail tier >= 1 (mobile_fast skips them on Low).
+		if int(SettingsManager.get_setting("graphics_tier", 2)) >= 1:
+			_facade_mat.set_shader_parameter("masonry_normal", load(path + "_normal.webp"))
+			_facade_mat.set_shader_parameter("masonry_roughness", load(path + "_rough.webp"))
 		_facade_mat.set_shader_parameter("masonry_repeat", float(fabric[1]))
 		_facade_mat.set_shader_parameter("panel_joint", float(fabric[2]))
 		_facade_mat.set_shader_parameter("limewash", float(fabric[3]))
-		var soot := 0.66 if _district_id in [&"industrial", &"power_station"] else 0.18
+		_facade_mat.set_shader_parameter("arch_style", int(ARCH_STYLES.get(_district_id, 1)))
+		var soot := 0.58 if _district_id in [&"industrial", &"power_station"] else 0.14
 		_facade_mat.set_shader_parameter("soot", soot)
 		_set_detail()
 		EventBus.settings_changed.connect(_set_detail)

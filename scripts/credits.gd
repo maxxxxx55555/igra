@@ -39,6 +39,20 @@ func _ready() -> void:
 		if LocalizationManager.has_key(label.text):
 			label.set_meta(&"i18n_key", label.text)
 			label.text = LocalizationManager.t(label.text)
+	# C50-UI-20: Make license URLs clickable LinkButtons opening in the external browser.
+	var url_re := RegEx.new()
+	url_re.compile("https?://[^\\s\\)\\],]+")
+	for lbl_node: Label in column.find_children("*", "Label", true, false):
+		var found_urls := url_re.search_all(lbl_node.text)
+		for m in found_urls:
+			var url := m.get_string()
+			var link := LinkButton.new()
+			link.text = url
+			link.uri = url
+			link.add_theme_font_size_override("font_size", 16)
+			link.pressed.connect(func() -> void: OS.shell_open(url))
+			column.add_child(link)
+			column.move_child(link, lbl_node.get_index() + 1)
 	$VBox/Title.add_theme_font_size_override("font_size", 28)
 	$VBox/Back.text = LocalizationManager.t("UI_BACK")
 	$VBox/Back.custom_minimum_size.y = 52.0

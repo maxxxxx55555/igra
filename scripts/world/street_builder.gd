@@ -230,6 +230,48 @@ func _asphalt() -> ShaderMaterial:
 	var low := int(SettingsManager.get_setting("graphics_tier", 2)) <= 0
 	mat.shader = _ROAD
 	mat.set_shader_parameter(&"district_road", true)
+	# PERF-P2-06: Branch Park ground BEFORE loading asphalt textures.
+	if district_id == &"park":
+		mat.set_shader_parameter(&"albedo_tex", preload("res://assets/textures/pbr/dead_grass_albedo.webp"))
+		mat.set_shader_parameter(&"normal_tex", preload("res://assets/textures/pbr/dead_grass_normal.webp"))
+		mat.set_shader_parameter(&"puddle_mask_tex", load(_V2_PUDDLE_MASK if low else _CANON_PUDDLE_MASK))
+		mat.set_shader_parameter(&"tint_color", Color(1.0, 0.90, 0.74))
+		mat.set_shader_parameter(&"normal_strength", 0.70)
+		mat.set_shader_parameter(&"wetness", 0.42)
+		var grain_p: Vector3 = _finish[Finish.GRAIN]
+		mat.set_shader_parameter(&"puddle_roughness", clampf(grain_p.y, 0.18, 0.22))
+		mat.set_shader_parameter(&"dry_roughness_floor", clampf(grain_p.x - 0.10, 0.68, 0.86))
+		mat.set_shader_parameter(&"world_puddle_scale", grain_p.z)
+		_surfaces.append(mat)
+		return mat
+	# W12: Unmistakable thematic ground/road PBR materials per district.
+	if district_id in [&"warehouses", &"industrial", &"power_station", &"hospital"]:
+		mat.set_shader_parameter(&"albedo_tex", preload("res://assets/textures/pbr/concrete_slabs_albedo.webp"))
+		mat.set_shader_parameter(&"normal_tex", preload("res://assets/textures/pbr/concrete_slabs_normal.webp"))
+		mat.set_shader_parameter(&"puddle_mask_tex", load(_V2_PUDDLE_MASK if low else _CANON_PUDDLE_MASK))
+		var g_tint := Color(0.84, 0.90, 0.88) if district_id == &"hospital" else (Color(0.68, 0.65, 0.60) if district_id == &"industrial" else Color(0.76, 0.74, 0.70))
+		mat.set_shader_parameter(&"tint_color", g_tint)
+		mat.set_shader_parameter(&"normal_strength", 0.76)
+		mat.set_shader_parameter(&"wetness", 0.52 if low else 0.68)
+		var grain_c: Vector3 = _finish[Finish.GRAIN]
+		mat.set_shader_parameter(&"puddle_roughness", clampf(grain_c.y, 0.18, 0.24))
+		mat.set_shader_parameter(&"dry_roughness_floor", clampf(grain_c.x - 0.10, 0.68, 0.86))
+		mat.set_shader_parameter(&"world_puddle_scale", grain_c.z)
+		_surfaces.append(mat)
+		return mat
+	if district_id == &"substation":
+		mat.set_shader_parameter(&"albedo_tex", preload("res://assets/textures/pbr/ballast_gravel_albedo.webp"))
+		mat.set_shader_parameter(&"normal_tex", preload("res://assets/textures/pbr/ballast_gravel_normal.webp"))
+		mat.set_shader_parameter(&"puddle_mask_tex", load(_V2_PUDDLE_MASK if low else _CANON_PUDDLE_MASK))
+		mat.set_shader_parameter(&"tint_color", Color(0.76, 0.79, 0.82))
+		mat.set_shader_parameter(&"normal_strength", 0.88)
+		mat.set_shader_parameter(&"wetness", 0.36 if low else 0.48)
+		var grain_b: Vector3 = _finish[Finish.GRAIN]
+		mat.set_shader_parameter(&"puddle_roughness", 0.26)
+		mat.set_shader_parameter(&"dry_roughness_floor", 0.86)
+		mat.set_shader_parameter(&"world_puddle_scale", grain_b.z)
+		_surfaces.append(mat)
+		return mat
 	var seamless := _PBR.asphalt(mat)
 	if not seamless:
 		mat.set_shader_parameter(&"albedo_tex", load(W2_ASPHALT_ALBEDO))
@@ -244,13 +286,6 @@ func _asphalt() -> ShaderMaterial:
 	mat.set_shader_parameter(&"tint_color", _wet_pigment(asphalt))
 	# Road wetness now binds the same single opaque surface even on Low.
 	mat.set_shader_parameter(&"world_puddle_scale", grain.z)
-	if district_id == &"park":
-		# Same rain binding, but exposed roots and grit over dark, saturated loam.
-		mat.set_shader_parameter(&"albedo_tex", preload("res://assets/textures/pbr/dead_grass_albedo.webp"))
-		mat.set_shader_parameter(&"normal_tex", preload("res://assets/textures/pbr/dead_grass_normal.webp"))
-		mat.set_shader_parameter(&"tint_color", Color(1.0, 0.90, 0.74))
-		mat.set_shader_parameter(&"normal_strength", 0.70)
-		mat.set_shader_parameter(&"wetness", 0.42)
 	_surfaces.append(mat)
 	return mat
 
@@ -492,6 +527,11 @@ func _fill_markings() -> void:
 			var count := int(r.length / lane_mark_spacing)
 			var axis := Basis(Vector3.UP, PI * 0.5) if r.dir == "v" else Basis.IDENTITY
 			for step in count:
+				# W15: Never emit lane/forecourt/service markings inside intersections (0 perpendicular overlaps,
+				# removes visible D5 white plus & D6 amber crosses).
+				var tile := roundi(float(step) * lane_mark_spacing / tile_size)
+				if _on_crossing(r, tile):
+					continue
 				var pair := false
 				var verge := 0.0
 				var size := Vector3.ONE
@@ -501,18 +541,18 @@ func _fill_markings() -> void:
 							continue
 						size.x = 0.68 if style == Stripes.WORN else 0.84
 					Stripes.SCHOOL, Stripes.WARD, Stripes.CIVIC:
-						# W15: Bounded stop bars/crosswalk bands inside the lane (never giant 17m white crosses).
-						var tile := roundi(float(step) * lane_mark_spacing / tile_size)
-						if _on_crossing(r, tile):
-							size = Vector3(0.32, 1.0, minf(road_width - 0.8, 5.2))
+						# Stop stripe placed just before a crossing approach, never across both intersecting roads.
+						var ahead := _on_crossing(r, tile + 1)
+						if ahead:
+							size = Vector3(0.32, 1.0, minf(road_width - 1.2, 4.4))
 						elif step % (4 if style == Stripes.WARD else 3) != 0:
 							continue
 					Stripes.FORECOURT:
-						if step % 2 != 0:
+						if step % 3 != 0:
 							continue
 						pair = true
-						verge = 0.72
-						size = Vector3(2.35, 1.0, 1.55)
+						verge = road_width * 0.34
+						size = Vector3(1.15, 1.0, 0.24)
 					_:
 						# A concrete service lane: edge ticks instead of centre paint.
 						var interval := 2 if style in [Stripes.LOADING, Stripes.TURBINE] else 3
@@ -520,9 +560,23 @@ func _fill_markings() -> void:
 							continue
 						pair = style in [Stripes.SERVICE, Stripes.TURBINE]
 						verge = road_width * (0.39 if style == Stripes.WORKS else 0.42)
-						size = Vector3(0.72 if style == Stripes.LOADING else 1.18, 1.0, 1.4)
+						size = Vector3(0.72 if style == Stripes.LOADING else 1.18, 1.0, 0.28)
 				var origin := marking_origin(r, step)
 				var frame := axis * Basis.from_scale(size)
+				# Extra guard: skip any stripe whose footprint intrudes on a perpendicular crossing band.
+				var half_ext := Vector2(size.x * 0.5, size.z * 0.5) if r.dir == "h" else Vector2(size.z * 0.5, size.x * 0.5)
+				var skip_cross := false
+				for cross: Dictionary in roads:
+					if cross.dir == r.dir:
+						continue
+					var co := road_pos_at(cross, 0.0)
+					var dist_c := absf(origin.x - co.x) if r.dir == "h" else absf(origin.z - co.z)
+					var pad_c := half_ext.x if r.dir == "h" else half_ext.y
+					if dist_c < road_width * 0.5 + pad_c + 0.35:
+						skip_cross = true
+						break
+				if skip_cross:
+					continue
 				paint.append(Transform3D(frame, origin + axis.z * verge))
 				if pair:
 					paint.append(Transform3D(frame, origin - axis.z * verge))

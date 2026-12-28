@@ -363,7 +363,7 @@ ENC_STAT_STATUS,Status,Статус
 ENC_STAT_WEAKNESS,Weakness,Уязвимость
 ENDING_DARK_DESC,The grid stays dead. You stop walking. A dozen feet stop with you. The Shadows count you as one of their own.,Сеть молчит. Ты останавливаешься. Разом стихают чужие шаги. Теперь ты у Теней свой.
 ENDING_DARK_TITLE,Darkness,Тьма
-ENDING_DISMISS,Tap anywhere or press Esc,Коснись экрана или нажми Esc
+ENDING_DISMISS,Tap to continue,"Коснитесь экрана, чтобы продолжить"
 ENDING_HOPE_DESC,The lamps come on. You can read your street sign again. You still don’t know what happened here.,"Фонари горят. Снова видно табличку с названием твоей улицы. Что здесь случилось, ты так и не узнал."
 ENDING_HOPE_TITLE,Hope,Надежда
 ENDING_LIGHT_DESC,Eleven districts lit. You lay the last file beside the radio. A voice cuts through the generator hum. “Thank you.”,Свет во всех 11 районах. Ты кладёшь последнюю папку рядом с рацией. Сквозь гул генераторов слышно тихое «спасибо».
@@ -418,7 +418,7 @@ FIND THE FUSES,Find the Fuses,Найти предохранители
 FIRST_RESTORE,First district restored!,Первый район восстановлен!
 FLASHLIGHT BRIGHTNESS,Flashlight Brightness,Яркость фонаря
 FPP REPAIR,First-Person Repair,Ремонт от 1-го лица
-FPS Cap,FPS Cap,Ограничение FPS
+FPS Cap,FPS Cap,Лимит кадров (FPS)
 FTUE_OBJECTIVE_UPDATED,Objective updated,Задача обновлена
 FTUE_STREET_LIT,Streetlights back on,На улице снова светло
 FULLSCREEN,Fullscreen,На весь экран
@@ -433,7 +433,7 @@ HELP_MOVE,Move,Движение
 HELP_STREETLIGHTS,Streetlights,Фонари
 HINT_FLASHLIGHT,The beam scares off Shadows but drains the battery.,Тени боятся луча. Следи за зарядом.
 HOPE,Hope,Надежда
-HUD Opacity,HUD Opacity,Прозрачность HUD
+HUD Opacity,HUD Opacity,Прозрачность интерфейса
 HUD_AMMO,AMMO,ПАТРОНЫ
 HUD_BATTERY,BATTERY,ЗАРЯД
 HUD_BATTERY_LOW,Low battery. Find a lit streetlight.,Мало заряда. Ищи горящий фонарь.
@@ -492,7 +492,7 @@ INV_EQUIP,Equip,Экипировать
 INV_EQUIPMENT,Equipment,Экипировка
 INV_FILTER_ALL,All,Все
 INV_FILTER_EMPTY,Nothing of this rarity,Нет предметов такой редкости
-INV_HINTS,%s / Esc — close · Click — select · Del — drop,%s / Esc — выход · Клик — выбор · Del — бросить
+INV_HINTS,Back — close · Tap — select · Drop — remove,Назад — выход · Нажать — выбор · Убрать — бросить
 INV_HINTS_TOUCH,"Tap an item, then choose an action.",Нажми на предмет и выбери действие.
 INV_ITEM_USED,Item used,Предмет использован
 INV_ITEM_WEIGHT,%.1f kg (x%d),%.1f кг (x%d)
@@ -599,7 +599,7 @@ LAN_CLOSE,Close,Закрыть
 LAN_HOST,Host,Хост
 LAN_HOST_IP_PLACEHOLDER,host IP (e.g. 192.168.1.10),IP хоста (напр. 192.168.1.10)
 LAN_JOIN,Join,Подключиться
-LAN_TITLE,LAN,Сеть LAN
+LAN_TITLE,LAN,Локальная сеть
 LEADERBOARD_TITLE,Best Runs,Лучшие забеги
 LEVEL_UP_NOTICE,Level up! Now level %d,Новый уровень! Теперь уровень %d
 LIGHT UP DISTRICTS,Light Up Districts,Осветить районы
@@ -871,11 +871,11 @@ NEED_DISTRICT_FIRST,You must restore this district first: %s,Сначала ну
 NEED_ITEM,Item required: %s,Нужен предмет: %s
 NEW GAME+,New Game+,Новая игра+
 NEW_GAME_PLUS,New Game+,Новая игра+
-NGP_ACTIVATE_ACTION,Enable NG+%d,Включить NG+%d
-NGP_ACTIVATE_FEEDBACK,NG+%d is on. Pick a modifier or start a new game from the main menu.,Режим NG+%d включён. Выбери модификатор или начни новую игру из главного меню.
-NGP_ACTIVATE_HELP,Turn on NG+ for a harder run. Choose New Game in the main menu to begin. Continue loads this save.,"Включи NG+, чтобы повысить сложность. Для нового прохождения выбери в меню «Новая игра». Кнопка «Продолжить» загрузит это сохранение."
+NGP_ACTIVATE_ACTION,Enable New Game+ %d,Включить Новую игру+ %d
+NGP_ACTIVATE_FEEDBACK,New Game+ %d is on. Pick a modifier or start a new game from the main menu.,Режим «Новая игра+» %d включён. Выберите модификатор или начните новую игру в главном меню.
+NGP_ACTIVATE_HELP,New Game+ replays the city at higher difficulty with modifiers. Choose New Game in the main menu to begin. Continue loads this save.,"Новая игра+ — повторное прохождение с повышенной сложностью и модификаторами. Чтобы начать, выберите «Новая игра» в главном меню; «Продолжить» загрузит текущее сохранение."
 NGP_ACTIVE_LABEL,Active modifiers: %s,Активные модификаторы: %s
-NGP_AT_LIMIT,Highest NG+ reached,Достигнут максимум NG+
+NGP_AT_LIMIT,Highest New Game+ reached,Достигнут максимум Новой игры+
 NGP_BACK_CONTINUE,Main menu,В главное меню
 NGP_BACK_RETURN,Back to ending,К концовке
 NGP_BLACKOUT_PLUS_DESC,About once a minute the lit streetlights around you go out for 9 seconds. Have the flashlight ready.,Примерно раз в минуту горящие фонари вокруг гаснут на 9 секунд. Держи фонарик наготове.
@@ -888,15 +888,15 @@ NGP_KEEPERS_PACT_NAME,Keeper’s Pact,Договор Хранителя
 NGP_KNOBS_SUMMARY,Hints: %s · Enemy speed: x%.2f · Rewards: x%.2f · Blackouts: %s,Подсказки: %s · Скорость врагов: x%.2f · Награды: x%.2f · Блэкауты: %s
 NGP_LONG_NIGHT_DESC,The flashlight drains its battery 25% faster. Carry spares.,Фонарик сажает батарейку на 25% быстрее. Носи запасные.
 NGP_LONG_NIGHT_NAME,Long Night,Долгая ночь
-NGP_MENU_STATUS,NG+%d active. New Game starts fresh at this difficulty; Continue loads your saved progress.,NG+%d активен. «Новая игра» начнёт забег на этой сложности; «Продолжить» загрузит сохранение.
-NGP_NEW_GAME_ACTION,New Game (NG+%d),Новая игра (NG+%d)
-NGP_NEW_GAME_CONFIRM_BODY,"Start again at NG+%d? District progress, inventory, coins, shop purchases and skills reset. NG+ settings stay active.","Начать заново на NG+%d? Прогресс районов, инвентарь, монеты, покупки и навыки сбросятся. Настройки NG+ останутся."
-NGP_NEW_GAME_CONFIRM_BODY_BASE,"Start a new game? District progress, inventory, coins, shop purchases and skills reset.","Начать новую игру? Прогресс районов, инвентарь, монеты, покупки и навыки сбросятся."
+NGP_MENU_STATUS,New Game+ %d active. New Game starts a harder replay; Continue loads your saved progress.,Активна Новая игра+ %d. «Новая игра» начнёт повторное прохождение с повышенной сложностью; «Продолжить» загрузит сохранение.
+NGP_NEW_GAME_ACTION,New Game (New Game+ %d),Новая игра (Новая игра+ %d)
+NGP_NEW_GAME_CONFIRM_BODY,"Start again at New Game+ %d? District progress, run inventory, run coins, in-game upgrades and skills reset. Permanent store entitlements stay recoverable in Settings. New Game+ modifiers stay active.","Начать заново на уровне «Новая игра+ %d»? Прогресс районов, рюкзак, монеты забега, игровые улучшения и навыки сбросятся. Постоянные покупки магазина сохраняются (восстановление в Настройках). Модификаторы Новой игры+ останутся."
+NGP_NEW_GAME_CONFIRM_BODY_BASE,"Start a new game? District progress, run inventory, run coins, in-game upgrades and skills reset. Permanent store entitlements stay recoverable in Settings.","Начать новую игру? Прогресс районов, рюкзак, монеты забега, игровые улучшения и навыки сбросятся. Постоянные покупки магазина сохраняются (восстановление в Настройках)."
 NGP_NEW_GAME_CONFIRM_KEEP,Keep save,Оставить сохранение
 NGP_NEW_GAME_CONFIRM_START,Start new run,Начать заново
 NGP_PICK_TITLE,Modifiers chosen: %d / %d,Выбрано модификаторов: %d / %d
 NGP_RUN_ALREADY_COUNTED,This night is already counted.,Эта ночь уже засчитана.
-NGP_SETUP_ACTION,Next Loop (NG+),Новый виток (NG+)
+NGP_SETUP_ACTION,Next Loop (New Game+),Новый виток (Новая игра+)
 NGP_SPRINT_DESC,Every monster moves 15% faster. Coin rewards are 50% higher.,Все твари быстрее на 15%. Монет в награду на 50% больше.
 NGP_SPRINT_NAME,Sprint,Спринт
 NGP_WHISPER_DESC,Hunters hear 30% less. You find 10% less loot. Travel light.,Охотники слышат на 30% хуже. Добычи на 10% меньше. Иди налегке.
@@ -904,7 +904,7 @@ NGP_WHISPER_NAME,Whisper,Шёпот
 NG_PLUS_ACTIVATED,New Game+ is on. Enemies are tougher.,Новая игра+ включена. Враги стали сильнее.
 NG_PLUS_BASE_GAME,Base Game,Базовая игра
 NG_PLUS_CURRENT_RUN,Current Run: %s,Текущее прохождение: %s
-NG_PLUS_LABEL,NG+ %d,NG+ %d
+NG_PLUS_LABEL,New Game+ %d,Новая игра+ %d
 NG_PLUS_LEVEL,New Game+ Level: %d / %d,Уровень Новой игры+: %d / %d
 NG_PLUS_STAT_ENEMY_DMG,Enemy damage: x%.2f,Урон врагов: x%.2f
 NG_PLUS_STAT_ENEMY_HP,Enemy health: x%.2f,Здоровье врагов: x%.2f
@@ -965,7 +965,7 @@ PROMPT_HIDE,Hide,Спрятаться
 PROMPT_INTERACT,Interact,Взаимодействовать
 PROMPT_LEAVE_HIDE,Leave,Выйти
 PROMPT_NEED_DISTRICT,Restore first: %s,Сначала восстанови: %s
-PROMPT_PICKUP_RELAY,Pick up relay part,Подобрать реле
+PROMPT_PICKUP_RELAY,Pick up relay part,Взять деталь реле
 PROMPT_REPAIR,Fix power switch (%s required),Починить рубильник (нужно %s)
 PROMPT_REPAIR_FUSEBOX,Repair fuse box,Починить щиток
 PROMPT_SLEEP,Sleep,Спать
@@ -1049,7 +1049,7 @@ REWARD_SECRET,Secret · coins +%d,Секрет · монеты +%d
 Reduce Flash,Reduce Flash,Уменьшить вспышки
 Reduce Screen Shake,Reduce Screen Shake,Уменьшить тряску экрана
 Reduce Time Effects,Reduce Time Effects,Уменьшить временные эффекты
-Reduce UI Motion,Reduce UI Motion,Уменьшить движение UI
+Reduce UI Motion,Reduce UI Motion,Уменьшить анимации интерфейса
 Render Scale,Render Scale,Масштаб рендера
 Requires: %s,Requires: %s,Требуется: %s
 Reset Progress,Reset Progress,Сбросить прогресс
@@ -1343,7 +1343,7 @@ SKILL_BATTERY_CAPACITY_DESC,+25 max battery,+25 к заряду батареи
 SKILL_BATTERY_CAPACITY_NAME,Power Cells,Энергоячейки
 SKILL_COLD_TRAIL_DESC,Enemies spend 20% less time searching for you.,Враги прекращают поиски на 20% раньше.
 SKILL_COLD_TRAIL_NAME,Cold Trail,Холодный след
-SKILL_COST_SP,Cost: %d SP,Цена: %d ОН
+SKILL_COST_SP,Cost: %d SP,%d оч. навыка
 SKILL_CRIT_CHANCE_DESC,+5% critical hit chance,+5% к шансу критического удара
 SKILL_CRIT_CHANCE_NAME,Critical Strike,Критический удар
 SKILL_DAMAGE_BOOST_1_DESC,+10% weapon damage,+10% урона оружием
@@ -1352,7 +1352,7 @@ SKILL_DAMAGE_BOOST_2_DESC,+10% weapon damage,+10% урона оружием
 SKILL_DAMAGE_BOOST_2_NAME,Damage Boost II,Усиление урона II
 SKILL_FIRE_RATE_DESC,+15% fire rate,+15% скорострельности
 SKILL_FIRE_RATE_NAME,Rapid Fire,Скорострельность
-SKILL_HEALTH_REGEN_DESC,+2 HP/s,+2 ОЗ/с
+SKILL_HEALTH_REGEN_DESC,Emergency reserve cap +2.5% HP/rank (0.45 HP/s after 20 s out of combat),"Запас восстановления +2,5% ОЗ/ранг (0,45 ОЗ/с спустя 20 с вне боя)"
 SKILL_HEALTH_REGEN_NAME,Regeneration,Регенерация
 SKILL_INVENTORY_SPACE_DESC,+5 backpack slots,+5 слотов в рюкзаке
 SKILL_INVENTORY_SPACE_NAME,Pack Rat,Барахольщик
@@ -1360,7 +1360,7 @@ SKILL_LEVEL_FMT,Level: %d/%d,Уровень: %d/%d
 SKILL_LIGHT_RADIUS_DESC,+20% flashlight range,+20% к дальности фонарика
 SKILL_LIGHT_RADIUS_NAME,Illumination,Освещение
 SKILL_LOCKED,Locked,Заблокировано
-SKILL_LOOT_LUCK_DESC,+20% rare loot chance,+20% к шансу редкой добычи
+SKILL_LOOT_LUCK_DESC,+1 extra common supply roll per district per rank,+1 доп. обычный предмет в каждом районе за ранг
 SKILL_LOOT_LUCK_NAME,Scavenger,Мародёр
 SKILL_LOW_PROFILE_DESC,Sneak with the light off. Enemy sight range −10%.,Крадись без фонарика. Дальность обзора врагов −10%.
 SKILL_LOW_PROFILE_NAME,Low Profile,Незаметность
@@ -1532,7 +1532,7 @@ VICTORY_STATS,Time: %ds | Killed: %d,Время: %d с | Убито: %d
 VICTORY_SUBTITLE,All eleven districts have power again.,Во всех одиннадцати районах снова есть свет.
 VICTORY_TIME,Time,Время
 VICTORY_TITLE,Power Restored,Свет вернулся
-VSync,VSync,VSync
+VSync,VSync,Верт. синхронизация
 Voice Volume,Voice Volume,Громкость голоса
 WARMTH,Warmth,Тепло
 WEAKSPOT_BACK,Back,Спина
@@ -1663,8 +1663,8 @@ interact_switch,Power switch,Рубильник
 inventory,Inventory,Инвентарь
 language,Language,Язык
 loading,Loading...,Загрузка...
-menu_host,Host LAN,Создать LAN
-menu_join,Join LAN,Войти LAN
+menu_host,Host LAN,Создать игру
+menu_join,Join LAN,Подключиться
 menu_play,Play,Играть
 menu_quit,Quit,Выход
 menu_subtitle,A survivor in an eternal night. Bring the light back to the city.,Выживший в вечной ночи. Верни городу свет.
@@ -1783,7 +1783,23 @@ SETTINGS_AD_PRIVACY,Ad privacy,Настройки рекламы
 SETTINGS_AD_PRIVACY_HINT,"Where available, open Google’s form to change your ad consent choices.","Если форма Google доступна в твоём регионе, здесь можно изменить согласие на показ рекламы."
 SETTINGS_PRIVACY_POLICY,Privacy policy,Политика конфиденциальности
 SETTINGS_PRIVACY_MODAL_TITLE,Privacy policy (offline summary),Политика конфиденциальности (сводка)
-SETTINGS_PRIVACY_MODAL_BODY,"Last updated December 25, 2026 (2026-12-25).\n\nLast Streetlight is an offline single-player game with no account system, no first-party analytics or crash reporting, and no in-game player chat.\n\n• Google Play Billing 8.3.0: optional purchases (tls_supporter_lantern, tls_remove_ad_prompts, tls_supply_drop_small, tls_supply_drop_large) and startup entitlement restore over TLS. Google handles card data; we do not sell personal data.\n• Google AdMob 24.9.0 & UMP 4.0.0: optional rewarded ads on the map only, requested non-personalized (npa=1) with AD_ID removed. When used, Google may process IP (approximate location), interactions, diagnostics and device IDs over TLS.\n• Google Play In-App Review 2.0.2: optional rating prompt after district restoration. Text/ratings are handled by Google and deletable in your Google account.\n• Deletion: clear Android app storage to erase local saves and entitlement records. Contact: maxzimkasky@gmail.com\n• Full policy: https://maxxxxx55555.github.io/igra/privacy-policy.html","Дата обновления: 25 декабря 2026 года (2026-12-25).\n\nLast Streetlight — одиночная офлайн-игра без аккаунтов, собственной аналитики, отчётов о сбоях и игрового чата.\n\n• Google Play Billing 8.3.0: необязательные покупки (tls_supporter_lantern, tls_remove_ad_prompts, tls_supply_drop_small, tls_supply_drop_large) и проверка прав при запуске по TLS. Карту обрабатывает Google; мы не продаём личные данные.\n• Google AdMob 24.9.0 и UMP 4.0.0: необязательная реклама на карте, запрос без персонализации (npa=1), разрешение AD_ID удалено. При просмотре Google может обрабатывать IP (примерный регион), взаимодействия, диагностику и ID устройства по TLS.\n• Google Play In-App Review 2.0.2: необязательный запрос оценки после восстановления района. Отзыв хранится в Google и удаляется в аккаунте Google.\n• Удаление: очистите хранилище приложения Android, чтобы стереть локальные сохранения и записи. Контакт: maxzimkasky@gmail.com\n• Полная версия: https://maxxxxx55555.github.io/igra/privacy-policy.html"
+SETTINGS_PRIVACY_MODAL_BODY,"Last updated December 25, 2026 (2026-12-25).
+
+Last Streetlight is an offline single-player game with no account system, no first-party analytics or crash reporting, and no in-game player chat.
+
+• Google Play Billing 8.3.0: optional purchases (tls_supporter_lantern, tls_remove_ad_prompts, tls_supply_drop_small, tls_supply_drop_large) and startup entitlement restore over TLS. Google handles card data; we do not sell personal data.
+• Google AdMob 24.9.0 & UMP 4.0.0: optional rewarded ads on the map only, requested non-personalized (npa=1) with AD_ID removed. When used, Google may process IP (approximate location), interactions, diagnostics and device IDs over TLS.
+• Google Play In-App Review 2.0.2: optional rating prompt after district restoration. Text/ratings are handled by Google and deletable in your Google account.
+• Deletion: clear Android app storage to erase local saves and entitlement records. Contact: maxzimkasky@gmail.com
+• Full policy: https://maxxxxx55555.github.io/igra/privacy-policy.html","Дата обновления: 25 декабря 2026 года (2026-12-25).
+
+Last Streetlight — одиночная офлайн-игра без аккаунтов, собственной аналитики, отчётов о сбоях и игрового чата.
+
+• Google Play Billing 8.3.0: необязательные покупки (tls_supporter_lantern, tls_remove_ad_prompts, tls_supply_drop_small, tls_supply_drop_large) и проверка прав при запуске по TLS. Карту обрабатывает Google; мы не продаём личные данные.
+• Google AdMob 24.9.0 и UMP 4.0.0: необязательная реклама на карте, запрос без персонализации (npa=1), разрешение AD_ID удалено. При просмотре Google может обрабатывать IP (примерный регион), взаимодействия, диагностику и ID устройства по TLS.
+• Google Play In-App Review 2.0.2: необязательный запрос оценки после восстановления района. Отзыв хранится в Google и удаляется в аккаунте Google.
+• Удаление: очистите хранилище приложения Android, чтобы стереть локальные сохранения и записи. Контакт: maxzimkasky@gmail.com
+• Полная версия: https://maxxxxx55555.github.io/igra/privacy-policy.html"
 SETTINGS_PRIVACY_OPEN_BROWSER,Open full policy in browser,Открыть полную политику
 LOADING_STAGE_BOOT,Starting up…,Запуск…
 LOADING_STAGE_SCENE,Loading the city…,Загрузка города…
@@ -1827,10 +1843,10 @@ ENC_STAT_NOTE,Values are for Normal. Difficulty and New Game+ change health and 
 JOURNAL_PRINT_FADED,The print has faded. Only the place is still clear.,Снимок выцвел. Ясно видно только место.
 ONBOARD_STORY_TITLE,Blackout,Город погас
 ONBOARD_STORY_DARK,At 22:14 every light in the city went out. The substations had been wired to something nobody understood. Now it lives in the lines.,"В 22:14 погас весь город. Подстанции подключили к тому, чего никто не понимал. Теперь оно живёт в проводах."
-ONBOARD_STORY_SHADOWS,Shadows walk in the dark. They hear your steps and see your beam. It is safer under a burning streetlight.,В темноте ходят Тени. Они слышат шаги и видят луч. Безопаснее под горящим фонарём.
+ONBOARD_STORY_SHADOWS,Shadows walk in the dark. They hear your steps and see your beam. It is safer under a lit streetlight.,В темноте ходят Тени. Они слышат шаги и видят луч. Безопаснее под горящим фонарём.
 ONBOARD_STORY_TASK,"Find 6 relay parts, fix the fuse box, light the street. Stay alive.","Найди 6 деталей реле, почини щиток, зажги улицу. И останься в живых."
 ONBOARD_MOVE,Walk,Ходьба
-ONBOARD_MOVE_HOW,Push the stick where you want to go. All the way to the rim and you run.,"Веди джойстик туда, куда идёшь. До самого края — побежишь."
+ONBOARD_MOVE_HOW,"Push the stick to walk (outer rim sprints when auto-sprint is on, or use Sprint).","Ведите стик, чтобы идти (бег — край стика при автобеге или кнопка «Бег»)."
 ONBOARD_MOVE_KEYS,"{walk} to walk, {run} to run.","{walk} — идти, {run} — бежать."
 ONBOARD_LOOK,Look,Обзор
 ONBOARD_LOOK_HOW,Swipe here to look around.,"Проведи здесь пальцем, чтобы оглядеться."
@@ -1841,15 +1857,15 @@ ONBOARD_TORCH_KEYS,{torch}. The beam holds a Shadow back. It also gives you away
 ONBOARD_CHARGE,Charge,Заряд
 ONBOARD_CHARGE_HOW,The light eats the battery. Look for spares.,Свет съедает батарейку. Ищи запасные.
 ONBOARD_STRIKE,Strike,Удар
-ONBOARD_STRIKE_HOW,"If it gets close, hit it.",Подобралась вплотную — бей.
-ONBOARD_STRIKE_KEYS,"{strike}. If it gets close, hit it.",{strike}. Подобралась вплотную — бей.
-ONBOARD_HAND,Hand,Рука
-ONBOARD_HAND_HOW,"Lights up near items, doors and hatches. Tap it, or the words in the middle.","Загорается у вещей, дверей и люков. Жми её или надпись посередине."
+ONBOARD_STRIKE_HOW,"If it gets close, hit it.",Подошёл монстр — ударь.
+ONBOARD_STRIKE_KEYS,"{strike}. If it gets close, hit it.",{strike}. Подошёл монстр — ударь.
+ONBOARD_HAND,Hand,Взаимодействие
+ONBOARD_HAND_HOW,"When an item or door is in reach, tap the Hand button on the right.","Когда рядом есть предмет или дверь, справа появится кнопка «Рука». Нажмите её."
 ONBOARD_HAND_KEYS,"{hand}. Take items, open doors and hatches.","{hand}. Бери вещи, открывай двери и люки."
 ONBOARD_HEALTH,Health,Здоровье
 ONBOARD_HEALTH_HOW,Wounds hardly heal on their own. Keep your distance.,Раны сами почти не заживают. Держи тварей на расстоянии.
-ONBOARD_MEDKIT,Medkit,Аптечка
-ONBOARD_MEDKIT_HOW,"Heals at once. When you find one, it waits here in a slot.","Лечит сразу. Найдёшь — будет ждать здесь, в ячейке."
+ONBOARD_MEDKIT,Quick slots,Быстрые слоты
+ONBOARD_MEDKIT_HOW,Equipped pipe/gun and supplies (such as a medkit once found) wait here.,"Здесь труба/оружие и найденные припасы (например, аптечка)."
 ONBOARD_MAP,Map,Карта
 ONBOARD_MAP_HOW,Tap it to see the whole district.,"Нажми, чтобы увидеть весь район."
 ONBOARD_MAP_KEYS,{map} shows the whole district.,{map} — весь район.
@@ -1861,5 +1877,5 @@ ONBOARD_PAUSE_KEYS,"Esc. Archive, settings and saving.","Esc. Архив, нас
 ONBOARD_TRY_TITLE,Try it yourself,Попробуй сам
 ONBOARD_TRY_TORCH,Switch on the flashlight,Включи фонарик
 ONBOARD_TRY_STRIKE,Strike,Ударь
-ONBOARD_TRY_HAND,Use the hand,Нажми на руку
-ONBOARD_TRY_PROMPT,Tap here,Нажми сюда
+ONBOARD_TRY_HAND,Approach an item and tap the Hand button.,Подойдите к предмету и нажмите кнопку «Рука».
+ONBOARD_TRY_PROMPT,Pick up item,Взять предмет

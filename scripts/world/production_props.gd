@@ -59,12 +59,14 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 		var step_dist := clampf(rlen * 0.5 + _rng.randf_range(-4.0, 4.0), 6.0, rlen - 6.0)
 		var base_pos: Vector3 = sb.road_pos_at(road, step_dist)
 		var side: float = -1.0 if _rng.randf() < 0.5 else 1.0
-		var curb_out := float(sb.road_width) * 0.5 + float(sb.sidewalk_width) + 1.35
-		if allow_cars and cars.size() < 4 and _rng.randf() < 0.65:
+		var curb_out := float(sb.road_width) * 0.5 + float(sb.sidewalk_width) + 2.15
+		if allow_cars and cars.size() < 4 and _rng.randf() < 0.75:
 			var cat := base_pos + across * side * curb_out
-			var yaw := (0.0 if h else PI * 0.5) + (_rng.randf() - 0.5) * 0.08
-			var half_ext := Vector2(2.2, 1.0) if h else Vector2(1.0, 2.2)
-			if _free_zone(cat, half_ext, CAR_CLEAR_M, road_rects, road_pad):
+			var yaw := (0.0 if h else PI * 0.5) + (_rng.randf() - 0.5) * 0.06
+			var half_ext := Vector2(2.15, 0.96) if h else Vector2(0.96, 2.15)
+			# W08: Check car footprint strictly against real road + 1.4 m sidewalk reserve (not double-counting pad).
+			var car_pad := float(sb.sidewalk_width) + 0.05
+			if _free_zone(cat, half_ext, CAR_CLEAR_M, road_rects, car_pad):
 				cars.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(cat.x, GROUND_Y, cat.z)))
 				car_colors.append(CAR_COLORS[_rng.randi() % CAR_COLORS.size()])
 		if allow_cabinets and cabinets.size() < 2 and _rng.randf() < 0.45:
@@ -72,10 +74,16 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 			if _free_zone(uat, Vector2(0.8, 0.8), PROP_CLEAR_M, road_rects, road_pad + 0.2):
 				cabinets.append(Transform3D(Basis(Vector3.UP, 0.0 if h else PI * 0.5), Vector3(uat.x, GROUND_Y, uat.z)))
 		if allow_fences and fences.size() < 4 and _rng.randf() < 0.45:
-			var fat := base_pos + across * side * (curb_out + 2.4)
+			# W07: Align fence bays parallel and flush against lot boundary edges (continuous, never random floating stubs).
+			var fat := base_pos + across * side * (curb_out + 1.25)
 			var fext := Vector2(1.8, 0.5) if h else Vector2(0.5, 1.8)
-			if _free_zone(fat, fext, PROP_CLEAR_M, road_rects, road_pad + 0.8):
+			if _free_zone(fat, fext, PROP_CLEAR_M, road_rects, float(sb.sidewalk_width) + 0.25):
 				fences.append(Transform3D(Basis(Vector3.UP, 0.0 if h else PI * 0.5), Vector3(fat.x, GROUND_Y, fat.z)))
+				# Pair adjacent bay cleanly so fence segments join continuously along the lot edge.
+				var along_dir := Vector3.RIGHT if h else Vector3.BACK
+				var fat2 := fat + along_dir * 3.55
+				if fences.size() < 4 and _free_zone(fat2, fext, PROP_CLEAR_M, road_rects, float(sb.sidewalk_width) + 0.25):
+					fences.append(Transform3D(Basis(Vector3.UP, 0.0 if h else PI * 0.5), Vector3(fat2.x, GROUND_Y, fat2.z)))
 		if allow_carts and carts.size() < 2 and _rng.randf() < 0.5:
 			var hat := base_pos - across * side * (curb_out + 1.8)
 			if _free_zone(hat, Vector2(1.2, 0.9), PROP_CLEAR_M, road_rects, road_pad + 0.4):
@@ -89,7 +97,17 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 					var s: float = _rng.randf_range(0.70, 1.15)
 					debris.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)),
 							Vector3(dat.x, GROUND_Y, dat.z)))
-	_batch("B9Cars", CAR, cars, car_colors, _pbr_mat("rusted_metal", Color(0.29, 0.31, 0.33), 0.42, 0.46, true), true)
+	# W08: Upgrade B9Cars to real multi-material car_sedan.glb when available (black rubber tires & dark glass!).
+	var sedan_mesh: Mesh = null
+	var lib_path := "res://scripts/world/glb_asset_library.gd"
+	if ResourceLoader.exists(lib_path):
+		var lib := load(lib_path) as Script
+		if lib != null:
+			sedan_mesh = CityStreetProps.fitted_model(lib, &"car_sedan", AABB(Vector3(-2.1, 0.0, -0.95), Vector3(4.2, 1.6, 1.9)))
+	if sedan_mesh != null:
+		_batch("B9Cars", sedan_mesh, cars, [], null, true)
+	else:
+		_batch("B9Cars", CAR, cars, car_colors, _pbr_mat("rusted_metal", Color(0.29, 0.31, 0.33), 0.42, 0.46, true), true)
 	_batch("B9Cabinets", CABINET, cabinets, [], _pbr_mat("rusted_metal", Color(0.36, 0.38, 0.39), 0.68, 0.48, false), false)
 	_batch("B9Fences", FENCE, fences, [], _pbr_mat("rusted_metal", Color(0.30, 0.32, 0.33), 0.72, 0.56, false), false)
 	_batch("B9Carts", CART, carts, [], _pbr_mat("plywood", Color(0.42, 0.34, 0.26), 0.86, 0.06, false), false)

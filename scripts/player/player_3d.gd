@@ -1569,6 +1569,7 @@ func heal(amount: float) -> void:
 
 const _EffectPool := preload("res://scripts/effects/vfx_pool.gd")
 const _ViewMotion := preload("res://scripts/weapons/viewmodel_motion.gd")
+const _PICKUP_MESHES := preload("res://scripts/art/pickup_meshes.gd")
 
 func _safe_move(delta: float) -> void:
 	var incoming := velocity
@@ -1576,13 +1577,44 @@ func _safe_move(delta: float) -> void:
 	safe_margin = maxf(safe_margin, 0.045)
 	if (collision_mask & 1) == 0:
 		collision_mask |= 1
-	# P1-A3-05: Smooth curb step-up (<= 0.22 m) when walking/sprinting/crouching across raised curbs.
+	# P1-A3-05: True swept up-forward-down capsule step-up with exact ray floor height (<= 0.24 m).
+	# Fixes 44/60 curb stalls caused by rounded capsule bottom hitting 90-degree curb corners (normal.y ~ 0.63).
 	var was_floor := is_on_floor()
-	if was_floor and horiz.length_squared() > 0.04 and test_move(global_transform, horiz * maxf(delta, 0.016)):
-		var lifted := global_transform
-		lifted.origin.y += 0.22
-		if not test_move(global_transform, Vector3.UP * 0.22) and not test_move(lifted, horiz * maxf(delta, 0.016)):
-			global_position.y += 0.22
+	var step_dist := horiz.length() * maxf(delta, 1.0 / 60.0)
+	if was_floor and horiz.length_squared() > 0.04 and step_dist > 0.001:
+		var fwd_dir := horiz.normalized()
+		var step_hit := KinematicCollision3D.new()
+		# Pass explicit safe_margin so test_move matches move_and_slide() stop distance (fixes school/industrial curb dead-zone!).
+		if test_move(global_transform, fwd_dir * maxf(step_dist, 0.10), step_hit, safe_margin) and step_hit.get_normal().y < 0.72:
+			var max_step := 0.24
+			if not test_move(global_transform, Vector3.UP * max_step, null, safe_margin):
+				var lifted := global_transform
+				lifted.origin.y += max_step
+				var adv_probe := fwd_dir * maxf(step_dist, 0.14)
+				if not test_move(lifted, adv_probe, null, safe_margin):
+					var cs_node := get_node_or_null("CollisionShape3D") as CollisionShape3D
+					var cap_half := 0.8
+					if cs_node != null and cs_node.shape is CapsuleShape3D:
+						cap_half = (cs_node.shape as CapsuleShape3D).height * 0.5
+					var feet_y := global_position.y - cap_half
+					var hit_pt := step_hit.get_position()
+					var ray_xz := Vector2(hit_pt.x, hit_pt.z) + Vector2(fwd_dir.x, fwd_dir.z) * 0.08
+					var ray := PhysicsRayQueryParameters3D.create(
+						Vector3(ray_xz.x, feet_y + max_step + 0.06, ray_xz.y),
+						Vector3(ray_xz.x, feet_y - 0.05, ray_xz.y),
+						1,
+						[get_rid()]
+					)
+					var rh := get_world_3d().direct_space_state.intersect_ray(ray)
+					if not rh.is_empty() and (rh["normal"] as Vector3).y >= 0.72:
+						var rise := (rh["position"] as Vector3).y - feet_y
+						if rise >= 0.015 and rise <= max_step:
+							var lift_exact := rise + 0.015
+							if not test_move(global_transform, Vector3.UP * lift_exact, null, safe_margin):
+								global_position.y += lift_exact
+								var carry := fwd_dir * maxf(step_dist, 0.06)
+								if not test_move(global_transform, carry, null, safe_margin):
+									global_position += carry
 	if _collision_guard != null and is_instance_valid(_collision_guard):
 		_collision_guard.move_guarded(self, velocity, delta)
 	else:
@@ -1670,7 +1702,19 @@ func publish_inventory_item_use(data: ItemData) -> void:
 	# displayed pre-heal HP before the normal meter change.
 	var hands := get_tree().root.find_child("FirstPersonHandsRig", true, false)
 	if hands != null and hands.has_method("trigger_use_gesture") and data.id not in [&"firework", &"molotov", &"rag_cloth"]:
-		hands.call("trigger_use_gesture", &"use", 0.22)
+		# P2-04.09: Distinct brief consumable gestures per category.
+		var gest_kind: StringName = &"use"
+		var gest_dur := 0.28
+		if data.id == &"serum":
+			gest_kind = &"serum"
+			gest_dur = 0.34
+		elif data.effect == ItemData.Effect.HEAL:
+			gest_kind = &"medkit"
+			gest_dur = 0.38
+		elif data.effect in [ItemData.Effect.RECHARGE, ItemData.Effect.CAPACITY]:
+			gest_kind = &"battery"
+			gest_dur = 0.30
+		hands.call("trigger_use_gesture", gest_kind, gest_dur)
 	match data.effect:
 		ItemData.Effect.HEAL:
 			EventBus.player_health_changed.emit(hp / stats.max_hp)
@@ -1680,7 +1724,12 @@ func publish_inventory_item_use(data: ItemData) -> void:
 		ItemData.Effect.RECHARGE:
 			EventBus.player_battery_changed.emit(battery / battery_max)
 			_sync_battery_power()
-			AudioManager.play_sfx(_STROBE_DISCHARGE, -12.0)
+			# P2-04.09: Dedicated battery click foley (no longer reusing strobe discharge).
+			var bat_sfx := "res://assets/audio/sfx/sfx_flashlight_on.ogg"
+			if ResourceLoader.exists(bat_sfx):
+				AudioManager.play_sfx(load(bat_sfx) as AudioStream, -11.0)
+			else:
+				AudioManager.play_sfx(AudioManager.FLASHLIGHT_ON_SFX, -11.0)
 		ItemData.Effect.CAPACITY:
 			refresh_battery_max()
 			EventBus.inventory_notice.emit(LocalizationManager.tf("CAPACITY_UP", [int(data.effect_value)]))
@@ -1898,7 +1947,7 @@ func _place_lamp() -> bool:
 
 ## The lamp from the workbench: a small warm pool for a minute. It counts as light for the creatures, like a street lamp.
 class PlacedLamp extends Node3D:
-	const _PICKUP := preload("res://scripts/art/pickup_meshes.gd")
+	const _PICKUP := _PICKUP_MESHES
 	const BURN_SEC := 60.0
 	const FADE_SEC := 6.0
 	const ENERGY := 1.5
@@ -1989,7 +2038,7 @@ class TacticalThrow extends Node3D:
 	const _CRACK := preload("res://assets/audio/sfx/shot_heavy.ogg")
 	const _SIZZLE := _UV_DISCHARGE
 	const _EMBER := preload("res://assets/textures/fx/ember.webp")
-	const _PICKUPS := preload("res://scripts/art/pickup_meshes.gd")
+	const _PICKUPS := _PICKUP_MESHES
 
 	var _from: Vector3
 	var _landing: Vector3
@@ -2666,13 +2715,16 @@ func _enter_hiding(spot: Node3D) -> void:
 
 func _exit_hiding(step_out: bool = true) -> void:
 	_cancel_hide_tween()
+	var egress_active := false
 	if is_instance_valid(_hiding_spot):
 		if _hiding_spot is HidingSpot:
 			_hiding_spot.exit(step_out and _hiding_spot.is_inside_tree())
+			egress_active = _hiding_spot._egress_actor == self
 		elif step_out and _hiding_spot.is_inside_tree() and _hiding_spot.has_method("exit"):
 			_hiding_spot.call("exit")
 	_in_hiding = false
-	can_move = true
+	# P1-A3-07: Keep movement locked while the 0.20 s egress tween clears the shell.
+	can_move = not egress_active
 	visibility = 1.0
 	EventBus.player_hiding_changed.emit(false)
 	_hiding_spot = null

@@ -556,7 +556,9 @@ func set_high_contrast(enabled: bool) -> void:
 
 ## The film grade of a stage has just been written over `env`. Effects and High Contrast are the player's: put them back on top of it.
 func own_picture(env: Environment) -> void:
-	env.glow_enabled = int(_settings.get("effects", 2)) >= 1
+	var tier := int(_settings.get("graphics_tier", 0))
+	var glow_allowed := int(_settings.get("effects", 2)) >= 1 and not (OS.has_feature("android") and tier <= 1)
+	env.glow_enabled = glow_allowed
 	_hc_grade_saved.clear()
 	if _settings.get("high_contrast", false):
 		_apply_high_contrast()
@@ -744,7 +746,7 @@ func set_texture_quality(idx: int) -> void:
 	var vp := get_viewport()
 	if vp != null:
 		vp.texture_mipmap_bias = [1.0, 0.5, 0.0][idx]
-		# PERF-P1-03: Default Android Medium (tier <= 1) to 0x MSAA to save tile-GPU bandwidth.
+		# PERF-P1-03: Single mobile-aware MSAA authority (Android Low/Medium stay 0x).
 		if OS.has_feature("android"):
 			vp.msaa_3d = Viewport.MSAA_DISABLED if int(_settings.get("graphics_tier", 0)) <= 1 else Viewport.MSAA_2X
 	EventBus.settings_changed.emit("textures", idx)
@@ -754,7 +756,8 @@ func set_effects_quality(idx: int) -> void:
 	_settings["effects"] = idx
 	var env := _find_environment()
 	if env != null:
-		env.glow_enabled = idx >= 1
+		var tier := int(_settings.get("graphics_tier", 0))
+		env.glow_enabled = idx >= 1 and not (OS.has_feature("android") and tier <= 1)
 		var forward_plus := RenderingServer.get_current_rendering_method() == "forward_plus"
 		env.ssao_enabled = forward_plus and idx >= 2
 		env.ssr_enabled = forward_plus and idx >= 2

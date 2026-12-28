@@ -32,9 +32,7 @@ if ($FromClipboard) {
     if (-not $text) { throw 'The clipboard holds no text. Copy the "[block11] ..." message first.' }
 } else {
     if (-not $InputFile) {
-        $InputFile = 'TLS_mobile_perf.log', 'mobile.log', 'mobile.txt' | ForEach-Object { Join-Path $Out $_ } |
-            Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-        if (-not $InputFile) { throw "Put TLS_mobile_perf.log into $Out, or copy the message and use -FromClipboard." }
+        throw 'G8-P1-02: Pass explicit fresh -InputFile <path> or -FromClipboard (silent fallback to stale logs disabled).'
     }
     Write-Host "Reading $InputFile"
     $text = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $InputFile).ProviderPath)

@@ -56,6 +56,7 @@ ROWS = [
     ("billing", "scripts/ui/screens.gd", "PLAYER-INITIATED", "renders the four optional support SKUs with real store prices; purchase starts only on a player tap"),
     ("billing", "scripts/ui/settings_screen.gd", "PLAYER-INITIATED", "the Store & Privacy tab restores entitlements only when the player taps Restore Purchases"),
     ("platform", "scripts/ui/settings_screen.gd", "PLAYER-INITIATED", "OS.shell_open opens only the hardcoded static privacy policy URL when the player taps Open full policy in browser"),
+    ("platform", "scripts/credits.gd", "PLAYER-INITIATED", "OS.shell_open opens only static third-party license/attribution URLs from credits when the player taps a LinkButton"),
     ("url", "scripts/ui/settings_screen.gd", "PLAYER-INITIATED", "hardcoded GitHub Pages privacy policy URL opened only on explicit player tap; full summary works offline inside the modal"),
     ("billing", "scripts/player/flashlight.gd", "PLAYER-INITIATED", "reads the signed Patron entitlement locally to tint the 2D lantern; no store call from this file"),
     ("billing", "scripts/player/player_3d.gd", "PLAYER-INITIATED", "reads the signed Patron entitlement locally to tint the 3D flashlight and refresh upgrades; no store call from this file"),

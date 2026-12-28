@@ -119,7 +119,6 @@ var _heat_at := 0.0
 var _rim_at := 0.0
 var _wound := 0.0
 var _live := false
-var _live_check := 0.0
 
 
 static func _hash(v: Vector3) -> float:
@@ -884,16 +883,16 @@ func _reach_side(leg: int) -> float:
 # power or a beam is on this body: in a blackout nothing on a monster is brighter than the night.
 func _react(delta: float) -> void:
 	var host := get_parent() as BaseMonster
-	_live_check -= delta
-	if _live_check <= 0.0:
-		_live_check = 0.25
-		_live = PowerGrid.get_stage(StringName(DistrictManager.current_district)) > 0
-	var lit := _live or (host != null and host._seen_in_beam)
+	# VIS-P1-04: Never cache stale powered state across blackout transitions.
+	_live = PowerGrid.get_stage(StringName(DistrictManager.current_district)) > 0
+	var in_beam := false
+	if host != null and host._seen_in_beam:
+		in_beam = not is_instance_valid(host._beam_light) or (host._beam_light.is_visible_in_tree() and host._beam_light.light_energy > 0.1)
+	var lit := _live or in_beam
 	var finish: Dictionary = _Looks.HIDES.get(_species, {})
 	if finish.has("ember"):
 		var stirred := host != null and host.ai_state in BaseMonster.COMBAT_STATES
 		if not lit:
-			# VIS-P1-04: Snap ember to 0 immediately in unlit blackout (zero lingering glow frames).
 			_heat = 0.0
 		else:
 			var want := float(finish["ember"]) * (1.0 if stirred else 0.38)
@@ -910,6 +909,22 @@ func _react(delta: float) -> void:
 		# Fresh for a moment, then it dries into the hide.
 		_wound = maxf(0.0, _wound - delta * (1.6 if _wound > 0.62 else 0.11))
 		_hide.set_shader_parameter(&"wound", _wound)
+
+
+func sync_blackout_now() -> void:
+	if _hide == null:
+		return
+	var host := get_parent() as BaseMonster
+	_live = PowerGrid.get_stage(StringName(DistrictManager.current_district)) > 0
+	var in_beam := false
+	if host != null and host._seen_in_beam:
+		in_beam = not is_instance_valid(host._beam_light) or (host._beam_light.is_visible_in_tree() and host._beam_light.light_energy > 0.1)
+	if not (_live or in_beam):
+		_heat = 0.0
+		_heat_at = 0.0
+		_rim_at = 0.0
+		_hide.set_shader_parameter(&"ember", 0.0)
+		_hide.set_shader_parameter(&"moon", 0.0)
 
 
 static func _load_step(id: StringName) -> AudioStream:

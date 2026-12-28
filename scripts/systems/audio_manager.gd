@@ -285,7 +285,8 @@ func _ready() -> void:
 	MusicManager.audio_unlocked.connect(func() -> void:
 		_install_comfort_eq()
 		_unlocked = true
-		_wind.play()
+		if ensure_voice_slot():
+			_wind.play()
 		_morph_weather())
 	_action.volume_db = -80.0
 	# Player-state loops (GDD low-HP tension cue): silent until HP<30%,
@@ -480,8 +481,10 @@ func _on_player_health(ratio: float) -> void:
 		return
 	_low_hp = low
 	if low:
-		_heartbeat.play()
-		_breath.play()
+		if ensure_voice_slot():
+			_heartbeat.play()
+		if ensure_voice_slot():
+			_breath.play()
 	else:
 		_heartbeat.stop()
 		_breath.stop()
@@ -782,7 +785,7 @@ func _morph_weather() -> void:
 	_rain_fade.tween_property(self, "weather_trim_db", trim, REVERB_FADE_SEC)
 	# MusicManager supplies outdoor rain. Bring up the roof texture only under cover.
 	var roof := _unlocked and _storm and _sheltered
-	if roof and not _rain.playing and not _rain.stream_paused:
+	if roof and not _rain.playing and not _rain.stream_paused and ensure_voice_slot():
 		_rain.play()
 		_rain.stream_paused = _bg_muted
 	_rain_fade.tween_property(_rain, "volume_db", _rain_base_db if roof else -80.0, REVERB_FADE_SEC)

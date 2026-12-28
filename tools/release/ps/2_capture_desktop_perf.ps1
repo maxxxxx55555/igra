@@ -54,6 +54,7 @@ $userData = Join-Path ([IO.Path]::GetTempPath()) "tls-perf-$PID"
 $null = New-Item -ItemType Directory -Force -Path $userData
 $before = $env:APPDATA
 $env:APPDATA = $userData
+$env:TLS_BUILD_SHA = $head.Trim().ToLower()
 try {
     foreach ($pass in 'Warm-up', 'Measurement') {
         $run = Start-Process -FilePath $godot -PassThru -WorkingDirectory $Repo -RedirectStandardOutput $log -RedirectStandardError $errors -ArgumentList @(

@@ -83,23 +83,24 @@ func _run() -> void:
 	await get_tree().process_frame
 	var t2_we: WorldEnvironment = t2_root.find_child("WorldEnvironment", true, false)
 	var t2_env: Environment = t2_we.environment
-	# Simulate a district LUT being present (the live game loads one per district).
-	t2_env.adjustment_color_correction = GradientTexture1D.new()
+	# P0-A3-03: Real LUT object identity + exact target Low-tier DARK (1.03/1.18) grade assertions.
+	var lut_ref := GradientTexture1D.new()
+	t2_env.adjustment_color_correction = lut_ref
 	SettingsManager.set_high_contrast(false)
 	SettingsManager.set_graphics_tier(0)  # Low -> schedules the 0.5 s HC re-apply timer
 	await get_tree().create_timer(SettingsManager.HIGH_CONTRAST_DELAY + 0.2).timeout
-	# P0-A3-03: Compare against actual target Low-tier grade (1.03/1.18), not prior High tier (1.0/1.0).
 	var low_c: float = t2_env.adjustment_contrast
 	var low_s: float = t2_env.adjustment_saturation
 	var t2_lut_on: bool = t2_env.adjustment_enabled
-	var t2_low_grade_ok: bool = low_c >= 1.0 and low_s >= 1.0
-	print("[settings-persist] T2/X5 LUT survives tier change (HC off): on=%s low_c=%.2f low_s=%.2f" % [t2_lut_on, low_c, low_s])
-	if not (t2_lut_on and t2_low_grade_ok):
+	var t2_lut_same: bool = t2_env.adjustment_color_correction == lut_ref
+	var t2_low_grade_ok: bool = is_equal_approx(low_c, 1.03) and is_equal_approx(low_s, 1.18)
+	print("[settings-persist] T2/X5 LUT survives tier change (HC off): on=%s same_ref=%s low_c=%.2f low_s=%.2f" % [t2_lut_on, t2_lut_same, low_c, low_s])
+	if not (t2_lut_on and t2_lut_same and t2_low_grade_ok):
 		bad += 1
 	SettingsManager.set_high_contrast(true)
 	var hc_on_ok: bool = t2_env.adjustment_enabled and is_equal_approx(t2_env.adjustment_contrast, 1.3) and is_equal_approx(t2_env.adjustment_saturation, 1.2)
 	SettingsManager.set_high_contrast(false)
-	var restored: bool = hc_on_ok and t2_env.adjustment_enabled and is_equal_approx(t2_env.adjustment_contrast, low_c) and is_equal_approx(t2_env.adjustment_saturation, low_s)
+	var restored: bool = hc_on_ok and t2_env.adjustment_enabled and t2_env.adjustment_color_correction == lut_ref and is_equal_approx(t2_env.adjustment_contrast, 1.03) and is_equal_approx(t2_env.adjustment_saturation, 1.18)
 	print("[settings-persist] high contrast off restores the grade, LUT stays on: ", restored)
 	if not restored:
 		bad += 1

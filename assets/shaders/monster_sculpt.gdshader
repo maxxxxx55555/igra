@@ -259,11 +259,13 @@ void fragment() {
 			glow += vec3(0.27, 0.32, 0.38) * (glint * off * mix(3.2, 0.9 * reach, spot) * moon);
 		}
 	}
-	// Technique #8: Mobile-safe backlit wrap-SSS driven strictly by real incident lights (0.0 in blackout!).
-	if (!mobile_fast) {
+	// Technique #8: Mobile-safe backlit wrap-SSS strictly gated to 0.0 in blackout (VIS-P1-04).
+	if (!mobile_fast && (lamp_light.r > 0.0 || moon > 0.0)) {
 		float sss_edge = 0.35 + 0.65 * (1.0 - clamp(dot(n, normalize(VIEW)), 0.0, 1.0));
 		float sss_mask = (1.0 - mass) * open * (0.40 + 0.60 * worn) * sss_edge;
 		BACKLIGHT = vec3(0.58, 0.14, 0.09) * sss_mask;
+	} else {
+		BACKLIGHT = vec3(0.0);
 	}
 	EMISSION = glow;
 }

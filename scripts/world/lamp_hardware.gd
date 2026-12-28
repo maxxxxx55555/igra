@@ -27,7 +27,7 @@ static var _wire_material: ShaderMaterial = null
 
 static func _hits_building(a: Vector2, b: Vector2, obstacles: Array[Rect2]) -> bool:
 	for rect: Rect2 in obstacles:
-		var inner := rect.grow(-0.08)
+		var inner := rect.grow(0.08)
 		if not inner.has_area():
 			continue
 		var p0 := inner.position
@@ -73,8 +73,8 @@ static func wire_mesh(spots: Array[Vector3], houses := PackedVector3Array(), obs
 			if fed[i] < DROPS_PER_POLE and d < reach:
 				var a2 := Vector2(spots[i].x, spots[i].z)
 				var e2 := Vector2(eave.x, eave.z)
-				var mid2 := a2.lerp(e2, 0.92)
-				if not _hits_building(a2, mid2, obstacles):
+				var mid2 := a2.lerp(e2, 0.992)
+				if not _hits_building(a2, mid2, obstacles) and not _hits_building(a2, a2.lerp(e2, 0.95), obstacles):
 					best = i
 					reach = d
 		if best >= 0:

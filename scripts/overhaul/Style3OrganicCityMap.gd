@@ -65,7 +65,9 @@ static func _paint_scale(canvas: CanvasItem) -> float:
 
 
 static func font_px(canvas: CanvasItem, design_px: int) -> int:
-	return maxi(design_px, ceili(10.0 / _paint_scale(canvas)))
+	# C50-UI-10 / C50-UI-14: Guarantee true physical >= 16 px for labels/titles (design >= 14), keep margin ticks crisp.
+	var min_phys := 16.0 if design_px >= 14 else 10.0
+	return maxi(design_px, ceili(min_phys / _paint_scale(canvas)))
 
 
 static func touch_px(button: BaseButton) -> float:

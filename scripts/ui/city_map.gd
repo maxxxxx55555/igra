@@ -189,9 +189,9 @@ func _apply_map_layout() -> void:
 	Style3OrganicCityMap.fit_font(_close_button, _type(18.0))
 	(_map_art as Control).queue_redraw()
 
-## Type in the density of the screen: a phone in the hand reads the list from farther off than its pixels say.
+## C50-UI-10: Physical density scaling so district names & statuses stay >= 16 physical px on compact phones.
 func _type(px: float) -> int:
-	return ThemeProvider.size_step(px * clampf(preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport()) * 0.8, 1.0, 1.4))
+	return ThemeProvider.size_step(px * clampf(preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport()) * 0.9, 1.0, 2.0))
 
 
 func _fit_row(row: Node, target: float) -> void:

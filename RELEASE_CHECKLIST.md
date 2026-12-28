@@ -4,6 +4,14 @@
 
 Record the commit, artifact SHA-256, device, tester and date for each pass. Leave unverified items open. See the [owner runbook](docs/MONETIZATION_GO_LIVE_GUIDE.md) for console steps and [prior checklist](https://github.com/maxxxxx55555/igra/blob/465f608213305639d1e3942a457c8dad6ad3071e/RELEASE_CHECKLIST.md) for historical evidence.
 
+## Cycle 52 release
+
+Branch `cycle50/real-world-5star`, base exact Dot-audited Cycle 51 SHA `4b883be31c1934a5353e31291d419f52923c5edf`. Final 51/51 closure (30 Stage A + 21 Stage B) frozen on single `S_C52` commit with zero post-freeze tracked edits.
+
+- [x] **Stage A (30/51 items):** `NEW-P0-LINT` (`0` findings), `NEW-P0-CLOSEOUT-TO1` (`3.0 s` accessible toast), `NEW-P1-FIRST-SHOT-HIGH` (`13/13`, `4.44x`, `dim=0.0`), `P0-A3-01` (D2 swing seats `13/13`), `P1-A3-05` (`60/60` curbs + `AutoSolidBody` merged-visual fix), `P1-A3-06/07`, `W04/05/07/08/10/11/12/14/15/16` (11 unmistakably distinct thematic districts + `0.29 MiB` PBR WebP sets), `P1-04.01/06`, `P2-04.09`, `VIS-P1-04`, `PERF-P1-03/04`, `PERF-P2-05/06`, `AUD-P1-07` (hard 24-voice cap), `AUD-P2-01..04` (`project_gate` 674/674 media PASS, `241/241` credits SHA).
+- [x] **Stage B (21/51 items):** `C50-UI-26` Minimal PUBG HUD (`<= 2` cells, `>= 8 px` gaps, 2-row `UtilityTray`, single Hand, live `hud_layout`, accessible Sprint), `C50-UI-01..03/05..07/10/14..17/19/20/22..24`, `NEW-P1-I18N-NGPLUS` (`Новая игра+` / `New Game+`, `0` leftovers), `P0-A3-03/04`, hardened `c50_world` & `c50_hud`, `G8-P1-02` (`export_c52_apks.ps1` end-to-end immutable provenance).
+- [ ] **Held (`G8-P0-03`):** move production tag `v2.0.0` and dispatch signed Play AAB only after Dot C52 `GO` and physical phone test.
+
 ## Cycle 50 release
 
 Branch `cycle50/real-world-5star`, base: Cycle 49 frozen `728a8876f2f225b22386ed6769a54a64991ce5ba`. 89 of 90 Dot backlog items closed (`G8-P0-03` tag/Play AAB remains intentionally held until Dot C51 `GO` and physical phone test).

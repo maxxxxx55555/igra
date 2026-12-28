@@ -10,6 +10,7 @@ var _vp: SubViewport
 var _cam: Camera3D
 var _puddle_mat: ShaderMaterial
 var _active: bool = false
+var _active_tier: int = -1
 
 func bind_puddle_material(mat: ShaderMaterial) -> void:
 	_puddle_mat = mat
@@ -43,10 +44,12 @@ func _process(_delta: float) -> void:
 		return
 	var tier := int(SettingsManager.get_setting("graphics_tier", 0))
 	var powered := PowerGrid.get_stage(StringName(DistrictManager.current_district)) > 0
-	var want := tier >= 2 and GameManager.is_playing() and powered
+	var wet := WeatherSystem.rain_strength() > 0.05
+	var want := tier >= 2 and GameManager.is_playing() and powered and wet
 	if not want:
 		if _active:
 			_active = false
+			_active_tier = -1
 			_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			_puddle_mat.set_shader_parameter(&"planar_strength", 0.0)
 		return
@@ -68,8 +71,9 @@ func _process(_delta: float) -> void:
 	_cam.fov = main_cam.fov
 	_cam.near = main_cam.near
 	_cam.global_transform = Transform3D(Basis(right, up.normalized(), -fwd.normalized()), pos)
-	if not _active:
+	if not _active or _active_tier != tier:
 		_active = true
+		_active_tier = tier
 		_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		_puddle_mat.set_shader_parameter(&"planar_strength", 0.42 if tier == 2 else 0.54)
 

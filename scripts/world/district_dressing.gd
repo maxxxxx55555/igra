@@ -182,7 +182,7 @@ func build(district_id: StringName, sb: Node) -> void:
 				var at: Vector3 = _solid_spot(centre + _road_spot(_rng.randi_range(0, 3), _grid * 0.5 - _walk, _rng.randf_range(-6.0, 6.0), 0.0))
 				if at != Vector3.INF and not _in_corridor(at, clear_roads, float(sb.sidewalk_width) + 0.45):
 					bins.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), Vector3(at.x, GROUND_Y, at.z)))
-	var story: Dictionary = _STORY.place(district_id, _STORY.hiding_spots(get_tree()), _clear, _grid)
+	var story: Dictionary = _STORY.place(district_id, _STORY.hiding_spots(get_tree()), _clear, _grid, clear_roads, 0.18)
 	var story_from: Dictionary = {"Crates": crates.size(), "Barrels": barrels.size(), "Bins": bins.size(), "Litter": litter.size()}
 	crates.append_array(story["crates"] as Array[Transform3D])
 	if district_id == &"warehouses":
@@ -1327,6 +1327,9 @@ func _extend_yards(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
 		var original: Array = batch.get_meta(&"spots")
 		var colors: Array = batch.get_meta(&"tints")
 		var before := original.size()
+		# W05: Do not derive generic civic extra barrels from story-owned props when KIT.barrels == 0.
+		if kind == &"Barrels" and int(surveyed_kit.get("barrels", 0)) <= 0:
+			continue
 		var want := roundi(before * EXTRA_SHARE)
 		var extra: Array[Transform3D] = []
 		var dyes: Array[Color] = []

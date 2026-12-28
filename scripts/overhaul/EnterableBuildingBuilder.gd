@@ -186,9 +186,12 @@ static func batch_visuals(parent: Node3D, rooms: Array[Dictionary]) -> void:
 		proxy.mesh = shadow
 		proxy.layers |= ShadowAndRestorationRig.WORLD_CASTER_LAYER
 		proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		proxy.set_meta(&"tls_visual_only", true)
 		parent.add_child(proxy)
 	for data: Array in surfaces.values():
 		var mesh := MeshInstance3D.new()
+		mesh.name = "EnterableMergedVisual"
+		mesh.set_meta(&"tls_visual_only", true)
 		mesh.mesh = data[0].commit()
 		mesh.material_override = data[1]
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

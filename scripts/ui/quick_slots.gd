@@ -109,14 +109,15 @@ static func shown_item(item_id: StringName, held: StringName) -> StringName:
 			return gun
 	return item_id
 
-## What the hands of the player hold: the drawn gun, else the flashlight while it is lit.
+## P1-04.01: Primary held weapon only — never return flashlight as a competing held weapon
+## (off-hand torch beam state is shown distinctly via active torch styling).
 static func held_item(player: Node) -> StringName:
 	if player == null:
 		return &""
 	var weapons := player.get_node_or_null(^"WeaponManager") as WeaponManager
 	if weapons != null and weapons.has_weapon_equipped():
 		return weapons.equipped
-	return &"flashlight" if player.get(&"flashlight_enabled") == true else &""
+	return &""
 
 static func owns(item_id: StringName) -> bool:
 	var group: Array = group_of(item_id)

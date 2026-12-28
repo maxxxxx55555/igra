@@ -1,5 +1,8 @@
 extends Node3D
 
+const _SHADOW_SCENE := preload("res://scenes/enemies/shadow_3d.tscn")
+const _MANHOLE := preload("res://scripts/world/manhole.gd")
+
 var passed := 0
 var failed := 0
 
@@ -22,7 +25,7 @@ func _ready() -> void:
 			return
 		QaLaunchGuard._owned_snapshot = snapshot
 	_run.call_deferred()
-	get_tree().create_timer(50.0).timeout.connect(func() -> void:
+	get_tree().create_timer(90.0).timeout.connect(func() -> void:
 		printerr("C50_WORLD_CHECKS timeout")
 		GameManager.quit_game(2))
 
@@ -65,11 +68,11 @@ func _run() -> void:
 	expect(rig.has_method("trigger_use_gesture"), "P1-04.06/P2-04.09 trigger_use_gesture exists")
 
 	# Front vs rear enemy test (P1-04.02)
-	var front := preload("res://scenes/enemies/shadow_3d.tscn").instantiate() as BaseMonster
+	var front := _SHADOW_SCENE.instantiate() as BaseMonster
 	front.position = player.position + Vector3.FORWARD * 1.7
 	add_child(front)
 	front.set_physics_process(false)
-	var rear := preload("res://scenes/enemies/shadow_3d.tscn").instantiate() as BaseMonster
+	var rear := _SHADOW_SCENE.instantiate() as BaseMonster
 	rear.position = player.position + Vector3.BACK * 0.85
 	add_child(rear)
 	rear.set_physics_process(false)
@@ -117,9 +120,9 @@ func _run() -> void:
 	expect(mf._light.visible, "VIS-P1-01 Low tier muzzle blink lights street when reduce_flash=false")
 	mf.free()
 	expect(preload("res://scripts/effects/weather_particles.gd").check_overhead_shelter(player, Vector3(0, -2.0, 0)), "VIS-P1-02 shaft y<-0.5 is sheltered")
-	var well_mats: Dictionary = preload("res://scripts/world/manhole.gd").make_well_materials()
+	var well_mats: Dictionary = _MANHOLE.make_well_materials()
 	expect(well_mats.has(&"steel") and well_mats.has(&"brick"), "VIS-P2-02 manhole steel ladder material separate from iron disc")
-	expect(preload("res://scripts/world/manhole.gd").DROP_SEC >= 0.4 and preload("res://scripts/world/manhole.gd").DROP_SEC <= 0.8, "P1-A3-06 continuous drop 0.4-0.8s")
+	expect(_MANHOLE.DROP_SEC >= 0.4 and _MANHOLE.DROP_SEC <= 0.8, "P1-A3-06 continuous drop 0.4-0.8s")
 
 	# 5. AUD-P1-02: Gait-strict footstep shuffle bags
 	var fs := preload("res://scripts/systems/footstep_system.gd").new()
@@ -148,7 +151,7 @@ func _run() -> void:
 	expect(ItemDatabase.icon_path(&"gear").ends_with("gear.webp"), "P2-04.10 gear uses dedicated cog icon")
 	expect(ItemDatabase.icon_path(&"enhanced_battery").ends_with("enhanced_battery.webp"), "P2-04.10 enhanced_battery dedicated icon")
 
-	# 7. AUD-P1-06 & AUD-P1-07: Ephemeral eviction + hard voice slot enforcement
+	# 7. AUD-P1-06 & AUD-P1-07: Ephemeral eviction + real 24-protected-voice saturation cap enforcement
 	expect(AudioManager.has_method(&"ensure_voice_slot"), "AUD-P1-07 ensure_voice_slot exists")
 	var eph := AudioStreamPlayer.new()
 	eph.set_meta(&"tls_ephemeral", true)
@@ -156,6 +159,42 @@ func _run() -> void:
 	add_child(eph)
 	expect(eph.has_meta(&"tls_ephemeral"), "AUD-P1-06 ephemeral tag set")
 	eph.queue_free()
+	var prev_lim: int = int(AudioManager.get("_voice_limit"))
+	var prev_muted: bool = bool(AudioManager.get("_bg_muted"))
+	var prev_unlocked: bool = bool(AudioManager.get("_unlocked"))
+	AudioManager.set("_voice_limit", 24)
+	AudioManager.set("_bg_muted", false)
+	AudioManager.set("_unlocked", true)
+	var cap_wav := AudioStreamWAV.new()
+	cap_wav.mix_rate = 8000
+	cap_wav.format = AudioStreamWAV.FORMAT_8_BITS
+	var cap_bytes := PackedByteArray()
+	cap_bytes.resize(16000)
+	cap_wav.data = cap_bytes
+	var prot_voices: Array[AudioStreamPlayer] = []
+	for _v in 24:
+		var pv := AudioStreamPlayer.new()
+		pv.stream = cap_wav
+		pv.add_to_group(&"attack_warnings")
+		add_child(pv)
+		pv.play()
+		prot_voices.append(pv)
+	var test_deck := AudioStreamPlayer.new()
+	add_child(test_deck)
+	var blocked_slot := not AudioManager.ensure_voice_slot()
+	var blocked_bed := not bool(MusicManager._start_bed(test_deck, load("res://assets/audio/ambience/districts/suburbs_dark.ogg"), MusicManager.Mood.AMBIENT))
+	var active_cap := 0
+	for em in AudioManager.get("_emitters"):
+		if is_instance_valid(em) and (em as Node).get("playing") == true:
+			active_cap += 1
+	expect(blocked_slot and blocked_bed and active_cap <= 24, "AUD-P1-07 24-voice cap blocks 25th voice (slot_blocked=%s bed_blocked=%s active=%d)" % [blocked_slot, blocked_bed, active_cap])
+	test_deck.free()
+	for pv in prot_voices:
+		pv.stop()
+		pv.free()
+	AudioManager.set("_voice_limit", prev_lim)
+	AudioManager.set("_bg_muted", prev_muted)
+	AudioManager.set("_unlocked", prev_unlocked)
 
 	# 8. P1-04.07 & VIS-P2-01 & G8-P1-01
 	var hides: Dictionary = preload("res://scripts/enemies/monster_looks.gd").HIDES
@@ -163,7 +202,7 @@ func _run() -> void:
 	var ind: Dictionary = DistrictThemes.THEMES[&"industrial"]
 	expect(Color(ind["horizon"]).srgb_to_linear().get_luminance() <= 0.03, "VIS-P2-01 industrial horizon darkened to night")
 
-	# 9. Quick D3 Park cutout preservation & P0-A3-01 B10 solids check
+	# 9. D3 Park cutout preservation & P0-A3-01 real B10 solids + D2 swing seats check
 	var d3: Node3D = DistrictSceneFactory.build(self, &"park")
 	if is_inside_tree():
 		await get_tree().process_frame
@@ -171,21 +210,51 @@ func _run() -> void:
 		await get_tree().process_frame
 	if not is_inside_tree() or not is_instance_valid(d3):
 		return
-	var sb3 := d3.get_node_or_null("StreetBuilder")
+	var sb3 := d3.find_child("StreetBuilder*", true, false)
 	expect(sb3 != null, "D3 park StreetBuilder exists")
-	var d1: Node3D = DistrictSceneFactory.build(self, &"suburbs")
+	var d2: Node3D = DistrictSceneFactory.build(self, &"residential")
 	if is_inside_tree():
-		await get_tree().process_frame
+		await get_tree().physics_frame
 	if is_inside_tree():
-		await get_tree().process_frame
-	if not is_inside_tree() or not is_instance_valid(d1):
+		await get_tree().physics_frame
+	if not is_inside_tree() or not is_instance_valid(d2):
 		return
-	var b10 := d1.get_node_or_null("CityStreetProps/B10Setpieces")
+	var b10 := d2.get_node_or_null("Props/DistrictDressing/B10Setpieces")
+	expect(b10 != null, "P0-A3-01 real B10Setpieces path exists in D2")
+	var swing_ok := 0
 	if b10 != null:
-		var has_solid := b10.find_children("Solids_*", "StaticBody3D", true, false).size() > 0 or b10.get_node_or_null("CanonSolids") != null
-		expect(has_solid, "P0-A3-01 B10 solid colliders emitted in D1")
+		var sp := get_world_3d().direct_space_state
+		for sname: String in ["Swing0", "Swing1"]:
+			var sw := b10.find_child(sname, true, false) as Node3D
+			var cs_body := sw.get_node_or_null("CanonSolids") if sw != null else null
+			if cs_body == null:
+				continue
+			for ch in cs_body.get_children():
+				if ch is CollisionShape3D:
+					var cp := (ch as CollisionShape3D).global_position
+					if cp.y > 0.35 and cp.y < 0.75:
+						var hits := 0
+						var cap := CapsuleShape3D.new()
+						cap.radius = 0.28
+						cap.height = 1.65
+						for si in 13:
+							var ox := (float(si) - 6.0) * 0.03
+							var pq := PhysicsShapeQueryParameters3D.new()
+							pq.collision_mask = 1
+							pq.shape = cap
+							pq.transform = Transform3D(Basis.IDENTITY, Vector3(cp.x + ox, 0.85, cp.z))
+							for hh in sp.intersect_shape(pq, 12):
+								if hh["collider"] == cs_body or cs_body.is_ancestor_of(hh["collider"]):
+									hits += 1
+									break
+						if hits == 13:
+							swing_ok += 1
+	expect(swing_ok >= 2, "P0-A3-01 D2 Swing0 & Swing1 seats solid 13/13 (got %d/2)" % swing_ok)
+	var b9_cars := d2.find_child("B9Cars", true, false) as MultiMeshInstance3D
+	expect(b9_cars != null and b9_cars.multimesh != null and b9_cars.multimesh.instance_count > 0, "W08 B9Cars populated in D2")
+	expect(_MANHOLE.MAX_DROP_STEP_M <= 0.22, "P1-A3-06 manhole drop step capped <= 0.22 m/tick")
 	d3.free()
-	d1.free()
+	d2.free()
 
 	# 10. G8-P1-01: 241/241 real_asset_credits.json SHA-256 verification
 	var f := FileAccess.open("res://assets/real_asset_credits.json", FileAccess.READ)

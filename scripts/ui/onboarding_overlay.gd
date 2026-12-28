@@ -162,9 +162,10 @@ func _try_show() -> void:
 
 
 func _on_district_stage_changed(district_id: StringName, stage: int) -> void:
+	# C50-UI-06: NEVER bypass/mark mandatory practice complete merely because stage reached STREETS.
 	if _showing and district_id == AUTO_HIDE_DISTRICT and stage >= AUTO_HIDE_STAGE:
-		# C50-UI-06: Release held creatures if progression skips ahead, without falsely marking onboarding complete.
-		_finish(false, _done.size() >= (PANELS[PANELS.size() - 1]["marks"] as Array).size())
+		_release_all()
+		_seat_left = 0.0
 
 
 ## The story holds the game. The tour and the practice play it.
@@ -508,19 +509,26 @@ func _seat_plate() -> void:
 	_marks.queue_redraw()
 	if keys.has(&"prompt"):
 		own.append((keys[&"prompt"] as Rect2).grow(6.0))
-	# C50-UI-23: Avoid all visible HUD bars/slots (not only named rings) so page-2 card never occludes HUD.
+	# C50-UI-23: Strictly avoid ALL visible HUD rects (zero overlap fallback, shrink width if tight).
 	var want := safe.get_center() if not _trying() else Vector2(safe.get_center().x, safe.position.y)
-	for others: Array[Rect2] in [taken, own]:
-		for width: float in [430.0, 380.0, 330.0, 290.0, 250.0, 225.0]:
-			var size_ := Vector2(minf(width * unit, safe.size.x), 0.0)
-			size_.y = _tall(size_.x, unit)
-			var at := free_place(size_, safe, others, want)
-			if at.is_finite():
-				_card.size = Vector2(size_.x, 0.0)
-				_card.position = at
-				return
-	_card.size = Vector2(minf(330.0 * unit, safe.size.x), 0.0)
-	_card.position = (safe.get_center() - _card.size * 0.5).max(safe.position)
+	for width: float in [430.0, 380.0, 330.0, 290.0, 250.0, 220.0, 190.0]:
+		var size_ := Vector2(minf(width * unit, safe.size.x), 0.0)
+		size_.y = _tall(size_.x, unit)
+		var at := free_place(size_, safe, taken, want)
+		if at.is_finite():
+			_card.size = Vector2(size_.x, 0.0)
+			_card.position = at
+			return
+	for width: float in [330.0, 270.0, 220.0, 180.0]:
+		var size_ := Vector2(minf(width * unit, safe.size.x), 0.0)
+		size_.y = _tall(size_.x, unit)
+		var at := free_place(size_, safe, own, want)
+		if at.is_finite():
+			_card.size = Vector2(size_.x, 0.0)
+			_card.position = at
+			return
+	_card.size = Vector2(minf(280.0 * unit, safe.size.x), 0.0)
+	_card.position = Vector2(safe.position.x + (safe.size.x - _card.size.x) * 0.5, safe.position.y + 8.0)
 
 
 ## The height of the card at a width, before the container has laid its words out.
@@ -617,8 +625,9 @@ func _start_trying() -> void:
 	var player := GameManager.player
 	if is_instance_valid(player) and player.get("flashlight_enabled") == true and player.has_method(&"toggle_flashlight"):
 		player.call(&"toggle_flashlight")
-	EventBus.interact_prompt_changed.emit(LocalizationManager.t("ONBOARD_TRY_PROMPT"))
-	EventBus.player_interact_available.emit(true)
+	# C50-UI-05: Never fake prompt availability for an empty target!
+	# Only refresh real Interactor target state so hand practice credits REAL successful interaction only.
+	_give_hand_back()
 
 
 func _run_page(delta: float) -> void:
@@ -649,20 +658,27 @@ func _run_page(delta: float) -> void:
 
 
 func _on_hand() -> void:
-	if _showing and _trying() and _root.visible:
-		_mark_done(&"hand")
+	# C50-UI-05: Pressing Interact with empty target MUST NOT complete hand practice!
+	# Credit ONLY when a real world interactable is actively targeted by Interactor.
+	if not (_showing and _trying() and _root.visible):
+		return
+	var player := GameManager.player
+	var scanner := player.get_node_or_null(^"Interactor") if is_instance_valid(player) else null
+	if scanner == null or not scanner.has_method(&"current_target"):
+		return
+	var target: Variant = scanner.call(&"current_target")
+	if target == null or not is_instance_valid(target):
+		return
+	_mark_done(&"hand")
 
 
-## The scanner lets go of a thing the player walks past; the hand of the lesson stays until it is used.
-func _on_reach_changed(available: bool) -> void:
-	if not available and _showing and _trying() and not _done.has(&"hand"):
-		_offer_hand.call_deferred()
+## C50-UI-05: Keep real scanner state truthful (no synthetic prompt offer on empty target).
+func _on_reach_changed(_available: bool) -> void:
+	pass
 
 
 func _offer_hand() -> void:
-	if _showing and _trying() and not _done.has(&"hand"):
-		EventBus.interact_prompt_changed.emit(LocalizationManager.t("ONBOARD_TRY_PROMPT"))
-		EventBus.player_interact_available.emit(true)
+	_give_hand_back()
 
 
 func _mark_done(id: StringName) -> void:
@@ -728,7 +744,7 @@ func _finish(skip: bool = true, persist_done: bool = true) -> void:
 	var hud := _hud()
 	if hud != null:
 		hud.call(&"tour_show", false)
-	if _trying() and not _done.has(&"hand"):
+	if _trying() and not _done.has(&"hand") and persist_done:
 		_done[&"hand"] = true
 		_give_hand_back()
 	_index = 0

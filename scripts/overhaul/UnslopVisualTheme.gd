@@ -216,7 +216,9 @@ static func apply_cinematic_night_env(world_env: WorldEnvironment) -> void:
 	# The lamp halos are additive quads, not lights: without a bloom they stay
 	# one pixel wide at distance and the street reads as a black void with a
 	# row of dots. The glow is what turns them into sodium discs.
-	env.glow_enabled = true
-	env.glow_hdr_threshold = 1.95
-	env.glow_intensity = 0.10
-	env.glow_bloom = 0.02
+	# Single renderer authority: preserve tier-owned glow parameters when already set.
+	if not env.has_meta(&"tls_tier_glow_owned"):
+		env.glow_enabled = true
+		env.glow_hdr_threshold = 1.15
+		env.glow_intensity = 0.28
+		env.glow_bloom = 0.052

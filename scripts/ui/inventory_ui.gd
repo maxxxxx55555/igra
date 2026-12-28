@@ -421,14 +421,26 @@ func _build_equipment() -> void:
 func _build_items() -> void:
 	_start_card(Rect2(388, 138, 466, 424))
 	_pack_surface = _put(_panel(CraftThemeBridge.panel_skin()), Rect2(388, 138, 466, 424))
-	var filters := _put(HBoxContainer.new(), Rect2(396, 140, 450, 48)) as HBoxContainer
+	var f_scroll := _put(ScrollContainer.new(), Rect2(396, 140, 450, 54)) as ScrollContainer
+	f_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	f_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	f_scroll.follow_focus = true
+	var filters := HBoxContainer.new()
 	filters.add_theme_constant_override("separation", GAP)
+	filters.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	f_scroll.add_child(filters)
 	for i in RARITY_KEYS.size() + 1:
 		var tab := _tab(_on_filter.bind(i))
 		filters.add_child(tab)
 		_filter_buttons.append(tab)
-	var sorts := _put(HBoxContainer.new(), Rect2(396, 196, 450, 48)) as HBoxContainer
+	var s_scroll := _put(ScrollContainer.new(), Rect2(396, 200, 450, 54)) as ScrollContainer
+	s_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	s_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	s_scroll.follow_focus = true
+	var sorts := HBoxContainer.new()
 	sorts.add_theme_constant_override("separation", GAP)
+	sorts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s_scroll.add_child(sorts)
 	_sort_label = KIT.label("", 16, KIT.TEXT_DIM)
 	_sort_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_sort_label.custom_minimum_size.x = 76.0
@@ -438,7 +450,7 @@ func _build_items() -> void:
 		tab.add_theme_font_size_override("font_size", 16)
 		sorts.add_child(tab)
 		_sort_buttons.append(tab)
-	_scroll = _put(ScrollContainer.new(), Rect2(393, 252, 456, 304)) as ScrollContainer
+	_scroll = _put(ScrollContainer.new(), Rect2(393, 260, 456, 296)) as ScrollContainer
 	_scroll.follow_focus = true
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_grid = GridContainer.new()
@@ -541,7 +553,7 @@ func _tab(handler: Callable) -> Button:
 	tab.mouse_filter = Control.MOUSE_FILTER_PASS
 	tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tab.custom_minimum_size.y = UISFX.pulse_touch_height()
-	tab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tab.autowrap_mode = TextServer.AUTOWRAP_OFF
 	tab.add_theme_font_size_override("font_size", 16)
 	tab.pressed.connect(handler)
 	KIT.style_button(tab, &"tab")
@@ -623,9 +635,7 @@ func _refresh() -> void:
 		_quick_hint.text = LocalizationManager.tf("INV_QUICKSLOT_HINT", [LocalizationManager.t("KEY_DOUBLE_TAP")])
 	else:
 		_quick_hint.text = LocalizationManager.tf("INV_QUICKSLOT_HINT", [_InputRemap.mouse_text(MOUSE_BUTTON_RIGHT)])
-		var inventory_key := OS.get_keycode_string(_InputRemap.key_of(&"inventory_toggle") as Key) \
-			if DisplayServer.get_name() == "headless" else _InputRemap.action_text(&"inventory_toggle")
-		_hints.text = LocalizationManager.tf("INV_HINTS", [inventory_key])
+		_hints.text = LocalizationManager.t("INV_HINTS")
 	if _used_slots() == 0:
 		_quick_hint.text = LocalizationManager.t("INV_FIND_SUPPLIES")
 		_hints.text = ""
@@ -638,10 +648,10 @@ func _refresh() -> void:
 		_filter_buttons[i + 1].text = LocalizationManager.t(RARITY_KEYS[i])
 	for i in _filter_buttons.size():
 		KIT.style_button(_filter_buttons[i], &"tab", i == _filter + 1)
-		KIT.fit(_filter_buttons[i], 83.0, 16, 12)
+		KIT.fit(_filter_buttons[i], 83.0, 16, 16)
 	CraftThemeBridge.follow_tab(_filter_buttons[_filter + 1])
 	for tab in _sort_buttons:
-		KIT.fit(tab, 118.0, 14, 12)
+		KIT.fit(tab, 118.0, 16, 16)
 	_clear(_grid)
 	var first := -1
 	var shown := 0

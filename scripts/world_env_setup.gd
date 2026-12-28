@@ -9,6 +9,13 @@ extends Node
 
 ## The samples of the 3D by tier (Low, Medium, High, Ultra): off, 2x, 2x, 4x. The 4x cost 5.5 to 9 ms of the 19 ms GPU frame of the High tier on the dev iGPU (docs/PERF_PASS.md, Session 23).
 const MSAA_BY_TIER: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X]
+
+## PERF-P1-03: Single mobile-aware MSAA authority (Android Low & Medium stay 0x).
+static func msaa_for_tier(tier: int) -> Viewport.MSAA:
+	var clamped := clampi(tier, 0, MSAA_BY_TIER.size() - 1)
+	if OS.has_feature("android") and clamped <= 1:
+		return Viewport.MSAA_DISABLED
+	return MSAA_BY_TIER[clamped]
 ## A street without power is black: no ambient light, no light from the moon and none in the mist. The torch and the lamps are all there is.
 const AMBIENT_DARK: float = 0.0
 const AMBIENT_COLOR_DARK: Color = Color(0.06, 0.08, 0.10)
@@ -937,7 +944,7 @@ func _apply_graphics_tier(tier: int) -> void:
 	## tools/qa_sim/viewport_write_guard.py.
 	var vp := get_viewport()
 	if vp != null:
-		vp.msaa_3d = MSAA_BY_TIER[clampi(tier, 0, MSAA_BY_TIER.size() - 1)]
+		vp.msaa_3d = msaa_for_tier(tier)
 	if _env == null:
 		return
 	var vq := load(VISUAL_QUALITY)
@@ -957,6 +964,7 @@ func _apply_graphics_tier(tier: int) -> void:
 	_env.glow_intensity = float(p.get("glow_intensity", _env.glow_intensity))
 	_env.glow_strength = float(p.get("glow_strength", _env.glow_strength))
 	_env.glow_hdr_threshold = float(p.get("glow_hdr_threshold", _env.glow_hdr_threshold))
+	_env.set_meta(&"tls_tier_glow_owned", true)
 	_env.fog_density = float(p.get("fog_density", _env.fog_density))
 	_tier_fog = _env.fog_density
 	if _env.sky != null:
@@ -1042,13 +1050,22 @@ func _load_postfx_presets() -> Dictionary:
 func _apply_postfx(district_id: StringName) -> void:
 	if _env == null:
 		return
+	var tier := clampi(int(SettingsManager.get_setting("graphics_tier", 2)), 0, 3)
+	var vq := load(VISUAL_QUALITY)
 	var preset: Dictionary = _postfx.get(String(district_id), {})
 	var bloom: Dictionary = preset.get("bloom", {})
-	_env.glow_enabled = bool(bloom.get("enabled", true))
-	_env.glow_bloom = float(bloom.get("bloom", 0.1))
-	_env.glow_intensity = float(bloom.get("intensity", glow_intensity))
-	_env.glow_strength = float(bloom.get("strength", 1.0))
-	_env.glow_hdr_threshold = float(bloom.get("hdr_threshold", 1.0))
+	var names := ["low", "medium", "high", "ultra"]
+	var tier_p: Dictionary = vq.get_meta(names[tier], {}) if vq != null else {}
+	# Single mobile-aware renderer authority: tier preset & Android Low/Med disable win over legacy presets.json.
+	var want_glow := bool(tier_p.get("glow_enabled", bloom.get("enabled", true))) and int(SettingsManager.get_setting("effects", 2)) >= 1
+	if OS.has_feature("android") and tier <= 1:
+		want_glow = false
+	_env.glow_enabled = want_glow
+	_env.glow_bloom = float(tier_p.get("glow_bloom", bloom.get("bloom", 0.052)))
+	_env.glow_intensity = float(tier_p.get("glow_intensity", bloom.get("intensity", glow_intensity)))
+	_env.glow_strength = float(tier_p.get("glow_strength", bloom.get("strength", 1.0)))
+	_env.glow_hdr_threshold = float(tier_p.get("glow_hdr_threshold", bloom.get("hdr_threshold", 1.15)))
+	_env.set_meta(&"tls_tier_glow_owned", true)
 	_apply_cinematic_night()
 
 	var overlay := _find_postfx_overlay()

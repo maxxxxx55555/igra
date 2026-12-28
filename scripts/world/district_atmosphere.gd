@@ -26,6 +26,12 @@ const DETAIL_BEDS: Dictionary = {
 	&"industrial": {"industrial_pipe_hiss": 0.0, "industrial_steam_vent": 0.0, "industrial_vent_rattle": 4.5},
 	&"power_station": {"power_station_hv_whine": 0.0, "power_station_cooling_fan": 0.0},
 }
+const _POWERED_DETAILS: Array[String] = [
+	"hospital_monitor_beep", "hospital_pa_mumble", "hospital_elevator_distant",
+	"school_bell_echo", "police_radio_static", "police_siren_tail",
+	"power_station_hv_whine", "power_station_cooling_fan",
+	"residential_tv_murmur", "warehouses_forklift_distant",
+]
 var _detail_player: AudioStreamPlayer
 var _detail_tail: AudioStreamPlayer
 var _detail_bag: Array = []
@@ -126,13 +132,22 @@ func _load_next_detail(deck: AudioStreamPlayer) -> bool:
 	var beds: Dictionary = DETAIL_BEDS.get(_detail_district, {})
 	if beds.is_empty():
 		return false
+	var powered := PowerGrid.get_stage(_detail_district) > 0
+	var eligible: Array = []
+	for k in beds.keys():
+		if powered or String(k) not in _POWERED_DETAILS:
+			eligible.append(k)
+	if eligible.is_empty():
+		return false
 	if _detail_bag.is_empty():
-		_detail_bag = beds.keys()
+		_detail_bag = eligible
 		_detail_bag.shuffle()
 		if _detail_bag.size() > 1 and _detail_bag.back() == _last_detail:
 			_detail_bag[-1] = _detail_bag[0]
 			_detail_bag[0] = _last_detail
 	_last_detail = _detail_bag.pop_back()
+	if not beds.has(_last_detail):
+		return false
 	var path := "res://assets/audio/ambience/district_details/%s.ogg" % _last_detail
 	deck.stream = load(path) as AudioStream if ResourceLoader.exists(path) else null
 	deck.volume_db = DETAIL_BASE_DB + float(beds[_last_detail])

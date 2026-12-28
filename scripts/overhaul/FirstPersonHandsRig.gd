@@ -406,8 +406,69 @@ func _build_pipe() -> void:
 	grip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	grip.layers = 2
 	_pipe_node.add_child(grip)
+	# P1-04.01: Gloved right hand & forearm visibly grasping the iron pipe handle (independent of torch).
+	var pipe_glove_mat: Material = _ARMS.material(_HANDS, &"torch") if _ARMS != null else StandardMaterial3D.new()
+	var pipe_hand := MeshInstance3D.new()
+	pipe_hand.name = "PipeRightHand"
+	var hand_kit: Variant = _ARMS.kit(_HANDS, &"torch").get("mesh") if _ARMS != null else null
+	if hand_kit is Mesh:
+		pipe_hand.mesh = hand_kit
+		pipe_hand.material_override = pipe_glove_mat
+		pipe_hand.position = Vector3(-0.014, -0.016, 0.008)
+		pipe_hand.rotation_degrees = Vector3(-84.0, 26.0, -6.0)
+		pipe_hand.scale = Vector3(-1.0, 1.0, 1.0)
+	else:
+		var fist := BoxMesh.new()
+		fist.size = Vector3(0.068, 0.088, 0.072)
+		pipe_hand.mesh = fist
+		pipe_hand.material_override = _tape_mat
+		pipe_hand.position = Vector3(0.0, -0.015, 0.0)
+	pipe_hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pipe_hand.layers = 2
+	_pipe_node.add_child(pipe_hand)
+	var sleeve_m := CylinderMesh.new()
+	sleeve_m.top_radius = 0.040
+	sleeve_m.bottom_radius = 0.052
+	sleeve_m.height = 0.24
+	sleeve_m.radial_segments = 12
+	var sleeve_mat := StandardMaterial3D.new()
+	sleeve_mat.albedo_color = Color(0.11, 0.125, 0.145)
+	sleeve_mat.roughness = 0.92
+	sleeve_mat.metallic = 0.0
+	sleeve_m.material = sleeve_mat
+	var sleeve := MeshInstance3D.new()
+	sleeve.name = "PipeForearmSleeve"
+	sleeve.mesh = sleeve_m
+	sleeve.position = Vector3(0.032, -0.135, 0.105)
+	sleeve.rotation_degrees = Vector3(-52.0, -10.0, 14.0)
+	sleeve.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sleeve.layers = 2
+	_pipe_node.add_child(sleeve)
 	_pipe_node.visible = false
 	add_child(_pipe_node)
+	# P1-04.06 / P2-04.09: Dedicated action hand node visible even when a firearm is equipped.
+	var act_hand := Node3D.new()
+	act_hand.name = "ActionGestureHand"
+	act_hand.visible = false
+	var act_glove := MeshInstance3D.new()
+	act_glove.name = "GestureGlove"
+	if hand_kit is Mesh:
+		act_glove.mesh = hand_kit
+		act_glove.material_override = pipe_glove_mat
+	else:
+		var gm := BoxMesh.new()
+		gm.size = Vector3(0.065, 0.085, 0.070)
+		act_glove.mesh = gm
+		act_glove.material_override = _tape_mat
+	act_glove.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	act_glove.layers = 2
+	act_hand.add_child(act_glove)
+	var act_prop := MeshInstance3D.new()
+	act_prop.name = "GestureProp"
+	act_prop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	act_prop.layers = 2
+	act_hand.add_child(act_prop)
+	add_child(act_hand)
 
 
 func trigger_use_gesture(kind: StringName = &"use", duration_sec: float = 0.24) -> void:
@@ -554,14 +615,81 @@ func _process(delta: float) -> void:
 
 	var gest_dip := 0.0
 	var gest_fwd := 0.0
+	var act_hand_node := get_node_or_null("ActionGestureHand") as Node3D
 	if _use_gesture_t > 0.0:
 		_use_gesture_t += delta
 		var gp := clampf(_use_gesture_t / maxf(0.01, _use_gesture_dur), 0.0, 1.0)
 		var gbell := sin(gp * PI)
 		gest_dip = 0.08 * gbell
 		gest_fwd = 0.11 * gbell if _use_gesture_kind == &"throw" else -0.03 * gbell
+		# P1-04.06 / P2-04.09: Drive visible left/off-hand gesture with distinct motion per action, even when armed!
+		if act_hand_node != null:
+			act_hand_node.visible = true
+			var prop_mi := act_hand_node.get_node_or_null("GestureProp") as MeshInstance3D
+			if prop_mi != null and prop_mi.get_meta(&"kind", &"") != _use_gesture_kind:
+				prop_mi.set_meta(&"kind", _use_gesture_kind)
+				var prop_mat := StandardMaterial3D.new()
+				prop_mat.roughness = 0.55
+				if _use_gesture_kind == &"throw":
+					var pm := CylinderMesh.new()
+					pm.top_radius = 0.022
+					pm.bottom_radius = 0.022
+					pm.height = 0.11
+					prop_mat.albedo_color = Color(0.55, 0.28, 0.14)
+					pm.material = prop_mat
+					prop_mi.mesh = pm
+					prop_mi.position = Vector3(0.0, 0.04, -0.04)
+				elif _use_gesture_kind == &"medkit":
+					var bm := BoxMesh.new()
+					bm.size = Vector3(0.09, 0.07, 0.04)
+					prop_mat.albedo_color = Color(0.68, 0.22, 0.20)
+					bm.material = prop_mat
+					prop_mi.mesh = bm
+					prop_mi.position = Vector3(0.02, 0.03, -0.02)
+				elif _use_gesture_kind == &"serum":
+					var sm := CylinderMesh.new()
+					sm.top_radius = 0.014
+					sm.bottom_radius = 0.014
+					sm.height = 0.10
+					prop_mat.albedo_color = Color(0.24, 0.62, 0.56)
+					sm.material = prop_mat
+					prop_mi.mesh = sm
+					prop_mi.position = Vector3(0.0, 0.04, -0.02)
+				else:
+					var batm := CylinderMesh.new()
+					batm.top_radius = 0.016
+					batm.bottom_radius = 0.016
+					batm.height = 0.07
+					prop_mat.albedo_color = Color(0.76, 0.58, 0.22)
+					batm.material = prop_mat
+					prop_mi.mesh = batm
+					prop_mi.position = Vector3(0.0, 0.025, -0.02)
+			if _use_gesture_kind == &"throw":
+				act_hand_node.position = Vector3(-0.18 + gp * 0.16, -0.26 + sin(gp * PI) * 0.18, -0.28 - gp * 0.24)
+				act_hand_node.rotation = Vector3(-0.3 - gp * 1.1, 0.2, 0.15)
+				if prop_mi != null:
+					prop_mi.visible = gp < 0.55
+			elif _use_gesture_kind == &"medkit":
+				act_hand_node.position = Vector3(-0.20 + sin(gp * PI) * 0.10, -0.28 + sin(gp * PI) * 0.09, -0.32 + sin(gp * PI) * 0.06)
+				act_hand_node.rotation = Vector3(-0.15, 0.35 + sin(gp * PI * 2.0) * 0.2, -0.2)
+				if prop_mi != null:
+					prop_mi.visible = true
+			elif _use_gesture_kind == &"serum":
+				act_hand_node.position = Vector3(-0.14 + sin(gp * PI) * 0.10, -0.26 + sin(gp * PI) * 0.14, -0.27)
+				act_hand_node.rotation = Vector3(-0.55 * sin(gp * PI), 0.1, 0.4 * sin(gp * PI))
+				if prop_mi != null:
+					prop_mi.visible = true
+			else:
+				act_hand_node.position = Vector3(-0.22 + sin(gp * PI) * 0.06, -0.30 + sin(gp * PI) * 0.08, -0.30)
+				act_hand_node.rotation = Vector3(0.2 * sin(gp * PI), 0.1, 0.0)
+				if prop_mi != null:
+					prop_mi.visible = true
 		if gp >= 1.0:
 			_use_gesture_t = 0.0
+			if act_hand_node != null:
+				act_hand_node.visible = false
+	elif act_hand_node != null and act_hand_node.visible:
+		act_hand_node.visible = false
 	if _pipe_node != null:
 		var show_pipe := _wipe_t <= 0.0 and not armed
 		_pipe_node.visible = show_pipe

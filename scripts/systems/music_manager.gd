@@ -496,13 +496,13 @@ func _retire(deck: AudioStreamPlayer) -> void:
 	deck.stream = null
 	deck.volume_db = MUTE_DB
 
-func _start_bed(deck: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> void:
+func _start_bed(deck: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> bool:
 	if deck.playing and deck.stream == stream:
-		return
+		return true
 	deck.stop()
-	# AUD-P1-07: Respect global voice limit before launching a new music bed.
-	if is_instance_valid(AudioManager) and not AudioManager.has_voice_room():
-		AudioManager.ensure_voice_slot()
+	# AUD-P1-07: Hard centralized voice-cap admission — never play a 25th voice.
+	if is_instance_valid(AudioManager) and not AudioManager.ensure_voice_slot():
+		return false
 	deck.stream = stream
 	deck.volume_db = MUTE_DB
 	deck.pitch_scale = _bed_key() if kind == Mood.AMBIENT else 1.0
@@ -513,9 +513,11 @@ func _start_bed(deck: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> voi
 		deck.stream_paused = true
 		if not _bg_paused_players.has(deck):
 			_bg_paused_players.append(deck)
+	return true
 
 func _crossfade(prev: AudioStreamPlayer, next: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> void:
-	_start_bed(next, stream, kind)
+	if not _start_bed(next, stream, kind):
+		return
 	_fade = _new_fade()
 	_fade.tween_method(_mix_beds.bind(prev, next, prev.volume_linear, next.volume_linear,
 		db_to_linear(_track_db(kind))), 0.0, 1.0, FADE_TIME)
@@ -880,6 +882,8 @@ func _build_layers() -> void:
 func play_sting() -> void:
 	if _audio_unlocked and not _backgrounded and _sting != null and not _sting.playing \
 			and not _wow_cue.playing and _swell <= 0.0:
+		if is_instance_valid(AudioManager) and not AudioManager.ensure_voice_slot():
+			return
 		_sting.pitch_scale = randf_range(0.975, 1.025)
 		_sting.volume_db = LAYER_DB - 4.0 + randf_range(-0.75, 0.75)
 		_sting.play()
@@ -925,6 +929,8 @@ func _play_wow_cue(kind: String) -> void:
 		_cue_release = _new_fade(true)
 		_cue_release.tween_property(outgoing, "volume_linear", 0.0, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		_cue_release.tween_callback(_retire.bind(outgoing))
+	if is_instance_valid(AudioManager) and not AudioManager.ensure_voice_slot():
+		return
 	_wow_cue.volume_db = FULL_DB
 	_wow_cue.stream = cue
 	_wow_cue.play()
@@ -934,6 +940,8 @@ func _tick_lantern(delta: float) -> void:
 		return
 	var in_menu := mood == Mood.MENU and not _death_mix
 	if in_menu and not _nocturnal.playing:
+		if is_instance_valid(AudioManager) and not AudioManager.ensure_voice_slot():
+			return
 		_nocturnal.play(randf_range(0.0, 4.0))
 	var gain := db_to_linear(NOCTURNAL_DB)
 	var floor_gain := db_to_linear(MUTE_DB)
@@ -971,6 +979,8 @@ func _tick_layers(delta: float) -> void:
 		if not _audio_unlocked:
 			continue
 		if want > 0.01 and not pl.playing:
+			if is_instance_valid(AudioManager) and not AudioManager.ensure_voice_slot():
+				continue
 			# Every entry of a stem is a third of a loop or more away from its last one, so two stems never line up the same way twice.
 			_stem_turn += 1
 			pl.pitch_scale = _bed_key() if key == "ambient_dark" else 1.0

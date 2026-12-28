@@ -19,7 +19,7 @@ const COMPACT_WIDTH: float = 900.0
 const COMPACT_SAFE_MARGIN_X: float = 16.0
 const COMPACT_MIN_GAP_PX: float = 8.0
 const COMPACT_ARC_GAP: float = 8.3  # places are rounded to whole pixels, and 8 must stay 8
-const COMPACT_SLOT_GAP: float = 2.0
+const COMPACT_SLOT_GAP: float = 8.0
 const COMPACT_JOYSTICK_SIDE: float = 180.0
 const COMPACT_LIFT: float = 14.0  # the trigger stands this much over the floor, off the stock of a shouldered gun
 const WIDE_JOYSTICK_SIDE: float = 200.0
@@ -258,7 +258,7 @@ static func solve(view: Vector2, unit: float, button_scale: float, left: bool, j
 	var least := maxf(56.0, ceilf(maxf(51.0 * unit, UiScale.min_touch())))
 	var low := Vector3(least, least * 1.34, maxf(72.0, least * 1.15))  # ring, corner, second action
 	var want := (Vector3(80.0, 110.0, 88.0) * density * button_scale).max(low)
-	var row_full := row_width(ROW_SLOTS - 1, unit, slot_gap)
+	var row_full := row_width(1 if is_minimal() else (ROW_SLOTS - 1), unit, slot_gap)
 	var effective_joy_end := minf(joystick_end, COMPACT_JOYSTICK_SIDE) if compact else joystick_end
 	var joystick := maxf(0.0, effective_joy_end - safe_x) * 0.5
 	# What the arc may take: beside the full row slid all the way to the other side.
@@ -411,7 +411,8 @@ static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Ve
 	if strobe != null:
 		strobe.visible = (not minimal) and ProgressTracker.has_crafted("strobe_flashlight")
 	if sprint != null:
-		sprint.visible = not minimal
+		# C50-UI-26: Keep Sprint reachable in MINIMAL when auto_sprint is OFF.
+		sprint.visible = (not minimal) or (not bool(SettingsManager.get_setting("auto_sprint", true)))
 
 	var unit := TERMINAL_LAYOUT.sheet_scale(hud_root.get_viewport()) if hud_root.is_inside_tree() else 1.0
 	var zoom := compact_zoom(viewport_size, unit)

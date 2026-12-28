@@ -211,7 +211,7 @@ func _fit_panel(panel: PanelContainer) -> void:
 		var tab := node as Button
 		var need := 0.0
 		for word: String in tab.text.split(" "):
-			need = maxf(need, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 14).x)
+			need = maxf(need, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 16).x)
 		var pad := 0.0
 		for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"focus"]:
 			pad = maxf(pad, tab.get_theme_stylebox(state).get_minimum_size().x)
@@ -221,9 +221,10 @@ func _fit_panel(panel: PanelContainer) -> void:
 	for i in needs.size():
 		(_tab_strip.get_child(i) as Button).custom_minimum_size.x = needs[i] if one_row else 51.0
 	_tab_strip.columns = _tab_strip.get_child_count() if one_row else 3
-	_tab_strip.add_theme_constant_override(&"h_separation", 8 if one_row else 16)
+	_tab_strip.add_theme_constant_override(&"h_separation", 8 if one_row else 12)
+	# C50-UI-16: Never shrink Settings tabs below 16 px.
 	for node in _tab_strip.get_children():
-		(node as Button).add_theme_font_size_override(&"font_size", 14 if one_row else 16)
+		(node as Button).add_theme_font_size_override(&"font_size", 16)
 	var home: Control = (_header as Control) if tight else (body as Control)
 	if _back.get_parent() != home:
 		var held := _back.has_focus()
@@ -575,7 +576,7 @@ func _build_accessibility_tab(parent: VBoxContainer) -> void:
 	# C50-UI-26: Minimal PUBG-style HUD default (0) vs Expanded layout (1).
 	_dropdown(parent, "HUD Layout" if LocalizationManager.current_lang != "ru" else "Раскладка HUD", "hud_layout",
 		["Minimal" if LocalizationManager.current_lang != "ru" else "Минимальный",
-		 "Expanded" if LocalizationManager.current_lang != "ru" else "Расширенный"],
+			"Expanded" if LocalizationManager.current_lang != "ru" else "Расширенный"],
 		func(idx: int) -> void: SettingsManager.set_hud_layout(idx))
 	_toggle(parent, LocalizationManager.t("Clear Objectives"), "clear_objectives")
 

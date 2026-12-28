@@ -16,7 +16,8 @@ var _has_safe_transform: bool = false
 
 const DECORATIVE_NAME_TOKENS: Array[String] = [
 	"sky", "fog", "cloud", "dust", "rain", "puddle", "decal",
-	"light", "glow", "halo", "beam", "cone", "particle", "grass", "leaf", "wire", "cable"
+	"light", "glow", "halo", "beam", "cone", "particle", "grass", "leaf", "wire", "cable",
+	"shadowcaster", "shadow_caster", "interiorshadow", "contactshadow", "groundshadow", "mergedvisual"
 ]
 
 
@@ -135,12 +136,23 @@ func harden_world_colliders(root: Node) -> Dictionary:
 				fixed_layers += 1
 		elif auto_create_missing_static_colliders and node is MeshInstance3D:
 			var mi: MeshInstance3D = node as MeshInstance3D
-			if mi.visible and mi.mesh != null and not _is_decorative(mi.name) and not _has_associated_collider(mi):
+			if mi.visible and mi.mesh != null and not mi.has_meta(&"tls_visual_only") and mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and not _is_decorative(mi.name) and not _has_associated_collider(mi):
 				if not _is_inside_dynamic_entity(mi):
 					var local_aabb: AABB = mi.get_aabb()
 					if local_aabb.size.x >= 0.35 and local_aabb.size.y >= 1.2 and local_aabb.size.z >= 0.35 and _is_boxy_building_or_wall(mi.name, local_aabb):
 						_attach_box_collider(mi, local_aabb)
 					else:
+						var has_tris := false
+						if mi.mesh is ArrayMesh:
+							var am := mi.mesh as ArrayMesh
+							for si in am.get_surface_count():
+								if am.surface_get_primitive_type(si) == Mesh.PRIMITIVE_TRIANGLES:
+									has_tris = true
+									break
+						elif not (mi.mesh is ImmediateMesh):
+							has_tris = true
+						if not has_tris:
+							continue
 						mi.create_trimesh_collision()
 						for new_child in mi.get_children():
 							if new_child is StaticBody3D:

@@ -73,7 +73,7 @@ func fit(compact: bool) -> void:
 	name_label.add_theme_font_size_override("font_size", 16 if compact else ThemeProvider.FONT_SIZE_BUTTON)
 	for label: Label in [desc_label, cost_label, level_label]:
 		label.add_theme_font_size_override("font_size", 16 if compact else ThemeProvider.FONT_SIZE_BODY)
-	req_label.add_theme_font_size_override("font_size", 14 if compact else ThemeProvider.FONT_SIZE_SMALL)
+	req_label.add_theme_font_size_override("font_size", 16 if compact else ThemeProvider.FONT_SIZE_SMALL)
 	_fit_card()
 
 

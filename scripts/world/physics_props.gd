@@ -188,8 +188,10 @@ class Ground extends RefCounted:
 		if site != Site.DETAIL and at.distance_squared_to(Vector2(arrival.x, arrival.z)) < 4.0 * 4.0:
 			return false
 		if site != Site.STORY:
+			# W11: Reserve road + sidewalk corridor (>= 1.4 m) for static furniture/clutter.
+			var pad := 1.45 if site == Site.DETAIL else 0.22
 			for road in _roads:
-				if area.intersects(road.grow(0.22)):
+				if area.intersects(road.grow(pad)):
 					return false
 		if not separated(area, 0.2 if site == Site.DETAIL else FURNITURE_GAP_M):
 			return false
@@ -241,11 +243,35 @@ class Ground extends RefCounted:
 			var t: Transform3D = poses[i]
 			var box := t * shape
 			var base := height(t.origin)
+			# W14: Sample all 4 bottom OBB corners so solid props don't overhang kerbs (use highest supported corner).
+			if solid:
+				var c0 := height(Vector3(box.position.x, t.origin.y, box.position.z))
+				var c1 := height(Vector3(box.end.x, t.origin.y, box.position.z))
+				var c2 := height(Vector3(box.position.x, t.origin.y, box.end.z))
+				var c3 := height(Vector3(box.end.x, t.origin.y, box.end.z))
+				base = maxf(base, maxf(maxf(c0, c1), maxf(c2, c3)))
 			if crates and box.position.y > 0.44:
+				# W14: Require real footprint overlap (>= 60%) with a lower crate; otherwise snap onto best overlapping support or drop to ground.
+				var top_fp := Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+				var top_area := maxf(0.001, top_fp.get_area())
+				var best_overlap := 0.0
+				var best_below := AABB()
 				for below in supports:
-					var center := below.get_center()
-					if absf(center.x - t.origin.x) < below.size.x * 0.5 and absf(center.z - t.origin.z) < below.size.z * 0.5:
-						base = maxf(base, below.end.y)
+					var bot_fp := Rect2(below.position.x, below.position.z, below.size.x, below.size.z)
+					if top_fp.intersects(bot_fp):
+						var inter := top_fp.intersection(bot_fp)
+						var ratio := inter.get_area() / top_area
+						if ratio > best_overlap:
+							best_overlap = ratio
+							best_below = below
+				if best_overlap >= 0.60:
+					base = maxf(base, best_below.end.y)
+				elif best_overlap > 0.0:
+					var bc := best_below.get_center()
+					t.origin.x = bc.x
+					t.origin.z = bc.z
+					base = best_below.end.y
+					box = t * shape
 			t.origin.y += base - box.position.y
 			poses[i] = t
 			if crates:

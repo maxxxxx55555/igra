@@ -16,6 +16,15 @@ const SURFACE_SCALE := {
 	"manhole_cast_iron": Vector2(1.0, 0.69),
 	"organic_wet": Vector2(1.24, 0.55),
 	"cloth": Vector2(2.2, 0.80),
+	"wood_siding": Vector2(0.42, 0.62),
+	"red_brick_school": Vector2(0.40, 0.68),
+	"mint_hospital_tile": Vector2(0.34, 0.54),
+	"slate_stone": Vector2(0.34, 0.72),
+	"corrugated_steel": Vector2(0.38, 0.78),
+	"factory_soot_brick": Vector2(0.36, 0.68),
+	"ribbed_concrete": Vector2(0.30, 0.66),
+	"concrete_slabs": Vector2(0.28, 0.64),
+	"ballast_gravel": Vector2(0.65, 0.78),
 }
 
 static func _resolve_tex(base_no_ext: String) -> String:
