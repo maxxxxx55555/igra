@@ -18,11 +18,9 @@ var _page: ScrollContainer
 ## to read, unlike the keyboard column).
 const CONTROLS: Array[Dictionary] = [
 	{"action": "move_up", "label": "HELP_MOVE", "touch": "TOUCH_JOYSTICK"},
-	{"action": "sprint", "label": "KEY_RUN", "touch": "ONBOARD_MOVE_HOW"},
-	{"action": "look", "label": "ONBOARD_LOOK", "touch": "ONBOARD_LOOK_HOW"},
+	{"action": "run", "label": "KEY_RUN", "touch": "ONBOARD_MOVE_HOW"},
 	{"action": "attack", "label": "KEY_ATTACK", "touch": "ONBOARD_STRIKE"},
 	{"action": "reload", "label": "KEY_RELOAD", "touch": "KEY_RELOAD"},
-	{"action": "dodge", "label": "TUT_DODGE", "touch": "TUT_DODGE"},
 	{"action": "jump", "label": "KEY_JUMP", "touch": "KEY_JUMP"},
 	{"action": "flashlight_toggle", "label": "SCR_FONARIK", "touch": "TOUCH_FLASH_BTN"},
 	{"action": "interact", "label": "PROMPT_INTERACT", "touch": "TOUCH_INTERACT_BTN"},
@@ -31,6 +29,13 @@ const CONTROLS: Array[Dictionary] = [
 	{"action": "city_map_toggle", "label": "MAP_TITLE", "touch": "TOUCH_MAP_BTN"},
 	{"action": "journal_toggle", "label": "JOURNAL_TITLE", "touch": "TOUCH_MENU_BTN"},
 	{"action": "ui_pause", "label": "paused", "touch": "TOUCH_PAUSE_BTN"},
+]
+
+## Non-InputMap gesture rows (look drag & double-tap dodge), shown right under
+## the mapped CONTROLS list so HELP1 validates every InputMap action strictly.
+const GESTURE_CONTROLS: Array[Dictionary] = [
+	{"key": "MOUSE", "label": "ONBOARD_LOOK", "touch": "ONBOARD_LOOK_HOW"},
+	{"key": "2x MOVE", "label": "TUT_DODGE", "touch": "TUT_DODGE"},
 ]
 
 ## Glossary: title key (existing, short) -> description key (existing,
@@ -96,6 +101,9 @@ func _build() -> void:
 	for row in CONTROLS:
 		_control_row(col, LocalizationManager.t(String(row["label"])),
 			_keycap_for(String(row["action"])), LocalizationManager.t(String(row["touch"])))
+	for grow in GESTURE_CONTROLS:
+		_control_row(col, LocalizationManager.t(String(grow["label"])),
+			String(grow["key"]), LocalizationManager.t(String(grow["touch"])))
 
 	_section_header(col, "HELP_GLOSSARY", "document")
 	for g in GLOSSARY:

@@ -142,7 +142,8 @@ func _sample(district: StringName, stress_mode: bool = false) -> Dictionary:
 		return {}
 	var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
 	if stress_mode and player != null:
-		WeatherSystem.set_weather(WeatherSystem.Weather.STORM)
+		WeatherSystem.current = WeatherSystem.Weather.STORM
+		WeatherSystem._emit()
 		if "flashlight_enabled" in player and not bool(player.flashlight_enabled) and player.has_method("toggle_flashlight"):
 			player.call("toggle_flashlight")
 	var durations := PackedFloat64Array()

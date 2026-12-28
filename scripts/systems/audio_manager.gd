@@ -364,6 +364,8 @@ func _notification(what: int) -> void:
 			bed.stream_paused = suspended
 	suspension_changed.emit(suspended)
 	if not suspended:
+		if _unlocked and is_instance_valid(_wind) and not _wind.playing and not _wind.stream_paused and ensure_voice_slot():
+			_wind.play()
 		# Fade before the existing limiter, leaving every user slider untouched.
 		if not _pre_bg_master_mute and AudioServer.get_bus_effect_count(0) > 0:
 			_limiter = AudioServer.get_bus_effect(0, 0) as AudioEffectHardLimiter

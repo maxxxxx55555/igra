@@ -255,6 +255,8 @@ func _on_suspension_changed(suspended: bool) -> void:
 			if is_instance_valid(asp):
 				asp.stream_paused = false
 		_bg_paused_players.clear()
+		if _audio_unlocked and not _shutting_down and not _death_mix and is_instance_valid(_active) and not _active.playing:
+			set_mood(mood, false, true)
 
 func _ready() -> void:
 	AudioManager.suspension_changed.connect(_on_suspension_changed)
