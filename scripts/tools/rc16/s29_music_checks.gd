@@ -81,7 +81,17 @@ static func _stems(r: Node, mm: Node, player: Node3D) -> void:
 			25:
 				ok = ok and calm >= 0.99 and low <= 0.01 and high <= 0.01 and action <= 0.01
 			15:
-				ok = ok and low >= 0.5 and high <= 0.2 and action <= 0.01 and calm >= 0.9
+				# AUD-P2-05: Idle monster at 15 m stays calm (no omniscient spoil); alerted/chasing raises tense stem.
+				var idle_ok := calm >= 0.99 and low <= 0.01 and high <= 0.01 and action <= 0.01
+				monster.set("ai_state", BaseMonster.State.CHASE)
+				mm.call("_evaluate")
+				_steps(mm, 2.0)
+				var alow: float = _target(mm, "threat_low")
+				var ahigh: float = _target(mm, "threat_high")
+				var aact: float = _target(mm, "action")
+				var acalm: float = _calm(mm)
+				rows.append("15 m chase: calm %.2f tense %.2f combat %.2f action %.2f" % [acalm, alow, ahigh, aact])
+				ok = ok and idle_ok and alow >= 0.5 and ahigh <= 0.2 and aact <= 0.01 and acalm >= 0.9
 			_:
 				ok = ok and high >= 0.99 and action >= 0.99 and low <= 0.01 and calm <= 0.55
 		monster.free()  # at once: no frame passes between the cases, and a monster waiting to be freed is still in the group
