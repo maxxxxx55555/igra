@@ -41,8 +41,12 @@ static func run(r: Node) -> void:
 	mm.set("_layer_target", saved["targets"])
 	mm.set_process(true)
 
+class StubEnemy:
+	extends Node3D
+	var ai_state: int = BaseMonster.State.IDLE
+
 static func _monster(r: Node, player: Node3D, meters: float) -> Node3D:
-	var monster := Node3D.new()
+	var monster := StubEnemy.new()
 	r._main.add_child(monster)
 	monster.add_to_group("enemies")
 	monster.global_position = player.global_position + Vector3(meters, 0.0, 0.0)
