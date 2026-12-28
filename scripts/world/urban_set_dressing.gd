@@ -9,18 +9,19 @@ const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const KEEP_CLEAR_M: float = 1.8
 const SILHOUETTES := ["barrier", "shrub"]
 
+# W03/W11: Zero indoor locker cabinets and zero stray pipes/pallets in civic/residential districts.
 const KIT := {
-	&"suburbs": {"wreck": 3, "pallets": 6, "pipes": 3, "cabinet": 3, "barrier": 6, "tyres": 3, "sacks": 3, "shrub": 12},
-	&"residential": {"wreck": 6, "pallets": 6, "pipes": 6, "cabinet": 3, "barrier": 6, "tyres": 6, "sacks": 3, "shrub": 9},
-	&"park": {"wreck": 0, "pallets": 3, "pipes": 0, "cabinet": 3, "barrier": 9, "tyres": 0, "sacks": 3, "shrub": 22},
-	&"school": {"wreck": 3, "pallets": 6, "pipes": 3, "cabinet": 6, "barrier": 6, "tyres": 3, "sacks": 3, "shrub": 9},
-	&"hospital": {"wreck": 3, "pallets": 3, "pipes": 3, "cabinet": 6, "barrier": 9, "tyres": 3, "sacks": 3, "shrub": 6},
-	&"gas_station": {"wreck": 6, "pallets": 6, "pipes": 6, "cabinet": 6, "barrier": 6, "tyres": 9, "sacks": 6, "shrub": 3},
-	&"police": {"wreck": 6, "pallets": 3, "pipes": 3, "cabinet": 6, "barrier": 9, "tyres": 3, "sacks": 3, "shrub": 6},
-	&"warehouses": {"wreck": 6, "pallets": 12, "pipes": 9, "cabinet": 6, "barrier": 6, "tyres": 9, "sacks": 6, "shrub": 0},
-	&"industrial": {"wreck": 9, "pallets": 9, "pipes": 12, "cabinet": 9, "barrier": 6, "tyres": 12, "sacks": 6, "shrub": 0},
-	&"substation": {"wreck": 3, "pallets": 3, "pipes": 12, "cabinet": 9, "barrier": 9, "tyres": 3, "sacks": 3, "shrub": 0},
-	&"power_station": {"wreck": 3, "pallets": 6, "pipes": 12, "cabinet": 9, "barrier": 9, "tyres": 6, "sacks": 3, "shrub": 0},
+	&"suburbs": {"wreck": 0, "pallets": 0, "pipes": 0, "cabinet": 0, "barrier": 2, "tyres": 0, "sacks": 2, "shrub": 12},
+	&"residential": {"wreck": 2, "pallets": 0, "pipes": 0, "cabinet": 0, "barrier": 2, "tyres": 0, "sacks": 2, "shrub": 9},
+	&"park": {"wreck": 0, "pallets": 0, "pipes": 0, "cabinet": 0, "barrier": 2, "tyres": 0, "sacks": 0, "shrub": 22},
+	&"school": {"wreck": 0, "pallets": 0, "pipes": 0, "cabinet": 0, "barrier": 2, "tyres": 0, "sacks": 0, "shrub": 9},
+	&"hospital": {"wreck": 1, "pallets": 0, "pipes": 0, "cabinet": 0, "barrier": 3, "tyres": 0, "sacks": 2, "shrub": 6},
+	&"gas_station": {"wreck": 2, "pallets": 2, "pipes": 2, "cabinet": 2, "barrier": 3, "tyres": 5, "sacks": 3, "shrub": 3},
+	&"police": {"wreck": 2, "pallets": 0, "pipes": 0, "cabinet": 0, "barrier": 5, "tyres": 0, "sacks": 2, "shrub": 6},
+	&"warehouses": {"wreck": 3, "pallets": 8, "pipes": 5, "cabinet": 3, "barrier": 4, "tyres": 5, "sacks": 4, "shrub": 0},
+	&"industrial": {"wreck": 4, "pallets": 6, "pipes": 8, "cabinet": 4, "barrier": 4, "tyres": 6, "sacks": 4, "shrub": 0},
+	&"substation": {"wreck": 1, "pallets": 1, "pipes": 6, "cabinet": 4, "barrier": 4, "tyres": 2, "sacks": 2, "shrub": 0},
+	&"power_station": {"wreck": 1, "pallets": 2, "pipes": 6, "cabinet": 4, "barrier": 4, "tyres": 3, "sacks": 2, "shrub": 0},
 }
 
 const LOOK := {
@@ -55,10 +56,10 @@ const COURT_STATIONS := [
 	Vector2(0.57, 0.26), Vector2(0.28, 0.69),
 ]
 const WALK_STOCK := {
-	&"park": ["shrub", "sacks"], &"school": ["shrub", "sacks"],
-	&"suburbs": ["shrub", "pallets"], &"residential": ["shrub", "sacks"],
-	&"hospital": ["shrub", "tyres"], &"gas_station": ["tyres", "pipes"],
-	&"police": ["tyres", "sacks"], &"warehouses": ["pallets", "tyres"],
+	&"park": ["shrub"], &"school": ["shrub"],
+	&"suburbs": ["shrub"], &"residential": ["shrub", "sacks"],
+	&"hospital": ["shrub"], &"gas_station": ["tyres"],
+	&"police": ["shrub", "sacks"], &"warehouses": ["pallets", "tyres"],
 	&"industrial": ["pipes", "pallets"], &"substation": ["pipes", "sacks"],
 	&"power_station": ["pipes", "tyres"],
 }
@@ -116,7 +117,8 @@ func set_detail(detail: float) -> void:
 				if piece is MeshInstance3D and piece.mesh != null and piece.mesh.get_aabb().size.length() < 1.0:
 					piece.visibility_range_end = minf(piece.visibility_range_end, 36.0)
 				piece.visibility_range_end_margin = 1.4
-	for micro_name: String in ["Urban_Sacks", "Urban_Tyres", "Urban_Pallets", "Urban_Bollards", "Urban_Shrub"]:
+	# W01: Only non-physical decorative batches hide on Low/Med; solid props stay visible whenever their colliders exist.
+	for micro_name: String in ["Urban_Bollards", "Urban_Shrub"]:
 		var m := get_node_or_null(micro_name) as Node3D
 		if m != null:
 			m.visible = detail >= 2.0
@@ -138,7 +140,8 @@ func _street_clutter(district_id: StringName, sb: Node, clear: Array[Vector2], l
 				continue
 			var pos: Vector3 = sb.road_pos_at(road, minf(length, float(step) * spacing + _rng.randf_range(0.0, 3.0)))
 			var side: float = -1.0 if _rng.randf() < 0.5 else 1.0
-			var off: float = (float(sb.road_width) * 0.5 + 0.85) * side
+			# W11: Place verge clutter strictly outside the sidewalk (>= 1.4 m unobstructed pedestrian corridor).
+			var off: float = (float(sb.road_width) * 0.5 + float(sb.sidewalk_width) + 0.95) * side
 			var at: Vector3
 			var placement_basis := Basis(Vector3.UP, _rng.randf_range(-0.16, 0.16))
 			if String((road as Dictionary).get("dir", "h")) == "h":

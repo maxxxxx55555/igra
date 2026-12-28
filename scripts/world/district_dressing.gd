@@ -60,23 +60,23 @@ const BARREL_COLORS: Array[Color] = [Color("#2a2f33"), Color("#3f2d25")]
 const WET_FILM: float = 0.80
 ## Per district and block: litter, leaves, puddles, crates, barrels, bins.
 const KIT := {
-	&"suburbs": {"litter": 14, "leaves": 15, "puddles": 4, "crates": 3, "barrels": 1, "bins": 4},
-	&"residential": {"litter": 14, "leaves": 10, "puddles": 4, "crates": 3, "barrels": 1, "bins": 4},
-	&"park": {"litter": 8, "leaves": 22, "puddles": 4, "crates": 2, "barrels": 1, "bins": 3},
-	&"school": {"litter": 14, "leaves": 8, "puddles": 4, "crates": 5, "barrels": 1, "bins": 4},
-	&"hospital": {"litter": 13, "leaves": 0, "puddles": 4, "crates": 3, "barrels": 1, "bins": 4},
-	&"gas_station": {"litter": 14, "leaves": 0, "puddles": 4, "crates": 5, "barrels": 5, "bins": 4},
-	&"police": {"litter": 14, "leaves": 0, "puddles": 4, "crates": 5, "barrels": 3, "bins": 4},
-	&"warehouses": {"litter": 14, "leaves": 0, "puddles": 4, "crates": 6, "barrels": 5, "bins": 3},
-	&"industrial": {"litter": 14, "leaves": 0, "puddles": 4, "crates": 5, "barrels": 6, "bins": 3},
-	&"substation": {"litter": 10, "leaves": 0, "puddles": 4, "crates": 3, "barrels": 5, "bins": 2},
-	&"power_station": {"litter": 13, "leaves": 0, "puddles": 4, "crates": 5, "barrels": 5, "bins": 3},
+	&"suburbs": {"litter": 14, "leaves": 15, "puddles": 4, "crates": 0, "barrels": 0, "bins": 2},
+	&"residential": {"litter": 14, "leaves": 10, "puddles": 4, "crates": 0, "barrels": 0, "bins": 2},
+	&"park": {"litter": 8, "leaves": 22, "puddles": 4, "crates": 0, "barrels": 0, "bins": 2},
+	&"school": {"litter": 14, "leaves": 8, "puddles": 4, "crates": 0, "barrels": 0, "bins": 2},
+	&"hospital": {"litter": 13, "leaves": 0, "puddles": 4, "crates": 0, "barrels": 0, "bins": 2},
+	&"gas_station": {"litter": 14, "leaves": 0, "puddles": 4, "crates": 1, "barrels": 2, "bins": 2},
+	&"police": {"litter": 14, "leaves": 0, "puddles": 4, "crates": 0, "barrels": 0, "bins": 2},
+	&"warehouses": {"litter": 14, "leaves": 0, "puddles": 4, "crates": 3, "barrels": 2, "bins": 2},
+	&"industrial": {"litter": 14, "leaves": 0, "puddles": 4, "crates": 2, "barrels": 3, "bins": 2},
+	&"substation": {"litter": 10, "leaves": 0, "puddles": 4, "crates": 0, "barrels": 1, "bins": 1},
+	&"power_station": {"litter": 13, "leaves": 0, "puddles": 4, "crates": 1, "barrels": 2, "bins": 2},
 }
 
 ## The original starter courtyard owns the pickup stands, well seeds and D8
 ## cover colliders. Dress the remaining blueprint only after those are seated.
 const STARTER_HALF_M := 24.0
-const EXTRA_SHARE := 1.20
+const EXTRA_SHARE := 0.35
 const DETAIL_RANGE := {&"Litter": 42.0, &"Puddles": 46.0, &"Crates": 52.0, &"Barrels": 50.0, &"Bins": 48.0, &"Hydrants": 48.0}
 const VIEW_CELL := 12.0
 
@@ -141,6 +141,8 @@ func build(district_id: StringName, sb: Node) -> void:
 	var bins: Array[Transform3D] = []
 	var half := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(district_id))
 	var core := Vector2i((half.min(Vector2.ONE * STARTER_HALF_M) / _grid).floor())
+	var clear_roads: Array[Rect2] = sb.road_footprints() if sb.has_method(&"road_footprints") else []
+	var walk_pad := float(sb.sidewalk_width) + 0.75
 	for cx in range(-core.x, core.x + 1):
 		for cz in range(-core.y, core.y + 1):
 			var centre := Vector3(cx * _grid, 0.0, cz * _grid)
@@ -163,20 +165,22 @@ func build(district_id: StringName, sb: Node) -> void:
 				puddles.append(Transform3D(spread, Vector3(on_road.x, MARKING_TOP_Y + 0.01, on_road.z)))
 			for i in int(kit["crates"]):
 				var at: Vector3 = _solid_spot(centre + _edge_spot())
-				if at == Vector3.INF:
+				if at == Vector3.INF or _in_corridor(at, clear_roads, walk_pad):
 					continue
-				var size: float = _rng.randf_range(0.8, 1.15)
-				crates.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size), Vector3(at.x, GROUND_Y + 0.35 * size, at.z)))
+				var size: float = _rng.randf_range(0.8, 1.08)
+				var yaw := _rng.randf() * TAU
+				crates.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size), Vector3(at.x, GROUND_Y + 0.35 * size, at.z)))
+				# W14: Upper crate shares lower yaw and stays centered (>= 85% overlap).
 				if _rng.randf() < 0.25:
-					crates.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size * 0.8), Vector3(at.x, GROUND_Y + 0.98 * size, at.z)))
+					crates.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size * 0.8), Vector3(at.x, GROUND_Y + 0.98 * size, at.z)))
 			for i in int(kit["barrels"]):
 				var at: Vector3 = _solid_spot(centre + _edge_spot())
-				if at != Vector3.INF:
+				if at != Vector3.INF and not _in_corridor(at, clear_roads, walk_pad):
 					barrels.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), Vector3(at.x, GROUND_Y + 0.45, at.z)))
 					barrel_colors.append(_pick(BARREL_COLORS))
 			for i in int(kit["bins"]):
 				var at: Vector3 = _solid_spot(centre + _road_spot(_rng.randi_range(0, 3), _grid * 0.5 - _walk, _rng.randf_range(-6.0, 6.0), 0.0))
-				if at != Vector3.INF:
+				if at != Vector3.INF and not _in_corridor(at, clear_roads, float(sb.sidewalk_width) + 0.45):
 					bins.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), Vector3(at.x, GROUND_Y, at.z)))
 	var story: Dictionary = _STORY.place(district_id, _STORY.hiding_spots(get_tree()), _clear, _grid)
 	var story_from: Dictionary = {"Crates": crates.size(), "Barrels": barrels.size(), "Bins": bins.size(), "Litter": litter.size()}
@@ -264,7 +268,8 @@ func build(district_id: StringName, sb: Node) -> void:
 	for holder: Node3D in [get_node("ProductionProps"), urban]:
 		for batch in holder.get_children():
 			if batch is MultiMeshInstance3D and batch.name in [&"B9Cars", &"B9Fences", &"B9Cabinets", &"B9Carts", &"Urban_Wreck", &"Urban_Barrier", &"Urban_Cabinet", &"Urban_Pipes", &"Urban_Pallets", &"Urban_Sacks", &"Urban_Tyres"] and batch.has_meta(&"spots"):
-				_Physics.add_solids(holder, batch.multimesh.mesh.get_aabb(), batch.get_meta(&"spots"), batch.name in [&"Urban_Tyres"])
+				var shell: AABB = AABB(Vector3(-2.1, 0.0, -0.9), Vector3(4.2, 1.48, 1.80)) if batch.name == &"B9Cars" else batch.multimesh.mesh.get_aabb()
+				_Physics.add_solids(holder, shell, batch.get_meta(&"spots"), batch.name in [&"Urban_Tyres"])
 				if batch.visibility_range_end <= 0.0:
 					batch.visibility_range_end = 48.0
 					batch.visibility_range_end_margin = 2.5
@@ -278,6 +283,13 @@ func build(district_id: StringName, sb: Node) -> void:
 		EventBus.district_stage_changed.connect(_on_stage_changed)
 	if not EventBus.settings_changed.is_connected(_on_settings_changed):
 		EventBus.settings_changed.connect(_on_settings_changed)
+
+static func _in_corridor(at: Vector3, road_rects: Array[Rect2], pad: float) -> bool:
+	var p := Vector2(at.x, at.z)
+	for r: Rect2 in road_rects:
+		if r.grow(pad).has_point(p):
+			return true
+	return false
 
 func _exit_tree() -> void:
 	if EventBus != null and EventBus.district_stage_changed.is_connected(_on_stage_changed):
@@ -305,8 +317,9 @@ func _apply_graphics_tier(tier: int) -> void:
 	# High; lower tiers use depth fog and Ultra keeps its original size.
 	if high and _fog_plane != null:
 		_fog_plane.size = MOBILE_CARD_M if tier == 2 else FOG_CARD_M
+	# W17: Keep curb-edge organic litter visible on Low/Med/High; only FogCard & non-physical DressingMerged_High gate on High.
 	for child in get_children():
-		if child is Node3D and (child.name == &"Litter" or String(child.name).begins_with("FogCard")
+		if child is Node3D and (String(child.name).begins_with("FogCard")
 				or String(child.name).begins_with("DressingMerged_High")):
 			(child as Node3D).visible = high
 	var lantern := get_node_or_null("RestLantern")
@@ -963,7 +976,8 @@ func _add_rest_spot() -> void:
 
 
 func _compact_static_dressing() -> void:
-	var high_names := ["Urban_Tyres", "Urban_Sacks", "B9Debris"]
+	# W01: Keep all collider-bearing props (Urban_Tyres, Urban_Sacks, Urban_Pallets, B9Carts) in Base so Low/Med never hide solid obstacles.
+	var high_names := ["B9Debris"]
 	var base_nodes: Array[Node] = []
 	var high_nodes: Array[Node] = []
 	var urban := get_node_or_null("UrbanSetDressing")
@@ -1350,8 +1364,8 @@ func _extend_yards(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
 						continue
 				else:
 					var spawn := Vector2(ground.arrival.x, ground.arrival.z)
-					# Small grouped details can stand side by side, but never at the spawn or in an interaction lane.
-					if spot.distance_squared_to(spawn) < 16.0 or not ground._fits(footprint, spot, clear, _Ground.Site.DETAIL):
+					# Small grouped details can stand side by side, but never at the spawn, road, sidewalk, or interaction lane.
+					if spot.distance_squared_to(spawn) < 16.0 or _in_corridor(pose.origin, roads, 1.65) or not ground._fits(footprint, spot, clear, _Ground.Site.DETAIL):
 						continue
 					ground.protect(box)
 					if kind == &"Crates" and yards.size() < group_count:

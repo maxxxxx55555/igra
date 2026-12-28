@@ -111,6 +111,29 @@ func _plain(tint: Color, rough: float) -> StandardMaterial3D:
 	mat.metallic = 0.0
 	return mat
 
+func _add_prim_collider(parent: Node3D, shape: Shape3D, at: Vector3, rot: Vector3) -> void:
+	var host := parent.get_node_or_null("CanonSolids") as StaticBody3D
+	if host == null:
+		host = StaticBody3D.new()
+		host.name = "CanonSolids"
+		host.set_meta(&"tls_b10_solids", true)
+		host.collision_layer = 1
+		host.collision_mask = 0
+		parent.add_child(host)
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	cs.position = at
+	cs.rotation = rot
+	host.add_child(cs)
+
+func _is_solid_part(node_name: String, size: Vector3) -> bool:
+	if maxf(size.x, maxf(size.y, size.z)) < 0.14 or size.y < 0.04:
+		return false
+	for skip in ["Chalk", "Paper", "Grille", "Tuning", "Volume", "Rope", "Cord", "Bulb", "Shade", "Lens", "Antenna", "SpeakerFace"]:
+		if node_name.contains(skip):
+			return false
+	return true
+
 func _box(parent: Node3D, node_name: String, size: Vector3, at: Vector3, mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
@@ -122,6 +145,10 @@ func _box(parent: Node3D, node_name: String, size: Vector3, at: Vector3, mat: Ma
 	mi.rotation = rot
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
+	if _is_solid_part(node_name, size):
+		var col := BoxShape3D.new()
+		col.size = size
+		_add_prim_collider(parent, col, at, rot)
 	return mi
 
 func _tube(parent: Node3D, node_name: String, r: float, h: float, at: Vector3, mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
@@ -139,6 +166,11 @@ func _tube(parent: Node3D, node_name: String, r: float, h: float, at: Vector3, m
 	mi.rotation = rot
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
+	if _is_solid_part(node_name, Vector3(r * 2.0, h, r * 2.0)):
+		var col := CylinderShape3D.new()
+		col.radius = r
+		col.height = h
+		_add_prim_collider(parent, col, at, rot)
 	return mi
 
 func _bulb(parent: Node3D, at: Vector3, glow: Color, energy: float) -> MeshInstance3D:
@@ -405,6 +437,7 @@ const OCHRE := Color("#aa813d")
 
 class _StreetMesh:
 	var st := SurfaceTool.new()
+	var solids: Array[Dictionary] = []
 
 	func _init() -> void:
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -412,7 +445,10 @@ class _StreetMesh:
 	func box(at: Vector3, size: Vector3, paint: Color, turn: Vector3 = Vector3.ZERO) -> void:
 		var mesh := BoxMesh.new()
 		mesh.size = size
-		_PARTS.append_surface_to_tool(st, mesh, 0, Transform3D(Basis.from_euler(turn * (PI / 180.0)), at), paint, true)
+		var xf := Transform3D(Basis.from_euler(turn * (PI / 180.0)), at)
+		_PARTS.append_surface_to_tool(st, mesh, 0, xf, paint, true)
+		if maxf(size.x, maxf(size.y, size.z)) >= 0.14 and minf(size.x, minf(size.y, size.z)) >= 0.035 and at.y + size.y * 0.5 >= 0.10:
+			solids.append({"kind": "box", "size": size, "xf": xf})
 
 	func tube(at: Vector3, radius: float, length: float, paint: Color, axis: Vector3 = Vector3.UP, top: float = -1.0) -> void:
 		var mesh := CylinderMesh.new()
@@ -423,6 +459,9 @@ class _StreetMesh:
 		mesh.rings = 1
 		var xf := Transform3D(Basis(Quaternion(Vector3.UP, axis.normalized())), at)
 		_PARTS.append_surface_to_tool(st, mesh, 0, xf, paint, true)
+		var eff_r := maxf(radius, top if top >= 0.0 else radius)
+		if maxf(eff_r * 2.0, length) >= 0.16 and eff_r >= 0.024:
+			solids.append({"kind": "cyl", "r": eff_r, "h": length, "xf": xf})
 
 	func ring(at: Vector3, radius: float, metal: Color) -> void:
 		var mesh := TorusMesh.new()
@@ -439,6 +478,26 @@ class _StreetMesh:
 		m.material_override = material
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		host.add_child(m)
+		if not solids.is_empty():
+			var body := StaticBody3D.new()
+			body.name = "Solids_" + node_name
+			body.set_meta(&"tls_b10_solids", true)
+			body.collision_layer = 1
+			body.collision_mask = 0
+			for spec: Dictionary in solids:
+				var cs := CollisionShape3D.new()
+				if spec["kind"] == "box":
+					var b := BoxShape3D.new()
+					b.size = spec["size"]
+					cs.shape = b
+				else:
+					var c := CylinderShape3D.new()
+					c.radius = float(spec["r"])
+					c.height = float(spec["h"])
+					cs.shape = c
+				cs.transform = spec["xf"]
+				body.add_child(cs)
+			host.add_child(body)
 
 
 # Keep the original arrival landmark/clearance for player routes. Add a
@@ -956,7 +1015,9 @@ func _upgrade_production(id: StringName) -> void:
 		var batch := get_node_or_null("../ProductionProps/" + child) as MultiMeshInstance3D
 		if batch == null or batch.multimesh == null or batch.multimesh.mesh == null:
 			continue
-		var model := CityStreetProps.fitted_model(_models, slots[child], batch.multimesh.mesh.get_aabb())
+		# W08: Always fit cars to authentic full-scale sedan bounds (4.20 x 1.48 x 1.80 m).
+		var target_box := AABB(Vector3(-2.1, 0.0, -0.9), Vector3(4.2, 1.48, 1.80)) if child == "B9Cars" else batch.multimesh.mesh.get_aabb()
+		var model := CityStreetProps.fitted_model(_models, slots[child], target_box)
 		if model != null:
 			batch.multimesh.mesh = model
 			batch.material_override = null

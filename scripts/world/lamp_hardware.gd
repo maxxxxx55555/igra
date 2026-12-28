@@ -15,19 +15,35 @@ const ARM: Array[Vector3] = [
 	Vector3(0.45, 4.55, 0.0), Vector3(0.75, 4.54, 0.0), Vector3(1.0, 4.5, 0.0), Vector3(1.16, 4.44, 0.0),
 ]
 const WIRE_TOP := Vector3(0.0, 4.3, 0.0)
-const WIRE_REACH := 26.0
+const WIRE_REACH := 20.0
 const WIRE_STEPS := 10
 ## A house is fed from the nearest pole; no pole feeds more than two.
-const DROP_REACH := 21.0
+const DROP_REACH := 19.0
 const DROPS_PER_POLE := 2
 const _WIRE := preload("res://assets/shaders/street_wire.gdshader")
 static var _mesh: ArrayMesh = null
 const DETAIL := preload("res://scripts/overhaul/ProceduralDetailMeshes.gd")
 static var _wire_material: ShaderMaterial = null
 
+static func _hits_building(a: Vector2, b: Vector2, obstacles: Array[Rect2]) -> bool:
+	for rect: Rect2 in obstacles:
+		var inner := rect.grow(-0.08)
+		if not inner.has_area():
+			continue
+		var p0 := inner.position
+		var p1 := Vector2(inner.end.x, inner.position.y)
+		var p2 := inner.end
+		var p3 := Vector2(inner.position.x, inner.end.y)
+		if (Geometry2D.segment_intersects_segment(a, b, p0, p1) != null
+				or Geometry2D.segment_intersects_segment(a, b, p1, p2) != null
+				or Geometry2D.segment_intersects_segment(a, b, p2, p3) != null
+				or Geometry2D.segment_intersects_segment(a, b, p3, p0) != null):
+			return true
+	return false
+
 ## The overhead wires of the owner's reference: every pole strung to its two nearest neighbours within reach, sagging at the middle,
 ## and from the poles to the eaves of the houses, as 1 px lines in one mesh (one draw call a district); null when no two poles are in reach.
-static func wire_mesh(spots: Array[Vector3], houses := PackedVector3Array()) -> ArrayMesh:
+static func wire_mesh(spots: Array[Vector3], houses := PackedVector3Array(), obstacles: Array[Rect2] = []) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_LINES)
 	var strung: Dictionary = {}
@@ -36,7 +52,10 @@ static func wire_mesh(spots: Array[Vector3], houses := PackedVector3Array()) -> 
 		for j: int in spots.size():
 			var d: float = spots[i].distance_to(spots[j])
 			if j != i and d > 4.0 and d < WIRE_REACH:
-				near.append([d, j])
+				var a2 := Vector2(spots[i].x, spots[i].z)
+				var b2 := Vector2(spots[j].x, spots[j].z)
+				if not _hits_building(a2, b2, obstacles):
+					near.append([d, j])
 		near.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 		for pick: Array in near.slice(0, 2):
 			var key := Vector2i(mini(i, pick[1]), maxi(i, pick[1]))
@@ -52,8 +71,12 @@ static func wire_mesh(spots: Array[Vector3], houses := PackedVector3Array()) -> 
 		for i: int in spots.size():
 			var d := (spots[i] + WIRE_TOP).distance_to(eave)
 			if fed[i] < DROPS_PER_POLE and d < reach:
-				best = i
-				reach = d
+				var a2 := Vector2(spots[i].x, spots[i].z)
+				var e2 := Vector2(eave.x, eave.z)
+				var mid2 := a2.lerp(e2, 0.92)
+				if not _hits_building(a2, mid2, obstacles):
+					best = i
+					reach = d
 		if best >= 0:
 			fed[best] += 1
 			_string(st, spots[best] + WIRE_TOP, eave, 0.032 * reach)

@@ -36,45 +36,57 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 	_grid = grid
 	_inner = grid * 0.5 - sb.road_width * 0.5 - sb.sidewalk_width
 	_walk = grid * 0.5 - sb.road_width * 0.5 - sb.sidewalk_width * 0.5
+	var road_rects: Array[Rect2] = sb.road_footprints() if sb.has_method(&"road_footprints") else []
+	var road_pad := float(sb.sidewalk_width) + 0.85
 	var cars: Array[Transform3D] = []
 	var car_colors: Array[Color] = []
 	var cabinets: Array[Transform3D] = []
 	var fences: Array[Transform3D] = []
 	var carts: Array[Transform3D] = []
 	var debris: Array[Transform3D] = []
+	# W02/W06/W07/W08: Place vehicles, utility cabinets, fences, and carts strictly outside
+	# real surveyed road+sidewalk footprints in context-appropriate districts only.
+	var allow_cars := district_id not in [&"park"]
+	var allow_cabinets := district_id in [&"substation", &"power_station", &"industrial", &"gas_station"]
+	var allow_carts := district_id in [&"warehouses", &"industrial"]
+	var allow_fences := district_id in [&"suburbs", &"warehouses", &"industrial", &"substation", &"power_station", &"police"]
+	for road: Dictionary in sb.roads:
+		var h: bool = String(road.get("dir", "h")) == "h"
+		var rlen: float = float(road.get("length", 0.0))
+		if rlen < 12.0:
+			continue
+		var across := Vector3.BACK if h else Vector3.RIGHT
+		var step_dist := clampf(rlen * 0.5 + _rng.randf_range(-4.0, 4.0), 6.0, rlen - 6.0)
+		var base_pos: Vector3 = sb.road_pos_at(road, step_dist)
+		var side: float = -1.0 if _rng.randf() < 0.5 else 1.0
+		var curb_out := float(sb.road_width) * 0.5 + float(sb.sidewalk_width) + 1.35
+		if allow_cars and cars.size() < 4 and _rng.randf() < 0.65:
+			var cat := base_pos + across * side * curb_out
+			var yaw := (0.0 if h else PI * 0.5) + (_rng.randf() - 0.5) * 0.08
+			var half_ext := Vector2(2.2, 1.0) if h else Vector2(1.0, 2.2)
+			if _free_zone(cat, half_ext, CAR_CLEAR_M, road_rects, road_pad):
+				cars.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(cat.x, GROUND_Y, cat.z)))
+				car_colors.append(CAR_COLORS[_rng.randi() % CAR_COLORS.size()])
+		if allow_cabinets and cabinets.size() < 2 and _rng.randf() < 0.45:
+			var uat := base_pos - across * side * (curb_out + 0.5)
+			if _free_zone(uat, Vector2(0.8, 0.8), PROP_CLEAR_M, road_rects, road_pad + 0.2):
+				cabinets.append(Transform3D(Basis(Vector3.UP, 0.0 if h else PI * 0.5), Vector3(uat.x, GROUND_Y, uat.z)))
+		if allow_fences and fences.size() < 4 and _rng.randf() < 0.45:
+			var fat := base_pos + across * side * (curb_out + 2.4)
+			var fext := Vector2(1.8, 0.5) if h else Vector2(0.5, 1.8)
+			if _free_zone(fat, fext, PROP_CLEAR_M, road_rects, road_pad + 0.8):
+				fences.append(Transform3D(Basis(Vector3.UP, 0.0 if h else PI * 0.5), Vector3(fat.x, GROUND_Y, fat.z)))
+		if allow_carts and carts.size() < 2 and _rng.randf() < 0.5:
+			var hat := base_pos - across * side * (curb_out + 1.8)
+			if _free_zone(hat, Vector2(1.2, 0.9), PROP_CLEAR_M, road_rects, road_pad + 0.4):
+				carts.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), Vector3(hat.x, GROUND_Y, hat.z)))
 	for cx in [-1, 0, 1]:
 		for cz in [-1, 0, 1]:
 			var centre := Vector3(cx * grid, 0.0, cz * grid)
-			if (cx + cz) % 2 == 0:
-				var side: int = _rng.randi_range(0, 3)
-				var at := centre + _road_spot(side, _walk + 0.55,
-						_rng.randf_range(-4.5, 4.5), 0.0)
-				if _free(at, CAR_CLEAR_M):
-					var yaw: float = 0.0 if side == 0 or side == 2 else PI * 0.5
-					cars.append(Transform3D(Basis(Vector3.UP, yaw + (_rng.randf() - 0.5) * 0.10),
-							Vector3(at.x, GROUND_Y, at.z)))
-					car_colors.append(CAR_COLORS[_rng.randi() % CAR_COLORS.size()])
-			if cx != 0 or cz != 0:
-				var cs: int = _rng.randi_range(0, 3)
-				var cat := centre + _road_spot(cs, _inner - 0.35,
-						_rng.randf_range(-_inner + 1.0, _inner - 1.0), 0.0)
-				if _free(cat, PROP_CLEAR_M):
-					cabinets.append(Transform3D(Basis(Vector3.UP, float(cs) * PI * 0.5),
-							Vector3(cat.x, GROUND_Y, cat.z)))
-			var fs: int = _rng.randi_range(0, 3)
-			var fat := centre + _road_spot(fs, _inner - 0.25,
-					_rng.randf_range(-_inner + 1.6, _inner - 1.6), 0.0)
-			if _free(fat, PROP_CLEAR_M):
-				fences.append(Transform3D(Basis(Vector3.UP, float(fs) * PI * 0.5),
-						Vector3(fat.x, GROUND_Y, fat.z)))
-			var hat := centre + _spread(_inner - 1.0)
-			if _free(hat, PROP_CLEAR_M):
-				carts.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU),
-						Vector3(hat.x, GROUND_Y, hat.z)))
-			for i in 6:
+			for i in 3:
 				var dat := centre + _spread(_inner - 0.7)
-				if _free(dat, PROP_CLEAR_M):
-					var s: float = _rng.randf_range(0.75, 1.30)
+				if _free_zone(dat, Vector2(0.4, 0.4), PROP_CLEAR_M, road_rects, 0.3):
+					var s: float = _rng.randf_range(0.70, 1.15)
 					debris.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)),
 							Vector3(dat.x, GROUND_Y, dat.z)))
 	_batch("B9Cars", CAR, cars, car_colors, _pbr_mat("rusted_metal", Color(0.29, 0.31, 0.33), 0.42, 0.46, true), true)
@@ -84,8 +96,17 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 	_batch("B9Debris", DEBRIS, debris, [], _pbr_mat("cracked_concrete", Color(0.34, 0.34, 0.32), 0.92, 0.0, false), false)
 	set_detail(float(clampi(int(SettingsManager.get_setting("graphics_tier", 2)), 0, 2)))
 
+func _free_zone(at: Vector3, half_ext: Vector2, margin: float, road_rects: Array[Rect2], road_pad: float) -> bool:
+	if not _free(at, margin):
+		return false
+	var footprint := Rect2(Vector2(at.x, at.z) - half_ext, half_ext * 2.0)
+	for r: Rect2 in road_rects:
+		if footprint.intersects(r.grow(road_pad)):
+			return false
+	return true
+
 func set_detail(detail: float) -> void:
-	for micro_name: String in ["B9Carts", "B9Debris"]:
+	for micro_name: String in ["B9Debris"]:
 		var m := get_node_or_null(micro_name) as Node3D
 		if m != null:
 			m.visible = detail >= 2.0

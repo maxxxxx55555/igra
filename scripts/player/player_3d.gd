@@ -1571,9 +1571,17 @@ const _ViewMotion := preload("res://scripts/weapons/viewmodel_motion.gd")
 
 func _safe_move(delta: float) -> void:
 	var incoming := velocity
+	var horiz := Vector3(incoming.x, 0.0, incoming.z)
 	safe_margin = maxf(safe_margin, 0.045)
 	if (collision_mask & 1) == 0:
 		collision_mask |= 1
+	# P1-A3-05: Smooth curb step-up (<= 0.22 m) when walking/sprinting/crouching across raised curbs.
+	var was_floor := is_on_floor()
+	if was_floor and horiz.length_squared() > 0.04 and test_move(global_transform, horiz * maxf(delta, 0.016)):
+		var lifted := global_transform
+		lifted.origin.y += 0.22
+		if not test_move(global_transform, Vector3.UP * 0.22) and not test_move(lifted, horiz * maxf(delta, 0.016)):
+			global_position.y += 0.22
 	if _collision_guard != null and is_instance_valid(_collision_guard):
 		_collision_guard.move_guarded(self, velocity, delta)
 	else:
@@ -2562,21 +2570,38 @@ func toggle_hiding(spot: Node3D) -> void:
 	else:
 		_enter_hiding(spot)
 
+var _hide_tween: Tween = null
+const HIDE_TRANSITION_SEC: float = 0.22
+
+func _cancel_hide_tween() -> void:
+	if _hide_tween != null and _hide_tween.is_valid():
+		_hide_tween.kill()
+	_hide_tween = null
+
 func _enter_hiding(spot: Node3D) -> void:
 	if spot == null or not is_instance_valid(spot):
 		return
 	if spot.has_method("enter") and not spot.call("enter", self):
 		return
+	_cancel_hide_tween()
 	_before_hiding = global_position
 	_hiding_spot = spot
 	_in_hiding = true
 	can_move = false
 	velocity = Vector3.ZERO
-	global_position = Vector3(spot.global_position.x, global_position.y, spot.global_position.z)
+	var target_pos := Vector3(spot.global_position.x, global_position.y, spot.global_position.z)
+	var quiet := bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false))
+	# P1-A3-07: Smooth 0.22s approach into shelter instead of 1-frame snap.
+	if quiet or not is_physics_processing() or not is_inside_tree():
+		global_position = target_pos
+	else:
+		_hide_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		_hide_tween.tween_property(self, "global_position", target_pos, HIDE_TRANSITION_SEC).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	visibility = 0.0
 	EventBus.player_hiding_changed.emit(true)
 
 func _exit_hiding(step_out: bool = true) -> void:
+	_cancel_hide_tween()
 	if is_instance_valid(_hiding_spot):
 		if _hiding_spot is HidingSpot:
 			_hiding_spot.exit(step_out and _hiding_spot.is_inside_tree())

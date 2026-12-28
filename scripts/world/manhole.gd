@@ -23,8 +23,13 @@ var _in_tunnel := false
 var _spent: bool = false
 var _opened_dynamically: bool = false
 const RESCUE_SECONDS := 6.0
+const DROP_SEC := 0.48
 const ASCENT_SEC := 1.68
 const STEP_SEC := 0.56
+var _drop_time := -1.0
+var _drop_start := Vector3.ZERO
+var _drop_end := Vector3.ZERO
+var _drop_restore_move := true
 var _climb_time := -1.0
 var _climb_start := Vector3.ZERO
 var _restore_move := false
@@ -84,6 +89,7 @@ func open_well_permanently() -> void:
 
 func _ready() -> void:
 	_home = DistrictManager.current_district
+	_drop_time = -1.0
 	set_physics_process(false)
 	if name in [&"Manhole1", &"Manhole2"] and ManholeAmbushDirector.place_roadside_well(self):
 		_mark_hazard()
@@ -365,11 +371,20 @@ func _fall_in(player: CharacterBody3D) -> void:
 	_occupant = player
 	player.add_collision_exception_with(_cap)
 	player.set_meta("well_exit_position", _exit_at)
-	player.global_position = global_position + Vector3(0, BOTTOM, 0)
+	# P1-A3-06: Continuous controlled 0.48s drop into the shaft (zero 4.2m 1-tick teleport).
+	_drop_start = player.global_position
+	_drop_end = global_position + Vector3(0, BOTTOM, 0)
+	_drop_restore_move = player.can_move
+	player.can_move = false
 	player.velocity = Vector3.ZERO
 	player.global_rotation.y = global_rotation.y + PI  # face to face with the ladder
 	player.set_meta("inside_well", true)
-	player.reset_physics_interpolation()
+	var quiet_drop := bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false))
+	_drop_time = 0.0 if player.is_physics_processing() and not quiet_drop else -1.0
+	if _drop_time < 0.0:
+		player.global_position = _drop_end
+		player.can_move = _drop_restore_move
+		player.reset_physics_interpolation()
 	_rescue_remaining = RESCUE_SECONDS
 	set_physics_process(true)
 	if not InputService.jump_requested.is_connected(_request_climb):
@@ -425,6 +440,16 @@ func _physics_process(delta: float) -> void:
 	if not _can_act():
 		_release_shaft()
 		return
+	if _drop_time >= 0.0:
+		_drop_time += delta
+		var dt := clampf(_drop_time / DROP_SEC, 0.0, 1.0)
+		var ease_t := dt * dt
+		_occupant.global_position = _drop_start.lerp(_drop_end, ease_t)
+		if dt >= 1.0:
+			_drop_time = -1.0
+			_occupant.can_move = _drop_restore_move
+			_occupant.reset_physics_interpolation()
+		return
 	if _climb_time >= 0.0:
 		_advance_climb(delta)
 		return
@@ -439,6 +464,7 @@ func _physics_process(delta: float) -> void:
 		_climb_out()
 
 func _disarm_rescue() -> void:
+	_drop_time = -1.0
 	set_physics_process(false)
 	_rescue_remaining = 0.0
 	if InputService.interact_requested.is_connected(_escape_if_unfocused):
@@ -487,8 +513,11 @@ func _advance_climb(delta: float) -> void:
 		var pose := _climb_start.lerp(rim, ascent)
 		if _bob:
 			pose.y += 0.027 * sin(ascent * TAU * 7.0)
+			# Subtle rhythmic ladder-rung sway & pitch nod matching visible rung grips.
+			player.rotation.z = 0.018 * sin(ascent * TAU * 4.0)
 		player.global_position = pose
 		return
+	player.rotation.z = 0.0
 	var step := smoothstep(0.0, STEP_SEC, _climb_time - ASCENT_SEC)
 	var landing := rim.lerp(_exit_at, step)
 	landing.y += 0.075 * sin(PI * step)

@@ -238,8 +238,14 @@ func exit(step_out: bool = true) -> void:
 	if player.tree_exiting.is_connected(_release):
 		player.tree_exiting.disconnect(_release)
 	if destination.is_finite() and (step_out or centered):
-		player.global_position = destination
-		player.reset_physics_interpolation()
+		var quiet_exit := bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false))
+		if quiet_exit or not step_out or not player.is_physics_processing() or not is_inside_tree():
+			player.global_position = destination
+			player.reset_physics_interpolation()
+		else:
+			# P1-A3-07: Smooth 0.20s collision-checked egress; destination was already capsule-swept by _step_out().
+			var tw := player.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+			tw.tween_property(player, "global_position", destination, 0.20).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		if player is CharacterBody3D:
 			player.velocity = Vector3.ZERO
 	if centered and not destination.is_finite() and player is CharacterBody3D:

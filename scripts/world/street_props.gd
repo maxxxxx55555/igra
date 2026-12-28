@@ -336,11 +336,17 @@ static func fitted_model(provider: Script, key: StringName, slot: AABB) -> Mesh:
 	var bounds := source.get_aabb()
 	if not bounds.is_finite() or minf(bounds.size.x, minf(bounds.size.y, bounds.size.z)) < 0.001:
 		return null
-	var ratio := slot.size / bounds.size
+	# W08: Imported vehicles can have their long axis along Z while the slot runs along X.
+	# Rotate the longest horizontal axis to match the slot BEFORE uniform scaling.
+	var axes := Basis.IDENTITY
+	if key in [&"car_sedan", &"car_van"] and (bounds.size.x > bounds.size.z) != (slot.size.x > slot.size.z):
+		axes = Basis(Vector3.UP, PI * 0.5)
+	var turned_bounds := Transform3D(axes, Vector3.ZERO) * bounds
+	var ratio := slot.size / turned_bounds.size
 	var factor := minf(ratio.x, minf(ratio.y, ratio.z))
-	var source_foot := Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z)
+	var source_foot := Vector3(turned_bounds.get_center().x, turned_bounds.position.y, turned_bounds.get_center().z)
 	var target_foot := Vector3(slot.get_center().x, slot.position.y, slot.get_center().z)
-	var fit := Transform3D(Basis.from_scale(Vector3.ONE * factor), target_foot - source_foot * factor)
+	var fit := Transform3D(Basis.from_scale(Vector3.ONE * factor) * axes, target_foot - source_foot * factor)
 	var mesh := ArrayMesh.new()
 	var fallback: Material
 	if provider.has_method(&"get_material_override"):
@@ -784,7 +790,8 @@ func _build_streetlight_multimesh() -> void:
 	add_child(pole_mmi)
 	var wires := MeshInstance3D.new()
 	wires.name = "StreetWires"
-	wires.mesh = _HARDWARE.wire_mesh(_lamp_local_positions, (get_node("Skyline") as CitySkyline).get_cable_anchors())
+	var skyline_node := get_node("Skyline") as CitySkyline
+	wires.mesh = _HARDWARE.wire_mesh(_lamp_local_positions, skyline_node.get_cable_anchors(), skyline_node.get_footprints())
 	wires.material_override = _HARDWARE.wire_material()
 	wires.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(wires)
@@ -1014,13 +1021,16 @@ func _compose_street() -> void:
 			if item is Node3D and get_parent().is_ancestor_of(item):
 				var here := to_local(item.global_position)
 				clear.append(Vector2(here.x, here.z))
-	_bench_positions = _clear_slots(_bench_positions, clear, 2.15)
-	_tree_positions = _clear_slots(_tree_positions, clear, 1.9)
-	_cone_positions = _clear_slots(_cone_positions, clear, 1.9)
+	var streets_ref := get_node(street_builder_path) as StreetBuilder
+	var road_rects: Array[Rect2] = streets_ref.road_footprints() if streets_ref != null else []
+	_bench_positions = _filter_outside_roads(_clear_slots(_bench_positions, clear, 2.15), road_rects, float(streets_ref.sidewalk_width) * 0.5 + 0.45 if streets_ref != null else 0.5)
+	_tree_positions = _filter_outside_roads(_clear_slots(_tree_positions, clear, 1.9), road_rects, 0.45)
+	_cone_positions = _filter_outside_roads(_clear_slots(_cone_positions, clear, 1.9), road_rects, 0.65)
 	match _district_id:
 		&"park":
 			_cone_positions.clear()
 			_plant_avenue(clear)
+			_tree_positions = _filter_outside_roads(_tree_positions, road_rects, 0.45)
 		&"suburbs", &"residential", &"school":
 			_cone_positions.clear()
 			_tree_positions = _spaced(_tree_positions, 3 if _district_id == &"school" else 2)
@@ -1029,16 +1039,30 @@ func _compose_street() -> void:
 		&"hospital", &"police":
 			_bench_positions = _spaced(_bench_positions, 2)
 			_tree_positions = _spaced(_tree_positions, 2 if _district_id == &"hospital" else 3)
-			_cone_positions = _spaced(_cone_positions, 3)
+			_cone_positions = _filter_outside_roads(_spaced(_cone_positions, 3), road_rects, 0.65)
 		&"gas_station", &"warehouses", &"industrial", &"substation", &"power_station":
-			var pitch := 2 if _district_id in [&"gas_station", &"warehouses"] else 3
-			_cone_positions.append_array(_spaced(_tree_positions, pitch))
+			# W09: Never convert road-side tree/bench slots blindly into mid-road rigid bollards.
 			_tree_positions.clear()
 			if _district_id in [&"substation", &"power_station"]:
-				_cone_positions.append_array(_spaced(_bench_positions, pitch))
 				_bench_positions.clear()
 			else:
-				_bench_positions = _spaced(_bench_positions, pitch)
+				_bench_positions = _spaced(_bench_positions, 2 if _district_id in [&"gas_station", &"warehouses"] else 3)
+			_cone_positions = _filter_outside_roads(_cone_positions, road_rects, 0.85)
+
+func _filter_outside_roads(slots: Array[Vector3], road_rects: Array[Rect2], pad: float) -> Array[Vector3]:
+	if road_rects.is_empty():
+		return slots
+	var out: Array[Vector3] = []
+	for at in slots:
+		var xz := Vector2(at.x, at.z)
+		var blocked := false
+		for r: Rect2 in road_rects:
+			if r.grow(pad).has_point(xz):
+				blocked = true
+				break
+		if not blocked:
+			out.append(at)
+	return out
 
 func _clear_slots(slots: Array[Vector3], clear: Array[Vector2], radius: float) -> Array[Vector3]:
 	var result: Array[Vector3] = []

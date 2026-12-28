@@ -501,10 +501,10 @@ func _fill_markings() -> void:
 							continue
 						size.x = 0.68 if style == Stripes.WORN else 0.84
 					Stripes.SCHOOL, Stripes.WARD, Stripes.CIVIC:
-						# Transverse paint at real intersections; subdued dashes between.
+						# W15: Bounded stop bars/crosswalk bands inside the lane (never giant 17m white crosses).
 						var tile := roundi(float(step) * lane_mark_spacing / tile_size)
 						if _on_crossing(r, tile):
-							size = Vector3(0.28, 1.0, 17.0 if style == Stripes.SCHOOL else 13.0)
+							size = Vector3(0.32, 1.0, minf(road_width - 0.8, 5.2))
 						elif step % (4 if style == Stripes.WARD else 3) != 0:
 							continue
 					Stripes.FORECOURT:
@@ -605,6 +605,28 @@ func _fill_curbs() -> void:
 	_curb_mm.multimesh.instance_count = xforms.size()
 	for i in xforms.size():
 		_curb_mm.multimesh.set_instance_transform(i, xforms[i])
+	# P1-A3-05: Emit matching concrete curb colliders aligned to exact rendered kerb_top.
+	if _collision == null:
+		_collision = StaticBody3D.new()
+		_collision.name = "StreetCollision"
+		_collision.collision_layer = 1
+		_collision.collision_mask = 0
+		add_child(_collision)
+	for old in _collision.get_children():
+		if old.has_meta(&"tls_curb_col"):
+			old.free()
+	for i in xforms.size():
+		var xf := xforms[i]
+		var sz := xf.basis.get_scale().abs()
+		var box := BoxShape3D.new()
+		box.size = Vector3(maxf(0.12, sz.x), maxf(0.06, rise), maxf(0.12, sz.z))
+		var cs := CollisionShape3D.new()
+		cs.shape = box
+		cs.position = Vector3(xf.origin.x, kerb_top - box.size.y * 0.5, xf.origin.z)
+		cs.basis = xf.basis.orthonormalized()
+		cs.set_meta(&"surface", &"concrete")
+		cs.set_meta(&"tls_curb_col", true)
+		_collision.add_child(cs)
 
 ## Dark, shallow patches break the tiling of the asphalt without changing its collision or wetness.
 func _fill_damage() -> void:
