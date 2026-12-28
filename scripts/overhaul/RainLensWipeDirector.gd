@@ -144,11 +144,16 @@ func _is_player_sheltered() -> bool:
 	if player == null or not is_instance_valid(player) or not player.is_inside_tree():
 		return true
 	var from := player.global_position + Vector3(0.0, 1.4, 0.0)
-	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, 5.5, 0.0))
-	if player is CollisionObject3D:
-		query.exclude = [(player as CollisionObject3D).get_rid()]
-	var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
-	return not hit.is_empty()
+	var sheltered := from.y < -0.5 or bool(player.get_meta("inside_district_building", false))
+	if not sheltered and player.get_world_3d() != null:
+		var query := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, 9.0, 0.0))
+		query.collision_mask = 1
+		if player is CollisionObject3D:
+			query.exclude = [(player as CollisionObject3D).get_rid()]
+		sheltered = not player.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	player.set_meta(&"tls_sheltered", sheltered)
+	player.set_meta(&"tls_sheltered_ms", Time.get_ticks_msec())
+	return sheltered
 
 
 func _push_wetness() -> void:

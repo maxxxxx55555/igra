@@ -485,7 +485,8 @@ func _update_flashlight_shadows(key: String, value: Variant) -> void:
 		return
 	var quality := int(value) if key == "shadows" else int(SettingsManager.get_setting("shadows", 2))
 	var tier := int(value) if key == "graphics_tier" else int(SettingsManager.get_setting("graphics_tier", 2))
-	flashlight.shadow_enabled = enable_shadows and (OS.has_feature("android") or quality > 0)
+	# PERF-P1-01: Honor explicit Shadows=Off on Android so players can disable real-time torch shadows.
+	flashlight.shadow_enabled = enable_shadows and quality > 0
 	# Keep solid architecture and actors. A second pass over the entire
 	# skyline and pole batches is reserved for desktop Ultra.
 	flashlight.shadow_caster_mask = ShadowAndRestorationRig.ALL_CASTER_LAYERS if quality >= 2 and tier > 2 else ShadowAndRestorationRig.WORLD_CASTER_LAYER
@@ -1667,15 +1668,23 @@ func try_use_inventory_item(data: ItemData) -> bool:
 func publish_inventory_item_use(data: ItemData) -> void:
 	# The HUD has just received item_consumed, allowing it to compare its
 	# displayed pre-heal HP before the normal meter change.
+	var hands := get_tree().root.find_child("FirstPersonHandsRig", true, false)
+	if hands != null and hands.has_method("trigger_use_gesture") and data.id not in [&"firework", &"molotov", &"rag_cloth"]:
+		hands.call("trigger_use_gesture", &"use", 0.22)
 	match data.effect:
 		ItemData.Effect.HEAL:
 			EventBus.player_health_changed.emit(hp / stats.max_hp)
+			var heal_sfx := "res://assets/audio/sfx/ui_heal_soft.ogg"
+			if ResourceLoader.exists(heal_sfx):
+				AudioManager.play_sfx(load(heal_sfx) as AudioStream, -10.0)
 		ItemData.Effect.RECHARGE:
 			EventBus.player_battery_changed.emit(battery / battery_max)
 			_sync_battery_power()
+			AudioManager.play_sfx(_STROBE_DISCHARGE, -12.0)
 		ItemData.Effect.CAPACITY:
 			refresh_battery_max()
 			EventBus.inventory_notice.emit(LocalizationManager.tf("CAPACITY_UP", [int(data.effect_value)]))
+			AudioManager.play_sfx(_UV_DISCHARGE, -10.0)
 
 
 const _LOCK_DOOR := preload("res://scripts/gameplay/door.gd")
@@ -1963,6 +1972,9 @@ func _throw_tactical_item(id: StringName) -> bool:
 	effect.name = effect_name
 	effect.configure(id, from, landing, bool(SettingsManager.get_setting("reduce_flash", false)))
 	district.add_child(effect)
+	var hands := get_tree().root.find_child("FirstPersonHandsRig", true, false)
+	if hands != null and hands.has_method("trigger_use_gesture"):
+		hands.call("trigger_use_gesture", &"throw", 0.22)
 	return true
 
 
@@ -1977,6 +1989,7 @@ class TacticalThrow extends Node3D:
 	const _CRACK := preload("res://assets/audio/sfx/shot_heavy.ogg")
 	const _SIZZLE := _UV_DISCHARGE
 	const _EMBER := preload("res://assets/textures/fx/ember.webp")
+	const _PICKUPS := preload("res://scripts/art/pickup_meshes.gd")
 
 	var _from: Vector3
 	var _landing: Vector3
@@ -1998,17 +2011,14 @@ class TacticalThrow extends Node3D:
 	func _ready() -> void:
 		process_mode = Node.PROCESS_MODE_PAUSABLE
 		global_position = _from
-		var shell := CylinderMesh.new()
-		shell.top_radius = 0.055
-		shell.bottom_radius = 0.075
-		shell.height = 0.23
-		shell.radial_segments = 8
-		var coat := StandardMaterial3D.new()
-		coat.albedo_color = Color("#a88856") if _flare else Color("#547964")
-		coat.metallic = 0.45
-		shell.material = coat
+		# P1-04.06: Reuse authentic firework rocket / Molotov bottle+rag pickup meshes in flight.
+		var throw_id: StringName = &"firework" if _flare else &"molotov"
 		_casing = MeshInstance3D.new()
-		_casing.mesh = shell
+		_casing.mesh = _PICKUPS.mesh_for(throw_id)
+		var mats: Array[Material] = _PICKUPS.materials_for(throw_id)
+		for s in _casing.mesh.get_surface_count():
+			_casing.set_surface_override_material(s, mats[s])
+		_casing.scale = Vector3.ONE * 1.15
 		_casing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_casing)
 		EventBus.game_state_changed.connect(_on_game_state)
@@ -2032,8 +2042,9 @@ class TacticalThrow extends Node3D:
 			return
 		var duration := FLARE_SEC if _flare else POOL_SEC
 		var fade := 1.0 - smoothstep(duration * 0.62, duration, _age)
-		_light.light_energy = (0.52 if _calm else 1.25) * fade
-		_ember_material.albedo_color.a = (0.52 if _calm else 0.76) * fade
+		var pulse := 0.88 + 0.12 * sin(_age * 19.0)
+		_light.light_energy = (0.52 if _calm else 1.25) * fade * pulse
+		_ember_material.albedo_color.a = (0.58 if _calm else 0.84) * fade * (0.90 + 0.10 * pulse)
 		if _flare:
 			if _pulse == 0 and _age >= 0.22:
 				_pulse = 1
@@ -2066,26 +2077,46 @@ class TacticalThrow extends Node3D:
 			EventBus.noise_emitted.emit(Vector2(_landing.x, _landing.z), LURE_M)
 
 	func _embers() -> void:
+		# VIS-P1-03: Grounded flame tongues + scorch base pool rooted on asphalt (zero floating dot grid).
 		_ember_material = StandardMaterial3D.new()
 		_ember_material.albedo_texture = _EMBER
 		_ember_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_ember_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_ember_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		_ember_material.albedo_color = Color(1.0, 0.68, 0.37, 0.52 if _calm else 0.76)
-		var quad := QuadMesh.new()
-		quad.size = Vector2.ONE * (0.20 if _flare else 0.65)
-		quad.material = _ember_material
-		var sparks := MultiMesh.new()
-		sparks.transform_format = MultiMesh.TRANSFORM_3D
-		sparks.mesh = quad
-		sparks.instance_count = 10
-		for i in sparks.instance_count:
+		_ember_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_ember_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_ember_material.albedo_color = Color(1.0, 0.58, 0.24, 0.58 if _calm else 0.84)
+		var pool_mesh := QuadMesh.new()
+		pool_mesh.size = Vector2.ONE * (0.55 if _flare else POOL_RADIUS * 1.65)
+		pool_mesh.orientation = PlaneMesh.FACE_Y
+		var pool_mat := StandardMaterial3D.new()
+		pool_mat.albedo_texture = _EMBER
+		pool_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pool_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pool_mat.albedo_color = Color(0.95, 0.36, 0.08, 0.42 if _calm else 0.62)
+		pool_mesh.material = pool_mat
+		var base_pool := MeshInstance3D.new()
+		base_pool.mesh = pool_mesh
+		base_pool.position.y = 0.035
+		base_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(base_pool)
+		var tongue := QuadMesh.new()
+		tongue.size = Vector2(0.18, 0.32) if _flare else Vector2(0.46, 0.56)
+		tongue.material = _ember_material
+		var flames := MultiMesh.new()
+		flames.transform_format = MultiMesh.TRANSFORM_3D
+		flames.mesh = tongue
+		flames.instance_count = 6 if _flare else 12
+		for i in flames.instance_count:
 			var angle := float(i) * 2.39996
-			var r := sqrt(float(i) / 9.0) * (0.72 if _flare else POOL_RADIUS * 0.87)
-			var y := (0.4 + 0.15 * float(i % 4)) if _flare else (0.26 + 0.08 * float(i % 4))
-			sparks.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(cos(angle) * r, y, sin(angle) * r)))
+			var dist := sqrt(float(i) / maxf(1.0, float(flames.instance_count - 1)))
+			var r := dist * (0.28 if _flare else POOL_RADIUS * 0.68)
+			var h_scale := lerpf(1.15, 0.52, dist) * (0.9 + 0.2 * float(i % 3))
+			var w_scale := lerpf(1.05, 0.72, dist)
+			var b := Basis(Vector3.UP, angle + 0.4 * float(i % 2)).scaled(Vector3(w_scale, h_scale, w_scale))
+			var y := 0.02 + tongue.size.y * 0.45 * h_scale
+			flames.set_instance_transform(i, Transform3D(b, Vector3(cos(angle) * r, y, sin(angle) * r)))
 		var batch := MultiMeshInstance3D.new()
-		batch.multimesh = sparks
+		batch.multimesh = flames
 		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(batch)
 
@@ -2293,7 +2324,8 @@ func _on_attack_input() -> void:
 	if not is_instance_valid(_weapons) or _attack_phase != "none":
 		return
 	var weapon := _weapons.get_current_weapon()
-	if weapon == null or weapon.current_ammo <= 0:
+	# P1-04.03: Empty mag with reserve ammo triggers reload (same policy as _hold_fire); melee only when truly empty/unarmed.
+	if weapon == null or (weapon.current_ammo <= 0 and _weapons.reserve() <= 0 and not weapon.is_reloading()):
 		trigger_melee()
 	elif gameplay_active and _stun_timer <= 0.0:
 		_weapons.fire()
@@ -2304,7 +2336,11 @@ func _hold_fire() -> void:
 	if _attack_phase != "none" or not is_instance_valid(_weapons):
 		return
 	var weapon := _weapons.get_current_weapon()
-	if weapon != null and weapon.automatic and _stun_timer <= 0.0:
+	if weapon == null or _stun_timer > 0.0:
+		return
+	if weapon.current_ammo <= 0 and _weapons.reserve() <= 0 and not weapon.is_reloading():
+		trigger_melee()
+	elif weapon.automatic:
 		_weapons.fire()
 
 
@@ -2346,6 +2382,7 @@ func _tick_attack(delta: float) -> void:
 				_attack_phase = "active"
 				_attack_timer = cd2["active"]
 				_combo_count += 1
+				_play_melee_sfx("sfx_melee_whoosh.ogg", -9.0)
 
 		"active":
 			_swing_hits()
@@ -2392,16 +2429,32 @@ func _swing_hits() -> void:
 	var nearest: Node3D = null
 	var prop: RigidBody3D
 	var closest := INF
+	var aim_fwd := -global_basis.z
+	aim_fwd.y = 0.0
+	if aim_fwd.length_squared() < 0.0001:
+		aim_fwd = Vector3.FORWARD
+	else:
+		aim_fwd = aim_fwd.normalized()
+	var nearest_dist := INF
 	for hit in get_world_3d().direct_space_state.intersect_shape(_melee_query, MELEE_MAX_RESULTS):
 		var body := hit["collider"] as Node3D
-		if body is RigidBody3D and body.is_in_group(&"physics_props"):
-			var to_prop := body.global_position - global_position
-			if to_prop.length_squared() < closest and -global_basis.z.dot(to_prop.normalized()) > 0.35 and _action_clear(body):
-				prop = body
-				closest = to_prop.length_squared()
+		if body == null:
 			continue
-		if body != null and body.has_method("take_damage") and (nearest == null or body.global_position.distance_squared_to(global_position) < nearest.global_position.distance_squared_to(global_position)) and _action_clear(body):
+		var to_target := body.global_position - global_position
+		var dist_sq := to_target.length_squared()
+		var flat := Vector3(to_target.x, 0.0, to_target.z)
+		# P1-04.02: Enforce forward melee arc consistently for both enemies and props (never hit behind player).
+		var in_arc := flat.length_squared() < 0.04 or aim_fwd.dot(flat.normalized()) > 0.25
+		if not in_arc:
+			continue
+		if body is RigidBody3D and body.is_in_group(&"physics_props"):
+			if dist_sq < closest and _action_clear(body):
+				prop = body
+				closest = dist_sq
+			continue
+		if body.has_method("take_damage") and dist_sq < nearest_dist and _action_clear(body):
 			nearest = body
+			nearest_dist = dist_sq
 	if nearest != null:
 		var enemy := nearest as BaseMonster
 		var before := enemy.hp if enemy != null else 0.0
@@ -2418,7 +2471,17 @@ func _swing_hits() -> void:
 		push.y = 0.0
 		prop.strike((push.normalized() + Vector3.UP * 0.15) * 32.0, prop.global_position + Vector3.UP * 0.24)
 		_EffectPool.contact(prop, -1, prop.global_position + Vector3.UP * 0.24, -push.normalized())
+		_play_melee_sfx("sfx_melee_hit_metal.ogg", -7.0)
 		_pulse(16)
+
+func _play_melee_sfx(filename: String, vol_db: float) -> void:
+	# AUD-P1-03: Organic melee swing whoosh and iron/flesh contact foley.
+	var path := "res://assets/audio/sfx/" + filename
+	if not ResourceLoader.exists(path):
+		return
+	var stream := load(path) as AudioStream
+	if stream != null and is_instance_valid(AudioManager):
+		AudioManager.play_sound_3d(stream, global_position, vol_db, &"Combat")
 
 func _on_attack_hit(body: Node) -> void:
 	if _attack_phase != "active":
@@ -2442,6 +2505,7 @@ func _on_attack_hit(body: Node) -> void:
 			from_behind = 1.5
 	var final_dmg: float = cd3["dmg"] * (1.0 + bonus) * from_behind * NewGamePlus.get_player_damage_multiplier()
 	body.take_damage(final_dmg, global_position, EnemyRosterData.DamageType.BLUNT)
+	_play_melee_sfx("sfx_melee_hit_flesh.ogg", -6.0)
 	if cd3["knockback"] > 0.0 and body is Node3D:
 		var kb_dir: Vector3 = (body.global_position - global_position).normalized()
 		kb_dir.y = 0.0
@@ -2822,6 +2886,7 @@ func apply_dot(amount: float, _type: EnemyRosterData.DamageType = EnemyRosterDat
 
 func _exit_tree() -> void:
 	_cancel_pulses()
+	_cancel_hide_tween()
 	if is_instance_valid(BillingService) and BillingService.entitlements_changed.is_connected(refresh_shop_flashlight_upgrades):
 		BillingService.entitlements_changed.disconnect(refresh_shop_flashlight_upgrades)
 	if not is_instance_valid(SecurityVault):

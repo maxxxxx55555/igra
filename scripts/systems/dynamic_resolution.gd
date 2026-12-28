@@ -17,6 +17,9 @@ const FLIP_SEC: float = 30.0
 const MAX_FRAME_DELTA: float = 0.25
 
 const WINDOW_FRAMES := 90
+const EMERGENCY_FLOOR := 0.55
+const EMERGENCY_SEC := 2.8
+var _emergency_for := 0.0
 var _samples := 0
 var _slow := 0
 var _fast := 0
@@ -100,6 +103,7 @@ func _step_android(frame_seconds: float) -> void:
 		_slow = 0
 		_fast = 0
 		_fast_windows = 0
+		_emergency_for = 0.0
 		if not enabled or _sample_cap != Engine.max_fps:
 			_recovery_windows = 2
 			_since_lift = FLIP_SEC
@@ -116,6 +120,23 @@ func _step_android(frame_seconds: float) -> void:
 	var target := 1.0 / maxf(30.0, float(_sample_cap if _sample_cap > 0 else 60))
 	var seconds := minf(frame_seconds, MAX_FRAME_DELTA)
 	_since_lift += seconds
+	# PERF-P1-02: Fast time-based rescue below Low 0.68 down to 0.55 if sustained < 20 FPS (~2.8s vs 15s at 6 FPS).
+	if frame_seconds > 0.050:
+		_emergency_for += seconds
+		if _emergency_for >= EMERGENCY_SEC:
+			_emergency_for = 0.0
+			var vp_em := get_viewport()
+			if vp_em != null and vp_em.scaling_3d_scale > EMERGENCY_FLOOR + 0.005:
+				vp_em.scaling_3d_scale = maxf(EMERGENCY_FLOOR, vp_em.scaling_3d_scale - 0.065)
+				_android_adjusted = true
+				_recovery_windows = mini(8, _recovery_windows * 2)
+				_since_lift = FLIP_SEC
+				_samples = 0
+				_slow = 0
+				_fast = 0
+				return
+	else:
+		_emergency_for = maxf(0.0, _emergency_for - seconds * 0.5)
 	_samples += 1
 	_slow += int(seconds > target * 1.12)
 	_fast += int(seconds < target * 1.04)
@@ -135,7 +156,7 @@ func _step_android(frame_seconds: float) -> void:
 	if vp == null:
 		return
 	var ceiling := minf(float(SettingsManager.get_setting("render_scale", 1.0)), 1.0)
-	var next := clampf(vp.scaling_3d_scale + change, minf(0.78, ceiling), ceiling)
+	var next := clampf(vp.scaling_3d_scale + change, minf(EMERGENCY_FLOOR, ceiling), ceiling)
 	if not is_equal_approx(next, vp.scaling_3d_scale):
 		_fast_windows = 0
 		# A failed lift buys a longer quiet period. Keep the next drop immediate.

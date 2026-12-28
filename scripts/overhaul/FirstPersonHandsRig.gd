@@ -20,6 +20,12 @@ const _DUST_STRENGTH := 0.10
 var _player: Node3D = null
 var _cam: Camera3D = null
 var _torch_node: Node3D = null
+var _pipe_node: Node3D = null
+var _pipe_mat: StandardMaterial3D = null
+var _tape_mat: StandardMaterial3D = null
+var _use_gesture_t: float = 0.0
+var _use_gesture_dur: float = 0.0
+var _use_gesture_kind: StringName = &""
 var _rag_node: MeshInstance3D = null
 var _cone_mesh: MeshInstance3D = null
 var _body_mat: ShaderMaterial = null
@@ -112,6 +118,8 @@ func setup(player_node: Node3D) -> void:
 		eb.connect("flashlight_state_changed", _on_flashlight_state_changed)
 	if _torch_node == null:
 		_build_torch()
+	if _pipe_node == null:
+		_build_pipe()
 	if _rag_node == null:
 		_build_rag()
 	_sync_fill()
@@ -168,6 +176,9 @@ func _exit_tree() -> void:
 	_cone_mat = null
 	_cone_mesh = null
 	_torch_node = null
+	_pipe_node = null
+	_pipe_mat = null
+	_tape_mat = null
 	_rag_node = null
 	_player = null
 	_cam = null
@@ -340,6 +351,74 @@ func _key(st: SurfaceTool, size: Vector3, at: Vector3, ink: Color) -> void:
 		st.add_vertex(at + points[i])
 
 
+func _build_pipe() -> void:
+	# P1-04.01: Weathered Soviet iron pipe viewmodel matching Slot 1 Melee icon.
+	_pipe_node = Node3D.new()
+	_pipe_node.name = "HeldIronPipe"
+	var pbr := preload("res://scripts/world/pbr_sets.gd")
+	_pipe_mat = StandardMaterial3D.new()
+	pbr.apply(_pipe_mat, "rusted_metal")
+	_pipe_mat.albedo_color = Color(0.28, 0.27, 0.26)
+	_pipe_mat.metallic = 0.42
+	_pipe_mat.metallic_specular = 0.26
+	_pipe_mat.roughness = 0.68
+	_pipe_mat.uv1_scale = Vector3(1.8, 1.8, 1.8)
+	_tape_mat = StandardMaterial3D.new()
+	_tape_mat.albedo_color = Color(0.24, 0.22, 0.19)
+	_tape_mat.roughness = 0.96
+	_tape_mat.metallic = 0.0
+	var shaft_m := CylinderMesh.new()
+	shaft_m.top_radius = 0.0155
+	shaft_m.bottom_radius = 0.0155
+	shaft_m.height = 0.36
+	shaft_m.radial_segments = 12
+	shaft_m.material = _pipe_mat
+	var shaft := MeshInstance3D.new()
+	shaft.name = "PipeShaft"
+	shaft.mesh = shaft_m
+	shaft.position = Vector3(0.0, 0.11, 0.0)
+	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shaft.layers = 2
+	_pipe_node.add_child(shaft)
+	var head_m := CylinderMesh.new()
+	head_m.top_radius = 0.0215
+	head_m.bottom_radius = 0.0215
+	head_m.height = 0.058
+	head_m.radial_segments = 12
+	head_m.material = _pipe_mat
+	var head := MeshInstance3D.new()
+	head.name = "PipeCoupler"
+	head.mesh = head_m
+	head.position = Vector3(0.0, 0.275, 0.0)
+	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	head.layers = 2
+	_pipe_node.add_child(head)
+	var grip_m := CylinderMesh.new()
+	grip_m.top_radius = 0.0185
+	grip_m.bottom_radius = 0.0180
+	grip_m.height = 0.13
+	grip_m.radial_segments = 12
+	grip_m.material = _tape_mat
+	var grip := MeshInstance3D.new()
+	grip.name = "PipeGripTape"
+	grip.mesh = grip_m
+	grip.position = Vector3(0.0, -0.015, 0.0)
+	grip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grip.layers = 2
+	_pipe_node.add_child(grip)
+	_pipe_node.visible = false
+	add_child(_pipe_node)
+
+
+func trigger_use_gesture(kind: StringName = &"use", duration_sec: float = 0.24) -> void:
+	# P1-04.06 / P2-04.09: Brief non-blocking hand gesture for throws and consumables.
+	if bool(SettingsManager.get_setting("reduce_camera_motion", false)) or bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		return
+	_use_gesture_kind = kind
+	_use_gesture_dur = maxf(0.12, duration_sec)
+	_use_gesture_t = 0.001
+
+
 func _build_rag() -> void:
 	_rag_node = MeshInstance3D.new()
 	_rag_node.name = "HeldRag"
@@ -473,36 +552,61 @@ func _process(delta: float) -> void:
 				_pullback_target = 0.0
 	_pullback = lerpf(_pullback, _pullback_target, 1.0 - exp(-delta * 14.0))
 
+	var gest_dip := 0.0
+	var gest_fwd := 0.0
+	if _use_gesture_t > 0.0:
+		_use_gesture_t += delta
+		var gp := clampf(_use_gesture_t / maxf(0.01, _use_gesture_dur), 0.0, 1.0)
+		var gbell := sin(gp * PI)
+		gest_dip = 0.08 * gbell
+		gest_fwd = 0.11 * gbell if _use_gesture_kind == &"throw" else -0.03 * gbell
+		if gp >= 1.0:
+			_use_gesture_t = 0.0
+	if _pipe_node != null:
+		var show_pipe := _wipe_t <= 0.0 and not armed
+		_pipe_node.visible = show_pipe
+		if show_pipe:
+			var aspect_p := get_viewport().get_visible_rect().size.aspect()
+			var p_at := Vector3(0.285 * clampf(aspect_p * 0.5, 0.82, 1.08), -0.325 - gest_dip * 0.6, -0.375 - gest_fwd * 0.5) + bob * 0.85
+			p_at += Vector3(-0.165 * _swing, 0.085 * _swing, -0.085 * _swing)
+			p_at += Vector3(-lag_euler.y * 0.11, lag_euler.x * 0.09, _pullback * 0.5)
+			p_at.y += _drop * 0.75
+			var p_rot := Vector3(-0.62, 0.28, 0.52)
+			p_rot += Vector3(lag_euler.x * 0.65, lag_euler.y * 0.65, roll * 0.8)
+			p_rot += Vector3(-0.88 * _swing, 0.36 * _swing, 0.68 * _swing)
+			var p_depth := tan(deg_to_rad(_HOLD_LENS)) / tan(deg_to_rad(_cam.fov) * 0.5)
+			_pipe_node.transform = Transform3D(Basis.from_scale(Vector3(1.0, 1.0, p_depth))) * Transform3D(Basis.from_euler(p_rot), p_at)
 	if _torch_node != null:
 		var fl_on: bool = bool(_player.get("flashlight_enabled")) if "flashlight_enabled" in _player else _signal_fl_on
 		_signal_fl_on = fl_on
-		_torch_node.visible = _wipe_t <= 0.0 and not armed
+		# Off-hand left patrol torch while Slot 1 iron pipe owns the right hand.
+		_torch_node.visible = _wipe_t <= 0.0 and not armed and fl_on
 		_update_bezel(fl_on, reduce_flash, calm, delta)
 
 		# A narrow tablet brings its edge in and the torch with it; a long phone gives it a little more room.
 		var aspect := get_viewport().get_visible_rect().size.aspect()
 		var run := 0.0 if calm else _sprint_blend
-		var at := _HOLD + bob
+		var at := Vector3(-_HOLD.x * 1.12, _HOLD.y - 0.024 - gest_dip * 0.5, _HOLD.z - gest_fwd * 0.4) + bob
 		at.x *= clampf(aspect * 0.5, 0.80, 1.10)
 		if is_instance_valid(_weapons):
-			at.x += _weapons.slots_over * _CLEAR_SLOTS
-		at += Vector3(-0.014, -0.030, 0.020) * run + Vector3(0.0, _drop, 0.0)
+			at.x -= _weapons.slots_over * _CLEAR_SLOTS * 0.35
+		at += Vector3(0.012, -0.028, 0.018) * run + Vector3(0.0, _drop, 0.0)
 		at += Vector3(-lag_euler.y * 0.13, lag_euler.x * 0.11, 0.0)
-		at += Vector3(-0.082, 0.034, -0.052) * _swing + Vector3(0.0, 0.009, 0.013) * _surge
+		at += Vector3(0.018, 0.008, -0.010) * maxf(0.0, _swing) + Vector3(0.0, 0.009, 0.013) * _surge
 		at.y -= 0.0 if calm else _warning * 0.0035
 		at.z += _pullback
-		at += Vector3(0.075, -0.300, 0.030) * lower
-		var turn := _HOLD_TURN + Vector3(lag_euler.x * 0.75, lag_euler.y * 0.75, lag_euler.z * 0.45 + roll)
+		at += Vector3(-0.075, -0.300, 0.030) * lower
+		var turn := Vector3(_HOLD_TURN.x, -_HOLD_TURN.y * 1.15, -_HOLD_TURN.z) + Vector3(lag_euler.x * 0.75, lag_euler.y * 0.75, lag_euler.z * 0.45 + roll)
 		if not calm:
 			# A hand is never quite still: the lens writes a slow, small loop while the player stands.
 			turn += Vector3(sin(_breath + 0.5) * 0.0070, sin(_breath * 0.5) * 0.0085, sin(_breath * 0.5 + 1.9) * 0.0060) * (1.0 - 0.65 * _stride_blend)
-		turn += Vector3(0.055, 0.150, -0.110) * run + Vector3(-0.60, -0.45, 0.0) * _pullback
-		turn += Vector3(-0.16, 0.22, -0.34) * _swing + Vector3(0.042, 0.0, 0.0) * _surge
+		turn += Vector3(0.055, -0.140, 0.110) * run + Vector3(-0.60, 0.45, 0.0) * _pullback
+		turn += Vector3(0.042, 0.0, 0.0) * _surge
 		turn.x += _drop * 1.6 - 0.55 * lower
 		var kick := _work_switch(calm, delta)
 		at.z -= 0.0060 * kick
-		turn += Vector3(0.034, 0.010, -0.022) * kick
-		at += Basis.from_euler(_HOLD_TURN) * _WRIST - Basis.from_euler(turn) * _WRIST
+		turn += Vector3(0.034, -0.010, 0.022) * kick
+		at += Basis.from_euler(Vector3(_HOLD_TURN.x, -_HOLD_TURN.y * 1.15, -_HOLD_TURN.z)) * _WRIST - Basis.from_euler(turn) * _WRIST
 		# A room narrows the lens. Stretched along the view by as much, the torch keeps its exact outline in the picture.
 		var depth := tan(deg_to_rad(_HOLD_LENS)) / tan(deg_to_rad(_cam.fov) * 0.5)
 		_torch_node.transform = Transform3D(Basis.from_scale(Vector3(1.0, 1.0, depth))) * Transform3D(Basis.from_euler(turn), at)

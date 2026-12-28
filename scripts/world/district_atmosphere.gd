@@ -237,7 +237,9 @@ func _sync_wet_night() -> void:
 		return
 	var active := GameManager.is_playing() and not get_tree().paused
 	_wet_night.stream_paused = not active
-	if active and not _wet_night.playing:
+	# AUD-P2-04: Coordinate wet-night ambience under shelter trim.
+	_wet_night.volume_db = WET_NIGHT_DB + (WeatherSystem.rain_strength() - 0.7) * 8.0 + AudioManager.weather_trim_db
+	if active and not _wet_night.playing and AudioManager.has_voice_room():
 		_wet_night.play()
 
 ## Keep the district hue, not its daytime brightness. The lower stage

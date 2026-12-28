@@ -649,17 +649,24 @@ func _add_solid_ground(bounds: Vector2) -> void:
 	body.collision_mask = 0
 	add_child(body)
 	var reach := bounds + Vector2(12, 12)
-	_add_box(body, Vector3(reach.x * 2.0, GROUND_THICKNESS, reach.y * 2.0), Vector3(0.0, GROUND_TOP - GROUND_THICKNESS * 0.5, 0.0))
+	var yard_surf: StringName = &"concrete"
+	match _district_id:
+		&"suburbs", &"residential", &"park", &"school":
+			yard_surf = &"grass"
+		&"gas_station", &"warehouses", &"industrial", &"substation", &"power_station":
+			yard_surf = &"gravel"
+	_add_box(body, Vector3(reach.x * 2.0, GROUND_THICKNESS, reach.y * 2.0), Vector3(0.0, GROUND_TOP - GROUND_THICKNESS * 0.5, 0.0), yard_surf)
 	for side in [-1.0, 1.0]:
-		_add_box(body, Vector3(WALL_THICKNESS, WALL_HEIGHT, reach.y * 2.0), Vector3(side * bounds.x, WALL_HEIGHT * 0.5, 0.0))
-		_add_box(body, Vector3(reach.x * 2.0, WALL_HEIGHT, WALL_THICKNESS), Vector3(0.0, WALL_HEIGHT * 0.5, side * bounds.y))
+		_add_box(body, Vector3(WALL_THICKNESS, WALL_HEIGHT, reach.y * 2.0), Vector3(side * bounds.x, WALL_HEIGHT * 0.5, 0.0), &"concrete")
+		_add_box(body, Vector3(reach.x * 2.0, WALL_HEIGHT, WALL_THICKNESS), Vector3(0.0, WALL_HEIGHT * 0.5, side * bounds.y), &"concrete")
 
-func _add_box(body: StaticBody3D, size: Vector3, at: Vector3) -> void:
+func _add_box(body: StaticBody3D, size: Vector3, at: Vector3, surface: StringName = &"concrete") -> void:
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size
 	shape.shape = box
 	shape.position = at
+	shape.set_meta(&"surface", surface)
 	body.add_child(shape)
 
 func _set_detail(key: String = "graphics_tier", _value: Variant = null) -> void:

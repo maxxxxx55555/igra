@@ -500,6 +500,9 @@ func _start_bed(deck: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> voi
 	if deck.playing and deck.stream == stream:
 		return
 	deck.stop()
+	# AUD-P1-07: Respect global voice limit before launching a new music bed.
+	if is_instance_valid(AudioManager) and not AudioManager.has_voice_room():
+		AudioManager.ensure_voice_slot()
 	deck.stream = stream
 	deck.volume_db = MUTE_DB
 	deck.pitch_scale = _bed_key() if kind == Mood.AMBIENT else 1.0
@@ -773,13 +776,29 @@ func _nearest_enemy_distance() -> float:
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null or not is_instance_valid(player) or not (player is Node3D):
 		return 1e9
-	var ppos: Vector3 = (player as Node3D).global_position
+	var p3d := player as Node3D
+	var ppos: Vector3 = p3d.global_position
+	var space: PhysicsDirectSpaceState3D = p3d.get_world_3d().direct_space_state if p3d.is_inside_tree() and p3d.get_world_3d() != null else null
 	var best: float = 1e9
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if e is Node3D and is_instance_valid(e):
-			if e.has_method("is_alive") and not e.is_alive():
-				continue
-			best = minf(best, (e as Node3D).global_position.distance_to(ppos))
+		if not (e is Node3D) or not is_instance_valid(e):
+			continue
+		if e.has_method("is_alive") and not e.is_alive():
+			continue
+		var en := e as Node3D
+		var dist := en.global_position.distance_to(ppos)
+		if dist >= best or dist > TENSION_RANGE + 4.0:
+			continue
+		# AUD-P2-05: Only alerted/pursuing mobs or close line-of-sight threats drive battle music.
+		var aware := false
+		if "ai_state" in en and int(en.get("ai_state")) in BaseMonster.COMBAT_STATES:
+			aware = true
+		elif space != null and dist <= 12.0:
+			var ray := PhysicsRayQueryParameters3D.create(ppos + Vector3.UP * 0.6, en.global_position + Vector3.UP * 0.9, 1)
+			var hit := space.intersect_ray(ray)
+			aware = hit.is_empty() or hit.collider == en
+		if aware:
+			best = dist
 	return best
 
 func _on_boss_defeated() -> void:

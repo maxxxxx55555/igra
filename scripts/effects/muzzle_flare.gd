@@ -94,7 +94,8 @@ func fire(pace: float) -> void:
 	_mat.set_shader_parameter(&"shot", float(_shots) * 0.137)
 	_star.rotation.z = float(_shots) * 2.4
 	_star.visible = true
-	_light.visible = int(SettingsManager.get_setting("graphics_tier", 2)) > 0 and int(SettingsManager.get_setting("effects", 2)) > 0
+	# VIS-P1-01: Transient shadow-free muzzle blink (~75ms) fires on Low too unless reduce_flash is on.
+	_light.visible = not dim
 	_show(1.0)
 	set_process(true)
 

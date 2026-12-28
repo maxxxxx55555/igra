@@ -242,6 +242,7 @@ func _play_stream(stream: AudioStream, bus: StringName, volume_db: float = 0.0, 
 		return
 	var p := AudioStreamPlayer.new()
 	p.bus = bus
+	p.set_meta(&"tls_ephemeral", true)
 	if not AudioManager.admit_clip(stream, p):
 		p.free()
 		return

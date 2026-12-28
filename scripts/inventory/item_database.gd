@@ -58,19 +58,8 @@ const _ITEMS: Array = [
 const ICON_DIR: String = "res://assets/textures/items/"
 # Only texture names are shared. Inventory and saves use the original item IDs.
 const ICON_ALIASES := {
-	&"blueprint_backpack_capacity": &"blueprint",
-	&"blueprint_backpack_slots": &"blueprint",
-	&"blueprint_battery_l2": &"blueprint",
-	&"blueprint_enhanced_battery": &"blueprint",
-	&"blueprint_flashlight_battery": &"blueprint",
-	&"blueprint_flashlight_brightness": &"blueprint",
-	&"blueprint_portable_workbench": &"blueprint",
-	&"blueprint_strobe_flashlight": &"blueprint",
-	&"blueprint_uv_flashlight": &"blueprint",
 	&"backpack_l1": &"backpack",
 	&"backpack_l2": &"backpack",
-	&"enhanced_battery": &"battery_l2",
-	&"gear": &"metal",
 }
 var _by_id: Dictionary = {}
 

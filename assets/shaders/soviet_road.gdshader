@@ -132,9 +132,18 @@ void fragment() {
 		if (district_road) {
 			ALBEDO = clamp(texture(albedo_tex, v_xz * 0.42).rgb * tint_color, vec3(0.06), vec3(0.42));
 		} else if (walk) {
-			// One tap, but of the flags themselves: a pavement with its joints, not a grey plane.
-			float grain = paving_grain(texture(tex, v_xz * 0.48).rgb, OUTPUT_IS_SRGB);
-			ALBEDO = paving_tint * grain;
+			// VIS-P2-03: One texture tap, deterministic per-flag atlas cell & half-turn (breaks periodic 2.08m repeat on Low).
+			vec2 slab_uv = v_xz * 0.48;
+			vec2 dx = dFdx(slab_uv);
+			vec2 dy = dFdy(slab_uv);
+			vec2 course = slab_uv * 4.0 + 0.02;
+			course.x += 0.5 * mod(floor(course.y), 2.0);
+			vec2 flag = floor(course);
+			vec2 dice = vec2(hash12(flag + 3.0), hash12(flag + 41.0));
+			float about = fract(dice.x * 7.0) < 0.5 ? 1.0 : -1.0;
+			vec2 flag_uv = (floor(dice * 4.0) + 0.5 + about * (course - flag - 0.5) - 0.02) * 0.25;
+			float grain = paving_grain(textureGrad(tex, flag_uv, dx, dy).rgb, OUTPUT_IS_SRGB);
+			ALBEDO = paving_tint * grain * (0.90 + 0.18 * fract(dice.y * 5.3));
 			ALBEDO *= slab ? mix(0.78, 1.0, smoothstep(0.0, 0.34, verge)) : 1.0 - edge_bevel_ao * (1.0 - smoothstep(0.0, 0.05, verge));
 			ALBEDO = mix(ALBEDO, vec3(OUTPUT_IS_SRGB ? 0.38 : 0.119) * grain, 0.60 * limewash);
 		} else if (paint > 0.5) {

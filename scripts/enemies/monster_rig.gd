@@ -892,8 +892,12 @@ func _react(delta: float) -> void:
 	var finish: Dictionary = _Looks.HIDES.get(_species, {})
 	if finish.has("ember"):
 		var stirred := host != null and host.ai_state in BaseMonster.COMBAT_STATES
-		var want := float(finish["ember"]) * (1.0 if stirred else 0.38) if lit else 0.0
-		_heat = move_toward(_heat, want, delta * float(finish["ember"]) * 2.5)
+		if not lit:
+			# VIS-P1-04: Snap ember to 0 immediately in unlit blackout (zero lingering glow frames).
+			_heat = 0.0
+		else:
+			var want := float(finish["ember"]) * (1.0 if stirred else 0.38)
+			_heat = move_toward(_heat, want, delta * float(finish["ember"]) * 2.5)
 		if not is_equal_approx(_heat, _heat_at):
 			_heat_at = _heat
 			_hide.set_shader_parameter(&"ember", _heat)

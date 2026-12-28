@@ -81,7 +81,7 @@ static func build(
 	var metal_mat: Material = _make_pbr_mat(pbr_shader, Color(0.17, 0.20, 0.21), Color(0.073, 0.085, 0.095), 0.56, 0.42, origin.y + 0.14, 0.0)
 
 	# 1. Raised concrete floor slab (strictly above asphalt y=0 to kill road z-fighting)
-	_solid_box(root, "FloorSlab", Vector3(0.0, 0.08, 0.0), Vector3(w - 0.04, 0.16, d - 0.04), floor_mat, 0.0, true)
+	_solid_box(root, "FloorSlab", Vector3(0.0, 0.08, 0.0), Vector3(w - 0.04, 0.16, d - 0.04), floor_mat, 0.0, true, &"wood")
 	# Entry threshold apron (smooth beveled step from street y=0.02 up to y=0.14)
 	_visual_box(root, "EntryApron", Vector3(0.0, 0.003, d * 0.5 + 0.24), Vector3(DOOR_W + 0.52, 0.012, 0.46), plinth_mat, CULL_DIST, false)
 
@@ -345,7 +345,7 @@ static func _make_pbr_mat(shader: Shader, base_c: Color, grime_c: Color, rough: 
 	return std
 
 
-static func _solid_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material, cull_dist: float, cast_sh: bool) -> StaticBody3D:
+static func _solid_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material, cull_dist: float, cast_sh: bool, surface: StringName = &"concrete") -> StaticBody3D:
 	var body: StaticBody3D = StaticBody3D.new()
 	body.name = node_name
 	body.position = pos
@@ -362,6 +362,7 @@ static func _solid_box(parent: Node3D, node_name: String, pos: Vector3, size: Ve
 	var sh: BoxShape3D = BoxShape3D.new()
 	sh.size = size
 	col.shape = sh
+	col.set_meta(&"surface", surface)
 	body.add_child(col)
 	parent.add_child(body)
 	return body

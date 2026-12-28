@@ -611,6 +611,16 @@ static func _add_solid(batch: _MeshBatcher, col_body: StaticBody3D, mat_key: Str
 	sh.size = size
 	col.shape = sh
 	col.position = pos
+	# AUD-P1-01: Tag physical footstep material directly from authored surface key.
+	var surf: StringName = &"concrete"
+	match mat_key:
+		&"wood":
+			surf = &"wood"
+		&"metal", &"interior_metal":
+			surf = &"metal"
+		&"tile":
+			surf = &"tile"
+	col.set_meta(&"surface", surf)
 	col_body.add_child(col)
 
 

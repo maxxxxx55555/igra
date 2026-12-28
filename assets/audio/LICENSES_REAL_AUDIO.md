@@ -360,3 +360,37 @@ Edited, crossfaded and normalized to 48 kHz Vorbis.
 - `assets/audio/ui/ui_secret_discovery_sting.ogg` — Red Eclipse ambience (CC0-1.0) — https://raw.githubusercontent.com/Robj1925/free-sfx-library/813cc8a0956de622a273504a2d173e1462894e3b/sounds/redeclipse-ambience/eerie_wind.ogg
 - `assets/audio/ui/ui_streak_milestone_sting.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactBell_heavy_000.ogg
 - `assets/audio/ui/ui_streak_milestone_sting.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/handleCoins.ogg
+- `assets/audio/sfx/sfx_melee_whoosh.ogg` — Last Streetlight project (Project original, CC0-1.0 equivalent) — Procedural organic foley, 48 kHz Vorbis
+- `assets/audio/sfx/sfx_melee_hit_flesh.ogg` — Last Streetlight project (Project original, CC0-1.0 equivalent) — Procedural organic foley, 48 kHz Vorbis
+- `assets/audio/sfx/sfx_melee_hit_metal.ogg` — Last Streetlight project (Project original, CC0-1.0 equivalent) — Procedural organic foley, 48 kHz Vorbis
+- `assets/audio/ambience/district_details/gas_station_car_pass.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/gas_station_gravel_crunch.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/hospital_elevator_distant.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/hospital_gurney_wheels.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/hospital_monitor_beep.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/hospital_pa_mumble.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/industrial_pipe_hiss.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/industrial_steam_vent.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/industrial_vent_rattle.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/park_bare_trees_wind.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/park_branch_snap.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/park_leaves_skitter.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/police_boots_concrete.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/police_radio_static.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/police_siren_tail.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/power_station_cooling_fan.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/power_station_hv_whine.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/residential_pipe_creak.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/residential_tv_murmur.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/residential_window_rattle.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/school_bell_echo.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/school_chalk_scratch.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/school_desk_scrape.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/school_locker_slam.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/suburbs_dog_bark.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/suburbs_porch_creak.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/suburbs_wind_leaves.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/warehouses_cargo_impact.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/warehouses_chain_rattle.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/warehouses_forklift_distant.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/warehouses_metal_creak.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)

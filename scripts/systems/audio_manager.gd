@@ -178,12 +178,44 @@ func admit_warning(host: Node) -> bool:
 			return false
 		if victim is AudioStreamPlayer3D and _is_pooled_voice(victim):
 			_release_voice(victim)
+		elif victim.has_meta(&"tls_ephemeral"):
+			# AUD-P1-06: Dispose evicted non-pooled UI players explicitly (stop() does not emit finished).
+			victim.stop()
+			victim.queue_free()
 		else:
 			victim.stop()
 			if victim is AudioStreamPlayer and victim in _pool:
 				victim.stream = null
 	host.set_meta(&"last_warning_ms", now)
 	$Ducker.duck_warning()
+	return true
+
+## AUD-P1-07: Enforce hard global voice cap before starting persistent beds/stems.
+func ensure_voice_slot() -> bool:
+	if _bg_muted:
+		return false
+	if has_voice_room():
+		return true
+	var victim: Node = null
+	var best_rank := 4
+	for voice in _emitters:
+		if not voice.playing or voice.is_in_group(&"attack_warnings") or voice in [_wind, _rain, _action, _heartbeat, _breath] or _is_music_child(voice):
+			continue
+		var rank := 0 if _is_pooled_voice(voice) else (1 if voice.has_meta(&"tls_ephemeral") else 2)
+		if rank < best_rank or (rank == best_rank and voice.volume_db < victim.volume_db):
+			best_rank = rank
+			victim = voice
+	if victim == null:
+		return false
+	if victim is AudioStreamPlayer3D and _is_pooled_voice(victim):
+		_release_voice(victim)
+	elif victim.has_meta(&"tls_ephemeral"):
+		victim.stop()
+		victim.queue_free()
+	else:
+		victim.stop()
+		if victim is AudioStreamPlayer and victim in _pool:
+			victim.stream = null
 	return true
 
 ## The player's own shot opens a small, quick gap in the score. A monster's warning and a sting go deeper and win over it.

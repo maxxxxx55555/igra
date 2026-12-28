@@ -226,8 +226,8 @@ func build(district_id: StringName, sb: Node) -> void:
 	var story_barrels: Array[Transform3D] = story["barrels"]
 	var story_bins: Array[Transform3D] = story["bins"]
 	var story_colors: Array[Color] = story["barrel_colors"]
-	_fit_furniture(story_barrels, _BARREL, story_colors, _Ground.Site.STORY)
-	_fit_furniture(story_bins, _BIN, none, _Ground.Site.STORY)
+	_fit_furniture(story_barrels, _BARREL, story_colors, _Ground.Site.YARD)
+	_fit_furniture(story_bins, _BIN, none, _Ground.Site.YARD)
 	_fit_furniture(bins, _BIN, none)
 	_fit_furniture(barrels, _BARREL, barrel_colors, _Ground.Site.YARD)
 	story_from["Barrels"] = barrels.size()

@@ -34,6 +34,7 @@ var _climb_time := -1.0
 var _climb_start := Vector3.ZERO
 var _restore_move := false
 var _bob := false
+var _last_rung := -1
 var _stash_frame := -1
 var _rescue_remaining: float = 0.0
 static var _warning_posts: MultiMesh
@@ -247,18 +248,28 @@ static func _make_cast_iron_cover_material() -> StandardMaterial3D:
 
 static func make_well_materials() -> Dictionary:
 	var brick := StandardMaterial3D.new()
-	brick.roughness = 0.94
+	brick.roughness = 0.93
 	var sets := preload("res://scripts/world/pbr_sets.gd")
-	sets.apply(brick, "well_brick")
+	# VIS-P2-02: Use 1024px mortared brick instead of smudgy 256px well_brick streaks.
+	sets.apply(brick, "painted_brick")
 	if brick.albedo_texture == null:
 		sets.apply(brick, "cracked_concrete")
-	brick.albedo_color = Color(0.20, 0.22, 0.20)
+	brick.albedo_color = Color(0.28, 0.25, 0.23)
+	brick.uv1_scale = Vector3.ONE * 0.85
 	var iron := StandardMaterial3D.new()
 	sets.apply(iron, "manhole_cast_iron")
 	iron.albedo_color = Color(0.26, 0.30, 0.29)
 	iron.metallic = 0.52
 	iron.roughness = 0.54
 	iron.uv1_scale = Vector3.ONE * 1.1
+	# VIS-P2-02 / P2-A3-08: Separate matte weathered-steel material for ladder rails/rungs (no cast-iron disc pattern).
+	var steel := StandardMaterial3D.new()
+	sets.apply(steel, "rusted_metal")
+	steel.albedo_color = Color(0.30, 0.31, 0.30)
+	steel.metallic = 0.38
+	steel.metallic_specular = 0.22
+	steel.roughness = 0.68
+	steel.uv1_scale = Vector3(1.8, 1.8, 1.8)
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.008, 0.013, 0.013)
 	water.roughness = 0.34
@@ -269,7 +280,7 @@ static func make_well_materials() -> Dictionary:
 		water.normal_scale = 0.22
 		water.uv1_triplanar = true
 		water.uv1_scale = Vector3.ONE * 0.9
-	return {&"brick": brick, &"iron": iron, &"water": water}
+	return {&"brick": brick, &"iron": iron, &"steel": steel, &"water": water}
 
 func _build_well() -> void:
 	add_to_group(&"open_well")
@@ -296,10 +307,13 @@ func _build_well() -> void:
 		batch.add_cyl(&"iron", Vector3(0.95, ROAD_TOP + THICKNESS * 0.5, 0.0), RADIUS, RADIUS, THICKNESS)
 	batch.add_cyl(&"water", Vector3(0, WELL_FLOOR + 0.015, 0), RADIUS, RADIUS, 0.035)
 	for x in [-0.165, 0.165]:
-		batch.add_box(&"iron", Vector3(x, -1.98, 0.36), Vector3(0.035, 4.0, 0.04))
+		batch.add_box(&"steel", Vector3(x, -1.98, 0.36), Vector3(0.036, 4.0, 0.042))
 	for index in 14:
-		batch.add_box(&"iron", Vector3(0, WELL_FLOOR + 0.18 + index * 0.3, 0.34), Vector3(0.37, 0.03, 0.035))
-	batch.add_box(&"iron", Vector3(-0.12, WELL_FLOOR + 0.12, -0.30), Vector3(0.19, 0.24, 0.11))
+		var ry := WELL_FLOOR + 0.18 + index * 0.3
+		# Chamfered steel rung profile (core bar + narrower worn grip tread).
+		batch.add_box(&"steel", Vector3(0, ry, 0.34), Vector3(0.36, 0.024, 0.024), Vector3(45.0, 0.0, 0.0))
+		batch.add_box(&"steel", Vector3(0, ry + 0.010, 0.34), Vector3(0.33, 0.010, 0.030))
+	batch.add_box(&"steel", Vector3(-0.12, WELL_FLOOR + 0.12, -0.30), Vector3(0.19, 0.24, 0.11))
 	var shadows: Array[StringName] = []
 	batch.commit_all(self, well_materials, shadows, {})
 	_box(walls, Vector3(0, WELL_FLOOR - 0.1, 0), Vector3(1.04, 0.2, 1.04))
@@ -492,12 +506,17 @@ func _climb_out() -> void:
 	_exit_at = destination
 	_occupant.set_meta(&"well_exit_position", _exit_at)
 	_climb_start = _occupant.global_position
-	_restore_move = _occupant.can_move
+	if _drop_time >= 0.0:
+		_restore_move = _drop_restore_move
+		_drop_time = -1.0
+	else:
+		_restore_move = _occupant.can_move
 	_occupant.can_move = false
 	_occupant.velocity = Vector3.ZERO
 	_bob = not SettingsManager.get_setting("reduce_camera_motion", false) and not SettingsManager.get_setting("reduce_ui_motion", false)
+	_last_rung = -1
 	_climb_time = 0.0
-	_play_well_sound("sfx_well_climb_ladder.ogg", "step_puddle.ogg")
+	_play_well_sound("sfx_well_climb_ladder.ogg", "step_puddle.ogg", &"Footsteps")
 	# An externally stepped actor has no movement clock. Resolve its final
 	# pose synchronously, keeping the active player's physics path continuous.
 	if not _occupant.is_physics_processing():
@@ -515,6 +534,11 @@ func _advance_climb(delta: float) -> void:
 			pose.y += 0.027 * sin(ascent * TAU * 7.0)
 			# Subtle rhythmic ladder-rung sway & pitch nod matching visible rung grips.
 			player.rotation.z = 0.018 * sin(ascent * TAU * 4.0)
+		# AUD-P1-05: Progress-timed rung contacts spread across the full 1.68s climb.
+		var rung := int(floorf(ascent * 5.0))
+		if rung > _last_rung and rung >= 1 and rung <= 4:
+			_last_rung = rung
+			_play_well_sound("sfx_well_climb_ladder.ogg", "step_clank.ogg", &"Footsteps", 0.90 + 0.06 * float(rung % 3), -12.0)
 		player.global_position = pose
 		return
 	player.rotation.z = 0.0
@@ -524,6 +548,7 @@ func _advance_climb(delta: float) -> void:
 	player.global_position = landing
 	if _climb_time < ASCENT_SEC + STEP_SEC:
 		return
+	_play_well_sound("sfx_manhole_knock_metal.ogg", "step_concrete.ogg", &"Footsteps", 0.94, -13.0)
 	player.can_move = _restore_move
 	_climb_time = -1.0
 	_disarm_rescue()
@@ -621,12 +646,15 @@ func _claim_stash() -> void:
 	ProgressTracker.unlock_doc("doc_engineer_warning")
 	SaveSystem.autosave()
 
-func _play_well_sound(filename: String, fallback: String) -> void:
+func _play_well_sound(filename: String, fallback: String, bus: StringName = &"Environment", pitch: float = 1.0, vol_db: float = -8.0) -> void:
+	# AUD-P1-04: Route shaft audio onto spatial Environment/Footsteps buses (never dry UI).
 	var path := "res://assets/audio/sfx/interact/" + filename
 	if not ResourceLoader.exists(path):
 		path = "res://assets/audio/sfx/" + fallback
 	if ResourceLoader.exists(path):
-		AudioManager.play_sfx(load(path) as AudioStream, -8.0)
+		var stream := load(path) as AudioStream
+		if stream != null and is_instance_valid(AudioManager):
+			AudioManager.play_sound_3d(stream, global_position, vol_db, bus, Vector2.ZERO, pitch)
 
 func _clear_acoustics() -> void:
 	if _in_tunnel and is_instance_valid(AudioManager) and AudioManager.is_inside_tree():
@@ -637,6 +665,10 @@ func _exit_tree() -> void:
 	_release_shaft()
 
 func _release_shaft() -> void:
+	if _drop_time >= 0.0:
+		if is_instance_valid(_occupant):
+			_occupant.can_move = _drop_restore_move
+		_drop_time = -1.0
 	if _climb_time >= 0.0:
 		if is_instance_valid(_occupant):
 			_occupant.can_move = _restore_move

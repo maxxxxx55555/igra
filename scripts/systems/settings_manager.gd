@@ -88,7 +88,8 @@ func _apply_mobile_budget(tier: int) -> void:
 	RenderingServer.global_shader_parameter_set(&"mobile_fast", tier <= 1)
 	set_render_scale(ANDROID_SCALE[tier])
 	if not _settings.get("fps_cap_explicit", false):
-		_settings["fps_cap"] = 1
+		# PERF-P1-02: Default Android FPS cap to 30 (index 0); 60/120 remain selectable.
+		_settings["fps_cap"] = 0
 
 func _load_defaults() -> void:
 	_settings["difficulty"] = 1  # Normal
@@ -670,7 +671,7 @@ func set_graphics_tier(idx: int) -> void:
 	set_effects_quality(preset["effects"])
 	# An explicit device cap wins over both manual and adaptive visual presets.
 	if not _settings.get("fps_cap_explicit", false):
-		_apply_fps_cap(1 if OS.has_feature("android") else preset["fps"])
+		_apply_fps_cap(0 if OS.has_feature("android") else preset["fps"])
 	_apply_mobile_budget(idx)
 	# Presets tune the renderer, not the OS window. Godot can consume
 	# --resolution before get_cmdline_args() on desktop and headless builds.
@@ -736,6 +737,9 @@ func set_texture_quality(idx: int) -> void:
 	var vp := get_viewport()
 	if vp != null:
 		vp.texture_mipmap_bias = [1.0, 0.5, 0.0][idx]
+		# PERF-P1-03: Default Android Medium (tier <= 1) to 0x MSAA to save tile-GPU bandwidth.
+		if OS.has_feature("android"):
+			vp.msaa_3d = Viewport.MSAA_DISABLED if int(_settings.get("graphics_tier", 0)) <= 1 else Viewport.MSAA_2X
 	EventBus.settings_changed.emit("textures", idx)
 
 func set_effects_quality(idx: int) -> void:

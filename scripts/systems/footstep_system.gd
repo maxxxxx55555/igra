@@ -150,31 +150,22 @@ func play_step(state: int, speed: float, weight_kg: float) -> void:
 		if _streams.has(CLANK_SAMPLE):
 			AudioManager.play_sound_3d(_streams[CLANK_SAMPLE], _player.global_position, CLANK_VOLUME, &"Footsteps")
 
-# Each material exhausts its takes before a refill, including across speed changes.
+# Each (surface, gait) pair exhausts only its own gait-matched takes (AUD-P1-02).
 func _next_take(surface: String, state: int) -> AudioStream:
-	if not ASPHALT_TAKES.has(surface) and (surface not in SPEED_SURFACES or state == STATE_CROUCH):
+	if not ASPHALT_TAKES.has(surface):
 		return _sample(_step_sample(surface, state))
-	var bag: Array = _bags.get(surface, [])
+	var bag_key := "%s:%d" % [surface, state]
+	var bag: Array = _bags.get(bag_key, [])
 	if bag.is_empty():
-		if ASPHALT_TAKES.has(surface):
-			bag.append_array(ASPHALT_TAKES[surface])
-		else:
-			for speed: int in AUDIBLE_STATES:
-				var take := _step_sample(surface, speed)
-				if _streams.has(take):
-					bag.append(take)
+		bag.append_array(ASPHALT_TAKES[surface])
 		if bag.is_empty():
 			return _step_stream
 		bag.shuffle()
-		var preferred := bag.find(_step_sample(surface, state)) if surface in SPEED_SURFACES else -1
-		if preferred >= 0:
-			var first: String = bag.pop_at(preferred)
-			bag.append(first)
-		if bag.size() > 1 and bag.back() == _last_take.get(surface, ""):
+		if bag.size() > 1 and bag.back() == _last_take.get(bag_key, ""):
 			bag.push_front(bag.pop_back())
-		_bags[surface] = bag
+		_bags[bag_key] = bag
 	var selected: String = bag.pop_back()
-	_last_take[surface] = selected
+	_last_take[bag_key] = selected
 	return _sample(selected)
 
 func _step_sample(surface: String, state: int) -> String:

@@ -19,7 +19,7 @@ uniform float knee = 2.2;
 // Shifts the line between clean hide and caked dirt: below zero the creature is cleaner.
 uniform float grime = 0.0;
 // What the caked dirt leaves of the tone under it. Too little on a broad body, and the patches look like camouflage.
-uniform float caked = 0.30;
+uniform float caked = 0.62;
 uniform float damp = 1.0;
 uniform float gloss = 0.5;
 uniform float ember = 0.0;
@@ -167,9 +167,9 @@ void fragment() {
 	}
 	float open = COLOR.a;
 	float pit = mix(smoothstep(-0.95 - soft, -0.15 + soft, dirt + 0.5 * swell), 0.82, 0.85 * melt);
-	// Grime and water end at an edge; a soft ramp between clean and dirty is what makes a body look like painted clay.
-	float worn = mix(smoothstep(-0.46 - soft, 0.06 + soft, dirt - grime + 0.42 * (fine - 0.5)), 0.72, 0.85 * melt);
-	vec3 tone = skin_tint * mix(caked, 1.22 + 0.9 * max(dirt, 0.0), worn) * mix(0.34, 1.20, pit) * mix(0.74, 1.26, fine);
+	// P1-04.07: Softer transitions & restrained contrast prevent gravel/debris speckle on cloth and flesh.
+	float worn = mix(smoothstep(-0.55 - soft, 0.22 + soft, dirt - grime + 0.28 * (fine - 0.5)), 0.76, 0.85 * melt);
+	vec3 tone = skin_tint * mix(caked, 1.16 + 0.45 * max(dirt, 0.0), worn) * mix(0.56, 1.12, pit) * mix(0.86, 1.12, fine);
 	float soak = smoothstep(0.47 - 0.25 * soft, 0.68 + 0.25 * soft, wet * damp + 0.34 * (fine - 0.5) + 0.12 * (0.5 - high));
 	soak = mix(soak, 0.62, 0.9 * mass);
 	// Here the blood has sunk and left the skin the blue of lead, there it has pooled under it.
@@ -202,7 +202,7 @@ void fragment() {
 	tone = mix(tone, vec3(0.030, 0.0035, 0.0025), hit * 0.85);
 	soak = max(soak, hit);
 	ALBEDO = tone;
-	ROUGHNESS = clamp(mix(mix(0.95, 0.86, open), mix(0.36, 0.19, high), soak) + 0.10 * (fine - 0.5) + 0.28 * blur * soak, 0.2, 1.0);
+	ROUGHNESS = clamp(mix(mix(0.95, 0.86, open), mix(0.56, 0.36, high), soak) + 0.08 * (fine - 0.5) + 0.24 * blur * soak, 0.32, 1.0);
 	SPECULAR = mix(0.16, gloss, soak);
 	METALLIC = 0.0;
 	// Past arm's length the hollows let go of half their depth, or a body at fighting range is a hole cut in the street.

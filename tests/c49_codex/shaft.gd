@@ -40,7 +40,8 @@ func _run() -> void:
 	_check(inside >= 0.40 and inside <= 0.45, "clear opening diameter")
 	actor.global_position = well.global_position + Vector3.UP
 	well._fall_in(actor)
-	for frame in 6:
+	# P1-A3-06: Wait for continuous 0.48s drop to land at shaft bottom before grabbing ladder.
+	for frame in 32:
 		await get_tree().physics_frame
 	if not is_inside_tree() or not is_instance_valid(well) or not is_instance_valid(actor):
 		return

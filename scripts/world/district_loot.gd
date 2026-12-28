@@ -204,7 +204,9 @@ static func populate(district_root: Node3D, district_id: StringName) -> int:
 	if themed.has(&"key"):
 		wanted.append(&"key")
 	var first_common := wanted.size()
-	wanted.append_array(COMMON)
+	# P1-04.11: Schedule core survival supplies (battery + medkit) ahead of scrap & optional extras
+	# so D7 Police & D8 Warehouses guarantee >= 1 accessible medkit within MAX_PICKUPS.
+	wanted.append_array([&"battery", &"medkit", &"scrap"] as Array[StringName])
 	for it in themed:
 		if it != &"key":
 			wanted.append(StringName(it))
