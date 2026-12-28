@@ -409,6 +409,13 @@ func _test_six_slot_hotbar_clearance() -> void:
 				return
 			hud._sync_hotbar_spacing()
 			var tag := "6slot %dx%d %s" % [vp.x, vp.y, locale]
+			# C50-UI-26: Verify MINIMAL hides BtnSprint at idle, then switch to EXPANDED to test full legacy arc clearance.
+			var sprint_idle := hud.find_child("BtnSprint", true, false) as Control
+			expect(sprint_idle == null or not sprint_idle.visible or int(SettingsManager.get_setting("hud_layout", 0)) == 1, tag + " MINIMAL hides BtnSprint at idle")
+			var prev_layout := int(SettingsManager.get_setting("hud_layout", 0))
+			SettingsManager.set_hud_layout(1)
+			hud._apply_button_size()
+			hud._sync_hotbar_spacing()
 			var bounds := Rect2(Vector2.ZERO, Vector2(vp))
 			var report: Dictionary = hud._pubg_layout_report
 			var arc_pairs: Array[String] = []
@@ -471,6 +478,8 @@ func _test_six_slot_hotbar_clearance() -> void:
 						expect(not inter_a.grow(7.5).intersects(nb_r), tag + " armed BtnInteract >=8px gap from %s (%s vs %s)" % [nb_name, str(inter_a), str(nb_r)])
 				hud._weapon_present = prev_wpn
 				hud._apply_button_size()
+			SettingsManager.set_hud_layout(prev_layout)
+			hud._apply_button_size()
 		if not is_inside_tree() or not is_instance_valid(sv):
 			expect(false, "6-slot hotbar viewport exited tree unexpectedly")
 			Input.emulate_touch_from_mouse = emulate0

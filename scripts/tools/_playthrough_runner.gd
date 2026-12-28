@@ -389,6 +389,8 @@ func _a03_onboarding() -> void:
 	var walked := _flat(_player.global_position - p0).length()
 	_say("[pt] note A03 the player walked %.1f m in 1 s of W while the card covers the screen" % walked)
 	var clicks := 0
+	var prev_h: bool = TutorialSystem.harness
+	TutorialSystem.harness = true  # PT_MODE=A verifies the 7-page deck; real players must complete page-7 hands-on practice.
 	while bool(overlay.get("_showing")) and clicks < 10:
 		var next := overlay.find_child("NextBtn", true, false) as Button
 		var index := int(overlay.get("_index"))
@@ -397,6 +399,7 @@ func _a03_onboarding() -> void:
 		if await _click(next) != "ok":
 			break
 		clicks += 1
+	TutorialSystem.harness = prev_h
 	_step("A03b", not bool(overlay.get("_showing")) and SaveSystem.is_onboard_done() and clicks == 7,
 		"Next seven times closes the card and the profile remembers it (%d clicks)" % clicks, await _shot("A03_onboarding_done"))
 

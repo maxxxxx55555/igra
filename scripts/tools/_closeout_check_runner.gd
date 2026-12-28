@@ -582,6 +582,8 @@ func _check_visibility_and_hiding() -> void:
 	add_child(spot)
 	# An open floor of its own: with no ground beside the spot the player stays in it and walks out later.
 	var home: Vector3 = _player.global_position
+	if _player.has_method("_cancel_hide_tween"):
+		_player.call("_cancel_hide_tween")
 	_player.global_position = home + Vector3(0.0, 8.0, 0.0)  # over the street: the monster keeps its target
 	var capsule := _player.get_node("CollisionShape3D") as CollisionShape3D
 	var feet: float = capsule.global_position.y - (capsule.shape as CapsuleShape3D).height * 0.5
@@ -618,6 +620,8 @@ func _check_visibility_and_hiding() -> void:
 			break
 		await get_tree().physics_frame  # the exception is held until the capsule is clear of the shell
 	_ok(_player.global_position.distance_to(spot.global_position) > 1.0 and _player.get_collision_exceptions().is_empty(), "S04 the player steps out on the street side with the collider solid again")
+	if _player.has_method("_cancel_hide_tween"):
+		_player.call("_cancel_hide_tween")
 	_player.global_position = home
 	spot.queue_free()
 	monster.queue_free()

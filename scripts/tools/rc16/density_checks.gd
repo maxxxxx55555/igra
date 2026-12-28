@@ -9,7 +9,7 @@ const FLOOR_SOLID: int = 2
 const FLOOR_SCATTER: int = 4
 const FLOOR_LAMPS: int = 2
 const GRID_M: float = 16.0
-const SOLID: Array[String] = ["BenchesBatched", "TreeTrunksBatched", "ConesBatched", "Crates", "Barrels", "Bins", "Hydrants"]
+const SOLID: Array[String] = ["BenchesBatched", "TreeTrunksBatched", "ConesBatched", "Crates", "Barrels", "Bins", "Hydrants", "B9Cars", "B9Cabinets", "B9Fences", "B9Carts", "Urban_Wreck", "Urban_Barrier", "Urban_Cabinet", "Urban_Tyres", "Urban_Pallets", "Urban_Pipes", "Urban_Sacks", "Urban_Shrub"]
 const SCATTER: Array[String] = ["Litter", "Puddles"]
 const LAMPS: Array[String] = ["StreetlightPolesBatched"]
 
@@ -45,12 +45,20 @@ static func _least_per_block(props: Node, dressing: Node, skip_dressing: bool) -
 	for holder: Node in [props, dressing]:
 		if holder == null or (skip_dressing and holder == dressing):
 			continue
-		for child in holder.get_children():
+		var nodes: Array[Node] = []
+		nodes.append_array(holder.get_children())
+		if holder == dressing:
+			for sub_name: String in ["ProductionProps", "UrbanSetDressing"]:
+				var sub := holder.get_node_or_null(sub_name)
+				if sub != null:
+					nodes.append_array(sub.get_children())
+		for child in nodes:
 			var mmi := child as MultiMeshInstance3D
 			if mmi == null:
 				continue
 			var node_name: String = String(mmi.name)
-			var key: String = "solid" if SOLID.has(node_name) else ("scatter" if SCATTER.has(node_name) else ("lamps" if LAMPS.has(node_name) else ""))
+			var base_name: String = node_name.split("_", true, 1)[0] if (node_name.begins_with("BenchesBatched") or node_name.begins_with("TreeTrunksBatched") or node_name.begins_with("ConesBatched")) else node_name
+			var key: String = "solid" if SOLID.has(base_name) else ("scatter" if SCATTER.has(node_name) else ("lamps" if LAMPS.has(node_name) else ""))
 			if key.is_empty():
 				continue
 			for spot: Variant in mmi.get_meta("spots", []):

@@ -355,7 +355,9 @@ static func _joystick_fades_only_its_ring(r: Node) -> void:
 static func _touch_buttons_scale_clear(r: Node) -> void:
 	var emulate0: bool = Input.emulate_touch_from_mouse
 	var size0: float = float(SettingsManager.get_setting("button_size", 1.0))
+	var layout0: int = int(SettingsManager.get_setting("hud_layout", 0))
 	Input.emulate_touch_from_mouse = true
+	SettingsManager.set_hud_layout(1)  # Expanded arc verifies full BtnSprint clearance; MINIMAL hides it at idle (C50-UI-26).
 	var bad: Array[String] = []
 	var checked := 0
 	var sizes: Array[Vector2i] = [Vector2i(1280,720), Vector2i(1440,720), Vector2i(1560,720), Vector2i(2400,1080), Vector2i(1600,720), Vector2i(1680,720), Vector2i(1280,800)]
@@ -405,6 +407,7 @@ static func _touch_buttons_scale_clear(r: Node) -> void:
 		await r.get_tree().process_frame
 	Input.emulate_touch_from_mouse = emulate0
 	SettingsManager.set_button_size(size0)
+	SettingsManager.set_hud_layout(layout0)
 	r._ok(checked == 21 and bad.is_empty(), "HUDP11 seven screens and three Button Sizes keep the arc, dock, joystick and stats clear (%d layouts, problems %s)" % [checked, bad.slice(0, 8)])
 
 ## Live language changes must refresh the side captions; action symbols must be supplied by the bundled font or a texture.

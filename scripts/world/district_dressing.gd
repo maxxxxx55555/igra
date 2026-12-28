@@ -239,6 +239,28 @@ func build(district_id: StringName, sb: Node) -> void:
 	barrels.append_array(story_barrels)
 	barrel_colors.append_array(story_colors)
 	bins.append_array(story_bins)
+	# Ensure zero dead-empty blocks after W02-W07 road-clutter cleanup: top up sparse blocks to >=2 grounded yard bins (0 extra draw calls).
+	var cell_counts := [0, 0, 0, 0, 0, 0, 0, 0, 0]
+	for arr: Array in [crates, barrels, bins, hydrants]:
+		for xf: Transform3D in arr:
+			var o: Vector3 = xf.origin
+			var ci := clampi(int(floorf((o.x + 1.5 * _grid) / _grid)), 0, 2)
+			var cj := clampi(int(floorf((o.z + 1.5 * _grid) / _grid)), 0, 2)
+			cell_counts[ci * 3 + cj] = int(cell_counts[ci * 3 + cj]) + 1
+	var cands: Array[Vector2] = [Vector2(4.2, 4.2), Vector2(-4.2, 4.2), Vector2(4.2, -4.2), Vector2(-4.2, -4.2), Vector2(0.0, 4.5), Vector2(4.5, 0.0), Vector2(-4.5, 0.0), Vector2(0.0, -4.5)]
+	for ci in 3:
+		for cj in 3:
+			var need := 2 - int(cell_counts[ci * 3 + cj])
+			var placed := 0
+			for cand: Vector2 in cands:
+				if placed >= need:
+					break
+				var bx := (float(ci) - 1.0) * _grid + cand.x
+				var bz := (float(cj) - 1.0) * _grid + cand.y
+				var bat: Vector3 = get_parent().ground.furnish(Vector3(bx, GROUND_Y, bz), _BIN.get_aabb(), _clear, _Ground.Site.YARD)
+				if bat != Vector3.INF and clampi(int(floorf((bat.x + 1.5 * _grid) / _grid)), 0, 2) == ci and clampi(int(floorf((bat.z + 1.5 * _grid) / _grid)), 0, 2) == cj:
+					bins.append(Transform3D(Basis(Vector3.UP, float(ci + cj + placed) * 0.7), Vector3(bat.x, GROUND_Y, bat.z)))
+					placed += 1
 	_batch("Barrels", _BARREL, barrels, barrel_colors, _rained_on(_plain(Color.WHITE, 0.75, 0.35, true, "rusted_metal")), false)
 	_batch("Bins", _BIN, bins, none, _URBAN.iron_finish(), false)
 	_batch("Hydrants", _HYDRANT, hydrants, none, _rained_on(_plain(Color(0.205, 0.128, 0.105), 0.55, 0.4, false, "rusted_metal")), false)

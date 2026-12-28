@@ -243,9 +243,13 @@ func exit(step_out: bool = true) -> void:
 			player.global_position = destination
 			player.reset_physics_interpolation()
 		else:
-			# P1-A3-07: Smooth 0.20s collision-checked egress; destination was already capsule-swept by _step_out().
+			# P1-A3-07: Smooth 0.20s collision-checked egress; track on player._hide_tween so any teleport/swap cancels it cleanly.
+			if player.has_method("_cancel_hide_tween"):
+				player.call("_cancel_hide_tween")
 			var tw := player.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 			tw.tween_property(player, "global_position", destination, 0.20).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			if "_hide_tween" in player:
+				player.set("_hide_tween", tw)
 		if player is CharacterBody3D:
 			player.velocity = Vector3.ZERO
 	if centered and not destination.is_finite() and player is CharacterBody3D:

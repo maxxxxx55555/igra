@@ -74,6 +74,7 @@ func _run() -> void:
 	QualityManager.enabled = false
 	SettingsManager.set_graphics_tier(0)
 	SettingsManager.set_setting("reduce_ui_motion", true)
+	SaveSystem.mark_onboard_done()  # Modal-cycling checks exercise game screens; _onboarding() below resets and tests the lesson.
 	await _tree.process_frame
 	await _tree.process_frame
 	_baseline = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
@@ -133,7 +134,7 @@ func _wait(path: String, district: StringName = &"") -> bool:
 			if district == &"":
 				return true
 			var world := current.get_node_or_null("WorldRuntime")
-			if (GameManager.is_playing() and not _tree.paused and world != null
+			if (GameManager.is_playing() and not _tree.paused and not UIManager.is_boot_curtain_active() and world != null
 					and StringName(world.call("current_district")) == district and not world.get("_loading")
 					and _tree.get_first_node_in_group(&"player") != null):
 				return true
@@ -284,12 +285,15 @@ func _onboarding() -> void:
 	if not _require(overlay != null, "missing onboarding"):
 		return
 	SaveSystem._onboard_done = false
+	var prev_harness: bool = TutorialSystem.harness
+	TutorialSystem.harness = true
 	overlay.call("_on_game_started")
 	var screen := overlay.get("_root") as Control
 	await _inspect(screen, "Onboarding")
 	for i in preload("res://scripts/ui/onboarding_overlay.gd").PANELS.size():
 		if not _press(screen, "NextBtn"):
 			break
+	TutorialSystem.harness = prev_harness
 	_require(SaveSystem.is_onboard_done() and not overlay.get("_showing"), "onboarding did not finish")
 	_released("Onboarding")
 

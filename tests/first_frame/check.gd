@@ -21,6 +21,7 @@ func _ready() -> void:
 	if args.size() > 1:
 		lang = args[1]
 	get_window().size = Vector2i(800, 360)
+	TutorialSystem.harness = true  # Verifies harness-only Skip button sizing alongside Next.
 	LocalizationManager.set_language(lang, false)
 	# Keep this runner alive through real scene replacements.
 	get_tree().current_scene = null

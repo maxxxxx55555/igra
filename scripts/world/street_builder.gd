@@ -661,13 +661,16 @@ func _fill_damage() -> void:
 
 ## The wells are placed after the street. Old tar laid across one shows on its lid as a film and hangs in the air over an open shaft.
 func clear_damage(well: Vector3) -> void:
-	var lies := _damage_mm.multimesh.mesh.get_aabb()
-	var spots: Array = _damage_mm.get_meta(&"spots", [])
-	spots = spots.filter(func(pose: Transform3D) -> bool: return not (pose * lies).grow(0.5).has_point(well))
-	_damage_mm.set_meta(&"spots", spots)
-	_damage_mm.multimesh.instance_count = spots.size()
-	for i in spots.size():
-		_damage_mm.multimesh.set_instance_transform(i, spots[i])
+	for layer: MultiMeshInstance3D in [_damage_mm, _marking_mm]:
+		if layer == null or layer.multimesh == null or layer.multimesh.mesh == null:
+			continue
+		var lies := layer.multimesh.mesh.get_aabb()
+		var spots: Array = layer.get_meta(&"spots", [])
+		spots = spots.filter(func(pose: Transform3D) -> bool: return not (pose * lies).grow(0.5).has_point(well))
+		layer.set_meta(&"spots", spots)
+		layer.multimesh.instance_count = spots.size()
+		for i in spots.size():
+			layer.multimesh.set_instance_transform(i, spots[i])
 
 func _ensure_mm() -> void:
 	if _road_mm == null:
