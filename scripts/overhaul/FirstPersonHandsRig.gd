@@ -409,9 +409,11 @@ func _build_pipe() -> void:
 	_pipe_node.add_child(grip)
 	# Cycle 53: Share _glove_mat with PipeRightHand & ActionGestureHand so _sync_fill()/lamp_near light BOTH gloves
 	# identically (fixes #000000 silhouette right glove!) and stay strict 0.0 in blackout.
-	var pipe_glove_mat: Material = _glove_mat if _glove_mat != null else StandardMaterial3D.new()
-	if _glove_mat == null and _ARMS != null:
+	var pipe_glove_mat: Material = _glove_mat
+	if pipe_glove_mat == null and _ARMS != null:
 		pipe_glove_mat = _ARMS.material(_HANDS, &"torch")
+	if pipe_glove_mat == null:
+		pipe_glove_mat = StandardMaterial3D.new()
 	var pipe_hand := MeshInstance3D.new()
 	pipe_hand.name = "PipeRightHand"
 	var hand_kit: Variant = _ARMS.kit(_HANDS, &"torch").get("mesh") if _ARMS != null else null

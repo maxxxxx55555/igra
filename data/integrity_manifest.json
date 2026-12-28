@@ -155,7 +155,7 @@
   "res://scripts/overhaul/AntiTunnelCollisionGuard.gd": "589566e9c945af9d3f9c4af2636ae5999a4ab9b608eabfa8219bd30d964f7bd2",
   "res://scripts/overhaul/DistrictArchitect11.gd": "14f7460e0447263fa429390e2cda938ab9d28c802be2cc54a8181506e4f81aa4",
   "res://scripts/overhaul/EnterableBuildingBuilder.gd": "58679c76223a9e70969613e08f7ace9ad363861e8eadc273ef4d3533b6938e59",
-  "res://scripts/overhaul/FirstPersonHandsRig.gd": "5e2a53ccf23bf85e67bb95e784bef0fb5edec0b707bd3b49f3519db9b05bfaa9",
+  "res://scripts/overhaul/FirstPersonHandsRig.gd": "67fe679985c1459139fb6d5c235d6f739e844bcb68882bf3902efbb48426d614",
   "res://scripts/overhaul/HorrorTensionDirector.gd": "2bcc0ad1f5131f09f8301aa29380dd08bce224519c6974a22950de06a5b1dff8",
   "res://scripts/overhaul/ManholeAmbushDirector.gd": "efe175ca01582e433e2a76c2a297f2ccb7aebeabc157234bb81206f90649a811",
   "res://scripts/overhaul/MinimalNoSlopHud.gd": "c191ed2ad63486e6744c6311de74c40aba3e8189099ee5415dfcaf00683b6b1d",
