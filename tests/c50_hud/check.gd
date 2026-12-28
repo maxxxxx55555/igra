@@ -73,8 +73,8 @@ func _run() -> void:
 	expect("Permanent store entitlements" in LocalizationManager.t("NGP_NEW_GAME_CONFIRM_BODY_BASE"), "C50-UI-13 EN NG confirm preserves entitlements")
 
 	# 6. G8-P2-02: Stale Lyria/missing ASSET_LICENSES removed from TRAILER_SCRIPT
-	var tr := FileAccess.get_file_as_string("res://store/TRAILER_SCRIPT.md")
-	expect("Lyria" not in tr and "LICENSES_REAL_AUDIO.md" in tr, "G8-P2-02 trailer script credits accurate")
+	var trailer_text := FileAccess.get_file_as_string("res://store/TRAILER_SCRIPT.md")
+	expect("Lyria" not in trailer_text and "LICENSES_REAL_AUDIO.md" in trailer_text, "G8-P2-02 trailer script credits accurate")
 
 	print("C50_HUD_CHECKS pass=%d fail=%d" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
