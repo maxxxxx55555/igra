@@ -1839,6 +1839,7 @@
   "ONBOARD_TRY_TITLE": "Попробуй сам",
   "ONBOARD_TRY_TORCH": "Включи фонарик",
   "ONBOARD_TRY_STRIKE": "Ударь",
-  "ONBOARD_TRY_HAND": "Подойдите к предмету и нажмите кнопку «Рука».",
+  "ONBOARD_TRY_HAND": "Подойди к предмету и нажми кнопку взаимодействия.",
+  "ONBOARD_TRY_HAND_KEYS": "Подойди к предмету и нажми {interact}.",
   "ONBOARD_TRY_PROMPT": "Взять предмет"
 }

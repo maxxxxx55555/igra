@@ -2,7 +2,7 @@
 shader_type spatial;
 render_mode cull_disabled, shadows_disabled;
 
-uniform vec3 straw = vec3(0.300, 0.300, 0.235);
+uniform vec3 straw = vec3(0.145, 0.148, 0.102);
 uniform float sway : hint_range(0.0, 0.3) = 0.06;
 uniform float reach : hint_range(5.0, 80.0) = 32.0;
 
@@ -68,12 +68,13 @@ void fragment() {
 	float far_stalk;
 	float front = rank(vec2(x, 0.0), up, v_seed, aa, near_stalk);
 	float back = rank(vec2(x * 1.31 + 0.47, 37.0), up, v_seed, aa, far_stalk);
-	ALPHA = max(front, back);
-	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	ALPHA = max(front, back) * smoothstep(0.0, 0.06, 1.0 - up * 0.12);
+	ALPHA_SCISSOR_THRESHOLD = 0.62;
 	float tone = hash11(mix(far_stalk, near_stalk, step(back, front)) * 7.1);
-	// Dark and wet at the root, bleached at the tip.
-	ALBEDO = straw * (0.42 + 0.62 * up) * (0.70 + 0.55 * tone);
-	ROUGHNESS = 0.90;
-	SPECULAR = 0.12;
-	IRRADIANCE = vec4(v_lamp * 6.5, 0.05);
+	// Cycle 53: Deep wet-earth root-to-tip AO (kills glowing yellow X-quad fringes!).
+	float root_ao = smoothstep(0.0, 0.36, up);
+	ALBEDO = straw * (0.20 + 0.54 * root_ao * (0.55 + 0.45 * up)) * (0.68 + 0.46 * tone);
+	ROUGHNESS = 0.94;
+	SPECULAR = 0.06;
+	IRRADIANCE = vec4(v_lamp * 2.1, 0.04);
 }

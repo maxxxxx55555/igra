@@ -1839,6 +1839,7 @@
   "ONBOARD_TRY_TITLE": "Try it yourself",
   "ONBOARD_TRY_TORCH": "Switch on the flashlight",
   "ONBOARD_TRY_STRIKE": "Strike",
-  "ONBOARD_TRY_HAND": "Approach an item and tap the Hand button.",
+  "ONBOARD_TRY_HAND": "Approach an item and tap the Interact button.",
+  "ONBOARD_TRY_HAND_KEYS": "Approach an item and press {interact}.",
   "ONBOARD_TRY_PROMPT": "Pick up item"
 }

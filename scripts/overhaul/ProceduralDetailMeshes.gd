@@ -1,11 +1,11 @@
 extends RefCounted
 ## One indexed surface per module. A profile ring can be round or square with
 ## clipped corners; successive rings form shoulders, bevels and rolled lips.
-const IRON := Color("#51636a")
-const BRASS := Color("#c9a24a")
-const CERAMIC := Color("#919890")
+const IRON := Color("#62737a")
+const BRASS := Color("#d4ad54")
+const CERAMIC := Color("#b0b4aa")
 const GATE_CLEAR_WIDTH_M := 6.0
-const CONCRETE := Color("#596066")
+const CONCRETE := Color("#b4b0a4")
 
 static var _meshes := {}
 static var _hardware: ORMMaterial3D

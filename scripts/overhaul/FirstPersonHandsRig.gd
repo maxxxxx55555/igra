@@ -6,6 +6,7 @@ extends Node3D
 ## power and focus. The sleeve always leaves the picture at the bottom edge.
 
 const _TACTICAL_SHADER := preload("res://assets/shaders/viewmodel_tactical_pbr.gdshader")
+const _PIPE_SHADER := preload("res://assets/shaders/viewmodel_pipe.gdshader")
 const _CONE_SHADER := preload("res://assets/shaders/flashlight_cone.gdshader")
 const _LAMPS := preload("res://scripts/world/lamp_ground.gd")
 const _ARMS := preload("res://scripts/art/viewmodel_arms.gd")
@@ -21,8 +22,9 @@ var _player: Node3D = null
 var _cam: Camera3D = null
 var _torch_node: Node3D = null
 var _pipe_node: Node3D = null
-var _pipe_mat: StandardMaterial3D = null
-var _tape_mat: StandardMaterial3D = null
+var _pipe_mat: ShaderMaterial = null
+var _tape_mat: ShaderMaterial = null
+var _sleeve_mat: ShaderMaterial = null
 var _use_gesture_t: float = 0.0
 var _use_gesture_dur: float = 0.0
 var _use_gesture_kind: StringName = &""
@@ -179,6 +181,7 @@ func _exit_tree() -> void:
 	_pipe_node = null
 	_pipe_mat = null
 	_tape_mat = null
+	_sleeve_mat = null
 	_rag_node = null
 	_player = null
 	_cam = null
@@ -352,21 +355,19 @@ func _key(st: SurfaceTool, size: Vector3, at: Vector3, ink: Color) -> void:
 
 
 func _build_pipe() -> void:
-	# P1-04.01: Weathered Soviet iron pipe viewmodel matching Slot 1 Melee icon.
+	# Cycle 53: Lit weathered Soviet iron pipe + cloth tape + canvas sleeve via viewmodel_pipe.gdshader
+	# (shares viewmodel_fill.gdshaderinc with the torch hand -> never a #000000 silhouette, strict 0.0 in blackout!).
 	_pipe_node = Node3D.new()
 	_pipe_node.name = "HeldIronPipe"
-	var pbr := preload("res://scripts/world/pbr_sets.gd")
-	_pipe_mat = StandardMaterial3D.new()
-	pbr.apply(_pipe_mat, "rusted_metal")
-	_pipe_mat.albedo_color = Color(0.42, 0.40, 0.37)
-	_pipe_mat.metallic = 0.55
-	_pipe_mat.metallic_specular = 0.38
-	_pipe_mat.roughness = 0.52
-	_pipe_mat.uv1_scale = Vector3(1.8, 1.8, 1.8)
-	_tape_mat = StandardMaterial3D.new()
-	_tape_mat.albedo_color = Color(0.24, 0.22, 0.19)
-	_tape_mat.roughness = 0.96
-	_tape_mat.metallic = 0.0
+	_pipe_mat = ShaderMaterial.new()
+	_pipe_mat.shader = _PIPE_SHADER
+	_pipe_mat.set_shader_parameter(&"part_mode", 0)
+	_tape_mat = ShaderMaterial.new()
+	_tape_mat.shader = _PIPE_SHADER
+	_tape_mat.set_shader_parameter(&"part_mode", 1)
+	_sleeve_mat = ShaderMaterial.new()
+	_sleeve_mat.shader = _PIPE_SHADER
+	_sleeve_mat.set_shader_parameter(&"part_mode", 2)
 	var shaft_m := CylinderMesh.new()
 	shaft_m.top_radius = 0.0155
 	shaft_m.bottom_radius = 0.0155
@@ -433,11 +434,7 @@ func _build_pipe() -> void:
 	sleeve_m.bottom_radius = 0.052
 	sleeve_m.height = 0.24
 	sleeve_m.radial_segments = 12
-	var sleeve_mat := StandardMaterial3D.new()
-	sleeve_mat.albedo_color = Color(0.11, 0.125, 0.145)
-	sleeve_mat.roughness = 0.92
-	sleeve_mat.metallic = 0.0
-	sleeve_m.material = sleeve_mat
+	sleeve_m.material = _sleeve_mat
 	var sleeve := MeshInstance3D.new()
 	sleeve.name = "PipeForearmSleeve"
 	sleeve.mesh = sleeve_m
@@ -746,6 +743,9 @@ func _process(delta: float) -> void:
 				_rendered_lamp = lamp
 				_body_mat.set_shader_parameter(&"lamp_near", lamp)
 				_glove_mat.set_shader_parameter(&"lamp_near", lamp)
+				for pm: ShaderMaterial in [_pipe_mat, _tape_mat, _sleeve_mat]:
+					if pm != null:
+						pm.set_shader_parameter(&"lamp_near", lamp)
 
 		# Pivot at the moving lens, not the wrist. Converge on the camera ray
 		# even while the housing lags on a swipe or pulls back from a wall.
@@ -808,6 +808,9 @@ func _sync_fill() -> void:
 	if _body_mat != null:
 		_body_mat.set_shader_parameter(&"fill", fill)
 		_glove_mat.set_shader_parameter(&"fill", fill)
+	for pm: ShaderMaterial in [_pipe_mat, _tape_mat, _sleeve_mat]:
+		if pm != null:
+			pm.set_shader_parameter(&"fill", fill)
 	if _lens_mat != null:
 		_lens_mat.set_shader_parameter(&"district_fill", 1.0 if stage > 0 else 0.0)
 

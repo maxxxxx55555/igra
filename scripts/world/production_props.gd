@@ -97,17 +97,10 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 					var s: float = _rng.randf_range(0.70, 1.15)
 					debris.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)),
 							Vector3(dat.x, GROUND_Y, dat.z)))
-	# W08: Upgrade B9Cars to real multi-material car_sedan.glb when available (black rubber tires & dark glass!).
-	var sedan_mesh: Mesh = null
-	var lib_path := "res://scripts/world/glb_asset_library.gd"
-	if ResourceLoader.exists(lib_path):
-		var lib := load(lib_path) as Script
-		if lib != null:
-			sedan_mesh = CityStreetProps.fitted_model(lib, &"car_sedan", AABB(Vector3(-2.1, 0.0, -0.95), Vector3(4.2, 1.6, 1.9)))
-	if sedan_mesh != null:
-		_batch("B9Cars", sedan_mesh, cars, [], null, true)
-	else:
-		_batch("B9Cars", CAR, cars, car_colors, _pbr_mat("rusted_metal", Color(0.29, 0.31, 0.33), 0.42, 0.46, true), true)
+	# Cycle 53: Uncovered, 100% watertight Soviet vehicle kit (replaces cloth-covered car_sedan.glb).
+	var vkind := SovietVehicles.variant_for_district(district_id, 0)
+	var vmesh: ArrayMesh = SovietVehicles.build_mesh(vkind, absi(hash(String(district_id))) % SovietVehicles.PAINT_PALETTE.size())
+	_batch("B9Cars", vmesh, cars, [], null, true)
 	_batch("B9Cabinets", CABINET, cabinets, [], _pbr_mat("rusted_metal", Color(0.36, 0.38, 0.39), 0.68, 0.48, false), false)
 	_batch("B9Fences", FENCE, fences, [], _pbr_mat("rusted_metal", Color(0.30, 0.32, 0.33), 0.72, 0.56, false), false)
 	_batch("B9Carts", CART, carts, [], _pbr_mat("plywood", Color(0.42, 0.34, 0.26), 0.86, 0.06, false), false)

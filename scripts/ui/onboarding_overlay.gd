@@ -30,7 +30,7 @@ const PANELS: Array[Dictionary] = [
 	{"kind": &"try", "marks": [
 		[&"torch", "ONBOARD_TRY_TORCH", "", ""],
 		[&"attack", "ONBOARD_TRY_STRIKE", "", ""],
-		[&"hand", "ONBOARD_TRY_HAND", "", ""]]},
+		[&"hand", "ONBOARD_TRY_HAND", "ONBOARD_TRY_HAND", "ONBOARD_TRY_HAND_KEYS"]]},
 ]
 const AUTO_HIDE_DISTRICT: StringName = &"suburbs"
 const AUTO_HIDE_STAGE: int = 2  ## DistrictData.Stage.STREETS
@@ -334,7 +334,9 @@ func _write_page() -> void:
 		for mark: Array in page["marks"]:
 			var name_ := LocalizationManager.t(mark[1])
 			if _trying():
-				_add_task(mark[0], name_)
+				var key := String(mark[2] if _touch else mark[3]) if mark.size() >= 4 and not String(mark[2]).is_empty() else String(mark[1])
+				var task_text := _with_keys(LocalizationManager.t(key)) if key != String(mark[1]) else name_
+				_add_task(mark[0], task_text)
 			else:
 				_add_words(name_, _with_keys(LocalizationManager.t(mark[2] if _touch else mark[3])))
 				_add_plate(name_)

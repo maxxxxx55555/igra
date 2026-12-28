@@ -36,17 +36,17 @@ const TEX_METAL_NRM: String = "res://assets/textures/pbr/rusted_metal_normal.web
 const TEX_METAL_RGH: String = "res://assets/textures/pbr/rusted_metal_rough.webp"
 
 const DISTRICT_PROFILES: Array[Dictionary] = [
-	{"mat": "brick", "tint": Color(0.52, 0.53, 0.51), "parapet_h": 0.28},
-	{"mat": "brick", "tint": Color(0.46, 0.49, 0.50), "parapet_h": 0.38},
-	{"mat": "metal", "tint": Color(0.50, 0.45, 0.41), "parapet_h": 0.20},
-	{"mat": "conc",  "tint": Color(0.46, 0.51, 0.54), "parapet_h": 0.42},
-	{"mat": "brick", "tint": Color(0.45, 0.50, 0.48), "parapet_h": 0.30},
-	{"mat": "brick", "tint": Color(0.54, 0.48, 0.42), "parapet_h": 0.36},
-	{"mat": "metal", "tint": Color(0.46, 0.48, 0.50), "parapet_h": 0.22},
-	{"mat": "conc",  "tint": Color(0.49, 0.53, 0.54), "parapet_h": 0.44},
-	{"mat": "conc",  "tint": Color(0.46, 0.48, 0.51), "parapet_h": 0.36},
-	{"mat": "metal", "tint": Color(0.49, 0.46, 0.44), "parapet_h": 0.28},
-	{"mat": "brick", "tint": Color(0.52, 0.50, 0.46), "parapet_h": 0.48},
+	{"mat": "brick", "tint": Color(0.76, 0.72, 0.66), "parapet_h": 0.28},
+	{"mat": "conc",  "tint": Color(0.72, 0.74, 0.73), "parapet_h": 0.38},
+	{"mat": "wood",  "tint": Color(0.68, 0.62, 0.54), "parapet_h": 0.20},
+	{"mat": "brick", "tint": Color(0.78, 0.56, 0.46), "parapet_h": 0.42},
+	{"mat": "conc",  "tint": Color(0.78, 0.84, 0.80), "parapet_h": 0.30},
+	{"mat": "brick", "tint": Color(0.72, 0.66, 0.56), "parapet_h": 0.36},
+	{"mat": "conc",  "tint": Color(0.56, 0.62, 0.70), "parapet_h": 0.22},
+	{"mat": "metal", "tint": Color(0.74, 0.76, 0.76), "parapet_h": 0.44},
+	{"mat": "brick", "tint": Color(0.68, 0.52, 0.44), "parapet_h": 0.36},
+	{"mat": "conc",  "tint": Color(0.68, 0.70, 0.68), "parapet_h": 0.28},
+	{"mat": "conc",  "tint": Color(0.66, 0.68, 0.67), "parapet_h": 0.48},
 ]
 
 const MATERIAL_CACHE: StringName = &"_native_room_materials"
@@ -140,19 +140,22 @@ static func _shared_mats(owner: Node, di: int, prof: Dictionary, gy: float) -> D
 		return cache[cache_key] as Dictionary
 	var ext_kind: String = String(prof["mat"])
 	var district_tint: Color = prof["tint"] as Color
-	var ext_tint := district_tint.lerp(Color("#394644"), 0.65)
+	# Cycle 53: Keep real district colors readable under moonlight/torch (never crush to dark #394644 cubes!).
+	var ext_tint := district_tint.lerp(Color("#7a7d79"), 0.24)
 	var ext_mat: Material
 	if ext_kind == "metal":
-		ext_mat = _triplanar(TEX_METAL_ALB, TEX_METAL_NRM, TEX_METAL_RGH, ext_tint, 0.72, 1.10, 1.14, 0.22, gy, 0.0)
+		ext_mat = _triplanar(TEX_METAL_ALB, TEX_METAL_NRM, TEX_METAL_RGH, ext_tint, 0.66, 1.15, 1.14, 0.22, gy, 0.0)
 	elif ext_kind == "conc":
-		ext_mat = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, ext_tint, 0.62, 1.10, 1.14, 0.0, gy, 0.0)
+		ext_mat = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, ext_tint, 0.64, 1.12, 1.14, 0.0, gy, 0.0)
+	elif ext_kind == "wood":
+		ext_mat = _triplanar(TEX_WOOD_ALB, TEX_WOOD_NRM, TEX_WOOD_RGH, ext_tint, 0.72, 1.24, 1.05, 0.0, gy, 0.0)
 	else:
-		ext_mat = _triplanar(TEX_BRICK_ALB, TEX_BRICK_NRM, TEX_BRICK_RGH, ext_tint, 0.68, 1.20, 1.08, 0.0, gy, 0.0)
+		ext_mat = _triplanar(TEX_BRICK_ALB, TEX_BRICK_NRM, TEX_BRICK_RGH, ext_tint, 0.68, 1.22, 1.10, 0.0, gy, 0.0)
 
-	var int_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color("#5c6764"), 0.58, 1.06, 1.16, 0.0, gy + 0.18, 1.0)
-	var floor_wood: Material = _triplanar(TEX_WOOD_ALB, TEX_WOOD_NRM, TEX_WOOD_RGH, Color(0.36, 0.30, 0.24), 0.64, 1.20, 0.94, 0.04, gy + 0.18, 0.0)
-	var conc_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color("#566563"), 0.64, 1.12, 1.12, 0.0, gy, 0.0)
-	var metal_mat: Material = _triplanar(TEX_METAL_ALB, TEX_METAL_NRM, TEX_METAL_RGH, Color("#455354"), 0.76, 1.08, 1.12, 0.24, gy, 0.0)
+	var int_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color("#808986"), 0.58, 1.12, 1.16, 0.0, gy + 0.18, 1.0)
+	var floor_wood: Material = _triplanar(TEX_WOOD_ALB, TEX_WOOD_NRM, TEX_WOOD_RGH, Color(0.58, 0.49, 0.39), 0.68, 1.22, 0.96, 0.04, gy + 0.18, 0.0)
+	var conc_mat: Material = _triplanar(TEX_CONC_ALB, TEX_CONC_NRM, TEX_CONC_RGH, Color("#848d8a"), 0.66, 1.16, 1.12, 0.0, gy, 0.0)
+	var metal_mat: Material = _triplanar(TEX_METAL_ALB, TEX_METAL_NRM, TEX_METAL_RGH, Color("#667275"), 0.70, 1.12, 1.12, 0.24, gy, 0.0)
 
 	# Shared batches outlive a room's power state. Only real lights should catch the glass.
 	var win_glass_mat: StandardMaterial3D = StandardMaterial3D.new()

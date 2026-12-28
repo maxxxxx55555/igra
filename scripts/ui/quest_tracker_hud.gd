@@ -100,6 +100,7 @@ func _build_line() -> void:
 	card.border_width_left = 2
 	card.set_corner_radius_all(3)
 	card.content_margin_left = 9.0
+	card.content_margin_right = 11.0
 	card.content_margin_top = 4.0
 	card.content_margin_bottom = 5.0
 	card.shadow_size = 0

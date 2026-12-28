@@ -791,7 +791,7 @@ func _dock_objective_card(radar_x: float, radar_bottom_y: float) -> void:
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var inset: Vector4 = UiScale.insets(vp)
-	var w: float = clampf(vp.x - inset.z - 18.0 - radar_x, 150.0, 300.0)
+	var w: float = clampf(vp.x - inset.z - 28.0 - radar_x, 150.0, 300.0)
 	_docked_quest.dock_under_radar(Vector2(radar_x, radar_bottom_y), w)
 
 

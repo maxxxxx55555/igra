@@ -246,6 +246,7 @@ var _remote_rot: float = 0.0
 @onready var backpack_node := $ModelPivot.get_node_or_null("Backpack") as Node3D
 @onready var flashlight_pivot: Node3D = $ModelPivot/FlashlightPivot
 @onready var flashlight: SpotLight3D = $ModelPivot/FlashlightPivot/Flashlight
+var _near_spill: SpotLight3D = null
 @onready var cone: MeshInstance3D = $ModelPivot/FlashlightPivot/ConeMesh
 @onready var dust: GPUParticles3D = $ModelPivot/FlashlightPivot/Dust
 @onready var body_mesh: MeshInstance3D = $ModelPivot/BodyMesh
@@ -360,6 +361,22 @@ func _ready() -> void:
 	_flashlight_color = flashlight.light_color
 	flashlight.spot_angle = FLASHLIGHT_ANGLE
 	flashlight.spot_range = FLASHLIGHT_RANGE
+	# Cycle 53: Short-range wide near-field spill illuminates feet when pitching down (-75..-85 deg);
+	# strictly hidden & 0.0 energy whenever flashlight is off so DARK_0px = 0 / 360,000 holds.
+	if _near_spill == null and flashlight_pivot != null:
+		_near_spill = SpotLight3D.new()
+		_near_spill.name = "NearFootSpill"
+		_near_spill.position = Vector3(0.0, 0.14, 0.05)
+		_near_spill.spot_angle = 86.0
+		_near_spill.spot_angle_attenuation = 0.65
+		_near_spill.spot_attenuation = 1.15
+		_near_spill.spot_range = 4.6
+		_near_spill.light_color = flashlight.light_color
+		_near_spill.light_energy = 1.8
+		_near_spill.light_cull_mask = 1
+		_near_spill.shadow_enabled = false
+		_near_spill.visible = flashlight_enabled and battery > 0.0
+		flashlight_pivot.add_child(_near_spill)
 	if BillingService != null and not BillingService.entitlements_changed.is_connected(refresh_shop_flashlight_upgrades):
 		BillingService.entitlements_changed.connect(refresh_shop_flashlight_upgrades)
 	if SkillTreeManager:
@@ -2752,8 +2769,8 @@ var _contact_ready_ms := 0
 var _light_input_seen := false
 
 static func near_field_multiplier(distance_m: float) -> float:
-	# 0.38 at contact: the beam must not blow a wall 10 cm from the lens to white.
-	return lerpf(0.38, 1.0, smoothstep(0.0, 2.2, distance_m))
+	# Cycle 53: 0.56 floor keeps close asphalt under steep downward pitch clearly lit without white blowout.
+	return lerpf(0.56, 1.0, smoothstep(0.0, 2.2, distance_m))
 
 ## The eye narrows in front of a surface that throws the beam straight back. Without it the middle of the pool burns out to white and all of
 ## the falloff is squeezed into a hard ring; beyond this reach the beam has its whole power.
@@ -2833,6 +2850,11 @@ func _update_low_battery_flicker() -> void:
 	var energy: float = _base_flashlight_energy * beam * _beam_ramp * _held_flicker_scale * _near_field_scale * _strobe_scale * _surge_scale
 	if not is_equal_approx(flashlight.light_energy, energy):
 		flashlight.light_energy = energy
+	if is_instance_valid(_near_spill):
+		var spill_on := flashlight_enabled and flashlight.visible and battery > 0.0 and _beam_ramp > 0.01
+		_near_spill.visible = spill_on
+		_near_spill.light_color = flashlight.light_color
+		_near_spill.light_energy = (1.95 * beam * _beam_ramp * _held_flicker_scale) if spill_on else 0.0
 
 func _shop_flashlight_brightness_mult() -> float:
 	if UpgradeSystem != null and UpgradeSystem.is_applied(&"upgrade_flashlight_brightness"):

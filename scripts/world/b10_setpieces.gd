@@ -251,13 +251,26 @@ func _keeper_shed(at: Vector3) -> void:
 	root.position = at
 	root.rotation.y = 0.6
 	add_child(root)
-	var wood := _mat("plywood", Color(0.32, 0.27, 0.20), 0.88)
-	var dark := _mat("plywood", Color(0.22, 0.19, 0.15), 0.9)
-	_box(root, "ShedFloor", Vector3(3.0, 0.10, 2.4), Vector3(0.0, GROUND_Y + 0.05, 0.0), dark)
-	_box(root, "ShedBack", Vector3(3.0, 2.3, 0.10), Vector3(0.0, GROUND_Y + 1.2, -1.15), wood)
+	var wood := _mat("plywood", Color(0.46, 0.39, 0.30), 0.86)
+	var dark := _mat("plywood", Color(0.30, 0.25, 0.20), 0.90)
+	var plinth_mat := _mat("cracked_concrete", Color(0.54, 0.54, 0.50), 0.88)
+	var slate_mat := _mat("cracked_concrete", Color(0.34, 0.36, 0.37), 0.72)
+	# Cycle 53: Concrete foundation plinth, corner timber posts, fascia trim & pitched overhanging roof rafters.
+	_box(root, "ShedPlinth", Vector3(3.16, 0.16, 2.56), Vector3(0.0, GROUND_Y + 0.08, 0.0), plinth_mat)
+	_box(root, "ShedFloor", Vector3(3.0, 0.08, 2.4), Vector3(0.0, GROUND_Y + 0.18, 0.0), dark)
+	_box(root, "ShedBack", Vector3(3.0, 2.25, 0.12), Vector3(0.0, GROUND_Y + 1.32, -1.14), wood)
 	for sx in [-1.0, 1.0]:
-		_box(root, "ShedSide", Vector3(0.10, 2.3, 2.4), Vector3(sx * 1.45, GROUND_Y + 1.2, 0.0), wood)
-	_box(root, "ShedRoof", Vector3(3.3, 0.08, 2.7), Vector3(0.0, GROUND_Y + 2.42, -0.1), dark, Vector3(0.10, 0.0, 0.0))
+		_box(root, "ShedSide", Vector3(0.12, 2.25, 2.4), Vector3(sx * 1.44, GROUND_Y + 1.32, 0.0), wood)
+		for sz in [-1.14, 1.14]:
+			_box(root, "ShedCornerPost", Vector3(0.16, 2.38, 0.16), Vector3(sx * 1.46, GROUND_Y + 1.32, sz), dark)
+	# Horizontal siding ledger rails breaking up flat walls.
+	for ry: float in [0.65, 1.45, 2.28]:
+		_box(root, "ShedBackRail", Vector3(3.06, 0.08, 0.06), Vector3(0.0, GROUND_Y + ry, -1.21), dark)
+	# Overhanging pitched roof + rafters + front fascia board.
+	_box(root, "ShedRoof", Vector3(3.56, 0.09, 2.98), Vector3(0.0, GROUND_Y + 2.58, -0.05), slate_mat, Vector3(0.12, 0.0, 0.0))
+	for rx: float in [-1.52, -0.76, 0.0, 0.76, 1.52]:
+		_box(root, "ShedRafter", Vector3(0.08, 0.10, 2.92), Vector3(rx, GROUND_Y + 2.48, -0.05), dark, Vector3(0.12, 0.0, 0.0))
+	_box(root, "ShedFascia", Vector3(3.60, 0.14, 0.06), Vector3(0.0, GROUND_Y + 2.42, 1.42), dark)
 	var bench := Node3D.new()
 	bench.name = "WorkBench"
 	bench.position = Vector3(0.0, 0.0, -0.75)
@@ -1013,17 +1026,22 @@ static func _clear_lot(ground: _Ground, bounds: Rect2, avoid: Array[Vector2], ga
 # Upgrade the visible batches before the district's existing static compactor
 # consumes them. Physics, saved positions, shader-stage links and slots survive.
 func _upgrade_production(id: StringName) -> void:
-	var slots := {"B9Cars": &"car_sedan", "B9Fences": &"fence_wood" if id == &"suburbs" else &"fence_iron"}
+	var slots := {"B9Fences": &"fence_wood" if id == &"suburbs" else &"fence_iron"}
 	for child: String in slots:
 		var batch := get_node_or_null("../ProductionProps/" + child) as MultiMeshInstance3D
 		if batch == null or batch.multimesh == null or batch.multimesh.mesh == null:
 			continue
-		# W08: Always fit cars to authentic full-scale sedan bounds (4.20 x 1.48 x 1.80 m).
-		var target_box := AABB(Vector3(-2.1, 0.0, -0.9), Vector3(4.2, 1.48, 1.80)) if child == "B9Cars" else batch.multimesh.mesh.get_aabb()
+		var target_box := batch.multimesh.mesh.get_aabb()
 		var model := CityStreetProps.fitted_model(_models, slots[child], target_box)
 		if model != null:
 			batch.multimesh.mesh = model
 			batch.material_override = null
+	# Cycle 53: Always use uncovered watertight Soviet vehicles (never covered car_sedan.glb).
+	var cars_batch := get_node_or_null("../ProductionProps/B9Cars") as MultiMeshInstance3D
+	if cars_batch != null and cars_batch.multimesh != null:
+		var vk := SovietVehicles.variant_for_district(id, 0)
+		cars_batch.multimesh.mesh = SovietVehicles.build_mesh(vk, absi(hash(String(id))) % SovietVehicles.PAINT_PALETTE.size())
+		cars_batch.material_override = null
 
 const _YARD_CAR := preload("res://assets/mesh/mesh_car.res")
 const _YARD_SITES := [
@@ -1081,9 +1099,10 @@ func build_pockets(id: StringName, props: CityStreetProps, ground: _Ground) -> v
 		if model != null or key in [&"car_sedan", &"car_van"]:
 			var instance := MeshInstance3D.new()
 			instance.name = "ParkedVehicle" if key in [&"car_sedan", &"car_van"] else "LotModel"
-			if model == null and key in [&"car_sedan", &"car_van"]:
-				# Fallback to real multi-material car_sedan.glb if requested key unavailable.
-				model = CityStreetProps.fitted_model(_models, &"car_sedan", AABB(Vector3(-desired.x * 0.5, 0, -desired.z * 0.5), desired))
+			if key in [&"car_sedan", &"car_van"]:
+				# Cycle 53: Uncovered watertight Soviet vehicle kit (no white sheet, no mesh gaps).
+				var lot_kind := SovietVehicles.Variant.VAN if i == 5 else SovietVehicles.variant_for_district(id, i)
+				model = SovietVehicles.build_mesh(lot_kind, (i + 2) % SovietVehicles.PAINT_PALETTE.size())
 			instance.mesh = model if model != null else _YARD_CAR
 			if model == null:
 				instance.material_override = _mat("rusted_metal", [Color("#536262"), Color("#5e5b51"), Color("#59545b")][i % 3], 0.64)

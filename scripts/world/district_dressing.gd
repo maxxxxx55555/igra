@@ -405,10 +405,10 @@ func _add_production_props(sb: Node) -> void:
 	add_child(production)
 	production.call("build", _district_id, sb, _clear, _grid)
 	var cars := production.get_node_or_null("B9Cars") as MultiMeshInstance3D
-	if cars != null:
-		var fallback := cars.multimesh.mesh
-		var vehicle := _imported_mesh(&"car_sedan", fallback)
-		cars.multimesh.mesh = _imported_mesh(&"car_van", fallback) if vehicle == fallback else vehicle
+	if cars != null and cars.multimesh != null:
+		var vk := SovietVehicles.variant_for_district(_district_id, 1)
+		cars.multimesh.mesh = SovietVehicles.build_mesh(vk, (absi(hash(String(_district_id))) + 1) % SovietVehicles.PAINT_PALETTE.size())
+		cars.material_override = null
 
 ## B10: the content-plan zones (playground, keeper shed, workshop B) as visual-only set pieces, placed against the same keep-clear list.
 # Reuse double stacks, never a relay stand or authored story case. Put

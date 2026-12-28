@@ -450,8 +450,8 @@ func _dark_metal() -> StandardMaterial3D:
 	# material but retain separate meshes for outlines and local projection.
 	if _cabinet_metal == null:
 		_cabinet_metal = _PBR.apply(StandardMaterial3D.new(), "rusted_metal")
-		_cabinet_metal.albedo_color = Color(0.34, 0.36, 0.39)
-		_cabinet_metal.metallic = 0.32
+		_cabinet_metal.albedo_color = Color(0.56, 0.58, 0.60)
+		_cabinet_metal.metallic = 0.28
 	return _cabinet_metal
 
 func _make_fusebox() -> void:
@@ -484,7 +484,13 @@ func _make_gate() -> void:
 		box.size = Vector3(1.1, 4.4, 1.1)
 		shape.shape = box
 		body.add_child(shape)
-	DETAIL.place(holder, &"gate", "GateFrame", Vector3.ZERO).material_override = _dark_metal()
+	var gate_mat := _PBR.apply(StandardMaterial3D.new(), "cracked_concrete")
+	gate_mat.albedo_color = Color(0.80, 0.78, 0.73)
+	gate_mat.roughness = 0.86
+	gate_mat.metallic = 0.0
+	gate_mat.vertex_color_use_as_albedo = true
+	gate_mat.vertex_color_is_srgb = true
+	DETAIL.place(holder, &"gate", "GateFrame", Vector3.ZERO).material_override = gate_mat
 	_beacon_mesh = DETAIL.place(holder, &"lens", "BeaconGlass", Vector3(0,5.1,0), Vector3(1.5,3,1.5))
 	_beacon_mesh.material_override = _signal_material(COL_LOCKED, 0.0)
 	_gate_sign = Label3D.new()

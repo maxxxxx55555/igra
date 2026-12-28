@@ -72,18 +72,33 @@ func _exit_tree() -> void:
 	if EventBus != null and EventBus.settings_changed.is_connected(_on_setting_changed):
 		EventBus.settings_changed.disconnect(_on_setting_changed)
 
-## Two quads, one metre wide and one tall, crossed; the normals point up so that a lamp lights the tuft from above.
+## Cycle 53: 3 fanned curved planes at 60 deg tilted slightly outward (eliminates sharp '+' X-quad look when looking straight down).
 static func _tuft_mesh() -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
-	for across: Vector3 in [Vector3.RIGHT, Vector3.BACK]:
+	for k in 3:
+		var ang := float(k) * PI / 3.0
+		var across := Vector3(cos(ang), 0.0, sin(ang))
+		var bow := Vector3(-sin(ang), 0.0, cos(ang)) * 0.16
 		var first: int = verts.size()
-		verts.append_array(PackedVector3Array([-across * 0.5, across * 0.5, across * 0.5 + Vector3.UP, -across * 0.5 + Vector3.UP]))
-		uvs.append_array(PackedVector2Array([Vector2(0.0, 1.0), Vector2(1.0, 1.0), Vector2(1.0, 0.0), Vector2(0.0, 0.0)]))
-		normals.append_array(PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP]))
-		indices.append_array(PackedInt32Array([first, first + 1, first + 2, first, first + 2, first + 3]))
+		verts.append_array(PackedVector3Array([
+			-across * 0.50, across * 0.50,
+			across * 0.42 + Vector3.UP * 0.52 + bow * 0.4, -across * 0.42 + Vector3.UP * 0.52 + bow * 0.4,
+			across * 0.34 + Vector3.UP + bow, -across * 0.34 + Vector3.UP + bow,
+		]))
+		uvs.append_array(PackedVector2Array([
+			Vector2(0.0, 1.0), Vector2(1.0, 1.0),
+			Vector2(1.0, 0.48), Vector2(0.0, 0.48),
+			Vector2(1.0, 0.0), Vector2(0.0, 0.0),
+		]))
+		for _n in 6:
+			normals.append(Vector3.UP)
+		indices.append_array(PackedInt32Array([
+			first, first + 1, first + 2, first, first + 2, first + 3,
+			first + 3, first + 2, first + 4, first + 3, first + 4, first + 5,
+		]))
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
