@@ -1328,9 +1328,8 @@ func _extend_yards(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
 		var colors: Array = batch.get_meta(&"tints")
 		var before := original.size()
 		# W05: Do not derive generic civic extra barrels from story-owned props when KIT.barrels == 0.
-		if kind == &"Barrels" and int(surveyed_kit.get("barrels", 0)) <= 0:
-			continue
-		var want := roundi(before * EXTRA_SHARE)
+		# Keep running through add_solids below so existing story barrels still receive layer-1 colliders.
+		var want := 0 if (kind == &"Barrels" and int(surveyed_kit.get("barrels", 0)) <= 0) else roundi(before * EXTRA_SHARE)
 		var extra: Array[Transform3D] = []
 		var dyes: Array[Color] = []
 		var shape := mm.mesh.get_aabb()

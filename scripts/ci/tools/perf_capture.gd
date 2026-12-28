@@ -77,7 +77,7 @@ func _run() -> void:
 		_fail("power station gameplay did not start")
 		return
 	var last := await _sample(END, stress_mode)
-	if last.is_empty():
+	if last.is_empty() or not is_inside_tree():
 		return
 	var resolution := get_window().size
 	var src_sha := OS.get_environment("TLS_BUILD_SHA").strip_edges().to_lower()
@@ -136,6 +136,10 @@ func _in_game(district: StringName) -> bool:
 func _sample(district: StringName, stress_mode: bool = false) -> Dictionary:
 	for frame in WARMUP_FRAMES:
 		await get_tree().process_frame
+		if not is_inside_tree():
+			return {}
+	if not is_inside_tree():
+		return {}
 	var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
 	if stress_mode and player != null:
 		WeatherSystem.set_weather(WeatherSystem.Weather.STORM)

@@ -13,6 +13,7 @@ def report(profile):
     return {
         "schema": 1,
         "commit": SHA,
+        "source_commit": SHA,
         "profile": profile,
         "os": "Android" if profile == "mobile" else "Linux",
         "gpu": "Adreno 740" if profile == "mobile" else "Intel UHD Graphics 630",

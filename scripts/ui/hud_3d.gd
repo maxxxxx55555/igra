@@ -477,10 +477,15 @@ func _fit_status_rows() -> void:
 		if cap_art != null:
 			tall = maxf(tall, cap_art.size.y - 1.0)
 		plate.fit(tall, BAR_W if row[3] else BAR_LEN + 6.0)
-		line.position.y = y + (tall - plate.bar_h) * 0.5
+		var row_y: float = y + (tall - plate.bar_h) * 0.5
+		if line == _hp_row and _bar_shake_left > 0.0:
+			_bar_rest.y = row_y
+		else:
+			line.position.y = row_y
 		if row[1]:
 			y += tall + 3.0
-	_bar_rest = _hp_row.position
+	if _bar_shake_left <= 0.0:
+		_bar_rest = _hp_row.position
 	if noise and noise_fill != null:
 		noise_fill.position.y = y + 1.0
 	if noise:

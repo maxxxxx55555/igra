@@ -414,6 +414,8 @@ func _test_six_slot_hotbar_clearance() -> void:
 			expect(sprint_idle == null or not sprint_idle.visible or int(SettingsManager.get_setting("hud_layout", 0)) == 1, tag + " MINIMAL hides BtnSprint at idle")
 			var prev_layout := int(SettingsManager.get_setting("hud_layout", 0))
 			SettingsManager.set_hud_layout(1)
+			for i in 6:
+				(bar.get_node("Slot%d" % i) as Control).show()
 			hud._apply_button_size()
 			hud._sync_hotbar_spacing()
 			var bounds := Rect2(Vector2.ZERO, Vector2(vp))

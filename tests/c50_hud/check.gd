@@ -29,6 +29,8 @@ func _run() -> void:
 	var hud: CanvasLayer = load("res://scenes/ui/hud_3d.tscn").instantiate()
 	add_child(hud)
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	await get_tree().process_frame
 	if not is_inside_tree() or not is_instance_valid(hud):
 		return
@@ -102,6 +104,8 @@ func _run() -> void:
 		EventBus.district_entered.emit(&"suburbs")
 		expect(tray == null or not tray.visible, "C50-UI-26 UtilityTray auto-collapses on district swap")
 	# Live hud_layout switch via signal WITHOUT calling private apply_layout
+	if not is_inside_tree():
+		return
 	SettingsManager.set_hud_layout(1)
 	await get_tree().process_frame
 	if not is_inside_tree() or not is_instance_valid(hud):
