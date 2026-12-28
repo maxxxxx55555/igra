@@ -702,6 +702,7 @@ func has_attack_warning() -> bool:
 var _perc_tick: int = -1
 var _perc_key_cam: Vector3 = Vector3.INF
 var _perc_key_lit: bool = false
+var _perc_key_lights: int = -1
 var _perc_cached: bool = false
 
 func invalidate_perceptibility() -> void:
@@ -717,20 +718,26 @@ func is_perceptible() -> bool:
 	var in_beam := _seen_in_beam
 	if in_beam and is_instance_valid(_beam_light):
 		in_beam = _beam_light.is_visible_in_tree() and _beam_light.light_energy > 0.1
+	var lights_here := LightGrid.visible_lights_at(global_position, LIT_POOL)
+	var light_sig := lights_here.size()
+	for l in lights_here:
+		light_sig = light_sig * 31 + l.get_instance_id()
 	var tick := Engine.get_physics_frames()
-	if tick == _perc_tick and in_beam == _perc_key_lit and cam.global_position.is_equal_approx(_perc_key_cam):
+	if tick == _perc_tick and in_beam == _perc_key_lit and light_sig == _perc_key_lights and cam.global_position.is_equal_approx(_perc_key_cam):
 		return _perc_cached
 	var chest := global_position + Vector3(0.0, 1.0, 0.0)
 	if not cam.is_position_in_frustum(chest):
 		_perc_tick = tick
 		_perc_key_cam = cam.global_position
 		_perc_key_lit = in_beam
+		_perc_key_lights = light_sig
 		_perc_cached = false
 		return false
 	if not in_beam and not _lit_pool_reaches(chest):
 		_perc_tick = tick
 		_perc_key_cam = cam.global_position
 		_perc_key_lit = in_beam
+		_perc_key_lights = light_sig
 		_perc_cached = false
 		return false
 	_eye_ray.from = cam.global_position
@@ -739,6 +746,7 @@ func is_perceptible() -> bool:
 	_perc_tick = tick
 	_perc_key_cam = cam.global_position
 	_perc_key_lit = in_beam
+	_perc_key_lights = light_sig
 	_perc_cached = hit.is_empty() or hit.collider == self
 	return _perc_cached
 

@@ -27,6 +27,8 @@ static func _quick_bar(r: Node) -> void:
 	r._player.set("hp", 100.0)
 	r._player.set("gameplay_active", true)
 	var slots0: Variant = SettingsManager.get_setting("quick_slots", null)
+	var layout0: int = int(SettingsManager.get_setting("hud_layout", 0))
+	SettingsManager.set_hud_layout(1)  # Full 6-slot quick bar contract (MINIMAL <=2 cap is tested separately in c50_hud).
 	var pack0: Dictionary = InventoryManager.to_dict()
 	var guns0: Dictionary = ProgressTracker._weapons.duplicate()
 	var owned0: Dictionary = (manager.get("_weapons") as Dictionary).duplicate()
@@ -102,5 +104,6 @@ static func _quick_bar(r: Node) -> void:
 	ProgressTracker._weapons = guns0
 	InventoryManager.from_dict(pack0)
 	SettingsManager.set_setting("quick_slots", slots0)
+	SettingsManager.set_hud_layout(layout0)
 	hud.call("_refresh_slot_badges")
 	r._ok(presses, "QSLOT2 every key and tap uses the slot of the six it stands for, with 0, 1, 2 and 3 guns found (%s)" % [rows])

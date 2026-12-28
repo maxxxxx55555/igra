@@ -407,7 +407,9 @@ func _build_pipe() -> void:
 	grip.layers = 2
 	_pipe_node.add_child(grip)
 	# P1-04.01: Gloved right hand & forearm visibly grasping the iron pipe handle (independent of torch).
-	var pipe_glove_mat: Material = _ARMS.material(_HANDS, &"torch") if _ARMS != null else StandardMaterial3D.new()
+	var pipe_glove_mat: Material = StandardMaterial3D.new()
+	if _ARMS != null:
+		pipe_glove_mat = _ARMS.material(_HANDS, &"torch")
 	var pipe_hand := MeshInstance3D.new()
 	pipe_hand.name = "PipeRightHand"
 	var hand_kit: Variant = _ARMS.kit(_HANDS, &"torch").get("mesh") if _ARMS != null else null
