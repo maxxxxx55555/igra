@@ -215,6 +215,18 @@ void fragment() {
 		film = max(film, 0.22 * soak * face);
 	} else if (district_road) {
 		vec2 uv = v_xz * 0.42;
+		// Cycle 53 Technique #2: Mobile-safe 4-step height parallax relief on High (Med/Low keep fast single tap).
+		if (!mobile_fast && detail > 1.5) {
+			vec3 eye_tan = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
+			vec2 p_dir = eye_tan.xz / max(abs(eye_tan.y), 0.35);
+			p_dir = clamp(p_dir, vec2(-1.4), vec2(1.4)) * 0.018;
+			float h_cur = 1.0 - dot(textureLod(albedo_tex, uv, 0.0).rgb, vec3(0.333));
+			vec2 step_uv = p_dir * 0.25;
+			for (int k = 0; k < 3; k++) {
+				uv -= step_uv * h_cur;
+				h_cur = 1.0 - dot(textureLod(albedo_tex, uv, 0.0).rgb, vec3(0.333));
+			}
+		}
 		vec2 macro = v_xz * world_puddle_scale;
 		float broad = texture(puddle_mask_tex, macro * 0.43 + vec2(0.37, 0.19)).r;
 		float field = 0.65 * texture(puddle_mask_tex, macro).r + 0.35 * broad;

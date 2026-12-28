@@ -1418,6 +1418,9 @@ func _extend_yards(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
 			if mm.use_colors:
 				mm.set_instance_color(i, tints[i])
 	set_meta(&"yard_groups", yards)
+	# Cycle 53 Technique #16: Spawn bounded interactive destructibles (crates, bottles, barricade boards, signs)
+	# strictly inside clear courtyard pockets (never on roads, sidewalks, or spawn).
+	_spawn_destructibles(ground, blocks, roads, clear)
 	# One batch per kit material. Native range is centre-based, so a single
 	# district-wide box would incorrectly drop nearby props at the far end.
 	# Refresh only on crossing a 12 m camera cell, never per prop per frame.
@@ -1428,6 +1431,38 @@ func _extend_yards(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
 	add_child(timer)
 	timer.start()
 	_frame_yards()
+
+func _spawn_destructibles(ground: _Ground, blocks: PackedVector2Array, roads: Array[Rect2], clear: Array[Vector2]) -> void:
+	var holder := get_node_or_null("Destructibles") as Node3D
+	if holder != null or blocks.is_empty():
+		return
+	holder = Node3D.new()
+	holder.name = "Destructibles"
+	add_child(holder)
+	var kinds: Array[DestructibleProp.Kind] = [
+		DestructibleProp.Kind.WOOD_CRATE,
+		DestructibleProp.Kind.GLASS_BOTTLE,
+		DestructibleProp.Kind.BARRICADE_BOARD,
+		DestructibleProp.Kind.METAL_SIGN,
+		DestructibleProp.Kind.WOOD_CRATE,
+		DestructibleProp.Kind.GLASS_BOTTLE,
+	]
+	var spawn := Vector2(ground.arrival.x, ground.arrival.z)
+	var placed := 0
+	for i in blocks.size():
+		if placed >= kinds.size():
+			break
+		var cand: Vector2 = blocks[i] + Vector2(_rng.randf_range(-2.6, 2.6), _rng.randf_range(-2.6, 2.6))
+		if cand.distance_squared_to(spawn) < 25.0:
+			continue
+		var pos := Vector3(cand.x, 0.0, cand.y)
+		if _in_corridor(pos, roads, 2.2) or get_parent().is_room_reserved(pos):
+			continue
+		if not ground._fits(Rect2(-0.5, -0.5, 1.0, 1.0), cand, clear, _Ground.Site.DETAIL):
+			continue
+		pos.y = ground.height(pos)
+		DestructibleProp.spawn(holder, kinds[placed], pos, _rng.randf() * TAU)
+		placed += 1
 
 func _frame_yards() -> void:
 	var camera := get_viewport().get_camera_3d()

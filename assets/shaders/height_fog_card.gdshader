@@ -42,7 +42,7 @@ varying highp vec2 v_noise_uv;
 
 void vertex() {
 	v_noise_uv = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz * (0.12 * noise_scale);
-	v_noise_uv += weather_motion ? TIME * drift : vec2(0.0);
+	v_noise_uv += weather_motion ? TIME * drift * 1.45 + vec2(sin(TIME * 0.22) * 0.08, cos(TIME * 0.17) * 0.06) : vec2(0.0);
 }
 
 void fragment() {

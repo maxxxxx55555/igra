@@ -106,6 +106,14 @@ void fragment() {
 	float u = v_course.x;
 	float y = v_course.y;
 	vec2 tuv = v_tex;
+	// Cycle 53 Technique #2: Mobile-safe height-parallax mortar depth on High (grazing clamped, 0 extra textures).
+	if (!mobile_fast && detail > 1.5 && v_skin < 1.5) {
+		float h0 = 1.0 - dot(textureLod(masonry_albedo, tuv, 0.0).rgb, vec3(0.25, 0.60, 0.15));
+		vec2 p_off = clamp(VIEW.xy / max(abs(VIEW.z), 0.35), vec2(-1.2), vec2(1.2)) * 0.014 * (1.0 - smoothstep(10.0, 26.0, -VERTEX.z));
+		tuv -= p_off * h0;
+		float h1 = 1.0 - dot(textureLod(masonry_albedo, tuv, 0.0).rgb, vec3(0.25, 0.60, 0.15));
+		tuv -= p_off * (h1 - h0) * 0.5;
+	}
 	// Far away the courses of a wall are finer than the eye: they melt into its tone and do not draw a net over the block.
 	vec3 grain = texture(masonry_albedo, tuv, 2.4 * smoothstep(12.0, 42.0, -VERTEX.z)).rgb;
 	float pore = dot(grain, vec3(0.25, 0.60, 0.15));
