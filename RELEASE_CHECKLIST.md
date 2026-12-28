@@ -4,6 +4,14 @@
 
 Record the commit, artifact SHA-256, device, tester and date for each pass. Leave unverified items open. See the [owner runbook](docs/MONETIZATION_GO_LIVE_GUIDE.md) for console steps and [prior checklist](https://github.com/maxxxxx55555/igra/blob/465f608213305639d1e3942a457c8dad6ad3071e/RELEASE_CHECKLIST.md) for historical evidence.
 
+## Cycle 50 release
+
+Branch `cycle50/real-world-5star`, base: Cycle 49 frozen `728a8876f2f225b22386ed6769a54a64991ce5ba`. 89 of 90 Dot backlog items closed (`G8-P0-03` tag/Play AAB remains intentionally held until Dot C51 `GO` and physical phone test).
+
+- [x] **Stage A (55/90 items):** checkpoint `10c07c934` — `W01`, `P0-A3-01`, `P0-A3-02`, `W02–W17`, `P1-A3-05..07`, `VIS-P1-01..04`, `VIS-P2-01..03`, `P1-04.01..03/06/07/11`, `P2-04.09/10`, `PERF-P1-01..04`, `PERF-P2-05/06`, `AUD-P1-01..07`, `AUD-P2-01..05`, `G8-P1-01` (`241/241` SHA-256).
+- [x] **Stage B (34/90 items) + 7 Visual Masterpiece Pillars:** `C50-UI-26` Minimal PUBG HUD default + `Expanded` option, `C50-UI-01..25`, `P1-04.04/05`, `P0-A3-03`/`G8-P0-01` (`persist DONE bad=0`), `P0-A3-04`/`G8-P0-02` (`themeu DONE bad=0`), `G8-P1-02`, `G8-P2-01..03`, and tier-adaptive `gl_compatibility` visual upgrades (analytic/planar puddle reflections, calibrated bloom, Fresnel cones, ACES grading, contact shadows).
+- [ ] **Held (`G8-P0-03`):** move production tag `v2.0.0` and dispatch signed Play AAB only after Dot C51 `GO` and physical phone test.
+
 ## Cycle 49 release
 
 Branch `cycle49/p3-claude-ui-final`, base: Cycle 48 `5ac09b46c`, with `cycle49/p1-codex-core` (`8427eade5`) and `cycle49/p2-ag-audio-tex` (`7a92aca5f`) merged. The last commit is the frozen one and nothing is committed after it, so the results measured on it are not in this file. They are in `C49_FINAL_GATE_LOG.txt` in the release output folder (`Desktop\TLS_v2_release_out`), next to both APKs and the pictures.

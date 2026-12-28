@@ -24,7 +24,8 @@ void fragment() {
 	vec2 q = UV * 2.0 - 1.0;
 	float r2 = dot(q, q);
 	float rim = max(0.0, 1.0 - r2);
-	float heart = 1.0 / (1.0 + 90.0 * r2);
-	ALBEDO = amber * (1.0 + 1.3 * heart);
-	ALPHA = strength * v_gain * rim * rim * (0.24 * rim + 0.95 * heart);
+	float heart = 1.0 / (1.0 + 72.0 * r2);
+	float skirt = 1.0 / (1.0 + 9.0 * r2);
+	ALBEDO = amber * (1.0 + 1.55 * heart + 0.25 * skirt);
+	ALPHA = strength * v_gain * rim * rim * (0.28 * rim + 0.98 * heart + 0.10 * skirt);
 }

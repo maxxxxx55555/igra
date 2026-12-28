@@ -179,6 +179,10 @@ def main():
         if not args.out or args.desktop or args.mobile:
             parser.error("--capture requires --out and cannot be combined with --desktop or --mobile")
         capture = extract_capture(args.capture.read_text(encoding="utf-8-sig"))
+        embedded = str(capture.get("source_commit", "")).lower()
+        if embedded and embedded != args.commit:
+            print(f"Block 11 FAIL: embedded source_commit={embedded} != --commit={args.commit}")
+            return 1
         capture["commit"] = args.commit
         profile = capture.get("profile")
         if profile not in ("desktop_igpu", "mobile"):

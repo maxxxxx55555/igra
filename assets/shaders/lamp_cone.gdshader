@@ -46,7 +46,7 @@ void fragment() {
 	vec3 wall = NORMAL - v_axis * dot(NORMAL, v_axis);
 	vec3 sight = VIEW - v_axis * dot(VIEW, v_axis);
 	float mu = abs(dot(wall, sight)) / max(length(wall) * length(sight), 0.0001);
-	float chord = mu * exp((mu * mu - 1.0) * fresnel_power) * smoothstep(0.0, 0.40, mu);
+	float chord = mu * exp((mu * mu - 1.0) * (fresnel_power + 0.25)) * smoothstep(0.0, 0.44, mu);
 	float shade = smoothstep(0.0, 0.045, v_along);
 	float fall = 0.30 / (0.30 + v_along * vertical_fade) * (1.0 - smoothstep(0.42, 1.0, v_along));
 	float near = smoothstep(0.8, 3.0, -VERTEX.z);

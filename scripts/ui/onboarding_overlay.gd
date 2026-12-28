@@ -163,7 +163,8 @@ func _try_show() -> void:
 
 func _on_district_stage_changed(district_id: StringName, stage: int) -> void:
 	if _showing and district_id == AUTO_HIDE_DISTRICT and stage >= AUTO_HIDE_STAGE:
-		_finish(false)
+		# C50-UI-06: Release held creatures if progression skips ahead, without falsely marking onboarding complete.
+		_finish(false, _done.size() >= (PANELS[PANELS.size() - 1]["marks"] as Array).size())
 
 
 ## The story holds the game. The tour and the practice play it.
@@ -305,6 +306,9 @@ func _open_page(index: int) -> void:
 func _on_language_changed(_language: String) -> void:
 	if _showing:
 		_write_page()
+		# C50-UI-09: Rebuild active live practice prompt immediately on RU<->EN switch.
+		if _trying() and not _done.has(&"hand"):
+			EventBus.interact_prompt_changed.emit(LocalizationManager.t("ONBOARD_TRY_PROMPT"))
 
 
 ## The words of the page. The rows are made anew: a page turn and a language switch are the only callers.
@@ -504,7 +508,7 @@ func _seat_plate() -> void:
 	_marks.queue_redraw()
 	if keys.has(&"prompt"):
 		own.append((keys[&"prompt"] as Rect2).grow(6.0))
-	# The widest card that finds room, as near to the middle as it can stand; on a low screen it may cover what this page does not name.
+	# C50-UI-23: Avoid all visible HUD bars/slots (not only named rings) so page-2 card never occludes HUD.
 	var want := safe.get_center() if not _trying() else Vector2(safe.get_center().x, safe.position.y)
 	for others: Array[Rect2] in [taken, own]:
 		for width: float in [430.0, 380.0, 330.0, 290.0, 250.0, 225.0]:
@@ -716,7 +720,7 @@ func _on_next() -> void:
 		_finish(false)
 
 
-func _finish(skip: bool = true) -> void:
+func _finish(skip: bool = true, persist_done: bool = true) -> void:
 	if not _showing:
 		return
 	set_process(false)
@@ -736,7 +740,8 @@ func _finish(skip: bool = true) -> void:
 	if not GameManager.is_paused():
 		get_tree().paused = false
 		InputService.refresh_mouse_mode()
-	SaveSystem.mark_onboard_done()
+	if persist_done or TutorialSystem.harness:
+		SaveSystem.mark_onboard_done()
 	if _root != null:
 		_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if skip or _ready_left >= 0.0 or SettingsManager.get_setting("reduce_ui_motion", false):

@@ -377,12 +377,12 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 	detail_head.add_theme_constant_override("separation", 14)
 	_detail_icon_bay = PanelContainer.new()
 	_detail_icon_bay.add_theme_stylebox_override(&"panel", CraftThemeBridge.panel_skin(UnslopThemeStyler.Finish.BAY, 6.0))
-	_detail_icon_bay.custom_minimum_size = Vector2(56, 56)
+	_detail_icon_bay.custom_minimum_size = Vector2(46, 46)
 	_detail_icon_bay.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_detail_icon_bay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	detail_head.add_child(_detail_icon_bay)
 	_detail_icon = TextureRect.new()
-	_detail_icon.custom_minimum_size = Vector2(44, 44)
+	_detail_icon.custom_minimum_size = Vector2(36, 36)
 	_detail_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_detail_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_detail_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -394,7 +394,7 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 	detail_head.add_child(head_copy)
 	_detail_title = _label(head_copy, "")
 	_detail_title.add_theme_font_override("font", ThemeProvider.heading_font())
-	_detail_title.add_theme_font_size_override("font_size", 24)
+	_detail_title.add_theme_font_size_override("font_size", 20)
 	_detail_title.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI)
 	_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_requires = _label(head_copy, "CRAFT_REQUIRES")
@@ -402,8 +402,10 @@ func _build_craft_panel(body: VBoxContainer) -> void:
 	_requires.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
 	CraftThemeBridge.add_rule(details, 42.0)
 	_ingredients = VBoxContainer.new()
+	_ingredients.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ingredients.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_ingredients.add_theme_constant_override("separation", 6)
+	_ingredients.add_theme_constant_override("separation", 4)
+	# C50-UI-12: Single outer ScrollContainer (_copy(plate)) keeps full-width ingredient rows unclipped with clean scroll cue on 800x360.
 	details.add_child(_ingredients)
 	CraftThemeBridge.add_rule(plate)
 	var controls := _row(plate)

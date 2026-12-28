@@ -64,9 +64,20 @@ try {
 } finally {
     Remove-Item -LiteralPath $notes -ErrorAction SilentlyContinue
 }
+$receiptPath = Join-Path $Out 'TLS_RELEASE_SHA256.json'
+$receipt = [ordered]@{ source_commit = $head; tag = $tag; artifacts = @{} }
+foreach ($name in $apks.Keys) {
+    $file = Join-Path $Out $name
+    $receipt.artifacts[$name] = @{
+        sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLower()
+        bytes = (Get-Item -LiteralPath $file).Length
+    }
+}
+[IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 4))
 foreach ($name in $apks.Keys) {
     Invoke-Native $gh @('release', 'upload', $tag, "$(Join-Path $Out $name)#$($apks[$name])", '-R', $Slug, '--clobber')
 }
+Invoke-Native $gh @('release', 'upload', $tag, "$receiptPath#SHA-256 verification receipt", '-R', $Slug, '--clobber')
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Write-Host 'Open these links on the phone:'
@@ -75,5 +86,5 @@ foreach ($name in $apks.Keys) {
     $answer = Invoke-WebRequest -Uri $url -Method Head -UseBasicParsing
     $size = (Get-Item -LiteralPath (Join-Path $Out $name)).Length
     if ([int]$answer.StatusCode -ne 200 -or [long]"$($answer.Headers['Content-Length'])" -ne $size) { throw "$url does not serve the $size bytes of $name" }
-    Write-Host ("  {0}  ({1}, {2:N1} MB, HTTP {3})" -f $url, $apks[$name], ($size / 1MB), [int]$answer.StatusCode)
+    Write-Host ("  {0}  ({1}, {2:N1} MB, SHA256 {3}, HTTP {4})" -f $url, $apks[$name], ($size / 1MB), $receipt.artifacts[$name].sha256, [int]$answer.StatusCode)
 }

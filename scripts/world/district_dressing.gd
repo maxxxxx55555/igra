@@ -219,6 +219,10 @@ func build(district_id: StringName, sb: Node) -> void:
 	var puddle_mat := ShaderMaterial.new()
 	puddle_mat.shader = _PUDDLE_DECAL
 	_batch("Puddles", _patch(), puddles, none, puddle_mat, false)
+	if not OS.has_feature("android") and DisplayServer.get_name() != "headless":
+		var mirror: Node = preload("res://scripts/world/planar_puddle_reflection.gd").new()
+		mirror.call(&"bind_puddle_material", puddle_mat)
+		add_child(mirror)
 	_add_production_props(sb)
 	_add_setpieces()
 	_add_rest_spot()

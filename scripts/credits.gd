@@ -25,6 +25,7 @@ func _ready() -> void:
 	for key: String in LICENCES:
 		var label := Label.new()
 		label.text = key
+		label.set_meta(&"i18n_key", key)
 		column.add_child(label)
 		if key == "CREDITS_MUSIC_CHANGES":
 			var tracks := Label.new()
@@ -36,10 +37,13 @@ func _ready() -> void:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.add_theme_font_size_override("font_size", 18)
 		if LocalizationManager.has_key(label.text):
+			label.set_meta(&"i18n_key", label.text)
 			label.text = LocalizationManager.t(label.text)
 	$VBox/Title.add_theme_font_size_override("font_size", 28)
 	$VBox/Back.text = LocalizationManager.t("UI_BACK")
-	$VBox/Back.custom_minimum_size.y = 48.0
+	$VBox/Back.custom_minimum_size.y = 52.0
+	if not LocalizationManager.language_changed.is_connected(_retranslate):
+		LocalizationManager.language_changed.connect(_retranslate)
 	$VBox/Back.pressed.connect(func(): Routes.to_menu())
 	get_viewport().size_changed.connect(_fit_column)
 	# The wrapped lines settle after the first layout; the column must not keep the height they asked for before it.
@@ -66,3 +70,14 @@ func _fit_column() -> void:
 	$VBox.pivot_offset = extent * 0.5
 	$VBox.scale = Vector2.ONE * unit
 	$VBox.position = (get_viewport_rect().size - extent) * 0.5
+
+func _retranslate(_lang: String) -> void:
+	for label: Label in $VBox.find_children("*", "Label", true, false):
+		var key := String(label.get_meta(&"i18n_key", ""))
+		if not key.is_empty() and LocalizationManager.has_key(key):
+			label.text = LocalizationManager.t(key)
+	$VBox/Back.text = LocalizationManager.t("UI_BACK")
+
+func _exit_tree() -> void:
+	if is_instance_valid(LocalizationManager) and LocalizationManager.language_changed.is_connected(_retranslate):
+		LocalizationManager.language_changed.disconnect(_retranslate)

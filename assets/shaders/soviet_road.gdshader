@@ -239,7 +239,7 @@ void fragment() {
 		// The stones stand through water this shallow: a lamp lies on it as a torn
 		// sheet of amber, never as a white disc.
 		float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-		float wet_rough = clamp(puddle_roughness, 0.165, 0.22) + 0.10 * edge * edge;
+		float wet_rough = clamp(puddle_roughness, 0.09, 0.18) + 0.09 * edge * edge;
 		// Damp aggregate round a pool has a dull sheen of its own.
 		float sheen = dampness * (road_powered ? 1.0 : 0.6);
 		ROUGHNESS = mix(mix(rough, 0.50, 0.75 * sheen), wet_rough, water);

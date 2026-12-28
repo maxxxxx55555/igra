@@ -79,8 +79,17 @@ func _run() -> void:
 	if last.is_empty():
 		return
 	var resolution := get_window().size
+	var src_sha := OS.get_environment("TLS_BUILD_SHA").strip_edges().to_lower()
+	if src_sha.is_empty() and FileAccess.file_exists("res://data/build_provenance.json"):
+		var pf := FileAccess.open("res://data/build_provenance.json", FileAccess.READ)
+		if pf != null:
+			var pd: Variant = JSON.parse_string(pf.get_as_text())
+			pf.close()
+			if pd is Dictionary:
+				src_sha = String(pd.get("source_commit", "")).to_lower()
 	var capture := {
 		"schema": 1,
+		"source_commit": src_sha,
 		"profile": "mobile" if mobile else "desktop_igpu",
 		"os": OS.get_name(),
 		"gpu": RenderingServer.get_video_adapter_name(),

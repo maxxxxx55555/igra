@@ -4,6 +4,12 @@ func _ready() -> void:
 	theme = CraftThemeBridge.build()
 	UnslopThemeStyler.UIWindowFrame.apply($Panel, $Panel/VBox/Title)
 	CraftThemeBridge.reveal_sheet($Panel)
+	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	var target_h := maxf(52.0 * unit, UiScale.min_touch())
+	$Panel/VBox/Title.add_theme_font_size_override("font_size", ThemeProvider.size_step(22.0 * unit))
+	for btn: Button in [$Panel/VBox/HBox/Yes, $Panel/VBox/HBox/No]:
+		btn.custom_minimum_size = Vector2(maxf(120.0 * unit, target_h * 2.0), target_h)
+		btn.add_theme_font_size_override("font_size", ThemeProvider.size_step(18.0 * unit))
 	$Panel/VBox/HBox/Yes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	$Panel/VBox/HBox/No.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	$Panel/VBox/Title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

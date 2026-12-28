@@ -4,8 +4,8 @@ extends RefCounted
 const STACK_WIDTH: float = 400.0
 const WIDE_STACK: float = 560.0
 const ROW_GAP: float = 6.0
-const PRIMARY_H: float = 54.0
-const ROW_H: float = 48.0
+const PRIMARY_H: float = 56.0
+const ROW_H: float = 52.0
 
 
 class Filament extends ColorRect:

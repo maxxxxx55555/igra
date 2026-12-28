@@ -2,9 +2,18 @@
 
 # RELEASE NOTES — Last Streetlight
 
-## v2.0.0 — Last Streetlight (2026-11-30)
+## v2.0.0 — Last Streetlight (2026-12-28)
 
 Android version `2.0.0` · `versionCode 21`.
+
+### Cycle 50 changes (Real-World Overhaul + Minimal PUBG HUD + Tier-Adaptive AAA Visuals)
+
+- **Minimal PUBG-style Mobile HUD (`C50-UI-26`):** default layout drops idle persistent buttons to `<= 6` (Attack, Torch, Crouch, Backpack/Utility Tray, Radar, Pause) plus compact weapon strip (Slot 1 Iron Pipe + active firearm), contextual Reload/Hand/consumable prompts, and `>= 51 px` pre-pulse (`>= 48 px` pressed) touch floors across `800x360`, `720x405`, and `1600x720`. Original `Expanded` layout remains selectable in Settings.
+- **Real-Scale Streets & Collisions (D1–D11):** fixed 304 invisible Low-tier colliders (`W01`), added B10 landmark solids across all 11 districts (`P0-A3-01`), preserved D3 Park's curved gravel path around the 0.87 m manhole cutout (`P0-A3-02`), added curb step-up physics (`P1-A3-05`), real-scale `4.2x1.48x1.80 m` vehicles (`W08`), bounded road paint (`W15`), obstacle-aware overhead wires (`W16`), and zero road/sidewalk cargo clutter.
+- **Combat, Supplies & Immersion:** added weathered 1st-person Iron Pipe viewmodel matching Slot 1 (`P1-04.01`), enforced forward melee aim cone (`P1-04.02`), unified empty-mag auto-reload (`P1-04.03`), authentic firework/Molotov flight meshes + use gestures (`P1-04.06`, `P2-04.09`), unaliased cog/3-band battery/blueprint icons (`P2-04.10`), guaranteed medkits in D7 Police & D8 Warehouses (`P1-04.11`), continuous `0.48 s` manhole drop + smooth climb with timed rung clicks (`P1-A3-06`, `AUD-P1-05`), and smooth hiding transitions (`P1-A3-07`).
+- **Audio, Lighting & Performance:** added organic melee foley (`sfx_melee_whoosh`, `sfx_melee_hit_flesh`, `sfx_melee_hit_metal`), gait-strict footstep shuffle bags (`AUD-P1-02`), real material surface tags on interiors/yards (`AUD-P1-01`), spatial manhole acoustics (`AUD-P1-04`), ephemeral UI player eviction & hard voice cap (`AUD-P1-06/07`), presence-band de-essing (`AUD-P2-01..03`), `241/241` reconciled SHA-256 audio credits (`G8-P1-01`), Android `Shadows=Off` honored (`PERF-P1-01`), emergency dynamic-res rescue floor `0.55` & default 30 FPS cap (`PERF-P1-02`), Low shadowless muzzle blink (`VIS-P1-01`), shared overhead rain shelter (`VIS-P1-02`), grounded fire pools (`VIS-P1-03`), synchronous Burner blackout snap (`VIS-P1-04`), matte steel manhole ladder & mortared brick (`VIS-P2-02`), Low per-flag paving anti-repetition (`VIS-P2-03`), and differentiated 12-species monster finishes (`P1-04.07`).
+- **Tier-Adaptive Visual Masterpiece (`gl_compatibility`):** kept Android Low/Med ultra-fast (zero full-screen bloom blur, zero planar mirror pass, analytic Fresnel wet streaks) while enabling half-res `0.4x` planar puddle reflections (`planar_puddle_reflection.gd`), calibrated HDR bloom (`glow_hdr_threshold = 1.25`), refined volumetric Fresnel light cones, drifting ground mist, grounded contact shadows, and ACES filmic grading on Desktop High/Ultra (`DARK_0px = 0 / 360,000` preserved).
+- **UI, Tutorial, Copy & Gates:** closed `persist` (`DONE bad=0`), `themeu` (`DONE bad=0`), `C47 WorldChecks` (`79/79`, `0` warnings), `C48 First Shot` multi-frame check (`0` dark donut), truthful Skill/NG+/Torch Upgrade/Credits/Relay/Opening copy, Android render-scale slider `0.68`, embedded Bench SHA provenance (`G8-P1-02`), and `store/TRAILER_SCRIPT.md` credits (`G8-P2-02`).
 
 ### Cycle 49 changes
 

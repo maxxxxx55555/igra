@@ -123,6 +123,8 @@ func _load_defaults() -> void:
 	_settings["aim_assist"] = 1 if OS.has_feature("mobile") else 0
 	_settings["auto_aim"] = _settings["aim_assist"] > 0
 	_settings["auto_sprint"] = true
+	# C50-UI-26: Default to Minimal PUBG-style mobile HUD (0=Minimal, 1=Expanded).
+	_settings["hud_layout"] = 0
 	_settings["show_fps"] = false
 	_settings["hitmarkers"] = true
 	_settings["crosshair_style"] = 1  # off, dot, classic
@@ -571,7 +573,8 @@ func _apply_high_contrast() -> void:
 		# The district installs its Environment after the config is loaded.
 		env.adjustment_brightness = float(_settings.get("brightness", 1.0))
 		var brightness_active: bool = not is_equal_approx(float(_settings.get("brightness", 1.0)), 1.0)
-		env.adjustment_enabled = hc or brightness_active or (env.adjustment_color_correction != null)
+		var grade_active := not is_equal_approx(env.adjustment_contrast, 1.0) or not is_equal_approx(env.adjustment_saturation, 1.0)
+		env.adjustment_enabled = hc or brightness_active or grade_active or (env.adjustment_color_correction != null)
 		if hc:
 			# Remember the grade the district set before the override, so turning the
 			# option off restores that grade and not a fixed tier value.
@@ -717,6 +720,10 @@ func set_render_scale(v: float) -> void:
 	if vp != null:
 		vp.scaling_3d_scale = _settings["render_scale"]
 	EventBus.settings_changed.emit("render_scale", _settings["render_scale"])
+
+func set_hud_layout(idx: int) -> void:
+	_settings["hud_layout"] = clampi(idx, 0, 1)
+	EventBus.settings_changed.emit("hud_layout", _settings["hud_layout"])
 
 func set_shadow_quality(idx: int) -> void:
 	idx = clampi(idx, 0, 2)

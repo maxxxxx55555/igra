@@ -951,7 +951,8 @@ func _apply_graphics_tier(tier: int) -> void:
 	_env.tonemap_mode = int(p.get("tonemap_mode", Environment.TONE_MAPPER_ACES)) as Environment.ToneMapper
 	_tier_exposure = float(p.get("tonemap_exposure", 1.0))
 	_env.tonemap_exposure = _tier_exposure * CAMERA_GAIN_BY_STAGE[_lighting_stage]
-	_env.glow_enabled = bool(p.get("glow_enabled", true))
+	# Keep Android Low & Medium free of full-screen HDR bloom blur passes for smooth mobile FPS.
+	_env.glow_enabled = bool(p.get("glow_enabled", true)) and not (OS.has_feature("android") and tier <= 1)
 	_env.glow_bloom = float(p.get("glow_bloom", _env.glow_bloom))
 	_env.glow_intensity = float(p.get("glow_intensity", _env.glow_intensity))
 	_env.glow_strength = float(p.get("glow_strength", _env.glow_strength))

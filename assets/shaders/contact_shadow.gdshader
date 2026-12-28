@@ -21,6 +21,6 @@ void fragment() {
 	float veil = max(0.0, 1.0 - r2);
 	float depth_fade = 1.0 - smoothstep(17.0, 39.0, -VERTEX.z);
 	// The night exposure multiplies this colour by about ten: at full strength the blob came out as a blue pool of light.
-	ALBEDO = shadow_color.rgb * 0.05;
-	ALPHA = min(0.92, 1.2 * strength * depth_fade * (0.49 * toe + 0.43 * veil * veil));
+	ALBEDO = shadow_color.rgb * 0.04;
+	ALPHA = min(0.94, 1.28 * strength * depth_fade * (0.58 * toe + 0.42 * veil * veil));
 }

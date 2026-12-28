@@ -54,10 +54,13 @@ func setup(player: Node3D, aim_source: Node3D = null) -> void:
 func _enter_tree() -> void:
 	InputService.interact_requested.connect(_on_interact_requested)
 	EventBus.district_entered.connect(_on_district_entered)
+	LocalizationManager.language_changed.connect(refresh_prompt_locale)
 
 func _exit_tree() -> void:
 	InputService.interact_requested.disconnect(_on_interact_requested)
 	EventBus.district_entered.disconnect(_on_district_entered)
+	if LocalizationManager.language_changed.is_connected(refresh_prompt_locale):
+		LocalizationManager.language_changed.disconnect(refresh_prompt_locale)
 	_clear_target()
 
 func _on_district_entered(_district: StringName) -> void:
@@ -115,6 +118,10 @@ func _refresh_target(force_prompt: bool = false) -> void:
 		EventBus.player_interact_available.emit(available)
 	if available and (changed or force_prompt) and current_target() != null:
 		EventBus.interact_prompt_changed.emit(_prompt_for(_target))
+
+func refresh_prompt_locale(_lang: String = "") -> void:
+	if current_target() != null:
+		_refresh_target(true)
 
 func _refresh_focus() -> void:
 	if not is_instance_valid(_edge) or not is_instance_valid(_player) or not _player.get("gameplay_active") or UIManager.is_hud_blocked():

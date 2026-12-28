@@ -56,7 +56,7 @@ void fragment() {
 			* (1.0 - smoothstep(fade_far * 0.6, fade_far, depth));
 	// The bank thickens with distance: the ground in front of the player stays
 	// legible and the far end of the street drowns.
-	float gathering = mix(0.66, 1.16, smoothstep(7.0, 32.0, depth));
+	float gathering = mix(0.72, 1.28, smoothstep(6.0, 30.0, depth));
 	float coverage = alpha * radial * incidence * dfade * air_light * mix(0.75, 1.0, wet_air) * gathering;
 	ALBEDO = fog_color.rgb;
 	EMISSION = vec3(0.0);

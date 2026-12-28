@@ -72,8 +72,8 @@ func fit(compact: bool) -> void:
 		picture.offset_bottom = side * 0.5
 	name_label.add_theme_font_size_override("font_size", 16 if compact else ThemeProvider.FONT_SIZE_BUTTON)
 	for label: Label in [desc_label, cost_label, level_label]:
-		label.add_theme_font_size_override("font_size", 14 if compact else ThemeProvider.FONT_SIZE_BODY)
-	req_label.add_theme_font_size_override("font_size", 13 if compact else ThemeProvider.FONT_SIZE_SMALL)
+		label.add_theme_font_size_override("font_size", 16 if compact else ThemeProvider.FONT_SIZE_BODY)
+	req_label.add_theme_font_size_override("font_size", 14 if compact else ThemeProvider.FONT_SIZE_SMALL)
 	_fit_card()
 
 
@@ -180,7 +180,9 @@ func _preview(level: int) -> String:
 			before = stats.walk_speed
 			step *= before
 		&"health_regen":
-			pass
+			# P1-04.04: Truthful emergency cap preview (+2.5% per rank, 0.45 HP/s after 20s).
+			before = 25.0 + 2.5 * float(level)
+			step = 2.5
 		&"loot_luck":
 			# DistrictLoot adds one common roll per level.
 			before = level

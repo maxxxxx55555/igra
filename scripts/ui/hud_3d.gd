@@ -1303,6 +1303,9 @@ func _place_action_cluster(factor: float) -> void:
 	_place_ammo_above_row(vp)
 	_tidy_touch_captions()
 	_park_interact(not _interact_live)
+	var log_btn := get_node_or_null("LogToggle") as Control
+	if log_btn != null and has_touch_ui():
+		log_btn.visible = not _PUBG_TOUCH.is_minimal()
 	if _interact_live:
 		_place_prompt_key()
 	_layout_status()
@@ -2807,10 +2810,13 @@ func _pop_in(btn: Button, alpha: float) -> void:
 func _sync_flash_actions() -> void:
 	if not is_inside_tree() or not has_touch_ui():
 		return
+	var minimal := _PUBG_TOUCH.is_minimal()
 	var uv := get_node_or_null("BottomRight/BtnUV") as Button
 	var strobe := get_node_or_null("BottomRight/BtnStrobe") as Button
 	if uv != null and strobe != null:
-		if uv.visible != ProgressTracker.has_crafted("uv_flashlight") or strobe.visible != ProgressTracker.has_crafted("strobe_flashlight"):
+		var want_uv := (not minimal) and ProgressTracker.has_crafted("uv_flashlight")
+		var want_strobe := (not minimal) and ProgressTracker.has_crafted("strobe_flashlight")
+		if uv.visible != want_uv or strobe.visible != want_strobe:
 			_apply_button_size()
 
 ## Soft discovery, the same shape weapon_compare_ui.gd uses for the very same

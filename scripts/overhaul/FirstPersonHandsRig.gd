@@ -358,10 +358,10 @@ func _build_pipe() -> void:
 	var pbr := preload("res://scripts/world/pbr_sets.gd")
 	_pipe_mat = StandardMaterial3D.new()
 	pbr.apply(_pipe_mat, "rusted_metal")
-	_pipe_mat.albedo_color = Color(0.28, 0.27, 0.26)
-	_pipe_mat.metallic = 0.42
-	_pipe_mat.metallic_specular = 0.26
-	_pipe_mat.roughness = 0.68
+	_pipe_mat.albedo_color = Color(0.42, 0.40, 0.37)
+	_pipe_mat.metallic = 0.55
+	_pipe_mat.metallic_specular = 0.38
+	_pipe_mat.roughness = 0.52
 	_pipe_mat.uv1_scale = Vector3(1.8, 1.8, 1.8)
 	_tape_mat = StandardMaterial3D.new()
 	_tape_mat.albedo_color = Color(0.24, 0.22, 0.19)

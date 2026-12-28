@@ -464,8 +464,11 @@ func _build_graphics_tab(parent: VBoxContainer) -> void:
 	# GOLD MASTER v4 mobile-art pass: the mobile-relevant scale knob —
 	# "Resolution" above changes the OS window, a no-op fullscreen on
 	# Android; this renders at a fraction of the viewport and upscales.
-	_slider(parent, LocalizationManager.t("Render Scale"), "render_scale", 0.8 if OS.has_feature("android") else 0.5, 1.0, 0.05,
+	# C50-UI-04: Match ANDROID_SCALE Low floor (0.68) with 0.01 step & live sync on tier switch.
+	_slider(parent, LocalizationManager.t("Render Scale"), "render_scale", 0.68 if OS.has_feature("android") else 0.5, 1.0, 0.01,
 		func(v: float) -> void: SettingsManager.set_render_scale(v))
+	if not EventBus.settings_changed.is_connected(_sync_render_scale_slider):
+		EventBus.settings_changed.connect(_sync_render_scale_slider)
 
 	# Daylight phone readability: persists through tier changes and reloads.
 	_slider(parent, LocalizationManager.t("SETTINGS_BRIGHTNESS"), "brightness", 0.75, 1.65, 0.05,
@@ -569,6 +572,11 @@ func _build_accessibility_tab(parent: VBoxContainer) -> void:
 
 	# Hands and attention: the touch buttons within one thumb's reach and no hold gestures; HUD information that does not fade
 	_toggle(parent, LocalizationManager.t("One-Handed Mode"), "one_handed")
+	# C50-UI-26: Minimal PUBG-style HUD default (0) vs Expanded layout (1).
+	_dropdown(parent, "HUD Layout" if LocalizationManager.current_lang != "ru" else "Раскладка HUD", "hud_layout",
+		["Minimal" if LocalizationManager.current_lang != "ru" else "Минимальный",
+		 "Expanded" if LocalizationManager.current_lang != "ru" else "Расширенный"],
+		func(idx: int) -> void: SettingsManager.set_hud_layout(idx))
 	_toggle(parent, LocalizationManager.t("Clear Objectives"), "clear_objectives")
 
 ## Store & Privacy: the two Play-mandated doors (restore + consent) live next to
@@ -667,6 +675,18 @@ func _slider(parent: Node, label: String, key: String, min_v: float, max_v: floa
 	)
 	row.add_child(s)
 	row.add_child(readout)
+
+func _sync_render_scale_slider(key: String, value: Variant) -> void:
+	if key != "render_scale" and key != "graphics_tier":
+		return
+	var slider := find_child("RenderScaleSlider", true, false) as HSlider
+	if slider == null:
+		return
+	var target: float = float(SettingsManager.get_setting("render_scale", value if key == "render_scale" else 1.0))
+	slider.set_value_no_signal(clampf(target, slider.min_value, slider.max_value))
+	var val_lbl := slider.get_parent().get_node_or_null("Value") as Label
+	if val_lbl != null:
+		val_lbl.text = "%.2f" % slider.value
 
 func _toggle(parent: Node, label: String, key: String) -> void:
 	var row := _setting_row(parent, label)

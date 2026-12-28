@@ -191,7 +191,8 @@ static func _fit(screen: Control, scroll: ScrollContainer, center: CenterContain
 		if control is Label:
 			(control as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if control is Button:
-			control.custom_minimum_size.y = maxf(48.0, UiScale.min_touch())
+			# C50-UI-11: Reserve >= 52 px pre-pulse so pressed Death/Ending buttons stay >= 48 physical px.
+			control.custom_minimum_size.y = maxf(52.0 * unit, UiScale.min_touch())
 	_wrap_nested(content, unit)
 
 static func _wrap_nested(node: Node, unit: float) -> void:

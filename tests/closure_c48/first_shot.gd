@@ -122,8 +122,13 @@ func _run() -> void:
 	_check(is_zero_approx(shot.get("dim", 1.0)), "no dark edge in the first picture of a shot: torch_dim %.3f" % shot.get("dim", 1.0))
 	if live:
 		_check(shot.light > before * 1.5 and shot.light > before + 4.0, "the first picture shows the lit street: %.1f, before %.1f" % [shot.light, before])
-	# Cycle 49 removed the screen-space black donut mask permanently; verify it stays 0.0 during and after the shot.
-	_check(is_zero_approx(_dim()), "no black donut edge after the shot: torch_dim %.3f" % _dim())
+	# G8-P2-01: Sample Frame 1, peak (+2), mid-decay (+6), and post-expiry (+18) proving zero black donut throughout.
+	for step_frames: int in [2, 4, 12]:
+		for _f in step_frames:
+			if not is_inside_tree():
+				return
+			await tree.process_frame
+		_check(is_zero_approx(_dim()), "no black donut edge after +%d frames: torch_dim %.3f" % [step_frames, _dim()])
 	var fire := {}
 	var lit := func(node: Node) -> void:
 		if node is Light3D and node.is_in_group(&"open_fire") and not fire.has("seen"):

@@ -63,7 +63,7 @@ void fragment() {
 	// The haze along that run. Radial: brightest on the axis, no rim. Lengthwise: the same light spread over a wider disc.
 	float sum = 0.0;
 	vec3 heart = vec3(0.0);
-	float soft = mix(1.6, 3.4, edge_soft);
+	float soft = mix(2.0, 3.8, edge_soft);
 	for (int i = 0; i < STEPS; i++) {
 		vec3 at = wall + ray * path * (float(i) + 0.5) / float(STEPS);
 		float part = clamp(at.z / span, 0.0, 1.0);

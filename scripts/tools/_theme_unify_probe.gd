@@ -36,9 +36,17 @@ func _run() -> void:
 		# The effective stylebox: Slot0 carries the scene's panel override, the query
 		# with an explicit "Panel" type would read the theme default instead.
 		var panel_sb := slot0.get_theme_stylebox("panel")
-		var is_canon: bool = panel_sb is StyleBoxFlat and \
-			(panel_sb as StyleBoxFlat).bg_color.is_equal_approx(ThemeProvider.COLOR_BG_PANEL)
-		print("[theme-unify] hud_3d Slot0 (nested, inherited) panel bg matches ThemeProvider.COLOR_BG_PANEL: ", is_canon)
+		var is_flat_canon: bool = panel_sb is StyleBoxFlat and (panel_sb as StyleBoxFlat).bg_color.is_equal_approx(ThemeProvider.COLOR_BG_PANEL)
+		# P0-A3-04: BottomCenter batches shared glass atlas plates (hud_etch_atlas.webp) for every cell.
+		var rest_face: AtlasTexture = PubgTouchArcLayout.face(&"Slot")
+		var held_face: AtlasTexture = PubgTouchArcLayout.face(&"SlotHeld")
+		var atlas_ok: bool = (rest_face != null and held_face != null
+			and rest_face.atlas != null and rest_face.atlas == held_face.atlas
+			and rest_face.atlas.resource_path.begins_with("res://assets/textures/ui_craft/")
+			and rest_face.region != held_face.region
+			and slot0.has_meta(&"held") and slot0.custom_minimum_size.y >= 48.0)
+		var is_canon: bool = is_flat_canon or (panel_sb is StyleBoxEmpty and atlas_ok)
+		print("[theme-unify] hud_3d Slot0 matches canon (flat=%s batched_atlas=%s): %s" % [is_flat_canon, atlas_ok, is_canon])
 		if not is_canon:
 			bad += 1
 	else:

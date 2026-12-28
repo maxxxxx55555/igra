@@ -63,6 +63,10 @@ if ($report.profile -ne 'mobile' -or $report.gpu -notmatch 'adreno|mali|powervr|
     Remove-Item -LiteralPath $mobile
     throw "This was not measured on the graphics chip of a phone: $($report.os), $($report.gpu)"
 }
+if (-not $report.source_commit -or $report.source_commit.ToLower() -ne $head.ToLower()) {
+    Remove-Item -LiteralPath $mobile
+    throw "Embedded source_commit '$($report.source_commit)' does not match HEAD '$head'. Rebuild and capture on the matching Bench APK."
+}
 if (-not (Test-Path -LiteralPath $desktop)) { throw "$desktop is missing. Run 2_capture_desktop_perf.ps1 first." }
 Invoke-Native $python @('scripts/ci/perf_gate.py', '--desktop', $desktop, '--mobile', $mobile, '--commit', $head)
 Write-Host "Phone: $($report.device_model) $($report.gpu)"

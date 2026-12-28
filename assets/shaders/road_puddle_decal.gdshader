@@ -7,6 +7,9 @@ render_mode blend_mix, depth_draw_never, cull_back, fog_disabled;
 // instance; no per-fragment lamp list or extra lighting pass.
 uniform vec4 lamp_heads[36];
 uniform float sodium_power : hint_range(0.0, 1.0) = 0.0;
+// Pillar 3: Real half-res planar reflection (Desktop High/Ultra) blended strictly in wet puddles.
+uniform sampler2D planar_tex : filter_linear, repeat_disable, hint_default_black;
+uniform float planar_strength : hint_range(0.0, 1.0) = 0.0;
 
 uniform float film_density : hint_range(0.0, 1.0) = 0.38;
 
@@ -60,21 +63,28 @@ void fragment() {
 	}
 	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fresnel = min(rim * rim * rim * rim, 0.55);
-	// Shape the BRDF only. The lamp assignment must never synthesize
-	// radiance when the physical bulb is off, culled or occluded.
+	// Shape the BRDF + analytic grazing sky/sodium streak (zero extra draw calls on Android Low/Med).
 	float trail = 0.0;
+	vec3 analytic_refl = vec3(0.0);
 	if (sodium_power > 0.0 && v_lamp.w > 0.0) {
 		vec3 reflected = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
 		vec3 lamp = normalize(v_lamp.xyz - v_world);
 		float across = lamp.x * reflected.z - lamp.z * reflected.x;
-		trail = (1.0 - smoothstep(0.001, 0.044, across * across))
+		trail = (1.0 - smoothstep(0.001, 0.052, across * across))
 				* max(0.0, dot(lamp, reflected)) * sodium_power * v_lamp.w;
+		analytic_refl = vec3(0.032, 0.048, 0.072) * fresnel * sodium_power + vec3(0.28, 0.15, 0.055) * trail;
 	}
-	float slick = mix(0.36, 0.24, trail) + 0.075 * meniscus + 0.055 * fresnel + 0.014 * glint;
-	ALBEDO = vec3(0.060, 0.065, 0.071) * (1.0 - 0.16 * wick + 0.12 * grain);
-	EMISSION = vec3(0.0);
-	ROUGHNESS = mix(0.76 + 0.10 * grain - 0.11 * tyre, slick, water);
-	SPECULAR = mix(0.15 + 0.04 * tyre, 0.22 + 0.10 * trail, water);
+	float slick = mix(0.18, 0.09, trail) + 0.05 * meniscus + 0.035 * fresnel + 0.012 * glint;
+	ALBEDO = vec3(0.048, 0.054, 0.062) * (1.0 - 0.18 * wick + 0.12 * grain);
+	vec3 refl_out = analytic_refl * 0.65;
+	if (planar_strength > 0.001 && sodium_power > 0.0) {
+		vec2 suv = clamp(vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + NORMAL.xy * 0.018 * activity, vec2(0.002), vec2(0.998));
+		vec3 planar = texture(planar_tex, suv).rgb;
+		refl_out = mix(refl_out, max(refl_out * 0.65, planar * (0.55 + 0.45 * fresnel)), planar_strength * water * sodium_power);
+	}
+	EMISSION = refl_out * water;
+	ROUGHNESS = mix(0.78 + 0.10 * grain - 0.11 * tyre, slick, water);
+	SPECULAR = mix(0.15 + 0.04 * tyre, 0.48 + 0.18 * trail, water);
 	METALLIC = 0.0;
 	vec2 border = max(vec2(0.0), 1.0 - abs(UV * 2.0 - 1.0));
 	float edge_fade = smoothstep(0.0, 0.24, min(border.x, border.y));

@@ -429,13 +429,13 @@ func _build_items() -> void:
 		_filter_buttons.append(tab)
 	var sorts := _put(HBoxContainer.new(), Rect2(396, 196, 450, 48)) as HBoxContainer
 	sorts.add_theme_constant_override("separation", GAP)
-	_sort_label = KIT.label("", 13, KIT.TEXT_DIM)
+	_sort_label = KIT.label("", 16, KIT.TEXT_DIM)
 	_sort_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_sort_label.custom_minimum_size.x = 64.0
+	_sort_label.custom_minimum_size.x = 76.0
 	sorts.add_child(_sort_label)
 	for i in SORT_MODES.size():
 		var tab := _tab(_on_sort.bind(i))
-		tab.add_theme_font_size_override("font_size", 14)
+		tab.add_theme_font_size_override("font_size", 16)
 		sorts.add_child(tab)
 		_sort_buttons.append(tab)
 	_scroll = _put(ScrollContainer.new(), Rect2(393, 252, 456, 304)) as ScrollContainer

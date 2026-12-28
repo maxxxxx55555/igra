@@ -654,21 +654,27 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 		content.add_child(level_lbl)
 		var can_buy: bool = bool(b["can_buy"])
 		var cost: int = int(b["cost"])
-		var caption: String = ("%d" % cost) if can_buy else LocalizationManager.t("UPG_MAXED")
+		var coins_now: int = CoinWallet.get_coins()
+		var affordable: bool = can_buy and coins_now >= cost
+		# C50-UI-03: Truthful CTA showing coin cost, shortfall state, and actual stat benefit.
+		var desc_txt := String(b.get("desc", ""))
+		if not desc_txt.is_empty():
+			lbl.text = "%s\n%s" % [String(b["name"]), desc_txt]
+			lbl.add_theme_font_size_override("font_size", 20)
+		var caption: String = ("%d ¤" % cost) if affordable else (("%d ¤" % cost) if can_buy else LocalizationManager.t("UPG_MAXED"))
 		var branch_id: String = String(b["id"])
 		var btn_pos := Vector2(372.0 + 196.0 * wide, py)
-		var btn_size := Vector2(content.size.x - 200.0 - btn_pos.x, tall)
+		var btn_size := Vector2(content.size.x - 200.0 - btn_pos.x, maxf(52.0, tall))
 		if can_buy:
 			var buy := _add_btn(content, caption, btn_pos, btn_size, func() -> void:
 				if FlashlightUpgradeManager.try_purchase(branch_id):
 					_show_toast(LocalizationManager.t("SCR_ULUCHSHENIE_PRIMENENO"))
-					# Перестраиваем после кадра: кнопка, из которой пришёл вызов,
-					# сама попадает под queue_free() при пересборке списка.
 					call_deferred("build_FlashlightUpgrade", content, card, cw, ch)
 				else:
 					_show_toast(LocalizationManager.t("NOT_ENOUGH_COINS"))
 			)
-			buy.add_theme_font_size_override("font_size", 28)
+			buy.disabled = not affordable
+			buy.add_theme_font_size_override("font_size", 22)
 		else:
 			var maxed := Label.new()
 			maxed.text = caption

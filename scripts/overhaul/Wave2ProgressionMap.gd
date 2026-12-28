@@ -730,8 +730,10 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 		if _travel_btn.get_parent() != travel_row:
 			_travel_btn.reparent(travel_row, false)
 		_title_lbl.visible = not _tight_map
-		_live_warning.custom_minimum_size.x = target if _tight_map else 260.0
-		_live_warning.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _tight_map else Control.SIZE_FILL
+		# C50-UI-15: Bound live warning on compact screens so map tabs breathe cleanly.
+		_live_warning.custom_minimum_size.x = target if _tight_map else 220.0
+		_live_warning.size_flags_horizontal = Control.SIZE_FILL
+		_live_warning.clip_text = _tight_map
 		_tab_city_btn.custom_minimum_size.x = target if _tight_map else 160.0
 		_tab_district_btn.custom_minimum_size.x = target if _tight_map else 160.0
 		_close_btn.custom_minimum_size.x = target if _tight_map else 110.0
@@ -765,7 +767,8 @@ func layout_in_safe_area(vp_size: Vector2, inset: Vector4) -> void:
 		_mini_btn.size = Vector2(d, d)
 	var caption_bottom := y0 + d + 27.0
 	if _mini_title != null:
-		Style3OrganicCityMap.fit_font(_mini_title, 12)
+		# C50-UI-14: >= 16 px readable district title on mobile radar.
+		Style3OrganicCityMap.fit_font(_mini_title, 16)
 		_mini_title.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		var caption_w := _mini_title.get_combined_minimum_size().x
 		_mini_title.position = Vector2(clampf(x0 + (d - caption_w) * 0.5, inset.x, vp_size.x - inset.z - caption_w), y0 + d + 3.0)

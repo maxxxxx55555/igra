@@ -211,6 +211,11 @@ static func is_compact(view: Vector2) -> bool:
 	return view.x < COMPACT_WIDTH
 
 
+## C50-UI-26: Owner-mandated Minimal PUBG-style mobile HUD (default 0).
+static func is_minimal() -> bool:
+	return int(SettingsManager.get_setting("hud_layout", 0)) == 0
+
+
 ## The canvas is stretched to 1280x720 or more, so a small window never looks narrow from inside it. This is how many canvas
 ## units one of its pixels takes when the window is compact, and 1 when it is not: the layout is solved in pixels and scaled back.
 static func compact_zoom(view: Vector2, unit: float) -> float:
@@ -249,7 +254,8 @@ static func solve(view: Vector2, unit: float, button_scale: float, left: bool, j
 	var arc_gap: float = float(m["arc_gap"])
 	var slot_gap: float = float(m["slot_gap"])
 	var density := clampf(minf(view.y / 720.0, view.x / 1280.0), 0.78, 1.25)
-	var least := maxf(56.0, ceilf(maxf(48.0 * unit, UiScale.min_touch())))
+	# C50-UI-26: >= 51 px pre-pulse floor so pressed targets stay >= 48 physical px everywhere.
+	var least := maxf(56.0, ceilf(maxf(51.0 * unit, UiScale.min_touch())))
 	var low := Vector3(least, least * 1.34, maxf(72.0, least * 1.15))  # ring, corner, second action
 	var want := (Vector3(80.0, 110.0, 88.0) * density * button_scale).max(low)
 	var row_full := row_width(ROW_SLOTS - 1, unit, slot_gap)
@@ -396,12 +402,16 @@ static func apply_layout(hud_root: Control, viewport_size: Vector2, origin := Ve
 		var hidden := _find_ctrl(hud_root, cname)
 		if hidden != null:
 			hidden.hide()
+	var minimal := is_minimal()
 	var uv := _find_ctrl(hud_root, "BtnUV")
 	var strobe := _find_ctrl(hud_root, "BtnStrobe")
+	var sprint := _find_ctrl(hud_root, "BtnSprint")
 	if uv != null:
-		uv.visible = ProgressTracker.has_crafted("uv_flashlight")
+		uv.visible = (not minimal) and ProgressTracker.has_crafted("uv_flashlight")
 	if strobe != null:
-		strobe.visible = ProgressTracker.has_crafted("strobe_flashlight")
+		strobe.visible = (not minimal) and ProgressTracker.has_crafted("strobe_flashlight")
+	if sprint != null:
+		sprint.visible = not minimal
 
 	var unit := TERMINAL_LAYOUT.sheet_scale(hud_root.get_viewport()) if hud_root.is_inside_tree() else 1.0
 	var zoom := compact_zoom(viewport_size, unit)

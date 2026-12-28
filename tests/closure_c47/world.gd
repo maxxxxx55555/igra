@@ -278,6 +278,7 @@ func _quests() -> void:
 		for trigger in scene.get_children():
 			if trigger.get_script() == preload("res://scripts/world/quest_zone_trigger.gd"):
 				scene.remove_child(trigger)
+				trigger.owner = null
 				add_child(trigger)
 				trigger.body_entered.emit(player)
 				trigger.free()

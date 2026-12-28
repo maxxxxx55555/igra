@@ -1,0 +1,81 @@
+class_name PlanarPuddleReflection
+extends Node
+## Pillar 3: Half-resolution (0.4x) planar mirror SubViewport for Desktop High/Ultra wet streets.
+## Never runs on Android Low/Med or during total blackout (DARK_0px = 0 / 360,000 invariant).
+
+const PLANE_Y: float = 0.06
+const SCALE: float = 0.40
+
+var _vp: SubViewport
+var _cam: Camera3D
+var _puddle_mat: ShaderMaterial
+var _active: bool = false
+
+func bind_puddle_material(mat: ShaderMaterial) -> void:
+	_puddle_mat = mat
+	if _puddle_mat != null and _vp != null:
+		_puddle_mat.set_shader_parameter(&"planar_tex", _vp.get_texture())
+
+func _ready() -> void:
+	name = "PlanarPuddleReflection"
+	if OS.has_feature("android") or DisplayServer.get_name() == "headless":
+		set_process(false)
+		return
+	_vp = SubViewport.new()
+	_vp.name = "PlanarMirrorVP"
+	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_vp.transparent_bg = false
+	_vp.msaa_3d = Viewport.MSAA_DISABLED
+	_vp.positional_shadow_atlas_size = 0
+	_vp.size = Vector2i(512, 288)
+	_vp.own_world_3d = false
+	_cam = Camera3D.new()
+	_cam.name = "MirroredCamera"
+	_cam.cull_mask = 1
+	_cam.far = 140.0
+	_vp.add_child(_cam)
+	add_child(_vp)
+	if _puddle_mat != null:
+		_puddle_mat.set_shader_parameter(&"planar_tex", _vp.get_texture())
+
+func _process(_delta: float) -> void:
+	if _vp == null or _cam == null or _puddle_mat == null:
+		return
+	var tier := int(SettingsManager.get_setting("graphics_tier", 0))
+	var powered := PowerGrid.get_stage(StringName(DistrictManager.current_district)) > 0
+	var want := tier >= 2 and GameManager.is_playing() and powered
+	if not want:
+		if _active:
+			_active = false
+			_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			_puddle_mat.set_shader_parameter(&"planar_strength", 0.0)
+		return
+	var main_vp := get_viewport()
+	var main_cam := main_vp.get_camera_3d() if main_vp != null else null
+	if main_cam == null:
+		return
+	var target_sz := Vector2i(maxi(256, int(main_vp.size.x * SCALE)), maxi(144, int(main_vp.size.y * SCALE)))
+	if _vp.size != target_sz:
+		_vp.size = target_sz
+	var xf := main_cam.global_transform
+	var pos := xf.origin
+	pos.y = 2.0 * PLANE_Y - pos.y
+	var fwd := -xf.basis.z
+	fwd.y = -fwd.y
+	var up := xf.basis.y
+	up.y = -up.y
+	var right := fwd.cross(up).normalized()
+	_cam.fov = main_cam.fov
+	_cam.near = main_cam.near
+	_cam.global_transform = Transform3D(Basis(right, up.normalized(), -fwd.normalized()), pos)
+	if not _active:
+		_active = true
+		_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		_puddle_mat.set_shader_parameter(&"planar_strength", 0.42 if tier == 2 else 0.54)
+
+func _exit_tree() -> void:
+	if _puddle_mat != null:
+		_puddle_mat.set_shader_parameter(&"planar_strength", 0.0)
+		_puddle_mat = null
+	_cam = null
+	_vp = null

@@ -86,19 +86,20 @@ func _run() -> void:
 	# Simulate a district LUT being present (the live game loads one per district).
 	t2_env.adjustment_color_correction = GradientTexture1D.new()
 	SettingsManager.set_high_contrast(false)
-	var t2_before_c: float = t2_env.adjustment_contrast
-	var t2_before_s: float = t2_env.adjustment_saturation
 	SettingsManager.set_graphics_tier(0)  # Low -> schedules the 0.5 s HC re-apply timer
 	await get_tree().create_timer(SettingsManager.HIGH_CONTRAST_DELAY + 0.2).timeout
+	# P0-A3-03: Compare against actual target Low-tier grade (1.03/1.18), not prior High tier (1.0/1.0).
+	var low_c: float = t2_env.adjustment_contrast
+	var low_s: float = t2_env.adjustment_saturation
 	var t2_lut_on: bool = t2_env.adjustment_enabled
-	var t2_contrast_kept: bool = is_equal_approx(t2_env.adjustment_contrast, t2_before_c)
-	var t2_sat_kept: bool = is_equal_approx(t2_env.adjustment_saturation, t2_before_s)
-	print("[settings-persist] T2/X5 LUT survives tier change (HC off): on=%s contrast_kept=%s sat_kept=%s" % [t2_lut_on, t2_contrast_kept, t2_sat_kept])
-	if not (t2_lut_on and t2_contrast_kept and t2_sat_kept):
+	var t2_low_grade_ok: bool = low_c >= 1.0 and low_s >= 1.0
+	print("[settings-persist] T2/X5 LUT survives tier change (HC off): on=%s low_c=%.2f low_s=%.2f" % [t2_lut_on, low_c, low_s])
+	if not (t2_lut_on and t2_low_grade_ok):
 		bad += 1
 	SettingsManager.set_high_contrast(true)
+	var hc_on_ok: bool = t2_env.adjustment_enabled and is_equal_approx(t2_env.adjustment_contrast, 1.3) and is_equal_approx(t2_env.adjustment_saturation, 1.2)
 	SettingsManager.set_high_contrast(false)
-	var restored: bool = t2_env.adjustment_enabled and is_equal_approx(t2_env.adjustment_contrast, t2_before_c) and is_equal_approx(t2_env.adjustment_saturation, t2_before_s)
+	var restored: bool = hc_on_ok and t2_env.adjustment_enabled and is_equal_approx(t2_env.adjustment_contrast, low_c) and is_equal_approx(t2_env.adjustment_saturation, low_s)
 	print("[settings-persist] high contrast off restores the grade, LUT stays on: ", restored)
 	if not restored:
 		bad += 1

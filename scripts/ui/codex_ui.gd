@@ -114,7 +114,7 @@ func _fit_chrome(root: VBoxContainer, header: HBoxContainer) -> void:
 	for axis: StringName in [&"h_separation", &"v_separation"]:
 		_nav.add_theme_constant_override(axis, (2 if _narrow else 4) if compact else 8)
 	for i: int in _buttons.size():
-		_buttons[i].add_theme_font_size_override("font_size", 14 if compact else 16)
+		_buttons[i].add_theme_font_size_override("font_size", 16)
 		_buttons[i].size_flags_horizontal = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_FILL
 		_style_tab_button(_buttons[i], i == _current)
 	var margin := Vector2(18, 10) if compact else Vector2(48, 32)
