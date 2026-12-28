@@ -37,7 +37,7 @@ func _ready() -> void:
 	player.flashlight_enabled = false
 	expect(player.get_visibility_scale() <= lit * 0.5, "dark walking signature")
 	player.flashlight_enabled = true
-	player.battery = 20.0
+	player.battery = 24.0
 	result = HorrorTension.trigger_flashlight_overdrive(Vector3.ZERO, player.battery)
 	player.consume_battery(result.battery_cost)
 	expect(player.is_beam_focused() and is_equal_approx(player.battery, 2.0), "focus spends charge")

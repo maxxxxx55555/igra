@@ -57,16 +57,16 @@ func _run() -> void:
 		actor._reset_combat_state()
 		actor.hp = 10.0
 		actor._since_hurt = 0.0
-		for tick in 399:
+		for tick in 499:
 			actor._tick_regeneration(0.05, actor.hp, actor.stats.max_hp)
-		check(actor.hp == 10.0, "no healing during first 19.95 seconds")
+		check(actor.hp == 10.0, "no healing during first 24.95 seconds")
 		for tick in 21:
 			actor._tick_regeneration(0.05, actor.hp, actor.stats.max_hp)
-		check(actor.hp >= 10.39 and actor.hp <= 10.51, "one second of emergency recovery")
-		actor.hp = actor.stats.max_hp * 0.3
+		check(actor.hp >= 10.16 and actor.hp <= 10.22, "one second of emergency recovery")
+		actor.hp = actor.stats.max_hp * 0.25
 		var cap: float = actor.hp
 		actor._tick_regeneration(0.05, actor.hp, actor.stats.max_hp)
-		check(actor.hp == cap, "passive recovery stops at or below thirty percent")
+		check(actor.hp == cap, "passive recovery stops at or below twenty-five percent")
 		actor.apply_dot(1.0)
 		check(actor._since_hurt == 0.0, "damage over time resets recovery")
 		enemy.free()

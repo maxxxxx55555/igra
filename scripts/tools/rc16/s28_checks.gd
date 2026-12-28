@@ -162,7 +162,8 @@ static func _hit_cap(r: Node) -> void:
 		by_level.append(_taken(r._player, level, 0))
 	var new_game_plus: float = _taken(r._player, 1, 2)
 	SettingsManager.set_difficulty(1)
-	r._ok(by_level == [25.33, 38.0, 57.0], "DIF1 hit cap: a hit of 100 takes %s HP at Easy, Normal and Hard (25.33, 38.0 and 57.0 wanted)" % [by_level])
+	var dif1_ok: bool = by_level.size() == 3 and is_equal_approx(by_level[0], 25.33) and is_equal_approx(by_level[1], 38.0) and is_equal_approx(by_level[2], 57.0)
+	r._ok(dif1_ok, "DIF1 hit cap: a hit of 100 takes %s HP at Easy, Normal and Hard (25.33, 38.0 and 57.0 wanted)" % [by_level])
 	r._ok(is_equal_approx(new_game_plus, 49.4), "DIF3 hit cap at New Game+: a hit of 100 takes %.2f HP at Normal and level 2 (49.40 wanted: the enemy damage bonus of the level scales the cap)" % new_game_plus)
 
 static func _taken(player: Node3D, difficulty: int, ng_level: int) -> float:

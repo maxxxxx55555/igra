@@ -880,7 +880,7 @@ func _tick_regeneration(delta: float, health: float, maximum: float) -> void:
 	if health >= maximum * 0.25:
 		return
 	var rank: int = SkillTreeManager.get_skill_level(&"health_regen")
-	var ceiling := maximum * minf(0.25, 0.18 + 0.02 * rank)
+	var ceiling := maximum * minf(0.25, 0.22 + 0.015 * rank)
 	var elapsed := minf(delta, _since_hurt - _REGEN_DELAY_SEC)
 	if health < ceiling:
 		heal(minf(ceiling - health, _BASE_HP_REGEN_PER_SEC * elapsed))
